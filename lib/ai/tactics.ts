@@ -1,4 +1,5 @@
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
+import { effectiveSpellResistance } from "@/lib/rules/spells/p1b-rules";
 import { effectiveBab } from "@/lib/rules/base-attack";
 import { effectiveAbilityScoreDetailed } from "@/lib/rules/ability-damage";
 import { abilityModifier, SIZE_ATTACK_MOD } from "@/lib/rules/character";
@@ -756,7 +757,7 @@ function scoreAttackHitValue(
 
 /** Chance de ultrapassar RM (teste de NC, sem falha/sucesso automático 1/20). */
 function spellPenetrationProbability(actor: Combatant, target: Combatant, action: CombatAction): number {
-  const sr = target.spellResistance ?? 0;
+  const sr = effectiveSpellResistance(target);
   if (sr <= 0 || actor.id === target.id) return 1;
   const entry = actor.preparedEntries?.find((p) => p.entryId === action.preparedEntryId);
   const cl = entry?.viaAnyspell?.casterLevel ?? actor.casterLevel;

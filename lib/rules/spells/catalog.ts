@@ -6,8 +6,9 @@ import {
   type SpellRangeSpec,
 } from "./runtime-contract";
 import { P1A_SPELLS, P1A_SPELL_IDS } from "./p1a-catalog";
+import { P1B_SPELLS, P1B_SPELL_IDS } from "./p1b-catalog";
 
-export { P1A_SPELL_IDS };
+export { P1A_SPELL_IDS, P1B_SPELL_IDS };
 
 export type SpellTarget = "enemy" | "ally" | "self" | "area";
 
@@ -22,6 +23,8 @@ export interface SpellDef {
   rangeFeet: number;
   /** Especificador SRD 3.5 de alcance (pessoal, toque, curto, médio, longo, fixo) para escalar por NC. */
   rangeSpec?: SpellRangeSpec;
+  /** Tempo de conjuração em rodadas completas consecutivas quando > 1 ação padrão (ex.: 3 rodadas em Restauração Menor, 10 rodadas em Quebrar Encantamento). */
+  castingTimeRounds?: number;
   /** Selo honesto do compêndio — jamais inferido por mera existência de handler. */
   support?: SupportLevel;
   description: string;
@@ -291,6 +294,7 @@ export const SPELLS: SpellDef[] = [
     components: { verbal: true, somatic: true, material: true },
   },
   ...P1A_SPELLS,
+  ...P1B_SPELLS,
 ];
 
 export function effectiveSpellRangeFeet(spell: SpellDef, casterLevel: number): number {

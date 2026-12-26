@@ -26,6 +26,7 @@ import {
   hasFreedomOfMovement,
   isMasterworkAttack,
 } from "./spells/p1a-rules";
+import { activeNegativeLevels } from "./spells/p1b-rules";
 import { combatDistanceFeet } from "./terrain";
 import {
   expertiseValue,
@@ -1376,6 +1377,7 @@ export function effectiveAttackProfileBreakdown(
   const power = !ranged && attack.kind !== "touch" ? powerAttackValue(actor) : 0;
   const expertise = !ranged && attack.kind !== "touch" ? expertiseValue(actor) : 0;
   const pronePenalty = !ranged && hasCondition(actor, "prone") ? -4 : 0;
+  const negLevelPenalty = -activeNegativeLevels(actor);
 
   const attackContributions: ModifierContribution[] = [
     { label: effectiveBab(actor) !== actor.bab ? "BBA (Poder Divino)" : "BBA", value: effectiveBab(actor), bonusType: "base", status: "applied" },
@@ -1407,6 +1409,15 @@ export function effectiveAttackProfileBreakdown(
   if (pronePenalty !== 0) {
     attackContributions.push({ label: "Caído", value: pronePenalty, bonusType: "penalty", status: "applied" });
   }
+  if (negLevelPenalty !== 0) {
+    attackContributions.push({
+      label: `Níveis negativos (${Math.abs(negLevelPenalty)})`,
+      value: negLevelPenalty,
+      bonusType: "penalty",
+      status: "applied",
+      ruleNotePt: "SRD 3.5: cada nível negativo impõe −1 em jogadas de ataque.",
+    });
+  }
 
   const attackBonus =
     effectiveBab(actor) +
@@ -1416,7 +1427,8 @@ export function effectiveAttackProfileBreakdown(
     effectAtk.total -
     power -
     expertise +
-    pronePenalty;
+    pronePenalty +
+    negLevelPenalty;
 
   const iterativeBonuses =
     attack.kind === "natural"
@@ -1693,6 +1705,7 @@ export function effectiveSpeedBreakdown(actor: Combatant): SpeedBreakdownResult 
   let speed = actor.speed + bonus;
   const slowedEff = (actor.activeEffects ?? []).find((e) => e.slowed);
   const entangled = hasCondition(actor, "entangled");
+  const exhausted = hasCondition(actor, "exhausted");
   if (entangled || slowedEff) {
     if (hasFreedomOfMovement(actor)) {
       contributions.push({
@@ -1719,6 +1732,18 @@ export function effectiveSpeedBreakdown(actor: Combatant): SpeedBreakdownResult 
         ...(slowedEff ? { sourceEffectId: slowedEff.id } : {}),
       });
     }
+  }
+  if (exhausted && !(entangled || slowedEff)) {
+    const halved = Math.max(5, Math.floor(speed / 2 / 5) * 5);
+    const loss = halved - speed;
+    speed = halved;
+    contributions.push({
+      label: "Exausto (metade)",
+      value: loss,
+      bonusType: "penalty",
+      status: "applied",
+      ruleNotePt: "SRD 3.5: personagem exausto move-se à metade do deslocamento.",
+    });
   }
 
   const modes: SpeedBreakdownResult["modes"] = [

@@ -297,7 +297,7 @@ export function campaignActionTargetsVisible(combat: CombatState, action: Combat
   // Expulsão/repreensão parcial não pode escolher candidatos fora da percepção.
   // Resposta idêntica com ou sem mortos-vivos ocultos, antes de RNG e débito.
   if (action.type === "turn-undead" || action.type === "greater-turn-undead") return false;
-  if (!action.targetId && !action.sequence?.length && !action.holdId) return true;
+  if (!action.targetId && !action.targetIds?.length && !action.sequence?.length && !action.holdId) return true;
   const {hiddenIds} = projectStoryPerception(combat,vision,viewerHeroIds);
   return actionTargetsAllowed(combat,action,hiddenIds);
 }
@@ -305,6 +305,7 @@ export function campaignActionTargetsVisible(combat: CombatState, action: Combat
 function actionTargetsAllowed(combat: CombatState, action: CombatAction, hiddenIds: ReadonlySet<string>): boolean {
   const allowed = (id: string) => !hiddenIds.has(id) && combat.combatants.some(c=>c.id===id);
   if (action.targetId && !allowed(action.targetId)) return false;
+  if (action.targetIds?.some(id=>!allowed(id))) return false;
   if (action.sequence?.some(step=>!allowed(step.targetId))) return false;
   if (action.holdId) {
     const hold = combat.holds?.find(h=>h.id===action.holdId);
@@ -468,7 +469,7 @@ export function resolveCampaignActionWithFogBump(input: {
   if (vision?.enabled && vision.mode !== "off" && (action.type === "turn-undead" || action.type === "greater-turn-undead")) {
     throw new Error("Ação indisponível para o estado atual.");
   }
-  if (vision?.enabled && vision.mode !== "off" && (action.targetId || action.sequence?.length || action.holdId || action.style === "whirlwind")) {
+  if (vision?.enabled && vision.mode !== "off" && (action.targetId || action.targetIds?.length || action.sequence?.length || action.holdId || action.style === "whirlwind")) {
     const {hiddenIds} = projectStoryPerception(combat,vision,input.viewerHeroIds);
     if (!actionTargetsAllowed(combat,action,hiddenIds)) throw new Error("Ação indisponível para o estado atual.");
     if (action.type === "full-attack" && action.style === "whirlwind") {

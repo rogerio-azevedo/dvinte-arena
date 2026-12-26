@@ -5,6 +5,7 @@ import { combatantVisionObserver } from "@/lib/rules/combat-vision";
 export { combatantVisionObserver } from "@/lib/rules/combat-vision";
 import { combatantFromBuild, findSkillLine, summarizeBuild } from "@/lib/game/build-character";
 import { syncConHpFromAbilityShift } from "@/lib/rules/ability-damage";
+import { syncNegativeLevelHpShift } from "@/lib/rules/spells/p1b-rules";
 import { resolveSavingThrow } from "@/lib/rules/checks";
 import { applyAction, currentActor, startCombat, type ApplyActionOptions } from "@/lib/rules/combat/engine";
 import { cleanupInvalidHolds } from "@/lib/rules/combat/maneuvers";
@@ -125,8 +126,13 @@ const PERSISTENT_OUT_OF_COMBAT_CONDITIONS = new Set<Condition>([
   "helpless",
   "unconscious",
   "blinded",
+  "deafened",
+  "diseased",
+  "confused",
   "fatigued",
+  "exhausted",
   "paralyzed",
+  "petrified",
   "shaken",
   "entangled",
 ]);
@@ -233,6 +239,13 @@ export function extractHeroVitals(
     dailyClassResources,
     ...(abilityDamage ? { abilityDamage } : {}),
     ...(abilityDrain ? { abilityDrain } : {}),
+    ...((combatant.negativeLevels ?? 0) > 0 ? { negativeLevels: Math.floor(combatant.negativeLevels!) } : {}),
+    ...((combatant.drainedLevels ?? 0) > 0 ? { drainedLevels: Math.floor(combatant.drainedLevels!) } : {}),
+    ...(combatant.drainedLevelAgeDays !== undefined && (combatant.drainedLevels ?? 0) > 0
+      ? { drainedLevelAgeDays: Math.max(0, Math.floor(combatant.drainedLevelAgeDays)) }
+      : {}),
+    ...((combatant.deathLostLevels ?? 0) > 0 ? { deathLostLevels: Math.floor(combatant.deathLostLevels!) } : {}),
+    ...((combatant.deathLostCon ?? 0) > 0 ? { deathLostCon: Math.floor(combatant.deathLostCon!) } : {}),
     ...(previousVitals?.consumableSyncCursor
       ? { consumableSyncCursor: { ...previousVitals.consumableSyncCursor } }
       : {}),
@@ -289,12 +302,22 @@ export function advanceHeroVitalsGameTime(
     nextVitals.conditions = nextVitals.conditions.filter((c) => !removedSet.has(c));
   }
 
-  // Uma noite completa recupera fadiga comum. Não remove cegueira,
-  // paralisia, petrificação ou outras condições sem uma duração/regra comprovada.
-  // Um efeito ainda válido que impõe fadiga prevalece sobre o descanso.
-  if (isLongRest && deltaSec >= LONG_REST_SECONDS &&
-      !tickedEffects.next.some((effect) => effect.conditions?.includes("fatigued"))) {
-    nextVitals.conditions = nextVitals.conditions.filter(condition => condition !== "fatigued");
+  // Uma noite completa recupera fadiga comum e reduz exaustão para fadiga (1h de descanso reduz exaustão → fadiga;
+  // 8h de descanso limpa fadiga). Não remove cegueira, surdez, doença, paralisia, petrificação, dreno ou níveis negativos.
+  if (isLongRest && deltaSec >= 3600 &&
+      !tickedEffects.next.some((effect) => effect.conditions?.includes("exhausted"))) {
+    const wasExhausted = nextVitals.conditions.includes("exhausted");
+    if (wasExhausted) {
+      nextVitals.conditions = nextVitals.conditions.filter((c) => c !== "exhausted");
+      // Após 1h de descanso exaustão vira fadiga; se o descanso durou 8h inteiras (9h total seria normal),
+      // mantém fadiga ao final de 8h (SRD 3.5: 1h → fatigued + 8h adicionais → normal).
+      if (!nextVitals.conditions.includes("fatigued")) {
+        nextVitals.conditions.push("fatigued");
+      }
+    } else if (deltaSec >= LONG_REST_SECONDS &&
+        !tickedEffects.next.some((effect) => effect.conditions?.includes("fatigued"))) {
+      nextVitals.conditions = nextVitals.conditions.filter(condition => condition !== "fatigued");
+    }
   }
 
   if ((nextVitals.tempHp ?? 0) > 0) {
@@ -421,6 +444,18 @@ export function applyHeroVitalsToCombatant(combatant: Combatant, vitals?: HeroVi
   if (combatant.abilityDamage?.con || combatant.abilityDrain?.con) {
     syncConHpFromAbilityShift(combatant);
   }
+  if ((vitals.negativeLevels ?? 0) > 0) {
+    combatant.negativeLevels = Math.max(0, Math.floor(vitals.negativeLevels!));
+    syncNegativeLevelHpShift(combatant);
+  }
+  if ((vitals.drainedLevels ?? 0) > 0) {
+    combatant.drainedLevels = Math.max(0, Math.floor(vitals.drainedLevels!));
+    if (vitals.drainedLevelAgeDays !== undefined) {
+      combatant.drainedLevelAgeDays = Math.max(0, Math.floor(vitals.drainedLevelAgeDays));
+    }
+  }
+  if ((vitals.deathLostLevels ?? 0) > 0) combatant.deathLostLevels = Math.floor(vitals.deathLostLevels!);
+  if ((vitals.deathLostCon ?? 0) > 0) combatant.deathLostCon = Math.floor(vitals.deathLostCon!);
   if (combatant.wildShapeUsesMax !== undefined && vitals.wildShapeUsesSpent !== undefined) {
     combatant.wildShapeUsesRemaining = Math.max(
       0,
@@ -1903,6 +1938,88 @@ export function resolveCombatActionWithFogBump(input: {
   const { combat, action, vision, applyOpts } = input;
   const isMoveKind =
     action.type === "move" || action.type === "five-foot-step" || action.type === "charge";
+
+  if (
+    vision?.enabled &&
+    vision.mode !== "off" &&
+    (action.type === "cast" || action.type === "convert-cleric-cure") &&
+    (action.targetId || action.targetIds?.length)
+  ) {
+    const actor = combat.combatants.find((c) => c.id === action.actorId);
+    if (actor && actor.team === "party") {
+      const candidateTargetIds = Array.from(
+        new Set([
+          ...(action.targetId ? [action.targetId] : []),
+          ...(action.targetIds ?? []),
+        ]),
+      );
+      const enemyTargetIds = candidateTargetIds.filter((id) => {
+        const unit = combat.combatants.find((c) => c.id === id);
+        return !unit || unit.team !== "party";
+      });
+      if (enemyTargetIds.length > 0) {
+        const allObservers = buildCombatVisionObservers(combat);
+        const observers =
+          vision.mode === "individual"
+            ? allObservers.filter((obs) => obs.id === actor.id)
+            : allObservers;
+        const actorPositions = new Map<string, Position>();
+        const actorElevations = new Map<string, number>();
+        const actorFacings = new Map<string, number>();
+        for (const c of combat.combatants) {
+          actorPositions.set(c.id, c.position);
+          actorElevations.set(c.id, combatantElevationFeet(combat.map, c));
+          if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
+        }
+        const spellLights = collectCombatSpellLightSources(combat);
+        const observerVision = new Map(
+          observers.map((observer) => [
+            observer.id,
+            buildViewerVisionProjection({
+              map: combat.map,
+              vision,
+              observers: [{ ...observer, profile: { ...observer.profile, blindsightFeet: 0 } }],
+              actorPositions,
+              actorElevations,
+              actorFacings,
+              extraLightSources: spellLights,
+              exploredKey: observer.id,
+            }),
+          ]),
+        );
+        const spotBonusByHero = new Map(
+          (input.partyBuilds ?? []).map((build) => [
+            build.id,
+            summarizeBuild(build).skills.find((skill) => skill.id === "spot")?.total ?? 0,
+          ]),
+        );
+        for (const targetId of enemyTargetIds) {
+          const target = combat.combatants.find((c) => c.id === targetId);
+          const detected =
+            Boolean(target) &&
+            observers.some((obs) =>
+              isTargetPreciselyDetected({
+                map: combat.map,
+                observer: obs,
+                visualProjection: observerVision.get(obs.id)!,
+                target: {
+                  position: target!.position,
+                  size: target!.size,
+                  elevationFeet: combatantElevationFeet(combat.map, target!),
+                  invisible: isCombatantInvisible(target!, visionMagicSuppressedAt(combat, target!)),
+                },
+                gmOverride: vision.gmOverride,
+                stealth: vision.stealthedUnits?.[target!.id],
+                spotBonus: spotBonusByHero.get(obs.id),
+              }),
+            );
+          if (!detected) {
+            throw new Error("Ação ilegal para o estado atual ou bloqueada pelas regras de visão/terreno.");
+          }
+        }
+      }
+    }
+  }
 
   if (
     vision?.enabled && vision.mode !== "off" &&

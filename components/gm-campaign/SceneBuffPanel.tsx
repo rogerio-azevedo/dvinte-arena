@@ -7,6 +7,7 @@ import type { GmSessionCommand } from "@/lib/game/gm-campaign/types";
 import type { CharacterBuild, CombatAction, EnergyProtectionType, HeroVitals } from "@/lib/rules/types";
 import { getSpell } from "@/lib/rules/spells/catalog";
 import { metamagicCost, validateDivineMetamagic, validateSceneBuffEntry } from "@/lib/rules/spells/metamagic";
+import { spellMandatoryResourceBlockReason } from "@/lib/rules/spells/runtime-contract";
 import {
   ENERGY_PROTECTION_LABEL_PT,
   ENERGY_PROTECTION_TYPES,
@@ -40,6 +41,7 @@ export function SceneBuffPanel({build,vitals,targets,busy,onSend}:{
   const actor=combatantFromBuild(build,{x:0,y:0});
   applyHeroVitalsToCombatant(actor,vitals);
   const entries=(actor.preparedEntries??[]).filter(e=>!validateSceneBuffEntry(actor,e));
+  const blockedEntries=(actor.preparedEntries??[]).filter(e=>!e.spent && Boolean(spellMandatoryResourceBlockReason(e.spellId)));
   const [entryId,setEntryId]=useState("");
   const [targetId,setTargetId]=useState(build.id);
   const [vestment,setVestment]=useState<"armor"|"shield">("armor");
@@ -49,7 +51,10 @@ export function SceneBuffPanel({build,vitals,targets,busy,onSend}:{
   const [spellImmunityIds,setSpellImmunityIds]=useState<string[]>(["magic-missile"]);
   if (!actor.casterProgressions?.some(p=>p.caster==="divine"&&p.casting==="prepared")) return null;
   const selected=entries.find(e=>e.entryId===entryId)??entries[0];
-  if (!selected) return <div className="rounded-xl border border-[#3a2a1c] p-2 text-xs text-[#b9a48a]">Pré-buffs: nenhum preparo divino homologado disponível.</div>;
+  if (!selected) return <div className="space-y-1.5 rounded-xl border border-[#3a2a1c] p-2 text-xs text-[#b9a48a]">
+    <p>Pré-buffs: nenhum preparo divino homologado disponível.</p>
+    {blockedEntries.length>0&&<ul className="space-y-1 text-[11px] text-amber-200">{blockedEntries.map(e=><li key={e.entryId}><strong>{getSpell(e.spellId).name}:</strong> {spellMandatoryResourceBlockReason(e.spellId)}</li>)}</ul>}
+  </div>;
   const spell=getSpell(selected.spellId);
   const availableTargets =
     spell.target==="self"
@@ -176,5 +181,9 @@ export function SceneBuffPanel({build,vitals,targets,busy,onSend}:{
       </button>
       {reason&&<p className="text-[11px] text-[#b9a48a]">{reason}</p>}
     </>}
+    {blockedEntries.length>0&&<div className="space-y-1 rounded-lg border border-amber-600/40 bg-amber-950/30 p-2 text-[11px] text-amber-200">
+      <p className="font-semibold">Bloqueadas por componente/XP obrigatório:</p>
+      {blockedEntries.map(e=><p key={e.entryId}><strong>{getSpell(e.spellId).name}:</strong> {spellMandatoryResourceBlockReason(e.spellId)}</p>)}
+    </div>}
   </section>;
 }

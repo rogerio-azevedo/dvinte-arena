@@ -8,11 +8,17 @@ export type SpellEffectFamily =
       dice: string;
       maxCasterBonus: number;
       flatAmount?: number;
-      /** Cura Completa (`spell-heal`): 10 × NC (máx. 150) + limpa condições. */
+      /** Cura Completa (`spell-heal` / `heal-mass`): 10 × NC (máx. 150 / 250) + limpa condições. */
       perCasterLevel?: number;
       maxFlatHeal?: number;
       clearsConditions?: Condition[];
       clearsAbilityDamage?: boolean;
+      /** Lote P1B: cura em massa (alcance Curto, sem ataque de toque, múltiplos alvos <= 30 pés entre si). */
+      massMultiTarget?: {
+        maxPerCl?: number;
+        unlimitedCount?: boolean;
+        spreadFeet: number;
+      };
     }
   | {
       kind: "buff";
@@ -109,6 +115,8 @@ export type SpellEffectFamily =
         | "spell-immunity";
       /** Restringe `speedBonus` à modalidade terrestre (ex.: Passos Longos). */
       speedBonusLandOnly?: boolean;
+      /** Lote P1B: buff especializado resolvido via `p1b-combat.ts`. */
+      p1bMechanic?: "spell-resistance";
     }
   | {
       kind: "ray-or-touch";
@@ -183,6 +191,11 @@ export type SpellEffectFamily =
   | {
       kind: "dispel";
       maxClBonus: number;
+      /** Dissipar Magia Maior pode dissipar maldições removíveis por Remover Maldição mesmo quando não dissipáveis por Dissipar Magia comum. */
+      canDispelCurses?: boolean;
+      /** Dissipar Magia Maior suporta dissipação de área (explosão 6 m, 1 efeito de maior NC por criatura). */
+      supportsAreaDispel?: boolean;
+      p1bMechanic?: "break-enchantment" | "dispel-magic-greater";
     }
   | {
       kind: "cleanse";
@@ -191,6 +204,13 @@ export type SpellEffectFamily =
       clearsConditions: Condition[];
       clearsPoisonEffects?: boolean;
       grantFearSaveBonus?: { bonus: number; rounds: number };
+      p1bMechanic?:
+        | "restoration-lesser"
+        | "restoration"
+        | "restoration-greater"
+        | "remove-paralysis"
+        | "remove-blindness-deafness"
+        | "remove-disease";
     };
 
 /**
@@ -894,6 +914,106 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     label: "Imunidade à Magia",
     roundsPerCl: 100,
     p1aMechanic: "spell-immunity",
+  },
+
+  // === Lote P1B (cura em massa, restauração, limpeza de condições, Dissipar Magia Maior e RM) ===
+  "cure-light-wounds-mass": {
+    kind: "cure",
+    dice: "1d8",
+    maxCasterBonus: 25,
+    massMultiTarget: { maxPerCl: 1, spreadFeet: 30 },
+  },
+  "cure-moderate-wounds-mass": {
+    kind: "cure",
+    dice: "2d8",
+    maxCasterBonus: 30,
+    massMultiTarget: { maxPerCl: 1, spreadFeet: 30 },
+  },
+  "cure-serious-wounds-mass": {
+    kind: "cure",
+    dice: "3d8",
+    maxCasterBonus: 35,
+    massMultiTarget: { maxPerCl: 1, spreadFeet: 30 },
+  },
+  "cure-critical-wounds-mass": {
+    kind: "cure",
+    dice: "4d8",
+    maxCasterBonus: 40,
+    massMultiTarget: { maxPerCl: 1, spreadFeet: 30 },
+  },
+  "heal-mass": {
+    kind: "cure",
+    dice: "1d1",
+    maxCasterBonus: 0,
+    perCasterLevel: 10,
+    maxFlatHeal: 250,
+    clearsConditions: [
+      "blinded",
+      "deafened",
+      "diseased",
+      "confused",
+      "dazed",
+      "stunned",
+      "fatigued",
+      "exhausted",
+    ],
+    clearsAbilityDamage: true,
+    massMultiTarget: { unlimitedCount: true, spreadFeet: 30 },
+  },
+  "restoration-lesser": {
+    kind: "cleanse",
+    label: "Restauração Menor",
+    clearsConditions: [],
+    p1bMechanic: "restoration-lesser",
+  },
+  restoration: {
+    kind: "cleanse",
+    label: "Restauração",
+    clearsConditions: [],
+    p1bMechanic: "restoration",
+  },
+  "restoration-greater": {
+    kind: "cleanse",
+    label: "Restauração Maior",
+    clearsConditions: [],
+    p1bMechanic: "restoration-greater",
+  },
+  "remove-paralysis": {
+    kind: "cleanse",
+    label: "Remover Paralisia",
+    clearsConditions: [],
+    p1bMechanic: "remove-paralysis",
+  },
+  "remove-blindness-deafness": {
+    kind: "cleanse",
+    label: "Remover Cegueira/Surdez",
+    clearsConditions: [],
+    p1bMechanic: "remove-blindness-deafness",
+  },
+  "remove-disease": {
+    kind: "cleanse",
+    label: "Remover Doença",
+    clearsConditions: ["diseased"],
+    p1bMechanic: "remove-disease",
+  },
+  "break-enchantment": {
+    kind: "dispel",
+    maxClBonus: 15,
+    p1bMechanic: "break-enchantment",
+  },
+  "dispel-magic-greater": {
+    kind: "dispel",
+    maxClBonus: 20,
+    canDispelCurses: true,
+    supportsAreaDispel: true,
+    p1bMechanic: "dispel-magic-greater",
+  },
+  "spell-resistance": {
+    kind: "buff",
+    effectId: "spell:spell-resistance",
+    label: "Resistência à Magia",
+    roundsPerCl: 10,
+    p1bMechanic: "spell-resistance",
   },
 };
 

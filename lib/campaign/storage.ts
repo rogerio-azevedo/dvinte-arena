@@ -121,9 +121,14 @@ const ALLOWED_OUT_OF_COMBAT_CONDITIONS: ReadonlySet<Condition> = new Set([
   "stable",
   "unconscious",
   "blinded",
+  "deafened",
+  "diseased",
+  "confused",
   "fatigued",
+  "exhausted",
   "shaken",
   "paralyzed",
+  "petrified",
   "entangled",
 ]);
 
@@ -158,10 +163,15 @@ function parsePartyVitals(
       typeof candidate.nonlethalDamage === "number" && Number.isFinite(candidate.nonlethalDamage)
         ? Math.max(0, Math.floor(candidate.nonlethalDamage))
         : 0;
+    const negativeLevels =
+      typeof candidate.negativeLevels === "number" && Number.isFinite(candidate.negativeLevels)
+        ? Math.max(0, Math.floor(candidate.negativeLevels))
+        : 0;
     output[heroId] = {
       currentHp,
       maxHpSnapshot: maxHp,
       ...(nonlethalDamage > 0 ? { nonlethalDamage } : {}),
+      ...(negativeLevels > 0 ? { negativeLevels } : {}),
       conditions,
       updatedAt: typeof candidate.updatedAt === "string" ? candidate.updatedAt : nowIso(),
     };

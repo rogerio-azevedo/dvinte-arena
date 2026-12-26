@@ -1,4 +1,4 @@
-import { CLERIC_SINGLE_CURES, isLivingCureTarget, resolveClericCureConversion } from "../spells/cleric-cure-conversion";
+import { CLERIC_SPONTANEOUS_CURES, isLivingCureTarget, resolveClericCureConversion } from "../spells/cleric-cure-conversion";
 import { effectiveTurningHitDice, maxTurningHitDice, resolveUndeadTurning, spendTurningAttempts, spendGreaterTurningAttempt, type TurningCandidate } from "../turn-undead";
 import { clearTemporaryHp, grantTemporaryHp } from "../temporary-hp";
 import { effectiveBab } from "../base-attack";
@@ -156,6 +156,26 @@ import {
   resolveEnergyDamageWithEffects,
   splitShieldOtherDamage,
 } from "../spells/p1a-rules";
+import {
+  p1bSingleTargetEligibilityError,
+  resolveAndValidateP1bTargets,
+  resolveP1bBreakEnchantmentEffect,
+  resolveP1bGreaterDispelEffect,
+  resolveP1bMassCureEffect,
+  resolveP1bRemoveBlindnessDeafnessEffect,
+  resolveP1bRemoveDiseaseEffect,
+  resolveP1bRemoveParalysisEffect,
+  resolveP1bRestorationEffect,
+  resolveP1bSpellResistanceBuff,
+  type P1bResolutionHooks,
+} from "../spells/p1b-combat";
+import {
+  activeNegativeLevels,
+  effectiveSpellResistance,
+  isP1bMultiTargetSpell,
+  isP1bSpellId,
+} from "../spells/p1b-rules";
+import { healCombatantAbilityDamage } from "../ability-damage";
 import { combatantAcFast, syncLegacyCombatantBuffFields } from "../stat-breakdowns";
 import { isCombatantInvisible } from "../vision";
 import { visionMagicSuppressedAt } from "../vision-magic";
@@ -1076,7 +1096,7 @@ function smiteTarget(target: Combatant): boolean {
 }
 
 function beginRage(state: CombatState, actor: Combatant): void {
-  if (actor.rageRemaining <= 0 || hasCondition(actor, "raging") || hasCondition(actor, "fatigued")) return;
+  if (actor.rageRemaining <= 0 || hasCondition(actor, "raging") || hasCondition(actor, "fatigued") || hasCondition(actor, "exhausted")) return;
   actor.rageRemaining -= 1;
   addCondition(actor, "raging");
   const bonus = 2 * Math.max(1, actor.level);
@@ -1759,6 +1779,12 @@ function skipInactive(state: CombatState, rng: Rng): void {
       guard += 1;
       continue;
     }
+    resolvePendingSpellDamageChecks(state, rng);
+    if (actor.pendingSpellCast && actor.pendingSpellCast.roundsCompleted >= actor.pendingSpellCast.roundsTotal) {
+      completePendingMultiRoundSpell(state, actor, rng);
+      checkEnd(state);
+      if (state.status !== "active") return;
+    }
     actor.flatFooted = false;
     log(state, {
       type: "turn",
@@ -1832,6 +1858,25 @@ function flightHooks(): FlightRuntimeHooks {
 function advanceTurn(state: CombatState, rng: Rng, fromAction: boolean): void {
   if (state.status !== "active") return;
   const actor = currentActor(state);
+  if (
+    actor.pendingSpellCast &&
+    actor.pendingSpellCast.roundsCompleted < actor.pendingSpellCast.roundsTotal &&
+    actor.pendingSpellCast.lastChanneledRound < state.round
+  ) {
+    const interruptedName = (() => {
+      try {
+        return getSpell(actor.pendingSpellCast!.spellId).name;
+      } catch {
+        return actor.pendingSpellCast!.spellId;
+      }
+    })();
+    actor.pendingSpellCast = undefined;
+    log(state, {
+      type: "concentration",
+      actorId: actor.id,
+      message: `${actor.name} não manteve a conjuração contínua de ${interruptedName}; a magia falha (espaço gasto).`,
+    });
+  }
   actor.attackSequence = undefined;
   checkEndOfTurnFlightStall(state, actor, rng, flightHooks());
   if (state.status !== "active") return;
@@ -2113,6 +2158,16 @@ function hurt(
         targetId: unit.id,
         message: `${unit.name} se liberta após a queda de ${target.name}.`,
       });
+    }
+  }
+  if (target.pendingSpellCast) {
+    if (hasCondition(target, "dead") || !canAct(target)) {
+      cancelPendingSpellCast(state, target, "incapacitado ao sofrer dano");
+    } else if (dealt > 0) {
+      target.pendingSpellCast.pendingDamageChecks = [
+        ...(target.pendingSpellCast.pendingDamageChecks ?? []),
+        dealt,
+      ];
     }
   }
   noteDown(state, target, hpBefore);
@@ -4923,12 +4978,143 @@ function effectiveCasterLevelForSpell(
   actor: Combatant,
   entry?: CombatPreparedSpellEntry,
 ): number {
-  if (entry?.viaAnyspell?.casterLevel) return Math.max(1, entry.viaAnyspell.casterLevel);
+  const neg = activeNegativeLevels(actor);
+  if (entry?.viaAnyspell?.casterLevel) return Math.max(1, entry.viaAnyspell.casterLevel - neg);
   if (entry) {
     const prog = actor.casterProgressions?.find((p) => p.listId === entry.progressionId);
-    if (prog?.casterLevel) return Math.max(1, prog.casterLevel);
+    if (prog?.casterLevel) return Math.max(1, prog.casterLevel - neg);
   }
-  return Math.max(1, actor.casterLevel);
+  return Math.max(1, actor.casterLevel - neg);
+}
+
+function canStartFullRoundCast(actor: Combatant): boolean {
+  return (
+    !actor.usedStandard &&
+    !actor.usedMove &&
+    !actor.usedFullRound &&
+    !actor.movedThisTurn &&
+    !isSlowed(actor) &&
+    !hasCondition(actor, "staggered") &&
+    !hasCondition(actor, "disabled")
+  );
+}
+
+function spendCastActionForSpell(actor: Combatant, spellId: string | undefined): void {
+  let multiRound = false;
+  if (spellId) {
+    try {
+      multiRound = (getSpell(spellId).castingTimeRounds ?? 1) >= 2;
+    } catch {
+      multiRound = false;
+    }
+  }
+  if (multiRound) {
+    actor.usedFullRound = true;
+    actor.usedStandard = true;
+    actor.usedMove = true;
+  } else {
+    spendStandardAction(actor);
+  }
+}
+
+function cancelPendingSpellCast(state: CombatState, actor: Combatant, reasonPt: string): void {
+  if (!actor.pendingSpellCast) return;
+  let spellName = actor.pendingSpellCast.spellId;
+  try {
+    spellName = getSpell(actor.pendingSpellCast.spellId).name;
+  } catch {
+    // mantém ID
+  }
+  actor.pendingSpellCast = undefined;
+  log(state, {
+    type: "concentration",
+    actorId: actor.id,
+    message: `${actor.name} perde a conjuração de ${spellName} (${reasonPt}).`,
+  });
+}
+
+function resolvePendingSpellDamageChecks(state: CombatState, rng: Rng): void {
+  for (const unit of state.combatants) {
+    const pending = unit.pendingSpellCast;
+    if (!pending) continue;
+    if (hasCondition(unit, "dead") || !canAct(unit)) {
+      cancelPendingSpellCast(state, unit, "incapacitado durante a conjuração");
+      continue;
+    }
+    const checks = pending.pendingDamageChecks;
+    if (!checks || checks.length === 0) continue;
+    pending.pendingDamageChecks = undefined;
+    let spellName = pending.spellId;
+    try {
+      spellName = getSpell(pending.spellId).name;
+    } catch {
+      // mantém ID
+    }
+    for (const dmg of checks) {
+      const dc = 10 + dmg + pending.spellLevel;
+      const roll = rollD20(rng);
+      const bonus = concentrationBonus(unit);
+      const total = roll + bonus;
+      const ok = total >= dc;
+      log(state, {
+        type: "concentration",
+        actorId: unit.id,
+        dice: [{ sides: 20, value: roll }],
+        bonus,
+        dc,
+        total,
+        message: ok
+          ? `${unit.name} mantém Concentração em ${spellName} após sofrer ${dmg} de dano (${total} vs CD ${dc}).`
+          : `${unit.name} falha na Concentração em ${spellName} após sofrer ${dmg} de dano (${total} vs CD ${dc}) e perde a magia.`,
+      });
+      if (!ok) {
+        unit.pendingSpellCast = undefined;
+        break;
+      }
+    }
+  }
+}
+
+function completePendingMultiRoundSpell(state: CombatState, actor: Combatant, rng: Rng): void {
+  const pending = actor.pendingSpellCast;
+  if (!pending) return;
+  actor.pendingSpellCast = undefined;
+  let baseSpell;
+  try {
+    baseSpell = getSpell(pending.spellId);
+  } catch {
+    return;
+  }
+  const spell = { ...baseSpell, level: pending.spellLevel };
+  const completionAction: CombatAction = {
+    type: "cast",
+    actorId: actor.id,
+    spellId: pending.spellId,
+    ...(pending.preparedEntryId ? { preparedEntryId: pending.preparedEntryId } : {}),
+    ...(pending.targetId ? { targetId: pending.targetId } : {}),
+    ...(pending.targetIds ? { targetIds: [...pending.targetIds] } : {}),
+    ...(pending.restorationAbility ? { restorationAbility: pending.restorationAbility } : {}),
+    ...(pending.restorationMode ? { restorationMode: pending.restorationMode } : {}),
+    ...(pending.cleanseChoice ? { cleanseChoice: pending.cleanseChoice } : {}),
+    ...(pending.dispelMode ? { dispelMode: pending.dispelMode } : {}),
+    ...(pending.dispelEffectId ? { dispelEffectId: pending.dispelEffectId } : {}),
+  };
+  const check = resolveAndValidateP1bTargets(state, actor, spell, completionAction, pending.casterLevel);
+  if (!check.ok) {
+    log(state, {
+      type: "info",
+      actorId: actor.id,
+      message: `${actor.name} conclui o tempo de conjuração de ${spell.name}, mas a magia dissipa sem efeito (${check.error}).`,
+    });
+    return;
+  }
+  log(state, {
+    type: "cast",
+    actorId: actor.id,
+    ...(completionAction.targetId ? { targetId: completionAction.targetId } : {}),
+    message: `${actor.name} conclui a conjuração de ${spell.name} (${pending.roundsTotal}/${pending.roundsTotal} rodadas).`,
+  });
+  resolveSpellEffect(state, actor, spell, completionAction, rng, pending.casterLevel, pending.spellAbility);
 }
 
 function spontaneousSpellCircle(actor: Combatant, spell: ReturnType<typeof getSpell>): number {
@@ -4966,6 +5152,27 @@ function spellTargetEligibilityError(
 ): string | null {
   const effect = getSpellEffect(spell.id);
   if (!effect) return null;
+  if (isP1bSpellId(spell.id)) {
+    const p1bErr = p1bSingleTargetEligibilityError(actor, target, spell, {
+      cureConversion: opts.cureConversion,
+    });
+    if (p1bErr) return p1bErr;
+    if (opts.action?.dispelMode && spell.id !== "dispel-magic-greater") {
+      return "Modo de dissipação inválido para esta magia.";
+    }
+    if (opts.action?.cleanseChoice && spell.id !== "remove-blindness-deafness") {
+      return "Escolha de limpeza inválida para esta magia.";
+    }
+    if (
+      (opts.action?.restorationAbility || opts.action?.restorationMode) &&
+      spell.id !== "restoration-lesser" &&
+      spell.id !== "restoration" &&
+      spell.id !== "restoration-greater"
+    ) {
+      return "Parâmetros de restauração inválidos para esta magia.";
+    }
+    return null;
+  }
   if (effect.kind === "cure") {
     if (opts.cureConversion) {
       if (target.team !== actor.team || !isLivingCureTarget(target)) {
@@ -5247,7 +5454,11 @@ function validateExecutableSubstitutionTarget(
     Boolean(effect.negativeEnergy) &&
     target.team === actor.team &&
     isUndeadCombatant(target);
-  if (spell.target === "ally" && !allowOffensiveUndeadCure) {
+  const allowAnyLivingDispel =
+    spell.id === "dispel-magic-greater" && !hasCondition(target, "dead") && target.hp > -10;
+  if (allowAnyLivingDispel) {
+    // Dissipar Magia Maior pode mirar aliados ou inimigos
+  } else if (spell.target === "ally" && !allowOffensiveUndeadCure) {
     if (target.team !== actor.team || hasCondition(target, "dead") || target.hp <= -10) {
       throw new Error("O alvo precisa ser um aliado válido.");
     }
@@ -5521,7 +5732,7 @@ function spellResisted(
     });
     return true;
   }
-  const sr = target.spellResistance ?? 0;
+  const sr = effectiveSpellResistance(target, { inAntimagic: hasAntimagicSuppressionAt(state, target) });
   if (sr <= 0) return false;
   const roll = rollD20(rng);
   const bonus = Math.max(1, actor.casterLevel) + penetrationBonus(actor);
@@ -5774,6 +5985,58 @@ function resolveSpell(
 ): void {
   if (!action.spellId) throw new Error("Magia não informada");
   const baseSpell = getSpell(action.spellId);
+  if (action.continueCast) {
+    const pending = actor.pendingSpellCast;
+    if (
+      !pending ||
+      pending.spellId !== baseSpell.id ||
+      pending.roundsCompleted >= pending.roundsTotal ||
+      pending.lastChanneledRound >= state.round
+    ) {
+      throw new Error("Nenhuma conjuração multi-rodada pendente elegível para continuar.");
+    }
+    if (!canStartFullRoundCast(actor)) {
+      throw new Error("Continuar a conjuração exige ação de rodada completa.");
+    }
+    if (!opts.skipGrappleCheck && isTacticsV2(state) && isGloballyGrappled(state, actor.id)) {
+      const check = canCastInGrappleState(state, actor, { ...baseSpell, level: pending.spellLevel });
+      if (!check.allowed) {
+        cancelPendingSpellCast(state, actor, check.reason ?? "agarrado");
+        return;
+      }
+      if (check.concentrationDc !== null) {
+        const dc = check.concentrationDc;
+        const roll = rollD20(rng);
+        const bonus = concentrationBonus(actor);
+        const total = roll + bonus;
+        log(state, {
+          type: "concentration",
+          actorId: actor.id,
+          dice: [{ sides: 20, value: roll }],
+          bonus,
+          dc,
+          total,
+          message:
+            total >= dc
+              ? `${actor.name} mantém Concentração agarrado em ${baseSpell.name} (${total} contra CD ${dc}).`
+              : `${actor.name} perde a conjuração de ${baseSpell.name} agarrado (Concentração ${total} contra CD ${dc}).`,
+        });
+        if (total < dc) {
+          actor.pendingSpellCast = undefined;
+          return;
+        }
+      }
+    }
+    pending.roundsCompleted += 1;
+    pending.lastChanneledRound = state.round;
+    log(state, {
+      type: "cast",
+      actorId: actor.id,
+      ...(pending.targetId ? { targetId: pending.targetId } : {}),
+      message: `${actor.name} continua conjurando ${baseSpell.name} (rodada ${pending.roundsCompleted}/${pending.roundsTotal}).`,
+    });
+    return;
+  }
   if (baseSpell.id === "polymorph") throw new Error("Escolha uma forma de Metamorfose na ação Transformar.");
   const cureConversion = action.type === "convert-cleric-cure";
   const chosenEntry = !opts.skipSpend
@@ -5845,7 +6108,20 @@ function resolveSpell(
     }
   }
   const spellTarget = state.combatants.find((c) => c.id === action.targetId);
-  const effectiveCl = viaAnyspell?.casterLevel ?? divineProgression?.casterLevel ?? opts.casterLevelOverride ?? actor.casterLevel;
+  const rawEffectiveCl = viaAnyspell?.casterLevel ?? divineProgression?.casterLevel ?? opts.casterLevelOverride ?? actor.casterLevel;
+  const effectiveCl = Math.max(1, rawEffectiveCl - activeNegativeLevels(actor));
+  if ((spell.castingTimeRounds ?? 1) >= 2 && !opts.skipSpend && !canStartFullRoundCast(actor)) {
+    throw new Error(`${spell.name} exige ação de rodada completa (${spell.castingTimeRounds} rodadas).`);
+  }
+  if (action.targetIds !== undefined) {
+    if (!isP1bMultiTargetSpell(spell.id)) {
+      throw new Error(`${spell.name} aceita apenas um alvo por conjuração.`);
+    }
+    const multiCheck = resolveAndValidateP1bTargets(state, actor, spell, action, effectiveCl, {
+      cureConversion,
+    });
+    if (!multiCheck.ok) throw new Error(multiCheck.error);
+  }
   const targetForCheck = spell.target === "self" ? actor : spellTarget;
   if (targetForCheck) {
     const eligErr = spellTargetEligibilityError(actor, targetForCheck, spell, effectiveCl, {
@@ -5903,6 +6179,56 @@ function resolveSpell(
     }
   }
 
+  if (hasCondition(actor, "deafened") && spell.components?.verbal !== false) {
+    const pct = rollDie(rng, 100);
+    if (pct <= 20) {
+      log(state, {
+        type: "miss",
+        actorId: actor.id,
+        dice: [{ sides: 100, value: pct }],
+        dc: 20,
+        total: pct,
+        tag: "deafened-spell-failure",
+        message: `Surdez (20%): d% ${pct} ≤ 20% — ${actor.name} falha ao conjurar ${spell.name} (componente verbal; espaço gasto).`,
+      });
+      checkEnd(state);
+      return;
+    }
+  }
+
+  if ((spell.castingTimeRounds ?? 1) >= 2 && !opts.skipSpend) {
+    actor.pendingSpellCast = {
+      spellId: spell.id,
+      ...(chosenEntry?.entryId ?? action.preparedEntryId
+        ? { preparedEntryId: chosenEntry?.entryId ?? action.preparedEntryId }
+        : {}),
+      ...(action.targetId ? { targetId: action.targetId } : {}),
+      ...(action.targetIds ? { targetIds: [...action.targetIds] } : {}),
+      ...(action.restorationAbility ? { restorationAbility: action.restorationAbility } : {}),
+      ...(action.restorationMode ? { restorationMode: action.restorationMode } : {}),
+      ...(action.cleanseChoice ? { cleanseChoice: action.cleanseChoice } : {}),
+      ...(action.dispelMode ? { dispelMode: action.dispelMode } : {}),
+      ...(action.dispelEffectId ? { dispelEffectId: action.dispelEffectId } : {}),
+      casterLevel: effectiveCl,
+      spellAbility: viaAnyspell?.spellAbility ?? divineProgression?.spellAbility ?? actor.spellAbility,
+      spellLevel: spell.level,
+      startedRound: state.round,
+      lastChanneledRound: state.round,
+      roundsTotal: spell.castingTimeRounds!,
+      roundsCompleted: 1,
+      ...(action.defensive ? { defensive: true } : {}),
+      ...(viaAnyspell ? { viaAnyspell: structuredClone(viaAnyspell) } : {}),
+    };
+    log(state, {
+      type: "cast",
+      actorId: actor.id,
+      ...(action.targetId ? { targetId: action.targetId } : {}),
+      message: `${actor.name} inicia a conjuração de ${spell.name} (rodada 1/${spell.castingTimeRounds} · ação de rodada completa).`,
+    });
+    checkEnd(state);
+    return;
+  }
+
   log(state, {
     type: "cast",
     actorId: actor.id,
@@ -5913,17 +6239,25 @@ function resolveSpell(
   });
 
   const hostileCast =
-    spellTarget &&
-    ((spell.target === "enemy" && spellTarget.team !== actor.team) ||
-      (spell.target === "ally" && spellTarget.team !== actor.team && getSpellEffect(spell.id)?.kind === "cure") ||
-      (spell.target === "area" && areaVictims(state, actor, spellTarget, spell).length > 0));
+    Boolean(
+      spellTarget &&
+        ((spell.target === "enemy" && spellTarget.team !== actor.team) ||
+          (spell.target === "ally" && spellTarget.team !== actor.team && getSpellEffect(spell.id)?.kind === "cure") ||
+          (spell.target === "area" && areaVictims(state, actor, spellTarget, spell).length > 0)),
+    ) ||
+    Boolean(
+      action.targetIds?.some((tid) => {
+        const t = state.combatants.find((c) => c.id === tid);
+        return Boolean(t && t.team !== actor.team);
+      }),
+    );
   resolveSpellEffect(
     state,
     actor,
     spell,
     effectiveMeta ? {...action, metamagic: effectiveMeta} : action,
     rng,
-    viaAnyspell?.casterLevel ?? divineProgression?.casterLevel ?? opts.casterLevelOverride,
+    effectiveCl,
     viaAnyspell?.spellAbility ?? divineProgression?.spellAbility,
   );
   if (hostileCast) endOrdinaryInvisibility(state, actor);
@@ -6122,7 +6456,59 @@ function resolveSpellEffect(
     return;
   }
 
+  const buildP1bHooks = (): P1bResolutionHooks => ({
+    logFn: (ev) => log(state, ev),
+    spellResistedFn: (st, cActor, tgt, r, incl, sid) => spellResisted(st, cActor, tgt, r, incl, sid),
+    spellSaveFn: (st, cActor, tgt, lvl, save, r, school, ctx) => spellSave(st, cActor, tgt, lvl, save, r, school, ctx),
+    hurtFn: (st, tgt, dmg, opts) => hurt(st, tgt, dmg, opts),
+    onEffectsRemovedFn: (st, tgt, removed, r) => {
+      const stillHeld = new Set<string>();
+      for (const e of tgt.activeEffects ?? []) {
+        for (const c of e.conditions) stillHeld.add(c);
+      }
+      for (const e of removed) {
+        if (e.effectSpecId === "spell:shield") {
+          tgt.spellShieldBonus = 0;
+          refreshShield(tgt);
+        }
+        if (e.effectSpecId === "spell:bless") {
+          tgt.feats = tgt.feats.filter((f) => f !== "blessed");
+        }
+        for (const c of e.conditions) {
+          if (!stillHeld.has(c)) removeCondition(tgt, c);
+        }
+      }
+      revertSizeGrowthEffectsOnCombatant(st, tgt, removed, (ev) => log(st, ev));
+      syncLegacyCombatantBuffFields(tgt);
+      reconcileShieldOtherLinks(st, (ev) => log(st, ev));
+      resolveEndOfEffectSacrifices(st, tgt, removed, r);
+      handleFlightEffectsRemoved(st, tgt, removed, r, flightHooks(), "dispelled");
+    },
+    onTransformationDispelledFn: (st, tgt, r, reasonPt) => {
+      cleanupInvalidHolds(st);
+      syncVitalConditions(tgt);
+      reconcileAirborneAfterStateChange(st, tgt, r, flightHooks(), reasonPt);
+    },
+    listedHpFn: (tgt) => listedHp(tgt),
+    listedNonlethalFn: (tgt) => listedNonlethal(tgt),
+  });
+
   if (effect.kind === "cure") {
+    if (effect.massMultiTarget) {
+      resolveP1bMassCureEffect({
+        state,
+        actor,
+        castActor,
+        spell,
+        effect,
+        action,
+        cl,
+        rng,
+        hooks: buildP1bHooks(),
+        cureConversion: action.type === "convert-cleric-cure",
+      });
+      return;
+    }
     const target = state.combatants.find((c) => c.id === action.targetId) ?? actor;
     let amount = effect.flatAmount ?? 1;
     let healDice: DieRoll[] = [{ sides: 1, value: 1 }];
@@ -6212,7 +6598,7 @@ function resolveSpellEffect(
       );
     }
     if (effect.clearsAbilityDamage) {
-      target.abilityDamage = undefined;
+      healCombatantAbilityDamage(target, 999);
     }
     log(state, {
       type: "heal",
@@ -6243,6 +6629,23 @@ function resolveSpellEffect(
     }
 
     const primaryTarget = state.combatants.find((c) => c.id === action.targetId) ?? actor;
+
+    if (effect.p1bMechanic === "spell-resistance") {
+      resolveP1bSpellResistanceBuff({
+        state,
+        actor,
+        primaryTarget,
+        spell,
+        effect,
+        action,
+        cl,
+        durationRounds,
+        durationKind: inferBuffDurationKind(effect),
+        rulesVersion,
+        logFn: (ev) => log(state, ev),
+      });
+      return;
+    }
 
     if (effect.p1aMechanic) {
       resolveP1aBuffEffect({
@@ -7196,6 +7599,8 @@ function resolveSpellEffect(
         casterLevel: cl,
         dispellable: true,
         school: spell.school,
+        spellLevel: spell.level,
+        saveType: effect.save,
         ...(effect.onFailAttackPenalty ? { attackBonus: effect.onFailAttackPenalty } : {}),
         ...(effect.onFailFearSavePenalty ? { fearSaveBonus: effect.onFailFearSavePenalty } : {}),
         ...(effect.onFailSlowed ? { slowed: true } : {}),
@@ -7212,6 +7617,30 @@ function resolveSpellEffect(
   }
 
   if (effect.kind === "dispel") {
+    if (effect.p1bMechanic === "break-enchantment") {
+      resolveP1bBreakEnchantmentEffect({
+        state,
+        actor,
+        spell,
+        action,
+        cl,
+        rng,
+        hooks: buildP1bHooks(),
+      });
+      return;
+    }
+    if (effect.p1bMechanic === "dispel-magic-greater") {
+      resolveP1bGreaterDispelEffect({
+        state,
+        actor,
+        spell,
+        action,
+        cl,
+        rng,
+        hooks: buildP1bHooks(),
+      });
+      return;
+    }
     const target = state.combatants.find((c) => c.id === action.targetId);
     if (!target) throw new Error("Alvo inválido");
     const dispellable = (target.activeEffects ?? []).filter((e) => e.dispellable);
@@ -7315,6 +7744,63 @@ function resolveSpellEffect(
   }
 
   if (effect.kind === "cleanse") {
+    if (effect.p1bMechanic) {
+      const target = state.combatants.find((c) => c.id === action.targetId) ?? actor;
+      if (
+        effect.p1bMechanic === "restoration-lesser" ||
+        effect.p1bMechanic === "restoration" ||
+        effect.p1bMechanic === "restoration-greater"
+      ) {
+        resolveP1bRestorationEffect({
+          state,
+          actor,
+          target,
+          spell,
+          action,
+          cl,
+          rng,
+          logFn: (ev) => log(state, ev),
+        });
+        return;
+      }
+      if (effect.p1bMechanic === "remove-paralysis") {
+        resolveP1bRemoveParalysisEffect({
+          state,
+          actor,
+          spell,
+          action,
+          cl,
+          rng,
+          rulesVersion,
+          hooks: buildP1bHooks(),
+        });
+        return;
+      }
+      if (effect.p1bMechanic === "remove-blindness-deafness") {
+        resolveP1bRemoveBlindnessDeafnessEffect({
+          state,
+          actor,
+          target,
+          spell,
+          action,
+          rng,
+          hooks: buildP1bHooks(),
+        });
+        return;
+      }
+      if (effect.p1bMechanic === "remove-disease") {
+        resolveP1bRemoveDiseaseEffect({
+          state,
+          actor,
+          target,
+          spell,
+          cl,
+          rng,
+          hooks: buildP1bHooks(),
+        });
+        return;
+      }
+    }
     const recipients = effect.alliesInRadiusFeet
       ? state.combatants.filter(
           (c) =>
@@ -9168,7 +9654,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     actions.push(...listLegalFlightActions(state, actor, flightHooks()));
   }
 
-  if (actor.rageRemaining > 0 && !hasCondition(actor, "raging") && !hasCondition(actor, "fatigued")) {
+  if (actor.rageRemaining > 0 && !hasCondition(actor, "raging") && !hasCondition(actor, "fatigued") && !hasCondition(actor, "exhausted")) {
     actions.push({ type: "rage", actorId: actor.id });
   }
   if (actor.smiteRemaining > 0 && !actor.smiteArmed) {
@@ -9538,6 +10024,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         return;
       }
       if (tacticsV2 && !canCastInGrappleState(state, actor, def).allowed) return;
+      if ((def.castingTimeRounds ?? 1) >= 2 && !canStartFullRoundCast(actor)) return;
       const entry = preparedEntryId
         ? actor.preparedEntries?.find((e) => e.entryId === preparedEntryId)
         : resolvePreparedEntryForCast(actor, spellId);
@@ -9557,7 +10044,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         }
       } else if (def.target === "ally") {
         for (const ally of allies) {
-          if (cureConversion && (!isLivingCureTarget(ally) || combatDistanceFeet(state, actor, ally) > 5)) continue;
+          if (cureConversion && (!isLivingCureTarget(ally) || combatDistanceFeet(state, actor, ally) > rangeFeet)) continue;
           if (spellTargetEligibilityError(actor, ally, def, cl, { cureConversion })) continue;
           if (
             combatDistanceFeet(state, actor, ally) <= rangeFeet &&
@@ -9601,6 +10088,18 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
             }
           }
         }
+        if (!cureConversion && def.id === "dispel-magic-greater") {
+          for (const ally of allies) {
+            if (hasCondition(ally, "dead") || ally.hp <= -10) continue;
+            if (
+              combatDistanceFeet(state, actor, ally) <= rangeFeet &&
+              hasCombatantLineOfSight(state, actor, ally) &&
+              hasCombatantLineOfEffect(state, actor, ally)
+            ) {
+              actions.push({ ...baseFields, targetId: ally.id });
+            }
+          }
+        }
       }
     };
     const emitAllCastActions = (defensive: boolean) => {
@@ -9633,13 +10132,30 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         if (actor.clericCureConversionEnabled && !globallyGrappled &&
             (defensive || !threatenedByEnemy(state, actor))) {
           for (const entry of actor.preparedEntries!) {
-            for (const cureId of CLERIC_SINGLE_CURES) {
+            for (const cureId of CLERIC_SPONTANEOUS_CURES) {
               if (resolveClericCureConversion(actor,cureId,entry.entryId)) {
                 pushCastActionsForSpell(cureId, defensive, entry.entryId, true);
               }
             }
           }
         }
+      }
+      if (
+        actor.pendingSpellCast &&
+        actor.pendingSpellCast.roundsCompleted < actor.pendingSpellCast.roundsTotal &&
+        actor.pendingSpellCast.lastChanneledRound < state.round &&
+        canStartFullRoundCast(actor)
+      ) {
+        const pending = actor.pendingSpellCast;
+        actions.push({
+          type: "cast",
+          actorId: actor.id,
+          spellId: pending.spellId,
+          ...(pending.preparedEntryId ? { preparedEntryId: pending.preparedEntryId } : {}),
+          ...(pending.targetId ? { targetId: pending.targetId } : {}),
+          ...(defensive ? { defensive: true } : {}),
+          continueCast: true,
+        });
       }
     };
     if (!globallyGrappled && threatenedByEnemy(state, actor) && canCastSpellInCurrentForm(actor).allowed) {
@@ -9649,6 +10165,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       !hasActiveHold &&
       !prone &&
       !staggered &&
+      !hasCondition(actor, "exhausted") &&
       !actor.movedThisTurn &&
       !actor.usedMove &&
       !actor.fiveFootStepUsed &&
@@ -10927,7 +11444,7 @@ function finishInterruptedAction(
     spendStandardAction(actor);
   } else if (action.type === "cast") {
     resolveSpell(state, actor, action, rng, { skipProvoke: true });
-    spendStandardAction(actor);
+    spendCastActionForSpell(actor, action.spellId);
   } else if (action.type === "eldritch-blast") {
     const damageTaken =
       initiatorHpBefore !== undefined ? Math.max(0, initiatorHpBefore - actor.hp) : 0;
@@ -11583,10 +12100,14 @@ function applyActionImpl(
 
   const normalizedAction: CombatAction =
     action.spellId && (action.type === "cast" || action.type === "convert-cleric-cure")
-      ? { ...action, spellId: canonicalizeSpellId(action.spellId) }
+      ? {
+          ...action,
+          spellId: canonicalizeSpellId(action.spellId),
+          ...(!action.targetId && action.targetIds?.length ? { targetId: action.targetIds[0] } : {}),
+        }
       : action;
 
-  if (normalizedAction.type === "cast" && normalizedAction.spellId) {
+  if ((normalizedAction.type === "cast" || normalizedAction.type === "convert-cleric-cure") && normalizedAction.spellId) {
     const blocked = spellMandatoryResourceBlockReason(normalizedAction.spellId);
     if (blocked) throw new Error(blocked);
   }
@@ -11605,6 +12126,7 @@ function applyActionImpl(
   let explicitPreparedNormal: CombatAction | undefined;
   if (
     !explicitMetamagic &&
+    !normalizedAction.continueCast &&
     normalizedAction.type === "cast" &&
     normalizedAction.preparedEntryId &&
     normalizedAction.spellId
@@ -11723,11 +12245,27 @@ function applyActionImpl(
           ...(normalizedAction.magicFangMode ? { magicFangMode: normalizedAction.magicFangMode } : {}),
           ...(normalizedAction.spellImmunityIds ? { spellImmunityIds: normalizedAction.spellImmunityIds } : {}),
           ...(normalizedAction.shareWithCompanion ? { shareWithCompanion: normalizedAction.shareWithCompanion } : {}),
+          ...(normalizedAction.targetIds ? { targetIds: normalizedAction.targetIds } : {}),
+          ...(normalizedAction.restorationAbility ? { restorationAbility: normalizedAction.restorationAbility } : {}),
+          ...(normalizedAction.restorationMode ? { restorationMode: normalizedAction.restorationMode } : {}),
+          ...(normalizedAction.cleanseChoice ? { cleanseChoice: normalizedAction.cleanseChoice } : {}),
+          ...(normalizedAction.dispelMode ? { dispelMode: normalizedAction.dispelMode } : {}),
+          ...(normalizedAction.dispelEffectId ? { dispelEffectId: normalizedAction.dispelEffectId } : {}),
+          ...(normalizedAction.continueCast ? { continueCast: true } : {}),
         }
       : (match ?? normalizedAction);
   let paused = false;
 
   // Qualquer ação que abandona a sequência manual (movimento, magia, manobra, defesa etc.) descarta ataques restantes
+  if (
+    actor.pendingSpellCast &&
+    !(action.type === "cast" && chosen.continueCast) &&
+    action.type !== "five-foot-step" &&
+    action.type !== "end-turn" &&
+    action.type !== "toggle-hellfire-shield"
+  ) {
+    cancelPendingSpellCast(next, actor, "outra ação executada durante a canalização");
+  }
   if (
     action.type !== "attack" &&
     action.type !== "full-attack" &&
@@ -12130,23 +12668,27 @@ function applyActionImpl(
   } else if (action.type === "cast" || action.type === "convert-cleric-cure") {
     if (isTacticsV2(next) && isGloballyGrappled(next, actor.id)) {
       resolveSpell(next, actor, chosen, rng, { skipProvoke: true });
-      spendStandardAction(actor);
+      spendCastActionForSpell(actor, chosen.spellId);
     } else if (chosen.defensive && threatenedByEnemy(next, actor)) {
       const baseSpell = chosen.spellId ? getSpell(chosen.spellId) : null;
       if (!baseSpell) throw new Error("Magia não informada");
-      const prepEntry = chosen.type === "convert-cleric-cure"
-        ? resolveClericCureConversion(actor,baseSpell.id,chosen.preparedEntryId)
-        : resolvePreparedEntryForCast(actor, baseSpell.id, chosen.preparedEntryId);
-      if (chosen.preparedEntryId && !prepEntry) {
+      const prepEntry = chosen.continueCast
+        ? undefined
+        : chosen.type === "convert-cleric-cure"
+          ? resolveClericCureConversion(actor, baseSpell.id, chosen.preparedEntryId)
+          : resolvePreparedEntryForCast(actor, baseSpell.id, chosen.preparedEntryId);
+      if (!chosen.continueCast && chosen.preparedEntryId && !prepEntry) {
         throw new Error("Espaço de magia preparada indisponível ou já gasto.");
       }
-      const effectiveLevel = prepEntry?.viaAnyspell
-        ? prepEntry.viaAnyspell.arcaneCircle
-        : prepEntry?.preparedMetamagic
-          ? prepEntry.preparedMetamagic.nativeCircle
-        : prepEntry
-          ? (prepEntry.nativeDomainCircle ?? baseSpell.levelsByList?.[prepEntry.progressionId] ?? prepEntry.circle)
-          : baseSpell.level;
+      const effectiveLevel = chosen.continueCast && actor.pendingSpellCast
+        ? actor.pendingSpellCast.spellLevel
+        : prepEntry?.viaAnyspell
+          ? prepEntry.viaAnyspell.arcaneCircle
+          : prepEntry?.preparedMetamagic
+            ? prepEntry.preparedMetamagic.nativeCircle
+            : prepEntry
+              ? (prepEntry.nativeDomainCircle ?? baseSpell.levelsByList?.[prepEntry.progressionId] ?? prepEntry.circle)
+              : baseSpell.level;
       const dc = 15 + effectiveLevel;
       const roll = rollD20(rng);
       const bonus = concentrationBonus(actor);
@@ -12164,12 +12706,16 @@ function applyActionImpl(
             : `${actor.name} falha na Concentração (${total} contra CD ${dc}) e perde a magia.`,
       });
       if (total < dc) {
-        const spent = spendSpell(actor, chosen.type === "convert-cleric-cure" ? prepEntry!.spellId : baseSpell.id, prepEntry?.entryId ?? chosen.preparedEntryId);
-        if (spent && chosen.metamagic) debitDivineMetamagic(next, actor, chosen.metamagic);
-        spendStandardAction(actor);
+        if (chosen.continueCast) {
+          actor.pendingSpellCast = undefined;
+        } else {
+          const spent = spendSpell(actor, chosen.type === "convert-cleric-cure" ? prepEntry!.spellId : baseSpell.id, prepEntry?.entryId ?? chosen.preparedEntryId);
+          if (spent && chosen.metamagic) debitDivineMetamagic(next, actor, chosen.metamagic);
+        }
+        spendCastActionForSpell(actor, chosen.spellId);
       } else {
         resolveSpell(next, actor, chosen, rng, { skipProvoke: true });
-        spendStandardAction(actor);
+        spendCastActionForSpell(actor, chosen.spellId);
       }
     } else if (threatenedByEnemy(next, actor)) {
       const result = provokeAoo(next, actor, actor.position, rng, "conjuração", {
@@ -12181,11 +12727,11 @@ function applyActionImpl(
       if (result === "paused") paused = true;
       else if (result === "ok" && canAct(actor)) {
         resolveSpell(next, actor, chosen, rng, { skipProvoke: true });
-        spendStandardAction(actor);
+        spendCastActionForSpell(actor, chosen.spellId);
       }
     } else {
       resolveSpell(next, actor, chosen, rng, { skipProvoke: true });
-      spendStandardAction(actor);
+      spendCastActionForSpell(actor, chosen.spellId);
     }
   } else if (action.type === "swap-weapon") {
     const cost = swapCost(actor, action.itemId, Boolean(action.drop), next.map);
@@ -12370,6 +12916,7 @@ function applyActionImpl(
   }
 
   if (!paused && next.status === "active") {
+    resolvePendingSpellDamageChecks(next, rng);
     reconcileShieldOtherLinks(next, (ev) => log(next, ev));
     reconcileAntimagicFlightSuppression(next, rng, flightHooks());
     for (const unit of next.combatants) {
@@ -12436,6 +12983,7 @@ function actionsEqual(a: CombatAction, b: CombatAction): boolean {
   if (Boolean(a.drop) !== Boolean(b.drop)) return false;
   if ((a.style ?? "") !== (b.style ?? "")) return false;
   if (Boolean(a.defensive) !== Boolean(b.defensive)) return false;
+  if (Boolean(a.continueCast) !== Boolean(b.continueCast)) return false;
   if ((a.essenceId ?? "") !== (b.essenceId ?? "")) return false;
   if ((a.shapeId ?? "") !== (b.shapeId ?? "")) return false;
   if (Boolean(a.hellfire) !== Boolean(b.hellfire)) return false;

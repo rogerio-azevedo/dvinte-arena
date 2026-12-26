@@ -5,6 +5,7 @@ import { hasCondition, isHelpless } from "./conditions";
 import { rollD20, rollDie, type Rng } from "./dice";
 import { greenStarAdeptUnnaturalMetabolismBonus } from "./green-star-adept";
 import { hasDeathWardProtection, hasFreedomOfMovement } from "./spells/p1a-rules";
+import { activeNegativeLevels } from "./spells/p1b-rules";
 import type {
   CheckOutcome,
   CombatRuleVersion,
@@ -211,7 +212,8 @@ export function effectiveSaveBreakdownDetailed(
       const abName = saveAbility.toUpperCase();
       const reasons: string[] = [];
       if (save === "fort" && hasCondition(target, "raging")) reasons.push("fúria (+4 CON)");
-      if (save === "ref" && hasCondition(target, "fatigued")) reasons.push("fatigado (−2 DES)");
+      if (save === "ref" && hasCondition(target, "exhausted")) reasons.push("exausto (−6 DES)");
+      else if (save === "ref" && hasCondition(target, "fatigued")) reasons.push("fatigado (−2 DES)");
       if (save === "ref" && hasCondition(target, "entangled") && !hasFreedomOfMovement(target)) {
         reasons.push("enredado (−4 DES)");
       }
@@ -246,6 +248,19 @@ export function effectiveSaveBreakdownDetailed(
       value: -2,
       bonusType: "penalty",
       status: "applied",
+    });
+  }
+
+  // Níveis negativos (SRD 3.5: −1 em todos os TRs por nível negativo)
+  const negLvls = activeNegativeLevels(target);
+  if (negLvls > 0) {
+    modifiers.push({ label: `níveis negativos (${negLvls})`, value: -negLvls });
+    contributions.push({
+      label: `Níveis negativos (${negLvls})`,
+      value: -negLvls,
+      bonusType: "penalty",
+      status: "applied",
+      ruleNotePt: "SRD 3.5: cada nível negativo impõe −1 em ataques, TRs, perícias e NC.",
     });
   }
 

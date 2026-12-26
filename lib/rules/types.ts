@@ -280,6 +280,9 @@ export type Condition =
   | "helpless"
   | "sleeping"
   | "blinded"
+  | "deafened"
+  | "diseased"
+  | "confused"
   | "dazed"
   | "stunned"
   | "rebuked"
@@ -290,6 +293,7 @@ export type Condition =
   | "frightened"
   | "panicked"
   | "fatigued"
+  | "exhausted"
   | "raging"
   | "entangled"
   | "charging"
@@ -503,6 +507,26 @@ export interface ActiveEffect {
   grantsFreedomOfMovement?: boolean;
   /** Imunidade à Magia: IDs canônicos (<= 4º círculo com RM: Sim) bloqueados com RM imbatível. */
   spellImmunitySpellIds?: string[];
+  /** Resistência à Magia concedida pelo efeito (ex.: magia Resistência à Magia = 12 + NC; nunca acumula). */
+  spellResistanceValue?: number;
+  /** Círculo da magia que originou o efeito (usado por Quebrar Encantamento para limite ≤ 5º círculo em não dissipáveis). */
+  spellLevel?: number;
+  /** Tipo de teste de resistência que originou o efeito (usado por Remover Paralisia em 2–4 alvos). */
+  saveType?: SaveType;
+  /** Maldição (removível por Dissipar Magia Maior e Quebrar Encantamento mesmo quando não dissipável por Dissipar Magia). */
+  isCurse?: boolean;
+  /** Indica explicitamente efeito removível por Remover Maldição (elegível em Dissipar Magia Maior). */
+  removableByRemoveCurse?: boolean;
+  /** Efeito vindo de item mágico amaldiçoado (Quebrar Encantamento usa CD fixa 25 sem descarmaldiçoar o item). */
+  isCursedItemEffect?: boolean;
+  /** Doença ativa (curável por Remover Doença e Cura Completa em Massa). */
+  isDisease?: boolean;
+  /** CD de teste de NC exigido para doenças especiais em Remover Doença (ex.: Podridão da Múmia CD 20). */
+  diseaseRemovalCheckDc?: number;
+  /** Indica doença especial imune à remoção comum por Remover Doença. */
+  diseaseUnremovableBySpell?: boolean;
+  /** Aflição mental (confusão, insanidade, enfraquecimento mental — removível por Restauração Maior / Cura Completa em Massa). */
+  isMentalAffliction?: boolean;
   /** Snapshot reversível de crescimento mágico de tamanho (ex.: Força dos Justos). */
   sizeGrowthSnapshot?: {
     previousSize: Size;
@@ -661,6 +685,16 @@ export interface HeroVitals {
   abilityDamage?: Partial<AbilityScores>;
   /** Dreno permanente de atributo persistido até Restauração/Naberius 1/hora. */
   abilityDrain?: Partial<AbilityScores>;
+  /** Níveis negativos temporários persistidos até remoção ou Restauração (SRD 3.5). */
+  negativeLevels?: number;
+  /** Níveis de experiência drenados permanentemente (elegíveis a Restauração / Restauração Maior dentro da janela temporal). */
+  drainedLevels?: number;
+  /** Dias decorridos desde a perda do(s) nível(is) drenado(s). */
+  drainedLevelAgeDays?: number;
+  /** Níveis perdidos por morte (SRD 3.5: Restauração e Restauração Maior não restauram níveis perdidos por morte). */
+  deathLostLevels?: number;
+  /** Pontos de Constituição perdidos por morte (nunca restaurados por Restauração / Restauração Maior). */
+  deathLostCon?: number;
   /** Cursor idempotente interno para conciliar consumíveis gastos sem duplicar entre ações do mesmo encontro. */
   consumableSyncCursor?: {
     runKey: string;
@@ -1176,6 +1210,20 @@ export interface CombatAction {
   magicFangMode?: "single" | "all";
   /** IDs canônicos escolhidos em Imunidade à Magia (até floor(NC/4), <= 4º círculo, RM: Sim). */
   spellImmunityIds?: string[];
+  /** Seleção explícita de múltiplos alvos (Curar em Massa, Cura Completa em Massa, Remover Paralisia, Quebrar Encantamento). */
+  targetIds?: string[];
+  /** Atributo alvo em Restauração Menor / Restauração. */
+  restorationAbility?: Ability;
+  /** Modo de Restauração Menor: curar 1d4 de dano temporário ou dissipar penalidade mágica em 1 atributo. */
+  restorationMode?: "cure-damage" | "dispel-penalty";
+  /** Escolha explícita em Remover Cegueira/Surdez (cegueira OU surdez, nunca ambas numa conjuração). */
+  cleanseChoice?: "blinded" | "deafened";
+  /** Modo de Dissipar Magia Maior: alvo único (criatura) ou explosão em área de 6 m (20 pés). */
+  dispelMode?: "targeted" | "area";
+  /** ID opcional de efeito específico em Dissipar Magia Maior direcionado. */
+  dispelEffectId?: string;
+  /** Continuação explícita de conjuração multi-rodada (ex.: Restauração Menor 3 rodadas, Quebrar Encantamento 1 min). */
+  continueCast?: boolean;
   /** Escalada acelerada (metade do deslocamento terrestre, −5 no teste). */
   accelerated?: boolean;
   /** Revisão esperada do TerrainLayout para autoridade/concorrência. */
@@ -1446,6 +1494,29 @@ export interface CombatantCompanionMeta {
   speciesId: string;
 }
 
+export interface PendingSpellCast {
+  spellId: string;
+  preparedEntryId?: string;
+  targetId?: string;
+  targetIds?: string[];
+  restorationAbility?: Ability;
+  restorationMode?: "cure-damage" | "dispel-penalty";
+  cleanseChoice?: "blinded" | "deafened";
+  dispelMode?: "targeted" | "area";
+  dispelEffectId?: string;
+  casterLevel: number;
+  spellAbility: Ability;
+  spellLevel: number;
+  startedRound: number;
+  lastChanneledRound: number;
+  roundsTotal: number;
+  roundsCompleted: number;
+  defensive?: boolean;
+  viaAnyspell?: AnyspellPreparationMeta;
+  /** Danos sofridos durante a canalização pendentes de teste de Concentração (CD 10 + dano + círculo). */
+  pendingDamageChecks?: number[];
+}
+
 export interface Combatant {
   id: string;
   name: string;
@@ -1548,6 +1619,20 @@ export interface Combatant {
   abilityDrain?: Partial<AbilityScores>;
   /** Delta de PV atualmente aplicado por variação de modificador de CON (garante recálculo idempotente sem drift). */
   conHpDeltaApplied?: number;
+  /** Níveis negativos temporários ativos (SRD 3.5: −1 ataques/TRs/perícias/NC e −5 PV efetivos por nível). */
+  negativeLevels?: number;
+  /** Delta de PV atualmente aplicado por níveis negativos (garante recálculo idempotente sem drift). */
+  negativeLevelHpDeltaApplied?: number;
+  /** Níveis de experiência drenados permanentemente (restauráveis por Restauração / Restauração Maior dentro da janela temporal). */
+  drainedLevels?: number;
+  /** Dias decorridos desde a perda dos níveis drenados. */
+  drainedLevelAgeDays?: number;
+  /** Níveis perdidos por morte (não restaurados por Restauração / Restauração Maior). */
+  deathLostLevels?: number;
+  /** Pontos de CON perdidos por morte (não restaurados por Restauração / Restauração Maior). */
+  deathLostCon?: number;
+  /** Conjuração multi-rodada em andamento (ex.: Restauração Menor 3 rodadas, Quebrar Encantamento 10 rodadas). */
+  pendingSpellCast?: PendingSpellCast;
   /** Criatura sem valor de Constituição (constructos, mortos-vivos, Adepto da Estrela Verde 10) — bloqueia custos de CON. */
   hasNoConScore?: boolean;
   /** Imunidade explícita a dano de atributo — bloqueia custos voluntários de dano de CON (Fiendish Codex II). */

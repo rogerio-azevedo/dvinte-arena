@@ -159,6 +159,7 @@ const CONDITION_LABELS: Record<string, string> = {
   sleeping: "Dormindo",
   dazed: "Aturdido",
   fatigued: "Fatigado",
+  exhausted: "Exausto",
   raging: "Fúria",
   entangled: "Enredado",
   shaken: "Abalado",
@@ -166,7 +167,10 @@ const CONDITION_LABELS: Record<string, string> = {
   panicked: "Em pânico",
   blinded: "Cego",
   deafened: "Surdo",
+  diseased: "Doente",
+  confused: "Confuso",
   paralyzed: "Paralisado",
+  petrified: "Petrificado",
   stunned: "Atordoado",
   "total-defense": "Defesa total",
 };

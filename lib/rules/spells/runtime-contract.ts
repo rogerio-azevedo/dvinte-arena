@@ -8,8 +8,9 @@ import {
 } from "./canonical-id";
 import { SPELL_EFFECTS } from "./effects";
 import { P1A_SPELL_IDS } from "./p1a-catalog";
+import { P1B_SPELL_IDS } from "./p1b-catalog";
 
-export const SPELL_RUNTIME_CONTRACT_VERSION = "spell-runtime-p1a-v1" as const;
+export const SPELL_RUNTIME_CONTRACT_VERSION = "spell-runtime-p1b-v1" as const;
 
 export const VISION_RUNTIME_SPELL_IDS = [
   "light",
@@ -31,6 +32,7 @@ export const TRANSFORM_RUNTIME_SPELL_IDS = ["polymorph"] as const;
  * Registros com rota no motor atualmente mantidos honestamente como `reference` no compêndio:
  * - Os 9 registros P0 não promovidos
  * - Os 14 registros do lote P1A (nunca promovidos por mero handler até homologação integral)
+ * - Os 14 registros do lote P1B (nunca promovidos por mero handler até homologação integral)
  */
 export const P0_RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
   "antimagic-field",
@@ -47,6 +49,7 @@ export const P0_RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
 export const RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
   ...P0_RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS,
   ...P1A_SPELL_IDS,
+  ...P1B_SPELL_IDS,
 ] as const;
 
 export const PARTIAL_CATALOG_SPELL_IDS = [
@@ -93,11 +96,13 @@ export function getSpellExecutionRoute(spellId: string): SpellExecutionRoute {
  * Exclui explicitamente `anyspell`/`anyspell-greater` (preparo ritual), os 3 verbetes
  * não jogáveis e as 535 magias exclusivamente de consulta.
  */
-/** A rota está registrada, mas não pode gastar slot sem os componentes obrigatórios. */
+/** A rota está registrada, mas não pode gastar slot sem os componentes/XP obrigatórios. */
 export function spellMandatoryResourceBlockReason(spellId: string): string | null {
   switch (canonicalizeSpellId(spellId)) {
     case "stoneskin": return "Pele Rochosa exige consumo de pó de diamante de 250 PO. A conjuração automática aguarda suporte ao componente material.";
     case "shield-other": return "Escudo no Outro exige dois anéis de platina de 50 PO cada como foco. A conjuração automática aguarda validação dos focos.";
+    case "restoration": return "Restauração exige consumo de pó de diamante de 100 PO. A conjuração automática aguarda suporte ao componente material.";
+    case "restoration-greater": return "Restauração Maior exige custo obrigatório de 500 XP. A conjuração automática aguarda suporte ao débito de XP em conjuração.";
     default: return null;
   }
 }
@@ -185,15 +190,16 @@ export function computeSpellRangeFeet(
 }
 
 const P1A_SET = new Set<string>(P1A_SPELL_IDS);
+const P1B_SET = new Set<string>(P1B_SPELL_IDS);
 
 /** Os 75 registros runtime da linha de base P0 (imutável para regressão). */
 export const P0_ALL_RUNTIME_SPELL_IDS: readonly string[] = [
-  ...Object.keys(SPELL_EFFECTS).filter((id) => !P1A_SET.has(id)),
+  ...Object.keys(SPELL_EFFECTS).filter((id) => !P1A_SET.has(id) && !P1B_SET.has(id)),
   ...VISION_RUNTIME_SPELL_IDS,
   ...TRANSFORM_RUNTIME_SPELL_IDS,
 ];
 
-/** Registros runtime com handler (89), incluindo dois bloqueados por componentes obrigatórios. */
+/** Registros runtime com handler (103 = 75 P0 + 14 P1A + 14 P1B), incluindo 4 bloqueados por componentes/XP obrigatórios. */
 export const ALL_RUNTIME_SPELL_IDS: readonly string[] = [
   ...Object.keys(SPELL_EFFECTS),
   ...VISION_RUNTIME_SPELL_IDS,
@@ -206,7 +212,7 @@ export const P0_ALL_AUDITED_SPELL_IDS: readonly string[] = [
   ...NON_PLAYABLE_SPELL_GLOSSARY_IDS,
 ];
 
-/** Todos os registros auditados nas ondas P0 + P1A (80 P0 + 14 P1A = 94). */
+/** Todos os registros auditados nas ondas P0 + P1A + P1B (80 P0 + 14 P1A + 14 P1B = 108). */
 export const ALL_AUDITED_SPELL_IDS: readonly string[] = [
   ...ALL_RUNTIME_SPELL_IDS,
   ...ANYSPELL_PREPARATION_SPELL_IDS,
@@ -217,6 +223,7 @@ export {
   ANYSPELL_PREPARATION_SPELL_IDS,
   NON_PLAYABLE_SPELL_GLOSSARY_IDS,
   P1A_SPELL_IDS,
+  P1B_SPELL_IDS,
   canonicalizeSpellId,
   isAnyspellPreparationSpellId,
   isNonPlayableSpellGlossaryId,

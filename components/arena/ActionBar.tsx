@@ -44,7 +44,14 @@ import {
 import { ANIMAL_COMPANION_TRICKS } from "@/lib/rules/companions";
 import { ANYSPELL_RULE_SPECS, ARCANE_LIST_LABEL_PT, isAnyspellSpellId } from "@/lib/rules/anyspell";
 import { abilityModifier } from "@/lib/rules/character";
-import type { AnyspellPreparationMeta, AttackSequenceSummary, ArenaMap, CombatAction, Combatant, EnergyProtectionType, Size } from "@/lib/rules/types";
+import {
+  ABILITY_LABEL_PT,
+  ALL_ABILITY_KEYS,
+  getP1bMaxTargets,
+  isP1bMultiTargetSpell,
+} from "@/lib/rules/spells/p1b-rules";
+import { spellMandatoryResourceBlockReason } from "@/lib/rules/spells/runtime-contract";
+import type { Ability, AnyspellPreparationMeta, AttackSequenceSummary, ArenaMap, CombatAction, Combatant, EnergyProtectionType, Size } from "@/lib/rules/types";
 import { BottomSheet } from "./BottomSheet";
 
 export interface SpellCastOptions {
@@ -52,6 +59,11 @@ export interface SpellCastOptions {
   targetWeaponId?: string;
   magicFangMode?: "single" | "all";
   spellImmunityIds?: string[];
+  targetIds?: string[];
+  restorationAbility?: Ability;
+  restorationMode?: "cure-damage" | "dispel-penalty";
+  cleanseChoice?: "blinded" | "deafened";
+  dispelMode?: "targeted" | "area";
 }
 
 const QUICK_IMMUNITY_SPELLS: readonly { id: string; label: string }[] = [
@@ -1813,7 +1825,21 @@ export function ActionBar({
                                       ? "Exige criatura viva no toque"
                                       : spell.id === "spell-immunity"
                                         ? "Exige NC 4+ e alvo no toque"
-                                        : "Sem alvo elegível no alcance";
+                                        : spell.id === "restoration-lesser"
+                                          ? "Exige ação de rodada completa (3 rodadas) e aliado vivo no toque"
+                                          : spell.id === "break-enchantment"
+                                            ? "Exige ação de rodada completa (1 minuto / 10 rodadas) e alvo no alcance Curto"
+                                            : spell.id === "remove-paralysis"
+                                              ? "Exige até 4 aliados elegíveis no alcance Curto"
+                                              : spell.id === "remove-blindness-deafness"
+                                                ? "Exige aliado no toque"
+                                                : spell.id === "remove-disease"
+                                                  ? "Exige aliado vivo no toque"
+                                                  : spell.id === "dispel-magic-greater"
+                                                    ? "Exige alvo no alcance Médio"
+                                                    : spell.id === "spell-resistance"
+                                                      ? "Exige aliado no toque"
+                                                      : "Sem alvo elegível no alcance";
             const anyspell = spell.viaAnyspell;
             const anyspellDc = anyspell ? 10 + anyspell.arcaneCircle + actorWisMod : null;
             return (
@@ -1889,6 +1915,79 @@ export function ActionBar({
           })}
         </div>
       )}
+      {actor?.pendingSpellCast &&
+        (() => {
+          const contPlain = legal.find(
+            (act) => act.type === "cast" && act.continueCast && !act.defensive,
+          );
+          const contDef = legal.find(
+            (act) => act.type === "cast" && act.continueCast && act.defensive,
+          );
+          const contAction = defensiveCast ? (contDef ?? contPlain) : (contPlain ?? contDef);
+          let pendingName = actor.pendingSpellCast.spellId;
+          try {
+            pendingName = getSpell(actor.pendingSpellCast.spellId).name;
+          } catch {
+            // mantém ID canônico
+          }
+          return (
+            <section className="space-y-2 rounded-xl border border-amber-500/50 bg-amber-950/35 p-3 text-xs text-amber-100">
+              <p className="font-semibold text-amber-200">
+                Conjuração contínua: {pendingName} (rodada {actor.pendingSpellCast.roundsCompleted}/
+                {actor.pendingSpellCast.roundsTotal})
+              </p>
+              <p className="text-[11px] text-amber-100/85">
+                Exige ações de rodada completa consecutivas; outra ação ou falha de Concentração cancela a magia.
+              </p>
+              {contAction && (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => {
+                    onAction(contAction);
+                    setDrawer(null);
+                  }}
+                  className="rounded-lg border border-amber-400/70 bg-amber-600 px-3 py-1.5 font-semibold text-white hover:bg-amber-500 disabled:opacity-50"
+                >
+                  Continuar {pendingName} (rodada {actor.pendingSpellCast.roundsCompleted + 1}/
+                  {actor.pendingSpellCast.roundsTotal})
+                </button>
+              )}
+            </section>
+          );
+        })()}
+      {(() => {
+        const blockedPrepared = (actor?.preparedEntries ?? []).filter(
+          (entry) => !entry.spent && Boolean(spellMandatoryResourceBlockReason(entry.spellId)),
+        );
+        if (blockedPrepared.length === 0) return null;
+        const uniqueBlocked = Array.from(
+          new Map(blockedPrepared.map((entry) => [entry.spellId, entry])).values(),
+        );
+        return (
+          <section className="space-y-1.5 rounded-xl border border-amber-600/45 bg-amber-950/25 p-3 text-xs text-amber-100">
+            <p className="font-semibold text-amber-200">
+              Preparos bloqueados por componente/foco/XP obrigatório
+            </p>
+            <ul className="space-y-1">
+              {uniqueBlocked.map((entry) => {
+                let spellName = entry.spellId;
+                try {
+                  spellName = getSpell(entry.spellId).name;
+                } catch {
+                  // fallback
+                }
+                return (
+                  <li key={entry.entryId} className="text-[11px] text-amber-100/90">
+                    <strong className="text-amber-200">{spellName}:</strong>{" "}
+                    {spellMandatoryResourceBlockReason(entry.spellId)}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })()}
       {actor?.clericCureConversionEnabled && (
         <section className="space-y-2 rounded-xl border border-emerald-600/40 bg-emerald-950/30 p-3 text-xs text-emerald-100">
           <p className="text-sm font-medium">Conversão espontânea de cura</p>
@@ -2722,6 +2821,42 @@ export function ActionBar({
       </div>
     ) : null;
 
+  const pendingCastBanner = (() => {
+    if (!actor?.pendingSpellCast) return null;
+    const contPlain = legal.find((act) => act.type === "cast" && act.continueCast && !act.defensive);
+    const contDef = legal.find((act) => act.type === "cast" && act.continueCast && act.defensive);
+    const contAction = defensiveCast ? (contDef ?? contPlain) : (contPlain ?? contDef);
+    let pendingName = actor.pendingSpellCast.spellId;
+    try {
+      pendingName = getSpell(actor.pendingSpellCast.spellId).name;
+    } catch {
+      // mantém ID canônico
+    }
+    return (
+      <div
+        role="status"
+        aria-label="Conjuração contínua em andamento"
+        className={`flex shrink-0 items-center gap-1.5 rounded-full border border-amber-400/60 bg-[#2a190d]/95 px-3 text-xs text-amber-100 shadow-lg ${
+          phone ? "h-9" : "py-1.5"
+        }`}
+      >
+        <span className="font-semibold text-amber-300">
+          {pendingName} ({actor.pendingSpellCast.roundsCompleted}/{actor.pendingSpellCast.roundsTotal})
+        </span>
+        {contAction && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => onAction(contAction)}
+            className="rounded-full bg-amber-600 px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-amber-500 disabled:opacity-45"
+          >
+            Continuar ({actor.pendingSpellCast.roundsCompleted + 1}/{actor.pendingSpellCast.roundsTotal})
+          </button>
+        )}
+      </div>
+    );
+  })();
+
   const attackSequenceBanner =
     attackSequence?.active ? (
       <div
@@ -2835,9 +2970,19 @@ export function ActionBar({
         })
       : null;
 
+  const isMultiTargetCastActive = Boolean(
+    mode === "cast" && selectedSpellDef && isP1bMultiTargetSpell(selectedSpellDef.id) && onSpellCastOptions,
+  );
+
   const activeSpellChip =
     mode === "cast" && hasMagic && selectedSpellDef && activeDrawer !== "spells" ? (
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div
+        className={
+          phone
+            ? "flex shrink-0 items-center gap-1.5"
+            : "flex max-w-full flex-wrap items-center justify-center gap-1.5"
+        }
+      >
         <button
           type="button"
           disabled={disabled}
@@ -2933,6 +3078,167 @@ export function ActionBar({
             ))}
           </select>
         )}
+        {onSpellCastOptions && selectedSpellDef.id === "remove-blindness-deafness" && (
+          <select
+            aria-label="Condição a remover em Remover Cegueira/Surdez"
+            disabled={disabled}
+            value={spellCastOptions?.cleanseChoice ?? "blinded"}
+            onChange={(event) =>
+              onSpellCastOptions({
+                ...spellCastOptions,
+                cleanseChoice: event.target.value === "deafened" ? "deafened" : "blinded",
+              })
+            }
+            className={`shrink-0 rounded-full border border-[#d4a054]/45 bg-[#221812]/95 px-2.5 text-xs font-medium text-[#f3e6d0] shadow-lg ${
+              phone ? "h-9" : "py-1.5"
+            }`}
+          >
+            <option value="blinded">Curar Cegueira</option>
+            <option value="deafened">Curar Surdez</option>
+          </select>
+        )}
+        {onSpellCastOptions && selectedSpellDef.id === "restoration-lesser" && (
+          <>
+            <select
+              aria-label="Modo de Restauração Menor"
+              disabled={disabled}
+              value={spellCastOptions?.restorationMode ?? "cure-damage"}
+              onChange={(event) =>
+                onSpellCastOptions({
+                  ...spellCastOptions,
+                  restorationMode:
+                    event.target.value === "dispel-penalty" ? "dispel-penalty" : "cure-damage",
+                })
+              }
+              className={`shrink-0 rounded-full border border-[#d4a054]/45 bg-[#221812]/95 px-2.5 text-xs font-medium text-[#f3e6d0] shadow-lg ${
+                phone ? "h-9" : "py-1.5"
+              }`}
+            >
+              <option value="cure-damage">Curar 1d4 dano</option>
+              <option value="dispel-penalty">Dissipar penalidade</option>
+            </select>
+            <select
+              aria-label="Atributo alvo em Restauração Menor"
+              disabled={disabled}
+              value={spellCastOptions?.restorationAbility ?? "str"}
+              onChange={(event) =>
+                onSpellCastOptions({
+                  ...spellCastOptions,
+                  restorationAbility: event.target.value as Ability,
+                })
+              }
+              className={`shrink-0 rounded-full border border-[#d4a054]/45 bg-[#221812]/95 px-2.5 text-xs font-medium text-[#f3e6d0] shadow-lg ${
+                phone ? "h-9" : "py-1.5"
+              }`}
+            >
+              {ALL_ABILITY_KEYS.map((ab) => (
+                <option key={ab} value={ab}>
+                  {ABILITY_LABEL_PT[ab]}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+        {onSpellCastOptions && selectedSpellDef.id === "dispel-magic-greater" && (
+          <select
+            aria-label="Modo de Dissipar Magia Maior"
+            disabled={disabled}
+            value={spellCastOptions?.dispelMode ?? "targeted"}
+            onChange={(event) =>
+              onSpellCastOptions({
+                ...spellCastOptions,
+                dispelMode: event.target.value === "area" ? "area" : "targeted",
+              })
+            }
+            className={`shrink-0 rounded-full border border-[#d4a054]/45 bg-[#221812]/95 px-2.5 text-xs font-medium text-[#f3e6d0] shadow-lg ${
+              phone ? "h-9" : "py-1.5"
+            }`}
+          >
+            <option value="targeted">Direcionada (todos efeitos)</option>
+            <option value="area">Área 6 m (1/criatura)</option>
+          </select>
+        )}
+        {onSpellCastOptions &&
+          isP1bMultiTargetSpell(selectedSpellDef.id) &&
+          (() => {
+            const matchingCastActions = legal.filter(
+              (act) =>
+                act.type === "cast" &&
+                !act.continueCast &&
+                act.spellId === selectedSpellDef.id &&
+                Boolean(act.targetId) &&
+                (spellEntryId ? act.preparedEntryId === spellEntryId || !act.preparedEntryId : true),
+            );
+            const eligibleTargetIds = Array.from(
+              new Set(matchingCastActions.map((a) => a.targetId!).filter(Boolean)),
+            );
+            if (eligibleTargetIds.length <= 1) return null;
+            const maxT = getP1bMaxTargets(selectedSpellDef.id, actor?.casterLevel ?? 1);
+            const selectedIds = (spellCastOptions?.targetIds ?? []).filter((id) =>
+              eligibleTargetIds.includes(id),
+            );
+            const toggleId = (tid: string) => {
+              const nextIds = selectedIds.includes(tid)
+                ? selectedIds.filter((x) => x !== tid)
+                : maxT === null || selectedIds.length < maxT
+                  ? [...selectedIds, tid]
+                  : selectedIds;
+              onSpellCastOptions({ ...spellCastOptions, targetIds: nextIds });
+            };
+            const firstCast =
+              matchingCastActions.find(
+                (a) => a.targetId === selectedIds[0] && Boolean(a.defensive) === Boolean(defensiveCast),
+              ) ?? matchingCastActions.find((a) => a.targetId === selectedIds[0]);
+            return (
+              <div className="flex flex-wrap items-center gap-1">
+                {eligibleTargetIds.map((tid) => {
+                  const chosen = selectedIds.includes(tid);
+                  const label =
+                    combatantNames?.[tid] ??
+                    targets.find((t) => t.id === tid)?.name ??
+                    tid;
+                  return (
+                    <button
+                      key={tid}
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => toggleId(tid)}
+                      className={`shrink-0 rounded-full border px-2 text-[11px] font-medium ${
+                        phone ? "h-8" : "py-1"
+                      } ${
+                        chosen
+                          ? "border-emerald-400 bg-emerald-800/80 text-white"
+                          : "border-[#d4a054]/30 bg-[#221812]/95 text-[#e6d7be]"
+                      }`}
+                    >
+                      {chosen ? "✓ " : ""}
+                      {label}
+                    </button>
+                  );
+                })}
+                {selectedIds.length > 0 && firstCast && (
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => {
+                      onAction({
+                        ...firstCast,
+                        targetId: selectedIds[0],
+                        targetIds: selectedIds,
+                      });
+                      onSpellCastOptions({ ...spellCastOptions, targetIds: [] });
+                    }}
+                    className={`shrink-0 rounded-full border border-emerald-400 bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 ${
+                      phone ? "h-8" : "py-1"
+                    }`}
+                  >
+                    Conjurar ({selectedIds.length}
+                    {maxT !== null ? `/${maxT}` : ""})
+                  </button>
+                )}
+              </div>
+            );
+          })()}
       </div>
     ) : null;
 
@@ -3047,11 +3353,15 @@ export function ActionBar({
     ) : null;
 
   if (phone) {
-    const showPhoneTargets = !disabled && (mode === "attack" || mode === "cast") && targets.length > 0;
+    const showPhoneTargets =
+      !disabled &&
+      (mode === "attack" || (mode === "cast" && !isMultiTargetCastActive)) &&
+      targets.length > 0;
     const showPhoneEmptyAttackTargets =
       !disabled && mode === "attack" && targets.length === 0 && Boolean(attackSequence?.active);
     const hasContextualRow = Boolean(
       urgentItems.length > 0 ||
+        pendingCastBanner ||
         attackSequenceBanner ||
         fullAttackBlockedChip ||
         warlockStatusBadges ||
@@ -3093,6 +3403,7 @@ export function ActionBar({
               className="flex items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none]"
             >
               {urgentItems}
+              {pendingCastBanner}
               {attackSequenceBanner}
               {fullAttackBlockedChip}
               {activeFormChip}
@@ -3235,7 +3546,7 @@ export function ActionBar({
     accessibleTargets &&
     !disabled &&
     activeDrawer !== "spells" &&
-    (mode === "attack" || mode === "cast") &&
+    (mode === "attack" || (mode === "cast" && !isMultiTargetCastActive)) &&
     targets.length > 0;
 
   const showDesktopEmptyAttackTargets =
@@ -3248,6 +3559,7 @@ export function ActionBar({
 
   const hasDesktopContextStrip = Boolean(
     urgentItems.length > 0 ||
+      pendingCastBanner ||
       attackSequenceBanner ||
       fullAttackBlockedChip ||
       warlockStatusBadges ||
@@ -3300,8 +3612,9 @@ export function ActionBar({
       )}
 
       {hasDesktopContextStrip && (
-        <div className={`pointer-events-auto flex max-w-4xl flex-wrap items-center justify-center gap-2 ${activeDrawer === "spells" ? "shrink-0" : ""}`}>
+        <div className={`pointer-events-auto flex max-w-[min(56rem,100%)] flex-wrap items-center justify-center gap-2 ${activeDrawer === "spells" ? "shrink-0" : ""}`}>
           {urgentItems}
+          {pendingCastBanner}
           {attackSequenceBanner}
           {fullAttackBlockedChip}
           {activeFormChip}

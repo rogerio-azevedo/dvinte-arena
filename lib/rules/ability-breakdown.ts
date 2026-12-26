@@ -409,7 +409,16 @@ export function effectiveAbilityBreakdown(
       ruleNotePt: "Fúria concede +4 em Força e Constituição.",
     });
   }
-  if (conds.includes("fatigued") && (ability === "str" || ability === "dex")) {
+  if (conds.includes("exhausted") && (ability === "str" || ability === "dex")) {
+    runningScore -= 6;
+    contributions.push({
+      label: "Exausto",
+      value: -6,
+      bonusType: "penalty",
+      status: "applied",
+      ruleNotePt: "Exausto impõe −6 em Força e Destreza e metade do deslocamento (não acumula com Fatigado).",
+    });
+  } else if (conds.includes("fatigued") && (ability === "str" || ability === "dex")) {
     runningScore -= 2;
     contributions.push({
       label: "Fatigado",

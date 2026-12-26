@@ -73,6 +73,8 @@ const SCENE_BUFFS = new Set([
   "magic-weapon", "magic-weapon-greater", "magic-fang", "magic-fang-greater",
   "protection-from-evil", "resist-energy", "protection-from-energy",
   "longstrider", "death-ward", "freedom-of-movement", "spell-immunity",
+  // Lote P1B: Resistência à Magia (1 ação padrão, 1 min/NC, toque, buff divino puro).
+  "spell-resistance",
 ]);
 
 export function validateSceneBuffEntry(actor: Combatant, entry: CombatPreparedSpellEntry | undefined): string | null {

@@ -7,6 +7,7 @@ import {
   NON_PLAYABLE_SPELL_GLOSSARY_IDS,
   P0_ALL_AUDITED_SPELL_IDS,
   P1A_SPELL_IDS,
+  P1B_SPELL_IDS,
   RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS,
   SPELL_RUNTIME_CONTRACT_VERSION,
   canonicalizeSpellId,
@@ -87,9 +88,12 @@ const SCENE_EXPLORATION_BUFF_IDS = new Set([
   "death-ward",
   "freedom-of-movement",
   "spell-immunity",
+  // Lote P1B: Resistência à Magia (buff divino puro de 1 ação padrão, 1 min/NC).
+  "spell-resistance",
 ]);
 
 const P1A_SPELL_SET = new Set<string>(P1A_SPELL_IDS);
+const P1B_SPELL_SET = new Set<string>(P1B_SPELL_IDS);
 
 const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
   // 9 Consulta com rota runtime (NÃO promovidos a automated/partial por mero handler)
@@ -191,6 +195,36 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
     "P1A runtime: Pessoal ou Toque (10 min/NC, Estender elegível; Persistente bloqueada de forma conservadora por alcance Toque), imunidade/supressão de paralisia, enredamento, lentidão e terreno difícil, sucesso automático para resistir e escapar de agarrar/imobilizar; combate subaquático fica ao Mestre.",
   "spell-immunity":
     "P1A runtime: até floor(NC/4) magias especificadas (<= 4º círculo e com RM: Sim), RM imbatível, máximo 1 ativa por criatura (substitui anterior), rejeita círculo 5+ e RM: Não; habilidades similares a magia de itens/monstros sem ID canônico de magia ficam ao Mestre.",
+
+  // === Lote P1B (14 magias — cura em massa, restauração, limpeza, dissipação maior e RM; mantidas honestamente em `reference` até homologação integral) ===
+  "cure-light-wounds-mass":
+    "P1B runtime: alcance Curto por NC, até 1 alvo/NC com distância <= 9 m entre quaisquer dois, 1d8+NC (máx. +25), energia positiva (cura vivos e causa dano em mortos-vivos com RM/Vontade metade, rejeita construtos) e conversão clerical espontânea 5º+; badge permanece Consulta até homologação integral.",
+  "cure-moderate-wounds-mass":
+    "P1B runtime: alcance Curto por NC, até 1 alvo/NC com distância <= 9 m entre quaisquer dois, 2d8+NC (máx. +30), energia positiva em vivos/mortos-vivos, bloqueio de construtos e conversão clerical espontânea 6º+; badge permanece Consulta até homologação integral.",
+  "cure-serious-wounds-mass":
+    "P1B runtime: alcance Curto por NC, até 1 alvo/NC com distância <= 9 m entre quaisquer dois, 3d8+NC (máx. +35), energia positiva em vivos/mortos-vivos, bloqueio de construtos e conversão clerical espontânea 7º+; badge permanece Consulta até homologação integral.",
+  "cure-critical-wounds-mass":
+    "P1B runtime: alcance Curto por NC, até 1 alvo/NC com distância <= 9 m entre quaisquer dois, 4d8+NC (máx. +40), energia positiva em vivos/mortos-vivos, bloqueio de construtos e conversão clerical espontânea 8º+; badge permanece Consulta até homologação integral.",
+  "heal-mass":
+    "P1B runtime: alcance Curto por NC, uma ou mais criaturas com distância <= 9 m entre quaisquer duas, 10×NC (máx. 250 PV), limpa dano de atributo/cegueira/surdez/doença/confusão/pasmo/atordoamento/fadiga/exaustão/veneno (não cura dreno permanente nem níveis negativos), dano positivo em mortos-vivos sem reduzir abaixo de 1 PV (RM/Vontade metade), rejeita construtos e conversão espontânea; badge permanece Consulta até homologação integral.",
+  "restoration-lesser":
+    "P1B runtime: tempo exato de 3 rodadas completas consecutivas (sujeito a interrupção/Concentração), toque, dissipa penalidade mágica em 1 atributo OU cura 1d4 de dano temporário em 1 atributo, remove fadiga e reduz exaustão para fadiga, sem tocar dreno permanente ou níveis negativos; uso fora de combate em scene_cast_buff e badge automático pendentes.",
+  restoration:
+    "P1B runtime: handler SRD 3.5 (3 rodadas, todo dano de atributo, dreno permanente de 1 atributo, níveis negativos, 1 nível drenado até 1 dia/NC, fadiga/exaustão, sem restaurar perdas por morte) implementado e testado isoladamente; conjuração bloqueada fail-closed até suporte ao consumo automático de 100 PO de pó de diamante.",
+  "restoration-greater":
+    "P1B runtime: handler SRD 3.5 (10 min, todo dano/dreno de todos os atributos, todos os níveis negativos e drenados até 1 semana/NC, fadiga/exaustão/confusão/insanidade, sem restaurar perdas por morte) implementado e testado isoladamente; conjuração bloqueada fail-closed até suporte ao custo obrigatório de 500 XP.",
+  "remove-paralysis":
+    "P1B runtime: alcance Curto por NC, até 4 aliados com distância <= 9 m entre quaisquer dois; 1 alvo anula paralisia/lentidão automaticamente, 2 alvos concedem novo TR (+4 resistência), 3–4 alvos novo TR (+2 resistência); preserva paralisia causada por FOR/DES = 0; badge permanece Consulta até homologação integral.",
+  "remove-blindness-deafness":
+    "P1B runtime: toque, escolha exclusiva entre cegueira OU surdez (nunca ambos em uma conjuração), remove causas normais e mágicas inclusive permanentes; não regenera olhos/ouvidos fisicamente perdidos (arbitragem GM) e badge permanece Consulta até homologação integral.",
+  "remove-disease":
+    "P1B runtime: toque em criatura viva, remove todas as doenças ativas e respeita doenças especiais com CD de NC; instantânea sem prevenir reinfecção nem curar dano de atributo prévio; interação narrativa com parasitas específicos (ex.: limo verde) fica ao Mestre.",
+  "break-enchantment":
+    "P1B runtime: tempo exato de 1 minuto (10 rodadas completas consecutivas, sujeito a Concentração/interrupção), alcance Curto por NC, até 1 alvo/NC com distância <= 9 m entre quaisquer dois, sem RM, 1d20 + NC (máx. +15) vs CD 11 + NC do efeito (CD 25 item amaldiçoado), somente encantamentos/transmutações/maldições (não dissipáveis apenas <= 5º círculo); uso fora de combate e badge automático pendentes.",
+  "dispel-magic-greater":
+    "P1B runtime: alcance Médio por NC, sem RM, teto +20 no teste de dissipação (vs CD 11 + NC), sucesso automático nas próprias magias, modo direcionado (aliado ou inimigo, todos efeitos + maldições removíveis por Remover Maldição) e modo área (explosão 6 m, 1 efeito de maior NC por criatura), preservando Campo Antimagia/Forma Selvagem; contramágica reativa e objetos mágicos temporariamente suprimidos (1d4 rodadas) ficam pendentes.",
+  "spell-resistance":
+    "P1B runtime: toque, 1 min/NC, concede RM 12 + NC sem acumular com RM existente (prevalece a maior), integrada ao motor de combate, invocações de Bruxo, Ficha Viva, persistência/descanso e pré-buff em exploração; Estender elegível e Persistente bloqueada (Toque); baixar RM voluntariamente como ação padrão e badge automático pendentes.",
 };
 
 function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
@@ -271,12 +305,17 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
     : "reference";
 
   const evidenceTests = new Set<string>(
-    P1A_SPELL_SET.has(canonical)
+    P1B_SPELL_SET.has(canonical)
       ? [
-          "lib/rules/spells/p1a-ramza-summit.test.tsx",
-          "lib/server/gm-campaign/p1a-spells-db.test.ts",
+          "lib/rules/spells/p1b-healing-dispel.test.tsx",
+          "lib/server/gm-campaign/p1b-spells-db.test.ts",
         ]
-      : ["lib/rules/spells/p0-runtime-contract.test.tsx"],
+      : P1A_SPELL_SET.has(canonical)
+        ? [
+            "lib/rules/spells/p1a-ramza-summit.test.tsx",
+            "lib/server/gm-campaign/p1a-spells-db.test.ts",
+          ]
+        : ["lib/rules/spells/p0-runtime-contract.test.tsx"],
   );
   if (route === "vision") {
     evidenceTests.add("lib/rules/vision.test.ts");
@@ -293,7 +332,7 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
   if (SPELL_EFFECTS[canonical]?.kind === "cure") {
     evidenceTests.add("lib/rules/spells/cleric-cure-conversion.test.ts");
   }
-  if (SCENE_EXPLORATION_BUFF_IDS.has(canonical) && !P1A_SPELL_SET.has(canonical)) {
+  if (SCENE_EXPLORATION_BUFF_IDS.has(canonical) && !P1A_SPELL_SET.has(canonical) && !P1B_SPELL_SET.has(canonical)) {
     evidenceTests.add("lib/rules/spells/metamagic.test.ts");
     evidenceTests.add("lib/server/gm-campaign/metamagic-db.test.ts");
   }
@@ -343,6 +382,13 @@ export const P1A_SPELL_COVERAGE_MATRIX: Readonly<Record<string, SpellCoverageRec
   Object.freeze(
     Object.fromEntries(
       P1A_SPELL_IDS.map((id) => [id, buildP0CoverageRecord(id)]),
+    ),
+  );
+
+export const P1B_SPELL_COVERAGE_MATRIX: Readonly<Record<string, SpellCoverageRecord>> =
+  Object.freeze(
+    Object.fromEntries(
+      P1B_SPELL_IDS.map((id) => [id, buildP0CoverageRecord(id)]),
     ),
   );
 
@@ -416,11 +462,13 @@ export function summarizeP0SpellCoverage(): P0CoverageSummary {
 export function summarizeAllSpellCoverage(): P0CoverageSummary & {
   totalAudited: number;
   p1aCount: number;
+  p1bCount: number;
 } {
   const base = summarizeRecords(Object.values(ALL_SPELL_COVERAGE_MATRIX));
   return {
     ...base,
     totalAudited: base.totalAuditedP0,
     p1aCount: P1A_SPELL_IDS.length,
+    p1bCount: P1B_SPELL_IDS.length,
   };
 }

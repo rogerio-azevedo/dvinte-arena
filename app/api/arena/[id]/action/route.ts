@@ -76,6 +76,30 @@ export async function POST(
   }
   const flightPayloadErr = validateFlightActionPayload(action);
   if (flightPayloadErr) return Response.json({ error: flightPayloadErr }, { status: 400 });
+  if (action.targetIds !== undefined) {
+    if (
+      !Array.isArray(action.targetIds) ||
+      action.targetIds.length === 0 ||
+      action.targetIds.length > 24 ||
+      action.targetIds.some((tid) => typeof tid !== "string" || tid.length === 0 || tid.length > 80)
+    ) {
+      return Response.json({ error: "Lista de alvos inválida" }, { status: 400 });
+    }
+  }
+  if (
+    action.cleanseChoice !== undefined &&
+    action.cleanseChoice !== "blinded" &&
+    action.cleanseChoice !== "deafened"
+  ) {
+    return Response.json({ error: "Escolha de limpeza inválida" }, { status: 400 });
+  }
+  if (
+    action.dispelMode !== undefined &&
+    action.dispelMode !== "targeted" &&
+    action.dispelMode !== "area"
+  ) {
+    return Response.json({ error: "Modo de dissipação inválido" }, { status: 400 });
+  }
   const found = await loadArena(id);
   const access = await authorizeArenaParticipant(found, user.id, {
     mutate: true,

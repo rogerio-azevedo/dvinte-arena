@@ -252,6 +252,7 @@ export function projectCombatForPlayer(
         const privateAnyspellIds = new Set((cloned.preparedEntries ?? []).filter((entry) => entry.viaAnyspell).map((entry) => entry.spellId));
         cloned.spells = cloned.spells.filter((spell) => !privateAnyspellIds.has(spell.id) || cloned.preparedEntries?.some((entry) => entry.spellId === spell.id && !entry.viaAnyspell));
         delete cloned.preparedEntries;
+        delete cloned.pendingSpellCast;
         delete cloned.tempHpSources;
         delete cloned.attackSequence;
       } else if (cloned.artifactPowers) {

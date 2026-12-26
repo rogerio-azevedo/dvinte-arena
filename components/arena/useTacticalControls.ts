@@ -79,6 +79,11 @@ export function useTacticalControls({
     energyType: "fire",
     magicFangMode: "single",
     spellImmunityIds: ["magic-missile"],
+    restorationAbility: "str",
+    restorationMode: "cure-damage",
+    cleanseChoice: "blinded",
+    dispelMode: "targeted",
+    targetIds: [],
   });
   const [attackChoice, setAttackChoice] = useState<AttackChoice>("normal");
   const [damageMode, setDamageMode] = useState<"lethal" | "nonlethal">("lethal");
@@ -534,6 +539,18 @@ export function useTacticalControls({
             : {}),
           ...(effectiveSpellId === "spell-immunity" && spellCastOptions.spellImmunityIds?.length
             ? { spellImmunityIds: spellCastOptions.spellImmunityIds }
+            : {}),
+          ...(effectiveSpellId === "restoration-lesser" && spellCastOptions.restorationAbility
+            ? { restorationAbility: spellCastOptions.restorationAbility }
+            : {}),
+          ...(effectiveSpellId === "restoration-lesser" && spellCastOptions.restorationMode
+            ? { restorationMode: spellCastOptions.restorationMode }
+            : {}),
+          ...(effectiveSpellId === "remove-blindness-deafness" && spellCastOptions.cleanseChoice
+            ? { cleanseChoice: spellCastOptions.cleanseChoice }
+            : {}),
+          ...(effectiveSpellId === "dispel-magic-greater" && spellCastOptions.dispelMode
+            ? { dispelMode: spellCastOptions.dispelMode }
             : {}),
         };
         void onAction(enriched);

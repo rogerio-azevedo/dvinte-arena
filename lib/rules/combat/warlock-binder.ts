@@ -15,6 +15,7 @@ import {
   hasCombatantLineOfEffect,
   hasCombatantLineOfSight,
 } from "../terrain";
+import { effectiveSpellResistance } from "../spells/p1b-rules";
 import type {
   CombatAction,
   CombatEvent,
@@ -166,7 +167,7 @@ function checkInvocationSpellResistance(
   srApplies: boolean,
   hooks: WarlockCombatHooks,
 ): boolean {
-  const sr = target.spellResistance ?? 0;
+  const sr = effectiveSpellResistance(target);
   if (!srApplies || sr <= 0) return true;
   const cl = Math.max(1, actor.invocationCasterLevel ?? actor.effectiveInvokingLevel ?? actor.casterLevel);
   const pen = penetrationBonus(actor);

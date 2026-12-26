@@ -28,6 +28,7 @@ import {
   hasDeathWardProtection,
   hasFreedomOfMovement,
 } from "./spells/p1a-rules";
+import { activeNegativeLevels, effectiveSpellResistance, syncNegativeLevelHpShift } from "./spells/p1b-rules";
 import {
   combatantAcBreakdown,
   effectiveAttackProfileBreakdown,
@@ -485,6 +486,34 @@ const CONDITION_META_PT: Record<
     descPt: "−2 em Força e Destreza; não pode correr nem fazer investida.",
     fields: ["FOR", "DES", "CA", "Ref"],
   },
+  exhausted: {
+    namePt: "Exausto",
+    icon: "🥵",
+    polarity: "negative",
+    descPt: "−6 em Força e Destreza; metade do deslocamento; não pode correr nem fazer investida.",
+    fields: ["FOR", "DES", "CA", "Ref", "Desloc."],
+  },
+  deafened: {
+    namePt: "Surdo",
+    icon: "🔇",
+    polarity: "negative",
+    descPt: "−4 na iniciativa; 20% de chance de falha em magias com componente verbal.",
+    fields: ["Inic.", "Magias (V)"],
+  },
+  diseased: {
+    namePt: "Doente",
+    icon: "☣",
+    polarity: "negative",
+    descPt: "Afligido por doença ativa (requer Remover Doença ou Cura Completa em Massa).",
+    fields: ["Vitalidade"],
+  },
+  confused: {
+    namePt: "Confuso",
+    icon: "🌀",
+    polarity: "negative",
+    descPt: "Aflição mental que compromete ações coordenadas (removível por Restauração Maior / Cura Completa em Massa).",
+    fields: ["Mental"],
+  },
   raging: {
     namePt: "Fúria",
     icon: "🔥",
@@ -806,6 +835,18 @@ export function hydrateReadOnlyCombatantFromVitals(
   if (combatant.abilityDamage?.con || combatant.abilityDrain?.con) {
     syncConHpFromAbilityShift(combatant);
   }
+  if ((vitals.negativeLevels ?? 0) > 0) {
+    combatant.negativeLevels = Math.max(0, Math.floor(vitals.negativeLevels!));
+    syncNegativeLevelHpShift(combatant);
+  }
+  if ((vitals.drainedLevels ?? 0) > 0) {
+    combatant.drainedLevels = Math.max(0, Math.floor(vitals.drainedLevels!));
+    if (vitals.drainedLevelAgeDays !== undefined) {
+      combatant.drainedLevelAgeDays = vitals.drainedLevelAgeDays;
+    }
+  }
+  if ((vitals.deathLostLevels ?? 0) > 0) combatant.deathLostLevels = vitals.deathLostLevels;
+  if ((vitals.deathLostCon ?? 0) > 0) combatant.deathLostCon = vitals.deathLostCon;
   if (vitals.activeTransformation) {
     hydrateActiveTransformationOnCombatant(combatant, vitals.activeTransformation);
   }
@@ -1616,10 +1657,20 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
   // 4. Iniciativa (bônus — nunca rolagem)
   const baseInit = summary?.initiative ?? liveCombatant?.initiativeBonus ?? 0;
   const dexModDelta = abilities.dex.modDelta;
-  const currentInit = baseInit + (liveCombatant ? dexModDelta : 0);
+  const deafInitPenalty = liveCombatant && hasCondition(liveCombatant, "deafened") ? -4 : 0;
+  const currentInit = baseInit + (liveCombatant ? dexModDelta + deafInitPenalty : 0);
   const initContributions: ModifierContribution[] = [
     { label: "Destreza", value: abilities.dex.currentMod, bonusType: "ability", status: "applied" },
   ];
+  if (deafInitPenalty !== 0) {
+    initContributions.push({
+      label: "Surdo",
+      value: deafInitPenalty,
+      bonusType: "penalty",
+      status: "applied",
+      ruleNotePt: "SRD 3.5: criatura surda sofre −4 na iniciativa.",
+    });
+  }
   const impInitFeat = Boolean(
     (build?.feats ?? liveCombatant?.feats ?? []).includes("improved-initiative"),
   );
@@ -2076,6 +2127,41 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
       });
     }
 
+    const activeNeg = activeNegativeLevels(liveCombatant);
+    if (activeNeg > 0) {
+      activeEffects.push({
+        id: "resource:negative-levels",
+        effectSpecId: "resource:negative-levels",
+        name: `Níveis Negativos (${activeNeg})`,
+        icon: "💀",
+        category: "debuff",
+        polarity: "negative",
+        originLabelPt: "Dreno de energia",
+        duration: {
+          kind: "sustained",
+          remainingRounds: null,
+          totalRounds: null,
+          remainingSeconds: null,
+          totalSeconds: null,
+          labelPt: "Exige Restauração",
+          initialLabelPt: null,
+          sortOrderSeconds: Number.MAX_SAFE_INTEGER - 2,
+          expiringSoon: false,
+          expiresNextRound: false,
+          isLongDuration: true,
+          isPermanent: false,
+          isPersistent24h: false,
+          isExtended: false,
+        },
+        dispellable: false,
+        descriptionPt: `−${activeNeg} em ataques, TRs, perícias e NC; −${activeNeg * 5} PV efetivos.`,
+        affectedFields: ["Ataque", "TRs", "NC", "PV"],
+        effectiveState: "applied",
+        stackingNotesPt: [],
+        manualNotesPt: [],
+      });
+    }
+
     if ((liveCombatant.fiendishResilienceRounds ?? 0) > 0) {
       const r = liveCombatant.fiendishResilienceRounds!;
       activeEffects.push({
@@ -2333,7 +2419,9 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
       energyResistancesPt,
       energyImmunitiesPt,
       energyVulnerabilitiesPt,
-      spellResistance: evalCombatant?.spellResistance ?? summary?.spellResistance ?? 0,
+      spellResistance: evalCombatant
+        ? effectiveSpellResistance(evalCombatant)
+        : (summary?.spellResistance ?? 0),
       limitationsPt,
     },
   };

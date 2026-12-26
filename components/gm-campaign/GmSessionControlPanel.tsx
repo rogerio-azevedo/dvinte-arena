@@ -44,6 +44,11 @@ const COMMON_CONDITIONS: Array<{ id: Condition; label: string }> = [
   { id: "dazed", label: "Atordoado" },
   { id: "entangled", label: "Enredado" },
   { id: "fatigued", label: "Fatigado" },
+  { id: "exhausted", label: "Exausto" },
+  { id: "blinded", label: "Cego" },
+  { id: "deafened", label: "Surdo" },
+  { id: "diseased", label: "Doente" },
+  { id: "confused", label: "Confuso" },
   { id: "sleeping", label: "Dormindo" },
 ];
 
