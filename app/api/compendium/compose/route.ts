@@ -17,6 +17,7 @@ export async function GET() {
       id: w.id,
       kind: "weapon" as const,
       namePt: w.namePt,
+      nameEn: w.nameEn,
       priceCp: w.price.kind === "priced" ? w.price.amountCp : 0,
       attackKind: w.attackKind,
       proficiency: w.proficiency,
@@ -27,6 +28,7 @@ export async function GET() {
       id: a.id,
       kind: "armor" as const,
       namePt: a.namePt,
+      nameEn: a.nameEn,
       priceCp: a.price.kind === "priced" ? a.price.amountCp : 0,
       armorCategory: a.armorCategory,
     }));
@@ -36,6 +38,7 @@ export async function GET() {
       id: s.id,
       kind: "shield" as const,
       namePt: s.namePt,
+      nameEn: s.nameEn,
       priceCp: s.price.kind === "priced" ? s.price.amountCp : 0,
       shieldCategory: s.shieldCategory,
     }));

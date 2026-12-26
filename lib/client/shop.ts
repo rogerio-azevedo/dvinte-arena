@@ -99,6 +99,7 @@ export interface ComposeCatalogOptions {
     id: string;
     kind: "weapon";
     namePt: string;
+    nameEn?: string; // additive; cached options from the previous release remain valid
     priceCp: number;
     attackKind: "melee" | "ranged";
     proficiency: "simple" | "martial" | "exotic";
@@ -107,6 +108,7 @@ export interface ComposeCatalogOptions {
     id: string;
     kind: "armor";
     namePt: string;
+    nameEn?: string; // additive; cached options from the previous release remain valid
     priceCp: number;
     armorCategory: string;
   }[];
@@ -114,6 +116,7 @@ export interface ComposeCatalogOptions {
     id: string;
     kind: "shield";
     namePt: string;
+    nameEn?: string; // additive; cached options from the previous release remain valid
     priceCp: number;
     shieldCategory: string;
   }[];

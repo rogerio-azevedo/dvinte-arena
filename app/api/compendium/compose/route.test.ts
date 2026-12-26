@@ -6,9 +6,9 @@ describe("API da Forja & Composição SRD 3.5 (/api/compendium/compose)", () => 
     const res = await GET();
     expect(res.status).toBe(200);
     const data = (await res.json()) as {
-      weapons: unknown[];
-      armors: unknown[];
-      shields: unknown[];
+      weapons: {id:string; nameEn:string}[];
+      armors: {id:string; nameEn:string}[];
+      shields: {id:string; nameEn:string}[];
       materials: unknown[];
       abilities: unknown[];
     };
@@ -17,6 +17,8 @@ describe("API da Forja & Composição SRD 3.5 (/api/compendium/compose)", () => 
     expect(data.shields.length).toBeGreaterThanOrEqual(5);
     expect(data.materials).toHaveLength(6);
     expect(data.abilities).toHaveLength(75);
+    expect([...data.weapons,...data.armors,...data.shields].every(item=>item.nameEn.trim().length > 0)).toBe(true);
+    expect(data.weapons.find(item=>item.id==="longsword")?.nameEn.toLowerCase()).toBe("longsword");
   });
 
   test("POST calcula prévia exata de arma composta, armadura de mithral, pergaminho e rejeita excesso > +10", async () => {

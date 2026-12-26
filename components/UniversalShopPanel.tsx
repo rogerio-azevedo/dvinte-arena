@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { ForgeBaseCombobox } from "./ForgeBaseCombobox";
 import { useCompendium } from "@/components/compendium/CompendiumContext";
 import { fetchCompendiumSearch } from "@/lib/client/compendium";
 import {
@@ -473,23 +474,11 @@ export function UniversalShopPanel({
           </div>
 
           <div className="grid gap-2.5 sm:grid-cols-2">
-            <label className="grid gap-1 text-xs text-[#b9a48a]">
-              Item Base
-              <select
-                value={forgeBaseId}
-                onChange={(e) => {
-                  setForgeBaseId(e.target.value);
-                  setForgeAbilityIds([]);
-                }}
-                className="rounded-lg border border-[#3a2a1c] bg-[#18110c] px-2.5 py-1.5 text-xs text-[#f3e6d0]"
-              >
-                {forgeBaseList.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.namePt} ({formatPriceCpPt(b.priceCp)})
-                  </option>
-                ))}
-              </select>
-            </label>
+            <ForgeBaseCombobox key={forgeCategory} options={forgeBaseList} value={forgeBaseId} onChange={id => {
+              if (id === forgeBaseId) return;
+              setForgeBaseId(id);
+              setForgeAbilityIds([]);
+            }}/>
 
             <label className="grid gap-1 text-xs text-[#b9a48a]">
               Material Especial
@@ -570,11 +559,13 @@ export function UniversalShopPanel({
             </div>
           )}
 
-          {forgePreview.error && (
+          {forgePreview.key !== forgeKey && <p role="status" className="text-xs text-[#b9a48a]">Calculando preço da composição…</p>}
+
+          {forgePreview.key === forgeKey && forgePreview.error && (
             <p className="text-xs text-red-300">{forgePreview.error}</p>
           )}
 
-          {forgePreview.result && (
+          {forgePreview.key === forgeKey && forgePreview.result && (
             <div className="rounded-xl border border-[#a67c37]/60 bg-[#241911] p-3 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <strong className="text-sm text-[#f0c36a]">{forgePreview.result.namePt}</strong>
