@@ -326,6 +326,61 @@ describe("Slice B — Playable aerial combat criterion (Dragon at 12 m / 40 ft)"
     expect(isCombatantAirborne(s3.map, druidAfterRevert)).toBe(false);
     expect(druidAfterRevert.hp).toBeLessThan(hpBeforeRevert); // Caiu de 15 pés -> 1d6
     expect(hasCondition(druidAfterRevert, "prone")).toBe(true);
+
+    // 3b. Trocar diretamente no ar de Águia -> Fleshraker (forma sem voo) cai IMEDIATAMENTE na própria ação de transform!
+    // - A 5 pés (1,5 m): desce imediatamente ao solo, 0 dano e permanece em pé (sem prone).
+    // - A 15 pés (4,5 m): cai imediatamente ao solo, sofre 1d6 de dano e fica caído (prone).
+    const makeSwapDruid = () =>
+      makeCombatant({
+        id: "druid",
+        name: "Druida",
+        team: "party",
+        position: { x: 3, y: 5 },
+        abilities: { str: 12, dex: 14, con: 14, int: 10, wis: 16, cha: 10 },
+        hp: 40,
+        bab: 6,
+        level: 8,
+        druidLevel: 8,
+        wildShapeUsesMax: 3,
+        wildShapeUsesRemaining: 3,
+        familiarWildShapeFormIds: ["eagle", "fleshraker"],
+        casterLevel: 8,
+        spellcasting: "prepared",
+        spells: [],
+        attacks: [],
+      });
+    const swapFoe = makeWarrior({ x: 10, y: 5 });
+    swapFoe.id = "swap-foe";
+    swapFoe.team = "monsters";
+
+    let sSwap5 = startCombat({ seed: 414, party: [makeSwapDruid()], monsters: [structuredClone(swapFoe)], map, rulesVersion: "checks-v3" });
+    sSwap5 = forceTurn(sSwap5, "druid");
+    sSwap5 = applyAction(sSwap5, { type: "transform", actorId: "druid", formId: "eagle", transformationSource: "wild-shape" });
+    sSwap5 = applyAction(sSwap5, { type: "fly", actorId: "druid", destination: { x: 4, y: 5 }, destinationElevationFeet: 5 });
+    expect(combatantElevationFeet(sSwap5.map, sSwap5.combatants.find((c) => c.id === "druid")!)).toBe(5);
+    sSwap5 = forceTurn(sSwap5, "druid");
+    sSwap5.combatants.find((c) => c.id === "druid")!.usedStandard = false;
+    const hpSwap5Before = sSwap5.combatants.find((c) => c.id === "druid")!.hp;
+    sSwap5 = applyAction(sSwap5, { type: "transform", actorId: "druid", formId: "fleshraker", transformationSource: "wild-shape" });
+    const dSwap5 = sSwap5.combatants.find((c) => c.id === "druid")!;
+    expect(isCombatantAirborne(sSwap5.map, dSwap5)).toBe(false);
+    expect(combatantElevationFeet(sSwap5.map, dSwap5)).toBe(0);
+    expect(dSwap5.hp).toBeGreaterThanOrEqual(hpSwap5Before); // 0 dano de queda (<10 pés)
+    expect(hasCondition(dSwap5, "prone")).toBe(false);
+
+    let sSwap15 = startCombat({ seed: 415, party: [makeSwapDruid()], monsters: [structuredClone(swapFoe)], map, rulesVersion: "checks-v3" });
+    sSwap15 = forceTurn(sSwap15, "druid");
+    sSwap15 = applyAction(sSwap15, { type: "transform", actorId: "druid", formId: "eagle", transformationSource: "wild-shape" });
+    sSwap15 = applyAction(sSwap15, { type: "fly", actorId: "druid", destination: { x: 6, y: 5 }, destinationElevationFeet: 15 });
+    expect(combatantElevationFeet(sSwap15.map, sSwap15.combatants.find((c) => c.id === "druid")!)).toBe(15);
+    sSwap15 = forceTurn(sSwap15, "druid");
+    sSwap15.combatants.find((c) => c.id === "druid")!.usedStandard = false;
+    const hpSwap15Before = sSwap15.combatants.find((c) => c.id === "druid")!.hp;
+    sSwap15 = applyAction(sSwap15, { type: "transform", actorId: "druid", formId: "fleshraker", transformationSource: "wild-shape" });
+    const dSwap15 = sSwap15.combatants.find((c) => c.id === "druid")!;
+    expect(isCombatantAirborne(sSwap15.map, dSwap15)).toBe(false);
+    expect(dSwap15.hp).toBeLessThan(hpSwap15Before); // 1d6 de queda de 15 pés!
+    expect(hasCondition(dSwap15, "prone")).toBe(true);
   });
 
   it("enforces SRD stall on inaction for non-hover flyers and pauses/resumes 3D AoO during flight", () => {

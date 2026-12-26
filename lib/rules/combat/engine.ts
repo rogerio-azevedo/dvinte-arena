@@ -9223,6 +9223,15 @@ function applyActionImpl(
       transformationRevision: applied.transformation.formRevision,
       message: `${transformTarget.name} assume a forma de ${applied.transformation.formNamePt} (${modeNote}, ${formatTransformationDurationPt(applied.transformation.remainingDurationSeconds)})${applied.healedHp > 0 ? ` e recupera ${applied.healedHp} PV` : ""}.`,
     });
+    if (isCombatantAirborne(next.map, transformTarget)) {
+      reconcileAirborneAfterStateChange(
+        next,
+        transformTarget,
+        rng,
+        flightHooks(),
+        `troca para forma sem voo (${applied.transformation.formNamePt})`,
+      );
+    }
     syncMoveFlag(actor);
     next.actionLog.push(action);
     next.rngState = rng.state();
