@@ -7,7 +7,8 @@ import { makeCombatant } from "@/lib/rules/combat/factory";
 import { canAct } from "@/lib/rules/conditions";
 import { validateCombatHolds } from "@/lib/rules/combat/maneuvers";
 import type { AiDifficulty, ArenaMap, AttackProfile, Combatant } from "@/lib/rules/types";
-import { chooseMonsterAction, evaluateMonsterActions, expectedAttackDamage, playMonsterTurns, stepMonsterAction } from "./tactics";
+import { createInitialSessionVisionState } from "@/lib/rules/vision";
+import { chooseMonsterAction, evaluateMonsterActions, expectedAttackDamage, playMonsterTurns, stepMonsterAction, stepAiAction, resolveAiVisibleEnemyIds } from "./tactics";
 
 const openMap: ArenaMap = { width: 14, height: 12, walls: [] };
 
@@ -99,6 +100,23 @@ describe("Tactical AI v2", () => {
     expect(score()).toBe(0);
   });
 
+
+  test("IA não varre automaticamente alvos furtivos não percebidos com o Giratório", () => {
+    const mk = (id: string, x: number, y: number, team: "party" | "monsters") => makeCombatant({
+      id, name: id, team, position: { x, y }, hp: 100, bab: 8,
+      abilities: { str: 20, dex: 14, con: 14, int: 13, wis: 10, cha: 10 },
+      attacks: [{ ...lightDagger, attackBonus: 30 }], feats: ["whirlwind-attack"],
+    });
+    const actor = mk("fighter-ai", 5, 5, "monsters");
+    const state = setMonsterFirst(startCombat({ seed: 42, party: [mk("seen", 6, 5, "party"), mk("hidden", 4, 5, "party")], monsters: [actor], map: openMap }), actor.id);
+    const vision = createInitialSessionVisionState({ enabled: true, mode: "party", ambientLight: "bright" });
+    vision.stealthedUnits = { hidden: { hideTotal: 40, spottedByHeroIds: [] } };
+    expect(resolveAiVisibleEnemyIds(state, currentActor(state), vision)).toEqual(new Set(["seen"]));
+    const next = stepAiAction(state, actor.id, { vision, singleAction: true,
+      pcPolicy: { tactic: "balanced", isActionAllowed: action => action.type === "full-attack" && action.style === "whirlwind" } });
+    expect(next.log.slice(state.log.length).some(e => e.presentationGroup?.kind === "whirlwind" && e.targetId === "seen")).toBe(true);
+    expect(next.log.slice(state.log.length).some(e => e.targetId === "hidden")).toBe(false);
+  });
 
   test("breath planner counts only perceived enemies and accounts for Improved Evasion", () => {
     const dragon = makeMonster("dragon", "red-dragon-young", { x: 8, y: 5 });

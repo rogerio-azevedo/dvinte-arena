@@ -638,6 +638,7 @@ export function executeDryRunAction(
     combat: nextRun.combat,
     action: actionToApply,
     vision: nextRun.vision,
+    partyBuilds: state.partyBuilds,
     applyOpts: buildDryRunApplyOpts(nextRun, state, controllableIds),
   });
   nextRun.combat = applied.combat;

@@ -469,6 +469,7 @@ export function ActionBar({
   const actorFacing = actor?.facing ?? 0;
   const [drawerState, setDrawerState] = useState<{ actorId: string | undefined; kind: DrawerKind } | null>(null);
   const [stallConfirmKey, setStallConfirmKey] = useState<string | null>(null);
+  const [transformSearch, setTransformSearch] = useState("");
   const [hellfireArmed, setHellfireArmed] = useState(false);
   const [selectedEssenceId, setSelectedEssenceId] = useState<string | null>(null);
   const [useSpearShape, setUseSpearShape] = useState(false);
@@ -596,7 +597,7 @@ export function ActionBar({
   const morphicHealDc = actor ? morphicHealingConcentrationDc(actor) : 0;
   const transformForms =
     actor && (transformActions.length > 0 || (actor.druidLevel ?? 0) >= 5)
-      ? listEligibleTransformationForms(actor, "wild-shape", { limit: 24 })
+      ? listEligibleTransformationForms(actor, "wild-shape", { search: transformSearch })
       : [];
   const transformableFormIds = new Set(transformActions.map((a) => a.formId).filter(Boolean));
   const hasTransformDrawer = Boolean(
@@ -2156,6 +2157,11 @@ export function ActionBar({
         </div>
       )}
 
+      {(actor.druidLevel ?? 0) >= 5 && (
+        <input type="search" aria-label="Buscar forma selvagem" placeholder="Buscar forma selvagem…"
+          value={transformSearch} onChange={(event) => setTransformSearch(event.target.value)}
+          className="w-full rounded-lg border border-[#d4a054]/25 bg-[#231912] px-3 py-2 text-sm text-[#f3e6d0]" />
+      )}
       {transformForms.length > 0 ? (
         <div className="space-y-1.5">
           {transformForms.map((form) => {
@@ -2220,9 +2226,9 @@ export function ActionBar({
           })}
         </div>
       ) : (
-        !activeForm && (
+        (transformSearch.trim() || !activeForm) && (
           <p className="px-1 text-xs text-[#b9a48a]">
-            Nenhuma forma elegível disponível neste turno.
+            {transformSearch.trim() ? "Nenhuma forma elegível encontrada." : "Nenhuma forma elegível disponível neste turno."}
           </p>
         )
       )}

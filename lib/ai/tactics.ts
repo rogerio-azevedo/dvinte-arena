@@ -71,6 +71,7 @@ import {
   collectSpellLightSources,
   computeLightField,
   computeObserverVision,
+  evaluateSpotVsHide,
   getVisionOpaqueWalls,
   resolveVisionProfile,
   type SessionVisionState,
@@ -304,7 +305,14 @@ export function resolveAiVisibleEnemyIds(
       }
       const code = grid[cell.y * state.map.width + cell.x] ?? 0;
       if (code >= CELL_VISION_CODE["visible-darkvision"]) {
-        visible.add(target.id);
+        const stealth = vision.stealthedUnits?.[target.id];
+        const dist = distanceFeet(actor.position, target.position);
+        const detectsStealth = !stealth ||
+          (observer.profile.blindsightFeet > 0 && dist <= observer.profile.blindsightFeet) ||
+          (!observer.profile.blinded && (stealth.spottedByHeroIds?.includes(actor.id) ||
+            evaluateSpotVsHide({ observerSpotBonus: abilityModifier(effectiveAbilityScore(actor, "wis")),
+              targetHideTotal: stealth.hideTotal, distanceFeet: dist }).spotted));
+        if (detectsStealth) visible.add(target.id);
         break;
       }
     }
@@ -1747,9 +1755,13 @@ export function stepAiAction(
   const actor = currentActor(state);
   if (actorId && actor.id !== actorId) return state;
   if (!canAct(actor)) return state;
+  const visibleEnemyIds = resolveAiVisibleEnemyIds(state, actor, options.vision);
   const applyOpts: ApplyActionOptions = {
     aooMode: options.aooMode ?? "auto",
     aiAuto: true,
+    isTargetDetectable: (attacker, target, current) =>
+      (options.isTargetDetectable?.(attacker, target, current) ?? true) &&
+      (!visibleEnemyIds || visibleEnemyIds.has(target.id)),
     ...(options.shouldPromptAoo ? { shouldPromptAoo: options.shouldPromptAoo } : {}),
     ...(options.revealHpInLog ? { revealHpInLog: options.revealHpInLog } : {}),
     ...(options.getConcealmentPercent
