@@ -1,3 +1,4 @@
+import { crawler, stinger } from "../artropodes/insects";
 import * as T from "three";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -52,249 +53,6 @@ function bakeClips(root: T.Group, pose: (name: string, t: number) => void, lengt
   return clips;
 }
 
-function buildAnt(variant: "worker" | "queen" | "soldier", impactCueMs: number) {
-  const { rock, rod, lit, finish } = sculpt();
-  const sc = variant === "queen" ? 1.18 : variant === "soldier" ? 0.96 : 0.86;
-  const chitin = variant === "queen" ? 0x6c1e1a : variant === "soldier" ? 0x26181c : 0x4a241a;
-  const accent = variant === "queen" ? 0xd8a234 : variant === "soldier" ? 0x8c2820 : 0x723824;
-  const eyeCol = lit(variant === "queen" ? 0xffd633 : 0xff5222);
-
-  const root = new T.Group();
-  root.name = "Root";
-  const bodyY = 0.34 * sc;
-  const body = joint(root, "Body", [0, bodyY, 0]);
-  // Thorax
-  rock(body, chitin, [0, 0.04 * sc, 0.04 * sc], [0.16 * sc, 0.14 * sc, 0.24 * sc], [0, 0, 0], true);
-  // Head + Mandibles + Antennae
-  const head = joint(body, "Head", [0, 0.08 * sc, 0.28 * sc]);
-  const hMul = variant === "soldier" ? 1.38 : 1.0;
-  rock(head, accent, [0, 0.04 * sc, 0.08 * sc], [0.14 * sc * hMul, 0.12 * sc * hMul, 0.15 * sc * hMul], [0, 0, 0], true);
-  for (const s of SIDES) {
-    rock(head, eyeCol, [s * 0.1 * sc * hMul, 0.07 * sc, 0.14 * sc * hMul], [0.026 * sc, 0.024 * sc, 0.022 * sc], [0, 0, 0], true);
-    const mLen = variant === "soldier" ? 0.42 : 0.26;
-    rod(head, chitin, [s * 0.06 * sc * hMul, 0, 0.16 * sc * hMul], [s * 0.02 * sc, -0.02 * sc, mLen * sc], 0.032 * sc * hMul, 0.008 * sc, 5);
-    rod(head, accent, [s * 0.05 * sc, 0.1 * sc, 0.14 * sc], [s * 0.2 * sc, 0.26 * sc, 0.32 * sc], 0.014 * sc, 0.005 * sc, 4);
-  }
-  // Abdomen (gaster)
-  const abd = joint(body, "Abdomen", [0, 0.04 * sc, -0.18 * sc]);
-  const aMul = variant === "queen" ? 1.55 : 1.0;
-  rock(abd, chitin, [0, 0.06 * sc * aMul, -0.26 * sc * aMul], [0.22 * sc * aMul, 0.18 * sc * aMul, 0.3 * sc * aMul], [0.12, 0, 0], true);
-  rock(abd, accent, [0, 0.1 * sc * aMul, -0.22 * sc * aMul], [0.23 * sc * aMul, 0.07 * sc * aMul, 0.1 * sc * aMul], [0.12, 0, 0], true);
-  if (variant === "queen") {
-    rock(abd, accent, [0, 0.08 * sc * aMul, -0.4 * sc * aMul], [0.2 * sc * aMul, 0.06 * sc * aMul, 0.09 * sc * aMul], [0.12, 0, 0], true);
-  }
-
-  // 6 insect legs
-  const legs: { idx: number; side: -1 | 1; baseYaw: number; hip: T.Group; knee: T.Group }[] = [];
-  const yaws = [0.55, 0, -0.55];
-  for (const side of SIDES) {
-    for (let idx = 0; idx < 3; idx++) {
-      const zOff = (0.16 - idx * 0.16) * sc;
-      const baseYaw = side * yaws[idx];
-      const hip = joint(body, `LegHip${side > 0 ? "L" : "R"}${idx}`, [side * 0.14 * sc, -0.02 * sc, zOff]);
-      hip.rotation.y = baseYaw;
-      rod(hip, chitin, [0, 0, 0], [side * 0.24 * sc, 0.12 * sc, 0], 0.028 * sc, 0.02 * sc, 5);
-      const knee = joint(hip, `LegKnee${side > 0 ? "L" : "R"}${idx}`, [side * 0.24 * sc, 0.12 * sc, 0]);
-      rod(knee, accent, [0, 0, 0], [side * 0.22 * sc, -0.44 * sc, 0], 0.02 * sc, 0.009 * sc, 5);
-      legs.push({ idx, side, baseYaw, hip, knee });
-    }
-  }
-
-  finish();
-  optimizeBipedGeometry(root);
-
-  function pose(name: string, t: number) {
-    const idle = name === "Idle";
-    const walk = name === "Walk";
-    const attack = name === "Attack";
-    const hit = name === "Hit";
-    const death = name === "Death";
-    const u = idle || walk ? t * 2 * PI : 0;
-    const bell = (a: number, b: number, c: number) => smooth((t - a) / (b - a)) * smooth((c - t) / (c - b));
-    const load = attack ? bell(0, 0.24, 0.45) : 0;
-    const strike = attack ? bell(0.24, 0.5, 0.84) : 0;
-    const flinch = hit ? bell(0, 0.28, 1.0) : 0;
-    const fall = death ? smooth((t - 0.12) / 0.76) : 0;
-
-    body.position.set(0, bodyY + (idle ? 0.02 * sin(u) * sc : 0) - 0.04 * flinch * sc - fall * 0.18 * sc, (0.34 * strike - 0.12 * load - 0.1 * flinch) * sc);
-    body.rotation.set(-0.22 * load + 0.18 * strike - 0.14 * flinch + 0.08 * fall, 0, flinch * 0.14 + 0.16 * fall);
-    body.scale.set(1 + fall * 0.12, 1 - fall * 0.56, 1);
-    head.rotation.set(-0.18 * load + 0.26 * strike + 0.18 * fall, 0.1 * sin(u) * (1 - fall), 0);
-    abd.rotation.set(0.1 * sin(u) * (1 - fall) - 0.18 * fall, 0, 0);
-    for (const l of legs) {
-      const ph = u * (walk ? 2 : 1) + l.idx * 1.8 + (l.side > 0 ? PI : 0);
-      l.hip.rotation.set(0, l.baseYaw + (walk ? 0.26 : 0.04) * cos(ph) * (1 - fall), l.side * ((walk ? Math.max(0, sin(ph)) * 0.26 : 0.04 * sin(ph)) * (1 - fall) - 0.36 * fall));
-      l.knee.rotation.set(0, 0, l.side * (0.58 * fall));
-    }
-    root.updateMatrixWorld(true);
-    const box = new T.Box3().setFromObject(root, true);
-    if (Number.isFinite(box.min.y)) for (const c of root.children) c.position.y -= box.min.y;
-  }
-
-  return { root, clips: bakeClips(root, pose, { Idle: 2.6, Walk: 1.04, Attack: impactCueMs * 0.002, Hit: 0.52, Death: 1.4 }) };
-}
-
-function buildFlyingStinger(kind: "bee" | "wasp", impactCueMs: number) {
-  const { rock, rod, plate, lit, finish } = sculpt();
-  const isWasp = kind === "wasp";
-  const sc = isWasp ? 1.12 : 0.84;
-  const dark = 0x1a181c;
-  const gold = isWasp ? 0xf2c824 : 0xd89624;
-  const wingCol = 0xc8e4f4;
-  const eyeCol = lit(isWasp ? 0xff4222 : 0x52341c);
-
-  const root = new T.Group();
-  root.name = "Root";
-  const bodyY = 0.48 * sc;
-  const body = joint(root, "Body", [0, bodyY, 0]);
-  rock(body, dark, [0, 0.04 * sc, 0.08 * sc], [0.2 * sc, 0.18 * sc, 0.24 * sc], [0, 0, 0], true);
-  rock(body, gold, [0, 0.12 * sc, 0.1 * sc], [0.16 * sc, 0.09 * sc, 0.16 * sc], [0, 0, 0], true);
-
-  const head = joint(body, "Head", [0, 0.05 * sc, 0.32 * sc]);
-  rock(head, dark, [0, 0, 0.05 * sc], [0.15 * sc, 0.14 * sc, 0.14 * sc], [0, 0, 0], true);
-  for (const s of SIDES) {
-    rock(head, eyeCol, [s * 0.095 * sc, 0.03 * sc, 0.12 * sc], [0.042 * sc, 0.056 * sc, 0.038 * sc], [0, 0, 0], true);
-    rod(head, dark, [s * 0.04 * sc, 0.09 * sc, 0.12 * sc], [s * 0.12 * sc, 0.22 * sc, 0.26 * sc], 0.014 * sc, 0.005 * sc, 4);
-  }
-
-  const abd = joint(body, "Abdomen", [0, 0.02 * sc, -0.14 * sc]);
-  const aLen = isWasp ? 0.42 : 0.34;
-  rock(abd, dark, [0, -0.02 * sc, -aLen * 0.72 * sc], [0.22 * sc, 0.2 * sc, aLen * sc], [-0.22, 0, 0], true);
-  for (let i = 0; i < 3; i++) {
-    rock(abd, gold, [0, (-0.01 - i * 0.03) * sc, (-0.16 - i * 0.15) * sc], [(0.23 - i * 0.03) * sc, (0.16 - i * 0.02) * sc, 0.065 * sc], [-0.22, 0, 0], true);
-  }
-  rod(abd, 0xe8e2d0, [0, -0.1 * sc, -(aLen * 1.48) * sc], [0, -0.18 * sc, -(aLen * 2.05) * sc], 0.034 * sc, 0.007 * sc, 5);
-
-  const wings: { side: -1 | 1; arm: T.Group; fan: T.Group }[] = [];
-  for (const side of SIDES) {
-    const arm = joint(body, `WingArm${side > 0 ? "L" : "R"}`, [side * 0.14 * sc, 0.18 * sc, 0.08 * sc]);
-    plate(arm, wingCol, [0, 0, -0.02 * sc], [[0, 0], [side * 0.56 * sc, 0.22 * sc], [side * 0.46 * sc, -0.22 * sc], [0, -0.16 * sc]], 0.016 * sc, [0.08, 0, 0]);
-    const fan = joint(arm, `WingFan${side > 0 ? "L" : "R"}`, [side * 0.56 * sc, 0.22 * sc, -0.02 * sc]);
-    plate(fan, wingCol, [0, 0, -0.02 * sc], [[0, 0], [side * 0.52 * sc, 0.12 * sc], [side * 0.36 * sc, -0.26 * sc], [0, -0.26 * sc]], 0.014 * sc, [0.06, 0, 0]);
-    wings.push({ side, arm, fan });
-  }
-
-  for (const side of SIDES) {
-    for (let idx = 0; idx < 3; idx++) {
-      const zOff = (0.14 - idx * 0.14) * sc;
-      rod(body, dark, [side * 0.14 * sc, -0.08 * sc, zOff], [side * 0.26 * sc, -0.44 * sc, zOff - 0.04 * sc], 0.022 * sc, 0.009 * sc, 4);
-    }
-  }
-
-  finish();
-  optimizeBipedGeometry(root);
-
-  function pose(name: string, t: number) {
-    const idle = name === "Idle";
-    const walk = name === "Walk";
-    const attack = name === "Attack";
-    const hit = name === "Hit";
-    const death = name === "Death";
-    const u = idle || walk ? t * 2 * PI : 0;
-    const bell = (a: number, b: number, c: number) => smooth((t - a) / (b - a)) * smooth((c - t) / (c - b));
-    const load = attack ? bell(0, 0.24, 0.45) : 0;
-    const strike = attack ? bell(0.24, 0.5, 0.84) : 0;
-    const flinch = hit ? bell(0, 0.28, 1.0) : 0;
-    const fall = death ? smooth((t - 0.12) / 0.76) : 0;
-    const flight = walk ? smooth(t * 5) * smooth((1 - t) * 5) : 0;
-    const flap = cos(u * 3);
-
-    body.position.set(0, bodyY + (idle ? 0.03 * sin(u) * sc : 0) + flight * 0.44 * sc - 0.05 * flinch * sc - fall * 0.28 * sc, (0.38 * strike - 0.12 * load - 0.1 * flinch) * sc);
-    body.rotation.set(0.14 * flight - 0.16 * load + 0.24 * strike - 0.16 * flinch + 0.12 * fall, 0, flinch * 0.16 + 0.16 * fall);
-    body.scale.set(1 + fall * 0.12, 1 - fall * 0.56, 1);
-    abd.rotation.set(-0.22 * load + 0.48 * strike + 0.08 * sin(u) * (1 - fall) + 0.24 * fall, 0, 0);
-    for (const w of wings) {
-      w.arm.rotation.set(0.06 * flight - 0.14 * fall, w.side * (0.42 * (1 - flight) + 0.1 * flight - 0.12 * fall), w.side * ((0.2 + 0.16 * flap) * (1 - fall) + 0.42 * flight * flap - 0.36 * fall));
-      w.fan.rotation.set(0, w.side * 0.12, w.side * (0.32 * flight * sin(u * 3) - 0.16 * fall));
-    }
-    root.updateMatrixWorld(true);
-    const box = new T.Box3().setFromObject(root, true);
-    if (Number.isFinite(box.min.y)) for (const c of root.children) c.position.y -= box.min.y;
-  }
-
-  return { root, clips: bakeClips(root, pose, { Idle: 2.6, Walk: 1.56, Attack: impactCueMs * 0.002, Hit: 0.52, Death: 1.4 }) };
-}
-
-function buildBeetle(kind: "bombardier" | "stag", impactCueMs: number) {
-  const { rock, rod, lit, finish } = sculpt();
-  const isStag = kind === "stag";
-  const sc = isStag ? 1.18 : 0.88;
-  const shell = isStag ? 0x5c2418 : 0x203452;
-  const trim = isStag ? 0x2a1410 : 0xdc7422;
-  const eyeCol = lit(isStag ? 0xffb822 : 0xffe044);
-
-  const root = new T.Group();
-  root.name = "Root";
-  const bodyY = 0.32 * sc;
-  const body = joint(root, "Body", [0, bodyY, 0]);
-  // Domed elytra carapace
-  rock(body, shell, [0, 0.12 * sc, -0.06 * sc], [0.34 * sc, 0.24 * sc, 0.48 * sc], [0, 0, 0], true);
-  rock(body, trim, [0, 0.16 * sc, 0.28 * sc], [0.28 * sc, 0.16 * sc, 0.18 * sc], [0, 0, 0], true);
-  if (!isStag) {
-    // Glowing orange bombardier abdominal acid nozzle!
-    rock(body, lit(0xff7622), [0, 0.08 * sc, -0.52 * sc], [0.16 * sc, 0.12 * sc, 0.12 * sc], [0, 0, 0], true);
-  }
-
-  const head = joint(body, "Head", [0, 0.08 * sc, 0.42 * sc]);
-  rock(head, trim, [0, 0, 0.06 * sc], [0.2 * sc, 0.14 * sc, 0.16 * sc], [0, 0, 0], true);
-  for (const s of SIDES) {
-    rock(head, eyeCol, [s * 0.13 * sc, 0.05 * sc, 0.14 * sc], [0.028 * sc, 0.024 * sc, 0.022 * sc], [0, 0, 0], true);
-    if (isStag) {
-      // Iconic colossal branching stag-beetle antler mandibles!
-      rod(head, 0x261614, [s * 0.09 * sc, 0.02 * sc, 0.16 * sc], [s * 0.2 * sc, 0.1 * sc, 0.56 * sc], 0.044 * sc, 0.024 * sc, 6);
-      rod(head, 0x261614, [s * 0.2 * sc, 0.1 * sc, 0.56 * sc], [s * 0.08 * sc, 0.14 * sc, 0.78 * sc], 0.024 * sc, 0.008 * sc, 5);
-      rod(head, 0x261614, [s * 0.16 * sc, 0.08 * sc, 0.44 * sc], [s * 0.05 * sc, 0.08 * sc, 0.54 * sc], 0.02 * sc, 0.007 * sc, 4);
-    } else {
-      rod(head, trim, [s * 0.07 * sc, -0.02 * sc, 0.16 * sc], [s * 0.03 * sc, -0.04 * sc, 0.32 * sc], 0.028 * sc, 0.008 * sc, 4);
-    }
-  }
-
-  const legs: { idx: number; side: -1 | 1; baseYaw: number; hip: T.Group }[] = [];
-  const yaws = [0.5, 0, -0.5];
-  for (const side of SIDES) {
-    for (let idx = 0; idx < 3; idx++) {
-      const zOff = (0.22 - idx * 0.22) * sc;
-      const baseYaw = side * yaws[idx];
-      const hip = joint(body, `Leg${side > 0 ? "L" : "R"}${idx}`, [side * 0.28 * sc, -0.02 * sc, zOff]);
-      hip.rotation.y = baseYaw;
-      rod(hip, trim, [0, 0, 0], [side * 0.22 * sc, 0.08 * sc, 0], 0.036 * sc, 0.024 * sc, 5);
-      rod(hip, shell, [side * 0.22 * sc, 0.08 * sc, 0], [side * 0.3 * sc, -0.32 * sc, 0], 0.024 * sc, 0.011 * sc, 5);
-      legs.push({ idx, side, baseYaw, hip });
-    }
-  }
-
-  finish();
-  optimizeBipedGeometry(root);
-
-  function pose(name: string, t: number) {
-    const idle = name === "Idle";
-    const walk = name === "Walk";
-    const attack = name === "Attack";
-    const hit = name === "Hit";
-    const death = name === "Death";
-    const u = idle || walk ? t * 2 * PI : 0;
-    const bell = (a: number, b: number, c: number) => smooth((t - a) / (b - a)) * smooth((c - t) / (c - b));
-    const load = attack ? bell(0, 0.24, 0.45) : 0;
-    const strike = attack ? bell(0.24, 0.5, 0.84) : 0;
-    const flinch = hit ? bell(0, 0.28, 1.0) : 0;
-    const fall = death ? smooth((t - 0.12) / 0.76) : 0;
-
-    body.position.set(0, bodyY + (idle ? 0.02 * sin(u) * sc : 0) - 0.04 * flinch * sc - fall * 0.16 * sc, (0.36 * strike - 0.12 * load - 0.1 * flinch) * sc);
-    body.rotation.set(-0.18 * load + 0.18 * strike - 0.14 * flinch + 0.08 * fall, 0, flinch * 0.14 + 0.18 * fall);
-    body.scale.set(1 + fall * 0.12, 1 - fall * 0.56, 1);
-    head.rotation.set(-0.22 * load + 0.3 * strike + 0.15 * fall, 0.08 * sin(u) * (1 - fall), 0);
-    for (const l of legs) {
-      const ph = u * (walk ? 2 : 1) + l.idx * 1.8 + (l.side > 0 ? PI : 0);
-      l.hip.rotation.set(0, l.baseYaw + (walk ? 0.24 : 0.04) * cos(ph) * (1 - fall), l.side * ((walk ? Math.max(0, sin(ph)) * 0.24 : 0.04 * sin(ph)) * (1 - fall) - 0.34 * fall));
-    }
-    root.updateMatrixWorld(true);
-    const box = new T.Box3().setFromObject(root, true);
-    if (Number.isFinite(box.min.y)) for (const c of root.children) c.position.y -= box.min.y;
-  }
-
-  return { root, clips: bakeClips(root, pose, { Idle: 2.6, Walk: 1.06, Attack: impactCueMs * 0.002, Hit: 0.52, Death: 1.4 }) };
-}
-
 function buildMantis(impactCueMs: number) {
   const { rock, rod, lit, finish } = sculpt();
   const sc = 1.2;
@@ -321,12 +79,30 @@ function buildMantis(impactCueMs: number) {
     rod(head, dark, [s * 0.05 * sc, 0.1 * sc, 0.06 * sc], [s * 0.18 * sc, 0.28 * sc, 0.22 * sc], 0.012 * sc, 0.004 * sc, 4);
   }
 
+  head.scale.setScalar(1.42);
+  for(const s of SIDES){
+    rock(head,leaf,[s*.069,.017,.093],[.094,.082,.051],[0,0,s*.47]);
+    rock(head,0x192a20,[s*.151,.079,.099],[.022,.031,.017]);
+    rod(head,0xf9e08c,[s*.031,-.011,.126],[s*.016,-.061,.159],.018,.001);
+    rod(head,dark,[s*.021,.079,.121],[s*.126,.152,.077],.014,.022);
+    rock(body,dark,[s*.123,.193,-.257],[.171,.091,.52],[.21,0,s*.19],true);
+    rod(body,lime,[s*.058,.239,.047],[s*.171,.347,-.648],.021,.007);
+    rock(torso,leaf,[s*.102,.538,.205],[.113,.192,.126],[.39,0,s*.32]);
+    for(let i=0;i<5;i++)rock(torso,i%2?dark:lime,[s*.041,.114+i*.093,.124+i*.039],[.078,.054,.054]);
+  }
   const scythes: { side: -1 | 1; upper: T.Group; blade: T.Group }[] = [];
   for (const s of SIDES) {
     const upper = joint(torso, `ScytheUp${s > 0 ? "L" : "R"}`, [s * 0.12 * sc, 0.5 * sc, 0.22 * sc]);
     rod(upper, leaf, [0, 0, 0], [s * 0.08 * sc, -0.24 * sc, 0.24 * sc], 0.044 * sc, 0.038 * sc, 5);
     const blade = joint(upper, `ScytheBlade${s > 0 ? "L" : "R"}`, [s * 0.08 * sc, -0.24 * sc, 0.24 * sc]);
     rod(blade, dark, [0, 0, 0], [-s * 0.02 * sc, -0.24 * sc, 0.34 * sc], 0.042 * sc, 0.012 * sc, 5);
+    rock(upper,leaf,[s*.051,-.123,.149],[.084,.112,.211],[.78,0,0],true);
+    rock(blade,lime,[0,0,0],[.084,.084,.084]);
+    rod(blade,0xffdf83,[0,0,0],[-s*.03,-.302,.43],.064,.014,6);
+    rod(blade,0xffdf83,[-s*.03,-.302,.43],[-s*.09,-.406,.464],.023,.001,6);
+    for(let j=0;j<5;j++){
+      rod(blade,dark,[0,-.051-j*.048,.08+j*.067],[-s*.057,-.149-j*.048,.054+j*.067],.021,.002,5);
+    }
     scythes.push({ side: s, upper, blade });
   }
 
@@ -340,6 +116,8 @@ function buildMantis(impactCueMs: number) {
       hip.rotation.y = baseYaw;
       rod(hip, dark, [0, 0, 0], [side * 0.32 * sc, 0.14 * sc, 0], 0.03 * sc, 0.022 * sc, 5);
       rod(hip, leaf, [side * 0.32 * sc, 0.14 * sc, 0], [side * 0.42 * sc, -0.44 * sc, 0], 0.022 * sc, 0.01 * sc, 5);
+      rock(hip,lime,[side*.381,.168,0],[.069,.082,.069]);
+      rod(hip,dark,[side*.382,.162,0],[side*.478,-.315,0],.049,.022,6);
       legs.push({ idx, side, baseYaw, hip });
     }
   }
@@ -366,8 +144,8 @@ function buildMantis(impactCueMs: number) {
     torso.rotation.set(-0.22 * load + 0.36 * strike + 0.05 * sin(u) * (1 - fall) + 1.15 * fall, 0.1 * sin(u) * (1 - fall), 0);
     head.rotation.set(0.1 * sin(u) * (1 - fall), 0.22 * sin(u) * (1 - fall), 0);
     for (const scy of scythes) {
-      scy.upper.rotation.set(-0.85 * load - 0.55 * strike - 0.2 * fall, 0, scy.side * (0.18 * load + 0.32 * fall));
-      scy.blade.rotation.set(-0.4 * load + 0.72 * strike, 0, 0);
+      scy.upper.rotation.set(-0.96 * load - 1.03 * strike - 0.2 * fall, 0, scy.side * (0.18 * load + 0.32 * fall));
+      scy.blade.rotation.set(1.12 + .3 * load - 1.28 * strike, 0, 0);
     }
     for (const l of legs) {
       const ph = u * (walk ? 2 : 1) + l.idx * 1.6 + (l.side > 0 ? PI : 0);
@@ -494,21 +272,21 @@ async function main() {
     const cue = token.impactCueMs ?? 460;
     const built =
       token.id === "giant-ant-worker"
-        ? buildAnt("worker", cue)
+        ? crawler("worker", cue)
         : token.id === "giant-ant-queen"
-          ? buildAnt("queen", cue)
+          ? crawler("queen", cue)
           : token.id === "giant-ant-soldier"
-            ? buildAnt("soldier", cue)
+            ? crawler("soldier", cue)
             : token.id === "centipede-swarm"
               ? buildSwarm("centipede", cue)
               : token.id === "giant-bee"
-                ? buildFlyingStinger("bee", cue)
+                ? stinger("bee", cue)
                 : token.id === "giant-wasp"
-                  ? buildFlyingStinger("wasp", cue)
+                  ? stinger("wasp", cue)
                   : token.id === "giant-bombardier-beetle"
-                    ? buildBeetle("bombardier", cue)
+                    ? crawler("bombardier", cue)
                     : token.id === "giant-stag-beetle"
-                      ? buildBeetle("stag", cue)
+                      ? crawler("stag", cue)
                       : token.id === "giant-praying-mantis"
                         ? buildMantis(cue)
                         : buildSwarm("locust", cue);

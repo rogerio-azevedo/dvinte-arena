@@ -16,6 +16,16 @@ const contacts: [string, string, number, number, number][] = [
   ["troglodyte-zombie", "ArmLowR", 0, 0.192, 0.691],
   ["xeph-1st-level-warrior", "ArmR", -0.03, -0.19, 0.716],
   ["young-adult-red-dragon-skeleton", "Jaw", 0, -0.064, 0.601],
+  ["giant-ant-worker", "MandibleL", -0.071, 0.011, 0.246],
+  ["giant-ant-soldier", "MandibleL", -0.071, 0.011, 0.343],
+  ["giant-ant-queen", "MandibleL", -0.071, 0.011, 0.246],
+  ["giant-bee", "Stinger", 0, 0, -0.285],
+  ["giant-wasp", "Stinger", 0, 0, -0.285],
+  ["giant-praying-mantis", "ScytheBladeL", -0.09, -0.406, 0.464],
+  ["giant-fire-beetle", "MandibleL", -0.071, 0.011, 0.246],
+  ["giant-bombardier-beetle", "MandibleL", -0.071, 0.011, 0.246],
+  ["giant-stag-beetle", "MandibleL", -0.071, 0.011, 0.582],
+  ["devastation-beetle", "MandibleL", -0.071, 0.011, 0.372],
 ];
 
 test.each(contacts)("%s atinge o alcance máximo na marca de contato", async (id, bone, x, y, z) => {

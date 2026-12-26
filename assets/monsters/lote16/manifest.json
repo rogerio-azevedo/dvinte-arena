@@ -4,8 +4,8 @@
     "size": "medium",
     "targetHeight": 0.72,
     "url": "/minis/tokens/monsters/giant-ant-worker.glb",
-    "bytes": 116596,
-    "sha256": "727513d31745e05e36219c1546fb15dabc67d4244839e9dd9fc4e0be704e659c",
+    "bytes": 196276,
+    "sha256": "eb2e0f0e246fd58536d4e87744c33c7b228f72557f10bd64d7431872394f19ac",
     "clips": [
       {
         "name": "Idle",
@@ -34,8 +34,8 @@
     "size": "large",
     "targetHeight": 1.08,
     "url": "/minis/tokens/monsters/giant-ant-queen.glb",
-    "bytes": 123868,
-    "sha256": "fb69790df19387f361d7abb1e1b20e38bcc69d7444d4ece91fce118cc8c07a28",
+    "bytes": 207788,
+    "sha256": "a54ac1e2e8a742ef34fc61b95a8fce103e5ea6c88ab4ffbf666b9489600c2f1d",
     "clips": [
       {
         "name": "Idle",
@@ -64,8 +64,8 @@
     "size": "medium",
     "targetHeight": 0.8,
     "url": "/minis/tokens/monsters/giant-ant-soldier.glb",
-    "bytes": 116584,
-    "sha256": "39eeb8d2f88e5448ff279dd7fc2fd3c48ef9c386ba8357d704923f1354aae5a7",
+    "bytes": 204608,
+    "sha256": "491c699fa2b9da655a6e4336a859a5623295961c9dc2a97a0df224ccd877e8e9",
     "clips": [
       {
         "name": "Idle",
@@ -124,8 +124,8 @@
     "size": "medium",
     "targetHeight": 0.88,
     "url": "/minis/tokens/monsters/giant-bee.glb",
-    "bytes": 111796,
-    "sha256": "31cc1ef6d0ac224d160183260bfb54848190f09d823e48e49f1473a11389d016",
+    "bytes": 208432,
+    "sha256": "50940f3d56518f7ede46f10d8b23f0e1f37f510e6bc8e6dfa9c36981b0baf3f4",
     "clips": [
       {
         "name": "Idle",
@@ -154,8 +154,8 @@
     "size": "medium",
     "targetHeight": 0.78,
     "url": "/minis/tokens/monsters/giant-bombardier-beetle.glb",
-    "bytes": 99584,
-    "sha256": "1646e5c5518a7996ff392c3a6bd1a80b05f1130fe4cc6de0c41dc3555a60a7a7",
+    "bytes": 216488,
+    "sha256": "8eb36a146e118c151c44ebfeb3fbb34d815d21894ec1ac44b1c4b12818ffb34b",
     "clips": [
       {
         "name": "Idle",
@@ -184,8 +184,8 @@
     "size": "large",
     "targetHeight": 1.56,
     "url": "/minis/tokens/monsters/giant-praying-mantis.glb",
-    "bytes": 96248,
-    "sha256": "baebbdb8637ae06906f2d03ab7d0c9e145ef5f9a7fd6e45a018997e821f42723",
+    "bytes": 195028,
+    "sha256": "859d6e46700ddff3912a2528258b97c04163600cfca9a9534d4c89c7feaa8cba",
     "clips": [
       {
         "name": "Idle",
@@ -214,8 +214,8 @@
     "size": "large",
     "targetHeight": 1.12,
     "url": "/minis/tokens/monsters/giant-stag-beetle.glb",
-    "bytes": 95748,
-    "sha256": "92e17f58122c1ce025dd94b96a1f6eff5a176a433842f827b9d5684b9e66b842",
+    "bytes": 199760,
+    "sha256": "5fb3a445e6af9689c5e1be9dc3e72c85868307d277f5e2c8ee0cd7f8e7e44207",
     "clips": [
       {
         "name": "Idle",
@@ -244,8 +244,8 @@
     "size": "large",
     "targetHeight": 1.38,
     "url": "/minis/tokens/monsters/giant-wasp.glb",
-    "bytes": 111796,
-    "sha256": "9ea7129eb2546a60f6c1bc853e071a21dc443f33ff347b4a5f406179ed534cf5",
+    "bytes": 189936,
+    "sha256": "47ddc8785c624f589944e0978a7572d387d8906c774236be046d31c8761de45a",
     "clips": [
       {
         "name": "Idle",

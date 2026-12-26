@@ -1,3 +1,4 @@
+import { crawler } from "../artropodes/insects";
 import { buildAndAnimateCentipede } from "../lote14/centipede";
 import { scorpion } from "../artropodes/scorpion";
 import { anatomy } from "../wildshape/anatomy";
@@ -107,79 +108,6 @@ function buildWeasel(impactCueMs: number) {
 }
 
 // 2. GIANT FIRE BEETLE — Mahogany-bronze armored scarab with 6 jointed legs, curved mandibles & 3 luminous fire glands
-function buildFireBeetle(impactCueMs: number) {
-  const { rock, rod, lit, finish } = sculpt();
-  const shell = 0x5c2416;
-  const trim = 0x8f4e22;
-  const dark = 0x261510;
-  const glow = lit(0xff7e1a);
-  const glowCore = lit(0xffe16b);
-
-  const root = new T.Group();
-  root.name = "Root";
-  const body = joint(root, "Body", [0, 0.18, 0]);
-
-  // Glossy domed elytra wing-shell + pronotum thorax
-  rock(body, shell, [0, 0.06, -0.07], [0.22, 0.15, 0.28], [-0.08, 0, 0], true);
-  rod(body, dark, [0, 0.2, 0.12], [0, 0.16, -0.32], 0.014, 0.012, 4); // elytra seam
-  rock(body, trim, [0, 0.04, 0.18], [0.16, 0.11, 0.12], [0.06, 0, 0], true);
-  // Luminous rear abdominal fire gland!
-  rock(body, glow, [0, 0.02, -0.34], [0.095, 0.075, 0.075], [0, 0, 0], true);
-  rock(body, glowCore, [0, 0.02, -0.38], [0.055, 0.045, 0.045], [0, 0, 0], true);
-
-  const head = joint(body, "Head", [0, 0.02, 0.28]);
-  rock(head, dark, [0, 0.01, 0.04], [0.11, 0.075, 0.095], [0, 0, 0], true);
-  const mandibles: { s: -1 | 1; m: T.Group }[] = [];
-  for (const s of SIDES) {
-    // Iconic paired luminous fire glands right above the eyes!
-    rock(head, glow, [s * 0.078, 0.065, 0.06], [0.046, 0.042, 0.048], [0, 0, 0], true);
-    rock(head, glowCore, [s * 0.086, 0.072, 0.085], [0.024, 0.024, 0.024], [0, 0, 0], true);
-    rod(head, trim, [s * 0.06, 0.03, 0.1], [s * 0.15, 0.08, 0.22], 0.012, 0.004, 4); // antennae
-    const m = joint(head, s < 0 ? "MandR" : "MandL", [s * 0.055, -0.02, 0.1]);
-    rod(m, dark, [0, 0, 0], [s * 0.065, -0.01, 0.11], 0.024, 0.016, 5);
-    rod(m, trim, [s * 0.065, -0.01, 0.11], [s * 0.01, -0.015, 0.2], 0.016, 0.004, 5);
-    mandibles.push({ s, m });
-  }
-
-  // 6 articulated insect legs
-  const legs = [-0.14, 0.02, 0.18].flatMap((z, ri) =>
-    SIDES.map((s) => {
-      const leg = joint(body, `Leg${ri}_${s < 0 ? "R" : "L"}`, [s * 0.17, -0.02, z]);
-      rod(leg, dark, [0, 0, 0], [s * 0.12, 0.04, 0.02], 0.024, 0.018, 5);
-      rod(leg, trim, [s * 0.12, 0.04, 0.02], [s * 0.18, -0.16, 0.03], 0.018, 0.01, 5);
-      return { s, ri, leg };
-    }),
-  );
-
-  finish();
-  optimizeBipedGeometry(root);
-
-  function pose(name: string, t: number) {
-    const idle = name === "Idle";
-    const walk = name === "Walk";
-    const attack = name === "Attack";
-    const hit = name === "Hit";
-    const death = name === "Death";
-    const u = idle || walk ? t * 2 * PI : 0;
-    const load = attack ? bell(t, 0, 0.24, 0.45) : 0;
-    const strike = attack ? bell(t, 0.24, 0.5, 0.85) : 0;
-    const flinch = hit ? bell(t, 0, 0.3, 1) : 0;
-    const fall = death ? smooth(t / 0.85) : 0;
-
-    body.position.set(0, 0.18 * (1 - 0.55 * fall), strike * 0.26 - load * 0.08 - flinch * 0.08);
-    body.rotation.set(strike * 0.12 - load * 0.16 - flinch * 0.2, 0, fall * 3.05);
-    body.scale.set(1 + 0.08 * fall, 1 - 0.6 * fall, 1 + 0.08 * fall);
-    head.rotation.set(strike * 0.16, idle ? sin(u) * 0.1 : 0, 0);
-    for (const mb of mandibles) mb.m.rotation.set(0, mb.s * (load * 0.42 - strike * 0.52), 0);
-    for (const l of legs) {
-      const ph = (l.ri + (l.s > 0 ? 1 : 0)) % 2 === 0 ? 0 : PI;
-      l.leg.rotation.set(0, walk ? sin(u + ph) * 0.38 : 0, fall * l.s * 0.65);
-    }
-    groundRoot(root);
-  }
-  return { root, clips: bakeClips(root, pose, impactCueMs) };
-}
-
 // 3, 4, 5. MONSTROUS CENTIPEDES (Medium crimson-amber, Small olive-rust, Tiny obsidian-amber)
 function buildCentipede(variant: "medium" | "small" | "tiny", impactCueMs: number) {
   const palette = {
@@ -378,7 +306,7 @@ type Builder = (impactCueMs: number) => { root: T.Group; clips: T.AnimationClip[
 
 const BUILDERS: Record<string, Builder> = {
   weasel: buildWeasel,
-  "giant-fire-beetle": buildFireBeetle,
+  "giant-fire-beetle": (cue) => crawler("fire", cue),
   "monstrous-centipede-medium": (c) => buildCentipede("medium", c),
   "monstrous-centipede-small": (c) => buildCentipede("small", c),
   "monstrous-centipede-tiny": (c) => buildCentipede("tiny", c),

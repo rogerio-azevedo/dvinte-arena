@@ -36,8 +36,8 @@
     "size": "small",
     "targetHeight": 0.42,
     "url": "/minis/tokens/monsters/giant-fire-beetle.glb",
-    "bytes": 115228,
-    "sha256": "e2cfac4a965067de292be88f6926c45fed8fdf459f7d4bf61ae0abd0c6c00a5a",
+    "bytes": 214612,
+    "sha256": "cdde05eace8b8f5144d3296fd03cbf620d9e40ae79912a02722fd9faad9691a0",
     "clips": [
       {
         "name": "Idle",

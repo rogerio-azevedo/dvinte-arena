@@ -1,3 +1,4 @@
+import { crawler } from "../artropodes/insects";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -332,69 +333,6 @@ function buildGeniusLoci(impactCueMs: number) {
 }
 
 // 7. DEVASTATION BEETLE — Colossal CR 50 obsidian-bronze armored apocalyptic horned stag-beetle with ember elytra & massive jaws
-function buildDevastationBeetle(impactCueMs: number) {
-  const { rock, rod, lit, finish } = sculpt();
-  const shell = 0x1c181e;
-  const bronze = 0x7d582b;
-  const ember = lit(0xff5218);
-  const eye = lit(0xffc832);
-
-  const root = new T.Group();
-  root.name = "Root";
-  const body = joint(root, "Body", [0, 0.4, 0]);
-
-  rock(body, shell, [0, 0.16, -0.08], [0.46, 0.32, 0.58], [0, 0, 0], true);
-  rock(body, bronze, [0, 0.34, -0.1], [0.36, 0.14, 0.48], [0, 0, 0], true);
-  rock(body, ember, [0, 0.24, -0.12], [0.04, 0.22, 0.5], [0, 0, 0], false); // glowing fissure between elytra!
-  // Armored head + titanic stag-beetle crushing mandibles & dorsal horn!
-  rock(body, shell, [0, 0.12, 0.44], [0.28, 0.22, 0.24], [0, 0, 0], true);
-  rod(body, bronze, [0, 0.26, 0.44], [0, 0.46, 0.72], 0.065, 0.012, 5);
-  for (const s of SIDES) rock(body, eye, [s * 0.18, 0.18, 0.56], [0.045, 0.04, 0.036], [0, 0, 0], true);
-
-  const jaws = SIDES.map((s) => {
-    const j = joint(body, s < 0 ? "JawR" : "JawL", [s * 0.18, 0.08, 0.58]);
-    rod(j, bronze, [0, 0, 0], [s * 0.14, 0.02, 0.34], 0.058, 0.034, 5);
-    rod(j, ember, [s * 0.14, 0.02, 0.34], [s * 0.02, 0.02, 0.54], 0.034, 0.008, 5);
-    return { s, j };
-  });
-
-  const legs = [-0.34, -0.02, 0.28].flatMap((z, row) =>
-    SIDES.map((s) => {
-      const l = joint(body, `Leg_${row}_${s < 0 ? "R" : "L"}`, [s * 0.4, 0, z]);
-      rod(l, shell, [0, 0, 0], [s * 0.24, 0.04, z * 0.1], 0.068, 0.048, 5);
-      rod(l, bronze, [s * 0.24, 0.04, z * 0.1], [s * 0.32, -0.36, z * 0.16], 0.048, 0.024, 5);
-      return { s, row, l };
-    }),
-  );
-
-  finish();
-  optimizeBipedGeometry(root);
-
-  function pose(name: string, t: number) {
-    const idle = name === "Idle";
-    const walk = name === "Walk";
-    const attack = name === "Attack";
-    const hit = name === "Hit";
-    const death = name === "Death";
-    const u = idle || walk ? t * 2 * PI : 0;
-    const load = attack ? bell(t, 0, 0.24, 0.45) : 0;
-    const strike = attack ? bell(t, 0.24, 0.5, 0.85) : 0;
-    const flinch = hit ? bell(t, 0, 0.3, 1) : 0;
-    const fall = death ? smooth(t / 0.85) : 0;
-
-    body.position.set(0, 0.4 * (1 - 0.56 * fall) + (walk ? Math.abs(sin(u * 2)) * 0.035 : 0), strike * 0.4 - load * 0.12 - flinch * 0.1);
-    body.rotation.set(strike * 0.16 - load * 0.16 - flinch * 0.2, idle ? sin(u) * 0.06 : 0, fall * 0.06);
-    body.scale.set(1 + 0.1 * fall, 1 - 0.72 * fall, 1 + 0.1 * fall);
-    for (const jw of jaws) jw.j.rotation.set(0, jw.s * (load * 0.4 - strike * 0.48 + (idle ? sin(u) * 0.08 : 0)), 0);
-    for (const lg of legs) {
-      const ph = u * 2 + lg.row * 2.0 + (lg.s > 0 ? 0 : PI);
-      lg.l.rotation.set(0, walk ? sin(ph) * 0.34 : 0, lg.s * fall * 0.85);
-    }
-    groundRoot(root, death ? 0.05 * fall : 0);
-  }
-  return { root, clips: bakeClips(root, pose, impactCueMs) };
-}
-
 // 8. DEVASTATION CENTIPEDE — Colossal CR 39 armored obsidian-crimson giant rearing centipede with glowing fangs & 12 scuttling legs
 function buildDevastationCentipede(impactCueMs: number) {
   const { rock, rod, lit, finish } = sculpt();
@@ -651,7 +589,7 @@ const BUILDERS: Record<string, Builder> = {
   "mu-spore": buildMuSpore,
   "treant-elder": buildTreantElder,
   "genius-loci": buildGeniusLoci,
-  "devastation-beetle": buildDevastationBeetle,
+  "devastation-beetle": (cue) => crawler("devastation", cue),
   "devastation-centipede": buildDevastationCentipede,
   "devastation-scorpion": buildDevastationScorpion,
   "devastation-spider": buildDevastationSpider,
