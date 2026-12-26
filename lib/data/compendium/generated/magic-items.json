@@ -17069,6 +17069,72 @@
     "bonuses": []
   },
   {
+    "id": "nightstick",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "dvinte-variant",
+    "namePt": "Nightstick (Bastão Noturno)",
+    "nameEn": "Nightstick",
+    "aliases": [
+      "nightstick",
+      "night stick",
+      "bastão noturno",
+      "bastao noturno"
+    ],
+    "tags": [
+      "item-magico",
+      "rod",
+      "slotless",
+      "expulsao",
+      "libris-mortis",
+      "dvinte-variant"
+    ],
+    "source": {
+      "collection": "Suplemento D&D 3.5 — Libris Mortis, p. 78 (regras mecânicas em texto próprio)",
+      "file": "lib/data/srd/magic-items.ts",
+      "anchor": "nightstick",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "non-ogl-supplement-mechanics",
+      "oglStatus": "mechanics-only-non-ogl"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Bastão, 7.500 PO: seu portador, se já puder expulsar ou fascinar mortos-vivos, recebe +4 tentativas por dia.",
+    "descriptionPt": "Bastão sem espaço corporal reservado; receber o bônus depende de já possuir a habilidade de expulsar ou fascinar mortos-vivos. Não concede a habilidade por si só. A ficha calcula o adicional de quatro usos por dia; a gestão de gastos em combate ainda é manual. Acumulação de várias cópias depende de decisão do Mestre; DVinte conta uma por padrão.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet"
+    ],
+    "relatedIds": [
+      "extra-turning",
+      "divine-metamagic"
+    ],
+    "kind": "magic-item",
+    "category": "rod",
+    "slot": "slotless",
+    "price": {
+      "kind": "priced",
+      "amountCp": 750000
+    },
+    "weightLb": null,
+    "casterLevel": 10,
+    "activation": "continuous",
+    "prerequisites": {
+      "feats": [
+        "craft-rod",
+        "extra-turning"
+      ],
+      "spells": [],
+      "otherPt": [
+        "Habilidade de expulsar ou fascinar mortos-vivos (fabricação)"
+      ]
+    },
+    "bonuses": []
+  },
+  {
     "id": "orb-of-storms",
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",

@@ -81,7 +81,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(manifest.crossRefErrors).toEqual([]);
     expect(manifest.shards).toHaveLength(17);
 
-    expect(entries.length).toBe(2611);
+    expect(entries.length).toBe(2612);
     expect(index).toHaveLength(entries.length);
     expect(new Set(entries.map((e) => e.id)).size).toBe(entries.length);
 
@@ -91,7 +91,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(getSpecialMaterialShard()).toHaveLength(6);
     expect(getGoodsShard()).toHaveLength(192);
     expect(getPotionShard()).toHaveLength(85);
-    expect(getMagicItemShard()).toHaveLength(588);
+    expect(getMagicItemShard()).toHaveLength(589);
     expect(getEquipmentAbilityShard()).toHaveLength(75);
     expect(getSpellShard()).toHaveLength(615);
     expect(getFeatShard()).toHaveLength(112);
@@ -112,6 +112,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       "hellfire-warlock",
       "green-star-adept",
       "contemplative",
+      "nightstick",
       "leather-soulfire",
       "skin-of-ectoplasmic-armor",
       "bracers-of-shield-legacy",

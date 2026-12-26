@@ -46341,6 +46341,39 @@
     "rulesVersion": "srd-3.5-v1"
   },
   {
+    "id": "nightstick",
+    "kind": "magic-item",
+    "category": "rod",
+    "editionScope": "dvinte-variant",
+    "namePt": "Nightstick (Bastão Noturno)",
+    "nameEn": "Nightstick",
+    "aliases": [
+      "nightstick",
+      "night stick",
+      "bastão noturno",
+      "bastao noturno"
+    ],
+    "tags": [
+      "item-magico",
+      "rod",
+      "slotless",
+      "expulsao",
+      "libris-mortis",
+      "dvinte-variant"
+    ],
+    "summaryPt": "Bastão, 7.500 PO: seu portador, se já puder expulsar ou fascinar mortos-vivos, recebe +4 tentativas por dia.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet"
+    ],
+    "priceCp": 750000,
+    "priced": true,
+    "slot": "slotless",
+    "translationStatus": "reviewed-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
     "id": "nightwalker",
     "kind": "monster",
     "category": "Undead",

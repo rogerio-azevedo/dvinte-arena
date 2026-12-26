@@ -35,6 +35,17 @@ const WONDROUS: CatalogItem[] = LEGACY_WONDROUS_IDS.map((id) =>
  */
 export const SUPPLEMENTAL_AND_EXPANDED_MAGIC_ITEMS: CatalogItem[] = [
   {
+    id: "nightstick",
+    name: "Nightstick (Bastão Noturno)",
+    slot: "slotless",
+    summary: "Libris Mortis, p. 78: +4 tentativas diárias de expulsar ou fascinar mortos-vivos se o portador já possui a habilidade. Bônus de ficha; gasto no motor pendente. Cópias adicionais exigem adjudicação do Mestre.",
+    price: 7500,
+    magical: true,
+    editionScope: "dvinte-variant",
+    bonuses: [],
+    special: { turnUndeadExtraUses: 4, sourceRefPt: "Libris Mortis, p. 78 (7.500 PO)" },
+  },
+  {
     id: "ring-freedom-of-movement",
     name: "Anel de Movimentação Livre",
     slot: "ring",

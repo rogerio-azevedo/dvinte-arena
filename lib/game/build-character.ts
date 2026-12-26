@@ -812,6 +812,12 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
     });
   }
   const extraTurningCount = build.feats.filter((id) => id === "extra-turning").length;
+  // Libris Mortis p. 78: possession of the rod, not a body slot, grants four attempts.
+  // Count at most one pending a campaign-specific adjudication of multiple copies.
+  const ownsNightstick = (build.bag ?? []).includes("nightstick") ||
+    (build.slotlessGear ?? []).includes("nightstick") ||
+    (build.inventoryInstances ?? []).some((item) => item.itemId === "nightstick" && item.quantity > 0);
+  const nightstickUses = ownsNightstick ? (getCatalogItem("nightstick")?.special?.turnUndeadExtraUses ?? 0) : 0;
   const turnUndeadParts: RollModifier[] | undefined = hasTurnUndead(build)
     ? [
         { label: "base", value: 3 },
@@ -819,6 +825,7 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
         ...(extraTurningCount > 0
           ? [{ label: "Expulsão Adicional", value: extraTurningCount * 4 }]
           : []),
+        ...(nightstickUses > 0 ? [{ label: "Nightstick", value: nightstickUses }] : []),
       ]
     : undefined;
   const turnUndeadPerDay = turnUndeadParts ? Math.max(0, totalOf(turnUndeadParts)) : undefined;

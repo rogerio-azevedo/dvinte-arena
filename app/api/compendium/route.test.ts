@@ -22,7 +22,7 @@ describe("API do Compêndio SRD 3.5 (/api/compendium)", () => {
     expect(res.status).toBe(200);
     const data = (await res.json()) as CompendiumSearchApiResponse;
     expect(data.items[0]?.id).toBe("fireball");
-    expect(data.meta?.totalEntries).toBe(2611);
+    expect(data.meta?.totalEntries).toBe(2612);
     expect(data.meta?.countsByKind.spell).toBe(615);
     expect(data.meta?.countsByKind["prestige-class"]).toBe(22);
     expect(data.meta?.countsByKind.monster).toBe(684);
@@ -66,6 +66,15 @@ describe("API do Compêndio SRD 3.5 (/api/compendium)", () => {
     for (let i = 1; i < ringData.items.length; i += 1) {
       expect((ringData.items[i]!.priceCp ?? 0) >= (ringData.items[i - 1]!.priceCp ?? 0)).toBe(true);
     }
+  });
+
+  test("Nightstick está pesquisável como bastão comprável e declara suporte parcial", async () => {
+    const res = await searchGet(makeReq("/api/compendium?kind=magic-item&category=rod&pricedOnly=1&q=nightstick"));
+    const data = (await res.json()) as CompendiumSearchApiResponse;
+    expect(data.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: "nightstick", priceCp: 750000, support: "partial" })]));
+    const detail = await callEntry("nightstick", "?kind=magic-item");
+    const body = (await detail.json()) as CompendiumEntryApiResponse;
+    expect(body.entry).toMatchObject({ id: "nightstick", editionScope: "dvinte-variant", support: "partial" });
   });
 
   test("detalhe por ID suporta aliases legados, desambiguação por kind, itens compostos e 404 estrito", async () => {

@@ -28,6 +28,36 @@ const valandilBase: CharacterBuild = {
 };
 
 describe("Economia server-authoritative SRD 3.5 (Fase 3)", () => {
+  test("Nightstick: compra 7500 PO, +4 tentativas por posse, sem acumular duplicatas, venda remove bônus", () => {
+    const cleric: CharacterBuild = {
+      ...valandilBase, classId: "cleric", level: 6, raceId: "human",
+      baseScores: { str: 12, dex: 10, con: 14, int: 10, wis: 15, cha: 14 }, levelScores: {},
+      feats: ["extra-turning"], bag: [], goldCp: 2_000_000, spells: [],
+    };
+    const baseline = summarizeBuild(cleric).turnUndeadPerDay!;
+    expect(baseline).toBe(9);
+    const first = applyEconomyCommand(cleric, { action: "buy", itemId: "nightstick", quantity: 1 });
+    expect(first.ok).toBe(true);
+    if (!first.ok) throw new Error(first.error);
+    expect(first.build.goldCp).toBe(1_250_000);
+    expect(first.build.bag).toContain("nightstick");
+    expect(summarizeBuild(first.build).turnUndeadPerDay).toBe(baseline + 4);
+    expect(summarizeBuild(first.build).turnUndeadParts).toContainEqual({label: "Nightstick", value: 4});
+    const second = applyEconomyCommand(first.build, { action: "buy", itemId: "nightstick", quantity: 1 });
+    expect(second.ok).toBe(true);
+    if (!second.ok) throw new Error(second.error);
+    expect(summarizeBuild(second.build).turnUndeadPerDay).toBe(baseline + 4);
+    const sellOne = applyEconomyCommand(second.build, { action: "sell", itemId: "nightstick" });
+    expect(sellOne.ok).toBe(true);
+    if (!sellOne.ok) throw new Error(sellOne.error);
+    expect(summarizeBuild(sellOne.build).turnUndeadPerDay).toBe(baseline + 4);
+    const soldAll = applyEconomyCommand(sellOne.build, { action: "sell", itemId: "nightstick" });
+    expect(soldAll.ok).toBe(true);
+    if (!soldAll.ok) throw new Error(soldAll.error);
+    expect(summarizeBuild(soldAll.build).turnUndeadPerDay).toBe(baseline);
+    expect(summarizeBuild({...valandilBase, bag: ["nightstick"]}).turnUndeadPerDay).toBeUndefined();
+  });
+
   test("Cenário Valandil (259.965 PO): compra Carisma +6, Proteção +5, Resistência +5, Varinha 50 cargas e Pergaminho, aplica bônus e empilhamento 3.5", () => {
     const before = summarizeBuild(valandilBase);
     expect(before.scores.cha).toBe(22);

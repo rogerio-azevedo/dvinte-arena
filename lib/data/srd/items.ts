@@ -44,6 +44,8 @@ export interface CatalogItemSpecialProperties {
   countsAsLightArmor?: boolean;
   /** Usos diários de efeito especial (ex.: Coroa das Chamas: Escudo de Fogo 1/dia). */
   dailyEffect?: { id: string; labelPt: string; usesPerDay: number; support: "executable" | "manual" };
+  /** Tentativas extras de expulsar/fascinar por dia enquanto em posse (sem criar a habilidade). */
+  turnUndeadExtraUses?: number;
   /** Marca item customizado de campanha ou que exige confirmação explícita do Mestre. */
   requiresGmConfirmation?: boolean;
   sourceRefPt?: string;
