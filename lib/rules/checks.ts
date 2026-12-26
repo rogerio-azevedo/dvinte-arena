@@ -4,6 +4,7 @@ import { combatantHasNoConScore } from "./ability-damage";
 import { hasCondition, isHelpless } from "./conditions";
 import { rollD20, rollDie, type Rng } from "./dice";
 import { greenStarAdeptUnnaturalMetabolismBonus } from "./green-star-adept";
+import { hasDeathWardProtection, hasFreedomOfMovement } from "./spells/p1a-rules";
 import type {
   CheckOutcome,
   CombatRuleVersion,
@@ -53,26 +54,29 @@ export function immunityReasonForSave(
     | "fearAuraSuppressRadiusFeet"
     | "diseaseImmune"
     | "poisonImmune"
-  >,
+  > & { activeEffects?: Combatant["activeEffects"] },
   ctx: SaveContext = {},
 ): string | null {
   const creatureType = (target.creatureType ?? "").toLowerCase();
   const raceId = (target.raceId ?? "").toLowerCase();
 
-  if (ctx.descriptor === "paralysis" && target.freedomOfMovement) {
+  if (ctx.descriptor === "paralysis" && hasFreedomOfMovement(target)) {
     return "Movimentação Livre impede paralisia";
   }
   if (ctx.descriptor === "fear" && (target.fearAuraSuppressRadiusFeet ?? 0) > 0) {
     return "Estandarte do Olho da Tempestade suprime medo";
   }
+  const deathWard = hasDeathWardProtection(target);
   if (
-    target.deathAndNegativeEnergyImmune &&
+    deathWard.active &&
     (ctx.school === "necromancy" ||
       /morte|death|dreno|energia negativa|negative energy|inflict|infligir/i.test(
         ctx.sourceLabel ?? "",
       ))
   ) {
-    return "Soulfire (imune a efeitos de morte, dreno e energia negativa)";
+    return deathWard.fromSoulfire
+      ? "Soulfire (imune a efeitos de morte, dreno e energia negativa)"
+      : "Proteção contra a Morte (imune a efeitos de morte, dreno e energia negativa)";
   }
 
   if (ctx.descriptor === "sleep") {
@@ -208,7 +212,7 @@ export function effectiveSaveBreakdownDetailed(
       const reasons: string[] = [];
       if (save === "fort" && hasCondition(target, "raging")) reasons.push("fúria (+4 CON)");
       if (save === "ref" && hasCondition(target, "fatigued")) reasons.push("fatigado (−2 DES)");
-      if (save === "ref" && hasCondition(target, "entangled") && !target.freedomOfMovement) {
+      if (save === "ref" && hasCondition(target, "entangled") && !hasFreedomOfMovement(target)) {
         reasons.push("enredado (−4 DES)");
       }
       if ((target.abilityDamage?.[saveAbility] ?? 0) > 0) reasons.push(`dano ${abName}`);
@@ -352,7 +356,7 @@ export function effectiveSaveBreakdownDetailed(
       fearBonusPool.push({ label: lbl, value: eff.fearSaveBonus, sourceEffectId: eff.id });
       if (eff.effectSpecId === "spell:bless") hasBlessEffect = true;
     }
-    if (eff.slowed) {
+    if (eff.slowed && !hasFreedomOfMovement(target)) {
       hasSlow = true;
       if (save === "ref") {
         contributions.push({
@@ -489,11 +493,16 @@ export function effectiveSaveBreakdownDetailed(
   } else if (
     includeContextual &&
     (opts.magicCircleAuraActive ||
-      (target.activeEffects ?? []).some((e) => (e.magicCircleAgainstEvilRadiusFeet ?? 0) > 0))
+      (target.activeEffects ?? []).some(
+        (e) => (e.magicCircleAgainstEvilRadiusFeet ?? 0) > 0 || Boolean(e.protectionFromEvil),
+      ))
   ) {
     const netVsEvil = Math.max(0, 2 - effectiveResSoFar);
+    const hasProtectionOnly =
+      !opts.magicCircleAuraActive &&
+      !(target.activeEffects ?? []).some((e) => (e.magicCircleAgainstEvilRadiusFeet ?? 0) > 0);
     contextual.push({
-      label: "Círculo Mágico contra o Mal",
+      label: hasProtectionOnly ? "Proteção contra o Mal" : "Círculo Mágico contra o Mal",
       value: 2,
       effectiveValue: netVsEvil,
       bonusType: "resistance",

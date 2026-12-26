@@ -1,4 +1,5 @@
 import { abilityModifier } from "./character";
+import { hasFreedomOfMovement } from "./spells/p1a-rules";
 import type { Ability, ActiveEffect, Combatant } from "./types";
 
 export type BonusTypeTag =
@@ -353,6 +354,51 @@ export function effectiveAbilityBreakdown(
 
   let runningScore = coreWithoutGearAndMorphic + warshaperMorphic + appliedEnhValue;
 
+  // Bônus de tamanho em atributos (ex.: Força dos Justos +4 FOR / +2 CON — acumula com melhoria, mas não com outro bônus de tamanho).
+  const sizeBonusCandidates: Array<{ label: string; value: number; sourceEffectId: string }> = [];
+  for (const eff of effects) {
+    const sval = eff.abilitySizeBonus?.[ability] ?? 0;
+    if (sval > 0) {
+      sizeBonusCandidates.push({
+        label: effectLabel(eff, `Tamanho (${ABILITY_NAME_PT[ability]})`),
+        value: sval,
+        sourceEffectId: eff.id,
+      });
+    }
+  }
+  if (sizeBonusCandidates.length > 0) {
+    let bestIdx = 0;
+    for (let i = 1; i < sizeBonusCandidates.length; i += 1) {
+      if (sizeBonusCandidates[i]!.value > sizeBonusCandidates[bestIdx]!.value) bestIdx = i;
+    }
+    const winner = sizeBonusCandidates[bestIdx]!;
+    runningScore += winner.value;
+    for (let i = 0; i < sizeBonusCandidates.length; i += 1) {
+      const cand = sizeBonusCandidates[i]!;
+      if (i === bestIdx) {
+        contributions.push({
+          label: cand.label,
+          value: cand.value,
+          bonusType: "size",
+          status: "applied",
+          sourceEffectId: cand.sourceEffectId,
+          ruleNotePt: "SRD 3.5: bônus de tamanho acumula com melhoria, mas não com outro bônus de tamanho.",
+        });
+      } else {
+        contributions.push({
+          label: cand.label,
+          value: cand.value,
+          bonusType: "size",
+          status: "suppressed",
+          effectiveValue: 0,
+          sourceEffectId: cand.sourceEffectId,
+          reasonPt: `Suprimido por ${winner.label} (+${winner.value}).`,
+          ruleNotePt: "SRD 3.5: bônus do mesmo tipo (tamanho) não se acumulam.",
+        });
+      }
+    }
+  }
+
   if (conds.includes("raging") && (ability === "str" || ability === "con")) {
     runningScore += 4;
     contributions.push({
@@ -374,7 +420,7 @@ export function effectiveAbilityBreakdown(
     });
   }
   if (conds.includes("entangled") && ability === "dex") {
-    if (combatant.freedomOfMovement) {
+    if (hasFreedomOfMovement(combatant)) {
       contributions.push({
         label: "Enredado",
         value: -4,

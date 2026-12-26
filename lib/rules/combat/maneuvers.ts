@@ -7,6 +7,7 @@ import {
 } from "../character";
 import { effectiveAbilityScoreFast } from "../ability-breakdown";
 import { hasCondition, isOutOfFight } from "../conditions";
+import { hasFreedomOfMovement } from "../spells/p1a-rules";
 import { rollD20, type Rng } from "../dice";
 import { distanceFeet, hasLineOfSight, inBounds, keyOf, neighbors } from "../grid";
 import {
@@ -716,7 +717,7 @@ export function findImprovedGrabAbility(
   target: Combatant,
 ): AbilitySpec | null {
   if (attacker.incorporeal || target.incorporeal) return null;
-  if (target.freedomOfMovement) return null;
+  if (hasFreedomOfMovement(target)) return null;
   if (target.hp <= 0 || isOutOfFight(target)) return null;
   for (const spec of attacker.abilitiesSpec ?? []) {
     if (spec.effect.kind !== "improved-grab") continue;
@@ -738,7 +739,7 @@ export function findAdhesiveAbility(
   target: Combatant,
 ): AbilitySpec | null {
   if (attacker.incorporeal || target.incorporeal) return null;
-  if (target.freedomOfMovement) return null;
+  if (hasFreedomOfMovement(target)) return null;
   if (target.hp <= 0 || isOutOfFight(target)) return null;
   for (const spec of attacker.abilitiesSpec ?? []) {
     if (spec.effect.kind !== "adhesive") continue;
@@ -765,7 +766,7 @@ export function canStartBasicGrapple(
   if (actor.incorporeal || target.incorporeal) {
     return { allowed: false, reason: "Criatura incorpórea não pode ser agarrada fisicamente." };
   }
-  if (target.freedomOfMovement) {
+  if (hasFreedomOfMovement(target)) {
     return { allowed: false, reason: "Alvo sob efeito de Movimentação Livre não pode ser agarrado." };
   }
   if (isGloballyGrappled(state, actor.id)) {

@@ -2936,6 +2936,10 @@ export async function executeGmSessionCommand(
             map:nextScene.sceneState.map, party, actorId:caster.heroId,targetId:target.heroId,
             preparedEntryId:cmd.preparedEntryId,metamagic:cmd.metamagic,
             magicVestmentTarget:cmd.magicVestmentTarget,
+            energyType:cmd.energyType,
+            targetWeaponId:cmd.targetWeaponId,
+            magicFangMode:cmd.magicFangMode,
+            spellImmunityIds:cmd.spellImmunityIds,
             seed:randomInt(1,2147483647),elapsedRounds:Math.floor((previousSeconds+elapsedSeconds)/6),
           });
         } catch (error) {

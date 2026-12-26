@@ -1,5 +1,6 @@
 import { MONSTERS } from "@/lib/data/srd/monsters";
 import { hasCondition } from "./conditions";
+import { hasFreedomOfMovement } from "./spells/p1a-rules";
 import { inBounds, keyOf } from "./grid";
 import {
   ceilingAt,
@@ -375,12 +376,16 @@ export function resolveFlightCapabilities(
   if (raw.length === 0) return [];
 
   const inAntimagic = Boolean(opts?.inAntimagic);
-  const hasHaste = (actor.activeEffects ?? []).some((e) => (e.speedBonus ?? 0) > 0);
+  // SRD 3.5: Passos Longos (`speedBonusLandOnly`) afeta APENAS deslocamento terrestre, nunca voo.
+  const hasHaste = (actor.activeEffects ?? []).some(
+    (e) => (e.speedBonus ?? 0) > 0 && !e.speedBonusLandOnly,
+  );
   const hasteBonus = (actor.activeEffects ?? []).reduce(
-    (max, e) => Math.max(max, e.speedBonus ?? 0),
+    (max, e) => (!e.speedBonusLandOnly ? Math.max(max, e.speedBonus ?? 0) : max),
     0,
   );
-  const slowed = (actor.activeEffects ?? []).some((e) => e.slowed);
+  const slowed =
+    !hasFreedomOfMovement(actor) && (actor.activeEffects ?? []).some((e) => e.slowed);
   const hasHoverFeat = actor.feats.includes("hover");
   const heavyOrMediumArmor =
     actor.armorCategory === "medium" || actor.armorCategory === "heavy";

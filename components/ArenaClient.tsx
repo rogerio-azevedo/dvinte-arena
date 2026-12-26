@@ -53,6 +53,7 @@ import {
   readySpells,
   type ActionMode,
   type AttackChoice,
+  type SpellCastOptions,
 } from "./arena/ActionBar";
 import { AooPrompt } from "./arena/AooPrompt";
 import { BottomSheet } from "./arena/BottomSheet";
@@ -209,6 +210,11 @@ export function ArenaClient({
   const [mode, setMode] = useState<ActionMode>("move");
   const [spellId, setSpellId] = useState<string | null>(null);
   const [spellEntryId, setSpellEntryId] = useState<string | null>(null);
+  const [spellCastOptions, setSpellCastOptions] = useState<SpellCastOptions>({
+    energyType: "fire",
+    magicFangMode: "single",
+    spellImmunityIds: ["magic-missile"],
+  });
   const [attackChoice, setAttackChoice] = useState<AttackChoice>("normal");
   const [damageMode, setDamageMode] = useState<"lethal" | "nonlethal">("lethal");
   const [defensiveCast, setDefensiveCast] = useState(false);
@@ -884,7 +890,29 @@ export function ArenaClient({
           (a) => a.type === "cast" && a.spellId === effectiveSpellId && a.targetId === id && !a.defensive,
         );
       const cast = activeDefensiveCast ? (defensive ?? plain) : plain;
-      if (cast) onAction(cast);
+      if (cast) {
+        const enriched: CombatAction = {
+          ...cast,
+          ...((effectiveSpellId === "resist-energy" || effectiveSpellId === "protection-from-energy") &&
+          spellCastOptions.energyType
+            ? { energyType: spellCastOptions.energyType }
+            : {}),
+          ...(effectiveSpellId === "magic-fang-greater" && spellCastOptions.magicFangMode
+            ? { magicFangMode: spellCastOptions.magicFangMode }
+            : {}),
+          ...((effectiveSpellId === "magic-weapon" ||
+            effectiveSpellId === "magic-weapon-greater" ||
+            effectiveSpellId === "magic-fang" ||
+            effectiveSpellId === "magic-fang-greater") &&
+          spellCastOptions.targetWeaponId
+            ? { targetWeaponId: spellCastOptions.targetWeaponId }
+            : {}),
+          ...(effectiveSpellId === "spell-immunity" && spellCastOptions.spellImmunityIds?.length
+            ? { spellImmunityIds: spellCastOptions.spellImmunityIds }
+            : {}),
+        };
+        onAction(enriched);
+      }
       return;
     }
     const chosen =
@@ -1215,6 +1243,8 @@ export function ArenaClient({
       onAttackChoice={setAttackChoice}
       onDamageMode={setDamageMode}
       onDefensiveCast={setDefensiveCast}
+      spellCastOptions={spellCastOptions}
+      onSpellCastOptions={setSpellCastOptions}
       onSpell={(id, preparedEntryId) => {
         setSpellId(id);
         setSpellEntryId(preparedEntryId ?? null);

@@ -5,6 +5,9 @@ import {
   computeSpellRangeFeet,
   type SpellRangeSpec,
 } from "./runtime-contract";
+import { P1A_SPELLS, P1A_SPELL_IDS } from "./p1a-catalog";
+
+export { P1A_SPELL_IDS };
 
 export type SpellTarget = "enemy" | "ally" | "self" | "area";
 
@@ -267,7 +270,7 @@ const VISION_SPELLS: SpellDef[] = [
   },
 ];
 
-/** Todas as magias executadas pelo motor derivam do compêndio SRD 3.5 + magias de visão/iluminação e voo. */
+/** Todas as magias executadas pelo motor derivam do compêndio SRD 3.5 + magias de visão/iluminação, voo e lotes P1A+. */
 export const SPELLS: SpellDef[] = [
   ...ENGINE_SPELL_IDS.map((id) => getLegacySpellFromCompendium(id)),
   ...VISION_SPELLS,
@@ -287,6 +290,7 @@ export const SPELLS: SpellDef[] = [
     levelsByList: { wizard: 4, sorcerer: 4 },
     components: { verbal: true, somatic: true, material: true },
   },
+  ...P1A_SPELLS,
 ];
 
 export function effectiveSpellRangeFeet(spell: SpellDef, casterLevel: number): number {

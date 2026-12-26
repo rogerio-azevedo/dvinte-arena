@@ -676,6 +676,10 @@ export type GmSessionCommand =
       preparedEntryId: string;
       metamagic?: CombatAction["metamagic"];
       magicVestmentTarget?: CombatAction["magicVestmentTarget"];
+      energyType?: CombatAction["energyType"];
+      targetWeaponId?: CombatAction["targetWeaponId"];
+      magicFangMode?: CombatAction["magicFangMode"];
+      spellImmunityIds?: CombatAction["spellImmunityIds"];
     }
   | { type: "scene_move_hero"; heroId: string; position: Position }
   | { type: "scene_set_stance"; heroId: string; stance: HeroSceneStance }

@@ -392,6 +392,10 @@ export const gmSessionCommandSchema = z.discriminatedUnion("type", [
       paidWithDmm: z.literal(true),
     }).strict().optional(),
     magicVestmentTarget: z.enum(["armor","shield"]).optional(),
+    energyType: z.enum(["acid", "cold", "electricity", "fire", "sonic"]).optional(),
+    targetWeaponId: z.string().min(1).max(120).optional(),
+    magicFangMode: z.enum(["single", "all"]).optional(),
+    spellImmunityIds: z.array(z.string().min(1).max(120)).min(1).max(5).optional(),
   }).strict(),
   z.object({
     type: z.literal("scene_move_hero"),

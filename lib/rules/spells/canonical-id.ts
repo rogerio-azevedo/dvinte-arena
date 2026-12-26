@@ -44,6 +44,23 @@ export const SPELL_DOMAIN_ALIASES: Readonly<Record<string, string>> = {
   "luz-do-dia": "daylight",
   "ver-o-invisivel": "see-invisibility",
   metamorfose: "polymorph",
+  // Lote P1A (Ramza & Summit)
+  "arma-magica": "magic-weapon",
+  "arma-magica-maior": "magic-weapon-greater",
+  "greater-magic-weapon": "magic-weapon-greater",
+  "presa-magica": "magic-fang",
+  "presa-magica-maior": "magic-fang-greater",
+  "greater-magic-fang": "magic-fang-greater",
+  "forca-dos-justos": "righteous-might",
+  "protecao-contra-o-mal": "protection-from-evil",
+  "resistir-a-energia": "resist-energy",
+  "protecao-contra-energia": "protection-from-energy",
+  "pele-rochosa": "stoneskin",
+  "passos-longos": "longstrider",
+  "escudo-no-outro": "shield-other",
+  "protecao-contra-a-morte": "death-ward",
+  "movimentacao-livre": "freedom-of-movement",
+  "imunidade-a-magia": "spell-immunity",
 };
 
 /**

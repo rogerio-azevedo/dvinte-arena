@@ -7,8 +7,9 @@ import {
   isNonPlayableSpellGlossaryId,
 } from "./canonical-id";
 import { SPELL_EFFECTS } from "./effects";
+import { P1A_SPELL_IDS } from "./p1a-catalog";
 
-export const SPELL_RUNTIME_CONTRACT_VERSION = "spell-runtime-p0-v1" as const;
+export const SPELL_RUNTIME_CONTRACT_VERSION = "spell-runtime-p1a-v1" as const;
 
 export const VISION_RUNTIME_SPELL_IDS = [
   "light",
@@ -27,11 +28,11 @@ export const FLIGHT_RUNTIME_SPELL_IDS = [
 export const TRANSFORM_RUNTIME_SPELL_IDS = ["polymorph"] as const;
 
 /**
- * Os 9 registros com rota no motor atualmente mantidos como `reference` no compêndio.
- * Regra P0: presença de handler não promove badge para `automated` nem `partial`
- * sem homologação completa do escopo SRD 3.5 e provas de superfície.
+ * Registros com rota no motor atualmente mantidos honestamente como `reference` no compêndio:
+ * - Os 9 registros P0 não promovidos
+ * - Os 14 registros do lote P1A (nunca promovidos por mero handler até homologação integral)
  */
-export const RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
+export const P0_RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
   "antimagic-field",
   "darkness",
   "darkvision",
@@ -41,6 +42,11 @@ export const RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
   "light",
   "polymorph",
   "see-invisibility",
+] as const;
+
+export const RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
+  ...P0_RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS,
+  ...P1A_SPELL_IDS,
 ] as const;
 
 export const PARTIAL_CATALOG_SPELL_IDS = [
@@ -168,7 +174,17 @@ export function computeSpellRangeFeet(
   }
 }
 
+const P1A_SET = new Set<string>(P1A_SPELL_IDS);
+
+/** Os 75 registros runtime da linha de base P0 (imutável para regressão). */
 export const P0_ALL_RUNTIME_SPELL_IDS: readonly string[] = [
+  ...Object.keys(SPELL_EFFECTS).filter((id) => !P1A_SET.has(id)),
+  ...VISION_RUNTIME_SPELL_IDS,
+  ...TRANSFORM_RUNTIME_SPELL_IDS,
+];
+
+/** Todos os registros runtime executáveis (75 P0 + 14 P1A = 89). */
+export const ALL_RUNTIME_SPELL_IDS: readonly string[] = [
   ...Object.keys(SPELL_EFFECTS),
   ...VISION_RUNTIME_SPELL_IDS,
   ...TRANSFORM_RUNTIME_SPELL_IDS,
@@ -180,9 +196,17 @@ export const P0_ALL_AUDITED_SPELL_IDS: readonly string[] = [
   ...NON_PLAYABLE_SPELL_GLOSSARY_IDS,
 ];
 
+/** Todos os registros auditados nas ondas P0 + P1A (80 P0 + 14 P1A = 94). */
+export const ALL_AUDITED_SPELL_IDS: readonly string[] = [
+  ...ALL_RUNTIME_SPELL_IDS,
+  ...ANYSPELL_PREPARATION_SPELL_IDS,
+  ...NON_PLAYABLE_SPELL_GLOSSARY_IDS,
+];
+
 export {
   ANYSPELL_PREPARATION_SPELL_IDS,
   NON_PLAYABLE_SPELL_GLOSSARY_IDS,
+  P1A_SPELL_IDS,
   canonicalizeSpellId,
   isAnyspellPreparationSpellId,
   isNonPlayableSpellGlossaryId,

@@ -138,6 +138,23 @@ import {
 } from "../spells/runtime-contract";
 import { allocateSleepTargets, awakenMagicalSleep, hasMagicalSleep, srdSleepImmunity, usesSrdSleepAllocation, usesSrdSleepWake } from "../sleep-allocation";
 import { metamagicCost, metamagicDuration, metamagicSlotAdjustment, validateDivineMetamagic, validateDurationMetamagic, validateSceneBuffEntry } from "../spells/metamagic";
+import {
+  p1aSpellTargetEligibilityError,
+  reconcileShieldOtherLinks,
+  resolveP1aBuffEffect,
+  revertSizeGrowthEffectsOnCombatant,
+} from "../spells/p1a-combat";
+import {
+  consumeActiveEffectDrAbsorption,
+  effectiveAttackDamageDice,
+  effectiveAttackReachFeet,
+  hasDeathWardProtection,
+  hasFreedomOfMovement,
+  hasSpellImmunityAgainst,
+  isAttackMagicalFromEffects,
+  resolveEnergyDamageWithEffects,
+  splitShieldOtherDamage,
+} from "../spells/p1a-rules";
 import { combatantAcFast, syncLegacyCombatantBuffFields } from "../stat-breakdowns";
 import { isCombatantInvisible } from "../vision";
 import { visionMagicSuppressedAt } from "../vision-magic";
@@ -179,7 +196,6 @@ import {
   activeEffectFastHealing,
   activeEffectMeleeAttackerPenalty,
   activeEffectMeleeDamageBonus,
-  adjustDamageForType,
   applyAbilityDamage,
   collectBurstCells,
   effectiveSpeedFeet,
@@ -1220,7 +1236,10 @@ function skipInactive(state: CombatState, rng: Rng): void {
         }
         if (!canAct(actor)) {
           const expired = tickActiveEffects(actor);
-          if (expired.length > 0) syncLegacyCombatantBuffFields(actor);
+          if (expired.length > 0) {
+            revertSizeGrowthEffectsOnCombatant(state, actor, expired, (ev) => log(state, ev));
+            syncLegacyCombatantBuffFields(actor);
+          }
           resolveEndOfEffectSacrifices(state, actor, expired, rng);
           stepTurnIndex(state);
           guard += 1;
@@ -1340,6 +1359,10 @@ function skipInactive(state: CombatState, rng: Rng): void {
       }
       if (!canAct(actor)) {
         const expired = tickActiveEffects(actor);
+        if (expired.length > 0) {
+          revertSizeGrowthEffectsOnCombatant(state, actor, expired, (ev) => log(state, ev));
+          syncLegacyCombatantBuffFields(actor);
+        }
         resolveEndOfEffectSacrifices(state, actor, expired, rng);
         stepTurnIndex(state);
         guard += 1;
@@ -1555,7 +1578,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
       }
     }
     if (hasCondition(actor, "dead") || !canAct(actor)) {
-      if (!hasCondition(actor, "paralyzed") && !hasCondition(actor, "dazed") && !hasCondition(actor, "stunned") && !hasCondition(actor, "rebuked")) {
+      if (!(hasCondition(actor, "paralyzed") && !hasFreedomOfMovement(actor)) && !hasCondition(actor, "dazed") && !hasCondition(actor, "stunned") && !hasCondition(actor, "rebuked")) {
         stepTurnIndex(state);
         guard += 1;
         continue;
@@ -1598,9 +1621,12 @@ function skipInactive(state: CombatState, rng: Rng): void {
         }
       }
     }
-    if (hasCondition(actor, "paralyzed")) {
+    if (hasCondition(actor, "paralyzed") && !hasFreedomOfMovement(actor)) {
       const expired = tickActiveEffects(actor);
-      if (expired.length > 0) syncLegacyCombatantBuffFields(actor);
+      if (expired.length > 0) {
+        revertSizeGrowthEffectsOnCombatant(state, actor, expired, (ev) => log(state, ev));
+        syncLegacyCombatantBuffFields(actor);
+      }
       log(state, {
         type: "condition",
         actorId: actor.id,
@@ -1625,7 +1651,10 @@ function skipInactive(state: CombatState, rng: Rng): void {
     }
     if (hasCondition(actor, "rebuked")) {
       const expired = tickActiveEffects(actor);
-      if (expired.length) syncLegacyCombatantBuffFields(actor);
+      if (expired.length) {
+        revertSizeGrowthEffectsOnCombatant(state, actor, expired, (ev) => log(state, ev));
+        syncLegacyCombatantBuffFields(actor);
+      }
       removeCondition(actor, "dazed"); // não prolonga atordoamento de um turno sobre o cower
       resolveEndOfEffectSacrifices(state, actor, expired, rng);
       handleFlightEffectsRemoved(state, actor, expired, rng, flightHooks(), "expired");
@@ -1652,7 +1681,10 @@ function skipInactive(state: CombatState, rng: Rng): void {
     }
     if (hasCondition(actor, "stunned")) {
       const expired = tickActiveEffects(actor);
-      if (expired.length > 0) syncLegacyCombatantBuffFields(actor);
+      if (expired.length > 0) {
+        revertSizeGrowthEffectsOnCombatant(state, actor, expired, (ev) => log(state, ev));
+        syncLegacyCombatantBuffFields(actor);
+      }
       if (!expired.some((eff) => eff.conditions.includes("stunned")) && !(actor.activeEffects ?? []).some((eff) => eff.conditions.includes("stunned"))) {
         removeCondition(actor, "stunned");
       }
@@ -1672,6 +1704,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
     }
     const expiredEffects = tickActiveEffects(actor);
     if (expiredEffects.length > 0) {
+      revertSizeGrowthEffectsOnCombatant(state, actor, expiredEffects, (ev) => log(state, ev));
       syncLegacyCombatantBuffFields(actor);
     }
     for (const eff of expiredEffects) {
@@ -1940,26 +1973,41 @@ const ENERGY_DAMAGE_TYPES = new Set<DamageType>([
   "hellfire",
 ]);
 
+type HurtOptions = DamageOptions & {
+  /** Evita recursão infinita ao transferir dano de Escudo no Outro para o conjurador. */
+  skipShieldOther?: boolean;
+};
+
 function hurt(
   state: CombatState,
   target: Combatant,
   amount: number,
-  optionsOrType?: DamageOptions | DamageType,
+  optionsOrType?: HurtOptions | DamageType,
 ): number {
   const hpBefore = target.hp;
   const wasStaggered = hasCondition(target, "staggered");
   const wasUnconscious = hasCondition(target, "unconscious");
-  const options: DamageOptions | undefined =
+  const options: HurtOptions | undefined =
     typeof optionsOrType === "string"
       ? { damageType: optionsOrType, ignoreDr: ENERGY_DAMAGE_TYPES.has(optionsOrType) }
       : optionsOrType;
   const damageType = options?.damageType;
-  const { adjusted, note } = adjustDamageForType(target, amount, damageType);
+  const energyRes = resolveEnergyDamageWithEffects(target, amount, damageType);
+  const { adjusted, note, absorbedByProtection, dischargedProtectionLabels } = energyRes;
+  for (const label of dischargedProtectionLabels) {
+    log(state, {
+      type: "condition-end",
+      targetId: target.id,
+      message: `${label} em ${target.name} foi descarregada após absorver o limite máximo.`,
+    });
+  }
   if (note && adjusted === 0 && amount > 0) {
     log(state, {
       type: "info",
       targetId: target.id,
-      message: `${target.name} é ${note} (0 de dano).`,
+      message: absorbedByProtection > 0
+        ? `${target.name}: ${note} (0 de dano).`
+        : `${target.name} é ${note} (0 de dano).`,
     });
     return 0;
   }
@@ -1967,13 +2015,96 @@ function hurt(
     damageType && ENERGY_DAMAGE_TYPES.has(damageType)
       ? { ...options, ignoreDr: true }
       : options;
-  const dealt = applyDamage(target, adjusted, effectiveOpts);
+
+  const activeEffectsBefore = [...(target.activeEffects ?? [])];
+  const bestDrBefore = resolveHighestApplicableDr(target, effectiveOpts);
+
+  // Escudo no Outro (SRD 3.5): divide dano de PV após proteção/resistência/RD do protegido,
+  // apenas enquanto conjurador estiver vivo e dentro do alcance Curto.
+  let shieldOtherCaster: Combatant | undefined;
+  let shieldOtherEff: ActiveEffect | undefined;
+  if (!options?.skipShieldOther && adjusted > 0) {
+    shieldOtherEff = (target.activeEffects ?? []).find((e) => Boolean(e.shieldOtherLink));
+    if (shieldOtherEff?.shieldOtherLink) {
+      const link = shieldOtherEff.shieldOtherLink;
+      const caster = state.combatants.find((c) => c.id === link.casterId);
+      const valid =
+        caster &&
+        !hasCondition(caster, "dead") &&
+        caster.hp > -10 &&
+        combatDistanceFeet(state, caster, target) <= link.maxRangeFeet;
+      if (valid) {
+        shieldOtherCaster = caster;
+      } else {
+        target.activeEffects = (target.activeEffects ?? []).filter((e) => e.id !== shieldOtherEff!.id);
+        syncLegacyCombatantBuffFields(target);
+        log(state, {
+          type: "condition-end",
+          targetId: target.id,
+          message: `${shieldOtherEff.label ?? "Escudo no Outro"} em ${target.name} encerrou (conjurador morto ou fora do alcance Curto).`,
+        });
+        shieldOtherEff = undefined;
+      }
+    }
+  }
+
+  let dealt: number;
+  if (shieldOtherCaster && shieldOtherEff) {
+    const drAmt = bestDrBefore?.amount ?? 0;
+    const prevented = Math.min(Math.max(0, adjusted), drAmt);
+    if (bestDrBefore?.effectId && prevented > 0) {
+      const drOutcome = consumeActiveEffectDrAbsorption(target, bestDrBefore.effectId, prevented);
+      if (drOutcome.dischargedLabel) {
+        log(state, {
+          type: "condition-end",
+          targetId: target.id,
+          message: `${drOutcome.dischargedLabel} em ${target.name} foi descarregada após absorver o limite máximo.`,
+        });
+      }
+    }
+    const afterDr = Math.max(0, adjusted - drAmt);
+    const { wardedTakes, casterTakes } = splitShieldOtherDamage(afterDr);
+    dealt = applyDamage(target, wardedTakes, { ignoreDr: true });
+    if (casterTakes > 0) {
+      const casterDealt = hurt(state, shieldOtherCaster, casterTakes, {
+        ignoreDr: true,
+        skipShieldOther: true,
+      });
+      log(state, {
+        type: "damage",
+        actorId: target.id,
+        targetId: shieldOtherCaster.id,
+        dealt: casterDealt,
+        total: casterTakes,
+        message: `Escudo no Outro transfere ${casterDealt} de dano de ${target.name} para ${shieldOtherCaster.name} (${listedHp(shieldOtherCaster)}).`,
+      });
+      if (hasCondition(shieldOtherCaster, "dead") || shieldOtherCaster.hp <= -10) {
+        reconcileShieldOtherLinks(state, (ev) => log(state, ev));
+      }
+    }
+  } else {
+    dealt = applyDamage(target, adjusted, effectiveOpts);
+    if (
+      bestDrBefore?.effectId &&
+      !(target.activeEffects ?? []).some((e) => e.id === bestDrBefore.effectId)
+    ) {
+      const discharged = activeEffectsBefore.find((e) => e.id === bestDrBefore.effectId);
+      log(state, {
+        type: "condition-end",
+        targetId: target.id,
+        message: `${discharged?.label ?? "Pele Rochosa"} em ${target.name} foi descarregada após absorver o limite máximo.`,
+      });
+    }
+  }
+
   noteRegenSuppression(state, target, damageType, dealt);
   if (usesSrdSleepWake(state) && dealt > 0 && awakenMagicalSleep(target)) {
     log(state, { type: "condition-end", targetId: target.id, message: `${target.name} desperta ao sofrer dano.` });
   }
   if (hasCondition(target, "dead")) {
     revertTransformationIfDead(state, target);
+    revertSizeGrowthEffectsOnCombatant(state, target, activeEffectsBefore);
+    reconcileShieldOtherLinks(state, (ev) => log(state, ev));
     const freed = releaseEngulfedBy(state, target.id);
     for (const unit of freed) {
       log(state, {
@@ -2763,7 +2894,8 @@ function resolveAttack(
   }
   faceToward(attacker, target.position);
   const dist = combatDistanceFeet(state, attacker, target);
-  if (!ranged && dist > attack.reachFeet) {
+  const attackReachFeet = effectiveAttackReachFeet(attacker, attack);
+  if (!ranged && dist > attackReachFeet) {
     log(state, {
       type: "miss",
       message: `${attacker.name} está fora de alcance.`,
@@ -3059,7 +3191,8 @@ function resolveAttack(
     }
   }
 
-  const damageSides = parseDice(attack.damage).sides;
+  const effectiveDamageDiceExpr = effectiveAttackDamageDice(attacker, attack);
+  const damageSides = parseDice(effectiveDamageDiceExpr).sides;
   const damageDice: DieRoll[] = [];
   let damage = 0;
   const effectiveStrDamage =
@@ -3070,7 +3203,7 @@ function resolveAttack(
         : strMod;
   const spellMeleeDamage = activeEffectMeleeDamageBonus(attacker, attack);
   for (let i = 0; i < multiplier; i++) {
-    const rolled = rollDice(rng, attack.damage);
+    const rolled = rollDice(rng, effectiveDamageDiceExpr);
     const favoredDamage = favored ? 2 : 0;
     const smiteDamage = smite ? attacker.level : 0;
     const powerDamage = powerAttackDamageBonus(attacker, attack);
@@ -3215,7 +3348,10 @@ function resolveAttack(
 
   const attackDamageOpts: DamageOptions = {
     damageType: attack.damageType,
-    magical: Boolean(attack.magical) || (attack.kind === "natural" && hasMagicNaturalAttacks(attacker)),
+    magical:
+      Boolean(attack.magical) ||
+      isAttackMagicalFromEffects(attacker, attack) ||
+      (attack.kind === "natural" && hasMagicNaturalAttacks(attacker)),
     ...(attack.material ? { material: attack.material } : {}),
   };
   let dealt = 0;
@@ -4342,6 +4478,17 @@ function resolveGrappleEscape(
   }
 
   const useEscapeArtist = action.escapeMethod === "escape-artist";
+  if (hasFreedomOfMovement(actor)) {
+    releaseHold(state, hold.id);
+    log(state, {
+      type: "grapple-escape",
+      actorId: actor.id,
+      targetId: grappler.id,
+      holdId: hold.id,
+      message: `${actor.name} escapa automaticamente do agarrar de ${grappler.name} (Movimentação Livre).`,
+    });
+    return;
+  }
   const eaBonus = useEscapeArtist ? escapeArtistModifier(actor) : null;
   if (useEscapeArtist && eaBonus === null) {
     throw new Error("Arte da Fuga indisponível para esta ficha");
@@ -4814,7 +4961,7 @@ function spellTargetEligibilityError(
   target: Combatant,
   spell: ReturnType<typeof getSpell>,
   casterLevel: number,
-  opts: { cureConversion?: boolean } = {},
+  opts: { cureConversion?: boolean; action?: CombatAction } = {},
 ): string | null {
   const effect = getSpellEffect(spell.id);
   if (!effect) return null;
@@ -4841,6 +4988,9 @@ function spellTargetEligibilityError(
     return null;
   }
   if (effect.kind === "buff") {
+    if (effect.p1aMechanic) {
+      return p1aSpellTargetEligibilityError(actor, target, spell, effect, casterLevel, opts.action);
+    }
     if (effect.requiresGoodCasterAndTarget && actor.alignment && !actor.alignment.endsWith("B")) {
       return `${spell.name} é uma magia Santificada e exige conjurador de tendência Bondosa.`;
     }
@@ -5332,9 +5482,46 @@ function spellDc(actor: Combatant, level: number, school?: string): number {
   return 10 + level + abilityModifier(actor.abilities[ability]) + (school ? spellFocusBonus(actor, school) : 0);
 }
 
-function spellResisted(state: CombatState, actor: Combatant, target: Combatant, rng: Rng, includeAlly = false): boolean {
+function spellResisted(
+  state: CombatState,
+  actor: Combatant,
+  target: Combatant,
+  rng: Rng,
+  includeAlly = false,
+  spellId?: string,
+): boolean {
+  if (target.id === actor.id || (!includeAlly && target.team === actor.team)) return false;
+  if (spellId && hasSpellImmunityAgainst(target, spellId)) {
+    let spellLabel = spellId;
+    try {
+      spellLabel = getSpell(spellId).name;
+    } catch {
+      // mantém ID canônico
+    }
+    log(state, {
+      type: "spell-resistance",
+      actorId: actor.id,
+      targetId: target.id,
+      check: {
+        kind: "special",
+        subkind: "spell-resistance",
+        actorId: actor.id,
+        targetId: target.id,
+        sourceLabel: "Imunidade à Magia",
+        dice: [],
+        bonus: 0,
+        modifiers: [],
+        total: 0,
+        status: "fail",
+        appliedSummary: `Imunidade à Magia (${spellLabel})`,
+        rulesVersion: effectiveRulesVersion(state),
+      },
+      message: `${target.name} é imune a ${spellLabel} (Imunidade à Magia — RM imbatível).`,
+    });
+    return true;
+  }
   const sr = target.spellResistance ?? 0;
-  if (sr <= 0 || target.id === actor.id || (!includeAlly && target.team === actor.team)) return false;
+  if (sr <= 0) return false;
   const roll = rollD20(rng);
   const bonus = Math.max(1, actor.casterLevel) + penetrationBonus(actor);
   const total = roll + bonus;
@@ -5660,7 +5847,10 @@ function resolveSpell(
   const effectiveCl = viaAnyspell?.casterLevel ?? divineProgression?.casterLevel ?? opts.casterLevelOverride ?? actor.casterLevel;
   const targetForCheck = spell.target === "self" ? actor : spellTarget;
   if (targetForCheck) {
-    const eligErr = spellTargetEligibilityError(actor, targetForCheck, spell, effectiveCl, { cureConversion });
+    const eligErr = spellTargetEligibilityError(actor, targetForCheck, spell, effectiveCl, {
+      cureConversion,
+      action,
+    });
     if (eligErr) throw new Error(eligErr);
   }
   if (spellTarget) faceToward(actor, spellTarget.position);
@@ -5752,6 +5942,10 @@ export function resolvePreparedSceneBuff(input: {
   preparedEntryId: string;
   metamagic?: CombatAction["metamagic"];
   magicVestmentTarget?: CombatAction["magicVestmentTarget"];
+  energyType?: CombatAction["energyType"];
+  targetWeaponId?: CombatAction["targetWeaponId"];
+  magicFangMode?: CombatAction["magicFangMode"];
+  spellImmunityIds?: CombatAction["spellImmunityIds"];
   seed: number;
   elapsedRounds: number;
 }): { party: Combatant[]; events: CombatEvent[] } {
@@ -5779,6 +5973,24 @@ export function resolvePreparedSceneBuff(input: {
   const spell = getSpell(entry.spellId);
   if (spell.target === "self" && target.id !== actor.id) throw new Error("Magia de alcance pessoal");
   if (input.magicVestmentTarget && spell.id !== "magic-vestment") throw new Error("Vestimenta inválida para esta magia");
+  if (input.energyType && spell.id !== "resist-energy" && spell.id !== "protection-from-energy") {
+    throw new Error("Tipo de energia inválido para esta magia");
+  }
+  if (
+    input.targetWeaponId &&
+    spell.id !== "magic-weapon" &&
+    spell.id !== "magic-weapon-greater" &&
+    spell.id !== "magic-fang" &&
+    spell.id !== "magic-fang-greater"
+  ) {
+    throw new Error("Alvo de arma inválido para esta magia");
+  }
+  if (input.magicFangMode && spell.id !== "magic-fang-greater") {
+    throw new Error("Modo de Presa Mágica Maior inválido para esta magia");
+  }
+  if (input.spellImmunityIds && spell.id !== "spell-immunity") {
+    throw new Error("Lista de Imunidade à Magia inválida para esta magia");
+  }
   const progression = actor.casterProgressions?.find(p => p.listId === entry.progressionId);
   validateExecutableSubstitutionTarget(state, actor, spell, target.id, progression?.casterLevel ?? actor.casterLevel);
   const action: CombatAction = {
@@ -5786,6 +5998,10 @@ export function resolvePreparedSceneBuff(input: {
     preparedEntryId: entry.entryId,
     ...(input.metamagic ? {metamagic: input.metamagic} : {}),
     ...(input.magicVestmentTarget ? {magicVestmentTarget: input.magicVestmentTarget} : {}),
+    ...(input.energyType ? {energyType: input.energyType} : {}),
+    ...(input.targetWeaponId ? {targetWeaponId: input.targetWeaponId} : {}),
+    ...(input.magicFangMode ? {magicFangMode: input.magicFangMode} : {}),
+    ...(input.spellImmunityIds ? {spellImmunityIds: input.spellImmunityIds} : {}),
   };
   // Reuse action eligibility (forms/prone/etc.) without invoking actual turn processing.
   const legal = getLegalActions(state, actor.id).some(candidate =>
@@ -5876,7 +6092,7 @@ function resolveSpellEffect(
       });
       return;
     }
-    if (spellResisted(state, castActor, target, rng)) return;
+    if (spellResisted(state, castActor, target, rng, false, spell.id)) return;
     const missiles = Math.min(5, 1 + Math.floor((cl - 1) / 2));
     const missileDice: DieRoll[] = [];
     let damage = 0;
@@ -5947,7 +6163,7 @@ function resolveSpellEffect(
         message: `${actor.name} tenta tocar ${target.name} com ${spell.name}: d20 ${touchD20} ${touchBonus >= 0 ? `+ ${touchBonus}` : `− ${Math.abs(touchBonus)}`} = ${touchTotal} vs CA toque ${touchAc}${appliedTouchCover > 0 ? ` (cobertura +${appliedTouchCover})` : ""} → ${touchHits ? "acerto" : "erro"}.`,
       });
       if (!touchHits) return;
-      if (spellResisted(state, castActor, target, rng)) return;
+      if (spellResisted(state, castActor, target, rng, false, spell.id)) return;
       const saved = spellSave(state, castActor, target, spell.level, "will", rng, spell.school, {
         sourceLabel: spell.name,
         halfOnSave: true,
@@ -6026,6 +6242,23 @@ function resolveSpellEffect(
     }
 
     const primaryTarget = state.combatants.find((c) => c.id === action.targetId) ?? actor;
+
+    if (effect.p1aMechanic) {
+      resolveP1aBuffEffect({
+        state,
+        actor,
+        primaryTarget,
+        spell,
+        effect,
+        action,
+        cl,
+        durationRounds,
+        durationKind: inferBuffDurationKind(effect),
+        rulesVersion,
+        logFn: (ev) => log(state, ev),
+      });
+      return;
+    }
 
     if (
       effect.requiresGoodCasterAndTarget &&
@@ -6249,6 +6482,7 @@ function resolveSpellEffect(
         ...(effect.fearSaveBonus ? { fearSaveBonus: effect.fearSaveBonus } : {}),
         ...(effect.refBonus ? { refBonus: effect.refBonus } : {}),
         ...(effect.speedBonus ? { speedBonus: effect.speedBonus } : {}),
+        ...(effect.speedBonusLandOnly ? { speedBonusLandOnly: true } : {}),
         ...(effect.extraAttack ? { extraAttack: true } : {}),
         ...(effect.extraMeleeAttack ? { extraMeleeAttack: true } : {}),
         ...(effect.fastHealing ? { fastHealing: effect.fastHealing } : {}),
@@ -6283,7 +6517,7 @@ function resolveSpellEffect(
           hasCombatantLineOfEffect(state, actor, c),
       );
       for (const foe of foes) {
-        if (spellResisted(state, castActor, foe, rng)) continue;
+        if (spellResisted(state, castActor, foe, rng, false, spell.id)) continue;
         applyActiveEffect(foe, {
           id: `eff-${spell.id}-debuff-${foe.id}-${state.round}-${state.log.length}`,
           effectSpecId: `${effect.effectId}:debuff`,
@@ -6380,7 +6614,17 @@ function resolveSpellEffect(
       });
       return;
     }
-    if (spellResisted(state, castActor, target, rng)) return;
+    if ((effect.negativeEnergy || spell.descriptors?.includes("death")) && hasDeathWardProtection(target).active) {
+      const dw = hasDeathWardProtection(target);
+      log(state, {
+        type: "info",
+        actorId: actor.id,
+        targetId: target.id,
+        message: `${target.name} é imune a ${spell.name} (${dw.fromSoulfire ? "Soulfire" : "Proteção contra a Morte"} — energia negativa/morte).`,
+      });
+      return;
+    }
+    if (spellResisted(state, castActor, target, rng, false, spell.id)) return;
 
     const rayCount = effect.rayThresholds
       ? Math.max(1, effect.rayThresholds.filter((thr) => cl >= thr).length)
@@ -6655,7 +6899,7 @@ function resolveSpellEffect(
     const shared = isChecksV3(state) ? rollBaseDamage() : null;
 
     for (const enemy of victims) {
-      if (spellResisted(state, castActor, enemy, rng)) continue;
+      if (spellResisted(state, castActor, enemy, rng, false, spell.id)) continue;
       const rolled = shared ?? rollBaseDamage();
       const isChainSecondary = Boolean(effect.chainSecondaryRadiusFeet && enemy.id !== focus.id);
       let primaryDmg = isChainSecondary ? Math.floor(rolled.total / 2) : rolled.total;
@@ -6813,7 +7057,7 @@ function resolveSpellEffect(
             continue;
           }
         }
-        if (spellResisted(state, castActor, victim, rng, strict)) continue;
+        if (spellResisted(state, castActor, victim, rng, strict, spell.id)) continue;
         if (
           spellSave(state, castActor, victim, spell.level, "will", rng, spell.school, {
             sourceLabel: spell.name,
@@ -6877,7 +7121,7 @@ function resolveSpellEffect(
         });
         continue;
       }
-      if (spellResisted(state, castActor, target, rng)) continue;
+      if (spellResisted(state, castActor, target, rng, false, spell.id)) continue;
 
       const saved = spellSave(state, castActor, target, spell.level, effect.save, rng, spell.school, {
         sourceLabel: spell.name,
@@ -7060,7 +7304,9 @@ function resolveSpellEffect(
           if (!stillHeld.has(c)) removeCondition(target, c);
         }
       }
+      revertSizeGrowthEffectsOnCombatant(state, target, removed, (ev) => log(state, ev));
       syncLegacyCombatantBuffFields(target);
+      reconcileShieldOtherLinks(state, (ev) => log(state, ev));
       resolveEndOfEffectSacrifices(state, target, removed, rng);
       handleFlightEffectsRemoved(state, target, removed, rng, flightHooks(), "dispelled");
     }
@@ -7254,7 +7500,7 @@ function walkPathCost(
       const isDiag = prev.x !== next.x && prev.y !== next.y;
       const stepBase = isDiag ? (diag % 2 === 0 ? 5 : 10) : 5;
       if (isDiag) diag += 1;
-      if (!roughTerrainAt(state.map, next, actor.size) && !actor.freedomOfMovement && isDifficultTerrainCell(state, next)) cost += stepBase;
+      if (!roughTerrainAt(state.map, next, actor.size) && !hasFreedomOfMovement(actor) && isDifficultTerrainCell(state, next)) cost += stepBase;
     }
   }
   return cost;
@@ -9209,7 +9455,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
             continue;
           }
         } else {
-          if (!canCombatantMeleeReach(state, actor, enemy, attack.reachFeet)) {
+          if (!canCombatantMeleeReach(state, actor, enemy, effectiveAttackReachFeet(actor, attack))) {
             continue;
           }
         }
@@ -11389,7 +11635,9 @@ function applyActionImpl(
         if (exactDef && exactTarget) {
           const exactCl = effectiveCasterLevelForSpell(actor, exactEntry);
           const exactRange = effectiveSpellRangeFeet(exactDef, exactCl);
-          const exactElig = spellTargetEligibilityError(actor, exactTarget, exactDef, exactCl);
+          const exactElig = spellTargetEligibilityError(actor, exactTarget, exactDef, exactCl, {
+            action: normalizedAction,
+          });
           const legalDefensive = !normalizedAction.defensive || (!isGloballyGrappled(next, actor.id) && threatenedByEnemy(next, actor));
           if (
             !exactElig &&
@@ -11449,7 +11697,9 @@ function applyActionImpl(
         if (attemptedTarget) {
           const attemptedEntry = resolvePreparedEntryForCast(actor, attemptedSpell.id, normalizedAction.preparedEntryId);
           const attemptedCl = effectiveCasterLevelForSpell(actor, attemptedEntry);
-          const domainReason = spellTargetEligibilityError(actor, attemptedTarget, attemptedSpell, attemptedCl);
+          const domainReason = spellTargetEligibilityError(actor, attemptedTarget, attemptedSpell, attemptedCl, {
+            action: normalizedAction,
+          });
           if (domainReason) throw new Error(domainReason);
         }
       }
@@ -11458,7 +11708,18 @@ function applyActionImpl(
   }
 
   next.actionLog.push(normalizedAction);
-  const chosen = match ?? normalizedAction;
+  const chosen: CombatAction =
+    match && (normalizedAction.type === "cast" || normalizedAction.type === "convert-cleric-cure")
+      ? {
+          ...match,
+          ...(normalizedAction.magicVestmentTarget ? { magicVestmentTarget: normalizedAction.magicVestmentTarget } : {}),
+          ...(normalizedAction.energyType ? { energyType: normalizedAction.energyType } : {}),
+          ...(normalizedAction.targetWeaponId ? { targetWeaponId: normalizedAction.targetWeaponId } : {}),
+          ...(normalizedAction.magicFangMode ? { magicFangMode: normalizedAction.magicFangMode } : {}),
+          ...(normalizedAction.spellImmunityIds ? { spellImmunityIds: normalizedAction.spellImmunityIds } : {}),
+          ...(normalizedAction.shareWithCompanion ? { shareWithCompanion: normalizedAction.shareWithCompanion } : {}),
+        }
+      : (match ?? normalizedAction);
   let paused = false;
 
   // Qualquer ação que abandona a sequência manual (movimento, magia, manobra, defesa etc.) descarta ataques restantes
@@ -12104,6 +12365,7 @@ function applyActionImpl(
   }
 
   if (!paused && next.status === "active") {
+    reconcileShieldOtherLinks(next, (ev) => log(next, ev));
     reconcileAntimagicFlightSuppression(next, rng, flightHooks());
     for (const unit of next.combatants) {
       if (isCombatantAirborne(next.map, unit)) {

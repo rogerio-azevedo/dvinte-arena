@@ -1797,6 +1797,8 @@ function SessionTableLive({
       onAttackChoice={tactical.setAttackChoice}
       onDamageMode={tactical.setDamageMode}
       onDefensiveCast={tactical.setDefensiveCast}
+      spellCastOptions={tactical.spellCastOptions}
+      onSpellCastOptions={tactical.setSpellCastOptions}
       onSpell={tactical.handleSpellSelect}
       onCastManualAnyspell={
         activeActor

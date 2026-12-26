@@ -2,6 +2,7 @@ import { clearTemporaryHp } from "./temporary-hp";
 import { abilityModifier } from "./character";
 import { effectiveAbilityBreakdown, effectiveAbilityScoreFast, hasNoConScore } from "./ability-breakdown";
 import { addCondition, hasCondition, removeCondition, syncVitalConditions } from "./conditions";
+import { collectActiveEffectDamageReductions } from "./spells/p1a-rules";
 import type { Ability, AbilityScores, Combatant, DamageReductionEntry, DamageType, WeaponMaterial } from "./types";
 
 const ALL_ABILITIES: readonly Ability[] = ["str", "dex", "con", "int", "wis", "cha"];
@@ -397,19 +398,31 @@ export function bypassesDrClause(
  * - arma de ferro frio -> RD 1/adamantina
  * - arma de adamantina -> RD 2/ferro frio
  */
+export interface ResolvedDamageReductionEntry extends DamageReductionEntry {
+  /** ID do ActiveEffect quando a RD vencedora veio de magia/efeito temporário (ex.: Pele Rochosa, Força dos Justos). */
+  effectId?: string;
+}
+
 export function resolveHighestApplicableDr(
-  c: Pick<Combatant, "damageReduction" | "damageReductionBypass" | "damageReductions">,
+  c: Pick<Combatant, "damageReduction" | "damageReductionBypass" | "damageReductions"> & {
+    activeEffects?: Combatant["activeEffects"];
+  },
   options?: MultiDrBypassContext,
-): DamageReductionEntry | null {
+): ResolvedDamageReductionEntry | null {
   if (options?.ignoreDr) return null;
-  const entries: DamageReductionEntry[] = [];
+  const entries: ResolvedDamageReductionEntry[] = [];
   if (c.damageReduction > 0) {
     entries.push({ amount: c.damageReduction, bypass: c.damageReductionBypass });
   }
   for (const entry of c.damageReductions ?? []) {
     if (entry.amount > 0) entries.push(entry);
   }
-  let best: DamageReductionEntry | null = null;
+  for (const effDr of collectActiveEffectDamageReductions(c)) {
+    if (effDr.amount > 0) {
+      entries.push({ amount: effDr.amount, bypass: effDr.bypass, effectId: effDr.effectId });
+    }
+  }
+  let best: ResolvedDamageReductionEntry | null = null;
   for (const entry of entries) {
     if (bypassesDrClause(entry.bypass, options)) continue;
     if (!best || entry.amount > best.amount) {

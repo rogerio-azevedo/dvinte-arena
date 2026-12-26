@@ -2,9 +2,11 @@ import type { SupportLevel } from "@/lib/data/compendium/schema";
 import { SPELLS } from "./catalog";
 import { SPELL_EFFECTS } from "./effects";
 import {
+  ALL_AUDITED_SPELL_IDS,
   ANYSPELL_PREPARATION_SPELL_IDS,
   NON_PLAYABLE_SPELL_GLOSSARY_IDS,
   P0_ALL_AUDITED_SPELL_IDS,
+  P1A_SPELL_IDS,
   RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS,
   SPELL_RUNTIME_CONTRACT_VERSION,
   canonicalizeSpellId,
@@ -71,7 +73,23 @@ const SCENE_EXPLORATION_BUFF_IDS = new Set([
   "magic-vestment",
   "aid",
   "resistance",
+  // Lote P1A com contrato seguro de exploração (Força dos Justos permanece restrita a combate pelo crescimento de ocupação).
+  "magic-weapon",
+  "magic-weapon-greater",
+  "magic-fang",
+  "magic-fang-greater",
+  "protection-from-evil",
+  "resist-energy",
+  "protection-from-energy",
+  "stoneskin",
+  "longstrider",
+  "shield-other",
+  "death-ward",
+  "freedom-of-movement",
+  "spell-immunity",
 ]);
+
+const P1A_SPELL_SET = new Set<string>(P1A_SPELL_IDS);
 
 const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
   // 9 Consulta com rota runtime (NÃO promovidos a automated/partial por mero handler)
@@ -143,6 +161,36 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
     "Verbete de glossário SRD 3.5 (não é magia jogável); ID preservado até migração deliberada, nunca executável nem promovido.",
   "mass-spell-name":
     "Verbete de glossário SRD 3.5 (não é magia jogável); ID preservado até migração deliberada, nunca executável nem promovido.",
+
+  // === Lote P1A (14 magias Ramza & Summit — executáveis com débito exato, mantidas honestamente em `reference` no compêndio até homologação integral de todas as superfícies) ===
+  "magic-weapon":
+    "P1A runtime: +1 melhoria em arma manufaturada escolhida (ou golpe desarmado de Monge), não acumula com melhoria nem obra-prima, supera RD/mágico, 1 min/NC e pré-buff em exploração; arma solta no chão e badge automático pendentes.",
+  "magic-weapon-greater":
+    "P1A runtime: +1/4 NC (máx. +5, exige NC 4+), alcance Curto escalável por NC, 1 hora/NC, arma manufaturada/Monge, supera RD/mágico; lote de 50 munições individuais com perda ao disparar e badge automático pendentes.",
+  "magic-fang":
+    "P1A runtime: +1 melhoria em arma natural escolhida de criatura viva (incl. Forma Selvagem, Metamorfose e companheiro animal/Dino), supera RD/mágico, 1 min/NC; interação com Permanência e badge automático pendentes.",
+  "magic-fang-greater":
+    "P1A runtime: +1/4 NC (máx. +5) em 1 arma natural ou +1 em todas as armas naturais, alcance Curto por NC, 1 hora/NC, incl. Forma Selvagem e Dino; interação com Permanência e badge automático pendentes.",
+  "righteous-might":
+    "P1A runtime (errata oficial PHB 3.5 02/06/2006 p. 273: +4 FOR/+2 CON tamanho, +2 AN melhoria, RD 3/6/9 mal/bem): crescimento +1 tamanho com espaço/alcance/dado da arma sem teletransporte se contido, reversão limpa e elegível a DMM Persistente; teste de Força para romper recinto fechado, pré-buff fora de combate e decisão editorial SRD pré-errata vs errata impedem promoção de badge.",
+  "protection-from-evil":
+    "P1A runtime: +2 deflexão e +2 resistência vs Malignos em alvo único (sem acumular com Círculo Mágico/Anel/Manto), descritor [Bem], 1 min/NC; barreira física contra contato corporal de criaturas invocadas depende do lote P3B e supressão completa de controle mental contínuo depende de P2.",
+  "resist-energy":
+    "P1A runtime: resistência 10/20 (NC 7)/30 (NC 11+) nos 5 tipos de energia (múltiplas energias simultâneas), sobrepõe sem somar e respeita Proteção contra Energia antes; proteção específica de equipamento contra dano ambiental fica ao Mestre.",
+  "protection-from-energy":
+    "P1A runtime: absorção 12×NC (máx. 120) nos 5 tipos de energia com descarga automática e prioridade sobre Resistir a Energia (Estender dobra tempo sem inflar reserva); persistência de reserva validada em PG, badge permanece em Consulta até homologação integral.",
+  stoneskin:
+    "P1A runtime: RD 10/adamante com reserva 10×NC (máx. 150), sobrepõe sem somar com outra RD e não gasta reserva contra adamante (Estender dobra tempo sem inflar reserva); consumo automático de 250 PO de pó de diamante do inventário não está automatizado e impede promoção de badge.",
+  longstrider:
+    "P1A runtime: +3 m (+10 pés) melhoria estritamente em deslocamento terrestre (nunca afeta voo/escalada), 1 hora/NC, elegível a DMM Persistente e sem acúmulo com melhoria de velocidade; propagação automática de equipamento em build-character fica coordenada após merge do loadout paralelo.",
+  "shield-other":
+    "P1A runtime: exige outro aliado voluntário em alcance Curto (nunca si mesmo), +1 deflexão/+1 resistência (sem acumular), divide dano de PV enquanto conjurador vivo e dentro do alcance Curto (encerra se sair do alcance ou morrer; não divide dano de atributo/morte/não-letal); par de anéis de platina de 50 PO (Foco) não é exigido no inventário automaticamente.",
+  "death-ward":
+    "P1A runtime: alvo vivo, 1 min/NC, imunidade completa a efeitos/magias de morte, dreno de energia e energia negativa (incl. Infligir Ferimentos) sem remover níveis negativos prévios; cobertura integral de dreno de níveis de monstros/P4 e badge automático pendentes.",
+  "freedom-of-movement":
+    "P1A runtime: Pessoal ou Toque (10 min/NC, Estender elegível; Persistente bloqueada de forma conservadora por alcance Toque), imunidade/supressão de paralisia, enredamento, lentidão e terreno difícil, sucesso automático para resistir e escapar de agarrar/imobilizar; combate subaquático fica ao Mestre.",
+  "spell-immunity":
+    "P1A runtime: até floor(NC/4) magias especificadas (<= 4º círculo e com RM: Sim), RM imbatível, máximo 1 ativa por criatura (substitui anterior), rejeita círculo 5+ e RM: Não; habilidades similares a magia de itens/monstros sem ID canônico de magia ficam ao Mestre.",
 };
 
 function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
@@ -222,7 +270,14 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
       : "automated"
     : "reference";
 
-  const evidenceTests = new Set<string>(["lib/rules/spells/p0-runtime-contract.test.tsx"]);
+  const evidenceTests = new Set<string>(
+    P1A_SPELL_SET.has(canonical)
+      ? [
+          "lib/rules/spells/p1a-ramza-summit.test.tsx",
+          "lib/server/gm-campaign/p1a-spells-db.test.ts",
+        ]
+      : ["lib/rules/spells/p0-runtime-contract.test.tsx"],
+  );
   if (route === "vision") {
     evidenceTests.add("lib/rules/vision.test.ts");
     evidenceTests.add("lib/rules/combat-vision.test.ts");
@@ -238,7 +293,7 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
   if (SPELL_EFFECTS[canonical]?.kind === "cure") {
     evidenceTests.add("lib/rules/spells/cleric-cure-conversion.test.ts");
   }
-  if (SCENE_EXPLORATION_BUFF_IDS.has(canonical)) {
+  if (SCENE_EXPLORATION_BUFF_IDS.has(canonical) && !P1A_SPELL_SET.has(canonical)) {
     evidenceTests.add("lib/rules/spells/metamagic.test.ts");
     evidenceTests.add("lib/server/gm-campaign/metamagic-db.test.ts");
   }
@@ -284,8 +339,26 @@ export const P0_SPELL_COVERAGE_MATRIX: Readonly<Record<string, SpellCoverageReco
     ),
   );
 
+export const P1A_SPELL_COVERAGE_MATRIX: Readonly<Record<string, SpellCoverageRecord>> =
+  Object.freeze(
+    Object.fromEntries(
+      P1A_SPELL_IDS.map((id) => [id, buildP0CoverageRecord(id)]),
+    ),
+  );
+
+export const ALL_SPELL_COVERAGE_MATRIX: Readonly<Record<string, SpellCoverageRecord>> =
+  Object.freeze(
+    Object.fromEntries(
+      ALL_AUDITED_SPELL_IDS.map((id) => [id, buildP0CoverageRecord(id)]),
+    ),
+  );
+
 export function getP0SpellCoverage(spellId: string): SpellCoverageRecord | null {
   return P0_SPELL_COVERAGE_MATRIX[canonicalizeSpellId(spellId)] ?? null;
+}
+
+export function getSpellCoverage(spellId: string): SpellCoverageRecord | null {
+  return ALL_SPELL_COVERAGE_MATRIX[canonicalizeSpellId(spellId)] ?? null;
 }
 
 export interface P0CoverageSummary {
@@ -300,8 +373,7 @@ export interface P0CoverageSummary {
   byRoute: Record<SpellExecutionRoute, number>;
 }
 
-export function summarizeP0SpellCoverage(): P0CoverageSummary {
-  const records = Object.values(P0_SPELL_COVERAGE_MATRIX);
+function summarizeRecords(records: readonly SpellCoverageRecord[]): P0CoverageSummary {
   const byCatalogSupport: Record<SupportLevel, number> = {
     automated: 0,
     partial: 0,
@@ -334,5 +406,21 @@ export function summarizeP0SpellCoverage(): P0CoverageSummary {
     variableRangeScalingCount,
     byCatalogSupport,
     byRoute,
+  };
+}
+
+export function summarizeP0SpellCoverage(): P0CoverageSummary {
+  return summarizeRecords(Object.values(P0_SPELL_COVERAGE_MATRIX));
+}
+
+export function summarizeAllSpellCoverage(): P0CoverageSummary & {
+  totalAudited: number;
+  p1aCount: number;
+} {
+  const base = summarizeRecords(Object.values(ALL_SPELL_COVERAGE_MATRIX));
+  return {
+    ...base,
+    totalAudited: base.totalAuditedP0,
+    p1aCount: P1A_SPELL_IDS.length,
   };
 }

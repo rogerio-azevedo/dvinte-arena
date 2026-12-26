@@ -1,5 +1,6 @@
 import { absorbTemporaryHp, clearTemporaryHp, reconcileTemporaryHpSources } from "./temporary-hp";
 import { bypassesDrClause, resolveHighestApplicableDr } from "./ability-damage";
+import { consumeActiveEffectDrAbsorption, hasFreedomOfMovement } from "./spells/p1a-rules";
 import type { ActiveEffect, AttackProfile, Combatant, Condition, HeroVitals, WeaponMaterial } from "./types";
 
 export function hasCondition(c: Combatant, condition: Condition): boolean {
@@ -7,7 +8,7 @@ export function hasCondition(c: Combatant, condition: Condition): boolean {
 }
 
 export function addCondition(c: Combatant, condition: Condition): void {
-  if (c.freedomOfMovement && (condition === "paralyzed" || condition === "entangled")) {
+  if (hasFreedomOfMovement(c) && (condition === "paralyzed" || condition === "entangled")) {
     return;
   }
   if (c.blindnessImmune && condition === "blinded") {
@@ -26,12 +27,14 @@ export function removeCondition(c: Combatant, condition: Condition): void {
   c.conditions = c.conditions.filter((item) => item !== condition);
 }
 
-export function isHelpless(c: Pick<Combatant, "conditions">): boolean {
+export function isHelpless(
+  c: Pick<Combatant, "conditions"> & Partial<Pick<Combatant, "freedomOfMovement" | "activeEffects">>,
+): boolean {
   return (
     c.conditions.includes("helpless") ||
     c.conditions.includes("sleeping") ||
     c.conditions.includes("unconscious") ||
-    c.conditions.includes("paralyzed") ||
+    (c.conditions.includes("paralyzed") && !hasFreedomOfMovement(c)) ||
     c.conditions.includes("petrified")
   );
 }
@@ -296,7 +299,7 @@ export function canAct(c: Combatant): boolean {
     !hasCondition(c, "dazed") &&
     !hasCondition(c, "stunned") &&
     !hasCondition(c, "rebuked") &&
-    !hasCondition(c, "paralyzed") &&
+    !(hasCondition(c, "paralyzed") && !hasFreedomOfMovement(c)) &&
     !hasCondition(c, "petrified")
   );
 }
@@ -435,6 +438,10 @@ export function applyDamage(c: Combatant, amount: number, options?: DamageOption
   if (hasCondition(c, "dead")) return 0;
   const bestDr = resolveHighestApplicableDr(c, options);
   const dr = bestDr?.amount ?? 0;
+  const prevented = Math.min(Math.max(0, amount), dr);
+  if (bestDr?.effectId && prevented > 0) {
+    consumeActiveEffectDrAbsorption(c, bestDr.effectId, prevented);
+  }
   const afterDr = Math.max(0, amount - dr);
   let remaining = afterDr;
   if ((c.tempHp ?? 0) > 0 && remaining > 0) {
@@ -458,6 +465,10 @@ export function applyNonlethalDamage(
   if (isImmuneToNonlethal(c)) return { dealt: 0, immune: true };
   const bestDr = resolveHighestApplicableDr(c, options);
   const dr = bestDr?.amount ?? 0;
+  const prevented = Math.min(Math.max(0, amount), dr);
+  if (bestDr?.effectId && prevented > 0) {
+    consumeActiveEffectDrAbsorption(c, bestDr.effectId, prevented);
+  }
   const afterDr = Math.max(0, amount - dr);
   c.nonlethalDamage = Math.max(0, c.nonlethalDamage ?? 0) + afterDr;
   syncVitalConditions(c);

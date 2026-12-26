@@ -19,6 +19,13 @@ import {
 } from "./ability-breakdown";
 import { hasCondition, isHelpless } from "./conditions";
 import { getBestFlightCapability } from "./flight";
+import {
+  doesWeaponEffectApplyToAttack,
+  effectiveAttackReachFeet,
+  findActiveProtectionFromEvil,
+  hasFreedomOfMovement,
+  isMasterworkAttack,
+} from "./spells/p1a-rules";
 import { combatDistanceFeet } from "./terrain";
 import {
   expertiseValue,
@@ -77,6 +84,14 @@ export function findActiveMagicCircleAgainstEvil(
       sourceEffectId: own.id,
     };
   }
+  const ownProt = findActiveProtectionFromEvil(target);
+  if (ownProt) {
+    return {
+      active: true,
+      sourceLabelPt: effectLabel(ownProt, "Proteção contra o Mal"),
+      sourceEffectId: ownProt.id,
+    };
+  }
   if (!state) return { active: false };
   for (const unit of state.combatants) {
     if (unit.id === target.id) continue;
@@ -130,6 +145,7 @@ export function activeEffectAcDeltaCanonical(target: Combatant): ActiveEffectAcD
   let armorEnhancementBonus = 0;
   let shieldEnhancementBonus = 0;
   let penalty = 0;
+  const fom = hasFreedomOfMovement(target);
   for (const eff of target.activeEffects ?? []) {
     if (eff.acBonus && eff.acBonus > 0) dodgeBonus += eff.acBonus;
     else if (eff.acBonus && eff.acBonus < 0) penalty += eff.acBonus;
@@ -150,7 +166,7 @@ export function activeEffectAcDeltaCanonical(target: Combatant): ActiveEffectAcD
     if (eff.shieldEnhancementBonus) {
       shieldEnhancementBonus = Math.max(shieldEnhancementBonus, eff.shieldEnhancementBonus);
     }
-    if (eff.slowed) penalty -= 1;
+    if (eff.slowed && !fom) penalty -= 1;
   }
   return {
     dodgeBonus,
@@ -922,7 +938,7 @@ export function combatantAcBreakdown(
         sourceEffectId: eff.id,
       });
     }
-    if (eff.slowed) {
+    if (eff.slowed && !hasFreedomOfMovement(target)) {
       contributions.push({
         label: effectLabel(eff, "Lentidão"),
         value: -1,
@@ -1009,11 +1025,14 @@ export interface ActiveEffectAttackBreakdown {
  */
 export function activeEffectAttackBreakdown(
   actor: Combatant,
-  attack?: Pick<AttackProfile, "kind" | "enhancementBonus">,
+  attack?: Pick<AttackProfile, "kind" | "enhancementBonus"> & Partial<Pick<AttackProfile, "id" | "name" | "unarmed" | "masterwork">>,
 ): ActiveEffectAttackBreakdown {
   const isMelee =
     !attack || attack.kind === "melee" || attack.kind === "natural" || attack.kind === "touch";
   const weaponEnh = attack?.enhancementBonus ?? 0;
+  const masterworkAtkBase = isMasterworkAttack(attack) ? 1 : 0;
+  const atkEnhBase = Math.max(weaponEnh, masterworkAtkBase);
+  const fom = hasFreedomOfMovement(actor);
   const contributions: ModifierContribution[] = [];
 
   type Candidate = { label: string; value: number; sourceEffectId?: string };
@@ -1025,6 +1044,9 @@ export function activeEffectAttackBreakdown(
   let hasBlessEffect = false;
 
   for (const eff of actor.activeEffects ?? []) {
+    if (eff.weaponEnhancementScope && !doesWeaponEffectApplyToAttack(eff, attack, actor)) {
+      continue;
+    }
     const lbl = effectLabel(eff, eff.effectSpecId);
     const values: number[] = [];
     if (eff.attackBonus) values.push(eff.attackBonus);
@@ -1056,7 +1078,7 @@ export function activeEffectAttackBreakdown(
         });
       }
     }
-    if (eff.slowed) {
+    if (eff.slowed && !fom) {
       untypedAndPenalties -= 1;
       contributions.push({
         label: effectLabel(eff, "Lentidão"),
@@ -1123,7 +1145,7 @@ export function activeEffectAttackBreakdown(
       if (enhancement[i]!.value > enhancement[bestIdx]!.value) bestIdx = i;
     }
     const winner = enhancement[bestIdx]!;
-    enhancementNetMax = Math.max(0, winner.value - weaponEnh);
+    enhancementNetMax = Math.max(0, winner.value - atkEnhBase);
     for (let i = 0; i < enhancement.length; i += 1) {
       const item = enhancement[i]!;
       if (i === bestIdx && enhancementNetMax > 0) {
@@ -1134,10 +1156,13 @@ export function activeEffectAttackBreakdown(
           status: "applied",
           effectiveValue: enhancementNetMax,
           ...(item.sourceEffectId ? { sourceEffectId: item.sourceEffectId } : {}),
-          ...(weaponEnh > 0
+          ...(atkEnhBase > 0
             ? {
-                reasonPt: `Melhoria +${item.value} sobre arma +${weaponEnh} (+${enhancementNetMax} líquido).`,
-                ruleNotePt: "SRD 3.5: melhorias de arma não acumulam.",
+                reasonPt:
+                  weaponEnh > 0
+                    ? `Melhoria +${item.value} sobre arma +${weaponEnh} (+${enhancementNetMax} líquido).`
+                    : `Melhoria +${item.value} sobre obra-prima (+1 ataque) (+${enhancementNetMax} líquido).`,
+                ruleNotePt: "SRD 3.5: melhorias de arma não acumulam com melhoria ou obra-prima.",
               }
             : {}),
         });
@@ -1150,8 +1175,10 @@ export function activeEffectAttackBreakdown(
           effectiveValue: 0,
           ...(item.sourceEffectId ? { sourceEffectId: item.sourceEffectId } : {}),
           reasonPt:
-            weaponEnh >= item.value
-              ? `Suprimido por melhoria já presente na arma (+${weaponEnh}).`
+            atkEnhBase >= item.value
+              ? weaponEnh >= item.value
+                ? `Suprimido por melhoria já presente na arma (+${weaponEnh}).`
+                : "Suprimido pelo bônus +1 de ataque da arma obra-prima."
               : `Suprimido por ${winner.label} (+${winner.value}).`,
           ruleNotePt: "SRD 3.5: bônus de melhoria não acumulam.",
         });
@@ -1178,7 +1205,7 @@ export interface ActiveEffectDamageBreakdown {
  */
 export function activeEffectMeleeDamageBreakdown(
   actor: Combatant,
-  attack: Pick<AttackProfile, "kind" | "enhancementBonus">,
+  attack: Pick<AttackProfile, "kind" | "enhancementBonus"> & Partial<Pick<AttackProfile, "id" | "name" | "unarmed" | "masterwork">>,
 ): ActiveEffectDamageBreakdown {
   const isMelee = attack.kind === "melee" || attack.kind === "natural";
   if (!isMelee && attack.kind !== "ranged") return { total: 0, contributions: [] };
@@ -1191,6 +1218,9 @@ export function activeEffectMeleeDamageBreakdown(
   let untypedAndPenalties = 0;
 
   for (const eff of actor.activeEffects ?? []) {
+    if (eff.weaponEnhancementScope && !doesWeaponEffectApplyToAttack(eff, attack, actor)) {
+      continue;
+    }
     const val = (isMelee ? eff.meleeDamageBonus ?? 0 : 0) + (eff.weaponDamageBonus ?? 0);
     if (!val) continue;
     const lbl = effectLabel(eff, eff.effectSpecId);
@@ -1572,7 +1602,7 @@ export function effectiveAttackProfileBreakdown(
     critRange,
     critMultiplier: attack.critMultiplier,
     critContributions,
-    reachFeet: attack.reachFeet,
+    reachFeet: effectiveAttackReachFeet(actor, attack),
     rangeIncrement: attack.rangeIncrement,
   };
 }
@@ -1618,20 +1648,29 @@ export function effectiveSpeedBreakdown(actor: Combatant): SpeedBreakdownResult 
   }
 
   const speedEffects = (actor.activeEffects ?? []).filter((e) => (e.speedBonus ?? 0) > 0);
+  const equipEnhSpeed = actor.meldedEquipment ? 0 : Math.max(0, actor.equipmentSpeedBonus ?? 0);
   let bonus = 0;
   if (speedEffects.length > 0) {
     const winner = speedEffects.reduce((best, cur) =>
       (cur.speedBonus ?? 0) > (best.speedBonus ?? 0) ? cur : best,
     );
-    bonus = winner.speedBonus!;
+    const netBonus = Math.max(0, winner.speedBonus! - equipEnhSpeed);
+    bonus = netBonus;
     for (const eff of speedEffects) {
-      if (eff.id === winner.id) {
+      if (eff.id === winner.id && netBonus > 0) {
         contributions.push({
           label: effectLabel(eff, "Bônus de deslocamento"),
-          value: eff.speedBonus!,
+          value: netBonus,
           bonusType: "enhancement",
           status: "applied",
+          effectiveValue: netBonus,
           sourceEffectId: eff.id,
+          ...(equipEnhSpeed > 0
+            ? {
+                reasonPt: `Melhoria +${eff.speedBonus} pés sobre equipamento (+${equipEnhSpeed} pés): +${netBonus} pés líquido.`,
+                ruleNotePt: "SRD 3.5: bônus de melhoria em deslocamento não se acumulam.",
+              }
+            : {}),
         });
       } else {
         contributions.push({
@@ -1641,7 +1680,11 @@ export function effectiveSpeedBreakdown(actor: Combatant): SpeedBreakdownResult 
           status: "suppressed",
           effectiveValue: 0,
           sourceEffectId: eff.id,
-          reasonPt: `Suprimido por ${effectLabel(winner, "deslocamento")} (+${winner.speedBonus} pés).`,
+          reasonPt:
+            equipEnhSpeed >= eff.speedBonus!
+              ? `Suprimido por melhoria de equipamento (+${equipEnhSpeed} pés).`
+              : `Suprimido por ${effectLabel(winner, "deslocamento")} (+${winner.speedBonus} pés).`,
+          ruleNotePt: "SRD 3.5: bônus de melhoria em deslocamento não se acumulam.",
         });
       }
     }
@@ -1651,7 +1694,7 @@ export function effectiveSpeedBreakdown(actor: Combatant): SpeedBreakdownResult 
   const slowedEff = (actor.activeEffects ?? []).find((e) => e.slowed);
   const entangled = hasCondition(actor, "entangled");
   if (entangled || slowedEff) {
-    if (actor.freedomOfMovement) {
+    if (hasFreedomOfMovement(actor)) {
       contributions.push({
         label: entangled ? "Enredado" : effectLabel(slowedEff!, "Lentidão"),
         value: 0,

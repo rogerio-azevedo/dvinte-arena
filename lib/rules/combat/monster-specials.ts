@@ -9,6 +9,7 @@ import {
   effectiveSpeedBreakdown,
   magicCircleEvilBonusForCombatant,
 } from "../stat-breakdowns";
+import { effectiveEnergyResistanceForType, hasFreedomOfMovement } from "../spells/p1a-rules";
 import {
   canOccupyAnchor,
   combatDistanceFeet,
@@ -137,7 +138,7 @@ export function magicCircleEvilBonus(
 
 export function activeEffectAttackBonus(
   actor: Combatant,
-  attack?: Pick<AttackProfile, "kind" | "enhancementBonus">,
+  attack?: Pick<AttackProfile, "kind" | "enhancementBonus"> & Partial<Pick<AttackProfile, "id" | "name" | "unarmed" | "masterwork">>,
 ): number {
   if (!(actor.activeEffects?.length) && !actor.feats.includes("blessed")) return 0;
   return activeEffectAttackBreakdown(actor, attack).total;
@@ -145,7 +146,7 @@ export function activeEffectAttackBonus(
 
 export function activeEffectMeleeDamageBonus(
   actor: Combatant,
-  attack: Pick<AttackProfile, "kind" | "enhancementBonus">,
+  attack: Pick<AttackProfile, "kind" | "enhancementBonus"> & Partial<Pick<AttackProfile, "id" | "name" | "unarmed" | "masterwork">>,
 ): number {
   if (!(actor.activeEffects?.length)) return 0;
   return activeEffectMeleeDamageBreakdown(actor, attack).total;
@@ -213,6 +214,7 @@ export function hasHasteExtraAttack(actor: Combatant, attackKind?: AttackKind): 
 }
 
 export function isSlowed(actor: Combatant): boolean {
+  if (hasFreedomOfMovement(actor)) return false;
   return Boolean(actor.activeEffects?.some((eff) => eff.slowed));
 }
 
@@ -237,7 +239,7 @@ export function adjustDamageForType(
   }
   let adjusted = amount;
   let note: string | undefined;
-  const resist = target.damageResistances?.[damageType] ?? 0;
+  const resist = effectiveEnergyResistanceForType(target, damageType);
   if (resist > 0) {
     adjusted = Math.max(0, adjusted - resist);
     note = `resistência ${resist} a ${damageType}`;

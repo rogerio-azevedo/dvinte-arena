@@ -21,6 +21,11 @@ import { getCatalogItem } from "@/lib/data/srd";
 import { canPayAbilityDamageCost, combatantHasNoConScore, effectiveAbilityScoreDetailed } from "@/lib/rules/ability-damage";
 import { getVestige } from "@/lib/rules/binder";
 import { getSpell, type SpellTarget } from "@/lib/rules/spells/catalog";
+import {
+  ENERGY_PROTECTION_LABEL_PT,
+  ENERGY_PROTECTION_TYPES,
+  spellImmunityMaxCount,
+} from "@/lib/rules/spells/p1a-rules";
 import { stanceCap } from "@/lib/rules/combat/feats";
 import {
   getWarlockInvocation,
@@ -39,8 +44,26 @@ import {
 import { ANIMAL_COMPANION_TRICKS } from "@/lib/rules/companions";
 import { ANYSPELL_RULE_SPECS, ARCANE_LIST_LABEL_PT, isAnyspellSpellId } from "@/lib/rules/anyspell";
 import { abilityModifier } from "@/lib/rules/character";
-import type { AnyspellPreparationMeta, AttackSequenceSummary, ArenaMap, CombatAction, Combatant, Size } from "@/lib/rules/types";
+import type { AnyspellPreparationMeta, AttackSequenceSummary, ArenaMap, CombatAction, Combatant, EnergyProtectionType, Size } from "@/lib/rules/types";
 import { BottomSheet } from "./BottomSheet";
+
+export interface SpellCastOptions {
+  energyType?: EnergyProtectionType;
+  targetWeaponId?: string;
+  magicFangMode?: "single" | "all";
+  spellImmunityIds?: string[];
+}
+
+const QUICK_IMMUNITY_SPELLS: readonly { id: string; label: string }[] = [
+  { id: "magic-missile", label: "Mísseis Mágicos" },
+  { id: "fireball", label: "Bola de Fogo" },
+  { id: "lightning-bolt", label: "Relâmpago" },
+  { id: "scorching-ray", label: "Raio Ardente" },
+  { id: "hold-person", label: "Imobilizar Pessoa" },
+  { id: "slow", label: "Lentidão" },
+  { id: "inflict-light-wounds", label: "Infligir Leves" },
+  { id: "sound-burst", label: "Explosão Sonora" },
+];
 
 function formatSignedBonus(value: number): string {
   return value >= 0 ? `+${value}` : `−${Math.abs(value)}`;
@@ -426,6 +449,8 @@ export function ActionBar({
   onAttackChoice,
   onDamageMode,
   onDefensiveCast,
+  spellCastOptions,
+  onSpellCastOptions,
   movePreview = null,
   flightPreview = null,
   canFlyMode = false,
@@ -467,6 +492,8 @@ export function ActionBar({
   onAttackChoice?: (choice: AttackChoice) => void;
   onDamageMode?: (mode: "lethal" | "nonlethal") => void;
   onDefensiveCast?: (value: boolean) => void;
+  spellCastOptions?: SpellCastOptions;
+  onSpellCastOptions?: (next: SpellCastOptions) => void;
   movePreview?: MoveSquarePreview | null;
   flightPreview?: FlightSquarePreview | null;
   canFlyMode?: boolean;
@@ -1774,7 +1801,19 @@ export function ActionBar({
                           ? "Exige conjurador e alvo Bondosos"
                           : spell.id === "magic-vestment"
                             ? "Exige NC 4+ e alvo no toque"
-                            : "Sem alvo elegível no alcance";
+                            : spell.id === "magic-weapon"
+                              ? "Exige arma manufaturada no toque"
+                              : spell.id === "magic-weapon-greater"
+                                ? "Exige NC 4+ e arma manufaturada no alcance Curto"
+                                : spell.id === "magic-fang" || spell.id === "magic-fang-greater"
+                                  ? "Exige criatura viva com arma natural no alcance"
+                                  : spell.id === "shield-other"
+                                    ? "Exige outro aliado voluntário no alcance Curto"
+                                    : spell.id === "death-ward"
+                                      ? "Exige criatura viva no toque"
+                                      : spell.id === "spell-immunity"
+                                        ? "Exige NC 4+ e alvo no toque"
+                                        : "Sem alvo elegível no alcance";
             const anyspell = spell.viaAnyspell;
             const anyspellDc = anyspell ? 10 + anyspell.arcaneCircle + actorWisMod : null;
             return (
@@ -2825,6 +2864,74 @@ export function ActionBar({
           >
             Na defensiva
           </button>
+        )}
+        {onSpellCastOptions &&
+          (selectedSpellDef.id === "resist-energy" ||
+            selectedSpellDef.id === "protection-from-energy") && (
+            <select
+              aria-label="Tipo de energia da magia"
+              disabled={disabled}
+              value={spellCastOptions?.energyType ?? "fire"}
+              onChange={(event) =>
+                onSpellCastOptions({
+                  ...spellCastOptions,
+                  energyType: event.target.value as EnergyProtectionType,
+                })
+              }
+              className={`shrink-0 rounded-full border border-[#d4a054]/45 bg-[#221812]/95 px-2.5 text-xs font-medium text-[#f3e6d0] shadow-lg ${
+                phone ? "h-9" : "py-1.5"
+              }`}
+            >
+              {ENERGY_PROTECTION_TYPES.map((energy) => (
+                <option key={energy} value={energy}>
+                  {ENERGY_PROTECTION_LABEL_PT[energy]}
+                </option>
+              ))}
+            </select>
+          )}
+        {onSpellCastOptions && selectedSpellDef.id === "magic-fang-greater" && (
+          <select
+            aria-label="Modo de Presa Mágica Maior"
+            disabled={disabled}
+            value={spellCastOptions?.magicFangMode ?? "single"}
+            onChange={(event) =>
+              onSpellCastOptions({
+                ...spellCastOptions,
+                magicFangMode: event.target.value === "all" ? "all" : "single",
+              })
+            }
+            className={`shrink-0 rounded-full border border-[#d4a054]/45 bg-[#221812]/95 px-2.5 text-xs font-medium text-[#f3e6d0] shadow-lg ${
+              phone ? "h-9" : "py-1.5"
+            }`}
+          >
+            <option value="single">1 arma natural (+{Math.min(5, Math.floor((actor?.casterLevel ?? 4) / 4))})</option>
+            <option value="all">Todas naturais (+1)</option>
+          </select>
+        )}
+        {onSpellCastOptions && selectedSpellDef.id === "spell-immunity" && (
+          <select
+            aria-label="Magia protegida em Imunidade à Magia"
+            disabled={disabled}
+            value={spellCastOptions?.spellImmunityIds?.[0] ?? "magic-missile"}
+            onChange={(event) =>
+              onSpellCastOptions({
+                ...spellCastOptions,
+                spellImmunityIds: [event.target.value].slice(
+                  0,
+                  Math.max(1, spellImmunityMaxCount(actor?.casterLevel ?? 4)),
+                ),
+              })
+            }
+            className={`shrink-0 rounded-full border border-[#d4a054]/45 bg-[#221812]/95 px-2.5 text-xs font-medium text-[#f3e6d0] shadow-lg ${
+              phone ? "h-9" : "py-1.5"
+            }`}
+          >
+            {QUICK_IMMUNITY_SPELLS.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                Imune: {opt.label}
+              </option>
+            ))}
+          </select>
         )}
       </div>
     ) : null;

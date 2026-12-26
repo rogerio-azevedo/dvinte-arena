@@ -11,6 +11,8 @@ export interface DurationMetamagic {
 const PERSISTENT_RANGES = new Set([
   "divine-favor", "divine-power", "shield", "bless", "prayer", "recitation", "righteous-wrath-of-the-faithful",
   "vigor-mass-lesser", "antimagic-field",
+  // P1A: apenas alcance estritamente Pessoal (Toque/Curto/Pessoal-ou-Toque falham fechados).
+  "righteous-might", "longstrider",
 ]);
 
 export function metamagicCost(feat: DurationMetamagicFeat): number {
@@ -58,13 +60,18 @@ export function metamagicDuration(
     metamagic: {...meta, ...(meta.paidWithDmm ? {turnUndeadSpent: metamagicCost(meta.featId)} : {})}};
 }
 
-/** P0 exploration casts: standard-action, established divine buffs without a
- * healing-over-time, movement, sacrifice, AoE damage or ritual side effect.
- * Range/recipients and the actual buff are still resolved by the combat engine. */
+/** Exploration pre-buffs: standard-action divine buffs with a safe out-of-combat
+ * contract (no healing-over-time ticks, sacrifice, AoE damage, ritual side effect,
+ * or tactical footprint resize). Range/recipients and the actual buff are still
+ * resolved by the canonical combat engine. */
 const SCENE_BUFFS = new Set([
   "divine-favor", "divine-power", "bless", "prayer", "recitation", "righteous-wrath-of-the-faithful",
   "bulls-strength", "cats-grace", "bears-endurance", "foxs-cunning", "owls-wisdom", "eagles-splendor",
   "barkskin", "shield-of-faith", "magic-vestment", "aid", "resistance",
+  // Lote P1A com contrato seguro de exploração (Força dos Justos fica restrita a combate pelo crescimento de ocupação).
+  "magic-weapon", "magic-weapon-greater", "magic-fang", "magic-fang-greater",
+  "protection-from-evil", "resist-energy", "protection-from-energy", "stoneskin",
+  "longstrider", "shield-other", "death-ward", "freedom-of-movement", "spell-immunity",
 ]);
 
 export function validateSceneBuffEntry(actor: Combatant, entry: CombatPreparedSpellEntry | undefined): string | null {

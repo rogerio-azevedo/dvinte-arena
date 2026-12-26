@@ -29,7 +29,7 @@ import type { CharacterBuild, CombatAction, CombatState } from "@/lib/rules/type
 import { effectiveSpellRangeFeet, getSpell, SPELLS } from "./catalog";
 import {
   P0_SPELL_COVERAGE_MATRIX,
-  getP0SpellCoverage,
+  getSpellCoverage,
   summarizeP0SpellCoverage,
 } from "./coverage-matrix";
 import { SPELL_EFFECTS } from "./effects";
@@ -131,8 +131,8 @@ describe("P0 — Contrato único de execução, identidade canônica e cobertura
     expect(P0_ALL_RUNTIME_SPELL_IDS).toHaveLength(75);
     expect(P0_ALL_AUDITED_SPELL_IDS).toHaveLength(80);
     expect(new Set(P0_ALL_AUDITED_SPELL_IDS).size).toBe(80);
-    expect(SPELLS).toHaveLength(75);
-    expect(Object.keys(SPELL_EFFECTS)).toHaveLength(69);
+    expect(SPELLS).toHaveLength(89);
+    expect(Object.keys(SPELL_EFFECTS)).toHaveLength(83);
 
     const summary = summarizeP0SpellCoverage();
     expect(summary.totalAuditedP0).toBe(80);
@@ -172,7 +172,7 @@ describe("P0 — Contrato único de execução, identidade canônica e cobertura
       expect(resolveCompendiumEntry(id, "spell").support).toBe("reference");
       expect(getSpell(id).support).toBe("reference");
       expect(spellInfoFromEngineCatalog(id)?.support).toBe("reference");
-      expect(getP0SpellCoverage(id)?.limitationsPt).toBeTruthy();
+      expect(getSpellCoverage(id)?.limitationsPt).toBeTruthy();
     }
 
     // Anyspell e os 3 verbetes não jogáveis nunca são executáveis como ação genérica de combate
@@ -204,7 +204,7 @@ describe("P0 — Contrato único de execução, identidade canônica e cobertura
     expect(byId.get("polymorph")?.support).toBe("reference");
     expect(byId.get("fireball")?.support).toBe("partial");
 
-    // Catálogo MCP vê 75 executáveis e mantém compendiumSupport honesto ("reference" para os 9)
+    // Catálogo MCP vê 89 executáveis (75 P0 + 14 P1A) e mantém compendiumSupport honesto ("reference" para os não promovidos)
     const mcpOverview = queryCharacterCatalog({
       category: "overview",
       onlyExecutable: false,
@@ -212,7 +212,7 @@ describe("P0 — Contrato único de execução, identidade canônica e cobertura
     }) as {
       counts?: { spellsExecutable?: number };
     };
-    expect(mcpOverview.counts?.spellsExecutable).toBe(75);
+    expect(mcpOverview.counts?.spellsExecutable).toBe(89);
     const mcpSpells = queryCharacterCatalog({
       category: "spells",
       onlyExecutable: true,

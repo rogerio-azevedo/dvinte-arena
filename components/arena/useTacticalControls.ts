@@ -34,6 +34,7 @@ import {
   readySpells,
   type ActionMode,
   type AttackChoice,
+  type SpellCastOptions,
 } from "./ActionBar";
 import { groupClimbActions } from "./ClimbPrompt";
 
@@ -74,6 +75,11 @@ export function useTacticalControls({
   const [mode, setMode] = useState<ActionMode>("move");
   const [spellId, setSpellId] = useState<string | null>(null);
   const [spellEntryId, setSpellEntryId] = useState<string | null>(null);
+  const [spellCastOptions, setSpellCastOptions] = useState<SpellCastOptions>({
+    energyType: "fire",
+    magicFangMode: "single",
+    spellImmunityIds: ["magic-missile"],
+  });
   const [attackChoice, setAttackChoice] = useState<AttackChoice>("normal");
   const [damageMode, setDamageMode] = useState<"lethal" | "nonlethal">("lethal");
   const [defensiveCast, setDefensiveCast] = useState(false);
@@ -510,7 +516,27 @@ export function useTacticalControls({
         );
       const cast = activeDefensiveCast ? (defensive ?? plain) : plain;
       if (cast) {
-        void onAction(cast);
+        const enriched: CombatAction = {
+          ...cast,
+          ...((effectiveSpellId === "resist-energy" || effectiveSpellId === "protection-from-energy") &&
+          spellCastOptions.energyType
+            ? { energyType: spellCastOptions.energyType }
+            : {}),
+          ...(effectiveSpellId === "magic-fang-greater" && spellCastOptions.magicFangMode
+            ? { magicFangMode: spellCastOptions.magicFangMode }
+            : {}),
+          ...((effectiveSpellId === "magic-weapon" ||
+            effectiveSpellId === "magic-weapon-greater" ||
+            effectiveSpellId === "magic-fang" ||
+            effectiveSpellId === "magic-fang-greater") &&
+          spellCastOptions.targetWeaponId
+            ? { targetWeaponId: spellCastOptions.targetWeaponId }
+            : {}),
+          ...(effectiveSpellId === "spell-immunity" && spellCastOptions.spellImmunityIds?.length
+            ? { spellImmunityIds: spellCastOptions.spellImmunityIds }
+            : {}),
+        };
+        void onAction(enriched);
         return true;
       }
       return false;
@@ -772,6 +798,8 @@ export function useTacticalControls({
     setAttackChoice,
     setDamageMode,
     setDefensiveCast,
+    spellCastOptions,
+    setSpellCastOptions,
     setHoveredSquare,
     setPreviewFacing,
     setClimbPromptEdgeId,

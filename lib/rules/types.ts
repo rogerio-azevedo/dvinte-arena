@@ -361,12 +361,15 @@ export interface CheckOutcome {
   rulesVersion?: CombatRuleVersion;
 }
 
+export type EnergyProtectionType = "acid" | "cold" | "electricity" | "fire" | "sonic";
+
 export type ActiveEffectBonusType =
   | "morale"
   | "luck"
   | "enhancement"
   | "resistance"
   | "deflection"
+  | "size"
   | "circumstance"
   | "dodge"
   | "untyped";
@@ -466,6 +469,50 @@ export interface ActiveEffect {
   antimagicFieldRadiusFeet?: number;
   /** Queda Suave ativa (desce 60 pés/rodada sem dano de queda). */
   featherFall?: boolean;
+  /** Escopo de bônus de arma (Arma Mágica manufaturada vs Presa Mágica natural). */
+  weaponEnhancementScope?: "manufactured" | "natural-single" | "natural-all";
+  /** ID do perfil de ataque alvo para bônus de arma única (Arma Mágica / Presa Mágica). */
+  weaponTargetAttackId?: string;
+  /** Torna o ataque afetado mágico para superar RD/mágico. */
+  makesWeaponMagical?: boolean;
+  /** Bônus de atributo do tipo tamanho (ex.: Força dos Justos +4 FOR / +2 CON — acumula com melhoria). */
+  abilitySizeBonus?: Partial<AbilityScores>;
+  /** Restringe `speedBonus` apenas à velocidade terrestre (ex.: Passos Longos). */
+  speedBonusLandOnly?: boolean;
+  /** Proteção contra o Mal em alvo único (+2 deflexão e +2 resistência vs Malignos + suprime controle mental). */
+  protectionFromEvil?: boolean;
+  /** Resistência elemental concedida pelo efeito (ex.: Resistir a Energia 10/20/30 — sobrepõe, nunca soma). */
+  energyResistance?: { type: EnergyProtectionType; amount: number };
+  /** Absorção elemental com descarga (ex.: Proteção contra Energia 12/NC máx. 120 — absorve antes de Resistir a Energia). */
+  energyAbsorption?: { type: EnergyProtectionType; remaining: number; max: number };
+  /** Redução de Dano temporária concedida pelo efeito (ex.: Pele Rochosa RD 10/adamante com reserva; Força dos Justos). */
+  damageReductionEffect?: {
+    amount: number;
+    bypass?: string;
+    remainingAbsorption?: number;
+    maxAbsorption?: number;
+  };
+  /** Escudo no Outro: vínculo místico que transfere metade do dano de PV ao conjurador enquanto vivo e no alcance Curto. */
+  shieldOtherLink?: {
+    casterId: string;
+    maxRangeFeet: number;
+  };
+  /** Proteção contra a Morte: imunidade a efeitos de morte, dreno de energia e energia negativa. */
+  grantsDeathWard?: boolean;
+  /** Movimentação Livre: imunidade a paralisia, enredamento, terreno difícil, lentidão e sucesso automático contra agarrar. */
+  grantsFreedomOfMovement?: boolean;
+  /** Imunidade à Magia: IDs canônicos (<= 4º círculo com RM: Sim) bloqueados com RM imbatível. */
+  spellImmunitySpellIds?: string[];
+  /** Snapshot reversível de crescimento mágico de tamanho (ex.: Força dos Justos). */
+  sizeGrowthSnapshot?: {
+    previousSize: Size;
+    newSize: Size;
+    previousReachFeet: number;
+    newReachFeet: number;
+    previousPosition: Position;
+    constrainedSpace: boolean;
+    bonusHpGranted?: number;
+  };
 }
 
 export interface CombatConsumable {
@@ -918,6 +965,8 @@ export interface AttackProfile {
   crossbow?: boolean;
   /** Bônus de melhoria mágico pré-existente da arma (para não empilhar com Espinhos/Arma Mágica). */
   enhancementBonus?: number;
+  /** Arma obra-prima (+1 ataque não acumulativo com bônus de melhoria de Arma Mágica). */
+  masterwork?: boolean;
   /** Margem de ameaça já dobrada por Afiada ou Sucesso Decisivo Aprimorado (não acumula com Espinhos). */
   critRangeAlreadyDoubled?: boolean;
   /** Indica se a arma corpo a corpo é de madeira (elegível para Espinhos). */
@@ -1119,6 +1168,14 @@ export interface CombatAction {
   edgeId?: string;
   /** Alvo explícito de Vestimenta Mágica: armadura/roupa ou escudo. */
   magicVestmentTarget?: "armor" | "shield";
+  /** Tipo de energia escolhido em Resistir a Energia / Proteção contra Energia. */
+  energyType?: EnergyProtectionType;
+  /** ID do perfil de ataque alvo em Arma Mágica / Presa Mágica. */
+  targetWeaponId?: string;
+  /** Modo de Presa Mágica Maior: arma natural única (+1/4 NC, máx. +5) ou todas (+1). */
+  magicFangMode?: "single" | "all";
+  /** IDs canônicos escolhidos em Imunidade à Magia (até floor(NC/4), <= 4º círculo, RM: Sim). */
+  spellImmunityIds?: string[];
   /** Escalada acelerada (metade do deslocamento terrestre, −5 no teste). */
   accelerated?: boolean;
   /** Revisão esperada do TerrainLayout para autoridade/concorrência. */
@@ -1459,6 +1516,8 @@ export interface Combatant {
   initiativeBonus: number;
   saves: { fort: number; ref: number; will: number };
   speed: number;
+  /** Bônus de melhoria terrestre vindo de equipamento (ex.: Botas de Passos Largos +10 pés — não acumula com Passos Longos). */
+  equipmentSpeedBonus?: number;
   attacks: AttackProfile[];
   weaponItemId?: string;
   weaponTwoHanded?: boolean;

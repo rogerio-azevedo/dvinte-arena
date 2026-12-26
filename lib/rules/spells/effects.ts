@@ -92,6 +92,23 @@ export type SpellEffectFamily =
       antimagicFieldRadiusFeet?: number;
       /** Permite sobrescrever dissipabilidade padrão (ex.: Campo Antimagia = false). */
       dispellable?: boolean;
+      /** Lote P1A: comportamento especializado resolvido via `p1a-rules.ts` sem criar segundo motor. */
+      p1aMechanic?:
+        | "magic-weapon"
+        | "magic-weapon-greater"
+        | "magic-fang"
+        | "magic-fang-greater"
+        | "righteous-might"
+        | "protection-from-evil"
+        | "resist-energy"
+        | "protection-from-energy"
+        | "stoneskin"
+        | "shield-other"
+        | "death-ward"
+        | "freedom-of-movement"
+        | "spell-immunity";
+      /** Restringe `speedBonus` à modalidade terrestre (ex.: Passos Longos). */
+      speedBonusLandOnly?: boolean;
     }
   | {
       kind: "ray-or-touch";
@@ -771,6 +788,112 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     roundsPerCl: 100,
     antimagicFieldRadiusFeet: 10,
     dispellable: false,
+  },
+
+  // === Lote P1A (Ramza & Summit — armas, buffs e proteções SRD 3.5) ===
+  "magic-weapon": {
+    kind: "buff",
+    effectId: "spell:magic-weapon",
+    label: "Arma Mágica",
+    roundsPerCl: 10,
+    bonusType: "enhancement",
+    p1aMechanic: "magic-weapon",
+  },
+  "magic-weapon-greater": {
+    kind: "buff",
+    effectId: "spell:magic-weapon-greater",
+    label: "Arma Mágica Maior",
+    roundsPerCl: 600,
+    bonusType: "enhancement",
+    p1aMechanic: "magic-weapon-greater",
+  },
+  "magic-fang": {
+    kind: "buff",
+    effectId: "spell:magic-fang",
+    label: "Presa Mágica",
+    roundsPerCl: 10,
+    bonusType: "enhancement",
+    p1aMechanic: "magic-fang",
+  },
+  "magic-fang-greater": {
+    kind: "buff",
+    effectId: "spell:magic-fang-greater",
+    label: "Presa Mágica Maior",
+    roundsPerCl: 600,
+    bonusType: "enhancement",
+    p1aMechanic: "magic-fang-greater",
+  },
+  "righteous-might": {
+    kind: "buff",
+    effectId: "spell:righteous-might",
+    label: "Força dos Justos",
+    roundsPerCl: 1,
+    p1aMechanic: "righteous-might",
+  },
+  "protection-from-evil": {
+    kind: "buff",
+    effectId: "spell:protection-from-evil",
+    label: "Proteção contra o Mal",
+    roundsPerCl: 10,
+    p1aMechanic: "protection-from-evil",
+  },
+  "resist-energy": {
+    kind: "buff",
+    effectId: "spell:resist-energy",
+    label: "Resistir a Energia",
+    roundsPerCl: 100,
+    p1aMechanic: "resist-energy",
+  },
+  "protection-from-energy": {
+    kind: "buff",
+    effectId: "spell:protection-from-energy",
+    label: "Proteção contra Energia",
+    roundsPerCl: 100,
+    p1aMechanic: "protection-from-energy",
+  },
+  stoneskin: {
+    kind: "buff",
+    effectId: "spell:stoneskin",
+    label: "Pele Rochosa",
+    roundsPerCl: 100,
+    p1aMechanic: "stoneskin",
+  },
+  longstrider: {
+    kind: "buff",
+    effectId: "spell:longstrider",
+    label: "Passos Longos",
+    roundsPerCl: 600,
+    bonusType: "enhancement",
+    speedBonus: 10,
+    speedBonusLandOnly: true,
+  },
+  "shield-other": {
+    kind: "buff",
+    effectId: "spell:shield-other",
+    label: "Escudo no Outro",
+    roundsPerCl: 600,
+    p1aMechanic: "shield-other",
+  },
+  "death-ward": {
+    kind: "buff",
+    effectId: "spell:death-ward",
+    label: "Proteção contra a Morte",
+    roundsPerCl: 10,
+    p1aMechanic: "death-ward",
+  },
+  "freedom-of-movement": {
+    kind: "buff",
+    effectId: "spell:freedom-of-movement",
+    label: "Movimentação Livre",
+    roundsPerCl: 100,
+    p1aMechanic: "freedom-of-movement",
+  },
+  "spell-immunity": {
+    kind: "buff",
+    effectId: "spell:spell-immunity",
+    label: "Imunidade à Magia",
+    roundsPerCl: 100,
+    p1aMechanic: "spell-immunity",
   },
 };
 

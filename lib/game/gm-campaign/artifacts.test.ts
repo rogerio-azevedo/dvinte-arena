@@ -410,7 +410,7 @@ describe("Artefatos personalizados de campanha & Graça de Eldranor", () => {
   });
 
   it("suporta magia clerical manual do compêndio (adjudicação explícita) e rejeita feiticeiro espontâneo / progressão de mago em multiclasse", () => {
-    // 1. Magia manual do compêndio: Protection from Evil (cleric 1, manual)
+    // 1. Magia manual do compêndio: Sanctuary (cleric 1, manual)
     const build = makeCleric9Build();
     const def = makeEldranorDefinition();
     const inst = makeEldranorInstance(def);
@@ -421,7 +421,7 @@ describe("Artefatos personalizados de campanha & Graça de Eldranor", () => {
     state.turnIndex = state.initiative.findIndex((i) => i.id === cleric.id);
 
     const slot1 = cleric.preparedEntries!.find((e) => e.circle === 1 && !e.domainRestricted)!;
-    const manualSpell = resolveCompendiumSubstitutionSpell("protection-from-evil");
+    const manualSpell = resolveCompendiumSubstitutionSpell("sanctuary");
     expect(manualSpell).not.toBeNull();
 
     const afterManual = applyAction(
@@ -432,7 +432,7 @@ describe("Artefatos personalizados de campanha & Graça de Eldranor", () => {
         artifactInstanceId: inst.id,
         artifactPowerId: "graca-de-eldranor",
         sacrificedEntryId: slot1.entryId,
-        spellId: "protection-from-evil",
+        spellId: "sanctuary",
       },
       { resolveSubstitutionSpell: resolveCompendiumSubstitutionSpell },
     );

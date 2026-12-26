@@ -21,6 +21,14 @@ import { formatDrLabel, hasCondition, isImmuneToCriticalHits, isImmuneToFlanking
 import { isInstantaneousOrExpiredEffect, sanitizePersistedActiveEffects } from "./effect-duration";
 import { getSpell } from "./spells/catalog";
 import {
+  ENERGY_PROTECTION_LABEL_PT,
+  collectActiveEffectDamageReductions,
+  collectEffectiveEnergyProtections,
+  effectiveAttackDamageDice,
+  hasDeathWardProtection,
+  hasFreedomOfMovement,
+} from "./spells/p1a-rules";
+import {
   combatantAcBreakdown,
   effectiveAttackProfileBreakdown,
   effectiveSpeedBreakdown,
@@ -870,19 +878,31 @@ function resolveEffectAffectedFields(eff: ActiveEffect): string[] {
     eff.shieldEnhancementBonus ||
     eff.slowed ||
     eff.magicCircleAgainstEvilRadiusFeet ||
+    eff.protectionFromEvil ||
     eff.meleeAttackerPenalty
   ) {
     fields.push("CA");
+  }
+  if (eff.abilitySizeBonus) {
+    for (const ab of ALL_ABILITIES) {
+      if (eff.abilitySizeBonus[ab]) fields.push(ABILITY_LABEL[ab]);
+    }
   }
   if (eff.baseAttackBonusEqualsLevel) fields.push("BBA");
   if (eff.attackBonus || eff.meleeAttackBonus || eff.extraAttack || eff.extraMeleeAttack || eff.slowed) {
     fields.push("Ataques");
   }
-  if (eff.meleeDamageBonus || eff.weaponDamageBonus || eff.doublesWeaponCritRange) {
+  if (eff.meleeDamageBonus || eff.weaponDamageBonus || eff.doublesWeaponCritRange || eff.makesWeaponMagical) {
     fields.push("Dano/Crítico");
   }
-  if (eff.saveBonus || eff.fearSaveBonus || eff.refBonus || eff.slowed || eff.magicCircleAgainstEvilRadiusFeet) {
+  if (eff.saveBonus || eff.fearSaveBonus || eff.refBonus || eff.slowed || eff.magicCircleAgainstEvilRadiusFeet || eff.protectionFromEvil) {
     fields.push("TRs");
+  }
+  if (eff.damageReductionEffect) fields.push("RD");
+  if (eff.energyResistance || eff.energyAbsorption) fields.push("Resistência Elemental");
+  if (eff.shieldOtherLink) fields.push("PV/Vínculo");
+  if (eff.grantsDeathWard || eff.grantsFreedomOfMovement || eff.spellImmunitySpellIds?.length) {
+    fields.push("Imunidades");
   }
   if (eff.speedBonus || eff.slowed || eff.grantsFlight) {
     fields.push("Deslocamento");
@@ -952,6 +972,16 @@ function inferEffectPolarity(eff: ActiveEffect): "positive" | "negative" | "neut
     Boolean(eff.blocksMagicMissile) ||
     Boolean(eff.doublesWeaponCritRange) ||
     Boolean(eff.magicCircleAgainstEvilRadiusFeet) ||
+    Boolean(eff.protectionFromEvil) ||
+    Boolean(eff.energyResistance) ||
+    Boolean(eff.energyAbsorption) ||
+    Boolean(eff.damageReductionEffect) ||
+    Boolean(eff.shieldOtherLink) ||
+    Boolean(eff.grantsDeathWard) ||
+    Boolean(eff.grantsFreedomOfMovement) ||
+    Boolean(eff.spellImmunitySpellIds?.length) ||
+    Boolean(eff.makesWeaponMagical) ||
+    Object.values(eff.abilitySizeBonus ?? {}).some((v) => (v ?? 0) > 0) ||
     Boolean(eff.grantsFlight) ||
     Boolean(eff.featherFall) ||
     (eff.meleeAttackerPenalty ?? 0) < 0 ||
@@ -968,6 +998,12 @@ function buildEffectDescriptionPt(eff: ActiveEffect): string {
     for (const ab of ALL_ABILITIES) {
       const v = eff.abilityBonus[ab];
       if (v) parts.push(`${ABILITY_LABEL[ab]} ${formatSigned(v)}`);
+    }
+  }
+  if (eff.abilitySizeBonus) {
+    for (const ab of ALL_ABILITIES) {
+      const v = eff.abilitySizeBonus[ab];
+      if (v) parts.push(`${ABILITY_LABEL[ab]} ${formatSigned(v)} (tamanho)`);
     }
   }
   if (eff.armorBonus) parts.push(`CA +${eff.armorBonus} armadura`);
@@ -991,7 +1027,37 @@ function buildEffectDescriptionPt(eff: ActiveEffect): string {
   if (eff.saveBonus) parts.push(`TRs ${formatSigned(eff.saveBonus)}`);
   if (eff.fearSaveBonus) parts.push(`TRs vs medo ${formatSigned(eff.fearSaveBonus)}`);
   if (eff.refBonus) parts.push(`Reflexos ${formatSigned(eff.refBonus)}`);
-  if (eff.speedBonus) parts.push(`deslocamento +${eff.speedBonus} pés`);
+  if (eff.speedBonus) {
+    parts.push(`deslocamento ${eff.speedBonusLandOnly ? "terrestre " : ""}+${eff.speedBonus} pés`);
+  }
+  if (eff.makesWeaponMagical) parts.push("arma mágica (supera RD/mágico)");
+  if (eff.protectionFromEvil) parts.push("+2 deflexão e +2 resistência vs Mal; suprime controle mental");
+  if (eff.energyResistance) {
+    parts.push(
+      `resistência ${eff.energyResistance.amount} a ${ENERGY_PROTECTION_LABEL_PT[eff.energyResistance.type].toLowerCase()}`,
+    );
+  }
+  if (eff.energyAbsorption) {
+    parts.push(
+      `absorve ${ENERGY_PROTECTION_LABEL_PT[eff.energyAbsorption.type].toLowerCase()} (restam ${eff.energyAbsorption.remaining}/${eff.energyAbsorption.max} PV)`,
+    );
+  }
+  if (eff.damageReductionEffect) {
+    const drBase = formatDrLabel(eff.damageReductionEffect.amount, eff.damageReductionEffect.bypass);
+    parts.push(
+      eff.damageReductionEffect.remainingAbsorption !== undefined
+        ? `${drBase} (restam ${eff.damageReductionEffect.remainingAbsorption}/${eff.damageReductionEffect.maxAbsorption ?? eff.damageReductionEffect.remainingAbsorption} PV)`
+        : drBase,
+    );
+  }
+  if (eff.shieldOtherLink) {
+    parts.push(`divide metade do dano de PV com conjurador até ${Math.round(eff.shieldOtherLink.maxRangeFeet * 0.3)} m`);
+  }
+  if (eff.grantsDeathWard) parts.push("imune a efeitos de morte, dreno e energia negativa");
+  if (eff.grantsFreedomOfMovement) parts.push("movimentação livre (imune a paralisia, teia, lentidão e agarrar)");
+  if (eff.spellImmunitySpellIds?.length) {
+    parts.push(`RM imbatível contra: ${eff.spellImmunitySpellIds.join(", ")}`);
+  }
   if (eff.grantsFlight) parts.push(`voo ${eff.grantsFlight.speedFeet} pés`);
   if (eff.featherFall) parts.push("queda suave (evita dano de queda)");
   if (eff.antimagicFieldRadiusFeet) {
@@ -1662,13 +1728,13 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
         extraAttackSuppressedLabels: cur.extraAttackSuppressedLabels,
         attackContributions: cur.attackContributions,
         attackContextual: cur.attackContextual,
-        damageDice: atk.damage,
+        damageDice: effectiveAttackDamageDice(evalCombatant, atk),
         damageType: atk.damageType,
         baseDamageBonus: baseDmgBonus,
         currentDamageBonus: cur.damageBonus,
         damageDelta: cur.damageBonus - baseDmgBonus,
         baseDamageText: formatDamageText(matchingBaseAtk?.damage ?? atk.damage, baseDmgBonus),
-        currentDamageText: formatDamageText(atk.damage, cur.damageBonus),
+        currentDamageText: formatDamageText(effectiveAttackDamageDice(evalCombatant, atk), cur.damageBonus),
         ...(atk.extraDamage ? { extraDamage: atk.extraDamage } : {}),
         damageContributions: cur.damageContributions,
         damageContextual: cur.damageContextual,
@@ -2098,8 +2164,15 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
     const stunImm = isImmuneToStun(evalCombatant);
     if (stunImm.immune) immunitiesPt.push(`Imune a atordoamento (${stunImm.reasonPt})`);
     if (isImmuneToNonlethal(evalCombatant)) immunitiesPt.push("Imune a dano não letal");
-    if (evalCombatant.freedomOfMovement) immunitiesPt.push("Movimentação Livre");
-    if (evalCombatant.deathAndNegativeEnergyImmune) immunitiesPt.push("Soulfire (morte/energia negativa)");
+    if (hasFreedomOfMovement(evalCombatant)) immunitiesPt.push("Movimentação Livre");
+    const deathWard = hasDeathWardProtection(evalCombatant);
+    if (deathWard.fromSoulfire) immunitiesPt.push("Soulfire (morte/energia negativa)");
+    if (deathWard.fromSpell) immunitiesPt.push("Proteção contra a Morte (morte/energia negativa)");
+    for (const eff of evalCombatant.activeEffects ?? []) {
+      if (eff.spellImmunitySpellIds?.length) {
+        immunitiesPt.push(`Imunidade à Magia (${eff.spellImmunitySpellIds.join(", ")})`);
+      }
+    }
     if (evalCombatant.diseaseImmune) immunitiesPt.push("Saúde Divina (doenças)");
     if (evalCombatant.poisonImmune) immunitiesPt.push("Corpo Divino (venenos)");
     if (evalCombatant.blindnessImmune) immunitiesPt.push("Imune a cegueira");
@@ -2119,11 +2192,27 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
     for (const dr of evalCombatant.damageReductions ?? []) {
       if (dr.amount > 0) damageReductionsPt.push(formatDrLabel(dr.amount, dr.bypass));
     }
+    for (const effDr of collectActiveEffectDamageReductions(evalCombatant)) {
+      const baseLabel = formatDrLabel(effDr.amount, effDr.bypass);
+      damageReductionsPt.push(
+        effDr.remainingAbsorption !== undefined
+          ? `${baseLabel} (restam ${effDr.remainingAbsorption}/${effDr.maxAbsorption ?? effDr.remainingAbsorption})`
+          : baseLabel,
+      );
+    }
   }
 
-  const energyResistancesPt = Object.entries(evalCombatant?.damageResistances ?? {})
-    .filter(([, v]) => (v ?? 0) > 0)
-    .map(([k, v]) => `${DAMAGE_TYPE_LABEL[k as DamageType] ?? k} ${v}`);
+  const effEnergy = evalCombatant
+    ? collectEffectiveEnergyProtections(evalCombatant)
+    : { resistances: {}, absorptions: [] };
+  const energyResistancesPt = [
+    ...Object.entries(effEnergy.resistances)
+      .filter(([, v]) => (v ?? 0) > 0)
+      .map(([k, v]) => `${DAMAGE_TYPE_LABEL[k as DamageType] ?? k} ${v}`),
+    ...effEnergy.absorptions.map(
+      (abs) => `Absorção ${ENERGY_PROTECTION_LABEL_PT[abs.type]} ${abs.remaining}/${abs.max}`,
+    ),
+  ];
   const energyImmunitiesPt = (evalCombatant?.damageImmunities ?? []).map(
     (k) => DAMAGE_TYPE_LABEL[k] ?? k,
   );
