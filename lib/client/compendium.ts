@@ -3,6 +3,7 @@
 import type {
   CompendiumEntryApiResponse,
   CompendiumSearchApiResponse,
+  CompendiumSpellRole,
   MonsterCombatSupportStatus,
   MonsterTokenStatus,
 } from "@/lib/data/compendium/display";
@@ -26,7 +27,12 @@ export interface CompendiumSearchParams {
   minPriceCp?: number;
   maxPriceCp?: number;
   spellList?: string;
+  spellLists?: string[];
   spellLevel?: number;
+  minSpellLevel?: number;
+  maxSpellLevel?: number;
+  spellSchools?: string[];
+  spellRoles?: CompendiumSpellRole[];
   minCr?: number;
   maxCr?: number;
   creatureTypes?: string[];
@@ -68,7 +74,12 @@ export async function fetchCompendiumSearch(
   if (params.minPriceCp !== undefined) sp.set("minPriceCp", String(params.minPriceCp));
   if (params.maxPriceCp !== undefined) sp.set("maxPriceCp", String(params.maxPriceCp));
   if (params.spellList) sp.set("spellList", params.spellList);
+  if (params.spellLists?.length) sp.set("spellLists", params.spellLists.join(","));
   if (params.spellLevel !== undefined) sp.set("spellLevel", String(params.spellLevel));
+  if (params.minSpellLevel !== undefined) sp.set("minSpellLevel", String(params.minSpellLevel));
+  if (params.maxSpellLevel !== undefined) sp.set("maxSpellLevel", String(params.maxSpellLevel));
+  if (params.spellSchools?.length) sp.set("spellSchool", params.spellSchools.join(","));
+  if (params.spellRoles?.length) sp.set("spellRole", params.spellRoles.join(","));
   if (params.minCr !== undefined) sp.set("minCr", String(params.minCr));
   if (params.maxCr !== undefined) sp.set("maxCr", String(params.maxCr));
   if (params.creatureTypes?.length) sp.set("creatureType", params.creatureTypes.join(","));

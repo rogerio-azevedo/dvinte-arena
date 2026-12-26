@@ -3,13 +3,67 @@
 import { refreshCharacters } from "@/lib/client/characters";
 import type { CharacterBuild } from "@/lib/rules/types";
 
+export type GrimoireSlotKindInput = "normal" | "domain";
+
 export type GrimoireCommandInput =
-  | { action: "learn"; spellId: string }
-  | { action: "forget"; spellId: string }
-  | { action: "prepare"; spellId: string; slotCircle?: number; domainSlot?: boolean }
-  | { action: "unprepare"; spellId: string; slotCircle: number; domainSlot?: boolean }
-  | { action: "set-domains"; domains: string[] }
-  | { action: "rest"; clearPrepared?: boolean };
+  | {
+      action: "learn";
+      spellId: string;
+      listId?: string;
+      expectedRevision?: number;
+    }
+  | {
+      action: "forget";
+      spellId: string;
+      listId?: string;
+      expectedRevision?: number;
+    }
+  | {
+      action: "prepare";
+      spellId: string;
+      slotCircle?: number;
+      listId?: string;
+      domainSlot?: boolean;
+      slotKind?: GrimoireSlotKindInput;
+      quantity?: number;
+      expectedRevision?: number;
+    }
+  | {
+      action: "unprepare";
+      spellId: string;
+      slotCircle: number;
+      listId?: string;
+      domainSlot?: boolean;
+      slotKind?: GrimoireSlotKindInput;
+      storageKey?: string;
+      occurrenceIndex?: number;
+      quantity?: number;
+      expectedRevision?: number;
+    }
+  | {
+      action: "replace";
+      removeSpellId: string;
+      addSpellId: string;
+      slotCircle: number;
+      listId?: string;
+      domainSlot?: boolean;
+      slotKind?: GrimoireSlotKindInput;
+      storageKey?: string;
+      occurrenceIndex?: number;
+      expectedRevision?: number;
+    }
+  | {
+      action: "set-domains";
+      domains: string[];
+      expectedRevision?: number;
+    }
+  | {
+      action: "rest";
+      clearPrepared?: boolean;
+      listId?: string;
+      circle?: number;
+      expectedRevision?: number;
+    };
 
 export async function runCharacterGrimoireCommand(
   characterId: string,

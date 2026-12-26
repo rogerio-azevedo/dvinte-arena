@@ -24,6 +24,8 @@ import {
   type CompendiumMonsterDetail,
   type CompendiumMonsterIndexMeta,
   type CompendiumSearchItem,
+  type CompendiumSpellIndexMeta,
+  type CompendiumSpellRole,
   type MonsterCombatSupportStatus,
   type MonsterTokenStatus,
 } from "./display";
@@ -36,6 +38,7 @@ import {
   type CompendiumKind,
   type CompendiumManifest,
   type EditionScope,
+  type SpellEntry,
   type SupportedMode,
   type SupportLevel,
 } from "./schema";
@@ -64,6 +67,97 @@ interface LiveMonsterRecord {
 
 let liveMonsterMapCache: ReadonlyMap<string, LiveMonsterRecord> | null = null;
 let bestiaryMetaCache: CompendiumBestiaryMeta | null = null;
+let liveSpellMetaCache: ReadonlyMap<string, CompendiumSpellIndexMeta> | null = null;
+
+const DAMAGE_DESCRIPTORS = new Set(["fire", "cold", "electricity", "acid", "sonic", "force"]);
+
+function inferSpellRole(spell: SpellEntry): CompendiumSpellRole | undefined {
+  const sub = spell.subschool?.toLowerCase() ?? "";
+  if (
+    sub.includes("healing") ||
+    spell.id.startsWith("cure-") ||
+    spell.id === "heal" ||
+    spell.id === "mass-heal" ||
+    spell.id === "regenerate" ||
+    spell.id === "panacea" ||
+    spell.id === "close-wounds" ||
+    spell.id === "vigor" ||
+    spell.id.startsWith("vigor-") ||
+    spell.id.startsWith("restoration")
+  ) {
+    return "heal";
+  }
+  if (
+    spell.savingThrow.effect === "harmless" ||
+    spell.legacyCombat?.target === "self" ||
+    spell.legacyCombat?.target === "ally" ||
+    spell.range.kind === "personal"
+  ) {
+    if (
+      spell.school === "abjuration" ||
+      spell.school === "transmutation" ||
+      spell.school === "enchantment" ||
+      spell.school === "divination" ||
+      spell.savingThrow.effect === "harmless" ||
+      spell.legacyCombat?.target === "self" ||
+      spell.legacyCombat?.target === "ally"
+    ) {
+      return "buff";
+    }
+  }
+  const hasDamageDescriptor = spell.descriptors.some((d) =>
+    DAMAGE_DESCRIPTORS.has(d.toLowerCase()),
+  );
+  if (
+    (spell.school === "evocation" && spell.savingThrow.effect === "half") ||
+    (hasDamageDescriptor && spell.savingThrow.effect === "half") ||
+    spell.descriptors.some((d) => d.toLowerCase() === "death")
+  ) {
+    return "damage";
+  }
+  if (
+    spell.targeting.kind === "area" &&
+    (spell.savingThrow.effect === "negates" ||
+      spell.savingThrow.effect === "partial" ||
+      spell.school === "conjuration" ||
+      spell.school === "illusion")
+  ) {
+    return "control";
+  }
+  if (
+    spell.savingThrow.effect === "negates" ||
+    spell.savingThrow.effect === "partial" ||
+    spell.descriptors.some((d) => d.toLowerCase() === "fear")
+  ) {
+    return "debuff";
+  }
+  if (hasDamageDescriptor) {
+    return "damage";
+  }
+  return undefined;
+}
+
+function getLiveSpellMetaMap(): ReadonlyMap<string, CompendiumSpellIndexMeta> {
+  if (liveSpellMetaCache) return liveSpellMetaCache;
+  const map = new Map<string, CompendiumSpellIndexMeta>();
+  for (const entry of getShardByKind("spell")) {
+    if (entry.kind !== "spell") continue;
+    const role = inferSpellRole(entry);
+    map.set(entry.id, {
+      school: entry.school,
+      castingTimePt: entry.castingTimePt,
+      rangeKind: entry.range.kind,
+      rangeTextPt: entry.range.textPt,
+      durationKind: entry.duration.kind,
+      durationTextPt: entry.duration.textPt,
+      descriptors: entry.descriptors,
+      ...(role ? { role } : {}),
+      ...(entry.tags.includes("sanctified") ? { sanctified: true } : {}),
+    });
+  }
+  liveSpellMetaCache = map;
+  return map;
+}
 
 const LEGACY_ALIASES_BY_CANONICAL: ReadonlyMap<string, readonly string[]> = (() => {
   const map = new Map<string, string[]>();
@@ -297,7 +391,8 @@ export type CompendiumSortOption =
   | "price-asc"
   | "price-desc"
   | "cr-asc"
-  | "cr-desc";
+  | "cr-desc"
+  | "spell-level-desc";
 
 export interface CompendiumSearchOptions {
   query?: string;
@@ -310,7 +405,12 @@ export interface CompendiumSearchOptions {
   maxPriceCp?: number;
   pricedOnly?: boolean;
   spellList?: string;
+  spellLists?: string[];
   spellLevel?: number;
+  minSpellLevel?: number;
+  maxSpellLevel?: number;
+  spellSchools?: string[];
+  spellRoles?: CompendiumSpellRole[];
   minCr?: number;
   maxCr?: number;
   creatureTypes?: string[];
@@ -372,6 +472,16 @@ export function searchCompendium(options: CompendiumSearchOptions = {}): Compend
   const page = Math.max(1, Math.floor(options.page ?? 1));
   const pageSize = Math.max(1, Math.min(100, Math.floor(options.pageSize ?? 25)));
   const monsterMap = getLiveMonsterMap();
+  const requestedSpellLists = [
+    ...(options.spellList ? [options.spellList] : []),
+    ...(options.spellLists ?? []),
+  ].filter(Boolean);
+  const spellSchoolsLower = options.spellSchools?.length
+    ? new Set(options.spellSchools.map((s) => s.trim().toLowerCase()))
+    : null;
+  const spellRolesSet = options.spellRoles?.length ? new Set(options.spellRoles) : null;
+  const includeSpells = !options.kinds?.length || options.kinds.includes("spell");
+  const spellMetaMap = includeSpells ? getLiveSpellMetaMap() : null;
   const creatureTypesLower = options.creatureTypes?.length
     ? new Set(options.creatureTypes.map((value) => value.trim().toLowerCase()))
     : null;
@@ -381,8 +491,22 @@ export function searchCompendium(options: CompendiumSearchOptions = {}): Compend
       options.tokenStatuses?.length ||
       options.combatSupport?.length,
   );
+  const needsSpellFilter = Boolean(
+    requestedSpellLists.length > 0 ||
+      options.spellLevel !== undefined ||
+      options.minSpellLevel !== undefined ||
+      options.maxSpellLevel !== undefined ||
+      spellSchoolsLower ||
+      spellRolesSet,
+  );
 
-  const scored: { entry: CompendiumIndexEntry; monsterMeta?: CompendiumMonsterIndexMeta; score: number }[] = [];
+  const scored: {
+    entry: CompendiumIndexEntry;
+    monsterMeta?: CompendiumMonsterIndexMeta;
+    spellMeta?: CompendiumSpellIndexMeta;
+    matchedSpellLevel?: number;
+    score: number;
+  }[] = [];
   for (const entry of INDEX) {
     if (options.kinds?.length && !options.kinds.includes(entry.kind)) continue;
     if (options.categories?.length && (!entry.category || !options.categories.includes(entry.category))) {
@@ -406,13 +530,43 @@ export function searchCompendium(options: CompendiumSearchOptions = {}): Compend
     if (options.maxCr !== undefined && (entry.cr === undefined || entry.cr > options.maxCr)) {
       continue;
     }
-    if (options.spellList) {
-      const level = entry.spellLevels?.[options.spellList];
-      if (level === undefined) continue;
-      if (options.spellLevel !== undefined && level !== options.spellLevel) continue;
-    } else if (options.spellLevel !== undefined) {
+
+    let matchedSpellLevel: number | undefined;
+    if (needsSpellFilter && entry.kind !== "spell") continue;
+    if (requestedSpellLists.length > 0) {
+      let bestLevel: number | undefined;
+      for (const listName of requestedSpellLists) {
+        const lvl = entry.spellLevels?.[listName];
+        if (lvl === undefined) continue;
+        if (options.spellLevel !== undefined && lvl !== options.spellLevel) continue;
+        if (options.minSpellLevel !== undefined && lvl < options.minSpellLevel) continue;
+        if (options.maxSpellLevel !== undefined && lvl > options.maxSpellLevel) continue;
+        if (bestLevel === undefined || lvl < bestLevel) bestLevel = lvl;
+      }
+      if (bestLevel === undefined) continue;
+      matchedSpellLevel = bestLevel;
+    } else if (
+      options.spellLevel !== undefined ||
+      options.minSpellLevel !== undefined ||
+      options.maxSpellLevel !== undefined
+    ) {
       const levels = Object.values(entry.spellLevels ?? {});
-      if (!levels.includes(options.spellLevel)) continue;
+      const matchingLevels = levels.filter((lvl) => {
+        if (options.spellLevel !== undefined && lvl !== options.spellLevel) return false;
+        if (options.minSpellLevel !== undefined && lvl < options.minSpellLevel) return false;
+        if (options.maxSpellLevel !== undefined && lvl > options.maxSpellLevel) return false;
+        return true;
+      });
+      if (matchingLevels.length === 0) continue;
+      matchedSpellLevel = Math.min(...matchingLevels);
+    }
+
+    const spellMeta = entry.kind === "spell" ? spellMetaMap?.get(entry.id) : undefined;
+    if (spellSchoolsLower && (!spellMeta || !spellSchoolsLower.has(spellMeta.school.toLowerCase()))) {
+      continue;
+    }
+    if (spellRolesSet && (!spellMeta?.role || !spellRolesSet.has(spellMeta.role))) {
+      continue;
     }
 
     const liveMonster = entry.kind === "monster" ? monsterMap.get(entry.id) : undefined;
@@ -442,13 +596,24 @@ export function searchCompendium(options: CompendiumSearchOptions = {}): Compend
 
     const score = options.query ? matchesQuery(entry, options.query, liveMonster) : 1;
     if (score <= 0) continue;
-    scored.push({ entry, monsterMeta: liveMonster?.indexMeta, score });
+    scored.push({
+      entry,
+      monsterMeta: liveMonster?.indexMeta,
+      spellMeta,
+      matchedSpellLevel,
+      score,
+    });
   }
 
   const sort = options.sort ?? "relevance";
   scored.sort((a, b) => {
     if (sort === "name") {
       return a.entry.namePt.localeCompare(b.entry.namePt, "pt-BR");
+    }
+    if (sort === "spell-level-desc") {
+      const la = a.matchedSpellLevel ?? -1;
+      const lb = b.matchedSpellLevel ?? -1;
+      return lb - la || b.score - a.score || a.entry.namePt.localeCompare(b.entry.namePt, "pt-BR");
     }
     if (sort === "price-asc") {
       const pa = a.entry.priceCp ?? Number.MAX_SAFE_INTEGER;
@@ -475,9 +640,11 @@ export function searchCompendium(options: CompendiumSearchOptions = {}): Compend
   const start = (page - 1) * pageSize;
 
   return {
-    items: scored.slice(start, start + pageSize).map((row) =>
-      row.monsterMeta ? { ...row.entry, monsterMeta: row.monsterMeta } : row.entry,
-    ),
+    items: scored.slice(start, start + pageSize).map((row) => ({
+      ...row.entry,
+      ...(row.monsterMeta ? { monsterMeta: row.monsterMeta } : {}),
+      ...(row.spellMeta ? { spellMeta: row.spellMeta } : {}),
+    })),
     total: scored.length,
     page,
     pageSize,

@@ -517,8 +517,31 @@ export interface CompendiumBestiaryMeta {
   sizes: Size[];
 }
 
+export type CompendiumSpellRole = "buff" | "debuff" | "heal" | "damage" | "control";
+
+export const SPELL_ROLE_PT: Record<CompendiumSpellRole, string> = {
+  buff: "Buff",
+  debuff: "Debuff",
+  heal: "Cura",
+  damage: "Dano",
+  control: "Controle",
+};
+
+export interface CompendiumSpellIndexMeta {
+  school: string;
+  castingTimePt: string;
+  rangeKind: SpellEntry["range"]["kind"];
+  rangeTextPt: string;
+  durationKind: SpellEntry["duration"]["kind"];
+  durationTextPt: string;
+  descriptors: string[];
+  role?: CompendiumSpellRole;
+  sanctified?: boolean;
+}
+
 export type CompendiumSearchItem = CompendiumIndexEntry & {
   monsterMeta?: CompendiumMonsterIndexMeta;
+  spellMeta?: CompendiumSpellIndexMeta;
 };
 
 export interface CompendiumMetaPayload {
