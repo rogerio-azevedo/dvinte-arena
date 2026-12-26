@@ -11,7 +11,7 @@ import {
 } from "@/lib/rules/companions";
 import { addCondition, isOutOfFight, removeCondition, syncVitalConditions } from "@/lib/rules/conditions";
 import { createRng, parseDice, restoreRng, rollD20, rollDice } from "@/lib/rules/dice";
-import { keyOf } from "@/lib/rules/grid";
+import { distanceFeet, keyOf } from "@/lib/rules/grid";
 import {
   canOccupySpace3D,
   getBestFlightCapability,
@@ -45,6 +45,7 @@ import type {
 import {
   LIGHT_SOURCE_PRESETS,
   accumulateExplored,
+  buildViewerVisionProjection,
   collectSpellLightSources,
   computeLightField,
   computeObserverVision,
@@ -53,6 +54,7 @@ import {
   decodeExploredBitset,
   encodeExploredBitset,
   getVisionOpaqueWalls,
+  isPositionVisibleInProjection,
   mergeVisionGrids,
   resolveVisionProfile,
   type LightSource,
@@ -1730,6 +1732,62 @@ export function resolveCombatActionWithFogBump(input: {
   const { combat, action, vision, applyOpts } = input;
   const isMoveKind =
     action.type === "move" || action.type === "five-foot-step" || action.type === "charge";
+
+  if (
+    vision?.enabled &&
+    action.type === "full-attack" &&
+    action.style === "whirlwind"
+  ) {
+    const actor = combat.combatants.find((c) => c.id === action.actorId);
+    if (actor && actor.team === "party") {
+      const allObservers = buildCombatVisionObservers(combat);
+      const observers =
+        vision.mode === "individual"
+          ? allObservers.filter((obs) => obs.id === actor.id)
+          : allObservers;
+      const actorPositions = new Map<string, Position>();
+      const actorElevations = new Map<string, number>();
+      const actorFacings = new Map<string, number>();
+      for (const c of combat.combatants) {
+        actorPositions.set(c.id, c.position);
+        actorElevations.set(c.id, combatantElevationFeet(combat.map, c));
+        if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
+      }
+      const spellLights = collectSpellLightSources(combat.combatants);
+      const proj = buildViewerVisionProjection({
+        map: combat.map,
+        vision,
+        observers,
+        actorPositions,
+        actorElevations,
+        actorFacings,
+        extraLightSources: spellLights,
+        exploredKey: vision.mode === "individual" ? actor.id : "party",
+      });
+      const prevDetectable = applyOpts.isTargetDetectable;
+      const whirlwindOpts: ApplyActionOptions = {
+        ...applyOpts,
+        isTargetDetectable: (attacker, target, state) => {
+          if (prevDetectable && !prevDetectable(attacker, target, state)) return false;
+          if (!isPositionVisibleInProjection(proj, target.position, target.size)) return false;
+          const stealth = vision.stealthedUnits?.[target.id];
+          if (stealth && target.id !== action.targetId) {
+            const spottedBy = new Set(stealth.spottedByHeroIds ?? []);
+            const detected = observers.some(
+              (obs) =>
+                !obs.profile.blinded &&
+                (spottedBy.has(obs.id) ||
+                  (obs.profile.blindsightFeet > 0 &&
+                    distanceFeet(obs.position, target.position) <= obs.profile.blindsightFeet)),
+            );
+            if (!detected) return false;
+          }
+          return true;
+        },
+      };
+      return { combat: applyAction(combat, action, whirlwindOpts), bumped: false };
+    }
+  }
 
   if (!vision?.enabled || !isMoveKind) {
     return { combat: applyAction(combat, action, applyOpts), bumped: false };

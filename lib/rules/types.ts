@@ -1117,6 +1117,16 @@ export interface OpposedCheckSummary {
   rerolls?: number;
 }
 
+export interface CombatPresentationGroup {
+  /** Identificador único e determinístico do grupo de apresentação (ex.: "whirlwind:r1:t0:a2:l5"). */
+  id: string;
+  kind: "whirlwind";
+  actorId: string;
+  attackId?: string;
+  /** Alcance real da arma usada no Ataque Giratório, em pés (5 = 1,5m, 10 = 3m). */
+  reachFeet: number;
+}
+
 export interface CombatEvent {
   /** Índice monotônico no log completo (evita replays quando o Fog of War oculta/revela eventos antigos). */
   seq?: number;
@@ -1159,6 +1169,8 @@ export interface CombatEvent {
   elevationFeet?: number;
   fromElevationFeet?: number;
   flightPath?: Position3D[];
+  /** Grupo explícito de apresentação visual (ex.: Ataque Giratório), emitido autoritativamente pelo motor. */
+  presentationGroup?: CombatPresentationGroup;
 }
 
 export interface CombatPreparedSpellEntry {

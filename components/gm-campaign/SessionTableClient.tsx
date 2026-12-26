@@ -1629,7 +1629,7 @@ function SessionTableLive({
       hint={tactical.turnHint}
       result={
         phone && presentation.view.batch && presentation.view.visibleStages.length > 0 ? (
-          <DiceResultLine stages={presentation.view.visibleStages} />
+          <DiceResultLine batch={presentation.view.batch} stages={presentation.view.visibleStages} />
         ) : null
       }
       disabled={!canActInCombat || presentation.presenting}
@@ -2235,6 +2235,7 @@ function SessionTableLive({
                 return false;
               }}
               onAnimatingChange={presentation.setAnimating}
+              onFxImpact={presentation.applyFxImpact}
               onFxDone={presentation.consumeFx}
               onDiceSettled={handleBoardDiceSettled}
             />
@@ -2254,7 +2255,7 @@ function SessionTableLive({
             activeDiceCardView.batch &&
             activeDiceCardView.visibleStages.length > 0 && (
               <div className="pointer-events-none absolute inset-x-2 bottom-2 z-30 rounded-xl border border-[#d4a054]/40 bg-[#1a120e]/92 px-3 py-1.5 shadow-xl backdrop-blur-sm">
-                <DiceResultLine stages={activeDiceCardView.visibleStages} />
+                <DiceResultLine batch={activeDiceCardView.batch} stages={activeDiceCardView.visibleStages} />
               </div>
             )}
 

@@ -924,4 +924,159 @@ describe("P0 Fog of War — BoardScene authorized ally visibility and presentati
     expect(reducedOnMoveStep).toHaveBeenCalledWith(null);
     expect(board.getTokenScreenRects().map((r) => r.id)).toContain("legolas");
   });
+
+  it("Whirlwind 360° FX: mantém token centrado sem translação, dispara impactos sincronizados, restaura facing e respeita reducedMotion", async () => {
+    const gunther = makeCombatant({
+      id: "gunther",
+      name: "Gunther",
+      team: "party",
+      kind: "pc",
+      position: { x: 5, y: 5 },
+      abilities: { str: 20, dex: 14, con: 16, int: 13, wis: 10, cha: 10 },
+      hp: 120,
+      bab: 13,
+      attacks: [],
+    });
+    gunther.facing = 90;
+    const foeA = makeCombatant({
+      id: "foe-a",
+      name: "Orc A",
+      team: "monsters",
+      kind: "monster",
+      position: { x: 5, y: 6 },
+      abilities: { str: 12, dex: 10, con: 12, int: 8, wis: 8, cha: 8 },
+      hp: 20,
+      bab: 2,
+      attacks: [],
+    });
+    const foeB = makeCombatant({
+      id: "foe-b",
+      name: "Orc B",
+      team: "monsters",
+      kind: "monster",
+      position: { x: 4, y: 5 },
+      abilities: { str: 12, dex: 10, con: 12, int: 8, wis: 8, cha: 8 },
+      hp: 20,
+      bab: 2,
+      attacks: [],
+    });
+    const foeC = makeCombatant({
+      id: "foe-c",
+      name: "Orc C",
+      team: "monsters",
+      kind: "monster",
+      position: { x: 5, y: 4 },
+      abilities: { str: 12, dex: 10, con: 12, int: 8, wis: 8, cha: 8 },
+      hp: -12,
+      bab: 2,
+      attacks: [],
+    });
+    foeC.conditions = ["dead"];
+
+    const combat: CombatState = {
+      seed: 1,
+      rngState: 1,
+      round: 1,
+      turnIndex: 0,
+      initiative: [
+        { id: "gunther", total: 20, dex: 14 },
+        { id: "foe-a", total: 10, dex: 10 },
+        { id: "foe-b", total: 9, dex: 10 },
+        { id: "foe-c", total: 8, dex: 10 },
+      ],
+      combatants: [gunther, foeA, foeB, foeC],
+      map: { width: 12, height: 12, walls: [] },
+      log: [],
+      status: "active",
+      actionLog: [],
+    };
+
+    const whirlwindFx = {
+      actorId: "gunther",
+      targetId: "foe-a",
+      attackId: "longsword",
+      attackKind: "melee" as const,
+      outcome: "crit" as const,
+      killed: true,
+      whirlwind: {
+        groupId: "whirlwind:r1:t0:a1:l1",
+        reachFeet: 5,
+        impacts: [
+          { targetId: "foe-a", outcome: "hit" as const, damage: 9, killed: false },
+          { targetId: "foe-b", outcome: "miss" as const, killed: false },
+          { targetId: "foe-c", outcome: "crit" as const, damage: 21, killed: true },
+        ],
+      },
+    };
+
+    const mount = document.createElement("div");
+    Object.defineProperty(mount, "clientWidth", { value: 960, configurable: true });
+    Object.defineProperty(mount, "clientHeight", { value: 640, configurable: true });
+    document.body.appendChild(mount);
+
+    const impacts: string[] = [];
+    const onFxDone = vi.fn();
+    board = new BoardScene(
+      mount,
+      createProps({
+        combat,
+        currentId: "gunther",
+        holdFalls: true,
+        fx: [],
+        onFxImpact: (impact) => impacts.push(impact.targetId),
+        onFxDone,
+      }),
+    );
+    const inspect = board as unknown as InspectBoard;
+    const guntherMini = inspect.minis.get("gunther")!;
+    const startPos = guntherMini.root.position.clone();
+
+    board.update(
+      createProps({
+        combat,
+        currentId: "gunther",
+        holdFalls: true,
+        fx: [whirlwindFx],
+        onFxImpact: (impact) => impacts.push(impact.targetId),
+        onFxDone,
+      }),
+    );
+
+    // Avança frames ao longo do giro 360° e verifica zero translação do ator
+    for (let step = 0; step < 30; step++) {
+      advanceBoardFrames(board, 1, 40);
+      await Promise.resolve();
+      expect(guntherMini.root.position.x).toBeCloseTo(startPos.x, 5);
+      expect(guntherMini.root.position.z).toBeCloseTo(startPos.z, 5);
+    }
+    // Permite resolver reações/fall timers
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    advanceBoardFrames(board, 15, 50);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(impacts).toEqual(["foe-a", "foe-b", "foe-c"]);
+    expect(onFxDone).toHaveBeenCalledTimes(1);
+    expect(guntherMini.root.position.x).toBeCloseTo(startPos.x, 5);
+    expect(guntherMini.root.position.z).toBeCloseTo(startPos.z, 5);
+
+    // Modo reducedMotion: dispara os 3 impactos e conclui sem rotação
+    board.dispose();
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    const reducedImpacts: string[] = [];
+    const reducedDone = vi.fn();
+    board = new BoardScene(
+      mount,
+      createProps({
+        combat,
+        currentId: "gunther",
+        holdFalls: true,
+        fx: [whirlwindFx],
+        onFxImpact: (impact) => reducedImpacts.push(impact.targetId),
+        onFxDone: reducedDone,
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(reducedImpacts).toEqual(["foe-a", "foe-b", "foe-c"]);
+    expect(reducedDone).toHaveBeenCalledTimes(1);
+  });
 });

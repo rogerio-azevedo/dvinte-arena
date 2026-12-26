@@ -280,6 +280,7 @@ import type {
   CombatAction,
   CombatAttackSequence,
   CombatConsumable,
+  CombatPresentationGroup,
   CombatRuleVersion,
   Combatant,
   AttackProfile,
@@ -303,6 +304,8 @@ export interface ApplyActionOptions {
   revealHpInLog?: (target: Combatant) => boolean;
   /** Regra opcional D&D 3.5 (F3): retorna 0, 20 ou 50 (% de falha por camuflagem de iluminação). */
   getConcealmentPercent?: (attacker: Combatant, target: Combatant, state: CombatState) => number;
+  /** Predicado opcional de detectabilidade (Fog of War/furtividade) para ataques de varredura como Ataque Giratório. */
+  isTargetDetectable?: (attacker: Combatant, target: Combatant, state: CombatState) => boolean;
   /** Resolver opcional de magias do compêndio SRD 3.5 para substituição por artefato (injetado pelo servidor). */
   resolveSubstitutionSpell?: (spellId: string) => SubstitutionSpellInfo | null;
   /** Autoriza explicitamente transformações adjudicadas pelo Mestre (bloqueado para jogadores). */
@@ -2696,6 +2699,8 @@ function resolveAttack(
     attackPenalty?: number;
     iterativePenalty?: number;
     cleave?: boolean;
+    /** Suprime ataques extras concedidos por talentos/habilidades (ex.: Trespassar em Ataque Giratório, SRD 3.5). */
+    forbidExtraAttacks?: boolean;
     grabIntent?: GrappleIntent;
     damageMode?: "lethal" | "nonlethal";
   } = {},
@@ -3392,10 +3397,10 @@ function resolveAttack(
     tryPostHitPoison(state, attacker, target, attack, rng);
   }
 
-  if (!opts.aoo && !ranged && foeDown(target)) {
+  if (!opts.aoo && !opts.forbidExtraAttacks && !ranged && foeDown(target)) {
     tryCleave(state, attacker, target, attack, rng, opts.damageMode);
   }
-  if (!opts.aoo && canSpringAttack(attacker, ranged)) {
+  if (!opts.aoo && !opts.forbidExtraAttacks && canSpringAttack(attacker, ranged)) {
     attacker.springTargetId = target.id;
   }
 
@@ -3793,6 +3798,32 @@ function resolveManualOrInitialAttack(
   }
 }
 
+function sortWhirlwindTargets(
+  actor: Combatant,
+  primaryTarget: Combatant | undefined,
+  foes: Combatant[],
+): Combatant[] {
+  if (foes.length <= 1) return [...foes];
+  const primaryInList = primaryTarget && foes.some((f) => f.id === primaryTarget.id) ? primaryTarget : undefined;
+  const startYaw = primaryInList
+    ? Math.atan2(primaryInList.position.x - actor.position.x, primaryInList.position.y - actor.position.y)
+    : (((actor.facing ?? 0) * Math.PI) / 180);
+  const fullCircle = Math.PI * 2;
+  const angleDelta = (foe: Combatant): number => {
+    if (primaryInList && foe.id === primaryInList.id) return 0;
+    const dx = foe.position.x - actor.position.x;
+    const dz = foe.position.y - actor.position.y;
+    if (dx === 0 && dz === 0) return 0;
+    const targetYaw = Math.atan2(dx, dz);
+    return (((startYaw - targetYaw) % fullCircle) + fullCircle) % fullCircle;
+  };
+  return [...foes].sort((a, b) => {
+    const diff = angleDelta(a) - angleDelta(b);
+    if (Math.abs(diff) > 1e-6) return diff;
+    return a.id.localeCompare(b.id);
+  });
+}
+
 function resolveBatchOrRemainingFullAttack(
   state: CombatState,
   actor: Combatant,
@@ -3866,19 +3897,40 @@ function resolveBatchOrRemainingFullAttack(
 
   // Lote completo novo (Total)
   if (action.style === "whirlwind") {
-    const foes = state.combatants.filter(
+    const startFacing = actor.facing;
+    const eligibleFoes = state.combatants.filter(
       (enemy) =>
         enemy.team !== actor.team &&
         isTargetableEnemy(enemy) &&
         canCombatantMeleeReach(state, actor, enemy, attack.reachFeet) &&
-        (!isTacticsV2(state) || canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed),
+        combatCoverBonus(state, actor, enemy, { melee: true }) < 99 &&
+        (!isTacticsV2(state) || canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed) &&
+        (activeActionOptions?.isTargetDetectable?.(actor, enemy, state) ?? true),
     );
+    const foes = sortWhirlwindTargets(actor, target, eligibleFoes);
+    const presentationGroup: CombatPresentationGroup = {
+      id: `whirlwind:r${state.round}:t${state.turnIndex}:a${state.actionLog.length}:l${state.log.length}`,
+      kind: "whirlwind",
+      actorId: actor.id,
+      attackId: attack.id,
+      reachFeet: attack.reachFeet,
+    };
     for (const foe of foes) {
+      if (state.status !== "active" || !canAct(actor)) break;
+      const foeLogStart = state.log.length;
       resolveAttack(state, actor, foe, attack, rng, {
         skipProvoke: true,
         damageMode: action.damageMode,
+        forbidExtraAttacks: true,
       });
+      for (let i = foeLogStart; i < state.log.length; i++) {
+        const ev = state.log[i]!;
+        if (ev.targetId === foe.id && (ev.actorId === actor.id || ev.type === "down")) {
+          ev.presentationGroup = presentationGroup;
+        }
+      }
     }
+    actor.facing = startFacing;
     actor.usedFullRound = true;
     actor.usedStandard = true;
     actor.usedMove = true;
@@ -8757,14 +8809,48 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
             style: "rapid-shot",
           });
         }
-        if (!globallyGrappled && !ranged && hasFeat(actor, "whirlwind-attack")) {
-          actions.push({
-            type: "full-attack",
-            actorId: actor.id,
-            targetId: enemy.id,
-            attackId: attack.id,
-            style: "whirlwind",
-          });
+        if (
+          !globallyGrappled &&
+          !ranged &&
+          hasFeat(actor, "whirlwind-attack") &&
+          combatCoverBonus(state, actor, enemy, { melee: true }) < 99
+        ) {
+          if (attack.defaultNonlethal && attack.kind !== "touch") {
+            actions.push({
+              type: "full-attack",
+              actorId: actor.id,
+              targetId: enemy.id,
+              attackId: attack.id,
+              style: "whirlwind",
+              damageMode: "nonlethal",
+            });
+            actions.push({
+              type: "full-attack",
+              actorId: actor.id,
+              targetId: enemy.id,
+              attackId: attack.id,
+              style: "whirlwind",
+              damageMode: "lethal",
+            });
+          } else {
+            actions.push({
+              type: "full-attack",
+              actorId: actor.id,
+              targetId: enemy.id,
+              attackId: attack.id,
+              style: "whirlwind",
+            });
+            if (attack.kind !== "touch") {
+              actions.push({
+                type: "full-attack",
+                actorId: actor.id,
+                targetId: enemy.id,
+                attackId: attack.id,
+                style: "whirlwind",
+                damageMode: "nonlethal",
+              });
+            }
+          }
         }
       }
     }

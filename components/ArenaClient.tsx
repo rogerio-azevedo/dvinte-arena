@@ -321,6 +321,7 @@ export function ArenaClient({
     holdFalls,
     notifySettled,
     consumeFx,
+    applyFxImpact,
     rememberRect,
   } = useCombatPresentation({
     combat,
@@ -1107,7 +1108,7 @@ export function ArenaClient({
       spellId={effectiveSpellId}
       legal={legal}
       hint={turnHint}
-      result={phone && view.batch && view.visibleStages.length > 0 ? <DiceResultLine stages={view.visibleStages} /> : null}
+      result={phone && view.batch && view.visibleStages.length > 0 ? <DiceResultLine batch={view.batch} stages={view.visibleStages} /> : null}
       disabled={!playerTurn || animating || view.playing}
       hotkeysEnabled={!sheetId}
       phone={phone}
@@ -1225,6 +1226,7 @@ export function ArenaClient({
               }
               onAnimatingChange={setAnimating}
               onMoveStep={projectLocalDisplayVision ? handleMoveStep : undefined}
+              onFxImpact={applyFxImpact}
               onFxDone={handleFxDone}
               onDiceSettled={notifySettled}
             />

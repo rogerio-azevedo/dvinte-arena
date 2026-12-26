@@ -527,6 +527,28 @@ export function attackVisual(
   return "melee";
 }
 
+export const WHIRLWIND_CLIP_CANDIDATES = [
+  "Melee_2H_Attack_Spinning",
+  "Whirlwind_Attack",
+  "Whirlwind",
+  "Attack_Spin",
+  "Spin_Attack",
+  "Melee_2H_Attack_Spin",
+] as const;
+
+/**
+ * Seleciona um clip validado de giro/Ataque Giratório presente no rig do token.
+ * Prioriza `Melee_2H_Attack_Spinning` (giro 360° horário in-place sem translação de root);
+ * retorna null para rigs sem clip de giro, ativando o fallback procedimental 360°.
+ */
+export function resolveWhirlwindClip(availableClips: readonly string[] | undefined): string | null {
+  if (!availableClips || availableClips.length === 0) return null;
+  for (const candidate of WHIRLWIND_CLIP_CANDIDATES) {
+    if (availableClips.includes(candidate)) return candidate;
+  }
+  return null;
+}
+
 export function monsterMotionClips(miniId: string | undefined): {
   idle: string[];
   walk: string[];

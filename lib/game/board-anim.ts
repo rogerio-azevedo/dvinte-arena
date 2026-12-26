@@ -26,7 +26,11 @@ export function shouldAnimateMove(previous: LastMove | undefined, next: LastMove
 }
 
 export function attackFxPending(fx: AttackFx[], targetId: string): boolean {
-  return fx.some((entry) => entry.targetId === targetId);
+  return fx.some(
+    (entry) =>
+      entry.targetId === targetId ||
+      Boolean(entry.whirlwind?.impacts.some((impact) => impact.targetId === targetId)),
+  );
 }
 
 export function shouldHoldFalls(presenting: boolean, logLength: number, logSeen: number): boolean {
