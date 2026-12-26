@@ -9,7 +9,19 @@ import {
   dedupeCombatantsByCompanion,
   type AnimalCompanionRecord,
 } from "@/lib/rules/companions";
-import { addCondition, isOutOfFight, removeCondition, syncVitalConditions } from "@/lib/rules/conditions";
+import {
+  addCondition,
+  isOutOfFight,
+  recoverVitalsNonlethalHourly,
+  removeCondition,
+  syncVitalConditions,
+} from "@/lib/rules/conditions";
+import {
+  hasSurvivingTempHpEffect,
+  sanitizePersistedActiveEffects,
+  tickActiveEffectsGameTime,
+} from "@/lib/rules/effect-duration";
+import { syncLegacyCombatantBuffFields } from "@/lib/rules/stat-breakdowns";
 import { createRng, parseDice, restoreRng, rollD20, rollDice } from "@/lib/rules/dice";
 import { keyOf } from "@/lib/rules/grid";
 import {
@@ -181,12 +193,15 @@ export function extractHeroVitals(
             (combatant.wildShapeUsesRemaining ?? combatant.wildShapeUsesMax),
         )
       : previousVitals?.wildShapeUsesSpent;
+  const cleanEffects = sanitizePersistedActiveEffects(combatant.activeEffects);
+  const activeTempHp = Math.max(0, Math.floor(combatant.tempHp ?? 0));
   return {
     currentHp: combatant.hp,
     maxHpSnapshot: combatant.maxHp,
+    ...(activeTempHp > 0 ? { tempHp: activeTempHp } : {}),
     nonlethalDamage: Math.max(0, Math.floor(combatant.nonlethalDamage ?? 0)),
     conditions: combatant.conditions.filter((c) => PERSISTENT_OUT_OF_COMBAT_CONDITIONS.has(c)),
-    activeEffects: structuredClone(combatant.activeEffects ?? []),
+    activeEffects: cleanEffects,
     spentPreparedEntryIds: mergedSpent,
     ...(spentSpontaneousSlots ? { spentSpontaneousSlots } : {}),
     dailyClassResources,
@@ -207,19 +222,62 @@ export function extractHeroVitals(
 }
 
 /**
- * Avança o tempo de jogo narrativo fora de combate (minutos/horas pelo Mestre) sobre vitais persistidos,
- * expirando transformações temporárias sem usar relógio real de parede.
+ * Avança o tempo de jogo narrativo fora de combate (minutos/horas pelo Mestre ou descanso longo)
+ * sobre vitais persistidos, expirando transformações e buffs temporários conforme regras 3.5,
+ * sem jamais usar relógio real de parede.
  */
 export function advanceHeroVitalsGameTime(
   vitals: HeroVitals,
   elapsedSeconds: number,
   nowIso: string,
+  options?: {
+    isLongRest?: boolean;
+    clearTemporaryConditions?: boolean;
+    heroLevel?: number;
+  },
 ): HeroVitals {
-  if (!vitals.activeTransformation || elapsedSeconds <= 0) return vitals;
-  const ticked = tickTransformationGameTime(vitals.activeTransformation, elapsedSeconds);
+  const deltaSec = Math.max(0, Math.floor(elapsedSeconds));
+  const isLongRest = Boolean(options?.isLongRest);
+  const clearTemporary = Boolean(options?.clearTemporaryConditions);
+  if (deltaSec <= 0 && !isLongRest && !clearTemporary) return vitals;
+
+  let nextVitals: HeroVitals = { ...vitals };
+
+  if (nextVitals.activeTransformation && deltaSec > 0) {
+    const tickedTr = tickTransformationGameTime(nextVitals.activeTransformation, deltaSec);
+    nextVitals.activeTransformation = tickedTr.next;
+  }
+
+  const tickedEffects = tickActiveEffectsGameTime(nextVitals.activeEffects, deltaSec, {
+    isLongRest,
+    clearTemporaryConditions: clearTemporary,
+  });
+  nextVitals.activeEffects = tickedEffects.next;
+
+  if (clearTemporary) {
+    nextVitals.conditions = [];
+  } else if (tickedEffects.removedConditions.length > 0) {
+    const removedSet = new Set(tickedEffects.removedConditions);
+    nextVitals.conditions = nextVitals.conditions.filter((c) => !removedSet.has(c));
+  }
+
+  if ((nextVitals.tempHp ?? 0) > 0) {
+    const shouldClearTempHp =
+      clearTemporary ||
+      tickedEffects.tempHpEffectExpired ||
+      (isLongRest && !hasSurvivingTempHpEffect(tickedEffects.next));
+    if (shouldClearTempHp) {
+      delete nextVitals.tempHp;
+    }
+  }
+
+  if (options?.heroLevel && deltaSec >= 3600 && (nextVitals.nonlethalDamage ?? 0) > 0) {
+    const hours = Math.floor(deltaSec / 3600);
+    nextVitals = recoverVitalsNonlethalHourly(nextVitals, options.heroLevel, hours, nowIso);
+  }
+
   return {
-    ...vitals,
-    activeTransformation: ticked.next,
+    ...nextVitals,
     updatedAt: nowIso,
   };
 }
@@ -336,13 +394,16 @@ export function applyHeroVitalsToCombatant(combatant: Combatant, vitals?: HeroVi
     hydrateActiveTransformationOnCombatant(combatant, vitals.activeTransformation);
   }
   combatant.hp = Math.min(combatant.maxHp, vitals.currentHp);
+  combatant.tempHp = Math.max(0, Math.floor(vitals.tempHp ?? 0));
   combatant.nonlethalDamage = Math.max(0, Math.floor(vitals.nonlethalDamage ?? 0));
   for (const cond of vitals.conditions) {
     addCondition(combatant, cond);
   }
-  if (vitals.activeEffects?.length) {
-    combatant.activeEffects = structuredClone(vitals.activeEffects);
+  const restoredEffects = sanitizePersistedActiveEffects(vitals.activeEffects);
+  if (restoredEffects.length > 0) {
+    combatant.activeEffects = restoredEffects;
   }
+  syncLegacyCombatantBuffFields(combatant);
   if (vitals.spentPreparedEntryIds?.length && combatant.preparedEntries?.length) {
     const spentSet = new Set(vitals.spentPreparedEntryIds);
     const touchedSpellIds = new Set<string>();

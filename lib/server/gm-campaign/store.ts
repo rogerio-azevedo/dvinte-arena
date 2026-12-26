@@ -46,8 +46,11 @@ import {
   type PlayerArtifactRevelationView,
   type PlayerOwnedArtifactView,
 } from "@/lib/game/gm-campaign/artifacts";
+import { LONG_REST_SECONDS } from "@/lib/rules/effect-duration";
+import { sanitizeActiveEffectsForViewer } from "@/lib/rules/effective-sheet";
 import { evaluateEncounterDifficulty } from "@/lib/game/gm-campaign/difficulty";
 import {
+  advanceHeroVitalsGameTime,
   applyGmIntervention,
   applyHeroVitalsToCombatant,
   applyVisionCommandToState,
@@ -675,7 +678,16 @@ export async function getGmCampaignDetail(userId: string, campaignId: string) {
                 classId: h.classId,
                 level: h.level,
                 revision: h.revision,
-                vitals: h.vitals,
+                vitals:
+                  member.role === "gm"
+                    ? h.vitals
+                    : {
+                        ...h.vitals,
+                        activeEffects: sanitizeActiveEffectsForViewer(h.vitals.activeEffects, {
+                          viewerRole: "player",
+                          isOwner: m.userId === userId,
+                        }),
+                      },
                 ...(member.role === "gm" ? { build: h.build } : {}),
               }
             : null,
@@ -732,7 +744,13 @@ export async function getGmCampaignDetail(userId: string, campaignId: string) {
                 build: redactBuildForPlayer(ownHero.build, {
                   hiddenArtifactInstanceIds: hiddenOwnArtifactIds,
                 }),
-                vitals: ownHero.vitals,
+                vitals: {
+                  ...ownHero.vitals,
+                  activeEffects: sanitizeActiveEffectsForViewer(ownHero.vitals.activeEffects, {
+                    viewerRole: "player",
+                    isOwner: true,
+                  }),
+                },
                 ...(ownAlignmentExceptions.length > 0
                   ? { approvedPrestigeAlignmentExceptions: ownAlignmentExceptions }
                   : {}),
@@ -4373,6 +4391,20 @@ export async function executeGmSessionCommand(
         }
         for (const hero of heroes) {
           const fresh = initialHeroVitals(hero.build, nowIso);
+          // Avança 8h de tempo de jogo narrativo sobre efeitos ativos e transformações:
+          // - rodadas/minutos/<=8h e concentração expiram naturalmente;
+          // - buffs >8h (ex.: Vestimenta Mágica 12h ou Magia Persistente 24h) decrementam 8h;
+          // - efeitos `durationKind: "permanent"` sobrevivem ao descanso comum.
+          const afterRestTime = advanceHeroVitalsGameTime(
+            hero.vitals,
+            LONG_REST_SECONDS,
+            nowIso,
+            {
+              isLongRest: true,
+              clearTemporaryConditions: Boolean(cmd.clearConditions),
+              heroLevel: hero.build.level,
+            },
+          );
           // D&D 3.5: 1 noite de descanso recupera 1 ponto de dano de atributo por atributo danificado;
           // dreno permanente (`abilityDrain`) nunca é apagado automaticamente por descanso comum.
           let nextAbilityDamage: Partial<Record<"str" | "dex" | "con" | "int" | "wis" | "cha", number>> | undefined;
@@ -4385,11 +4417,10 @@ export async function executeGmSessionCommand(
             if (Object.keys(healed).length > 0) nextAbilityDamage = healed;
           }
           const updated = {
-            ...hero.vitals,
+            ...afterRestTime,
             ...(cmd.fullHeal
               ? { currentHp: fresh.currentHp, maxHpSnapshot: fresh.maxHpSnapshot, nonlethalDamage: 0 }
               : {}),
-            ...(cmd.clearConditions ? { conditions: [], activeEffects: [] } : {}),
             spentPreparedEntryIds: [],
             spentSpontaneousSlots: undefined,
             dailyClassResources: undefined,

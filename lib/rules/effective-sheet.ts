@@ -16,12 +16,14 @@ import {
 } from "./ability-breakdown";
 import { effectiveSaveBreakdownDetailed } from "./checks";
 import { formatDrLabel, hasCondition, isImmuneToCriticalHits, isImmuneToFlanking, isImmuneToNonlethal, isImmuneToStun } from "./conditions";
+import { isInstantaneousOrExpiredEffect, sanitizePersistedActiveEffects } from "./effect-duration";
 import { getSpell } from "./spells/catalog";
 import {
   combatantAcBreakdown,
   effectiveAttackProfileBreakdown,
   effectiveSpeedBreakdown,
   findActiveMagicCircleAgainstEvil,
+  syncLegacyCombatantBuffFields,
 } from "./stat-breakdowns";
 import {
   COMBAT_ROUND_SECONDS,
@@ -699,11 +701,14 @@ export function hydrateReadOnlyCombatantFromVitals(
     hydrateActiveTransformationOnCombatant(combatant, vitals.activeTransformation);
   }
   combatant.hp = Math.min(combatant.maxHp, vitals.currentHp);
+  combatant.tempHp = Math.max(0, Math.floor(vitals.tempHp ?? 0));
   combatant.nonlethalDamage = Math.max(0, Math.floor(vitals.nonlethalDamage ?? 0));
   combatant.conditions = [...vitals.conditions];
-  if (vitals.activeEffects?.length) {
-    combatant.activeEffects = structuredClone(vitals.activeEffects);
+  const restoredEffects = sanitizePersistedActiveEffects(vitals.activeEffects);
+  if (restoredEffects.length > 0) {
+    combatant.activeEffects = restoredEffects;
   }
+  syncLegacyCombatantBuffFields(combatant);
   if (vitals.spentPreparedEntryIds?.length && combatant.preparedEntries?.length) {
     const spentSet = new Set(vitals.spentPreparedEntryIds);
     for (const entry of combatant.preparedEntries) {
@@ -1636,8 +1641,9 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
       });
     }
 
-    // 11b. ActiveEffects explícitos
+    // 11b. ActiveEffects explícitos (ignora efeitos instantâneos ou já expirados)
     for (const eff of liveCombatant.activeEffects ?? []) {
+      if (isInstantaneousOrExpiredEffect(eff)) continue;
       for (const c of eff.conditions) conditionsCoveredByEffects.add(c);
       const related = allContributions.filter((c) => c.sourceEffectId === eff.id);
       const appliedCount = related.filter((c) => c.status === "applied").length;

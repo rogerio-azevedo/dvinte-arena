@@ -568,6 +568,8 @@ export interface ActiveTransformation {
 export interface HeroVitals {
   currentHp: number;
   maxHpSnapshot?: number;
+  /** PV temporários ativos (SRD 3.5 — sempre separados de `currentHp` e `maxHpSnapshot`). */
+  tempHp?: number;
   /** Reserva separada de dano não letal / contusão (SRD 3.5 — nunca retira PV). */
   nonlethalDamage?: number;
   conditions: Condition[];
