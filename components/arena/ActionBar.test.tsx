@@ -870,3 +870,26 @@ describe("ActionBar UX reorganization (desktop & mobile)", () => {
     expect(onAction).toHaveBeenCalledWith(withdrawAction);
   });
 });
+
+test("Metamagia Divina oferece gasto explícito e envia preparo exato", () => {
+  const actor = makeCombatant({
+    id: "cleric-meta", name: "Clérigo DMM", team: "party", position: {x: 2, y: 2},
+    abilities: {str: 14,dex: 12,con: 14,int: 10,wis: 18,cha: 18}, hp: 40, bab: 6,
+    attacks: [mace], feats: ["extend-spell","persistent-spell","divine-metamagic"],
+    spells: [{id:"bless",remaining:1}], spellcasting:"prepared", casterLevel:13, spellAbility:"wis",
+  });
+  actor.divineMetamagicFeatId = "persistent-spell";
+  actor.turnUndeadRemaining = 7;
+  actor.turnUndeadMax = 7;
+  actor.preparedEntries = [{entryId:"prep-cleric-bless",spellId:"bless",circle:1,progressionId:"cleric",domainRestricted:false,spent:false,executable:true}];
+  actor.casterProgressions = [{listId:"cleric",labelPt:"Clérigo",caster:"divine",casting:"prepared",spellAbility:"wis",casterLevel:13,effectiveTableLevel:13,maxUnlockedCircle:7,baseSlotsPerDay:[5,5,5]}];
+  const legal: CombatAction[] = [{type:"cast",actorId:actor.id,targetId:actor.id,spellId:"bless"}];
+  const onAction = vi.fn();
+  render(<ActionBar actor={actor} mode="cast" spellId={null} legal={legal}
+    hint="Escolha" disabled={false} phone onMode={()=>{}} onSpell={()=>{}} onAction={onAction} />);
+  fireEvent.click(screen.getByRole("button",{name:/Magia/i}));
+  expect(screen.getByText(/Metamagia Divina · 7\/7 expulsões/)).toBeTruthy();
+  expect(screen.getByText(/Persistir \(24h\) · 7 expulsões/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button",{name:"Clérigo DMM"}));
+  expect(onAction).toHaveBeenCalledWith({...legal[0],preparedEntryId:"prep-cleric-bless",metamagic:{featId:"persistent-spell",paidWithDmm:true}});
+});

@@ -1,5 +1,6 @@
 "use client";
 
+import { metamagicCost, validateDivineMetamagic, type DurationMetamagic } from "@/lib/rules/spells/metamagic";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatSpeed } from "@/lib/game/labels";
 import {
@@ -1713,6 +1714,41 @@ export function ActionBar({
                 </span>
               </button>
             );
+          })}
+        </div>
+      )}
+      {actor?.feats.includes("divine-metamagic") &&
+        (actor.divineMetamagicFeatId === "persistent-spell" || actor.divineMetamagicFeatId === "extend-spell") && (
+        <div className="space-y-2 border-t border-[#3a2a1c] pt-2">
+          <p className="text-xs font-semibold text-amber-300">
+            Metamagia Divina · {actor.turnUndeadRemaining ?? 0}/{actor.turnUndeadMax ?? 0} expulsões
+          </p>
+          {(actor.preparedEntries ?? []).filter(entry => !entry.spent && !entry.viaAnyspell).map(entry => {
+            const meta: DurationMetamagic = {featId: actor.divineMetamagicFeatId as DurationMetamagic["featId"], paidWithDmm: true};
+            const reason = validateDivineMetamagic(actor, entry, meta);
+            const spell = filteredSpells.find(s => s.id === entry.spellId);
+            if (!spell) return null;
+            const casts = legal.filter(act => act.type === "cast" && act.spellId === entry.spellId &&
+              (!act.preparedEntryId || act.preparedEntryId === entry.entryId) &&
+              Boolean(act.defensive) === defensiveCast);
+            return <div key={entry.entryId} className="rounded-xl bg-[#2a1f16] p-2 text-xs text-[#e6d7be]">
+              <p>{spell.name} · {meta.featId === "persistent-spell" ? "Persistir (24h)" : "Estender (×2)"}
+                {" · "}{metamagicCost(meta.featId)} expulsões</p>
+              {reason ? <p className="text-[#b9a48a]">{reason}</p> : casts.length === 0
+                ? <p className="text-[#b9a48a]">Sem alvo legal neste turno</p>
+                : <div className="mt-1 flex flex-wrap gap-1">
+                  {casts.map(act => {
+                    const label = act.targetId === actor.id ? actor.name : combatantNames?.[act.targetId ?? ""] ??
+                      targets.find(target => target.id === act.targetId)?.name;
+                    if (!label) return null;
+                    return <button key={act.targetId} disabled={disabled} type="button"
+                      className="rounded-lg border border-amber-500/40 px-2 py-2 text-amber-100"
+                      onClick={() => {onAction({...act, preparedEntryId: entry.entryId, metamagic: meta}); setDrawer(null);}}>
+                      {label}
+                    </button>;
+                  })}
+                </div>}
+            </div>;
           })}
         </div>
       )}

@@ -448,6 +448,10 @@ export function buildCampaignChapterCombat(input: {
   const partyCombatants = chosenParty.map((build, index) => {
     const override = input.partyPositionsOverride?.[build.id];
     const hero = combatantFromBuild(build, override ? { ...override.position } : spec.partySpawns[index]!);
+    // História ainda recria recursos diários a cada encontro. Não permitir DMM
+    // até a persistência canônica dos usos e efeitos entre cenas estar integrada.
+    hero.turnUndeadRemaining = undefined;
+    hero.divineMetamagicFeatId = undefined;
     hero.facing = override ? override.facing : 90;
     const vitals = input.partyVitals?.[build.id];
     if (vitals && Number.isFinite(vitals.currentHp)) {

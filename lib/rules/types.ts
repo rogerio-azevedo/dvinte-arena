@@ -588,6 +588,7 @@ export interface HeroVitals {
   spentSpontaneousSlots?: Record<string, number>;
   /** Recursos diários de classe restantes desde o último descanso longo (aditivo). */
   dailyClassResources?: {
+    turnUndeadSpent?: number;
     rageRemaining?: number;
     smiteRemaining?: number;
     layOnHands?: number;
@@ -1060,6 +1061,7 @@ export interface CombatAction {
   spellId?: string;
   /** Identificador exato da preparação (ex.: slot de domínio Anyspell) ao conjurar `cast`. */
   preparedEntryId?: string;
+  metamagic?: import("./spells/metamagic").DurationMetamagic;
   itemId?: string;
   /** ID de instância de inventário ao usar consumível com cargas (poção/pergaminho/varinha). */
   consumableInstanceId?: string;
@@ -1532,6 +1534,10 @@ export interface Combatant {
   facing?: number;
   conditions: Condition[];
   feats: string[];
+  divineMetamagicFeatId?: string;
+  turnUndeadMax?: number;
+  turnUndeadRemaining?: number;
+  turnUndeadSpent?: number;
   sneakAttackDice: number;
   spells: PreparedSpell[];
   spellSlots: SpellSlotState[];

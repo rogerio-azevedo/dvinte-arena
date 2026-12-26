@@ -177,6 +177,7 @@ export function extractHeroVitals(
 
   const dailyClassResources: NonNullable<HeroVitals["dailyClassResources"]> = {
     ...(previousVitals?.dailyClassResources ?? {}),
+    ...(combatant.turnUndeadSpent !== undefined ? {turnUndeadSpent: Math.max(0, Math.floor(combatant.turnUndeadSpent))} : {}),
     rageRemaining: Math.max(0, Math.floor(combatant.rageRemaining ?? 0)),
     smiteRemaining: Math.max(0, Math.floor(combatant.smiteRemaining ?? 0)),
     layOnHands: Math.max(0, Math.floor(combatant.layOnHands ?? 0)),
@@ -481,6 +482,10 @@ export function applyHeroVitalsToCombatant(combatant: Combatant, vitals?: HeroVi
     }
   }
   if (vitals.dailyClassResources) {
+    if (combatant.turnUndeadMax !== undefined) {
+      combatant.turnUndeadSpent = Math.max(0, Math.floor(vitals.dailyClassResources.turnUndeadSpent ?? 0));
+      combatant.turnUndeadRemaining = Math.max(0, combatant.turnUndeadMax - combatant.turnUndeadSpent);
+    }
     if (typeof vitals.dailyClassResources.rageRemaining === "number") {
       combatant.rageRemaining = Math.min(
         combatant.rageRemaining,

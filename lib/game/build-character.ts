@@ -1394,6 +1394,12 @@ export function combatantFromBuild(
     }));
     combatant.casterProgressions = casterProgressions;
   }
+  combatant.divineMetamagicFeatId = build.divineMetamagicFeatId;
+  if (summary.turnUndeadPerDay !== undefined) {
+    combatant.turnUndeadMax = summary.turnUndeadPerDay;
+    combatant.turnUndeadRemaining = summary.turnUndeadPerDay;
+    combatant.turnUndeadSpent = 0;
+  }
   combatant.alignment = build.alignment;
   if (build.deityId) combatant.deityId = build.deityId;
   combatant.saves = { ...summary.saves };

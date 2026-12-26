@@ -1,0 +1,43 @@
+# Metamagia Divina — Magia Persistente em jogo
+
+25/12/2026 22h28 · P1 · Diego/Ramza; complementar à Ficha Viva, não concorrente. Estado: gap confirmado, plano aguardando implementação.
+
+## Evidência e regra
+- `lib/data/srd/feats.ts` cadastra `extend-spell`, `persistent-spell` (+6), `divine-metamagic` e `extra-turning`, mas `effect: sheet`. `lib/game/feats.ts` valida escolha `divineMetamagicFeatId`; `build-character.ts` calcula `turnUndeadPerDay`, `turnUndeadParts`; ficha exibe total, sem saldo operacional ou resolução de DMM ao conjurar. `components/CharacterWizard.test.tsx` e `components/sheet/CharacterSheet.test.tsx` já cobrem seleção. `lib/rules/combat/engine.ts` não aplica Persistent Spell/DMM. Não confundir cadastro de talento com suporte executável.
+- Complete Arcane p.81 (Persistent Spell), Complete Divine p.80 e errata oficial (https://dtdnd.neocities.org/books/player/Complete%20Divine%20%5BErrata%5D.pdf#page=1). Confirmar livro/errata local. Magia Persistente requer Estender Magia, duração 24h, alcance pessoal ou fixo (não toque, variável, instantâneo, descarregável). Uso normal: espaço +6 círculos, preparar/lançar de acordo com a origem. DMM escolhe talento metamágico possuído, somente magia divina elegível e gasta 1 + ajuste de círculo (7 para Persistente), sem elevar o slot; ação livre vinculada à conjuração normal, sem ganhar ação de conjuração. Sem conceder talentos ou recursos grátis; não alterar Ramza real. Casos polêmicos (alcance alterado, detecção/concentração, itens, fontes extras de expulsão, Nightstick) só se comprovados; sinalizar julgamento GM, fail closed.
+
+## A — contrato do motor e recursos
+- [ ] Mapear spell metadata real range/duration/discharge/divine origin; class/domain/prepared/spontaneous; explicit capability eligibility, typed reason. Usar catálogo/errata, não inferir por texto frágil. Poder Divino e Favor Divino elegíveis se disponíveis e preparados divinos; Curar Ferimentos Leves, Força do Touro (toque) e magias arcanas rejeitados. Magia sem duração conhecida não habilita automaticamente.
+- [ ] Saldo canônico de expulsar/fascinar: max por fonte válida, remaining por ator/contexto, origem/rastreio; base 3+CHA aplicável, feats já selecionados, regras de classe/itens devidamente implementadas. Mesmo pool para expulsar e DMM, sem recarga por logout/novo turno; reset apenas descanso/dia conforme regras. Compatibilidade snapshot legado e persistência campanha-local; Arena Sandbox isolada. Não inventar múltiplos pools/itens. Se migration, aditiva/rollback em DB descartável, coordenação prévia.
+- [ ] Comando de conjuração opcional `metamagic` autenticado, valida talento e escolha, origem divina, direito/action economy, slot exato, saldo >=7, duração/alcance elegíveis. Commit atômico do gasto slot/expulsões/efeito e evento auditável; impedir duplo clique, retries concorrentes, propostas MCP adulteradas, PvP e troca de ator. Cancelamento/alvo inválido não gasta; interrupção/falha segue regra documentada. Efeito efetivo 24h (14400 rodadas se relógio de combate; ajustar relógio de exploração sem duplicar contagem), reconciliar transição descanso/tempo, dissipação, log de expiração. Não confundir com magia de duração permanente.
+- [ ] Magia Persistente tradicional só habilitar quando existe espaço real +6 e preparação válida; se o sistema não suporta preparação metamágica, documentar etapa separada, não fingir que slot normal funciona sem DMM. Outros talentos DMM não executáveis separados.
+
+## B — UX e painel Ficha Viva
+- [ ] Na seleção de magias, mostrar opção normal e `Persistir (24h) · 7 expulsões`, com saldo e efeito previsto; desabilitada com motivo quando inelegível. Conservar busca/círculo recém publicada, alvos e preview, no mobile 390 px. Não transformar todos os feitiços automaticamente. Ficha mostra saldo `restantes / total` e botão/indicador no grimório quando elegível, débito explícito no log.
+- [ ] Integrar com Ficha Viva já em execução: painel separado Buffs/Debuffs, duração restante em rodadas/min/h/24h ou permanente/condição sem tempo, fonte, tipo, tooltip e impacto efetivo. Ordenar por expiração, alertar perto de 0, estados removidos por dissipação/descanso/relógio, não depender do fim do turno para atualizar. Mostrar badge Persistida (DMM) e valor inicial/restante. A ficha base intacta, uso dos mesmos cálculos.
+
+## C — teste, integração e release
+- [ ] Fixtures sintéticas (clérigo 13 com três talentos e saldo 14+, fixture sem escolher DMM Persistente, arcana, companheiro, PvP). Dois buffs custam 14, terceiro rejeitado; saldo 6 rejeita sem gasto; sem espaço rejeita; dispel remove mas não reembolsa; 24h expira, tempo pausa/reconexão preserva saldo e duração; descanso recarrega tentativas mas não apaga duração válida automaticamente. Força/PV/CA/ataques coincidem com motor. Arena treinamento não persiste para campanha ou conta. Projeção de jogador não revela buffs ocultos. Testes de race/idempotência e autorização.
+- [ ] Arena Local, coop/PvP, Mesa GM, História onde aplicável real, 390px/desktop, QA com personagem de teste sem interferir na sessão real. Typegen/tsc/lint/full Vitest/build; release serial após voo e Ficha Viva (ou integrar Ficha Viva se ambos gates completos). Rebase, preservar busca de magias e cura/voo, nenhum dado real alterado. Vercel Ready + smoke, atualizar docs e pedir teste Diego. Não relaxar regras de criação nem declarar concluído só pelo catálogo.
+
+## D — extensão aprovada: Estender Magia (22h33)
+- [ ] Generalizar o contrato metamágico de A/B, sem duplicar resolução: `extend-spell` dobra a duração de magia elegível, ajuste +1 círculo, exclui duração instantânea, permanente ou concentração; respeitar origem e preparação/conjuração espontânea (ação conforme regra), duração variável após cálculo canônico. Toque pode ser estendido (ao contrário de Persistente). A opção normal consome o espaço real +1 e o preparo correspondente; a variante Metamagia Divina (Estender Magia), somente se este for o talento escolhido e a magia for divina, usa espaço normal + 2 tentativas de expulsão. Não permitir DMM Estender apenas porque a escolha é DMM Persistente; múltiplas escolhas do talento só se o catálogo/validação suportar repetição conforme regra, sem concedê-las à ficha real.
+- [ ] UI: Normal / Estender (mostra duração x2 e slot +1) / Persistir quando elegível; quando DMM Estender selecionada, mostrar custo 2 e saldo. Painel exibe duração real restante e badge Estendida. Exemplo: 13 rodadas -> 26; Força do Touro 13 min -> 26 min, instantânea e permanente bloqueadas. Não empilhar automaticamente Estender+Persistir (24h/48h é interação que exige regra/adjudicação explícita); sem dupla aplicação/consumo, preservar demais metamagias e busca de magias.
+- [ ] Regressões: talento ausente, opção DMM de outro tipo, saldo 1, slot +1 indisponível, toque válido, duração concentração/instantânea/permanente inválida, expiração/reconexão/descanso corretos e igualdade com Ficha Viva; tests, lint/type/build e release serial conforme C. Ficha real do Ramza intacta.
+
+## Nightstick (23h01)
+Item solicitado pelo Diego: Libris Mortis p.78, 7.500 PO, +4 tentativas/dia para portador que já tem habilidade. Cadastro e capacidade de ficha em implementação separada `nightstick-catalogo.md`. No pool de DMM usar capacidade canônica, sem duplicar +4, reconciliar compra/venda/transferência e saldo (não recarregar por troca de bastão), contar uma cópia por padrão salvo política expressa do Mestre; nenhum novo pool por item automaticamente. Testar DMM com e sem bastão, venda após gasto, reconexão e duas cópias. Não comprar para Ramza real sem pedido.
+
+## Checkpoint A/B — Metamagia Divina em combate (26/12)
+Implementação inicial em branch própria: saldo gasto persistido em HeroVitals; escolher
+um preparo divino legal e o talento explicitamente vinculado; somente buffs executados
+e homologados por duração, Persistent apenas alcance fixo/pessoal curado. DMM Persistente
+14.400 rodadas/7 usos e DMM Estender x2/2 usos, sem slot extra, com registro e gasto
+inclusive na falha de concentração. ActionBar lista alvos legais e motivos de bloqueio.
+A ficha viva e grimório leem saldo. Não altera builds reais nem produção.
+Pendências: preparo metamágico convencional (+1/+6) requer metadados por ocorrência do
+Grimório V2 (preparar em círculo maior por si só não autoriza conjuração metamágica);
+espontâneos, pré-buff fora de combate, pool de expulsão operacional compartilhado
+(a ação de expulsar ainda não existe), Poder/Favor Divino não executáveis atualmente,
+mais efeitos curados, integração do relógio e persistência completa em História (DMM
+aqui bloqueada para não recarregar a cada encontro), QA real multiusuário/DB.
