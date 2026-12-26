@@ -251,12 +251,12 @@ export function CompendiumProvider({ children }: { children: ReactNode }) {
             role="dialog"
             aria-modal="true"
             aria-label="Painel do Compêndio SRD 3.5"
-            className="panel-fade flex h-full w-full max-w-xl flex-col border-l border-[#4a3522] bg-[#18110c] shadow-2xl"
+            className="panel-fade flex h-dvh w-full min-w-0 max-w-2xl flex-col border-l border-[#4a3522] bg-[#18110c] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Drawer Header */}
-            <div className="flex items-center justify-between gap-2 border-b border-[#3a2a1c] bg-[#140f0c] px-4 py-3">
-              <div className="flex items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#3a2a1c] bg-[#140f0c] px-4 py-3">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
                 {mode === "entry" && history.length > 1 && (
                   <button
                     type="button"
@@ -266,26 +266,26 @@ export function CompendiumProvider({ children }: { children: ReactNode }) {
                     ← Voltar
                   </button>
                 )}
-                <span className="text-sm font-semibold text-[#d4a054]">Compêndio SRD 3.5</span>
+                <span className="text-base font-semibold text-[#f0c36a]">Compêndio SRD 3.5</span>
                 {character && (
-                  <span className="rounded-full border border-[#4a3522] bg-[#221812] px-2 py-0.5 text-[10px] text-[#f0c36a]">
+                  <span className="rounded-full border border-[#4a3522] bg-[#221812] px-2 py-0.5 text-xs text-[#f0c36a]">
                     {character.name} · Nv {character.level}
                   </span>
                 )}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setMode((m) => (m === "search" && currentTarget ? "entry" : "search"))}
-                  className="rounded-full border border-[#3a2a1c] px-2.5 py-1 text-xs text-[#b9a48a] hover:border-[#d4a054] hover:text-[#f3e6d0]"
+                  className="rounded-full border border-[#3a2a1c] px-2.5 py-1 text-xs text-[#d0bea5] hover:border-[#d4a054] hover:text-[#f3e6d0]"
                 >
                   {mode === "search" && currentTarget ? "Ver verbete" : "Buscar"}
                 </button>
                 <Link
                   href="/compendio"
                   onClick={close}
-                  className="rounded-full border border-[#3a2a1c] px-2.5 py-1 text-xs text-[#b9a48a] hover:border-[#d4a054] hover:text-[#f3e6d0]"
+                  className="rounded-full border border-[#3a2a1c] px-2.5 py-1 text-xs text-[#d0bea5] hover:border-[#d4a054] hover:text-[#f3e6d0]"
                 >
                   Página ↗
                 </Link>
@@ -301,10 +301,10 @@ export function CompendiumProvider({ children }: { children: ReactNode }) {
             </div>
 
             {/* Drawer Body */}
-            <div className="flex-1 overflow-y-auto p-4">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5">
               {mode === "search" ? (
                 <div className="grid gap-3">
-                  <div className="flex gap-2">
+                  <div className="flex flex-col gap-2 sm:flex-row">
                     <input
                       type="search"
                       autoFocus
@@ -312,7 +312,7 @@ export function CompendiumProvider({ children }: { children: ReactNode }) {
                       placeholder="Buscar magia, condição, regra, talento, item ou monstro..."
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      className="flex-1 rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-sm text-[#f3e6d0] placeholder:text-[#7a6855] focus:border-[#d4a054] focus:outline-none"
+                      className="min-w-0 flex-1 rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-sm text-[#f3e6d0] placeholder:text-[#b5a38c] focus:border-[#d4a054] focus:outline-none"
                     />
                     <select
                       aria-label="Filtrar tipo no painel"
@@ -320,7 +320,7 @@ export function CompendiumProvider({ children }: { children: ReactNode }) {
                       onChange={(e) =>
                         setSearchKind((e.target.value || undefined) as CompendiumKind | undefined)
                       }
-                      className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-2 text-xs text-[#f3e6d0]"
+                      className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-2 text-sm text-[#f3e6d0]"
                     >
                       <option value="">Todos</option>
                       {(Object.keys(KIND_LABEL_PT) as CompendiumKind[]).map((k) => (
@@ -333,7 +333,7 @@ export function CompendiumProvider({ children }: { children: ReactNode }) {
 
                   {!debouncedQuery.trim() && favorites.length > 0 && (
                     <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#d4a054]">
+                      <p className="text-[13px] font-semibold uppercase tracking-wider text-[#d4a054]">
                         ★ Favoritos
                       </p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -353,7 +353,7 @@ export function CompendiumProvider({ children }: { children: ReactNode }) {
 
                   {!debouncedQuery.trim() && recents.length > 0 && (
                     <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#9b866e]">
+                      <p className="text-[13px] font-semibold uppercase tracking-wider text-[#c5b39a]">
                         Recentes
                       </p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -362,7 +362,7 @@ export function CompendiumProvider({ children }: { children: ReactNode }) {
                             key={ref.id}
                             type="button"
                             onClick={() => openEntry(ref.id, { kind: ref.kind })}
-                            className="rounded-full border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1 text-xs text-[#b9a48a] hover:border-[#d4a054] hover:text-[#f3e6d0]"
+                            className="rounded-full border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1 text-xs text-[#d0bea5] hover:border-[#d4a054] hover:text-[#f3e6d0]"
                           >
                             {ref.namePt}
                           </button>
@@ -372,7 +372,7 @@ export function CompendiumProvider({ children }: { children: ReactNode }) {
                   )}
 
                   {loadingSearch && (
-                    <p className="py-6 text-center text-xs text-[#9b866e]">Buscando...</p>
+                    <p className="py-6 text-center text-xs text-[#c5b39a]">Buscando...</p>
                   )}
                   {searchState.error && (
                     <p className="rounded-xl border border-red-800/60 bg-red-950/30 p-3 text-xs text-red-200">
@@ -381,7 +381,7 @@ export function CompendiumProvider({ children }: { children: ReactNode }) {
                   )}
                   {!loadingSearch && searchState.items.length > 0 && (
                     <>
-                      <p className="text-[11px] text-[#9b866e]">
+                      <p className="text-[13px] text-[#c5b39a]">
                         {searchState.total.toLocaleString("pt-BR")} resultado
                         {searchState.total === 1 ? "" : "s"}
                       </p>
@@ -394,20 +394,20 @@ export function CompendiumProvider({ children }: { children: ReactNode }) {
                               className="w-full rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2.5 text-left hover:border-[#d4a054]"
                             >
                               <div className="flex items-center justify-between gap-2">
-                                <span className="truncate text-sm font-medium text-[#f3e6d0]">
+                                <span className="min-w-0 break-words text-sm font-medium text-[#f3e6d0]">
                                   {item.namePt}
                                 </span>
                                 <span
-                                  className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] ${SUPPORT_BADGE_STYLE[item.support]}`}
+                                  className={`shrink-0 rounded-full border px-2 py-0.5 text-xs ${SUPPORT_BADGE_STYLE[item.support]}`}
                                 >
                                   {SUPPORT_LEVEL_PT[item.support]?.label ?? item.support}
                                 </span>
                               </div>
-                              <div className="mt-0.5 text-[11px] text-[#9b866e]">
+                              <div className="mt-0.5 text-[13px] text-[#c5b39a]">
                                 {KIND_LABEL_PT[item.kind]}
                                 {item.priceCp !== null ? ` · ${formatPriceCpPt(item.priceCp)}` : ""}
                               </div>
-                              <p className="mt-1 line-clamp-2 text-xs text-[#b9a48a]">
+                              <p className="mt-1 line-clamp-2 text-sm leading-[1.5] text-[#d0bea5]">
                                 {item.summaryPt}
                               </p>
                             </button>
@@ -420,7 +420,7 @@ export function CompendiumProvider({ children }: { children: ReactNode }) {
               ) : (
                 <>
                   {loadingEntry && (
-                    <p className="py-10 text-center text-sm text-[#9b866e]">Carregando verbete...</p>
+                    <p className="py-10 text-center text-sm text-[#c5b39a]">Carregando verbete...</p>
                   )}
                   {!loadingEntry && resolvedEntryError && (
                     <div className="rounded-xl border border-red-800/60 bg-red-950/30 p-4 text-sm text-red-200">

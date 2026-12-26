@@ -75,16 +75,16 @@ export function CombatLog({
       defaultX={9999}
       defaultY={16}
       resizable={{
-        defaultW: 320,
-        defaultH: 340,
-        minW: 240,
-        maxW: 560,
+        defaultW: 400,
+        defaultH: 380,
+        minW: 280,
+        maxW: 640,
         minH: 160,
         maxH: 620,
       }}
       onRect={onRect}
     >
-      <CombatLogBody combat={combat} builds={builds} listClassName="min-h-0 flex-1 overflow-auto pr-1" />
+      <CombatLogBody combat={combat} builds={builds} listClassName="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-2" />
     </FloatingPanel>
   );
 }
@@ -107,32 +107,34 @@ export function CombatLogBody({
 
   return (
     <>
-      <div className="mb-2 flex shrink-0 gap-1">
+      <div className="mb-3 flex shrink-0 flex-wrap gap-2 text-sm leading-[1.5]">
         <button
           type="button"
-          className={`rounded px-2 py-1 text-xs ${tab === "log" ? "bg-[#c45c26]" : "bg-[#3a2a1c]"}`}
+          className={`rounded-lg px-3 py-1.5 text-sm font-medium ${tab === "log" ? "bg-[#975023] text-white" : "bg-[#3a2a1c] text-[#e8d9be]"}`}
+          aria-pressed={tab === "log"}
           onClick={() => setTab("log")}
         >
           Registro
         </button>
         <button
           type="button"
-          className={`rounded px-2 py-1 text-xs ${tab === "party" ? "bg-[#c45c26]" : "bg-[#3a2a1c]"}`}
+          className={`rounded-lg px-3 py-1.5 text-sm font-medium ${tab === "party" ? "bg-[#975023] text-white" : "bg-[#3a2a1c] text-[#e8d9be]"}`}
+          aria-pressed={tab === "party"}
           onClick={() => setTab("party")}
         >
           Grupo
         </button>
       </div>
       {tab === "party" ? (
-        <ul className="min-h-0 flex-1 space-y-1 overflow-auto text-sm text-[#b9a48a]">
+        <ul className="min-h-0 flex-1 space-y-2 overflow-auto text-sm leading-[1.5] text-[#e8d9be] sm:text-[15px]">
           {builds.map((build) => (
-            <li key={build.id} className="truncate">
+            <li key={build.id} className="break-words">
               {build.name} nv{build.level} · {build.xp} XP
             </li>
           ))}
         </ul>
       ) : (
-        <ol className={`space-y-1 break-words text-xs text-[#b9a48a] ${listClassName}`}>
+        <ol className={`min-w-0 space-y-2 break-words text-sm leading-[1.5] text-[#e8d9be] sm:text-[15px] ${listClassName}`}>
           {visibleLog(combat.log).map((entry, index) => {
             const tag = entryTag(entry);
             return (
@@ -140,25 +142,25 @@ export function CombatLogBody({
                 key={`${entry.type}-${index}`}
                 className={
                   entry.type === "turn" || entry.type === "round"
-                    ? "border-t border-[#d4a054]/20 pt-1 font-semibold text-[#d4a054]"
+                    ? "border-t border-[#d4a054]/30 pt-2 font-semibold text-[#f0c36a]"
                     : entry.type === "hit" || entry.type === "crit"
                       ? "text-[#f0c36a]"
                       : entry.type === "damage" || entry.type === "down"
-                        ? "text-[#e08a7a]"
+                        ? "text-[#ffb6a6]"
                         : entry.type === "heal"
                           ? "text-emerald-300"
                           : undefined
                 }
               >
                 {tag && (
-                  <span className={`mr-1 rounded px-1 text-[10px] ${TAG_CLASS[tag] ?? "bg-[#3a2a1c]"}`}>
+                  <span className={`mr-1 inline-block rounded px-1.5 py-0.5 text-xs font-medium leading-[1.4] ${TAG_CLASS[tag] ?? "bg-[#3a2a1c]"}`}>
                     {tag}
                   </span>
                 )}
                 {diceChips(entry).map((chip, chipIndex) => (
                   <span
                     key={`${chip}-${chipIndex}`}
-                    className="mr-1 rounded bg-[#3a2a1c] px-1 text-[10px] text-[#f0c36a]"
+                    className="mr-1 inline-block rounded bg-[#3a2a1c] px-1.5 py-0.5 text-xs font-medium leading-[1.4] text-[#f9d98e]"
                   >
                     [{chip}]
                   </span>

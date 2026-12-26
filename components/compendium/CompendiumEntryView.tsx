@@ -75,7 +75,7 @@ const MonsterTokenPreview = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-72 items-center justify-center rounded-2xl border border-[#3a2a1c] bg-[#140f0c] text-xs text-[#b9a48a]">
+      <div className="flex h-72 items-center justify-center rounded-2xl border border-[#3a2a1c] bg-[#140f0c] text-sm text-[#d0bea5]">
         Carregando visualizador 3D...
       </div>
     ),
@@ -119,7 +119,7 @@ function formatBonusLine(bonus: TypedBonus): string {
 function StatTile({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2">
-      <div className="text-[11px] uppercase tracking-wider text-[#9b866e]">{label}</div>
+      <div className="text-[13px] uppercase tracking-wider text-[#c5b39a]">{label}</div>
       <div className="mt-0.5 text-sm font-medium text-[#f3e6d0]">{value}</div>
     </div>
   );
@@ -129,14 +129,14 @@ function BonusesSection({ bonuses }: { bonuses: readonly TypedBonus[] }) {
   if (bonuses.length === 0) return null;
   return (
     <div>
-      <h4 className="text-xs font-semibold uppercase tracking-wider text-[#d4a054]">
+      <h4 className="text-sm font-semibold uppercase tracking-wider text-[#d4a054]">
         Bônus Mecânicos Tipados
       </h4>
       <ul className="mt-1.5 flex flex-wrap gap-1.5">
         {bonuses.map((b, i) => (
           <li
             key={`${b.target}-${b.bonusType}-${i}`}
-            className="rounded-lg border border-emerald-800/60 bg-emerald-950/40 px-2.5 py-1 text-xs text-emerald-200"
+            className="rounded-lg border border-emerald-800/60 bg-emerald-950/40 px-2.5 py-1 text-sm text-emerald-200"
           >
             {formatBonusLine(b)}
           </li>
@@ -169,14 +169,14 @@ function SpellDetails({
   return (
     <div className="grid gap-4">
       {calc && (
-        <div className="rounded-xl border border-[#a67c37]/60 bg-[#2a1d12] p-3 text-xs">
+        <div className="rounded-xl border border-[#a67c37]/60 bg-[#2a1d12] p-3 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-[#f0c36a]">
               Cálculo para {calc.characterName} (NC {calc.casterLevel})
             </span>
             {calc.circleOnList !== null ? (
               <span
-                className={`rounded-full px-2 py-0.5 text-[11px] ${
+                className={`rounded-full px-2 py-0.5 text-[13px] ${
                   calc.canCastAtLevel
                     ? "bg-emerald-950/80 text-emerald-200"
                     : "bg-amber-950/80 text-amber-200"
@@ -186,7 +186,7 @@ function SpellDetails({
                 {calc.canCastAtLevel === false ? " (nível ainda insuficiente)" : ""}
               </span>
             ) : (
-              <span className="rounded-full bg-[#3a2a1c] px-2 py-0.5 text-[11px] text-[#b9a48a]">
+              <span className="rounded-full bg-[#3a2a1c] px-2 py-0.5 text-[13px] text-[#d0bea5]">
                 Fora da lista da classe atual
               </span>
             )}
@@ -194,16 +194,16 @@ function SpellDetails({
           <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
             {calc.dc !== null && (
               <div>
-                <span className="text-[#b9a48a]">CD de resistência: </span>
+                <span className="text-[#d0bea5]">CD de resistência: </span>
                 <strong className="text-[#f3e6d0]">{calc.dc}</strong>
                 {calc.dcFormula && (
-                  <span className="block text-[11px] text-[#9b866e]">{calc.dcFormula}</span>
+                  <span className="block text-[13px] text-[#c5b39a]">{calc.dcFormula}</span>
                 )}
               </div>
             )}
             {calc.scaledRangeLabel && (
               <div>
-                <span className="text-[#b9a48a]">Alcance calculado: </span>
+                <span className="text-[#d0bea5]">Alcance calculado: </span>
                 <strong className="text-[#f3e6d0]">{calc.scaledRangeLabel}</strong>
               </div>
             )}
@@ -211,7 +211,7 @@ function SpellDetails({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+      <div className="flex flex-wrap items-center gap-1.5 text-sm">
         <span className="rounded-lg border border-[#4a3522] bg-[#221812] px-2.5 py-1 font-medium text-[#f0c36a]">
           {schoolLabel}
           {entry.subschool ? ` (${entry.subschool})` : ""}
@@ -219,7 +219,7 @@ function SpellDetails({
         {descriptors.map((desc) => (
           <span
             key={desc}
-            className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1 text-[#b9a48a]"
+            className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1 text-[#d0bea5]"
           >
             [{desc}]
           </span>
@@ -227,14 +227,14 @@ function SpellDetails({
       </div>
 
       <div>
-        <h4 className="text-xs font-semibold uppercase tracking-wider text-[#d4a054]">
+        <h4 className="text-sm font-semibold uppercase tracking-wider text-[#d4a054]">
           Círculo por Classe / Domínio
         </h4>
         <div className="mt-1.5 flex flex-wrap gap-1.5">
           {lists.map(([listKey, lvl]) => (
             <span
               key={listKey}
-              className="rounded-full border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-0.5 text-xs text-[#f3e6d0]"
+              className="rounded-full border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-0.5 text-sm text-[#f3e6d0]"
             >
               {formatSpellListPt(listKey)} <strong className="text-[#d4a054]">{lvl}º</strong>
             </span>
@@ -259,7 +259,7 @@ function SpellDetails({
       </div>
 
       {entry.components.materialTextPt && (
-        <p className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-xs text-[#b9a48a]">
+        <p className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-sm text-[#d0bea5]">
           <strong className="text-[#d4a054]">Componente material/foco:</strong>{" "}
           {entry.components.materialTextPt}
         </p>
@@ -321,7 +321,7 @@ function WeaponDetails({ entry }: { entry: WeaponEntry }) {
           {props.map((p) => (
             <span
               key={p}
-              className="rounded-full border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-0.5 text-xs text-[#d4a054]"
+              className="rounded-full border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-0.5 text-sm text-[#d4a054]"
             >
               {p}
             </span>
@@ -390,7 +390,7 @@ function GoodsDetails({ entry }: { entry: GoodsEntry }) {
         />
         {entry.uses !== undefined && <StatTile label="Usos" value={String(entry.uses)} />}
       </div>
-      {entry.priceNotePt && <p className="text-xs text-[#b9a48a]">Nota de preço: {entry.priceNotePt}</p>}
+      {entry.priceNotePt && <p className="text-sm text-[#d0bea5]">Nota de preço: {entry.priceNotePt}</p>}
       <BonusesSection bonuses={entry.bonuses} />
     </div>
   );
@@ -406,13 +406,13 @@ function MaterialDetails({ entry }: { entry: SpecialMaterialEntry }) {
       </div>
       {entry.costModifiersPt.length > 0 && (
         <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3">
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-[#d4a054]">
+          <h4 className="text-sm font-semibold uppercase tracking-wider text-[#d4a054]">
             Modificadores de Custo
           </h4>
-          <dl className="mt-2 grid gap-1.5 text-xs">
+          <dl className="mt-2 grid gap-1.5 text-sm">
             {entry.costModifiersPt.map((row, idx) => (
               <div key={idx} className="flex justify-between gap-3 border-b border-[#2a1f16] pb-1 last:border-0">
-                <dt className="text-[#b9a48a]">{row.targetPt}</dt>
+                <dt className="text-[#d0bea5]">{row.targetPt}</dt>
                 <dd className="font-medium text-[#f3e6d0]">{row.modifierPt}</dd>
               </div>
             ))}
@@ -474,13 +474,13 @@ function MagicItemDetails({ entry }: { entry: MagicItemEntry }) {
         )}
       </div>
       {price.unpriced && (
-        <p className="rounded-xl border border-amber-800/60 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">
+        <p className="rounded-xl border border-amber-800/60 bg-amber-950/30 px-3 py-2 text-sm text-amber-200">
           Item fora de comercialização padrão — disponibilidade e arbitragem definidas pelo mestre.
         </p>
       )}
       <BonusesSection bonuses={entry.bonuses} />
       {(entry.prerequisites.feats.length > 0 || entry.prerequisites.spells.length > 0) && (
-        <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-xs text-[#b9a48a]">
+        <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-sm text-[#d0bea5]">
           <strong className="text-[#d4a054]">Pré-requisitos de criação:</strong>{" "}
           {[...entry.prerequisites.feats, ...entry.prerequisites.spells].join(", ")}
         </div>
@@ -511,7 +511,7 @@ function PotionDetails({ entry }: { entry: PotionEntry }) {
 function FeatDetails({ entry }: { entry: FeatEntry }) {
   return (
     <div className="grid gap-3">
-      <div className="flex flex-wrap gap-1.5 text-xs">
+      <div className="flex flex-wrap gap-1.5 text-sm">
         <span className="rounded-full border border-[#4a3522] bg-[#221812] px-2.5 py-0.5 text-[#f0c36a]">
           {formatCategoryPt(entry.featType)}
         </span>
@@ -527,22 +527,22 @@ function FeatDetails({ entry }: { entry: FeatEntry }) {
         )}
       </div>
       {(entry.prerequisitesTextPt || entry.prerequisitesTextEn) && (
-        <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-xs">
+        <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-sm">
           <span className="font-semibold text-[#d4a054]">Pré-requisitos: </span>
           <span className="text-[#f3e6d0]">{entry.prerequisitesTextPt ?? entry.prerequisitesTextEn}</span>
         </div>
       )}
-      <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2.5 text-xs leading-5 text-[#f3e6d0]">
+      <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2.5 text-sm leading-5 text-[#f3e6d0]">
         <div className="font-semibold text-[#d4a054]">Benefício</div>
         <p className="mt-1">{entry.benefitPt}</p>
       </div>
       {entry.normalPt && (
-        <p className="text-xs text-[#b9a48a]">
+        <p className="text-sm text-[#d0bea5]">
           <strong className="text-[#d4a054]">Normal:</strong> {entry.normalPt}
         </p>
       )}
       {entry.specialPt && (
-        <p className="text-xs text-[#b9a48a]">
+        <p className="text-sm text-[#d0bea5]">
           <strong className="text-[#d4a054]">Especial:</strong> {entry.specialPt}
         </p>
       )}
@@ -569,9 +569,9 @@ function SkillDetails({ entry }: { entry: SkillEntry }) {
         {entry.hasSubskills && <StatTile label="Subperícias" value="Sim (especialidade)" />}
       </div>
       {entry.synergiesPt.length > 0 && (
-        <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs">
+        <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-sm">
           <h4 className="font-semibold uppercase tracking-wider text-[#d4a054]">Sinergias</h4>
-          <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[#b9a48a]">
+          <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[#d0bea5]">
             {entry.synergiesPt.map((syn, i) => (
               <li key={i}>{syn}</li>
             ))}
@@ -603,7 +603,7 @@ function ClassDetails({ entry }: { entry: ClassEntry }) {
         />
         <StatTile label="Ouro Inicial Médio" value={`${entry.startingGoldGp} PO`} />
       </div>
-      <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs text-[#b9a48a]">
+      <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-sm text-[#d0bea5]">
         <div>
           <strong className="text-[#d4a054]">Tendência:</strong> {entry.alignmentRulePt}
         </div>
@@ -616,21 +616,21 @@ function ClassDetails({ entry }: { entry: ClassEntry }) {
         </div>
       </div>
       {entry.classSkills.length > 0 && (
-        <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs text-[#b9a48a]">
+        <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-sm text-[#d0bea5]">
           <strong className="text-[#d4a054]">Perícias de Classe ({entry.classSkills.length}):</strong>{" "}
           {entry.classSkills.map(getSkillLabel).join(", ")}
         </div>
       )}
 
       {entry.featuresByLevel.length > 0 && (
-        <details className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs" open>
+        <details className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-sm" open>
           <summary className="cursor-pointer font-semibold uppercase tracking-wider text-[#d4a054]">
             Progressão de Habilidades (Níveis 1–20)
           </summary>
           <div className="mt-2 max-h-60 overflow-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-[#3a2a1c] text-[#9b866e]">
+                <tr className="border-b border-[#3a2a1c] text-[#c5b39a]">
                   <th className="py-1 pr-3">Nível</th>
                   <th className="py-1">Especial</th>
                 </tr>
@@ -669,7 +669,7 @@ function PrestigeClassDetails({ entry }: { entry: PrestigeClassEntry }) {
         />
       </div>
 
-      <div className="rounded-xl border border-[#a67c37]/60 bg-[#241911] p-3 text-xs">
+      <div className="rounded-xl border border-[#a67c37]/60 bg-[#241911] p-3 text-sm">
         <h4 className="font-semibold uppercase tracking-wider text-[#f0c36a]">
           Pré-requisitos da Classe de Prestígio
         </h4>
@@ -707,7 +707,7 @@ function PrestigeClassDetails({ entry }: { entry: PrestigeClassEntry }) {
             </li>
           )}
           {entry.requirements.otherPt.map((req, i) => (
-            <li key={i} className="text-[#b9a48a]">
+            <li key={i} className="text-[#d0bea5]">
               • {req}
             </li>
           ))}
@@ -715,21 +715,21 @@ function PrestigeClassDetails({ entry }: { entry: PrestigeClassEntry }) {
       </div>
 
       {entry.classSkills.length > 0 && (
-        <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs text-[#b9a48a]">
+        <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-sm text-[#d0bea5]">
           <strong className="text-[#d4a054]">Perícias de Classe ({entry.classSkills.length}):</strong>{" "}
           {entry.classSkills.map(getSkillLabel).join(", ")}
         </div>
       )}
 
       {entry.featuresByLevel.length > 0 && (
-        <details className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs" open>
+        <details className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-sm" open>
           <summary className="cursor-pointer font-semibold uppercase tracking-wider text-[#d4a054]">
             Progressão ({entry.maxLevels} níveis)
           </summary>
           <div className="mt-2 max-h-56 overflow-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-[#3a2a1c] text-[#9b866e]">
+                <tr className="border-b border-[#3a2a1c] text-[#c5b39a]">
                   <th className="py-1 pr-3">Nível</th>
                   <th className="py-1">Especial</th>
                 </tr>
@@ -765,7 +765,7 @@ function RaceDetails({ entry }: { entry: RaceEntry }) {
         <StatTile label="Idiomas Iniciais" value={entry.automaticLanguagesPt.join(", ")} />
       </div>
       {entry.traitsPt.length > 0 && (
-        <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs">
+        <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-sm">
           <h4 className="font-semibold uppercase tracking-wider text-[#d4a054]">Traços Raciais</h4>
           <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[#f3e6d0]">
             {entry.traitsPt.map((trait, i) => (
@@ -782,11 +782,11 @@ function ConditionDetails({ entry }: { entry: ConditionEntry }) {
   return (
     <div className="grid gap-3">
       {entry.mechanicalEffectsPt.length > 0 && (
-        <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs">
-          <h4 className="font-semibold uppercase tracking-wider text-[#d4a054]">
+        <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3.5 text-sm leading-[1.55] sm:text-base">
+          <h4 className="text-[13px] font-semibold uppercase tracking-wider text-[#f0c36a]">
             Efeitos Mecânicos
           </h4>
-          <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[#f3e6d0]">
+          <ul className="mt-2 list-disc space-y-1.5 pl-5 text-[#f3e6d0]">
             {entry.mechanicalEffectsPt.map((eff, i) => (
               <li key={i}>{eff}</li>
             ))}
@@ -801,15 +801,15 @@ function RuleDetails({ entry }: { entry: RuleEntry }) {
   return (
     <div className="grid gap-3">
       {entry.formulaPt && (
-        <div className="rounded-xl border border-[#a67c37]/60 bg-[#2a1d12] p-3 text-xs">
+        <div className="rounded-xl border border-[#a67c37]/60 bg-[#2a1d12] p-3 text-sm">
           <div className="font-semibold uppercase tracking-wider text-[#f0c36a]">Fórmula SRD 3.5</div>
           <p className="mt-1 font-mono text-sm text-[#f3e6d0]">{entry.formulaPt}</p>
         </div>
       )}
       {entry.examplePt && (
-        <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs">
+        <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-sm">
           <div className="font-semibold uppercase tracking-wider text-[#d4a054]">Exemplo Prático</div>
-          <p className="mt-1 text-[#b9a48a]">{entry.examplePt}</p>
+          <p className="mt-1 text-[#d0bea5]">{entry.examplePt}</p>
         </div>
       )}
     </div>
@@ -888,19 +888,19 @@ function MonsterDetails({
               tabIndex={selected ? 0 : -1}
               onClick={() => onSelectView(sub.id)}
               onKeyDown={(e) => handleTabKeyDown(e, index)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054] ${
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054] ${
                 selected
                   ? "border-[#c45c26] bg-[#361f14] text-[#f7dca8]"
-                  : "border-[#3a2a1c] bg-[#140f0c] text-[#b9a48a] hover:border-[#6a4c2e] hover:text-[#f3e6d0]"
+                  : "border-[#3a2a1c] bg-[#140f0c] text-[#d0bea5] hover:border-[#6a4c2e] hover:text-[#f3e6d0]"
               }`}
             >
               <span>{sub.label}</span>
               {sub.id === "token" && (
                 <span
-                  className={`rounded-full px-1.5 py-0 text-[10px] ${
+                  className={`rounded-full px-1.5 py-0 text-sm ${
                     tokenStatus === "unique"
                       ? "bg-[#5a3d1a] text-[#f5cf82]"
-                      : "bg-[#261c14] text-[#9b866e]"
+                      : "bg-[#261c14] text-[#c5b39a]"
                   }`}
                 >
                   {tokenStatus === "unique"
@@ -911,7 +911,7 @@ function MonsterDetails({
                 </span>
               )}
               {sub.id === "abilities" && abilityBadges.length > 0 && (
-                <span className="rounded-full bg-[#261c14] px-1.5 py-0 text-[10px] text-[#cbb69a]">
+                <span className="rounded-full bg-[#261c14] px-1.5 py-0 text-sm text-[#cbb69a]">
                   {abilityBadges.length}
                 </span>
               )}
@@ -929,7 +929,7 @@ function MonsterDetails({
           className="grid gap-3.5"
         >
           {/* Faixa de ação rápida: abre sub-aba 3D local sem sair da criatura */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3.5 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3.5 py-2.5 text-sm">
             <div className="flex flex-wrap items-center gap-2">
               <span className={`rounded-full border px-2.5 py-0.5 font-medium ${tokenMeta.style}`}>
                 {tokenMeta.label}
@@ -946,7 +946,7 @@ function MonsterDetails({
             <button
               type="button"
               onClick={() => onSelectView("token")}
-              className="rounded-lg border border-[#c45c26] bg-[#c45c26]/20 px-3 py-1.5 text-xs font-medium text-[#f7dca8] transition-colors hover:bg-[#c45c26]/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054]"
+              className="rounded-lg border border-[#c45c26] bg-[#c45c26]/20 px-3 py-1.5 text-sm font-medium text-[#f7dca8] transition-colors hover:bg-[#c45c26]/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054]"
             >
               Ver miniatura 3D
             </button>
@@ -984,7 +984,7 @@ function MonsterDetails({
           </div>
 
           {monsterDetail?.abilities && (
-            <div className="grid grid-cols-3 gap-2 text-xs sm:grid-cols-6">
+            <div className="grid grid-cols-3 gap-2 text-sm sm:grid-cols-6">
               {ABILITIES.map((ability) => {
                 const score = monsterDetail.abilities[ability.id];
                 const mod = abilityModifier(score);
@@ -993,13 +993,13 @@ function MonsterDetails({
                     key={ability.id}
                     className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-2 py-2 text-center"
                   >
-                    <div className="text-[10px] uppercase tracking-wider text-[#9b866e]">
+                    <div className="text-sm uppercase tracking-wider text-[#c5b39a]">
                       {ability.label.slice(0, 3)}
                     </div>
                     <div className="mt-0.5 text-sm font-semibold text-[#f3e6d0]">
                       {score > 0 ? score : "—"}
                     </div>
-                    <div className="text-[11px] text-[#d4a054]">
+                    <div className="text-[13px] text-[#d4a054]">
                       {score > 0 ? formatSigned(mod) : "—"}
                     </div>
                   </div>
@@ -1018,7 +1018,7 @@ function MonsterDetails({
             (monsterDetail && monsterDetail.damageReduction > 0) ||
             (monsterDetail && monsterDetail.spellResistance > 0) ||
             monsterDetail?.sizeAcMod !== undefined) && (
-            <div className="flex flex-wrap gap-2 rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-xs text-[#cbb69a]">
+            <div className="flex flex-wrap gap-2 rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-sm text-[#cbb69a]">
               {monsterDetail?.sizeAcMod !== undefined && (
                 <span>
                   <strong className="text-[#d4a054]">Mod. Tamanho:</strong>{" "}
@@ -1050,7 +1050,7 @@ function MonsterDetails({
           )}
 
           {(monsterDetail?.fullAttackText || (monsterDetail && monsterDetail.attacks.length > 0)) && (
-            <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2.5 text-xs leading-5">
+            <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2.5 text-sm leading-5">
               <strong className="text-[#d4a054]">Ataques:</strong>{" "}
               <span className="text-[#f3e6d0]">
                 {monsterDetail.fullAttackText ??
@@ -1060,14 +1060,14 @@ function MonsterDetails({
           )}
 
           {entry.specialAttacksText && (
-            <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2.5 text-xs leading-5">
+            <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2.5 text-sm leading-5">
               <strong className="text-[#e08a7a]">Ataques Especiais:</strong>{" "}
               <span className="text-[#f3e6d0]">{entry.specialAttacksText}</span>
             </div>
           )}
 
           {entry.specialQualitiesText && (
-            <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2.5 text-xs leading-5">
+            <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2.5 text-sm leading-5">
               <strong className="text-[#d4a054]">Qualidades Especiais:</strong>{" "}
               <span className="text-[#f3e6d0]">{entry.specialQualitiesText}</span>
             </div>
@@ -1083,7 +1083,7 @@ function MonsterDetails({
           aria-labelledby="monster-subtab-token"
           className="grid gap-3"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3.5 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3.5 py-2.5 text-sm">
             <div className="space-y-0.5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className={`rounded-full border px-2.5 py-0.5 font-medium ${tokenMeta.style}`}>
@@ -1093,10 +1093,10 @@ function MonsterDetails({
                   <span className="font-medium text-[#f3e6d0]">{monsterDetail.tokenLabel}</span>
                 )}
                 {monsterDetail?.tokenFootprintLabel && (
-                  <span className="text-[#9b866e]">· {monsterDetail.tokenFootprintLabel}</span>
+                  <span className="text-[#c5b39a]">· {monsterDetail.tokenFootprintLabel}</span>
                 )}
               </div>
-              <p className="text-[#b9a48a]">{tokenMeta.description}</p>
+              <p className="text-[#d0bea5]">{tokenMeta.description}</p>
             </div>
           </div>
 
@@ -1110,7 +1110,7 @@ function MonsterDetails({
           />
 
           {monsterDetail?.tokenNotes && (
-            <p className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-xs text-[#9b866e]">
+            <p className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-sm text-[#c5b39a]">
               <strong className="text-[#d4a054]">Nota da miniatura:</strong>{" "}
               {monsterDetail.tokenNotes}
             </p>
@@ -1127,7 +1127,7 @@ function MonsterDetails({
           className="grid gap-3.5"
         >
           <div className="grid gap-2.5 sm:grid-cols-2">
-            <div className="rounded-xl border border-emerald-800/50 bg-emerald-950/25 p-3 text-xs leading-5">
+            <div className="rounded-xl border border-emerald-800/50 bg-emerald-950/25 p-3 text-sm leading-5">
               <div className="font-semibold text-emerald-200">
                 Combate básico: ativo na arena e mesa
               </div>
@@ -1138,12 +1138,12 @@ function MonsterDetails({
               </p>
             </div>
 
-            <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs leading-5">
+            <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-sm leading-5">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-semibold text-[#f3e6d0]">Habilidades especiais:</span>
                 <span
                   data-testid="monster-combat-support-badge"
-                  className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${combatSupportMeta.style}`}
+                  className={`rounded-full border px-2 py-0.5 text-[13px] font-medium ${combatSupportMeta.style}`}
                 >
                   {monsterDetail?.combatSupportLabel ?? combatSupportMeta.label}
                 </span>
@@ -1160,7 +1160,7 @@ function MonsterDetails({
           {tokenStatus === "unique" && combatSupportStatus !== "executable" && (
             <div
               role="note"
-              className="rounded-xl border border-amber-800/60 bg-amber-950/30 px-3 py-2 text-xs leading-5 text-amber-200"
+              className="rounded-xl border border-amber-800/60 bg-amber-950/30 px-3 py-2 text-sm leading-[1.5] text-amber-200"
             >
               <strong>Modelo 3D ≠ automação completa:</strong> esta criatura possui{" "}
               <strong>{tokenMeta.label.toLowerCase()}</strong>, mas suas habilidades especiais
@@ -1169,7 +1169,7 @@ function MonsterDetails({
           )}
 
           <section className="grid gap-2">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-[#d4a054]">
+            <h4 className="text-sm font-semibold uppercase tracking-wider text-[#d4a054]">
               Detalhamento por habilidade
             </h4>
             {abilityBadges.length > 0 ? (
@@ -1179,19 +1179,19 @@ function MonsterDetails({
                   return (
                     <li
                       key={badge.id}
-                      className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs leading-5"
+                      className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-sm leading-5"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-semibold text-[#f3e6d0]">{badge.label}</span>
                         <span
-                          className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${badgeStyle}`}
+                          className={`rounded-full border px-2 py-0.5 text-[13px] font-medium ${badgeStyle}`}
                         >
                           {MONSTER_ABILITY_BADGE_SHORT_PT[badge.status]}
                         </span>
                       </div>
-                      <p className="mt-1 text-[#b9a48a]">{badge.detail}</p>
+                      <p className="mt-1 text-[#d0bea5]">{badge.detail}</p>
                       {badge.status === "pending" && (
-                        <p className="mt-1 text-[11px] text-sky-200/90">
+                        <p className="mt-1 text-[13px] text-sky-200/90">
                           Na mesa, o Mestre aplica este efeito manualmente; os ataques básicos da
                           ficha continuam funcionando normalmente.
                         </p>
@@ -1201,7 +1201,7 @@ function MonsterDetails({
                 })}
               </ul>
             ) : (
-              <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs leading-5 text-[#cbb69a]">
+              <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-sm leading-5 text-[#cbb69a]">
                 Nenhuma habilidade especial pendente catalogada para esta criatura: PV, CA,
                 resistências e ataques da ficha rodam diretamente no motor de combate.
               </div>
@@ -1209,7 +1209,7 @@ function MonsterDetails({
           </section>
 
           {(entry.specialAttacksText || entry.specialQualitiesText) && (
-            <section className="grid gap-2 rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs leading-5">
+            <section className="grid gap-2 rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-sm leading-5">
               <h4 className="font-semibold uppercase tracking-wider text-[#d4a054]">
                 Referência SRD para adjudicação do Mestre
               </h4>
@@ -1229,7 +1229,7 @@ function MonsterDetails({
           )}
 
           {/* Legenda acessível de suporte */}
-          <section className="rounded-xl border border-[#2f2217] bg-[#140f0c]/80 p-3 text-xs leading-5 text-[#9b866e]">
+          <section className="rounded-xl border border-[#2f2217] bg-[#140f0c]/80 p-3 text-sm leading-5 text-[#c5b39a]">
             <h4 className="font-semibold uppercase tracking-wider text-[#d4a054]">
               Como ler os selos de suporte
             </h4>
@@ -1366,10 +1366,10 @@ export function CompendiumEntryView({
     : null;
 
   return (
-    <article className="grid gap-4 text-[#f3e6d0]" aria-label={`Verbete ${entry.namePt}`}>
+    <article className="grid min-w-0 gap-4 break-words text-sm leading-[1.5] text-[#f3e6d0]" aria-label={`Verbete ${entry.namePt}`}>
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-[#3a2a1c] pb-3">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5 text-[13px]">
             <span className="rounded-full border border-[#4a3522] bg-[#221812] px-2.5 py-0.5 font-medium text-[#d4a054]">
               {KIND_LABEL_PT[entry.kind]}
             </span>
@@ -1408,7 +1408,7 @@ export function CompendiumEntryView({
             {composed ? composed.namePt : entry.namePt}
           </h3>
           {isMonster ? (
-            <p className="mt-0.5 text-xs text-[#b9a48a]">
+            <p className="mt-0.5 text-sm text-[#d0bea5]">
               ND {formatCrPt(entry.cr)} ·{" "}
               {monsterDetail?.creatureTypePt ?? formatCreatureTypePt(entry.creatureType)} ·{" "}
               {monsterDetail?.sizeLabelPt ?? SIZE_LABEL_PT[entry.size] ?? entry.size}
@@ -1416,32 +1416,32 @@ export function CompendiumEntryView({
               {entry.nameEn.toLowerCase() !== entry.namePt.toLowerCase() ? (
                 <>
                   {" "}
-                  · <span className="italic text-[#9b866e]">{entry.nameEn}</span>
+                  · <span className="italic text-[#c5b39a]">{entry.nameEn}</span>
                 </>
               ) : null}{" "}
-              · <code className="font-mono text-[#9b866e]">{entry.id}</code>
+              · <code className="break-all font-mono text-[#c5b39a]">{entry.id}</code>
             </p>
           ) : (
             entry.nameEn.toLowerCase() !== entry.namePt.toLowerCase() && (
-              <p className="mt-0.5 text-xs text-[#9b866e]">
+              <p className="mt-0.5 text-sm text-[#c5b39a]">
                 Original SRD: <span className="italic">{entry.nameEn}</span> · ID{" "}
-                <code className="font-mono text-[#b9a48a]">{entry.id}</code>
+                <code className="break-all font-mono text-[#d0bea5]">{entry.id}</code>
               </p>
             )
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {onToggleFavorite && (
             <button
               type="button"
               aria-pressed={Boolean(isFavorite)}
               aria-label={isFavorite ? "Remover dos favoritos" : "Adicionar aos favoritos"}
               onClick={onToggleFavorite}
-              className={`rounded-full border px-3 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054] ${
+              className={`rounded-full border px-3 py-1 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054] ${
                 isFavorite
                   ? "border-[#d4a054] bg-[#3a2814] text-[#f5cf82]"
-                  : "border-[#3a2a1c] bg-[#140f0c] text-[#b9a48a] hover:border-[#d4a054]"
+                  : "border-[#3a2a1c] bg-[#140f0c] text-[#d0bea5] hover:border-[#d4a054]"
               }`}
             >
               {isFavorite ? "★ Favorito" : "☆ Favoritar"}
@@ -1454,7 +1454,7 @@ export function CompendiumEntryView({
                   ? `/compendio?tab=monsters&kind=monster&entry=${encodeURIComponent(entry.id)}${resolvedMonsterView !== "sheet" ? `&view=${resolvedMonsterView}` : ""}`
                   : `/compendio?entry=${encodeURIComponent(entry.id)}&kind=${encodeURIComponent(entry.kind)}`
               }
-              className="rounded-full border border-[#3a2a1c] bg-[#140f0c] px-3 py-1 text-xs text-[#d4a054] hover:border-[#d4a054]"
+              className="rounded-full border border-[#3a2a1c] bg-[#140f0c] px-3 py-1 text-sm text-[#d4a054] hover:border-[#d4a054]"
             >
               Abrir completo ↗
             </Link>
@@ -1462,10 +1462,10 @@ export function CompendiumEntryView({
         </div>
       </header>
 
-      {!isMonster && <p className="text-sm leading-6 text-[#e8d9be]">{entry.summaryPt}</p>}
+      {!isMonster && <p className="text-sm leading-[1.6] text-[#f3e6d0] sm:text-base">{entry.summaryPt}</p>}
 
       {composed && (
-        <div className="rounded-xl border border-[#a67c37]/60 bg-[#2a1d12] p-3 text-xs">
+        <div className="rounded-xl border border-[#a67c37]/60 bg-[#2a1d12] p-3 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-[#f0c36a]">
               Item Composto (Regra SRD 3.5)
@@ -1474,7 +1474,7 @@ export function CompendiumEntryView({
               {formatPriceCpPt(composed.totalPriceCp)}
             </strong>
           </div>
-          <ul className="mt-2 space-y-1 text-[#b9a48a]">
+          <ul className="mt-2 space-y-1 text-[#d0bea5]">
             {composed.priceBreakdown.map((line, i) => (
               <li key={i} className="flex justify-between gap-2">
                 <span>{line.labelPt}</span>
@@ -1488,7 +1488,7 @@ export function CompendiumEntryView({
       {!isMonster && entry.limitationsPt && (
         <div
           role="note"
-          className="rounded-xl border border-amber-800/60 bg-amber-950/30 px-3 py-2 text-xs leading-5 text-amber-200"
+          className="rounded-xl border border-amber-800/60 bg-amber-950/30 px-3 py-2 text-sm leading-[1.5] text-amber-200"
         >
           <strong>Escopo de automação:</strong> {entry.limitationsPt}
         </div>
@@ -1502,21 +1502,21 @@ export function CompendiumEntryView({
 
       {!isMonster && entry.descriptionPt && entry.descriptionPt !== entry.summaryPt && (
         <section className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3.5">
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-[#d4a054]">
+          <h4 className="text-[13px] font-semibold uppercase tracking-wider text-[#f0c36a]">
             Regra & Descrição (PT-BR)
           </h4>
-          <p className="mt-2 whitespace-pre-line text-sm leading-6 text-[#e8d9be]">
+          <p className="mt-2 whitespace-pre-line text-sm leading-[1.6] text-[#f3e6d0] sm:text-base">
             {entry.descriptionPt}
           </p>
         </section>
       )}
 
-      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#9b866e]">
+      <div className="flex flex-wrap items-center gap-1.5 text-[13px] text-[#c5b39a]">
         <span>Modos:</span>
         {entry.supportedModes.map((mode) => (
           <span
             key={mode}
-            className="rounded-full border border-[#3a2a1c] bg-[#140f0c] px-2 py-0.5 text-[#b9a48a]"
+            className="rounded-full border border-[#3a2a1c] bg-[#140f0c] px-2 py-0.5 text-[#d0bea5]"
           >
             {SUPPORTED_MODE_PT[mode] ?? mode}
           </span>
@@ -1525,7 +1525,7 @@ export function CompendiumEntryView({
 
       {related.length > 0 && (
         <section>
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-[#d4a054]">
+          <h4 className="text-sm font-semibold uppercase tracking-wider text-[#d4a054]">
             Referências Cruzadas
           </h4>
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -1535,16 +1535,16 @@ export function CompendiumEntryView({
                   key={rel.id}
                   type="button"
                   onClick={() => onNavigateEntry(rel.id, rel.kind)}
-                  className="rounded-full border border-[#4a3522] bg-[#221812] px-3 py-1 text-xs text-[#f3e6d0] hover:border-[#d4a054] hover:text-[#f5cf82]"
+                  className="rounded-full border border-[#4a3522] bg-[#221812] px-3 py-1 text-sm text-[#f3e6d0] hover:border-[#d4a054] hover:text-[#f5cf82]"
                 >
                   {rel.namePt}{" "}
-                  <span className="text-[10px] text-[#9b866e]">({KIND_LABEL_PT[rel.kind]})</span>
+                  <span className="text-sm text-[#c5b39a]">({KIND_LABEL_PT[rel.kind]})</span>
                 </button>
               ) : (
                 <Link
                   key={rel.id}
                   href={`/compendio?entry=${encodeURIComponent(rel.id)}&kind=${encodeURIComponent(rel.kind)}`}
-                  className="rounded-full border border-[#4a3522] bg-[#221812] px-3 py-1 text-xs text-[#f3e6d0] hover:border-[#d4a054]"
+                  className="rounded-full border border-[#4a3522] bg-[#221812] px-3 py-1 text-sm text-[#f3e6d0] hover:border-[#d4a054]"
                 >
                   {rel.namePt}
                 </Link>
@@ -1555,20 +1555,20 @@ export function CompendiumEntryView({
       )}
 
       {entry.descriptionEn && (
-        <details className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs">
-          <summary className="cursor-pointer font-medium text-[#b9a48a] hover:text-[#f3e6d0]">
+        <details className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-sm">
+          <summary className="cursor-pointer font-medium text-[#d0bea5] hover:text-[#f3e6d0]">
             Texto original SRD 3.5 em inglês (OGL 1.0a)
           </summary>
-          <p className="mt-2 whitespace-pre-line leading-5 text-[#9b866e]">
+          <p className="mt-2 whitespace-pre-line text-sm leading-[1.55] text-[#d0bea5] sm:text-base">
             {entry.descriptionEn}
           </p>
         </details>
       )}
 
-      <footer className="border-t border-[#2a1f16] pt-3 text-[11px] leading-5 text-[#8c7862]">
+      <footer className="border-t border-[#2a1f16] pt-3 break-words text-[13px] leading-[1.55] text-[#c5b39a]">
         <div>
-          Fonte: <span className="text-[#b9a48a]">{entry.source.collection}</span> ·{" "}
-          <code className="font-mono">{entry.source.file}#{entry.source.anchor}</code> · versão{" "}
+          Fonte: <span className="text-[#d0bea5]">{entry.source.collection}</span> ·{" "}
+          <code className="break-all font-mono">{entry.source.file}#{entry.source.anchor}</code> · versão{" "}
           <code className="font-mono">{rulesVersion}</code>
         </div>
         <div className="mt-1">{oglNoticePt}</div>

@@ -178,7 +178,14 @@ describe("Compêndio UI — cálculos contextuais, verbete e painel lateral", ()
 
     // Seguir referência cruzada e voltar
     fireEvent.click(screen.getByRole("button", { name: /Caído/i }));
-    expect(await screen.findByText(/Efeitos Mecânicos/i)).toBeTruthy();
+    const mechanical = await screen.findByText(/Efeitos Mecânicos/i);
+    const effects = mechanical.parentElement!;
+    expect(effects.className).toContain("text-sm");
+    expect(effects.className).toContain("sm:text-base");
+    expect(effects.className).toContain("leading-[1.55]");
+    expect(dialog.className).toContain("max-w-2xl");
+    expect(dialog.className).toContain("h-dvh");
+    expect(screen.getByRole("article", { name: /Verbete Caído/i }).querySelector("footer")?.className).toContain("text-[13px]");
     fireEvent.click(screen.getByRole("button", { name: /← Voltar/i }));
     expect(await screen.findByText(/Cálculo para Lyra/i)).toBeTruthy();
 
