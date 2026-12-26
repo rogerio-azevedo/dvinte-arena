@@ -6,7 +6,15 @@ import {
   occupiedTerrainKeys,
   terrainPathCostFeet,
 } from "../terrain";
-import type { CombatState, Combatant, GridSize, Position, Size } from "../types";
+import type {
+  CombatState,
+  Combatant,
+  FlightManeuverability,
+  GridSize,
+  Position,
+  Position3D,
+  Size,
+} from "../types";
 import { springMoveLeft } from "./feats";
 import { isDifficultTerrainCell } from "./monster-specials";
 
@@ -14,10 +22,28 @@ export interface MovementThreatSpec {
   id: string;
   name: string;
   position: Position;
+  elevationFeet?: number;
   size: Size;
   reachFeet: number;
   canReact: boolean;
   springExempt: boolean;
+}
+
+export interface FlightSquarePreview {
+  destination: Position3D;
+  flightPath: Position3D[];
+  distanceFeet: number;
+  remainingAfterFeet: number;
+  spendsStandardAction: boolean;
+  fromElevationFeet: number;
+  toElevationFeet: number;
+  relativeAltitudeFeet: number;
+  groundedAtEnd: boolean;
+  intent: "takeoff" | "fly" | "land" | "hover";
+  maneuverability: FlightManeuverability;
+  aooTriggers: MoveAooTrigger[];
+  aooCount: number;
+  minForwardWarningPt?: string;
 }
 
 export interface MoveAooTrigger {
@@ -189,7 +215,18 @@ export function computeReachableMoveRoutes(
     const reactMask = new Array<number>(wordCount).fill(0);
     for (let i = 0; i < activeThreats.length; i++) {
       const enemy = activeThreats[i]!;
-      if (!isCombatThreatenedBy(state, pos, actor.size, enemy.position, enemy.size, enemy.reachFeet)) {
+      if (
+        !isCombatThreatenedBy(
+          state,
+          pos,
+          actor.size,
+          enemy.position,
+          enemy.size,
+          enemy.reachFeet,
+          elevationAt(state.map, pos),
+          enemy.elevationFeet ?? elevationAt(state.map, enemy.position),
+        )
+      ) {
         continue;
       }
       const word = Math.floor(i / 30);
@@ -378,15 +415,44 @@ export function analyzeMovePathAoo(
     const leavesThreat = threats.some(
       (enemy) =>
         !enemy.springExempt &&
-        isCombatThreatenedBy(state, from, actor.size, enemy.position, enemy.size, enemy.reachFeet) &&
-        !isCombatThreatenedBy(state, to, actor.size, enemy.position, enemy.size, enemy.reachFeet),
+        isCombatThreatenedBy(
+          state,
+          from,
+          actor.size,
+          enemy.position,
+          enemy.size,
+          enemy.reachFeet,
+          elevationAt(state.map, from),
+          enemy.elevationFeet ?? elevationAt(state.map, enemy.position),
+        ) &&
+        !isCombatThreatenedBy(
+          state,
+          to,
+          actor.size,
+          enemy.position,
+          enemy.size,
+          enemy.reachFeet,
+          elevationAt(state.map, to),
+          enemy.elevationFeet ?? elevationAt(state.map, enemy.position),
+        ),
     );
     if (!leavesThreat) continue;
 
     const reactors: { id: string; name: string }[] = [];
     for (const enemy of threats) {
       if (!enemy.canReact || triggeredIds.has(enemy.id)) continue;
-      if (!isCombatThreatenedBy(state, from, actor.size, enemy.position, enemy.size, enemy.reachFeet)) {
+      if (
+        !isCombatThreatenedBy(
+          state,
+          from,
+          actor.size,
+          enemy.position,
+          enemy.size,
+          enemy.reachFeet,
+          elevationAt(state.map, from),
+          enemy.elevationFeet ?? elevationAt(state.map, enemy.position),
+        )
+      ) {
         continue;
       }
       triggeredIds.add(enemy.id);
@@ -396,6 +462,78 @@ export function analyzeMovePathAoo(
       triggers.push({
         from: { ...from },
         to: { ...to },
+        stepIndex: i,
+        reactors,
+      });
+    }
+  }
+  return triggers;
+}
+
+/** Simula exatamente os gatilhos de AoO 3D de um trajeto aéreo, espelhando executeFlightMove. */
+export function analyzeFlightPathAoo(
+  state: CombatState,
+  actor: Pick<Combatant, "id" | "size">,
+  flightPath: readonly Position3D[],
+  threats: MovementThreatSpec[],
+): MoveAooTrigger[] {
+  if (flightPath.length < 2 || threats.length === 0) return [];
+  const triggers: MoveAooTrigger[] = [];
+  const triggeredIds = new Set<string>();
+
+  for (let i = 1; i < flightPath.length; i++) {
+    const from = flightPath[i - 1]!;
+    const to = flightPath[i]!;
+    const leavesThreat = threats.some(
+      (enemy) =>
+        !enemy.springExempt &&
+        isCombatThreatenedBy(
+          state,
+          from,
+          actor.size,
+          enemy.position,
+          enemy.size,
+          enemy.reachFeet,
+          from.elevationFeet,
+          enemy.elevationFeet ?? elevationAt(state.map, enemy.position),
+        ) &&
+        !isCombatThreatenedBy(
+          state,
+          to,
+          actor.size,
+          enemy.position,
+          enemy.size,
+          enemy.reachFeet,
+          to.elevationFeet,
+          enemy.elevationFeet ?? elevationAt(state.map, enemy.position),
+        ),
+    );
+    if (!leavesThreat) continue;
+
+    const reactors: { id: string; name: string }[] = [];
+    for (const enemy of threats) {
+      if (!enemy.canReact || triggeredIds.has(enemy.id)) continue;
+      if (
+        !isCombatThreatenedBy(
+          state,
+          from,
+          actor.size,
+          enemy.position,
+          enemy.size,
+          enemy.reachFeet,
+          from.elevationFeet,
+          enemy.elevationFeet ?? elevationAt(state.map, enemy.position),
+        )
+      ) {
+        continue;
+      }
+      triggeredIds.add(enemy.id);
+      reactors.push({ id: enemy.id, name: enemy.name });
+    }
+    if (reactors.length > 0) {
+      triggers.push({
+        from: { x: from.x, y: from.y },
+        to: { x: to.x, y: to.y },
         stepIndex: i,
         reactors,
       });

@@ -41,6 +41,8 @@ import {
   climbModifier,
   combatCoverBonus,
   combatDistanceFeet,
+  combatantElevationFeet,
+  combatantHigherGroundBonus,
   edgesFrom,
   elevationAt,
   evaluateWalkStep,
@@ -49,11 +51,16 @@ import {
   hasTerrain,
   higherGroundMeleeBonus,
   isCombatThreatenedBy,
+  isCombatantAirborne,
   occupiedTerrainKeys,
   parseCellKey,
   terrainDistanceFeet,
   terrainPathCostFeet,
 } from "@/lib/rules/terrain";
+import {
+  getBestFlightCapability,
+  hasAntimagicSuppressionAt,
+} from "@/lib/rules/flight";
 import { getSpell } from "@/lib/rules/spells/catalog";
 import { footprintCells } from "@/lib/rules/terrain";
 import {
@@ -170,7 +177,7 @@ function estimateHitProbability(
   const dexMod = abilityModifier(effectiveAbilityScore(actor, "dex"));
   const ability = ranged ? dexMod : hasFeat(actor, "weapon-finesse") && attack.finesse && dexMod > strMod ? dexMod : strMod;
   const flank = !ranged && wouldFlank(state, actor, actor.position, target) ? 2 : 0;
-  const higherGround = higherGroundMeleeBonus(state.map, actor.position, target.position, attack.kind);
+  const higherGround = combatantHigherGroundBonus(state.map, actor, target, attack.kind);
   const charge = opts.charge ? 2 : 0;
   const pronePenalty = !ranged && hasCondition(actor, "prone") ? -4 : 0;
   const bonus =
@@ -183,9 +190,10 @@ function estimateHitProbability(
     charge +
     pronePenalty +
     (opts.penalty ?? 0);
-  const rawCover = hasTerrain(state.map)
-    ? combatCoverBonus(state, actor, target, { melee: !ranged })
-    : 0;
+  const rawCover =
+    hasTerrain(state.map) || isCombatantAirborne(state.map, actor) || isCombatantAirborne(state.map, target)
+      ? combatCoverBonus(state, actor, target, { melee: !ranged })
+      : 0;
   if (rawCover >= 99) return 0;
   const cover = ranged && hasFeat(actor, "improved-precise-shot") ? 0 : rawCover;
   const touch = attack.kind === "touch" || attack.kind === "ranged-touch";
@@ -720,12 +728,22 @@ function scoreAction(
   const reasons: string[] = [];
   const terrain = hasTerrain(state.map);
   const rangedActor = hasRangedOption(actor);
+  const actorFlightProfile = getBestFlightCapability(actor, {
+    inAntimagic: hasAntimagicSuppressionAt(state, actor),
+  });
+  const canFly = Boolean(actorFlightProfile);
 
-  // Em mapas verticais, criaturas melee sem ataque à distância priorizam inimigos alcançáveis
-  // por caminho caminhável (ex.: via rampa) em vez de travarem sob uma torre inacessível.
+  // Criaturas terrestres melee sem ataque à distância priorizam inimigos alcançáveis
+  // (no chão ou via rampa) e nunca ficam presas tentando bater em voador fora de alcance.
   const reachableEnemies =
-    terrain && !rangedActor
-      ? enemies.filter((e) => guides.get(e.id)?.reachableFromCurrent)
+    !rangedActor && !canFly
+      ? enemies.filter((e) => {
+          if (isCombatantAirborne(state.map, e)) {
+            const eElev = combatantElevationFeet(state.map, e);
+            return eElev - elevationAt(state.map, e.position) <= reach;
+          }
+          return terrain ? Boolean(guides.get(e.id)?.reachableFromCurrent) : true;
+        })
       : enemies;
   const focusPool = reachableEnemies.length > 0 ? reachableEnemies : enemies;
 
@@ -756,6 +774,114 @@ function scoreAction(
 
   if (action.type === "climb") {
     return scoreClimbAction(state, actor, action, enemies, focus, reach, difficulty, guides);
+  }
+
+  if (action.type === "fly" && focus) {
+    if (!actorFlightProfile) return { action, score: 0, reasons: ["semVoo"] };
+    const destPos = action.destination ?? actor.position;
+    const destElev = action.destinationElevationFeet ?? combatantElevationFeet(state.map, actor);
+    const focusElev = combatantElevationFeet(state.map, focus);
+    const curAirborne = isCombatantAirborne(state.map, actor);
+    const groundedAtEnd = destElev <= elevationAt(state.map, destPos);
+
+    // Avalia risco de estol (manobrabilidade sem pairar exige velocidade mínima para frente na rodada!)
+    const pathLenSteps = Math.max(0, (action.flightPath?.length ?? 1) - 1);
+    const horizSteps = action.flightPath
+      ? action.flightPath.slice(1).filter((p, idx) => {
+          const prev = action.flightPath![idx]!;
+          return p.x !== prev.x || p.y !== prev.y;
+        }).length
+      : 0;
+    const projectedForward = (actor.flight?.forwardMovedThisTurnFeet ?? 0) + horizSteps * 5;
+    const avoidsStall =
+      actorFlightProfile.canHover ||
+      groundedAtEnd ||
+      projectedForward >= actorFlightProfile.minForwardFeet;
+    const currentlyAtStallRisk =
+      curAirborne &&
+      !actorFlightProfile.canHover &&
+      (actor.flight?.forwardMovedThisTurnFeet ?? 0) < actorFlightProfile.minForwardFeet;
+
+    // Sem ação padrão sobrando, só voa se precisar evitar estol ou recuar em segurança.
+    const hasStandardLeft = !actor.usedStandard || (actor.extraStandardRemaining ?? 0) > 0;
+    if (!hasStandardLeft && !currentlyAtStallRisk) {
+      return { action, score: 0, reasons: ["semPadraoParaVoar"] };
+    }
+
+    if (action.flightIntent === "hover") {
+      if (!actorFlightProfile.canHover) return { action, score: 0, reasons: ["naoPodePairar"] };
+      return { action, score: 0.5, reasons: ["pairar"] };
+    }
+
+    const distBefore = combatDistanceFeet(state, actor, focus);
+    const distAfter = terrainDistanceFeet(
+      state.map,
+      destPos,
+      actor.size,
+      focus.position,
+      focus.size,
+      destElev,
+      focusElev,
+    );
+    const canMeleeAfter = canMeleeReach(
+      state,
+      destPos,
+      actor.size,
+      reach,
+      focus.position,
+      focus.size,
+      destElev,
+      focusElev,
+    );
+    const hasBreathOrRanged =
+      rangedActor ||
+      Boolean(actor.abilitiesSpec?.some((s) => s.effect.kind === "breath-weapon")) ||
+      actor.spells.some((s) => s.remaining > 0);
+
+    // Criatura no solo só prefere decolar se o alvo estiver elevado/aéreo, se tiver sopro/ataque à distância
+    // para vantagem aérea, ou se a rota terrestre estiver bloqueada (evita saltos desnecessários em arena plana).
+    const focusElevatedOrAirborne =
+      isCombatantAirborne(state.map, focus) ||
+      focusElev > combatantElevationFeet(state.map, actor);
+
+    let score = 0;
+    if (currentlyAtStallRisk && avoidsStall) {
+      // Prioridade máxima: manter sustentação ou pousar sem entrar em estol!
+      score += 35;
+      reasons.push(groundedAtEnd ? "pousoEvitaEstol" : "mantemVelocidadeMinima");
+    } else if (!avoidsStall && !groundedAtEnd) {
+      // Evita escolher trajetos curtos que deixariam a criatura em estol no fim do turno
+      score -= 18;
+      reasons.push("riscoEstol");
+    }
+
+    if (canMeleeAfter) {
+      if (!curAirborne && !focusElevatedOrAirborne && !terrain) {
+        score += 18;
+      } else {
+        score += 24;
+        if (!groundedAtEnd && destElev <= focusElev + reach) {
+          score += 3;
+        }
+      }
+      reasons.push("vooAlcanceMelee");
+    } else if (hasBreathOrRanged && distAfter <= 35 && distAfter >= 15 && destElev >= 10 && destElev <= 40) {
+      // Voador com sopro/magia/arco mantém vantagem tática aérea dentro do alcance real!
+      score += 20;
+      reasons.push("vantagemAereaAlcance");
+    } else if (distAfter < distBefore) {
+      score += (curAirborne || focusElevatedOrAirborne ? 14 : 9) + Math.min(8, (distBefore - distAfter) / 5);
+      reasons.push("aproximacaoAerea");
+    } else if (currentlyAtStallRisk && avoidsStall) {
+      score += Math.max(0, 10 - distAfter / 10);
+    }
+
+    // Penaliza custo excessivo e prefere caminhos limpos
+    score -= pathLenSteps * 0.2;
+    if (!avoidsStall && !currentlyAtStallRisk) {
+      return { action, score: Math.max(0, score), reasons };
+    }
+    return { action, score: Math.max(0, score), reasons };
   }
 
   // Priorizar escape quando o próprio monstro está preso como vítima (ou algemado).
@@ -1211,8 +1337,27 @@ function scoreAction(
       }
       return { action, score, reasons };
     }
+    const focusAirborneUnreachable =
+      isCombatantAirborne(state.map, focus) &&
+      !rangedActor &&
+      !canFly &&
+      !canMeleeReach(
+        state,
+        action.destination,
+        actor.size,
+        reach,
+        focus.position,
+        focus.size,
+        elevationAt(state.map, action.destination),
+        combatantElevationFeet(state.map, focus),
+      ) &&
+      combatantElevationFeet(state.map, focus) - elevationAt(state.map, focus.position) > reach;
+    if (focusAirborneUnreachable) {
+      // Alvo aéreo fora de alcance melee: não entrar em loop andando sob o dragão.
+      return { action, score: 0, reasons: ["alvoAereoInalcancavel"] };
+    }
     const after = distanceFeet(action.destination, focus.position);
-    const inReach = after <= reach;
+    const inReach = after <= reach && !isCombatantAirborne(state.map, focus);
     let score = (inReach ? 22 : 12 - after / 5) - cost / 100;
     if (level === "animal" || level === "mindless") score += 4;
     if (

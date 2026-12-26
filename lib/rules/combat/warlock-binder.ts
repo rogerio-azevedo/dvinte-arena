@@ -8,7 +8,12 @@ import { abilityModifier, iterativePenalties, SIZE_ATTACK_MOD } from "../charact
 import { applyReflexDamageWithEvasion, resolveSavingThrow } from "../checks";
 import { applyActiveEffect, hasCondition, heal, isImmuneToCriticalHits } from "../conditions";
 import { rollD20, rollDice, rollDie, type Rng } from "../dice";
-import { combatCoverBonus, combatDistanceFeet, hasCombatLineOfSight } from "../terrain";
+import {
+  combatCoverBonus,
+  combatDistanceFeet,
+  hasCombatantLineOfEffect,
+  hasCombatantLineOfSight,
+} from "../terrain";
 import type {
   CombatAction,
   CombatEvent,
@@ -566,7 +571,11 @@ export function resolveEldritchBlastAction(
     throw new Error(`Alvo fora do alcance da Rajada Mística (${metrics.rangeFeet} pés).`);
   }
   const cover = combatCoverBonus(state, actor, target, { melee: false });
-  if (cover >= 99 || !hasCombatLineOfSight(state, actor.position, target.position, actor.size, target.size)) {
+  if (
+    cover >= 99 ||
+    !hasCombatantLineOfSight(state, actor, target) ||
+    !hasCombatantLineOfEffect(state, actor, target)
+  ) {
     throw new Error("Sem linha de visão/efeito até o alvo.");
   }
 
@@ -1195,7 +1204,7 @@ export function listWarlockBinderLegalActions(
       for (const enemy of enemies) {
         if (combatDistanceFeet(state, actor, enemy) > range) continue;
         if (combatCoverBonus(state, actor, enemy, { melee: false }) >= 99) continue;
-        if (!hasCombatLineOfSight(state, actor.position, enemy.position, actor.size, enemy.size)) {
+        if (!hasCombatantLineOfSight(state, actor, enemy) || !hasCombatantLineOfEffect(state, actor, enemy)) {
           continue;
         }
         for (const essenceId of essenceOptions) {

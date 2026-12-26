@@ -1,4 +1,4 @@
-import type { Ability, ActiveEffectBonusType, Condition, DamageType, SaveType } from "../types";
+import type { Ability, ActiveEffectBonusType, Condition, DamageType, FlightCapability, SaveType } from "../types";
 
 export type SpellEffectFamily =
   | { kind: "magic-missile" }
@@ -79,6 +79,14 @@ export type SpellEffectFamily =
         attackBonus: number;
         saveBonus: number;
       };
+      /** Concede voo mágico temporário (ex.: magia Voo 60/40 pés boa). */
+      grantsFlight?: FlightCapability;
+      /** Queda Suave ativa (evita dano de queda e pouso caído). */
+      featherFall?: boolean;
+      /** Campo Antimagia emanado em raio (pés) a partir do alvo; não dissipável por Dissipar Magia. */
+      antimagicFieldRadiusFeet?: number;
+      /** Permite sobrescrever dissipabilidade padrão (ex.: Campo Antimagia = false). */
+      dispellable?: boolean;
     }
   | {
       kind: "ray-or-touch";
@@ -689,6 +697,41 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     meleeAttackerPenalty: -4,
     sacrificeOnEnd: { ability: "str", dice: "1d3" },
     requiresGoodCasterAndTarget: true,
+  },
+
+  // === Voo e combate aéreo SRD 3.5 ===
+  fly: {
+    kind: "buff",
+    effectId: "spell:fly",
+    label: "Voo",
+    roundsPerCl: 10,
+    grantsFlight: {
+      sourceKind: "spell",
+      sourceId: "spell:fly",
+      labelPt: "Voo",
+      speedFeet: 60,
+      maneuverability: "good",
+      affectedByMediumOrHeavyLoad: true,
+      encumberedSpeedFeet: 40,
+      prohibitsRun: true,
+      gentleDescentOnEnd: true,
+      suppressedByAntimagic: true,
+    },
+  },
+  "feather-fall": {
+    kind: "buff",
+    effectId: "spell:feather-fall",
+    label: "Queda Suave",
+    roundsPerCl: 1,
+    featherFall: true,
+  },
+  "antimagic-field": {
+    kind: "buff",
+    effectId: "spell:antimagic-field",
+    label: "Campo Antimagia",
+    roundsPerCl: 100,
+    antimagicFieldRadiusFeet: 10,
+    dispellable: false,
   },
 };
 

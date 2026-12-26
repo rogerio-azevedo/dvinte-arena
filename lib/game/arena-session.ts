@@ -21,9 +21,15 @@ import {
   VERTICAL_ARENA_MAP,
   VERTICAL_ARENA_PARTY_SPAWNS,
 } from "./arena-vertical-map";
+import {
+  AERIAL_ARENA_ENEMY_SPAWNS,
+  AERIAL_ARENA_MAP,
+  AERIAL_ARENA_PARTY_SPAWNS,
+} from "./arena-aerial-map";
 
 export type TacticalScenarioId =
   | "vertical-arena"
+  | "aerial-dragon"
   | "wolf-pack"
   | "ochre-jelly"
   | "otyugh-controller"
@@ -42,6 +48,12 @@ export const TACTICAL_SCENARIOS: readonly TacticalScenarioInfo[] = [
     title: "Arena Vertical (Caixotes, Patamar e Rampa)",
     subtitle: "Caixotes 1,2 m (Escalar CD 5), patamar 1,5 m com rampa caminhável e torre 3 m · +1 corpo a corpo elevado",
     monsterIds: ["wolf", "wolf", "goblin"],
+  },
+  {
+    id: "aerial-dragon",
+    title: "Arena Aérea (Dragão a 12 m)",
+    subtitle: "Dragão Vermelho Jovem em voo a 12 m (40 pés) · alcance/LoE 3D, manobrabilidade SRD 3.5, teto 36 m e arco 6 m",
+    monsterIds: ["red-dragon-young"],
   },
   {
     id: "wolf-pack",
@@ -80,31 +92,38 @@ export function startTacticalScenarioCombat(input: {
   const scenario =
     TACTICAL_SCENARIOS.find((s) => s.id === input.scenarioId) ?? TACTICAL_SCENARIOS[0]!;
   const isVertical = scenario.id === "vertical-arena";
-  const partyPositions = isVertical
-    ? VERTICAL_ARENA_PARTY_SPAWNS
-    : [
-        { x: 5, y: 5 },
-        { x: 5, y: 7 },
-        { x: 4, y: 4 },
-        { x: 4, y: 8 },
-        { x: 3, y: 5 },
-        { x: 3, y: 7 },
-      ];
-  const enemyPositions = isVertical
-    ? VERTICAL_ARENA_ENEMY_SPAWNS
-    : [
-        { x: 7, y: 6 },
-        { x: 8, y: 4 },
-        { x: 8, y: 8 },
-      ];
-  const map = isVertical
-    ? structuredClone(VERTICAL_ARENA_MAP)
-    : {
-        width: 14,
-        height: 11,
-        walls: ["6,2", "6,8"],
-        scenarioName: scenario.title,
-      };
+  const isAerial = scenario.id === "aerial-dragon";
+  const partyPositions = isAerial
+    ? AERIAL_ARENA_PARTY_SPAWNS
+    : isVertical
+      ? VERTICAL_ARENA_PARTY_SPAWNS
+      : [
+          { x: 5, y: 5 },
+          { x: 5, y: 7 },
+          { x: 4, y: 4 },
+          { x: 4, y: 8 },
+          { x: 3, y: 5 },
+          { x: 3, y: 7 },
+        ];
+  const enemyPositions = isAerial
+    ? AERIAL_ARENA_ENEMY_SPAWNS.map((s) => s.position)
+    : isVertical
+      ? VERTICAL_ARENA_ENEMY_SPAWNS
+      : [
+          { x: 7, y: 6 },
+          { x: 8, y: 4 },
+          { x: 8, y: 8 },
+        ];
+  const map = isAerial
+    ? structuredClone(AERIAL_ARENA_MAP)
+    : isVertical
+      ? structuredClone(VERTICAL_ARENA_MAP)
+      : {
+          width: 14,
+          height: 11,
+          walls: ["6,2", "6,8"],
+          scenarioName: scenario.title,
+        };
   const party = input.builds.map((build, index) =>
     combatantFromBuild(build, partyPositions[index] ?? { x: 2, y: 2 + index }),
   );
@@ -157,6 +176,22 @@ export function startTacticalScenarioCombat(input: {
       damageResistances: def.damageResistances,
     });
     unit.saves = { ...def.saves };
+    if (isAerial) {
+      const aerialSpawn = AERIAL_ARENA_ENEMY_SPAWNS[index];
+      if (aerialSpawn?.initialElevationFeet && aerialSpawn.initialElevationFeet > 0 && def.flySpeed && def.flyManeuverability) {
+        unit.flight = {
+          schemaVersion: 1,
+          mode: "flying",
+          elevationFeet: aerialSpawn.initialElevationFeet,
+          headingDeg: aerialSpawn.headingDeg ?? 270,
+          sourceKind: "natural",
+          sourceId: "natural",
+          forwardMovedThisTurnFeet: 0,
+          levelFeetSinceDescent: 0,
+          straightFeetSinceTurn: 10,
+        };
+      }
+    }
     return unit;
   });
   const monsterOccupied = new Set<string>();

@@ -372,6 +372,8 @@ export function resolveFlightCapabilities(
     }
   }
 
+  if (raw.length === 0) return [];
+
   const inAntimagic = Boolean(opts?.inAntimagic);
   const hasHaste = (actor.activeEffects ?? []).some((e) => (e.speedBonus ?? 0) > 0);
   const hasteBonus = (actor.activeEffects ?? []).reduce(
@@ -502,19 +504,96 @@ export function minForwardSpeedFeet(profile: EffectiveFlightProfile): number {
  * - Se na altura exata do solo, valida `footprintSupported` (não pousa parcialmente em vazio/desnível/caixa 1×1 com Large 2×2).
  * - Sem sobrepor volume 3D de outro combatente vivo (permite compartilhar projeção XY em camadas livres!).
  */
+const wallsSetCache = new WeakMap<string[], Set<string>>();
+
+function cachedWallsSet(walls: string[]): Set<string> {
+  let set = wallsSetCache.get(walls);
+  if (!set) {
+    set = new Set(walls);
+    wallsSetCache.set(walls, set);
+  }
+  return set;
+}
+
+class MinHeap<T> {
+  private data: T[] = [];
+  constructor(private readonly less: (a: T, b: T) => boolean) {}
+  get size(): number {
+    return this.data.length;
+  }
+  push(item: T): void {
+    this.data.push(item);
+    let i = this.data.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (!this.less(this.data[i]!, this.data[p]!)) break;
+      [this.data[i], this.data[p]] = [this.data[p]!, this.data[i]!];
+      i = p;
+    }
+  }
+  pop(): T | undefined {
+    if (this.data.length === 0) return undefined;
+    const top = this.data[0]!;
+    const last = this.data.pop()!;
+    if (this.data.length > 0) {
+      this.data[0] = last;
+      let i = 0;
+      const n = this.data.length;
+      while (true) {
+        const l = i * 2 + 1;
+        const r = l + 1;
+        let smallest = i;
+        if (l < n && this.less(this.data[l]!, this.data[smallest]!)) smallest = l;
+        if (r < n && this.less(this.data[r]!, this.data[smallest]!)) smallest = r;
+        if (smallest === i) break;
+        [this.data[i], this.data[smallest]] = [this.data[smallest]!, this.data[i]!];
+        i = smallest;
+      }
+    }
+    return top;
+  }
+}
+
+export interface PrecomputedFlightContext {
+  walls: Set<string>;
+  otherVolumes: Array<{ name: string; cellKeys: Set<string>; bottomFeet: number; topFeet: number }>;
+}
+
+export function buildFlightSearchContext(
+  state: Pick<CombatState, "map" | "combatants">,
+  actorId: string,
+  ignoreCombatantIds?: ReadonlySet<string>,
+): PrecomputedFlightContext {
+  const walls = cachedWallsSet(state.map.walls);
+  const otherVolumes: PrecomputedFlightContext["otherVolumes"] = [];
+  for (const other of state.combatants) {
+    if (other.id === actorId) continue;
+    if (ignoreCombatantIds?.has(other.id)) continue;
+    if (hasCondition(other, "dead") || other.hp <= -10) continue;
+    const vol = combatantVolume(state.map, other);
+    otherVolumes.push({
+      name: other.name,
+      cellKeys: new Set(vol.cells.map(keyOf)),
+      bottomFeet: vol.bottomFeet,
+      topFeet: vol.topFeet,
+    });
+  }
+  return { walls, otherVolumes };
+}
+
 export function canOccupySpace3D(
   state: Pick<CombatState, "map" | "combatants">,
   actor: Pick<Combatant, "id" | "size">,
   anchor: Position,
   elevationFeet: number,
-  opts?: { ignoreCombatantIds?: ReadonlySet<string> },
+  opts?: { ignoreCombatantIds?: ReadonlySet<string>; ctx?: PrecomputedFlightContext },
 ): { ok: true; grounded: boolean } | { ok: false; reason: string } {
   if (!Number.isInteger(elevationFeet) || elevationFeet < 0) {
     return { ok: false, reason: "Altitude deve ser um número inteiro >= 0 pés." };
   }
   const map = state.map;
   const grid: GridSize = { width: map.width, height: map.height };
-  const walls = new Set(map.walls);
+  const walls = opts?.ctx?.walls ?? cachedWallsSet(map.walls);
   const cells = footprintCells(anchor, actor.size);
   const heightFeet = verticalSpaceFeet(actor.size);
   const topFeet = elevationFeet + heightFeet;
@@ -541,7 +620,6 @@ export function canOccupySpace3D(
       };
     }
 
-    // Sólido da célula ocupa [bottomFeet, topFeet): se sobrepõe ao volume [elevationFeet, topFeet), bloqueado.
     const solidTop = solidTopAt(map, cell);
     if (solidTop !== null && elevationFeet < solidTop) {
       return {
@@ -566,7 +644,6 @@ export function canOccupySpace3D(
       reason: `Superfície em (${anchor.x},${anchor.y}) não suporta pouso para tamanho ${actor.size}.`,
     };
   }
-  // Se o volume toca parcialmente uma superfície elevada sem estar uniformemente suportado, só é válido se estiver acima dela.
   if (elevationFeet === maxSurfaceElev && maxSurfaceElev !== minSurfaceElev) {
     return {
       ok: false,
@@ -574,21 +651,35 @@ export function canOccupySpace3D(
     };
   }
 
-  const candidateVol: Volume3D = {
-    cells,
-    bottomFeet: elevationFeet,
-    topFeet,
-  };
-  for (const other of state.combatants) {
-    if (other.id === actor.id) continue;
-    if (opts?.ignoreCombatantIds?.has(other.id)) continue;
-    if (hasCondition(other, "dead") || other.hp <= -10) continue;
-    const otherVol = combatantVolume(map, other);
-    if (volumesOverlap3D(candidateVol, otherVol)) {
-      return {
-        ok: false,
-        reason: `Espaço 3D ocupado por ${other.name} (${otherVol.bottomFeet}–${otherVol.topFeet} pés).`,
-      };
+  if (opts?.ctx) {
+    for (const other of opts.ctx.otherVolumes) {
+      if (!(elevationFeet < other.topFeet && other.bottomFeet < topFeet)) continue;
+      for (const c of cells) {
+        if (other.cellKeys.has(keyOf(c))) {
+          return {
+            ok: false,
+            reason: `Espaço 3D ocupado por ${other.name} (${other.bottomFeet}–${other.topFeet} pés).`,
+          };
+        }
+      }
+    }
+  } else {
+    const candidateVol: Volume3D = {
+      cells,
+      bottomFeet: elevationFeet,
+      topFeet,
+    };
+    for (const other of state.combatants) {
+      if (other.id === actor.id) continue;
+      if (opts?.ignoreCombatantIds?.has(other.id)) continue;
+      if (hasCondition(other, "dead") || other.hp <= -10) continue;
+      const otherVol = combatantVolume(map, other);
+      if (volumesOverlap3D(candidateVol, otherVol)) {
+        return {
+          ok: false,
+          reason: `Espaço 3D ocupado por ${other.name} (${otherVol.bottomFeet}–${otherVol.topFeet} pés).`,
+        };
+      }
     }
   }
 
@@ -733,7 +824,7 @@ export function evaluateFlightStep(
   profile: EffectiveFlightProfile,
   current: FlightTrackState,
   target: Position3D,
-  opts?: { ignoreCombatantIds?: ReadonlySet<string>; targetHeadingDeg?: number },
+  opts?: { ignoreCombatantIds?: ReadonlySet<string>; targetHeadingDeg?: number; ctx?: PrecomputedFlightContext },
 ): FlightStepResult | { ok: false; reason: string } {
   const dx = target.x - current.pos.x;
   const dy = target.y - current.pos.y;
@@ -799,7 +890,7 @@ export function evaluateFlightStep(
     const cornerElev = Math.min(current.elevationFeet, target.elevationFeet);
     const cornerA = { x: current.pos.x + dx, y: current.pos.y };
     const cornerB = { x: current.pos.x, y: current.pos.y + dy };
-    const walls = new Set(state.map.walls);
+    const walls = opts?.ctx?.walls ?? cachedWallsSet(state.map.walls);
     const checkCornerBlocked = (corner: Position): boolean => {
       for (const c of footprintCells(corner, actor.size)) {
         if (!inBounds(c, state.map)) return true;
@@ -1013,7 +1104,11 @@ export function validateFlightPath(
   profile: EffectiveFlightProfile,
   path: readonly Position3D[],
   maxBudgetFeet: number,
-  opts?: { targetHeadingDeg?: number; ignoreCombatantIds?: ReadonlySet<string> },
+  opts?: {
+    targetHeadingDeg?: number;
+    ignoreCombatantIds?: ReadonlySet<string>;
+    ctx?: PrecomputedFlightContext;
+  },
 ): ValidatedFlightPath | { ok: false; reason: string } {
   if (path.length === 0) {
     return { ok: false, reason: "Trajeto aéreo vazio." };
@@ -1031,8 +1126,10 @@ export function validateFlightPath(
   let track = start;
   let groundedAtEnd = start.elevationFeet === elevationAt(state.map, start.pos);
 
+  const stepCtx = opts?.ctx ?? buildFlightSearchContext(state, actor.id, opts?.ignoreCombatantIds);
+
   if (path.length === 1) {
-    const res = evaluateFlightStep(state, actor, profile, track, first, opts);
+    const res = evaluateFlightStep(state, actor, profile, track, first, { ...opts, ctx: stepCtx });
     if (!res.ok) return res;
     const costFeet = halfFeetToGridFeet(res.next.costHalfFeet);
     if (costFeet > maxBudgetFeet) {
@@ -1051,6 +1148,7 @@ export function validateFlightPath(
   for (let i = 1; i < path.length; i++) {
     const res = evaluateFlightStep(state, actor, profile, track, path[i]!, {
       ignoreCombatantIds: opts?.ignoreCombatantIds,
+      ctx: stepCtx,
     });
     if (!res.ok) return res;
     track = res.next;
@@ -1146,7 +1244,10 @@ export function findFlightPath(
   if (maxBudgetFeet < 0 || !Number.isInteger(goal.elevationFeet) || goal.elevationFeet < 0) {
     return null;
   }
-  const occGoal = canOccupySpace3D(state, actor, { x: goal.x, y: goal.y }, goal.elevationFeet, opts);
+  const ctx = buildFlightSearchContext(state, actor.id, opts?.ignoreCombatantIds);
+  const stepOpts = { ignoreCombatantIds: opts?.ignoreCombatantIds, ctx };
+
+  const occGoal = canOccupySpace3D(state, actor, { x: goal.x, y: goal.y }, goal.elevationFeet, stepOpts);
   if (!occGoal.ok) return null;
 
   const start = initialFlightTrackState(state.map, actor);
@@ -1184,38 +1285,29 @@ export function findFlightPath(
     y: start.pos.y,
     elevationFeet: start.elevationFeet,
   };
-  const open: AStarNode[] = [
-    {
-      track: start,
-      path: [startPoint],
-      f: flightHeuristicHalfFeet(startPoint, goal, profile.rules),
-      lex: pos3dKey(startPoint),
-    },
-  ];
+  const open = new MinHeap<AStarNode>(
+    (a, b) =>
+      a.f < b.f ||
+      (a.f === b.f && a.track.costHalfFeet < b.track.costHalfFeet) ||
+      (a.f === b.f && a.track.costHalfFeet === b.track.costHalfFeet && a.path.length < b.path.length) ||
+      (a.f === b.f &&
+        a.track.costHalfFeet === b.track.costHalfFeet &&
+        a.path.length === b.path.length &&
+        a.lex < b.lex),
+  );
+  open.push({
+    track: start,
+    path: [startPoint],
+    f: flightHeuristicHalfFeet(startPoint, goal, profile.rules),
+    lex: pos3dKey(startPoint),
+  });
   bestCost.set(stateKeyOf(start), 0);
 
   let expansions = 0;
   const dzCandidates = [0, FLIGHT_STEP_FEET, -FLIGHT_STEP_FEET];
 
-  while (open.length > 0 && expansions < maxExpansions) {
-    // Extrai nó de menor f (desempate determinístico por g, passos e ordem léxica)
-    let bestIdx = 0;
-    for (let i = 1; i < open.length; i++) {
-      const a = open[i]!;
-      const b = open[bestIdx]!;
-      if (
-        a.f < b.f ||
-        (a.f === b.f && a.track.costHalfFeet < b.track.costHalfFeet) ||
-        (a.f === b.f && a.track.costHalfFeet === b.track.costHalfFeet && a.path.length < b.path.length) ||
-        (a.f === b.f &&
-          a.track.costHalfFeet === b.track.costHalfFeet &&
-          a.path.length === b.path.length &&
-          a.lex < b.lex)
-      ) {
-        bestIdx = i;
-      }
-    }
-    const current = open.splice(bestIdx, 1)[0]!;
+  while (open.size > 0 && expansions < maxExpansions) {
+    const current = open.pop()!;
     const currentKey = stateKeyOf(current.track);
     if ((bestCost.get(currentKey) ?? Number.POSITIVE_INFINITY) < current.track.costHalfFeet) {
       continue;
@@ -1249,7 +1341,7 @@ export function findFlightPath(
           };
           if (!inBounds(nextPos, state.map) || nextPos.elevationFeet < 0) continue;
 
-          const step = evaluateFlightStep(state, actor, profile, current.track, nextPos, opts);
+          const step = evaluateFlightStep(state, actor, profile, current.track, nextPos, stepOpts);
           if (!step.ok) continue;
           if (step.next.costHalfFeet > maxHalfFeet) continue;
           if (halfFeetToGridFeet(step.next.costHalfFeet) > maxBudgetFeet) continue;
@@ -1293,11 +1385,13 @@ export function reachableFlightCellsAtElevation(
     return results;
   }
 
+  const ctx = buildFlightSearchContext(state, actor.id);
+  const stepOpts = { ctx };
   const start = initialFlightTrackState(state.map, actor);
-  const minBand = Math.max(0, Math.min(start.elevationFeet, targetElevationFeet) - FLIGHT_STEP_FEET);
-  const maxBand = Math.max(start.elevationFeet, targetElevationFeet) + FLIGHT_STEP_FEET;
+  const minBand = Math.max(0, Math.min(start.elevationFeet, targetElevationFeet));
+  const maxBand = Math.max(start.elevationFeet, targetElevationFeet);
   const maxHalfFeet = maxBudgetFeet * 2;
-  const maxExpansions = opts?.maxExpansions ?? 4_000;
+  const maxExpansions = opts?.maxExpansions ?? 1_500;
 
   interface Node {
     track: FlightTrackState;
@@ -1321,35 +1415,32 @@ export function reachableFlightCellsAtElevation(
     y: start.pos.y,
     elevationFeet: start.elevationFeet,
   };
-  const queue: Node[] = [
-    {
-      track: start,
-      path: [startPoint],
-      groundedAtEnd: start.elevationFeet === elevationAt(state.map, start.pos),
-      lex: pos3dKey(startPoint),
-    },
-  ];
+  const queue = new MinHeap<Node>(
+    (a, b) =>
+      a.track.costHalfFeet < b.track.costHalfFeet ||
+      (a.track.costHalfFeet === b.track.costHalfFeet && a.path.length < b.path.length) ||
+      (a.track.costHalfFeet === b.track.costHalfFeet &&
+        a.path.length === b.path.length &&
+        a.lex < b.lex),
+  );
+  queue.push({
+    track: start,
+    path: [startPoint],
+    groundedAtEnd: start.elevationFeet === elevationAt(state.map, start.pos),
+    lex: pos3dKey(startPoint),
+  });
   bestState.set(stateKeyOf(start), 0);
 
   let expansions = 0;
-  const dzCandidates = [0, FLIGHT_STEP_FEET, -FLIGHT_STEP_FEET];
+  const dzCandidates =
+    targetElevationFeet > start.elevationFeet
+      ? [FLIGHT_STEP_FEET, 0]
+      : targetElevationFeet < start.elevationFeet
+        ? [-FLIGHT_STEP_FEET, 0]
+        : [0];
 
-  while (queue.length > 0 && expansions < maxExpansions) {
-    let bestIdx = 0;
-    for (let i = 1; i < queue.length; i++) {
-      const a = queue[i]!;
-      const b = queue[bestIdx]!;
-      if (
-        a.track.costHalfFeet < b.track.costHalfFeet ||
-        (a.track.costHalfFeet === b.track.costHalfFeet && a.path.length < b.path.length) ||
-        (a.track.costHalfFeet === b.track.costHalfFeet &&
-          a.path.length === b.path.length &&
-          a.lex < b.lex)
-      ) {
-        bestIdx = i;
-      }
-    }
-    const current = queue.splice(bestIdx, 1)[0]!;
+  while (queue.size > 0 && expansions < maxExpansions) {
+    const current = queue.pop()!;
     const cKey = stateKeyOf(current.track);
     if ((bestState.get(cKey) ?? Number.POSITIVE_INFINITY) < current.track.costHalfFeet) continue;
 
@@ -1390,7 +1481,7 @@ export function reachableFlightCellsAtElevation(
           };
           if (!inBounds(nextPos, state.map)) continue;
 
-          const step = evaluateFlightStep(state, actor, profile, current.track, nextPos);
+          const step = evaluateFlightStep(state, actor, profile, current.track, nextPos, stepOpts);
           if (!step.ok) continue;
           if (step.next.costHalfFeet > maxHalfFeet) continue;
           if (halfFeetToGridFeet(step.next.costHalfFeet) > maxBudgetFeet) continue;

@@ -1421,6 +1421,81 @@ export function isCombatFlanking(
   return false;
 }
 
+/** Fachada 3D direta por Combatant para alcance corpo a corpo. */
+export function canCombatantMeleeReach(
+  state: Pick<CombatState, "map">,
+  attacker: Pick<Combatant, "position" | "size" | "flight">,
+  target: Pick<Combatant, "position" | "size" | "flight">,
+  reachFeet: number,
+  opts?: { attackerPos?: Position; attackerElevationFeet?: number },
+): boolean {
+  const aPos = opts?.attackerPos ?? attacker.position;
+  const aElev = opts?.attackerElevationFeet ?? combatantElevationFeet(state.map, attacker);
+  const tElev = combatantElevationFeet(state.map, target);
+  return canMeleeReach(state, aPos, attacker.size, reachFeet, target.position, target.size, aElev, tElev);
+}
+
+/** Fachada 3D direta por Combatant para ameaça corpo a corpo (inclui ameaça vertical na mesma coluna XY). */
+export function isCombatantThreatenedBy(
+  state: Pick<CombatState, "map">,
+  target: Pick<Combatant, "position" | "size" | "flight">,
+  attacker: Pick<Combatant, "position" | "size" | "flight">,
+  reachFeet: number,
+  opts?: { targetPos?: Position; targetElevationFeet?: number },
+): boolean {
+  const tPos = opts?.targetPos ?? target.position;
+  const tElev = opts?.targetElevationFeet ?? combatantElevationFeet(state.map, target);
+  const aElev = combatantElevationFeet(state.map, attacker);
+  return isCombatThreatenedBy(state, tPos, target.size, attacker.position, attacker.size, reachFeet, tElev, aElev);
+}
+
+/** Fachada 3D direta por Combatant para Linha de Visão. */
+export function hasCombatantLineOfSight(
+  state: Pick<CombatState, "map">,
+  from: Pick<Combatant, "position" | "size" | "flight">,
+  to: Pick<Combatant, "position" | "size" | "flight">,
+): boolean {
+  return hasCombatLineOfSight(
+    state,
+    from.position,
+    to.position,
+    from.size,
+    to.size,
+    combatantElevationFeet(state.map, from),
+    combatantElevationFeet(state.map, to),
+  );
+}
+
+/** Fachada 3D direta por Combatant para Linha de Efeito. */
+export function hasCombatantLineOfEffect(
+  state: Pick<CombatState, "map">,
+  from: Pick<Combatant, "position" | "size" | "flight">,
+  to: Pick<Combatant, "position" | "size" | "flight">,
+): boolean {
+  return hasCombatLineOfEffect(
+    state,
+    from.position,
+    to.position,
+    from.size,
+    to.size,
+    combatantElevationFeet(state.map, from),
+    combatantElevationFeet(state.map, to),
+  );
+}
+
+/** Fachada 3D para bônus de terreno elevado (+1 somente para atacante apoiado em terreno mais alto; nunca flutuando). */
+export function combatantHigherGroundBonus(
+  map: ArenaMap,
+  attacker: Pick<Combatant, "position" | "flight">,
+  target: Pick<Combatant, "position" | "flight">,
+  attackKind: AttackKind,
+): number {
+  return higherGroundMeleeBonus(map, attacker.position, target.position, attackKind, {
+    attackerAirborne: isCombatantAirborne(map, attacker),
+    targetAirborne: isCombatantAirborne(map, target),
+  });
+}
+
 function effectiveStrScore(combatant: Combatant): number {
   let score = combatant.abilities.str + (combatant.abilityBonus?.str ?? 0);
   if (hasCondition(combatant, "fatigued")) score -= 2;

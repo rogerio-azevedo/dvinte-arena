@@ -284,6 +284,8 @@ export function logTag(type: string): string | null {
   }
   if (type === "constrict") return "Constrição";
   if (type === "climb" || type === "climb-fail") return "Escalar";
+  if (type === "fly" || type === "fly-hover" || type === "fly-land" || type === "fly-takeoff") return "Voo";
+  if (type === "fly-stall" || type === "fly-descent") return "Descenso";
   if (type === "transform") return "Transformação";
   if (type === "revert-form") return "Forma natural";
   if (type === "morphic-weapon") return "Armas Mórficas";

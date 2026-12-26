@@ -50,12 +50,14 @@ import {
   buildMoveRouteOption,
   computeReachableMoveRoutes,
   type CellRoutePair,
+  type FlightSquarePreview,
   type MoveAooTrigger,
   type MoveRouteOption,
   type MoveSquarePreview,
   type MovementThreatSpec,
 } from "./movement-preview";
 import {
+  canCombatantMeleeReach,
   canMeleeReach,
   canOccupyAnchor,
   canUseClimbEdge,
@@ -63,15 +65,20 @@ import {
   climbMovementCostFeet,
   combatCoverBonus,
   combatDistanceFeet,
+  combatantElevationFeet,
+  combatantHigherGroundBonus,
   edgesFrom,
   elevationAt,
   findEdge,
   footprintSupported,
   hasCombatLineOfSight,
+  hasCombatantLineOfEffect,
+  hasCombatantLineOfSight,
   hasTerrain,
-  higherGroundMeleeBonus,
   isCombatFlanking,
   isCombatThreatenedBy,
+  isCombatantAirborne,
+  isCombatantThreatenedBy,
   isValidWalkPath,
   occupiedTerrainKeys,
   parseCellKey,
@@ -81,7 +88,31 @@ import {
   terrainPathCostFeet,
   validateTerrainLayout,
 } from "../terrain";
-import { validateCombatantFlightState } from "../flight";
+import {
+  canAirborneFiveFootStep,
+  getBestFlightCapability,
+  hasAntimagicSuppressionAt,
+  normalizeHeading45,
+  validateCombatantFlightState,
+  type ValidatedFlightPath,
+} from "../flight";
+import {
+  applyFlightStateAfterPath,
+  buildFlightSquarePreview,
+  checkEndOfTurnFlightStall,
+  flightMoveActionRemainingFeet,
+  formatFlightIntentLogMessage,
+  getFlightReachableLayer,
+  handleFlightEffectsRemoved,
+  listLegalFlightActions,
+  reconcileAirborneAfterStateChange,
+  reconcileAntimagicFlightSuppression,
+  remainingFlyFeet,
+  spendFlightBudget,
+  tickStartOfTurnFlight,
+  validateFlightActionRequest,
+  type FlightRuntimeHooks,
+} from "./flight-runtime";
 import { getSpell } from "../spells/catalog";
 import { resolveCombatConsumableFromLegacyId } from "../spells/consumables";
 import { getSpellEffect } from "../spells/effects";
@@ -255,6 +286,7 @@ import type {
   GrappleIntent,
   Hold,
   Position,
+  Position3D,
   RollModifier,
 } from "../types";
 
@@ -277,6 +309,7 @@ let activeActionOptions: ApplyActionOptions | undefined;
 type MoveOpts = {
   withdraw?: boolean;
   step?: boolean;
+  fly?: boolean;
   charge?: boolean;
   chargeTargetName?: string;
 };
@@ -798,7 +831,7 @@ function revertTransformationIfDead(state: CombatState, target: Combatant): void
   }
 }
 
-function tickCombatantTransformation(state: CombatState, actor: Combatant): void {
+function tickCombatantTransformation(state: CombatState, actor: Combatant, rng?: Rng): void {
   const active = actor.activeTransformation;
   if (!active) return;
   if (state.round <= active.startedRound) return;
@@ -819,6 +852,9 @@ function tickCombatantTransformation(state: CombatState, actor: Combatant): void
         transformationRevision: reverted.previous.formRevision + 1,
         message: `${actor.name} retorna à forma natural: duração de ${reverted.previous.sourceLabelPt} (${reverted.previousFormNamePt}) expirou.`,
       });
+    }
+    if (rng) {
+      reconcileAirborneAfterStateChange(state, actor, rng, flightHooks(), "expiração de forma voadora");
     }
     if (actor.hp <= -10) {
       actor.conditions = ["dead"];
@@ -849,11 +885,12 @@ function skipInactive(state: CombatState, rng: Rng): void {
     const actor = currentActor(state);
     if (hasCondition(actor, "dead") || actor.hp <= -10 || (actor.kind === "monster" && actor.hp <= 0)) {
       revertTransformationIfDead(state, actor);
+      reconcileAirborneAfterStateChange(state, actor, rng, flightHooks(), "abatido no ar");
       stepTurnIndex(state);
       guard += 1;
       continue;
     }
-    tickCombatantTransformation(state, actor);
+    tickCombatantTransformation(state, actor, rng);
     if (hasCondition(actor, "dead") || actor.hp <= -10) {
       checkEnd(state);
       if (state.status !== "active") return;
@@ -1281,6 +1318,8 @@ function skipInactive(state: CombatState, rng: Rng): void {
         });
       }
       resolveEndOfEffectSacrifices(state, actor, expired, rng);
+      handleFlightEffectsRemoved(state, actor, expired, rng, flightHooks(), "expired");
+      reconcileAirborneAfterStateChange(state, actor, rng, flightHooks(), "paralisado no ar");
       stepTurnIndex(state);
       guard += 1;
       continue;
@@ -1302,6 +1341,8 @@ function skipInactive(state: CombatState, rng: Rng): void {
         removeCondition(actor, "stunned");
       }
       resolveEndOfEffectSacrifices(state, actor, expired, rng);
+      handleFlightEffectsRemoved(state, actor, expired, rng, flightHooks(), "expired");
+      reconcileAirborneAfterStateChange(state, actor, rng, flightHooks(), "atordoado no ar");
       log(state, {
         type: "condition",
         tag: "stunned",
@@ -1323,6 +1364,8 @@ function skipInactive(state: CombatState, rng: Rng): void {
       });
     }
     resolveEndOfEffectSacrifices(state, actor, expiredEffects, rng);
+    handleFlightEffectsRemoved(state, actor, expiredEffects, rng, flightHooks(), "expired");
+    reconcileAntimagicFlightSuppression(state, rng, flightHooks());
     if (hasCondition(actor, "raging")) {
       actor.rageRounds -= 1;
       if (actor.rageRounds <= 0) endRage(state, actor);
@@ -1349,6 +1392,13 @@ function skipInactive(state: CombatState, rng: Rng): void {
       }
     }
     resetTurnFlags(actor);
+    const flightTurnTick = tickStartOfTurnFlight(state, actor, rng, flightHooks());
+    if (state.status !== "active") return;
+    if (flightTurnTick.consumedTurn) {
+      stepTurnIndex(state);
+      guard += 1;
+      continue;
+    }
     tickTurnStartWarlockBinder(state, actor, warlockHooks());
     if (hasCondition(actor, "dead") || !canAct(actor)) {
       stepTurnIndex(state);
@@ -1411,9 +1461,25 @@ function warlockHooks(): WarlockCombatHooks {
   };
 }
 
+function flightHooks(): FlightRuntimeHooks {
+  return {
+    log,
+    hurt,
+    checkEnd,
+    effectiveRulesVersion,
+    isChecksV3,
+    isSlowed,
+    effectiveSpeedFeet,
+    hasActiveHold: (s, id) => isTacticsV2(s) && holdsForCombatant(s, id).length > 0,
+    formatMeters,
+  };
+}
+
 function advanceTurn(state: CombatState, rng: Rng, fromAction: boolean): void {
   if (state.status !== "active") return;
   const actor = currentActor(state);
+  checkEndOfTurnFlightStall(state, actor, rng, flightHooks());
+  if (state.status !== "active") return;
   if (fromAction) actor.flatFooted = false;
   stepTurnIndex(state);
   skipInactive(state, rng);
@@ -1628,7 +1694,9 @@ function listAooReactors(
   mover: Combatant,
   from: Position,
   movement: boolean,
+  fromElevationFeet?: number,
 ): Combatant[] {
+  const moverElev = fromElevationFeet ?? combatantElevationFeet(state.map, mover);
   return state.combatants.filter(
     (enemy) =>
       enemy.team !== mover.team &&
@@ -1641,6 +1709,8 @@ function listAooReactors(
         enemy.position,
         enemy.size,
         effectiveThreatReachFeet(enemy),
+        moverElev,
+        combatantElevationFeet(state.map, enemy),
       ),
   );
 }
@@ -1693,12 +1763,27 @@ function logDeniedAoo(
   mover: Combatant,
   from: Position,
   movement: boolean,
+  fromElevationFeet?: number,
 ): void {
+  const moverElev = fromElevationFeet ?? combatantElevationFeet(state.map, mover);
   for (const enemy of state.combatants) {
     if (isSwarmCreature(enemy)) continue;
     if (enemy.team === mover.team || (!meleeAttack(enemy, state) && !enemy.eldritchGlaiveActive)) continue;
     if (isGloballyGrappled(state, enemy.id)) continue;
-    if (!isCombatThreatenedBy(state, from, mover.size, enemy.position, enemy.size, effectiveThreatReachFeet(enemy))) continue;
+    if (
+      !isCombatThreatenedBy(
+        state,
+        from,
+        mover.size,
+        enemy.position,
+        enemy.size,
+        effectiveThreatReachFeet(enemy),
+        moverElev,
+        combatantElevationFeet(state.map, enemy),
+      )
+    ) {
+      continue;
+    }
     const max = aooMax(enemy);
     const used = Math.max(0, max - enemy.aooRemaining);
     const flat = enemy.flatFooted || hasCondition(enemy, "flat-footed");
@@ -1727,6 +1812,8 @@ function provokeAoo(
     aooMode: AooMode;
     interrupted: CombatAction;
     remainingPath: Position[];
+    remainingFlightPath?: Position3D[];
+    fromElevationFeet?: number;
     remainingReactorIds?: string[];
     moveOpts: MoveOpts;
     movement?: boolean;
@@ -1735,8 +1822,11 @@ function provokeAoo(
   },
 ): ProvokeResult {
   const movement = Boolean(opts.movement);
+  const moverElev = opts.fromElevationFeet ?? combatantElevationFeet(state.map, mover);
   const wasProne = hasCondition(mover, "prone");
-  if (!opts.remainingReactorIds && !opts.onlyReactorId) logDeniedAoo(state, mover, from, movement);
+  if (!opts.remainingReactorIds && !opts.onlyReactorId) {
+    logDeniedAoo(state, mover, from, movement, moverElev);
+  }
   const reactors =
     opts.remainingReactorIds
       ?.map((id) => state.combatants.find((c) => c.id === id))
@@ -1747,9 +1837,18 @@ function provokeAoo(
             c.id === opts.onlyReactorId &&
             c.team !== mover.team &&
             canMakeAoo(c, state) &&
-            isCombatThreatenedBy(state, from, mover.size, c.position, c.size, effectiveThreatReachFeet(c)),
+            isCombatThreatenedBy(
+              state,
+              from,
+              mover.size,
+              c.position,
+              c.size,
+              effectiveThreatReachFeet(c),
+              moverElev,
+              combatantElevationFeet(state.map, c),
+            ),
         )
-      : listAooReactors(state, mover, from, movement));
+      : listAooReactors(state, mover, from, movement, moverElev));
 
   for (let i = 0; i < reactors.length; i++) {
     const reactor = reactors[i];
@@ -1766,8 +1865,12 @@ function provokeAoo(
         reactorId: reactor.id,
         moverId: mover.id,
         from: { ...from },
+        ...(opts.fromElevationFeet !== undefined ? { fromElevationFeet: opts.fromElevationFeet } : {}),
         reason,
         remainingPath: opts.remainingPath.map((p) => ({ ...p })),
+        ...(opts.remainingFlightPath
+          ? { remainingFlightPath: opts.remainingFlightPath.map((p) => ({ ...p })) }
+          : {}),
         remainingReactorIds: reactors.slice(i + 1).map((c) => c.id),
         interrupted: structuredClone(opts.interrupted),
         moveOpts: { ...opts.moveOpts },
@@ -1795,10 +1898,13 @@ export function wouldFlank(
   actor: Combatant,
   from: Position,
   target: Combatant,
+  fromElevationFeet?: number,
 ): boolean {
   if (isGloballyGrappled(state, actor.id)) return false;
   if (isSwarmCreature(actor)) return false;
   if (isImmuneToFlanking(target, actor).immune) return false;
+  const actorElev = fromElevationFeet ?? combatantElevationFeet(state.map, actor);
+  const targetElev = combatantElevationFeet(state.map, target);
   return state.combatants.some(
     (ally) =>
       ally.team === actor.team &&
@@ -1815,6 +1921,11 @@ export function wouldFlank(
         effectiveThreatReachFeet(ally),
         target.position,
         target.size,
+        {
+          attackerElevationFeet: actorElev,
+          allyElevationFeet: combatantElevationFeet(state.map, ally),
+          targetElevationFeet: targetElev,
+        },
       ),
   );
 }
@@ -1909,10 +2020,13 @@ function tryPostHitGrabOrAdhesive(
   // MVP: não empilhar múltiplos agarradores na mesma vítima antes de testes de grupo.
   if (holdsOnTarget(state, target.id).length > 0) return;
 
-  if (!hasCombatLineOfSight(state, attacker.position, target.position, attacker.size, target.size)) return;
+  if (!hasCombatantLineOfSight(state, attacker, target)) return;
+  if (isCombatantAirborne(state.map, attacker) || isCombatantAirborne(state.map, target)) {
+    return;
+  }
   if (
     hasTerrain(state.map) &&
-    (elevationAt(state.map, attacker.position) !== elevationAt(state.map, target.position) ||
+    (combatantElevationFeet(state.map, attacker) !== combatantElevationFeet(state.map, target) ||
       !footprintSupported(state.map, attacker.position, target.size))
   ) {
     return;
@@ -2351,7 +2465,7 @@ function resolveAttack(
       (e) =>
         e.team !== attacker.team &&
         canThreaten(e, state) &&
-        isCombatThreatenedBy(state, attacker.position, attacker.size, e.position, e.size, effectiveThreatReachFeet(e)),
+        isCombatantThreatenedBy(state, attacker, e, effectiveThreatReachFeet(e)),
     );
     if (threatened && !opts.aoo && !opts.skipProvoke) {
       provokeAoo(state, attacker, attacker.position, rng, "ataque à distância em combate corpo a corpo", {
@@ -2369,7 +2483,7 @@ function resolveAttack(
   const chosen = finesseAbility(attacker, attack, strMod, dexMod);
   const ability = chosen.value;
   const flank = !ranged ? flankingBonus(state, attacker, target) : 0;
-  const higherGround = higherGroundMeleeBonus(state.map, attacker.position, target.position, attack.kind);
+  const higherGround = combatantHigherGroundBonus(state.map, attacker, target, attack.kind);
   const charge = opts.charge ? 2 : 0;
   const bless = activeEffectAttackBonus(attacker, attack);
   const targetGlarePenalty = !ranged ? activeEffectMeleeAttackerPenalty(target) : 0;
@@ -3031,7 +3145,7 @@ function tryCleave(
         !hasCondition(enemy, "dead") &&
         enemy.hp > 0 &&
         !foeDown(enemy) &&
-        canMeleeReach(state, attacker.position, attacker.size, attack.reachFeet, enemy.position, enemy.size),
+        canCombatantMeleeReach(state, attacker, enemy, attack.reachFeet),
     )
     .sort((a, b) => a.hp - b.hp)[0];
   if (!next) return;
@@ -3082,7 +3196,7 @@ function resolveNaturalFullAttack(
     if (
       !target ||
       !isTargetableEnemy(target) ||
-      !canMeleeReach(state, actor.position, actor.size, attack.reachFeet, target.position, target.size)
+      !canCombatantMeleeReach(state, actor, target, attack.reachFeet)
     ) {
       // Se o primeiro alvo caiu, escolhe determinísticamente outro alvo legal alcançável para os slots remanescentes.
       target = state.combatants
@@ -3090,7 +3204,7 @@ function resolveNaturalFullAttack(
           (enemy) =>
             enemy.team !== actor.team &&
             isTargetableEnemy(enemy) &&
-            canMeleeReach(state, actor.position, actor.size, attack.reachFeet, enemy.position, enemy.size) &&
+            canCombatantMeleeReach(state, actor, enemy, attack.reachFeet) &&
             canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed,
         )
         .sort(
@@ -3207,7 +3321,7 @@ function validateCustomNaturalSequence(
     const attack = actor.attacks.find((a) => a.id === step.attackId);
     const target = state.combatants.find((c) => c.id === step.targetId);
     if (!attack || !target || target.team === actor.team || !isTargetableEnemy(target)) return false;
-    if (!canMeleeReach(state, actor.position, actor.size, attack.reachFeet, target.position, target.size)) return false;
+    if (!canCombatantMeleeReach(state, actor, target, attack.reachFeet)) return false;
     if (!canUseAttackInGrappleState(state, actor, attack, target.id).allowed) return false;
   }
   return seen.size > 0;
@@ -3231,7 +3345,7 @@ function resolveFullAttack(
       (enemy) =>
         enemy.team !== actor.team &&
         isTargetableEnemy(enemy) &&
-        canMeleeReach(state, actor.position, actor.size, attack.reachFeet, enemy.position, enemy.size) &&
+        canCombatantMeleeReach(state, actor, enemy, attack.reachFeet) &&
         (!isTacticsV2(state) || canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed),
     );
     for (const foe of foes) {
@@ -4044,7 +4158,7 @@ function validateExecutableSubstitutionTarget(
   if (combatDistanceFeet(state, actor, target) > spell.rangeFeet) {
     throw new Error("Alvo fora do alcance da magia.");
   }
-  if (!sees(state, actor.position, target.position, actor.size, target.size)) {
+  if (!hasCombatantLineOfSight(state, actor, target) || !hasCombatantLineOfEffect(state, actor, target)) {
     throw new Error("Sem linha de efeito/visão até o alvo.");
   }
   return target;
@@ -4374,31 +4488,43 @@ function spellSave(
 }
 
 function areaVictims(state: CombatState, actor: Combatant, focus: Combatant, spell: ReturnType<typeof getSpell>): Combatant[] {
+  const actorElev = combatantElevationFeet(state.map, actor);
+  const focusElev = combatantElevationFeet(state.map, focus);
+  const focusAnyAirborne =
+    isCombatantAirborne(state.map, actor) || isCombatantAirborne(state.map, focus);
   return state.combatants.filter((enemy) => {
     if (enemy.team === actor.team || enemy.hp <= 0 || hasCondition(enemy, "dead")) return false;
+    const enemyElev = combatantElevationFeet(state.map, enemy);
+    const use3d = hasTerrain(state.map) || focusAnyAirborne || isCombatantAirborne(state.map, enemy);
     if (spell.shape === "burst") {
       if (combatDistanceFeet(state, focus, enemy) > (spell.radiusFeet ?? 10)) return false;
-      if (
-        hasTerrain(state.map) &&
-        !hasCombatLineOfSight(state, focus.position, enemy.position, focus.size, enemy.size)
-      ) {
+      if (use3d && !hasCombatantLineOfEffect(state, focus, enemy)) {
         return false;
       }
       return true;
     }
     if (spell.shape === "line") {
-      if (!inLineArea(actor.position, focus.position, enemy.position, spell.rangeFeet)) return false;
-      if (
-        hasTerrain(state.map) &&
-        !hasCombatLineOfSight(state, actor.position, enemy.position, actor.size, enemy.size)
-      ) {
-        return false;
+      if (use3d) {
+        if (combatDistanceFeet(state, actor, enemy) > spell.rangeFeet) return false;
+        if (!hasCombatantLineOfEffect(state, actor, enemy)) return false;
+        // Verifica alinhamento vertical ao segmento 3D ator -> foco (tolerância de 1 cubo vertical / 5 pés).
+        const horizFocus = Math.max(1, Math.hypot((focus.position.x - actor.position.x) * 5, (focus.position.y - actor.position.y) * 5));
+        const horizEnemy = Math.hypot((enemy.position.x - actor.position.x) * 5, (enemy.position.y - actor.position.y) * 5);
+        const t = Math.min(1, horizEnemy / horizFocus);
+        const expectedZ = actorElev + (focusElev - actorElev) * t;
+        if (Math.abs(enemyElev - expectedZ) > 5) return false;
       }
+      if (!inLineArea(actor.position, focus.position, enemy.position, spell.rangeFeet)) return false;
       return true;
     }
-    if (hasTerrain(state.map)) {
+    if (use3d) {
       if (combatDistanceFeet(state, actor, enemy) > spell.rangeFeet) return false;
-      if (!hasCombatLineOfSight(state, actor.position, enemy.position, actor.size, enemy.size)) return false;
+      if (!hasCombatantLineOfEffect(state, actor, enemy)) return false;
+      // Cone 3D: abertura vertical de ±45° em torno da inclinação ator -> foco.
+      const horizEnemy = Math.hypot((enemy.position.x - actor.position.x) * 5, (enemy.position.y - actor.position.y) * 5);
+      const horizFocus = Math.max(5, Math.hypot((focus.position.x - actor.position.x) * 5, (focus.position.y - actor.position.y) * 5));
+      const expectedZ = actorElev + ((focusElev - actorElev) * horizEnemy) / horizFocus;
+      if (Math.abs(enemyElev - expectedZ) > Math.max(5, horizEnemy)) return false;
       return inConeArea(actor.position, focus.position, enemy.position, spell.rangeFeet);
     }
     return inConeArea(actor.position, focus.position, enemy.position, spell.rangeFeet);
@@ -4452,7 +4578,7 @@ function resolveSpell(
     (e) =>
       e.team !== actor.team &&
       canThreaten(e, state) &&
-      isCombatThreatenedBy(state, actor.position, actor.size, e.position, e.size, effectiveThreatReachFeet(e)),
+      isCombatantThreatenedBy(state, actor, e, effectiveThreatReachFeet(e)),
   );
   if (!opts.skipSpend && threatened && action.defensive && !opts.skipProvoke) {
     const dc = 15 + spell.level;
@@ -4844,7 +4970,7 @@ function resolveSpellEffect(
         conditions: [],
         label: sameDeity ? `${effect.label} (mesma divindade)` : effect.label,
         casterLevel: cl,
-        dispellable: true,
+        dispellable: effect.dispellable ?? true,
         school: spell.school,
         ...(effect.bonusType ? { bonusType: effect.bonusType } : {}),
         ...(effect.blocksMagicMissile ? { blocksMagicMissile: true } : {}),
@@ -4871,8 +4997,19 @@ function resolveSpellEffect(
         ...(effect.magicCircleAgainstEvilRadiusFeet
           ? { magicCircleAgainstEvilRadiusFeet: effect.magicCircleAgainstEvilRadiusFeet }
           : {}),
+        ...(effect.grantsFlight ? { grantsFlight: { ...effect.grantsFlight } } : {}),
+        ...(effect.featherFall ? { featherFall: true } : {}),
+        ...(effect.antimagicFieldRadiusFeet
+          ? { antimagicFieldRadiusFeet: effect.antimagicFieldRadiusFeet }
+          : {}),
         ...(effect.abilityBonus && spell.id !== "bulls-strength" ? { abilityBonus: { ...effect.abilityBonus } } : {}),
       });
+      if (effect.featherFall && target.flight) {
+        target.flight.featherFallActive = true;
+      }
+    }
+    if (effect.antimagicFieldRadiusFeet) {
+      reconcileAntimagicFlightSuppression(state, rng, flightHooks());
     }
 
     if (effect.enemyPenalty && effect.alliesInRadiusFeet) {
@@ -4915,9 +5052,15 @@ function resolveSpellEffect(
               ? " (aura 3 m: +2 deflexão e +2 resistência vs Mal)"
               : effect.meleeAttackerPenalty
                 ? ` (+${effect.armorBonus ?? 0} armadura e ${effect.meleeAttackerPenalty} ataques corpo a corpo contra o alvo)`
-                : effect.legacyFeat === "blessed"
-                  ? " (+1 ataque e vs medo)"
-                  : "";
+                : effect.grantsFlight
+                  ? ` (voo ${formatMeters(effect.grantsFlight.speedFeet)}, manobrabilidade boa)`
+                  : effect.featherFall
+                    ? " (descenso seguro sem dano de queda)"
+                    : effect.antimagicFieldRadiusFeet
+                      ? ` (emanação ${formatMeters(effect.antimagicFieldRadiusFeet)}: suprime magias e voo mágico)`
+                      : effect.legacyFeat === "blessed"
+                        ? " (+1 ataque e vs medo)"
+                        : "";
     log(state, {
       type: "buff",
       actorId: actor.id,
@@ -5600,6 +5743,7 @@ function resolveSpellEffect(
             message: `${target.name} retorna à forma natural após dissipação (${reverted.previousFormNamePt}).`,
           });
         }
+        reconcileAirborneAfterStateChange(state, target, rng, flightHooks(), "transformação dissipada");
       }
     }
     if (removedIds.size > 0) {
@@ -5615,6 +5759,7 @@ function resolveSpellEffect(
         }
       }
       resolveEndOfEffectSacrifices(state, target, removed, rng);
+      handleFlightEffectsRemoved(state, target, removed, rng, flightHooks(), "dispelled");
     }
     return;
   }
@@ -5699,8 +5844,18 @@ function sees(
   to: Position,
   fromSize: Combatant["size"] = "medium",
   toSize: Combatant["size"] = "medium",
+  fromElevationFeet?: number,
+  toElevationFeet?: number,
 ): boolean {
-  return hasCombatLineOfSight(state, from, to, fromSize, toSize);
+  return hasCombatLineOfSight(
+    state,
+    from,
+    to,
+    fromSize,
+    toSize,
+    fromElevationFeet,
+    toElevationFeet,
+  );
 }
 
 function squaresWithin(
@@ -5710,21 +5865,30 @@ function squaresWithin(
   needSight: boolean,
   originSize: Combatant["size"] = "medium",
   melee = false,
+  originElevationFeet?: number,
 ): Position[] {
   const squares: Position[] = [];
   const walls = wallsOf(state.map);
   const terrain = hasTerrain(state.map);
+  const origElev = originElevationFeet ?? elevationAt(state.map, origin);
   for (let y = 0; y < state.map.height; y++) {
     for (let x = 0; x < state.map.width; x++) {
       const pos = { x, y };
-      if (pos.x === origin.x && pos.y === origin.y) continue;
+      const surfElev = elevationAt(state.map, pos);
+      if (pos.x === origin.x && pos.y === origin.y && origElev === surfElev) continue;
       if (walls.has(keyOf(pos))) continue;
       if (terrain && surfaceAt(state.map, pos).support !== "walkable") continue;
       if (melee) {
-        if (!canMeleeReach(state, origin, originSize, feet, pos, "medium")) continue;
+        if (!canMeleeReach(state, origin, originSize, feet, pos, "medium", origElev, surfElev)) {
+          continue;
+        }
       } else {
-        if (terrainDistanceFeet(state.map, origin, originSize, pos, "medium") > feet) continue;
-        if (needSight && !sees(state, origin, pos, originSize, "medium")) continue;
+        if (terrainDistanceFeet(state.map, origin, originSize, pos, "medium", origElev, surfElev) > feet) {
+          continue;
+        }
+        if (needSight && !sees(state, origin, pos, originSize, "medium", origElev, surfElev)) {
+          continue;
+        }
       }
       squares.push(pos);
     }
@@ -5841,6 +6005,9 @@ function resolveClimb(
   action: CombatAction,
   rng: Rng,
 ): void {
+  if (isCombatantAirborne(state.map, actor)) {
+    throw new Error("Não é possível escalar enquanto estiver voando");
+  }
   if (!hasTerrain(state.map)) throw new Error("Escalar exige mapa com terrainLayout");
   const layout = state.map.terrainLayout;
   if (!action.edgeId) throw new Error("Aresta de escalada não informada");
@@ -5949,7 +6116,8 @@ function resolveClimb(
   }
 }
 
-export type { MoveAooTrigger, MoveRouteOption, MoveSquarePreview };
+export type { FlightSquarePreview, MoveAooTrigger, MoveRouteOption, MoveSquarePreview };
+export { remainingFlyFeet, flightMoveActionRemainingFeet };
 
 function movementThreatsFor(state: CombatState, actor: Combatant): MovementThreatSpec[] {
   const specs: MovementThreatSpec[] = [];
@@ -5960,13 +6128,37 @@ function movementThreatsFor(state: CombatState, actor: Combatant): MovementThrea
       id: enemy.id,
       name: enemy.name,
       position: enemy.position,
+      elevationFeet: combatantElevationFeet(state.map, enemy),
       size: enemy.size,
-      reachFeet: enemy.reachFeet,
+      reachFeet: effectiveThreatReachFeet(enemy),
       canReact: canMakeAoo(enemy, state) && !alreadyTookMovementAoo(enemy, actor.id),
       springExempt: enemy.id === actor.springTargetId,
     });
   }
   return specs;
+}
+
+/** Preview autoritativo 3D de voo compartilhado entre HUD, Arena, Mesa e IA. */
+export function previewFlightTo(
+  state: CombatState,
+  actorId: string,
+  destination: Position3D,
+): FlightSquarePreview | null {
+  const actor = overlayActor(state, actorId);
+  if (!actor) return null;
+  const threats = movementThreatsFor(state, actor);
+  return buildFlightSquarePreview(state, actor, destination, threats, flightHooks());
+}
+
+/** Mapa de células alcançáveis em voo na camada `targetElevationFeet` (compartilhado entre HUD e IA). */
+export function getFlightLayerRoutes(
+  state: CombatState,
+  actorId: string,
+  targetElevationFeet: number,
+): Map<string, ValidatedFlightPath> {
+  const actor = overlayActor(state, actorId);
+  if (!actor) return new Map();
+  return getFlightReachableLayer(state, actor, targetElevationFeet, flightHooks());
 }
 
 function reachableMoves(
@@ -6372,7 +6564,7 @@ function resolveItem(state: CombatState, actor: Combatant, action: CombatAction,
     if (combatDistanceFeet(state, actor, target) > spell.rangeFeet) {
       throw new Error("Alvo fora de alcance");
     }
-    if (!sees(state, actor.position, target.position, actor.size, target.size)) {
+    if (!hasCombatantLineOfSight(state, actor, target) || !hasCombatantLineOfEffect(state, actor, target)) {
       throw new Error("Sem linha de visão para o alvo");
     }
 
@@ -6393,7 +6585,7 @@ function resolveItem(state: CombatState, actor: Combatant, action: CombatAction,
   const target = state.combatants.find((combatant) => combatant.id === action.targetId);
   if (!target || !isTargetableEnemy(target)) throw new Error("Alvo inválido");
   if (combatDistanceFeet(state, actor, target) > 50) throw new Error("Alvo fora de alcance");
-  if (!sees(state, actor.position, target.position, actor.size, target.size)) {
+  if (!hasCombatantLineOfSight(state, actor, target) || !hasCombatantLineOfEffect(state, actor, target)) {
     throw new Error("Sem linha de visão para o alvo");
   }
   spendValidatedConsumable(actor, found);
@@ -6732,7 +6924,7 @@ function resolveMonsterAbility(
         e.team !== actor.team &&
         isTargetableEnemy(e) &&
         combatDistanceFeet(state, actor, e) <= radius &&
-        hasCombatLineOfSight(state, actor.position, e.position, actor.size, e.size),
+        hasCombatantLineOfSight(state, actor, e),
     );
     log(state, {
       type: "monster-ability",
@@ -7074,11 +7266,14 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
   const hasActiveHold = activeHolds.length > 0;
   const globallyGrappled = tacticsV2 && isGloballyGrappled(state, actor.id);
 
-  if (!hasActiveHold && prone && canSpendMoveAction(actor) && !disabledOnly) {
+  const isAirborne = isCombatantAirborne(state.map, actor);
+
+  if (!hasActiveHold && !isAirborne && prone && canSpendMoveAction(actor) && !disabledOnly) {
     actions.push({ type: "stand-up", actorId: actor.id });
   }
   if (
     !hasActiveHold &&
+    !isAirborne &&
     !prone &&
     (!actor.usedMove || actor.swapSpentMove) &&
     !actor.usedFullRound &&
@@ -7095,7 +7290,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
   }
 
   const remaining = remainingMoveFeet(actor);
-  if (!hasActiveHold && !prone && remaining >= 5 && !actor.usedFullRound && !disabledOnly) {
+  if (!hasActiveHold && !isAirborne && !prone && remaining >= 5 && !actor.usedFullRound && !disabledOnly) {
     const effSpeed = effectiveSpeedFeet(actor);
     actions.push(...reachableMoves(state, actor, Math.min(remaining, effSpeed)));
     if (!actor.usedStandard && movedFeet === 0 && !isSlowed(actor) && !staggered) {
@@ -7140,6 +7335,11 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         }
       }
     }
+  }
+
+  // Ações aéreas (decolagem, voo 3D, pairar, pouso e passo de ajuste aéreo)
+  if (!hasActiveHold && !prone && !disabledOnly && !actor.usedFullRound) {
+    actions.push(...listLegalFlightActions(state, actor, flightHooks()));
   }
 
   if (actor.rageRemaining > 0 && !hasCondition(actor, "raging") && !hasCondition(actor, "fatigued")) {
@@ -7340,7 +7540,8 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
             for (const ally of allies) {
               if (
                 combatDistanceFeet(state, actor, ally) <= def.rangeFeet &&
-                sees(state, actor.position, ally.position, actor.size, ally.size)
+                hasCombatantLineOfSight(state, actor, ally) &&
+                hasCombatantLineOfEffect(state, actor, ally)
               ) {
                 actions.push({ ...base, targetId: ally.id });
               }
@@ -7349,7 +7550,8 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
             for (const enemy of enemies) {
               if (
                 combatDistanceFeet(state, actor, enemy) <= def.rangeFeet &&
-                sees(state, actor.position, enemy.position, actor.size, enemy.size)
+                hasCombatantLineOfSight(state, actor, enemy) &&
+                hasCombatantLineOfEffect(state, actor, enemy)
               ) {
                 actions.push({ ...base, targetId: enemy.id });
               }
@@ -7359,7 +7561,9 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         }
         for (const enemy of enemies) {
           if (combatDistanceFeet(state, actor, enemy) > 50) continue;
-          if (!sees(state, actor.position, enemy.position, actor.size, enemy.size)) continue;
+          if (!hasCombatantLineOfSight(state, actor, enemy) || !hasCombatantLineOfEffect(state, actor, enemy)) {
+            continue;
+          }
           actions.push({ ...base, targetId: enemy.id });
         }
       };
@@ -7386,11 +7590,11 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         const ranged = isRangedAttack(attack);
         if (ranged) {
           if (combatDistanceFeet(state, actor, enemy) > rangedReachFeet(attack)) continue;
-          if (!sees(state, actor.position, enemy.position, actor.size, enemy.size)) continue;
+          if (!hasCombatantLineOfSight(state, actor, enemy) || !hasCombatantLineOfEffect(state, actor, enemy)) {
+            continue;
+          }
         } else {
-          if (
-            !canMeleeReach(state, actor.position, actor.size, attack.reachFeet, enemy.position, enemy.size)
-          ) {
+          if (!canCombatantMeleeReach(state, actor, enemy, attack.reachFeet)) {
             continue;
           }
         }
@@ -7476,7 +7680,8 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
           for (const ally of allies) {
             if (
               combatDistanceFeet(state, actor, ally) <= def.rangeFeet &&
-              sees(state, actor.position, ally.position, actor.size, ally.size)
+              hasCombatantLineOfSight(state, actor, ally) &&
+              hasCombatantLineOfEffect(state, actor, ally)
             ) {
               actions.push({
                 type: "cast",
@@ -7491,7 +7696,8 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
           for (const enemy of enemies) {
             if (
               combatDistanceFeet(state, actor, enemy) <= def.rangeFeet &&
-              sees(state, actor.position, enemy.position, actor.size, enemy.size)
+              hasCombatantLineOfSight(state, actor, enemy) &&
+              hasCombatantLineOfEffect(state, actor, enemy)
             ) {
               actions.push({
                 type: "cast",
@@ -7542,7 +7748,8 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
           for (const ally of allies) {
             if (
               combatDistanceFeet(state, actor, ally) <= def.rangeFeet &&
-              sees(state, actor.position, ally.position, actor.size, ally.size)
+              hasCombatantLineOfSight(state, actor, ally) &&
+              hasCombatantLineOfEffect(state, actor, ally)
             ) {
               actions.push({ type: "cast", actorId: actor.id, spellId: spell.id, targetId: ally.id });
             }
@@ -7551,7 +7758,8 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
           for (const enemy of enemies) {
             if (
               combatDistanceFeet(state, actor, enemy) <= def.rangeFeet &&
-              sees(state, actor.position, enemy.position, actor.size, enemy.size)
+              hasCombatantLineOfSight(state, actor, enemy) &&
+              hasCombatantLineOfEffect(state, actor, enemy)
             ) {
               actions.push({ type: "cast", actorId: actor.id, spellId: spell.id, targetId: enemy.id });
             }
@@ -7676,7 +7884,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
           const steps: FullAttackSequenceStep[] = [];
           let hasMemberGrab = false;
           for (const { slot, attack } of slotAttacks) {
-            if (!canMeleeReach(state, actor.position, actor.size, attack.reachFeet, enemy.position, enemy.size)) continue;
+            if (!canCombatantMeleeReach(state, actor, enemy, attack.reachFeet)) continue;
             if (!canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed) continue;
             if (!globallyGrappled && findImprovedGrabAbility(actor, attack.id, enemy)?.effect.memberHoldAllowed) {
               hasMemberGrab = true;
@@ -7713,8 +7921,8 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
               if (enemyA.id === enemyB.id) continue;
               const first = slotAttacks[0]!;
               const second = slotAttacks[1]!;
-              if (!canMeleeReach(state, actor.position, actor.size, first.attack.reachFeet, enemyA.position, enemyA.size)) continue;
-              if (!canMeleeReach(state, actor.position, actor.size, second.attack.reachFeet, enemyB.position, enemyB.size)) continue;
+              if (!canCombatantMeleeReach(state, actor, enemyA, first.attack.reachFeet)) continue;
+              if (!canCombatantMeleeReach(state, actor, enemyB, second.attack.reachFeet)) continue;
               if (!canUseAttackInGrappleState(state, actor, first.attack, enemyA.id).allowed) continue;
               if (!canUseAttackInGrappleState(state, actor, second.attack, enemyB.id).allowed) continue;
               const firstGrab = findImprovedGrabAbility(actor, first.attack.id, enemyA);
@@ -7740,7 +7948,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
               for (const extra of slotAttacks.slice(2)) {
                 const candidate = [enemyA, enemyB].find(
                   (e) =>
-                    canMeleeReach(state, actor.position, actor.size, extra.attack.reachFeet, e.position, e.size) &&
+                    canCombatantMeleeReach(state, actor, e, extra.attack.reachFeet) &&
                     canUseAttackInGrappleState(state, actor, extra.attack, e.id).allowed,
                 );
                 if (candidate) {
@@ -7770,9 +7978,11 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         const ranged = isRangedAttack(attack);
         if (ranged) {
           if (combatDistanceFeet(state, actor, enemy) > rangedReachFeet(attack)) continue;
-          if (!sees(state, actor.position, enemy.position, actor.size, enemy.size)) continue;
+          if (!hasCombatantLineOfSight(state, actor, enemy) || !hasCombatantLineOfEffect(state, actor, enemy)) {
+            continue;
+          }
         } else {
-          if (!canMeleeReach(state, actor.position, actor.size, attack.reachFeet, enemy.position, enemy.size)) continue;
+          if (!canCombatantMeleeReach(state, actor, enemy, attack.reachFeet)) continue;
         }
         if (tacticsV2 && !canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed) {
           continue;
@@ -7870,7 +8080,12 @@ function chargeAction(
   enemy: Combatant,
   attack: Combatant["attacks"][number],
 ): CombatAction | null {
-  if (canMeleeReach(state, actor.position, actor.size, attack.reachFeet, enemy.position, enemy.size)) {
+  if (canCombatantMeleeReach(state, actor, enemy, attack.reachFeet)) {
+    return null;
+  }
+  const enemyElev = combatantElevationFeet(state.map, enemy);
+  if (isCombatantAirborne(state.map, actor)) {
+    // Investida aérea 3D: não usa projeção 2D terrestre (exige trajetória aérea validada).
     return null;
   }
   const blocked = occupiedKeys(state, actor.id);
@@ -7882,7 +8097,20 @@ function chargeAction(
       const dest = { x, y };
       if (dest.x === actor.position.x && dest.y === actor.position.y) continue;
       if (!inBounds(dest, grid)) continue;
-      if (!canMeleeReach(state, dest, actor.size, attack.reachFeet, enemy.position, enemy.size)) continue;
+      if (
+        !canMeleeReach(
+          state,
+          dest,
+          actor.size,
+          attack.reachFeet,
+          enemy.position,
+          enemy.size,
+          elevationAt(state.map, dest),
+          enemyElev,
+        )
+      ) {
+        continue;
+      }
       const path = linePath(actor.position, dest);
       if (!path || path.length < 2) continue;
       if (terrain) {
@@ -7953,7 +8181,8 @@ export function getAttackOverlay(
     if (globallyGrappled && !(attack.kind === "natural" || attack.light || attack.unarmed)) continue;
     const rangedAttack = isRangedAttack(attack);
     const reach = rangedAttack ? rangedReachFeet(attack) : attack.reachFeet;
-    for (const pos of squaresWithin(state, actor.position, reach, rangedAttack, actor.size, !rangedAttack)) {
+    const actorElev = combatantElevationFeet(state.map, actor);
+    for (const pos of squaresWithin(state, actor.position, reach, rangedAttack, actor.size, !rangedAttack, actorElev)) {
       const key = keyOf(pos);
       if (rangedAttack) {
         if (rangedKeys.has(key)) continue;
@@ -7962,6 +8191,26 @@ export function getAttackOverlay(
       } else if (!meleeKeys.has(key)) {
         meleeKeys.add(key);
         melee.push(pos);
+      }
+    }
+    // Inclui células de inimigos aéreos alcançáveis em 3D (mesmo se a superfície no solo abaixo estiver fora de alcance)
+    for (const enemy of state.combatants) {
+      if (enemy.team === actor.team || !isTargetableEnemy(enemy) || !isCombatantAirborne(state.map, enemy)) continue;
+      const reachable = rangedAttack
+        ? combatDistanceFeet(state, actor, enemy) <= reach &&
+          hasCombatantLineOfSight(state, actor, enemy) &&
+          hasCombatantLineOfEffect(state, actor, enemy)
+        : canCombatantMeleeReach(state, actor, enemy, reach);
+      if (!reachable) continue;
+      const key = keyOf(enemy.position);
+      if (rangedAttack) {
+        if (!rangedKeys.has(key)) {
+          rangedKeys.add(key);
+          ranged.push({ ...enemy.position });
+        }
+      } else if (!meleeKeys.has(key)) {
+        meleeKeys.add(key);
+        melee.push({ ...enemy.position });
       }
     }
   }
@@ -8008,7 +8257,22 @@ export function getSpellOverlay(state: CombatState, actorId: string, spellId: st
   }
   if (isTacticsV2(state) && !canCastInGrappleState(state, actor, spell).allowed) return [];
   if (spell.target === "self" || spell.rangeFeet <= 0) return [];
-  return squaresWithin(state, actor.position, spell.rangeFeet, true, actor.size);
+  const actorElev = combatantElevationFeet(state.map, actor);
+  const base = squaresWithin(state, actor.position, spell.rangeFeet, true, actor.size, false, actorElev);
+  const seen = new Set(base.map(keyOf));
+  for (const unit of state.combatants) {
+    if (hasCondition(unit, "dead") || unit.hp <= -10 || !isCombatantAirborne(state.map, unit)) continue;
+    if (
+      combatDistanceFeet(state, actor, unit) <= spell.rangeFeet &&
+      hasCombatantLineOfSight(state, actor, unit) &&
+      hasCombatantLineOfEffect(state, actor, unit) &&
+      !seen.has(keyOf(unit.position))
+    ) {
+      seen.add(keyOf(unit.position));
+      base.push({ ...unit.position });
+    }
+  }
+  return base;
 }
 
 function walkedMessage(state: CombatState, actor: Combatant, traversed: Position[], opts: MoveOpts): string {
@@ -8099,8 +8363,26 @@ function executeMove(
           e.team !== actor.team &&
           e.id !== actor.springTargetId &&
           canThreaten(e, state) &&
-          isCombatThreatenedBy(state, from, actor.size, e.position, e.size, effectiveThreatReachFeet(e)) &&
-          !isCombatThreatenedBy(state, to, actor.size, e.position, e.size, effectiveThreatReachFeet(e)),
+          isCombatThreatenedBy(
+            state,
+            from,
+            actor.size,
+            e.position,
+            e.size,
+            effectiveThreatReachFeet(e),
+            elevationAt(state.map, from),
+            combatantElevationFeet(state.map, e),
+          ) &&
+          !isCombatThreatenedBy(
+            state,
+            to,
+            actor.size,
+            e.position,
+            e.size,
+            effectiveThreatReachFeet(e),
+            elevationAt(state.map, to),
+            combatantElevationFeet(state.map, e),
+          ),
       );
       if (leavesThreat) {
         const result = provokeAoo(state, actor, from, rng, "saiu de quadrado ameaçado", {
@@ -8141,6 +8423,222 @@ function executeMove(
   return "ok";
 }
 
+function executeFlightMove(
+  state: CombatState,
+  actor: Combatant,
+  flightPath: Position3D[],
+  rng: Rng,
+  context: {
+    aooMode: AooMode;
+    interrupted: CombatAction;
+    step?: boolean;
+    resume?: boolean;
+  },
+): { result: ProvokeResult; traversed: Position3D[] } {
+  const traversed: Position3D[] = [{ ...flightPath[0]! }];
+  let skipLeaveCheck = Boolean(context.resume);
+
+  for (let i = 1; i < flightPath.length; i++) {
+    const from = flightPath[i - 1]!;
+    const to = flightPath[i]!;
+    if (!context.step && !skipLeaveCheck) {
+      const leavesThreat = state.combatants.some(
+        (e) =>
+          e.team !== actor.team &&
+          e.id !== actor.springTargetId &&
+          canThreaten(e, state) &&
+          isCombatThreatenedBy(
+            state,
+            from,
+            actor.size,
+            e.position,
+            e.size,
+            effectiveThreatReachFeet(e),
+            from.elevationFeet,
+            combatantElevationFeet(state.map, e),
+          ) &&
+          !isCombatThreatenedBy(
+            state,
+            to,
+            actor.size,
+            e.position,
+            e.size,
+            effectiveThreatReachFeet(e),
+            to.elevationFeet,
+            combatantElevationFeet(state.map, e),
+          ),
+      );
+      if (leavesThreat) {
+        const res = provokeAoo(state, actor, { x: from.x, y: from.y }, rng, "saiu de espaço aéreo ameaçado", {
+          aooMode: context.aooMode,
+          interrupted: context.interrupted,
+          remainingPath: flightPath.slice(i - 1).map((p) => ({ x: p.x, y: p.y })),
+          remainingFlightPath: flightPath.slice(i - 1),
+          fromElevationFeet: from.elevationFeet,
+          moveOpts: { fly: true, ...(context.step ? { step: true } : {}) },
+          movement: true,
+        });
+        if (res !== "ok") {
+          return { result: res, traversed };
+        }
+      }
+      if (!canAct(actor) && actor.hp <= 0) {
+        return { result: "stopped", traversed };
+      }
+      if (hasCondition(actor, "prone")) {
+        return { result: "prone", traversed };
+      }
+    }
+    skipLeaveCheck = false;
+    if (from.x !== to.x || from.y !== to.y) {
+      actor.facing = normalizeHeading45(facingToward(from, to));
+    }
+    actor.position = { x: to.x, y: to.y };
+    if (to.elevationFeet > elevationAt(state.map, to)) {
+      actor.flight = {
+        schemaVersion: 1,
+        mode: "flying",
+        elevationFeet: to.elevationFeet,
+        headingDeg: normalizeHeading45(actor.facing),
+        sourceKind: actor.flight?.sourceKind,
+        sourceId: actor.flight?.sourceId,
+        forwardMovedThisTurnFeet: actor.flight?.forwardMovedThisTurnFeet ?? 0,
+        levelFeetSinceDescent: actor.flight?.levelFeetSinceDescent ?? 0,
+        straightFeetSinceTurn: actor.flight?.straightFeetSinceTurn ?? 0,
+      };
+    } else {
+      actor.flight = undefined;
+    }
+    traversed.push({ ...to });
+    if (hasCondition(actor, "prone") || (!canAct(actor) && actor.hp <= 0)) {
+      return { result: hasCondition(actor, "prone") ? "prone" : "stopped", traversed };
+    }
+  }
+  return { result: "ok", traversed };
+}
+
+function finalizeFlightAction(
+  state: CombatState,
+  actor: Combatant,
+  action: CombatAction,
+  rng: Rng,
+  validatedOverride?: ReturnType<typeof validateFlightActionRequest>,
+): void {
+  let profile = validatedOverride && validatedOverride.ok ? validatedOverride.profile : null;
+  let validated = validatedOverride && validatedOverride.ok ? validatedOverride.validated : null;
+  let intent: "takeoff" | "fly" | "land" | "hover" =
+    validatedOverride && validatedOverride.ok
+      ? validatedOverride.intent
+      : (action.flightIntent ?? "fly");
+
+  if (!profile || !validated) {
+    // Retomada pós-AoO: `actor` já percorreu o trajeto até o destino; reconstrói métricas sobre `action.flightPath`.
+    const path = action.flightPath;
+    if (!path || path.length === 0) return;
+    profile = getBestFlightCapability(actor, { inAntimagic: hasAntimagicSuppressionAt(state, actor) });
+    if (!profile) return;
+    const start = path[0]!;
+    const end = path[path.length - 1]!;
+    const startProbe: Combatant = {
+      ...actor,
+      position: { x: start.x, y: start.y },
+      flight:
+        start.elevationFeet > elevationAt(state.map, start)
+          ? {
+              schemaVersion: 1,
+              mode: "flying",
+              elevationFeet: start.elevationFeet,
+              headingDeg: normalizeHeading45(actor.flight?.headingDeg ?? actor.facing),
+              sourceKind: profile.capability.sourceKind,
+              sourceId: profile.capability.sourceId,
+              forwardMovedThisTurnFeet: actor.flight?.forwardMovedThisTurnFeet ?? 0,
+              levelFeetSinceDescent: actor.flight?.levelFeetSinceDescent ?? 0,
+              straightFeetSinceTurn: actor.flight?.straightFeetSinceTurn ?? 10,
+            }
+          : undefined,
+    };
+    const rechecked = validateFlightActionRequest(
+      state,
+      startProbe,
+      { ...action, flightPath: path },
+      flightHooks(),
+    );
+    if (rechecked.ok) {
+      validated = rechecked.validated;
+      intent = rechecked.intent;
+    } else {
+      const steps = Math.max(0, path.length - 1);
+      const fallbackCost = Math.min(profile.effectiveSpeedFeet, Math.max(5, steps * 5));
+      validated = {
+        ok: true,
+        path: path.map((p) => ({ ...p })),
+        costFeet: fallbackCost,
+        costHalfFeet: fallbackCost * 2,
+        groundedAtEnd: end.elevationFeet <= elevationAt(state.map, end),
+        finalState: {
+          pos: { x: end.x, y: end.y },
+          elevationFeet: end.elevationFeet,
+          headingDeg: normalizeHeading45(actor.facing),
+          costHalfFeet: fallbackCost * 2,
+          diagParity: ((actor.diagonalsMoved ?? 0) % 2) as 0 | 1,
+          forwardMovedFeet: (actor.flight?.forwardMovedThisTurnFeet ?? 0) + steps * 5,
+          levelFeetSinceDescent: actor.flight?.levelFeetSinceDescent ?? 0,
+          straightFeetSinceTurn: actor.flight?.straightFeetSinceTurn ?? 5,
+          needsLevelBeforeAscent: Boolean(actor.flight?.needsLevelBeforeAscent),
+          justTookOff: false,
+        },
+      };
+    }
+  }
+
+  const fromElev = validated.path[0]!.elevationFeet;
+  const end = validated.path[validated.path.length - 1]!;
+  applyFlightStateAfterPath(state, actor, profile, validated);
+  spendFlightBudget(
+    actor,
+    validated.costFeet,
+    profile.effectiveSpeedFeet,
+    effectiveSpeedFeet(actor),
+    isSlowed(actor),
+  );
+  const path2d = validated.path.map((p) => ({ x: p.x, y: p.y }));
+  state.lastMove = {
+    actorId: actor.id,
+    path: path2d,
+    flightPath: validated.path.map((p) => ({ ...p })),
+    tag: "fly",
+  };
+  const relAlt = Math.max(0, end.elevationFeet - elevationAt(state.map, end));
+  const eventType =
+    intent === "takeoff"
+      ? "fly-takeoff"
+      : intent === "land"
+        ? "fly-land"
+        : intent === "hover"
+          ? "fly-hover"
+          : "fly";
+  log(state, {
+    type: eventType,
+    actorId: actor.id,
+    path: path2d,
+    flightPath: validated.path.map((p) => ({ ...p })),
+    fromElevationFeet: fromElev,
+    elevationFeet: end.elevationFeet,
+    tag: "fly",
+    message: formatFlightIntentLogMessage(
+      actor,
+      intent,
+      fromElev,
+      end.elevationFeet,
+      validated.costFeet,
+      profile.effectiveSpeedFeet,
+      relAlt,
+      formatMeters,
+    ),
+  });
+  reconcileAntimagicFlightSuppression(state, rng, flightHooks());
+}
+
 function spendStandUp(actor: Combatant): void {
   actor.movedFeet = (actor.movedFeet ?? 0) + actor.speed;
   actor.movedThisTurn = true;
@@ -8155,6 +8653,12 @@ function spendInterruptedMove(state: CombatState, actor: Combatant, action: Comb
   if (action.type === "five-foot-step") {
     actor.fiveFootStepUsed = true;
     actor.usedMove = true;
+    return;
+  }
+  if (action.type === "fly") {
+    const profile = getBestFlightCapability(actor, { inAntimagic: hasAntimagicSuppressionAt(state, actor) });
+    const flySpeed = profile?.effectiveSpeedFeet ?? effectiveSpeedFeet(actor);
+    spendFlightBudget(actor, flySpeed, flySpeed, effectiveSpeedFeet(actor), isSlowed(actor));
     return;
   }
   if (action.type === "climb") {
@@ -8191,14 +8695,7 @@ function threatenedByEnemy(state: CombatState, actor: Combatant): boolean {
     (enemy) =>
       enemy.team !== actor.team &&
       canThreaten(enemy, state) &&
-      isCombatThreatenedBy(
-        state,
-        actor.position,
-        actor.size,
-        enemy.position,
-        enemy.size,
-        effectiveThreatReachFeet(enemy),
-      ),
+      isCombatantThreatenedBy(state, actor, enemy, effectiveThreatReachFeet(enemy)),
   );
 }
 
@@ -8211,6 +8708,8 @@ function finishInterruptedAction(
 ): void {
   if (action.type === "move") {
     spendWalk(state, actor, action.path);
+  } else if (action.type === "fly") {
+    finalizeFlightAction(state, actor, action, rng);
   } else if (action.type === "five-foot-step") {
     actor.fiveFootStepUsed = true;
     actor.usedMove = true;
@@ -8420,21 +8919,26 @@ function resumeAfterAoo(
       aooMode,
       interrupted: pending.interrupted,
       remainingPath: pending.remainingPath,
+      remainingFlightPath: pending.remainingFlightPath,
+      fromElevationFeet: pending.fromElevationFeet,
       remainingReactorIds: pending.remainingReactorIds,
       moveOpts: pending.moveOpts,
       movement:
         pending.reason === "saiu de quadrado ameaçado" ||
+        pending.reason === "saiu de espaço aéreo ameaçado" ||
         pending.reason === "escalada em área ameaçada",
       initiatorHpBefore: pending.initiatorHpBefore,
     });
     if (result === "paused") return;
     if (result === "stopped") {
       state.pendingAoo = undefined;
+      reconcileAirborneAfterStateChange(state, mover, rng, flightHooks(), "abatido durante ataque de oportunidade no ar");
       return;
     }
     if (result === "prone") {
       state.pendingAoo = undefined;
       spendInterruptedMove(state, mover, pending.interrupted, state.lastMove?.path);
+      reconcileAirborneAfterStateChange(state, mover, rng, flightHooks(), "derrubado durante ataque de oportunidade no ar");
       return;
     }
   } else {
@@ -8442,14 +8946,42 @@ function resumeAfterAoo(
   }
 
   if (state.pendingAoo) state.pendingAoo = undefined;
-  if (!canAct(mover) && mover.hp <= 0) return;
+  if (!canAct(mover) && mover.hp <= 0) {
+    reconcileAirborneAfterStateChange(state, mover, rng, flightHooks(), "abatido no ar");
+    return;
+  }
   if (state.status !== "active") return;
-  if (hasCondition(mover, "prone") && (pending.remainingPath.length > 1 || pending.interrupted.type === "climb")) {
+  if (
+    hasCondition(mover, "prone") &&
+    (pending.remainingPath.length > 1 ||
+      (pending.remainingFlightPath?.length ?? 0) > 1 ||
+      pending.interrupted.type === "climb" ||
+      pending.interrupted.type === "fly")
+  ) {
     spendInterruptedMove(state, mover, pending.interrupted, pending.remainingPath.slice(0, 1));
+    reconcileAirborneAfterStateChange(state, mover, rng, flightHooks(), "derrubado no ar");
     return;
   }
 
-  if (pending.remainingPath.length > 1) {
+  if (pending.remainingFlightPath && pending.remainingFlightPath.length > 1) {
+    const flightRes = executeFlightMove(state, mover, pending.remainingFlightPath, rng, {
+      aooMode,
+      interrupted: pending.interrupted,
+      step: pending.moveOpts.step,
+      resume: true,
+    });
+    if (flightRes.result === "prone") {
+      spendInterruptedMove(state, mover, pending.interrupted);
+      reconcileAirborneAfterStateChange(state, mover, rng, flightHooks(), "derrubado durante voo");
+      return;
+    }
+    if (flightRes.result !== "ok") {
+      if (flightRes.result === "stopped") {
+        reconcileAirborneAfterStateChange(state, mover, rng, flightHooks(), "abatido durante voo");
+      }
+      return;
+    }
+  } else if (pending.remainingPath.length > 1) {
     const moveResult = executeMove(state, mover, pending.remainingPath, rng, pending.moveOpts, {
       aooMode,
       interrupted: pending.interrupted,
@@ -8842,12 +9374,39 @@ function applyActionImpl(
     checkEnd(next);
     return next;
   }
+  const validatedFly =
+    action.type === "fly"
+      ? validateFlightActionRequest(next, actor, action, flightHooks())
+      : null;
+  if (validatedFly && !validatedFly.ok) {
+    throw new Error(validatedFly.error);
+  }
+  const customFlightAction: CombatAction | undefined =
+    validatedFly && validatedFly.ok
+      ? {
+          ...action,
+          destination: {
+            x: validatedFly.validated.path[validatedFly.validated.path.length - 1]!.x,
+            y: validatedFly.validated.path[validatedFly.validated.path.length - 1]!.y,
+          },
+          destinationElevationFeet:
+            validatedFly.validated.path[validatedFly.validated.path.length - 1]!.elevationFeet,
+          flightPath: validatedFly.validated.path,
+          flightIntent: validatedFly.intent,
+        }
+      : undefined;
+
   const customMove =
-    action.type === "move" && action.path && action.path.length >= 2
+    !customFlightAction &&
+    action.type === "move" &&
+    !isCombatantAirborne(next.map, actor) &&
+    action.path &&
+    action.path.length >= 2
       ? validateCustomMoveAction(next, actor, action)
       : undefined;
-  const legal = customMove ? [] : getLegalActions(next, actor.id);
+  const legal = customFlightAction || customMove ? [] : getLegalActions(next, actor.id);
   const match =
+    customFlightAction ??
     customMove ??
     legal.find((candidate) => actionsEqual(candidate, action)) ??
     (action.type === "divine-wholeness" &&
@@ -8872,6 +9431,25 @@ function applyActionImpl(
 
   if (action.type === "end-turn") {
     advanceTurn(next, rng, true);
+  } else if (action.type === "fly" && validatedFly && validatedFly.ok) {
+    const flightPath = validatedFly.validated.path;
+    if (flightPath.length > 1) {
+      const flightExec = executeFlightMove(next, actor, flightPath, rng, {
+        aooMode,
+        interrupted: chosen,
+      });
+      if (flightExec.result === "ok") {
+        finalizeFlightAction(next, actor, chosen, rng, validatedFly);
+      } else if (flightExec.result === "prone") {
+        spendInterruptedMove(next, actor, chosen);
+        reconcileAirborneAfterStateChange(next, actor, rng, flightHooks(), "derrubado durante voo");
+      } else if (flightExec.result === "stopped") {
+        reconcileAirborneAfterStateChange(next, actor, rng, flightHooks(), "abatido durante voo");
+      }
+      paused = flightExec.result === "paused";
+    } else {
+      finalizeFlightAction(next, actor, chosen, rng, validatedFly);
+    }
   } else if (action.type === "move" && chosen.path) {
     const result = executeMove(next, actor, chosen.path, rng, {}, {
       aooMode,
@@ -8880,6 +9458,35 @@ function applyActionImpl(
     if (result === "ok") spendWalk(next, actor, chosen.path);
     else if (result === "prone") spendInterruptedMove(next, actor, chosen, next.lastMove?.path);
     paused = result === "paused";
+  } else if (action.type === "five-foot-step" && chosen.flightPath && chosen.flightPath.length === 2) {
+    const profile = getBestFlightCapability(actor, { inAntimagic: hasAntimagicSuppressionAt(next, actor) });
+    const check = profile
+      ? canAirborneFiveFootStep(next, actor, profile, chosen.flightPath[1]!)
+      : { ok: false as const, reason: "Sem voo ativo." };
+    if (!check.ok || !profile) throw new Error(check.ok ? "Sem voo ativo." : check.reason);
+    const fromElev = chosen.flightPath[0]!.elevationFeet;
+    const end = chosen.flightPath[1]!;
+    applyFlightStateAfterPath(next, actor, profile, check.validated);
+    actor.fiveFootStepUsed = true;
+    actor.usedMove = true;
+    const path2d = chosen.flightPath.map((p) => ({ x: p.x, y: p.y }));
+    next.lastMove = {
+      actorId: actor.id,
+      path: path2d,
+      flightPath: chosen.flightPath.map((p) => ({ ...p })),
+      tag: "five-foot-step",
+    };
+    log(next, {
+      type: "five-foot-step",
+      actorId: actor.id,
+      path: path2d,
+      flightPath: chosen.flightPath.map((p) => ({ ...p })),
+      fromElevationFeet: fromElev,
+      elevationFeet: end.elevationFeet,
+      tag: "five-foot-step",
+      message: `${actor.name} faz passo de ajuste aéreo para ${formatMeters(end.elevationFeet)}.`,
+    });
+    reconcileAntimagicFlightSuppression(next, rng, flightHooks());
   } else if (action.type === "five-foot-step" && chosen.path) {
     const result = executeMove(next, actor, chosen.path, rng, { step: true }, {
       aooMode,
@@ -9006,7 +9613,7 @@ function applyActionImpl(
     if (
       provokes &&
       canMakeAoo(target, next) &&
-      isCombatThreatenedBy(next, actor.position, actor.size, target.position, target.size, effectiveThreatReachFeet(target))
+      isCombatantThreatenedBy(next, actor, target, effectiveThreatReachFeet(target))
     ) {
       const result = provokeAoo(next, actor, actor.position, rng, "tentativa de agarrar", {
         aooMode,
@@ -9336,6 +9943,7 @@ function applyActionImpl(
         message: `${actor.name} retorna à forma natural (encerrou ${reverted.previousFormNamePt}).`,
       });
     }
+    reconcileAirborneAfterStateChange(next, actor, rng, flightHooks(), "encerrou forma voadora no ar");
   } else if (action.type === "stabilize") {
     const target = next.combatants.find((c) => c.id === action.targetId);
     if (target) {
@@ -9394,6 +10002,15 @@ function applyActionImpl(
       addCondition(actor, "unconscious");
     }
     noteDown(next, actor, hpBefore);
+  }
+
+  if (!paused && next.status === "active") {
+    reconcileAntimagicFlightSuppression(next, rng, flightHooks());
+    for (const unit of next.combatants) {
+      if (isCombatantAirborne(next.map, unit)) {
+        reconcileAirborneAfterStateChange(next, unit, rng, flightHooks(), "perdeu sustentação no ar");
+      }
+    }
   }
 
   next.rngState = rng.state();
@@ -9457,6 +10074,19 @@ function actionsEqual(a: CombatAction, b: CombatAction): boolean {
   if ((a.infusionMetamagic ?? "") !== (b.infusionMetamagic ?? "")) return false;
   if ((a.vestigeId ?? "") !== (b.vestigeId ?? "")) return false;
   if ((a.amount ?? 0) !== (b.amount ?? 0) && (a.amount !== undefined || b.amount !== undefined)) return false;
+  if (
+    a.destinationElevationFeet !== b.destinationElevationFeet &&
+    (a.destinationElevationFeet !== undefined || b.destinationElevationFeet !== undefined)
+  ) {
+    return false;
+  }
+  if ((a.flightIntent ?? "") !== (b.flightIntent ?? "")) return false;
+  if (
+    a.flightHeadingDeg !== b.flightHeadingDeg &&
+    (a.flightHeadingDeg !== undefined || b.flightHeadingDeg !== undefined)
+  ) {
+    return false;
+  }
   if (a.destination && b.destination) {
     return a.destination.x === b.destination.x && a.destination.y === b.destination.y;
   }

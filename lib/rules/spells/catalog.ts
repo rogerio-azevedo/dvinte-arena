@@ -118,6 +118,60 @@ export const VISION_SPELL_IDS = [
   "daylight",
 ] as const;
 
+export const FLIGHT_SPELL_IDS = [
+  "fly",
+  "feather-fall",
+  "antimagic-field",
+] as const;
+
+const FLIGHT_SPELLS: SpellDef[] = [
+  {
+    id: "fly",
+    name: "Voo",
+    level: 3,
+    school: "transmutation",
+    target: "ally",
+    rangeFeet: 5,
+    description:
+      "Concede voo 18 m (12 m em armadura/carga média ou pesada), manobrabilidade boa (1 min/NC). Ao expirar ou ser dissipada, descenso suave de 18 m/rodada por 1d6 rodadas.",
+    classes: ["wizard", "sorcerer"],
+    levelsByList: { wizard: 3, sorcerer: 3, "domain:travel": 3 },
+    components: { verbal: true, somatic: true, material: true },
+  },
+  {
+    id: "feather-fall",
+    name: "Queda Suave",
+    level: 1,
+    school: "transmutation",
+    target: "ally",
+    rangeFeet: 25,
+    description:
+      "Desacelera quedas para 18 m/rodada, evitando todo dano de queda e aterrissando em pé (1 rodada/NC).",
+    classes: ["wizard", "sorcerer"],
+    levelsByList: { bard: 1, wizard: 1, sorcerer: 1, assassin: 1 },
+    components: { verbal: true, somatic: false, material: false },
+  },
+  {
+    id: "antimagic-field",
+    name: "Campo Antimagia",
+    level: 6,
+    school: "abjuration",
+    target: "self",
+    rangeFeet: 10,
+    description:
+      "Emanação de 3 m (10 pés) que suprime magias e voo mágico/sobrenatural sem descenso suave (10 min/NC; imune a Dissipar Magia).",
+    classes: ["wizard", "sorcerer", "cleric"],
+    levelsByList: {
+      wizard: 6,
+      sorcerer: 6,
+      cleric: 8,
+      "domain:magic": 6,
+      "domain:protection": 6,
+    },
+    components: { verbal: true, somatic: true, material: true },
+  },
+];
+
 const VISION_SPELLS: SpellDef[] = [
   {
     id: "light",
@@ -171,10 +225,11 @@ const VISION_SPELLS: SpellDef[] = [
   },
 ];
 
-/** Todas as magias executadas pelo motor derivam do compêndio SRD 3.5 + magias de visão/iluminação. */
+/** Todas as magias executadas pelo motor derivam do compêndio SRD 3.5 + magias de visão/iluminação e voo. */
 export const SPELLS: SpellDef[] = [
   ...ENGINE_SPELL_IDS.map((id) => getLegacySpellFromCompendium(id)),
   ...VISION_SPELLS,
+  ...FLIGHT_SPELLS,
 ];
 
 export function getSpell(id: string): SpellDef {

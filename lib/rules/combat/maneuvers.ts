@@ -8,11 +8,13 @@ import { hasCondition, isOutOfFight } from "../conditions";
 import { rollD20, type Rng } from "../dice";
 import { distanceFeet, hasLineOfSight, inBounds, keyOf, neighbors } from "../grid";
 import {
-  canMeleeReach,
+  canCombatantMeleeReach,
   canOccupyAnchor,
+  combatantElevationFeet,
   elevationAt,
   footprintSupported,
   hasTerrain,
+  isCombatantAirborne,
   occupiedTerrainKeys,
 } from "../terrain";
 import type { SpellDef } from "../spells/catalog";
@@ -780,21 +782,22 @@ export function canStartBasicGrapple(
   if (sizeDifference(target.size, actor.size) > 1) {
     return { allowed: false, reason: "Alvo grande demais (2+ categorias acima)." };
   }
+  if (isCombatantAirborne(state.map, actor) || isCombatantAirborne(state.map, target)) {
+    // Agarrar aéreo envolve queda/sustentação conjunta não suportada automaticamente: bloquear explicitamente sem projeção 2D.
+    if (!canCombatantMeleeReach(state, actor, target, actor.reachFeet)) {
+      return { allowed: false, reason: "Alvo aéreo fora de alcance ou sem linha de efeito 3D." };
+    }
+    return {
+      allowed: false,
+      reason: "Agarrar envolvendo combatente em voo exige adjudicação manual do Mestre (sem resolução por projeção 2D).",
+    };
+  }
   if (hasTerrain(state.map)) {
-    if (
-      !canMeleeReach(
-        state,
-        actor.position,
-        actor.size,
-        actor.reachFeet,
-        target.position,
-        target.size,
-      )
-    ) {
+    if (!canCombatantMeleeReach(state, actor, target, actor.reachFeet)) {
       return { allowed: false, reason: "Alvo fora de alcance ou sem linha de efeito livre." };
     }
     if (
-      elevationAt(state.map, actor.position) !== elevationAt(state.map, target.position) ||
+      combatantElevationFeet(state.map, actor) !== combatantElevationFeet(state.map, target) ||
       !footprintSupported(state.map, target.position, actor.size)
     ) {
       return { allowed: false, reason: "Agarrar básico exige mesma elevação e suporte válido." };
