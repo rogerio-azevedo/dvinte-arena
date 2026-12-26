@@ -83,6 +83,20 @@ function RollOutcomeCard({
         {roll.success ? "Sucesso" : "Sem descoberta"}
       </p>
       {effect && <p className="mt-1.5 leading-6">{effect.text}</p>}
+      {roll.trapResolution && (
+        <section aria-label="Resultado da armadilha" className="mt-3 rounded-md border border-[#d4a054]/40 bg-[#120d0a] p-2.5">
+          <p className="font-semibold text-[#f3cf91]">{roll.trapResolution.trapName} disparou!</p>
+          {roll.trapResolution.outcomes.map(outcome => (
+            <div key={outcome.characterId} className="mt-2 leading-6">
+              <p>{outcome.characterName} · {outcome.attack ? (outcome.attack.hit ? "Atingido" : "Errou") : (outcome.check.status === "success" ? "Resistiu" : "Falhou")}</p>
+              <p>d20 {outcome.check.dice[0]?.value ?? "—"} {formatSigned(outcome.check.bonus ?? 0)} = {outcome.check.total} contra {outcome.attack ? "CA" : "CD"} {outcome.check.dc}</p>
+              {outcome.attack?.trapSenseBonus ? <p>Sentir Armadilhas: +{outcome.attack.trapSenseBonus} CA</p> : null}
+              {outcome.attack?.confirmation && <p>Confirmação: d20 {outcome.attack.confirmation.value} · {outcome.attack.critical ? "Crítico" : "Acerto normal"}</p>}
+              <p>{outcome.damageDealt} PV perdidos · {outcome.hpBefore} → {outcome.hpAfter} PV{outcome.evasionApplied ? " · Evasão" : ""}</p>
+            </div>
+          ))}
+        </section>
+      )}
       {roll.adaptationNote && (
         <p className="mt-1.5 text-xs text-[#b9a48a]">{roll.adaptationNote}</p>
       )}

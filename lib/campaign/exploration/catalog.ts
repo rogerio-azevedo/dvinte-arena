@@ -16,6 +16,12 @@ export const CRYPT_STAIR_TRAP: ExplorationTrapSpec = {
   targetScope: "actor",
 };
 
+/** SRD 3.5 Basic Arrow Trap: ataque físico +10, dano 1d6, crítico ×3. */
+export const BASIC_ARROW_TRAP: ExplorationTrapSpec = {
+  id:"basic-arrow-trap",name:"Armadilha de flecha",kind:"attack",attackBonus:10,
+  attackRange:"ranged",critRange:20,critMultiplier:3,damageType:"piercing",damageDice:"1d6",targetScope:"actor",
+};
+
 export const CH01_COMPLETE_STAGE_ID = "ch01-complete" as const;
 
 export const NEUTRAL_NO_ACTIONS_MESSAGE =
@@ -360,6 +366,20 @@ export const EXPLORATION_TARGETS: readonly ExplorationTargetSpec[] = [
         },
       },
     ],
+  },
+  {
+    id:"crypt-arrow-trap",version:EXPLORATION_VERSION,chapterId:"ch04-cripta-sem-descanso",stageId:"crypt-arrival",
+    label:"Fresta com mecanismo de flecha",
+    intro:"Ao lado da escada, uma fenda deixa à vista um arco tensionado. É possível seguir sem mexer ou tentar travá-lo.",
+    kind:"object",attemptPolicy:"once-per-party",visibility:"public",actions:[{
+      id:"disable-crypt-arrow-trap",label:"Travar o mecanismo da flecha",
+      description:"Operar Mecanismo (CD base 20). Falha por 5 ou mais dispara uma flecha contra quem estiver trabalhando.",
+      category:"interaction",skillId:"disable-device",requiresTrained:true,check:{kind:"dc",base:20,revealBefore:true},
+      riskText:"Ataque físico +10 contra CA; 1d6, crítico ×3, sem teste de Reflexos. Uma tentativa nesta cena.",
+      trapTrigger:{onFailureMargin:5,trap:BASIC_ARROW_TRAP},
+      onSuccess:{kind:"discovery",eventId:"crypt-arrow-trap-disarmed",journalTitle:"Mecanismo de flecha travado",text:"A corda perde tensão e a fresta permanece segura."},
+      onFailure:{kind:"none",text:"O rasgo de pedra impede acesso firme ao mecanismo."},
+    }],
   },
   {
     id: "crypt-inscription-alcove",

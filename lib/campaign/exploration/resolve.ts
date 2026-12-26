@@ -1,9 +1,14 @@
 import { getSkillLabel } from "@/lib/data/srd";
 import { combatantFromBuild, findSkillLine, summarizeBuild } from "@/lib/game/build-character";
 import { applyReflexDamageWithEvasion, resolveSavingThrow } from "@/lib/rules/checks";
+import { publicAc } from "@/lib/rules/combat/engine";
+import { applyHeroVitalsToCombatant } from "@/lib/game/gm-campaign/engine";
+import { canAct, isImmuneToCriticalHits, isHelpless, hasCondition } from "@/lib/rules/conditions";
+import { resolveHighestApplicableDr } from "@/lib/rules/ability-damage";
+import { absorbTemporaryHp } from "@/lib/rules/temporary-hp";
 import { resolveOpposedCheck } from "@/lib/rules/combat/maneuvers";
-import { createRng, rollD20, rollDice, type Rng } from "@/lib/rules/dice";
-import type { CharacterBuild, Condition, HeroVitals } from "@/lib/rules/types";
+import { createRng, rollD20, rollDice, rollDie, type Rng } from "@/lib/rules/dice";
+import type { CharacterBuild, CheckOutcome, Condition, HeroVitals } from "@/lib/rules/types";
 import { journeyProgress, journeyStage, startJourneyEncounter } from "../journey";
 import type { CampaignDifficulty, CampaignJourneyProgress, CampaignSaveV1 } from "../types";
 import { FIRST_CHAPTER_ID, getCampaignChapter } from "../valdoria";
@@ -304,7 +309,7 @@ export function getExplorationJournal(save: CampaignSaveV1): ExplorationJournalE
         ? ` ${roll.trapResolution.trapName} disparou: ${roll.trapResolution.outcomes
             .map(
               (o) =>
-                `${o.characterName} (${o.check.status === "success" ? "resistiu" : "falhou"} ${o.check.total} vs CD ${o.check.dc}, −${o.damageDealt} PV → ${o.hpAfter} PV${
+                `${o.characterName} (${o.attack ? `${o.attack.hit ? "atingido" : "errou"}${o.attack.critical ? " (crítico)" : ""}: ${o.check.total} vs CA ${o.check.dc}` : `${o.check.status === "success" ? "resistiu" : "falhou"} ${o.check.total} vs CD ${o.check.dc}`}, −${o.damageDealt} PV → ${o.hpAfter} PV${
                   o.evasionApplied === "evasion"
                     ? ", Evasão"
                     : o.evasionApplied === "improved-evasion"
@@ -431,9 +436,14 @@ export function getEligibleActions(
         target.attemptPolicy === "once-per-party"
           ? "O grupo já tentou esta abordagem."
           : `${hero.name} já tentou este alvo.`;
-    } else if (action.requiresTrained && skillLine.ranks < 1) {
+    } else if (action.trapTrigger?.trap.kind === "attack" && save.partyVitals?.[hero.id]) {
+      const actor = combatantFromBuild(hero,{x:0,y:0});
+      applyHeroVitalsToCombatant(actor,save.partyVitals[hero.id]);
+      if (actor.hp <= 0 || !canAct(actor) || isHelpless(actor)) reason = "Herói incapaz de desarmar a armadilha.";
+    }
+    if (!reason && action.requiresTrained && skillLine.ranks < 1) {
       reason = "Requer graduação";
-    } else if (action.requiresClue && !hasStoryOrExplorationEvent(save, action.requiresClue)) {
+    } else if (!reason && action.requiresClue && !hasStoryOrExplorationEvent(save, action.requiresClue)) {
       reason = "Requer indício prévio.";
     }
 
@@ -528,7 +538,7 @@ export function resolveExplorationTrap(
 ): { resolution: ExplorationTrapResolution; partyVitals: Record<string, HeroVitals> } {
   const rolledAt = nowIso(timestamp);
   const targets = trap.targetScope === "party" ? save.party : [actorHero];
-  const baseDamage = Math.max(1, rollDice(rng, trap.damageDice).total);
+  let baseDamage = trap.kind === "attack" ? 0 : Math.max(1, rollDice(rng, trap.damageDice).total);
   const nextVitals: Record<string, HeroVitals> = save.partyVitals
     ? structuredClone(save.partyVitals)
     : {};
@@ -537,50 +547,79 @@ export function resolveExplorationTrap(
   for (const member of targets) {
     const combatant = combatantFromBuild(member, { x: 0, y: 0 });
     const existing = nextVitals[member.id];
-    const hpBefore = existing
-      ? Math.min(combatant.maxHp, Math.max(-9, existing.currentHp))
-      : combatant.maxHp;
-    if (existing?.conditions.length) {
-      combatant.conditions = [...existing.conditions];
-    }
-    const saveRes = resolveSavingThrow(
-      rng,
-      combatant,
-      trap.save,
-      trap.dc,
-      {
-        source: "trap",
-        sourceLabel: trap.name,
-        halfOnSave: trap.halfOnSave,
-        evasionEligible: trap.evasionEligible ?? true,
-      },
-      {
-        actorId: member.id,
-        naturalAuto: true,
-        dynamic: true,
-        rulesVersion: "checks-v3",
-      },
-    );
-
+    applyHeroVitalsToCombatant(combatant, existing);
+    const hpBefore = Math.min(combatant.maxHp, Math.max(-9, combatant.hp));
+    // A tentativa conhecida de desarmar não é um ataque surpresa. Não concede esquiva a indefesos/cegos.
+    combatant.flatFooted = false;
+    combatant.conditions = combatant.conditions.filter(c => c !== "flat-footed");
+    let check: CheckOutcome;
+    let attack: ExplorationTrapHeroOutcome["attack"];
     let damageDealt: number;
     let evasionApplied: "evasion" | "improved-evasion" | undefined;
-    if (trap.save === "ref" && trap.halfOnSave) {
-      const ev = applyReflexDamageWithEvasion(
-        baseDamage,
-        saveRes.passed,
-        combatant,
-        trap.evasionEligible ?? true,
-      );
-      damageDealt = ev.damage;
-      evasionApplied = ev.evasionApplied;
+    if (trap.kind === "attack") {
+      const trapSenseBonus = isHelpless(combatant) || hasCondition(combatant,"stunned") || hasCondition(combatant,"blinded") || hasCondition(combatant,"rebuked") ? 0 : combatant.trapSenseBonus ?? 0;
+      const ac = publicAc(combatant, undefined, trap.attackRange) + trapSenseBonus;
+      const roll = rollD20(rng), total = roll + trap.attackBonus;
+      const hits = (natural:number) => natural !== 1 && (natural === 20 || natural + trap.attackBonus >= ac);
+      const hit = hits(roll);
+      let critical = false, confirmation: number | undefined, fortificationRoll: number | undefined;
+      if (hit && roll >= trap.critRange && !isImmuneToCriticalHits(combatant).immune) {
+        confirmation = rollD20(rng);
+        if (hits(confirmation)) {
+          if ((combatant.fortificationPercent ?? 0) > 0) fortificationRoll = rollDie(rng, 100);
+          critical = fortificationRoll === undefined || fortificationRoll > (combatant.fortificationPercent ?? 0);
+        }
+      }
+      if (hit) {
+        const multiplier = critical ? trap.critMultiplier : 1;
+        baseDamage = Array.from({length:multiplier},()=>Math.max(1,rollDice(rng,trap.damageDice).total)).reduce((a,b)=>a+b,0);
+      }
+      const rd = resolveHighestApplicableDr(combatant,{damageType:trap.damageType})?.amount ?? 0;
+      damageDealt = Math.max(0,baseDamage-rd);
+      attack = { hit, armorClass:ac, trapSenseBonus, critical, ...(confirmation === undefined ? {} : {confirmation:{sides:20,value:confirmation}}), ...(fortificationRoll === undefined ? {} : {fortificationRoll}) };
+      check = {kind:"special", subkind:"trap-attack",actorId:trap.id,targetId:member.id,sourceLabel:trap.name,
+        dice:[{sides:20,value:roll}],bonus:trap.attackBonus,total,dc:ac,status:hit?"success":"fail",rulesVersion:"checks-v3",
+        ...(roll===1 || roll===20 ? {natural:roll} : {})};
     } else {
-      damageDealt = saveRes.passed
-        ? trap.halfOnSave
-          ? Math.floor(baseDamage / 2)
-          : 0
-        : baseDamage;
-    }
+      const saveRes = resolveSavingThrow(
+        rng,
+        combatant,
+        trap.save,
+        trap.dc,
+        {
+          source: "trap",
+          sourceLabel: trap.name,
+          halfOnSave: trap.halfOnSave,
+          evasionEligible: trap.evasionEligible ?? true,
+        },
+        {
+          actorId: member.id,
+          naturalAuto: true,
+          dynamic: true,
+          rulesVersion: "checks-v3",
+        },
+      );
 
+      check = saveRes.outcome;
+      if (trap.save === "ref" && trap.halfOnSave) {
+        const ev = applyReflexDamageWithEvasion(
+          baseDamage,
+          saveRes.passed,
+          combatant,
+          trap.evasionEligible ?? true,
+        );
+        damageDealt = ev.damage;
+        evasionApplied = ev.evasionApplied;
+      } else {
+        damageDealt = saveRes.passed
+          ? trap.halfOnSave
+            ? Math.floor(baseDamage / 2)
+            : 0
+          : baseDamage;
+      }
+    }
+    // Dano residual à reserva temporária é aplicado antes dos PV reais.
+    if (damageDealt > 0) damageDealt -= absorbTemporaryHp(combatant, damageDealt);
     let hpAfter = Math.max(-9, hpBefore - damageDealt);
     // Evita soft-lock fora de combate se o último herói consciente cair a <= 0 PV.
     const otherConscious = save.party.some((other) => {
@@ -588,7 +627,7 @@ export function resolveExplorationTrap(
       const otherHp = nextVitals[other.id]?.currentHp ?? summarizeBuild(other).hp;
       return otherHp > 0;
     });
-    if (!otherConscious && hpAfter <= 0) {
+    if (!otherConscious && hpBefore > 0 && hpAfter <= 0) {
       hpAfter = 1;
       damageDealt = Math.max(0, hpBefore - hpAfter);
     }
@@ -600,9 +639,15 @@ export function resolveExplorationTrap(
       conditions.push("disabled");
     } else if (hpAfter < 0) {
       conditions.push("stable", "unconscious");
+    } else if (conditions.includes("sleeping") || (combatant.nonlethalDamage ?? 0) > hpAfter) {
+      conditions.push("unconscious");
     }
+    damageDealt = Math.max(0,hpBefore-hpAfter);
 
     nextVitals[member.id] = {
+      ...existing,
+      tempHp:combatant.tempHp,
+      tempHpSources:combatant.tempHpSources,
       currentHp: hpAfter,
       maxHpSnapshot: combatant.maxHp,
       conditions,
@@ -613,7 +658,7 @@ export function resolveExplorationTrap(
       characterId: member.id,
       characterName: member.name,
       check: {
-        ...saveRes.outcome,
+        ...check,
         appliedSummary:
           evasionApplied === "evasion"
             ? "Evasão (0 de dano)"
@@ -627,6 +672,7 @@ export function resolveExplorationTrap(
       hpBefore,
       hpAfter,
       ...(evasionApplied ? { evasionApplied } : {}),
+      ...(attack ? {attack} : {}),
     });
   }
 

@@ -70,16 +70,26 @@ export type ExplorationCheckSpec =
       adaptationNote?: string;
     };
 
-export interface ExplorationTrapSpec {
+export type ExplorationTrapSpec = {
   id: string;
   name: string;
+  damageDice: string;
+} & ({
+  kind?: "save"; // snapshots/catalog legacy
   save: SaveType;
   dc: number;
-  damageDice: string;
   halfOnSave: boolean;
   evasionEligible?: boolean;
   targetScope: "actor" | "party";
-}
+} | {
+  kind: "attack";
+  attackBonus: number;
+  attackRange: "melee" | "ranged";
+  critRange: number;
+  critMultiplier: number;
+  damageType: "piercing" | "slashing" | "bludgeoning";
+  targetScope: "actor";
+});
 
 export interface ExplorationTrapTrigger {
   /** Dispara quando a falha for igual ou superior a esta margem (ex.: Operar Mecanismo falha por 5+). */
@@ -97,6 +107,7 @@ export interface ExplorationTrapHeroOutcome {
   hpBefore: number;
   hpAfter: number;
   evasionApplied?: "evasion" | "improved-evasion";
+  attack?: { hit: boolean; armorClass: number; trapSenseBonus: number; confirmation?: import("@/lib/rules/types").DieRoll; critical: boolean; fortificationRoll?: number };
 }
 
 export interface ExplorationTrapResolution {

@@ -25,6 +25,8 @@ import type { CampaignSaveV1 } from "../types";
 import { FIRST_CHAPTER_ID } from "../valdoria";
 import {
   applyExplorationOutcome,
+  BASIC_ARROW_TRAP,
+  resolveExplorationTrap,
   closeExpiredSignals,
   computeActionDc,
   confirmPerception,
@@ -137,6 +139,62 @@ function findSeedForRoll(
   }
   throw new Error(`Não encontrou seed compatível para ${targetId}/${actionId}`);
 }
+
+describe("Armadilha de flecha SRD 3.5",()=>{
+  const rng = (...values:number[]) => { let i=0; return {next:()=>{if(i>=values.length) throw new Error("Rolagem inesperada");return values[i++]!;},state:()=>i}; };
+  test("ataque normal 1/20, crítico confirmado, sem Reflexos/Evasão, preserva recursos do herói",()=>{
+    const party=buildPilotRoster(6),hero=party.find(h=>h.classId==="rogue")!;
+    const save=createInitialCampaignSave(party);
+    save.partyVitals={[hero.id]:{currentHp:30,conditions:[],updatedAt:"2026-12-26T12:00:00Z",dailyClassResources:{greaterTurningSpent:2},spentPreparedEntryIds:["test-slot"],abilityDamage:{str:2}}};
+    const before=structuredClone(save);
+    const miss=resolveExplorationTrap(save,BASIC_ARROW_TRAP,hero,rng(0));
+    expect(miss.resolution.outcomes[0]).toMatchObject({attack:{hit:false,critical:false,trapSenseBonus:2},damageDealt:0,check:{natural:1,status:"fail"}});
+    expect(miss.resolution.baseDamage).toBe(0);
+    const critical=resolveExplorationTrap(save,BASIC_ARROW_TRAP,hero,rng(.99,.99,.99,.99,.99));
+    const outcome=critical.resolution.outcomes[0]!;
+    expect(outcome).toMatchObject({attack:{hit:true,critical:true,confirmation:{value:20}},check:{natural:20,kind:"special",subkind:"trap-attack"}});
+    expect(outcome.check.saveType).toBeUndefined();
+    expect(outcome.evasionApplied).toBeUndefined();
+    expect(critical.resolution.baseDamage).toBe(18);
+    expect(critical.partyVitals[hero.id]).toMatchObject({dailyClassResources:{greaterTurningSpent:2},spentPreparedEntryIds:["test-slot"],abilityDamage:{str:2}});
+    expect(save).toEqual(before); // resolve puro; sem alteração no snapshot de entrada
+    const falseCrit=resolveExplorationTrap(save,BASIC_ARROW_TRAP,hero,rng(.99,0,.99));
+    expect(falseCrit.resolution.outcomes[0]).toMatchObject({attack:{hit:true,critical:false},damageDealt:6});
+    save.partyVitals[hero.id]!.tempHp=6;
+    const absorbed=resolveExplorationTrap(save,BASIC_ARROW_TRAP,hero,rng(.99,0,.99));
+    expect(absorbed.resolution.outcomes[0]?.damageDealt).toBe(0);
+    expect(absorbed.partyVitals[hero.id]?.tempHp).toBe(0);
+  });
+  test("ação real da cripta dispara por falha grave, persiste rolagem e não permite repetir",()=>{
+    let s=saveAtCh3Arrival();
+    s=advanceJourneyScene(s);
+    s=advanceJourneyEncounter(win(startChapterCombat(s)));
+    s=chooseJourneyOption(s,"truce");
+    s=advanceJourneyScene(s);
+    s=finishChapterScreen(advanceJourneyEncounter(win(startChapterCombat(s))));
+    s=openChapterIntro(s,CH4);
+    const hero=s.party.find(h=>h.classId==="rogue")!;
+    expect(getExplorationContext(s).targets.some(t=>t.id==="crypt-arrow-trap")).toBe(true);
+    const targetId="crypt-arrow-trap",actionId="disable-crypt-arrow-trap";
+    let result:CampaignSaveV1|undefined;
+    for(let seed=1;seed<=500;seed++) {
+      const next=resolveExplorationCheck(s,{targetId,actionId,characterId:hero.id,seed});
+      if(next.exploration?.targets[targetId]?.rolls.party?.trapResolution){result=next;break;}
+    }
+    expect(result).toBeDefined();
+    const incapable=structuredClone(s);
+    incapable.partyVitals={...(incapable.partyVitals??{}),[hero.id]:{currentHp:0,conditions:["disabled"],updatedAt:"2026-12-26T12:00:00Z"}};
+    expect(getEligibleActions(incapable,targetId,hero.id)[0]?.allowed).toBe(false);
+    expect(resolveExplorationCheck(incapable,{targetId,actionId,characterId:hero.id,seed:2})).toBe(incapable);
+    const restored=reload(result!);
+    const trap=restored.exploration?.targets[targetId]?.rolls.party?.trapResolution;
+    expect(trap?.outcomes[0]?.attack).toBeDefined();
+    expect(restored.partyVitals?.[hero.id]?.currentHp).toBe(trap?.outcomes[0]?.hpAfter);
+    expect(resolveExplorationCheck(restored,{targetId,actionId,characterId:hero.id,seed:1})).toBe(restored);
+    const fight=startChapterCombat(advanceJourneyScene(restored));
+    expect(fight.activeCombat?.combatants.find(c=>c.id===hero.id)?.hp).toBe(trap?.outcomes[0]?.hpAfter);
+  });
+});
 
 describe("Exploration engine — core rules, guards, and persistence", () => {
   test("uses real summarizeBuild skill total, freezes DC, and follows d20 rules without auto-1/20", () => {
