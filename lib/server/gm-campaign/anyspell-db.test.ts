@@ -173,7 +173,7 @@ describe.skipIf(!HAS_QA_DB)(
       });
 
       const sess = await store.openGmSession(gm.id, camp.id, {
-        mapPresetId: "camp-clearing",
+        mapPresetId: "camp-night",
       });
 
       // Ficha avulsa da campanha não pode contornar o relógio de exploração.
@@ -239,7 +239,7 @@ describe.skipIf(!HAS_QA_DB)(
           sourceKind: "scroll",
         },
       });
-      expect(replay.replayed).toBe(true);
+      expect(replay).toEqual(prep1);
 
       const snapAfterPrep = await store.readGmSessionSnapshot(player.id, camp.id, sess.sessionId);
       expect(snapAfterPrep.scene.explorationClock?.elapsedMinutes).toBe(15);
