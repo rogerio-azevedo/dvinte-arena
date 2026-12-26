@@ -1111,6 +1111,126 @@ export const POST_COMBAT_CATALOG: Record<string, PostCombatExplorationSpec> = {
       },
     ],
   },
+
+  "valdoria-ch08-orcs": {
+    intro:
+      "O pátio da Fortaleza de Racha-Pedra foi conquistado. Vasculhem os caixotes de suprimento e a muralha norte antes de conversar com Silva.",
+    interactables: [
+      {
+        id: "ch08-orcs-armory-crate",
+        label: "Caixa de armamentos da guarnição",
+        description: "Engradado reforçado deixado junto ao braseiro da entrada da torre.",
+        kind: "chest",
+        position: { x: 14, y: 5 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 75,
+          itemIds: ["potion-cure-light-wounds"],
+          journalTitle: "Saque da guarnição do pátio",
+          journalText: "Na caixa de suprimentos mercenários há 75 po e uma Poção de Curar Ferimentos Leves.",
+        },
+      },
+      {
+        id: "ch08-orcs-archer-quiver",
+        label: "Esconderijo dos arqueiros no baluarte sul",
+        description: "Um alforje de couro oculto atrás das muretas do corredor sul.",
+        kind: "secret",
+        position: { x: 9, y: 10 },
+        visibility: "hidden",
+        searchDc: 14,
+        reward: {
+          goldPieces: 60,
+          itemIds: ["alchemists-fire"],
+          journalTitle: "Reserva de cerco dos arqueiros",
+          journalText:
+            "Vocês encontram 60 po e um frasco de Fogo Alquímico, junto a ordens rabiscadas para não deixar ninguém alcançar a câmara do ogro.",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch08-orcs-latch-click",
+        sense: "listen",
+        position: { x: 9, y: 10 },
+        triggerRadiusSquares: 5,
+        soundId: "coins-jingle",
+        fxKind: "sound_ripple",
+        accessibleLabel: "Um tinido leve de moedas e fivelas veio detrás do baluarte sul.",
+        prompt: "O que você ouviu junto ao baluarte sul?",
+        options: [
+          { id: "pouch-jingle", label: "Moedas e fivelas tilintando num alforje escondido atrás do baluarte." },
+          { id: "wolf-howl", label: "Uivos de lobos vindos da estrada da clareira." },
+          { id: "spider-silk", label: "Fios de teia se esticando sobre o portão." },
+          { id: "boat-oar", label: "Remos batendo num rio subterrâneo." },
+        ],
+        correctOptionId: "pouch-jingle",
+        dc: 12,
+        revealsInteractableId: "ch08-orcs-archer-quiver",
+        successText: "Atrás do baluarte sul vocês encontram o alforje reserva dos arqueiros!",
+        failureText: "O crepitar dos braseiros abafa a direção do ruído.",
+      },
+    ],
+  },
+
+  "valdoria-ch08-ogre": {
+    intro:
+      "Racha-Pedra foi derrotado e a contrachave está segura! Explorem o cofre do ogro e a alcova sul antes de descer aos aquedutos.",
+    interactables: [
+      {
+        id: "ch08-ogre-hoard-chest",
+        label: "Arca de pagamento de Racha-Pedra",
+        description: "Cofre chapeado em ferro guardado junto ao pedestal da contrachave.",
+        kind: "chest",
+        position: { x: 16, y: 6 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 120,
+          itemIds: ["potion-cure-light-wounds", "sunrod"],
+          journalTitle: "Ouro prometido a Racha-Pedra",
+          journalText:
+            "Dentro da arca de ferro há 120 po em moedas de pagamento, uma Poção de Curar Ferimentos Leves e um Bastão Solar para a descida aos aquedutos.",
+        },
+      },
+      {
+        id: "ch08-ogre-aqueduct-chart",
+        label: "Planta antiga dos Aquedutos Submersos",
+        description: "Rolo de pergaminho guardado num nicho da alcova sul.",
+        kind: "clue",
+        position: { x: 10, y: 11 },
+        visibility: "hidden",
+        searchDc: 14,
+        reward: {
+          goldPieces: 55,
+          journalTitle: "Mapa dos dutos de retorno a Valdória",
+          journalText:
+            "Além de 55 po, a planta marca as passarelas secas dos Aquedutos Submersos (Cap. 9) que contornam a estrada bloqueada até os bairros baixos de Valdória.",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch08-ogre-scroll-tube",
+        sense: "spot",
+        position: { x: 10, y: 11 },
+        triggerRadiusSquares: 5,
+        soundId: "chest-lid-creak",
+        fxKind: "silhouette_pass",
+        accessibleLabel: "Um tubo de bronze selado refletiu o brilho dos braseiros na alcova sul.",
+        prompt: "O que chamou sua atenção na alcova sul?",
+        options: [
+          { id: "bronze-tube", label: "Um tubo de bronze com plantas antigas guardado num nicho da alcova." },
+          { id: "bat-flock", label: "Um bando de morcegos cruzando o teto do salão." },
+          { id: "bridge-chain", label: "Uma corrente de ponte levadiça caindo do alto." },
+          { id: "goblin-tracks", label: "Pegadas frescas de goblins fugindo pelo balcão." },
+        ],
+        correctOptionId: "bronze-tube",
+        dc: 13,
+        revealsInteractableId: "ch08-ogre-aqueduct-chart",
+        successText: "Você recupera o tubo de bronze com a planta detalhada dos Aquedutos Submersos!",
+        failureText: "As sombras das colunas encobrem o nicho sob a alcova sul.",
+      },
+    ],
+  },
 };
 
 function findFirstWalkableNear(map: ArenaMap, preferred: Position): Position {

@@ -7,3 +7,5 @@ Extensões de Caravana e Moinho: textura contínua 2048×1536 e 2048×1408 cobre
 Pisos da Floresta Esquecida (Cap. 06): `forest-moss-trail.webp` (1024×704, 16×11 a 64 px/unidade, recorte central sombreado de `/maps/clareira.jpg`) e `forest-root-nest.webp` (1024×704, 16×11 a 64 px/unidade, recorte central de terra úmida e musgo de `/maps/pantano.jpg`, sem raízes/bordas baked).
 
 Piso do Desfiladeiro (Cap. 07): `gorge-slate-pass.webp` (1024×704, 16×11 a 64 px/unidade, recorte central de pedra de `/maps/ruinas.jpg` dessaturado para ardósia cinza-azulada de montanha).
+
+Piso da Torre de Racha-Pedra (Cap. 08): `fortress-cobble-keep.webp` (1024×704, 16×11 a 64 px/unidade, recorte central de alvenaria de `/maps/ruinas.jpg` ajustado em tonalidade quente de fortaleza sob braseiros).

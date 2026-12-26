@@ -942,6 +942,9 @@ export class BoardScene {
       transparent: true,
       opacity: 0.28,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
     });
     const webStrandMat = new THREE.LineBasicMaterial({
       color: 0xf4f9f1,
@@ -949,15 +952,18 @@ export class BoardScene {
       opacity: 0.72,
     });
     const roughFillMat = new THREE.MeshBasicMaterial({
-      color: 0xc2924e,
+      color: 0xd99b42,
       transparent: true,
-      opacity: 0.3,
+      opacity: 0.32,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
     });
     const roughLineMat = new THREE.LineBasicMaterial({
-      color: 0xedc67a,
+      color: 0xf5c869,
       transparent: true,
-      opacity: 0.68,
+      opacity: 0.78,
     });
 
     for (const zone of activeZones) {
@@ -973,33 +979,40 @@ export class BoardScene {
 
         const world = this.cellToWorld({ x, y });
         const holder = new THREE.Group();
-        holder.position.set(world.x, world.y + 0.011, world.z);
+        holder.position.set(world.x, world.y + 0.014, world.z);
         holder.userData.fogWorldPos = { x: world.x, z: world.z };
 
         const fill = new THREE.Mesh(webFillGeo.clone(), (isWeb ? webFillMat : roughFillMat).clone());
+        fill.renderOrder = 2;
         fill.raycast = () => {};
         holder.add(fill);
 
         const pts: number[] = isWeb
           ? [
               // Fios radiais e anel octogonal de teia dentro da casa
-              -0.44, 0.002, -0.44, 0.44, 0.002, 0.44,
-              -0.44, 0.002, 0.44, 0.44, 0.002, -0.44,
-              -0.46, 0.002, 0, 0.46, 0.002, 0,
-              0, 0.002, -0.46, 0, 0.002, 0.46,
-              -0.28, 0.002, 0, 0, 0.002, -0.28,
-              0, 0.002, -0.28, 0.28, 0.002, 0,
-              0.28, 0.002, 0, 0, 0.002, 0.28,
-              0, 0.002, 0.28, -0.28, 0.002, 0,
+              -0.44, 0.003, -0.44, 0.44, 0.003, 0.44,
+              -0.44, 0.003, 0.44, 0.44, 0.003, -0.44,
+              -0.46, 0.003, 0, 0.46, 0.003, 0,
+              0, 0.003, -0.46, 0, 0.003, 0.46,
+              -0.28, 0.003, 0, 0, 0.003, -0.28,
+              0, 0.003, -0.28, 0.28, 0.003, 0,
+              0.28, 0.003, 0, 0, 0.003, 0.28,
+              0, 0.003, 0.28, -0.28, 0.003, 0,
             ]
           : [
-              -0.42, 0.002, -0.42, 0.42, 0.002, 0.42,
-              -0.42, 0.002, 0.0, 0.0, 0.002, 0.42,
-              0.0, 0.002, -0.42, 0.42, 0.002, 0.0,
+              // Borda e hachura diagonal nítida para terreno difícil (cascalho / escombros / água rasa)
+              -0.45, 0.003, -0.45, 0.45, 0.003, -0.45,
+              0.45, 0.003, -0.45, 0.45, 0.003, 0.45,
+              0.45, 0.003, 0.45, -0.45, 0.003, 0.45,
+              -0.45, 0.003, 0.45, -0.45, 0.003, -0.45,
+              -0.42, 0.003, -0.42, 0.42, 0.003, 0.42,
+              -0.42, 0.003, 0.0, 0.0, 0.003, 0.42,
+              0.0, 0.003, -0.42, 0.42, 0.003, 0.0,
             ];
         const lineGeo = new THREE.BufferGeometry();
         lineGeo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
         const strands = new THREE.LineSegments(lineGeo, (isWeb ? webStrandMat : roughLineMat).clone());
+        strands.renderOrder = 3;
         strands.raycast = () => {};
         holder.add(strands);
 

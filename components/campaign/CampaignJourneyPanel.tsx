@@ -17,6 +17,11 @@ const primary = "rounded-full bg-[#c45c26] px-5 py-2.5 text-sm font-semibold tex
 const secondary = "rounded-full border border-[#d4a054]/35 bg-[#221812] px-4 py-2 text-sm text-[#d4a054]";
 
 function QuestBadge({ progress }: { progress: CampaignJourneyProgress }) {
+  if (progress.events.includes("tower-stone-recovered")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Racha-Pedra derrotado! Contrachave recuperada intacta e Manual de Afinação parcial encontrado.</p>;
+  if (progress.events.includes("tower-manifest-kept")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Manifesto de Silva recolhido (sem XP adicional). Acesso pela Galeria de Serviço ao norte.</p>;
+  if (progress.events.includes("tower-manifest-left")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Avanço direto pelas portas principais da câmara de Racha-Pedra.</p>;
+  if (progress.events.includes("tower-orcs-rampart")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#f0c36a]">Abordagem escolhida: brecha lateral junto às rampas da muralha norte.</p>;
+  if (progress.events.includes("tower-orcs-gate")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Abordagem escolhida: formação pelo portão principal com cobertura dos caixotes.</p>;
   if (progress.events.includes("gorge-key-purpose-found")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Sentinela da Garganta derrotada. A inscrição confirmou: o bronze mantém a vigília, a pedra mantém a concordância.</p>;
   if (progress.events.includes("gorge-runes-copied")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Doze runas copiadas com Eron (sem XP adicional). Acesso pelo Terraço dos Pedreiros ao norte.</p>;
   if (progress.events.includes("gorge-runes-skipped")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Avanço direto pelo vão seco coberto ao sul (teto 6 m contra ataques aéreos).</p>;

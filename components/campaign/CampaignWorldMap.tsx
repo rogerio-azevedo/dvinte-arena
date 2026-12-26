@@ -33,6 +33,11 @@ const STORY_DECISION_LABELS: Record<string, string> = {
   "gorge-runes-copied": "Cap. 7 · Copiou as doze runas com Eron",
   "gorge-runes-skipped": "Cap. 7 · Avançou pelo vão seco coberto",
   "gorge-key-purpose-found": "Cap. 7 · Sentinela vencida e concordância revelada",
+  "tower-orcs-rampart": "Cap. 8 · Assaltou o pátio pela brecha da muralha",
+  "tower-orcs-gate": "Cap. 8 · Avançou pelo portão principal",
+  "tower-manifest-kept": "Cap. 8 · Recolheu o manifesto de Silva (selo do campanário)",
+  "tower-manifest-left": "Cap. 8 · Seguiu direto à câmara do ogro",
+  "tower-stone-recovered": "Cap. 8 · Racha-Pedra vencido e contrachave recuperada!",
 };
 
 function defaultCoords(index: number, total: number): { x: number; y: number } {
