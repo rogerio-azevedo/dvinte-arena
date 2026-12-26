@@ -6,6 +6,8 @@ import { makeCombatant } from "./combat/factory";
 import { applyAction, getLegalActions, publicAc, publicTouchAc, startCombat } from "./combat/engine";
 import { getCatalogItem, getMonster } from "@/lib/data/srd";
 import { canAct } from "./conditions";
+import { visionMagicSuppressedAt } from "./vision-magic";
+import { isCombatantInvisible } from "./vision";
 import { segmentByTurn } from "@/lib/game/dice-feed";
 import { extractHeroVitals, applyHeroVitalsToCombatant } from "@/lib/game/gm-campaign/engine";
 import { hydrateReadOnlyCombatantFromVitals } from "./effective-sheet";
@@ -255,6 +257,27 @@ describe("Expulsão Maior — domínio Solar e Servo Radiante", () => {
     const next=applyAction(state,greater,{enforceAdjudicatedInvisibility:true});
     const after=next.combatants.find(c=>c.id===hero.id)!;
     expect(after.activeEffects?.map(e=>e.id)).toEqual(["invis-b"]);
+  });
+  test("Antimagia suprime percepção e Expulsão Maior conjuntamente, sem débito; ao sair restaura ação",()=>{
+    const {state,hero}=fixture([monster("forte",3,3,2)]);
+    hero.activeEffects=[
+      {id:"invis-a",effectSpecId:"spell:invisibility",appliedRound:1,remainingRounds:9,conditions:[]},
+      {id:"amf",effectSpecId:"spell:antimagic-field",appliedRound:1,remainingRounds:9,conditions:[],antimagicFieldRadiusFeet:10},
+    ];
+    expect(visionMagicSuppressedAt(state,hero)).toBe(true);
+    expect(isCombatantInvisible(hero,visionMagicSuppressedAt(state,hero))).toBe(false);
+    expect(getLegalActions(state)).not.toContainEqual(greater);
+    const before=structuredClone(state);
+    expect(()=>applyAction(state,greater,{enforceAdjudicatedInvisibility:true})).toThrow();
+    expect(state).toEqual(before);
+    expect(hero).toMatchObject({turnUndeadRemaining:13,turnUndeadSpent:0,greaterTurningRemaining:5,greaterTurningSpent:0});
+    hero.activeEffects=hero.activeEffects.filter(e=>e.id!=="amf");
+    expect(isCombatantInvisible(hero,visionMagicSuppressedAt(state,hero))).toBe(true);
+    expect(getLegalActions(state)).toContainEqual(greater);
+    const next=applyAction(state,greater,{enforceAdjudicatedInvisibility:true});
+    const updated=next.combatants.find(c=>c.id===hero.id)!;
+    expect(updated).toMatchObject({turnUndeadRemaining:12,turnUndeadSpent:1,greaterTurningRemaining:4,greaterTurningSpent:1});
+    expect(isCombatantInvisible(updated,visionMagicSuppressedAt(next,updated))).toBe(false);
   });
   test("dois contadores: não debita nenhum quando o outro está zerado; tentativa válida frustrada gasta ambos",()=>{
     const counters={turnUndeadRemaining:1,turnUndeadSpent:7,greaterTurningRemaining:1,greaterTurningSpent:0};
