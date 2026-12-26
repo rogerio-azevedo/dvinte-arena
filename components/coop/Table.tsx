@@ -364,6 +364,7 @@ export function Table({ id }: { id: string }) {
         stage={activeCampStage}
         camp={state.progress.activeCamp}
         party={state.party}
+        companions={state.progress.companions}
         you={state.you}
         diceStylesByUserId={diceStylesByUserId}
         controlledHeroId={myHero?.id ?? null}

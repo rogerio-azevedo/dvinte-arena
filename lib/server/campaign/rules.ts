@@ -15,6 +15,11 @@ import {
   startCampNightWatch,
   toggleHeroLightInCamp,
 } from "@/lib/campaign/camp";
+import {
+  isPlayerControlledStoryCombatant,
+  parseCompanionSources,
+  parseStoryCompanions,
+} from "@/lib/campaign/companions";
 import { isSavedAdaptivePlan } from "@/lib/campaign/encounter";
 import {
   advanceJourneyEncounter,
@@ -66,6 +71,7 @@ import { canAccessChapter, getCampaignChapter } from "@/lib/campaign/valdoria";
 import { applyPlayerAction } from "@/lib/game/arena-session";
 import { MAX_PARTY_SIZE } from "@/lib/game/progression";
 import { currentActor } from "@/lib/rules/combat/engine";
+import type { AnimalCompanionRecord } from "@/lib/rules/companions";
 import { validateTerrainLayout } from "@/lib/rules/terrain";
 import type { CharacterBuild, CombatAction, Position } from "@/lib/rules/types";
 
@@ -165,6 +171,25 @@ export function restore(
     return hero;
   });
   const save: CampaignSaveV1 = { ...p, mode: "local-pilot", party, revision };
+  const allMemberHeroes = members
+    .map((m) => m.hero)
+    .filter((h): h is CharacterBuild => Boolean(h));
+  const allMemberHeroIds = new Set(allMemberHeroes.map((h) => h.id));
+  if (p.companions !== undefined) {
+    const validatedCompanions = parseStoryCompanions(p.companions, allMemberHeroes, {
+      strict: true,
+      requireOwnerUserMatch: true,
+    });
+    requireRule(validatedCompanions !== null, "incompatible");
+  }
+  if (p.companionSources !== undefined) {
+    const validatedSources = parseCompanionSources(
+      p.companionSources,
+      allMemberHeroIds,
+      true,
+    );
+    requireRule(validatedSources !== null, "incompatible");
+  }
   const chapter = getCampaignChapter(p.activeChapterId);
   const stage = journeyStage(save);
   if (chapter?.journey) requireRule(stage, "incompatible");
@@ -192,8 +217,8 @@ export function restore(
         validateTerrainLayout(combat.map).length === 0 &&
         ["active", "party_won", "party_lost"].includes(combat.status) &&
         Array.isArray(combat.combatants) &&
-        combat.combatants.filter((c) => c.team === "party").length ===
-          party.length &&
+        combat.combatants.filter((c) => c.team === "party" && !c.companionMeta)
+          .length === party.length &&
         Array.isArray(cp.partySnapshot) &&
         cp.plan.adaptive?.difficulty === p.settings?.difficulty &&
         cp.partySnapshot.length === party.length &&
@@ -203,11 +228,52 @@ export function restore(
             cp.partySnapshot[i].ownerId === h.ownerId &&
             combat.combatants.some(
               (c) =>
-                c.team === "party" && c.id === h.id && c.ownerId === h.ownerId,
+                c.team === "party" &&
+                !c.companionMeta &&
+                c.id === h.id &&
+                c.ownerId === h.ownerId,
             ),
         ),
       "incompatible",
     );
+    if (cp.companionsSnapshot !== undefined) {
+      const validatedCpCompanions = parseStoryCompanions(
+        cp.companionsSnapshot,
+        allMemberHeroes,
+        { strict: true, requireOwnerUserMatch: true },
+      );
+      requireRule(validatedCpCompanions !== null, "incompatible");
+    }
+    // Valida integridade e ACL de todos os companheiros presentes no combate (sem duplicação nem fraude de dono).
+    const companionCombatants = combat.combatants.filter(
+      (c) => c.team === "party" && Boolean(c.companionMeta),
+    );
+    const seenCompCombatantIds = new Set<string>();
+    const seenCompIds = new Set<string>();
+    const seenOwnerKind = new Set<string>();
+    const savedCompanionById = new Map(
+      (p.companions ?? []).map((comp) => [comp.id, comp]),
+    );
+    for (const compUnit of companionCombatants) {
+      const meta = compUnit.companionMeta!;
+      const ownerHero = party.find((h) => h.id === meta.ownerCombatantId);
+      const savedComp = savedCompanionById.get(meta.companionId);
+      const pairKey = `${meta.ownerCombatantId}:${meta.kind}`;
+      requireRule(
+        ownerHero &&
+          compUnit.ownerId === ownerHero.ownerId &&
+          savedComp &&
+          savedComp.ownerEntityId === ownerHero.id &&
+          savedComp.ownerUserId === ownerHero.ownerId &&
+          !seenCompCombatantIds.has(compUnit.id) &&
+          !seenCompIds.has(meta.companionId) &&
+          !seenOwnerKind.has(pairKey),
+        "incompatible",
+      );
+      seenCompCombatantIds.add(compUnit.id);
+      seenCompIds.add(meta.companionId);
+      seenOwnerKind.add(pairKey);
+    }
     if (stage?.kind === "camp" && cp.campSnapshot) {
       requireRule(
         parseCampPlacements(cp.campSnapshot.placements, party, stage.encounter.map) &&
@@ -265,7 +331,7 @@ export function cloneHeroForCoop(
   id: string,
 ): CharacterBuild {
   requireRule(isValidCampaignHero(source));
-  validClass(source.classId);
+  // Imported official characters are validated above; pilot-only class options apply only to generated heroes.
   const cloned = structuredClone(source);
   return {
     ...cloned,
@@ -279,7 +345,11 @@ export function initialSave(
   hero: CharacterBuild,
   settings: CampaignSettings,
   now: string,
-  options?: { allowAnyLevel?: boolean },
+  options?: {
+    allowAnyLevel?: boolean;
+    companions?: AnimalCompanionRecord[];
+    companionSources?: Record<string, string>;
+  },
 ) {
   const parsed = parseCampaignSettings(settings);
   requireRule(
@@ -288,7 +358,16 @@ export function initialSave(
         ? hero.level >= 1 && hero.level <= 20
         : hero.level === parsed.startingLevel),
   );
-  return { ...createInitialCampaignSave([hero], now), settings: parsed };
+  return {
+    ...createInitialCampaignSave([hero], now),
+    settings: parsed,
+    ...(options?.companions && options.companions.length > 0
+      ? { companions: options.companions }
+      : {}),
+    ...(options?.companionSources && Object.keys(options.companionSources).length > 0
+      ? { companionSources: options.companionSources }
+      : {}),
+  };
 }
 
 export function selectRoster(
@@ -399,22 +478,39 @@ export function transition(
       ? combat.combatants.find((c) => c.id === combat.pendingAoo!.reactorId)
       : currentActor(combat);
     requireRule(
-      unit?.team === "party" &&
+      unit &&
+        unit.team === "party" &&
         unit.ownerId === actor &&
-        cmd.action.actorId === unit.id,
+        cmd.action.actorId === unit.id &&
+        isPlayerControlledStoryCombatant(combat, save.party, unit.id, actor),
       "denied",
     );
+    if (cmd.action.type === "command-companion") {
+      const targetComp = combat.combatants.find((c) => c.id === cmd.action.targetId);
+      requireRule(
+        !unit.companionMeta &&
+          targetComp &&
+          targetComp.team === "party" &&
+          targetComp.ownerId === actor &&
+          targetComp.companionMeta?.ownerCombatantId === unit.id,
+        "denied",
+      );
+    }
     requireRule(
       Boolean(combat.pendingAoo) ===
         (cmd.action.type === "aoo" || cmd.action.type === "decline-aoo"),
     );
     if (save.activeCombatVision?.enabled) {
-      requireRule(campaignActionTargetsVisible(combat,cmd.action,save.activeCombatVision,[unit.id]),"denied");
+      const viewerHeroId = unit.companionMeta?.ownerCombatantId ?? unit.id;
+      requireRule(
+        campaignActionTargetsVisible(combat, cmd.action, save.activeCombatVision, [viewerHeroId]),
+        "denied",
+      );
       const { combat: afterPlayer } = resolveCampaignActionWithFogBump({
         combat,
         action: cmd.action,
         vision: save.activeCombatVision,
-        viewerHeroIds: [unit.id],
+        viewerHeroIds: [viewerHeroId],
         applyOpts: { aooMode: "prompt" },
       });
       let updated = updateActiveCombat(save, afterPlayer, now);

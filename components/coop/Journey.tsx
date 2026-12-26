@@ -11,6 +11,7 @@ import {
   buildPostCombatMarkers,
   getPostCombatSpec,
 } from "@/lib/campaign/post-combat";
+import { isPlayerControlledStoryCombatant } from "@/lib/campaign/companions";
 import { getCampaignStageMedia } from "@/lib/campaign/stage-media";
 import { heroOwnedLightItems } from "@/lib/campaign/vision";
 import { getCatalogItem } from "@/lib/data/srd";
@@ -529,7 +530,7 @@ export function Battle({
       }
       stage={chapter.number}
       canControl={(id) =>
-        state.party.some((h) => h.id === id && h.ownerId === state.you)
+        isPlayerControlledStoryCombatant(combat, state.party, id, state.you)
       }
       busy={busy}
       onAction={(action) => play({ type: "act", action })}
@@ -572,7 +573,9 @@ export function Battle({
             className="rounded-xl bg-black/80 px-4 py-1 text-sm text-amber-100"
           >
             {unit?.ownerId === state.you
-              ? "Sua vez"
+              ? unit.companionMeta
+                ? "Sua vez · " + unit.name
+                : "Sua vez"
               : unit
                 ? "Vez de " + unit.name
                 : "Fim do encontro"}{" "}

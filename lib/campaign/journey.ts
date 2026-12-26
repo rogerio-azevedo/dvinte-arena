@@ -7,6 +7,11 @@ import { defaultTokenForClass } from "@/lib/minis/kaykit";
 import type { CharacterBuild, CombatState, EquipSlot } from "@/lib/rules/types";
 import { DEFAULT_CAMPAIGN_SETTINGS } from "./adaptive";
 import { createCampaignCampState } from "./camp";
+import {
+  getActiveStoryCompanionsForParty,
+  restStoryCompanions,
+  syncStoryCompanionsFromCombat,
+} from "./companions";
 import { buildCampaignChapterCombat } from "./encounter";
 import { getLegalExplorationEventIds } from "./exploration/catalog";
 import {
@@ -167,6 +172,15 @@ function buildJourneyEncounter(
     retry && save.checkpoint?.encounterId === stage.encounter.id && save.checkpoint.stageId === stage.id
       ? (save.checkpoint.partyVitalsSnapshot ? structuredClone(save.checkpoint.partyVitalsSnapshot) : undefined)
       : save.partyVitals;
+  const companions =
+    retry &&
+    save.checkpoint?.encounterId === stage.encounter.id &&
+    save.checkpoint.stageId === stage.id &&
+    save.checkpoint.companionsSnapshot !== undefined
+      ? structuredClone(save.checkpoint.companionsSnapshot)
+      : save.companions
+        ? structuredClone(save.companions)
+        : undefined;
   const attempt = (progress.encounterAttempts[stage.encounter.id] ?? 0) + 1;
   const settings = save.settings ?? (chapter.number >= 3 ? DEFAULT_CAMPAIGN_SETTINGS : undefined);
 
@@ -201,6 +215,7 @@ function buildJourneyEncounter(
     chapter,
     party,
     partyVitals,
+    companions: getActiveStoryCompanionsForParty(companions, party),
     attempt,
     encounter: stage.encounter,
     settings,
@@ -214,7 +229,7 @@ function buildJourneyEncounter(
     !campSnap && stage.encounter.partySpawnsByEvent
       ? Object.fromEntries(
           combat.combatants
-            .filter((c) => c.team === "party")
+            .filter((c) => c.team === "party" && !c.companionMeta)
             .map((c) => [c.id, { position: { ...c.position }, facing: c.facing ?? 90 }]),
         )
       : undefined;
@@ -252,6 +267,7 @@ function buildJourneyEncounter(
     phase: "combat",
     party,
     ...(partyVitals ? { partyVitals } : {}),
+    ...(companions !== undefined ? { companions } : {}),
     activeCamp: null,
     activeCombat: combat,
     activeCombatVision,
@@ -262,6 +278,7 @@ function buildJourneyEncounter(
       encounterId: stage.encounter.id,
       partySnapshot: cloneParty(party),
       ...(partyVitals ? { partyVitalsSnapshot: structuredClone(partyVitals) } : {}),
+      ...(companions !== undefined ? { companionsSnapshot: structuredClone(companions) } : {}),
       ...(settings ? { plan } : {}),
       ...(partyPositionsSnapshot ? { partyPositionsSnapshot } : {}),
       ...(campSnap ? { campSnapshot: structuredClone(campSnap) } : {}),
@@ -315,8 +332,14 @@ export function updateJourneyCombat(save: CampaignSaveV1, combat: CombatState, t
     });
     updated = { ...progress, rewards: { ...progress.rewards, [stage.encounter.id]: results }, events: unique(progress.events, stage.victoryEvent) };
   }
+  const syncedCompanions = won
+    ? syncStoryCompanionsFromCombat(save.companions, party, combat, timestamp)
+    : save.companions;
   return bump(save, {
-    activeCombat: combat, ...(activeCombatVision ? { activeCombatVision } : {}), party,
+    activeCombat: combat,
+    ...(activeCombatVision ? { activeCombatVision } : {}),
+    party,
+    ...(syncedCompanions !== undefined ? { companions: syncedCompanions } : {}),
     journeys: storeJourney(save, updated),
     lastEncounterSummary: {
       chapterId: save.activeChapterId, encounterId: stage.encounter.id,
@@ -337,8 +360,15 @@ export function finishJourney(save: CampaignSaveV1, timestamp?: string): Campaig
   if (!progress || progress.completed || stage?.kind !== "ending" || !chapter?.journey || save.phase !== "chapter_scene" ||
       !chapter.journey.requiredEncounterIds.every((id) => progress.rewards[id])) return save;
   const updated: CampaignJourneyProgress = { ...progress, completed: true, completedStageIds: unique(progress.completedStageIds, stage.id) };
+  const restedCompanions = restStoryCompanions(
+    save.companions,
+    save.party,
+    { mode: "long-rest" },
+    timestamp,
+  );
   return bump(save, {
     phase: "chapter_complete", journeys: storeJourney(save, updated), activeCombat: null, activeCombatVision: null, checkpoint: null, postCombat: null,
+    ...(restedCompanions !== undefined ? { companions: restedCompanions } : {}),
     completedChapterIds: unique(save.completedChapterIds, chapter.id),
     claimedRewards: { ...save.claimedRewards, [chapter.id]: save.claimedRewards[chapter.id] ?? {
       chapterId: chapter.id, grantedAt: timestamp ?? new Date().toISOString(), storyXpEach: 0,

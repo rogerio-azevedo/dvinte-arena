@@ -1,3 +1,4 @@
+import type { AnimalCompanionRecord } from "@/lib/rules/companions";
 import type { CharacterBuild, CombatState, CombatZone, HeroVitals, Position, TerrainLayout } from "@/lib/rules/types";
 import type { AmbientLightLevel, FogVisionMode, LightSource, SessionVisionState } from "@/lib/rules/vision";
 
@@ -259,6 +260,8 @@ export interface CampaignCheckpoint {
   partySnapshot: CharacterBuild[];
   /** PV e condições carregados antes do encontro para restaurar em caso de retry. */
   partyVitalsSnapshot?: Record<string, HeroVitals>;
+  /** Snapshot dos companheiros antes do encontro para restaurar em caso de retry (sem ressuscitar mortos). */
+  companionsSnapshot?: AnimalCompanionRecord[];
   plan?: import("./encounter").CampaignEncounterPlan;
   /** Presentes em capítulos com múltiplos encontros; saves antigos continuam legíveis. */
   stageId?: string;
@@ -303,6 +306,10 @@ export interface CampaignSaveV1 {
   exploration?: import("./exploration/types").CampaignExplorationState;
   /** PV atual/total e condições carregadas entre cenas e encontros (inspirado em health/health_now). */
   partyVitals?: Record<string, HeroVitals>;
+  /** Snapshots isolados de companheiros animais desta aventura (nunca alteram fichas globais). */
+  companions?: AnimalCompanionRecord[];
+  /** Mapa de heróis já reconciliados com sua ficha global `character` (impede duplicação/ressuscitação). */
+  companionSources?: Record<string, string>;
   /** Estado de exploração livre pós-combate na mesma masmorra 3D (movimento livre, tesouros e pistas Ouvi/Vi). */
   postCombat?: import("./post-combat").PostCombatState | null;
   /** Estado autoritativo do acampamento jogável (ex.: noite antes da Ponte dos Exilados). */

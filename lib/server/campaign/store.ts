@@ -17,6 +17,10 @@ import type { CharacterBuild } from "@/lib/rules/types";
 import { ownsCharacter } from "../character-owner";
 import { loadUserDiceStyles } from "../dice-styles";
 import {
+  hydrateLegacyCoopCompanionsTx,
+  resolveAuthorizedCompanionForStoryHeroTx,
+} from "./companions";
+import {
   CampaignError,
   cloneHeroForCoop,
   initialSave,
@@ -159,6 +163,18 @@ export async function createCampaign(
     const heroClassId = hero.classId;
     const id = randomUUID(),
       now = new Date();
+    const nowIso = now.toISOString();
+    const initialCompanion = characterId
+      ? await resolveAuthorizedCompanionForStoryHeroTx(tx, {
+          userId: actorId,
+          sourceCharacterId: characterId,
+          storyHero: hero,
+          timestamp: nowIso,
+        })
+      : null;
+    const companionSources: Record<string, string> = {
+      [hero.id]: characterId ?? "none",
+    };
     const [created] = await tx
       .insert(campaign)
       .values({
@@ -168,8 +184,10 @@ export async function createCampaign(
         creationKey: key,
         revision: 1,
         snapshot: snapshot(
-          initialSave(hero, config, now.toISOString(), {
+          initialSave(hero, config, nowIso, {
             allowAnyLevel: Boolean(characterId),
+            ...(initialCompanion ? { companions: [initialCompanion] } : {}),
+            companionSources,
           }),
         ),
       })
@@ -362,10 +380,29 @@ export async function executeCampaign(
     requireRule((session?.id ?? null) === sessionId, "conflict");
     const members = await accepted(tx, id);
     const before = restore(row.snapshot, row.revision, members);
-    let next = before;
+    const now = new Date();
+    const inActiveCombat =
+      before.phase === "combat" && before.activeCombat?.status === "active";
+    const safeHydrationCmds = new Set([
+      "open",
+      "roster",
+      "start",
+      "retry",
+      "advance",
+      "chapter",
+    ]);
+    const hydratedBefore =
+      !inActiveCombat && safeHydrationCmds.has(cmd.type)
+        ? await hydrateLegacyCoopCompanionsTx(tx, {
+            campaignId: id,
+            save: before,
+            members,
+            timestamp: now.toISOString(),
+          })
+        : before;
+    let next = hydratedBefore;
     let eventSession = sessionId;
     const host = row.ownerId === actorId || actor.cohost;
-    const now = new Date();
     const present = (userId: string) => session?.participants.includes(userId);
     if (session && cmd.type !== "join" && cmd.type !== "accept")
       requireRule(present(actorId), "denied");
@@ -450,6 +487,29 @@ export async function executeCampaign(
           )
           .returning({ id: campaignMember.userId });
         requireRule(joined.length, "denied");
+        if (acceptedHero && cmd.characterId) {
+          const acceptedCompanion = await resolveAuthorizedCompanionForStoryHeroTx(tx, {
+            userId: actorId,
+            sourceCharacterId: cmd.characterId,
+            storyHero: acceptedHero,
+            timestamp: now.toISOString(),
+          });
+          const nextSources = {
+            ...(next.companionSources ?? {}),
+            [acceptedHero.id]: cmd.characterId,
+          };
+          const existingCompanions = (next.companions ?? []).filter(
+            (c) => c.ownerEntityId !== acceptedHero!.id,
+          );
+          const nextCompanions = acceptedCompanion
+            ? [...existingCompanions, acceptedCompanion]
+            : existingCompanions;
+          next = {
+            ...next,
+            ...(nextCompanions.length > 0 ? { companions: nextCompanions } : {}),
+            companionSources: nextSources,
+          };
+        }
         break;
       }
       case "delegate": {
@@ -536,18 +596,18 @@ export async function executeCampaign(
           requireRule(person && present(userId), "denied");
           return person;
         });
-        next = selectRoster(before, selected, generate);
+        next = selectRoster(hydratedBefore, selected, generate);
         break;
       }
       default:
         requireRule(session, "denied");
         if (cmd.type === "start" || cmd.type === "retry")
           requireRule(
-            before.party.every((h) => present(h.ownerId!)),
+            hydratedBefore.party.every((h) => present(h.ownerId!)),
             "conflict",
           );
         try {
-          next = transition(before, actorId, host, cmd, now.toISOString());
+          next = transition(hydratedBefore, actorId, host, cmd, now.toISOString());
         } catch (error) {
           if (
             error instanceof CampaignError ||

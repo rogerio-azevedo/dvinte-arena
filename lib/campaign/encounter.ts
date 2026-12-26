@@ -2,6 +2,11 @@ import { combatantFromBuild } from "@/lib/game/build-character";
 import { MAX_PARTY_SIZE } from "@/lib/game/progression";
 import { startCombat } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
+import {
+  buildCompanionCombatantsForParty,
+  dedupeCombatantsByCompanion,
+  type AnimalCompanionRecord,
+} from "@/lib/rules/companions";
 import { addCondition, syncVitalConditions } from "@/lib/rules/conditions";
 import { ceilingAt, elevationAt, footprintCells, footprintSupported, validateTerrainLayout } from "@/lib/rules/terrain";
 import type { ArenaMap, CharacterBuild, CombatState, Combatant, HeroVitals, Position, Size } from "@/lib/rules/types";
@@ -760,6 +765,7 @@ export function buildCampaignChapterCombat(input: {
   chapter: CampaignChapter;
   party: CharacterBuild[];
   partyVitals?: Record<string, HeroVitals>;
+  companions?: readonly AnimalCompanionRecord[];
   attempt?: number;
   encounter?: CampaignEncounterSpec;
   settings?: CampaignSettings;
@@ -767,7 +773,7 @@ export function buildCampaignChapterCombat(input: {
   partyPositionsOverride?: Record<string, { position: Position; facing: number; prone?: boolean }>;
   enemyPositionsOverride?: Position[];
   activeEvents?: readonly string[];
-}): { combat: CombatState; plan: CampaignEncounterPlan } {
+}): { combat: CombatState; plan: CampaignEncounterPlan; warnings: string[] } {
   const spec = input.encounter ?? input.chapter.encounter;
   if (!spec) {
     throw new Error(`Capítulo ${input.chapter.id} está bloqueado ou sem encontro.`);
@@ -921,14 +927,40 @@ export function buildCampaignChapterCombat(input: {
     return combatant;
   });
 
+  const companionBuilt = buildCompanionCombatantsForParty({
+    partyCombatants,
+    ownerBuilds: chosenParty,
+    companions: input.companions ?? [],
+    map: arenaMap,
+    extraOccupied: occupied,
+  });
+  const ownerFacingById = new Map(partyCombatants.map((h) => [h.id, h.facing ?? 90]));
+  for (const comp of companionBuilt.companions) {
+    const ownerFacing = comp.companionMeta
+      ? ownerFacingById.get(comp.companionMeta.ownerCombatantId)
+      : undefined;
+    comp.facing = ownerFacing ?? 90;
+  }
+  const fullParty = dedupeCombatantsByCompanion([
+    ...partyCombatants,
+    ...companionBuilt.companions,
+  ]);
+
   const combat = startCombat({
     sleepAllocationVersion: "srd-hd-wake-v2",
     seed: plan.seed,
-    party: partyCombatants,
+    party: fullParty,
     monsters,
     aiDifficulty: plan.adaptive?.difficulty,
     map: arenaMap,
   });
+
+  for (const warning of companionBuilt.warnings) {
+    combat.log.push({
+      type: "status",
+      message: warning,
+    });
+  }
 
   if (spec.map.initialZones?.length) {
     combat.zones = [
@@ -948,10 +980,14 @@ export function buildCampaignChapterCombat(input: {
   if (input.partyPositionsOverride) {
     for (const c of combat.combatants) {
       if (c.team !== "party") continue;
-      const override = input.partyPositionsOverride[c.id];
+      const override =
+        input.partyPositionsOverride[c.id] ??
+        (c.companionMeta
+          ? input.partyPositionsOverride[c.companionMeta.ownerCombatantId]
+          : undefined);
       if (override) c.facing = override.facing;
     }
   }
 
-  return { combat, plan };
+  return { combat, plan, warnings: companionBuilt.warnings };
 }

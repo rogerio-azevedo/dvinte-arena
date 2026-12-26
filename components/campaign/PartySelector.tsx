@@ -6,6 +6,7 @@ import { CharacterAvatar } from "@/components/CharacterAvatar";
 import type { CharactersAuthStatus } from "@/lib/client/characters";
 import { summarizeBuild } from "@/lib/game/build-character";
 import { MAX_PARTY_SIZE } from "@/lib/game/progression";
+import type { StoryAuthorizedCompanionSource } from "@/lib/campaign/companions";
 import { DIFFICULTIES } from "@/lib/campaign/adaptive";
 import type { CampaignSettings } from "@/lib/campaign/types";
 import {
@@ -26,6 +27,7 @@ function safeSummarize(hero: CharacterBuild) {
 export function PartySelector({
   roster,
   accountCharacters = [],
+  accountCompanions = [],
   localCustomHeroes = [],
   authStatus = "unknown",
   locked = false,
@@ -45,6 +47,7 @@ export function PartySelector({
 }: {
   roster: CharacterBuild[];
   accountCharacters?: CharacterBuild[];
+  accountCompanions?: StoryAuthorizedCompanionSource[];
   localCustomHeroes?: CharacterBuild[];
   authStatus?: CharactersAuthStatus;
   locked?: boolean;
@@ -67,6 +70,9 @@ export function PartySelector({
 }) {
   const [newClassId, setNewClassId] = useState<string>("fighter");
   const selectedById = new Map(selectedParty.map((hero) => [hero.id, hero]));
+  const companionBySourceCharId = new Map(
+    accountCompanions.map((entry) => [entry.sourceCharacterId, entry]),
+  );
 
   const validAccountCharacters = accountCharacters.filter(isValidCampaignHero);
   const validLocalCustomHeroes = localCustomHeroes.filter(isValidCampaignHero);
@@ -279,6 +285,15 @@ export function PartySelector({
                     <p className="mt-1.5 text-xs text-[#e6d7be]">
                       PV {summary.hp} · CA {summary.ac} · {summary.weaponLabel}
                     </p>
+                    {companionBySourceCharId.has(sourceHero.id) && (() => {
+                      const comp = companionBySourceCharId.get(sourceHero.id)!;
+                      return (
+                        <p className="mt-1 text-[11px] font-medium text-[#9de6b1]">
+                          Companheiro: {comp.companion.name}
+                          {comp.speciesLabelPt ? ` · ${comp.speciesLabelPt}` : ""}
+                        </p>
+                      );
+                    })()}
                   </div>
                 </label>
               );

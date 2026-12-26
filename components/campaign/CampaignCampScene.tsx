@@ -25,6 +25,7 @@ import { getHeroActiveLightIds, heroOwnedLightItems, type HeroLightItemId } from
 import { getRace } from "@/lib/data/srd/races";
 import { summarizeBuild } from "@/lib/game/build-character";
 import { formatSigned } from "@/lib/game/labels";
+import type { AnimalCompanionRecord } from "@/lib/rules/companions";
 import type { CharacterBuild, HighlightSquare, Position } from "@/lib/rules/types";
 import type { ViewerVisionProjection } from "@/lib/rules/vision";
 import type { EphemeralCueBroadcast, HeroSceneStance } from "@/lib/tabletop/scene";
@@ -87,6 +88,7 @@ export interface CampaignCampSceneProps {
   stage: CampaignCampStage;
   camp: CampaignCampState;
   party: CharacterBuild[];
+  companions?: AnimalCompanionRecord[];
   you?: string | null;
   diceStylesByUserId?: Record<string, DiceCustomization | null | undefined>;
   /** In Co-op, restricts movement/stance controls to the local player's hero. */
@@ -126,6 +128,7 @@ export function CampaignCampScene({
   stage,
   camp,
   party,
+  companions,
   you = null,
   diceStylesByUserId,
   controlledHeroId = null,
@@ -187,8 +190,8 @@ export function CampaignCampScene({
   );
 
   const previewCombat = useMemo(
-    () => buildCampPreviewCombat(stage, camp, party),
-    [stage, camp, party],
+    () => buildCampPreviewCombat(stage, camp, party, companions),
+    [stage, camp, party, companions],
   );
 
   const heroStances = useMemo(() => {

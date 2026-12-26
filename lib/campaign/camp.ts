@@ -1,6 +1,13 @@
 import { getRace } from "@/lib/data/srd/races";
 import { combatantFromBuild } from "@/lib/game/build-character";
 import { makeCombatant } from "@/lib/rules/combat/factory";
+import {
+  buildCompanionCombatantsForParty,
+  dedupeCombatantsByCompanion,
+  type AnimalCompanionRecord,
+} from "@/lib/rules/companions";
+import { keyOf } from "@/lib/rules/grid";
+import { footprintCells } from "@/lib/rules/terrain";
 import type {
   ArenaMap,
   CharacterBuild,
@@ -8,6 +15,7 @@ import type {
   Combatant,
   Position,
 } from "@/lib/rules/types";
+import { getActiveStoryCompanionsForParty } from "./companions";
 import {
   LIGHT_SOURCE_PRESETS,
   accumulateExplored,
@@ -861,6 +869,7 @@ export function buildCampPreviewCombat(
   stage: CampaignCampStage,
   camp: CampaignCampState,
   party: readonly CharacterBuild[],
+  companions?: readonly AnimalCompanionRecord[],
 ): CombatState {
   const map = campMapFromStage(stage);
   const partyCombatants: Combatant[] = party.map((hero) => {
@@ -922,13 +931,38 @@ export function buildCampPreviewCombat(
       })
     : [];
 
+  const extraOccupied = new Set<string>([keyOf(CAMPFIRE_CELL)]);
+  for (const enemy of monsterCombatants) {
+    for (const cell of footprintCells(enemy.position, enemy.size)) {
+      extraOccupied.add(keyOf(cell));
+    }
+  }
+  const activeCompanions = getActiveStoryCompanionsForParty(companions, party);
+  const companionBuilt = buildCompanionCombatantsForParty({
+    partyCombatants,
+    ownerBuilds: party,
+    companions: activeCompanions,
+    map,
+    extraOccupied,
+  });
+  const ownerFacingById = new Map(partyCombatants.map((h) => [h.id, h.facing ?? 180]));
+  for (const comp of companionBuilt.companions) {
+    comp.facing = comp.companionMeta
+      ? (ownerFacingById.get(comp.companionMeta.ownerCombatantId) ?? 180)
+      : 180;
+  }
+  const fullParty = dedupeCombatantsByCompanion([
+    ...partyCombatants,
+    ...companionBuilt.companions,
+  ]);
+
   return {
     seed: camp.seed,
     rngState: camp.seed,
     round: 0,
     turnIndex: 0,
     initiative: [],
-    combatants: [...partyCombatants, ...monsterCombatants],
+    combatants: [...fullParty, ...monsterCombatants],
     map,
     log: [],
     status: "active",
