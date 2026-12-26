@@ -473,7 +473,7 @@ export function UniversalShopPanel({
             </div>
           </div>
 
-          <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className="grid items-start gap-2.5 sm:grid-cols-2">
             <ForgeBaseCombobox key={forgeCategory} options={forgeBaseList} value={forgeBaseId} onChange={id => {
               if (id === forgeBaseId) return;
               setForgeBaseId(id);
