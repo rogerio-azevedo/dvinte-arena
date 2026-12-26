@@ -2954,5 +2954,101 @@ describe.skipIf(!HAS_QA_DB)(
       );
       expect(tryEscalateGrant.status).toBe(403);
     });
+
+    it("Auditoria independente: updateGmCampaign não ignora lock econômico", async () => {
+      const { lockGmCampaignEconomyTx } = await import("@/lib/server/economy-locks");
+      let unlock!: () => void;
+      let acquired!: () => void;
+      const hold = new Promise<void>((resolve) => { unlock = resolve; });
+      const ready = new Promise<void>((resolve) => { acquired = resolve; });
+      const blocker = db.transaction(async (tx) => {
+        await lockGmCampaignEconomyTx(tx, campaignId);
+        acquired();
+        await hold;
+      });
+      await ready;
+      const policyEdit = gmStore.updateGmCampaign(gmUserId, campaignId, { status: "archived" });
+      let result: string;
+      try {
+        result = await Promise.race([policyEdit.then(() => "completed_while_locked"), new Promise<string>((resolve) => setTimeout(() => resolve("blocked"), 500))]);
+      } finally {
+        unlock();
+        await blocker;
+        await policyEdit;
+        await gmStore.updateGmCampaign(gmUserId, campaignId, { status: "active" });
+      }
+      expect(result).toBe("blocked");
+    });
+
+    it("Auditoria independente: ex-membro não recebe título atual em cotação antiga", async () => {
+      const [before] = await db.select().from(schema.gmHero).where(eq(schema.gmHero.id, playerHeroId));
+      const response = await callMcp(playerToken, "tools/call", {
+        name: "preview_character_shop_cart",
+        arguments: { contextType: "gm_hero", campaignId, characterId: playerHeroId, expectedRevision: before!.revision, operations: [{ action: "buy", itemId: "ring-protection-1", quantity: 1 }] },
+      });
+      const quote = (response.body.result as { structuredContent: { quoteId: string } }).structuredContent;
+      expect(quote.quoteId).toBeTruthy();
+      const { listUserCopilotOverview } = await import("@/lib/server/gm-copilot/grants");
+      await economyGrants.upsertGmHeroShopPermission({
+        ownerUserId: playerUserId, campaignId, heroId: playerHeroId,
+        allowRead: false, allowWrite: false,
+      });
+      const notPermitted = await listUserCopilotOverview(gmUserId);
+      expect(notPermitted.campaignHeroes.some((hero) => hero.heroId === playerHeroId)).toBe(false);
+
+      await economyGrants.upsertGmHeroShopPermission({
+        ownerUserId: playerUserId, campaignId, heroId: playerHeroId,
+        allowRead: true, allowWrite: true, maxCartGp: 5_000,
+      });
+      const delegatedToken = await runOAuth({
+        cookie: cookieGm,
+        requestedScopes: ["openid", "campaign:read", "campaign:shop:read", "campaign:shop:write"],
+        acceptedScopes: ["campaign:read", "campaign:shop:read", "campaign:shop:write"],
+        campaignIds: [campaignId],
+        campaignHeroTargets: [{ campaignId, heroId: playerHeroId }],
+      });
+      const delegated = await callMcp(delegatedToken, "tools/call", {
+        name: "preview_character_shop_cart",
+        arguments: { contextType: "gm_hero", campaignId, characterId: playerHeroId, expectedRevision: before!.revision, operations: [{ action: "buy", itemId: "ring-protection-1", quantity: 1 }] },
+      });
+      const delegatedQuote = (delegated.body.result as { structuredContent: { quoteId: string; previewHash: string } }).structuredContent;
+      expect(delegatedQuote.quoteId).toBeTruthy();
+      const approved = await cestaRoute.POST(
+        new Request(`${ORIGIN}/api/mesa/conexoes-ia/cesta/${delegatedQuote.quoteId}`, { method: "POST", headers: webHeaders(cookieGm), body: JSON.stringify({ action: "approve" }) }),
+        { params: Promise.resolve({ quoteId: delegatedQuote.quoteId }) },
+      );
+      expect(approved.status).toBe(200);
+      await gmStore.revokeGmMember(gmUserId, campaignId, playerUserId);
+      const secretTitle = "NOVA CAMPANHA RESERVADA " + randomUUID();
+      await gmStore.updateGmCampaign(gmUserId, campaignId, { title: secretTitle });
+      const get = await cestaRoute.GET(new Request(`${ORIGIN}/api/mesa/conexoes-ia/cesta/${quote.quoteId}`, { headers: webHeaders(cookiePlayer) }), { params: Promise.resolve({ quoteId: quote.quoteId }) });
+      const payload = await get.text();
+      expect(get.status).toBe(404);
+      expect(payload).not.toContain(secretTitle);
+      const currentOverview = await listUserCopilotOverview(playerUserId);
+      expect(JSON.stringify(currentOverview)).not.toContain(secretTitle);
+      expect(currentOverview.pendingShopQuotes.some((q) => q.quoteId === quote.quoteId)).toBe(false);
+
+      const staleDelegated = await cestaRoute.GET(new Request(`${ORIGIN}/api/mesa/conexoes-ia/cesta/${delegatedQuote.quoteId}`, { headers: webHeaders(cookieGm) }), { params: Promise.resolve({ quoteId: delegatedQuote.quoteId }) });
+      expect(staleDelegated.status).toBe(404);
+      const inventory = await callMcp(delegatedToken, "tools/call", {
+        name: "get_character_inventory",
+        arguments: { contextType: "gm_hero", campaignId, characterId: playerHeroId },
+      });
+      expect((inventory.body.result as { isError?: boolean }).isError).toBe(true);
+      const execution = await callMcp(delegatedToken, "tools/call", {
+        name: "execute_character_shop_cart",
+        arguments: { contextType: "gm_hero", campaignId, characterId: playerHeroId,
+          expectedRevision: before!.revision, quoteId: delegatedQuote.quoteId,
+          previewHash: delegatedQuote.previewHash, idempotencyKey: `revoked-owner-${RUN_TAG}` },
+      });
+      expect((execution.body.result as { isError?: boolean }).isError).toBe(true);
+      const [after] = await db.select().from(schema.gmHero).where(eq(schema.gmHero.id, playerHeroId));
+      expect(after!.build.goldCp).toBe(before!.build.goldCp);
+      expect(after!.revision).toBe(before!.revision);
+      const gmOverview = await listUserCopilotOverview(gmUserId);
+      expect(gmOverview.campaignHeroes.some((hero) => hero.heroId === playerHeroId)).toBe(false);
+      expect(gmOverview.pendingShopQuotes.some((q) => q.quoteId === delegatedQuote.quoteId)).toBe(false);
+    });
   },
 );

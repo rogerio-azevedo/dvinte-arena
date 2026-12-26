@@ -2184,6 +2184,54 @@ export async function executeMcpApprovedShopCart(input: {
 // Fluxo Web Autenticado de Inspeção e Aprovação da Cesta (/mesa/conexoes-ia/cesta/[quoteId])
 // =========================================================================
 
+/**
+ * Uma cotação histórica não é um grant perpétuo de leitura da ficha/campanha.
+ * Recibos próprios continuam disponíveis se a conta ainda é dona; dados de
+ * gm_hero exigem vínculo ativo e, para GM, permissão atual do dono.
+ * O título atual só sai da mesma consulta que valida esses vínculos.
+ */
+async function assertWebQuoteVisibility(
+  tx: Pick<CopilotDbTx, "select">,
+  userId: string,
+  quote: typeof mcpShopCartQuote.$inferSelect,
+): Promise<string | null> {
+  const unavailable = () => new GmCampaignError("Proposta de cesta não encontrada.", 404);
+  if (quote.contextType === "global") {
+    const [owned] = await tx.select({ id: character.id }).from(character)
+      .where(and(eq(character.id, quote.characterId), eq(character.ownerId, userId),
+        eq(character.ownerId, quote.targetOwnerUserId))).limit(1);
+    if (!owned) throw unavailable();
+    return null;
+  }
+  if (!quote.campaignId) throw unavailable();
+  const [authorized] = await tx
+    .select({ title: gmCampaign.title })
+    .from(gmCampaign)
+    .innerJoin(gmMember, and(eq(gmMember.campaignId, gmCampaign.id),
+      eq(gmMember.userId, userId), eq(gmMember.status, "active")))
+    .innerJoin(gmHero, and(eq(gmHero.campaignId, gmCampaign.id),
+      eq(gmHero.id, quote.characterId), eq(gmHero.ownerId, quote.targetOwnerUserId)))
+    .where(and(
+      eq(gmCampaign.id, quote.campaignId),
+      sql`EXISTS (SELECT 1 FROM ${gmMember} AS target_member
+        WHERE target_member.campaign_id = ${gmCampaign.id}
+          AND target_member.user_id = ${gmHero.ownerId}
+          AND target_member.status = 'active')`,
+      quote.targetOwnerUserId === userId ? undefined : and(
+        eq(gmMember.role, "gm"),
+        sql`EXISTS (SELECT 1 FROM ${gmHeroShopPermission}
+          WHERE ${gmHeroShopPermission.campaignId} = ${gmCampaign.id}
+            AND ${gmHeroShopPermission.heroId} = ${gmHero.id}
+            AND ${gmHeroShopPermission.ownerUserId} = ${gmHero.ownerId}
+            AND ${gmHeroShopPermission.revokedAt} IS NULL
+            AND ${gmHeroShopPermission.expiresAt} > clock_timestamp()
+            AND ${gmHeroShopPermission.allowRead} = true)`,
+      ),
+    )).limit(1);
+  if (!authorized) throw unavailable();
+  return authorized.title;
+}
+
 export async function getShopCartQuoteForWebUser(userId: string, quoteId: string) {
   const [quoteRow] = await db
     .select()
@@ -2207,7 +2255,7 @@ export async function getShopCartQuoteForWebUser(userId: string, quoteId: string
 
   let liveStaleReason: string | null = null;
   let shouldMarkStaleInDb = false;
-  let campaignTitle: string | null = null;
+  const campaignTitle = await assertWebQuoteVisibility(db, userId, quoteRow);
   let activeState: ActiveStateCheckResult | null = null;
 
   if (effectiveStatus === "pending_approval" || effectiveStatus === "approved") {
@@ -2326,7 +2374,6 @@ export async function getShopCartQuoteForWebUser(userId: string, quoteId: string
           .from(gmCampaign)
           .where(eq(gmCampaign.id, quoteRow.campaignId))
           .limit(1);
-        campaignTitle = camp?.title ?? null;
 
         if (
           !grantRow ||
@@ -2449,13 +2496,6 @@ export async function getShopCartQuoteForWebUser(userId: string, quoteId: string
           );
       });
     }
-  } else if (quoteRow.campaignId) {
-    const [camp] = await db
-      .select({ title: gmCampaign.title })
-      .from(gmCampaign)
-      .where(eq(gmCampaign.id, quoteRow.campaignId))
-      .limit(1);
-    campaignTitle = camp?.title ?? null;
   }
 
   return {
@@ -2720,6 +2760,8 @@ export async function resolveShopCartQuoteAsWebUser(input: {
     if (!quoteRow) {
       throw new GmCampaignError("Proposta de cesta não encontrada.", 404);
     }
+
+    await assertWebQuoteVisibility(tx, input.userId, quoteRow);
 
     if (quoteRow.status === "executed" && quoteRow.executionReceiptJson) {
       return {

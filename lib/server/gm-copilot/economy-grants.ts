@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gt, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import {
   character,
@@ -317,6 +317,7 @@ export async function listAuthorizedCampaignHeroesForPrincipal(
         eq(gmHero.campaignId, mcpCampaignHeroGrant.campaignId),
         eq(gmHero.status, "active"),
         isNull(gmHero.archivedAt),
+        sql`EXISTS (SELECT 1 FROM ${gmMember} AS target_member WHERE target_member.campaign_id = ${gmHero.campaignId} AND target_member.user_id = ${gmHero.ownerId} AND target_member.status = 'active')`,
         ...(options?.campaignId
           ? [eq(mcpCampaignHeroGrant.campaignId, options.campaignId)]
           : []),
@@ -612,6 +613,7 @@ export async function requireAuthorizedCampaignHeroGrantTx(
         eq(gmHero.ownerId, expectedOwnerUserId),
         eq(gmHero.status, "active"),
         isNull(gmHero.archivedAt),
+        sql`EXISTS (SELECT 1 FROM ${gmMember} AS target_member WHERE target_member.campaign_id = ${gmHero.campaignId} AND target_member.user_id = ${gmHero.ownerId} AND target_member.status = 'active')`,
       ),
     )
     .limit(1);
@@ -1016,6 +1018,7 @@ export async function saveUserCampaignHeroGrants(input: {
               eq(gmHero.ownerId, perm.ownerUserId),
               eq(gmHero.status, "active"),
               isNull(gmHero.archivedAt),
+              sql`EXISTS (SELECT 1 FROM ${gmMember} AS target_member WHERE target_member.campaign_id = ${gmHero.campaignId} AND target_member.user_id = ${gmHero.ownerId} AND target_member.status = 'active')`,
             ),
           );
         if (!permittedHero) {

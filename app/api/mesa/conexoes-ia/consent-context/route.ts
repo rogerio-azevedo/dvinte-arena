@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
@@ -258,6 +258,8 @@ export async function POST(request: Request) {
           eq(gmHero.status, "active"),
           isNull(gmHero.archivedAt),
           eq(gmHero.ownerId, gmHeroShopPermission.ownerUserId),
+          eq(gmHeroShopPermission.allowRead, true),
+          sql`EXISTS (SELECT 1 FROM ${gmMember} AS target_member WHERE target_member.campaign_id = ${gmHero.campaignId} AND target_member.user_id = ${gmHero.ownerId} AND target_member.status = 'active')`,
         ),
       )
       .catch(() => []);

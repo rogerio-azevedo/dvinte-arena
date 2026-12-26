@@ -126,3 +126,10 @@ $$\text{Autorização efetiva} = \text{token scopes} \cap \text{oauth\_consent.s
   }
 }
 ```
+
+## 5. Revisão independente de concorrência e privacidade
+
+- Alterações de política/status da campanha e revogação de membro usam o mesmo lock econômico de execução. O servidor não aplica a cesta em paralelo a arquivamento/alteração de política ou retirada do jogador.
+- Heróis de terceiros só aparecem em consentimento, inventário e prévias se o dono continuar membro ativo e autorizar leitura/escrita explicitamente ao Mestre. A permissão "nenhuma" não equivale a leitura.
+- Links antigos não concedem acesso perpétuo: a inspeção da cesta e o replay web exigem propriedade/vínculo vigente e, quando delegado, permissão explícita atual. Autorizações antigas continuam revogáveis, mas nomes atuais e cestas de fichas indisponíveis ficam ocultos. Histórico de recibo próprio permanece disponível quando a conta ainda possui a ficha e o vínculo necessário.
+- Testes de regressão sintéticos verificam o bloqueio determinístico da edição de política sob lock, a resposta uniforme após saída do jogador, a remoção do título novo da campanha e a impossibilidade de executar uma cotação previamente aprovada em herói de jogador revogado.

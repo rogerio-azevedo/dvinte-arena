@@ -853,6 +853,8 @@ export async function updateGmCampaign(
   },
 ) {
   return db.transaction(async (tx) => {
+    // Serializa mudança de política/status ou revogação com cestas econômicas.
+    await lockGmCampaignEconomyTx(tx, campaignId);
     await requireGm(tx, campaignId, userId);
     const [camp] = await tx
       .select()
@@ -911,6 +913,8 @@ export async function revokeGmMember(
   targetUserId: string,
 ) {
   return db.transaction(async (tx) => {
+    // Serializa mudança de política/status ou revogação com cestas econômicas.
+    await lockGmCampaignEconomyTx(tx, campaignId);
     await requireGm(tx, campaignId, gmUserId);
     if (targetUserId === gmUserId) {
       throw new GmCampaignError("O mestre proprietário não pode revogar a si mesmo.", 400);

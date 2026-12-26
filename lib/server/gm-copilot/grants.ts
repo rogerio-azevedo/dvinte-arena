@@ -905,6 +905,8 @@ export async function listUserCopilotOverview(userId: string, email?: string | n
         eq(gmHero.status, "active"),
         isNull(gmHero.archivedAt),
         eq(gmHero.ownerId, gmHeroShopPermission.ownerUserId),
+        eq(gmHeroShopPermission.allowRead, true),
+        sql`EXISTS (SELECT 1 FROM ${gmMember} AS target_member WHERE target_member.campaign_id = ${gmHero.campaignId} AND target_member.user_id = ${gmHero.ownerId} AND target_member.status = 'active')`,
       ),
     )
     .orderBy(desc(gmHeroShopPermission.updatedAt))
@@ -927,7 +929,8 @@ export async function listUserCopilotOverview(userId: string, email?: string | n
     .from(gmHeroShopPermission)
     .innerJoin(gmHero, eq(gmHero.id, gmHeroShopPermission.heroId))
     .innerJoin(gmCampaign, eq(gmCampaign.id, gmHeroShopPermission.campaignId))
-    .where(eq(gmHeroShopPermission.ownerUserId, userId))
+    .where(and(eq(gmHeroShopPermission.ownerUserId, userId),
+      eq(gmHero.ownerId, userId), sql`EXISTS (SELECT 1 FROM ${gmMember} AS target_member WHERE target_member.campaign_id = ${gmHero.campaignId} AND target_member.user_id = ${gmHero.ownerId} AND target_member.status = 'active')`))
     .orderBy(desc(gmHeroShopPermission.createdAt))
     .catch(() => []);
 
@@ -1075,15 +1078,24 @@ export async function listUserCopilotOverview(userId: string, email?: string | n
     });
   }
 
+  // Metadados de uma autorização permitem revogá-la, mas não permitem ler nomes
+  // atuais ou saldos de personagens/campanhas fora do vínculo vigente.
+  const visibleCampaignIds = new Set(gmCampaignRows.map((c) => c.id));
+  const visibleGlobalIds = new Set(globalCharRows.map((c) => c.id));
+  const visibleHeroKeys = new Set([...ownCampaignHeroRows, ...gmPermittedHeroRows]
+    .filter((h) => h.campaignStatus !== "archived")
+    .map((h) => `${h.campaignId}:${h.heroId}`));
+
   for (const g of grantRows) {
     const conn = ensureConn(g.clientId, g.clientName);
-    const active = g.revokedAt === null && g.expiresAt.getTime() > now.getTime();
+    const visible = visibleCampaignIds.has(g.campaignId);
+    const active = visible && g.revokedAt === null && g.expiresAt.getTime() > now.getTime();
     conn.grants.push({
       id: g.id,
       clientId: g.clientId,
       clientName: g.clientName,
       campaignId: g.campaignId,
-      campaignTitle: g.campaignTitle,
+      campaignTitle: visible ? g.campaignTitle : "Campanha indisponível",
       scopes: g.scopes,
       expiresAt: g.expiresAt.toISOString(),
       revokedAt: g.revokedAt ? g.revokedAt.toISOString() : null,
@@ -1095,13 +1107,14 @@ export async function listUserCopilotOverview(userId: string, email?: string | n
 
   for (const cg of charGrantRows) {
     const conn = ensureConn(cg.clientId, cg.clientName);
-    const active = cg.revokedAt === null && cg.expiresAt.getTime() > now.getTime();
+    const visible = visibleGlobalIds.has(cg.characterId);
+    const active = visible && cg.revokedAt === null && cg.expiresAt.getTime() > now.getTime();
     conn.characterGrants.push({
       id: cg.id,
       clientId: cg.clientId,
       clientName: cg.clientName,
       characterId: cg.characterId,
-      characterName: cg.characterName,
+      characterName: visible ? cg.characterName : "Personagem indisponível",
       scopes: cg.scopes,
       expiresAt: cg.expiresAt.toISOString(),
       revokedAt: cg.revokedAt ? cg.revokedAt.toISOString() : null,
@@ -1113,15 +1126,16 @@ export async function listUserCopilotOverview(userId: string, email?: string | n
 
   for (const hg of heroGrantRows) {
     const conn = ensureConn(hg.clientId, hg.clientName);
-    const active = hg.revokedAt === null && hg.expiresAt.getTime() > now.getTime();
+    const visible = visibleHeroKeys.has(`${hg.campaignId}:${hg.heroId}`);
+    const active = visible && hg.revokedAt === null && hg.expiresAt.getTime() > now.getTime();
     conn.campaignHeroGrants.push({
       id: hg.id,
       clientId: hg.clientId,
       clientName: hg.clientName,
       campaignId: hg.campaignId,
-      campaignTitle: hg.campaignTitle,
+      campaignTitle: visible ? hg.campaignTitle : "Campanha indisponível",
       heroId: hg.heroId,
-      heroName: hg.heroName,
+      heroName: visible ? hg.heroName : "Herói indisponível",
       accessMode: hg.accessMode,
       scopes: hg.scopes,
       expiresAt: hg.expiresAt.toISOString(),
@@ -1220,7 +1234,9 @@ export async function listUserCopilotOverview(userId: string, email?: string | n
       active: p.revokedAt === null && p.expiresAt.getTime() > now.getTime(),
       createdAt: p.createdAt.toISOString(),
     })),
-    pendingShopQuotes: pendingQuoteRows.map((q) => ({
+    pendingShopQuotes: pendingQuoteRows.filter((q) => q.contextType === "global"
+      ? visibleGlobalIds.has(q.characterId)
+      : visibleHeroKeys.has(`${q.campaignId}:${q.characterId}`)).map((q) => ({
       quoteId: q.id,
       clientName: q.clientName,
       contextType: q.contextType,
