@@ -776,6 +776,80 @@ export interface FullAttackSequenceStep {
   grabIntent?: GrappleIntent;
 }
 
+export type AttackSequenceSource = "weapon-iterative" | "natural-multiattack";
+
+export interface AttackSequenceSlot {
+  /** Índice canônico 0-based na sequência completa derivada pelo motor. */
+  index: number;
+  /** Penalidade iterativa canônica do slot (0, -5, -10, -15). */
+  penalty: number;
+  /** Origem do golpe extra no motor SRD 3.5. */
+  origin: "bab" | "haste" | "rapid-shot" | "natural";
+  /** ID do perfil de ataque associado ao slot. */
+  attackId: string;
+  /** Membro natural canônico quando `source === "natural-multiattack"`. */
+  slotId?: string;
+}
+
+export interface CombatAttackSequence {
+  /** Rodada em que a sequência foi iniciada. */
+  round: number;
+  /** Índice de turno em que a sequência foi iniciada. */
+  turnIndex: number;
+  /** Revisão monotônica incrementada a cada ataque consumido. */
+  revision: number;
+  source: AttackSequenceSource;
+  /** Perfil de ataque principal vinculado à sequência. */
+  attackId: string;
+  /** Estilo de rodada completa já comprometido desde o início (ex.: Tiro Rápido). */
+  style?: "rapid-shot";
+  /** Penalidade fixa de estilo aplicada a cada golpe da sequência (ex.: -2 em Tiro Rápido). */
+  stylePenalty: number;
+  /** Slots canônicos da sequência completa derivados exclusivamente pelo motor. */
+  slots: AttackSequenceSlot[];
+  /** Próximo índice a resolver (`0..slots.length`). */
+  cursor: number;
+  /**
+   * false após o 1º ataque normal (ainda permite optar por ação de movimento e encerrar os extras — SRD 3.5);
+   * true a partir do 2º ataque ou estilo comprometido (trava rodada completa e bloqueia movimento normal).
+   */
+  committed: boolean;
+  /** Membros naturais já gastos nesta sequência (cada membro ataca no máximo 1 vez). */
+  usedNaturalSlotIds?: string[];
+  /** Acertos acumulados por alvo para disparar Dilacerar (Rend) na sequência manual natural. */
+  rendHitsByTarget?: Record<string, number>;
+  /** Alvos que já receberam dano de Dilacerar (Rend) nesta sequência. */
+  rendTriggeredTargets?: string[];
+  /** Verdadeiro quando um lote automático parou após derrubar o alvo deixando golpes remanescentes para escolha. */
+  pausedAfterTargetDown?: boolean;
+}
+
+export interface AttackSequenceSlotPreview {
+  index: number;
+  penalty: number;
+  origin: "bab" | "haste" | "rapid-shot" | "natural";
+  attackId: string;
+  attackName: string;
+  totalBonus: number;
+  slotId?: string;
+}
+
+export interface AttackSequenceSummary {
+  active: boolean;
+  committed: boolean;
+  source: AttackSequenceSource;
+  style?: "rapid-shot";
+  revision: number;
+  completedCount: number;
+  totalCount: number;
+  remainingCount: number;
+  nextSlot: AttackSequenceSlotPreview | null;
+  remainingSlots: AttackSequenceSlotPreview[];
+  canSwitchToMove: boolean;
+  canFiveFootStep: boolean;
+  pausedAfterTargetDown: boolean;
+}
+
 export type CatalogSupportStatus = "executable" | "partial" | "pending";
 
 export interface MonsterAbilityBadge {
@@ -1014,6 +1088,8 @@ export interface CombatAction {
   grabIntent?: GrappleIntent;
   /** Sequência ordenada de ataques naturais por membro (Fase C). */
   sequence?: FullAttackSequenceStep[];
+  /** Cursor esperado da sequência manual de ataque total para idempotência contra duplo clique/corrida. */
+  sequenceCursor?: number;
   /** Identificador da aresta em ações de escalada (climb). */
   edgeId?: string;
   /** Alvo explícito de Vestimenta Mágica: armadura/roupa ou escudo. */
@@ -1087,6 +1163,16 @@ export interface OpposedCheckSummary {
   rerolls?: number;
 }
 
+export interface CombatPresentationGroup {
+  /** Identificador único e determinístico do grupo de apresentação (ex.: "whirlwind:r1:t0:a2:l5"). */
+  id: string;
+  kind: "whirlwind";
+  actorId: string;
+  attackId?: string;
+  /** Alcance real da arma usada no Ataque Giratório, em pés (5 = 1,5m, 10 = 3m). */
+  reachFeet: number;
+}
+
 export interface CombatEvent {
   /** Índice monotônico no log completo (evita replays quando o Fog of War oculta/revela eventos antigos). */
   seq?: number;
@@ -1129,6 +1215,8 @@ export interface CombatEvent {
   elevationFeet?: number;
   fromElevationFeet?: number;
   flightPath?: Position3D[];
+  /** Grupo explícito de apresentação visual (ex.: Ataque Giratório), emitido autoritativamente pelo motor. */
+  presentationGroup?: CombatPresentationGroup;
 }
 
 export type AnyspellSpellId = "anyspell" | "anyspell-greater";
@@ -1511,6 +1599,8 @@ export interface Combatant {
   drewWeapon?: boolean;
   /** A troca de arma gastou a ação de movimento sem o herói ter andado. */
   swapSpentMove?: boolean;
+  /** Estado serializável da sequência de Ataque Total manual/remanescente em andamento neste turno. */
+  attackSequence?: CombatAttackSequence;
   /** ID canônico da ficha de monstro (nunca o ID do token). */
   templateId?: string;
   /** Membros naturais curados para ataque total e retenção por membro. */

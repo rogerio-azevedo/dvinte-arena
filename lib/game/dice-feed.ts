@@ -1,6 +1,7 @@
 import { SAVE_LABEL } from "@/lib/rules/checks";
 import type {
   CombatEvent,
+  CombatPresentationGroup,
   CombatState,
   Combatant,
   DieRoll,
@@ -10,7 +11,7 @@ import type {
   RollModifier,
   SaveType,
 } from "@/lib/rules/types";
-import { buildAttackFx, type AttackFx } from "./attack-fx";
+import { buildAttackFx, buildWhirlwindFxFromEvents, type AttackFx } from "./attack-fx";
 
 export type DiceStageKind =
   | "attack"
@@ -49,6 +50,17 @@ export interface DiceStage {
   nonlethal?: boolean;
 }
 
+export interface DiceBatchPresentationGroup {
+  id: string;
+  kind: "whirlwind";
+  /** Índice 1-based deste alvo dentro do lote de rolagens do Ataque Giratório. */
+  index: number;
+  /** Total de alvos visíveis no lote do Ataque Giratório. */
+  total: number;
+  /** Alcance real da arma em pés. */
+  reachFeet: number;
+}
+
 export interface DiceBatch {
   id: string;
   actorId?: string;
@@ -58,6 +70,7 @@ export interface DiceBatch {
   targetName: string;
   stages: DiceStage[];
   fx: AttackFx | null;
+  presentationGroup?: DiceBatchPresentationGroup;
 }
 
 export interface TurnSegment {
@@ -156,6 +169,44 @@ function isSpellFx(fx: AttackFx): boolean {
   return Boolean(fx.support || fx.attackKind === "touch" || fx.attackKind === "ranged-touch");
 }
 
+function finalizeWhirlwindGroups(
+  batches: DiceBatch[],
+  batchGroupMeta: ReadonlyMap<string, CombatPresentationGroup>,
+  whirlwindEventsByGroup: ReadonlyMap<string, CombatEvent[]>,
+  combatants: Combatant[],
+): void {
+  const indicesByGroup = new Map<string, number[]>();
+  for (let i = 0; i < batches.length; i++) {
+    const group = batchGroupMeta.get(batches[i]!.id);
+    if (!group || group.kind !== "whirlwind") continue;
+    const list = indicesByGroup.get(group.id) ?? [];
+    list.push(i);
+    indicesByGroup.set(group.id, list);
+  }
+
+  for (const [groupId, indices] of indicesByGroup) {
+    if (indices.length === 0) continue;
+    const groupEvents = whirlwindEventsByGroup.get(groupId) ?? [];
+    const groupMeta = batchGroupMeta.get(batches[indices[0]!]!.id)!;
+    const whirlwindFx = buildWhirlwindFxFromEvents(groupEvents, combatants);
+    const total = indices.length;
+
+    for (let pos = 0; pos < total; pos++) {
+      const batch = batches[indices[pos]!]!;
+      // Rola primeiro todos os dados individuais sem disparar animação por alvo;
+      // só o último lote do grupo anexa a única animação 360° sincronizada.
+      batch.fx = pos === total - 1 ? whirlwindFx : null;
+      batch.presentationGroup = {
+        id: groupId,
+        kind: "whirlwind",
+        index: pos + 1,
+        total,
+        reachFeet: groupMeta.reachFeet,
+      };
+    }
+  }
+}
+
 export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): TurnSegment[] {
   const segments: TurnSegment[] = [];
   let current: TurnSegment = { batches: [] };
@@ -164,6 +215,8 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
   let lastCaster: string | undefined;
   let gesturedThisCast = false;
   let sleepNoted = false;
+  let batchGroupMeta = new Map<string, CombatPresentationGroup>();
+  let whirlwindEventsByGroup = new Map<string, CombatEvent[]>();
 
   const present = (fx: AttackFx): AttackFx => {
     if (!isSpellFx(fx)) {
@@ -204,6 +257,9 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
 
   const flushSegment = () => {
     flushBatch();
+    finalizeWhirlwindGroups(current.batches, batchGroupMeta, whirlwindEventsByGroup, combatants);
+    batchGroupMeta = new Map();
+    whirlwindEventsByGroup = new Map();
     if (current.batches.length > 0 || current.actorId) segments.push(current);
   };
 
@@ -219,12 +275,21 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
       stages: [],
       fx: null,
     };
+    if (event.presentationGroup?.kind === "whirlwind") {
+      batchGroupMeta.set(open.id, event.presentationGroup);
+    }
     return open;
   };
 
   for (let index = 0; index < events.length; index++) {
     const event = events[index]!;
     if (event.type === "initiative") continue;
+
+    if (event.presentationGroup?.kind === "whirlwind") {
+      const list = whirlwindEventsByGroup.get(event.presentationGroup.id) ?? [];
+      list.push(event);
+      whirlwindEventsByGroup.set(event.presentationGroup.id, list);
+    }
 
     if (event.type === "turn") {
       flushSegment();
@@ -605,6 +670,15 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
         message: "",
       });
       const next = events[index + 1];
+      const moreSameWhirlwindDamage =
+        event.presentationGroup?.kind === "whirlwind" &&
+        next?.type === "damage" &&
+        next.targetId === open!.targetId &&
+        next.presentationGroup?.id === event.presentationGroup.id &&
+        Boolean(next.dice && next.dice.length > 0);
+      if (moreSameWhirlwindDamage) {
+        continue;
+      }
       if (next?.type === "down" && next.targetId === open!.targetId) {
         fxEvents.push(next);
       }

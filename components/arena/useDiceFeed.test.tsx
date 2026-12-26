@@ -511,3 +511,195 @@ test("toggling torch under Fog of War hides and re-reveals old log entries witho
     vi.useRealTimers();
   }
 });
+
+test.each([false, true])("Ataque Giratório (StrictMode=%s): rola TODOS os dados primeiro com PV segurado, dispara UM único FX 360° e atualiza PV por impacto sem duplicar nem repetir no reconnect", async (strictMode) => {
+  vi.useFakeTimers();
+  try {
+    const gunther = unit("gunther", "party");
+    const gobA = { ...unit("gob-a", "monsters"), hp: 20, maxHp: 20 };
+    const gobB = { ...unit("gob-b", "monsters"), hp: 20, maxHp: 20 };
+    const gobC = { ...unit("gob-c", "monsters"), hp: 20, maxHp: 20 };
+    const group = {
+      id: "whirlwind:r1:t0:a1:l1",
+      kind: "whirlwind" as const,
+      actorId: "gunther",
+      attackId: "longsword",
+      reachFeet: 5,
+    };
+
+    const initial = {
+      round: 1,
+      log: [{ type: "turn", actorId: "gunther", message: "" }],
+      combatants: [gunther, gobA, gobB, gobC],
+    } as unknown as CombatState;
+
+    const after = {
+      round: 1,
+      combatants: [
+        gunther,
+        { ...gobA, hp: 11 }, // -9
+        { ...gobB, hp: 20 }, // erro
+        { ...gobC, hp: -1 }, // -21 (crítico + down)
+      ],
+      log: [
+        ...initial.log,
+        {
+          type: "hit",
+          actorId: "gunther",
+          targetId: "gob-a",
+          attackId: "longsword",
+          attackKind: "melee",
+          dice: [{ sides: 20, value: 14 }],
+          bonus: 18,
+          total: 32,
+          dc: 18,
+          presentationGroup: group,
+          message: "",
+        },
+        {
+          type: "damage",
+          actorId: "gunther",
+          targetId: "gob-a",
+          attackId: "longsword",
+          attackKind: "melee",
+          dice: [{ sides: 8, value: 5 }],
+          bonus: 4,
+          total: 9,
+          dealt: 9,
+          presentationGroup: group,
+          message: "",
+        },
+        {
+          type: "miss",
+          actorId: "gunther",
+          targetId: "gob-b",
+          attackId: "longsword",
+          attackKind: "melee",
+          dice: [{ sides: 20, value: 1 }],
+          bonus: 18,
+          total: 19,
+          dc: 18,
+          presentationGroup: group,
+          message: "",
+        },
+        {
+          type: "hit",
+          actorId: "gunther",
+          targetId: "gob-c",
+          attackId: "longsword",
+          attackKind: "melee",
+          dice: [{ sides: 20, value: 20 }],
+          bonus: 18,
+          total: 38,
+          dc: 18,
+          presentationGroup: group,
+          message: "",
+        },
+        {
+          type: "crit",
+          actorId: "gunther",
+          targetId: "gob-c",
+          dice: [{ sides: 20, value: 15 }],
+          bonus: 18,
+          total: 33,
+          dc: 18,
+          presentationGroup: group,
+          message: "",
+        },
+        {
+          type: "damage",
+          actorId: "gunther",
+          targetId: "gob-c",
+          attackId: "longsword",
+          attackKind: "melee",
+          dice: [
+            { sides: 8, value: 7 },
+            { sides: 8, value: 6 },
+          ],
+          bonus: 8,
+          total: 21,
+          dealt: 21,
+          presentationGroup: group,
+          message: "",
+        },
+        {
+          type: "down",
+          targetId: "gob-c",
+          presentationGroup: group,
+          message: "",
+        },
+      ],
+    } as unknown as CombatState;
+
+    const { result, rerender } = renderHook(
+      ({ combat, epoch }) => useDiceFeed(combat, true, false, true, epoch),
+      { initialProps: { combat: initial, epoch: 0 }, reactStrictMode: strictMode },
+    );
+
+    const displayedHp = (id: string) =>
+      withDisplayedHp(after, result.current.view.hpShown).combatants.find((c) => c.id === id)!.hp;
+
+    rerender({ combat: after, epoch: 0 });
+    await pass(350);
+
+    // Lote 1 (Goblin A): ataque + dano assentam SEM disparar FX nem vazar PV
+    expect(result.current.view.batch?.targetId).toBe("gob-a");
+    expect(result.current.view.batch?.presentationGroup?.index).toBe(1);
+    expect(result.current.view.fx).toHaveLength(0);
+    await act(async () => result.current.notifySettled());
+    await pass(400);
+    await act(async () => result.current.notifySettled());
+    expect(result.current.view.fx).toHaveLength(0);
+    expect(displayedHp("gob-a")).toBe(20);
+    expect(displayedHp("gob-c")).toBe(20);
+
+    // Lote 2 (Goblin B): erro assenta SEM disparar FX
+    await pass(1550);
+    expect(result.current.view.batch?.targetId).toBe("gob-b");
+    expect(result.current.view.batch?.presentationGroup?.index).toBe(2);
+    await act(async () => result.current.notifySettled());
+    expect(result.current.view.fx).toHaveLength(0);
+    expect(displayedHp("gob-a")).toBe(20);
+    expect(displayedHp("gob-c")).toBe(20);
+
+    // Lote 3 (Goblin C): ataque -> confirmação -> dano -> SÓ AGORA entra o ÚNICO FX 360°
+    await pass(1550);
+    expect(result.current.view.batch?.targetId).toBe("gob-c");
+    expect(result.current.view.batch?.presentationGroup?.index).toBe(3);
+    await act(async () => result.current.notifySettled()); // d20 ataque
+    expect(result.current.view.fx).toHaveLength(0);
+    await act(async () => result.current.notifySettled()); // d20 confirmação
+    expect(result.current.view.fx).toHaveLength(0);
+    await pass(400);
+    await act(async () => result.current.notifySettled()); // dados de dano crítico
+
+    // Exatamente UM FX com os 3 impactos; PVs ainda segurados até cada impacto do giro 360°
+    expect(result.current.view.fx).toHaveLength(1);
+    expect(result.current.view.fx[0]?.whirlwind?.impacts).toHaveLength(3);
+    expect(displayedHp("gob-a")).toBe(20);
+    expect(displayedHp("gob-c")).toBe(20);
+
+    // Lâmina cruza Goblin A -> só Goblin A perde 9 PV; Goblin C continua segurado
+    act(() => result.current.applyFxImpact({ targetId: "gob-a", damage: 9, nonlethal: false }));
+    expect(displayedHp("gob-a")).toBe(11);
+    expect(displayedHp("gob-c")).toBe(20);
+    // Callback repetido de um frame 3D nunca subtrai PV duas vezes.
+    act(() => result.current.applyFxImpact({ targetId: "gob-a", damage: 9, nonlethal: false }));
+    expect(displayedHp("gob-a")).toBe(11);
+
+    // Fim do giro 360° -> aplica restante (Goblin C) sem subtrair Goblin A duas vezes
+    act(() => result.current.consumeFx());
+    expect(result.current.view.fx).toHaveLength(0);
+    expect(displayedHp("gob-a")).toBe(11);
+    expect(displayedHp("gob-b")).toBe(20);
+    expect(displayedHp("gob-c")).toBe(-1);
+
+    // Reconnect (resetEpoch++) nunca repete o giro nem os dados
+    rerender({ combat: after, epoch: 1 });
+    await pass(500);
+    expect(result.current.view.fx).toHaveLength(0);
+    expect(result.current.view.playing).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});

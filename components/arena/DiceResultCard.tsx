@@ -62,10 +62,20 @@ function badgeColor(badge: string): string {
 }
 
 /** Phone version: two lines docked in the action panel, so the board stays clear. */
-export function DiceResultLine({ stages }: { stages: DiceStage[] }) {
+export function DiceResultLine({
+  stages,
+  batch,
+}: {
+  stages: DiceStage[];
+  batch?: DiceBatch | null;
+}) {
   const [first, ...rest] = stages;
   if (!first) return null;
   const badge = resultBadge(stages);
+  const groupPrefix =
+    batch?.presentationGroup?.kind === "whirlwind"
+      ? `Giratório ${batch.presentationGroup.index}/${batch.presentationGroup.total} · `
+      : "";
   const extras = rest
     .filter((stage) => stage.kind !== "confirm" || stage.outcome === "fail")
     .map((stage) =>
@@ -82,7 +92,7 @@ export function DiceResultLine({ stages }: { stages: DiceStage[] }) {
       className="flex h-8 min-w-0 flex-1 items-center justify-between gap-2 leading-4 text-[#f3e6d0]"
     >
       <div className="min-w-0">
-        <p className="truncate">{first.label}</p>
+        <p className="truncate">{`${groupPrefix}${first.label}`}</p>
         <p className="truncate text-[#b9a48a]">{[stageSummary(first), ...extras].join(" · ")}</p>
       </div>
       {badge && <p className={`shrink-0 text-sm font-semibold tracking-wide ${badgeColor(badge)}`}>{badge}</p>}
@@ -196,6 +206,14 @@ export function DiceResultCard({
       }}
     >
       <div className="dice-result-pop rounded-2xl border border-[#d4a054]/30 bg-[#1a120e]/45 px-3 py-2 text-center shadow-2xl backdrop-blur-sm">
+        {batch.presentationGroup?.kind === "whirlwind" && (
+          <p
+            data-testid="dice-whirlwind-header"
+            className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#f0c36a] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
+          >
+            Ataque Giratório ({batch.presentationGroup.index}/{batch.presentationGroup.total})
+          </p>
+        )}
         <p className="text-sm text-[#f3e6d0] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">{stages[0]?.label ?? batch.actorName}</p>
         {stages.map((stage, stageIndex) => {
           const breakdown =

@@ -630,9 +630,13 @@ export function executeDryRunAction(
 
   const nextRun = structuredClone(state.run);
   const prevLogLen = nextRun.combat.log.length;
+  const actionToApply =
+    action.sequenceCursor !== undefined
+      ? { ...matched, sequenceCursor: action.sequenceCursor }
+      : matched;
   const applied = resolveCombatActionWithFogBump({
     combat: nextRun.combat,
-    action: matched,
+    action: actionToApply,
     vision: nextRun.vision,
     applyOpts: buildDryRunApplyOpts(nextRun, state, controllableIds),
   });

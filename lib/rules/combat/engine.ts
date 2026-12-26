@@ -272,9 +272,15 @@ import type {
   AiDifficulty,
   AooMode,
   ArenaMap,
+  AttackSequenceSlot,
+  AttackSequenceSlotPreview,
+  AttackSequenceSource,
+  AttackSequenceSummary,
   CombatAction,
+  CombatAttackSequence,
   CombatConsumable,
   CombatPreparedSpellEntry,
+  CombatPresentationGroup,
   CombatRuleVersion,
   Combatant,
   AttackProfile,
@@ -298,10 +304,14 @@ export interface ApplyActionOptions {
   revealHpInLog?: (target: Combatant) => boolean;
   /** Regra opcional D&D 3.5 (F3): retorna 0, 20 ou 50 (% de falha por camuflagem de iluminação). */
   getConcealmentPercent?: (attacker: Combatant, target: Combatant, state: CombatState) => number;
+  /** Predicado opcional de detectabilidade (Fog of War/furtividade) para ataques de varredura como Ataque Giratório. */
+  isTargetDetectable?: (attacker: Combatant, target: Combatant, state: CombatState) => boolean;
   /** Resolver opcional de magias do compêndio SRD 3.5 para substituição por artefato (injetado pelo servidor). */
   resolveSubstitutionSpell?: (spellId: string) => SubstitutionSpellInfo | null;
   /** Autoriza explicitamente transformações adjudicadas pelo Mestre (bloqueado para jogadores). */
   allowGmTransformation?: boolean;
+  /** Verdadeiro quando disparado pela IA automática (preserva resolução em lote sem pausar sequência). */
+  aiAuto?: boolean;
 }
 
 let activeActionOptions: ApplyActionOptions | undefined;
@@ -511,9 +521,292 @@ function resetTurnFlags(c: Combatant): void {
   c.springTargetId = undefined;
   c.drewWeapon = false;
   c.swapSpentMove = false;
+  c.attackSequence = undefined;
   removeCondition(c, "total-defense");
   removeCondition(c, "charging");
   removeCondition(c, "withdrawing");
+}
+
+function clearAttackSequence(actor: Combatant): void {
+  actor.attackSequence = undefined;
+}
+
+export function canStartFullAttack(actor: Combatant): { allowed: boolean; reason?: string } {
+  if (!canAct(actor)) {
+    return { allowed: false, reason: "Incapacitado ou atordoado neste turno" };
+  }
+  if (hasCondition(actor, "disabled")) {
+    return { allowed: false, reason: "Debilitado (0 PV): apenas 1 ação padrão ou de movimento" };
+  }
+  if (isSlowed(actor)) {
+    return { allowed: false, reason: "Sob Lentidão: apenas 1 ação padrão ou de movimento por rodada" };
+  }
+  if (hasCondition(actor, "staggered")) {
+    return { allowed: false, reason: "Cambaleante: apenas 1 ação padrão ou de movimento por rodada" };
+  }
+  if (actor.usedFullRound) {
+    return { allowed: false, reason: "Ação de rodada completa já gasta neste turno" };
+  }
+  if (actor.usedStandard) {
+    return { allowed: false, reason: "Ação padrão já gasta neste turno" };
+  }
+  if ((actor.movedFeet ?? 0) > 0 || actor.movedThisTurn) {
+    return { allowed: false, reason: "Já se deslocou neste turno (movimento normal impede ataque total)" };
+  }
+  if (actor.swapSpentMove) {
+    return { allowed: false, reason: "Ação de movimento já gasta ao trocar/sacar arma" };
+  }
+  if (actor.usedMove && !actor.fiveFootStepUsed) {
+    return { allowed: false, reason: "Ação de movimento já gasta neste turno" };
+  }
+  if (actor.drewWeapon && !hasFeat(actor, "quick-draw")) {
+    return { allowed: false, reason: "Sacou arma no turno sem Saque Rápido" };
+  }
+  return { allowed: true };
+}
+
+export function buildCanonicalAttackSequenceSlots(
+  state: CombatState,
+  actor: Combatant,
+  attack: AttackProfile,
+  opts: { style?: "rapid-shot" } = {},
+): { source: AttackSequenceSource; stylePenalty: number; slots: AttackSequenceSlot[] } {
+  const tacticsV2 = isTacticsV2(state);
+  if (tacticsV2 && !opts.style && attack.kind === "natural" && hasNaturalMultiAttack(actor)) {
+    const freeSlots = availableNaturalSlots(state, actor).filter((slot) =>
+      actor.attacks.some((a) => a.id === slot.attackId),
+    );
+    const ordered: typeof freeSlots = [];
+    const primaryIndex = freeSlots.findIndex(
+      (slot) => (attack.slotId ? slot.id === attack.slotId : slot.attackId === attack.id),
+    );
+    if (primaryIndex >= 0) {
+      ordered.push(freeSlots[primaryIndex]!);
+      for (let i = 0; i < freeSlots.length; i++) {
+        if (i !== primaryIndex) ordered.push(freeSlots[i]!);
+      }
+    } else {
+      ordered.push(...freeSlots);
+    }
+    return {
+      source: "natural-multiattack",
+      stylePenalty: 0,
+      slots: ordered.map((slot, index) => ({
+        index,
+        penalty: 0,
+        origin: "natural",
+        attackId: slot.attackId,
+        slotId: slot.id,
+      })),
+    };
+  }
+
+  const rapid = opts.style === "rapid-shot" && hasFeat(actor, "rapid-shot") && isRangedAttack(attack);
+  const hasteBonus = hasHasteExtraAttack(actor, attack.kind);
+  const allowIterative = !(tacticsV2 && attack.kind === "natural");
+  const basePenalties = allowIterative ? iterativePenalties(actor.bab) : [0];
+
+  const slots: AttackSequenceSlot[] = [];
+  if (basePenalties.length > 0) {
+    slots.push({
+      index: 0,
+      penalty: basePenalties[0]!,
+      origin: "bab",
+      attackId: attack.id,
+    });
+  }
+  if (hasteBonus) {
+    slots.push({
+      index: slots.length,
+      penalty: 0,
+      origin: "haste",
+      attackId: attack.id,
+    });
+  }
+  for (let i = 1; i < basePenalties.length; i++) {
+    slots.push({
+      index: slots.length,
+      penalty: basePenalties[i]!,
+      origin: "bab",
+      attackId: attack.id,
+    });
+  }
+  if (rapid) {
+    slots.push({
+      index: slots.length,
+      penalty: 0,
+      origin: "rapid-shot",
+      attackId: attack.id,
+    });
+  }
+
+  return {
+    source: "weapon-iterative",
+    stylePenalty: rapid ? -2 : 0,
+    slots,
+  };
+}
+
+function remainingNaturalSlotsForSequence(
+  state: CombatState,
+  actor: Combatant,
+  seq: CombatAttackSequence,
+): AttackSequenceSlot[] {
+  const used = new Set(seq.usedNaturalSlotIds ?? []);
+  const occupied = occupiedMemberIds(state, actor.id);
+  const remaining: AttackSequenceSlot[] = [];
+  for (let i = 0; i < seq.slots.length; i++) {
+    const slot = seq.slots[i]!;
+    if (slot.slotId) {
+      if (used.has(slot.slotId) || occupied.has(slot.slotId)) continue;
+    } else if (i < seq.cursor) {
+      continue;
+    }
+    if (!actor.attacks.some((a) => a.id === slot.attackId)) continue;
+    remaining.push(slot);
+  }
+  return remaining;
+}
+
+export function getActiveAttackSequence(
+  state: CombatState,
+  actor: Combatant,
+): CombatAttackSequence | null {
+  if (state.status !== "active") return null;
+  const seq = actor.attackSequence;
+  if (!seq) return null;
+  if (seq.round !== state.round || seq.turnIndex !== state.turnIndex) return null;
+  if (seq.cursor < 0 || seq.cursor >= seq.slots.length) return null;
+  if (
+    !canAct(actor) ||
+    hasCondition(actor, "disabled") ||
+    hasCondition(actor, "staggered") ||
+    isSlowed(actor) ||
+    Boolean(actor.restraint) ||
+    hasCondition(actor, "pinned")
+  ) {
+    return null;
+  }
+  if ((actor.movedFeet ?? 0) > 0 || actor.movedThisTurn) return null;
+  if (!seq.committed) {
+    if (actor.usedFullRound || actor.swapSpentMove) return null;
+    if (actor.usedMove && !actor.fiveFootStepUsed) return null;
+  } else {
+    if (!actor.usedFullRound) return null;
+  }
+  if (seq.source === "natural-multiattack") {
+    if (remainingNaturalSlotsForSequence(state, actor, seq).length === 0) return null;
+    return seq;
+  }
+  const nextSlot = seq.slots[seq.cursor];
+  if (!nextSlot) return null;
+  const attack = actor.attacks.find((a) => a.id === nextSlot.attackId);
+  if (!attack) return null;
+  if (seq.style === "rapid-shot" && (!hasFeat(actor, "rapid-shot") || !isRangedAttack(attack))) {
+    return null;
+  }
+  return seq;
+}
+
+function previewSlotAttackBonus(
+  actor: Combatant,
+  attack: AttackProfile,
+  slot: AttackSequenceSlot,
+  stylePenalty: number,
+): number {
+  const ranged = isRangedAttack(attack);
+  const strMod = abilityModifier(abilityScore(actor, "str"));
+  const dexMod = abilityModifier(abilityScore(actor, "dex"));
+  const sizeMod = SIZE_ATTACK_MOD[actor.size];
+  const chosen = finesseAbility(actor, attack, strMod, dexMod);
+  const bless = activeEffectAttackBonus(actor, attack);
+  const power = !ranged && attack.kind !== "touch" ? powerAttackValue(actor) : 0;
+  const expertise = !ranged && attack.kind !== "touch" ? expertiseValue(actor) : 0;
+  const pronePenalty = !ranged && hasCondition(actor, "prone") ? -4 : 0;
+  return (
+    actor.bab +
+    chosen.value +
+    sizeMod +
+    attack.attackBonus +
+    bless -
+    power -
+    expertise +
+    pronePenalty +
+    stylePenalty +
+    slot.penalty
+  );
+}
+
+export function getAttackSequenceSummary(
+  state: CombatState,
+  actor: Combatant | null,
+): AttackSequenceSummary | null {
+  if (!actor) return null;
+  const seq = getActiveAttackSequence(state, actor);
+  if (!seq) return null;
+  const rawRemaining =
+    seq.source === "natural-multiattack"
+      ? remainingNaturalSlotsForSequence(state, actor, seq)
+      : seq.slots.slice(seq.cursor);
+  if (rawRemaining.length === 0) return null;
+
+  const remainingSlots: AttackSequenceSlotPreview[] = [];
+  for (const slot of rawRemaining) {
+    const attack = actor.attacks.find((a) => a.id === slot.attackId);
+    if (!attack) continue;
+    remainingSlots.push({
+      index: slot.index,
+      penalty: slot.penalty,
+      origin: slot.origin,
+      attackId: attack.id,
+      attackName: attack.name,
+      totalBonus: previewSlotAttackBonus(actor, attack, slot, seq.stylePenalty),
+      ...(slot.slotId ? { slotId: slot.slotId } : {}),
+    });
+  }
+  if (remainingSlots.length === 0) return null;
+
+  const canSwitchToMove = !seq.committed && remainingMoveFeet(actor) >= 5;
+  const canFiveFootStep =
+    !actor.fiveFootStepUsed &&
+    (actor.movedFeet ?? 0) === 0 &&
+    !actor.movedThisTurn &&
+    !hasCondition(actor, "prone") &&
+    !(isTacticsV2(state) && holdsForCombatant(state, actor.id).length > 0);
+
+  return {
+    active: true,
+    committed: seq.committed,
+    source: seq.source,
+    ...(seq.style ? { style: seq.style } : {}),
+    revision: seq.revision,
+    completedCount: seq.cursor,
+    totalCount: seq.slots.length,
+    remainingCount: remainingSlots.length,
+    nextSlot: remainingSlots[0] ?? null,
+    remainingSlots,
+    canSwitchToMove,
+    canFiveFootStep,
+    pausedAfterTargetDown: Boolean(seq.pausedAfterTargetDown),
+  };
+}
+
+export function getFullAttackBlockedReason(
+  state: CombatState,
+  actor: Combatant | null,
+): string | null {
+  if (!actor || state.status !== "active") return null;
+  if (getActiveAttackSequence(state, actor)) return null;
+  const primary = actor.attacks[0];
+  if (!primary) return null;
+  const potentialSlots = buildCanonicalAttackSequenceSlots(state, actor, primary).slots;
+  const hasMultipleAttacks =
+    potentialSlots.length > 1 ||
+    (isRangedAttack(primary) && hasFeat(actor, "rapid-shot"));
+  if (!hasMultipleAttacks) return null;
+  const check = canStartFullAttack(actor);
+  if (check.allowed) return null;
+  return check.reason ?? null;
 }
 
 function cleanupAndLogHolds(state: CombatState): void {
@@ -583,6 +876,7 @@ function checkEnd(state: CombatState): void {
   }
   if (!monstersConscious) {
     state.status = "party_won";
+    for (const c of state.combatants) c.attackSequence = undefined;
     cleanupAndLogHolds(state);
     log(state, {
       type: "end",
@@ -593,6 +887,7 @@ function checkEnd(state: CombatState): void {
     });
   } else if (!partyConscious) {
     state.status = "party_lost";
+    for (const c of state.combatants) c.attackSequence = undefined;
     cleanupAndLogHolds(state);
     log(state, { type: "end", message: "O grupo foi derrotado." });
   } else {
@@ -1411,6 +1706,7 @@ function flightHooks(): FlightRuntimeHooks {
 function advanceTurn(state: CombatState, rng: Rng, fromAction: boolean): void {
   if (state.status !== "active") return;
   const actor = currentActor(state);
+  actor.attackSequence = undefined;
   checkEndOfTurnFlightStall(state, actor, rng, flightHooks());
   if (state.status !== "active") return;
   if (fromAction) actor.flatFooted = false;
@@ -2334,7 +2630,10 @@ function resolveAttack(
     skipProvoke?: boolean;
     movementAoo?: boolean;
     attackPenalty?: number;
+    iterativePenalty?: number;
     cleave?: boolean;
+    /** Suprime ataques extras concedidos por talentos/habilidades (ex.: Trespassar em Ataque Giratório, SRD 3.5). */
+    forbidExtraAttacks?: boolean;
     grabIntent?: GrappleIntent;
     damageMode?: "lethal" | "nonlethal";
   } = {},
@@ -2431,6 +2730,7 @@ function resolveAttack(
     ranged && engagedInMelee(state, attacker, target) && !hasFeat(attacker, "precise-shot") ? -4 : 0;
   const pronePenalty = !ranged && hasCondition(attacker, "prone") ? -4 : 0;
   const stylePenalty = opts.attackPenalty ?? 0;
+  const iterativePenalty = opts.iterativePenalty ?? 0;
   const grapplePenalty = grappleCheck.penalty;
   const attackBonus =
     attacker.bab +
@@ -2450,6 +2750,7 @@ function resolveAttack(
     intoMelee +
     pronePenalty +
     stylePenalty +
+    iterativePenalty +
     grapplePenalty +
     nonlethalPenalty;
   const modifiers = attackModifiers({
@@ -2472,6 +2773,7 @@ function resolveAttack(
   if (intoMelee) modifiers.push({ label: "corpo a corpo", value: intoMelee });
   if (pronePenalty) modifiers.push({ label: "caído", value: pronePenalty });
   if (stylePenalty) modifiers.push({ label: "estilo", value: stylePenalty });
+  if (iterativePenalty) modifiers.push({ label: "iterativo", value: iterativePenalty });
   if (grapplePenalty) modifiers.push({ label: "agarrado", value: grapplePenalty });
   if (nonlethalPenalty) modifiers.push({ label: "não letal", value: nonlethalPenalty });
   const d20 = rollD20(rng);
@@ -3028,10 +3330,10 @@ function resolveAttack(
     tryPostHitPoison(state, attacker, target, attack, rng);
   }
 
-  if (!opts.aoo && !ranged && foeDown(target)) {
+  if (!opts.aoo && !opts.forbidExtraAttacks && !ranged && foeDown(target)) {
     tryCleave(state, attacker, target, attack, rng, opts.damageMode);
   }
-  if (!opts.aoo && canSpringAttack(attacker, ranged)) {
+  if (!opts.aoo && !opts.forbidExtraAttacks && canSpringAttack(attacker, ranged)) {
     attacker.springTargetId = target.id;
   }
 
@@ -3234,13 +3536,7 @@ function validateCustomNaturalSequence(
   if (!isTacticsV2(state) || action.type !== "full-attack" || !action.sequence || action.sequence.length === 0) {
     return false;
   }
-  const canFull =
-    !actor.usedStandard &&
-    !actor.usedFullRound &&
-    (actor.movedFeet ?? 0) === 0 &&
-    (!actor.usedMove || actor.fiveFootStepUsed) &&
-    (!actor.drewWeapon || hasFeat(actor, "quick-draw"));
-  if (!canFull) return false;
+  if (!canStartFullAttack(actor).allowed) return false;
   const slots = actor.naturalSlots ?? [];
   if (slots.length === 0) return false;
   const slotById = new Map(slots.map((s) => [s.id, s]));
@@ -3260,49 +3556,408 @@ function validateCustomNaturalSequence(
   return seen.size > 0;
 }
 
-function resolveFullAttack(
+function recordNaturalRendProgress(
   state: CombatState,
   actor: Combatant,
   target: Combatant,
   attack: AttackProfile,
+  seq: CombatAttackSequence,
+  logMark: number,
   rng: Rng,
-  style?: CombatAction["style"],
-  action?: CombatAction,
 ): void {
-  if (isTacticsV2(state) && !style && (action?.sequence?.length || hasNaturalMultiAttack(actor))) {
-    resolveNaturalFullAttack(state, actor, action ?? { type: "full-attack", actorId: actor.id, targetId: target.id }, rng);
+  const rendSpec = findRendAbility(actor);
+  if (!rendSpec || !rendSpec.effect.damage) return;
+  if (rendSpec.attackIds && !rendSpec.attackIds.includes(attack.id)) return;
+  const hitTarget = state.log
+    .slice(logMark)
+    .some((e) => e.type === "hit" && e.actorId === actor.id && e.targetId === target.id);
+  if (!hitTarget) return;
+  const hits = { ...(seq.rendHitsByTarget ?? {}) };
+  const nextCount = (hits[target.id] ?? 0) + 1;
+  hits[target.id] = nextCount;
+  seq.rendHitsByTarget = hits;
+  const triggered = seq.rendTriggeredTargets ?? [];
+  const minHits = rendSpec.effect.minHits ?? 2;
+  if (
+    nextCount >= minHits &&
+    !triggered.includes(target.id) &&
+    state.status === "active" &&
+    !hasCondition(target, "dead") &&
+    target.hp > -10
+  ) {
+    seq.rendTriggeredTargets = [...triggered, target.id];
+    const parsed = parseDice(rendSpec.effect.damage);
+    const rolled = rollDice(rng, rendSpec.effect.damage);
+    const dice = diceFromRolls(parsed.sides, rolled.rolls);
+    const amt = Math.max(1, rolled.total);
+    const dealt = hurt(state, target, amt, rendSpec.effect.damageType ?? "slashing");
+    log(state, {
+      type: "damage",
+      actorId: actor.id,
+      targetId: target.id,
+      sourceAbilityId: rendSpec.id,
+      dice,
+      bonus: amt - sumDice(dice),
+      total: amt,
+      dealt,
+      message: `${actor.name} dilacera ${target.name} (${rendSpec.name}): ${dealt} de dano (${listedHp(target)}).`,
+    });
+    checkEnd(state);
+  }
+}
+
+function resolveManualOrInitialAttack(
+  state: CombatState,
+  actor: Combatant,
+  target: Combatant,
+  attack: AttackProfile,
+  action: CombatAction,
+  rng: Rng,
+): void {
+  const activeSeq = getActiveAttackSequence(state, actor);
+  if (activeSeq) {
+    if (action.style === "manyshot") {
+      throw new Error("Tiro Múltiplo não pode ser usado durante uma sequência de ataque total.");
+    }
+    const nextSlot =
+      activeSeq.source === "natural-multiattack"
+        ? remainingNaturalSlotsForSequence(state, actor, activeSeq).find(
+            (slot) => slot.attackId === attack.id,
+          ) ?? remainingNaturalSlotsForSequence(state, actor, activeSeq)[0]
+        : activeSeq.slots[activeSeq.cursor];
+    if (!nextSlot) {
+      clearAttackSequence(actor);
+      throw new Error("Não há mais ataques restantes nesta sequência.");
+    }
+    const resolvedAttack = actor.attacks.find((a) => a.id === nextSlot.attackId) ?? attack;
+    // A partir do 2º ataque, compromete oficialmente a ação de rodada completa (SRD 3.5)
+    actor.usedFullRound = true;
+    actor.usedStandard = true;
+    actor.usedMove = true;
+    activeSeq.committed = true;
+    activeSeq.pausedAfterTargetDown = false;
+
+    const mark = state.log.length;
+    resolveAttack(state, actor, target, resolvedAttack, rng, {
+      skipProvoke: true,
+      attackPenalty: activeSeq.stylePenalty,
+      iterativePenalty: nextSlot.penalty,
+      grabIntent: action.grabIntent,
+      damageMode: action.damageMode,
+    });
+    if (activeSeq.source === "natural-multiattack") {
+      if (nextSlot.slotId) {
+        activeSeq.usedNaturalSlotIds = Array.from(
+          new Set([...(activeSeq.usedNaturalSlotIds ?? []), nextSlot.slotId]),
+        );
+      }
+      recordNaturalRendProgress(state, actor, target, resolvedAttack, activeSeq, mark, rng);
+    }
+
+    activeSeq.cursor += 1;
+    activeSeq.revision += 1;
+    const moreNatural =
+      activeSeq.source === "natural-multiattack"
+        ? remainingNaturalSlotsForSequence(state, actor, activeSeq).length > 0
+        : activeSeq.cursor < activeSeq.slots.length;
+    if (
+      !moreNatural ||
+      activeSeq.cursor >= activeSeq.slots.length ||
+      state.status !== "active" ||
+      !canAct(actor) ||
+      hasCondition(actor, "disabled") ||
+      hasCondition(actor, "staggered") ||
+      isSlowed(actor)
+    ) {
+      clearAttackSequence(actor);
+    } else {
+      actor.attackSequence = activeSeq;
+    }
     return;
   }
-  if (style === "whirlwind") {
-    const foes = state.combatants.filter(
+
+  // Primeiro ataque padrão (pode abrir sequência manual se elegível para ataque total pela regra 3.5)
+  const eligibleForSequence = !action.style && canStartFullAttack(actor).allowed;
+  const planned = eligibleForSequence
+    ? buildCanonicalAttackSequenceSlots(state, actor, attack)
+    : null;
+  const mark = state.log.length;
+
+  if (action.style === "manyshot") {
+    resolveManyshot(state, actor, target, attack, rng);
+  } else {
+    resolveAttack(state, actor, target, attack, rng, {
+      skipProvoke: true,
+      grabIntent: action.grabIntent,
+      damageMode: action.damageMode,
+    });
+  }
+  spendStandardAction(actor);
+
+  if (
+    planned &&
+    planned.slots.length > 1 &&
+    state.status === "active" &&
+    canAct(actor) &&
+    !hasCondition(actor, "disabled") &&
+    !hasCondition(actor, "staggered") &&
+    !isSlowed(actor) &&
+    !actor.restraint &&
+    !hasCondition(actor, "pinned")
+  ) {
+    const opened: CombatAttackSequence = {
+      round: state.round,
+      turnIndex: state.turnIndex,
+      revision: 1,
+      source: planned.source,
+      attackId: attack.id,
+      stylePenalty: planned.stylePenalty,
+      slots: planned.slots,
+      cursor: 1,
+      committed: false,
+      ...(planned.source === "natural-multiattack" && planned.slots[0]?.slotId
+        ? { usedNaturalSlotIds: [planned.slots[0].slotId] }
+        : {}),
+    };
+    if (opened.source === "natural-multiattack") {
+      recordNaturalRendProgress(state, actor, target, attack, opened, mark, rng);
+      const stillHasNatural = remainingNaturalSlotsForSequence(state, actor, opened).length > 0;
+      actor.attackSequence = stillHasNatural && state.status === "active" ? opened : undefined;
+    } else {
+      actor.attackSequence = opened;
+    }
+  } else {
+    clearAttackSequence(actor);
+  }
+}
+
+function sortWhirlwindTargets(
+  actor: Combatant,
+  primaryTarget: Combatant | undefined,
+  foes: Combatant[],
+): Combatant[] {
+  if (foes.length <= 1) return [...foes];
+  const primaryInList = primaryTarget && foes.some((f) => f.id === primaryTarget.id) ? primaryTarget : undefined;
+  const startYaw = primaryInList
+    ? Math.atan2(primaryInList.position.x - actor.position.x, primaryInList.position.y - actor.position.y)
+    : (((actor.facing ?? 0) * Math.PI) / 180);
+  const fullCircle = Math.PI * 2;
+  const angleDelta = (foe: Combatant): number => {
+    if (primaryInList && foe.id === primaryInList.id) return 0;
+    const dx = foe.position.x - actor.position.x;
+    const dz = foe.position.y - actor.position.y;
+    if (dx === 0 && dz === 0) return 0;
+    const targetYaw = Math.atan2(dx, dz);
+    return (((startYaw - targetYaw) % fullCircle) + fullCircle) % fullCircle;
+  };
+  return [...foes].sort((a, b) => {
+    const diff = angleDelta(a) - angleDelta(b);
+    if (Math.abs(diff) > 1e-6) return diff;
+    return a.id.localeCompare(b.id);
+  });
+}
+
+function resolveBatchOrRemainingFullAttack(
+  state: CombatState,
+  actor: Combatant,
+  target: Combatant,
+  attack: AttackProfile,
+  action: CombatAction,
+  rng: Rng,
+  opts: { aiAuto?: boolean } = {},
+): void {
+  const activeSeq = getActiveAttackSequence(state, actor);
+  if (activeSeq) {
+    if (action.style && action.style !== activeSeq.style) {
+      throw new Error("Estilo incompatível com a sequência de ataque em andamento.");
+    }
+    actor.usedFullRound = true;
+    actor.usedStandard = true;
+    actor.usedMove = true;
+    activeSeq.committed = true;
+    activeSeq.pausedAfterTargetDown = false;
+
+    const remaining =
+      activeSeq.source === "natural-multiattack"
+        ? remainingNaturalSlotsForSequence(state, actor, activeSeq)
+        : activeSeq.slots.slice(activeSeq.cursor);
+
+    for (const slot of remaining) {
+      if (state.status !== "active" || !canAct(actor)) break;
+      if (foeDown(target) || target.hp <= -10) {
+        activeSeq.pausedAfterTargetDown = true;
+        break;
+      }
+      const resolvedAttack = actor.attacks.find((a) => a.id === slot.attackId);
+      if (!resolvedAttack) break;
+      const mark = state.log.length;
+      resolveAttack(state, actor, target, resolvedAttack, rng, {
+        skipProvoke: true,
+        attackPenalty: activeSeq.stylePenalty,
+        iterativePenalty: slot.penalty,
+        grabIntent: action.grabIntent,
+        damageMode: action.damageMode,
+      });
+      if (activeSeq.source === "natural-multiattack") {
+        if (slot.slotId) {
+          activeSeq.usedNaturalSlotIds = Array.from(
+            new Set([...(activeSeq.usedNaturalSlotIds ?? []), slot.slotId]),
+          );
+        }
+        recordNaturalRendProgress(state, actor, target, resolvedAttack, activeSeq, mark, rng);
+      }
+      activeSeq.cursor += 1;
+      activeSeq.revision += 1;
+    }
+
+    const stillRemaining =
+      activeSeq.source === "natural-multiattack"
+        ? remainingNaturalSlotsForSequence(state, actor, activeSeq).length > 0
+        : activeSeq.cursor < activeSeq.slots.length;
+    if (
+      opts.aiAuto ||
+      !stillRemaining ||
+      state.status !== "active" ||
+      !canAct(actor) ||
+      hasCondition(actor, "disabled")
+    ) {
+      clearAttackSequence(actor);
+    } else {
+      actor.attackSequence = activeSeq;
+    }
+    return;
+  }
+
+  // Lote completo novo (Total)
+  if (action.style === "whirlwind") {
+    const startFacing = actor.facing;
+    const eligibleFoes = state.combatants.filter(
       (enemy) =>
         enemy.team !== actor.team &&
         isTargetableEnemy(enemy) &&
         canCombatantMeleeReach(state, actor, enemy, attack.reachFeet) &&
-        (!isTacticsV2(state) || canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed),
+        combatCoverBonus(state, actor, enemy, { melee: true }) < 99 &&
+        (!isTacticsV2(state) || canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed) &&
+        (activeActionOptions?.isTargetDetectable?.(actor, enemy, state) ?? true),
     );
+    const foes = sortWhirlwindTargets(actor, target, eligibleFoes);
+    const presentationGroup: CombatPresentationGroup = {
+      id: `whirlwind:r${state.round}:t${state.turnIndex}:a${state.actionLog.length}:l${state.log.length}`,
+      kind: "whirlwind",
+      actorId: actor.id,
+      attackId: attack.id,
+      reachFeet: attack.reachFeet,
+    };
     for (const foe of foes) {
+      if (state.status !== "active" || !canAct(actor)) break;
+      const foeLogStart = state.log.length;
       resolveAttack(state, actor, foe, attack, rng, {
         skipProvoke: true,
-        damageMode: action?.damageMode,
+        damageMode: action.damageMode,
+        forbidExtraAttacks: true,
       });
+      for (let i = foeLogStart; i < state.log.length; i++) {
+        const ev = state.log[i]!;
+        if (ev.targetId === foe.id && (ev.actorId === actor.id || ev.type === "down")) {
+          ev.presentationGroup = presentationGroup;
+        }
+      }
     }
+    actor.facing = startFacing;
+    actor.usedFullRound = true;
+    actor.usedStandard = true;
+    actor.usedMove = true;
+    clearAttackSequence(actor);
     return;
   }
-  const rapid = style === "rapid-shot" && hasFeat(actor, "rapid-shot") && isRangedAttack(attack);
-  const hasteBonus = hasHasteExtraAttack(actor, attack.kind);
-  const penalties =
-    isTacticsV2(state) && attack.kind === "natural" ? [0] : iterativePenalties(actor.bab);
-  if (rapid) penalties.push(0);
-  if (hasteBonus) penalties.unshift(0);
-  const stylePenalty = rapid ? -2 : 0;
-  for (const penalty of penalties) {
-    if (foeDown(target) || target.hp <= -10) break;
-    resolveAttack(state, actor, target, { ...attack, attackBonus: attack.attackBonus + penalty }, rng, {
+
+  // Ataque total natural com sequência explícita ou IA automática preserva comportamento natural curado
+  if (
+    isTacticsV2(state) &&
+    !action.style &&
+    (action.sequence?.length || (opts.aiAuto && hasNaturalMultiAttack(actor)))
+  ) {
+    resolveNaturalFullAttack(state, actor, action, rng);
+    actor.usedFullRound = true;
+    actor.usedStandard = true;
+    actor.usedMove = true;
+    clearAttackSequence(actor);
+    return;
+  }
+
+  const rapidStyle = action.style === "rapid-shot" ? "rapid-shot" : undefined;
+  const planned = buildCanonicalAttackSequenceSlots(state, actor, attack, { style: rapidStyle });
+  const seq: CombatAttackSequence = {
+    round: state.round,
+    turnIndex: state.turnIndex,
+    revision: 0,
+    source: planned.source,
+    attackId: attack.id,
+    ...(rapidStyle ? { style: rapidStyle } : {}),
+    stylePenalty: planned.stylePenalty,
+    slots: planned.slots,
+    cursor: 0,
+    committed: Boolean(rapidStyle),
+  };
+
+  for (const slot of seq.slots) {
+    if (state.status !== "active" || !canAct(actor)) break;
+    if (foeDown(target) || target.hp <= -10) {
+      seq.pausedAfterTargetDown = true;
+      break;
+    }
+    const resolvedAttack = actor.attacks.find((a) => a.id === slot.attackId) ?? attack;
+    const mark = state.log.length;
+    resolveAttack(state, actor, target, resolvedAttack, rng, {
       skipProvoke: true,
-      attackPenalty: stylePenalty,
-      damageMode: action?.damageMode,
+      attackPenalty: seq.stylePenalty,
+      iterativePenalty: slot.penalty,
+      grabIntent: action.grabIntent,
+      damageMode: action.damageMode,
     });
+    if (seq.source === "natural-multiattack") {
+      if (slot.slotId) {
+        seq.usedNaturalSlotIds = Array.from(
+          new Set([...(seq.usedNaturalSlotIds ?? []), slot.slotId]),
+        );
+      }
+      recordNaturalRendProgress(state, actor, target, resolvedAttack, seq, mark, rng);
+    }
+    seq.cursor += 1;
+    seq.revision += 1;
+  }
+
+  const stillRemaining =
+    seq.source === "natural-multiattack"
+      ? remainingNaturalSlotsForSequence(state, actor, seq).length > 0
+      : seq.cursor < seq.slots.length;
+
+  if (
+    opts.aiAuto ||
+    !stillRemaining ||
+    state.status !== "active" ||
+    !canAct(actor) ||
+    hasCondition(actor, "disabled") ||
+    hasCondition(actor, "staggered") ||
+    isSlowed(actor)
+  ) {
+    actor.usedFullRound = true;
+    actor.usedStandard = true;
+    actor.usedMove = true;
+    clearAttackSequence(actor);
+  } else {
+    // Alvo caiu antes do fim do lote: mantém golpes remanescentes sem redirecionar automaticamente!
+    const committed = seq.cursor >= 2 || Boolean(seq.style);
+    seq.committed = committed;
+    seq.pausedAfterTargetDown = true;
+    if (committed) {
+      actor.usedFullRound = true;
+      actor.usedStandard = true;
+      actor.usedMove = true;
+    } else {
+      spendStandardAction(actor);
+    }
+    actor.attackSequence = seq;
   }
 }
 
@@ -6031,6 +6686,7 @@ function spendWalk(state: CombatState, actor: Combatant, path: Position[] | unde
     actor.diagonalsMoved = (actor.diagonalsMoved ?? 0) + countPathDiagonals(path);
   }
   actor.movedThisTurn = true;
+  clearAttackSequence(actor);
   if (isSlowed(actor) || hasCondition(actor, "staggered")) {
     actor.usedStandard = true;
     actor.moveLockedAfterStandard = true;
@@ -6063,6 +6719,7 @@ function spendClimbMoveAction(actor: Combatant, costFeet: number): void {
     actor.movedFeet = Math.max(actor.standardSpentByMove ? actor.speed * 2 : actor.speed, nextMoved);
   }
   actor.movedThisTurn = true;
+  clearAttackSequence(actor);
   syncMoveFlag(actor);
 }
 
@@ -6507,6 +7164,26 @@ function resolveSwap(state: CombatState, actor: Combatant, action: CombatAction)
     cost.moves === (drop ? 0 : 1);
   swapWeapon(state, actor, action.itemId, drop);
   paySwapCost(actor, cost, drewFreeAfterMove);
+  if (actor.attackSequence) {
+    const newPrimary = actor.attacks[0];
+    if (
+      cost.moves > 0 ||
+      !newPrimary ||
+      actor.attackSequence.source === "natural-multiattack" ||
+      (actor.attackSequence.style === "rapid-shot" && !isRangedAttack(newPrimary)) ||
+      (isTacticsV2(state) && newPrimary.kind === "natural")
+    ) {
+      clearAttackSequence(actor);
+    } else {
+      actor.attackSequence = {
+        ...actor.attackSequence,
+        attackId: newPrimary.id,
+        slots: actor.attackSequence.slots.map((slot, idx) =>
+          idx >= actor.attackSequence!.cursor ? { ...slot, attackId: newPrimary.id } : slot,
+        ),
+      };
+    }
+  }
 }
 
 function holyWaterHits(target: Combatant): boolean {
@@ -7342,8 +8019,6 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     !hasActiveHold &&
     !isAirborne &&
     !prone &&
-    (!actor.usedMove || actor.swapSpentMove) &&
-    !actor.usedFullRound &&
     !actor.fiveFootStepUsed &&
     movedFeet === 0 &&
     !actor.movedThisTurn
@@ -7405,7 +8080,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
   }
 
   // Ações aéreas (decolagem, voo 3D, pairar, pouso e passo de ajuste aéreo)
-  if (!hasActiveHold && !prone && !disabledOnly && !actor.usedFullRound) {
+  if (!hasActiveHold && !prone && !disabledOnly) {
     actions.push(...listLegalFlightActions(state, actor, flightHooks()));
   }
 
@@ -7872,14 +8547,113 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     }
   }
 
-  const canFullAttack =
-    !actor.usedStandard &&
-    !actor.usedFullRound &&
-    !isSlowed(actor) &&
-    !staggered &&
-    (actor.movedFeet ?? 0) === 0 &&
-    (!actor.usedMove || actor.fiveFootStepUsed) &&
-    (!actor.drewWeapon || hasFeat(actor, "quick-draw"));
+  const canFullAttack = canStartFullAttack(actor).allowed;
+  const activeSeq = getActiveAttackSequence(state, actor);
+
+  // Continuação manual (golpe a golpe) ou conclusão em lote do restante de um Ataque Total em andamento
+  if (activeSeq) {
+    const remainingSlots =
+      activeSeq.source === "natural-multiattack"
+        ? remainingNaturalSlotsForSequence(state, actor, activeSeq)
+        : [activeSeq.slots[activeSeq.cursor]!].filter(Boolean);
+    const seenAttackIds = new Set<string>();
+    for (const slot of remainingSlots) {
+      if (seenAttackIds.has(slot.attackId)) continue;
+      seenAttackIds.add(slot.attackId);
+      const attack = actor.attacks.find((a) => a.id === slot.attackId);
+      if (!attack || !canUseAttackWhileProne(actor, attack)) continue;
+      const ranged = isRangedAttack(attack);
+      for (const enemy of enemies) {
+        if (ranged) {
+          if (combatDistanceFeet(state, actor, enemy) > rangedReachFeet(attack)) continue;
+          if (!hasCombatantLineOfSight(state, actor, enemy) || !hasCombatantLineOfEffect(state, actor, enemy)) {
+            continue;
+          }
+        } else {
+          if (!canCombatantMeleeReach(state, actor, enemy, attack.reachFeet)) continue;
+        }
+        if (tacticsV2 && !canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed) {
+          continue;
+        }
+        const styleField = activeSeq.style ? { style: activeSeq.style } : {};
+        if (attack.defaultNonlethal && !ranged && attack.kind !== "touch") {
+          actions.push({
+            type: "attack",
+            actorId: actor.id,
+            targetId: enemy.id,
+            attackId: attack.id,
+            damageMode: "nonlethal",
+          });
+          actions.push({
+            type: "attack",
+            actorId: actor.id,
+            targetId: enemy.id,
+            attackId: attack.id,
+            damageMode: "lethal",
+          });
+          actions.push({
+            type: "full-attack",
+            actorId: actor.id,
+            targetId: enemy.id,
+            attackId: attack.id,
+            damageMode: "nonlethal",
+            ...styleField,
+          });
+          actions.push({
+            type: "full-attack",
+            actorId: actor.id,
+            targetId: enemy.id,
+            attackId: attack.id,
+            damageMode: "lethal",
+            ...styleField,
+          });
+        } else {
+          actions.push({
+            type: "attack",
+            actorId: actor.id,
+            targetId: enemy.id,
+            attackId: attack.id,
+          });
+          actions.push({
+            type: "full-attack",
+            actorId: actor.id,
+            targetId: enemy.id,
+            attackId: attack.id,
+            ...styleField,
+          });
+          if (!ranged && attack.kind !== "touch") {
+            actions.push({
+              type: "attack",
+              actorId: actor.id,
+              targetId: enemy.id,
+              attackId: attack.id,
+              damageMode: "nonlethal",
+            });
+            actions.push({
+              type: "full-attack",
+              actorId: actor.id,
+              targetId: enemy.id,
+              attackId: attack.id,
+              damageMode: "nonlethal",
+              ...styleField,
+            });
+          }
+        }
+        if (tacticsV2 && !globallyGrappled && attack.slotId) {
+          const grab = findImprovedGrabAbility(actor, attack.id, enemy);
+          if (grab?.effect.memberHoldAllowed) {
+            actions.push({
+              type: "attack",
+              actorId: actor.id,
+              targetId: enemy.id,
+              attackId: attack.id,
+              grabIntent: "member",
+            });
+          }
+        }
+      }
+    }
+  }
 
   // Metamorfo de Guerra Nv 4 — Cura Mórfica (ação de rodada completa + Concentração CD = dano sofrido)
   if (canFullAttack && !disabledOnly && canUseMorphicHealingFullRound(actor)) {
@@ -8090,14 +8864,48 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
             style: "rapid-shot",
           });
         }
-        if (!globallyGrappled && !ranged && hasFeat(actor, "whirlwind-attack")) {
-          actions.push({
-            type: "full-attack",
-            actorId: actor.id,
-            targetId: enemy.id,
-            attackId: attack.id,
-            style: "whirlwind",
-          });
+        if (
+          !globallyGrappled &&
+          !ranged &&
+          hasFeat(actor, "whirlwind-attack") &&
+          combatCoverBonus(state, actor, enemy, { melee: true }) < 99
+        ) {
+          if (attack.defaultNonlethal && attack.kind !== "touch") {
+            actions.push({
+              type: "full-attack",
+              actorId: actor.id,
+              targetId: enemy.id,
+              attackId: attack.id,
+              style: "whirlwind",
+              damageMode: "nonlethal",
+            });
+            actions.push({
+              type: "full-attack",
+              actorId: actor.id,
+              targetId: enemy.id,
+              attackId: attack.id,
+              style: "whirlwind",
+              damageMode: "lethal",
+            });
+          } else {
+            actions.push({
+              type: "full-attack",
+              actorId: actor.id,
+              targetId: enemy.id,
+              attackId: attack.id,
+              style: "whirlwind",
+            });
+            if (attack.kind !== "touch") {
+              actions.push({
+                type: "full-attack",
+                actorId: actor.id,
+                targetId: enemy.id,
+                attackId: attack.id,
+                style: "whirlwind",
+                damageMode: "nonlethal",
+              });
+            }
+          }
         }
       }
     }
@@ -8221,7 +9029,12 @@ export function getAttackOverlay(
 ): { melee: Position[]; ranged: Position[]; charge: Position[] } {
   const empty = { melee: [] as Position[], ranged: [] as Position[], charge: [] as Position[] };
   const actor = overlayActor(state, actorId);
-  if (!actor || !hasStandardAction(actor) || actor.restraint || hasCondition(actor, "pinned")) {
+  if (!actor || actor.restraint || hasCondition(actor, "pinned")) {
+    return empty;
+  }
+  const canStd = hasStandardAction(actor);
+  const activeSeq = getActiveAttackSequence(state, actor);
+  if (!canStd && !activeSeq) {
     return empty;
   }
   const meleeKeys = new Set<string>();
@@ -8230,7 +9043,18 @@ export function getAttackOverlay(
   const ranged: Position[] = [];
   const globallyGrappled = isTacticsV2(state) && isGloballyGrappled(state, actor.id);
   const occupied = occupiedMemberIds(state, actor.id);
-  for (const attack of actor.attacks) {
+  const candidateAttacks =
+    !canStd && activeSeq
+      ? (() => {
+          const slots =
+            activeSeq.source === "natural-multiattack"
+              ? remainingNaturalSlotsForSequence(state, actor, activeSeq)
+              : [activeSeq.slots[activeSeq.cursor]!].filter(Boolean);
+          const ids = new Set(slots.map((s) => s.attackId));
+          return actor.attacks.filter((a) => ids.has(a.id));
+        })()
+      : actor.attacks;
+  for (const attack of candidateAttacks) {
     if (occupied.has(attack.slotId ?? attack.id)) continue;
     if (!canUseAttackWhileProne(actor, attack)) continue;
     if (globallyGrappled && !(attack.kind === "natural" || attack.light || attack.unarmed)) continue;
@@ -8272,6 +9096,7 @@ export function getAttackOverlay(
   const charge: Position[] = [];
   const hasHold = isTacticsV2(state) && holdsForCombatant(state, actor.id).length > 0;
   const canCharge =
+    canStd &&
     !hasHold &&
     !hasCondition(actor, "prone") &&
     !actor.movedThisTurn &&
@@ -8698,6 +9523,7 @@ function spendStandUp(actor: Combatant): void {
   actor.movedFeet = (actor.movedFeet ?? 0) + actor.speed;
   actor.movedThisTurn = true;
   actor.usedMove = true;
+  clearAttackSequence(actor);
   if (hasCondition(actor, "staggered") || isSlowed(actor)) {
     actor.usedStandard = true;
     actor.moveLockedAfterStandard = true;
@@ -8710,6 +9536,7 @@ function spendInterruptedMove(state: CombatState, actor: Combatant, action: Comb
     actor.usedMove = true;
     return;
   }
+  clearAttackSequence(actor);
   if (action.type === "fly") {
     const profile = getBestFlightCapability(actor, { inAntimagic: hasAntimagicSuppressionAt(state, actor) });
     const flySpeed = profile?.effectiveSpeedFeet ?? effectiveSpeedFeet(actor);
@@ -8777,35 +9604,29 @@ function finishInterruptedAction(
   } else if (action.type === "withdraw") {
     actor.usedMove = true;
     actor.usedStandard = true;
+    actor.movedThisTurn = true;
     actor.movedFeet = (actor.movedFeet ?? 0) + walkPathCost(state, actor, action.path);
+    clearAttackSequence(actor);
   } else if (action.type === "attack") {
     const target = state.combatants.find((c) => c.id === action.targetId);
     const attack = actor.attacks.find((a) => a.id === action.attackId) ?? actor.attacks[0];
     if (!target) throw new Error("Alvo inválido");
-    if (action.style === "manyshot") resolveManyshot(state, actor, target, attack, rng);
-    else
-      resolveAttack(state, actor, target, attack, rng, {
-        skipProvoke: true,
-        grabIntent: action.grabIntent,
-        damageMode: action.damageMode,
-      });
-    spendStandardAction(actor);
+    if (!canAct(actor)) {
+      clearAttackSequence(actor);
+      return;
+    }
+    resolveManualOrInitialAttack(state, actor, target, attack, action, rng);
   } else if (action.type === "full-attack") {
     const target = state.combatants.find((c) => c.id === action.targetId);
     const attack = actor.attacks.find((a) => a.id === action.attackId) ?? actor.attacks[0];
     if (!target && !action.sequence?.length) throw new Error("Alvo inválido");
-    resolveFullAttack(
-      state,
-      actor,
-      target ?? actor,
-      attack,
-      rng,
-      action.style,
-      action,
-    );
-    actor.usedFullRound = true;
-    actor.usedStandard = true;
-    actor.usedMove = true;
+    if (!canAct(actor)) {
+      clearAttackSequence(actor);
+      return;
+    }
+    resolveBatchOrRemainingFullAttack(state, actor, target ?? actor, attack, action, rng, {
+      aiAuto: activeActionOptions?.aiAuto,
+    });
   } else if (action.type === "charge") {
     addCondition(actor, "charging");
     const target = state.combatants.find((c) => c.id === action.targetId);
@@ -9136,9 +9957,15 @@ function applyActionImpl(
     }
     next.rngState = rng.state();
     checkEnd(next);
-    if (next.status === "active" && !next.pendingAoo && !next.pendingHellfireShield && !canAct(currentActor(next))) {
-      advanceTurn(next, rng, false);
-      next.rngState = rng.state();
+    if (next.status === "active" && !next.pendingAoo && !next.pendingHellfireShield) {
+      const active = currentActor(next);
+      if (active.attackSequence && !getActiveAttackSequence(next, active)) {
+        clearAttackSequence(active);
+      }
+      if (!canAct(active)) {
+        advanceTurn(next, rng, false);
+        next.rngState = rng.state();
+      }
     }
     return next;
   }
@@ -9148,9 +9975,15 @@ function applyActionImpl(
     applyPendingReaction(next, action, rng, aooMode);
     next.rngState = rng.state();
     checkEnd(next);
-    if (next.status === "active" && !next.pendingAoo && !next.pendingHellfireShield && !canAct(currentActor(next))) {
-      advanceTurn(next, rng, false);
-      next.rngState = rng.state();
+    if (next.status === "active" && !next.pendingAoo && !next.pendingHellfireShield) {
+      const active = currentActor(next);
+      if (active.attackSequence && !getActiveAttackSequence(next, active)) {
+        clearAttackSequence(active);
+      }
+      if (!canAct(active)) {
+        advanceTurn(next, rng, false);
+        next.rngState = rng.state();
+      }
     }
     return next;
   }
@@ -9170,6 +10003,7 @@ function applyActionImpl(
     return next;
   }
   if (action.type === "artifact-cast") {
+    clearAttackSequence(actor);
     resolveArtifactCastAction(next, actor, action, rng, options);
     syncMoveFlag(actor);
     next.actionLog.push(action);
@@ -9259,6 +10093,7 @@ function applyActionImpl(
     if (isFlashmorph) {
       spendStandUp(actor);
     } else {
+      clearAttackSequence(actor);
       spendStandardAction(actor);
     }
     cleanupInvalidHolds(next);
@@ -9468,6 +10303,15 @@ function applyActionImpl(
     action.path.length >= 2
       ? validateCustomMoveAction(next, actor, action)
       : undefined;
+  if (action.type === "attack" || action.type === "full-attack") {
+    if (action.sequenceCursor !== undefined) {
+      const expectedCursor = getActiveAttackSequence(next, actor)?.cursor ?? 0;
+      if (!Number.isInteger(action.sequenceCursor) || action.sequenceCursor !== expectedCursor) {
+        throw new Error("Sequência de ataque desatualizada (golpe já resolvido ou turno alterado).");
+      }
+    }
+  }
+
   const legal = customFlightAction || customMove ? [] : getLegalActions(next, actor.id);
   const match =
     customFlightAction ??
@@ -9499,6 +10343,20 @@ function applyActionImpl(
   next.actionLog.push(action);
   const chosen = match ?? action;
   let paused = false;
+
+  // Qualquer ação que abandona a sequência manual (movimento, magia, manobra, defesa etc.) descarta ataques restantes
+  if (
+    action.type !== "attack" &&
+    action.type !== "full-attack" &&
+    action.type !== "five-foot-step" &&
+    action.type !== "rage" &&
+    action.type !== "smite" &&
+    action.type !== "grapple-release" &&
+    action.type !== "swap-weapon" &&
+    action.type !== "toggle-hellfire-shield"
+  ) {
+    clearAttackSequence(actor);
+  }
 
   if (action.type === "end-turn") {
     advanceTurn(next, rng, true);
@@ -9597,6 +10455,7 @@ function applyActionImpl(
     if (result === "ok") {
       actor.usedMove = true;
       actor.usedStandard = true;
+      actor.movedThisTurn = true;
       actor.movedFeet = (actor.movedFeet ?? 0) + walkPathCost(next, actor, chosen.path);
     } else if (result === "prone") spendInterruptedMove(next, actor, chosen, next.lastMove?.path);
     paused = result === "paused";
@@ -9624,18 +10483,15 @@ function applyActionImpl(
     }
   } else if (action.type === "attack") {
     const target = next.combatants.find((c) => c.id === action.targetId);
-    const attack = actor.attacks.find((a) => a.id === action.attackId) ?? actor.attacks[0];
+    const attack = actor.attacks.find((a) => a.id === chosen.attackId) ?? actor.attacks[0];
     if (!target) throw new Error("Alvo inválido");
     const ranged = attack.kind === "ranged" || attack.kind === "ranged-touch";
+    const resolvedAction: CombatAction = {
+      ...chosen,
+      damageMode: chosen.damageMode ?? action.damageMode,
+    };
     const finishAttack = () => {
-      if (action.style === "manyshot") resolveManyshot(next, actor, target, attack, rng);
-      else
-        resolveAttack(next, actor, target, attack, rng, {
-          skipProvoke: true,
-          grabIntent: chosen.grabIntent,
-          damageMode: chosen.damageMode ?? action.damageMode,
-        });
-      spendStandardAction(actor);
+      resolveManualOrInitialAttack(next, actor, target, attack, resolvedAction, rng);
     };
     if (ranged && threatenedByEnemy(next, actor)) {
       const result = provokeAoo(
@@ -9644,10 +10500,11 @@ function applyActionImpl(
         actor.position,
         rng,
         "ataque à distância em combate corpo a corpo",
-        { aooMode, interrupted: chosen, remainingPath: [], moveOpts: {} },
+        { aooMode, interrupted: resolvedAction, remainingPath: [], moveOpts: {} },
       );
       if (result === "paused") paused = true;
       else if (result === "ok" && canAct(actor)) finishAttack();
+      else clearAttackSequence(actor);
     } else {
       finishAttack();
     }
@@ -9657,10 +10514,9 @@ function applyActionImpl(
     if (!target && !chosen.sequence?.length) throw new Error("Alvo inválido");
     const ranged = attack ? attack.kind === "ranged" || attack.kind === "ranged-touch" : false;
     const finishFull = () => {
-      resolveFullAttack(next, actor, target ?? actor, attack, rng, chosen.style, chosen);
-      actor.usedFullRound = true;
-      actor.usedStandard = true;
-      actor.usedMove = true;
+      resolveBatchOrRemainingFullAttack(next, actor, target ?? actor, attack, chosen, rng, {
+        aiAuto: options.aiAuto,
+      });
     };
     if (ranged && threatenedByEnemy(next, actor)) {
       const result = provokeAoo(
@@ -9673,6 +10529,7 @@ function applyActionImpl(
       );
       if (result === "paused") paused = true;
       else if (result === "ok" && canAct(actor)) finishFull();
+      else clearAttackSequence(actor);
     } else {
       finishFull();
     }

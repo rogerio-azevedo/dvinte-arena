@@ -230,6 +230,7 @@ export const delegatedCombatActionSchema = z
       )
       .max(12)
       .optional(),
+    sequenceCursor: z.number().int().min(0).max(16).optional(),
     edgeId: z.string().max(80).optional(),
     accelerated: z.boolean().optional(),
     expectedRevision: z.string().max(80).optional(),
@@ -407,11 +408,17 @@ export function matchActionAgainstLegal(
     return null;
   }
   if (selector.action) {
-    const targetCanonical = canonicalActionJson(selector.action);
+    const { sequenceCursor, ...actionWithoutCursor } = selector.action;
+    const targetCanonical = canonicalActionJson(actionWithoutCursor);
     for (const candidate of legalActions) {
-      if (canonicalActionJson(candidate) === targetCanonical) {
+      const candWithoutCursor = { ...candidate };
+      delete candWithoutCursor.sequenceCursor;
+      if (canonicalActionJson(candWithoutCursor) === targetCanonical) {
         return {
-          matched: candidate,
+          matched:
+            sequenceCursor !== undefined
+              ? { ...candidate, sequenceCursor }
+              : candidate,
           actionKey: computeLegalActionKey(candidate),
         };
       }

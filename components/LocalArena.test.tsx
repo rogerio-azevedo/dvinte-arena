@@ -38,11 +38,13 @@ vi.mock("@/lib/client/arena-sandbox", () => ({
 let last: CombatState;
 let lastBuilds: CharacterBuild[];
 let lastSandbox: boolean | undefined;
+let lastAccessibleTargets: boolean | undefined;
 vi.mock("./ArenaClient", () => ({
   ArenaClient: ({
     combat,
     builds,
     sandbox,
+    accessibleTargets,
     reward,
     onAction,
     onReturn,
@@ -52,6 +54,7 @@ vi.mock("./ArenaClient", () => ({
     combat: CombatState;
     builds: CharacterBuild[];
     sandbox?: boolean;
+    accessibleTargets?: boolean;
     reward?: StageReward | null;
     onAction: (action: CombatAction) => void;
     onReturn: () => void;
@@ -61,6 +64,7 @@ vi.mock("./ArenaClient", () => ({
     last = combat;
     lastBuilds = builds;
     lastSandbox = sandbox;
+    lastAccessibleTargets = accessibleTargets;
     return (
       <>
         <button onClick={shell.onExit}>Voltar à seleção</button>
@@ -218,6 +222,7 @@ test("A14: treino local com personagem de campanha e avulso ativa Arena Sandbox 
      { kind: "campaign-hero", campaignId: "camp_1", heroId: "hero_1" },
    ]);
    expect(lastSandbox).toBe(true);
+   expect(lastAccessibleTargets).toBe(true);
    expect(lastBuilds.map((b) => b.id)).toEqual(["sbx_pc_run1", "sbx_kael_run1"]);
  });
 

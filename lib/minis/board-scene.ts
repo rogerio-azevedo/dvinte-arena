@@ -6,7 +6,7 @@ import {softenBase} from "@/lib/minis/token-base";
 import {socket, poseArrow, arrowPoint, arrowMs, SOLAR_DRAW_MS} from "./solar-projectile";
 import * as THREE from "three";
 import { moveStepMs } from "@/lib/game/move-animation";
-import type { AttackFx } from "@/lib/game/attack-fx";
+import type { AttackFx, WhirlwindFxPayload, WhirlwindImpactFx } from "@/lib/game/attack-fx";
 import {
   attackFxPending,
   nextProneVisual,
@@ -74,12 +74,19 @@ import {
   type CameraView,
 } from "./camera-orbit";
 import {
+  WHIRLWIND_SPIN_DURATION_MS,
+  computeWhirlwindImpactSchedule,
+  createWhirlwindSlashArc,
+  whirlwindArcRadii,
+} from "./fx/whirlwind";
+import {
   KAYKIT_ARROW_URL,
   attackVisual,
   kaykitAttackClip,
   monsterMotionClips,
   resolveHeroToken,
   resolveMonsterToken,
+  resolveWhirlwindClip,
 } from "./kaykit";
 import { baseRadius, miniSpec, sizeScale } from "./manifest";
 import { buildCaravanScenery, resolveBoardScenePreset, type BoardScenePreset } from "./caravan-scenery";
@@ -174,6 +181,7 @@ export interface BoardSceneProps {
   onAnimatingChange?: (animating: boolean) => void;
   /** Chamado quando a animação de movimento muda de célula (null ao concluir/cancelar). */
   onMoveStep?: (step: { actorId: string; position: Position } | null) => void;
+  onFxImpact?: (impact: { targetId: string; damage?: number; nonlethal?: boolean }) => void;
   onFxDone?: () => void;
   onDiceSettled?: () => void;
 }
@@ -367,6 +375,7 @@ export class BoardScene {
   private moving: { id: string; path: Position[]; flightPath?: Position3D[]; index: number; started: number; stepMs: number; tag?: string } | null = null;
   private fxQueue: AttackFx[] = [];
   private fxRunning = false;
+  private fxEpoch = 0;
   private primed = false;
   private animatingFlag = false;
   private drag: { id: string; startX: number; startY: number; active: boolean } | null = null;
@@ -512,9 +521,13 @@ export class BoardScene {
 
     const wasPrimed = this.primed;
     const epochChanged = (props.resetEpoch ?? 0) !== (previous.resetEpoch ?? 0);
-    if (epochChanged && this.moving) {
-      this.moving = null;
-      this.reportMoveStep(null);
+    if (epochChanged) {
+      if (this.moving) {
+        this.moving = null;
+        this.reportMoveStep(null);
+      }
+      this.fxQueue = [];
+      this.fxEpoch += 1;
     }
     const incomingMove =
       !epochChanged &&
@@ -2568,8 +2581,10 @@ export class BoardScene {
         await this.wait(this.moving.stepMs);
         continue;
       }
+      const myEpoch = this.fxEpoch;
       const fx = this.fxQueue.shift()!;
-      await this.playFx(fx);
+      await this.playFx(fx, myEpoch);
+      if (this.disposed || this.fxEpoch !== myEpoch) break;
       this.props.onFxDone?.();
     }
     this.fxRunning = false;
@@ -2583,7 +2598,11 @@ export class BoardScene {
     this.applyFacing(mini, (Math.atan2(dx, dz) * 180) / Math.PI);
   }
 
-  private async playFx(fx: AttackFx): Promise<void> {
+  private async playFx(fx: AttackFx, fxEpoch = this.fxEpoch): Promise<void> {
+    if (fx.whirlwind) {
+      await this.playWhirlwindFx(fx, fx.whirlwind, fxEpoch);
+      return;
+    }
     const target = this.minis.get(fx.targetId);
     const actor = fx.actorId ? this.minis.get(fx.actorId) : undefined;
     if (!target) return;
@@ -2751,6 +2770,216 @@ export class BoardScene {
       await this.fall(target, isPermanentlyDead(targetCombatant));
     }
     await attackerRecovery;
+  }
+
+  private async triggerWhirlwindTargetImpact(
+    actor: Mini | undefined,
+    impact: WhirlwindImpactFx,
+    myEpoch: number,
+  ): Promise<void> {
+    if (this.disposed || this.fxEpoch !== myEpoch) return;
+    this.props.onFxImpact?.({
+      targetId: impact.targetId,
+      damage: impact.damage,
+      nonlethal: impact.nonlethal,
+    });
+    const target = this.minis.get(impact.targetId);
+    if (!target) return;
+    const targetCombatant = this.props.combat.combatants.find((c) => c.id === impact.targetId);
+    const targetPos = target.root.position.clone();
+
+    if (impact.outcome === "miss") {
+      this.floatText(targetPos, "Errou", "#c9b8a0", 0.9);
+      if (targetReactionClip(target.fallen, impact.outcome, target.prone) === "none") return;
+      if (!this.reducedMotion && target.motion?.play("Dodge_Backward")) {
+        await this.wait(Math.max(360, target.motion.duration("Dodge_Backward") * 1000));
+        if (!this.disposed && !target.fallen) this.playIdle(target);
+      } else if (!this.reducedMotion) {
+        const side = new THREE.Vector3(1, 0, 0);
+        if (actor) {
+          side
+            .subVectors(targetPos, actor.root.position)
+            .setY(0)
+            .normalize()
+            .cross(new THREE.Vector3(0, 1, 0));
+        }
+        const start = target.root.position.clone();
+        await this.tween(240, (t) => {
+          const k = Math.sin(t * Math.PI) * 0.16;
+          target.root.position.copy(start).addScaledVector(side, k);
+        });
+        target.root.position.copy(start);
+      }
+      return;
+    }
+
+    target.flash = 1;
+    const crit = impact.outcome === "crit";
+    if (crit) this.shake = 1;
+    if (impact.damage !== undefined) {
+      if (impact.drReduced && impact.damage === 0) {
+        this.floatText(targetPos, `0 (${impact.drLabel ?? "RD"})`, "#c9b8a0", 0.95);
+      } else {
+        const drSuffix = impact.drReduced ? " (RD)" : "";
+        this.floatText(
+          targetPos,
+          `${crit ? "Crítico! " : ""}-${impact.damage}${drSuffix}`,
+          crit ? "#f0c36a" : "#ff6b5a",
+          crit ? 1.3 : 1,
+        );
+      }
+    }
+
+    const reaction = targetReactionClip(target.fallen, impact.outcome, target.prone);
+    if (reaction === "none") return;
+    if (impact.killed && targetCombatant && !target.fallen) {
+      await this.fall(target, isPermanentlyDead(targetCombatant));
+      return;
+    }
+    const hitClip = !this.reducedMotion && reaction === "hit" ? this.playHit(target) : null;
+    if (hitClip) {
+      await this.wait(Math.max(320, (target.motion?.duration(hitClip) ?? 0.4) * 1000));
+      if (!this.disposed && !target.fallen) this.playIdle(target);
+    } else if (!this.reducedMotion) {
+      const start = target.root.position.clone();
+      await this.tween(crit ? 360 : 260, (t) => {
+        const k = Math.sin(t * Math.PI * 6) * (1 - t) * (crit ? 0.14 : 0.09);
+        target.root.position.set(start.x + k, start.y, start.z);
+      });
+      target.root.position.copy(start);
+    }
+  }
+
+  private async playWhirlwindFx(
+    fx: AttackFx,
+    whirlwind: WhirlwindFxPayload,
+    myEpoch: number,
+  ): Promise<void> {
+    const actor = fx.actorId ? this.minis.get(fx.actorId) : undefined;
+    if (!actor || whirlwind.impacts.length === 0) {
+      for (const impact of whirlwind.impacts) {
+        await this.triggerWhirlwindTargetImpact(actor, impact, myEpoch);
+      }
+      return;
+    }
+
+    const actorCombatant = fx.actorId
+      ? this.props.combat.combatants.find((c) => c.id === fx.actorId)
+      : undefined;
+    const actorMiniId = actorCombatant ? combatantVisualMiniId(actorCombatant) : undefined;
+    const actorPos = actor.root.position.clone();
+    const restoredFacing =
+      actorCombatant?.facing ?? (actor.figure.rotation.y * 180) / Math.PI;
+
+    const firstMini = this.minis.get(whirlwind.impacts[0]!.targetId);
+    const startYaw = firstMini
+      ? Math.atan2(
+          firstMini.root.position.x - actorPos.x,
+          firstMini.root.position.z - actorPos.z,
+        )
+      : (restoredFacing * Math.PI) / 180;
+
+    const scheduled = computeWhirlwindImpactSchedule(
+      { x: actorPos.x, z: actorPos.z },
+      startYaw,
+      whirlwind.impacts.map((impact) => {
+        const mini = this.minis.get(impact.targetId);
+        return {
+          targetId: impact.targetId,
+          impact,
+          x: mini ? mini.root.position.x : actorPos.x,
+          z: mini ? mini.root.position.z : actorPos.z,
+        };
+      }),
+    );
+
+    const reactionPromises: Promise<void>[] = [];
+    if (this.reducedMotion) {
+      for (const item of scheduled) {
+        reactionPromises.push(this.triggerWhirlwindTargetImpact(actor, item.impact, myEpoch));
+      }
+      await Promise.all(reactionPromises);
+      if (!this.disposed) {
+        actor.root.position.copy(actorPos);
+        this.applyFacing(actor, restoredFacing);
+        this.playIdle(actor);
+      }
+      return;
+    }
+
+    const weaponId =
+      fx.attackKind === "natural" && fx.attackId
+        ? fx.attackId
+        : actorCombatant
+          ? figureWeaponId(actorCombatant)
+          : undefined;
+    const spinClip = resolveWhirlwindClip(actor.motion?.clips);
+    const usesNativeSpin = Boolean(
+      spinClip &&
+        actor.motion?.play(spinClip, {
+          restart: true,
+          timeScale: spinClip === "Melee_2H_Attack_Spin" ? 2.4 : 1,
+        }),
+    );
+    const spinDurationMs =
+      usesNativeSpin && spinClip === "Melee_2H_Attack_Spinning"
+        ? Math.max(480, Math.round((actor.motion?.duration(spinClip) ?? 0.67) * 1000))
+        : WHIRLWIND_SPIN_DURATION_MS;
+
+    if (!usesNativeSpin) {
+      const meleeClip = kaykitAttackClip(actorMiniId, fx.attackKind ?? "melee", weaponId);
+      if (meleeClip && actor.motion) {
+        const clipSec = actor.motion.duration(meleeClip);
+        const timeScale =
+          clipSec > 0 ? Math.max(0.75, Math.min(2.2, (clipSec * 1000) / spinDurationMs)) : 1;
+        actor.motion.play(meleeClip, { restart: true, timeScale });
+      }
+    }
+
+    const radii = whirlwindArcRadii(whirlwind.reachFeet, actor.radius);
+    const arc = createWhirlwindSlashArc({
+      innerRadius: radii.innerRadius,
+      outerRadius: radii.outerRadius,
+      hasCrit: whirlwind.impacts.some((i) => i.outcome === "crit"),
+    });
+    const waistOffsetY = Math.max(0.45, BASE_HEIGHT + actor.elevation + actor.visualHeight * 0.52);
+    this.fxGroup.add(arc.group);
+
+    const fired = new Set<string>();
+    const fireEntry = (entry: (typeof scheduled)[number]) => {
+      if (fired.has(entry.targetId)) return;
+      fired.add(entry.targetId);
+      reactionPromises.push(this.triggerWhirlwindTargetImpact(actor, entry.impact, myEpoch));
+    };
+
+    try {
+      this.applyFacing(actor, (startYaw * 180) / Math.PI);
+      await this.tween(spinDurationMs, (t) => {
+        if (this.disposed || this.fxEpoch !== myEpoch) return;
+        const currentYaw = startYaw - Math.PI * 2 * t;
+        // Mantém o token estritamente centrado na célula (zero translação/falso movimento).
+        actor.root.position.copy(actorPos);
+        if (!usesNativeSpin) {
+          this.applyFacing(actor, (currentYaw * 180) / Math.PI);
+        }
+        arc.update(t, actorPos, currentYaw, waistOffsetY);
+        for (const entry of scheduled) {
+          if (t >= entry.triggerT) fireEntry(entry);
+        }
+      });
+      if (!this.disposed && this.fxEpoch === myEpoch) {
+        for (const entry of scheduled) fireEntry(entry);
+        await Promise.all(reactionPromises);
+      }
+    } finally {
+      this.fxGroup.remove(arc.group);
+      arc.dispose();
+      if (!this.disposed) {
+        actor.root.position.copy(actorPos);
+        this.applyFacing(actor, restoredFacing);
+        this.playIdle(actor);
+      }
+    }
   }
 
   private standUp(mini: Mini): void {

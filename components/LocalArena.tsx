@@ -903,6 +903,7 @@ export function LocalArena() {
         }
         onNextStage={stage < MAX_STAGE ? nextStage : undefined}
         onPresentingChange={setPresenting}
+        accessibleTargets
       />
     </>
   );

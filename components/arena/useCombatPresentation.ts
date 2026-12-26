@@ -89,7 +89,7 @@ export function useCombatPresentation({
   const [zone, setZone] = useState<DiceZoneRect | null>(null);
   const avoidRef = useRef<AvoidRect[]>([]);
 
-  const { view, notifySettled, consumeFx } = useDiceFeed(
+  const { view, notifySettled, consumeFx, applyFxImpact } = useDiceFeed(
     combat,
     muted,
     phone,
@@ -249,6 +249,7 @@ export function useCombatPresentation({
     holdFalls,
     notifySettled,
     consumeFx,
+    applyFxImpact,
     rememberRect,
     refreshZone,
   };

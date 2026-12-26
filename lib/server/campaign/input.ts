@@ -93,6 +93,7 @@ const action = z.strictObject({
   restraintKind: z.enum(["rope", "silk-rope", "chain", "manacles", "manacles-masterwork"]).optional(),
   useRope: z.boolean().optional(),
   sequence: z.array(sequenceStep).max(16).optional(),
+  sequenceCursor: z.int().min(0).max(16).optional(),
   edgeId: revisionToken.optional(),
   accelerated: z.boolean().optional(),
   expectedRevision: revisionToken.optional(),

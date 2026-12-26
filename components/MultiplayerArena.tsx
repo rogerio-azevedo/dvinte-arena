@@ -377,6 +377,7 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
         }
         onAction={onAction}
         onReturn={() => void leaveArena()}
+        accessibleTargets
         shell={{
           exitLabel: "Sair",
           onExit: () => void leaveArena(),

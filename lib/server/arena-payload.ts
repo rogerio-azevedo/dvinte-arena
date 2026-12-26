@@ -36,6 +36,7 @@ function projectPvpCombatForViewer(
         maxHp: 1,
         tempHp: 0,
         activeEffects: [],
+        attackSequence: undefined,
         spells: [],
         spellSlots: [],
         casterProgressions: undefined,

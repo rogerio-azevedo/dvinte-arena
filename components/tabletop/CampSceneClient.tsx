@@ -722,6 +722,7 @@ export function CampSceneClient({ returnHref = "/mesa" }: { returnHref?: string 
           onReturn={() => setCombat(null)}
           onRematch={handleStartAmbush}
           onPresentingChange={setPresenting}
+          accessibleTargets
           scenePreset="camp-night"
           shell={{
             exitLabel: "Voltar ao acampamento",

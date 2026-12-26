@@ -36,8 +36,12 @@ import {
 import { ANIMAL_COMPANION_TRICKS } from "@/lib/rules/companions";
 import { ANYSPELL_RULE_SPECS, ARCANE_LIST_LABEL_PT, isAnyspellSpellId } from "@/lib/rules/anyspell";
 import { abilityModifier } from "@/lib/rules/character";
-import type { AnyspellPreparationMeta, CombatAction, Combatant, Size } from "@/lib/rules/types";
+import type { AnyspellPreparationMeta, AttackSequenceSummary, CombatAction, Combatant, Size } from "@/lib/rules/types";
 import { BottomSheet } from "./BottomSheet";
+
+function formatSignedBonus(value: number): string {
+  return value >= 0 ? `+${value}` : `−${Math.abs(value)}`;
+}
 
 export type AttackChoice = "normal" | "full" | "rapid-shot" | "manyshot" | "whirlwind";
 
@@ -395,6 +399,8 @@ export function ActionBar({
   accessibleTargets = false,
   combatantNames,
   attackChoice = "normal",
+  attackSequence = null,
+  fullAttackBlockedReason = null,
   damageMode = "lethal",
   defensiveCast = false,
   climbLabel,
@@ -432,6 +438,8 @@ export function ActionBar({
   /** Mapa opcional id -> nome para rotular alvos de Agarrar/Itens fora dos modos de ataque/magia. */
   combatantNames?: Record<string, string>;
   attackChoice?: AttackChoice;
+  attackSequence?: AttackSequenceSummary | null;
+  fullAttackBlockedReason?: string | null;
   damageMode?: "lethal" | "nonlethal";
   defensiveCast?: boolean;
   climbLabel?: string;
@@ -612,9 +620,16 @@ export function ActionBar({
       actor.attacks.length > 0 &&
       actor.attacks.every((attack) => !canUseAttackWhileProne(actor, attack)),
   );
-  const moveBlocked = (isActorGrappled || isActorProne) && !canWalkLegal;
+  const moveBlockedByFullAttack = Boolean(
+    attackSequence?.active && attackSequence.committed && !canWalkLegal,
+  );
+  const moveBlocked = ((isActorGrappled || isActorProne) && !canWalkLegal) || moveBlockedByFullAttack;
   const attackBlockedByProne = allAttacksBlockedByProne && !canAttackLegal;
-  const attackChoices = ATTACK_CHOICES.filter((choice) => attackChoiceAvailable(legal, choice.id));
+  const rawAttackChoices = ATTACK_CHOICES.filter((choice) => attackChoiceAvailable(legal, choice.id));
+  const attackChoices =
+    attackSequence?.active && attackSequence.remainingCount <= 1
+      ? rawAttackChoices.filter((choice) => choice.id === "normal")
+      : rawAttackChoices;
   const powerNow = actor?.powerAttack ?? 0;
   const expertiseNow = actor?.combatExpertise ?? 0;
   const powerMax = actor?.bab ?? 0;
@@ -1782,7 +1797,9 @@ export function ActionBar({
       (isActorGrappled && id === "cast" && !canCastLegal) ||
       outOfSpells;
     const blockedReason =
-      isActorGrappled && id === "move" && !canWalkLegal
+      moveBlockedByFullAttack && id === "move"
+        ? "Bloqueado: ataque total comprometido (apenas Passo 1,5 m permitido neste turno)"
+        : isActorGrappled && id === "move" && !canWalkLegal
         ? "Bloqueado: agarrado (use Soltar-se antes de se mover)"
         : isActorProne && id === "move" && !canWalkLegal
           ? "Bloqueado: caído (use Levantar antes de se mover)"
@@ -1796,6 +1813,8 @@ export function ActionBar({
                   ? "Ação padrão já gasta neste turno — disponível no próximo turno"
                   : outOfSpells
                     ? "Sem magias prontas (sem preparações ou espaços disponíveis neste combate)"
+                    : id === "move" && attackSequence?.active && !attackSequence.committed && canWalkLegal
+                      ? "Ação de movimento disponível (SRD 3.5): mover agora abandona os ataques iterativos restantes (M)"
                     : id === "move"
                       ? "Movimento normal (casa por casa ou destino) · não dispara Passo de ajuste automaticamente (M)"
                       : id === "attack" && isActorProne
@@ -2396,25 +2415,117 @@ export function ActionBar({
       </div>
     ) : null;
 
-  const styleButtons =
-    mode === "attack" && attackChoices.length > 1
-      ? attackChoices.map((choice) => (
+  const attackSequenceBanner =
+    attackSequence?.active ? (
+      <div
+        role="status"
+        aria-label="Sequência de ataque total"
+        className={`flex shrink-0 items-center gap-1.5 rounded-full border border-amber-400/55 bg-[#2a170f]/95 px-3 text-xs text-amber-100 shadow-lg ${
+          phone ? "h-9" : "py-1.5"
+        }`}
+      >
+        <span className="font-semibold text-[#f0c36a]">
+          Ataques: {attackSequence.completedCount}/{attackSequence.totalCount}
+        </span>
+        <span className="text-[#e6d7be]">
+          ·{" "}
+          {attackSequence.remainingCount === 1 ? "próximo " : "próximos "}
+          {attackSequence.source === "natural-multiattack"
+            ? attackSequence.remainingSlots
+                .map((slot) => `${slot.attackName} ${formatSignedBonus(slot.totalBonus)}`)
+                .join(", ")
+            : attackSequence.remainingSlots
+                .map((slot) => formatSignedBonus(slot.totalBonus))
+                .join("/")}
+        </span>
+        {attackSequence.pausedAfterTargetDown && (
+          <span className="rounded-full bg-amber-900/75 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
+            Alvo caiu
+          </span>
+        )}
+        {mode !== "attack" && canAttackLegal && (
           <button
-            key={choice.id}
             type="button"
             disabled={disabled}
-            className={`shrink-0 rounded-full border px-3 text-xs font-medium transition-colors ${
-              phone ? "h-9" : "py-1.5"
-            } ${
-              attackChoice === choice.id
-                ? "border-[#d4a054]/70 bg-[#c45c26] text-white"
-                : "border-[#d4a054]/25 bg-[#221812]/95 text-[#e6d7be] hover:bg-[#3a2a1c]"
-            }`}
-            onClick={() => onAttackChoice?.(choice.id)}
+            onClick={() => {
+              setDrawer(null);
+              onAttackChoice?.("normal");
+              onMode("attack");
+            }}
+            className="rounded-full bg-[#c45c26] px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-[#d46b2c] disabled:opacity-45"
           >
-            {choice.label}
+            Continuar ataque total
           </button>
-        ))
+        )}
+        {mode === "attack" && !attackSequence.committed && attackSequence.canSwitchToMove && canWalkLegal && (
+          <button
+            type="button"
+            disabled={disabled}
+            title="Usar sua ação de movimento agora e encerrar os ataques extras restantes (SRD 3.5)"
+            onClick={() => {
+              setDrawer(null);
+              onMode("move");
+            }}
+            className="rounded-full border border-[#d4a054]/40 bg-[#3a2a1c] px-2 py-0.5 text-[11px] font-medium text-[#f3e6d0] hover:bg-[#4a3625] disabled:opacity-45"
+          >
+            Mover (encerra extras)
+          </button>
+        )}
+      </div>
+    ) : null;
+
+  const fullAttackBlockedChip =
+    mode === "attack" &&
+    !attackSequence?.active &&
+    fullAttackBlockedReason &&
+    canAttackLegal &&
+    activeDrawer !== "spells" ? (
+      <div
+        role="status"
+        className={`shrink-0 rounded-full border border-[#d4a054]/25 bg-[#1a120e]/90 px-3 text-[11px] text-[#cbb89f] ${
+          phone ? "flex h-9 items-center" : "py-1.5"
+        }`}
+      >
+        Ataque único · {fullAttackBlockedReason}
+      </div>
+    ) : null;
+
+  const styleButtons =
+    mode === "attack" && attackChoices.length > 1
+      ? attackChoices.map((choice) => {
+          const label = attackSequence?.active
+            ? choice.id === "normal"
+              ? `Continuar${attackSequence.nextSlot ? ` (${formatSignedBonus(attackSequence.nextSlot.totalBonus)})` : ""}`
+              : choice.id === "full"
+                ? `Total restante (×${attackSequence.remainingCount})`
+                : choice.id === "rapid-shot"
+                  ? `Tiro Rápido restante (×${attackSequence.remainingCount})`
+                  : choice.label
+            : choice.label;
+          const title = attackSequence?.active
+            ? choice.id === "normal"
+              ? "Executa apenas o próximo ataque da sequência no alvo clicado"
+              : "Automatiza somente os ataques restantes da sequência no alvo escolhido, sem repetir golpes já rolados"
+            : undefined;
+          return (
+            <button
+              key={choice.id}
+              type="button"
+              disabled={disabled}
+              title={title}
+              className={`shrink-0 rounded-full border px-3 text-xs font-medium transition-colors ${
+                phone ? "h-9" : "py-1.5"
+              } ${
+                attackChoice === choice.id
+                  ? "border-[#d4a054]/70 bg-[#c45c26] text-white"
+                  : "border-[#d4a054]/25 bg-[#221812]/95 text-[#e6d7be] hover:bg-[#3a2a1c]"
+              }`}
+              onClick={() => onAttackChoice?.(choice.id)}
+            >
+              {label}
+            </button>
+          );
+        })
       : null;
 
   const activeSpellChip =
@@ -2562,12 +2673,17 @@ export function ActionBar({
 
   if (phone) {
     const showPhoneTargets = !disabled && (mode === "attack" || mode === "cast") && targets.length > 0;
+    const showPhoneEmptyAttackTargets =
+      !disabled && mode === "attack" && targets.length === 0 && Boolean(attackSequence?.active);
     const hasContextualRow = Boolean(
       urgentItems.length > 0 ||
+        attackSequenceBanner ||
+        fullAttackBlockedChip ||
         warlockStatusBadges ||
         activeFormChip ||
         companionCommandStrip ||
         showPhoneTargets ||
+        showPhoneEmptyAttackTargets ||
         activeSpellChip ||
         damageModeToggle ||
         styleButtons ||
@@ -2602,6 +2718,8 @@ export function ActionBar({
               className="flex items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none]"
             >
               {urgentItems}
+              {attackSequenceBanner}
+              {fullAttackBlockedChip}
               {activeFormChip}
               {companionCommandStrip}
               {extraContextSlot}
@@ -2614,13 +2732,24 @@ export function ActionBar({
                     key={target.id}
                     type="button"
                     disabled={disabled}
-                    className="h-10 shrink-0 rounded-xl border border-[#e08a7a]/65 bg-[#5c1f1f] px-3.5 text-sm font-medium text-white"
+                    className="h-10 shrink-0 rounded-xl border border-[#e08a7a]/65 bg-[#5c1f1f] px-3.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-45"
                     onClick={() => onTarget?.(target.id)}
                   >
                     {mode === "cast" ? `Alvo: ${target.name}` : target.name}
                     {target.altitudeLabel ? ` · ${target.altitudeLabel}` : ""}
+                    {mode === "attack" && attackSequence?.active && attackSequence.nextSlot
+                      ? ` (${formatSignedBonus(attackSequence.nextSlot.totalBonus)})`
+                      : ""}
                   </button>
                 ))}
+              {showPhoneEmptyAttackTargets && (
+                <span
+                  role="status"
+                  className="flex h-9 shrink-0 items-center rounded-xl border border-[#d4a054]/20 bg-[#1a120e]/85 px-3 text-xs text-[#b9a48a]"
+                >
+                  Nenhum inimigo ao alcance
+                </span>
+              )}
               {styleButtons}
             </div>
           )}
@@ -2734,8 +2863,18 @@ export function ActionBar({
     (mode === "attack" || mode === "cast") &&
     targets.length > 0;
 
+  const showDesktopEmptyAttackTargets =
+    accessibleTargets &&
+    !disabled &&
+    activeDrawer !== "spells" &&
+    mode === "attack" &&
+    targets.length === 0 &&
+    Boolean(actor);
+
   const hasDesktopContextStrip = Boolean(
     urgentItems.length > 0 ||
+      attackSequenceBanner ||
+      fullAttackBlockedChip ||
       warlockStatusBadges ||
       activeFormChip ||
       companionCommandStrip ||
@@ -2743,6 +2882,7 @@ export function ActionBar({
       damageModeToggle ||
       styleButtons ||
       showDesktopTargets ||
+      showDesktopEmptyAttackTargets ||
       extraContextSlot,
   );
 
@@ -2785,6 +2925,8 @@ export function ActionBar({
       {hasDesktopContextStrip && (
         <div className="pointer-events-auto flex max-w-4xl flex-wrap items-center justify-center gap-2">
           {urgentItems}
+          {attackSequenceBanner}
+          {fullAttackBlockedChip}
           {activeFormChip}
           {companionCommandStrip}
           {extraContextSlot}
@@ -2793,19 +2935,34 @@ export function ActionBar({
           {damageModeToggle}
           {styleButtons}
           {showDesktopTargets && (
-            <div aria-label="Alvos ao alcance" className="flex flex-wrap items-center justify-center gap-1.5">
+            <div
+              aria-label="Alvos ao alcance"
+              className="flex max-h-24 max-w-full flex-wrap items-center justify-center gap-1.5 overflow-y-auto overscroll-contain px-1 py-0.5"
+            >
               {targets.map((target) => (
                 <button
                   key={target.id}
                   type="button"
                   disabled={disabled}
                   onClick={() => onTarget?.(target.id)}
-                  className="rounded-full border border-[#e08a7a]/70 bg-[#5c1f1f]/95 px-3.5 py-1.5 text-xs font-medium text-white shadow-lg hover:bg-[#7a2929]"
+                  className="rounded-full border border-[#e08a7a]/70 bg-[#5c1f1f]/95 px-3.5 py-1.5 text-xs font-medium text-white shadow-lg transition-colors hover:bg-[#7a2929] disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   {mode === "cast" ? "Alvo" : "Atacar"}: {target.name}
                   {target.altitudeLabel ? ` · ${target.altitudeLabel}` : ""}
+                  {mode === "attack" && attackSequence?.active && attackSequence.nextSlot
+                    ? ` (${formatSignedBonus(attackSequence.nextSlot.totalBonus)})`
+                    : ""}
                 </button>
               ))}
+            </div>
+          )}
+          {showDesktopEmptyAttackTargets && (
+            <div
+              aria-label="Alvos ao alcance"
+              role="status"
+              className="rounded-full border border-[#d4a054]/20 bg-[#1a120e]/85 px-3 py-1 text-xs text-[#b9a48a]"
+            >
+              Nenhum inimigo ao alcance
             </div>
           )}
         </div>

@@ -65,6 +65,15 @@ export async function POST(
   const action = (await request.json().catch(() => null)) as CombatAction | null;
   if (!action || typeof action.actorId !== "string" || typeof action.type !== "string")
     return Response.json({ error: "Ação inválida" }, { status: 400 });
+  if (
+    action.sequenceCursor !== undefined &&
+    (typeof action.sequenceCursor !== "number" ||
+      !Number.isInteger(action.sequenceCursor) ||
+      action.sequenceCursor < 0 ||
+      action.sequenceCursor > 16)
+  ) {
+    return Response.json({ error: "Cursor de sequência de ataque inválido" }, { status: 400 });
+  }
   const flightPayloadErr = validateFlightActionPayload(action);
   if (flightPayloadErr) return Response.json({ error: flightPayloadErr }, { status: 400 });
   const found = await loadArena(id);

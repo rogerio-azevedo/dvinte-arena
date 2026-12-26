@@ -31,6 +31,8 @@ export interface DiceFeedView {
   fading: boolean;
   playing: boolean;
   fx: AttackFx[];
+  /** Impactos já revelados do FX atual; estado idempotente sob reexecução React. */
+  appliedFxImpactIds: string[];
   hpShown: Record<string, number>;
   positionsShown: Record<string, Position>;
   elevationsShown: Record<string, number>;
@@ -49,6 +51,7 @@ const EMPTY: DiceFeedView = {
   fading: false,
   playing: false,
   fx: [],
+  appliedFxImpactIds: [],
   hpShown: {},
   positionsShown: {},
   elevationsShown: {},
@@ -577,12 +580,39 @@ export function useDiceFeed(
 
   useEffect(() => () => abortRef.current(), []);
 
+  const applyFxImpact = (impact: { targetId: string; damage?: number; nonlethal?: boolean }) =>
+    setView((current) => {
+      if (current.fx.length === 0) return current;
+      if (current.appliedFxImpactIds.includes(impact.targetId)) return current;
+      const appliedFxImpactIds = [...current.appliedFxImpactIds, impact.targetId];
+      if (
+        impact.damage === undefined ||
+        impact.nonlethal ||
+        current.hpShown[impact.targetId] === undefined
+      ) {
+        return { ...current, appliedFxImpactIds };
+      }
+      const hpShown = {
+        ...current.hpShown,
+        [impact.targetId]: current.hpShown[impact.targetId]! - impact.damage,
+      };
+      hpShownRef.current = hpShown;
+      return { ...current, hpShown, appliedFxImpactIds };
+    });
+
   const consumeFx = () =>
     setView((current) => {
       const fx = current.fx[0];
       const nextFx = current.fx.slice(1);
-      let hpShown = { ...hpShownRef.current };
-      if (fx?.damage !== undefined && !fx.nonlethal && hpShown[fx.targetId] !== undefined) {
+      let hpShown = { ...current.hpShown };
+      if (fx?.whirlwind) {
+        for (const impact of fx.whirlwind.impacts) {
+          if (current.appliedFxImpactIds.includes(impact.targetId)) continue;
+          if (impact.damage !== undefined && !impact.nonlethal && hpShown[impact.targetId] !== undefined) {
+            hpShown[impact.targetId] = hpShown[impact.targetId]! - impact.damage;
+          }
+        }
+      } else if (fx?.damage !== undefined && !fx.nonlethal && hpShown[fx.targetId] !== undefined) {
         hpShown[fx.targetId] = hpShown[fx.targetId]! - fx.damage;
       }
       // A cura é revelada quando o FX termina, assim como o dano. Não esperar
@@ -593,8 +623,8 @@ export function useDiceFeed(
       }
       if (!playing.current && nextFx.length === 0) hpShown = {};
       hpShownRef.current = hpShown;
-      return { ...current, fx: nextFx, hpShown };
+      return { ...current, fx: nextFx, hpShown, appliedFxImpactIds: [] };
     });
 
-  return { view, notifySettled, consumeFx };
+  return { view, notifySettled, consumeFx, applyFxImpact };
 }
