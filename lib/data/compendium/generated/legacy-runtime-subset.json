@@ -3114,6 +3114,92 @@
     }
   },
   {
+    "id": "divine-favor",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Favor Divino",
+    "nameEn": "Divine Favor",
+    "aliases": [
+      "divine favor",
+      "favor divino"
+    ],
+    "tags": [
+      "magia",
+      "evocation",
+      "circulo-1"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-d-e.md",
+      "anchor": "divine-favor",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Bônus de sorte +1 por 3 NC (mín. +1, máx. +3) em ataque e dano de arma; 1 minuto. Não aumenta dano de magia.",
+    "descriptionPt": "Favor Divino (Evocação). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 minute. Teste de resistência: Nenhum. RM: Não. Bônus de sorte +1 por 3 NC (mín. +1, máx. +3) em ataque e dano de arma; 1 minuto. Não aumenta dano de magia.",
+    "descriptionEn": "Calling upon the strength and wisdom of a deity, you gain a +1 luck bonus on attack and weapon damage rolls for every three caster levels you have (at least +1, maximum +6). The bonus doesn’t apply to spell damage.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "spell.evocation.divine-favor",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "evocation",
+    "descriptors": [],
+    "levelsByList": {
+      "cleric": 1,
+      "paladin": 1
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": false,
+      "divineFocus": true,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "personal",
+      "baseFeet": 0,
+      "textPt": "Pessoal"
+    },
+    "targeting": {
+      "kind": "self",
+      "textPt": "Você"
+    },
+    "duration": {
+      "kind": "minutes",
+      "perLevel": false,
+      "dismissible": false,
+      "textPt": "1 minute"
+    },
+    "savingThrow": {
+      "save": "none",
+      "effect": "none",
+      "textPt": "Nenhum"
+    },
+    "spellResistance": {
+      "applies": false,
+      "textPt": "Não"
+    },
+    "legacyCombat": {
+      "target": "self",
+      "rangeFeet": 0
+    }
+  },
+  {
     "id": "eagles-splendor",
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",

@@ -38,6 +38,8 @@ export type SpellEffectFamily =
       naturalArmorStep?: { startCl: number; every: number; maxBonus: number };
       abilityBonus?: Partial<Record<Ability, number>>;
       attackBonus?: number;
+      /** Bônus igual no ataque e dano de arma: +1 por N NC, mínimo/máximo explícitos. */
+      attackAndWeaponDamageStep?: {everyCl:number;minBonus:number;maxBonus:number};
       meleeAttackBonus?: number;
       meleeDamageBonus?: number;
       /** Dano corpo a corpo por melhoria que escala +1/NC até um teto (ex.: Espinhos máx. +10). */
@@ -635,6 +637,15 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
   },
 
   // === Buffs táticos SRD 3.5 e magias suplementares prioritárias ===
+  "divine-favor": {
+    kind: "buff",
+    effectId: "spell:divine-favor",
+    label: "Favor Divino",
+    fixedRounds: 10,
+    bonusType: "luck",
+    // PHB 3.5 errata 17/02/2006, p. 224: máximo +3 (SRD original +6).
+    attackAndWeaponDamageStep: {everyCl:3,minBonus:1,maxBonus:3},
+  },
   "magic-vestment": {
     kind: "buff",
     effectId: "spell:magic-vestment",

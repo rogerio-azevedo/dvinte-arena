@@ -62,3 +62,8 @@ aqui bloqueada para não recarregar a cada encontro), QA real multiusuário/DB.
 ## Publicação 26/12 — checkpoint 77333ed
 
 Vercel Production Ready às 09h27, 2.442 testes verdes. Anyspell Maior → Metamorfose → Troll das Cavernas homologado em Chrome real na Arena Local usando a cópia de teste do Ramza: veja `archive/hotfix-anyspell-polymorph-ramza.md`. Pendências do motor: resolver conjuração sob ameaça/AoO/defensiva para a rota especial de Metamorfose, e expandir habilidades extraordinárias de ataque da forma (rend, dazing blow, pounce e rake) conforme as regras. Não confundir execução de metamorfose com DMM arcana. As demais pendências existentes deste plano continuam abertas.
+
+## Checkpoint F1 — Favor Divino (26/12)
+- Favor Divino executável no motor e compêndio. Errata oficial PHB 3.5 de 17/02/2006 (p. 224) corrige o máximo de sorte para +3; a descrição inglesa do SRD pinado registra o texto original +6, mas resumo PT/motor seguem a errata. Fonte: https://dtdnd.neocities.org/books/player/Player%27s%20Handbook%20I%20%5BErrata%5D.pdf#page=3
+- Pessoal, 1 minuto, +1 sorte por 3 NC (mín. +1, máx. +3), ataque e dano de armas naturais/corpo a corpo/à distância, não dano de magia; acumulação de sorte pelo maior bônus. Integrado à Ficha Viva, pré-buff, Estender, Persistente e preparos metamágicos exatos. Sem alterar ficha real.
+- QA sintética: NC 1/6/9/13/18, dano real de arco com RNG fixo, proibição alvo aliado, persistência, duração, pool DMM e slot convencional. Adição do compêndio por entrada; manifesto e subconjunto runtime atualizados, sem regenerar conteúdo alheio.

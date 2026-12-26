@@ -864,7 +864,7 @@ function resolveEffectAffectedFields(eff: ActiveEffect): string[] {
   if (eff.attackBonus || eff.meleeAttackBonus || eff.extraAttack || eff.extraMeleeAttack || eff.slowed) {
     fields.push("Ataques");
   }
-  if (eff.meleeDamageBonus || eff.doublesWeaponCritRange) {
+  if (eff.meleeDamageBonus || eff.weaponDamageBonus || eff.doublesWeaponCritRange) {
     fields.push("Dano/Crítico");
   }
   if (eff.saveBonus || eff.fearSaveBonus || eff.refBonus || eff.slowed || eff.magicCircleAgainstEvilRadiusFeet) {
@@ -909,6 +909,7 @@ function inferEffectPolarity(eff: ActiveEffect): "positive" | "negative" | "neut
     (eff.attackBonus ?? 0) < 0 ||
     (eff.meleeAttackBonus ?? 0) < 0 ||
     (eff.meleeDamageBonus ?? 0) < 0 ||
+    (eff.weaponDamageBonus ?? 0) < 0 ||
     (eff.acBonus ?? 0) < 0 ||
     (eff.saveBonus ?? 0) < 0 ||
     (eff.fearSaveBonus ?? 0) < 0 ||
@@ -918,6 +919,7 @@ function inferEffectPolarity(eff: ActiveEffect): "positive" | "negative" | "neut
     (eff.attackBonus ?? 0) > 0 ||
     (eff.meleeAttackBonus ?? 0) > 0 ||
     (eff.meleeDamageBonus ?? 0) > 0 ||
+    (eff.weaponDamageBonus ?? 0) > 0 ||
     (eff.acBonus ?? 0) > 0 ||
     (eff.luckAcBonus ?? 0) > 0 ||
     (eff.deflectionBonus ?? 0) > 0 ||
@@ -968,6 +970,7 @@ function buildEffectDescriptionPt(eff: ActiveEffect): string {
   if (eff.acBonus) parts.push(`CA ${formatSigned(eff.acBonus)}${eff.acBonus > 0 ? " esquiva" : ""}`);
   if (eff.attackBonus) parts.push(`ataque ${formatSigned(eff.attackBonus)}`);
   if (eff.meleeAttackBonus) parts.push(`ataque corpo a corpo ${formatSigned(eff.meleeAttackBonus)}`);
+  if (eff.weaponDamageBonus) parts.push(`dano de arma ${formatSigned(eff.weaponDamageBonus)}`);
   if (eff.meleeDamageBonus) parts.push(`dano corpo a corpo ${formatSigned(eff.meleeDamageBonus)}`);
   if (eff.doublesWeaponCritRange) parts.push("dobra margem de ameaça da arma de madeira");
   if (eff.saveBonus) parts.push(`TRs ${formatSigned(eff.saveBonus)}`);
@@ -1051,7 +1054,7 @@ function iconForEffect(eff: ActiveEffect, category: EffectiveEffectCategory): st
   if (eff.armorBonus || eff.shieldBonus || eff.deflectionBonus || eff.naturalArmorBonus || eff.armorEnhancementBonus || eff.shieldEnhancementBonus) {
     return "🛡";
   }
-  if (eff.attackBonus || eff.meleeAttackBonus || eff.meleeDamageBonus || eff.doublesWeaponCritRange) {
+  if (eff.attackBonus || eff.meleeAttackBonus || eff.meleeDamageBonus || eff.weaponDamageBonus || eff.doublesWeaponCritRange) {
     return "⚔";
   }
   if (eff.speedBonus || eff.extraAttack) return "⚡";

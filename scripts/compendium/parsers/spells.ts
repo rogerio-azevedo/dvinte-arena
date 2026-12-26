@@ -33,6 +33,13 @@ interface LegacySpellMeta {
  * Nenhuma outra magia recebe selo `automated` ou `partial` sem implementação + teste no motor.
  */
 const LEGACY_ENGINE_SPELLS: Readonly<Record<string, LegacySpellMeta>> = {
+  "divine-favor": {
+    namePt: "Favor Divino",
+    summaryPt: "Bônus de sorte +1 por 3 NC (mín. +1, máx. +3) em ataque e dano de arma; 1 minuto. Não aumenta dano de magia.",
+    support: "automated",
+    effectRef: "spell.evocation.divine-favor",
+    legacyCombat: {target:"self",rangeFeet:0},
+  },
   "magic-missile": {
     namePt: "Mísseis Mágicos",
     summaryPt: "1d4+1 de dano de energia, acerto automático.",

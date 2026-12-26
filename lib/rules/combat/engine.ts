@@ -2965,7 +2965,7 @@ function resolveAttack(
       : isTacticsV2(state) && attack.strMultiplier !== undefined && strMod >= 0
         ? Math.floor(strMod * attack.strMultiplier)
         : strMod;
-  const spellMeleeDamage = !ranged ? activeEffectMeleeDamageBonus(attacker, attack) : 0;
+  const spellMeleeDamage = activeEffectMeleeDamageBonus(attacker, attack);
   for (let i = 0; i < multiplier; i++) {
     const rolled = rollDice(rng, attack.damage);
     const favoredDamage = favored ? 2 : 0;
@@ -5763,10 +5763,12 @@ function resolveSpellEffect(
           target.deityId &&
           actor.deityId === target.deityId,
       );
+      const weaponLuckStep = effect.attackAndWeaponDamageStep;
+      const steppedWeaponBonus = weaponLuckStep ? Math.min(weaponLuckStep.maxBonus, Math.max(weaponLuckStep.minBonus, Math.floor(cl / weaponLuckStep.everyCl))) : undefined;
       const effAttackBonus =
         sameDeity && effect.sameDeityAlliesBonus?.attackBonus !== undefined
           ? effect.sameDeityAlliesBonus.attackBonus
-          : effect.attackBonus;
+          : steppedWeaponBonus ?? effect.attackBonus;
       const effLuckAcBonus =
         sameDeity && effect.sameDeityAlliesBonus?.luckAcBonus !== undefined
           ? effect.sameDeityAlliesBonus.luckAcBonus
@@ -5792,6 +5794,7 @@ function resolveSpellEffect(
         ...(effect.bonusType ? { bonusType: effect.bonusType } : {}),
         ...(effect.blocksMagicMissile ? { blocksMagicMissile: true } : {}),
         ...(effAttackBonus ? { attackBonus: effAttackBonus } : {}),
+        ...(steppedWeaponBonus ? { weaponDamageBonus: steppedWeaponBonus } : {}),
         ...(effect.meleeAttackBonus ? { meleeAttackBonus: effect.meleeAttackBonus } : {}),
         ...(computedMeleeDamageBonus ? { meleeDamageBonus: computedMeleeDamageBonus } : {}),
         ...(effect.acBonus ? { acBonus: effect.acBonus } : {}),

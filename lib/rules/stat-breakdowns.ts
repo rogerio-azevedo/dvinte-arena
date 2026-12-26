@@ -1169,15 +1169,14 @@ export interface ActiveEffectDamageBreakdown {
 }
 
 /**
- * Cálculo canônico de bônus de dano corpo a corpo provenientes de `activeEffects`.
+ * Cálculo canônico de dano de armas (inclui dano de arma à distância).
  */
 export function activeEffectMeleeDamageBreakdown(
   actor: Combatant,
   attack: Pick<AttackProfile, "kind" | "enhancementBonus">,
 ): ActiveEffectDamageBreakdown {
-  if (attack.kind !== "melee" && attack.kind !== "natural") {
-    return { total: 0, contributions: [] };
-  }
+  const isMelee = attack.kind === "melee" || attack.kind === "natural";
+  if (!isMelee && attack.kind !== "ranged") return { total: 0, contributions: [] };
   const weaponEnh = attack.enhancementBonus ?? 0;
   const contributions: ModifierContribution[] = [];
   type Candidate = { label: string; value: number; sourceEffectId?: string };
@@ -1187,7 +1186,7 @@ export function activeEffectMeleeDamageBreakdown(
   let untypedAndPenalties = 0;
 
   for (const eff of actor.activeEffects ?? []) {
-    const val = eff.meleeDamageBonus;
+    const val = (isMelee ? eff.meleeDamageBonus ?? 0 : 0) + (eff.weaponDamageBonus ?? 0);
     if (!val) continue;
     const lbl = effectLabel(eff, eff.effectSpecId);
     if (val < 0) {
@@ -1454,7 +1453,7 @@ export function effectiveAttackProfileBreakdown(
     : useStrMult && attack.strMultiplier !== undefined && strMod >= 0
       ? Math.floor(strMod * attack.strMultiplier)
       : strMod;
-  const effectDmg = !ranged ? activeEffectMeleeDamageBreakdown(actor, attack) : { total: 0, contributions: [] };
+  const effectDmg = activeEffectMeleeDamageBreakdown(actor, attack);
   const powerDamage = powerAttackDamageBonus(actor, attack);
 
   const damageContributions: ModifierContribution[] = [];

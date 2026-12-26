@@ -425,6 +425,8 @@ export interface ActiveEffect {
   attackBonus?: number;
   meleeAttackBonus?: number;
   meleeDamageBonus?: number;
+  /** Dano de armas corpo a corpo/naturais e à distância, nunca dano de magia. */
+  weaponDamageBonus?: number;
   acBonus?: number;
   luckAcBonus?: number;
   deflectionBonus?: number;
