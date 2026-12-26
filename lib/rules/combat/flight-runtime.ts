@@ -488,9 +488,7 @@ export function resolveFlightFall(
     });
     hooks.checkEnd(state);
   } else {
-    if (!hasCondition(unit, "dead")) {
-      addCondition(unit, "prone");
-    }
+    // SRD 3.5: queda abaixo de 3 m (10 pés) não causa dano (0d6) e não derruba a criatura caída (prone).
     hooks.log(state, {
       type: "fall",
       actorId: unit.id,
@@ -499,7 +497,7 @@ export function resolveFlightFall(
       path: [fromPos, { ...landing.position }],
       flightPath,
       tag: "fall",
-      message: `${unit.name} cai de ${hooks.formatMeters(fromElev)} (${opts.reasonPt}) sem dano de queda, ficando caído.`,
+      message: `${unit.name} desce ao solo de ${hooks.formatMeters(fromElev)} (${opts.reasonPt}) sem sofrer dano de queda.`,
     });
   }
 }
@@ -840,8 +838,45 @@ export function checkEndOfTurnFlightStall(
   }
 
   if (!profile.canHover && actor.flight.forwardMovedThisTurnFeet < profile.minForwardFeet) {
+    const forwardMoved = actor.flight.forwardMovedThisTurnFeet;
+    const fromElev = combatantElevationFeet(state.map, actor);
+    const surfBelow = elevationAt(state.map, actor.position);
+    const heightAboveGround = Math.max(0, fromElev - surfBelow);
+    // SRD 3.5 (Moving in Three Dimensions — Minimum Forward Speed):
+    // "If a flying creature fails to maintain its minimum forward speed, it must land at the end of its movement.
+    //  If it is too high above the ground to land, it falls straight down..."
+    if (canAct(actor) && heightAboveGround <= 5) {
+      const fromPos = { ...actor.position };
+      const landing = resolveSafeLandingCell(state, actor, actor.position) ?? {
+        position: fromPos,
+        elevationFeet: surfBelow,
+      };
+      const flightPath: Position3D[] = [
+        { x: fromPos.x, y: fromPos.y, elevationFeet: fromElev },
+        { x: landing.position.x, y: landing.position.y, elevationFeet: landing.elevationFeet },
+      ];
+      actor.position = { ...landing.position };
+      actor.flight = undefined;
+      state.lastMove = {
+        actorId: actor.id,
+        path: [fromPos, { ...landing.position }],
+        flightPath,
+        tag: "fly",
+      };
+      hooks.log(state, {
+        type: "fly-descent",
+        actorId: actor.id,
+        fromElevationFeet: fromElev,
+        elevationFeet: landing.elevationFeet,
+        path: [fromPos, { ...landing.position }],
+        flightPath,
+        tag: "fly",
+        message: `${actor.name} não manteve velocidade mínima (${hooks.formatMeters(forwardMoved)}/${hooks.formatMeters(profile.minForwardFeet)}) e pousa de ${hooks.formatMeters(fromElev)} em ${hooks.formatMeters(landing.elevationFeet)}.`,
+      });
+      return;
+    }
     resolveFlightFall(state, actor, rng, hooks, {
-      reasonPt: `estol por não manter velocidade mínima (${hooks.formatMeters(actor.flight.forwardMovedThisTurnFeet)}/${hooks.formatMeters(profile.minForwardFeet)})`,
+      reasonPt: `estol por não manter velocidade mínima (${hooks.formatMeters(forwardMoved)}/${hooks.formatMeters(profile.minForwardFeet)})`,
       maxDropFeet: 150,
       allowStallRecovery: true,
     });

@@ -80,6 +80,90 @@ export function getFlightHudSummary(
   };
 }
 
+export interface FlightStallWarning {
+  missingFeet: number;
+  minForwardFeet: number;
+  elevationFeet: number;
+  relativeAltitudeFeet: number;
+  maneuverabilityLabelPt: string;
+  quickLandAction: CombatAction | null;
+}
+
+export function findQuickLandAction(
+  combat: CombatState,
+  actor: Combatant,
+): CombatAction | null {
+  const summary = getFlightHudSummary(combat, actor);
+  if (!summary || !summary.airborne || !summary.canFly || !summary.profile) {
+    return null;
+  }
+  const { surfaceElevationFeet, remainingFeet, profile } = summary;
+  const directDown = previewFlightTo(combat, actor.id, {
+    x: actor.position.x,
+    y: actor.position.y,
+    elevationFeet: surfaceElevationFeet,
+  });
+  if (directDown) {
+    return {
+      type: "fly",
+      actorId: actor.id,
+      destination: { x: actor.position.x, y: actor.position.y },
+      destinationElevationFeet: surfaceElevationFeet,
+      flightPath: directDown.flightPath,
+      flightIntent: "land",
+    };
+  }
+  const landing = resolveSafeLandingCell(combat, actor, actor.position);
+  const singleCap = Math.min(remainingFeet, profile.effectiveSpeedFeet);
+  if (landing && singleCap >= 5) {
+    const found = findFlightPath(
+      combat,
+      actor,
+      profile,
+      {
+        x: landing.position.x,
+        y: landing.position.y,
+        elevationFeet: landing.elevationFeet,
+      },
+      singleCap,
+      { maxExpansions: 500 },
+    );
+    if (found) {
+      return {
+        type: "fly",
+        actorId: actor.id,
+        destination: landing.position,
+        destinationElevationFeet: landing.elevationFeet,
+        flightPath: found.path,
+        flightIntent: "land",
+      };
+    }
+  }
+  return null;
+}
+
+export function getFlightStallWarning(
+  combat: CombatState | null,
+  actor: Combatant | null,
+): FlightStallWarning | null {
+  if (!combat || !actor) return null;
+  const summary = getFlightHudSummary(combat, actor);
+  if (!summary || !summary.airborne || !summary.profile || summary.minForwardMissingFeet <= 0) {
+    return null;
+  }
+  if (actor.flight?.mode !== "flying" || actor.flight.gmManualOverride) {
+    return null;
+  }
+  return {
+    missingFeet: summary.minForwardMissingFeet,
+    minForwardFeet: summary.profile.minForwardFeet,
+    elevationFeet: summary.currentElevationFeet,
+    relativeAltitudeFeet: summary.relativeAltitudeFeet,
+    maneuverabilityLabelPt: summary.profile.rules.labelPt,
+    quickLandAction: findQuickLandAction(combat, actor),
+  };
+}
+
 /**
  * Retorna todos os combatentes vivos empilhados na mesma coluna `(x, y)` ordenados do mais alto para o mais baixo.
  */
@@ -299,54 +383,12 @@ export function FlightControls({
       onFeedback("Sem controle de voo ativo para pousar.");
       return;
     }
-    // 1. Tenta pousar direto na vertical abaixo se legal
-    const directDown = previewFlightTo(combat, actor.id, {
-      x: actor.position.x,
-      y: actor.position.y,
-      elevationFeet: surfaceElevationFeet,
-    });
-    if (directDown) {
+    const landAction = findQuickLandAction(combat, actor);
+    if (landAction) {
       onFeedback(null);
-      onTargetElevationChange(surfaceElevationFeet);
-      onFlyAction({
-        type: "fly",
-        actorId: actor.id,
-        destination: { x: actor.position.x, y: actor.position.y },
-        destinationElevationFeet: surfaceElevationFeet,
-        flightPath: directDown.flightPath,
-        flightIntent: "land",
-      });
+      onTargetElevationChange(landAction.destinationElevationFeet ?? surfaceElevationFeet);
+      onFlyAction(landAction);
       return;
-    }
-    // 2. Procura célula de pouso segura alcançável neste turno
-    const landing = resolveSafeLandingCell(combat, actor, actor.position);
-    const singleCap = Math.min(remainingFeet, profile.effectiveSpeedFeet);
-    if (landing && singleCap >= 5) {
-      const found = findFlightPath(
-        combat,
-        actor,
-        profile,
-        {
-          x: landing.position.x,
-          y: landing.position.y,
-          elevationFeet: landing.elevationFeet,
-        },
-        singleCap,
-        { maxExpansions: 500 },
-      );
-      if (found) {
-        onFeedback(null);
-        onTargetElevationChange(landing.elevationFeet);
-        onFlyAction({
-          type: "fly",
-          actorId: actor.id,
-          destination: landing.position,
-          destinationElevationFeet: landing.elevationFeet,
-          flightPath: found.path,
-          flightIntent: "land",
-        });
-        return;
-      }
     }
     onFeedback(
       `Solo fora do alcance de pouso neste turno (altitude ${formatMeters(relativeAltitudeFeet)}, restante ${formatMeters(remainingFeet)}). Use ↓ para descer.`,

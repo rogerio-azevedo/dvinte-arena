@@ -14,6 +14,7 @@ import { ActionBar } from "./ActionBar";
 import {
   FlightControls,
   StackedColumnPicker,
+  getFlightStallWarning,
   stackedColumnCombatants,
 } from "./FlightControls";
 import { MovePreviewHud } from "./MovePreviewHud";
@@ -279,5 +280,86 @@ describe("Slice C — FlightControls, MovePreviewHud, StackedColumnPicker & Acti
     );
     expect(screen.getByRole("button", { name: /Voar/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Dragão Vermelho Jovem · \+12 m/i })).toBeTruthy();
+  });
+
+  it("warns and requests confirmation before ending turn at flight stall risk, with quick continue-flying and land actions", () => {
+    const eagleHero = makeCombatant({
+      id: "eagle-hero",
+      name: "Summit Águia",
+      team: "party",
+      position: { x: 4, y: 5 },
+      abilities: { str: 10, dex: 16, con: 14, int: 12, wis: 16, cha: 10 },
+      hp: 40,
+      bab: 4,
+      speed: 10,
+      flySpeed: 80,
+      flyManeuverability: "average",
+      attacks: [],
+      flight: {
+        schemaVersion: 1,
+        mode: "flying",
+        elevationFeet: 15,
+        headingDeg: 90,
+        sourceKind: "transformation",
+        sourceId: "form:eagle",
+        forwardMovedThisTurnFeet: 5,
+        levelFeetSinceDescent: 0,
+        straightFeetSinceTurn: 5,
+      },
+    });
+    const enemy = makeGroundWarrior({ x: 10, y: 5 });
+    enemy.team = "monsters";
+    let state = startCombat({
+      seed: 19,
+      party: [eagleHero],
+      monsters: [enemy],
+      map: structuredClone(AERIAL_ARENA_MAP),
+    });
+    state = forceTurn(state, "eagle-hero");
+
+    const actor = state.combatants.find((c) => c.id === "eagle-hero")!;
+    const warning = getFlightStallWarning(state, actor);
+    expect(warning).not.toBeNull();
+    expect(warning!.missingFeet).toBe(35);
+    expect(warning!.quickLandAction).not.toBeNull();
+
+    const onAction = vi.fn();
+    const onMode = vi.fn();
+    render(
+      <ActionBar
+        actor={actor}
+        mode="move"
+        spellId={null}
+        legal={getLegalActions(state, "eagle-hero")}
+        hint="Turno da águia"
+        disabled={false}
+        canFlyMode
+        flightStallWarning={warning}
+        onMode={onMode}
+        onSpell={vi.fn()}
+        onAction={onAction}
+      />,
+    );
+
+    // 1º clique em "⚠ Encerrar turno" NÃO encerra ainda; exibe aviso de estol com opções!
+    fireEvent.click(screen.getByRole("button", { name: /Encerrar turno/i }));
+    expect(onAction).not.toHaveBeenCalled();
+    expect(screen.getByRole("alertdialog", { name: /Aviso de estol/i })).toBeTruthy();
+
+    // Clicar em "Continuar voando" muda para modo Voar e fecha o aviso
+    fireEvent.click(screen.getByRole("button", { name: /Continuar voando/i }));
+    expect(onMode).toHaveBeenCalledWith("fly");
+    expect(screen.queryByRole("alertdialog", { name: /Aviso de estol/i })).toBeNull();
+
+    // Reabre aviso e clica em "Pousar agora" -> envia ação de pouso!
+    fireEvent.click(screen.getByRole("button", { name: /Encerrar turno/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Pousar agora/i }));
+    expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ type: "fly", flightIntent: "land" }));
+
+    // Reabre aviso e confirma "Encerrar mesmo assim" -> envia end-turn!
+    onAction.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: /Encerrar turno/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Encerrar mesmo assim/i }));
+    expect(onAction).toHaveBeenCalledWith({ type: "end-turn", actorId: "eagle-hero" });
   });
 });

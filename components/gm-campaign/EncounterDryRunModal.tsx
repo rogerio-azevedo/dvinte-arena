@@ -11,7 +11,11 @@ import { TurnBanner } from "@/components/arena/TurnBanner";
 import { useCombatPresentation } from "@/components/arena/useCombatPresentation";
 import { usePhone } from "@/components/arena/usePhone";
 import { useTacticalControls } from "@/components/arena/useTacticalControls";
-import { FlightControls, StackedColumnPicker } from "@/components/arena/FlightControls";
+import {
+  FlightControls,
+  StackedColumnPicker,
+  getFlightStallWarning,
+} from "@/components/arena/FlightControls";
 import { getRace } from "@/lib/data/srd/races";
 import {
   advanceDryRunAiUntilControlledTurn,
@@ -572,10 +576,15 @@ export function EncounterDryRunModal({
                 movePreview={tactical.movePreview}
                 canFlyMode={tactical.canFlyMode}
                 flightPreview={tactical.flightPreview}
+                flightStallWarning={
+                  projected.activeActor
+                    ? getFlightStallWarning(projected.combat, projected.activeActor)
+                    : null
+                }
                 flightSlot={
                   projected.activeActor &&
                   (tactical.flightSummary || tactical.stackedColumnEntries.length > 1) ? (
-                    <div className="flex flex-col items-center gap-1.5">
+                    <div className="flex w-full max-w-full min-w-0 flex-col items-center gap-1.5">
                       {tactical.stackedColumnEntries.length > 1 && (
                         <StackedColumnPicker
                           entries={tactical.stackedColumnEntries}
@@ -916,10 +925,15 @@ export function EncounterDryRunModal({
                               movePreview={tactical.movePreview}
                               canFlyMode={tactical.canFlyMode}
                               flightPreview={tactical.flightPreview}
+                              flightStallWarning={
+                                projected.activeActor
+                                  ? getFlightStallWarning(projected.combat, projected.activeActor)
+                                  : null
+                              }
                               flightSlot={
                                 projected.activeActor &&
                                 (tactical.flightSummary || tactical.stackedColumnEntries.length > 1) ? (
-                                  <div className="flex flex-col items-center gap-1.5">
+                                  <div className="flex w-full max-w-full min-w-0 flex-col items-center gap-1.5">
                                     {tactical.stackedColumnEntries.length > 1 && (
                                       <StackedColumnPicker
                                         entries={tactical.stackedColumnEntries}

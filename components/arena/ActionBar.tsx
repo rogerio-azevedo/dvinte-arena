@@ -11,6 +11,9 @@ import {
   type MoveSquarePreview,
 } from "@/lib/rules/combat/engine";
 import { MovePreviewHud } from "./MovePreviewHud";
+import type { FlightStallWarning } from "./FlightControls";
+import { computeFlightFallDamageDice } from "@/lib/rules/flight";
+import { formatMeters } from "@/lib/rules/combat/log-text";
 import { getCatalogItem } from "@/lib/data/srd";
 import { canPayAbilityDamageCost, combatantHasNoConScore, effectiveAbilityScoreDetailed } from "@/lib/rules/ability-damage";
 import { getVestige } from "@/lib/rules/binder";
@@ -361,6 +364,7 @@ export function ActionBar({
   flightPreview = null,
   canFlyMode = false,
   flightSlot,
+  flightStallWarning = null,
   extraContextSlot,
 }: {
   actor: Combatant | null;
@@ -395,12 +399,14 @@ export function ActionBar({
   flightPreview?: FlightSquarePreview | null;
   canFlyMode?: boolean;
   flightSlot?: ReactNode;
+  flightStallWarning?: FlightStallWarning | null;
   /** Botões contextuais opcionais (ex.: poderes de artefato da campanha). */
   extraContextSlot?: ReactNode;
 }) {
   const actorId = actor?.id;
   const actorFacing = actor?.facing ?? 0;
   const [drawerState, setDrawerState] = useState<{ actorId: string | undefined; kind: DrawerKind } | null>(null);
+  const [stallConfirmKey, setStallConfirmKey] = useState<string | null>(null);
   const [hellfireArmed, setHellfireArmed] = useState(false);
   const [selectedEssenceId, setSelectedEssenceId] = useState<string | null>(null);
   const [useSpearShape, setUseSpearShape] = useState(false);
@@ -2313,10 +2319,94 @@ export function ActionBar({
     </div>
   );
 
-  const endTurn = () => {
+  const currentStallKey =
+    actor && flightStallWarning
+      ? `${actor.id}:${flightStallWarning.missingFeet}:${flightStallWarning.elevationFeet}`
+      : null;
+  const showingStallConfirm = Boolean(currentStallKey && stallConfirmKey === currentStallKey);
+
+  const commitEndTurn = () => {
     setDrawer(null);
+    setStallConfirmKey(null);
     if (actor) onAction({ type: "end-turn", actorId: actor.id });
   };
+
+  const endTurn = () => {
+    setDrawer(null);
+    if (currentStallKey && !showingStallConfirm) {
+      setStallConfirmKey(currentStallKey);
+      return;
+    }
+    commitEndTurn();
+  };
+
+  const stallFallDice = flightStallWarning
+    ? computeFlightFallDamageDice(flightStallWarning.relativeAltitudeFeet)
+    : 0;
+  const stallConfirmBanner =
+    showingStallConfirm && flightStallWarning && !disabled ? (
+      <div
+        role="alertdialog"
+        aria-label="Aviso de estol ao encerrar turno"
+        className={`pointer-events-auto flex flex-col gap-1.5 rounded-xl border border-amber-400/65 bg-[#2a190d]/95 px-3 py-2 text-amber-100 shadow-2xl backdrop-blur-md ${
+          phone ? "mb-1.5 w-full max-w-full" : "max-w-xl"
+        }`}
+      >
+        <p className="text-xs leading-snug">
+          <strong className="text-amber-300">
+            ⚠ Sem pairar ({flightStallWarning.maneuverabilityLabelPt}):
+          </strong>{" "}
+          faltam <strong>{formatMeters(flightStallWarning.missingFeet)}</strong> para frente (mín.{" "}
+          {formatMeters(flightStallWarning.minForwardFeet)}/turno).{" "}
+          {flightStallWarning.relativeAltitudeFeet <= 5
+            ? "Encerrar agora fará você pousar no solo."
+            : stallFallDice > 0
+              ? `Encerrar agora causará estol e queda de ${formatMeters(flightStallWarning.relativeAltitudeFeet)} (${stallFallDice}d6 de dano + caído).`
+              : `Encerrar agora causará estol e descida forçada ao solo.`}
+        </p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {canFlyMode && (
+            <button
+              type="button"
+              className="rounded-lg border border-sky-400/60 bg-sky-800/85 px-2.5 py-1 text-xs font-semibold text-white hover:bg-sky-700"
+              onClick={() => {
+                setStallConfirmKey(null);
+                onMode("fly");
+              }}
+            >
+              Continuar voando
+            </button>
+          )}
+          {flightStallWarning.quickLandAction && (
+            <button
+              type="button"
+              className="rounded-lg border border-emerald-400/60 bg-emerald-800/85 px-2.5 py-1 text-xs font-semibold text-emerald-50 hover:bg-emerald-700"
+              onClick={() => {
+                const land = flightStallWarning.quickLandAction;
+                setStallConfirmKey(null);
+                if (land) onAction(land);
+              }}
+            >
+              Pousar agora
+            </button>
+          )}
+          <button
+            type="button"
+            className="rounded-lg border border-amber-400/50 bg-[#522914] px-2.5 py-1 text-xs font-semibold text-amber-100 hover:bg-[#6b361a]"
+            onClick={commitEndTurn}
+          >
+            Encerrar mesmo assim
+          </button>
+          <button
+            type="button"
+            className="ml-auto rounded-lg px-2 py-1 text-xs text-amber-200/80 hover:bg-white/10"
+            onClick={() => setStallConfirmKey(null)}
+          >
+            Cancelar
+          </button>
+        </div>
+      </div>
+    ) : null;
 
   if (phone) {
     const showPhoneTargets = !disabled && (mode === "attack" || mode === "cast") && targets.length > 0;
@@ -2340,6 +2430,7 @@ export function ActionBar({
             <MovePreviewHud preview={movePreview} flightPreview={flightPreview} phone />
           </div>
         )}
+        {stallConfirmBanner}
         {flightSlot && !disabled && (
           <div className="mb-1.5 w-full max-w-full">{flightSlot}</div>
         )}
@@ -2401,10 +2492,21 @@ export function ActionBar({
             <button
               type="button"
               disabled={disabled}
-              className="h-12 rounded-xl border border-[#c45c26] px-2 text-[13px] font-semibold text-[#f0c36a]"
+              title={
+                flightStallWarning
+                  ? `Faltam ${formatMeters(flightStallWarning.missingFeet)} para frente — encerrar agora causará ${
+                      flightStallWarning.relativeAltitudeFeet <= 5 ? "pouso forçado" : "estol e queda"
+                    }`
+                  : undefined
+              }
+              className={`h-12 rounded-xl border px-2 text-[13px] font-semibold ${
+                flightStallWarning
+                  ? "border-amber-400 bg-amber-950/70 text-amber-200"
+                  : "border-[#c45c26] text-[#f0c36a]"
+              }`}
               onClick={endTurn}
             >
-              Encerrar
+              {flightStallWarning ? "⚠ Encerrar" : "Encerrar"}
             </button>
           </div>
         </div>
@@ -2500,6 +2602,7 @@ export function ActionBar({
       {(movePreview || flightPreview) && !disabled && !desktopPopoverBody && (
         <MovePreviewHud preview={movePreview} flightPreview={flightPreview} />
       )}
+      {stallConfirmBanner}
       {flightSlot && !disabled && !desktopPopoverBody && flightSlot}
 
       {desktopPopoverBody && desktopPopoverTitle && (
@@ -2576,10 +2679,21 @@ export function ActionBar({
           <button
             type="button"
             disabled={disabled}
-            className="inline-flex h-10 items-center justify-center rounded-xl bg-[#c45c26] px-3 text-sm font-medium text-white hover:bg-[#d46b2c]"
+            title={
+              flightStallWarning
+                ? `Faltam ${formatMeters(flightStallWarning.missingFeet)} para frente — encerrar agora causará ${
+                    flightStallWarning.relativeAltitudeFeet <= 5 ? "pouso forçado" : "estol e queda"
+                  }`
+                : undefined
+            }
+            className={`inline-flex h-10 items-center justify-center rounded-xl px-3 text-sm font-medium text-white ${
+              flightStallWarning
+                ? "border border-amber-300/75 bg-amber-700 hover:bg-amber-600"
+                : "bg-[#c45c26] hover:bg-[#d46b2c]"
+            }`}
             onClick={endTurn}
           >
-            Encerrar turno
+            {flightStallWarning ? "⚠ Encerrar turno" : "Encerrar turno"}
           </button>
         )}
         {budget}

@@ -343,6 +343,37 @@ describe("Slice B — Playable aerial combat criterion (Dragon at 12 m / 40 ft)"
     expect(dragonAfter.hp).toBeLessThan(hpBeforeStall); // 4d6 de queda de 40 pés!
     expect(hasCondition(dragonAfter, "prone")).toBe(true);
 
+    // 1b. SRD 3.5 Minimum Forward Speed em baixa altitude (5 pés / 1,5 m):
+    // criatura capaz de agir que não mantém velocidade mínima a 5 pés do chão POUSA em pé (0 dano, sem ficar caída/prone).
+    const lowEagle = makeWarrior({ x: 5, y: 5 });
+    lowEagle.id = "eagle-low";
+    lowEagle.name = "Águia Baixa";
+    lowEagle.flySpeed = 80;
+    lowEagle.flyManeuverability = "average";
+    lowEagle.flight = {
+      schemaVersion: 1,
+      mode: "flying",
+      elevationFeet: 5,
+      headingDeg: 90,
+      sourceKind: "transformation",
+      sourceId: "form:eagle",
+      forwardMovedThisTurnFeet: 5,
+      levelFeetSinceDescent: 0,
+      straightFeetSinceTurn: 5,
+    };
+    const dummyTarget = makeWarrior({ x: 10, y: 5 });
+    dummyTarget.id = "dummy";
+    dummyTarget.team = "monsters";
+    let sLow = startCombat({ seed: 506, party: [lowEagle], monsters: [dummyTarget], map, rulesVersion: "checks-v3" });
+    sLow = forceTurn(sLow, "eagle-low");
+    const hpLowBefore = sLow.combatants.find((c) => c.id === "eagle-low")!.hp;
+    sLow = applyAction(sLow, { type: "end-turn", actorId: "eagle-low" });
+    const eagleAfter = sLow.combatants.find((c) => c.id === "eagle-low")!;
+    expect(isCombatantAirborne(sLow.map, eagleAfter)).toBe(false);
+    expect(eagleAfter.hp).toBe(hpLowBefore);
+    expect(hasCondition(eagleAfter, "prone")).toBe(false);
+    expect(sLow.log.some((e) => e.actorId === "eagle-low" && /pousa/i.test(e.message))).toBe(true);
+
     // 2. AoO 3D interativo (`aooMode: "prompt"`) ao decolar saindo de quadrado ameaçado por inimigo adjacente!
     const flyer = makeWizard({ x: 5, y: 5 }, { flySpeed: 60, flyManeuverability: "good" });
     const guard = makeWarrior({ x: 6, y: 5 });

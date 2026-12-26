@@ -61,6 +61,7 @@ import {
   FlightControls,
   StackedColumnPicker,
   getFlightHudSummary,
+  getFlightStallWarning,
   stackedColumnCombatants,
 } from "./arena/FlightControls";
 import { TradePanel } from "./arena/TradePanel";
@@ -1057,6 +1058,7 @@ export function ArenaClient({
       canFlyMode={canFlyMode}
       flightPreview={flightPreview}
       flightSlot={flightSlot}
+      flightStallWarning={ownTurn && actor ? getFlightStallWarning(combat, actor) : null}
       extraContextSlot={companionAutoSlot}
       onOpenClimb={
         climbGroups.length > 0
