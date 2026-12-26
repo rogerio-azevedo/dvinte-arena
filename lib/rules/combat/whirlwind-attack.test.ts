@@ -362,6 +362,29 @@ describe("Ataque Giratório (Whirlwind Attack — SRD 3.5)", () => {
     ).toBe(true);
   });
 
+  test("Giratório compartilhado não empresta Observar de aliado atrás de parede nem aceita targetId furtivo forjado", () => {
+    const gunther = makeGunther({ attacks: [{ ...LONGSWORD, attackBonus: 30 }] });
+    const observer = makeGunther({ id: "observer", position: { x: 1, y: 5 } });
+    const visible = makeEnemy("vis", "Visível", { x: 6, y: 5 });
+    const hidden = makeEnemy("hid", "Furtivo", { x: 4, y: 5 });
+    const map = { ...OPEN_MAP, walls: Array.from({ length: 12 }, (_, y) => `2,${y}`) };
+    const state = startOnGunther([gunther, observer], [visible, hidden], 42, map);
+    const vision = createInitialSessionVisionState({ enabled: true, mode: "party", ambientLight: "bright" });
+    vision.stealthedUnits = { hid: { hideTotal: 40, spottedByHeroIds: ["observer"] } };
+    const action = { type: "full-attack" as const, actorId: "gunther", targetId: "vis", attackId: "longsword", style: "whirlwind" as const };
+    const apply = (targetId: string) => resolveCombatActionWithFogBump({
+      combat: state, action: { ...action, targetId }, vision, applyOpts: { aooMode: "auto" },
+    });
+    expect(() => apply("hid")).toThrow("Ação ilegal");
+    expect(() => apply("unknown-id")).toThrow("Ação ilegal");
+    const result = apply("vis").combat;
+    expect(result.log.slice(state.log.length).some((entry) => entry.targetId === "hid")).toBe(false);
+    expect(result.combatants.find((c) => c.id === "hid")?.hp).toBe(40);
+    // Quando o próprio atacante realmente detecta, a varredura volta a alcançar ambos.
+    vision.stealthedUnits!.hid!.spottedByHeroIds!.push("gunther");
+    expect(apply("vis").combat.log.slice(state.log.length).some((entry) => entry.targetId === "hid")).toBe(true);
+  });
+
   test("Fog of War e PvP: nunca atinge inimigo oculto na escuridão nem vaza PV ou nomes escondidos", () => {
     const gunther = makeGunther({
       attacks: [{ ...LONGSWORD, attackBonus: 30 }],

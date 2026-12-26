@@ -310,8 +310,17 @@ export function applyActiveEffect(c: Combatant, effect: ActiveEffect): void {
     const prev = existing[idx]!;
     const prevRem = prev.remainingRounds ?? 0;
     const nextRem = effect.remainingRounds ?? 0;
+    const preserveExtendedDuration = Boolean(prev.metamagic) && prevRem > nextRem;
     existing[idx] = {
       ...effect,
+      ...(preserveExtendedDuration ? {
+        durationKind: prev.durationKind,
+        durationRounds: prev.durationRounds,
+        durationSeconds: prev.durationSeconds,
+        remainingSeconds: prev.remainingSeconds,
+        isPersistentSpell: prev.isPersistentSpell,
+        metamagic: prev.metamagic,
+      } : {}),
       remainingRounds:
         prev.remainingRounds === null || effect.remainingRounds === null
           ? null
@@ -344,7 +353,9 @@ export function tickActiveEffects(c: Combatant): ActiveEffect[] {
     if (nextRemaining <= 0) {
       expired.push(eff);
     } else {
-      kept.push({ ...eff, remainingRounds: nextRemaining });
+      kept.push({ ...eff, remainingRounds: nextRemaining,
+        ...(typeof eff.remainingSeconds === "number" ? {remainingSeconds: Math.max(0,eff.remainingSeconds-6)} : {}),
+      });
     }
   }
   c.activeEffects = kept;

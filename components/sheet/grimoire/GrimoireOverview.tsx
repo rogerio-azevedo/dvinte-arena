@@ -279,7 +279,7 @@ export function GrimoireOverview({
             )}
             {metamagic.hasDivineMetamagic && (
               <span
-                title="Metamagia Divina registrada na ficha; preparo/execução automática de DMM entrará na etapa dedicada de Metamagia."
+                title="DMM: opções executáveis disponíveis na barra de combate para magias divinas homologadas. Metamagia convencional: escolha a opção específica no preparo de um slot normal ajustado."
                 className="rounded-full border border-amber-700/50 bg-amber-950/30 px-2 py-0.5 text-amber-200"
               >
                 DMM

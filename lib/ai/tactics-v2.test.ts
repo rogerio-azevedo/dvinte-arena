@@ -7,7 +7,8 @@ import { makeCombatant } from "@/lib/rules/combat/factory";
 import { canAct } from "@/lib/rules/conditions";
 import { validateCombatHolds } from "@/lib/rules/combat/maneuvers";
 import type { AiDifficulty, ArenaMap, AttackProfile, Combatant } from "@/lib/rules/types";
-import { chooseMonsterAction, evaluateMonsterActions, expectedAttackDamage, playMonsterTurns, stepMonsterAction } from "./tactics";
+import { createInitialSessionVisionState } from "@/lib/rules/vision";
+import { chooseMonsterAction, evaluateMonsterActions, expectedAttackDamage, playMonsterTurns, stepMonsterAction, stepAiAction, resolveAiVisibleEnemyIds } from "./tactics";
 
 const openMap: ArenaMap = { width: 14, height: 12, walls: [] };
 
@@ -76,6 +77,106 @@ function setMonsterFirst(state: ReturnType<typeof startCombat>, monsterId: strin
 }
 
 describe("Tactical AI v2", () => {
+
+  test("petrifying gaze reflects the effective Fortitude and never consumes RNG in evaluation", () => {
+    const basilisk = makeMonster("basilisk", "basilisk", { x: 8, y: 5 });
+    const hero = makeCombatant({
+      id: "hero", name: "Herói", team: "party", position: { x: 5, y: 5 },
+      abilities: { str: 12, dex: 12, con: 10, int: 10, wis: 10, cha: 10 },
+      hp: 40, bab: 2, attacks: [lightDagger],
+    });
+    const state = setMonsterFirst(startCombat({ seed: 2, party: [hero], monsters: [basilisk], map: openMap }), basilisk.id);
+    const score = () => evaluateMonsterActions(state, { difficulty: "heroic" }).candidates.find(
+      (c) => c.action.abilityId === "basilisk-gaze" && c.action.targetId === "hero",
+    )!.score;
+    const target = state.combatants.find((c) => c.id === "hero")!;
+    target.saves.fort = 1;
+    const before = JSON.stringify(state);
+    const vulnerable = score();
+    expect(JSON.stringify(state)).toBe(before);
+    target.saves.fort = 20;
+    expect(score()).toBeLessThan(vulnerable);
+    target.construct = true;
+    expect(score()).toBe(0);
+  });
+
+
+  test("IA não varre automaticamente alvos furtivos não percebidos com o Giratório", () => {
+    const mk = (id: string, x: number, y: number, team: "party" | "monsters") => makeCombatant({
+      id, name: id, team, position: { x, y }, hp: 100, bab: 8,
+      abilities: { str: 20, dex: 14, con: 14, int: 13, wis: 10, cha: 10 },
+      attacks: [{ ...lightDagger, attackBonus: 30 }], feats: ["whirlwind-attack"],
+    });
+    const actor = mk("fighter-ai", 5, 5, "monsters");
+    const state = setMonsterFirst(startCombat({ seed: 42, party: [mk("seen", 6, 5, "party"), mk("hidden", 4, 5, "party")], monsters: [actor], map: openMap }), actor.id);
+    const vision = createInitialSessionVisionState({ enabled: true, mode: "party", ambientLight: "bright" });
+    vision.stealthedUnits = { hidden: { hideTotal: 40, spottedByHeroIds: [] } };
+    expect(resolveAiVisibleEnemyIds(state, currentActor(state), vision)).toEqual(new Set(["seen"]));
+    const next = stepAiAction(state, actor.id, { vision, singleAction: true,
+      pcPolicy: { tactic: "balanced", isActionAllowed: action => action.type === "full-attack" && action.style === "whirlwind" } });
+    expect(next.log.slice(state.log.length).some(e => e.presentationGroup?.kind === "whirlwind" && e.targetId === "seen")).toBe(true);
+    expect(next.log.slice(state.log.length).some(e => e.targetId === "hidden")).toBe(false);
+  });
+
+  test("breath planner counts only perceived enemies and accounts for Improved Evasion", () => {
+    const dragon = makeMonster("dragon", "red-dragon-young", { x: 8, y: 5 });
+    const mk = (id: string, x: number, y: number) => makeCombatant({
+      id, name: id, team: "party", position: { x, y },
+      abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
+      hp: 100, bab: 1, attacks: [lightDagger],
+    });
+    const h1 = mk("h1", 5, 5);
+    const h2 = mk("h2", 4, 4);
+    const state = setMonsterFirst(startCombat({ seed: 1, party: [h1, h2], monsters: [dragon], map: openMap }), dragon.id);
+    const score = (visibleEnemyIds: ReadonlySet<string>) =>
+      evaluateMonsterActions(state, { difficulty: "heroic", visibleEnemyIds }).candidates.find(
+        (c) => c.action.abilityId === "red-young-breath" && c.action.targetId === "h1",
+      )!.score;
+    const onlyH1 = new Set(["h1"]);
+    const before = score(onlyH1);
+    expect(score(new Set(["h1", "h2"]))).toBeGreaterThan(before);
+    const hidden = state.combatants.find((c) => c.id === "h2")!;
+    hidden.saves.ref = 50;
+    hidden.improvedEvasion = true;
+    expect(score(onlyH1)).toBe(before);
+    const visible = state.combatants.find((c) => c.id === "h1")!;
+    visible.saves.ref = 50;
+    visible.improvedEvasion = true;
+    expect(score(onlyH1)).toBeLessThan(before);
+  });
+
+
+  test("checks-v3 caster does not waste Sleep on an elf or an over-budget target", () => {
+    const caster = makeCombatant({
+      id: "caster", name: "Conjurador", team: "monsters", kind: "monster",
+      position: { x: 2, y: 5 }, abilities: { str: 8, dex: 10, con: 10, int: 16, wis: 10, cha: 10 },
+      hp: 12, bab: 1, intelligence: 16, attacks: [lightDagger],
+    });
+    caster.spells = [{ id: "sleep", remaining: 1 }];
+    caster.casterLevel = 3;
+    caster.spellSlots = [{ level: 1, remaining: 1, max: 1 }];
+    const target = makeCombatant({
+      id: "target", name: "Alvo", team: "party", position: { x: 4, y: 5 },
+      abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 8, cha: 10 },
+      hp: 12, bab: 1, attacks: [lightDagger], raceId: "elf",
+    });
+    const state = setMonsterFirst(startCombat({ seed: 1, party: [target], monsters: [caster], map: openMap }), caster.id);
+    const enemy = state.combatants.find((c) => c.id === target.id)!;
+    const select = () => evaluateMonsterActions(state, { difficulty: "heroic" });
+    const sleepCandidate = () => select().candidates.find((c) => c.action.type === "cast" && c.action.spellId === "sleep");
+    expect(sleepCandidate()?.score).toBe(0);
+    expect(select().chosen.spellId).not.toBe("sleep");
+    enemy.raceId = "human";
+    enemy.maxHp = 60;
+    expect(sleepCandidate()?.score).toBe(0);
+    enemy.maxHp = 12;
+    enemy.saves.will = 0;
+    expect(sleepCandidate()!.score).toBeGreaterThan(0);
+    const vulnerableScore = sleepCandidate()!.score;
+    enemy.saves.will = 20;
+    expect(sleepCandidate()!.score).toBeLessThan(vulnerableScore);
+  });
+
   test("expectedAttackDamage evaluates the specific attackId rather than hardcoded attacks[0]", () => {
     const otyugh = makeMonster("m-1", "otyugh", { x: 5, y: 5 });
     const tentacle = otyugh.attacks.find((a) => a.id === "tentacle-left")!;

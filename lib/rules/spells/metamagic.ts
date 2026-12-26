@@ -1,0 +1,76 @@
+import type { ActiveEffect, Combatant, CombatPreparedSpellEntry } from "../types";
+import { getSpellEffect } from "./effects";
+
+export type DurationMetamagicFeat = "extend-spell" | "persistent-spell";
+export interface DurationMetamagic {
+  featId: DurationMetamagicFeat;
+  paidWithDmm: boolean;
+}
+
+/** Curated fixed/personal ranges; unreviewed spells fail closed for Persistent Spell. */
+const PERSISTENT_RANGES = new Set([
+  "shield", "bless", "prayer", "recitation", "righteous-wrath-of-the-faithful",
+  "vigor-mass-lesser", "antimagic-field",
+]);
+
+export function metamagicCost(feat: DurationMetamagicFeat): number {
+  return feat === "persistent-spell" ? 7 : 2;
+}
+
+export function metamagicSlotAdjustment(feat: DurationMetamagicFeat): number {
+  return feat === "persistent-spell" ? 6 : 1;
+}
+
+export function validateDurationMetamagic(feats: readonly string[], spellId: string, featId: DurationMetamagicFeat): string | null {
+  if (!["extend-spell", "persistent-spell"].includes(featId) || !feats.includes(featId)) return "Talento metamágico não possuído";
+  if (featId === "persistent-spell" && !feats.includes("extend-spell")) return "Exige Estender Magia";
+  const effect = getSpellEffect(spellId);
+  if (effect?.kind !== "buff" || (!effect.fixedRounds && !effect.roundsPerCl && !effect.baseRoundsPlusPerCl)) return "A duração dessa magia não está homologada";
+  if (effect.featherFall) return "Conjuração imediata não homologada para metamagia";
+  if (featId === "persistent-spell" && !PERSISTENT_RANGES.has(spellId)) return "Magia Persistente exige alcance pessoal ou fixo";
+  return null;
+}
+
+export function validateDivineMetamagic(
+  actor: Combatant, entry: CombatPreparedSpellEntry | undefined, meta: DurationMetamagic,
+): string | null {
+  if (meta.paidWithDmm !== true || !["extend-spell", "persistent-spell"].includes(meta.featId)) return "Metamagia não suportada";
+  if (!actor.feats.includes(meta.featId) || !actor.feats.includes("divine-metamagic") ||
+      actor.divineMetamagicFeatId !== meta.featId) return "Talento de Metamagia Divina não escolhido";
+  if (meta.featId === "persistent-spell" && !actor.feats.includes("extend-spell")) return "Exige Estender Magia";
+  if (!entry || !entry.executable || entry.spent || entry.viaAnyspell || entry.preparedMetamagic) return "Exige preparo divino disponível";
+  const progression = actor.casterProgressions?.find(p => p.listId === entry.progressionId);
+  if (progression?.caster !== "divine") return "Metamagia Divina exige magia divina";
+  const eligibility = validateDurationMetamagic(actor.feats, entry.spellId, meta.featId);
+  if (eligibility) return eligibility;
+  if ((actor.turnUndeadRemaining ?? 0) < metamagicCost(meta.featId)) return "Tentativas de expulsão insuficientes";
+  return null;
+}
+
+export function metamagicDuration(
+  baseRounds: number, baseKind: ActiveEffect["durationKind"], meta?: DurationMetamagic,
+): Pick<ActiveEffect, "durationRounds" | "remainingRounds" | "durationKind" | "metamagic" | "isPersistentSpell"> {
+  if (!meta) return {durationRounds: baseRounds, remainingRounds: baseRounds, durationKind: baseKind};
+  const persistent = meta.featId === "persistent-spell";
+  const rounds = persistent ? 14400 : baseRounds * 2;
+  return {durationRounds: rounds, remainingRounds: rounds, durationKind: persistent ? "hours-24" : baseKind,
+    ...(persistent ? {isPersistentSpell: true} : {}),
+    metamagic: {...meta, ...(meta.paidWithDmm ? {turnUndeadSpent: metamagicCost(meta.featId)} : {})}};
+}
+
+/** P0 exploration casts: standard-action, established divine buffs without a
+ * healing-over-time, movement, sacrifice, AoE damage or ritual side effect.
+ * Range/recipients and the actual buff are still resolved by the combat engine. */
+const SCENE_BUFFS = new Set([
+  "bless", "prayer", "recitation", "righteous-wrath-of-the-faithful",
+  "bulls-strength", "cats-grace", "bears-endurance", "foxs-cunning", "owls-wisdom", "eagles-splendor",
+  "barkskin", "shield-of-faith", "magic-vestment", "aid", "resistance",
+]);
+
+export function validateSceneBuffEntry(actor: Combatant, entry: CombatPreparedSpellEntry | undefined): string | null {
+  if (!entry || entry.spent || !entry.executable || entry.viaAnyspell) return "Preparo de magia indisponível";
+  const progression = actor.casterProgressions?.find(p => p.listId === entry.progressionId);
+  if (progression?.caster !== "divine" || progression.casting !== "prepared") return "Pré-buff exige preparo divino";
+  if (!SCENE_BUFFS.has(entry.spellId) || getSpellEffect(entry.spellId)?.kind !== "buff") return "Magia ainda não homologada para pré-buff em exploração";
+  return null;
+}

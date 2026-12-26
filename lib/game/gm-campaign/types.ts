@@ -117,6 +117,8 @@ export interface GmCampaignSettings {
   fogOfWarDefaultMode?: FogVisionMode;
   /** Regra opcional D&D 3.5 (F3): aplica camuflagem 20% (penumbra) / 50% (escuridão) nos ataques. */
   enforceIlluminationConcealment?: boolean;
+  /** Regra de casa DVinte, apenas para novos encontros; ausente equivale a desligado. */
+  fallImpactEnabled?: boolean;
   /** Política de loja e disponibilidade de itens controlada pelo mestre (aditivo, Fase 6). */
   shopPolicy?: GmShopPolicySettings;
   /** Política de controle temporário de herói de jogador ausente (aditivo, fail-closed). */
@@ -271,6 +273,8 @@ export interface GmSessionHandoutOption {
 export interface GmExplorationClock {
   /** Minutos acumulados de exploração/preparo na sessão atual (relógio de jogo, nunca wall-clock). */
   elapsedMinutes: number;
+  /** Segundos exatos (legado: derivar dos minutos). */
+  elapsedSeconds?: number;
   lastAdvanceLabel?: string;
   updatedAt: string;
 }
@@ -665,6 +669,14 @@ export type GmAdHocCheckInput =
     };
 
 export type GmSessionCommand =
+  | {
+      type: "scene_cast_buff";
+      heroId: string;
+      targetHeroId: string;
+      preparedEntryId: string;
+      metamagic?: CombatAction["metamagic"];
+      magicVestmentTarget?: CombatAction["magicVestmentTarget"];
+    }
   | { type: "scene_move_hero"; heroId: string; position: Position }
   | { type: "scene_set_stance"; heroId: string; stance: HeroSceneStance }
   | { type: "scene_set_map"; mapRef?: GmMapRef; mapPresetId?: string }

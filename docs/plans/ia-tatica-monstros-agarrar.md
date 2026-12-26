@@ -207,3 +207,12 @@ Pin, arrastar, ajuda entre aliados, teia, veneno, paralisia, ácido, engulf, reg
 4. Usar checkpoints pequenos e conservar campanhas existentes, com badge honesto de suporte do catálogo. Implementar A/B antes de C; se queremos mostrar o tentáculo já na próxima fase, usar fixture isolado C sem alterar o combate de produção enquanto B não estiver validado.
 
 **Fora de escopo:** LLM como árbitro, substituir motor D&D, inventar poderes de todas as fichas, ajustar arte automaticamente, mudar banco de clientes, transformar modo de dificuldade em vantagem oculta, publicar ou iniciar implementação neste documento. Este plano pode ser entregue ao Neon/Codex para auditoria e execução por fases.
+
+## Checkpoint de implementação 26/12/2026 — avaliação determinística de resistências
+Base: release integrada dos quatro recursos (`76ea643`), sem alteração no motor autoritativo ou dados de jogadores. Agarrar, Arte da Fuga, imobilizar, membro ocupado, constrição e as capacidades especiais já presentes em checks-v3 foram confirmadas no código e na suíte. Esta etapa melhora as escolhas, não adiciona habilidade sem ficha.
+
+- Sopro: estima dano esperado por alvo **percebido**, considerando Fort/Ref/Vont efetivos, sucesso parcial, Evasão/Evasão Aprimorada, valor de condição e dano esperado aos aliados. Uma vítima oculta não aumenta a pontuação de uma direção; o motor permanece livre para resolver todos os alvos reais na área.
+- Olhar do basilisco: usa tipo de resistência/CD e imunidades estruturadas da própria habilidade, incluindo modificadores ativos, sem usar mera Fortitude base.
+- Sono: evita alvos imunes no checks-v3, vítimas acima do orçamento implementado pelo motor, e considera Vontade efetiva e bônus de foco em escola. A estimativa é conservadora por alvo; planejamento exato de orçamento coletivo/área e DV reais de criaturas fica como continuação (o resolver atual usa aproximação por PV máximo).
+- A pontuação não roda dados nem altera snapshot. Ações seguem getLegalActions e filtros de percepção/lease existentes.
+- Próximas fatias: aplicar avaliação esperada aos demais feitiços, revisar custo/condições de cada habilidade e desenvolver cenários de múltiplos oponentes, imunidades e economia de turno. Não declarar testes de navegador/mesa real concluídos só pela suíte.

@@ -686,6 +686,12 @@ function PreparedGroupRow({
             >
               {SUPPORT_LEVEL_PT[group.support]?.label ?? group.support}
             </span>
+            {(["persistent-spell", "extend-spell"] as const).map(feat => {
+              const count = group.occurrences.filter(occ => occ.metamagic?.kind === feat).length;
+              return count > 0 ? <span key={feat} className="rounded border border-amber-700/70 px-1.5 text-[9px] text-amber-200">
+                {count} × {feat === "persistent-spell" ? "Persistente (24h)" : "Estendida (×2)"}
+              </span> : null;
+            })}
             {combatMode && group.availableCount !== null && (
               <span
                 className={`rounded-full border px-1.5 py-0 text-[9px] font-semibold ${
@@ -782,6 +788,7 @@ function PreparedGroupRow({
             >
               <span>
                 Espaço #{idx + 1} · {occ.namePt}
+                {occ.metamagic ? ` · ${occ.metamagic.labelPt} (${occ.metamagic.projectedDurationPt})` : ""}
                 {occ.upcastSlot ? ` (${occ.nativeCircle}º → ${occ.slotCircle}º)` : ""}
                 {occ.spent !== null ? (occ.spent ? " · Gasta" : " · Pronta") : ""}
               </span>

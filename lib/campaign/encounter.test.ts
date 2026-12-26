@@ -2,6 +2,8 @@ import { describe, expect, test } from "vitest";
 import { stepMonsterAction } from "@/lib/ai/tactics";
 import { generateCharacter } from "@/lib/game/generate-character";
 import { applyAction, currentActor, getLegalActions } from "@/lib/rules/combat/engine";
+import { applyGrimoireCommand } from "@/lib/server/grimoire";
+import type {CharacterBuild} from "@/lib/rules/types";
 import { canAct } from "@/lib/rules/conditions";
 import {
   buildCampaignChapterCombat,
@@ -123,4 +125,23 @@ describe("Campaign Chapter 1 encounter builder", () => {
     expect(combat.log.length).toBeGreaterThan(0);
     expect(combat.combatants.filter((c) => c.team === "monsters").every((m) => m.miniId === "wolf")).toBe(true);
   });
+});
+
+test("História não reabre Metamagia Divina nem preparo convencional a cada encontro",()=>{
+  const cleric:CharacterBuild={
+    id:"story-qa",ownerId:"qa",name:"Clérigo QA",raceId:"human",classId:"cleric", level:13,
+    alignment:"NB",deityId:"pelor",domains:["domain:sun"],baseScores:{str:14,dex:12,con:14,int:10,wis:18,cha:18},
+    levelScores:{wis:3},skillRanks:{concentration:16},weaponId:"mace",armorId:null,shieldId:null,xp:78000,
+    feats:["extend-spell","persistent-spell","divine-metamagic","extra-turning"],divineMetamagicFeatId:"persistent-spell",
+    spells:["bless"],grimoire:{preparedSpells:{"1":["bless"]},revision:1},
+  };
+  const prepared=applyGrimoireCommand(cleric,{action:"prepare",spellId:"bless",slotCircle:7,metamagicFeatId:"persistent-spell"});
+  if(!prepared.ok) throw new Error(prepared.error);
+  const result=buildCampaignChapterCombat({chapter:getCampaignChapter(FIRST_CHAPTER_ID)!,party:[prepared.build],attempt:1});
+  const hero=result.combat.combatants.find(c=>c.id===cleric.id)!;
+  expect(hero.divineMetamagicFeatId).toBeUndefined();
+  expect(hero.turnUndeadRemaining).toBeUndefined();
+  expect(hero.preparedEntries?.find(e=>e.preparedMetamagic)).toMatchObject({executable:false});
+  expect(hero.preparedEntries?.find(e=>e.circle===1)).toMatchObject({executable:true,spent:false});
+  expect(hero.spells.find(s=>s.id==="bless")?.remaining).toBe(1);
 });

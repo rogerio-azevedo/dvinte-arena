@@ -26,6 +26,7 @@ export type GrimoireCommandInput =
       domainSlot?: boolean;
       slotKind?: GrimoireSlotKindInput;
       quantity?: number;
+      metamagicFeatId?: import("@/lib/rules/spells/metamagic").DurationMetamagicFeat;
       expectedRevision?: number;
     }
   | {

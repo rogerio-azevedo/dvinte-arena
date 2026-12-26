@@ -614,12 +614,11 @@ export function effectiveSaveBreakdownDetailed(
   }
 
   // Sentir Armadilhas (PHB 3.5 p.41/p.25: Ladino ou Bárbaro a partir do 3º nível, +1 a cada 3 níveis)
-  if (
-    save === "ref" &&
-    (target.classId === "rogue" || target.classId === "barbarian") &&
-    target.level >= 3
-  ) {
-    const trapSense = Math.floor(target.level / 3);
+  if (save === "ref") {
+    // Novas fichas carregam a soma das progressões reais (Ladino e Bárbaro).
+    // Snapshots legados sem este campo retêm o cálculo anterior para compatibilidade.
+    const trapSense = target.trapSenseBonus ??
+      ((target.classId === "rogue" || target.classId === "barbarian") ? Math.floor(target.level / 3) : 0);
     if (trapSense > 0) {
       if (ctx.source === "trap") {
         modifiers.push({ label: "Sentir Armadilhas", value: trapSense });
@@ -655,6 +654,28 @@ export function effectiveSaveBreakdown(
 ): { total: number; modifiers: RollModifier[] } {
   const detailed = effectiveSaveBreakdownDetailed(target, save, ctx);
   return { total: detailed.total, modifiers: detailed.modifiers };
+}
+
+/** Exact chance of failing the same saving throw without consuming combat RNG.
+ * Used by deterministic AI only after its perception filter has selected a target.
+ */
+export function estimateSavingThrowFailureProbability(
+  target: Combatant,
+  save: SaveType,
+  dc: number,
+  ctx: SaveContext = {},
+  opts: { naturalAuto?: boolean; dynamic?: boolean } = {},
+): number {
+  if (opts.dynamic !== false && immunityReasonForSave(target, ctx)) return 0;
+  const bonus = opts.dynamic === false ? target.saves[save] : effectiveSaveBreakdown(target, save, ctx).total;
+  let failures = 0;
+  for (let roll = 1; roll <= 20; roll++) {
+    const passed = opts.naturalAuto !== false
+      ? roll !== 1 && (roll === 20 || roll + bonus >= dc)
+      : roll + bonus >= dc;
+    if (!passed) failures++;
+  }
+  return failures / 20;
 }
 
 export function resolveSavingThrow(

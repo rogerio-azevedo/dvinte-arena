@@ -4,7 +4,8 @@ import { tokenStatus } from "@/lib/data/srd/catalog";
 import { druidWildShapeLimits } from "@/lib/game/multiclass";
 import { abilityModifier } from "./character";
 import { hasCondition, heal, syncVitalConditions } from "./conditions";
-import { footprintCells, footprintSupported } from "./terrain";
+import { combatantElevationFeet, footprintCells, footprintSupported, isCombatantAirborne } from "./terrain";
+import { canOccupySpace3D } from "./flight";
 import { applyMorphicWeaponOverlay, morphicBodyHpBonusForActor } from "./warshaper";
 import type {
   Ability,
@@ -536,6 +537,14 @@ export function findValidTransformationAnchor(
   targetSize: Size,
   preferredAnchor?: Position,
 ): Position | null {
+  // Optional falling impact uses the actual 3D envelope without a
+  // lateral reposition to manufacture a target.
+  if (state.fallImpactEnabled === true && isCombatantAirborne(state.map, actor)) {
+    const current = actor.position;
+    const volume = canOccupySpace3D(state, { id: actor.id, size: targetSize }, current,
+      combatantElevationFeet(state.map, actor));
+    return volume.ok ? { ...current } : null;
+  }
   const walls = new Set(state.map.walls);
   const occupiedByOthers = new Set<string>();
   for (const other of state.combatants) {

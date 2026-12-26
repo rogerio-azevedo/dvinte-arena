@@ -1,5 +1,6 @@
 "use client";
 
+import { metamagicCost, validateDivineMetamagic, type DurationMetamagic } from "@/lib/rules/spells/metamagic";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatSpeed } from "@/lib/game/labels";
 import {
@@ -12,7 +13,8 @@ import {
 } from "@/lib/rules/combat/engine";
 import { MovePreviewHud } from "./MovePreviewHud";
 import type { FlightStallWarning } from "./FlightControls";
-import { computeFlightFallDamageDice } from "@/lib/rules/flight";
+import { computeFlightFallDamageDice, combatantRelativeAltitudeFeet, hasFeatherFallActive } from "@/lib/rules/flight";
+import { fallImpactDice } from "@/lib/rules/combat/fall-impact";
 import { formatMeters } from "@/lib/rules/combat/log-text";
 import { getCatalogItem } from "@/lib/data/srd";
 import { canPayAbilityDamageCost, combatantHasNoConScore, effectiveAbilityScoreDetailed } from "@/lib/rules/ability-damage";
@@ -36,7 +38,7 @@ import {
 import { ANIMAL_COMPANION_TRICKS } from "@/lib/rules/companions";
 import { ANYSPELL_RULE_SPECS, ARCANE_LIST_LABEL_PT, isAnyspellSpellId } from "@/lib/rules/anyspell";
 import { abilityModifier } from "@/lib/rules/character";
-import type { AnyspellPreparationMeta, AttackSequenceSummary, CombatAction, Combatant, Size } from "@/lib/rules/types";
+import type { AnyspellPreparationMeta, AttackSequenceSummary, ArenaMap, CombatAction, Combatant, Size } from "@/lib/rules/types";
 import { BottomSheet } from "./BottomSheet";
 
 function formatSignedBonus(value: number): string {
@@ -120,7 +122,7 @@ export function readySpells(actor: Combatant | null): ReadySpellEntry[] {
   const preparedEntries = actor.preparedEntries ?? [];
   const anyspellEntries =
     actor.spellcasting !== "spontaneous"
-      ? preparedEntries.filter((e) => Boolean(e.viaAnyspell) && e.executable && !e.spent)
+      ? preparedEntries.filter((e) => Boolean(e.viaAnyspell || e.preparedMetamagic) && e.executable && !e.spent)
       : [];
   const anyspellCountById = new Map<string, number>();
   const entries: ReadySpellEntry[] = [];
@@ -138,8 +140,8 @@ export function readySpells(actor: Combatant | null): ReadySpellEntry[] {
       entryKey: entry.entryId,
       preparedEntryId: entry.entryId,
       viaAnyspell: entry.viaAnyspell,
-      name: def.name,
-      level: entry.viaAnyspell!.arcaneCircle,
+      name: entry.preparedMetamagic ? `${def.name} (${entry.preparedMetamagic.featId === "persistent-spell" ? "Persistente" : "Estendida"})` : def.name,
+      level: entry.viaAnyspell?.arcaneCircle ?? entry.circle,
       target: def.target,
       remaining: 1,
       spontaneous: false,
@@ -418,6 +420,7 @@ export function ActionBar({
   flightPreview = null,
   canFlyMode = false,
   flightSlot,
+  fallImpactMap,
   flightStallWarning = null,
   extraContextSlot,
 }: {
@@ -457,6 +460,8 @@ export function ActionBar({
   flightPreview?: FlightSquarePreview | null;
   canFlyMode?: boolean;
   flightSlot?: ReactNode;
+  /** Map only when the optional fall impact rule is enabled authoritative-side. */
+  fallImpactMap?: ArenaMap;
   flightStallWarning?: FlightStallWarning | null;
   /** Botões contextuais opcionais (ex.: poderes de artefato da campanha). */
   extraContextSlot?: ReactNode;
@@ -465,6 +470,7 @@ export function ActionBar({
   const actorFacing = actor?.facing ?? 0;
   const [drawerState, setDrawerState] = useState<{ actorId: string | undefined; kind: DrawerKind } | null>(null);
   const [stallConfirmKey, setStallConfirmKey] = useState<string | null>(null);
+  const [transformSearch, setTransformSearch] = useState("");
   const [hellfireArmed, setHellfireArmed] = useState(false);
   const [selectedEssenceId, setSelectedEssenceId] = useState<string | null>(null);
   const [useSpearShape, setUseSpearShape] = useState(false);
@@ -594,7 +600,7 @@ export function ActionBar({
   const polymorphActions = transformActions.filter((action) => action.transformationSource === "polymorph");
   const transformForms =
     actor && (wildShapeActions.length > 0 || (actor.druidLevel ?? 0) >= 5)
-      ? listEligibleTransformationForms(actor, "wild-shape", { limit: 24 })
+      ? listEligibleTransformationForms(actor, "wild-shape", { search: transformSearch })
       : [];
   const transformableFormIds = new Set(wildShapeActions.map((a) => a.formId).filter(Boolean));
   const polymorphFormsByLevel = new Map<number, ReturnType<typeof listEligibleTransformationForms>>();
@@ -1738,6 +1744,41 @@ export function ActionBar({
           })}
         </div>
       )}
+      {actor?.feats.includes("divine-metamagic") &&
+        (actor.divineMetamagicFeatId === "persistent-spell" || actor.divineMetamagicFeatId === "extend-spell") && (
+        <div className="space-y-2 border-t border-[#3a2a1c] pt-2">
+          <p className="text-xs font-semibold text-amber-300">
+            Metamagia Divina · {actor.turnUndeadRemaining ?? 0}/{actor.turnUndeadMax ?? 0} expulsões
+          </p>
+          {(actor.preparedEntries ?? []).filter(entry => !entry.spent && !entry.viaAnyspell).map(entry => {
+            const meta: DurationMetamagic = {featId: actor.divineMetamagicFeatId as DurationMetamagic["featId"], paidWithDmm: true};
+            const reason = validateDivineMetamagic(actor, entry, meta);
+            const spell = filteredSpells.find(s => s.id === entry.spellId);
+            if (!spell) return null;
+            const casts = legal.filter(act => act.type === "cast" && act.spellId === entry.spellId &&
+              (!act.preparedEntryId || act.preparedEntryId === entry.entryId) &&
+              Boolean(act.defensive) === defensiveCast);
+            return <div key={entry.entryId} className="rounded-xl bg-[#2a1f16] p-2 text-xs text-[#e6d7be]">
+              <p>{spell.name} · {meta.featId === "persistent-spell" ? "Persistir (24h)" : "Estender (×2)"}
+                {" · "}{metamagicCost(meta.featId)} expulsões</p>
+              {reason ? <p className="text-[#b9a48a]">{reason}</p> : casts.length === 0
+                ? <p className="text-[#b9a48a]">Sem alvo legal neste turno</p>
+                : <div className="mt-1 flex flex-wrap gap-1">
+                  {casts.map(act => {
+                    const label = act.targetId === actor.id ? actor.name : combatantNames?.[act.targetId ?? ""] ??
+                      targets.find(target => target.id === act.targetId)?.name;
+                    if (!label) return null;
+                    return <button key={act.targetId} disabled={disabled} type="button"
+                      className="rounded-lg border border-amber-500/40 px-2 py-2 text-amber-100"
+                      onClick={() => {onAction({...act, preparedEntryId: entry.entryId, metamagic: meta}); setDrawer(null);}}>
+                      {label}
+                    </button>;
+                  })}
+                </div>}
+            </div>;
+          })}
+        </div>
+      )}
       {manualAnyspellEntries.length > 0 && (
         <div className="space-y-1.5 border-t border-[#3a2a1c] pt-2">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-300">
@@ -2187,6 +2228,11 @@ export function ActionBar({
         </div>
       )}
 
+      {(actor.druidLevel ?? 0) >= 5 && (
+        <input type="search" aria-label="Buscar forma selvagem" placeholder="Buscar forma selvagem…"
+          value={transformSearch} onChange={(event) => setTransformSearch(event.target.value)}
+          className="w-full rounded-lg border border-[#d4a054]/25 bg-[#231912] px-3 py-2 text-sm text-[#f3e6d0]" />
+      )}
       {transformForms.length > 0 ? (
         <div className="space-y-1.5">
           {transformForms.map((form) => {
@@ -2195,6 +2241,9 @@ export function ActionBar({
               !isCurrent &&
               !disabled &&
               (transformableFormIds.has(form.id) || wildShapeActions.length > 0);
+            const impactAltitude = fallImpactMap && !form.flySpeed && !hasFeatherFallActive(actor)
+              ? combatantRelativeAltitudeFeet(fallImpactMap, actor) : 0;
+            const impactDice = fallImpactDice(impactAltitude, form.size);
             const atkSummary = form.attacks
               .map((a) => `${a.name} (${a.damage})`)
               .slice(0, 3)
@@ -2230,6 +2279,11 @@ export function ActionBar({
                     {SIZE_LABEL_PT[form.size] ?? form.size} · {form.hd} DV
                   </span>
                 </div>
+                {impactDice > 0 && (
+                  <span className="text-[11px] text-amber-200">
+                    Se perder voo: queda de {formatMeters(impactAltitude)} · {computeFlightFallDamageDice(impactAltitude)}d6 próprio · até {impactDice}d6 impacto no solo (aliados incluídos, Reflexos).
+                  </span>
+                )}
                 <div className="flex items-center justify-between gap-2 text-[11px] text-[#b9a48a]">
                   <span className="truncate">{atkSummary || "Ataques naturais"}</span>
                   {form.visualAssetStatus === "fallback" && (
@@ -2243,9 +2297,9 @@ export function ActionBar({
           })}
         </div>
       ) : (
-        !activeForm && (
+        (transformSearch.trim() || !activeForm) && (
           <p className="px-1 text-xs text-[#b9a48a]">
-            Nenhuma forma elegível disponível neste turno.
+            {transformSearch.trim() ? "Nenhuma forma elegível encontrada." : "Nenhuma forma elegível disponível neste turno."}
           </p>
         )
       )}

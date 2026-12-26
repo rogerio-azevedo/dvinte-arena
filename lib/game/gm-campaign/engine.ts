@@ -18,6 +18,7 @@ import {
 } from "@/lib/rules/conditions";
 import {
   hasSurvivingTempHpEffect,
+  LONG_REST_SECONDS,
   sanitizePersistedActiveEffects,
   tickActiveEffectsGameTime,
 } from "@/lib/rules/effect-duration";
@@ -67,6 +68,7 @@ import {
   createInitialSessionVisionState,
   decodeExploredBitset,
   encodeExploredBitset,
+  evaluateSpotVsHide,
   getVisionOpaqueWalls,
   isPositionVisibleInProjection,
   mergeVisionGrids,
@@ -177,6 +179,7 @@ export function extractHeroVitals(
 
   const dailyClassResources: NonNullable<HeroVitals["dailyClassResources"]> = {
     ...(previousVitals?.dailyClassResources ?? {}),
+    ...(combatant.turnUndeadSpent !== undefined ? {turnUndeadSpent: Math.max(0, Math.floor(combatant.turnUndeadSpent))} : {}),
     rageRemaining: Math.max(0, Math.floor(combatant.rageRemaining ?? 0)),
     smiteRemaining: Math.max(0, Math.floor(combatant.smiteRemaining ?? 0)),
     layOnHands: Math.max(0, Math.floor(combatant.layOnHands ?? 0)),
@@ -275,6 +278,14 @@ export function advanceHeroVitalsGameTime(
   } else if (tickedEffects.removedConditions.length > 0) {
     const removedSet = new Set(tickedEffects.removedConditions);
     nextVitals.conditions = nextVitals.conditions.filter((c) => !removedSet.has(c));
+  }
+
+  // Uma noite completa recupera fadiga comum. Não remove cegueira,
+  // paralisia, petrificação ou outras condições sem uma duração/regra comprovada.
+  // Um efeito ainda válido que impõe fadiga prevalece sobre o descanso.
+  if (isLongRest && deltaSec >= LONG_REST_SECONDS &&
+      !tickedEffects.next.some((effect) => effect.conditions?.includes("fatigued"))) {
+    nextVitals.conditions = nextVitals.conditions.filter(condition => condition !== "fatigued");
   }
 
   if ((nextVitals.tempHp ?? 0) > 0) {
@@ -481,6 +492,10 @@ export function applyHeroVitalsToCombatant(combatant: Combatant, vitals?: HeroVi
     }
   }
   if (vitals.dailyClassResources) {
+    if (combatant.turnUndeadMax !== undefined) {
+      combatant.turnUndeadSpent = Math.max(0, Math.floor(vitals.dailyClassResources.turnUndeadSpent ?? 0));
+      combatant.turnUndeadRemaining = Math.max(0, combatant.turnUndeadMax - combatant.turnUndeadSpent);
+    }
     if (typeof vitals.dailyClassResources.rageRemaining === "number") {
       combatant.rageRemaining = Math.min(
         combatant.rageRemaining,
@@ -1014,6 +1029,7 @@ export function startEncounterFromRevision(input: {
     rulesVersion: "checks-v3",
     aiDifficulty: revision.draft.aiDifficulty,
     endPolicy: "manual-gm",
+    fallImpactEnabled: input.settings?.fallImpactEnabled === true,
   });
 
   for (const warning of companionBuilt.warnings) {
@@ -1825,6 +1841,7 @@ export function resolveCombatActionWithFogBump(input: {
   combat: CombatState;
   action: CombatAction;
   vision?: SessionVisionState;
+  partyBuilds?: readonly CharacterBuild[];
   applyOpts: ApplyActionOptions;
 }): {
   combat: CombatState;
@@ -1857,37 +1874,47 @@ export function resolveCombatActionWithFogBump(input: {
         if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
       }
       const spellLights = collectSpellLightSources(combat.combatants);
-      const proj = buildViewerVisionProjection({
-        map: combat.map,
-        vision,
-        observers,
-        actorPositions,
-        actorElevations,
-        actorFacings,
-        extraLightSources: spellLights,
-        exploredKey: vision.mode === "individual" ? actor.id : "party",
-      });
+      const observerVision = new Map(observers.map((observer) => [
+        observer.id,
+        buildViewerVisionProjection({
+          map: combat.map,
+          vision,
+          observers: [observer],
+          actorPositions,
+          actorElevations,
+          actorFacings,
+          extraLightSources: spellLights,
+          exploredKey: observer.id,
+        }),
+      ]));
+      const spotBonusByHero = new Map((input.partyBuilds ?? []).map((build) => [
+        build.id,
+        summarizeBuild(build).skills.find((skill) => skill.id === "spot")?.total ?? 0,
+      ]));
       const prevDetectable = applyOpts.isTargetDetectable;
-      const whirlwindOpts: ApplyActionOptions = {
-        ...applyOpts,
-        isTargetDetectable: (attacker, target, state) => {
-          if (prevDetectable && !prevDetectable(attacker, target, state)) return false;
-          if (!isPositionVisibleInProjection(proj, target.position, target.size)) return false;
-          const stealth = vision.stealthedUnits?.[target.id];
-          if (stealth && target.id !== action.targetId) {
-            const spottedBy = new Set(stealth.spottedByHeroIds ?? []);
-            const detected = observers.some(
-              (obs) =>
-                !obs.profile.blinded &&
-                (spottedBy.has(obs.id) ||
-                  (obs.profile.blindsightFeet > 0 &&
-                    distanceFeet(obs.position, target.position) <= obs.profile.blindsightFeet)),
-            );
-            if (!detected) return false;
-          }
-          return true;
-        },
+      const isTargetDetectable: NonNullable<ApplyActionOptions["isTargetDetectable"]> = (attacker, target, state) => {
+        if (prevDetectable && !prevDetectable(attacker, target, state)) return false;
+        const stealth = vision.stealthedUnits?.[target.id];
+        return observers.some((obs) => {
+          if (!isPositionVisibleInProjection(observerVision.get(obs.id)!, target.position, target.size)) return false;
+          if (!stealth || vision.mode === "off") return true;
+          const dist = distanceFeet(obs.position, target.position);
+          if (obs.profile.blindsightFeet > 0 && dist <= obs.profile.blindsightFeet) return true;
+          if (obs.profile.blinded) return false;
+          if (stealth.spottedByHeroIds?.includes(obs.id)) return true;
+          return evaluateSpotVsHide({
+            observerSpotBonus: spotBonusByHero.get(obs.id) ?? 0,
+            targetHideTotal: stealth.hideTotal,
+            distanceFeet: dist,
+          }).spotted;
+        });
       };
+      // targetId vem do cliente: jamais é prova de que uma criatura furtiva foi vista.
+      const declaredTarget = combat.combatants.find((c) => c.id === action.targetId);
+      if (!declaredTarget || !isTargetDetectable(actor, declaredTarget, combat)) {
+        throw new Error("Ação ilegal para o estado atual ou bloqueada pelas regras de visão/terreno.");
+      }
+      const whirlwindOpts: ApplyActionOptions = { ...applyOpts, isTargetDetectable };
       return { combat: applyAction(combat, action, whirlwindOpts), bumped: false };
     }
   }

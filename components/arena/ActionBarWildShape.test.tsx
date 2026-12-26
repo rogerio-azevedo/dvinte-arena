@@ -84,4 +84,31 @@ describe("Forma Selvagem na barra da arena", () => {
     fireEvent.click(screen.getByRole("button", { name: "Voltar à forma natural" }));
     expect(figureLoadoutKey(current())).toBe(original);
   });
+  test.each([false, true])("prévia Orca e resolução do fogo amigo após clique (mobile=%s)", (phone) => {
+    const unit = (id: string, x: number, y: number, team: "party" | "monsters", druid = false) => makeCombatant({
+      id, name: id, team, position: { x, y }, hp: 100,
+      abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, bab: 3, attacks: [],
+      ...(druid ? { level: 20, druidLevel: 20, wildShapeUsesMax: 6, wildShapeUsesRemaining: 6 } : {}),
+    });
+    let state = startCombat({ seed: 123, party: [unit("druid", 1, 1, "party", true), unit("Gunther", 6, 5, "party")],
+      monsters: [unit("enemy", 5, 6, "monsters"), unit("reserve", 12, 12, "monsters")],
+      map: { width: 20, height: 18, walls: [], ceilingFeet: 120 }, rulesVersion: "checks-v3", endPolicy: "manual-gm", fallImpactEnabled: true });
+    state.turnIndex = state.initiative.findIndex(e => e.id === "druid");
+    state = applyAction(state, { type: "transform", actorId: "druid", formId: "dire-bat", transformationSource: "wild-shape" });
+    const actor = state.combatants.find(c => c.id === "druid")!;
+    actor.position = { x: 5, y: 5 };
+    actor.flight = { schemaVersion: 1, mode: "flying", elevationFeet: 20, headingDeg: 0, forwardMovedThisTurnFeet: 0, levelFeetSinceDescent: 0, straightFeetSinceTurn: 0, sourceKind: "natural", sourceId: "form" };
+    actor.usedStandard = false; actor.usedFullRound = false; actor.usedMove = false; actor.movedFeet = 0;
+    render(<ActionBar actor={actor} mode="attack" spellId={null} legal={getLegalActions(state)} hint="" result={null} disabled={false}
+      phone={phone} fallImpactMap={state.map} onMode={() => {}} onSpell={() => {}} onAction={action => { state = applyAction(state, action); }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Forma: Morcego atroz" }));
+    const orca = listEligibleTransformationForms(actor, "wild-shape").find(f => f.id === "orca")!;
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar forma selvagem" }), { target: { value: "orca" } });
+    expect(screen.getByText(/2d6 próprio.*4d6 impacto.*aliados incluídos, Reflexos/)).toBeTruthy();
+    fireEvent.click(screen.getByText(orca.name));
+    expect(state.combatants.find(c => c.id === "druid")?.activeTransformation?.formId).toBe("orca");
+    expect(state.log.filter(e => e.type === "fall-impact").map(e => e.targetId)).toEqual(["Gunther", "enemy"]);
+    expect(state.log.filter(e => e.type === "save" && e.message.includes("impacto"))).toHaveLength(2);
+  });
+
 });

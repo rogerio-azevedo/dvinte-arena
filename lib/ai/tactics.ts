@@ -11,7 +11,8 @@ import {
   wouldFlank,
   type ApplyActionOptions,
 } from "@/lib/rules/combat/engine";
-import { hasFeat } from "@/lib/rules/combat/feats";
+import { hasFeat, spellFocusBonus } from "@/lib/rules/combat/feats";
+import { applyReflexDamageWithEvasion, estimateSavingThrowFailureProbability } from "@/lib/rules/checks";
 import {
   canTripTarget,
   effectiveAbilityScore,
@@ -23,6 +24,7 @@ import {
   holdsByGrappler,
   holdsOnTarget,
   isGloballyGrappled,
+  isChecksV3,
   isTacticsV2,
   tripAttackerBonus,
   tripDefenderBonus,
@@ -33,6 +35,7 @@ import {
   findPounceAbility,
   findPowerfulChargeAbility,
   findRendAbility,
+  magicCircleEvilBonus,
 } from "@/lib/rules/combat/monster-specials";
 import { distanceFeet, keyOf, neighbors } from "@/lib/rules/grid";
 import {
@@ -68,6 +71,7 @@ import {
   collectSpellLightSources,
   computeLightField,
   computeObserverVision,
+  evaluateSpotVsHide,
   getVisionOpaqueWalls,
   resolveVisionProfile,
   type SessionVisionState,
@@ -301,7 +305,14 @@ export function resolveAiVisibleEnemyIds(
       }
       const code = grid[cell.y * state.map.width + cell.x] ?? 0;
       if (code >= CELL_VISION_CODE["visible-darkvision"]) {
-        visible.add(target.id);
+        const stealth = vision.stealthedUnits?.[target.id];
+        const dist = distanceFeet(actor.position, target.position);
+        const detectsStealth = !stealth ||
+          (observer.profile.blindsightFeet > 0 && dist <= observer.profile.blindsightFeet) ||
+          (!observer.profile.blinded && (stealth.spottedByHeroIds?.includes(actor.id) ||
+            evaluateSpotVsHide({ observerSpotBonus: abilityModifier(effectiveAbilityScore(actor, "wis")),
+              targetHideTotal: stealth.hideTotal, distanceFeet: dist }).spotted));
+        if (detectsStealth) visible.add(target.id);
         break;
       }
     }
@@ -1038,18 +1049,45 @@ function scoreAction(
     if (spec.effect.kind === "breath-weapon") {
       const target = enemies.find((e) => e.id === action.targetId);
       if (!target) return { action, score: 0, reasons: ["semAlvoSopro"] };
-      const { enemies: hitEnemies, allies: hitAllies } = estimateBreathVictims(
+      const { enemies: actualEnemies, allies: hitAllies } = estimateBreathVictims(
         state,
         actor,
         spec,
         target.position,
       );
+      // A resolução pode atingir inimigos que a IA não enxerga, mas escolher o cone
+      // não pode ganhar valor por conhecer sua posição/defesa secreta.
+      const hitEnemies = actualEnemies.filter((unit) => enemies.some((visible) => visible.id === unit.id));
       if (hitEnemies.length === 0) return { action, score: 0, reasons: ["soproVazio"] };
-      const avgBreath = spec.effect.damage ? averageDiceExpr(spec.effect.damage) : 26;
-      const friendlyPenalty = level === "smart" ? hitAllies.length * avgBreath * 0.9 : hitAllies.length * 4;
+      const avgBreath = spec.effect.damage ? averageDiceExpr(spec.effect.damage) : 0;
+      const save = spec.effect.save ?? "ref";
+      const dc = spec.effect.saveDc ?? 15;
+      const value = (victim: Combatant) => {
+        const failProb = estimateSavingThrowFailureProbability(victim, save, dc, {
+          source: "ability",
+          sourceLabel: `${actor.name} · ${spec.name}`,
+          halfOnSave: spec.effect.onSave === "half",
+          evasionEligible: save === "ref" && spec.effect.onSave === "half",
+          magicCircleEvilBonus: magicCircleEvilBonus(state, victim, actor),
+        });
+        const half = spec.effect.onSave === "half";
+        const negates = spec.effect.onSave === "negates";
+        const postSave = (passed: boolean) =>
+          save === "ref" && half
+            ? applyReflexDamageWithEvasion(avgBreath, passed, victim).damage
+            : passed ? (negates ? 0 : Math.floor(avgBreath / 2)) : avgBreath;
+        const condition = spec.effect.onFail?.condition;
+        const controlValue = condition && !hasCondition(victim, condition)
+          ? (condition === "petrified" ? 20 : 6) * failProb
+          : 0;
+        return failProb * postSave(false) + (1 - failProb) * postSave(true) + controlValue;
+      };
+      const expectedEnemyValue = hitEnemies.reduce((sum, victim) => sum + value(victim), 0);
+      const friendlyPenalty = level === "smart"
+        ? hitAllies.reduce((sum, ally) => sum + value(ally) * 0.9, 0)
+        : hitAllies.length * 4;
       const multiBonus = hitEnemies.length >= 2 ? 16 * (hitEnemies.length - 1) : 0;
-      const petrifyBonus = spec.effect.onFail?.condition === "petrified" ? 20 * hitEnemies.length : 0;
-      const score = 38 + hitEnemies.length * avgBreath * 0.8 + multiBonus + petrifyBonus - friendlyPenalty;
+      const score = 38 + expectedEnemyValue * 0.8 + multiBonus - friendlyPenalty;
       return {
         action,
         score,
@@ -1070,11 +1108,17 @@ function scoreAction(
 
     if (spec.effect.kind === "gaze") {
       const target = enemies.find((e) => e.id === action.targetId);
-      if (!target || target.undead || target.construct || hasCondition(target, "petrified")) {
+      if (!target || hasCondition(target, spec.effect.onFail?.condition ?? "petrified")) {
         return { action, score: 0, reasons: ["alvoImuneOlhar"] };
       }
       const dc = spec.effect.saveDc ?? 13;
-      const failProb = Math.max(0.1, Math.min(0.95, (dc - target.saves.fort - 1) / 20));
+      const failProb = estimateSavingThrowFailureProbability(target, spec.effect.save ?? "fort", dc, {
+        source: "ability",
+        sourceLabel: `${actor.name} · ${spec.name}`,
+        immuneCreatureTypes: spec.effect.onFail?.immuneCreatureTypes ?? ["construct", "undead"],
+        magicCircleEvilBonus: magicCircleEvilBonus(state, target, actor),
+      });
+      if (failProb === 0) return { action, score: 0, reasons: ["alvoImuneOlhar"] };
       const score = 44 + failProb * 28 * targetPriorityValue(target, difficulty, level) * weights.control;
       return { action, score, reasons: [`olharPetrificante pFalha=${failProb.toFixed(2)}`] };
     }
@@ -1141,7 +1185,19 @@ function scoreAction(
         ) {
           return { action, score: 0, reasons: ["sonoInutil"] };
         }
-        return { action, score: 36 * weights.control, reasons: ["sono"] };
+        // O motor usa orçamento de 4 DV e ignora alvos individualmente acima de 4 DV.
+        if (Math.max(1, Math.round(target.maxHp / 4)) > 4) {
+          return { action, score: 0, reasons: ["sonoDvExcedido"] };
+        }
+        const dynamic = isChecksV3(state);
+        const dc = 10 + spell.level + abilityModifier(actor.abilities[actor.spellAbility ?? "int"])
+          + spellFocusBonus(actor, spell.school);
+        const failProb = estimateSavingThrowFailureProbability(target, "will", dc, {
+          source: "spell", school: spell.school, descriptor: "sleep",
+          magicCircleEvilBonus: magicCircleEvilBonus(state, target, actor),
+        }, { dynamic, naturalAuto: dynamic });
+        if (failProb === 0) return { action, score: 0, reasons: ["sonoInutil"] };
+        return { action, score: 36 * weights.control * failProb, reasons: [`sono pFalha=${failProb.toFixed(2)}`] };
       }
       return { action, score: 24, reasons: [`magia:${spell.id}`] };
     }
@@ -1699,9 +1755,13 @@ export function stepAiAction(
   const actor = currentActor(state);
   if (actorId && actor.id !== actorId) return state;
   if (!canAct(actor)) return state;
+  const visibleEnemyIds = resolveAiVisibleEnemyIds(state, actor, options.vision);
   const applyOpts: ApplyActionOptions = {
     aooMode: options.aooMode ?? "auto",
     aiAuto: true,
+    isTargetDetectable: (attacker, target, current) =>
+      (options.isTargetDetectable?.(attacker, target, current) ?? true) &&
+      (!visibleEnemyIds || visibleEnemyIds.has(target.id)),
     ...(options.shouldPromptAoo ? { shouldPromptAoo: options.shouldPromptAoo } : {}),
     ...(options.revealHpInLog ? { revealHpInLog: options.revealHpInLog } : {}),
     ...(options.getConcealmentPercent

@@ -1,3 +1,4 @@
+import { metamagicSlotAdjustment, validateDurationMetamagic } from "@/lib/rules/spells/metamagic";
 import {
   SPELL_COMPENDIUM_GM_DOMAINS,
   SPELL_DOMAIN_GM_APPROVAL_ID,
@@ -1188,6 +1189,11 @@ export function buildPreparedSpellEntries(
           !hasExplicitDomainForCircle &&
           idx >= normalCap;
         const domainRestricted = notBaseCleric || exceedsNormalCap;
+        const meta = build.grimoire?.preparedMetamagic?.[rawKey]?.[idx];
+        const validMeta = meta && meta.spellId === spellId && !domainRestricted &&
+          engineSpell?.levelsByList?.[parsed.progressionId] === meta.nativeCircle &&
+          meta.nativeCircle + metamagicSlotAdjustment(meta.featId) === parsed.circle &&
+          !validateDurationMetamagic(build.feats, spellId, meta.featId);
         entries.push({
           entryId: `prep:${parsed.progressionId}:${parsed.circle}:${idx}:${spellId}`,
           spellId,
@@ -1195,7 +1201,8 @@ export function buildPreparedSpellEntries(
           circle: parsed.circle,
           domainRestricted,
           spent: false,
-          executable: isEngineExecutableSpell(spellId),
+          executable: isEngineExecutableSpell(spellId) && (!meta || Boolean(validMeta)),
+          ...(meta ? {preparedMetamagic: meta} : {}),
         });
       });
     }
@@ -1394,6 +1401,12 @@ export function combatantFromBuild(
     }));
     combatant.casterProgressions = casterProgressions;
   }
+  combatant.divineMetamagicFeatId = build.divineMetamagicFeatId;
+  if (summary.turnUndeadPerDay !== undefined) {
+    combatant.turnUndeadMax = summary.turnUndeadPerDay;
+    combatant.turnUndeadRemaining = summary.turnUndeadPerDay;
+    combatant.turnUndeadSpent = 0;
+  }
   combatant.alignment = build.alignment;
   if (build.deityId) combatant.deityId = build.deityId;
   combatant.saves = { ...summary.saves };
@@ -1426,6 +1439,7 @@ export function combatantFromBuild(
   combatant.usedItemInstances = [];
   combatant.level = totalCharacterLevel(build);
   combatant.rogueLevel = rogueLevel;
+  combatant.trapSenseBonus = Math.floor(rogueLevel / 3) + Math.floor(barbarianLevel / 3);
   combatant.favoredEnemy = build.favoredEnemy;
   if (barbarianLevel > 0) combatant.rageRemaining = 1;
   if (uncannyState.uncannyDodge) {

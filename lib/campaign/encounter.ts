@@ -807,6 +807,20 @@ export function buildCampaignChapterCombat(input: {
   const partyCombatants = chosenParty.map((build, index) => {
     const override = input.partyPositionsOverride?.[build.id];
     const hero = combatantFromBuild(build, override ? { ...override.position } : resolvedPartySpawns[index]!);
+    // História ainda recria recursos diários a cada encontro. Não permitir DMM
+    // até a persistência canônica dos usos e efeitos entre cenas estar integrada.
+    hero.turnUndeadRemaining = undefined;
+    hero.divineMetamagicFeatId = undefined;
+    // Preparos metamágicos convencionais também não podem renascer por encontro.
+    // Preserve a ocorrência reservada (não a transforme em magia normal).
+    for (const entry of hero.preparedEntries ?? []) {
+      if (!entry.preparedMetamagic) continue;
+      if (entry.executable && hero.spellcasting === "prepared") {
+        const charge = hero.spells.find(spell => spell.id === entry.spellId);
+        if (charge) charge.remaining = Math.max(0, charge.remaining - 1);
+      }
+      entry.executable = false;
+    }
     hero.facing = override ? override.facing : 90;
     const vitals = input.partyVitals?.[build.id];
     if (vitals && Number.isFinite(vitals.currentHp)) {

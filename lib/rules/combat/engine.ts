@@ -115,6 +115,7 @@ import {
 import { getSpell } from "../spells/catalog";
 import { resolveCombatConsumableFromLegacyId } from "../spells/consumables";
 import { getSpellEffect, inferBuffDurationKind } from "../spells/effects";
+import { metamagicCost, metamagicDuration, metamagicSlotAdjustment, validateDivineMetamagic, validateDurationMetamagic, validateSceneBuffEntry } from "../spells/metamagic";
 import { combatantAcFast, syncLegacyCombatantBuffFields } from "../stat-breakdowns";
 import {
   spellInfoFromEngineCatalog,
@@ -922,6 +923,7 @@ export function startCombat(input: {
   catalogRevision?: string;
   aiDifficulty?: AiDifficulty;
   endPolicy?: "auto" | "manual-gm";
+  fallImpactEnabled?: boolean;
 }): CombatState {
   const terrainErrors = validateTerrainLayout(input.map);
   if (terrainErrors.length > 0) {
@@ -957,6 +959,7 @@ export function startCombat(input: {
     catalogRevision: input.catalogRevision ?? MONSTER_CATALOG_REVISION,
     ...(input.aiDifficulty ? { aiDifficulty: input.aiDifficulty } : {}),
     ...(input.endPolicy ? { endPolicy: input.endPolicy } : {}),
+    ...(input.fallImpactEnabled === true ? { fallImpactEnabled: true as const } : {}),
     holds: [],
     nextHoldSeq: 1,
   };
@@ -4704,13 +4707,13 @@ function resolvePreparedEntryForCast(
   }
   return (
     actor.preparedEntries.find(
-      (e) => e.spellId === spellId && e.executable && !e.spent && !e.viaAnyspell && !e.domainRestricted,
+      (e) => e.spellId === spellId && e.executable && !e.spent && !e.viaAnyspell && !e.preparedMetamagic && !e.domainRestricted,
     ) ??
     actor.preparedEntries.find(
-      (e) => e.spellId === spellId && e.executable && !e.spent && !e.viaAnyspell,
+      (e) => e.spellId === spellId && e.executable && !e.spent && !e.viaAnyspell && !e.preparedMetamagic,
     ) ??
     actor.preparedEntries.find(
-      (e) => e.spellId === spellId && e.executable && !e.spent,
+      (e) => e.spellId === spellId && e.executable && !e.spent && !e.preparedMetamagic,
     )
   );
 }
@@ -4733,6 +4736,7 @@ function spellAvailable(actor: Combatant, spellId: string, preparedEntryId?: str
   }
   if (actor.preparedEntries && actor.preparedEntries.length > 0) {
     if (resolvePreparedEntryForCast(actor, spellId)) return true;
+    if (actor.preparedEntries.some(e=>e.spellId === spellId && e.preparedMetamagic)) return false;
   }
   return actor.spells.some((entry) => entry.id === spellId && entry.remaining > 0);
 }
@@ -5209,6 +5213,14 @@ function areaVictims(state: CombatState, actor: Combatant, focus: Combatant, spe
   });
 }
 
+function debitDivineMetamagic(state: CombatState, actor: Combatant, meta: NonNullable<CombatAction["metamagic"]>): void {
+  const cost = metamagicCost(meta.featId);
+  actor.turnUndeadRemaining = (actor.turnUndeadRemaining ?? 0) - cost;
+  actor.turnUndeadSpent = (actor.turnUndeadSpent ?? 0) + cost;
+  log(state, {type: "cast", actorId: actor.id, message:
+    `${actor.name} usa Metamagia Divina (${meta.featId === "persistent-spell" ? "Persistente" : "Estender"}): ${cost} expulsões gastas, ${actor.turnUndeadRemaining} restantes.`});
+}
+
 function resolveSpell(
   state: CombatState,
   actor: Combatant,
@@ -5225,8 +5237,30 @@ function resolveSpell(
   if (!opts.skipSpend && action.preparedEntryId && !chosenEntry) {
     throw new Error("Espaço de magia preparada indisponível ou já gasto.");
   }
+  if (action.metamagic) {
+    const reason = validateDivineMetamagic(actor, chosenEntry, action.metamagic);
+    if (opts.skipSpend || !action.preparedEntryId || reason) throw new Error(reason ?? "Metamagia exige preparo explícito");
+  }
+  const spend = () => {
+    const spent = spendSpell(actor, baseSpell.id, chosenEntry?.entryId ?? action.preparedEntryId);
+    if (spent && action.metamagic) debitDivineMetamagic(state, actor, action.metamagic);
+    return spent;
+  };
   const viaAnyspell = chosenEntry?.viaAnyspell;
-  const spell = viaAnyspell ? { ...baseSpell, level: viaAnyspell.arcaneCircle } : baseSpell;
+  const preparedMeta = chosenEntry?.preparedMetamagic;
+  if (preparedMeta) {
+    const reason = validateDurationMetamagic(actor.feats, chosenEntry.spellId, preparedMeta.featId);
+    if (reason || action.metamagic || chosenEntry.viaAnyspell || !action.preparedEntryId ||
+        chosenEntry.circle !== preparedMeta.nativeCircle + metamagicSlotAdjustment(preparedMeta.featId) ||
+        preparedMeta.spellId !== chosenEntry.spellId) throw new Error(reason ?? "Preparo metamágico exige seleção exata, sem acumular DMM");
+  }
+  const effectiveMeta = action.metamagic ?? (preparedMeta ? {featId: preparedMeta.featId, paidWithDmm: false} : undefined);
+  const divineProgression = effectiveMeta && chosenEntry
+    ? actor.casterProgressions?.find(p => p.listId === chosenEntry.progressionId)
+    : undefined;
+  const spell = viaAnyspell ? { ...baseSpell, level: viaAnyspell.arcaneCircle } :
+    divineProgression ? { ...baseSpell, level: preparedMeta?.nativeCircle ?? baseSpell.levelsByList?.[divineProgression.listId] ?? chosenEntry!.circle } :
+    baseSpell;
   const formCastCheck = canCastSpellInCurrentForm(actor);
   if (!formCastCheck.allowed) {
     throw new Error(formCastCheck.reason ?? "Conjuração bloqueada na forma atual");
@@ -5254,7 +5288,7 @@ function resolveSpell(
             : `${actor.name} perde a magia agarrado (Concentração ${total} contra CD ${dc}).`,
       });
       if (total < dc) {
-        spendSpell(actor, spell.id, chosenEntry?.entryId ?? action.preparedEntryId);
+        spend();
         return;
       }
     }
@@ -5285,7 +5319,7 @@ function resolveSpell(
           : `${actor.name} falha na Concentração (${total} contra CD ${dc}) e perde a magia.`,
     });
     if (total < dc) {
-      spendSpell(actor, spell.id, chosenEntry?.entryId ?? action.preparedEntryId);
+      spend();
       return;
     }
   } else if (!opts.skipSpend && threatened && !opts.skipProvoke) {
@@ -5297,7 +5331,7 @@ function resolveSpell(
     });
     if (!canAct(actor)) return;
   }
-  if (!opts.skipSpend && !spendSpell(actor, spell.id, chosenEntry?.entryId ?? action.preparedEntryId)) {
+  if (!opts.skipSpend && !spend()) {
     throw new Error("Sem espaços ou magias preparadas");
   }
 
@@ -5314,19 +5348,77 @@ function resolveSpell(
     actorId: actor.id,
     message: viaAnyspell
       ? `${actor.name} conjura ${spell.name} (Anyspell · Domínio ${viaAnyspell.domainSlotCircle}º · Arcana ${viaAnyspell.arcaneCircle}º · NC ${viaAnyspell.casterLevel}).`
-      : `${actor.name} conjura ${spell.name}.`,
+      : `${actor.name} conjura ${spell.name}${preparedMeta ? " (preparo metamágico)" : ""}.`,
   });
 
   resolveSpellEffect(
     state,
     actor,
     spell,
-    action,
+    effectiveMeta ? {...action, metamagic: effectiveMeta} : action,
     rng,
-    viaAnyspell?.casterLevel ?? opts.casterLevelOverride,
-    viaAnyspell?.spellAbility,
+    viaAnyspell?.casterLevel ?? divineProgression?.casterLevel ?? opts.casterLevelOverride,
+    viaAnyspell?.spellAbility ?? divineProgression?.spellAbility,
   );
   checkEnd(state);
+}
+
+/**
+ * Resolver a single standard-action exploration buff in the canonical spell engine.
+ * The caller supplies actual scene positions/vitals, after advancing six seconds in
+ * the narrative clock. No initiative, turn, encounter, attack or enemy is created.
+ */
+export function resolvePreparedSceneBuff(input: {
+  map: ArenaMap;
+  party: Combatant[];
+  actorId: string;
+  targetId: string;
+  preparedEntryId: string;
+  metamagic?: CombatAction["metamagic"];
+  magicVestmentTarget?: CombatAction["magicVestmentTarget"];
+  seed: number;
+  elapsedRounds: number;
+}): { party: Combatant[]; events: CombatEvent[] } {
+  const rng = createRng(input.seed);
+  const state: CombatState = {
+    seed: input.seed, rngState: rng.state(), round: input.elapsedRounds + 1,
+    turnIndex: 0, initiative: [{id: input.actorId, total: 0, dex: 0}],
+    combatants: structuredClone(input.party), map: structuredClone(input.map),
+    log: [], actionLog: [], status: "active", rulesVersion: DEFAULT_NEW_COMBAT_RULES,
+    endPolicy: "manual-gm", holds: [], nextHoldSeq: 1,
+  };
+  const actor = state.combatants.find(c => c.id === input.actorId);
+  const target = state.combatants.find(c => c.id === input.targetId);
+  if (!actor || !target || actor.team !== "party" || target.team !== "party" ||
+      !canAct(actor) || actor.restraint || hasCondition(actor,"sleeping") ||
+      hasCondition(actor,"grappled") || hasCondition(actor,"pinned") ||
+      hasCondition(target,"dead") || target.hp <= -10) throw new Error("Conjurador ou alvo indisponível");
+  const entry = actor.preparedEntries?.find(e => e.entryId === input.preparedEntryId);
+  const reason = validateSceneBuffEntry(actor, entry);
+  if (!entry || reason) throw new Error(reason ?? "Preparo de magia indispensável");
+  if (input.metamagic) {
+    const blocked = validateDivineMetamagic(actor, entry, input.metamagic);
+    if (blocked) throw new Error(blocked);
+  }
+  const spell = getSpell(entry.spellId);
+  if (spell.target === "self" && target.id !== actor.id) throw new Error("Magia de alcance pessoal");
+  if (input.magicVestmentTarget && spell.id !== "magic-vestment") throw new Error("Vestimenta inválida para esta magia");
+  validateExecutableSubstitutionTarget(state, actor, spell, target.id);
+  const action: CombatAction = {
+    type: "cast", actorId: actor.id, targetId: target.id, spellId: spell.id,
+    preparedEntryId: entry.entryId,
+    ...(input.metamagic ? {metamagic: input.metamagic} : {}),
+    ...(input.magicVestmentTarget ? {magicVestmentTarget: input.magicVestmentTarget} : {}),
+  };
+  // Reuse action eligibility (forms/prone/etc.) without invoking actual turn processing.
+  const legal = getLegalActions(state, actor.id).some(candidate =>
+    candidate.type === "cast" && candidate.spellId === action.spellId &&
+    candidate.targetId === action.targetId && !candidate.defensive &&
+    (!candidate.preparedEntryId || candidate.preparedEntryId === action.preparedEntryId));
+  if (!legal) throw new Error("Conjuração ou alvo indisponível nesta cena");
+  const progression = actor.casterProgressions?.find(p => p.listId === entry.progressionId);
+  resolveSpell(state, actor, action, rng, {skipProvoke:true, casterLevelOverride:progression?.casterLevel});
+  return {party: state.combatants, events: state.log};
 }
 
 function resolveSpellEffect(
@@ -5550,9 +5642,7 @@ function resolveSpellEffect(
         rulesVersion,
         sourceActorId: actor.id,
         appliedRound: state.round,
-        durationRounds,
-        remainingRounds: durationRounds,
-        durationKind: inferBuffDurationKind(effect),
+        ...metamagicDuration(durationRounds, inferBuffDurationKind(effect), action.metamagic),
         sourceLabel: "Magia",
         conditions: [],
         label: `${effect.label} (${slotLabel} +${vestmentBonus})`,
@@ -5585,7 +5675,8 @@ function resolveSpellEffect(
           !c.construct &&
           !c.undead &&
           combatDistanceFeet(state, actor, c) <= spell.rangeFeet &&
-          combatDistanceFeet(state, primaryTarget, c) <= spreadFeet,
+          combatDistanceFeet(state, primaryTarget, c) <= spreadFeet &&
+          hasCombatantLineOfEffect(state, actor, c),
       );
       eligible.sort((a, b) => {
         if (a.id === primaryTarget.id) return -1;
@@ -5602,7 +5693,8 @@ function resolveSpellEffect(
           c.team === actor.team &&
           !hasCondition(c, "dead") &&
           c.hp > -10 &&
-          combatDistanceFeet(state, actor, c) <= effect.alliesInRadiusFeet!,
+          combatDistanceFeet(state, actor, c) <= effect.alliesInRadiusFeet! &&
+          hasCombatantLineOfEffect(state, actor, c),
       );
     } else {
       recipients = [primaryTarget];
@@ -5690,9 +5782,7 @@ function resolveSpellEffect(
         rulesVersion,
         sourceActorId: actor.id,
         appliedRound: state.round,
-        durationRounds,
-        remainingRounds: durationRounds,
-        durationKind: buffDurationKind,
+        ...metamagicDuration(durationRounds, buffDurationKind, action.metamagic),
         sourceLabel: "Magia",
         conditions: [],
         label: sameDeity ? `${effect.label} (mesma divindade)` : effect.label,
@@ -5745,7 +5835,8 @@ function resolveSpellEffect(
         (c) =>
           c.team !== actor.team &&
           isTargetableEnemy(c) &&
-          combatDistanceFeet(state, actor, c) <= effect.alliesInRadiusFeet!,
+          combatDistanceFeet(state, actor, c) <= effect.alliesInRadiusFeet! &&
+          hasCombatantLineOfEffect(state, actor, c),
       );
       for (const foe of foes) {
         if (spellResisted(state, castActor, foe, rng)) continue;
@@ -5755,8 +5846,7 @@ function resolveSpellEffect(
           rulesVersion,
           sourceActorId: actor.id,
           appliedRound: state.round,
-          durationRounds,
-          remainingRounds: durationRounds,
+          ...metamagicDuration(durationRounds, buffDurationKind, action.metamagic),
           conditions: [],
           label: `${effect.label} (penalidade)`,
           casterLevel: cl,
@@ -6500,7 +6590,8 @@ function resolveSpellEffect(
             c.team === actor.team &&
             !hasCondition(c, "dead") &&
             c.hp > -10 &&
-            combatDistanceFeet(state, actor, c) <= effect.alliesInRadiusFeet!,
+            combatDistanceFeet(state, actor, c) <= effect.alliesInRadiusFeet! &&
+          hasCombatantLineOfEffect(state, actor, c),
         )
       : [state.combatants.find((c) => c.id === action.targetId) ?? actor];
 
@@ -8461,7 +8552,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         if (seenNormal.has(spell.id) || !spellAvailable(actor, spell.id)) continue;
         if (hasPreparedEntries && actor.spellcasting !== "spontaneous") {
           const anyspellCount = actor.preparedEntries!.filter(
-            (e) => e.spellId === spell.id && e.executable && !e.spent && Boolean(e.viaAnyspell),
+            (e) => e.spellId === spell.id && e.executable && !e.spent && Boolean(e.viaAnyspell || e.preparedMetamagic),
           ).length;
           if (anyspellCount > 0 && spell.remaining <= anyspellCount) continue;
         }
@@ -8470,7 +8561,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       }
       if (hasPreparedEntries) {
         for (const entry of actor.preparedEntries!) {
-          if (!entry.viaAnyspell || entry.spent || !entry.executable) continue;
+          if ((!entry.viaAnyspell && !entry.preparedMetamagic) || entry.spent || !entry.executable) continue;
           pushCastActionsForSpell(entry.spellId, defensive, entry.entryId);
         }
       }
@@ -10359,7 +10450,19 @@ function applyActionImpl(
   }
 
   const legal = customFlightAction || customMove ? [] : getLegalActions(next, actor.id);
+  if (action.metamagic) {
+    if (action.type !== "cast" || !action.preparedEntryId || !action.spellId) throw new Error("Metamagia exige preparo explícito");
+    const entry = resolvePreparedEntryForCast(actor, action.spellId, action.preparedEntryId);
+    const reason = validateDivineMetamagic(actor, entry, action.metamagic);
+    if (reason) throw new Error(reason);
+  }
+  const explicitMetamagic = action.metamagic
+    ? legal.find(candidate => candidate.type === "cast" && actionsEqual(candidate, {
+        ...action, metamagic: undefined, preparedEntryId: candidate.preparedEntryId
+      }) && (!candidate.preparedEntryId || candidate.preparedEntryId === action.preparedEntryId))
+    : undefined;
   const match =
+    (explicitMetamagic ? action : undefined) ??
     customFlightAction ??
     customMove ??
     legal.find((candidate) => actionsEqual(candidate, action)) ??
@@ -10367,6 +10470,7 @@ function applyActionImpl(
       ? legal.find(
           (candidate) =>
             Boolean(candidate.preparedEntryId) &&
+            !actor.preparedEntries?.find((entry) => entry.entryId === candidate.preparedEntryId)?.preparedMetamagic &&
             actionsEqual({ ...candidate, preparedEntryId: undefined }, action),
         )
       : undefined) ??
@@ -10778,7 +10882,11 @@ function applyActionImpl(
       }
       const effectiveLevel = prepEntry?.viaAnyspell
         ? prepEntry.viaAnyspell.arcaneCircle
-        : baseSpell.level;
+        : prepEntry?.preparedMetamagic
+          ? prepEntry.preparedMetamagic.nativeCircle
+        : chosen.metamagic && prepEntry
+          ? (baseSpell.levelsByList?.[prepEntry.progressionId] ?? prepEntry.circle)
+          : baseSpell.level;
       const dc = 15 + effectiveLevel;
       const roll = rollD20(rng);
       const bonus = concentrationBonus(actor);
@@ -10796,7 +10904,8 @@ function applyActionImpl(
             : `${actor.name} falha na Concentração (${total} contra CD ${dc}) e perde a magia.`,
       });
       if (total < dc) {
-        spendSpell(actor, baseSpell.id, prepEntry?.entryId ?? chosen.preparedEntryId);
+        const spent = spendSpell(actor, baseSpell.id, prepEntry?.entryId ?? chosen.preparedEntryId);
+        if (spent && chosen.metamagic) debitDivineMetamagic(next, actor, chosen.metamagic);
         spendStandardAction(actor);
       } else {
         resolveSpell(next, actor, chosen, rng, { skipProvoke: true });
@@ -11021,6 +11130,8 @@ function actionsEqual(a: CombatAction, b: CombatAction): boolean {
   if ((a.attackId ?? "") !== (b.attackId ?? "")) return false;
   if ((a.spellId ?? "") !== (b.spellId ?? "")) return false;
   if ((a.preparedEntryId ?? "") !== (b.preparedEntryId ?? "")) return false;
+  if ((a.metamagic?.featId ?? "") !== (b.metamagic?.featId ?? "") ||
+      a.metamagic?.paidWithDmm !== b.metamagic?.paidWithDmm) return false;
   if ((a.itemId ?? "") !== (b.itemId ?? "")) return false;
   if ((a.consumableInstanceId ?? "") !== (b.consumableInstanceId ?? "")) return false;
   if ((a.abilityId ?? "") !== (b.abilityId ?? "")) return false;
@@ -11093,6 +11204,7 @@ export function replayCombat(input: {
   rulesVersion?: CombatRuleVersion;
   catalogRevision?: string;
   aiDifficulty?: AiDifficulty;
+  fallImpactEnabled?: boolean;
 }): CombatState {
   let state = startCombat(input);
   for (const action of input.actions) {

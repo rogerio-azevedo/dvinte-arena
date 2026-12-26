@@ -67,6 +67,7 @@ export const gmCampaignSettingsSchema = z.object({
     .default("adventurer"),
   fogOfWarDefaultMode: z.enum(["off", "party", "individual"]).optional(),
   enforceIlluminationConcealment: z.boolean().optional(),
+  fallImpactEnabled: z.boolean().optional(),
   shopPolicy: gmShopPolicySchema.optional(),
   absenceControlPolicy: gmCampaignAbsencePolicySchema.optional(),
   aooTimerSeconds: z.number().int().min(3).max(120).nullable().optional(),
@@ -381,6 +382,17 @@ const lightSourceSchema = z.object({
 
 export const gmSessionCommandSchema = z.discriminatedUnion("type", [
   z.object({
+    type: z.literal("scene_cast_buff"),
+    heroId: z.string().min(1).max(100),
+    targetHeroId: z.string().min(1).max(100),
+    preparedEntryId: z.string().min(1).max(250),
+    metamagic: z.object({
+      featId: z.enum(["extend-spell", "persistent-spell"]),
+      paidWithDmm: z.literal(true),
+    }).strict().optional(),
+    magicVestmentTarget: z.enum(["armor","shield"]).optional(),
+  }).strict(),
+  z.object({
     type: z.literal("scene_move_hero"),
     heroId: z.string().min(1).max(80),
     position: positionSchema,
@@ -472,7 +484,7 @@ export const gmSessionCommandSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("rest_party"),
     fullHeal: z.boolean().default(true),
-    clearConditions: z.boolean().default(true),
+    clearConditions: z.boolean().default(false),
   }),
   z.object({
     type: z.literal("vision_configure"),

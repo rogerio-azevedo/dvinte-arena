@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { metamagicSlotAdjustment, validateDurationMetamagic } from "@/lib/rules/spells/metamagic";
 import {
   CLERIC_CORE_DOMAINS,
   RADIANT_BONUS_DOMAINS,
@@ -111,6 +112,7 @@ export const GrimoireCommandSchema = z.discriminatedUnion("action", [
     domainSlot: z.boolean().optional(),
     slotKind: SlotKindSchema.optional(),
     quantity: z.number().int().min(1).max(20).optional(),
+    metamagicFeatId: z.enum(["extend-spell", "persistent-spell"]).optional(),
     expectedRevision: z.number().int().min(0).optional(),
   }),
   z.object({
@@ -331,6 +333,7 @@ function cloneGrimoire(current: CharacterBuild): CharacterGrimoire {
     preparedSpells: Object.fromEntries(
       Object.entries(current.grimoire?.preparedSpells ?? {}).map(([k, v]) => [k, [...v]]),
     ),
+    ...(current.grimoire?.preparedMetamagic ? {preparedMetamagic: structuredClone(current.grimoire.preparedMetamagic)} : {}),
     ...(current.grimoire?.domainPreparedSpells
       ? { domainPreparedSpells: { ...current.grimoire.domainPreparedSpells } }
       : {}),
@@ -503,6 +506,7 @@ export function applyGrimoireCommand(
           if (targetList && parsed.listId !== targetList) continue;
           if (targetCircle !== undefined && parsed.circle !== targetCircle) continue;
           delete grimoire.preparedSpells![key];
+          if (grimoire.preparedMetamagic) delete grimoire.preparedMetamagic[key];
         }
         if (grimoire.domainPreparedSpells) {
           for (const key of Object.keys(grimoire.domainPreparedSpells)) {
@@ -515,6 +519,7 @@ export function applyGrimoireCommand(
         }
       } else {
         grimoire.preparedSpells = {};
+        delete grimoire.preparedMetamagic;
         if (grimoire.domainPreparedSpells) grimoire.domainPreparedSpells = {};
       }
     }
@@ -667,7 +672,12 @@ export function applyGrimoireCommand(
       for (const key of Object.keys(grimoire.preparedSpells!)) {
         const parsed = parseGrimoireCircleKey(key, defaultListId);
         if (parsed && parsed.listId !== targetListId) continue;
-        const nextList = grimoire.preparedSpells![key]!.filter((id) => id !== spellEntry.id);
+        const previous = grimoire.preparedSpells![key]!;
+        const previousMeta = grimoire.preparedMetamagic?.[key];
+        if (previousMeta && grimoire.preparedMetamagic) {
+          grimoire.preparedMetamagic[key] = previous.flatMap((id, i) => id === spellEntry.id ? [] : [previousMeta[i] ?? null]);
+        }
+        const nextList = previous.filter((id) => id !== spellEntry.id);
         if (nextList.length === 0) {
           delete grimoire.preparedSpells![key];
         } else {
@@ -770,6 +780,14 @@ export function applyGrimoireCommand(
       slotMode === "domain" ||
       (slotMode === "auto" && hasDomainSlot && circleHit.viaDomain);
 
+    if (command.metamagicFeatId) {
+      const reason = validateDurationMetamagic(current.feats, spellEntry.id, command.metamagicFeatId);
+      if (reason) return {ok:false,error:reason,status:400};
+      if (useDomainSlot || circleHit.viaDomain) return {ok:false,error:"Preparo metamágico de domínio ainda não homologado",status:400};
+      if (targetCircle !== spellCircle + metamagicSlotAdjustment(command.metamagicFeatId)) {
+        return {ok:false,error:"O preparo metamágico exige o círculo ajustado exato",status:400};
+      }
+    }
     const canonicalKey = canonicalGrimoireCircleKey(progressions.length, prog.listId, targetCircle);
 
     if (useDomainSlot) {
@@ -848,6 +866,14 @@ export function applyGrimoireCommand(
     const writeKey =
       existingNormals[0]?.storageKey ?? canonicalKey;
     const currentList = grimoire.preparedSpells![writeKey] ?? [];
+    if (command.metamagicFeatId || grimoire.preparedMetamagic?.[writeKey]) {
+      grimoire.preparedMetamagic ??= {};
+      const previousTags = grimoire.preparedMetamagic[writeKey] ?? [];
+      grimoire.preparedMetamagic[writeKey] = [
+        ...currentList.map((id, idx) => previousTags[idx]?.spellId === id ? previousTags[idx] : null),
+        ...Array.from({length:qty}, () => command.metamagicFeatId ? {spellId: spellEntry.id, featId: command.metamagicFeatId, nativeCircle: spellCircle} : null),
+      ];
+    }
     grimoire.preparedSpells![writeKey] = [
       ...currentList,
       ...Array.from({ length: qty }, () => spellEntry.id),
@@ -967,6 +993,7 @@ export function applyGrimoireCommand(
         };
       }
       const list = grimoire.preparedSpells![exactRef.storageKey]!;
+      grimoire.preparedMetamagic?.[exactRef.storageKey]?.splice(exactRef.occurrenceIndex, 1);
       const nextList = [
         ...list.slice(0, exactRef.occurrenceIndex),
         ...list.slice(exactRef.occurrenceIndex + 1),
@@ -992,6 +1019,7 @@ export function applyGrimoireCommand(
     for (const ref of toRemove) {
       const list = grimoire.preparedSpells![ref.storageKey]!;
       list.splice(ref.occurrenceIndex, 1);
+      grimoire.preparedMetamagic?.[ref.storageKey]?.splice(ref.occurrenceIndex, 1);
       if (list.length === 0) {
         delete grimoire.preparedSpells![ref.storageKey];
       }

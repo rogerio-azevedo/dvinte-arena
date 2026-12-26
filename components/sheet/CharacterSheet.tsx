@@ -904,6 +904,7 @@ export function CharacterSheet({
                     preparedEntries: grimoireCombatant.preparedEntries,
                     spellSlots: grimoireCombatant.spellSlots,
                     legacyRemaining: grimoireCombatant.spells,
+                    turnUndeadRemaining: grimoireCombatant.turnUndeadRemaining,
                   }
                 : null
             }

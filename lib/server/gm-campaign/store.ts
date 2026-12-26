@@ -121,7 +121,7 @@ import {
   type GmSessionSnapshot,
   type PlayerSessionSnapshot,
 } from "@/lib/game/gm-campaign/types";
-import { applyAction, currentActor, type ApplyActionOptions } from "@/lib/rules/combat/engine";
+import { applyAction, currentActor, resolvePreparedSceneBuff, type ApplyActionOptions } from "@/lib/rules/combat/engine";
 import { validateSpellSubstitution } from "@/lib/rules/combat/artifact-substitution";
 import { abilityModifier } from "@/lib/rules/character";
 import { effectiveBinderProgression } from "@/lib/game/multiclass";
@@ -2892,6 +2892,72 @@ export async function executeGmSessionCommand(
     });
 
     switch (cmd.type) {
+      case "scene_cast_buff": {
+        if (sess.phase !== "scene" || activeRunRow) throw new GmCampaignError("Pré-buff exige exploração ativa, sem combate.", 409);
+        if (nextScene.sceneMode === "theater") throw new GmCampaignError("Pré-buff exige cena tática com posições reais.", 409);
+        // Só o dono decide consumir o próprio preparo e tentativas. Autoridade
+        // de Mestre não é consentimento implícito para gastar recursos de PC.
+        if (!ownHero || ownHero.heroId !== cmd.heroId) throw new GmCampaignError("Você só pode conjurar com seu próprio herói.", 403);
+        // A revisão da sessão serializa comandos; trava os vitais/builds ativos
+        // também contra alterações concorrentes da ficha/grimório de campanha.
+        await tx.select({id:gmHero.id}).from(gmHero).where(and(
+          eq(gmHero.campaignId,campaignId), eq(gmHero.status,"active"), isNull(gmHero.archivedAt),
+        )).orderBy(asc(gmHero.id)).for("update");
+        const current = await loadHeroesWithMembers(tx,campaignId);
+        const caster = current.find(h => h.heroId === cmd.heroId && h.userId === userId);
+        const target = current.find(h => h.heroId === cmd.targetHeroId);
+        const placements = nextScene.sceneState.placements;
+        if (!caster || !target || !placements[caster.heroId] || !placements[target.heroId]) {
+          throw new GmCampaignError("Conjurador/alvo não está nesta cena.", 400);
+        }
+        if (placements[caster.heroId].stance === "sleeping") throw new GmCampaignError("Herói dormindo não pode conjurar.", 400);
+        const elapsedSeconds = 6;
+        const previousSeconds = nextScene.explorationClock?.elapsedSeconds ??
+          Math.round((nextScene.explorationClock?.elapsedMinutes ?? 0) * 60);
+        // Uma ação padrão toma uma rodada de exploração. Primeiro passam os
+        // seis segundos para todos; só então inicia a duração da magia nova.
+        const advanced = current.map(h => ({
+          ...h, vitals: advanceHeroVitalsGameTime(h.vitals, elapsedSeconds, nowIso),
+        }));
+        const party = advanced.flatMap(h => {
+          const placement = placements[h.heroId];
+          if (!placement) return [];
+          const actor = combatantFromBuild({...h.build,id:h.heroId,ownerId:h.userId},placement.position);
+          applyHeroVitalsToCombatant(actor,h.vitals);
+          if (placement.stance === "sleeping" && !actor.conditions.includes("sleeping")) actor.conditions.push("sleeping");
+          return [actor];
+        });
+        let resolved;
+        try {
+          resolved = resolvePreparedSceneBuff({
+            map:nextScene.sceneState.map, party, actorId:caster.heroId,targetId:target.heroId,
+            preparedEntryId:cmd.preparedEntryId,metamagic:cmd.metamagic,
+            magicVestmentTarget:cmd.magicVestmentTarget,
+            seed:randomInt(1,2147483647),elapsedRounds:Math.floor((previousSeconds+elapsedSeconds)/6),
+          });
+        } catch (error) {
+          throw new GmCampaignError(error instanceof Error ? error.message : "Pré-buff inválido.",400);
+        }
+        for (const h of advanced) {
+          const updated = resolved.party.find(c => c.id === h.heroId);
+          // Não persiste postura visual de cena como condição de combate.
+          if (updated && placements[h.heroId]?.stance === "sleeping" && !h.vitals.conditions.includes("sleeping")) {
+            updated.conditions=updated.conditions.filter(c=>c!=="sleeping");
+          }
+          const vitals = updated ? extractHeroVitals(updated, nowIso, h.vitals) : h.vitals;
+          await tx.update(gmHero).set({vitals,updatedAt:now}).where(and(eq(gmHero.id,h.heroId),eq(gmHero.campaignId,campaignId)));
+        }
+        const clockSeconds=previousSeconds+elapsedSeconds;
+        nextScene.explorationClock={
+          elapsedSeconds:clockSeconds,elapsedMinutes:clockSeconds/60,
+          lastAdvanceLabel:"Conjuração de buff (+6 s)",updatedAt:nowIso,
+        };
+        for (const event of resolved.events) {
+          await appendEvent(tx,{campaignId,sessionId,visibility:"public",kind:"scene",actorUserId:userId,
+            summary:event.message ?? "Conjuração de buff",payload:{heroId:caster.heroId,targetHeroId:target.heroId,eventType:event.type}});
+        }
+        break;
+      }
       case "scene_move_hero": {
         if (sess.phase !== "scene") {
           throw new GmCampaignError("Movimento de cena só é permitido fora de combate.", 409);
@@ -2927,6 +2993,7 @@ export async function executeGmSessionCommand(
         );
         const preservedPlanId = nextScene.planId;
         const preservedOrder = nextScene.plannedSceneOrder;
+        const preservedClock = nextScene.explorationClock;
         try {
           const customResolver = await buildCustomResolverTx(tx, campaignId, targetRef);
           nextScene = buildSessionSceneState(targetRef, heroes, randomInt(1, 2147483647), {
@@ -2935,6 +3002,7 @@ export async function executeGmSessionCommand(
           });
           if (preservedPlanId) nextScene.planId = preservedPlanId;
           if (preservedOrder) nextScene.plannedSceneOrder = preservedOrder;
+          if (preservedClock) nextScene.explorationClock = preservedClock;
         } catch (err) {
           throw new GmCampaignError(
             err instanceof MapResolutionError || err instanceof Error
@@ -2970,6 +3038,7 @@ export async function executeGmSessionCommand(
             ),
           );
         if (!sceneRow) throw new GmCampaignError("Cena não encontrada nesta campanha.", 404);
+        const preservedClock = nextScene.explorationClock;
         try {
           nextScene = await buildSceneFromCampaignSceneTx(
             tx,
@@ -2982,6 +3051,7 @@ export async function executeGmSessionCommand(
               plannedSceneOrder: nextScene.plannedSceneOrder,
             },
           );
+          if (preservedClock) nextScene.explorationClock = preservedClock;
         } catch (err) {
           throw new GmCampaignError(
             err instanceof Error ? err.message : "Erro ao carregar cena.",
@@ -3605,6 +3675,9 @@ export async function executeGmSessionCommand(
             combat: run.combat,
             action,
             vision: run.vision,
+            ...(action.type === "full-attack" && action.style === "whirlwind" && run.vision?.enabled
+              ? { partyBuilds: (await loadHeroesWithMembers(tx, campaignId)).map((hero) => ({ ...hero.build, id: hero.heroId })) }
+              : {}),
             applyOpts: combatApplyOpts(run),
           });
           run.combat = applied.combat;
@@ -3999,9 +4072,9 @@ export async function executeGmSessionCommand(
         const aiOpts = {
           ...combatApplyOpts(run),
           difficulty: run.combat.aiDifficulty ?? camp.settings.defaultAiDifficulty,
+          vision: run.vision ?? null,
           ...(pcLeaseForAi
             ? {
-                vision: run.vision ?? null,
                 pcPolicy: {
                   tactic: pcLeaseForAi.lease.aiTactic,
                   isActionAllowed: (act: CombatAction) =>
@@ -4526,6 +4599,10 @@ export async function executeGmSessionCommand(
               );
           }
         }
+        const restClockSeconds = (nextScene.explorationClock?.elapsedSeconds ??
+          Math.round((nextScene.explorationClock?.elapsedMinutes ?? 0) * 60)) + LONG_REST_SECONDS;
+        nextScene.explorationClock = {elapsedSeconds:restClockSeconds,elapsedMinutes:restClockSeconds/60,
+          lastAdvanceLabel:"Descanso completo (+8 h)",updatedAt:nowIso};
         const rechargedArtifacts = await rechargeCampaignArtifactsOnLongRestInTx(tx, {
           campaignId,
           sessionId,
@@ -5805,12 +5882,14 @@ export async function executeGmSessionCommand(
 
         const prep = validation.preparation;
         const elapsedSeconds = ANYSPELL_PREPARATION_MINUTES * 60;
-        const nextClockMinutes =
-          (nextScene.explorationClock?.elapsedMinutes ?? 0) + ANYSPELL_PREPARATION_MINUTES;
+        const nextClockSeconds = (nextScene.explorationClock?.elapsedSeconds ??
+          Math.round((nextScene.explorationClock?.elapsedMinutes ?? 0) * 60)) + elapsedSeconds;
+        const nextClockMinutes = nextClockSeconds / 60;
         nextScene = {
           ...nextScene,
           explorationClock: {
             elapsedMinutes: nextClockMinutes,
+            elapsedSeconds: nextClockSeconds,
             lastAdvanceLabel: `Anyspell (${heroRow.name}: ${prep.arcaneSpellNamePt}, +15 min)`,
             updatedAt: nowIso,
           },

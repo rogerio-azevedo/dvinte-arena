@@ -5,7 +5,8 @@ import {
   hasCondition,
   isOutOfFight,
 } from "../conditions";
-import { resolveSavingThrow } from "../checks";
+import { applyReflexDamageWithEvasion, resolveSavingThrow } from "../checks";
+import { fallImpactDice, fallImpactProjection, fallImpactReflexDc, isSmallerImpactTarget } from "./fall-impact";
 import { parseDice, rollDice, rollDie, type Rng } from "../dice";
 import { keyOf } from "../grid";
 import {
@@ -61,7 +62,7 @@ export interface FlightRuntimeHooks {
     state: CombatState,
     target: Combatant,
     amount: number,
-    opts?: { ignoreDr?: boolean },
+    opts?: { ignoreDr?: boolean; damageType?: "bludgeoning" },
   ) => number;
   checkEnd: (state: CombatState) => void;
   effectiveRulesVersion: (state: Pick<CombatState, "rulesVersion">) => CombatRuleVersion;
@@ -413,10 +414,35 @@ export function resolveFlightFall(
   }
 
   const maxDrop = opts.maxDropFeet ?? 150;
-  const landing = resolveSafeLandingCell(state, unit, unit.position) ?? {
+  const legalLanding = resolveSafeLandingCell(state, unit, unit.position);
+  const landing = legalLanding ?? {
     position: fromPos,
     elevationFeet: surfBelow,
   };
+  // Resolve impact only where the original vertical column is legal and a
+  // nearby legal accommodation on the same surface exists. Never target the
+  // units from a lateral fallback square or fabricate a collision.
+  const impact = state.fallImpactEnabled === true && legalLanding
+    && Math.max(Math.abs(landing.position.x - fromPos.x), Math.abs(landing.position.y - fromPos.y))
+      <= sizeFootprintSquares(unit.size) + 1
+    && landing.elevationFeet === surfBelow
+    ? fallImpactProjection(state, unit, fromPos, fromElev)
+    : null;
+  if (state.fallImpactEnabled === true && !legalLanding) {
+    // A forced landing in a completely occupied map must not stack live tokens.
+    // Preserve the last airborne volume and let the GM resolve space manually.
+    unit.flight = {
+      schemaVersion: 1, mode: "stalled", elevationFeet: fromElev,
+      headingDeg: normalizeHeading45(unit.flight?.headingDeg ?? unit.facing),
+      forwardMovedThisTurnFeet: 0, levelFeetSinceDescent: 0, straightFeetSinceTurn: 0,
+      stalledPendingRecovery: false,
+    };
+    hooks.log(state, {
+      type: "info", actorId: unit.id, manualAdjudication: true,
+      message: "Queda sem espaço de pouso: arbitragem necessária; nenhum impacto aplicado.",
+    });
+    return;
+  }
   const totalHeight = Math.max(0, fromElev - landing.elevationFeet);
 
   if (totalHeight > maxDrop && opts.allowStallRecovery) {
@@ -464,6 +490,9 @@ export function resolveFlightFall(
     tag: "fall",
   };
 
+  // Capture the body before hurt can revert a dead transformation.
+  const impactSize = unit.size;
+  const impactName = unit.name;
   const diceCount = computeFlightFallDamageDice(totalHeight);
   if (diceCount > 0) {
     const expr = `${diceCount}d6`;
@@ -487,6 +516,35 @@ export function resolveFlightFall(
       tag: "fall",
       message: `${unit.name} cai de ${hooks.formatMeters(fromElev)} (${opts.reasonPt}) e sofre ${dealt} de dano de queda (${diceCount}d6), ficando caído.`,
     });
+    if (impact) {
+      const impactCount = fallImpactDice(fromElev - impact.ground, impactSize);
+      for (const victim of impact.targets) {
+        if (hasCondition(victim, "dead") || victim.incorporeal) continue;
+        const dc = fallImpactReflexDc(impactSize, victim.size);
+        const save = resolveSavingThrow(rng, victim, "ref", dc,
+          { source: "ability", sourceLabel: "Impacto de queda (regra opcional DVinte)", evasionEligible: true },
+          { actorId: victim.id, naturalAuto: hooks.isChecksV3(state), dynamic: hooks.isChecksV3(state), rulesVersion: hooks.effectiveRulesVersion(state) });
+        hooks.log(state, {
+          type: "save", actorId: victim.id, targetId: victim.id, saveType: "ref",
+          dice: save.outcome.dice, bonus: save.bonus, dc, total: save.total,
+          modifiers: save.outcome.modifiers, natural: save.natural, check: save.outcome,
+          message: `${victim.name} ${save.passed ? "supera" : "falha em"} Reflexos contra impacto (CD ${dc}).`,
+        });
+        const rolledImpact = rollDice(rng, `${impactCount}d6`);
+        const reduced = applyReflexDamageWithEvasion(rolledImpact.total, save.passed, victim);
+        const dealtImpact = hooks.hurt(state, victim, reduced.damage, { damageType: "bludgeoning" });
+        if (!save.passed && !hasCondition(victim, "dead") && isSmallerImpactTarget(impactSize, victim.size)) {
+          addCondition(victim, "prone");
+        }
+        hooks.log(state, {
+          type: "fall-impact", actorId: unit.id, targetId: victim.id,
+          dice: diceFromRolls(6, rolledImpact.rolls), total: rolledImpact.total, dealt: dealtImpact,
+          fromElevationFeet: fromElev, elevationFeet: impact.ground,
+          tag: "fall-impact",
+          message: `${impactName}: impacto de queda opcional sobre ${victim.name}, ${dealtImpact} de dano contundente (${impactCount}d6${reduced.evasionApplied ? ", Evasão" : save.passed ? ", Reflexos metade" : ""}).`,
+        });
+      }
+    }
     hooks.checkEnd(state);
   } else {
     // SRD 3.5: queda abaixo de 3 m (10 pés) não causa dano (0d6) e não derruba a criatura caída (prone).

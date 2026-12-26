@@ -87,6 +87,7 @@ import {
 } from "@/lib/tabletop/scene";
 import { ArtifactPowerModal } from "./ArtifactPowerModal";
 import { GmSessionControlPanel, type GmVisionBoardTool } from "./GmSessionControlPanel";
+import { SceneBuffPanel } from "./SceneBuffPanel";
 import { PcTemporaryControlModal } from "./PcTemporaryControlModal";
 import { SessionWrapUpModal } from "./SessionWrapUpModal";
 import { GmApiClientError, gmFetch, newIdempotencyKey } from "./client-api";
@@ -1723,6 +1724,7 @@ function SessionTableLive({
   const combatActionBar = encounter ? (
     <ActionBar
       actor={ownCombatTurn ? activeActor : null}
+      fallImpactMap={encounter.combat.fallImpactEnabled === true ? encounter.combat.map : undefined}
       mode={tactical.effectiveMode}
       spellId={tactical.effectiveSpellId}
       spellEntryId={tactical.effectiveSpellEntryId}
@@ -2006,7 +2008,7 @@ function SessionTableLive({
                   : `Cena 3D · ${snapshot.scene.title}`}
               {!snapshot.encounter &&
                 (snapshot.scene.explorationClock?.elapsedMinutes ?? 0) > 0 &&
-                ` · Relógio ${snapshot.scene.explorationClock!.elapsedMinutes} min`}
+                ` · Relógio ${Math.floor(snapshot.scene.explorationClock!.elapsedMinutes)} min ${Math.round((snapshot.scene.explorationClock!.elapsedSeconds ?? snapshot.scene.explorationClock!.elapsedMinutes*60)%60)} s`}
             </p>
           </div>
         </div>
@@ -3392,6 +3394,12 @@ function SessionTableLive({
                   </div>
                 )}
 
+                {!isGmUi && snapshot.phase === "scene" && !isTheaterMode && myHeroBuild && myMemberVitals && (
+                  <SceneBuffPanel build={myHeroBuild} vitals={myMemberVitals}
+                    targets={snapshot.scene.party.map(h=>({id:h.id,name:h.name}))}
+                    busy={busy || paused} onSend={sendCommand} />
+                )}
+
                 {/* Perícias & Resistências da ficha do jogador (dado 3D autoritativo) */}
                 {!isGmUi && myHeroId && myHeroSummary && (
                   <div className="space-y-1.5 rounded-xl border border-[#3a2a1c] bg-[#16100c] p-2.5">
@@ -4166,6 +4174,11 @@ function SessionTableLive({
           )}
           {mobileSheet === "table" && !isGmUi && (
             <div className="space-y-3 text-xs">
+              {snapshot.phase === "scene" && !isTheaterMode && myHeroBuild && myMemberVitals && (
+                  <SceneBuffPanel build={myHeroBuild} vitals={myMemberVitals}
+                    targets={snapshot.scene.party.map(h=>({id:h.id,name:h.name}))}
+                    busy={busy || paused} onSend={sendCommand} />
+                )}
               {myHeroId && heroLightItems.length > 0 && rawVision?.enabled && (
                 <div className="space-y-1.5">
                   <p className="text-[11px] font-semibold text-[#d4a054]">Fontes de luz</p>

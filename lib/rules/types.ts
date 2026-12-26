@@ -588,6 +588,7 @@ export interface HeroVitals {
   spentSpontaneousSlots?: Record<string, number>;
   /** Recursos diários de classe restantes desde o último descanso longo (aditivo). */
   dailyClassResources?: {
+    turnUndeadSpent?: number;
     rageRemaining?: number;
     smiteRemaining?: number;
     layOnHands?: number;
@@ -1060,6 +1061,7 @@ export interface CombatAction {
   spellId?: string;
   /** Identificador exato da preparação (ex.: slot de domínio Anyspell) ao conjurar `cast`. */
   preparedEntryId?: string;
+  metamagic?: import("./spells/metamagic").DurationMetamagic;
   itemId?: string;
   /** ID de instância de inventário ao usar consumível com cargas (poção/pergaminho/varinha). */
   consumableInstanceId?: string;
@@ -1300,6 +1302,7 @@ export interface CombatPreparedSpellEntry {
   executable: boolean;
   /** Metadados presentes quando esta entrada de domínio foi substituída por magia arcana via Anyspell. */
   viaAnyspell?: AnyspellPreparationMeta;
+  preparedMetamagic?: PreparedMetamagicTag;
 }
 
 export interface CombatCasterProgressionSnapshot {
@@ -1532,6 +1535,10 @@ export interface Combatant {
   facing?: number;
   conditions: Condition[];
   feats: string[];
+  divineMetamagicFeatId?: string;
+  turnUndeadMax?: number;
+  turnUndeadRemaining?: number;
+  turnUndeadSpent?: number;
   sneakAttackDice: number;
   spells: PreparedSpell[];
   spellSlots: SpellSlotState[];
@@ -1557,6 +1564,8 @@ export interface Combatant {
   improvedUncannyDodgeLevel?: number;
   /** Nível de Ladino do combatente para superar Esquiva Sobrenatural Aprimorada ao flanquear. */
   rogueLevel?: number;
+  /** Sentir Armadilhas: bônus por níveis reais de Ladino e Bárbaro (acumulam). */
+  trapSenseBonus?: number;
   intelligence: number;
   cr: number;
   damageReduction: number;
@@ -1737,6 +1746,8 @@ export interface CombatState {
   nextHoldSeq?: number;
   /** Política de encerramento: "auto" (padrão Arena/História) ou "manual-gm" (Mestre encerra). */
   endPolicy?: "auto" | "manual-gm";
+  /** Regra opcional DVinte de impacto de criaturas em queda, fixada ao iniciar o combate. */
+  fallImpactEnabled?: true;
   /** Zonas ativas no grid (ex.: terreno difícil de Tempestade Glacial, zona de Teia). */
   zones?: CombatZone[];
 }
@@ -1784,6 +1795,12 @@ export interface GrimoireSpellSnapshot {
   srTextPt: string;
 }
 
+export interface PreparedMetamagicTag {
+  spellId: string;
+  featId: import("./spells/metamagic").DurationMetamagicFeat;
+  nativeCircle: number;
+}
+
 export interface CharacterGrimoire {
   /** Magias inscritas no grimório (Mago). */
   spellbook?: string[];
@@ -1791,6 +1808,8 @@ export interface CharacterGrimoire {
   knownSpells?: string[];
   /** Magias preparadas por círculo ("0".."9") para conjuradores preparados (Mago, Clérigo, Druida, Paladino, Ranger). */
   preparedSpells?: Record<string, string[]>;
+  /** Metamagia convencional por ocorrência, alinhada ao array de preparedSpells. */
+  preparedMetamagic?: Record<string, (PreparedMetamagicTag | null)[]>;
   /** Magias preparadas especificamente em espaços reservados de domínio por círculo ("1".."9" ou "cleric:1".."cleric:9"). */
   domainPreparedSpells?: Record<string, string>;
   /** Preparos arcanos ativos via Anyspell / Anyspell Maior (substituição atômica do slot de domínio, sem aprender a magia). */
