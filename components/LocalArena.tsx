@@ -325,7 +325,7 @@ export function LocalArena() {
     );
     const party = roster
       .filter((c) => selectedAccountIds.has(c.id))
-      .map((c) => precombatOverrides[c.id] ?? c);
+      .map((c) => structuredClone(precombatOverrides[c.id] ?? c));
     if (party.length === 0) return;
     const partyCompanions = accountCompanions.filter((c) =>
       selectedAccountIds.has(c.ownerEntityId),
@@ -393,7 +393,7 @@ export function LocalArena() {
         );
         const chosen = roster
           .filter((c) => selectedAccountIds.has(c.id))
-          .map((c) => precombatOverrides[c.id] ?? c);
+          .map((c) => structuredClone(precombatOverrides[c.id] ?? c));
         if (chosen.length > 0) {
           party = chosen;
         } else if (targetScenarioId === "aerial-dragon") {

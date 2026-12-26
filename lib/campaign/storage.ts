@@ -50,15 +50,10 @@ function nowIso(timestamp?: string): string {
 }
 
 function cloneBuild(build: CharacterBuild): CharacterBuild {
+  const cloned = structuredClone(build);
   return {
-    ...build,
-    baseScores: { ...build.baseScores },
-    skillRanks: { ...build.skillRanks },
-    feats: [...build.feats],
-    spells: [...build.spells],
-    bag: build.bag ? [...build.bag] : [],
-    gear: build.gear ? { ...build.gear } : undefined,
-    levelScores: build.levelScores ? { ...build.levelScores } : undefined,
+    ...cloned,
+    bag: cloned.bag ? [...cloned.bag] : [],
   };
 }
 

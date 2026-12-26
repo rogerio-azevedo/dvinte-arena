@@ -4767,7 +4767,7 @@ const KNOWN_WOODEN_MELEE_WEAPON_IDS = new Set([
 function hasAuthoritativePreparedEntries(actor: Combatant): boolean {
   return (
     actor.spellcasting !== "spontaneous" &&
-    Boolean(actor.preparedEntries && actor.preparedEntries.length > 0)
+    Array.isArray(actor.preparedEntries)
   );
 }
 

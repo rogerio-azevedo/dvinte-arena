@@ -266,17 +266,12 @@ export function cloneHeroForCoop(
 ): CharacterBuild {
   requireRule(isValidCampaignHero(source));
   validClass(source.classId);
+  const cloned = structuredClone(source);
   return {
-    ...source,
+    ...cloned,
     id,
     ownerId,
-    baseScores: { ...source.baseScores },
-    skillRanks: { ...source.skillRanks },
-    feats: [...source.feats],
-    spells: [...source.spells],
-    bag: source.bag ? [...source.bag] : [],
-    gear: source.gear ? { ...source.gear } : undefined,
-    levelScores: source.levelScores ? { ...source.levelScores } : undefined,
+    bag: cloned.bag ? [...cloned.bag] : [],
   };
 }
 

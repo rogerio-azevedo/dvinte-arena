@@ -829,7 +829,7 @@ export function hydrateReadOnlyCombatantFromVitals(
     }
     for (const spell of combatant.spells) {
       const unspent = combatant.preparedEntries.filter(
-        (e) => e.spellId === spell.id && !e.spent,
+        (e) => e.spellId === spell.id && e.executable && !e.spent,
       ).length;
       spell.remaining = Math.min(spell.remaining, unspent);
     }

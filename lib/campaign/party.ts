@@ -72,18 +72,12 @@ export function campaignHeroCopyId(id: string): string {
  * garantindo novo ID de campanha e nunca alterando a ficha original.
  */
 export function cloneCharacterForCampaign(build: CharacterBuild): CharacterBuild {
-  const clone: CharacterBuild = {
-    ...build,
+  const cloned = structuredClone(build);
+  return {
+    ...cloned,
     id: campaignHeroCopyId(build.id),
-    baseScores: { ...build.baseScores },
-    skillRanks: { ...build.skillRanks },
-    feats: [...build.feats],
-    spells: [...build.spells],
-    bag: build.bag ? [...build.bag] : [],
-    gear: build.gear ? { ...build.gear } : undefined,
-    levelScores: build.levelScores ? { ...build.levelScores } : undefined,
+    bag: cloned.bag ? [...cloned.bag] : [],
   };
-  return clone;
 }
 
 export function isValidCampaignHero(candidate: unknown): candidate is CharacterBuild {

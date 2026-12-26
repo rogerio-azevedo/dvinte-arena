@@ -387,38 +387,46 @@ export function validateBuild(
       }
     }
     if (cls.casting && cls.spellAbility && hasArenaSpellList(cls.id)) {
-      const score = abilityScoresFor(build)[cls.spellAbility];
-      const expected =
+      const hasExplicitGrimoire =
         cls.casting === "spontaneous"
-          ? knownSpellBudget(cls.id, build.level)
-          : spellSlotsFor(cls.id, build.level, score);
-      const seen = new Set<string>();
-      let foreign = false;
-      for (const id of build.spells) {
-        const spell = SPELLS.find((item) => item.id === id);
-        if (!spell || !spell.classes.includes(cls.id as SpellList)) {
-          errors.push("Há uma magia fora da lista da classe.");
-          foreign = true;
-          break;
-        }
-        if (cls.casting === "spontaneous" && seen.has(id)) {
-          errors.push("O feiticeiro não repete magia conhecida.");
-          foreign = true;
-          break;
-        }
-        seen.add(id);
-      }
-      if (!foreign && cls.casting === "spontaneous") {
-        const counts = expected.map(() => 0);
-        for (const id of build.spells) {
+          ? hasExplicitSpontaneousGrimoire(build)
+          : hasExplicitPreparedGrimoire(build);
+      if (!hasExplicitGrimoire) {
+        const score = abilityScoresFor(build)[cls.spellAbility];
+        const expected =
+          cls.casting === "spontaneous"
+            ? knownSpellBudget(cls.id, build.level)
+            : spellSlotsFor(cls.id, build.level, score);
+        const seen = new Set<string>();
+        let foreign = false;
+        for (const rawId of build.spells) {
+          const id = canonicalizeSpellId(rawId);
           const spell = SPELLS.find((item) => item.id === id);
-          if (spell && spell.level < counts.length) counts[spell.level] += 1;
+          if (!spell || !spell.classes.includes(cls.id as SpellList)) {
+            errors.push("Há uma magia fora da lista da classe.");
+            foreign = true;
+            break;
+          }
+          if (cls.casting === "spontaneous" && seen.has(id)) {
+            errors.push("O feiticeiro não repete magia conhecida.");
+            foreign = true;
+            break;
+          }
+          seen.add(id);
         }
-        if (counts.some((count, level) => count !== (expected[level] ?? 0))) {
+        if (!foreign && cls.casting === "spontaneous") {
+          const counts = expected.map(() => 0);
+          for (const rawId of build.spells) {
+            const id = canonicalizeSpellId(rawId);
+            const spell = SPELLS.find((item) => item.id === id);
+            if (spell && spell.level < counts.length) counts[spell.level] += 1;
+          }
+          if (counts.some((count, level) => count !== (expected[level] ?? 0))) {
+            errors.push("Preencha cada espaço de magia do dia.");
+          }
+        } else if (!foreign && !preparedSpellsFit(build.spells.map(canonicalizeSpellId), expected)) {
           errors.push("Preencha cada espaço de magia do dia.");
         }
-      } else if (!foreign && !preparedSpellsFit(build.spells, expected)) {
-        errors.push("Preencha cada espaço de magia do dia.");
       }
     } else if (build.spells.length > 0 && cls.caster === "none") {
       errors.push("Essa classe ainda não lança magias.");
@@ -1123,6 +1131,64 @@ function parsePreparedKey(
   return { progressionId: fallbackProgressionId, circle };
 }
 
+export function hasExplicitPreparedGrimoire(build: CharacterBuild): boolean {
+  return Boolean(
+    build.grimoire &&
+      (build.grimoire.preparedSpells !== undefined ||
+        build.grimoire.domainPreparedSpells !== undefined),
+  );
+}
+
+export function hasExplicitSpontaneousGrimoire(build: CharacterBuild): boolean {
+  return Boolean(build.grimoire && build.grimoire.knownSpells !== undefined);
+}
+
+/**
+ * Resolve magias de combate para fichas legadas sem grimório explícito.
+ * - Se `build.spells` já contém seleção do jogador, preserva estritamente essa seleção
+ *   (usando o contrato canônico P0), sem jamais completar slots vagos com sugestões.
+ * - Só usa `defaultSpellsForClass` como fallback quando a ficha legada está realmente
+ *   sem configuração (`grimoire` ausente e `build.spells` vazio).
+ */
+function legacyCombatSpells(build: CharacterBuild): string[] {
+  const cls = getClass(build.classId);
+  if (!cls.casting || !cls.spellAbility || !hasArenaSpellList(cls.id)) return [];
+  const score = abilityScoresFor(build)[cls.spellAbility];
+  const rawSpells = Array.isArray(build.spells) ? build.spells : [];
+  if (rawSpells.length === 0) {
+    return defaultSpellsForClass(cls.id, build.level, score);
+  }
+  if (cls.casting === "spontaneous") {
+    const expected = knownSpellBudget(cls.id, build.level);
+    const chosen: string[][] = expected.map(() => []);
+    for (const rawId of rawSpells) {
+      const id = canonicalizeSpellId(rawId);
+      const spell = SPELLS.find((item) => item.id === id);
+      if (!spell || !spell.classes.includes(cls.id as SpellList) || spell.level >= chosen.length) continue;
+      const bucket = chosen[spell.level]!;
+      if (bucket.length >= (expected[spell.level] ?? 0) || bucket.includes(id)) continue;
+      bucket.push(id);
+    }
+    return chosen.flat();
+  }
+  const slots = spellSlotsFor(cls.id, build.level, score);
+  const remaining = [...slots];
+  const chosen: string[] = [];
+  for (const rawId of rawSpells) {
+    const id = canonicalizeSpellId(rawId);
+    const spell = SPELLS.find((item) => item.id === id);
+    if (!spell || !spell.classes.includes(cls.id as SpellList)) continue;
+    for (let slot = spell.level; slot < remaining.length; slot += 1) {
+      if ((remaining[slot] ?? 0) > 0) {
+        remaining[slot] -= 1;
+        chosen.push(id);
+        break;
+      }
+    }
+  }
+  return chosen;
+}
+
 /**
  * Preserva identidade única, progressão conjuradora, círculo e restrição de domínio
  * para todas as preparações de magia do personagem em combate e na mesa.
@@ -1141,14 +1207,7 @@ export function buildPreparedSpellEntries(
   const progById = new Map(preparedProgressions.map((p) => [p.listId, p]));
   const entries: CombatPreparedSpellEntry[] = [];
 
-  const hasGrimoirePrepared =
-    Boolean(build.grimoire?.preparedSpells && Object.keys(build.grimoire.preparedSpells).length > 0) ||
-    Boolean(
-      build.grimoire?.domainPreparedSpells &&
-        Object.keys(build.grimoire.domainPreparedSpells).length > 0,
-    );
-
-  if (hasGrimoirePrepared) {
+  if (hasExplicitPreparedGrimoire(build)) {
     const explicitDomainKeys = new Set<string>();
     for (const [rawKey, rawSpellId] of Object.entries(build.grimoire?.domainPreparedSpells ?? {})) {
       if (!rawSpellId) continue;
@@ -1194,6 +1253,7 @@ export function buildPreparedSpellEntries(
       );
 
       spellIds.forEach((rawSpellId, idx) => {
+        if (!rawSpellId) return;
         const spellId = canonicalizeSpellId(rawSpellId);
         const engineSpell = SPELLS.find((s) => s.id === spellId);
         const notBaseCleric =
@@ -1233,8 +1293,8 @@ export function buildPreparedSpellEntries(
       : entries;
   }
 
-  // Fallback retrocompatível para fichas legadas sem `build.grimoire.preparedSpells`
-  const legacyIds = normalizeSpells(build);
+  // Fallback retrocompatível para fichas legadas sem grimório preparado explícito
+  const legacyIds = legacyCombatSpells(build);
   legacyIds.forEach((rawSpellId, idx) => {
     const spellId = canonicalizeSpellId(rawSpellId);
     const def = SPELLS.find((s) => s.id === spellId);
@@ -1282,41 +1342,40 @@ export function combatantFromBuild(
     ? applyAbilityBonusSlots(primaryProgression.baseSlotsPerDay, abilityScore)
     : spellSlotsFor(cls.id, build.level, abilityScore);
   const preparedEntries = buildPreparedSpellEntries(build, progressions, scores);
-  const hasExplicitGrimoirePrepared =
-    !spontaneous &&
-    (Boolean(build.grimoire?.preparedSpells && Object.keys(build.grimoire.preparedSpells).length > 0) ||
-      Boolean(
-        build.grimoire?.domainPreparedSpells &&
-          Object.keys(build.grimoire.domainPreparedSpells).length > 0,
-      ));
-  const spells: Combatant["spells"] = hasExplicitGrimoirePrepared
-    ? []
-    : spellCharges(normalizeSpells(build), spontaneous);
-  // Conectar magias executáveis preparadas/conhecidas do Grimório 0º–9º (Fase 4A/4B + Anyspell) ao combate.
-  // Quando o conjurador preparado possui grimório explícito, o saldo de combate deriva ESTRITAMENTE
-  // de `preparedEntries` executáveis e não gastas (sem vazar magias padrão legadas de `normalizeSpells`).
-  if (build.grimoire) {
-    const grimoireIds: string[] = [];
-    if (spontaneous) {
-      for (const rawId of build.grimoire.knownSpells ?? []) {
+  const hasPreparedProgressions = progressions.some((p) => p.casting === "prepared");
+  const hasExplicitPrepared = hasExplicitPreparedGrimoire(build);
+  const hasExplicitSpontaneous = hasExplicitSpontaneousGrimoire(build);
+  const spells: Combatant["spells"] = [];
+  // Conectar magias executáveis preparadas/conhecidas do Grimório 0º–9º (contrato P0) ao combate.
+  // Quando o conjurador possui grimório explícito (inclusive vazio: `{}` ou `[]`), o saldo de combate
+  // deriva ESTRITAMENTE do grimório sem jamais vazar legado ou sugestões de `defaultSpellsForClass`.
+  if (spontaneous) {
+    if (hasExplicitSpontaneous) {
+      const seenKnown = new Set<string>();
+      for (const rawId of build.grimoire!.knownSpells!) {
         const id = canonicalizeSpellId(rawId);
-        if (isSpellRuntimeExecutable(id) && !grimoireIds.includes(id)) grimoireIds.push(id);
-      }
-      for (const id of grimoireIds) {
-        if (!spells.some((s) => s.id === id)) {
+        if (isSpellRuntimeExecutable(id) && !seenKnown.has(id)) {
+          seenKnown.add(id);
           spells.push({ id, remaining: 1 });
         }
       }
-    } else if (hasExplicitGrimoirePrepared) {
-      const counts = new Map<string, number>();
-      for (const entry of preparedEntries) {
-        if (entry.executable && !entry.spent) {
-          counts.set(entry.spellId, (counts.get(entry.spellId) ?? 0) + 1);
+    } else {
+      for (const charge of spellCharges(legacyCombatSpells(build), true)) {
+        const id = canonicalizeSpellId(charge.id);
+        if (isSpellRuntimeExecutable(id) && !spells.some((s) => s.id === id)) {
+          spells.push({ id, remaining: 1 });
         }
       }
-      for (const [id, count] of counts) {
-        spells.push({ id, remaining: count });
+    }
+  } else if (hasPreparedProgressions) {
+    const counts = new Map<string, number>();
+    for (const entry of preparedEntries) {
+      if (entry.executable && !entry.spent) {
+        counts.set(entry.spellId, (counts.get(entry.spellId) ?? 0) + 1);
       }
+    }
+    for (const [id, count] of counts) {
+      spells.push({ id, remaining: count });
     }
   }
   const spellSlots = spellsPerDay.map((max, level) => ({
@@ -1414,7 +1473,7 @@ export function combatantFromBuild(
     improvedEvasion:
       rogueLevel >= 10 || monkLevel >= 9 || prestigePassives.improvedEvasion,
   });
-  if (preparedEntries.length > 0) {
+  if (preparedEntries.length > 0 || (hasPreparedProgressions && hasExplicitPrepared)) {
     combatant.preparedEntries = preparedEntries;
   }
   if (progressions.length > 0) {

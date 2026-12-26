@@ -308,7 +308,7 @@ describe("combatantFromBuild", () => {
     expect(token.spellAbility).toBe("int");
   });
 
-  test("an old wizard spell list is fitted to the daily slots without becoming infinite", () => {
+  test("an old wizard spell list is fitted to the daily slots without becoming infinite or injecting suggestions", () => {
     const wizard: CharacterBuild = {
       ...fighter,
       name: "Nara",
@@ -322,10 +322,31 @@ describe("combatantFromBuild", () => {
     };
     const token = combatantFromBuild(wizard, { x: 0, y: 0 });
     const total = token.spells.reduce((sum, spell) => sum + spell.remaining, 0);
-    expect(total).toBe(5);
-    expect(token.spells.find((spell) => spell.id === "ray-of-frost")?.remaining).toBeGreaterThanOrEqual(1);
-    expect(token.spells.find((spell) => spell.id === "magic-missile")?.remaining).toBe(1);
+    // 1 truque (ray-of-frost) + 2 de 1º círculo (magic-missile, mage-armor); sleep excede o limite e
+    // os 2 espaços de 0º círculo vagos NÃO são completados com sugestões.
+    expect(total).toBe(3);
+    expect(token.spells).toEqual([
+      { id: "ray-of-frost", remaining: 1 },
+      { id: "magic-missile", remaining: 1 },
+      { id: "mage-armor", remaining: 1 },
+    ]);
     expect(token.spells.every((spell) => spell.remaining < 99)).toBe(true);
+  });
+
+  test("truly unconfigured legacy caster without grimoire and with empty spells falls back to class defaults", () => {
+    const unconfiguredLegacy: CharacterBuild = {
+      ...fighter,
+      name: "Nara Legada",
+      raceId: "elf",
+      classId: "wizard",
+      baseScores: { str: 8, dex: 14, con: 13, int: 15, wis: 12, cha: 10 },
+      weaponId: "quarterstaff",
+      armorId: null,
+      shieldId: null,
+      spells: [],
+    };
+    const token = combatantFromBuild(unconfiguredLegacy, { x: 0, y: 0 });
+    expect(token.spells.reduce((sum, spell) => sum + spell.remaining, 0)).toBe(5);
   });
 
   test("a halfling in medium armor moves 15 ft", () => {
