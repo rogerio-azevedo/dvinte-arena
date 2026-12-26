@@ -262,6 +262,37 @@ describe("Grimório V2 — Fatias B e C (fluxo orientado a espaços, multiclasse
     fetchMock.mockReset();
   });
 
+  test("consulta Compêndio sobre o picker preserva seleção, foco e Escape por camada", async () => {
+    const performGrimoire = vi.fn();
+    render(<CompendiumProvider><SpellsPanel spells={[]} build={makeClericFixture()}
+      editable performGrimoire={performGrimoire} /></CompendiumProvider>);
+    fireEvent.click(screen.getByTestId("circle-tab-3"));
+    fireEvent.click(screen.getByTestId("prepare-normal-3"));
+    const picker = await screen.findByTestId("grimoire-slot-picker");
+    await within(picker).findByText("Vestimenta Mágica");
+    fireEvent.click(within(picker).getByRole("button", { name: /Aumentar quantidade de Vestimenta Mágica/i }));
+    const info = within(picker).getByRole("button", { name: /Consultar magia Vestimenta Mágica/i });
+    info.focus();
+    fireEvent.click(info);
+    const drawer = await screen.findByRole("dialog", { name: /Painel do Compêndio/i });
+    expect(drawer.parentElement?.parentElement).toBe(document.body);
+    expect(drawer.parentElement?.className).toContain("z-[80]");
+    expect(picker.hasAttribute("inert")).toBe(true);
+    expect(screen.queryByRole("dialog", { name: /Preparar magia/i })).toBeNull();
+    expect(document.activeElement).toBe(drawer);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: /Painel do Compêndio/i })).toBeNull();
+    expect(picker.hasAttribute("inert")).toBe(false);
+    expect(document.activeElement).toBe(info);
+    expect(within(picker).getByText(/Prévia: após preparar ×2/i)).toBeTruthy();
+    fireEvent.click(info);
+    fireEvent.click(screen.getByRole("button", { name: /Fechar painel do compêndio/i }));
+    expect(screen.getByTestId("grimoire-slot-picker")).toBe(picker);
+    expect(performGrimoire).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("grimoire-slot-picker")).toBeNull();
+  });
+
   test("fluxo slot-first no 3º círculo (7 normais + 1 domínio = 8): navega, abre SlotPicker pré-filtrado, prepara ×2, troca domínio e confirma descanso", async () => {
     let current = makeClericFixture();
     const performGrimoire = vi.fn(async (_id, cmd) => {

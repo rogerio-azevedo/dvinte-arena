@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -33,6 +35,13 @@ import { SUPPORT_LEVEL_PT } from "@/lib/data/compendium/glossary";
 import type { CompendiumIndexEntry, CompendiumKind } from "@/lib/data/compendium/schema";
 import { CompendiumEntryView } from "./CompendiumEntryView";
 
+interface OpenEntryOptions {
+  kind?: CompendiumKind;
+  character?: CompendiumCharacterContext;
+  /** Scoped layer above the prepared-slot picker; internal navigation preserves it. */
+  aboveSlotPicker?: boolean;
+}
+
 interface DrawerEntryTarget {
   id: string;
   kind?: CompendiumKind;
@@ -42,7 +51,7 @@ export interface CompendiumContextValue {
   isOpen: boolean;
   openEntry: (
     id: string,
-    opts?: { kind?: CompendiumKind; character?: CompendiumCharacterContext },
+    opts?: OpenEntryOptions,
   ) => void;
   openSearch: (opts?: {
     query?: string;
@@ -67,6 +76,9 @@ export function useCompendium(): CompendiumContextValue {
 
 export function CompendiumProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [aboveSlotPicker, setAboveSlotPicker] = useState(false);
+  const drawerRef = useRef<HTMLElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
   const [mode, setMode] = useState<"entry" | "search">("search");
   const [history, setHistory] = useState<DrawerEntryTarget[]>([]);
   const [character, setCharacter] = useState<CompendiumCharacterContext | undefined>(undefined);
@@ -101,7 +113,11 @@ export function CompendiumProvider({ children }: { children: ReactNode }) {
   const currentTarget = history[history.length - 1] ?? null;
 
   const openEntry = useCallback(
-    (id: string, opts?: { kind?: CompendiumKind; character?: CompendiumCharacterContext }) => {
+    (id: string, opts?: OpenEntryOptions) => {
+      if (opts?.aboveSlotPicker) {
+        returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        setAboveSlotPicker(true);
+      }
       setIsOpen(true);
       setMode("entry");
       if (opts?.character !== undefined) setCharacter(opts.character);
@@ -134,17 +150,56 @@ export function CompendiumProvider({ children }: { children: ReactNode }) {
 
   const close = useCallback(() => {
     setIsOpen(false);
+    setAboveSlotPicker(false);
   }, []);
 
   // Close drawer on Escape
   useEffect(() => {
     if (!isOpen) return;
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setIsOpen(false);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        if (aboveSlotPicker) e.stopImmediatePropagation();
+        close();
+      }
     }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen]);
+    window.addEventListener("keydown", onKeyDown, aboveSlotPicker);
+    return () => window.removeEventListener("keydown", onKeyDown, aboveSlotPicker);
+  }, [isOpen, aboveSlotPicker, close]);
+
+  // The nested drawer is the only active dialog while reading a spell.
+  useEffect(() => {
+    if (!isOpen || !aboveSlotPicker) return;
+    const drawer = drawerRef.current;
+    if (!drawer) return;
+    const restore = returnFocusRef.current;
+    drawer.focus();
+    function keepFocus(event: FocusEvent) {
+      if (event.target instanceof Node && !drawer!.contains(event.target)) drawer!.focus();
+    }
+    function trapTab(event: KeyboardEvent) {
+      if (event.key !== "Tab") return;
+      const stops = Array.from(drawer!.querySelectorAll<HTMLElement>(
+        'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])',
+      )).filter((el) => el.getClientRects().length > 0 && !el.closest("[inert]"));
+      const first = stops[0];
+      const last = stops[stops.length - 1];
+      if (!first || !last) { event.preventDefault(); drawer!.focus(); return; }
+      const active = document.activeElement;
+      if (!stops.includes(active as HTMLElement) || (event.shiftKey ? active === first : active === last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    }
+    document.addEventListener("focusin", keepFocus);
+    drawer.addEventListener("keydown", trapTab);
+    return () => {
+      document.removeEventListener("focusin", keepFocus);
+      drawer.removeEventListener("keydown", trapTab);
+      if (restore?.isConnected) restore.focus();
+      returnFocusRef.current = null;
+    };
+  }, [isOpen, aboveSlotPicker]);
 
   // Debounce drawer search
   useEffect(() => {
@@ -238,16 +293,14 @@ export function CompendiumProvider({ children }: { children: ReactNode }) {
     ? favorites.some((fav) => fav.id === resolvedEntry.entry.id)
     : false;
 
-  return (
-    <CompendiumContext.Provider value={value}>
-      {children}
-
-      {isOpen && (
+  const drawer = isOpen && (
         <div
-          className="fixed inset-0 z-50 flex justify-end bg-black/65 backdrop-blur-[2px]"
+          className={`fixed inset-0 ${aboveSlotPicker ? "z-[80]" : "z-50"} flex justify-end bg-black/65 backdrop-blur-[2px]`}
           onClick={close}
         >
           <aside
+            ref={drawerRef}
+            tabIndex={aboveSlotPicker ? -1 : undefined}
             role="dialog"
             aria-modal="true"
             aria-label="Painel do Compêndio SRD 3.5"
@@ -448,7 +501,12 @@ export function CompendiumProvider({ children }: { children: ReactNode }) {
             </div>
           </aside>
         </div>
-      )}
+  );
+
+  return (
+    <CompendiumContext.Provider value={value}>
+      {children}
+      {aboveSlotPicker && drawer ? createPortal(drawer, document.body) : drawer}
     </CompendiumContext.Provider>
   );
 }

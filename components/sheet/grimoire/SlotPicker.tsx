@@ -1,6 +1,7 @@
 "use client";
 
 import { metamagicSlotAdjustment, validateDurationMetamagic, type DurationMetamagicFeat } from "@/lib/rules/spells/metamagic";
+import { useCompendium } from "@/components/compendium/CompendiumContext";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   fetchCompendiumSearch,
@@ -79,6 +80,7 @@ export function SlotPicker({
   }>({ key: "", items: [], total: 0 });
 
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const { isOpen: compendiumOpen } = useCompendium();
 
   const favorites = useSyncExternalStore(
     subscribeCompendiumPrefs,
@@ -90,15 +92,16 @@ export function SlotPicker({
     [favorites],
   );
 
-  // Autofocus search input on open & close on Escape
+  // Focus only on initial opening; inspecting an entry must not reset the picker.
+  useEffect(() => { searchInputRef.current?.focus(); }, []);
   useEffect(() => {
-    searchInputRef.current?.focus();
+    if (compendiumOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape" && !event.defaultPrevented) onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  }, [onClose, compendiumOpen]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQuery(query), 160);
@@ -335,7 +338,9 @@ export function SlotPicker({
   return (
     <div
       role="dialog"
-      aria-modal="true"
+      aria-modal={compendiumOpen ? undefined : true}
+      inert={compendiumOpen}
+      aria-hidden={compendiumOpen || undefined}
       aria-label={headerTitle}
       data-testid="grimoire-slot-picker"
       className="fixed inset-0 z-[75] flex items-end justify-center bg-black/75 p-0 sm:items-center sm:p-4"
