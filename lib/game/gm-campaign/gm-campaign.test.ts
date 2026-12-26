@@ -150,6 +150,20 @@ describe("Domínio puro · Campanha com Mestre", () => {
     expect(JSON.stringify(snapshot("user-a"))).not.toContain(target.id);
     expect(snapshot("user-a").encounter?.vision?.unseenPresence).toBe(true);
     expect(snapshot("user-b").encounter?.combat.combatants.some(c => c.id === target.id)).toBe(true);
+    // Campo secreto afeta apenas o detector dentro da emanação, sem mostrar quem o sustenta.
+    const hiddenField = {...structuredClone(target),id:"secret-amf-holder",name:"Campo secreto",position:{x:3,y:4}};
+    run.combat.combatants.push(hiddenField);
+    run.vision!.gmOverride.forcedHidden=["3,4"];
+    hiddenField.activeEffects = [{ id:"SECRET_AMF",effectSpecId:"spell:antimagic-field",antimagicFieldRadiusFeet:10,
+      appliedRound:1,remainingRounds:6,conditions:[] }];
+    const suppressed = snapshot("user-b");
+    expect(JSON.stringify(suppressed)).not.toMatch(/SECRET_AMF|secret-amf-holder|enemy-unseen-SENTIDOS-001/);
+    hiddenField.position = {x:9,y:7};
+    run.vision!.gmOverride.forcedHidden=["9,7"];
+    expect(snapshot("user-b").encounter?.combat.combatants.some(c=>c.id===target.id)).toBe(true);
+    expect(hiddenField.activeEffects[0]?.remainingRounds).toBe(6);
+    run.combat.combatants = run.combat.combatants.filter(c=>c.id!==hiddenField.id);
+    run.vision!.gmOverride.forcedHidden=[];
     run.vision!.mode = "party";
     expect(snapshot("user-a").encounter?.combat.combatants.some(c => c.id === target.id)).toBe(true);
     run.vision!.mode = "individual";

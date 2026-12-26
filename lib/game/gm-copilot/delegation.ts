@@ -1,3 +1,4 @@
+import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { GmMapDoor } from "@/lib/game/gm-campaign/map-draft";
@@ -21,7 +22,7 @@ import type {
 } from "@/lib/rules/types";
 import {
   CELL_VISION_CODE,
-  collectSpellLightSources,
+  collectCombatSpellLightSources,
   computeLightField,
   computeObserverVision,
   getVisionOpaqueWalls,
@@ -459,7 +460,7 @@ const DARKVISION_CREATURE_TYPES = new Set([
   "ooze",
 ]);
 
-function inferCombatantVisionObserver(map: CombatState["map"], combatant: Combatant) {
+function inferCombatantVisionObserver(combat: CombatState, combatant: Combatant) {
   const lowerType = combatant.creatureType?.trim().toLowerCase() ?? "";
   const inferredQualities =
     !combatant.raceId &&
@@ -467,7 +468,7 @@ function inferCombatantVisionObserver(map: CombatState["map"], combatant: Combat
     DARKVISION_CREATURE_TYPES.has(lowerType)
       ? "Darkvision 60 ft."
       : undefined;
-  return combatantVisionObserver(map, combatant, inferredQualities);
+  return combatantVisionObserver(combat.map, combatant, inferredQualities, combat);
 }
 
 export interface DelegatedPerceivedCombatant {
@@ -526,7 +527,7 @@ export function buildDelegatedPerceptionProjection(params: {
     }
     const allSources: LightSource[] = [
       ...(run.vision?.lightSources ?? []),
-      ...collectSpellLightSources(combat.combatants),
+      ...collectCombatSpellLightSources(combat),
     ];
     const ambientLight = run.vision?.enabled
       ? run.vision.ambientLight
@@ -537,7 +538,7 @@ export function buildDelegatedPerceptionProjection(params: {
       actorFacings,
       opaqueWalls,
     });
-    observer = inferCombatantVisionObserver(map, actor);
+    observer = inferCombatantVisionObserver(combat, actor);
     observerGrid = computeObserverVision(map, observer, { ambientLight, lightField, opaqueWalls, gmOverride });
     visualGrid = observer.profile.blindsightFeet > 0
       ? computeObserverVision(map, { ...observer, profile: { ...observer.profile, blindsightFeet: 0 } },
@@ -555,7 +556,7 @@ export function buildDelegatedPerceptionProjection(params: {
     if (visibilityPolicy === "combatant_perception") {
       visible = Boolean(observer && visualGrid && isTargetPreciselyDetected({
         map, observer, visualProjection: { enabled: true, width: map.width, height: map.height, cells: visualGrid },
-        target: { position: c.position, size: c.size, elevationFeet: combatantElevationFeet(map, c), invisible: isCombatantInvisible(c) },
+        target: { position: c.position, size: c.size, elevationFeet: combatantElevationFeet(map, c), invisible: isCombatantInvisible(c,visionMagicSuppressedAt(combat,c)) },
         gmOverride, stealth: c.team !== actor.team ? stealthedUnits[c.id] : undefined,
         spotBonus: abilityModifier(effectiveAbilityScore(actor, "wis")),
       }));

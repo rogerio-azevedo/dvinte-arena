@@ -1,3 +1,4 @@
+import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
 import { resolveAiVisibleEnemyIds } from "@/lib/ai/tactics";
 import { combatantVisionObserver } from "@/lib/rules/combat-vision";
 import { abilityModifier } from "@/lib/rules/character";
@@ -20,7 +21,7 @@ import {
   LIGHT_SOURCE_PRESETS,
   accumulateExplored,
   buildViewerVisionProjection,
-  collectSpellLightSources,
+  collectCombatSpellLightSources,
   computeLightField,
   computeObserverVision,
   createInitialSessionVisionState,
@@ -100,7 +101,7 @@ export function partyHasAnyLightItem(party: readonly CharacterBuild[]): boolean 
 export function buildPartyCombatVisionObservers(combat: CombatState): VisionObserver[] {
   return combat.combatants
     .filter((c) => c.team === "party")
-    .map((c) => combatantVisionObserver(combat.map, c));
+    .map((c) => combatantVisionObserver(combat.map, c, undefined, combat));
 }
 
 function collectActorMaps(combat: CombatState): {
@@ -128,7 +129,7 @@ export function syncCampaignCombatVision(
 
   const observers = buildPartyCombatVisionObservers(combat);
   const { actorPositions, actorElevations, actorFacings } = collectActorMaps(combat);
-  const spellLights = collectSpellLightSources(combat.combatants);
+  const spellLights = collectCombatSpellLightSources(combat);
   const allSources = spellLights.length
     ? [...vision.lightSources, ...spellLights]
     : vision.lightSources;
@@ -247,7 +248,7 @@ export interface CampaignCombatProjection {
 function projectStoryPerception(combat: CombatState, vision: SessionVisionState, viewerHeroIds?: readonly string[]) {
   const allObservers = buildPartyCombatVisionObservers(combat);
   const { actorPositions, actorElevations, actorFacings } = collectActorMaps(combat);
-  const spellLights = collectSpellLightSources(combat.combatants);
+  const spellLights = collectCombatSpellLightSources(combat);
   const viewerSet = viewerHeroIds ? new Set(viewerHeroIds) : null;
   if (viewerSet) for (const c of combat.combatants) {
     if (c.companionMeta && viewerSet.has(c.companionMeta.ownerCombatantId)) viewerSet.add(c.id);
@@ -271,7 +272,7 @@ function projectStoryPerception(combat: CombatState, vision: SessionVisionState,
   for (const c of combat.combatants) {
     if (c.team === "party") continue;
     const target = { position: c.position, size: c.size, elevationFeet: actorElevations.get(c.id),
-      invisible: isCombatantInvisible(c) };
+      invisible: isCombatantInvisible(c,visionMagicSuppressedAt(combat,c)) };
     if (!observers.some(observer=>isTargetPreciselyDetected({
       map: combat.map, observer, visualProjection: observerGrids.get(observer.id)!,
       target, gmOverride: vision.gmOverride, stealth: vision.stealthedUnits?.[c.id], spotBonus: spotBonus.get(observer.id),

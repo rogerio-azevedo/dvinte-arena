@@ -1,7 +1,8 @@
 import { RACES } from "@/lib/data/srd/races";
 import { distanceFeet, inBounds } from "./grid";
 import { footprintCells, hasCombatLineOfEffect, terrainDistanceFeet, traceTerrainRay } from "./terrain";
-import type { ActiveEffect, ArenaMap, Combatant, Condition, Position, Size } from "./types";
+import { isVisionEffectActive, visionMagicSuppressedAt } from "./vision-magic";
+import type { ActiveEffect, ArenaMap, Combatant, CombatState, Condition, Position, Size } from "./types";
 
 export type AmbientLightLevel = "bright" | "dim" | "darkness";
 export type FogVisionMode = "off" | "party" | "individual";
@@ -291,6 +292,7 @@ export function resolveVisionProfile(input: {
   raceId?: string;
   conditions?: readonly Condition[];
   activeEffects?: readonly ActiveEffect[];
+  magicSuppressed?: boolean;
   stance?: VisionStance;
   specialQualities?: string;
   override?: Partial<VisionProfile>;
@@ -311,10 +313,10 @@ export function resolveVisionProfile(input: {
   let trueSeeingFeet = monsterParsed.trueSeeingFeet ?? 0;
 
   const conditions = input.conditions ?? [];
-  const effects = input.activeEffects ?? [];
+  const effects = input.magicSuppressed ? [] : (input.activeEffects ?? []);
 
   for (const effect of effects) {
-    if (effect.remainingRounds === 0 || effect.remainingSeconds === 0) continue;
+    if (!isVisionEffectActive(effect)) continue;
     const spec = effect.effectSpecId.toLowerCase();
     if (spec === "spell:darkvision" || spec === "darkvision") {
       darkvisionFeet = Math.max(darkvisionFeet, 60);
@@ -549,8 +551,8 @@ export function specialSenseAllowedByOverride(target: { position: Position; size
 }
 
 /** Efeitos existentes/adjudicados; não infere invisibilidade pelo token nem pelo nome. */
-export function isCombatantInvisible(c: Pick<Combatant, "activeEffects">): boolean {
-  return (c.activeEffects ?? []).some(e => e.remainingRounds !== 0 && e.remainingSeconds !== 0 &&
+export function isCombatantInvisible(c: Pick<Combatant, "activeEffects">, magicSuppressed = false): boolean {
+  return !magicSuppressed && (c.activeEffects ?? []).some(e => isVisionEffectActive(e) &&
     ["spell:invisibility", "spell:invisibility-greater", "spell:invisibility-mass", "spell:invisibility-sphere"].includes(e.effectSpecId));
 }
 
@@ -1218,11 +1220,13 @@ export function buildViewerVisionProjection(input: {
  */
 export function collectSpellLightSources(
   combatants: readonly Pick<Combatant, "id" | "name" | "conditions" | "activeEffects">[],
+  suppressedActorIds: ReadonlySet<string> = new Set(),
 ): LightSource[] {
   const out: LightSource[] = [];
   for (const c of combatants) {
-    if (c.conditions.includes("dead")) continue;
+    if (c.conditions.includes("dead") || suppressedActorIds.has(c.id)) continue;
     for (const eff of c.activeEffects ?? []) {
+      if (!isVisionEffectActive(eff)) continue;
       const spec = eff.effectSpecId.toLowerCase();
       if (spec === "spell:light") {
         const preset = LIGHT_SOURCE_PRESETS["spell-light"];
@@ -1269,6 +1273,12 @@ export function collectSpellLightSources(
     }
   }
   return out;
+}
+
+/** Derivação de fontes somente para combate real: campos suprimem a fonte no portador. */
+export function collectCombatSpellLightSources(state: Pick<CombatState,"map"|"combatants">): LightSource[] {
+  const suppressed = new Set(state.combatants.filter(c=>visionMagicSuppressedAt(state,c)).map(c=>c.id));
+  return collectSpellLightSources(state.combatants,suppressed);
 }
 
 /**

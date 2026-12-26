@@ -1,3 +1,4 @@
+import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
 import { effectiveBab } from "@/lib/rules/base-attack";
 import { effectiveAbilityScoreDetailed } from "@/lib/rules/ability-damage";
 import { abilityModifier, SIZE_ATTACK_MOD } from "@/lib/rules/character";
@@ -75,7 +76,7 @@ import { getSpellEffect, type SpellEffectFamily } from "@/lib/rules/spells/effec
 import { allocateSleepTargets, srdSleepImmunity, usesSrdSleepAllocation } from "@/lib/rules/sleep-allocation";
 import { combatantVisionObserver } from "@/lib/rules/combat-vision";
 import {
-  collectSpellLightSources,
+  collectCombatSpellLightSources,
   computeLightField,
   computeObserverVision,
   isTargetPreciselyDetected,
@@ -253,13 +254,13 @@ export function resolveAiVisibleEnemyIds(
     actorElevations.set(c.id, combatantElevationFeet(state.map, c));
     if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
   }
-  const spellLights = collectSpellLightSources(state.combatants);
+  const spellLights = collectCombatSpellLightSources(state);
   const allSources = spellLights.length
     ? [...vision.lightSources, ...spellLights]
     : vision.lightSources;
   const opaqueWalls = getVisionOpaqueWalls(state.map);
 
-  const observer = combatantVisionObserver(state.map, actor);
+  const observer = combatantVisionObserver(state.map, actor, undefined, state);
 
   const lightField = computeLightField(state.map, allSources, {
     actorPositions,
@@ -282,7 +283,7 @@ export function resolveAiVisibleEnemyIds(
   for (const target of state.combatants) {
     if (target.team === actor.team) continue;
     if (isTargetPreciselyDetected({ map: state.map, observer, visualProjection,
-      target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(state.map, target), invisible: isCombatantInvisible(target) },
+      target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(state.map, target), invisible: isCombatantInvisible(target,visionMagicSuppressedAt(state,target)) },
       gmOverride, stealth: vision.stealthedUnits?.[target.id],
       spotBonus: abilityModifier(effectiveAbilityScore(actor, "wis")) })) visible.add(target.id);
   }

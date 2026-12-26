@@ -1,14 +1,15 @@
 import { getMonster } from "@/lib/data/srd/monsters";
 import { getAnimalCompanionSpecies } from "./companions";
 import { combatantElevationFeet } from "./terrain";
-import type { ArenaMap, Combatant } from "./types";
+import { visionMagicSuppressedAt } from "./vision-magic";
+import type { ArenaMap, Combatant, CombatState } from "./types";
 import { resolveVisionProfile, type VisionObserver } from "./vision";
 
 /** Usa os sentidos documentados da criatura original. Forma Selvagem (alternate form)
  * não concede qualidades especiais da forma. Companheiros antigos podem usar espécie canônica.
  * Fallback de sentidos por tipo, quando necessário por um consumidor legado, é explícito.
  */
-export function combatantVisionObserver(map: ArenaMap, c: Combatant, fallbackQualities?: string): VisionObserver {
+export function combatantVisionObserver(map: ArenaMap, c: Combatant, fallbackQualities?: string, state?: Pick<CombatState,"map"|"combatants">): VisionObserver {
   const templateId = c.templateId ?? (c.companionMeta?.speciesId
     ? getAnimalCompanionSpecies(c.companionMeta.speciesId)?.monsterId : undefined);
   let specialQualities = fallbackQualities;
@@ -28,6 +29,6 @@ export function combatantVisionObserver(map: ArenaMap, c: Combatant, fallbackQua
     id: c.id, name: c.name, position: { ...c.position }, size: c.size,
     prone: c.conditions.includes("prone"), elevationFeet: combatantElevationFeet(map, c),
     profile: resolveVisionProfile({ raceId: c.raceId, conditions,
-      activeEffects: c.activeEffects, specialQualities }),
+      activeEffects: c.activeEffects, magicSuppressed: state ? visionMagicSuppressedAt(state,c) : false, specialQualities }),
   };
 }

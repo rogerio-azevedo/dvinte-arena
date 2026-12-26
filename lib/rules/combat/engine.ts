@@ -130,6 +130,7 @@ import { allocateSleepTargets, awakenMagicalSleep, hasMagicalSleep, srdSleepImmu
 import { metamagicCost, metamagicDuration, metamagicSlotAdjustment, validateDivineMetamagic, validateDurationMetamagic, validateSceneBuffEntry } from "../spells/metamagic";
 import { combatantAcFast, syncLegacyCombatantBuffFields } from "../stat-breakdowns";
 import { isCombatantInvisible } from "../vision";
+import { visionMagicSuppressedAt } from "../vision-magic";
 import {
   spellInfoFromEngineCatalog,
   validateSpellSubstitution,
@@ -401,14 +402,14 @@ function nonlethalStrikeDiceForLevel(justiciarLevel: number): number {
 /** A regra só opera quando a superfície já impõe percepção/camuflagem autoritativa.
  * A consulta é do defensor para o atacante, nunca da visão compartilhada da equipe. */
 function attackingWhileUnseen(state: CombatState, attacker: Combatant, target: Combatant): boolean {
-  return Boolean(activeActionOptions?.enforceAdjudicatedInvisibility) && isCombatantInvisible(attacker) &&
+  return Boolean(activeActionOptions?.enforceAdjudicatedInvisibility) && isCombatantInvisible(attacker,visionMagicSuppressedAt(state,attacker)) &&
     (activeActionOptions?.getConcealmentPercent?.(target, attacker, state) ?? 0) === 50;
 }
 
 /** Invisibility comum termina após qualquer tentativa ofensiva válida.
  * Maior não é removida; outros efeitos de origem não são reescritos. */
 function endOrdinaryInvisibility(state: CombatState, actor: Combatant): void {
-  if (!activeActionOptions?.enforceAdjudicatedInvisibility) return;
+  if (!activeActionOptions?.enforceAdjudicatedInvisibility || visionMagicSuppressedAt(state,actor)) return;
   const ordinary = (actor.activeEffects ?? []).filter(e => e.effectSpecId === "spell:invisibility" &&
     e.remainingRounds !== 0 && e.remainingSeconds !== 0);
   if (!ordinary.length) return;

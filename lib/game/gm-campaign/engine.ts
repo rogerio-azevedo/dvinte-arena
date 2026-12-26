@@ -1,3 +1,4 @@
+import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
 import { clearLegacyTemporaryHp, clearTemporaryHp, reconcileTemporaryHpSources } from "@/lib/rules/temporary-hp";
 import { getRace } from "@/lib/data/srd/races";
 import { combatantVisionObserver } from "@/lib/rules/combat-vision";
@@ -64,7 +65,7 @@ import {
   LIGHT_SOURCE_PRESETS,
   accumulateExplored,
   buildViewerVisionProjection,
-  collectSpellLightSources,
+  collectCombatSpellLightSources,
   computeLightField,
   computeObserverVision,
   computeTargetConcealmentPercent,
@@ -1555,7 +1556,7 @@ export function buildSceneVisionObservers(sceneState: TableSceneState): VisionOb
 export function buildCombatVisionObservers(combat: CombatState): VisionObserver[] {
   return combat.combatants
     .filter((c) => c.team === "party")
-    .map((c) => combatantVisionObserver(combat.map, c));
+    .map((c) => combatantVisionObserver(combat.map, c, undefined, combat));
 }
 
 function accumulateMemoryForObservers(
@@ -1642,7 +1643,7 @@ export function syncRunVisionMemory(run: GmEncounterRunData): GmEncounterRunData
     actorElevations.set(c.id, combatantElevationFeet(run.combat.map, c));
     if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
   }
-  const spellLights = collectSpellLightSources(run.combat.combatants);
+  const spellLights = collectCombatSpellLightSources(run.combat);
   return {
     ...run,
     vision: accumulateMemoryForObservers(
@@ -1870,7 +1871,7 @@ export function resolveCombatActionWithFogBump(input: {
         actorElevations.set(c.id, combatantElevationFeet(combat.map, c));
         if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
       }
-      const spellLights = collectSpellLightSources(combat.combatants);
+      const spellLights = collectCombatSpellLightSources(combat);
       const observerVision = new Map(observers.map((observer) => [
         observer.id,
         buildViewerVisionProjection({
@@ -1893,7 +1894,7 @@ export function resolveCombatActionWithFogBump(input: {
         if (prevDetectable && !prevDetectable(attacker, target, state)) return false;
         return observers.some(obs => isTargetPreciselyDetected({
           map: state.map, observer: obs, visualProjection: observerVision.get(obs.id)!,
-          target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(state.map, target), invisible: isCombatantInvisible(target) },
+          target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(state.map, target), invisible: isCombatantInvisible(target,visionMagicSuppressedAt(state,target)) },
           gmOverride: vision.gmOverride, stealth: vision.stealthedUnits?.[target.id],
           spotBonus: spotBonusByHero.get(obs.id),
         }));
@@ -2010,14 +2011,14 @@ export function combatConcealmentForAttack(
   }
   const allSources = [
     ...run.vision.lightSources,
-    ...collectSpellLightSources(run.combat.combatants),
+    ...collectCombatSpellLightSources(run.combat),
   ];
-  const attackerObserver = combatantVisionObserver(run.combat.map, attacker);
+  const attackerObserver = combatantVisionObserver(run.combat.map, attacker, undefined, run.combat);
 
   return computeTargetConcealmentPercent({
     map: run.combat.map,
     attacker: attackerObserver,
-    target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(run.combat.map, target), invisible: isCombatantInvisible(target) },
+    target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(run.combat.map, target), invisible: isCombatantInvisible(target,visionMagicSuppressedAt(run.combat,target)) },
     ambientLight: run.vision.ambientLight,
     lightSources: allSources,
     actorPositions,

@@ -70,6 +70,33 @@ describe("História co-op · projeção autoritativa",()=>{
    vision.gmOverride.forcedHidden=["4,3"];
    expect(JSON.stringify(projectCoopStateForPlayer(save,"player-b"))).not.toContain(hiddenId);
  });
+ test("campo antimagia suprime sentidos e invisibilidade sem revelar portador oculto nem gastar duração",()=>{
+   const {save,combat,vision,hB,hidden}=fixture();
+   const source=combat.combatants.find(c=>c.id==="other-enemy-visible")!;
+   source.activeEffects=[{id:"SECRET_FIELD",effectSpecId:"spell:antimagic-field",antimagicFieldRadiusFeet:10,
+     remainingRounds:7,appliedRound:1,conditions:[]}];
+   vision.gmOverride.forcedHidden=["2,3"];
+   hidden.position={x:6,y:3};
+   const before=JSON.stringify(combat.combatants.map(c=>c.activeEffects));
+   const inField=projectCoopStateForPlayer(save,"player-b");
+   expect(JSON.stringify(inField)).not.toContain(source.id);
+   expect(JSON.stringify(inField)).not.toContain("SECRET_FIELD");
+   expect(JSON.stringify(inField)).not.toContain(hiddenId);
+   hB.position={x:5,y:4};
+   const outside=projectCoopStateForPlayer(save,"player-b");
+   expect(outside.progress.activeCombat?.combatants.some(c=>c.id===hiddenId)).toBe(true);
+   expect(JSON.stringify(outside)).not.toContain(source.id);
+   hidden.position={x:4,y:3};
+   const suppressedTarget=projectCoopStateForPlayer(save,"player-a");
+   expect(suppressedTarget.progress.activeCombat?.combatants.some(c=>c.id===hiddenId)).toBe(true);
+   expect(suppressedTarget.combatVision?.visibleLightSources.some(l=>l.id.includes(hiddenId))).toBe(false);
+   expect(JSON.stringify(suppressedTarget)).not.toContain(source.id);
+   expect(JSON.stringify(combat.combatants.map(c=>c.activeEffects))).toBe(before);
+   hidden.position={x:6,y:3};
+   expect(JSON.stringify(projectCoopStateForPlayer(save,"player-a"))).not.toContain(hiddenId);
+   expect(projectCoopStateForPlayer(save,"player-b").combatVision?.visibleLightSources.some(l=>l.id.includes(hiddenId))).toBe(true);
+   expect(JSON.stringify(combat.combatants.map(c=>c.activeEffects))).toBe(before);
+ });
  test("alvos desconhecidos e ocultos, sequência e hold forjados recusados igualmente, sem consumir recursos",()=>{
    const {save,combat,vision,a,b}=fixture();
    const before=JSON.stringify(save);

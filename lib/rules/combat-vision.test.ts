@@ -65,6 +65,28 @@ describe("Sentidos canônicos em IA e Copiloto", () => {
     expect(perceive("gm_tactical").perceivedCombatantIds.has(target.id)).toBe(true);
   });
 
+  test("IA e MCP respeitam supressão de Ver o Invisível, recuperam fora do campo; Blindsight natural permanece", () => {
+    const { combat, run, actor, perceive } = fixture();
+    run.vision!.ambientLight = "bright";
+    const target = combat.combatants.find(c => c.id === "hidden-ground")!;
+    const emitter = combat.combatants.find(c => c.id === "hidden-high")!;
+    emitter.flight = undefined;
+    emitter.position = { x: 0, y: 2 };
+    // Campo afeta observador a 10 pés, mas não o invisível a 15 pés.
+    emitter.activeEffects = [{ id:"field",effectSpecId:"spell:antimagic-field",antimagicFieldRadiusFeet:10,remainingRounds:5,appliedRound:1,conditions:[] }];
+    target.activeEffects = [{ id:"hidden",effectSpecId:"spell:invisibility",appliedRound:1,remainingRounds:5,conditions:[] }];
+    actor.activeEffects = [{ id:"detector",effectSpecId:"spell:see-invisibility",appliedRound:1,remainingRounds:5,conditions:[] }];
+    expect(resolveAiVisibleEnemyIds(combat,actor,run.vision)?.has(target.id)).toBe(false);
+    expect(perceive().perceivedCombatantIds.has(target.id)).toBe(false);
+    actor.position={x:4,y:2};
+    expect(resolveAiVisibleEnemyIds(combat,actor,run.vision)?.has(target.id)).toBe(true);
+    expect(perceive().perceivedCombatantIds.has(target.id)).toBe(true);
+    actor.position={x:2,y:2}; actor.templateId="grimlock";
+    expect(resolveAiVisibleEnemyIds(combat,actor,run.vision)?.has(target.id)).toBe(true);
+    expect(perceive().perceivedCombatantIds.has(target.id)).toBe(true);
+    expect(actor.activeEffects?.[0]?.remainingRounds).toBe(5);
+  });
+
   test("sentido canônico de animal aliado/companheiro vem da espécie, nunca do miniId visual", () => {
     const { combat, actor } = fixture();
     actor.templateId = undefined;
