@@ -59,3 +59,15 @@ export function spendTurningAttempts(actor: Pick<Combatant,"turnUndeadRemaining"
   actor.turnUndeadSpent=Math.max(0,actor.turnUndeadSpent??0)+cost;
   return true;
 }
+
+/** Sun greater turning spends one normal turn attempt AND one daily greater allowance.
+ * Never debit either if the other cannot be paid. */
+export function spendGreaterTurningAttempt(actor: Pick<Combatant,
+  "turnUndeadRemaining" | "turnUndeadSpent" | "greaterTurningRemaining" | "greaterTurningSpent">): boolean {
+  const greater = actor.greaterTurningRemaining;
+  if (greater === undefined || !Number.isInteger(greater) || greater < 1) return false;
+  if (!spendTurningAttempts(actor, 1)) return false;
+  actor.greaterTurningRemaining = greater - 1;
+  actor.greaterTurningSpent = Math.max(0, actor.greaterTurningSpent ?? 0) + 1;
+  return true;
+}

@@ -135,6 +135,9 @@ function redactEnemyCombatant(
         turnUndeadMax: undefined,
         turnUndeadRemaining: undefined,
         turnUndeadSpent: undefined,
+        greaterTurningMax: undefined,
+        greaterTurningRemaining: undefined,
+        greaterTurningSpent: undefined,
         tempHpSources: undefined,
         saveParts: undefined,
         activeEffects: [],
@@ -656,7 +659,7 @@ export function projectEncounterRunForPlayer(
     input.paused,
     hiddenIds,
     input.controllableActorIds,
-  ).filter(action => action.type !== "turn-undead" ||
+  ).filter(action => (action.type !== "turn-undead" && action.type !== "greater-turn-undead") ||
     !input.run.vision?.enabled || input.run.vision.mode === "off");
 
   return {

@@ -3530,7 +3530,7 @@ export async function executeGmSessionCommand(
         const action = cmd.action as unknown as CombatAction;
         // A resolução parcial atual depende de todos os mortos-vivos afetáveis.
         // Recuse antes de qualquer consulta de legalidade, sem inspecionar alvos ocultos.
-        if (!isGm && action.type === "turn-undead" && run.vision?.enabled && run.vision.mode !== "off") {
+        if (!isGm && (action.type === "turn-undead" || action.type === "greater-turn-undead") && run.vision?.enabled && run.vision.mode !== "off") {
           throw new GmCampaignError("Expulsão automática parcial indisponível com visão limitada; solicite ao Mestre.", 403);
         }
 

@@ -1,4 +1,4 @@
-import { effectiveTurningHitDice, maxTurningHitDice, resolveUndeadTurning, spendTurningAttempts, type TurningCandidate } from "../turn-undead";
+import { effectiveTurningHitDice, maxTurningHitDice, resolveUndeadTurning, spendTurningAttempts, spendGreaterTurningAttempt, type TurningCandidate } from "../turn-undead";
 import { clearTemporaryHp, grantTemporaryHp } from "../temporary-hp";
 import { effectiveBab } from "../base-attack";
 import {
@@ -5306,11 +5306,13 @@ export function areaVictims(state: CombatState, actor: Combatant, focus: Combata
 
 /** Fatia estrita: destruição positiva e repreensão negativa; fuga, comando
  * e repreensão de unidade aérea exigem contrato adicional. */
-function supportedTurningCandidates(state: CombatState, actor: Combatant): TurningCandidate[] | null {
+function supportedTurningCandidates(state: CombatState, actor: Combatant, greater = false): TurningCandidate[] | null {
   const level = actor.turnUndeadLevel;
   if (!actor.turnUndeadMode || !actor.turnUndeadHasHolySymbol ||
       actor.meldedEquipment || !level || (actor.turnUndeadRemaining ?? 0) < 1 ||
       hasAntimagicSuppressionAt(state, actor)) return null;
+  if (greater && (actor.turnUndeadMode !== "turn" || (actor.greaterTurningRemaining ?? 0) < 1 ||
+      actor.greaterTurningMax === undefined)) return null;
   const candidates: TurningCandidate[] = [];
   for (const target of state.combatants) {
     if (target.id === actor.id || hasCondition(target, "dead") || target.hp <= 0 ||
@@ -5326,7 +5328,7 @@ function supportedTurningCandidates(state: CombatState, actor: Combatant): Turni
     const maxCheck = 20 + abilityModifier(abilityScore(actor, "cha")) + (actor.turnUndeadReligionBonus ?? 0) + (actor.turnUndeadGlory ? 2 : 0);
     if (effectiveHd > maxTurningHitDice(level, maxCheck)) continue;
     if (target.team === actor.team) return null;
-    if (actor.turnUndeadMode === "turn" && level < 2 * effectiveHd) return null; // fuga
+    if (actor.turnUndeadMode === "turn" && !greater && level < 2 * effectiveHd) return null; // fuga
     if (actor.turnUndeadMode === "rebuke" && (level >= 2 * effectiveHd || isCombatantAirborne(state.map, target))) return null; // comando / voo
 
     candidates.push(candidate);
@@ -5334,20 +5336,21 @@ function supportedTurningCandidates(state: CombatState, actor: Combatant): Turni
   return candidates.length ? candidates : null;
 }
 
-function executeSupportedTurning(state: CombatState, actor: Combatant, rng: Rng): void {
-  const candidates = supportedTurningCandidates(state, actor);
+function executeSupportedTurning(state: CombatState, actor: Combatant, rng: Rng, greater = false): void {
+  const candidates = supportedTurningCandidates(state, actor, greater);
   const level = actor.turnUndeadLevel;
   if (!level || !candidates || !hasStandardAction(actor)) {
     throw new Error("Expulsão automática indisponível neste contexto; não foi gasta nenhuma tentativa.");
   }
-  if (!spendTurningAttempts(actor, 1)) throw new Error("Tentativas de expulsão insuficientes.");
+  if (!(greater ? spendGreaterTurningAttempt(actor) : spendTurningAttempts(actor, 1))) throw new Error("Tentativas de expulsão insuficientes.");
+  endOrdinaryInvisibility(state, actor); // expulsion is an offensive attempt, even when the check fails.
   spendStandardAction(actor);
   const cha = abilityModifier(abilityScore(actor, "cha"));
   const checkBonus = cha + (actor.turnUndeadReligionBonus ?? 0) + (actor.turnUndeadGlory ? 2 : 0);
   const checkRoll = rollD20(rng);
   const checkTotal = checkRoll + checkBonus;
   log(state, { type: "dice", tag: "turn-undead", actorId: actor.id, dice: [{ sides: 20, value: checkRoll }], bonus: checkBonus,
-    total: checkTotal, message: `${actor.name}: teste de expulsão (máx. ${maxTurningHitDice(level, checkTotal)} DV), 1 tentativa gasta.` });
+    total: checkTotal, message: `${actor.name}: teste de ${greater ? "Expulsão Maior" : "expulsão"} (máx. ${maxTurningHitDice(level, checkTotal)} DV), ${greater ? "1 tentativa normal e 1 uso maior gastos" : "1 tentativa gasta"}.` });
   if (!candidates.some(c => effectiveTurningHitDice(c) <= maxTurningHitDice(level, checkTotal))) return;
   const damageDice = actor.turnUndeadGlory ? 3 : 2;
   const damageRolls = Array.from({ length: damageDice }, () => rollDie(rng, 6));
@@ -5355,7 +5358,7 @@ function executeSupportedTurning(state: CombatState, actor: Combatant, rng: Rng)
   const damageTotal = damageRolls.reduce((sum, n) => sum + n, 0) + damageBonus;
   log(state, { type: "dice", tag: "turn-undead-budget", actorId: actor.id, dice: damageRolls.map(value => ({ sides: 6, value })),
     bonus: damageBonus, total: damageTotal, message: `${actor.name}: capacidade de expulsão ${Math.max(0, damageTotal)} DV (não é dano em PV).` });
-  const outcomes = resolveUndeadTurning({ level, checkTotal, damageTotal, candidates, mode: actor.turnUndeadMode! });
+  const outcomes = resolveUndeadTurning({ level, checkTotal, damageTotal, candidates, mode: actor.turnUndeadMode!, greater });
   for (const outcome of outcomes) {
     const target = state.combatants.find(c => c.id === outcome.id)!;
     if (outcome.effect === "rebuke") {
@@ -5377,7 +5380,7 @@ function executeSupportedTurning(state: CombatState, actor: Combatant, rng: Rng)
     addCondition(target, "dead");
     syncVitalConditions(target);
     log(state, { type: "turn-undead-destroy", actorId: actor.id, targetId: target.id,
-      message: `${target.name} é destruído pela expulsão de mortos-vivos.` });
+      message: `${target.name} é destruído pela ${greater ? "Expulsão Maior" : "expulsão de mortos-vivos"}.` });
     noteDown(state, target, hpBefore);
   }
   cleanupAndLogHolds(state);
@@ -8538,6 +8541,9 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
   if (canStandard && !globallyGrappled && supportedTurningCandidates(state, actor)) {
     actions.push({ type: "turn-undead", actorId: actor.id });
   }
+  if (canStandard && !globallyGrappled && supportedTurningCandidates(state, actor, true)) {
+    actions.push({ type: "greater-turn-undead", actorId: actor.id });
+  }
   if (canStandard && !globallyGrappled && actor.layOnHands > 0) {
     for (const ally of allies) {
       if (ally.hp >= ally.maxHp && (ally.nonlethalDamage ?? 0) <= 0) continue;
@@ -11196,8 +11202,8 @@ function applyActionImpl(
       }
     }
     spendStandardAction(actor);
-  } else if (action.type === "turn-undead") {
-    executeSupportedTurning(next, actor, rng);
+  } else if (action.type === "turn-undead" || action.type === "greater-turn-undead") {
+    executeSupportedTurning(next, actor, rng, action.type === "greater-turn-undead");
   } else if (action.type === "divine-wholeness") {
     const pool = actor.divineWholenessRemaining ?? 0;
     if (pool <= 0) {
@@ -11474,6 +11480,7 @@ function applyActionImpl(
     action.type === "withdraw" ||
     action.type === "cast" ||
     action.type === "turn-undead" ||
+    action.type === "greater-turn-undead" ||
     action.type === "eldritch-blast" ||
     action.type === "eldritch-glaive" ||
     action.type === "use-item" ||

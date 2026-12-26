@@ -265,7 +265,7 @@ export function GrimoireOverview({
         </div>
 
         {/* Honest metamagic capabilities indicator (ready for DMM/Extend integration) */}
-        {hasAnyMetamagicFeat && (
+        {(hasAnyMetamagicFeat || metamagic.greaterTurningPerDay > 0) && (
           <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[#b9a48a]">
             {metamagic.hasExtendSpell && (
               <span className="rounded-full border border-[#4a3522] bg-[#1d140e] px-2 py-0.5 text-[#e6c88c]">
@@ -275,6 +275,14 @@ export function GrimoireOverview({
             {metamagic.hasPersistentSpell && (
               <span className="rounded-full border border-[#4a3522] bg-[#1d140e] px-2 py-0.5 text-[#e6c88c]">
                 Persistente (+6)
+              </span>
+            )}
+            {metamagic.greaterTurningPerDay > 0 && (
+              <span className="rounded-full border border-amber-700/50 bg-amber-950/30 px-2 py-0.5 text-amber-200"
+                title="Cada Expulsão Maior usa uma tentativa normal além desta reserva solar.">
+                Expulsão Maior · {metamagic.greaterTurningRemaining !== null
+                  ? `${metamagic.greaterTurningRemaining}/${metamagic.greaterTurningPerDay}`
+                  : `${metamagic.greaterTurningPerDay}/dia`}
               </span>
             )}
             {metamagic.hasDivineMetamagic && (

@@ -1,11 +1,14 @@
 import { describe, expect, test } from "vitest";
-import { maxTurningHitDice, parseTurnResistance, resolveUndeadTurning, spendTurningAttempts } from "./turn-undead";
+import { maxTurningHitDice, parseTurnResistance, resolveUndeadTurning, spendTurningAttempts, spendGreaterTurningAttempt } from "./turn-undead";
 import { combatantFromBuild } from "@/lib/game/build-character";
+import { buildGrimoireView } from "@/lib/game/grimoire-view";
 import { makeCombatant } from "./combat/factory";
 import { applyAction, getLegalActions, publicAc, publicTouchAc, startCombat } from "./combat/engine";
 import { getCatalogItem, getMonster } from "@/lib/data/srd";
 import { canAct } from "./conditions";
 import { segmentByTurn } from "@/lib/game/dice-feed";
+import { extractHeroVitals, applyHeroVitalsToCombatant } from "@/lib/game/gm-campaign/engine";
+import { hydrateReadOnlyCombatantFromVitals } from "./effective-sheet";
 import type { CharacterBuild, Combatant } from "./types";
 
 const build: CharacterBuild = {
@@ -204,5 +207,84 @@ describe("Repreensão sem comando — cower real", () => {
     next.combatants.find(c=>c.id===hero.id)!.activeEffects=[];
     next=applyAction(next,{type:"end-turn",actorId:victim.id});
     expect(canAct(next.combatants.find(c=>c.id===victim.id)!)).toBe(false);
+  });
+});
+
+describe("Expulsão Maior — domínio Solar e Servo Radiante", () => {
+  const greater={type:"greater-turn-undead",actorId:build.id} as const;
+  test("3+CAR é teto total do Servo, sem +1 solar nem Nightstick; clérigo comum tem 1",()=>{
+    const {hero}=fixture([monster("forte",3,3,2)]);
+    expect(hero.turnUndeadMax).toBe(13);
+    expect(hero.greaterTurningMax).toBe(5);
+    expect(hero.greaterTurningRemaining).toBe(5);
+    const ordinary=combatantFromBuild({...build,classes:[{classId:"cleric",level:13}]},{x:1,y:1});
+    expect(ordinary.greaterTurningMax).toBe(1);
+    const withoutSun=combatantFromBuild({...build,domains:["domain:healing","domain:strength"]},{x:1,y:1});
+    expect(withoutSun.greaterTurningMax).toBeUndefined();
+    const evil=combatantFromBuild({...build,alignment:"NM",deityId:"hextor"},{x:1,y:1});
+    expect(evil.greaterTurningMax).toBeUndefined();
+  });
+  test("mata alvo que a expulsão normal apenas afastaria; não ignora teste, resistência, distância ou orçamento",()=>{
+    const {state,hero}=fixture([monster("forte",3,3,2),monster("impossivel",4,20),monster("longe",20,1)]);
+    expect(getLegalActions(state)).not.toContainEqual(action);
+    expect(getLegalActions(state)).toContainEqual(greater);
+    const after=applyAction(state,greater);
+    expect(after.combatants.find(c=>c.id==="forte")?.conditions).toContain("dead");
+    expect(after.combatants.find(c=>c.id==="impossivel")?.hp).toBe(75);
+    expect(after.combatants.find(c=>c.id==="longe")?.hp).toBe(75);
+    const updated=after.combatants.find(c=>c.id===hero.id)!;
+    expect(updated).toMatchObject({turnUndeadRemaining:12,turnUndeadSpent:1,greaterTurningRemaining:4,greaterTurningSpent:1,usedStandard:true});
+    expect(updated.spellSlots).toEqual(hero.spellSlots);
+    expect(after.log.find(e=>e.type==="turn-undead-destroy")?.message).toContain("Expulsão Maior");
+    expect(()=>applyAction(after,greater)).toThrow();
+    const vitals=extractHeroVitals(updated,"2026-12-26T12:00:00Z");
+    expect(vitals.dailyClassResources).toMatchObject({turnUndeadSpent:1,greaterTurningSpent:1});
+    const hydrated=combatantFromBuild(build,{x:1,y:1});
+    applyHeroVitalsToCombatant(hydrated,vitals);
+    expect(hydrated).toMatchObject({turnUndeadRemaining:12,greaterTurningRemaining:4,greaterTurningSpent:1});
+    expect(hydrateReadOnlyCombatantFromVitals(build,vitals)).toMatchObject({turnUndeadRemaining:12,greaterTurningRemaining:4});
+    expect(buildGrimoireView(build,{source:"session",greaterTurningRemaining:4,greaterTurningMax:5}).metamagic).toMatchObject({greaterTurningPerDay:5,greaterTurningRemaining:4});
+    expect(hydrateReadOnlyCombatantFromVitals(build,{...vitals,dailyClassResources:undefined})).toMatchObject({turnUndeadRemaining:13,greaterTurningRemaining:5});
+  });
+  test("ação ofensiva válida quebra Invisibilidade comum na superfície autoritativa, não a Maior",()=>{
+    const {state,hero}=fixture([monster("forte",3,3,2)]);
+    hero.activeEffects=[
+      {id:"invis-a",effectSpecId:"spell:invisibility",appliedRound:1,remainingRounds:9,conditions:[]},
+      {id:"invis-b",effectSpecId:"spell:invisibility-greater",appliedRound:1,remainingRounds:9,conditions:[]},
+    ];
+    const next=applyAction(state,greater,{enforceAdjudicatedInvisibility:true});
+    const after=next.combatants.find(c=>c.id===hero.id)!;
+    expect(after.activeEffects?.map(e=>e.id)).toEqual(["invis-b"]);
+  });
+  test("dois contadores: não debita nenhum quando o outro está zerado; tentativa válida frustrada gasta ambos",()=>{
+    const counters={turnUndeadRemaining:1,turnUndeadSpent:7,greaterTurningRemaining:1,greaterTurningSpent:0};
+    expect(spendGreaterTurningAttempt(counters)).toBe(true);
+    expect(counters).toEqual({turnUndeadRemaining:0,turnUndeadSpent:8,greaterTurningRemaining:0,greaterTurningSpent:1});
+    for(const [normal,solar] of [[0,1],[1,0]]) {
+      const invalid={turnUndeadRemaining:normal,turnUndeadSpent:0,greaterTurningRemaining:solar,greaterTurningSpent:0};
+      expect(spendGreaterTurningAttempt(invalid)).toBe(false);
+      expect(invalid).toEqual({turnUndeadRemaining:normal,turnUndeadSpent:0,greaterTurningRemaining:solar,greaterTurningSpent:0});
+    }
+    for(const [normal,solar] of [[0,1],[1,0]]) {
+      const {state,hero}=fixture([monster("forte",3,3,2)]);
+      hero.turnUndeadRemaining=normal;
+      hero.greaterTurningRemaining=solar;
+      expect(getLegalActions(state)).not.toContainEqual(greater);
+      expect(()=>applyAction(state,greater)).toThrow();
+      expect(hero.turnUndeadSpent).toBe(0);
+      expect(hero.greaterTurningSpent).toBe(0);
+    }
+    let observed=false;
+    for(let seed=1;seed<=50;seed++){
+      const {state}=fixture([monster("resistente",3,10,2)],{},seed);
+      expect(getLegalActions(state)).toContainEqual(greater);
+      const next=applyAction(state,greater);
+      if(next.combatants.find(c=>c.id==="resistente")?.hp===75) {
+        expect(next.combatants.find(c=>c.id===build.id)).toMatchObject({turnUndeadSpent:1,greaterTurningSpent:1});
+        observed=true;
+        break;
+      }
+    }
+    expect(observed).toBe(true);
   });
 });

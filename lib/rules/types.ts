@@ -602,6 +602,7 @@ export interface HeroVitals {
   /** Recursos diários de classe restantes desde o último descanso longo (aditivo). */
   dailyClassResources?: {
     turnUndeadSpent?: number;
+    greaterTurningSpent?: number;
     rageRemaining?: number;
     smiteRemaining?: number;
     layOnHands?: number;
@@ -1033,6 +1034,7 @@ export type CombatActionType =
   | "smite"
   | "lay-on-hands"
   | "turn-undead"
+  | "greater-turn-undead"
   | "divine-wholeness"
   | "stabilize"
   | "wake-ally"
@@ -1570,6 +1572,10 @@ export interface Combatant {
   turnUndeadMax?: number;
   turnUndeadRemaining?: number;
   turnUndeadSpent?: number;
+  /** Limite suplementar do Domínio do Sol/Servo Radiante: cada uso também custa uma expulsão normal. */
+  greaterTurningMax?: number;
+  greaterTurningRemaining?: number;
+  greaterTurningSpent?: number;
   sneakAttackDice: number;
   spells: PreparedSpell[];
   spellSlots: SpellSlotState[];

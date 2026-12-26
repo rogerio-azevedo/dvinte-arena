@@ -504,6 +504,7 @@ export function ActionBar({
   const can = (type: CombatAction["type"]) => legal.some((action) => action.type === type);
   const layOnHands = legal.find((action) => action.type === "lay-on-hands");
   const turnUndead = legal.find((action) => action.type === "turn-undead");
+  const greaterTurning = legal.find((action) => action.type === "greater-turn-undead");
   const divineWholeness = legal.find((action) => action.type === "divine-wholeness");
   const swaps = legal.filter((action) => action.type === "swap-weapon");
   const items = legal.filter((action) => action.type === "use-item");
@@ -1164,8 +1165,22 @@ export function ActionBar({
               ) : (
                 <p className="mt-1 text-xs text-[#f6deb0]">
                   A automação cobre destruição pela expulsão normal ou repreensão sem comando, em condições elegíveis.
-                  {actor.turnUndeadMode === "rebuke" ? " Comandar, alvos aéreos ou sem dados completos ainda exigem o Mestre." : !actor.turnUndeadHasHolySymbol ? " Requer símbolo sagrado no inventário." : " Fuga, alvos sem dados completos e Expulsão Maior ainda exigem o Mestre."}
+                  {actor.turnUndeadMode === "rebuke" ? " Comandar, alvos aéreos ou sem dados completos ainda exigem o Mestre." : !actor.turnUndeadHasHolySymbol ? " Requer símbolo sagrado no inventário." : " Fuga e alvos sem dados completos ainda exigem o Mestre."}
                 </p>
+              )}
+              {actor.greaterTurningMax !== undefined && actor.greaterTurningRemaining !== undefined && (
+                <div className="mt-2 border-t border-[#d4a054]/35 pt-2">
+                  <div className="flex justify-between gap-2"><span>Expulsão Maior</span><span>{actor.greaterTurningRemaining}/{actor.greaterTurningMax}</span></div>
+                  {greaterTurning ? (
+                    <button type="button" className="mt-2 w-full rounded-lg bg-[#66451b] p-2 text-white"
+                      disabled={disabled} onClick={() => { onAction(greaterTurning); setDrawer(null); }}>
+                      Expulsão Maior — destruir · ação padrão
+                    </button>
+                  ) : (
+                    <p className="mt-1 text-xs text-[#f6deb0]">Indisponível: requer tentativa normal, uso solar, ação padrão e contexto elegível.</p>
+                  )}
+                  <p className="mt-1 text-xs text-[#f6deb0]">Custa 1 tentativa normal + 1 uso maior; destrói os mortos-vivos que seriam expulsos.</p>
+                </div>
               )}
               <p className="mt-1 text-xs text-[#f6deb0]">Compartilha tentativas com Metamagia Divina.</p>
             </div>

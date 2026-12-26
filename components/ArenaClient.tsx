@@ -202,7 +202,7 @@ export function ArenaClient({
   const playerTurn = Boolean(ownTurn && !busy);
   const legal = useMemo(
     () => (ownTurn && actor ? getLegalActions(combat, actor.id).filter(action =>
-      action.type !== "turn-undead" || !vision?.enabled ||
+      (action.type !== "turn-undead" && action.type !== "greater-turn-undead") || !vision?.enabled ||
       (sheetContext !== "story-combat" && sheetContext !== "arena-coop")) : []),
     [ownTurn, actor, combat, vision?.enabled, sheetContext],
   );

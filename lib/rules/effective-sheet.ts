@@ -785,6 +785,10 @@ export function hydrateReadOnlyCombatantFromVitals(
     combatant.turnUndeadSpent = Math.max(0, Math.floor(vitals.dailyClassResources?.turnUndeadSpent ?? 0));
     combatant.turnUndeadRemaining = Math.max(0, combatant.turnUndeadMax - combatant.turnUndeadSpent);
   }
+  if (combatant.greaterTurningMax !== undefined) {
+    combatant.greaterTurningSpent = Math.max(0, Math.floor(vitals.dailyClassResources?.greaterTurningSpent ?? 0));
+    combatant.greaterTurningRemaining = Math.max(0, combatant.greaterTurningMax - combatant.greaterTurningSpent);
+  }
   if (vitals.abilityDamage && Object.keys(vitals.abilityDamage).length > 0) {
     combatant.abilityDamage = { ...vitals.abilityDamage };
   }

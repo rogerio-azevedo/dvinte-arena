@@ -835,7 +835,7 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
   const radiantServantLevel = classLevelOf(build, "radiant-servant-of-pelor");
   const hasSunDomain = effectiveDomains(build).includes("domain:sun");
   const greaterTurningParts: RollModifier[] | undefined =
-    radiantServantLevel >= 1
+    hasSunDomain && radiantServantLevel >= 1
       ? [
           { label: "base", value: 3 },
           { label: "Carisma", value: abilityModifier(scores.cha) },
@@ -1444,6 +1444,12 @@ export function combatantFromBuild(
     combatant.turnUndeadMax = summary.turnUndeadPerDay;
     combatant.turnUndeadRemaining = summary.turnUndeadPerDay;
     combatant.turnUndeadSpent = 0;
+    if (combatant.turnUndeadMode === "turn" && summary.greaterTurningPerDay !== undefined &&
+        effectiveDomains(build).includes("domain:sun")) {
+      combatant.greaterTurningMax = summary.greaterTurningPerDay;
+      combatant.greaterTurningRemaining = summary.greaterTurningPerDay;
+      combatant.greaterTurningSpent = 0;
+    }
   }
   combatant.alignment = build.alignment;
   if (build.deityId) combatant.deityId = build.deityId;

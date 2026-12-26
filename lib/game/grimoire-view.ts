@@ -212,6 +212,8 @@ export interface GrimoireMetamagicCapability {
   divineMetamagicFeatId: string | null;
   turnUndeadPerDay: number;
   turnUndeadRemaining: number | null;
+  greaterTurningPerDay: number;
+  greaterTurningRemaining: number | null;
   /** True apenas quando o backend suportar execução/preparo metamágico dedicado. */
   backendMetamagicSupported: boolean;
 }
@@ -232,6 +234,8 @@ export interface GrimoireRuntimeSnapshot {
   activeEffects?: readonly ActiveEffect[];
   turnUndeadRemaining?: number;
   turnUndeadMax?: number;
+  greaterTurningRemaining?: number;
+  greaterTurningMax?: number;
 }
 
 export interface GrimoireView {
@@ -616,6 +620,8 @@ export function buildGrimoireView(
     divineMetamagicFeatId: build.divineMetamagicFeatId ?? null,
     turnUndeadPerDay: summary.turnUndeadPerDay ?? 0,
     turnUndeadRemaining: runtime?.turnUndeadRemaining ?? null,
+    greaterTurningPerDay: runtime?.greaterTurningMax ?? summary.greaterTurningPerDay ?? 0,
+    greaterTurningRemaining: runtime?.greaterTurningRemaining ?? null,
     backendMetamagicSupported: false,
   };
 

@@ -905,6 +905,8 @@ export function CharacterSheet({
                     spellSlots: grimoireCombatant.spellSlots,
                     legacyRemaining: grimoireCombatant.spells,
                     turnUndeadRemaining: grimoireCombatant.turnUndeadRemaining,
+                    greaterTurningRemaining: grimoireCombatant.greaterTurningRemaining,
+                    greaterTurningMax: grimoireCombatant.greaterTurningMax,
                   }
                 : null
             }

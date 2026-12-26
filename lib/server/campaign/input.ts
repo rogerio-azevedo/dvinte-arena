@@ -54,6 +54,7 @@ const action = z.strictObject({
     "lay-on-hands",
     "divine-wholeness",
     "turn-undead",
+    "greater-turn-undead",
     "stabilize",
     "wake-ally",
     "stand-up",

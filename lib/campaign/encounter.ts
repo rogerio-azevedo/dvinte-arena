@@ -812,6 +812,7 @@ export function buildCampaignChapterCombat(input: {
     // História ainda recria recursos diários a cada encontro. Não permitir DMM
     // até a persistência canônica dos usos e efeitos entre cenas estar integrada.
     hero.turnUndeadRemaining = undefined;
+    hero.greaterTurningRemaining = undefined;
     hero.divineMetamagicFeatId = undefined;
     // Preparos metamágicos convencionais também não podem renascer por encontro.
     // Preserve a ocorrência reservada (não a transforme em magia normal).

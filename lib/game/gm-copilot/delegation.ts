@@ -175,6 +175,7 @@ export const delegatedCombatActionSchema = z
       "lay-on-hands",
       "divine-wholeness",
       "turn-undead",
+      "greater-turn-undead",
       "stabilize",
       "wake-ally",
       "stand-up",
@@ -377,6 +378,8 @@ export function describeLegalAction(
       return "Preparar Destruir o Mal";
     case "lay-on-hands":
       return `Impor Mãos em ${targetName ?? "alvo"}`;
+    case "greater-turn-undead":
+      return "Expulsão Maior (destruição por poder solar)";
     case "turn-undead":
       return "Expulsar/Repreender mortos-vivos (destruição ou cower quando elegível)";
     case "divine-wholeness":
@@ -682,7 +685,7 @@ export function filterLegalActionsByPerception(
   return legalActions.filter((action) => {
     // Destruição parcial de mortos-vivos depende da lista completa de candidatos.
     // Não permita que o botão sem targetId sinalize presença/força de criatura oculta.
-    if (action.type === "turn-undead") return false;
+    if (action.type === "turn-undead" || action.type === "greater-turn-undead") return false;
     if (action.targetId && action.targetId !== actorId) {
       if (!perception.perceivedCombatantIds.has(action.targetId)) {
         return false;
