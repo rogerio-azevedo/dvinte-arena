@@ -1,6 +1,7 @@
 import { summarizeBuild } from "@/lib/game/build-character";
 import { mergeProgress, partyXpGain, MAX_PARTY_SIZE } from "@/lib/game/progression";
 import { validateCombatHolds } from "@/lib/rules/combat/maneuvers";
+import { validateCombatantFlightState } from "@/lib/rules/flight";
 import { validateTerrainLayout } from "@/lib/rules/terrain";
 import type { CharacterBuild, CombatState, Condition, HeroVitals } from "@/lib/rules/types";
 import { rollLoot } from "@/lib/game/loot";
@@ -91,6 +92,7 @@ function isValidCombatState(candidate: unknown): candidate is CombatState {
     return false;
   }
   if (validateTerrainLayout(c.map).length > 0) return false;
+  if (validateCombatantFlightState({ map: c.map, combatants: c.combatants }).length > 0) return false;
   return validateCombatHolds(c).length === 0;
 }
 

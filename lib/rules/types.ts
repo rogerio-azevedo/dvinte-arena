@@ -184,6 +184,84 @@ export type SaveProgression = "good" | "poor";
 
 export type Position = { x: number; y: number };
 
+export type Position3D = { x: number; y: number; elevationFeet: number };
+
+export type FlightManeuverability =
+  | "clumsy"
+  | "poor"
+  | "average"
+  | "good"
+  | "perfect";
+
+export type FlightSourceKind =
+  | "natural"
+  | "spell"
+  | "transformation"
+  | "item"
+  | "ability"
+  | "gm-manual";
+
+export interface FlightCapability {
+  sourceKind: FlightSourceKind;
+  /** Identificador estável da fonte (ex.: "natural", "spell:fly", "form:eagle"). */
+  sourceId: string;
+  labelPt?: string;
+  /** Velocidade de voo em pés inteiros (>= 5). */
+  speedFeet: number;
+  maneuverability: FlightManeuverability;
+  /** Reduz velocidade sob armadura ou carga média/pesada (SRD 3.5 magia Voo: 60 -> 40 pés). */
+  affectedByMediumOrHeavyLoad?: boolean;
+  /** Velocidade reduzida sob armadura/carga média ou pesada (padrão 40 pés para Voo). */
+  encumberedSpeedFeet?: number;
+  /** Permite investida, mas proíbe correr (SRD 3.5 magia Voo). */
+  prohibitsRun?: boolean;
+  /** Ao expirar ou ser dissipada, desce suavemente 60 pés/rodada por 1d6 rodadas (SRD 3.5 Voo). */
+  gentleDescentOnEnd?: boolean;
+  /** Suspensa por Campo Antimagia (magias/sobrenaturais); asas físicas naturais são false. */
+  suppressedByAntimagic?: boolean;
+  /** Concedido explicitamente por talento registrado na ficha (ex.: Pairar / Hover). */
+  hoverFeatOverride?: boolean;
+}
+
+export type FlightMode =
+  | "grounded"
+  | "flying"
+  | "gliding"
+  | "stalled"
+  | "gentle-descent";
+
+/**
+ * Estado autoritativo de voo e altitude discreta de um combatente.
+ * Ausente = criatura no solo sobre `elevationAt(map, position)` (100% compatível com saves legados).
+ *
+ * INVARIANTE: `elevationFeet` é sempre a altura ABSOLUTA em pés inteiros da BASE do volume ocupado.
+ */
+export interface CombatantFlightState {
+  schemaVersion: 1;
+  mode: FlightMode;
+  elevationFeet: number;
+  /** Rumo discreto em múltiplos de 45° (0..315; 0° = +Y, 90° = +X, 180° = -Y, 270° = -X). */
+  headingDeg: number;
+  sourceKind?: FlightSourceKind;
+  sourceId?: string;
+  /** Distância linear voada para frente neste turno (para checagem de velocidade mínima). */
+  forwardMovedThisTurnFeet: number;
+  /** Distância horizontal voada nivelada desde a última descida (regra Between Down & Up). */
+  levelFeetSinceDescent: number;
+  /** Distância linear voada desde a última curva de 45° (regra Clumsy 45° / 10 pés). */
+  straightFeetSinceTurn: number;
+  /** Indica se houve descida que exige voo nivelado antes de voltar a subir. */
+  needsLevelBeforeAscent?: boolean;
+  /** Rodadas restantes de descenso controlado (ex.: magia Voo expirada/dissipada: 1d6 rodadas a 60 pés/rodada). */
+  gentleDescentRoundsRemaining?: number;
+  /** Estol pendente de teste de Reflexos CD 20 na próxima rodada para recuperar voo. */
+  stalledPendingRecovery?: boolean;
+  /** Queda Suave (Feather Fall) ativa no combatente. */
+  featherFallActive?: boolean;
+  /** Intervenção auditada explícita de Mestre sem fonte automática de voo. */
+  gmManualOverride?: boolean;
+}
+
 export type GridSize = { width: number; height: number };
 
 export type Team = "party" | "monsters";
@@ -339,6 +417,12 @@ export interface ActiveEffect {
   sharedFromOwnerId?: string;
   /** Mente Escorregadia (Contemplativo 2+): marca se a tentativa extra contra este encantamento já foi consumida. */
   slipperyMindUsed?: boolean;
+  /** Voo temporário concedido pelo efeito (ex.: magia Voo 60/40 pés boa). */
+  grantsFlight?: FlightCapability;
+  /** Raio de Campo Antimagia emanado por este efeito (suprime voo mágico/sobrenatural sem descenso suave). */
+  antimagicFieldRadiusFeet?: number;
+  /** Queda Suave ativa (desce 60 pés/rodada sem dano de queda). */
+  featherFall?: boolean;
 }
 
 export interface CombatConsumable {
@@ -385,6 +469,8 @@ export interface TransformationBaseSnapshot {
   size: Size;
   reachFeet: number;
   speed: number;
+  flySpeed?: number;
+  flyManeuverability?: FlightManeuverability;
   creatureType?: string;
   abilities: AbilityScores;
   saves: { fort: number; ref: number; will: number };
@@ -778,18 +864,30 @@ export interface TerrainSolid {
   topFeet: number;
 }
 
+export interface TerrainCeilingZone {
+  /** Coordenada "x,y". */
+  cell: string;
+  /** Altura máxima livre do teto em pés inteiros (> elevationAt da célula). */
+  ceilingFeet: number;
+}
+
 export interface TerrainLayout {
   version: 1;
   revision: string;
   surfaces: TerrainSurface[];
   transitions: TerrainEdge[];
   solids: TerrainSolid[];
+  /** Teto global opcional do terreno em pés inteiros (ex.: caverna/salão 25 pés). */
+  defaultCeilingFeet?: number;
+  /** Sobreposições de teto por célula (arcos, tetos inclinados, abóbadas). */
+  ceilings?: TerrainCeilingZone[];
 }
 
 export type CombatActionType =
   | "move"
   | "five-foot-step"
   | "climb"
+  | "fly"
   | "attack"
   | "full-attack"
   | "charge"
@@ -903,6 +1001,14 @@ export interface CombatAction {
   transformationAnchor?: Position;
   /** Tipo de arma natural escolhida em Armas Mórficas (`morphic-weapon`). */
   morphicWeaponKind?: MorphicWeaponKind;
+  /** Altitude absoluta de destino em pés inteiros (ações `fly`, `five-foot-step` aéreo ou `charge` aéreo). */
+  destinationElevationFeet?: number;
+  /** Trajetória 3D discreta validada passo a passo em ações aéreas (`fly`, `charge`). */
+  flightPath?: Position3D[];
+  /** Rumo discreto desejado (múltiplo de 45°, 0..315) em decolagem, curva no lugar ou pairar. */
+  flightHeadingDeg?: number;
+  /** Intenção explícita da ação aérea para UX, validação e log. */
+  flightIntent?: "takeoff" | "fly" | "land" | "hover";
 }
 
 export interface DieRoll {
@@ -915,10 +1021,11 @@ export interface RollModifier {
   value: number;
 }
 
-export type SquareTone = "move" | "step" | "melee" | "charge" | "ranged" | "climb";
+export type SquareTone = "move" | "step" | "melee" | "charge" | "ranged" | "climb" | "fly";
 
 export interface HighlightSquare extends Position {
   tone: SquareTone;
+  elevationFeet?: number;
 }
 
 export interface OpposedCheckSummary {
@@ -972,6 +1079,10 @@ export interface CombatEvent {
   transformationFormId?: string;
   transformationActivationId?: string;
   transformationRevision?: number;
+  /** Metadados 3D de altitude e trajeto aéreo para sincronia de log, replay e renderização. */
+  elevationFeet?: number;
+  fromElevationFeet?: number;
+  flightPath?: Position3D[];
 }
 
 export interface CombatPreparedSpellEntry {
@@ -1299,6 +1410,14 @@ export interface Combatant {
   climbSpeed?: number;
   /** Substituição explícita de capacidade de escalar arestas verticais (default: PCs/humanoides/climbSpeed). */
   canClimb?: boolean;
+  /** Deslocamento de voo natural/da forma atual em pés inteiros (ex.: Dragão 150, Águia 80). */
+  flySpeed?: number;
+  /** Categoria de manobrabilidade SRD 3.5 associada ao `flySpeed`. */
+  flyManeuverability?: FlightManeuverability;
+  /** Fontes adicionais estruturadas de voo (itens, habilidades raciais/de classe, concessão GM). */
+  flightCapabilities?: FlightCapability[];
+  /** Estado autoritativo de voo e altitude discreta. Ausente = criatura no solo. */
+  flight?: CombatantFlightState;
   /** Penalidade de armadura e escudo ativa. */
   armorCheckPenalty?: number;
   /** Criatura incorpórea: imune a agarrar/derrubar físicos comuns. */
@@ -1343,6 +1462,8 @@ export interface ArenaMap {
   scenarioName?: string;
   /** Geometria vertical opt-in versionada. Ausente em mapas planos legados. */
   terrainLayout?: TerrainLayout;
+  /** Teto explícito opcional do mapa em pés inteiros (ex.: interior 20 pés, arena aberta 120 pés). */
+  ceilingFeet?: number;
 }
 
 export type AooMode = "auto" | "prompt";
@@ -1351,11 +1472,13 @@ export interface PendingAoo {
   reactorId: string;
   moverId: string;
   from: Position;
+  fromElevationFeet?: number;
   reason: string;
   remainingPath: Position[];
+  remainingFlightPath?: Position3D[];
   remainingReactorIds: string[];
   interrupted: CombatAction;
-  moveOpts: { withdraw?: boolean; step?: boolean; charge?: boolean };
+  moveOpts: { withdraw?: boolean; step?: boolean; charge?: boolean; fly?: boolean };
   skipProvoke?: boolean;
   /** PV do iniciador antes do AoO, para cancelar grapple-start caso sofra dano. */
   initiatorHpBefore?: number;
@@ -1364,6 +1487,7 @@ export interface PendingAoo {
 export interface LastMove {
   actorId: string;
   path: Position[];
+  flightPath?: Position3D[];
   tag?: string;
 }
 

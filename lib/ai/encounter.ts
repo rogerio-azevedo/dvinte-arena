@@ -211,6 +211,8 @@ export function buildEncounter(input: {
       deflection: def.deflectionBonus,
       dodge: def.miscAcBonus,
       speed: def.speed,
+      flySpeed: def.flySpeed,
+      flyManeuverability: def.flyManeuverability,
       reachFeet: def.reachFeet || 5,
       intelligence: def.intelligence,
       cr: def.cr,

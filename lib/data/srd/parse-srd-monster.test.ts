@@ -222,4 +222,33 @@ describe("parseSrdMonster", () => {
     expect(monkLike?.deflectionBonus).toBe(2);
     expect(monkLike?.miscAcBonus).toBe(5);
   });
+
+  test("parses structured SRD flight speed and maneuverability without inventing flight for land creatures", () => {
+    const dragon = parseSrdMonster({
+      ...goblin,
+      name: "Red Dragon, Adult",
+      size: "Huge",
+      type: "Dragon",
+      speed: "40 ft. (8 squares), fly 150 ft. (poor)",
+    });
+    expect(dragon?.speed).toBe(40);
+    expect(dragon?.flySpeed).toBe(150);
+    expect(dragon?.flyManeuverability).toBe("poor");
+    expect(dragon?.flyOnly).toBeUndefined();
+
+    const airElem = parseSrdMonster({
+      ...goblin,
+      name: "Air Elemental, Medium",
+      size: "Medium",
+      type: "Elemental",
+      speed: "Fly 100 ft. (perfect) (20 squares)",
+    });
+    expect(airElem?.flySpeed).toBe(100);
+    expect(airElem?.flyManeuverability).toBe("perfect");
+    expect(airElem?.flyOnly).toBe(true);
+
+    const goblinParsed = parseSrdMonster(goblin);
+    expect(goblinParsed?.flySpeed).toBeUndefined();
+    expect(goblinParsed?.flyManeuverability).toBeUndefined();
+  });
 });

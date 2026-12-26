@@ -88,6 +88,10 @@ export function makeCombatant(input: {
   climb?: number;
   climbSpeed?: number;
   canClimb?: boolean;
+  flySpeed?: number;
+  flyManeuverability?: Combatant["flyManeuverability"];
+  flightCapabilities?: Combatant["flightCapabilities"];
+  flight?: Combatant["flight"];
   armorCheckPenalty?: number;
   incorporeal?: boolean;
   extraStandardPerRound?: number;
@@ -226,6 +230,16 @@ export function makeCombatant(input: {
     climb: input.climb,
     climbSpeed: input.climbSpeed,
     canClimb: input.canClimb,
+    ...(input.flySpeed !== undefined && input.flySpeed > 0
+      ? {
+          flySpeed: input.flySpeed,
+          flyManeuverability: input.flyManeuverability,
+        }
+      : {}),
+    ...(input.flightCapabilities?.length
+      ? { flightCapabilities: input.flightCapabilities.map((cap) => ({ ...cap })) }
+      : {}),
+    ...(input.flight ? { flight: { ...input.flight } } : {}),
     armorCheckPenalty: input.armorCheckPenalty ?? 0,
     incorporeal: input.incorporeal ?? false,
     extraStandardPerRound: input.extraStandardPerRound ?? 0,

@@ -21,6 +21,7 @@ import type {
   GridSize,
   Position,
   Size,
+  TerrainCeilingZone,
   TerrainEdge,
   TerrainEdgeMode,
   TerrainLayout,
@@ -28,6 +29,9 @@ import type {
   TerrainSurface,
   TerrainSurfaceKind,
 } from "./types";
+
+/** Teto seguro padrão em pés para mapas abertos sem teto explícito (evita busca 3D infinita). */
+export const DEFAULT_OPEN_SKY_CEILING_FEET = 200;
 
 const VALID_SURFACE_KINDS: ReadonlySet<TerrainSurfaceKind> = new Set([
   "ground",
@@ -90,6 +94,7 @@ interface IndexedTerrain {
   edgesByFrom: Map<string, TerrainEdge[]>;
   edgeById: Map<string, TerrainEdge>;
   blockedSurfaceCells: Set<string>;
+  ceilingByCell: Map<string, number>;
 }
 
 const terrainIndexCache = new WeakMap<TerrainLayout, IndexedTerrain>();
@@ -123,12 +128,20 @@ function indexTerrain(layout: TerrainLayout): IndexedTerrain {
     else edgesByFrom.set(edge.from, [edge]);
   }
 
+  const ceilingByCell = new Map<string, number>();
+  if (Array.isArray(layout.ceilings)) {
+    for (const zone of layout.ceilings) {
+      ceilingByCell.set(zone.cell, zone.ceilingFeet);
+    }
+  }
+
   const indexed: IndexedTerrain = {
     surfaceByCell,
     solidsByCell,
     edgesByFrom,
     edgeById,
     blockedSurfaceCells,
+    ceilingByCell,
   };
   terrainIndexCache.set(layout, indexed);
   return indexed;
@@ -150,12 +163,19 @@ export function parseCellKey(cell: string, grid?: GridSize): Position | null {
 }
 
 export function validateTerrainLayout(map: ArenaMap): string[] {
-  const layout = map.terrainLayout;
-  if (!layout) return [];
-
   const errors: string[] = [];
+  if (
+    map.ceilingFeet !== undefined &&
+    (!Number.isInteger(map.ceilingFeet) || map.ceilingFeet < 5 || map.ceilingFeet > 2000)
+  ) {
+    errors.push(`ceilingFeet inválido no mapa: ${String(map.ceilingFeet)}`);
+  }
+
+  const layout = map.terrainLayout;
+  if (!layout) return errors;
+
   if (typeof layout !== "object") {
-    return ["terrainLayout inválido"];
+    return [...errors, "terrainLayout inválido"];
   }
   if (layout.version !== 1) {
     errors.push(`Versão de terrainLayout não suportada: ${String((layout as { version?: unknown }).version)}`);
@@ -171,6 +191,17 @@ export function validateTerrainLayout(map: ArenaMap): string[] {
   }
   if (!Array.isArray(layout.solids)) {
     errors.push("terrainLayout.solids deve ser um array");
+  }
+  if (
+    layout.defaultCeilingFeet !== undefined &&
+    (!Number.isInteger(layout.defaultCeilingFeet) ||
+      layout.defaultCeilingFeet < 5 ||
+      layout.defaultCeilingFeet > 2000)
+  ) {
+    errors.push(`terrainLayout.defaultCeilingFeet inválido: ${String(layout.defaultCeilingFeet)}`);
+  }
+  if (layout.ceilings !== undefined && !Array.isArray(layout.ceilings)) {
+    errors.push("terrainLayout.ceilings deve ser um array");
   }
   if (errors.length > 0) return errors;
 
@@ -317,6 +348,33 @@ export function validateTerrainLayout(map: ArenaMap): string[] {
     seenTriples.add(triple);
   }
 
+  const seenCeilingCells = new Set<string>();
+  for (const zone of (layout.ceilings ?? []) as TerrainCeilingZone[]) {
+    if (!zone || typeof zone !== "object") {
+      errors.push("Zona de teto inválida em terrainLayout.ceilings");
+      continue;
+    }
+    const pos = parseCellKey(zone.cell, grid);
+    if (!pos) {
+      errors.push(`Célula fora dos limites ou inválida em ceiling: ${String(zone.cell)}`);
+      continue;
+    }
+    if (seenCeilingCells.has(zone.cell)) {
+      errors.push(`Teto duplicado para célula ${zone.cell}`);
+      continue;
+    }
+    seenCeilingCells.add(zone.cell);
+    if (!Number.isInteger(zone.ceilingFeet) || zone.ceilingFeet < 5 || zone.ceilingFeet > 2000) {
+      errors.push(`ceilingFeet inválido em ${zone.cell}: ${String(zone.ceilingFeet)}`);
+      continue;
+    }
+    const surf = surfaceMap.get(zone.cell);
+    const floorElev = surf ? surf.elevationFeet : 0;
+    if ((!surf || surf.support === "walkable") && !walls.has(zone.cell) && zone.ceilingFeet < floorElev + 5) {
+      errors.push(`Teto em ${zone.cell} (${zone.ceilingFeet} pés) abaixo da altura mínima sobre superfície (${floorElev + 5} pés)`);
+    }
+  }
+
   return errors;
 }
 
@@ -339,6 +397,47 @@ export function surfaceAt(map: ArenaMap, pos: Position): TerrainSurface {
 export function elevationAt(map: ArenaMap, pos: Position): number {
   if (!map.terrainLayout) return 0;
   return surfaceAt(map, pos).elevationFeet;
+}
+
+/**
+ * Teto livre efetivo em pés inteiros acima da célula `pos`.
+ * Precedência: teto explícito por célula -> defaultCeilingFeet do layout -> ceilingFeet do mapa -> céu aberto seguro (200 pés).
+ */
+export function ceilingAt(map: ArenaMap, pos: Position): number {
+  if (map.terrainLayout) {
+    const indexed = indexTerrain(map.terrainLayout);
+    const cellCeiling = indexed.ceilingByCell.get(keyOf(pos));
+    if (cellCeiling !== undefined) return cellCeiling;
+    if (map.terrainLayout.defaultCeilingFeet !== undefined) {
+      return map.terrainLayout.defaultCeilingFeet;
+    }
+  }
+  if (map.ceilingFeet !== undefined) return map.ceilingFeet;
+  return DEFAULT_OPEN_SKY_CEILING_FEET;
+}
+
+/**
+ * Altitude absoluta da BASE do volume ocupado pelo combatente em pés inteiros.
+ * Estado ausente ou `grounded` deriva sempre de `elevationAt(map, position)`.
+ */
+export function combatantElevationFeet(
+  map: ArenaMap,
+  combatant: Pick<Combatant, "position" | "flight">,
+): number {
+  if (!combatant.flight || combatant.flight.mode === "grounded") {
+    return elevationAt(map, combatant.position);
+  }
+  return combatant.flight.elevationFeet;
+}
+
+/** Verdadeiro quando o combatente está em voo/suspenso acima da superfície abaixo dele. */
+export function isCombatantAirborne(
+  map: ArenaMap,
+  combatant: Pick<Combatant, "position" | "flight">,
+): boolean {
+  if (!combatant.flight) return false;
+  if (combatant.flight.mode !== "grounded") return true;
+  return combatant.flight.elevationFeet > elevationAt(map, combatant.position);
 }
 
 export function solidTopAt(map: ArenaMap, pos: Position): number | null {
@@ -410,6 +509,7 @@ export function footprintSupported(
 export function occupiedTerrainKeys(
   state: CombatState,
   exceptId?: string,
+  opts?: { moverSize?: Size; moverElevationFeet?: number },
 ): Set<string> {
   const keys = new Set<string>(state.map.walls);
   if (state.map.terrainLayout) {
@@ -418,9 +518,24 @@ export function occupiedTerrainKeys(
       keys.add(blocked);
     }
   }
+  const moverHeight = verticalSpaceFeet(opts?.moverSize ?? "medium");
   for (const combatant of state.combatants) {
     if (combatant.id === exceptId) continue;
     if (hasCondition(combatant, "dead") || combatant.hp <= -10) continue;
+    // Combatente suspenso no ar não bloqueia passagem terrestre sob sua projeção XY se os volumes verticais não se sobrepõem.
+    if (isCombatantAirborne(state.map, combatant)) {
+      const otherBottom = combatantElevationFeet(state.map, combatant);
+      const otherTop = otherBottom + verticalSpaceFeet(combatant.size);
+      const cells = footprintCells(combatant.position, combatant.size);
+      for (const cell of cells) {
+        const moverBottom = opts?.moverElevationFeet ?? elevationAt(state.map, cell);
+        const moverTop = moverBottom + moverHeight;
+        if (moverBottom < otherTop && otherBottom < moverTop) {
+          keys.add(keyOf(cell));
+        }
+      }
+      continue;
+    }
     if (state.map.terrainLayout) {
       for (const cell of footprintCells(combatant.position, combatant.size)) {
         keys.add(keyOf(cell));
@@ -712,15 +827,31 @@ export function bodyHeightFeet(size: Size, prone = false): number {
   return prone ? 1.0 : SIZE_BODY_HEIGHT_FEET[size];
 }
 
-function dnd3dGridFeet(dx: number, dy: number, dz: number): number {
+/**
+ * Distância tática 3D no grid D&D 3.5 (regra 5/10 estendida a 3 eixos):
+ * `5 * (maiorEixo + floor((segundoEixo + terceiroEixo) / 2))`.
+ * - Quando qualquer eixo é 0 (todo caso 2D ou diagonal em 2 eixos), é bit-a-bit idêntica à regra 5/10 oficial.
+ * - Quando todos os 3 eixos são > 0 (ex.: 1,1,1 = ~8,66 pés), reflete corretamente a diagonal tridimensional (10 pés).
+ */
+export function dnd3dGridFeet(dx: number, dy: number, dz: number): number {
   const axes = [dx, dy, dz].sort((a, b) => b - a);
-  const straight = axes[0]! - axes[1]!;
-  const diag = axes[1]!;
-  let feet = straight * 5;
-  for (let i = 1; i <= diag; i++) {
-    feet += i % 2 === 1 ? 5 : 10;
-  }
-  return feet;
+  return (axes[0]! + Math.floor((axes[1]! + axes[2]!) / 2)) * 5;
+}
+
+/**
+ * Distância euclidiana opcional em pés — EXCLUSIVAMENTE para telemetria/referência visual.
+ * NUNCA substituir `dnd3dGridFeet` / `terrainDistanceFeet` nas regras de combate.
+ */
+export function euclideanDistanceFeet3D(
+  posA: Position,
+  elevAFeet: number,
+  posB: Position,
+  elevBFeet: number,
+): number {
+  const dx = (posA.x - posB.x) * 5;
+  const dy = (posA.y - posB.y) * 5;
+  const dz = elevAFeet - elevBFeet;
+  return Math.hypot(dx, dy, dz);
 }
 
 export function verticalSquareGap(
@@ -737,8 +868,9 @@ export function verticalSquareGap(
 }
 
 /**
- * Distância tática 3D no grid D&D 3.5 (diagonais 5/10).
- * Em mapas planos (sem terrainLayout), delega 100% para distanceFeet legado.
+ * Distância tática 3D no grid D&D 3.5 (diagonais 5/10) considerando volumes ocupados e altitude.
+ * Em mapas planos (sem terrainLayout) com ambos os combatentes no solo (altitude 0),
+ * delega 100% para `distanceFeet` legado.
  */
 export function terrainDistanceFeet(
   map: ArenaMap,
@@ -746,11 +878,15 @@ export function terrainDistanceFeet(
   sizeA: Size,
   posB: Position,
   sizeB: Size,
+  elevAOverride?: number,
+  elevBOverride?: number,
 ): number {
-  if (!map.terrainLayout) return distanceFeet(posA, posB);
+  const elevA = elevAOverride ?? elevationAt(map, posA);
+  const elevB = elevBOverride ?? elevationAt(map, posB);
+  if (!map.terrainLayout && elevA === 0 && elevB === 0) {
+    return distanceFeet(posA, posB);
+  }
 
-  const elevA = elevationAt(map, posA);
-  const elevB = elevationAt(map, posB);
   const dz = verticalSquareGap(elevA, sizeA, elevB, sizeB);
   const cellsA = footprintCells(posA, sizeA);
   const cellsB = footprintCells(posB, sizeB);
@@ -766,14 +902,24 @@ export function terrainDistanceFeet(
 
 export function combatDistanceFeet(
   state: Pick<CombatState, "map">,
-  a: Pick<Combatant, "position" | "size">,
-  b: Pick<Combatant, "position" | "size">,
+  a: Pick<Combatant, "position" | "size" | "flight">,
+  b: Pick<Combatant, "position" | "size" | "flight">,
 ): number {
-  return terrainDistanceFeet(state.map, a.position, a.size, b.position, b.size);
+  return terrainDistanceFeet(
+    state.map,
+    a.position,
+    a.size,
+    b.position,
+    b.size,
+    combatantElevationFeet(state.map, a),
+    combatantElevationFeet(state.map, b),
+  );
 }
 
-interface RaySample {
+export interface RaySample {
   los: boolean;
+  /** Linha de Efeito (SRD 3.5): bloqueada por barreiras físicas sólidas/paredes/tetos (separada de visão/escuridão). */
+  loe: boolean;
   cover: number;
   meleeBlocked: boolean;
 }
@@ -796,12 +942,35 @@ function traceSingleCellRay(
 ): RaySample {
   const grid: GridSize = { width: map.width, height: map.height };
   if (!inBounds(fromCell, grid) || !inBounds(toCell, grid)) {
-    return { los: false, cover: 99, meleeBlocked: true };
+    return { los: false, loe: false, cover: 99, meleeBlocked: true };
   }
+  const transparentWalls = map.transparentWalls ? new Set(map.transparentWalls) : null;
+  const visionOnlyWalls = map.visionWalls ? new Set(map.visionWalls) : null;
   const dx = toCell.x - fromCell.x;
   const dy = toCell.y - fromCell.y;
   if (dx === 0 && dy === 0) {
-    return { los: true, cover: 0, meleeBlocked: false };
+    // Raio estritamente vertical na mesma coluna XY (ex.: guerreiro abaixo de dragão pairando).
+    const lowZ = Math.min(fromBodyZ, toBodyZ);
+    const highZ = Math.max(fromBodyZ, toBodyZ);
+    const ceil = ceilingAt(map, fromCell);
+    if (Math.max(fromEyeZ, toEyeZ) > ceil + EPS || highZ > ceil + EPS) {
+      return { los: false, loe: false, cover: 99, meleeBlocked: true };
+    }
+    const solidTop = solidTopAt(map, fromCell);
+    if (solidTop !== null && solidTop > lowZ + EPS && solidTop < highZ - EPS) {
+      return { los: false, loe: false, cover: 99, meleeBlocked: true };
+    }
+    const colKey = keyOf(fromCell);
+    let cover = 0;
+    for (const unit of unitVolumes) {
+      if (!unit.cells.has(colKey)) continue;
+      if (unit.bottomFeet > lowZ - EPS && unit.topFeet < highZ + EPS) {
+        cover = Math.max(cover, 4);
+      } else if (unit.topFeet > lowZ + EPS && unit.bottomFeet < highZ - EPS) {
+        cover = Math.max(cover, 4);
+      }
+    }
+    return { los: true, loe: true, cover, meleeBlocked: false };
   }
 
   const x0 = fromCell.x + 0.5;
@@ -842,8 +1011,15 @@ function traceSingleCellRay(
   const fromKey = keyOf(fromCell);
   const toKey = keyOf(toCell);
 
+  let los = true;
+  let loe = true;
   let cover = 0;
   let meleeBlocked = false;
+
+  // Verifica teto nas extremidades
+  if (fromEyeZ > ceilingAt(map, fromCell) + EPS || toEyeZ > ceilingAt(map, toCell) + EPS) {
+    return { los: false, loe: false, cover: 99, meleeBlocked: true };
+  }
 
   // Verifica cruzamentos exatos de quina (onde o raio toca simultaneamente x inteiro e y inteiro).
   for (let i = 1; i < breaks.length - 1; i++) {
@@ -872,7 +1048,7 @@ function traceSingleCellRay(
         meleeBlocked = true;
       }
       if (blocksEyeA && blocksEyeB) {
-        return { los: false, cover: 99, meleeBlocked: true };
+        return { los: false, loe: false, cover: 99, meleeBlocked: true };
       }
       const coversA = topA !== null && topA > bodyZ + EPS;
       const coversB = topB !== null && topB > bodyZ + EPS;
@@ -893,19 +1069,40 @@ function traceSingleCellRay(
     const cellKey = keyOf(cell);
     if (cellKey === fromKey || cellKey === toKey) continue;
     if (!inBounds(cell, grid)) {
-      return { los: false, cover: 99, meleeBlocked: true };
+      return { los: false, loe: false, cover: 99, meleeBlocked: true };
     }
 
     const eyeMin = Math.min(zEyeAt(t0), zEyeAt(t1));
+    const eyeMax = Math.max(zEyeAt(t0), zEyeAt(t1));
     const bodyMin = Math.min(zBodyAt(t0), zBodyAt(t1));
+    const bodyMax = Math.max(zBodyAt(t0), zBodyAt(t1));
     const bodyMid = zBodyAt(tMid);
 
+    // Teto da célula intermediária bloqueia linha de visão e linha de efeito quando o raio sobe acima dele.
+    const cellCeiling = ceilingAt(map, cell);
+    if (eyeMax > cellCeiling + EPS || bodyMax > cellCeiling + EPS) {
+      return { los: false, loe: false, cover: 99, meleeBlocked: true };
+    }
+
     const solidTop = solidTopAt(map, cell);
+    const isTransparentWall = Boolean(transparentWalls?.has(cellKey));
+    const isVisionOnlyWall = Boolean(visionOnlyWalls?.has(cellKey) && solidTop === null);
+
+    if (isVisionOnlyWall) {
+      los = false;
+    }
+
     if (solidTop !== null) {
       if (solidTop >= eyeMin - EPS) {
-        return { los: false, cover: 99, meleeBlocked: true };
-      }
-      if (solidTop > bodyMin + EPS) {
+        if (isTransparentWall) {
+          // Barreira física transparente (ex.: vidro/grade): bloqueia LoE e corpo a corpo, preserva LoS.
+          loe = false;
+          meleeBlocked = true;
+          cover = Math.max(cover, 99);
+        } else {
+          return { los: false, loe: false, cover: 99, meleeBlocked: true };
+        }
+      } else if (solidTop > bodyMin + EPS) {
         cover = Math.max(cover, 4);
       }
     }
@@ -918,15 +1115,15 @@ function traceSingleCellRay(
     }
   }
 
-  return { los: true, cover, meleeBlocked };
+  return { los, loe, cover: loe ? cover : 99, meleeBlocked };
 }
 
 function buildUnitVolumes(
   map: ArenaMap,
-  intervening: Pick<Combatant, "position" | "size" | "conditions">[],
+  intervening: Pick<Combatant, "position" | "size" | "conditions" | "flight">[],
 ): UnitVolume[] {
   return intervening.map((unit) => {
-    const elev = elevationAt(map, unit.position);
+    const elev = combatantElevationFeet(map, unit);
     const prone = unit.conditions.includes("prone");
     const height = prone ? 2 : verticalSpaceFeet(unit.size);
     return {
@@ -946,20 +1143,32 @@ export function traceTerrainRay(
   opts: {
     fromProne?: boolean;
     toProne?: boolean;
-    intervening?: Pick<Combatant, "position" | "size" | "conditions">[];
+    fromElevationFeet?: number;
+    toElevationFeet?: number;
+    intervening?: Pick<Combatant, "position" | "size" | "conditions" | "flight">[];
   } = {},
 ): RaySample {
-  if (!map.terrainLayout) {
+  const fromElev = opts.fromElevationFeet ?? elevationAt(map, fromPos);
+  const toElev = opts.toElevationFeet ?? elevationAt(map, toPos);
+  const anyInterveningAirborne = (opts.intervening ?? []).some((u) => isCombatantAirborne(map, u));
+
+  if (
+    !map.terrainLayout &&
+    fromElev === 0 &&
+    toElev === 0 &&
+    !anyInterveningAirborne &&
+    map.ceilingFeet === undefined &&
+    !map.transparentWalls?.length &&
+    !map.visionWalls?.length
+  ) {
     const walls = new Set(map.walls);
     const grid = { width: map.width, height: map.height };
     const los = hasLineOfSight(fromPos, toPos, walls, grid);
     const occupied = (opts.intervening ?? []).map((u) => u.position);
     const cover = los ? coverBonus(fromPos, toPos, occupied, walls) : 99;
-    return { los, cover, meleeBlocked: !los };
+    return { los, loe: los, cover, meleeBlocked: !los };
   }
 
-  const fromElev = elevationAt(map, fromPos);
-  const toElev = elevationAt(map, toPos);
   const fromEyeZ = fromElev + eyeHeightFeet(fromSize, opts.fromProne);
   const toEyeZ = toElev + eyeHeightFeet(toSize, opts.toProne);
   const fromBodyZ = fromElev + bodyHeightFeet(fromSize, opts.fromProne);
@@ -969,7 +1178,7 @@ export function traceTerrainRay(
   const fromCells = footprintCells(fromPos, fromSize);
   const toCells = footprintCells(toPos, toSize);
 
-  let best: RaySample = { los: false, cover: 99, meleeBlocked: true };
+  let best: RaySample = { los: false, loe: false, cover: 99, meleeBlocked: true };
   for (const a of fromCells) {
     for (const b of toCells) {
       const sample = traceSingleCellRay(
@@ -982,17 +1191,19 @@ export function traceTerrainRay(
         toBodyZ,
         unitVolumes,
       );
+      const sampleScore = (sample.los ? 2 : 0) + (sample.loe ? 4 : 0);
+      const bestScore = (best.los ? 2 : 0) + (best.loe ? 4 : 0);
       if (
-        (sample.los && !best.los) ||
-        (sample.los === best.los && sample.cover < best.cover) ||
-        (sample.los === best.los &&
+        sampleScore > bestScore ||
+        (sampleScore === bestScore && sample.cover < best.cover) ||
+        (sampleScore === bestScore &&
           sample.cover === best.cover &&
           !sample.meleeBlocked &&
           best.meleeBlocked)
       ) {
         best = sample;
       }
-      if (best.los && best.cover === 0 && !best.meleeBlocked) return best;
+      if (best.los && best.loe && best.cover === 0 && !best.meleeBlocked) return best;
     }
   }
   return best;
@@ -1004,23 +1215,66 @@ export function hasCombatLineOfSight(
   toPos: Position,
   fromSize: Size = "medium",
   toSize: Size = "medium",
+  fromElevationFeet?: number,
+  toElevationFeet?: number,
 ): boolean {
-  if (!state.map.terrainLayout) {
+  const fElev = fromElevationFeet ?? elevationAt(state.map, fromPos);
+  const tElev = toElevationFeet ?? elevationAt(state.map, toPos);
+  if (
+    !state.map.terrainLayout &&
+    fElev === 0 &&
+    tElev === 0 &&
+    state.map.ceilingFeet === undefined &&
+    !state.map.transparentWalls?.length &&
+    !state.map.visionWalls?.length
+  ) {
     return hasLineOfSight(fromPos, toPos, new Set(state.map.walls), state.map);
   }
-  return traceTerrainRay(state.map, fromPos, fromSize, toPos, toSize).los;
+  return traceTerrainRay(state.map, fromPos, fromSize, toPos, toSize, {
+    fromElevationFeet: fElev,
+    toElevationFeet: tElev,
+  }).los;
+}
+
+/**
+ * Linha de Efeito 3D (SRD 3.5) entre dois pontos/combatentes.
+ * Diferencia barreiras físicas (paredes, sólidos, tetos, vidro) de obstruções puramente visuais.
+ */
+export function hasCombatLineOfEffect(
+  state: Pick<CombatState, "map">,
+  fromPos: Position,
+  toPos: Position,
+  fromSize: Size = "medium",
+  toSize: Size = "medium",
+  fromElevationFeet?: number,
+  toElevationFeet?: number,
+): boolean {
+  return traceTerrainRay(state.map, fromPos, fromSize, toPos, toSize, {
+    fromElevationFeet,
+    toElevationFeet,
+  }).loe;
 }
 
 export function combatCoverBonus(
   state: CombatState,
-  attacker: Pick<Combatant, "id" | "position" | "size" | "conditions">,
-  target: Pick<Combatant, "id" | "position" | "size" | "conditions">,
+  attacker: Pick<Combatant, "id" | "position" | "size" | "conditions" | "flight">,
+  target: Pick<Combatant, "id" | "position" | "size" | "conditions" | "flight">,
   opts: { melee?: boolean } = {},
 ): number {
   const intervening = state.combatants.filter(
     (c) => c.id !== attacker.id && c.id !== target.id && !hasCondition(c, "dead"),
   );
-  if (!state.map.terrainLayout) {
+  const fromElev = combatantElevationFeet(state.map, attacker);
+  const toElev = combatantElevationFeet(state.map, target);
+  const anyInterveningAirborne = intervening.some((u) => isCombatantAirborne(state.map, u));
+
+  if (
+    !state.map.terrainLayout &&
+    fromElev === 0 &&
+    toElev === 0 &&
+    !anyInterveningAirborne &&
+    state.map.ceilingFeet === undefined
+  ) {
     return coverBonus(
       attacker.position,
       target.position,
@@ -1037,10 +1291,12 @@ export function combatCoverBonus(
     {
       fromProne: attacker.conditions.includes("prone"),
       toProne: target.conditions.includes("prone"),
+      fromElevationFeet: fromElev,
+      toElevationFeet: toElev,
       intervening,
     },
   );
-  if (!sample.los) return 99;
+  if (!sample.los || !sample.loe) return 99;
   if (opts.melee && sample.meleeBlocked) return 99;
   return sample.cover;
 }
@@ -1052,15 +1308,31 @@ export function canMeleeReach(
   reachFeet: number,
   targetPos: Position,
   targetSize: Size,
+  attackerElevationFeet?: number,
+  targetElevationFeet?: number,
 ): boolean {
-  if (!state.map.terrainLayout) {
+  const aElev = attackerElevationFeet ?? elevationAt(state.map, attackerPos);
+  const tElev = targetElevationFeet ?? elevationAt(state.map, targetPos);
+  if (!state.map.terrainLayout && aElev === 0 && tElev === 0) {
     return distanceFeet(attackerPos, targetPos) <= reachFeet;
   }
-  const dist = terrainDistanceFeet(state.map, attackerPos, attackerSize, targetPos, targetSize);
+  const dist = terrainDistanceFeet(
+    state.map,
+    attackerPos,
+    attackerSize,
+    targetPos,
+    targetSize,
+    aElev,
+    tElev,
+  );
   if (dist > reachFeet) return false;
-  if (attackerPos.x === targetPos.x && attackerPos.y === targetPos.y) return true;
-  const ray = traceTerrainRay(state.map, attackerPos, attackerSize, targetPos, targetSize);
-  return ray.los && !ray.meleeBlocked;
+  const dz = verticalSquareGap(aElev, attackerSize, tElev, targetSize);
+  if (attackerPos.x === targetPos.x && attackerPos.y === targetPos.y && dz === 0) return true;
+  const ray = traceTerrainRay(state.map, attackerPos, attackerSize, targetPos, targetSize, {
+    fromElevationFeet: aElev,
+    toElevationFeet: tElev,
+  });
+  return ray.los && ray.loe && !ray.meleeBlocked;
 }
 
 export function isCombatThreatenedBy(
@@ -1070,23 +1342,41 @@ export function isCombatThreatenedBy(
   attackerPos: Position,
   attackerSize: Size,
   reachFeet: number,
+  targetElevationFeet?: number,
+  attackerElevationFeet?: number,
 ): boolean {
-  if (attackerPos.x === targetPos.x && attackerPos.y === targetPos.y) return false;
-  return canMeleeReach(state, attackerPos, attackerSize, reachFeet, targetPos, targetSize);
+  const tElev = targetElevationFeet ?? elevationAt(state.map, targetPos);
+  const aElev = attackerElevationFeet ?? elevationAt(state.map, attackerPos);
+  const dz = verticalSquareGap(aElev, attackerSize, tElev, targetSize);
+  // Só ignora mesma célula XY quando também ocupam a mesma camada vertical (dz === 0).
+  if (attackerPos.x === targetPos.x && attackerPos.y === targetPos.y && dz === 0) return false;
+  return canMeleeReach(
+    state,
+    attackerPos,
+    attackerSize,
+    reachFeet,
+    targetPos,
+    targetSize,
+    aElev,
+    tElev,
+  );
 }
 
 /**
- * Bônus de terreno elevado (+1 exclusivamente em ataques corpo a corpo legais).
+ * Bônus de terreno elevado (+1 exclusivamente em ataques corpo a corpo legais de terreno mais alto).
  * Ataques à distância (ranged / ranged-touch) NÃO recebem +1.
+ * Estar flutuando/voando no ar NÃO concede +1 automático de terreno elevado (SRD 3.5).
  */
 export function higherGroundMeleeBonus(
   map: ArenaMap,
   attackerPos: Position,
   targetPos: Position,
   attackKind: AttackKind,
+  opts?: { attackerAirborne?: boolean; targetAirborne?: boolean },
 ): number {
   if (!map.terrainLayout) return 0;
   if (attackKind === "ranged" || attackKind === "ranged-touch") return 0;
+  if (opts?.attackerAirborne || opts?.targetAirborne) return 0;
   return elevationAt(map, attackerPos) > elevationAt(map, targetPos) ? 1 : 0;
 }
 
@@ -1100,13 +1390,21 @@ export function isCombatFlanking(
   allyReach: number,
   targetPos: Position,
   targetSize: Size,
+  opts?: {
+    attackerElevationFeet?: number;
+    allyElevationFeet?: number;
+    targetElevationFeet?: number;
+  },
 ): boolean {
-  if (!state.map.terrainLayout) {
+  const aElev = opts?.attackerElevationFeet ?? elevationAt(state.map, attackerPos);
+  const bElev = opts?.allyElevationFeet ?? elevationAt(state.map, allyPos);
+  const tElev = opts?.targetElevationFeet ?? elevationAt(state.map, targetPos);
+  if (!state.map.terrainLayout && aElev === 0 && bElev === 0 && tElev === 0) {
     return isFlanking(attackerPos, allyPos, targetPos);
   }
   if (
-    !canMeleeReach(state, attackerPos, attackerSize, attackerReach, targetPos, targetSize) ||
-    !canMeleeReach(state, allyPos, allySize, allyReach, targetPos, targetSize)
+    !canMeleeReach(state, attackerPos, attackerSize, attackerReach, targetPos, targetSize, aElev, tElev) ||
+    !canMeleeReach(state, allyPos, allySize, allyReach, targetPos, targetSize, bElev, tElev)
   ) {
     return false;
   }

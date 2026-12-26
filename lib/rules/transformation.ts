@@ -80,6 +80,8 @@ export interface TransformationFormOption {
   type: string;
   hd: number;
   speed: number;
+  flySpeed?: number;
+  flyManeuverability?: Combatant["flyManeuverability"];
   reachFeet: number;
   naturalArmor: number;
   abilities: AbilityScores;
@@ -500,6 +502,9 @@ export function listEligibleTransformationForms(
       type: monster.type,
       hd: elig.hd,
       speed: monster.speed,
+      ...(monster.flySpeed && monster.flyManeuverability
+        ? { flySpeed: monster.flySpeed, flyManeuverability: monster.flyManeuverability }
+        : {}),
       reachFeet: monster.reachFeet,
       naturalArmor: monster.naturalArmor,
       abilities: { ...monster.abilities },
@@ -799,6 +804,8 @@ function captureBaseSnapshot(actor: Combatant): TransformationBaseSnapshot {
     size: actor.size,
     reachFeet: actor.reachFeet,
     speed: actor.speed,
+    flySpeed: actor.flySpeed,
+    flyManeuverability: actor.flyManeuverability,
     creatureType: actor.creatureType,
     abilities: { ...actor.abilities },
     saves: { ...actor.saves },
@@ -910,6 +917,8 @@ function applyActiveFormDerivedStats(
   actor.size = monster.size;
   actor.reachFeet = effectiveReachFeet;
   actor.speed = monster.speed;
+  actor.flySpeed = monster.flySpeed;
+  actor.flyManeuverability = monster.flyManeuverability;
   actor.creatureType = monster.type;
 
   // Defesas: se equipamento mescla, armadura/escudo vestidos vão a 0 (preservando spellShieldBonus!)
@@ -1123,6 +1132,8 @@ export function revertTransformationOnCombatant(
   actor.position = { ...targetAnchor };
   actor.reachFeet = snap.reachFeet;
   actor.speed = snap.speed;
+  actor.flySpeed = snap.flySpeed;
+  actor.flyManeuverability = snap.flyManeuverability;
   actor.creatureType = snap.creatureType;
   actor.abilities = { ...snap.abilities };
   actor.armorBonus = snap.armorBonus;

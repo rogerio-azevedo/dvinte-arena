@@ -881,6 +881,7 @@ export class BoardScene {
       charge: { fill: 0xa8842a, edge: 0xf0d080 },
       ranged: { fill: 0x2a4f86, edge: 0x7eb0e0 },
       climb: { fill: 0xd97706, edge: 0xfde68a },
+      fly: { fill: 0x0ea5e9, edge: 0x7dd3fc },
     };
     for (const spot of this.props.highlights) {
       const tone = colors[spot.tone];

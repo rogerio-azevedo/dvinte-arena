@@ -449,6 +449,7 @@ export function classifyCombatAction(
     case "move":
     case "five-foot-step":
     case "climb":
+    case "fly":
     case "stand-up":
     case "face":
       return {

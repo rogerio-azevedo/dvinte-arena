@@ -3,6 +3,7 @@ import type {
   AbilitySpec,
   AttackProfile,
   DamageType,
+  FlightManeuverability,
   NaturalSlot,
   Size,
   TacticalProfile,
@@ -23,6 +24,12 @@ export interface MonsterDef {
   miscAcBonus?: number;
   bab: number;
   speed: number;
+  /** Velocidade de voo SRD 3.5 em pés (ausente se a criatura não possui voo na ficha oficial). */
+  flySpeed?: number;
+  /** Manobrabilidade SRD 3.5 oficial da criatura voadora. */
+  flyManeuverability?: FlightManeuverability;
+  /** Verdadeiro quando o deslocamento primário da criatura na ficha SRD é exclusivamente aéreo (sem deslocamento terrestre). */
+  flyOnly?: boolean;
   reachFeet: number;
   intelligence: number;
   saves: { fort: number; ref: number; will: number };

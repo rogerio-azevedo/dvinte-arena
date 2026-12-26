@@ -900,6 +900,8 @@ export function buildCampPreviewCombat(
           shieldBonus: def.shieldBonus,
           naturalArmor: def.naturalArmor,
           speed: def.speed,
+          flySpeed: def.flySpeed,
+          flyManeuverability: def.flyManeuverability,
           reachFeet: def.reachFeet || 5,
           intelligence: def.intelligence,
           cr: def.cr,

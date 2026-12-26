@@ -387,6 +387,8 @@ function buildEncounterCombatant(
     shieldBonus: def.shieldBonus,
     naturalArmor: unit.naturalArmorOverride ?? def.naturalArmor,
     speed: def.speed,
+    flySpeed: def.flySpeed,
+    flyManeuverability: def.flyManeuverability,
     reachFeet: def.reachFeet || 5,
     intelligence: def.intelligence,
     cr: def.cr,

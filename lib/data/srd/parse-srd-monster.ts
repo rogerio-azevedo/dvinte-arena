@@ -1,6 +1,22 @@
-import type { AttackProfile, Size } from "@/lib/rules/types";
+import type { AttackProfile, FlightManeuverability, Size } from "@/lib/rules/types";
 import type { MonsterDef } from "./monster-def";
 import type { SrdMonsterRow } from "./srd-monster-row";
+
+const VALID_MANEUVERABILITIES: ReadonlySet<FlightManeuverability> = new Set([
+  "clumsy",
+  "poor",
+  "average",
+  "good",
+  "perfect",
+]);
+
+/**
+ * Correção normativa pontual para entradas do JSON SRD cujo texto omitiu os parênteses de manobrabilidade.
+ * Fonte verificada: Monster Manual v3.5, p. 238 — Hellwasp Swarm: "Speed: 5 ft. (1 square), fly 40 ft. (good)".
+ */
+const CURATED_MISSING_MANEUVERABILITY: Readonly<Record<string, FlightManeuverability>> = {
+  "hellwasp-swarm": "good",
+};
 
 const SIZE_MAP: Record<string, Size> = {
   fine: "fine",
@@ -126,6 +142,36 @@ function parseSpeed(speed: string): number {
   return match ? Number(match[1]) : 30;
 }
 
+/**
+ * Extrai velocidade e manobrabilidade de voo estruturadas exclusivamente a partir do campo oficial `speed` SRD 3.5.
+ * Ausência de `fly <N> ft.` => sem voo (nunca inferir voo por aparência ou nome).
+ */
+export function parseMonsterFlight(
+  speedText: string | undefined,
+  monsterId?: string,
+): { flySpeed: number; flyManeuverability: FlightManeuverability; flyOnly: boolean } | null {
+  if (!speedText) return null;
+  const match = speedText.match(/\bfly\s+(\d+)\s*ft\.?(?:\s*\(([^)]+)\))?/i);
+  if (!match) return null;
+  const flySpeed = Number(match[1]);
+  if (!Number.isInteger(flySpeed) || flySpeed <= 0) return null;
+
+  const rawMan = match[2]?.trim().toLowerCase() ?? "";
+  let maneuverability: FlightManeuverability | undefined;
+  if (VALID_MANEUVERABILITIES.has(rawMan as FlightManeuverability)) {
+    maneuverability = rawMan as FlightManeuverability;
+  } else if (monsterId && CURATED_MISSING_MANEUVERABILITY[monsterId]) {
+    maneuverability = CURATED_MISSING_MANEUVERABILITY[monsterId];
+  }
+  if (!maneuverability) return null;
+
+  return {
+    flySpeed,
+    flyManeuverability: maneuverability,
+    flyOnly: /^\s*fly\b/i.test(speedText),
+  };
+}
+
 function isAquatic(speed: string): boolean {
   return /^\s*swim\b/i.test(speed);
 }
@@ -244,8 +290,11 @@ export function parseSrdMonster(row: SrdMonsterRow): MonsterDef | null {
   const isAmorphous = /\bamorphous\b/i.test(sq);
   const hasAllAroundVision = /\ball-around vision\b/i.test(sq);
   const hasExplicitCritImmunity = /\bimmunit(?:y|ies)\s+to\b[^;.]*\bcritical hits\b/i.test(sq);
+  const id = slugifyMonsterName(row.name);
+  const flight = parseMonsterFlight(row.speed, id);
+  const parsedSpeed = parseSpeed(row.speed);
   return {
-    id: slugifyMonsterName(row.name),
+    id,
     name: row.name,
     cr,
     size,
@@ -258,7 +307,14 @@ export function parseSrdMonster(row: SrdMonsterRow): MonsterDef | null {
     ...(armor.deflectionBonus ? { deflectionBonus: armor.deflectionBonus } : {}),
     ...(armor.miscAcBonus ? { miscAcBonus: armor.miscAcBonus } : {}),
     bab: parseBab(row.base_attack),
-    speed: parseSpeed(row.speed),
+    speed: parsedSpeed,
+    ...(flight
+      ? {
+          flySpeed: flight.flySpeed,
+          flyManeuverability: flight.flyManeuverability,
+          ...(flight.flyOnly ? { flyOnly: true } : {}),
+        }
+      : {}),
     reachFeet,
     intelligence: abilities.int,
     saves: parseSaves(row.saves),

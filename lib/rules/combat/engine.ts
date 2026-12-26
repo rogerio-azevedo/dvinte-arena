@@ -81,6 +81,7 @@ import {
   terrainPathCostFeet,
   validateTerrainLayout,
 } from "../terrain";
+import { validateCombatantFlightState } from "../flight";
 import { getSpell } from "../spells/catalog";
 import { resolveCombatConsumableFromLegacyId } from "../spells/consumables";
 import { getSpellEffect } from "../spells/effects";
@@ -672,6 +673,17 @@ export function startCombat(input: {
   if (terrainErrors.length > 0) {
     throw new Error(`TerrainLayout inválido: ${terrainErrors[0]}`);
   }
+  const initialCombatants = structuredClone([
+    ...dedupeCombatantsByCompanion(input.party),
+    ...dedupeCombatantsByCompanion(input.monsters),
+  ]);
+  const flightErrors = validateCombatantFlightState({
+    map: input.map,
+    combatants: initialCombatants,
+  });
+  if (flightErrors.length > 0) {
+    throw new Error(`Estado de voo inválido: ${flightErrors[0]}`);
+  }
   const rng = createRng(input.seed);
   const rulesVersion = input.rulesVersion ?? DEFAULT_NEW_COMBAT_RULES;
   const state: CombatState = {
@@ -680,10 +692,7 @@ export function startCombat(input: {
     round: 1,
     turnIndex: 0,
     initiative: [],
-    combatants: structuredClone([
-      ...dedupeCombatantsByCompanion(input.party),
-      ...dedupeCombatantsByCompanion(input.monsters),
-    ]),
+    combatants: initialCombatants,
     map: structuredClone(input.map),
     log: [],
     status: "active",

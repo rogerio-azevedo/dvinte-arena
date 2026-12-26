@@ -12,7 +12,9 @@ const alias = z
 const key = z.uuid();
 const sessionId = z.uuid().nullable();
 const coord = z.int().min(0).max(255);
+const elevation = z.int().min(0).max(2000);
 const pos = z.strictObject({ x: coord, y: coord });
+const pos3d = z.strictObject({ x: coord, y: coord, elevationFeet: elevation });
 const slot = z.enum([
   "weapon",
   "weapon2",
@@ -38,6 +40,7 @@ const action = z.strictObject({
     "move",
     "five-foot-step",
     "climb",
+    "fly",
     "attack",
     "full-attack",
     "charge",
@@ -99,6 +102,10 @@ const action = z.strictObject({
   morphicWeaponKind: z.enum(["bite", "claw", "gore", "slam", "tail", "sting"]).optional(),
   trickId: token.optional(),
   shareWithCompanion: z.boolean().optional(),
+  destinationElevationFeet: elevation.optional(),
+  flightPath: z.array(pos3d).max(80).optional(),
+  flightHeadingDeg: z.int().min(0).max(315).optional(),
+  flightIntent: z.enum(["takeoff", "fly", "land", "hover"]).optional(),
 });
 export const createInput = z
   .strictObject({
