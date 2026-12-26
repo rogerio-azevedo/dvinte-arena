@@ -2355,7 +2355,7 @@ export function GmSessionControlPanel({
                   </div>
                   <p className="text-[10px] text-[#8f7b65]">
                     Inimigos furtivos só aparecem para heróis cujo Observar passivo (com −1/3 m)
-                    vence a CD, ou quando atacam.
+                    vence a CD, ou quando atacam. Após um teste ativo de Observar, marque quem detectou; a visão individual permanece restrita ao observador. Em visão compartilhada, o grupo recebe a união das detecções.
                   </p>
                   <div className="space-y-1">
                     {enemyCombatants.map((enemy) => {
@@ -2363,8 +2363,9 @@ export function GmSessionControlPanel({
                       return (
                         <div
                           key={enemy.id}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5"
+                          className="space-y-2 rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5"
                         >
+                          <div className="flex items-center justify-between gap-2">
                           <span className="truncate text-[11px] text-[#f3e6d0]">
                             {enemy.name}
                             {entry ? (
@@ -2390,8 +2391,26 @@ export function GmSessionControlPanel({
                                 : "bg-[#2a221c] text-[#b9a48a] hover:text-white"
                             }`}
                           >
-                            {entry ? "Revelar" : "Ocultar"}
+                            {entry ? "Remover furtividade" : "Ocultar"}
                           </button>
+                          </div>
+                          {entry && activeFogMode !== "off" && (
+                            <div className="space-y-1.5 border-t border-[#3a2a1c] pt-2">
+                              <p className="text-[10px] font-medium text-[#b9a48a]">Adjudicar Observar · quem detectou?</p>
+                              <div className="flex flex-wrap gap-1">
+                                {combatants.filter(c=>c.team==="party").map(observer=>{
+                                  const spotted=entry.spottedByHeroIds?.includes(observer.id)??false;
+                                  return <button key={observer.id} type="button" disabled={busy}
+                                    aria-pressed={spotted} aria-label={`${observer.name}: ${spotted?"revogar detecção":"marcar detecção"} de ${enemy.name}`}
+                                    onClick={()=>void onSend({type:"vision_set_spotted",combatantId:enemy.id,observerId:observer.id,spotted:!spotted})}
+                                    className={`min-h-8 rounded-md border px-2 py-1 text-[11px] ${spotted?"border-emerald-600 bg-emerald-950 text-emerald-200":"border-[#3a2a1c] text-[#b9a48a] hover:border-[#f0c36a]"}`}>
+                                    {spotted?"✓ ":""}{observer.name}
+                                  </button>;
+                                })}
+                              </div>
+                              <p className="text-[10px] text-[#8f7b65]">Registra a decisão do Mestre, sem rolar dados nem gastar ações. Revogar a marcação não anula Observar passivo. Não ignora paredes, invisibilidade ou ocultação manual.</p>
+                            </div>
+                          )}
                         </div>
                       );
                     })}

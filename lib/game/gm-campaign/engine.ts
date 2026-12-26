@@ -75,6 +75,7 @@ import {
   getVisionOpaqueWalls,
   isTargetPreciselyDetected,
   isCombatantInvisible,
+  specialSenseAllowedByOverride,
   mergeVisionGrids,
   resolveVisionProfile,
   type LightSource,
@@ -1798,6 +1799,51 @@ export function applyVisionCommandToState(
       };
     }
   }
+}
+
+/**
+ * Registra a adjudicação do Mestre após Observar (nenhuma rolagem, gasto ou
+ * mudança da CD). A detecção pertence exclusivamente ao observador indicado.
+ * A remoção é sempre permitida para limpar um encontro em andamento; a nova
+ * marcação exige que a criatura seja perceptível sem Esconder-se naquele momento.
+ */
+export function adjudicateObservedStealth(run: GmEncounterRunData,
+  cmd: Extract<GmSessionCommand,{type:"vision_set_spotted"}>): {vision: SessionVisionState; summary: string} {
+  const vision = run.vision;
+  const target = run.combat.combatants.find(c=>c.id===cmd.combatantId&&c.team!=="party");
+  const viewer = run.combat.combatants.find(c=>c.id===cmd.observerId&&c.team==="party");
+  const entry = vision?.stealthedUnits?.[cmd.combatantId];
+  if (!vision?.enabled || vision.mode==="off" || !target || !viewer || !entry)
+    throw new Error("Adjudicação de percepção indisponível neste encontro.");
+  if (cmd.spotted) {
+    if (isOutOfFight(viewer) || isOutOfFight(target) ||
+        run.hiddenUnits?.some(u=>u.unitId===target.id))
+      throw new Error("Adjudicação de percepção indisponível neste encontro.");
+    const observer = combatantVisionObserver(run.combat.map,viewer,undefined,run.combat);
+    const actorPositions = new Map(run.combat.combatants.map(c=>[c.id,c.position]));
+    const actorElevations = new Map(run.combat.combatants.map(c=>[c.id,combatantElevationFeet(run.combat.map,c)]));
+    const actorFacings = new Map(run.combat.combatants.flatMap(c=>c.facing===undefined?[]:[[c.id,c.facing] as const]));
+    const visualProjection = buildViewerVisionProjection({
+      map:run.combat.map,vision:{...vision,gmOverride:{...vision.gmOverride,forcedVisible:[]}},observers:[{...observer,profile:{...observer.profile,blindsightFeet:0}}],
+      actorPositions,actorElevations,actorFacings,extraLightSources:collectCombatSpellLightSources(run.combat),
+      exploredKey:viewer.id,
+    });
+    const perceivedTarget = { position:target.position,size:target.size,elevationFeet:actorElevations.get(target.id),
+      invisible:isCombatantInvisible(target,visionMagicSuppressedAt(run.combat,target)) };
+    // Pincel de ocultação explícita tem precedência. Não transforma uma
+    // adjudicação de Esconder-se numa cura de cegueira ou X-ray.
+    if (!specialSenseAllowedByOverride(perceivedTarget,vision.gmOverride) ||
+        !isTargetPreciselyDetected({map:run.combat.map,observer,visualProjection,target:perceivedTarget,
+          gmOverride:{...vision.gmOverride,forcedVisible:[]}}))
+      throw new Error("Adjudicação de percepção indisponível: observador sem visão precisa do alvo.");
+  }
+  const next = structuredClone(vision);
+  const ids = new Set(entry.spottedByHeroIds??[]);
+  if (cmd.spotted) ids.add(viewer.id); else ids.delete(viewer.id);
+  next.stealthedUnits![target.id] = {...entry,spottedByHeroIds:[...ids]};
+  return {vision:next,summary:cmd.spotted
+    ? "Mestre adjudicou detecção individual de uma unidade furtiva."
+    : "Mestre revogou a detecção individual de uma unidade furtiva."};
 }
 
 export function toggleHeroLightInVision(

@@ -54,6 +54,7 @@ import {
   applyGmIntervention,
   applyHeroVitalsToCombatant,
   applyVisionCommandToState,
+  adjudicateObservedStealth,
   buildPublishedRevision,
   buildSessionSceneState,
   combatConcealmentForAttack,
@@ -2813,6 +2814,7 @@ export async function executeGmSessionCommand(
       "vision_remove_light",
       "vision_gm_brush",
       "vision_set_stealth",
+      "vision_set_spotted",
       "finish_encounter",
       "close_session",
     ]);
@@ -4628,6 +4630,21 @@ export async function executeGmSessionCommand(
               ? `O grupo realizou um descanso longo, recuperando PV, preparações diárias e ${rechargedArtifacts} artefato(s) elegível(is).`
               : "O grupo realizou um descanso longo e recuperou PV e preparações diárias.",
         });
+        break;
+      }
+
+      case "vision_set_spotted": {
+        if (!isGm) throw new GmCampaignError("Apenas o mestre adjudica detecção individual.",403);
+        if (!activeRunRow || activeRunRow.status==="finished") throw new GmCampaignError("Adjudicação de percepção indisponível neste encontro.",409);
+        const run=structuredClone(activeRunRow.data);
+        let applied: ReturnType<typeof adjudicateObservedStealth>;
+        try { applied=adjudicateObservedStealth(run,cmd); }
+        catch (err) { throw new GmCampaignError(err instanceof Error ? err.message : "Adjudicação de percepção indisponível.",400); }
+        run.vision=applied.vision;
+        await tx.update(gmEncounterRun).set({data:syncRunVisionMemory(run),updatedAt:now})
+          .where(eq(gmEncounterRun.id,activeRunRow.id));
+        extraReceipt={summary:applied.summary};
+        await appendEvent(tx,{campaignId,sessionId,visibility:"gm-secret",kind:"scene",actorUserId:userId,summary:applied.summary});
         break;
       }
 

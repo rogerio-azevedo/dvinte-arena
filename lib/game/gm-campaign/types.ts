@@ -737,6 +737,13 @@ export type GmSessionCommand =
       hideTotal?: number;
     }
   | {
+      /** Mestre adjudica o resultado de um teste de Observar que já aconteceu. */
+      type: "vision_set_spotted";
+      combatantId: string;
+      observerId: string;
+      spotted: boolean;
+    }
+  | {
       type: "hero_toggle_light";
       heroId: string;
       itemId: "torch" | "lantern-hooded" | "lantern-bullseye" | "sunrod";

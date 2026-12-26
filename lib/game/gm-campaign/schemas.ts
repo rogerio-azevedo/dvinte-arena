@@ -514,6 +514,12 @@ export const gmSessionCommandSchema = z.discriminatedUnion("type", [
     hideTotal: z.number().int().min(0).max(60).optional(),
   }),
   z.object({
+    type: z.literal("vision_set_spotted"),
+    combatantId: z.string().trim().min(1).max(80),
+    observerId: z.string().trim().min(1).max(80),
+    spotted: z.boolean(),
+  }).strict(),
+  z.object({
     type: z.literal("hero_toggle_light"),
     heroId: z.string().min(1).max(80),
     itemId: z.enum(["torch", "lantern-hooded", "lantern-bullseye", "sunrod"]),

@@ -9,6 +9,7 @@ import {
   applyGmIntervention,
   applyHeroVitalsToCombatant,
   applyVisionCommandToState,
+  adjudicateObservedStealth,
   buildPublishedRevision,
   buildSessionSceneState,
   combatConcealmentForAttack,
@@ -198,6 +199,67 @@ describe("Domínio puro · Campanha com Mestre", () => {
     // A criatura grande não atravessa parede: usar tamanho da criatura sensora agora médio.
     observer.size = "medium";
     expect(JSON.stringify(snapshot("user-a"))).not.toContain(target.id);
+  });
+
+  it("adjudicação de Observar é individual, revogável, não rola dados nem atravessa parede, invisibilidade ou sigilo GM", () => {
+    const heroes=makeParty(5);
+    const settings={...DEFAULT_GM_CAMPAIGN_SETTINGS,fogOfWarDefaultMode:"individual" as const};
+    const draft:GmEncounterDraft={schemaVersion:1,title:"Detecção adjudicada",objective:"",publicDescription:"",
+      mapPresetId:"blank:grid",mapRef:DEFAULT_BLANK_GRID_MAP_REF,aiDifficulty:"adventurer",
+      partySpawns:[{x:2,y:3},{x:2,y:4}],units:[
+        {unitId:"qa-spot-companion",label:"Familiar",source:{kind:"srd",templateId:"owl"},team:"party",position:{x:3,y:3},control:"manual"},
+        {unitId:"qa-spot-hidden",label:"INIMIGO FURTIVO QA",source:{kind:"srd",templateId:"wolf"},team:"monsters",position:{x:5,y:3},control:"manual"},
+      ]};
+    const rev=buildPublishedRevision({encounterId:"qa-spot",revisionNumber:1,draft,creatures:{},publishedAt:"2026-12-26T00:00:00.000Z"});
+    const run=startEncounterFromRevision({revisionId:"qa-spot-rev",revision:rev,heroes,seed:71,settings});
+    run.vision=applyVisionCommandToState(run.vision,run.combat.map,{type:"vision_configure",enabled:true,mode:"individual",ambientLight:"bright"}).vision;
+    const companion=run.combat.combatants.find(c=>c.id==="qa-spot-companion")!;
+    companion.companionMeta={companionId:"qa-owl",ownerCombatantId:"hero-a",kind:"familiar",speciesId:"owl"};
+    const foe=run.combat.combatants.find(c=>c.id==="qa-spot-hidden")!;
+    run.vision=applyVisionCommandToState(run.vision,run.combat.map,{type:"vision_set_stealth",combatantId:foe.id,stealthed:true,hideTotal:60}).vision;
+    const a=run.combat.combatants.find(c=>c.id==="hero-a")!;
+    const b=run.combat.combatants.find(c=>c.id==="hero-b")!;
+    const scene=buildSessionSceneState(DEFAULT_BLANK_GRID_MAP_REF,heroes,71);
+    const members=heroes.map(h=>({userId:h.userId,role:"player" as const,alias:h.alias,heroId:h.heroId,heroName:h.build.name,heroLevel:h.build.level,vitals:h.vitals,online:true}));
+    const events:GmEventEntry[]=[{id:"qa-secret-event",seq:1,visibility:"gm-secret",kind:"scene",summary:"DETECCAO_SECRETA_QA",createdAt:"2026-12-26T00:00:00.000Z"}];
+    const snap=(viewerUserId:string,viewerRole:"player"|"gm"="player")=>projectSessionSnapshot({campaignId:"qa-camp",campaignTitle:"QA",sessionId:"qa-session",phase:"combat",revision:1,viewerRole,viewerUserId,settings,members,scene,run,publishedEncounters:[],events,nowMs:1000});
+    const sees=(uid:string)=>snap(uid).encounter?.combat.combatants.some(c=>c.id===foe.id);
+    const cmd={type:"vision_set_spotted" as const,combatantId:foe.id,observerId:a.id,spotted:true};
+    expect(gmSessionCommandSchema.parse(cmd)).toEqual(cmd);
+    expect(gmSessionCommandSchema.safeParse({...cmd,hideTotal:0}).success).toBe(false);
+    expect(sees("user-a")).toBe(false); expect(sees("user-b")).toBe(false);
+    const before=JSON.stringify(run.combat);
+    const applied=adjudicateObservedStealth(run,cmd);
+    expect(run.vision.stealthedUnits?.[foe.id]?.spottedByHeroIds).toEqual([]);
+    run.vision=applied.vision;
+    expect(JSON.stringify(run.combat)).toBe(before);
+    expect(sees("user-a")).toBe(true); expect(sees("user-b")).toBe(false);
+    expect(JSON.stringify(snap("user-b"))).not.toMatch(/qa-spot-hidden|INIMIGO FURTIVO QA|DETECCAO_SECRETA_QA/);
+    expect(JSON.stringify(snap("gm","gm"))).toContain("DETECCAO_SECRETA_QA");
+    run.vision.mode="party"; expect(sees("user-b")).toBe(true);
+    run.vision.mode="individual";
+    run.vision=adjudicateObservedStealth(run,{...cmd,spotted:false}).vision;
+    expect(sees("user-a")).toBe(false);
+    run.vision=adjudicateObservedStealth(run,{...cmd,observerId:companion.id}).vision;
+    expect(sees("user-a")).toBe(true); expect(sees("user-b")).toBe(false);
+    run.vision=adjudicateObservedStealth(run,{...cmd,observerId:companion.id,spotted:false}).vision;
+    expect(sees("user-a")).toBe(false);
+    expect(()=>adjudicateObservedStealth(run,{...cmd,observerId:foe.id})).toThrow("indisponível");
+    expect(()=>adjudicateObservedStealth(run,{...cmd,combatantId:b.id})).toThrow("indisponível");
+    foe.activeEffects=[{id:"invis",effectSpecId:"spell:invisibility",appliedRound:1,conditions:[]}];
+    expect(()=>adjudicateObservedStealth(run,cmd)).toThrow("sem visão precisa");
+    foe.activeEffects=[];
+    run.combat.map.walls=Array.from({length:run.combat.map.height},(_,y)=>`4,${y}`);
+    run.vision.gmOverride.forcedVisible=["5,3"];
+    expect(()=>adjudicateObservedStealth(run,cmd)).toThrow("sem visão precisa");
+    run.combat.map.walls=[]; run.vision.gmOverride.forcedVisible=[];
+    run.vision.gmOverride.forcedHidden=["5,3"];
+    expect(()=>adjudicateObservedStealth(run,cmd)).toThrow("sem visão precisa");
+    run.vision.gmOverride.forcedHidden=[];
+    a.activeEffects=[{id:"see",effectSpecId:"spell:see-invisibility",appliedRound:1,conditions:[]}];
+    foe.activeEffects=[{id:"invis",effectSpecId:"spell:invisibility",appliedRound:1,conditions:[]}];
+    run.vision=adjudicateObservedStealth(run,cmd).vision;
+    expect(sees("user-a")).toBe(true); expect(sees("user-b")).toBe(false);
   });
 
   it("monta encontro com vilão de classe, monstro customizado, verticalidade e calcula NE advisory", () => {
