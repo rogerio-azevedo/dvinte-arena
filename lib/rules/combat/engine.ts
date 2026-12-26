@@ -4653,7 +4653,12 @@ function resolveManyshot(
   }
 }
 
-function hasPolymorphSpellAvailable(actor: Combatant): boolean {
+function hasPolymorphSpellAvailable(actor: Combatant, preparedEntryId?: string): boolean {
+  if (preparedEntryId) return Boolean(resolvePreparedEntryForCast(actor, "polymorph", preparedEntryId));
+  // A fonte Anyspell exige a entrada exata e não pode cair no contador legado.
+  if (actor.preparedEntries?.some((entry) => entry.spellId === "polymorph" && entry.viaAnyspell)) {
+    return Boolean(actor.preparedEntries.some((entry) => entry.spellId === "polymorph" && !entry.viaAnyspell && entry.executable && !entry.spent));
+  }
   if (actor.spellcasting === "spontaneous") {
     return (
       actor.spells.some((entry) => entry.id === "polymorph") &&
@@ -4663,7 +4668,8 @@ function hasPolymorphSpellAvailable(actor: Combatant): boolean {
   return actor.spells.some((entry) => entry.id === "polymorph" && entry.remaining > 0);
 }
 
-function spendPolymorphSpell(actor: Combatant): boolean {
+function spendPolymorphSpell(actor: Combatant, preparedEntryId?: string): boolean {
+  if (preparedEntryId) return spendSpell(actor, "polymorph", preparedEntryId);
   if (actor.spellcasting === "spontaneous") {
     if (!actor.spells.some((entry) => entry.id === "polymorph")) return false;
     const slot = actor.spellSlots
@@ -4676,7 +4682,7 @@ function spendPolymorphSpell(actor: Combatant): boolean {
   const entry = actor.spells.find((e) => e.id === "polymorph" && e.remaining > 0);
   if (!entry) return false;
   entry.remaining -= 1;
-  const prep = actor.preparedEntries?.find((p) => p.spellId === "polymorph" && !p.spent);
+  const prep = actor.preparedEntries?.find((p) => p.spellId === "polymorph" && !p.viaAnyspell && p.executable && !p.spent);
   if (prep) prep.spent = true;
   return true;
 }
@@ -5212,6 +5218,7 @@ function resolveSpell(
 ): void {
   if (!action.spellId) throw new Error("Magia não informada");
   const baseSpell = getSpell(action.spellId);
+  if (baseSpell.id === "polymorph") throw new Error("Escolha uma forma de Metamorfose na ação Transformar.");
   const chosenEntry = !opts.skipSpend
     ? resolvePreparedEntryForCast(actor, baseSpell.id, action.preparedEntryId)
     : undefined;
@@ -8408,6 +8415,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       defensive: boolean,
       preparedEntryId?: string,
     ) => {
+      if (spellId === "polymorph") return; // rota transform exige forma e fonte explícitas
       let def;
       try {
         def = getSpell(spellId);
@@ -8496,6 +8504,22 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     }
     if (canCastSpellInCurrentForm(actor).allowed) {
       emitAllCastActions(false);
+    }
+    if (!disabledOnly && !globallyGrappled && !threatenedByEnemy(state, actor) && canCastSpellInCurrentForm(actor).allowed) {
+      const polymorphEntries = (actor.preparedEntries ?? []).filter(
+        (entry) => entry.spellId === "polymorph" && entry.executable && !entry.spent,
+      );
+      const sources = polymorphEntries.length > 0
+        ? polymorphEntries.map((entry) => ({ entryId: entry.entryId, cl: entry.viaAnyspell?.casterLevel ?? actor.casterLevel }))
+        : hasPolymorphSpellAvailable(actor) ? [{ entryId: undefined, cl: actor.casterLevel }] : [];
+      for (const source of sources) {
+        const forms = listEligibleTransformationForms(actor, "polymorph", { casterLevel: source.cl, limit: 24 });
+        for (const form of forms) {
+          if (actor.activeTransformation?.formId === form.id || !findValidTransformationAnchor(state, actor, form.size)) continue;
+          actions.push({ type: "transform", actorId: actor.id, formId: form.id,
+            transformationSource: "polymorph", ...(source.entryId ? { preparedEntryId: source.entryId } : {}) });
+        }
+      }
     }
     if (!disabledOnly && actor.activeTransformation?.canVoluntarilyRevert) {
       actions.push({ type: "revert-form", actorId: actor.id });
@@ -10052,7 +10076,7 @@ function applyActionImpl(
     }
     const isMultimorphSwap = canUseMultimorph(transformTarget, sourceKind);
     if (sourceKind === "polymorph" && !isMultimorphSwap) {
-      if (!hasPolymorphSpellAvailable(actor)) {
+      if (!hasPolymorphSpellAvailable(actor, action.preparedEntryId)) {
         throw new Error("Metamorfose exige a magia Metamorfose disponível em fonte legítima.");
       }
       if (
@@ -10061,6 +10085,16 @@ function applyActionImpl(
       ) {
         throw new Error("Metamorfose exige toque em alvo aliado adjacente (1,5 m).");
       }
+    }
+    const selectedPolymorphEntry = sourceKind === "polymorph" && action.preparedEntryId
+      ? resolvePreparedEntryForCast(actor, "polymorph", action.preparedEntryId)
+      : undefined;
+    const viaAnyspellPolymorph = selectedPolymorphEntry?.viaAnyspell;
+    if (sourceKind === "polymorph" && !isMultimorphSwap && (
+      !canCastSpellInCurrentForm(actor).allowed || isGloballyGrappled(next, actor.id) ||
+      threatenedByEnemy(next, actor)
+    )) {
+      throw new Error("Metamorfose requer conjuração livre; afaste-se da ameaça antes de transformar.");
     }
     const transformInput = {
       sourceKind,
@@ -10071,7 +10105,7 @@ function applyActionImpl(
         ? {
             casterLevel: isMultimorphSwap
               ? transformTarget.activeTransformation?.sourceLevel ?? actor.casterLevel
-              : actor.casterLevel,
+              : viaAnyspellPolymorph?.casterLevel ?? actor.casterLevel,
             casterActorId: isMultimorphSwap
               ? transformTarget.activeTransformation?.casterActorId ?? actor.id
               : actor.id,
@@ -10083,12 +10117,24 @@ function applyActionImpl(
     if (!check.ok) {
       throw new Error(check.error);
     }
+    // A validação da forma precede o gasto. Falha arcana gasta o slot exato e a ação,
+    // mas nunca aplica a transformação, nem consome o pergaminho usado como texto.
+    if (viaAnyspellPolymorph && !isMultimorphSwap) {
+      if (!spendPolymorphSpell(actor, action.preparedEntryId)) throw new Error("Espaço de Metamorfose indisponível.");
+      if (!rollArcaneSpellFailureForAnyspell(next, actor, viaAnyspellPolymorph, "Metamorfose", rng).passed) {
+        clearAttackSequence(actor);
+        spendStandardAction(actor);
+        next.actionLog.push(action);
+        next.rngState = rng.state();
+        return next;
+      }
+    }
     const applied = applyTransformationToCombatant(next, transformTarget, transformInput);
     if (!applied.ok) {
       throw new Error(applied.error);
     }
-    if (sourceKind === "polymorph" && !isMultimorphSwap) {
-      spendPolymorphSpell(actor);
+    if (sourceKind === "polymorph" && !isMultimorphSwap && !viaAnyspellPolymorph) {
+      if (!spendPolymorphSpell(actor, action.preparedEntryId)) throw new Error("Espaço de Metamorfose indisponível.");
     }
     if (isFlashmorph) {
       spendStandUp(actor);

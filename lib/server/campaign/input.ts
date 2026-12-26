@@ -79,6 +79,7 @@ const action = z.strictObject({
   targetId: token.optional(),
   attackId: token.optional(),
   spellId: token.optional(),
+  preparedEntryId: token.optional(),
   itemId: token.optional(),
   drop: z.boolean().optional(),
   destination: pos.optional(),

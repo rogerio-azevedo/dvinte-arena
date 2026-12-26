@@ -590,11 +590,27 @@ export function ActionBar({
       ? listMorphicWeaponOptions(actor)
       : [];
   const morphicHealDc = actor ? morphicHealingConcentrationDc(actor) : 0;
+  const wildShapeActions = transformActions.filter((action) => action.transformationSource !== "polymorph");
+  const polymorphActions = transformActions.filter((action) => action.transformationSource === "polymorph");
   const transformForms =
-    actor && (transformActions.length > 0 || (actor.druidLevel ?? 0) >= 5)
+    actor && (wildShapeActions.length > 0 || (actor.druidLevel ?? 0) >= 5)
       ? listEligibleTransformationForms(actor, "wild-shape", { limit: 24 })
       : [];
-  const transformableFormIds = new Set(transformActions.map((a) => a.formId).filter(Boolean));
+  const transformableFormIds = new Set(wildShapeActions.map((a) => a.formId).filter(Boolean));
+  const polymorphFormsByLevel = new Map<number, ReturnType<typeof listEligibleTransformationForms>>();
+  const polymorphOptions = actor ? polymorphActions.flatMap((action) => {
+    const entry = actor.preparedEntries?.find((entry) => entry.entryId === action.preparedEntryId);
+    const casterLevel = entry?.viaAnyspell?.casterLevel ?? actor.casterLevel;
+    let forms = polymorphFormsByLevel.get(casterLevel);
+    if (!forms) {
+      forms = listEligibleTransformationForms(actor, "polymorph", { casterLevel, limit: 24 });
+      polymorphFormsByLevel.set(casterLevel, forms);
+    }
+    const form = forms.find((candidate) => candidate.id === action.formId);
+    return form ? [{ form, action, sourceLabel: entry?.viaAnyspell
+      ? `Anyspell Maior · domínio ${entry.viaAnyspell.domainSlotCircle}º`
+      : "Metamorfose · 4º círculo" }] : [];
+  }) : [];
   const hasTransformDrawer = Boolean(
     actor &&
       (transformActions.length > 0 ||
@@ -1628,7 +1644,9 @@ export function ActionBar({
               (spell.preparedEntryId
                 ? spellEntryId === spell.preparedEntryId || !spellEntryId
                 : !spellEntryId);
-            const legalForSpell = legal.some(
+            const legalForSpell = spell.id === "polymorph"
+              ? polymorphActions.some((action) => action.preparedEntryId === spell.preparedEntryId)
+              : legal.some(
               (act) =>
                 act.type === "cast" &&
                 act.spellId === spell.id &&
@@ -1673,6 +1691,10 @@ export function ActionBar({
                         : "bg-[#3a2a1c] text-[#f3e6d0] hover:bg-[#4c3826]"
                 }`}
                 onClick={() => {
+                  if (spell.id === "polymorph") {
+                    if (legalForSpell) setDrawer("transform");
+                    return;
+                  }
                   if (spell.preparedEntryId) onSpell(spell.id, spell.preparedEntryId);
                   else onSpell(spell.id);
                   setDrawer(null);
@@ -2141,6 +2163,19 @@ export function ActionBar({
         </div>
       )}
 
+      {polymorphOptions.length > 0 && (
+        <div className="space-y-1.5">
+          <div className="px-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#d4a054]">Metamorfose</div>
+          {polymorphOptions.map(({ form, action, sourceLabel }) => (
+            <button key={`${form.id}:${action.preparedEntryId ?? "normal"}`} type="button" disabled={disabled}
+              className="flex w-full flex-col gap-0.5 rounded-xl border border-[#d4a054]/20 bg-[#231912] px-3 py-2 text-left text-[#f3e6d0] disabled:opacity-45"
+              onClick={() => { onAction(action); setDrawer(null); }}>
+              <span className="font-medium text-sm">{form.name} · {form.hd} DV</span>
+              <span className="text-xs text-[#b9a48a]">{sourceLabel} · ação padrão · dissipável</span>
+            </button>
+          ))}
+        </div>
+      )}
       {(actor.druidLevel ?? 0) >= 5 && (
         <div className="flex items-center justify-between px-0.5 text-[11px] text-[#b9a48a]">
           <span className="font-semibold uppercase tracking-[0.12em] text-[#d4a054]">
@@ -2159,7 +2194,7 @@ export function ActionBar({
             const canUseNow =
               !isCurrent &&
               !disabled &&
-              (transformableFormIds.has(form.id) || transformActions.length > 0);
+              (transformableFormIds.has(form.id) || wildShapeActions.length > 0);
             const atkSummary = form.attacks
               .map((a) => `${a.name} (${a.damage})`)
               .slice(0, 3)
@@ -2225,7 +2260,7 @@ export function ActionBar({
       title={
         activeForm
           ? `Forma ativa: ${activeForm.formNamePt} (${formatTransformationDurationPt(activeForm.remainingDurationSeconds)})`
-          : "Transformar-se em forma animal elegível"
+          : "Transformar-se em forma elegível"
       }
       className={`inline-flex shrink-0 items-center justify-center rounded-xl border text-sm transition-colors ${
         phone ? "h-9 px-3 text-xs font-medium" : "h-10 px-3"

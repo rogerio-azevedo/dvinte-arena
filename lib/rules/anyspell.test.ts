@@ -966,3 +966,53 @@ describe("Anyspell — conjuração em combate: CD/SAB, NC divino, ASF, DMM, gas
     expect(cleric.grimoire?.anyspellPreparations).toBeUndefined();
   });
 });
+
+test.each([50, 25])("Ramza sintético: Anyspell Maior prepara Metamorfose e Troll das Cavernas com ASF %i%% e slot exato", (asfPercent) => {
+  const build = makeRamzaInspiredCleric13(asfPercent === 25 ? { armorId: "breastplate", shieldId: null } : {});
+  const bought = buyArcaneScroll(build, "polymorph", 4, "buy-polymorph-fixture");
+  const reject = prepareAnyspellOnBuild(bought.build, { domainSlotCircle: 3, spellId: "polymorph", sourceKind: "scroll", sourceInstanceId: bought.instanceId });
+  expect(reject.ok).toBe(false);
+  const prepped = prepareAnyspellOnBuild(bought.build, { domainSlotCircle: 6, spellId: "polymorph", sourceKind: "scroll", sourceInstanceId: bought.instanceId });
+  if (!prepped.ok) throw new Error(prepped.error);
+  expect(prepped.executable).toBe(true);
+  expect(prepped.preparation.arcaneCircle).toBe(4);
+  expect(prepped.preparation.casterLevel).toBe(13);
+  expect(prepped.preparation.dmmEligible).toBe(false);
+  expect(prepped.build.inventoryInstances?.find((i) => i.instanceId === bought.instanceId)?.charges).toBe(1);
+  const exact = "prep:cleric:6:dom:anyspell-greater";
+  let fail = false;
+  let pass = false;
+  for (let seed = 1; seed <= 40 && (!fail || !pass); seed++) {
+    const hero = combatantFromBuild(prepped.build, { x: 3, y: 5 });
+    expect(hero.arcaneSpellFailurePercent).toBe(asfPercent);
+    let state = startCombat({ seed, party: [hero], monsters: [makeTargetEnemy("orc", 12, 5)], map: OPEN_MAP });
+    state = advanceTo(state, hero.id);
+    const legal = getLegalActions(state, hero.id);
+    const action = legal.find((a) => a.type === "transform" && a.formId === "cave-troll" && a.preparedEntryId === exact);
+    expect(action).toBeDefined();
+    expect(legal.some((a) => a.type === "cast" && a.spellId === "polymorph")).toBe(false);
+    expect(() => applyAction(state, {...action!, preparedEntryId: undefined})).toThrow(/Metamorfose exige/);
+    const after = applyAction(state, action!);
+    const transformed = after.combatants.find((c) => c.id === hero.id)!;
+    expect(transformed.preparedEntries?.find((e) => e.entryId === exact)?.spent).toBe(true);
+    expect(transformed.usedStandard).toBe(true);
+    const asf = after.log.find((e) => e.tag === "asf");
+    expect(asf?.dc).toBe(asfPercent);
+    if (asf?.check?.status === "fail") {
+      fail = true;
+      expect(transformed.activeTransformation).toBeUndefined();
+      expect(transformed.size).toBe("medium");
+    } else {
+      pass = true;
+      expect(transformed.activeTransformation?.formId).toBe("cave-troll");
+      expect(transformed.activeTransformation?.remainingDurationSeconds).toBe(780);
+      expect(transformed.size).toBe("large");
+      expect(transformed.abilities.str).toBe(29);
+      expect(transformed.naturalArmor).toBe(11);
+      expect(transformed.abilitiesSpec?.some((s) => s.effect.kind === "fast-healing" || s.effect.kind === "regeneration")).toBe(false);
+    }
+    expect(getLegalActions(after, hero.id).some((a) => a.type === "transform" && a.preparedEntryId === exact)).toBe(false);
+  }
+  expect(fail).toBe(true);
+  expect(pass).toBe(true);
+});

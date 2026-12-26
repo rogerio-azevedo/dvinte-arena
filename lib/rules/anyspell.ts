@@ -273,7 +273,7 @@ export function isAnyspellArcaneSpellExecutable(
 ): boolean {
   void _support;
   if (isAnyspellSpellId(spellId)) return false;
-  return isSpellEngineExecutable(spellId);
+  return spellId === "polymorph" || isSpellEngineExecutable(spellId);
 }
 
 /**

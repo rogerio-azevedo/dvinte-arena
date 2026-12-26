@@ -265,3 +265,46 @@ describe("Anyspell UI — Grimório (SpellsPanel) e ActionBar", () => {
     );
   });
 });
+
+test("Pergaminho de Metamorfose resolve lista arcana e a UI envia transformação exata do Anyspell Maior", async () => {
+  const purchased = applyEconomyCommand(makeCleric13WithAnyspell(false), {
+    action: "scroll-buy", spellId: "polymorph", tradition: "arcane", spellLevel: 4, idempotencyKey: "ui-buy-polymorph",
+  });
+  if (!purchased.ok) throw new Error(purchased.error);
+  const build = purchased.build;
+  const source = build.inventoryInstances!.find((i) => i.itemId === "scroll-arcane-polymorph-cl7")!;
+  const onPrepare = vi.fn(async () => true);
+  const { unmount } = render(<CompendiumProvider><SpellsPanel build={build} spells={build.spells}
+    editable character={{name: build.name, classId: "cleric", level: 13, casterLevel: 13, spellAbilityMod: 7}}
+    onPrepareAnyspell={onPrepare}
+  /></CompendiumProvider>);
+  fireEvent.click(screen.getByRole("button", { name: /Preparar magia arcana \(15 min\)/i }));
+  expect(screen.getByText(/Pergaminho de Metamorfose/i)).toBeTruthy();
+  expect(screen.queryByText("Não é magia arcana.")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /^Preparar \(15 min\)$/i }));
+  await waitFor(() => expect(onPrepare).toHaveBeenCalledWith(expect.objectContaining({
+    spellId: "polymorph", domainSlotCircle: 6, sourceInstanceId: source.instanceId,
+  })));
+  unmount();
+  const prep = prepareAnyspellOnBuild(build, { domainSlotCircle: 6, spellId: "polymorph", sourceKind: "scroll", sourceInstanceId: source.instanceId });
+  if (!prep.ok) throw new Error(prep.error);
+  const hero = combatantFromBuild(prep.build, {x: 3, y: 5});
+  const foe = makeCombatant({id: "orc-poly", name: "Orc", team: "monsters", kind: "monster",
+    position: {x: 12, y: 5}, abilities: {str: 12,dex: 10,con: 10,int: 10,wis: 10,cha: 10}, hp: 50, bab: 1, attacks: []});
+  let state = startCombat({seed: 12, party: [hero], monsters: [foe], map: MAP});
+  while (state.initiative[state.turnIndex]?.id !== hero.id) {
+    state = applyAction(state, {type: "end-turn", actorId: state.initiative[state.turnIndex]!.id});
+  }
+  const onSpell = vi.fn();
+  const onAction = vi.fn();
+  render(<ActionBar actor={state.combatants.find((c) => c.id === hero.id)!} mode="move" spellId={null}
+    legal={getLegalActions(state, hero.id)} hint="Sua vez" disabled={false} onMode={vi.fn()} onSpell={onSpell} onAction={onAction}/>);
+  fireEvent.click(screen.getByRole("button", {name: /Magia/i}));
+  fireEvent.click(screen.getByRole("button", {name: /Metamorfose/i}));
+  expect(onSpell).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", {name: /Troll das Cavernas/i}));
+  expect(onAction).toHaveBeenCalledWith(expect.objectContaining({
+    type: "transform", formId: "cave-troll", transformationSource: "polymorph",
+    preparedEntryId: "prep:cleric:6:dom:anyspell-greater",
+  }));
+});

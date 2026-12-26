@@ -230,6 +230,11 @@ export const SPELLS: SpellDef[] = [
   ...ENGINE_SPELL_IDS.map((id) => getLegacySpellFromCompendium(id)),
   ...VISION_SPELLS,
   ...FLIGHT_SPELLS,
+  // Metamorfose tem rota especializada (transform), não um cast genérico.
+  { id: "polymorph", name: "Metamorfose", level: 4, school: "transmutation",
+    target: "ally", rangeFeet: 5, description: "Transforma uma criatura viva voluntária (1 min/NC).",
+    classes: ["wizard", "sorcerer"], levelsByList: { wizard: 4, sorcerer: 4 },
+    components: { verbal: true, somatic: true, material: true } },
 ];
 
 export function getSpell(id: string): SpellDef {
