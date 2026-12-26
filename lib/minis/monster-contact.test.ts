@@ -26,6 +26,7 @@ const contacts: [string, string, number, number, number][] = [
   ["giant-bombardier-beetle", "MandibleL", -0.071, 0.011, 0.246],
   ["giant-stag-beetle", "MandibleL", -0.071, 0.011, 0.582],
   ["devastation-beetle", "MandibleL", -0.071, 0.011, 0.372],
+  ["tarrasque", "Head", 0, -0.138, 0.519],
 ];
 
 test.each(contacts)("%s atinge o alcance máximo na marca de contato", async (id, bone, x, y, z) => {

@@ -1,3 +1,4 @@
+import { buildTarrasque } from "./tarrasque";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -33,108 +34,6 @@ function bakeClips(root: T.Group, pose: (name: string, t: number) => void, impac
     Hit: 0.58,
     Death: 1.12,
   });
-}
-
-// 1. TARRASQUE — Colossal spiky-carapaced engine of destruction with twin forward ram horns, jagged shell plates & sweeping tail
-function buildTarrasque(impactCueMs: number) {
-  const { rock, rod, lit, finish } = sculpt();
-  const hide = 0x5c4738;
-  const carapace = 0x3b2c22;
-  const ridge = 0x8f6b47;
-  const horn = 0xe3d4b5;
-  const belly = 0x8c735a;
-  const eye = lit(0xff5a1a);
-
-  const root = new T.Group();
-  root.name = "Root";
-  const body = joint(root, "Body", [0, 0.72, 0]);
-
-  // Massive hunched kaiju torso + armored reflecting dorsal carapace plates & spikes!
-  rock(body, hide, [0, 0.1, 0.05], [0.38, 0.34, 0.52], [-0.2, 0, 0], true);
-  rock(body, belly, [0, -0.08, 0.12], [0.29, 0.2, 0.4], [-0.15, 0, 0], true);
-  // Overlapping armored carapace shell dome
-  rock(body, carapace, [0, 0.28, -0.02], [0.42, 0.24, 0.54], [-0.22, 0, 0], true);
-  rock(body, ridge, [0, 0.36, 0.08], [0.34, 0.14, 0.38], [-0.22, 0, 0], true);
-  for (let i = 0; i < 5; i++) {
-    const z = 0.36 - i * 0.2;
-    const y = 0.44 - i * 0.04;
-    rod(body, horn, [0, y, z], [0, y + 0.26, z - 0.14], 0.055, 0.009, 5);
-    for (const s of SIDES) {
-      rod(body, horn, [s * 0.28, y - 0.12, z], [s * 0.48, y + 0.08, z - 0.1], 0.046, 0.008, 5);
-    }
-  }
-
-  // Long devastating spiked tail (2 segments)
-  const tail0 = joint(body, "Tail0", [0, 0.0, -0.44]);
-  rod(tail0, carapace, [0, 0, 0], [0, -0.06, -0.46], 0.22, 0.13, 7);
-  rod(tail0, horn, [0, 0.14, -0.22], [0, 0.3, -0.34], 0.045, 0.008, 5);
-  const tail1 = joint(tail0, "Tail1", [0, -0.06, -0.46]);
-  rod(tail1, hide, [0, 0, 0], [0, -0.08, -0.48], 0.13, 0.045, 6);
-  for (const s of SIDES) rod(tail1, horn, [s * 0.05, -0.06, -0.36], [s * 0.22, 0.02, -0.48], 0.036, 0.006, 5);
-
-  // Bull-necked horned kaiju head + massive forward-sweeping ivory ram horns & tusks!
-  const head = joint(body, "Head", [0, 0.3, 0.44]);
-  rock(head, carapace, [0, 0.08, 0.06], [0.22, 0.2, 0.24], [0, 0, 0], true);
-  rod(head, hide, [0, 0.04, 0.14], [0, 0.0, 0.46], 0.17, 0.11, 7);
-  for (const s of SIDES) {
-    rock(head, eye, [s * 0.13, 0.12, 0.18], [0.034, 0.03, 0.028], [0, 0, 0], true);
-    // Iconic twin sweeping Tarrasque horns!
-    rod(head, horn, [s * 0.16, 0.18, 0.02], [s * 0.34, 0.34, 0.24], 0.062, 0.026, 6);
-    rod(head, horn, [s * 0.34, 0.34, 0.24], [s * 0.26, 0.42, 0.52], 0.028, 0.006, 5);
-    // Row of jagged teeth
-    for (let ti = 0; ti < 3; ti++) {
-      rod(head, horn, [s * 0.085, -0.04, 0.24 + ti * 0.08], [s * 0.085, -0.13, 0.25 + ti * 0.08], 0.02, 0.004, 4);
-    }
-  }
-  const jaw = joint(head, "Jaw", [0, -0.08, 0.1]);
-  rod(jaw, carapace, [0, 0, 0], [0, -0.03, 0.34], 0.13, 0.085, 6);
-  for (const s of SIDES) rod(jaw, horn, [s * 0.075, 0.01, 0.28], [s * 0.095, 0.12, 0.34], 0.024, 0.005, 5); // lower tusks
-
-  // Huge muscular ripping fore-arms + massive pillar hind legs
-  const arms = SIDES.map((s) => {
-    const a = joint(body, s < 0 ? "ArmR" : "ArmL", [s * 0.35, 0.02, 0.3]);
-    rod(a, hide, [0, 0, 0], [s * 0.1, -0.24, 0.16], 0.115, 0.085, 6);
-    rod(a, carapace, [s * 0.1, -0.24, 0.16], [s * 0.06, -0.36, 0.34], 0.085, 0.07, 6);
-    for (const ci of [-1, 0, 1]) rod(a, horn, [s * 0.06 + ci * 0.045, -0.36, 0.36], [s * 0.06 + ci * 0.055, -0.4, 0.52], 0.022, 0.004, 4);
-    return { s, a };
-  });
-
-  const legs = SIDES.map((s) => {
-    const leg = joint(body, s < 0 ? "LegR" : "LegL", [s * 0.3, -0.1, -0.08]);
-    rod(leg, hide, [0, 0, 0], [0, -0.32, 0.08], 0.16, 0.12, 7);
-    rod(leg, carapace, [0, -0.32, 0.08], [0, -0.64, -0.02], 0.12, 0.098, 7);
-    rock(leg, carapace, [0, -0.65, 0.08], [0.14, 0.065, 0.19], [0, 0, 0], true);
-    for (const ci of [-1, 0, 1]) rod(leg, horn, [ci * 0.07, -0.66, 0.2], [ci * 0.08, -0.68, 0.33], 0.025, 0.004, 4);
-    return { s, leg };
-  });
-
-  finish();
-  optimizeBipedGeometry(root);
-
-  function pose(name: string, t: number) {
-    const idle = name === "Idle";
-    const walk = name === "Walk";
-    const attack = name === "Attack";
-    const hit = name === "Hit";
-    const death = name === "Death";
-    const u = idle || walk ? t * 2 * PI : 0;
-    const load = attack ? bell(t, 0, 0.24, 0.45) : 0;
-    const strike = attack ? bell(t, 0.24, 0.5, 0.85) : 0;
-    const flinch = hit ? bell(t, 0, 0.3, 1) : 0;
-    const fall = death ? smooth(t / 0.85) : 0;
-
-    body.position.set(0, 0.72 * (1 - 0.58 * fall) + (walk ? Math.abs(sin(u)) * 0.05 : 0), strike * 0.38 - load * 0.12 - flinch * 0.1);
-    body.rotation.set(strike * 0.24 - load * 0.22 - flinch * 0.2 + fall * 0.22, 0, fall * 0.18);
-    body.scale.set(1 + 0.12 * fall, 1 - 0.62 * fall, 1 + 0.1 * fall);
-    head.rotation.set(strike * 0.26 - load * 0.2 + (idle ? sin(u) * 0.07 : 0), idle ? sin(u * 0.5) * 0.12 : 0, 0);
-    jaw.rotation.set(strike * 0.65 + load * 0.28, 0, 0);
-    tail0.rotation.set(0, (walk ? sin(u) * 0.32 : idle ? sin(u) * 0.14 : 0), 0);
-    tail1.rotation.set(0, (walk ? cos(u) * 0.38 : idle ? cos(u) * 0.18 : 0), 0);
-    for (const ar of arms) ar.a.rotation.set(-load * 0.7 + strike * 0.55, 0, fall * ar.s * 0.9);
-    for (const l of legs) l.leg.rotation.set(walk ? sin(u + (l.s > 0 ? 0 : PI)) * 0.42 : 0, 0, fall * l.s * 1.1);
-    groundRoot(root);
-  }
-  return { root, clips: bakeClips(root, pose, impactCueMs) };
 }
 
 // 2. TAYELLAH — Gargantuan CR 24 four-headed tawny-gold & obsidian-maned primal predator quadruped

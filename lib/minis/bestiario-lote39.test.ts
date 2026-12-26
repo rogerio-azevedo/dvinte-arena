@@ -140,3 +140,17 @@ describe("Bestiário Final — Lote 39 (Chefes Épicos: Tarrasque, Feras Mítica
     },
   );
 });
+
+test("Tarrasque abre a mandíbula na preparação e fecha no contato da mordida", async () => {
+  const token = resolveMonsterToken("tarrasque")!;
+  const { gltf } = await loadGlb(token.url);
+  const jaw = gltf.scene.getObjectByName("Jaw")!;
+  const attack = gltf.animations.find((clip) => clip.name === "Attack")!;
+  const mixer = new THREE.AnimationMixer(gltf.scene);
+  mixer.clipAction(attack).play();
+  const contact = token.impactCueMs! / 1000;
+  mixer.setTime(contact * 2 / 3);
+  expect(jaw.rotation.x).toBeGreaterThan(0.8);
+  mixer.setTime(contact);
+  expect(Math.abs(jaw.rotation.x)).toBeLessThan(0.05);
+});
