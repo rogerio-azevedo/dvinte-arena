@@ -97,7 +97,7 @@ describe("Chapter 06 — Floresta Esquecida", () => {
     expect(isChapterPlayable(ch6)).toBe(true);
     expect(canAccessChapter(ch6, [FIRST_CHAPTER_ID, CH2, CH3, CH4])).toBe(false);
     expect(canAccessChapter(ch6, [FIRST_CHAPTER_ID, CH2, CH3, CH4, CH5])).toBe(true);
-    expect(isChapterPlayable(getCampaignChapter(CH7))).toBe(false);
+    expect(canAccessChapter(getCampaignChapter(CH7), [FIRST_CHAPTER_ID, CH2, CH3, CH4, CH5])).toBe(false);
 
     expect(CHAPTER06_MEDIA_CONTRACT.introVideo).toBe("/campaign/valedoria/ch06-intro.mp4");
     expect(CHAPTER06_MEDIA_CONTRACT.poster).toBe("/campaign/valedoria/scenes/ch06-poster.webp");
@@ -270,7 +270,7 @@ describe("Chapter 06 — Floresta Esquecida", () => {
     expect(s.completedChapterIds).toContain(CH6);
     expect(s.claimedRewards[CH6]).toBeDefined();
     expect(finishChapterScreen(s)).toBe(s);
-    expect(openChapterIntro(s, CH7)).toBe(s);
+    expect(openChapterIntro(s, CH7).activeChapterId).toBe(CH7);
     expect(reload(s).completedChapterIds).toContain(CH6);
   });
 

@@ -93,6 +93,14 @@ const VALDORIA_LABELS: Record<CampaignBattlePreset, { name: string; desc: string
     name: "Ninho da Tecelã das Raízes",
     desc: "Oco ancestral 20×14 com terraço elevado norte, pilares de cobertura, corredor sul e zonas de teia.",
   },
+  "valdoria-ch07-bats": {
+    name: "Passagem dos Ecos (Garganta de Pedra)",
+    desc: "Desfiladeiro 18×12 para combate aéreo, com arco de pedra baixo (teto 6 m), esporão escalável (3 m) e cascalho solto.",
+  },
+  "valdoria-ch07-gargoyles": {
+    name: "Altar das Doze Sentinelas (Desfiladeiro)",
+    desc: "Passagem rochosa 20×14 com galeria coberta (teto 6 m), Terraço dos Pedreiros (1,5 m) e Pedestal das Sentinelas (3 m).",
+  },
 };
 
 export const GM_MAP_PRESET_CATEGORY_LABELS: Record<GmMapPreset["category"], string> = {
@@ -146,7 +154,9 @@ const VALDORIA_PRESETS: GmMapPreset[] = (
     id === "valdoria-ch05-gallery" ||
     id === "valdoria-ch05-captain";
   const isDusk =
-    id === "valdoria-ch05-blockade" || id.startsWith("valdoria-ch06-");
+    id === "valdoria-ch05-blockade" ||
+    id.startsWith("valdoria-ch06-") ||
+    id.startsWith("valdoria-ch07-");
   return {
     id,
     name: meta.name,

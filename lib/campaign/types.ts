@@ -79,7 +79,9 @@ export type CampaignEncounterStrategy =
   | "orcs-bridge-captain"
   | "spiders-forest-scouts"
   | "spiders-forest-rescue"
-  | "spiders-forest-predator";
+  | "spiders-forest-predator"
+  | "bats-gorge-swarm"
+  | "gargoyles-gorge-sentinels";
 
 export interface CampaignEncounterSpec {
   id: string;
@@ -93,6 +95,8 @@ export interface CampaignEncounterSpec {
   /** Formações alternativas de entrada desbloqueadas por decisões/eventos táticos prévios. */
   partySpawnsByEvent?: Record<string, Position[]>;
   enemySpawns: Position[];
+  /** Altitude inicial opcional (em pés) para inimigos com deslocamento de voo válido. */
+  enemyInitialElevationFeet?: number[];
   rosterStrategy: CampaignEncounterStrategy;
   baseSeed: number;
   pilotRewards: CampaignPilotRewards;

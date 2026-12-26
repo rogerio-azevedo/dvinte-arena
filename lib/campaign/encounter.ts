@@ -3,7 +3,7 @@ import { MAX_PARTY_SIZE } from "@/lib/game/progression";
 import { startCombat } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import { addCondition, syncVitalConditions } from "@/lib/rules/conditions";
-import { footprintCells, footprintSupported, validateTerrainLayout } from "@/lib/rules/terrain";
+import { ceilingAt, elevationAt, footprintCells, footprintSupported, validateTerrainLayout } from "@/lib/rules/terrain";
 import type { ArenaMap, CharacterBuild, CombatState, Combatant, HeroVitals, Position, Size } from "@/lib/rules/types";
 import { adaptiveMonster, adaptiveRoster, DEFAULT_CAMPAIGN_SETTINGS, DIFFICULTIES } from "./adaptive";
 import type { CampaignChapter, CampaignEncounterSpec, CampaignSettings } from "./types";
@@ -48,11 +48,12 @@ export function isSavedAdaptivePlan(raw: unknown): raw is CampaignEncounterPlan 
   if (!cryptRosterAllowed(p.encounterId, p.units)) return false;
   if (!bridgeRosterAllowed(p.encounterId, p.units)) return false;
   if (!forestRosterAllowed(p.encounterId, p.units)) return false;
+  if (!gorgeRosterAllowed(p.encounterId, p.units)) return false;
   const alphaIndices=p.units.flatMap((u,i)=>u?.miniId==="lobo-alfa"?[i]:[]);
   if(alphaIndices.length>1||(alphaIndices.length===1&&alphaIndices[0]!==0))return false;
   return p.units.every(u=>{
-    if (!u || typeof u.name !== "string" || !["wolf","dire-wolf","goblin-1st-level-warrior","kobold-1st-level-warrior","hobgoblin-1st-level-warrior","human-warrior-skeleton","ghoul","orc-1st-level-warrior","monstrous-spider-small","monstrous-spider-medium","monstrous-spider-large"].includes(u.templateId)) return false;
-    if (["human-warrior-skeleton","ghoul","orc-1st-level-warrior","monstrous-spider-small","monstrous-spider-medium","monstrous-spider-large"].includes(u.templateId) && u.variantCr === undefined) return false;
+    if (!u || typeof u.name !== "string" || !["wolf","dire-wolf","goblin-1st-level-warrior","kobold-1st-level-warrior","hobgoblin-1st-level-warrior","human-warrior-skeleton","ghoul","orc-1st-level-warrior","monstrous-spider-small","monstrous-spider-medium","monstrous-spider-large","dire-bat","gargoyle"].includes(u.templateId)) return false;
+    if (["human-warrior-skeleton","ghoul","orc-1st-level-warrior","monstrous-spider-small","monstrous-spider-medium","monstrous-spider-large","dire-bat","gargoyle"].includes(u.templateId) && u.variantCr === undefined) return false;
     if (u.miniId !== undefined && !(
       (u.miniId === "guardiao-kobold" && u.templateId === "kobold-1st-level-warrior" && !!u.variantCr && u.variantCr >= 1) ||
       (u.miniId === "lobo-alfa" && u.templateId === "wolf" && p.encounterId === "valdoria-ch01-wolves") ||
@@ -106,6 +107,24 @@ function forestRosterAllowed(encounterId: string, units: PlannedEncounterUnit[])
       u?.templateId !== "monstrous-spider-medium" &&
       u?.templateId !== "monstrous-spider-large",
   );
+}
+
+function gorgeRosterAllowed(encounterId: string, units: PlannedEncounterUnit[]): boolean {
+  const bat = (u: PlannedEncounterUnit) =>
+    u?.templateId === "dire-bat" && u.variantCr !== undefined && u.miniId === undefined;
+  const garg = (u: PlannedEncounterUnit) =>
+    u?.templateId === "gargoyle" && u.variantCr !== undefined && u.miniId === undefined;
+  if (encounterId === "valdoria-ch07-bats") {
+    return units.every(bat);
+  }
+  if (encounterId === "valdoria-ch07-gargoyles") {
+    return (
+      garg(units[0]!) &&
+      units[0]!.name === "Sentinela da Garganta" &&
+      units.slice(1).every((u) => garg(u) || bat(u))
+    );
+  }
+  return units.every((u) => u?.templateId !== "dire-bat" && u?.templateId !== "gargoyle");
 }
 
 function canPlaceFootprint(
@@ -348,6 +367,21 @@ export function deterministicEncounterSeed(
 export function planMillUnits(strategy: CampaignEncounterSpec["rosterStrategy"], party: CharacterBuild[]): PlannedEncounterUnit[] {
   const count = Math.min(MAX_PARTY_SIZE, Math.max(1, party.length));
   const avg = Math.max(1, Math.round(party.reduce((sum, hero) => sum + hero.level, 0) / count));
+  if (strategy === "bats-gorge-swarm" || strategy === "gargoyles-gorge-sentinels") {
+    const sentinels = strategy === "gargoyles-gorge-sentinels";
+    const units: PlannedEncounterUnit[] = sentinels
+      ? [{ templateId: "gargoyle", variantCr: 4, name: "Sentinela da Garganta" }]
+      : [];
+    const n = Math.min(4, Math.max(1, count));
+    for (let i = units.length; i < n; i++) {
+      units.push({
+        templateId: sentinels && i % 2 === 0 ? "gargoyle" : "dire-bat",
+        variantCr: 2,
+        name: `${sentinels && i % 2 === 0 ? "Gárgula Vigia" : "Morcego Atroz dos Ecos"} ${i + 1}`,
+      });
+    }
+    return units;
+  }
   if (strategy.startsWith("spiders-forest-")) {
     const predator = strategy === "spiders-forest-predator";
     const rescue = strategy === "spiders-forest-rescue";
@@ -418,7 +452,7 @@ export function planCampaignEncounter(
   }
   const wolves = spec.rosterStrategy === "wolves-caravan-ch01";
   const legacy = (wolves ? planChapter01Wolves(party) : planMillUnits(spec.rosterStrategy, party)).slice(0, spec.enemySpawns.length);
-  const effectiveSettings = settings ?? (spec.rosterStrategy.startsWith("undead-crypt-") || spec.rosterStrategy.startsWith("orcs-bridge-") || spec.rosterStrategy.startsWith("spiders-forest-") ? DEFAULT_CAMPAIGN_SETTINGS : undefined);
+  const effectiveSettings = settings ?? (spec.rosterStrategy.startsWith("undead-crypt-") || spec.rosterStrategy.startsWith("orcs-bridge-") || spec.rosterStrategy.startsWith("spiders-forest-") || spec.rosterStrategy === "bats-gorge-swarm" || spec.rosterStrategy === "gargoyles-gorge-sentinels" ? DEFAULT_CAMPAIGN_SETTINGS : undefined);
   const adaptive = effectiveSettings ? adaptiveRoster(spec, party, effectiveSettings, legacy) : undefined;
   const units = adaptive?.units ?? legacy;
   const count = units.length;
@@ -545,7 +579,8 @@ export function buildCampaignChapterCombat(input: {
     plan.units.length > spec.enemySpawns.length ||
     !cryptRosterAllowed(spec.id, plan.units) ||
     !bridgeRosterAllowed(spec.id, plan.units) ||
-    !forestRosterAllowed(spec.id, plan.units)
+    !forestRosterAllowed(spec.id, plan.units) ||
+    !gorgeRosterAllowed(spec.id, plan.units)
   ) {
     throw new Error("Plano de encontro inválido.");
   }
@@ -626,7 +661,34 @@ export function buildCampaignChapterCombat(input: {
     for (const cell of footprintCells(pos, def.size)) {
       occupied.add(posKey(cell));
     }
-    return buildEncounterCombatant(unit, index, { ...pos }, spec.id);
+    const combatant = buildEncounterCombatant(unit, index, { ...pos }, spec.id);
+    const requestedElev = spec.enemyInitialElevationFeet?.[index];
+    if (
+      typeof requestedElev === "number" &&
+      requestedElev > 0 &&
+      def.flySpeed &&
+      def.flyManeuverability
+    ) {
+      const cells = footprintCells(pos, def.size);
+      const minFloor = Math.max(...cells.map((c) => elevationAt(arenaMap, c)));
+      const maxCeil = Math.min(...cells.map((c) => ceilingAt(arenaMap, c)));
+      const verticalHeight = def.size === "large" ? 10 : 5;
+      const safeElev = Math.min(requestedElev, maxCeil - verticalHeight);
+      if (safeElev > minFloor) {
+        combatant.flight = {
+          schemaVersion: 1,
+          mode: "flying",
+          elevationFeet: safeElev,
+          headingDeg: 270,
+          sourceKind: "natural",
+          sourceId: "natural",
+          forwardMovedThisTurnFeet: 0,
+          levelFeetSinceDescent: 0,
+          straightFeetSinceTurn: 10,
+        };
+      }
+    }
+    return combatant;
   });
 
   const combat = startCombat({

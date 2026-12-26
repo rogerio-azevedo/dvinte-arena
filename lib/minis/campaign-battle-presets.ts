@@ -17,7 +17,9 @@ export type CampaignBattlePreset =
   | "valdoria-ch05-captain"
   | "valdoria-ch06-scouts"
   | "valdoria-ch06-rescue"
-  | "valdoria-ch06-predator";
+  | "valdoria-ch06-predator"
+  | "valdoria-ch07-bats"
+  | "valdoria-ch07-gargoyles";
 export type BattleSceneryProp = SceneryProp & {
   fallbackColor: number;
   fallbackKind?: "tree" | "building" | "rock" | "fence" | "box" | "urn" | "rails" | "wagon" | "root";
@@ -38,7 +40,8 @@ export interface BattleScenerySpec {
     | "bridgeDeck"
     | "archiveStone"
     | "forestTrail"
-    | "forestNest";
+    | "forestNest"
+    | "gorgeSlate";
 }
 const blockedAt=(w:number,h:number,asset:string,x:number,y:number,color:number,kind:BattleSceneryProp["fallbackKind"]="box",yaw=0,maxHeight=.65):BattleSceneryProp=>({asset,x:x+.5-w/2,z:y+.5-h/2,width:.88,depth:.88,maxHeight,yaw,blockedCell:`${x},${y}`,fallbackColor:color,fallbackKind:kind});
 const blocked=(asset:string,x:number,y:number,color:number,kind:BattleSceneryProp["fallbackKind"]="box",yaw=0,maxHeight=.65):BattleSceneryProp=>blockedAt(16,11,asset,x,y,color,kind,yaw,maxHeight);
@@ -330,6 +333,73 @@ export const CAMPAIGN_BATTLE_SCENERY: Record<CampaignBattlePreset,BattleSceneryS
      ...[-9.5,-6.0,-2.5,1.0,4.5,8.0].map((x,i)=>decor(i%2===1?"tree_single_A.gltf":"tree_single_B.gltf",x,8.4,2.0,2.0,2.8+(i%2)*.35,0x223824,"tree",i*.85)),
      ...[-5.4,-1.8,1.8,5.4].map((z,i)=>decor(i%2===0?"tree_single_B.gltf":"tree_single_A.gltf",-11.8,z,1.9,1.9,2.85,0x243b26,"tree",i*.7)),
      decor("crates_stacked.gltf.glb",10.8,-2.1,1.1,1.1,.85,0x73563a,"box",.3),
+   ],
+ },
+ "valdoria-ch07-bats":{
+   width:18,height:12,floor:"gorgeSlate",
+   walls:[
+     // Contrafortes de ardósia sob o patamar elevado norte
+     blockedAt(18,12,"pillar.gltf.glb",5,3,0x676e78,"box",0,1.28),
+     blockedAt(18,12,"wall_broken.gltf.glb",6,3,0x606771,"fence",0,1.24),
+     blockedAt(18,12,"wall_broken.gltf.glb",11,3,0x606771,"fence",0,1.24),
+     blockedAt(18,12,"pillar.gltf.glb",12,3,0x676e78,"box",0,1.28),
+     // Pilares e arcos de pedra do Arco Sul (enquadram o teto baixo de 20 pés)
+     blockedAt(18,12,"pillar_decorated.gltf.glb",6,8,0x707782,"box",0,1.34),
+     blockedAt(18,12,"wall_arched.gltf.glb",7,8,0x656c77,"fence",0,1.32),
+     blockedAt(18,12,"wall_arched.gltf.glb",10,8,0x656c77,"fence",0,1.32),
+     blockedAt(18,12,"pillar_decorated.gltf.glb",11,8,0x707782,"box",0,1.34),
+     // Blocos baixos de ardósia tombada (cobertura transparente à visão/luz)
+     blockedAt(18,12,"rock_single_A.gltf",4,6,0x666d76,"rock",.25,.56),
+     blockedAt(18,12,"rubble_half.gltf.glb",9,5,0x636a73,"rock",-.3,.52),
+     blockedAt(18,12,"rock_single_B.gltf",10,6,0x616872,"rock",.4,.54),
+     blockedAt(18,12,"rock_single_C.gltf",13,8,0x686f78,"rock",-.2,.56),
+   ],
+   decor:[
+     // Escarpas de montanha envolvendo a garganta estreita (fora da grade 18×12)
+     ...[-8.2,-4.6,-0.8,3.0,6.8].map((x,i)=>decor("mountain_A.gltf",x,-7.8,2.9,2.6,2.35+(i%2)*.3,0x4c535d,"rock",i*.55)),
+     ...[-7.8,-4.0,0.0,4.0,7.8].map((x,i)=>decor("mountain_A.gltf",x,8.0,2.8,2.6,2.15+(i%2)*.25,0x49505a,"rock",i*.8)),
+     ...[-4.2,0.5,4.8].map((z,i)=>decor("rock_single_A.gltf",-10.8,z,1.8,1.7,1.45,0x5a616c,"rock",i*.6)),
+     ...[-4.0,0.4,4.6].map((z,i)=>decor("rock_single_B.gltf",10.8,z,1.8,1.7,1.5,0x5a616c,"rock",i*.75)),
+     // Arcos visuais reforçando a leitura do Arco de Pedra sul fora da borda
+     decor("wall_arched.gltf.glb",-1.5,6.85,2.2,.85,1.25,0x69707a,"fence"),
+     decor("wall_arched.gltf.glb",1.5,6.85,2.2,.85,1.25,0x69707a,"fence"),
+     decor("crates_stacked.gltf.glb",10.0,-2.0,1.0,1.0,.78,0x76583d,"box",.3),
+   ],
+ },
+ "valdoria-ch07-gargoyles":{
+   width:20,height:14,floor:"gorgeSlate",
+   walls:[
+     // Contrafortes sob o Terraço dos Pedreiros ao norte
+     blockedAt(20,14,"pillar_decorated.gltf.glb",5,3,0x727984,"box",0,1.32),
+     blockedAt(20,14,"wall_broken.gltf.glb",6,3,0x666d78,"fence",0,1.26),
+     blockedAt(20,14,"wall_broken.gltf.glb",11,3,0x666d78,"fence",0,1.26),
+     blockedAt(20,14,"pillar_decorated.gltf.glb",12,3,0x727984,"box",0,1.32),
+     // Monólitos centrais de cobertura
+     blockedAt(20,14,"column.gltf.glb",7,6,0x777e89,"box",0,1.38),
+     blockedAt(20,14,"column.gltf.glb",11,6,0x777e89,"box",0,1.38),
+     // Arcos da Galeria Coberta ao sul (teto baixo 20 pés)
+     blockedAt(20,14,"pillar_decorated.gltf.glb",6,9,0x707782,"box",0,1.36),
+     blockedAt(20,14,"wall_arched.gltf.glb",7,9,0x666d78,"fence",0,1.34),
+     blockedAt(20,14,"wall_arched.gltf.glb",11,9,0x666d78,"fence",0,1.34),
+     blockedAt(20,14,"pillar_decorated.gltf.glb",12,9,0x707782,"box",0,1.36),
+     // Pedestais quebrados e cobertura baixa (transparentWalls)
+     blockedAt(20,14,"rubble_half.gltf.glb",5,5,0x646b75,"rock",.2,.54),
+     blockedAt(20,14,"rock_single_A.gltf",9,5,0x686f79,"rock",-.35,.55),
+     blockedAt(20,14,"rock_single_B.gltf",9,8,0x636a74,"rock",.3,.54),
+     blockedAt(20,14,"rubble_half.gltf.glb",14,9,0x666d77,"rock",-.25,.54),
+     blockedAt(20,14,"rock_single_C.gltf",9,12,0x616872,"rock",.15,.54),
+   ],
+   decor:[
+     // Escarpas monumentais e silhueta de fortaleza além da borda leste (Torre de Racha-Pedra)
+     ...[-9.0,-5.0,-1.0,3.0,7.0].map((x,i)=>decor("mountain_A.gltf",x,-8.8,3.1,2.7,2.45+(i%2)*.35,0x49505a,"rock",i*.6)),
+     ...[-8.5,-4.5,-0.5,3.5,7.5].map((x,i)=>decor("mountain_A.gltf",x,9.0,3.0,2.7,2.25+(i%2)*.3,0x464d57,"rock",i*.75)),
+     ...[-3.0,0.0,3.0].map(x=>decor("wall_arched.gltf.glb",x,7.9,2.3,.88,1.32,0x6b727d,"fence")),
+     decor("mountain_A.gltf",12.6,-4.4,3.0,2.8,2.5,0x4c535e,"rock",.4),
+     decor("mountain_A.gltf",12.6,4.4,3.0,2.8,2.5,0x4c535e,"rock",1.1),
+     decor("wall_arched.gltf.glb",11.4,0,2.4,.95,1.6,0x6f7681,"fence",Math.PI/2),
+     decor("chest.glb",11.1,-2.2,1.1,1.0,.8,0x856a46,"box",Math.PI/2),
+     decor("rock_single_A.gltf",-11.8,-3.5,1.9,1.8,1.5,0x59606b,"rock",.3),
+     decor("rock_single_B.gltf",-11.8,3.5,1.9,1.8,1.5,0x59606b,"rock",.9),
    ],
  },
 };

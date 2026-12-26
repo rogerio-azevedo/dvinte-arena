@@ -4,6 +4,7 @@ import { CHAPTER03_JOURNEY } from "./ch03";
 import { CHAPTER04_JOURNEY } from "./ch04";
 import { CHAPTER05_JOURNEY } from "./ch05";
 import { CHAPTER06_JOURNEY } from "./ch06";
+import { CHAPTER07_JOURNEY } from "./ch07";
 
 /**
  * Contrato público de mídia da campanha "O Último Sino de Valdória".
@@ -21,6 +22,8 @@ export const VALDORIA_MEDIA = {
   chapter05Poster: "/campaign/valedoria/scenes/ch05-poster.webp",
   /** Fallback local até o asset final `/campaign/valedoria/scenes/ch06-poster.webp` ser publicado. */
   chapter06Poster: "/campaign/valedoria/ground/forest-moss-trail.webp",
+  /** Fallback local até o asset final `/campaign/valedoria/scenes/ch07-poster.webp` ser publicado. */
+  chapter07Poster: "/campaign/valedoria/ground/gorge-slate-pass.webp",
 } as const;
 
 export const VALDORIA_CHAPTERS: CampaignChapter[] = [
@@ -181,9 +184,11 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     location: "Garganta de Pedra",
     mapCoords: { x: 88, y: 55 },
     recommendedLevel: 5,
-    summary: "Rompa o bloqueio nas escarpas estreitas antes que os invasores fechem a passagem.",
-    status: "locked",
-    lockReason: "Capítulo planejado na campanha de 12 capítulos.",
+    summary:
+      "Atravesse as escarpas sob o voo dos morcegos atrozes, decida se copia as doze runas com Eron e vença a Sentinela da Garganta para descobrir o propósito da contrachave.",
+    status: "playable",
+    posterUrl: VALDORIA_MEDIA.chapter07Poster,
+    journey: CHAPTER07_JOURNEY,
   },
   {
     id: "ch08-torre-de-racha-pedra",

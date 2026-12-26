@@ -991,6 +991,126 @@ export const POST_COMBAT_CATALOG: Record<string, PostCombatExplorationSpec> = {
       },
     ],
   },
+
+  "valdoria-ch07-bats": {
+    intro:
+      "A Passagem dos Ecos está silenciosa outra vez. Investiguem os destroços da caravana e o interior do Arco de Pedra ao sul antes de prosseguir.",
+    interactables: [
+      {
+        id: "ch07-bats-caravan-crate",
+        label: "Caixa de provisões na passagem",
+        description: "Um caixote de madeira reforçada tombado no lado leste da garganta.",
+        kind: "chest",
+        position: { x: 14, y: 5 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 65,
+          itemIds: ["potion-cure-light-wounds"],
+          journalTitle: "Provisões da Passagem dos Ecos",
+          journalText: "Dentro do caixote intacto há 65 po e uma Poção de Curar Ferimentos Leves.",
+        },
+      },
+      {
+        id: "ch07-bats-mason-cache",
+        label: "Nicho dos pedreiros sob o arco sul",
+        description: "Um compartimento talhado na parede do arco baixo com marcas de doze traços.",
+        kind: "clue",
+        position: { x: 9, y: 10 },
+        visibility: "hidden",
+        searchDc: 14,
+        reward: {
+          goldPieces: 55,
+          itemIds: ["sunrod"],
+          journalTitle: "Ferramentas e notas dos pedreiros",
+          journalText:
+            "O nicho guarda 55 po, um Bastão Solar e anotações de pedreiros explicando o uso de arcos baixos contra predadores alados.",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch07-bats-arch-chime",
+        sense: "listen",
+        position: { x: 9, y: 10 },
+        triggerRadiusSquares: 5,
+        soundId: "ward-chime",
+        fxKind: "sound_ripple",
+        accessibleLabel: "Um zumbido suave de pedra ressonou no interior do Arco de Pedra ao sul.",
+        prompt: "O que você ouviu ressoando sob o arco sul?",
+        options: [
+          { id: "arch-hum", label: "Uma vibração rítmica vinda de um nicho entalhado na parede do arco." },
+          { id: "forest-wolf", label: "Uivos de lobos ecoando da estrada da clareira." },
+          { id: "ship-bell", label: "O sino de um barco atracando no Rio Cinzento." },
+          { id: "forge-fire", label: "O estalo de brasas dentro da Torre de Racha-Pedra." },
+        ],
+        correctOptionId: "arch-hum",
+        dc: 12,
+        revealsInteractableId: "ch07-bats-mason-cache",
+        successText: "Você encontra o nicho oculto dos pedreiros gravado sob o arco sul!",
+        failureText: "O vento uivando pela garganta encobre a origem exata do eco.",
+      },
+    ],
+  },
+
+  "valdoria-ch07-gargoyles": {
+    intro:
+      "A Sentinela da Garganta caiu no altar das doze marcas. Explorem a base do altar e a Galeria Coberta ao sul antes de seguir para a Torre de Racha-Pedra.",
+    interactables: [
+      {
+        id: "ch07-gargoyles-pedestal-coffer",
+        label: "Cofre votivo do altar das sentinelas",
+        description: "Uma arca de bronze oxidado preservada ao lado do braseiro leste.",
+        kind: "chest",
+        position: { x: 16, y: 6 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 95,
+          itemIds: ["potion-cure-light-wounds", "alchemists-fire"],
+          journalTitle: "Oferendas das Sentinelas",
+          journalText:
+            "Dentro da arca de bronze descansam 95 po, uma Poção de Curar Ferimentos Leves e um frasco de Fogo Alquímico.",
+        },
+      },
+      {
+        id: "ch07-gargoyles-twelve-seal",
+        label: "Laje das doze marcas na galeria sul",
+        description: "Inscrição preservada sob o teto de pedra da galeria coberta.",
+        kind: "clue",
+        position: { x: 10, y: 11 },
+        visibility: "hidden",
+        searchDc: 14,
+        reward: {
+          goldPieces: 60,
+          journalTitle: "Concordância da Pedra e rota da Torre",
+          journalText:
+            "A laje revela 60 po em moedas antigas e o texto integral: 'O bronze mantém a vigília; a pedra mantém a concordância.' A seta talhada aponta para a Torre de Racha-Pedra (Cap. 8).",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch07-gargoyles-stone-hum",
+        sense: "spot",
+        position: { x: 10, y: 11 },
+        triggerRadiusSquares: 5,
+        soundId: "stone-grind",
+        fxKind: "silhouette_pass",
+        accessibleLabel: "Um sulco simétrico de doze traços refletiu a luz sob a galeria coberta ao sul.",
+        prompt: "O que chamou sua atenção sob a galeria coberta?",
+        options: [
+          { id: "twelve-carving", label: "Um sulco simétrico de doze marcas sob a poeira da laje sul." },
+          { id: "spider-web", label: "Uma teia gigante esticada entre árvores da mata." },
+          { id: "mine-cart", label: "Uma vagoneta de cobre descendo pela encosta." },
+          { id: "torch-smoke", label: "Fumaça densa saindo de uma fogueira de acampamento." },
+        ],
+        correctOptionId: "twelve-carving",
+        dc: 13,
+        revealsInteractableId: "ch07-gargoyles-twelve-seal",
+        successText: "Você limpa a poeira e revela a laje integral das doze sentinelas!",
+        failureText: "A sombra dos arcos esconde o entalhe entre as pedras partidas.",
+      },
+    ],
+  },
 };
 
 function findFirstWalkableNear(map: ArenaMap, preferred: Position): Position {
