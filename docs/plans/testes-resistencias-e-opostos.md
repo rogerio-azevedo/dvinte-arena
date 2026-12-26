@@ -139,3 +139,7 @@ Sentir Armadilhas agora usa a soma dos bônus por níveis reais de Ladino e Bár
 
 
 **Publicação do checkpoint:** 26/12/2026, 09h27 Cuiabá, commit `77333ed` Vercel Production Ready. Suite integrada 2.442 testes verdes; somente o escopo implementado neste documento foi publicado, pendências seguem abertas.
+
+### Checkpoint 26/12/2026 — decisão de controle por resistência
+
+A estimativa canônica de falha já é consumida pelos efeitos de controle de área e Presença Aterradora, somando apenas vítimas percebidas e ponderando resistência à magia sem rolar RNG. Sono estima a distribuição do orçamento de DV conforme a resolução vigente. Foi detectada uma lacuna de regra no fundamento: DV são aproximados via PV e debitados após falha, não representam a alocação do SRD; corrigir junto de DV reais e versionamento de snapshots. Presença Aterradora ainda exige gatilho por ação, DV e imunidade 24h após sucesso de save conforme SRD. Nenhuma dessas duas lacunas está encerrada por esta etapa nem a fila de prompts P2.

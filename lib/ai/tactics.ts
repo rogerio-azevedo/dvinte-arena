@@ -4,6 +4,7 @@ import { canAct, hasCondition, isOutOfFight } from "@/lib/rules/conditions";
 import { parseDice } from "@/lib/rules/dice";
 import {
   applyAction,
+  areaVictims,
   currentActor,
   getLegalActions,
   publicAc,
@@ -11,8 +12,8 @@ import {
   wouldFlank,
   type ApplyActionOptions,
 } from "@/lib/rules/combat/engine";
-import { hasFeat, spellFocusBonus } from "@/lib/rules/combat/feats";
-import { applyReflexDamageWithEvasion, estimateSavingThrowFailureProbability } from "@/lib/rules/checks";
+import { hasFeat, penetrationBonus, spellFocusBonus } from "@/lib/rules/combat/feats";
+import { applyReflexDamageWithEvasion, estimateSavingThrowFailureProbability, immunityReasonForSave } from "@/lib/rules/checks";
 import {
   canTripTarget,
   effectiveAbilityScore,
@@ -51,6 +52,7 @@ import {
   evaluateWalkStep,
   findEdge,
   hasCombatLineOfSight,
+  hasCombatantLineOfSight,
   hasTerrain,
   higherGroundMeleeBonus,
   isCombatThreatenedBy,
@@ -64,7 +66,8 @@ import {
   getBestFlightCapability,
   hasAntimagicSuppressionAt,
 } from "@/lib/rules/flight";
-import { getSpell } from "@/lib/rules/spells/catalog";
+import { getSpell, type SpellDef } from "@/lib/rules/spells/catalog";
+import { getSpellEffect, type SpellEffectFamily } from "@/lib/rules/spells/effects";
 import { footprintCells } from "@/lib/rules/terrain";
 import {
   CELL_VISION_CODE,
@@ -727,6 +730,85 @@ function scoreAttackHitValue(
   return { value, reasons };
 }
 
+/** Chance de ultrapassar RM (teste de NC, sem falha/sucesso automático 1/20). */
+function spellPenetrationProbability(actor: Combatant, target: Combatant, action: CombatAction): number {
+  const sr = target.spellResistance ?? 0;
+  if (sr <= 0) return 1;
+  const entry = actor.preparedEntries?.find((p) => p.entryId === action.preparedEntryId);
+  const cl = entry?.viaAnyspell?.casterLevel ?? actor.casterLevel;
+  return Math.max(0, Math.min(20, 21 + Math.max(1, cl) + penetrationBonus(actor) - sr)) / 20;
+}
+
+/** Projeção determinística de utilidade, não rolagem; só vítimas percebidas. */
+function estimateControlSpell(
+  state: CombatState, actor: Combatant, focus: Combatant, spell: SpellDef,
+  action: CombatAction, effect: Extract<SpellEffectFamily, { kind: "control" }>,
+  visibleEnemies: Combatant[],
+): number {
+  const ids = new Set(visibleEnemies.map((e) => e.id));
+  const victims = spell.target === "area"
+    ? areaVictims(state, actor, focus, spell).filter((v) => ids.has(v.id))
+    : [focus];
+  const dynamic = isChecksV3(state);
+  const dc = 10 + spell.level + abilityModifier(actor.abilities[actor.spellAbility ?? "int"])
+    + spellFocusBonus(actor, spell.school);
+  const ctx = (v: Combatant) => ({
+    source: "spell" as const, school: spell.school, descriptor: effect.descriptor,
+    magicCircleEvilBonus: magicCircleEvilBonus(state, v, actor),
+  });
+  const failure = (v: Combatant) => estimateSavingThrowFailureProbability(
+    v, effect.save, dc, ctx(v), { dynamic, naturalAuto: dynamic },
+  );
+  const eligible = (v: Combatant) =>
+    !(effect.livingOnly && (v.undead || v.construct))
+    && !(effect.humanoidOnly && !(v.creatureType ?? "humanoid").toLowerCase().includes("humanoid"))
+    && !(dynamic && immunityReasonForSave(v, ctx(v)));
+  // Mirrors existing snapshot DV estimates. Actual HD and correct SRD allocation
+  // belong in a versioned engine update, not in a private AI-only approximation.
+  const hd = (v: Combatant) => Math.max(1, Math.round(v.maxHp / (effect.colorSpray ? 5 : 4)));
+  if (effect.hdBudget) {
+    // The current resolver subtracts HD only on a failed save. Propagate the
+    // exact distribution of remaining budget; no random samples/hidden targets.
+    const budget = effect.hdBudget;
+    let probs = Array<number>(budget + 1).fill(0);
+    probs[budget] = 1;
+    let value = 0;
+    for (const victim of [...victims].filter(eligible).sort((a, b) => a.maxHp - b.maxHp)) {
+      const cost = hd(victim);
+      if (cost > (effect.maxTargetHd ?? budget) || cost > budget) continue;
+      const p = failure(victim) * spellPenetrationProbability(actor, victim, action);
+      const next = Array<number>(budget + 1).fill(0);
+      for (let remaining = 0; remaining <= budget; remaining++) {
+        const available = probs[remaining];
+        if (remaining < cost) { next[remaining] += available; continue; }
+        next[remaining - cost] += available * p;
+        next[remaining] += available * (1 - p);
+        if (!hasCondition(victim, "sleeping") && !hasCondition(victim, "unconscious")) {
+          value += 36 * available * p;
+        }
+      }
+      probs = next;
+    }
+    return value;
+  }
+  return victims.filter(eligible).reduce((value, v) => {
+    if (effect.maxTargetHd && hd(v) > effect.maxTargetHd) return value;
+    if (effect.descriptor === "fear" && (hasCondition(v, "panicked") || hasCondition(v, "frightened"))) return value;
+    const already = v.activeEffects?.some((active) => active.effectSpecId === effect.effectId && (active.remainingRounds ?? Infinity) > 1);
+    if (already || (effect.onFailCondition && hasCondition(v, effect.onFailCondition))) return value;
+    if (effect.colorSpray && hd(v) > 4) return value; // runtime has no condition beyond 4 DV.
+    if (hasCondition(v, "unconscious") || hasCondition(v, "petrified")) return value;
+    const fail = failure(v);
+    const failValue = effect.colorSpray
+      ? (hd(v) <= 2 ? 36 : 22)
+      : effect.onFailCondition === "paralyzed" || effect.onFailCondition === "panicked" ? 36
+      : effect.onFailCondition === "frightened" || effect.onFailCondition === "dazed" ? 24
+      : effect.onFailSlowed || effect.onFailCondition === "entangled" ? 20 : 10;
+    const saveValue = effect.onSaveCondition && !hasCondition(v, effect.onSaveCondition) ? 5 : 0;
+    return value + spellPenetrationProbability(actor, v, action) * (fail * failValue + (1 - fail) * saveValue);
+  }, 0);
+}
+
 function scoreAction(
   state: CombatState,
   actor: Combatant,
@@ -1127,16 +1209,22 @@ function scoreAction(
       const radius = spec.effect.radiusFeet ?? 30;
       const unfeared = enemies.filter(
         (e) =>
-          !e.undead &&
-          !e.construct &&
-          !hasCondition(e, "shaken") &&
           !hasCondition(e, "frightened") &&
           !hasCondition(e, "panicked") &&
-          combatDistanceFeet(state, actor, e) <= radius,
+          !hasCondition(e, "shaken") &&
+          combatDistanceFeet(state, actor, e) <= radius &&
+          hasCombatantLineOfSight(state, actor, e),
       );
-      if (unfeared.length === 0) return { action, score: 0, reasons: ["todosComMedo"] };
-      const score = 42 + unfeared.length * 14 * weights.control;
-      return { action, score, reasons: [`presencaAterradora alvos=${unfeared.length}`] };
+      const dc = spec.effect.saveDc ?? 16;
+      const expected = unfeared.reduce((sum, v) => sum + estimateSavingThrowFailureProbability(
+        v, "will", dc, {
+          source: "ability", descriptor: "fear", sourceLabel: spec.name,
+          magicCircleEvilBonus: magicCircleEvilBonus(state, v, actor),
+        },
+      ), 0);
+      if (expected === 0) return { action, score: 0, reasons: ["todosImunesOuComMedo"] };
+      return { action, score: expected * 40 * weights.control,
+        reasons: [`presencaAterradora esperados=${expected.toFixed(2)}`] };
     }
 
     if (spec.effect.kind === "engulf") {
@@ -1176,28 +1264,10 @@ function scoreAction(
           reasons: ["misseisMagicos"],
         };
       }
-      if (action.spellId === "sleep") {
-        if (
-          hasCondition(target, "sleeping") ||
-          hasCondition(target, "unconscious") ||
-          target.undead ||
-          target.construct
-        ) {
-          return { action, score: 0, reasons: ["sonoInutil"] };
-        }
-        // O motor usa orçamento de 4 DV e ignora alvos individualmente acima de 4 DV.
-        if (Math.max(1, Math.round(target.maxHp / 4)) > 4) {
-          return { action, score: 0, reasons: ["sonoDvExcedido"] };
-        }
-        const dynamic = isChecksV3(state);
-        const dc = 10 + spell.level + abilityModifier(actor.abilities[actor.spellAbility ?? "int"])
-          + spellFocusBonus(actor, spell.school);
-        const failProb = estimateSavingThrowFailureProbability(target, "will", dc, {
-          source: "spell", school: spell.school, descriptor: "sleep",
-          magicCircleEvilBonus: magicCircleEvilBonus(state, target, actor),
-        }, { dynamic, naturalAuto: dynamic });
-        if (failProb === 0) return { action, score: 0, reasons: ["sonoInutil"] };
-        return { action, score: 36 * weights.control * failProb, reasons: [`sono pFalha=${failProb.toFixed(2)}`] };
+      const effect = getSpellEffect(spell.id);
+      if (effect?.kind === "control") {
+        const value = estimateControlSpell(state, actor, target, spell, action, effect, enemies);
+        return { action, score: value * weights.control, reasons: [`controle(${spell.id}) valor=${value.toFixed(2)}`] };
       }
       return { action, score: 24, reasons: [`magia:${spell.id}`] };
     }

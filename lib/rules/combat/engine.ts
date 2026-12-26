@@ -5169,7 +5169,7 @@ function spellSave(
   return res.passed;
 }
 
-function areaVictims(state: CombatState, actor: Combatant, focus: Combatant, spell: ReturnType<typeof getSpell>): Combatant[] {
+export function areaVictims(state: CombatState, actor: Combatant, focus: Combatant, spell: ReturnType<typeof getSpell>): Combatant[] {
   const actorElev = combatantElevationFeet(state.map, actor);
   const focusElev = combatantElevationFeet(state.map, focus);
   const focusAnyAirborne =

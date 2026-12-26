@@ -177,6 +177,116 @@ describe("Tactical AI v2", () => {
     expect(sleepCandidate()!.score).toBeLessThan(vulnerableScore);
   });
 
+  test("Sleep evaluates visible area and remaining HD budget without reading hidden defenses or rolling", () => {
+    const caster = makeCombatant({
+      id: "caster", name: "Conjurador", team: "monsters", kind: "monster",
+      position: { x: 2, y: 5 }, abilities: { str: 8, dex: 10, con: 10, int: 16, wis: 10, cha: 10 },
+      hp: 12, bab: 1, intelligence: 16, attacks: [lightDagger],
+    });
+    caster.spells = [{ id: "sleep", remaining: 1 }];
+    caster.casterLevel = 3;
+    caster.spellSlots = [{ level: 1, remaining: 1, max: 1 }];
+    const mk = (id: string, x: number, y: number, hp: number) => makeCombatant({
+      id, name: id, team: "party", position: { x, y }, hp, bab: 1,
+      abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 8, cha: 10 },
+      attacks: [lightDagger], raceId: "human",
+    });
+    const state = setMonsterFirst(startCombat({ seed: 5, party: [
+      mk("focus", 5, 5, 12), mk("other", 5, 6, 12),
+    ], monsters: [caster], map: openMap }), caster.id);
+    const focus = state.combatants.find((c) => c.id === "focus")!;
+    const other = state.combatants.find((c) => c.id === "other")!;
+    focus.saves.will = -50;
+    other.saves.will = -50;
+    const score = (ids: string[]) => evaluateMonsterActions(state, { difficulty: "heroic", visibleEnemyIds: new Set(ids) })
+      .candidates.find((c) => c.action.spellId === "sleep" && c.action.targetId === "focus")!.score;
+    const before = JSON.stringify(state);
+    const single = score(["focus"]);
+    const budgetLimited = score(["focus", "other"]);
+    expect(JSON.stringify(state)).toBe(before);
+    expect(budgetLimited).toBeGreaterThan(single);
+    expect(budgetLimited).toBeLessThan(single * 1.1); // 3+3 HD cannot both fit in 4
+    other.maxHp = 4; // 1+3 HD, both fit.
+    expect(score(["focus", "other"])).toBeCloseTo(single * 2);
+    expect(score(["focus"])).toBe(single);
+    other.spellResistance = 100;
+    expect(score(["focus", "other"])).toBe(single);
+    expect(score(["focus"])).toBe(single);
+    focus.spellResistance = 100;
+    expect(score(["focus", "other"])).toBe(0);
+  });
+
+  test("Hold Person scores immunity, SR and already-paralyzed targets without mutating state", () => {
+    const caster = makeCombatant({
+      id: "caster", name: "Conjurador", team: "monsters", kind: "monster",
+      position: { x: 2, y: 5 }, abilities: { str: 8, dex: 10, con: 10, int: 16, wis: 10, cha: 10 },
+      hp: 12, bab: 1, intelligence: 16, attacks: [lightDagger],
+    });
+    caster.spells = [{ id: "hold-person", remaining: 1 }];
+    caster.casterLevel = 5;
+    caster.spellSlots = [{ level: 3, remaining: 1, max: 1 }];
+    const target = makeCombatant({
+      id: "target", name: "Alvo", team: "party", position: { x: 5, y: 5 }, hp: 60, bab: 1,
+      abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 8, cha: 10 },
+      attacks: [lightDagger], creatureType: "humanoid",
+    });
+    const state = setMonsterFirst(startCombat({ seed: 5, party: [target], monsters: [caster], map: openMap }), caster.id);
+    const v = state.combatants.find((c) => c.id === target.id)!;
+    const score = () => evaluateMonsterActions(state, { difficulty: "heroic" }).candidates
+      .find((c) => c.action.spellId === "hold-person")!.score;
+    v.saves.will = -5;
+    const before = JSON.stringify(state);
+    const weak = score();
+    expect(weak).toBeGreaterThan(0);
+    expect(JSON.stringify(state)).toBe(before);
+    v.saves.will = 15;
+    expect(score()).toBeLessThan(weak);
+    v.saves.will = -5;
+    v.spellResistance = 100;
+    expect(score()).toBe(0);
+    v.spellResistance = 0;
+    v.creatureType = "dragon";
+    expect(score()).toBe(0);
+    v.creatureType = "humanoid";
+    v.conditions.push("paralyzed");
+    expect(score()).toBe(0);
+  });
+
+  test("Frightful Presence accounts for Will, fear immunity and perceived targets", () => {
+    const dragon = makeMonster("dragon", "red-dragon-adult", { x: 8, y: 5 });
+    const mk = (id: string, x: number, y: number) => makeCombatant({
+      id, name: id, team: "party", position: { x, y }, hp: 100, bab: 1,
+      abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
+      attacks: [lightDagger],
+    });
+    const state = setMonsterFirst(startCombat({ seed: 100, party: [mk("h1", 3, 5), mk("h2", 3, 6)], monsters: [dragon], map: openMap }), dragon.id);
+    const score = (ids: string[]) => evaluateMonsterActions(state, { difficulty: "heroic", visibleEnemyIds: new Set(ids) })
+      .candidates.find((c) => c.action.abilityId === "red-adult-frightful-presence")!.score;
+    const one = state.combatants.find((c) => c.id === "h1")!;
+    const two = state.combatants.find((c) => c.id === "h2")!;
+    one.saves.will = two.saves.will = -20;
+    const before = JSON.stringify(state);
+    const single = score(["h1"]);
+    expect(score(["h1", "h2"])).toBeCloseTo(single * 2);
+    expect(JSON.stringify(state)).toBe(before);
+    two.saves.will = 40;
+    expect(score(["h1"])).toBe(single);
+    expect(score(["h1", "h2"])).toBeLessThan(single * 1.1);
+    one.fearAuraSuppressRadiusFeet = 10;
+    expect(score(["h1"])).toBe(0);
+    one.fearAuraSuppressRadiusFeet = 0;
+    one.conditions.push("shaken");
+    expect(score(["h1"])).toBe(0);
+    one.conditions = [];
+    const candidate = evaluateMonsterActions(state, { difficulty: "heroic", visibleEnemyIds: new Set(["h1"]) })
+      .candidates.find((c) => c.action.abilityId === "red-adult-frightful-presence")!;
+    const next = applyAction(state, candidate.action);
+    const restored = JSON.parse(JSON.stringify(next)) as typeof next;
+    expect(restored.log.some((e) => e.type === "save" && e.sourceAbilityId === "red-adult-frightful-presence")).toBe(true);
+    expect(restored.combatants.find((c) => c.id === one.id)?.conditions).toContain("shaken");
+    expect(getLegalActions(restored).some((a) => a.abilityId === "red-adult-frightful-presence")).toBe(false);
+  });
+
   test("expectedAttackDamage evaluates the specific attackId rather than hardcoded attacks[0]", () => {
     const otyugh = makeMonster("m-1", "otyugh", { x: 5, y: 5 });
     const tentacle = otyugh.attacks.find((a) => a.id === "tentacle-left")!;
