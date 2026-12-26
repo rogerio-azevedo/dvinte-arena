@@ -1,4 +1,4 @@
-import type { CharacterBuild, CombatState, HeroVitals, Position } from "@/lib/rules/types";
+import type { CharacterBuild, CombatState, CombatZone, HeroVitals, Position, TerrainLayout } from "@/lib/rules/types";
 import type { AmbientLightLevel, FogVisionMode, LightSource, SessionVisionState } from "@/lib/rules/vision";
 
 export const CAMPAIGN_SAVE_VERSION = 1 as const;
@@ -23,6 +23,13 @@ export interface CampaignSceneMedia {
   prose: string[];
 }
 
+export interface CampaignInitialZone {
+  id: string;
+  kind: CombatZone["kind"];
+  cells: string[];
+  label?: string;
+}
+
 export interface CampaignMapSpec {
   width: number;
   height: number;
@@ -31,6 +38,12 @@ export interface CampaignMapSpec {
   transparentWalls?: string[];
   /** Override explícito das células opacas à visão/luz (quando distinto de walls \ transparentWalls). */
   visionWalls?: string[];
+  /** Geometria vertical opt-in (plataformas, rampas, escalada e sólidos). */
+  terrainLayout?: TerrainLayout;
+  /** Teto explícito opcional do mapa em pés inteiros. */
+  ceilingFeet?: number;
+  /** Zonas iniciais de terreno difícil / teia aplicáveis ao iniciar o combate. */
+  initialZones?: CampaignInitialZone[];
   background: string;
   scenarioName: string;
 }
@@ -63,7 +76,10 @@ export type CampaignEncounterStrategy =
   | "orcs-bridge-camp"
   | "orcs-bridge-gallery"
   | "orcs-bridge-blockade"
-  | "orcs-bridge-captain";
+  | "orcs-bridge-captain"
+  | "spiders-forest-scouts"
+  | "spiders-forest-rescue"
+  | "spiders-forest-predator";
 
 export interface CampaignEncounterSpec {
   id: string;
@@ -74,6 +90,8 @@ export interface CampaignEncounterSpec {
   /** Extensão opcional de Cloud of War / iluminação por encontro (default off em Cap. 1–4 e Arena). */
   vision?: CampaignEncounterVisionConfig;
   partySpawns: Position[];
+  /** Formações alternativas de entrada desbloqueadas por decisões/eventos táticos prévios. */
+  partySpawnsByEvent?: Record<string, Position[]>;
   enemySpawns: Position[];
   rosterStrategy: CampaignEncounterStrategy;
   baseSeed: number;
@@ -230,6 +248,8 @@ export interface CampaignCheckpoint {
   /** Presentes em capítulos com múltiplos encontros; saves antigos continuam legíveis. */
   stageId?: string;
   encounterId?: string;
+  /** Formação tática inicial preservada para retry determinístico após escolha de abordagem. */
+  partyPositionsSnapshot?: Record<string, { position: Position; facing: number; prone?: boolean }>;
   /** Formação e estado de alerta preservados quando o combate nasceu de um acampamento jogável. */
   campSnapshot?: {
     placements: Record<string, import("@/lib/tabletop/scene").TableHeroPlacement>;

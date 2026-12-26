@@ -20,6 +20,14 @@ const STORY_DECISION_LABELS: Record<string, string> = {
   "bridge-brena-torch-lent": "Cap. 5 · Tocha emprestada por Brena",
   "bridge-refugees-helped": "Cap. 5 · Refugiados escoltados por Brena",
   "bridge-trail-prioritized": "Cap. 5 · Priorizou a trilha do arquivo",
+  "forest-scouts-flank": "Cap. 6 · Flanqueou pela crista de raízes",
+  "forest-scouts-safe": "Cap. 6 · Avançou pelo trilho firme",
+  "forest-healer-rescued": "Cap. 6 · Curandeiro Nilo resgatado",
+  "forest-rescue-declined": "Cap. 6 · Seguiu direto pela marca da pedra",
+  "forest-rescue-abandoned": "Cap. 6 · Resgate de Nilo abandonado",
+  "forest-boss-approach-ridge": "Cap. 6 · Enfrentou a Tecelã pelo terraço norte",
+  "forest-boss-approach-flank": "Cap. 6 · Flanqueou o ninho pelo corredor sul",
+  "forest-gorge-route-found": "Cap. 6 · Tecelã derrotada e rota da garganta descoberta",
 };
 
 function defaultCoords(index: number, total: number): { x: number; y: number } {

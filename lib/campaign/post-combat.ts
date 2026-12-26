@@ -813,6 +813,184 @@ export const POST_COMBAT_CATALOG: Record<string, PostCombatExplorationSpec> = {
       },
     ],
   },
+
+  "valdoria-ch06-scouts": {
+    intro:
+      "A emboscada na Trilha das Raízes foi rompida. Explorem a crista elevada de raízes e as moitas ao sul antes de seguir até a bifurcação de Dara.",
+    interactables: [
+      {
+        id: "ch06-scouts-satchel",
+        label: "Bolsa presa nas raízes altas",
+        description: "Um alforje de viajante enroscado no topo da crista elevada de raízes ao norte.",
+        kind: "chest",
+        position: { x: 10, y: 2 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 52,
+          itemIds: ["potion-cure-light-wounds"],
+          journalTitle: "Suprimentos na crista das raízes",
+          journalText: "Presos entre as raízes altas vocês recuperam 52 po e uma Poção de Curar Ferimentos Leves.",
+        },
+      },
+      {
+        id: "ch06-scouts-caravan-box",
+        label: "Caixote arrastado para a moita sul",
+        description: "Um caixote de suprimentos coberto por seda e folhas secas junto ao flanco sul.",
+        kind: "clue",
+        position: { x: 14, y: 9 },
+        visibility: "hidden",
+        searchDc: 13,
+        reward: {
+          goldPieces: 40,
+          itemIds: ["alchemists-fire"],
+          journalTitle: "Fogo alquímico contra teias",
+          journalText: "Dentro do caixote há 40 po e um frasco de Fogo Alquímico, além de um bilhete rasgado citando a trilha de Nilo.",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch06-scouts-web-glint",
+        sense: "mixed",
+        position: { x: 14, y: 9 },
+        triggerRadiusSquares: 5,
+        soundId: "bush-rustle",
+        fxKind: "ground_rustle",
+        accessibleLabel: "Um frasco tilintou entre folhas secas e fios de teia na moita sudeste.",
+        prompt: "O que você percebeu junto à moita sudeste?",
+        options: [
+          { id: "flask-glint", label: "Folhas farfalhando e um brilho de vidro sob fios de teia." },
+          { id: "bridge-bell", label: "Um sino de vigia soando longe da mata." },
+          { id: "orc-shout", label: "Gritos de orcs perseguindo o grupo atrás." },
+          { id: "rain-storm", label: "Uma tempestade súbita atravessando o céu." },
+        ],
+        correctOptionId: "flask-glint",
+        dc: 12,
+        revealsInteractableId: "ch06-scouts-caravan-box",
+        successText: "Você afasta as folhas e encontra um caixote de suprimentos oculto nas teias!",
+        failureText: "As sombras da copa encobrem o brilho antes que você identifique o ponto exato.",
+      },
+    ],
+  },
+
+  "valdoria-ch06-rescue": {
+    intro:
+      "O abrigo de Nilo está livre das aranhas. Verifiquem os suprimentos junto à lanterna e a baixada ao sul antes de ouvir o curandeiro.",
+    interactables: [
+      {
+        id: "ch06-rescue-herbs",
+        label: "Arca de ervas do abrigo",
+        description: "Caixa de provisões que Nilo manteve lacrada ao lado da lanterna.",
+        kind: "chest",
+        position: { x: 15, y: 5 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 55,
+          itemIds: ["potion-cure-light-wounds"],
+          journalTitle: "Provisões do abrigo de Nilo",
+          journalText: "Nilo compartilha 55 po em provisões salvas e uma Poção de Curar Ferimentos Leves.",
+        },
+      },
+      {
+        id: "ch06-rescue-bundle",
+        label: "Trouxa oculta sob as pedras do sul",
+        description: "Um fardo esquecido por viajantes escondido na borda sul da baixada.",
+        kind: "secret",
+        position: { x: 9, y: 10 },
+        visibility: "hidden",
+        searchDc: 13,
+        reward: {
+          goldPieces: 48,
+          itemIds: ["sunrod"],
+          journalTitle: "Fardo preservado na baixada",
+          journalText: "Entre mantas úmidas vocês recuperam 48 po e um Bastão Solar útil para o ninho à frente.",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch06-rescue-twig",
+        sense: "listen",
+        position: { x: 9, y: 10 },
+        triggerRadiusSquares: 5,
+        soundId: "twig-snap",
+        fxKind: "sound_ripple",
+        accessibleLabel: "Um galho seco estalou junto às pedras da borda sul revelando um volume de couro.",
+        prompt: "O que você ouviu perto das pedras ao sul?",
+        options: [
+          { id: "leather-drop", label: "Um galho seco estalando e algo pesado rolando entre pedras." },
+          { id: "waterfall", label: "O barulho forte de uma cachoeira dentro do abrigo." },
+          { id: "wagon-wheels", label: "Rodas de carroça atravessando a passarela elevada." },
+          { id: "hammer", label: "Marteladas metálicas vindas das minas de cobre." },
+        ],
+        correctOptionId: "leather-drop",
+        dc: 12,
+        revealsInteractableId: "ch06-rescue-bundle",
+        successText: "Entre as pedras ao sul vocês localizam uma trouxa bem preservada!",
+        failureText: "O vento nas copas confunde a origem do estalo.",
+      },
+    ],
+  },
+
+  "valdoria-ch06-predator": {
+    intro:
+      "A Tecelã das Raízes caiu no oco ancestral. Explorem os casulos preservados e a encosta rochosa a leste antes de seguir para o Desfiladeiro.",
+    interactables: [
+      {
+        id: "ch06-predator-cocoon",
+        label: "Casulo de carga da caravana",
+        description: "Um fardo robusto de suprimentos envolvido em seda junto ao centro do ninho.",
+        kind: "chest",
+        position: { x: 16, y: 5 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 85,
+          itemIds: ["potion-cure-light-wounds", "alchemists-fire"],
+          journalTitle: "Saque recuperado do Ninho da Tecelã",
+          journalText:
+            "Cortando os fios espessos, vocês recuperam 85 po, uma Poção de Curar Ferimentos Leves e um frasco de Fogo Alquímico.",
+        },
+      },
+      {
+        id: "ch06-gorge-mark",
+        label: "Inscrição da torre na escarpa leste",
+        description: "Um marco entalhado na pedra sob o musgo indicando o caminho da Garganta de Pedra.",
+        kind: "clue",
+        position: { x: 17, y: 8 },
+        visibility: "hidden",
+        searchDc: 14,
+        reward: {
+          goldPieces: 50,
+          journalTitle: "Rota da Garganta e Torre de Racha-Pedra",
+          journalText:
+            "Sob o musgo na escarpa leste há 50 po de uma bolsa rasgada e o desenho nítido de uma torre com seta apontando para o Desfiladeiro (Cap. 7).",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch06-predator-carving",
+        sense: "spot",
+        position: { x: 17, y: 8 },
+        triggerRadiusSquares: 5,
+        soundId: "stone-grind",
+        fxKind: "silhouette_pass",
+        accessibleLabel: "Um risco geométrico entalhado na rocha brilhou sob o musgo da escarpa leste.",
+        prompt: "O que chamou sua atenção na escarpa leste?",
+        options: [
+          { id: "tower-glyph", label: "Um símbolo geométrico de torre entalhado sob o musgo da rocha." },
+          { id: "river-boat", label: "Um barco atravessando o Rio Cinzento abaixo das árvores." },
+          { id: "bell-rope", label: "Uma corda de sino pendurada nos galhos mais altos." },
+          { id: "camp-smoke", label: "Fumaça fresca de uma fogueira acesa no corredor sul." },
+        ],
+        correctOptionId: "tower-glyph",
+        dc: 13,
+        revealsInteractableId: "ch06-gorge-mark",
+        successText: "Você limpa o musgo e revela a marca do comboio apontando para a Garganta de Pedra!",
+        failureText: "A penumbra na escarpa disfarça os entalhes sob o musgo úmido.",
+      },
+    ],
+  },
 };
 
 function findFirstWalkableNear(map: ArenaMap, preferred: Position): Position {

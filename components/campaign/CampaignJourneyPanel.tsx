@@ -17,6 +17,15 @@ const primary = "rounded-full bg-[#c45c26] px-5 py-2.5 text-sm font-semibold tex
 const secondary = "rounded-full border border-[#d4a054]/35 bg-[#221812] px-4 py-2 text-sm text-[#d4a054]";
 
 function QuestBadge({ progress }: { progress: CampaignJourneyProgress }) {
+  if (progress.events.includes("forest-gorge-route-found")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">A Tecelã das Raízes foi derrotada. A marca na rocha aponta para o Desfiladeiro e a Torre de Racha-Pedra.</p>;
+  if (progress.events.includes("forest-boss-approach-ridge")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#f0c36a]">Abordagem escolhida: terraço elevado de raízes ao norte (vantagem de terreno alto e linha de tiro).</p>;
+  if (progress.events.includes("forest-boss-approach-flank")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Abordagem escolhida: corredor firme ao sul (cobertura contra teias para interceptar ajudantes).</p>;
+  if (progress.events.includes("forest-healer-rescued")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Missão opcional concluída: Nilo resgatado no abrigo. Ele revelou que a carga seguiu para a Torre de Racha-Pedra.</p>;
+  if (progress.events.includes("forest-rescue-abandoned")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Resgate de Nilo abandonado sem recompensa adicional. A trilha principal segue para a saída da mata.</p>;
+  if (progress.events.includes("forest-rescue-declined")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Rota direta escolhida pela marca da pedra; o caminho até a garganta permanece aberto.</p>;
+  if (progress.events.includes("forest-rescue-accepted")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Missão opcional ativa: liberar o abrigo do curandeiro Nilo.</p>;
+  if (progress.events.includes("forest-scouts-flank")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#f0c36a]">Flanco tático escolhido: entrada junto às rampas da crista de raízes ao norte.</p>;
+  if (progress.events.includes("forest-scouts-safe")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Rota segura escolhida: formação fechada pelo trilho firme a oeste.</p>;
   if (progress.events.includes("bridge-refugees-helped")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Refugiados guiados por Brena até a passagem segura. Sem XP ou saque adicionais.</p>;
   if (progress.events.includes("bridge-trail-prioritized")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Trilha priorizada; o acesso ao arquivo do capitão permanece aberto.</p>;
   if (progress.events.includes("bridge-gallery-cleared")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Galeria das correntes vencida. O grupo emergiu atrás do bloqueio da ponte.</p>;
