@@ -28,6 +28,8 @@ export interface VerifiedPrestigeAlignmentException {
 
 export interface AlignmentValidationOptions {
   approvedPrestigeAlignmentExceptions?: readonly VerifiedPrestigeAlignmentException[];
+  /** Somente cópias jogáveis de fichas já existentes em História/Co-op. Não usar em criação, edição ou campanha GM. */
+  allowExistingPrestigeAlignmentForStoryPlay?: boolean;
 }
 
 export interface PrestigeAlignmentConflict {
@@ -145,7 +147,7 @@ export function alignmentRestrictionForBuild(
     if (err) return err;
   }
   const prestigeConflicts = prestigeAlignmentConflictsForBuild(build, alignment, options);
-  if (prestigeConflicts.length > 0) {
+  if (prestigeConflicts.length > 0 && !options?.allowExistingPrestigeAlignmentForStoryPlay) {
     return prestigeConflicts[0]!.message;
   }
   if (classLevelOf(build, "cleric") > 0) {

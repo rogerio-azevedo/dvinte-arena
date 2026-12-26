@@ -4,6 +4,8 @@ import { currentActor } from "@/lib/rules/combat/engine";
 import { xpForLevel } from "@/lib/rules/character";
 import type { CampaignSaveV1 } from "@/lib/campaign/types";
 import { generateCharacter } from "@/lib/game/generate-character";
+import { validateBuild } from "@/lib/game/build-character";
+import { isValidCampaignHero } from "@/lib/campaign/party";
 import {
   cloneHeroForCoop,
   initialSave,
@@ -191,6 +193,25 @@ test("players can change their own hero token between encounters and it survives
   expect(
     combat.activeCombat!.combatants.find((c) => c.id === restored.party[0]!.id)?.miniId,
   ).toBe("solar-fighter-f");
+});
+
+test("Ramza-style existing priest with prestige alignment conflict remains eligible for an isolated coop copy", () => {
+  const source = {
+    ...generateCharacter({ level: 4, classId: "cleric", seed: 311 }),
+    id: "pc_ramza_fixture",
+    name: "Clérigo de teste",
+    alignment: "NB" as const,
+    classes: [{ classId: "cleric", level: 3 }, { classId: "church-inquisitor", level: 1 }],
+  };
+  expect(validateBuild(source)).toEqual(["Inquisidor da Igreja exige tendência Leal e Bom ou Leal e Neutro."]);
+  expect(isValidCampaignHero(source)).toBe(true);
+  expect(cloneHeroForCoop(source, "player-a", "coop-copy")).toMatchObject({ alignment: "NB", classes: source.classes, id: "coop-copy", ownerId: "player-a" });
+  expect(source.id).toBe("pc_ramza_fixture");
+  expect(isValidCampaignHero({ ...source, level: 99 })).toBe(false);
+  expect(isValidCampaignHero({ ...source, alignment: "invalid" })).toBe(false);
+  expect(isValidCampaignHero({ ...source, name: "" })).toBe(false);
+  // Global creation/edition still uses the default strict validation.
+  expect(validateBuild(source)).not.toEqual([]);
 });
 
 test("custom characters can be cloned cleanly into coop campaigns at their real level without mutating the source", () => {

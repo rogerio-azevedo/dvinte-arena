@@ -1,5 +1,6 @@
 import { generateCharacter } from "@/lib/game/generate-character";
 import { validateBuild } from "@/lib/game/build-character";
+import { isAlignment } from "@/lib/game/alignment";
 import type { CharacterBuild } from "@/lib/rules/types";
 
 interface PresetHeroSeed {
@@ -96,6 +97,7 @@ export function isValidCampaignHero(candidate: unknown): candidate is CharacterB
     typeof record.raceId !== "string" ||
     typeof record.classId !== "string" ||
     typeof record.level !== "number" ||
+    !isAlignment(record.alignment) ||
     typeof record.weaponId !== "string" ||
     !record.baseScores ||
     typeof record.baseScores !== "object" ||
@@ -105,7 +107,12 @@ export function isValidCampaignHero(candidate: unknown): candidate is CharacterB
     return false;
   }
   try {
-    return validateBuild(record as CharacterBuild).length === 0;
+    // História e Co-op usam cópias isoladas de fichas já cadastradas. Uma
+    // divergência de tendência de prestígio não deve ocultar um personagem jogável.
+    // A Forja, a edição global e a campanha GM continuam com validação padrão.
+    return validateBuild(record as CharacterBuild, {
+      allowExistingPrestigeAlignmentForStoryPlay: true,
+    }).length === 0;
   } catch {
     return false;
   }

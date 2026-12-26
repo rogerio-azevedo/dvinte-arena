@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { resetCharactersCache } from "@/lib/client/characters";
 import { generateCharacter } from "@/lib/game/generate-character";
+import { validateBuild } from "@/lib/game/build-character";
 import type { CharacterBuild } from "@/lib/rules/types";
 
 const pushMock = vi.fn();
@@ -120,10 +121,13 @@ describe("Coop campaign hero selection and inline wizard", () => {
 
   test("Table invite acceptance sends selected saved characterId", async () => {
     const hero: CharacterBuild = {
-      ...generateCharacter({ level: 3, classId: "rogue", seed: 409 }),
-      id: "pc_nyx",
-      name: "Nyx Sombria",
+      ...generateCharacter({ level: 4, classId: "cleric", seed: 311 }),
+      id: "pc_ramza_fixture",
+      name: "Ramza de teste",
+      alignment: "NB",
+      classes: [{ classId: "cleric", level: 3 }, { classId: "church-inquisitor", level: 1 }],
     };
+    expect(validateBuild(hero)).toEqual(["Inquisidor da Igreja exige tendência Leal e Bom ou Leal e Neutro."]);
     const inviteId = "11111111-1111-4111-8111-111111111111";
     let acceptedPayload: Record<string, unknown> | null = null;
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -161,14 +165,14 @@ describe("Coop campaign hero selection and inline wizard", () => {
     });
 
     render(<Table id="camp-9" />);
-    expect(await screen.findByText(/Nyx Sombria/i)).toBeTruthy();
+    expect(await screen.findByText(/Ramza de teste/i)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Aceitar convite" }));
     await waitFor(() => expect(acceptedPayload).not.toBeNull());
     expect(acceptedPayload!.command).toEqual({
       type: "accept",
       inviteId,
-      characterId: "pc_nyx",
+      characterId: "pc_ramza_fixture",
     });
   });
 });
