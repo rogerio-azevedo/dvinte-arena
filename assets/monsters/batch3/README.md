@@ -17,7 +17,9 @@ O bestiário em `/monsters` oferece inspeção direta de cada modelo, com os cin
 
 Os arquivos em `public/minis/tokens/monsters/` são cópias idênticas aos GLBs de referência desta pasta. A versão integrada calibra a posição vertical no clipe `Death` para o corpo pousar sobre a base, incluindo a descida do Espectro. Esse ajuste não cria deslocamento horizontal, regras ou dano.
 
-Na raiz do projeto:
+Para atualizar apenas o capítulo X, execute `node assets/monsters/batch3/scripts/build-batch3.mjs --cidade`. Esse modo sincroniza os dois GLBs públicos, os hashes e o manifesto. Preserva as variantes do Guardião e do Capitão.
+
+Para reconstruir o lote completo, execute na raiz do projeto
 
 ```sh
 node assets/monsters/batch3/scripts/build-batch3.mjs
@@ -37,4 +39,4 @@ Geometrias, materiais e acessórios próprios do DVinte. A montagem inicial usa 
 - https://kaylousberg.com/game-assets/character-animations
 - https://creativecommons.org/publicdomain/zero/1.0/
 
-A geração lê os pacotes versionados em `public/minis` e não sobrescreve os modelos de origem nem os arquivos servidos pelo app.
+A geração sem argumentos lê os pacotes versionados em `public/minis` e não sobrescreve os modelos de origem nem os arquivos servidos pelo app.
