@@ -424,9 +424,27 @@ function buildDevastationCentipede(impactCueMs: number) {
   rod(tail, shell, [0, 0, 0], [0.2, 0.02, -0.52], 0.22, 0.12, 7);
   for (const s of SIDES) rod(tail, crimson, [0.2 + s * 0.06, 0.02, -0.5], [0.2 + s * 0.18, 0.1, -0.74], 0.032, 0.006, 4);
 
+  // Rows of dorsal shields continue up the articulated rearing trunk.
+  for(let k=0;k<5;k++){
+    rock(tail,k%2?shell:crimson,[.041*k,.046,-.113*k],[.241-k*.02,.145,.14]);
+    for(const d of SIDES){
+      const y=.077+.119*k, z=.046+.034*k;
+      rock(rear,shell,[d*.15,y,z+.083],[.113,.077,.138],[0,0,d*.39]);
+      rod(rear,crimson,[d*.179,y,z],[d*(.38-.019*k),y+.093,z-.084],.063,.003,5);
+      rock(rear,0xd89e54,[0,y,z+.194],[.126,.054,.068]);
+      rod(tail,crimson,[.041*k+d*.091,0,-.12*k],[.041*k+d*.296,-.156,-.12*k-.055],.047,.007,5);
+    }
+  }
+  for(const d of SIDES){
+    rod(rear,shell,[d*.029,.691,.467],[d*.201,.775,.301],.038,.061,6);
+    rod(rear,0xf2bd79,[d*.165,.551,.369],[d*.196,.474,.564],.068,.042,6);
+    rod(rear,0xf2bd79,[d*.196,.474,.564],[d*.093,.498,.67],.044,.002,6);
+    for(let i=0;i<3;i++)rod(rear,crimson,[d*.112,.722,.263-i*.07],[d*.236,.944-i*.045,.196-i*.114],.063,.003,5);
+  }
   const legs = [-0.32, -0.14, 0.04, 0.22].flatMap((z, row) =>
     SIDES.map((s) => {
       const l = joint(body, `Leg_${row}_${s < 0 ? "R" : "L"}`, [s * 0.26, -0.06, z]);
+      rock(l,crimson,[s*.123,-.067,0],[.148,.087,.072],[0,0,-s*.46]);
       rod(l, crimson, [0, 0, 0], [s * 0.26, -0.24, z * 0.15], 0.042, 0.016, 4);
       return { s, row, l };
     }),
@@ -483,6 +501,22 @@ function buildDevastationScorpion(impactCueMs: number) {
   rod(tail, amber, [0, 0.42, -0.22], [0, 0.72, 0.16], 0.09, 0.052, 6);
   rod(tail, venom, [0, 0.72, 0.16], [0, 0.58, 0.44], 0.046, 0.008, 5);
 
+  for(let i=0;i<5;i++){
+    const z=.309-i*.149;
+    rock(body,shell,[0,.222,z],[.303,.122,.132],[.28,0,0],true);
+    for(const d of SIDES){
+      rod(body,amber,[0,.321,z],[d*.26,.253,z-.061],.028,.047,6);
+      rod(body,0xefd280,[d*.233,.214,z],[d*.381,.337,z-.113],.054,.004,5);
+    }
+    const f=i/4;
+    rock(tail,i%2?amber:shell,[0,.42*f,-.22*f],[.155,.118,.131]);
+    rock(tail,i%2?shell:amber,[0,.42+.3*f,-.22+.38*f],[.129,.114,.108]);
+  }
+  for(const d of SIDES){
+    rod(body,amber,[d*.032,.175,.493],[d*.216,.232,.369],.044,.031);
+    rod(body,0xe8b358,[d*.091,.086,.435],[d*.038,.009,.632],.049,.002);
+    rod(tail,0xe8b358,[d*.074,.675,.09],[d*.213,.829,.062],.048,.003);
+  }
   // Enormous crushing scorpion pincer claws!
   const pincers = SIDES.map((s) => {
     const p = joint(body, s < 0 ? "PincerR" : "PincerL", [s * 0.28, 0.08, 0.36]);
@@ -490,12 +524,20 @@ function buildDevastationScorpion(impactCueMs: number) {
     rock(p, shell, [s * 0.22, 0.04, 0.44], [0.13, 0.1, 0.16], [0, 0, 0], true);
     rod(p, venom, [s * 0.14, 0.04, 0.54], [s * 0.06, 0.04, 0.76], 0.045, 0.01, 5);
     rod(p, shell, [s * 0.28, 0.04, 0.54], [s * 0.24, 0.04, 0.74], 0.04, 0.01, 5);
+    rock(p,amber,[s*.224,.088,.426],[.171,.137,.183],[0,0,0],true);
+    rod(p,shell,[s*.308,.06,.449],[s*.364,.052,.691],.089,.046,6);
+    rod(p,0xf0cd77,[s*.364,.052,.691],[s*.182,.042,.799],.049,.002,6);
+    for(let i=0;i<3;i++){
+      rod(p,0xf0cd77,[s*.326,.042,.55+i*.059],[s*.247,.04,.535+i*.058],.031,.003,5);
+    }
     return { s, p };
   });
 
   const legs = [-0.32, -0.1, 0.12, 0.3].flatMap((z, row) =>
     SIDES.map((s) => {
       const l = joint(body, `Leg_${row}_${s < 0 ? "R" : "L"}`, [s * 0.3, 0, z]);
+      rock(l,amber,[s*.253,.046,z*.1],[.089,.094,.091]);
+      rod(l,shell,[s*.266,.04,z*.1],[s*.334,-.207,z*.143],.063,.041,6);
       rod(l, shell, [0, 0, 0], [s * 0.26, 0.04, z * 0.1], 0.052, 0.036, 5);
       rod(l, amber, [s * 0.26, 0.04, z * 0.1], [s * 0.36, -0.34, z * 0.16], 0.036, 0.016, 5);
       return { s, row, l };

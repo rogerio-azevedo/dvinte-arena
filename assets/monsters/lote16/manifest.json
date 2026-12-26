@@ -94,8 +94,8 @@
     "size": "diminutive",
     "targetHeight": 0.42,
     "url": "/minis/tokens/monsters/centipede-swarm.glb",
-    "bytes": 131416,
-    "sha256": "5c188aecf904cb62f05be7d16a3ef2198f60393a9e969e9d9d4ee68da05955c6",
+    "bytes": 635128,
+    "sha256": "e9b3f9b643bb2a4d38c808648dbd3fb3eea6e1a5ed5ed4baed6828c7d2c3a5bb",
     "clips": [
       {
         "name": "Idle",

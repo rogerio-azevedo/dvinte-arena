@@ -222,8 +222,8 @@
     "size": "colossal",
     "targetHeight": 3.9,
     "url": "/minis/tokens/monsters/devastation-centipede.glb",
-    "bytes": 100364,
-    "sha256": "93ca0a28817c32f32b46244df468d49c3d51a5093284512cf849a265c9aae934",
+    "bytes": 185564,
+    "sha256": "2d217428efbf8f1bb881c32ec29ff807b4a7b8955fccf5c65182d2f2edfed481",
     "clips": [
       {
         "name": "Idle",
@@ -253,8 +253,8 @@
     "size": "colossal",
     "targetHeight": 3.95,
     "url": "/minis/tokens/monsters/devastation-scorpion.glb",
-    "bytes": 103080,
-    "sha256": "e9c51764d719a1e7b123be13b78957451a8321173777be5765b12999c772ba1d",
+    "bytes": 240288,
+    "sha256": "bbad38dbc0a5ad9e1209d7c00ba59e75b1f037f21a96a812d54b073e38c6690d",
     "clips": [
       {
         "name": "Idle",

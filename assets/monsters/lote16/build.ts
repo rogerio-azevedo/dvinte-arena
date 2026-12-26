@@ -387,7 +387,7 @@ function buildSwarm(kind: "centipede" | "locust", impactCueMs: number) {
   const root = new T.Group();
   root.name = "Root";
   const body = joint(root, "Body", [0, 0, 0]);
-  const units: { grp: T.Group; bx: number; by: number; bz: number; ph: number; wings?: T.Group[] }[] = [];
+  const units: { grp: T.Group; bx: number; by: number; bz: number; ph: number; face?: T.Group; wings?: T.Group[] }[] = [];
 
   const count = isLocust ? 8 : 7;
   for (let i = 0; i < count; i++) {
@@ -409,12 +409,24 @@ function buildSwarm(kind: "centipede" | "locust", impactCueMs: number) {
       }
       units.push({ grp, bx, by, bz, ph: i * 0.9, wings: wList });
     } else {
-      for (let s = 0; s < 4; s++) {
-        rock(grp, s % 2 === 0 ? 0x6a221c : 0xb25426, [0, 0.02, 0.1 - s * 0.075], [0.044, 0.034, 0.05], [0, 0, 0], false);
+      // A raised lookout and six smaller bodies sharing the ground plane.
+      const carapace = i%2 ? 0xd64621 : 0xe48223;
+      const high = i===0 ? .295 : .069 + .025*(i%3);
+      const face = joint(grp, "Scout"+i, [0,high,.113]);
+      rock(face,0x611827,[0,.021,.024],[.07,.064,.074],[0,0,0],true);
+      for(const d of SIDES){
+        rock(face,lit(0xffcb30),[d*.031,.036,.083],[.016,.013,.012]);
+        rod(face,carapace,[d*.035,.043,.054],[d*.08,.126,.115],.011,.002,4);
+        rod(face,0xffb641,[d*.045,.004,.069],[d*.023,-.031,.124],.018,.002,4);
       }
-      rod(grp, 0xd87a28, [0.02, 0.03, 0.14], [0.05, 0.07, 0.2], 0.008, 0.003, 3);
-      rod(grp, 0xd87a28, [-0.02, 0.03, 0.14], [-0.05, 0.07, 0.2], 0.008, 0.003, 3);
-      units.push({ grp, bx, by, bz, ph: i * 1.1 });
+      for(let k=0;k<7;k++){
+        const f=1-k/6, y=.027+(high-.027)*f*f, z=.089-k*.043;
+        rock(grp,k%2?carapace:0x762133,[0,y,z],[.064,i===0?.077:.049,.059],[0,0,0],true);
+        for(const d of SIDES){
+          rod(grp,0x632130,[d*.037,y,z],[d*.099,y-.042,z-.029],.015,.005,4);
+        }
+      }
+      units.push({ grp, bx, by, bz, ph: i * 1.1, face });
     }
   }
 
@@ -445,6 +457,12 @@ function buildSwarm(kind: "centipede" | "locust", impactCueMs: number) {
         un.bz + sin(u + un.ph) * orb + strike * 0.12,
       );
       un.grp.rotation.set(0.14 * strike + 0.15 * fall, sin(u + un.ph) * 0.35 * (1 - fall), flinch * 0.2 + 0.3 * fall);
+      if (un.face) {
+        const pace=walk?.042:.012;
+        un.grp.position.set(.78*un.bx+pace*cos(u+un.ph),.015, .81*un.bz+pace*sin(u+un.ph)+strike*.119);
+        un.grp.rotation.y=.35*sin(u+un.ph)+.28*sin(un.ph);
+        un.face.rotation.x=.22*sin(u+un.ph)+.32*strike;
+      }
       if (un.wings) {
         for (let wi = 0; wi < un.wings.length; wi++) {
           const s = wi === 0 ? -1 : 1;
