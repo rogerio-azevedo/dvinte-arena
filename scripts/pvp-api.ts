@@ -60,7 +60,7 @@ async function run() {
   await api(base + "/start", host.cookie, {}, 400);
   await api("/api/lobby/join", second.cookie, { code: room.code });
   await api(base + "/character", second.cookie, { characterId: second.hero.id });
-  await api(base + "/pvp", host.cookie, { characterId: "balanced" });
+  const {body: reshuffled} = await api(base + "/pvp", host.cookie, { characterId: "balanced" });
   for (const p of members) await api(base + "/ready", p.cookie, {});
 
   const {body: running} = await api(base + "/start", host.cookie, {});
@@ -88,7 +88,8 @@ async function run() {
   assert.equal(again.code, room.code);
   assert.equal(again.status, "open");
   assert.equal(again.arenaId, undefined);
-  assert.deepEqual(again.pvpTeams, shuffled.pvpTeams);
+  // The rejoined player causes a new shuffle; compare against the teams that actually entered the match.
+  assert.deepEqual(again.pvpTeams, reshuffled.pvpTeams);
   assert.deepEqual(again.readyIds, []);
   console.log(`PvP ${teamCount/2}×${teamCount/2}: real human turns, presence expiry/reconnect + ACL, rematch and no rewards.`);
 }

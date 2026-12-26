@@ -101,6 +101,8 @@ export function LocalArena() {
   const [labDifficulty, setLabDifficulty] = useState<AiDifficulty>("heroic");
   const [fallImpactEnabled, setFallImpactEnabled] = useState(false);
   const [tacticalMode, setTacticalMode] = useState(false);
+  const [trainingSetupOpen, setTrainingSetupOpen] = useState(false);
+  const [trainingDemoAccepted, setTrainingDemoAccepted] = useState(false);
   const [scenarioId, setScenarioId] = useState<TacticalScenarioId | null>(null);
   const [sessionId, setSessionId] = useState(0);
   const busy = monstersActing(combat);
@@ -232,6 +234,9 @@ export function LocalArena() {
     setStage(1);
     setDamageHistory({});
     setTacticalMode(false);
+    setTrainingSetupOpen(false);
+    setTrainingDemoAccepted(false);
+    setFallImpactEnabled(false);
     setScenarioId(null);
     setRunIsSandbox(false);
     setActiveSandboxRefs([]);
@@ -337,7 +342,7 @@ export function LocalArena() {
     retryParty?: CharacterBuild[],
     retryCompanions?: AnimalCompanionRecord[],
   ) {
-    if (loadingSandbox) return;
+    if (loadingSandbox || (!retryParty && selectedRefs.length === 0 && !trainingDemoAccepted)) return;
     let party = retryParty;
     let partyCompanions: AnimalCompanionRecord[] = retryCompanions ?? companions;
     let nextSandbox = runIsSandbox;
@@ -602,6 +607,85 @@ export function LocalArena() {
     start(stage + 1, builds, companions);
   }
 
+  if (!combat && trainingSetupOpen) {
+    const canStartTraining = selectedRefs.length > 0 || trainingDemoAccepted;
+    return (
+      <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-10">
+        <button
+          type="button"
+          disabled={loadingSandbox}
+          onClick={() => {
+            setTrainingSetupOpen(false);
+            setTrainingDemoAccepted(false);
+            setFallImpactEnabled(false);
+            setError(null);
+          }}
+          className="rounded-full border border-[#3a2a1c] px-4 py-2 text-sm text-[#d4a054] disabled:opacity-50"
+        >
+          ← Voltar à Arena Local
+        </button>
+        <div className="mt-6 flex flex-wrap items-center gap-2">
+          <h1 className="text-3xl text-[#d4a054]">Treino Tático</h1>
+          <span className="rounded-full border border-amber-500/35 bg-amber-950/40 px-2.5 py-0.5 text-xs text-amber-200">Sem progressão</span>
+        </div>
+        <p className="mt-2 text-sm text-[#b9a48a]">
+          Escolha um desafio para experimentar as regras de combate. XP, saque e alterações de ficha não serão gravados.
+        </p>
+        <section className="mt-6 rounded-2xl border border-[#3a2a1c] bg-[#1a120e] p-4">
+          <h2 className="text-base font-semibold text-[#f3e6d0]">Seu grupo</h2>
+          {selectedRefs.length > 0 ? (
+            <p className="mt-2 text-sm text-[#b9a48a]">
+              {selectedRefs.length} {selectedRefs.length === 1 ? "herói selecionado" : "heróis selecionados"} na Arena Local. {selectionIsSandbox && "Os personagens de campanha serão copiados para o Sandbox."}
+            </p>
+          ) : (
+            <>
+              <p className="mt-2 text-sm text-[#b9a48a]">Nenhum personagem foi selecionado. Você pode voltar e escolher seus personagens ou experimentar o cenário com um grupo pronto, sem criar fichas na conta.</p>
+              <label className="mt-3 flex cursor-pointer items-start gap-3 rounded-xl border border-[#d4a054]/35 bg-[#221812] p-3 text-sm text-[#f3e6d0]">
+                <input type="checkbox" className="mt-1 accent-amber-600" checked={trainingDemoAccepted} onChange={(event) => setTrainingDemoAccepted(event.target.checked)} />
+                <span>Usar grupo de demonstração<span className="mt-1 block text-xs text-[#b9a48a]">Dois aventureiros; na Arena Aérea, três personagens preparados para o combate em altitude.</span></span>
+              </label>
+            </>
+          )}
+        </section>
+        <section className="mt-5 rounded-2xl border border-[#3a2a1c] bg-[#1a120e] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base font-semibold text-[#f3e6d0]">Configuração do desafio</h2>
+            <label className="flex items-center gap-2 text-sm text-[#b9a48a]">
+              Dificuldade
+              <select value={labDifficulty} onChange={(event) => setLabDifficulty(event.target.value as AiDifficulty)} className="rounded-lg border border-[#3a2a1c] bg-[#221812] px-2 py-2 text-sm text-[#f3e6d0]">
+                {DIFFICULTIES.map((diff) => <option key={diff.id} value={diff.id}>{diff.label}</option>)}
+              </select>
+            </label>
+          </div>
+          <label className="mt-4 flex items-start gap-3 rounded-xl border border-amber-800/50 p-3 text-sm text-amber-200">
+            <input type="checkbox" checked={fallImpactEnabled} onChange={(event) => setFallImpactEnabled(event.target.checked)} className="mt-1 accent-amber-600" />
+            <span>Impacto de criaturas em queda<span className="mt-1 block text-xs text-[#b9a48a]">Regra opcional do DVinte (fogo amigo e Reflexos), só neste treino. Desligada por padrão.</span></span>
+          </label>
+        </section>
+        <section className="mt-6">
+          <h2 className="font-semibold text-[#f3e6d0]">Escolha um cenário</h2>
+          {!canStartTraining && <p className="mt-1 text-xs text-[#b9a48a]">Selecione seu grupo ou habilite a demonstração acima para começar.</p>}
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {TACTICAL_SCENARIOS.map((scenario) => (
+              <button
+                key={scenario.id}
+                type="button"
+                disabled={loadingSandbox || !canStartTraining}
+                onClick={() => void startTactical(scenario.id)}
+                className="rounded-xl border border-[#3a2a1c] bg-[#221812] p-4 text-left transition hover:border-[#d4a054] disabled:opacity-50"
+              >
+                <p className="text-sm font-semibold text-[#f3e6d0]">{scenario.title}</p>
+                <p className="mt-1 text-xs text-[#b9a48a]">{scenario.subtitle}</p>
+              </button>
+            ))}
+          </div>
+          {loadingSandbox && <p role="status" className="mt-3 text-sm text-[#b9a48a]">Preparando cópia isolada…</p>}
+          {error && <p role="alert" className="mt-3 text-sm text-red-400">{error}</p>}
+        </section>
+      </main>
+    );
+  }
+
   if (!combat) {
     const hasAnyHero = roster.length > 0 || (sandboxEnabled && campaignHeroes.length > 0);
     return (
@@ -811,63 +895,31 @@ export function LocalArena() {
         {error && <p className="mt-4 text-sm text-red-400">{error}</p>}
         <button
           className="mt-6 rounded-full bg-[#c45c26] px-5 py-2 text-white disabled:opacity-50"
-          disabled={loadingSandbox}
+          disabled={loadingSandbox || selectedRefs.length === 0}
           onClick={() => void begin()}
         >
           {loadingSandbox ? "Preparando cópia isolada…" : "Entrar na arena"}
         </button>
 
-        <details className="mt-10 rounded-2xl border border-[#3a2a1c] bg-[#1a120e]/85 p-5">
-          <summary className="cursor-pointer text-sm font-semibold text-[#d4a054]">
-            Treino tático avançado (opcional)
-          </summary>
-          <div className="mt-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-semibold text-[#d4a054]">
-                  Cenários de treino tático
-                </h2>
-                <p className="mt-1 text-xs text-[#b9a48a]">
-                  Usa seus heróis selecionados (ou 2 heróis piloto se nenhum estiver marcado). Não altera saves da campanha.
-                </p>
-              </div>
-              <label className="flex items-center gap-2 text-xs text-[#b9a48a]">
-                IA:
-                <select
-                  value={labDifficulty}
-                  onChange={(event) => setLabDifficulty(event.target.value as AiDifficulty)}
-                  className="rounded-lg border border-[#3a2a1c] bg-[#221812] px-2 py-1 text-xs text-[#f3e6d0]"
-                >
-                  {DIFFICULTIES.map((diff) => (
-                    <option key={diff.id} value={diff.id}>
-                      {diff.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <label className="mt-3 flex items-start gap-2 rounded-lg border border-amber-800/50 p-2 text-xs text-amber-200">
-              <input type="checkbox" checked={fallImpactEnabled}
-                onChange={(event) => setFallImpactEnabled(event.target.checked)}
-                className="mt-0.5 accent-amber-600" />
-              <span>Impacto de criaturas em queda (regra opcional DVinte; inclui fogo amigo e Reflexos). Somente no treino tático.</span>
-            </label>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {TACTICAL_SCENARIOS.map((scenario) => (
-                <button
-                  key={scenario.id}
-                  type="button"
-                  disabled={loadingSandbox}
-                  onClick={() => void startTactical(scenario.id)}
-                  className="rounded-xl border border-[#3a2a1c] bg-[#221812] p-3 text-left transition hover:border-[#d4a054] disabled:opacity-50"
-                >
-                  <p className="text-sm font-semibold text-[#f3e6d0]">{scenario.title}</p>
-                  <p className="mt-1 text-xs text-[#b9a48a]">{scenario.subtitle}</p>
-                </button>
-              ))}
-            </div>
-          </div>
-        </details>
+        <section className="mt-6 rounded-2xl border border-[#3a2a1c] bg-[#1a120e]/85 p-4 sm:p-5">
+          <h2 className="text-base font-semibold text-[#d4a054]">Treino Tático</h2>
+          <p className="mt-1 text-sm text-[#b9a48a]">
+            Pratique estratégias em cenários especiais, sem alterar suas fichas ou o progresso da campanha.
+          </p>
+          <button
+            type="button"
+            disabled={loadingSandbox}
+            onClick={() => {
+              setError(null);
+              setFallImpactEnabled(false);
+              setTrainingDemoAccepted(false);
+              setTrainingSetupOpen(true);
+            }}
+            className="mt-3 rounded-full border border-[#d4a054]/60 px-5 py-2 font-semibold text-[#f0c36a] transition hover:bg-[#3a2a1c] disabled:opacity-50"
+          >
+            Abrir Treino Tático
+          </button>
+        </section>
       </main>
     );
   }
@@ -881,7 +933,7 @@ export function LocalArena() {
         shell={{
           exitLabel: "Voltar à seleção",
           onExit: returnToSelection,
-          badge: runIsSandbox ? "Arena Sandbox" : undefined,
+          badge: tacticalMode ? "Treino Tático" : runIsSandbox ? "Arena Sandbox" : undefined,
         }}
         topBanner={
           placementWarnings.length > 0 ? (
@@ -903,14 +955,14 @@ export function LocalArena() {
         canControl={() => true}
         busy={busy}
         onAction={handleAction}
-        reward={reward}
-        sandbox={runIsSandbox}
+        reward={tacticalMode && combat.status === "party_won" ? { stage, xpEach: 0, items: {} } : reward}
+        sandbox={runIsSandbox || tacticalMode}
         canEditBuild={() => true}
-        onSandboxEquipment={runIsSandbox ? handleLocalSandboxEquipment : undefined}
+        onSandboxEquipment={runIsSandbox || tacticalMode ? handleLocalSandboxEquipment : undefined}
         onBuildChange={(next) =>
           setBuilds((current) => current.map((build) => (build.id === next.id ? next : build)))
         }
-        onNextStage={stage < MAX_STAGE ? nextStage : undefined}
+        onNextStage={!tacticalMode && stage < MAX_STAGE ? nextStage : undefined}
         onPresentingChange={setPresenting}
         accessibleTargets
       />

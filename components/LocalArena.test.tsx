@@ -3,6 +3,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { generateCharacter } from "@/lib/game/generate-character";
 import { currentActor } from "@/lib/rules/combat/engine";
+import { chooseMonsterAction } from "@/lib/ai/tactics";
+import type { EquipmentCommand } from "@/lib/client/equipment";
 import type { CombatState, CharacterBuild, CombatAction, StageReward } from "@/lib/rules/types";
 import { EncounterEndOverlay } from "./arena/EncounterEndOverlay";
 import { LocalArena } from "./LocalArena";
@@ -39,6 +41,10 @@ let last: CombatState;
 let lastBuilds: CharacterBuild[];
 let lastSandbox: boolean | undefined;
 let lastAccessibleTargets: boolean | undefined;
+let lastAction: (action: CombatAction) => void;
+let lastEquipment: ((buildId: string, command: EquipmentCommand) => Promise<CharacterBuild>) | undefined;
+let lastReward: StageReward | null | undefined;
+let lastNextStage: (() => void) | undefined;
 vi.mock("./ArenaClient", () => ({
   ArenaClient: ({
     combat,
@@ -46,6 +52,8 @@ vi.mock("./ArenaClient", () => ({
     sandbox,
     accessibleTargets,
     reward,
+    onSandboxEquipment,
+    onNextStage,
     onAction,
     onReturn,
     onRematch,
@@ -56,12 +64,18 @@ vi.mock("./ArenaClient", () => ({
     sandbox?: boolean;
     accessibleTargets?: boolean;
     reward?: StageReward | null;
+    onSandboxEquipment?: (buildId: string, command: EquipmentCommand) => Promise<CharacterBuild>;
+    onNextStage?: () => void;
     onAction: (action: CombatAction) => void;
     onReturn: () => void;
     onRematch: () => void;
     shell: { onExit: () => void };
   }) => {
     last = combat;
+    lastAction = onAction;
+    lastEquipment = onSandboxEquipment;
+    lastReward = reward;
+    lastNextStage = onNextStage;
     lastBuilds = builds;
     lastSandbox = sandbox;
     lastAccessibleTargets = accessibleTargets;
@@ -111,6 +125,12 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
+function openTraining(useDemo = true) {
+  expect(screen.queryByRole("button", { name: /Arena Vertical/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Abrir Treino Tático" }));
+  expect(screen.getByRole("heading", { name: "Treino Tático", level: 1 })).toBeTruthy();
+  if (useDemo) fireEvent.click(screen.getByLabelText(/Usar grupo de demonstração/));
+}
 function lose() {
  for(let i=0;i<200 && last.status==="active";i++){
    if(last.pendingAoo || currentActor(last).team==="party") fireEvent.click(screen.getByRole("button",{name:"Passar"}));
@@ -122,7 +142,7 @@ function lose() {
 
 test("vertical scenario defeat, rematch with full HP and fresh state, then lobby return clears cached component", async ()=>{
  render(<LocalArena/>);
- fireEvent.click(screen.getByText("Treino tático avançado (opcional)"));
+ openTraining();
  await act(async () => {
    fireEvent.click(screen.getByRole("button",{name:/Arena Vertical/}));
  });
@@ -146,7 +166,7 @@ test("vertical scenario defeat, rematch with full HP and fresh state, then lobby
  // Simulate cached local page surviving navigation: it must already be clean.
  expect(screen.getByRole("heading",{name:"Arena local"})).toBeTruthy();
  expect(screen.queryByText("O grupo caiu")).toBeNull();
- fireEvent.click(screen.getByText("Treino tático avançado (opcional)"));
+ openTraining();
  await act(async () => {
    fireEvent.click(screen.getByRole("button",{name:/Matilha de Lobos/}));
  });
@@ -156,13 +176,13 @@ test("vertical scenario defeat, rematch with full HP and fresh state, then lobby
 });
 test("leaving interrupted local match returns to selection and starts a different tactical scenario", async ()=>{
  render(<LocalArena/>);
- fireEvent.click(screen.getByText("Treino tático avançado (opcional)"));
+ openTraining();
  await act(async () => {
    fireEvent.click(screen.getByRole("button",{name:/Arena Vertical/}));
  });
  fireEvent.click(screen.getByRole("button",{name:"Voltar à seleção"}));
  expect(screen.getByRole("heading",{name:"Arena local"})).toBeTruthy();
- fireEvent.click(screen.getByText("Treino tático avançado (opcional)"));
+ openTraining();
  await act(async () => {
    fireEvent.click(screen.getByRole("button",{name:/Mímico de Caixote/}));
  });
@@ -354,7 +374,7 @@ test("Fatia B: Arena Local Sandbox e Treino Tático com Summit + Dino Sauro (sbx
 
  // Voltar à seleção e iniciar Treino Tático com Summit + Dino Sauro
  fireEvent.click(screen.getByRole("button", { name: "Voltar à seleção" }));
- fireEvent.click(screen.getByText("Treino tático avançado (opcional)"));
+ openTraining(false);
  fireEvent.click(screen.getByRole("button", { name: /Arena Vertical/ }));
 
  await waitFor(() => {
@@ -365,4 +385,55 @@ test("Fatia B: Arena Local Sandbox e Treino Tático com Summit + Dino Sauro (sbx
 
  expect(fetchSpy).not.toHaveBeenCalled();
  vi.unstubAllGlobals();
+});
+
+
+test("Treino Tático permanece no painel próprio, pede confirmação do grupo demo e reseta regra opcional ao voltar", async () => {
+  render(<LocalArena />);
+  openTraining(false);
+  const scenario = screen.getByRole("button", { name: /Arena Vertical/ }) as HTMLButtonElement;
+  expect(scenario.disabled).toBe(true);
+  const impact = screen.getByLabelText(/Impacto de criaturas em queda/) as HTMLInputElement;
+  expect(impact.checked).toBe(false);
+  fireEvent.click(impact);
+  fireEvent.click(screen.getByRole("button", { name: /Voltar à Arena Local/ }));
+  expect(screen.queryByRole("button", { name: /Arena Vertical/ })).toBeNull();
+  openTraining();
+  expect((screen.getByLabelText(/Impacto de criaturas em queda/) as HTMLInputElement).checked).toBe(false);
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Arena Vertical/ })); });
+  expect(lastSandbox).toBe(true);
+  expect(last.fallImpactEnabled).toBeUndefined();
+});
+
+
+test("Treino Tático com personagem avulso é isolado: vitória sem XP/saque ou próxima fase, equipamento editado somente na cópia", async () => {
+  const fetchSpy = vi.fn();
+  vi.stubGlobal("fetch", fetchSpy);
+  const hero = {
+    ...generateCharacter({ raceId: "human", classId: "fighter", level: 20, seed: 12, weaponId: "longsword" }),
+    id: "pc_tactical_isolated", name: "Herói de treino", bag: ["dagger"],
+  };
+  const before = structuredClone(hero);
+  roster.push(hero);
+  render(<LocalArena />);
+  fireEvent.click(screen.getByLabelText(/Herói de treino/));
+  openTraining(false);
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Matilha de Lobos/ })); });
+  expect(lastSandbox).toBe(true);
+  expect(lastNextStage).toBeUndefined();
+  for (let i = 0; i < 250 && last.status === "active"; i++) {
+    if (last.pendingAoo) act(() => lastAction({ type: "decline-aoo", actorId: last.pendingAoo!.reactorId }));
+    else if (currentActor(last).team === "party") act(() => lastAction(chooseMonsterAction(last)));
+    else act(() => vi.advanceTimersByTime(700));
+  }
+  expect(last.status).toBe("party_won");
+  expect(lastReward).toEqual({ stage: 1, xpEach: 0, items: {} });
+  expect(screen.queryByText("Calculando o saque...")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Próxima etapa" })).toBeNull();
+  await act(async () => { await lastEquipment!(hero.id, { action: "equip", itemId: "dagger", slot: "weapon" }); });
+  expect(lastBuilds[0].weaponId).toBe("dagger");
+  expect(roster[0]).toEqual(before);
+  expect(fetchSpy).not.toHaveBeenCalled();
+  expect(refreshCharacters).not.toHaveBeenCalled();
+  vi.unstubAllGlobals();
 });
