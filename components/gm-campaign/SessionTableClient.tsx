@@ -20,6 +20,7 @@ import { usePhone } from "@/components/arena/usePhone";
 import { useTacticalControls } from "@/components/arena/useTacticalControls";
 import { FlightControls, StackedColumnPicker } from "@/components/arena/FlightControls";
 import { CharacterSheet } from "@/components/sheet/CharacterSheet";
+import type { AnyspellPreparePayload } from "@/components/sheet/AnyspellDomainSlotCard";
 import {
   disposeSceneAudio,
   panForBoardOrigin,
@@ -1137,6 +1138,48 @@ function SessionTableLive({
     [sendCommand],
   );
 
+  const snapshotMembers = snapshot.members;
+  const memberVitalsByHeroId = useMemo(() => {
+    const map = new Map<string, (typeof snapshotMembers)[number]["vitals"]>();
+    for (const member of snapshotMembers) {
+      if (member.heroId && member.vitals) {
+        map.set(member.heroId, member.vitals);
+      }
+    }
+    return map;
+  }, [snapshotMembers]);
+
+  const handlePrepareAnyspellSession = useCallback(
+    async (heroId: string, payload: AnyspellPreparePayload): Promise<boolean> => {
+      const receipt = await sendCommand({
+        type: "anyspell_prepare",
+        heroId,
+        domainSlotCircle: payload.domainSlotCircle,
+        spellId: payload.spellId,
+        entryId: payload.entryId,
+        progressionId: payload.progressionId,
+        ...(payload.arcaneListId ? { arcaneListId: payload.arcaneListId } : {}),
+        sourceKind: payload.sourceKind,
+        ...(payload.sourceInstanceId ? { sourceInstanceId: payload.sourceInstanceId } : {}),
+        ...(payload.gmAuditNote ? { gmAuditNote: payload.gmAuditNote } : {}),
+      });
+      return Boolean(receipt);
+    },
+    [sendCommand],
+  );
+
+  const handleCastManualAnyspellSession = useCallback(
+    async (heroId: string, entryId: string): Promise<boolean> => {
+      const receipt = await sendCommand({
+        type: "anyspell_cast_manual",
+        heroId,
+        entryId,
+      });
+      return Boolean(receipt);
+    },
+    [sendCommand],
+  );
+
   const waitingHint = paused
     ? "Combate pausado pelo mestre"
     : currentActorHidden
@@ -1621,6 +1664,7 @@ function SessionTableLive({
       actor={ownCombatTurn ? activeActor : null}
       mode={tactical.effectiveMode}
       spellId={tactical.effectiveSpellId}
+      spellEntryId={tactical.effectiveSpellEntryId}
       legal={legalActions}
       hint={tactical.turnHint}
       result={
@@ -1657,6 +1701,13 @@ function SessionTableLive({
       onDamageMode={tactical.setDamageMode}
       onDefensiveCast={tactical.setDefensiveCast}
       onSpell={tactical.handleSpellSelect}
+      onCastManualAnyspell={
+        activeActor
+          ? (entryId) => {
+              void handleCastManualAnyspellSession(activeActor.id, entryId);
+            }
+          : undefined
+      }
       onAction={sendCombatAction}
       onPreviewFacing={tactical.setPreviewFacing}
       movePreview={tactical.movePreview}
@@ -1887,6 +1938,9 @@ function SessionTableLive({
                 : isTheaterMode
                   ? `Espaço livre · ${snapshot.scene.title}`
                   : `Cena 3D · ${snapshot.scene.title}`}
+              {!snapshot.encounter &&
+                (snapshot.scene.explorationClock?.elapsedMinutes ?? 0) > 0 &&
+                ` · Relógio ${snapshot.scene.explorationClock!.elapsedMinutes} min`}
             </p>
           </div>
         </div>
@@ -4304,6 +4358,32 @@ function SessionTableLive({
                         }
                       : null
                   }
+                  liveAnyspellPreparations={
+                    encounter
+                      ? Object.fromEntries(
+                          (mySheetCombatant.preparedEntries ?? [])
+                            .filter((e) => Boolean(e.viaAnyspell))
+                            .map((e) => [e.entryId, e.viaAnyspell!]),
+                        )
+                      : memberVitalsByHeroId.get(mySheetBuild.id)?.anyspellPreparations
+                  }
+                  spentPreparedEntryIds={
+                    encounter
+                      ? (mySheetCombatant.preparedEntries ?? [])
+                          .filter((e) => e.spent)
+                          .map((e) => e.entryId)
+                      : memberVitalsByHeroId.get(mySheetBuild.id)?.spentPreparedEntryIds
+                  }
+                  anyspellSurface="campaign-session"
+                  explorationClockMinutes={snapshot.scene.explorationClock?.elapsedMinutes ?? 0}
+                  onPrepareAnyspell={
+                    !encounter
+                      ? (payload) => handlePrepareAnyspellSession(mySheetBuild.id, payload)
+                      : undefined
+                  }
+                  onCastManualAnyspell={(entryId) =>
+                    handleCastManualAnyspellSession(mySheetBuild.id, entryId)
+                  }
                   campaignArtifacts={snapshot.ownedArtifacts}
                   campaignRevelations={snapshot.artifactRevelations}
                   {...playerSheetCallbacks}
@@ -4409,6 +4489,32 @@ function SessionTableLive({
                             spells: liveCombatant.spells,
                           }
                         : null
+                    }
+                    liveAnyspellPreparations={
+                      liveCombatant
+                        ? Object.fromEntries(
+                            (liveCombatant.preparedEntries ?? [])
+                              .filter((e) => Boolean(e.viaAnyspell))
+                              .map((e) => [e.entryId, e.viaAnyspell!]),
+                          )
+                        : memberVitalsByHeroId.get(heroBuild.id)?.anyspellPreparations
+                    }
+                    spentPreparedEntryIds={
+                      liveCombatant
+                        ? (liveCombatant.preparedEntries ?? [])
+                            .filter((e) => e.spent)
+                            .map((e) => e.entryId)
+                        : memberVitalsByHeroId.get(heroBuild.id)?.spentPreparedEntryIds
+                    }
+                    anyspellSurface="campaign-session"
+                    explorationClockMinutes={snapshot.scene.explorationClock?.elapsedMinutes ?? 0}
+                    onPrepareAnyspell={
+                      !encounter
+                        ? (payload) => handlePrepareAnyspellSession(heroBuild.id, payload)
+                        : undefined
+                    }
+                    onCastManualAnyspell={(entryId) =>
+                      handleCastManualAnyspellSession(heroBuild.id, entryId)
                     }
                     {...gmInspectedSheetCallbacks}
                   />

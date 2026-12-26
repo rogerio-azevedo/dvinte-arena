@@ -46,7 +46,13 @@ import {
   effectiveDomains,
   maxSelectableDomains,
 } from "@/lib/game/multiclass";
-import type { CharacterBuild } from "@/lib/rules/types";
+import { anyspellDomainEntryId, isAnyspellSpellId } from "@/lib/rules/anyspell";
+import type { AnyspellPreparationMeta, CharacterBuild } from "@/lib/rules/types";
+import {
+  AnyspellDomainSlotCard,
+  type AnyspellPreparePayload,
+  type AnyspellUiSurface,
+} from "./AnyspellDomainSlotCard";
 
 export function SpellsPanel({
   spells,
@@ -55,7 +61,15 @@ export function SpellsPanel({
   build,
   editable = false,
   gmRitualEditable = false,
+  inCombat = false,
   openDomainsSignal = 0,
+  liveAnyspellPreparations,
+  spentPreparedEntryIds,
+  anyspellSurface = "sheet",
+  explorationClockMinutes,
+  onPrepareAnyspell,
+  onClearAnyspell,
+  onCastManualAnyspell,
   onChanged,
   performGrimoire = runCharacterGrimoireCommand,
   performClass = runCharacterClassCommand,
@@ -66,7 +80,15 @@ export function SpellsPanel({
   build?: CharacterBuild;
   editable?: boolean;
   gmRitualEditable?: boolean;
+  inCombat?: boolean;
   openDomainsSignal?: number;
+  liveAnyspellPreparations?: Readonly<Record<string, AnyspellPreparationMeta>>;
+  spentPreparedEntryIds?: readonly string[];
+  anyspellSurface?: AnyspellUiSurface;
+  explorationClockMinutes?: number;
+  onPrepareAnyspell?: (payload: AnyspellPreparePayload) => Promise<boolean>;
+  onClearAnyspell?: (entryId: string, domainSlotCircle: 3 | 6) => Promise<boolean>;
+  onCastManualAnyspell?: (entryId: string, prep: AnyspellPreparationMeta) => Promise<boolean>;
   onChanged?: (next: CharacterBuild) => void;
   performGrimoire?: (id: string, command: GrimoireCommandInput) => Promise<CharacterBuild>;
   performClass?: (id: string, command: ClassLevelCommandInput) => Promise<CharacterBuild>;
@@ -271,6 +293,11 @@ export function SpellsPanel({
   const spellbookIds = grimoire?.spellbook ?? [];
   const preparedMap = grimoire?.preparedSpells ?? {};
   const domainPreparedMap = grimoire?.domainPreparedSpells ?? {};
+  const mergedAnyspellPreps: Readonly<Record<string, AnyspellPreparationMeta>> = {
+    ...(grimoire?.anyspellPreparations ?? {}),
+    ...(liveAnyspellPreparations ?? {}),
+  };
+  const spentEntrySet = new Set(spentPreparedEntryIds ?? []);
 
   if (!isCaster && spells.length === 0) {
     return <p className="text-sm text-[#b9a48a]">Este herói não conjura magias.</p>;
@@ -769,8 +796,84 @@ export function SpellsPanel({
             {Object.entries(domainPreparedMap).map(([circleKey, id]) => {
               const parts = circleKey.split(":");
               const circleNum = Number(parts[parts.length - 1]);
+              const slotProgressionId =
+                parts.length > 1 ? parts[0]! : (primaryProgression?.listId ?? "cleric");
               const snap = snapshots[id];
               const label = snap?.namePt ?? id;
+
+              if (build && isAnyspellSpellId(id) && (circleNum === 3 || circleNum === 6)) {
+                const slotEntryId = anyspellDomainEntryId(slotProgressionId, id);
+                const prep = mergedAnyspellPreps[slotEntryId];
+                const isSpent = spentEntrySet.has(slotEntryId);
+                const defaultPrepareHandler = editable
+                  ? async (payload: AnyspellPreparePayload) =>
+                      runGrimoire(
+                        {
+                          action: "prepare-anyspell",
+                          domainSlotCircle: payload.domainSlotCircle,
+                          spellId: payload.spellId,
+                          entryId: payload.entryId,
+                          progressionId: payload.progressionId,
+                          ...(payload.arcaneListId ? { arcaneListId: payload.arcaneListId } : {}),
+                          sourceKind: payload.sourceKind,
+                          ...(payload.sourceInstanceId
+                            ? { sourceInstanceId: payload.sourceInstanceId }
+                            : {}),
+                          ...(payload.gmAuditNote ? { gmAuditNote: payload.gmAuditNote } : {}),
+                        },
+                        `Preparo arcano via ${label} concluído (15 min)`,
+                      )
+                  : undefined;
+                const defaultClearHandler =
+                  editable && anyspellSurface !== "campaign-session"
+                    ? async (entryIdToClear: string, domainSlotCircle: 3 | 6) =>
+                        runGrimoire(
+                          {
+                            action: "clear-anyspell",
+                            domainSlotCircle,
+                            entryId: entryIdToClear,
+                            progressionId: slotProgressionId,
+                          },
+                          `Preparo pré-combate de ${label} limpo`,
+                        )
+                    : undefined;
+
+                return (
+                  <AnyspellDomainSlotCard
+                    key={`dom-${circleKey}-${id}`}
+                    build={build}
+                    anyspellSpellId={id}
+                    progressionId={slotProgressionId}
+                    wisdomMod={spellAbilityMod}
+                    casterLevel={casterLevel}
+                    preparation={prep}
+                    spent={isSpent}
+                    editable={editable}
+                    inCombat={inCombat}
+                    allowGmGrantedSource={gmRitualEditable}
+                    allowClearPrecombat={
+                      Boolean(onClearAnyspell) || (editable && anyspellSurface !== "campaign-session")
+                    }
+                    surface={anyspellSurface}
+                    explorationClockMinutes={explorationClockMinutes}
+                    busy={busy}
+                    onOpenCompendium={(targetId) => openEntry(targetId, { kind: "spell", character })}
+                    onUnprepare={
+                      editable
+                        ? () =>
+                            void runGrimoire(
+                              { action: "unprepare", spellId: id, slotCircle: circleNum, domainSlot: true },
+                              `${label} despreparada`,
+                            )
+                        : undefined
+                    }
+                    onPrepare={onPrepareAnyspell ?? defaultPrepareHandler}
+                    onClear={onClearAnyspell ?? defaultClearHandler}
+                    onCastManual={onCastManualAnyspell}
+                  />
+                );
+              }
+
               return (
                 <li
                   key={`dom-${circleKey}-${id}`}

@@ -196,6 +196,7 @@ export function ArenaClient({
   );
   const [mode, setMode] = useState<ActionMode>("move");
   const [spellId, setSpellId] = useState<string | null>(null);
+  const [spellEntryId, setSpellEntryId] = useState<string | null>(null);
   const [attackChoice, setAttackChoice] = useState<AttackChoice>("normal");
   const [damageMode, setDamageMode] = useState<"lethal" | "nonlethal">("lethal");
   const [defensiveCast, setDefensiveCast] = useState(false);
@@ -256,6 +257,14 @@ export function ArenaClient({
             : mode;
   const effectiveSpellId =
     spellId && actorReadySpells.some((entry) => entry.id === spellId) ? spellId : null;
+  const effectiveSpellEntryId =
+    effectiveSpellId &&
+    spellEntryId &&
+    actorReadySpells.some(
+      (entry) => entry.id === effectiveSpellId && entry.preparedEntryId === spellEntryId,
+    )
+      ? spellEntryId
+      : null;
   const activeAttackChoice = attackChoiceAvailable(legal, attackChoice) ? attackChoice : "normal";
   const activeDamageMode: "lethal" | "nonlethal" =
     damageMode === "nonlethal" && legal.some((action) => action.damageMode === "nonlethal")
@@ -787,12 +796,32 @@ export function ArenaClient({
       return;
     }
     if (effectiveMode === "cast" && effectiveSpellId) {
-      const defensive = legal.find(
-        (a) => a.type === "cast" && a.spellId === effectiveSpellId && a.targetId === id && a.defensive,
-      );
-      const plain = legal.find(
-        (a) => a.type === "cast" && a.spellId === effectiveSpellId && a.targetId === id && !a.defensive,
-      );
+      const matchesSlot = (a: CombatAction) =>
+        effectiveSpellEntryId ? a.preparedEntryId === effectiveSpellEntryId : !a.preparedEntryId;
+      const defensive =
+        legal.find(
+          (a) =>
+            a.type === "cast" &&
+            a.spellId === effectiveSpellId &&
+            a.targetId === id &&
+            a.defensive &&
+            matchesSlot(a),
+        ) ??
+        legal.find(
+          (a) => a.type === "cast" && a.spellId === effectiveSpellId && a.targetId === id && a.defensive,
+        );
+      const plain =
+        legal.find(
+          (a) =>
+            a.type === "cast" &&
+            a.spellId === effectiveSpellId &&
+            a.targetId === id &&
+            !a.defensive &&
+            matchesSlot(a),
+        ) ??
+        legal.find(
+          (a) => a.type === "cast" && a.spellId === effectiveSpellId && a.targetId === id && !a.defensive,
+        );
       const cast = activeDefensiveCast ? (defensive ?? plain) : plain;
       if (cast) onAction(cast);
       return;
@@ -1041,6 +1070,7 @@ export function ArenaClient({
       actor={ownTurn ? actor : null}
       mode={effectiveMode}
       spellId={effectiveSpellId}
+      spellEntryId={effectiveSpellEntryId}
       legal={legal}
       hint={turnHint}
       result={phone && view.batch && view.visibleStages.length > 0 ? <DiceResultLine stages={view.visibleStages} /> : null}
@@ -1068,14 +1098,35 @@ export function ArenaClient({
       onAttackChoice={setAttackChoice}
       onDamageMode={setDamageMode}
       onDefensiveCast={setDefensiveCast}
-      onSpell={(id) => {
+      onSpell={(id, preparedEntryId) => {
         setSpellId(id);
-        const selfDef = legal.find(
-          (a) => a.type === "cast" && a.spellId === id && a.targetId === actor?.id && a.defensive,
-        );
-        const self = legal.find(
-          (a) => a.type === "cast" && a.spellId === id && a.targetId === actor?.id && !a.defensive,
-        );
+        setSpellEntryId(preparedEntryId ?? null);
+        const matchesSlot = (a: CombatAction) =>
+          preparedEntryId ? a.preparedEntryId === preparedEntryId : !a.preparedEntryId;
+        const selfDef =
+          legal.find(
+            (a) =>
+              a.type === "cast" &&
+              a.spellId === id &&
+              a.targetId === actor?.id &&
+              a.defensive &&
+              matchesSlot(a),
+          ) ??
+          legal.find(
+            (a) => a.type === "cast" && a.spellId === id && a.targetId === actor?.id && a.defensive,
+          );
+        const self =
+          legal.find(
+            (a) =>
+              a.type === "cast" &&
+              a.spellId === id &&
+              a.targetId === actor?.id &&
+              !a.defensive &&
+              matchesSlot(a),
+          ) ??
+          legal.find(
+            (a) => a.type === "cast" && a.spellId === id && a.targetId === actor?.id && !a.defensive,
+          );
         const chosen = activeDefensiveCast ? (selfDef ?? self) : self;
         if (chosen && getSpell(id).target === "self") onAction(chosen);
       }}
@@ -1400,6 +1451,21 @@ export function ArenaClient({
                           ? { hp: sheetToken.hp, maxHp: sheetToken.maxHp, spells: sheetToken.spells }
                           : null
                       }
+                      spentPreparedEntryIds={
+                        sheetToken?.preparedEntries
+                          ?.filter((e) => e.spent)
+                          .map((e) => e.entryId)
+                      }
+                      liveAnyspellPreparations={
+                        sheetToken?.preparedEntries?.length
+                          ? Object.fromEntries(
+                              sheetToken.preparedEntries
+                                .filter((e) => Boolean(e.viaAnyspell))
+                                .map((e) => [e.entryId, e.viaAnyspell!]),
+                            )
+                          : undefined
+                      }
+                      anyspellSurface={sandbox ? "arena-sandbox" : "sheet"}
                       party={builds
                         .filter((build) => {
                           if (combat.status !== "active") return true;

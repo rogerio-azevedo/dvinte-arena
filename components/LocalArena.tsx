@@ -5,6 +5,14 @@ import { useRouter } from "next/navigation";
 import { ArenaClient } from "./ArenaClient";
 import { CharacterAvatar } from "./CharacterAvatar";
 import {
+  AnyspellDomainSlotCard,
+  type AnyspellPreparePayload,
+} from "./sheet/AnyspellDomainSlotCard";
+import { summarizeBuild } from "@/lib/game/build-character";
+import { abilityModifier } from "@/lib/rules/character";
+import { anyspellDomainEntryId, isAnyspellSpellId } from "@/lib/rules/anyspell";
+import { effectiveCasterProgressions } from "@/lib/game/multiclass";
+import {
   fetchPlayableCampaignHeroes,
   requestLocalSandboxSnapshots,
 } from "@/lib/client/arena-sandbox";
@@ -83,6 +91,12 @@ export function LocalArena() {
   const [damageHistory, setDamageHistory] = useState<DamageTally>({});
   const [error, setError] = useState<string | null>(null);
   const [loadingSandbox, setLoadingSandbox] = useState(false);
+  const [precombatOverrides, setPrecombatOverrides] = useState<Record<string, CharacterBuild>>({});
+  const [sandboxPreloaded, setSandboxPreloaded] = useState<{
+    key: string;
+    builds: CharacterBuild[];
+    companions: AnimalCompanionRecord[];
+  } | null>(null);
   const [presenting, setPresenting] = useState(false);
   const [labDifficulty, setLabDifficulty] = useState<AiDifficulty>("heroic");
   const [tacticalMode, setTacticalMode] = useState(false);
@@ -109,6 +123,85 @@ export function LocalArena() {
   const selectionIsSandbox =
     deriveLobbyProgressionPolicy(selectedRefs) === "sandbox";
   const selectionIsMixed = isMixedSandboxComposition(selectedRefs);
+  const selectionKey = selectedRefs.map(heroRefKey).join("|");
+  const activePreloadedSandbox =
+    sandboxPreloaded && sandboxPreloaded.key === selectionKey ? sandboxPreloaded : null;
+
+  const selectedAccountBuildsForPrep = selectedRefs
+    .filter(
+      (ref): ref is { kind: "account-character"; characterId: string } =>
+        ref.kind === "account-character",
+    )
+    .map((ref) => {
+      const base = roster.find((c) => c.id === ref.characterId);
+      if (!base) return null;
+      return precombatOverrides[base.id] ?? base;
+    })
+    .filter((b): b is CharacterBuild => Boolean(b));
+
+  const precombatAnyspellCandidates: CharacterBuild[] = (
+    selectionIsSandbox
+      ? (activePreloadedSandbox?.builds ?? [])
+      : selectedAccountBuildsForPrep
+  ).filter((b) =>
+    Object.values(b.grimoire?.domainPreparedSpells ?? {}).some((id) => isAnyspellSpellId(id)),
+  );
+
+  async function preloadSandboxForAnyspell() {
+    if (!selectionIsSandbox || selectedRefs.length === 0 || loadingSandbox) return;
+    setLoadingSandbox(true);
+    setError(null);
+    try {
+      const snapshot = await requestLocalSandboxSnapshots(selectedRefs);
+      setSandboxPreloaded({
+        key: selectionKey,
+        builds: snapshot.builds,
+        companions: snapshot.companions ?? [],
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Não foi possível carregar a cópia isolada para preparo pré-combate.",
+      );
+    } finally {
+      setLoadingSandbox(false);
+    }
+  }
+
+  async function runLocalPrecombatAnyspell(
+    targetBuild: CharacterBuild,
+    command:
+      | ({ action: "prepare-anyspell" } & AnyspellPreparePayload)
+      | { action: "clear-anyspell"; domainSlotCircle: 3 | 6; entryId: string; progressionId?: string },
+  ): Promise<boolean> {
+    const res = await fetch("/api/arena/local/anyspell-prepare", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ build: targetBuild, command }),
+    });
+    const body = (await res.json()) as { build?: CharacterBuild; error?: string };
+    if (!res.ok || !body.build) {
+      throw new Error(body.error ?? "Não foi possível preparar Anyspell pré-combate.");
+    }
+    const nextBuild = body.build;
+    if (selectionIsSandbox) {
+      setSandboxPreloaded((prev) =>
+        prev && prev.key === selectionKey
+          ? {
+              ...prev,
+              builds: prev.builds.map((b) => (b.id === targetBuild.id ? nextBuild : b)),
+            }
+          : prev,
+      );
+    } else {
+      setPrecombatOverrides((prev) => ({
+        ...prev,
+        [targetBuild.id]: nextBuild,
+      }));
+    }
+    return true;
+  }
 
   function isSelected(ref: PlayableHeroRef): boolean {
     const key = heroRefKey(ref);
@@ -141,6 +234,8 @@ export function LocalArena() {
     setScenarioId(null);
     setRunIsSandbox(false);
     setActiveSandboxRefs([]);
+    setPrecombatOverrides({});
+    setSandboxPreloaded(null);
     setBuilds([]);
     setCompanions([]);
     setPlacementWarnings([]);
@@ -181,6 +276,15 @@ export function LocalArena() {
   async function begin() {
     if (selectedRefs.length === 0 || loadingSandbox) return;
     if (selectionIsSandbox) {
+      if (activePreloadedSandbox) {
+        setActiveSandboxRefs(selectedRefs);
+        setRunIsSandbox(true);
+        setBuilds(activePreloadedSandbox.builds);
+        setCompanions(activePreloadedSandbox.companions);
+        setDamageHistory({});
+        start(1, activePreloadedSandbox.builds, activePreloadedSandbox.companions);
+        return;
+      }
       setLoadingSandbox(true);
       setError(null);
       try {
@@ -212,7 +316,9 @@ export function LocalArena() {
         )
         .map((ref) => ref.characterId),
     );
-    const party = roster.filter((c) => selectedAccountIds.has(c.id));
+    const party = roster
+      .filter((c) => selectedAccountIds.has(c.id))
+      .map((c) => precombatOverrides[c.id] ?? c);
     if (party.length === 0) return;
     const partyCompanions = accountCompanions.filter((c) =>
       selectedAccountIds.has(c.ownerEntityId),
@@ -236,24 +342,31 @@ export function LocalArena() {
     let nextSandbox = runIsSandbox;
     if (!party) {
       if (selectionIsSandbox) {
-        setLoadingSandbox(true);
-        setError(null);
-        try {
-          const snapshot = await requestLocalSandboxSnapshots(selectedRefs);
-          party = snapshot.builds;
-          partyCompanions = snapshot.companions ?? [];
+        if (activePreloadedSandbox) {
+          party = activePreloadedSandbox.builds;
+          partyCompanions = activePreloadedSandbox.companions;
           nextSandbox = true;
           setActiveSandboxRefs(selectedRefs);
-        } catch (err) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Não foi possível preparar a instância de treino.",
-          );
-          setLoadingSandbox(false);
-          return;
-        } finally {
-          setLoadingSandbox(false);
+        } else {
+          setLoadingSandbox(true);
+          setError(null);
+          try {
+            const snapshot = await requestLocalSandboxSnapshots(selectedRefs);
+            party = snapshot.builds;
+            partyCompanions = snapshot.companions ?? [];
+            nextSandbox = true;
+            setActiveSandboxRefs(selectedRefs);
+          } catch (err) {
+            setError(
+              err instanceof Error
+                ? err.message
+                : "Não foi possível preparar a instância de treino.",
+            );
+            setLoadingSandbox(false);
+            return;
+          } finally {
+            setLoadingSandbox(false);
+          }
         }
       } else {
         const selectedAccountIds = new Set(
@@ -264,7 +377,9 @@ export function LocalArena() {
             )
             .map((ref) => ref.characterId),
         );
-        const chosen = roster.filter((c) => selectedAccountIds.has(c.id));
+        const chosen = roster
+          .filter((c) => selectedAccountIds.has(c.id))
+          .map((c) => precombatOverrides[c.id] ?? c);
         if (chosen.length > 0) {
           party = chosen;
         } else if (targetScenarioId === "aerial-dragon") {
@@ -595,6 +710,98 @@ export function LocalArena() {
                 );
               })}
             </ul>
+          </section>
+        )}
+
+        {selectionIsSandbox && selectedRefs.length > 0 && !activePreloadedSandbox && (
+          <section className="mt-5 rounded-2xl border border-[#4a3522] bg-[#1a120e] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#f0c36a]">
+                  Preparo pré-combate (Anyspell · 15 min)
+                </h2>
+                <p className="mt-1 text-xs text-[#b9a48a]">
+                  Se o personagem de campanha tiver Anyspell ou Anyspell Maior preparada, carregue a cópia isolada para escolher a magia arcana antes do combate sem alterar a campanha.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={loadingSandbox}
+                onClick={() => void preloadSandboxForAnyspell()}
+                className="min-h-10 rounded-full border border-[#d4a054]/70 bg-[#2a1d12] px-3.5 py-1.5 text-xs font-medium text-[#f0c36a] hover:border-[#f0c36a] disabled:opacity-45"
+              >
+                {loadingSandbox ? "Carregando cópia..." : "Preparar Anyspell pré-combate"}
+              </button>
+            </div>
+          </section>
+        )}
+
+        {precombatAnyspellCandidates.length > 0 && (
+          <section
+            data-testid="local-arena-anyspell-precombat"
+            className="mt-5 grid gap-3 rounded-2xl border border-violet-500/40 bg-[#1a1320] p-4"
+          >
+            <div>
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-violet-200">
+                Preparo pré-combate — Anyspell / Anyspell Maior (15 min · isolado)
+              </h2>
+              <p className="mt-1 text-xs text-[#c8b6d4]">
+                Escolha a magia arcana a partir de pergaminho arcano ou grimório próprio antes de iniciar o combate. Não altera a ficha global nem consome itens.
+              </p>
+            </div>
+            {precombatAnyspellCandidates.map((heroBuild) => {
+              const summary = summarizeBuild(heroBuild);
+              const wisMod = abilityModifier(summary.scores.wis);
+              const progressions = effectiveCasterProgressions(heroBuild);
+              const clericProg =
+                progressions.find((p) => p.listId === "cleric") ?? progressions[0];
+              const domainEntries = Object.entries(heroBuild.grimoire?.domainPreparedSpells ?? {}).filter(
+                ([, spellId]) => isAnyspellSpellId(spellId),
+              );
+              return (
+                <div key={heroBuild.id} className="grid gap-1.5">
+                  <p className="text-xs font-semibold text-[#f0c36a]">{heroBuild.name}</p>
+                  <ul className="grid gap-2">
+                    {domainEntries.map(([circleKey, spellId]) => {
+                      if (!isAnyspellSpellId(spellId)) return null;
+                      const parts = circleKey.split(":");
+                      const progId = parts.length > 1 ? parts[0]! : (clericProg?.listId ?? "cleric");
+                      const entryId = anyspellDomainEntryId(progId, spellId);
+                      return (
+                        <AnyspellDomainSlotCard
+                          key={`${heroBuild.id}-${circleKey}-${spellId}`}
+                          build={heroBuild}
+                          anyspellSpellId={spellId}
+                          progressionId={progId}
+                          wisdomMod={wisMod}
+                          casterLevel={clericProg?.casterLevel ?? heroBuild.level}
+                          preparation={heroBuild.grimoire?.anyspellPreparations?.[entryId]}
+                          editable={false}
+                          inCombat={false}
+                          allowGmGrantedSource={false}
+                          allowClearPrecombat
+                          surface="arena-sandbox"
+                          onPrepare={(payload) =>
+                            runLocalPrecombatAnyspell(heroBuild, {
+                              action: "prepare-anyspell",
+                              ...payload,
+                            })
+                          }
+                          onClear={(eId, circle) =>
+                            runLocalPrecombatAnyspell(heroBuild, {
+                              action: "clear-anyspell",
+                              domainSlotCircle: circle,
+                              entryId: eId,
+                              progressionId: progId,
+                            })
+                          }
+                        />
+                      );
+                    })}
+                  </ul>
+                </div>
+              );
+            })}
           </section>
         )}
 

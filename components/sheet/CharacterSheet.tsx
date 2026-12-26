@@ -42,7 +42,8 @@ import { formatCp } from "@/lib/game/shop";
 import { defaultTokenForClass } from "@/lib/minis/kaykit";
 import { abilityModifier } from "@/lib/rules/character";
 import { SIZE_LABEL_PT, ageCategoryPt } from "@/lib/rules/physical";
-import type { Alignment, CharacterBuild, EquipSlot } from "@/lib/rules/types";
+import type { Alignment, AnyspellPreparationMeta, CharacterBuild, EquipSlot } from "@/lib/rules/types";
+import type { AnyspellPreparePayload, AnyspellUiSurface } from "./AnyspellDomainSlotCard";
 import { BagPanel } from "./BagPanel";
 import { ClassesPanel } from "./ClassesPanel";
 import { FeatsPanel } from "./FeatsPanel";
@@ -77,6 +78,13 @@ export function CharacterSheet({
   party,
   campaignArtifacts,
   campaignRevelations,
+  liveAnyspellPreparations,
+  spentPreparedEntryIds,
+  anyspellSurface,
+  explorationClockMinutes,
+  onPrepareAnyspell,
+  onClearAnyspell,
+  onCastManualAnyspell,
   onActivateArtifactPower,
   onSelectHero,
   onChanged,
@@ -107,6 +115,17 @@ export function CharacterSheet({
   campaignArtifacts?: PlayerOwnedArtifactView[];
   /** Revelações narrativas explicitamente divulgadas ao jogador pelo Mestre. */
   campaignRevelations?: PlayerArtifactRevelationView[];
+  /** Preparos ativos de Anyspell vindos do estado vivo da sessão (`gm_hero.vitals`). */
+  liveAnyspellPreparations?: Readonly<Record<string, AnyspellPreparationMeta>>;
+  /** Entradas preparadas já gastas no dia atual. */
+  spentPreparedEntryIds?: readonly string[];
+  /** Superfície atual para exibir a regra de tempo de 15 min adequada. */
+  anyspellSurface?: AnyspellUiSurface;
+  /** Minutos acumulados no relógio de exploração da sessão (quando em campanha). */
+  explorationClockMinutes?: number;
+  onPrepareAnyspell?: (payload: AnyspellPreparePayload) => Promise<boolean>;
+  onClearAnyspell?: (entryId: string, domainSlotCircle: 3 | 6) => Promise<boolean>;
+  onCastManualAnyspell?: (entryId: string, prep: AnyspellPreparationMeta) => Promise<boolean>;
   onActivateArtifactPower?: (
     artifact: PlayerOwnedArtifactView,
     power: PlayerOwnedArtifactPowerView,
@@ -627,6 +646,14 @@ export function CharacterSheet({
             build={build}
             editable={permanentEditable}
             gmRitualEditable={Boolean(gmRitualEditable && !sandboxMode)}
+            inCombat={Boolean(combat)}
+            liveAnyspellPreparations={liveAnyspellPreparations}
+            spentPreparedEntryIds={spentPreparedEntryIds}
+            anyspellSurface={anyspellSurface ?? (sandboxMode ? "arena-sandbox" : "sheet")}
+            explorationClockMinutes={explorationClockMinutes}
+            onPrepareAnyspell={onPrepareAnyspell}
+            onClearAnyspell={onClearAnyspell}
+            onCastManualAnyspell={onCastManualAnyspell}
             performGrimoire={performGrimoire}
             performClass={performClass}
             openDomainsSignal={domainEditRequest}
