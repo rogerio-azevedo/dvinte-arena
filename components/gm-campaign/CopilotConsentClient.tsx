@@ -4,9 +4,12 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
-import type {
-  GmCopilotScope,
-  GmCopilotScopeDescriptor,
+import {
+  isCampaignHeroShopScope,
+  isCampaignTableScope,
+  isCharacterGlobalScope,
+  type GmCopilotScope,
+  type GmCopilotScopeDescriptor,
 } from "@/lib/game/gm-copilot/scopes";
 import { gmFetch } from "./client-api";
 
@@ -33,6 +36,36 @@ interface ConsentContextResponse {
     existingScopes: GmCopilotScope[];
     existingExpiresAt: string | null;
   }>;
+  globalCharacters?: Array<{
+    id: string;
+    name: string;
+    level: number;
+    classSummary: string;
+    goldCp: number;
+    alreadyAuthorized: boolean;
+    existingScopes: GmCopilotScope[];
+    existingExpiresAt: string | null;
+  }>;
+  campaignHeroes?: Array<{
+    campaignId: string;
+    campaignTitle: string;
+    campaignStatus: string;
+    heroId: string;
+    heroName: string;
+    level: number;
+    classSummary: string;
+    goldCp: number;
+    accessMode: "owner" | "gm_authorized";
+    canGrantWrite: boolean;
+    maxCartGp: number | null;
+    alreadyAuthorized: boolean;
+    existingScopes: GmCopilotScope[];
+    existingExpiresAt: string | null;
+  }>;
+}
+
+function formatGp(cp: number): string {
+  return `${Math.floor(cp / 100).toLocaleString("pt-BR")} PO`;
 }
 
 function dedupeCopilotScopes(scopes: readonly GmCopilotScope[]): GmCopilotScope[] {
@@ -70,8 +103,10 @@ export function CopilotConsentClient() {
   );
   const [busy, setBusy] = useState<"approve" | "deny" | null>(null);
 
-  // Nenhuma campanha selecionada automaticamente — escolha explícita do Mestre.
+  // Nenhum alvo selecionado automaticamente — escolha explícita do usuário.
   const [selectedCampaignIds, setSelectedCampaignIds] = useState<string[]>([]);
+  const [selectedGlobalCharIds, setSelectedGlobalCharIds] = useState<string[]>([]);
+  const [selectedCampaignHeroKeys, setSelectedCampaignHeroKeys] = useState<string[]>([]);
   const [selectedScopes, setSelectedScopes] = useState<GmCopilotScope[]>([]);
   const [ttlDays, setTtlDays] = useState<number>(30);
 
@@ -88,7 +123,7 @@ export function CopilotConsentClient() {
         setContext(res);
         // Pré-marca apenas os escopos pedidos pelo cliente e os já consentidos anteriormente
         // (preservados em reautorizações incrementais). Escopos adicionais opcionais nascem
-        // estritamente DESMARCADOS para consentimento explícito do Mestre.
+        // estritamente DESMARCADOS para consentimento explícito.
         setSelectedScopes(
           dedupeCopilotScopes([
             ...res.requestedCopilotScopes,
@@ -96,6 +131,8 @@ export function CopilotConsentClient() {
           ]),
         );
         setSelectedCampaignIds([]);
+        setSelectedGlobalCharIds([]);
+        setSelectedCampaignHeroKeys([]);
         setError(null);
       })
       .catch((err) => {
@@ -122,6 +159,14 @@ export function CopilotConsentClient() {
         : prev.filter((s) => s !== scope),
     );
   }
+
+  const wantsCampaignTable = selectedScopes.some(isCampaignTableScope);
+  const wantsGlobalCharacters = selectedScopes.some(isCharacterGlobalScope);
+  const wantsCampaignHeroes = selectedScopes.some(isCampaignHeroShopScope);
+  const totalSelectedTargets =
+    selectedCampaignIds.length +
+    selectedGlobalCharIds.length +
+    selectedCampaignHeroKeys.length;
 
   async function handleDeny() {
     if (!signedOAuthQuery || busy) return;
@@ -151,19 +196,27 @@ export function CopilotConsentClient() {
 
   async function handleApprove() {
     if (!signedOAuthQuery || !context || busy) return;
-    if (selectedCampaignIds.length === 0) {
-      setError("Selecione ao menos uma campanha para conceder acesso ao assistente.");
-      return;
-    }
     if (selectedScopes.length === 0) {
       setError("Selecione ao menos uma permissão.");
       return;
     }
+    if (totalSelectedTargets === 0) {
+      setError(
+        "Selecione ao menos uma campanha, personagem global ou herói de campanha para autorizar.",
+      );
+      return;
+    }
+
+    const campaignHeroTargets = selectedCampaignHeroKeys
+      .map((key) => {
+        const [campaignId, heroId] = key.split("::");
+        return campaignId && heroId ? { campaignId, heroId } : null;
+      })
+      .filter((t): t is { campaignId: string; heroId: string } => t !== null);
 
     setBusy("approve");
     setError(null);
     try {
-      // 1. Persiste grants granulares por campanha (com CSRF + sessão web)
       const grantRes = await gmFetch<{
         ok: true;
         acceptedScopeString: string;
@@ -172,12 +225,13 @@ export function CopilotConsentClient() {
         json: {
           oauthQuery: signedOAuthQuery,
           campaignIds: selectedCampaignIds,
+          globalCharacterIds: selectedGlobalCharIds,
+          campaignHeroTargets,
           scopes: selectedScopes,
           ttlDays,
         },
       });
 
-      // 2. Finaliza o consentimento OAuth 2.1 no Better Auth
       const oauthRes = await authClient.oauth2.consent({
         accept: true,
         scope: grantRes.acceptedScopeString,
@@ -211,7 +265,7 @@ export function CopilotConsentClient() {
   if (loading) {
     return (
       <main className="mx-auto max-w-2xl px-4 py-12 text-sm text-[#b9a48a]">
-        Verificando cliente MCP e campanhas elegíveis...
+        Verificando cliente MCP e alvos elegíveis...
       </main>
     );
   }
@@ -237,6 +291,8 @@ export function CopilotConsentClient() {
   const isIncrementalReauth = Boolean(
     context?.hasExistingOAuthConsent || previouslyConsentedDescriptors.length > 0,
   );
+  const globalCharacters = context?.globalCharacters ?? [];
+  const campaignHeroes = context?.campaignHeroes ?? [];
 
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-8 sm:px-6 sm:py-12">
@@ -248,8 +304,9 @@ export function CopilotConsentClient() {
           Autorizar assistente de IA no DVinte
         </h1>
         <p className="text-sm text-[#b9a48a]">
-          Revise cuidadosamente o cliente, os escopos e escolha manualmente qual(is) campanha(s)
-          este assistente poderá acessar. Você pode revogar tudo instantaneamente em{" "}
+          Revise cuidadosamente o cliente, os escopos e escolha manualmente quais campanhas,
+          personagens globais próprios ou heróis de campanha este assistente poderá acessar.
+          Você pode revogar tudo instantaneamente em{" "}
           <Link href="/mesa/conexoes-ia" className="text-[#d4a054] underline">
             /mesa/conexoes-ia
           </Link>
@@ -288,8 +345,8 @@ export function CopilotConsentClient() {
               </p>
               <p className="mt-1 text-[#cbb89e]">
                 As permissões que você já havia concedido a este assistente permanecem preservadas
-                abaixo (você pode desmarcar qualquer uma). Apenas as campanhas selecionadas no
-                passo 2 terão suas permissões atualizadas; as demais continuam inalteradas.
+                abaixo (você pode desmarcar qualquer uma). Apenas os itens selecionados no passo 2
+                terão suas autorizações atualizadas; os demais permanecem inalterados.
               </p>
             </div>
           )}
@@ -430,17 +487,16 @@ export function CopilotConsentClient() {
             )}
 
             <p className="text-[11px] text-[#8f7c66]">
-              Não concedido: publicar mapas ou Atlas, revelar itens aos jogadores, excluir dados,
-              alterar permissões, criar convites, acessar seu e-mail pessoal ou agir em sessões ao
-              vivo.
+              Compras/equipamento via MCP sempre exigem sua aprovação verificável da cesta no
+              DVinte; nunca alteram XP, atributos base, grimório ou fichas de terceiros.
             </p>
           </section>
 
-          {/* Seleção explícita de campanhas */}
-          <section className="rounded-2xl border border-[#d4a054]/40 bg-[#1a130e] p-5 space-y-3">
+          {/* Passo 2 — Seleção explícita de alvos (nenhum pré-marcado) */}
+          <section className="rounded-2xl border border-[#d4a054]/40 bg-[#1a130e] p-5 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold uppercase tracking-wider text-[#f0c36a]">
-                2. Escolha as campanhas (nenhuma marcada por padrão)
+                2. Escolha os alvos autorizados (nenhum marcado por padrão)
               </h2>
               <label className="flex items-center gap-2 text-xs text-[#b9a48a]">
                 Validade:
@@ -456,62 +512,192 @@ export function CopilotConsentClient() {
               </label>
             </div>
 
-            {context.gmCampaigns.length === 0 ? (
-              <p className="text-xs text-amber-200">
-                Você ainda não possui nenhuma campanha em que seja Mestre ativo. Crie uma
-                campanha piloto em /mesa antes de autorizar o assistente.
-              </p>
-            ) : (
+            {wantsCampaignTable && (
               <div className="space-y-2">
-                {context.gmCampaigns.map((c) => {
-                  const checked = selectedCampaignIds.includes(c.id);
-                  return (
-                    <label
-                      key={c.id}
-                      className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm transition ${
-                        checked
-                          ? "border-[#c45c26] bg-[#261810]"
-                          : "border-[#3a2a1c] bg-[#140f0c]"
-                      }`}
-                    >
-                      <span className="flex items-start gap-3">
-                        <input
-                          type="checkbox"
-                          className="mt-1"
-                          checked={checked}
-                          onChange={(e) => {
-                            setSelectedCampaignIds((prev) =>
-                              e.target.checked
-                                ? [...prev, c.id]
-                                : prev.filter((id) => id !== c.id),
-                            );
-                          }}
-                        />
-                        <span className="space-y-0.5">
-                          <span className="block font-medium text-[#f3e6d0]">
-                            {c.title}
-                          </span>
-                          {c.alreadyAuthorized && c.existingScopes.length > 0 && (
-                            <span className="block font-mono text-[11px] text-[#b9a48a]">
-                              Escopos atuais ({c.existingScopes.length}):{" "}
-                              {c.existingScopes.join(", ")}
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#cbb89e]">
+                  Campanhas com Mestre (escopos campaign:* / session:*)
+                </h3>
+                {context.gmCampaigns.length === 0 ? (
+                  <p className="text-xs text-amber-200">
+                    Você não possui nenhuma campanha em que seja Mestre ativo.
+                  </p>
+                ) : (
+                  context.gmCampaigns.map((c) => {
+                    const checked = selectedCampaignIds.includes(c.id);
+                    return (
+                      <label
+                        key={c.id}
+                        className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm transition ${
+                          checked
+                            ? "border-[#c45c26] bg-[#261810]"
+                            : "border-[#3a2a1c] bg-[#140f0c]"
+                        }`}
+                      >
+                        <span className="flex items-start gap-3">
+                          <input
+                            type="checkbox"
+                            className="mt-1"
+                            checked={checked}
+                            onChange={(e) => {
+                              setSelectedCampaignIds((prev) =>
+                                e.target.checked
+                                  ? [...prev, c.id]
+                                  : prev.filter((id) => id !== c.id),
+                              );
+                            }}
+                          />
+                          <span className="space-y-0.5">
+                            <span className="block font-medium text-[#f3e6d0]">
+                              {c.title}
                             </span>
-                          )}
+                            {c.alreadyAuthorized && c.existingScopes.length > 0 && (
+                              <span className="block font-mono text-[11px] text-[#b9a48a]">
+                                Escopos atuais ({c.existingScopes.length}):{" "}
+                                {c.existingScopes.join(", ")}
+                              </span>
+                            )}
+                          </span>
                         </span>
-                      </span>
-                      <span className="text-xs text-[#b9a48a]">
-                        {c.alreadyAuthorized ? "Já autorizada · " : ""}
-                        {c.status}
-                      </span>
-                    </label>
-                  );
-                })}
-                <p className="text-[11px] text-[#8f7c66]">
-                  Campanhas não marcadas não recebem acesso e mantêm suas autorizações atuais sem
-                  ampliação.
-                </p>
+                        <span className="text-xs text-[#b9a48a]">
+                          {c.alreadyAuthorized ? "Já autorizada · " : ""}
+                          {c.status}
+                        </span>
+                      </label>
+                    );
+                  })
+                )}
               </div>
             )}
+
+            {wantsGlobalCharacters && (
+              <div className="space-y-2 border-t border-[#3a2a1c] pt-4">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-sky-300">
+                  Seus personagens globais (escopos character:*)
+                </h3>
+                <p className="text-[11px] text-[#b9a48a]">
+                  Apenas personagens da sua própria conta. Escolha individualmente quais fichas
+                  liberar (ex.: cópias de teste).
+                </p>
+                {globalCharacters.length === 0 ? (
+                  <p className="text-xs text-amber-200">
+                    Você ainda não possui personagens globais cadastrados.
+                  </p>
+                ) : (
+                  globalCharacters.map((ch) => {
+                    const checked = selectedGlobalCharIds.includes(ch.id);
+                    return (
+                      <label
+                        key={ch.id}
+                        className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm transition ${
+                          checked
+                            ? "border-sky-600 bg-sky-950/30"
+                            : "border-[#3a2a1c] bg-[#140f0c]"
+                        }`}
+                      >
+                        <span className="flex items-start gap-3">
+                          <input
+                            type="checkbox"
+                            className="mt-1"
+                            checked={checked}
+                            onChange={(e) => {
+                              setSelectedGlobalCharIds((prev) =>
+                                e.target.checked
+                                  ? [...prev, ch.id]
+                                  : prev.filter((id) => id !== ch.id),
+                              );
+                            }}
+                          />
+                          <span className="space-y-0.5">
+                            <span className="block font-medium text-[#f3e6d0]">
+                              {ch.name}{" "}
+                              <span className="text-xs font-normal text-[#b9a48a]">
+                                ({ch.classSummary})
+                              </span>
+                            </span>
+                            <span className="block text-[11px] text-[#b9a48a]">
+                              Saldo: {formatGp(ch.goldCp)}
+                              {ch.alreadyAuthorized && ch.existingScopes.length > 0
+                                ? ` · Atual: ${ch.existingScopes.join(", ")}`
+                                : ""}
+                            </span>
+                          </span>
+                        </span>
+                        <span className="rounded-full border border-sky-800/60 bg-sky-950/50 px-2 py-0.5 text-[10px] text-sky-200">
+                          Global
+                        </span>
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            {wantsCampaignHeroes && (
+              <div className="space-y-2 border-t border-[#3a2a1c] pt-4">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-purple-300">
+                  Heróis de campanha — gm_hero (escopos campaign:shop:*)
+                </h3>
+                <p className="text-[11px] text-[#b9a48a]">
+                  Inclui seu próprio herói em cada campanha e heróis de jogadores que concederam
+                  permissão explícita de loja ao Mestre.
+                </p>
+                {campaignHeroes.length === 0 ? (
+                  <p className="text-xs text-amber-200">
+                    Nenhum herói de campanha elegível encontrado.
+                  </p>
+                ) : (
+                  campaignHeroes.map((h) => {
+                    const key = `${h.campaignId}::${h.heroId}`;
+                    const checked = selectedCampaignHeroKeys.includes(key);
+                    return (
+                      <label
+                        key={key}
+                        className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm transition ${
+                          checked
+                            ? "border-purple-600 bg-purple-950/30"
+                            : "border-[#3a2a1c] bg-[#140f0c]"
+                        }`}
+                      >
+                        <span className="flex items-start gap-3">
+                          <input
+                            type="checkbox"
+                            className="mt-1"
+                            checked={checked}
+                            onChange={(e) => {
+                              setSelectedCampaignHeroKeys((prev) =>
+                                e.target.checked
+                                  ? [...prev, key]
+                                  : prev.filter((k) => k !== key),
+                              );
+                            }}
+                          />
+                          <span className="space-y-0.5">
+                            <span className="block font-medium text-[#f3e6d0]">
+                              {h.heroName}{" "}
+                              <span className="text-xs font-normal text-[#b9a48a]">
+                                ({h.classSummary})
+                              </span>
+                            </span>
+                            <span className="block text-[11px] text-[#b9a48a]">
+                              Campanha: {h.campaignTitle} · Saldo: {formatGp(h.goldCp)}
+                              {h.maxCartGp != null ? ` · Teto: ${h.maxCartGp} PO` : ""}
+                            </span>
+                          </span>
+                        </span>
+                        <span className="rounded-full border border-purple-800/60 bg-purple-950/50 px-2 py-0.5 text-[10px] text-purple-200">
+                          {h.accessMode === "owner" ? "Seu gm_hero" : "GM autorizado"}
+                        </span>
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            <p className="text-[11px] text-[#8f7c66]">
+              Itens não marcados não recebem acesso e mantêm suas autorizações atuais sem
+              ampliação.
+            </p>
           </section>
 
           {/* Ações */}
@@ -528,7 +714,7 @@ export function CopilotConsentClient() {
               type="button"
               disabled={
                 busy !== null ||
-                selectedCampaignIds.length === 0 ||
+                totalSelectedTargets === 0 ||
                 selectedScopes.length === 0
               }
               onClick={() => void handleApprove()}
@@ -536,7 +722,9 @@ export function CopilotConsentClient() {
             >
               {busy === "approve"
                 ? "Autorizando..."
-                : `Autorizar (${selectedCampaignIds.length} campanha${selectedCampaignIds.length === 1 ? "" : "s"})`}
+                : !wantsGlobalCharacters && !wantsCampaignHeroes
+                  ? `Autorizar (${selectedCampaignIds.length} campanha${selectedCampaignIds.length === 1 ? "" : "s"})`
+                  : `Autorizar (${totalSelectedTargets} alvo${totalSelectedTargets === 1 ? "" : "s"})`}
             </button>
           </div>
         </>

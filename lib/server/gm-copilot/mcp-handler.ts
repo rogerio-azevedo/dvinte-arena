@@ -104,6 +104,18 @@ import {
   runReviseNpcDraft,
 } from "./npc-tools";
 import {
+  executeCharacterShopCartInputSchema,
+  getCharacterInventoryInputSchema,
+  listMyCharactersInputSchema,
+  previewCharacterShopCartInputSchema,
+  runExecuteCharacterShopCart,
+  runGetCharacterInventory,
+  runListMyCharacters,
+  runPreviewCharacterShopCart,
+  runSearchShop,
+  searchShopInputSchema,
+} from "./economy-tools";
+import {
   createEncounterDraftInputSchema,
   dryRunEncounterInputSchema,
   listCampaignEncountersInputSchema,
@@ -229,6 +241,28 @@ function requireCumulativeScopes(
   };
 }
 
+function requireAnyCumulativeScope(
+  acceptedAny: readonly [GmCopilotScope, ...GmCopilotScope[]],
+  challengeAdd: readonly [GmCopilotScope, ...GmCopilotScope[]],
+) {
+  return ({ authInfo }: { authInfo?: AuthInfo }) => {
+    if (!authInfo) return undefined;
+    const activeScopes = new Set(authInfo.scopes);
+    if (acceptedAny.some((scope) => activeScopes.has(scope))) {
+      return undefined;
+    }
+    const existingValid = normalizeGmCopilotScopes(authInfo.scopes);
+    const cumulative = normalizeGmCopilotScopes([
+      ...existingValid,
+      ...challengeAdd,
+    ]) as [GmCopilotScope, ...GmCopilotScope[]];
+    return {
+      scopes: cumulative,
+      errorDescription: `Missing required scope (one of: ${acceptedAny.join(", ")})`,
+    };
+  };
+}
+
 /**
  * Fábrica stateless por requisição: constrói um McpServer novo a cada request,
  * sem estado global em memória (seguro para Vercel Functions / serverless).
@@ -237,12 +271,13 @@ export function buildDvinteMcpServer(): McpServer {
   const server = new McpServer(
     {
       name: "dvinte-gm-copilot",
-      version: "0.8.0",
+      version: "0.9.0",
     },
     {
       instructions:
-        "Servidor MCP privado do DVinte para Copiloto do Mestre (D&D 3.5). " +
-        "Sempre comece listando campanhas autorizadas (list_authorized_campaigns) e consultando os catálogos reais (get_map_catalog / get_character_catalog / search_compendium / get_sound_catalog / list_world_maps / get_world_map_context) antes de criar rascunhos. " +
+        "Servidor MCP privado do DVinte para Copiloto do Mestre e Economia/Equipamento de Personagens (D&D 3.5). " +
+        "Sempre comece listando campanhas autorizadas (list_authorized_campaigns) ou personagens autorizados (list_my_characters) e consultando os catálogos reais (search_shop / get_map_catalog / get_character_catalog / search_compendium / get_sound_catalog / list_world_maps / get_world_map_context) antes de criar rascunhos ou cestas. " +
+        "Para economia, inventário e equipamento: SEMPRE distinga contextType='global' (personagens globais próprios do usuário) de contextType='gm_hero' (herói isolado de campanha, exige campaignId); nunca infira ficha pelo nome nem use revise_roster_hero_draft para personagem já existente. Use search_shop para preços canônicos, suporte real e regras de Forma Selvagem; consulte get_character_inventory para revisão atual; gere prévia com preview_character_shop_cart e envie o link de aprovação ao usuário antes de chamar execute_character_shop_cart (o servidor rejeita execução sem aprovação verificável no DVinte). " +
         "Para regras, magias, talentos, condições e monstros SRD 3.5, consulte search_compendium / get_compendium_entry e respeite sempre o supportLevel real retornado (automated / partial / manual / reference). " +
         "Durante uma sessão ao vivo, consulte list_active_sessions e get_session_state (views overview/combat/events/party_sheets) — somente sessões em que o Mestre ativou explicitamente o toggle 'Copiloto ao vivo' ficam acessíveis. " +
         "Quando copilotCapabilities.propose estiver ativo, você pode propor ações individuais ou pacotes correlacionados (batchTitle, até 5 itens) com propose_session_action, e salvar rascunhos privados de pós-sessão com create_session_recap_draft — nenhuma proposta é executada ou exibida aos jogadores antes de aprovação explícita do Mestre na UI web. " +
@@ -1631,6 +1666,135 @@ export function buildDvinteMcpServer(): McpServer {
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
       return toMcpToolResult(await runResolvePendingRoll(principal, args));
+    },
+  );
+
+  // =========================================================================
+  // Economia, Inventário e Equipamento de Personagens (Global e Campanha)
+  // =========================================================================
+
+  server.registerTool(
+    "search_shop",
+    {
+      title: "Consultar Loja canônica D&D 3.5",
+      description:
+        "Busca itens na fonte canônica da Loja/Compêndio (todos os níveis +2/+4/+6, armas, armaduras, escudos, anéis, maravilhosos, poções, bens, materiais e propriedades de Forja) com preços oficiais em PO/PC, slot, suporte real (automated/partial/manual/reference), limitações, comportamento na Forma Selvagem e prévia determinística de Forja/Pergaminho.",
+      inputSchema: searchShopInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireAnyCumulativeScope(
+        ["character:read", "campaign:shop:read", "campaign:read"],
+        ["character:read"],
+      ),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runSearchShop(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "list_my_characters",
+    {
+      title: "Listar personagens autorizados (global e gm_hero separados)",
+      description:
+        "Lista separadamente seus personagens globais autorizados (contextType='global', apenas do próprio principal) e heróis de campanha autorizados (contextType='gm_hero', próprios ou com permissão explícita do jogador ao Mestre). Nunca mistura contextos nem expõe fichas de terceiros.",
+      inputSchema: listMyCharactersInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireAnyCumulativeScope(
+        ["character:read", "campaign:shop:read"],
+        ["character:read", "campaign:shop:read"],
+      ),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runListMyCharacters(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "get_character_inventory",
+    {
+      title: "Consultar inventário, saldo, slots e revisão da ficha",
+      description:
+        "Retorna inventário detalhado (instâncias, cargas, valor de revenda), slots equipados, saldo em PO/PC, revisão esperada, efeitos atuais, política de loja e status de combate/sessão ativa para um personagem global próprio ou gm_hero autorizado. Exige contextType + characterId (+ campaignId se gm_hero).",
+      inputSchema: getCharacterInventoryInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireAnyCumulativeScope(
+        ["character:read", "campaign:shop:read"],
+        ["character:read", "campaign:shop:read"],
+      ),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runGetCharacterInventory(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "preview_character_shop_cart",
+    {
+      title: "Pré-visualizar cesta de compras, vendas e equipamento",
+      description:
+        "Simula sem alterar o banco uma cesta com operações buy, compose-buy, scroll-buy, sell, equip e unequip (por instância/slot canônico e orçamento máximo em PO). Retorna saldo antes/depois, conflitos/substituições de slot, diff de atributos/CA/PV, suporte/limitações e, quando autorizada escrita, emite quoteId + previewHash + link de aprovação verificável em 1 clique no DVinte.",
+      inputSchema: previewCharacterShopCartInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireAnyCumulativeScope(
+        [
+          "character:read",
+          "character:shop:write",
+          "campaign:shop:read",
+          "campaign:shop:write",
+        ],
+        ["character:read", "campaign:shop:read"],
+      ),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runPreviewCharacterShopCart(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "execute_character_shop_cart",
+    {
+      title: "Executar cesta de loja/equipamento aprovada (atômica e idempotente)",
+      description:
+        "Executa em transação única tudo-ou-nada uma cesta previamente cotada (quoteId + previewHash + expectedRevision + idempotencyKey) SOMENTE após aprovação verificável pelo usuário no DVinte. Revalida escopos, grants, dono, preço canônico, política, slots e ausência de combate/sessão ativa; nunca altera XP, atributos base, grimório ou fichas de outro contexto.",
+      inputSchema: executeCharacterShopCartInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireAnyCumulativeScope(
+        ["character:shop:write", "campaign:shop:write"],
+        ["character:shop:write", "campaign:shop:write"],
+      ),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runExecuteCharacterShopCart(principal, args));
     },
   );
 

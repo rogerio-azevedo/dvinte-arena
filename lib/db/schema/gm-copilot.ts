@@ -9,9 +9,14 @@ import {
   unique,
 } from "drizzle-orm/pg-core";
 import type { GmSessionPhase } from "@/lib/game/gm-campaign/types";
-import type { GmCopilotScope } from "@/lib/game/gm-copilot/scopes";
+import type {
+  CampaignHeroShopScope,
+  CharacterGlobalScope,
+  GmCopilotScope,
+} from "@/lib/game/gm-copilot/scopes";
 import { session, user } from "./auth";
-import { gmCampaign, gmEncounterRun, gmSession } from "./gm-campaigns";
+import { character } from "./characters";
+import { gmCampaign, gmEncounterRun, gmHero, gmSession } from "./gm-campaigns";
 
 const time = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -488,5 +493,239 @@ export const gmCopilotCombatDelegation = pgTable(
     index("gm_copilot_delegation_run_status_idx").on(t.encounterRunId, t.status),
     index("gm_copilot_delegation_session_status_idx").on(t.sessionId, t.status),
     index("gm_copilot_delegation_expires_idx").on(t.expiresAt),
+  ],
+);
+
+// =========================================================================
+// Economia & Inventário via MCP — Grants Granulares, Permissão GM e Cestas
+// =========================================================================
+
+export type McpCharacterContextType = "global" | "gm_hero";
+export type McpCampaignHeroAccessMode = "owner" | "gm_authorized";
+export type McpShopCartQuoteStatus =
+  | "pending_approval"
+  | "approved"
+  | "executed"
+  | "rejected"
+  | "expired"
+  | "stale";
+
+/**
+ * Grant explícito por personagem GLOBAL (`character`), estritamente para o próprio dono (`userId`).
+ * Ser Mestre em uma campanha NUNCA cria nem libera grant em personagem global de terceiros.
+ */
+export const mcpCharacterGrant = pgTable(
+  "mcp_character_grant",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => oauthClient.clientId, { onDelete: "cascade" }),
+    clientName: text("client_name").notNull(),
+    characterId: text("character_id")
+      .notNull()
+      .references(() => character.id, { onDelete: "cascade" }),
+    resource: text("resource").notNull(),
+    scopes: text("scopes").array().$type<CharacterGlobalScope[]>().notNull(),
+    expiresAt: time("expires_at").notNull(),
+    revokedAt: time("revoked_at"),
+    lastUsedAt: time("last_used_at"),
+    createdAt: time("created_at").defaultNow().notNull(),
+    updatedAt: time("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("mcp_character_grant_lookup_idx").on(
+      t.userId,
+      t.clientId,
+      t.characterId,
+      t.resource,
+    ),
+    index("mcp_character_grant_user_idx").on(t.userId, t.revokedAt),
+    index("mcp_character_grant_char_idx").on(t.characterId),
+  ],
+);
+
+/**
+ * Permissão explícita e revogável concedida pelo DONO de um `gm_hero` ao Mestre ativo da campanha
+ * para consultar e/ou operar loja/equipamento daquela ficha específica na campanha.
+ * 100% separada de controle temporário de combate (`gm_pc_control_lease`).
+ */
+export const gmHeroShopPermission = pgTable(
+  "gm_hero_shop_permission",
+  {
+    id: text("id").primaryKey(),
+    campaignId: text("campaign_id")
+      .notNull()
+      .references(() => gmCampaign.id, { onDelete: "cascade" }),
+    heroId: text("hero_id")
+      .notNull()
+      .references(() => gmHero.id, { onDelete: "cascade" }),
+    ownerUserId: text("owner_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    allowRead: boolean("allow_read").notNull().default(true),
+    allowWrite: boolean("allow_write").notNull().default(false),
+    maxCartGp: integer("max_cart_gp"),
+    expiresAt: time("expires_at").notNull(),
+    revokedAt: time("revoked_at"),
+    createdAt: time("created_at").defaultNow().notNull(),
+    updatedAt: time("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("gm_hero_shop_perm_campaign_hero_idx").on(
+      t.campaignId,
+      t.heroId,
+      t.revokedAt,
+    ),
+    index("gm_hero_shop_perm_owner_idx").on(t.ownerUserId, t.revokedAt),
+  ],
+);
+
+/**
+ * Grant explícito por herói de campanha (`gm_hero`), vinculado a `(userId, clientId, campaignId, heroId)`.
+ * - `accessMode = "owner"`: o principal OAuth é o próprio dono do `gm_hero` (jogador ou Mestre).
+ * - `accessMode = "gm_authorized"`: o principal OAuth é Mestre ativo da campanha e depende em tempo
+ *   real de `gm_hero_shop_permission` ativa emitida pelo dono do herói.
+ */
+export const mcpCampaignHeroGrant = pgTable(
+  "mcp_campaign_hero_grant",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => oauthClient.clientId, { onDelete: "cascade" }),
+    clientName: text("client_name").notNull(),
+    campaignId: text("campaign_id")
+      .notNull()
+      .references(() => gmCampaign.id, { onDelete: "cascade" }),
+    heroId: text("hero_id")
+      .notNull()
+      .references(() => gmHero.id, { onDelete: "cascade" }),
+    accessMode: text("access_mode").$type<McpCampaignHeroAccessMode>().notNull(),
+    resource: text("resource").notNull(),
+    scopes: text("scopes").array().$type<CampaignHeroShopScope[]>().notNull(),
+    expiresAt: time("expires_at").notNull(),
+    revokedAt: time("revoked_at"),
+    lastUsedAt: time("last_used_at"),
+    createdAt: time("created_at").defaultNow().notNull(),
+    updatedAt: time("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("mcp_campaign_hero_grant_lookup_idx").on(
+      t.userId,
+      t.clientId,
+      t.campaignId,
+      t.heroId,
+      t.resource,
+    ),
+    index("mcp_campaign_hero_grant_user_idx").on(t.userId, t.revokedAt),
+    index("mcp_campaign_hero_grant_hero_idx").on(t.campaignId, t.heroId),
+  ],
+);
+
+/**
+ * Cotação/prévia de cesta de loja + aprovação verificável pelo usuário autenticado no DVinte.
+ * Criar uma prévia NUNCA altera a ficha; execução exige `status = 'approved'` gravado via sessão web
+ * (nunca boolean arbitrário enviado pelo modelo).
+ */
+export const mcpShopCartQuote = pgTable(
+  "mcp_shop_cart_quote",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => oauthClient.clientId, { onDelete: "cascade" }),
+    clientName: text("client_name").notNull(),
+    contextType: text("context_type").$type<McpCharacterContextType>().notNull(),
+    characterId: text("character_id").notNull(),
+    characterName: text("character_name").notNull(),
+    campaignId: text("campaign_id").references(() => gmCampaign.id, {
+      onDelete: "cascade",
+    }),
+    targetOwnerUserId: text("target_owner_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    actorRole: text("actor_role").$type<"owner" | "gm">().notNull(),
+    expectedRevision: integer("expected_revision").notNull(),
+    expectedShopRevision: integer("expected_shop_revision").notNull(),
+    previewHash: text("preview_hash").notNull(),
+    policySnapshotHash: text("policy_snapshot_hash").notNull(),
+    maxBudgetCp: integer("max_budget_cp"),
+    onSlotConflict: text("on_slot_conflict")
+      .$type<"displace_to_bag" | "fail">()
+      .notNull()
+      .default("displace_to_bag"),
+    operationsJson: jsonb("operations_json")
+      .$type<Array<Record<string, unknown>>>()
+      .notNull(),
+    summaryJson: jsonb("summary_json").$type<Record<string, unknown>>().notNull(),
+    status: text("status")
+      .$type<McpShopCartQuoteStatus>()
+      .notNull()
+      .default("pending_approval"),
+    approvedByUserId: text("approved_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    approvedAt: time("approved_at"),
+    rejectedAt: time("rejected_at"),
+    executedAt: time("executed_at"),
+    executedByIdempotencyKey: text("executed_by_idempotency_key"),
+    executionReceiptJson: jsonb("execution_receipt_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    expiresAt: time("expires_at").notNull(),
+    createdAt: time("created_at").defaultNow().notNull(),
+    updatedAt: time("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("mcp_shop_cart_quote_user_status_idx").on(t.userId, t.status, t.expiresAt),
+    index("mcp_shop_cart_quote_target_idx").on(t.contextType, t.characterId, t.status),
+    index("mcp_shop_cart_quote_expires_idx").on(t.expiresAt),
+  ],
+);
+
+/**
+ * Recibos de idempotência para operações econômicas MCP (suporta tanto `global` quanto `gm_hero`).
+ */
+export const mcpShopIdempotency = pgTable(
+  "mcp_shop_idempotency",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    clientId: text("client_id").notNull(),
+    contextType: text("context_type").$type<McpCharacterContextType>().notNull(),
+    characterId: text("character_id").notNull(),
+    campaignKey: text("campaign_key").notNull(),
+    operation: text("operation").notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+    quoteId: text("quote_id"),
+    responseJson: jsonb("response_json").$type<Record<string, unknown>>().notNull(),
+    createdAt: time("created_at").defaultNow().notNull(),
+    expiresAt: time("expires_at").notNull(),
+  },
+  (t) => [
+    unique("mcp_shop_idempotency_unique").on(
+      t.userId,
+      t.clientId,
+      t.contextType,
+      t.characterId,
+      t.campaignKey,
+      t.operation,
+      t.idempotencyKey,
+    ),
+    index("mcp_shop_idempotency_expires_idx").on(t.expiresAt),
   ],
 );

@@ -141,10 +141,11 @@ export function listCatalogItems(): CatalogItem[] {
 export function instanceToCatalogItem(inst: InventoryItemInstance): CatalogItem | null {
   if (!inst.resolved) return getCatalogItem(inst.itemId);
   const r = inst.resolved;
+  const legacyCatalog = getCatalogItem(inst.itemId);
   return {
     id: inst.itemId,
     name: r.namePt,
-    slot: toLegacySlot(r.slot),
+    slot: legacyCatalog?.slot === "slotless" ? "slotless" : toLegacySlot(r.slot),
     summary: r.summaryPt,
     price: r.priceCp !== null ? r.priceCp / 100 : 0,
     magical: r.magical,
@@ -153,6 +154,7 @@ export function instanceToCatalogItem(inst: InventoryItemInstance): CatalogItem 
     ...(r.armorKind && r.armorKind !== "extra" ? { armorKind: r.armorKind } : {}),
     ...(r.baseId ? { baseId: r.baseId } : {}),
     bonuses: typedBonusesToLegacyItemBonuses(r.bonuses),
+    ...(legacyCatalog?.special ? { special: legacyCatalog.special } : {}),
   };
 }
 
@@ -169,7 +171,7 @@ export function resolveBuildItem(
     (entry) => entry.instanceId === id || entry.itemId === id,
   );
   if (inst?.resolved) return instanceToCatalogItem(inst);
-  return getCatalogItem(id);
+  return getCatalogItem(inst?.itemId ?? id);
 }
 
 function resolveInstanceForSlotOrId(

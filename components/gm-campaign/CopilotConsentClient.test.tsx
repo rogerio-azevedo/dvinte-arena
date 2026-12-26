@@ -277,4 +277,110 @@ describe("CopilotConsentClient", () => {
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it("permite conceder opt-in explícito de economia/inventário para personagem global e herói de campanha separados", async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            client: {
+              clientId: "https://chatgpt.com/oauth/client.json",
+              name: "ChatGPT Economia",
+              uri: "https://chatgpt.com",
+            },
+            resource: "https://www.dvinte.app.br/api/mcp",
+            rawRequestedScopes: [
+              "openid",
+              "character:read",
+              "character:shop:write",
+              "campaign:shop:read",
+            ],
+            requestedCopilotScopes: [
+              "character:read",
+              "character:shop:write",
+              "campaign:shop:read",
+            ],
+            previouslyConsentedScopes: [],
+            optionalAdditionalScopes: ["campaign:shop:write"],
+            existingOAuthConsentScopes: [],
+            hasExistingOAuthConsent: false,
+            availableScopes: GM_COPILOT_SCOPE_DESCRIPTORS,
+            gmCampaigns: [],
+            globalCharacters: [
+              {
+                id: "char-summit-global",
+                name: "Summit Porter",
+                level: 16,
+                classSummary: "Druida 16",
+                goldCp: 9_570_000,
+                alreadyAuthorized: false,
+                existingScopes: [],
+                existingExpiresAt: null,
+              },
+            ],
+            campaignHeroes: [
+              {
+                campaignId: "11111111-1111-4111-8111-111111111111",
+                campaignTitle: "Campanha Piloto",
+                campaignStatus: "active",
+                heroId: "hero-summit-camp",
+                heroName: "Summit Porter",
+                level: 16,
+                classSummary: "Druida 16",
+                goldCp: 3_300_000,
+                accessMode: "owner",
+                canGrantWrite: true,
+                maxCartGp: null,
+                alreadyAuthorized: false,
+                existingScopes: [],
+                existingExpiresAt: null,
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            ok: true,
+            acceptedScopeString: "openid character:read character:shop:write campaign:shop:read",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
+
+    oauthConsentMock.mockResolvedValueOnce({ data: {}, error: null });
+
+    render(<CopilotConsentClient />);
+
+    await waitFor(() => expect(screen.getByText("ChatGPT Economia")).toBeTruthy());
+
+    // Escopo opcional campaign:shop:write nasce desmarcado
+    expect((screen.getByLabelText(/campaign:shop:write/i) as HTMLInputElement).checked).toBe(false);
+
+    // Ambos os alvos "Summit Porter" nascem desmarcados e claramente separados por contexto
+    const checkboxes = screen.getAllByLabelText(/Summit Porter/i) as HTMLInputElement[];
+    expect(checkboxes).toHaveLength(2);
+    expect(checkboxes[0]!.checked).toBe(false);
+    expect(checkboxes[1]!.checked).toBe(false);
+
+    // Seleciona apenas o global
+    fireEvent.click(checkboxes[0]!);
+    fireEvent.click(screen.getByRole("button", { name: /Autorizar \(1 alvo\)/i }));
+
+    await waitFor(() => expect(oauthConsentMock).toHaveBeenCalledTimes(1));
+    const consentBody = JSON.parse(String(fetchMock.mock.calls[1]![1]?.body)) as {
+      globalCharacterIds: string[];
+      campaignHeroTargets: Array<{ campaignId: string; heroId: string }>;
+      scopes: string[];
+    };
+    expect(consentBody.globalCharacterIds).toEqual(["char-summit-global"]);
+    expect(consentBody.campaignHeroTargets).toEqual([]);
+    expect(consentBody.scopes).toEqual([
+      "character:read",
+      "character:shop:write",
+      "campaign:shop:read",
+    ]);
+  });
 });

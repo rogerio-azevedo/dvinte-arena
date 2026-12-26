@@ -218,6 +218,13 @@
       "when": 1798226886613,
       "tag": "0030_user_dice_style",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798320877459,
+      "tag": "0031_mcp_character_economy",
+      "breakpoints": true
     }
   ]
 }

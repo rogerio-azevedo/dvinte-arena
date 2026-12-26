@@ -6,9 +6,7 @@ import {
   PRESTIGE_CLASSES,
   RACES,
   SKILLS,
-  getClass,
   isCoreClericDomain,
-  listCatalogItems,
   wealthForLevel,
 } from "@/lib/data/srd";
 import {
@@ -16,12 +14,12 @@ import {
   SCHOOL_PT,
   foldSearchText,
 } from "@/lib/data/compendium/glossary";
-import {
-  findCompendiumEntry,
-  getCompendiumManifest,
-  resolveComposedProtectionById,
-} from "@/lib/data/compendium/query";
+import { getCompendiumManifest } from "@/lib/data/compendium/query";
 import { getSpellShard } from "@/lib/data/compendium/shards";
+import {
+  getCanonicalShopCatalog,
+  queryCanonicalShopCatalog,
+} from "./shop-catalog";
 import {
   SPELL_SCHOOLS,
   isStackableFeat,
@@ -148,7 +146,7 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
   const searchFolded = filter.search ? foldSearchText(filter.search) : "";
   const allSpells = getSpellShard();
   const executableSpellsCount = allSpells.filter((s) => isSpellRuntimeExecutable(s.id)).length;
-  const allEquipment = listCatalogItems();
+  const canonicalShopItems = getCanonicalShopCatalog().filter((item) => item.purchasable);
 
   const header = {
     rulesVersion: manifest.rulesVersion,
@@ -191,7 +189,7 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
         invocationsExecutable: WARLOCK_INVOCATIONS.filter((i) => i.support === "executable").length,
         vestigesTotal: VESTIGES.length,
         vestigesExecutable: VESTIGES.filter((v) => v.support === "executable").length,
-        equipmentItems: allEquipment.length,
+        equipmentItems: canonicalShopItems.length,
         tokens: HERO_TOKENS.length,
       },
       races: RACES.map((r) => ({
@@ -519,91 +517,86 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
   }
 
   if (filter.category === "equipment") {
-    const cls =
-      filter.classId && CLASSES.some((c) => c.id === filter.classId)
-        ? getClass(filter.classId)
+    const offset = filter.cursor ? Math.max(0, Number.parseInt(filter.cursor, 10)) : 0;
+    const canonicalPage = queryCanonicalShopCatalog({
+      query: filter.search,
+      slot: filter.equipmentSlot,
+      onlyAutomated: filter.onlyExecutable,
+      onlyPurchasable: false,
+      includeForgeCatalog: Boolean(filter.search && !filter.equipmentSlot),
+      classId: filter.classId,
+      level: filter.level,
+      respectClassProficiency: Boolean(filter.classId),
+      sort: filter.search ? "relevance" : "price-asc",
+      page: 1,
+      pageSize: 40,
+    });
+
+    // Quando o cursor pede offset > 0, pagina diretamente sobre todos os resultados canônicos filtrados.
+    const fullResult =
+      offset > 0 || canonicalPage.total > 40
+        ? queryCanonicalShopCatalog({
+            query: filter.search,
+            slot: filter.equipmentSlot,
+            onlyAutomated: filter.onlyExecutable,
+            onlyPurchasable: false,
+            includeForgeCatalog: Boolean(filter.search && !filter.equipmentSlot),
+            classId: filter.classId,
+            level: filter.level,
+            respectClassProficiency: Boolean(filter.classId),
+            sort: filter.search ? "relevance" : "price-asc",
+            page: Math.floor(offset / filter.limit) + 1,
+            pageSize: filter.limit,
+          })
         : null;
-    const maxGp = cls && filter.level ? wealthForLevel(cls.id, filter.level) : null;
 
-    const dragonhideCatalogItems = [
-      "hide--mat-dragonhide",
-      "breastplate--mat-dragonhide",
-      "banded-mail--mat-dragonhide",
-      "half-plate--mat-dragonhide",
-      "full-plate--mat-dragonhide",
-    ]
-      .map((composedId) => {
-        const composed = resolveComposedProtectionById(composedId);
-        if (!composed) return null;
-        const armorKind =
-          composed.effectiveCategory === "light" ||
-          composed.effectiveCategory === "medium" ||
-          composed.effectiveCategory === "heavy"
-            ? composed.effectiveCategory
-            : undefined;
-        return {
-          id: composedId,
-          name: composed.namePt,
-          slot: "armor" as const,
-          price: composed.totalPriceCp / 100,
-          magical: composed.magical,
-          proficiency: undefined,
-          twoHanded: false,
-          armorKind,
-          baseId: composed.baseId,
-          summary: `+${composed.armorOrShieldBonus} de armadura na CA (DES máx ${composed.maxDex ?? "—"}, pen. ${composed.checkPenalty}). Não metálica (compatível com Druida).`,
-          nonMetallic: true,
-        };
-      })
-      .filter((item): item is NonNullable<typeof item> => item !== null);
+    const sourceItems = fullResult
+      ? fullResult.items
+      : canonicalPage.items.slice(offset, offset + filter.limit);
+    const total = fullResult ? fullResult.total : canonicalPage.total;
+    const nextOffset = offset + sourceItems.length;
 
-    const combinedEquipment = [
-      ...allEquipment.map((item) => ({ ...item, nonMetallic: false })),
-      ...dragonhideCatalogItems,
-    ];
+    const mappedItems = sourceItems.map((item) => ({
+      id: item.id,
+      name: item.namePt,
+      namePt: item.namePt,
+      nameEn: item.nameEn,
+      kind: item.kind,
+      category: item.category,
+      slot: item.slot,
+      slotLabelPt: item.slotLabelPt,
+      priced: item.priced,
+      priceGp: item.priceGp,
+      priceCp: item.priceCp,
+      unpricedReasonPt: item.unpricedReasonPt,
+      purchasable: item.purchasable,
+      composableViaForge: item.composableViaForge,
+      magical: item.magical,
+      proficiency: item.proficiency,
+      twoHanded: item.twoHanded,
+      armorKind: item.armorKind,
+      nonMetallic: item.nonMetallic,
+      bonuses: item.bonuses,
+      summary: item.summaryPt,
+      summaryPt: item.summaryPt,
+      support: item.support,
+      supportStatus: item.supportStatus,
+      supportDescription: item.supportDescription,
+      limitationsPt: item.limitationsPt,
+      wildShapeBehavior: item.wildShapeBehavior,
+    }));
 
-    const filtered = combinedEquipment
-      .filter((item) => {
-        if (filter.equipmentSlot && item.slot !== filter.equipmentSlot) return false;
-        if (maxGp !== null && item.price > maxGp) return false;
-        if (cls) {
-          const baseId = item.baseId ?? item.id;
-          if (
-            item.slot === "weapon" &&
-            item.proficiency === "martial" &&
-            cls.weaponProficiency !== "martial" &&
-            !cls.extraWeaponProficiencies?.includes(baseId)
-          ) {
-            return false;
-          }
-          if (item.slot === "armor") {
-            if (cls.armorProficiency === "none") return false;
-            if (cls.armorProficiency === "light" && item.armorKind !== "light") return false;
-            if (cls.armorProficiency === "medium" && item.armorKind === "heavy") return false;
-            if (cls.id === "druid" && !item.nonMetallic) {
-              const comp = findCompendiumEntry(baseId, "armor");
-              if (comp?.kind === "armor" && comp.materialBase === "metal") return false;
-            }
-          }
-          if (item.slot === "shield" && !cls.shield) return false;
-        }
-        return matchesSearch(searchFolded, [item.id, item.name, item.summary, item.slot]);
-      })
-      .map((item) => ({
-        id: item.id,
-        name: item.name,
-        slot: item.slot,
-        priceGp: item.price,
-        priceCp: Math.round(item.price * 100),
-        magical: item.magical,
-        proficiency: item.proficiency ?? null,
-        twoHanded: Boolean(item.twoHanded),
-        armorKind: item.armorKind ?? null,
-        summary: item.summary,
-        supportStatus: "executable" as EngineSupportTier,
-      }));
-    const page = paginate(filtered, filter.cursor, filter.limit);
-    return { ...header, ...page };
+    return {
+      ...header,
+      catalogSource: "canonical-compendium-shop",
+      wildShapeRuleSummaryPt: canonicalPage.wildShapeRuleSummaryPt,
+      supportLegend: canonicalPage.supportLegend,
+      items: mappedItems,
+      total,
+      offset,
+      limit: filter.limit,
+      nextCursor: nextOffset < total ? String(nextOffset) : null,
+    };
   }
 
   // tokens

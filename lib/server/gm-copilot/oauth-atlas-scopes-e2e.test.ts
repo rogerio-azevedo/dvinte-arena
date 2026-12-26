@@ -4,7 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { GM_COPILOT_OAUTH_SCOPES, GM_COPILOT_SCOPES } from "@/lib/game/gm-copilot/scopes";
+import {
+  GM_CAMPAIGN_TABLE_SCOPES,
+  GM_COPILOT_OAUTH_SCOPES,
+  GM_COPILOT_SCOPES,
+} from "@/lib/game/gm-copilot/scopes";
 
 const TEST_DB_URL =
   process.env.MCP_QA_DATABASE_URL?.trim() || process.env.WORLD_MAP_QA_DATABASE_URL?.trim();
@@ -660,22 +664,22 @@ describe.skipIf(!HAS_QA_DB)(
       );
       expect(incCtx.optionalAdditionalScopes).toContain("campaign:world:draft");
 
-      // Mestre preserva os 6 antigos + aprova campaign:world:read + marca explicitamente campaign:world:draft
-      // SOMENTE na Campanha A (deixa Campanha B e C desmarcadas!)
+      // Mestre preserva os 6 antigos + aprova campaign:world:read + marca explicitamente os demais escopos de campanha
+      // SOMENTE na Campanha A (deixa Campanha B e C desmarcadas e deixa escopos de economia/personagem desmarcados!)
       const upgraded = await approveConsentAndExchangeTokens({
         signedQuery: incSigned,
         verifier: incStep.verifier,
         state: incStep.state,
         campaignIds: [campaignAId],
-        scopes: [...GM_COPILOT_SCOPES],
+        scopes: [...GM_CAMPAIGN_TABLE_SCOPES],
       });
-      // Preserva refresh_token (offline_access mantido) e emite todos os 8 escopos no token!
+      // Preserva refresh_token (offline_access mantido) e emite todos os escopos de campanha no token!
       expect(upgraded.refreshToken).toBeTruthy();
-      for (const scope of GM_COPILOT_SCOPES) {
+      for (const scope of GM_CAMPAIGN_TABLE_SCOPES) {
         expect(upgraded.tokenScope.split(" ")).toContain(scope);
       }
 
-      // Refresh token rotation também preserva todos os 8 escopos!
+      // Refresh token rotation também preserva todos os escopos de campanha!
       const refreshRes = await authRoutes.POST(
         new Request(`${ORIGIN}/api/auth/oauth2/token`, {
           method: "POST",
@@ -694,11 +698,11 @@ describe.skipIf(!HAS_QA_DB)(
         refresh_token?: string;
         scope: string;
       };
-      for (const scope of GM_COPILOT_SCOPES) {
+      for (const scope of GM_CAMPAIGN_TABLE_SCOPES) {
         expect(refreshed.scope.split(" ")).toContain(scope);
       }
 
-      // list_authorized_campaigns: Campanha A agora tem os 8 escopos; Campanha B manteve APENAS 2; C segue fora!
+      // list_authorized_campaigns: Campanha A agora tem os escopos de campanha; Campanha B manteve APENAS 2; C segue fora!
       const listAfter = await callMcpRpc(refreshed.access_token, "tools/call", {
         name: "list_authorized_campaigns",
         arguments: {},
@@ -710,7 +714,7 @@ describe.skipIf(!HAS_QA_DB)(
         }
       ).structuredContent.campaigns;
       expect(campaignsAfter.find((c) => c.campaignId === campaignAId)?.grantedScopes).toEqual([
-        ...GM_COPILOT_SCOPES,
+        ...GM_CAMPAIGN_TABLE_SCOPES,
       ]);
       expect(campaignsAfter.find((c) => c.campaignId === campaignBId)?.grantedScopes).toEqual([
         "campaign:read",
@@ -821,13 +825,13 @@ describe.skipIf(!HAS_QA_DB)(
         expect.arrayContaining(["campaign:world:read", "campaign:world:draft"]),
       );
 
-      // Mestre marca explicitamente os 2 novos escopos do Atlas + seleciona apenas Campanha A
+      // Mestre marca explicitamente os escopos de campanha (incluindo Atlas) + seleciona apenas Campanha A
       const freshTokens = await approveConsentAndExchangeTokens({
         signedQuery: signed,
         verifier: freshCached.verifier,
         state: freshCached.state,
         campaignIds: [campaignAId],
-        scopes: [...GM_COPILOT_SCOPES],
+        scopes: [...GM_CAMPAIGN_TABLE_SCOPES],
       });
       expect(freshTokens.refreshToken).toBeTruthy();
 
@@ -842,7 +846,7 @@ describe.skipIf(!HAS_QA_DB)(
       ).structuredContent.campaigns;
       expect(campaigns).toHaveLength(1);
       expect(campaigns[0]?.campaignId).toBe(campaignAId);
-      expect(campaigns[0]?.grantedScopes).toEqual([...GM_COPILOT_SCOPES]);
+      expect(campaigns[0]?.grantedScopes).toEqual([...GM_CAMPAIGN_TABLE_SCOPES]);
 
       const worldRes = await callMcpRpc(freshTokens.accessToken, "tools/call", {
         name: "list_world_maps",
@@ -942,7 +946,7 @@ describe.skipIf(!HAS_QA_DB)(
         verifier,
         state,
         campaignIds: [campaignAId],
-        scopes: [...GM_COPILOT_SCOPES],
+        scopes: [...GM_CAMPAIGN_TABLE_SCOPES],
       });
 
       const listRes = await callMcpRpc(tokens.accessToken, "tools/call", {
@@ -955,7 +959,7 @@ describe.skipIf(!HAS_QA_DB)(
         }
       ).structuredContent.campaigns;
       expect(campaigns).toHaveLength(1);
-      expect(campaigns[0]?.grantedScopes).toEqual([...GM_COPILOT_SCOPES]);
+      expect(campaigns[0]?.grantedScopes).toEqual([...GM_CAMPAIGN_TABLE_SCOPES]);
 
       const worldRes = await callMcpRpc(tokens.accessToken, "tools/call", {
         name: "list_world_maps",

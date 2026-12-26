@@ -4,18 +4,27 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import {
+  character,
   gmCampaign,
   gmCopilotGrant,
+  gmHero,
+  gmHeroShopPermission,
   gmMember,
+  mcpCampaignHeroGrant,
+  mcpCharacterGrant,
   oauthClient,
   oauthConsent,
 } from "@/lib/db/schema";
 import {
   GM_COPILOT_SCOPE_DESCRIPTORS,
+  normalizeCampaignHeroShopScopes,
+  normalizeCampaignTableScopes,
+  normalizeCharacterGlobalScopes,
   normalizeGmCopilotScopes,
   parseSpaceDelimitedScopes,
   type GmCopilotScope,
 } from "@/lib/game/gm-copilot/scopes";
+import { formatClassSummaryPt } from "@/lib/game/multiclass";
 import { gmApi, parseGmBody } from "@/lib/server/gm-campaign/api";
 import { GmCampaignError } from "@/lib/server/gm-campaign/errors";
 import {
@@ -154,6 +163,193 @@ export async function POST(request: Request) {
       existingActiveGrants.map((g) => [g.campaignId, g]),
     );
 
+    // Personagens globais do próprio usuário
+    const globalCharRows = await db
+      .select({
+        id: character.id,
+        name: character.name,
+        level: character.level,
+        build: character.build,
+      })
+      .from(character)
+      .where(and(eq(character.ownerId, identity.userId), isNull(character.deletedAt)))
+      .orderBy(desc(character.updatedAt));
+
+    const existingActiveCharGrants = await db
+      .select({
+        characterId: mcpCharacterGrant.characterId,
+        scopes: mcpCharacterGrant.scopes,
+        expiresAt: mcpCharacterGrant.expiresAt,
+      })
+      .from(mcpCharacterGrant)
+      .where(
+        and(
+          eq(mcpCharacterGrant.userId, identity.userId),
+          eq(mcpCharacterGrant.clientId, client.clientId),
+          eq(mcpCharacterGrant.resource, resource),
+          isNull(mcpCharacterGrant.revokedAt),
+          gt(mcpCharacterGrant.expiresAt, now),
+        ),
+      )
+      .catch(() => []);
+
+    const existingByChar = new Map(
+      existingActiveCharGrants.map((g) => [g.characterId, g]),
+    );
+
+    // Heróis de campanha elegíveis (próprios ou com permissão explícita do jogador ao GM)
+    const ownCampaignHeroes = await db
+      .select({
+        campaignId: gmCampaign.id,
+        campaignTitle: gmCampaign.title,
+        campaignStatus: gmCampaign.status,
+        heroId: gmHero.id,
+        heroName: gmHero.name,
+        level: gmHero.level,
+        build: gmHero.build,
+      })
+      .from(gmHero)
+      .innerJoin(gmCampaign, eq(gmCampaign.id, gmHero.campaignId))
+      .innerJoin(
+        gmMember,
+        and(
+          eq(gmMember.campaignId, gmHero.campaignId),
+          eq(gmMember.userId, identity.userId),
+          eq(gmMember.status, "active"),
+        ),
+      )
+      .where(
+        and(
+          eq(gmHero.ownerId, identity.userId),
+          eq(gmHero.status, "active"),
+          isNull(gmHero.archivedAt),
+        ),
+      )
+      .orderBy(desc(gmHero.updatedAt));
+
+    const gmPermittedHeroes = await db
+      .select({
+        campaignId: gmCampaign.id,
+        campaignTitle: gmCampaign.title,
+        campaignStatus: gmCampaign.status,
+        heroId: gmHero.id,
+        heroName: gmHero.name,
+        level: gmHero.level,
+        build: gmHero.build,
+        allowWrite: gmHeroShopPermission.allowWrite,
+        maxCartGp: gmHeroShopPermission.maxCartGp,
+      })
+      .from(gmHeroShopPermission)
+      .innerJoin(gmHero, eq(gmHero.id, gmHeroShopPermission.heroId))
+      .innerJoin(gmCampaign, eq(gmCampaign.id, gmHeroShopPermission.campaignId))
+      .innerJoin(
+        gmMember,
+        and(
+          eq(gmMember.campaignId, gmHeroShopPermission.campaignId),
+          eq(gmMember.userId, identity.userId),
+          eq(gmMember.role, "gm"),
+          eq(gmMember.status, "active"),
+        ),
+      )
+      .where(
+        and(
+          isNull(gmHeroShopPermission.revokedAt),
+          gt(gmHeroShopPermission.expiresAt, now),
+          eq(gmHero.status, "active"),
+          isNull(gmHero.archivedAt),
+          eq(gmHero.ownerId, gmHeroShopPermission.ownerUserId),
+        ),
+      )
+      .catch(() => []);
+
+    const existingActiveHeroGrants = await db
+      .select({
+        campaignId: mcpCampaignHeroGrant.campaignId,
+        heroId: mcpCampaignHeroGrant.heroId,
+        scopes: mcpCampaignHeroGrant.scopes,
+        expiresAt: mcpCampaignHeroGrant.expiresAt,
+      })
+      .from(mcpCampaignHeroGrant)
+      .where(
+        and(
+          eq(mcpCampaignHeroGrant.userId, identity.userId),
+          eq(mcpCampaignHeroGrant.clientId, client.clientId),
+          eq(mcpCampaignHeroGrant.resource, resource),
+          isNull(mcpCampaignHeroGrant.revokedAt),
+          gt(mcpCampaignHeroGrant.expiresAt, now),
+        ),
+      )
+      .catch(() => []);
+
+    const existingByHero = new Map(
+      existingActiveHeroGrants.map((g) => [`${g.campaignId}:${g.heroId}`, g]),
+    );
+
+    const campaignHeroesMap = new Map<
+      string,
+      {
+        campaignId: string;
+        campaignTitle: string;
+        campaignStatus: string;
+        heroId: string;
+        heroName: string;
+        level: number;
+        classSummary: string;
+        goldCp: number;
+        accessMode: "owner" | "gm_authorized";
+        canGrantWrite: boolean;
+        maxCartGp: number | null;
+        alreadyAuthorized: boolean;
+        existingScopes: GmCopilotScope[];
+        existingExpiresAt: string | null;
+      }
+    >();
+
+    for (const h of ownCampaignHeroes) {
+      if (h.campaignStatus === "archived") continue;
+      const key = `${h.campaignId}:${h.heroId}`;
+      const existing = existingByHero.get(key);
+      campaignHeroesMap.set(key, {
+        campaignId: h.campaignId,
+        campaignTitle: h.campaignTitle,
+        campaignStatus: h.campaignStatus,
+        heroId: h.heroId,
+        heroName: h.heroName,
+        level: h.level,
+        classSummary: formatClassSummaryPt(h.build),
+        goldCp: h.build.goldCp ?? 0,
+        accessMode: "owner",
+        canGrantWrite: h.campaignStatus === "active",
+        maxCartGp: null,
+        alreadyAuthorized: Boolean(existing),
+        existingScopes: existing ? normalizeCampaignHeroShopScopes(existing.scopes) : [],
+        existingExpiresAt: existing ? existing.expiresAt.toISOString() : null,
+      });
+    }
+
+    for (const h of gmPermittedHeroes) {
+      if (h.campaignStatus === "archived") continue;
+      const key = `${h.campaignId}:${h.heroId}`;
+      if (campaignHeroesMap.has(key)) continue;
+      const existing = existingByHero.get(key);
+      campaignHeroesMap.set(key, {
+        campaignId: h.campaignId,
+        campaignTitle: h.campaignTitle,
+        campaignStatus: h.campaignStatus,
+        heroId: h.heroId,
+        heroName: h.heroName,
+        level: h.level,
+        classSummary: formatClassSummaryPt(h.build),
+        goldCp: h.build.goldCp ?? 0,
+        accessMode: "gm_authorized",
+        canGrantWrite: Boolean(h.allowWrite && h.campaignStatus === "active"),
+        maxCartGp: h.maxCartGp ?? null,
+        alreadyAuthorized: Boolean(existing),
+        existingScopes: existing ? normalizeCampaignHeroShopScopes(existing.scopes) : [],
+        existingExpiresAt: existing ? existing.expiresAt.toISOString() : null,
+      });
+    }
+
     return {
       client: {
         clientId: client.clientId,
@@ -176,10 +372,24 @@ export async function POST(request: Request) {
           title: c.title,
           status: c.status,
           alreadyAuthorized: Boolean(existing),
-          existingScopes: existing ? normalizeGmCopilotScopes(existing.scopes) : [],
+          existingScopes: existing ? normalizeCampaignTableScopes(existing.scopes) : [],
           existingExpiresAt: existing ? existing.expiresAt.toISOString() : null,
         };
       }),
+      globalCharacters: globalCharRows.map((c) => {
+        const existing = existingByChar.get(c.id);
+        return {
+          id: c.id,
+          name: c.name,
+          level: c.level,
+          classSummary: formatClassSummaryPt(c.build),
+          goldCp: c.build.goldCp ?? 0,
+          alreadyAuthorized: Boolean(existing),
+          existingScopes: existing ? normalizeCharacterGlobalScopes(existing.scopes) : [],
+          existingExpiresAt: existing ? existing.expiresAt.toISOString() : null,
+        };
+      }),
+      campaignHeroes: Array.from(campaignHeroesMap.values()),
     };
   });
 }

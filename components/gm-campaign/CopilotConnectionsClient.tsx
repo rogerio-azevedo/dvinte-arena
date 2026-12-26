@@ -2,9 +2,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import type {
-  GmCopilotScope,
-  GmCopilotScopeDescriptor,
+import {
+  isCampaignHeroShopScope,
+  isCampaignTableScope,
+  isCharacterGlobalScope,
+  type CampaignHeroShopScope,
+  type CharacterGlobalScope,
+  type GmCopilotScope,
+  type GmCopilotScopeDescriptor,
 } from "@/lib/game/gm-copilot/scopes";
 import { gmFetch } from "./client-api";
 
@@ -22,6 +27,37 @@ interface GrantView {
   active: boolean;
 }
 
+interface CharacterGrantView {
+  id: string;
+  clientId: string;
+  clientName: string;
+  characterId: string;
+  characterName: string;
+  scopes: CharacterGlobalScope[];
+  expiresAt: string;
+  revokedAt: string | null;
+  lastUsedAt: string | null;
+  createdAt: string;
+  active: boolean;
+}
+
+interface CampaignHeroGrantView {
+  id: string;
+  clientId: string;
+  clientName: string;
+  campaignId: string;
+  campaignTitle: string;
+  heroId: string;
+  heroName: string;
+  accessMode: "owner" | "gm_authorized";
+  scopes: CampaignHeroShopScope[];
+  expiresAt: string;
+  revokedAt: string | null;
+  lastUsedAt: string | null;
+  createdAt: string;
+  active: boolean;
+}
+
 interface ConnectionSummary {
   clientId: string;
   clientName: string;
@@ -29,6 +65,8 @@ interface ConnectionSummary {
   hasActiveOAuthConsent: boolean;
   oauthConsentScopes: string[];
   grants: GrantView[];
+  characterGrants?: CharacterGrantView[];
+  campaignHeroGrants?: CampaignHeroGrantView[];
 }
 
 interface GmCampaignChoice {
@@ -38,12 +76,74 @@ interface GmCampaignChoice {
   updatedAt: string;
 }
 
+interface GlobalCharacterChoice {
+  id: string;
+  name: string;
+  level: number;
+  classSummary: string;
+  goldCp: number;
+  shopRevision: number;
+  updatedAt: string;
+}
+
+interface CampaignHeroChoice {
+  campaignId: string;
+  campaignTitle: string;
+  campaignStatus: string;
+  heroId: string;
+  heroName: string;
+  classSummary: string;
+  level: number;
+  goldCp: number;
+  accessMode: "owner" | "gm_authorized";
+  canGrantWrite: boolean;
+  maxCartGp: number | null;
+}
+
+interface HeroShopPermissionView {
+  id: string;
+  campaignId: string;
+  campaignTitle: string;
+  heroId: string;
+  heroName: string;
+  allowRead: boolean;
+  allowWrite: boolean;
+  maxCartGp: number | null;
+  expiresAt: string;
+  revokedAt: string | null;
+  active: boolean;
+  createdAt: string;
+}
+
+interface PendingShopQuoteView {
+  quoteId: string;
+  clientName: string;
+  contextType: "global" | "gm_hero";
+  characterId: string;
+  characterName: string;
+  campaignId: string | null;
+  actorRole: "owner" | "gm";
+  status: string;
+  summary: {
+    balanceBeforeCp?: number;
+    balanceAfterCp?: number;
+    grossSpendCp?: number;
+  };
+  approvalUrl: string;
+  expiresAt: string;
+  createdAt: string;
+}
+
 interface ConnectionsResponse {
   mcpEnabled: boolean;
   mcpAllowed: boolean;
   resourceUrl: string;
   connections: ConnectionSummary[];
   gmCampaigns: GmCampaignChoice[];
+  globalCharacters?: GlobalCharacterChoice[];
+  campaignHeroes?: CampaignHeroChoice[];
+  heroShopPermissions?: HeroShopPermissionView[];
+  pendingShopQuotes?: PendingShopQuoteView[];
   availableScopes: GmCopilotScopeDescriptor[];
 }
 
@@ -59,6 +159,10 @@ function formatDateTime(iso: string | null): string {
   }
 }
 
+function formatGp(cp: number): string {
+  return `${Math.floor(cp / 100).toLocaleString("pt-BR")} PO`;
+}
+
 export function CopilotConnectionsClient() {
   const [data, setData] = useState<ConnectionsResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -67,11 +171,20 @@ export function CopilotConnectionsClient() {
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
-  // Estado para conceder campanha adicional a um cliente já conectado
-  const [addingForClient, setAddingForClient] = useState<string | null>(null);
+  // Estado para conceder campanha / personagem global / herói de campanha adicional
+  const [addMode, setAddMode] = useState<
+    { clientId: string; kind: "campaign" | "global_character" | "campaign_hero" } | null
+  >(null);
   const [selectedCampaignIds, setSelectedCampaignIds] = useState<string[]>([]);
-  const [selectedScopes, setSelectedScopes] = useState<GmCopilotScope[]>(["campaign:read"]);
+  const [selectedCharIds, setSelectedCharIds] = useState<string[]>([]);
+  const [selectedHeroKeys, setSelectedHeroKeys] = useState<string[]>([]);
+  const [selectedScopes, setSelectedScopes] = useState<GmCopilotScope[]>([]);
   const [ttlDays, setTtlDays] = useState<number>(30);
+
+  // Permissão de loja ao Mestre em um gm_hero próprio
+  const [permHeroKey, setPermHeroKey] = useState<string>("");
+  const [permAllowWrite, setPermAllowWrite] = useState<boolean>(false);
+  const [permMaxCartGp, setPermMaxCartGp] = useState<string>("");
 
   const load = useCallback(async () => {
     try {
@@ -120,16 +233,20 @@ export function CopilotConnectionsClient() {
     }
   }
 
-  async function revokeGrant(grantId: string, campaignTitle: string) {
-    setBusyKey(`grant:${grantId}`);
+  async function revokeGrant(
+    mode: "grant" | "character_grant" | "campaign_hero_grant",
+    grantId: string,
+    label: string,
+  ) {
+    setBusyKey(`${mode}:${grantId}`);
     setError(null);
     setNotice(null);
     try {
       await gmFetch("/api/mesa/conexoes-ia/revoke", {
         method: "POST",
-        json: { mode: "grant", grantId },
+        json: { mode, grantId },
       });
-      setNotice(`Acesso à campanha "${campaignTitle}" revogado imediatamente.`);
+      setNotice(`Acesso a "${label}" revogado imediatamente.`);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao revogar acesso.");
@@ -148,9 +265,9 @@ export function CopilotConnectionsClient() {
         json: { mode: "client", clientId },
       });
       setNotice(
-        `Conexão com "${clientName}" revogada completamente (tokens e autorizações invalidados).`,
+        `Conexão com "${clientName}" revogada completamente (tokens, grants e cestas pendentes invalidados).`,
       );
-      if (addingForClient === clientId) setAddingForClient(null);
+      if (addMode?.clientId === clientId) setAddMode(null);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao revogar conexão.");
@@ -159,40 +276,139 @@ export function CopilotConnectionsClient() {
     }
   }
 
-  function openAddCampaignForm(conn: ConnectionSummary) {
-    const consentedCopilotScopes = (data?.availableScopes ?? [])
+  function openAddForm(
+    conn: ConnectionSummary,
+    kind: "campaign" | "global_character" | "campaign_hero",
+  ) {
+    const consentedScopes = (data?.availableScopes ?? [])
       .map((s) => s.scope)
-      .filter((s) => conn.oauthConsentScopes.includes(s));
-    setAddingForClient(conn.clientId);
+      .filter((s) => conn.oauthConsentScopes.includes(s))
+      .filter((s) =>
+        kind === "campaign"
+          ? isCampaignTableScope(s)
+          : kind === "global_character"
+            ? isCharacterGlobalScope(s)
+            : isCampaignHeroShopScope(s),
+      );
+    setAddMode({ clientId: conn.clientId, kind });
     setSelectedCampaignIds([]);
-    setSelectedScopes(
-      consentedCopilotScopes.length > 0 ? [consentedCopilotScopes[0]!] : ["campaign:read"],
-    );
+    setSelectedCharIds([]);
+    setSelectedHeroKeys([]);
+    setSelectedScopes(consentedScopes.length > 0 ? [consentedScopes[0]!] : []);
     setTtlDays(30);
   }
 
-  async function saveAdditionalGrants(clientId: string) {
-    if (selectedCampaignIds.length === 0 || selectedScopes.length === 0) return;
-    setBusyKey(`add:${clientId}`);
+  async function saveAdditionalGrants() {
+    if (!addMode || selectedScopes.length === 0) return;
+    setBusyKey(`add:${addMode.clientId}:${addMode.kind}`);
     setError(null);
     setNotice(null);
     try {
-      await gmFetch("/api/mesa/conexoes-ia/grants", {
-        method: "POST",
-        json: {
-          clientId,
-          campaignIds: selectedCampaignIds,
-          scopes: selectedScopes,
-          ttlDays,
-        },
-      });
-      setAddingForClient(null);
-      setSelectedCampaignIds([]);
-      setNotice("Autorizações de campanha atualizadas.");
+      if (addMode.kind === "campaign") {
+        if (selectedCampaignIds.length === 0) return;
+        await gmFetch("/api/mesa/conexoes-ia/grants", {
+          method: "POST",
+          json: {
+            mode: "campaign",
+            clientId: addMode.clientId,
+            campaignIds: selectedCampaignIds,
+            scopes: selectedScopes,
+            ttlDays,
+          },
+        });
+        setNotice("Autorizações de campanha atualizadas.");
+      } else if (addMode.kind === "global_character") {
+        if (selectedCharIds.length === 0) return;
+        await gmFetch("/api/mesa/conexoes-ia/grants", {
+          method: "POST",
+          json: {
+            mode: "global_character",
+            clientId: addMode.clientId,
+            characterIds: selectedCharIds,
+            scopes: selectedScopes,
+            ttlDays,
+          },
+        });
+        setNotice("Autorizações de personagens globais atualizadas.");
+      } else {
+        const targets = selectedHeroKeys
+          .map((k) => {
+            const [campaignId, heroId] = k.split("::");
+            return campaignId && heroId ? { campaignId, heroId } : null;
+          })
+          .filter((t): t is { campaignId: string; heroId: string } => t !== null);
+        if (targets.length === 0) return;
+        await gmFetch("/api/mesa/conexoes-ia/grants", {
+          method: "POST",
+          json: {
+            mode: "campaign_hero",
+            clientId: addMode.clientId,
+            targets,
+            scopes: selectedScopes,
+            ttlDays,
+          },
+        });
+        setNotice("Autorizações de heróis de campanha atualizadas.");
+      }
+      setAddMode(null);
       await load();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Falha ao salvar autorização.",
+      );
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function grantGmHeroShopPermission() {
+    const [campaignId, heroId] = permHeroKey.split("::");
+    if (!campaignId || !heroId) return;
+    setBusyKey("perm:grant");
+    setError(null);
+    setNotice(null);
+    try {
+      const parsedCap = permMaxCartGp.trim() ? Number(permMaxCartGp.trim()) : null;
+      await gmFetch("/api/mesa/conexoes-ia/hero-permissions", {
+        method: "POST",
+        json: {
+          action: "grant",
+          campaignId,
+          heroId,
+          allowRead: true,
+          allowWrite: permAllowWrite,
+          maxCartGp: parsedCap !== null && Number.isFinite(parsedCap) ? parsedCap : null,
+          ttlDays: 30,
+        },
+      });
+      setPermHeroKey("");
+      setPermAllowWrite(false);
+      setPermMaxCartGp("");
+      setNotice("Permissão de loja ao Mestre registrada para seu herói.");
+      await load();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Falha ao conceder permissão ao Mestre.",
+      );
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function revokeHeroShopPerm(permissionId: string, heroName: string) {
+    setBusyKey(`perm:revoke:${permissionId}`);
+    setError(null);
+    setNotice(null);
+    try {
+      await gmFetch("/api/mesa/conexoes-ia/hero-permissions", {
+        method: "POST",
+        json: { action: "revoke", permissionId },
+      });
+      setNotice(`Permissão de loja ao Mestre revogada para "${heroName}".`);
+      await load();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Falha ao revogar permissão ao Mestre.",
       );
     } finally {
       setBusyKey(null);
@@ -207,6 +423,12 @@ export function CopilotConnectionsClient() {
     );
   }
 
+  const globalCharacters = data?.globalCharacters ?? [];
+  const campaignHeroes = data?.campaignHeroes ?? [];
+  const ownCampaignHeroes = campaignHeroes.filter((h) => h.accessMode === "owner");
+  const heroShopPermissions = data?.heroShopPermissions ?? [];
+  const pendingShopQuotes = data?.pendingShopQuotes ?? [];
+
   return (
     <main className="mx-auto flex max-w-4xl flex-col gap-6 px-4 py-8 sm:px-6 sm:py-12">
       <div className="space-y-2">
@@ -217,7 +439,7 @@ export function CopilotConnectionsClient() {
           ← Voltar para Campanhas com Mestre
         </Link>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-3xl font-semibold text-[#f3e6d0]">
+          <h1 className="text-2xl font-semibold text-[#f3e6d0] sm:text-3xl">
             Conexões de IA (Copiloto MCP)
           </h1>
           <span
@@ -235,9 +457,9 @@ export function CopilotConnectionsClient() {
           </span>
         </div>
         <p className="max-w-3xl text-sm text-[#b9a48a]">
-          Conecte seu assistente compatível com MCP (ChatGPT, Codex, Antigravity ou MCP Inspector)
-          usando OAuth 2.1 privado. O assistente usa sua própria franquia de IA e chama o DVinte
-          apenas nas campanhas em que você é Mestre e autorizou explicitamente.
+          Conecte seu assistente compatível com MCP usando OAuth 2.1 privado. Controle
+          separadamente o acesso por campanha, por personagem global próprio e por herói de
+          campanha — e aprove cestas de loja/equipamento com confirmação verificável em 1 clique.
         </p>
       </div>
 
@@ -252,6 +474,44 @@ export function CopilotConnectionsClient() {
         </div>
       )}
 
+      {/* Cestas de loja aguardando confirmação */}
+      {pendingShopQuotes.length > 0 && (
+        <section className="rounded-2xl border border-[#d4a054]/60 bg-[#23180e] p-5 space-y-3">
+          <h2 className="text-base font-semibold text-[#f0c36a]">
+            Cestas de Loja aguardando sua confirmação ({pendingShopQuotes.length})
+          </h2>
+          <div className="divide-y divide-[#3a2a1c] rounded-xl border border-[#3a2a1c] bg-[#140f0c]">
+            {pendingShopQuotes.map((q) => (
+              <div
+                key={q.quoteId}
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
+              >
+                <div className="space-y-0.5">
+                  <p className="font-semibold text-[#f3e6d0]">
+                    {q.characterName}{" "}
+                    <span className="font-normal text-[#b9a48a]">
+                      ({q.contextType === "global" ? "Global" : "Herói de Campanha"} ·{" "}
+                      {q.clientName})
+                    </span>
+                  </p>
+                  <p className="text-[#b9a48a]">
+                    Saldo: {formatGp(q.summary.balanceBeforeCp ?? 0)} →{" "}
+                    {formatGp(q.summary.balanceAfterCp ?? 0)} · Expira:{" "}
+                    {formatDateTime(q.expiresAt)}
+                  </p>
+                </div>
+                <Link
+                  href={q.approvalUrl}
+                  className="rounded-lg bg-[#c45c26] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#d9692f]"
+                >
+                  Revisar e confirmar →
+                </Link>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Garantias de segurança */}
       <section className="rounded-2xl border border-[#3a2a1c] bg-[#1a130e] p-5 space-y-3">
         <h2 className="text-base font-semibold text-[#f0c36a]">
@@ -259,11 +519,11 @@ export function CopilotConnectionsClient() {
         </h2>
         <ul className="grid gap-2 text-xs text-[#cbb89e] sm:grid-cols-2">
           <li>• Nenhuma chave de API de IA ou senha externa é armazenada no DVinte.</li>
-          <li>• Nenhuma campanha é liberada automaticamente — seleção individual obrigatória.</li>
-          <li>• Rascunhos de mapas, NPCs, fichas combatentes, elenco e encontros ficam privados do Mestre e nunca são publicados nem iniciam combate sozinhos.</li>
-          <li>• Sem acesso a exclusões, administração, convites, perfil ou e-mail pessoal.</li>
-          <li>• Revogar uma campanha ou conexão bloqueia chamadas imediatamente, mesmo com token ativo.</li>
-          <li>• Permissões antigas de mapas não se ampliam automaticamente: novos escopos exigem novo consentimento explícito.</li>
+          <li>• Nenhuma campanha ou ficha é liberada automaticamente — seleção individual obrigatória.</li>
+          <li>• Fichas globais são estritamente do próprio dono; ser Mestre não dá acesso a globais de jogadores.</li>
+          <li>• Compras e equipamento via MCP exigem prévia canônica + sua aprovação verificável em 1 clique.</li>
+          <li>• Revogar um grant ou conexão bloqueia chamadas imediatamente, mesmo com token ativo.</li>
+          <li>• Permissões antigas nunca se ampliam automaticamente: novos escopos exigem novo consentimento explícito.</li>
         </ul>
 
         {data?.mcpEnabled && data?.mcpAllowed && data?.resourceUrl && (
@@ -297,19 +557,32 @@ export function CopilotConnectionsClient() {
           <div className="rounded-2xl border border-dashed border-[#3a2a1c] bg-[#140f0c]/70 p-6 text-sm text-[#b9a48a]">
             Nenhum assistente conectado ainda. Quando você adicionar o servidor MCP do DVinte
             em um cliente compatível (OAuth 2.1), você será redirecionado para escolher
-            manualmente qual campanha autorizar.
+            manualmente quais campanhas ou fichas autorizar.
           </div>
         ) : (
           <div className="space-y-4">
             {data.connections.map((conn) => {
               const activeGrants = conn.grants.filter((g) => g.active);
               const inactiveGrants = conn.grants.filter((g) => !g.active);
-              const consentedCopilotScopes = data.availableScopes.filter((s) =>
-                conn.oauthConsentScopes.includes(s.scope),
+              const activeCharGrants = (conn.characterGrants ?? []).filter((g) => g.active);
+              const activeHeroGrants = (conn.campaignHeroGrants ?? []).filter((g) => g.active);
+
+              const consentedCampaignScopes = data.availableScopes.filter(
+                (s) => isCampaignTableScope(s.scope) && conn.oauthConsentScopes.includes(s.scope),
+              );
+              const consentedGlobalScopes = data.availableScopes.filter(
+                (s) =>
+                  isCharacterGlobalScope(s.scope) && conn.oauthConsentScopes.includes(s.scope),
+              );
+              const consentedHeroShopScopes = data.availableScopes.filter(
+                (s) =>
+                  isCampaignHeroShopScope(s.scope) && conn.oauthConsentScopes.includes(s.scope),
               );
               const unconsentedCopilotScopes = data.availableScopes.filter(
                 (s) => !conn.oauthConsentScopes.includes(s.scope),
               );
+
+              const activeFormHere = addMode?.clientId === conn.clientId ? addMode : null;
 
               return (
                 <div
@@ -349,28 +622,61 @@ export function CopilotConnectionsClient() {
                           <span className="font-mono">
                             {unconsentedCopilotScopes.map((s) => s.scope).join(", ")}
                           </span>
-                          . Reautorize ou reconecte pelo assistente para consentir explicitamente.
+                          . Reautorize pelo assistente para consentir explicitamente.
                         </p>
                       )}
                     </div>
 
                     <div className="flex flex-wrap gap-2">
-                      {conn.hasActiveOAuthConsent && data.gmCampaigns.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            addingForClient === conn.clientId
-                              ? setAddingForClient(null)
-                              : openAddCampaignForm(conn)
-                          }
-                          className="rounded-lg border border-[#d4a054]/50 px-3 py-1.5 text-xs text-[#f0c36a] hover:bg-[#d4a054]/10"
-                        >
-                          {addingForClient === conn.clientId
-                            ? "Cancelar"
-                            : "+ Autorizar campanha"}
-                        </button>
-                      )}
-                      {(conn.hasActiveOAuthConsent || activeGrants.length > 0) && (
+                      {conn.hasActiveOAuthConsent &&
+                        consentedCampaignScopes.length > 0 &&
+                        data.gmCampaigns.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              activeFormHere?.kind === "campaign"
+                                ? setAddMode(null)
+                                : openAddForm(conn, "campaign")
+                            }
+                            className="rounded-lg border border-[#d4a054]/50 px-3 py-1.5 text-xs text-[#f0c36a] hover:bg-[#d4a054]/10"
+                          >
+                            + Autorizar campanha
+                          </button>
+                        )}
+                      {conn.hasActiveOAuthConsent &&
+                        consentedGlobalScopes.length > 0 &&
+                        globalCharacters.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              activeFormHere?.kind === "global_character"
+                                ? setAddMode(null)
+                                : openAddForm(conn, "global_character")
+                            }
+                            className="rounded-lg border border-sky-700/60 px-3 py-1.5 text-xs text-sky-200 hover:bg-sky-950/40"
+                          >
+                            + Autorizar personagem global
+                          </button>
+                        )}
+                      {conn.hasActiveOAuthConsent &&
+                        consentedHeroShopScopes.length > 0 &&
+                        campaignHeroes.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              activeFormHere?.kind === "campaign_hero"
+                                ? setAddMode(null)
+                                : openAddForm(conn, "campaign_hero")
+                            }
+                            className="rounded-lg border border-purple-700/60 px-3 py-1.5 text-xs text-purple-200 hover:bg-purple-950/40"
+                          >
+                            + Autorizar herói de campanha
+                          </button>
+                        )}
+                      {(conn.hasActiveOAuthConsent ||
+                        activeGrants.length > 0 ||
+                        activeCharGrants.length > 0 ||
+                        activeHeroGrants.length > 0) && (
                         <button
                           type="button"
                           disabled={busyKey === `client:${conn.clientId}`}
@@ -385,67 +691,134 @@ export function CopilotConnectionsClient() {
                     </div>
                   </div>
 
-                  {/* Formulário para conceder nova campanha dentro dos escopos já consentidos */}
-                  {addingForClient === conn.clientId && (
+                  {/* Formulário inline para adicionar grants dentro dos escopos já consentidos */}
+                  {activeFormHere && (
                     <div className="rounded-xl border border-[#d4a054]/40 bg-[#140f0c] p-4 space-y-3">
                       <p className="text-xs font-medium text-[#f0c36a]">
-                        Escolha explicitamente qual(is) campanha(s) autorizar para {conn.clientName}
+                        {activeFormHere.kind === "campaign"
+                          ? `Escolha qual(is) campanha(s) autorizar para ${conn.clientName}`
+                          : activeFormHere.kind === "global_character"
+                            ? `Escolha qual(is) personagem(ns) global(is) próprio(s) autorizar para ${conn.clientName}`
+                            : `Escolha qual(is) herói(s) de campanha autorizar para ${conn.clientName}`}
                       </p>
-                      <div className="grid gap-2">
-                        {data.gmCampaigns.map((c) => {
-                          const checked = selectedCampaignIds.includes(c.id);
-                          return (
+
+                      {activeFormHere.kind === "campaign" && (
+                        <div className="grid gap-2">
+                          {data.gmCampaigns.map((c) => (
                             <label
                               key={c.id}
                               className="flex items-center gap-2.5 rounded-lg border border-[#3a2a1c] px-3 py-2 text-xs text-[#f3e6d0]"
                             >
                               <input
                                 type="checkbox"
-                                checked={checked}
-                                onChange={(e) => {
+                                checked={selectedCampaignIds.includes(c.id)}
+                                onChange={(e) =>
                                   setSelectedCampaignIds((prev) =>
                                     e.target.checked
                                       ? [...prev, c.id]
                                       : prev.filter((id) => id !== c.id),
-                                  );
-                                }}
+                                  )
+                                }
                               />
                               <span className="font-medium">{c.title}</span>
                               <span className="ml-auto text-[11px] uppercase text-[#b9a48a]">
                                 {c.status}
                               </span>
                             </label>
-                          );
-                        })}
-                      </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {activeFormHere.kind === "global_character" && (
+                        <div className="grid gap-2">
+                          {globalCharacters.map((ch) => (
+                            <label
+                              key={ch.id}
+                              className="flex items-center gap-2.5 rounded-lg border border-[#3a2a1c] px-3 py-2 text-xs text-[#f3e6d0]"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={selectedCharIds.includes(ch.id)}
+                                onChange={(e) =>
+                                  setSelectedCharIds((prev) =>
+                                    e.target.checked
+                                      ? [...prev, ch.id]
+                                      : prev.filter((id) => id !== ch.id),
+                                  )
+                                }
+                              />
+                              <span className="font-medium">
+                                {ch.name} ({ch.classSummary})
+                              </span>
+                              <span className="ml-auto text-[11px] text-[#b9a48a]">
+                                {formatGp(ch.goldCp)}
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                      )}
+
+                      {activeFormHere.kind === "campaign_hero" && (
+                        <div className="grid gap-2">
+                          {campaignHeroes.map((h) => {
+                            const key = `${h.campaignId}::${h.heroId}`;
+                            return (
+                              <label
+                                key={key}
+                                className="flex items-center gap-2.5 rounded-lg border border-[#3a2a1c] px-3 py-2 text-xs text-[#f3e6d0]"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={selectedHeroKeys.includes(key)}
+                                  onChange={(e) =>
+                                    setSelectedHeroKeys((prev) =>
+                                      e.target.checked
+                                        ? [...prev, key]
+                                        : prev.filter((k) => k !== key),
+                                    )
+                                  }
+                                />
+                                <span className="font-medium">
+                                  {h.heroName} · {h.campaignTitle}
+                                </span>
+                                <span className="ml-auto text-[11px] text-[#b9a48a]">
+                                  {h.accessMode === "owner" ? "Seu gm_hero" : "GM autorizado"}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
 
                       <div className="space-y-1.5">
                         <p className="text-xs text-[#b9a48a]">
                           Escopos desta autorização (limitados aos já consentidos no OAuth):
                         </p>
                         <div className="flex flex-wrap gap-3">
-                          {consentedCopilotScopes.map((s) => {
-                            const checked = selectedScopes.includes(s.scope);
-                            return (
-                              <label
-                                key={s.scope}
-                                className="flex items-center gap-2 text-xs text-[#f3e6d0]"
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  onChange={(e) => {
-                                    setSelectedScopes((prev) =>
-                                      e.target.checked
-                                        ? [...prev, s.scope]
-                                        : prev.filter((x) => x !== s.scope),
-                                    );
-                                  }}
-                                />
-                                <span>{s.scope}</span>
-                              </label>
-                            );
-                          })}
+                          {(activeFormHere.kind === "campaign"
+                            ? consentedCampaignScopes
+                            : activeFormHere.kind === "global_character"
+                              ? consentedGlobalScopes
+                              : consentedHeroShopScopes
+                          ).map((s) => (
+                            <label
+                              key={s.scope}
+                              className="flex items-center gap-2 text-xs text-[#f3e6d0]"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={selectedScopes.includes(s.scope)}
+                                onChange={(e) =>
+                                  setSelectedScopes((prev) =>
+                                    e.target.checked
+                                      ? [...prev, s.scope]
+                                      : prev.filter((x) => x !== s.scope),
+                                  )
+                                }
+                              />
+                              <span>{s.scope}</span>
+                            </label>
+                          ))}
                         </div>
                       </div>
 
@@ -462,20 +835,32 @@ export function CopilotConnectionsClient() {
                             <option value={90}>90 dias</option>
                           </select>
                         </label>
-                        <button
-                          type="button"
-                          disabled={
-                            selectedCampaignIds.length === 0 ||
-                            selectedScopes.length === 0 ||
-                            busyKey === `add:${conn.clientId}`
-                          }
-                          onClick={() => void saveAdditionalGrants(conn.clientId)}
-                          className="rounded-lg bg-[#c45c26] px-4 py-1.5 text-xs font-medium text-white disabled:opacity-40"
-                        >
-                          {busyKey === `add:${conn.clientId}`
-                            ? "Salvando..."
-                            : "Confirmar autorização"}
-                        </button>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setAddMode(null)}
+                            className="rounded-lg border border-[#3a2a1c] px-3 py-1.5 text-xs text-[#b9a48a]"
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            type="button"
+                            disabled={
+                              selectedScopes.length === 0 ||
+                              (activeFormHere.kind === "campaign" &&
+                                selectedCampaignIds.length === 0) ||
+                              (activeFormHere.kind === "global_character" &&
+                                selectedCharIds.length === 0) ||
+                              (activeFormHere.kind === "campaign_hero" &&
+                                selectedHeroKeys.length === 0) ||
+                              busyKey !== null
+                            }
+                            onClick={() => void saveAdditionalGrants()}
+                            className="rounded-lg bg-[#c45c26] px-4 py-1.5 text-xs font-medium text-white disabled:opacity-40"
+                          >
+                            Confirmar autorização
+                          </button>
+                        </div>
                       </div>
                     </div>
                   )}
@@ -515,12 +900,101 @@ export function CopilotConnectionsClient() {
                             <button
                               type="button"
                               disabled={busyKey === `grant:${g.id}`}
-                              onClick={() => void revokeGrant(g.id, g.campaignTitle)}
+                              onClick={() => void revokeGrant("grant", g.id, g.campaignTitle)}
                               className="rounded-lg border border-red-700/60 px-3 py-1 text-xs text-red-200 hover:bg-red-950/50 disabled:opacity-50"
                             >
-                              {busyKey === `grant:${g.id}`
-                                ? "Revogando..."
-                                : "Revogar campanha"}
+                              Revogar campanha
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Personagens globais autorizados */}
+                  <div className="space-y-2">
+                    <p className="text-xs font-medium uppercase tracking-wider text-sky-300/90">
+                      Personagens globais autorizados ({activeCharGrants.length})
+                    </p>
+                    {activeCharGrants.length === 0 ? (
+                      <p className="text-xs text-[#8f7c66]">
+                        Nenhum personagem global autorizado para este assistente.
+                      </p>
+                    ) : (
+                      <div className="divide-y divide-[#3a2a1c] rounded-xl border border-[#3a2a1c] bg-[#140f0c]">
+                        {activeCharGrants.map((g) => (
+                          <div
+                            key={g.id}
+                            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
+                          >
+                            <div className="space-y-0.5">
+                              <p className="font-semibold text-[#f3e6d0]">
+                                {g.characterName}{" "}
+                                <span className="font-mono text-[10px] text-[#8f7c66]">
+                                  ({g.characterId})
+                                </span>
+                              </p>
+                              <p className="text-[#b9a48a]">
+                                Escopos:{" "}
+                                <span className="text-sky-200">{g.scopes.join(", ")}</span>
+                                {" · "}Expira: {formatDateTime(g.expiresAt)}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={busyKey === `character_grant:${g.id}`}
+                              onClick={() =>
+                                void revokeGrant("character_grant", g.id, g.characterName)
+                              }
+                              className="rounded-lg border border-red-700/60 px-3 py-1 text-xs text-red-200 hover:bg-red-950/50 disabled:opacity-50"
+                            >
+                              Revogar personagem
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Heróis de campanha autorizados */}
+                  <div className="space-y-2">
+                    <p className="text-xs font-medium uppercase tracking-wider text-purple-300/90">
+                      Heróis de campanha autorizados — gm_hero ({activeHeroGrants.length})
+                    </p>
+                    {activeHeroGrants.length === 0 ? (
+                      <p className="text-xs text-[#8f7c66]">
+                        Nenhum herói de campanha autorizado para loja MCP.
+                      </p>
+                    ) : (
+                      <div className="divide-y divide-[#3a2a1c] rounded-xl border border-[#3a2a1c] bg-[#140f0c]">
+                        {activeHeroGrants.map((g) => (
+                          <div
+                            key={g.id}
+                            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
+                          >
+                            <div className="space-y-0.5">
+                              <p className="font-semibold text-[#f3e6d0]">
+                                {g.heroName}{" "}
+                                <span className="font-normal text-[#b9a48a]">
+                                  · {g.campaignTitle} (
+                                  {g.accessMode === "owner" ? "próprio" : "GM autorizado"})
+                                </span>
+                              </p>
+                              <p className="text-[#b9a48a]">
+                                Escopos:{" "}
+                                <span className="text-purple-200">{g.scopes.join(", ")}</span>
+                                {" · "}Expira: {formatDateTime(g.expiresAt)}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={busyKey === `campaign_hero_grant:${g.id}`}
+                              onClick={() =>
+                                void revokeGrant("campaign_hero_grant", g.id, g.heroName)
+                              }
+                              className="rounded-lg border border-red-700/60 px-3 py-1 text-xs text-red-200 hover:bg-red-950/50 disabled:opacity-50"
+                            >
+                              Revogar herói
                             </button>
                           </div>
                         ))}
@@ -551,6 +1025,105 @@ export function CopilotConnectionsClient() {
           </div>
         )}
       </section>
+
+      {/* Permissão explícita do jogador dono de gm_hero para o Mestre operar loja via MCP */}
+      {ownCampaignHeroes.length > 0 && (
+        <section className="min-w-0 overflow-hidden rounded-2xl border border-[#3a2a1c] bg-[#1a130e] p-5 space-y-4">
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold text-[#f0c36a]">
+              Permissão de Loja ao Mestre nos seus Heróis de Campanha
+            </h2>
+            <p className="text-xs text-[#b9a48a]">
+              Opcional e revogável a qualquer momento. Permite ao Mestre da campanha consultar e/ou
+              ajudar a equipar o seu <code>gm_hero</code> via MCP (nunca afeta sua ficha global e
+              é 100% independente de permissão temporária de combate).
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+            <select
+              name="gmHeroPermissionHero"
+              aria-label="Herói de campanha"
+              value={permHeroKey}
+              onChange={(e) => setPermHeroKey(e.target.value)}
+              className="w-full min-w-0 max-w-full rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-xs text-[#f3e6d0] sm:col-span-2"
+            >
+              <option value="">Selecione seu herói de campanha...</option>
+              {ownCampaignHeroes.map((h) => (
+                <option
+                  key={`${h.campaignId}::${h.heroId}`}
+                  value={`${h.campaignId}::${h.heroId}`}
+                >
+                  {h.heroName} — {h.campaignTitle}
+                </option>
+              ))}
+            </select>
+            <input
+              name="gmHeroPermissionMaxCartGp"
+              aria-label="Teto em PO por cesta (opcional)"
+              type="number"
+              min={0}
+              placeholder="Teto PO/cesta (opcional)"
+              value={permMaxCartGp}
+              onChange={(e) => setPermMaxCartGp(e.target.value)}
+              className="w-full min-w-0 rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-xs text-[#f3e6d0]"
+            />
+            <label className="flex w-full min-w-0 items-center gap-2 rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-xs text-[#f3e6d0]">
+              <input
+                name="gmHeroPermissionAllowWrite"
+                type="checkbox"
+                checked={permAllowWrite}
+                onChange={(e) => setPermAllowWrite(e.target.checked)}
+              />
+              <span>Permitir compra/equipar</span>
+            </label>
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="button"
+              disabled={!permHeroKey || busyKey === "perm:grant"}
+              onClick={() => void grantGmHeroShopPermission()}
+              className="rounded-lg bg-[#c45c26] px-4 py-2 text-xs font-medium text-white disabled:opacity-40"
+            >
+              {busyKey === "perm:grant" ? "Salvando..." : "Conceder permissão ao Mestre"}
+            </button>
+          </div>
+
+          {heroShopPermissions.filter((p) => p.active).length > 0 && (
+            <div className="divide-y divide-[#3a2a1c] rounded-xl border border-[#3a2a1c] bg-[#140f0c]">
+              {heroShopPermissions
+                .filter((p) => p.active)
+                .map((p) => (
+                  <div
+                    key={p.id}
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
+                  >
+                    <div className="space-y-0.5">
+                      <p className="font-semibold text-[#f3e6d0]">
+                        {p.heroName}{" "}
+                        <span className="font-normal text-[#b9a48a]">· {p.campaignTitle}</span>
+                      </p>
+                      <p className="text-[#b9a48a]">
+                        Permissão: {p.allowWrite ? "Leitura + Compra/Equipar" : "Somente leitura"}
+                        {p.maxCartGp != null ? ` · Teto: ${p.maxCartGp} PO/cesta` : ""}
+                        {" · "}Expira: {formatDateTime(p.expiresAt)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busyKey === `perm:revoke:${p.id}`}
+                      onClick={() => void revokeHeroShopPerm(p.id, p.heroName)}
+                      className="rounded-lg border border-red-700/60 px-3 py-1 text-xs text-red-200 hover:bg-red-950/50 disabled:opacity-50"
+                    >
+                      Revogar permissão
+                    </button>
+                  </div>
+                ))}
+            </div>
+          )}
+        </section>
+      )}
     </main>
   );
 }

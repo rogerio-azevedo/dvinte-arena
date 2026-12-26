@@ -151,12 +151,25 @@ export function equipItem(
     if (existing.includes(item.id)) {
       return { ok: false, error: "Este item sem espaço já está ativo." };
     }
+    const nextInstances = build.inventoryInstances
+      ? (() => {
+          let bound = false;
+          return build.inventoryInstances.map((inst) => {
+            if (!bound && !inst.boundSlot && (inst.itemId === itemId || inst.instanceId === itemId)) {
+              bound = true;
+              return { ...inst, boundSlot: "slotless" };
+            }
+            return inst;
+          });
+        })()
+      : undefined;
     return {
       ok: true,
       build: {
         ...build,
         bag: withoutOne(bag, itemId),
         slotlessGear: [...existing, item.id],
+        ...(nextInstances ? { inventoryInstances: nextInstances } : {}),
       },
     };
   }
@@ -318,6 +331,323 @@ export function ownedItemIds(build: CharacterBuild): Set<string> {
     build.shieldId,
   ].filter((id): id is string => Boolean(id));
   return new Set(ids);
+}
+
+export interface InstanceEquipResult {
+  ok: true;
+  build: CharacterBuild;
+  slot: EquipSlot | "slotless";
+  equippedItemId: string;
+  equippedInstanceId?: string;
+  displacedItemId?: string | null;
+  displacedInstanceId?: string | null;
+  displacedShieldItemId?: string | null;
+  displacedShieldInstanceId?: string | null;
+}
+
+/**
+ * Equipa uma instância específica (`instanceId`) ou `itemId` da mochila, mantendo sincronização
+ * estrita entre `bag`, slots equipados (`weaponId`/`armorId`/`shieldId`/`gear`/`slotlessGear`)
+ * e `inventoryInstances[].boundSlot`. Nunca destrói itens substituídos (sempre devolve à mochila).
+ */
+export function equipItemByInstance(
+  build: CharacterBuild,
+  target: { instanceId?: string; itemId?: string; slot?: EquipSlot },
+): InstanceEquipResult | EquipFailure {
+  const instances = build.inventoryInstances;
+  let resolvedItemId = target.itemId;
+  let targetInst: InventoryItemInstance | undefined;
+
+  if (target.instanceId) {
+    if (!instances) {
+      return { ok: false, error: "Instância do item não encontrada no inventário." };
+    }
+    targetInst = instances.find((inst) => inst.instanceId === target.instanceId);
+    if (!targetInst) {
+      return { ok: false, error: "Instância do item não encontrada no inventário." };
+    }
+    if (targetInst.boundSlot) {
+      return { ok: false, error: "Esta instância já está equipada." };
+    }
+    resolvedItemId = targetInst.itemId;
+  } else if (resolvedItemId && instances) {
+    targetInst = instances.find(
+      (inst) => !inst.boundSlot && inst.itemId === resolvedItemId,
+    );
+  }
+
+  if (!resolvedItemId) {
+    return { ok: false, error: "Informe itemId ou instanceId para equipar." };
+  }
+
+  const bag = build.bag ?? [];
+  if (!bag.includes(resolvedItemId)) {
+    return { ok: false, error: "O item não está na mochila." };
+  }
+
+  const item = targetInst
+    ? resolveBuildItem(build, targetInst.instanceId)
+    : resolveBuildItem(build, resolvedItemId);
+  if (!item) return { ok: false, error: "Item desconhecido." };
+
+  const blocked = proficiencyError(build, item);
+  if (blocked) return { ok: false, error: blocked };
+
+  if (item.slot === "goods") {
+    return { ok: false, error: "Esse item fica na mochila." };
+  }
+
+  if (item.slot === "slotless") {
+    if (target.slot) {
+      return {
+        ok: false,
+        error: "Este item não ocupa espaço corporal; não informe slot específico.",
+      };
+    }
+    const existing = build.slotlessGear ?? [];
+    if (existing.includes(item.id)) {
+      return { ok: false, error: "Este item sem espaço já está ativo." };
+    }
+    const nextInstances = instances
+      ? instances.map((inst) => {
+          if (targetInst && inst.instanceId === targetInst.instanceId) {
+            return { ...inst, boundSlot: "slotless" };
+          }
+          return inst;
+        })
+      : undefined;
+    return {
+      ok: true,
+      slot: "slotless",
+      equippedItemId: item.id,
+      ...(targetInst ? { equippedInstanceId: targetInst.instanceId } : {}),
+      displacedItemId: null,
+      displacedInstanceId: null,
+      build: {
+        ...build,
+        bag: withoutOne(bag, resolvedItemId),
+        slotlessGear: [...existing, item.id],
+        ...(nextInstances ? { inventoryInstances: nextInstances } : {}),
+      },
+    };
+  }
+
+  const slot = target.slot ?? defaultSlot(build, item);
+  if (!slot || !slotFits(item, slot)) {
+    return { ok: false, error: "Esse item não cabe neste espaço." };
+  }
+
+  const currentWeapon = resolveBuildItem(build, build.weaponId);
+  if (item.slot === "shield" && currentWeapon?.twoHanded) {
+    return { ok: false, error: "A arma ocupa as duas mãos." };
+  }
+
+  let next: CharacterBuild = { ...build, bag: withoutOne(bag, resolvedItemId), gear: { ...build.gear } };
+  const displaced = displace(next, slot);
+  const displacedInst =
+    displaced && instances
+      ? instances.find((inst) => inst.boundSlot === slot)
+      : undefined;
+  if (displaced) next = { ...next, bag: [...(next.bag ?? []), displaced] };
+
+  let displacedShield: string | null = null;
+  let displacedShieldInst: InventoryItemInstance | undefined;
+
+  if (slot === "weapon") {
+    next = lockFocus(next);
+    next.weaponId = item.id;
+    if (item.twoHanded && next.shieldId && next.shieldId !== "none") {
+      displacedShield = next.shieldId;
+      displacedShieldInst = instances?.find((inst) => inst.boundSlot === "shield");
+      next = { ...next, bag: [...(next.bag ?? []), next.shieldId], shieldId: null };
+    }
+  } else if (slot === "weapon2") {
+    next.secondaryWeaponId = item.id;
+  } else if (slot === "armor") {
+    next.armorId = item.id;
+  } else if (slot === "shield") {
+    next.shieldId = item.id;
+  } else {
+    next.gear = { ...next.gear, [slot]: item.id };
+  }
+
+  if (instances) {
+    let boundOne = false;
+    let unboundDisplaced = false;
+    let unboundShield = false;
+    next.inventoryInstances = instances.map((inst) => {
+      if (displaced && !unboundDisplaced && inst.boundSlot === slot) {
+        unboundDisplaced = true;
+        const copy = { ...inst };
+        delete copy.boundSlot;
+        return copy;
+      }
+      if (displacedShield && !unboundShield && inst.boundSlot === "shield") {
+        unboundShield = true;
+        const copy = { ...inst };
+        delete copy.boundSlot;
+        return copy;
+      }
+      if (!boundOne && !inst.boundSlot) {
+        const matches = targetInst
+          ? inst.instanceId === targetInst.instanceId
+          : inst.itemId === resolvedItemId;
+        if (matches) {
+          boundOne = true;
+          return { ...inst, boundSlot: slot };
+        }
+      }
+      return inst;
+    });
+  }
+
+  return {
+    ok: true,
+    slot,
+    equippedItemId: item.id,
+    ...(targetInst ? { equippedInstanceId: targetInst.instanceId } : {}),
+    displacedItemId: displaced,
+    displacedInstanceId: displacedInst?.instanceId ?? null,
+    ...(displacedShield
+      ? {
+          displacedShieldItemId: displacedShield,
+          displacedShieldInstanceId: displacedShieldInst?.instanceId ?? null,
+        }
+      : {}),
+    build: next,
+  };
+}
+
+export interface InstanceUnequipResult {
+  ok: true;
+  build: CharacterBuild;
+  slot: EquipSlot | "slotless";
+  unequippedItemId: string;
+  unequippedInstanceId?: string;
+}
+
+/**
+ * Desequipa por `slot` (ex.: `neck`, `armor`, `ring1`) ou por `instanceId` / `itemId`
+ * (suportando também itens `slotless` ativos em `slotlessGear`).
+ */
+export function unequipItemByInstance(
+  build: CharacterBuild,
+  target: { slot?: EquipSlot; instanceId?: string; itemId?: string },
+): InstanceUnequipResult | EquipFailure {
+  const instances = build.inventoryInstances;
+
+  // Caso 1: target por instanceId
+  if (target.instanceId) {
+    const inst = instances?.find((i) => i.instanceId === target.instanceId);
+    if (!inst) {
+      return { ok: false, error: "Instância do item não encontrada no inventário." };
+    }
+    if (!inst.boundSlot) {
+      return { ok: false, error: "Esta instância já está na mochila (não equipada)." };
+    }
+    if (inst.boundSlot === "slotless") {
+      const existing = build.slotlessGear ?? [];
+      if (!existing.includes(inst.itemId)) {
+        return { ok: false, error: "Este item sem espaço não está ativo." };
+      }
+      const nextInstances = instances!.map((i) => {
+        if (i.instanceId !== inst.instanceId) return i;
+        const copy = { ...i };
+        delete copy.boundSlot;
+        return copy;
+      });
+      return {
+        ok: true,
+        slot: "slotless",
+        unequippedItemId: inst.itemId,
+        unequippedInstanceId: inst.instanceId,
+        build: {
+          ...build,
+          slotlessGear: withoutOne(existing, inst.itemId),
+          bag: [...(build.bag ?? []), inst.itemId],
+          inventoryInstances: nextInstances,
+        },
+      };
+    }
+    const res = unequipItem(build, inst.boundSlot as EquipSlot);
+    if (!res.ok) return res;
+    return {
+      ok: true,
+      slot: inst.boundSlot as EquipSlot,
+      unequippedItemId: inst.itemId,
+      unequippedInstanceId: inst.instanceId,
+      build: res.build,
+    };
+  }
+
+  // Caso 2: target por slot explícito
+  if (target.slot) {
+    const currentId = displace(build, target.slot);
+    const currentInst = instances?.find((i) => i.boundSlot === target.slot);
+    const res = unequipItem(build, target.slot);
+    if (!res.ok) return res;
+    return {
+      ok: true,
+      slot: target.slot,
+      unequippedItemId: currentId!,
+      ...(currentInst ? { unequippedInstanceId: currentInst.instanceId } : {}),
+      build: res.build,
+    };
+  }
+
+  // Caso 3: target por itemId
+  if (target.itemId) {
+    const slotless = build.slotlessGear ?? [];
+    if (slotless.includes(target.itemId)) {
+      const inst = instances?.find(
+        (i) => i.boundSlot === "slotless" && i.itemId === target.itemId,
+      );
+      const nextInstances = instances
+        ? (() => {
+            let cleared = false;
+            return instances.map((i) => {
+              if (!cleared && i.boundSlot === "slotless" && i.itemId === target.itemId) {
+                cleared = true;
+                const copy = { ...i };
+                delete copy.boundSlot;
+                return copy;
+              }
+              return i;
+            });
+          })()
+        : undefined;
+      return {
+        ok: true,
+        slot: "slotless",
+        unequippedItemId: target.itemId,
+        ...(inst ? { unequippedInstanceId: inst.instanceId } : {}),
+        build: {
+          ...build,
+          slotlessGear: withoutOne(slotless, target.itemId),
+          bag: [...(build.bag ?? []), target.itemId],
+          ...(nextInstances ? { inventoryInstances: nextInstances } : {}),
+        },
+      };
+    }
+
+    const candidateSlots: EquipSlot[] = [
+      "weapon2",
+      "armor",
+      "shield",
+      ...GEAR_KEYS,
+    ];
+    for (const s of candidateSlots) {
+      if (displace(build, s) === target.itemId) {
+        return unequipItemByInstance(build, { slot: s });
+      }
+    }
+    if (build.weaponId === target.itemId) {
+      return { ok: false, error: "A arma não pode sair da mão." };
+    }
+    return { ok: false, error: "Este item não está equipado em nenhum espaço." };
+  }
+
+  return { ok: false, error: "Informe slot, instanceId ou itemId para desequipar." };
 }
 
 export const BAG_DRAG_TYPE = "text/plain";

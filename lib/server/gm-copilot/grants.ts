@@ -3,6 +3,7 @@ import { and, desc, eq, gt, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { JWTPayload } from "jose";
 import { db } from "@/lib/db/client";
 import {
+  character,
   gmCampaign,
   gmCopilotAuditLog,
   gmCopilotCombatDelegation,
@@ -10,19 +11,29 @@ import {
   gmCopilotGrant,
   gmCopilotIdempotency,
   gmCopilotProposal,
+  gmHero,
+  gmHeroShopPermission,
   gmMember,
+  mcpCampaignHeroGrant,
+  mcpCharacterGrant,
+  mcpShopCartQuote,
+  mcpShopIdempotency,
   oauthAccessToken,
   oauthClient,
   oauthConsent,
   oauthRefreshToken,
   user,
   type GmCopilotAuditOutcome,
+  type McpCampaignHeroAccessMode,
 } from "@/lib/db/schema";
 import {
-  normalizeGmCopilotScopes,
+  normalizeCampaignTableScopes,
   parseSpaceDelimitedScopes,
+  type CampaignHeroShopScope,
+  type CharacterGlobalScope,
   type GmCopilotScope,
 } from "@/lib/game/gm-copilot/scopes";
+import { formatClassSummaryPt } from "@/lib/game/multiclass";
 import { GmCampaignError } from "@/lib/server/gm-campaign/errors";
 import {
   getMcpReadRateLimitPerMin,
@@ -197,7 +208,7 @@ export async function writeCopilotAuditLog(entry: {
   }
 }
 
-async function enforceServerlessRateLimitTx(
+export async function enforceServerlessRateLimitTx(
   tx: CopilotDbTx,
   userId: string,
   clientId: string,
@@ -234,7 +245,7 @@ async function enforceServerlessRateLimitTx(
   }
 }
 
-async function enforceServerlessRateLimit(
+export async function enforceServerlessRateLimit(
   userId: string,
   clientId: string,
   kind: "read" | "write",
@@ -265,7 +276,7 @@ async function enforceServerlessRateLimit(
   }
 }
 
-async function verifyUserAndPilotAccessTx(
+export async function verifyUserAndPilotAccessTx(
   tx: CopilotDbTx,
   principal: VerifiedMcpPrincipal,
 ): Promise<void> {
@@ -317,7 +328,9 @@ async function verifyUserAndPilotAccessTx(
   }
 }
 
-async function verifyUserAndPilotAccess(principal: VerifiedMcpPrincipal): Promise<void> {
+export async function verifyUserAndPilotAccess(
+  principal: VerifiedMcpPrincipal,
+): Promise<void> {
   if (!isMcpEnabled()) {
     throw new McpAuthzError("Servidor MCP indisponível.", "MCP_DISABLED", 503);
   }
@@ -714,6 +727,37 @@ export interface CopilotGrantView {
   active: boolean;
 }
 
+export interface CopilotCharacterGrantView {
+  id: string;
+  clientId: string;
+  clientName: string;
+  characterId: string;
+  characterName: string;
+  scopes: CharacterGlobalScope[];
+  expiresAt: string;
+  revokedAt: string | null;
+  lastUsedAt: string | null;
+  createdAt: string;
+  active: boolean;
+}
+
+export interface CopilotCampaignHeroGrantView {
+  id: string;
+  clientId: string;
+  clientName: string;
+  campaignId: string;
+  campaignTitle: string;
+  heroId: string;
+  heroName: string;
+  accessMode: McpCampaignHeroAccessMode;
+  scopes: CampaignHeroShopScope[];
+  expiresAt: string;
+  revokedAt: string | null;
+  lastUsedAt: string | null;
+  createdAt: string;
+  active: boolean;
+}
+
 export interface CopilotConnectionSummary {
   clientId: string;
   clientName: string;
@@ -721,6 +765,8 @@ export interface CopilotConnectionSummary {
   hasActiveOAuthConsent: boolean;
   oauthConsentScopes: string[];
   grants: CopilotGrantView[];
+  characterGrants: CopilotCharacterGrantView[];
+  campaignHeroGrants: CopilotCampaignHeroGrantView[];
 }
 
 export async function listUserCopilotOverview(userId: string, email?: string | null) {
@@ -747,6 +793,110 @@ export async function listUserCopilotOverview(userId: string, email?: string | n
     )
     .orderBy(desc(gmCampaign.updatedAt));
 
+  const globalCharRows = await db
+    .select({
+      id: character.id,
+      name: character.name,
+      level: character.level,
+      build: character.build,
+      updatedAt: character.updatedAt,
+    })
+    .from(character)
+    .where(and(eq(character.ownerId, userId), isNull(character.deletedAt)))
+    .orderBy(desc(character.updatedAt));
+
+  const ownCampaignHeroRows = await db
+    .select({
+      heroId: gmHero.id,
+      heroName: gmHero.name,
+      level: gmHero.level,
+      build: gmHero.build,
+      campaignId: gmCampaign.id,
+      campaignTitle: gmCampaign.title,
+      campaignStatus: gmCampaign.status,
+      ownerId: gmHero.ownerId,
+      memberRole: gmMember.role,
+    })
+    .from(gmHero)
+    .innerJoin(gmCampaign, eq(gmCampaign.id, gmHero.campaignId))
+    .innerJoin(
+      gmMember,
+      and(
+        eq(gmMember.campaignId, gmHero.campaignId),
+        eq(gmMember.userId, userId),
+        eq(gmMember.status, "active"),
+      ),
+    )
+    .where(
+      and(
+        eq(gmHero.ownerId, userId),
+        eq(gmHero.status, "active"),
+        isNull(gmHero.archivedAt),
+      ),
+    )
+    .orderBy(desc(gmHero.updatedAt));
+
+  const gmPermittedHeroRows = await db
+    .select({
+      permissionId: gmHeroShopPermission.id,
+      heroId: gmHero.id,
+      heroName: gmHero.name,
+      level: gmHero.level,
+      build: gmHero.build,
+      campaignId: gmCampaign.id,
+      campaignTitle: gmCampaign.title,
+      campaignStatus: gmCampaign.status,
+      ownerId: gmHero.ownerId,
+      allowRead: gmHeroShopPermission.allowRead,
+      allowWrite: gmHeroShopPermission.allowWrite,
+      maxCartGp: gmHeroShopPermission.maxCartGp,
+      expiresAt: gmHeroShopPermission.expiresAt,
+    })
+    .from(gmHeroShopPermission)
+    .innerJoin(gmHero, eq(gmHero.id, gmHeroShopPermission.heroId))
+    .innerJoin(gmCampaign, eq(gmCampaign.id, gmHeroShopPermission.campaignId))
+    .innerJoin(
+      gmMember,
+      and(
+        eq(gmMember.campaignId, gmHeroShopPermission.campaignId),
+        eq(gmMember.userId, userId),
+        eq(gmMember.role, "gm"),
+        eq(gmMember.status, "active"),
+      ),
+    )
+    .where(
+      and(
+        isNull(gmHeroShopPermission.revokedAt),
+        gt(gmHeroShopPermission.expiresAt, now),
+        eq(gmHero.status, "active"),
+        isNull(gmHero.archivedAt),
+        eq(gmHero.ownerId, gmHeroShopPermission.ownerUserId),
+      ),
+    )
+    .orderBy(desc(gmHeroShopPermission.updatedAt))
+    .catch(() => []);
+
+  const ownerShopPermissionRows = await db
+    .select({
+      id: gmHeroShopPermission.id,
+      campaignId: gmHeroShopPermission.campaignId,
+      campaignTitle: gmCampaign.title,
+      heroId: gmHeroShopPermission.heroId,
+      heroName: gmHero.name,
+      allowRead: gmHeroShopPermission.allowRead,
+      allowWrite: gmHeroShopPermission.allowWrite,
+      maxCartGp: gmHeroShopPermission.maxCartGp,
+      expiresAt: gmHeroShopPermission.expiresAt,
+      revokedAt: gmHeroShopPermission.revokedAt,
+      createdAt: gmHeroShopPermission.createdAt,
+    })
+    .from(gmHeroShopPermission)
+    .innerJoin(gmHero, eq(gmHero.id, gmHeroShopPermission.heroId))
+    .innerJoin(gmCampaign, eq(gmCampaign.id, gmHeroShopPermission.campaignId))
+    .where(eq(gmHeroShopPermission.ownerUserId, userId))
+    .orderBy(desc(gmHeroShopPermission.createdAt))
+    .catch(() => []);
+
   const grantRows = await db
     .select({
       id: gmCopilotGrant.id,
@@ -770,6 +920,84 @@ export async function listUserCopilotOverview(userId: string, email?: string | n
     )
     .orderBy(desc(gmCopilotGrant.createdAt));
 
+  const charGrantRows = await db
+    .select({
+      id: mcpCharacterGrant.id,
+      clientId: mcpCharacterGrant.clientId,
+      clientName: mcpCharacterGrant.clientName,
+      characterId: mcpCharacterGrant.characterId,
+      characterName: character.name,
+      scopes: mcpCharacterGrant.scopes,
+      expiresAt: mcpCharacterGrant.expiresAt,
+      revokedAt: mcpCharacterGrant.revokedAt,
+      lastUsedAt: mcpCharacterGrant.lastUsedAt,
+      createdAt: mcpCharacterGrant.createdAt,
+    })
+    .from(mcpCharacterGrant)
+    .innerJoin(character, eq(character.id, mcpCharacterGrant.characterId))
+    .where(
+      and(
+        eq(mcpCharacterGrant.userId, userId),
+        eq(mcpCharacterGrant.resource, resourceUrl),
+      ),
+    )
+    .orderBy(desc(mcpCharacterGrant.createdAt))
+    .catch(() => []);
+
+  const heroGrantRows = await db
+    .select({
+      id: mcpCampaignHeroGrant.id,
+      clientId: mcpCampaignHeroGrant.clientId,
+      clientName: mcpCampaignHeroGrant.clientName,
+      campaignId: mcpCampaignHeroGrant.campaignId,
+      campaignTitle: gmCampaign.title,
+      heroId: mcpCampaignHeroGrant.heroId,
+      heroName: gmHero.name,
+      accessMode: mcpCampaignHeroGrant.accessMode,
+      scopes: mcpCampaignHeroGrant.scopes,
+      expiresAt: mcpCampaignHeroGrant.expiresAt,
+      revokedAt: mcpCampaignHeroGrant.revokedAt,
+      lastUsedAt: mcpCampaignHeroGrant.lastUsedAt,
+      createdAt: mcpCampaignHeroGrant.createdAt,
+    })
+    .from(mcpCampaignHeroGrant)
+    .innerJoin(gmCampaign, eq(gmCampaign.id, mcpCampaignHeroGrant.campaignId))
+    .innerJoin(gmHero, eq(gmHero.id, mcpCampaignHeroGrant.heroId))
+    .where(
+      and(
+        eq(mcpCampaignHeroGrant.userId, userId),
+        eq(mcpCampaignHeroGrant.resource, resourceUrl),
+      ),
+    )
+    .orderBy(desc(mcpCampaignHeroGrant.createdAt))
+    .catch(() => []);
+
+  const pendingQuoteRows = await db
+    .select({
+      id: mcpShopCartQuote.id,
+      clientName: mcpShopCartQuote.clientName,
+      contextType: mcpShopCartQuote.contextType,
+      characterId: mcpShopCartQuote.characterId,
+      characterName: mcpShopCartQuote.characterName,
+      campaignId: mcpShopCartQuote.campaignId,
+      actorRole: mcpShopCartQuote.actorRole,
+      status: mcpShopCartQuote.status,
+      summaryJson: mcpShopCartQuote.summaryJson,
+      expiresAt: mcpShopCartQuote.expiresAt,
+      createdAt: mcpShopCartQuote.createdAt,
+    })
+    .from(mcpShopCartQuote)
+    .where(
+      and(
+        eq(mcpShopCartQuote.userId, userId),
+        inArray(mcpShopCartQuote.status, ["pending_approval", "approved"]),
+        gt(mcpShopCartQuote.expiresAt, now),
+      ),
+    )
+    .orderBy(desc(mcpShopCartQuote.createdAt))
+    .limit(20)
+    .catch(() => []);
+
   const consentRows = await db
     .select({
       clientId: oauthConsent.clientId,
@@ -782,6 +1010,23 @@ export async function listUserCopilotOverview(userId: string, email?: string | n
     .where(eq(oauthConsent.userId, userId));
 
   const connectionMap = new Map<string, CopilotConnectionSummary>();
+  const ensureConn = (clientId: string, clientName: string) => {
+    let conn = connectionMap.get(clientId);
+    if (!conn) {
+      conn = {
+        clientId,
+        clientName,
+        clientUri: null,
+        hasActiveOAuthConsent: false,
+        oauthConsentScopes: [],
+        grants: [],
+        characterGrants: [],
+        campaignHeroGrants: [],
+      };
+      connectionMap.set(clientId, conn);
+    }
+    return conn;
+  };
 
   for (const consent of consentRows) {
     connectionMap.set(consent.clientId, {
@@ -791,22 +1036,13 @@ export async function listUserCopilotOverview(userId: string, email?: string | n
       hasActiveOAuthConsent: true,
       oauthConsentScopes: consent.scopes ?? [],
       grants: [],
+      characterGrants: [],
+      campaignHeroGrants: [],
     });
   }
 
   for (const g of grantRows) {
-    let conn = connectionMap.get(g.clientId);
-    if (!conn) {
-      conn = {
-        clientId: g.clientId,
-        clientName: g.clientName,
-        clientUri: null,
-        hasActiveOAuthConsent: false,
-        oauthConsentScopes: [],
-        grants: [],
-      };
-      connectionMap.set(g.clientId, conn);
-    }
+    const conn = ensureConn(g.clientId, g.clientName);
     const active = g.revokedAt === null && g.expiresAt.getTime() > now.getTime();
     conn.grants.push({
       id: g.id,
@@ -823,6 +1059,98 @@ export async function listUserCopilotOverview(userId: string, email?: string | n
     });
   }
 
+  for (const cg of charGrantRows) {
+    const conn = ensureConn(cg.clientId, cg.clientName);
+    const active = cg.revokedAt === null && cg.expiresAt.getTime() > now.getTime();
+    conn.characterGrants.push({
+      id: cg.id,
+      clientId: cg.clientId,
+      clientName: cg.clientName,
+      characterId: cg.characterId,
+      characterName: cg.characterName,
+      scopes: cg.scopes,
+      expiresAt: cg.expiresAt.toISOString(),
+      revokedAt: cg.revokedAt ? cg.revokedAt.toISOString() : null,
+      lastUsedAt: cg.lastUsedAt ? cg.lastUsedAt.toISOString() : null,
+      createdAt: cg.createdAt.toISOString(),
+      active,
+    });
+  }
+
+  for (const hg of heroGrantRows) {
+    const conn = ensureConn(hg.clientId, hg.clientName);
+    const active = hg.revokedAt === null && hg.expiresAt.getTime() > now.getTime();
+    conn.campaignHeroGrants.push({
+      id: hg.id,
+      clientId: hg.clientId,
+      clientName: hg.clientName,
+      campaignId: hg.campaignId,
+      campaignTitle: hg.campaignTitle,
+      heroId: hg.heroId,
+      heroName: hg.heroName,
+      accessMode: hg.accessMode,
+      scopes: hg.scopes,
+      expiresAt: hg.expiresAt.toISOString(),
+      revokedAt: hg.revokedAt ? hg.revokedAt.toISOString() : null,
+      lastUsedAt: hg.lastUsedAt ? hg.lastUsedAt.toISOString() : null,
+      createdAt: hg.createdAt.toISOString(),
+      active,
+    });
+  }
+
+  const campaignHeroChoicesMap = new Map<
+    string,
+    {
+      campaignId: string;
+      campaignTitle: string;
+      campaignStatus: string;
+      heroId: string;
+      heroName: string;
+      classSummary: string;
+      level: number;
+      goldCp: number;
+      accessMode: McpCampaignHeroAccessMode;
+      canGrantWrite: boolean;
+      maxCartGp: number | null;
+    }
+  >();
+
+  for (const h of ownCampaignHeroRows) {
+    if (h.campaignStatus === "archived") continue;
+    campaignHeroChoicesMap.set(`${h.campaignId}:${h.heroId}`, {
+      campaignId: h.campaignId,
+      campaignTitle: h.campaignTitle,
+      campaignStatus: h.campaignStatus,
+      heroId: h.heroId,
+      heroName: h.heroName,
+      classSummary: formatClassSummaryPt(h.build),
+      level: h.level,
+      goldCp: h.build.goldCp ?? 0,
+      accessMode: "owner",
+      canGrantWrite: h.campaignStatus === "active",
+      maxCartGp: null,
+    });
+  }
+
+  for (const h of gmPermittedHeroRows) {
+    if (h.campaignStatus === "archived") continue;
+    const key = `${h.campaignId}:${h.heroId}`;
+    if (campaignHeroChoicesMap.has(key)) continue;
+    campaignHeroChoicesMap.set(key, {
+      campaignId: h.campaignId,
+      campaignTitle: h.campaignTitle,
+      campaignStatus: h.campaignStatus,
+      heroId: h.heroId,
+      heroName: h.heroName,
+      classSummary: formatClassSummaryPt(h.build),
+      level: h.level,
+      goldCp: h.build.goldCp ?? 0,
+      accessMode: "gm_authorized",
+      canGrantWrite: Boolean(h.allowWrite && h.campaignStatus === "active"),
+      maxCartGp: h.maxCartGp ?? null,
+    });
+  }
+
   return {
     mcpEnabled,
     mcpAllowed,
@@ -833,6 +1161,44 @@ export async function listUserCopilotOverview(userId: string, email?: string | n
       title: c.title,
       status: c.status,
       updatedAt: c.updatedAt.toISOString(),
+    })),
+    globalCharacters: globalCharRows.map((c) => ({
+      id: c.id,
+      name: c.name,
+      level: c.level,
+      classSummary: formatClassSummaryPt(c.build),
+      goldCp: c.build.goldCp ?? 0,
+      shopRevision: c.build.shopRevision ?? 0,
+      updatedAt: c.updatedAt.toISOString(),
+    })),
+    campaignHeroes: Array.from(campaignHeroChoicesMap.values()),
+    heroShopPermissions: ownerShopPermissionRows.map((p) => ({
+      id: p.id,
+      campaignId: p.campaignId,
+      campaignTitle: p.campaignTitle,
+      heroId: p.heroId,
+      heroName: p.heroName,
+      allowRead: p.allowRead,
+      allowWrite: p.allowWrite,
+      maxCartGp: p.maxCartGp ?? null,
+      expiresAt: p.expiresAt.toISOString(),
+      revokedAt: p.revokedAt ? p.revokedAt.toISOString() : null,
+      active: p.revokedAt === null && p.expiresAt.getTime() > now.getTime(),
+      createdAt: p.createdAt.toISOString(),
+    })),
+    pendingShopQuotes: pendingQuoteRows.map((q) => ({
+      quoteId: q.id,
+      clientName: q.clientName,
+      contextType: q.contextType,
+      characterId: q.characterId,
+      characterName: q.characterName,
+      campaignId: q.campaignId,
+      actorRole: q.actorRole,
+      status: q.status,
+      summary: q.summaryJson,
+      approvalUrl: `/mesa/conexoes-ia/cesta/${q.id}`,
+      expiresAt: q.expiresAt.toISOString(),
+      createdAt: q.createdAt.toISOString(),
     })),
   };
 }
@@ -857,9 +1223,9 @@ export async function saveUserCampaignGrants(input: {
     throw new GmCampaignError("Copiloto MCP indisponível para esta conta.", 403);
   }
 
-  const normalizedScopes = normalizeGmCopilotScopes(input.scopes);
+  const normalizedScopes = normalizeCampaignTableScopes(input.scopes);
   if (normalizedScopes.length === 0) {
-    throw new GmCampaignError("Selecione ao menos um escopo válido do Copiloto.", 400);
+    throw new GmCampaignError("Selecione ao menos um escopo válido de campanha.", 400);
   }
   const uniqueCampaignIds = Array.from(new Set(input.campaignIds));
   if (uniqueCampaignIds.length === 0) {
@@ -1046,6 +1412,42 @@ export async function revokeEntireCopilotClient(
       );
 
     await tx
+      .update(mcpCharacterGrant)
+      .set({ revokedAt: now, updatedAt: now })
+      .where(
+        and(
+          eq(mcpCharacterGrant.userId, userId),
+          eq(mcpCharacterGrant.clientId, clientId),
+          isNull(mcpCharacterGrant.revokedAt),
+        ),
+      )
+      .catch(() => {});
+
+    await tx
+      .update(mcpCampaignHeroGrant)
+      .set({ revokedAt: now, updatedAt: now })
+      .where(
+        and(
+          eq(mcpCampaignHeroGrant.userId, userId),
+          eq(mcpCampaignHeroGrant.clientId, clientId),
+          isNull(mcpCampaignHeroGrant.revokedAt),
+        ),
+      )
+      .catch(() => {});
+
+    await tx
+      .update(mcpShopCartQuote)
+      .set({ status: "rejected", rejectedAt: now, updatedAt: now })
+      .where(
+        and(
+          eq(mcpShopCartQuote.userId, userId),
+          eq(mcpShopCartQuote.clientId, clientId),
+          inArray(mcpShopCartQuote.status, ["pending_approval", "approved"]),
+        ),
+      )
+      .catch(() => {});
+
+    await tx
       .delete(oauthConsent)
       .where(
         and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, clientId)),
@@ -1166,6 +1568,22 @@ export async function cleanupCopilotOperationalRows(): Promise<{
     )
     .returning({ id: gmCopilotCombatDelegation.id })
     .catch(() => []);
+
+  await db
+    .update(mcpShopCartQuote)
+    .set({ status: "expired", updatedAt: now })
+    .where(
+      and(
+        inArray(mcpShopCartQuote.status, ["pending_approval", "approved"]),
+        lt(mcpShopCartQuote.expiresAt, now),
+      ),
+    )
+    .catch(() => {});
+
+  await db
+    .delete(mcpShopIdempotency)
+    .where(lt(mcpShopIdempotency.expiresAt, now))
+    .catch(() => {});
 
   return {
     expiredIdempotencyDeleted: deletedIdemp.length,
