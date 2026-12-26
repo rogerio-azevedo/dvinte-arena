@@ -1,5 +1,10 @@
 import { ARENA_SCENARIOS } from "@/lib/game/scenarios";
 import {
+  AERIAL_ARENA_ENEMY_SPAWNS,
+  AERIAL_ARENA_MAP,
+  AERIAL_ARENA_PARTY_SPAWNS,
+} from "@/lib/game/arena-aerial-map";
+import {
   VERTICAL_ARENA_ENEMY_SPAWNS,
   VERTICAL_ARENA_MAP,
   VERTICAL_ARENA_PARTY_SPAWNS,
@@ -172,6 +177,19 @@ const ARENA_PRESETS: GmMapPreset[] = ARENA_SCENARIOS.map((scenario) => {
 });
 
 export const GM_MAP_PRESETS: readonly GmMapPreset[] = [
+  {
+    id: "aerial-dragon",
+    name: "Arena Aérea (Teto 36 m, Arcos e Torre)",
+    category: "vertical",
+    description:
+      "Tabuleiro 16×12 preparado para voo e combate aéreo (teto 36 m, arcos de 6 m, patamar com rampa e torre de 3 m).",
+    hasVerticality: true,
+    defaultAmbientLight: "bright",
+    defaultLightSources: [],
+    map: structuredClone(AERIAL_ARENA_MAP),
+    defaultPartySpawns: AERIAL_ARENA_PARTY_SPAWNS.map((p) => ({ ...p })),
+    defaultEnemySpawns: AERIAL_ARENA_ENEMY_SPAWNS.map((p) => ({ ...p.position })),
+  },
   {
     id: "vertical-arena",
     name: "Arena Vertical (Patamar, Rampa e Torre)",

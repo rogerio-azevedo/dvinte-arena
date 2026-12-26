@@ -179,6 +179,10 @@ export interface GmEncounterUnitSpec {
   source: GmUnitSource;
   team: Team;
   position: Position;
+  /** Altitude inicial absoluta em pés (múltiplo de 5, >= 0). Requer fonte de voo verificada ou override auditado do Mestre. */
+  initialElevationFeet?: number;
+  /** Intervenção explícita e auditada do Mestre para iniciar a unidade suspensa mesmo sem capacidade de voo natural. */
+  initialFlightManualOverride?: boolean;
   control: GmUnitControl;
   hidden?: boolean;
   wave?: number;
@@ -611,7 +615,14 @@ export type GmIntervention =
       reason: string;
     }
   | { kind: "remove_condition"; combatantId: string; condition: Condition; reason: string }
-  | { kind: "move_token"; combatantId: string; position: Position; reason: string }
+  | {
+      kind: "move_token";
+      combatantId: string;
+      position: Position;
+      elevationFeet?: number;
+      gmManualOverride?: boolean;
+      reason: string;
+    }
   | { kind: "set_initiative"; combatantId: string; total: number; reason: string }
   | { kind: "reveal_unit"; unitId: string; position?: Position; reason: string }
   | { kind: "skip_turn"; reason: string }

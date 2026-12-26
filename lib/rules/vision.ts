@@ -938,6 +938,7 @@ export function buildViewerVisionProjection(input: {
   vision: SessionVisionState;
   observers: readonly VisionObserver[];
   actorPositions?: ReadonlyMap<string, Position>;
+  actorElevations?: ReadonlyMap<string, number>;
   actorFacings?: ReadonlyMap<string, number>;
   extraLightSources?: readonly LightSource[];
   exploredKey?: string;
@@ -1000,6 +1001,7 @@ export function buildViewerVisionProjection(input: {
   );
   const lightField = computeLightField(map, combinedLightSources, {
     actorPositions: input.actorPositions,
+    actorElevations: input.actorElevations,
     actorFacings: input.actorFacings,
     opaqueWalls,
     maxMultiplier: Math.max(2, maxMult),

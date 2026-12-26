@@ -13,6 +13,13 @@ import { addCondition, isOutOfFight, removeCondition, syncVitalConditions } from
 import { createRng, parseDice, restoreRng, rollD20, rollDice } from "@/lib/rules/dice";
 import { keyOf } from "@/lib/rules/grid";
 import {
+  canOccupySpace3D,
+  getBestFlightCapability,
+  normalizeHeading45,
+} from "@/lib/rules/flight";
+import {
+  combatantElevationFeet,
+  elevationAt,
   footprintCells,
   footprintSupported,
   occupiedTerrainKeys,
@@ -477,6 +484,7 @@ export function validateEncounterDraft(
 
   const seenIds = new Set<string>();
   const occupiedVisible = new Set<string>();
+  const placedVisible3D: Combatant[] = [];
 
   for (const unit of draft.units) {
     if (seenIds.has(unit.unitId)) {
@@ -497,6 +505,32 @@ export function validateEncounterDraft(
       continue;
     }
 
+    const surfElev = elevationAt(map, unit.position);
+    const wantsAirborne =
+      typeof unit.initialElevationFeet === "number" && unit.initialElevationFeet > surfElev;
+
+    if (wantsAirborne) {
+      try {
+        const probe = buildCombatantFromUnit(unit, creatures, unit.position);
+        applyValidatedUnitInitialElevation(
+          map,
+          unit,
+          probe,
+          unit.hidden ? [] : placedVisible3D,
+        );
+        if (!unit.hidden) {
+          placedVisible3D.push(probe);
+        }
+      } catch (err) {
+        errors.push(
+          err instanceof Error
+            ? err.message
+            : `Altitude inicial inválida para "${unit.label}".`,
+        );
+      }
+      continue;
+    }
+
     if (!canPlaceOnMap(map, unit.position, size, unit.hidden ? new Set() : occupiedVisible)) {
       errors.push(
         `Posição (${unit.position.x}, ${unit.position.y}) inválida ou ocupada para "${unit.label}" (${size}).`,
@@ -507,6 +541,11 @@ export function validateEncounterDraft(
     if (!unit.hidden) {
       for (const cell of cellKeysFor(map, unit.position, size)) {
         occupiedVisible.add(cell);
+      }
+      try {
+        placedVisible3D.push(buildCombatantFromUnit(unit, creatures, unit.position));
+      } catch {
+        // já validado acima
       }
     }
   }
@@ -658,6 +697,48 @@ function findNearestFreeSquare(
   return { ...preferred };
 }
 
+function applyValidatedUnitInitialElevation(
+  map: ArenaMap,
+  unit: GmEncounterUnitSpec,
+  combatant: Combatant,
+  existingCombatants: readonly Combatant[],
+): void {
+  const requested = unit.initialElevationFeet;
+  if (requested === undefined || requested <= 0) return;
+  const surf = elevationAt(map, combatant.position);
+  if (requested <= surf) return;
+  if (!Number.isInteger(requested) || requested % 5 !== 0) {
+    throw new Error(`Altitude inicial inválida para ${combatant.name}: ${requested} pés.`);
+  }
+  const profile = getBestFlightCapability(combatant);
+  if (!profile && !unit.initialFlightManualOverride) {
+    throw new Error(
+      `${combatant.name} não possui capacidade de voo verificada para iniciar a ${requested} pés (use intervenção manual auditada do Mestre se desejado).`,
+    );
+  }
+  const occ = canOccupySpace3D(
+    { map, combatants: [...existingCombatants] },
+    combatant,
+    combatant.position,
+    requested,
+  );
+  if (!occ.ok) {
+    throw new Error(`Posição aérea inicial inválida para ${combatant.name}: ${occ.reason}`);
+  }
+  combatant.flight = {
+    schemaVersion: 1,
+    mode: "flying",
+    elevationFeet: requested,
+    headingDeg: normalizeHeading45(combatant.facing ?? 270),
+    sourceKind: profile ? profile.capability.sourceKind : "gm-manual",
+    sourceId: profile ? profile.capability.sourceId : "gm-manual-initial",
+    forwardMovedThisTurnFeet: 0,
+    levelFeetSinceDescent: 0,
+    straightFeetSinceTurn: 10,
+    ...(unit.initialFlightManualOverride ? { gmManualOverride: true } : {}),
+  };
+}
+
 /**
  * Inicia um encontro a partir de uma revisão publicada imutável.
  * Se `currentScene` for fornecida (e compatível ou com `fromCurrentScene: true`),
@@ -781,17 +862,31 @@ export function startEncounterFromRevision(input: {
   const hiddenUnits: GmEncounterRunData["hiddenUnits"] = [];
   const unitControl: Record<string, GmUnitControl> = {};
 
+  const placedSoFar: Combatant[] = [
+    ...partyCombatants,
+    ...companionBuilt.companions,
+  ];
+
   for (const unit of revision.draft.units) {
     if (unit.hidden) {
       hiddenUnits.push(structuredClone(unit));
       continue;
     }
     const base = buildCombatantFromUnit(unit, revision.creatureSnapshots, unit.position);
-    const pos = findNearestFreeSquare(map, unit.position, base.size, occupied);
-    base.position = pos;
-    for (const cell of cellKeysFor(map, base.position, base.size)) {
-      occupied.add(cell);
+    const wantsAirborne =
+      typeof unit.initialElevationFeet === "number" &&
+      unit.initialElevationFeet > elevationAt(map, unit.position);
+    if (wantsAirborne) {
+      base.position = { ...unit.position };
+      applyValidatedUnitInitialElevation(map, unit, base, placedSoFar);
+    } else {
+      const pos = findNearestFreeSquare(map, unit.position, base.size, occupied);
+      base.position = pos;
+      for (const cell of cellKeysFor(map, base.position, base.size)) {
+        occupied.add(cell);
+      }
     }
+    placedSoFar.push(base);
     unitControl[base.id] = unit.control;
     if (base.team === "party") {
       visibleAllies.push(base);
@@ -1000,20 +1095,68 @@ export function applyGmIntervention(
     case "move_token": {
       const target = combat.combatants.find((c) => c.id === intervention.combatantId);
       if (!target) throw new Error("Combatente não encontrado.");
-      const occupied = occupiedTerrainKeys(combat, target.id);
-      if (!canPlaceOnMap(combat.map, intervention.position, target.size, occupied)) {
-        throw new Error("Célula de destino bloqueada, sem apoio ou ocupada.");
-      }
       const beforePos = { ...target.position };
-      target.position = { ...intervention.position };
+      const beforeElev = combatantElevationFeet(combat.map, target);
+      const surfAtDest = elevationAt(combat.map, intervention.position);
+      const requestedElev =
+        intervention.elevationFeet !== undefined ? intervention.elevationFeet : surfAtDest;
+      const wantsAir = requestedElev > surfAtDest;
+
+      if (wantsAir) {
+        const profile = getBestFlightCapability(target);
+        if (!profile && !intervention.gmManualOverride) {
+          throw new Error(
+            `${target.name} não possui voo ativo para ser suspenso a ${requestedElev} pés (ative intervenção manual do Mestre se intencional).`,
+          );
+        }
+        const occ = canOccupySpace3D(combat, target, intervention.position, requestedElev);
+        if (!occ.ok) {
+          throw new Error(`Destino 3D inválido: ${occ.reason}`);
+        }
+        target.position = { ...intervention.position };
+        target.flight = {
+          schemaVersion: 1,
+          mode: "flying",
+          elevationFeet: requestedElev,
+          headingDeg: normalizeHeading45(target.flight?.headingDeg ?? target.facing ?? 0),
+          sourceKind: profile ? profile.capability.sourceKind : "gm-manual",
+          sourceId: profile ? profile.capability.sourceId : "gm-manual-move",
+          forwardMovedThisTurnFeet: target.flight?.forwardMovedThisTurnFeet ?? 0,
+          levelFeetSinceDescent: target.flight?.levelFeetSinceDescent ?? 0,
+          straightFeetSinceTurn: target.flight?.straightFeetSinceTurn ?? 10,
+          ...(intervention.gmManualOverride ? { gmManualOverride: true } : {}),
+        };
+      } else {
+        const occupied = occupiedTerrainKeys(combat, target.id);
+        if (!canPlaceOnMap(combat.map, intervention.position, target.size, occupied)) {
+          throw new Error("Célula de destino bloqueada, sem apoio ou ocupada.");
+        }
+        target.position = { ...intervention.position };
+        target.flight = undefined;
+      }
       cleanupInvalidHolds(combat);
-      const summary = `[Mestre] Reposicionou ${target.name} para (${target.position.x}, ${target.position.y}) (${intervention.reason}).`;
-      combat.log.push({ type: "gm-intervention", targetId: target.id, message: summary });
+      const elevTag = wantsAir
+        ? `, alt. ${requestedElev} pés${intervention.gmManualOverride ? " [manual GM]" : ""}`
+        : beforeElev > 0
+          ? " (solo)"
+          : "";
+      const summary = `[Mestre] Reposicionou ${target.name} para (${target.position.x}, ${target.position.y}${elevTag}) (${intervention.reason}).`;
+      combat.log.push({
+        type: "gm-intervention",
+        targetId: target.id,
+        fromElevationFeet: beforeElev,
+        elevationFeet: wantsAir ? requestedElev : surfAtDest,
+        message: summary,
+      });
       return {
         run: next,
         summary,
-        before: { position: beforePos },
-        after: { position: { ...target.position } },
+        before: { position: beforePos, elevationFeet: beforeElev },
+        after: {
+          position: { ...target.position },
+          elevationFeet: wantsAir ? requestedElev : surfAtDest,
+          ...(intervention.gmManualOverride ? { gmManualOverride: true } : {}),
+        },
       };
     }
 
@@ -1042,14 +1185,18 @@ export function applyGmIntervention(
       if (idx < 0) throw new Error("Reforço oculto não encontrado.");
       const unit = next.hiddenUnits[idx]!;
       const occupied = occupiedTerrainKeys(combat);
-      const base = buildCombatantFromUnit(unit, next.creatureSnapshots, intervention.position ?? unit.position);
-      const pos = findNearestFreeSquare(
-        combat.map,
-        intervention.position ?? unit.position,
-        base.size,
-        occupied,
-      );
+      const targetPos = intervention.position ?? unit.position;
+      const base = buildCombatantFromUnit(unit, next.creatureSnapshots, targetPos);
+      const wantsAirborne =
+        typeof unit.initialElevationFeet === "number" &&
+        unit.initialElevationFeet > elevationAt(combat.map, targetPos);
+      const pos = wantsAirborne
+        ? { ...targetPos }
+        : findNearestFreeSquare(combat.map, targetPos, base.size, occupied);
       base.position = pos;
+      if (wantsAirborne) {
+        applyValidatedUnitInitialElevation(combat.map, unit, base, combat.combatants);
+      }
       base.flatFooted = true;
       const rng = restoreRng(combat.rngState);
       const roll = rollD20(rng);
@@ -1284,6 +1431,7 @@ export function buildCombatVisionObservers(combat: CombatState): VisionObserver[
       position: { ...c.position },
       size: c.size,
       prone: c.conditions.includes("prone"),
+      elevationFeet: combatantElevationFeet(combat.map, c),
       profile: resolveVisionProfile({
         raceId: c.raceId,
         conditions: c.conditions,
@@ -1299,6 +1447,7 @@ function accumulateMemoryForObservers(
   actorPositions: ReadonlyMap<string, Position>,
   actorFacings?: ReadonlyMap<string, number>,
   extraLightSources?: readonly LightSource[],
+  actorElevations?: ReadonlyMap<string, number>,
 ): SessionVisionState {
   if (!vision.enabled || vision.mode === "off") return vision;
   const cellCount = map.width * map.height;
@@ -1309,6 +1458,7 @@ function accumulateMemoryForObservers(
     : vision.lightSources;
   const lightField = computeLightField(map, allSources, {
     actorPositions,
+    actorElevations,
     actorFacings,
     opaqueWalls,
     maxMultiplier: Math.max(2, maxMult),
@@ -1367,9 +1517,11 @@ export function syncRunVisionMemory(run: GmEncounterRunData): GmEncounterRunData
   if (!run.vision || !run.vision.enabled) return run;
   const observers = buildCombatVisionObservers(run.combat);
   const actorPositions = new Map<string, Position>();
+  const actorElevations = new Map<string, number>();
   const actorFacings = new Map<string, number>();
   for (const c of run.combat.combatants) {
     actorPositions.set(c.id, c.position);
+    actorElevations.set(c.id, combatantElevationFeet(run.combat.map, c));
     if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
   }
   const spellLights = collectSpellLightSources(run.combat.combatants);
@@ -1382,6 +1534,7 @@ export function syncRunVisionMemory(run: GmEncounterRunData): GmEncounterRunData
       actorPositions,
       actorFacings,
       spellLights,
+      actorElevations,
     ),
   };
 }

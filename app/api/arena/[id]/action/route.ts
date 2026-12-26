@@ -5,6 +5,56 @@ import { arenaPayload } from "@/lib/server/arena-payload";
 import { authorizeArenaParticipant, loadArena, saveArena } from "@/lib/server/arenas";
 import { getSessionUser } from "@/lib/server/session";
 
+const VALID_FLIGHT_INTENTS = new Set(["takeoff", "fly", "land", "hover"]);
+
+function validateFlightActionPayload(action: CombatAction): string | null {
+  if (action.destinationElevationFeet !== undefined) {
+    if (
+      typeof action.destinationElevationFeet !== "number" ||
+      !Number.isInteger(action.destinationElevationFeet) ||
+      action.destinationElevationFeet < 0 ||
+      action.destinationElevationFeet > 2000
+    ) {
+      return "Altitude de destino inválida";
+    }
+  }
+  if (action.flightHeadingDeg !== undefined) {
+    if (
+      typeof action.flightHeadingDeg !== "number" ||
+      !Number.isInteger(action.flightHeadingDeg) ||
+      action.flightHeadingDeg < 0 ||
+      action.flightHeadingDeg >= 360 ||
+      action.flightHeadingDeg % 45 !== 0
+    ) {
+      return "Orientação de voo inválida";
+    }
+  }
+  if (action.flightIntent !== undefined && !VALID_FLIGHT_INTENTS.has(action.flightIntent)) {
+    return "Intenção de voo inválida";
+  }
+  if (action.flightPath !== undefined) {
+    if (!Array.isArray(action.flightPath) || action.flightPath.length === 0 || action.flightPath.length > 60) {
+      return "Trajeto aéreo inválido";
+    }
+    for (const step of action.flightPath) {
+      if (
+        !step ||
+        typeof step !== "object" ||
+        !Number.isInteger(step.x) ||
+        !Number.isInteger(step.y) ||
+        !Number.isInteger(step.elevationFeet) ||
+        step.x < 0 ||
+        step.y < 0 ||
+        step.elevationFeet < 0 ||
+        step.elevationFeet > 2000
+      ) {
+        return "Ponto 3D de voo inválido";
+      }
+    }
+  }
+  return null;
+}
+
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
@@ -15,6 +65,8 @@ export async function POST(
   const action = (await request.json().catch(() => null)) as CombatAction | null;
   if (!action || typeof action.actorId !== "string" || typeof action.type !== "string")
     return Response.json({ error: "Ação inválida" }, { status: 400 });
+  const flightPayloadErr = validateFlightActionPayload(action);
+  if (flightPayloadErr) return Response.json({ error: flightPayloadErr }, { status: 400 });
   const found = await loadArena(id);
   const access = await authorizeArenaParticipant(found, user.id, {
     mutate: true,

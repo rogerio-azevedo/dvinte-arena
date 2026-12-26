@@ -477,6 +477,8 @@ export interface GmMapDraft {
   width: number;
   height: number;
   cellMeters: number;
+  /** Altura máxima livre do teto do mapa em pés (opcional; ausente = espaço aberto/legado). */
+  ceilingFeet?: number;
   floor: GmMapFloorSpec;
   ambientLight: GmMapAmbientLight;
   walls: string[];
@@ -674,6 +676,7 @@ export const mapDraftSchema = z.object({
   width: z.number().int().min(MIN_BLANK_MAP_DIMENSION).max(MAX_BLANK_MAP_DIMENSION),
   height: z.number().int().min(MIN_BLANK_MAP_DIMENSION).max(MAX_BLANK_MAP_DIMENSION),
   cellMeters: z.number().min(0.5).max(5).default(1.5),
+  ceilingFeet: z.number().int().min(10).max(600).optional(),
   floor: mapFloorSpecSchema.default({ color: "#4f4a43", style: "stone" }),
   ambientLight: z.enum(["bright", "dim", "darkness"]).default("bright"),
   walls: z.array(cellKeySchema).max(1600).default([]),
@@ -1078,6 +1081,7 @@ export function compileMapDraftToArenaMap(
       terrainLayout = {
         version: 1,
         revision: options?.revisionTag ?? `custom-${width}x${height}-${surfaces.length}`,
+        ...(draft.ceilingFeet !== undefined ? { defaultCeilingFeet: draft.ceilingFeet } : {}),
         surfaces,
         solids,
         transitions,
@@ -1110,6 +1114,7 @@ export function compileMapDraftToArenaMap(
     width,
     height,
     walls,
+    ...(draft.ceilingFeet !== undefined ? { ceilingFeet: draft.ceilingFeet } : {}),
     ...(transparentWalls.length > 0 ? { transparentWalls } : {}),
     ...(visionWalls.length > 0 ? { visionWalls } : {}),
     ...(draft.floor.backgroundUrl ? { background: draft.floor.backgroundUrl } : {}),

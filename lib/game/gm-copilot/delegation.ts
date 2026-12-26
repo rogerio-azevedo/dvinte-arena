@@ -4,7 +4,12 @@ import type { GmMapDoor } from "@/lib/game/gm-campaign/map-draft";
 import { vitalityBandOf } from "@/lib/game/gm-campaign/projection";
 import type { GmEncounterRunData } from "@/lib/game/gm-campaign/types";
 import { isOutOfFight } from "@/lib/rules/conditions";
-import { distanceFeet } from "@/lib/rules/grid";
+import {
+  canCombatantMeleeReach,
+  combatDistanceFeet,
+  combatantElevationFeet,
+  isCombatantAirborne,
+} from "@/lib/rules/terrain";
 import type {
   CombatAction,
   CombatState,
@@ -137,12 +142,21 @@ const positionStrictSchema = z
   })
   .strict();
 
+const position3DStrictSchema = z
+  .object({
+    x: z.number().int().min(0).max(60),
+    y: z.number().int().min(0).max(60),
+    elevationFeet: z.number().int().min(0).max(2000),
+  })
+  .strict();
+
 export const delegatedCombatActionSchema = z
   .object({
     type: z.enum([
       "move",
       "five-foot-step",
       "climb",
+      "fly",
       "attack",
       "full-attack",
       "charge",
@@ -183,6 +197,16 @@ export const delegatedCombatActionSchema = z
     abilityId: z.string().max(80).optional(),
     drop: z.boolean().optional(),
     destination: positionStrictSchema.optional(),
+    destinationElevationFeet: z.number().int().min(0).max(2000).optional(),
+    flightPath: z.array(position3DStrictSchema).min(1).max(60).optional(),
+    flightIntent: z.enum(["takeoff", "fly", "land", "hover"]).optional(),
+    flightHeadingDeg: z
+      .number()
+      .int()
+      .min(0)
+      .max(315)
+      .refine((v) => v % 45 === 0)
+      .optional(),
     facing: z.number().optional(),
     amount: z.number().int().optional(),
     style: z.enum(["rapid-shot", "manyshot", "whirlwind"]).optional(),
@@ -435,6 +459,8 @@ export interface DelegatedPerceivedCombatant {
   team: "party" | "monsters";
   isPlayerHero: boolean;
   position: Position;
+  elevationFeet: number;
+  airborne: boolean;
   size: Combatant["size"];
   distanceFeet: number;
   inMeleeReach: boolean;
@@ -470,9 +496,11 @@ export function buildDelegatedPerceptionProjection(params: {
   let observerGrid: Uint8Array | null = null;
   if (visibilityPolicy === "combatant_perception") {
     const actorPositions = new Map<string, Position>();
+    const actorElevations = new Map<string, number>();
     const actorFacings = new Map<string, number>();
     for (const c of combat.combatants) {
       actorPositions.set(c.id, c.position);
+      actorElevations.set(c.id, combatantElevationFeet(map, c));
       if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
     }
     const allSources: LightSource[] = [
@@ -484,6 +512,7 @@ export function buildDelegatedPerceptionProjection(params: {
       : "bright";
     const lightField = computeLightField(map, allSources, {
       actorPositions,
+      actorElevations,
       actorFacings,
       opaqueWalls,
     });
@@ -493,6 +522,7 @@ export function buildDelegatedPerceptionProjection(params: {
       position: { ...actor.position },
       size: actor.size,
       prone: actor.conditions.includes("prone"),
+      elevationFeet: combatantElevationFeet(map, actor),
       profile: inferCombatantVisionProfile(actor),
     };
     observerGrid = computeObserverVision(map, observer, {
@@ -523,8 +553,8 @@ export function buildDelegatedPerceptionProjection(params: {
       if (visible && observerGrid) {
         const idx = c.position.y * map.width + c.position.x;
         const code = observerGrid[idx] ?? 0;
-        const dist = distanceFeet(actor.position, c.position);
-        // Visível pela grade de visão (>= visible-darkvision) OU adjacente em combate corpo a corpo
+        const dist = combatDistanceFeet(combat, actor, c);
+        // Visível pela grade de visão (>= visible-darkvision) OU adjacente em combate corpo a corpo 3D
         visible =
           code >= CELL_VISION_CODE["visible-darkvision"] ||
           (dist <= 5 &&
@@ -532,6 +562,8 @@ export function buildDelegatedPerceptionProjection(params: {
               fromSize: actor.size,
               fromProne: actor.conditions.includes("prone"),
               toSize: c.size,
+              fromElevationFeet: combatantElevationFeet(map, actor),
+              toElevationFeet: combatantElevationFeet(map, c),
               opaqueWalls,
             }));
       }
@@ -540,17 +572,22 @@ export function buildDelegatedPerceptionProjection(params: {
     if (!visible) continue;
     perceivedCombatantIds.add(c.id);
 
-    const dist = distanceFeet(actor.position, c.position);
+    const dist = combatDistanceFeet(combat, actor, c);
+    const reachFeet = Math.max(5, actor.reachFeet);
     const band = vitalityBandOf(c.hp, c.maxHp, c.conditions);
+    const elevationFeet = combatantElevationFeet(map, c);
+    const airborne = isCombatantAirborne(map, c);
     perceivedList.push({
       id: c.id,
       name: c.name,
       team: c.team,
       isPlayerHero: Boolean(c.ownerId && c.team === "party"),
       position: { ...c.position },
+      elevationFeet,
+      airborne,
       size: c.size,
       distanceFeet: dist,
-      inMeleeReach: dist <= Math.max(5, actor.reachFeet),
+      inMeleeReach: canCombatantMeleeReach(combat, actor, c, reachFeet),
       conditions: [...c.conditions],
       vitalityBand: band,
       ...(visibilityPolicy === "gm_tactical" ? { hp: c.hp, maxHp: c.maxHp } : {}),

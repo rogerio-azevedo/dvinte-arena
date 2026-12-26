@@ -635,6 +635,8 @@ export function combatantFromAnimalCompanion(
     size: sheet.size,
     reachFeet: sheet.reachFeet,
     speed: sheet.speed,
+    flySpeed: sheet.baseMonster.flySpeed,
+    flyManeuverability: sheet.baseMonster.flyManeuverability,
     level: sheet.totalHd,
     bab: sheet.bab,
     hp: sheet.maxHp,

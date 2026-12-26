@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { listMonsterCatalog } from "@/lib/game/gm-campaign/creatures";
+import { getMonster } from "@/lib/data/srd";
 import { evaluateEncounterDifficulty } from "@/lib/game/gm-campaign/difficulty";
 import {
   createDryRunSession,
@@ -769,11 +770,66 @@ export function EncounterBuilder({
                       className="w-full bg-transparent font-medium text-[#f3e6d0] focus:outline-none"
                     />
                     <p className="text-[10px] text-[#8f7b65]">
-                      ({u.position.x}, {u.position.y}) ·{" "}
+                      ({u.position.x}, {u.position.y}
+                      {u.initialElevationFeet && u.initialElevationFeet > 0
+                        ? ` · alt. +${(u.initialElevationFeet * 0.3).toFixed(1).replace(/\.0$/, "").replace(".", ",")} m`
+                        : ""}
+                      ) ·{" "}
                       {u.source.kind === "srd" ? `SRD: ${u.source.templateId}` : "Criatura da campanha"}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
+                    {(() => {
+                      const canUnitFly = (() => {
+                        try {
+                          if (u.source.kind === "srd") {
+                            return Boolean(getMonster(u.source.templateId).flySpeed);
+                          }
+                          const creatureId = u.source.creatureId;
+                          const cr = creatures.find((c) => c.id === creatureId);
+                          if (cr?.kind === "monster-override" && cr.monsterOverride) {
+                            return Boolean(getMonster(cr.monsterOverride.baseTemplateId).flySpeed);
+                          }
+                        } catch {
+                          return false;
+                        }
+                        return false;
+                      })();
+                      if (!canUnitFly && !(u.initialElevationFeet && u.initialElevationFeet > 0)) {
+                        return null;
+                      }
+                      return (
+                        <select
+                          aria-label={`Altitude inicial de ${u.label}`}
+                          value={u.initialElevationFeet ?? 0}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            setUnits((prev) =>
+                              prev.map((item) =>
+                                item.unitId === u.unitId
+                                  ? {
+                                      ...item,
+                                      initialElevationFeet: val > 0 ? val : undefined,
+                                      initialFlightManualOverride:
+                                        val > 0 && !canUnitFly ? true : undefined,
+                                    }
+                                  : item,
+                              ),
+                            );
+                          }}
+                          className="rounded border border-sky-400/40 bg-sky-950/80 px-1.5 py-0.5 text-[10px] text-sky-100"
+                        >
+                          <option value={0}>Solo</option>
+                          <option value={5}>+1,5 m</option>
+                          <option value={10}>+3 m</option>
+                          <option value={20}>+6 m</option>
+                          <option value={30}>+9 m</option>
+                          <option value={40}>+12 m</option>
+                          <option value={60}>+18 m</option>
+                        </select>
+                      );
+                    })()}
                     <button
                       type="button"
                       onClick={(e) => {

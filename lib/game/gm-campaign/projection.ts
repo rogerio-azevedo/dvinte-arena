@@ -20,6 +20,7 @@ import {
   type ViewerVisionProjection,
 } from "@/lib/rules/vision";
 import { projectCueForViewer, type EphemeralCueBroadcast } from "@/lib/tabletop/scene";
+import { combatantElevationFeet } from "@/lib/rules/terrain";
 import { buildCombatVisionObservers, buildSceneVisionObservers } from "./engine";
 import { redactBuildForPlayer } from "./loot";
 import { filterCustomVisualForPlayer } from "./map-draft";
@@ -522,9 +523,11 @@ export function projectEncounterRunForPlayer(
   if (input.run.vision) {
     const allObservers = buildCombatVisionObservers(input.run.combat);
     const actorPositions = new Map<string, Position>();
+    const actorElevations = new Map<string, number>();
     const actorFacings = new Map<string, number>();
     for (const c of input.run.combat.combatants) {
       actorPositions.set(c.id, c.position);
+      actorElevations.set(c.id, combatantElevationFeet(input.run.combat.map, c));
       if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
     }
     const spellLights = collectSpellLightSources(input.run.combat.combatants);
@@ -539,6 +542,7 @@ export function projectEncounterRunForPlayer(
       vision: input.run.vision,
       observers,
       actorPositions,
+      actorElevations,
       actorFacings,
       extraLightSources: spellLights,
       exploredKey:
@@ -654,9 +658,11 @@ export function projectEncounterRunForGm(input: {
   if (input.run.vision) {
     const allObservers = buildCombatVisionObservers(input.run.combat);
     const actorPositions = new Map<string, Position>();
+    const actorElevations = new Map<string, number>();
     const actorFacings = new Map<string, number>();
     for (const c of input.run.combat.combatants) {
       actorPositions.set(c.id, c.position);
+      actorElevations.set(c.id, combatantElevationFeet(input.run.combat.map, c));
       if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
     }
     const spellLights = collectSpellLightSources(input.run.combat.combatants);
@@ -665,6 +671,7 @@ export function projectEncounterRunForGm(input: {
       vision: input.run.vision,
       observers: allObservers,
       actorPositions,
+      actorElevations,
       actorFacings,
       extraLightSources: spellLights,
       exploredKey: "party",

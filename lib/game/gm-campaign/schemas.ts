@@ -169,6 +169,14 @@ export const encounterUnitSchema = z.object({
   ]),
   team: z.enum(["monsters", "party"]).default("monsters"),
   position: positionSchema,
+  initialElevationFeet: z
+    .number()
+    .int()
+    .min(0)
+    .max(500)
+    .refine((v) => v % 5 === 0, "Altitude inicial deve ser múltiplo de 5 pés.")
+    .optional(),
+  initialFlightManualOverride: z.boolean().optional(),
   control: z.enum(["manual", "auto"]).default("auto"),
   hidden: z.boolean().optional(),
   wave: z.number().int().min(1).max(5).optional(),
@@ -287,6 +295,8 @@ const gmInterventionSchema = z.discriminatedUnion("kind", [
     kind: z.literal("move_token"),
     combatantId: z.string().min(1).max(80),
     position: positionSchema,
+    elevationFeet: z.number().int().min(0).max(500).optional(),
+    gmManualOverride: z.boolean().optional(),
     reason: z.string().trim().min(2).max(240),
   }),
   z.object({

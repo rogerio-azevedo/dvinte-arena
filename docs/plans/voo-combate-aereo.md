@@ -103,3 +103,20 @@ P0 atual: Companion runtime (Dino em todas as superfícies) e Pele de Árvore; e
 - **Fog of War / Visão 3D** em `lib/rules/vision.ts`, `lib/campaign/vision.ts` e `lib/ai/tactics.ts`: observadores e luzes ancoradas propagam `elevationFeet`, usando raycast 3D com altura de olhos e oclusão de teto.
 - **Validação do Checkpoint C:** 6 arquivos de teste Vitest verdes (42/42 testes: `FlightControls.test.tsx`, `MovePreviewHud.test.tsx`, `ActionBar.test.tsx`, `flight-presentation.test.ts`, `vision.test.ts`, `flight-combat.test.ts`), `eslint` com 0 erros e 0 warnings, e `tsc --noEmit` com 0 erros.
 
+### Checkpoint D — Multiplayer, PvP, Co-op, Mesa GM, Dry-Run, História, Companheiros e MCP (CONCLUÍDO em 25/12/2026)
+- **Rotas Arena Online / PvP / Co-op e saves legados** em `app/api/arena/[id]/action/route.ts`, `lib/server/arena-payload.ts`, `lib/server/campaign/input.ts` e `lib/campaign/storage.ts`:
+  - Validação estrita de payload 3D (`destinationElevationFeet`, `flightPath`, `flightIntent`, `flightHeadingDeg`) na rota HTTP da Arena antes de acionar o motor.
+  - Projeção PvP preserva estado `flight`/altitude visível para ambos jogadores mantendo PV mascarado e privacidade de log.
+  - Schema Co-op (`onlineInput`) e deserialização de saves de História (`parseCampaignSave` / `validateCombatantFlightState`) compatíveis 100% com mapas planos legados e rejeitando snapshots corrompidos (ex.: altitude acima do teto).
+- **Mesa GM, Editor de Encontros, Mapas Customizados, Dry-Run e Companheiro Animal** em `lib/game/gm-campaign/types.ts`, `schemas.ts`, `presets.ts`, `map-draft.ts`, `engine.ts`, `projection.ts`, `dry-run.ts`, `components/gm-campaign/EncounterBuilder.tsx` e `lib/rules/companions.ts`:
+  - Preset opt-in `"aerial-dragon"` em `GM_MAP_PRESETS` e suporte opcional `ceilingFeet` em `GmMapDraft` / `compileMapDraftToArenaMap`.
+  - Suporte validado a `initialElevationFeet` (múltiplo de 5, contra teto/sólidos/volumes 3D e fonte de voo verificada, ou `initialFlightManualOverride` explícito) em `validateEncounterDraft`, `startEncounterFromRevision`, `reveal_unit` e `EncounterBuilder.tsx`.
+  - Intervenção auditada do Mestre (`move_token` com `elevationFeet` + `gmManualOverride`, com trilha `before`/`after` e registro `[Mestre]` no log).
+  - Correção crítica capturada nos testes de D: `matchesLegalAction` e `executeDryRunAction` em `lib/game/gm-campaign/dry-run.ts` atualizados para comparar `destinationElevationFeet` e encaminhar destinos 3D válidos de `"fly"` ao validador autoritativo do motor.
+  - Propagação de `flySpeed`/`flyManeuverability` em `combatantFromAnimalCompanion` (`lib/rules/companions.ts`) garantindo companheiros voadores independentes (Águia/Falcão/Coruja) sem afetar companheiros terrestres nem duplicar registros.
+  - Visão 3D propagada em `buildCombatVisionObservers`, `syncRunVisionMemory`, `projectEncounterRunForPlayer` e `projectEncounterRunForGm` (`actorElevations` em `buildViewerVisionProjection`), preservando Fog of War.
+- **Copiloto MCP** em `lib/game/gm-copilot/delegation.ts`:
+  - `delegatedCombatActionSchema` ampliado com `"fly"` e campos 3D estritos (mantendo `.strict()` contra campos fabricados).
+  - `buildDelegatedPerceptionProjection` atualizado para distância 3D real (`combatDistanceFeet`), alcance corpo a corpo 3D (`canCombatantMeleeReach`), `elevationFeet` e `airborne`.
+- **Validação do Checkpoint D:** 6 arquivos de teste Vitest verdes (32/32 testes: `flight-surfaces.test.ts`, `companions.test.ts`, `gm-campaign.test.ts`, `map-draft.test.ts`, `EncounterBuilder.test.tsx`, `session-delegate-tools.test.ts`), `eslint` com 0 erros e `tsc --noEmit` verificado.
+

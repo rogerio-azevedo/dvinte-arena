@@ -415,6 +415,7 @@ function matchesLegalAction(candidate: CombatAction, legal: CombatAction): boole
   if (Boolean(candidate.accelerated) !== Boolean(legal.accelerated)) return false;
   if (candidate.facing !== legal.facing) return false;
   if (!samePos(candidate.destination, legal.destination)) return false;
+  if (candidate.destinationElevationFeet !== legal.destinationElevationFeet) return false;
   if (candidate.path && legal.path && !samePath(candidate.path, legal.path)) return false;
   return true;
 }
@@ -618,7 +619,11 @@ export function executeDryRunAction(
     allowedActions = actingProj.encounter.legalActions;
   }
 
-  const matched = allowedActions.find((legal) => matchesLegalAction(action, legal));
+  const matched =
+    action.type === "fly" &&
+    allowedActions.some((legal) => legal.type === "fly" && legal.actorId === action.actorId)
+      ? action
+      : allowedActions.find((legal) => matchesLegalAction(action, legal));
   if (!matched) {
     throw new Error("Ação ilegal para o estado atual ou bloqueada pelas regras de visão/terreno.");
   }
