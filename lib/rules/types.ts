@@ -407,6 +407,12 @@ export interface ActiveEffect {
   sourceHiddenFromPlayers?: boolean;
   /** Indica explicitamente magia estendida para 24h por Persistent Spell legal/adjudicado (nunca inferido). */
   isPersistentSpell?: boolean;
+  /** Metadado metamágico aditivo (alinhado ao plano futuro DMM Persistente / Estender Magia; somente leitura na Ficha Viva). */
+  metamagic?: {
+    featId: "persistent-spell" | "extend-spell";
+    paidWithDmm?: boolean;
+    turnUndeadSpent?: number;
+  };
   conditions: Condition[];
   dc?: number;
   label?: string;

@@ -388,12 +388,27 @@ describe("Fatia B — CharacterSheet comparativa (Ficha base | Ficha atual) e pa
         remainingRounds: 14400,
         durationKind: "hours-24",
         isPersistentSpell: true,
+        metamagic: { featId: "persistent-spell", paidWithDmm: true, turnUndeadSpent: 7 },
         bonusType: "morale",
         conditions: [],
         label: "Ira Justa dos Fiéis",
         meleeAttackBonus: 3,
         meleeDamageBonus: 3,
         extraMeleeAttack: true,
+        dispellable: true,
+      },
+      {
+        id: "e-extended",
+        effectSpecId: "spell:shield-of-faith",
+        appliedRound: 1,
+        durationRounds: 260,
+        remainingRounds: 200,
+        durationKind: "minutes",
+        metamagic: { featId: "extend-spell" },
+        bonusType: "deflection",
+        deflectionBonus: 4,
+        conditions: [],
+        label: "Escudo da Fé",
         dispellable: true,
       },
       {
@@ -421,7 +436,7 @@ describe("Fatia B — CharacterSheet comparativa (Ficha base | Ficha atual) e pa
         effectSpecId: "spell:slow",
         appliedRound: 1,
         durationRounds: 10,
-        remainingRounds: 2,
+        remainingRounds: 1,
         durationKind: "rounds",
         conditions: [],
         label: "Lentidão",
@@ -461,10 +476,21 @@ describe("Fatia B — CharacterSheet comparativa (Ficha base | Ficha atual) e pa
     const panel = screen.getByTestId("active-effects-panel");
     // Efeito secreto do GM NUNCA aparece para o jogador
     expect(panel.textContent).not.toContain("Rastreador Secreto do Vilão");
-    // Distinções rigorosas de duração visíveis
+    // Distinções rigorosas de duração, separação Buffs/Debuffs, badges metamágicos e alerta de expiração visíveis
+    expect(panel.textContent).toContain("Buffs (");
+    expect(panel.textContent).toContain("Debuffs & Condições (");
     expect(panel.textContent).toContain("Persistente 24h");
+    expect(panel.textContent).toContain("Persistida (DMM)");
+    expect(panel.textContent).toContain("Estendida");
     expect(panel.textContent).toContain("Permanente");
     expect(panel.textContent).toContain("Duração indefinida (Mestre)");
+    expect(within(panel).getByTestId("effects-expiring-alert").textContent).toContain("expirando");
+
+    // Alerta Expirando filtra rapidamente os efeitos prestes a acabar (≤ 3 rodadas: Lentidão 1 rod., Velocidade 3 rod.)
+    fireEvent.click(within(panel).getByTestId("effects-expiring-alert"));
+    expect(panel.textContent).toContain("Lentidão");
+    expect(panel.textContent).toContain("Velocidade");
+    expect(panel.textContent).not.toContain("Visão no Escuro");
 
     // Filtro Negativos exibe apenas Lentidão
     fireEvent.click(within(panel).getByRole("button", { name: /Negativos/i }));

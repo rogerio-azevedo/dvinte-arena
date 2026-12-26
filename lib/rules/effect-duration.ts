@@ -76,8 +76,11 @@ export function sanitizePersistedActiveEffects(
       cloned.durationKind = "unknown-gm";
     }
 
-    if (cloned.isPersistentSpell && cloned.durationKind !== "hours-24") {
+    const isPersistent =
+      Boolean(cloned.isPersistentSpell) || cloned.metamagic?.featId === "persistent-spell";
+    if (isPersistent && cloned.durationKind !== "hours-24") {
       cloned.durationKind = "hours-24";
+      cloned.isPersistentSpell = true;
       if (cloned.remainingSeconds === undefined) {
         cloned.remainingSeconds = HOURS_24_SECONDS;
         cloned.remainingRounds = HOURS_24_ROUNDS;

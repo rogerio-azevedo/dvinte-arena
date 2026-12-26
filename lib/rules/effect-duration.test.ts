@@ -178,6 +178,54 @@ describe("Fatia C — Distinção rigorosa de durações, relógio de jogo e per
     expect(persistClass.isPersistent24h).toBe(true);
     expect(persistClass.isPermanent).toBe(false);
     expect(persistClass.remainingSeconds).toBe(HOURS_24_SECONDS);
+    expect(persistClass.initialLabelPt).toBe("24h");
+    expect(persistClass.metamagicBadgePt).toBe("Persistida (24h)");
+
+    // Alinhamento DTO futuro (DMM Persistente + Estender Magia + alertas de expiração)
+    const dmmPersist = classifyEffectDuration({
+      id: "e-dmm-p",
+      effectSpecId: "spell:divine-favor",
+      appliedRound: 1,
+      durationRounds: HOURS_24_ROUNDS,
+      remainingRounds: 9600,
+      durationKind: "hours-24",
+      isPersistentSpell: true,
+      metamagic: { featId: "persistent-spell", paidWithDmm: true, turnUndeadSpent: 7 },
+      conditions: [],
+      label: "Favor Divino",
+    });
+    expect(dmmPersist.metamagicBadgePt).toBe("Persistida (DMM)");
+    expect(dmmPersist.initialLabelPt).toBe("24h");
+    expect(dmmPersist.expiringSoon).toBe(false);
+
+    const extendedBuff = classifyEffectDuration({
+      id: "e-ext",
+      effectSpecId: "spell:bulls-strength",
+      appliedRound: 1,
+      durationRounds: 260,
+      remainingRounds: 260,
+      durationKind: "minutes",
+      metamagic: { featId: "extend-spell" },
+      conditions: [],
+      label: "Força do Touro",
+    });
+    expect(extendedBuff.isExtended).toBe(true);
+    expect(extendedBuff.metamagicBadgePt).toBe("Estendida");
+    expect(extendedBuff.initialLabelPt).toBe("26 min");
+
+    const expiringLastRound = classifyEffectDuration({
+      id: "e-last-round",
+      effectSpecId: "spell:slow",
+      appliedRound: 1,
+      durationRounds: 10,
+      remainingRounds: 1,
+      durationKind: "rounds",
+      conditions: [],
+      label: "Lentidão",
+    });
+    expect(expiringLastRound.expiringSoon).toBe(true);
+    expect(expiringLastRound.expiresNextRound).toBe(true);
+    expect(expiringLastRound.initialLabelPt).toBe("1 min");
 
     const permClass = classifyEffectDuration(sanitized.find((e) => e.id === "e-perm")!);
     expect(permClass.kind).toBe("permanent");

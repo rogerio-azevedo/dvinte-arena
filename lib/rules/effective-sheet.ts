@@ -187,11 +187,21 @@ export interface EffectiveDurationInfo {
   remainingSeconds: number | null;
   totalSeconds: number | null;
   labelPt: string;
+  /** Rótulo da duração inicial quando conhecida (ex.: "24h", "13 min", "26 rod.") para leitura restante/inicial. */
+  initialLabelPt: string | null;
   /** Chave crescente de expiração (menor expira antes; indefinido/permanente no final). */
   sortOrderSeconds: number;
+  /** Alerta de expiração iminente (efeito finito com ≤ 3 rodadas / ≤ 18s restantes). */
+  expiringSoon: boolean;
+  /** Alerta crítico (efeito finito na última rodada: ≤ 1 rodada / ≤ 6s). */
+  expiresNextRound: boolean;
   isLongDuration: boolean;
   isPermanent: boolean;
   isPersistent24h: boolean;
+  /** Indica magia estendida (Estender Magia / DMM Estender) quando sinalizada no efeito. */
+  isExtended: boolean;
+  /** Badge opcional de origem metamágica (ex.: "Persistida (DMM)", "Persistida (24h)", "Estendida"). */
+  metamagicBadgePt?: string;
 }
 
 export type EffectiveEffectCategory =
@@ -513,6 +523,45 @@ function formatDurationSecondsPt(seconds: number, rounds: number | null): string
   return `${r} rod. (${sec}s)`;
 }
 
+const EXPIRING_SOON_SECONDS = 3 * COMBAT_ROUND_SECONDS; // <= 3 rodadas (18s)
+
+function formatCompactDurationPt(seconds: number, rounds: number | null): string {
+  const sec = Math.max(0, Math.floor(seconds));
+  if (sec >= 3600) {
+    const hours = Math.floor(sec / 3600);
+    const mins = Math.floor((sec % 3600) / 60);
+    return mins > 0 ? `${hours}h${mins}m` : `${hours}h`;
+  }
+  if (sec >= 60) {
+    const mins = Math.floor(sec / 60);
+    const remSec = sec % 60;
+    return remSec === 0 ? `${mins} min` : `${mins}m ${remSec}s`;
+  }
+  const r = rounds ?? Math.max(1, Math.ceil(sec / COMBAT_ROUND_SECONDS));
+  return `${r} rod.`;
+}
+
+function resolveMetamagicBadge(
+  eff: ActiveEffect,
+  isPersistent24h: boolean,
+): { isExtended: boolean; metamagicBadgePt?: string } {
+  const meta = eff.metamagic;
+  const isExtended = meta?.featId === "extend-spell";
+  if (isPersistent24h) {
+    return {
+      isExtended: false,
+      metamagicBadgePt: meta?.paidWithDmm ? "Persistida (DMM)" : "Persistida (24h)",
+    };
+  }
+  if (isExtended) {
+    return {
+      isExtended: true,
+      metamagicBadgePt: meta?.paidWithDmm ? "Estendida (DMM)" : "Estendida",
+    };
+  }
+  return { isExtended: false };
+}
+
 /**
  * Classifica rigorosamente a duração de um `ActiveEffect` sem jamais interpretar `null`
  * automaticamente como permanente.
@@ -533,6 +582,8 @@ export function classifyEffectDuration(eff: ActiveEffect): EffectiveDurationInfo
       : totRounds !== null
         ? totRounds * COMBAT_ROUND_SECONDS
         : null;
+  const initialLabelPt =
+    totSeconds !== null && totSeconds > 0 ? formatCompactDurationPt(totSeconds, totRounds) : null;
 
   if (explicitKind === "permanent") {
     return {
@@ -542,14 +593,20 @@ export function classifyEffectDuration(eff: ActiveEffect): EffectiveDurationInfo
       remainingSeconds: null,
       totalSeconds: null,
       labelPt: "Permanente",
+      initialLabelPt: null,
       sortOrderSeconds: Number.MAX_SAFE_INTEGER - 2,
+      expiringSoon: false,
+      expiresNextRound: false,
       isLongDuration: true,
       isPermanent: true,
       isPersistent24h: false,
+      isExtended: false,
     };
   }
 
   if (explicitKind === "concentration") {
+    const expiringSoon = remSeconds !== null && remSeconds > 0 && remSeconds <= EXPIRING_SOON_SECONDS;
+    const expiresNextRound = remSeconds !== null && remSeconds > 0 && remSeconds <= COMBAT_ROUND_SECONDS;
     return {
       kind: "concentration",
       remainingRounds: remRounds,
@@ -560,14 +617,20 @@ export function classifyEffectDuration(eff: ActiveEffect): EffectiveDurationInfo
         remSeconds !== null
           ? `Concentração (até ${formatDurationSecondsPt(remSeconds, remRounds)})`
           : "Concentração",
+      initialLabelPt,
       sortOrderSeconds: remSeconds ?? Number.MAX_SAFE_INTEGER - 4,
+      expiringSoon,
+      expiresNextRound,
       isLongDuration: Boolean(remSeconds && remSeconds >= LONG_DURATION_THRESHOLD_SECONDS),
       isPermanent: false,
       isPersistent24h: false,
+      isExtended: false,
     };
   }
 
   if (explicitKind === "sustained") {
+    const expiringSoon = remSeconds !== null && remSeconds > 0 && remSeconds <= EXPIRING_SOON_SECONDS;
+    const expiresNextRound = remSeconds !== null && remSeconds > 0 && remSeconds <= COMBAT_ROUND_SECONDS;
     return {
       kind: "sustained",
       remainingRounds: remRounds,
@@ -578,20 +641,26 @@ export function classifyEffectDuration(eff: ActiveEffect): EffectiveDurationInfo
         remSeconds !== null
           ? `Mantido (${formatDurationSecondsPt(remSeconds, remRounds)})`
           : "Mantido",
+      initialLabelPt,
       sortOrderSeconds: remSeconds ?? Number.MAX_SAFE_INTEGER - 3,
+      expiringSoon,
+      expiresNextRound,
       isLongDuration: true,
       isPermanent: false,
       isPersistent24h: false,
+      isExtended: false,
     };
   }
 
   const isExplicitPersistent24h =
     explicitKind === "hours-24" ||
     Boolean(eff.isPersistentSpell) ||
+    eff.metamagic?.featId === "persistent-spell" ||
     (totRounds === HOURS_24_ROUNDS && remSeconds !== null);
 
   if (isExplicitPersistent24h) {
     const sec = remSeconds ?? HOURS_24_SECONDS;
+    const meta = resolveMetamagicBadge(eff, true);
     return {
       kind: "hours-24",
       remainingRounds: remRounds ?? Math.ceil(sec / COMBAT_ROUND_SECONDS),
@@ -599,10 +668,15 @@ export function classifyEffectDuration(eff: ActiveEffect): EffectiveDurationInfo
       remainingSeconds: sec,
       totalSeconds: totSeconds ?? HOURS_24_SECONDS,
       labelPt: `${formatDurationSecondsPt(sec, remRounds)} · Persistente 24h`,
+      initialLabelPt: initialLabelPt ?? "24h",
       sortOrderSeconds: sec,
+      expiringSoon: sec > 0 && sec <= EXPIRING_SOON_SECONDS,
+      expiresNextRound: sec > 0 && sec <= COMBAT_ROUND_SECONDS,
       isLongDuration: true,
       isPermanent: false,
       isPersistent24h: true,
+      isExtended: false,
+      ...(meta.metamagicBadgePt ? { metamagicBadgePt: meta.metamagicBadgePt } : {}),
     };
   }
 
@@ -614,10 +688,14 @@ export function classifyEffectDuration(eff: ActiveEffect): EffectiveDurationInfo
       remainingSeconds: null,
       totalSeconds: totSeconds,
       labelPt: "Duração indefinida (Mestre)",
+      initialLabelPt,
       sortOrderSeconds: Number.MAX_SAFE_INTEGER - 1,
+      expiringSoon: false,
+      expiresNextRound: false,
       isLongDuration: false,
       isPermanent: false,
       isPersistent24h: false,
+      isExtended: false,
     };
   }
 
@@ -627,6 +705,7 @@ export function classifyEffectDuration(eff: ActiveEffect): EffectiveDurationInfo
       : explicitKind === "minutes" || remSeconds >= 60
         ? "minutes"
         : "rounds";
+  const meta = resolveMetamagicBadge(eff, false);
 
   return {
     kind: inferredKind,
@@ -635,10 +714,15 @@ export function classifyEffectDuration(eff: ActiveEffect): EffectiveDurationInfo
     remainingSeconds: remSeconds,
     totalSeconds: totSeconds,
     labelPt: formatDurationSecondsPt(remSeconds, remRounds),
+    initialLabelPt,
     sortOrderSeconds: remSeconds,
+    expiringSoon: remSeconds > 0 && remSeconds <= EXPIRING_SOON_SECONDS,
+    expiresNextRound: remSeconds > 0 && remSeconds <= COMBAT_ROUND_SECONDS,
     isLongDuration: remSeconds >= LONG_DURATION_THRESHOLD_SECONDS,
     isPermanent: false,
     isPersistent24h: false,
+    isExtended: meta.isExtended,
+    ...(meta.metamagicBadgePt ? { metamagicBadgePt: meta.metamagicBadgePt } : {}),
   };
 }
 
@@ -1606,10 +1690,14 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
         remainingSeconds: tr.remainingDurationSeconds,
         totalSeconds: tr.totalDurationSeconds,
         labelPt: formatTransformationDurationPt(tr.remainingDurationSeconds),
+        initialLabelPt: formatTransformationDurationPt(tr.totalDurationSeconds),
         sortOrderSeconds: tr.remainingDurationSeconds,
+        expiringSoon: tr.remainingDurationSeconds > 0 && tr.remainingDurationSeconds <= EXPIRING_SOON_SECONDS,
+        expiresNextRound: tr.remainingDurationSeconds > 0 && tr.remainingDurationSeconds <= COMBAT_ROUND_SECONDS,
         isLongDuration: tr.remainingDurationSeconds >= LONG_DURATION_THRESHOLD_SECONDS,
         isPermanent: false,
         isPersistent24h: false,
+        isExtended: false,
       };
       activeEffects.push({
         id: `tr:${tr.activationId}`,
@@ -1719,10 +1807,14 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
                 liveCombatant.rageRounds * COMBAT_ROUND_SECONDS,
                 liveCombatant.rageRounds,
               ),
+              initialLabelPt: null,
               sortOrderSeconds: liveCombatant.rageRounds * COMBAT_ROUND_SECONDS,
+              expiringSoon: liveCombatant.rageRounds <= 3,
+              expiresNextRound: liveCombatant.rageRounds <= 1,
               isLongDuration: false,
               isPermanent: false,
               isPersistent24h: false,
+              isExtended: false,
             }
           : {
               kind: "sustained",
@@ -1731,10 +1823,14 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
               remainingSeconds: null,
               totalSeconds: null,
               labelPt: cond === "fatigued" ? "Até descansar" : "Enquanto persistir",
+              initialLabelPt: null,
               sortOrderSeconds: Number.MAX_SAFE_INTEGER - 3,
+              expiringSoon: false,
+              expiresNextRound: false,
               isLongDuration: false,
               isPermanent: false,
               isPersistent24h: false,
+              isExtended: false,
             };
 
       activeEffects.push({
@@ -1772,10 +1868,14 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
           remainingSeconds: null,
           totalSeconds: null,
           labelPt: "Até absorver ou expirar",
+          initialLabelPt: null,
           sortOrderSeconds: Number.MAX_SAFE_INTEGER - 5,
+          expiringSoon: false,
+          expiresNextRound: false,
           isLongDuration: false,
           isPermanent: false,
           isPersistent24h: false,
+          isExtended: false,
         },
         dispellable: false,
         descriptionPt: `${tempHp} pontos de vida temporários absorvidos antes dos PV reais (não somam com outros PV temporários).`,
@@ -1803,10 +1903,14 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
           remainingSeconds: null,
           totalSeconds: null,
           labelPt: "Até descanso (1/noite) ou Restauração",
+          initialLabelPt: null,
           sortOrderSeconds: Number.MAX_SAFE_INTEGER - 3,
+          expiringSoon: false,
+          expiresNextRound: false,
           isLongDuration: true,
           isPermanent: false,
           isPersistent24h: false,
+          isExtended: false,
         },
         dispellable: false,
         descriptionPt: dmgList
@@ -1836,10 +1940,14 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
           remainingSeconds: null,
           totalSeconds: null,
           labelPt: "Permanente (exige Restauração)",
+          initialLabelPt: null,
           sortOrderSeconds: Number.MAX_SAFE_INTEGER - 2,
+          expiringSoon: false,
+          expiresNextRound: false,
           isLongDuration: true,
           isPermanent: true,
           isPersistent24h: false,
+          isExtended: false,
         },
         dispellable: false,
         descriptionPt: drainList
@@ -1869,10 +1977,14 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
           remainingSeconds: r * COMBAT_ROUND_SECONDS,
           totalSeconds: null,
           labelPt: formatDurationSecondsPt(r * COMBAT_ROUND_SECONDS, r),
+          initialLabelPt: null,
           sortOrderSeconds: r * COMBAT_ROUND_SECONDS,
+          expiringSoon: r <= 3,
+          expiresNextRound: r <= 1,
           isLongDuration: false,
           isPermanent: false,
           isPersistent24h: false,
+          isExtended: false,
         },
         dispellable: false,
         descriptionPt: `Cura acelerada ${liveCombatant.fiendishResilienceHeal ?? 1} PV por rodada.`,
@@ -1900,10 +2012,14 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
           remainingSeconds: HOURS_24_SECONDS,
           totalSeconds: HOURS_24_SECONDS,
           labelPt: "24h (Pacto de Vestígio)",
+          initialLabelPt: "24h",
           sortOrderSeconds: HOURS_24_SECONDS,
+          expiringSoon: false,
+          expiresNextRound: false,
           isLongDuration: true,
           isPermanent: false,
           isPersistent24h: false,
+          isExtended: false,
         },
         dispellable: false,
         descriptionPt: `Vestígio vinculado em NVE ${pact.effectiveBinderLevel}.`,

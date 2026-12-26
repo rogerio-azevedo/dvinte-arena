@@ -1,6 +1,7 @@
 # Subplano — Metamagia Divina, Magia Persistente, Permanência, Anyspell Maior e Pré-buff Auditado
 
 **Status:** Diagnóstico registrado durante a Fatia C da Ficha Viva (nenhum efeito gratuito concedido; nenhuma ficha real modificada).
+**Plano canônico da etapa seguinte:** `/Users/rogerio/Projetos/dvinte/dvinte/docs/plans/metamagia-divina-magia-persistente.md` (criado em 25/12/2026 22h28 — cobre DMM Persistente 7 usos + slot normal + 24h, extensão Estender Magia e integração futura com `nightstick-catalogo.md`). O DTO de efeitos/duração da Ficha Viva (`ActiveEffect.metamagic`, `EffectiveDurationInfo.initialLabelPt`, `expiringSoon`, `expiresNextRound`, `isExtended`, `metamagicBadgePt`) já foi alinhado a esse plano para publicação serial sem retrabalho de contrato.
 **Motivação:** Uso real de clérigos de nível médio/alto (como o arquétipo do Ramza: Clérigo / Inquisidor da Igreja / Servo Radiante de Pelor / Contemplativo) que combinam *Extend Spell* + *Persistent Spell* + *Divine Metamagic*, além de magias de longa duração, *Permanency* e *Greater Anyspell*.
 
 ---
