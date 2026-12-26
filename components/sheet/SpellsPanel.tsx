@@ -46,6 +46,7 @@ import {
   effectiveDomains,
   maxSelectableDomains,
 } from "@/lib/game/multiclass";
+import type { EffectiveSpellProgressionView } from "@/lib/rules/effective-sheet";
 import type { CharacterBuild } from "@/lib/rules/types";
 
 export function SpellsPanel({
@@ -56,6 +57,8 @@ export function SpellsPanel({
   editable = false,
   gmRitualEditable = false,
   openDomainsSignal = 0,
+  effectiveSpellcasting,
+  viewMode = "base",
   onChanged,
   performGrimoire = runCharacterGrimoireCommand,
   performClass = runCharacterClassCommand,
@@ -67,6 +70,8 @@ export function SpellsPanel({
   editable?: boolean;
   gmRitualEditable?: boolean;
   openDomainsSignal?: number;
+  effectiveSpellcasting?: readonly EffectiveSpellProgressionView[];
+  viewMode?: "base" | "current";
   onChanged?: (next: CharacterBuild) => void;
   performGrimoire?: (id: string, command: GrimoireCommandInput) => Promise<CharacterBuild>;
   performClass?: (id: string, command: ClassLevelCommandInput) => Promise<CharacterBuild>;
@@ -276,18 +281,37 @@ export function SpellsPanel({
     return <p className="text-sm text-[#b9a48a]">Este herói não conjura magias.</p>;
   }
 
+  const liveProg =
+    viewMode === "current" && effectiveSpellcasting && effectiveSpellcasting.length > 0
+      ? (effectiveSpellcasting.find((p) => p.listId === (primaryProgression?.listId ?? build?.classId)) ??
+          effectiveSpellcasting[0] ??
+          null)
+      : null;
+  const effectiveCasterLevel = liveProg ? liveProg.currentCasterLevel : casterLevel;
+  const effectiveSpellAbilityMod = liveProg ? liveProg.currentAbilityMod : spellAbilityMod;
+  const effectiveSpellAbilityDelta = liveProg ? liveProg.abilityModDelta : 0;
+  const effectiveSpellAbilityScore = 10 + effectiveSpellAbilityMod * 2;
+
   return (
-    <div className="grid gap-3">
+    <div className="grid min-w-0 gap-3">
       {/* Caster Header: NC, Ability, Daily Slots & DC per circle (0º–9º) */}
       {build && cls && isCaster && (
-        <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs">
+        <div className="min-w-0 rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <span className="font-semibold text-[#d4a054]">
                 Grimório SRD 3.5 · {cls.name} ({cls.casting === "spontaneous" ? "Espontânea" : "Preparada"})
               </span>
               <span className="ml-2 text-[#9b866e]">
-                NC {casterLevel} · {ABILITY_NAME_PT[cls.spellAbility!]} ({spellAbilityMod >= 0 ? `+${spellAbilityMod}` : spellAbilityMod})
+                NC {effectiveCasterLevel} · {ABILITY_NAME_PT[cls.spellAbility!]} (
+                {effectiveSpellAbilityMod >= 0 ? `+${effectiveSpellAbilityMod}` : effectiveSpellAbilityMod}
+                {effectiveSpellAbilityDelta !== 0 ? (
+                  <span className={effectiveSpellAbilityDelta > 0 ? "text-emerald-300" : "text-rose-300"}>
+                    {" "}
+                    {effectiveSpellAbilityDelta > 0 ? `+${effectiveSpellAbilityDelta}` : effectiveSpellAbilityDelta}
+                  </span>
+                ) : null}
+                )
               </span>
             </div>
             <button
@@ -298,8 +322,20 @@ export function SpellsPanel({
               {browsing ? "Fechar lista da classe" : `Catálogo ${cls.name} (0º–9º)`}
             </button>
           </div>
+          {liveProg && liveProg.notesPt.length > 0 && (
+            <div className="mt-2 space-y-1">
+              {liveProg.notesPt.map((note, idx) => (
+                <p
+                  key={idx}
+                  className="rounded-lg border border-amber-500/35 bg-amber-950/35 px-2.5 py-1 text-[11px] text-amber-200"
+                >
+                  {note}
+                </p>
+              ))}
+            </div>
+          )}
 
-          {casterLevel === 0 ? (
+          {effectiveCasterLevel === 0 ? (
             <p className="mt-2 text-[#b9a48a]">
               {cls.name} desbloqueia conjuração divina a partir do 4º nível (NC = metade do nível).
             </p>
@@ -307,9 +343,11 @@ export function SpellsPanel({
             <div className="mt-2.5 flex flex-wrap gap-1.5">
               {dailySlots.map((slots, circle) => {
                 const knownCap = knownBudget[circle];
-                const canCast = spellAbilityScore >= 10 + circle;
+                const liveDcEntry = liveProg?.dcByCircle.find((d) => d.circle === circle);
+                const canCast = liveDcEntry ? liveDcEntry.canCastByAbility : effectiveSpellAbilityScore >= 10 + circle;
                 if (slots === 0 && !knownCap) return null;
-                const dc = 10 + circle + spellAbilityMod;
+                const dc = liveDcEntry ? liveDcEntry.currentDc : 10 + circle + effectiveSpellAbilityMod;
+                const dcDelta = liveDcEntry ? liveDcEntry.delta : 0;
                 return (
                   <div
                     key={circle}
@@ -322,6 +360,11 @@ export function SpellsPanel({
                     <div className="font-semibold text-[#d4a054]">{circle}º círculo</div>
                     <div>
                       {slots}/dia · CD {dc}
+                      {dcDelta !== 0 && (
+                        <span className={`ml-1 font-semibold ${dcDelta > 0 ? "text-emerald-300" : "text-rose-300"}`}>
+                          ({dcDelta > 0 ? `+${dcDelta}` : dcDelta})
+                        </span>
+                      )}
                       {knownCap !== undefined && knownCap > 0 ? ` · ${knownCap} conh.` : ""}
                     </div>
                   </div>

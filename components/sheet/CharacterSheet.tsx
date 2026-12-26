@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { CharacterAvatar } from "@/components/CharacterAvatar";
 import { changeAlignment } from "@/lib/client/alignment";
 import { runCharacterClassCommand, type ClassLevelCommandInput } from "@/lib/client/classes";
@@ -41,8 +41,22 @@ import type { ProfileUpdateInput } from "@/lib/game/profile";
 import { formatCp } from "@/lib/game/shop";
 import { defaultTokenForClass } from "@/lib/minis/kaykit";
 import { abilityModifier } from "@/lib/rules/character";
+import {
+  projectAuthorizedEffectiveSheetView,
+  type EffectiveSheetContextKind,
+  type EffectiveSheetView,
+  type EffectiveSheetViewerRole,
+} from "@/lib/rules/effective-sheet";
 import { SIZE_LABEL_PT, ageCategoryPt } from "@/lib/rules/physical";
-import type { Alignment, CharacterBuild, EquipSlot } from "@/lib/rules/types";
+import type {
+  Alignment,
+  CharacterBuild,
+  CombatState,
+  Combatant,
+  EquipSlot,
+  HeroVitals,
+} from "@/lib/rules/types";
+import { ActiveEffectsPanel } from "./ActiveEffectsPanel";
 import { BagPanel } from "./BagPanel";
 import { ClassesPanel } from "./ClassesPanel";
 import { FeatsPanel } from "./FeatsPanel";
@@ -55,12 +69,37 @@ import { StatBlock } from "./StatBlock";
 import { TokenPanel } from "./TokenPanel";
 import { UniversalShopPanel } from "@/components/UniversalShopPanel";
 
-type Tab = "bag" | "shop" | "classes" | "feats" | "skills" | "spells" | "profile" | "token";
+export type SheetTab =
+  | "bag"
+  | "shop"
+  | "classes"
+  | "feats"
+  | "skills"
+  | "spells"
+  | "effects"
+  | "profile"
+  | "token";
+
+export type SheetViewMode = "base" | "current";
 
 export interface SheetCombat {
   hp: number;
   maxHp: number;
   spells: { id: string; remaining: number }[];
+  /** Combatente vivo da revisão atual (habilita Ficha Viva completa com deltas e efeitos). */
+  combatant?: Combatant | null;
+  /** Estado de combate somente leitura para resolver auras/vínculos/origens autorizadas. */
+  combatState?: CombatState | null;
+  /** HeroVitals fora de combate (ex.: Mesa GM em exploração / Hub de campanha). */
+  vitals?: HeroVitals | null;
+  /** Contexto de superfície para rótulos e escopo. */
+  context?: EffectiveSheetContextKind;
+  /** Papel do visualizador para projeção autorizada fail-closed. */
+  viewerRole?: EffectiveSheetViewerRole;
+  /** Revisão/versão monotônica para sincronização limpa. */
+  revision?: string;
+  /** Projeção pré-computada (quando fornecida pelo servidor ou caller). */
+  effectiveSheet?: EffectiveSheetView | null;
 }
 
 export function CharacterSheet({
@@ -74,6 +113,8 @@ export function CharacterSheet({
   gmAlignmentExceptions,
   approvedPrestigeAlignmentExceptions,
   combat,
+  initialTab = "bag",
+  initialMode,
   party,
   campaignArtifacts,
   campaignRevelations,
@@ -102,6 +143,8 @@ export function CharacterSheet({
   /** Pares mínimos verificados pelo servidor na campanha para manter a aba Classes sincronizada. */
   approvedPrestigeAlignmentExceptions?: readonly VerifiedPrestigeAlignmentException[];
   combat?: SheetCombat | null;
+  initialTab?: SheetTab;
+  initialMode?: SheetViewMode;
   party?: { id: string; name: string }[];
   /** Artefatos de campanha possuídos pelo herói (integrados ao inventário existente, sem inventário paralelo). */
   campaignArtifacts?: PlayerOwnedArtifactView[];
@@ -122,11 +165,14 @@ export function CharacterSheet({
   performToken?: (id: string, tokenId: string) => Promise<CharacterBuild>;
   performProfile?: (id: string, input: ProfileUpdateInput) => Promise<CharacterBuild>;
 }) {
-  const [tab, setTab] = useState<Tab>("bag");
+  const [tab, setTab] = useState<SheetTab>(initialTab);
   const [selectedSlot, setSelectedSlot] = useState<EquipSlot | null>(null);
   const [selectedBagId, setSelectedBagId] = useState<string | null>(null);
   const [draftToken, setDraftToken] = useState<{ heroId: string; tokenId: string } | null>(null);
   const [alignmentEditor, setAlignmentEditor] = useState<{ heroId: string; alignment: Alignment } | null>(null);
+  const [modeOverride, setModeOverride] = useState<{ heroId: string; mode: SheetViewMode } | null>(
+    initialMode ? { heroId: build.id, mode: initialMode } : null,
+  );
   const [domainEditRequest, setDomainEditRequest] = useState(0);
   const activeGmAlignmentExceptions = !sandboxMode ? (gmAlignmentExceptions ?? []) : [];
   const effectiveApprovedPrestigeAlignmentExceptions:
@@ -142,7 +188,26 @@ export function CharacterSheet({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
-  const summary = summarizeBuild(build);
+  const summary = useMemo(() => summarizeBuild(build), [build]);
+  const effectiveSheet = useMemo<EffectiveSheetView | null>(() => {
+    if (combat?.effectiveSheet !== undefined) return combat.effectiveSheet;
+    if (!combat?.combatant && !combat?.vitals) return null;
+    return projectAuthorizedEffectiveSheetView({
+      build,
+      combatant: combat.combatant ?? null,
+      vitals: combat.vitals ?? null,
+      combat: combat.combatState ?? null,
+      context: combat.context ?? "arena-local",
+      viewerRole: combat.viewerRole ?? "owner",
+      revision: combat.revision,
+    });
+  }, [build, combat]);
+  const hasLiveState = Boolean(effectiveSheet?.hasLiveState);
+  const defaultViewMode: SheetViewMode = hasLiveState ? "current" : "base";
+  const viewMode: SheetViewMode =
+    modeOverride?.heroId === build.id ? modeOverride.mode : defaultViewMode;
+  const showingLive = viewMode === "current" && hasLiveState && Boolean(effectiveSheet);
+  const activeEffectCount = effectiveSheet?.activeEffects.length ?? 0;
   const deity = getDeity(build.deityId);
   const isCauseDeity = build.deityId === DEITY_CAUSE_ID;
   const activeDomains = effectiveDomains(build);
@@ -219,9 +284,126 @@ export function CharacterSheet({
   }
 
   return (
-    <section className="grid gap-4 text-[#f3e6d0] lg:grid-cols-[minmax(0,1fr)_minmax(280px,1fr)]">
-      <div className="grid gap-4">
-        <header className="grid gap-3 rounded-2xl border border-[#3a2a1c] bg-[#18110c] p-3.5">
+    <section className="grid min-w-0 gap-4 overflow-x-hidden text-[#f3e6d0] lg:grid-cols-[minmax(0,1fr)_minmax(280px,1fr)]">
+      <div className="grid min-w-0 gap-4">
+        <header className="grid min-w-0 gap-3 rounded-2xl border border-[#3a2a1c] bg-[#18110c] p-3.5">
+          {/* Alternância Ficha base | Ficha atual (única ficha física, sem duplicar inventário/grimório) */}
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-[#2a1f16] pb-2.5">
+            <div
+              role="group"
+              aria-label="Modo de leitura da ficha"
+              className="inline-flex rounded-full border border-[#3a2a1c] bg-[#140f0c] p-0.5 text-xs"
+            >
+              <button
+                type="button"
+                data-testid="sheet-mode-base"
+                aria-pressed={viewMode === "base"}
+                onClick={() => setModeOverride({ heroId: build.id, mode: "base" })}
+                className={`rounded-full px-3 py-1 font-medium transition ${
+                  viewMode === "base"
+                    ? "bg-[#c45c26] text-white"
+                    : "text-[#b9a48a] hover:text-[#f3e6d0]"
+                }`}
+              >
+                Ficha base
+              </button>
+              <button
+                type="button"
+                data-testid="sheet-mode-current"
+                aria-pressed={viewMode === "current"}
+                onClick={() => setModeOverride({ heroId: build.id, mode: "current" })}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition ${
+                  viewMode === "current"
+                    ? "bg-[#c45c26] text-white"
+                    : "text-[#b9a48a] hover:text-[#f3e6d0]"
+                }`}
+              >
+                <span>Ficha atual</span>
+                {hasLiveState && activeEffectCount > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0 text-[10px] font-semibold ${
+                      viewMode === "current"
+                        ? "bg-black/25 text-white"
+                        : "bg-[#2a1c14] text-[#f0c36a]"
+                    }`}
+                  >
+                    {activeEffectCount}
+                  </span>
+                )}
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              {hasLiveState && effectiveSheet ? (
+                <>
+                  <span className="rounded-full border border-emerald-500/35 bg-emerald-950/45 px-2.5 py-0.5 text-emerald-200">
+                    {effectiveSheet.round !== null
+                      ? `Rodada ${effectiveSheet.round}`
+                      : effectiveSheet.liveStateLabelPt}
+                  </span>
+                  {effectiveSheet.capabilities.isTransformed &&
+                    effectiveSheet.capabilities.transformationLabelPt && (
+                      <span className="rounded-full border border-amber-500/45 bg-amber-950/55 px-2.5 py-0.5 text-amber-200">
+                        🐺 {effectiveSheet.capabilities.transformationLabelPt}
+                      </span>
+                    )}
+                  {activeEffectCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTab("effects");
+                        panelRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+                      }}
+                      className="rounded-full border border-[#d4a054]/50 bg-[#241a12] px-2.5 py-0.5 font-medium text-[#f0c36a] hover:border-[#f0c36a]"
+                    >
+                      Efeitos ({activeEffectCount})
+                    </button>
+                  )}
+                </>
+              ) : (
+                <span
+                  data-testid="sheet-no-live-state"
+                  className="rounded-full border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-0.5 text-[#9b866e]"
+                >
+                  Sem combate/sessão ativa
+                </span>
+              )}
+            </div>
+          </div>
+
+          {viewMode === "current" && !hasLiveState && (
+            <p
+              role="status"
+              data-testid="sheet-no-live-banner"
+              className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-[11px] text-[#b9a48a]"
+            >
+              <strong className="text-[#f0c36a]">Sem combate/sessão ativa:</strong> exibindo a ficha
+              base registrada, sem aplicar efeitos temporários hipotéticos.
+            </p>
+          )}
+
+          {showingLive && effectiveSheet && (
+            <div
+              data-testid="sheet-live-banner"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-1.5 text-[11px] text-[#c9b498]"
+            >
+              <span>
+                {effectiveSheet.liveStateLabelPt} · valores atuais somente leitura (toque em qualquer
+                atributo para ver a composição).
+                {effectiveSheet.capabilities.equipmentMelded
+                  ? " Equipamento mesclado na forma atual."
+                  : ""}
+              </span>
+              {editable && (
+                <button
+                  type="button"
+                  onClick={() => setModeOverride({ heroId: build.id, mode: "base" })}
+                  className="shrink-0 text-[#f0c36a] underline hover:text-white"
+                >
+                  Ir para Ficha base (editar)
+                </button>
+              )}
+            </div>
+          )}
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-start gap-3">
               <button
@@ -329,11 +511,39 @@ export function CharacterSheet({
               </div>
             </div>
             <div className="text-right text-sm text-[#f3e6d0]">
-              <p>
-                PV {combat ? `${combat.hp}/${combat.maxHp}` : summary.hp} · CA {summary.ac} · XP{" "}
-                {build.xp.toLocaleString("pt-BR")}
-                {build.goldCp !== undefined ? ` · ${formatCp(build.goldCp)}` : ""}
-              </p>
+              {showingLive && effectiveSheet ? (
+                <p>
+                  PV {effectiveSheet.hp.currentHp}/{effectiveSheet.hp.currentMaxHp}
+                  {effectiveSheet.hp.tempHp > 0 ? (
+                    <span className="ml-1 text-xs font-medium text-emerald-300">
+                      (+{effectiveSheet.hp.tempHp} temp)
+                    </span>
+                  ) : null}{" "}
+                  · CA{" "}
+                  <span className="font-semibold">
+                    {effectiveSheet.ac.currentlyFlatFooted
+                      ? effectiveSheet.ac.currentEffectiveAc
+                      : effectiveSheet.ac.normal.current}
+                  </span>
+                  {effectiveSheet.ac.normal.delta !== 0 && !effectiveSheet.ac.currentlyFlatFooted ? (
+                    <span
+                      className={`ml-1 text-xs font-semibold ${
+                        effectiveSheet.ac.normal.delta > 0 ? "text-emerald-300" : "text-rose-300"
+                      }`}
+                    >
+                      ({formatSigned(effectiveSheet.ac.normal.delta)})
+                    </span>
+                  ) : null}{" "}
+                  · XP {build.xp.toLocaleString("pt-BR")}
+                  {build.goldCp !== undefined ? ` · ${formatCp(build.goldCp)}` : ""}
+                </p>
+              ) : (
+                <p>
+                  PV {combat ? `${combat.hp}/${combat.maxHp}` : summary.hp} · CA {summary.ac} · XP{" "}
+                  {build.xp.toLocaleString("pt-BR")}
+                  {build.goldCp !== undefined ? ` · ${formatCp(build.goldCp)}` : ""}
+                </p>
+              )}
               {build.abilityMethod === "rolled-4d6" && (
                 <span className="mt-1 inline-block rounded-full border border-[#d4a054]/40 bg-[#2a1c14] px-2 py-0.5 text-[10px] text-[#efc383]">
                   Atributos rolados (4d6)
@@ -364,7 +574,11 @@ export function CharacterSheet({
           <dl className="grid grid-cols-3 gap-1.5 border-t border-[#2a1f16] pt-2.5 text-[11px] sm:grid-cols-4">
             <div className="rounded-lg bg-[#140f0c] px-2 py-1">
               <dt className="text-[9px] uppercase tracking-wider text-[#9b866e]">Tamanho</dt>
-              <dd className="truncate text-[#f3e6d0]">{SIZE_LABEL_PT[summary.race.size]}</dd>
+              <dd className="truncate text-[#f3e6d0]">
+                {showingLive && effectiveSheet?.size.changed
+                  ? `${SIZE_LABEL_PT[effectiveSheet.size.current]} (base ${SIZE_LABEL_PT[effectiveSheet.size.base]})`
+                  : SIZE_LABEL_PT[summary.race.size]}
+              </dd>
             </div>
             {build.profile?.gender && (
               <div className="rounded-lg bg-[#140f0c] px-2 py-1">
@@ -504,6 +718,7 @@ export function CharacterSheet({
                   setSelectedBagId(null);
                   setDraftToken(null);
                   setAlignmentEditor(null);
+                  setModeOverride(null);
                   setError(null);
                   onSelectHero?.(hero.id);
                 }}
@@ -540,9 +755,14 @@ export function CharacterSheet({
               : undefined
           }
         />
-        <StatBlock summary={summary} />
+        <StatBlock
+          key={`${build.id}:${viewMode}`}
+          summary={summary}
+          effectiveSheet={effectiveSheet}
+          viewMode={showingLive ? "current" : "base"}
+        />
       </div>
-      <div ref={panelRef} className="grid content-start gap-3">
+      <div ref={panelRef} className="grid min-w-0 content-start gap-3">
         {sandboxMode && (
           <p className="rounded-xl border border-amber-500/35 bg-amber-950/35 px-3 py-2 text-xs text-amber-100">
             <strong>Arena Sandbox:</strong> loja, talentos, classes, grimório e edições permanentes estão bloqueados neste treino. Ajustes de equipamento valem apenas nesta partida.
@@ -557,6 +777,7 @@ export function CharacterSheet({
               ["feats", "Talentos"],
               ["skills", "Perícias"],
               ["spells", "Magias"],
+              ["effects", activeEffectCount > 0 ? `Efeitos (${activeEffectCount})` : "Efeitos"],
               ["profile", "Perfil"],
               ["token", "Token"],
             ] as const
@@ -618,7 +839,13 @@ export function CharacterSheet({
             }
           />
         )}
-        {tab === "skills" && <SkillsPanel skills={summary.skills} />}
+        {tab === "skills" && (
+          <SkillsPanel
+            skills={summary.skills}
+            effectiveSkills={effectiveSheet?.skills}
+            viewMode={showingLive ? "current" : "base"}
+          />
+        )}
         {tab === "spells" && (
           <SpellsPanel
             spells={build.spells}
@@ -627,10 +854,19 @@ export function CharacterSheet({
             build={build}
             editable={permanentEditable}
             gmRitualEditable={Boolean(gmRitualEditable && !sandboxMode)}
+            effectiveSpellcasting={effectiveSheet?.spellcasting}
+            viewMode={showingLive ? "current" : "base"}
             performGrimoire={performGrimoire}
             performClass={performClass}
             openDomainsSignal={domainEditRequest}
             onChanged={onChanged}
+          />
+        )}
+        {tab === "effects" && (
+          <ActiveEffectsPanel
+            effects={effectiveSheet?.activeEffects ?? []}
+            hasLiveState={hasLiveState}
+            liveStateLabelPt={effectiveSheet?.liveStateLabelPt}
           />
         )}
         {tab === "profile" && (
