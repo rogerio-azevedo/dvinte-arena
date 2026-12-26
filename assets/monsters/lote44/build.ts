@@ -1,3 +1,4 @@
+import { buildGibberingOrb } from "./gibbering-orb";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -168,87 +169,6 @@ function buildAbolethMage(impactCueMs: number) {
     for (const te of tentacles) {
       const ph = u + te.idx * 0.8;
       te.tn.rotation.set(-load * 0.45 + strike * 0.28 + (idle || walk ? sin(ph) * 0.2 : 0), te.off * (-strike * 0.12 + fall * 0.18), 0);
-    }
-    const lift = idle ? (1 - cos(u)) * 0.05 : walk ? 0.16 + sin(u) * 0.05 : attack ? strike * 0.08 : death ? 0.04 * fall : 0;
-    groundRoot(root, lift);
-  }
-  return { root, clips: bakeClips(root, pose, impactCueMs) };
-}
-
-// 3. GIBBERING ORB — Huge CR 27 floating amorphous multi-eyed, multi-mouthed fleshy-violet horror with eye-stalks (ZERO legs/arms!)
-function buildGibberingOrb(impactCueMs: number) {
-  const { rock, rod, lit, finish } = sculpt();
-  const flesh = 0x5c2d4a;
-  const ridge = 0x874d5c;
-  const maw = 0x240b16;
-  const tooth = 0xf2e8d5;
-  const eye1 = lit(0xffe038);
-  const eye2 = lit(0x52ffea);
-
-  const root = new T.Group();
-  root.name = "Root";
-  const body = joint(root, "Body", [0, 0.54, 0]);
-
-  // Central bulbous fleshy hovering orb
-  rock(body, flesh, [0, 0.04, 0], [0.42, 0.4, 0.42], [0, 0, 0], true);
-  rock(body, ridge, [0.14, 0.16, 0.12], [0.24, 0.22, 0.24], [0, 0, 0], true);
-  rock(body, ridge, [-0.16, -0.1, -0.08], [0.24, 0.22, 0.24], [0, 0, 0], true);
-
-  // Multiple screaming toothed gibbering mouths around the front hemisphere!
-  for (const [mx, my, mz, ms] of [
-    [0, -0.04, 0.38, 1.0],
-    [-0.24, 0.12, 0.3, 0.72],
-    [0.24, -0.14, 0.28, 0.72],
-    [0.16, 0.24, 0.26, 0.65],
-  ] as const) {
-    rock(body, maw, [mx, my, mz], [0.11 * ms, 0.08 * ms, 0.05], [0, 0, 0], true);
-    for (const s of SIDES) {
-      rod(body, tooth, [mx + s * 0.04 * ms, my + 0.04 * ms, mz + 0.02], [mx + s * 0.03 * ms, my - 0.03 * ms, mz + 0.05], 0.015 * ms, 0.004, 4);
-    }
-  }
-
-  // Studded surface eyes across the sphere
-  for (const [ex, ey, ez, c] of [
-    [-0.14, 0.18, 0.36, eye1],
-    [0.12, 0.12, 0.38, eye2],
-    [0, 0.3, 0.28, eye1],
-    [-0.28, -0.06, 0.28, eye2],
-    [0.3, 0.06, 0.26, eye1],
-    [-0.08, -0.22, 0.34, eye2],
-  ] as const) {
-    rock(body, c, [ex, ey, ez], [0.048, 0.048, 0.038], [0, 0, 0], true);
-  }
-
-  // 8 waving ocular eye-stalks protruding radially (front stalks aim forward on Attack!)
-  const stalks = Array.from({ length: 8 }, (_, i) => {
-    const a = (i / 8) * PI * 2;
-    const g = joint(body, `Stalk${i}`, [cos(a) * 0.34, 0.14 + sin(a) * 0.2, sin(a) * 0.26 + 0.08]);
-    rod(g, ridge, [0, 0, 0], [cos(a) * 0.18, 0.12, 0.24], 0.038, 0.02, 5);
-    rock(g, i % 2 === 0 ? eye2 : eye1, [cos(a) * 0.18, 0.12, 0.26], [0.052, 0.052, 0.052], [0, 0, 0], true);
-    return { i, a, g };
-  });
-
-  finish();
-  optimizeBipedGeometry(root);
-
-  function pose(name: string, t: number) {
-    const idle = name === "Idle";
-    const walk = name === "Walk";
-    const attack = name === "Attack";
-    const hit = name === "Hit";
-    const death = name === "Death";
-    const u = idle || walk ? t * 2 * PI : 0;
-    const load = attack ? bell(t, 0, 0.24, 0.45) : 0;
-    const strike = attack ? bell(t, 0.24, 0.5, 0.85) : 0;
-    const flinch = hit ? bell(t, 0, 0.3, 1) : 0;
-    const fall = death ? smooth(t / 0.85) : 0;
-
-    body.position.set(0, 0.54 * (1 - 0.56 * fall), strike * 0.38 - load * 0.12 - flinch * 0.1);
-    body.rotation.set(strike * 0.18 - load * 0.16 - flinch * 0.22, idle || walk ? sin(u) * 0.2 : 0, fall * 0.1);
-    body.scale.set(1 + 0.14 * fall, 1 - 0.72 * fall, 1 + 0.14 * fall);
-    for (const st of stalks) {
-      const ph = u + st.i * 0.85;
-      st.g.rotation.set(-load * 0.35 + strike * 0.28 + (idle || walk ? sin(ph) * 0.22 : 0), cos(ph) * 0.18 * (1 - fall), 0);
     }
     const lift = idle ? (1 - cos(u)) * 0.05 : walk ? 0.16 + sin(u) * 0.05 : attack ? strike * 0.08 : death ? 0.04 * fall : 0;
     groundRoot(root, lift);

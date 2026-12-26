@@ -157,8 +157,15 @@ export const BESTIARIO_LOTE44_TOKENS: MonsterToken[] = SPECS.map((spec) => ({
   embeddedFlight: spec.embeddedFlight,
   attack: "melee",
   clips: { idle: "Idle", walk: "Walk", hit: "Hit", death: "Death" },
-  attackClips: { melee: "Attack", natural: "Attack", claw: "Attack" },
+  attackClips: {
+    melee: "Attack", natural: "Attack", claw: "Attack",
+    ...(spec.id === "gibbering-orb" && { spell: "Attack" }),
+  },
   impactCueMs: spec.impactCueMs,
+  ...(spec.id === "gibbering-orb" && {
+    spellReleaseMs: spec.impactCueMs,
+    projectileSocket: "Spell_Origin",
+  }),
   walkTimeScale: spec.walkTimeScale ?? 1.04,
   monsterIds: [spec.id],
   notes: spec.notes,

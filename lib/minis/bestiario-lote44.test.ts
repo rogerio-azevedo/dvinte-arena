@@ -138,3 +138,24 @@ describe("Bestiário Final — Lote 44 (Mancha Umbral e Aberrações Épicas)", 
     },
   );
 });
+
+test("Orbe balbuciante concentra o disparo na pupila frontal aos 515 ms", async () => {
+  const token = resolveMonsterToken("gibbering-orb")!;
+  expect(token.spellReleaseMs).toBe(515);
+  expect(token.projectileSocket).toBe("Spell_Origin");
+  const { scene, animations } = await parseGlb(readFileSync("public" + token.url));
+  const origin = scene.getObjectByName(token.projectileSocket!)!;
+  expect(origin.parent?.name).toBe("Pupil0");
+  for (let i = 0; i < 24; i++) expect(scene.getObjectByName("Pupil" + i)).toBeDefined();
+  for (let i = 0; i < 12; i++) expect(scene.getObjectByName("Jaw" + i)).toBeDefined();
+  const mixer = new THREE.AnimationMixer(scene);
+  const clip = animations.find((a) => a.name === token.attackClips.spell)!;
+  mixer.clipAction(clip).play();
+  const start = origin.getWorldPosition(new THREE.Vector3());
+  mixer.setTime(token.spellReleaseMs! / 1000);
+  const release = origin.getWorldPosition(new THREE.Vector3());
+  expect(release.z).toBeGreaterThan(start.z + 0.15);
+  expect(Math.abs(release.x)).toBeLessThan(0.01);
+  expect(scene.getObjectByName("Focus")!.scale.x).toBeGreaterThan(0.99);
+  expect(scene.getObjectByName("Eye0")!.scale.y).toBeGreaterThan(0.15);
+});

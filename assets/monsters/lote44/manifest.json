@@ -67,8 +67,8 @@
     "size": "huge",
     "targetHeight": 2.18,
     "url": "/minis/tokens/monsters/gibbering-orb.glb",
-    "bytes": 230272,
-    "sha256": "d31c96bbf50920b44ef7264b7ae6e254eb1e486d01efca0021629f483e211d69",
+    "bytes": 923972,
+    "sha256": "33e2314af6ab4273c69a576cc0eb0aeadf7ed345893be196babb6ba0eff8336a",
     "clips": [
       {
         "name": "Idle",
