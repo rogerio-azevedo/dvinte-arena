@@ -57,3 +57,20 @@ export function metamagicDuration(
     ...(persistent ? {isPersistentSpell: true} : {}),
     metamagic: {...meta, ...(meta.paidWithDmm ? {turnUndeadSpent: metamagicCost(meta.featId)} : {})}};
 }
+
+/** P0 exploration casts: standard-action, established divine buffs without a
+ * healing-over-time, movement, sacrifice, AoE damage or ritual side effect.
+ * Range/recipients and the actual buff are still resolved by the combat engine. */
+const SCENE_BUFFS = new Set([
+  "bless", "prayer", "recitation", "righteous-wrath-of-the-faithful",
+  "bulls-strength", "cats-grace", "bears-endurance", "foxs-cunning", "owls-wisdom", "eagles-splendor",
+  "barkskin", "shield-of-faith", "magic-vestment", "aid", "resistance",
+]);
+
+export function validateSceneBuffEntry(actor: Combatant, entry: CombatPreparedSpellEntry | undefined): string | null {
+  if (!entry || entry.spent || !entry.executable || entry.viaAnyspell) return "Preparo de magia indisponível";
+  const progression = actor.casterProgressions?.find(p => p.listId === entry.progressionId);
+  if (progression?.caster !== "divine" || progression.casting !== "prepared") return "Pré-buff exige preparo divino";
+  if (!SCENE_BUFFS.has(entry.spellId) || getSpellEffect(entry.spellId)?.kind !== "buff") return "Magia ainda não homologada para pré-buff em exploração";
+  return null;
+}

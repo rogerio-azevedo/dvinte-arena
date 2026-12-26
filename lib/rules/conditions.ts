@@ -353,7 +353,9 @@ export function tickActiveEffects(c: Combatant): ActiveEffect[] {
     if (nextRemaining <= 0) {
       expired.push(eff);
     } else {
-      kept.push({ ...eff, remainingRounds: nextRemaining });
+      kept.push({ ...eff, remainingRounds: nextRemaining,
+        ...(typeof eff.remainingSeconds === "number" ? {remainingSeconds: Math.max(0,eff.remainingSeconds-6)} : {}),
+      });
     }
   }
   c.activeEffects = kept;

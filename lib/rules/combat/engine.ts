@@ -115,7 +115,7 @@ import {
 import { getSpell } from "../spells/catalog";
 import { resolveCombatConsumableFromLegacyId } from "../spells/consumables";
 import { getSpellEffect, inferBuffDurationKind } from "../spells/effects";
-import { metamagicCost, metamagicDuration, metamagicSlotAdjustment, validateDivineMetamagic, validateDurationMetamagic } from "../spells/metamagic";
+import { metamagicCost, metamagicDuration, metamagicSlotAdjustment, validateDivineMetamagic, validateDurationMetamagic, validateSceneBuffEntry } from "../spells/metamagic";
 import { combatantAcFast, syncLegacyCombatantBuffFields } from "../stat-breakdowns";
 import {
   spellInfoFromEngineCatalog,
@@ -5354,6 +5354,64 @@ function resolveSpell(
   checkEnd(state);
 }
 
+/**
+ * Resolver a single standard-action exploration buff in the canonical spell engine.
+ * The caller supplies actual scene positions/vitals, after advancing six seconds in
+ * the narrative clock. No initiative, turn, encounter, attack or enemy is created.
+ */
+export function resolvePreparedSceneBuff(input: {
+  map: ArenaMap;
+  party: Combatant[];
+  actorId: string;
+  targetId: string;
+  preparedEntryId: string;
+  metamagic?: CombatAction["metamagic"];
+  magicVestmentTarget?: CombatAction["magicVestmentTarget"];
+  seed: number;
+  elapsedRounds: number;
+}): { party: Combatant[]; events: CombatEvent[] } {
+  const rng = createRng(input.seed);
+  const state: CombatState = {
+    seed: input.seed, rngState: rng.state(), round: input.elapsedRounds + 1,
+    turnIndex: 0, initiative: [{id: input.actorId, total: 0, dex: 0}],
+    combatants: structuredClone(input.party), map: structuredClone(input.map),
+    log: [], actionLog: [], status: "active", rulesVersion: DEFAULT_NEW_COMBAT_RULES,
+    endPolicy: "manual-gm", holds: [], nextHoldSeq: 1,
+  };
+  const actor = state.combatants.find(c => c.id === input.actorId);
+  const target = state.combatants.find(c => c.id === input.targetId);
+  if (!actor || !target || actor.team !== "party" || target.team !== "party" ||
+      !canAct(actor) || actor.restraint || hasCondition(actor,"sleeping") ||
+      hasCondition(actor,"grappled") || hasCondition(actor,"pinned") ||
+      hasCondition(target,"dead") || target.hp <= -10) throw new Error("Conjurador ou alvo indisponível");
+  const entry = actor.preparedEntries?.find(e => e.entryId === input.preparedEntryId);
+  const reason = validateSceneBuffEntry(actor, entry);
+  if (!entry || reason) throw new Error(reason ?? "Preparo de magia indispensável");
+  if (input.metamagic) {
+    const blocked = validateDivineMetamagic(actor, entry, input.metamagic);
+    if (blocked) throw new Error(blocked);
+  }
+  const spell = getSpell(entry.spellId);
+  if (spell.target === "self" && target.id !== actor.id) throw new Error("Magia de alcance pessoal");
+  if (input.magicVestmentTarget && spell.id !== "magic-vestment") throw new Error("Vestimenta inválida para esta magia");
+  validateExecutableSubstitutionTarget(state, actor, spell, target.id);
+  const action: CombatAction = {
+    type: "cast", actorId: actor.id, targetId: target.id, spellId: spell.id,
+    preparedEntryId: entry.entryId,
+    ...(input.metamagic ? {metamagic: input.metamagic} : {}),
+    ...(input.magicVestmentTarget ? {magicVestmentTarget: input.magicVestmentTarget} : {}),
+  };
+  // Reuse action eligibility (forms/prone/etc.) without invoking actual turn processing.
+  const legal = getLegalActions(state, actor.id).some(candidate =>
+    candidate.type === "cast" && candidate.spellId === action.spellId &&
+    candidate.targetId === action.targetId && !candidate.defensive &&
+    (!candidate.preparedEntryId || candidate.preparedEntryId === action.preparedEntryId));
+  if (!legal) throw new Error("Conjuração ou alvo indisponível nesta cena");
+  const progression = actor.casterProgressions?.find(p => p.listId === entry.progressionId);
+  resolveSpell(state, actor, action, rng, {skipProvoke:true, casterLevelOverride:progression?.casterLevel});
+  return {party: state.combatants, events: state.log};
+}
+
 function resolveSpellEffect(
   state: CombatState,
   actor: Combatant,
@@ -5608,7 +5666,8 @@ function resolveSpellEffect(
           !c.construct &&
           !c.undead &&
           combatDistanceFeet(state, actor, c) <= spell.rangeFeet &&
-          combatDistanceFeet(state, primaryTarget, c) <= spreadFeet,
+          combatDistanceFeet(state, primaryTarget, c) <= spreadFeet &&
+          hasCombatantLineOfEffect(state, actor, c),
       );
       eligible.sort((a, b) => {
         if (a.id === primaryTarget.id) return -1;
@@ -5625,7 +5684,8 @@ function resolveSpellEffect(
           c.team === actor.team &&
           !hasCondition(c, "dead") &&
           c.hp > -10 &&
-          combatDistanceFeet(state, actor, c) <= effect.alliesInRadiusFeet!,
+          combatDistanceFeet(state, actor, c) <= effect.alliesInRadiusFeet! &&
+          hasCombatantLineOfEffect(state, actor, c),
       );
     } else {
       recipients = [primaryTarget];
@@ -5766,7 +5826,8 @@ function resolveSpellEffect(
         (c) =>
           c.team !== actor.team &&
           isTargetableEnemy(c) &&
-          combatDistanceFeet(state, actor, c) <= effect.alliesInRadiusFeet!,
+          combatDistanceFeet(state, actor, c) <= effect.alliesInRadiusFeet! &&
+          hasCombatantLineOfEffect(state, actor, c),
       );
       for (const foe of foes) {
         if (spellResisted(state, castActor, foe, rng)) continue;
@@ -6520,7 +6581,8 @@ function resolveSpellEffect(
             c.team === actor.team &&
             !hasCondition(c, "dead") &&
             c.hp > -10 &&
-            combatDistanceFeet(state, actor, c) <= effect.alliesInRadiusFeet!,
+            combatDistanceFeet(state, actor, c) <= effect.alliesInRadiusFeet! &&
+          hasCombatantLineOfEffect(state, actor, c),
         )
       : [state.combatants.find((c) => c.id === action.targetId) ?? actor];
 

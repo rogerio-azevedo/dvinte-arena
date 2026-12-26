@@ -271,6 +271,8 @@ export interface GmSessionHandoutOption {
 export interface GmExplorationClock {
   /** Minutos acumulados de exploração/preparo na sessão atual (relógio de jogo, nunca wall-clock). */
   elapsedMinutes: number;
+  /** Segundos exatos (legado: derivar dos minutos). */
+  elapsedSeconds?: number;
   lastAdvanceLabel?: string;
   updatedAt: string;
 }
@@ -665,6 +667,14 @@ export type GmAdHocCheckInput =
     };
 
 export type GmSessionCommand =
+  | {
+      type: "scene_cast_buff";
+      heroId: string;
+      targetHeroId: string;
+      preparedEntryId: string;
+      metamagic?: CombatAction["metamagic"];
+      magicVestmentTarget?: CombatAction["magicVestmentTarget"];
+    }
   | { type: "scene_move_hero"; heroId: string; position: Position }
   | { type: "scene_set_stance"; heroId: string; stance: HeroSceneStance }
   | { type: "scene_set_map"; mapRef?: GmMapRef; mapPresetId?: string }

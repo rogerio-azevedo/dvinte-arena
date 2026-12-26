@@ -2,8 +2,9 @@ import { describe, expect, test } from "vitest";
 import { applyGrimoireCommand } from "@/lib/server/grimoire";
 import { combatantFromBuild } from "@/lib/game/build-character";
 import { extractHeroVitals, applyHeroVitalsToCombatant, advanceHeroVitalsGameTime } from "@/lib/game/gm-campaign/engine";
+import { tickActiveEffects } from "../conditions";
 import { makeCombatant } from "../combat/factory";
-import { applyAction, startCombat } from "../combat/engine";
+import { applyAction, startCombat, resolvePreparedSceneBuff } from "../combat/engine";
 import type { CharacterBuild, CombatState } from "../types";
 import { validateDivineMetamagic, metamagicDuration } from "./metamagic";
 
@@ -138,4 +139,25 @@ test("descanso normal preserva duração finita restante, recupera fadiga comum 
   const fatigued={...vitals,activeEffects:[{id:"f",effectSpecId:"gm-fatigue",appliedRound:1,conditions:["fatigued"] as const,durationKind:"hours" as const,remainingRounds:9600,durationRounds:9600}]};
   const stillFatigued=advanceHeroVitalsGameTime({...fatigued,activeEffects:fatigued.activeEffects.map(e=>({...e,conditions:[...e.conditions]}))},8*3600,"2026-12-26T08:00:00Z",{isLongRest:true});
   expect(stillFatigued.conditions).toContain("fatigued");
+});
+
+test("pré-buff no motor impede atravessar parede, aplica efeito/slot exato e mantém relógio ao entrar em combate",()=>{
+  const {hero}=fixture();
+  const ally=combatantFromBuild({...build(),id:"ally"},{x:4,y:2});
+  const entry=hero.preparedEntries!.find(e=>e.spellId==="bulls-strength")!;
+  const base={party:[hero,ally],actorId:hero.id,targetId:ally.id,preparedEntryId:entry.entryId,seed:123,elapsedRounds:1};
+  const closeAlly={...ally,position:{x:3,y:2}};
+  // Força do Touro é de toque: aliado duas células distante não é alvo legal.
+  expect(()=>resolvePreparedSceneBuff({...base,map:{width:12,height:10,walls:[]}})).toThrow(/alcance/);
+  const bless=hero.preparedEntries!.find(e=>e.spellId==="bless")!;
+  const acrossWall=resolvePreparedSceneBuff({...base,targetId:hero.id,preparedEntryId:bless.entryId,map:{width:12,height:10,walls:["3,2"]}});
+  expect(acrossWall.party.find(c=>c.id===ally.id)?.activeEffects??[]).not.toContainEqual(expect.objectContaining({effectSpecId:"spell:bless"}));
+  const results=resolvePreparedSceneBuff({...base,party:[hero,closeAlly],map:{width:12,height:10,walls:[]}});
+  expect(results.party.find(c=>c.id===ally.id)?.activeEffects?.find(e=>e.effectSpecId==="spell:bulls-strength")?.remainingRounds).toBe(130);
+  expect(results.party.find(c=>c.id===hero.id)?.preparedEntries?.find(e=>e.entryId===entry.entryId)?.spent).toBe(true);
+  expect(hero.preparedEntries!.find(e=>e.entryId===entry.entryId)?.spent).toBe(false);
+  const affected=results.party.find(c=>c.id===ally.id)!;
+  affected.activeEffects=[{id:"p",effectSpecId:"spell:bless",appliedRound:1,conditions:[],durationKind:"hours-24",durationRounds:14400,remainingRounds:9600,remainingSeconds:57600}];
+  tickActiveEffects(affected);
+  expect(extractHeroVitals(affected,"2026-12-26T00:00:00").activeEffects?.[0]).toMatchObject({remainingRounds:9599,remainingSeconds:57594});
 });
