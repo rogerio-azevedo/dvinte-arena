@@ -27,7 +27,9 @@ export type CampaignBattlePreset =
   | "valdoria-ch10-gate"
   | "valdoria-ch10-spectres"
   | "valdoria-ch11-bronze"
-  | "valdoria-ch11-sineiro";
+  | "valdoria-ch11-sineiro"
+  | "valdoria-ch12-shades"
+  | "valdoria-ch12-guardian";
 export type BattleSceneryProp = SceneryProp & {
   fallbackColor: number;
   fallbackKind?: "tree" | "building" | "rock" | "fence" | "box" | "urn" | "rails" | "wagon" | "root";
@@ -53,7 +55,8 @@ export interface BattleScenerySpec {
     | "fortressKeep"
     | "aqueductStone"
     | "citySquare"
-    | "bellTower";
+    | "bellTower"
+    | "abyssCavern";
 }
 const blockedAt=(w:number,h:number,asset:string,x:number,y:number,color:number,kind:BattleSceneryProp["fallbackKind"]="box",yaw=0,maxHeight=.65):BattleSceneryProp=>({asset,x:x+.5-w/2,z:y+.5-h/2,width:.88,depth:.88,maxHeight,yaw,blockedCell:`${x},${y}`,fallbackColor:color,fallbackKind:kind});
 const blocked=(asset:string,x:number,y:number,color:number,kind:BattleSceneryProp["fallbackKind"]="box",yaw=0,maxHeight=.65):BattleSceneryProp=>blockedAt(16,11,asset,x,y,color,kind,yaw,maxHeight);
@@ -665,6 +668,65 @@ export const CAMPAIGN_BATTLE_SCENERY: Record<CampaignBattlePreset,BattleSceneryS
      decor("shelf_small_candles.gltf.glb",11.1,5.0,1.05,1.7,1.05,0x846949,"box",Math.PI/2),
      decor("candle_triple.gltf.glb",-11.0,-2.4,.65,.65,.62,0xd4be82,"box"),
      decor("candle_triple.gltf.glb",-11.0,2.4,.65,.65,.62,0xd4be82,"box"),
+   ],
+ },
+ "valdoria-ch12-shades":{
+   width:18,height:12,floor:"abyssCavern",
+   walls:[
+     blockedAt(18,12,"pillar_decorated.gltf.glb",5,3,0x647892,"box",0,1.36),
+     blockedAt(18,12,"wall_broken.gltf.glb",6,3,0x586b84,"fence",0,1.3),
+     blockedAt(18,12,"wall_broken.gltf.glb",11,3,0x586b84,"fence",0,1.3),
+     blockedAt(18,12,"pillar_decorated.gltf.glb",12,3,0x647892,"box",0,1.36),
+     blockedAt(18,12,"pillar_decorated.gltf.glb",6,8,0x687c96,"box",0,1.36),
+     blockedAt(18,12,"wall_arched.gltf.glb",7,8,0x5a6d87,"fence",0,1.34),
+     blockedAt(18,12,"wall_arched.gltf.glb",10,8,0x5a6d87,"fence",0,1.34),
+     blockedAt(18,12,"pillar_decorated.gltf.glb",11,8,0x687c96,"box",0,1.36),
+     blockedAt(18,12,"rubble_half.gltf.glb",4,6,0x57677d,"rock",.2,.54),
+     blockedAt(18,12,"rock_single_A.gltf",9,5,0x5b6c82,"rock",-.25,.54),
+     blockedAt(18,12,"rubble_half.gltf.glb",10,6,0x57677d,"rock",.3,.54),
+     blockedAt(18,12,"rock_single_B.gltf",13,8,0x5b6c82,"rock",-.2,.54),
+   ],
+   decor:[
+     ...[-7.5,-4.5,-1.5,1.5,4.5,7.5].map(x=>decor("wall_arched.gltf.glb",x,-7.1,2.3,.9,1.48,0x52647c,"fence")),
+     ...[-7.5,-4.5,-1.5,1.5,4.5,7.5].map(x=>decor("wall_arched.gltf.glb",x,7.1,2.3,.9,1.42,0x4c5e75,"fence")),
+     decor("mountain_A.gltf",11.4,-4.2,2.7,2.5,2.2,0x3d4d61,"rock",.4),
+     decor("mountain_A.gltf",11.4,4.2,2.7,2.5,2.2,0x3d4d61,"rock",1.1),
+     decor("chest.glb",10.2,0,1.2,1.1,.85,0x8c734b,"box",Math.PI/2),
+     decor("candle_triple.gltf.glb",-10.0,-2.0,.65,.65,.62,0xc7b47b,"box"),
+   ],
+ },
+ "valdoria-ch12-guardian":{
+   width:20,height:14,floor:"abyssCavern",
+   walls:[
+     // Contrafortes sob o Anel de Bronze Norte
+     blockedAt(20,14,"pillar_decorated.gltf.glb",5,3,0x708299,"box",0,1.38),
+     blockedAt(20,14,"wall_broken.gltf.glb",6,3,0x61738a,"fence",0,1.32),
+     blockedAt(20,14,"wall_broken.gltf.glb",12,3,0x61738a,"fence",0,1.32),
+     blockedAt(20,14,"pillar_decorated.gltf.glb",13,3,0x708299,"box",0,1.38),
+     // Duas colunas monumentais espaçadas (corredores largos >= 3×3 para porte Enorme!)
+     blockedAt(20,14,"column.gltf.glb",7,7,0x82735a,"box",0,1.5),
+     blockedAt(20,14,"column.gltf.glb",11,10,0x82735a,"box",0,1.5),
+     // Contrafortes da galeria sul
+     blockedAt(20,14,"pillar.gltf.glb",5,10,0x63758c,"box",0,1.36),
+     blockedAt(20,14,"wall_arched.gltf.glb",6,10,0x586980,"fence",0,1.34),
+     blockedAt(20,14,"wall_arched.gltf.glb",15,10,0x586980,"fence",0,1.34),
+     blockedAt(20,14,"pillar.gltf.glb",16,10,0x63758c,"box",0,1.36),
+     // Fragmentos baixos de bronze partido (transparentWalls)
+     blockedAt(20,14,"rubble_half.gltf.glb",4,6,0x5c6a7d,"rock",.2,.54),
+     blockedAt(20,14,"rock_single_A.gltf",9,5,0x606e82,"rock",-.25,.54),
+     blockedAt(20,14,"rubble_half.gltf.glb",10,9,0x5c6a7d,"rock",.35,.54),
+     blockedAt(20,14,"rock_single_B.gltf",13,12,0x606e82,"rock",-.15,.54),
+   ],
+   decor:[
+     // Caverna ancestral sob o campanário de Valdória
+     ...[-8.4,-4.8,-1.2,2.4,6.0].map(x=>decor("wall_arched.gltf.glb",x,-8.3,2.4,.95,1.6,0x556780,"fence")),
+     ...[-8.4,-4.8,-1.2,2.4,6.0].map(x=>decor("wall_arched.gltf.glb",x,8.3,2.4,.95,1.55,0x4f6078,"fence")),
+     decor("mountain_A.gltf",12.6,-4.6,3.0,2.8,2.5,0x3a495e,"rock",.3),
+     decor("mountain_A.gltf",12.6,4.6,3.0,2.8,2.5,0x3a495e,"rock",1.1),
+     decor("wall_arched.gltf.glb",11.4,0,2.5,.95,1.75,0x827258,"fence",Math.PI/2),
+     decor("chest.glb",11.0,0,1.3,1.15,.9,0x9e7d47,"box",Math.PI/2),
+     decor("mountain_A.gltf",-12.2,-4.0,2.8,2.6,2.3,0x3c4b60,"rock",.7),
+     decor("mountain_A.gltf",-12.2,4.0,2.8,2.6,2.3,0x3c4b60,"rock",1.4),
    ],
  },
 };

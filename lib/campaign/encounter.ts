@@ -24,7 +24,8 @@ export interface PlannedEncounterUnit {
     | "capitao-orc"
     | "orc-arqueiro"
     | "guardiao-de-bronze"
-    | "sineiro-corrompido";
+    | "sineiro-corrompido"
+    | "guardiao-do-abismo";
   name: string;
   hpOverride?: number;
   naturalArmorOverride?: number;
@@ -59,6 +60,7 @@ export function isSavedAdaptivePlan(raw: unknown): raw is CampaignEncounterPlan 
   if (!aqueductRosterAllowed(p.encounterId, p.units)) return false;
   if (!cityRosterAllowed(p.encounterId, p.units)) return false;
   if (!bellRosterAllowed(p.encounterId, p.units)) return false;
+  if (!abyssRosterAllowed(p.encounterId, p.units)) return false;
   const alphaIndices=p.units.flatMap((u,i)=>u?.miniId==="lobo-alfa"?[i]:[]);
   if(alphaIndices.length>1||(alphaIndices.length===1&&alphaIndices[0]!==0))return false;
   return p.units.every(u=>{
@@ -70,7 +72,8 @@ export function isSavedAdaptivePlan(raw: unknown): raw is CampaignEncounterPlan 
       (u.miniId === "capitao-orc" && u.templateId === "orc-1st-level-warrior" && p.encounterId === "valdoria-ch05-captain") ||
       (u.miniId === "orc-arqueiro" && u.templateId === "orc-1st-level-warrior" && (p.encounterId === "valdoria-ch08-orcs" || p.encounterId === "valdoria-ch08-ogre")) ||
       (u.miniId === "guardiao-de-bronze" && u.templateId === "ogre" && (p.encounterId === "valdoria-ch11-bronze" || p.encounterId === "valdoria-ch11-sineiro")) ||
-      (u.miniId === "sineiro-corrompido" && u.templateId === "human-warrior" && p.encounterId === "valdoria-ch11-sineiro")
+      (u.miniId === "sineiro-corrompido" && u.templateId === "human-warrior" && p.encounterId === "valdoria-ch11-sineiro") ||
+      (u.miniId === "guardiao-do-abismo" && u.templateId === "gelatinous-cube" && p.encounterId === "valdoria-ch12-guardian")
     )) return false;
     if (u.hpOverride !== undefined && (!Number.isFinite(u.hpOverride) || u.hpOverride <= 0)) return false;
     if (u.naturalArmorOverride !== undefined && (!Number.isFinite(u.naturalArmorOverride) || u.naturalArmorOverride < 0)) return false;
@@ -84,7 +87,7 @@ function cryptRosterAllowed(encounterId:string, units:PlannedEncounterUnit[]):bo
   const ghoul = (u:PlannedEncounterUnit)=>u?.templateId==="ghoul" && u.variantCr!==undefined;
   if(encounterId==="valdoria-ch04-skeletons") return units.every(skeleton);
   if(encounterId==="valdoria-ch04-ghouls") return ghoul(units[0]!) && units.slice(1).every(skeleton);
-  if(encounterId==="valdoria-ch10-gate" || encounterId==="valdoria-ch10-spectres") return units.every(u=>u?.templateId!=="human-warrior-skeleton");
+  if(encounterId==="valdoria-ch10-gate" || encounterId==="valdoria-ch10-spectres" || encounterId==="valdoria-ch12-shades") return units.every(u=>u?.templateId!=="human-warrior-skeleton");
   return units.every(u=>u?.templateId!=="human-warrior-skeleton"&&u?.templateId!=="ghoul");
 }
 
@@ -180,6 +183,9 @@ function aqueductRosterAllowed(encounterId: string, units: PlannedEncounterUnit[
   if (encounterId === "valdoria-ch09-cube") {
     return cube(units[0]!) && units.slice(1).every(ochre);
   }
+  if (encounterId === "valdoria-ch12-guardian") {
+    return units.every((u) => u?.templateId !== "ochre-jelly" && (u?.templateId !== "gelatinous-cube" || u?.miniId === "guardiao-do-abismo"));
+  }
   return units.every((u) => u?.templateId !== "ochre-jelly" && u?.templateId !== "gelatinous-cube");
 }
 
@@ -199,6 +205,9 @@ function cityRosterAllowed(encounterId: string, units: PlannedEncounterUnit[]): 
   if (encounterId === "valdoria-ch10-spectres") {
     return spectre(units[0]!) && units.slice(1).every((u) => zombie(u) || ghoul(u));
   }
+  if (encounterId === "valdoria-ch12-shades" || encounterId === "valdoria-ch12-guardian") {
+    return units.every((u) => u?.templateId !== "human-commoner-zombie");
+  }
   return units.every((u) => u?.templateId !== "human-commoner-zombie" && u?.templateId !== "spectre");
 }
 
@@ -217,6 +226,25 @@ function bellRosterAllowed(encounterId: string, units: PlannedEncounterUnit[]): 
     return sineiro(units[0]!) && units.slice(1).every(bronze);
   }
   return units.every((u) => u?.miniId !== "guardiao-de-bronze" && u?.miniId !== "sineiro-corrompido");
+}
+
+function abyssRosterAllowed(encounterId: string, units: PlannedEncounterUnit[]): boolean {
+  const shade = (u: PlannedEncounterUnit) =>
+    u?.templateId === "spectre" && u.variantCr !== undefined && u.miniId === undefined;
+  const ghoul = (u: PlannedEncounterUnit) =>
+    u?.templateId === "ghoul" && u.variantCr !== undefined && u.miniId === undefined;
+  const guardian = (u: PlannedEncounterUnit) =>
+    u?.templateId === "gelatinous-cube" &&
+    u.variantCr !== undefined &&
+    u.miniId === "guardiao-do-abismo" &&
+    u.name === "Guardião do Abismo";
+  if (encounterId === "valdoria-ch12-shades") {
+    return shade(units[0]!) && units.slice(1).every((u) => shade(u) || ghoul(u));
+  }
+  if (encounterId === "valdoria-ch12-guardian") {
+    return guardian(units[0]!) && units.slice(1).every(shade);
+  }
+  return units.every((u) => u?.miniId !== "guardiao-do-abismo");
 }
 
 function canPlaceFootprint(
@@ -459,6 +487,21 @@ export function deterministicEncounterSeed(
 export function planMillUnits(strategy: CampaignEncounterSpec["rosterStrategy"], party: CharacterBuild[]): PlannedEncounterUnit[] {
   const count = Math.min(MAX_PARTY_SIZE, Math.max(1, party.length));
   const avg = Math.max(1, Math.round(party.reduce((sum, hero) => sum + hero.level, 0) / count));
+  if (strategy === "undead-abyss-shades" || strategy === "boss-abyss-guardian") {
+    const guardian = strategy === "boss-abyss-guardian";
+    const units: PlannedEncounterUnit[] = guardian
+      ? [{ templateId: "gelatinous-cube", variantCr: 6, miniId: "guardiao-do-abismo", name: "Guardião do Abismo" }]
+      : [{ templateId: "spectre", variantCr: 4, name: "Espectro da Fenda" }];
+    const n = guardian ? (count <= 3 ? 1 : 2) : Math.min(4, Math.max(1, count));
+    for (let i = units.length; i < n; i++) {
+      units.push({
+        templateId: guardian ? "spectre" : i % 2 === 1 ? "ghoul" : "spectre",
+        variantCr: guardian ? 3 : 2,
+        name: `${guardian || i % 2 === 0 ? "Espectro da Fenda" : "Carniçal da Fenda"} ${i + 1}`,
+      });
+    }
+    return units;
+  }
   if (strategy === "constructs-bell-bronze" || strategy === "boss-bell-sineiro") {
     const sineiro = strategy === "boss-bell-sineiro";
     const units: PlannedEncounterUnit[] = sineiro
@@ -612,7 +655,9 @@ export function planCampaignEncounter(
     spec.rosterStrategy === "undead-city-gate" ||
     spec.rosterStrategy === "undead-city-spectres" ||
     spec.rosterStrategy === "constructs-bell-bronze" ||
-    spec.rosterStrategy === "boss-bell-sineiro"
+    spec.rosterStrategy === "boss-bell-sineiro" ||
+    spec.rosterStrategy === "undead-abyss-shades" ||
+    spec.rosterStrategy === "boss-abyss-guardian"
       ? DEFAULT_CAMPAIGN_SETTINGS
       : undefined);
   const adaptive = effectiveSettings ? adaptiveRoster(spec, party, effectiveSettings, legacy) : undefined;
@@ -746,7 +791,8 @@ export function buildCampaignChapterCombat(input: {
     !towerRosterAllowed(spec.id, plan.units) ||
     !aqueductRosterAllowed(spec.id, plan.units) ||
     !cityRosterAllowed(spec.id, plan.units) ||
-    !bellRosterAllowed(spec.id, plan.units)
+    !bellRosterAllowed(spec.id, plan.units) ||
+    !abyssRosterAllowed(spec.id, plan.units)
   ) {
     throw new Error("Plano de encontro inválido.");
   }

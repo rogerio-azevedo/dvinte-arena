@@ -9,6 +9,7 @@ import { CHAPTER08_JOURNEY } from "./ch08";
 import { CHAPTER09_JOURNEY } from "./ch09";
 import { CHAPTER10_JOURNEY } from "./ch10";
 import { CHAPTER11_JOURNEY } from "./ch11";
+import { CHAPTER12_JOURNEY } from "./ch12";
 
 /**
  * Contrato público de mídia da campanha "O Último Sino de Valdória".
@@ -36,6 +37,8 @@ export const VALDORIA_MEDIA = {
   chapter10Poster: "/campaign/valedoria/ground/valdoria-siege-square.webp",
   /** Fallback local até o asset final `/campaign/valedoria/scenes/ch11-poster.webp` ser publicado. */
   chapter11Poster: "/campaign/valedoria/ground/copper-stone.webp",
+  /** Fallback local até o asset final `/campaign/valedoria/scenes/ch12-poster.webp` ser publicado. */
+  chapter12Poster: "/campaign/valedoria/ground/crypt-slate.webp",
 } as const;
 
 export const VALDORIA_CHAPTERS: CampaignChapter[] = [
@@ -266,9 +269,11 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     location: "Fenda Sob Valdória",
     mapCoords: { x: 86, y: 44 },
     recommendedLevel: 9,
-    summary: "Desça à origem do 13º toque e sele o abismo antes que Valdória desapareça para sempre.",
-    status: "locked",
-    lockReason: "Capítulo planejado na campanha de 12 capítulos.",
+    summary:
+      "Desça aos alicerces sob o campanário, vença as sombras da fenda e o Guardião do Abismo, alinhe as doze marcas com Luan e decida como Valdória lembrará esta noite.",
+    status: "playable",
+    posterUrl: VALDORIA_MEDIA.chapter12Poster,
+    journey: CHAPTER12_JOURNEY,
   },
 ];
 

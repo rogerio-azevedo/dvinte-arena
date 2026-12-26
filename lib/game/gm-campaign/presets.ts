@@ -133,6 +133,14 @@ const VALDORIA_LABELS: Record<CampaignBattlePreset, { name: string; desc: string
     name: "Câmara do Sino Rachado (Campanário de Bronze)",
     desc: "Salão monumental 20×14 sob o sino partido com Coro de Bronze (1,5 m), Palanque (3 m) e pilares de cobertura.",
   },
+  "valdoria-ch12-shades": {
+    name: "Limiar dos Alicerces (Fenda Sob Valdória)",
+    desc: "Galeria profunda 18×12 com Arco Antigo (teto 6 m), Terraço dos Alicerces (1,5 m), Monólito (3 m) e fissuras.",
+  },
+  "valdoria-ch12-guardian": {
+    name: "Coração do Abismo (Fenda Sob Valdória)",
+    desc: "Caverna ampla 20×14 para criatura Enorme 3×3, com Anel de Bronze norte (1,5 m / 3 m), pilares largos e fissuras.",
+  },
 };
 
 export const GM_MAP_PRESET_CATEGORY_LABELS: Record<GmMapPreset["category"], string> = {
@@ -192,7 +200,8 @@ const VALDORIA_PRESETS: GmMapPreset[] = (
     id.startsWith("valdoria-ch08-") ||
     id.startsWith("valdoria-ch09-") ||
     id.startsWith("valdoria-ch10-") ||
-    id.startsWith("valdoria-ch11-");
+    id.startsWith("valdoria-ch11-") ||
+    id.startsWith("valdoria-ch12-");
   return {
     id,
     name: meta.name,

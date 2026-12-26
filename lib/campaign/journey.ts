@@ -102,7 +102,7 @@ function transition(save: CampaignSaveV1, progress: CampaignJourneyProgress, sta
 export function advanceJourneyScene(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
   const progress = journeyProgress(save), stage = journeyStage(save);
   if (save.phase !== "chapter_scene" || !progress || progress.completed || stage?.kind !== "scene") return save;
-  return transition(save, progress, stage, stage.nextStageId, undefined, timestamp);
+  return transition(save, progress, stage, stage.nextStageId, stage.event, timestamp);
 }
 export function chooseJourneyOption(save: CampaignSaveV1, optionId: string, timestamp?: string): CampaignSaveV1 {
   const progress = journeyProgress(save), stage = journeyStage(save);
@@ -388,13 +388,15 @@ export function parseJourneys(raw: unknown): Record<string, CampaignJourneyProgr
     );
     const legalEvents = new Set([
       ...definition.stages.flatMap((item) =>
-        item.kind === "choice"
-          ? item.options.flatMap((option) => [option.event, option.lendLightIfNone?.event])
-          : item.kind === "encounter"
-            ? [item.victoryEvent, item.optional?.event]
-            : item.kind === "camp"
-              ? [item.victoryEvent, item.avoidEvent, item.alertedEvent, item.ambushedEvent]
-              : [],
+        item.kind === "scene"
+          ? [item.event]
+          : item.kind === "choice"
+            ? item.options.flatMap((option) => [option.event, option.lendLightIfNone?.event])
+            : item.kind === "encounter"
+              ? [item.victoryEvent, item.optional?.event]
+              : item.kind === "camp"
+                ? [item.victoryEvent, item.avoidEvent, item.alertedEvent, item.ambushedEvent]
+                : [],
       ).filter(Boolean),
       ...getLegalExplorationEventIds(chapterId),
     ]);

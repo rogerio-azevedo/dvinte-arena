@@ -97,13 +97,13 @@ function unlockedCh11Save(
 }
 
 describe("Chapter 11 — Último Sineiro", () => {
-  test("preserves IDs, gates unlock strictly after Ch10, keeps Ch12 locked until ready, and exposes valid fallback media", () => {
+  test("preserves IDs, gates unlock strictly after Ch10, chains into playable Ch12, and exposes valid fallback media", () => {
     expect(ch11.id).toBe(CH11);
     expect(ch11.number).toBe(11);
     expect(isChapterPlayable(ch11)).toBe(true);
     expect(canAccessChapter(ch11, [FIRST_CHAPTER_ID, CH2, CH3, CH4, CH5, CH6, CH7, CH8, CH9])).toBe(false);
     expect(canAccessChapter(ch11, [FIRST_CHAPTER_ID, CH2, CH3, CH4, CH5, CH6, CH7, CH8, CH9, CH10])).toBe(true);
-    expect(isChapterPlayable(getCampaignChapter(CH12))).toBe(false);
+    expect(isChapterPlayable(getCampaignChapter(CH12))).toBe(true);
 
     expect(CHAPTER11_MEDIA_CONTRACT.introVideo).toBe("/campaign/valedoria/ch11-intro.mp4");
     expect(CHAPTER11_MEDIA_CONTRACT.poster).toBe("/campaign/valedoria/scenes/ch11-poster.webp");
@@ -182,9 +182,10 @@ describe("Chapter 11 — Último Sineiro", () => {
     s = emitPerceptionSignal(s, "bell-bronze-vibration", 10_000);
     const occId = Object.keys(s.exploration?.signals ?? {})[0]!;
     s = reportNoticed(s, { occurrenceId: occId }, 11_000);
-    s = confirmPerception(s, { occurrenceId: occId, optionId: "thirteenth-echo" }, 12_000);
+    s = confirmPerception(s, { occurrenceId: occId, optionId: "bronze-steps" }, 12_000);
     const arrivalCtx = getExplorationContext(s);
     expect(arrivalCtx.targets.some((t) => t.id === "bell-spiral-arches")).toBe(true);
+    expect(arrivalCtx.targets.some((t) => t.id === "bell-balcony-scouting")).toBe(true);
     s = resolveExplorationCheck(s, {
       targetId: "bell-spiral-arches",
       actionId: "spellcraft-bell-arches",
@@ -256,7 +257,7 @@ describe("Chapter 11 — Último Sineiro", () => {
     expect(s.completedChapterIds).toContain(CH11);
     expect(s.claimedRewards[CH11]).toBeDefined();
     expect(finishChapterScreen(s)).toBe(s);
-    expect(openChapterIntro(s, CH12)).toBe(s);
+    expect(openChapterIntro(s, CH12).activeChapterId).toBe(CH12);
     expect(reload(s).completedChapterIds).toContain(CH11);
   });
 

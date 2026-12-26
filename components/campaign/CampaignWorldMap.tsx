@@ -52,6 +52,11 @@ const STORY_DECISION_LABELS: Record<string, string> = {
   "bell-bronze-hall": "Cap. 11 · Rompeu o salão dos autômatos pelo piso principal",
   "bell-odran-heard": "Cap. 11 · Registrou o depoimento de Mestre Odran sob custódia",
   "bell-odran-secured": "Cap. 11 · Manteve Odran sob vigilância imediata",
+  "abyss-shades-ridge": "Cap. 12 · Dominou o Terraço dos Alicerces e o Anel de Bronze",
+  "abyss-shades-arch": "Cap. 12 · Avançou sob o Arco Antigo (teto 6 m)",
+  "abyss-sealed": "Cap. 12 · Doze badaladas selaram a fenda sob Valdória",
+  "abyss-truth-recorded": "Cap. 12 · Memorial aberto com a verdade e os nomes",
+  "abyss-vigil-recorded": "Cap. 12 · Vigília discreta com manual confiado às famílias",
 };
 
 function defaultCoords(index: number, total: number): { x: number; y: number } {

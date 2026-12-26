@@ -89,7 +89,9 @@ export type CampaignEncounterStrategy =
   | "undead-city-gate"
   | "undead-city-spectres"
   | "constructs-bell-bronze"
-  | "boss-bell-sineiro";
+  | "boss-bell-sineiro"
+  | "undead-abyss-shades"
+  | "boss-abyss-guardian";
 
 export interface CampaignEncounterSpec {
   id: string;
@@ -159,6 +161,7 @@ interface CampaignStageBase {
 export interface CampaignNarrativeStage extends CampaignStageBase {
   kind: "scene";
   nextStageId: string;
+  event?: string;
 }
 export interface CampaignChoiceStage extends CampaignStageBase {
   kind: "choice";
