@@ -11,6 +11,7 @@ import { TurnBanner } from "@/components/arena/TurnBanner";
 import { useCombatPresentation } from "@/components/arena/useCombatPresentation";
 import { usePhone } from "@/components/arena/usePhone";
 import { useTacticalControls } from "@/components/arena/useTacticalControls";
+import { FlightControls, StackedColumnPicker } from "@/components/arena/FlightControls";
 import { getRace } from "@/lib/data/srd/races";
 import {
   advanceDryRunAiUntilControlledTurn,
@@ -569,6 +570,41 @@ export function EncounterDryRunModal({
                 onAction={applyPlayerAction}
                 onPreviewFacing={tactical.setPreviewFacing}
                 movePreview={tactical.movePreview}
+                canFlyMode={tactical.canFlyMode}
+                flightPreview={tactical.flightPreview}
+                flightSlot={
+                  projected.activeActor &&
+                  (tactical.flightSummary || tactical.stackedColumnEntries.length > 1) ? (
+                    <div className="flex flex-col items-center gap-1.5">
+                      {tactical.stackedColumnEntries.length > 1 && (
+                        <StackedColumnPicker
+                          entries={tactical.stackedColumnEntries}
+                          mode={tactical.effectiveMode}
+                          onSelect={tactical.handleToken}
+                          onClose={tactical.clearStackedColumn}
+                        />
+                      )}
+                      {tactical.flightSummary && (
+                        <FlightControls
+                          combat={projected.combat}
+                          actor={projected.activeActor}
+                          legal={projected.legalActions}
+                          mode={tactical.effectiveMode}
+                          targetElevationFeet={tactical.targetFlightElevationFeet}
+                          disabled={!ownPlayTurn || presentation.presenting}
+                          feedback={tactical.flightFeedback}
+                          onMode={tactical.setMode}
+                          onTargetElevationChange={tactical.setTargetFlightElevationFeet}
+                          onFlyAction={(action) => {
+                            tactical.setFlightFeedback(null);
+                            applyPlayerAction(action);
+                          }}
+                          onFeedback={tactical.setFlightFeedback}
+                        />
+                      )}
+                    </div>
+                  ) : undefined
+                }
                 extraContextSlot={dryRunArtifactSlot}
               />
             )}
@@ -878,6 +914,43 @@ export function EncounterDryRunModal({
                               onAction={applyPlayerAction}
                               onPreviewFacing={tactical.setPreviewFacing}
                               movePreview={tactical.movePreview}
+                              canFlyMode={tactical.canFlyMode}
+                              flightPreview={tactical.flightPreview}
+                              flightSlot={
+                                projected.activeActor &&
+                                (tactical.flightSummary || tactical.stackedColumnEntries.length > 1) ? (
+                                  <div className="flex flex-col items-center gap-1.5">
+                                    {tactical.stackedColumnEntries.length > 1 && (
+                                      <StackedColumnPicker
+                                        entries={tactical.stackedColumnEntries}
+                                        mode={tactical.effectiveMode}
+                                        phone
+                                        onSelect={tactical.handleToken}
+                                        onClose={tactical.clearStackedColumn}
+                                      />
+                                    )}
+                                    {tactical.flightSummary && (
+                                      <FlightControls
+                                        combat={projected.combat}
+                                        actor={projected.activeActor}
+                                        legal={projected.legalActions}
+                                        mode={tactical.effectiveMode}
+                                        targetElevationFeet={tactical.targetFlightElevationFeet}
+                                        disabled={!ownPlayTurn || presentation.presenting}
+                                        phone
+                                        feedback={tactical.flightFeedback}
+                                        onMode={tactical.setMode}
+                                        onTargetElevationChange={tactical.setTargetFlightElevationFeet}
+                                        onFlyAction={(action) => {
+                                          tactical.setFlightFeedback(null);
+                                          applyPlayerAction(action);
+                                        }}
+                                        onFeedback={tactical.setFlightFeedback}
+                                      />
+                                    )}
+                                  </div>
+                                ) : undefined
+                              }
                               extraContextSlot={dryRunArtifactSlot}
                             />
                           )}

@@ -132,6 +132,45 @@ describe("Vision line of sight & wall separation", () => {
     expect(standingClear).toBe(true);
     expect(proneBlocked).toBe(false);
   });
+
+  test("respects airborne observer 3D elevation over low obstacles and ceiling occlusion", () => {
+    const map: ArenaMap = {
+      width: 10,
+      height: 6,
+      walls: [],
+      ceilingFeet: 60,
+      terrainLayout: {
+        version: 1,
+        revision: "aerial-vis-test",
+        defaultCeilingFeet: 60,
+        surfaces: [
+          { cell: "4,3", elevationFeet: 10, kind: "ledge", support: "walkable" },
+        ],
+        solids: [
+          { cell: "4,3", bottomFeet: 0, topFeet: 10 },
+        ],
+        ceilings: [
+          { cell: "5,3", ceilingFeet: 20 },
+        ],
+        transitions: [],
+      },
+    };
+
+    // No solo em (2,3), bloco sólido de 10 pés em (4,3) bloqueia LoS para (6,3) no solo
+    expect(
+      hasVisionLineOfSight(map, { x: 2, y: 3 }, { x: 6, y: 3 }, { fromElevationFeet: 0, toElevationFeet: 0 }),
+    ).toBe(false);
+
+    // Voando a 15 pés em (2,3), observador enxerga por cima do bloco de 10 pés até (6,3) no solo!
+    expect(
+      hasVisionLineOfSight(map, { x: 2, y: 3 }, { x: 6, y: 3 }, { fromElevationFeet: 15, toElevationFeet: 0 }),
+    ).toBe(true);
+
+    // Voando a 30 pés em (2,3) tentando olhar horizontalmente para (7,3) a 30 pés atravessando arco de teto 20 pés em (5,3) -> BLOQUEADO!
+    expect(
+      hasVisionLineOfSight(map, { x: 2, y: 3 }, { x: 7, y: 3 }, { fromElevationFeet: 30, toElevationFeet: 30 }),
+    ).toBe(false);
+  });
 });
 
 describe("Campfire lighting: Human vs Elf (Low-Light ×2) vs Dwarf (Darkvision 60 ft)", () => {

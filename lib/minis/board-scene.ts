@@ -17,8 +17,14 @@ import {
 } from "@/lib/game/board-anim";
 import { getCatalogItem } from "@/lib/data/srd";
 import { publicAc } from "@/lib/rules/combat/engine";
+import { formatMeters } from "@/lib/rules/combat/log-text";
 import { hasCondition, isOutOfFight } from "@/lib/rules/conditions";
-import type { CombatState, Combatant, Condition, HighlightSquare, Position, Size, Team } from "@/lib/rules/types";
+import {
+  combatantElevationFeet,
+  elevationAt,
+  isCombatantAirborne,
+} from "@/lib/rules/terrain";
+import type { CombatState, Combatant, Condition, HighlightSquare, Position, Position3D, Size, Team } from "@/lib/rules/types";
 import {
   TEAM_COLORS,
   disposeObject,
@@ -27,6 +33,7 @@ import {
   loadKaykitProp,
   ringTexture,
   showsHpNumbers,
+  statusSpriteHeight,
   statusSpriteWidth,
   statusTexture,
   textTexture,
@@ -92,6 +99,7 @@ import { CELL_VISION_CODE, type ViewerVisionProjection } from "@/lib/rules/visio
 import type { EphemeralCueBroadcast, HeroSceneStance } from "@/lib/tabletop/scene";
 import {
   buildTerrainGeometry,
+  elevationToWorldY,
   rampSlopeAt,
   surfaceWorldY,
   terrainDiceObstacles,
@@ -109,7 +117,8 @@ export type { BoardDiceState };
 
 export interface BoardPathPreview {
   path: Position[];
-  tone: "move" | "step";
+  flightPath?: Position3D[];
+  tone: "move" | "step" | "fly";
 }
 
 export interface BoardExplorationMarker {
@@ -218,6 +227,8 @@ interface Mini {
   height: number;
   visualHeight: number;
   elevation: number;
+  airborne: boolean;
+  elevationFeet: number;
   ringKey: string;
   statusKey: string;
   fallen: boolean;
@@ -313,6 +324,7 @@ export class BoardScene {
   private boardGroup = new THREE.Group();
   private highlightGroup = new THREE.Group();
   private previewGroup = new THREE.Group();
+  private flightOverlayGroup = new THREE.Group();
   private holdGroup = new THREE.Group();
   private markerGroup = new THREE.Group();
   private fxGroup = new THREE.Group();
@@ -320,6 +332,7 @@ export class BoardScene {
   private animatedMarkers: THREE.Object3D[] = [];
   private boardDice: BoardDice;
   private cellMeshes: THREE.Mesh[] = [];
+  private flightCellMeshes: THREE.Mesh[] = [];
   private terrainOccluders: THREE.Mesh[] = [];
   private mapKey = "";
   private highlightKey = "";
@@ -351,7 +364,7 @@ export class BoardScene {
     distance: number;
   } | null = null;
   private shake = 0;
-  private moving: { id: string; path: Position[]; index: number; started: number; stepMs: number; tag?: string } | null = null;
+  private moving: { id: string; path: Position[]; flightPath?: Position3D[]; index: number; started: number; stepMs: number; tag?: string } | null = null;
   private fxQueue: AttackFx[] = [];
   private fxRunning = false;
   private primed = false;
@@ -411,6 +424,7 @@ export class BoardScene {
       this.boardGroup,
       this.highlightGroup,
       this.previewGroup,
+      this.flightOverlayGroup,
       this.holdGroup,
       this.markerGroup,
       this.fxGroup,
@@ -469,14 +483,20 @@ export class BoardScene {
       this.buildBoard();
       this.resize();
     }
-    const highlightKey = this.props.highlights.map((p) => `${p.tone}:${p.x},${p.y}`).join("|");
+    const highlightKey = this.props.highlights
+      .map((p) => `${p.tone}:${p.x},${p.y}:${p.elevationFeet ?? ""}`)
+      .join("|");
     if (highlightKey !== this.highlightKey) {
       this.highlightKey = highlightKey;
       this.syncHighlights();
     }
     const preview = this.props.pathPreview;
     const previewKey = preview
-      ? `${mapKey}|${preview.tone}|${preview.path.map((p) => `${p.x},${p.y}`).join(">")}`
+      ? `${mapKey}|${preview.tone}|${
+          preview.flightPath
+            ? preview.flightPath.map((p) => `${p.x},${p.y},${p.elevationFeet}`).join(">")
+            : preview.path.map((p) => `${p.x},${p.y}`).join(">")
+        }`
       : "";
     if (previewKey !== this.previewKey) {
       this.previewKey = previewKey;
@@ -505,7 +525,12 @@ export class BoardScene {
     this.syncMinis(incomingMove?.actorId, !wasPrimed || epochChanged);
     this.syncTransformationTransitionFx(combat, !wasPrimed || epochChanged);
     if (incomingMove) {
-      this.startMove(incomingMove.actorId, incomingMove.path, incomingMove.tag);
+      this.startMove(
+        incomingMove.actorId,
+        incomingMove.path,
+        incomingMove.tag,
+        incomingMove.flightPath,
+      );
     }
     if (previous.hoverId !== props.hoverId) {
       this.syncMinis();
@@ -606,6 +631,7 @@ export class BoardScene {
     disposeObject(this.boardGroup);
     disposeObject(this.highlightGroup);
     disposeObject(this.previewGroup);
+    disposeObject(this.flightOverlayGroup);
     disposeObject(this.holdGroup);
     disposeObject(this.markerGroup);
     this.animatedMarkers = [];
@@ -652,6 +678,7 @@ export class BoardScene {
     }
     obstacles.push(...terrainDiceObstacles(this.props.combat.map));
     for (const combatant of this.props.combat.combatants) {
+      if (isCombatantAirborne(this.props.combat.map, combatant)) continue;
       const world = this.cellToWorld(combatant.position);
       const radius = baseRadius(combatant.size);
       const height = world.y + (isGone(combatant) ? 0.45 : sizeScale(combatant.size));
@@ -676,13 +703,25 @@ export class BoardScene {
     );
   }
 
-  private cellToWorld(pos: Position): THREE.Vector3 {
+  private cellToWorld(pos: Position, elevationFeet?: number): THREE.Vector3 {
     const { width, height } = this.props.combat.map;
     return new THREE.Vector3(
       pos.x + 0.5 - width / 2,
-      surfaceWorldY(this.props.combat.map, pos),
+      elevationFeet !== undefined
+        ? elevationToWorldY(elevationFeet)
+        : surfaceWorldY(this.props.combat.map, pos),
       pos.y + 0.5 - height / 2,
     );
+  }
+
+  private combatantWorldPosition(combatant: Combatant): THREE.Vector3 {
+    if (isCombatantAirborne(this.props.combat.map, combatant)) {
+      return this.cellToWorld(
+        combatant.position,
+        combatantElevationFeet(this.props.combat.map, combatant),
+      );
+    }
+    return this.cellToWorld(combatant.position);
   }
 
   private worldToCell(point: THREE.Vector3): Position {
@@ -874,6 +913,7 @@ export class BoardScene {
   private syncHighlights(): void {
     disposeObject(this.highlightGroup);
     this.highlightGroup.clear();
+    this.flightCellMeshes = [];
     const colors = {
       move: { fill: 0x4f8a3c, edge: 0x9fd67f },
       step: { fill: 0x267a8a, edge: 0x7de4f0 },
@@ -883,10 +923,16 @@ export class BoardScene {
       climb: { fill: 0xd97706, edge: 0xfde68a },
       fly: { fill: 0x0ea5e9, edge: 0x7dd3fc },
     };
+    const skyCellGeo = new THREE.PlaneGeometry(0.96, 0.96);
+    const skyCellMat = new THREE.MeshBasicMaterial({ visible: false });
     for (const spot of this.props.highlights) {
       const tone = colors[spot.tone];
-      const world = this.cellToWorld(spot);
-      const ramp = rampSlopeAt(this.props.combat.map, spot);
+      const groundWorld = this.cellToWorld(spot);
+      const elevated =
+        spot.elevationFeet !== undefined &&
+        elevationToWorldY(spot.elevationFeet) > groundWorld.y + 0.04;
+      const world = elevated ? this.cellToWorld(spot, spot.elevationFeet) : groundWorld;
+      const ramp = elevated ? null : rampSlopeAt(this.props.combat.map, spot);
       const holder = new THREE.Group();
       holder.position.set(world.x, world.y + 0.015, world.z);
       if (ramp) {
@@ -900,7 +946,13 @@ export class BoardScene {
         new THREE.MeshBasicMaterial({
           color: tone.fill,
           transparent: true,
-          opacity: spot.tone === "climb" || spot.tone === "step" ? 0.58 : 0.5,
+          opacity:
+            spot.tone === "climb" || spot.tone === "step"
+              ? 0.58
+              : spot.tone === "fly"
+                ? 0.42
+                : 0.5,
+          side: spot.tone === "fly" ? THREE.DoubleSide : THREE.FrontSide,
           depthWrite: false,
         }),
       );
@@ -913,6 +965,32 @@ export class BoardScene {
       line.rotation.x = -Math.PI / 2;
       line.position.y = 0.002;
       holder.add(line);
+
+      if (elevated) {
+        const hitMesh = new THREE.Mesh(skyCellGeo, skyCellMat);
+        hitMesh.rotation.x = -Math.PI / 2;
+        hitMesh.position.set(world.x, world.y + 0.02, world.z);
+        hitMesh.userData.cell = { x: spot.x, y: spot.y };
+        this.flightCellMeshes.push(hitMesh);
+        this.highlightGroup.add(hitMesh);
+
+        // Haste vertical sutil conectando a camada aérea ao piso para leitura espacial imediata.
+        const dropLen = Math.max(0.1, world.y - groundWorld.y);
+        const tickGeo = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(world.x, groundWorld.y + 0.02, world.z),
+          new THREE.Vector3(world.x, groundWorld.y + 0.02 + dropLen, world.z),
+        ]);
+        const tickLine = new THREE.Line(
+          tickGeo,
+          new THREE.LineBasicMaterial({
+            color: tone.edge,
+            transparent: true,
+            opacity: 0.24,
+            depthWrite: false,
+          }),
+        );
+        this.highlightGroup.add(tickLine);
+      }
 
       // Marcador geométrico extra em Passo de ajuste (anel interno para não depender apenas de cor).
       if (spot.tone === "step") {
@@ -950,34 +1028,47 @@ export class BoardScene {
     disposeObject(this.previewGroup);
     this.previewGroup.clear();
     const preview = this.props.pathPreview;
-    if (!preview || preview.path.length < 2) return;
+    const rawCount = preview?.flightPath ? preview.flightPath.length : (preview?.path.length ?? 0);
+    if (!preview || rawCount < 2) return;
 
     const palette =
-      preview.tone === "step"
-        ? { line: 0x7de4f0, marker: 0xd8f8fc }
-        : { line: 0xb8f28a, marker: 0xe9ffd2 };
+      preview.tone === "fly"
+        ? { line: 0x38bdf8, marker: 0xe0f2fe }
+        : preview.tone === "step"
+          ? { line: 0x7de4f0, marker: 0xd8f8fc }
+          : { line: 0xb8f28a, marker: 0xe9ffd2 };
 
-    const points = preview.path.map((cell) => {
-      const world = this.cellToWorld(cell);
-      world.y += 0.085;
-      return world;
-    });
+    const points = preview.flightPath
+      ? preview.flightPath.map((cell) => {
+          const world = this.cellToWorld(cell, cell.elevationFeet);
+          world.y += 0.085;
+          return world;
+        })
+      : preview.path.map((cell) => {
+          const world = this.cellToWorld(cell);
+          world.y += 0.085;
+          return world;
+        });
 
     const curvePath = new THREE.CurvePath<THREE.Vector3>();
     for (let i = 1; i < points.length; i++) {
-      curvePath.add(new THREE.LineCurve3(points[i - 1]!, points[i]!));
+      if (points[i - 1]!.distanceToSquared(points[i]!) > 1e-6) {
+        curvePath.add(new THREE.LineCurve3(points[i - 1]!, points[i]!));
+      }
     }
-    const tubularSegments = Math.max(8, (points.length - 1) * 8);
-    const tube = new THREE.Mesh(
-      new THREE.TubeGeometry(curvePath, tubularSegments, 0.048, 6, false),
-      new THREE.MeshBasicMaterial({
-        color: palette.line,
-        transparent: true,
-        opacity: 0.92,
-        depthWrite: false,
-      }),
-    );
-    this.previewGroup.add(tube);
+    if (curvePath.curves.length > 0) {
+      const tubularSegments = Math.max(8, (points.length - 1) * 8);
+      const tube = new THREE.Mesh(
+        new THREE.TubeGeometry(curvePath, tubularSegments, 0.048, 6, false),
+        new THREE.MeshBasicMaterial({
+          color: palette.line,
+          transparent: true,
+          opacity: 0.92,
+          depthWrite: false,
+        }),
+      );
+      this.previewGroup.add(tube);
+    }
 
     // Marcadores discretos nos passos intermediários (mostra cada casa percorrida).
     for (let i = 1; i < points.length - 1; i++) {
@@ -987,6 +1078,7 @@ export class BoardScene {
           color: palette.marker,
           transparent: true,
           opacity: 0.9,
+          side: THREE.DoubleSide,
           depthWrite: false,
         }),
       );
@@ -1012,6 +1104,40 @@ export class BoardScene {
     destRing.position.copy(destPoint);
     destRing.position.y += 0.006;
     this.previewGroup.add(destRing);
+
+    // Quando o destino final está no ar, projeta linha vertical e anel no solo abaixo.
+    if (preview.flightPath) {
+      const last3d = preview.flightPath[preview.flightPath.length - 1]!;
+      const groundWorld = this.cellToWorld(last3d);
+      if (destPoint.y > groundWorld.y + 0.16) {
+        const dropGeo = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(destPoint.x, groundWorld.y + 0.02, destPoint.z),
+          new THREE.Vector3(destPoint.x, destPoint.y, destPoint.z),
+        ]);
+        const dropLine = new THREE.Line(
+          dropGeo,
+          new THREE.LineBasicMaterial({
+            color: palette.line,
+            transparent: true,
+            opacity: 0.65,
+            depthWrite: false,
+          }),
+        );
+        const floorRing = new THREE.Mesh(
+          new THREE.RingGeometry(0.18, 0.28, 20),
+          new THREE.MeshBasicMaterial({
+            color: palette.line,
+            transparent: true,
+            opacity: 0.55,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          }),
+        );
+        floorRing.rotation.x = -Math.PI / 2;
+        floorRing.position.set(destPoint.x, groundWorld.y + 0.022, destPoint.z);
+        this.previewGroup.add(dropLine, floorRing);
+      }
+    }
   }
 
   private syncExplorationMarkers(): void {
@@ -1109,10 +1235,13 @@ export class BoardScene {
       }
     }
 
+    // Agrupa ocupantes por (x, y, elevação) para NÃO deslocar lateralmente combatentes
+    // empilhados em camadas verticais distintas (ex.: guerreiro no solo sob dragão a 12 m).
     const cellOccupants = new Map<string, Combatant[]>();
     for (const c of visible) {
       if (isGone(c)) continue;
-      const key = `${c.position.x},${c.position.y}`;
+      const elev = combatantElevationFeet(combat.map, c);
+      const key = `${c.position.x},${c.position.y}:${elev}`;
       const list = cellOccupants.get(key) ?? [];
       list.push(c);
       cellOccupants.set(key, list);
@@ -1131,8 +1260,9 @@ export class BoardScene {
         this.fxRunning ||
         combatant.id === skipId;
       if (!busyWith) {
-        const basePos = this.cellToWorld(combatant.position);
-        const co = cellOccupants.get(`${combatant.position.x},${combatant.position.y}`) ?? [];
+        const basePos = this.combatantWorldPosition(combatant);
+        const elev = combatantElevationFeet(combat.map, combatant);
+        const co = cellOccupants.get(`${combatant.position.x},${combatant.position.y}:${elev}`) ?? [];
         if (co.length > 1) {
           const idx = co.findIndex((item) => item.id === combatant.id);
           const angle = (idx / co.length) * Math.PI * 2 + Math.PI / 4;
@@ -1157,7 +1287,83 @@ export class BoardScene {
     }
     this.syncHoldLinks();
     this.syncMinisVision();
+    this.syncFlightOverlays();
     this.primed = true;
+  }
+
+  /**
+   * Renderiza sombra projetada no solo + haste vertical translúcida sob cada token suspenso no ar.
+   * Limpa automaticamente ao pousar, cair ou ficar oculto sob Névoa de Guerra.
+   */
+  private syncFlightOverlays(): void {
+    disposeObject(this.flightOverlayGroup);
+    this.flightOverlayGroup.clear();
+    const map = this.props.combat.map;
+    const byId = new Map(this.props.combat.combatants.map((c) => [c.id, c]));
+
+    for (const mini of this.minis.values()) {
+      if (!mini.root.visible) continue;
+      const combatant = byId.get(mini.id);
+      if (!combatant || isGone(combatant)) continue;
+
+      const cell = this.worldToCell(mini.root.position);
+      const clampedCell = {
+        x: Math.max(0, Math.min(map.width - 1, cell.x)),
+        y: Math.max(0, Math.min(map.height - 1, cell.y)),
+      };
+      const groundY = surfaceWorldY(map, clampedCell);
+      const altitudeWorld = mini.root.position.y - groundY;
+      if (altitudeWorld <= 0.06) continue;
+
+      const shadowScale = Math.max(0.55, Math.min(1.0, 1 - altitudeWorld * 0.035));
+      const shadowRadius = Math.max(0.32, mini.radius * 0.96 * shadowScale);
+
+      // Sombra projetada no terreno abaixo do token aéreo
+      const shadowDisc = new THREE.Mesh(
+        new THREE.CircleGeometry(shadowRadius, 32),
+        new THREE.MeshBasicMaterial({
+          color: 0x050302,
+          transparent: true,
+          opacity: 0.48,
+          depthWrite: false,
+        }),
+      );
+      shadowDisc.rotation.x = -Math.PI / 2;
+      shadowDisc.position.set(mini.root.position.x, groundY + 0.014, mini.root.position.z);
+      this.flightOverlayGroup.add(shadowDisc);
+
+      // Contorno sutil na projeção XY para leitura inequívoca da célula abaixo do voador
+      const accent = combatant.team === "party" ? 0x38bdf8 : 0xfb923c;
+      const shadowRing = new THREE.Mesh(
+        new THREE.RingGeometry(shadowRadius * 0.92, shadowRadius * 1.04, 32),
+        new THREE.MeshBasicMaterial({
+          color: accent,
+          transparent: true,
+          opacity: 0.52,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+      );
+      shadowRing.rotation.x = -Math.PI / 2;
+      shadowRing.position.set(mini.root.position.x, groundY + 0.017, mini.root.position.z);
+      this.flightOverlayGroup.add(shadowRing);
+
+      // Linha vertical translúcida ligando a base suspensa do token à sua sombra no solo
+      const tetherGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(mini.root.position.x, groundY + 0.02, mini.root.position.z),
+        new THREE.Vector3(mini.root.position.x, mini.root.position.y, mini.root.position.z),
+      ]);
+      const tether = new THREE.Line(
+        tetherGeo,
+        new THREE.LineBasicMaterial({
+          color: accent,
+          transparent: true,
+          opacity: 0.45,
+          depthWrite: false,
+        }),
+      );
+      this.flightOverlayGroup.add(tether);
+    }
   }
 
   private syncHoldLinks(): void {
@@ -1305,6 +1511,8 @@ export class BoardScene {
       height,
       visualHeight,
       elevation,
+      airborne: isCombatantAirborne(this.props.combat.map, combatant),
+      elevationFeet: combatantElevationFeet(this.props.combat.map, combatant),
       ringKey: "",
       statusKey: "",
       fallen: false,
@@ -1566,25 +1774,39 @@ export class BoardScene {
     }
     this.syncRageLook(mini, raging);
 
+    const elevFeet = combatantElevationFeet(this.props.combat.map, combatant);
+    const surfFeet = elevationAt(this.props.combat.map, combatant.position);
+    const relAltFeet = Math.max(0, elevFeet - surfFeet);
+    const isAirborne = !isGone(combatant) && relAltFeet > 0;
+    const airborneChanged = mini.airborne !== isAirborne;
+    mini.airborne = isAirborne;
+    mini.elevationFeet = elevFeet;
+    const altitudeLabel = isAirborne ? `+${formatMeters(relAltFeet)}` : undefined;
+
     const pendingAttack = attackFxPending([...this.fxQueue, ...this.props.fx], combatant.id);
     const showAc = isCurrent || isSelected;
     const showEnemyHp = Boolean(this.props.showEnemyHpNumbers);
     const viewerTeam = this.props.viewerTeam ?? "party";
-    const statusKey = `${combatant.name}|${combatant.hp}|${combatant.maxHp}|${showEnemyHp ? 1 : 0}|${viewerTeam}|${showAc ? publicAc(combatant) : ""}`;
+    const statusKey = `${combatant.name}|${combatant.hp}|${combatant.maxHp}|${showEnemyHp ? 1 : 0}|${viewerTeam}|${showAc ? publicAc(combatant) : ""}|${altitudeLabel ?? ""}`;
     if (statusKey !== mini.statusKey) {
       mini.statusKey = statusKey;
       const material = mini.status.material as THREE.SpriteMaterial;
       material.map?.dispose();
-      material.map = statusTexture(combatant, { showEnemyHpNumbers: showEnemyHp, viewerTeam });
+      material.map = statusTexture(combatant, {
+        showEnemyHpNumbers: showEnemyHp,
+        viewerTeam,
+        altitudeLabel,
+      });
       material.needsUpdate = true;
       const canvas = material.map.image as HTMLCanvasElement;
       mini.status.scale.set(
         statusSpriteWidth(canvas.width),
-        showsHpNumbers(combatant.team, { showEnemyHpNumbers: showEnemyHp, viewerTeam })
-          ? 0.57
-          : 0.28,
+        statusSpriteHeight(canvas.height),
         1,
       );
+    }
+    if (airborneChanged && !mini.fallen && !this.fxRunning && !this.moving) {
+      this.playIdle(mini);
     }
 
     const holdFalls = Boolean(this.props.holdFalls) || pendingAttack;
@@ -1894,6 +2116,7 @@ export class BoardScene {
         }
       }
     }
+    this.syncFlightOverlays();
   }
 
   private reportMoveStep(step: { actorId: string; position: Position } | null): void {
@@ -2031,7 +2254,14 @@ export class BoardScene {
 
   private fitDistance(width: number, height: number): number {
     const pad = 0.42;
-    const head = 1.05;
+    let maxAirborneY = 0;
+    for (const c of this.props.combat.combatants) {
+      if (isGone(c)) continue;
+      if (!isCombatantAirborne(this.props.combat.map, c)) continue;
+      const y = elevationToWorldY(combatantElevationFeet(this.props.combat.map, c)) + sizeScale(c.size);
+      if (y > maxAirborneY) maxAirborneY = y;
+    }
+    const head = Math.max(1.05, Math.min(9.5, maxAirborneY > 1 ? maxAirborneY * 0.72 : 1.05));
     const dir = cameraDir(this.view);
     const corners = [
       new THREE.Vector3(-width / 2 - pad, 0, -height / 2 - pad),
@@ -2043,6 +2273,9 @@ export class BoardScene {
       new THREE.Vector3(-width / 2, head, height / 2),
       new THREE.Vector3(width / 2, head, height / 2),
     ];
+    if (maxAirborneY > 1) {
+      corners.push(new THREE.Vector3(0, Math.min(10.5, maxAirborneY + 0.6), 0));
+    }
     let near = 2;
     let far = 80;
     for (let i = 0; i < 22; i++) {
@@ -2176,12 +2409,31 @@ export class BoardScene {
     this.renderer.render(this.scene, this.camera);
   };
 
+  private findFlyClip(mini: Mini): string | null {
+    const clips = mini.motion?.clips;
+    if (!clips || clips.length === 0) return null;
+    const match = clips.find(
+      (name) =>
+        /(?:fly|hover|glide|soar)/i.test(name) &&
+        !/(?:death|die|hit|attack|breath|bite|claw)/i.test(name),
+    );
+    return match ?? null;
+  }
+
   private playIdle(mini: Mini): void {
+    if (mini.airborne) {
+      const flyClip = this.findFlyClip(mini);
+      if (flyClip && mini.motion?.play(flyClip)) return;
+    }
     const clips = monsterMotionClips(mini.miniId);
     mini.motion?.playFirst(clips.idle);
   }
 
-  private playWalk(mini: Mini): void {
+  private playWalk(mini: Mini, flying = false): void {
+    if (flying || mini.airborne) {
+      const flyClip = this.findFlyClip(mini);
+      if (flyClip && mini.motion?.play(flyClip)) return;
+    }
     const clips = monsterMotionClips(mini.miniId);
     mini.motion?.playFirst(clips.walk, { timeScale: clips.walkTimeScale });
   }
@@ -2201,26 +2453,41 @@ export class BoardScene {
     return mini.motion?.snapFirstToEnd(clips.death) ?? null;
   }
 
-  private startMove(id: string, path: Position[], tag?: string): void {
+  private startMove(id: string, path: Position[], tag?: string, flightPath?: Position3D[]): void {
     const mini = this.minis.get(id);
-    if (!mini || path.length < 2) return;
+    const totalSteps = flightPath ? flightPath.length : path.length;
+    if (!mini || totalSteps < 2) return;
     mini.postureToken += 1;
     mini.voluntaryPosture = "standing";
     mini.legacyRigidLie = false;
     this.applyRestingPose(mini);
+    const waypointWorld = (idx: number): THREE.Vector3 =>
+      flightPath
+        ? this.cellToWorld(flightPath[idx]!, flightPath[idx]!.elevationFeet)
+        : this.cellToWorld(path[idx]!);
     if (this.reducedMotion) {
-      mini.root.position.copy(this.cellToWorld(path[path.length - 1]));
+      mini.root.position.copy(waypointWorld(totalSteps - 1));
       this.lastMoveStepKey = null;
       this.props.onMoveStep?.(null);
       this.syncMinisVision();
+      this.syncFlightOverlays();
       this.syncMovingDynamicLights();
       return;
     }
-    mini.root.position.copy(this.cellToWorld(path[0]));
-    this.moving = { id, path, index: 1, started: performance.now(), stepMs: moveStepMs(tag), tag };
-    this.playWalk(mini);
+    mini.root.position.copy(waypointWorld(0));
+    this.moving = {
+      id,
+      path,
+      ...(flightPath ? { flightPath } : {}),
+      index: 1,
+      started: performance.now(),
+      stepMs: moveStepMs(tag),
+      tag,
+    };
+    this.playWalk(mini, Boolean(flightPath) || tag === "fly");
     this.reportMoveStep({ actorId: id, position: path[0]! });
     this.syncMinisVision();
+    this.syncFlightOverlays();
     this.syncMovingDynamicLights();
     this.reportAnimating();
   }
@@ -2232,27 +2499,38 @@ export class BoardScene {
     if (!mini) {
       this.moving = null;
       this.reportMoveStep(null);
+      this.syncFlightOverlays();
       this.syncMovingDynamicLights();
       this.reportAnimating();
       return;
     }
+    const fp = move.flightPath;
+    const totalLen = fp ? fp.length : move.path.length;
     let elapsed = now - move.started;
-    while (elapsed >= move.stepMs && move.index < move.path.length - 1) {
+    while (elapsed >= move.stepMs && move.index < totalLen - 1) {
       move.index += 1;
       move.started += move.stepMs;
       elapsed -= move.stepMs;
     }
-    const from = this.cellToWorld(move.path[move.index - 1]);
-    const to = this.cellToWorld(move.path[move.index]);
+    const from = fp
+      ? this.cellToWorld(fp[move.index - 1]!, fp[move.index - 1]!.elevationFeet)
+      : this.cellToWorld(move.path[move.index - 1]!);
+    const to = fp
+      ? this.cellToWorld(fp[move.index]!, fp[move.index]!.elevationFeet)
+      : this.cellToWorld(move.path[move.index]!);
     const t = Math.min(1, elapsed / move.stepMs);
     const walking = Boolean(mini.motion);
-    if (walking) this.faceTowards(mini, to);
-    const k = move.tag === "climb" ? easeInOut(t) : walking ? t : easeInOut(t);
+    if (walking && (Math.abs(to.x - from.x) > 1e-3 || Math.abs(to.z - from.z) > 1e-3)) {
+      this.faceTowards(mini, to);
+    }
+    const k = move.tag === "climb" || move.tag === "fly" ? easeInOut(t) : walking ? t : easeInOut(t);
     mini.root.position.lerpVectors(from, to, k);
     if (move.tag === "climb") {
       mini.root.position.y = THREE.MathUtils.lerp(from.y, to.y, k) + Math.sin(t * Math.PI) * 0.22;
     } else if (move.tag === "fall") {
       mini.root.position.y = THREE.MathUtils.lerp(from.y, to.y, t * t);
+    } else if (fp || move.tag === "fly") {
+      mini.root.position.y = THREE.MathUtils.lerp(from.y, to.y, k);
     } else {
       mini.root.position.y = THREE.MathUtils.lerp(from.y, to.y, k) + (walking ? 0 : Math.sin(t * Math.PI) * 0.12);
     }
@@ -2266,9 +2544,10 @@ export class BoardScene {
       this.reportAnimating();
       return;
     }
-    const stepPos = t >= 0.5 ? move.path[move.index]! : move.path[move.index - 1]!;
+    const stepPos = t >= 0.5 ? move.path[Math.min(move.index, move.path.length - 1)]! : move.path[Math.min(move.index - 1, move.path.length - 1)]!;
     this.reportMoveStep({ actorId: move.id, position: stepPos });
     this.syncMinisVision();
+    this.syncFlightOverlays();
     this.syncMovingDynamicLights();
   }
 
@@ -2885,6 +3164,12 @@ export class BoardScene {
   }
 
   private pickCell(): Position | null {
+    if (this.flightCellMeshes.length > 0) {
+      const skyHits = this.raycaster.intersectObjects(this.flightCellMeshes, false);
+      if (skyHits.length > 0 && skyHits[0]!.object.userData.cell) {
+        return skyHits[0]!.object.userData.cell as Position;
+      }
+    }
     const targets =
       this.terrainOccluders.length > 0
         ? [...this.cellMeshes, ...this.terrainOccluders]
@@ -2947,7 +3232,8 @@ export class BoardScene {
     const combatant = this.props.combat.combatants.find((c) => c.id === this.drag!.id);
     if (mini && combatant) {
       mini.root.scale.setScalar(1);
-      mini.root.position.copy(this.cellToWorld(combatant.position));
+      mini.root.position.copy(this.combatantWorldPosition(combatant));
+      this.syncFlightOverlays();
     }
     this.drag = null;
   }

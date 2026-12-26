@@ -18,6 +18,7 @@ import { DiceCustomizerButton } from "@/components/dice/DiceCustomizerContext";
 import type { DiceCustomization } from "@/lib/dice3d/styles";
 import { usePhone } from "@/components/arena/usePhone";
 import { useTacticalControls } from "@/components/arena/useTacticalControls";
+import { FlightControls, StackedColumnPicker } from "@/components/arena/FlightControls";
 import { CharacterSheet } from "@/components/sheet/CharacterSheet";
 import {
   disposeSceneAudio,
@@ -1659,6 +1660,42 @@ function SessionTableLive({
       onAction={sendCombatAction}
       onPreviewFacing={tactical.setPreviewFacing}
       movePreview={tactical.movePreview}
+      canFlyMode={tactical.canFlyMode}
+      flightPreview={tactical.flightPreview}
+      flightSlot={
+        activeActor && (tactical.flightSummary || tactical.stackedColumnEntries.length > 1) ? (
+          <div className="flex flex-col items-center gap-1.5">
+            {tactical.stackedColumnEntries.length > 1 && (
+              <StackedColumnPicker
+                entries={tactical.stackedColumnEntries}
+                mode={tactical.effectiveMode}
+                phone={phone}
+                onSelect={tactical.handleToken}
+                onClose={tactical.clearStackedColumn}
+              />
+            )}
+            {tactical.flightSummary && encounter && (
+              <FlightControls
+                combat={encounter.combat}
+                actor={activeActor}
+                legal={legalActions}
+                mode={tactical.effectiveMode}
+                targetElevationFeet={tactical.targetFlightElevationFeet}
+                disabled={!canActInCombat || presentation.presenting}
+                phone={phone}
+                feedback={tactical.flightFeedback}
+                onMode={tactical.setMode}
+                onTargetElevationChange={tactical.setTargetFlightElevationFeet}
+                onFlyAction={(action) => {
+                  tactical.setFlightFeedback(null);
+                  void sendCombatAction(action);
+                }}
+                onFeedback={tactical.setFlightFeedback}
+              />
+            )}
+          </div>
+        ) : undefined
+      }
       extraContextSlot={actionBarExtraSlot}
     />
   ) : null;

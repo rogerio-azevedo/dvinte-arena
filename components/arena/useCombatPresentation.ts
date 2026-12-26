@@ -16,6 +16,7 @@ import type { DiceCustomization } from "@/lib/dice3d/styles";
 import { pickDiceZone, type AvoidRect, type DiceZoneRect } from "@/lib/dice3d/zone";
 import { shouldHoldFalls } from "@/lib/game/board-anim";
 import {
+  elevationsBeforePlayback,
   logUsesExplicitSeq,
   positionsBeforePlayback,
   unseenEventsForPlayback,
@@ -106,10 +107,15 @@ export function useCombatPresentation({
       ...positionsBeforePlayback(combat.combatants, unseenEvents),
       ...view.positionsShown,
     };
+    const elevations = {
+      ...elevationsBeforePlayback(combat.combatants, unseenEvents),
+      ...view.elevationsShown,
+    };
     const shown = withDisplayedPositions(
       withDisplayedHp(combat, view.hpShown),
       positions,
       view.lastMoveShown,
+      elevations,
     );
     if (previewFacing === null || !previewFacingActorId) return shown;
     return {
@@ -125,6 +131,7 @@ export function useCombatPresentation({
     unseenEvents,
     view.hpShown,
     view.positionsShown,
+    view.elevationsShown,
     view.lastMoveShown,
     previewFacing,
     previewFacingActorId,

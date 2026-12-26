@@ -177,6 +177,8 @@ export interface VisionObserver {
   position: Position;
   size: Size;
   prone?: boolean;
+  /** Elevação absoluta da base do observador em pés (0/superfície quando ausente). */
+  elevationFeet?: number;
   profile: VisionProfile;
 }
 
@@ -461,12 +463,20 @@ export function hasVisionLineOfSight(
     fromSize?: Size;
     fromProne?: boolean;
     toSize?: Size;
+    fromElevationFeet?: number;
+    toElevationFeet?: number;
     opaqueWalls?: ReadonlySet<string>;
   } = {},
 ): boolean {
-  if (from.x === to.x && from.y === to.y) return true;
+  const fromElev = opts.fromElevationFeet;
+  const toElev = opts.toElevationFeet;
+  const uses3D =
+    Boolean(map.terrainLayout) ||
+    (fromElev !== undefined && fromElev > 0) ||
+    (toElev !== undefined && toElev > 0);
+  if (from.x === to.x && from.y === to.y && !uses3D) return true;
   const opaque = opts.opaqueWalls ?? getVisionOpaqueWalls(map);
-  if (map.terrainLayout) {
+  if (uses3D) {
     const visionMap: ArenaMap =
       map.visionWalls || map.transparentWalls?.length
         ? { ...map, walls: Array.from(opaque) }
@@ -479,6 +489,8 @@ export function hasVisionLineOfSight(
       opts.toSize ?? "medium",
       {
         fromProne: opts.fromProne,
+        fromElevationFeet: fromElev,
+        toElevationFeet: toElev,
       },
     ).los;
   }
@@ -523,6 +535,7 @@ export function computeLightField(
   sources: readonly LightSource[],
   opts: {
     actorPositions?: ReadonlyMap<string, Position>;
+    actorElevations?: ReadonlyMap<string, number>;
     actorFacings?: ReadonlyMap<string, number>;
     opaqueWalls?: ReadonlySet<string>;
     maxMultiplier?: number;
@@ -555,6 +568,11 @@ export function computeLightField(
     const minY = Math.max(0, pos.y - maxSquares);
     const maxY = Math.min(map.height - 1, pos.y + maxSquares);
 
+    const sourceElev =
+      source.anchor.kind === "actor"
+        ? opts.actorElevations?.get(source.anchor.actorId)
+        : undefined;
+
     for (let y = minY; y <= maxY; y += 1) {
       for (let x = minX; x <= maxX; x += 1) {
         // Não marca paredes opacas como "iluminadas" no campo de luz para evitar vazamento
@@ -570,6 +588,7 @@ export function computeLightField(
           hasVisionLineOfSight(map, pos, target, {
             fromSize: "medium",
             toSize: "medium",
+            fromElevationFeet: sourceElev,
             opaqueWalls,
           })
         ) {
@@ -639,6 +658,7 @@ export function computeObserverVision(
               hasVisionLineOfSight(map, observer.position, target, {
                 fromSize: observer.size,
                 fromProne: observer.prone,
+                fromElevationFeet: observer.elevationFeet,
                 opaqueWalls,
               })
             ) {
@@ -659,11 +679,12 @@ export function computeObserverVision(
           const target = { x, y };
 
           let lightSampleIdx = idx;
-          if (map.terrainLayout) {
+          if (map.terrainLayout || (observer.elevationFeet !== undefined && observer.elevationFeet > 0)) {
             if (
               !hasVisionLineOfSight(map, observer.position, target, {
                 fromSize: observer.size,
                 fromProne: observer.prone,
+                fromElevationFeet: observer.elevationFeet,
                 opaqueWalls,
               })
             ) {

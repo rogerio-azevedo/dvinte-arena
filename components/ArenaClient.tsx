@@ -7,13 +7,17 @@ import {
   canUseAttackWhileProne,
   currentActor,
   getAttackOverlay,
+  getFlightLayerRoutes,
   getLegalActions,
   getMoveRouteIndex,
   getSpellOverlay,
   isCrossbowAttack,
+  previewFlightTo,
   previewMoveTo,
 } from "@/lib/rules/combat/engine";
+import { formatMeters } from "@/lib/rules/combat/log-text";
 import { hasCondition } from "@/lib/rules/conditions";
+import { combatantElevationFeet, elevationAt } from "@/lib/rules/terrain";
 import { ANIMAL_COMPANION_TRICKS, chooseCompanionAction } from "@/lib/rules/companions";
 import { encounterXp } from "@/lib/data/srd";
 import {
@@ -53,6 +57,12 @@ import { DamageMeter } from "./arena/DamageMeter";
 import { FloatingPanel } from "./arena/FloatingPanel";
 import { DiceResultCard, DiceResultLine } from "./arena/DiceResultCard";
 import { EncounterEndOverlay } from "./arena/EncounterEndOverlay";
+import {
+  FlightControls,
+  StackedColumnPicker,
+  getFlightHudSummary,
+  stackedColumnCombatants,
+} from "./arena/FlightControls";
 import { TradePanel } from "./arena/TradePanel";
 import { GameShell } from "./arena/GameShell";
 import { HeroCard, HeroLine } from "./arena/HeroCard";
@@ -189,6 +199,28 @@ export function ArenaClient({
   const [attackChoice, setAttackChoice] = useState<AttackChoice>("normal");
   const [damageMode, setDamageMode] = useState<"lethal" | "nonlethal">("lethal");
   const [defensiveCast, setDefensiveCast] = useState(false);
+  const [flightLayerState, setFlightLayerState] = useState<{ actorId: string; elevationFeet: number } | null>(null);
+  const [flightFeedback, setFlightFeedback] = useState<string | null>(null);
+  const [stackedColumnPos, setStackedColumnPos] = useState<Position | null>(null);
+
+  const flightSummary = useMemo(
+    () => (ownTurn ? getFlightHudSummary(combat, actor) : null),
+    [ownTurn, combat, actor],
+  );
+  const canFlyMode = Boolean(flightSummary?.canFly);
+  const defaultFlightElevation = flightSummary
+    ? flightSummary.airborne
+      ? flightSummary.currentElevationFeet
+      : Math.min(flightSummary.maxAllowedElevationFeet, flightSummary.surfaceElevationFeet + 5)
+    : 0;
+  const targetFlightElevationFeet =
+    actor && flightLayerState && flightLayerState.actorId === actor.id
+      ? Math.max(0, Math.min(flightSummary?.maxAllowedElevationFeet ?? 120, flightLayerState.elevationFeet))
+      : defaultFlightElevation;
+  const setTargetFlightElevationFeet = (elevationFeet: number) => {
+    if (!actor) return;
+    setFlightLayerState({ actorId: actor.id, elevationFeet });
+  };
   const hasMagic = actorHasMagic(actor);
   const isActorProne = Boolean(actor && hasCondition(actor, "prone"));
   const isActorGrappled = Boolean(actor && hasCondition(actor, "grappled"));
@@ -211,13 +243,17 @@ export function ArenaClient({
       ? moveBlocked && canAttack
         ? "attack"
         : "move"
-      : mode === "step" && !canStep
+      : mode === "fly" && !canFlyMode
         ? moveBlocked && canAttack
           ? "attack"
           : "move"
-        : mode === "move" && moveBlocked && canAttack
-          ? "attack"
-          : mode;
+        : mode === "step" && !canStep
+          ? moveBlocked && canAttack
+            ? "attack"
+            : "move"
+          : mode === "move" && moveBlocked && canAttack
+            ? "attack"
+            : mode;
   const effectiveSpellId =
     spellId && actorReadySpells.some((entry) => entry.id === spellId) ? spellId : null;
   const activeAttackChoice = attackChoiceAvailable(legal, attackChoice) ? attackChoice : "normal";
@@ -491,19 +527,41 @@ export function ArenaClient({
     return () => window.clearTimeout(timer);
   }, [idleReady, idleActorId, idleTurnKey]);
 
+  const flightLayerRoutes = useMemo(() => {
+    if (!ownTurn || !actor || effectiveMode !== "fly" || !canFlyMode) return null;
+    return getFlightLayerRoutes(combat, actor.id, targetFlightElevationFeet);
+  }, [ownTurn, actor, effectiveMode, canFlyMode, combat, targetFlightElevationFeet]);
+
   const highlights = useMemo(() => {
     if (!ownTurn || !actor) return [];
-    const paint = (squares: Position[], tone: SquareTone, into: Map<string, HighlightSquare>, rank: number, ranks: Map<string, number>) => {
+    const paint = (
+      squares: Position[],
+      tone: SquareTone,
+      into: Map<string, HighlightSquare>,
+      rank: number,
+      ranks: Map<string, number>,
+      elevationFeet?: number,
+    ) => {
       for (const pos of squares) {
         const key = `${pos.x},${pos.y}`;
         if ((ranks.get(key) ?? -1) >= rank) continue;
         ranks.set(key, rank);
-        into.set(key, { ...pos, tone });
+        into.set(key, {
+          ...pos,
+          tone,
+          ...(elevationFeet !== undefined ? { elevationFeet } : {}),
+        });
       }
     };
     const into = new Map<string, HighlightSquare>();
     const ranks = new Map<string, number>();
-    if (effectiveMode === "move") {
+    if (effectiveMode === "fly" && flightLayerRoutes) {
+      const destinations = [...flightLayerRoutes.values()].map((v) => {
+        const end = v.path[v.path.length - 1]!;
+        return { x: end.x, y: end.y };
+      });
+      paint(destinations, "fly", into, 1, ranks, targetFlightElevationFeet);
+    } else if (effectiveMode === "move") {
       paint(
         legal
           .filter((a) => a.type === "move")
@@ -544,7 +602,7 @@ export function ArenaClient({
       paint(getSpellOverlay(combat, actor.id, effectiveSpellId), "ranged", into, 1, ranks);
     }
     return [...into.values()];
-  }, [ownTurn, actor, effectiveMode, effectiveSpellId, legal, combat]);
+  }, [ownTurn, actor, effectiveMode, effectiveSpellId, legal, combat, flightLayerRoutes, targetFlightElevationFeet]);
 
   const climbGroups = useMemo(
     () => (ownTurn && actor ? groupClimbActions(combat, legal) : []),
@@ -576,16 +634,59 @@ export function ArenaClient({
     });
   }, [playerTurn, actor, presenting, hoveredSquare, effectiveMode, combat, routeIndex, legal]);
 
+  const flightPreview = useMemo(() => {
+    if (!playerTurn || !actor || presenting || !hoveredSquare) return null;
+    if (effectiveMode !== "fly" || !canFlyMode) return null;
+    return previewFlightTo(combat, actor.id, {
+      x: hoveredSquare.x,
+      y: hoveredSquare.y,
+      elevationFeet: targetFlightElevationFeet,
+    });
+  }, [playerTurn, actor, presenting, hoveredSquare, effectiveMode, canFlyMode, combat, targetFlightElevationFeet]);
+
   const boardPathPreview = useMemo<BoardPathPreview | null>(() => {
+    if (flightPreview && flightPreview.flightPath.length >= 2) {
+      return {
+        path: flightPreview.flightPath.map((p) => ({ x: p.x, y: p.y })),
+        flightPath: flightPreview.flightPath,
+        tone: "fly",
+      };
+    }
     if (!movePreview) return null;
     return {
       path: movePreview.active.path,
       tone: movePreview.mode === "step" ? "step" : "move",
     };
-  }, [movePreview]);
+  }, [movePreview, flightPreview]);
 
   function tryMove(pos: Position): boolean {
     if (!playerTurn || !actor) return false;
+    if (effectiveMode === "fly") {
+      const planned = previewFlightTo(combat, actor.id, {
+        x: pos.x,
+        y: pos.y,
+        elevationFeet: targetFlightElevationFeet,
+      });
+      if (planned) {
+        setFlightFeedback(null);
+        setClimbPromptEdgeId(null);
+        setHoveredSquare(null);
+        setStackedColumnPos(null);
+        onAction({
+          type: "fly",
+          actorId: actor.id,
+          destination: { x: planned.destination.x, y: planned.destination.y },
+          destinationElevationFeet: planned.destination.elevationFeet,
+          flightPath: planned.flightPath,
+          flightIntent: planned.intent,
+        });
+        return true;
+      }
+      setFlightFeedback(
+        `Destino em (${pos.x},${pos.y}) a ${formatMeters(targetFlightElevationFeet)} indisponível (orçamento, teto, obstáculo ou manobrabilidade).`,
+      );
+      return false;
+    }
     if (effectiveMode === "step") {
       const step = legal.find(
         (a) =>
@@ -646,17 +747,13 @@ export function ArenaClient({
       if (!busy) void postCombatMode.onMoveHero(postCombatMode.activeHeroId, pos);
       return;
     }
-    if (effectiveMode !== "move" && effectiveMode !== "step") {
-      const occupant =
-        phone &&
-        displayCombat.combatants.find(
-          (c) =>
-            c.position.x === pos.x &&
-            c.position.y === pos.y &&
-            !hasCondition(c, "dead") &&
-            c.hp > -10 &&
-            !(c.kind === "monster" && c.hp <= 0),
-        );
+    if (effectiveMode !== "move" && effectiveMode !== "step" && effectiveMode !== "fly") {
+      const stacked = stackedColumnCombatants(displayCombat, pos);
+      if (stacked.length > 1) {
+        setStackedColumnPos(pos);
+        return;
+      }
+      const occupant = phone ? stacked[0]?.combatant : undefined;
       if (occupant) handleToken(occupant.id);
       return;
     }
@@ -674,6 +771,11 @@ export function ArenaClient({
       return;
     }
     if (!playerTurn || !actor) return;
+    if (effectiveMode === "fly") {
+      const clicked = displayCombat.combatants.find((c) => c.id === id);
+      if (clicked) tryMove(clicked.position);
+      return;
+    }
     if (effectiveMode === "move" || effectiveMode === "step") {
       const clicked = displayCombat.combatants.find((c) => c.id === id);
       if (
@@ -735,7 +837,20 @@ export function ArenaClient({
       )
       .map((a) => a.targetId),
   );
-  const targets = combat.combatants.filter((c) => targetIds.has(c.id));
+  const targets = combat.combatants
+    .filter((c) => targetIds.has(c.id))
+    .map((c) => {
+      const elev = combatantElevationFeet(combat.map, c);
+      const rel = Math.max(0, elev - elevationAt(combat.map, c.position));
+      return {
+        ...c,
+        altitudeLabel: rel > 0 ? `+${formatMeters(rel)}` : undefined,
+      };
+    });
+  const stackedColumnEntries = useMemo(
+    () => (stackedColumnPos ? stackedColumnCombatants(displayCombat, stackedColumnPos) : []),
+    [displayCombat, stackedColumnPos],
+  );
   const canStandUp = legal.some((a) => a.type === "stand-up");
   const proneHasCrossbow = Boolean(
     actor && isActorProne && actor.attacks.some((a) => a.kind === "ranged" && isCrossbowAttack(a)),
@@ -805,6 +920,10 @@ export function ArenaClient({
               : targets.length > 0
                 ? `${getSpell(effectiveSpellId).name}: toque no alvo`
                 : `${getSpell(effectiveSpellId).name}: ninguém ao alcance`
+          : effectiveMode === "fly"
+            ? phone
+              ? `Voo (${formatMeters(targetFlightElevationFeet)}): toque no quadrado azul ou use ↑/↓`
+              : `Modo Voo (camada ${formatMeters(targetFlightElevationFeet)}): clique em um quadrado azul ou use ↑/↓, Decolar e Pousar.`
           : effectiveMode === "step"
             ? phone
               ? "Passo 1,5 m: toque em um quadrado ciano (sem AoO, encerra deslocamento)"
@@ -883,6 +1002,40 @@ export function ArenaClient({
       </button>
     ) : undefined;
 
+  const flightSlot =
+    ownTurn && actor && (flightSummary || stackedColumnEntries.length > 1) ? (
+      <div className="flex flex-col items-center gap-1.5">
+        {stackedColumnEntries.length > 1 && (
+          <StackedColumnPicker
+            entries={stackedColumnEntries}
+            mode={effectiveMode}
+            phone={phone}
+            onSelect={handleToken}
+            onClose={() => setStackedColumnPos(null)}
+          />
+        )}
+        {flightSummary && (
+          <FlightControls
+            combat={combat}
+            actor={actor}
+            legal={legal}
+            mode={effectiveMode}
+            targetElevationFeet={targetFlightElevationFeet}
+            disabled={!playerTurn || animating || view.playing}
+            phone={phone}
+            feedback={flightFeedback}
+            onMode={setMode}
+            onTargetElevationChange={setTargetFlightElevationFeet}
+            onFlyAction={(action) => {
+              setFlightFeedback(null);
+              void onAction(action);
+            }}
+            onFeedback={setFlightFeedback}
+          />
+        )}
+      </div>
+    ) : undefined;
+
   const actionBar = (
     <ActionBar
       actor={ownTurn ? actor : null}
@@ -901,6 +1054,9 @@ export function ArenaClient({
       damageMode={activeDamageMode}
       defensiveCast={activeDefensiveCast}
       climbLabel={climbButtonLabel}
+      canFlyMode={canFlyMode}
+      flightPreview={flightPreview}
+      flightSlot={flightSlot}
       extraContextSlot={companionAutoSlot}
       onOpenClimb={
         climbGroups.length > 0

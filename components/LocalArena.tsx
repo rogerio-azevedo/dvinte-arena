@@ -19,6 +19,7 @@ import type { EquipmentCommand } from "@/lib/client/equipment";
 import { stepMonsterAction } from "@/lib/ai/tactics";
 import { DIFFICULTIES } from "@/lib/campaign/adaptive";
 import { defaultPilotParty } from "@/lib/campaign/party";
+import { generateCharacter } from "@/lib/game/generate-character";
 import {
   SANDBOX_GLOBAL_NOTICE,
   SANDBOX_TRAINING_BADGE,
@@ -264,7 +265,49 @@ export function LocalArena() {
             .map((ref) => ref.characterId),
         );
         const chosen = roster.filter((c) => selectedAccountIds.has(c.id));
-        party = chosen.length > 0 ? chosen : defaultPilotParty().slice(0, 2);
+        if (chosen.length > 0) {
+          party = chosen;
+        } else if (targetScenarioId === "aerial-dragon") {
+          // Grupo de demonstração pronto para o critério jogável (Dragão a 12 m):
+          // Guerreiro (corpo a corpo bloqueado), Arqueiro (arco longo 3D) e Valandil Mago (Voo + Mísseis + Queda Suave + Dissipar).
+          const fighter = generateCharacter({ level: 6, classId: "fighter", seed: 6101 });
+          const ranger = generateCharacter({ level: 6, classId: "ranger", seed: 6202 });
+          const wizard = generateCharacter({ level: 6, classId: "wizard", seed: 6303 });
+          party = [
+            {
+              ...fighter,
+              id: "aerial-demo-fighter",
+              name: "Aldric",
+              tokenId: "solar-fighter-m",
+              weaponId: "longsword",
+              armorId: "full-plate",
+              shieldId: "heavy-steel-shield",
+            },
+            {
+              ...ranger,
+              id: "aerial-demo-archer",
+              name: "Theren",
+              tokenId: "solar-ranger-m",
+              weaponId: "longbow",
+              armorId: "studded-leather",
+              shieldId: null,
+            },
+            {
+              ...wizard,
+              id: "aerial-demo-wizard",
+              name: "Valandil",
+              tokenId: "solar-wizard-m",
+              weaponId: "quarterstaff",
+              armorId: null,
+              shieldId: null,
+              spells: Array.from(
+                new Set(["fly", "magic-missile", "feather-fall", "dispel-magic", ...wizard.spells]),
+              ),
+            },
+          ];
+        } else {
+          party = defaultPilotParty().slice(0, 2);
+        }
         partyCompanions =
           chosen.length > 0
             ? accountCompanions.filter((c) => selectedAccountIds.has(c.ownerEntityId))

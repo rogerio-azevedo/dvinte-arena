@@ -86,8 +86,12 @@ function equivalentMovedFeetForFlight(
 ): number {
   const moved = actor.movedFeet ?? 0;
   if (moved <= 0) return 0;
-  // Se já voou neste turno, `movedFeet` já está na escala de voo (ou se flySpeed <= landSpeed, mantém o valor).
-  if (actor.flight?.forwardMovedThisTurnFeet && actor.flight.forwardMovedThisTurnFeet > 0) {
+  // Se já está em voo neste turno (inclusive subida/descida puramente vertical),
+  // `movedFeet` já está contabilizado na escala de voo.
+  if (
+    (actor.flight && actor.flight.mode !== "grounded") ||
+    (actor.flight?.forwardMovedThisTurnFeet ?? 0) > 0
+  ) {
     return moved;
   }
   if (landSpeed <= 0 || flySpeed <= landSpeed) return moved;

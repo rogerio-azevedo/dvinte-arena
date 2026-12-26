@@ -6,6 +6,7 @@ import type {
   DieRoll,
   OpposedCheckSummary,
   Position,
+  Position3D,
   RollModifier,
   SaveType,
 } from "@/lib/rules/types";
@@ -65,7 +66,7 @@ export interface TurnSegment {
 }
 
 export type PlaybackStep =
-  | { kind: "move"; actorId: string; path: Position[]; tag?: string }
+  | { kind: "move"; actorId: string; path: Position[]; flightPath?: Position3D[]; tag?: string }
   | { kind: "batch"; batch: DiceBatch };
 
 function nameOf(combatants: Combatant[], id: string | undefined, fallback: string): string {
@@ -641,6 +642,20 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
   return segments.filter((segment) => segment.batches.length > 0 || Boolean(segment.actorId));
 }
 
+const FLIGHT_MOVE_EVENT_TYPES = new Set<CombatEvent["type"]>([
+  "fly-takeoff",
+  "fly",
+  "fly-land",
+  "fly-descent",
+  "fly-stall",
+  "fall",
+]);
+
+function eventFlightPath(event: CombatEvent): Position3D[] | null {
+  if (event.flightPath && event.flightPath.length > 1) return event.flightPath;
+  return null;
+}
+
 export function playbackSteps(events: CombatEvent[], combatants: Combatant[]): PlaybackStep[] {
   const steps: PlaybackStep[] = [];
   let chunk: CombatEvent[] = [];
@@ -652,9 +667,23 @@ export function playbackSteps(events: CombatEvent[], combatants: Combatant[]): P
     chunk = [];
   };
   for (const event of events) {
-    if (event.type === "move" && event.actorId && event.path && event.path.length > 1) {
+    const fp = eventFlightPath(event);
+    if (event.type === "move" && event.actorId && ((event.path && event.path.length > 1) || fp)) {
       flush();
-      steps.push({ kind: "move", actorId: event.actorId, path: event.path, tag: event.tag });
+      const path = event.path && event.path.length > 1 ? event.path : fp!.map((p) => ({ x: p.x, y: p.y }));
+      steps.push({ kind: "move", actorId: event.actorId, path, ...(fp ? { flightPath: fp } : {}), tag: event.tag });
+      continue;
+    }
+    if (FLIGHT_MOVE_EVENT_TYPES.has(event.type) && event.actorId && fp) {
+      if (event.dice && event.dice.length > 0) {
+        chunk.push(event);
+      }
+      flush();
+      const path = fp.map((p) => ({ x: p.x, y: p.y }));
+      const tag =
+        event.tag ??
+        (event.type === "fall" || event.type === "fly-stall" ? "fall" : "fly");
+      steps.push({ kind: "move", actorId: event.actorId, path, flightPath: fp, tag });
       continue;
     }
     if ((event.type === "climb" || event.type === "climb-fail") && event.actorId && event.path && event.path.length > 1) {
@@ -677,17 +706,38 @@ export function positionsBeforePlayback(
   const held: Record<string, Position> = {};
   const seen = new Set<string>();
   for (const event of events) {
-    if (
-      (event.type !== "move" && event.type !== "climb" && event.type !== "climb-fail") ||
-      !event.actorId ||
-      !event.path ||
-      event.path.length < 2
-    ) {
-      continue;
-    }
+    const fp = eventFlightPath(event);
+    const isMoveLike =
+      event.type === "move" ||
+      event.type === "climb" ||
+      event.type === "climb-fail" ||
+      FLIGHT_MOVE_EVENT_TYPES.has(event.type);
+    if (!isMoveLike || !event.actorId) continue;
+    const startPos =
+      fp?.[0]
+        ? { x: fp[0].x, y: fp[0].y }
+        : event.path && event.path.length >= 2
+          ? event.path[0]
+          : null;
+    if (!startPos) continue;
     if (seen.has(event.actorId)) continue;
     seen.add(event.actorId);
-    held[event.actorId] = { ...event.path[0]! };
+    held[event.actorId] = { ...startPos };
+  }
+  return held;
+}
+
+export function elevationsBeforePlayback(
+  _combatants: Combatant[],
+  events: CombatEvent[],
+): Record<string, number> {
+  const held: Record<string, number> = {};
+  const seen = new Set<string>();
+  for (const event of events) {
+    const fp = eventFlightPath(event);
+    if (!fp || !event.actorId || seen.has(event.actorId)) continue;
+    seen.add(event.actorId);
+    held[event.actorId] = fp[0]!.elevationFeet;
   }
   return held;
 }

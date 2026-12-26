@@ -5,13 +5,18 @@ import type { BoardPathPreview } from "@/lib/minis/board-scene";
 import {
   canUseAttackWhileProne,
   getAttackOverlay,
+  getFlightLayerRoutes,
   getMoveRouteIndex,
   getSpellOverlay,
   isCrossbowAttack,
+  previewFlightTo,
   previewMoveTo,
 } from "@/lib/rules/combat/engine";
+import { formatMeters } from "@/lib/rules/combat/log-text";
 import { hasCondition } from "@/lib/rules/conditions";
 import { getSpell } from "@/lib/rules/spells/catalog";
+import { combatantElevationFeet, elevationAt } from "@/lib/rules/terrain";
+import { getFlightHudSummary, stackedColumnCombatants } from "./FlightControls";
 import type {
   CombatAction,
   CombatState,
@@ -72,6 +77,28 @@ export function useTacticalControls({
   const [hoveredSquare, setHoveredSquare] = useState<Position | null>(null);
   const [previewFacing, setPreviewFacing] = useState<number | null>(null);
   const [climbPromptEdgeId, setClimbPromptEdgeId] = useState<string | null>(null);
+  const [flightLayerState, setFlightLayerState] = useState<{ actorId: string; elevationFeet: number } | null>(null);
+  const [flightFeedback, setFlightFeedback] = useState<string | null>(null);
+  const [stackedColumnPos, setStackedColumnPos] = useState<Position | null>(null);
+
+  const flightSummary = useMemo(
+    () => (ownTurn ? getFlightHudSummary(combat, actor) : null),
+    [ownTurn, combat, actor],
+  );
+  const canFlyMode = Boolean(flightSummary?.canFly);
+  const defaultFlightElevation = flightSummary
+    ? flightSummary.airborne
+      ? flightSummary.currentElevationFeet
+      : Math.min(flightSummary.maxAllowedElevationFeet, flightSummary.surfaceElevationFeet + 5)
+    : 0;
+  const targetFlightElevationFeet =
+    actor && flightLayerState && flightLayerState.actorId === actor.id
+      ? Math.max(0, Math.min(flightSummary?.maxAllowedElevationFeet ?? 120, flightLayerState.elevationFeet))
+      : defaultFlightElevation;
+  const setTargetFlightElevationFeet = (elevationFeet: number) => {
+    if (!actor) return;
+    setFlightLayerState({ actorId: actor.id, elevationFeet });
+  };
 
   const hasMagic = actorHasMagic(actor);
   const isActorProne = Boolean(actor && Array.isArray(actor.conditions) && hasCondition(actor, "prone"));
@@ -97,13 +124,17 @@ export function useTacticalControls({
       ? moveBlocked && canAttack
         ? "attack"
         : "move"
-      : mode === "step" && !canStep
+      : mode === "fly" && !canFlyMode
         ? moveBlocked && canAttack
           ? "attack"
           : "move"
-        : mode === "move" && moveBlocked && canAttack
-          ? "attack"
-          : mode;
+        : mode === "step" && !canStep
+          ? moveBlocked && canAttack
+            ? "attack"
+            : "move"
+          : mode === "move" && moveBlocked && canAttack
+            ? "attack"
+            : mode;
 
   const effectiveSpellId =
     spellId && actorReadySpells.some((entry) => entry.id === spellId) ? spellId : null;
@@ -123,6 +154,11 @@ export function useTacticalControls({
     [combat],
   );
 
+  const flightLayerRoutes = useMemo(() => {
+    if (!combat || !ownTurn || !actor || effectiveMode !== "fly" || !canFlyMode) return null;
+    return getFlightLayerRoutes(combat, actor.id, targetFlightElevationFeet);
+  }, [combat, ownTurn, actor, effectiveMode, canFlyMode, targetFlightElevationFeet]);
+
   const highlights = useMemo<HighlightSquare[]>(() => {
     if (!combat || !ownTurn || !actor) return [];
     const paint = (
@@ -131,18 +167,29 @@ export function useTacticalControls({
       into: Map<string, HighlightSquare>,
       rank: number,
       ranks: Map<string, number>,
+      elevationFeet?: number,
     ) => {
       for (const pos of squares) {
         const key = `${pos.x},${pos.y}`;
         if ((ranks.get(key) ?? -1) >= rank) continue;
         ranks.set(key, rank);
-        into.set(key, { ...pos, tone });
+        into.set(key, {
+          ...pos,
+          tone,
+          ...(elevationFeet !== undefined ? { elevationFeet } : {}),
+        });
       }
     };
     const into = new Map<string, HighlightSquare>();
     const ranks = new Map<string, number>();
 
-    if (effectiveMode === "move") {
+    if (effectiveMode === "fly" && flightLayerRoutes) {
+      const destinations = [...flightLayerRoutes.values()].map((v) => {
+        const end = v.path[v.path.length - 1]!;
+        return { x: end.x, y: end.y };
+      });
+      paint(destinations, "fly", into, 1, ranks, targetFlightElevationFeet);
+    } else if (effectiveMode === "move") {
       paint(
         legal
           .filter((a) => a.type === "move")
@@ -183,7 +230,7 @@ export function useTacticalControls({
       paint(getSpellOverlay(combat, actor.id, effectiveSpellId), "ranged", into, 1, ranks);
     }
     return [...into.values()];
-  }, [combat, ownTurn, actor, effectiveMode, effectiveSpellId, legal]);
+  }, [combat, ownTurn, actor, effectiveMode, effectiveSpellId, legal, flightLayerRoutes, targetFlightElevationFeet]);
 
   const climbGroups = useMemo(
     () => (combat && ownTurn && actor ? groupClimbActions(combat, legal) : []),
@@ -215,13 +262,30 @@ export function useTacticalControls({
     });
   }, [combat, canActNow, actor, presenting, hoveredSquare, effectiveMode, routeIndex, legal]);
 
+  const flightPreview = useMemo(() => {
+    if (!combat || !canActNow || !actor || presenting || !hoveredSquare) return null;
+    if (effectiveMode !== "fly" || !canFlyMode) return null;
+    return previewFlightTo(combat, actor.id, {
+      x: hoveredSquare.x,
+      y: hoveredSquare.y,
+      elevationFeet: targetFlightElevationFeet,
+    });
+  }, [combat, canActNow, actor, presenting, hoveredSquare, effectiveMode, canFlyMode, targetFlightElevationFeet]);
+
   const boardPathPreview = useMemo<BoardPathPreview | null>(() => {
+    if (flightPreview && flightPreview.flightPath.length >= 2) {
+      return {
+        path: flightPreview.flightPath.map((p) => ({ x: p.x, y: p.y })),
+        flightPath: flightPreview.flightPath,
+        tone: "fly",
+      };
+    }
     if (!movePreview) return null;
     return {
       path: movePreview.active.path,
       tone: movePreview.mode === "step" ? "step" : "move",
     };
-  }, [movePreview]);
+  }, [movePreview, flightPreview]);
 
   const targets = useMemo(() => {
     if (!combat || !ownTurn) return [];
@@ -247,11 +311,51 @@ export function useTacticalControls({
         )
         .map((a) => a.targetId),
     );
-    return combat.combatants.filter((c) => targetIds.has(c.id));
+    return combat.combatants
+      .filter((c) => targetIds.has(c.id))
+      .map((c) => {
+        const elev = combatantElevationFeet(combat.map, c);
+        const rel = Math.max(0, elev - elevationAt(combat.map, c.position));
+        return {
+          ...c,
+          altitudeLabel: rel > 0 ? `+${formatMeters(rel)}` : undefined,
+        };
+      });
   }, [combat, ownTurn, legal, effectiveMode, activeAttackChoice, effectiveSpellId, activeDefensiveCast]);
+
+  const stackedColumnEntries = useMemo(() => {
+    if (!combat || !stackedColumnPos) return [];
+    return stackedColumnCombatants(combat, stackedColumnPos);
+  }, [combat, stackedColumnPos]);
 
   function tryMove(pos: Position): boolean {
     if (!combat || !canActNow || !actor || presenting) return false;
+    if (effectiveMode === "fly") {
+      const planned = previewFlightTo(combat, actor.id, {
+        x: pos.x,
+        y: pos.y,
+        elevationFeet: targetFlightElevationFeet,
+      });
+      if (planned) {
+        setFlightFeedback(null);
+        setClimbPromptEdgeId(null);
+        setHoveredSquare(null);
+        setStackedColumnPos(null);
+        void onAction({
+          type: "fly",
+          actorId: actor.id,
+          destination: { x: planned.destination.x, y: planned.destination.y },
+          destinationElevationFeet: planned.destination.elevationFeet,
+          flightPath: planned.flightPath,
+          flightIntent: planned.intent,
+        });
+        return true;
+      }
+      setFlightFeedback(
+        `Destino em (${pos.x},${pos.y}) a ${formatMeters(targetFlightElevationFeet)} indisponível (orçamento, teto, obstáculo ou manobrabilidade).`,
+      );
+      return false;
+    }
     if (effectiveMode === "step") {
       const step = legal.find(
         (a) =>
@@ -309,6 +413,11 @@ export function useTacticalControls({
 
   function handleToken(id: string): boolean {
     if (!combat || !canActNow || !actor || presenting) return false;
+    if (effectiveMode === "fly") {
+      const clicked = combat.combatants.find((c) => c.id === id);
+      if (clicked) return tryMove(clicked.position);
+      return false;
+    }
     if (effectiveMode === "move" || effectiveMode === "step") {
       const clicked = combat.combatants.find((c) => c.id === id);
       if (
@@ -378,17 +487,13 @@ export function useTacticalControls({
 
   function handleSquare(pos: Position): boolean {
     if (!combat || !canActNow || !actor || presenting) return false;
-    if (effectiveMode !== "move" && effectiveMode !== "step") {
-      const occupant =
-        phone &&
-        combat.combatants.find(
-          (c) =>
-            c.position.x === pos.x &&
-            c.position.y === pos.y &&
-            !hasCondition(c, "dead") &&
-            c.hp > -10 &&
-            !(c.kind === "monster" && c.hp <= 0),
-        );
+    if (effectiveMode !== "move" && effectiveMode !== "step" && effectiveMode !== "fly") {
+      const stacked = stackedColumnCombatants(combat, pos);
+      if (stacked.length > 1) {
+        setStackedColumnPos(pos);
+        return true;
+      }
+      const occupant = phone ? stacked[0]?.combatant : undefined;
       if (occupant) return handleToken(occupant.id);
       return false;
     }
@@ -488,7 +593,11 @@ export function useTacticalControls({
                             : targets.length > 0
                               ? `${spellTitle}: toque no alvo`
                               : `${spellTitle}: ninguém ao alcance`
-                          : effectiveMode === "step"
+                          : effectiveMode === "fly"
+                            ? phone
+                              ? `Voo (${formatMeters(targetFlightElevationFeet)}): toque no quadrado azul ou use ↑/↓`
+                              : `Modo Voo (camada ${formatMeters(targetFlightElevationFeet)}): clique em um quadrado azul ou use ↑/↓, Decolar e Pousar.`
+                            : effectiveMode === "step"
                             ? phone
                               ? "Passo 1,5 m: toque em um quadrado ciano (sem AoO, encerra deslocamento)"
                               : "Passo de ajuste (1,5 m): clique ou arraste para um quadrado ciano · não provoca AoO e impede outro movimento no turno."
@@ -530,12 +639,21 @@ export function useTacticalControls({
     activeClimbEdgeId,
     climbButtonLabel,
     movePreview,
+    flightPreview,
+    canFlyMode,
+    flightSummary,
+    targetFlightElevationFeet,
+    flightFeedback,
+    stackedColumnEntries,
     boardPathPreview,
     targets,
     turnHint,
     hoveredSquare,
     previewFacing,
     setMode,
+    setTargetFlightElevationFeet,
+    setFlightFeedback,
+    clearStackedColumn: () => setStackedColumnPos(null),
     setAttackChoice,
     setDamageMode,
     setDefensiveCast,

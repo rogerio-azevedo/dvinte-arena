@@ -7,6 +7,7 @@ import {
   moveActionRemainingFeet,
   remainingMoveFeet,
   swapCost,
+  type FlightSquarePreview,
   type MoveSquarePreview,
 } from "@/lib/rules/combat/engine";
 import { MovePreviewHud } from "./MovePreviewHud";
@@ -328,7 +329,7 @@ function StanceStepper({
   );
 }
 
-export type ActionMode = "move" | "step" | "attack" | "cast";
+export type ActionMode = "move" | "step" | "fly" | "attack" | "cast";
 
 export function ActionBar({
   actor,
@@ -357,6 +358,9 @@ export function ActionBar({
   onDamageMode,
   onDefensiveCast,
   movePreview = null,
+  flightPreview = null,
+  canFlyMode = false,
+  flightSlot,
   extraContextSlot,
 }: {
   actor: Combatant | null;
@@ -369,7 +373,7 @@ export function ActionBar({
   disabled: boolean;
   hotkeysEnabled?: boolean;
   phone?: boolean;
-  targets?: { id: string; name: string }[];
+  targets?: { id: string; name: string; altitudeLabel?: string }[];
   /** Desktop only: renders target quick-select pills cleanly above the action bar. */
   accessibleTargets?: boolean;
   /** Mapa opcional id -> nome para rotular alvos de Agarrar/Itens fora dos modos de ataque/magia. */
@@ -388,6 +392,9 @@ export function ActionBar({
   onDamageMode?: (mode: "lethal" | "nonlethal") => void;
   onDefensiveCast?: (value: boolean) => void;
   movePreview?: MoveSquarePreview | null;
+  flightPreview?: FlightSquarePreview | null;
+  canFlyMode?: boolean;
+  flightSlot?: ReactNode;
   /** Botões contextuais opcionais (ex.: poderes de artefato da campanha). */
   extraContextSlot?: ReactNode;
 }) {
@@ -667,6 +674,10 @@ export function ActionBar({
         setDrawerState(null);
         onMode("step");
       }
+      if (key === "v" && canFlyMode) {
+        setDrawerState(null);
+        onMode(mode === "fly" ? "move" : "fly");
+      }
       if (key === "a" && !attackBlockedByProne) {
         setDrawerState(null);
         onMode("attack");
@@ -728,6 +739,7 @@ export function ActionBar({
     activeDrawer,
     attackBlockedByProne,
     canCastLegal,
+    canFlyMode,
     canStepLegal,
     disabled,
     hasMagic,
@@ -735,6 +747,7 @@ export function ActionBar({
     hotkeysEnabled,
     isActorGrappled,
     legal,
+    mode,
     moveBlocked,
     onAction,
     onMode,
@@ -1697,6 +1710,29 @@ export function ActionBar({
     </button>
   );
 
+  const flyModeButton = actor && canFlyMode && (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-pressed={mode === "fly"}
+      title="Modo Voo 3D: escolha a camada de altitude e clique no tabuleiro para voar, decolar ou pousar (V)"
+      className={`inline-flex shrink-0 items-center justify-center rounded-xl border text-sm transition-colors ${
+        phone ? "h-9 px-3 text-xs font-medium" : "h-10 px-3"
+      } ${
+        mode === "fly"
+          ? "border-sky-300/80 bg-sky-700 text-white shadow-md"
+          : "border-sky-400/35 bg-[#102638] text-sky-100 hover:bg-[#163650]"
+      }`}
+      onClick={() => {
+        setDrawer(null);
+        onMode(mode === "fly" ? "move" : "fly");
+      }}
+    >
+      Voar
+      {!phone && <span className="ml-1 text-[10px] opacity-75">V</span>}
+    </button>
+  );
+
   const rotateControl = actor && (
     <div
       role="group"
@@ -2294,10 +2330,13 @@ export function ActionBar({
 
     return (
       <div className="px-2 pb-2">
-        {movePreview && !disabled && (
+        {(movePreview || flightPreview) && !disabled && (
           <div className="mb-1.5 flex justify-center">
-            <MovePreviewHud preview={movePreview} phone />
+            <MovePreviewHud preview={movePreview} flightPreview={flightPreview} phone />
           </div>
+        )}
+        {flightSlot && !disabled && (
+          <div className="mb-1.5 flex justify-center">{flightSlot}</div>
         )}
         <div className="flex min-h-7 items-center justify-between gap-2 px-1 text-xs text-[#b9a48a]">
           {result ?? (
@@ -2331,6 +2370,7 @@ export function ActionBar({
                     onClick={() => onTarget?.(target.id)}
                   >
                     {mode === "cast" ? `Alvo: ${target.name}` : target.name}
+                    {target.altitudeLabel ? ` · ${target.altitudeLabel}` : ""}
                   </button>
                 ))}
               {styleButtons}
@@ -2339,6 +2379,7 @@ export function ActionBar({
 
           {hasUtilityRow && (
             <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
+              {flyModeButton}
               {invocationsButton}
               {hellfireQuickToggle}
               {stepButton}
@@ -2451,9 +2492,10 @@ export function ActionBar({
       ref={containerRef}
       className="pointer-events-none absolute inset-x-0 bottom-4 z-40 flex flex-col items-center gap-2 px-4"
     >
-      {movePreview && !disabled && !desktopPopoverBody && (
-        <MovePreviewHud preview={movePreview} />
+      {(movePreview || flightPreview) && !disabled && !desktopPopoverBody && (
+        <MovePreviewHud preview={movePreview} flightPreview={flightPreview} />
       )}
+      {flightSlot && !disabled && !desktopPopoverBody && flightSlot}
 
       {desktopPopoverBody && desktopPopoverTitle && (
         <section
@@ -2501,6 +2543,7 @@ export function ActionBar({
                   className="rounded-full border border-[#e08a7a]/70 bg-[#5c1f1f]/95 px-3.5 py-1.5 text-xs font-medium text-white shadow-lg hover:bg-[#7a2929]"
                 >
                   {mode === "cast" ? "Alvo" : "Atacar"}: {target.name}
+                  {target.altitudeLabel ? ` · ${target.altitudeLabel}` : ""}
                 </button>
               ))}
             </div>
@@ -2514,6 +2557,7 @@ export function ActionBar({
         }`}
       >
         {modeButtons[0]}
+        {flyModeButton}
         {stepButton}
         {modeButtons.slice(1)}
         {invocationsButton}

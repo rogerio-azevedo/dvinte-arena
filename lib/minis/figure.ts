@@ -448,6 +448,10 @@ export function statusSpriteWidth(canvasWidth: number): number {
   return canvasWidth * (STATUS_PLATE_BASE_SCALE / STATUS_PLATE_MIN_WIDTH);
 }
 
+export function statusSpriteHeight(canvasHeight: number): number {
+  return canvasHeight * (0.28 / 56);
+}
+
 export function statusTexture(
   combatant: {
     name: string;
@@ -455,43 +459,69 @@ export function statusTexture(
     maxHp: number;
     team: Team;
   },
-  options?: { showEnemyHpNumbers?: boolean; viewerTeam?: Team },
+  options?: { showEnemyHpNumbers?: boolean; viewerTeam?: Team; altitudeLabel?: string },
 ): THREE.CanvasTexture {
   const viewerTeam = options?.viewerTeam ?? "party";
   const showBar = showsHpNumbers(combatant.team, {
     showEnemyHpNumbers: options?.showEnemyHpNumbers,
     viewerTeam,
   });
+  const altLabel = options?.altitudeLabel?.trim() || "";
+  const altHeaderH = altLabel ? 42 : 0;
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d")!;
   const label = tokenStatusLabel(combatant.name);
   ctx.font = "bold 34px Arial";
-  canvas.width = statusPlateWidth(ctx.measureText(label).width);
-  canvas.height = showBar ? 112 : 56;
+  const nameWidth = ctx.measureText(label).width;
+  ctx.font = "bold 24px Arial";
+  const altWidth = altLabel ? ctx.measureText(altLabel).width + 32 : 0;
+  canvas.width = statusPlateWidth(Math.max(nameWidth, altWidth));
+  canvas.height = (showBar ? 112 : 56) + altHeaderH;
   const cx = canvas.width / 2;
+
+  if (altLabel) {
+    const pillW = Math.min(canvas.width - 16, Math.max(104, Math.ceil(altWidth)));
+    const pillX = cx - pillW / 2;
+    const pillY = 4;
+    const pillH = 34;
+    ctx.fillStyle = "rgba(12, 74, 110, 0.92)";
+    ctx.strokeStyle = "#7dd3fc";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(pillX, pillY, pillW, pillH, 14);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = "bold 24px Arial";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#e0f2fe";
+    ctx.fillText(altLabel, cx, pillY + pillH / 2 + 1);
+  }
+
   ctx.font = "bold 34px Arial";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.lineWidth = 6;
   ctx.strokeStyle = "rgba(0,0,0,0.9)";
-  ctx.strokeText(label, cx, 26);
+  ctx.strokeText(label, cx, altHeaderH + 26);
   ctx.fillStyle = combatant.team === viewerTeam ? "#cfe8f7" : "#f7d2cb";
-  ctx.fillText(label, cx, 26);
+  ctx.fillText(label, cx, altHeaderH + 26);
   if (showBar) {
     const barW = 200;
     const barX = (canvas.width - barW) / 2;
+    const barY = altHeaderH + 54;
     ctx.fillStyle = "#1f2937";
-    ctx.fillRect(barX, 54, barW, 42);
+    ctx.fillRect(barX, barY, barW, 42);
     const ratio = combatant.maxHp > 0 ? Math.max(0, combatant.hp) / combatant.maxHp : 0;
     ctx.fillStyle = healthColor(combatant.hp, combatant.maxHp);
-    ctx.fillRect(barX + 3, 57, (barW - 6) * Math.min(1, ratio), 36);
+    ctx.fillRect(barX + 3, barY + 3, (barW - 6) * Math.min(1, ratio), 36);
     ctx.font = "bold 26px Arial";
     ctx.lineWidth = 5;
     ctx.strokeStyle = "rgba(0,0,0,0.85)";
     const hp = statusHpLabel(combatant.hp, combatant.maxHp);
-    ctx.strokeText(hp, cx, 75);
+    ctx.strokeText(hp, cx, barY + 21);
     ctx.fillStyle = "#111827";
-    ctx.fillText(hp, cx, 75);
+    ctx.fillText(hp, cx, barY + 21);
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;

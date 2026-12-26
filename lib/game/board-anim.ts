@@ -3,11 +3,24 @@ import type { AttackFx } from "./attack-fx";
 
 function sameMove(a: LastMove, b: LastMove): boolean {
   if (a.actorId !== b.actorId || a.path.length !== b.path.length) return false;
-  return a.path.every((step, index) => step.x === b.path[index].x && step.y === b.path[index].y);
+  const same2d = a.path.every((step, index) => step.x === b.path[index].x && step.y === b.path[index].y);
+  if (!same2d) return false;
+  const fa = a.flightPath;
+  const fb = b.flightPath;
+  if (!fa && !fb) return true;
+  if (!fa || !fb || fa.length !== fb.length) return false;
+  return fa.every(
+    (step, index) =>
+      step.x === fb[index]!.x &&
+      step.y === fb[index]!.y &&
+      step.elevationFeet === fb[index]!.elevationFeet,
+  );
 }
 
 export function shouldAnimateMove(previous: LastMove | undefined, next: LastMove | undefined): boolean {
-  if (!next || next.path.length < 2) return false;
+  if (!next) return false;
+  const hasSteps = next.path.length >= 2 || (next.flightPath?.length ?? 0) >= 2;
+  if (!hasSteps) return false;
   if (!previous) return true;
   return !sameMove(previous, next);
 }

@@ -1,3 +1,4 @@
+import { elevationAt } from "@/lib/rules/terrain";
 import type { CombatState, LastMove, Position, Team } from "@/lib/rules/types";
 
 export function showsHpBar(team: Team, viewerTeam: Team = "party"): boolean {
@@ -21,15 +22,40 @@ export function withDisplayedPositions(
   combat: CombatState,
   positions: Record<string, Position>,
   lastMove: LastMove | undefined,
+  elevations: Record<string, number> = {},
 ): CombatState {
-  if (Object.keys(positions).length === 0 && lastMove === combat.lastMove) return combat;
+  if (
+    Object.keys(positions).length === 0 &&
+    Object.keys(elevations).length === 0 &&
+    lastMove === combat.lastMove
+  ) {
+    return combat;
+  }
   return {
     ...combat,
     lastMove,
-    combatants: combat.combatants.map((combatant) =>
-      positions[combatant.id] === undefined
-        ? combatant
-        : { ...combatant, position: positions[combatant.id]! },
-    ),
+    combatants: combat.combatants.map((combatant) => {
+      const nextPos = positions[combatant.id];
+      const nextElev = elevations[combatant.id];
+      if (nextPos === undefined && nextElev === undefined) return combatant;
+      const pos = nextPos ?? combatant.position;
+      if (nextElev === undefined) return { ...combatant, position: pos };
+      const surf = elevationAt(combat.map, pos);
+      const flight =
+        nextElev <= surf
+          ? undefined
+          : combatant.flight
+            ? { ...combatant.flight, elevationFeet: nextElev }
+            : {
+                schemaVersion: 1 as const,
+                mode: "flying" as const,
+                elevationFeet: nextElev,
+                headingDeg: Math.round((combatant.facing ?? 0) / 45) * 45 % 360,
+                forwardMovedThisTurnFeet: 0,
+                levelFeetSinceDescent: 0,
+                straightFeetSinceTurn: 0,
+              };
+      return { ...combatant, position: pos, flight };
+    }),
   };
 }

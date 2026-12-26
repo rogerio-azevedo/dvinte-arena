@@ -245,9 +245,11 @@ export function resolveAiVisibleEnemyIds(
   if (!vision?.enabled || vision.mode === "off") return null;
 
   const actorPositions = new Map<string, Position>();
+  const actorElevations = new Map<string, number>();
   const actorFacings = new Map<string, number>();
   for (const c of state.combatants) {
     actorPositions.set(c.id, c.position);
+    actorElevations.set(c.id, combatantElevationFeet(state.map, c));
     if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
   }
   const spellLights = collectSpellLightSources(state.combatants);
@@ -262,6 +264,7 @@ export function resolveAiVisibleEnemyIds(
     position: { ...actor.position },
     size: actor.size,
     prone: actor.conditions.includes("prone"),
+    elevationFeet: combatantElevationFeet(state.map, actor),
     profile: resolveVisionProfile({
       raceId: actor.raceId,
       specialQualities: monsterVisionQualities(actor),
@@ -272,6 +275,7 @@ export function resolveAiVisibleEnemyIds(
 
   const lightField = computeLightField(state.map, allSources, {
     actorPositions,
+    actorElevations,
     actorFacings,
     opaqueWalls,
     maxMultiplier: Math.max(2, observer.profile.lowLightMultiplier),

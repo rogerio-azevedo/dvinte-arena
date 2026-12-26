@@ -8,7 +8,13 @@ import { publicAc, publicFlatFootedAc, publicTouchAc } from "@/lib/rules/combat/
 import { formatMeters } from "@/lib/rules/combat/log-text";
 import { holdsByGrappler, holdsOnTarget } from "@/lib/rules/combat/maneuvers";
 import { ANIMAL_COMPANION_TRICKS } from "@/lib/rules/companions";
-import { elevationAt, hasTerrain } from "@/lib/rules/terrain";
+import {
+  combatantElevationFeet,
+  elevationAt,
+  hasTerrain,
+  isCombatantAirborne,
+} from "@/lib/rules/terrain";
+import { getBestFlightCapability, hasAntimagicSuppressionAt } from "@/lib/rules/flight";
 import type { CombatState, Combatant, Hold, Team } from "@/lib/rules/types";
 import { FloatingPanel } from "./FloatingPanel";
 
@@ -64,7 +70,14 @@ export function HeroCard({
   const isPinned = actor.conditions.includes("pinned");
   const nonlethal = actor.nonlethalDamage ?? 0;
   const rangedAc = isProne ? publicAc(actor, combat, "ranged") : null;
-  const elevationFeet = combat && hasTerrain(combat.map) ? elevationAt(combat.map, actor.position) : 0;
+  const surfaceElevationFeet = combat && hasTerrain(combat.map) ? elevationAt(combat.map, actor.position) : 0;
+  const airborne = Boolean(combat && isCombatantAirborne(combat.map, actor));
+  const actorElevationFeet = combat ? combatantElevationFeet(combat.map, actor) : 0;
+  const relativeAltitudeFeet = Math.max(0, actorElevationFeet - surfaceElevationFeet);
+  const flightProfile = combat
+    ? getBestFlightCapability(actor, { inAntimagic: hasAntimagicSuppressionAt(combat, actor) })
+    : null;
+  const elevationFeet = airborne ? 0 : surfaceElevationFeet;
   const noCon = combatantHasNoConScore(actor);
   const conDmg = actor.abilityDamage?.con ?? 0;
   const conDrain = actor.abilityDrain?.con ?? 0;
@@ -152,6 +165,25 @@ export function HeroCard({
             className="mt-1.5 rounded-lg border border-amber-500/60 bg-amber-950/85 px-2 py-1 text-[11px] font-medium text-amber-100"
           >
             ⚠ Cambaleante · apenas 1 ação padrão ou de movimento
+          </p>
+        )}
+        {airborne && (
+          <p
+            role="status"
+            title="Em voo (D&D 3.5): flutuando no ar não concede +1 automático de terreno elevado."
+            className="mt-1.5 rounded-lg border border-sky-400/55 bg-sky-950/90 px-2 py-1 text-[11px] font-medium text-sky-100"
+          >
+            ✦ Em voo · +{formatMeters(relativeAltitudeFeet)} do solo
+            {relativeAltitudeFeet !== actorElevationFeet ? ` (alt. ${formatMeters(actorElevationFeet)})` : ""}
+            {flightProfile ? ` · ${flightProfile.rules.labelPt}` : ""}
+          </p>
+        )}
+        {!airborne && flightProfile && (
+          <p
+            role="status"
+            className="mt-1.5 rounded-lg border border-sky-500/35 bg-sky-950/55 px-2 py-1 text-[11px] font-medium text-sky-200"
+          >
+            ✦ Voo disponível · {formatMeters(flightProfile.effectiveSpeedFeet)} ({flightProfile.rules.labelPt})
           </p>
         )}
         {elevationFeet > 0 && (

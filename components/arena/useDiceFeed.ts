@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AttackFx } from "@/lib/game/attack-fx";
 import {
   batchNeedsDamagePause,
+  elevationsBeforePlayback,
   initialSeenLog,
   logUsesExplicitSeq,
   playbackSteps,
@@ -32,6 +33,7 @@ export interface DiceFeedView {
   fx: AttackFx[];
   hpShown: Record<string, number>;
   positionsShown: Record<string, Position>;
+  elevationsShown: Record<string, number>;
   lastMoveShown: LastMove | undefined;
   logSeen: number;
   seqSeen: number;
@@ -49,6 +51,7 @@ const EMPTY: DiceFeedView = {
   fx: [],
   hpShown: {},
   positionsShown: {},
+  elevationsShown: {},
   lastMoveShown: undefined,
   logSeen: 0,
   seqSeen: -1,
@@ -70,6 +73,7 @@ function openingView(combat: CombatState, skipInitialPlayback: boolean): DiceFee
     ...EMPTY,
     playing: true,
     positionsShown: positionsBeforePlayback(combat.combatants, fresh),
+    elevationsShown: elevationsBeforePlayback(combat.combatants, fresh),
     logSeen: seen,
     seqSeen,
   };
@@ -122,6 +126,9 @@ export function useDiceFeed(
   const queue = useRef<PlaybackStep[]>([]);
   const positionsShownRef = useRef<Record<string, Position>>(
     openingView(combat, skipInitialPlayback).positionsShown,
+  );
+  const elevationsShownRef = useRef<Record<string, number>>(
+    openingView(combat, skipInitialPlayback).elevationsShown,
   );
   const playing = useRef(false);
   const generation = useRef(0);
@@ -185,6 +192,7 @@ export function useDiceFeed(
     lastHp.current = {};
     hpShownRef.current = {};
     positionsShownRef.current = {};
+    elevationsShownRef.current = {};
     setView({ ...EMPTY, logSeen: seen, seqSeen: seq });
   };
 
@@ -391,13 +399,25 @@ export function useDiceFeed(
           ...positionsShownRef.current,
           [step.actorId]: destination,
         };
+        if (step.flightPath && step.flightPath.length > 0) {
+          elevationsShownRef.current = {
+            ...elevationsShownRef.current,
+            [step.actorId]: step.flightPath[step.flightPath.length - 1]!.elevationFeet,
+          };
+        }
         setView((current) => ({
           ...current,
           playing: true,
           positionsShown: positionsShownRef.current,
-          lastMoveShown: { actorId: step.actorId, path: step.path, tag: step.tag },
+          elevationsShown: elevationsShownRef.current,
+          lastMoveShown: {
+            actorId: step.actorId,
+            path: step.path,
+            ...(step.flightPath ? { flightPath: step.flightPath } : {}),
+            tag: step.tag,
+          },
         }));
-        await wait(moveAnimationMs(step.path, step.tag));
+        await wait(moveAnimationMs(step.flightPath ?? step.path, step.tag));
         if (token !== generation.current) return;
         continue;
       }
@@ -409,6 +429,7 @@ export function useDiceFeed(
     playing.current = false;
     settledAt.current = Date.now();
     positionsShownRef.current = {};
+    elevationsShownRef.current = {};
     setView((current) => {
       const hpShown = current.fx.length === 0 ? {} : hpShownRef.current;
       hpShownRef.current = hpShown;
@@ -418,6 +439,7 @@ export function useDiceFeed(
         fading: false,
         hpShown,
         positionsShown: {},
+        elevationsShown: {},
         lastMoveShown: undefined,
       };
     });
@@ -510,11 +532,19 @@ export function useDiceFeed(
     )) {
       if (heldPositions[id] === undefined) heldPositions[id] = position;
     }
+    const heldElevations = { ...elevationsShownRef.current };
+    for (const [id, elev] of Object.entries(
+      elevationsBeforePlayback(combat.combatants, fresh),
+    )) {
+      if (heldElevations[id] === undefined) heldElevations[id] = elev;
+    }
     positionsShownRef.current = heldPositions;
+    elevationsShownRef.current = heldElevations;
     setView((current) => ({
       ...current,
       playing: true,
       positionsShown: heldPositions,
+      elevationsShown: heldElevations,
       logSeen: combat.log.length,
       seqSeen: seenSeq.current,
     }));

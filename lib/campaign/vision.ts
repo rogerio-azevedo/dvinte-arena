@@ -2,7 +2,7 @@ import { getMonster } from "@/lib/data/srd";
 import { applyAction, currentActor, type ApplyActionOptions } from "@/lib/rules/combat/engine";
 import { hasCondition, isOutOfFight } from "@/lib/rules/conditions";
 import { keyOf } from "@/lib/rules/grid";
-import { footprintCells } from "@/lib/rules/terrain";
+import { combatantElevationFeet, footprintCells } from "@/lib/rules/terrain";
 import type {
   ArenaMap,
   CharacterBuild,
@@ -100,6 +100,7 @@ export function buildPartyCombatVisionObservers(combat: CombatState): VisionObse
       position: { ...c.position },
       size: c.size,
       prone: c.conditions.includes("prone"),
+      elevationFeet: combatantElevationFeet(combat.map, c),
       profile: resolveVisionProfile({
         raceId: c.raceId,
         conditions: c.conditions,
@@ -110,15 +111,18 @@ export function buildPartyCombatVisionObservers(combat: CombatState): VisionObse
 
 function collectActorMaps(combat: CombatState): {
   actorPositions: Map<string, Position>;
+  actorElevations: Map<string, number>;
   actorFacings: Map<string, number>;
 } {
   const actorPositions = new Map<string, Position>();
+  const actorElevations = new Map<string, number>();
   const actorFacings = new Map<string, number>();
   for (const c of combat.combatants) {
     actorPositions.set(c.id, c.position);
+    actorElevations.set(c.id, combatantElevationFeet(combat.map, c));
     if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
   }
-  return { actorPositions, actorFacings };
+  return { actorPositions, actorElevations, actorFacings };
 }
 
 export function syncCampaignCombatVision(
@@ -129,7 +133,7 @@ export function syncCampaignCombatVision(
   if (!vision.enabled || vision.mode === "off") return vision;
 
   const observers = buildPartyCombatVisionObservers(combat);
-  const { actorPositions, actorFacings } = collectActorMaps(combat);
+  const { actorPositions, actorElevations, actorFacings } = collectActorMaps(combat);
   const spellLights = collectSpellLightSources(combat.combatants);
   const allSources = spellLights.length
     ? [...vision.lightSources, ...spellLights]
@@ -141,6 +145,7 @@ export function syncCampaignCombatVision(
   );
   const lightField = computeLightField(combat.map, allSources, {
     actorPositions,
+    actorElevations,
     actorFacings,
     opaqueWalls,
     maxMultiplier: Math.max(2, maxMult),
