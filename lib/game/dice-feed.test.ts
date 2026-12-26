@@ -374,6 +374,18 @@ describe("attack effects", () => {
     expect(batches[1]?.fx).toMatchObject({ gesture: false, damage: 3, targetId: "gob" });
   });
 
+  test("Cura Mórfica separa o teste de Concentração dos PV recuperados", () => {
+    const event: CombatEvent = {
+      type: "heal", tag: "morphic-heal", actorId: "pc", targetId: "pc",
+      dice: [{sides: 20, value: 16}], bonus: 12, total: 28, hpHealed: 4, message: "",
+    };
+    const batch = segmentByTurn([event], combatants).flatMap((segment) => segment.batches)[0];
+    expect(batch?.stages[0]?.total).toBe(28);
+    expect(batch?.fx?.healed).toBe(4);
+    const old = segmentByTurn([{ ...event, hpHealed: undefined }], combatants).flatMap((segment) => segment.batches)[0];
+    expect(old?.fx?.healed).toBeUndefined();
+  });
+
   test("healing, protection and sleep gesture once without a projectile", () => {
     const events: CombatEvent[] = [
       { type: "cast", actorId: "pc", message: "" },

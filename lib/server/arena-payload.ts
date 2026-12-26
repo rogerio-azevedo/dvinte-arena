@@ -42,9 +42,10 @@ function projectPvpCombatForViewer(
       const hidesActor = !entry.targetId && entry.actorId && enemyIds.has(entry.actorId);
       if (!hidesTarget && !hidesActor) return entry;
       const cleaned = entry.message.replace(HP_ANNOTATION, "");
-      if (cleaned === entry.message && entry.nonlethalTotal === undefined) return entry;
+      if (cleaned === entry.message && entry.nonlethalTotal === undefined && entry.hpHealed === undefined) return entry;
       const nextEntry = { ...entry, message: cleaned };
       delete nextEntry.nonlethalTotal;
+      delete nextEntry.hpHealed;
       return nextEntry;
     }),
   };

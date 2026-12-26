@@ -266,6 +266,7 @@ export function projectCombatForPlayer(
           visibleCombatants.some((c) => c.id === cloned.targetId && c.team !== "party");
         if (targetIsEnemy) {
           delete cloned.nonlethalTotal;
+          delete cloned.hpHealed;
         }
       }
       return cloned;

@@ -50,6 +50,7 @@ describe("arenaPayload", () => {
         log: [
           { type: "damage", actorId: "p-red", targetId: "p-blue", message: "Legolas sofre 5 de dano (PV 11)." },
           { type: "damage", actorId: "p-blue", targetId: "p-red", message: "RadBuguer sofre 4 de dano (PV 19)." },
+          { type: "heal", actorId: "p-red", targetId: "p-red", message: "Cura", total: 12, hpHealed: 4 },
         ],
       },
     } as unknown as ArenaRecord;
@@ -60,6 +61,8 @@ describe("arenaPayload", () => {
     expect(blueView.combat.combatants.find((c) => c.id === "p-red")?.maxHp).toBe(1);
     expect(blueView.combat.log[0]?.message).toContain("(PV 11)");
     expect(blueView.combat.log[1]?.message).toBe("RadBuguer sofre 4 de dano.");
+    expect(blueView.combat.log[2]?.hpHealed).toBeUndefined();
+    expect(blueView.combat.log[2]?.total).toBe(12);
 
     const redView = arenaPayload(pvpRecord, "u-red");
     expect(redView.combat.combatants.find((c) => c.id === "p-red")?.hp).toBe(19);
@@ -67,6 +70,7 @@ describe("arenaPayload", () => {
     expect(redView.combat.combatants.find((c) => c.id === "p-blue")?.maxHp).toBe(1);
     expect(redView.combat.log[0]?.message).toBe("Legolas sofre 5 de dano.");
     expect(redView.combat.log[1]?.message).toContain("(PV 19)");
+    expect(redView.combat.log[2]?.hpHealed).toBe(4);
   });
 });
 

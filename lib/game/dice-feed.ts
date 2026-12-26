@@ -628,7 +628,9 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
         outcome: "hit",
         killed: false,
         support: true,
-        healed: event.total,
+        // Na Cura Mórfica, o total é Concentração; logs antigos não
+        // têm a quantidade de PV recuperada, então não a confundimos com o d20.
+        healed: event.hpHealed ?? (event.tag === "morphic-heal" ? undefined : event.total ?? sumDice(event.dice) + (event.bonus ?? 0)),
         attackKind: "touch",
       };
       flushBatch();

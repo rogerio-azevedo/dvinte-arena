@@ -952,6 +952,8 @@ export interface CombatEvent {
   modifiers?: RollModifier[];
   cover?: number;
   dealt?: number;
+  /** PV realmente recuperados (distintos do total da rolagem e da cura de contusão). */
+  hpHealed?: number;
   /** Indica dano não letal (contusão) acumulado na reserva separada sem reduzir PV. */
   nonlethal?: boolean;
   /** Total acumulado de dano não letal do alvo após o evento. */

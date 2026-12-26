@@ -4597,6 +4597,7 @@ function resolveSpellEffect(
       healDice = diceFromRolls(parsed.sides, rolled.rolls);
       amount = rolled.total + Math.min(effect.maxCasterBonus, cl);
     }
+    const beforeHp = target.hp;
     const beforeNl = target.nonlethalDamage ?? 0;
     heal(target, amount);
     const nlHealed = Math.max(0, beforeNl - (target.nonlethalDamage ?? 0));
@@ -4616,6 +4617,7 @@ function resolveSpellEffect(
       dice: healDice,
       bonus: amount - sumDice(healDice),
       total: amount,
+      hpHealed: target.hp - beforeHp,
       message: healText({
         name: target.name,
         amount,
@@ -8809,6 +8811,7 @@ function applyActionImpl(
         bonus,
         dc,
         total,
+        hpHealed: gained,
         message: `${actor.name} usa Cura Mórfica (Concentração ${total} vs CD ${dc}) e recupera ${gained} PV${nlHealed > 0 ? ` e ${nlHealed} contusão` : ""} (${listedHp(actor)}).`,
       });
     } else {
@@ -9091,6 +9094,7 @@ function applyActionImpl(
       const amount = Math.min(actor.layOnHands, need);
       if (amount > 0) {
         actor.layOnHands -= amount;
+        const beforeHp = target.hp;
         const beforeNl = target.nonlethalDamage ?? 0;
         heal(target, amount);
         const nlHealed = Math.max(0, beforeNl - (target.nonlethalDamage ?? 0));
@@ -9101,6 +9105,7 @@ function applyActionImpl(
           dice: [{ sides: 1, value: 1 }],
           bonus: amount - 1,
           total: amount,
+          hpHealed: target.hp - beforeHp,
           message: healText({
             name: target.name,
             amount,
@@ -9127,6 +9132,7 @@ function applyActionImpl(
       throw new Error("Plenitude Divina só pode curar ferimentos próprios.");
     }
     actor.divineWholenessRemaining = pool - amount;
+    const beforeHp = actor.hp;
     const beforeNl = actor.nonlethalDamage ?? 0;
     heal(actor, amount);
     const nlHealed = Math.max(0, beforeNl - (actor.nonlethalDamage ?? 0));
@@ -9137,6 +9143,7 @@ function applyActionImpl(
       dice: [{ sides: 1, value: 1 }],
       bonus: amount - 1,
       total: amount,
+      hpHealed: actor.hp - beforeHp,
       message: `${actor.name} usa Plenitude Divina e recupera ${amount} PV (${listedHp(actor)} · restante: ${actor.divineWholenessRemaining} PV/dia)${nlHealed > 0 ? ` e ${nlHealed} não letal` : ""}.`,
     });
     spendStandardAction(actor);

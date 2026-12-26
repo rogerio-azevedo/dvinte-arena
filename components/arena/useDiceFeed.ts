@@ -555,6 +555,12 @@ export function useDiceFeed(
       if (fx?.damage !== undefined && !fx.nonlethal && hpShown[fx.targetId] !== undefined) {
         hpShown[fx.targetId] = hpShown[fx.targetId]! - fx.damage;
       }
+      // A cura é revelada quando o FX termina, assim como o dano. Não esperar
+      // que a fila inteira (inclusive ataques de oportunidade) termine.
+      if (fx?.healed !== undefined && hpShown[fx.targetId] !== undefined) {
+        const maxHp = combat?.combatants.find((unit) => unit.id === fx.targetId)?.maxHp;
+        hpShown[fx.targetId] = Math.min(maxHp ?? Infinity, hpShown[fx.targetId]! + fx.healed);
+      }
       if (!playing.current && nextFx.length === 0) hpShown = {};
       hpShownRef.current = hpShown;
       return { ...current, fx: nextFx, hpShown };

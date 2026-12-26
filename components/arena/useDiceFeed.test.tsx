@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import type { CombatEvent, CombatState, Combatant } from "@/lib/rules/types";
 import { useDiceFeed } from "./useDiceFeed";
+import { withDisplayedHp } from "@/lib/game/hp-display";
 
 function unit(id: string, team: Combatant["team"]): Combatant {
   return makeCombatant({
@@ -45,6 +46,57 @@ describe("useDiceFeed", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  test("cura sobe o PV no FX, sem esperar a próxima ação ou fim do turno", async () => {
+    // Simula a Arena: ataque de oportunidade, cura própria e outra rolagem na fila.
+    const event = (type: string, actorId: string, targetId: string, total: number, sides: number): CombatEvent => ({
+      type, actorId, targetId, total, dice: [{ sides, value: total }], message: "",
+    });
+    const initial = { ...combatWith([turn]), combatants: [{ ...combatants[0]!, hp: 8 }, combatants[1]!] };
+    const fresh = {
+      ...initial,
+      combatants: [{ ...combatants[0]!, hp: 7 }, combatants[1]!],
+      log: [...initial.log,
+        event("hit", "orc", "pc", 19, 20),
+        event("damage", "orc", "pc", 3, 6),
+        { type: "cast", actorId: "pc", message: "" },
+        event("heal", "pc", "pc", 7, 8),
+        event("hit", "orc", "pc", 19, 20),
+        event("damage", "orc", "pc", 3, 6),
+      ],
+    };
+    const { result, rerender } = renderHook(({ combat }) => useDiceFeed(combat, true, false, true), {
+      initialProps: { combat: initial },
+    });
+    const displayed = () => withDisplayedHp(fresh, result.current.view.hpShown).combatants[0]!.hp;
+    rerender({ combat: fresh });
+    await pass(350);
+    expect(displayed()).toBe(8);
+    await act(async () => result.current.notifySettled());
+    await pass(400);
+    expect(displayed()).toBe(8);
+    await act(async () => result.current.notifySettled());
+    expect(result.current.view.fx[0]?.damage).toBe(3);
+    act(() => result.current.consumeFx());
+    expect(displayed()).toBe(5);
+    await pass(1850);
+    expect(result.current.view.batch?.stages.some((stage) => stage.kind === "heal")).toBe(true);
+    expect(displayed()).toBe(5);
+    expect(result.current.view.fx).toHaveLength(0);
+    await act(async () => result.current.notifySettled());
+    expect(result.current.view.fx[0]?.healed).toBe(7);
+    expect(displayed()).toBe(5);
+    act(() => result.current.consumeFx());
+    expect(displayed()).toBe(10); // limite maxHp, não os 7 PV do snapshot após o ataque seguinte
+    expect(result.current.view.playing).toBe(true);
+    expect(fresh.round).toBe(initial.round);
+    await pass(1850);
+    await act(async () => result.current.notifySettled());
+    await pass(400);
+    await act(async () => result.current.notifySettled());
+    act(() => result.current.consumeFx());
+    expect(displayed()).toBe(7);
   });
 
   test("os dados ficam na mesa durante a vez e somem quando ela passa", async () => {
