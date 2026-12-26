@@ -550,15 +550,28 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
       continue;
     }
 
-    if (event.type === "fall" && event.dice && event.dice.length > 0) {
+    if ((event.type === "fall" || event.type === "fall-impact") && event.dice && event.dice.length > 0) {
       if (!open) startBatch(event);
       open!.stages.push({
         kind: "damage",
         dice: event.dice,
         bonus: 0,
         total: event.total ?? sumDice(event.dice),
-        label: "Dano de queda",
+        label: event.type === "fall-impact" ? "Impacto de queda (opcional)" : "Dano de queda",
+        ...(event.dealt !== undefined && event.dealt !== event.total
+          ? { dealt: event.dealt, ...(event.type === "fall-impact" ? { drLabel: "Reflexos/defesas" } : {}) }
+          : {}),
       });
+      if (event.type === "fall-impact" && event.targetId && (event.dealt ?? 0) > 0) {
+        const victim = combatants.find(c => c.id === event.targetId);
+        // Landing already has its own 3D movement. Only play the victim
+        // reaction / damage number and release held HP at this impact.
+        open!.fx = {
+          actorId: event.actorId, targetId: event.targetId, outcome: "hit",
+          damage: event.dealt, gesture: false,
+          killed: Boolean(victim?.conditions.includes("dead")),
+        };
+      }
       flushBatch();
       continue;
     }

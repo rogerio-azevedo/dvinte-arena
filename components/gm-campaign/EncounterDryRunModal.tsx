@@ -547,6 +547,7 @@ export function EncounterDryRunModal({
             {state.mode === "play" && !phone && (
               <ActionBar
                 actor={ownPlayTurn ? projected.activeActor : null}
+                fallImpactMap={projected.combat.fallImpactEnabled === true ? projected.combat.map : undefined}
                 mode={tactical.effectiveMode}
                 spellId={tactical.effectiveSpellId}
                 legal={projected.legalActions}
@@ -898,6 +899,7 @@ export function EncounterDryRunModal({
                           {phone && (
                             <ActionBar
                               actor={ownPlayTurn ? projected.activeActor : null}
+                fallImpactMap={projected.combat.fallImpactEnabled === true ? projected.combat.map : undefined}
                               mode={tactical.effectiveMode}
                               spellId={tactical.effectiveSpellId}
                               legal={projected.legalActions}

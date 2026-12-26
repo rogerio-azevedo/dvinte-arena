@@ -1723,6 +1723,7 @@ function SessionTableLive({
   const combatActionBar = encounter ? (
     <ActionBar
       actor={ownCombatTurn ? activeActor : null}
+      fallImpactMap={encounter.combat.fallImpactEnabled === true ? encounter.combat.map : undefined}
       mode={tactical.effectiveMode}
       spellId={tactical.effectiveSpellId}
       spellEntryId={tactical.effectiveSpellEntryId}

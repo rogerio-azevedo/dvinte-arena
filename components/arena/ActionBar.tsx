@@ -12,7 +12,8 @@ import {
 } from "@/lib/rules/combat/engine";
 import { MovePreviewHud } from "./MovePreviewHud";
 import type { FlightStallWarning } from "./FlightControls";
-import { computeFlightFallDamageDice } from "@/lib/rules/flight";
+import { computeFlightFallDamageDice, combatantRelativeAltitudeFeet, hasFeatherFallActive } from "@/lib/rules/flight";
+import { fallImpactDice } from "@/lib/rules/combat/fall-impact";
 import { formatMeters } from "@/lib/rules/combat/log-text";
 import { getCatalogItem } from "@/lib/data/srd";
 import { canPayAbilityDamageCost, combatantHasNoConScore, effectiveAbilityScoreDetailed } from "@/lib/rules/ability-damage";
@@ -36,7 +37,7 @@ import {
 import { ANIMAL_COMPANION_TRICKS } from "@/lib/rules/companions";
 import { ANYSPELL_RULE_SPECS, ARCANE_LIST_LABEL_PT, isAnyspellSpellId } from "@/lib/rules/anyspell";
 import { abilityModifier } from "@/lib/rules/character";
-import type { AnyspellPreparationMeta, AttackSequenceSummary, CombatAction, Combatant, Size } from "@/lib/rules/types";
+import type { AnyspellPreparationMeta, AttackSequenceSummary, ArenaMap, CombatAction, Combatant, Size } from "@/lib/rules/types";
 import { BottomSheet } from "./BottomSheet";
 
 function formatSignedBonus(value: number): string {
@@ -418,6 +419,7 @@ export function ActionBar({
   flightPreview = null,
   canFlyMode = false,
   flightSlot,
+  fallImpactMap,
   flightStallWarning = null,
   extraContextSlot,
 }: {
@@ -457,6 +459,8 @@ export function ActionBar({
   flightPreview?: FlightSquarePreview | null;
   canFlyMode?: boolean;
   flightSlot?: ReactNode;
+  /** Map only when the optional fall impact rule is enabled authoritative-side. */
+  fallImpactMap?: ArenaMap;
   flightStallWarning?: FlightStallWarning | null;
   /** Botões contextuais opcionais (ex.: poderes de artefato da campanha). */
   extraContextSlot?: ReactNode;
@@ -2160,6 +2164,9 @@ export function ActionBar({
               !isCurrent &&
               !disabled &&
               (transformableFormIds.has(form.id) || transformActions.length > 0);
+            const impactAltitude = fallImpactMap && !form.flySpeed && !hasFeatherFallActive(actor)
+              ? combatantRelativeAltitudeFeet(fallImpactMap, actor) : 0;
+            const impactDice = fallImpactDice(impactAltitude, form.size);
             const atkSummary = form.attacks
               .map((a) => `${a.name} (${a.damage})`)
               .slice(0, 3)
@@ -2195,6 +2202,11 @@ export function ActionBar({
                     {SIZE_LABEL_PT[form.size] ?? form.size} · {form.hd} DV
                   </span>
                 </div>
+                {impactDice > 0 && (
+                  <span className="text-[11px] text-amber-200">
+                    Se perder voo: queda de {formatMeters(impactAltitude)} · {computeFlightFallDamageDice(impactAltitude)}d6 próprio · até {impactDice}d6 impacto no solo (aliados incluídos, Reflexos).
+                  </span>
+                )}
                 <div className="flex items-center justify-between gap-2 text-[11px] text-[#b9a48a]">
                   <span className="truncate">{atkSummary || "Ataques naturais"}</span>
                   {form.visualAssetStatus === "fallback" && (

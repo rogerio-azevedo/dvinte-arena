@@ -312,6 +312,7 @@ export function projectCombatForPlayer(
       log: safeLog,
       status: combat.status,
       actionLog: [],
+      ...(combat.fallImpactEnabled === true ? { fallImpactEnabled: true as const } : {}),
       ...(safePendingAoo ? { pendingAoo: safePendingAoo } : {}),
       ...(safePendingHellfireShield ? { pendingHellfireShield: safePendingHellfireShield } : {}),
       ...(combat.lastMove && visibleIds.has(combat.lastMove.actorId)
