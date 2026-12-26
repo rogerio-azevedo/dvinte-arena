@@ -15,7 +15,7 @@ import {
 import { MovePreviewHud } from "./MovePreviewHud";
 import type { FlightStallWarning } from "./FlightControls";
 import { computeFlightFallDamageDice, combatantRelativeAltitudeFeet, hasFeatherFallActive } from "@/lib/rules/flight";
-import { fallImpactDice } from "@/lib/rules/combat/fall-impact";
+import { previewWildShapeImpact, type FallImpactFootprint } from "@/lib/rules/combat/fall-impact";
 import { formatMeters } from "@/lib/rules/combat/log-text";
 import { getCatalogItem } from "@/lib/data/srd";
 import { canPayAbilityDamageCost, combatantHasNoConScore, effectiveAbilityScoreDetailed } from "@/lib/rules/ability-damage";
@@ -422,6 +422,7 @@ export function ActionBar({
   canFlyMode = false,
   flightSlot,
   fallImpactMap,
+  onFallImpactPreview,
   flightStallWarning = null,
   extraContextSlot,
 }: {
@@ -463,6 +464,8 @@ export function ActionBar({
   flightSlot?: ReactNode;
   /** Map only when the optional fall impact rule is enabled authoritative-side. */
   fallImpactMap?: ArenaMap;
+  /** Preview geometry only; never a combat command or predicted victim list. */
+  onFallImpactPreview?: (preview: FallImpactFootprint | null) => void;
   flightStallWarning?: FlightStallWarning | null;
   /** Botões contextuais opcionais (ex.: poderes de artefato da campanha). */
   extraContextSlot?: ReactNode;
@@ -472,6 +475,7 @@ export function ActionBar({
   const [drawerState, setDrawerState] = useState<{ actorId: string | undefined; kind: DrawerKind } | null>(null);
   const [stallConfirmKey, setStallConfirmKey] = useState<string | null>(null);
   const [transformSearch, setTransformSearch] = useState("");
+  const [impactChoice, setImpactChoice] = useState<{ actorId: string; formId: string } | null>(null);
   const [hellfireArmed, setHellfireArmed] = useState(false);
   const [selectedEssenceId, setSelectedEssenceId] = useState<string | null>(null);
   const [useSpearShape, setUseSpearShape] = useState(false);
@@ -484,6 +488,7 @@ export function ActionBar({
       : null;
 
   const setDrawer = (kind: DrawerKind | null) => {
+    setImpactChoice(null);
     setDrawerState(kind ? { actorId, kind } : null);
   };
   const toggleDrawer = (kind: DrawerKind) => {
@@ -604,6 +609,23 @@ export function ActionBar({
       ? listEligibleTransformationForms(actor, "wild-shape", { search: transformSearch })
       : [];
   const transformableFormIds = new Set(wildShapeActions.map((a) => a.formId).filter(Boolean));
+  const previewForm = activeDrawer === "transform" && !disabled && actor && impactChoice?.actorId === actor.id
+    ? transformForms.find((form) => form.id === impactChoice.formId && form.id !== activeForm?.formId
+      && (transformableFormIds.has(form.id) || wildShapeActions.length > 0))
+    : undefined;
+  const previewSize = previewForm?.size;
+  const previewFlySpeed = previewForm?.flySpeed;
+  const impactPreview = actor && fallImpactMap && previewSize
+    ? previewWildShapeImpact(fallImpactMap, actor, { size: previewSize, flySpeed: previewFlySpeed })
+    : null;
+  // Stable terrain-only signature, so selecting/viewing the preview cannot
+  // cause a render loop even if the host delivers a new projected actor.
+  const impactPreviewKey = impactPreview ? JSON.stringify(impactPreview) : null;
+  useEffect(() => {
+    if (!onFallImpactPreview) return;
+    onFallImpactPreview(impactPreviewKey ? JSON.parse(impactPreviewKey) as FallImpactFootprint : null);
+    return () => onFallImpactPreview(null);
+  }, [impactPreviewKey, onFallImpactPreview]);
   const polymorphFormsByLevel = new Map<number, ReturnType<typeof listEligibleTransformationForms>>();
   const polymorphOptions = actor ? polymorphActions.flatMap((action) => {
     const entry = actor.preparedEntries?.find((entry) => entry.entryId === action.preparedEntryId);
@@ -2231,7 +2253,7 @@ export function ActionBar({
 
       {(actor.druidLevel ?? 0) >= 5 && (
         <input type="search" aria-label="Buscar forma selvagem" placeholder="Buscar forma selvagem…"
-          value={transformSearch} onChange={(event) => setTransformSearch(event.target.value)}
+          value={transformSearch} onChange={(event) => { setImpactChoice(null); setTransformSearch(event.target.value); }}
           className="w-full rounded-lg border border-[#d4a054]/25 bg-[#231912] px-3 py-2 text-sm text-[#f3e6d0]" />
       )}
       {transformForms.length > 0 ? (
@@ -2244,56 +2266,70 @@ export function ActionBar({
               (transformableFormIds.has(form.id) || wildShapeActions.length > 0);
             const impactAltitude = fallImpactMap && !form.flySpeed && !hasFeatherFallActive(actor)
               ? combatantRelativeAltitudeFeet(fallImpactMap, actor) : 0;
-            const impactDice = fallImpactDice(impactAltitude, form.size);
+            const impactFootprint = fallImpactMap && canUseNow
+              ? previewWildShapeImpact(fallImpactMap, actor, form)
+              : null;
+            const impactDice = impactFootprint?.impactDice ?? 0;
             const atkSummary = form.attacks
               .map((a) => `${a.name} (${a.damage})`)
               .slice(0, 3)
               .join(", ");
             return (
-              <button
-                key={form.id}
-                type="button"
-                disabled={!canUseNow}
-                className={`flex w-full flex-col gap-0.5 rounded-xl border px-3 text-left transition-colors ${
-                  phone ? "min-h-12 py-2" : "py-2"
-                } ${
-                  isCurrent
-                    ? "border-emerald-500/50 bg-emerald-950/40 text-emerald-100"
-                    : "border-[#d4a054]/20 bg-[#231912] text-[#f3e6d0] hover:border-[#d4a054]/55 hover:bg-[#332419] disabled:opacity-45"
-                }`}
-                onClick={() => {
-                  onAction({
-                    type: "transform",
-                    actorId: actor.id,
-                    formId: form.id,
-                    transformationSource: "wild-shape",
-                  });
-                  setDrawer(null);
-                }}
-              >
-                <div className="flex items-center justify-between gap-2 text-sm">
-                  <span className="truncate font-medium">
-                    {form.name}
-                    {isCurrent ? " (ativa)" : ""}
-                  </span>
-                  <span className="shrink-0 text-[11px] text-[#d4a054]">
-                    {SIZE_LABEL_PT[form.size] ?? form.size} · {form.hd} DV
-                  </span>
-                </div>
-                {impactDice > 0 && (
-                  <span className="text-[11px] text-amber-200">
-                    Se perder voo: queda de {formatMeters(impactAltitude)} · {computeFlightFallDamageDice(impactAltitude)}d6 próprio · até {impactDice}d6 impacto no solo (aliados incluídos, Reflexos).
-                  </span>
-                )}
-                <div className="flex items-center justify-between gap-2 text-[11px] text-[#b9a48a]">
-                  <span className="truncate">{atkSummary || "Ataques naturais"}</span>
-                  {form.visualAssetStatus === "fallback" && (
-                    <span className="shrink-0 rounded bg-amber-900/45 px-1.5 py-0.5 text-[10px] text-amber-200">
-                      Provisório
+              <div key={form.id} className="space-y-1">
+                <button
+                  type="button"
+                  disabled={!canUseNow}
+                  className={`flex w-full flex-col gap-0.5 rounded-xl border px-3 text-left transition-colors ${
+                    phone ? "min-h-12 py-2" : "py-2"
+                  } ${
+                    isCurrent
+                      ? "border-emerald-500/50 bg-emerald-950/40 text-emerald-100"
+                      : "border-[#d4a054]/20 bg-[#231912] text-[#f3e6d0] hover:border-[#d4a054]/55 hover:bg-[#332419] disabled:opacity-45"
+                  }`}
+                  onClick={() => {
+                    onAction({
+                      type: "transform",
+                      actorId: actor.id,
+                      formId: form.id,
+                      transformationSource: "wild-shape",
+                    });
+                    setDrawer(null);
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2 text-sm">
+                    <span className="truncate font-medium">
+                      {form.name}
+                      {isCurrent ? " (ativa)" : ""}
+                    </span>
+                    <span className="shrink-0 text-[11px] text-[#d4a054]">
+                      {SIZE_LABEL_PT[form.size] ?? form.size} · {form.hd} DV
+                    </span>
+                  </div>
+                  {impactAltitude >= 10 && (
+                    <span className="text-[11px] text-amber-200">
+                      Se perder voo: queda de {formatMeters(impactAltitude)} · {computeFlightFallDamageDice(impactAltitude)}d6 próprio{impactDice > 0
+                        ? ` · até ${impactDice}d6 impacto no solo (aliados incluídos, Reflexos).`
+                        : " · sem zona de impacto válida na projeção."}
                     </span>
                   )}
-                </div>
-              </button>
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-[#b9a48a]">
+                    <span className="truncate">{atkSummary || "Ataques naturais"}</span>
+                    {form.visualAssetStatus === "fallback" && (
+                      <span className="shrink-0 rounded bg-amber-900/45 px-1.5 py-0.5 text-[10px] text-amber-200">
+                        Provisório
+                      </span>
+                    )}
+                  </div>
+                </button>
+                {impactFootprint && onFallImpactPreview && (
+                  <button type="button"
+                    className={`w-full rounded-lg border border-amber-500/35 bg-[#231912] px-2 text-left text-[11px] font-medium text-amber-200 hover:bg-amber-950/55 ${phone ? "min-h-11" : "py-1.5"}`}
+                    onClick={() => setImpactChoice({ actorId: actor.id, formId: form.id })}
+                    aria-label={`Ver zona de impacto: ${form.name}`}>
+                    Ver zona de impacto no mapa
+                  </button>
+                )}
+              </div>
             );
           })}
         </div>
@@ -2304,6 +2340,20 @@ export function ActionBar({
           </p>
         )
       )}
+    </div>
+  );
+
+  const compactImpactContent = actor && previewForm && impactPreview && (
+    <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-950/30 p-2.5 text-xs text-amber-100">
+      <p className="font-semibold">Zona de impacto · {previewForm.name}</p>
+      <p>Projeção condicional de {impactPreview.cells.length} quadrados no mapa: se perder voo, até {impactPreview.impactDice}d6 de impacto. Inclui aliados. Não prevê alvos; a resolução depende do motor.</p>
+      <div className="grid grid-cols-2 gap-1.5">
+        <button type="button" className="min-h-11 rounded-lg border border-amber-400/40 px-2 py-1" onClick={() => setImpactChoice(null)}>Voltar às formas</button>
+        <button type="button" className="min-h-11 rounded-lg bg-amber-700 px-2 py-1 font-semibold hover:bg-amber-600" onClick={() => {
+          onAction({ type: "transform", actorId: actor.id, formId: previewForm.id, transformationSource: "wild-shape" });
+          setDrawer(null);
+        }}>Transformar</button>
+      </div>
     </div>
   );
 
@@ -2908,8 +2958,8 @@ export function ActionBar({
           </BottomSheet>
         )}
         {activeDrawer === "transform" && hasTransformDrawer && (
-          <BottomSheet title="Transformação" onClose={() => setDrawer(null)}>
-            {transformContent}
+          <BottomSheet title="Transformação" compact={Boolean(compactImpactContent)} onClose={() => setDrawer(null)}>
+            {compactImpactContent || transformContent}
           </BottomSheet>
         )}
       </div>
@@ -2943,7 +2993,7 @@ export function ActionBar({
             : activeDrawer === "items" && items.length > 0
               ? itemList
               : activeDrawer === "transform" && hasTransformDrawer
-                ? transformContent
+                ? (compactImpactContent || transformContent)
                 : null;
 
   const showDesktopTargets =

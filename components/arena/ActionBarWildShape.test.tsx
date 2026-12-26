@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { combatantFromBuild } from "@/lib/game/build-character";
 import { applyAction, getLegalActions, startCombat } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
@@ -99,13 +99,26 @@ describe("Forma Selvagem na barra da arena", () => {
     actor.position = { x: 5, y: 5 };
     actor.flight = { schemaVersion: 1, mode: "flying", elevationFeet: 20, headingDeg: 0, forwardMovedThisTurnFeet: 0, levelFeetSinceDescent: 0, straightFeetSinceTurn: 0, sourceKind: "natural", sourceId: "form" };
     actor.usedStandard = false; actor.usedFullRound = false; actor.usedMove = false; actor.movedFeet = 0;
+    const onFallImpactPreview = vi.fn();
+    const beforePreview = structuredClone(state);
     render(<ActionBar actor={actor} mode="attack" spellId={null} legal={getLegalActions(state)} hint="" result={null} disabled={false}
-      phone={phone} fallImpactMap={state.map} onMode={() => {}} onSpell={() => {}} onAction={action => { state = applyAction(state, action); }} />);
+      phone={phone} fallImpactMap={state.map} onFallImpactPreview={onFallImpactPreview} onMode={() => {}} onSpell={() => {}} onAction={action => { state = applyAction(state, action); }} />);
     fireEvent.click(screen.getByRole("button", { name: "Forma: Morcego atroz" }));
     const orca = listEligibleTransformationForms(actor, "wild-shape").find(f => f.id === "orca")!;
     fireEvent.change(screen.getByRole("searchbox", { name: "Buscar forma selvagem" }), { target: { value: "orca" } });
     expect(screen.getByText(/2d6 próprio.*4d6 impacto.*aliados incluídos, Reflexos/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: `Ver zona de impacto: ${orca.name}` }));
+    expect(onFallImpactPreview).toHaveBeenLastCalledWith(expect.objectContaining({ heightFeet: 20, impactDice: 4 }));
+    const projected = onFallImpactPreview.mock.lastCall?.[0];
+    expect(projected.cells).toHaveLength(9);
+    expect(projected).not.toHaveProperty("targets");
+    expect(state).toEqual(beforePreview);
+    expect(screen.getByText(/Não prevê alvos/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Voltar às formas" }));
+    expect(onFallImpactPreview).toHaveBeenLastCalledWith(null);
+    // The ordinary transformation flow still requires only its original click.
     fireEvent.click(screen.getByText(orca.name));
+    expect(onFallImpactPreview).toHaveBeenLastCalledWith(null);
     expect(state.combatants.find(c => c.id === "druid")?.activeTransformation?.formId).toBe("orca");
     expect(state.log.filter(e => e.type === "fall-impact").map(e => e.targetId)).toEqual(["Gunther", "enemy"]);
     expect(state.log.filter(e => e.type === "save" && e.message.includes("impacto"))).toHaveLength(2);

@@ -50,3 +50,12 @@ Worktree e branch próprias a partir de `origin/main` atual. Guardar checkpoints
 
 
 **Publicação do checkpoint:** 26/12/2026, 09h27 Cuiabá, commit `77333ed` Vercel Production Ready. Suite integrada 2.442 testes verdes; somente o escopo implementado neste documento foi publicado, pendências seguem abertas.
+
+
+### Checkpoint 26/12 — zona de impacto prévia (Arena Local, regra opcional)
+
+- A ação original de Forma Selvagem continua direta. Para formas sem voo durante uma queda possível, um controle separado "Ver zona de impacto no mapa" abre painel compacto, inclusive no celular; não consome dado, turno ou transformação.
+- O helper terrain-only `fallImpactFootprint` é compartilhado com a resolução de impacto existente. Indica a interseção vertical possível antes da acomodação real, sem alvos, IDs ou estimar resistência; não desenha através de parede/volume sólido/teto, terreno irregular, fora do mapa ou quando a queda é inferior a 10 pés ou protegida por Queda Suave. O motor é a única autoridade da perda de voo, acomodação e dano.
+- O tabuleiro 3D mostra quadrados âmbar com cruzes, em camada visual separada dos destinos clicáveis, sem novos campos de combate/save. A prévia fecha ao retornar às formas/transformar/fechar, não muda o modo de ação, e desaparece quando não houver turno/política habilitada.
+- QA visual em Chrome headless com WebGL e fixture sintética ArenaClient client-only, sem DB/autenticação: desktop 1440×900 e móvel 390×844, 1 canvas, sem overflow; nove quadrados de Orca elegível (Druida 20, 6 m) visíveis, prévia sem mutação de combate e transformação confirmada por botão. O caso real Druida 8/Metamorfo 5 continua sujeito a tamanho/DV; nenhuma regra relaxada. Capturas temporárias de QA preservadas fora do Git. A fixture e config temporárias foram removidas. Não é homologação multiusuário autenticada.
+- Pendências: estender prévia específica à Mesa GM/ensaio e outras perdas de voo/Metamorfose/reversão, poeira/onda sincronizada dos impactos, sessão multiusuário e demais critérios. Sandbox/Lobby/História continuam sem ativação automática; salto, escalada longa e superfícies sobrepostas têm plano próprio.

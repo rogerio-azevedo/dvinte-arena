@@ -42,6 +42,7 @@ import type { EffectiveSheetContextKind } from "@/lib/rules/effective-sheet";
 import { getSpell } from "@/lib/rules/spells/catalog";
 import type { ArenaBoardHandle } from "./ArenaBoard3D";
 import type { BoardExplorationMarker, BoardPathPreview } from "@/lib/minis/board-scene";
+import type { FallImpactFootprint } from "@/lib/rules/combat/fall-impact";
 import type { EphemeralCueBroadcast } from "@/lib/tabletop/scene";
 import type { BoardScenePreset } from "@/lib/minis/caravan-scenery";
 import {
@@ -301,6 +302,7 @@ export function ArenaClient({
   const [hoverId, setHoverId] = useState<string | undefined>();
   const [hoveredSquare, setHoveredSquare] = useState<Position | null>(null);
   const [previewFacing, setPreviewFacing] = useState<number | null>(null);
+  const [fallImpactPreview, setFallImpactPreview] = useState<FallImpactFootprint | null>(null);
   const [climbPromptEdgeId, setClimbPromptEdgeId] = useState<string | null>(null);
   const [sheetId, setSheetId] = useState<string | null>(null);
   const [sheetInitialTab, setSheetInitialTab] = useState<SheetTab>("bag");
@@ -1173,6 +1175,7 @@ export function ArenaClient({
     <ActionBar
       actor={ownTurn ? actor : null}
       fallImpactMap={combat.fallImpactEnabled === true ? combat.map : undefined}
+      onFallImpactPreview={setFallImpactPreview}
       mode={effectiveMode}
       spellId={effectiveSpellId}
       spellEntryId={effectiveSpellEntryId}
@@ -1293,6 +1296,7 @@ export function ArenaClient({
               currentId={postCombatMode ? postCombatMode.activeHeroId : actor?.id}
               highlights={postCombatMode ? [] : highlights}
               pathPreview={postCombatMode ? null : boardPathPreview}
+              fallImpactPreview={!postCombatMode && combat.fallImpactEnabled === true && playerTurn && !presenting ? fallImpactPreview : null}
               canDragCurrent={
                 postCombatMode
                   ? !busy && !animating

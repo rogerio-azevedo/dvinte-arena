@@ -6,18 +6,21 @@ export function BottomSheet({
   title,
   onClose,
   children,
+  compact = false,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  /** Keeps the board visible when inspecting a visual preview. */
+  compact?: boolean;
 }) {
   return (
-    <div className="panel-fade fixed inset-0 z-[60] flex flex-col justify-end bg-black/55" onClick={onClose}>
+    <div className={`panel-fade fixed inset-0 z-[60] flex flex-col justify-end ${compact ? "bg-black/15" : "bg-black/55"}`} onClick={onClose}>
       <section
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="flex max-h-[75dvh] min-h-[36dvh] flex-col rounded-t-2xl border-t border-[#d4a054]/30 bg-[#1a120e] shadow-2xl"
+        className={`flex flex-col rounded-t-2xl border-t border-[#d4a054]/30 bg-[#1a120e] shadow-2xl ${compact ? "max-h-[42dvh]" : "max-h-[75dvh] min-h-[36dvh]"}`}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex shrink-0 items-center justify-between border-b border-[#d4a054]/15 py-1 pl-4 pr-2">

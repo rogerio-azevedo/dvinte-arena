@@ -122,6 +122,8 @@ import type { BoardObstacle } from "@/lib/dice3d/throw";
 
 export type { BoardDiceState };
 
+import type { FallImpactFootprint } from "@/lib/rules/combat/fall-impact";
+
 export interface BoardPathPreview {
   path: Position[];
   flightPath?: Position3D[];
@@ -167,6 +169,8 @@ export interface BoardSceneProps {
   currentId?: string;
   highlights: HighlightSquare[];
   pathPreview?: BoardPathPreview | null;
+  /** Terrain-only visual guide, intentionally excluded from hit testing and combat state. */
+  fallImpactPreview?: FallImpactFootprint | null;
   canDragCurrent: boolean;
   fx: AttackFx[];
   dice?: BoardDiceState;
@@ -333,6 +337,7 @@ export class BoardScene {
   private zoneGroup = new THREE.Group();
   private highlightGroup = new THREE.Group();
   private previewGroup = new THREE.Group();
+  private fallImpactPreviewGroup = new THREE.Group();
   private flightOverlayGroup = new THREE.Group();
   private holdGroup = new THREE.Group();
   private markerGroup = new THREE.Group();
@@ -347,6 +352,7 @@ export class BoardScene {
   private zoneKey = "";
   private highlightKey = "";
   private previewKey = "";
+  private fallImpactPreviewKey = "";
   private hoveredCellKey: string | null = null;
   private holdKey = "";
   private tweens: Tween[] = [];
@@ -436,6 +442,7 @@ export class BoardScene {
       this.zoneGroup,
       this.highlightGroup,
       this.previewGroup,
+      this.fallImpactPreviewGroup,
       this.flightOverlayGroup,
       this.holdGroup,
       this.markerGroup,
@@ -520,6 +527,14 @@ export class BoardScene {
     if (previewKey !== this.previewKey) {
       this.previewKey = previewKey;
       this.syncPathPreview();
+    }
+    const fallPreview = props.fallImpactPreview;
+    const fallPreviewKey = fallPreview
+      ? `${mapKey}|${fallPreview.ground}|${fallPreview.cells.map(p => `${p.x},${p.y}`).join(";")}`
+      : "";
+    if (fallPreviewKey !== this.fallImpactPreviewKey) {
+      this.fallImpactPreviewKey = fallPreviewKey;
+      this.syncFallImpactPreview();
     }
     const markerKey = (this.props.explorationMarkers ?? [])
       .map((m) => `${m.id}:${m.x},${m.y}:${m.kind}:${m.looted ? 1 : 0}`)
@@ -655,6 +670,7 @@ export class BoardScene {
     disposeObject(this.zoneGroup);
     disposeObject(this.highlightGroup);
     disposeObject(this.previewGroup);
+    disposeObject(this.fallImpactPreviewGroup);
     disposeObject(this.flightOverlayGroup);
     disposeObject(this.holdGroup);
     disposeObject(this.markerGroup);
@@ -1153,6 +1169,45 @@ export class BoardScene {
       }
 
       this.highlightGroup.add(holder);
+    }
+  }
+
+  private syncFallImpactPreview(): void {
+    disposeObject(this.fallImpactPreviewGroup);
+    this.fallImpactPreviewGroup.clear();
+    const preview = this.props.fallImpactPreview;
+    if (!preview) return;
+    // Not an action highlight: the visual has no pick meshes or unit ids.
+    for (const cell of preview.cells) {
+      const world = this.cellToWorld(cell, preview.ground);
+      const holder = new THREE.Group();
+      holder.position.set(world.x, world.y + 0.035, world.z);
+      const plane = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.88, 0.88),
+        new THREE.MeshBasicMaterial({
+          color: 0xf59e0b,
+          transparent: true,
+          opacity: 0.34,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        }),
+      );
+      plane.rotation.x = -Math.PI / 2;
+      holder.add(plane);
+      // Cross/outline convey uncertainty and hazard without relying on red/green.
+      const points = [
+        -0.44, 0.003, -0.44, 0.44, 0.003, -0.44,
+        0.44, 0.003, -0.44, 0.44, 0.003, 0.44,
+        0.44, 0.003, 0.44, -0.44, 0.003, 0.44,
+        -0.44, 0.003, 0.44, -0.44, 0.003, -0.44,
+        -0.33, 0.003, -0.33, 0.33, 0.003, 0.33,
+        -0.33, 0.003, 0.33, 0.33, 0.003, -0.33,
+      ];
+      holder.add(new THREE.LineSegments(
+        new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(points, 3)),
+        new THREE.LineBasicMaterial({ color: 0xffd18a, transparent: true, opacity: 0.9, depthWrite: false }),
+      ));
+      this.fallImpactPreviewGroup.add(holder);
     }
   }
 

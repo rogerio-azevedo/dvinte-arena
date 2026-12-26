@@ -75,6 +75,28 @@ describe("scenery camera/pointer integration (real handlers, mocked renderer)",(
 });
 
 describe("standard arena camera/pointer integration without scenePreset", () => {
+ it("renders ground footprint as a separate non interactive hazard group and clears it", () => {
+  board.dispose();
+  const mount = document.createElement("div");
+  document.body.append(mount);
+  Object.defineProperty(mount, "clientWidth", { value: 1000 });
+  Object.defineProperty(mount, "clientHeight", { value: 700 });
+  const props: BoardSceneProps = {
+   combat: { map: { width: 14, height: 10, walls: [] }, combatants: [] } as unknown as CombatState,
+   highlights: [], canDragCurrent: false, fx: [], onSquare, onToken, onDrop: () => false,
+  };
+  board = new BoardScene(mount, props);
+  const internal = board as unknown as { fallImpactPreviewGroup: THREE.Group; highlightGroup: THREE.Group; flightCellMeshes: THREE.Mesh[] };
+  board.update({ ...props, fallImpactPreview: { ground: 0, cells: [{x:2,y:3},{x:3,y:3}], heightFeet:20, impactDice: 2 } });
+  expect(internal.fallImpactPreviewGroup.children).toHaveLength(2);
+  expect(internal.fallImpactPreviewGroup.children[0]?.position.x).toBe(-4.5);
+  expect(internal.fallImpactPreviewGroup.children[0]?.position.y).toBeCloseTo(0.035);
+  expect(internal.highlightGroup.children).toHaveLength(0);
+  expect(internal.flightCellMeshes).toHaveLength(0);
+  board.update({ ...props, fallImpactPreview: null });
+  expect(internal.fallImpactPreviewGroup.children).toHaveLength(0);
+ });
+
  it("supports left-drag orbit, right-drag pan, middle-drag orbit, and short clicks without scenePreset", () => {
   board.dispose();
   const mount = document.createElement("div");

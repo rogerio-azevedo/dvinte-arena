@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { makeCombatant } from "./factory";
 import { applyAction, startCombat } from "./engine";
-import { fallImpactDice, fallImpactReflexDc } from "./fall-impact";
+import { fallImpactDice, fallImpactFootprint, fallImpactProjection, fallImpactReflexDc, previewWildShapeImpact } from "./fall-impact";
 import type { Combatant, CombatState } from "../types";
 import { tallyDamage } from "@/lib/game/damage-meter";
 import { arenaPayload } from "@/lib/server/arena-payload";
@@ -108,6 +108,46 @@ describe("Optional DVinte falling creature impact", () => {
     expect(after.log.some(e=>e.type==="fall-impact")).toBe(false);
     expect(after.log.some(e=>e.manualAdjudication && e.message.includes("sem espaço"))).toBe(true);
     expect(isCombatantAirborne(after.map,after.combatants.find(c=>c.id==="druid")!)).toBe(true);
+  });
+
+  test("terrain-only preview has the exact resolver footprint but no victim identities", () => {
+    const s = fixture(true);
+    const actor = s.combatants.find(c=>c.id==="druid")!;
+    const preview = previewWildShapeImpact(s.map, actor, { size: "huge" });
+    expect(preview).toMatchObject({ ground: 0, heightFeet: 20, impactDice: 4 });
+    expect(preview?.cells).toHaveLength(9);
+    expect(preview?.cells).toEqual(expect.arrayContaining([{ x:5,y:5 }, { x:7,y:7 }]));
+    const simulatedFaller = { ...actor, size: "huge" as const };
+    const actual = fallImpactProjection(s, simulatedFaller, actor.position, 20);
+    expect(actual?.cells).toEqual(preview?.cells);
+    expect(actual?.targets.length).toBeGreaterThan(0);
+    expect(Object.keys(preview!).sort()).toEqual(["cells","ground","heightFeet","impactDice"]);
+    expect(JSON.stringify(preview)).not.toContain("enemy");
+    const before = structuredClone(s);
+    previewWildShapeImpact(s.map, actor, { size: "large" });
+    expect(s).toEqual(before);
+  });
+
+  test("no area projected through walls, map edge, ceiling or for tiny drop/protected/flying forms", () => {
+    const s = fixture(true);
+    const actor = s.combatants.find(c=>c.id==="druid")!;
+    const form = { size: "huge" as const };
+    expect(previewWildShapeImpact({ ...s.map, walls:["6,6"] }, actor, form)).toBeNull();
+    expect(previewWildShapeImpact({ ...s.map, width:6 }, actor, form)).toBeNull();
+    expect(previewWildShapeImpact({ ...s.map, ceilingFeet: 25 }, actor, form)).toBeNull();
+    const uneven = { ...s.map, terrainLayout: { version: 1 as const, revision:"preview-uneven",
+      surfaces: [{ cell:"6,6", elevationFeet: 5, kind:"ledge" as const, support:"walkable" as const }],
+      solids:[{cell:"6,6",bottomFeet:0,topFeet:5}], transitions:[] } };
+    expect(previewWildShapeImpact(uneven, actor, form)).toBeNull();
+    const raised = { ...s.map, terrainLayout: { version:1 as const, revision:"preview-raised",
+      surfaces: Array.from({length:9},(_,i)=>({cell:`${5+i%3},${5+Math.floor(i/3)}`,elevationFeet:5,kind:"ledge" as const,support:"walkable" as const})),
+      solids:[],transitions:[] } };
+    expect(previewWildShapeImpact(raised, actor, form)).toMatchObject({ground:5,heightFeet:15,impactDice:2});
+    expect(previewWildShapeImpact(s.map, actor, { ...form, flySpeed: 60 })).toBeNull();
+    expect(fallImpactFootprint(s.map, { ...actor, size:"huge", incorporeal: true }, actor.position,20)).toBeNull();
+    expect(fallImpactFootprint(s.map, { ...actor, size:"huge" }, actor.position,5)).toBeNull();
+    const safe = fixture(true,20,true);
+    expect(previewWildShapeImpact(safe.map, safe.combatants.find(c=>c.id==="druid")!, form)).toBeNull();
   });
 
   test("caps and size categories respect optional rule", () => {
