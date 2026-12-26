@@ -5,8 +5,8 @@
     "size": "small",
     "targetHeight": 0.78,
     "url": "/minis/tokens/monsters/magma-mephit.glb",
-    "bytes": 165712,
-    "sha256": "fbc1da6af9372853bf46655f58d418415047b24d5a5b1c2de51aee03a7f40064",
+    "bytes": 248064,
+    "sha256": "8f75c7cd7d182bb6eea8a18ada333e875ea7e3f7154cc3816c31f2330eaef51f",
     "clips": [
       {
         "name": "Idle",
@@ -36,8 +36,8 @@
     "size": "small",
     "targetHeight": 0.76,
     "url": "/minis/tokens/monsters/ooze-mephit.glb",
-    "bytes": 160444,
-    "sha256": "e1eb7b8c4272dfa8dddf391698951acc326aa7f2a3bc66fa080d88ef483f0c17",
+    "bytes": 276976,
+    "sha256": "0c916b17a822213e582f7150c4f5f4692d420b1ffd0aeebc7c6f490ffe2d8070",
     "clips": [
       {
         "name": "Idle",
@@ -67,8 +67,8 @@
     "size": "small",
     "targetHeight": 0.77,
     "url": "/minis/tokens/monsters/salt-mephit.glb",
-    "bytes": 157452,
-    "sha256": "e52d1f34f385388709f018d5b633a28fce624e61fb93c81cd328bf2d8f3b789d",
+    "bytes": 251996,
+    "sha256": "87608783e2de7c2b5fe1fdfec4e68b8caee0908d154623f70574f5ca96c5d74e",
     "clips": [
       {
         "name": "Idle",
@@ -98,8 +98,8 @@
     "size": "small",
     "targetHeight": 0.76,
     "url": "/minis/tokens/monsters/steam-mephit.glb",
-    "bytes": 153616,
-    "sha256": "3ea86132c3caa5a19ac62e517e6392c7b655187e7b40a15e64c7f8affa0b7ce2",
+    "bytes": 317916,
+    "sha256": "2e01cbc52cbbe43097702d81e01f21ef84e285428c5a51b86e16aa400b221bef",
     "clips": [
       {
         "name": "Idle",
@@ -129,8 +129,8 @@
     "size": "small",
     "targetHeight": 0.76,
     "url": "/minis/tokens/monsters/water-mephit.glb",
-    "bytes": 160784,
-    "sha256": "49b6af4d9617dcfacf15f15ce4b23f17112d0d1f2d8bbbe380e44db792d72ef3",
+    "bytes": 222844,
+    "sha256": "a2af6274cf9cd60fa2f2f651960335dbfd5274bfab53230d53f391709fae615e",
     "clips": [
       {
         "name": "Idle",

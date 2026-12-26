@@ -16,6 +16,7 @@ type Builder = (impactCueMs: number) => { root: T.Group; clips: T.AnimationClip[
 const BUILDERS: Record<string, Builder> = {
   "magma-mephit": (cue) =>
     buildMephit(cue, {
+      element: "magma",
       skin: 0x382828,
       skinDark: 0x201718,
       wing: 0xb83714,
@@ -28,6 +29,7 @@ const BUILDERS: Record<string, Builder> = {
     }),
   "ooze-mephit": (cue) =>
     buildMephit(cue, {
+      element: "ooze",
       skin: 0x4b6938,
       skinDark: 0x2e4222,
       wing: 0x5d7c42,
@@ -41,6 +43,7 @@ const BUILDERS: Record<string, Builder> = {
     }),
   "salt-mephit": (cue) =>
     buildMephit(cue, {
+      element: "salt",
       skin: 0xe6e2d5,
       skinDark: 0xbcb6a6,
       wing: 0xf4f2eb,
@@ -53,6 +56,7 @@ const BUILDERS: Record<string, Builder> = {
     }),
   "steam-mephit": (cue) =>
     buildMephit(cue, {
+      element: "steam",
       skin: 0xd6e6f0,
       skinDark: 0x9ab5c7,
       wing: 0xeef7fc,
@@ -65,6 +69,7 @@ const BUILDERS: Record<string, Builder> = {
     }),
   "water-mephit": (cue) =>
     buildMephit(cue, {
+      element: "water",
       skin: 0x2c8bb5,
       skinDark: 0x1b5c7d,
       wing: 0x58bde3,

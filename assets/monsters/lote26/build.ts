@@ -446,6 +446,7 @@ const BUILDERS: Record<string, Builder> = {
   satyr: buildSatyr,
   "air-mephit": (cue) =>
     buildMephit(cue, {
+      element: "air",
       skin: 0xb7dff0,
       skinDark: 0x7cb4cf,
       wing: 0xdcf4ff,
@@ -458,6 +459,7 @@ const BUILDERS: Record<string, Builder> = {
     }),
   "dust-mephit": (cue) =>
     buildMephit(cue, {
+      element: "dust",
       skin: 0xb89a6c,
       skinDark: 0x7d6542,
       wing: 0x9c825a,
@@ -469,6 +471,7 @@ const BUILDERS: Record<string, Builder> = {
     }),
   "earth-mephit": (cue) =>
     buildMephit(cue, {
+      element: "earth",
       skin: 0x6c6e69,
       skinDark: 0x454743,
       wing: 0x575953,
@@ -481,6 +484,7 @@ const BUILDERS: Record<string, Builder> = {
     }),
   "fire-mephit": (cue) =>
     buildMephit(cue, {
+      element: "fire",
       skin: 0x9e2518,
       skinDark: 0x3a1815,
       wing: 0xd9481c,
@@ -492,6 +496,7 @@ const BUILDERS: Record<string, Builder> = {
     }),
   "ice-mephit": (cue) =>
     buildMephit(cue, {
+      element: "ice",
       skin: 0x8ad8f5,
       skinDark: 0x4d9ec7,
       wing: 0xc2f0ff,

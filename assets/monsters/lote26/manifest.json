@@ -160,8 +160,8 @@
     "size": "small",
     "targetHeight": 0.76,
     "url": "/minis/tokens/monsters/air-mephit.glb",
-    "bytes": 153632,
-    "sha256": "004aa2ddb88b3f14e7bb505b87c14bbc03356b43424c232b381f3a7ca8f67fb9",
+    "bytes": 232104,
+    "sha256": "eff6636832c463887cda596aed9536b729c27a46b3141d5fa6c2ada98820321e",
     "clips": [
       {
         "name": "Idle",
@@ -191,8 +191,8 @@
     "size": "small",
     "targetHeight": 0.75,
     "url": "/minis/tokens/monsters/dust-mephit.glb",
-    "bytes": 153536,
-    "sha256": "826704ed7a039f12c2b1e1fbc5ba935ada54f9f16c102e5001ef832ad1b820e6",
+    "bytes": 216224,
+    "sha256": "6301e027c5f583e705b3529fc908f29391ecd585cc8ce9d1eb662e03872705fa",
     "clips": [
       {
         "name": "Idle",
@@ -222,8 +222,8 @@
     "size": "small",
     "targetHeight": 0.78,
     "url": "/minis/tokens/monsters/earth-mephit.glb",
-    "bytes": 180040,
-    "sha256": "29c0fa720c4324e85f2b9374cd75abe0574ef16e680a9f39d7fc1c4b7ef397ac",
+    "bytes": 250692,
+    "sha256": "55a65230f69b15ee58d0ed89ddf46ed998bf21b363431e1351b1321016fbfcb4",
     "clips": [
       {
         "name": "Idle",
@@ -253,8 +253,8 @@
     "size": "small",
     "targetHeight": 0.77,
     "url": "/minis/tokens/monsters/fire-mephit.glb",
-    "bytes": 166008,
-    "sha256": "8a5bc4d00bdfffd3e844a60abb62e91907de9a9088ce916f20ecd5664341b5fc",
+    "bytes": 236076,
+    "sha256": "322a556fb64ed1cf5f7e42501a3acd99345413e4952411ff8c9271fe60e5719f",
     "clips": [
       {
         "name": "Idle",
@@ -284,8 +284,8 @@
     "size": "small",
     "targetHeight": 0.77,
     "url": "/minis/tokens/monsters/ice-mephit.glb",
-    "bytes": 157484,
-    "sha256": "8eb658b407748a5214710d856d31e12f71af216fee127857db8c832dbe0afd6d",
+    "bytes": 220212,
+    "sha256": "af05bfd93d02c3a77dd78d9b02302038d8cc2d877a0e1960294a08b5b79c58f8",
     "clips": [
       {
         "name": "Idle",
