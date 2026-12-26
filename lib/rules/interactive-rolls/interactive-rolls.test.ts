@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { projectCombatForPlayer, projectEventsForViewer } from "@/lib/game/gm-campaign/projection";
+import { DEFAULT_GM_CAMPAIGN_SETTINGS } from "@/lib/game/gm-campaign/types";
 import { applyAction, currentActor, expirePendingRolls, getLegalActions, startCombat } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import { addCondition, hasCondition } from "@/lib/rules/conditions";
@@ -714,4 +716,34 @@ describe("P0/P1/P2/P3 Interactive Rolls — Contrato, Iniciativa, Sobrevivência
     );
     expect(dupClick.rngState).toBe(rngAfter);
   });
+});
+
+it("P0 QA: hidden source and secret DC never leave request, result, combat log or public event", () => {
+  const hero = makeHero();
+  const hidden = makeWolf("secret-dragon", {x:8,y:8});
+  hidden.name = "Dragão secreto";
+  const combat = startCombat({seed:7, party:[hero], monsters:[hidden], map:SIMPLE_MAP, interactiveRolls:{enabled:true}});
+  const ir = combat.interactiveRolls!;
+  const req = {...ir.pending[0]!, kind:"save" as const, groupId:"secret-dragon:breath",
+    sourceActorId:hidden.id, sourceActorName:hidden.name, sourceRef:"secret-breath",
+    title:"Reflexos CD 22", narrative:"Contra Dragão secreto", tooltip:"Sopro de Dragão secreto",
+    dc:22, dcVisibility:"gm-only" as const, result:{naturalRolls:[15], natural:15, bonus:2, total:17,
+      dc:22, passed:false, summaryPt:"Herói falha (Reflexos 17 vs CD 22)."},
+    status:"resolved" as const};
+  ir.pending = []; ir.recentResolved = [req];
+  combat.log = [{type:"save",actorId:hero.id,rollRequestId:req.id,dc:22,total:17,
+    message:"Herói falha (Reflexos 17 vs CD 22)."}];
+  const settings = {...DEFAULT_GM_CAMPAIGN_SETTINGS, hideSaveDcFromPlayers:true};
+  const player = projectCombatForPlayer(combat, settings, new Set([hidden.id]), [hero.id], hero.ownerId).combat;
+  const json = JSON.stringify(player);
+  for (const secret of ["secret-dragon","secret-breath","Dragão secreto","CD 22",'"dc":22']) expect(json).not.toContain(secret);
+  expect(player.interactiveRolls!.recentResolved[0]!.result?.natural).toBe(15);
+  expect(player.interactiveRolls!.recentResolved[0]!.result?.passed).toBe(false);
+  expect(player.log[0]!.message).toContain("teste resolvido");
+  const events = [{id:"ev1",seq:1,visibility:"public" as const,kind:"combat" as const,
+    summary:"Herói falha (Reflexos 17 vs CD 22).",payload:{rollRequestId:req.id,rollSourceSensitive:true},
+    createdAt:"2026-12-26T00:00:00.000Z"}];
+  expect(JSON.stringify(projectEventsForViewer(events,"player",hero.ownerId ?? "u",
+    {hiddenCombatantIds:new Set([hidden.id]),hiddenCombatantNames:[hidden.name],hideSaveDcFromPlayers:true}))).not.toContain("CD 22");
+  expect(projectEventsForViewer(events,"gm","gm")[0]!.summary).toContain("CD 22");
 });

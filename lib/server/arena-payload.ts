@@ -95,11 +95,14 @@ function projectPvpCombatForViewer(
       };
       // Em PvP, não revelar preparações privadas (incluindo escolha de Anyspell) do oponente
       delete redacted.preparedEntries;
+      delete redacted.pendingSpellCast;
       return redacted;
     }),
     log: (combat.log ?? []).map((entry) => {
       const enemyActor = Boolean(entry.actorId && enemyIds.has(entry.actorId));
       const enemyTarget = Boolean(entry.targetId && enemyIds.has(entry.targetId));
+      const request = combat.interactiveRolls?.recentResolved.find(r => r.id === entry.rollRequestId);
+      const enemyRequest = Boolean(request && enemyIds.has(request.actorId));
 
       // Em PvP, testes opostos nunca vazam bônus/total/dado privado do oponente (em nenhum dos lados)
       if (entry.opposed && (enemyActor || enemyTarget)) {
@@ -125,7 +128,7 @@ function projectPvpCombatForViewer(
           opposed: nextOpposed,
           message: `${viewerName}: ${viewerWon ? "venceu" : "falhou"} o teste oposto.${entry.fallbackNoticePt ? ` [${entry.fallbackNoticePt}]` : ""}`,
         };
-        if (enemyActor && enemyTarget) {
+        if (enemyActor || enemyTarget) {
           delete nextEntry.dice;
           delete nextEntry.bonus;
           delete nextEntry.total;
@@ -137,10 +140,10 @@ function projectPvpCombatForViewer(
 
       // Em PvP, rolagens interativas/iniciativa/saves de inimigos não vazam bônus/modificadores/totais privados
       if (
-        enemyActor &&
+        (enemyRequest || enemyActor) &&
         (entry.rollRequestId || entry.type === "initiative" || entry.type === "save")
       ) {
-        const actorName = nameById.get(entry.actorId!) ?? "Oponente";
+        const actorName = nameById.get(request?.actorId ?? entry.actorId ?? "") ?? "Oponente";
         const nextEntry = {
           ...entry,
           message:

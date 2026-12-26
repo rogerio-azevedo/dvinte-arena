@@ -80,46 +80,52 @@ function projectSingleRequest(
     return null;
   }
 
-  const cloned: PendingRollRequest = structuredClone(req);
+  // Allowlist pública: não serializar dados internos, mesmo se novos campos forem adicionados.
+  const sourceHidden = Boolean(req.sourceHiddenFromPlayers) ||
+    Boolean(req.sourceActorId && hiddenIds.has(req.sourceActorId));
+  const privateDc = req.kind !== "initiative" && req.dcVisibility !== "public";
+  const cloned: PendingRollRequest = {
+    id: req.id, version: req.version, schemaVersion: req.schemaVersion,
+    kind: req.kind, subkind: req.subkind,
+    actorId: req.actorId, actorName: req.actorName,
+    actorTokenId: req.actorTokenId, actorPortrait: structuredClone(req.actorPortrait),
+    isCompanion: req.isCompanion,
+    authorizedController: req.authorizedController,
+    authorizedOwnerUserId: req.authorizedOwnerUserId,
+    dieSides: req.dieSides, dieCount: req.dieCount, bonus: req.bonus,
+    modifiers: req.modifiers.map(m => ({ label: sourceHidden ? "Modificador" : m.label, value: m.value })),
+    ...(!privateDc ? { dc: req.dc } : {}),
+    dcVisibility: req.dcVisibility, saveType: req.saveType, chancePercent: req.chancePercent,
+    ...(!sourceHidden ? { sourceActorId: req.sourceActorId, sourceActorName: req.sourceActorName } : {
+      sourceHiddenFromPlayers: true, sourceActorName: "Origem oculta",
+    }),
+    title: sourceHidden ? "Role seu teste" : privateDc ? req.title.replace(/CD\s*\d+/gi, "CD oculta") : req.title,
+    narrative: sourceHidden ? "Origem oculta — role para resolver o teste." :
+      privateDc ? req.narrative.replace(/CD\s*\d+/gi, "CD oculta") : req.narrative,
+    ...(!sourceHidden && !privateDc ? { tooltip: req.tooltip } : {}),
+    createdAtMs: req.createdAtMs, availableAtMs: req.availableAtMs,
+    deadlineAtMs: req.deadlineAtMs, remainingMsWhenPaused: req.remainingMsWhenPaused,
+    timeoutMs: req.timeoutMs, visibility: req.visibility,
+    blocksTurnProgression: req.blocksTurnProgression, status: req.status,
+    resolutionSource: req.resolutionSource, resolvedAtMs: req.resolvedAtMs,
+    continuation: { kind: req.continuation.kind } as PendingRollRequest["continuation"],
+  };
+  if (req.result) {
+    const r = req.result;
+    cloned.result = {
+      naturalRolls: [...r.naturalRolls], natural: r.natural, bonus: r.bonus, total: r.total,
+      ...(!privateDc ? { dc: r.dc } : {}),
+      natural20: r.natural20, natural1: r.natural1, passed: r.passed,
+      summaryPt: sourceHidden || privateDc ?
+        `${req.actorName}: teste ${r.passed === undefined ? "resolvido" : r.passed ? "bem-sucedido" : "falhou"}.` :
+        sanitizeTextAgainstHidden(r.summaryPt, hiddenIds, hiddenNames),
+      ...(!sourceHidden && !privateDc ? { opponentRoll: r.opponentRoll, opponentBonus: r.opponentBonus, opponentTotal: r.opponentTotal, rerolls: r.rerolls } : {}),
+      tieBreakerRoll: r.tieBreakerRoll, fallbackLabelPt: r.fallbackLabelPt,
+    };
+    if ((sourceHidden || privateDc) && req.kind === "opposed") cloned.result.naturalRolls = [r.natural];
+  }
 
-  // Nunca expõe continuação interna rica ao cliente jogador (evita vazar dano base, CD secreta ou dados de inimigo)
   if (opts.viewerRole === "player") {
-    cloned.continuation = {
-      kind: req.continuation.kind,
-    } as PendingRollRequest["continuation"];
-
-    // Oculta origem se vier de unidade oculta / invisível / Fog of War
-    const sourceHidden =
-      Boolean(req.sourceHiddenFromPlayers) ||
-      Boolean(req.sourceActorId && hiddenIds.has(req.sourceActorId));
-    if (sourceHidden) {
-      const namesToMask = req.sourceActorName
-        ? [...hiddenNames, req.sourceActorName]
-        : hiddenNames;
-      const idsToMask = new Set(hiddenIds);
-      if (req.sourceActorId) idsToMask.add(req.sourceActorId);
-      cloned.sourceHiddenFromPlayers = true;
-      delete cloned.sourceActorId;
-      cloned.sourceActorName = "Origem oculta";
-      cloned.narrative = sanitizeTextAgainstHidden(cloned.narrative, idsToMask, namesToMask);
-      cloned.title = sanitizeTextAgainstHidden(cloned.title, idsToMask, namesToMask);
-      if (cloned.result) {
-        cloned.result.summaryPt = sanitizeTextAgainstHidden(
-          cloned.result.summaryPt,
-          idsToMask,
-          namesToMask,
-        );
-      }
-    }
-
-    // Respeita confidencialidade de CD (Mesa GM / segredos)
-    if (req.dcVisibility !== "public") {
-      delete cloned.dc;
-      if (cloned.result) {
-        delete cloned.result.dc;
-      }
-    }
-
     // Em PvP, mascara modificadores, bônus, totais e resultados detalhados de inimigos (inclusive opostos)
     const isPvpEnemyActor = Boolean(opts.pvpEnemyCombatantIds?.has(req.actorId) && !isOwner);
     const isPvpEnemySource = Boolean(
@@ -149,6 +155,7 @@ function projectSingleRequest(
       delete cloned.result.opponentTotal;
       delete cloned.result.opponentRoll;
       if (req.kind === "opposed") {
+        cloned.result.naturalRolls = [cloned.result.natural];
         const bonusTxt =
           cloned.result.bonus >= 0
             ? `+ ${cloned.result.bonus}`
@@ -190,12 +197,19 @@ export function projectInteractiveRollsForViewer(
     for (const [combatantId, entry] of Object.entries(ir.initiativeRolls)) {
       if (hiddenIds.has(combatantId)) continue;
       if (opts.visibleCombatantIds && !opts.visibleCombatantIds.has(combatantId)) continue;
-      const copy: InitiativeRollEntry = { ...entry };
+      const copy: InitiativeRollEntry = {
+        combatantId: entry.combatantId, name: entry.name, team: entry.team, ownerId: entry.ownerId,
+        isCompanion: entry.isCompanion, bonus: entry.bonus, dexScore: entry.dexScore,
+        status: entry.status, rollRequestId: entry.rollRequestId, natural: entry.natural,
+        total: entry.total, tieBreakerRoll: entry.tieBreakerRoll,
+        resolutionSource: entry.resolutionSource, resolvedAtMs: entry.resolvedAtMs,
+      };
       if (opts.pvpEnemyCombatantIds?.has(combatantId)) {
         // Em PvP, nunca revela destreza, modificador nem dado natural do oponente (evita derivar bônus via total - natural)
         copy.bonus = 0;
         copy.dexScore = 10;
         delete copy.natural;
+        delete copy.tieBreakerRoll;
       }
       initiativeRolls[combatantId] = copy;
     }

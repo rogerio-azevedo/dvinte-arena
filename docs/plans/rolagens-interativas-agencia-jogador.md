@@ -39,3 +39,20 @@ Rogério identificou três problemas reais: iniciativa já resolvida na largada;
 2. Arena local, online PvE, PvP e sandbox; História Solo e Coop com dois jogadores e Dino; Mesa GM real com papéis e ocultação. Testes browser 1280px e 390px: iniciativa → batalha, moribundo → d% → resultado, reflexos em área/armadilha, Fort/Vontade, agarrar/escapar e teste oposto. Confirmar que o jogador é quem acionou dado, não apenas um banner posterior. Mostrar captura/trace por superfície (incluindo 10s fallback real). Simular desconexão antes e depois do prazo, relatórios públicos saneados.
 3. Testes DB descartável/concorrência para persistência, ACL, revisões, idempotência, timeout; sem banco produtivo. Full suite, TSC, lint, build Next, regressões de slots e magias, metamagia, condições/PV, ordem dos turnos, companion, restauração de cena e isolamento. 
 4. Entregar matriz por superfície/categoria com estado implementado/testado/pendente, riscos e métricas; dividir em checkpoints P0/P1, P2, P3/P4; não declarar concluído por uma única animação. Nenhum push/deploy até Rogério aprovar cada checkpoint validado.
+
+## Checkpoint integrado — 26/12/2026 (QA, não encerrado)
+Base de integração 655bd4ae (P1B, música, forja); commits Neon até 978fa8d9, com revisão de privacidade adicional. Não equivale a piloto real. O plano permanece ativo.
+
+| Fatia / superfície | Estado | Evidência / pendência |
+|---|---|---|
+| P0 contrato, janela e segurança | Implementado com revisão extra | RNG canônico no pedido; CAS/locks; prazo e lease ao vivo; Arena/Coop nunca exportam seed/RNG, CD/origem oculta sanitizadas em pedido/resultado/log/eventos; liquidação transacional de vitória Coop por fallback. Testes focais e 7 integrações PostgreSQL. |
+| P1 iniciativa Arena Local e Treino | Implementado, browser 1280/390 em QA | Clique manual e fallback real/reload no cenário teste; preservação da ordem e RNG testada. |
+| P1 Arena online/PvP/Sandbox | Implementado, DB PvE/PvP e concorrência | Browser específico e pilotagem de multiplayer neste checkpoint ainda pendentes. |
+| P1 Story Solo/Coop com Dino | Implementado, testes unitários/DB Coop de dois donos e Dino | Browser de iniciativa Solo/Coop e jornadas reais não homologado neste checkpoint. |
+| P1 Mesa GM / MCP | Implementado, ACL, timer, delegação NPC, Fog, DB | Teste de navegador da abertura/timer e piloto humano pendentes. |
+| P2 estabilização | Implementado, unitário d% e UI, cancelamento após cura | Browser moribundo e integração multissuperfície ainda pendentes. |
+| P3 resistência Fort/Ref/Vont, área, armadilhas | Parcial | Continuations, imunidade, Evasão, área/reflexos e armadilhas Solo/Mesa com testes; variedade de saves e efeitos P1A/P1B precisa de homologação real. |
+| P3 RM, exploração e testes opostos | **Pendente complementação** | RM ainda sincronamente no motor (continuation declarada sem enqueue); exploração ativa/opostos do Story ainda podem rolar já na escolha; traps interativas Coop não possuem adapter; opostos PvP dos dois humanos devem pedir o lado de cada dono separadamente. Não prometer todas as rolagens interativas. |
+| P4 componente, logs, acessibilidade e MCP | Parcial | Componente compartilhado, botão, timeout, atalhos, d100, MCP NPC autorizado e projeção; browser focado Arena Local, demais superfícies e animação 3D/controle de timer em uso prolongado pendentes. |
+
+Antes de arquivar: completar P3, homologar as superfícies em browser, regressões de efeitos P1B/visibilidade e piloto real. Não confundir projeção neutra de dado/total do oponente com resultado canônico. Dados de QA sintéticos apenas.

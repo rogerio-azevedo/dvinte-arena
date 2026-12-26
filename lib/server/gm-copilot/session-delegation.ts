@@ -2109,6 +2109,12 @@ export async function resolvePendingRollForMcp(
           payload: {
             ...(ev.actorId ? { actorId: ev.actorId } : {}),
             ...(ev.targetId ? { targetId: ev.targetId } : {}),
+                  ...(ev.rollRequestId ? {
+                    rollRequestId: ev.rollRequestId,
+                    rollSave: ev.type === "save" || Boolean(ev.saveType),
+                    rollSourceSensitive: Boolean(syncedRun.combat.interactiveRolls?.recentResolved.find(r =>
+                      r.id === ev.rollRequestId && (r.sourceHiddenFromPlayers || (r.kind === "save" && r.dcVisibility !== "public")))),
+                  } : {}),
             resolutionSource: ev.resolutionSource ?? "delegated",
             ...(ev.fallbackNoticePt ? { fallbackNoticePt: ev.fallbackNoticePt } : {}),
           },

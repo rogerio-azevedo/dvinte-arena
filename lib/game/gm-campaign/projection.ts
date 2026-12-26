@@ -301,6 +301,22 @@ export function projectCombatForPlayer(
     .map(({ event, seq }) => {
       const cloned = structuredClone(event);
       cloned.seq = seq;
+      const request = combat.interactiveRolls?.recentResolved.find(r => r.id === cloned.rollRequestId);
+      const hiddenSource = Boolean(request?.sourceHiddenFromPlayers || (request?.sourceActorId && hiddenUnitIds.has(request.sourceActorId)));
+      const secretDc = Boolean((request?.kind === "save" && request.dcVisibility !== "public") ||
+        (settings.hideSaveDcFromPlayers && (cloned.type === "save" || cloned.saveType || cloned.check?.kind === "save")));
+      if (hiddenSource || secretDc) {
+        const actorName = visibleCombatants.find(c => c.id === (request?.actorId ?? cloned.actorId))?.name ?? "Personagem";
+        cloned.message = `${actorName}: teste resolvido.${cloned.fallbackNoticePt ? ` [${cloned.fallbackNoticePt}]` : ""}`;
+        delete cloned.dc;
+        delete cloned.check;
+        delete cloned.opposed;
+        if (hiddenSource) {
+          delete cloned.sourceAbilityId;
+          delete cloned.tag;
+          delete cloned.modifiers;
+        }
+      }
       if (!settings.showEnemyHpToPlayers) {
         cloned.message = cloned.message
           .replace(/\s*\(PV:\s*-?\d+\)/g, "")
@@ -1056,12 +1072,15 @@ export interface EventFogContext {
   hiddenCombatantIds: ReadonlySet<string>;
   hiddenCombatantNames: readonly string[];
   visibleCombatantNames?: ReadonlySet<string>;
+  hideSaveDcFromPlayers?: boolean;
 }
 
 const REDACTED_PLAYER_EVENT_PAYLOAD_KEYS = new Set([
   "rollRequestIds",
   "resolvedRollIds",
   "rollRequestId",
+  "rollSourceSensitive",
+  "rollSave",
 ]);
 
 function scrubTextAgainstHidden(
@@ -1224,7 +1243,9 @@ export function projectEventsForViewer(
       seq: visible.length + 1,
       visibility: event.visibility,
       kind: event.kind,
-      summary: scrubTextAgainstHidden(event.summary, hiddenIds, hiddenNames),
+      summary: payloadObj?.rollSourceSensitive || (fogContext?.hideSaveDcFromPlayers && (payloadObj?.rollSave || /\bCD\s*\d+/i.test(event.summary)) && event.kind === "combat")
+        ? `Teste resolvido.${typeof payloadObj?.fallbackNoticePt === "string" ? ` [${payloadObj.fallbackNoticePt}]` : ""}`
+        : scrubTextAgainstHidden(event.summary, hiddenIds, hiddenNames),
       ...(hasPayloadKeys ? { payload: sanitizedPayload } : {}),
       createdAt: event.createdAt,
     });
@@ -1376,6 +1397,7 @@ export function projectSessionSnapshot(input: {
       hiddenCombatantIds,
       hiddenCombatantNames: Array.from(hiddenNameSet),
       visibleCombatantNames,
+      hideSaveDcFromPlayers: input.settings.hideSaveDcFromPlayers,
     };
   }
 
