@@ -1231,6 +1231,126 @@ export const POST_COMBAT_CATALOG: Record<string, PostCombatExplorationSpec> = {
       },
     ],
   },
+
+  "valdoria-ch09-ochre": {
+    intro:
+      "A Gelatina Ocre se dissolveu pelos drenos. Explorem a comporta leste e o canal sul antes de encontrar o zelador Tavio.",
+    interactables: [
+      {
+        id: "ch09-ochre-tool-chest",
+        label: "Caixa impermeável dos zeladores",
+        description: "Arca vedada com cera deixada junto à comporta leste.",
+        kind: "chest",
+        position: { x: 14, y: 5 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 85,
+          itemIds: ["potion-cure-light-wounds"],
+          journalTitle: "Reserva da manutenção dos aquedutos",
+          journalText: "Dentro da caixa vedada há 85 po e uma Poção de Curar Ferimentos Leves intacta.",
+        },
+      },
+      {
+        id: "ch09-ochre-drain-grate",
+        label: "Bolsa presa na grade sul",
+        description: "Um bornal de couro retido contra as barras de ferro do escoadouro sul.",
+        kind: "secret",
+        position: { x: 9, y: 9 },
+        visibility: "hidden",
+        searchDc: 14,
+        reward: {
+          goldPieces: 65,
+          itemIds: ["alchemists-fire"],
+          journalTitle: "Suprimentos retidos no dreno",
+          journalText:
+            "Vocês resgatam 65 po e um frasco de Fogo Alquímico preservado num estojo de cobre.",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch09-ochre-grate-clink",
+        sense: "listen",
+        position: { x: 9, y: 9 },
+        triggerRadiusSquares: 5,
+        soundId: "coins-jingle",
+        fxKind: "sound_ripple",
+        accessibleLabel: "Um estojo metálico bateu contra as barras da grade sul sob o fio d'água.",
+        prompt: "O que você ouviu vindo da grade sul?",
+        options: [
+          { id: "grate-case", label: "Um estojo metálico batendo contra a grade de ferro do dreno sul." },
+          { id: "church-bell", label: "O grande sino tocando em paz no alto da cidade." },
+          { id: "bat-screech", label: "Morcegos atrozes entrando pela comporta." },
+          { id: "orc-horn", label: "Trompas de guerra orcs ecoando da torre." },
+        ],
+        correctOptionId: "grate-case",
+        dc: 12,
+        revealsInteractableId: "ch09-ochre-drain-grate",
+        successText: "Preso contra a grade do dreno sul vocês recuperam um estojo intacto!",
+        failureText: "O barulho da água corrente esconde a origem do tilintar.",
+      },
+    ],
+  },
+
+  "valdoria-ch09-cube": {
+    intro:
+      "O Cubo do Reservatório foi dissipado! Examinem os objetos preservados no piso do tanque e o entalhe de bronze junto à escada para Valdória.",
+    interactables: [
+      {
+        id: "ch09-cube-recovered-gear",
+        label: "Espólio intocado no centro do reservatório",
+        description: "Moedas de ouro e frascos de vidro que o cubo jamais conseguiu dissolver.",
+        kind: "chest",
+        position: { x: 15, y: 6 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 135,
+          itemIds: ["potion-cure-light-wounds", "holy-water"],
+          journalTitle: "Objetos preservados no reservatório",
+          journalText:
+            "Vocês recolhem 135 po limpas pelo ácido, uma Poção de Curar Ferimentos Leves e um frasco de Água Benta útil contra os mortos em Valdória.",
+        },
+      },
+      {
+        id: "ch09-cube-twelve-notch",
+        label: "Entalhe de bronze das doze marcas",
+        description: "Placa fundida na parede sul das comportas espelhando a contrachave.",
+        kind: "clue",
+        position: { x: 10, y: 11 },
+        visibility: "hidden",
+        searchDc: 14,
+        reward: {
+          goldPieces: 60,
+          journalTitle: "Alinhamento das doze marcas confirmado",
+          journalText:
+            "Além de 60 po num relicário de bronze, o entalhe prova que a contrachave trava em doze posições exatas sob o campanário de Valdória (Cap. 10).",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch09-cube-bronze-glint",
+        sense: "spot",
+        position: { x: 10, y: 11 },
+        triggerRadiusSquares: 5,
+        soundId: "ward-chime",
+        fxKind: "silhouette_pass",
+        accessibleLabel: "Um aro de bronze com doze sulcos refletiu a lanterna junto à parede sul.",
+        prompt: "O que você avistou na parede sul do reservatório?",
+        options: [
+          { id: "bronze-twelve", label: "Um aro de bronze gravado com doze sulcos idênticos aos da contrachave." },
+          { id: "spider-nest", label: "Um ninho de aranhas gigantes pendurado na abóbada." },
+          { id: "wagon-axle", label: "Os destroços da carroça de Alden boiando na água." },
+          { id: "wooden-bridge", label: "Uma ponte levadiça de madeira baixando do teto." },
+        ],
+        correctOptionId: "bronze-twelve",
+        dc: 13,
+        revealsInteractableId: "ch09-cube-twelve-notch",
+        successText: "Você encontra o entalhe original de bronze que confirma o encaixe da contrachave!",
+        failureText: "Os reflexos úmidos nas pedras escondem o brilho do bronze.",
+      },
+    ],
+  },
 };
 
 function findFirstWalkableNear(map: ArenaMap, preferred: Position): Position {

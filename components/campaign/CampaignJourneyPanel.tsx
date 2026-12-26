@@ -17,6 +17,11 @@ const primary = "rounded-full bg-[#c45c26] px-5 py-2.5 text-sm font-semibold tex
 const secondary = "rounded-full border border-[#d4a054]/35 bg-[#221812] px-4 py-2 text-sm text-[#d4a054]";
 
 function QuestBadge({ progress }: { progress: CampaignJourneyProgress }) {
+  if (progress.events.includes("aqueduct-tuning-slot-found")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Cubo do Reservatório dissipado! Entalhe das doze marcas confirmado e escada para Valdória aberta.</p>;
+  if (progress.events.includes("aqueduct-path-marked")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Rota seca marcada com carvão para Tavio (sem XP adicional). Acesso pela passarela elevada norte.</p>;
+  if (progress.events.includes("aqueduct-path-unmarked")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Avanço imediato pela passarela inferior do reservatório.</p>;
+  if (progress.events.includes("aqueduct-ochre-catwalk")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#f0c36a]">Abordagem escolhida: passarela seca elevada dos zeladores ao norte (1,5 m).</p>;
+  if (progress.events.includes("aqueduct-ochre-floor")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Abordagem escolhida: corredor firme pelos pilares oeste.</p>;
   if (progress.events.includes("tower-stone-recovered")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Racha-Pedra derrotado! Contrachave recuperada intacta e Manual de Afinação parcial encontrado.</p>;
   if (progress.events.includes("tower-manifest-kept")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Manifesto de Silva recolhido (sem XP adicional). Acesso pela Galeria de Serviço ao norte.</p>;
   if (progress.events.includes("tower-manifest-left")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Avanço direto pelas portas principais da câmara de Racha-Pedra.</p>;

@@ -976,6 +976,144 @@ export const EXPLORATION_TARGETS: readonly ExplorationTargetSpec[] = [
       },
     ],
   },
+  // -------------------------------------------------------------------------
+  // Capítulo 09 — Passagem Inundada (Aquedutos Submersos)
+  // -------------------------------------------------------------------------
+  {
+    id: "aqueduct-drain-marks",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch09-passagem-inundada",
+    stageId: "aqueduct-arrival",
+    label: "Passarelas secas e rastro viscoso no canal",
+    intro:
+      "As paredes dos dutos escorrem umidade constante, mas um rastro translúcido mais espesso atravessa o piso da câmara de manutenção adiante.",
+    kind: "location",
+    attemptPolicy: "once-per-hero",
+    visibility: "public",
+    actions: [
+      {
+        id: "spot-aqueduct-catwalk",
+        label: "Observar os canais rasos e a passarela dos zeladores",
+        description: "Usar Observar para distinguir o piso seco elevado dos trechos de lodo.",
+        category: "exploration",
+        skillId: "spot",
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "aqueduct-catwalk-spotted",
+          journalTitle: "Rota seca na câmara de manutenção",
+          text: "Os trechos alagados rasos no centro e no sul reduzem o deslocamento à metade, enquanto a passarela elevada ao norte (1,5 m) está completamente seca e livre.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "Os reflexos das arandelas na água rasa confundem onde o piso fica escorregadio.",
+        },
+      },
+      {
+        id: "knowledge-aqueduct-ooze",
+        label: "Identificar o rastro ácido nas pedras",
+        description: "Usar Conhecimento treinado para antecipar o comportamento da Gelatina Ocre.",
+        category: "exploration",
+        skillId: "knowledge",
+        requiresTrained: true,
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "aqueduct-catwalk-spotted",
+          journalTitle: "Hábitos da Gelatina Ocre identificados",
+          text: "Gelatinas Ocres se movem devagar (3 m), mas agarram e esmagam quem fica ao alcance. Manter distância na passarela seca ou atacar pelos pilares evita o abraço ácido.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "A umidade dos dutos dissolveu parte do resíduo antes de uma leitura clara.",
+        },
+      },
+    ],
+  },
+  {
+    id: "aqueduct-catwalk-check",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch09-passagem-inundada",
+    stageId: "aqueduct-arrival",
+    label: "Gotejamento viscoso além da grade de serviço",
+    intro:
+      "Você distinguiu um som espesso e cadenciado na câmara adiante — diferente da água corrente dos canais.",
+    kind: "location",
+    attemptPolicy: "once-per-hero",
+    visibility: "revealed",
+    unlockCondition: { kind: "confirmed-signal", id: "aqueduct-slime-drip" },
+    actions: [
+      {
+        id: "listen-aqueduct-ooze",
+        label: "Calcular a velocidade da criatura no dreno",
+        description: "Usar Ouvir para antecipar a movimentação lenta da Gelatina Ocre.",
+        category: "exploration",
+        skillId: "listen",
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "aqueduct-ooze-pace-read",
+          journalTitle: "Ritmo lento da massa nos dutos",
+          text: "A massa arrasta-se pelo centro inundado em ritmo lento. Subir pelas rampas da passarela seca norte permite abrir fogo antes que ela alcance o grupo.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "O murmúrio constante dos canais encobre a distância exata da criatura.",
+        },
+      },
+    ],
+  },
+  {
+    id: "aqueduct-tavio-notches",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch09-passagem-inundada",
+    stageId: "aqueduct-choice",
+    label: "Entalhes antigos de calibragem junto a Tavio",
+    intro:
+      "Três blocos de pedra na parede de serviço de Tavio exibem marcas antigas de 11, 12 e 13 sulcos ao lado do canal principal.",
+    kind: "symbol",
+    attemptPolicy: "once-per-hero",
+    visibility: "public",
+    actions: [
+      {
+        id: "search-aqueduct-notches",
+        label: "Comparar os entalhes com o manual de afinação",
+        description: "Usar Procurar para conferir qual entalhe coincide com a contrachave.",
+        category: "exploration",
+        skillId: "search",
+        check: { kind: "dc", base: 12, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "aqueduct-slot-understood",
+          journalTitle: "Entalhe de doze sulcos confirmado",
+          text: "Apenas o bloco de doze sulcos repete o encaixe exato da contrachave e do manual de Racha-Pedra — a mesma medida usada nas fundações do campanário.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "O limo nos tijolos dificulta contar cada sulco sob a luz fraca da lanterna.",
+        },
+      },
+      {
+        id: "spellcraft-aqueduct-cube",
+        label: "Avaliar o reservatório adiante",
+        description: "Usar Identificar Magia treinado para inspecionar a ressonância no reservatório.",
+        category: "exploration",
+        skillId: "spellcraft",
+        requiresTrained: true,
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "aqueduct-slot-understood",
+          journalTitle: "Ameaça translúcida no reservatório",
+          text: "A água não guarda magia perigosa — o perigo real é o Cubo Gelatinoso Enorme (3×3) deslizando pelo piso baixo; a passarela seca norte (largura 2 casas) é estreita demais para ele subir.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "A ressonância distante do sino no alto da cidade mascara outros vestígios arcanos.",
+        },
+      },
+    ],
+  },
 ];
 
 export const PERCEPTION_SIGNALS: readonly PerceptionSignalSpec[] = [
@@ -1163,6 +1301,37 @@ export const PERCEPTION_SIGNALS: readonly PerceptionSignalSpec[] = [
     targetId: "tower-battlement-watch",
     onMissed: {
       text: "O estalo dos braseiros abafa o som, mas a brecha lateral e o portão principal seguem acessíveis.",
+    },
+  },
+  {
+    id: "aqueduct-slime-drip",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch09-passagem-inundada",
+    stageId: "aqueduct-arrival",
+    cue: {
+      kind: "sound",
+      presentationId: "aqueduct-slime-drip",
+      label: "Um arrasto viscoso e pesado deslizou pelas lajes além da água corrente dos canais.",
+      accessibleDescription:
+        "Acontecimento na cena: som úmido e espesso de massa orgânica arrastando-se devagar na câmara de manutenção adiante.",
+    },
+    confirmation: {
+      prompt: "O que você ouviu vindo da câmara de manutenção?",
+      options: [
+        { id: "ooze-slide", label: "Um arrasto viscoso e lento sobre pedra molhada, distinto da água do canal." },
+        { id: "ogre-club", label: "Passos pesados de outro ogro descendo as escadas." },
+        { id: "arrow-volley", label: "Flechas batendo contra escudos de madeira." },
+        { id: "carriage-wheel", label: "Uma carroça puxada por cavalos dentro do túnel." },
+      ],
+      correctOptionId: "ooze-slide",
+      assistedModeAllowed: true,
+    },
+    eligibleSkills: ["listen", "spot"],
+    noticeWindowMs: 25_000,
+    answerWindowMs: 45_000,
+    targetId: "aqueduct-catwalk-check",
+    onMissed: {
+      text: "O barulho da água abafa o eco; a passarela seca e o piso dos pilares continuam abertos.",
     },
   },
 ];

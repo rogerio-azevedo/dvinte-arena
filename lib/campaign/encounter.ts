@@ -50,11 +50,12 @@ export function isSavedAdaptivePlan(raw: unknown): raw is CampaignEncounterPlan 
   if (!forestRosterAllowed(p.encounterId, p.units)) return false;
   if (!gorgeRosterAllowed(p.encounterId, p.units)) return false;
   if (!towerRosterAllowed(p.encounterId, p.units)) return false;
+  if (!aqueductRosterAllowed(p.encounterId, p.units)) return false;
   const alphaIndices=p.units.flatMap((u,i)=>u?.miniId==="lobo-alfa"?[i]:[]);
   if(alphaIndices.length>1||(alphaIndices.length===1&&alphaIndices[0]!==0))return false;
   return p.units.every(u=>{
-    if (!u || typeof u.name !== "string" || !["wolf","dire-wolf","goblin-1st-level-warrior","kobold-1st-level-warrior","hobgoblin-1st-level-warrior","human-warrior-skeleton","ghoul","orc-1st-level-warrior","monstrous-spider-small","monstrous-spider-medium","monstrous-spider-large","dire-bat","gargoyle","ogre"].includes(u.templateId)) return false;
-    if (["human-warrior-skeleton","ghoul","orc-1st-level-warrior","monstrous-spider-small","monstrous-spider-medium","monstrous-spider-large","dire-bat","gargoyle","ogre"].includes(u.templateId) && u.variantCr === undefined) return false;
+    if (!u || typeof u.name !== "string" || !["wolf","dire-wolf","goblin-1st-level-warrior","kobold-1st-level-warrior","hobgoblin-1st-level-warrior","human-warrior-skeleton","ghoul","orc-1st-level-warrior","monstrous-spider-small","monstrous-spider-medium","monstrous-spider-large","dire-bat","gargoyle","ogre","ochre-jelly","gelatinous-cube"].includes(u.templateId)) return false;
+    if (["human-warrior-skeleton","ghoul","orc-1st-level-warrior","monstrous-spider-small","monstrous-spider-medium","monstrous-spider-large","dire-bat","gargoyle","ogre","ochre-jelly","gelatinous-cube"].includes(u.templateId) && u.variantCr === undefined) return false;
     if (u.miniId !== undefined && !(
       (u.miniId === "guardiao-kobold" && u.templateId === "kobold-1st-level-warrior" && !!u.variantCr && u.variantCr >= 1) ||
       (u.miniId === "lobo-alfa" && u.templateId === "wolf" && p.encounterId === "valdoria-ch01-wolves") ||
@@ -149,6 +150,23 @@ function towerRosterAllowed(encounterId: string, units: PlannedEncounterUnit[]):
     return rachaPedra(units[0]!) && units.slice(1).every(towerOrc);
   }
   return units.every((u) => u?.templateId !== "ogre" && u?.miniId !== "orc-arqueiro");
+}
+
+function aqueductRosterAllowed(encounterId: string, units: PlannedEncounterUnit[]): boolean {
+  const ochre = (u: PlannedEncounterUnit) =>
+    u?.templateId === "ochre-jelly" && u.variantCr !== undefined && u.miniId === undefined;
+  const cube = (u: PlannedEncounterUnit) =>
+    u?.templateId === "gelatinous-cube" &&
+    u.variantCr !== undefined &&
+    u.miniId === undefined &&
+    u.name === "Cubo do Reservatório";
+  if (encounterId === "valdoria-ch09-ochre") {
+    return units.every(ochre);
+  }
+  if (encounterId === "valdoria-ch09-cube") {
+    return cube(units[0]!) && units.slice(1).every(ochre);
+  }
+  return units.every((u) => u?.templateId !== "ochre-jelly" && u?.templateId !== "gelatinous-cube");
 }
 
 function canPlaceFootprint(
@@ -605,7 +623,8 @@ export function buildCampaignChapterCombat(input: {
     !bridgeRosterAllowed(spec.id, plan.units) ||
     !forestRosterAllowed(spec.id, plan.units) ||
     !gorgeRosterAllowed(spec.id, plan.units) ||
-    !towerRosterAllowed(spec.id, plan.units)
+    !towerRosterAllowed(spec.id, plan.units) ||
+    !aqueductRosterAllowed(spec.id, plan.units)
   ) {
     throw new Error("Plano de encontro inválido.");
   }

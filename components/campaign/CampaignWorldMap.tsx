@@ -38,6 +38,11 @@ const STORY_DECISION_LABELS: Record<string, string> = {
   "tower-manifest-kept": "Cap. 8 · Recolheu o manifesto de Silva (selo do campanário)",
   "tower-manifest-left": "Cap. 8 · Seguiu direto à câmara do ogro",
   "tower-stone-recovered": "Cap. 8 · Racha-Pedra vencido e contrachave recuperada!",
+  "aqueduct-ochre-catwalk": "Cap. 9 · Avançou pela passarela seca dos zeladores",
+  "aqueduct-ochre-floor": "Cap. 9 · Cruzou a câmara pelos pilares oeste",
+  "aqueduct-path-marked": "Cap. 9 · Marcou rota seca para evacuados com Tavio",
+  "aqueduct-path-unmarked": "Cap. 9 · Seguiu direto ao reservatório",
+  "aqueduct-tuning-slot-found": "Cap. 9 · Cubo vencido e encaixe das 12 marcas confirmado",
 };
 
 function defaultCoords(index: number, total: number): { x: number; y: number } {

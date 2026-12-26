@@ -100,7 +100,7 @@ describe("Chapter 08 — Torre de Racha-Pedra", () => {
     expect(isChapterPlayable(ch8)).toBe(true);
     expect(canAccessChapter(ch8, [FIRST_CHAPTER_ID, CH2, CH3, CH4, CH5, CH6])).toBe(false);
     expect(canAccessChapter(ch8, [FIRST_CHAPTER_ID, CH2, CH3, CH4, CH5, CH6, CH7])).toBe(true);
-    expect(isChapterPlayable(getCampaignChapter(CH9))).toBe(false);
+    expect(canAccessChapter(getCampaignChapter(CH9), [FIRST_CHAPTER_ID, CH2, CH3, CH4, CH5, CH6, CH7])).toBe(false);
 
     expect(CHAPTER08_MEDIA_CONTRACT.introVideo).toBe("/campaign/valedoria/ch08-intro.mp4");
     expect(CHAPTER08_MEDIA_CONTRACT.poster).toBe("/campaign/valedoria/scenes/ch08-poster.webp");
@@ -263,7 +263,7 @@ describe("Chapter 08 — Torre de Racha-Pedra", () => {
     expect(s.completedChapterIds).toContain(CH8);
     expect(s.claimedRewards[CH8]).toBeDefined();
     expect(finishChapterScreen(s)).toBe(s);
-    expect(openChapterIntro(s, CH9)).toBe(s);
+    expect(openChapterIntro(s, CH9).activeChapterId).toBe(CH9);
     expect(reload(s).completedChapterIds).toContain(CH8);
   });
 

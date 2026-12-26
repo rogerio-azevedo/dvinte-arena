@@ -6,6 +6,7 @@ import { CHAPTER05_JOURNEY } from "./ch05";
 import { CHAPTER06_JOURNEY } from "./ch06";
 import { CHAPTER07_JOURNEY } from "./ch07";
 import { CHAPTER08_JOURNEY } from "./ch08";
+import { CHAPTER09_JOURNEY } from "./ch09";
 
 /**
  * Contrato público de mídia da campanha "O Último Sino de Valdória".
@@ -27,6 +28,8 @@ export const VALDORIA_MEDIA = {
   chapter07Poster: "/campaign/valedoria/ground/gorge-slate-pass.webp",
   /** Fallback local até o asset final `/campaign/valedoria/scenes/ch08-poster.webp` ser publicado. */
   chapter08Poster: "/campaign/valedoria/ground/fortress-cobble-keep.webp",
+  /** Fallback local até o asset final `/campaign/valedoria/scenes/ch09-poster.webp` ser publicado. */
+  chapter09Poster: "/campaign/valedoria/ground/aqueduct-wet-stone.webp",
 } as const;
 
 export const VALDORIA_CHAPTERS: CampaignChapter[] = [
@@ -215,9 +218,11 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     location: "Aquedutos Submersos",
     mapCoords: { x: 47, y: 57 },
     recommendedLevel: 6,
-    summary: "Avance pelas câmaras alagadas sob as muralhas para retornar a Valdória pelo subsolo.",
-    status: "locked",
-    lockReason: "Capítulo planejado na campanha de 12 capítulos.",
+    summary:
+      "Transporte a contrachave intacta pelos aquedutos antigos sob a serra, marque a rota seca com Tavio e vença a Gelatina Ocre e o Cubo Gelatinoso Enorme para voltar a Valdória.",
+    status: "playable",
+    posterUrl: VALDORIA_MEDIA.chapter09Poster,
+    journey: CHAPTER09_JOURNEY,
   },
   {
     id: "ch10-cidade-sitiada",
