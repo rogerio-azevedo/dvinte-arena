@@ -21,7 +21,7 @@ import { roomMessage } from "@/lib/client/lobby";
 import { api, root, Alias, CoopHeroPicker, type Entry } from "./shared";
 import s from "./coop.module.css";
 
-export function CampaignDirectory() {
+export function CampaignDirectory({ startWithNew = false }: { startWithNew?: boolean }) {
   const router = useRouter();
   const attempt = useRef<{ form: string; key: string } | null>(null);
   const [entries, set] = useState<Entry[]>();
@@ -138,11 +138,122 @@ export function CampaignDirectory() {
     );
   }
 
+  const campaignList = (
+    <section className={s.card} aria-labelledby="coop-my-campaigns">
+      <h2 id="coop-my-campaigns">Minhas campanhas</h2>
+      {!entries ? (
+        <p>Buscando campanhas…</p>
+      ) : !entries.length ? (
+        <p>
+          Suas aventuras e convites aprovados aparecem aqui. Para entrar em
+          outra campanha, abra o link do anfitrião.
+        </p>
+      ) : (
+        entries.map((e) => (
+          <Link className={s.entry} key={e.id} href={root + "/" + e.id}>
+            <strong>{e.title ?? "Valdória"}</strong>
+            <span>
+              {e.inviteId
+                ? "Aceitar convite"
+                : e.sessionId
+                  ? "Sessão aberta"
+                  : "Retomar"}{" "}
+              · rev. {e.revision} →
+            </span>
+          </Link>
+        ))
+      )}
+    </section>
+  );
+  const newCampaignForm = (
+    <form className={s.card} onSubmit={create} aria-labelledby="coop-new-campaign">
+      <h2 id="coop-new-campaign">Nova campanha</h2>
+      <label>
+        Nome da campanha
+        <input
+          required
+          name="title"
+          minLength={2}
+          maxLength={30}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="A guarda de Valdória"
+        />
+      </label>
+      <Alias value={alias} onChange={setAlias} disabled={busy} />
+      <CoopHeroPicker
+        characters={validCharacters}
+        mode={effectiveMode}
+        characterId={effectiveCharacterId}
+        classId={classId}
+        disabled={busy}
+        onModeChange={(nextMode) => {
+          setModeTouched(true);
+          setHeroMode(nextMode);
+          if (nextMode === "character" && selectedCharacter && !levelTouched) {
+            setLevel(selectedCharacter.level);
+          }
+        }}
+        onCharacterChange={(hero) => {
+          setModeTouched(true);
+          setHeroMode("character");
+          setCharacterId(hero.id);
+          setLevel(hero.level);
+          setLevelTouched(true);
+        }}
+        onClassChange={setClassId}
+        onOpenWizard={() => {
+          fail("");
+          setWizardOpen(true);
+        }}
+      />
+      <div className={s.row}>
+        <label>
+          Dificuldade
+          <select
+            name="difficulty"
+            value={difficulty}
+            onChange={(e) => setDifficulty(e.target.value)}
+          >
+            {DIFFICULTIES.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Nível inicial
+          <input
+            name="level"
+            type="number"
+            min={1}
+            max={20}
+            value={effectiveLevel}
+            onChange={(e) => {
+              setLevelTouched(true);
+              setLevel(Number(e.target.value));
+            }}
+            required
+          />
+        </label>
+      </div>
+      <p>O desafio se ajusta à formação no início de cada encontro.</p>
+      <button
+        disabled={
+          busy || (effectiveMode === "character" && !effectiveCharacterId)
+        }
+      >
+        Criar campanha
+      </button>
+    </form>
+  );
+
   return (
     <main className={s.page}>
       <nav>
-        <Link href="/lobby">← Lobby</Link>
-        <Link href="/campaign">Campanha local</Link>
+        <Link href="/campaign">← Modo História</Link>
+        <Link href="/lobby">Lobby da Arena</Link>
       </nav>
       <header>
         <small>Valdória · 1 a 6 heróis</small>
@@ -154,112 +265,8 @@ export function CampaignDirectory() {
       </header>
       {error && <p role="alert">{error}</p>}
       <div className={s.columns}>
-        <section className={s.card}>
-          <h2>Minhas campanhas</h2>
-          {!entries ? (
-            <p>Buscando campanhas…</p>
-          ) : !entries.length ? (
-            <p>
-              Suas aventuras e convites aprovados aparecem aqui. Para entrar em
-              outra campanha, abra o link do anfitrião.
-            </p>
-          ) : (
-            entries.map((e) => (
-              <Link className={s.entry} key={e.id} href={root + "/" + e.id}>
-                <strong>{e.title ?? "Valdória"}</strong>
-                <span>
-                  {e.inviteId
-                    ? "Aceitar convite"
-                    : e.sessionId
-                      ? "Sessão aberta"
-                      : "Retomar"}{" "}
-                  · rev. {e.revision} →
-                </span>
-              </Link>
-            ))
-          )}
-        </section>
-        <form className={s.card} onSubmit={create}>
-          <h2>Nova campanha</h2>
-          <label>
-            Nome da campanha
-            <input
-              required
-              name="title"
-              minLength={2}
-              maxLength={30}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="A guarda de Valdória"
-            />
-          </label>
-          <Alias value={alias} onChange={setAlias} disabled={busy} />
-          <CoopHeroPicker
-            characters={validCharacters}
-            mode={effectiveMode}
-            characterId={effectiveCharacterId}
-            classId={classId}
-            disabled={busy}
-            onModeChange={(nextMode) => {
-              setModeTouched(true);
-              setHeroMode(nextMode);
-              if (nextMode === "character" && selectedCharacter && !levelTouched) {
-                setLevel(selectedCharacter.level);
-              }
-            }}
-            onCharacterChange={(hero) => {
-              setModeTouched(true);
-              setHeroMode("character");
-              setCharacterId(hero.id);
-              setLevel(hero.level);
-              setLevelTouched(true);
-            }}
-            onClassChange={setClassId}
-            onOpenWizard={() => {
-              fail("");
-              setWizardOpen(true);
-            }}
-          />
-          <div className={s.row}>
-            <label>
-              Dificuldade
-              <select
-                name="difficulty"
-                value={difficulty}
-                onChange={(e) => setDifficulty(e.target.value)}
-              >
-                {DIFFICULTIES.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Nível inicial
-              <input
-                name="level"
-                type="number"
-                min={1}
-                max={20}
-                value={effectiveLevel}
-                onChange={(e) => {
-                  setLevelTouched(true);
-                  setLevel(Number(e.target.value));
-                }}
-                required
-              />
-            </label>
-          </div>
-          <p>O desafio se ajusta à formação no início de cada encontro.</p>
-          <button
-            disabled={
-              busy || (effectiveMode === "character" && !effectiveCharacterId)
-            }
-          >
-            Criar campanha
-          </button>
-        </form>
+        {startWithNew ? newCampaignForm : campaignList}
+        {startWithNew ? campaignList : newCampaignForm}
       </div>
     </main>
   );

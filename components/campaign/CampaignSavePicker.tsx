@@ -80,12 +80,23 @@ export function CampaignSavePicker() {
   </>;
 
   return <main className="mx-auto max-w-5xl space-y-8 px-4 py-8 text-[#f3e6d0] sm:px-8">
-    <nav className="flex flex-wrap gap-4 text-sm text-[#d4a054]"><Link href="/">← Início</Link><Link href="/lobby/campanhas">Campanhas cooperativas →</Link></nav>
+    <nav className="flex flex-wrap gap-4 text-sm text-[#d4a054]"><Link href="/">← Início</Link></nav>
     <header className="rounded-3xl border border-[#d4a054]/30 bg-[#1a120e] p-6 sm:p-9">
       <p className="text-xs uppercase tracking-[.2em] text-[#d4a054]">Modo História · Valdória</p>
       <h1 className="mt-2 text-3xl font-semibold">Suas partidas</h1>
       <p className="mt-3 text-[#b9a48a]">Continue uma aventura salva ou comece uma nova. Cada partida tem seu próprio grupo, dificuldade e progresso.</p>
     </header>
+    <section aria-label="Modo História cooperativo" className="grid gap-5 rounded-2xl border border-[#d4a054]/45 bg-[#221812] p-5 sm:grid-cols-[1fr_auto] sm:items-center sm:p-6">
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-widest text-[#d4a054]">Online · 1 a 6 jogadores</p>
+        <h2 className="mt-2 text-xl font-semibold text-[#f3e6d0]">Aventura cooperativa</h2>
+        <p className="mt-2 text-sm leading-relaxed text-[#b9a48a]">Explore Valdória com seus amigos. Crie uma mesa privada, compartilhe o link de convite e retome a aventura salva no servidor. Suas partidas locais ficam separadas.</p>
+      </div>
+      <div className="grid gap-3 sm:min-w-[15rem]">
+        <Link href="/lobby/campanhas?criar=1" className="rounded-xl bg-[#c45c26] px-4 py-3 text-center font-semibold text-white hover:bg-[#d46b2c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d4a054]">Começar aventura cooperativa</Link>
+        <Link href="/lobby/campanhas" className="rounded-xl border border-[#d4a054]/45 px-4 py-3 text-center font-semibold text-[#f3e6d0] hover:bg-[#35271d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d4a054]">Minhas campanhas e convites →</Link>
+      </div>
+    </section>
     {error && <p role="alert" className="rounded-xl border border-[#d4a054]/30 p-3">{error}</p>}
     <section aria-label="Partidas locais" className="space-y-4">
       <h2 className="text-xl font-semibold text-[#d4a054]">Partidas locais</h2>
@@ -117,11 +128,6 @@ export function CampaignSavePicker() {
       <label className="block text-sm">Nome da partida<input required maxLength={80} value={name} onChange={e=>setName(e.target.value)} placeholder="Ex.: Guardiões de Valdória" className="mt-2 block w-full rounded-lg border border-[#d4a054]/30 bg-[#140f0c] px-3 py-2"/></label>
       <button disabled={!slots || !name.trim()} className="rounded-xl bg-[#c45c26] px-5 py-3 font-semibold text-white disabled:opacity-50">Começar nova partida</button>
     </form>
-    <section className="rounded-2xl border border-[#d4a054]/30 bg-[#1a120e] p-5">
-      <h2 className="text-xl text-[#d4a054]">Campanhas cooperativas</h2>
-      <p className="my-3 text-sm text-[#b9a48a]">As mesas online ficam salvas no servidor, separadas das partidas locais.</p>
-      <Link className="inline-block rounded-xl border border-[#d4a054]/40 px-4 py-3" href="/lobby/campanhas">Minhas campanhas online →</Link>
-    </section>
   </main>;
 }
 

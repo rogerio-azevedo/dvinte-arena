@@ -35,6 +35,24 @@ describe("Coop campaign hero selection and inline wizard", () => {
     resetCharactersCache();
   });
 
+  test("direct Story create entry prioritizes the same form, default retains campaign list first", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+      const url = String(input);
+      return new Response(JSON.stringify(url === "/api/characters" ? { characters: [], authenticated: true } : []), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+    const { rerender } = render(<CampaignDirectory startWithNew />);
+    const list = () => screen.getByRole("heading", { name: "Minhas campanhas" });
+    const form = () => screen.getByRole("heading", { name: "Nova campanha" });
+    expect(form().compareDocumentPosition(list()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("link", { name: "← Modo História" }).getAttribute("href")).toBe("/campaign");
+    rerender(<CampaignDirectory />);
+    expect(list().compareDocumentPosition(form()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await screen.findByText(/Suas aventuras e convites aprovados/);
+  });
+
   test("CampaignDirectory lets host choose a saved character or create one in the wizard without losing form fields", async () => {
     const saved: CharacterBuild[] = [
       {
