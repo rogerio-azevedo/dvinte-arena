@@ -37,3 +37,13 @@ export function createCampaignSlot(storage: SlotsStorage, name: string, id: stri
   storage.setItem(key, JSON.stringify(save));
   return { key, name: name.trim(), snapshot: { save, source: "fresh" } };
 }
+
+/** Only a selected local slot may be deleted. For the migrated legacy slot,
+ * remove its old source first so listCampaignSlots cannot resurrect it.
+ * If the second removal fails, the migrated copy still retains the save. */
+export function deleteCampaignSlot(storage: Pick<Storage, "getItem" | "removeItem">, key: string): void {
+  if (!key.startsWith(PREFIX) || !key.slice(PREFIX.length).includes(":") || storage.getItem(key) === null)
+    throw new Error("Partida local não encontrada.");
+  if (key === LEGACY) storage.removeItem(CAMPAIGN_STORAGE_KEY);
+  storage.removeItem(key);
+}

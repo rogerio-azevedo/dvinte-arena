@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import { CampaignClient } from "./CampaignClient";
 import { createCampaignStore, type CampaignStore } from "@/lib/campaign/storage";
-import { createCampaignSlot, listCampaignSlots, type CampaignSlot } from "@/lib/campaign/slots";
+import { createCampaignSlot, deleteCampaignSlot, listCampaignSlots, type CampaignSlot } from "@/lib/campaign/slots";
 import { DIFFICULTIES } from "@/lib/campaign/adaptive";
 import { getCampaignChapter } from "@/lib/campaign/valdoria";
 
@@ -14,7 +14,11 @@ export function CampaignSavePicker() {
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const refresh = useCallback(() => {
-    try { setSlots(listCampaignSlots(window.localStorage)); setError(""); }
+    try {
+      const next = listCampaignSlots(window.localStorage);
+      setSlots(next);
+      setError("");
+    }
     catch { setError("Não foi possível abrir os saves locais. Verifique o armazenamento do navegador."); }
   }, []);
   useEffect(() => {
@@ -22,6 +26,21 @@ export function CampaignSavePicker() {
     window.addEventListener("storage", refresh);
     return () => { window.clearTimeout(timer); window.removeEventListener("storage", refresh); };
   }, [refresh]);
+
+  useEffect(() => {
+    if (!active) return;
+    const onDeleted = (event: StorageEvent) => {
+      if ((event.key === active.slot.key && event.newValue === null) || event.key === null) {
+        try {
+          if (window.localStorage.getItem(active.slot.key) !== null) return;
+          setActive(undefined);
+          setError("Esta partida foi excluída em outra aba.");
+        } catch { /* Storage unavailable; keep the session open. */ }
+      }
+    };
+    window.addEventListener("storage", onDeleted);
+    return () => window.removeEventListener("storage", onDeleted);
+  }, [active]);
 
   function open(slot: CampaignSlot) {
     setActive({slot, store:createCampaignStore(slot.key)});
@@ -33,6 +52,15 @@ export function CampaignSavePicker() {
       open(createCampaignSlot(window.localStorage, name, crypto.randomUUID()));
       setName("");
     } catch { setError("Não foi possível criar a partida. Confira o nome e o espaço disponível."); }
+  }
+  function remove(slot: CampaignSlot) {
+    if (!window.confirm(`Excluir a partida local "${slot.name}"? Todo o progresso desta partida será perdido. Esta ação não pode ser desfeita.`)) return;
+    try {
+      deleteCampaignSlot(window.localStorage, slot.key);
+      refresh();
+    } catch {
+      setError("Não foi possível excluir esta partida. Verifique o armazenamento e tente novamente.");
+    }
   }
   function leave() {
     if (active?.store.hasUnsavedChanges()) {
@@ -69,7 +97,12 @@ export function CampaignSavePicker() {
           const difficulty = DIFFICULTIES.find(d=>d.id===save.settings?.difficulty)?.label ?? "Aventureiro (legado)";
           const date = new Date(save.updatedAt);
           return <article key={slot.key} className="space-y-3 rounded-2xl border border-[#d4a054]/30 bg-[#221812] p-5">
-            <h3 className="break-words text-lg font-semibold">{slot.name}</h3>
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="min-w-0 break-words text-lg font-semibold">{slot.name}</h3>
+              <button type="button" onClick={()=>remove(slot)} aria-label={`Excluir partida ${slot.name}`} title={`Excluir partida ${slot.name}`} className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-[#d4a054]/25 text-[#e08a7a] hover:border-[#e08a7a] hover:bg-[#e08a7a]/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e08a7a]">
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V3h8v3M19 6l-1 15H6L5 6M10 10v7M14 10v7"/></svg>
+              </button>
+            </div>
             <p className="text-sm">Capítulo {chapter?.number ?? 1} · {chapter?.title}</p>
             <p className="text-sm text-[#d4a054]">{difficulty} · {save.completedChapterIds.length} capítulo(s) concluído(s)</p>
             <p className="break-words text-sm text-[#b9a48a]">{save.party.map(h=>h.name+" (nv "+h.level+")").join(" · ")}</p>

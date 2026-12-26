@@ -874,6 +874,14 @@ export function createCampaignStore(key: string) {
       const serialized = JSON.stringify(next);
       try {
         failedRaw = window.localStorage.getItem(key);
+        // A slot deleted in another tab must not be recreated by a stale session.
+        if (key !== CAMPAIGN_STORAGE_KEY && failedRaw === null) {
+          pending = false;
+          cachedRaw = null;
+          cachedSnapshot = parseCampaignSave(null);
+          emit();
+          return cachedSnapshot.save;
+        }
         window.localStorage.setItem(key, serialized);
         cachedRaw = serialized;
         pending = false;
