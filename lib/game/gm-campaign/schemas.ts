@@ -633,6 +633,25 @@ export const gmSessionCommandSchema = z.discriminatedUnion("type", [
     suppressSign: z.boolean().optional(),
     seed: z.number().int().min(1).max(2147483647).optional(),
   }),
+  z.object({
+    type: z.literal("anyspell_prepare"),
+    heroId: z.string().min(1).max(80),
+    domainSlotCircle: z.union([z.literal(3), z.literal(6)]),
+    spellId: z.string().trim().min(1).max(120),
+    entryId: z.string().trim().min(1).max(180).optional(),
+    progressionId: z.string().trim().min(1).max(60).optional(),
+    arcaneListId: z.string().trim().min(1).max(40).optional(),
+    sourceKind: z.enum(["scroll", "spellbook", "gm-granted"]),
+    sourceInstanceId: z.string().trim().min(1).max(120).optional(),
+    gmAuditNote: z.string().trim().max(240).optional(),
+  }),
+  z.object({
+    type: z.literal("anyspell_cast_manual"),
+    heroId: z.string().min(1).max(80),
+    entryId: z.string().trim().min(1).max(180),
+    note: z.string().trim().max(300).optional(),
+    seed: z.number().int().min(1).max(2147483647).optional(),
+  }),
   z.object({ type: z.literal("close_session") }),
 ]);
 

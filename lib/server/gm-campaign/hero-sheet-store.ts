@@ -14,6 +14,7 @@ import { withoutOne } from "@/lib/game/inventory";
 import { totalCharacterLevel } from "@/lib/game/multiclass";
 import { applyProfileUpdate, type ProfileUpdateInput } from "@/lib/game/profile";
 import { replaceToken } from "@/lib/game/token";
+import { anyspellDomainEntryId, anyspellSpecForCircle, isAnyspellSpellId } from "@/lib/rules/anyspell";
 import { xpForLevel } from "@/lib/rules/character";
 import type { CharacterBuild } from "@/lib/rules/types";
 import { applyClassLevelCommand, type ClassLevelCommand } from "@/lib/server/classes";
@@ -323,7 +324,34 @@ export async function runCampaignHeroGrimoire(
           403,
         );
       }
-      const result = applyGrimoireCommand(hero.build, command);
+      if (command.action === "clear-anyspell" && !isGm) {
+        throw new GmCampaignError(
+          "Em campanha, o preparo arcano via Anyspell só é restaurado no descanso longo ou por intervenção do Mestre.",
+          403,
+        );
+      }
+      if (command.action === "prepare-anyspell") {
+        // A ficha não controla o relógio da sessão. Use o comando dedicado que
+        // valida autoria/etapa e avança exatamente os 15 minutos de exploração.
+        throw new GmCampaignError("Prepare Anyspell pela ficha aberta na sessão da campanha para registrar os 15 minutos de preparo.", 400);
+      }
+      if ((command.action === "unprepare" || command.action === "replace") &&
+          (command.domainSlot || command.slotKind === "domain" || isAnyspellSpellId(command.action === "replace" ? command.removeSpellId : command.spellId)) &&
+          (command.slotCircle === 3 || command.slotCircle === 6)) {
+        const currentAnyspell = Object.values(hero.vitals.anyspellPreparations ?? {}).some(
+          (prep) => prep.domainSlotCircle === command.slotCircle && (!command.listId || prep.progressionId === command.listId),
+        );
+        const spentAnyspell = (hero.vitals.spentPreparedEntryIds ?? []).some((entryId) =>
+          entryId === anyspellDomainEntryId(command.listId ?? "cleric", anyspellSpecForCircle(command.slotCircle)!.id),
+        );
+        if (currentAnyspell || spentAnyspell) {
+          throw new GmCampaignError("O espaço de domínio reservado a Anyspell já foi preparado ou gasto hoje. Aguarde o descanso longo.", 409);
+        }
+      }
+      const result = applyGrimoireCommand(hero.build, command, {
+        allowGmGrantedSource: isGm,
+        spentPreparedEntryIds: hero.vitals.spentPreparedEntryIds,
+      });
       if (!result.ok) {
         throw new GmCampaignError(result.error, result.status ?? 400);
       }

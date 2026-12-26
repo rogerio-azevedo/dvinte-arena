@@ -34,7 +34,9 @@ import {
   morphicHealingConcentrationDc,
 } from "@/lib/rules/warshaper";
 import { ANIMAL_COMPANION_TRICKS } from "@/lib/rules/companions";
-import type { CombatAction, Combatant, Size } from "@/lib/rules/types";
+import { ANYSPELL_RULE_SPECS, ARCANE_LIST_LABEL_PT, isAnyspellSpellId } from "@/lib/rules/anyspell";
+import { abilityModifier } from "@/lib/rules/character";
+import type { AnyspellPreparationMeta, CombatAction, Combatant, Size } from "@/lib/rules/types";
 import { BottomSheet } from "./BottomSheet";
 
 export type AttackChoice = "normal" | "full" | "rapid-shot" | "manyshot" | "whirlwind";
@@ -98,6 +100,10 @@ export function actorHasMagic(actor: Combatant | null): boolean {
 
 export interface ReadySpellEntry {
   id: string;
+  /** Chave única da entrada (para Anyspell, usa `entryId` exato do slot de domínio). */
+  entryKey?: string;
+  preparedEntryId?: string;
+  viaAnyspell?: AnyspellPreparationMeta;
   name: string;
   level: number;
   target: SpellTarget;
@@ -107,12 +113,40 @@ export interface ReadySpellEntry {
 
 export function readySpells(actor: Combatant | null): ReadySpellEntry[] {
   if (!actor) return [];
+  const preparedEntries = actor.preparedEntries ?? [];
+  const anyspellEntries =
+    actor.spellcasting !== "spontaneous"
+      ? preparedEntries.filter((e) => Boolean(e.viaAnyspell) && e.executable && !e.spent)
+      : [];
+  const anyspellCountById = new Map<string, number>();
+  const entries: ReadySpellEntry[] = [];
+
+  for (const entry of anyspellEntries) {
+    let def;
+    try {
+      def = getSpell(entry.spellId);
+    } catch {
+      continue;
+    }
+    anyspellCountById.set(entry.spellId, (anyspellCountById.get(entry.spellId) ?? 0) + 1);
+    entries.push({
+      id: entry.spellId,
+      entryKey: entry.entryId,
+      preparedEntryId: entry.entryId,
+      viaAnyspell: entry.viaAnyspell,
+      name: def.name,
+      level: entry.viaAnyspell!.arcaneCircle,
+      target: def.target,
+      remaining: 1,
+      spontaneous: false,
+    });
+  }
+
   const grouped = new Map<string, number>();
   for (const spell of actor.spells ?? []) {
     grouped.set(spell.id, (grouped.get(spell.id) ?? 0) + spell.remaining);
   }
   const spellSlots = actor.spellSlots ?? [];
-  const entries: ReadySpellEntry[] = [];
   for (const [id, preparedRemaining] of grouped) {
     let def;
     try {
@@ -129,24 +163,34 @@ export function readySpells(actor: Combatant | null): ReadySpellEntry[] {
         : usableSlots.reduce((sum, slot) => sum + slot.remaining, 0);
       entries.push({
         id,
+        entryKey: id,
         name: def.name,
         level: def.level,
         target: def.target,
         remaining,
         spontaneous: true,
       });
-    } else if (preparedRemaining > 0) {
-      entries.push({
-        id,
-        name: def.name,
-        level: def.level,
-        target: def.target,
-        remaining: preparedRemaining,
-        spontaneous: false,
-      });
+    } else {
+      const nonAnyspellRemaining = Math.max(0, preparedRemaining - (anyspellCountById.get(id) ?? 0));
+      if (nonAnyspellRemaining > 0) {
+        entries.push({
+          id,
+          entryKey: id,
+          name: def.name,
+          level: def.level,
+          target: def.target,
+          remaining: nonAnyspellRemaining,
+          spontaneous: false,
+        });
+      }
     }
   }
-  return entries.sort((a, b) => a.level - b.level || a.name.localeCompare(b.name, "pt-BR"));
+  return entries.sort(
+    (a, b) =>
+      a.level - b.level ||
+      a.name.localeCompare(b.name, "pt-BR") ||
+      Number(Boolean(a.viaAnyspell)) - Number(Boolean(b.viaAnyspell)),
+  );
 }
 
 function normalizeSpellSearch(value: string): string {
@@ -165,7 +209,9 @@ function SpellPickerSearch({ spells, phone, onClose, children }: {
   const terms = normalizeSpellSearch(query).split(/\s+/).filter(Boolean);
   const circles = [...new Set(spells.map((spell) => spell.level))].sort((a, b) => a - b);
   const filtered = spells.filter((spell) => {
-    const searchable = normalizeSpellSearch(`${spell.name} ${spell.id.replace(/-/g, " ")}`);
+    const searchable = normalizeSpellSearch(
+      `${spell.name} ${spell.id.replace(/-/g, " ")}${spell.viaAnyspell ? ` anyspell dominio ${spell.viaAnyspell.domainSlotCircle}` : ""}`,
+    );
     return (circle === "all" || spell.level === Number(circle)) && terms.every((term) => searchable.includes(term));
   });
   return (
@@ -338,6 +384,7 @@ export function ActionBar({
   actor,
   mode,
   spellId,
+  spellEntryId,
   legal,
   hint,
   result,
@@ -355,6 +402,7 @@ export function ActionBar({
   onTarget,
   onMode,
   onSpell,
+  onCastManualAnyspell,
   onAction,
   onPreviewFacing,
   onAttackChoice,
@@ -370,6 +418,7 @@ export function ActionBar({
   actor: Combatant | null;
   mode: ActionMode;
   spellId: string | null;
+  spellEntryId?: string | null;
   legal: CombatAction[];
   hint: string;
   /** Phone only: takes the hint's place while the dice are being read. */
@@ -389,7 +438,8 @@ export function ActionBar({
   onOpenClimb?: () => void;
   onTarget?: (id: string) => void;
   onMode: (mode: ActionMode) => void;
-  onSpell: (id: string) => void;
+  onSpell: (id: string, preparedEntryId?: string) => void;
+  onCastManualAnyspell?: (entryId: string, prep: AnyspellPreparationMeta) => void;
   onAction: (action: CombatAction) => void;
   onPreviewFacing?: (facing: number | null) => void;
   onAttackChoice?: (choice: AttackChoice) => void;
@@ -1504,6 +1554,15 @@ export function ActionBar({
             ? "Ação padrão já gasta neste turno (ex.: após transformar) — magias disponíveis no próximo turno."
             : null;
 
+  const manualAnyspellEntries = (actor?.preparedEntries ?? []).filter(
+    (entry) => Boolean(entry.viaAnyspell?.requiresManualAdjudication) && !entry.spent,
+  );
+  const unpreparedAnyspellEntries = (actor?.preparedEntries ?? []).filter(
+    (entry) => isAnyspellSpellId(entry.spellId) && !entry.viaAnyspell && !entry.spent,
+  );
+  const actorAsfPercent = Math.max(0, Math.min(100, actor?.arcaneSpellFailurePercent ?? 0));
+  const actorWisMod = actor ? abilityModifier(actor.abilities.wis) : 0;
+
   const spellList = (
     <SpellPickerSearch key={actorId} spells={spells} phone={phone} onClose={() => setDrawer(null)}>
       {(filteredSpells) => <div className="space-y-2">
@@ -1549,9 +1608,18 @@ export function ActionBar({
       ) : (
         <div className="space-y-1.5">
           {filteredSpells.map((spell) => {
-            const selected = spellId === spell.id;
+            const selected =
+              spellId === spell.id &&
+              (spell.preparedEntryId
+                ? spellEntryId === spell.preparedEntryId || !spellEntryId
+                : !spellEntryId);
             const legalForSpell = legal.some(
-              (act) => act.type === "cast" && act.spellId === spell.id,
+              (act) =>
+                act.type === "cast" &&
+                act.spellId === spell.id &&
+                (spell.preparedEntryId
+                  ? act.preparedEntryId === spell.preparedEntryId
+                  : !act.preparedEntryId),
             );
             const unavailableReason = legalForSpell
               ? null
@@ -1562,17 +1630,21 @@ export function ActionBar({
                   : isActorGrappled
                     ? "Bloqueada agarrado"
                     : "Sem alvo no alcance";
+            const anyspell = spell.viaAnyspell;
+            const anyspellDc = anyspell ? 10 + anyspell.arcaneCircle + actorWisMod : null;
             return (
               <button
-                key={spell.id}
+                key={spell.entryKey ?? spell.id}
                 type="button"
                 disabled={disabled}
                 title={
                   unavailableReason
                     ? `${spell.name} — indisponível agora (${unavailableReason})`
-                    : spell.target === "ally"
-                      ? `${spell.name} — clique no próprio token ou aliado ao alcance`
-                      : undefined
+                    : anyspell
+                      ? `${spell.name} via ${ANYSPELL_RULE_SPECS[anyspell.anyspellSpellId].namePt} (Domínio ${anyspell.domainSlotCircle}º · ${ARCANE_LIST_LABEL_PT[anyspell.arcaneListId]} ${anyspell.arcaneCircle}º · NC ${anyspell.casterLevel} · CD ${anyspellDc} SAB · ${anyspell.hasSomaticComponent && actorAsfPercent > 0 ? `Falha arcana ${actorAsfPercent}%` : "Sem ASF"})`
+                      : spell.target === "ally"
+                        ? `${spell.name} — clique no próprio token ou aliado ao alcance`
+                        : undefined
                 }
                 className={`flex w-full items-center justify-between gap-3 rounded-xl text-left text-sm transition-colors disabled:opacity-45 ${
                   phone ? "min-h-12 px-3.5 py-2.5" : "px-3 py-2"
@@ -1581,17 +1653,39 @@ export function ActionBar({
                     ? "bg-[#c45c26] text-white"
                     : unavailableReason
                       ? "bg-[#2a1f16] text-[#a9947b] hover:bg-[#35271c]"
-                      : "bg-[#3a2a1c] text-[#f3e6d0] hover:bg-[#4c3826]"
+                      : anyspell
+                        ? "border border-violet-500/45 bg-[#2a1f33] text-[#f3e6d0] hover:bg-[#362842]"
+                        : "bg-[#3a2a1c] text-[#f3e6d0] hover:bg-[#4c3826]"
                 }`}
                 onClick={() => {
-                  onSpell(spell.id);
+                  if (spell.preparedEntryId) onSpell(spell.id, spell.preparedEntryId);
+                  else onSpell(spell.id);
                   setDrawer(null);
                 }}
               >
                 <div className="min-w-0">
-                  <p className="truncate font-medium">{spell.name}</p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <p className="truncate font-medium">{spell.name}</p>
+                    {anyspell && (
+                      <span
+                        className={`shrink-0 rounded-full px-1.5 py-0 text-[10px] font-semibold ${
+                          selected
+                            ? "bg-black/25 text-white"
+                            : "border border-violet-400/50 bg-violet-950/80 text-violet-200"
+                        }`}
+                      >
+                        Anyspell · Dom {anyspell.domainSlotCircle}º
+                      </span>
+                    )}
+                  </div>
                   <p className={`text-[11px] ${selected ? "text-white/80" : "text-[#b9a48a]"}`}>
-                    {spell.level === 0 ? "Truque" : `Nv ${spell.level}`} · {SPELL_TARGET_LABEL[spell.target]}
+                    {anyspell
+                      ? `Arcana ${anyspell.arcaneCircle}º · ${SPELL_TARGET_LABEL[spell.target]} · NC ${anyspell.casterLevel} · CD ${anyspellDc}${
+                          anyspell.hasSomaticComponent && actorAsfPercent > 0
+                            ? ` · ASF ${actorAsfPercent}%`
+                            : ""
+                        }`
+                      : `${spell.level === 0 ? "Truque" : `Nv ${spell.level}`} · ${SPELL_TARGET_LABEL[spell.target]}`}
                     {unavailableReason ? ` · ${unavailableReason}` : ""}
                   </p>
                 </div>
@@ -1603,6 +1697,64 @@ export function ActionBar({
                   ×{spell.remaining}
                 </span>
               </button>
+            );
+          })}
+        </div>
+      )}
+      {manualAnyspellEntries.length > 0 && (
+        <div className="space-y-1.5 border-t border-[#3a2a1c] pt-2">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+            Anyspell — Arbitragem manual do Mestre
+          </p>
+          {manualAnyspellEntries.map((entry) => {
+            const prep = entry.viaAnyspell!;
+            const dc = 10 + prep.arcaneCircle + actorWisMod;
+            return (
+              <div
+                key={entry.entryId}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-950/35 px-3 py-2 text-xs text-amber-100"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium text-[#f3e6d0]">
+                    {prep.arcaneSpellNamePt}{" "}
+                    <span className="text-[10px] text-amber-200">
+                      (Domínio {prep.domainSlotCircle}º · Arcana {prep.arcaneCircle}º)
+                    </span>
+                  </p>
+                  <p className="text-[10px] text-amber-200/80">
+                    Manual (GM) · NC {prep.casterLevel} · CD {dc} (SAB)
+                    {prep.hasSomaticComponent && actorAsfPercent > 0 ? ` · ASF ${actorAsfPercent}%` : ""}
+                  </p>
+                </div>
+                {onCastManualAnyspell && (
+                  <button
+                    type="button"
+                    disabled={disabled || spellStandardSpent}
+                    onClick={() => {
+                      onCastManualAnyspell(entry.entryId, prep);
+                      setDrawer(null);
+                    }}
+                    className="min-h-9 shrink-0 rounded-lg border border-amber-400/60 bg-amber-900/70 px-2.5 py-1 text-[11px] font-medium text-amber-100 hover:bg-amber-800 disabled:opacity-45"
+                  >
+                    Declarar (GM)
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {unpreparedAnyspellEntries.length > 0 && (
+        <div className="rounded-xl border border-[#3a2a1c] bg-[#1a130e] px-2.5 py-2 text-[11px] text-[#b9a48a]">
+          {unpreparedAnyspellEntries.map((entry) => {
+            const spec = isAnyspellSpellId(entry.spellId) ? ANYSPELL_RULE_SPECS[entry.spellId] : null;
+            return (
+              <p key={entry.entryId}>
+                <strong className="text-[#d4a054]">
+                  {spec?.namePt ?? entry.spellId} (Domínio {entry.circle}º):
+                </strong>{" "}
+                exige 15 min de preparo fora de combate no Grimório antes de disponibilizar a magia arcana.
+              </p>
             );
           })}
         </div>

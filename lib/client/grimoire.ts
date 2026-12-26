@@ -1,7 +1,7 @@
 "use client";
 
 import { refreshCharacters } from "@/lib/client/characters";
-import type { CharacterBuild } from "@/lib/rules/types";
+import type { AnyspellSourceKind, CharacterBuild } from "@/lib/rules/types";
 
 export type GrimoireSlotKindInput = "normal" | "domain";
 
@@ -62,6 +62,26 @@ export type GrimoireCommandInput =
       clearPrepared?: boolean;
       listId?: string;
       circle?: number;
+      expectedRevision?: number;
+    }
+  | {
+      action: "prepare-anyspell";
+      domainSlotCircle: 3 | 6;
+      spellId: string;
+      entryId?: string;
+      progressionId?: string;
+      arcaneListId?: string;
+      sourceKind: AnyspellSourceKind;
+      sourceInstanceId?: string;
+      gmAuditNote?: string;
+      idempotencyKey?: string;
+      expectedRevision?: number;
+    }
+  | {
+      action: "clear-anyspell";
+      domainSlotCircle: 3 | 6;
+      entryId?: string;
+      progressionId?: string;
       expectedRevision?: number;
     };
 

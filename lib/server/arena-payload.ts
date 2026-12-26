@@ -1,3 +1,4 @@
+import { redactAnyspellPreparationFromBuild } from "@/lib/rules/anyspell";
 import type { CombatState, Team } from "@/lib/rules/types";
 import type { ArenaRecord } from "./models";
 
@@ -27,18 +28,23 @@ function projectPvpCombatForViewer(
 
   return {
     ...combat,
-    combatants: combatants.map((c) =>
-      c.team === viewerTeam
-        ? c
-        : {
-            ...c,
-            hp: maskEnemyHp(c.hp),
-            maxHp: 1,
-            tempHp: 0,
-            nonlethalDamage: 0,
-            activeEffects: [],
-          },
-    ),
+    combatants: combatants.map((c) => {
+      if (c.team === viewerTeam) return c;
+      const redacted = {
+        ...c,
+        hp: maskEnemyHp(c.hp),
+        maxHp: 1,
+        tempHp: 0,
+        activeEffects: [],
+        spells: [],
+        spellSlots: [],
+        casterProgressions: undefined,
+        nonlethalDamage: 0,
+      };
+      // Em PvP, não revelar preparações privadas (incluindo escolha de Anyspell) do oponente
+      delete redacted.preparedEntries;
+      return redacted;
+    }),
     log: (combat.log ?? []).map((entry) => {
       const hidesTarget = entry.targetId && enemyIds.has(entry.targetId);
       const hidesActor = !entry.targetId && entry.actorId && enemyIds.has(entry.actorId);
@@ -66,6 +72,12 @@ export function arenaPayload(
     record.mode === "pvp"
       ? projectPvpCombatForViewer(record.combat, you)
       : record.combat;
+  const viewerTeam = record.mode === "pvp" && record.combat.status === "active" && you
+    ? record.combat.combatants.find((unit) => unit.ownerId === you)?.team
+    : undefined;
+  const privateEnemyIds = viewerTeam
+    ? new Set(record.combat.combatants.filter((unit) => unit.team !== viewerTeam).map((unit) => unit.id))
+    : null;
   return {
     id: record.id,
     title,
@@ -74,7 +86,7 @@ export function arenaPayload(
     sandbox: progressionPolicy === "sandbox",
     lobbyId: record.lobbyId,
     stage: record.stage,
-    builds: record.builds,
+    builds: privateEnemyIds ? record.builds.map((build) => privateEnemyIds.has(build.id) ? redactAnyspellPreparationFromBuild(build) : build) : record.builds,
     combat,
     version: record.version,
     reward: record.reward,

@@ -71,6 +71,7 @@ export function useTacticalControls({
 }: UseTacticalControlsOptions) {
   const [mode, setMode] = useState<ActionMode>("move");
   const [spellId, setSpellId] = useState<string | null>(null);
+  const [spellEntryId, setSpellEntryId] = useState<string | null>(null);
   const [attackChoice, setAttackChoice] = useState<AttackChoice>("normal");
   const [damageMode, setDamageMode] = useState<"lethal" | "nonlethal">("lethal");
   const [defensiveCast, setDefensiveCast] = useState(false);
@@ -138,6 +139,14 @@ export function useTacticalControls({
 
   const effectiveSpellId =
     spellId && actorReadySpells.some((entry) => entry.id === spellId) ? spellId : null;
+  const effectiveSpellEntryId =
+    effectiveSpellId &&
+    spellEntryId &&
+    actorReadySpells.some(
+      (entry) => entry.id === effectiveSpellId && entry.preparedEntryId === spellEntryId,
+    )
+      ? spellEntryId
+      : null;
   const activeAttackChoice = attackChoiceAvailable(legal, attackChoice) ? attackChoice : "normal";
   const activeDamageMode: "lethal" | "nonlethal" =
     damageMode === "nonlethal" && legal.some((action) => action.damageMode === "nonlethal")
@@ -300,6 +309,15 @@ export function useTacticalControls({
             : effectiveMode === "cast" &&
               a.type === "cast" &&
               a.spellId === effectiveSpellId &&
+              (effectiveSpellEntryId
+                ? a.preparedEntryId === effectiveSpellEntryId
+                : !a.preparedEntryId ||
+                  !legal.some(
+                    (other) =>
+                      other.type === "cast" &&
+                      other.spellId === effectiveSpellId &&
+                      !other.preparedEntryId,
+                  )) &&
               Boolean(a.defensive) ===
                 (activeDefensiveCast &&
                   legal.some(
@@ -321,7 +339,7 @@ export function useTacticalControls({
           altitudeLabel: rel > 0 ? `+${formatMeters(rel)}` : undefined,
         };
       });
-  }, [combat, ownTurn, legal, effectiveMode, activeAttackChoice, effectiveSpellId, activeDefensiveCast]);
+  }, [combat, ownTurn, legal, effectiveMode, activeAttackChoice, effectiveSpellId, effectiveSpellEntryId, activeDefensiveCast]);
 
   const stackedColumnEntries = useMemo(() => {
     if (!combat || !stackedColumnPos) return [];
@@ -431,20 +449,42 @@ export function useTacticalControls({
       return false;
     }
     if (effectiveMode === "cast" && effectiveSpellId) {
-      const defensive = legal.find(
-        (a) =>
-          a.type === "cast" &&
-          a.spellId === effectiveSpellId &&
-          a.targetId === id &&
-          a.defensive,
-      );
-      const plain = legal.find(
-        (a) =>
-          a.type === "cast" &&
-          a.spellId === effectiveSpellId &&
-          a.targetId === id &&
-          !a.defensive,
-      );
+      const matchesSlot = (a: CombatAction) =>
+        effectiveSpellEntryId
+          ? a.preparedEntryId === effectiveSpellEntryId
+          : !a.preparedEntryId;
+      const defensive =
+        legal.find(
+          (a) =>
+            a.type === "cast" &&
+            a.spellId === effectiveSpellId &&
+            a.targetId === id &&
+            a.defensive &&
+            matchesSlot(a),
+        ) ??
+        legal.find(
+          (a) =>
+            a.type === "cast" &&
+            a.spellId === effectiveSpellId &&
+            a.targetId === id &&
+            a.defensive,
+        );
+      const plain =
+        legal.find(
+          (a) =>
+            a.type === "cast" &&
+            a.spellId === effectiveSpellId &&
+            a.targetId === id &&
+            !a.defensive &&
+            matchesSlot(a),
+        ) ??
+        legal.find(
+          (a) =>
+            a.type === "cast" &&
+            a.spellId === effectiveSpellId &&
+            a.targetId === id &&
+            !a.defensive,
+        );
       const cast = activeDefensiveCast ? (defensive ?? plain) : plain;
       if (cast) {
         void onAction(cast);
@@ -500,15 +540,36 @@ export function useTacticalControls({
     return tryMove(pos);
   }
 
-  function handleSpellSelect(id: string) {
+  function handleSpellSelect(id: string, preparedEntryId?: string) {
     setSpellId(id);
+    setSpellEntryId(preparedEntryId ?? null);
     if (!actor) return;
-    const selfDef = legal.find(
-      (a) => a.type === "cast" && a.spellId === id && a.targetId === actor.id && a.defensive,
-    );
-    const self = legal.find(
-      (a) => a.type === "cast" && a.spellId === id && a.targetId === actor.id && !a.defensive,
-    );
+    const matchesSlot = (a: CombatAction) =>
+      preparedEntryId ? a.preparedEntryId === preparedEntryId : !a.preparedEntryId;
+    const selfDef =
+      legal.find(
+        (a) =>
+          a.type === "cast" &&
+          a.spellId === id &&
+          a.targetId === actor.id &&
+          a.defensive &&
+          matchesSlot(a),
+      ) ??
+      legal.find(
+        (a) => a.type === "cast" && a.spellId === id && a.targetId === actor.id && a.defensive,
+      );
+    const self =
+      legal.find(
+        (a) =>
+          a.type === "cast" &&
+          a.spellId === id &&
+          a.targetId === actor.id &&
+          !a.defensive &&
+          matchesSlot(a),
+      ) ??
+      legal.find(
+        (a) => a.type === "cast" && a.spellId === id && a.targetId === actor.id && !a.defensive,
+      );
     const chosen = activeDefensiveCast ? (selfDef ?? self) : self;
     try {
       if (chosen && getSpell(id).target === "self") {
@@ -630,6 +691,7 @@ export function useTacticalControls({
   return {
     effectiveMode,
     effectiveSpellId,
+    effectiveSpellEntryId,
     activeAttackChoice,
     activeDamageMode,
     activeDefensiveCast,

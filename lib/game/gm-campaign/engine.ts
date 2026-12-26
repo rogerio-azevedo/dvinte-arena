@@ -41,8 +41,10 @@ import {
   hydrateActiveTransformationOnCombatant,
   tickTransformationGameTime,
 } from "@/lib/rules/transformation";
+import { applyAnyspellPreparationsToEntries } from "@/lib/rules/anyspell";
 import type {
   ActiveEffect,
+  AnyspellPreparationMeta,
   ArenaMap,
   CharacterBuild,
   CheckOutcome,
@@ -145,6 +147,17 @@ export function extractHeroVitals(
   const mergedSpent = Array.from(
     new Set([...(previousVitals?.spentPreparedEntryIds ?? []), ...spentFromCombat]),
   );
+  const anyspellPreparations: Record<string, AnyspellPreparationMeta> = {
+    ...(previousVitals?.anyspellPreparations
+      ? structuredClone(previousVitals.anyspellPreparations)
+      : {}),
+  };
+  for (const entry of combatant.preparedEntries ?? []) {
+    if (entry.viaAnyspell) {
+      anyspellPreparations[entry.entryId] = structuredClone(entry.viaAnyspell);
+    }
+  }
+  const hasAnyspellPreps = Object.keys(anyspellPreparations).length > 0;
   let spentSpontaneousSlots: Record<string, number> | undefined = previousVitals?.spentSpontaneousSlots
     ? { ...previousVitals.spentSpontaneousSlots }
     : undefined;
@@ -203,6 +216,7 @@ export function extractHeroVitals(
     conditions: combatant.conditions.filter((c) => PERSISTENT_OUT_OF_COMBAT_CONDITIONS.has(c)),
     activeEffects: cleanEffects,
     spentPreparedEntryIds: mergedSpent,
+    ...(hasAnyspellPreps ? { anyspellPreparations } : {}),
     ...(spentSpontaneousSlots ? { spentSpontaneousSlots } : {}),
     dailyClassResources,
     ...(abilityDamage ? { abilityDamage } : {}),
@@ -404,6 +418,34 @@ export function applyHeroVitalsToCombatant(combatant: Combatant, vitals?: HeroVi
     combatant.activeEffects = restoredEffects;
   }
   syncLegacyCombatantBuffFields(combatant);
+  if (
+    vitals.anyspellPreparations &&
+    Object.keys(vitals.anyspellPreparations).length > 0 &&
+    combatant.preparedEntries?.length
+  ) {
+    combatant.preparedEntries = applyAnyspellPreparationsToEntries(
+      combatant.preparedEntries,
+      vitals.anyspellPreparations,
+      { restEpoch: vitals.spellRestEpoch },
+    );
+    const anyspellSpellIds = new Set<string>();
+    for (const entry of combatant.preparedEntries) {
+      if (entry.viaAnyspell && entry.executable) {
+        anyspellSpellIds.add(entry.spellId);
+      }
+    }
+    for (const spellId of anyspellSpellIds) {
+      const totalExecutable = combatant.preparedEntries.filter(
+        (e) => e.spellId === spellId && e.executable && !e.spent,
+      ).length;
+      const existing = combatant.spells.find((s) => s.id === spellId);
+      if (existing) {
+        existing.remaining = Math.max(existing.remaining, totalExecutable);
+      } else if (totalExecutable > 0) {
+        combatant.spells.push({ id: spellId, remaining: totalExecutable });
+      }
+    }
+  }
   if (vitals.spentPreparedEntryIds?.length && combatant.preparedEntries?.length) {
     const spentSet = new Set(vitals.spentPreparedEntryIds);
     const touchedSpellIds = new Set<string>();

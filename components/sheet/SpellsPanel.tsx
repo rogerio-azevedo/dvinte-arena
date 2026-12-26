@@ -41,7 +41,7 @@ import {
 } from "@/lib/game/grimoire-view";
 import { classLevelOf } from "@/lib/game/multiclass";
 import { getWarlockInvocation } from "@/lib/rules/warlock";
-import type { CharacterBuild } from "@/lib/rules/types";
+import type { AnyspellPreparationMeta, CharacterBuild } from "@/lib/rules/types";
 import {
   classifyEffectDuration,
   sanitizeActiveEffectsForViewer,
@@ -72,6 +72,8 @@ const BONUS_TYPE_PT: Record<string, string> = {
   profane: "Profano",
   untyped: "Sem tipo",
 };
+import { anyspellDomainEntryId, isAnyspellSpellId } from "@/lib/rules/anyspell";
+import { AnyspellDomainSlotCard, type AnyspellPreparePayload, type AnyspellUiSurface } from "./AnyspellDomainSlotCard";
 
 export function SpellsPanel({
   spells,
@@ -81,6 +83,7 @@ export function SpellsPanel({
   build,
   editable = false,
   gmRitualEditable = false,
+  inCombat = false,
   openDomainsSignal = 0,
   effectiveSpellcasting,
   effectiveAbilities,
@@ -88,6 +91,16 @@ export function SpellsPanel({
   viewMode = "base",
   expandedLayout,
   onToggleExpandedLayout,
+  liveAnyspellPreparations,
+  spentPreparedEntryIds,
+  anyspellSurface = "sheet",
+  explorationClockMinutes,
+  onPrepareAnyspell,
+  onClearAnyspell,
+  onCastManualAnyspell,
+  allowGmAnyspellSource = gmRitualEditable,
+  showAnyspellDetails = true,
+  effectiveArcaneSpellFailurePercent,
   onChanged,
   performGrimoire = runCharacterGrimoireCommand,
   performClass = runCharacterClassCommand,
@@ -99,6 +112,7 @@ export function SpellsPanel({
   build?: CharacterBuild;
   editable?: boolean;
   gmRitualEditable?: boolean;
+  inCombat?: boolean;
   openDomainsSignal?: number;
   effectiveSpellcasting?: readonly EffectiveSpellProgressionView[];
   effectiveAbilities?: EffectiveSheetView["abilities"];
@@ -106,6 +120,16 @@ export function SpellsPanel({
   viewMode?: "base" | "current";
   expandedLayout?: boolean;
   onToggleExpandedLayout?: () => void;
+  liveAnyspellPreparations?: Readonly<Record<string, AnyspellPreparationMeta>>;
+  spentPreparedEntryIds?: readonly string[];
+  anyspellSurface?: AnyspellUiSurface;
+  explorationClockMinutes?: number;
+  onPrepareAnyspell?: (payload: AnyspellPreparePayload) => Promise<boolean>;
+  onClearAnyspell?: (entryId: string, domainSlotCircle: 3 | 6) => Promise<boolean>;
+  onCastManualAnyspell?: (entryId: string, prep: AnyspellPreparationMeta) => Promise<boolean>;
+  allowGmAnyspellSource?: boolean;
+  showAnyspellDetails?: boolean;
+  effectiveArcaneSpellFailurePercent?: number;
   onChanged?: (next: CharacterBuild) => void;
   performGrimoire?: (id: string, command: GrimoireCommandInput) => Promise<CharacterBuild>;
   performClass?: (id: string, command: ClassLevelCommandInput) => Promise<CharacterBuild>;
@@ -507,13 +531,52 @@ export function SpellsPanel({
     if (unlockedCircles.length <= 4) return true;
     const cv = activeProgression.circles[circle];
     if (!cv) return false;
-    if (cv.overbooked) return true;
+    if (cv.overbooked || (cv.domainOccurrence && isAnyspellSpellId(cv.domainOccurrence.spellId) && showAnyspellDetails)) return true;
     // Expand first circle with open slots, plus 1st..3rd if few prepared
     const firstInteresting =
       unlockedCircles.find((c) => c.totalFree > 0 || c.knownFree > 0)?.circle ??
       unlockedCircles[0]?.circle;
     return circle === firstInteresting;
   };
+
+  function renderAnyspellSlot(occurrence: GrimoirePreparedOccurrence | null) {
+    if (!showAnyspellDetails || !build || !activeProgression || !occurrence || !isAnyspellSpellId(occurrence.spellId)) return null;
+    if (occurrence.slotCircle !== 3 && occurrence.slotCircle !== 6) return null;
+    const slotEntryId = anyspellDomainEntryId(activeProgression.listId, occurrence.spellId);
+    const prep = liveAnyspellPreparations?.[slotEntryId] ?? build.grimoire?.anyspellPreparations?.[slotEntryId];
+    const isSpent = occurrence.spent === true || Boolean(spentPreparedEntryIds?.includes(slotEntryId));
+    const defaultPrepare = editable && anyspellSurface !== "campaign-session" && !inCombat
+      ? async (payload: AnyspellPreparePayload) => runGrimoire({
+          action: "prepare-anyspell", ...payload,
+        }, "Preparo arcano via Anyspell concluído (15 min)")
+      : undefined;
+    const defaultClear = editable && anyspellSurface !== "campaign-session" && !inCombat
+      ? async (entryId: string, domainSlotCircle: 3 | 6) => runGrimoire({
+          action: "clear-anyspell", domainSlotCircle, entryId, progressionId: activeProgression.listId,
+        }, "Preparo pré-combate de Anyspell limpo")
+      : undefined;
+    return <AnyspellDomainSlotCard
+      build={build}
+      anyspellSpellId={occurrence.spellId}
+      progressionId={activeProgression.listId}
+      wisdomMod={activeProgression.spellAbilityMod}
+      casterLevel={activeProgression.casterLevel}
+      effectiveArcaneSpellFailurePercent={effectiveArcaneSpellFailurePercent}
+      preparation={prep}
+      spent={isSpent}
+      editable={editable}
+      inCombat={inCombat || effectiveRuntime?.source === "combat"}
+      allowGmGrantedSource={allowGmAnyspellSource}
+      allowClearPrecombat={Boolean(onClearAnyspell || defaultClear)}
+      surface={anyspellSurface}
+      explorationClockMinutes={explorationClockMinutes}
+      busy={busy}
+      onOpenCompendium={(id) => openEntry(id, { kind: "spell", character: activeCharacterContext })}
+      onPrepare={onPrepareAnyspell ?? defaultPrepare}
+      onClear={onClearAnyspell ?? defaultClear}
+      onCastManual={onCastManualAnyspell}
+    />;
+  }
 
   const activePickerCircle = pickerRequest
     ? activeProgression.circles[pickerRequest.targetCircle] ?? null
@@ -878,6 +941,7 @@ export function SpellsPanel({
                     key={`${activeProgression.listId}-${cv.circle}`}
                     progression={activeProgression}
                     circleView={cv}
+                    domainSlotDetails={renderAnyspellSlot(cv.domainOccurrence)}
                     editable={editable}
                     busy={busy}
                     combatMode={effectiveMode === "combat"}

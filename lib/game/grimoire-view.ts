@@ -645,7 +645,7 @@ export function buildGrimoireView(
           !usedRuntimeEntryIds.has(entry.entryId) &&
           entry.progressionId === listId &&
           entry.circle === circle &&
-          entry.spellId === spellId &&
+          (entry.spellId === spellId || (domainRestricted && entry.viaAnyspell?.anyspellSpellId === spellId)) &&
           entry.domainRestricted === domainRestricted,
       );
       if (exact) {
@@ -658,7 +658,7 @@ export function buildGrimoireView(
           !usedRuntimeEntryIds.has(entry.entryId) &&
           entry.progressionId === listId &&
           entry.circle === circle &&
-          entry.spellId === spellId,
+          entry.spellId === spellId && !entry.viaAnyspell,
       );
       if (relaxed) {
         usedRuntimeEntryIds.add(relaxed.entryId);

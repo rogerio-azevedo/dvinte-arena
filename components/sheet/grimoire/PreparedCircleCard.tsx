@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   SUPPORT_BADGE_STYLE,
   formatSpellListPt,
@@ -30,6 +30,7 @@ export interface SlotPickerRequest {
 interface PreparedCircleCardProps {
   progression: GrimoireProgressionView;
   circleView: GrimoireCircleView;
+  domainSlotDetails?: ReactNode;
   editable: boolean;
   busy: boolean;
   combatMode: boolean;
@@ -47,6 +48,7 @@ interface PreparedCircleCardProps {
 export function PreparedCircleCard({
   progression,
   circleView,
+  domainSlotDetails,
   editable,
   busy,
   combatMode,
@@ -558,7 +560,8 @@ export function PreparedCircleCard({
                         </button>
                       </div>
 
-                      {circleView.domainOccurrence.summaryPt && (
+                      {domainSlotDetails}
+                      {circleView.domainOccurrence.summaryPt && !domainSlotDetails && (
                         <p className="line-clamp-2 text-[11px] text-[#9b866e]">
                           {circleView.domainOccurrence.summaryPt}
                         </p>

@@ -51,6 +51,7 @@ import {
 import { SIZE_LABEL_PT, ageCategoryPt } from "@/lib/rules/physical";
 import type {
   Alignment,
+  AnyspellPreparationMeta,
   CharacterBuild,
   CombatState,
   Combatant,
@@ -58,6 +59,7 @@ import type {
   HeroVitals,
 } from "@/lib/rules/types";
 import { ActiveEffectsPanel } from "./ActiveEffectsPanel";
+import type { AnyspellPreparePayload, AnyspellUiSurface } from "./AnyspellDomainSlotCard";
 import { BagPanel } from "./BagPanel";
 import { ClassesPanel } from "./ClassesPanel";
 import { FeatsPanel } from "./FeatsPanel";
@@ -119,6 +121,13 @@ export function CharacterSheet({
   party,
   campaignArtifacts,
   campaignRevelations,
+  liveAnyspellPreparations,
+  spentPreparedEntryIds,
+  anyspellSurface,
+  explorationClockMinutes,
+  onPrepareAnyspell,
+  onClearAnyspell,
+  onCastManualAnyspell,
   onActivateArtifactPower,
   onSelectHero,
   onChanged,
@@ -151,6 +160,17 @@ export function CharacterSheet({
   campaignArtifacts?: PlayerOwnedArtifactView[];
   /** Revelações narrativas explicitamente divulgadas ao jogador pelo Mestre. */
   campaignRevelations?: PlayerArtifactRevelationView[];
+  /** Preparos ativos de Anyspell vindos do estado vivo da sessão (`gm_hero.vitals`). */
+  liveAnyspellPreparations?: Readonly<Record<string, AnyspellPreparationMeta>>;
+  /** Entradas preparadas já gastas no dia atual. */
+  spentPreparedEntryIds?: readonly string[];
+  /** Superfície atual para exibir a regra de tempo de 15 min adequada. */
+  anyspellSurface?: AnyspellUiSurface;
+  /** Minutos acumulados no relógio de exploração da sessão (quando em campanha). */
+  explorationClockMinutes?: number;
+  onPrepareAnyspell?: (payload: AnyspellPreparePayload) => Promise<boolean>;
+  onClearAnyspell?: (entryId: string, domainSlotCircle: 3 | 6) => Promise<boolean>;
+  onCastManualAnyspell?: (entryId: string, prep: AnyspellPreparationMeta) => Promise<boolean>;
   onActivateArtifactPower?: (
     artifact: PlayerOwnedArtifactView,
     power: PlayerOwnedArtifactPowerView,
@@ -218,6 +238,15 @@ export function CharacterSheet({
     if (combat.vitals) return hydrateReadOnlyCombatantFromVitals(build, combat.vitals);
     return null;
   }, [showingLive, combat, effectiveSheet, build]);
+  const canInspectPrivateAnyspell = !combat || combat.viewerRole === "owner" || combat.viewerRole === "gm" || combat.viewerRole === undefined;
+  const authorizedAnyspellPreparations = canInspectPrivateAnyspell && showingLive
+    ? liveAnyspellPreparations ?? (grimoireCombatant?.preparedEntries
+        ? Object.fromEntries(grimoireCombatant.preparedEntries.filter((entry) => entry.viaAnyspell).map((entry) => [entry.entryId, entry.viaAnyspell!]))
+        : undefined)
+    : undefined;
+  const authorizedSpentPreparedEntryIds = canInspectPrivateAnyspell && showingLive
+    ? spentPreparedEntryIds ?? grimoireCombatant?.preparedEntries?.filter((entry) => entry.spent).map((entry) => entry.entryId)
+    : undefined;
   const deity = getDeity(build.deityId);
   const isCauseDeity = build.deityId === DEITY_CAUSE_ID;
   const activeDomains = effectiveDomains(build);
@@ -888,6 +917,17 @@ export function CharacterSheet({
             viewMode={showingLive ? "current" : "base"}
             expandedLayout={spellsExpanded}
             onToggleExpandedLayout={() => setSpellsExpanded((v) => !v)}
+            inCombat={Boolean(combat?.combatant && (combat.combatState?.status ?? "active") === "active")}
+            liveAnyspellPreparations={authorizedAnyspellPreparations}
+            spentPreparedEntryIds={authorizedSpentPreparedEntryIds}
+            anyspellSurface={anyspellSurface ?? (sandboxMode ? "arena-sandbox" : "sheet")}
+            explorationClockMinutes={explorationClockMinutes}
+            showAnyspellDetails={canInspectPrivateAnyspell}
+            effectiveArcaneSpellFailurePercent={showingLive && canInspectPrivateAnyspell ? grimoireCombatant?.arcaneSpellFailurePercent : undefined}
+            allowGmAnyspellSource={Boolean(gmRitualEditable && !sandboxMode && canInspectPrivateAnyspell)}
+            onPrepareAnyspell={canInspectPrivateAnyspell && (showingLive || !hasLiveState) ? onPrepareAnyspell : undefined}
+            onClearAnyspell={canInspectPrivateAnyspell && (showingLive || !hasLiveState) ? onClearAnyspell : undefined}
+            onCastManualAnyspell={canInspectPrivateAnyspell && showingLive ? onCastManualAnyspell : undefined}
             performGrimoire={performGrimoire}
             performClass={performClass}
             openDomainsSignal={domainEditRequest}

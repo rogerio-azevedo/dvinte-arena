@@ -1,3 +1,4 @@
+import { redactAnyspellPreparationFromBuild } from "@/lib/rules/anyspell";
 import type { VerifiedPrestigeAlignmentException } from "@/lib/game/alignment";
 import { summarizeBuild } from "@/lib/game/build-character";
 import type { DiceCustomization } from "@/lib/dice3d/styles";
@@ -228,6 +229,8 @@ export function projectCombatForPlayer(
       if (!isViewerHero) {
         // Nunca expõe artefatos/poderes/preparações de outros jogadores no estado de combate
         delete cloned.artifactPowers;
+        const privateAnyspellIds = new Set((cloned.preparedEntries ?? []).filter((entry) => entry.viaAnyspell).map((entry) => entry.spellId));
+        cloned.spells = cloned.spells.filter((spell) => !privateAnyspellIds.has(spell.id) || cloned.preparedEntries?.some((entry) => entry.spellId === spell.id && !entry.viaAnyspell));
         delete cloned.preparedEntries;
       } else if (cloned.artifactPowers) {
         cloned.artifactPowers = cloned.artifactPowers.filter(
@@ -941,6 +944,9 @@ export function projectSceneForViewer(
       ? { pendingCheckRequests: projectedCheckRequests }
       : {}),
     ...(projectedHandout ? { activeHandout: projectedHandout } : { activeHandout: null }),
+    ...(sceneEnvelope.explorationClock
+      ? { explorationClock: structuredClone(sceneEnvelope.explorationClock) }
+      : {}),
     sceneId: s.sceneId,
     title: s.title,
     map: structuredClone(s.map),
@@ -948,7 +954,7 @@ export function projectSceneForViewer(
       viewerRole === "gm"
         ? structuredClone(s.party)
         : s.party.map((memberBuild) =>
-            redactBuildForPlayer(memberBuild, {
+            redactBuildForPlayer(viewerHeroIds.includes(memberBuild.id) ? memberBuild : redactAnyspellPreparationFromBuild(memberBuild), {
               hideCampaignArtifacts: !viewerHeroIds.includes(memberBuild.id),
               ...(viewerHeroIds.includes(memberBuild.id) && hiddenOwnArtifactInstanceIds
                 ? { hiddenArtifactInstanceIds: hiddenOwnArtifactInstanceIds }
@@ -1109,17 +1115,19 @@ export function projectSessionSnapshot(input: {
     .filter((lease) => lease.status === "active" && lease.expiresAtMs > input.nowMs)
     .map(toPublicPcLeaseView);
 
-  // Redação estrita de preferências e efeitos ocultos: jogadores nunca veem preferências privadas nem efeitos gm-only.
+  // Keep both strict effect redaction and private prepared Anyspell/vitals.
   const hiddenUnitIdsForVitals = new Set((input.run?.hiddenUnits ?? []).map((u) => u.unitId));
   const projectedMembers = input.members.map((m) => {
     const includePref = effectiveRole === "gm" || m.userId === input.viewerUserId;
+    const includePrivate = includePref || Boolean(effectiveInspectHeroId && m.heroId === effectiveInspectHeroId);
     const clonedVitals = structuredClone(m.vitals);
     if (clonedVitals && effectiveRole !== "gm") {
       clonedVitals.activeEffects = sanitizeActiveEffectsForViewer(clonedVitals.activeEffects, {
-        viewerRole: "player",
-        isOwner: m.userId === input.viewerUserId,
-        hiddenActorIds: hiddenUnitIdsForVitals,
+        viewerRole: "player", isOwner: includePrivate, hiddenActorIds: hiddenUnitIdsForVitals,
       });
+    }
+    if (!includePrivate && clonedVitals) {
+      delete clonedVitals.anyspellPreparations;
     }
     return {
       userId: m.userId,

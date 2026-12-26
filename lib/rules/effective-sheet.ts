@@ -1,3 +1,4 @@
+import { applyAnyspellPreparationsToEntries } from "./anyspell";
 import { getClass, SKILLS } from "@/lib/data/srd";
 import {
   casterLevelForClass,
@@ -793,6 +794,17 @@ export function hydrateReadOnlyCombatantFromVitals(
     combatant.activeEffects = restoredEffects;
   }
   syncLegacyCombatantBuffFields(combatant);
+  if (vitals.anyspellPreparations && combatant.preparedEntries?.length) {
+    combatant.preparedEntries = applyAnyspellPreparationsToEntries(combatant.preparedEntries, vitals.anyspellPreparations, { restEpoch: vitals.spellRestEpoch });
+    // Keep legacy spell counters aligned to the source-of-truth entries before applying spent IDs.
+    const spellIds = new Set(combatant.preparedEntries.filter((entry) => entry.viaAnyspell && entry.executable).map((entry) => entry.spellId));
+    for (const spellId of spellIds) {
+      const count = combatant.preparedEntries.filter((entry) => entry.spellId === spellId && entry.executable && !entry.spent).length;
+      const legacy = combatant.spells.find((spell) => spell.id === spellId);
+      if (legacy) legacy.remaining = Math.max(legacy.remaining, count);
+      else if (count > 0) combatant.spells.push({ id: spellId, remaining: count });
+    }
+  }
   if (vitals.spentPreparedEntryIds?.length && combatant.preparedEntries?.length) {
     const spentSet = new Set(vitals.spentPreparedEntryIds);
     for (const entry of combatant.preparedEntries) {

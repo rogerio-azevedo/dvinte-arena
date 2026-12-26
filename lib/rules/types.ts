@@ -582,6 +582,8 @@ export interface HeroVitals {
   activeEffects?: ActiveEffect[];
   /** Identidades das preparações de magia já gastas desde o último descanso longo (aditivo). */
   spentPreparedEntryIds?: string[];
+  /** Preparos arcanos ativos via Anyspell / Anyspell Maior neste dia (chaveados por `entryId` do slot de domínio). */
+  anyspellPreparations?: Record<string, AnyspellPreparationMeta>;
   /** Slots gastos por círculo para conjuradores espontâneos desde o último descanso longo (aditivo). */
   spentSpontaneousSlots?: Record<string, number>;
   /** Recursos diários de classe restantes desde o último descanso longo (aditivo). */
@@ -982,6 +984,8 @@ export interface CombatAction {
   targetId?: string;
   attackId?: string;
   spellId?: string;
+  /** Identificador exato da preparação (ex.: slot de domínio Anyspell) ao conjurar `cast`. */
+  preparedEntryId?: string;
   itemId?: string;
   /** ID de instância de inventário ao usar consumível com cargas (poção/pergaminho/varinha). */
   consumableInstanceId?: string;
@@ -1127,6 +1131,77 @@ export interface CombatEvent {
   flightPath?: Position3D[];
 }
 
+export type AnyspellSpellId = "anyspell" | "anyspell-greater";
+
+export type AnyspellSourceKind = "scroll" | "spellbook" | "gm-granted";
+
+export type ArcaneSpellListId = "wizard" | "sorcerer" | "bard" | "assassin";
+
+export interface AnyspellPreparationMeta {
+  /** Identidade exata da entrada de domínio substituída (ex.: "prep:cleric:6:dom:anyspell-greater"). */
+  entryId: string;
+  /** Progressão conjuradora divina dona do slot (ex.: "cleric"). */
+  progressionId: string;
+  /** Magia de domínio consumida no preparo de 15 min ("anyspell" ou "anyspell-greater"). */
+  anyspellSpellId: AnyspellSpellId;
+  /** Círculo do espaço de domínio original ocupado (3 ou 6). */
+  domainSlotCircle: 3 | 6;
+  /** ID da magia arcana preparada no espaço de domínio. */
+  arcaneSpellId: string;
+  /** Nome em PT da magia arcana para UI/log sem depender do catálogo completo no cliente. */
+  arcaneSpellNamePt: string;
+  /** Lista de classe arcana selecionada explicitamente (nunca lista divina). */
+  arcaneListId: ArcaneSpellListId;
+  /** Círculo efetivo da magia arcana na lista escolhida (0–2 para Anyspell, 0–5 para Maior). */
+  arcaneCircle: number;
+  /** Escola da magia arcana (para Foco em Magia / dissipação / tooltips). */
+  school: string;
+  /** Nível de conjurador divino usado na conjuração posterior (Spell Compendium, p. 14). */
+  casterLevel: number;
+  /** Atributo de CD da magia resultante: sempre Sabedoria (Spell Compendium, p. 14). */
+  spellAbility: "wis";
+  /** Indica se a magia arcana possui componente gestual (sujeita a falha arcana por armadura). */
+  hasSomaticComponent: boolean;
+  /** Componentes formatados para log/UI (ex.: "V, G, FD"). */
+  componentsLabelPt: string;
+  /** Custo material em PC, se a magia possuir componente material custoso. */
+  materialCostCp?: number;
+  /** Descrição do componente material/foco, se aplicável. */
+  materialTextPt?: string;
+  /** Indica custo de XP da própria magia arcana. */
+  xpCost?: boolean;
+  /** Origem escrita verificada (pergaminho arcano próprio, grimório inscrito ou concessão GM). */
+  sourceKind: AnyspellSourceKind;
+  /** Rótulo legível da fonte escrita (nunca consumida no preparo). */
+  sourceLabel: string;
+  /** ID da instância de inventário usada como fonte escrita, quando aplicável. */
+  sourceInstanceId?: string;
+  /** ID do item usado como fonte escrita, quando aplicável. */
+  sourceItemId?: string;
+  /** Nota auditável obrigatória quando `sourceKind === "gm-granted"`. */
+  gmAuditNote?: string;
+  /** Tempo de preparo efetivo em minutos de exploração/pré-combate (sempre 15). */
+  preparationMinutes: 15;
+  /** Timestamp ISO do registro do preparo. */
+  preparedAt: string;
+  /** Época de descanso longa em campanha (expira ao descansar). */
+  restEpoch?: number;
+  /** Chave de idempotência aplicada no preparo, quando fornecida. */
+  idempotencyKey?: string;
+  /** Regra SpC p. 14: a magia resultante é arcana e não recebe Metamagia Divina (DMM). */
+  isArcane: true;
+  dmmEligible: false;
+  /** True quando a magia arcana selecionada é legal mas não possui execução automatizada no motor. */
+  requiresManualAdjudication: boolean;
+  /** Metadados descritivos da magia arcana para log e arbitragem manual. */
+  castingTimePt?: string;
+  rangeTextPt?: string;
+  durationTextPt?: string;
+  saveTextPt?: string;
+  srTextPt?: string;
+  summaryPt?: string;
+}
+
 export interface CombatPreparedSpellEntry {
   entryId: string;
   spellId: string;
@@ -1135,6 +1210,8 @@ export interface CombatPreparedSpellEntry {
   domainRestricted: boolean;
   spent: boolean;
   executable: boolean;
+  /** Metadados presentes quando esta entrada de domínio foi substituída por magia arcana via Anyspell. */
+  viaAnyspell?: AnyspellPreparationMeta;
 }
 
 export interface CombatCasterProgressionSnapshot {
@@ -1626,6 +1703,8 @@ export interface CharacterGrimoire {
   preparedSpells?: Record<string, string[]>;
   /** Magias preparadas especificamente em espaços reservados de domínio por círculo ("1".."9" ou "cleric:1".."cleric:9"). */
   domainPreparedSpells?: Record<string, string>;
+  /** Preparos arcanos ativos via Anyspell / Anyspell Maior (substituição atômica do slot de domínio, sem aprender a magia). */
+  anyspellPreparations?: Record<string, AnyspellPreparationMeta>;
   /** Snapshots leves certificados pelo servidor (evita empacotar 608 magias no bundle cliente). */
   spellSnapshots?: Record<string, GrimoireSpellSnapshot>;
   /** Revisão monotônica do grimório. */
