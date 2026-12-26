@@ -2,6 +2,7 @@ import { summarizeBuild } from "@/lib/game/build-character";
 import { mergeProgress, partyXpGain, MAX_PARTY_SIZE } from "@/lib/game/progression";
 import { validateCombatHolds } from "@/lib/rules/combat/maneuvers";
 import type { AnimalCompanionRecord } from "@/lib/rules/companions";
+import type { InteractiveRollConfig } from "@/lib/rules/interactive-rolls";
 import { validateCombatantFlightState } from "@/lib/rules/flight";
 import { validateTerrainLayout } from "@/lib/rules/terrain";
 import type { CharacterBuild, CombatState, Condition, HeroVitals } from "@/lib/rules/types";
@@ -555,6 +556,7 @@ export function startChapterCombat(
   save: CampaignSaveV1,
   chapterId = save.activeChapterId,
   timestamp?: string,
+  interactiveRolls?: InteractiveRollConfig,
 ): CampaignSaveV1 {
   const chapter = getCampaignChapter(chapterId);
   if (!chapter || !canAccessChapter(chapter, save.completedChapterIds)) {
@@ -562,7 +564,7 @@ export function startChapterCombat(
   }
   if (chapter.journey) {
     if (save.activeChapterId !== chapter.id) throw new Error("Abra primeiro o capítulo.");
-    return startJourneyEncounter(save, timestamp);
+    return startJourneyEncounter(save, timestamp, interactiveRolls);
   }
   if (hasJourneyProgress(save) || (save.settings && (save.completedChapterIds.includes(chapterId) || save.phase === "combat"))) return save;
   if (save.settings && save.checkpoint?.chapterId === chapterId && save.activeCombat) return bump(save,{phase:"combat"},timestamp);
@@ -576,6 +578,7 @@ export function startChapterCombat(
     companions: activeCompanions,
     attempt,
     settings: save.settings,
+    ...(interactiveRolls ? { interactiveRolls } : {}),
   });
   const savedAt = nowIso(timestamp);
 
@@ -736,8 +739,9 @@ export function finishChapterScreen(save: CampaignSaveV1, timestamp?: string): C
 export function restartChapterFromCheckpoint(
   save: CampaignSaveV1,
   timestamp?: string,
+  interactiveRolls?: InteractiveRollConfig,
 ): CampaignSaveV1 {
-  if (journeyProgress(save)) return retryJourneyEncounter(save, timestamp);
+  if (journeyProgress(save)) return retryJourneyEncounter(save, timestamp, interactiveRolls);
   if (hasJourneyProgress(save)) return save;
   const chapterId = save.checkpoint?.chapterId ?? save.activeChapterId;
   const chapter = getCampaignChapter(chapterId);
@@ -767,6 +771,7 @@ export function restartChapterFromCheckpoint(
     attempt: nextAttempt,
     settings: save.settings,
     planOverride: save.settings ? save.checkpoint?.plan : undefined,
+    ...(interactiveRolls ? { interactiveRolls } : {}),
   });
   const savedAt = nowIso(timestamp);
 

@@ -439,6 +439,14 @@ export function classifyCombatAction(
         alwaysSafeFallback: true,
         labelPt: "Recusar Ataque de Oportunidade",
       };
+    case "resolve-roll":
+    case "resolve-rolls-batch":
+      return {
+        actionKind: "reactions",
+        resourceKind: "none",
+        alwaysSafeFallback: true,
+        labelPt: "Resolver rolagem pendente",
+      };
     case "aoo":
       return {
         actionKind: "reactions",

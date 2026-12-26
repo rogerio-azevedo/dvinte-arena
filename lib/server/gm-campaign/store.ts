@@ -123,7 +123,17 @@ import {
   type GmSessionSnapshot,
   type PlayerSessionSnapshot,
 } from "@/lib/game/gm-campaign/types";
-import { applyAction, currentActor, resolvePreparedSceneBuff, type ApplyActionOptions } from "@/lib/rules/combat/engine";
+import { applyAction, currentActor, expirePendingRolls, resolvePreparedSceneBuff, type ApplyActionOptions } from "@/lib/rules/combat/engine";
+import {
+  DEFAULT_INTERACTIVE_ROLL_TIMEOUT_MS,
+  applyGmRollTimerControl,
+  authorizeRollResolution,
+  detectTamperedRollPayload,
+  findExpiredPendingRollIds,
+  findRollRequest,
+  formatFallbackNoticePt,
+  hasBlockingPendingRolls,
+} from "@/lib/rules/interactive-rolls";
 import { validateSpellSubstitution } from "@/lib/rules/combat/artifact-substitution";
 import { abilityModifier } from "@/lib/rules/character";
 import { effectiveBinderProgression } from "@/lib/game/multiclass";
@@ -2035,6 +2045,189 @@ export async function openGmSession(
   });
 }
 
+export async function expireGmSessionPendingRollsIfDue(
+  userId: string,
+  campaignId: string,
+  sessionId: string,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const member = await requireActiveMember(tx, campaignId, userId);
+    void member;
+    const [sess] = await tx
+      .select()
+      .from(gmSession)
+      .where(and(eq(gmSession.id, sessionId), eq(gmSession.campaignId, campaignId)))
+      .for("update");
+    if (!sess || sess.phase === "paused" || sess.phase === "closed") return false;
+    const [camp] = await tx
+      .select({ settings: gmCampaign.settings })
+      .from(gmCampaign)
+      .where(eq(gmCampaign.id, campaignId));
+    const campSettings = camp?.settings;
+    const now = new Date();
+    const nowMs = now.getTime();
+    const nowIso = now.toISOString();
+    let changed = false;
+
+    // 1. Expirar rolagens pendentes de combate (iniciativa, d% morrendo, saves, opostos)
+    if (sess.phase === "combat" && sess.activeRunId) {
+      const [runRow] = await tx
+        .select()
+        .from(gmEncounterRun)
+        .where(
+          and(
+            eq(gmEncounterRun.id, sess.activeRunId),
+            eq(gmEncounterRun.sessionId, sess.id),
+          ),
+        )
+        .for("update");
+      if (runRow) {
+        const dueIds = findExpiredPendingRollIds(runRow.data.combat.interactiveRolls, nowMs);
+        if (dueIds.length > 0) {
+          const run = structuredClone(runRow.data);
+          const exp = expirePendingRolls(run.combat, nowMs, {
+            aooMode: "prompt",
+            shouldPromptAoo: (reactor) =>
+              (reactor.team === "party" && Boolean(reactor.ownerId)) ||
+              run.unitControl[reactor.id] === "manual",
+            revealHpInLog: (target) =>
+              target.team === "party" || Boolean(campSettings?.showEnemyHpToPlayers),
+            enforceAdjudicatedInvisibility: Boolean(
+              run.vision?.enabled &&
+                run.vision.mode !== "off" &&
+                (run.vision.enforceConcealment || campSettings?.enforceIlluminationConcealment),
+            ),
+            getConcealmentPercent: (attacker, target, current) =>
+              combatConcealmentForAttack({ ...run, combat: current }, attacker, target, campSettings),
+          });
+          if (exp.changed) {
+            run.combat = exp.combat;
+            const syncedRun = syncRunVisionMemory(run);
+            await tx
+              .update(gmEncounterRun)
+              .set({ data: syncedRun, updatedAt: now })
+              .where(eq(gmEncounterRun.id, runRow.id));
+            await syncCombatHeroVitals(tx, campaignId, syncedRun, nowIso);
+            await appendEvent(tx, {
+              campaignId,
+              sessionId,
+              visibility: "public",
+              kind: "combat",
+              summary: `${exp.resolvedIds.length} rolagem(ns) resolvida(s) automaticamente após 10s.`,
+              payload: { resolvedRollIds: exp.resolvedIds, resolutionSource: "timeout" },
+            });
+            changed = true;
+          }
+        }
+      }
+    }
+
+    // 2. Expirar pedidos de teste de cena/armadilha temporizados (`pendingCheckRequests`)
+    const nextScene = structuredClone(sess.scene);
+    const pendingReqs = nextScene.pendingCheckRequests ?? [];
+    const dueCheckReqs = pendingReqs.filter(
+      (req) => typeof req.deadlineAtMs === "number" && nowMs >= req.deadlineAtMs,
+    );
+    if (dueCheckReqs.length > 0) {
+      const heroes = await loadHeroesWithMembers(tx, campaignId);
+      const [activeRunRow] = sess.activeRunId
+        ? await tx
+            .select()
+            .from(gmEncounterRun)
+            .where(eq(gmEncounterRun.id, sess.activeRunId))
+            .for("update")
+        : [];
+      for (const req of dueCheckReqs) {
+        const expectedIds =
+          req.targetHeroIds === "all" ? heroes.map((h) => h.heroId) : req.targetHeroIds;
+        const missingIds = expectedIds.filter((hid) => !req.fulfilledHeroIds.includes(hid));
+        for (const hid of missingIds) {
+          const resolved = resolveAdHocCheck({
+            check:
+              req.mode === "save"
+                ? {
+                    mode: "save",
+                    targetId: hid,
+                    saveType: req.saveType ?? "ref",
+                    dc: req.dc,
+                    sourceLabel: req.label,
+                    visibility: "public",
+                    ...(req.failDamage ? { failDamage: req.failDamage } : {}),
+                  }
+                : {
+                    mode: "skill",
+                    targetId: hid,
+                    skillId: req.skillId ?? "spot",
+                    dc: req.dc,
+                    sourceLabel: req.label,
+                    visibility: "public",
+                  },
+            seed: randomInt(1, 2147483647),
+            combat: activeRunRow?.data.combat ?? null,
+            heroes,
+          });
+          if (req.mode === "save" && resolved.appliedDamage && resolved.appliedDamage > 0) {
+            const hero = heroes.find((h) => h.heroId === hid);
+            if (hero) {
+              await tx
+                .update(gmHero)
+                .set({
+                  vitals: {
+                    ...hero.vitals,
+                    currentHp: hero.vitals.currentHp - resolved.appliedDamage,
+                    updatedAt: nowIso,
+                  },
+                  updatedAt: now,
+                })
+                .where(
+                  and(
+                    eq(gmHero.id, hero.heroId),
+                    eq(gmHero.campaignId, campaignId),
+                    eq(gmHero.status, "active"),
+                    isNull(gmHero.archivedAt),
+                  ),
+                );
+            }
+          }
+          req.fulfilledHeroIds.push(hid);
+          const fallbackTag = formatFallbackNoticePt(DEFAULT_INTERACTIVE_ROLL_TIMEOUT_MS);
+          await appendEvent(tx, {
+            campaignId,
+            sessionId,
+            visibility: "public",
+            kind: "check",
+            summary: `${resolved.summary} [${fallbackTag}]`,
+            payload: {
+              check: resolved.outcome,
+              requestId: req.id,
+              resolutionSource: "timeout",
+              fallbackNoticePt: fallbackTag,
+            },
+          });
+        }
+      }
+      nextScene.pendingCheckRequests = pendingReqs.filter((req) => {
+        const expectedIds =
+          req.targetHeroIds === "all" ? heroes.map((h) => h.heroId) : req.targetHeroIds;
+        return !expectedIds.every((hid) => req.fulfilledHeroIds.includes(hid));
+      });
+      changed = true;
+    }
+
+    if (changed) {
+      await tx
+        .update(gmSession)
+        .set({
+          scene: nextScene,
+          revision: sess.revision + 1,
+          updatedAt: now,
+        })
+        .where(eq(gmSession.id, sess.id));
+    }
+    return changed;
+  });
+}
+
 export async function readGmSessionSnapshot(
   userId: string,
   campaignId: string,
@@ -3267,21 +3460,31 @@ export async function executeGmSessionCommand(
                 : "ref";
             const dcMatch = /cd\s*(\d+)/i.exec(trap.saveOrSkill);
             const dc = dcMatch ? Number(dcMatch[1]) : trap.detectionDc;
-            const resolved = resolveAdHocCheck({
-              check: {
-                mode: "save",
-                targetId: cmd.targetHeroId,
-                saveType,
-                dc,
-                sourceLabel: trap.name,
-                visibility: "public",
-              },
-              seed: randomInt(1, 2147483647),
-              combat: activeRunRow?.data.combat ?? null,
-              heroes,
-            });
-            trapCheckOutcome = resolved.outcome;
-            summary = `${summary} ${resolved.summary}`;
+            const timerMode = camp.settings?.rollTimerMode ?? "timed-10s";
+            const trapReq: GmPendingCheckRequest = {
+              id: `req-trap-${randomUUID().slice(0, 8)}`,
+              mode: "save",
+              saveType,
+              dc,
+              showDcToPlayers: !camp.settings?.hideSaveDcFromPlayers,
+              label: trap.name,
+              targetHeroIds: [cmd.targetHeroId],
+              fulfilledHeroIds: [],
+              createdAt: nowIso,
+              deadlineAtMs:
+                timerMode === "timed-10s" ? nowMs + DEFAULT_INTERACTIVE_ROLL_TIMEOUT_MS : null,
+              sourceKind: "trap",
+            };
+            nextScene.pendingCheckRequests = [
+              ...(nextScene.pendingCheckRequests ?? []),
+              trapReq,
+            ].slice(-10);
+            const heroName =
+              heroes.find((h) => h.heroId === cmd.targetHeroId)?.build.name ?? cmd.targetHeroId;
+            const saveLabel =
+              saveType === "fort" ? "Fortitude" : saveType === "will" ? "Vontade" : "Reflexos";
+            summary = `${summary} ${heroName} deve rolar ${saveLabel} para escapar!`;
+            trapCheckOutcome = { requestId: trapReq.id, pending: true };
           }
         }
         nextScene.sceneTraps = traps;
@@ -3548,6 +3751,15 @@ export async function executeGmSessionCommand(
           fromCurrentScene: cmd.fromCurrentScene,
           settings: camp.settings,
           artifactPowersByHeroId,
+          interactiveRolls: {
+            enabled: true,
+            defaultTimeoutMs: DEFAULT_INTERACTIVE_ROLL_TIMEOUT_MS,
+            timerMode: camp.settings?.rollTimerMode ?? "timed-10s",
+            nowMs,
+            encounterId: revRow.encounterId,
+            sessionId,
+            hideSaveDcFromPlayers: camp.settings?.hideSaveDcFromPlayers === true,
+          },
         });
         const runId = randomUUID();
         await tx.insert(gmEncounterRun).values({
@@ -3570,7 +3782,7 @@ export async function executeGmSessionCommand(
           visibility: "public",
           kind: "combat",
           actorUserId: userId,
-          summary: `Encontro "${runData.title}" iniciado! Iniciativa rolada (Rodada 1).`,
+          summary: `Encontro "${runData.title}" iniciado! Aguardando rolagens de iniciativa.`,
         });
         break;
       }
@@ -3581,6 +3793,99 @@ export async function executeGmSessionCommand(
         }
         const run = structuredClone(activeRunRow.data);
         const action = cmd.action as unknown as CombatAction;
+
+        // Resolução de rolagens interativas pendentes (P0/P1/P2/P3/P4)
+        if (action.type === "resolve-roll" || action.type === "resolve-rolls-batch") {
+          const tampered = detectTamperedRollPayload(action);
+          if (tampered) throw new GmCampaignError(tampered, 400);
+          const ir = run.combat.interactiveRolls;
+          if (!ir?.enabled) {
+            throw new GmCampaignError("Rolagens interativas não estão ativas neste encontro.", 400);
+          }
+          const reqIds =
+            action.type === "resolve-rolls-batch"
+              ? Array.from(new Set(action.rollRequestIds ?? []))
+              : action.rollRequestId
+                ? [action.rollRequestId]
+                : [];
+          if (reqIds.length === 0) {
+            throw new GmCampaignError("Informe o identificador do pedido de rolagem.", 400);
+          }
+
+          const runLeases = await loadActivePcLeasesForRunTx(
+            tx,
+            { campaignId, sessionId: sess.id, encounterRunId: activeRunRow.id },
+            { forUpdate: true },
+          );
+          let resolvedSource: "manual" | "delegated" = "manual";
+          let anyPending = false;
+          for (const reqId of reqIds) {
+            const lookup = findRollRequest(ir, reqId);
+            if (!lookup) {
+              throw new GmCampaignError("Pedido de rolagem não encontrado.", 404);
+            }
+            const actorUnit = run.combat.combatants.find((c) => c.id === lookup.request.actorId);
+            const activeLease = runLeases.find((l) => l.combatantId === lookup.request.actorId);
+            const auth = authorizeRollResolution({
+              request: lookup.request,
+              actorCombatant: actorUnit,
+              requesterRole: isGm ? "gm" : "player",
+              requesterUserId: userId,
+              activeLeaseController:
+                activeLease?.controller === "gm_manual" || activeLease?.controller === "game_ai"
+                  ? activeLease.controller
+                  : null,
+            });
+            if (!auth.ok) {
+              throw new GmCampaignError(auth.error, auth.status);
+            }
+            if (auth.source === "delegated") resolvedSource = "delegated";
+            if (lookup.isPending) anyPending = true;
+          }
+
+          if (anyPending) {
+            const prevLogLen = run.combat.log.length;
+            try {
+              run.combat = applyAction(run.combat, action, {
+                ...combatApplyOpts(run),
+                rollResolutionSource: resolvedSource,
+                rollResolvedByUserId: userId,
+                nowMs,
+              });
+            } catch (err) {
+              throw new GmCampaignError(
+                err instanceof Error ? err.message : "Erro ao resolver rolagem.",
+                400,
+              );
+            }
+            const syncedRun = syncRunAooClock(syncRunVisionMemory(run), camp.settings, now);
+            await tx
+              .update(gmEncounterRun)
+              .set({ data: syncedRun, updatedAt: now })
+              .where(eq(gmEncounterRun.id, activeRunRow.id));
+            await syncCombatHeroVitals(tx, campaignId, syncedRun, nowIso);
+            const newEvents = syncedRun.combat.log.slice(prevLogLen);
+            if (newEvents.length > 0) {
+              await appendEvent(tx, {
+                campaignId,
+                sessionId,
+                visibility: "public",
+                kind: "combat",
+                actorUserId: userId,
+                summary: newEvents[newEvents.length - 1]!.message,
+                payload: { rollRequestIds: reqIds, resolutionSource: resolvedSource },
+              });
+            }
+          }
+          break;
+        }
+
+        if (hasBlockingPendingRolls(run.combat)) {
+          throw new GmCampaignError(
+            "Há uma rolagem pendente aguardando resolução dos jogadores antes de continuar o combate.",
+            409,
+          );
+        }
         // A resolução parcial atual depende de todos os mortos-vivos afetáveis.
         // Recuse antes de qualquer consulta de legalidade, sem inspecionar alvos ocultos.
         if (!isGm && (action.type === "turn-undead" || action.type === "greater-turn-undead") && run.vision?.enabled && run.vision.mode !== "off") {
@@ -5397,6 +5702,7 @@ export async function executeGmSessionCommand(
         if (cmd.mode === "skill" && !cmd.skillId) {
           throw new GmCampaignError("Informe a perícia do teste.", 400);
         }
+        const timerMode = camp.settings?.rollTimerMode ?? "timed-10s";
         const req: GmPendingCheckRequest = {
           id: `req-${randomUUID().slice(0, 8)}`,
           mode: cmd.mode,
@@ -5409,6 +5715,9 @@ export async function executeGmSessionCommand(
           targetHeroIds: cmd.targetHeroIds,
           fulfilledHeroIds: [],
           createdAt: nowIso,
+          deadlineAtMs:
+            timerMode === "timed-10s" ? nowMs + DEFAULT_INTERACTIVE_ROLL_TIMEOUT_MS : null,
+          sourceKind: "gm-request",
         };
         const existing = [...(nextScene.pendingCheckRequests ?? []), req].slice(-10);
         nextScene.pendingCheckRequests = existing;
@@ -5449,6 +5758,25 @@ export async function executeGmSessionCommand(
         const targetHeroId = isGm && cmd.heroId ? cmd.heroId : ownHero?.heroId;
         if (!targetHeroId) {
           throw new GmCampaignError("Herói não vinculado para responder ao teste.", 400);
+        }
+        if (isGm && cmd.heroId && cmd.heroId !== ownHero?.heroId) {
+          // GM só pode rolar pedido de teste por PC ausente se houver delegação temporária `gm_manual` ativa
+          const activeLeases = activeRunRow
+            ? await loadActivePcLeasesForRunTx(tx, {
+                campaignId,
+                sessionId: sess.id,
+                encounterRunId: activeRunRow.id,
+              })
+            : [];
+          const hasGmLease = activeLeases.some(
+            (l) => l.combatantId === targetHeroId && l.controller === "gm_manual",
+          );
+          if (!hasGmLease) {
+            throw new GmCampaignError(
+              "Aguardando rolagem do jogador dono do herói (Mestre não pode forçar dado sem delegação de ausência).",
+              403,
+            );
+          }
         }
         if (
           req.targetHeroIds !== "all" &&
@@ -5581,6 +5909,55 @@ export async function executeGmSessionCommand(
         nextScene.pendingCheckRequests = (nextScene.pendingCheckRequests ?? []).filter(
           (r) => r.id !== cmd.requestId,
         );
+        break;
+      }
+
+      case "gm_roll_control": {
+        if (!isGm) throw new GmCampaignError("Apenas o mestre controla o temporizador de rolagens.", 403);
+        if (sess.phase !== "combat" || !activeRunRow) {
+          throw new GmCampaignError("Não há combate ativo para ajustar o temporizador de rolagens.", 409);
+        }
+        const run = structuredClone(activeRunRow.data);
+        if (!run.combat.interactiveRolls?.enabled) {
+          throw new GmCampaignError("Rolagens interativas não estão ativas neste encontro.", 400);
+        }
+        if (cmd.action === "set-mode") {
+          applyGmRollTimerControl(
+            run.combat.interactiveRolls,
+            { action: "set-mode", mode: cmd.mode ?? "narrative-no-deadline" },
+            nowMs,
+          );
+        } else if (cmd.action === "extend") {
+          applyGmRollTimerControl(
+            run.combat.interactiveRolls,
+            { action: "extend", extraMs: cmd.extraMs ?? DEFAULT_INTERACTIVE_ROLL_TIMEOUT_MS },
+            nowMs,
+          );
+        } else {
+          applyGmRollTimerControl(run.combat.interactiveRolls, { action: cmd.action }, nowMs);
+        }
+        await tx
+          .update(gmEncounterRun)
+          .set({ data: run, updatedAt: now })
+          .where(eq(gmEncounterRun.id, activeRunRow.id));
+        const label =
+          cmd.action === "pause"
+            ? "Mestre pausou o temporizador de rolagens."
+            : cmd.action === "resume"
+              ? "Mestre retomou o temporizador de rolagens."
+              : cmd.action === "extend"
+                ? `Mestre estendeu o prazo de rolagens em +${Math.round((cmd.extraMs ?? 10_000) / 1000)}s.`
+                : cmd.mode === "narrative-no-deadline"
+                  ? "Mestre ativou modo narrativo (sem prazo automático de rolagem)."
+                  : "Mestre ativou modo temporizado (10s por rolagem).";
+        await appendEvent(tx, {
+          campaignId,
+          sessionId,
+          visibility: "public",
+          kind: "system",
+          actorUserId: userId,
+          summary: label,
+        });
         break;
       }
 

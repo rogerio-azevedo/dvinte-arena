@@ -932,9 +932,15 @@ async function start(
       "Divida a sala em dois times de 1, 2 ou 3 jogadores.",
     );
   const mode: "pvp" | "multiplayer" = room.pvpTeams ? "pvp" : "multiplayer";
+  const interactiveRollConfig = {
+    enabled: true as const,
+    defaultTimeoutMs: 10_000,
+    nowMs,
+    availableAtMs: nowMs + LOBBY_COUNTDOWN_MS,
+  };
   const { combat, title } = room.pvpTeams
     ? {
-        combat: startPvpCombat(builds, room.pvpTeams, seed, companions),
+        combat: startPvpCombat(builds, room.pvpTeams, seed, companions, interactiveRollConfig),
         title: "PvP · Azul × Vermelho",
       }
     : startArenaCombat({
@@ -943,6 +949,7 @@ async function start(
         stage: 1,
         seed,
         difficulty: room.difficulty,
+        interactiveRolls: interactiveRollConfig,
       });
 
   const arenaId = newId("arena");

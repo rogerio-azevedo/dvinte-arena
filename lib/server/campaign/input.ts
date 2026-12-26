@@ -79,6 +79,8 @@ const action = z.strictObject({
     "morphic-weapon",
     "morphic-heal",
     "command-companion",
+    "resolve-roll",
+    "resolve-rolls-batch",
   ]),
   actorId: token,
   actionId: token.optional(),
@@ -127,6 +129,9 @@ const action = z.strictObject({
   flightPath: z.array(pos3d).max(80).optional(),
   flightHeadingDeg: z.int().min(0).max(315).optional(),
   flightIntent: z.enum(["takeoff", "fly", "land", "hover"]).optional(),
+  rollRequestId: revisionToken.optional(),
+  rollRequestIds: z.array(revisionToken).min(1).max(16).optional(),
+  expectedRollVersion: z.int().min(1).max(10000).optional(),
 });
 export const createInput = z
   .strictObject({

@@ -5,6 +5,7 @@ import { writeCopilotAuditLog, type VerifiedMcpPrincipal } from "./grants";
 import {
   executeDelegatedCombatActionForMcp,
   getDelegatedTurnContextForMcp,
+  resolvePendingRollForMcp,
 } from "./session-delegation";
 import {
   handleToolException,
@@ -45,6 +46,21 @@ export const executeDelegatedCombatActionInputSchema = z
     "Informe actionKey (preferencial) ou action correspondente a uma entrada exata de legalActions.",
   );
 
+export const resolvePendingRollInputSchema = z
+  .object({
+    campaignId: z.uuid("campaignId deve ser um UUID válido."),
+    sessionId: z.uuid("sessionId deve ser um UUID válido."),
+    encounterRunId: z.uuid("encounterRunId deve ser um UUID válido."),
+    rollRequestId: z.string().trim().min(1).max(120),
+    expectedRevision: z
+      .number()
+      .int()
+      .min(1, "expectedRevision é obrigatório (consulte get_delegated_turn_context antes de agir)."),
+    expectedRollVersion: z.number().int().min(1).optional(),
+    idempotencyKey: idempotencyKeySchema,
+  })
+  .strict();
+
 // =========================================================================
 // Handlers MCP — Fatia 3C (escopo session:combat:delegate)
 // =========================================================================
@@ -68,15 +84,21 @@ export async function runGetDelegatedTurnContext(
     });
 
     const waiting = Boolean(payload.waitingForDelegatedActor);
+    const waitingRoll = Boolean(payload.waitingForDelegatedRoll);
     const activeName = String(payload.activeActorName ?? "indefinido");
     const legalCount = Array.isArray(payload.legalActions)
       ? payload.legalActions.length
       : 0;
+    const pendingRollCount = Array.isArray(payload.pendingRolls)
+      ? payload.pendingRolls.length
+      : 0;
 
     return {
-      text: waiting
-        ? `Turno delegado ativo: vez de ${activeName} (Rodada ${String(payload.round)}, rev ${String(payload.revision)}). ${legalCount} ação(ões) legal(is) disponível(is).`
-        : String(payload.instructions ?? `Aguardando turno (vez atual: ${activeName}).`),
+      text: waitingRoll
+        ? `Rolagem(ns) interativa(s) pendente(s) para combatente delegado (${pendingRollCount} pedido(s), rev ${String(payload.revision)}). Use resolve_pending_roll.`
+        : waiting
+          ? `Turno delegado ativo: vez de ${activeName} (Rodada ${String(payload.round)}, rev ${String(payload.revision)}). ${legalCount} ação(ões) legal(is) disponível(is).`
+          : String(payload.instructions ?? `Aguardando turno (vez atual: ${activeName}).`),
       structuredContent: payload,
     };
   } catch (err) {
@@ -139,6 +161,47 @@ export async function runExecuteDelegatedCombatAction(
       clientId: principal.clientId,
       campaignId: input.campaignId,
       action: "mcp.write.execute_delegated_combat_action",
+      origin: principal.origin,
+      resourceId: input.encounterRunId,
+      outcome: handled.auditOutcome,
+      errorCode: handled.errorCode,
+    });
+    return handled.outcome;
+  }
+}
+
+export async function runResolvePendingRoll(
+  principal: VerifiedMcpPrincipal,
+  input: z.infer<typeof resolvePendingRollInputSchema>,
+): Promise<ToolOutcome<Record<string, unknown>>> {
+  try {
+    const result = await resolvePendingRollForMcp(principal, {
+      campaignId: input.campaignId,
+      sessionId: input.sessionId,
+      encounterRunId: input.encounterRunId,
+      rollRequestId: input.rollRequestId,
+      expectedRevision: input.expectedRevision,
+      expectedRollVersion: input.expectedRollVersion,
+      idempotencyKey: input.idempotencyKey,
+    });
+
+    const p = result.payload;
+    const summary =
+      (p.result as { summaryPt?: string } | null | undefined)?.summaryPt ??
+      `Rolagem ${String(p.rollRequestId)} resolvida`;
+
+    return {
+      text: `${summary} (rev ${String(p.newRevision)}${result.replay ? ", replay idempotente" : ""}${p.alreadyResolved ? ", já resolvida" : ""}).`,
+      structuredContent: p,
+    };
+  } catch (err) {
+    const handled = handleToolException(err);
+    await writeCopilotAuditLog({
+      correlationId: principal.correlationId,
+      userId: principal.userId,
+      clientId: principal.clientId,
+      campaignId: input.campaignId,
+      action: "mcp.write.resolve_pending_roll",
       origin: principal.origin,
       resourceId: input.encounterRunId,
       outcome: handled.auditOutcome,

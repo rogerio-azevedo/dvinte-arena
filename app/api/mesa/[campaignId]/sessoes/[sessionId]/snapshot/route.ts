@@ -3,7 +3,10 @@ import {
   assertEntityUuid,
   gmApi,
 } from "@/lib/server/gm-campaign/api";
-import { readGmSessionSnapshot } from "@/lib/server/gm-campaign/store";
+import {
+  expireGmSessionPendingRollsIfDue,
+  readGmSessionSnapshot,
+} from "@/lib/server/gm-campaign/store";
 
 type Context = { params: Promise<{ campaignId: string; sessionId: string }> };
 
@@ -16,10 +19,13 @@ export function GET(request: Request, ctx: Context) {
     const rawAsHeroId = url.searchParams.get("asHeroId")?.trim() || undefined;
     const asHeroId =
       rawAsHeroId && /^[a-zA-Z0-9_-]{1,80}$/.test(rawAsHeroId) ? rawAsHeroId : undefined;
+    const validCampaignId = assertCampaignUuid(campaignId);
+    const validSessionId = assertEntityUuid(sessionId, "Sessão");
+    await expireGmSessionPendingRollsIfDue(userId, validCampaignId, validSessionId);
     return readGmSessionSnapshot(
       userId,
-      assertCampaignUuid(campaignId),
-      assertEntityUuid(sessionId, "Sessão"),
+      validCampaignId,
+      validSessionId,
       { viewAsPlayer, asHeroId, includeAmbientCaptions },
     );
   });

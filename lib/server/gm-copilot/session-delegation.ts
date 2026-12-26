@@ -38,6 +38,11 @@ import {
   publicAc,
   type ApplyActionOptions,
 } from "@/lib/rules/combat/engine";
+import {
+  authorizeRollResolution,
+  findRollRequest,
+  hasBlockingPendingRolls,
+} from "@/lib/rules/interactive-rolls";
 import type { CombatAction } from "@/lib/rules/types";
 import { GmCampaignError } from "@/lib/server/gm-campaign/errors";
 import {
@@ -1040,6 +1045,8 @@ export async function getDelegatedTurnContextForMcp(
     return {
       ...base,
       waitingForDelegatedActor: false,
+      waitingForDelegatedRoll: false,
+      pendingRolls: [],
       legalActions: [],
       instructions:
         dto.status === "paused_for_gm"
@@ -1047,6 +1054,56 @@ export async function getDelegatedTurnContextForMcp(
           : sess.phase === "paused"
             ? "Sessão pausada pelo Mestre. Aguarde retomada sem tentar agir."
             : `Delegação/encontro não está ativo (${dto.status} / fase ${sess.phase}).`,
+    };
+  }
+
+  // Rolagens interativas pendentes (iniciativa, saves, estabilização etc.)
+  const allPendingRolls = combat.interactiveRolls?.pending ?? [];
+  const delegatedPendingRolls = allPendingRolls
+    .filter((req) => {
+      if (req.status !== "pending") return false;
+      const c = combat.combatants.find((u) => u.id === req.actorId);
+      return Boolean(c && !c.ownerId && dto.delegatedCombatantIds.includes(c.id));
+    })
+    .map((req) => ({
+      rollRequestId: req.id,
+      kind: req.kind,
+      actorId: req.actorId,
+      actorName: req.actorName,
+      title: req.title,
+      narrative: req.narrative,
+      dieSides: req.dieSides,
+      dieLabel: req.dieSides === 100 ? "d%" : "d20",
+      bonus: req.bonus,
+      dc: req.dc ?? null,
+      deadlineAtMs: req.deadlineAtMs ?? null,
+      version: req.version,
+    }));
+
+  if (hasBlockingPendingRolls(combat)) {
+    if (delegatedPendingRolls.length > 0) {
+      return {
+        ...base,
+        waitingForDelegatedActor: false,
+        waitingForDelegatedRoll: true,
+        interactiveRollsPhase: combat.interactiveRolls?.phase ?? "combat",
+        pendingRolls: delegatedPendingRolls,
+        blockingPendingRollsCount: allPendingRolls.length,
+        legalActions: [],
+        instructions:
+          "Há rolagem(ns) interativa(s) pendente(s) para combatente(s) delegado(s). Use resolve_pending_roll informando rollRequestId, expectedRevision e idempotencyKey. O motor DVinte realiza o RNG canônico.",
+      };
+    }
+    return {
+      ...base,
+      waitingForDelegatedActor: false,
+      waitingForDelegatedRoll: false,
+      interactiveRollsPhase: combat.interactiveRolls?.phase ?? "combat",
+      pendingRolls: [],
+      blockingPendingRollsCount: allPendingRolls.length,
+      legalActions: [],
+      instructions:
+        "Combate aguardando rolagens interativas de jogadores ou do Mestre. Nunca tente rolar dados de heróis de jogadores.",
     };
   }
 
@@ -1066,6 +1123,8 @@ export async function getDelegatedTurnContextForMcp(
     return {
       ...base,
       waitingForDelegatedActor: false,
+      waitingForDelegatedRoll: false,
+      pendingRolls: [],
       legalActions: [],
       instructions:
         "Ainda não é turno de um combatente delegado. Aguarde jogadores ou o Mestre concluírem o turno atual.",
@@ -1746,4 +1805,387 @@ export async function executeDelegatedCombatActionForMcp(
   });
 
   return writeResult;
+}
+
+/**
+ * Resolve uma rolagem interativa pendente (iniciativa, save, estabilização etc.)
+ * exclusivamente para um combatente não-jogador explicitamente delegado neste encontro.
+ * Nunca permite sequestrar a rolagem de um jogador presente nem injetar valores de dado.
+ */
+export async function resolvePendingRollForMcp(
+  principal: VerifiedMcpPrincipal,
+  input: {
+    campaignId: string;
+    sessionId: string;
+    encounterRunId: string;
+    rollRequestId: string;
+    expectedRevision: number;
+    expectedRollVersion?: number;
+    idempotencyKey: string;
+  },
+): Promise<{ replay: boolean; payload: Record<string, unknown> }> {
+  if (!isMcpDelegatedCombatEnabled()) {
+    throw new McpAuthzError(
+      "Condução delegada de encontros está desligada neste ambiente (MCP_DELEGATED_COMBAT_ENABLED).",
+      "DELEGATED_COMBAT_DISABLED",
+      503,
+    );
+  }
+
+  const payloadHash = hashPayload({
+    sessionId: input.sessionId,
+    encounterRunId: input.encounterRunId,
+    rollRequestId: input.rollRequestId,
+    expectedRevision: input.expectedRevision,
+    expectedRollVersion: input.expectedRollVersion ?? null,
+  });
+
+  return runAuthorizedIdempotentWriteTx<Record<string, unknown>>({
+    principal,
+    campaignId: input.campaignId,
+    requiredScope: "session:combat:delegate",
+    operation: "resolve_pending_roll",
+    auditAction: "mcp.write.resolve_pending_roll",
+    idempotencyKey: input.idempotencyKey,
+    payloadHash,
+    execute: async (tx, grant) => {
+      const now = new Date();
+      const nowIso = now.toISOString();
+
+      const [cfgRow] = await tx
+        .select()
+        .from(gmSessionCopilotConfig)
+        .where(
+          and(
+            eq(gmSessionCopilotConfig.sessionId, input.sessionId),
+            eq(gmSessionCopilotConfig.campaignId, grant.campaignId),
+          ),
+        );
+      const liveReadActive =
+        Boolean(cfgRow?.readEnabled) &&
+        (!cfgRow?.expiresAt || cfgRow.expiresAt.getTime() > now.getTime());
+      if (!liveReadActive) {
+        throw new McpAuthzError(
+          "Copiloto ao vivo está desligado nesta sessão.",
+          "SESSION_COPILOT_DISABLED",
+          403,
+        );
+      }
+
+      const [sess] = await tx
+        .select()
+        .from(gmSession)
+        .where(
+          and(
+            eq(gmSession.id, input.sessionId),
+            eq(gmSession.campaignId, grant.campaignId),
+          ),
+        )
+        .for("update");
+      if (!sess) {
+        throw new GmCampaignError("Sessão não encontrada nesta campanha.", 404);
+      }
+      if (sess.phase === "paused") {
+        throw new McpDomainValidationError(
+          "SESSION_PAUSED",
+          "Sessão pausada pelo Mestre. Nenhuma rolagem delegada pode ser resolvida enquanto pausada.",
+          { currentRevision: sess.revision, phase: sess.phase },
+        );
+      }
+      if (sess.phase !== "combat") {
+        throw new GmCampaignError(
+          `Sessão está em fase "${sess.phase}" (não está em combate ativo).`,
+          409,
+          sess.revision,
+        );
+      }
+      if (sess.activeRunId !== input.encounterRunId) {
+        throw new GmCampaignError(
+          "encounterRunId não corresponde ao encontro ativo nesta sessão.",
+          409,
+          sess.revision,
+        );
+      }
+      if (sess.revision !== input.expectedRevision) {
+        throw new GmCampaignError(
+          `A mesa avançou para a revisão ${sess.revision}. Chame get_delegated_turn_context antes de agir.`,
+          409,
+          sess.revision,
+        );
+      }
+
+      const [runRow] = await tx
+        .select()
+        .from(gmEncounterRun)
+        .where(
+          and(
+            eq(gmEncounterRun.id, input.encounterRunId),
+            eq(gmEncounterRun.sessionId, sess.id),
+          ),
+        )
+        .for("update");
+      if (!runRow || runRow.status === "finished" || runRow.data.combat.status !== "active") {
+        throw new GmCampaignError("Este encontro já foi encerrado.", 409, sess.revision);
+      }
+
+      const [delRow] = await tx
+        .select()
+        .from(gmCopilotCombatDelegation)
+        .where(
+          and(
+            eq(gmCopilotCombatDelegation.encounterRunId, runRow.id),
+            eq(gmCopilotCombatDelegation.sessionId, sess.id),
+            eq(gmCopilotCombatDelegation.campaignId, grant.campaignId),
+          ),
+        )
+        .orderBy(desc(gmCopilotCombatDelegation.createdAt))
+        .limit(1)
+        .for("update");
+
+      if (!delRow) {
+        throw new McpAuthzError(
+          "Nenhuma delegação ativa encontrada para este encontro.",
+          "SESSION_COPILOT_DISABLED",
+          403,
+        );
+      }
+      if (delRow.allowedClientId !== principal.clientId) {
+        throw new McpAuthzError(
+          "Esta delegação pertence a outro cliente OAuth.",
+          "GRANT_NOT_FOUND",
+          403,
+        );
+      }
+      if (delRow.status !== "active") {
+        throw new McpDomainValidationError(
+          "DELEGATION_INACTIVE",
+          `Delegação não está ativa (status atual: ${delRow.status}).`,
+          { delegationStatus: delRow.status },
+        );
+      }
+      if (delRow.expiresAt.getTime() <= now.getTime()) {
+        await tx
+          .update(gmCopilotCombatDelegation)
+          .set({ status: "expired", updatedAt: now })
+          .where(eq(gmCopilotCombatDelegation.id, delRow.id));
+        throw new McpDomainValidationError(
+          "DELEGATION_EXPIRED",
+          "O prazo da delegação deste encontro expirou.",
+          { delegationStatus: "expired" },
+        );
+      }
+
+      const run: GmEncounterRunData = structuredClone(runRow.data);
+      const lookup = findRollRequest(run.combat.interactiveRolls, input.rollRequestId);
+      if (!lookup) {
+        throw new McpDomainValidationError(
+          "ROLL_NOT_FOUND",
+          `Pedido de rolagem "${input.rollRequestId}" não encontrado neste encontro.`,
+          { currentRevision: sess.revision },
+        );
+      }
+      const req = lookup.request;
+
+      const combatant = run.combat.combatants.find((c) => c.id === req.actorId);
+      const isDelegatedNpc = Boolean(
+        combatant &&
+          !combatant.ownerId &&
+          delRow.delegatedCombatantIds.includes(combatant.id),
+      );
+      const authz = authorizeRollResolution({
+        request: req,
+        actorCombatant: combatant,
+        requesterRole: "mcp-copilot",
+        activeLeaseController: null,
+        mcpDelegatedAllowed: isDelegatedNpc,
+      });
+      if (!authz.ok) {
+        throw new McpDomainValidationError(
+          combatant?.ownerId ? "PLAYER_HERO_DELEGATION_FORBIDDEN" : "COMBATANT_NOT_DELEGATED",
+          authz.error,
+          { status: 403 },
+        );
+      }
+
+      if (req.status !== "pending") {
+        return {
+          resourceId: delRow.id,
+          payload: {
+            ok: true,
+            alreadyResolved: true,
+            rollRequestId: req.id,
+            actorId: req.actorId,
+            actorName: req.actorName,
+            kind: req.kind,
+            status: req.status,
+            result: req.result ?? null,
+            newRevision: sess.revision,
+            interactiveRollsPhase: run.combat.interactiveRolls?.phase ?? "combat",
+          },
+        };
+      }
+
+      if (
+        input.expectedRollVersion !== undefined &&
+        req.version !== input.expectedRollVersion
+      ) {
+        throw new GmCampaignError(
+          `Versão da rolagem desatualizada (esperada ${input.expectedRollVersion}, atual ${req.version}).`,
+          409,
+          sess.revision,
+        );
+      }
+
+      const directive = delegationDirectiveSchema.parse(delRow.directiveJson);
+      const [camp] = await tx
+        .select({ settings: gmCampaign.settings })
+        .from(gmCampaign)
+        .where(eq(gmCampaign.id, grant.campaignId));
+      const campSettings = camp?.settings;
+
+      const applyOpts: ApplyActionOptions = {
+        aooMode: "prompt",
+        shouldPromptAoo: (reactor) => {
+          if (reactor.team === "party" && reactor.ownerId) return true;
+          if (delRow.delegatedCombatantIds.includes(reactor.id)) {
+            return directive.aooPolicy === "copilot_prompt";
+          }
+          return run.unitControl[reactor.id] === "manual";
+        },
+        revealHpInLog: (target) =>
+          target.team === "party" || Boolean(campSettings?.showEnemyHpToPlayers),
+        enforceAdjudicatedInvisibility: Boolean(
+          run.vision?.enabled &&
+            run.vision.mode !== "off" &&
+            (run.vision.enforceConcealment || campSettings?.enforceIlluminationConcealment),
+        ),
+        getConcealmentPercent: (attacker, target, current) =>
+          combatConcealmentForAttack({ ...run, combat: current }, attacker, target, campSettings),
+        rollResolutionSource: "delegated",
+        nowMs: now.getTime(),
+      };
+
+      const prevLogLen = run.combat.log.length;
+      const applied = resolveCombatActionWithFogBump({
+        combat: run.combat,
+        action: {
+          type: "resolve-roll",
+          actorId: req.actorId,
+          rollRequestId: req.id,
+          ...(input.expectedRollVersion !== undefined
+            ? { expectedRollVersion: input.expectedRollVersion }
+            : {}),
+        },
+        vision: run.vision,
+        applyOpts,
+      });
+      run.combat = applied.combat;
+
+      const syncedRun = syncRunAooClock(syncRunVisionMemory(run), campSettings, now);
+      await tx
+        .update(gmEncounterRun)
+        .set({ data: syncedRun, updatedAt: now })
+        .where(eq(gmEncounterRun.id, runRow.id));
+      await syncCombatHeroVitalsTx(tx, grant.campaignId, syncedRun, nowIso);
+
+      const resolvedLookup = findRollRequest(syncedRun.combat.interactiveRolls, req.id);
+      const resolved = resolvedLookup?.request;
+      const newLogs = syncedRun.combat.log.slice(prevLogLen);
+      const publicSummary = newLogs[newLogs.length - 1]?.message;
+      if (publicSummary) {
+        await appendGmSessionEventTx(tx, {
+          campaignId: grant.campaignId,
+          sessionId: sess.id,
+          visibility: "public",
+          kind: "combat",
+          actorUserId: principal.userId,
+          summary: publicSummary,
+        });
+      }
+
+      await appendGmSessionEventTx(tx, {
+        campaignId: grant.campaignId,
+        sessionId: sess.id,
+        visibility: "gm-secret",
+        kind: "system",
+        actorUserId: principal.userId,
+        summary: `[Delegado · ${req.actorName}] Rolagem canônica (${req.title}) resolvida via MCP.`,
+        payload: {
+          source: "copilot_delegation",
+          event: "pending_roll_resolved",
+          delegationId: delRow.id,
+          encounterRunId: runRow.id,
+          rollRequestId: req.id,
+          actorId: req.actorId,
+          kind: req.kind,
+          correlationId: principal.correlationId,
+        },
+      });
+
+      const nextRevision = sess.revision + 1;
+      await tx
+        .update(gmSession)
+        .set({ revision: nextRevision, updatedAt: now })
+        .where(eq(gmSession.id, sess.id));
+
+      const receipt: Record<string, unknown> = {
+        revision: nextRevision,
+        delegationId: delRow.id,
+        rollRequestId: req.id,
+        actorId: req.actorId,
+      };
+      await tx.insert(gmCommand).values({
+        id: randomUUID(),
+        campaignId: grant.campaignId,
+        sessionId: sess.id,
+        actorId: principal.userId,
+        idempotencyKey: `coproll-${input.idempotencyKey}`.slice(0, 120),
+        payloadHash,
+        resultingRevision: nextRevision,
+        receipt,
+        createdAt: now,
+      });
+
+      const remainingDelegatedPendingRolls = (
+        syncedRun.combat.interactiveRolls?.pending ?? []
+      )
+        .filter((p) => {
+          if (p.status !== "pending") return false;
+          const c = syncedRun.combat.combatants.find((u) => u.id === p.actorId);
+          return Boolean(c && !c.ownerId && delRow.delegatedCombatantIds.includes(c.id));
+        })
+        .map((p) => ({
+          rollRequestId: p.id,
+          kind: p.kind,
+          actorId: p.actorId,
+          actorName: p.actorName,
+          title: p.title,
+          version: p.version,
+        }));
+
+      return {
+        resourceId: delRow.id,
+        payload: {
+          ok: true,
+          executedByEngine: true,
+          alreadyResolved: false,
+          campaignId: grant.campaignId,
+          sessionId: sess.id,
+          encounterRunId: runRow.id,
+          delegationId: delRow.id,
+          rollRequestId: req.id,
+          actorId: req.actorId,
+          actorName: req.actorName,
+          kind: req.kind,
+          status: resolved?.status ?? "resolved",
+          result: resolved?.result ?? null,
+          logs: newLogs.map((l) => ({ type: l.type, message: l.message })),
+          newRevision: nextRevision,
+          round: syncedRun.combat.round,
+          interactiveRollsPhase: syncedRun.combat.interactiveRolls?.phase ?? "combat",
+          remainingDelegatedPendingRolls,
+        },
+      };
+    },
+  });
 }

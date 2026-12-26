@@ -1,5 +1,11 @@
 import { applyPlayerAction } from "@/lib/game/arena-session";
 import { currentActor } from "@/lib/rules/combat/engine";
+import {
+  authorizeRollResolution,
+  detectTamperedRollPayload,
+  findRollRequest,
+  hasBlockingPendingRolls,
+} from "@/lib/rules/interactive-rolls";
 import type { CombatAction } from "@/lib/rules/types";
 import { arenaPayload } from "@/lib/server/arena-payload";
 import { authorizeArenaParticipant, loadArena, saveArena } from "@/lib/server/arenas";
@@ -65,6 +71,10 @@ export async function POST(
   const action = (await request.json().catch(() => null)) as CombatAction | null;
   if (!action || typeof action.actorId !== "string" || typeof action.type !== "string")
     return Response.json({ error: "Ação inválida" }, { status: 400 });
+  if (action.type === "resolve-roll" || action.type === "resolve-rolls-batch") {
+    const tampered = detectTamperedRollPayload(action);
+    if (tampered) return Response.json({ error: tampered }, { status: 400 });
+  }
   if (
     action.sequenceCursor !== undefined &&
     (typeof action.sequenceCursor !== "number" ||
@@ -112,6 +122,81 @@ export async function POST(
     );
   }
   if (found.combat.status !== "active") return Response.json({ error: "Partida encerrada" }, { status: 409 });
+
+  const isRollResolve =
+    action.type === "resolve-roll" || action.type === "resolve-rolls-batch";
+  if (isRollResolve) {
+    const maxAttempts = 3;
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      const current = attempt === 0 ? found : await loadArena(id);
+      if (!current) return Response.json({ error: "Arena não encontrada" }, { status: 404 });
+      if (current.combat.status !== "active") {
+        return Response.json(arenaPayload(current, user.id));
+      }
+      const ir = current.combat.interactiveRolls;
+      if (!ir?.enabled) {
+        return Response.json({ error: "Rolagens interativas indisponíveis nesta arena" }, { status: 400 });
+      }
+      const reqIds =
+        action.type === "resolve-rolls-batch"
+          ? Array.from(new Set(action.rollRequestIds ?? []))
+          : action.rollRequestId
+            ? [action.rollRequestId]
+            : [];
+      if (reqIds.length === 0) {
+        return Response.json({ error: "Pedido de rolagem não informado" }, { status: 400 });
+      }
+      let anyPending = false;
+      for (const reqId of reqIds) {
+        const lookup = findRollRequest(ir, reqId);
+        if (!lookup) {
+          return Response.json({ error: "Pedido de rolagem não encontrado" }, { status: 404 });
+        }
+        const auth = authorizeRollResolution({
+          request: lookup.request,
+          requesterRole: "player",
+          requesterUserId: user.id,
+        });
+        if (!auth.ok) {
+          return Response.json({ error: auth.error }, { status: auth.status });
+        }
+        if (lookup.isPending) anyPending = true;
+      }
+      // Idempotência estrita: se já foi resolvido (clique duplo ou timeout venceu), retorna estado atual sem re-rolar
+      if (!anyPending) {
+        return Response.json(arenaPayload(current, user.id));
+      }
+      try {
+        current.combat = applyPlayerAction(current.combat, action, {
+          autoMonsters: current.mode !== "pvp",
+          revealHpInLog: current.mode === "pvp" ? () => false : undefined,
+          rollResolutionSource: "manual",
+          rollResolvedByUserId: user.id,
+          nowMs: Date.now(),
+        });
+        current.log.push(action);
+      } catch (error) {
+        return Response.json(
+          { error: error instanceof Error ? error.message : "Rolagem ilegal" },
+          { status: 400 },
+        );
+      }
+      const saved = await saveArena(current);
+      if (saved.ok) {
+        return Response.json(arenaPayload(saved.arena, user.id));
+      }
+      // Concorrência simultânea (ex.: dois jogadores rolando iniciativa ao mesmo tempo): tenta novamente sobre revisão fresca
+    }
+    return Response.json({ error: "A arena mudou, tente novamente" }, { status: 409 });
+  }
+
+  if (hasBlockingPendingRolls(found.combat)) {
+    return Response.json(
+      { error: "Há uma rolagem pendente aguardando resolução" },
+      { status: 400 },
+    );
+  }
+
   const pendingShield = found.combat.pendingHellfireShield;
   const reactingShield =
     action.type === "hellfire-shield-react" || action.type === "decline-hellfire-shield";

@@ -4,6 +4,7 @@ import { rollLoot } from "@/lib/game/loot";
 import { mergeProgress, partyXpGain } from "@/lib/game/progression";
 import { replaceToken } from "@/lib/game/token";
 import { defaultTokenForClass } from "@/lib/minis/kaykit";
+import type { InteractiveRollConfig } from "@/lib/rules/interactive-rolls";
 import type { CharacterBuild, CombatState, EquipSlot } from "@/lib/rules/types";
 import { DEFAULT_CAMPAIGN_SETTINGS } from "./adaptive";
 import { createCampaignCampState } from "./camp";
@@ -145,6 +146,7 @@ function buildJourneyEncounter(
   stage: CampaignEncounterStage | CampaignCampStage,
   retry: boolean,
   timestamp?: string,
+  interactiveRolls?: InteractiveRollConfig,
 ): CampaignSaveV1 {
   const progress = journeyProgress(save), chapter = getCampaignChapter(save.activeChapterId);
   if (!progress || !chapter || progress.completed || !canAccessChapter(chapter, save.completedChapterIds)) throw new Error("Capítulo bloqueado.");
@@ -222,6 +224,7 @@ function buildJourneyEncounter(
     partyPositionsOverride,
     enemyPositionsOverride: campSnap?.enemySpawns,
     activeEvents: progress.events,
+    ...(interactiveRolls ? { interactiveRolls } : {}),
   });
 
   const partyPositionsSnapshot =
@@ -289,18 +292,26 @@ function buildJourneyEncounter(
   }, now);
 }
 
-export function startJourneyEncounter(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
+export function startJourneyEncounter(
+  save: CampaignSaveV1,
+  timestamp?: string,
+  interactiveRolls?: InteractiveRollConfig,
+): CampaignSaveV1 {
   const stage = journeyStage(save);
   if (save.phase !== "chapter_scene" || (stage?.kind !== "encounter" && stage?.kind !== "camp")) return save;
   if (hasPendingStageRoute(save, save.activeChapterId, stage.id)) return save;
-  return buildJourneyEncounter(save, stage, false, timestamp);
+  return buildJourneyEncounter(save, stage, false, timestamp, interactiveRolls);
 }
-export function retryJourneyEncounter(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
+export function retryJourneyEncounter(
+  save: CampaignSaveV1,
+  timestamp?: string,
+  interactiveRolls?: InteractiveRollConfig,
+): CampaignSaveV1 {
   const stage = journeyStage(save);
   if (save.phase !== "combat" || save.activeCombat?.status !== "party_lost" ||
       (stage?.kind !== "encounter" && stage?.kind !== "camp") ||
       save.checkpoint?.encounterId !== stage.encounter.id || save.checkpoint.stageId !== stage.id) return save;
-  return buildJourneyEncounter(save, stage, true, timestamp);
+  return buildJourneyEncounter(save, stage, true, timestamp, interactiveRolls);
 }
 
 export function updateJourneyCombat(save: CampaignSaveV1, combat: CombatState, timestamp?: string): CampaignSaveV1 {

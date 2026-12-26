@@ -4,6 +4,7 @@ import { effectiveBab } from "@/lib/rules/base-attack";
 import { effectiveAbilityScoreDetailed } from "@/lib/rules/ability-damage";
 import { abilityModifier, SIZE_ATTACK_MOD } from "@/lib/rules/character";
 import { canAct, hasCondition, isOutOfFight } from "@/lib/rules/conditions";
+import { hasBlockingPendingRolls } from "@/lib/rules/interactive-rolls/core";
 import { parseDice } from "@/lib/rules/dice";
 import {
   applyAction,
@@ -1900,7 +1901,7 @@ export function stepAiAction(
   options: StepAiActionOptions = {},
 ): CombatState {
   if (state.status !== "active") return state;
-  if (state.pendingAoo || state.pendingHellfireShield) return state;
+  if (state.pendingAoo || state.pendingHellfireShield || hasBlockingPendingRolls(state)) return state;
   const actor = currentActor(state);
   if (actorId && actor.id !== actorId) return state;
   if (!canAct(actor)) return state;
@@ -1925,7 +1926,7 @@ export function stepAiAction(
       pcPolicy: options.pcPolicy,
     });
     let next = applyAction(state, action, applyOpts);
-    if (next.pendingAoo || next.pendingHellfireShield || next.status !== "active") return next;
+    if (next.pendingAoo || next.pendingHellfireShield || hasBlockingPendingRolls(next) || next.status !== "active") return next;
     if (action.type === "end-turn" || options.singleAction) return next;
     const still = currentActor(next);
     if (still.id !== actor.id) return next;
@@ -1962,7 +1963,7 @@ export function playAiUnitTurn(
   let next = state;
   let steps = 0;
   let stagnant = 0;
-  while (next.status === "active" && !next.pendingAoo && !next.pendingHellfireShield && steps < limit) {
+  while (next.status === "active" && !next.pendingAoo && !next.pendingHellfireShield && !hasBlockingPendingRolls(next) && steps < limit) {
     const actor = currentActor(next);
     if (actor.id !== actorId || !canAct(actor)) break;
     const before = next;
@@ -1999,7 +2000,7 @@ export function stepMonsterAction(
   options: { aooMode?: "auto" | "prompt"; difficulty?: AiDifficulty; vision?: SessionVisionState | null } = {},
 ): CombatState {
   if (state.status !== "active") return state;
-  if (state.pendingAoo || state.pendingHellfireShield) return state;
+  if (state.pendingAoo || state.pendingHellfireShield || hasBlockingPendingRolls(state)) return state;
   const actor = currentActor(state);
   if (actor.team !== "monsters" || !canAct(actor)) return state;
   return stepAiAction(state, actor.id, options);
@@ -2014,7 +2015,7 @@ export function playMonsterTurns(
   let steps = 0;
   let stagnant = 0;
   while (next.status === "active" && steps < limit) {
-    if (next.pendingAoo || next.pendingHellfireShield) break;
+    if (next.pendingAoo || next.pendingHellfireShield || hasBlockingPendingRolls(next)) break;
     const actor = currentActor(next);
     if (actor.team !== "monsters" || !canAct(actor)) break;
     const before = next;

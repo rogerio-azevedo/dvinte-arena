@@ -1,6 +1,18 @@
 import { getSkillLabel } from "@/lib/data/srd";
 import { combatantFromBuild, findSkillLine, summarizeBuild } from "@/lib/game/build-character";
-import { applyReflexDamageWithEvasion, resolveSavingThrow } from "@/lib/rules/checks";
+import {
+  SAVE_LABEL,
+  applyReflexDamageWithEvasion,
+  effectiveSaveBreakdown,
+  immunityReasonForSave,
+  resolveSavingThrow,
+} from "@/lib/rules/checks";
+import {
+  DEFAULT_INTERACTIVE_ROLL_TIMEOUT_MS,
+  INTERACTIVE_ROLL_SCHEMA_VERSION,
+  formatFallbackNoticePt,
+  type PendingRollRequest,
+} from "@/lib/rules/interactive-rolls";
 import { publicAc } from "@/lib/rules/combat/engine";
 import { applyHeroVitalsToCombatant } from "@/lib/game/gm-campaign/engine";
 import { canAct, isImmuneToCriticalHits, isHelpless, hasCondition } from "@/lib/rules/conditions";
@@ -698,6 +710,9 @@ export function resolveExplorationCheck(
     seed?: number;
     /** Uso interno de sinais multiobservadores: permite rolagem independente de outro observador já confirmado sem duplicar efeito compartilhado. */
     allowIndependentSignalRoll?: boolean;
+    /** Quando verdadeiro, armadilhas de resistência criam pedidos interativos pendentes (10s + fallback) em vez de rolar o save silenciosamente. */
+    interactiveTraps?: boolean;
+    nowMs?: number;
   },
   timestamp?: string,
 ): CampaignSaveV1 {
@@ -785,6 +800,7 @@ export function resolveExplorationCheck(
 
   let trapResolution: ExplorationTrapResolution | undefined;
   let nextPartyVitals: Record<string, HeroVitals> | undefined;
+  const newPendingTrapRolls: PendingRollRequest[] = [];
   if (!success && action.trapTrigger) {
     const margin = dc - total;
     const triggered =
@@ -792,15 +808,86 @@ export function resolveExplorationCheck(
       (action.trapTrigger.onFailureMargin !== undefined &&
         margin >= action.trapTrigger.onFailureMargin);
     if (triggered) {
-      const trapRes = resolveExplorationTrap(
-        save,
-        action.trapTrigger.trap,
-        hero,
-        rng,
-        rolledAt,
-      );
-      trapResolution = trapRes.resolution;
-      nextPartyVitals = trapRes.partyVitals;
+      const trap = action.trapTrigger.trap;
+      if (command.interactiveTraps && trap.kind !== "attack") {
+        const nowMs = command.nowMs ?? (Date.parse(rolledAt) || Date.now());
+        const targets = trap.targetScope === "party" ? save.party : [hero];
+        const groupKey = `trap:${target.id}:${actorKey}:${trap.id}`;
+        const existingVitals = save.partyVitals ?? {};
+        for (const member of targets) {
+          const combatant = combatantFromBuild(member, { x: 0, y: 0 });
+          applyHeroVitalsToCombatant(combatant, existingVitals[member.id]);
+          combatant.flatFooted = false;
+          combatant.conditions = combatant.conditions.filter((c) => c !== "flat-footed");
+          const saveCtx = {
+            source: "trap" as const,
+            sourceLabel: trap.name,
+            halfOnSave: trap.halfOnSave,
+            evasionEligible: trap.evasionEligible ?? true,
+          };
+          const imm = immunityReasonForSave(combatant, saveCtx);
+          if (imm) continue;
+          const bd = effectiveSaveBreakdown(combatant, trap.save, saveCtx);
+          const saveLabel = SAVE_LABEL[trap.save];
+          newPendingTrapRolls.push({
+            id: `roll:trap:${target.id}:${actorKey}:${trap.id}:${member.id}`,
+            groupId: groupKey,
+            version: 1,
+            schemaVersion: INTERACTIVE_ROLL_SCHEMA_VERSION,
+            kind: "save",
+            subkind: "trap-save",
+            actorId: member.id,
+            actorName: member.name,
+            ...(member.tokenId ? { actorTokenId: member.tokenId } : {}),
+            ...(member.portrait ? { actorPortrait: structuredClone(member.portrait) } : {}),
+            ...(member.ownerId ? { authorizedOwnerUserId: member.ownerId } : {}),
+            authorizedController: "player",
+            dieSides: 20,
+            dieCount: 1,
+            bonus: bd.total,
+            modifiers: bd.modifiers,
+            dc: trap.dc,
+            dcVisibility: "public",
+            saveType: trap.save,
+            sourceRef: trap.id,
+            title: `${saveLabel} — Esquivar da armadilha!`,
+            narrative: `${trap.name} disparou! ${member.name}, role ${saveLabel} (CD ${trap.dc})!`,
+            tooltip: `Armadilha D&D 3.5: teste de ${saveLabel} (1d20 + bônus, inclui Sentir Armadilhas e Evasão quando aplicável).`,
+            createdAtMs: nowMs,
+            availableAtMs: nowMs,
+            deadlineAtMs: nowMs + DEFAULT_INTERACTIVE_ROLL_TIMEOUT_MS,
+            timeoutMs: DEFAULT_INTERACTIVE_ROLL_TIMEOUT_MS,
+            visibility: "public",
+            blocksTurnProgression: true,
+            status: "pending",
+            continuation: {
+              kind: "exploration-trap-save",
+              targetId: target.id,
+              actorKey,
+              trapId: trap.id,
+              trapName: trap.name,
+              characterId: member.id,
+              saveType: trap.save,
+              dc: trap.dc,
+              halfOnSave: trap.halfOnSave,
+              evasionEligible: trap.evasionEligible ?? true,
+              damageDice: trap.damageDice,
+              groupKey,
+              seed: rollSeed,
+            },
+          });
+        }
+      } else {
+        const trapRes = resolveExplorationTrap(
+          save,
+          trap,
+          hero,
+          rng,
+          rolledAt,
+        );
+        trapResolution = trapRes.resolution;
+        nextPartyVitals = trapRes.partyVitals;
+      }
     }
   }
 
@@ -872,6 +959,13 @@ export function resolveExplorationCheck(
     }
   }
 
+  if (newPendingTrapRolls.length > 0) {
+    exploration.pendingTrapRolls = [
+      ...(exploration.pendingTrapRolls ?? []),
+      ...newPendingTrapRolls,
+    ];
+  }
+
   return bumpSave(
     save,
     {
@@ -881,6 +975,208 @@ export function resolveExplorationCheck(
     },
     rolledAt,
   );
+}
+
+/**
+ * Resolve de forma idempotente (clique manual ou fallback de 10s) um pedido pendente de resistência
+ * contra armadilha de exploração, consumindo RNG canônico SOMENTE no momento da resolução.
+ */
+export function resolveExplorationTrapRoll(
+  save: CampaignSaveV1,
+  command: {
+    rollRequestId: string;
+    characterId?: string;
+    source?: "manual" | "timeout";
+    nowMs?: number;
+  },
+  timestamp?: string,
+): CampaignSaveV1 {
+  const pendingList = save.exploration?.pendingTrapRolls ?? [];
+  const req = pendingList.find((item) => item.id === command.rollRequestId);
+  if (!req || req.status !== "pending" || req.continuation.kind !== "exploration-trap-save") {
+    return save;
+  }
+  const cont = req.continuation;
+  if (command.characterId && command.characterId !== cont.characterId) {
+    return save;
+  }
+  const member = save.party.find((h) => h.id === cont.characterId);
+  if (!member) return save;
+
+  const rolledAt = nowIso(timestamp);
+  const nowMs = command.nowMs ?? (Date.parse(rolledAt) || Date.now());
+  const source = command.source ?? "manual";
+  const exploration = structuredClone(save.exploration!);
+  const record = exploration.targets[cont.targetId];
+  const roll = record?.rolls[cont.actorKey];
+
+  // Dano base da armadilha é rolado uma única vez no primeiro save resolvido do grupo (nunca antes do clique/timeout)
+  let baseDamage = roll?.trapResolution?.baseDamage;
+  if (baseDamage === undefined) {
+    const dmgRng = createRng(hashExplorationSeed(cont.seed, "trap-base-damage", cont.groupKey));
+    baseDamage = Math.max(1, rollDice(dmgRng, cont.damageDice).total);
+  }
+
+  const nextVitals: Record<string, HeroVitals> = save.partyVitals
+    ? structuredClone(save.partyVitals)
+    : {};
+  const combatant = combatantFromBuild(member, { x: 0, y: 0 });
+  const existing = nextVitals[member.id];
+  applyHeroVitalsToCombatant(combatant, existing);
+  const hpBefore = Math.min(combatant.maxHp, Math.max(-9, combatant.hp));
+  combatant.flatFooted = false;
+  combatant.conditions = combatant.conditions.filter((c) => c !== "flat-footed");
+
+  const saveRng = createRng(hashExplorationSeed(cont.seed, "trap-save", req.id));
+  const saveRes = resolveSavingThrow(
+    saveRng,
+    combatant,
+    cont.saveType,
+    cont.dc,
+    {
+      source: "trap",
+      sourceLabel: cont.trapName,
+      halfOnSave: cont.halfOnSave,
+      evasionEligible: cont.evasionEligible,
+    },
+    {
+      actorId: member.id,
+      naturalAuto: true,
+      dynamic: true,
+      rulesVersion: "checks-v3",
+    },
+  );
+
+  let damageDealt: number;
+  let evasionApplied: "evasion" | "improved-evasion" | undefined;
+  if (cont.saveType === "ref" && cont.halfOnSave) {
+    const ev = applyReflexDamageWithEvasion(baseDamage, saveRes.passed, combatant, cont.evasionEligible);
+    damageDealt = ev.damage;
+    evasionApplied = ev.evasionApplied;
+  } else {
+    damageDealt = saveRes.passed
+      ? cont.halfOnSave
+        ? Math.floor(baseDamage / 2)
+        : 0
+      : baseDamage;
+  }
+
+  if (damageDealt > 0) damageDealt -= absorbTemporaryHp(combatant, damageDealt);
+  let hpAfter = Math.max(-9, hpBefore - damageDealt);
+  const otherConscious = save.party.some((other) => {
+    if (other.id === member.id) return false;
+    const otherHp = nextVitals[other.id]?.currentHp ?? summarizeBuild(other).hp;
+    return otherHp > 0;
+  });
+  if (!otherConscious && hpBefore > 0 && hpAfter <= 0) {
+    hpAfter = 1;
+    damageDealt = Math.max(0, hpBefore - hpAfter);
+  }
+
+  const conditions: Condition[] = (existing?.conditions ?? []).filter(
+    (c) => c !== "disabled" && c !== "stable" && c !== "dying" && c !== "unconscious",
+  );
+  if (hpAfter === 0) conditions.push("disabled");
+  else if (hpAfter < 0) conditions.push("stable", "unconscious");
+  else if (conditions.includes("sleeping") || (combatant.nonlethalDamage ?? 0) > hpAfter) {
+    conditions.push("unconscious");
+  }
+  damageDealt = Math.max(0, hpBefore - hpAfter);
+
+  nextVitals[member.id] = {
+    ...existing,
+    tempHp: combatant.tempHp,
+    tempHpSources: combatant.tempHpSources,
+    currentHp: hpAfter,
+    maxHpSnapshot: combatant.maxHp,
+    conditions,
+    updatedAt: rolledAt,
+  };
+
+  const fallbackLabelPt =
+    source === "timeout" ? formatFallbackNoticePt(req.timeoutMs) : undefined;
+  const outcomeSummary =
+    evasionApplied === "evasion"
+      ? "Evasão (0 de dano)"
+      : evasionApplied === "improved-evasion"
+        ? `Evasão Aprimorada (−${damageDealt} PV)`
+        : damageDealt > 0
+          ? `−${damageDealt} PV`
+          : "Sem dano";
+
+  const heroOutcome: ExplorationTrapHeroOutcome = {
+    characterId: member.id,
+    characterName: member.name,
+    check: {
+      ...saveRes.outcome,
+      appliedSummary: fallbackLabelPt ? `${outcomeSummary} (${fallbackLabelPt})` : outcomeSummary,
+    },
+    damageDealt,
+    hpBefore,
+    hpAfter,
+    ...(evasionApplied ? { evasionApplied } : {}),
+  };
+
+  if (roll) {
+    const existingOutcomes = roll.trapResolution?.outcomes ?? [];
+    roll.trapResolution = {
+      trapId: cont.trapId,
+      trapName: cont.trapName,
+      damageDice: cont.damageDice,
+      baseDamage,
+      outcomes: [...existingOutcomes, heroOutcome],
+    };
+  }
+
+  const resolvedReq: PendingRollRequest = {
+    ...req,
+    status: source === "timeout" ? "expired" : "resolved",
+    resolutionSource: source,
+    resolvedAtMs: nowMs,
+    version: req.version + 1,
+    result: {
+      naturalRolls: [saveRes.roll ?? 0],
+      natural: saveRes.roll ?? 0,
+      bonus: saveRes.bonus,
+      total: saveRes.total,
+      dc: cont.dc,
+      passed: saveRes.passed,
+      ...(saveRes.natural === 20 ? { natural20: true } : saveRes.natural === 1 ? { natural1: true } : {}),
+      summaryPt: `${member.name}: ${SAVE_LABEL[cont.saveType]} d20 ${saveRes.roll ?? 0} ${saveRes.bonus >= 0 ? `+ ${saveRes.bonus}` : `− ${Math.abs(saveRes.bonus)}`} = ${saveRes.total} vs CD ${cont.dc} (${outcomeSummary})`,
+      ...(fallbackLabelPt ? { fallbackLabelPt } : {}),
+    },
+  };
+
+  exploration.pendingTrapRolls = (exploration.pendingTrapRolls ?? []).filter((r) => r.id !== req.id);
+  exploration.resolvedTrapRolls = [...(exploration.resolvedTrapRolls ?? []), resolvedReq].slice(-24);
+
+  return bumpSave(save, { exploration, partyVitals: nextVitals }, rolledAt);
+}
+
+export function expireExplorationTrapRolls(
+  save: CampaignSaveV1,
+  nowMs: number,
+  timestamp?: string,
+): { save: CampaignSaveV1; changed: boolean; resolvedIds: string[] } {
+  const pending = save.exploration?.pendingTrapRolls ?? [];
+  const expired = pending.filter(
+    (req) => req.status === "pending" && req.deadlineAtMs !== null && nowMs >= req.deadlineAtMs,
+  );
+  if (expired.length === 0) return { save, changed: false, resolvedIds: [] };
+  let cur = save;
+  const resolvedIds: string[] = [];
+  for (const req of expired) {
+    const next = resolveExplorationTrapRoll(
+      cur,
+      { rollRequestId: req.id, source: "timeout", nowMs },
+      timestamp,
+    );
+    if (next !== cur) {
+      cur = next;
+      resolvedIds.push(req.id);
+    }
+  }
+  return { save: cur, changed: resolvedIds.length > 0, resolvedIds };
 }
 
 /**

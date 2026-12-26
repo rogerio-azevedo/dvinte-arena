@@ -1,5 +1,6 @@
 import { combatantFromBuild } from "./build-character";
 import { startCombat } from "@/lib/rules/combat/engine";
+import type { InteractiveRollConfig } from "@/lib/rules/interactive-rolls";
 import {
   buildCompanionCombatantsForParty,
   dedupeCombatantsByCompanion,
@@ -40,6 +41,7 @@ export function startPvpCombatWithCompanions(
   teams: PvpTeams,
   seed: number,
   companions: readonly AnimalCompanionRecord[] = [],
+  interactiveRolls?: InteractiveRollConfig,
 ): { combat: CombatState; warnings: string[] } {
   if (!validTeams(builds.map((b) => b.ownerId ?? ""), teams)) throw Error("Times inválidos.");
   const map: ArenaMap = { width: 12, height: 9, walls: [] };
@@ -91,7 +93,14 @@ export function startPvpCombatWithCompanions(
   ]);
 
   return {
-    combat: startCombat({ seed, party, monsters, map, sleepAllocationVersion: "srd-hd-wake-v2" }),
+    combat: startCombat({
+      seed,
+      party,
+      monsters,
+      map,
+      sleepAllocationVersion: "srd-hd-wake-v2",
+      ...(interactiveRolls ? { interactiveRolls } : {}),
+    }),
     warnings: [...blueCompanions.warnings, ...redCompanions.warnings],
   };
 }
@@ -101,6 +110,7 @@ export function startPvpCombat(
   teams: PvpTeams,
   seed: number,
   companions: readonly AnimalCompanionRecord[] = [],
+  interactiveRolls?: InteractiveRollConfig,
 ): CombatState {
-  return startPvpCombatWithCompanions(builds, teams, seed, companions).combat;
+  return startPvpCombatWithCompanions(builds, teams, seed, companions, interactiveRolls).combat;
 }

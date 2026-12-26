@@ -125,6 +125,10 @@ export interface GmCampaignSettings {
   shopPolicy?: GmShopPolicySettings;
   /** Política de controle temporário de herói de jogador ausente (aditivo, fail-closed). */
   absenceControlPolicy?: GmCampaignAbsencePolicy;
+  /** Modo de temporizador das rolagens interativas de jogadores (padrão 10s ou narrativo sem prazo). */
+  rollTimerMode?: "timed-10s" | "narrative-no-deadline";
+  /** Se verdadeiro, mascara CDs de resistências nas projeções dos jogadores em Mesa GM. */
+  hideSaveDcFromPlayers?: boolean;
   /** Timer opcional (segundos) para Ataque de Oportunidade. Ausente/null = desligado (sem recusa automática). */
   aooTimerSeconds?: number | null;
   /**
@@ -247,6 +251,10 @@ export interface GmPendingCheckRequest {
   targetHeroIds: string[] | "all";
   fulfilledHeroIds: string[];
   createdAt: string;
+  /** Prazo opcional em ms (10s no modo temporizado, null no modo narrativo). */
+  deadlineAtMs?: number | null;
+  /** Origem opcional ("trap" para armadilhas de cena). */
+  sourceKind?: "trap" | "gm-request";
 }
 
 export interface GmActiveHandout {
@@ -502,6 +510,8 @@ export interface GmSessionSnapshotBase {
   }>;
   scene: ProjectedSceneView;
   events: GmEventEntry[];
+  /** Timestamp confiável do servidor em ms para sincronizar contagens regressivas de rolagens interativas. */
+  serverNowMs?: number;
 }
 
 export interface PlayerSessionSnapshot extends GmSessionSnapshotBase {
@@ -862,6 +872,12 @@ export type GmSessionCommand =
   | {
       type: "gm_cancel_check_request";
       requestId: string;
+    }
+  | {
+      type: "gm_roll_control";
+      action: "pause" | "resume" | "extend" | "set-mode";
+      extraMs?: number;
+      mode?: "timed-10s" | "narrative-no-deadline";
     }
   | {
       type: "session_send_message";

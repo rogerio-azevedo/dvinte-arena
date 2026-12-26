@@ -2,6 +2,7 @@ import { getOneShotSounds, getSoundEntry } from "@/lib/audio/sound-catalog";
 import { getMonster } from "@/lib/data/srd";
 import { combatantFromBuild, findSkillLine, summarizeBuild } from "@/lib/game/build-character";
 import { startCombat } from "@/lib/rules/combat/engine";
+import type { InteractiveRollConfig } from "@/lib/rules/interactive-rolls";
 import { makeCombatant, numberedMonsterNames } from "@/lib/rules/combat/factory";
 import { addCondition } from "@/lib/rules/conditions";
 import { createRng, rollD20 } from "@/lib/rules/dice";
@@ -881,6 +882,7 @@ export function transitionSceneToCombat(
   options?: {
     seed?: number;
     monsterTemplateIds?: string[];
+    interactiveRolls?: InteractiveRollConfig;
   },
 ): CombatState {
   const combatSeed = options?.seed ?? hashSeed(state.seed, "ambush-combat");
@@ -974,6 +976,7 @@ export function transitionSceneToCombat(
     party: partyCombatants,
     monsters,
     map: state.map,
+    ...(options?.interactiveRolls ? { interactiveRolls: options.interactiveRolls } : {}),
   });
 
   // Preserve exact formation facing & apply prone to heroes caught sleeping!

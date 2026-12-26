@@ -1153,7 +1153,9 @@ export type CombatActionType =
   | "revert-form"
   | "morphic-weapon"
   | "morphic-heal"
-  | "command-companion";
+  | "command-companion"
+  | "resolve-roll"
+  | "resolve-rolls-batch";
 
 export type AttackStyle = "rapid-shot" | "manyshot" | "whirlwind";
 
@@ -1261,6 +1263,12 @@ export interface CombatAction {
   flightHeadingDeg?: number;
   /** Intenção explícita da ação aérea para UX, validação e log. */
   flightIntent?: "takeoff" | "fly" | "land" | "hover";
+  /** ID imutável do pedido de rolagem pendente (`resolve-roll`). Cliente nunca informa resultado ou fórmula. */
+  rollRequestId?: string;
+  /** Lista de IDs de pedidos do mesmo dono para ação explícita "Rolar todos os meus" (`resolve-rolls-batch`). */
+  rollRequestIds?: string[];
+  /** Versão esperada do pedido de rolagem para controle otimista opcional. */
+  expectedRollVersion?: number;
 }
 
 export interface DieRoll {
@@ -1341,6 +1349,12 @@ export interface CombatEvent {
   transformationFormId?: string;
   transformationActivationId?: string;
   transformationRevision?: number;
+  /** Referência ao pedido interativo de rolagem resolvido neste evento. */
+  rollRequestId?: string;
+  /** Origem auditável da resolução do dado (clique manual, fallback 10s, delegado ou IA). */
+  resolutionSource?: "manual" | "timeout" | "delegated" | "auto-ai";
+  /** Aviso explícito quando resolvido por fallback após 10s sem interação. */
+  fallbackNoticePt?: string;
   /** Metadados 3D de altitude e trajeto aéreo para sincronia de log, replay e renderização. */
   elevationFeet?: number;
   fromElevationFeet?: number;
@@ -1917,7 +1931,7 @@ export interface CombatState {
   rngState: number;
   round: number;
   turnIndex: number;
-  initiative: { id: string; total: number; dex: number }[];
+  initiative: { id: string; total: number; dex: number; bonus?: number; natural?: number; tieBreakerRoll?: number }[];
   combatants: Combatant[];
   map: ArenaMap;
   log: CombatEvent[];
@@ -1925,6 +1939,8 @@ export interface CombatState {
   actionLog: CombatAction[];
   pendingAoo?: PendingAoo;
   pendingHellfireShield?: PendingHellfireShield;
+  /** Estado serializável e idempotente das rolagens interativas pendentes (P0–P4). */
+  interactiveRolls?: import("./interactive-rolls/types").InteractiveRollsState;
   lastMove?: LastMove;
   /** Versão das regras fixada no início do combate. Ausente em saves antigos => legacy-v1. */
   rulesVersion?: CombatRuleVersion;

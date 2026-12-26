@@ -1,6 +1,7 @@
 import { combatantFromBuild } from "@/lib/game/build-character";
 import { MAX_PARTY_SIZE } from "@/lib/game/progression";
 import { startCombat } from "@/lib/rules/combat/engine";
+import type { InteractiveRollConfig } from "@/lib/rules/interactive-rolls";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import {
   buildCompanionCombatantsForParty,
@@ -773,6 +774,7 @@ export function buildCampaignChapterCombat(input: {
   partyPositionsOverride?: Record<string, { position: Position; facing: number; prone?: boolean }>;
   enemyPositionsOverride?: Position[];
   activeEvents?: readonly string[];
+  interactiveRolls?: InteractiveRollConfig;
 }): { combat: CombatState; plan: CampaignEncounterPlan; warnings: string[] } {
   const spec = input.encounter ?? input.chapter.encounter;
   if (!spec) {
@@ -953,6 +955,7 @@ export function buildCampaignChapterCombat(input: {
     monsters,
     aiDifficulty: plan.adaptive?.difficulty,
     map: arenaMap,
+    ...(input.interactiveRolls ? { interactiveRolls: input.interactiveRolls } : {}),
   });
 
   for (const warning of companionBuilt.warnings) {

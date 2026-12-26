@@ -200,6 +200,8 @@ function buildOverviewProjection(
             : null,
         combatantCount: snapshot.encounter.combat.combatants.length,
         hiddenUnitCount: snapshot.encounter.hiddenUnits.length,
+        interactiveRollsPhase: snapshot.encounter.combat.interactiveRolls?.phase ?? "combat",
+        pendingRollsCount: snapshot.encounter.combat.interactiveRolls?.pending.length ?? 0,
       }
     : { inCombat: false };
 
@@ -360,6 +362,23 @@ function buildCombatProjection(
       id: init.id,
       name: combatantNameById.get(init.id) ?? init.id,
       total: init.total,
+    })),
+    interactiveRollsPhase: combat.interactiveRolls?.phase ?? "combat",
+    pendingRolls: (combat.interactiveRolls?.pending ?? []).map((req) => ({
+      rollRequestId: req.id,
+      kind: req.kind,
+      actorId: req.actorId,
+      actorName: req.actorName,
+      title: req.title,
+      dieSides: req.dieSides,
+      dieLabel: req.dieSides === 100 ? "d%" : "d20",
+      bonus: req.bonus,
+      dc: req.dc ?? null,
+      dcVisibility: req.dcVisibility,
+      authorizedController: req.authorizedController,
+      status: req.status,
+      deadlineAtMs: req.deadlineAtMs ?? null,
+      version: req.version,
     })),
     combatants,
     hiddenUnits: enc.hiddenUnits.map((u) => ({

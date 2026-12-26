@@ -1,4 +1,5 @@
 import type { CheckOutcome, RollModifier, SaveType } from "@/lib/rules/types";
+import type { PendingRollRequest } from "@/lib/rules/interactive-rolls/types";
 import type { CampaignDifficulty } from "../types";
 
 export const EXPLORATION_VERSION = 1 as const;
@@ -270,6 +271,10 @@ export interface CampaignExplorationState {
   campaignSeed: number;
   targets: Record<string, ExplorationTargetRecord>;
   signals?: Record<string, SignalOccurrence>;
+  /** Pedidos pendentes de resistência contra armadilhas disparadas em exploração (P3). */
+  pendingTrapRolls?: PendingRollRequest[];
+  /** Pedidos de armadilhas já resolvidos/expirados para idempotência e reload. */
+  resolvedTrapRolls?: PendingRollRequest[];
 }
 
 export interface ExplorationLocation {

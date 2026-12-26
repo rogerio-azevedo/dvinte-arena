@@ -1,11 +1,13 @@
 import {
   applyPlayerAction,
+  expireArenaPendingRolls,
   expiredAooDecline,
   expiredDisabledTurn,
   expiredHellfireShieldDecline,
   expiredIdleTurn,
 } from "@/lib/game/arena-session";
 import { currentActor } from "@/lib/rules/combat/engine";
+import { hasBlockingPendingRolls } from "@/lib/rules/interactive-rolls";
 import { isArenaCampaignSandboxEnabled } from "@/lib/server/arena-sandbox/flag";
 import { arenaPayload } from "@/lib/server/arena-payload";
 import { authorizeArenaParticipant, loadArena, saveArena } from "@/lib/server/arenas";
@@ -30,13 +32,27 @@ export async function GET(
     found.progressionPolicy !== "sandbox" || isArenaCampaignSandboxEnabled();
   const since = found.updatedAt.getTime();
   const now = Date.now();
+  if (canAutoAdvance && found.combat.status === "active" && found.combat.interactiveRolls?.enabled) {
+    const expiredRolls = expireArenaPendingRolls(found.combat, now, {
+      autoMonsters: found.mode !== "pvp",
+      revealHpInLog: found.mode === "pvp" ? () => false : undefined,
+    });
+    if (expiredRolls.changed) {
+      found.combat = expiredRolls.combat;
+      const saved = await saveArena(found);
+      found = saved.ok ? saved.arena : await loadArena(id);
+      if (!found?.builds.some((build) => build.ownerId === user.id)) {
+        return Response.json({ error: "Arena não encontrada" }, { status: 404 });
+      }
+    }
+  }
   const declineShield = canAutoAdvance ? expiredHellfireShieldDecline(found.combat, since, now) : null;
   const decline = canAutoAdvance && !declineShield ? expiredAooDecline(found.combat, since, now) : null;
   const skip = canAutoAdvance && !declineShield && !decline ? expiredDisabledTurn(found.combat, since, now) : null;
   const idle = canAutoAdvance && !declineShield && !decline && !skip ? expiredIdleTurn(found.combat, since, now) : null;
   // Fixed server timeout skips an absent player's turn without playing for them.
   const pvpIdle = canAutoAdvance && found.mode === "pvp" && found.combat.status === "active" &&
-    !found.combat.pendingAoo && !found.combat.pendingHellfireShield && now - since >= 90_000
+    !found.combat.pendingAoo && !found.combat.pendingHellfireShield && !hasBlockingPendingRolls(found.combat) && now - since >= 90_000
     ? { type: "end-turn" as const, actorId: currentActor(found.combat).id } : null;
   const expired = declineShield ?? decline ?? skip ?? idle ?? pvpIdle;
   if (expired) {

@@ -88,6 +88,7 @@ function makeTableState(save: CampaignSaveV1, you = "host-1"): TableState {
     campVision: projected.campVision,
     campCue: projected.campCue,
     party: save.party,
+    serverNowMs: Date.parse(NOW),
   };
 }
 

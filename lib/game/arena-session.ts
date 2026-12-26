@@ -1,7 +1,19 @@
 import { playMonsterTurns } from "@/lib/ai/tactics";
 import { buildEncounter, partyStartPositions } from "@/lib/ai/encounter";
 import { getMonster } from "@/lib/data/srd";
-import { applyAction, currentActor, getLegalActions, startCombat, type ApplyActionOptions } from "@/lib/rules/combat/engine";
+import {
+  applyAction,
+  currentActor,
+  expirePendingRolls,
+  getLegalActions,
+  startCombat,
+  type ApplyActionOptions,
+} from "@/lib/rules/combat/engine";
+import {
+  hasBlockingPendingRolls,
+  type InteractiveRollConfig,
+  type RollResolutionSource,
+} from "@/lib/rules/interactive-rolls";
 import { makeCombatant, numberedMonsterNames } from "@/lib/rules/combat/factory";
 import {
   buildCompanionCombatantsForParty,
@@ -180,6 +192,7 @@ export function startTacticalScenarioCombat(input: {
   difficulty?: AiDifficulty;
   autoMonsters?: boolean;
   fallImpactEnabled?: boolean;
+  interactiveRolls?: InteractiveRollConfig;
 }): { combat: CombatState; title: string; warnings: string[] } {
   const scenario =
     TACTICAL_SCENARIOS.find((s) => s.id === input.scenarioId) ?? TACTICAL_SCENARIOS[0]!;
@@ -322,10 +335,12 @@ export function startTacticalScenarioCombat(input: {
     fallImpactEnabled: input.fallImpactEnabled === true,
     aiDifficulty: input.difficulty ?? "heroic",
     map,
+    ...(input.interactiveRolls ? { interactiveRolls: input.interactiveRolls } : {}),
   });
   if (
     input.autoMonsters !== false &&
     combat.status === "active" &&
+    !hasBlockingPendingRolls(combat) &&
     currentActor(combat).team === "monsters"
   ) {
     combat = playMonsterTurns(combat, 40, { aooMode: "prompt", difficulty: input.difficulty ?? "heroic" });
@@ -344,6 +359,7 @@ export function startArenaCombat(input: {
   seed: number;
   difficulty?: AiDifficulty;
   autoMonsters?: boolean;
+  interactiveRolls?: InteractiveRollConfig;
 }): { combat: CombatState; title: string; warnings: string[] } {
   const difficulty = input.difficulty ?? "adventurer";
   const companionPowerLevels: number[] = [];
@@ -399,10 +415,12 @@ export function startArenaCombat(input: {
     monsters: encounter.monsters,
     map: encounter.map,
     aiDifficulty: difficulty,
+    ...(input.interactiveRolls ? { interactiveRolls: input.interactiveRolls } : {}),
   });
   if (
     input.autoMonsters !== false &&
     combat.status === "active" &&
+    !hasBlockingPendingRolls(combat) &&
     currentActor(combat).team === "monsters"
   ) {
     combat = playMonsterTurns(combat, 40, { aooMode: "prompt", difficulty });
@@ -413,22 +431,59 @@ export function startArenaCombat(input: {
 export function applyPlayerAction(
   combat: CombatState,
   action: CombatAction,
-  options?: { autoMonsters?: boolean; revealHpInLog?: ApplyActionOptions["revealHpInLog"] },
+  options?: {
+    autoMonsters?: boolean;
+    revealHpInLog?: ApplyActionOptions["revealHpInLog"];
+    rollResolutionSource?: RollResolutionSource;
+    rollResolvedByUserId?: string;
+    nowMs?: number;
+  },
 ): CombatState {
   let next = applyAction(combat, action, {
     aooMode: "prompt",
     ...(options?.revealHpInLog ? { revealHpInLog: options.revealHpInLog } : {}),
+    ...(options?.rollResolutionSource ? { rollResolutionSource: options.rollResolutionSource } : {}),
+    ...(options?.rollResolvedByUserId ? { rollResolvedByUserId: options.rollResolvedByUserId } : {}),
+    ...(options?.nowMs !== undefined ? { nowMs: options.nowMs } : {}),
   });
   if (
     options?.autoMonsters !== false &&
     next.status === "active" &&
     !next.pendingAoo &&
     !next.pendingHellfireShield &&
+    !hasBlockingPendingRolls(next) &&
     currentActor(next).team === "monsters"
   ) {
     next = playMonsterTurns(next, 40, { aooMode: "prompt" });
   }
   return next;
+}
+
+export function expireArenaPendingRolls(
+  combat: CombatState,
+  nowMs: number,
+  options?: {
+    autoMonsters?: boolean;
+    revealHpInLog?: ApplyActionOptions["revealHpInLog"];
+  },
+): { combat: CombatState; changed: boolean; resolvedIds: string[] } {
+  const res = expirePendingRolls(combat, nowMs, {
+    aooMode: "prompt",
+    ...(options?.revealHpInLog ? { revealHpInLog: options.revealHpInLog } : {}),
+  });
+  if (!res.changed) return res;
+  let next = res.combat;
+  if (
+    options?.autoMonsters !== false &&
+    next.status === "active" &&
+    !next.pendingAoo &&
+    !next.pendingHellfireShield &&
+    !hasBlockingPendingRolls(next) &&
+    currentActor(next).team === "monsters"
+  ) {
+    next = playMonsterTurns(next, 40, { aooMode: "prompt" });
+  }
+  return { combat: next, changed: true, resolvedIds: res.resolvedIds };
 }
 
 export const AOO_TIMEOUT_MS = 60_000;
@@ -458,7 +513,7 @@ export function expiredDisabledTurn(
   pendingSinceMs: number,
   nowMs: number,
 ): CombatAction | null {
-  if (combat.status !== "active" || combat.pendingAoo || combat.pendingHellfireShield) return null;
+  if (combat.status !== "active" || combat.pendingAoo || combat.pendingHellfireShield || hasBlockingPendingRolls(combat)) return null;
   if (nowMs - pendingSinceMs < AOO_TIMEOUT_MS) return null;
   const actor = currentActor(combat);
   if (actor.team !== "party" || !hasCondition(actor, "disabled")) return null;
@@ -488,7 +543,7 @@ export function expiredIdleTurn(
   pendingSinceMs: number,
   nowMs: number,
 ): CombatAction | null {
-  if (combat.status !== "active" || combat.pendingAoo || combat.pendingHellfireShield) return null;
+  if (combat.status !== "active" || combat.pendingAoo || combat.pendingHellfireShield || hasBlockingPendingRolls(combat)) return null;
   if (nowMs - pendingSinceMs < IDLE_END_TURN_MS) return null;
   const actor = currentActor(combat);
   if (actor.team !== "party") return null;

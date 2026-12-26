@@ -5,6 +5,7 @@ import type { VerifiedPrestigeAlignmentException } from "@/lib/game/alignment";
 import { summarizeBuild } from "@/lib/game/build-character";
 import type { DiceCustomization } from "@/lib/dice3d/styles";
 import { currentActor, getLegalActions } from "@/lib/rules/combat/engine";
+import { hasBlockingPendingRolls, projectInteractiveRollsForViewer } from "@/lib/rules/interactive-rolls";
 import { isOutOfFight } from "@/lib/rules/conditions";
 import { sanitizeActiveEffectsForViewer } from "@/lib/rules/effective-sheet";
 import type {
@@ -328,6 +329,19 @@ export function projectCombatForPlayer(
       ? structuredClone(combat.pendingHellfireShield)
       : undefined;
 
+  const hiddenNames = combat.combatants
+    .filter((c) => hiddenUnitIds.has(c.id))
+    .map((c) => c.name);
+  const safeInteractiveRolls = combat.interactiveRolls
+    ? projectInteractiveRollsForViewer(combat.interactiveRolls, {
+        viewerRole: "player",
+        visibleCombatantIds: visibleIds,
+        hiddenCombatantIds: hiddenUnitIds,
+        hiddenCombatantNames: hiddenNames,
+        viewerControlledActorIds: viewerHeroSet ?? undefined,
+      })
+    : undefined;
+
   return {
     combat: {
       seed: 0,
@@ -343,6 +357,7 @@ export function projectCombatForPlayer(
       ...(combat.fallImpactEnabled === true ? { fallImpactEnabled: true as const } : {}),
       ...(safePendingAoo ? { pendingAoo: safePendingAoo } : {}),
       ...(safePendingHellfireShield ? { pendingHellfireShield: safePendingHellfireShield } : {}),
+      ...(safeInteractiveRolls ? { interactiveRolls: safeInteractiveRolls } : {}),
       ...(combat.lastMove && visibleIds.has(combat.lastMove.actorId)
         ? { lastMove: structuredClone(combat.lastMove) }
         : {}),
@@ -408,6 +423,7 @@ function computeLegalActionsForViewer(
   pcControl?: PcControlProjectionContext,
 ): CombatAction[] {
   if (paused || combat.status !== "active") return [];
+  if (hasBlockingPendingRolls(combat)) return [];
   const effectiveCombat =
     (viewerRole === "player" || Boolean(controllableActorIds)) && hiddenIds.size > 0
       ? stripHiddenCombatantsForLegalActions(combat, hiddenIds)
@@ -1247,6 +1263,7 @@ export function projectSessionSnapshot(input: {
       members: projectedMembers,
       scene: projectedScene,
       events: projectedEvents,
+      serverNowMs: input.nowMs,
       encounter,
     };
   }
@@ -1311,6 +1328,7 @@ export function projectSessionSnapshot(input: {
     members: projectedMembers,
     scene: projectedScene,
     events: projectedEvents,
+    serverNowMs: input.nowMs,
     publishedEncounters: structuredClone(input.publishedEncounters),
     ...(input.customMaps ? { customMaps: structuredClone(input.customMaps) } : {}),
     ...(input.campaignScenes ? { campaignScenes: structuredClone(input.campaignScenes) } : {}),

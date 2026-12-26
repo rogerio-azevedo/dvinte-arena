@@ -34,12 +34,29 @@ import {
 import {
   SAVE_LABEL,
   applyReflexDamageWithEvasion,
+  effectiveSaveBreakdown,
   immunityReasonForSave,
   resolveDyingStabilizeCheck,
   resolveHealStabilizeCheck,
   resolveSavingThrow,
   type SaveContext,
 } from "../checks";
+import {
+  detectTamperedRollPayload,
+  enqueueDyingStabilizeRoll,
+  enqueuePendingRoll,
+  hasBlockingPendingRolls,
+  initializeInteractiveInitiative,
+  listExpiredRollActions,
+  reconcilePendingRollsOnState,
+  resolveInteractiveRollAction,
+  saveBannerText,
+  shouldPromptInteractiveRollForCombatant,
+  type InteractiveCombatHooks,
+  type InteractiveRollConfig,
+  type RollContinuation,
+  type RollResolutionSource,
+} from "../interactive-rolls";
 import { createRng, parseDice, restoreRng, rollD20, rollDice, rollDie, type Rng } from "../dice";
 import {
   countPathDiagonals,
@@ -378,6 +395,14 @@ export interface ApplyActionOptions {
   allowGmTransformation?: boolean;
   /** Verdadeiro quando disparado pela IA automática (preserva resolução em lote sem pausar sequência). */
   aiAuto?: boolean;
+  /** Origem confiável da resolução de uma rolagem interativa (definida apenas pelo servidor/orquestrador). */
+  rollResolutionSource?: RollResolutionSource;
+  /** Usuário autenticado que resolveu a rolagem (auditoria). */
+  rollResolvedByUserId?: string;
+  /** Timestamp confiável em ms para prazos e auditoria de rolagens interativas. */
+  nowMs?: number;
+  /** Uso interno na continuação de um teste interativo já clicado/expirado. */
+  bypassInteractivePrompt?: boolean;
 }
 
 let activeActionOptions: ApplyActionOptions | undefined;
@@ -432,6 +457,12 @@ function sumDice(dice: DieRoll[]): number {
 
 export function currentActor(state: CombatState): Combatant {
   const entry = state.initiative[state.turnIndex];
+  if (!entry) {
+    if (state.interactiveRolls?.phase === "initiative" && state.combatants.length > 0) {
+      return state.combatants[0]!;
+    }
+    throw new Error("Ator atual não encontrado");
+  }
   const actor = state.combatants.find((c) => c.id === entry.id);
   if (!actor) throw new Error("Ator atual não encontrado");
   return actor;
@@ -1028,6 +1059,7 @@ export function startCombat(input: {
   aiDifficulty?: AiDifficulty;
   endPolicy?: "auto" | "manual-gm";
   fallImpactEnabled?: boolean;
+  interactiveRolls?: InteractiveRollConfig;
 }): CombatState {
   const terrainErrors = validateTerrainLayout(input.map);
   if (terrainErrors.length > 0) {
@@ -1076,6 +1108,11 @@ export function startCombat(input: {
     }
   }
   assignInitialFacing(state.combatants);
+  if (input.interactiveRolls?.enabled) {
+    initializeInteractiveInitiative(state, rng, input.interactiveRolls, interactiveHooks());
+    state.rngState = rng.state();
+    return state;
+  }
   rollInitiative(state, rng);
   state.rngState = rng.state();
   skipInactive(state, rng);
@@ -1266,6 +1303,12 @@ function skipInactive(state: CombatState, rng: Rng): void {
           guard += 1;
           continue;
         }
+      } else if (
+        state.interactiveRolls?.enabled &&
+        shouldPromptInteractiveRollForCombatant(state, actor)
+      ) {
+        const req = enqueueDyingStabilizeRoll(state, actor, activeActionOptions?.nowMs);
+        if (req) return;
       } else if (isChecksV3(state)) {
         const res = resolveDyingStabilizeCheck(rng, actor, effectiveRulesVersion(state));
         if (res.stabilized) {
@@ -1535,6 +1578,43 @@ function skipInactive(state: CombatState, rng: Rng): void {
           state.round >= eff.appliedRound + 1,
       );
       if (slipperyEligible.length > 0) {
+        if (state.interactiveRolls?.enabled && shouldPromptInteractiveRollForCombatant(state, actor)) {
+          for (const eff of slipperyEligible) {
+            eff.slipperyMindUsed = true;
+            const effLabel = eff.label ?? eff.effectSpecId;
+            const bd = effectiveSaveBreakdown(actor, "will", {
+              source: "spell",
+              school: "enchantment",
+              sourceLabel: `${effLabel} (Mente Escorregadia)`,
+            });
+            enqueuePendingRoll(state.interactiveRolls, {
+              kind: "save",
+              subkind: "slippery-mind",
+              actor,
+              dieSides: 20,
+              bonus: bd.total,
+              modifiers: bd.modifiers,
+              dc: eff.dc!,
+              saveType: "will",
+              sourceActorId: eff.sourceActorId,
+              title: "Vontade — Mente Escorregadia!",
+              narrative: `${actor.name} tem uma nova chance de se libertar de ${effLabel}. Role Vontade!`,
+              tooltip: "Mente Escorregadia (D&D 3.5): nova tentativa de Vontade 1 rodada após falhar contra encantamento.",
+              nowMs: activeActionOptions?.nowMs,
+              continuation: {
+                kind: "slippery-mind-save",
+                actorId: actor.id,
+                sourceActorId: eff.sourceActorId ?? actor.id,
+                effectId: eff.id,
+                effectLabel: effLabel,
+                dc: eff.dc!,
+                rulesVersion: effectiveRulesVersion(state),
+              },
+            });
+          }
+          state.interactiveRolls.resumeAfterPending = { kind: "skip-inactive" };
+          return;
+        }
         const brokenIds = new Set<string>();
         for (const eff of slipperyEligible) {
           eff.slipperyMindUsed = true;
@@ -2604,6 +2684,43 @@ function tryPostHitGrabOrAdhesive(
   const memberPenalty = mode === "member" ? (grabSpec.effect.memberHoldPenalty ?? -20) : 0;
   const actorBonus = grappleModifier(attacker, { memberPenalty });
   const targetBonus = grappleModifier(target);
+  if (
+    state.interactiveRolls?.enabled &&
+    shouldPromptInteractiveRollForCombatant(state, target) &&
+    !hasFreedomOfMovement(target) &&
+    !activeActionOptions?.bypassInteractivePrompt
+  ) {
+    enqueuePendingRoll(state.interactiveRolls, {
+      kind: "opposed",
+      subkind: "grapple",
+      actor: target,
+      dieSides: 20,
+      bonus: targetBonus,
+      modifiers: [{ label: "Agarrar", value: targetBonus }],
+      dcVisibility: "hidden",
+      sourceActorId: attacker.id,
+      sourceActorName: attacker.name,
+      sourceRef: grabSpec.id,
+      title: "Agarrar — Resistir ao agarrão!",
+      narrative: `${attacker.name} tenta prender ${target.name} com ${attack.name}! Role seu teste oposto de Agarrar.`,
+      tooltip: "Teste oposto de Agarrar (SRD 3.5): 1d20 + bônus de Agarrar contra o agarrador. Empate favorece maior modificador.",
+      nowMs: activeActionOptions?.nowMs,
+      continuation: {
+        kind: "opposed-improved-grab-defend",
+        attackerId: attacker.id,
+        targetId: target.id,
+        grabSpecId: grabSpec.id,
+        attackId: attack.id,
+        attackName: attack.name,
+        slotKey,
+        mode,
+        memberPenalty,
+        attackerBonus: actorBonus,
+        targetBonus,
+      },
+    });
+    return;
+  }
   const check = resolveOpposedCheck(rng, "grapple", actorBonus, targetBonus);
   const summary = formatOpposedCheck({
     actorName: attacker.name,
@@ -2694,19 +2811,63 @@ function tryPostHitSaveEffect(
             onFail?.condition === "panicked"
           ? ("fear" as const)
           : undefined;
+    const saveCtx: SaveContext = {
+      source: "ability",
+      descriptor,
+      sourceLabel: `${attacker.name} · ${spec.name}`,
+      immuneCreatureTypes: onFail?.immuneCreatureTypes,
+      immuneRaces: onFail?.immuneRaces,
+      magicCircleEvilBonus: magicCircleEvilBonus(state, target, attacker),
+    };
+    const immCheck = immunityReasonForSave(target, saveCtx);
+    if (
+      !immCheck &&
+      state.interactiveRolls?.enabled &&
+      shouldPromptInteractiveRollForCombatant(state, target)
+    ) {
+      const bd = effectiveSaveBreakdown(target, save, saveCtx);
+      const banner = saveBannerText(save, spec.name, "ability");
+      enqueuePendingRoll(state.interactiveRolls, {
+        kind: "save",
+        subkind: save,
+        actor: target,
+        dieSides: 20,
+        bonus: bd.total,
+        modifiers: bd.modifiers,
+        dc,
+        saveType: save,
+        sourceActorId: attacker.id,
+        sourceActorName: attacker.name,
+        sourceRef: spec.id,
+        title: banner.title,
+        narrative: `${attacker.name} acertou ${spec.name}! ${banner.narrative}`,
+        tooltip: banner.tooltip,
+        nowMs: activeActionOptions?.nowMs,
+        continuation: {
+          kind: "monster-on-hit-save",
+          casterId: attacker.id,
+          targetId: target.id,
+          abilityId: spec.id,
+          abilityName: spec.name,
+          saveType: save,
+          dc,
+          descriptor,
+          immuneCreatureTypes: onFail?.immuneCreatureTypes,
+          immuneRaces: onFail?.immuneRaces,
+          onFailCondition: onFail?.condition,
+          onFailDurationDice: onFail?.durationDice,
+          onFailDamage: onFail?.damage,
+          rulesVersion: effectiveRulesVersion(state),
+        },
+      });
+      continue;
+    }
     const res = resolveSavingThrow(
       rng,
       target,
       save,
       dc,
-      {
-        source: "ability",
-        descriptor,
-        sourceLabel: `${attacker.name} · ${spec.name}`,
-        immuneCreatureTypes: onFail?.immuneCreatureTypes,
-        immuneRaces: onFail?.immuneRaces,
-        magicCircleEvilBonus: magicCircleEvilBonus(state, target, attacker),
-      },
+      saveCtx,
       {
         actorId: attacker.id,
         naturalAuto: true,
@@ -2826,18 +2987,57 @@ function tryPostHitPoison(
     const ability = spec.effect.ability;
     const dmgDice = spec.effect.abilityDamageDice;
     if (typeof dc !== "number" || !ability || !dmgDice) continue;
+    const poisonCtx: SaveContext = {
+      source: "poison",
+      descriptor: "poison",
+      sourceLabel: `${attacker.name} · ${spec.name}`,
+      immuneCreatureTypes: ["undead", "construct"],
+      magicCircleEvilBonus: magicCircleEvilBonus(state, target, attacker),
+    };
+    const poisonImm = immunityReasonForSave(target, poisonCtx);
+    if (
+      !poisonImm &&
+      state.interactiveRolls?.enabled &&
+      shouldPromptInteractiveRollForCombatant(state, target)
+    ) {
+      const bd = effectiveSaveBreakdown(target, "fort", poisonCtx);
+      const banner = saveBannerText("fort", spec.name, "poison");
+      enqueuePendingRoll(state.interactiveRolls, {
+        kind: "save",
+        subkind: "poison",
+        actor: target,
+        dieSides: 20,
+        bonus: bd.total,
+        modifiers: bd.modifiers,
+        dc,
+        saveType: "fort",
+        sourceActorId: attacker.id,
+        sourceActorName: attacker.name,
+        sourceRef: spec.id,
+        title: banner.title,
+        narrative: `${target.name} foi atingido por ${spec.name}! Role Fortitude contra o veneno.`,
+        tooltip: banner.tooltip,
+        nowMs: activeActionOptions?.nowMs,
+        continuation: {
+          kind: "monster-poison-save",
+          casterId: attacker.id,
+          targetId: target.id,
+          abilityId: spec.id,
+          abilityName: spec.name,
+          dc,
+          ability,
+          abilityDamageDice: dmgDice,
+          rulesVersion: effectiveRulesVersion(state),
+        },
+      });
+      continue;
+    }
     const res = resolveSavingThrow(
       rng,
       target,
       "fort",
       dc,
-      {
-        source: "poison",
-        descriptor: "poison",
-        sourceLabel: `${attacker.name} · ${spec.name}`,
-        immuneCreatureTypes: ["undead", "construct"],
-        magicCircleEvilBonus: magicCircleEvilBonus(state, target, attacker),
-      },
+      poisonCtx,
       {
         actorId: attacker.id,
         naturalAuto: true,
@@ -3555,6 +3755,52 @@ function resolveAttack(
   if (hasTripAbility) {
     if (isTacticsV2(state)) {
       if (canTripTarget(attacker, target)) {
+        if (
+          state.interactiveRolls?.enabled &&
+          shouldPromptInteractiveRollForCombatant(state, target) &&
+          !activeActionOptions?.bypassInteractivePrompt
+        ) {
+          const tripAtkSize =
+            attacker.size === "fine" ? -16 : attacker.size === "diminutive" ? -12 : attacker.size === "tiny" ? -8 : attacker.size === "small" ? -4 : attacker.size === "large" ? 4 : attacker.size === "huge" ? 8 : attacker.size === "gargantuan" ? 12 : attacker.size === "colossal" ? 16 : 0;
+          const tripDefSize =
+            target.size === "fine" ? -16 : target.size === "diminutive" ? -12 : target.size === "tiny" ? -8 : target.size === "small" ? -4 : target.size === "large" ? 4 : target.size === "huge" ? 8 : target.size === "gargantuan" ? 12 : target.size === "colossal" ? 16 : 0;
+          const atkBonus =
+            abilityModifier(abilityScore(attacker, "str")) +
+            tripAtkSize +
+            (hasFeat(attacker, "improved-trip") ? 4 : 0);
+          const defStr = abilityModifier(abilityScore(target, "str"));
+          const defDex = abilityModifier(abilityScore(target, "dex"));
+          const defBest = Math.max(defStr, defDex);
+          const defStatLabel = defDex > defStr ? "Destreza" : "Força";
+          const stab = target.tripStabilityBonus ?? 0;
+          const defBonus = defBest + tripDefSize + stab;
+          const mods: RollModifier[] = [{ label: defStatLabel, value: defBest }];
+          if (tripDefSize !== 0) mods.push({ label: "tamanho", value: tripDefSize });
+          if (stab !== 0) mods.push({ label: "estabilidade", value: stab });
+          enqueuePendingRoll(state.interactiveRolls, {
+            kind: "opposed",
+            subkind: "trip",
+            actor: target,
+            dieSides: 20,
+            bonus: defBonus,
+            modifiers: mods,
+            dcVisibility: "hidden",
+            sourceActorId: attacker.id,
+            sourceActorName: attacker.name,
+            title: "Derrubar — Manter o equilíbrio!",
+            narrative: `${attacker.name} tenta derrubar ${target.name}! Role ${defStatLabel} para permanecer de pé.`,
+            tooltip: "Derrubar (SRD 3.5): teste oposto de Força/Destreza sem BBA. Empate favorece maior modificador.",
+            nowMs: activeActionOptions?.nowMs,
+            continuation: {
+              kind: "opposed-trip-defend",
+              attackerId: attacker.id,
+              targetId: target.id,
+              attackerBonus: atkBonus,
+              targetBonus: defBonus,
+              sourceLabel: `${attacker.name} · Derrubar`,
+            },
+          });
+        } else {
         const check = resolveTripCheck(rng, attacker, target);
         const summary = formatOpposedCheck({
           actorName: attacker.name,
@@ -3590,6 +3836,7 @@ function resolveAttack(
             opposed: check,
             message: `${target.name} resiste à tentativa de derrubar (${check.actorTotal} × ${check.targetTotal}). ${summary}.`,
           });
+        }
         }
       }
     } else if (target.hp > 0 && !hasCondition(target, "prone")) {
@@ -4264,61 +4511,99 @@ function resolveGrappleStart(
   actor: Combatant,
   target: Combatant,
   rng: Rng,
-  opts: { initiatorHpBefore?: number } = {},
-): void {
-  if (!isTargetableEnemy(target) || !canAct(actor)) return;
-  if (opts.initiatorHpBefore !== undefined && actor.hp < opts.initiatorHpBefore) {
-    log(state, {
-      type: "grapple-fail",
-      actorId: actor.id,
-      targetId: target.id,
-      message: `${actor.name} sofreu dano no ataque de oportunidade e perdeu a tentativa de agarrar ${target.name}.`,
-    });
-    return;
-  }
-  const checkLegal = canStartBasicGrapple(state, actor, target);
-  if (!checkLegal.allowed) {
-    log(state, {
-      type: "grapple-fail",
-      actorId: actor.id,
-      targetId: target.id,
-      message: `${actor.name} não consegue agarrar ${target.name}: ${checkLegal.reason}.`,
-    });
-    return;
-  }
-  faceToward(actor, target.position);
+  opts: { initiatorHpBefore?: number; skipTouch?: boolean } = {},
+): boolean {
+  if (!opts.skipTouch) {
+    if (!isTargetableEnemy(target) || !canAct(actor)) return false;
+    if (opts.initiatorHpBefore !== undefined && actor.hp < opts.initiatorHpBefore) {
+      log(state, {
+        type: "grapple-fail",
+        actorId: actor.id,
+        targetId: target.id,
+        message: `${actor.name} sofreu dano no ataque de oportunidade e perdeu a tentativa de agarrar ${target.name}.`,
+      });
+      return false;
+    }
+    const checkLegal = canStartBasicGrapple(state, actor, target);
+    if (!checkLegal.allowed) {
+      log(state, {
+        type: "grapple-fail",
+        actorId: actor.id,
+        targetId: target.id,
+        message: `${actor.name} não consegue agarrar ${target.name}: ${checkLegal.reason}.`,
+      });
+      return false;
+    }
+    faceToward(actor, target.position);
 
-  // Passo 2 do SRD: ataque de toque corpo a corpo (com cobertura aplicável).
-  const grappleCover = combatCoverBonus(state, actor, target, { melee: true });
-  if (grappleCover >= 99) {
+    // Passo 2 do SRD: ataque de toque corpo a corpo (com cobertura aplicável).
+    const grappleCover = combatCoverBonus(state, actor, target, { melee: true });
+    if (grappleCover >= 99) {
+      log(state, {
+        type: "grapple-fail",
+        actorId: actor.id,
+        targetId: target.id,
+        message: `${actor.name} não consegue tocar ${target.name} para agarrar: cobertura total bloqueia a linha de efeito.`,
+      });
+      return false;
+    }
+    const strModTouch = abilityModifier(abilityScore(actor, "str"));
+    const sizeMod = SIZE_ATTACK_MOD[actor.size];
+    const touchBonus = effectiveBab(actor) + strModTouch + sizeMod;
+    const touchD20 = rollD20(rng);
+    const touchTotal = touchD20 + touchBonus;
+    const touchAc = combatantAc(target, actor, "touch", grappleCover, { state, attackRange: "melee" });
+    const touchHits = touchD20 !== 1 && (touchD20 === 20 || touchTotal >= touchAc);
     log(state, {
-      type: "grapple-fail",
+      type: touchHits ? "hit" : "miss",
       actorId: actor.id,
       targetId: target.id,
-      message: `${actor.name} não consegue tocar ${target.name} para agarrar: cobertura total bloqueia a linha de efeito.`,
+      attackKind: "touch",
+      dice: [{ sides: 20, value: touchD20 }],
+      bonus: touchBonus,
+      dc: touchAc,
+      total: touchTotal,
+      cover: grappleCover,
+      message: `${actor.name} tenta tocar ${target.name} para agarrar: d20 ${touchD20} ${touchBonus >= 0 ? `+ ${touchBonus}` : `− ${Math.abs(touchBonus)}`} = ${touchTotal} vs CA toque ${touchAc}${grappleCover > 0 ? ` (cobertura +${grappleCover})` : ""} → ${touchHits ? "acerto" : "erro"}.`,
     });
-    return;
+    if (!touchHits) return false;
+
+    if (
+      state.interactiveRolls?.enabled &&
+      !activeActionOptions?.bypassInteractivePrompt &&
+      !activeActionOptions?.aiAuto &&
+      shouldPromptInteractiveRollForCombatant(state, actor)
+    ) {
+      const actorBonusPrompt = grappleModifier(actor);
+      const targetBonusPrompt = grappleModifier(target);
+      enqueuePendingRoll(state.interactiveRolls, {
+        kind: "opposed",
+        subkind: "grapple",
+        actor,
+        dieSides: 20,
+        bonus: actorBonusPrompt,
+        modifiers: [{ label: "Agarrar", value: actorBonusPrompt }],
+        dcVisibility: "hidden",
+        sourceActorId: target.id,
+        sourceActorName: target.name,
+        title: `Agarrar — Prender ${target.name}!`,
+        narrative: `Toque acertou ${target.name}! Role seu teste oposto de Agarrar (1d20 ${actorBonusPrompt >= 0 ? `+ ${actorBonusPrompt}` : `− ${Math.abs(actorBonusPrompt)}`}).`,
+        tooltip: "Teste oposto de Agarrar (SRD 3.5): 1d20 + bônus de Agarrar contra o alvo.",
+        nowMs: activeActionOptions?.nowMs,
+        continuation: {
+          kind: "combat-action-check",
+          checkType: "grapple-start",
+          action: { type: "grapple-start", actorId: actor.id, targetId: target.id },
+          touchAlreadyHit: true,
+          opponentId: target.id,
+          opponentBonus: targetBonusPrompt,
+        },
+      });
+      return true;
+    }
   }
+
   const strMod = abilityModifier(abilityScore(actor, "str"));
-  const sizeMod = SIZE_ATTACK_MOD[actor.size];
-  const touchBonus = effectiveBab(actor) + strMod + sizeMod;
-  const touchD20 = rollD20(rng);
-  const touchTotal = touchD20 + touchBonus;
-  const touchAc = combatantAc(target, actor, "touch", grappleCover, { state, attackRange: "melee" });
-  const touchHits = touchD20 !== 1 && (touchD20 === 20 || touchTotal >= touchAc);
-  log(state, {
-    type: touchHits ? "hit" : "miss",
-    actorId: actor.id,
-    targetId: target.id,
-    attackKind: "touch",
-    dice: [{ sides: 20, value: touchD20 }],
-    bonus: touchBonus,
-    dc: touchAc,
-    total: touchTotal,
-    cover: grappleCover,
-    message: `${actor.name} tenta tocar ${target.name} para agarrar: d20 ${touchD20} ${touchBonus >= 0 ? `+ ${touchBonus}` : `− ${Math.abs(touchBonus)}`} = ${touchTotal} vs CA toque ${touchAc}${grappleCover > 0 ? ` (cobertura +${grappleCover})` : ""} → ${touchHits ? "acerto" : "erro"}.`,
-  });
-  if (!touchHits) return;
 
   // Passo 3 do SRD: teste oposto de Agarrar.
   const actorBonus = grappleModifier(actor);
@@ -4347,7 +4632,7 @@ function resolveGrappleStart(
       opposed: check,
       message: `${actor.name} falha ao agarrar ${target.name} (${check.actorTotal} × ${check.targetTotal}). ${summary}.`,
     });
-    return;
+    return false;
   }
 
   // Passo 4 do SRD: estabelece vínculo, entra no espaço do alvo e causa dano desarmado.
@@ -4408,6 +4693,7 @@ function resolveGrappleStart(
     applyConstrictDamage(state, actor, target, constrict, rng);
   }
   checkEnd(state);
+  return false;
 }
 
 function resolveGrappleEscape(
@@ -7070,6 +7356,61 @@ function resolveSpellEffect(
           const rolled = rollDice(rng, diceExpr);
           const dice = diceFromRolls(parsed.sides, rolled.rolls);
           const fullDamage = rolled.total + Math.min(effect.damageBonusMaxCl ?? 0, cl);
+          if (
+            state.interactiveRolls?.enabled &&
+            shouldPromptInteractiveRollForCombatant(state, target)
+          ) {
+            const dc = spellDc(castActor, spell.level, spell.school);
+            const saveCtx: SaveContext = {
+              source: "spell",
+              school: spell.school,
+              sourceLabel: spell.name,
+              halfOnSave: true,
+              magicCircleEvilBonus: magicCircleEvilBonus(state, target, castActor),
+            };
+            const imm = immunityReasonForSave(target, saveCtx);
+            if (!imm) {
+              const bd = effectiveSaveBreakdown(target, "will", saveCtx);
+              const banner = saveBannerText("will", spell.name, "spell");
+              enqueuePendingRoll(state.interactiveRolls, {
+                kind: "save",
+                subkind: "will",
+                actor: target,
+                dieSides: 20,
+                bonus: bd.total,
+                modifiers: bd.modifiers,
+                dc,
+                saveType: "will",
+                sourceActorId: actor.id,
+                sourceActorName: actor.name,
+                sourceRef: spell.id,
+                title: banner.title,
+                narrative: banner.narrative,
+                tooltip: banner.tooltip,
+                nowMs: activeActionOptions?.nowMs,
+                continuation: {
+                  kind: "spell-damage-save",
+                  casterId: actor.id,
+                  targetId: target.id,
+                  spellId: spell.id,
+                  spellName: spell.name,
+                  spellLevel: spell.level,
+                  school: spell.school,
+                  saveType: "will",
+                  dc,
+                  onSave: "half",
+                  evasionEligible: false,
+                  damageType: effect.damageType,
+                  rolledDice: dice,
+                  baseDamage: fullDamage,
+                  sourceLabelPt: spell.name.toLowerCase(),
+                  cl,
+                  rulesVersion,
+                },
+              });
+              continue;
+            }
+          }
           const saved = spellSave(state, castActor, target, spell.level, "will", rng, spell.school, {
             sourceLabel: spell.name,
             halfOnSave: true,
@@ -7187,6 +7528,64 @@ function resolveSpellEffect(
       }
 
       if (effect.applyCondition) {
+        if (
+          effect.save &&
+          effect.onSave === "negates" &&
+          state.interactiveRolls?.enabled &&
+          shouldPromptInteractiveRollForCombatant(state, target)
+        ) {
+          const dc = spellDc(castActor, spell.level, spell.school);
+          const saveCtx: SaveContext = {
+            source: "spell",
+            school: spell.school,
+            sourceLabel: spell.name,
+            magicCircleEvilBonus: magicCircleEvilBonus(state, target, castActor),
+          };
+          const imm = immunityReasonForSave(target, saveCtx);
+          if (!imm) {
+            const bd = effectiveSaveBreakdown(target, effect.save, saveCtx);
+            const banner = saveBannerText(effect.save, spell.name, "spell");
+            enqueuePendingRoll(state.interactiveRolls, {
+              kind: "save",
+              subkind: effect.save,
+              actor: target,
+              dieSides: 20,
+              bonus: bd.total,
+              modifiers: bd.modifiers,
+              dc,
+              saveType: effect.save,
+              sourceActorId: actor.id,
+              sourceActorName: actor.name,
+              sourceRef: spell.id,
+              title: banner.title,
+              narrative: banner.narrative,
+              tooltip: banner.tooltip,
+              nowMs: activeActionOptions?.nowMs,
+              continuation: {
+                kind: "spell-damage-save",
+                casterId: actor.id,
+                targetId: target.id,
+                spellId: spell.id,
+                spellName: spell.name,
+                spellLevel: spell.level,
+                school: spell.school,
+                saveType: effect.save,
+                dc,
+                onSave: "negates",
+                evasionEligible: false,
+                damageType: effect.damageType,
+                rolledDice: [],
+                baseDamage: 0,
+                sourceLabelPt: spell.name.toLowerCase(),
+                cl,
+                applyCondition: effect.applyCondition,
+                conditionRounds: effect.conditionRoundsPerCl ? Math.max(1, effect.conditionRoundsPerCl * cl) : undefined,
+                rulesVersion,
+              },
+            });
+            continue;
+          }
+        }
         const negated =
           effect.save &&
           effect.onSave === "negates" &&
@@ -7302,7 +7701,8 @@ function resolveSpellEffect(
       return { dice, total };
     };
 
-    const shared = isChecksV3(state) ? rollBaseDamage() : null;
+    const shared = isChecksV3(state) || state.interactiveRolls?.enabled ? rollBaseDamage() : null;
+    const areaGroupId = `spell-aoe:${spell.id}:r${state.round}:${state.log.length}`;
 
     for (const enemy of victims) {
       if (spellResisted(state, castActor, enemy, rng, false, spell.id)) continue;
@@ -7311,6 +7711,76 @@ function resolveSpellEffect(
       let primaryDmg = isChainSecondary ? Math.floor(rolled.total / 2) : rolled.total;
       let secondaryDmg = rolled.secondaryTotal ?? 0;
       let evasionNote = "";
+      if (
+        effect.save &&
+        state.interactiveRolls?.enabled &&
+        shouldPromptInteractiveRollForCombatant(state, enemy)
+      ) {
+        const dc = spellDc(castActor, spell.level, spell.school);
+        const saveCtx: SaveContext = {
+          source: "spell",
+          school: spell.school,
+          sourceLabel: spell.name,
+          halfOnSave: effect.onSave === "half",
+          evasionEligible: Boolean(effect.evasionEligible),
+          magicCircleEvilBonus: magicCircleEvilBonus(state, enemy, castActor),
+        };
+        const imm = immunityReasonForSave(enemy, saveCtx);
+        if (imm) {
+          log(state, {
+            type: "save",
+            actorId: actor.id,
+            targetId: enemy.id,
+            saveType: effect.save,
+            dc,
+            message: `${enemy.name} é imune (${imm}).`,
+          });
+          continue;
+        }
+        const bd = effectiveSaveBreakdown(enemy, effect.save, saveCtx);
+        const banner = saveBannerText(effect.save, spell.name, "spell");
+        enqueuePendingRoll(state.interactiveRolls, {
+          groupId: areaGroupId,
+          kind: "save",
+          subkind: effect.save,
+          actor: enemy,
+          dieSides: 20,
+          bonus: bd.total,
+          modifiers: bd.modifiers,
+          dc,
+          saveType: effect.save,
+          sourceActorId: actor.id,
+          sourceActorName: actor.name,
+          sourceRef: spell.id,
+          title: banner.title,
+          narrative: banner.narrative,
+          tooltip: banner.tooltip,
+          nowMs: activeActionOptions?.nowMs,
+          continuation: {
+            kind: "spell-area-save",
+            casterId: actor.id,
+            targetId: enemy.id,
+            spellId: spell.id,
+            spellName: spell.name,
+            spellLevel: spell.level,
+            school: spell.school,
+            saveType: effect.save,
+            dc,
+            onSave: effect.onSave === "negates" ? "negates" : "half",
+            evasionEligible: Boolean(effect.evasionEligible),
+            damageType: effect.damageType,
+            rolledDice: rolled.dice.map((d) => ({ ...d })),
+            primaryDamage: primaryDmg,
+            secondaryDamage: secondaryDmg,
+            secondaryDamageType: effect.secondaryDamage?.type,
+            sourceLabelPt: effect.sourceLabelPt,
+            cl,
+            rulesVersion,
+            ...(effect.secondarySaveCondition ? { secondarySaveCondition: effect.secondarySaveCondition } : {}),
+          },
+        });
+        continue;
+      }
       if (effect.save) {
         const saved = spellSave(state, castActor, enemy, spell.level, effect.save, rng, spell.school, {
           sourceLabel: spell.name,
@@ -7465,6 +7935,59 @@ function resolveSpellEffect(
         }
         if (spellResisted(state, castActor, victim, rng, strict, spell.id)) continue;
         if (
+          state.interactiveRolls?.enabled &&
+          shouldPromptInteractiveRollForCombatant(state, victim)
+        ) {
+          const dc = spellDc(castActor, spell.level, spell.school);
+          const saveCtx: SaveContext = {
+            source: "spell",
+            school: spell.school,
+            descriptor: "sleep",
+            sourceLabel: spell.name,
+            magicCircleEvilBonus: magicCircleEvilBonus(state, victim, castActor),
+          };
+          const bd = effectiveSaveBreakdown(victim, "will", saveCtx);
+          const banner = saveBannerText("will", spell.name, "spell");
+          enqueuePendingRoll(state.interactiveRolls, {
+            groupId: `spell-sleep:${spell.id}:r${state.round}:${state.log.length}`,
+            kind: "save",
+            subkind: "will",
+            actor: victim,
+            dieSides: 20,
+            bonus: bd.total,
+            modifiers: bd.modifiers,
+            dc,
+            saveType: "will",
+            sourceActorId: actor.id,
+            sourceActorName: actor.name,
+            sourceRef: spell.id,
+            title: banner.title,
+            narrative: banner.narrative,
+            tooltip: banner.tooltip,
+            nowMs: activeActionOptions?.nowMs,
+            continuation: {
+              kind: "spell-control-save",
+              casterId: actor.id,
+              targetId: victim.id,
+              spellId: spell.id,
+              spellName: spell.name,
+              spellLevel: spell.level,
+              school: spell.school,
+              saveType: "will",
+              dc,
+              descriptor: "sleep",
+              effectId: effect.effectId,
+              label: effect.label,
+              cl,
+              rulesVersion,
+              sleepControl: true,
+            },
+          });
+          if (!strict) hd -= victimHd;
+          if (!strict && hd <= 0) break;
+          continue;
+        }
+        if (
           spellSave(state, castActor, victim, spell.level, "will", rng, spell.school, {
             sourceLabel: spell.name,
             descriptor: "sleep",
@@ -7528,6 +8051,80 @@ function resolveSpellEffect(
         continue;
       }
       if (spellResisted(state, castActor, target, rng, false, spell.id)) continue;
+
+      if (
+        state.interactiveRolls?.enabled &&
+        shouldPromptInteractiveRollForCombatant(state, target)
+      ) {
+        const dc = spellDc(castActor, spell.level, spell.school);
+        const saveCtx: SaveContext = {
+          source: "spell",
+          school: spell.school,
+          descriptor: effect.descriptor,
+          sourceLabel: spell.name,
+          magicCircleEvilBonus: magicCircleEvilBonus(state, target, castActor),
+        };
+        const imm = immunityReasonForSave(target, saveCtx);
+        if (imm) {
+          log(state, {
+            type: "save",
+            actorId: actor.id,
+            targetId: target.id,
+            saveType: effect.save,
+            dc,
+            message: `${target.name} é imune (${imm}).`,
+          });
+          continue;
+        }
+        const bd = effectiveSaveBreakdown(target, effect.save, saveCtx);
+        const banner = saveBannerText(effect.save, spell.name, "spell");
+        enqueuePendingRoll(state.interactiveRolls, {
+          groupId: `spell-ctrl:${spell.id}:r${state.round}:${state.log.length}`,
+          kind: "save",
+          subkind: effect.save,
+          actor: target,
+          dieSides: 20,
+          bonus: bd.total,
+          modifiers: bd.modifiers,
+          dc,
+          saveType: effect.save,
+          sourceActorId: actor.id,
+          sourceActorName: actor.name,
+          sourceRef: spell.id,
+          title: banner.title,
+          narrative: banner.narrative,
+          tooltip: banner.tooltip,
+          nowMs: activeActionOptions?.nowMs,
+          continuation: {
+            kind: "spell-control-save",
+            casterId: actor.id,
+            targetId: target.id,
+            spellId: spell.id,
+            spellName: spell.name,
+            spellLevel: spell.level,
+            school: spell.school,
+            saveType: effect.save,
+            dc,
+            descriptor: effect.descriptor,
+            effectId: effect.effectId,
+            label: effect.label,
+            cl,
+            rulesVersion,
+            colorSpray: effect.colorSpray,
+            targetHd: hd,
+            onSaveCondition: effect.onSaveCondition,
+            onSaveRounds: effect.onSaveRounds,
+            onFailCondition: effect.onFailCondition,
+            onFailRoundsDice: effect.onFailRoundsDice,
+            onFailRoundsPerCl: effect.onFailRoundsPerCl,
+            onFailFixedRounds: effect.onFailFixedRounds,
+            onFailAttackPenalty: effect.onFailAttackPenalty,
+            onFailFearSavePenalty: effect.onFailFearSavePenalty,
+            onFailSlowed: effect.onFailSlowed,
+          },
+        });
+        continue;
+      }
 
       const saved = spellSave(state, castActor, target, spell.level, effect.save, rng, spell.school, {
         sourceLabel: spell.name,
@@ -9000,7 +9597,57 @@ function resolveMonsterAbility(
       baseDamage = Math.max(1, rolled.total);
     }
 
+    const breathGroupId = `breath:${spec.id}:r${state.round}:${state.log.length}`;
     for (const victim of victims) {
+      if (
+        state.interactiveRolls?.enabled &&
+        shouldPromptInteractiveRollForCombatant(state, victim)
+      ) {
+        const saveCtx: SaveContext = {
+          source: "ability",
+          sourceLabel: `${actor.name} · ${spec.name}`,
+          halfOnSave: spec.effect.onSave === "half",
+          evasionEligible: saveType === "ref" && spec.effect.onSave === "half",
+          magicCircleEvilBonus: magicCircleEvilBonus(state, victim, actor),
+        };
+        const bd = effectiveSaveBreakdown(victim, saveType, saveCtx);
+        const banner = saveBannerText(saveType, spec.name, "ability");
+        enqueuePendingRoll(state.interactiveRolls, {
+          groupId: breathGroupId,
+          kind: "save",
+          subkind: saveType,
+          actor: victim,
+          dieSides: 20,
+          bonus: bd.total,
+          modifiers: bd.modifiers,
+          dc,
+          saveType,
+          sourceActorId: actor.id,
+          sourceActorName: actor.name,
+          sourceRef: spec.id,
+          title: banner.title,
+          narrative: `${actor.name} disparou ${spec.name}! ${banner.narrative}`,
+          tooltip: banner.tooltip,
+          nowMs: activeActionOptions?.nowMs,
+          continuation: {
+            kind: "monster-breath-save",
+            casterId: actor.id,
+            targetId: victim.id,
+            abilityId: spec.id,
+            abilityName: spec.name,
+            saveType,
+            dc,
+            onSave: spec.effect.onSave === "negates" ? "negates" : "half",
+            damageType: spec.effect.damageType,
+            baseDice: baseDice.map((d) => ({ ...d })),
+            baseDamage,
+            onFailCondition: spec.effect.onFail?.condition,
+            onFailDurationDice: spec.effect.onFail?.durationDice,
+            rulesVersion,
+          },
+        });
+        continue;
+      }
       const res = resolveSavingThrow(
         rng,
         victim,
@@ -9156,17 +9803,57 @@ function resolveMonsterAbility(
     const saveType = spec.effect.save ?? "fort";
     const dc = spec.effect.saveDc ?? 13;
     const cond = spec.effect.onFail?.condition ?? "petrified";
+    const gazeCtx: SaveContext = {
+      source: "ability",
+      sourceLabel: `${actor.name} · ${spec.name}`,
+      immuneCreatureTypes: spec.effect.onFail?.immuneCreatureTypes ?? ["construct", "undead"],
+      magicCircleEvilBonus: magicCircleEvilBonus(state, target, actor),
+    };
+    const gazeImm = immunityReasonForSave(target, gazeCtx);
+    if (
+      !gazeImm &&
+      state.interactiveRolls?.enabled &&
+      shouldPromptInteractiveRollForCombatant(state, target)
+    ) {
+      const bd = effectiveSaveBreakdown(target, saveType, gazeCtx);
+      const banner = saveBannerText(saveType, spec.name, "ability");
+      enqueuePendingRoll(state.interactiveRolls, {
+        kind: "save",
+        subkind: saveType,
+        actor: target,
+        dieSides: 20,
+        bonus: bd.total,
+        modifiers: bd.modifiers,
+        dc,
+        saveType,
+        sourceActorId: actor.id,
+        sourceActorName: actor.name,
+        sourceRef: spec.id,
+        title: banner.title,
+        narrative: `${actor.name} fita ${target.name} com ${spec.name}! ${banner.narrative}`,
+        tooltip: banner.tooltip,
+        nowMs: activeActionOptions?.nowMs,
+        continuation: {
+          kind: "monster-gaze-save",
+          casterId: actor.id,
+          targetId: target.id,
+          abilityId: spec.id,
+          abilityName: spec.name,
+          saveType,
+          dc,
+          condition: cond,
+          immuneCreatureTypes: spec.effect.onFail?.immuneCreatureTypes ?? ["construct", "undead"],
+          rulesVersion,
+        },
+      });
+      return;
+    }
     const res = resolveSavingThrow(
       rng,
       target,
       saveType,
       dc,
-      {
-        source: "ability",
-        sourceLabel: `${actor.name} · ${spec.name}`,
-        immuneCreatureTypes: spec.effect.onFail?.immuneCreatureTypes ?? ["construct", "undead"],
-        magicCircleEvilBonus: magicCircleEvilBonus(state, target, actor),
-      },
+      gazeCtx,
       { actorId: actor.id, naturalAuto: true, rulesVersion, dynamic: true },
     );
     log(state, {
@@ -9232,18 +9919,60 @@ function resolveMonsterAbility(
       sourceAbilityId: spec.id,
       message: `${actor.name} manifesta ${spec.name}!`,
     });
+    const fearGroupId = `fear:${spec.id}:r${state.round}:${state.log.length}`;
     for (const victim of victims) {
+      const fearCtx: SaveContext = {
+        source: "ability",
+        descriptor: "fear",
+        sourceLabel: `${actor.name} · ${spec.name}`,
+        magicCircleEvilBonus: magicCircleEvilBonus(state, victim, actor),
+      };
+      const fearImm = immunityReasonForSave(victim, fearCtx);
+      if (
+        !fearImm &&
+        state.interactiveRolls?.enabled &&
+        shouldPromptInteractiveRollForCombatant(state, victim)
+      ) {
+        const bd = effectiveSaveBreakdown(victim, "will", fearCtx);
+        const banner = saveBannerText("will", spec.name, "ability");
+        enqueuePendingRoll(state.interactiveRolls, {
+          groupId: fearGroupId,
+          kind: "save",
+          subkind: "will",
+          actor: victim,
+          dieSides: 20,
+          bonus: bd.total,
+          modifiers: bd.modifiers,
+          dc,
+          saveType: "will",
+          sourceActorId: actor.id,
+          sourceActorName: actor.name,
+          sourceRef: spec.id,
+          title: banner.title,
+          narrative: `${actor.name} manifesta ${spec.name}! Role Vontade contra o medo.`,
+          tooltip: banner.tooltip,
+          nowMs: activeActionOptions?.nowMs,
+          continuation: {
+            kind: "monster-frightful-save",
+            casterId: actor.id,
+            targetId: victim.id,
+            abilityId: spec.id,
+            abilityName: spec.name,
+            dc,
+            fearCondition: fearCond,
+            durationDice: spec.effect.durationDice,
+            durationRounds: spec.effect.durationRounds,
+            rulesVersion,
+          },
+        });
+        continue;
+      }
       const res = resolveSavingThrow(
         rng,
         victim,
         "will",
         dc,
-        {
-          source: "ability",
-          descriptor: "fear",
-          sourceLabel: `${actor.name} · ${spec.name}`,
-          magicCircleEvilBonus: magicCircleEvilBonus(state, victim, actor),
-        },
+        fearCtx,
         { actorId: actor.id, naturalAuto: true, rulesVersion, dynamic: true },
       );
       log(state, {
@@ -9312,6 +10041,50 @@ function resolveMonsterAbility(
       const parsed = parseDice(dmgExpr);
       const rolled = rollDice(rng, dmgExpr);
       const dice = diceFromRolls(parsed.sides, rolled.rolls);
+      if (
+        state.interactiveRolls?.enabled &&
+        shouldPromptInteractiveRollForCombatant(state, victim)
+      ) {
+        const trampleCtx: SaveContext = {
+          source: "ability",
+          sourceLabel: `${actor.name} · ${spec.name}`,
+          halfOnSave: true,
+          evasionEligible: false,
+          magicCircleEvilBonus: magicCircleEvilBonus(state, victim, actor),
+        };
+        const bd = effectiveSaveBreakdown(victim, "ref", trampleCtx);
+        const banner = saveBannerText("ref", spec.name, "ability");
+        enqueuePendingRoll(state.interactiveRolls, {
+          groupId: `trample:${spec.id}:r${state.round}:${state.log.length}`,
+          kind: "save",
+          subkind: "ref",
+          actor: victim,
+          dieSides: 20,
+          bonus: bd.total,
+          modifiers: bd.modifiers,
+          dc,
+          saveType: "ref",
+          sourceActorId: actor.id,
+          sourceActorName: actor.name,
+          sourceRef: spec.id,
+          title: banner.title,
+          narrative: `${actor.name} avança para atropelar ${victim.name}! Role Reflexos.`,
+          tooltip: banner.tooltip,
+          nowMs: activeActionOptions?.nowMs,
+          continuation: {
+            kind: "monster-trample-save",
+            casterId: actor.id,
+            targetId: victim.id,
+            abilityId: spec.id,
+            abilityName: spec.name,
+            dc,
+            rolledDice: dice,
+            baseDamage: rolled.total,
+            rulesVersion,
+          },
+        });
+        continue;
+      }
       const res = resolveSavingThrow(
         rng,
         victim,
@@ -9358,7 +10131,52 @@ function resolveMonsterAbility(
       (e) => e.team !== actor.team && isTargetableEnemy(e) && stepKeys.has(keyOf(e.position)),
     );
     const dc = spec.effect.saveDc ?? 13;
+    const engulfGroupId = `engulf:${spec.id}:r${state.round}:${state.log.length}`;
     for (const victim of victims) {
+      if (
+        state.interactiveRolls?.enabled &&
+        shouldPromptInteractiveRollForCombatant(state, victim)
+      ) {
+        const engulfCtx: SaveContext = {
+          source: "ability",
+          sourceLabel: `${actor.name} · ${spec.name}`,
+          magicCircleEvilBonus: magicCircleEvilBonus(state, victim, actor),
+        };
+        const bd = effectiveSaveBreakdown(victim, "ref", engulfCtx);
+        const banner = saveBannerText("ref", spec.name, "ability");
+        enqueuePendingRoll(state.interactiveRolls, {
+          groupId: engulfGroupId,
+          kind: "save",
+          subkind: "ref",
+          actor: victim,
+          dieSides: 20,
+          bonus: bd.total,
+          modifiers: bd.modifiers,
+          dc,
+          saveType: "ref",
+          sourceActorId: actor.id,
+          sourceActorName: actor.name,
+          sourceRef: spec.id,
+          title: banner.title,
+          narrative: `${actor.name} tenta engolfar ${victim.name}! Role Reflexos para saltar para o lado.`,
+          tooltip: banner.tooltip,
+          nowMs: activeActionOptions?.nowMs,
+          continuation: {
+            kind: "monster-engulf-save",
+            casterId: actor.id,
+            targetId: victim.id,
+            abilityId: spec.id,
+            abilityName: spec.name,
+            dc,
+            dest: { ...dest },
+            engulfAcidDice: spec.effect.engulfAcidDice,
+            engulfParalysisDc: spec.effect.engulfParalysisDc,
+            engulfParalysisDurationDice: spec.effect.engulfParalysisDurationDice,
+            rulesVersion,
+          },
+        });
+        continue;
+      }
       const res = resolveSavingThrow(
         rng,
         victim,
@@ -9471,6 +10289,7 @@ function resolveMonsterAbility(
 
 export function getLegalActions(state: CombatState, actorId?: string): CombatAction[] {
   if (state.status !== "active") return [];
+  if (hasBlockingPendingRolls(state)) return [];
   if (state.pendingHellfireShield) {
     const defenderId = state.pendingHellfireShield.defenderId;
     if (actorId && actorId !== defenderId) return [];
@@ -11444,10 +12263,8 @@ function finishInterruptedAction(
     actor.movedFeet = (actor.movedFeet ?? 0) + walkPathCost(state, actor, action.path);
   } else if (action.type === "grapple-start") {
     const target = state.combatants.find((c) => c.id === action.targetId);
-    if (target) {
-      resolveGrappleStart(state, actor, target, rng, { initiatorHpBefore });
-    }
-    spendStandardAction(actor);
+    const queued = target ? resolveGrappleStart(state, actor, target, rng, { initiatorHpBefore }) : false;
+    if (!queued) spendStandardAction(actor);
   } else if (action.type === "cast") {
     resolveSpell(state, actor, action, rng, { skipProvoke: true });
     spendCastActionForSpell(actor, action.spellId);
@@ -11702,6 +12519,30 @@ function applyActionImpl(
   if (next.status !== "active") throw new Error("O combate já terminou");
   syncRebukeSuppression(next);
   const rng = restoreRng(next.rngState);
+
+  if (action.type === "resolve-roll" || action.type === "resolve-rolls-batch") {
+    const tampered = detectTamperedRollPayload(action);
+    if (tampered) throw new Error(tampered);
+    resolveInteractiveRollAction(
+      next,
+      action,
+      rng,
+      {
+        resolutionSource: options.rollResolutionSource,
+        resolvedByUserId: options.rollResolvedByUserId,
+        nowMs: options.nowMs,
+      },
+      interactiveHooks(),
+    );
+    next.actionLog.push(action);
+    next.rngState = rng.state();
+    return next;
+  }
+
+  reconcilePendingRollsOnState(next, options.nowMs);
+  if (hasBlockingPendingRolls(next)) {
+    throw new Error("Há uma rolagem pendente aguardando resolução antes de continuar.");
+  }
 
   if (next.pendingHellfireShield) {
     const pending = next.pendingHellfireShield;
@@ -12360,7 +13201,15 @@ function applyActionImpl(
     const long = action.type === "long-jump";
     if ((down || long) && options.aiAuto) throw new Error("Salto requer escolha consciente.");
     const canJump = () => edge && (long ? canPerformLongJump(next, actor, edge) : down ? canPerformJumpDown(next, actor, edge) : canPerformHop(next, actor, edge));
-    const resolveJump = () => long ? resolveLongJump(next, actor, chosen, rng) : down ? resolveJumpDown(next, actor, chosen, rng) : resolveHopUp(next, actor, chosen, rng);
+    const resolveJump = () => {
+      if (tryEnqueueActivePlayerCheck(next, actor, chosen, options)) {
+        paused = true;
+        return;
+      }
+      if (long) resolveLongJump(next, actor, chosen, rng);
+      else if (down) resolveJumpDown(next, actor, chosen, rng);
+      else resolveHopUp(next, actor, chosen, rng);
+    };
     if (!canJump()) throw new Error("Salto indisponível");
     if (threatenedByEnemy(next, actor)) {
       const result = provokeAoo(next, actor, actor.position, rng, "salto em área ameaçada", {
@@ -12377,6 +13226,13 @@ function applyActionImpl(
     const strict = edge?.requiresFreeHands;
     if (strict && options.aiAuto) throw new Error("Escalada com apoios requer escolha consciente.");
     const canResume = () => !strict || (edge && canPerformSupportedClimb(next, actor, edge, Boolean(chosen.accelerated)));
+    const runClimb = () => {
+      if (tryEnqueueActivePlayerCheck(next, actor, chosen, options)) {
+        paused = true;
+        return;
+      }
+      resolveClimb(next, actor, chosen, rng);
+    };
     const threatened = threatenedByEnemy(next, actor);
     if (threatened) {
       const result = provokeAoo(next, actor, actor.position, rng, "escalada em área ameaçada", {
@@ -12389,12 +13245,12 @@ function applyActionImpl(
       if (result === "paused") {
         paused = true;
       } else if (result === "ok" && canAct(actor) && !hasCondition(actor, "prone") && canResume()) {
-        resolveClimb(next, actor, chosen, rng);
+        runClimb();
       } else if (result === "prone" || (strict && result === "ok")) {
         spendInterruptedMove(next, actor, chosen);
       }
     } else {
-      resolveClimb(next, actor, chosen, rng);
+      runClimb();
     }
   } else if (action.type === "withdraw" && chosen.path) {
     addCondition(actor, "withdrawing");
@@ -12504,32 +13360,46 @@ function applyActionImpl(
       if (result === "paused") {
         paused = true;
       } else if (result === "ok" && canAct(actor)) {
-        resolveGrappleStart(next, actor, target, rng, { initiatorHpBefore: hpBefore });
-        spendStandardAction(actor);
+        const queued = resolveGrappleStart(next, actor, target, rng, { initiatorHpBefore: hpBefore });
+        if (queued) paused = true;
+        else spendStandardAction(actor);
       } else if (result === "prone" || result === "stopped") {
         spendStandardAction(actor);
       }
     } else {
-      resolveGrappleStart(next, actor, target, rng);
-      spendStandardAction(actor);
+      const queued = resolveGrappleStart(next, actor, target, rng);
+      if (queued) paused = true;
+      else spendStandardAction(actor);
     }
   } else if (action.type === "grapple-escape") {
-    resolveGrappleEscape(next, actor, chosen, rng);
-    spendStandardAction(actor);
+    if (tryEnqueueActivePlayerCheck(next, actor, chosen, options)) {
+      paused = true;
+    } else {
+      resolveGrappleEscape(next, actor, chosen, rng);
+      spendStandardAction(actor);
+    }
   } else if (action.type === "grapple-damage") {
-    resolveGrappleDamage(next, actor, chosen, rng);
-    spendStandardAction(actor);
+    if (tryEnqueueActivePlayerCheck(next, actor, chosen, options)) {
+      paused = true;
+    } else {
+      resolveGrappleDamage(next, actor, chosen, rng);
+      spendStandardAction(actor);
+    }
   } else if (action.type === "grapple-pin") {
-    resolveGrapplePin(next, actor, chosen, rng);
-    spendStandardAction(actor);
+    if (tryEnqueueActivePlayerCheck(next, actor, chosen, options)) {
+      paused = true;
+    } else {
+      resolveGrapplePin(next, actor, chosen, rng);
+      spendStandardAction(actor);
+    }
   } else if (action.type === "grapple-hog-tie") {
-    resolveGrappleHogTie(
-      next,
-      actor,
-      { ...chosen, ...(action.useRope !== undefined ? { useRope: action.useRope } : {}) },
-      rng,
-    );
-    spendStandardAction(actor);
+    const hogAction = { ...chosen, ...(action.useRope !== undefined ? { useRope: action.useRope } : {}) };
+    if (tryEnqueueActivePlayerCheck(next, actor, hogAction, options)) {
+      paused = true;
+    } else {
+      resolveGrappleHogTie(next, actor, hogAction, rng);
+      spendStandardAction(actor);
+    }
   } else if (action.type === "grapple-release") {
     resolveGrappleRelease(next, actor, chosen);
   } else if (action.type === "monster-ability") {
@@ -12696,6 +13566,9 @@ function applyActionImpl(
               ? (prepEntry.nativeDomainCircle ?? baseSpell.levelsByList?.[prepEntry.progressionId] ?? prepEntry.circle)
               : baseSpell.level;
       const dc = 15 + effectiveLevel;
+      if (tryEnqueueActivePlayerCheck(next, actor, chosen, options, { dc, effectiveSpellLevel: effectiveLevel, preparedEntryId: prepEntry?.entryId, spellId: baseSpell.id })) {
+        paused = true;
+      } else {
       const roll = rollD20(rng);
       const bonus = concentrationBonus(actor);
       const total = roll + bonus;
@@ -12722,6 +13595,7 @@ function applyActionImpl(
       } else {
         resolveSpell(next, actor, chosen, rng, { skipProvoke: true });
         spendCastActionForSpell(actor, chosen.spellId);
+      }
       }
     } else if (threatenedByEnemy(next, actor)) {
       const result = provokeAoo(next, actor, actor.position, rng, "conjuração", {
@@ -12859,6 +13733,9 @@ function applyActionImpl(
       message: `${actor.name} desperta ${target.name} do Sono mágico.` });
   } else if (action.type === "stabilize") {
     const target = next.combatants.find((c) => c.id === action.targetId);
+    if (target && isChecksV3(next) && tryEnqueueActivePlayerCheck(next, actor, chosen, options)) {
+      paused = true;
+    } else {
     if (target) {
       if (isChecksV3(next)) {
         const res = resolveHealStabilizeCheck(rng, actor, target, effectiveRulesVersion(next));
@@ -12887,6 +13764,7 @@ function applyActionImpl(
       }
     }
     spendStandardAction(actor);
+    }
   }
 
   if (!paused) syncMoveFlag(actor);
@@ -12932,13 +13810,529 @@ function applyActionImpl(
     }
   }
 
+  reconcilePendingRollsOnState(next, options.nowMs);
   next.rngState = rng.state();
   checkEnd(next);
-  if (next.status === "active" && !paused && !next.pendingAoo && !next.pendingHellfireShield && !canAct(currentActor(next))) {
+  if (
+    next.status === "active" &&
+    !paused &&
+    !next.pendingAoo &&
+    !next.pendingHellfireShield &&
+    !hasBlockingPendingRolls(next) &&
+    !canAct(currentActor(next))
+  ) {
     advanceTurn(next, rng, false);
     next.rngState = rng.state();
   }
   return next;
+}
+
+function tryEnqueueActivePlayerCheck(
+  state: CombatState,
+  actor: Combatant,
+  action: CombatAction,
+  options: ApplyActionOptions,
+  extra?: { dc?: number; effectiveSpellLevel?: number; preparedEntryId?: string; spellId?: string },
+): boolean {
+  if (
+    options.bypassInteractivePrompt ||
+    options.aiAuto ||
+    !state.interactiveRolls?.enabled ||
+    !shouldPromptInteractiveRollForCombatant(state, actor)
+  ) {
+    return false;
+  }
+
+  const ir = state.interactiveRolls;
+  const nowMs = options.nowMs;
+
+  if (action.type === "grapple-escape") {
+    if (actor.restraint && (!action.holdId || action.holdId === "restraint")) {
+      const useEa = action.escapeMethod === "escape-artist";
+      const ea = useEa ? escapeArtistModifier(actor) : null;
+      if (useEa && ea === null) throw new Error("Arte da Fuga indisponível para esta ficha");
+      const dc = useEa ? actor.restraint.useRopeDc : actor.restraint.strengthDc;
+      const bonus = useEa ? ea! : abilityModifier(abilityScore(actor, "str"));
+      const label = useEa ? "Arte da Fuga" : "Força";
+      enqueuePendingRoll(ir, {
+        kind: "skill",
+        subkind: useEa ? "escape-artist" : "strength",
+        actor,
+        dieSides: 20,
+        bonus,
+        modifiers: [{ label, value: bonus }],
+        dc,
+        title: `Libertar-se — ${label}!`,
+        narrative: `${actor.name} tenta se soltar de ${actor.restraint.label} (${label} vs CD ${dc}).`,
+        nowMs,
+        continuation: { kind: "combat-action-check", checkType: "grapple-escape", action },
+      });
+      return true;
+    }
+    if (
+      hasCondition(actor, "engulfed") &&
+      actor.engulfedById &&
+      (!action.holdId || action.holdId === `engulf:${actor.engulfedById}`)
+    ) {
+      const engulfer = state.combatants.find((c) => c.id === actor.engulfedById);
+      const dc = engulfEscapeDc(engulfer);
+      const useEa = action.escapeMethod === "escape-artist";
+      const ea = useEa ? escapeArtistModifier(actor) : null;
+      const bonus = ea !== null ? ea : abilityModifier(abilityScore(actor, "str"));
+      const label = ea !== null ? "Arte da Fuga" : "Força";
+      enqueuePendingRoll(ir, {
+        kind: "skill",
+        subkind: ea !== null ? "escape-artist" : "strength",
+        actor,
+        dieSides: 20,
+        bonus,
+        modifiers: [{ label, value: bonus }],
+        dc,
+        sourceActorId: engulfer?.id,
+        sourceActorName: engulfer?.name,
+        title: `Escapar do Engolfamento — ${label}!`,
+        narrative: `${actor.name} tenta escapar do engolfamento (${label} vs CD ${dc}).`,
+        nowMs,
+        continuation: { kind: "combat-action-check", checkType: "grapple-escape", action },
+      });
+      return true;
+    }
+    const hold = (state.holds ?? []).find((h) => h.id === action.holdId && h.targetId === actor.id);
+    if (!hold) throw new Error("Vínculo de agarrar inválido");
+    const grappler = state.combatants.find((c) => c.id === hold.grapplerId);
+    if (!grappler) throw new Error("Agarrador não encontrado");
+    if (hold.mode === "adhesive" || action.escapeMethod === "strength") {
+      const dc = adhesiveEscapeDc(grappler, hold);
+      const strMod = abilityModifier(abilityScore(actor, "str"));
+      enqueuePendingRoll(ir, {
+        kind: "skill",
+        subkind: "strength",
+        actor,
+        dieSides: 20,
+        bonus: strMod,
+        modifiers: [{ label: "Força", value: strMod }],
+        dc,
+        sourceActorId: grappler.id,
+        sourceActorName: grappler.name,
+        title: "Força — Romper adesivo!",
+        narrative: `${actor.name} puxa para romper o adesivo de ${grappler.name} (Força vs CD ${dc}).`,
+        nowMs,
+        continuation: { kind: "combat-action-check", checkType: "grapple-escape", action },
+      });
+      return true;
+    }
+    // Movimentação Livre escapa automaticamente sem rolagem desnecessária!
+    if (hasFreedomOfMovement(actor)) return false;
+    const useEa = action.escapeMethod === "escape-artist";
+    const ea = useEa ? escapeArtistModifier(actor) : null;
+    if (useEa && ea === null) throw new Error("Arte da Fuga indisponível para esta ficha");
+    const bonus = useEa ? ea! : grappleModifier(actor);
+    const label = useEa ? "Arte da Fuga" : "Agarrar";
+    enqueuePendingRoll(ir, {
+      kind: "opposed",
+      subkind: useEa ? "escape-artist" : "grapple",
+      actor,
+      dieSides: 20,
+      bonus,
+      modifiers: [{ label, value: bonus }],
+      dcVisibility: "hidden",
+      sourceActorId: grappler.id,
+      sourceActorName: grappler.name,
+      title: `Escapar do Agarrão — ${label}!`,
+      narrative: `${actor.name} tenta se soltar de ${grappler.name} usando ${label}. Role 1d20!`,
+      nowMs,
+      continuation: { kind: "combat-action-check", checkType: "grapple-escape", action, opponentId: grappler.id },
+    });
+    return true;
+  }
+
+  if (action.type === "grapple-damage") {
+    const hold = (state.holds ?? []).find(
+      (h) => h.id === action.holdId && (h.grapplerId === actor.id || (h.targetId === actor.id && h.mode === "normal")),
+    );
+    if (!hold) throw new Error("Vínculo de agarrar inválido");
+    const oppId = hold.grapplerId === actor.id ? hold.targetId : hold.grapplerId;
+    const opp = state.combatants.find((c) => c.id === oppId);
+    if (!opp || !isTargetableEnemy(opp)) throw new Error("Alvo inválido");
+    const actorPenalty = hold.grapplerId === actor.id && hold.mode === "member" ? -20 : 0;
+    const bonus = grappleModifier(actor, { memberPenalty: actorPenalty });
+    enqueuePendingRoll(ir, {
+      kind: "opposed",
+      subkind: "grapple",
+      actor,
+      dieSides: 20,
+      bonus,
+      modifiers: [{ label: "Agarrar", value: bonus }],
+      dcVisibility: "hidden",
+      sourceActorId: opp.id,
+      sourceActorName: opp.name,
+      title: `Agarrar — Causar dano em ${opp.name}!`,
+      narrative: `${actor.name} pressiona ${opp.name} no agarrar. Role seu teste oposto de Agarrar!`,
+      nowMs,
+      continuation: { kind: "combat-action-check", checkType: "grapple-damage", action, opponentId: opp.id },
+    });
+    return true;
+  }
+
+  if (action.type === "grapple-pin") {
+    const hold = (state.holds ?? []).find((h) => h.id === action.holdId && canPinInGrapple(actor, h));
+    if (!hold) throw new Error("Vínculo inválido para imobilizar no Agarrar");
+    const oppId = hold.grapplerId === actor.id ? hold.targetId : hold.grapplerId;
+    const opp = state.combatants.find((c) => c.id === oppId);
+    if (!opp || !isTargetableEnemy(opp)) throw new Error("Alvo inválido");
+    const actorPenalty = hold.grapplerId === actor.id && hold.mode === "member" ? -20 : 0;
+    const bonus = grappleModifier(actor, { memberPenalty: actorPenalty });
+    enqueuePendingRoll(ir, {
+      kind: "opposed",
+      subkind: "pin",
+      actor,
+      dieSides: 20,
+      bonus,
+      modifiers: [{ label: "Agarrar", value: bonus }],
+      dcVisibility: "hidden",
+      sourceActorId: opp.id,
+      sourceActorName: opp.name,
+      title: `Imobilizar — ${opp.name}!`,
+      narrative: `${actor.name} tenta imobilizar ${opp.name} no agarrar. Role seu teste oposto!`,
+      nowMs,
+      continuation: { kind: "combat-action-check", checkType: "grapple-pin", action, opponentId: opp.id },
+    });
+    return true;
+  }
+
+  if (action.type === "grapple-hog-tie") {
+    const hold = (state.holds ?? []).find((h) => h.id === action.holdId && h.grapplerId === actor.id);
+    if (!hold) throw new Error("Vínculo de agarrar inválido para Algemar");
+    const target = state.combatants.find((c) => c.id === hold.targetId);
+    if (!target) throw new Error("Alvo inválido");
+    const eligibility = canHogTieInGrapple(actor, target, hold, { canSpendMoveToDraw: canSpendMoveAction(actor) });
+    if (!eligibility.allowed) throw new Error(eligibility.reason ?? "Algemar indisponível");
+    const avail = availableRestraints(actor);
+    const restraint = (action.restraintKind ? avail.find((r) => r.kind === action.restraintKind) : undefined) ?? avail[0];
+    if (!restraint) throw new Error("Sem corda, corrente ou algemas disponíveis");
+    const grappleMod = grappleModifier(actor);
+    const ropeMod = ropeSkillModifier(actor, restraint.kind);
+    const useRopeChosen = action.useRope !== undefined ? action.useRope : ropeMod > grappleMod;
+    const bonus = useRopeChosen ? ropeMod : grappleMod;
+    const label = useRopeChosen ? "Usar Cordas" : "Agarrar";
+    enqueuePendingRoll(ir, {
+      kind: "opposed",
+      subkind: "hog-tie",
+      actor,
+      dieSides: 20,
+      bonus,
+      modifiers: [{ label, value: bonus }],
+      dcVisibility: "hidden",
+      sourceActorId: target.id,
+      sourceActorName: target.name,
+      title: `Algemar — ${target.name}!`,
+      narrative: `${actor.name} tenta prender ${target.name} com ${restraint.label} (${label}). Role 1d20!`,
+      nowMs,
+      continuation: { kind: "combat-action-check", checkType: "grapple-hog-tie", action, opponentId: target.id },
+    });
+    return true;
+  }
+
+  if (action.type === "climb") {
+    if (!hasTerrain(state.map) || !action.edgeId) return false;
+    const edge = findEdge(state.map, action.edgeId);
+    if (!edge || edge.mode !== "climb") return false;
+    const baseMod = climbModifier(actor);
+    const accelPenalty = action.accelerated ? -5 : 0;
+    const bonus = baseMod + accelPenalty;
+    const dc = edge.dc ?? 5;
+    const mods: RollModifier[] = [{ label: "Escalar", value: baseMod }];
+    if (accelPenalty) mods.push({ label: "acelerada", value: accelPenalty });
+    enqueuePendingRoll(ir, {
+      kind: "skill",
+      subkind: "climb",
+      actor,
+      dieSides: 20,
+      bonus,
+      modifiers: mods,
+      dc,
+      title: "Escalar — Subir obstáculo!",
+      narrative: `${actor.name} tenta escalar${action.accelerated ? " (acelerada −5)" : ""} (Escalar vs CD ${dc}).`,
+      nowMs,
+      continuation: { kind: "combat-action-check", checkType: "climb", action },
+    });
+    return true;
+  }
+
+  if (action.type === "hop-up" || action.type === "jump-down" || action.type === "long-jump") {
+    if (!hasTerrain(state.map) || !action.edgeId) return false;
+    const edge = findEdge(state.map, action.edgeId);
+    if (!edge) return false;
+    // Queda Suave em descida voluntária não requer rolagem (determinístico)!
+    if (action.type === "jump-down" && jumpDownFeatherFall(state, actor, edge)) return false;
+    const bonus = jumpModifier(actor);
+    const dc =
+      action.type === "hop-up"
+        ? HOP_UP_DC
+        : action.type === "jump-down"
+          ? JUMP_DOWN_DC
+          : longJumpDc(state, actor, edge);
+    enqueuePendingRoll(ir, {
+      kind: "skill",
+      subkind: action.type,
+      actor,
+      dieSides: 20,
+      bonus,
+      modifiers: [{ label: "Saltar", value: bonus }],
+      dc,
+      title: `Saltar — CD ${dc}!`,
+      narrative: `${actor.name} salta (Saltar vs CD ${dc}). Role 1d20!`,
+      nowMs,
+      continuation: { kind: "combat-action-check", checkType: action.type, action },
+    });
+    return true;
+  }
+
+  if (action.type === "stabilize") {
+    const target = state.combatants.find((c) => c.id === action.targetId);
+    if (!target) return false;
+    const bonus = actor.heal ?? abilityModifier(abilityScore(actor, "wis"));
+    enqueuePendingRoll(ir, {
+      kind: "skill",
+      subkind: "heal-stabilize",
+      actor,
+      dieSides: 20,
+      bonus,
+      modifiers: [{ label: "Cura", value: bonus }],
+      dc: 15,
+      title: `Cura — Estabilizar ${target.name}!`,
+      narrative: `${actor.name} presta socorro a ${target.name} (Cura vs CD 15). Role 1d20!`,
+      nowMs,
+      continuation: { kind: "combat-action-check", checkType: "stabilize-heal", action },
+    });
+    return true;
+  }
+
+  if ((action.type === "cast" || action.type === "convert-cleric-cure") && action.defensive) {
+    const bonus = concentrationBonus(actor);
+    const dc = extra?.dc ?? 15;
+    enqueuePendingRoll(ir, {
+      kind: "concentration",
+      subkind: "defensive-cast",
+      actor,
+      dieSides: 20,
+      bonus,
+      modifiers: [{ label: "Concentração", value: bonus }],
+      dc,
+      sourceRef: extra?.spellId ?? action.spellId,
+      title: "Concentração — Conjurar na defensiva!",
+      narrative: `${actor.name} conjura sob ameaça (Concentração vs CD ${dc}). Role 1d20!`,
+      nowMs,
+      continuation: {
+        kind: "combat-action-check",
+        checkType: "defensive-cast",
+        action,
+        preparedEntryId: extra?.preparedEntryId,
+        spellId: extra?.spellId,
+        effectiveSpellLevel: extra?.effectiveSpellLevel,
+      },
+    });
+    return true;
+  }
+
+  return false;
+}
+
+function interactiveHooks(): InteractiveCombatHooks {
+  return {
+    log,
+    hurt: (state, target, amount, opts) => hurt(state, target, amount, opts as DamageOptions),
+    listedHp,
+    checkEnd,
+    stepTurnIndex,
+    skipInactive,
+    advanceTurn,
+    revertTransformationIfDead,
+    nextHoldId,
+    applyConstrictDamage,
+    currentActor,
+    executeDeferredCombatActionCheck: (state, actor, cont, rng) => {
+      const prevOpts = activeActionOptions;
+      activeActionOptions = { ...(prevOpts ?? {}), bypassInteractivePrompt: true };
+      const logStart = state.log.length;
+      try {
+        const action = cont.action;
+        if (cont.checkType === "grapple-start") {
+          const target = state.combatants.find((c) => c.id === action.targetId);
+          if (!target) throw new Error("Alvo inválido");
+          resolveGrappleStart(state, actor, target, rng, { skipTouch: true });
+          spendStandardAction(actor);
+        } else if (cont.checkType === "grapple-escape") {
+          resolveGrappleEscape(state, actor, action, rng);
+          spendStandardAction(actor);
+        } else if (cont.checkType === "grapple-damage") {
+          resolveGrappleDamage(state, actor, action, rng);
+          spendStandardAction(actor);
+        } else if (cont.checkType === "grapple-pin") {
+          resolveGrapplePin(state, actor, action, rng);
+          spendStandardAction(actor);
+        } else if (cont.checkType === "grapple-hog-tie") {
+          resolveGrappleHogTie(state, actor, action, rng);
+          spendStandardAction(actor);
+        } else if (cont.checkType === "climb") {
+          resolveClimb(state, actor, action, rng);
+        } else if (cont.checkType === "hop-up") {
+          resolveHopUp(state, actor, action, rng);
+        } else if (cont.checkType === "jump-down") {
+          resolveJumpDown(state, actor, action, rng);
+        } else if (cont.checkType === "long-jump") {
+          resolveLongJump(state, actor, action, rng);
+        } else if (cont.checkType === "stabilize-heal") {
+          const target = state.combatants.find((c) => c.id === action.targetId);
+          if (target) {
+            const res = resolveHealStabilizeCheck(rng, actor, target, effectiveRulesVersion(state));
+            if (res.stabilized) {
+              removeCondition(target, "dying");
+              addCondition(target, "stable");
+            }
+            log(state, {
+              type: "stabilize",
+              actorId: actor.id,
+              targetId: target.id,
+              dice: res.outcome.dice,
+              bonus: res.bonus,
+              dc: 15,
+              total: res.total,
+              modifiers: res.outcome.modifiers,
+              check: res.outcome,
+              message: res.stabilized
+                ? `${actor.name} estabiliza ${target.name} (Cura ${res.total} contra CD 15).`
+                : `${actor.name} falha ao estabilizar ${target.name} (Cura ${res.total} contra CD 15).`,
+            });
+          }
+          spendStandardAction(actor);
+        } else if (cont.checkType === "defensive-cast") {
+          const baseSpell = (cont.spellId ?? action.spellId) ? getSpell(cont.spellId ?? action.spellId!) : null;
+          if (!baseSpell) throw new Error("Magia não informada");
+          const prepEntry =
+            action.type === "convert-cleric-cure"
+              ? resolveClericCureConversion(actor, baseSpell.id, cont.preparedEntryId ?? action.preparedEntryId)
+              : resolvePreparedEntryForCast(actor, baseSpell.id, cont.preparedEntryId ?? action.preparedEntryId);
+          const effectiveLevel = cont.effectiveSpellLevel ?? baseSpell.level;
+          const dc = 15 + effectiveLevel;
+          const roll = rollD20(rng);
+          const bonus = concentrationBonus(actor);
+          const total = roll + bonus;
+          log(state, {
+            type: "concentration",
+            actorId: actor.id,
+            dice: [{ sides: 20, value: roll }],
+            bonus,
+            dc,
+            total,
+            message:
+              total >= dc
+                ? `${actor.name} conjura na defensiva (${total} contra CD ${dc}).`
+                : `${actor.name} falha na Concentração (${total} contra CD ${dc}) e perde a magia.`,
+          });
+          if (total < dc) {
+            const spent = spendSpell(
+              actor,
+              action.type === "convert-cleric-cure" ? prepEntry!.spellId : baseSpell.id,
+              prepEntry?.entryId ?? action.preparedEntryId,
+            );
+            if (spent && action.metamagic) debitDivineMetamagic(state, actor, action.metamagic);
+            spendStandardAction(actor);
+          } else {
+            resolveSpell(state, actor, action, rng, { skipProvoke: true });
+            spendStandardAction(actor);
+          }
+        }
+        syncMoveFlag(actor);
+        const strenuousCheck =
+          cont.checkType === "grapple-start" ||
+          cont.checkType === "grapple-escape" ||
+          cont.checkType === "grapple-damage" ||
+          cont.checkType === "grapple-pin" ||
+          cont.checkType === "grapple-hog-tie" ||
+          cont.checkType === "stabilize-heal" ||
+          cont.checkType === "defensive-cast";
+        if (hasCondition(actor, "disabled") && strenuousCheck) {
+          const hpBefore = actor.hp;
+          actor.hp -= 1;
+          if (actor.hp < 0) {
+            addCondition(actor, "dying");
+            addCondition(actor, "unconscious");
+          }
+          noteDown(state, actor, hpBefore);
+        }
+      } finally {
+        activeActionOptions = prevOpts;
+      }
+      const emitted = state.log.slice(logStart);
+      const primary = emitted.find((e) => e.dice && e.dice.length > 0) ?? emitted[0];
+      return {
+        dice: primary?.dice ?? [],
+        bonus: primary?.bonus ?? 0,
+        total: primary?.total ?? 0,
+        dc: primary?.dc,
+        passed: primary?.opposed
+          ? primary.opposed.winner === "actor"
+          : primary?.dc !== undefined && primary?.total !== undefined
+            ? primary.total >= primary.dc
+            : undefined,
+        summaryPt: primary?.message ?? `${actor.name} resolveu o teste.`,
+        opposed: primary?.opposed,
+      };
+    },
+    executeSpellAfterSrSuccess: (state, caster, action, rng) => {
+      resolveSpell(state, caster, action, rng, { skipProvoke: true });
+    },
+    resolveFlightStallFailure: (state, actor, rng) => {
+      reconcileAirborneAfterStateChange(state, actor, rng, flightHooks(), "falhou em recuperar estol");
+    },
+    reconcileAfterStateChange: (state, rng) => {
+      reconcilePendingRollsOnState(state, activeActionOptions?.nowMs);
+      if (state.status === "active") {
+        reconcileShieldOtherLinks(state, (ev) => log(state, ev));
+        reconcileAntimagicFlightSuppression(state, rng, flightHooks());
+        for (const unit of state.combatants) {
+          if (isCombatantAirborne(state.map, unit)) {
+            reconcileAirborneAfterStateChange(state, unit, rng, flightHooks(), "perdeu sustentação no ar");
+          }
+        }
+      }
+    },
+  };
+}
+
+/**
+ * Expira pedidos de rolagem pendentes cujo prazo (10s) venceu, usando EXATAMENTE o mesmo
+ * caminho canônico (`applyAction` com `rollResolutionSource: "timeout"`). Idempotente.
+ */
+export function expirePendingRolls(
+  state: CombatState,
+  nowMs: number,
+  options: Omit<ApplyActionOptions, "rollResolutionSource" | "nowMs"> = {},
+): { combat: CombatState; changed: boolean; resolvedIds: string[] } {
+  if (state.status !== "active" || !state.interactiveRolls?.enabled) {
+    return { combat: state, changed: false, resolvedIds: [] };
+  }
+  const actions = listExpiredRollActions(state, nowMs);
+  if (actions.length === 0) {
+    return { combat: state, changed: false, resolvedIds: [] };
+  }
+  let cur = state;
+  const resolvedIds: string[] = [];
+  for (const act of actions) {
+    if (cur.status !== "active") break;
+    const stillPending = cur.interactiveRolls?.pending.some(
+      (item) => item.id === act.rollRequestId && item.status === "pending",
+    );
+    if (!stillPending) continue;
+    cur = applyAction(cur, act, {
+      ...options,
+      rollResolutionSource: "timeout",
+      nowMs,
+    });
+    if (act.rollRequestId) resolvedIds.push(act.rollRequestId);
+  }
+  return { combat: cur, changed: resolvedIds.length > 0, resolvedIds };
 }
 
 function sequenceEqual(a?: FullAttackSequenceStep[], b?: FullAttackSequenceStep[]): boolean {

@@ -93,6 +93,11 @@ function sumDice(dice: DieRoll[]): number {
 
 function formatDice(dice: DieRoll[]): string {
   if (dice.length === 0) return "";
+  if (dice.length === 1 && dice[0]!.sides === 100) {
+    const val = dice[0]!.value;
+    const display = val === 100 ? "00 (100)" : String(val).padStart(2, "0");
+    return `d% (${display})`;
+  }
   const sides = dice[0]!.sides;
   const same = dice.every((die) => die.sides === sides);
   if (!same) return dice.map((die) => `d${die.sides} ${die.value}`).join(" + ");
@@ -319,6 +324,22 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
         support: true,
         attackKind: "touch",
       };
+      flushBatch();
+      continue;
+    }
+
+    if (event.type === "initiative" && event.rollRequestId && event.dice && event.dice.length > 0) {
+      const batch = startBatch(event);
+      const fallbackSuffix = event.fallbackNoticePt ? ` · ${event.fallbackNoticePt}` : "";
+      batch.stages.push({
+        kind: "special",
+        dice: event.dice,
+        bonus: event.bonus ?? 0,
+        total: event.total ?? sumDice(event.dice) + (event.bonus ?? 0),
+        label: `${batch.actorName} · Iniciativa${fallbackSuffix}`,
+        modifiers: event.modifiers,
+        natural: event.natural,
+      });
       flushBatch();
       continue;
     }

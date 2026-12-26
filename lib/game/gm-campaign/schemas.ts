@@ -654,6 +654,12 @@ export const gmSessionCommandSchema = z.discriminatedUnion("type", [
     requestId: z.string().trim().min(1).max(80),
   }),
   z.object({
+    type: z.literal("gm_roll_control"),
+    action: z.enum(["pause", "resume", "extend", "set-mode"]),
+    extraMs: z.number().int().min(1_000).max(120_000).optional(),
+    mode: z.enum(["timed-10s", "narrative-no-deadline"]).optional(),
+  }).strict(),
+  z.object({
     type: z.literal("session_send_message"),
     style: z.enum(["narration", "npc", "ic", "whisper", "chat"]),
     text: z.string().trim().min(1).max(2000),

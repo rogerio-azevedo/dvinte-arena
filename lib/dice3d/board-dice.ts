@@ -129,6 +129,22 @@ function isPrefix(prefix: string[], full: string[]): boolean {
   return prefix.length < full.length && prefix.every((value, index) => value === full[index]);
 }
 
+function expandPercentileThrows(throws: BoardDieThrow[]): BoardDieThrow[] {
+  const out: BoardDieThrow[] = [];
+  for (const item of throws) {
+    if (item.sides === 100) {
+      const clamped = Math.max(1, Math.min(100, Math.round(item.value)));
+      const tens = clamped === 100 ? 10 : Math.floor(clamped / 10) === 0 ? 10 : Math.floor(clamped / 10);
+      const units = clamped % 10 === 0 ? 10 : clamped % 10;
+      out.push({ ...item, sides: 10, value: tens });
+      out.push({ ...item, sides: 10, value: units });
+    } else {
+      out.push(item);
+    }
+  }
+  return out;
+}
+
 export class BoardDice {
   readonly group = new THREE.Group();
   private session: DiceWorld | null = null;
@@ -175,7 +191,8 @@ export class BoardDice {
 
     const monster = Boolean(state.monster);
     const customization = state.customization ?? null;
-    const nextSignatures = state.throws.map((item) =>
+    const expandedThrows = expandPercentileThrows(state.throws);
+    const nextSignatures = expandedThrows.map((item) =>
       throwSignature(item, monster, customization),
     );
     this.fading = Boolean(state.fading);
@@ -193,7 +210,7 @@ export class BoardDice {
 
     if (canAppend && this.session) {
       this.appendThrows(
-        state.throws.slice(this.signatures.length),
+        expandedThrows.slice(this.signatures.length),
         monster,
         customization,
         context,
@@ -202,7 +219,7 @@ export class BoardDice {
       return;
     }
 
-    this.playFresh(state.key, state.throws, monster, customization, context);
+    this.playFresh(state.key, expandedThrows, monster, customization, context);
     this.signatures = nextSignatures;
   }
 

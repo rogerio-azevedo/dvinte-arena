@@ -378,10 +378,29 @@ export function parseExplorationState(raw: unknown): CampaignExplorationState | 
     }
   }
 
+  const parseTrapRollList = (listRaw: unknown) => {
+    if (!Array.isArray(listRaw)) return undefined;
+    const valid = listRaw.filter(
+      (item) =>
+        isRecord(item) &&
+        typeof item.id === "string" &&
+        item.kind === "save" &&
+        item.subkind === "trap-save" &&
+        typeof item.actorId === "string" &&
+        isRecord(item.continuation) &&
+        item.continuation.kind === "exploration-trap-save",
+    );
+    return valid.length > 0 ? (valid as CampaignExplorationState["pendingTrapRolls"]) : undefined;
+  };
+  const pendingTrapRolls = parseTrapRollList(raw.pendingTrapRolls);
+  const resolvedTrapRolls = parseTrapRollList(raw.resolvedTrapRolls);
+
   return {
     version: EXPLORATION_VERSION,
     campaignSeed: raw.campaignSeed,
     targets,
     ...(signals ? { signals } : {}),
+    ...(pendingTrapRolls ? { pendingTrapRolls } : {}),
+    ...(resolvedTrapRolls ? { resolvedTrapRolls } : {}),
   };
 }

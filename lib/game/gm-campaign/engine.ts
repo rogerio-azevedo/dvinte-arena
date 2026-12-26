@@ -8,6 +8,11 @@ import { syncConHpFromAbilityShift } from "@/lib/rules/ability-damage";
 import { syncNegativeLevelHpShift } from "@/lib/rules/spells/p1b-rules";
 import { resolveSavingThrow } from "@/lib/rules/checks";
 import { applyAction, currentActor, startCombat, type ApplyActionOptions } from "@/lib/rules/combat/engine";
+import {
+  hasBlockingPendingRolls,
+  reconcilePendingRollsOnState,
+  type InteractiveRollConfig,
+} from "@/lib/rules/interactive-rolls";
 import { cleanupInvalidHolds } from "@/lib/rules/combat/maneuvers";
 import {
   buildCompanionCombatantsForParty,
@@ -926,6 +931,7 @@ export function startEncounterFromRevision(input: {
   fromCurrentScene?: boolean;
   settings?: GmCampaignSettings;
   artifactPowersByHeroId?: ReadonlyMap<string, CombatantArtifactPowerSnapshot[]>;
+  interactiveRolls?: InteractiveRollConfig;
 }): GmEncounterRunData {
   const { revision, heroes, seed, currentScene, fromCurrentScene } = input;
   const revisionRef = normalizeMapRef(
@@ -1073,6 +1079,10 @@ export function startEncounterFromRevision(input: {
     ...visibleAllies,
   ]);
 
+  const gmUnitControlMap: Record<string, "gm" | "ai"> = {};
+  for (const [cid, ctrl] of Object.entries(unitControl)) {
+    gmUnitControlMap[cid] = ctrl === "manual" ? "gm" : "ai";
+  }
   const combat = startCombat({
     sleepAllocationVersion: "srd-hd-wake-v2",
     seed,
@@ -1083,6 +1093,14 @@ export function startEncounterFromRevision(input: {
     aiDifficulty: revision.draft.aiDifficulty,
     endPolicy: "manual-gm",
     fallImpactEnabled: input.settings?.fallImpactEnabled === true,
+    ...(input.interactiveRolls?.enabled
+      ? {
+          interactiveRolls: {
+            ...input.interactiveRolls,
+            gmUnitControl: input.interactiveRolls.gmUnitControl ?? gmUnitControlMap,
+          },
+        }
+      : {}),
   });
 
   for (const warning of companionBuilt.warnings) {
@@ -1199,6 +1217,7 @@ export function applyGmIntervention(
       }
       syncHpConditions(target);
       cleanupInvalidHolds(combat);
+      reconcilePendingRollsOnState(combat);
       const nlPart = hasNlChange ? ` · Contusão: ${beforeNl} → ${target.nonlethalDamage ?? 0}` : "";
       const summary = `[Mestre] PV de ${target.name}: ${beforeHp} → ${target.hp}${nlPart} (${intervention.reason})`;
       combat.log.push({
@@ -1257,6 +1276,7 @@ export function applyGmIntervention(
         );
       }
       const summary = `[Mestre] Removeu "${intervention.condition}" de ${target.name} (${intervention.reason}).`;
+      reconcilePendingRollsOnState(combat);
       combat.log.push({ type: "gm-intervention", targetId: target.id, message: summary });
       return {
         run: next,
@@ -1404,6 +1424,9 @@ export function applyGmIntervention(
     }
 
     case "skip_turn": {
+      if (hasBlockingPendingRolls(combat)) {
+        throw new Error("Resolva ou controle as rolagens pendentes antes de pular o turno.");
+      }
       const actor = currentActor(combat);
       const advanced = applyAction(
         combat,

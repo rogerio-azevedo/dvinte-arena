@@ -6,7 +6,9 @@ import {
 } from "../ability-damage";
 import { hasBoundVestige, resolveVestigeBindingCheck } from "../binder";
 import { abilityModifier, iterativePenalties, SIZE_ATTACK_MOD } from "../character";
-import { applyReflexDamageWithEvasion, resolveSavingThrow } from "../checks";
+import { applyReflexDamageWithEvasion, effectiveSaveBreakdown, resolveSavingThrow } from "../checks";
+import { enqueuePendingRoll, shouldPromptInteractiveRollForCombatant } from "../interactive-rolls/core";
+import { saveBannerText } from "../interactive-rolls/combat-runtime";
 import { applyActiveEffect, hasCondition, heal, isImmuneToCriticalHits } from "../conditions";
 import { rollD20, rollDice, rollDie, type Rng } from "../dice";
 import {
@@ -1010,6 +1012,41 @@ export function resolveHellfireShieldBlast(
     ...baseRoll.rolls.map((v) => ({ sides: 6, value: v })),
     ...hfRoll.rolls.map((v) => ({ sides: 6, value: v })),
   ];
+
+  if (state.interactiveRolls?.enabled && shouldPromptInteractiveRollForCombatant(state, attacker)) {
+    const bd = effectiveSaveBreakdown(attacker, "ref", {
+      source: "ability",
+      sourceLabel: "Escudo Infernal",
+      halfOnSave: true,
+      evasionEligible: true,
+    });
+    const banner = saveBannerText("ref", "Escudo Infernal", "ability");
+    enqueuePendingRoll(state.interactiveRolls, {
+      kind: "save",
+      subkind: "hellfire-shield",
+      actor: attacker,
+      dieSides: 20,
+      bonus: bd.total,
+      modifiers: bd.modifiers,
+      dc: saveDc,
+      saveType: "ref",
+      sourceActorId: defender.id,
+      sourceActorName: defender.name,
+      title: banner.title,
+      narrative: `${defender.name} retaliou com Escudo Infernal! Role Reflexos para reduzir o dano à metade.`,
+      tooltip: banner.tooltip,
+      continuation: {
+        kind: "hellfire-shield-save",
+        defenderId: defender.id,
+        attackerId: attacker.id,
+        dc: saveDc,
+        baseDice: allDice,
+        baseDamage: rawTotal,
+        rulesVersion: effectiveRulesVersion(state),
+      },
+    });
+    return;
+  }
 
   const save = resolveSavingThrow(
     rng,

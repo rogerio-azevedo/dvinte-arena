@@ -126,8 +126,10 @@ import {
 import {
   executeDelegatedCombatActionInputSchema,
   getDelegatedTurnContextInputSchema,
+  resolvePendingRollInputSchema,
   runExecuteDelegatedCombatAction,
   runGetDelegatedTurnContext,
+  runResolvePendingRoll,
 } from "./session-delegate-tools";
 import {
   cancelSessionProposalInputSchema,
@@ -244,7 +246,7 @@ export function buildDvinteMcpServer(): McpServer {
         "Para regras, magias, talentos, condições e monstros SRD 3.5, consulte search_compendium / get_compendium_entry e respeite sempre o supportLevel real retornado (automated / partial / manual / reference). " +
         "Durante uma sessão ao vivo, consulte list_active_sessions e get_session_state (views overview/combat/events/party_sheets) — somente sessões em que o Mestre ativou explicitamente o toggle 'Copiloto ao vivo' ficam acessíveis. " +
         "Quando copilotCapabilities.propose estiver ativo, você pode propor ações individuais ou pacotes correlacionados (batchTitle, até 5 itens) com propose_session_action, e salvar rascunhos privados de pós-sessão com create_session_recap_draft — nenhuma proposta é executada ou exibida aos jogadores antes de aprovação explícita do Mestre na UI web. " +
-        "Quando o Mestre ativar Condução Delegada para um encontro (copilotCapabilities.delegate === true e escopo session:combat:delegate), use get_delegated_turn_context(campaignId, sessionId, encounterRunId) para ler a diretiva, percepção e legalActions do combatente da vez, e execute_delegated_combat_action escolhendo EXCLUSIVAMENTE uma ação presente em legalActions. Nunca fabrique rolagens/dano, nunca controle heróis de jogadores e nunca aplique consequências externas ao encontro sem propor ao Mestre. " +
+        "Quando o Mestre ativar Condução Delegada para um encontro (copilotCapabilities.delegate === true e escopo session:combat:delegate), use get_delegated_turn_context(campaignId, sessionId, encounterRunId) para ler a diretiva, percepção, rolagens pendentes delegadas e legalActions do combatente da vez; use resolve_pending_roll para resolver rolagens pendentes de combatentes delegados e execute_delegated_combat_action escolhendo EXCLUSIVAMENTE uma ação presente em legalActions. Nunca fabrique rolagens/dano, nunca controle ou role dados de heróis de jogadores e nunca aplique consequências externas ao encontro sem propor ao Mestre. " +
         "Para fichas completas de NPCs/personagens, valide antes com preview_character_build (o DVinte calcula e valida todas as regras D&D 3.5; nunca invente talentos, magias ou bônus ausentes). " +
         "No Atlas do Mundo, use coordenadas normalizadas (0..1) e nunca invente distâncias em km a partir de pixels. " +
         "Todos os mapas, NPCs, encontros, capítulos, locais, cenas, planos de sessão, notas, pontos, rotas, acampamentos e rascunhos de recap criados ficam estritamente privados do mestre (invisíveis aos jogadores até revelação/publicação manual na UI).",
@@ -1608,6 +1610,27 @@ export function buildDvinteMcpServer(): McpServer {
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
       return toMcpToolResult(await runExecuteDelegatedCombatAction(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "resolve_pending_roll",
+    {
+      title: "Resolver rolagem interativa pendente de combatente delegado",
+      description:
+        "Solicita ao motor canônico do DVinte a resolução de um pedido de rolagem interativa (iniciativa, teste de resistência, estabilização d% etc.) exclusivamente para um combatente não-jogador explicitamente delegado neste encontro. Nunca aceita valores de dado do cliente nem permite assumir rolagens de heróis de jogadores. Exige expectedRevision, idempotencyKey e escopos session:read + session:combat:delegate.",
+      inputSchema: resolvePendingRollInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("session:read", "session:combat:delegate"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runResolvePendingRoll(principal, args));
     },
   );
 

@@ -5,6 +5,7 @@ import { abilityModifier } from "@/lib/rules/character";
 import { effectiveAbilityScore } from "@/lib/rules/combat/maneuvers";
 import { sanitizeActiveEffectsForViewer } from "@/lib/rules/effective-sheet";
 import { applyAction, currentActor, type ApplyActionOptions } from "@/lib/rules/combat/engine";
+import { projectInteractiveRollsForViewer } from "@/lib/rules/interactive-rolls";
 import { hasCondition, isOutOfFight } from "@/lib/rules/conditions";
 import { keyOf } from "@/lib/rules/grid";
 import { combatantElevationFeet, footprintCells } from "@/lib/rules/terrain";
@@ -434,6 +435,28 @@ export function projectCampaignCombatForViewer(input: {
     ?.filter((h) => visibleIdSet.has(h.grapplerId) && visibleIdSet.has(h.targetId))
     .map((h) => structuredClone(h));
 
+  const viewerControlledActorIds = viewerHeroIds
+    ? new Set(
+        combat.combatants
+          .filter(
+            (c) =>
+              viewerHeroIds.includes(c.id) ||
+              Boolean(c.companionMeta && viewerHeroIds.includes(c.companionMeta.ownerCombatantId)),
+          )
+          .map((c) => c.id),
+      )
+    : undefined;
+
+  const safeInteractiveRolls = combat.interactiveRolls
+    ? projectInteractiveRollsForViewer(combat.interactiveRolls, {
+        viewerRole: "player",
+        visibleCombatantIds: visibleIdSet,
+        hiddenCombatantIds: hiddenIds,
+        hiddenCombatantNames: hiddenUnits.map((c) => c.name),
+        viewerControlledActorIds,
+      })
+    : undefined;
+
   const projectedCombat: CombatState = {
     ...combat,
     ...(stripSecrets ? { seed: 0, rngState: 0 } : {}),
@@ -446,6 +469,7 @@ export function projectCampaignCombatForViewer(input: {
     actionLog: [],
     pendingAoo: safePendingAoo,
     pendingHellfireShield: safePendingHellfireShield,
+    ...(safeInteractiveRolls ? { interactiveRolls: safeInteractiveRolls } : { interactiveRolls: undefined }),
     // Zonas de fonte oculta só mostram quadrados já visíveis, nunca centro/origem.
     zones: combat.zones?.flatMap((zone,index)=>{
       if (!hiddenIds.has(zone.sourceActorId)) return [structuredClone(zone)];

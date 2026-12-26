@@ -71,7 +71,14 @@ import type { ViewerVisionProjection } from "@/lib/rules/vision";
 import { canAccessChapter, getCampaignChapter } from "@/lib/campaign/valdoria";
 import { applyPlayerAction } from "@/lib/game/arena-session";
 import { MAX_PARTY_SIZE } from "@/lib/game/progression";
-import { currentActor } from "@/lib/rules/combat/engine";
+import { applyAction, currentActor, expirePendingRolls } from "@/lib/rules/combat/engine";
+import {
+  authorizeRollResolution,
+  detectTamperedRollPayload,
+  findRollRequest,
+  hasBlockingPendingRolls,
+  type InteractiveRollConfig,
+} from "@/lib/rules/interactive-rolls";
 import type { AnimalCompanionRecord } from "@/lib/rules/companions";
 import { validateTerrainLayout } from "@/lib/rules/terrain";
 import type { CharacterBuild, CombatAction, Position } from "@/lib/rules/types";
@@ -470,11 +477,64 @@ export function transition(
   host: boolean,
   cmd: GameCommand,
   now: string,
+  options?: { interactiveRolls?: InteractiveRollConfig },
 ): CampaignSaveV1 {
   let next: CampaignSaveV1;
   if (cmd.type === "act") {
     const combat = save.activeCombat;
     requireRule(save.phase === "combat" && combat?.status === "active");
+    const isRollAction =
+      cmd.action.type === "resolve-roll" || cmd.action.type === "resolve-rolls-batch";
+    if (isRollAction) {
+      requireRule(!detectTamperedRollPayload(cmd.action));
+      const ir = combat.interactiveRolls;
+      requireRule(ir?.enabled);
+      const reqIds =
+        cmd.action.type === "resolve-rolls-batch"
+          ? Array.from(new Set(cmd.action.rollRequestIds ?? []))
+          : cmd.action.rollRequestId
+            ? [cmd.action.rollRequestId]
+            : [];
+      requireRule(reqIds.length > 0);
+      for (const reqId of reqIds) {
+        const lookup = findRollRequest(ir, reqId);
+        requireRule(lookup);
+        requireRule(
+          isPlayerControlledStoryCombatant(combat, save.party, lookup.request.actorId, actor),
+          "denied",
+        );
+        const auth = authorizeRollResolution({
+          request: lookup.request,
+          requesterRole: "player",
+          requesterUserId: actor,
+        });
+        requireRule(auth.ok, "denied");
+      }
+      const afterRoll = applyAction(combat, cmd.action, {
+        aooMode: "prompt",
+        rollResolutionSource: "manual",
+        rollResolvedByUserId: actor,
+        nowMs: Date.parse(now) || Date.now(),
+      });
+      let updated = updateActiveCombat(save, afterRoll, now);
+      if (
+        updated.activeCombat?.status === "active" &&
+        !updated.activeCombat.pendingAoo &&
+        !updated.activeCombat.pendingHellfireShield &&
+        !hasBlockingPendingRolls(updated.activeCombat) &&
+        currentActor(updated.activeCombat).team === "monsters"
+      ) {
+        const afterMonsters = playMonsterTurns(updated.activeCombat, 40, {
+          aooMode: "prompt",
+          vision: updated.activeCombatVision,
+        });
+        if (afterMonsters !== updated.activeCombat) {
+          updated = updateActiveCombat(updated, afterMonsters, now);
+        }
+      }
+      return updated;
+    }
+    requireRule(!hasBlockingPendingRolls(combat), "conflict");
     const unit = combat.pendingAoo
       ? combat.combatants.find((c) => c.id === combat.pendingAoo!.reactorId)
       : currentActor(combat);
@@ -518,6 +578,7 @@ export function transition(
       if (
         updated.activeCombat?.status === "active" &&
         !updated.activeCombat.pendingAoo &&
+        !hasBlockingPendingRolls(updated.activeCombat) &&
         currentActor(updated.activeCombat).team === "monsters"
       ) {
         const afterMonsters = playMonsterTurns(updated.activeCombat, 40, {
@@ -648,7 +709,7 @@ export function transition(
         requireRule(
           save.phase === "chapter_intro" || save.phase === "chapter_scene",
         );
-        next = startChapterCombat(save, save.activeChapterId, now);
+        next = startChapterCombat(save, save.activeChapterId, now, options?.interactiveRolls);
         break;
       case "retry":
         requireRule(
@@ -656,7 +717,7 @@ export function transition(
             save.activeCombat?.status === "party_lost" &&
             save.checkpoint?.plan,
         );
-        next = restartChapterFromCheckpoint(save, now);
+        next = restartChapterFromCheckpoint(save, now, options?.interactiveRolls);
         break;
       case "chapter":
         requireRule(
@@ -713,15 +774,46 @@ export function transition(
           ),
         ),
       );
-      const played = playMonsterTurns(start, 40, {
-        aooMode: "prompt",
-        vision: next.activeCombatVision,
-      });
-      if (played !== start) next = updateActiveCombat(next, played, now);
+      if (!hasBlockingPendingRolls(start)) {
+        const played = playMonsterTurns(start, 40, {
+          aooMode: "prompt",
+          vision: next.activeCombatVision,
+        });
+        if (played !== start) next = updateActiveCombat(next, played, now);
+      }
     }
   }
   requireRule(next !== save);
   return next;
+}
+
+export function expireCoopPendingRolls(
+  save: CampaignSaveV1,
+  nowMs: number,
+  nowIso: string,
+): { save: CampaignSaveV1; changed: boolean } {
+  if (save.phase !== "combat" || save.activeCombat?.status !== "active") {
+    return { save, changed: false };
+  }
+  const exp = expirePendingRolls(save.activeCombat, nowMs, { aooMode: "prompt" });
+  if (!exp.changed) return { save, changed: false };
+  let updated = updateActiveCombat(save, exp.combat, nowIso);
+  if (
+    updated.activeCombat?.status === "active" &&
+    !updated.activeCombat.pendingAoo &&
+    !updated.activeCombat.pendingHellfireShield &&
+    !hasBlockingPendingRolls(updated.activeCombat) &&
+    currentActor(updated.activeCombat).team === "monsters"
+  ) {
+    const afterMonsters = playMonsterTurns(updated.activeCombat, 40, {
+      aooMode: "prompt",
+      vision: updated.activeCombatVision,
+    });
+    if (afterMonsters !== updated.activeCombat) {
+      updated = updateActiveCombat(updated, afterMonsters, nowIso);
+    }
+  }
+  return { save: updated, changed: true };
 }
 
 /**

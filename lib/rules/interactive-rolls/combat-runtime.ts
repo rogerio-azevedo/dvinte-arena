@@ -1,0 +1,2362 @@
+import { abilityModifier } from "@/lib/rules/character";
+import {
+  SAVE_LABEL,
+  applyReflexDamageWithEvasion,
+  effectiveSaveBreakdown,
+  immunityReasonForSave,
+  resolveDyingStabilizeCheck,
+  resolveSavingThrow,
+  type SaveContext,
+} from "@/lib/rules/checks";
+import {
+  addCondition,
+  applyActiveEffect,
+  canAct,
+  hasCondition,
+  removeCondition,
+  syncVitalConditions,
+  type DamageOptions,
+} from "@/lib/rules/conditions";
+import { parseDice, rollD20, rollDice, type Rng } from "@/lib/rules/dice";
+import { clearTemporaryHp } from "@/lib/rules/temporary-hp";
+import { syncLegacyCombatantBuffFields } from "@/lib/rules/stat-breakdowns";
+import {
+  activeEffectFastHealing,
+  applyAbilityDamage,
+  findFreeAdjacentSquare,
+  magicCircleEvilBonus,
+} from "@/lib/rules/combat/monster-specials";
+import {
+  effectiveRulesVersion,
+  findConstrictAbility,
+  isChecksV3,
+  resolveOpposedCheck,
+  syncGrappledConditions,
+} from "@/lib/rules/combat/maneuvers";
+import {
+  bleedText,
+  damageText,
+  formatOpposedCheck,
+} from "@/lib/rules/combat/log-text";
+import { penetrationBonus } from "@/lib/rules/combat/feats";
+import type {
+  CombatAction,
+  CombatEvent,
+  CombatState,
+  Combatant,
+  DieRoll,
+  Hold,
+  RollModifier,
+  SaveType,
+} from "@/lib/rules/types";
+import {
+  archiveResolvedRoll,
+  createInteractiveRollsState,
+  enqueuePendingRoll,
+  findExpiredPendingRollIds,
+  findRollRequest,
+  formatFallbackNoticePt,
+  hasBlockingPendingRolls,
+  resolveRollControllerForCombatant,
+  shouldPromptInteractiveRollForCombatant,
+  sortInitiativeEntriesSrd,
+} from "./core";
+import type {
+  CanonicalRollResult,
+  InitiativeRollEntry,
+  InteractiveRollConfig,
+  PendingRollRequest,
+  RollContinuation,
+  RollResolutionSource,
+} from "./types";
+
+export interface InteractiveCombatHooks {
+  log: (state: CombatState, event: CombatEvent) => void;
+  hurt: (state: CombatState, target: Combatant, amount: number, opts?: DamageOptions | CombatEvent["type"]) => number;
+  listedHp: (c: Combatant) => number | undefined;
+  checkEnd: (state: CombatState) => void;
+  stepTurnIndex: (state: CombatState) => void;
+  skipInactive: (state: CombatState, rng: Rng) => void;
+  advanceTurn: (state: CombatState, rng: Rng, endedByPlayer: boolean) => void;
+  revertTransformationIfDead: (state: CombatState, target: Combatant) => void;
+  nextHoldId: (state: CombatState) => string;
+  applyConstrictDamage: (
+    state: CombatState,
+    attacker: Combatant,
+    target: Combatant,
+    constrict: NonNullable<ReturnType<typeof findConstrictAbility>>,
+    rng: Rng,
+  ) => void;
+  executeDeferredCombatActionCheck: (
+    state: CombatState,
+    actor: Combatant,
+    continuation: Extract<RollContinuation, { kind: "combat-action-check" }>,
+    rng: Rng,
+  ) => { dice: DieRoll[]; bonus: number; total: number; dc?: number; passed?: boolean; summaryPt: string; opposed?: CombatEvent["opposed"] };
+  executeSpellAfterSrSuccess: (
+    state: CombatState,
+    caster: Combatant,
+    action: CombatAction,
+    rng: Rng,
+  ) => void;
+  resolveFlightStallFailure: (
+    state: CombatState,
+    actor: Combatant,
+    rng: Rng,
+  ) => void;
+  reconcileAfterStateChange: (state: CombatState, rng: Rng) => void;
+  currentActor: (state: CombatState) => Combatant;
+}
+
+function diceFromRolls(sides: number, rolls: number[]): DieRoll[] {
+  return rolls.map((value) => ({ sides, value }));
+}
+
+function sumDice(dice: DieRoll[]): number {
+  return dice.reduce((sum, d) => sum + d.value, 0);
+}
+
+export function buildInitiativeModifiers(c: Combatant): RollModifier[] {
+  const dexMod = abilityModifier(c.abilities.dex);
+  const modifiers: RollModifier[] = [{ label: "Destreza", value: dexMod }];
+  const diff = c.initiativeBonus - dexMod;
+  if (diff !== 0) {
+    if (c.feats.includes("improved-initiative") && diff === 4) {
+      modifiers.push({ label: "Iniciativa Aprimorada", value: 4 });
+    } else if (c.feats.includes("improved-initiative") && diff > 4) {
+      modifiers.push({ label: "Iniciativa Aprimorada", value: 4 });
+      modifiers.push({ label: "outros bônus", value: diff - 4 });
+    } else {
+      modifiers.push({ label: "outros bônus", value: diff });
+    }
+  }
+  return modifiers;
+}
+
+export function saveBannerText(
+  saveType: SaveType,
+  sourceLabel: string,
+  kind: "spell" | "trap" | "poison" | "ability" | "disease" = "ability",
+): { title: string; narrative: string; tooltip: string } {
+  const label = SAVE_LABEL[saveType];
+  if (kind === "trap") {
+    return {
+      title: `${label} — Esquivar da armadilha!`,
+      narrative: `Armadilha disparada (${sourceLabel}). Role 1d20 + ${label}!`,
+      tooltip: `Teste de Resistência de ${label} (SRD 3.5): 20 natural passa automaticamente, 1 natural falha automaticamente.`,
+    };
+  }
+  if (saveType === "ref") {
+    return {
+      title: `Reflexos — Esquivar de ${sourceLabel}!`,
+      narrative: `Role Reflexos para desviar ou reduzir o impacto de ${sourceLabel}.`,
+      tooltip: "Teste de Reflexos (SRD 3.5): 20 natural passa automaticamente, 1 natural falha automaticamente. Evasão aplica automaticamente.",
+    };
+  }
+  if (saveType === "will") {
+    return {
+      title: `Vontade — Resistir a ${sourceLabel}!`,
+      narrative: `Role Vontade para resistir ao efeito de ${sourceLabel}.`,
+      tooltip: "Teste de Vontade (SRD 3.5): 20 natural passa automaticamente, 1 natural falha automaticamente.",
+    };
+  }
+  return {
+    title: `Fortitude — Resistir a ${sourceLabel}!`,
+    narrative: `Role Fortitude para resistir a ${sourceLabel}.`,
+    tooltip: "Teste de Fortitude (SRD 3.5): 20 natural passa automaticamente, 1 natural falha automaticamente.",
+  };
+}
+
+/**
+ * P1 — Inicializa a fase de iniciativa interativa sem pré-rolar dados dos jogadores/companheiros.
+ * Monstros e PCs delegados para IA resolvem conforme política; jogadores rolam no clique (ou fallback 10s).
+ */
+export function initializeInteractiveInitiative(
+  state: CombatState,
+  rng: Rng,
+  config: InteractiveRollConfig,
+  hooks: InteractiveCombatHooks,
+): void {
+  const ir = createInteractiveRollsState(config, "initiative");
+  ir.resumeAfterPending = { kind: "start-combat" };
+  state.interactiveRolls = ir;
+
+  const nowMs = config.nowMs ?? Date.now();
+  const availableAtMs = config.availableAtMs ?? nowMs;
+  const entries: Record<string, InitiativeRollEntry> = {};
+
+  for (const c of state.combatants) {
+    const controller = resolveRollControllerForCombatant(c, ir);
+    const modifiers = buildInitiativeModifiers(c);
+    if (controller === "ai") {
+      const roll = rollD20(rng);
+      const total = roll + c.initiativeBonus;
+      entries[c.id] = {
+        combatantId: c.id,
+        name: c.name,
+        team: c.team,
+        ...(c.ownerId ? { ownerId: c.ownerId } : {}),
+        ...(c.companionMeta ? { isCompanion: true } : {}),
+        bonus: c.initiativeBonus,
+        dexScore: c.abilities.dex,
+        status: "rolled",
+        natural: roll,
+        total,
+        resolutionSource: "auto-ai",
+        resolvedAtMs: nowMs,
+      };
+      hooks.log(state, {
+        type: "initiative",
+        actorId: c.id,
+        dice: [{ sides: 20, value: roll }],
+        bonus: c.initiativeBonus,
+        total,
+        modifiers,
+        resolutionSource: "auto-ai",
+        message: `${c.name} iniciativa ${total} (d20 ${roll} ${c.initiativeBonus >= 0 ? `+ ${c.initiativeBonus}` : `− ${Math.abs(c.initiativeBonus)}`})`,
+      });
+    } else {
+      const req = enqueuePendingRoll(ir, {
+        id: `roll:init:${c.id}:r${state.round}`,
+        groupId: `initiative:r${state.round}`,
+        kind: "initiative",
+        subkind: "combat-start",
+        actor: c,
+        authorizedController: controller,
+        dieSides: 20,
+        dieCount: 1,
+        bonus: c.initiativeBonus,
+        modifiers,
+        dcVisibility: "hidden",
+        title: "Role sua iniciativa",
+        narrative: c.companionMeta
+          ? `${c.name} (companheiro) — Role 1d20 para definir sua ordem no combate!`
+          : `${c.name} — Role 1d20 para definir a ordem do combate!`,
+        tooltip:
+          "Iniciativa D&D 3.5: 1d20 + Destreza e bônus. 20 natural é comemorado e 1 natural é sentido, mas não garantem vitória ou derrota automática na ordem.",
+        nowMs,
+        availableAtMs,
+        visibility: "public",
+        blocksTurnProgression: true,
+        continuation: {
+          kind: "initiative-entry",
+          combatantId: c.id,
+          initiativeBonus: c.initiativeBonus,
+          dexScore: c.abilities.dex,
+        },
+      });
+      entries[c.id] = {
+        combatantId: c.id,
+        name: c.name,
+        team: c.team,
+        ...(c.ownerId ? { ownerId: c.ownerId } : {}),
+        ...(c.companionMeta ? { isCompanion: true } : {}),
+        bonus: c.initiativeBonus,
+        dexScore: c.abilities.dex,
+        status: "pending",
+        rollRequestId: req.id,
+      };
+    }
+  }
+
+  ir.initiativeRolls = entries;
+
+  const hasPendingInit = ir.pending.some(
+    (req) => req.status === "pending" && req.kind === "initiative",
+  );
+  if (!hasPendingInit) {
+    finalizeInitiativePhase(state, rng, hooks);
+  }
+}
+
+export function finalizeInitiativePhase(
+  state: CombatState,
+  rng: Rng,
+  hooks: InteractiveCombatHooks,
+): void {
+  const ir = state.interactiveRolls;
+  if (!ir || ir.phase !== "initiative") return;
+  const allEntries = Object.values(ir.initiativeRolls ?? {});
+  const sorted = sortInitiativeEntriesSrd(allEntries, rng);
+
+  // Atualiza registros auditáveis de desempate
+  if (ir.initiativeRolls) {
+    for (const entry of sorted.ordered) {
+      ir.initiativeRolls[entry.combatantId] = entry;
+    }
+  }
+
+  state.initiative = sorted.initiative;
+  state.turnIndex = 0;
+  ir.phase = "combat";
+  ir.resumeAfterPending = undefined;
+  ir.revision += 1;
+
+  const orderSummary = sorted.ordered
+    .map((entry) => {
+      const tieNote =
+        entry.tieBreakerRoll !== undefined ? ` [desempate d20 ${entry.tieBreakerRoll}]` : "";
+      return `${entry.name} (${entry.total ?? 0}${tieNote})`;
+    })
+    .join(" → ");
+
+  hooks.log(state, {
+    type: "info",
+    tag: "initiative-order",
+    message: `Ordem de iniciativa definida: ${orderSummary}.`,
+  });
+
+  hooks.skipInactive(state, rng);
+}
+
+/**
+ * Reconcilia pedidos pendentes de forma atômica antes de qualquer resolução ou após mutação de estado:
+ * - Se personagem morrendo foi curado, estabilizado, ganhou cura acelerada ou morreu, cancela pedido de d% sem rolar!
+ * - Se alvo de save/oposto já morreu, cancela atomicamente.
+ */
+export function reconcilePendingRollsOnState(
+  state: CombatState,
+  nowMs?: number,
+): number {
+  const ir = state.interactiveRolls;
+  if (!ir?.enabled || ir.pending.length === 0) return 0;
+
+  let cancelled = 0;
+  const toCancel: { req: PendingRollRequest; reason: string }[] = [];
+
+  for (const req of ir.pending) {
+    if (req.status !== "pending") continue;
+    const actor = state.combatants.find((c) => c.id === req.actorId);
+    if (!actor) {
+      toCancel.push({ req, reason: "actor-missing" });
+      continue;
+    }
+
+    if (req.continuation.kind === "dying-stabilize") {
+      const hasFastHeal =
+        !actor.construct && !actor.undead && actor.hp > -10 && activeEffectFastHealing(actor) > 0;
+      if (
+        !hasCondition(actor, "dying") ||
+        hasCondition(actor, "stable") ||
+        hasCondition(actor, "dead") ||
+        actor.hp >= 0 ||
+        actor.hp <= -10 ||
+        hasFastHeal
+      ) {
+        toCancel.push({ req, reason: "no-longer-dying" });
+      }
+      continue;
+    }
+
+    if (req.kind !== "initiative") {
+      if (hasCondition(actor, "dead") || actor.hp <= -10) {
+        toCancel.push({ req, reason: "actor-dead" });
+      }
+    }
+  }
+
+  for (const item of toCancel) {
+    const updated: PendingRollRequest = {
+      ...item.req,
+      status: "cancelled",
+      cancelReason: item.reason,
+      resolvedAtMs: nowMs ?? Date.now(),
+      version: item.req.version + 1,
+    };
+    archiveResolvedRoll(ir, updated);
+    cancelled += 1;
+  }
+
+  return cancelled;
+}
+
+/**
+ * P2 — Enfileira teste de estabilização D&D 3.5 (d%, 10% de chance: 01–10 estabiliza; 11–00 perde 1 PV).
+ * Nunca importa death saving throw de 5e. Nunca cria pedido se já estabilizado, morto ou com cura acelerada.
+ */
+export function enqueueDyingStabilizeRoll(
+  state: CombatState,
+  actor: Combatant,
+  nowMs?: number,
+): PendingRollRequest | null {
+  const ir = state.interactiveRolls;
+  if (!ir?.enabled) return null;
+  if (!shouldPromptInteractiveRollForCombatant(state, actor)) return null;
+  if (
+    !hasCondition(actor, "dying") ||
+    hasCondition(actor, "stable") ||
+    hasCondition(actor, "dead") ||
+    actor.hp >= 0 ||
+    actor.hp <= -10
+  ) {
+    return null;
+  }
+  const hasFastHeal = !actor.construct && !actor.undead && activeEffectFastHealing(actor) > 0;
+  if (hasFastHeal) return null;
+
+  const stableId = `roll:dying:${actor.id}:r${state.round}:t${state.turnIndex}`;
+  const existing = findRollRequest(ir, stableId);
+  if (existing) {
+    return existing.isPending ? existing.request : null;
+  }
+
+  const req = enqueuePendingRoll(ir, {
+    id: stableId,
+    kind: "dying-stabilize",
+    subkind: "dying-stabilize-d100",
+    actor,
+    dieSides: 100,
+    dieCount: 1,
+    bonus: 0,
+    modifiers: [],
+    dc: 10,
+    dcVisibility: "public",
+    chancePercent: 10,
+    title: "Você está morrendo. Role para estabilizar!",
+    narrative: `${actor.name} está morrendo (${actor.hp} PV). Role d% (01–10 estabiliza; 11–00 perde 1 PV).`,
+    tooltip:
+      "D&D 3.5 (PHB p.119): moribundo (−1 a −9 PV) rola d% por rodada com 10% de chance (01–10) de estabilizar. Falhar perde 1 PV e morre em −10 PV.",
+    nowMs,
+    visibility: "public",
+    blocksTurnProgression: true,
+    continuation: {
+      kind: "dying-stabilize",
+      actorId: actor.id,
+      round: state.round,
+      turnIndex: state.turnIndex,
+      usesChecksV3: true,
+    },
+  });
+
+  ir.resumeAfterPending = { kind: "skip-inactive" };
+  return req;
+}
+
+function resolveSinglePendingRoll(
+  state: CombatState,
+  req: PendingRollRequest,
+  rng: Rng,
+  source: RollResolutionSource,
+  resolvedByUserId: string | undefined,
+  nowMs: number,
+  hooks: InteractiveCombatHooks,
+): void {
+  const ir = state.interactiveRolls!;
+  const fallbackNoticePt =
+    source === "timeout" ? formatFallbackNoticePt(req.timeoutMs) : undefined;
+  const fallbackSuffix = fallbackNoticePt ? ` [${fallbackNoticePt}]` : "";
+  const cont = req.continuation;
+
+  let result: CanonicalRollResult;
+
+  switch (cont.kind) {
+    case "initiative-entry": {
+      const actor = state.combatants.find((c) => c.id === cont.combatantId);
+      if (!actor) throw new Error("Combatente de iniciativa não encontrado");
+      const natural = rollD20(rng);
+      const total = natural + cont.initiativeBonus;
+      const nat20 = natural === 20;
+      const nat1 = natural === 1;
+      const reactionPrefix = nat20
+        ? "20 natural! "
+        : nat1
+          ? "1 natural! "
+          : "";
+      const summaryPt = `${reactionPrefix}${actor.name} iniciativa ${total} (d20 ${natural} ${cont.initiativeBonus >= 0 ? `+ ${cont.initiativeBonus}` : `− ${Math.abs(cont.initiativeBonus)}`})`;
+
+      result = {
+        naturalRolls: [natural],
+        natural,
+        bonus: cont.initiativeBonus,
+        total,
+        ...(nat20 ? { natural20: true } : {}),
+        ...(nat1 ? { natural1: true } : {}),
+        summaryPt,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+
+      if (ir.initiativeRolls?.[actor.id]) {
+        ir.initiativeRolls[actor.id] = {
+          ...ir.initiativeRolls[actor.id]!,
+          status: "rolled",
+          natural,
+          total,
+          resolutionSource: source,
+          resolvedAtMs: nowMs,
+        };
+      }
+
+      hooks.log(state, {
+        type: "initiative",
+        actorId: actor.id,
+        dice: [{ sides: 20, value: natural }],
+        bonus: cont.initiativeBonus,
+        total,
+        modifiers: req.modifiers,
+        ...(nat20 ? { natural: 20 as const } : nat1 ? { natural: 1 as const } : {}),
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${summaryPt}${fallbackSuffix}`,
+      });
+      break;
+    }
+
+    case "dying-stabilize": {
+      const actor = state.combatants.find((c) => c.id === cont.actorId);
+      if (!actor) throw new Error("Combatente morrendo não encontrado");
+      const res = resolveDyingStabilizeCheck(rng, actor, effectiveRulesVersion(state));
+      const dPercentDisplay = res.roll === 100 ? "00 (100)" : String(res.roll).padStart(2, "0");
+
+      if (res.stabilized) {
+        removeCondition(actor, "dying");
+        addCondition(actor, "stable");
+        const summaryPt = `${actor.name} estabilizou (d% ${dPercentDisplay} ≤ 10%).`;
+        result = {
+          naturalRolls: [res.roll],
+          natural: res.roll,
+          bonus: 0,
+          total: res.roll,
+          dc: 10,
+          passed: true,
+          summaryPt,
+          ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+        };
+        hooks.log(state, {
+          type: "stabilize",
+          actorId: actor.id,
+          targetId: actor.id,
+          dice: res.outcome.dice,
+          bonus: 0,
+          dc: 10,
+          total: res.roll,
+          check: res.outcome,
+          rollRequestId: req.id,
+          resolutionSource: source,
+          ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+          message: `${summaryPt}${fallbackSuffix}`,
+        });
+      } else {
+        actor.hp -= 1;
+        const summaryPt = `${actor.name} não estabilizou (d% ${dPercentDisplay} > 10%): ${bleedText({ name: actor.name, hp: hooks.listedHp(actor) })}`;
+        result = {
+          naturalRolls: [res.roll],
+          natural: res.roll,
+          bonus: 0,
+          total: res.roll,
+          dc: 10,
+          passed: false,
+          summaryPt,
+          ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+        };
+        hooks.log(state, {
+          type: "dying",
+          actorId: actor.id,
+          targetId: actor.id,
+          dice: res.outcome.dice,
+          bonus: 0,
+          dc: 10,
+          total: res.roll,
+          check: res.outcome,
+          rollRequestId: req.id,
+          resolutionSource: source,
+          ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+          message: `${summaryPt}${fallbackSuffix}`,
+        });
+        if (actor.hp <= -10) {
+          actor.conditions = ["dead"];
+          actor.activeEffects = [];
+          clearTemporaryHp(actor);
+          hooks.revertTransformationIfDead(state, actor);
+          hooks.log(state, {
+            type: "dead",
+            actorId: actor.id,
+            message: `${actor.name} morreu.`,
+          });
+        }
+      }
+      hooks.checkEnd(state);
+      if (state.status === "active") {
+        hooks.stepTurnIndex(state);
+      }
+      break;
+    }
+
+    case "spell-area-save": {
+      const caster = state.combatants.find((c) => c.id === cont.casterId);
+      const target = state.combatants.find((c) => c.id === cont.targetId);
+      if (!target) throw new Error("Alvo da resistência não encontrado");
+      const v3 = isChecksV3(state);
+      const res = resolveSavingThrow(
+        rng,
+        target,
+        cont.saveType,
+        cont.dc,
+        {
+          source: "spell",
+          school: cont.school,
+          sourceLabel: cont.spellName,
+          halfOnSave: cont.onSave === "half",
+          evasionEligible: cont.evasionEligible,
+          ...(caster ? { magicCircleEvilBonus: magicCircleEvilBonus(state, target, caster) } : {}),
+        },
+        {
+          actorId: cont.casterId,
+          naturalAuto: v3 || true,
+          dynamic: true,
+          rulesVersion: cont.rulesVersion,
+        },
+      );
+      const label = SAVE_LABEL[cont.saveType];
+      const natNote =
+        res.natural === 20 ? " (20 natural)" : res.natural === 1 ? " (1 natural)" : "";
+      const saveMsg = res.passed
+        ? `${target.name} resiste (${label} ${res.total} contra CD ${cont.dc})${natNote}.`
+        : `${target.name} falha em ${label} (${res.total} contra CD ${cont.dc})${natNote}.`;
+
+      hooks.log(state, {
+        type: "save",
+        actorId: cont.casterId,
+        targetId: target.id,
+        saveType: cont.saveType,
+        dice: res.outcome.dice,
+        bonus: res.bonus,
+        dc: cont.dc,
+        total: res.total,
+        modifiers: res.modifiers,
+        natural: res.natural,
+        check: res.outcome,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${saveMsg}${fallbackSuffix}`,
+      });
+
+      let primaryDmg = cont.primaryDamage;
+      let secondaryDmg = cont.secondaryDamage;
+      let evasionNote = "";
+      if (cont.saveType === "ref" && cont.evasionEligible) {
+        const ev = applyReflexDamageWithEvasion(primaryDmg, res.passed, target, true);
+        primaryDmg = ev.damage;
+        if (ev.evasionApplied === "evasion") evasionNote = " (Evasão)";
+        else if (ev.evasionApplied === "improved-evasion") evasionNote = " (Evasão Aprimorada)";
+      } else if (res.passed) {
+        primaryDmg = cont.onSave === "negates" ? 0 : Math.floor(primaryDmg / 2);
+        secondaryDmg = cont.onSave === "negates" ? 0 : Math.floor(secondaryDmg / 2);
+      }
+
+      const dealtPrimary =
+        primaryDmg > 0
+          ? hooks.hurt(state, target, primaryDmg, { damageType: cont.damageType, ignoreDr: true })
+          : 0;
+      const dealtSecondary =
+        secondaryDmg > 0 && cont.secondaryDamageType
+          ? hooks.hurt(state, target, secondaryDmg, {
+              damageType: cont.secondaryDamageType,
+              ignoreDr: true,
+            })
+          : 0;
+      const dealtTotal = dealtPrimary + dealtSecondary;
+      const rawTotal = primaryDmg + secondaryDmg;
+
+      hooks.log(state, {
+        type: "damage",
+        actorId: cont.casterId,
+        targetId: target.id,
+        attackKind: "ranged-touch",
+        dice: cont.rolledDice.map((d) => ({ ...d })),
+        bonus: rawTotal - sumDice(cont.rolledDice),
+        total: rawTotal,
+        dealt: dealtTotal,
+        message:
+          rawTotal === 0 && evasionNote
+            ? `${target.name} esquiva totalmente de ${cont.spellName}${evasionNote} (0 de dano).`
+            : `${damageText({ name: target.name, amount: dealtTotal, source: cont.sourceLabelPt, hp: hooks.listedHp(target) })}${evasionNote}`,
+      });
+
+      if (cont.secondarySaveCondition && !hasCondition(target, "dead") && target.hp > 0) {
+        const sec = cont.secondarySaveCondition;
+        const secBanner = saveBannerText(sec.save, cont.spellName, "spell");
+        const secBreakdown = effectiveSaveBreakdown(target, sec.save, {
+          source: "spell",
+          school: cont.school,
+          sourceLabel: cont.spellName,
+          ...(caster ? { magicCircleEvilBonus: magicCircleEvilBonus(state, target, caster) } : {}),
+        });
+        enqueuePendingRoll(ir, {
+          groupId: req.groupId,
+          kind: "save",
+          subkind: sec.save,
+          actor: target,
+          dieSides: 20,
+          bonus: secBreakdown.total,
+          modifiers: secBreakdown.modifiers,
+          dc: cont.dc,
+          saveType: sec.save,
+          sourceActorId: cont.casterId,
+          sourceActorName: caster?.name,
+          sourceRef: cont.spellId,
+          title: secBanner.title,
+          narrative: secBanner.narrative,
+          tooltip: secBanner.tooltip,
+          nowMs,
+          continuation: {
+            kind: "spell-area-secondary-save",
+            casterId: cont.casterId,
+            targetId: target.id,
+            spellId: cont.spellId,
+            spellName: cont.spellName,
+            spellLevel: cont.spellLevel,
+            school: cont.school,
+            saveType: sec.save,
+            dc: cont.dc,
+            condition: sec.condition,
+            rounds: sec.rounds,
+            cl: cont.cl,
+            rulesVersion: cont.rulesVersion,
+          },
+        });
+      }
+
+      const natRoll = res.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: res.bonus,
+        total: res.total,
+        dc: cont.dc,
+        passed: res.passed,
+        ...(res.natural === 20 ? { natural20: true } : res.natural === 1 ? { natural1: true } : {}),
+        summaryPt: saveMsg,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "spell-area-secondary-save": {
+      const caster = state.combatants.find((c) => c.id === cont.casterId);
+      const target = state.combatants.find((c) => c.id === cont.targetId);
+      if (!target) throw new Error("Alvo da resistência não encontrado");
+      const res = resolveSavingThrow(
+        rng,
+        target,
+        cont.saveType,
+        cont.dc,
+        {
+          source: "spell",
+          school: cont.school,
+          sourceLabel: cont.spellName,
+          ...(caster ? { magicCircleEvilBonus: magicCircleEvilBonus(state, target, caster) } : {}),
+        },
+        { actorId: cont.casterId, naturalAuto: true, dynamic: true, rulesVersion: cont.rulesVersion },
+      );
+      const label = SAVE_LABEL[cont.saveType];
+      const saveMsg = res.passed
+        ? `${target.name} resiste (${label} ${res.total} contra CD ${cont.dc}).`
+        : `${target.name} falha em ${label} (${res.total} contra CD ${cont.dc}).`;
+      hooks.log(state, {
+        type: "save",
+        actorId: cont.casterId,
+        targetId: target.id,
+        saveType: cont.saveType,
+        dice: res.outcome.dice,
+        bonus: res.bonus,
+        dc: cont.dc,
+        total: res.total,
+        modifiers: res.modifiers,
+        natural: res.natural,
+        check: res.outcome,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${saveMsg}${fallbackSuffix}`,
+      });
+      if (!res.passed && !res.immune) {
+        applyActiveEffect(target, {
+          id: `eff-${cont.spellId}-sec-${target.id}-${state.round}-${state.log.length}`,
+          effectSpecId: `spell:${cont.spellId}:sec`,
+          rulesVersion: cont.rulesVersion,
+          sourceActorId: cont.casterId,
+          appliedRound: state.round,
+          durationRounds: cont.rounds,
+          remainingRounds: cont.rounds,
+          conditions: [cont.condition],
+          label: cont.spellName,
+          casterLevel: cont.cl,
+          dispellable: true,
+        });
+        hooks.log(state, {
+          type: cont.condition === "stunned" ? "condition" : "daze",
+          ...(cont.condition === "stunned" ? { tag: "stunned" } : {}),
+          actorId: cont.casterId,
+          targetId: target.id,
+          message: `${target.name} fica atordoado por ${cont.spellName}.`,
+        });
+      }
+      const natRoll = res.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: res.bonus,
+        total: res.total,
+        dc: cont.dc,
+        passed: res.passed,
+        summaryPt: saveMsg,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "spell-damage-save": {
+      const caster = state.combatants.find((c) => c.id === cont.casterId);
+      const target = state.combatants.find((c) => c.id === cont.targetId);
+      if (!target) throw new Error("Alvo da resistência não encontrado");
+      const res = resolveSavingThrow(
+        rng,
+        target,
+        cont.saveType,
+        cont.dc,
+        {
+          source: "spell",
+          school: cont.school,
+          sourceLabel: cont.spellName,
+          halfOnSave: cont.onSave === "half",
+          evasionEligible: cont.evasionEligible,
+          ...(caster ? { magicCircleEvilBonus: magicCircleEvilBonus(state, target, caster) } : {}),
+        },
+        { actorId: cont.casterId, naturalAuto: true, dynamic: true, rulesVersion: cont.rulesVersion },
+      );
+      const label = SAVE_LABEL[cont.saveType];
+      const saveMsg = res.passed
+        ? `${target.name} resiste (${label} ${res.total} contra CD ${cont.dc}).`
+        : `${target.name} falha em ${label} (${res.total} contra CD ${cont.dc}).`;
+      hooks.log(state, {
+        type: "save",
+        actorId: cont.casterId,
+        targetId: target.id,
+        saveType: cont.saveType,
+        dice: res.outcome.dice,
+        bonus: res.bonus,
+        dc: cont.dc,
+        total: res.total,
+        modifiers: res.modifiers,
+        natural: res.natural,
+        check: res.outcome,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${saveMsg}${fallbackSuffix}`,
+      });
+      if (cont.baseDamage > 0) {
+        const applied = res.passed
+          ? cont.onSave === "negates"
+            ? 0
+            : Math.floor(cont.baseDamage / 2)
+          : cont.baseDamage;
+        const dealt =
+          applied > 0 ? hooks.hurt(state, target, applied, cont.damageType) : 0;
+        hooks.log(state, {
+          type: "damage",
+          actorId: cont.casterId,
+          targetId: target.id,
+          attackKind: "touch",
+          dice: cont.rolledDice.map((d) => ({ ...d })),
+          bonus: cont.baseDamage - sumDice(cont.rolledDice),
+          total: cont.baseDamage,
+          dealt,
+          message: damageText({
+            name: target.name,
+            amount: dealt,
+            source: cont.sourceLabelPt,
+            hp: hooks.listedHp(target),
+          }),
+        });
+      }
+      if (!res.passed && !res.immune && cont.applyCondition && !hasCondition(target, "dead")) {
+        applyActiveEffect(target, {
+          id: `eff-${cont.spellId}-${target.id}-${state.round}-${state.log.length}`,
+          effectSpecId: `spell:${cont.spellId}`,
+          rulesVersion: cont.rulesVersion,
+          sourceActorId: cont.casterId,
+          appliedRound: state.round,
+          durationRounds: cont.conditionRounds ?? null,
+          remainingRounds: cont.conditionRounds ?? null,
+          conditions: [cont.applyCondition],
+          label: cont.spellName,
+          casterLevel: cont.cl,
+          dispellable: true,
+          school: cont.school,
+        });
+        hooks.log(state, {
+          type: "condition",
+          actorId: cont.casterId,
+          targetId: target.id,
+          tag: cont.applyCondition,
+          message: `${target.name} fica ${cont.applyCondition === "fatigued" ? "fatigado" : cont.applyCondition} (${cont.spellName}).`,
+        });
+      }
+      const natRoll = res.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: res.bonus,
+        total: res.total,
+        dc: cont.dc,
+        passed: res.passed,
+        summaryPt: saveMsg,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "spell-control-save": {
+      const caster = state.combatants.find((c) => c.id === cont.casterId);
+      const target = state.combatants.find((c) => c.id === cont.targetId);
+      if (!target) throw new Error("Alvo da resistência não encontrado");
+      const res = resolveSavingThrow(
+        rng,
+        target,
+        cont.saveType,
+        cont.dc,
+        {
+          source: "spell",
+          school: cont.school,
+          descriptor: cont.descriptor,
+          sourceLabel: cont.spellName,
+          ...(caster ? { magicCircleEvilBonus: magicCircleEvilBonus(state, target, caster) } : {}),
+        },
+        { actorId: cont.casterId, naturalAuto: true, dynamic: true, rulesVersion: cont.rulesVersion },
+      );
+      const label = SAVE_LABEL[cont.saveType];
+      const natNote =
+        res.natural === 20 ? " (20 natural)" : res.natural === 1 ? " (1 natural)" : "";
+      const saveMsg = res.immune
+        ? `${target.name} é imune (${res.immuneReason}).`
+        : res.passed
+          ? `${target.name} resiste (${label} ${res.total} contra CD ${cont.dc})${natNote}.`
+          : `${target.name} falha em ${label} (${res.total} contra CD ${cont.dc})${natNote}.`;
+
+      hooks.log(state, {
+        type: "save",
+        actorId: cont.casterId,
+        targetId: target.id,
+        saveType: cont.saveType,
+        dice: res.outcome.dice,
+        bonus: res.bonus,
+        dc: cont.dc,
+        total: res.total,
+        modifiers: res.modifiers,
+        natural: res.natural,
+        check: res.outcome,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${saveMsg}${fallbackSuffix}`,
+      });
+
+      if (!res.immune) {
+        if (cont.sleepControl) {
+          if (!res.passed) {
+            const sleepDur = Math.max(1, cont.cl * 10);
+            applyActiveEffect(target, {
+              id: `eff-${cont.spellId}-${target.id}-${state.round}-${state.log.length}`,
+              effectSpecId: cont.effectId,
+              rulesVersion: cont.rulesVersion,
+              sourceActorId: cont.casterId,
+              appliedRound: state.round,
+              durationRounds: sleepDur,
+              remainingRounds: sleepDur,
+              conditions: ["sleeping", "unconscious"],
+              dc: cont.dc,
+              label: cont.label,
+              casterLevel: cont.cl,
+              dispellable: true,
+              school: cont.school,
+            });
+            hooks.log(state, { type: "sleep", actorId: cont.casterId, targetId: target.id, message: `${target.name} adormece.` });
+            hooks.log(state, { type: "down", targetId: target.id, message: `${target.name} caiu, dormindo.` });
+          }
+        } else if (cont.colorSpray) {
+          if (!res.passed) {
+            const hd = cont.targetHd ?? 1;
+            if (hd <= 2) {
+              addCondition(target, "unconscious");
+              hooks.log(state, { type: "daze", actorId: cont.casterId, targetId: target.id, message: `${target.name} cai inconsciente.` });
+              hooks.log(state, { type: "down", targetId: target.id, message: `${target.name} caiu, inconsciente.` });
+            } else if (hd <= 4) {
+              addCondition(target, "dazed");
+              hooks.log(state, { type: "daze", actorId: cont.casterId, targetId: target.id, message: `${target.name} fica atordoado.` });
+            }
+          }
+        } else if (res.passed) {
+          if (cont.onSaveCondition) {
+            const dur = cont.onSaveRounds ?? 1;
+            applyActiveEffect(target, {
+              id: `eff-${cont.spellId}-partial-${target.id}-${state.round}-${state.log.length}`,
+              effectSpecId: cont.effectId,
+              rulesVersion: cont.rulesVersion,
+              sourceActorId: cont.casterId,
+              appliedRound: state.round,
+              durationRounds: dur,
+              remainingRounds: dur,
+              conditions: [cont.onSaveCondition],
+              label: cont.label,
+              casterLevel: cont.cl,
+              dispellable: true,
+              school: cont.school,
+            });
+            hooks.log(state, {
+              type: "condition",
+              actorId: cont.casterId,
+              targetId: target.id,
+              tag: cont.onSaveCondition,
+              message: `${target.name} resiste parcialmente a ${cont.spellName} e fica abalado por ${dur} rodada.`,
+            });
+          }
+        } else {
+          const dur = cont.onFailRoundsDice
+            ? Math.max(1, rollDice(rng, cont.onFailRoundsDice).total)
+            : cont.onFailRoundsPerCl
+              ? Math.max(1, cont.onFailRoundsPerCl * cont.cl)
+              : (cont.onFailFixedRounds ?? 1);
+          if (cont.spellId === "daze") {
+            addCondition(target, "dazed");
+            hooks.log(state, { type: "daze", actorId: cont.casterId, targetId: target.id, message: `${target.name} fica pasmo.` });
+          } else {
+            applyActiveEffect(target, {
+              id: `eff-${cont.spellId}-${target.id}-${state.round}-${state.log.length}`,
+              effectSpecId: cont.effectId,
+              rulesVersion: cont.rulesVersion,
+              sourceActorId: cont.casterId,
+              appliedRound: state.round,
+              durationRounds: dur,
+              remainingRounds: dur,
+              conditions: cont.onFailCondition ? [cont.onFailCondition] : [],
+              dc: cont.dc,
+              label: cont.label,
+              casterLevel: cont.cl,
+              dispellable: true,
+              school: cont.school,
+              ...(cont.onFailAttackPenalty ? { attackBonus: cont.onFailAttackPenalty } : {}),
+              ...(cont.onFailFearSavePenalty ? { fearSaveBonus: cont.onFailFearSavePenalty } : {}),
+              ...(cont.onFailSlowed ? { slowed: true } : {}),
+            });
+            hooks.log(state, {
+              type: "condition",
+              actorId: cont.casterId,
+              targetId: target.id,
+              tag: cont.onFailCondition ?? (cont.onFailSlowed ? "slowed" : "debuff"),
+              message: `${target.name} é afetado por ${cont.spellName} (${dur} rodada${dur > 1 ? "s" : ""}).`,
+            });
+          }
+        }
+      }
+
+      const natRoll = res.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: res.bonus,
+        total: res.total,
+        dc: cont.dc,
+        passed: res.passed,
+        ...(res.natural === 20 ? { natural20: true } : res.natural === 1 ? { natural1: true } : {}),
+        summaryPt: saveMsg,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "monster-breath-save": {
+      const caster = state.combatants.find((c) => c.id === cont.casterId);
+      const victim = state.combatants.find((c) => c.id === cont.targetId);
+      if (!victim) throw new Error("Vítima de sopro não encontrada");
+      const res = resolveSavingThrow(
+        rng,
+        victim,
+        cont.saveType,
+        cont.dc,
+        {
+          source: "ability",
+          sourceLabel: `${caster?.name ?? "Inimigo"} · ${cont.abilityName}`,
+          halfOnSave: cont.onSave === "half",
+          evasionEligible: cont.saveType === "ref" && cont.onSave === "half",
+          ...(caster ? { magicCircleEvilBonus: magicCircleEvilBonus(state, victim, caster) } : {}),
+        },
+        { actorId: cont.casterId, naturalAuto: true, rulesVersion: cont.rulesVersion, dynamic: true },
+      );
+      const saveMsg = res.passed
+        ? `${victim.name} resiste a ${cont.abilityName} (${SAVE_LABEL[cont.saveType]} ${res.total} vs CD ${cont.dc}).`
+        : `${victim.name} falha contra ${cont.abilityName} (${SAVE_LABEL[cont.saveType]} ${res.total} vs CD ${cont.dc}).`;
+      hooks.log(state, {
+        type: "save",
+        actorId: cont.casterId,
+        targetId: victim.id,
+        sourceAbilityId: cont.abilityId,
+        saveType: cont.saveType,
+        dice: res.outcome.dice,
+        bonus: res.bonus,
+        dc: cont.dc,
+        total: res.total,
+        modifiers: res.modifiers,
+        natural: res.natural,
+        check: res.outcome,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${saveMsg}${fallbackSuffix}`,
+      });
+      if (cont.baseDamage > 0) {
+        let dmg = cont.baseDamage;
+        let evasionNote = "";
+        if (cont.saveType === "ref" && cont.onSave === "half") {
+          const ev = applyReflexDamageWithEvasion(cont.baseDamage, res.passed, victim, true);
+          dmg = ev.damage;
+          if (ev.evasionApplied === "evasion") evasionNote = " (Evasão)";
+          else if (ev.evasionApplied === "improved-evasion") evasionNote = " (Evasão Aprimorada)";
+        } else if (res.passed) {
+          dmg = cont.onSave === "negates" ? 0 : Math.floor(cont.baseDamage / 2);
+        }
+        const dealt = dmg > 0 ? hooks.hurt(state, victim, dmg, cont.damageType) : 0;
+        hooks.log(state, {
+          type: "damage",
+          actorId: cont.casterId,
+          targetId: victim.id,
+          sourceAbilityId: cont.abilityId,
+          dice: cont.baseDice.map((d) => ({ ...d })),
+          bonus: dmg - sumDice(cont.baseDice),
+          total: dmg,
+          dealt,
+          message:
+            dmg === 0 && evasionNote
+              ? `${victim.name} esquiva totalmente de ${cont.abilityName}${evasionNote} (0 de dano).`
+              : `${damageText({ name: victim.name, amount: dealt, source: cont.abilityName.toLowerCase(), hp: hooks.listedHp(victim) })}${evasionNote}`,
+        });
+      }
+      if (!res.passed && cont.onFailCondition && !hasCondition(victim, "dead")) {
+        const dur = cont.onFailDurationDice
+          ? Math.max(1, rollDice(rng, cont.onFailDurationDice).total)
+          : null;
+        applyActiveEffect(victim, {
+          id: `eff-${cont.abilityId}-${victim.id}-${state.round}-${state.log.length}`,
+          effectSpecId: cont.abilityId,
+          rulesVersion: cont.rulesVersion,
+          sourceActorId: cont.casterId,
+          appliedRound: state.round,
+          durationRounds: dur,
+          remainingRounds: dur,
+          conditions: [cont.onFailCondition],
+          dc: cont.dc,
+          label: cont.abilityName,
+        });
+        hooks.log(state, {
+          type: "condition",
+          actorId: cont.casterId,
+          targetId: victim.id,
+          sourceAbilityId: cont.abilityId,
+          tag: cont.onFailCondition,
+          message: `${victim.name} sofre ${cont.onFailCondition === "petrified" ? "petrificação" : cont.onFailCondition} por ${cont.abilityName}!`,
+        });
+      }
+      const natRoll = res.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: res.bonus,
+        total: res.total,
+        dc: cont.dc,
+        passed: res.passed,
+        summaryPt: saveMsg,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "monster-gaze-save": {
+      const caster = state.combatants.find((c) => c.id === cont.casterId);
+      const target = state.combatants.find((c) => c.id === cont.targetId);
+      if (!target) throw new Error("Alvo do olhar não encontrado");
+      const res = resolveSavingThrow(
+        rng,
+        target,
+        cont.saveType,
+        cont.dc,
+        {
+          source: "ability",
+          sourceLabel: `${caster?.name ?? "Inimigo"} · ${cont.abilityName}`,
+          immuneCreatureTypes: cont.immuneCreatureTypes,
+          ...(caster ? { magicCircleEvilBonus: magicCircleEvilBonus(state, target, caster) } : {}),
+        },
+        { actorId: cont.casterId, naturalAuto: true, rulesVersion: cont.rulesVersion, dynamic: true },
+      );
+      const saveMsg = res.passed
+        ? `${target.name} resiste ao ${cont.abilityName} (${SAVE_LABEL[cont.saveType]} ${res.total} vs CD ${cont.dc}).`
+        : `${target.name} falha contra ${cont.abilityName} (${SAVE_LABEL[cont.saveType]} ${res.total} vs CD ${cont.dc})!`;
+      hooks.log(state, {
+        type: "save",
+        actorId: cont.casterId,
+        targetId: target.id,
+        sourceAbilityId: cont.abilityId,
+        saveType: cont.saveType,
+        dice: res.outcome.dice,
+        bonus: res.bonus,
+        dc: cont.dc,
+        total: res.total,
+        modifiers: res.modifiers,
+        natural: res.natural,
+        check: res.outcome,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${saveMsg}${fallbackSuffix}`,
+      });
+      if (!res.passed && !res.immune) {
+        applyActiveEffect(target, {
+          id: `eff-${cont.abilityId}-${target.id}-${state.round}-${state.log.length}`,
+          effectSpecId: cont.abilityId,
+          rulesVersion: cont.rulesVersion,
+          sourceActorId: cont.casterId,
+          appliedRound: state.round,
+          durationRounds: null,
+          remainingRounds: null,
+          conditions: [cont.condition],
+          dc: cont.dc,
+          label: cont.abilityName,
+        });
+        hooks.log(state, {
+          type: "condition",
+          actorId: cont.casterId,
+          targetId: target.id,
+          sourceAbilityId: cont.abilityId,
+          tag: cont.condition,
+          message: `${target.name} vira pedra (${cont.abilityName})!`,
+        });
+      }
+      const natRoll = res.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: res.bonus,
+        total: res.total,
+        dc: cont.dc,
+        passed: res.passed,
+        summaryPt: saveMsg,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "monster-frightful-save": {
+      const caster = state.combatants.find((c) => c.id === cont.casterId);
+      const victim = state.combatants.find((c) => c.id === cont.targetId);
+      if (!victim) throw new Error("Vítima de presença aterradora não encontrada");
+      const res = resolveSavingThrow(
+        rng,
+        victim,
+        "will",
+        cont.dc,
+        {
+          source: "ability",
+          descriptor: "fear",
+          sourceLabel: `${caster?.name ?? "Inimigo"} · ${cont.abilityName}`,
+          ...(caster ? { magicCircleEvilBonus: magicCircleEvilBonus(state, victim, caster) } : {}),
+        },
+        { actorId: cont.casterId, naturalAuto: true, rulesVersion: cont.rulesVersion, dynamic: true },
+      );
+      const saveMsg = res.passed
+        ? `${victim.name} resiste a ${cont.abilityName} (Vontade ${res.total} vs CD ${cont.dc}).`
+        : `${victim.name} falha contra ${cont.abilityName} (Vontade ${res.total} vs CD ${cont.dc}).`;
+      hooks.log(state, {
+        type: "save",
+        actorId: cont.casterId,
+        targetId: victim.id,
+        sourceAbilityId: cont.abilityId,
+        saveType: "will",
+        dice: res.outcome.dice,
+        bonus: res.bonus,
+        dc: cont.dc,
+        total: res.total,
+        modifiers: res.modifiers,
+        natural: res.natural,
+        check: res.outcome,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${saveMsg}${fallbackSuffix}`,
+      });
+      if (!res.passed && !res.immune) {
+        const dur = cont.durationDice
+          ? Math.max(1, rollDice(rng, cont.durationDice).total)
+          : (cont.durationRounds ?? 5);
+        applyActiveEffect(victim, {
+          id: `eff-${cont.abilityId}-${victim.id}-${state.round}-${state.log.length}`,
+          effectSpecId: cont.abilityId,
+          rulesVersion: cont.rulesVersion,
+          sourceActorId: cont.casterId,
+          appliedRound: state.round,
+          durationRounds: dur,
+          remainingRounds: dur,
+          conditions: [cont.fearCondition],
+          dc: cont.dc,
+          label: cont.abilityName,
+        });
+        hooks.log(state, {
+          type: "condition",
+          actorId: cont.casterId,
+          targetId: victim.id,
+          sourceAbilityId: cont.abilityId,
+          tag: cont.fearCondition,
+          message: `${victim.name} fica ${cont.fearCondition === "frightened" ? "assustado" : cont.fearCondition === "panicked" ? "apavorado" : "abalado"} por ${dur} rodadas (${cont.abilityName}).`,
+        });
+      }
+      const natRoll = res.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: res.bonus,
+        total: res.total,
+        dc: cont.dc,
+        passed: res.passed,
+        summaryPt: saveMsg,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "monster-trample-save": {
+      const caster = state.combatants.find((c) => c.id === cont.casterId);
+      const victim = state.combatants.find((c) => c.id === cont.targetId);
+      if (!victim) throw new Error("Vítima de atropelamento não encontrada");
+      const res = resolveSavingThrow(
+        rng,
+        victim,
+        "ref",
+        cont.dc,
+        {
+          source: "ability",
+          sourceLabel: `${caster?.name ?? "Inimigo"} · ${cont.abilityName}`,
+          halfOnSave: true,
+          evasionEligible: false,
+          ...(caster ? { magicCircleEvilBonus: magicCircleEvilBonus(state, victim, caster) } : {}),
+        },
+        { actorId: cont.casterId, naturalAuto: true, rulesVersion: cont.rulesVersion, dynamic: true },
+      );
+      const raw = res.passed ? Math.floor(cont.baseDamage / 2) : cont.baseDamage;
+      const dealt = hooks.hurt(state, victim, raw, "bludgeoning");
+      const msg = `${caster?.name ?? "Inimigo"} atropela ${victim.name} (${res.passed ? "Reflexos metade" : "falha em Reflexos"} ${res.total} vs CD ${cont.dc}): ${dealt} de dano (${hooks.listedHp(victim)}).`;
+      hooks.log(state, {
+        type: "damage",
+        actorId: cont.casterId,
+        targetId: victim.id,
+        sourceAbilityId: cont.abilityId,
+        dice: cont.rolledDice.map((d) => ({ ...d })),
+        bonus: raw - sumDice(cont.rolledDice),
+        total: raw,
+        dealt,
+        check: res.outcome,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${msg}${fallbackSuffix}`,
+      });
+      const natRoll = res.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: res.bonus,
+        total: res.total,
+        dc: cont.dc,
+        passed: res.passed,
+        summaryPt: msg,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "monster-engulf-save": {
+      const caster = state.combatants.find((c) => c.id === cont.casterId);
+      const victim = state.combatants.find((c) => c.id === cont.targetId);
+      if (!victim) throw new Error("Vítima de engolfamento não encontrada");
+      const res = resolveSavingThrow(
+        rng,
+        victim,
+        "ref",
+        cont.dc,
+        {
+          source: "ability",
+          sourceLabel: `${caster?.name ?? "Inimigo"} · ${cont.abilityName}`,
+          ...(caster ? { magicCircleEvilBonus: magicCircleEvilBonus(state, victim, caster) } : {}),
+        },
+        { actorId: cont.casterId, naturalAuto: true, rulesVersion: cont.rulesVersion, dynamic: true },
+      );
+      const escapeSq = res.passed ? findFreeAdjacentSquare(state, cont.dest, victim) : null;
+      let summaryPt: string;
+      if (res.passed && escapeSq) {
+        victim.position = escapeSq;
+        summaryPt = `${victim.name} desvia do engolfamento de ${caster?.name ?? "Inimigo"} (Reflexos ${res.total} vs CD ${cont.dc}).`;
+        hooks.log(state, {
+          type: "save",
+          actorId: cont.casterId,
+          targetId: victim.id,
+          sourceAbilityId: cont.abilityId,
+          saveType: "ref",
+          dice: res.outcome.dice,
+          bonus: res.bonus,
+          dc: cont.dc,
+          total: res.total,
+          check: res.outcome,
+          rollRequestId: req.id,
+          resolutionSource: source,
+          ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+          message: `${summaryPt}${fallbackSuffix}`,
+        });
+      } else {
+        victim.position = { ...cont.dest };
+        victim.engulfedById = cont.casterId;
+        addCondition(victim, "engulfed");
+        summaryPt = `${caster?.name ?? "Inimigo"} engolfa ${victim.name} (Reflexos ${res.total} vs CD ${cont.dc})!`;
+        hooks.log(state, {
+          type: "condition",
+          actorId: cont.casterId,
+          targetId: victim.id,
+          sourceAbilityId: cont.abilityId,
+          tag: "engulfed",
+          check: res.outcome,
+          rollRequestId: req.id,
+          resolutionSource: source,
+          ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+          message: `${summaryPt}${fallbackSuffix}`,
+        });
+        if (cont.engulfAcidDice) {
+          const parsed = parseDice(cont.engulfAcidDice);
+          const rolled = rollDice(rng, cont.engulfAcidDice);
+          const dealt = hooks.hurt(state, victim, rolled.total, "acid");
+          hooks.log(state, {
+            type: "damage",
+            actorId: cont.casterId,
+            targetId: victim.id,
+            sourceAbilityId: cont.abilityId,
+            dice: diceFromRolls(parsed.sides, rolled.rolls),
+            total: rolled.total,
+            dealt,
+            message: damageText({
+              name: victim.name,
+              amount: dealt,
+              source: "ácido do engolfamento",
+              hp: hooks.listedHp(victim),
+            }),
+          });
+        }
+        if (cont.engulfParalysisDc && !hasCondition(victim, "dead") && victim.hp > 0) {
+          const pCtx: SaveContext = {
+            source: "ability",
+            descriptor: "paralysis",
+            sourceLabel: `${caster?.name ?? "Inimigo"} · Paralisia`,
+            immuneCreatureTypes: ["undead", "construct"],
+            ...(caster ? { magicCircleEvilBonus: magicCircleEvilBonus(state, victim, caster) } : {}),
+          };
+          const imm = immunityReasonForSave(victim, pCtx);
+          if (!imm) {
+            const bd = effectiveSaveBreakdown(victim, "fort", pCtx);
+            const banner = saveBannerText("fort", "Paralisia do Engolfamento", "ability");
+            enqueuePendingRoll(ir, {
+              kind: "save",
+              subkind: "fort",
+              actor: victim,
+              dieSides: 20,
+              bonus: bd.total,
+              modifiers: bd.modifiers,
+              dc: cont.engulfParalysisDc,
+              saveType: "fort",
+              sourceActorId: cont.casterId,
+              sourceActorName: caster?.name,
+              sourceRef: cont.abilityId,
+              title: banner.title,
+              narrative: banner.narrative,
+              tooltip: banner.tooltip,
+              nowMs,
+              continuation: {
+                kind: "monster-engulf-paralysis-save",
+                casterId: cont.casterId,
+                targetId: victim.id,
+                abilityId: cont.abilityId,
+                abilityName: cont.abilityName,
+                dc: cont.engulfParalysisDc,
+                durationDice: cont.engulfParalysisDurationDice,
+                rulesVersion: cont.rulesVersion,
+              },
+            });
+          }
+        }
+      }
+      const natRoll = res.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: res.bonus,
+        total: res.total,
+        dc: cont.dc,
+        passed: res.passed,
+        summaryPt,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "monster-engulf-paralysis-save": {
+      const caster = state.combatants.find((c) => c.id === cont.casterId);
+      const victim = state.combatants.find((c) => c.id === cont.targetId);
+      if (!victim) throw new Error("Vítima de paralisia não encontrada");
+      const pRes = resolveSavingThrow(
+        rng,
+        victim,
+        "fort",
+        cont.dc,
+        {
+          source: "ability",
+          descriptor: "paralysis",
+          sourceLabel: `${caster?.name ?? "Inimigo"} · Paralisia`,
+          immuneCreatureTypes: ["undead", "construct"],
+          ...(caster ? { magicCircleEvilBonus: magicCircleEvilBonus(state, victim, caster) } : {}),
+        },
+        { actorId: cont.casterId, naturalAuto: true, rulesVersion: cont.rulesVersion, dynamic: true },
+      );
+      const summaryPt = pRes.passed
+        ? `${victim.name} resiste à paralisia (Fortitude ${pRes.total} vs CD ${cont.dc}).`
+        : `${victim.name} falha em Fortitude (${pRes.total} vs CD ${cont.dc}) e fica paralisado!`;
+      if (!pRes.passed && !pRes.immune) {
+        const dur = cont.durationDice ? Math.max(1, rollDice(rng, cont.durationDice).total) : 3;
+        applyActiveEffect(victim, {
+          id: `eff-${cont.abilityId}-para-${victim.id}-${state.round}-${state.log.length}`,
+          effectSpecId: `${cont.abilityId}:paralysis`,
+          rulesVersion: cont.rulesVersion,
+          sourceActorId: cont.casterId,
+          appliedRound: state.round,
+          durationRounds: dur,
+          remainingRounds: dur,
+          conditions: ["paralyzed"],
+          dc: cont.dc,
+          label: "Paralisia do Cubo",
+        });
+        hooks.log(state, {
+          type: "condition",
+          actorId: cont.casterId,
+          targetId: victim.id,
+          sourceAbilityId: cont.abilityId,
+          tag: "paralyzed",
+          check: pRes.outcome,
+          rollRequestId: req.id,
+          resolutionSource: source,
+          ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+          message: `${victim.name} falha em Fortitude (${pRes.total} vs CD ${cont.dc}) e fica paralisado por ${dur} rodadas!${fallbackSuffix}`,
+        });
+      } else {
+        hooks.log(state, {
+          type: "save",
+          actorId: cont.casterId,
+          targetId: victim.id,
+          sourceAbilityId: cont.abilityId,
+          saveType: "fort",
+          dice: pRes.outcome.dice,
+          bonus: pRes.bonus,
+          dc: cont.dc,
+          total: pRes.total,
+          check: pRes.outcome,
+          rollRequestId: req.id,
+          resolutionSource: source,
+          ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+          message: `${summaryPt}${fallbackSuffix}`,
+        });
+      }
+      const natRoll = pRes.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: pRes.bonus,
+        total: pRes.total,
+        dc: cont.dc,
+        passed: pRes.passed,
+        summaryPt,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "monster-on-hit-save": {
+      const attacker = state.combatants.find((c) => c.id === cont.casterId);
+      const target = state.combatants.find((c) => c.id === cont.targetId);
+      if (!target) throw new Error("Alvo da resistência não encontrado");
+      const res = resolveSavingThrow(
+        rng,
+        target,
+        cont.saveType,
+        cont.dc,
+        {
+          source: "ability",
+          descriptor: cont.descriptor,
+          sourceLabel: `${attacker?.name ?? "Inimigo"} · ${cont.abilityName}`,
+          immuneCreatureTypes: cont.immuneCreatureTypes,
+          immuneRaces: cont.immuneRaces,
+          ...(attacker ? { magicCircleEvilBonus: magicCircleEvilBonus(state, target, attacker) } : {}),
+        },
+        { actorId: cont.casterId, naturalAuto: true, rulesVersion: cont.rulesVersion, dynamic: true },
+      );
+      const label = SAVE_LABEL[cont.saveType];
+      const natNote =
+        res.natural === 20 ? " (20 natural)" : res.natural === 1 ? " (1 natural)" : "";
+      const summaryPt = res.passed
+        ? `${target.name} resiste a ${cont.abilityName} (${label} ${res.total} contra CD ${cont.dc})${natNote}.`
+        : `${target.name} falha contra ${cont.abilityName} (${label} ${res.total} contra CD ${cont.dc})${natNote}.`;
+      hooks.log(state, {
+        type: "save",
+        actorId: cont.casterId,
+        targetId: target.id,
+        sourceAbilityId: cont.abilityId,
+        saveType: cont.saveType,
+        dice: res.outcome.dice,
+        bonus: res.bonus,
+        dc: cont.dc,
+        total: res.total,
+        modifiers: res.modifiers,
+        natural: res.natural,
+        check: res.outcome,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${summaryPt}${fallbackSuffix}`,
+      });
+      if (!res.passed && !res.immune) {
+        if (cont.onFailCondition) {
+          const durationRounds = cont.onFailDurationDice
+            ? Math.max(1, rollDice(rng, cont.onFailDurationDice).total)
+            : null;
+          applyActiveEffect(target, {
+            id: `eff-${cont.abilityId}-${state.round}-${state.log.length}`,
+            effectSpecId: cont.abilityId,
+            rulesVersion: cont.rulesVersion,
+            sourceActorId: cont.casterId,
+            appliedRound: state.round,
+            durationRounds,
+            remainingRounds: durationRounds,
+            conditions: [cont.onFailCondition],
+            dc: cont.dc,
+            label: cont.abilityName,
+          });
+          const condName = cont.onFailCondition === "paralyzed" ? "paralisado" : cont.onFailCondition;
+          const durText =
+            durationRounds !== null
+              ? ` por ${durationRounds} rodada${durationRounds > 1 ? "s" : ""}`
+              : "";
+          hooks.log(state, {
+            type: "condition",
+            actorId: cont.casterId,
+            targetId: target.id,
+            sourceAbilityId: cont.abilityId,
+            tag: cont.onFailCondition,
+            message: `${target.name} fica ${condName}${durText} (${cont.abilityName}).`,
+          });
+        }
+        if (cont.onFailDamage && target.hp > -10 && !hasCondition(target, "dead")) {
+          const parsed = parseDice(cont.onFailDamage);
+          const rolled = rollDice(rng, cont.onFailDamage);
+          const dice = diceFromRolls(parsed.sides, rolled.rolls);
+          const amt = Math.max(1, rolled.total);
+          const dealt = hooks.hurt(state, target, amt, { ignoreDr: true });
+          hooks.log(state, {
+            type: "damage",
+            actorId: cont.casterId,
+            targetId: target.id,
+            sourceAbilityId: cont.abilityId,
+            dice,
+            bonus: amt - sumDice(dice),
+            total: amt,
+            dealt,
+            message: damageText({
+              name: target.name,
+              amount: amt,
+              source: cont.abilityName.toLowerCase(),
+              hp: hooks.listedHp(target),
+            }),
+          });
+        }
+      }
+      const natRoll = res.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: res.bonus,
+        total: res.total,
+        dc: cont.dc,
+        passed: res.passed,
+        summaryPt,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "monster-poison-save": {
+      const attacker = state.combatants.find((c) => c.id === cont.casterId);
+      const target = state.combatants.find((c) => c.id === cont.targetId);
+      if (!target) throw new Error("Alvo do veneno não encontrado");
+      const res = resolveSavingThrow(
+        rng,
+        target,
+        "fort",
+        cont.dc,
+        {
+          source: "poison",
+          descriptor: "poison",
+          sourceLabel: `${attacker?.name ?? "Inimigo"} · ${cont.abilityName}`,
+          immuneCreatureTypes: ["undead", "construct"],
+          ...(attacker ? { magicCircleEvilBonus: magicCircleEvilBonus(state, target, attacker) } : {}),
+        },
+        { actorId: cont.casterId, naturalAuto: true, rulesVersion: cont.rulesVersion, dynamic: true },
+      );
+      const summaryPt = res.passed
+        ? `${target.name} resiste ao ${cont.abilityName} (Fortitude ${res.total} contra CD ${cont.dc}).`
+        : `${target.name} falha contra ${cont.abilityName} (Fortitude ${res.total} contra CD ${cont.dc}).`;
+      hooks.log(state, {
+        type: "save",
+        actorId: cont.casterId,
+        targetId: target.id,
+        sourceAbilityId: cont.abilityId,
+        saveType: "fort",
+        dice: res.outcome.dice,
+        bonus: res.bonus,
+        dc: cont.dc,
+        total: res.total,
+        modifiers: res.modifiers,
+        natural: res.natural,
+        check: res.outcome,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${summaryPt}${fallbackSuffix}`,
+      });
+      if (!res.passed && !res.immune) {
+        const rolled = rollDice(rng, cont.abilityDamageDice);
+        const amt = Math.max(1, rolled.total);
+        const outcome = applyAbilityDamage(target, cont.ability, amt);
+        applyActiveEffect(target, {
+          id: `poison-${cont.abilityId}-${state.round}-${state.log.length}`,
+          effectSpecId: `poison:${cont.abilityId}`,
+          rulesVersion: cont.rulesVersion,
+          sourceActorId: cont.casterId,
+          appliedRound: state.round,
+          durationRounds: 10,
+          remainingRounds: 10,
+          conditions: [],
+          dc: cont.dc,
+          label: cont.abilityName,
+        });
+        hooks.log(state, {
+          type: "condition",
+          actorId: cont.casterId,
+          targetId: target.id,
+          sourceAbilityId: cont.abilityId,
+          tag: "poison",
+          total: amt,
+          message: `${target.name} sofre ${amt} de dano de ${cont.ability.toUpperCase()} por ${cont.abilityName} (restante: ${outcome.remainingScore})${outcome.died ? " e sucumbe ao veneno" : outcome.paralyzed ? " e fica paralisado" : ""}.`,
+        });
+      }
+      const natRoll = res.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: res.bonus,
+        total: res.total,
+        dc: cont.dc,
+        passed: res.passed,
+        summaryPt,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "slippery-mind-save": {
+      const actor = state.combatants.find((c) => c.id === cont.actorId);
+      if (!actor) throw new Error("Alvo de Mente Escorregadia não encontrado");
+      const eff = (actor.activeEffects ?? []).find((e) => e.id === cont.effectId);
+      if (eff) eff.slipperyMindUsed = true;
+      const res = resolveSavingThrow(
+        rng,
+        actor,
+        "will",
+        cont.dc,
+        {
+          source: "spell",
+          school: "enchantment",
+          sourceLabel: `${cont.effectLabel} (Mente Escorregadia)`,
+        },
+        { actorId: cont.sourceActorId, naturalAuto: true, dynamic: true, rulesVersion: cont.rulesVersion },
+      );
+      const summaryPt = res.passed
+        ? `${actor.name} ativa Mente Escorregadia e se liberta de ${cont.effectLabel} (Vontade ${res.total} contra CD ${cont.dc}).`
+        : `${actor.name} falha na tentativa extra de Mente Escorregadia contra ${cont.effectLabel} (Vontade ${res.total} contra CD ${cont.dc}).`;
+      hooks.log(state, {
+        type: "save",
+        actorId: cont.sourceActorId,
+        targetId: actor.id,
+        saveType: "will",
+        dice: res.outcome.dice,
+        bonus: res.bonus,
+        dc: cont.dc,
+        total: res.total,
+        modifiers: res.modifiers,
+        natural: res.natural,
+        check: res.outcome,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${summaryPt}${fallbackSuffix}`,
+      });
+      if (res.passed && eff && actor.activeEffects) {
+        actor.activeEffects = actor.activeEffects.filter((e) => e.id !== eff.id);
+        const stillHeld = new Set<string>();
+        for (const e of actor.activeEffects) {
+          for (const c of e.conditions) stillHeld.add(c);
+        }
+        for (const c of eff.conditions) {
+          if (!stillHeld.has(c)) removeCondition(actor, c);
+        }
+        hooks.log(state, {
+          type: "condition-end",
+          actorId: actor.id,
+          targetId: actor.id,
+          message: `${actor.name} encerra ${cont.effectLabel} via Mente Escorregadia.`,
+        });
+        syncLegacyCombatantBuffFields(actor);
+        syncVitalConditions(actor);
+      }
+      const natRoll = res.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: res.bonus,
+        total: res.total,
+        dc: cont.dc,
+        passed: res.passed,
+        summaryPt,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "flight-stall-save": {
+      const actor = state.combatants.find((c) => c.id === cont.actorId);
+      if (!actor) throw new Error("Voador não encontrado");
+      const res = resolveSavingThrow(
+        rng,
+        actor,
+        "ref",
+        cont.dc,
+        { source: "ability", sourceLabel: "Recuperação de estol aéreo" },
+        { actorId: actor.id, naturalAuto: true, dynamic: true, rulesVersion: cont.rulesVersion },
+      );
+      const summaryPt = res.passed
+        ? `${actor.name} recupera o controle do voo (Reflexos ${res.total} vs CD ${cont.dc}).`
+        : `${actor.name} não consegue recuperar o estol aéreo (Reflexos ${res.total} vs CD ${cont.dc})!`;
+      hooks.log(state, {
+        type: "save",
+        actorId: actor.id,
+        targetId: actor.id,
+        saveType: "ref",
+        dice: res.outcome.dice,
+        bonus: res.bonus,
+        dc: cont.dc,
+        total: res.total,
+        modifiers: res.modifiers,
+        natural: res.natural,
+        check: res.outcome,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${summaryPt}${fallbackSuffix}`,
+      });
+      if (actor.flight) {
+        actor.flight.stalledPendingRecovery = false;
+        if (res.passed) {
+          actor.flight.mode = "flying";
+        } else {
+          hooks.resolveFlightStallFailure(state, actor, rng);
+        }
+      }
+      const natRoll = res.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: res.bonus,
+        total: res.total,
+        dc: cont.dc,
+        passed: res.passed,
+        summaryPt,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "fall-impact-save": {
+      const victim = state.combatants.find((c) => c.id === cont.victimId);
+      if (!victim) throw new Error("Vítima de impacto de queda não encontrada");
+      const res = resolveSavingThrow(
+        rng,
+        victim,
+        "ref",
+        cont.dc,
+        { source: "ability", sourceLabel: "Desviar de queda (impacto)" },
+        { actorId: cont.fallingActorId, naturalAuto: true, dynamic: true, rulesVersion: cont.rulesVersion },
+      );
+      const summaryPt = res.passed
+        ? `${victim.name} desvia da criatura em queda (Reflexos ${res.total} vs CD ${cont.dc}).`
+        : `${victim.name} é atingido pelo impacto da queda (Reflexos ${res.total} vs CD ${cont.dc})!`;
+      hooks.log(state, {
+        type: "save",
+        actorId: cont.fallingActorId,
+        targetId: victim.id,
+        saveType: "ref",
+        dice: res.outcome.dice,
+        bonus: res.bonus,
+        dc: cont.dc,
+        total: res.total,
+        modifiers: res.modifiers,
+        natural: res.natural,
+        check: res.outcome,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${summaryPt}${fallbackSuffix}`,
+      });
+      if (!res.passed) {
+        const rolled = rollDice(rng, `${cont.impactDiceCount}d6`);
+        const dealt = hooks.hurt(state, victim, rolled.total, "bludgeoning");
+        hooks.log(state, {
+          type: "fall-impact",
+          actorId: cont.fallingActorId,
+          targetId: victim.id,
+          dice: diceFromRolls(6, rolled.rolls),
+          total: rolled.total,
+          dealt,
+          message: `${victim.name} sofre ${dealt} de dano pelo impacto da queda (${hooks.listedHp(victim)}).`,
+        });
+      }
+      const natRoll = res.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: res.bonus,
+        total: res.total,
+        dc: cont.dc,
+        passed: res.passed,
+        summaryPt,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "hellfire-shield-save": {
+      const attacker = state.combatants.find((c) => c.id === cont.attackerId);
+      if (!attacker) throw new Error("Alvo do Escudo Infernal não encontrado");
+      const res = resolveSavingThrow(
+        rng,
+        attacker,
+        "ref",
+        cont.dc,
+        {
+          source: "ability",
+          sourceLabel: "Escudo Infernal",
+          halfOnSave: true,
+          evasionEligible: true,
+        },
+        { actorId: cont.defenderId, naturalAuto: true, dynamic: true, rulesVersion: cont.rulesVersion },
+      );
+      const ev = applyReflexDamageWithEvasion(cont.baseDamage, res.passed, attacker, true);
+      const dealt = ev.damage > 0 ? hooks.hurt(state, attacker, ev.damage, "hellfire") : 0;
+      const summaryPt = res.passed
+        ? `${attacker.name} resiste parcialmente ao Escudo Infernal (Reflexos ${res.total} vs CD ${cont.dc}): ${dealt} de dano.`
+        : `${attacker.name} falha contra Escudo Infernal (Reflexos ${res.total} vs CD ${cont.dc}): ${dealt} de dano!`;
+      hooks.log(state, {
+        type: "save",
+        actorId: cont.defenderId,
+        targetId: attacker.id,
+        saveType: "ref",
+        dice: res.outcome.dice,
+        bonus: res.bonus,
+        dc: cont.dc,
+        total: res.total,
+        modifiers: res.modifiers,
+        natural: res.natural,
+        check: res.outcome,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${summaryPt}${fallbackSuffix}`,
+      });
+      const natRoll = res.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: res.bonus,
+        total: res.total,
+        dc: cont.dc,
+        passed: res.passed,
+        summaryPt,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "opposed-trip-defend": {
+      const attacker = state.combatants.find((c) => c.id === cont.attackerId);
+      const target = state.combatants.find((c) => c.id === cont.targetId);
+      if (!attacker || !target) throw new Error("Combatentes de Derrubar não encontrados");
+      const check = resolveOpposedCheck(rng, "trip", cont.attackerBonus, cont.targetBonus);
+      const summary = formatOpposedCheck({
+        actorName: attacker.name,
+        targetName: target.name,
+        actorRoll: check.actorRoll,
+        actorBonus: check.actorBonus,
+        actorTotal: check.actorTotal,
+        targetRoll: check.targetRoll!,
+        targetBonus: check.targetBonus!,
+        targetTotal: check.targetTotal!,
+        rerolls: check.rerolls,
+      });
+      const targetDefended = check.winner !== "actor";
+      const msg = targetDefended
+        ? `${target.name} resiste à tentativa de derrubar (${check.targetTotal} × ${check.actorTotal}). ${summary}.`
+        : `${target.name} foi derrubado (${check.actorTotal} × ${check.targetTotal}). ${summary}.`;
+      if (!targetDefended) {
+        addCondition(target, "prone");
+      }
+      hooks.log(state, {
+        type: targetDefended ? "trip-fail" : "trip",
+        actorId: attacker.id,
+        targetId: target.id,
+        dice: [{ sides: 20, value: check.targetRoll! }],
+        bonus: check.targetBonus!,
+        total: check.targetTotal!,
+        opposed: check,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${msg}${fallbackSuffix}`,
+      });
+      result = {
+        naturalRolls: [check.targetRoll!],
+        natural: check.targetRoll!,
+        bonus: check.targetBonus!,
+        total: check.targetTotal!,
+        passed: targetDefended,
+        opponentRoll: check.actorRoll,
+        opponentBonus: check.actorBonus,
+        opponentTotal: check.actorTotal,
+        rerolls: check.rerolls,
+        summaryPt: msg,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "opposed-improved-grab-defend": {
+      const attacker = state.combatants.find((c) => c.id === cont.attackerId);
+      const target = state.combatants.find((c) => c.id === cont.targetId);
+      if (!attacker || !target) throw new Error("Combatentes de Agarrar não encontrados");
+      const check = resolveOpposedCheck(rng, "grapple", cont.attackerBonus, cont.targetBonus);
+      const summary = formatOpposedCheck({
+        actorName: attacker.name,
+        targetName: target.name,
+        actorRoll: check.actorRoll,
+        actorBonus: check.actorBonus,
+        actorTotal: check.actorTotal,
+        targetRoll: check.targetRoll!,
+        targetBonus: check.targetBonus!,
+        targetTotal: check.targetTotal!,
+        rerolls: check.rerolls,
+      });
+      const targetDefended = check.winner !== "actor";
+      let msg: string;
+      if (!targetDefended) {
+        const hold: Hold = {
+          id: hooks.nextHoldId(state),
+          grapplerId: attacker.id,
+          targetId: target.id,
+          mode: cont.mode,
+          sourceAbilityId: cont.grabSpecId,
+          memberId: cont.slotKey,
+          initiatingAttackId: cont.attackId,
+          anchor: { ...attacker.position },
+          escapeSquare: { ...target.position },
+          roundStarted: state.round,
+        };
+        state.holds = [...(state.holds ?? []), hold];
+        target.position = { ...attacker.position };
+        syncGrappledConditions(state);
+        const modeNote = cont.mode === "member" ? " (mantido com o membro, −20)" : "";
+        msg = `${cont.attackName} prendeu ${target.name} (${check.actorTotal} × ${check.targetTotal})${modeNote}. ${summary}.`;
+        hooks.log(state, {
+          type: "grapple-hold",
+          actorId: attacker.id,
+          targetId: target.id,
+          holdId: hold.id,
+          sourceAbilityId: cont.grabSpecId,
+          dice: [{ sides: 20, value: check.targetRoll! }],
+          bonus: check.targetBonus!,
+          total: check.targetTotal!,
+          opposed: check,
+          rollRequestId: req.id,
+          resolutionSource: source,
+          ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+          message: `${msg}${fallbackSuffix}`,
+        });
+        const constrict = findConstrictAbility(attacker);
+        if (constrict) {
+          hooks.applyConstrictDamage(state, attacker, target, constrict, rng);
+        }
+      } else {
+        msg = `${target.name} escapa do Agarrar Melhorado de ${attacker.name} (${check.targetTotal} × ${check.actorTotal}). ${summary}.`;
+        hooks.log(state, {
+          type: "grapple-fail",
+          actorId: attacker.id,
+          targetId: target.id,
+          sourceAbilityId: cont.grabSpecId,
+          dice: [{ sides: 20, value: check.targetRoll! }],
+          bonus: check.targetBonus!,
+          total: check.targetTotal!,
+          opposed: check,
+          rollRequestId: req.id,
+          resolutionSource: source,
+          ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+          message: `${msg}${fallbackSuffix}`,
+        });
+      }
+      result = {
+        naturalRolls: [check.targetRoll!],
+        natural: check.targetRoll!,
+        bonus: check.targetBonus!,
+        total: check.targetTotal!,
+        passed: targetDefended,
+        opponentRoll: check.actorRoll,
+        opponentBonus: check.actorBonus,
+        opponentTotal: check.actorTotal,
+        rerolls: check.rerolls,
+        summaryPt: msg,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "combat-action-check": {
+      const actor = state.combatants.find((c) => c.id === cont.action.actorId);
+      if (!actor) throw new Error("Ator do teste não encontrado");
+      const logStart = state.log.length;
+      const out = hooks.executeDeferredCombatActionCheck(state, actor, cont, rng);
+      // Anota os novos eventos emitidos pela ação com rastreio do pedido e fallback explícito
+      for (let i = logStart; i < state.log.length; i += 1) {
+        const ev = state.log[i]!;
+        ev.rollRequestId = req.id;
+        ev.resolutionSource = source;
+        if (fallbackNoticePt) {
+          ev.fallbackNoticePt = fallbackNoticePt;
+          if (!ev.message.includes(fallbackNoticePt)) {
+            ev.message = `${ev.message}${fallbackSuffix}`;
+          }
+        }
+      }
+      const nat = out.dice[0]?.value ?? 0;
+      result = {
+        naturalRolls: out.dice.map((d) => d.value),
+        natural: nat,
+        bonus: out.bonus,
+        total: out.total,
+        ...(out.dc !== undefined ? { dc: out.dc } : {}),
+        ...(out.passed !== undefined ? { passed: out.passed } : {}),
+        ...(out.opposed?.targetRoll !== undefined ? { opponentRoll: out.opposed.targetRoll } : {}),
+        ...(out.opposed?.targetBonus !== undefined ? { opponentBonus: out.opposed.targetBonus } : {}),
+        ...(out.opposed?.targetTotal !== undefined ? { opponentTotal: out.opposed.targetTotal } : {}),
+        ...(out.opposed?.rerolls ? { rerolls: out.opposed.rerolls } : {}),
+        summaryPt: out.summaryPt,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "spell-resistance-check": {
+      const caster = state.combatants.find((c) => c.id === cont.casterId);
+      const target = state.combatants.find((c) => c.id === cont.targetId);
+      if (!caster || !target) throw new Error("Combatentes de Resistência à Magia não encontrados");
+      const roll = rollD20(rng);
+      const bonus = Math.max(1, caster.casterLevel) + penetrationBonus(caster);
+      const total = roll + bonus;
+      const ok = total >= cont.sr;
+      const summaryPt = ok
+        ? `${caster.name} vence a Resistência à Magia de ${target.name} (${total} contra ${cont.sr}).`
+        : `${target.name} resiste à magia (${total} contra Resistência ${cont.sr}).`;
+      hooks.log(state, {
+        type: "spell-resistance",
+        actorId: caster.id,
+        targetId: target.id,
+        dice: [{ sides: 20, value: roll }],
+        bonus,
+        dc: cont.sr,
+        total,
+        modifiers: req.modifiers,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${summaryPt}${fallbackSuffix}`,
+      });
+      if (ok) {
+        hooks.executeSpellAfterSrSuccess(state, caster, cont.action, rng);
+      }
+      result = {
+        naturalRolls: [roll],
+        natural: roll,
+        bonus,
+        total,
+        dc: cont.sr,
+        passed: ok,
+        summaryPt,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    default: {
+      throw new Error(`Continuação de rolagem não suportada no motor de combate: ${cont.kind}`);
+    }
+  }
+
+  const archived: PendingRollRequest = {
+    ...req,
+    status: source === "timeout" ? "expired" : "resolved",
+    resolutionSource: source,
+    resolvedAtMs: nowMs,
+    ...(resolvedByUserId ? { resolvedByUserId } : {}),
+    result,
+    version: req.version + 1,
+  };
+  archiveResolvedRoll(ir, archived);
+}
+
+/**
+ * Resolve `resolve-roll` ou `resolve-rolls-batch` de forma idempotente (exatamente uma vez).
+ * Clique manual, timeout de 10s e delegação passam por este MESMO caminho canônico.
+ */
+export function resolveInteractiveRollAction(
+  state: CombatState,
+  action: CombatAction,
+  rng: Rng,
+  options: {
+    resolutionSource?: RollResolutionSource;
+    resolvedByUserId?: string;
+    nowMs?: number;
+  },
+  hooks: InteractiveCombatHooks,
+): void {
+  const ir = state.interactiveRolls;
+  if (!ir?.enabled) {
+    throw new Error("Rolagens interativas não estão ativas neste combate.");
+  }
+
+  const nowMs = options.nowMs ?? Date.now();
+  const source: RollResolutionSource = options.resolutionSource ?? "manual";
+  reconcilePendingRollsOnState(state, nowMs);
+
+  const ids: string[] =
+    action.type === "resolve-rolls-batch"
+      ? Array.from(new Set(action.rollRequestIds ?? []))
+      : action.rollRequestId
+        ? [action.rollRequestId]
+        : [];
+
+  if (ids.length === 0) {
+    throw new Error("Identificador do pedido de rolagem não informado.");
+  }
+
+  const actorOwnerId = state.combatants.find((c) => c.id === action.actorId)?.ownerId;
+
+  let resolvedAny = false;
+  for (const rollId of ids) {
+    const found = findRollRequest(ir, rollId);
+    if (!found) {
+      throw new Error(`Pedido de rolagem não encontrado: ${rollId}`);
+    }
+    if (!found.isPending) {
+      // Idempotência estrita: clique duplicado ou corrida clique vs timeout não re-rola nem duplica efeito!
+      continue;
+    }
+    const req = found.request;
+    if (
+      action.expectedRollVersion !== undefined &&
+      req.version !== action.expectedRollVersion
+    ) {
+      throw new Error("Pedido de rolagem desatualizado.");
+    }
+    if (action.type === "resolve-roll" && req.actorId !== action.actorId) {
+      throw new Error("O pedido de rolagem pertence a outro combatente.");
+    }
+    if (
+      action.type === "resolve-rolls-batch" &&
+      actorOwnerId &&
+      req.authorizedOwnerUserId &&
+      req.authorizedOwnerUserId !== actorOwnerId
+    ) {
+      throw new Error("Lote de rolagens contém personagem de outro jogador.");
+    }
+
+    resolveSinglePendingRoll(state, req, rng, source, options.resolvedByUserId, nowMs, hooks);
+    resolvedAny = true;
+  }
+
+  if (!resolvedAny) {
+    return;
+  }
+
+  // Finaliza fase de iniciativa assim que todas as iniciativas estiverem resolvidas
+  if (
+    ir.phase === "initiative" &&
+    !ir.pending.some((item) => item.status === "pending" && item.kind === "initiative")
+  ) {
+    finalizeInitiativePhase(state, rng, hooks);
+  }
+
+  hooks.reconcileAfterStateChange(state, rng);
+  hooks.checkEnd(state);
+
+  if (
+    state.status === "active" &&
+    !hasBlockingPendingRolls(state) &&
+    !state.pendingAoo &&
+    !state.pendingHellfireShield
+  ) {
+    const resume = ir.resumeAfterPending;
+    ir.resumeAfterPending = undefined;
+    if (resume?.kind === "skip-inactive") {
+      hooks.skipInactive(state, rng);
+    } else if (resume?.kind === "advance-turn") {
+      hooks.advanceTurn(state, rng, Boolean(resume.endTurnAfter));
+    } else if (state.initiative.length > 0 && !canAct(hooks.currentActor(state))) {
+      hooks.advanceTurn(state, rng, false);
+    }
+  }
+}
+
+export function listExpiredRollActions(
+  state: CombatState,
+  nowMs: number,
+): CombatAction[] {
+  const ir = state.interactiveRolls;
+  if (!ir?.enabled) return [];
+  const expiredIds = findExpiredPendingRollIds(ir, nowMs);
+  const actions: CombatAction[] = [];
+  for (const id of expiredIds) {
+    const req = ir.pending.find((item) => item.id === id);
+    if (!req) continue;
+    actions.push({
+      type: "resolve-roll",
+      actorId: req.actorId,
+      rollRequestId: req.id,
+    });
+  }
+  return actions;
+}

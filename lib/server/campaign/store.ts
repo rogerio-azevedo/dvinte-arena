@@ -23,6 +23,7 @@ import {
 import {
   CampaignError,
   cloneHeroForCoop,
+  expireCoopPendingRolls,
   initialSave,
   newHero,
   projectCoopStateForPlayer,
@@ -36,6 +37,7 @@ import {
   type GameCommand,
   type HeroOwner,
 } from "./rules";
+import { findExpiredPendingRollIds } from "@/lib/rules/interactive-rolls";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Command =
@@ -320,6 +322,7 @@ export async function readCampaign(actorId: string, id: string) {
         campVision: projected.campVision,
         campCue: projected.campCue,
         party: save.party,
+        serverNowMs: Date.now(),
       };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
@@ -328,6 +331,42 @@ export async function readCampaign(actorId: string, id: string) {
 
 function receipt(sessionId: string | null, revision: number) {
   return { sessionId, revision };
+}
+
+export async function expireCoopCampaignRollsIfDue(
+  actorId: string,
+  id: string,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(campaign)
+      .where(eq(campaign.id, id))
+      .for("update");
+    if (!row) return false;
+    const [member] = await tx
+      .select()
+      .from(campaignMember)
+      .where(and(memberKey(id, actorId), isNotNull(campaignMember.acceptedAt)));
+    if (!member) return false;
+    const members = await accepted(tx, id);
+    const before = restore(row.snapshot, row.revision, members);
+    const now = new Date();
+    const expiredIds = findExpiredPendingRollIds(
+      before.activeCombat?.interactiveRolls,
+      now.getTime(),
+    );
+    if (expiredIds.length === 0) return false;
+    const exp = expireCoopPendingRolls(before, now.getTime(), now.toISOString());
+    if (!exp.changed) return false;
+    const revision = row.revision + 1;
+    const state = snapshot({ ...exp.save, updatedAt: now.toISOString(), revision });
+    await tx
+      .update(campaign)
+      .set({ snapshot: state, revision, updatedAt: now })
+      .where(eq(campaign.id, id));
+    return true;
+  });
 }
 
 export async function executeCampaign(
@@ -607,7 +646,25 @@ export async function executeCampaign(
             "conflict",
           );
         try {
-          next = transition(hydratedBefore, actorId, host, cmd, now.toISOString());
+          const baseForCmd = expireCoopPendingRolls(
+            hydratedBefore,
+            now.getTime(),
+            now.toISOString(),
+          ).save;
+          next = transition(
+            baseForCmd,
+            actorId,
+            host,
+            cmd,
+            now.toISOString(),
+            {
+              interactiveRolls: {
+                enabled: true,
+                defaultTimeoutMs: 10_000,
+                nowMs: now.getTime(),
+              },
+            },
+          );
         } catch (error) {
           if (
             error instanceof CampaignError ||

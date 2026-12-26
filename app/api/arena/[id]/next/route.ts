@@ -62,6 +62,11 @@ export async function POST(
     stage: found.stage,
     seed: found.seed,
     difficulty: found.combat.aiDifficulty,
+    interactiveRolls: {
+      enabled: true,
+      defaultTimeoutMs: 10_000,
+      nowMs: Date.now(),
+    },
   });
   found.combat = started.combat;
   found.title = started.title;

@@ -1,0 +1,497 @@
+import type {
+  Ability,
+  CharacterPortrait,
+  CombatAction,
+  CombatRuleVersion,
+  Condition,
+  DamageType,
+  DieRoll,
+  HoldMode,
+  RollModifier,
+  SaveType,
+} from "@/lib/rules/types";
+
+export const INTERACTIVE_ROLL_SCHEMA_VERSION = 1 as const;
+export const DEFAULT_INTERACTIVE_ROLL_TIMEOUT_MS = 10_000;
+export const MAX_RECENT_RESOLVED_ROLLS = 48;
+
+export type InteractiveRollKind =
+  | "initiative"
+  | "dying-stabilize"
+  | "save"
+  | "opposed"
+  | "skill"
+  | "concentration"
+  | "spell-resistance";
+
+export type PendingRollStatus = "pending" | "resolved" | "expired" | "cancelled";
+
+export type RollResolutionSource = "manual" | "timeout" | "delegated" | "auto-ai";
+
+export type RollVisibility = "public" | "owner-and-gm" | "gm-only";
+
+export type DcVisibility = "public" | "gm-only" | "hidden";
+
+export type InteractiveRollTimerMode = "timed-10s" | "narrative-no-deadline";
+
+export interface InteractiveRollConfig {
+  enabled: boolean;
+  defaultTimeoutMs?: number;
+  timerMode?: InteractiveRollTimerMode;
+  nowMs?: number;
+  /** Momento em que o banner fica legitimamente disponível (ex.: após countdown de lobby). */
+  availableAtMs?: number;
+  encounterId?: string;
+  sessionId?: string;
+  /** Em Mesa GM, controle por unidade ("gm" | "ai"); unidades sem dono humano seguem esta política. */
+  gmUnitControl?: Record<string, "gm" | "ai">;
+  /** Combatentes de jogadores ausentes já delegados para resolução automática pela IA. */
+  autoDelegatedActorIds?: string[];
+  /** Combatentes de jogadores ausentes sob controle manual temporário do Mestre. */
+  gmDelegatedActorIds?: string[];
+  /** Se verdadeiro (ex.: Mesa GM), permite ocultar CD de saves/perícias aos jogadores conforme configuração. */
+  hideSaveDcFromPlayers?: boolean;
+}
+
+export interface CanonicalRollResult {
+  naturalRolls: number[];
+  natural: number;
+  bonus: number;
+  total: number;
+  dc?: number;
+  natural20?: boolean;
+  natural1?: boolean;
+  passed?: boolean;
+  summaryPt: string;
+  opponentRoll?: number;
+  opponentBonus?: number;
+  opponentTotal?: number;
+  rerolls?: number;
+  tieBreakerRoll?: number;
+  fallbackLabelPt?: string;
+}
+
+export interface InitiativeRollEntry {
+  combatantId: string;
+  name: string;
+  team: "party" | "monsters";
+  ownerId?: string;
+  isCompanion?: boolean;
+  bonus: number;
+  dexScore: number;
+  status: "pending" | "rolled";
+  rollRequestId?: string;
+  natural?: number;
+  total?: number;
+  tieBreakerRoll?: number;
+  resolutionSource?: RollResolutionSource;
+  resolvedAtMs?: number;
+}
+
+export type RollContinuation =
+  | {
+      kind: "initiative-entry";
+      combatantId: string;
+      initiativeBonus: number;
+      dexScore: number;
+    }
+  | {
+      kind: "dying-stabilize";
+      actorId: string;
+      round: number;
+      turnIndex: number;
+      usesChecksV3: boolean;
+    }
+  | {
+      kind: "spell-area-save";
+      casterId: string;
+      targetId: string;
+      spellId: string;
+      spellName: string;
+      spellLevel: number;
+      school?: string;
+      saveType: SaveType;
+      dc: number;
+      onSave: "half" | "negates" | "partial";
+      evasionEligible: boolean;
+      damageType: DamageType;
+      rolledDice: DieRoll[];
+      primaryDamage: number;
+      secondaryDamage: number;
+      secondaryDamageType?: DamageType;
+      sourceLabelPt: string;
+      cl: number;
+      rulesVersion: CombatRuleVersion;
+      secondarySaveCondition?: {
+        save: SaveType;
+        condition: Condition;
+        rounds: number;
+      };
+    }
+  | {
+      kind: "spell-area-secondary-save";
+      casterId: string;
+      targetId: string;
+      spellId: string;
+      spellName: string;
+      spellLevel: number;
+      school?: string;
+      saveType: SaveType;
+      dc: number;
+      condition: Condition;
+      rounds: number;
+      cl: number;
+      rulesVersion: CombatRuleVersion;
+    }
+  | {
+      kind: "spell-damage-save";
+      casterId: string;
+      targetId: string;
+      spellId: string;
+      spellName: string;
+      spellLevel: number;
+      school?: string;
+      saveType: SaveType;
+      dc: number;
+      onSave: "half" | "negates";
+      evasionEligible: boolean;
+      damageType: DamageType;
+      rolledDice: DieRoll[];
+      baseDamage: number;
+      sourceLabelPt: string;
+      cl: number;
+      applyCondition?: Condition;
+      conditionRounds?: number;
+      rulesVersion: CombatRuleVersion;
+    }
+  | {
+      kind: "spell-control-save";
+      casterId: string;
+      targetId: string;
+      spellId: string;
+      spellName: string;
+      spellLevel: number;
+      school?: string;
+      saveType: SaveType;
+      dc: number;
+      descriptor?: "fear" | "sleep" | "mind-affecting" | "paralysis" | "poison" | "disease";
+      effectId: string;
+      label: string;
+      cl: number;
+      rulesVersion: CombatRuleVersion;
+      sleepControl?: boolean;
+      colorSpray?: boolean;
+      targetHd?: number;
+      onSaveCondition?: Condition;
+      onSaveRounds?: number;
+      onFailCondition?: Condition;
+      onFailRoundsDice?: string;
+      onFailRoundsPerCl?: number;
+      onFailFixedRounds?: number;
+      onFailAttackPenalty?: number;
+      onFailFearSavePenalty?: number;
+      onFailSlowed?: boolean;
+    }
+  | {
+      kind: "monster-breath-save";
+      casterId: string;
+      targetId: string;
+      abilityId: string;
+      abilityName: string;
+      saveType: SaveType;
+      dc: number;
+      onSave: "half" | "negates" | "partial";
+      damageType?: DamageType;
+      baseDice: DieRoll[];
+      baseDamage: number;
+      onFailCondition?: Condition;
+      onFailDurationDice?: string;
+      rulesVersion: CombatRuleVersion;
+    }
+  | {
+      kind: "monster-gaze-save";
+      casterId: string;
+      targetId: string;
+      abilityId: string;
+      abilityName: string;
+      saveType: SaveType;
+      dc: number;
+      condition: Condition;
+      immuneCreatureTypes?: string[];
+      rulesVersion: CombatRuleVersion;
+    }
+  | {
+      kind: "monster-frightful-save";
+      casterId: string;
+      targetId: string;
+      abilityId: string;
+      abilityName: string;
+      dc: number;
+      fearCondition: "shaken" | "frightened" | "panicked";
+      durationDice?: string;
+      durationRounds?: number;
+      rulesVersion: CombatRuleVersion;
+    }
+  | {
+      kind: "monster-trample-save";
+      casterId: string;
+      targetId: string;
+      abilityId: string;
+      abilityName: string;
+      dc: number;
+      rolledDice: DieRoll[];
+      baseDamage: number;
+      rulesVersion: CombatRuleVersion;
+    }
+  | {
+      kind: "monster-engulf-save";
+      casterId: string;
+      targetId: string;
+      abilityId: string;
+      abilityName: string;
+      dc: number;
+      dest: { x: number; y: number };
+      engulfAcidDice?: string;
+      engulfParalysisDc?: number;
+      engulfParalysisDurationDice?: string;
+      rulesVersion: CombatRuleVersion;
+    }
+  | {
+      kind: "monster-engulf-paralysis-save";
+      casterId: string;
+      targetId: string;
+      abilityId: string;
+      abilityName: string;
+      dc: number;
+      durationDice?: string;
+      rulesVersion: CombatRuleVersion;
+    }
+  | {
+      kind: "monster-on-hit-save";
+      casterId: string;
+      targetId: string;
+      abilityId: string;
+      abilityName: string;
+      saveType: SaveType;
+      dc: number;
+      descriptor?: "fear" | "sleep" | "mind-affecting" | "paralysis" | "poison" | "disease";
+      immuneCreatureTypes?: string[];
+      immuneRaces?: string[];
+      onFailCondition?: Condition;
+      onFailDurationDice?: string;
+      onFailDamage?: string;
+      rulesVersion: CombatRuleVersion;
+    }
+  | {
+      kind: "monster-poison-save";
+      casterId: string;
+      targetId: string;
+      abilityId: string;
+      abilityName: string;
+      dc: number;
+      ability: Ability;
+      abilityDamageDice: string;
+      rulesVersion: CombatRuleVersion;
+    }
+  | {
+      kind: "slippery-mind-save";
+      actorId: string;
+      sourceActorId: string;
+      effectId: string;
+      effectLabel: string;
+      dc: number;
+      rulesVersion: CombatRuleVersion;
+    }
+  | {
+      kind: "flight-stall-save";
+      actorId: string;
+      dc: number;
+      rulesVersion: CombatRuleVersion;
+    }
+  | {
+      kind: "fall-impact-save";
+      fallingActorId: string;
+      victimId: string;
+      dc: number;
+      impactDiceCount: number;
+      rulesVersion: CombatRuleVersion;
+    }
+  | {
+      kind: "hellfire-shield-save";
+      defenderId: string;
+      attackerId: string;
+      dc: number;
+      baseDice: DieRoll[];
+      baseDamage: number;
+      rulesVersion: CombatRuleVersion;
+    }
+  | {
+      kind: "opposed-trip-defend";
+      attackerId: string;
+      targetId: string;
+      attackerBonus: number;
+      targetBonus: number;
+      sourceLabel: string;
+    }
+  | {
+      kind: "opposed-improved-grab-defend";
+      attackerId: string;
+      targetId: string;
+      grabSpecId: string;
+      attackId: string;
+      attackName: string;
+      slotKey: string;
+      mode: HoldMode;
+      memberPenalty: number;
+      attackerBonus: number;
+      targetBonus: number;
+    }
+  | {
+      kind: "combat-action-check";
+      checkType:
+        | "grapple-start"
+        | "grapple-escape"
+        | "grapple-damage"
+        | "grapple-pin"
+        | "grapple-hog-tie"
+        | "climb"
+        | "hop-up"
+        | "jump-down"
+        | "long-jump"
+        | "stabilize-heal"
+        | "defensive-cast";
+      action: CombatAction;
+      /** Quando `grapple-start`, o toque já foi resolvido e acertou antes do teste oposto. */
+      touchAlreadyHit?: boolean;
+      /** Metadados opcionais congelados para a continuação. */
+      opponentId?: string;
+      opponentBonus?: number;
+      useRopeChosen?: boolean;
+      targetUsesEa?: boolean;
+      restraintKind?: string;
+      preparedEntryId?: string;
+      spellId?: string;
+      effectiveSpellLevel?: number;
+    }
+  | {
+      kind: "spell-resistance-check";
+      casterId: string;
+      targetId: string;
+      spellId: string;
+      spellName: string;
+      sr: number;
+      action: CombatAction;
+    }
+  | {
+      kind: "exploration-trap-save";
+      targetId: string;
+      actorKey: string;
+      trapId: string;
+      trapName: string;
+      characterId: string;
+      saveType: SaveType;
+      dc: number;
+      halfOnSave: boolean;
+      evasionEligible: boolean;
+      damageDice: string;
+      /** Dano base compartilhado em armadilhas de grupo (rolado uma única vez no primeiro save resolvido). */
+      groupKey: string;
+      seed: number;
+    }
+  | {
+      kind: "gm-ad-hoc-check";
+      checkId: string;
+      mode: "save" | "skill";
+      targetId: string;
+      saveType?: SaveType;
+      skillId?: string;
+      skillName?: string;
+      dc?: number;
+      sourceLabel: string;
+      failDamage?: number;
+      secretDc?: boolean;
+    };
+
+export interface PendingRollRequest {
+  id: string;
+  groupId?: string;
+  encounterId?: string;
+  sessionId?: string;
+  version: number;
+  schemaVersion: typeof INTERACTIVE_ROLL_SCHEMA_VERSION;
+  kind: InteractiveRollKind;
+  subkind?: string;
+  actorId: string;
+  actorName: string;
+  actorTokenId?: string;
+  actorPortrait?: CharacterPortrait;
+  isCompanion?: boolean;
+  authorizedOwnerUserId?: string;
+  authorizedController: "player" | "gm" | "ai";
+  dieSides: 20 | 100;
+  dieCount: number;
+  bonus: number;
+  modifiers: RollModifier[];
+  dc?: number;
+  dcVisibility: DcVisibility;
+  saveType?: SaveType;
+  chancePercent?: number;
+  sourceActorId?: string;
+  sourceActorName?: string;
+  sourceHiddenFromPlayers?: boolean;
+  sourceRef?: string;
+  title: string;
+  narrative: string;
+  tooltip?: string;
+  createdAtMs: number;
+  availableAtMs: number;
+  deadlineAtMs: number | null;
+  remainingMsWhenPaused?: number | null;
+  timeoutMs: number;
+  visibility: RollVisibility;
+  blocksTurnProgression: boolean;
+  status: PendingRollStatus;
+  resolutionSource?: RollResolutionSource;
+  resolvedAtMs?: number;
+  resolvedByUserId?: string;
+  cancelReason?: string;
+  continuation: RollContinuation;
+  result?: CanonicalRollResult;
+}
+
+export interface InteractiveRollsResumeHint {
+  kind: "start-combat" | "skip-inactive" | "advance-turn" | "check-end";
+  actorId?: string;
+  endTurnAfter?: boolean;
+}
+
+export interface InteractiveRollsState {
+  schemaVersion: typeof INTERACTIVE_ROLL_SCHEMA_VERSION;
+  enabled: true;
+  phase: "initiative" | "combat";
+  timerMode: InteractiveRollTimerMode;
+  timerPaused: boolean;
+  defaultTimeoutMs: number;
+  encounterId?: string;
+  sessionId?: string;
+  hideSaveDcFromPlayers?: boolean;
+  gmUnitControl?: Record<string, "gm" | "ai">;
+  autoDelegatedActorIds?: string[];
+  gmDelegatedActorIds?: string[];
+  nextSeq: number;
+  revision: number;
+  pending: PendingRollRequest[];
+  recentResolved: PendingRollRequest[];
+  initiativeRolls?: Record<string, InitiativeRollEntry>;
+  resumeAfterPending?: InteractiveRollsResumeHint;
+}
+
+/**
+ * Payload estrito permitido para resolução de rolagem vinda de cliente.
+ * NUNCA inclui valor de dado, bônus, CD, fórmula, alvo ou resultado.
+ */
+export interface ClientRollResolveInput {
+  rollRequestId: string;
+  actorId: string;
+  expectedRollVersion?: number;
+}

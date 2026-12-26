@@ -5,7 +5,9 @@ import {
   hasCondition,
   isOutOfFight,
 } from "../conditions";
-import { applyReflexDamageWithEvasion, resolveSavingThrow } from "../checks";
+import { applyReflexDamageWithEvasion, effectiveSaveBreakdown, resolveSavingThrow } from "../checks";
+import { enqueuePendingRoll, shouldPromptInteractiveRollForCombatant } from "../interactive-rolls/core";
+import { saveBannerText } from "../interactive-rolls/combat-runtime";
 import { fallImpactDice, fallImpactProjection, fallImpactReflexDc, isSmallerImpactTarget } from "./fall-impact";
 import { parseDice, rollDice, rollDie, type Rng } from "../dice";
 import { keyOf } from "../grid";
@@ -521,6 +523,38 @@ export function resolveFlightFall(
       for (const victim of impact.targets) {
         if (hasCondition(victim, "dead") || victim.incorporeal) continue;
         const dc = fallImpactReflexDc(impactSize, victim.size);
+        if (state.interactiveRolls?.enabled && shouldPromptInteractiveRollForCombatant(state, victim)) {
+          const bd = effectiveSaveBreakdown(victim, "ref", {
+            source: "ability",
+            sourceLabel: "Impacto de queda (regra opcional DVinte)",
+            evasionEligible: true,
+          });
+          const banner = saveBannerText("ref", "Impacto de queda", "ability");
+          enqueuePendingRoll(state.interactiveRolls, {
+            kind: "save",
+            subkind: "fall-impact",
+            actor: victim,
+            dieSides: 20,
+            bonus: bd.total,
+            modifiers: bd.modifiers,
+            dc,
+            saveType: "ref",
+            sourceActorId: unit.id,
+            sourceActorName: unit.name,
+            title: banner.title,
+            narrative: `${impactName} cai em sua direção! Role Reflexos para desviar.`,
+            tooltip: banner.tooltip,
+            continuation: {
+              kind: "fall-impact-save",
+              fallingActorId: unit.id,
+              victimId: victim.id,
+              dc,
+              impactDiceCount: impactCount,
+              rulesVersion: hooks.effectiveRulesVersion(state),
+            },
+          });
+          continue;
+        }
         const save = resolveSavingThrow(rng, victim, "ref", dc,
           { source: "ability", sourceLabel: "Impacto de queda (regra opcional DVinte)", evasionEligible: true },
           { actorId: victim.id, naturalAuto: hooks.isChecksV3(state), dynamic: hooks.isChecksV3(state), rulesVersion: hooks.effectiveRulesVersion(state) });
@@ -821,6 +855,33 @@ export function tickStartOfTurnFlight(
         allowStallRecovery: true,
       });
       return { consumedTurn: true };
+    }
+    if (state.interactiveRolls?.enabled && shouldPromptInteractiveRollForCombatant(state, actor)) {
+      const bd = effectiveSaveBreakdown(actor, "ref", {
+        source: "ability",
+        sourceLabel: "Recuperar voo (Estol)",
+      });
+      enqueuePendingRoll(state.interactiveRolls, {
+        kind: "save",
+        subkind: "flight-stall",
+        actor,
+        dieSides: 20,
+        bonus: bd.total,
+        modifiers: bd.modifiers,
+        dc: 20,
+        saveType: "ref",
+        title: "Reflexos — Recuperar voo!",
+        narrative: `${actor.name} entrou em estol aéreo! Role Reflexos CD 20 para recuperar o controle.`,
+        tooltip: "SRD 3.5: teste de Reflexos CD 20 para recuperar de estol em voo.",
+        continuation: {
+          kind: "flight-stall-save",
+          actorId: actor.id,
+          dc: 20,
+          rulesVersion: hooks.effectiveRulesVersion(state),
+        },
+      });
+      state.interactiveRolls.resumeAfterPending = { kind: "skip-inactive" };
+      return { consumedTurn: false };
     }
     const res = resolveSavingThrow(
       rng,

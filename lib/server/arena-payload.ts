@@ -1,4 +1,5 @@
 import { redactAnyspellPreparationFromBuild } from "@/lib/rules/anyspell";
+import { projectInteractiveRollsForViewer } from "@/lib/rules/interactive-rolls";
 import type { CombatState, Team } from "@/lib/rules/types";
 import type { ArenaRecord } from "./models";
 
@@ -26,8 +27,21 @@ function projectPvpCombatForViewer(
   );
   if (enemyIds.size === 0) return combat;
 
+  const viewerControlledActorIds = new Set(
+    combatants.filter((c) => c.ownerId === you).map((c) => c.id),
+  );
   return {
     ...combat,
+    ...(combat.interactiveRolls
+      ? {
+          interactiveRolls: projectInteractiveRollsForViewer(combat.interactiveRolls, {
+            viewerRole: "player",
+            viewerUserId: you,
+            pvpEnemyCombatantIds: enemyIds,
+            viewerControlledActorIds,
+          }),
+        }
+      : {}),
     combatants: combatants.map((c) => {
       if (c.team === viewerTeam) return c;
       const redacted = {
@@ -106,5 +120,6 @@ export function arenaPayload(
     trades: progressionPolicy === "sandbox" ? [] : record.trades,
     diceStyles: record.diceStyles ?? {},
     you,
+    serverNowMs: Date.now(),
   };
 }
