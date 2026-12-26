@@ -1321,6 +1321,93 @@ export const EXPLORATION_TARGETS: readonly ExplorationTargetSpec[] = [
       },
     ],
   },
+  // -------------------------------------------------------------------------
+  // Capítulo 12 — Coração do Abismo (Fenda Sob Valdória)
+  // -------------------------------------------------------------------------
+  {
+    id: "abyss-twelve-marks",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch12-coracao-do-abismo",
+    stageId: "abyss-arrival",
+    label: "Anel das doze marcas no limiar dos alicerces",
+    intro:
+      "Gravadas em círculo na borda de bronze dos degraus estão doze marcas idênticas — e uma décima terceira separada, emitindo reflexos falsos da contrachave.",
+    kind: "symbol",
+    attemptPolicy: "once-per-hero",
+    visibility: "public",
+    actions: [
+      {
+        id: "search-abyss-slot",
+        label: "Ler o encaixe verdadeiro das doze marcas",
+        description: "Usar Procurar para distinguir os doze entalhes reais do eco da 13ª nota.",
+        category: "exploration",
+        skillId: "search",
+        check: { kind: "dc", base: 14, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "abyss-order-understood",
+          journalTitle: "Círculo das doze marcas confirmado",
+          text: "O encaixe verdadeiro fecha a vigília quando as doze marcas se alinham em silêncio — sem acrescentar nenhuma nota extra. A contrachave já está pronta para selar a fenda assim que o guardião cair.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "O reflexo azul dos degraus embaralha a leitura minuciosa dos sulcos; o manual de Luan continua válido.",
+        },
+      },
+      {
+        id: "spellcraft-abyss-echo",
+        label: "Reconhecer a ressonância da fenda",
+        description: "Usar Identificar Magia treinado para avaliar a natureza da manifestação no fundo.",
+        category: "exploration",
+        skillId: "spellcraft",
+        requiresTrained: true,
+        check: { kind: "dc", base: 14, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "abyss-order-understood",
+          journalTitle: "Manifestação de bronze partido identificada",
+          text: "A fenda projeta ressonância glacial através de construtos de bronze antigo. Na câmara principal, o corpo Enorme 3×3 do guardião é lento e incapaz de subir o estreito Anel de Bronze norte.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "A vibração profunda sob as lajes impede isolar a assinatura completa da fenda.",
+        },
+      },
+    ],
+  },
+  {
+    id: "abyss-fissure-scouting",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch12-coracao-do-abismo",
+    stageId: "abyss-arrival",
+    label: "Arco antigo e terraço do limiar da fenda",
+    intro:
+      "Você distinguiu o zumbido grave do abismo sob as lajes e o farfalhar frio de espectros pairando sobre as fissuras adiante.",
+    kind: "location",
+    attemptPolicy: "once-per-hero",
+    visibility: "revealed",
+    unlockCondition: { kind: "confirmed-signal", id: "abyss-rift-hum" },
+    actions: [
+      {
+        id: "spot-abyss-threshold",
+        label: "Mapear teto do arco sul e terraço dos alicerces",
+        description: "Usar Observar para escolher a melhor posição contra os Espectros da Fenda.",
+        category: "exploration",
+        skillId: "spot",
+        check: { kind: "dc", base: 14, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "abyss-threshold-mapped",
+          journalTitle: "Tática do Limiar dos Alicerces",
+          text: "O Arco Antigo ao sul tem teto baixo de 6 metros (forçando espectros voadores a baixar ao alcance corpo a corpo), enquanto o Terraço norte (1,5 m / Monólito 3 m) dá linha de tiro limpa e acesso ao Anel de Bronze no salão final.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "A névoa gelada que sobe das fendas turva o fundo da galeria.",
+        },
+      },
+    ],
+  },
 ];
 
 export const PERCEPTION_SIGNALS: readonly PerceptionSignalSpec[] = [
@@ -1601,6 +1688,37 @@ export const PERCEPTION_SIGNALS: readonly PerceptionSignalSpec[] = [
     targetId: "bell-balcony-scouting",
     onMissed: {
       text: "O zumbido do bronze encobre os passos; as duas entradas do salão permanecem disponíveis.",
+    },
+  },
+  {
+    id: "abyss-rift-hum",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch12-coracao-do-abismo",
+    stageId: "abyss-arrival",
+    cue: {
+      kind: "mixed",
+      presentationId: "abyss-rift-hum",
+      label: "Uma vibração profunda subiu dos alicerces enquanto vultos azuis cruzaram sob o arco antigo.",
+      accessibleDescription:
+        "Acontecimento na cena: zumbido frio da fenda sob Valdória acompanhado por silhuetas espectrais pairando sobre o limiar.",
+    },
+    confirmation: {
+      prompt: "O que você percebeu ao descer aos alicerces?",
+      options: [
+        { id: "rift-shades", label: "Uma vibração fria subindo da fenda e vultos espectrais sobre o limiar." },
+        { id: "mill-wind", label: "O vento batendo nas pás do moinho abandonado." },
+        { id: "spider-webs", label: "Teias secas estalando entre raízes gigantes." },
+        { id: "goblin-horns", label: "Trombetas de goblins soando na estrada da caravana." },
+      ],
+      correctOptionId: "rift-shades",
+      assistedModeAllowed: true,
+    },
+    eligibleSkills: ["listen", "spot"],
+    noticeWindowMs: 25_000,
+    answerWindowMs: 45_000,
+    targetId: "abyss-fissure-scouting",
+    onMissed: {
+      text: "O eco azul dissolve-se nas lajes; tanto o Terraço norte quanto o Arco Antigo sul seguem acessíveis.",
     },
   },
 ];

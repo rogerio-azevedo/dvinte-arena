@@ -1591,6 +1591,126 @@ export const POST_COMBAT_CATALOG: Record<string, PostCombatExplorationSpec> = {
       },
     ],
   },
+
+  "valdoria-ch12-shades": {
+    intro:
+      "As sombras do limiar foram dissipadas. Revisem o terreno dos alicerces e recolham provisões antes do confronto final com o Guardião do Abismo.",
+    interactables: [
+      {
+        id: "ch12-shades-founders-chest",
+        label: "Cofre dos fundadores de Valdória",
+        description: "Arca de pedra lacrada junto às colunas do arco leste.",
+        kind: "chest",
+        position: { x: 14, y: 6 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 190,
+          itemIds: ["potion-cure-light-wounds", "holy-water"],
+          journalTitle: "Reserva antiga dos fundadores",
+          journalText:
+            "Vocês encontram 190 po, uma Poção de Curar Ferimentos Leves e Água Benta deixadas pelos antigos construtores do sino.",
+        },
+      },
+      {
+        id: "ch12-shades-blueprint-tablet",
+        label: "Tábua de bronze dos alicerces",
+        description: "Placa gravada oculta sob o Arco Antigo sul mostrando a câmara final.",
+        kind: "clue",
+        position: { x: 9, y: 10 },
+        visibility: "hidden",
+        searchDc: 15,
+        reward: {
+          goldPieces: 85,
+          journalTitle: "Planta do Coração do Abismo",
+          journalText:
+            "A placa mostra o Anel de Bronze elevado (estreito demais para a massa Enorme do Guardião) e os dois grandes pilares que quebram sua linha direta na caverna. Junto havia 85 po.",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch12-shades-plate-ring",
+        sense: "listen",
+        position: { x: 9, y: 10 },
+        triggerRadiusSquares: 5,
+        soundId: "ward-chime",
+        fxKind: "sound_ripple",
+        accessibleLabel: "Uma placa de bronze vibrou sob as pedras do Arco Antigo ao sul.",
+        prompt: "O que você ouviu vibrando sob o arco sul?",
+        options: [
+          { id: "bronze-tablet", label: "O tinido grave de uma placa de bronze gravada sob o Arco Antigo." },
+          { id: "wagon-wheel", label: "Rodas de carroça descendo a estrada da clareira." },
+          { id: "river-waves", label: "Ondas do Rio Cinzento batendo contra a ponte." },
+          { id: "bat-screech", label: "Guinchos de morcegos ecoando no desfiladeiro." },
+        ],
+        correctOptionId: "bronze-tablet",
+        dc: 14,
+        revealsInteractableId: "ch12-shades-blueprint-tablet",
+        successText: "Você retira a tábua de bronze com a planta da câmara final!",
+        failureText: "O zumbido constante da fenda encobre a vibração da placa.",
+      },
+    ],
+  },
+
+  "valdoria-ch12-guardian": {
+    intro:
+      "O Guardião do Abismo desmoronou em bronze silencioso! Examinem a câmara dos alicerces antes de alinhar as Doze Marcas com Luan.",
+    interactables: [
+      {
+        id: "ch12-guardian-heart-reliquary",
+        label: "Relicário das Doze Badaladas",
+        description: "Cofre cerimonial preservado no centro dos alicerces sob o sino.",
+        kind: "chest",
+        position: { x: 16, y: 6 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 250,
+          itemIds: ["potion-cure-light-wounds"],
+          journalTitle: "Legado dos Guardiões de Valdória",
+          journalText:
+            "Entre placas antigas de bronze selado, vocês encontram 250 po e uma Poção de Curar Ferimentos Leves junto ao anel de alinhamento intacto.",
+        },
+      },
+      {
+        id: "ch12-guardian-first-bell-seal",
+        label: "Inscrição da Primeira Vigília",
+        description: "Marco oculto junto aos pilares sul trazendo os nomes dos primeiros doze guardiões.",
+        kind: "clue",
+        position: { x: 9, y: 12 },
+        visibility: "hidden",
+        searchDc: 15,
+        reward: {
+          goldPieces: 100,
+          journalTitle: "Juramento da Primeira Vigília",
+          journalText:
+            "O marco traz gravado há trezentos anos: 'Doze badaladas bastam enquanto houver quem lembre por que o bronze soa.' Junto havia 100 po em moedas antigas.",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch12-guardian-seal-glow",
+        sense: "spot",
+        position: { x: 9, y: 12 },
+        triggerRadiusSquares: 5,
+        soundId: "stone-grind",
+        fxKind: "silhouette_pass",
+        accessibleLabel: "Um brilho dourado suave destacou uma inscrição antiga junto às comportas sul.",
+        prompt: "O que chamou sua atenção na borda sul da caverna?",
+        options: [
+          { id: "first-vigil", label: "Um marco dourado da Primeira Vigília gravado junto à parede sul." },
+          { id: "new-crack", label: "Uma nova rachadura se abrindo sob a entrada da mina." },
+          { id: "spider-nest", label: "Fios de teia surgindo no teto da caverna." },
+          { id: "orc-banner", label: "Um estandarte de mercenários orcs tremulando no fundo." },
+        ],
+        correctOptionId: "first-vigil",
+        dc: 14,
+        revealsInteractableId: "ch12-guardian-first-bell-seal",
+        successText: "Você encontra o marco original da Primeira Vigília de Valdória!",
+        failureText: "Os últimos reflexos azuis da fenda se apagam antes que você distinga a pedra.",
+      },
+    ],
+  },
 };
 
 function findFirstWalkableNear(map: ArenaMap, preferred: Position): Position {
