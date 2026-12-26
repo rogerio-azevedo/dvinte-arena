@@ -316,6 +316,7 @@ export function projectCombatForPlayer(
       log: safeLog,
       status: combat.status,
       actionLog: [],
+      ...(combat.fallImpactEnabled === true ? { fallImpactEnabled: true as const } : {}),
       ...(safePendingAoo ? { pendingAoo: safePendingAoo } : {}),
       ...(safePendingHellfireShield ? { pendingHellfireShield: safePendingHellfireShield } : {}),
       ...(combat.lastMove && visibleIds.has(combat.lastMove.actorId)
@@ -576,6 +577,23 @@ export function projectEncounterRunForPlayer(
         spotBonusByHero.set(build.id, spot);
       }
       const stealthedUnits = input.run.vision.stealthedUnits ?? {};
+      // Em modo compartilhado, a união da geometria não pode emprestar o
+      // Observar de alguém atrás de uma parede a outro herói com visão direta.
+      const observerVision = observers.length > 1 && Object.keys(stealthedUnits).length > 0
+        ? new Map(observers.map((observer) => [
+            observer.id,
+            buildViewerVisionProjection({
+              map: input.run.combat.map,
+              vision: input.run.vision!,
+              observers: [observer],
+              actorPositions,
+              actorElevations,
+              actorFacings,
+              extraLightSources: spellLights,
+              exploredKey: observer.id,
+            }),
+          ]))
+        : undefined;
       for (const c of input.run.combat.combatants) {
         if (c.team === "party") continue;
         if (!isPositionVisibleInProjection(encounterVision, c.position, c.size)) {
@@ -586,12 +604,14 @@ export function projectEncounterRunForPlayer(
         if (stealth) {
           const spottedBySet = new Set(stealth.spottedByHeroIds ?? []);
           const detected = observers.some((obs) => {
-            if (obs.profile.blinded) return false;
-            if (spottedBySet.has(obs.id)) return true;
+            const individualVision = observerVision?.get(obs.id) ?? encounterVision!;
+            if (!isPositionVisibleInProjection(individualVision, c.position, c.size)) return false;
             const dist = distanceFeet(obs.position, c.position);
             if (obs.profile.blindsightFeet > 0 && dist <= obs.profile.blindsightFeet) {
               return true;
             }
+            if (obs.profile.blinded) return false;
+            if (spottedBySet.has(obs.id)) return true;
             const spotBonus = spotBonusByHero.get(obs.id) ?? 0;
             return evaluateSpotVsHide({
               observerSpotBonus: spotBonus,
@@ -605,6 +625,18 @@ export function projectEncounterRunForPlayer(
         }
       }
     }
+    // A matriz é calculada com todas as fontes reais, porém IDs e posições das
+    // fontes ancoradas em combatentes ocultos (inclusive hiddenUnits manuais e
+    // furtividade) são privados, mesmo quando o efeito ilumina uma célula visível.
+    const hiddenLightIds = new Set(
+      [...input.run.vision.lightSources, ...spellLights]
+        .filter((source) => source.anchor.kind === "actor" && hiddenIds.has(source.anchor.actorId))
+        .map((source) => source.id),
+    );
+    encounterVision = {
+      ...encounterVision,
+      visibleLightSources: encounterVision.visibleLightSources.filter((source) => !hiddenLightIds.has(source.id)),
+    };
   }
 
   const { combat, enemyVitality, currentActorHidden } = projectCombatForPlayer(

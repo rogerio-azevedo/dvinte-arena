@@ -1564,6 +1564,8 @@ export interface Combatant {
   improvedUncannyDodgeLevel?: number;
   /** Nível de Ladino do combatente para superar Esquiva Sobrenatural Aprimorada ao flanquear. */
   rogueLevel?: number;
+  /** Sentir Armadilhas: bônus por níveis reais de Ladino e Bárbaro (acumulam). */
+  trapSenseBonus?: number;
   intelligence: number;
   cr: number;
   damageReduction: number;
@@ -1744,6 +1746,8 @@ export interface CombatState {
   nextHoldSeq?: number;
   /** Política de encerramento: "auto" (padrão Arena/História) ou "manual-gm" (Mestre encerra). */
   endPolicy?: "auto" | "manual-gm";
+  /** Regra opcional DVinte de impacto de criaturas em queda, fixada ao iniciar o combate. */
+  fallImpactEnabled?: true;
   /** Zonas ativas no grid (ex.: terreno difícil de Tempestade Glacial, zona de Teia). */
   zones?: CombatZone[];
 }

@@ -142,6 +142,7 @@ export function startTacticalScenarioCombat(input: {
   seed: number;
   difficulty?: AiDifficulty;
   autoMonsters?: boolean;
+  fallImpactEnabled?: boolean;
 }): { combat: CombatState; title: string; warnings: string[] } {
   const scenario =
     TACTICAL_SCENARIOS.find((s) => s.id === input.scenarioId) ?? TACTICAL_SCENARIOS[0]!;
@@ -270,6 +271,7 @@ export function startTacticalScenarioCombat(input: {
     party: fullParty,
     monsters,
     rulesVersion: "tactics-v2",
+    fallImpactEnabled: input.fallImpactEnabled === true,
     aiDifficulty: input.difficulty ?? "heroic",
     map,
   });

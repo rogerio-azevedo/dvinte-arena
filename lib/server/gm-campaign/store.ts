@@ -3675,6 +3675,9 @@ export async function executeGmSessionCommand(
             combat: run.combat,
             action,
             vision: run.vision,
+            ...(action.type === "full-attack" && action.style === "whirlwind" && run.vision?.enabled
+              ? { partyBuilds: (await loadHeroesWithMembers(tx, campaignId)).map((hero) => ({ ...hero.build, id: hero.heroId })) }
+              : {}),
             applyOpts: combatApplyOpts(run),
           });
           run.combat = applied.combat;
@@ -4069,9 +4072,9 @@ export async function executeGmSessionCommand(
         const aiOpts = {
           ...combatApplyOpts(run),
           difficulty: run.combat.aiDifficulty ?? camp.settings.defaultAiDifficulty,
+          vision: run.vision ?? null,
           ...(pcLeaseForAi
             ? {
-                vision: run.vision ?? null,
                 pcPolicy: {
                   tactic: pcLeaseForAi.lease.aiTactic,
                   isActionAllowed: (act: CombatAction) =>

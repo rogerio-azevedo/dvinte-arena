@@ -1172,6 +1172,39 @@ describe("Domínio puro · Campanha com Mestre", () => {
     expect(wizVsStealth.encounter!.combat.combatants.some((c) => c.id === "u-sneak")).toBe(false);
     expect(elfVsStealth.encounter!.combat.combatants.some((c) => c.id === "u-sneak")).toBe(true);
 
+    // A luz originada de um inimigo furtivo ilumina o terreno, mas não entrega
+    // seu ID/posição por meio de visibleLightSources do snapshot.
+    const hiddenLightBearer = run.combat.combatants.find((c) => c.id === "u-sneak")!;
+    const originalEffects = hiddenLightBearer.activeEffects;
+    hiddenLightBearer.activeEffects = [
+      ...(originalEffects ?? []),
+      { id: "secret-light", effectSpecId: "spell:light", appliedRound: 1, conditions: [] },
+    ];
+    const hiddenLightSnap = projectSessionSnapshot({
+      campaignId: "c1", campaignTitle: "Mesa", sessionId: "s1", phase: "combat",
+      revision: 4, viewerRole: "player", viewerUserId: "user-wiz",
+      settings: fogSettings, members, scene, run, publishedEncounters: [], events: [], nowMs: 1000,
+    });
+    expect(hiddenLightSnap.encounter!.combat.combatants.some((c) => c.id === "u-sneak")).toBe(false);
+    expect(hiddenLightSnap.encounter!.vision!.visibleLightSources.some((source) => source.id.includes("secret-light"))).toBe(false);
+    expect(JSON.stringify(hiddenLightSnap)).not.toContain("secret-light");
+    hiddenLightBearer.activeEffects = originalEffects;
+
+    // Visão compartilhada não dá ao Mago a perícia Observar da Elfa quando
+    // ela não tem linha de visão pessoal para o alvo.
+    const partyRun = structuredClone(run);
+    partyRun.vision!.mode = "party";
+    const partyElf = partyRun.combat.combatants.find(c => c.id === "hero-elf")!;
+    partyElf.position = { x: 2, y: 9 };
+    partyRun.combat.map.walls = Array.from({ length: partyRun.combat.map.width }, (_, x) => `${x},7`);
+    const partySnap = projectSessionSnapshot({
+      campaignId: "c1", campaignTitle: "Mesa", sessionId: "s1", phase: "combat",
+      revision: 5, viewerRole: "player", viewerUserId: "user-wiz",
+      settings: { ...fogSettings, fogOfWarDefaultMode: "party" as const },
+      members, scene, run: partyRun, publishedEncounters: [], events: [], nowMs: 1000,
+    });
+    expect(partySnap.encounter!.combat.combatants.some(c => c.id === "u-sneak")).toBe(false);
+
     // 3) Camuflagem 3.5 em combate: mover alvo para a penumbra da magia Luz (30 pés -> x=8, y=5)
     //    dá 20% de camuflagem para o Mago humano e 0% para a Elfa (Visão na Penumbra)!
     const sneak = run.combat.combatants.find((c) => c.id === "u-sneak")!;

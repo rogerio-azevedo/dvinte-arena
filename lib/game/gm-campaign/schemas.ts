@@ -67,6 +67,7 @@ export const gmCampaignSettingsSchema = z.object({
     .default("adventurer"),
   fogOfWarDefaultMode: z.enum(["off", "party", "individual"]).optional(),
   enforceIlluminationConcealment: z.boolean().optional(),
+  fallImpactEnabled: z.boolean().optional(),
   shopPolicy: gmShopPolicySchema.optional(),
   absenceControlPolicy: gmCampaignAbsencePolicySchema.optional(),
   aooTimerSeconds: z.number().int().min(3).max(120).nullable().optional(),

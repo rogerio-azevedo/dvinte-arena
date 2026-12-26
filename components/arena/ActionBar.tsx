@@ -13,7 +13,8 @@ import {
 } from "@/lib/rules/combat/engine";
 import { MovePreviewHud } from "./MovePreviewHud";
 import type { FlightStallWarning } from "./FlightControls";
-import { computeFlightFallDamageDice } from "@/lib/rules/flight";
+import { computeFlightFallDamageDice, combatantRelativeAltitudeFeet, hasFeatherFallActive } from "@/lib/rules/flight";
+import { fallImpactDice } from "@/lib/rules/combat/fall-impact";
 import { formatMeters } from "@/lib/rules/combat/log-text";
 import { getCatalogItem } from "@/lib/data/srd";
 import { canPayAbilityDamageCost, combatantHasNoConScore, effectiveAbilityScoreDetailed } from "@/lib/rules/ability-damage";
@@ -37,7 +38,7 @@ import {
 import { ANIMAL_COMPANION_TRICKS } from "@/lib/rules/companions";
 import { ANYSPELL_RULE_SPECS, ARCANE_LIST_LABEL_PT, isAnyspellSpellId } from "@/lib/rules/anyspell";
 import { abilityModifier } from "@/lib/rules/character";
-import type { AnyspellPreparationMeta, AttackSequenceSummary, CombatAction, Combatant, Size } from "@/lib/rules/types";
+import type { AnyspellPreparationMeta, AttackSequenceSummary, ArenaMap, CombatAction, Combatant, Size } from "@/lib/rules/types";
 import { BottomSheet } from "./BottomSheet";
 
 function formatSignedBonus(value: number): string {
@@ -419,6 +420,7 @@ export function ActionBar({
   flightPreview = null,
   canFlyMode = false,
   flightSlot,
+  fallImpactMap,
   flightStallWarning = null,
   extraContextSlot,
 }: {
@@ -458,6 +460,8 @@ export function ActionBar({
   flightPreview?: FlightSquarePreview | null;
   canFlyMode?: boolean;
   flightSlot?: ReactNode;
+  /** Map only when the optional fall impact rule is enabled authoritative-side. */
+  fallImpactMap?: ArenaMap;
   flightStallWarning?: FlightStallWarning | null;
   /** Botões contextuais opcionais (ex.: poderes de artefato da campanha). */
   extraContextSlot?: ReactNode;
@@ -466,6 +470,7 @@ export function ActionBar({
   const actorFacing = actor?.facing ?? 0;
   const [drawerState, setDrawerState] = useState<{ actorId: string | undefined; kind: DrawerKind } | null>(null);
   const [stallConfirmKey, setStallConfirmKey] = useState<string | null>(null);
+  const [transformSearch, setTransformSearch] = useState("");
   const [hellfireArmed, setHellfireArmed] = useState(false);
   const [selectedEssenceId, setSelectedEssenceId] = useState<string | null>(null);
   const [useSpearShape, setUseSpearShape] = useState(false);
@@ -593,7 +598,7 @@ export function ActionBar({
   const morphicHealDc = actor ? morphicHealingConcentrationDc(actor) : 0;
   const transformForms =
     actor && (transformActions.length > 0 || (actor.druidLevel ?? 0) >= 5)
-      ? listEligibleTransformationForms(actor, "wild-shape", { limit: 24 })
+      ? listEligibleTransformationForms(actor, "wild-shape", { search: transformSearch })
       : [];
   const transformableFormIds = new Set(transformActions.map((a) => a.formId).filter(Boolean));
   const hasTransformDrawer = Boolean(
@@ -2188,6 +2193,11 @@ export function ActionBar({
         </div>
       )}
 
+      {(actor.druidLevel ?? 0) >= 5 && (
+        <input type="search" aria-label="Buscar forma selvagem" placeholder="Buscar forma selvagem…"
+          value={transformSearch} onChange={(event) => setTransformSearch(event.target.value)}
+          className="w-full rounded-lg border border-[#d4a054]/25 bg-[#231912] px-3 py-2 text-sm text-[#f3e6d0]" />
+      )}
       {transformForms.length > 0 ? (
         <div className="space-y-1.5">
           {transformForms.map((form) => {
@@ -2196,6 +2206,9 @@ export function ActionBar({
               !isCurrent &&
               !disabled &&
               (transformableFormIds.has(form.id) || transformActions.length > 0);
+            const impactAltitude = fallImpactMap && !form.flySpeed && !hasFeatherFallActive(actor)
+              ? combatantRelativeAltitudeFeet(fallImpactMap, actor) : 0;
+            const impactDice = fallImpactDice(impactAltitude, form.size);
             const atkSummary = form.attacks
               .map((a) => `${a.name} (${a.damage})`)
               .slice(0, 3)
@@ -2231,6 +2244,11 @@ export function ActionBar({
                     {SIZE_LABEL_PT[form.size] ?? form.size} · {form.hd} DV
                   </span>
                 </div>
+                {impactDice > 0 && (
+                  <span className="text-[11px] text-amber-200">
+                    Se perder voo: queda de {formatMeters(impactAltitude)} · {computeFlightFallDamageDice(impactAltitude)}d6 próprio · até {impactDice}d6 impacto no solo (aliados incluídos, Reflexos).
+                  </span>
+                )}
                 <div className="flex items-center justify-between gap-2 text-[11px] text-[#b9a48a]">
                   <span className="truncate">{atkSummary || "Ataques naturais"}</span>
                   {form.visualAssetStatus === "fallback" && (
@@ -2244,9 +2262,9 @@ export function ActionBar({
           })}
         </div>
       ) : (
-        !activeForm && (
+        (transformSearch.trim() || !activeForm) && (
           <p className="px-1 text-xs text-[#b9a48a]">
-            Nenhuma forma elegível disponível neste turno.
+            {transformSearch.trim() ? "Nenhuma forma elegível encontrada." : "Nenhuma forma elegível disponível neste turno."}
           </p>
         )
       )}

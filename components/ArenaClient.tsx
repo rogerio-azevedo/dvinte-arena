@@ -1171,6 +1171,7 @@ export function ArenaClient({
   const actionBar = (
     <ActionBar
       actor={ownTurn ? actor : null}
+      fallImpactMap={combat.fallImpactEnabled === true ? combat.map : undefined}
       mode={effectiveMode}
       spellId={effectiveSpellId}
       spellEntryId={effectiveSpellEntryId}

@@ -1594,6 +1594,13 @@ export function CampaignHubClient({
                         />
                         Permitir rolagem livre de dados pelos jogadores
                       </label>
+                      <label className="flex items-center gap-1.5">
+                        <input type="checkbox" checked={detail.settings.fallImpactEnabled === true}
+                          disabled={busy}
+                          onChange={(e) => void handleSaveCombatSettings({ fallImpactEnabled: e.target.checked })}
+                          className="accent-[#c45c26]" />
+                        Impacto de criaturas em queda (regra opcional DVinte, fogo amigo; novos encontros)
+                      </label>
                     </div>
                   </>
                 );

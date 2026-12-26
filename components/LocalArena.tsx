@@ -99,6 +99,7 @@ export function LocalArena() {
   } | null>(null);
   const [presenting, setPresenting] = useState(false);
   const [labDifficulty, setLabDifficulty] = useState<AiDifficulty>("heroic");
+  const [fallImpactEnabled, setFallImpactEnabled] = useState(false);
   const [tacticalMode, setTacticalMode] = useState(false);
   const [scenarioId, setScenarioId] = useState<TacticalScenarioId | null>(null);
   const [sessionId, setSessionId] = useState(0);
@@ -406,6 +407,7 @@ export function LocalArena() {
         companions: partyCompanions,
         seed,
         difficulty: labDifficulty,
+        fallImpactEnabled,
         autoMonsters: false,
       });
       setRunIsSandbox(nextSandbox);
@@ -843,6 +845,12 @@ export function LocalArena() {
                 </select>
               </label>
             </div>
+            <label className="mt-3 flex items-start gap-2 rounded-lg border border-amber-800/50 p-2 text-xs text-amber-200">
+              <input type="checkbox" checked={fallImpactEnabled}
+                onChange={(event) => setFallImpactEnabled(event.target.checked)}
+                className="mt-0.5 accent-amber-600" />
+              <span>Impacto de criaturas em queda (regra opcional DVinte; inclui fogo amigo e Reflexos). Somente no treino tático.</span>
+            </label>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               {TACTICAL_SCENARIOS.map((scenario) => (
                 <button

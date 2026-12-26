@@ -458,3 +458,23 @@ Quando `viewerRole === "gm"` e `!viewingAsPlayer`:
 - Zero regressão em `/campaign`, `/lobby/campanhas`, `/arena/local`, `/arena/[id]` e campanhas `/mesa` existentes com `vision` desligado (`enabled: false`).
 - Em viewport mobile (`390×844`) e desktop, transição da névoa suave (~60 FPS no desktop, ≥ 30 FPS no mobile), `prefers-reduced-motion` congela animação das nuvens mantendo o recorte funcional, e o Mestre consegue alternar entre *Visão Livre*, *Contorno* e *Olhos de cada herói* sem recarregar a página.
 - Gate obrigatório por fase: `pnpm test`, `pnpm lint`, `npx tsc --noEmit` e `pnpm build`.
+
+---
+
+## 12. Revisão de 26/12/2026 — F0–F3 e reforços prioritários
+
+**Base auditada:** publicação 789b357 + integração core 76ea643. F0/F1/F2 são materialmente implementadas (motor puro de visão e LOS 2D/3D, memória, raster de neblina, fontes móveis, modos GM/grupo/individual, controles de luz e sigilo da projeção). F3 já contém lanternas, cones direcionais, luzes de magias, camuflagem opcional, furtividade e testes do snapshot. O plano inicial não deve ser tratado como quatro fases ainda por implementar.
+
+**Correções desta retomada:**
+- [x] Matriz iluminada continua sendo computada pelas fontes reais, mas fonte fora da visão (mesmo quando ilumina terreno visível perto de uma esquina) não envia coordenada/ID ao jogador. Fonte de combatente furtivo/oculto manualmente também não aparece no snapshot; GM continua com sua projeção própria.
+- [x] Na visão compartilhada, Observar/Blindsight precisa pertencer a observador que de fato veja a célula do inimigo. O bônus de um herói atrás de parede não se combina com a linha de visão de outro para revelar o alvo.
+- [x] Separação Blindsense (percepção às cegas) de Blindsight (visão às cegas): a primeira não concede visão precisa nem ignora camuflagem. Dormindo, morto ou inconsciente não usa blindsight para revelar terreno. Cegueira visual não elimina blindsight real.
+- [x] Escuridão (magia, SRD 3.5): penumbra mágica de 20 pés, 20% de camuflagem mesmo contra low-light/darkvision; luz comum e Luz inferior não a dissipam. Luz do Dia neutraliza temporariamente na interseção, restaurando iluminação prevalente. A fonte customizada de Escuridão do GM permanece separada. Blindsight real ignora a camuflagem visual; blindsense não.
+- [x] Regressões em visão pura, componentes 3D e snapshot de campanha sintética, inclusive fonte de inimigo furtivo e party com elfa sem LOS. Sem migração, sem modificação de campanha real.
+
+**Ainda pendente:** homologar visualmente desktop/mobile em navegador com dois participantes e cenários 3D com sombra/iluminação mágica; representação visual discreta da presença aproximada por blindsense (não enviar criatura/posição exata indevidamente); suporte de invisibilidade real e sentidos contra ela (o motor ainda não tem condição ativa de invisibilidade completa); dissipar/contra-magia explícita, cobertura física de item de luz e outras magias de níveis superiores; integração de regra de percepção/rolagem com os testes opostos da frente paralela, especialmente o filtro de ataque giratório e ações autoritativas. Não confundir as lacunas de efeitos especiais com defeitos F0–F3 já corrigidos. Nenhuma publicação sem gate integrado.
+
+### QA integrada 26/12 — Ataque Giratório
+
+- Corrigido o descompasso entre projeção e resolução: visão compartilhada não empresta detecção de outro observador atrás de parede, e targetId vindo do cliente não dispensa furtividade. A checagem compara cada observador à sua própria geometria, usa Observar real carregado para a mesa/ensaio e visão às cegas; alvo oculto/inexistente retorna erro genérico sem executar a varredura. Testes de regressão de alvo direto e secundário.
+- IA local aplica o conjunto perceptível também à varredura (furtividade usa marcações de detecção e SAB passiva na ausência de perícia de monstro/NPC), e recebe a visão efetiva da sessão; Copiloto MCP restringe alvos secundários ao conjunto permitido pela própria política. Mantém danos incidentais de área/Sopro resolvidos pelo motor real, sem usar informação não percebida na decisão. Restam homologação real multiusuário e auditoria abrangente de todas as demais ações diretas; esta correção não pretende substituir revisão de autorizações genéricas.

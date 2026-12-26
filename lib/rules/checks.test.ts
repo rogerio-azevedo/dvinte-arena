@@ -29,6 +29,7 @@ import {
   applyReflexDamageWithEvasion,
   canUseEvasion,
   effectiveSaveBreakdown,
+  estimateSavingThrowFailureProbability,
   resolveSavingThrow,
 } from "./checks";
 import { applyAction, startCombat } from "./combat/engine";
@@ -60,6 +61,20 @@ function makeHeroBuild(overrides: Partial<CharacterBuild> = {}): CharacterBuild 
 }
 
 describe("D&D 3.5 Saving Throws & Dynamic Modifiers (checks-v3)", () => {
+
+  test("save probability is deterministic, respects immunity, and keeps natural-roll bounds", () => {
+    const hero = combatantFromBuild(makeHeroBuild(), { x: 2, y: 2 });
+    const bonus = effectiveSaveBreakdown(hero, "fort").total;
+    expect(estimateSavingThrowFailureProbability(hero, "fort", bonus + 11)).toBe(0.5);
+    expect(estimateSavingThrowFailureProbability(hero, "fort", bonus - 100)).toBe(0.05);
+    expect(estimateSavingThrowFailureProbability(hero, "fort", bonus + 100)).toBe(0.95);
+    expect(estimateSavingThrowFailureProbability(hero, "fort", bonus - 100, {}, { naturalAuto: false })).toBe(0);
+    const elf = combatantFromBuild(makeHeroBuild({ raceId: "elf" }), { x: 2, y: 2 });
+    const before = JSON.stringify(elf);
+    expect(estimateSavingThrowFailureProbability(elf, "will", 200, { descriptor: "sleep" })).toBe(0);
+    expect(JSON.stringify(elf)).toBe(before);
+  });
+
   test("natural 1 always fails and natural 20 always succeeds on saving throws", () => {
     const hero = combatantFromBuild(makeHeroBuild(), { x: 2, y: 2 });
     hero.saves.ref = 30;
@@ -128,6 +143,27 @@ describe("D&D 3.5 Saving Throws & Dynamic Modifiers (checks-v3)", () => {
     barb.conditions = ["fatigued", "entangled", "shaken"];
     // fatigued -1 Ref, entangled -2 Ref, shaken -2 all
     expect(effectiveSaveBreakdown(barb, "ref").total).toBe(baseRef - 5);
+  });
+
+  test("Trap Sense stacks actual Rogue and Barbarian levels, never total character level", () => {
+    const rookie = combatantFromBuild(makeHeroBuild({
+      classId: "rogue", level: 9,
+      classes: [{ classId: "rogue", level: 1 }, { classId: "fighter", level: 8 }],
+    }), { x: 1, y: 1 });
+    expect(rookie.trapSenseBonus).toBe(0);
+    expect(effectiveSaveBreakdown(rookie, "ref", { source: "trap" }).total)
+      .toBe(effectiveSaveBreakdown(rookie, "ref").total);
+    const multiclass = combatantFromBuild(makeHeroBuild({
+      classId: "fighter", level: 9, alignment: "CN",
+      classes: [{ classId: "fighter", level: 3 }, { classId: "rogue", level: 3 }, { classId: "barbarian", level: 3 }],
+    }), { x: 1, y: 1 });
+    expect(multiclass.trapSenseBonus).toBe(2);
+    const unscoped = effectiveSaveBreakdown(multiclass, "ref");
+    const scoped = effectiveSaveBreakdown(multiclass, "ref", { source: "trap" });
+    expect(scoped.total).toBe(unscoped.total + 2);
+    expect(scoped.modifiers).toContainEqual({ label: "Sentir Armadilhas", value: 2 });
+    expect(effectiveSaveBreakdown(multiclass, "fort", { source: "trap" }).total)
+      .toBe(effectiveSaveBreakdown(multiclass, "fort").total);
   });
 
   test("Evasion works in light/no armor only, fails when helpless or in medium/heavy armor, and Improved Evasion halves on fail", () => {
