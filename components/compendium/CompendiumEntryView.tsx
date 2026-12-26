@@ -1367,8 +1367,8 @@ export function CompendiumEntryView({
 
   return (
     <article className="grid min-w-0 gap-4 break-words text-sm leading-[1.5] text-[#f3e6d0]" aria-label={`Verbete ${entry.namePt}`}>
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-[#3a2a1c] pb-3">
-        <div className="min-w-0 flex-1">
+      <header className="flex flex-col items-start gap-3 border-b border-[#3a2a1c] pb-3 sm:flex-row sm:justify-between">
+        <div className="w-full min-w-0 sm:w-auto sm:flex-1">
           <div className="flex flex-wrap items-center gap-1.5 text-[13px]">
             <span className="rounded-full border border-[#4a3522] bg-[#221812] px-2.5 py-0.5 font-medium text-[#d4a054]">
               {KIND_LABEL_PT[entry.kind]}
