@@ -1030,7 +1030,7 @@ export function startEncounterFromRevision(input: {
   ]);
 
   const combat = startCombat({
-    sleepAllocationVersion: "srd-hd-v1",
+    sleepAllocationVersion: "srd-hd-wake-v2",
     seed,
     party: partyWithCompanions,
     monsters: visibleMonsters,

@@ -135,7 +135,7 @@ describe("Sono — alocação SRD por DV reais", () => {
     const normal = startArenaCombat({builds,stage:1,seed:41,autoMonsters:false}).combat;
     const tactical = startTacticalScenarioCombat({builds,scenarioId:"aerial-dragon",seed:41,autoMonsters:false}).combat;
     for (const combat of [normal,tactical]) {
-      expect(combat.sleepAllocationVersion).toBe("srd-hd-v1");
+      expect(combat.sleepAllocationVersion).toBe("srd-hd-wake-v2");
       for (const c of combat.combatants) {
         if (c.team==="party") expect(c.hitDiceCount).toBe(c.level);
         else expect(c.hitDiceCount).toBe(parseSrdHitDiceCount(getMonster(c.templateId!).hitDice));

@@ -117,7 +117,7 @@ import {
 import { getSpell } from "../spells/catalog";
 import { resolveCombatConsumableFromLegacyId } from "../spells/consumables";
 import { getSpellEffect, inferBuffDurationKind } from "../spells/effects";
-import { allocateSleepTargets, srdSleepImmunity, usesSrdSleepAllocation } from "../sleep-allocation";
+import { allocateSleepTargets, awakenMagicalSleep, hasMagicalSleep, srdSleepImmunity, usesSrdSleepAllocation, usesSrdSleepWake } from "../sleep-allocation";
 import { metamagicCost, metamagicDuration, metamagicSlotAdjustment, validateDivineMetamagic, validateDurationMetamagic, validateSceneBuffEntry } from "../spells/metamagic";
 import { combatantAcFast, syncLegacyCombatantBuffFields } from "../stat-breakdowns";
 import {
@@ -1888,6 +1888,9 @@ function hurt(
       : options;
   const dealt = applyDamage(target, adjusted, effectiveOpts);
   noteRegenSuppression(state, target, damageType, dealt);
+  if (usesSrdSleepWake(state) && dealt > 0 && awakenMagicalSleep(target)) {
+    log(state, { type: "condition-end", targetId: target.id, message: `${target.name} desperta ao sofrer dano.` });
+  }
   if (hasCondition(target, "dead")) {
     revertTransformationIfDead(state, target);
     const freed = releaseEngulfedBy(state, target.id);
@@ -1915,6 +1918,9 @@ function hurtNonlethal(
   const res = applyNonlethalDamage(target, amount, options);
   if (res.immune) {
     return res;
+  }
+  if (usesSrdSleepWake(state) && res.dealt > 0 && awakenMagicalSleep(target)) {
+    log(state, { type: "condition-end", targetId: target.id, message: `${target.name} desperta ao sofrer dano não letal.` });
   }
   noteNonlethalTransitions(state, target, wasStaggered, wasUnconscious);
   return res;
@@ -3324,7 +3330,7 @@ function resolveAttack(
     }
   }
 
-  if (hasCondition(target, "sleeping") && dealt > 0) {
+  if (!usesSrdSleepWake(state) && hasCondition(target, "sleeping") && dealt > 0) {
     removeCondition(target, "sleeping");
     syncVitalConditions(target);
   }
@@ -9044,6 +9050,15 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     }
   }
 
+  if (usesSrdSleepWake(state) && canStandard && !globallyGrappled) {
+    for (const ally of allies) {
+      if (ally.id !== actor.id && ally.hp > 0 && hasMagicalSleep(ally) &&
+          combatDistanceFeet(state, actor, ally) <= 5 && !state.map.walls.includes(keyOf(ally.position)) && hasCombatantLineOfEffect(state, actor, ally)) {
+        actions.push({ type: "wake-ally", actorId: actor.id, targetId: ally.id });
+      }
+    }
+  }
+
   if (canStandard && (actor.team === "party" || actor.ownerId)) {
     for (const ally of allies) {
       if (hasCondition(ally, "dying") && combatDistanceFeet(state, actor, ally) <= 5) {
@@ -11052,6 +11067,17 @@ function applyActionImpl(
       });
     }
     reconcileAirborneAfterStateChange(next, actor, rng, flightHooks(), "encerrou forma voadora no ar");
+  } else if (action.type === "wake-ally") {
+    const target = next.combatants.find(c => c.id === chosen.targetId);
+    if (!usesSrdSleepWake(next) || !target || target.team !== actor.team ||
+        target.id === actor.id || target.hp <= 0 || !hasStandardAction(actor) ||
+        isGloballyGrappled(next, actor.id) || combatDistanceFeet(next, actor, target) > 5 ||
+        next.map.walls.includes(keyOf(target.position)) || !hasCombatantLineOfEffect(next, actor, target) || !awakenMagicalSleep(target)) {
+      throw new Error("Aliado dormindo fora de alcance ou ação indisponível");
+    }
+    spendStandardAction(actor);
+    log(next, { type: "condition-end", actorId: actor.id, targetId: target.id,
+      message: `${actor.name} desperta ${target.name} do Sono mágico.` });
   } else if (action.type === "stabilize") {
     const target = next.combatants.find((c) => c.id === action.targetId);
     if (target) {
@@ -11097,6 +11123,7 @@ function applyActionImpl(
     action.type === "eldritch-glaive" ||
     action.type === "use-item" ||
     action.type === "stabilize" ||
+    action.type === "wake-ally" ||
     action.type === "grapple-start" ||
     action.type === "grapple-escape" ||
     action.type === "grapple-damage" ||

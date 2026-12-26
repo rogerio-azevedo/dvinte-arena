@@ -809,6 +809,11 @@ describe("ActionBar UX reorganization (desktop & mobile)", () => {
       type: "withdraw",
       actorId: "m-dragon",
     };
+    const wakeAction: CombatAction = {
+      type: "wake-ally",
+      actorId: "m-dragon",
+      targetId: "m-ally",
+    };
 
     render(
       <div>
@@ -822,6 +827,7 @@ describe("ActionBar UX reorganization (desktop & mobile)", () => {
           legal={[
             breathAction,
             stabilizeAction,
+            wakeAction,
             withdrawAction,
             { type: "attack", actorId: "m-dragon", targetId: "pc-kael" },
             { type: "end-turn", actorId: "m-dragon" },
@@ -863,6 +869,11 @@ describe("ActionBar UX reorganization (desktop & mobile)", () => {
     const dialog2 = screen.getByRole("dialog", { name: /Talentos e táticas/i });
     fireEvent.click(within(dialog2).getByRole("button", { name: /Estabilizar/i }));
     expect(onAction).toHaveBeenCalledWith(stabilizeAction);
+
+    fireEvent.click(screen.getByRole("button", { name: /Táticas/i }));
+    const wakeDialog = screen.getByRole("dialog", { name: /Talentos e táticas/i });
+    fireEvent.click(within(wakeDialog).getByRole("button", { name: /Acordar · Goblin Caído/i }));
+    expect(onAction).toHaveBeenCalledWith(wakeAction);
 
     fireEvent.click(screen.getByRole("button", { name: /Táticas/i }));
     const dialog3 = screen.getByRole("dialog", { name: /Talentos e táticas/i });

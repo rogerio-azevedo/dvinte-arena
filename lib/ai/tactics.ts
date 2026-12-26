@@ -1501,6 +1501,12 @@ function scoreAction(
     return { action, score: actor.hp < actor.maxHp / 3 ? 14 : 2, reasons: ["defesaTotal"] };
   }
 
+  if (action.type === "wake-ally" && action.targetId) {
+    const ally = state.combatants.find(c => c.id === action.targetId && c.team === actor.team);
+    if (!ally || level === "mindless" || level === "animal") return { action, score: 0, reasons: ["semAjudaConsciente"] };
+    return { action, score: 56, reasons: ["despertarAliado"] };
+  }
+
   if (action.type === "stabilize" && action.targetId) {
     const ally = state.combatants.find(
       (c) =>
@@ -1574,7 +1580,7 @@ function applyPcPolicyTacticAdjustment(
       extraReasons.push("evitaInvestida");
     }
   } else if (tactic === "protect_allies") {
-    if (action.type === "stabilize") {
+    if (action.type === "stabilize" || action.type === "wake-ally") {
       delta += 48;
       extraReasons.push("protegerAliadoCaido");
     } else if (
@@ -1610,7 +1616,7 @@ function applyPcPolicyTacticAdjustment(
     }
   } else {
     // balanced
-    if (action.type === "stabilize") {
+    if (action.type === "stabilize" || action.type === "wake-ally") {
       delta += 14;
       extraReasons.push("estabilizarEquilibrado");
     } else if (action.type === "total-defense" && hpRatio < 0.35) {

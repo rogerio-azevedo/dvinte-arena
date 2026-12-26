@@ -1031,6 +1031,7 @@ export type CombatActionType =
   | "lay-on-hands"
   | "divine-wholeness"
   | "stabilize"
+  | "wake-ally"
   | "stand-up"
   | "face"
   | "swap-weapon"
@@ -1757,7 +1758,7 @@ export interface CombatState {
   /** Revisão do catálogo curado de habilidades/táticas fixada no início do encontro. */
   catalogRevision?: string;
   /** Versão da alocação de Sono: ausente mantém o algoritmo de snapshots antigos. */
-  sleepAllocationVersion?: "srd-hd-v1";
+  sleepAllocationVersion?: "srd-hd-v1" | "srd-hd-wake-v2";
   /** Dificuldade tática opcional para modulação da IA (sem alterar dados). */
   aiDifficulty?: AiDifficulty;
   /** Relações ativas de agarrar/adesão. Fonte única da verdade para condição grappled. */

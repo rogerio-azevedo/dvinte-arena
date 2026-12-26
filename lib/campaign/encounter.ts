@@ -919,7 +919,7 @@ export function buildCampaignChapterCombat(input: {
   });
 
   const combat = startCombat({
-    sleepAllocationVersion: "srd-hd-v1",
+    sleepAllocationVersion: "srd-hd-wake-v2",
     seed: plan.seed,
     party: partyCombatants,
     monsters,

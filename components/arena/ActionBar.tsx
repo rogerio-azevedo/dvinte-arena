@@ -522,6 +522,7 @@ export function ActionBar({
   const grappleStarts = legal.filter((action) => action.type === "grapple-start");
   const monsterAbilities = legal.filter((action) => action.type === "monster-ability");
   const stabilizes = legal.filter((action) => action.type === "stabilize");
+  const wakes = legal.filter((action) => action.type === "wake-ally");
   const blastActions = legal.filter((action) => action.type === "eldritch-blast");
   const glaiveActions = legal.filter((action) => action.type === "eldritch-glaive");
   const fiendishResilienceAction = legal.find((action) => action.type === "fiendish-resilience");
@@ -706,7 +707,7 @@ export function ActionBar({
       (can("total-defense") ||
         can("withdraw") ||
         grappleStarts.length > 0 ||
-        stabilizes.length > 0),
+        stabilizes.length > 0 || wakes.length > 0),
   );
   const hasTactics = Boolean(
     actor && (hasPowerAttack || hasCombatExpertise || hasClassAbilities || hasManeuvers),
@@ -1298,6 +1299,16 @@ export function ActionBar({
               </div>
             </button>
           )}
+          {wakes.map((action) => (
+            <button key={`wake-${action.targetId}`} type="button" disabled={disabled}
+              className={`flex w-full items-center justify-between gap-2 rounded-xl bg-[#1f422d] px-3 text-left text-sm text-[#e8fff0] hover:bg-[#275439] ${phone ? "min-h-12 py-2.5" : "py-2"}`}
+              onClick={() => { onAction(action); setDrawer(null); }}>
+              <div>
+                <p className="font-medium">Acordar · {nameFor(action.targetId)}</p>
+                <p className="text-xs text-[#a5e0ba]">Despertar do Sono mágico · ação padrão</p>
+              </div>
+            </button>
+          ))}
           {stabilizes.map((action) => (
             <button
               key={`stabilize-${action.targetId}`}

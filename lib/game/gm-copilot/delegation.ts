@@ -172,6 +172,7 @@ export const delegatedCombatActionSchema = z
       "lay-on-hands",
       "divine-wholeness",
       "stabilize",
+      "wake-ally",
       "stand-up",
       "face",
       "swap-weapon",
@@ -372,6 +373,8 @@ export function describeLegalAction(
       return "Plenitude Divina (cura própria)";
     case "stabilize":
       return `Estabilizar ${targetName ?? "alvo"}`;
+    case "wake-ally":
+      return `Despertar ${targetName ?? "aliado"} do Sono`;
     case "grapple-start":
       return `Iniciar Agarrar em ${targetName ?? "alvo"}`;
     case "grapple-pin":

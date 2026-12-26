@@ -91,7 +91,7 @@ export function startPvpCombatWithCompanions(
   ]);
 
   return {
-    combat: startCombat({ seed, party, monsters, map, sleepAllocationVersion: "srd-hd-v1" }),
+    combat: startCombat({ seed, party, monsters, map, sleepAllocationVersion: "srd-hd-wake-v2" }),
     warnings: [...blueCompanions.warnings, ...redCompanions.warnings],
   };
 }

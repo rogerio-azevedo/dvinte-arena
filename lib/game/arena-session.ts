@@ -268,7 +268,7 @@ export function startTacticalScenarioCombat(input: {
     ...companionBuilt.companions,
   ]);
   let combat = startCombat({
-    sleepAllocationVersion: "srd-hd-v1",
+    sleepAllocationVersion: "srd-hd-wake-v2",
     seed: input.seed,
     party: fullParty,
     monsters,
@@ -347,7 +347,7 @@ export function startArenaCombat(input: {
     ...companionBuilt.companions,
   ]);
   let combat = startCombat({
-    sleepAllocationVersion: "srd-hd-v1",
+    sleepAllocationVersion: "srd-hd-wake-v2",
     seed: input.seed,
     party: fullParty,
     monsters: encounter.monsters,

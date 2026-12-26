@@ -1,4 +1,4 @@
-import { hasCondition } from "./conditions";
+import { hasCondition, removeCondition, syncVitalConditions } from "./conditions";
 import { immunityReasonForSave } from "./checks";
 import { combatDistanceFeet, hasCombatantLineOfEffect } from "./terrain";
 import type { Combatant, CombatState } from "./types";
@@ -17,7 +17,35 @@ export function parseSrdHitDiceCount(text?: string): number | undefined {
 }
 
 export function usesSrdSleepAllocation(state: CombatState): boolean {
-  return state.sleepAllocationVersion === "srd-hd-v1";
+  return state.sleepAllocationVersion === "srd-hd-v1" || state.sleepAllocationVersion === "srd-hd-wake-v2";
+}
+
+/** Distinguish the new awakening rules from encounters already saved with v1. */
+export function usesSrdSleepWake(state: CombatState): boolean {
+  return state.sleepAllocationVersion === "srd-hd-wake-v2";
+}
+
+export function hasMagicalSleep(target: Combatant): boolean {
+  return hasCondition(target, "sleeping") && !!target.activeEffects?.some(effect =>
+    effect.effectSpecId === "spell:sleep" && effect.conditions.includes("sleeping"),
+  );
+}
+
+/** Remove only magical Sleep sources; preserve other conditions and actual unconsciousness. */
+export function awakenMagicalSleep(target: Combatant): boolean {
+  if (!hasMagicalSleep(target) || hasCondition(target, "dead")) return false;
+  target.activeEffects = (target.activeEffects ?? []).filter(e =>
+    !(e.effectSpecId === "spell:sleep" && e.conditions.includes("sleeping")),
+  );
+  const remaining = new Set(target.activeEffects.flatMap(e => e.conditions));
+  if (!remaining.has("sleeping")) removeCondition(target, "sleeping");
+  syncVitalConditions(target);
+  // syncVitalConditions may remove unconscious on a healthy creature, but a
+  // different continuing magical effect can still sustain it.
+  if (remaining.has("unconscious") && !target.conditions.includes("unconscious")) {
+    target.conditions.push("unconscious");
+  }
+  return true;
 }
 
 /** Additional type-trait immunity; does not rewrite the generic checks-v3 behavior for old saves. */

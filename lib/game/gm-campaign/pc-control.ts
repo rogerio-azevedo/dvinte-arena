@@ -472,6 +472,7 @@ export function classifyCombatAction(
     case "total-defense":
     case "withdraw":
     case "stabilize":
+    case "wake-ally":
       return {
         actionKind: "defense",
         resourceKind: "none",
