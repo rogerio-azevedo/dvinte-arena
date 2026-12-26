@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import { CampaignClient } from "./CampaignClient";
+import { STORY_SHELL, StoryModeHeader } from "./StoryModeHeader";
 import { createCampaignStore, type CampaignStore } from "@/lib/campaign/storage";
 import { createCampaignSlot, deleteCampaignSlot, listCampaignSlots, type CampaignSlot } from "@/lib/campaign/slots";
 import { DIFFICULTIES } from "@/lib/campaign/adaptive";
@@ -12,6 +12,7 @@ export function CampaignSavePicker() {
   const [slots, setSlots] = useState<CampaignSlot[]>();
   const [active, setActive] = useState<{slot: CampaignSlot; store: CampaignStore}>();
   const [name, setName] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
   const [error, setError] = useState("");
   const refresh = useCallback(() => {
     try {
@@ -51,6 +52,7 @@ export function CampaignSavePicker() {
     try {
       open(createCampaignSlot(window.localStorage, name, crypto.randomUUID()));
       setName("");
+      setCreateOpen(false);
     } catch { setError("Não foi possível criar a partida. Confira o nome e o espaço disponível."); }
   }
   function remove(slot: CampaignSlot) {
@@ -79,55 +81,60 @@ export function CampaignSavePicker() {
     <ActiveCampaign key={active.slot.key} store={active.store} onSelectSave={leave}/>
   </>;
 
-  return <main className="mx-auto max-w-5xl space-y-8 px-4 py-8 text-[#f3e6d0] sm:px-8">
-    <nav className="flex flex-wrap gap-4 text-sm text-[#d4a054]"><Link href="/">← Início</Link></nav>
-    <header className="rounded-3xl border border-[#d4a054]/30 bg-[#1a120e] p-6 sm:p-9">
-      <p className="text-xs uppercase tracking-[.2em] text-[#d4a054]">Modo História · Valdória</p>
-      <h1 className="mt-2 text-3xl font-semibold">Suas partidas</h1>
-      <p className="mt-3 text-[#b9a48a]">Continue uma aventura salva ou comece uma nova. Cada partida tem seu próprio grupo, dificuldade e progresso.</p>
-    </header>
-    <section aria-label="Modo História cooperativo" className="grid gap-5 rounded-2xl border border-[#d4a054]/45 bg-[#221812] p-5 sm:grid-cols-[1fr_auto] sm:items-center sm:p-6">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-widest text-[#d4a054]">Online · 1 a 6 jogadores</p>
-        <h2 className="mt-2 text-xl font-semibold text-[#f3e6d0]">Aventura cooperativa</h2>
-        <p className="mt-2 text-sm leading-relaxed text-[#b9a48a]">Explore Valdória com seus amigos. Crie uma mesa privada, compartilhe o link de convite e retome a aventura salva no servidor. Suas partidas locais ficam separadas.</p>
-      </div>
-      <div className="grid gap-3 sm:min-w-[15rem]">
-        <Link href="/lobby/campanhas?criar=1" className="rounded-xl bg-[#c45c26] px-4 py-3 text-center font-semibold text-white hover:bg-[#d46b2c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d4a054]">Começar aventura cooperativa</Link>
-        <Link href="/lobby/campanhas" className="rounded-xl border border-[#d4a054]/45 px-4 py-3 text-center font-semibold text-[#f3e6d0] hover:bg-[#35271d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d4a054]">Minhas campanhas e convites →</Link>
-      </div>
-    </section>
+  return <main className={STORY_SHELL}>
+    <StoryModeHeader mode="solo" />
     {error && <p role="alert" className="rounded-xl border border-[#d4a054]/30 p-3">{error}</p>}
-    <section aria-label="Partidas locais" className="space-y-4">
-      <h2 className="text-xl font-semibold text-[#d4a054]">Partidas locais</h2>
-      <p className="text-sm text-[#b9a48a]">Salvas apenas neste navegador.</p>
-      {!slots ? <p>Carregando partidas…</p> : slots.length === 0 ? <p>Nenhuma partida local ainda.</p> :
-        <div className="grid gap-4 sm:grid-cols-2">{slots.map(slot => {
-          const save = slot.snapshot.save;
-          const chapter = getCampaignChapter(save.activeChapterId);
-          const difficulty = DIFFICULTIES.find(d=>d.id===save.settings?.difficulty)?.label ?? "Aventureiro (legado)";
-          const date = new Date(save.updatedAt);
-          return <article key={slot.key} className="space-y-3 rounded-2xl border border-[#d4a054]/30 bg-[#221812] p-5">
-            <div className="flex items-start justify-between gap-2">
-              <h3 className="min-w-0 break-words text-lg font-semibold">{slot.name}</h3>
-              <button type="button" onClick={()=>remove(slot)} aria-label={`Excluir partida ${slot.name}`} title={`Excluir partida ${slot.name}`} className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-[#d4a054]/25 text-[#e08a7a] hover:border-[#e08a7a] hover:bg-[#e08a7a]/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e08a7a]">
-                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V3h8v3M19 6l-1 15H6L5 6M10 10v7M14 10v7"/></svg>
-              </button>
-            </div>
-            <p className="text-sm">Capítulo {chapter?.number ?? 1} · {chapter?.title}</p>
-            <p className="text-sm text-[#d4a054]">{difficulty} · {save.completedChapterIds.length} capítulo(s) concluído(s)</p>
-            <p className="break-words text-sm text-[#b9a48a]">{save.party.map(h=>h.name+" (nv "+h.level+")").join(" · ")}</p>
-            <p className="text-xs text-[#b9a48a]">Atualizado: {Number.isFinite(date.getTime()) ? date.toLocaleString("pt-BR") : "data indisponível"}</p>
-            {slot.snapshot.warning && <p className="text-xs text-[#e08a7a]">{slot.snapshot.warning}</p>}
-            <button type="button" onClick={()=>open(slot)} className="w-full rounded-xl bg-[#c45c26] px-4 py-3 font-semibold text-white">Continuar {slot.name}</button>
-          </article>;
-        })}</div>}
+    <section aria-labelledby="solo-saves-title" className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 id="solo-saves-title" className="text-xl font-semibold">Minhas aventuras solo</h2>
+          <p className="mt-1 text-sm text-[#b9a48a]">Salvas neste navegador · um jogador controla todos os heróis.</p>
+        </div>
+        <button type="button" aria-expanded={createOpen} aria-controls="new-solo-adventure" onClick={() => setCreateOpen(open => !open)} className="w-full rounded-xl bg-[#c45c26] px-4 py-3 text-center font-semibold text-white hover:bg-[#d46b2c] sm:w-auto">＋ Nova aventura solo</button>
+      </div>
+      {createOpen && <form id="new-solo-adventure" onSubmit={create} className="flex flex-col gap-3 rounded-xl border border-[#d4a054]/30 bg-[#221812] p-4 sm:flex-row sm:items-end">
+        <label className="min-w-0 flex-1 text-sm">Nome da aventura
+          <input required maxLength={80} value={name} onChange={e=>setName(e.target.value)} placeholder="Ex.: Guardiões de Valdória" className="mt-1 block w-full rounded-lg border border-[#d4a054]/30 bg-[#140f0c] px-3 py-2"/>
+        </label>
+        <button disabled={!slots || !name.trim()} className="rounded-lg bg-[#c45c26] px-4 py-2.5 font-semibold text-white disabled:opacity-50">Começar aventura</button>
+        <button type="button" onClick={() => setCreateOpen(false)} className="rounded-lg border border-[#d4a054]/30 px-4 py-2.5 text-[#d4a054]">Cancelar</button>
+      </form>}
+      {!slots ? <p role="status" className="rounded-xl border border-[#d4a054]/25 p-5 text-[#b9a48a]">Carregando aventuras…</p> : slots.length === 0 ?
+        <div className="rounded-xl border border-dashed border-[#d4a054]/30 p-6 text-center">
+          <h3 className="font-semibold">Nenhuma aventura solo ainda</h3>
+          <p className="mt-1 text-sm text-[#b9a48a]">Comece uma nova aventura para encontrar seu grupo em Valdória.</p>
+        </div> :
+        <div className="overflow-hidden rounded-xl border border-[#d4a054]/25 bg-[#1a120e]">
+          <div aria-hidden="true" className="hidden border-b border-[#d4a054]/20 bg-[#251b14] px-4 py-3 text-xs font-semibold uppercase tracking-wide text-[#b9a48a] lg:grid lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)_minmax(0,1.35fr)_minmax(0,.85fr)_9.75rem] lg:gap-4">
+            <span>Aventura</span><span>Progresso</span><span>Grupo</span><span>Atualizado</span><span className="text-right">Ações</span>
+          </div>
+          <ul aria-label="Lista de aventuras solo" className="divide-y divide-[#d4a054]/20">{slots.map(slot => {
+            const save = slot.snapshot.save;
+            const chapter = getCampaignChapter(save.activeChapterId);
+            const difficulty = DIFFICULTIES.find(d=>d.id===save.settings?.difficulty)?.label ?? "Aventureiro (legado)";
+            const date = new Date(save.updatedAt);
+            return <li key={slot.key} className="grid min-w-0 gap-2 px-4 py-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)_minmax(0,1.35fr)_minmax(0,.85fr)_9.75rem] lg:items-center lg:gap-4">
+              <div className="min-w-0">
+                <h3 className="break-words font-semibold">{slot.name}</h3>
+                <p className="mt-1 break-words text-xs text-[#b9a48a]">Cap. {chapter?.number ?? 1} · {chapter?.title}</p>
+                {slot.snapshot.warning && <p className="mt-1 text-xs text-[#e08a7a]">{slot.snapshot.warning}</p>}
+              </div>
+              <div className="min-w-0 text-sm">
+                <p className="text-[#e2b576]">{difficulty}</p>
+                <p className="text-xs text-[#b9a48a]">{save.completedChapterIds.length} capítulo(s) concluído(s)</p>
+              </div>
+              <p className="min-w-0 break-words text-xs leading-relaxed text-[#b9a48a]">{save.party.map(h=>h.name+" (nv "+h.level+")").join(" · ") || "Grupo a definir"}</p>
+              <p className="text-xs text-[#b9a48a]"><span className="lg:hidden">Atualizado: </span>{Number.isFinite(date.getTime()) ? date.toLocaleString("pt-BR") : "Data indisponível"}</p>
+              <div className="flex min-w-0 items-center gap-2 lg:justify-end">
+                <button type="button" onClick={()=>open(slot)} aria-label={`Continuar ${slot.name}`} className="min-h-11 flex-1 rounded-lg bg-[#c45c26] px-4 py-2 text-sm font-semibold text-white hover:bg-[#d46b2c] lg:flex-none">Continuar</button>
+                <button type="button" onClick={()=>remove(slot)} aria-label={`Excluir partida ${slot.name}`} title={`Excluir partida ${slot.name}`} className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-[#d4a054]/25 text-[#e08a7a] hover:border-[#e08a7a] hover:bg-[#e08a7a]/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e08a7a]">
+                  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V3h8v3M19 6l-1 15H6L5 6M10 10v7M14 10v7"/></svg>
+                </button>
+              </div>
+            </li>;
+          })}</ul>
+        </div>}
     </section>
-    <form onSubmit={create} className="space-y-4 rounded-2xl border border-[#d4a054]/30 bg-[#1a120e] p-5">
-      <h2 className="text-xl text-[#d4a054]">Nova partida</h2>
-      <label className="block text-sm">Nome da partida<input required maxLength={80} value={name} onChange={e=>setName(e.target.value)} placeholder="Ex.: Guardiões de Valdória" className="mt-2 block w-full rounded-lg border border-[#d4a054]/30 bg-[#140f0c] px-3 py-2"/></label>
-      <button disabled={!slots || !name.trim()} className="rounded-xl bg-[#c45c26] px-5 py-3 font-semibold text-white disabled:opacity-50">Começar nova partida</button>
-    </form>
   </main>;
 }
 

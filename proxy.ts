@@ -13,6 +13,10 @@ export function proxy(request: NextRequest) {
   if (request.nextUrl.pathname === "/mesa/acampamento") {
     return NextResponse.next();
   }
+  // História Solo permanece pública; apenas a seleção cooperativa exige login.
+  if (request.nextUrl.pathname === "/campaign" && request.nextUrl.searchParams.get("modo") !== "coop") {
+    return NextResponse.next();
+  }
   const sessionCookie = getSessionCookie(request);
   if (sessionCookie) return NextResponse.next();
   const login = new URL("/entrar", request.url);
@@ -23,6 +27,7 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     "/monsters",
+    "/campaign",
     "/characters",
     "/characters/:path*",
     "/lobby",

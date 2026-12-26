@@ -1,5 +1,7 @@
 # Entrada cooperativa pelo Modo História — 26/12/2026
 
+**Registro histórico:** o seletor atual usa [abas Solo/Cooperativa e listas compactas](qa-story-solo-coop-tabs-20261226.md). O script de QA foi atualizado para esse novo fluxo.
+
 Base `375344b` · mudança exclusivamente de navegação/UX, sem regras/API/persistência novas.
 
 Na tela **Suas partidas** de Valdória (`/campaign`), o destaque **Aventura cooperativa** aparece antes das partidas locais:

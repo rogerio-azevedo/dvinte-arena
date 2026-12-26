@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { STORY_COOP } from "@/components/campaign/StoryModeHeader";
 import {
   useState,
   useEffect,
@@ -398,16 +399,16 @@ export function Table({ id }: { id: string }) {
   return (
     <main className={s.page}>
       <nav>
-        <Link href={root}>← Minhas campanhas</Link>
+        <Link href={STORY_COOP}>← Minhas aventuras cooperativas</Link>
         {state && (
           <span data-testid="revision">Salvo · rev. {state.revision}</span>
         )}
       </nav>
       <header>
         <small>
-          Valdória · {state?.session ? "Sessão aberta" : "Mesa privada"}
+          História Cooperativa · {state?.session ? "Sessão aberta" : "Aventura privada"}
         </small>
-        <h1>{state?.title ?? entry?.title ?? "Campanha cooperativa"}</h1>
+        <h1>{state?.title ?? entry?.title ?? "Aventura cooperativa"}</h1>
         {state && (
           <p>
             {
@@ -449,7 +450,7 @@ export function Table({ id }: { id: string }) {
               <>
                 <p>
                   O anfitrião precisa aprovar sua entrada. O link por si só não
-                  dá acesso à mesa.
+                  dá acesso à aventura.
                 </p>
                 <Alias />
                 <button disabled={busy}>Pedir entrada</button>

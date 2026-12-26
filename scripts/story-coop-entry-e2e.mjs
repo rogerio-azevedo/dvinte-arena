@@ -1,12 +1,12 @@
-// Modo História entry → same private co-op directory, host and invitee browsers. Disposable DB only.
+// Story Solo/Coop tabs, compact list, private invite and online resume. Disposable DB only.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 const { chromium } = createRequire(import.meta.url)("playwright-core");
-const origin = "http://127.0.0.1:3483";
+const origin = "http://127.0.0.1:3484";
 assert.equal(process.env.BETTER_AUTH_URL, origin);
 const db = new URL(process.env.DATABASE_URL);
-assert.equal(db.host, "127.0.0.1:56476");
+assert.equal(db.host, "127.0.0.1:56477");
 assert.equal(db.pathname, "/lobbyqa");
 assert.equal(process.env.LOBBY_PASSWORDS_ENABLED, undefined);
 const browsers = [],
@@ -141,36 +141,62 @@ try {
   assert.equal(await button(a,"Continuar Aventura descartável").count(),0);
   assert.equal(await a.evaluate(key=>localStorage.getItem(key),keepKey),solo);
   assert.equal(await a.evaluate(()=>localStorage.getItem("qa-unrelated-character")),"unchanged");
-  console.log("PASS: local cancel, confirm delete, reload and other save isolation alongside co-op CTAs");
-  await shot(a, "story-entry-1280");
-  await a.getByRole("link", { name: "Começar aventura cooperativa" }).click();
+  console.log("PASS: compact local list, cancel, confirm delete, reload and other save isolation");
+  await shot(a, "story-solo-1280");
+  assert.equal(await a.getByRole("link",{name:/História Solo/}).getAttribute("aria-current"),"page");
+  assert.equal(await a.getByRole("list",{name:"Lista de aventuras solo"}).locator("li").count(),2);
+  await a.getByRole("link", { name: /História Cooperativa/ }).click();
   await a.waitForURL(u => u.pathname === "/entrar");
   const next = new URL(a.url()).searchParams.get("next");
-  assert.equal(next, "/lobby/campanhas?criar=1");
+  assert.equal(next, "/campaign?modo=coop");
   await check(post(a, "/api/auth/sign-up/email", {
     name: "Alba", email: randomUUID() + "@example.invalid", password: randomUUID()
   }));
   await a.goto(origin + next,{waitUntil:"domcontentloaded"});
-  await a.getByLabel("Nome da campanha").waitFor();
-  assert.equal(await a.locator("h2").first().innerText(), "Nova campanha");
+  await a.getByRole("heading",{name:"Nenhuma aventura cooperativa ainda"}).waitFor();
+  assert.equal(await a.getByRole("link",{name:/História Cooperativa/}).getAttribute("aria-current"),"page");
+  assert.equal(await a.getByRole("heading",{name:"Minhas aventuras solo"}).count(),0);
+  await shot(a,"story-coop-empty-1280");
+  await a.getByRole("link",{name:/Nova aventura cooperativa/}).click();
+  await a.getByLabel("Nome da aventura").waitFor();
+  assert.equal(new URL(a.url()).searchParams.get("nova"),"1");
+  // Keep the mobile Solo fixture independent from the desktop save.
   await b.goto(origin + "/campaign",{waitUntil:"domcontentloaded"});
-  await shot(b, "story-entry-390");
-  await b.getByRole("link", { name: "Começar aventura cooperativa" }).click();
-  await b.getByLabel("Nome da campanha").waitFor();
-  assert.equal(await b.locator("h2").first().innerText(), "Nova campanha");
-  await shot(b, "story-create-390");
-  await b.getByRole("link", { name: "← Modo História" }).click();
-  await b.getByRole("link", { name: /Minhas campanhas e convites/ }).click();
-  await b.getByRole("heading", { name: "Minhas campanhas" }).waitFor();
-  assert.equal(await b.locator("h2").first().innerText(), "Minhas campanhas");
-  await b.getByText(/Suas aventuras e convites aprovados/).waitFor();
-  await shot(b, "story-directory-390");
-  await a.getByLabel("Nome da campanha").fill("Os guardiões do vale");
+  await b.evaluate(([key,raw])=>localStorage.setItem(key,raw),[CAMPAIGN_STORAGE_KEY,solo]);
+  await b.reload({waitUntil:"domcontentloaded"});
+  await button(b,"Continuar Partida anterior").waitFor();
+  await shot(b, "story-solo-390");
+  await b.getByRole("button",{name:/Nova aventura solo/}).click();
+  await b.getByLabel("Nome da aventura").fill("Teste solo novo");
+  await click(b,"Começar aventura");
+  await button(b,"Voltar às partidas").waitFor();
+  await click(b,"Voltar às partidas");
+  await button(b,"Continuar Teste solo novo").waitFor();
+  assert.equal(await b.getByRole("list",{name:"Lista de aventuras solo"}).locator("li").count(),2);
+  assert.equal(await b.evaluate(key=>localStorage.getItem(key),CAMPAIGN_STORAGE_KEY),solo);
+  await b.getByRole("link", { name: /História Cooperativa/ }).click();
+  await b.getByRole("heading",{name:"Nenhuma aventura cooperativa ainda"}).waitFor();
+  assert.equal(await b.getByRole("button",{name:/Continuar Teste solo novo/}).count(),0);
+  await shot(b, "story-coop-empty-390");
+  await b.getByRole("link",{name:/Nova aventura cooperativa/}).click();
+  await b.getByLabel("Nome da aventura").waitFor();
+  await shot(b,"story-create-390");
+  await b.getByRole("link",{name:"← Minhas aventuras cooperativas"}).click();
+  await b.getByRole("heading",{name:"Nenhuma aventura cooperativa ainda"}).waitFor();
+  // Historical directory entry and create deep link remain compatible.
+  await b.goto(origin+"/lobby/campanhas?criar=1",{waitUntil:"domcontentloaded"});
+  await b.waitForURL(u=>u.pathname==="/campaign"&&u.searchParams.get("modo")==="coop"&&u.searchParams.get("nova")==="1");
+  await b.getByLabel("Nome da aventura").waitFor();
+  await b.getByRole("link",{name:"← Minhas aventuras cooperativas"}).click();
+  await b.getByLabel("Link de convite").fill("https://invalid.example/lobby/campanhas/11111111-1111-4111-8111-111111111111");
+  await click(b,"Entrar na aventura");
+  await b.getByRole("alert").filter({hasText:"Cole o link de convite"}).waitFor();
+  await a.getByLabel("Nome da aventura").fill("Os guardiões do vale");
   await a.getByLabel("Meu apelido").fill("Alba");
   await a.getByLabel("Nível inicial").fill("10");
   await a.locator("select[name=difficulty]").selectOption("explorer");
   await shot(a, "coop-directory");
-  await click(a, "Criar campanha");
+  await click(a, "Criar aventura");
   await rev(a, 1);
   const url = a.url(),
     path = "/api/coop/" + url.split("/").pop();
@@ -194,7 +220,9 @@ try {
   await click(a, "Copiar link de convite");
   const copied = await a.evaluate(() => navigator.clipboard.readText());
   assert.equal(copied, url);
-  await b.goto(copied,{waitUntil:"domcontentloaded"});
+  await b.getByLabel("Link de convite").fill(copied);
+  await click(b,"Entrar na aventura");
+  await b.waitForURL(copied);
   await b.getByLabel("Meu apelido").fill("Beto");
   await click(b, "Pedir entrada");
   await b.getByText(/Pedido enviado/).waitFor();
@@ -217,7 +245,7 @@ try {
   await shot(a, "coop-table");
   await shot(b, "coop-mobile");
   console.log(
-    "PASS: Story entry, auth next, create form priority on 1280/390, invite link, approval, two players, same private co-op session",
+    "PASS: distinct tabs, auth next, legacy redirect, create forms, reject external invite, paste real link, approval, two players, same private session",
   );
   await a.goto(origin + "/campaign",{waitUntil:"domcontentloaded"});
   await button(a, "Continuar Partida anterior").waitFor();
@@ -227,9 +255,17 @@ try {
   assert.equal(await a.evaluate(key=>localStorage.getItem(key),keepKey),null);
   assert.equal(await a.evaluate(key=>localStorage.getItem(key),CAMPAIGN_STORAGE_KEY),solo);
   assert.equal((await load()).revision,6);
-  await a.getByRole("link",{name:/Minhas campanhas e convites/}).click();
+  await a.getByRole("link",{name:/História Cooperativa/}).click();
+  await a.getByRole("list",{name:"Lista de aventuras cooperativas"}).waitFor();
+  assert.equal(await a.getByRole("heading",{name:"Minhas aventuras solo"}).count(),0);
+  await shot(a,"story-coop-saved-1280");
   await a.getByRole("link",{name:/Os guardiões do vale/}).click();
   await rev(a, 6);
+  await b.getByRole("link",{name:"← Minhas aventuras cooperativas"}).click();
+  await b.getByRole("list",{name:"Lista de aventuras cooperativas"}).waitFor();
+  await shot(b,"story-coop-saved-390");
+  await b.getByRole("link",{name:/História Solo/}).click();
+  await button(b,"Continuar Teste solo novo").waitFor();
   assert.deepEqual(errors,[]);
   console.log("PASS: solo legacy bytes unchanged, co-op reopening from Story, no browser errors");
 } catch (error) {

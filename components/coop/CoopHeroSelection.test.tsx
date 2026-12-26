@@ -35,22 +35,35 @@ describe("Coop campaign hero selection and inline wizard", () => {
     resetCharactersCache();
   });
 
-  test("direct Story create entry prioritizes the same form, default retains campaign list first", async () => {
+  test("Story coop lists only online adventures and invites, separates create form, validates pasted links", async () => {
+    const id="11111111-1111-4111-8111-111111111111";
     vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
       const url = String(input);
-      return new Response(JSON.stringify(url === "/api/characters" ? { characters: [], authenticated: true } : []), {
+      return new Response(JSON.stringify(url === "/api/characters"
+        ? { characters: [], authenticated: true }
+        : [{ id, title: "Guardiões", revision: 3, sessionId: null, inviteId: "convite" }]), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });
     });
-    const { rerender } = render(<CampaignDirectory startWithNew />);
-    const list = () => screen.getByRole("heading", { name: "Minhas campanhas" });
-    const form = () => screen.getByRole("heading", { name: "Nova campanha" });
-    expect(form().compareDocumentPosition(list()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByRole("link", { name: "← Modo História" }).getAttribute("href")).toBe("/campaign");
-    rerender(<CampaignDirectory />);
-    expect(list().compareDocumentPosition(form()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    await screen.findByText(/Suas aventuras e convites aprovados/);
+    const { rerender } = render(<CampaignDirectory />);
+    expect(screen.getByRole("link", { name: /História Cooperativa/ }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: /Nova aventura cooperativa/ }).getAttribute("href")).toBe("/campaign?modo=coop&nova=1");
+    expect(await screen.findByRole("link", { name: "Aceitar convite para Guardiões" })).toBeTruthy();
+    expect(screen.queryByLabelText("Nome da aventura")).toBeNull();
+    const input=screen.getByLabelText("Link de convite");
+    const enter=screen.getByRole("button",{name:"Entrar na aventura"});
+    fireEvent.change(input,{target:{value:"https://attacker.invalid/lobby/campanhas/"+id}});
+    fireEvent.click(enter);
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(pushMock).not.toHaveBeenCalled();
+    fireEvent.change(input,{target:{value:window.location.origin+"/lobby/campanhas/"+id}});
+    fireEvent.click(enter);
+    expect(pushMock).toHaveBeenCalledWith("/lobby/campanhas/"+id);
+    rerender(<CampaignDirectory startWithNew />);
+    expect(screen.getByRole("heading", { name: "Nova aventura cooperativa" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Minhas aventuras cooperativas" })).toBeNull();
+    expect(screen.getByLabelText("Nome da aventura")).toBeTruthy();
   });
 
   test("CampaignDirectory lets host choose a saved character or create one in the wizard without losing form fields", async () => {
@@ -94,13 +107,13 @@ describe("Coop campaign hero selection and inline wizard", () => {
       throw new Error(`Unexpected fetch: ${url}`);
     });
 
-    render(<CampaignDirectory />);
+    render(<CampaignDirectory startWithNew />);
     expect(await screen.findByText(/Serena da Luz/i)).toBeTruthy();
 
     // Starting level syncs to selected saved character (Nv 4).
     expect((screen.getByLabelText("Nível inicial") as HTMLInputElement).value).toBe("4");
 
-    fireEvent.change(screen.getByLabelText("Nome da campanha"), {
+    fireEvent.change(screen.getByLabelText("Nome da aventura"), {
       target: { value: "Guarda de Valdória" },
     });
     fireEvent.change(screen.getByLabelText("Meu apelido"), {
@@ -122,15 +135,15 @@ describe("Coop campaign hero selection and inline wizard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
-    fireEvent.click(screen.getByRole("button", { name: "Salvar e usar na campanha" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar e usar na aventura" }));
 
     expect(await screen.findByText(/Thorin Escudo/i)).toBeTruthy();
-    expect((screen.getByLabelText("Nome da campanha") as HTMLInputElement).value).toBe(
+    expect((screen.getByLabelText("Nome da aventura") as HTMLInputElement).value).toBe(
       "Guarda de Valdória",
     );
     expect((screen.getByLabelText("Meu apelido") as HTMLInputElement).value).toBe("Rogério");
 
-    fireEvent.click(screen.getByRole("button", { name: "Criar campanha" }));
+    fireEvent.click(screen.getByRole("button", { name: "Criar aventura" }));
     await waitFor(() => expect(createdBody).not.toBeNull());
     expect(createdBody!.characterId).toBe(saved[1]!.id);
     expect(createdBody!.classId).toBeUndefined();

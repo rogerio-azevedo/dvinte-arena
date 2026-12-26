@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { CampaignDirectory } from "@/components/coop/Directory";
+import { redirect } from "next/navigation";
+import { STORY_COOP, STORY_COOP_NEW } from "@/components/campaign/StoryModeHeader";
 
 type DirectoryProps = {
   searchParams: Promise<{ criar?: string | string[] }>;
@@ -7,12 +8,12 @@ type DirectoryProps = {
 
 async function DirectoryMode({ searchParams }: DirectoryProps) {
   const { criar } = await searchParams;
-  return <CampaignDirectory startWithNew={criar === "1"} />;
+  return redirect(criar === "1" ? STORY_COOP_NEW : STORY_COOP);
 }
 
 export default function Page(props: DirectoryProps) {
   return (
-    <Suspense fallback={<p>Carregando campanhas cooperativas…</p>}>
+    <Suspense fallback={<p>Carregando História Cooperativa…</p>}>
       <DirectoryMode {...props} />
     </Suspense>
   );

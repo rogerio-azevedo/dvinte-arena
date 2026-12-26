@@ -114,12 +114,13 @@ try {
     .getByRole("link", { name: /Campanha cooperativa/ })
     .first()
     .click();
-  await a.getByLabel("Nome da campanha").fill("Os guardiões do vale");
+  await a.getByRole("link", { name: /Nova aventura cooperativa/ }).click();
+  await a.getByLabel("Nome da aventura").fill("Os guardiões do vale");
   await a.getByLabel("Meu apelido").fill("Alba");
   await a.getByLabel("Nível inicial").fill("10");
   await a.locator("select[name=difficulty]").selectOption("explorer");
   await shot(a, "coop-directory");
-  await click(a, "Criar campanha");
+  await click(a, "Criar aventura");
   await rev(a, 1);
   const url = a.url(),
     path = "/api/coop/" + url.split("/").pop();
