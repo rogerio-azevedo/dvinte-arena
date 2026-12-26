@@ -1,10 +1,10 @@
 # DVinte — fila de planos e checkpoints
 
-**Auditoria de 26/12/2026 · checkpoint integrado rodada 6, base `4c3dd29`.**
+**Auditoria de 26/12/2026 · rodada 6, mais checkpoints de UX integrados sobre `375344b`.**
 
-Este índice é a entrada única da fila. **19 planos permanecem ativos**, dos quais **15**
-estão nas cinco frentes prioritárias e **4** em backlog fora delas. **14 planos ficam
-arquivados** (nenhum novo nesta auditoria: os 19 mantêm lacunas próprias comprovadas).
+Este índice é a entrada única da fila. **20 planos permanecem ativos**, dos quais **15**
+estão nas cinco frentes prioritárias, **1** é o novo plano transversal de automação integral das magias (proposta, implementação pendente), e **4** em backlog fora delas. **14 planos ficam
+arquivados** (nenhum novo nesta auditoria: os planos mantêm lacunas próprias comprovadas).
 Arquivar significa mover o documento de uma entrega concluída para `archive/`, nunca excluir código, arte, testes ou histórico.
 Os textos antigos são especificações históricas: use primeiro o status atualizado no topo
 e o último checkpoint, não a descrição inicial de um gap já corrigido.
@@ -31,6 +31,18 @@ regressão automatizada, teste sintético descartável quando houver DB, build e
 de publicação. Não confundir teste de componente/local com sessão real de produção.
 Revalidar base antes de desenvolver e coordenar releases isoladas; nenhum gap deve
 ser aberto novamente apenas porque aparece no texto histórico.
+
+## Novos checkpoints de UX — concluídos no escopo, integrados sobre `375344b`
+
+- **Partidas locais:** lixeira individual com confirmação nomeada, cancelamento, exclusão apenas do slot, preservação de outras partidas e proteção contra recriação por aba antiga (`95c21de`).
+- **Entrada cooperativa de Valdória:** CTA direto em `/campaign` para criar campanha privada online e acessar campanhas/convites (`27fbf32`), sem misturar saves locais com sessão de servidor. [QA combinada](../qa-story-coop-entry-20261226.md): desktop/mobile, dois jogadores, exclusões sintéticas, retomada e revisão preservada (`8dfbd67`).
+- **Painel de magias:** seleção responsiva maior, pesquisa/filtros fixos, scroll interno e ajuste ao viewport visual móvel/teclado (`8e92758`). QA da fonte em quatro viewports e regressões de ActionBar; não altera magias disponíveis, slots nem regras. Não reabre Grimório V2 arquivado.
+
+Estes três itens não possuem plano ativo independente a arquivar; são checkpoints integrados, não evidência de deploy Ready ainda. Nenhum plano maior foi dado por encerrado.
+
+## Plano ativo transversal — automação integral das magias
+
+[Automação integral das magias SRD 3.5](automacao-integral-magias-srd35.md) e [inventário nominal das 615 entradas](automacao-integral-magias-srd35-inventario.csv): `61` automáticas, `5` parciais e `549` de consulta; o denominador futuro de entradas jogáveis é `612`. Auditoria e plano macro por famílias/contratos, **não implementação**. Complementa Metamagia, Compêndio e as demais frentes sem duplicar motores. Execução e gates de cada lote ainda pendentes de priorização.
 
 ## Planos ativos por frente
 
