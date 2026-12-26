@@ -8,6 +8,7 @@ import {
   P0_ALL_AUDITED_SPELL_IDS,
   P1A_SPELL_IDS,
   P1B_SPELL_IDS,
+  P2_SPELL_IDS,
   RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS,
   SPELL_RUNTIME_CONTRACT_VERSION,
   canonicalizeSpellId,
@@ -94,6 +95,7 @@ const SCENE_EXPLORATION_BUFF_IDS = new Set([
 
 const P1A_SPELL_SET = new Set<string>(P1A_SPELL_IDS);
 const P1B_SPELL_SET = new Set<string>(P1B_SPELL_IDS);
+const P2_SPELL_SET = new Set<string>(P2_SPELL_IDS);
 
 const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
   // 9 Consulta com rota runtime (NÃO promovidos a automated/partial por mero handler)
@@ -225,6 +227,42 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
     "P1B runtime: alcance Médio por NC, sem RM, teto +20 no teste de dissipação (vs CD 11 + NC), sucesso automático nas próprias magias, modo direcionado (aliado ou inimigo, todos efeitos + maldições removíveis por Remover Maldição) e modo área (explosão 6 m, 1 efeito de maior NC por criatura), preservando Campo Antimagia/Forma Selvagem; contramágica reativa e objetos mágicos temporariamente suprimidos (1d4 rodadas) ficam pendentes.",
   "spell-resistance":
     "P1B runtime: toque, 1 min/NC, concede RM 12 + NC sem acumular com RM existente (prevalece a maior), integrada ao motor de combate, invocações de Bruxo, Ficha Viva, persistência/descanso e pré-buff em exploração; Estender elegível e Persistente bloqueada (Toque); baixar RM voluntariamente como ação padrão e badge automático pendentes.",
+
+  // === Lote P2 (17 magias Cloud of War e IA — mantidas honestamente em `reference` no compêndio) ===
+  invisibility:
+    "P2 runtime: Pessoal/Toque, 1 min/NC, RM/Vontade inofensivo, ocultação real por ator em Cloud of War/PvP/IA/MCP sem vazamento de IDs/eventos, 50% miss chance, +2 ataque/nega DES (salvo Esquiva Sobrenatural/Ver o Invisível/Visão da Verdade/Blindsight/Poeira Ofuscante), quebra imediata em ação ofensiva e supressão em Campo Antimagia; objetos inanimados/Permanência ficam ao Mestre.",
+  "invisibility-greater":
+    "P2 runtime: Pessoal/Toque, 1 rodada/NC, RM/Vontade inofensivo, ocultação por ator sem quebra em ataques/magias hostis, 50% miss chance, +2 ataque/nega DES, supressão antimágica e dissipação; badge permanece Consulta até homologação integral.",
+  "true-seeing":
+    "P2 runtime: efeito SRD 3.5 (1 min/NC, 36 m / 120 pés + LoS, supera escuridão normal/mágica, invisibilidade, Nublar, Deslocamento e Imagem Espelhada, reduz Piscar para 20%, nunca atravessa paredes/névoa/Esconder-se mundano, suprimido por Campo Antimagia e dissipável) implementado e validado em projeção/browser; conjuração automática bloqueada fail-closed pelo componente material obrigatório (250 PO unguento ocular).",
+  glitterdust:
+    "P2 runtime: alcance Médio, dispersão 3 m (ponto ou alvo), 1 rodada/NC, sem RM; delineia invisíveis e aplica −40 em Esconder-se sem teste, cegando em falha de Vontade (com respeito a imunidade à cegueira); badge permanece Consulta.",
+  "blindness-deafness":
+    "P2 runtime: alcance Médio, componente apenas Verbal (bloqueado por Silêncio), criatura viva, Permanente (D), Fortitude anula, RM Sim; aplica cegueira (−2 CA, nega DES, 50% falha, visão bloqueada) OU surdez (20% falha em magias verbais, −4 iniciativa) à escolha; curável por Remover Cegueira/Surdez, Cura Completa e Dissipar.",
+  silence:
+    "P2 runtime: alcance Longo, emanação 6 m em ponto (sem TR/RM) ou criatura (Vontade anula + RM se hostil; acompanha movimento), 1 min/NC, bloqueia magias com componente verbal, anula dano/efeitos sônicos, respeita LoE e Campo Antimagia e sanitiza origem oculta na projeção; objetos carregados/escutar narrativo ficam ao Mestre.",
+  "obscuring-mist":
+    "P2 runtime: nuvem estacionária 6 m de raio centrada no conjurador, 1 min/NC, sem RM; obscurece toda visão (incl. Visão no Escuro e Visão da Verdade: 20% a 1,5 m / 50% além), queimada por Bola de Fogo/Coluna de Chamas e suprimida por Campo Antimagia; vento ambiental fica ao Mestre.",
+  "fog-cloud":
+    "P2 runtime: alcance Médio, nuvem estacionária 6 m de raio (ponto ou alvo), 10 min/NC, sem RM; 20% camuflagem a 1,5 m e 50% além (ignora Visão no Escuro e Visão da Verdade; Blindsight supera); vento ambiental fica ao Mestre.",
+  "solid-fog":
+    "P2 runtime: alcance Médio, nuvem densa 6 m (ponto ou alvo), 1 min/NC, sem RM; obscurece visão (20%/50%), reduz movimento a 1,5 m/ação, proíbe passo de 1,5 m, aplica −2 ataque/dano corpo a corpo, bloqueia armas à distância comuns (permite raios mágicos), amortece quedas (−1d6/3 m) e respeita Movimentação Livre.",
+  "sleet-storm":
+    "P2 runtime: alcance Longo, cilindro 12 m de raio (ponto ou alvo), 1 rodada/NC, sem RM; bloqueia toda visão (50% mesmo adjacente), apaga tochas/fogueiras comuns na área e exige Equilíbrio CD 10 para mover a metade da velocidade (falha trava; falha por 5+ derruba; Movimentação Livre supera).",
+  "mirror-image":
+    "P2 runtime: Pessoal, 1 min/NC, cria 1d4 + floor(NC/3) imagens (máx. 8) com CA 10 + tamanho + DES; sorteia alvo em ataques e magias direcionadas (acerto destrói imagem); ignorada por atacantes cegos, Visão às Cegas, Visão da Verdade ou quando o conjurador está invisível; área afeta o real normalmente.",
+  blur:
+    "P2 runtime: Toque, apenas Verbal, 1 min/NC, RM/Vontade inofensivo; concede 20% de falha ilusória não acumulativa, anulada por Visão da Verdade/Visão às Cegas (não por Ver o Invisível), suprimida por Campo Antimagia e dissipável.",
+  displacement:
+    "P2 runtime: Toque, 1 rodada/NC, RM/Vontade inofensivo; concede 50% de falha ilusória sem ocultar posição/alvo, anulada por Visão da Verdade/Visão às Cegas (não por Ver o Invisível), suprimida por Campo Antimagia e dissipável.",
+  blink:
+    "P2 runtime: Pessoal, 1 rodada/NC; 50% falha defensiva (20% contra Ver o Invisível/Visão da Verdade ou energia/force; 0% ambos), 50% falha em magias direcionadas (exceto energia/abjuração), metade dano de área/queda, +2 ataque negando DES, 20% falha em ataques/magias próprios e 3/4 de velocidade; atravessar paredes sólidas e combate no Plano Etéreo ficam ao Mestre.",
+  "hold-monster":
+    "P2 runtime: alcance Médio, criatura viva, 1 rodada/NC, Vontade anula, RM Sim, [Afeta a Mente]; paralisa na falha e executa novo teste de Vontade toda rodada no turno do alvo (ação completa, via especificação modular `repeatedSave` sem pre-roll falso); respeita imunidades mentais, Movimentação Livre, Remover Paralisia e Quebrar Encantamento.",
+  "charm-person":
+    "P2 runtime: alcance Curto, humanoide, 1 hora/NC, Vontade anula (+5 se ameaçado/atacado pelo conjurador/aliados), RM Sim, [Afeta a Mente]; torna NPC amigável ao conjurador sem transferir turno nem sequestrar PC, quebra imediatamente sob ameaça/ataque do grupo, suprimido por Proteção contra o Mal e inclui helper de disputa oposta de Carisma.",
+  "dominate-person":
+    "P2 runtime: 1 rodada completa (conclui no início do próximo turno via `pendingSpellCast` sanitizado), alcance Curto, humanoide, 1 dia/NC, Vontade anula, RM Sim, [Afeta a Mente]; controle limitado por diretivas em humanoide NPC (ação de movimento; bloqueia ordens autodestrutivas; novo Vontade +2 contra ordens contrárias à natureza; suprimido por Proteção contra o Mal). Bloqueada fail-closed sobre PC real fora de arbitragem do Mestre — jamais sequestra PC ou cria permissão cruzada.",
 };
 
 function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
@@ -305,17 +343,22 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
     : "reference";
 
   const evidenceTests = new Set<string>(
-    P1B_SPELL_SET.has(canonical)
+    P2_SPELL_SET.has(canonical)
       ? [
-          "lib/rules/spells/p1b-healing-dispel.test.tsx",
-          "lib/server/gm-campaign/p1b-spells-db.test.ts",
+          "lib/rules/spells/p2-cloud-ai-spells.test.tsx",
+          "lib/server/gm-campaign/p2-spells-db.test.ts",
         ]
-      : P1A_SPELL_SET.has(canonical)
+      : P1B_SPELL_SET.has(canonical)
         ? [
-            "lib/rules/spells/p1a-ramza-summit.test.tsx",
-            "lib/server/gm-campaign/p1a-spells-db.test.ts",
+            "lib/rules/spells/p1b-healing-dispel.test.tsx",
+            "lib/server/gm-campaign/p1b-spells-db.test.ts",
           ]
-        : ["lib/rules/spells/p0-runtime-contract.test.tsx"],
+        : P1A_SPELL_SET.has(canonical)
+          ? [
+              "lib/rules/spells/p1a-ramza-summit.test.tsx",
+              "lib/server/gm-campaign/p1a-spells-db.test.ts",
+            ]
+          : ["lib/rules/spells/p0-runtime-contract.test.tsx"],
   );
   if (route === "vision") {
     evidenceTests.add("lib/rules/vision.test.ts");
@@ -392,6 +435,13 @@ export const P1B_SPELL_COVERAGE_MATRIX: Readonly<Record<string, SpellCoverageRec
     ),
   );
 
+export const P2_SPELL_COVERAGE_MATRIX: Readonly<Record<string, SpellCoverageRecord>> =
+  Object.freeze(
+    Object.fromEntries(
+      P2_SPELL_IDS.map((id) => [id, buildP0CoverageRecord(id)]),
+    ),
+  );
+
 export const ALL_SPELL_COVERAGE_MATRIX: Readonly<Record<string, SpellCoverageRecord>> =
   Object.freeze(
     Object.fromEntries(
@@ -463,6 +513,7 @@ export function summarizeAllSpellCoverage(): P0CoverageSummary & {
   totalAudited: number;
   p1aCount: number;
   p1bCount: number;
+  p2Count: number;
 } {
   const base = summarizeRecords(Object.values(ALL_SPELL_COVERAGE_MATRIX));
   return {
@@ -470,5 +521,6 @@ export function summarizeAllSpellCoverage(): P0CoverageSummary & {
     totalAudited: base.totalAuditedP0,
     p1aCount: P1A_SPELL_IDS.length,
     p1bCount: P1B_SPELL_IDS.length,
+    p2Count: P2_SPELL_IDS.length,
   };
 }

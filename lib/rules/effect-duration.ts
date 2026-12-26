@@ -208,7 +208,7 @@ export function tickActiveEffectsGameTime(
       continue;
     }
 
-    // 5. Duração finita (rodadas / minutos / horas / 24h persistente)
+    // 5. Duração finita (rodadas / minutos / horas / dias / 24h persistente)
     if (clearTemporary) {
       expired.push(eff);
       continue;

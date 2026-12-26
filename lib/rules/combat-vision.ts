@@ -23,12 +23,13 @@ export function combatantVisionObserver(map: ArenaMap, c: Combatant, fallbackQua
       naturallyBlind = templateId === "grimlock" || /^ooze\b/i.test(template.type);
     } catch { /* catálogo antigo: manter apenas fallback explícito */ }
   }
-  const conditions = naturallyBlind && !c.conditions.includes("blinded")
-    ? [...c.conditions, "blinded" as const] : c.conditions;
+  const baseConditions = c.conditions ?? [];
+  const conditions = naturallyBlind && !baseConditions.includes("blinded")
+    ? [...baseConditions, "blinded" as const] : baseConditions;
   return {
-    id: c.id, name: c.name, position: { ...c.position }, size: c.size,
-    prone: c.conditions.includes("prone"), elevationFeet: combatantElevationFeet(map, c),
+    id: c.id, name: c.name, position: c.position ? { ...c.position } : { x: 0, y: 0 }, size: c.size ?? "medium",
+    prone: baseConditions.includes("prone"), elevationFeet: c.position && map ? combatantElevationFeet(map, c) : 0,
     profile: resolveVisionProfile({ raceId: c.raceId, conditions,
-      activeEffects: c.activeEffects, magicSuppressed: state ? visionMagicSuppressedAt(state,c) : false, specialQualities }),
+      activeEffects: c.activeEffects, magicSuppressed: state && c.position && map ? visionMagicSuppressedAt(state,c) : false, specialQualities }),
   };
 }

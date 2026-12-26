@@ -1,5 +1,6 @@
 import { resolveSafeMusicSessionPreset } from "@/lib/audio/music-catalog";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
+import { getEffectiveZoneCells, glitterdustHidePenalty, isFogVisionZoneKind } from "@/lib/rules/spells/p2-rules";
 import { redactAnyspellPreparationFromBuild } from "@/lib/rules/anyspell";
 import type { VerifiedPrestigeAlignmentException } from "@/lib/game/alignment";
 import { summarizeBuild } from "@/lib/game/build-character";
@@ -381,6 +382,29 @@ export function projectCombatForPlayer(
         : {}),
       rulesVersion: combat.rulesVersion,
       catalogRevision: combat.catalogRevision,
+      ...(combat.zones?.length
+        ? {
+            zones: combat.zones.flatMap((zone, idx) => {
+              const cells = getEffectiveZoneCells(combat, zone);
+              if (cells.length === 0) return [];
+              const hidesOrigin =
+                hiddenUnitIds.has(zone.sourceActorId) ||
+                Boolean(zone.anchorActorId && hiddenUnitIds.has(zone.anchorActorId));
+              if (!hidesOrigin) return [{ ...structuredClone(zone), cells }];
+              return [
+                {
+                  ...structuredClone(zone),
+                  id: `zona-oculta:${idx}`,
+                  sourceActorId: "origem-oculta",
+                  anchorActorId: undefined,
+                  origin: undefined,
+                  cells,
+                  label: zone.kind === "silence" ? "Silêncio mágico" : "Área afetada",
+                },
+              ];
+            }),
+          }
+        : {}),
       holds: (combat.holds ?? []).filter(
         (h) => visibleIds.has(h.grapplerId) && visibleIds.has(h.targetId),
       ),
@@ -637,7 +661,12 @@ export function projectEncounterRunForPlayer(
       const stealthedUnits = input.run.vision.stealthedUnits ?? {};
       // Em modo compartilhado, a união da geometria não pode emprestar o
       // Observar de alguém atrás de uma parede a outro herói com visão direta.
-      const needsIndividual = Object.keys(stealthedUnits).length > 0 || input.run.combat.combatants.some(c=>isCombatantInvisible(c,visionMagicSuppressedAt(input.run.combat,c))) || observers.some(obs =>
+      const hasFogZones = Boolean(
+        input.run.combat.zones?.some(
+          (z) => z.expiresRound >= input.run.combat.round && isFogVisionZoneKind(z.kind),
+        ),
+      );
+      const needsIndividual = hasFogZones || Object.keys(stealthedUnits).length > 0 || input.run.combat.combatants.some(c=>isCombatantInvisible(c,visionMagicSuppressedAt(input.run.combat,c))) || observers.some(obs =>
         obs.profile.blindsightFeet > 0 || obs.profile.blinded || (obs.profile.trueSeeingFeet ?? 0) > 0);
       const observerVision = needsIndividual
         ? new Map(observers.map((observer) => [
@@ -656,12 +685,15 @@ export function projectEncounterRunForPlayer(
       for (const c of input.run.combat.combatants) {
         // Unidades secretas ainda não reveladas pelo Mestre nunca são sinalizadas.
         if (c.team === "party" || hiddenIds.has(c.id)) continue;
-        const target = { position: c.position, size: c.size, elevationFeet: actorElevations.get(c.id), invisible: isCombatantInvisible(c,visionMagicSuppressedAt(input.run.combat,c)) };
+        const suppressed = visionMagicSuppressedAt(input.run.combat, c);
+        const target = { position: c.position, size: c.size, elevationFeet: actorElevations.get(c.id), invisible: isCombatantInvisible(c, suppressed) };
         const detectable = observers.some(obs => isTargetPreciselyDetected({
           map: input.run.combat.map, observer: obs,
           visualProjection: observerVision?.get(obs.id) ?? encounterVision!,
           target, gmOverride: input.run.vision!.gmOverride,
           stealth: stealthedUnits[c.id], spotBonus: spotBonusByHero.get(obs.id),
+          combat: input.run.combat,
+          hidePenalty: glitterdustHidePenalty(c, suppressed),
         }));
         if (!detectable) {
           hiddenIds.add(c.id);

@@ -185,21 +185,21 @@ function advanceUntilActorTurn(state: CombatState, actorId: string): CombatState
 describe("P1B — Contrato, honestidade de badges e fail-closed de recursos obrigatórios", () => {
   test("registra os 14 IDs P1B, preserva badges honestos (reference) e bloqueia restauração/maior sem gasto", () => {
     expect(P1B_SPELL_IDS).toHaveLength(14);
-    expect(SPELLS).toHaveLength(103);
-    expect(Object.keys(SPELL_EFFECTS)).toHaveLength(97);
-    expect(ALL_RUNTIME_SPELL_IDS).toHaveLength(103);
-    expect(ALL_AUDITED_SPELL_IDS).toHaveLength(108);
+    expect(SPELLS).toHaveLength(120);
+    expect(Object.keys(SPELL_EFFECTS)).toHaveLength(114);
+    expect(ALL_RUNTIME_SPELL_IDS).toHaveLength(120);
+    expect(ALL_AUDITED_SPELL_IDS).toHaveLength(125);
 
     const summary = summarizeAllSpellCoverage();
-    expect(summary.totalAudited).toBe(108);
+    expect(summary.totalAudited).toBe(125);
     expect(summary.p1aCount).toBe(14);
     expect(summary.p1bCount).toBe(14);
-    expect(summary.playableRuntimeCount).toBe(99);
+    expect(summary.playableRuntimeCount).toBe(115);
     expect(summary.byCatalogSupport).toEqual({
       automated: 61,
       partial: 5,
       manual: 0,
-      reference: 42,
+      reference: 59,
     });
 
     const shardById = new Map(getSpellShard().map((s) => [s.id, s]));
@@ -279,11 +279,11 @@ describe("P1B — Contrato, honestidade de badges e fail-closed de recursos obri
     expect(state.combatants.find((c) => c.id === ally.id)!.abilityDrain?.con).toBe(4);
     expect(state.combatants.find((c) => c.id === ally.id)!.negativeLevels).toBe(2);
 
-    // MCP catalog não expõe as bloqueadas como executáveis, e mantém 99 executáveis
+    // MCP catalog não expõe as bloqueadas como executáveis, e mantém 115 executáveis (99 P0+P1A+P1B + 16 P2; true-seeing bloqueada 250 PO)
     const mcpOverview = queryCharacterCatalog({ category: "overview", onlyExecutable: false, limit: 10 }) as {
       counts?: { spellsExecutable?: number };
     };
-    expect(mcpOverview.counts?.spellsExecutable).toBe(99);
+    expect(mcpOverview.counts?.spellsExecutable).toBe(115);
     const mcpRest = queryCharacterCatalog({ category: "spells", onlyExecutable: true, search: "restoration", limit: 10 }) as {
       items: Array<{ id: string }>;
     };

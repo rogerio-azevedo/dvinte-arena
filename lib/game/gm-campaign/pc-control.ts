@@ -566,6 +566,13 @@ export function classifyCombatAction(
         alwaysSafeFallback: false,
         labelPt: "Comandar companheiro animal",
       };
+    case "dominate-command":
+      return {
+        actionKind: "spells",
+        resourceKind: "spell_slots",
+        alwaysSafeFallback: false,
+        labelPt: "Redirecionar Dominar Pessoa",
+      };
     case "swap-weapon":
       return {
         actionKind: "weapon_swap",

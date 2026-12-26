@@ -31,6 +31,8 @@ export interface SaveContext {
   immuneRaces?: string[];
   /** Bônus de resistência condicional da aura Círculo Mágico contra o Mal (+2 vs criaturas Malignas). */
   magicCircleEvilBonus?: number;
+  /** Bônus contextual explícito (ex.: +5 de Enfeitiçar Pessoa quando ameaçado/atacado, +2 Dominar contra a natureza). */
+  extraBonus?: { label: string; value: number };
 }
 
 export function canUseEvasion(
@@ -70,10 +72,9 @@ export function immunityReasonForSave(
   const deathWard = hasDeathWardProtection(target);
   if (
     deathWard.active &&
-    (ctx.school === "necromancy" ||
-      /morte|death|dreno|energia negativa|negative energy|inflict|infligir/i.test(
-        ctx.sourceLabel ?? "",
-      ))
+    /morte|death|dreno|energia negativa|negative energy|inflict|infligir|enervation|slay|finger of death|circle of death|destruction/i.test(
+      ctx.sourceLabel ?? "",
+    )
   ) {
     return deathWard.fromSoulfire
       ? "Soulfire (imune a efeitos de morte, dreno e energia negativa)"
@@ -289,6 +290,16 @@ export function effectiveSaveBreakdownDetailed(
         reasonPt: `+${gsaMetab} contra veneno, sono, paralisia e necromancia.`,
       });
     }
+  }
+
+  if (ctx.extraBonus && ctx.extraBonus.value !== 0) {
+    modifiers.push({ label: ctx.extraBonus.label, value: ctx.extraBonus.value });
+    contributions.push({
+      label: ctx.extraBonus.label,
+      value: ctx.extraBonus.value,
+      bonusType: ctx.extraBonus.value > 0 ? "circumstance" : "penalty",
+      status: "applied",
+    });
   }
 
   // Acumulação SRD 3.5 de efeitos ativos nos TRs: Moral, Sorte, Resistência e Sem Tipo / Penalidades

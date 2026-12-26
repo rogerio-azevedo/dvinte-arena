@@ -380,6 +380,7 @@ function buildDryRunApplyOpts(
     revealHpInLog: (target) =>
       target.team === "party" || state.campaignSettings.showEnemyHpToPlayers,
     enforceAdjudicatedInvisibility: Boolean(run.vision?.enabled && run.vision.mode !== "off" && (run.vision.enforceConcealment || state.campaignSettings.enforceIlluminationConcealment)),
+    allowGmArbitrationOnPc: true,
     getConcealmentPercent: (attacker, target, current) =>
       combatConcealmentForAttack({ ...run, combat: current }, attacker, target, state.campaignSettings),
   };

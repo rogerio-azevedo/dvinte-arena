@@ -746,12 +746,23 @@ export function classifyEffectDuration(eff: ActiveEffect): EffectiveDurationInfo
   }
 
   const inferredKind: EffectiveDurationDisplayKind =
-    explicitKind === "hours" || remSeconds >= 3600
-      ? "hours"
-      : explicitKind === "minutes" || remSeconds >= 60
-        ? "minutes"
-        : "rounds";
+    explicitKind === "days"
+      ? "days"
+      : explicitKind === "hours" || remSeconds >= 3600
+        ? "hours"
+        : explicitKind === "minutes" || remSeconds >= 60
+          ? "minutes"
+          : "rounds";
   const meta = resolveMetamagicBadge(eff, false);
+
+  const formatDaysLabel = (sec: number): string => {
+    const days = Math.floor(sec / 86400);
+    const remHours = Math.floor((sec % 86400) / 3600);
+    if (days >= 1) {
+      return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
+    }
+    return formatDurationSecondsPt(sec, remRounds);
+  };
 
   return {
     kind: inferredKind,
@@ -759,8 +770,11 @@ export function classifyEffectDuration(eff: ActiveEffect): EffectiveDurationInfo
     totalRounds: totRounds,
     remainingSeconds: remSeconds,
     totalSeconds: totSeconds,
-    labelPt: formatDurationSecondsPt(remSeconds, remRounds),
-    initialLabelPt,
+    labelPt: inferredKind === "days" ? formatDaysLabel(remSeconds) : formatDurationSecondsPt(remSeconds, remRounds),
+    initialLabelPt:
+      inferredKind === "days" && totSeconds !== null && totSeconds >= 86400
+        ? formatDaysLabel(totSeconds)
+        : initialLabelPt,
     sortOrderSeconds: remSeconds,
     expiringSoon: remSeconds > 0 && remSeconds <= EXPIRING_SOON_SECONDS,
     expiresNextRound: remSeconds > 0 && remSeconds <= COMBAT_ROUND_SECONDS,
@@ -801,6 +815,12 @@ export function sanitizeActiveEffectsForViewer(
       cloned.sourceHiddenFromPlayers = true;
       if (cloned.sourceLabel && !/^(Magia|Poção|Pergaminho|Varinha|Condição|Efeito)$/i.test(cloned.sourceLabel)) {
         cloned.sourceLabel = "Origem oculta";
+      }
+      if (cloned.mentalInfluence && opts.hiddenActorIds?.has(cloned.mentalInfluence.controllerActorId)) {
+        cloned.mentalInfluence = {
+          ...cloned.mentalInfluence,
+          controllerActorId: "origem-oculta",
+        };
       }
     }
     safe.push(cloned);

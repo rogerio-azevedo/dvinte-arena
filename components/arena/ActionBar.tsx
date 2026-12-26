@@ -50,6 +50,7 @@ import {
   getP1bMaxTargets,
   isP1bMultiTargetSpell,
 } from "@/lib/rules/spells/p1b-rules";
+import { P2_POINT_CAST_SPELL_IDS } from "@/lib/rules/spells/p2-rules";
 import { spellMandatoryResourceBlockReason } from "@/lib/rules/spells/runtime-contract";
 import type { Ability, AnyspellPreparationMeta, AttackSequenceSummary, ArenaMap, CombatAction, Combatant, EnergyProtectionType, Size } from "@/lib/rules/types";
 import { BottomSheet } from "./BottomSheet";
@@ -63,6 +64,7 @@ export interface SpellCastOptions {
   restorationAbility?: Ability;
   restorationMode?: "cure-damage" | "dispel-penalty";
   cleanseChoice?: "blinded" | "deafened";
+  blindnessDeafnessChoice?: "blinded" | "deafened";
   dispelMode?: "targeted" | "area";
 }
 
@@ -3097,6 +3099,25 @@ export function ActionBar({
             <option value="deafened">Curar Surdez</option>
           </select>
         )}
+        {onSpellCastOptions && selectedSpellDef.id === "blindness-deafness" && (
+          <select
+            aria-label="Condição em Cegueira/Surdez"
+            disabled={disabled}
+            value={spellCastOptions?.blindnessDeafnessChoice ?? "blinded"}
+            onChange={(event) =>
+              onSpellCastOptions({
+                ...spellCastOptions,
+                blindnessDeafnessChoice: event.target.value === "deafened" ? "deafened" : "blinded",
+              })
+            }
+            className={`shrink-0 rounded-full border border-[#d4a054]/45 bg-[#221812]/95 px-2.5 text-xs font-medium text-[#f3e6d0] shadow-lg ${
+              phone ? "h-9" : "py-1.5"
+            }`}
+          >
+            <option value="blinded">Infligir Cegueira</option>
+            <option value="deafened">Infligir Surdez</option>
+          </select>
+        )}
         {onSpellCastOptions && selectedSpellDef.id === "restoration-lesser" && (
           <>
             <select
@@ -3139,6 +3160,44 @@ export function ActionBar({
             </select>
           </>
         )}
+        {P2_POINT_CAST_SPELL_IDS.has(selectedSpellDef.id) &&
+          (() => {
+            const pointCast = legal.find(
+              (act) =>
+                act.type === "cast" &&
+                !act.continueCast &&
+                act.spellId === selectedSpellDef.id &&
+                Boolean(act.destination) &&
+                !act.targetId &&
+                Boolean(act.defensive) === Boolean(defensiveCast),
+            ) ??
+              legal.find(
+                (act) =>
+                  act.type === "cast" &&
+                  !act.continueCast &&
+                  act.spellId === selectedSpellDef.id &&
+                  Boolean(act.destination) &&
+                  !act.targetId,
+              );
+            if (!pointCast) return null;
+            return (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() =>
+                  onAction({
+                    ...pointCast,
+                    ...(spellEntryId ? { preparedEntryId: spellEntryId } : {}),
+                  })
+                }
+                className={`shrink-0 rounded-full border border-sky-400/50 bg-sky-950/90 px-2.5 text-xs font-medium text-sky-100 shadow-lg hover:bg-sky-900 ${
+                  phone ? "h-9" : "py-1.5"
+                }`}
+              >
+                Conjurar na posição atual
+              </button>
+            );
+          })()}
         {onSpellCastOptions && selectedSpellDef.id === "dispel-magic-greater" && (
           <select
             aria-label="Modo de Dissipar Magia Maior"

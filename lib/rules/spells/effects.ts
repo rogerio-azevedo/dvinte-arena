@@ -117,6 +117,16 @@ export type SpellEffectFamily =
       speedBonusLandOnly?: boolean;
       /** Lote P1B: buff especializado resolvido via `p1b-combat.ts`. */
       p1bMechanic?: "spell-resistance";
+      /** Lote P2: buff defensivo/sensorial/planar resolvido via `p2-combat.ts`. */
+      p2Mechanic?:
+        | "invisibility"
+        | "invisibility-greater"
+        | "true-seeing"
+        | "mirror-image"
+        | "blur"
+        | "displacement"
+        | "blink"
+        | "obscuring-mist";
     }
   | {
       kind: "ray-or-touch";
@@ -187,6 +197,17 @@ export type SpellEffectFamily =
       onFailSlowed?: boolean;
       createsZone?: "web" | "difficult-terrain";
       zoneRoundsPerCl?: number;
+      /** Lote P2: controle/zona/ocultação/encantamento resolvido via `p2-combat.ts`. */
+      p2Mechanic?:
+        | "glitterdust"
+        | "blindness-deafness"
+        | "silence"
+        | "fog-cloud"
+        | "solid-fog"
+        | "sleet-storm"
+        | "hold-monster"
+        | "charm-person"
+        | "dominate-person";
     }
   | {
       kind: "dispel";
@@ -1014,6 +1035,138 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     label: "Resistência à Magia",
     roundsPerCl: 10,
     p1bMechanic: "spell-resistance",
+  },
+
+  // === Lote P2 (Cloud of War e IA — 17 magias SRD 3.5) ===
+  invisibility: {
+    kind: "buff",
+    effectId: "spell:invisibility",
+    label: "Invisibilidade",
+    roundsPerCl: 10,
+    p2Mechanic: "invisibility",
+  },
+  "invisibility-greater": {
+    kind: "buff",
+    effectId: "spell:invisibility-greater",
+    label: "Invisibilidade Maior",
+    roundsPerCl: 1,
+    p2Mechanic: "invisibility-greater",
+  },
+  "true-seeing": {
+    kind: "buff",
+    effectId: "spell:true-seeing",
+    label: "Visão da Verdade",
+    roundsPerCl: 10,
+    p2Mechanic: "true-seeing",
+  },
+  "mirror-image": {
+    kind: "buff",
+    effectId: "spell:mirror-image",
+    label: "Imagem Espelhada",
+    roundsPerCl: 10,
+    p2Mechanic: "mirror-image",
+  },
+  blur: {
+    kind: "buff",
+    effectId: "spell:blur",
+    label: "Nublar",
+    roundsPerCl: 10,
+    p2Mechanic: "blur",
+  },
+  displacement: {
+    kind: "buff",
+    effectId: "spell:displacement",
+    label: "Deslocamento",
+    roundsPerCl: 1,
+    p2Mechanic: "displacement",
+  },
+  blink: {
+    kind: "buff",
+    effectId: "spell:blink",
+    label: "Piscar",
+    roundsPerCl: 1,
+    p2Mechanic: "blink",
+  },
+  "obscuring-mist": {
+    kind: "buff",
+    effectId: "spell:obscuring-mist",
+    label: "Névoa Obscurecente",
+    roundsPerCl: 10,
+    p2Mechanic: "obscuring-mist",
+  },
+  glitterdust: {
+    kind: "control",
+    effectId: "spell:glitterdust",
+    label: "Poeira Ofuscante",
+    save: "will",
+    onFailCondition: "blinded",
+    onFailRoundsPerCl: 1,
+    p2Mechanic: "glitterdust",
+  },
+  "blindness-deafness": {
+    kind: "control",
+    effectId: "spell:blindness-deafness",
+    label: "Cegueira/Surdez",
+    save: "fort",
+    livingOnly: true,
+    p2Mechanic: "blindness-deafness",
+  },
+  silence: {
+    kind: "control",
+    effectId: "spell:silence",
+    label: "Silêncio",
+    save: "will",
+    p2Mechanic: "silence",
+  },
+  "fog-cloud": {
+    kind: "control",
+    effectId: "spell:fog-cloud",
+    label: "Fog Cloud",
+    save: "ref",
+    p2Mechanic: "fog-cloud",
+  },
+  "solid-fog": {
+    kind: "control",
+    effectId: "spell:solid-fog",
+    label: "Névoa Sólida",
+    save: "ref",
+    p2Mechanic: "solid-fog",
+  },
+  "sleet-storm": {
+    kind: "control",
+    effectId: "spell:sleet-storm",
+    label: "Sleet Storm",
+    save: "ref",
+    p2Mechanic: "sleet-storm",
+  },
+  "hold-monster": {
+    kind: "control",
+    effectId: "spell:hold-monster",
+    label: "Imobilizar Monstro",
+    save: "will",
+    descriptor: "mind-affecting",
+    livingOnly: true,
+    onFailCondition: "paralyzed",
+    onFailRoundsPerCl: 1,
+    p2Mechanic: "hold-monster",
+  },
+  "charm-person": {
+    kind: "control",
+    effectId: "spell:charm-person",
+    label: "Enfeitiçar Pessoa",
+    save: "will",
+    descriptor: "mind-affecting",
+    humanoidOnly: true,
+    p2Mechanic: "charm-person",
+  },
+  "dominate-person": {
+    kind: "control",
+    effectId: "spell:dominate-person",
+    label: "Dominar Pessoa",
+    save: "will",
+    descriptor: "mind-affecting",
+    humanoidOnly: true,
+    p2Mechanic: "dominate-person",
   },
 };
 

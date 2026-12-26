@@ -28,6 +28,7 @@ import { effectiveSpellRangeFeet, type SpellDef } from "./catalog";
 import { isLivingCureTarget } from "./cleric-cure-conversion";
 import type { SpellEffectFamily } from "./effects";
 import { metamagicDuration } from "./metamagic";
+import { dispelP2ZonesInArea } from "./p2-combat";
 import {
   ABILITY_LABEL_PT,
   ALL_ABILITY_KEYS,
@@ -1118,6 +1119,24 @@ export function resolveP1bGreaterDispelEffect(input: {
     for (const target of affected) {
       dispelSingleCreature(target, true);
     }
+    const areaCells = new Set<string>();
+    for (let y = 0; y < state.map.height; y += 1) {
+      for (let x = 0; x < state.map.width; x += 1) {
+        const dx = Math.abs(x - primaryTarget.position.x);
+        const dy = Math.abs(y - primaryTarget.position.y);
+        const dist = (Math.max(dx, dy) + Math.floor(Math.min(dx, dy) / 2)) * 5;
+        if (dist <= radiusFeet) areaCells.add(`${x},${y}`);
+      }
+    }
+    dispelP2ZonesInArea({
+      state,
+      actor,
+      areaCells,
+      cl,
+      maxClBonus: 20,
+      rng,
+      logFn: hooks.logFn,
+    });
     return;
   }
 

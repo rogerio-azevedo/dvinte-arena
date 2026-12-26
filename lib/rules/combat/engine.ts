@@ -100,6 +100,7 @@ import {
   elevationAt,
   findEdge,
   footprintSupported,
+  hasCombatLineOfEffect,
   hasCombatLineOfSight,
   hasCombatantLineOfEffect,
   hasCombatantLineOfSight,
@@ -192,9 +193,41 @@ import {
   isP1bMultiTargetSpell,
   isP1bSpellId,
 } from "../spells/p1b-rules";
+import {
+  breakCharmOnHostileAct,
+  burnObscuringMistCells,
+  checkSleetStormBalanceForPath,
+  dispelP2ZonesInArea,
+  p2SingleTargetEligibilityError,
+  resolveP2BuffEffect,
+  resolveP2ControlEffect,
+  resolveP2DominateCommand,
+  resolveP2MirrorImageInterception,
+  resolveP2RepeatedSavesAtTurnStart,
+  rollSolidFogFallReduction,
+  type P2ResolutionHooks,
+} from "../spells/p2-combat";
+import {
+  P2_POINT_CAST_SPELL_IDS,
+  blinkAreaDamageMultiplier,
+  computeBlinkTargetedSpellFailPercent,
+  computeP2SpellConcealment,
+  doesRangedLineCrossSolidFog,
+  getActiveMentalInfluenceEffect,
+  getActiveMirrorImageEffect,
+  getEffectiveZoneCells,
+  hasActiveBlink,
+  hasActiveSeeInvisibility,
+  hasActiveTrueSeeing,
+  hasEffectiveInvisibility,
+  isCombatantInSolidFog,
+  isSonicDamageBlockedBySilence,
+  isSpellBlockedBySilence,
+  isValidSpellDestination,
+  solidFogFallDamageReductionDice,
+} from "../spells/p2-rules";
 import { healCombatantAbilityDamage } from "../ability-damage";
 import { combatantAcFast, syncLegacyCombatantBuffFields } from "../stat-breakdowns";
-import { isCombatantInvisible } from "../vision";
 import { visionMagicSuppressedAt } from "../vision-magic";
 import {
   spellInfoFromEngineCatalog,
@@ -393,6 +426,8 @@ export interface ApplyActionOptions {
   resolveSubstitutionSpell?: (spellId: string) => SubstitutionSpellInfo | null;
   /** Autoriza explicitamente transformações adjudicadas pelo Mestre (bloqueado para jogadores). */
   allowGmTransformation?: boolean;
+  /** Autoriza explicitamente efeitos mentais sob arbitragem do Mestre em PCs (jamais sequestra controle ou altera ownerId). */
+  allowGmArbitrationOnPc?: boolean;
   /** Verdadeiro quando disparado pela IA automática (preserva resolução em lote sem pausar sequência). */
   aiAuto?: boolean;
   /** Origem confiável da resolução de uma rolagem interativa (definida apenas pelo servidor/orquestrador). */
@@ -477,17 +512,31 @@ function nonlethalStrikeDiceForLevel(justiciarLevel: number): number {
   return Math.min(4, 1 + Math.floor((justiciarLevel - 1) / 3));
 }
 
-/** A regra só opera quando a superfície já impõe percepção/camuflagem autoritativa.
- * A consulta é do defensor para o atacante, nunca da visão compartilhada da equipe. */
+/** A regra opera quando a superfície impõe percepção/camuflagem autoritativa ou em magias P2
+ * (Invisibilidade / Piscar), preservando explicitamente `enforceAdjudicatedInvisibility: false` (modo OFF legado). */
 function attackingWhileUnseen(state: CombatState, attacker: Combatant, target: Combatant): boolean {
-  return Boolean(activeActionOptions?.enforceAdjudicatedInvisibility) && isCombatantInvisible(attacker,visionMagicSuppressedAt(state,attacker)) &&
-    (activeActionOptions?.getConcealmentPercent?.(target, attacker, state) ?? 0) === 50;
+  if (activeActionOptions?.enforceAdjudicatedInvisibility === false) return false;
+  const attackerSuppressed = visionMagicSuppressedAt(state, attacker);
+  if (hasActiveBlink(attacker, attackerSuppressed)) {
+    return (
+      !hasActiveSeeInvisibility(state, target, attacker) &&
+      !hasActiveTrueSeeing(state, target, attacker)
+    );
+  }
+  if (!hasEffectiveInvisibility(state, attacker)) return false;
+  if (activeActionOptions?.getConcealmentPercent) {
+    return (activeActionOptions.getConcealmentPercent(target, attacker, state) ?? 0) === 50;
+  }
+  return (
+    !hasActiveSeeInvisibility(state, target, attacker) &&
+    !hasActiveTrueSeeing(state, target, attacker)
+  );
 }
 
 /** Invisibility comum termina após qualquer tentativa ofensiva válida.
  * Maior não é removida; outros efeitos de origem não são reescritos. */
 function endOrdinaryInvisibility(state: CombatState, actor: Combatant): void {
-  if (!activeActionOptions?.enforceAdjudicatedInvisibility || visionMagicSuppressedAt(state,actor)) return;
+  if (activeActionOptions?.enforceAdjudicatedInvisibility === false || visionMagicSuppressedAt(state, actor)) return;
   const ordinary = (actor.activeEffects ?? []).filter(e => e.effectSpecId === "spell:invisibility" &&
     e.remainingRounds !== 0 && e.remainingSeconds !== 0);
   if (!ordinary.length) return;
@@ -1723,18 +1772,34 @@ function skipInactive(state: CombatState, rng: Rng): void {
       }
     }
     if (hasCondition(actor, "paralyzed") && !hasFreedomOfMovement(actor)) {
+      const repeated = resolveP2RepeatedSavesAtTurnStart({
+        state,
+        actor,
+        rng,
+        hooks: {
+          logFn: (ev) => log(state, ev),
+          onEffectsRemovedFn: (st, tgt, removed, r) => {
+            revertSizeGrowthEffectsOnCombatant(st, tgt, removed, (ev) => log(st, ev));
+            syncLegacyCombatantBuffFields(tgt);
+            resolveEndOfEffectSacrifices(st, tgt, removed, r);
+            handleFlightEffectsRemoved(st, tgt, removed, r, flightHooks(), "expired");
+          },
+        },
+      });
       const expired = tickActiveEffects(actor);
       if (expired.length > 0) {
         revertSizeGrowthEffectsOnCombatant(state, actor, expired, (ev) => log(state, ev));
         syncLegacyCombatantBuffFields(actor);
       }
-      log(state, {
-        type: "condition",
-        actorId: actor.id,
-        targetId: actor.id,
-        tag: "paralyzed",
-        message: `${actor.name} está paralisado e perde o turno.`,
-      });
+      if (!repeated.broken) {
+        log(state, {
+          type: "condition",
+          actorId: actor.id,
+          targetId: actor.id,
+          tag: "paralyzed",
+          message: `${actor.name} está paralisado e perde o turno.`,
+        });
+      }
       for (const eff of expired) {
         log(state, {
           type: "condition-end",
@@ -1745,7 +1810,9 @@ function skipInactive(state: CombatState, rng: Rng): void {
       }
       resolveEndOfEffectSacrifices(state, actor, expired, rng);
       handleFlightEffectsRemoved(state, actor, expired, rng, flightHooks(), "expired");
-      reconcileAirborneAfterStateChange(state, actor, rng, flightHooks(), "paralisado no ar");
+      if (!repeated.broken) {
+        reconcileAirborneAfterStateChange(state, actor, rng, flightHooks(), "paralisado no ar");
+      }
       stepTurnIndex(state);
       guard += 1;
       continue;
@@ -3148,6 +3215,18 @@ function resolveAttack(
     });
     return;
   }
+  if (attack.kind === "ranged" && doesRangedLineCrossSolidFog(state, attacker.position, target.position)) {
+    log(state, {
+      type: "miss",
+      actorId: attacker.id,
+      targetId: target.id,
+      attackId: attack.id,
+      tag: "solid-fog-ranged-blocked",
+      message: `Névoa Sólida impede o ataque à distância de ${attacker.name} (${attack.name}) contra ${target.name}.`,
+    });
+    endOrdinaryInvisibility(state, attacker);
+    return;
+  }
   faceToward(attacker, target.position);
   const dist = combatDistanceFeet(state, attacker, target);
   const attackReachFeet = effectiveAttackReachFeet(attacker, attack);
@@ -3219,6 +3298,7 @@ function resolveAttack(
   const stylePenalty = opts.attackPenalty ?? 0;
   const iterativePenalty = opts.iterativePenalty ?? 0;
   const grapplePenalty = grappleCheck.penalty;
+  const solidFogMeleePenalty = !ranged && isCombatantInSolidFog(state, attacker) ? -2 : 0;
   const invisibleAttacker = attackingWhileUnseen(state, attacker, target);
   const invisibleAttackBonus = invisibleAttacker ? 2 : 0;
   const attackBonus =
@@ -3242,6 +3322,7 @@ function resolveAttack(
     iterativePenalty +
     grapplePenalty +
     nonlethalPenalty +
+    solidFogMeleePenalty +
     invisibleAttackBonus;
   const modifiers = attackModifiers({
     bab: effectiveBab(attacker),
@@ -3266,6 +3347,7 @@ function resolveAttack(
   if (iterativePenalty) modifiers.push({ label: "iterativo", value: iterativePenalty });
   if (grapplePenalty) modifiers.push({ label: "agarrado", value: grapplePenalty });
   if (nonlethalPenalty) modifiers.push({ label: "não letal", value: nonlethalPenalty });
+  if (solidFogMeleePenalty) modifiers.push({ label: "Névoa Sólida", value: solidFogMeleePenalty });
   if (invisibleAttackBonus) modifiers.push({ label: "atacante invisível", value: invisibleAttackBonus });
   const d20 = rollD20(rng);
   const total = d20 + attackBonus;
@@ -3283,6 +3365,26 @@ function resolveAttack(
   const autoHit = d20 === 20;
   const autoMiss = d20 === 1;
   const hits = !autoMiss && (autoHit || total >= ac);
+
+  breakCharmOnHostileAct(state, attacker, target, (ev) => log(state, ev));
+
+  // SRD 3.5 Mirror Image: antes de resolver acerto real, sorteia entre o conjurador e as imagens ilusórias
+  if (getActiveMirrorImageEffect(target, visionMagicSuppressedAt(state, target))) {
+    const mirrorResult = resolveP2MirrorImageInterception({
+      state,
+      attacker,
+      defender: target,
+      attackTotal: autoMiss ? -999 : total,
+      autoHit,
+      rng,
+      logFn: (ev) => log(state, ev),
+    });
+    if (mirrorResult.intercepted) {
+      endOrdinaryInvisibility(state, attacker);
+      if (attacker.smiteArmed && !ranged) attacker.smiteArmed = false;
+      return;
+    }
+  }
 
   const modeNote = sobCustodia
     ? " [Sob Custódia · não letal]"
@@ -3340,14 +3442,41 @@ function resolveAttack(
     return;
   }
 
-  const concealment = activeActionOptions?.getConcealmentPercent?.(attacker, target, state) ?? 0;
+  // SRD 3.5 Blink (atacante piscando): 20% de chance de errar o próprio golpe por ficar etéreo no instante do impacto
+  if (hasActiveBlink(attacker, visionMagicSuppressedAt(state, attacker)) && attack.damageType !== "force") {
+    const blinkRoll = rollDie(rng, 100);
+    const missedBySelfBlink = blinkRoll <= 20;
+    log(state, {
+      type: missedBySelfBlink ? "miss" : "check",
+      actorId: attacker.id,
+      targetId: target.id,
+      attackKind: attack.kind,
+      tag: "blink-self-miss",
+      dice: [{ sides: 100, value: blinkRoll }],
+      dc: 20,
+      total: blinkRoll,
+      message: missedBySelfBlink
+        ? `Piscar (ataque próprio 20%): d% ${blinkRoll} ≤ 20% — ${attacker.name} fica etéreo no instante do golpe e erra ${target.name}.`
+        : `Piscar (ataque próprio 20%): d% ${blinkRoll} > 20% — ${attacker.name} atinge no Plano Material.`,
+    });
+    if (missedBySelfBlink) return;
+  }
+
+  const externalConcealment = activeActionOptions?.getConcealmentPercent?.(attacker, target, state) ?? 0;
+  const p2Concealment = computeP2SpellConcealment(state, attacker, target, {
+    strikesEthereal: attack.damageType === "force",
+    enforceInvisibility: activeActionOptions?.enforceAdjudicatedInvisibility !== false,
+  });
+  const concealment = Math.max(externalConcealment, p2Concealment.percent);
   if (concealment > 0) {
     const pctRoll = rollDie(rng, 100);
     const missedByConcealment = pctRoll <= concealment;
     const label =
-      concealment >= 50
-        ? "Camuflagem total (escuridão 50%)"
-        : `Camuflagem (penumbra ${concealment}%)`;
+      p2Concealment.percent >= externalConcealment && p2Concealment.sourceLabelPt
+        ? p2Concealment.sourceLabelPt
+        : concealment >= 50
+          ? "Camuflagem total (escuridão 50%)"
+          : `Camuflagem (penumbra ${concealment}%)`;
     const check = {
       kind: "special" as const,
       subkind: "custom" as const,
@@ -3371,7 +3500,7 @@ function resolveAttack(
       total: pctRoll,
       check,
       message: missedByConcealment
-        ? `${label}: d% ${pctRoll} ≤ ${concealment}% — o golpe de ${attacker.name} erra ${target.name} na baixa iluminação!`
+        ? `${label}: d% ${pctRoll} ≤ ${concealment}% — o golpe de ${attacker.name} erra ${target.name}!`
         : `${label}: d% ${pctRoll} > ${concealment}% — ${attacker.name} supera a camuflagem.`,
     });
     if (missedByConcealment) return;
@@ -3473,7 +3602,8 @@ function resolveAttack(
         favoredDamage +
         smiteDamage +
         powerDamage +
-        spellMeleeDamage,
+        spellMeleeDamage +
+        solidFogMeleePenalty,
     );
   }
 
@@ -5289,7 +5419,8 @@ function spendCastActionForSpell(actor: Combatant, spellId: string | undefined):
   let multiRound = false;
   if (spellId) {
     try {
-      multiRound = (getSpell(spellId).castingTimeRounds ?? 1) >= 2;
+      const def = getSpell(spellId);
+      multiRound = (def.castingTimeRounds ?? 1) >= 2 || Boolean(def.completesNextTurn);
     } catch {
       multiRound = false;
     }
@@ -5326,6 +5457,14 @@ function resolvePendingSpellDamageChecks(state: CombatState, rng: Rng): void {
     if (hasCondition(unit, "dead") || !canAct(unit)) {
       cancelPendingSpellCast(state, unit, "incapacitado durante a conjuração");
       continue;
+    }
+    try {
+      if (isSpellBlockedBySilence(state, unit, getSpell(pending.spellId))) {
+        cancelPendingSpellCast(state, unit, "silenciado durante conjuração verbal");
+        continue;
+      }
+    } catch {
+      // ignora ID desconhecido
     }
     const checks = pending.pendingDamageChecks;
     if (!checks || checks.length === 0) continue;
@@ -5372,6 +5511,14 @@ function completePendingMultiRoundSpell(state: CombatState, actor: Combatant, rn
     return;
   }
   const spell = { ...baseSpell, level: pending.spellLevel };
+  if (isSpellBlockedBySilence(state, actor, spell)) {
+    log(state, {
+      type: "concentration",
+      actorId: actor.id,
+      message: `${actor.name} perde a conjuração de ${spell.name} (silenciado antes da conclusão).`,
+    });
+    return;
+  }
   const completionAction: CombatAction = {
     type: "cast",
     actorId: actor.id,
@@ -5379,20 +5526,41 @@ function completePendingMultiRoundSpell(state: CombatState, actor: Combatant, rn
     ...(pending.preparedEntryId ? { preparedEntryId: pending.preparedEntryId } : {}),
     ...(pending.targetId ? { targetId: pending.targetId } : {}),
     ...(pending.targetIds ? { targetIds: [...pending.targetIds] } : {}),
+    ...(pending.destination ? { destination: { ...pending.destination } } : {}),
     ...(pending.restorationAbility ? { restorationAbility: pending.restorationAbility } : {}),
     ...(pending.restorationMode ? { restorationMode: pending.restorationMode } : {}),
     ...(pending.cleanseChoice ? { cleanseChoice: pending.cleanseChoice } : {}),
+    ...(pending.blindnessDeafnessChoice ? { blindnessDeafnessChoice: pending.blindnessDeafnessChoice } : {}),
     ...(pending.dispelMode ? { dispelMode: pending.dispelMode } : {}),
     ...(pending.dispelEffectId ? { dispelEffectId: pending.dispelEffectId } : {}),
   };
-  const check = resolveAndValidateP1bTargets(state, actor, spell, completionAction, pending.casterLevel);
-  if (!check.ok) {
-    log(state, {
-      type: "info",
-      actorId: actor.id,
-      message: `${actor.name} conclui o tempo de conjuração de ${spell.name}, mas a magia dissipa sem efeito (${check.error}).`,
-    });
-    return;
+  if (isP1bSpellId(spell.id)) {
+    const check = resolveAndValidateP1bTargets(state, actor, spell, completionAction, pending.casterLevel);
+    if (!check.ok) {
+      log(state, {
+        type: "info",
+        actorId: actor.id,
+        message: `${actor.name} conclui o tempo de conjuração de ${spell.name}, mas a magia dissipa sem efeito (${check.error}).`,
+      });
+      return;
+    }
+  } else if (completionAction.targetId) {
+    const tgt = state.combatants.find((c) => c.id === completionAction.targetId);
+    const maxRange = effectiveSpellRangeFeet(spell, pending.casterLevel);
+    if (
+      !tgt ||
+      hasCondition(tgt, "dead") ||
+      tgt.hp <= -10 ||
+      combatDistanceFeet(state, actor, tgt) > maxRange ||
+      !hasCombatantLineOfEffect(state, actor, tgt)
+    ) {
+      log(state, {
+        type: "info",
+        actorId: actor.id,
+        message: `${actor.name} conclui o tempo de conjuração de ${spell.name}, mas o alvo está fora de alcance ou indisponível.`,
+      });
+      return;
+    }
   }
   log(state, {
     type: "cast",
@@ -5400,7 +5568,18 @@ function completePendingMultiRoundSpell(state: CombatState, actor: Combatant, rn
     ...(completionAction.targetId ? { targetId: completionAction.targetId } : {}),
     message: `${actor.name} conclui a conjuração de ${spell.name} (${pending.roundsTotal}/${pending.roundsTotal} rodadas).`,
   });
-  resolveSpellEffect(state, actor, spell, completionAction, rng, pending.casterLevel, pending.spellAbility);
+  const prevOptions = activeActionOptions;
+  if (pending.allowGmArbitrationOnPc) {
+    activeActionOptions = { ...activeActionOptions, allowGmArbitrationOnPc: true };
+  }
+  try {
+    resolveSpellEffect(state, actor, spell, completionAction, rng, pending.casterLevel, pending.spellAbility);
+  } finally {
+    activeActionOptions = prevOptions;
+  }
+  if (spell.target === "enemy") {
+    endOrdinaryInvisibility(state, actor);
+  }
 }
 
 function spontaneousSpellCircle(actor: Combatant, spell: ReturnType<typeof getSpell>): number {
@@ -5438,6 +5617,16 @@ function spellTargetEligibilityError(
 ): string | null {
   const effect = getSpellEffect(spell.id);
   if (!effect) return null;
+  if (
+    (effect.kind === "buff" && effect.p2Mechanic) ||
+    (effect.kind === "control" && effect.p2Mechanic)
+  ) {
+    const p2Err = p2SingleTargetEligibilityError(actor, target, spell, {
+      allowGmArbitrationOnPc: activeActionOptions?.allowGmArbitrationOnPc,
+    });
+    if (p2Err) return p2Err;
+    return null;
+  }
   if (isP1bSpellId(spell.id)) {
     const p1bErr = p1bSingleTargetEligibilityError(actor, target, spell, {
       cureConversion: opts.cureConversion,
@@ -6365,6 +6554,9 @@ function resolveSpell(
   if (!formCastCheck.allowed) {
     throw new Error(formCastCheck.reason ?? "Conjuração bloqueada na forma atual");
   }
+  if (isSpellBlockedBySilence(state, actor, spell)) {
+    throw new Error("Silêncio mágico impede conjuração com componente verbal.");
+  }
   if (!opts.skipSpend && isTacticsV2(state) && isGloballyGrappled(state, actor.id)) {
     const check = canCastInGrappleState(state, actor, spell);
     if (!check.allowed) {
@@ -6396,8 +6588,12 @@ function resolveSpell(
   const spellTarget = state.combatants.find((c) => c.id === action.targetId);
   const rawEffectiveCl = viaAnyspell?.casterLevel ?? divineProgression?.casterLevel ?? opts.casterLevelOverride ?? actor.casterLevel;
   const effectiveCl = Math.max(1, rawEffectiveCl - activeNegativeLevels(actor));
-  if ((spell.castingTimeRounds ?? 1) >= 2 && !opts.skipSpend && !canStartFullRoundCast(actor)) {
-    throw new Error(`${spell.name} exige ação de rodada completa (${spell.castingTimeRounds} rodadas).`);
+  if (((spell.castingTimeRounds ?? 1) >= 2 || spell.completesNextTurn) && !opts.skipSpend && !canStartFullRoundCast(actor)) {
+    throw new Error(
+      spell.completesNextTurn
+        ? `${spell.name} exige tempo de conjuração de 1 rodada completa.`
+        : `${spell.name} exige ação de rodada completa (${spell.castingTimeRounds} rodadas).`,
+    );
   }
   if (action.targetIds !== undefined) {
     if (!isP1bMultiTargetSpell(spell.id)) {
@@ -6482,7 +6678,26 @@ function resolveSpell(
     }
   }
 
-  if ((spell.castingTimeRounds ?? 1) >= 2 && !opts.skipSpend) {
+  // SRD 3.5 Blink: 20% de chance de magias próprias ativarem no Plano Etéreo (sem efeito no Material; espaço gasto)
+  if (hasActiveBlink(actor, visionMagicSuppressedAt(state, actor)) && spell.id !== "blink") {
+    const blinkSpellPct = rollDie(rng, 100);
+    if (blinkSpellPct <= 20) {
+      log(state, {
+        type: "miss",
+        actorId: actor.id,
+        dice: [{ sides: 100, value: blinkSpellPct }],
+        dc: 20,
+        total: blinkSpellPct,
+        tag: "blink-spell-failure",
+        message: `Piscar (20%): d% ${blinkSpellPct} ≤ 20% — ${actor.name} conjura ${spell.name} no Plano Etéreo sem efeito no Material (espaço gasto).`,
+      });
+      checkEnd(state);
+      return;
+    }
+  }
+
+  if (((spell.castingTimeRounds ?? 1) >= 2 || spell.completesNextTurn) && !opts.skipSpend) {
+    const roundsTotal = spell.castingTimeRounds ?? 1;
     actor.pendingSpellCast = {
       spellId: spell.id,
       ...(chosenEntry?.entryId ?? action.preparedEntryId
@@ -6490,9 +6705,11 @@ function resolveSpell(
         : {}),
       ...(action.targetId ? { targetId: action.targetId } : {}),
       ...(action.targetIds ? { targetIds: [...action.targetIds] } : {}),
+      ...(action.destination ? { destination: { ...action.destination } } : {}),
       ...(action.restorationAbility ? { restorationAbility: action.restorationAbility } : {}),
       ...(action.restorationMode ? { restorationMode: action.restorationMode } : {}),
       ...(action.cleanseChoice ? { cleanseChoice: action.cleanseChoice } : {}),
+      ...(action.blindnessDeafnessChoice ? { blindnessDeafnessChoice: action.blindnessDeafnessChoice } : {}),
       ...(action.dispelMode ? { dispelMode: action.dispelMode } : {}),
       ...(action.dispelEffectId ? { dispelEffectId: action.dispelEffectId } : {}),
       casterLevel: effectiveCl,
@@ -6500,16 +6717,19 @@ function resolveSpell(
       spellLevel: spell.level,
       startedRound: state.round,
       lastChanneledRound: state.round,
-      roundsTotal: spell.castingTimeRounds!,
+      roundsTotal,
       roundsCompleted: 1,
       ...(action.defensive ? { defensive: true } : {}),
       ...(viaAnyspell ? { viaAnyspell: structuredClone(viaAnyspell) } : {}),
+      ...(activeActionOptions?.allowGmArbitrationOnPc ? { allowGmArbitrationOnPc: true } : {}),
     };
     log(state, {
       type: "cast",
       actorId: actor.id,
       ...(action.targetId ? { targetId: action.targetId } : {}),
-      message: `${actor.name} inicia a conjuração de ${spell.name} (rodada 1/${spell.castingTimeRounds} · ação de rodada completa).`,
+      message: spell.completesNextTurn
+        ? `${actor.name} inicia a conjuração de ${spell.name} (1 rodada completa · conclui no início do próximo turno).`
+        : `${actor.name} inicia a conjuração de ${spell.name} (rodada 1/${roundsTotal} · ação de rodada completa).`,
     });
     checkEnd(state);
     return;
@@ -6524,19 +6744,35 @@ function resolveSpell(
       : `${actor.name} conjura ${spell.name}${preparedMeta ? " (preparo metamágico)" : ""}.`,
   });
 
+  const nonHostileZoneIds = new Set(["obscuring-mist", "fog-cloud", "solid-fog", "sleet-storm"]);
   const hostileCast =
-    Boolean(
+    !nonHostileZoneIds.has(spell.id) &&
+    (Boolean(
       spellTarget &&
         ((spell.target === "enemy" && spellTarget.team !== actor.team) ||
           (spell.target === "ally" && spellTarget.team !== actor.team && getSpellEffect(spell.id)?.kind === "cure") ||
-          (spell.target === "area" && areaVictims(state, actor, spellTarget, spell).length > 0)),
+          (spell.target === "area" &&
+            (spell.id === "silence"
+              ? spellTarget.team !== actor.team
+              : areaVictims(state, actor, spellTarget, spell).length > 0))),
     ) ||
-    Boolean(
-      action.targetIds?.some((tid) => {
-        const t = state.combatants.find((c) => c.id === tid);
-        return Boolean(t && t.team !== actor.team);
-      }),
-    );
+      Boolean(
+        spell.id === "glitterdust" &&
+          action.destination &&
+          state.combatants.some(
+            (e) =>
+              e.team !== actor.team &&
+              !hasCondition(e, "dead") &&
+              e.hp > -10 &&
+              distanceFeet(action.destination!, e.position) <= (spell.radiusFeet ?? 10),
+          ),
+      ) ||
+      Boolean(
+        action.targetIds?.some((tid) => {
+          const t = state.combatants.find((c) => c.id === tid);
+          return Boolean(t && t.team !== actor.team);
+        }),
+      ));
   resolveSpellEffect(
     state,
     actor,
@@ -6701,6 +6937,53 @@ function resolveSpellEffect(
   const effect = getSpellEffect(spell.id);
   if (!effect) return;
 
+  // Defesas P2 contra magias individuais direcionadas (Piscar 50% exceto Energia/Abjuração; Imagem Espelhada; quebra de Enfeitiçar)
+  const singleDirectTarget =
+    spell.target === "enemy" && action.targetId
+      ? state.combatants.find((c) => c.id === action.targetId)
+      : undefined;
+  if (singleDirectTarget && singleDirectTarget.team !== actor.team) {
+    breakCharmOnHostileAct(state, actor, singleDirectTarget, (ev) => log(state, ev));
+    const dmgType =
+      effect.kind === "magic-missile"
+        ? "force"
+        : effect.kind === "ray-or-touch"
+          ? effect.damageType
+          : undefined;
+    const blinkFailPct = computeBlinkTargetedSpellFailPercent(state, actor, singleDirectTarget, spell, dmgType);
+    if (blinkFailPct > 0) {
+      const blinkPctRoll = rollDie(rng, 100);
+      if (blinkPctRoll <= blinkFailPct) {
+        log(state, {
+          type: "miss",
+          actorId: actor.id,
+          targetId: singleDirectTarget.id,
+          tag: "blink-spell-miss",
+          dice: [{ sides: 100, value: blinkPctRoll }],
+          dc: blinkFailPct,
+          total: blinkPctRoll,
+          message: `Piscar (50%): d% ${blinkPctRoll} ≤ 50% — ${spell.name} falha contra ${singleDirectTarget.name} no Plano Etéreo.`,
+        });
+        return;
+      }
+    }
+    // Imagem Espelhada contra magias direcionadas individuais (sem jogada de ataque: Mísseis Mágicos destrói imagem; controle/debuff erra o real)
+    if (
+      (effect.kind === "magic-missile" || effect.kind === "control") &&
+      getActiveMirrorImageEffect(singleDirectTarget, visionMagicSuppressedAt(state, singleDirectTarget))
+    ) {
+      const mirrorRes = resolveP2MirrorImageInterception({
+        state,
+        attacker: actor,
+        defender: singleDirectTarget,
+        autoHit: effect.kind === "magic-missile",
+        rng,
+        logFn: (ev) => log(state, ev),
+      });
+      if (mirrorRes.intercepted) return;
+    }
+  }
+
   if (effect.kind === "magic-missile") {
     const target = state.combatants.find((c) => c.id === action.targetId);
     if (!target) throw new Error("Alvo inválido");
@@ -6777,6 +7060,17 @@ function resolveSpellEffect(
     },
     listedHpFn: (tgt) => listedHp(tgt),
     listedNonlethalFn: (tgt) => listedNonlethal(tgt),
+  });
+
+  const buildP2Hooks = (): P2ResolutionHooks => ({
+    logFn: (ev) => log(state, ev),
+    applyActiveEffectFn: (tgt, eff) => applyActiveEffect(tgt, eff),
+    spellDcFn: (cActor, lvl, school) => spellDc(cActor, lvl, school),
+    spellResistedFn: (st, cActor, tgt, r, incl, sid) => spellResisted(st, cActor, tgt, r, incl, sid),
+    spellSaveFn: (st, cActor, tgt, lvl, save, r, school, ctx) => spellSave(st, cActor, tgt, lvl, save, r, school, ctx),
+    collectBurstCellsFn: (st, center, radius) => collectBurstCells(st, center, radius),
+    onEffectsRemovedFn: buildP1bHooks().onEffectsRemovedFn,
+    allowGmArbitrationOnPc: activeActionOptions?.allowGmArbitrationOnPc,
   });
 
   if (effect.kind === "cure") {
@@ -6948,6 +7242,19 @@ function resolveSpellEffect(
         durationKind: inferBuffDurationKind(effect),
         rulesVersion,
         logFn: (ev) => log(state, ev),
+      });
+      return;
+    }
+
+    if (effect.p2Mechanic) {
+      resolveP2BuffEffect({
+        state,
+        actor,
+        spell,
+        action,
+        cl,
+        rng,
+        hooks: buildP2Hooks(),
       });
       return;
     }
@@ -7701,15 +8008,38 @@ function resolveSpellEffect(
       return { dice, total };
     };
 
+    if (effect.damageType === "fire") {
+      const burnedCells = new Set(collectBurstCells(state, focus.position, spell.radiusFeet ?? 20));
+      burnObscuringMistCells(state, burnedCells, spell.name, (ev) => log(state, ev));
+    }
+
     const shared = isChecksV3(state) || state.interactiveRolls?.enabled ? rollBaseDamage() : null;
     const areaGroupId = `spell-aoe:${spell.id}:r${state.round}:${state.log.length}`;
 
     for (const enemy of victims) {
+      breakCharmOnHostileAct(state, actor, enemy, (ev) => log(state, ev));
+      if (effect.damageType === "sonic" && isSonicDamageBlockedBySilence(state, enemy)) {
+        log(state, {
+          type: "info",
+          actorId: actor.id,
+          targetId: enemy.id,
+          tag: "silence-blocked-sonic",
+          message: `Silêncio mágico protege ${enemy.name} contra ${spell.name} (efeito sônico anulado).`,
+        });
+        continue;
+      }
       if (spellResisted(state, castActor, enemy, rng, false, spell.id)) continue;
       const rolled = shared ?? rollBaseDamage();
       const isChainSecondary = Boolean(effect.chainSecondaryRadiusFeet && enemy.id !== focus.id);
       let primaryDmg = isChainSecondary ? Math.floor(rolled.total / 2) : rolled.total;
       let secondaryDmg = rolled.secondaryTotal ?? 0;
+      const blinkMult = blinkAreaDamageMultiplier(state, enemy, effect.damageType);
+      if (blinkMult < 1) {
+        primaryDmg = Math.floor(primaryDmg * blinkMult);
+        if (effect.secondaryDamage && effect.secondaryDamage.type !== "force") {
+          secondaryDmg = Math.floor(secondaryDmg * blinkMult);
+        }
+      }
       let evasionNote = "";
       if (
         effect.save &&
@@ -7869,6 +8199,18 @@ function resolveSpellEffect(
   }
 
   if (effect.kind === "control") {
+    if (effect.p2Mechanic) {
+      resolveP2ControlEffect({
+        state,
+        actor,
+        spell,
+        action,
+        cl,
+        rng,
+        hooks: buildP2Hooks(),
+      });
+      return;
+    }
     const focus = state.combatants.find((c) => c.id === action.targetId);
     if (!focus) throw new Error("Alvo inválido");
 
@@ -8242,11 +8584,27 @@ function resolveSpellEffect(
     }
     const target = state.combatants.find((c) => c.id === action.targetId);
     if (!target) throw new Error("Alvo inválido");
+    const anchoredZones = (state.zones ?? []).filter(
+      (z) => z.expiresRound >= state.round && z.dispellable !== false && z.anchorActorId === target.id,
+    );
     const dispellable = (target.activeEffects ?? []).filter((e) => e.dispellable);
     const dispellableForm = target.activeTransformation?.dispellable
       ? target.activeTransformation
       : undefined;
-    if (dispellable.length === 0 && !dispellableForm) {
+    if (dispellable.length === 0 && !dispellableForm && anchoredZones.length === 0) {
+      if (action.dispelMode === "area" || action.destination) {
+        const areaCells = new Set(collectBurstCells(state, action.destination ?? target.position, 20));
+        const zonesDispelled = dispelP2ZonesInArea({
+          state,
+          actor,
+          areaCells,
+          cl,
+          maxClBonus: effect.maxClBonus,
+          rng,
+          logFn: (ev) => log(state, ev),
+        });
+        if (zonesDispelled > 0) return;
+      }
       log(state, {
         type: "info",
         actorId: actor.id,
@@ -8256,6 +8614,31 @@ function resolveSpellEffect(
       return;
     }
     const bonus = Math.min(effect.maxClBonus, cl);
+    if (anchoredZones.length > 0) {
+      const removedZoneIds = new Set<string>();
+      for (const z of anchoredZones) {
+        const dc = 11 + Math.max(1, z.casterLevel ?? 1);
+        const roll = rollD20(rng);
+        const total = roll + bonus;
+        const ok = z.sourceActorId === actor.id || total >= dc;
+        log(state, {
+          type: "dispel",
+          actorId: actor.id,
+          targetId: target.id,
+          dice: [{ sides: 20, value: roll }],
+          bonus,
+          dc,
+          total,
+          message: ok
+            ? `${actor.name} dissipa ${z.label ?? z.spellId} ancorado em ${target.name} (${total} vs CD ${dc}).`
+            : `${actor.name} falha ao dissipar ${z.label ?? z.spellId} em ${target.name} (${total} vs CD ${dc}).`,
+        });
+        if (ok) removedZoneIds.add(z.id);
+      }
+      if (removedZoneIds.size > 0) {
+        state.zones = (state.zones ?? []).filter((z) => !removedZoneIds.has(z.id));
+      }
+    }
     const removedIds = new Set<string>();
     for (const eff of dispellable) {
       const dc = 11 + (eff.casterLevel ?? 1);
@@ -8963,17 +9346,28 @@ function resolveClimb(
     return;
   }
   if (fall.diceCount > 0) {
-    const rolled = rollDice(rng, `${fall.diceCount}d6`);
-    const dice = diceFromRolls(6, rolled.rolls);
-    const dealt = hurt(state, actor, rolled.total, { ignoreDr: true });
+    const solidRedDice = solidFogFallDamageReductionDice(state, actor.position, actor.size, fall.fallHeightFeet);
+    const effectiveDiceCount = Math.max(0, fall.diceCount - solidRedDice);
+    let rawFall = 0;
+    let dice: DieRoll[] = [];
+    if (effectiveDiceCount > 0) {
+      const rolled = rollDice(rng, `${effectiveDiceCount}d6`);
+      dice = diceFromRolls(6, rolled.rolls);
+      rawFall = rolled.total;
+    } else if (solidRedDice > 0) {
+      rollSolidFogFallReduction(rng, 0);
+    }
+    const blinkHalved = hasActiveBlink(actor, visionMagicSuppressedAt(state, actor));
+    const finalFall = blinkHalved ? Math.floor(rawFall / 2) : rawFall;
+    const dealt = finalFall > 0 ? hurt(state, actor, finalFall, { ignoreDr: true }) : 0;
     addCondition(actor, "prone");
     log(state, {
       type: "fall",
       actorId: actor.id,
       dice,
-      total: rolled.total,
+      total: finalFall,
       dealt,
-      message: `${actor.name} sofre ${dealt} de dano de queda (${fall.diceCount}d6 de ${formatMeters(fall.fallHeightFeet)}) e cai no chão.`,
+      message: `${actor.name} sofre ${dealt} de dano de queda (${effectiveDiceCount}d6 de ${formatMeters(fall.fallHeightFeet)}${solidRedDice > 0 ? `, reduzido em ${solidRedDice}d6 por Névoa Sólida` : ""}${blinkHalved ? ", metade por Piscar" : ""}) e cai no chão.`,
     });
   }
 }
@@ -10387,6 +10781,8 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
 
   const isAirborne = isCombatantAirborne(state.map, actor);
 
+  const inSolidFog = isCombatantInSolidFog(state, actor);
+
   if (!hasActiveHold && !isAirborne && prone && canSpendMoveAction(actor) && !disabledOnly) {
     actions.push({ type: "stand-up", actorId: actor.id });
   }
@@ -10394,6 +10790,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     !hasActiveHold &&
     !isAirborne &&
     !prone &&
+    !inSolidFog &&
     !actor.fiveFootStepUsed &&
     movedFeet === 0 &&
     !actor.movedThisTurn
@@ -10408,9 +10805,9 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
 
   const remaining = remainingMoveFeet(actor);
   if (!hasActiveHold && !isAirborne && !prone && remaining >= 5 && !actor.usedFullRound && !disabledOnly) {
-    const effSpeed = effectiveSpeedFeet(actor);
+    const effSpeed = inSolidFog ? 5 : effectiveSpeedFeet(actor);
     actions.push(...reachableMoves(state, actor, Math.min(remaining, effSpeed)));
-    if (!actor.usedStandard && movedFeet === 0 && !isSlowed(actor) && !staggered) {
+    if (!inSolidFog && !actor.usedStandard && movedFeet === 0 && !isSlowed(actor) && !staggered) {
       const withdrawPath = reachableMoves(state, actor, effSpeed * 2, 0, {
         avoidAoo: true,
         firstStepSafe: true,
@@ -10762,6 +11159,9 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         const ranged = isRangedAttack(attack);
         if (ranged) {
           if (combatDistanceFeet(state, actor, enemy) > rangedReachFeet(attack)) continue;
+          if (attack.kind === "ranged" && doesRangedLineCrossSolidFog(state, actor.position, enemy.position)) {
+            continue;
+          }
           if (!hasCombatantLineOfSight(state, actor, enemy) || !hasCombatantLineOfEffect(state, actor, enemy)) {
             continue;
           }
@@ -10848,7 +11248,8 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         return;
       }
       if (tacticsV2 && !canCastInGrappleState(state, actor, def).allowed) return;
-      if ((def.castingTimeRounds ?? 1) >= 2 && !canStartFullRoundCast(actor)) return;
+      if (isSpellBlockedBySilence(state, actor, def)) return;
+      if (((def.castingTimeRounds ?? 1) >= 2 || def.completesNextTurn) && !canStartFullRoundCast(actor)) return;
       const entry = preparedEntryId
         ? actor.preparedEntries?.find((e) => e.entryId === preparedEntryId)
         : resolvePreparedEntryForCast(actor, spellId);
@@ -10892,12 +11293,28 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         }
       } else {
         for (const enemy of enemies) {
+          if (spellTargetEligibilityError(actor, enemy, def, cl, { cureConversion })) continue;
           if (
             combatDistanceFeet(state, actor, enemy) <= rangeFeet &&
             hasCombatantLineOfSight(state, actor, enemy) &&
             hasCombatantLineOfEffect(state, actor, enemy)
           ) {
             actions.push({ ...baseFields, targetId: enemy.id });
+          }
+        }
+        if (!cureConversion && P2_POINT_CAST_SPELL_IDS.has(def.id)) {
+          // Permite conjurar zonas/poeira diretamente em um ponto (ex.: quadrado suspeito sem alvo visível)
+          actions.push({ ...baseFields, destination: { ...actor.position } });
+        }
+        if (!cureConversion && def.id === "silence") {
+          for (const ally of allies) {
+            if (
+              combatDistanceFeet(state, actor, ally) <= rangeFeet &&
+              hasCombatantLineOfSight(state, actor, ally) &&
+              hasCombatantLineOfEffect(state, actor, ally)
+            ) {
+              actions.push({ ...baseFields, targetId: ally.id });
+            }
           }
         }
         if (!cureConversion && effect?.kind === "ray-or-touch" && effect.negativeEnergy) {
@@ -11066,6 +11483,22 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
 
   // Metamorfo de Guerra Nv 1 (Armas Mórficas) e Nv 5 (Forma Instantânea para fontes ilimitadas): ação de movimento
   if (canSpendMoveAction(actor) && !disabledOnly) {
+    // Dominar Pessoa (SRD 3.5): redirecionar comando em humanoide NPC dominado é ação de movimento
+    for (const candidate of state.combatants) {
+      if (candidate.id === actor.id || hasCondition(candidate, "dead") || candidate.hp <= -10) continue;
+      if (Boolean(candidate.ownerId) || candidate.kind === "pc") continue;
+      const dom = getActiveMentalInfluenceEffect(state, candidate);
+      if (dom?.mentalInfluence?.kind === "dominate" && dom.mentalInfluence.controllerActorId === actor.id) {
+        for (const directive of ["stand-still", "fight-for-caster", "retreat"] as const) {
+          actions.push({
+            type: "dominate-command",
+            actorId: actor.id,
+            targetId: candidate.id,
+            dominateDirective: directive,
+          });
+        }
+      }
+    }
     if (isWarshaperTransformed(actor, 1)) {
       for (const opt of listMorphicWeaponOptions(actor)) {
         if (opt.active) continue;
@@ -11110,6 +11543,9 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       for (const enemy of enemies) {
         if (ranged) {
           if (combatDistanceFeet(state, actor, enemy) > rangedReachFeet(attack)) continue;
+          if (attack.kind === "ranged" && doesRangedLineCrossSolidFog(state, actor.position, enemy.position)) {
+            continue;
+          }
           if (!hasCombatantLineOfSight(state, actor, enemy) || !hasCombatantLineOfEffect(state, actor, enemy)) {
             continue;
           }
@@ -11351,6 +11787,9 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         const ranged = isRangedAttack(attack);
         if (ranged) {
           if (combatDistanceFeet(state, actor, enemy) > rangedReachFeet(attack)) continue;
+          if (attack.kind === "ranged" && doesRangedLineCrossSolidFog(state, actor.position, enemy.position)) {
+            continue;
+          }
           if (!hasCombatantLineOfSight(state, actor, enemy) || !hasCombatantLineOfEffect(state, actor, enemy)) {
             continue;
           }
@@ -11496,6 +11935,7 @@ function chargeAction(
   enemy: Combatant,
   attack: Combatant["attacks"][number],
 ): CombatAction | null {
+  if (isCombatantInSolidFog(state, actor)) return null;
   if (canCombatantMeleeReach(state, actor, enemy, attack.reachFeet)) {
     return null;
   }
@@ -11763,14 +12203,39 @@ function executeMove(
       throw new Error("Caminho inválido no terreno");
     }
     const cost = walkPathCost(state, actor, path, opts.step ? 0 : actor.diagonalsMoved ?? 0);
+    const inSolidFog = isCombatantInSolidFog(state, actor);
+    if (opts.step && inSolidFog) throw new Error("Névoa Sólida impede passo de 1,5 m.");
+    const touchesSolidFog =
+      !hasFreedomOfMovement(actor) &&
+      path.some((p) =>
+        (state.zones ?? []).some(
+          (z) => z.kind === "solid-fog" && z.expiresRound >= state.round && getEffectiveZoneCells(state, z).includes(keyOf(p)),
+        ),
+      );
+    if (opts.charge && touchesSolidFog) throw new Error("Investida não atravessa Névoa Sólida");
+    if (touchesSolidFog && path.length > 2) throw new Error("Névoa Sólida reduz deslocamento para 1,5 m por ação de movimento.");
     const max = opts.step
       ? 5
-      : opts.withdraw || opts.charge
-        ? actor.speed * 2
-        : Math.min(remainingMoveFeet(actor), actor.speed);
+      : inSolidFog
+        ? 5
+        : opts.withdraw || opts.charge
+          ? actor.speed * 2
+          : Math.min(remainingMoveFeet(actor), effectiveSpeedFeet(actor));
     if (opts.charge && path.slice(1).some(p => roughTerrainAt(state.map, p, actor.size))) throw new Error("Investida não atravessa terreno difícil");
     if (opts.charge && cost < 10) throw new Error("Investida exige pelo menos 3 metros");
     if (cost > max) throw new Error("Movimento além do deslocamento");
+    if (!opts.step) {
+      const sleetRes = checkSleetStormBalanceForPath({
+        state,
+        actor,
+        path,
+        rng,
+        logFn: (ev) => log(state, ev),
+      });
+      if (!sleetRes.passed) {
+        return sleetRes.fellProne ? "prone" : "stopped";
+      }
+    }
     if (opts.charge) {
       log(state, {
         type: "charge",
@@ -13035,6 +13500,37 @@ function applyActionImpl(
     customFlightAction ??
     customMove ??
     legal.find((candidate) => actionsEqual(candidate, normalizedAction)) ??
+    // Conjuração baseada em ponto (`destination`) para zonas/poeira P2 (ex.: quadrado suspeito sem alvo visível)
+    (normalizedAction.type === "cast" &&
+    normalizedAction.spellId &&
+    P2_POINT_CAST_SPELL_IDS.has(normalizedAction.spellId) &&
+    isValidSpellDestination(next.map, normalizedAction.destination) &&
+    hasStandardAction(actor) &&
+    canCastSpellInCurrentForm(actor).allowed &&
+    spellAvailable(actor, normalizedAction.spellId, normalizedAction.preparedEntryId)
+      ? (() => {
+          const pDef = getSpell(normalizedAction.spellId!);
+          if (isSpellBlockedBySilence(next, actor, pDef)) return undefined;
+          const pEntry = resolvePreparedEntryForCast(actor, pDef.id, normalizedAction.preparedEntryId);
+          const pCl = effectiveCasterLevelForSpell(actor, pEntry);
+          const pRange = effectiveSpellRangeFeet(pDef, pCl);
+          if (
+            distanceFeet(actor.position, normalizedAction.destination!) <= pRange &&
+            hasCombatLineOfEffect(
+              next,
+              actor.position,
+              normalizedAction.destination!,
+              actor.size,
+              "medium",
+              combatantElevationFeet(next.map, actor),
+              0,
+            )
+          ) {
+            return normalizedAction;
+          }
+          return undefined;
+        })()
+      : undefined) ??
     (normalizedAction.type === "cast" && !normalizedAction.preparedEntryId
       ? legal.find(
           (candidate) =>
@@ -13096,6 +13592,8 @@ function applyActionImpl(
           ...(normalizedAction.restorationAbility ? { restorationAbility: normalizedAction.restorationAbility } : {}),
           ...(normalizedAction.restorationMode ? { restorationMode: normalizedAction.restorationMode } : {}),
           ...(normalizedAction.cleanseChoice ? { cleanseChoice: normalizedAction.cleanseChoice } : {}),
+          ...(normalizedAction.blindnessDeafnessChoice ? { blindnessDeafnessChoice: normalizedAction.blindnessDeafnessChoice } : {}),
+          ...(normalizedAction.destination ? { destination: { ...normalizedAction.destination } } : {}),
           ...(normalizedAction.dispelMode ? { dispelMode: normalizedAction.dispelMode } : {}),
           ...(normalizedAction.dispelEffectId ? { dispelEffectId: normalizedAction.dispelEffectId } : {}),
           ...(normalizedAction.continueCast ? { continueCast: true } : {}),
@@ -13154,7 +13652,30 @@ function applyActionImpl(
     });
     if (result === "ok") spendWalk(next, actor, chosen.path);
     else if (result === "prone") spendInterruptedMove(next, actor, chosen, next.lastMove?.path);
+    else if (result === "stopped") spendInterruptedMove(next, actor, chosen, [actor.position]);
     paused = result === "paused";
+  } else if (action.type === "dominate-command") {
+    if (!canSpendMoveAction(actor)) throw new Error("Redirecionar Dominar Pessoa exige ação de movimento.");
+    const domTarget = next.combatants.find((c) => c.id === chosen.targetId);
+    if (!domTarget || !chosen.dominateDirective) throw new Error("Alvo ou diretiva inválida para Dominar Pessoa.");
+    resolveP2DominateCommand({
+      state: next,
+      actor,
+      target: domTarget,
+      directive: chosen.dominateDirective,
+      rng,
+      hooks: {
+        logFn: (ev) => log(next, ev),
+        onEffectsRemovedFn: (st, tgt, removed, r) => {
+          revertSizeGrowthEffectsOnCombatant(st, tgt, removed, (ev) => log(st, ev));
+          syncLegacyCombatantBuffFields(tgt);
+          resolveEndOfEffectSacrifices(st, tgt, removed, r);
+          handleFlightEffectsRemoved(st, tgt, removed, r, flightHooks(), "expired");
+        },
+      },
+    });
+    actor.usedMove = true;
+    actor.movedFeet = Math.max(actor.movedFeet ?? 0, effectiveSpeedFeet(actor));
   } else if (action.type === "five-foot-step" && chosen.flightPath && chosen.flightPath.length === 2) {
     const profile = getBestFlightCapability(actor, { inAntimagic: hasAntimagicSuppressionAt(next, actor) });
     const check = profile
@@ -14384,6 +14905,8 @@ function actionsEqual(a: CombatAction, b: CombatAction): boolean {
   if ((a.style ?? "") !== (b.style ?? "")) return false;
   if (Boolean(a.defensive) !== Boolean(b.defensive)) return false;
   if (Boolean(a.continueCast) !== Boolean(b.continueCast)) return false;
+  if ((a.dominateDirective ?? "") !== (b.dominateDirective ?? "")) return false;
+  if ((a.blindnessDeafnessChoice ?? "") !== (b.blindnessDeafnessChoice ?? "")) return false;
   if ((a.essenceId ?? "") !== (b.essenceId ?? "")) return false;
   if ((a.shapeId ?? "") !== (b.shapeId ?? "")) return false;
   if (Boolean(a.hellfire) !== Boolean(b.hellfire)) return false;

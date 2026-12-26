@@ -258,6 +258,7 @@ export function ArenaClient({
     restorationAbility: "str",
     restorationMode: "cure-damage",
     cleanseChoice: "blinded",
+    blindnessDeafnessChoice: "blinded",
     dispelMode: "targeted",
   });
   const [attackChoice, setAttackChoice] = useState<AttackChoice>("normal");
@@ -1028,6 +1029,9 @@ export function ArenaClient({
             : {}),
           ...(effectiveSpellId === "remove-blindness-deafness" && spellCastOptions.cleanseChoice
             ? { cleanseChoice: spellCastOptions.cleanseChoice }
+            : {}),
+          ...(effectiveSpellId === "blindness-deafness" && spellCastOptions.blindnessDeafnessChoice
+            ? { blindnessDeafnessChoice: spellCastOptions.blindnessDeafnessChoice }
             : {}),
           ...(effectiveSpellId === "dispel-magic-greater" && spellCastOptions.dispelMode
             ? { dispelMode: spellCastOptions.dispelMode }

@@ -1,4 +1,5 @@
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
+import { glitterdustHidePenalty } from "@/lib/rules/spells/p2-rules";
 import { clearLegacyTemporaryHp, clearTemporaryHp, reconcileTemporaryHpSources } from "@/lib/rules/temporary-hp";
 import { getRace } from "@/lib/data/srd/races";
 import { combatantVisionObserver } from "@/lib/rules/combat-vision";
@@ -78,6 +79,7 @@ import {
   createInitialSessionVisionState,
   decodeExploredBitset,
   encodeExploredBitset,
+  extinguishFlamesInSleetStorm,
   getVisionOpaqueWalls,
   isTargetPreciselyDetected,
   isCombatantInvisible,
@@ -1700,6 +1702,7 @@ export function syncSceneVisionMemory(scene: GmSessionSceneState): GmSessionScen
 
 export function syncRunVisionMemory(run: GmEncounterRunData): GmEncounterRunData {
   if (!run.vision || !run.vision.enabled) return run;
+  const effectiveVision = extinguishFlamesInSleetStorm(run.vision, run.combat);
   const observers = buildCombatVisionObservers(run.combat);
   const actorPositions = new Map<string, Position>();
   const actorElevations = new Map<string, number>();
@@ -1713,7 +1716,7 @@ export function syncRunVisionMemory(run: GmEncounterRunData): GmEncounterRunData
   return {
     ...run,
     vision: accumulateMemoryForObservers(
-      run.vision,
+      effectiveVision,
       run.combat.map,
       observers,
       actorPositions,
@@ -2085,11 +2088,14 @@ export function resolveCombatActionWithFogBump(input: {
       const prevDetectable = applyOpts.isTargetDetectable;
       const isTargetDetectable: NonNullable<ApplyActionOptions["isTargetDetectable"]> = (attacker, target, state) => {
         if (prevDetectable && !prevDetectable(attacker, target, state)) return false;
+        const suppressed = visionMagicSuppressedAt(state, target);
         return observers.some(obs => isTargetPreciselyDetected({
           map: state.map, observer: obs, visualProjection: observerVision.get(obs.id)!,
-          target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(state.map, target), invisible: isCombatantInvisible(target,visionMagicSuppressedAt(state,target)) },
+          target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(state.map, target), invisible: isCombatantInvisible(target, suppressed) },
           gmOverride: vision.gmOverride, stealth: vision.stealthedUnits?.[target.id],
           spotBonus: spotBonusByHero.get(obs.id),
+          combat: state,
+          hidePenalty: glitterdustHidePenalty(target, suppressed),
         }));
       };
       // targetId vem do cliente: jamais é prova de que uma criatura furtiva foi vista.
@@ -2216,6 +2222,7 @@ export function combatConcealmentForAttack(
     lightSources: allSources,
     actorPositions,
     actorFacings,
+    combat: run.combat,
   });
 }
 

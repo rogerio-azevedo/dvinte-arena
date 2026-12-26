@@ -1004,9 +1004,77 @@ export class BoardScene {
       transparent: true,
       opacity: 0.78,
     });
+    const fogFillMat = new THREE.MeshBasicMaterial({
+      color: 0xcfdbe8,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    });
+    const fogLineMat = new THREE.LineBasicMaterial({
+      color: 0xe6f0fa,
+      transparent: true,
+      opacity: 0.65,
+    });
+    const solidFogFillMat = new THREE.MeshBasicMaterial({
+      color: 0x8ea9ba,
+      transparent: true,
+      opacity: 0.54,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    });
+    const sleetFillMat = new THREE.MeshBasicMaterial({
+      color: 0xb8e6ff,
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    });
+    const silenceFillMat = new THREE.MeshBasicMaterial({
+      color: 0x9b89d9,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    });
+    const silenceLineMat = new THREE.LineBasicMaterial({
+      color: 0xc9b8ff,
+      transparent: true,
+      opacity: 0.62,
+    });
 
     for (const zone of activeZones) {
       const isWeb = zone.kind === "web";
+      const isFog = zone.kind === "obscuring-mist" || zone.kind === "fog-cloud";
+      const isSolidFog = zone.kind === "solid-fog";
+      const isSleet = zone.kind === "sleet-storm";
+      const isSilence = zone.kind === "silence";
+      const chosenFillMat = isWeb
+        ? webFillMat
+        : isSolidFog
+          ? solidFogFillMat
+          : isSleet
+            ? sleetFillMat
+            : isFog
+              ? fogFillMat
+              : isSilence
+                ? silenceFillMat
+                : roughFillMat;
+      const chosenLineMat = isWeb
+        ? webStrandMat
+        : isSilence
+          ? silenceLineMat
+          : isFog || isSolidFog || isSleet
+            ? fogLineMat
+            : roughLineMat;
       for (const cellKey of zone.cells) {
         if (seen.has(cellKey)) continue;
         seen.add(cellKey);
@@ -1021,7 +1089,7 @@ export class BoardScene {
         holder.position.set(world.x, world.y + 0.014, world.z);
         holder.userData.fogWorldPos = { x: world.x, z: world.z };
 
-        const fill = new THREE.Mesh(webFillGeo.clone(), (isWeb ? webFillMat : roughFillMat).clone());
+        const fill = new THREE.Mesh(webFillGeo.clone(), chosenFillMat.clone());
         fill.renderOrder = 2;
         fill.raycast = () => {};
         holder.add(fill);
@@ -1039,7 +1107,7 @@ export class BoardScene {
               0, 0.003, 0.28, -0.28, 0.003, 0,
             ]
           : [
-              // Borda e hachura diagonal nítida para terreno difícil (cascalho / escombros / água rasa)
+              // Borda e hachura diagonal nítida para terreno difícil / zonas mágicas
               -0.45, 0.003, -0.45, 0.45, 0.003, -0.45,
               0.45, 0.003, -0.45, 0.45, 0.003, 0.45,
               0.45, 0.003, 0.45, -0.45, 0.003, 0.45,
@@ -1050,7 +1118,7 @@ export class BoardScene {
             ];
         const lineGeo = new THREE.BufferGeometry();
         lineGeo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
-        const strands = new THREE.LineSegments(lineGeo, (isWeb ? webStrandMat : roughLineMat).clone());
+        const strands = new THREE.LineSegments(lineGeo, chosenLineMat.clone());
         strands.renderOrder = 3;
         strands.raycast = () => {};
         holder.add(strands);
@@ -1063,6 +1131,12 @@ export class BoardScene {
     webStrandMat.dispose();
     roughFillMat.dispose();
     roughLineMat.dispose();
+    fogFillMat.dispose();
+    fogLineMat.dispose();
+    solidFogFillMat.dispose();
+    sleetFillMat.dispose();
+    silenceFillMat.dispose();
+    silenceLineMat.dispose();
 
     this.rebuildFogObjectCache();
     this.syncSceneryFogVisibility(this.props.vision ?? null);

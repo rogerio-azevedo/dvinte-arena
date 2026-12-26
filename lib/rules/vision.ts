@@ -2,6 +2,11 @@ import { RACES } from "@/lib/data/srd/races";
 import { distanceFeet, inBounds } from "./grid";
 import { footprintCells, hasCombatLineOfEffect, terrainDistanceFeet, traceTerrainRay } from "./terrain";
 import { isVisionEffectActive, visionMagicSuppressedAt } from "./vision-magic";
+import {
+  computeZoneSightObstruction,
+  getEffectiveZoneCells,
+  hasGlitterdustOutline,
+} from "./spells/p2-rules";
 import type { ActiveEffect, ArenaMap, Combatant, CombatState, Condition, Position, Size } from "./types";
 
 export type AmbientLightLevel = "bright" | "dim" | "darkness";
@@ -393,6 +398,9 @@ export function describeVisionBadges(profile: VisionProfile): string[] {
   if (profile.seeInvisibility) {
     badges.push("Ver o invisível");
   }
+  if ((profile.trueSeeingFeet ?? 0) > 0) {
+    badges.push(`Visão da Verdade ${feetToMetersLabel(profile.trueSeeingFeet!)}`);
+  }
   if (badges.length === 0) {
     badges.push("Visão normal");
   }
@@ -550,9 +558,11 @@ export function specialSenseAllowedByOverride(target: { position: Position; size
   return !footprintCells(target.position, target.size).some(cell => hidden.has(`${cell.x},${cell.y}`));
 }
 
-/** Efeitos existentes/adjudicados; não infere invisibilidade pelo token nem pelo nome. */
+/** Efeitos existentes/adjudicados; não infere invisibilidade pelo token nem pelo nome.
+ * Poeira Ofuscante delineia visivelmente o alvo e anula a ocultação da invisibilidade (SRD 3.5). */
 export function isCombatantInvisible(c: Pick<Combatant, "activeEffects">, magicSuppressed = false): boolean {
-  return !magicSuppressed && (c.activeEffects ?? []).some(e => isVisionEffectActive(e) &&
+  if (magicSuppressed || hasGlitterdustOutline(c, false)) return false;
+  return (c.activeEffects ?? []).some(e => isVisionEffectActive(e) &&
     ["spell:invisibility", "spell:invisibility-greater", "spell:invisibility-mass", "spell:invisibility-sphere"].includes(e.effectSpecId));
 }
 
@@ -587,10 +597,21 @@ export function isTargetPreciselyDetected(input: {
   gmOverride: GmFogOverride;
   stealth?: StealthedUnitState;
   spotBonus?: number;
+  combat?: Pick<CombatState, "map" | "combatants" | "round" | "zones">;
+  hidePenalty?: number;
 }): boolean {
   const { map, observer, target, visualProjection, gmOverride, stealth } = input;
   const specialAllowed = specialSenseAllowedByOverride(target, gmOverride);
   if (specialAllowed && hasSpecialSenseToTarget(map, observer, target, "blindsight")) return true;
+  // SRD 3.5: Névoa Obscurecente / Fog Cloud / Névoa Sólida (> 5 pés) e Sleet Storm (qualquer distância)
+  // bloqueiam TODA visão, inclusive Visão no Escuro e Visão da Verdade (apenas Blindsight supera).
+  if (input.combat?.zones?.length) {
+    const fogBlock = computeZoneSightObstruction(input.combat, observer.position, target.position, {
+      fromElevationFeet: observer.elevationFeet,
+      toElevationFeet: target.elevationFeet,
+    });
+    if (fogBlock.blocksSight) return false;
+  }
   if (target.invisible && (!specialAllowed || !seesInvisible(map, observer, target))) return false;
   if (!(specialAllowed && trueSeeingReaches(map, observer, target)) &&
       !isPositionVisibleInProjection(visualProjection, target.position, target.size)) return false;
@@ -602,7 +623,7 @@ export function isTargetPreciselyDetected(input: {
   }
   if (!stealth) return true;
   if (stealth.spottedByHeroIds?.includes(observer.id)) return true;
-  return evaluateSpotVsHide({ observerSpotBonus: input.spotBonus ?? 0, targetHideTotal: stealth.hideTotal,
+  return evaluateSpotVsHide({ observerSpotBonus: input.spotBonus ?? 0, targetHideTotal: stealth.hideTotal + (input.hidePenalty ?? 0),
     distanceFeet: distanceFeet(observer.position, target.position) }).spotted;
 }
 
@@ -1295,11 +1316,26 @@ export function computeTargetConcealmentPercent(input: {
   lightSources: readonly LightSource[];
   actorPositions?: ReadonlyMap<string, Position>;
   actorFacings?: ReadonlyMap<string, number>;
+  combat?: Pick<CombatState, "map" | "combatants" | "round" | "zones">;
 }): 0 | 20 | 50 {
   if (hasSpecialSenseToTarget(input.map, input.attacker, input.target, "blindsight")) return 0;
   if (input.attacker.profile.blinded) return 50;
+  // SRD 3.5: névoa / Tempestade de Saraiva NÃO são anuladas por Visão da Verdade nem Visão no Escuro.
+  let fogConcealment: 0 | 20 | 50 = 0;
+  if (input.combat?.zones?.length) {
+    fogConcealment = computeZoneSightObstruction(
+      input.combat,
+      input.attacker.position,
+      input.target.position,
+      {
+        fromElevationFeet: input.attacker.elevationFeet,
+        toElevationFeet: input.target.elevationFeet,
+      },
+    ).concealment;
+    if (fogConcealment === 50) return 50;
+  }
   if (input.target.invisible && !seesInvisible(input.map, input.attacker, input.target)) return 50;
-  if (trueSeeingReaches(input.map, input.attacker, input.target)) return 0;
+  if (trueSeeingReaches(input.map, input.attacker, input.target)) return fogConcealment;
   // Fora do alcance físico de Blindsight, calcule só os sentidos visuais.
   // A grade visual do solo não pode emprestar Blindsight a um alvo muito alto.
   const visualObserver = { ...input.attacker, profile: { ...input.attacker.profile, blindsightFeet: 0 } };
@@ -1347,10 +1383,51 @@ export function computeTargetConcealmentPercent(input: {
     if (cellConcealment < bestConcealment) {
       bestConcealment = cellConcealment;
     }
-    if (bestConcealment === 0) return 0;
+    if (bestConcealment === 0) return fogConcealment;
   }
 
-  return bestConcealment;
+  return Math.max(bestConcealment, fogConcealment) as 0 | 20 | 50;
+}
+
+const MUNDANE_FLAME_LIGHT_KINDS: ReadonlySet<LightSourceKind> = new Set([
+  "torch",
+  "campfire",
+  "bonfire",
+  "brazier",
+]);
+
+/**
+ * SRD 3.5 Sleet Storm: apaga tochas e pequenas chamas mundanas dentro da área da tempestade,
+ * preservando luzes mágicas (`spell-light`, `spell-daylight`), pedras solares e lanternas protegidas.
+ */
+export function extinguishFlamesInSleetStorm(
+  vision: SessionVisionState,
+  combat: Pick<CombatState, "map" | "combatants" | "round" | "zones">,
+): SessionVisionState {
+  const sleetZones = (combat.zones ?? []).filter(
+    (z) => z.kind === "sleet-storm" && z.expiresRound >= combat.round,
+  );
+  if (sleetZones.length === 0 || vision.lightSources.length === 0) return vision;
+  const sleetCells = new Set<string>();
+  for (const z of sleetZones) {
+    for (const c of getEffectiveZoneCells(combat, z)) sleetCells.add(c);
+  }
+  if (sleetCells.size === 0) return vision;
+  const actorPositions = new Map<string, Position>();
+  for (const c of combat.combatants) actorPositions.set(c.id, c.position);
+
+  let changed = false;
+  const nextLights = vision.lightSources.map((src) => {
+    if (!src.active || !MUNDANE_FLAME_LIGHT_KINDS.has(src.kind)) return src;
+    const pos = resolveLightSourcePosition(src, actorPositions);
+    if (!pos) return src;
+    if (sleetCells.has(`${pos.x},${pos.y}`)) {
+      changed = true;
+      return { ...src, active: false };
+    }
+    return src;
+  });
+  return changed ? { ...vision, lightSources: nextLights } : vision;
 }
 
 /**

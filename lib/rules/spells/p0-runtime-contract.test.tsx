@@ -131,8 +131,8 @@ describe("P0 — Contrato único de execução, identidade canônica e cobertura
     expect(P0_ALL_RUNTIME_SPELL_IDS).toHaveLength(75);
     expect(P0_ALL_AUDITED_SPELL_IDS).toHaveLength(80);
     expect(new Set(P0_ALL_AUDITED_SPELL_IDS).size).toBe(80);
-    expect(SPELLS).toHaveLength(103);
-    expect(Object.keys(SPELL_EFFECTS)).toHaveLength(97);
+    expect(SPELLS).toHaveLength(120);
+    expect(Object.keys(SPELL_EFFECTS)).toHaveLength(114);
 
     const summary = summarizeP0SpellCoverage();
     expect(summary.totalAuditedP0).toBe(80);
@@ -165,13 +165,14 @@ describe("P0 — Contrato único de execução, identidade canônica e cobertura
       expect(matrixEntry!.catalogSupport).toBe(comp!.support);
     }
 
-    // Os 9 registros runtime rotulados Consulta JAMAIS são promovidos por mero handler
+    // Os registros runtime rotulados Consulta JAMAIS são promovidos por mero handler
     for (const id of RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS) {
       expect(isSpellRuntimeExecutable(id)).toBe(
         id !== "stoneskin" &&
           id !== "shield-other" &&
           id !== "restoration" &&
-          id !== "restoration-greater",
+          id !== "restoration-greater" &&
+          id !== "true-seeing",
       );
       expect(getHonestCatalogSupportForSpell(id)).toBe("reference");
       expect(resolveCompendiumEntry(id, "spell").support).toBe("reference");
@@ -209,7 +210,7 @@ describe("P0 — Contrato único de execução, identidade canônica e cobertura
     expect(byId.get("polymorph")?.support).toBe("reference");
     expect(byId.get("fireball")?.support).toBe("partial");
 
-    // Catálogo MCP vê 99 executáveis (75 P0 + 12 P1A + 12 P1B; 4 bloqueadas fail-closed) e mantém compendiumSupport honesto
+    // Catálogo MCP vê 115 executáveis (75 P0 + 12 P1A + 12 P1B + 16 P2; 5 bloqueadas fail-closed) e mantém compendiumSupport honesto
     const mcpOverview = queryCharacterCatalog({
       category: "overview",
       onlyExecutable: false,
@@ -217,7 +218,7 @@ describe("P0 — Contrato único de execução, identidade canônica e cobertura
     }) as {
       counts?: { spellsExecutable?: number };
     };
-    expect(mcpOverview.counts?.spellsExecutable).toBe(99);
+    expect(mcpOverview.counts?.spellsExecutable).toBe(115);
     const mcpSpells = queryCharacterCatalog({
       category: "spells",
       onlyExecutable: true,

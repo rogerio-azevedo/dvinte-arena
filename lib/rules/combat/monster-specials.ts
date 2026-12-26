@@ -10,6 +10,7 @@ import {
   magicCircleEvilBonusForCombatant,
 } from "../stat-breakdowns";
 import { effectiveEnergyResistanceForType, hasFreedomOfMovement } from "../spells/p1a-rules";
+import { getEffectiveZoneCells } from "../spells/p2-rules";
 import {
   canOccupyAnchor,
   combatDistanceFeet,
@@ -109,7 +110,10 @@ export function isDifficultTerrainCell(state: CombatState, pos: Position): boole
   const key = keyOf(pos);
   for (const zone of zones) {
     if (zone.expiresRound < state.round) continue;
-    if ((zone.kind === "difficult-terrain" || zone.kind === "web") && zone.cells.includes(key)) {
+    if (
+      (zone.kind === "difficult-terrain" || zone.kind === "web" || zone.kind === "sleet-storm") &&
+      getEffectiveZoneCells(state, zone).includes(key)
+    ) {
       return true;
     }
   }
@@ -219,7 +223,14 @@ export function isSlowed(actor: Combatant): boolean {
 }
 
 export function effectiveSpeedFeet(actor: Combatant): number {
-  if (!(actor.activeEffects?.length) && !hasCondition(actor, "entangled")) return actor.speed;
+  if (
+    !(actor.activeEffects?.length) &&
+    !hasCondition(actor, "entangled") &&
+    !hasCondition(actor, "exhausted") &&
+    !hasCondition(actor, "blinded")
+  ) {
+    return actor.speed;
+  }
   return effectiveSpeedBreakdown(actor).totalFeet;
 }
 

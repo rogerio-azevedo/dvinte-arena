@@ -1,5 +1,10 @@
 import { redactAnyspellPreparationFromBuild } from "@/lib/rules/anyspell";
 import { projectInteractiveRollsForViewer } from "@/lib/rules/interactive-rolls";
+import { combatantVisionObserver } from "@/lib/rules/combat-vision";
+import { getEffectiveZoneCells, glitterdustHidePenalty } from "@/lib/rules/spells/p2-rules";
+import { combatantElevationFeet } from "@/lib/rules/terrain";
+import { isCombatantInvisible, isTargetPreciselyDetected } from "@/lib/rules/vision";
+import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
 import type { CombatState, Team } from "@/lib/rules/types";
 import type { ArenaRecord } from "./models";
 
@@ -61,15 +66,77 @@ function projectPvpCombatForViewer(
   const base = sanitizeOnlineCombatBase(combat, you, enemyIds);
   const nameById = new Map(combatants.map((c) => [c.id, c.name]));
 
-  return {
-    ...base,
-    initiative: (combat.initiative ?? []).map((entry) =>
-      enemyIds.has(entry.id)
-        ? { id: entry.id, total: entry.total, dex: 10 }
-        : { ...entry },
-    ),
-    combatants: combatants.map((c) => {
-      if (c.team === viewerTeam) return c;
+  // Lote P2: em PvP, oponentes invisíveis ou ocultos atrás de névoa/Sleet Storm sem detecção real
+  // nunca vazam ID, coordenadas, iniciativa, log, lastMove ou pendingSpellCast no payload do adversário.
+  const viewerAllies = combatants.filter((c) => c.team === viewerTeam);
+  const hiddenEnemyIds = new Set<string>();
+  const hasSpatialMap = Boolean(
+    combat.map &&
+      typeof combat.map.width === "number" &&
+      typeof combat.map.height === "number" &&
+      viewerAllies.every((ally) => Boolean(ally.position)),
+  );
+  const hasFogZones = Boolean(combat.zones?.some((z) => z.expiresRound >= combat.round && z.obscuresVision));
+  const hasPotentiallyHiddenEnemy =
+    hasFogZones ||
+    combatants.some(
+      (enemy) =>
+        enemy.team !== viewerTeam &&
+        Boolean(enemy.activeEffects?.length) &&
+        isCombatantInvisible(enemy, false),
+    );
+  if (hasSpatialMap && hasPotentiallyHiddenEnemy) {
+    const observers = viewerAllies.map((ally) =>
+      combatantVisionObserver(combat.map, ally, undefined, combat),
+    );
+    const allOpen = {
+      enabled: false,
+      width: combat.map.width,
+      height: combat.map.height,
+      cells: new Uint8Array(combat.map.width * combat.map.height).fill(4),
+    };
+    const emptyOverride = { forcedVisible: [], forcedHidden: [] };
+    for (const enemy of combatants) {
+      if (enemy.team === viewerTeam || !enemy.position) continue;
+      const suppressed = visionMagicSuppressedAt(combat, enemy);
+      const inv = isCombatantInvisible(enemy, suppressed);
+      if (!inv && !hasFogZones) continue;
+      const target = {
+        position: enemy.position,
+        size: enemy.size ?? "medium",
+        elevationFeet: combatantElevationFeet(combat.map, enemy),
+        invisible: inv,
+      };
+      const detected = observers.some((observer) =>
+        isTargetPreciselyDetected({
+          map: combat.map,
+          observer,
+          visualProjection: allOpen,
+          target,
+          gmOverride: emptyOverride,
+          combat,
+          hidePenalty: glitterdustHidePenalty(enemy, suppressed),
+        }),
+      );
+      if (!detected) hiddenEnemyIds.add(enemy.id);
+    }
+  }
+
+  const projectedCombatants = combatants
+    .filter((c) => !hiddenEnemyIds.has(c.id))
+    .map((c) => {
+      if (c.team === viewerTeam) {
+        if (
+          c.pendingSpellCast &&
+          ((c.pendingSpellCast.targetId && hiddenEnemyIds.has(c.pendingSpellCast.targetId)) ||
+            c.pendingSpellCast.targetIds?.some((id) => hiddenEnemyIds.has(id)))
+        ) {
+          const safeAlly = { ...c };
+          delete safeAlly.pendingSpellCast;
+          return safeAlly;
+        }
+        return c;
+      }
       const redacted = {
         ...c,
         hp: maskEnemyHp(c.hp),
@@ -88,6 +155,7 @@ function projectPvpCombatForViewer(
         greaterTurningSpent: undefined,
         activeEffects: [],
         attackSequence: undefined,
+        pendingSpellCast: undefined,
         spells: [],
         spellSlots: [],
         casterProgressions: undefined,
@@ -97,8 +165,50 @@ function projectPvpCombatForViewer(
       delete redacted.preparedEntries;
       delete redacted.pendingSpellCast;
       return redacted;
+    });
+  const visibleIds = new Set(projectedCombatants.map((c) => c.id));
+  const projectedInitiative = (combat.initiative ?? []).filter((entry) => visibleIds.has(entry.id));
+  const currentId = combat.initiative?.[combat.turnIndex]?.id;
+  const projectedTurnIndex = Math.max(
+    0,
+    projectedInitiative.findIndex((entry) => entry.id === currentId),
+  );
+
+  return {
+    ...base,
+    turnIndex: hiddenEnemyIds.size > 0 ? projectedTurnIndex : combat.turnIndex,
+    initiative: (hiddenEnemyIds.size > 0 ? projectedInitiative : combat.initiative).map(entry => enemyIds.has(entry.id) ? { id: entry.id, total: entry.total, dex: 10 } : {...entry}),
+    combatants: projectedCombatants,
+    lastMove:
+      combat.lastMove && hiddenEnemyIds.has(combat.lastMove.actorId)
+        ? undefined
+        : combat.lastMove,
+    pendingAoo:
+      combat.pendingAoo &&
+      (hiddenEnemyIds.has(combat.pendingAoo.reactorId) || hiddenEnemyIds.has(combat.pendingAoo.moverId))
+        ? undefined
+        : combat.pendingAoo,
+    holds: combat.holds?.filter((h) => !hiddenEnemyIds.has(h.grapplerId) && !hiddenEnemyIds.has(h.targetId)),
+    zones: combat.zones?.map((zone, idx) => {
+      const hidesOrigin =
+        hiddenEnemyIds.has(zone.sourceActorId) ||
+        Boolean(zone.anchorActorId && hiddenEnemyIds.has(zone.anchorActorId));
+      const cells = getEffectiveZoneCells(combat, zone);
+      if (!hidesOrigin) return { ...zone, cells };
+      return {
+        ...zone,
+        id: `zona-oculta:${idx}`,
+        sourceActorId: "origem-oculta",
+        anchorActorId: undefined,
+        origin: undefined,
+        cells,
+        label: zone.kind === "silence" ? "Silêncio mágico" : "Área afetada",
+      };
     }),
-    log: (combat.log ?? []).map((entry) => {
+    log: (combat.log ?? []).filter(entry =>
+      !(entry.actorId && hiddenEnemyIds.has(entry.actorId)) &&
+      !(entry.targetId && hiddenEnemyIds.has(entry.targetId))
+    ).map((entry) => {
       const enemyActor = Boolean(entry.actorId && enemyIds.has(entry.actorId));
       const enemyTarget = Boolean(entry.targetId && enemyIds.has(entry.targetId));
       const request = combat.interactiveRolls?.recentResolved.find(r => r.id === entry.rollRequestId);

@@ -27,6 +27,7 @@ import {
   isMasterworkAttack,
 } from "./spells/p1a-rules";
 import { activeNegativeLevels } from "./spells/p1b-rules";
+import { applyBlinkSpeedReduction, hasActiveBlink } from "./spells/p2-rules";
 import { combatDistanceFeet } from "./terrain";
 import {
   expertiseValue,
@@ -294,6 +295,7 @@ export function combatantAcFast(
   const ragePenalty = hasCondition(target, "raging") ? -2 : 0;
   const pinnedPenalty = hasCondition(target, "pinned") ? -4 : 0;
   const stunnedPenalty = hasCondition(target, "stunned") || hasCondition(target, "rebuked") ? -2 : 0;
+  const blindedPenalty = hasCondition(target, "blinded") ? -2 : 0;
   const proneMod = hasCondition(target, "prone")
     ? opts.attackRange === "ranged"
       ? 4
@@ -315,6 +317,7 @@ export function combatantAcFast(
       proneMod +
       pinnedPenalty +
       stunnedPenalty +
+      blindedPenalty +
       ragePenalty +
       effCover
     );
@@ -338,6 +341,7 @@ export function combatantAcFast(
     proneMod +
     pinnedPenalty +
     stunnedPenalty +
+    blindedPenalty +
     ragePenalty +
     effCover
   );
@@ -894,6 +898,7 @@ export function combatantAcBreakdown(
   const ragePenalty = hasCondition(target, "raging") ? -2 : 0;
   const pinnedPenalty = hasCondition(target, "pinned") ? -4 : 0;
   const stunnedPenalty = hasCondition(target, "stunned") || hasCondition(target, "rebuked") ? -2 : 0;
+  const blindedPenalty = hasCondition(target, "blinded") ? -2 : 0;
   const proneMod = hasCondition(target, "prone")
     ? opts.attackRange === "ranged"
       ? 4
@@ -911,6 +916,9 @@ export function combatantAcBreakdown(
   }
   if (stunnedPenalty) {
     contributions.push({ label: hasCondition(target, "rebuked") ? "Repreendido (acovardado)" : "Atordoado", value: stunnedPenalty, bonusType: "penalty", status: "applied" });
+  }
+  if (blindedPenalty) {
+    contributions.push({ label: "Cego", value: blindedPenalty, bonusType: "penalty", status: "applied" });
   }
   if (proneMod !== 0) {
     contributions.push({
@@ -982,6 +990,7 @@ export function combatantAcBreakdown(
         proneMod +
         pinnedPenalty +
         stunnedPenalty +
+        blindedPenalty +
         ragePenalty +
         effDelta.penalty +
         effCover
@@ -1000,6 +1009,7 @@ export function combatantAcBreakdown(
         proneMod +
         pinnedPenalty +
         stunnedPenalty +
+        blindedPenalty +
         ragePenalty +
         effDelta.penalty +
         effCover;
@@ -1744,6 +1754,32 @@ export function effectiveSpeedBreakdown(actor: Combatant): SpeedBreakdownResult 
       status: "applied",
       ruleNotePt: "SRD 3.5: personagem exausto move-se à metade do deslocamento.",
     });
+  }
+  if (hasCondition(actor, "blinded") && !(entangled || slowedEff || exhausted)) {
+    const halved = Math.max(5, Math.floor(speed / 2 / 5) * 5);
+    const loss = halved - speed;
+    speed = halved;
+    contributions.push({
+      label: "Cego (metade)",
+      value: loss,
+      bonusType: "penalty",
+      status: "applied",
+      ruleNotePt: "SRD 3.5: criatura cega move-se à metade do deslocamento.",
+    });
+  }
+  if (hasActiveBlink(actor)) {
+    const blinked = applyBlinkSpeedReduction(speed);
+    const loss = blinked - speed;
+    if (loss < 0) {
+      speed = blinked;
+      contributions.push({
+        label: "Piscar (3/4 do deslocamento)",
+        value: loss,
+        bonusType: "penalty",
+        status: "applied",
+        ruleNotePt: "SRD 3.5: Piscar reduz deslocamento para três quartos.",
+      });
+    }
   }
 
   const modes: SpeedBreakdownResult["modes"] = [

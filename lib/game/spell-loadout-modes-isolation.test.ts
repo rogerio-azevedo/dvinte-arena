@@ -235,7 +235,7 @@ describe("contrato de grimório explícito, vazio, Anyspell, espontâneos e fall
 
   test("repertório espontâneo usa contrato canônico P0, respeita lista vazia e ignora magias só de consulta", () => {
     const aliasAndRef = makeGlobalSorcerer({
-      grimoire: { knownSpells: ["bola-de-fogo", "invisibility"], revision: 2 },
+      grimoire: { knownSpells: ["bola-de-fogo", "knock"], revision: 2 },
     });
     expect(hasExplicitSpontaneousGrimoire(aliasAndRef)).toBe(true);
     const unit = combatantFromBuild(aliasAndRef, { x: 1, y: 1 });
@@ -243,7 +243,7 @@ describe("contrato de grimório explícito, vazio, Anyspell, espontâneos e fall
     expect(readySpells(unit).map((s) => s.id)).toEqual(["fireball"]);
 
     const referenceOnly = makeGlobalSorcerer({
-      grimoire: { knownSpells: ["invisibility"], revision: 3 },
+      grimoire: { knownSpells: ["knock"], revision: 3 },
     });
     expect(charges(combatantFromBuild(referenceOnly, { x: 1, y: 1 }))).toEqual([]);
 

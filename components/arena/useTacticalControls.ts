@@ -82,6 +82,7 @@ export function useTacticalControls({
     restorationAbility: "str",
     restorationMode: "cure-damage",
     cleanseChoice: "blinded",
+    blindnessDeafnessChoice: "blinded",
     dispelMode: "targeted",
     targetIds: [],
   });
@@ -548,6 +549,9 @@ export function useTacticalControls({
             : {}),
           ...(effectiveSpellId === "remove-blindness-deafness" && spellCastOptions.cleanseChoice
             ? { cleanseChoice: spellCastOptions.cleanseChoice }
+            : {}),
+          ...(effectiveSpellId === "blindness-deafness" && spellCastOptions.blindnessDeafnessChoice
+            ? { blindnessDeafnessChoice: spellCastOptions.blindnessDeafnessChoice }
             : {}),
           ...(effectiveSpellId === "dispel-magic-greater" && spellCastOptions.dispelMode
             ? { dispelMode: spellCastOptions.dispelMode }

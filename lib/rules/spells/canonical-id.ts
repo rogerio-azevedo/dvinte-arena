@@ -84,6 +84,26 @@ export const SPELL_DOMAIN_ALIASES: Readonly<Record<string, string>> = {
   "greater-dispel-magic": "dispel-magic-greater",
   "dissipar-magia-maior": "dispel-magic-greater",
   "resistencia-a-magia": "spell-resistance",
+  // Lote P2 (Cloud of War e IA — percepção, ocultação, zonas, ilusões defensivas e encantamento/dominação)
+  invisibilidade: "invisibility",
+  "invisibilidade-maior": "invisibility-greater",
+  "greater-invisibility": "invisibility-greater",
+  "visao-da-verdade": "true-seeing",
+  "poeira-ofuscante": "glitterdust",
+  "cegueira-surdez": "blindness-deafness",
+  silencio: "silence",
+  "nevoa-obscurecente": "obscuring-mist",
+  "nuvem-de-nevoa": "fog-cloud",
+  "nevoa-solida": "solid-fog",
+  "tempestade-de-saraiva": "sleet-storm",
+  "tempestade-de-granizo": "sleet-storm",
+  "imagem-espelhada": "mirror-image",
+  nublar: "blur",
+  deslocamento: "displacement",
+  piscar: "blink",
+  "imobilizar-monstro": "hold-monster",
+  "enfeiticar-pessoa": "charm-person",
+  "dominar-pessoa": "dominate-person",
 };
 
 /**

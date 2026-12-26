@@ -1,4 +1,5 @@
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
+import { getEffectiveZoneCells, glitterdustHidePenalty } from "@/lib/rules/spells/p2-rules";
 import { resolveAiVisibleEnemyIds } from "@/lib/ai/tactics";
 import { combatantVisionObserver } from "@/lib/rules/combat-vision";
 import { abilityModifier } from "@/lib/rules/character";
@@ -28,6 +29,7 @@ import {
   createInitialSessionVisionState,
   decodeExploredBitset,
   encodeExploredBitset,
+  extinguishFlamesInSleetStorm,
   getVisionOpaqueWalls,
   hasSpecialSenseToTarget,
   isCombatantInvisible,
@@ -127,13 +129,14 @@ export function syncCampaignCombatVision(
 ): SessionVisionState | null {
   if (!vision) return null;
   if (!vision.enabled || vision.mode === "off") return vision;
+  const effectiveVision = extinguishFlamesInSleetStorm(vision, combat);
 
   const observers = buildPartyCombatVisionObservers(combat);
   const { actorPositions, actorElevations, actorFacings } = collectActorMaps(combat);
   const spellLights = collectCombatSpellLightSources(combat);
   const allSources = spellLights.length
-    ? [...vision.lightSources, ...spellLights]
-    : vision.lightSources;
+    ? [...effectiveVision.lightSources, ...spellLights]
+    : effectiveVision.lightSources;
   const opaqueWalls = getVisionOpaqueWalls(combat.map);
   const maxMult = observers.reduce(
     (best, obs) => Math.max(best, obs.profile.lowLightMultiplier),
@@ -148,16 +151,16 @@ export function syncCampaignCombatVision(
   });
 
   const cellCount = combat.map.width * combat.map.height;
-  const nextExplored: Record<string, string> = { ...vision.exploredByKey };
+  const nextExplored: Record<string, string> = { ...effectiveVision.exploredByKey };
   const allGrids: Uint8Array[] = [];
 
   for (const observer of observers) {
     const prev = decodeExploredBitset(nextExplored[observer.id], cellCount);
     const live = computeObserverVision(combat.map, observer, {
-      ambientLight: vision.ambientLight,
+      ambientLight: effectiveVision.ambientLight,
       lightField,
       explored: prev,
-      gmOverride: vision.gmOverride,
+      gmOverride: effectiveVision.gmOverride,
       opaqueWalls,
     });
     allGrids.push(live);
@@ -171,7 +174,7 @@ export function syncCampaignCombatVision(
   }
 
   return {
-    ...vision,
+    ...effectiveVision,
     exploredByKey: nextExplored,
   };
 }
@@ -272,11 +275,13 @@ function projectStoryPerception(combat: CombatState, vision: SessionVisionState,
   const spotBonus = new Map(combat.combatants.map(c=>[c.id,abilityModifier(effectiveAbilityScore(c,"wis"))]));
   for (const c of combat.combatants) {
     if (c.team === "party") continue;
+    const suppressed = visionMagicSuppressedAt(combat, c);
     const target = { position: c.position, size: c.size, elevationFeet: actorElevations.get(c.id),
-      invisible: isCombatantInvisible(c,visionMagicSuppressedAt(combat,c)) };
+      invisible: isCombatantInvisible(c, suppressed) };
     if (!observers.some(observer=>isTargetPreciselyDetected({
       map: combat.map, observer, visualProjection: observerGrids.get(observer.id)!,
       target, gmOverride: vision.gmOverride, stealth: vision.stealthedUnits?.[c.id], spotBonus: spotBonus.get(observer.id),
+      combat, hidePenalty: glitterdustHidePenalty(c, suppressed),
     }))) {
       hiddenIds.add(c.id);
       if (!hasCondition(c,"dead") && specialSenseAllowedByOverride(target,vision.gmOverride) &&
@@ -496,15 +501,19 @@ export function projectCampaignCombatForViewer(input: {
     pendingAoo: safePendingAoo,
     pendingHellfireShield: safePendingHellfireShield,
     ...(safeInteractiveRolls ? { interactiveRolls: safeInteractiveRolls } : { interactiveRolls: undefined }),
-    // Zonas de fonte oculta só mostram quadrados já visíveis, nunca centro/origem.
+    // Zonas de fonte/âncora oculta só mostram quadrados já visíveis, nunca centro/origem/âncora.
     zones: combat.zones?.flatMap((zone,index)=>{
-      if (!hiddenIds.has(zone.sourceActorId)) return [structuredClone(zone)];
-      const cells = zone.cells.filter(cell=>{
+      const effectiveCells = getEffectiveZoneCells(combat, zone);
+      const hidesOrigin =
+        hiddenIds.has(zone.sourceActorId) ||
+        Boolean(zone.anchorActorId && hiddenIds.has(zone.anchorActorId));
+      if (!hidesOrigin) return effectiveCells.length ? [{...structuredClone(zone), cells: effectiveCells}] : [];
+      const cells = effectiveCells.filter(cell=>{
         const [x,y] = cell.split(",").map(Number);
         return x>=0 && y>=0 && x<projection.width && y<projection.height &&
           (projection.cells[y*projection.width+x]??0)>=CELL_VISION_CODE["visible-darkvision"];
       });
-      return cells.length ? [{...zone, id:`zona-oculta:${index}`, sourceActorId:"origem-oculta",cells,label:"Terreno afetado"}] : [];
+      return cells.length ? [{...zone, id:`zona-oculta:${index}`, sourceActorId:"origem-oculta", anchorActorId: undefined, origin: undefined, cells, label: zone.kind === "silence" ? "Silêncio mágico" : "Terreno afetado"}] : [];
     }),
     lastMove: safeLastMove,
     ...(safeHolds ? { holds: safeHolds } : {}),

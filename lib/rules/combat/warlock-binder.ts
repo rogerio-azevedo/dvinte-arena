@@ -18,6 +18,7 @@ import {
   hasCombatantLineOfSight,
 } from "../terrain";
 import { effectiveSpellResistance } from "../spells/p1b-rules";
+import { computeP2SpellConcealment } from "../spells/p2-rules";
 import type {
   CombatAction,
   CombatEvent,
@@ -68,7 +69,9 @@ function checkInvocationConcealment(
   ranged: boolean,
   hooks: WarlockCombatHooks,
 ): boolean {
-  const concealment = hooks.getConcealmentPercent?.(actor, target, state) ?? 0;
+  const externalConcealment = hooks.getConcealmentPercent?.(actor, target, state) ?? 0;
+  const p2Concealment = computeP2SpellConcealment(state, actor, target);
+  const concealment = Math.max(externalConcealment, p2Concealment.percent);
   if (concealment <= 0) return true;
   if (ranged && hasFeat(actor, "improved-precise-shot") && concealment < 50) return true;
   const pctRoll = rollDie(rng, 100);

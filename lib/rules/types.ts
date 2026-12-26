@@ -383,6 +383,7 @@ export type ActiveEffectDurationKind =
   | "minutes"
   | "hours"
   | "hours-24"
+  | "days"
   | "permanent"
   | "sustained"
   | "concentration"
@@ -537,6 +538,37 @@ export interface ActiveEffect {
     constrainedSpace: boolean;
     bonusHpGranted?: number;
   };
+  /** Lote P2: imagens ilusórias restantes de Imagem Espelhada (1–8; cada acerto destrói uma). */
+  mirrorImagesRemaining?: number;
+  /** Lote P2: chance de falha concedida por efeito ilusório (Nublar 20%, Deslocamento 50%). */
+  concealmentPercent?: 20 | 50;
+  /** Lote P2: marca camuflagem ilusória (anulada por Visão da Verdade/Visão às Cegas, mas não por Ver o Invisível). */
+  illusionConcealment?: boolean;
+  /** Lote P2: Piscar (Blink) ativo — 50% defensivo / 20% ofensivo, etéreo/material, metade área/queda, 3/4 velocidade. */
+  blinking?: boolean;
+  /** Lote P2: Poeira Ofuscante delineando visivelmente criatura invisível e impondo −40 em Esconder-se. */
+  glitterdustOutlined?: boolean;
+  /** Lote P2: penalidade explícita em testes de Esconder-se (ex.: −40 de Poeira Ofuscante). */
+  hidePenalty?: number;
+  /** Lote P2: especificação modular de resistência repetida (ex.: Imobilizar Monstro no turno do alvo; integrável a saves pendentes futuros sem pre-roll falso). */
+  repeatedSave?: {
+    save: SaveType;
+    dc: number;
+    timing: "on-turn-full-round";
+    descriptor?: "fear" | "sleep" | "mind-affecting" | "paralysis" | "poison" | "disease";
+    school?: string;
+    sourceLabel: string;
+  };
+  /** Lote P2: influência mental estruturada (Enfeitiçar / Dominar) — jamais altera `ownerId` nem sequestra PC real. */
+  mentalInfluence?: {
+    kind: "charm" | "dominate";
+    controllerActorId: string;
+    controllerTeam: Team;
+    directive?: "stand-still" | "fight-for-caster" | "retreat";
+    requiresGmArbitration?: boolean;
+    brokenOnThreat?: boolean;
+    suppressedByProtectionFromEvil?: boolean;
+  };
 }
 
 export interface CombatConsumable {
@@ -550,14 +582,37 @@ export interface CombatConsumable {
   maxCharges: number;
 }
 
+export type CombatZoneKind =
+  | "difficult-terrain"
+  | "web"
+  | "obscuring-mist"
+  | "fog-cloud"
+  | "solid-fog"
+  | "sleet-storm"
+  | "silence";
+
 export interface CombatZone {
   id: string;
-  kind: "difficult-terrain" | "web";
+  kind: CombatZoneKind;
   cells: string[];
   expiresRound: number;
   sourceActorId: string;
   dc?: number;
   label?: string;
+  /** Metadados SRD 3.5 para dissipação, antimagia, visão e emanações móveis (Lote P2). */
+  spellId?: string;
+  casterLevel?: number;
+  dispellable?: boolean;
+  school?: string;
+  origin?: Position;
+  radiusFeet?: number;
+  heightFeet?: number;
+  /** Quando definido (ex.: Silêncio ancorado em criatura), a emanação acompanha o ator. */
+  anchorActorId?: string;
+  /** True quando a zona obstrui linha de visão mesmo contra Visão no Escuro e Visão da Verdade. */
+  obscuresVision?: boolean;
+  /** Distância máxima em pés de visão através da zona (5 para névoas, 0 para Tempestade de Saraiva). */
+  blocksSightBeyondFeet?: number;
 }
 
 export type TransformationSourceKind = "wild-shape" | "polymorph" | "gm-adjudicated";
@@ -1155,7 +1210,8 @@ export type CombatActionType =
   | "morphic-heal"
   | "command-companion"
   | "resolve-roll"
-  | "resolve-rolls-batch";
+  | "resolve-rolls-batch"
+  | "dominate-command";
 
 export type AttackStyle = "rapid-shot" | "manyshot" | "whirlwind";
 
@@ -1220,6 +1276,10 @@ export interface CombatAction {
   restorationMode?: "cure-damage" | "dispel-penalty";
   /** Escolha explícita em Remover Cegueira/Surdez (cegueira OU surdez, nunca ambas numa conjuração). */
   cleanseChoice?: "blinded" | "deafened";
+  /** Escolha explícita em Cegueira/Surdez (cegar OU ensurdecer, nunca ambos numa conjuração). */
+  blindnessDeafnessChoice?: "blinded" | "deafened";
+  /** Diretiva limitada emitida como ação de movimento a um humanoide NPC dominado (`dominate-command`). */
+  dominateDirective?: "stand-still" | "fight-for-caster" | "retreat";
   /** Modo de Dissipar Magia Maior: alvo único (criatura) ou explosão em área de 6 m (20 pés). */
   dispelMode?: "targeted" | "area";
   /** ID opcional de efeito específico em Dissipar Magia Maior direcionado. */
@@ -1516,6 +1576,8 @@ export interface PendingSpellCast {
   restorationAbility?: Ability;
   restorationMode?: "cure-damage" | "dispel-penalty";
   cleanseChoice?: "blinded" | "deafened";
+  blindnessDeafnessChoice?: "blinded" | "deafened";
+  destination?: Position;
   dispelMode?: "targeted" | "area";
   dispelEffectId?: string;
   casterLevel: number;
@@ -1529,6 +1591,8 @@ export interface PendingSpellCast {
   viaAnyspell?: AnyspellPreparationMeta;
   /** Danos sofridos durante a canalização pendentes de teste de Concentração (CD 10 + dano + círculo). */
   pendingDamageChecks?: number[];
+  /** Verdadeiro somente quando a conjuração foi autorizada sob arbitragem explícita de Mesa GM (nunca sequestra PC). */
+  allowGmArbitrationOnPc?: boolean;
 }
 
 export interface Combatant {

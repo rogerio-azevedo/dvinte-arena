@@ -1,4 +1,12 @@
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
+import {
+  computeZoneSightObstruction,
+  getActiveMentalInfluenceEffect,
+  glitterdustHidePenalty,
+  hasActiveSeeInvisibility,
+  hasActiveTrueSeeing,
+  isFogVisionZoneKind,
+} from "@/lib/rules/spells/p2-rules";
 import { effectiveSpellResistance } from "@/lib/rules/spells/p1b-rules";
 import { effectiveBab } from "@/lib/rules/base-attack";
 import { effectiveAbilityScoreDetailed } from "@/lib/rules/ability-damage";
@@ -246,7 +254,55 @@ export function resolveAiVisibleEnemyIds(
   actor: Combatant,
   vision: SessionVisionState | null | undefined,
 ): Set<string> | null {
-  if (!vision?.enabled || vision.mode === "off") return null;
+  const hasInvisibleOrFog =
+    Boolean(
+      state.zones?.some(
+        (z) => z.expiresRound >= state.round && isFogVisionZoneKind(z.kind),
+      ),
+    ) ||
+    state.combatants.some(
+      (c) =>
+        c.team !== actor.team &&
+        Boolean(c.activeEffects?.length) &&
+        isCombatantInvisible(c, false) &&
+        isCombatantInvisible(c, visionMagicSuppressedAt(state, c)),
+    );
+  if (!vision?.enabled || vision.mode === "off") {
+    if (!hasInvisibleOrFog) return null;
+    // Mesmo sem Cloud of War, IA não tem onisciência contra invisíveis ou através de névoa/Sleet Storm.
+    const observer = combatantVisionObserver(state.map, actor, undefined, state);
+    const visible = new Set<string>();
+    const allOpen = {
+      enabled: false,
+      width: state.map.width,
+      height: state.map.height,
+      cells: new Uint8Array(state.map.width * state.map.height).fill(4),
+    };
+    const emptyOverride = { forcedVisible: [], forcedHidden: [] };
+    for (const target of state.combatants) {
+      if (target.team === actor.team) continue;
+      const targetSuppressed = visionMagicSuppressedAt(state, target);
+      if (
+        isTargetPreciselyDetected({
+          map: state.map,
+          observer,
+          visualProjection: allOpen,
+          target: {
+            position: target.position,
+            size: target.size,
+            elevationFeet: combatantElevationFeet(state.map, target),
+            invisible: isCombatantInvisible(target, targetSuppressed),
+          },
+          gmOverride: emptyOverride,
+          combat: state,
+          hidePenalty: glitterdustHidePenalty(target, targetSuppressed),
+        })
+      ) {
+        visible.add(target.id);
+      }
+    }
+    return visible;
+  }
 
   const actorPositions = new Map<string, Position>();
   const actorElevations = new Map<string, number>();
@@ -284,10 +340,14 @@ export function resolveAiVisibleEnemyIds(
   const gmOverride = actor.team === "party" ? vision.gmOverride : { forcedVisible: [], forcedHidden: [] };
   for (const target of state.combatants) {
     if (target.team === actor.team) continue;
+    const targetSuppressed = visionMagicSuppressedAt(state, target);
     if (isTargetPreciselyDetected({ map: state.map, observer, visualProjection,
-      target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(state.map, target), invisible: isCombatantInvisible(target,visionMagicSuppressedAt(state,target)) },
+      target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(state.map, target), invisible: isCombatantInvisible(target, targetSuppressed) },
       gmOverride, stealth: vision.stealthedUnits?.[target.id],
-      spotBonus: abilityModifier(effectiveAbilityScore(actor, "wis")) })) visible.add(target.id);
+      spotBonus: abilityModifier(effectiveAbilityScore(actor, "wis")),
+      combat: state,
+      hidePenalty: glitterdustHidePenalty(target, targetSuppressed),
+    })) visible.add(target.id);
   }
   return visible;
 }
@@ -1744,11 +1804,79 @@ export function evaluateMonsterActions(
       ? options.visibleEnemyIds
       : resolveAiVisibleEnemyIds(state, actor, options.vision);
   // Descer por salto com risco de dano exige escolha consciente, nunca delegação automática.
-  const allLegal = getLegalActions(state, actor.id).filter(action => action.type !== "jump-down" && action.type !== "long-jump" && !(action.type === "climb" && action.edgeId && findEdge(state.map, action.edgeId)?.requiresFreeHands));
-  const enemies = livingEnemies(state, actor, visibleEnemyIds);
+  const allLegal = getLegalActions(state, actor.id).filter(action => action.type !== "jump-down" && action.type !== "long-jump" && action.type !== "dominate-command" && !(action.type === "climb" && action.edgeId && findEdge(state.map, action.edgeId)?.requiresFreeHands));
 
-  // Sem inimigos visíveis sob Cloud of War: mantém guarda (defesa total ou encerrar turno) sem onisciência.
-  if (visibleEnemyIds && enemies.length === 0) {
+  // Lote P2: influência mental ativa (Enfeitiçar / Dominar) em NPC — jamais sequestra PC real
+  const activeInfluence = getActiveMentalInfluenceEffect(state, actor);
+  if (activeInfluence?.mentalInfluence?.kind === "dominate" && !actor.ownerId && actor.kind !== "pc") {
+    const directive = activeInfluence.mentalInfluence.directive ?? "stand-still";
+    if (directive === "stand-still") {
+      const endAction: CombatAction = { type: "end-turn", actorId: actor.id };
+      return { chosen: endAction, candidates: [{ action: endAction, score: 1, reasons: ["dominadoParado"] }] };
+    }
+    if (directive === "retreat") {
+      const controller = state.combatants.find((c) => c.id === activeInfluence.mentalInfluence!.controllerActorId);
+      const moves = allLegal.filter((a) => a.type === "move" && a.destination);
+      if (moves.length > 0 && controller) {
+        moves.sort(
+          (a, b) =>
+            distanceFeet(b.destination!, controller.position) -
+            distanceFeet(a.destination!, controller.position),
+        );
+        return { chosen: moves[0]!, candidates: [{ action: moves[0]!, score: 1, reasons: ["dominadoRecuar"] }] };
+      }
+      const endAction: CombatAction = { type: "end-turn", actorId: actor.id };
+      return { chosen: endAction, candidates: [{ action: endAction, score: 1, reasons: ["dominadoRecuar"] }] };
+    }
+    if (directive === "fight-for-caster") {
+      // Diretiva limitada: ataca inimigos do controlador que este NPC realmente enxerga (sem onisciência IA).
+      const ctrlTeam = activeInfluence.mentalInfluence.controllerTeam;
+      const foesOfController = state.combatants.filter((c) => {
+        if (c.id === actor.id || c.team === ctrlTeam || isOutOfFight(c) || c.hp <= 0) return false;
+        const suppressed = visionMagicSuppressedAt(state, c);
+        if (
+          isCombatantInvisible(c, suppressed) &&
+          !hasActiveSeeInvisibility(state, actor, c) &&
+          !hasActiveTrueSeeing(state, actor, c)
+        ) {
+          return false;
+        }
+        if (
+          computeZoneSightObstruction(state, actor.position, c.position, {
+            fromElevationFeet: combatantElevationFeet(state.map, actor),
+            toElevationFeet: combatantElevationFeet(state.map, c),
+          }).blocksSight
+        ) {
+          return false;
+        }
+        return true;
+      });
+      if (foesOfController.length === 0) {
+        const endAction: CombatAction = { type: "end-turn", actorId: actor.id };
+        return { chosen: endAction, candidates: [{ action: endAction, score: 1, reasons: ["dominadoSemAlvo"] }] };
+      }
+      const endAction: CombatAction = { type: "end-turn", actorId: actor.id };
+      return { chosen: endAction, candidates: [{ action: endAction, score: 1, reasons: ["dominadoAguardando"] }] };
+    }
+  }
+
+  const charmedControllerId =
+    activeInfluence?.mentalInfluence?.kind === "charm"
+      ? activeInfluence.mentalInfluence.controllerActorId
+      : null;
+  const effectiveVisibleEnemyIds =
+    charmedControllerId
+      ? new Set(
+          (visibleEnemyIds
+            ? [...visibleEnemyIds]
+            : state.combatants.filter((c) => c.team !== actor.team).map((c) => c.id)
+          ).filter((id) => id !== charmedControllerId),
+        )
+      : visibleEnemyIds;
+  const enemies = livingEnemies(state, actor, effectiveVisibleEnemyIds);
+
+  // Sem inimigos visíveis sob Cloud of War ou Enfeitiçar: mantém guarda sem onisciência.
+  if (effectiveVisibleEnemyIds && enemies.length === 0) {
     const safePool = options.pcPolicy
       ? allLegal.filter(options.pcPolicy.isActionAllowed)
       : allLegal;
@@ -1760,15 +1888,15 @@ export function evaluateMonsterActions(
     return { chosen: endAction, candidates: [{ action: endAction, score: 1, reasons: ["semAlvoVisivel"] }] };
   }
 
-  const visionFiltered = visibleEnemyIds
+  const visionFiltered = effectiveVisibleEnemyIds
     ? allLegal.filter((a) => {
         if (a.targetId) {
           const target = state.combatants.find((c) => c.id === a.targetId);
-          if (target && target.team !== actor.team && !visibleEnemyIds.has(target.id)) {
+          if (target && target.team !== actor.team && !effectiveVisibleEnemyIds.has(target.id)) {
             return false;
           }
         }
-        if (a.sequence?.some((step) => !visibleEnemyIds.has(step.targetId))) {
+        if (a.sequence?.some((step) => !effectiveVisibleEnemyIds.has(step.targetId))) {
           return false;
         }
         return true;
@@ -1923,6 +2051,7 @@ export function stepAiAction(
     const action = chooseMonsterAction(state, {
       difficulty: options.difficulty,
       vision: options.vision,
+      visibleEnemyIds,
       pcPolicy: options.pcPolicy,
     });
     let next = applyAction(state, action, applyOpts);

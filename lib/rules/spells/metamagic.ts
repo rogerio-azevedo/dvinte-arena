@@ -14,6 +14,8 @@ const PERSISTENT_RANGES = new Set([
   "vigor-mass-lesser", "antimagic-field",
   // P1A: apenas alcance estritamente Pessoal (Toque/Curto/Pessoal-ou-Toque falham fechados).
   "righteous-might", "longstrider",
+  // P2: apenas alcance estritamente Pessoal (Pessoal-ou-Toque como Invisibilidade falha fechado; Piscar é Pessoal 1 rod/NC).
+  "blink",
 ]);
 
 export function metamagicCost(feat: DurationMetamagicFeat): number {
@@ -29,7 +31,7 @@ export function validateDurationMetamagic(feats: readonly string[], spellId: str
   if (featId === "persistent-spell" && !feats.includes("extend-spell")) return "Exige Estender Magia";
   const effect = getSpellEffect(spellId);
   if (effect?.kind !== "buff" || (!effect.fixedRounds && !effect.roundsPerCl && !effect.baseRoundsPlusPerCl)) return "A duração dessa magia não está homologada";
-  if (effect.featherFall) return "Conjuração imediata não homologada para metamagia";
+  if (effect.featherFall || effect.p2Mechanic === "obscuring-mist") return "A duração ou natureza dessa magia não está homologada para metamagia";
   if (featId === "persistent-spell" && !PERSISTENT_RANGES.has(spellId)) return "Magia Persistente exige alcance pessoal ou fixo";
   return null;
 }

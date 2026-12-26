@@ -104,6 +104,21 @@ export async function POST(
     return Response.json({ error: "Escolha de limpeza inválida" }, { status: 400 });
   }
   if (
+    action.blindnessDeafnessChoice !== undefined &&
+    action.blindnessDeafnessChoice !== "blinded" &&
+    action.blindnessDeafnessChoice !== "deafened"
+  ) {
+    return Response.json({ error: "Escolha de Cegueira/Surdez inválida" }, { status: 400 });
+  }
+  if (
+    action.dominateDirective !== undefined &&
+    action.dominateDirective !== "stand-still" &&
+    action.dominateDirective !== "fight-for-caster" &&
+    action.dominateDirective !== "retreat"
+  ) {
+    return Response.json({ error: "Diretiva de dominação inválida" }, { status: 400 });
+  }
+  if (
     action.dispelMode !== undefined &&
     action.dispelMode !== "targeted" &&
     action.dispelMode !== "area"

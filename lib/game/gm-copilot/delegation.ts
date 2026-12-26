@@ -1,4 +1,5 @@
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
+import { glitterdustHidePenalty } from "@/lib/rules/spells/p2-rules";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { GmMapDoor } from "@/lib/game/gm-campaign/map-draft";
@@ -195,6 +196,7 @@ export const delegatedCombatActionSchema = z
       "decline-aoo",
       "power-attack",
       "combat-expertise",
+      "dominate-command",
     ]),
     actorId: z.string().trim().min(1).max(80),
     actionId: z.string().max(120).optional(),
@@ -212,6 +214,8 @@ export const delegatedCombatActionSchema = z
     restorationAbility: z.enum(["str", "dex", "con", "int", "wis", "cha"]).optional(),
     restorationMode: z.enum(["cure-damage", "dispel-penalty"]).optional(),
     cleanseChoice: z.enum(["blinded", "deafened"]).optional(),
+    blindnessDeafnessChoice: z.enum(["blinded", "deafened"]).optional(),
+    dominateDirective: z.enum(["stand-still", "fight-for-caster", "retreat"]).optional(),
     dispelMode: z.enum(["targeted", "area"]).optional(),
     dispelEffectId: z.string().max(120).optional(),
     continueCast: z.boolean().optional(),
@@ -578,6 +582,8 @@ export function buildDelegatedPerceptionProjection(params: {
         target: { position: c.position, size: c.size, elevationFeet: combatantElevationFeet(map, c), invisible: isCombatantInvisible(c,visionMagicSuppressedAt(combat,c)) },
         gmOverride, stealth: c.team !== actor.team ? stealthedUnits[c.id] : undefined,
         spotBonus: abilityModifier(effectiveAbilityScore(actor, "wis")),
+        combat,
+        hidePenalty: glitterdustHidePenalty(c, visionMagicSuppressedAt(combat, c)),
       }));
     }
 
