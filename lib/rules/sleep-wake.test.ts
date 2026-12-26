@@ -88,6 +88,14 @@ describe("Despertar do Sono SRD",()=>{
     }
   });
 
+  test("auxiliar aliado não é ataque hostil e não encerra a invisibilidade adjudicada",()=>{
+    const state=fixture(), helper=state.combatants.find(c=>c.id==="helper")!;
+    applyActiveEffect(helper,{id:"hidden",effectSpecId:"spell:invisibility",appliedRound:1,remainingRounds:5,conditions:[]});
+    const next=applyAction(state,wake,{enforceAdjudicatedInvisibility:true});
+    expect(next.combatants.find(c=>c.id==="helper")?.activeEffects?.map(e=>e.id)).toContain("hidden");
+    expect(next.combatants.find(c=>c.id==="sleeper")?.conditions).not.toContain("sleeping");
+  });
+
   test("IA inteligente pode despertar aliado e os schemas reais aceitam a ação",()=>{
     const state=fixture(); first(state,"helper");
     const evald=evaluateMonsterActions(state,{difficulty:"heroic",pcPolicy:{tactic:"protect_allies",isActionAllowed:a=>a.type==="wake-ally"||a.type==="end-turn"}});

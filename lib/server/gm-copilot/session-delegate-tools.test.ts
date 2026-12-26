@@ -230,6 +230,7 @@ describe("Fatia 3C — Condução Delegada de Encontros (regras puras e invarian
     const rawLegal: CombatAction[] = [
       { type: "attack", actorId: "enemy-fire", targetId: "npc-tharion" },
       { type: "attack", actorId: "enemy-fire", targetId: "hero-lira" },
+      { type: "turn-undead", actorId: "enemy-fire" },
       { type: "end-turn", actorId: "enemy-fire" },
     ];
     const filtered = filterLegalActionsByPerception(rawLegal, "enemy-fire", perc);
@@ -243,6 +244,11 @@ describe("Fatia 3C — Condução Delegada de Encontros (regras puras e invarian
     });
     expect(gmView.perceivedCombatantIds.has("hero-lira")).toBe(true);
     expect(gmView.perceivedCombatantIds.has("hero-kael")).toBe(true);
+    expect(filterLegalActionsByPerception(rawLegal, "enemy-fire", gmView)).toContainEqual({ type: "turn-undead", actorId: "enemy-fire" });
+    // Mesmo se todos os alvos forem percebidos, o contrato de percepção limitada
+    // não pode expor a ação parcial sem alvo.
+    expect(filterLegalActionsByPerception(rawLegal, "enemy-fire", { ...gmView, visibilityPolicy: "combatant_perception" }))
+      .not.toContainEqual({ type: "turn-undead", actorId: "enemy-fire" });
   });
 
   it("avalia stopConditions pós-ação pausando delegação por padrão e pausando sessão só quando opt-in", () => {

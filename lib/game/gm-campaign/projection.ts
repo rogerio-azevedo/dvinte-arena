@@ -655,7 +655,8 @@ export function projectEncounterRunForPlayer(
     input.paused,
     hiddenIds,
     input.controllableActorIds,
-  );
+  ).filter(action => action.type !== "turn-undead" ||
+    !input.run.vision?.enabled || input.run.vision.mode === "off");
 
   return {
     hiddenIds,
