@@ -1438,6 +1438,7 @@ export function combatantFromBuild(
   combatant.usedItems = [];
   combatant.usedItemInstances = [];
   combatant.level = totalCharacterLevel(build);
+  combatant.hitDiceCount = combatant.level;
   combatant.rogueLevel = rogueLevel;
   combatant.trapSenseBonus = Math.floor(rogueLevel / 3) + Math.floor(barbarianLevel / 3);
   combatant.favoredEnemy = build.favoredEnemy;

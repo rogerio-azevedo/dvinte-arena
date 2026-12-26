@@ -891,6 +891,7 @@ export function buildCampPreviewCombat(
           kind: "monster",
           miniId: enemy.miniId ?? def.id,
           templateId: def.id,
+          hitDiceText: def.hitDice,
           position: { ...enemy.position },
           abilities: def.abilities,
           hp: def.hp,

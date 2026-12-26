@@ -68,6 +68,7 @@ import {
 } from "@/lib/rules/flight";
 import { getSpell, type SpellDef } from "@/lib/rules/spells/catalog";
 import { getSpellEffect, type SpellEffectFamily } from "@/lib/rules/spells/effects";
+import { allocateSleepTargets, srdSleepImmunity, usesSrdSleepAllocation } from "@/lib/rules/sleep-allocation";
 import { combatantVisionObserver } from "@/lib/rules/combat-vision";
 import {
   collectSpellLightSources,
@@ -693,7 +694,7 @@ function scoreAttackHitValue(
 /** Chance de ultrapassar RM (teste de NC, sem falha/sucesso automático 1/20). */
 function spellPenetrationProbability(actor: Combatant, target: Combatant, action: CombatAction): number {
   const sr = target.spellResistance ?? 0;
-  if (sr <= 0) return 1;
+  if (sr <= 0 || actor.id === target.id) return 1;
   const entry = actor.preparedEntries?.find((p) => p.entryId === action.preparedEntryId);
   const cl = entry?.viaAnyspell?.casterLevel ?? actor.casterLevel;
   return Math.max(0, Math.min(20, 21 + Math.max(1, cl) + penetrationBonus(actor) - sr)) / 20;
@@ -726,8 +727,19 @@ function estimateControlSpell(
   // Mirrors existing snapshot DV estimates. Actual HD and correct SRD allocation
   // belong in a versioned engine update, not in a private AI-only approximation.
   const hd = (v: Combatant) => Math.max(1, Math.round(v.maxHp / (effect.colorSpray ? 5 : 4)));
+  if (effect.hdBudget && usesSrdSleepAllocation(state)) {
+    const knownIds = new Set([...ids, ...state.combatants.filter((c) => c.team === actor.team).map((c) => c.id)]);
+    const chosen = allocateSleepTargets(state, focus, effect.hdBudget, spell.radiusFeet ?? 10, knownIds);
+    return Math.max(0, chosen.reduce((total, v) => {
+      if (srdSleepImmunity(v)) return total;
+      const p = estimateSavingThrowFailureProbability(v, "will", dc, ctx(v), {
+        dynamic: true, naturalAuto: true,
+      }) * spellPenetrationProbability(actor, v, action);
+      return total + (v.team === actor.team ? -45 : 36) * p;
+    }, 0));
+  }
   if (effect.hdBudget) {
-    // The current resolver subtracts HD only on a failed save. Propagate the
+    // The legacy resolver subtracts HD only on a failed save. Propagate the
     // exact distribution of remaining budget; no random samples/hidden targets.
     const budget = effect.hdBudget;
     let probs = Array<number>(budget + 1).fill(0);

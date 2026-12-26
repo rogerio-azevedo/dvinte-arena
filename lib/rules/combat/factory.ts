@@ -1,4 +1,5 @@
 import { abilityModifier } from "../character";
+import { parseSrdHitDiceCount } from "../sleep-allocation";
 import type {
   AbilityScores,
   AttackProfile,
@@ -16,6 +17,8 @@ export function makeCombatant(input: {
   position: Position;
   abilities: AbilityScores;
   hp: number;
+  hitDiceText?: string;
+  hitDiceCount?: number;
   nonlethalDamage?: number;
   nonlethalImmune?: boolean;
   justiciarLevel?: number;
@@ -125,6 +128,8 @@ export function makeCombatant(input: {
 }): Combatant {
   const size = input.size ?? "medium";
   const dexMod = abilityModifier(input.abilities.dex);
+  const hitDiceCount = input.hitDiceCount ?? parseSrdHitDiceCount(input.hitDiceText) ??
+    ((input.kind ?? (input.team === "party" ? "pc" : "monster")) === "pc" ? (input.level ?? 1) : undefined);
   return {
     id: input.id,
     name: input.name,
@@ -138,6 +143,7 @@ export function makeCombatant(input: {
     reachFeet: input.reachFeet ?? (size === "large" ? 10 : 5),
     abilities: input.abilities,
     hp: input.hp,
+    ...(hitDiceCount !== undefined ? { hitDiceCount } : {}),
     maxHp: input.hp,
     nonlethalDamage: Math.max(0, input.nonlethalDamage ?? 0),
     ...(input.nonlethalImmune ? { nonlethalImmune: true } : {}),

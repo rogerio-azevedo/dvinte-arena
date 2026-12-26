@@ -117,6 +117,7 @@ import {
 import { getSpell } from "../spells/catalog";
 import { resolveCombatConsumableFromLegacyId } from "../spells/consumables";
 import { getSpellEffect, inferBuffDurationKind } from "../spells/effects";
+import { allocateSleepTargets, srdSleepImmunity, usesSrdSleepAllocation } from "../sleep-allocation";
 import { metamagicCost, metamagicDuration, metamagicSlotAdjustment, validateDivineMetamagic, validateDurationMetamagic, validateSceneBuffEntry } from "../spells/metamagic";
 import { combatantAcFast, syncLegacyCombatantBuffFields } from "../stat-breakdowns";
 import {
@@ -922,6 +923,7 @@ export function startCombat(input: {
   monsters: Combatant[];
   map: ArenaMap;
   rulesVersion?: CombatRuleVersion;
+  sleepAllocationVersion?: CombatState["sleepAllocationVersion"];
   catalogRevision?: string;
   aiDifficulty?: AiDifficulty;
   endPolicy?: "auto" | "manual-gm";
@@ -958,6 +960,7 @@ export function startCombat(input: {
     pendingAoo: undefined,
     lastMove: undefined,
     rulesVersion,
+    ...(input.sleepAllocationVersion ? { sleepAllocationVersion: input.sleepAllocationVersion } : {}),
     catalogRevision: input.catalogRevision ?? MONSTER_CATALOG_REVISION,
     ...(input.aiDifficulty ? { aiDifficulty: input.aiDifficulty } : {}),
     ...(input.endPolicy ? { endPolicy: input.endPolicy } : {}),
@@ -5062,9 +5065,9 @@ function spellDc(actor: Combatant, level: number, school?: string): number {
   return 10 + level + abilityModifier(actor.abilities[ability]) + (school ? spellFocusBonus(actor, school) : 0);
 }
 
-function spellResisted(state: CombatState, actor: Combatant, target: Combatant, rng: Rng): boolean {
+function spellResisted(state: CombatState, actor: Combatant, target: Combatant, rng: Rng, includeAlly = false): boolean {
   const sr = target.spellResistance ?? 0;
-  if (sr <= 0 || target.team === actor.team) return false;
+  if (sr <= 0 || target.id === actor.id || (!includeAlly && target.team === actor.team)) return false;
   const roll = rollD20(rng);
   const bonus = Math.max(1, actor.casterLevel) + penetrationBonus(actor);
   const total = roll + bonus;
@@ -5117,7 +5120,7 @@ function spellSave(
 ): boolean {
   const dc = spellDc(actor, level, school);
   const label = SAVE_LABEL[save];
-  const v3 = isChecksV3(state);
+  const v3 = isChecksV3(state) || (usesSrdSleepAllocation(state) && ctx?.descriptor === "sleep");
   const res = resolveSavingThrow(
     rng,
     target,
@@ -6302,14 +6305,17 @@ function resolveSpellEffect(
 
     if (effect.hdBudget) {
       let hd = effect.hdBudget;
-      const victims = areaVictims(state, actor, focus, spell)
-        .filter((v) => !v.undead && !v.construct)
-        .sort((a, b) => a.maxHp - b.maxHp);
+      const strict = usesSrdSleepAllocation(state);
+      const victims = strict
+        ? allocateSleepTargets(state, focus, effect.hdBudget, spell.radiusFeet ?? 10)
+        : areaVictims(state, actor, focus, spell)
+          .filter((v) => !v.undead && !v.construct)
+          .sort((a, b) => a.maxHp - b.maxHp);
       for (const victim of victims) {
-        const victimHd = Math.max(1, Math.round(victim.maxHp / 4));
-        if (victimHd > (effect.maxTargetHd ?? 4) || victimHd > hd) continue;
-        if (isChecksV3(state)) {
-          const sleepImmune = immunityReasonForSave(victim, {
+        const victimHd = strict ? victim.hitDiceCount! : Math.max(1, Math.round(victim.maxHp / 4));
+        if (!strict && (victimHd > (effect.maxTargetHd ?? 4) || victimHd > hd)) continue;
+        if (strict || isChecksV3(state)) {
+          const sleepImmune = strict ? srdSleepImmunity(victim) : immunityReasonForSave(victim, {
             source: "spell",
             school: spell.school,
             descriptor: "sleep",
@@ -6341,7 +6347,7 @@ function resolveSpellEffect(
             continue;
           }
         }
-        if (spellResisted(state, castActor, victim, rng)) continue;
+        if (spellResisted(state, castActor, victim, rng, strict)) continue;
         if (
           spellSave(state, castActor, victim, spell.level, "will", rng, spell.school, {
             sourceLabel: spell.name,
@@ -6350,7 +6356,7 @@ function resolveSpellEffect(
         ) {
           continue;
         }
-        hd -= victimHd;
+        if (!strict) hd -= victimHd;
         const sleepDur = Math.max(1, cl * 10);
         applyActiveEffect(victim, {
           id: `eff-${spell.id}-${victim.id}-${state.round}-${state.log.length}`,
@@ -6369,7 +6375,7 @@ function resolveSpellEffect(
         });
         log(state, { type: "sleep", actorId: actor.id, targetId: victim.id, message: `${victim.name} adormece.` });
         log(state, { type: "down", targetId: victim.id, message: `${victim.name} caiu, dormindo.` });
-        if (hd <= 0) break;
+        if (!strict && hd <= 0) break;
       }
       return;
     }
@@ -11214,6 +11220,7 @@ export function replayCombat(input: {
   map: ArenaMap;
   actions: CombatAction[];
   rulesVersion?: CombatRuleVersion;
+  sleepAllocationVersion?: CombatState["sleepAllocationVersion"];
   catalogRevision?: string;
   aiDifficulty?: AiDifficulty;
   fallImpactEnabled?: boolean;

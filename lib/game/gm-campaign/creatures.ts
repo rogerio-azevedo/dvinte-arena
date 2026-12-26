@@ -54,6 +54,7 @@ function combatantFromMonsterDef(
     kind: "monster",
     miniId: input.miniId ?? def.id,
     templateId: def.id,
+    hitDiceText: def.hitDice,
     position: { ...input.position },
     abilities: def.abilities,
     hp: def.hp,

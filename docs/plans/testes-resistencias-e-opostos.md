@@ -143,3 +143,6 @@ Sentir Armadilhas agora usa a soma dos bônus por níveis reais de Ladino e Bár
 ### Checkpoint 26/12/2026 — decisão de controle por resistência
 
 A estimativa canônica de falha já é consumida pelos efeitos de controle de área e Presença Aterradora, somando apenas vítimas percebidas e ponderando resistência à magia sem rolar RNG. Sono estima a distribuição do orçamento de DV conforme a resolução vigente. Foi detectada uma lacuna de regra no fundamento: DV são aproximados via PV e debitados após falha, não representam a alocação do SRD; corrigir junto de DV reais e versionamento de snapshots. Presença Aterradora ainda exige gatilho por ação, DV e imunidade 24h após sucesso de save conforme SRD. Nenhuma dessas duas lacunas está encerrada por esta etapa nem a fila de prompts P2.
+
+### Fatia Sono: DV reais, seleção e resistência (26/12)
+Corrigida a antiga aproximação por PV apenas em novos combates com marca independente `sleepAllocationVersion`. A alocação usa DV reais, incluindo frações, débitos antes de resistência/efeito, impede retargeting após sucesso do save ou RM e respeita área/linha de efeito. Regra imune de Sono para dragões/tipos mentais não altera genericamente os checks antigos. O plano de IA contém detalhes da seleção e pendências de duração de conjuração/despertar; nada muda o P2 de prompts, timeout, sigilo e override de testes do Mestre.

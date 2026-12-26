@@ -199,6 +199,7 @@ export function buildEncounter(input: {
       kind: "monster",
       miniId: id,
       templateId: def.id,
+      hitDiceText: def.hitDice,
       position: spots[index],
       abilities: def.abilities,
       hp: def.hp,

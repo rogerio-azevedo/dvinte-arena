@@ -192,6 +192,7 @@ export function startTacticalScenarioCombat(input: {
       kind: "monster",
       miniId: def.id,
       templateId: def.id,
+      hitDiceText: def.hitDice,
       position: enemyPositions[index] ?? { x: 9, y: 5 + index },
       abilities: def.abilities,
       hp: def.hp,
@@ -267,6 +268,7 @@ export function startTacticalScenarioCombat(input: {
     ...companionBuilt.companions,
   ]);
   let combat = startCombat({
+    sleepAllocationVersion: "srd-hd-v1",
     seed: input.seed,
     party: fullParty,
     monsters,
@@ -345,6 +347,7 @@ export function startArenaCombat(input: {
     ...companionBuilt.companions,
   ]);
   let combat = startCombat({
+    sleepAllocationVersion: "srd-hd-v1",
     seed: input.seed,
     party: fullParty,
     monsters: encounter.monsters,

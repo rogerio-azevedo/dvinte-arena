@@ -117,6 +117,7 @@ function redactEnemyCombatant(
     return {
       combatant: {
         ...structuredClone(c),
+        hitDiceCount: undefined,
         abilitiesSpec: undefined,
         spells: [],
         spellSlots: [],

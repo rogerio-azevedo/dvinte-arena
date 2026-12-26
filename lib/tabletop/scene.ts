@@ -926,6 +926,7 @@ export function transitionSceneToCombat(
       kind: "monster",
       miniId: def.id,
       templateId: def.id,
+      hitDiceText: def.hitDice,
       position: pos,
       abilities: def.abilities,
       hp: def.hp,
@@ -967,6 +968,7 @@ export function transitionSceneToCombat(
   });
 
   const combat = startCombat({
+    sleepAllocationVersion: "srd-hd-v1",
     seed: combatSeed,
     party: partyCombatants,
     monsters,

@@ -29,6 +29,7 @@ const ALIAS_NAMES: Record<string, string> = {
 const CUSTOM_MONSTERS: MonsterDef[] = [
   {
     id: "human-warrior",
+    hitDice: "1d8",
     name: "Guerreiro humano",
     cr: 0.5,
     size: "medium",
@@ -67,6 +68,7 @@ const CUSTOM_MONSTERS: MonsterDef[] = [
   },
   {
     id: "goblin-adept",
+    hitDice: "1d6",
     name: "Adepto goblin",
     cr: 1,
     size: "small",

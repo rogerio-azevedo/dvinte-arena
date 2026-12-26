@@ -638,6 +638,7 @@ export function combatantFromAnimalCompanion(
     flySpeed: sheet.baseMonster.flySpeed,
     flyManeuverability: sheet.baseMonster.flyManeuverability,
     level: sheet.totalHd,
+    hitDiceCount: sheet.totalHd,
     bab: sheet.bab,
     hp: sheet.maxHp,
     armorBonus: sheet.bardingArmorBonus,

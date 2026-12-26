@@ -713,6 +713,7 @@ function buildEncounterCombatant(
     kind: "monster",
     miniId: unit.miniId ?? def.id,
     templateId: def.id,
+    hitDiceText: def.hitDice,
     position,
     abilities: def.abilities,
     hp: unit.hpOverride ?? def.hp,
@@ -918,6 +919,7 @@ export function buildCampaignChapterCombat(input: {
   });
 
   const combat = startCombat({
+    sleepAllocationVersion: "srd-hd-v1",
     seed: plan.seed,
     party: partyCombatants,
     monsters,

@@ -1391,6 +1391,8 @@ export interface Combatant {
   abilities: AbilityScores;
   hp: number;
   maxHp: number;
+  /** Dados de Vida reais (inclui DV fracionários); ausente quando a ficha não informa. */
+  hitDiceCount?: number;
   /** Reserva de dano não letal / contusão (SRD 3.5 — separada dos PV; >= 0). */
   nonlethalDamage?: number;
   /** Imunidade explícita a dano não letal (além de mortos-vivos e constructos). */
@@ -1752,6 +1754,8 @@ export interface CombatState {
   rulesVersion?: CombatRuleVersion;
   /** Revisão do catálogo curado de habilidades/táticas fixada no início do encontro. */
   catalogRevision?: string;
+  /** Versão da alocação de Sono: ausente mantém o algoritmo de snapshots antigos. */
+  sleepAllocationVersion?: "srd-hd-v1";
   /** Dificuldade tática opcional para modulação da IA (sem alterar dados). */
   aiDifficulty?: AiDifficulty;
   /** Relações ativas de agarrar/adesão. Fonte única da verdade para condição grappled. */
