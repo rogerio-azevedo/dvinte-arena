@@ -261,7 +261,20 @@ describe("ActionBar UX reorganization (desktop & mobile)", () => {
       Boolean(spellDialog.compareDocumentPosition(endTurnBtn) & Node.DOCUMENT_POSITION_FOLLOWING),
     ).toBe(true);
 
-    // Selecting a spell closes the popover and calls onSpell
+    const search = within(spellDialog).getByRole("searchbox", { name: "Buscar magia" });
+    expect(within(spellDialog).getByText("3 de 3 magias")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "FORCA" } });
+    expect(within(spellDialog).getByRole("button", { name: /Força do Touro/i })).toBeTruthy();
+    expect(within(spellDialog).queryByRole("button", { name: /Curar Ferimentos Moderados/i })).toBeNull();
+    fireEvent.keyDown(search, { key: "g" });
+    fireEvent.change(search, { target: { value: "nao existe" } });
+    expect(within(spellDialog).getByText(/Nenhuma magia encontrada/i)).toBeTruthy();
+    fireEvent.change(search, { target: { value: "" } });
+    fireEvent.change(within(spellDialog).getByRole("combobox", { name: "Filtrar por círculo" }), { target: { value: "2" } });
+    expect(within(spellDialog).queryByRole("button", { name: /Resistência/i })).toBeNull();
+    expect(within(spellDialog).getByText("2 de 3 magias")).toBeTruthy();
+
+    // Selecting a filtered spell closes the popover and calls onSpell
     fireEvent.click(within(spellDialog).getByRole("button", { name: /Curar Ferimentos Moderados/i }));
     expect(onSpell).toHaveBeenCalledWith("cure-moderate-wounds");
     expect(screen.queryByRole("dialog", { name: /Magias/i })).toBeNull();
@@ -285,6 +298,35 @@ describe("ActionBar UX reorganization (desktop & mobile)", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /Alvo: Ulka/i }));
     expect(onTarget).toHaveBeenCalledWith("pc-ulka");
+  });
+
+  test("mobile spell drawer searches accents, filters circles and resets on reopen without casting", () => {
+    const onMode = vi.fn();
+    const onSpell = vi.fn();
+    const onAction = vi.fn();
+    const actor = makeCombatant({
+      id: "ramza-qa", name: "Ramza QA", team: "party", position: { x: 5, y: 5 },
+      abilities: { str: 12, dex: 10, con: 14, int: 10, wis: 18, cha: 12 }, hp: 40, bab: 3,
+      spellcasting: "prepared", spellAbility: "wis", casterLevel: 7,
+      spells: [{ id: "resistance", remaining: 1 }, { id: "bulls-strength", remaining: 2 }, { id: "cure-moderate-wounds", remaining: 3 }],
+      attacks: [mace],
+    });
+    render(<ActionBar actor={actor} mode="cast" spellId={null} legal={[]} hint="Escolha" disabled={false} phone onMode={onMode} onSpell={onSpell} onAction={onAction} />);
+    fireEvent.click(screen.getByRole("button", { name: /Magia/i }));
+    let dialog = screen.getByRole("dialog", { name: "Magias" });
+    const search = within(dialog).getByRole("searchbox", { name: "Buscar magia" });
+    fireEvent.change(search, { target: { value: "resistencia" } });
+    expect(within(dialog).getByRole("button", { name: /Resistência/i })).toBeTruthy();
+    expect(within(dialog).queryByRole("button", { name: /Força do Touro/i })).toBeNull();
+    fireEvent.keyDown(search, { key: "a" });
+    expect(onMode).not.toHaveBeenCalledWith("attack");
+    expect(onSpell).not.toHaveBeenCalled();
+    expect(onAction).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Fechar" }));
+    fireEvent.click(screen.getByRole("button", { name: /Magia/i }));
+    dialog = screen.getByRole("dialog", { name: "Magias" });
+    expect((within(dialog).getByRole("searchbox", { name: "Buscar magia" }) as HTMLInputElement).value).toBe("");
+    expect(within(dialog).getByText("3 de 3 magias")).toBeTruthy();
   });
 
   test("mobile layout omits Magia for non-casters (3-col dock) and opens BottomSheet for Táticas", () => {

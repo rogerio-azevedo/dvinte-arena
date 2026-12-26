@@ -145,6 +145,64 @@ export function readySpells(actor: Combatant | null): ReadySpellEntry[] {
   return entries.sort((a, b) => a.level - b.level || a.name.localeCompare(b.name, "pt-BR"));
 }
 
+function normalizeSpellSearch(value: string): string {
+  return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR").trim();
+}
+
+/** Pesquisa local das magias já disponíveis na ficha, sem alterar regras de conjuração. */
+function SpellPickerSearch({ spells, phone, onClose, children }: {
+  spells: ReadySpellEntry[];
+  phone: boolean;
+  onClose: () => void;
+  children: (filtered: ReadySpellEntry[]) => ReactNode;
+}) {
+  const [query, setQuery] = useState("");
+  const [circle, setCircle] = useState("all");
+  const terms = normalizeSpellSearch(query).split(/\s+/).filter(Boolean);
+  const circles = [...new Set(spells.map((spell) => spell.level))].sort((a, b) => a - b);
+  const filtered = spells.filter((spell) => {
+    const searchable = normalizeSpellSearch(`${spell.name} ${spell.id.replace(/-/g, " ")}`);
+    return (circle === "all" || spell.level === Number(circle)) && terms.every((term) => searchable.includes(term));
+  });
+  return (
+    <div className="space-y-2">
+      {spells.length > 0 && (
+        <div className="sticky top-0 z-10 space-y-1 rounded-xl bg-[#1a120e] pb-2 pt-0.5">
+          <div className="flex items-center gap-1.5">
+            <input
+              type="search"
+              aria-label="Buscar magia"
+              placeholder="Buscar magia…"
+              autoFocus={!phone}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onClose();
+                }
+              }}
+              className={`min-w-0 flex-1 rounded-lg border border-[#d4a054]/30 bg-[#231912] px-2.5 text-[#f3e6d0] placeholder:text-[#b9a48a] focus:border-[#f0c36a] focus:outline-none ${phone ? "min-h-11 text-base" : "h-9 text-sm"}`}
+            />
+            <select
+              aria-label="Filtrar por círculo"
+              value={circle}
+              onChange={(event) => setCircle(event.target.value)}
+              className={`max-w-[7.5rem] shrink-0 rounded-lg border border-[#d4a054]/30 bg-[#231912] px-1.5 text-[#f3e6d0] focus:border-[#f0c36a] focus:outline-none ${phone ? "min-h-11 text-base" : "h-9 text-xs"}`}
+            >
+              <option value="all">Todos</option>
+              {circles.map((level) => <option key={level} value={level}>{level === 0 ? "Truques" : `Nv ${level}`}</option>)}
+            </select>
+          </div>
+          <p aria-live="polite" className="px-1 text-[11px] text-[#b9a48a]">{filtered.length} de {spells.length} magias</p>
+        </div>
+      )}
+      {children(filtered)}
+    </div>
+  );
+}
+
 const FACE_SEND_MS = 180;
 
 function normalizeFacing(value: number): number {
@@ -1423,7 +1481,8 @@ export function ActionBar({
             : null;
 
   const spellList = (
-    <div className="space-y-2">
+    <SpellPickerSearch key={actorId} spells={spells} phone={phone} onClose={() => setDrawer(null)}>
+      {(filteredSpells) => <div className="space-y-2">
       {spellCastBlockBanner && (
         <p
           role="status"
@@ -1461,9 +1520,11 @@ export function ActionBar({
         <p className="px-2 py-2 text-xs text-[#b9a48a]">
           Sem magias preparadas ou espaços disponíveis neste combate.
         </p>
+      ) : filteredSpells.length === 0 ? (
+        <p className="px-2 py-3 text-xs text-[#b9a48a]">Nenhuma magia encontrada. Tente outro nome ou círculo.</p>
       ) : (
         <div className="space-y-1.5">
-          {spells.map((spell) => {
+          {filteredSpells.map((spell) => {
             const selected = spellId === spell.id;
             const legalForSpell = legal.some(
               (act) => act.type === "cast" && act.spellId === spell.id,
@@ -1522,7 +1583,8 @@ export function ActionBar({
           })}
         </div>
       )}
-    </div>
+    </div>}
+    </SpellPickerSearch>
   );
 
   const visibleModes: ReadonlyArray<readonly ["move" | "attack" | "cast", string, string]> = hasMagic
