@@ -16,9 +16,12 @@ import {
 import { hasFeat, penetrationBonus, spellFocusBonus } from "@/lib/rules/combat/feats";
 import { applyReflexDamageWithEvasion, estimateSavingThrowFailureProbability, immunityReasonForSave } from "@/lib/rules/checks";
 import {
+  adhesiveEscapeDc,
   canTripTarget,
   effectiveAbilityScore,
   escapeArtistModifier,
+  engulfEscapeDc,
+  fixedD20CheckProbability,
   findAdhesiveAbility,
   findConstrictAbility,
   findImprovedGrabAbility,
@@ -1037,26 +1040,31 @@ function scoreAction(
 
   // Priorizar escape quando o próprio monstro está preso como vítima (ou algemado).
   if (action.type === "grapple-escape") {
+    const fixedEscape = (dc: number, bonus: number, kind: string): ScoredAction => {
+      const prob = fixedD20CheckProbability(bonus, dc);
+      return { action, score: prob === 0 ? 3 : 44 + prob * 20,
+        reasons: [`${kind}(${action.escapeMethod}) p=${prob.toFixed(2)}`] };
+    };
+    const strength = abilityModifier(effectiveAbilityScore(actor, "str"));
     if (action.holdId === "restraint" && actor.restraint) {
-      let prob = 0.2;
-      if (action.escapeMethod === "escape-artist") {
-        const ea = escapeArtistModifier(actor);
-        if (ea === null) return { action, score: 0, reasons: ["semArteDaFuga"] };
-        prob = Math.max(0.05, Math.min(0.95, (21 - (actor.restraint.useRopeDc - ea)) / 20));
-      } else {
-        const strMod = abilityModifier(effectiveAbilityScore(actor, "str"));
-        prob = Math.max(0.05, Math.min(0.95, (21 - (actor.restraint.strengthDc - strMod)) / 20));
-      }
-      return { action, score: 44 + prob * 20, reasons: [`escaparAmarras(${action.escapeMethod}) p=${prob.toFixed(2)}`] };
+      const ea = action.escapeMethod === "escape-artist";
+      const bonus = ea ? escapeArtistModifier(actor) : strength;
+      if (bonus === null) return { action, score: 0, reasons: ["semArteDaFuga"] };
+      return fixedEscape(ea ? actor.restraint.useRopeDc : actor.restraint.strengthDc, bonus, "escaparAmarras");
+    }
+    if (hasCondition(actor, "engulfed") && actor.engulfedById && action.holdId === `engulf:${actor.engulfedById}`) {
+      const engulfer = state.combatants.find(c => c.id === actor.engulfedById);
+      const bonus = action.escapeMethod === "escape-artist" ? escapeArtistModifier(actor) : strength;
+      if (bonus === null) return { action, score: 0, reasons: ["semArteDaFuga"] };
+      return fixedEscape(engulfEscapeDc(engulfer), bonus, "escaparEngolfamento");
     }
     const hold = holdsOnTarget(state, actor.id).find((h) => h.id === action.holdId);
     if (!hold) return { action, score: 0, reasons: ["holdInvalido"] };
     const grappler = state.combatants.find((c) => c.id === hold.grapplerId);
     if (!grappler) return { action, score: 0, reasons: ["semAgarrador"] };
     let prob = 0.25;
-    if (action.escapeMethod === "strength") {
-      const strMod = abilityModifier(effectiveAbilityScore(actor, "str"));
-      prob = Math.max(0.05, Math.min(0.95, (21 - (16 - strMod)) / 20));
+    if (hold.mode === "adhesive" || action.escapeMethod === "strength") {
+      return fixedEscape(adhesiveEscapeDc(grappler, hold), strength, "escaparAdesivo");
     } else if (action.escapeMethod === "escape-artist") {
       const ea = escapeArtistModifier(actor);
       if (ea === null) return { action, score: 0, reasons: ["semArteDaFuga"] };

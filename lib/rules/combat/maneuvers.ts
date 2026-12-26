@@ -212,6 +212,22 @@ export function escapeArtistModifier(combatant: Combatant): number | null {
   return combatant.escapeArtist;
 }
 
+/** Checks contra CD não têm sucesso/falha naturais (diferente de ataques e resistências). */
+export function fixedD20CheckProbability(bonus: number, dc: number): number {
+  return Array.from({ length: 20 }, (_, i) => i + 1).filter(roll => roll + bonus >= dc).length / 20;
+}
+
+/** CD usada na resolução de fuga de engolfamento; mantém fallback dos snapshots existentes. */
+export function engulfEscapeDc(engulfer: Combatant | undefined): number {
+  const spec = engulfer?.abilitiesSpec?.find(s => s.effect.kind === "engulf");
+  return spec?.effect.escapeDc ?? spec?.effect.saveDc ?? 13;
+}
+
+/** CD do adesivo que originou exatamente este vínculo, não a de outra habilidade. */
+export function adhesiveEscapeDc(grappler: Combatant, hold: Hold): number {
+  return grappler.abilitiesSpec?.find(s => s.id === hold.sourceAbilityId)?.effect.escapeDc ?? 16;
+}
+
 export function getHolds(state: Pick<CombatState, "holds">): Hold[] {
   return state.holds ?? [];
 }

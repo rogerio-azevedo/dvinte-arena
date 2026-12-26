@@ -154,3 +154,6 @@ A marca independente `sleepAllocationVersion: "srd-hd-wake-v2"` ativa somente em
 
 ### Checkpoint IA pós-acerto (26/12)
 A estimativa canônica de resistência é usada agora também nos ataques com SaveSpec de paralisia (checks-v3) e veneno (tactics-v2+), incluindo raça, tipo e imunidade condicional, e não concede utilidade repetida a uma condição já aplicada. O motor continua sendo o único executor da rolagem e dos efeitos. A chance marginal na sequência evita supor múltiplas incapacitações independentes como benefício duplicado; trata-se de heurística de decisão, não alteração das regras de combate. O filtro de percepção também protege a escolha de agarrar com membro livre contra contagem de inimigos ocultos. P2 de prompts e conjuração de Sono 1 rodada permanecem abertos.
+
+### Checkpoint IA fuga fixa (26/12)
+Probabilidade pura de teste d20 contra CD sem 1/20 automáticos, usada por Engolfamento, Adesivo e Amarras. IA usa CD/Força/Arte da Fuga reais; motor conserva o resultado e consumo prévios. Pendências mecânicas: P2 de prompts serializados, pausa/timeout e sigilo de CD; P3 de armadilhas contra CA/sem save e política de derrota de História, condições mentais/controle (medo, encantamento, dominação), resolução completa de talentos/perícias e QA de superfície. Sono com conjuração de 1 rodada continua explicitamente fora da entrega.

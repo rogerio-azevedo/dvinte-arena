@@ -5,7 +5,7 @@ import { combatantFromBuild } from "@/lib/game/build-character";
 import { applyAction, currentActor, getLegalActions, startCombat } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import { canAct } from "@/lib/rules/conditions";
-import { validateCombatHolds } from "@/lib/rules/combat/maneuvers";
+import { fixedD20CheckProbability, validateCombatHolds } from "@/lib/rules/combat/maneuvers";
 import type { AiDifficulty, ArenaMap, AttackProfile, Combatant } from "@/lib/rules/types";
 import { createInitialSessionVisionState } from "@/lib/rules/vision";
 import { chooseMonsterAction, evaluateMonsterActions, expectedAttackDamage, playMonsterTurns, stepMonsterAction, stepAiAction, resolveAiVisibleEnemyIds } from "./tactics";
@@ -381,6 +381,64 @@ describe("Tactical AI v2", () => {
     expect(score()).toBeLessThan(weak);
     v.freedomOfMovement=false;v.saves.ref=50;
     expect(score()).toBeLessThan(weak);
+  });
+
+  test("checks de fuga por CD não aplicam 1/20 naturais", () => {
+    expect(fixedD20CheckProbability(0,21)).toBe(0);
+    expect(fixedD20CheckProbability(20,21)).toBe(1);
+    expect(fixedD20CheckProbability(0,13)).toBe(0.4);
+  });
+
+  test("IA escolhe Arte da Fuga de Engolfamento, confirma CD e consome uma ação", () => {
+    const cube=makeMonster("cube","gelatinous-cube",{x:6,y:5}); cube.team="party";
+    const goblin=makeMonster("victim","goblin-1st-level-warrior",{x:5,y:5});
+    const state=setMonsterFirst(startCombat({seed:9,party:[cube],monsters:[goblin],map:openMap}),goblin.id);
+    const actor=currentActor(state); actor.engulfedById=cube.id; actor.conditions.push("engulfed");
+    actor.abilities.str=10; actor.escapeArtist=20;
+    const before=JSON.stringify(state);
+    const evalResult=evaluateMonsterActions(state,{difficulty:"heroic"});
+    expect(JSON.stringify(state)).toBe(before);
+    expect(evalResult.chosen).toMatchObject({type:"grapple-escape",escapeMethod:"escape-artist",holdId:"engulf:cube"});
+    const choices=evalResult.candidates.filter(c=>c.action.type==="grapple-escape");
+    expect(choices.find(c=>c.action.escapeMethod==="strength")?.reasons).toContain("escaparEngolfamento(strength) p=0.40");
+    expect(choices.find(c=>c.action.escapeMethod==="escape-artist")?.reasons).toContain("escaparEngolfamento(escape-artist) p=1.00");
+    const next=applyAction(state,evalResult.chosen);
+    const freed=next.combatants.find(c=>c.id===actor.id)!;
+    expect(freed.engulfedById).toBeUndefined();
+    expect(freed.conditions).not.toContain("engulfed");
+    expect(freed.usedStandard).toBe(true);
+    expect(next.log.find(e=>e.type==="grapple-escape")).toMatchObject({dc:13,bonus:20});
+    expect(getLegalActions(next,actor.id).some(a=>a.type==="grapple-escape")).toBe(false);
+    // A percepção previamente estabelecida continua autorizando os alvos; nenhuma avaliação vaza o inimigo oculto.
+    expect(evaluateMonsterActions(state,{visibleEnemyIds:new Set()}).chosen.type).toBe("end-turn");
+  });
+
+  test("IA usa CD real do adesivo e das amarras, sem fingir chance impossível", () => {
+    const mimic=makeMonster("mimic","mimic",{x:6,y:5}); mimic.team="party";
+    const goblin=makeMonster("victim","goblin-1st-level-warrior",{x:5,y:5});
+    const state=setMonsterFirst(startCombat({seed:15,party:[mimic],monsters:[goblin],map:openMap}),goblin.id);
+    const actor=currentActor(state); actor.abilities.str=10; actor.conditions.push("grappled");
+    const captor=state.combatants.find(c=>c.id===mimic.id)!;
+    const adhesive=captor.abilitiesSpec!.find(s=>s.effect.kind==="adhesive")!;
+    // Fixture sintética altera somente a CD do trait que realmente originou este vínculo.
+    adhesive.effect.escapeDc=21;
+    state.holds=[{id:"hold",mode:"adhesive",grapplerId:mimic.id,targetId:actor.id,
+      sourceAbilityId:adhesive.id,initiatingAttackId:"slam",anchor:actor.position,escapeSquare:{x:4,y:5},roundStarted:1}];
+    const candidate=()=>evaluateMonsterActions(state,{difficulty:"heroic"}).candidates.find(c=>c.action.type==="grapple-escape")!;
+    expect(candidate().reasons).toContain("escaparAdesivo(strength) p=0.00");
+    expect(candidate().score).toBe(3); // tentativa desesperada se não houver alternativa
+    adhesive.effect.escapeDc=1;
+    expect(candidate().reasons).toContain("escaparAdesivo(strength) p=1.00");
+    const executed=applyAction(state,candidate().action);
+    expect(executed.holds).toEqual([]);
+    expect(executed.log.find(e=>e.type==="grapple-escape")).toMatchObject({dc:1,bonus:0});
+    state.holds=[]; actor.conditions=[]; actor.escapeArtist=30;
+    actor.restraint={kind:"manacles",itemId:"manacles",label:"Algemas",binderId:mimic.id,
+      useRopeDc:31,strengthDc:26,roundApplied:1};
+    const ranking=evaluateMonsterActions(state);
+    expect(ranking.chosen).toMatchObject({type:"grapple-escape",escapeMethod:"escape-artist"});
+    expect(ranking.candidates.find(c=>c.action.escapeMethod==="strength")?.score).toBe(3);
+    expect(applyAction(state,ranking.chosen).combatants.find(c=>c.id===actor.id)?.restraint).toBeUndefined();
   });
 
   test("expectedAttackDamage evaluates the specific attackId rather than hardcoded attacks[0]", () => {

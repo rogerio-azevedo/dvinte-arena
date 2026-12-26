@@ -229,6 +229,7 @@ import {
 } from "./log-text";
 import { MONSTER_CATALOG_REVISION } from "@/lib/data/srd/monster-abilities";
 import {
+  adhesiveEscapeDc,
   availableNaturalSlots,
   availableRestraints,
   canCastInGrappleState,
@@ -242,6 +243,7 @@ import {
   effectiveAbilityScore,
   effectiveRulesVersion,
   escapeArtistModifier,
+  engulfEscapeDc,
   findAdhesiveAbility,
   findConstrictAbility,
   findImprovedGrabAbility,
@@ -4258,8 +4260,7 @@ function resolveGrappleEscape(
   // Escape de Engolfamento (ex.: Cubo Gelatinoso).
   if (hasCondition(actor, "engulfed") && actor.engulfedById && (!action.holdId || action.holdId === `engulf:${actor.engulfedById}`)) {
     const engulfer = state.combatants.find((c) => c.id === actor.engulfedById);
-    const engulfSpec = engulfer?.abilitiesSpec?.find((s) => s.effect.kind === "engulf");
-    const dc = engulfSpec?.effect.escapeDc ?? engulfSpec?.effect.saveDc ?? 13;
+    const dc = engulfEscapeDc(engulfer);
     const useEa = action.escapeMethod === "escape-artist";
     const ea = useEa ? escapeArtistModifier(actor) : null;
     const bonus = ea !== null ? ea : abilityModifier(abilityScore(actor, "str"));
@@ -4297,8 +4298,7 @@ function resolveGrappleEscape(
   if (!grappler) throw new Error("Agarrador não encontrado");
 
   if (hold.mode === "adhesive" || action.escapeMethod === "strength") {
-    const adhesive = grappler.abilitiesSpec?.find((s) => s.id === hold.sourceAbilityId);
-    const dc = adhesive?.effect.escapeDc ?? 16;
+    const dc = adhesiveEscapeDc(grappler, hold);
     const strMod = abilityModifier(abilityScore(actor, "str"));
     const roll = rollD20(rng);
     const total = roll + strMod;
