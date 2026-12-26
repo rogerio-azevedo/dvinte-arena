@@ -107,6 +107,10 @@ describe("Chapter 11 — Último Sineiro", () => {
 
     expect(CHAPTER11_MEDIA_CONTRACT.introVideo).toBe("/campaign/valedoria/ch11-intro.mp4");
     expect(CHAPTER11_MEDIA_CONTRACT.poster).toBe("/campaign/valedoria/scenes/ch11-poster.webp");
+    const intro = CHAPTER11_JOURNEY.stages.find((stage) => stage.id === "bell-arrival");
+    expect(intro?.videoUrl).toBe(CHAPTER11_MEDIA_CONTRACT.introVideo);
+    expect(intro?.posterUrl).toBe(CHAPTER11_MEDIA_CONTRACT.poster);
+    expect(existsSync(path.join(process.cwd(), "public", CHAPTER11_MEDIA_CONTRACT.introVideo))).toBe(true);
     expect(CHAPTER11_MEDIA_CONTRACT.odranPoster).toBe("/campaign/valedoria/scenes/ch11-odran-poster.webp");
 
     const publicDir = path.resolve(process.cwd(), "public");

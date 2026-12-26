@@ -28,14 +28,10 @@ export const VALDORIA_MEDIA = {
   chapter06Poster: "/campaign/valedoria/scenes/ch06-poster.webp",
   chapter07Poster: "/campaign/valedoria/scenes/ch07-poster.webp",
   chapter08Poster: "/campaign/valedoria/scenes/ch08-poster.webp",
-  /** Fallback local até o asset final `/campaign/valedoria/scenes/ch09-poster.webp` ser publicado. */
-  chapter09Poster: "/campaign/valedoria/ground/aqueduct-wet-stone.webp",
-  /** Fallback local até o asset final `/campaign/valedoria/scenes/ch10-poster.webp` ser publicado. */
-  chapter10Poster: "/campaign/valedoria/ground/valdoria-siege-square.webp",
-  /** Fallback local até o asset final `/campaign/valedoria/scenes/ch11-poster.webp` ser publicado. */
-  chapter11Poster: "/campaign/valedoria/ground/copper-stone.webp",
-  /** Fallback local até o asset final `/campaign/valedoria/scenes/ch12-poster.webp` ser publicado. */
-  chapter12Poster: "/campaign/valedoria/ground/crypt-slate.webp",
+  chapter09Poster: "/campaign/valedoria/scenes/ch09-poster.webp",
+  chapter10Poster: "/campaign/valedoria/scenes/ch10-poster.webp",
+  chapter11Poster: "/campaign/valedoria/scenes/ch11-poster.webp",
+  chapter12Poster: "/campaign/valedoria/scenes/ch12-poster.webp",
 } as const;
 
 export const VALDORIA_CHAPTERS: CampaignChapter[] = [

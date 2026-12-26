@@ -106,6 +106,10 @@ describe("Chapter 10 — Cidade Sitiada", () => {
 
     expect(CHAPTER10_MEDIA_CONTRACT.introVideo).toBe("/campaign/valedoria/ch10-intro.mp4");
     expect(CHAPTER10_MEDIA_CONTRACT.poster).toBe("/campaign/valedoria/scenes/ch10-poster.webp");
+    const intro = CHAPTER10_JOURNEY.stages.find((stage) => stage.id === "city-arrival");
+    expect(intro?.videoUrl).toBe(CHAPTER10_MEDIA_CONTRACT.introVideo);
+    expect(intro?.posterUrl).toBe(CHAPTER10_MEDIA_CONTRACT.poster);
+    expect(existsSync(path.join(process.cwd(), "public", CHAPTER10_MEDIA_CONTRACT.introVideo))).toBe(true);
     expect(CHAPTER10_MEDIA_CONTRACT.spectrePoster).toBe("/campaign/valedoria/scenes/ch10-spectre-poster.webp");
 
     const publicDir = path.resolve(process.cwd(), "public");

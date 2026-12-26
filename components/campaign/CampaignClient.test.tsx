@@ -267,6 +267,10 @@ describe("CampaignClient vertical slice flow", () => {
     [6, "Sob as raízes da mata antiga", "forest-approach"],
     [7, "Ecos na garganta de pedra", "gorge-approach"],
     [8, "Aos portões da fortaleza da serra", "tower-approach"],
+    [9, "Sob os canais antigos da serra", "aqueduct-approach"],
+    [10, "Retorno à cidade sitiada", "city-approach"],
+    [11, "Degraus do campanário de bronze", "bell-approach"],
+    [12, "A descida aos alicerces de Valdória", "abyss-approach"],
   ] as const)("Chapter %i cinematic uses correct media, preserves state on end/error, and skips safely", (number, title, nextStage) => {
     const chapter = VALDORIA_CHAPTERS.find((entry) => entry.number === number)!;
     const completedChapterIds = VALDORIA_CHAPTERS.filter((entry) => entry.number < number).map((entry) => entry.id);

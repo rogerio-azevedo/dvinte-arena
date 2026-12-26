@@ -432,7 +432,8 @@ export const CHAPTER10_JOURNEY: CampaignJourneyDefinition = {
       id: "city-arrival",
       kind: "scene",
       title: "Retorno à cidade sitiada",
-      posterUrl: CH10_FALLBACK_MEDIA.square,
+      posterUrl: CHAPTER10_MEDIA_CONTRACT.poster,
+      videoUrl: CHAPTER10_MEDIA_CONTRACT.introVideo,
       prose: [
         "Os degraus dos aquedutos emergem no crepúsculo cinzento da praça baixa de Valdória. A contrachave permanece protegida junto ao grupo, mas a cidade que vocês juraram defender está sob cerco: janelas trancadas, barricadas improvisadas e guardas exaustos segurando as esquinas.",
         "Acima dos telhados, a silhueta do campanário rachado pulsa com um clarão azul-frio. Nas ruas adiante, zumbis e carniçais avançam lentamente em direção às barricadas — é preciso abrir caminho até o sino.",

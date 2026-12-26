@@ -105,6 +105,10 @@ describe("Chapter 09 — Passagem Inundada", () => {
 
     expect(CHAPTER09_MEDIA_CONTRACT.introVideo).toBe("/campaign/valedoria/ch09-intro.mp4");
     expect(CHAPTER09_MEDIA_CONTRACT.poster).toBe("/campaign/valedoria/scenes/ch09-poster.webp");
+    const intro = CHAPTER09_JOURNEY.stages.find((stage) => stage.id === "aqueduct-arrival");
+    expect(intro?.videoUrl).toBe(CHAPTER09_MEDIA_CONTRACT.introVideo);
+    expect(intro?.posterUrl).toBe(CHAPTER09_MEDIA_CONTRACT.poster);
+    expect(existsSync(path.join(process.cwd(), "public", CHAPTER09_MEDIA_CONTRACT.introVideo))).toBe(true);
     expect(CHAPTER09_MEDIA_CONTRACT.cubePoster).toBe("/campaign/valedoria/scenes/ch09-cube-poster.webp");
 
     const publicDir = path.resolve(process.cwd(), "public");

@@ -423,7 +423,8 @@ export const CHAPTER12_JOURNEY: CampaignJourneyDefinition = {
       id: "abyss-arrival",
       kind: "scene",
       title: "A descida aos alicerces de Valdória",
-      posterUrl: CH12_FALLBACK_MEDIA.abyssSlate,
+      posterUrl: CHAPTER12_MEDIA_CONTRACT.poster,
+      videoUrl: CHAPTER12_MEDIA_CONTRACT.introVideo,
       prose: [
         "A contrachave voltou ao anel de bronze no piso do campanário, estabilizando os degraus antigos que descem abaixo das fundações da cidade. Doze marcas gravadas acompanham o contorno da pedra enquanto um clarão azul frio sobe das profundezas.",
         "Odran não criou o abismo — apenas o abriu. No limiar adiante, a ressonância da décima terceira nota inquietou os mortos e despertou sentinelas muito mais antigas que as muralhas de Valdória.",

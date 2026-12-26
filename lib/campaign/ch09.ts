@@ -422,7 +422,8 @@ export const CHAPTER09_JOURNEY: CampaignJourneyDefinition = {
       id: "aqueduct-arrival",
       kind: "scene",
       title: "Sob os canais antigos da serra",
-      posterUrl: CH09_FALLBACK_MEDIA.aqueduct,
+      posterUrl: CHAPTER09_MEDIA_CONTRACT.poster,
+      videoUrl: CHAPTER09_MEDIA_CONTRACT.introVideo,
       prose: [
         "Envolta em pano grosso dentro do alforje do grupo, a contrachave segue intacta e segura. Com a estrada principal bloqueada após a queda de Racha-Pedra, a planta no verso do manual guia vocês até uma porta baixa de ferro que desce aos Aquedutos Submersos.",
         "Água corrente murmura pelos canais laterais enquanto passarelas de pedra seca serpenteiam sob abóbadas gotejantes. Nas câmaras de manutenção adiante, massas âmbar translúcidas despertadas pela ressonância arrastam-se lentamente pelas lajes.",

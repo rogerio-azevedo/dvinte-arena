@@ -406,7 +406,8 @@ export const CHAPTER11_JOURNEY: CampaignJourneyDefinition = {
       id: "bell-arrival",
       kind: "scene",
       title: "Degraus do campanário de bronze",
-      posterUrl: CH11_FALLBACK_MEDIA.belfry,
+      posterUrl: CHAPTER11_MEDIA_CONTRACT.poster,
+      videoUrl: CHAPTER11_MEDIA_CONTRACT.introVideo,
       prose: [
         "Por trezentos anos o sino de bronze protegeu Valdória. Agora, cada degrau da escada em espiral vibra sob o clarão azul-frio que desce da rachadura no alto.",
         "Luan ergue a lanterna junto à porta do salão intermediário: autômatos antigos de bronze despertaram fora de cadência e bloqueiam o caminho até o campanário superior, onde Mestre Odran ainda espera com seu cetro.",

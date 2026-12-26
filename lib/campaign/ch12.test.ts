@@ -123,6 +123,10 @@ describe("Chapter 12 — Coração do Abismo (Campaign Finale)", () => {
     expect(CHAPTER12_MEDIA_CONTRACT.introVideo).toBe("/campaign/valedoria/ch12-intro.mp4");
     expect(CHAPTER12_MEDIA_CONTRACT.epilogueVideo).toBe("/campaign/valedoria/ch12-epilogue.mp4");
     expect(CHAPTER12_MEDIA_CONTRACT.poster).toBe("/campaign/valedoria/scenes/ch12-poster.webp");
+    const intro = CHAPTER12_JOURNEY.stages.find((stage) => stage.id === "abyss-arrival");
+    expect(intro?.videoUrl).toBe(CHAPTER12_MEDIA_CONTRACT.introVideo);
+    expect(intro?.posterUrl).toBe(CHAPTER12_MEDIA_CONTRACT.poster);
+    expect(existsSync(path.join(process.cwd(), "public", CHAPTER12_MEDIA_CONTRACT.introVideo))).toBe(true);
 
     const publicDir = path.resolve(process.cwd(), "public");
     expect(ch12.posterUrl).toBeTruthy();
