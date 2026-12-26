@@ -29,3 +29,7 @@ export DATABASE_URL=postgresql://lobbyqa@127.0.0.1:56476/lobbyqa
 export BETTER_AUTH_URL=http://127.0.0.1:3483
 NODE_PATH=/caminho/node_modules CHROMIUM=/caminho/chrome QA=/tmp/qa-local node --import tsx scripts/story-coop-entry-e2e.mjs
 ```
+
+## Gate de integração — CTA cooperativo e lixeira de saves locais
+
+Em worktree isolada baseada em `375344b`, E2E ampliado executou as duas mudanças juntas. Os asserts reais passaram: em desktop e mobile os CTAs continuam acessíveis; exclusão nomeada cancelada conserva bytes; confirmação elimina apenas o save sintético selecionado, não reaparece após reload; outro save e chave local alheia permanecem inalterados. Depois de criar e ingressar na sessão cooperativa sintética com dois navegadores (revisão 6), excluir outro save local não alterou revisão nem a sessão; retomada via Modo História funcionou, legado preservado byte a byte. Sete capturas, zero pageerrors. Todos os três marcadores PASS foram emitidos; a limpeza `browser.close` permaneceu pendente depois dos asserts e exigiu terminar exclusivamente os processos da fixture, exit 143 de teardown. Banco/servidor descartáveis encerrados. O script agora encerra páginas SSE antes do browser e limita teardown a 15s, reportando erro de limpeza separadamente; não foi repetida a jornada completa após essa mudança de encerramento do harness.

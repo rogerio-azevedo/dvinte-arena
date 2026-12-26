@@ -113,6 +113,35 @@ try {
   );
   await a.reload({waitUntil:"domcontentloaded"});
   await button(a, "Continuar Partida anterior").waitFor();
+  const doomedKey = CAMPAIGN_STORAGE_KEY + ":slot:qa-delete:Aventura%20descart%C3%A1vel";
+  const keepKey = CAMPAIGN_STORAGE_KEY + ":slot:qa-keep:Aventura%20preservada";
+  await a.evaluate(([doomed,keep,raw])=>{
+    localStorage.setItem(doomed,raw);localStorage.setItem(keep,raw);
+    localStorage.setItem("qa-unrelated-character","unchanged");
+  },[doomedKey,keepKey,solo]);
+  await a.reload({waitUntil:"domcontentloaded"});
+  await button(a,"Continuar Aventura descartável").waitFor();
+  async function confirmDelete(label,accept){
+    const dialogPromise=a.waitForEvent("dialog");
+    const clicking=button(a,"Excluir partida "+label).click();
+    const dialog=await dialogPromise;
+    assert.equal(dialog.type(),"confirm");
+    assert(dialog.message().includes(label));
+    assert(dialog.message().includes("não pode ser desfeita"));
+    if(accept)await dialog.accept();else await dialog.dismiss();
+    await clicking;
+  }
+  await confirmDelete("Aventura descartável",false);
+  assert.equal(await a.evaluate(key=>localStorage.getItem(key),doomedKey),solo);
+  await confirmDelete("Aventura descartável",true);
+  await button(a,"Continuar Aventura descartável").waitFor({state:"detached"});
+  assert.equal(await a.evaluate(key=>localStorage.getItem(key),doomedKey),null);
+  await a.reload({waitUntil:"domcontentloaded"});
+  await button(a,"Continuar Aventura preservada").waitFor();
+  assert.equal(await button(a,"Continuar Aventura descartável").count(),0);
+  assert.equal(await a.evaluate(key=>localStorage.getItem(key),keepKey),solo);
+  assert.equal(await a.evaluate(()=>localStorage.getItem("qa-unrelated-character")),"unchanged");
+  console.log("PASS: local cancel, confirm delete, reload and other save isolation alongside co-op CTAs");
   await shot(a, "story-entry-1280");
   await a.getByRole("link", { name: "Começar aventura cooperativa" }).click();
   await a.waitForURL(u => u.pathname === "/entrar");
@@ -193,6 +222,11 @@ try {
   await a.goto(origin + "/campaign",{waitUntil:"domcontentloaded"});
   await button(a, "Continuar Partida anterior").waitFor();
   assert.equal(await a.evaluate(key=>localStorage.getItem(key), CAMPAIGN_STORAGE_KEY), solo);
+  await confirmDelete("Aventura preservada",true);
+  await button(a,"Continuar Aventura preservada").waitFor({state:"detached"});
+  assert.equal(await a.evaluate(key=>localStorage.getItem(key),keepKey),null);
+  assert.equal(await a.evaluate(key=>localStorage.getItem(key),CAMPAIGN_STORAGE_KEY),solo);
+  assert.equal((await load()).revision,6);
   await a.getByRole("link",{name:/Minhas campanhas e convites/}).click();
   await a.getByRole("link",{name:/Os guardiões do vale/}).click();
   await rev(a, 6);
@@ -203,6 +237,13 @@ try {
   console.error(error);
   process.exitCode=1;
 } finally {
-  await Promise.allSettled(browsers.map(b=>b.close()));
+  // Close SSE pages first and bound teardown; report cleanup failures separately.
+  let timeout;
+  const closed = await Promise.race([
+    (async () => { await Promise.allSettled(pages.map(p=>p.close())); await Promise.allSettled(browsers.map(b=>b.close())); return true; })(),
+    new Promise(resolve => { timeout=setTimeout(()=>resolve(false),15000); }),
+  ]);
+  clearTimeout(timeout);
+  if (!closed) { console.error("QA teardown timeout (assertions finished)"); process.exitCode ||= 2; }
 }
 process.exit(process.exitCode ?? 0);
