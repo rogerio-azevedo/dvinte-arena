@@ -1159,12 +1159,12 @@ export function ActionBar({
               {turnUndead ? (
                 <button type="button" className="mt-2 w-full rounded-lg bg-[#66451b] p-2 text-white"
                   disabled={disabled} onClick={() => { onAction(turnUndead); setDrawer(null); }}>
-                  Expulsar — destruição · ação padrão
+                  {actor.turnUndeadMode === "rebuke" ? "Repreender — acovardar · ação padrão" : "Expulsar — destruição · ação padrão"}
                 </button>
               ) : (
                 <p className="mt-1 text-xs text-[#f6deb0]">
-                  A automação atual cobre apenas destruição pela expulsão normal, em condições elegíveis.
-                  {actor.turnUndeadMode === "rebuke" ? " Repreender e comandar ainda exigem o Mestre." : !actor.turnUndeadHasHolySymbol ? " Requer símbolo sagrado no inventário." : " Fuga, alvos sem dados completos e Expulsão Maior ainda exigem o Mestre."}
+                  A automação cobre destruição pela expulsão normal ou repreensão sem comando, em condições elegíveis.
+                  {actor.turnUndeadMode === "rebuke" ? " Comandar, alvos aéreos ou sem dados completos ainda exigem o Mestre." : !actor.turnUndeadHasHolySymbol ? " Requer símbolo sagrado no inventário." : " Fuga, alvos sem dados completos e Expulsão Maior ainda exigem o Mestre."}
                 </p>
               )}
               <p className="mt-1 text-xs text-[#f6deb0]">Compartilha tentativas com Metamagia Divina.</p>

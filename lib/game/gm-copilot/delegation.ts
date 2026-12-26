@@ -374,7 +374,7 @@ export function describeLegalAction(
     case "lay-on-hands":
       return `Impor Mãos em ${targetName ?? "alvo"}`;
     case "turn-undead":
-      return "Expulsar mortos-vivos (destruição automática quando elegível)";
+      return "Expulsar/Repreender mortos-vivos (destruição ou cower quando elegível)";
     case "divine-wholeness":
       return "Plenitude Divina (cura própria)";
     case "stabilize":

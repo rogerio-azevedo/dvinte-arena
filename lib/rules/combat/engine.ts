@@ -427,7 +427,7 @@ function isTargetDeniedDex(
   const helpless = isHelpless(target);
   const flat = kind === "flat" || target.flatFooted || hasCondition(target, "flat-footed");
   const blinded = hasCondition(target, "blinded");
-  const stunned = hasCondition(target, "stunned");
+  const stunned = hasCondition(target, "stunned") || hasCondition(target, "rebuked");
   const pinned = hasCondition(target, "pinned");
   const grappledVsThirdParty = Boolean(
     state &&
@@ -869,7 +869,19 @@ function isCombatantActiveInFight(c: Combatant): boolean {
   return true;
 }
 
+/** Su: AMF suppresses the condition, but not the elapsed duration.
+ * Other/manual conditions are untouched. */
+function syncRebukeSuppression(state: CombatState): void {
+  for (const unit of state.combatants) {
+    const active = (unit.activeEffects ?? []).some(e => e.effectSpecId === "divine:rebuke-undead" && (e.remainingRounds ?? 0) > 0);
+    if (!active) continue;
+    if (hasAntimagicSuppressionAt(state, unit)) removeCondition(unit, "rebuked");
+    else addCondition(unit, "rebuked");
+  }
+}
+
 function checkEnd(state: CombatState): void {
+  syncRebukeSuppression(state);
   const expiredShared = syncSharedSpellsDistance(state);
   for (const item of expiredShared) {
     const unit = state.combatants.find((c) => c.id === item.companionId);
@@ -1138,10 +1150,11 @@ function tickCombatantTransformation(state: CombatState, actor: Combatant, rng?:
 
 function skipInactive(state: CombatState, rng: Rng): void {
   if (state.initiative.length === 0) return;
+  syncRebukeSuppression(state);
   const anyonePending = state.combatants.some(
     (c) =>
       (!hasCondition(c, "dead") && c.hp > -10 && !(c.kind === "monster" && c.hp <= 0)) &&
-      (canAct(c) || hasCondition(c, "dying") || hasCondition(c, "disabled") || hasCondition(c, "dazed") || hasCondition(c, "stunned") || hasCondition(c, "paralyzed")),
+      (canAct(c) || hasCondition(c, "dying") || hasCondition(c, "disabled") || hasCondition(c, "dazed") || hasCondition(c, "stunned") || hasCondition(c, "rebuked") || hasCondition(c, "paralyzed")),
   );
   if (!anyonePending) return;
   let guard = 0;
@@ -1525,7 +1538,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
       }
     }
     if (hasCondition(actor, "dead") || !canAct(actor)) {
-      if (!hasCondition(actor, "paralyzed") && !hasCondition(actor, "dazed") && !hasCondition(actor, "stunned")) {
+      if (!hasCondition(actor, "paralyzed") && !hasCondition(actor, "dazed") && !hasCondition(actor, "stunned") && !hasCondition(actor, "rebuked")) {
         stepTurnIndex(state);
         guard += 1;
         continue;
@@ -1593,6 +1606,22 @@ function skipInactive(state: CombatState, rng: Rng): void {
       guard += 1;
       continue;
     }
+    if (hasCondition(actor, "rebuked")) {
+      const expired = tickActiveEffects(actor);
+      if (expired.length) syncLegacyCombatantBuffFields(actor);
+      removeCondition(actor, "dazed"); // não prolonga atordoamento de um turno sobre o cower
+      resolveEndOfEffectSacrifices(state, actor, expired, rng);
+      handleFlightEffectsRemoved(state, actor, expired, rng, flightHooks(), "expired");
+      log(state, { type: "condition", tag: "rebuked", actorId: actor.id, targetId: actor.id,
+        message: `${actor.name} está repreendido e perde o turno, sem agir.` });
+      for (const eff of expired) {
+        log(state, { type: "condition-end", actorId: actor.id, targetId: actor.id,
+          message: `Efeito encerrado em ${actor.name}: ${eff.label ?? eff.effectSpecId}.` });
+      }
+      stepTurnIndex(state);
+      guard += 1;
+      continue;
+    }
     if (hasCondition(actor, "dazed")) {
       removeCondition(actor, "dazed");
       log(state, {
@@ -1639,6 +1668,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
     resolveEndOfEffectSacrifices(state, actor, expiredEffects, rng);
     handleFlightEffectsRemoved(state, actor, expiredEffects, rng, flightHooks(), "expired");
     reconcileAntimagicFlightSuppression(state, rng, flightHooks());
+    syncRebukeSuppression(state);
     if (hasCondition(actor, "raging")) {
       actor.rageRounds -= 1;
       if (actor.rageRounds <= 0) endRage(state, actor);
@@ -1786,7 +1816,7 @@ function effectiveThreatReachFeet(c: Combatant): number {
 function canThreaten(c: Combatant, state?: CombatState): boolean {
   if (isSwarmCreature(c)) return false;
   if (state && isGloballyGrappled(state, c.id)) return false;
-  if (c.restraint || hasCondition(c, "pinned") || isHelpless(c)) return false;
+  if (c.restraint || hasCondition(c, "pinned") || hasCondition(c, "rebuked") || isHelpless(c)) return false;
   return Boolean(meleeAttack(c, state) || c.eldritchGlaiveActive) && !isOutOfFight(c);
 }
 
@@ -5269,12 +5299,11 @@ export function areaVictims(state: CombatState, actor: Combatant, focus: Combata
   });
 }
 
-/** Fatia estrita: só oferece expulsão normal quando nenhum resultado legal exigiria
- * fuga, comando ou cower ainda não implementados. Dados ausentes bloqueiam a tentativa.
- */
-function destructionOnlyTurningCandidates(state: CombatState, actor: Combatant): TurningCandidate[] | null {
+/** Fatia estrita: destruição positiva e repreensão negativa; fuga, comando
+ * e repreensão de unidade aérea exigem contrato adicional. */
+function supportedTurningCandidates(state: CombatState, actor: Combatant): TurningCandidate[] | null {
   const level = actor.turnUndeadLevel;
-  if (actor.turnUndeadMode !== "turn" || !actor.turnUndeadHasHolySymbol ||
+  if (!actor.turnUndeadMode || !actor.turnUndeadHasHolySymbol ||
       actor.meldedEquipment || !level || (actor.turnUndeadRemaining ?? 0) < 1 ||
       hasAntimagicSuppressionAt(state, actor)) return null;
   const candidates: TurningCandidate[] = [];
@@ -5291,14 +5320,17 @@ function destructionOnlyTurningCandidates(state: CombatState, actor: Combatant):
     const effectiveHd = effectiveTurningHitDice(candidate);
     const maxCheck = 20 + abilityModifier(abilityScore(actor, "cha")) + (actor.turnUndeadReligionBonus ?? 0) + (actor.turnUndeadGlory ? 2 : 0);
     if (effectiveHd > maxTurningHitDice(level, maxCheck)) continue;
-    if (target.team === actor.team || level < 2 * effectiveHd) return null;
+    if (target.team === actor.team) return null;
+    if (actor.turnUndeadMode === "turn" && level < 2 * effectiveHd) return null; // fuga
+    if (actor.turnUndeadMode === "rebuke" && (level >= 2 * effectiveHd || isCombatantAirborne(state.map, target))) return null; // comando / voo
+
     candidates.push(candidate);
   }
   return candidates.length ? candidates : null;
 }
 
-function executeDestructionOnlyTurning(state: CombatState, actor: Combatant, rng: Rng): void {
-  const candidates = destructionOnlyTurningCandidates(state, actor);
+function executeSupportedTurning(state: CombatState, actor: Combatant, rng: Rng): void {
+  const candidates = supportedTurningCandidates(state, actor);
   const level = actor.turnUndeadLevel;
   if (!level || !candidates || !hasStandardAction(actor)) {
     throw new Error("Expulsão automática indisponível neste contexto; não foi gasta nenhuma tentativa.");
@@ -5318,10 +5350,23 @@ function executeDestructionOnlyTurning(state: CombatState, actor: Combatant, rng
   const damageTotal = damageRolls.reduce((sum, n) => sum + n, 0) + damageBonus;
   log(state, { type: "dice", tag: "turn-undead-budget", actorId: actor.id, dice: damageRolls.map(value => ({ sides: 6, value })),
     bonus: damageBonus, total: damageTotal, message: `${actor.name}: capacidade de expulsão ${Math.max(0, damageTotal)} DV (não é dano em PV).` });
-  const outcomes = resolveUndeadTurning({ level, checkTotal, damageTotal, candidates, mode: "turn" });
+  const outcomes = resolveUndeadTurning({ level, checkTotal, damageTotal, candidates, mode: actor.turnUndeadMode! });
   for (const outcome of outcomes) {
-    if (outcome.effect !== "destroy") throw new Error("Efeito de expulsão não automatizado.");
     const target = state.combatants.find(c => c.id === outcome.id)!;
+    if (outcome.effect === "rebuke") {
+      applyActiveEffect(target, {
+        id: `rebuke:${actor.id}:${target.id}:${state.round}`, effectSpecId: "divine:rebuke-undead",
+        sourceActorId: actor.id, appliedRound: state.round, label: "Repreendido (acovardado)",
+        sourceLabel: "Condição", description: "Não pode agir nem ameaçar; -2 CA e perde bônus de DES.",
+        durationKind: "rounds", durationRounds: 10, remainingRounds: 10,
+        durationSeconds: 60, remainingSeconds: 60, conditions: ["rebuked"], dispellable: false,
+      });
+      target.attackSequence = undefined;
+      log(state, { type: "condition", tag: "rebuked", actorId: actor.id, targetId: target.id,
+        message: `${target.name} é repreendido por 10 rodadas e fica acovardado.` });
+      continue;
+    }
+    if (outcome.effect !== "destroy") throw new Error("Efeito de expulsão não automatizado.");
     const hpBefore = target.hp;
     target.hp = 0;
     addCondition(target, "dead");
@@ -8403,7 +8448,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
   }
 
   const canStandard = hasStandardAction(actor);
-  if (canStandard && !globallyGrappled && destructionOnlyTurningCandidates(state, actor)) {
+  if (canStandard && !globallyGrappled && supportedTurningCandidates(state, actor)) {
     actions.push({ type: "turn-undead", actorId: actor.id });
   }
   if (canStandard && !globallyGrappled && actor.layOnHands > 0) {
@@ -9617,7 +9662,9 @@ function executeMove(
     skipLeaveCheck = false;
     actor.facing = facingToward(from, to);
     actor.position = { ...to };
+    syncRebukeSuppression(state);
     traversed.push({ ...to });
+    if (hasCondition(actor, "rebuked")) { logWalkedPath(state, actor, traversed, opts); return "stopped"; }
     if (hasCondition(actor, "prone")) {
       logWalkedPath(state, actor, traversed, opts);
       return "prone";
@@ -9717,7 +9764,9 @@ function executeFlightMove(
     } else {
       actor.flight = undefined;
     }
+    syncRebukeSuppression(state);
     traversed.push({ ...to });
+    if (hasCondition(actor, "rebuked")) return { result: "stopped", traversed };
     if (hasCondition(actor, "prone") || (!canAct(actor) && actor.hp <= 0)) {
       return { result: hasCondition(actor, "prone") ? "prone" : "stopped", traversed };
     }
@@ -10272,6 +10321,7 @@ function applyActionImpl(
   const aooMode = options.aooMode ?? "auto";
   const next = cloneState(state);
   if (next.status !== "active") throw new Error("O combate já terminou");
+  syncRebukeSuppression(next);
   const rng = restoreRng(next.rngState);
 
   if (next.pendingHellfireShield) {
@@ -11052,7 +11102,7 @@ function applyActionImpl(
     }
     spendStandardAction(actor);
   } else if (action.type === "turn-undead") {
-    executeDestructionOnlyTurning(next, actor, rng);
+    executeSupportedTurning(next, actor, rng);
   } else if (action.type === "divine-wholeness") {
     const pool = actor.divineWholenessRemaining ?? 0;
     if (pool <= 0) {

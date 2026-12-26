@@ -157,4 +157,45 @@ describe.skipIf(!url)("Metamagia no fluxo real e isolado da Mesa GM",()=>{
     expect(rested.activeEffects?.find(e=>e.effectSpecId==="spell:divine-power")?.remainingRounds).toBeGreaterThanOrEqual(9597);
     expect(JSON.stringify(await db.select().from(schema.character).where(eq(schema.character.id,id)))).toBe(globalBefore);
   },30000);
+  it("repreensão real compartilha pool, mantém alvo vivo e não duplica custo no retry",async()=>{
+    const gm=await user("GM repreensão QA");
+    const player=await user("Clérigo negativo QA");
+    const id=randomUUID();
+    const build: CharacterBuild={id,ownerId:player.id,name:"Clérigo negativo",raceId:"human",classId:"cleric",level:7,alignment:"NM",deityId:"hextor",domains:["domain:evil","domain:war"],baseScores:{str:10,dex:12,con:14,int:10,wis:16,cha:18},levelScores:{wis:1},skillRanks:{"knowledge-religion":7,concentration:7},feats:["extend-spell","persistent-spell","divine-metamagic","extra-turning"],divineMetamagicFeatId:"persistent-spell",weaponId:"mace",armorId:null,shieldId:null,bag:["holy-symbol-wooden"],spells:["bless"],xp:21000,grimoire:{preparedSpells:{"1":["bless"]},revision:1}};
+    await db.insert(schema.character).values({id,ownerId:player.id,name:build.name,raceId:build.raceId,classId:build.classId,level:build.level,xp:build.xp,build});
+    const original=JSON.stringify(await db.select().from(schema.character).where(eq(schema.character.id,id)));
+    const camp=await store.createGmCampaign(gm.id,{title:"QA Repreensão",description:"Fixture descartável",alias:"Mestre",settings:DEFAULT_GM_CAMPAIGN_SETTINGS});
+    await store.updateGmCampaign(gm.id,camp.id,{status:"active"});
+    const invite=await store.createGmInvite(gm.id,camp.id,{expiresInHours:24,maxUses:1});
+    const bind=await store.acceptGmInvite(player.id,"Jogador",invite.token,{alias:"Jogador",characterId:id});
+    const heroId=bind.heroId!;
+    const draft=await store.saveGmEncounterDraft(gm.id,camp.id,{schemaVersion:1,title:"QA Carniçal",objective:"Observar",publicDescription:"QA",mapPresetId:"blank:grid",mapRef:{kind:"blank",mode:"grid",width:12,height:10},aiDifficulty:"adventurer",units:[{unitId:"qa-ghoul",label:"Carniçal",source:{kind:"srd",templateId:"ghoul"},team:"monsters",position:{x:5,y:4},control:"manual"}],partySpawns:[{x:2,y:4}]});
+    const published=await store.publishGmEncounter(gm.id,camp.id,draft.id);
+    const session=await store.openGmSession(gm.id,camp.id,{mapPresetId:"camp-night"});
+    const snap=()=>store.readGmSessionSnapshot(gm.id,camp.id,session.sessionId);
+    const command=async(uid:string,cmd:Parameters<typeof store.executeGmSessionCommand>[3]["command"],key=randomUUID())=>store.executeGmSessionCommand(uid,camp.id,session.sessionId,{command:cmd,expectedRevision:(await snap()).revision,idempotencyKey:key});
+    await command(gm.id,{type:"scene_set_map",mapRef:{kind:"blank",mode:"grid",width:12,height:10}});
+    const sceneActor=combatantFromBuild({...build,id:heroId},{x:2,y:4});
+    const prep=sceneActor.preparedEntries!.find(e=>e.spellId==="bless")!;
+    await command(player.id,{type:"scene_cast_buff",heroId,targetHeroId:heroId,preparedEntryId:prep.entryId,metamagic:{featId:"persistent-spell",paidWithDmm:true}});
+    await command(gm.id,{type:"start_encounter",revisionId:published.revisionId,seed:2026});
+    let state=(await snap()).encounter!.combat;
+    for(let i=0;i<5 && state.initiative[state.turnIndex].id!==heroId;i++){
+      await command(gm.id,{type:"gm_intervene",intervention:{kind:"skip_turn",reason:"QA"}});
+      state=(await snap()).encounter!.combat;
+    }
+    expect(state.combatants.find(c=>c.id===heroId)).toMatchObject({turnUndeadMode:"rebuke",turnUndeadRemaining:4});
+    const foeBefore=state.combatants.find(c=>c.team==="monsters")!;
+    const action={type:"turn-undead",actorId:heroId} as const;
+    const envelope={expectedRevision:(await snap()).revision,idempotencyKey:"qa-rebuke",command:{type:"combat_action" as const,action}};
+    const receipt=await store.executeGmSessionCommand(player.id,camp.id,session.sessionId,envelope);
+    expect(await store.executeGmSessionCommand(player.id,camp.id,session.sessionId,envelope)).toEqual(receipt);
+    const after=(await snap()).encounter!.combat;
+    expect(after.status).toBe("active");
+    expect(after.combatants.find(c=>c.id===heroId)).toMatchObject({turnUndeadRemaining:3,turnUndeadSpent:8});
+    expect(after.combatants.find(c=>c.id===foeBefore.id)).toMatchObject({hp:foeBefore.hp,conditions:expect.arrayContaining(["rebuked"]), activeEffects:expect.arrayContaining([expect.objectContaining({effectSpecId:"divine:rebuke-undead",remainingRounds:10,dispellable:false})])});
+    await command(gm.id,{type:"finish_encounter",outcome:"party_won",returnToScene:true});
+    expect((await snap()).members.find(m=>m.heroId===heroId)?.vitals?.dailyClassResources?.turnUndeadSpent).toBe(8);
+    expect(JSON.stringify(await db.select().from(schema.character).where(eq(schema.character.id,id)))).toBe(original);
+  },30000);
 });

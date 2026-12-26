@@ -2,8 +2,9 @@ import { describe, expect, test } from "vitest";
 import { maxTurningHitDice, parseTurnResistance, resolveUndeadTurning, spendTurningAttempts } from "./turn-undead";
 import { combatantFromBuild } from "@/lib/game/build-character";
 import { makeCombatant } from "./combat/factory";
-import { applyAction, getLegalActions, startCombat } from "./combat/engine";
+import { applyAction, getLegalActions, publicAc, publicTouchAc, startCombat } from "./combat/engine";
 import { getCatalogItem, getMonster } from "@/lib/data/srd";
+import { canAct } from "./conditions";
 import { segmentByTurn } from "@/lib/game/dice-feed";
 import type { CharacterBuild, Combatant } from "./types";
 
@@ -114,5 +115,94 @@ describe("SRD 3.5 expulsar/repreender — resolução e pool", () => {
     const next=applyAction(state,action);
     expect(next.combatants.find(c=>c.id==="forte")?.hp).toBe(75);
     expect(next.combatants.find(c=>c.id==="esqueleto")?.conditions).toContain("dead");
+  });
+});
+
+describe("Repreensão sem comando — cower real", () => {
+  const evil = {alignment:"NM" as const,deityId:"hextor"};
+  test("dez turnos completos, sem ação/AoO, sem vitória falsa; penaliza CA e toque uma única vez", () => {
+    const {state,hero}=fixture([monster("carniçal-resistente",3,3,2)],evil);
+    const foe=state.combatants.find(c=>c.team==="monsters")!;
+    foe.abilities.dex=16;
+    foe.flatFooted=false;
+    foe.conditions=foe.conditions.filter(c=>c!=="flat-footed");
+    const normal=publicAc(foe,state);
+    const touch=publicTouchAc(foe,state);
+    expect(hero.turnUndeadMode).toBe("rebuke");
+    expect(getLegalActions(state)).toContainEqual(action);
+    let next=applyAction(state,action);
+    let target=next.combatants.find(c=>c.id===foe.id)!;
+    expect(next.status).toBe("active");
+    expect(target.hp).toBe(75);
+    expect(target.conditions).toContain("rebuked");
+    expect(target.activeEffects?.find(e=>e.effectSpecId==="divine:rebuke-undead")).toMatchObject({
+      durationRounds:10, remainingRounds:10, durationSeconds:60, remainingSeconds:60, dispellable:false,
+    });
+    expect(canAct(target)).toBe(false);
+    expect(publicAc(target,next)).toBe(normal-5);
+    expect(publicTouchAc(target,next)).toBe(touch-5);
+    expect(next.combatants.find(c=>c.id===hero.id)?.turnUndeadSpent).toBe(1);
+    // Forced turn in a synthetic snapshot does not authorize offensive actions.
+    const forged=structuredClone(next);
+    forged.turnIndex=forged.initiative.findIndex(i=>i.id===foe.id);
+    expect(getLegalActions(forged)).toEqual([{type:"end-turn",actorId:foe.id}]);
+    for(let i=0;i<10;i++){
+      expect(next.initiative[next.turnIndex].id).toBe(hero.id);
+      next=applyAction(next,{type:"end-turn",actorId:hero.id});
+      target=next.combatants.find(c=>c.id===foe.id)!;
+      if(i<9){
+        expect(target.activeEffects?.find(e=>e.effectSpecId==="divine:rebuke-undead")?.remainingRounds).toBe(9-i);
+        expect(canAct(target)).toBe(false);
+      }
+    }
+    expect(next.log.filter(e=>e.tag==="rebuked" && e.message.includes("perde o turno"))).toHaveLength(10);
+    expect(target.activeEffects).toEqual([]);
+    expect(canAct(target)).toBe(true);
+    expect(next.status).toBe("active");
+    next=applyAction(next,{type:"end-turn",actorId:hero.id});
+    expect(next.initiative[next.turnIndex].id).toBe(foe.id);
+  });
+  test("AoO de carniçal armado adjacente é suprimido enquanto repreendido", () => {
+    const foe=monster("guard",3,3,2);
+    foe.attacks=[{id:"claw",name:"Garra",kind:"melee",damage:"1d6",damageType:"slashing",critRange:20,critMultiplier:2,rangeIncrement:0,reachFeet:5,attackBonus:5,damageBonus:0}];
+    const {state,hero}=fixture([foe],evil);
+    const liveFoe=state.combatants.find(c=>c.id===foe.id)!;
+    liveFoe.flatFooted=false; liveFoe.aooRemaining=1; liveFoe.conditions=liveFoe.conditions.filter(c=>c!=="flat-footed");
+    const move={type:"move",actorId:hero.id,path:[{x:2,y:3},{x:1,y:3}]} as const;
+    const before=applyAction(state,{...move,path:[...move.path]},{aooMode:"prompt",shouldPromptAoo:()=>true});
+    expect(before.pendingAoo?.reactorId).toBe(foe.id);
+    const rebuked=applyAction(state,action);
+    const after=applyAction(rebuked,{...move,path:[...move.path]},{aooMode:"prompt",shouldPromptAoo:()=>true});
+    expect(after.pendingAoo).toBeUndefined();
+    expect(after.combatants.find(c=>c.id===hero.id)?.position).toEqual({x:1,y:3});
+  });
+  test("se qualquer alvo pode ser comandado ou está no ar, não executa efeito parcial nem gasta", () => {
+    const {state,hero}=fixture([monster("forte",3,3,2),monster("esqueleto",4,1)],evil);
+    expect(getLegalActions(state)).not.toContainEqual(action);
+    expect(()=>applyAction(state,action)).toThrow();
+    expect(hero.turnUndeadSpent).toBe(0);
+    const flying=fixture([monster("forte-voador",3,3,2)],evil);
+    flying.state.combatants.find(c=>c.team==="monsters")!.flight={
+      schemaVersion:1,mode:"flying",elevationFeet:10,headingDeg:0,
+      forwardMovedThisTurnFeet:0,levelFeetSinceDescent:0,straightFeetSinceTurn:0,
+    };
+    expect(getLegalActions(flying.state)).not.toContainEqual(action);
+    expect(()=>applyAction(flying.state,action)).toThrow();
+    expect(flying.hero.turnUndeadSpent).toBe(0);
+  });
+  test("antimagia suprime temporariamente condição sem pausar relógio", () => {
+    const {state,hero}=fixture([monster("wight",3,3,2)],evil);
+    let next=applyAction(state,action);
+    const actor=next.combatants.find(c=>c.id===hero.id)!;
+    actor.activeEffects=[{id:"synthetic-amf",effectSpecId:"spell:antimagic-field",sourceActorId:actor.id,
+      appliedRound:next.round,durationRounds:100,remainingRounds:100,conditions:[],antimagicFieldRadiusFeet:10}];
+    next=applyAction(next,{type:"end-turn",actorId:hero.id});
+    const victim=next.combatants.find(c=>c.team==="monsters")!;
+    expect(next.initiative[next.turnIndex].id).toBe(victim.id);
+    expect(canAct(victim)).toBe(true);
+    expect(victim.activeEffects?.find(e=>e.effectSpecId==="divine:rebuke-undead")?.remainingRounds).toBe(9);
+    next.combatants.find(c=>c.id===hero.id)!.activeEffects=[];
+    next=applyAction(next,{type:"end-turn",actorId:victim.id});
+    expect(canAct(next.combatants.find(c=>c.id===victim.id)!)).toBe(false);
   });
 });

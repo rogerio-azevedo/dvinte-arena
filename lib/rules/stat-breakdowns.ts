@@ -197,6 +197,7 @@ export function deniedDexReason(
   if (isHelpless(target)) return "Indefeso";
   if (hasCondition(target, "blinded")) return "Cego";
   if (hasCondition(target, "stunned")) return "Atordoado";
+  if (hasCondition(target, "rebuked")) return "Repreendido (acovardado)";
   if (hasCondition(target, "pinned")) return "Imobilizado";
   const flat = kind === "flat" || target.flatFooted || hasCondition(target, "flat-footed");
   if (flat && !target.uncannyDodge) return "Surpreso";
@@ -275,7 +276,7 @@ export function combatantAcFast(
   const chargingPenalty = hasCondition(target, "charging") ? -2 : 0;
   const ragePenalty = hasCondition(target, "raging") ? -2 : 0;
   const pinnedPenalty = hasCondition(target, "pinned") ? -4 : 0;
-  const stunnedPenalty = hasCondition(target, "stunned") ? -2 : 0;
+  const stunnedPenalty = hasCondition(target, "stunned") || hasCondition(target, "rebuked") ? -2 : 0;
   const proneMod = hasCondition(target, "prone")
     ? opts.attackRange === "ranged"
       ? 4
@@ -875,7 +876,7 @@ export function combatantAcBreakdown(
   const chargingPenalty = hasCondition(target, "charging") ? -2 : 0;
   const ragePenalty = hasCondition(target, "raging") ? -2 : 0;
   const pinnedPenalty = hasCondition(target, "pinned") ? -4 : 0;
-  const stunnedPenalty = hasCondition(target, "stunned") ? -2 : 0;
+  const stunnedPenalty = hasCondition(target, "stunned") || hasCondition(target, "rebuked") ? -2 : 0;
   const proneMod = hasCondition(target, "prone")
     ? opts.attackRange === "ranged"
       ? 4
@@ -892,7 +893,7 @@ export function combatantAcBreakdown(
     contributions.push({ label: "Imobilizado", value: pinnedPenalty, bonusType: "penalty", status: "applied" });
   }
   if (stunnedPenalty) {
-    contributions.push({ label: "Atordoado", value: stunnedPenalty, bonusType: "penalty", status: "applied" });
+    contributions.push({ label: hasCondition(target, "rebuked") ? "Repreendido (acovardado)" : "Atordoado", value: stunnedPenalty, bonusType: "penalty", status: "applied" });
   }
   if (proneMod !== 0) {
     contributions.push({

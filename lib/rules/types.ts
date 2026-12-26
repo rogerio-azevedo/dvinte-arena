@@ -282,6 +282,7 @@ export type Condition =
   | "blinded"
   | "dazed"
   | "stunned"
+  | "rebuked"
   | "paralyzed"
   | "petrified"
   | "engulfed"

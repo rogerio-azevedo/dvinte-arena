@@ -421,6 +421,13 @@ const CONDITION_META_PT: Record<
     descPt: "−2 na CA, perde bônus de Destreza na CA e não pode agir.",
     fields: ["CA", "Ações"],
   },
+  rebuked: {
+    namePt: "Repreendido",
+    icon: "✦",
+    polarity: "negative",
+    descPt: "Acovardado: não age nem ameaça, −2 na CA e perde o bônus de Destreza. Não é um efeito mental de medo.",
+    fields: ["CA", "Ações"],
+  },
   paralyzed: {
     namePt: "Paralisado",
     icon: "⛓",
