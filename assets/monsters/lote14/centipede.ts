@@ -1,10 +1,5 @@
-import * as T from "three";
-import { sculpt, joint } from "../forja/sculpt";
-import { optimizeBipedGeometry } from "../lote11/biped";
-
-const SIDES = [-1, 1] as const;
-const { sin, cos, PI } = Math;
-const smooth = (v: number) => T.MathUtils.smoothstep(v, 0, 1);
+import { joint } from "../forja/sculpt";
+import { arthropod, sides } from "../artropodes/rig";
 
 export interface CentipedeConfig {
   id: string;
@@ -16,151 +11,75 @@ export interface CentipedeConfig {
 }
 
 export function buildAndAnimateCentipede(cfg: CentipedeConfig, impactCueMs: number) {
-  const { rock, rod, lit, finish } = sculpt();
-  const sc = cfg.scale;
-  const eyeCol = lit(cfg.eye);
-
-  const root = new T.Group();
-  root.name = "Root";
-
-  const bodyY = 0.24 * sc;
-  const body = joint(root, "Body", [0, bodyY, 0.26 * sc]);
-
-  // Head + venomous mandibles + sweeping antennae
-  const head = joint(body, "Head", [0, 0.2 * sc, 0.24 * sc]);
-  rock(head, cfg.chitin, [0, 0.04 * sc, 0.06 * sc], [0.16 * sc, 0.12 * sc, 0.16 * sc], [0, 0, 0], true);
-  rock(head, cfg.plate, [0, 0.1 * sc, 0.04 * sc], [0.14 * sc, 0.05 * sc, 0.12 * sc], [0, 0, 0], true);
-  for (const s of SIDES) {
-    rock(head, eyeCol, [s * 0.1 * sc, 0.06 * sc, 0.14 * sc], [0.028 * sc, 0.024 * sc, 0.022 * sc], [0, 0, 0], true);
-    rod(head, cfg.legs, [s * 0.07 * sc, -0.02 * sc, 0.15 * sc], [s * 0.03 * sc, -0.08 * sc, 0.34 * sc], 0.028 * sc, 0.006 * sc, 5);
-    rod(head, cfg.plate, [s * 0.06 * sc, 0.08 * sc, 0.14 * sc], [s * 0.22 * sc, 0.22 * sc, 0.36 * sc], 0.016 * sc, 0.005 * sc, 4);
-  }
-
-  // Front raised thorax segment
-  rock(body, cfg.chitin, [0, 0.08 * sc, 0.06 * sc], [0.19 * sc, 0.14 * sc, 0.2 * sc], [-0.35, 0, 0], true);
-  rock(body, cfg.plate, [0, 0.16 * sc, 0.06 * sc], [0.16 * sc, 0.05 * sc, 0.14 * sc], [-0.35, 0, 0], true);
-
-  const segs: T.Group[] = [];
-  const legPairs: { idx: number; side: -1 | 1; hip: T.Group }[] = [];
-
-  let parent = body;
-  for (let i = 0; i < 6; i++) {
-    const seg = joint(parent, `Seg${i}`, i === 0 ? [0, -0.04 * sc, -0.14 * sc] : [0, 0, -0.26 * sc]);
-    const w = (0.19 - i * 0.012) * sc;
-    const h = (0.12 - i * 0.008) * sc;
-    rock(seg, cfg.chitin, [0, 0, -0.1 * sc], [w, h, 0.16 * sc], [0, 0, 0], true);
-    rock(seg, cfg.plate, [0, h * 0.72, -0.1 * sc], [w * 0.92, h * 0.45, 0.11 * sc], [0, 0, 0], true);
-
-    for (const s of SIDES) {
-      const hip = joint(seg, `Leg${i}${s > 0 ? "L" : "R"}`, [s * w * 0.85, -h * 0.2, -0.1 * sc]);
-      rod(hip, cfg.legs, [0, 0, 0], [s * 0.18 * sc, 0.06 * sc, 0], 0.022 * sc, 0.016 * sc, 4);
-      rod(hip, cfg.legs, [s * 0.18 * sc, 0.06 * sc, 0], [s * 0.28 * sc, -0.2 * sc, 0], 0.016 * sc, 0.007 * sc, 4);
-      legPairs.push({ idx: i, side: s, hip });
+  const {frame,rank,bake,rock,rod,lit} = arthropod(cfg.id,cfg.scale);
+  const {chitin,plate,legs,eye} = cfg;
+  const accent = [0xffd488,0xe69444,0xf4cb53,0xe78246,0xffae60,0xf87736,0xdf84f9][rank];
+  const body = joint(frame,"Body");
+  const head = joint(body,"Head");
+  const count = 9+rank;
+  const gap = 1.32/count;
+  const width = .173+.009*rank;
+  rock(head,chitin,[0,.025,.052],[.238,.165,.214],[0,0,0],true);
+  rock(head,plate,[0,.111,.027],[.222,.096,.202],[.21,0,0],true);
+  const jaws=sides.map(s=>{
+    const tag = s>0?"L":"R";
+    rock(head,legs,[s*.106,.046,.209],[.103,.079,.063]);
+    for(let i=0;i<3;i++){
+      rock(head,lit(eye),[s*(.084+i*.044),.06,.267-i*.017],[.038-i*.006,.03-i*.005,.023]);
     }
-    if (i === 5) {
-      for (const s of SIDES) {
-        rod(seg, cfg.plate, [s * 0.05 * sc, 0, -0.24 * sc], [s * 0.16 * sc, 0.04 * sc, -0.44 * sc], 0.022 * sc, 0.006 * sc, 4);
+    rod(head,accent,[s*.033,.09,.238],[s*.195,.144,.103],.014,.032,5);
+    const jaw=joint(head,"Forcipule"+tag,[s*.147,-.045,.143]);
+    rock(jaw,plate,[s*.034,0,.073],[.068,.079,.122]);
+    rod(jaw,legs,[s*.04,0,.105],[s*.016,-.028,.224],.059,.039);
+    rod(jaw,accent,[s*.016,-.028,.224],[-s*.103,.012,.29],.041,.002,6);
+    const feeler=joint(head,"Antenna"+tag,[s*.136,.117,.105]);
+    rod(feeler,legs,[0,0,0],[s*.124,.168,.143],.024,.017,6);
+    rod(feeler,accent,[s*.124,.168,.143],[s*.268,.153,.249],.017,.005,6);
+    rock(feeler,accent,[s*.268,.153,.249],[.019,.021,.021]);
+    return {s,jaw,feeler};
+  });
+  const links=Array.from({length:count},(_,i)=>{
+    const part=joint(body,"Segment"+i);
+    const r=width*(1-.32*(i/count)**3);
+    rock(part,legs,[0,0,0],[r,.122,gap*1.28]);
+    rock(part,i%3===1 ? chitin : plate,[0,.066,0],[r*1.08,.107,gap*1.01],[.26,0,0],true);
+    rock(part,chitin,[0,.139,0],[r*.64,.044,gap*.68]);
+    if(i%2===0)rock(part,accent,[0,.177,.017],[.027,.012,.043]);
+    const feet=sides.map(s=>{
+      const leg=joint(part,"Leg"+i+(s>0?"L":"R"),[s*r*.74,0,0]);
+      rod(leg,plate,[0,0,0],[s*.126,.025,-.024],.049,.034,5);
+      rod(leg,legs,[s*.126,.025,-.024],[s*.197,-.115,-.091],.038,.023,5);
+      rod(leg,accent,[s*.197,-.115,-.091],[s*.243,-.16,-.154],.024,.002,5);
+      if(i===count-1){
+        rod(part,chitin,[s*.07,0,0],[s*.201,.141,-.227],.055,.031,6);
+        rod(part,accent,[s*.201,.141,-.227],[s*.162,.245,-.36],.034,.002,5);
       }
-    }
-    segs.push(seg);
-    parent = seg;
-  }
-
-  finish();
-  optimizeBipedGeometry(root);
-
-  function pose(name: string, t: number) {
-    const idle = name === "Idle";
-    const walk = name === "Walk";
-    const attack = name === "Attack";
-    const hit = name === "Hit";
-    const death = name === "Death";
-
-    const u = idle || walk ? t * 2 * PI : 0;
-    const bell = (a: number, b: number, c: number) =>
-      smooth((t - a) / (b - a)) * smooth((c - t) / (c - b));
-    const load = attack ? bell(0, 0.24, 0.45) : 0;
-    const strike = attack ? bell(0.24, 0.5, 0.84) : 0;
-    const flinch = hit ? bell(0, 0.28, 1.0) : 0;
-    const fall = death ? smooth((t - 0.12) / 0.76) : 0;
-
-    // Rearing front torso in Idle/Attack, flat collapsed in Death!
-    body.position.set(
-      walk ? 0.08 * sin(u) * sc : 0,
-      bodyY + (0.28 * sc * (1 - fall)) + 0.14 * sc * load - 0.06 * sc * strike - 0.06 * sc * flinch,
-      (0.42 * strike - 0.14 * load - 0.12 * flinch) * sc,
-    );
-    body.rotation.set(
-      (-0.62 * (1 - fall)) - 0.26 * load + 0.52 * strike - 0.18 * flinch,
-      walk ? 0.14 * cos(u) : 0,
-      flinch * 0.16 + 0.18 * fall,
-    );
-    body.scale.set(1 + fall * 0.12, 1 - fall * 0.48, 1);
-    head.rotation.set(0.38 * (1 - fall) - 0.16 * load + 0.28 * strike, 0.1 * sin(u) * (1 - fall), 0);
-
-    for (let i = 0; i < segs.length; i++) {
-      const pitchBase = i === 0 ? 0.46 : i === 1 ? 0.18 : 0;
-      const yaw = (walk ? 0.26 : 0.1) * sin(u - i * 0.85) * (1 - fall);
-      segs[i].rotation.set(pitchBase * (1 - fall) + (i === 0 ? -0.3 * strike : 0), yaw, 0);
-    }
-
-    for (const lp of legPairs) {
-      const ph = u * (walk ? 2 : 1) + lp.idx * 0.9 + (lp.side > 0 ? PI : 0);
-      lp.hip.rotation.set(0, (walk ? 0.28 : 0.06) * cos(ph) * (1 - fall), lp.side * ((walk ? 0.2 * sin(ph) : 0.04 * sin(ph)) * (1 - fall) + 0.48 * fall));
-    }
-
-    root.updateMatrixWorld(true);
-    const frameBox = new T.Box3().setFromObject(root, true);
-    if (Number.isFinite(frameBox.min.y)) {
-      const shiftY = -frameBox.min.y;
-      for (const child of root.children) child.position.y += shiftY;
-    }
-  }
-
-  pose("Idle", 0);
-  const lengths: Record<string, number> = {
-    Idle: 2.6,
-    Walk: 1.12,
-    Attack: impactCueMs * 0.002,
-    Hit: 0.52,
-    Death: 1.4,
-  };
-
-  const clips: T.AnimationClip[] = [];
-  for (const [name, duration] of Object.entries(lengths)) {
-    const times: number[] = [];
-    const tracks: T.KeyframeTrack[] = [];
-    const nodes: T.Group[] = [];
-    root.traverse((n) => {
-      if (n instanceof T.Group && n !== root) nodes.push(n);
+      if(i<=rank)rod(part,accent,[s*r*.74,.1,0],[s*r*1.18,.166,-.076],.032,.002,5);
+      return {s,leg};
     });
-    const frames = Math.max(16, Math.ceil(duration * 16));
-    const data = new Map<string, number[]>();
-    for (let i = 0; i <= frames; i++) {
-      times.push((duration * i) / frames);
-      pose(name, i / frames);
-      for (const n of nodes) {
-        for (const k of ["position", "quaternion", "scale"] as const) {
-          const key = `${n.name}.${k}`;
-          if (!data.has(key)) data.set(key, []);
-          data.get(key)!.push(...n[k].toArray());
-        }
+    return {part,feet,i};
+  });
+  return bake(impactCueMs,(u,step,wind,hit,hurt,fall)=>{
+    const lift=.298+.017*rank+.026*Math.sin(u)+.095*wind-.152*hit;
+    const advance=.405*hit-.085*wind-.109*hurt;
+    body.position.z=.118*hit;
+    head.position.set(.026*Math.sin(u),.16+lift*(1-fall),.572+advance);
+    head.rotation.set(.12+hit*.074-hurt*.42,.086*Math.sin(u),fall*.15);
+    for(const {s,jaw,feeler} of jaws) {
+      jaw.rotation.y=s*(.12+.42*wind-.29*hit);
+      feeler.rotation.set(.13*Math.sin(u+s)+.44*fall,s*.19*Math.sin(u),-s*.34*fall);
+    }
+    for(const {i,part,feet} of links){
+      const f=i/(count-1), phase=u-5.5*f, front=(1-f)**3;
+      part.position.set((.08+.073*step)*Math.sin(phase)*Math.sin(f*Math.PI),.16+lift*front*(1-fall),.446-gap*i+advance*front);
+      part.rotation.set(-.44*front*(1-fall),.22*Math.cos(phase),fall*.09*Math.cos(i));
+      part.position.x+=fall*.39*(1-Math.cos(f*2.7));
+      part.position.z+=fall*(gap*i-.49*Math.sin(f*2.7));
+      part.rotation.y-=fall*f*2.7;
+      for(const {s,leg} of feet){
+        const wave=u-i*.78+(s<0?Math.PI:0);
+        leg.rotation.set(0,s*(step*.36*Math.sin(wave)+fall*.84),s*(step*.33*Math.max(0,Math.cos(wave))+.47*fall));
       }
     }
-    pose("Idle", 0);
-    for (const [key, values] of data) {
-      const q = key.endsWith(".quaternion");
-      const width = q ? 4 : 3;
-      if (values.every((x, i) => Math.abs(x - values[i % width]) < 1e-5)) {
-        const [node, prop] = key.split(".");
-        const base = root.getObjectByName(node)![prop as "scale" | "quaternion" | "position"].toArray();
-        if (base.every((v, i) => Math.abs(v - values[i]) < 1e-5)) continue;
-        tracks.push(q ? new T.QuaternionKeyframeTrack(key, [0], values.slice(0, 4)) : new T.VectorKeyframeTrack(key, [0], values.slice(0, 3)));
-      } else {
-        tracks.push(q ? new T.QuaternionKeyframeTrack(key, times, values) : new T.VectorKeyframeTrack(key, times, values));
-      }
-    }
-    clips.push(new T.AnimationClip(name, duration, tracks).optimize());
-  }
-  return { root, clips };
+  });
 }

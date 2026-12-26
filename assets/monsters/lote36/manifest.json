@@ -67,8 +67,8 @@
     "size": "medium",
     "targetHeight": 0.52,
     "url": "/minis/tokens/monsters/monstrous-centipede-medium.glb",
-    "bytes": 169700,
-    "sha256": "1c709b9aa796a1f72954c0465edf31c7605c9ba94dcdf10f7639b69498ca4bc2",
+    "bytes": 431056,
+    "sha256": "26106450bb1e8707f3869aa5289af2064a4fc5aad8aef10788831fc89cac1d7c",
     "clips": [
       {
         "name": "Idle",
@@ -98,8 +98,8 @@
     "size": "small",
     "targetHeight": 0.4,
     "url": "/minis/tokens/monsters/monstrous-centipede-small.glb",
-    "bytes": 143828,
-    "sha256": "3eae0ec7d4c35bd0f86c55f42d4a3d8f490daf5019da996aa23346efaa6e7a8d",
+    "bytes": 396308,
+    "sha256": "fd11b21f9697c6426a26507b2629bc2936d09d59eea9732104bc57e5feccb028",
     "clips": [
       {
         "name": "Idle",
@@ -129,8 +129,8 @@
     "size": "tiny",
     "targetHeight": 0.28,
     "url": "/minis/tokens/monsters/monstrous-centipede-tiny.glb",
-    "bytes": 117912,
-    "sha256": "7825662509417a87651ba952b2c7c3356e7224c7a9958e0750095f49c4bf6b15",
+    "bytes": 363484,
+    "sha256": "6db90959f5ccf3e90e7afc2578ba06d55132c936883f70bc9263159de9351687",
     "clips": [
       {
         "name": "Idle",

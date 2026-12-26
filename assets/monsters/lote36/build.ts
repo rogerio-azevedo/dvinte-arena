@@ -1,3 +1,4 @@
+import { buildAndAnimateCentipede } from "../lote14/centipede";
 import { scorpion } from "../artropodes/scorpion";
 import { anatomy } from "../wildshape/anatomy";
 import { createHash } from "node:crypto";
@@ -181,76 +182,12 @@ function buildFireBeetle(impactCueMs: number) {
 
 // 3, 4, 5. MONSTROUS CENTIPEDES (Medium crimson-amber, Small olive-rust, Tiny obsidian-amber)
 function buildCentipede(variant: "medium" | "small" | "tiny", impactCueMs: number) {
-  const { rock, rod, lit, finish } = sculpt();
-  const segCount = variant === "medium" ? 5 : variant === "small" ? 4 : 3;
-  const shell = variant === "medium" ? 0x8f281c : variant === "small" ? 0x5c6628 : 0x262229;
-  const plate = variant === "medium" ? 0xd9842b : variant === "small" ? 0xa65424 : 0xe39e29;
-  const legCol = variant === "medium" ? 0xe0a838 : variant === "small" ? 0xc99640 : 0xd67c22;
-  const eye = lit(variant === "tiny" ? 0xffee42 : 0xff5a24);
-
-  const root = new T.Group();
-  root.name = "Root";
-  const body = joint(root, "Body", [0, 0.13, 0.16]);
-
-  // Head + whip antennae + curved venomous forcipules
-  const head = joint(body, "Head", [0, 0.04, 0.1]);
-  rock(head, shell, [0, 0, 0.03], [0.11, 0.075, 0.1], [0, 0, 0], true);
-  const fangs: { s: -1 | 1; f: T.Group }[] = [];
-  for (const s of SIDES) {
-    rock(head, eye, [s * 0.068, 0.032, 0.08], [0.02, 0.02, 0.018], [0, 0, 0], true);
-    rod(head, plate, [s * 0.05, 0.04, 0.1], [s * 0.18, 0.14, 0.28], 0.014, 0.004, 4);
-    const f = joint(head, s < 0 ? "FangR" : "FangL", [s * 0.06, -0.02, 0.09]);
-    rod(f, plate, [0, 0, 0], [s * 0.07, -0.02, 0.11], 0.022, 0.014, 5);
-    rod(f, 0x1e1414, [s * 0.07, -0.02, 0.11], [s * 0.01, -0.025, 0.19], 0.014, 0.003, 5);
-    fangs.push({ s, f });
-  }
-
-  // Articulated chain of body segments, each with a pair of skittering legs
-  const segs: { g: T.Group; legs: { s: -1 | 1; l: T.Group }[] }[] = [];
-  let parent: T.Group = body;
-  for (let i = 0; i < segCount; i++) {
-    const g = joint(parent, `Seg${i}`, [0, 0, i === 0 ? 0 : -0.17]);
-    const w = 0.12 - i * 0.008;
-    rock(g, i % 2 === 0 ? shell : plate, [0, 0.02, -0.07], [w, 0.075, 0.105], [0, 0, 0], true);
-    rock(g, plate, [0, 0.075, -0.07], [w * 0.85, 0.028, 0.075], [0, 0, 0], true);
-    const segLegs = SIDES.map((s) => {
-      const l = joint(g, `SLeg${i}_${s < 0 ? "R" : "L"}`, [s * w, -0.01, -0.07]);
-      rod(l, legCol, [0, 0, 0], [s * 0.1, 0.03, 0], 0.018, 0.013, 4);
-      rod(l, shell, [s * 0.1, 0.03, 0], [s * 0.14, -0.11, 0.01], 0.013, 0.006, 4);
-      return { s, l };
-    });
-    segs.push({ g, legs: segLegs });
-    parent = g;
-  }
-
-  finish();
-  optimizeBipedGeometry(root);
-
-  function pose(name: string, t: number) {
-    const idle = name === "Idle";
-    const walk = name === "Walk";
-    const attack = name === "Attack";
-    const hit = name === "Hit";
-    const death = name === "Death";
-    const u = idle || walk ? t * 2 * PI : 0;
-    const load = attack ? bell(t, 0, 0.24, 0.45) : 0;
-    const strike = attack ? bell(t, 0.24, 0.5, 0.85) : 0;
-    const flinch = hit ? bell(t, 0, 0.3, 1) : 0;
-    const fall = death ? smooth(t / 0.85) : 0;
-
-    body.position.set(0, 0.13 * (1 - 0.52 * fall), 0.16 + strike * 0.28 - load * 0.08 - flinch * 0.07);
-    body.rotation.set(-load * 0.36 + strike * 0.2 - flinch * 0.22, 0, fall * 3.05);
-    body.scale.set(1 + 0.1 * fall, 1 - 0.62 * fall, 1 + 0.1 * fall);
-    head.rotation.set(strike * 0.22 - load * 0.2, idle ? sin(u) * 0.16 : 0, 0);
-    for (const fg of fangs) fg.f.rotation.set(0, fg.s * (load * 0.45 - strike * 0.55), 0);
-    segs.forEach((seg, idx) => {
-      const wave = (walk ? 0.34 : idle ? 0.12 : 0) * sin(u - idx * 0.9);
-      seg.g.rotation.set(idx === 0 ? load * 0.22 : 0, wave, 0);
-      for (const sl of seg.legs) sl.l.rotation.set(0, walk ? sin(u * 2 + idx + (sl.s > 0 ? PI : 0)) * 0.45 : 0, 0);
-    });
-    groundRoot(root);
-  }
-  return { root, clips: bakeClips(root, pose, impactCueMs) };
+  const palette = {
+    tiny: {scale:.35,chitin:0x262229,plate:0xe39e29,legs:0x6a3925,eye:0xff6f27},
+    small: {scale:.52,chitin:0x485926,plate:0xb95926,legs:0x362020,eye:0xf1ff67},
+    medium: {scale:.76,chitin:0x8f281c,plate:0xd9842b,legs:0x462226,eye:0xb3fb44},
+  };
+  return buildAndAnimateCentipede({id:"monstrous-centipede-"+variant,...palette[variant]},impactCueMs);
 }
 
 // 6 & 7. MONSTROUS SCORPIONS (Small desert-bronze vs Tiny obsidian-amber)

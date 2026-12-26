@@ -4,8 +4,8 @@
     "size": "gargantuan",
     "targetHeight": 1.72,
     "url": "/minis/tokens/monsters/monstrous-centipede-gargantuan.glb",
-    "bytes": 252180,
-    "sha256": "023d3efbc08adc4e025a72a84c2b0fca1ad34a064470e9ec6db999ef7ed9005b",
+    "bytes": 548224,
+    "sha256": "1a3df5e1798ac492f6a6c53eb439d290d74439294bdea21a03a6edaf6621b3e0",
     "clips": [
       {
         "name": "Idle",
@@ -34,8 +34,8 @@
     "size": "colossal",
     "targetHeight": 2.28,
     "url": "/minis/tokens/monsters/monstrous-centipede-colossal.glb",
-    "bytes": 252020,
-    "sha256": "6153cd837d281d2bbc61024f9c36f0663967d2671f5720e45382baafd6179c58",
+    "bytes": 584220,
+    "sha256": "d396d82fec13a8ba0584c15e1fa87fd1ef258cf3878cb17200964d71906a2bbf",
     "clips": [
       {
         "name": "Idle",
