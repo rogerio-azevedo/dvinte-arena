@@ -85,7 +85,9 @@ export type CampaignEncounterStrategy =
   | "orcs-tower-courtyard"
   | "ogre-tower-boss"
   | "oozes-aqueduct-ochre"
-  | "oozes-aqueduct-cube";
+  | "oozes-aqueduct-cube"
+  | "undead-city-gate"
+  | "undead-city-spectres";
 
 export interface CampaignEncounterSpec {
   id: string;

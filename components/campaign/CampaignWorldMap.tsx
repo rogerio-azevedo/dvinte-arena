@@ -43,6 +43,11 @@ const STORY_DECISION_LABELS: Record<string, string> = {
   "aqueduct-path-marked": "Cap. 9 · Marcou rota seca para evacuados com Tavio",
   "aqueduct-path-unmarked": "Cap. 9 · Seguiu direto ao reservatório",
   "aqueduct-tuning-slot-found": "Cap. 9 · Cubo vencido e encaixe das 12 marcas confirmado",
+  "city-gate-balcony": "Cap. 10 · Segurou a barricada pela passarela dos guardas",
+  "city-gate-street": "Cap. 10 · Defendeu a avenida atrás da barricada",
+  "city-refuge-warned": "Cap. 10 · Avisou os refugiados no pátio com Maíra",
+  "city-tower-prioritized": "Cap. 10 · Avançou direto à Praça do Campanário",
+  "city-bellkeeper-testimony": "Cap. 10 · Espectro vencido e depoimento de Luan obtido",
 };
 
 function defaultCoords(index: number, total: number): { x: number; y: number } {

@@ -117,6 +117,14 @@ const VALDORIA_LABELS: Record<CampaignBattlePreset, { name: string; desc: string
     name: "Reservatório do Cubo Gelatinoso (Aquedutos)",
     desc: "Reservatório amplo 20×14 para criatura Enorme 3×3, com passarela seca norte (1,5 m / 3 m) e vertedouros rasos.",
   },
+  "valdoria-ch10-gate": {
+    name: "Barricada do Bairro Baixo (Valdória Sitiada)",
+    desc: "Rua fechada 18×12 sob crepúsculo com passarela de guardas (1,5 m), guarita (3 m) e barricadas.",
+  },
+  "valdoria-ch10-spectres": {
+    name: "Praça do Campanário (Valdória Sitiada)",
+    desc: "Praça monumental 20×14 com Arcada do Mercado (teto 6 m), Degraus do Campanário (1,5 m) e Plinto Duplo (3 m).",
+  },
 };
 
 export const GM_MAP_PRESET_CATEGORY_LABELS: Record<GmMapPreset["category"], string> = {
@@ -174,7 +182,8 @@ const VALDORIA_PRESETS: GmMapPreset[] = (
     id.startsWith("valdoria-ch06-") ||
     id.startsWith("valdoria-ch07-") ||
     id.startsWith("valdoria-ch08-") ||
-    id.startsWith("valdoria-ch09-");
+    id.startsWith("valdoria-ch09-") ||
+    id.startsWith("valdoria-ch10-");
   return {
     id,
     name: meta.name,

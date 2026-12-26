@@ -11,14 +11,15 @@ import { CHAPTER06_JOURNEY } from "@/lib/campaign/ch06";
 import { CHAPTER07_JOURNEY } from "@/lib/campaign/ch07";
 import { CHAPTER08_JOURNEY } from "@/lib/campaign/ch08";
 import { CHAPTER09_JOURNEY } from "@/lib/campaign/ch09";
+import { CHAPTER10_JOURNEY } from "@/lib/campaign/ch10";
 import { campaignBattlePreset } from "./campaign-battle-presets";
 import { addCampaignGround,CAMPAIGN_GROUND,GROUND_ASSET_ROOT,GROUND_EXTENT,groundUvTransform,type CampaignGroundPreset } from "./campaign-ground";
-const maps=[{preset:"valdoria-caravan" as CampaignGroundPreset,map:getCampaignChapter(FIRST_CHAPTER_ID)!.encounter!.map},...[...CHAPTER02_JOURNEY.stages,...CHAPTER03_JOURNEY.stages,...CHAPTER04_JOURNEY.stages,...CHAPTER05_JOURNEY.stages,...CHAPTER06_JOURNEY.stages,...CHAPTER07_JOURNEY.stages,...CHAPTER08_JOURNEY.stages,...CHAPTER09_JOURNEY.stages].flatMap(s=>s.kind==="encounter"?[{preset:campaignBattlePreset(s.encounter.id)! as CampaignGroundPreset,map:s.encounter.map}]:[])];
-test("all twenty-one boards have an unscaled matching ground-only WebP and shared compact assets",async()=>{
- expect(maps).toHaveLength(21);expect(Object.keys(CAMPAIGN_GROUND)).toHaveLength(21);const files=new Set<string>();
+const maps=[{preset:"valdoria-caravan" as CampaignGroundPreset,map:getCampaignChapter(FIRST_CHAPTER_ID)!.encounter!.map},...[...CHAPTER02_JOURNEY.stages,...CHAPTER03_JOURNEY.stages,...CHAPTER04_JOURNEY.stages,...CHAPTER05_JOURNEY.stages,...CHAPTER06_JOURNEY.stages,...CHAPTER07_JOURNEY.stages,...CHAPTER08_JOURNEY.stages,...CHAPTER09_JOURNEY.stages,...CHAPTER10_JOURNEY.stages].flatMap(s=>s.kind==="encounter"?[{preset:campaignBattlePreset(s.encounter.id)! as CampaignGroundPreset,map:s.encounter.map}]:[])];
+test("all twenty-three boards have an unscaled matching ground-only WebP and shared compact assets",async()=>{
+ expect(maps).toHaveLength(23);expect(Object.keys(CAMPAIGN_GROUND)).toHaveLength(23);const files=new Set<string>();
  for(const {preset,map} of maps){const spec=CAMPAIGN_GROUND[preset];expect(spec.width).toBe(map.width);expect(spec.height).toBe(map.height);
   const file=`public${GROUND_ASSET_ROOT}/${spec.asset}`;files.add(file);const img=await sharp(readFileSync(file)).metadata();expect(img.format).toBe("webp");expect(img.width! * (spec.textureHeight??map.height)).toBe(img.height! * (spec.textureWidth??map.width));expect(img.width!/(spec.textureWidth??map.width)).toBe(64);expect(img.height!/(spec.textureHeight??map.height)).toBe(64);}
- expect(files.size).toBe(11);expect([...files].reduce((n,path)=>n+readFileSync(path).length,0)).toBeLessThan(1500000);
+ expect(files.size).toBe(12);expect([...files].reduce((n,path)=>n+readFileSync(path).length,0)).toBeLessThan(1500000);
 });
 test.each(maps.map(m=>[m.preset,m.map] as const))("%s preserves dimensions, blocker marker positions, fallback and picking",async(preset,map)=>{
  const group=new THREE.Group(),fallback=new THREE.Mesh(new THREE.PlaneGeometry(map.width,map.height));group.add(fallback);const texture=new THREE.Texture();const source=vi.fn(async()=>texture);const walls=[...map.walls];

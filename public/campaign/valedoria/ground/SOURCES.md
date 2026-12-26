@@ -11,3 +11,5 @@ Piso do Desfiladeiro (Cap. 07): `gorge-slate-pass.webp` (1024×704, 16×11 a 64 
 Piso da Torre de Racha-Pedra (Cap. 08): `fortress-cobble-keep.webp` (1024×704, 16×11 a 64 px/unidade, recorte central de alvenaria de `/maps/ruinas.jpg` ajustado em tonalidade quente de fortaleza sob braseiros).
 
 Piso dos Aquedutos Submersos (Cap. 09): `aqueduct-wet-stone.webp` (1024×704, 16×11 a 64 px/unidade, recorte central de `/maps/masmorra.jpg` com tonalidade úmida esverdeada de dutos antigos).
+
+Piso da Cidade Sitiada (Cap. 10): `valdoria-siege-square.webp` (1024×704, 16×11 a 64 px/unidade, recorte central de alvenaria de `/maps/ruinas.jpg` em tonalidade crepuscular azul-ardósia das praças de Valdória).
