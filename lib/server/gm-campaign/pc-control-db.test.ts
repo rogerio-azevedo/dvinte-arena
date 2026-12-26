@@ -12,6 +12,7 @@ import type {
   GmSessionSnapshot,
   PlayerSessionSnapshot,
 } from "@/lib/game/gm-campaign/types";
+import { generateCharacter } from "@/lib/game/generate-character";
 import { currentActor } from "@/lib/rules/combat/engine";
 
 const TEST_DB_URL = process.env.PC_CONTROL_QA_DATABASE_URL?.trim();
@@ -147,6 +148,7 @@ describe.skipIf(!HAS_QA_DB)(
       data.combat.turnIndex = idx;
       delete data.combat.pendingAoo;
       const c = data.combat.combatants.find((x) => x.id === combatantId)!;
+      c.flatFooted = false; // This fixture skips the normal start-of-turn processing.
       c.usedStandard = false;
       c.usedMove = false;
       c.usedFullRound = false;
@@ -259,11 +261,18 @@ describe.skipIf(!HAS_QA_DB)(
         expiresInHours: 24,
         maxUses: 5,
       });
+      // An AoO fixture must wield a melee weapon. Quick generation can randomly
+      // produce a ranged-only fighter, for whom the engine correctly rejects AoO.
+      const { upsertCharacter } = await import("@/lib/server/characters");
+      const kaelBuild = {
+        ...generateCharacter({ classId: "fighter", raceId: "human", level: 8,
+          weaponId: "longsword", seed: 20261224, name: "Kael Sintético" }),
+        id: randomUUID(),
+      };
+      const savedKael = await upsertCharacter(andreUserId, kaelBuild);
+      expect(savedKael.ok).toBe(true);
       const accAndre = await gmStore.acceptGmInvite(andreUserId, "André", inv.token, {
-        alias: "André",
-        quickClassId: "fighter",
-        quickLevel: 8,
-        quickName: "Kael Sintético",
+        alias: "André", characterId: kaelBuild.id,
       });
       kaelHeroId = accAndre.heroId!;
 
@@ -752,6 +761,8 @@ describe.skipIf(!HAS_QA_DB)(
       const enemyC = runWithAoo.combat.combatants.find((c) => c.id === "c-1")!;
       runWithAoo.combat.turnIndex = runWithAoo.combat.initiative.findIndex((i) => i.id === "c-1");
       kaelC.position = { x: 2, y: 2 };
+      expect(kaelC.attacks.some((attack) => attack.kind === "melee")).toBe(true);
+      kaelC.flatFooted = false;
       kaelC.conditions = [];
       kaelC.aooRemaining = 1;
       enemyC.position = { x: 3, y: 2 };
@@ -815,7 +826,7 @@ describe.skipIf(!HAS_QA_DB)(
       // Tentativa obsoleta do GM recebe 409 (sem ação duplicada)
       const gmStaleAoo = await sendCmd(gmCookie, aooLeaseRev, {
         type: "combat_action",
-        action: { type: "aoo", actorId: kaelHeroId },
+        action: { type: "aoo", actorId: kaelHeroId, targetId: "c-1" },
       });
       expect(gmStaleAoo.status).toBe(409);
 
@@ -825,16 +836,16 @@ describe.skipIf(!HAS_QA_DB)(
       expect(andreAooSnap.encounter?.legalActions.some((a) => a.type === "aoo")).toBe(true);
       const andreAooRes = await sendCmd(andreCookie, andreAooSnap.revision, {
         type: "combat_action",
-        action: { type: "aoo", actorId: kaelHeroId },
+        action: { type: "aoo", actorId: kaelHeroId, targetId: "c-1" },
       });
-      expect(andreAooRes.status).toBe(200);
+      expect(andreAooRes.status, await andreAooRes.clone().text()).toBe(200);
 
       // Reenvio de AoO já resolvido é rejeitado (sem AoO duplicado)
       const afterAooSnap = await readPlayerSnap(andreCookie);
       expect(afterAooSnap.encounter?.combat.pendingAoo).toBeUndefined();
       const dupAoo = await sendCmd(andreCookie, afterAooSnap.revision, {
         type: "combat_action",
-        action: { type: "aoo", actorId: kaelHeroId },
+        action: { type: "aoo", actorId: kaelHeroId, targetId: "c-1" },
       });
       expect(dupAoo.status).toBeGreaterThanOrEqual(400);
 
@@ -856,6 +867,8 @@ describe.skipIf(!HAS_QA_DB)(
       const enemyC2 = runWithAoo2.combat.combatants.find((c) => c.id === "c-1")!;
       runWithAoo2.combat.turnIndex = runWithAoo2.combat.initiative.findIndex((i) => i.id === "c-1");
       kaelC2.position = { x: 2, y: 2 };
+      expect(kaelC2.attacks.some((attack) => attack.kind === "melee")).toBe(true);
+      kaelC2.flatFooted = false;
       kaelC2.conditions = [];
       kaelC2.aooRemaining = 1;
       enemyC2.position = { x: 3, y: 2 };

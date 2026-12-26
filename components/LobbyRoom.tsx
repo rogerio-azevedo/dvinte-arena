@@ -693,7 +693,7 @@ export function LobbyRoom({ code }: { code: string }) {
                 {SANDBOX_TRAINING_BADGE}
               </span>
             </div>
-            <ul className="mt-3 grid gap-2 md:grid-cols-2">
+            <ul className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2">
               {campaignHeroes.map((hero) => {
                 const selected = sameHeroRef(youSelectedRef, hero.ref);
                 const classSummary = formatClassSummaryPt({
@@ -702,7 +702,7 @@ export function LobbyRoom({ code }: { code: string }) {
                   classes: hero.classes,
                 });
                 return (
-                  <li key={`${hero.ref.campaignId}:${hero.ref.heroId}`}>
+                  <li key={`${hero.ref.campaignId}:${hero.ref.heroId}`} className="min-w-0">
                     <button
                       type="button"
                       className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2 text-left text-sm ${
