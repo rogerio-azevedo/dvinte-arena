@@ -125,15 +125,15 @@ describe("HeroCard floating panel", () => {
       w?: number;
       h?: number;
     };
-    expect(resized.w).toBe(440);
-    expect(resized.h).toBe(460);
+    expect(resized.w).toBe(520);
+    expect(resized.h).toBe(500);
 
     fireEvent.doubleClick(handle);
     const reset = JSON.parse(window.localStorage.getItem("dvinte:panel:log") ?? "{}") as {
       w?: number;
       h?: number;
     };
-    expect(reset.w).toBe(320);
-    expect(reset.h).toBe(340);
+    expect(reset.w).toBe(400);
+    expect(reset.h).toBe(380);
   });
 });

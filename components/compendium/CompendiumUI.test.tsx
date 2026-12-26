@@ -3,6 +3,8 @@
  */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { HeroCard } from "@/components/arena/HeroCard";
+import { makeCombatant } from "@/lib/rules/combat/factory";
 import { SpellsPanel } from "@/components/sheet/SpellsPanel";
 import { clearCompendiumClientCache } from "@/lib/client/compendium";
 import {
@@ -107,6 +109,27 @@ describe("Compêndio UI — cálculos contextuais, verbete e painel lateral", ()
     expect(screen.getByText("Variante DVinte")).toBeTruthy();
     expect(screen.getAllByText(/contemplative-divine-contact/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/União Mística/i).length).toBeGreaterThan(0);
+  });
+
+  test("Caído abre diretamente no HeroCard da Arena, com descrição, efeitos e fonte", async () => {
+    const condition = resolveCompendiumEntry("condition-prone", "condition");
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
+      entry: condition, related: [], rulesVersion: "3.5-srd-v1", oglNoticePt: OGL_NOTICE_PT,
+    }), { status: 200 }));
+    const actor = makeCombatant({
+      id: "arena-qa", name: "Herói de teste", team: "party", position: { x: 0, y: 0 },
+      abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
+      hp: 20, bab: 1, attacks: [],
+    });
+    render(<CompendiumProvider><HeroCard actor={{ ...actor, conditions: ["prone"] }} /></CompendiumProvider>);
+    fireEvent.click(screen.getByRole("status"));
+    const drawer = await screen.findByRole("dialog", { name: /Painel do Compêndio/i });
+    expect(await screen.findByRole("heading", { name: "Caído" })).toBeTruthy();
+    expect(screen.getByText(/Regra & Descrição/i)).toBeTruthy();
+    expect(screen.getByText(/Efeitos Mecânicos/i)).toBeTruthy();
+    expect(drawer.querySelector("footer")?.textContent).toContain("Fonte:");
+    fireEvent.click(screen.getByRole("button", { name: "Fechar painel do compêndio" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   test("painel lateral abre a partir da ficha de magias com CD calculada, favoritos, links cruzados e fecha com Escape", async () => {
