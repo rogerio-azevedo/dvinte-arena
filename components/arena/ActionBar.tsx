@@ -213,6 +213,8 @@ function SpellPickerSearch({ spells, phone, onClose, children }: {
 }) {
   const [query, setQuery] = useState("");
   const [circle, setCircle] = useState("all");
+  const listRef = useRef<HTMLDivElement>(null);
+  const scrollToStart = () => { if (listRef.current) listRef.current.scrollTop = 0; };
   const terms = normalizeSpellSearch(query).split(/\s+/).filter(Boolean);
   const circles = [...new Set(spells.map((spell) => spell.level))].sort((a, b) => a - b);
   const filtered = spells.filter((spell) => {
@@ -222,9 +224,9 @@ function SpellPickerSearch({ spells, phone, onClose, children }: {
     return (circle === "all" || spell.level === Number(circle)) && terms.every((term) => searchable.includes(term));
   });
   return (
-    <div className="space-y-2">
+    <div className="flex min-h-0 flex-1 flex-col">
       {spells.length > 0 && (
-        <div className="sticky top-0 z-10 space-y-1 rounded-xl bg-[#1a120e] pb-2 pt-0.5">
+        <div className="shrink-0 space-y-1 border-b border-[#d4a054]/15 bg-[#1a120e] pb-3 pt-0.5">
           <div className="flex items-center gap-1.5">
             <input
               type="search"
@@ -232,7 +234,7 @@ function SpellPickerSearch({ spells, phone, onClose, children }: {
               placeholder="Buscar magia…"
               autoFocus={!phone}
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => { setQuery(event.target.value); scrollToStart(); }}
               onKeyDown={(event) => {
                 if (event.key === "Escape") {
                   event.preventDefault();
@@ -240,13 +242,13 @@ function SpellPickerSearch({ spells, phone, onClose, children }: {
                   onClose();
                 }
               }}
-              className={`min-w-0 flex-1 rounded-lg border border-[#d4a054]/30 bg-[#231912] px-2.5 text-[#f3e6d0] placeholder:text-[#b9a48a] focus:border-[#f0c36a] focus:outline-none ${phone ? "min-h-11 text-base" : "h-9 text-sm"}`}
+              className={`min-w-0 flex-1 rounded-lg border border-[#d4a054]/30 bg-[#231912] px-2.5 text-[#f3e6d0] placeholder:text-[#b9a48a] focus:border-[#f0c36a] focus:outline-none ${phone ? "min-h-11 text-base" : "h-10 text-sm"}`}
             />
             <select
               aria-label="Filtrar por círculo"
               value={circle}
-              onChange={(event) => setCircle(event.target.value)}
-              className={`max-w-[7.5rem] shrink-0 rounded-lg border border-[#d4a054]/30 bg-[#231912] px-1.5 text-[#f3e6d0] focus:border-[#f0c36a] focus:outline-none ${phone ? "min-h-11 text-base" : "h-9 text-xs"}`}
+              onChange={(event) => { setCircle(event.target.value); scrollToStart(); }}
+              className={`max-w-[7.5rem] shrink-0 rounded-lg border border-[#d4a054]/30 bg-[#231912] px-1.5 text-[#f3e6d0] focus:border-[#f0c36a] focus:outline-none ${phone ? "min-h-11 text-base" : "h-10 text-sm"}`}
             >
               <option value="all">Todos</option>
               {circles.map((level) => <option key={level} value={level}>{level === 0 ? "Truques" : `Nv ${level}`}</option>)}
@@ -255,7 +257,14 @@ function SpellPickerSearch({ spells, phone, onClose, children }: {
           <p aria-live="polite" className="px-1 text-[11px] text-[#b9a48a]">{filtered.length} de {spells.length} magias</p>
         </div>
       )}
-      {children(filtered)}
+      <div
+        ref={listRef}
+        role="region"
+        aria-label="Lista de magias"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-2 pr-1 [scrollbar-gutter:stable]"
+      >
+        {children(filtered)}
+      </div>
     </div>
   );
 }
@@ -1727,7 +1736,7 @@ export function ActionBar({
       ) : filteredSpells.length === 0 ? (
         <p className="px-2 py-3 text-xs text-[#b9a48a]">Nenhuma magia encontrada. Tente outro nome ou círculo.</p>
       ) : (
-        <div className="space-y-1.5">
+        <div className={phone ? "grid grid-cols-1 gap-2" : "grid grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] gap-2"}>
           {filteredSpells.map((spell) => {
             const selected =
               spellId === spell.id &&
@@ -1769,8 +1778,8 @@ export function ActionBar({
                         ? `${spell.name} — clique no próprio token ou aliado ao alcance`
                         : undefined
                 }
-                className={`flex w-full items-center justify-between gap-3 rounded-xl text-left text-sm transition-colors disabled:opacity-45 ${
-                  phone ? "min-h-12 px-3.5 py-2.5" : "px-3 py-2"
+                className={`flex min-w-0 w-full items-center justify-between gap-3 rounded-xl text-left text-sm transition-colors disabled:opacity-45 ${
+                  phone ? "min-h-12 px-3.5 py-2.5" : "min-h-12 px-3 py-2"
                 } ${
                   selected
                     ? "bg-[#c45c26] text-white"
@@ -1792,7 +1801,7 @@ export function ActionBar({
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <p className="truncate font-medium">{spell.name}</p>
+                    <p className="min-w-0 whitespace-normal break-words font-medium">{spell.name}</p>
                     {anyspell && (
                       <span
                         className={`shrink-0 rounded-full px-1.5 py-0 text-[10px] font-semibold ${
@@ -3039,7 +3048,7 @@ export function ActionBar({
         </div>
 
         {activeDrawer === "spells" && hasMagic && (
-          <BottomSheet title="Magias" onClose={() => setDrawer(null)}>
+          <BottomSheet title="Magias" variant="spell-picker" onClose={() => setDrawer(null)}>
             {spellList}
           </BottomSheet>
         )}
@@ -3135,7 +3144,7 @@ export function ActionBar({
   return (
     <div
       ref={containerRef}
-      className="pointer-events-none absolute inset-x-0 bottom-4 z-40 flex flex-col items-center gap-2 px-4 md:pl-[276px] 2xl:pl-4"
+      className={`pointer-events-none absolute inset-x-0 bottom-4 z-40 flex flex-col items-center gap-2 px-4 md:pl-[276px] 2xl:pl-4 ${activeDrawer === "spells" ? "max-h-[calc(100%-1.5rem)]" : ""}`}
     >
       {(movePreview || flightPreview) && !disabled && !desktopPopoverBody && (
         <MovePreviewHud preview={movePreview} flightPreview={flightPreview} />
@@ -3147,29 +3156,31 @@ export function ActionBar({
         <section
           role="dialog"
           aria-label={desktopPopoverTitle}
-          className="panel-fade pointer-events-auto flex max-h-[min(48vh,384px)] w-80 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-[#d4a054]/30 bg-[#1a120e]/95 shadow-2xl backdrop-blur-md"
+          className={`panel-fade pointer-events-auto flex min-h-0 flex-col overflow-hidden rounded-2xl border border-[#d4a054]/30 bg-[#1a120e]/95 shadow-2xl backdrop-blur-md ${activeDrawer === "spells"
+            ? "max-h-[min(70dvh,720px)] w-[48rem] max-w-full"
+            : "max-h-[min(48vh,384px)] w-80 max-w-[calc(100vw-2rem)]"}`}
         >
-          <div className="flex shrink-0 items-center justify-between border-b border-[#d4a054]/15 px-3.5 py-2">
-            <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-[#d4a054]">
+          <div className={`flex shrink-0 items-center justify-between border-b border-[#d4a054]/15 ${activeDrawer === "spells" ? "px-4 py-2" : "px-3.5 py-2"}`}>
+            <h2 className={`font-semibold uppercase tracking-[0.14em] text-[#d4a054] ${activeDrawer === "spells" ? "text-sm" : "text-xs"}`}>
               {desktopPopoverTitle}
             </h2>
             <button
               type="button"
               aria-label={`Fechar ${desktopPopoverTitle}`}
-              className="rounded-lg px-2 py-0.5 text-xs text-[#b9a48a] hover:bg-white/10 hover:text-[#f3e6d0]"
+              className={`rounded-lg text-[#b9a48a] hover:bg-white/10 hover:text-[#f3e6d0] ${activeDrawer === "spells" ? "min-h-8 px-3 py-1 text-sm" : "px-2 py-0.5 text-xs"}`}
               onClick={() => setDrawer(null)}
             >
               Fechar
             </button>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2.5">
+          <div className={`min-h-0 flex-1 ${activeDrawer === "spells" ? "flex flex-col overflow-hidden p-3" : "overflow-y-auto overscroll-contain p-2.5"}`}>
             {desktopPopoverBody}
           </div>
         </section>
       )}
 
       {hasDesktopContextStrip && (
-        <div className="pointer-events-auto flex max-w-4xl flex-wrap items-center justify-center gap-2">
+        <div className={`pointer-events-auto flex max-w-4xl flex-wrap items-center justify-center gap-2 ${activeDrawer === "spells" ? "shrink-0" : ""}`}>
           {urgentItems}
           {attackSequenceBanner}
           {fullAttackBlockedChip}
@@ -3217,7 +3228,7 @@ export function ActionBar({
       <div
         className={`pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-[#d4a054]/20 bg-[#1a120e]/85 px-3 py-2 shadow-2xl backdrop-blur-md ${
           disabled ? "opacity-55" : ""
-        }`}
+        } ${activeDrawer === "spells" ? "shrink-0" : ""}`}
       >
         {modeButtons[0]}
         {flyModeButton}
@@ -3254,7 +3265,7 @@ export function ActionBar({
         {budget}
       </div>
 
-      <p className="rounded-full bg-[#1a120e]/75 px-3 py-1 text-xs text-[#b9a48a]">{hint}</p>
+      <p className={`rounded-full bg-[#1a120e]/75 px-3 py-1 text-xs text-[#b9a48a] ${activeDrawer === "spells" ? "shrink-0" : ""}`}>{hint}</p>
     </div>
   );
 }

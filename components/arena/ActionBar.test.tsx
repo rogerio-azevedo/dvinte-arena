@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { getLegalActions, startCombat } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
+import { SPELLS } from "@/lib/rules/spells/catalog";
 import type { ArenaMap, AttackProfile, CombatAction, Combatant } from "@/lib/rules/types";
 import { ActionBar, actorHasMagic, readySpells } from "./ActionBar";
 
@@ -903,4 +904,40 @@ test("Metamagia Divina oferece gasto explícito e envia preparo exato", () => {
   expect(screen.getByText(/Persistir \(24h\) · 7 expulsões/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button",{name:"Clérigo DMM"}));
   expect(onAction).toHaveBeenCalledWith({...legal[0],preparedEntryId:"prep-cleric-bless",metamagic:{featId:"persistent-spell",paidWithDmm:true}});
+});
+
+
+test.each([false, true])("seletor amplo de 33 magias mantém busca/filtro e fechamento fora da área rolável (phone=%s)", (phone) => {
+  const onSpell = vi.fn(), onAction = vi.fn();
+  const spellIds = [...new Set(["bulls-strength", "cure-moderate-wounds", "resistance", ...SPELLS.map(s => s.id)])].slice(0, 33);
+  const actor = makeCombatant({
+    id: "many-spells", name: "Conjurador de treino", team: "party", position: { x: 5, y: 5 },
+    abilities: { str: 12, dex: 10, con: 14, int: 10, wis: 18, cha: 12 }, hp: 40, bab: 3,
+    spellcasting: "prepared", spellAbility: "wis", casterLevel: 13,
+    spells: spellIds.map(id => ({ id, remaining: 1 })), attacks: [mace],
+  });
+  render(<ActionBar actor={actor} mode="cast" spellId={null} legal={[]} hint="Escolha" disabled={false} phone={phone}
+    onMode={() => {}} onSpell={onSpell} onAction={onAction} />);
+  fireEvent.click(screen.getByRole("button", { name: /Magia/i }));
+  const dialog = screen.getByRole("dialog", { name: "Magias" });
+  const list = within(dialog).getByRole("region", { name: "Lista de magias" });
+  const search = within(dialog).getByRole("searchbox", { name: "Buscar magia" });
+  const close = within(dialog).getByRole("button", { name: /Fechar/i });
+  expect(list.contains(search)).toBe(false);
+  expect(list.contains(close)).toBe(false);
+  expect(list.contains(within(dialog).getByRole("combobox", { name: "Filtrar por círculo" }))).toBe(false);
+  expect(within(list).getAllByRole("button")).toHaveLength(33);
+  expect(within(dialog).getByText("33 de 33 magias")).toBeTruthy();
+  list.scrollTop = 180;
+  fireEvent.change(search, { target: { value: "FORCA DO TOURO" } });
+  expect(list.scrollTop).toBe(0);
+  expect(within(list).getByRole("button", { name: /Força do Touro/i })).toBeTruthy();
+  expect(onAction).not.toHaveBeenCalled();
+  fireEvent.keyDown(search, { key: "Escape" });
+  expect(screen.queryByRole("dialog", { name: "Magias" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Magia/i }));
+  expect(screen.getByText("33 de 33 magias")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Força do Touro/i }));
+  expect(onSpell).toHaveBeenCalledExactlyOnceWith("bulls-strength");
+  expect(onAction).not.toHaveBeenCalled();
 });
