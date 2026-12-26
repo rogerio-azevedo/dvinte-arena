@@ -4,6 +4,7 @@ import {
   sizeDifference,
   sizeRank,
 } from "../character";
+import { effectiveAbilityScoreFast } from "../ability-breakdown";
 import { hasCondition, isOutOfFight } from "../conditions";
 import { rollD20, type Rng } from "../dice";
 import { distanceFeet, hasLineOfSight, inBounds, keyOf, neighbors } from "../grid";
@@ -54,27 +55,7 @@ export function isChecksV3(state: Pick<CombatState, "rulesVersion">): boolean {
 }
 
 export function effectiveAbilityScore(combatant: Combatant, ability: Ability): number {
-  let score = combatant.abilities[ability] + (combatant.abilityBonus?.[ability] ?? 0);
-  let effectEnhancement = 0;
-  for (const eff of combatant.activeEffects ?? []) {
-    const val = eff.abilityBonus?.[ability] ?? 0;
-    if (val > 0) effectEnhancement = Math.max(effectEnhancement, val);
-    else if (val < 0) score += val;
-  }
-  score += effectEnhancement;
-  if (combatant.abilityDamage?.[ability]) {
-    score -= combatant.abilityDamage[ability]!;
-  }
-  if (combatant.abilityDrain?.[ability]) {
-    score -= combatant.abilityDrain[ability]!;
-  }
-  if (hasCondition(combatant, "fatigued") && (ability === "str" || ability === "dex")) {
-    score -= 2;
-  }
-  if (hasCondition(combatant, "raging") && (ability === "str" || ability === "con")) {
-    score += 4;
-  }
-  return Math.max(0, score);
+  return effectiveAbilityScoreFast(combatant, ability) ?? 0;
 }
 
 /**

@@ -1,4 +1,5 @@
 import { abilityModifier } from "./character";
+import { effectiveAbilityBreakdown, effectiveAbilityScoreFast, hasNoConScore } from "./ability-breakdown";
 import { addCondition, hasCondition, removeCondition, syncVitalConditions } from "./conditions";
 import type { Ability, AbilityScores, Combatant, DamageReductionEntry, DamageType, WeaponMaterial } from "./types";
 
@@ -7,14 +8,12 @@ const ALL_ABILITIES: readonly Ability[] = ["str", "dex", "con", "int", "wis", "c
 export function combatantHasNoConScore(
   c: Pick<Combatant, "hasNoConScore" | "construct" | "undead" | "creatureType">,
 ): boolean {
-  if (c.hasNoConScore || c.construct || c.undead) return true;
-  const t = (c.creatureType ?? "").toLowerCase();
-  return t.includes("construct") || t.includes("undead");
+  return hasNoConScore(c);
 }
 
 /**
- * Calcula o valor efetivo de um atributo considerando base, bônus temporários,
- * dano de atributo (`abilityDamage`) e dreno permanente (`abilityDrain`).
+ * Calcula o valor efetivo de um atributo considerando base, equipamento/melhoria sem acúmulo,
+ * bônus/penalidades ativos, condições, dano de atributo (`abilityDamage`) e dreno permanente (`abilityDrain`).
  * Retorna `null` para Constituição em criaturas sem CON (constructos/mortos-vivos).
  */
 export function effectiveAbilityScoreDetailed(
@@ -28,16 +27,22 @@ export function effectiveAbilityScoreDetailed(
     | "construct"
     | "undead"
     | "creatureType"
-  >,
+  > &
+    Partial<
+      Pick<
+        Combatant,
+        | "equipmentAbilityBonuses"
+        | "meldedEquipment"
+        | "activeTransformation"
+        | "warshaperLevel"
+        | "freedomOfMovement"
+        | "conditions"
+        | "activeEffects"
+      >
+    >,
   ability: Ability,
 ): number | null {
-  if (ability === "con" && combatantHasNoConScore(c)) {
-    return null;
-  }
-  const base = c.abilities[ability] + (c.abilityBonus?.[ability] ?? 0);
-  const dmg = Math.max(0, c.abilityDamage?.[ability] ?? 0);
-  const drain = Math.max(0, c.abilityDrain?.[ability] ?? 0);
-  return Math.max(0, base - dmg - drain);
+  return effectiveAbilityScoreFast(c, ability);
 }
 
 /** Modificador efetivo do atributo (0 quando a criatura não possui CON). */
@@ -65,11 +70,24 @@ export function conDamageDrainModDelta(
     | "construct"
     | "undead"
     | "creatureType"
-  >,
+  > &
+    Partial<
+      Pick<
+        Combatant,
+        | "equipmentAbilityBonuses"
+        | "meldedEquipment"
+        | "activeTransformation"
+        | "warshaperLevel"
+        | "freedomOfMovement"
+        | "conditions"
+        | "activeEffects"
+      >
+    >,
 ): number {
   if (combatantHasNoConScore(c)) return 0;
-  const fullCon = c.abilities.con + (c.abilityBonus?.con ?? 0);
-  const effCon = effectiveAbilityScoreDetailed(c, "con") ?? fullCon;
+  const fullCon = effectiveAbilityBreakdown(c, "con", { ignoreAbilityLoss: true }).score;
+  const effCon = effectiveAbilityBreakdown(c, "con").score;
+  if (fullCon === null || effCon === null) return 0;
   return abilityModifier(effCon) - abilityModifier(fullCon);
 }
 

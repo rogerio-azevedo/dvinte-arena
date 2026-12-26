@@ -1400,6 +1400,8 @@ export function combatantFromBuild(
   combatant.saves = { ...summary.saves };
   combatant.dodge = summary.dodge;
   combatant.deflection = summary.deflection;
+  combatant.wornArmorBonus = summary.armorBonus;
+  combatant.wornDeflection = summary.deflection;
   combatant.weaponItemId = build.weaponId;
   combatant.weaponTwoHanded = weapon.twoHanded;
   combatant.shieldItemId = build.shieldId;

@@ -813,8 +813,10 @@ function captureBaseSnapshot(actor: Combatant): TransformationBaseSnapshot {
       ? { equipmentAbilityBonuses: { ...actor.equipmentAbilityBonuses } }
       : {}),
     armorBonus: actor.armorBonus,
+    wornArmorBonus: actor.wornArmorBonus ?? actor.armorBonus,
     shieldBonus: actor.shieldBonus,
     wornShieldBonus: actor.wornShieldBonus,
+    wornDeflection: actor.wornDeflection ?? actor.deflection,
     naturalArmor: actor.naturalArmor,
     naturalArmorEnhancement: actor.naturalArmorEnhancement ?? 0,
     maxDex: actor.maxDex,
@@ -925,6 +927,7 @@ function applyActiveFormDerivedStats(
   actor.meldedEquipment = opts.equipmentMelds;
   if (opts.equipmentMelds) {
     actor.armorBonus = 0;
+    actor.wornArmorBonus = 0;
     actor.wornShieldBonus = 0;
     actor.shieldBonus = actor.spellShieldBonus ?? 0;
     actor.maxDex = null;
@@ -936,6 +939,7 @@ function applyActiveFormDerivedStats(
   } else {
     // Equipamento não mesclado (ex.: forma Gigante compatível): AN base da forma + melhoria do amuleto preservada
     actor.armorBonus = baseSnapshot.armorBonus;
+    actor.wornArmorBonus = baseSnapshot.wornArmorBonus ?? baseSnapshot.armorBonus;
     actor.wornShieldBonus = baseSnapshot.wornShieldBonus ?? baseSnapshot.shieldBonus;
     actor.shieldBonus = Math.max(actor.wornShieldBonus, actor.spellShieldBonus ?? 0);
     actor.maxDex = baseSnapshot.maxDex;
@@ -1137,8 +1141,12 @@ export function revertTransformationOnCombatant(
   actor.creatureType = snap.creatureType;
   actor.abilities = { ...snap.abilities };
   actor.armorBonus = snap.armorBonus;
+  actor.wornArmorBonus = snap.wornArmorBonus ?? snap.armorBonus;
   actor.wornShieldBonus = snap.wornShieldBonus ?? snap.shieldBonus;
   actor.shieldBonus = Math.max(actor.wornShieldBonus, actor.spellShieldBonus ?? 0);
+  if (snap.wornDeflection !== undefined) {
+    actor.wornDeflection = snap.wornDeflection;
+  }
   actor.naturalArmor = snap.naturalArmor;
   actor.naturalArmorEnhancement = snap.naturalArmorEnhancement ?? 0;
   actor.maxDex = snap.maxDex;

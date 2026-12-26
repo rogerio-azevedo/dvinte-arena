@@ -212,6 +212,7 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     effectId: "spell:resistance",
     label: "Resistência",
     fixedRounds: 10,
+    bonusType: "resistance",
     saveBonus: 1,
     legacyFeat: "resistance",
   },
@@ -220,6 +221,7 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     effectId: "spell:shield-of-faith",
     label: "Escudo da Fé",
     roundsPerCl: 10,
+    bonusType: "deflection",
     deflectionBase: 2,
     deflectionStep: { every: 6, maxBonus: 5 },
   },
@@ -228,6 +230,7 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     effectId: "spell:bulls-strength",
     label: "Força do Touro",
     roundsPerCl: 10,
+    bonusType: "enhancement",
     abilityBonus: { str: 4 },
   },
   "ray-of-frost": {
@@ -443,6 +446,7 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     effectId: "spell:barkskin",
     label: "Pele de Árvore",
     roundsPerCl: 100,
+    bonusType: "enhancement",
     naturalArmorBase: 2,
     naturalArmorStep: { startCl: 3, every: 3, maxBonus: 5 },
   },
@@ -451,6 +455,7 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     effectId: "spell:cats-grace",
     label: "Agilidade do Gato",
     roundsPerCl: 10,
+    bonusType: "enhancement",
     abilityBonus: { dex: 4 },
   },
   "bears-endurance": {
@@ -458,6 +463,7 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     effectId: "spell:bears-endurance",
     label: "Vigor do Urso",
     roundsPerCl: 10,
+    bonusType: "enhancement",
     abilityBonus: { con: 4 },
   },
   "foxs-cunning": {
@@ -465,6 +471,7 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     effectId: "spell:foxs-cunning",
     label: "Astúcia da Raposa",
     roundsPerCl: 10,
+    bonusType: "enhancement",
     abilityBonus: { int: 4 },
   },
   "owls-wisdom": {
@@ -472,6 +479,7 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     effectId: "spell:owls-wisdom",
     label: "Sabedoria da Coruja",
     roundsPerCl: 10,
+    bonusType: "enhancement",
     abilityBonus: { wis: 4 },
   },
   "eagles-splendor": {
@@ -479,6 +487,7 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     effectId: "spell:eagles-splendor",
     label: "Esplendor da Águia",
     roundsPerCl: 10,
+    bonusType: "enhancement",
     abilityBonus: { cha: 4 },
   },
   haste: {
@@ -741,4 +750,26 @@ export function getSpellEffect(spellId: string): SpellEffectFamily | undefined {
 
 export function isEngineExecutableSpell(spellId: string): boolean {
   return Object.prototype.hasOwnProperty.call(SPELL_EFFECTS, spellId);
+}
+
+/**
+ * Determina a unidade canônica de duração de um buff de magia (6s = 1 rodada SRD 3.5):
+ * - 600 rodadas/NC → horas (`1 hora/nível`)
+ * - 10 ou 100 rodadas/NC ou 10 rodadas fixas (1 min) → minutos
+ * - 1 rodada/NC ou base+1/NC → rodadas
+ */
+export function inferBuffDurationKind(
+  effect: Extract<SpellEffectFamily, { kind: "buff" }>,
+): "rounds" | "minutes" | "hours" {
+  if (effect.roundsPerCl !== undefined) {
+    if (effect.roundsPerCl >= 600) return "hours";
+    if (effect.roundsPerCl >= 10) return "minutes";
+    return "rounds";
+  }
+  if (effect.fixedRounds !== undefined) {
+    if (effect.fixedRounds >= 600) return "hours";
+    if (effect.fixedRounds >= 10) return "minutes";
+    return "rounds";
+  }
+  return "rounds";
 }

@@ -3,6 +3,7 @@ import { summarizeBuild } from "@/lib/game/build-character";
 import type { DiceCustomization } from "@/lib/dice3d/styles";
 import { currentActor, getLegalActions } from "@/lib/rules/combat/engine";
 import { isOutOfFight } from "@/lib/rules/conditions";
+import { sanitizeActiveEffectsForViewer } from "@/lib/rules/effective-sheet";
 import { distanceFeet } from "@/lib/rules/grid";
 import type {
   CharacterBuild,
@@ -118,6 +119,7 @@ function redactEnemyCombatant(
         spells: [],
         spellSlots: [],
         saveParts: undefined,
+        activeEffects: [],
       },
       vitality,
     };
@@ -216,6 +218,11 @@ export function projectCombatForPlayer(
     if (c.team === "party") {
       const cloned = structuredClone(c);
       const isViewerHero = viewerHeroSet ? viewerHeroSet.has(c.id) : true;
+      cloned.activeEffects = sanitizeActiveEffectsForViewer(cloned.activeEffects, {
+        viewerRole: "player",
+        isOwner: isViewerHero,
+        hiddenActorIds: hiddenUnitIds,
+      });
       if (!isViewerHero) {
         // Nunca expõe artefatos/poderes/preparações de outros jogadores no estado de combate
         delete cloned.artifactPowers;
@@ -1100,9 +1107,18 @@ export function projectSessionSnapshot(input: {
     .filter((lease) => lease.status === "active" && lease.expiresAtMs > input.nowMs)
     .map(toPublicPcLeaseView);
 
-  // Redação estrita de preferências: jogadores nunca veem preferências privadas de outros jogadores.
+  // Redação estrita de preferências e efeitos ocultos: jogadores nunca veem preferências privadas nem efeitos gm-only.
+  const hiddenUnitIdsForVitals = new Set((input.run?.hiddenUnits ?? []).map((u) => u.unitId));
   const projectedMembers = input.members.map((m) => {
     const includePref = effectiveRole === "gm" || m.userId === input.viewerUserId;
+    const clonedVitals = structuredClone(m.vitals);
+    if (clonedVitals && effectiveRole !== "gm") {
+      clonedVitals.activeEffects = sanitizeActiveEffectsForViewer(clonedVitals.activeEffects, {
+        viewerRole: "player",
+        isOwner: m.userId === input.viewerUserId,
+        hiddenActorIds: hiddenUnitIdsForVitals,
+      });
+    }
     return {
       userId: m.userId,
       role: m.role,
@@ -1110,7 +1126,7 @@ export function projectSessionSnapshot(input: {
       heroId: m.heroId,
       heroName: m.heroName,
       heroLevel: m.heroLevel,
-      vitals: structuredClone(m.vitals),
+      vitals: clonedVitals,
       online: m.online,
       ...(m.presenceState ? { presenceState: m.presenceState } : {}),
       ...(m.diceStyle !== undefined ? { diceStyle: m.diceStyle } : {}),

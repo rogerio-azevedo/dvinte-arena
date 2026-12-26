@@ -3,7 +3,6 @@ import {
 } from "../ability-damage";
 import {
   abilityModifier,
-  armorClass,
   iterativePenalties,
   SIZE_ATTACK_MOD,
 } from "../character";
@@ -115,7 +114,8 @@ import {
 } from "./flight-runtime";
 import { getSpell } from "../spells/catalog";
 import { resolveCombatConsumableFromLegacyId } from "../spells/consumables";
-import { getSpellEffect } from "../spells/effects";
+import { getSpellEffect, inferBuffDurationKind } from "../spells/effects";
+import { combatantAcFast, syncLegacyCombatantBuffFields } from "../stat-breakdowns";
 import {
   spellInfoFromEngineCatalog,
   validateSpellSubstitution,
@@ -149,7 +149,6 @@ import {
   selectMorphicWeaponOnCombatant,
 } from "../warshaper";
 import {
-  activeEffectAcDelta,
   activeEffectAttackBonus,
   activeEffectCritRange,
   activeEffectFastHealing,
@@ -413,81 +412,7 @@ function combatantAc(
   cover: number,
   opts: { movementAoo?: boolean; state?: CombatState; attackRange?: "melee" | "ranged" } = {},
 ): number {
-  const dexMod = abilityModifier(abilityScore(target, "dex"));
-  const denyDex = isTargetDeniedDex(target, attacker, opts.state, kind);
-  const effDelta = activeEffectAcDelta(target);
-  const mobility = opts.movementAoo && hasFeat(target, "mobility") ? 4 : 0;
-  const dodge =
-    target.dodge +
-    effDelta.dodgeBonus +
-    expertiseValue(target) +
-    mobility +
-    (hasCondition(target, "total-defense") ? 4 : 0);
-  const chargingPenalty = hasCondition(target, "charging") ? -2 : 0;
-  const ragePenalty = hasCondition(target, "raging") ? -2 : 0;
-  const pinnedPenalty = hasCondition(target, "pinned") ? -4 : 0;
-  const stunnedPenalty = hasCondition(target, "stunned") ? -2 : 0;
-  const proneMod = hasCondition(target, "prone")
-    ? opts.attackRange === "ranged"
-      ? 4
-      : -4
-    : 0;
-  const circleDeflection = magicCircleEvilBonus(opts.state, target, attacker);
-  const effDeflection = Math.max(target.deflection, effDelta.deflectionBonus, circleDeflection);
-  const effLuck = effDelta.luckBonus;
-  const effDex = denyDex ? Math.min(0, dexMod) : Math.min(dexMod, target.maxDex ?? dexMod);
-  const effDodge = denyDex ? 0 : dodge;
-  const effCover = cover >= 99 ? 0 : cover;
-  if (kind === "touch") {
-    return (
-      10 +
-      effDex +
-      SIZE_ATTACK_MOD[target.size] +
-      effDeflection +
-      effLuck +
-      effDodge +
-      chargingPenalty +
-      proneMod +
-      pinnedPenalty +
-      stunnedPenalty +
-      ragePenalty +
-      effDelta.penalty +
-      effCover
-    );
-  }
-  const enhancedWornArmor =
-    target.armorBonus +
-    Math.max(0, effDelta.armorEnhancementBonus - (target.wornArmorEnhancement ?? 0));
-  const wornShield = target.weaponTwoHanded ? 0 : (target.wornShieldBonus ?? 0);
-  const enhancedWornShield =
-    wornShield > 0
-      ? wornShield +
-        Math.max(0, effDelta.shieldEnhancementBonus - (target.wornShieldEnhancement ?? 0))
-      : 0;
-  const baseNaturalArmor = Math.max(target.naturalArmor, effDelta.naturalArmorBaseOverride);
-  const effNaturalArmor =
-    baseNaturalArmor + Math.max(target.naturalArmorEnhancement ?? 0, effDelta.naturalArmorEnhancement);
-  const ac = armorClass({
-    dexMod: denyDex ? Math.min(0, dexMod) : dexMod,
-    size: target.size,
-    armorBonus: Math.max(enhancedWornArmor, effDelta.armorBonus),
-    shieldBonus: Math.max(target.shieldBonus, enhancedWornShield),
-    naturalArmor: effNaturalArmor,
-    deflection: effDeflection,
-    dodge: effDodge,
-    maxDex: denyDex ? 0 : target.maxDex,
-  });
-  return (
-    ac +
-    effLuck +
-    chargingPenalty +
-    proneMod +
-    pinnedPenalty +
-    stunnedPenalty +
-    ragePenalty +
-    effDelta.penalty +
-    effCover
-  );
+  return combatantAcFast(target, attacker, kind, cover, opts);
 }
 
 function normalizeFacing(value: number): number {
@@ -926,6 +851,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
         }
         if (!canAct(actor)) {
           const expired = tickActiveEffects(actor);
+          if (expired.length > 0) syncLegacyCombatantBuffFields(actor);
           resolveEndOfEffectSacrifices(state, actor, expired, rng);
           stepTurnIndex(state);
           guard += 1;
@@ -1252,6 +1178,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
               message: `${actor.name} encerra ${e.label ?? e.effectSpecId} via Mente Escorregadia.`,
             });
           }
+          syncLegacyCombatantBuffFields(actor);
           syncVitalConditions(actor);
         }
       }
@@ -1302,6 +1229,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
     }
     if (hasCondition(actor, "paralyzed")) {
       const expired = tickActiveEffects(actor);
+      if (expired.length > 0) syncLegacyCombatantBuffFields(actor);
       log(state, {
         type: "condition",
         actorId: actor.id,
@@ -1337,6 +1265,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
     }
     if (hasCondition(actor, "stunned")) {
       const expired = tickActiveEffects(actor);
+      if (expired.length > 0) syncLegacyCombatantBuffFields(actor);
       if (!expired.some((eff) => eff.conditions.includes("stunned")) && !(actor.activeEffects ?? []).some((eff) => eff.conditions.includes("stunned"))) {
         removeCondition(actor, "stunned");
       }
@@ -1355,6 +1284,9 @@ function skipInactive(state: CombatState, rng: Rng): void {
       continue;
     }
     const expiredEffects = tickActiveEffects(actor);
+    if (expiredEffects.length > 0) {
+      syncLegacyCombatantBuffFields(actor);
+    }
     for (const eff of expiredEffects) {
       log(state, {
         type: "condition-end",
@@ -4663,6 +4595,11 @@ function resolveSpellEffect(
       appliedRound: state.round,
       durationRounds,
       remainingRounds: durationRounds,
+      durationKind: spell.id === "darkvision" ? "hours" : "minutes",
+      sourceLabel: "Magia",
+      casterLevel: cl,
+      dispellable: true,
+      school: spell.school,
       conditions: [],
       label: labels[spell.id],
     });
@@ -4834,6 +4771,8 @@ function resolveSpellEffect(
         appliedRound: state.round,
         durationRounds,
         remainingRounds: durationRounds,
+        durationKind: inferBuffDurationKind(effect),
+        sourceLabel: "Magia",
         conditions: [],
         label: `${effect.label} (${slotLabel} +${vestmentBonus})`,
         casterLevel: cl,
@@ -4911,8 +4850,13 @@ function resolveSpellEffect(
       ? Math.min(effect.meleeDamagePerCl.maxBonus, cl)
       : effect.meleeDamageBonus;
 
+    const buffDurationKind = inferBuffDurationKind(effect);
+
     for (const target of recipients) {
       if (effect.armorBonus && spell.id === "mage-armor") {
+        if (target.wornArmorBonus === undefined) {
+          target.wornArmorBonus = target.armorBonus;
+        }
         target.armorBonus = Math.max(target.armorBonus, effect.armorBonus);
       }
       if (effect.shieldBonus) {
@@ -4920,6 +4864,9 @@ function resolveSpellEffect(
         refreshShield(target);
       }
       if (deflectionBonus) {
+        if (target.wornDeflection === undefined) {
+          target.wornDeflection = target.deflection;
+        }
         target.deflection = Math.max(target.deflection, deflectionBonus);
       }
       if (effect.abilityBonus && spell.id === "bulls-strength") {
@@ -4928,11 +4875,8 @@ function resolveSpellEffect(
       if (effect.legacyFeat === "blessed") {
         if (!target.feats.includes("blessed")) target.feats.push("blessed");
       }
-      if (effect.legacyFeat === "resistance" && !target.feats.includes("resistance")) {
-        target.feats.push("resistance");
-        target.saves.fort += 1;
-        target.saves.ref += 1;
-        target.saves.will += 1;
+      if (effect.legacyFeat === "resistance") {
+        if (!target.feats.includes("resistance")) target.feats.push("resistance");
       }
       if (effect.tempHpDice) {
         const rolled = rollDice(rng, effect.tempHpDice);
@@ -4967,6 +4911,8 @@ function resolveSpellEffect(
         appliedRound: state.round,
         durationRounds,
         remainingRounds: durationRounds,
+        durationKind: buffDurationKind,
+        sourceLabel: "Magia",
         conditions: [],
         label: sameDeity ? `${effect.label} (mesma divindade)` : effect.label,
         casterLevel: cl,
@@ -4984,7 +4930,8 @@ function resolveSpellEffect(
           ? { naturalArmorBonus, naturalArmorBonusType: "enhancement" as const }
           : {}),
         ...(effect.armorBonus ? { armorBonus: effect.armorBonus } : {}),
-        ...(effSaveBonus && effect.legacyFeat !== "resistance" ? { saveBonus: effSaveBonus } : {}),
+        ...(effect.shieldBonus ? { shieldBonus: effect.shieldBonus } : {}),
+        ...(effSaveBonus ? { saveBonus: effSaveBonus } : {}),
         ...(effect.fearSaveBonus ? { fearSaveBonus: effect.fearSaveBonus } : {}),
         ...(effect.refBonus ? { refBonus: effect.refBonus } : {}),
         ...(effect.speedBonus ? { speedBonus: effect.speedBonus } : {}),
@@ -5002,7 +4949,7 @@ function resolveSpellEffect(
         ...(effect.antimagicFieldRadiusFeet
           ? { antimagicFieldRadiusFeet: effect.antimagicFieldRadiusFeet }
           : {}),
-        ...(effect.abilityBonus && spell.id !== "bulls-strength" ? { abilityBonus: { ...effect.abilityBonus } } : {}),
+        ...(effect.abilityBonus ? { abilityBonus: { ...effect.abilityBonus } } : {}),
       });
       if (effect.featherFall && target.flight) {
         target.flight.featherFallActive = true;
@@ -5758,6 +5705,7 @@ function resolveSpellEffect(
           if (!stillHeld.has(c)) removeCondition(target, c);
         }
       }
+      syncLegacyCombatantBuffFields(target);
       resolveEndOfEffectSacrifices(state, target, removed, rng);
       handleFlightEffectsRemoved(state, target, removed, rng, flightHooks(), "dispelled");
     }

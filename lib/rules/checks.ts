@@ -1,4 +1,5 @@
 import { abilityModifier } from "./character";
+import { effectiveAbilityBreakdown, type ModifierContribution } from "./ability-breakdown";
 import { combatantHasNoConScore } from "./ability-damage";
 import { hasCondition, isHelpless } from "./conditions";
 import { rollD20, rollDie, type Rng } from "./dice";
@@ -122,21 +123,39 @@ export function immunityReasonForSave(
   return null;
 }
 
+export interface DetailedSaveBreakdown {
+  total: number;
+  modifiers: RollModifier[];
+  contributions: ModifierContribution[];
+  contextual: ModifierContribution[];
+}
+
+function savePartBonusType(label: string): ModifierContribution["bonusType"] {
+  const lower = label.toLowerCase();
+  if (lower === "base") return "base";
+  if (lower.includes("resist")) return "resistance";
+  if (lower.includes("raça") || lower.includes("raca")) return "racial";
+  if (lower.includes("talento")) return "feat";
+  if (lower.includes("constit") || lower.includes("destrez") || lower.includes("sabedor")) return "ability";
+  if (lower.includes("graça") || lower.includes("prestíg")) return "class";
+  return "untyped";
+}
+
 /**
- * Calcula o bônus efetivo de resistência e seus modificadores discriminados conforme D&D 3.5:
- * - Preserva partes base da ficha (`saveParts`) + ajustes de runtime (ex.: magia Resistência +1).
- * - Aplica condições dinâmicas de combate (Fúria +2 Fort/+2 Vontade moral, Fatigado −1 Ref,
- *   Enredado −2 Ref, Abalado/Assustado/Apavorado −2 em todas).
- * - Aplica bônus raciais condicionais (Anão +2 vs magia/veneno, Elfo/Meio-elfo +2 vs encantamento,
- *   Gnomo +2 vs ilusão, Halfling +2 vs medo) e Sentir Armadilhas (Ladino/Bárbaro nv 3+).
+ * Calcula o bônus efetivo de resistência com breakdown estruturado (fontes aplicadas, suprimidas e contextuais)
+ * conforme D&D 3.5 — única fonte de verdade para `resolveSavingThrow` e Ficha Viva.
  */
-export function effectiveSaveBreakdown(
+export function effectiveSaveBreakdownDetailed(
   target: Combatant,
   save: SaveType,
   ctx: SaveContext = {},
-): { total: number; modifiers: RollModifier[] } {
+  opts: { includeContextualWhenUnscoped?: boolean; magicCircleAuraActive?: boolean } = {},
+): DetailedSaveBreakdown {
   const modifiers: RollModifier[] = [];
+  const contributions: ModifierContribution[] = [];
+  const contextual: ModifierContribution[] = [];
   const parts = target.saveParts?.[save];
+  const includeContextual = Boolean(opts.includeContextualWhenUnscoped);
 
   if (parts && parts.length > 0) {
     let baseSum = 0;
@@ -144,133 +163,387 @@ export function effectiveSaveBreakdown(
       baseSum += part.value;
       if (part.value !== 0 || part.label === "base") {
         modifiers.push({ label: part.label, value: part.value });
+        contributions.push({
+          label: part.label,
+          value: part.value,
+          bonusType: savePartBonusType(part.label),
+          status: "applied",
+        });
       }
     }
-    // Se algum buff de combate alterou target.saves[save] (ex.: magia Resistência +1), refletir o delta.
+    const hasResistanceSpellEffect = (target.activeEffects ?? []).some(
+      (e) => e.effectSpecId === "spell:resistance",
+    );
     const runtimeDelta = target.saves[save] - baseSum;
-    if (runtimeDelta !== 0) {
-      modifiers.push({
-        label: target.feats.includes("resistance") && runtimeDelta === 1 ? "magia Resistência" : "ajuste",
+    if (runtimeDelta !== 0 && !hasResistanceSpellEffect) {
+      const lbl = target.feats.includes("resistance") && runtimeDelta === 1 ? "magia Resistência" : "ajuste";
+      modifiers.push({ label: lbl, value: runtimeDelta });
+      contributions.push({
+        label: lbl,
         value: runtimeDelta,
+        bonusType: lbl === "magia Resistência" ? "resistance" : "untyped",
+        status: "applied",
       });
     }
   } else {
     modifiers.push({ label: SAVE_LABEL[save], value: target.saves[save] });
+    contributions.push({
+      label: SAVE_LABEL[save],
+      value: target.saves[save],
+      bonusType: "base",
+      status: "applied",
+    });
   }
 
-  // Condições dinâmicas de combate (PHB 3.5)
-  if (hasCondition(target, "raging")) {
-    if (save === "fort") modifiers.push({ label: "fúria (+4 CON)", value: 2 });
-    if (save === "will") modifiers.push({ label: "fúria (moral)", value: 2 });
+  // Delta do modificador do atributo governante (CON/DES/SAB) derivado de `effectiveAbilityBreakdown`:
+  // cobre Vigor do Urso (+4 CON), Agilidade do Gato (+4 DES), Sabedoria da Coruja (+4 SAB),
+  // Fúria (+4 CON), Fatigado (−2 DES), Enredado (−4 DES), dano e dreno de atributo — sem dupla contagem!
+  const saveAbility = save === "fort" ? "con" : save === "ref" ? "dex" : "wis";
+  if (!(saveAbility === "con" && combatantHasNoConScore(target))) {
+    const abInfo = effectiveAbilityBreakdown(target, saveAbility);
+    const baseMod = abilityModifier(target.abilities[saveAbility]);
+    const abModDelta = abInfo.modifier - baseMod;
+    if (abModDelta !== 0) {
+      const abName = saveAbility.toUpperCase();
+      const reasons: string[] = [];
+      if (save === "fort" && hasCondition(target, "raging")) reasons.push("fúria (+4 CON)");
+      if (save === "ref" && hasCondition(target, "fatigued")) reasons.push("fatigado (−2 DES)");
+      if (save === "ref" && hasCondition(target, "entangled") && !target.freedomOfMovement) {
+        reasons.push("enredado (−4 DES)");
+      }
+      if ((target.abilityDamage?.[saveAbility] ?? 0) > 0) reasons.push(`dano ${abName}`);
+      if ((target.abilityDrain?.[saveAbility] ?? 0) > 0) reasons.push(`dreno ${abName}`);
+      if (abInfo.netEnhancementGain > 0) {
+        const appliedEnh = abInfo.contributions.find(
+          (c) => c.bonusType === "enhancement" && c.status === "applied" && c.sourceEffectId,
+        );
+        reasons.push(appliedEnh?.label ?? `melhoria em ${abName}`);
+      }
+      const label = reasons.length > 0 ? reasons.join(" · ") : `ajuste de ${abName}`;
+      modifiers.push({ label, value: abModDelta });
+      contributions.push({
+        label,
+        value: abModDelta,
+        bonusType: abModDelta > 0 ? "ability" : "penalty",
+        status: "applied",
+      });
+    }
   }
-  if (hasCondition(target, "fatigued") && save === "ref") {
-    modifiers.push({ label: "fatigado (−2 DES)", value: -1 });
-  }
-  if (hasCondition(target, "entangled") && save === "ref") {
-    modifiers.push({ label: "enredado (−4 DES)", value: -2 });
-  }
+
+  // Penalidade de medo (Abalado / Assustado / Apavorado: −2 em todos os TRs)
   if (
     hasCondition(target, "shaken") ||
     hasCondition(target, "frightened") ||
     hasCondition(target, "panicked")
   ) {
     modifiers.push({ label: "medo", value: -2 });
-  }
-
-  // Dano e dreno de atributo reduzem o modificador da resistência correspondente (respeitando criaturas sem CON).
-  const saveAbility = save === "fort" ? "con" : save === "ref" ? "dex" : "wis";
-  if (!(saveAbility === "con" && combatantHasNoConScore(target))) {
-    const dmgAttr = Math.max(0, target.abilityDamage?.[saveAbility] ?? 0);
-    const drainAttr = Math.max(0, target.abilityDrain?.[saveAbility] ?? 0);
-    const totalLoss = dmgAttr + drainAttr;
-    if (totalLoss > 0) {
-      const baseScore = target.abilities[saveAbility] + (target.abilityBonus?.[saveAbility] ?? 0);
-      const reduced = Math.max(0, baseScore - totalLoss);
-      const delta = abilityModifier(reduced) - abilityModifier(baseScore);
-      if (delta !== 0) {
-        const label =
-          dmgAttr > 0 && drainAttr > 0
-            ? `dano/dreno de ${saveAbility.toUpperCase()}`
-            : drainAttr > 0
-              ? `dreno de ${saveAbility.toUpperCase()}`
-              : `dano de atributo (${saveAbility.toUpperCase()})`;
-        modifiers.push({ label, value: delta });
-      }
-    }
+    contributions.push({
+      label: "Medo (abalado/assustado/apavorado)",
+      value: -2,
+      bonusType: "penalty",
+      status: "applied",
+    });
   }
 
   // Metabolismo Inatural (Adepto da Estrela Verde 2º/5º/8º): +2/+4/+6 vs veneno/sono/paralisia/necromancia
   const gsaMetab = greenStarAdeptUnnaturalMetabolismBonus(target.greenStarAdeptLevel ?? 0);
-  if (
-    gsaMetab > 0 &&
-    (ctx.descriptor === "poison" ||
+  if (gsaMetab > 0) {
+    const matchesMetab =
+      ctx.descriptor === "poison" ||
       ctx.descriptor === "sleep" ||
       ctx.descriptor === "paralysis" ||
-      ctx.school === "necromancy")
-  ) {
-    modifiers.push({ label: "Metabolismo Inatural", value: gsaMetab });
+      ctx.school === "necromancy";
+    if (matchesMetab) {
+      modifiers.push({ label: "Metabolismo Inatural", value: gsaMetab });
+      contributions.push({
+        label: "Metabolismo Inatural",
+        value: gsaMetab,
+        bonusType: "class",
+        status: "applied",
+      });
+    } else if (includeContextual) {
+      contextual.push({
+        label: "Metabolismo Inatural",
+        value: gsaMetab,
+        bonusType: "class",
+        status: "contextual",
+        reasonPt: `+${gsaMetab} contra veneno, sono, paralisia e necromancia.`,
+      });
+    }
   }
 
-  // Bônus / penalidades de efeitos ativos (Bênção vs medo, Heroísmo, Velocidade, Lentidão, Perdição, Oração, Recitação).
-  let moraleSaveMax = 0;
-  let luckSaveMax = 0;
-  let resistanceSaveMax = 0;
+  // Acumulação SRD 3.5 de efeitos ativos nos TRs: Moral, Sorte, Resistência e Sem Tipo / Penalidades
+  type SaveCandidate = { label: string; value: number; sourceEffectId?: string; isBaseEquipment?: boolean };
+  const moralePool: SaveCandidate[] = [];
+  const luckPool: SaveCandidate[] = [];
+  const resistancePool: SaveCandidate[] = [];
+  const fearBonusPool: SaveCandidate[] = [];
   let untypedSaveSum = 0;
   let activeRefBonus = 0;
-  let activeFearBonus = 0;
   let hasSlow = false;
   let hasBlessEffect = false;
-  for (const eff of target.activeEffects ?? []) {
-    if (eff.saveBonus) {
-      if (eff.saveBonus < 0) untypedSaveSum += eff.saveBonus;
-      else if (eff.bonusType === "morale") moraleSaveMax = Math.max(moraleSaveMax, eff.saveBonus);
-      else if (eff.bonusType === "luck") luckSaveMax = Math.max(luckSaveMax, eff.saveBonus);
-      else if (eff.bonusType === "resistance") {
-        resistanceSaveMax = Math.max(resistanceSaveMax, eff.saveBonus);
-      } else {
-        untypedSaveSum += eff.saveBonus;
-      }
-    }
-    if (eff.refBonus) activeRefBonus += eff.refBonus;
-    if (eff.fearSaveBonus) {
-      activeFearBonus = Math.max(activeFearBonus, eff.fearSaveBonus);
-      if (eff.effectSpecId === "spell:bless") hasBlessEffect = true;
-    }
-    if (eff.slowed) hasSlow = true;
+
+  if (save === "will" && hasCondition(target, "raging")) {
+    moralePool.push({ label: "Fúria (moral)", value: 2 });
   }
-  const existingResistance = (target.saveParts?.[save] ?? []).reduce(
+
+  const existingEquipmentResistance = (target.saveParts?.[save] ?? []).reduce(
     (maxVal, part) =>
       part.label.toLowerCase().includes("resist") ? Math.max(maxVal, part.value) : maxVal,
-    target.feats.includes("resistance") ? 1 : 0,
+    0,
   );
-  const netResistanceEffect = Math.max(0, resistanceSaveMax - existingResistance);
+  const legacyFeatResistance =
+    existingEquipmentResistance === 0 &&
+    target.feats.includes("resistance") &&
+    !(target.activeEffects ?? []).some((e) => e.effectSpecId === "spell:resistance")
+      ? 1
+      : 0;
+  const baselineResistance = Math.max(existingEquipmentResistance, legacyFeatResistance);
+  if (baselineResistance > 0) {
+    resistancePool.push({
+      label: existingEquipmentResistance > 0 ? "Equipamento (resistência)" : "Resistência (legado)",
+      value: baselineResistance,
+      isBaseEquipment: true,
+    });
+  }
+
+  for (const eff of target.activeEffects ?? []) {
+    const lbl = eff.label?.trim() || eff.effectSpecId;
+    if (eff.saveBonus) {
+      if (eff.saveBonus < 0) {
+        untypedSaveSum += eff.saveBonus;
+        contributions.push({
+          label: lbl,
+          value: eff.saveBonus,
+          bonusType: "penalty",
+          status: "applied",
+          sourceEffectId: eff.id,
+        });
+      } else if (eff.bonusType === "morale") {
+        moralePool.push({ label: lbl, value: eff.saveBonus, sourceEffectId: eff.id });
+      } else if (eff.bonusType === "luck") {
+        luckPool.push({ label: lbl, value: eff.saveBonus, sourceEffectId: eff.id });
+      } else if (eff.bonusType === "resistance") {
+        resistancePool.push({ label: lbl, value: eff.saveBonus, sourceEffectId: eff.id });
+      } else {
+        untypedSaveSum += eff.saveBonus;
+        contributions.push({
+          label: lbl,
+          value: eff.saveBonus,
+          bonusType: "untyped",
+          status: "applied",
+          sourceEffectId: eff.id,
+        });
+      }
+    }
+    if (eff.refBonus) {
+      activeRefBonus += eff.refBonus;
+      if (save === "ref") {
+        contributions.push({
+          label: lbl,
+          value: eff.refBonus,
+          bonusType: "dodge",
+          status: "applied",
+          sourceEffectId: eff.id,
+        });
+      }
+    }
+    if (eff.fearSaveBonus) {
+      fearBonusPool.push({ label: lbl, value: eff.fearSaveBonus, sourceEffectId: eff.id });
+      if (eff.effectSpecId === "spell:bless") hasBlessEffect = true;
+    }
+    if (eff.slowed) {
+      hasSlow = true;
+      if (save === "ref") {
+        contributions.push({
+          label: lbl,
+          value: -1,
+          bonusType: "penalty",
+          status: "applied",
+          sourceEffectId: eff.id,
+        });
+      }
+    }
+  }
+
+  const resolveMaxSavePool = (
+    pool: SaveCandidate[],
+    bonusType: "morale" | "luck",
+    rulePt: string,
+  ): number => {
+    if (pool.length === 0) return 0;
+    let bestIdx = 0;
+    for (let i = 1; i < pool.length; i += 1) {
+      if (pool[i]!.value > pool[bestIdx]!.value) bestIdx = i;
+    }
+    const winner = pool[bestIdx]!;
+    for (let i = 0; i < pool.length; i += 1) {
+      const item = pool[i]!;
+      if (i === bestIdx) {
+        contributions.push({
+          label: item.label,
+          value: item.value,
+          bonusType,
+          status: "applied",
+          ...(item.sourceEffectId ? { sourceEffectId: item.sourceEffectId } : {}),
+        });
+      } else {
+        contributions.push({
+          label: item.label,
+          value: item.value,
+          bonusType,
+          status: "suppressed",
+          effectiveValue: 0,
+          ...(item.sourceEffectId ? { sourceEffectId: item.sourceEffectId } : {}),
+          reasonPt: `Suprimido por ${winner.label} (+${winner.value}).`,
+          ruleNotePt: rulePt,
+        });
+      }
+    }
+    return winner.value;
+  };
+
+  const moraleSaveMax = resolveMaxSavePool(moralePool, "morale", "SRD 3.5: bônus de moral não acumulam.");
+  const luckSaveMax = resolveMaxSavePool(luckPool, "luck", "SRD 3.5: bônus de sorte não acumulam.");
+
+  // Resistência: compara base (saveParts) com efeitos `resistance` (ex.: magia Resistência +1 vs Manto +2)
+  let resistanceSaveMax = 0;
+  let netResistanceEffect = 0;
+  if (resistancePool.length > 0) {
+    let bestIdx = 0;
+    for (let i = 1; i < resistancePool.length; i += 1) {
+      const cur = resistancePool[i]!;
+      const best = resistancePool[bestIdx]!;
+      if (cur.value > best.value || (cur.value === best.value && cur.isBaseEquipment && !best.isBaseEquipment)) {
+        bestIdx = i;
+      }
+    }
+    const winner = resistancePool[bestIdx]!;
+    resistanceSaveMax = winner.value;
+    netResistanceEffect = Math.max(0, resistanceSaveMax - baselineResistance);
+    for (let i = 0; i < resistancePool.length; i += 1) {
+      const item = resistancePool[i]!;
+      if (item.isBaseEquipment) {
+        if (i !== bestIdx) {
+          // Marca a entrada base já adicionada como suprimida
+          const baseEntry = contributions.find(
+            (c) => c.bonusType === "resistance" && c.status === "applied" && !c.sourceEffectId,
+          );
+          if (baseEntry) {
+            baseEntry.status = "suppressed";
+            baseEntry.effectiveValue = 0;
+            baseEntry.reasonPt = `Substituído por ${winner.label} (+${winner.value}).`;
+            baseEntry.ruleNotePt = "SRD 3.5: bônus de resistência não acumulam.";
+          }
+        }
+        continue;
+      }
+      if (i === bestIdx && netResistanceEffect > 0) {
+        contributions.push({
+          label: item.label,
+          value: item.value,
+          bonusType: "resistance",
+          status: "applied",
+          effectiveValue: netResistanceEffect,
+          ...(item.sourceEffectId ? { sourceEffectId: item.sourceEffectId } : {}),
+          ...(baselineResistance > 0
+            ? {
+                reasonPt: `Substitui resistência de equipamento (+${baselineResistance}); ganho líquido +${netResistanceEffect}.`,
+                ruleNotePt: "SRD 3.5: bônus de resistência não acumulam.",
+              }
+            : {}),
+        });
+      } else {
+        contributions.push({
+          label: item.label,
+          value: item.value,
+          bonusType: "resistance",
+          status: "suppressed",
+          effectiveValue: 0,
+          ...(item.sourceEffectId ? { sourceEffectId: item.sourceEffectId } : {}),
+          reasonPt: `Suprimido por ${winner.label} (+${winner.value}).`,
+          ruleNotePt: "SRD 3.5: bônus de resistência não acumulam.",
+        });
+      }
+    }
+  }
+
   const activeSaveBonus = moraleSaveMax + luckSaveMax + netResistanceEffect + untypedSaveSum;
   if (activeSaveBonus !== 0) {
     modifiers.push({ label: "efeitos ativos", value: activeSaveBonus });
   }
+
+  const effectiveResSoFar = Math.max(baselineResistance, resistanceSaveMax);
   if (ctx.magicCircleEvilBonus && ctx.magicCircleEvilBonus > 0) {
-    const netCircleResistance = Math.max(
-      0,
-      ctx.magicCircleEvilBonus - Math.max(existingResistance, resistanceSaveMax),
-    );
+    const netCircleResistance = Math.max(0, ctx.magicCircleEvilBonus - effectiveResSoFar);
     if (netCircleResistance > 0) {
       modifiers.push({ label: "Círculo Mágico contra o Mal", value: netCircleResistance });
+      contributions.push({
+        label: "Círculo Mágico contra o Mal",
+        value: ctx.magicCircleEvilBonus,
+        effectiveValue: netCircleResistance,
+        bonusType: "resistance",
+        status: "applied",
+      });
     }
+  } else if (
+    includeContextual &&
+    (opts.magicCircleAuraActive ||
+      (target.activeEffects ?? []).some((e) => (e.magicCircleAgainstEvilRadiusFeet ?? 0) > 0))
+  ) {
+    const netVsEvil = Math.max(0, 2 - effectiveResSoFar);
+    contextual.push({
+      label: "Círculo Mágico contra o Mal",
+      value: 2,
+      effectiveValue: netVsEvil,
+      bonusType: "resistance",
+      status: "contextual",
+      reasonPt:
+        netVsEvil > 0
+          ? `+${netVsEvil} líquido contra efeitos de criaturas Malignas (+2 resistência).`
+          : `Resistência +2 vs Mal suprimida por resistência ativa (+${effectiveResSoFar}).`,
+    });
   }
+
   if (save === "ref" && activeRefBonus !== 0) {
     modifiers.push({ label: "velocidade", value: activeRefBonus });
   }
   if (save === "ref" && hasSlow) {
     modifiers.push({ label: "lentidão", value: -1 });
   }
-  if (ctx.descriptor === "fear") {
-    const fearBonus = Math.max(
-      activeFearBonus,
-      !hasBlessEffect && target.feats.includes("blessed") ? 1 : 0,
-    );
-    if (fearBonus > 0) {
-      modifiers.push({ label: "moral vs medo", value: fearBonus });
+
+  if (!hasBlessEffect && target.feats.includes("blessed")) {
+    fearBonusPool.push({ label: "Bênção", value: 1 });
+  }
+  const maxFearBonus = fearBonusPool.reduce((best, item) => Math.max(best, item.value), 0);
+  if (ctx.descriptor === "fear" && maxFearBonus > 0) {
+    // Em TR contra medo, o bônus moral contra medo não acumula com bônus moral geral já aplicado (ex.: Heroísmo/Fúria)
+    const netFearMorale = Math.max(0, maxFearBonus - moraleSaveMax);
+    if (netFearMorale > 0) {
+      modifiers.push({ label: "moral vs medo", value: netFearMorale });
+      contributions.push({
+        label: "Moral vs medo",
+        value: maxFearBonus,
+        effectiveValue: netFearMorale,
+        bonusType: "morale",
+        status: "applied",
+      });
     }
+  } else if (includeContextual && maxFearBonus > 0) {
+    const topFear = fearBonusPool.reduce((best, cur) => (cur.value > best.value ? cur : best));
+    const netFear = Math.max(0, maxFearBonus - moraleSaveMax);
+    contextual.push({
+      label: `${topFear.label} (vs medo)`,
+      value: maxFearBonus,
+      effectiveValue: netFear,
+      bonusType: "morale",
+      status: "contextual",
+      ...(topFear.sourceEffectId ? { sourceEffectId: topFear.sourceEffectId } : {}),
+      reasonPt:
+        netFear > 0
+          ? `+${netFear} líquido contra efeitos de medo.`
+          : `Suprimido por bônus de moral maior (+${moraleSaveMax}).`,
+    });
   }
 
   // Traços raciais condicionais (PHB 3.5)
@@ -278,35 +551,110 @@ export function effectiveSaveBreakdown(
   if (raceId === "dwarf") {
     if (ctx.source === "poison" || ctx.descriptor === "poison") {
       modifiers.push({ label: "anão vs veneno", value: 2 });
+      contributions.push({ label: "Anão vs veneno", value: 2, bonusType: "racial", status: "applied" });
     } else if (ctx.source === "spell") {
       modifiers.push({ label: "anão vs magia", value: 2 });
+      contributions.push({ label: "Anão vs magia", value: 2, bonusType: "racial", status: "applied" });
+    } else if (includeContextual) {
+      contextual.push({
+        label: "Anão vs magia e veneno",
+        value: 2,
+        bonusType: "racial",
+        status: "contextual",
+        reasonPt: "+2 racial em resistências contra magias, habilidades similares e venenos.",
+      });
     }
   }
-  if ((raceId === "elf" || raceId === "half-elf") && ctx.school === "enchantment") {
-    modifiers.push({ label: "ancestralidade élfica vs encantamento", value: 2 });
+  if (raceId === "elf" || raceId === "half-elf") {
+    if (ctx.school === "enchantment") {
+      modifiers.push({ label: "ancestralidade élfica vs encantamento", value: 2 });
+      contributions.push({
+        label: "Ancestralidade élfica vs encantamento",
+        value: 2,
+        bonusType: "racial",
+        status: "applied",
+      });
+    } else if (includeContextual) {
+      contextual.push({
+        label: "Ancestralidade élfica vs encantamento",
+        value: 2,
+        bonusType: "racial",
+        status: "contextual",
+        reasonPt: "+2 racial contra magias e efeitos de encantamento.",
+      });
+    }
   }
-  if (raceId === "gnome" && ctx.school === "illusion") {
-    modifiers.push({ label: "gnomo vs ilusão", value: 2 });
+  if (raceId === "gnome") {
+    if (ctx.school === "illusion") {
+      modifiers.push({ label: "gnomo vs ilusão", value: 2 });
+      contributions.push({ label: "Gnomo vs ilusão", value: 2, bonusType: "racial", status: "applied" });
+    } else if (includeContextual) {
+      contextual.push({
+        label: "Gnomo vs ilusão",
+        value: 2,
+        bonusType: "racial",
+        status: "contextual",
+        reasonPt: "+2 racial contra ilusões.",
+      });
+    }
   }
-  if (raceId === "halfling" && ctx.descriptor === "fear") {
-    modifiers.push({ label: "halfling vs medo", value: 2 });
+  if (raceId === "halfling") {
+    if (ctx.descriptor === "fear") {
+      modifiers.push({ label: "halfling vs medo", value: 2 });
+      contributions.push({ label: "Halfling vs medo", value: 2, bonusType: "morale", status: "applied" });
+    } else if (includeContextual) {
+      contextual.push({
+        label: "Halfling vs medo",
+        value: 2,
+        bonusType: "morale",
+        status: "contextual",
+        reasonPt: "+2 de moral contra medo.",
+      });
+    }
   }
 
   // Sentir Armadilhas (PHB 3.5 p.41/p.25: Ladino ou Bárbaro a partir do 3º nível, +1 a cada 3 níveis)
   if (
-    ctx.source === "trap" &&
     save === "ref" &&
     (target.classId === "rogue" || target.classId === "barbarian") &&
     target.level >= 3
   ) {
     const trapSense = Math.floor(target.level / 3);
     if (trapSense > 0) {
-      modifiers.push({ label: "Sentir Armadilhas", value: trapSense });
+      if (ctx.source === "trap") {
+        modifiers.push({ label: "Sentir Armadilhas", value: trapSense });
+        contributions.push({
+          label: "Sentir Armadilhas",
+          value: trapSense,
+          bonusType: "class",
+          status: "applied",
+        });
+      } else if (includeContextual) {
+        contextual.push({
+          label: "Sentir Armadilhas",
+          value: trapSense,
+          bonusType: "class",
+          status: "contextual",
+          reasonPt: `+${trapSense} em Reflexos contra armadilhas.`,
+        });
+      }
     }
   }
 
   const total = modifiers.reduce((sum, item) => sum + item.value, 0);
-  return { total, modifiers };
+  return { total, modifiers, contributions, contextual };
+}
+
+/**
+ * Calcula o bônus efetivo de resistência e seus modificadores discriminados conforme D&D 3.5.
+ */
+export function effectiveSaveBreakdown(
+  target: Combatant,
+  save: SaveType,
+  ctx: SaveContext = {},
+): { total: number; modifiers: RollModifier[] } {
+  const detailed = effectiveSaveBreakdownDetailed(target, save, ctx);
+  return { total: detailed.total, modifiers: detailed.modifiers };
 }
 
 export function resolveSavingThrow(

@@ -366,7 +366,21 @@ export type ActiveEffectBonusType =
   | "enhancement"
   | "resistance"
   | "deflection"
+  | "circumstance"
+  | "dodge"
   | "untyped";
+
+export type ActiveEffectDurationKind =
+  | "rounds"
+  | "minutes"
+  | "hours"
+  | "hours-24"
+  | "permanent"
+  | "sustained"
+  | "concentration"
+  | "unknown-gm";
+
+export type ActiveEffectVisibility = "public" | "owner-only" | "gm-only";
 
 export interface ActiveEffect {
   id: string;
@@ -376,6 +390,23 @@ export interface ActiveEffect {
   appliedRound: number;
   durationRounds?: number | null;
   remainingRounds?: number | null;
+  /** Semântica explícita de duração (evita interpretar `null` automaticamente como permanente). */
+  durationKind?: ActiveEffectDurationKind;
+  /** Duração total/restante em segundos de jogo (1 rodada = 6s), opcional para efeitos longos fora de combate. */
+  durationSeconds?: number | null;
+  remainingSeconds?: number | null;
+  /** Rótulo de origem visível autorizado (ex.: "Magia", "Poção", "Mestre"). */
+  sourceLabel?: string;
+  /** Descrição curta do efeito para exibição no painel de Efeitos Ativos. */
+  description?: string;
+  /** Visibilidade do efeito na projeção para jogadores (padrão "public"). */
+  visibility?: ActiveEffectVisibility;
+  /** Marca efeito oculto dos jogadores (somente Mestre vê). */
+  hiddenFromPlayers?: boolean;
+  /** Marca origem do efeito como oculta aos jogadores (não vaza ID/nome de inimigo/NPC oculto). */
+  sourceHiddenFromPlayers?: boolean;
+  /** Indica explicitamente magia estendida para 24h por Persistent Spell legal/adjudicado (nunca inferido). */
+  isPersistentSpell?: boolean;
   conditions: Condition[];
   dc?: number;
   label?: string;
@@ -395,6 +426,7 @@ export interface ActiveEffect {
   /** Tipo de bônus de armadura natural do efeito (SRD 3.5: Pele de Árvore é melhoria/enhancement e soma com AN base, sem acumular com Amuleto). Ausente = enhancement por compatibilidade retroativa. */
   naturalArmorBonusType?: "enhancement" | "base";
   armorBonus?: number;
+  shieldBonus?: number;
   armorEnhancementBonus?: number;
   shieldEnhancementBonus?: number;
   saveBonus?: number;
@@ -476,8 +508,10 @@ export interface TransformationBaseSnapshot {
   saves: { fort: number; ref: number; will: number };
   equipmentAbilityBonuses?: Partial<AbilityScores>;
   armorBonus: number;
+  wornArmorBonus?: number;
   shieldBonus: number;
   wornShieldBonus?: number;
+  wornDeflection?: number;
   naturalArmor: number;
   /** Bônus de melhoria em armadura natural de equipamento (ex.: Amuleto de Armadura Natural), separado da AN base. */
   naturalArmorEnhancement?: number;
@@ -1232,9 +1266,11 @@ export interface Combatant {
     position: Position;
   }[];
   shieldItemId?: string | null;
+  wornArmorBonus?: number;
   wornArmorEnhancement?: number;
   wornShieldBonus?: number;
   wornShieldEnhancement?: number;
+  wornDeflection?: number;
   spellShieldBonus?: number;
   consumables?: string[];
   usedItems?: string[];

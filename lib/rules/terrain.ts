@@ -12,6 +12,7 @@ import {
   pathCostFeet,
   reachablePaths,
 } from "./grid";
+import { effectiveAbilityBreakdown } from "./ability-breakdown";
 import { hasFeat } from "./combat/feats";
 import type {
   ArenaMap,
@@ -1497,10 +1498,7 @@ export function combatantHigherGroundBonus(
 }
 
 function effectiveStrScore(combatant: Combatant): number {
-  let score = combatant.abilities.str + (combatant.abilityBonus?.str ?? 0);
-  if (hasCondition(combatant, "fatigued")) score -= 2;
-  if (hasCondition(combatant, "raging")) score += 4;
-  return score;
+  return effectiveAbilityBreakdown(combatant, "str").score ?? 0;
 }
 
 /**
