@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import type {
   CompendiumMetaPayload,
   CompendiumSearchApiResponse,
+  CompendiumSpellRole,
   MonsterCombatSupportStatus,
   MonsterTokenStatus,
 } from "@/lib/data/compendium/display";
@@ -30,6 +31,15 @@ const VALID_SORTS = new Set<CompendiumSortOption>([
   "price-desc",
   "cr-asc",
   "cr-desc",
+  "spell-level-desc",
+]);
+
+const VALID_SPELL_ROLES = new Set<CompendiumSpellRole>([
+  "buff",
+  "debuff",
+  "heal",
+  "damage",
+  "control",
 ]);
 
 const VALID_SIZES = new Set<Size>([
@@ -109,7 +119,14 @@ export async function GET(request: NextRequest) {
   const minPriceCp = parseOptionalInt(params.get("minPriceCp"));
   const maxPriceCp = parseOptionalInt(params.get("maxPriceCp"));
   const spellList = params.get("spellList")?.trim() || undefined;
+  const spellLists = splitList(params, "spellLists");
   const spellLevel = parseOptionalInt(params.get("spellLevel"));
+  const minSpellLevel = parseOptionalInt(params.get("minSpellLevel"));
+  const maxSpellLevel = parseOptionalInt(params.get("maxSpellLevel"));
+  const spellSchools = splitList(params, "spellSchool");
+  const spellRoles = splitList(params, "spellRole").filter((v): v is CompendiumSpellRole =>
+    VALID_SPELL_ROLES.has(v as CompendiumSpellRole),
+  );
   const minCr = parseOptionalFloat(params.get("minCr"));
   const maxCr = parseOptionalFloat(params.get("maxCr"));
 
@@ -143,7 +160,12 @@ export async function GET(request: NextRequest) {
     minPriceCp,
     maxPriceCp,
     spellList,
+    spellLists: spellLists.length > 0 ? spellLists : undefined,
     spellLevel,
+    minSpellLevel,
+    maxSpellLevel,
+    spellSchools: spellSchools.length > 0 ? spellSchools : undefined,
+    spellRoles: spellRoles.length > 0 ? spellRoles : undefined,
     minCr,
     maxCr,
     creatureTypes: creatureTypes.length > 0 ? creatureTypes : undefined,

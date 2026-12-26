@@ -118,6 +118,8 @@ function redactEnemyCombatant(
         abilitiesSpec: undefined,
         spells: [],
         spellSlots: [],
+        preparedEntries: undefined,
+        casterProgressions: undefined,
         saveParts: undefined,
         activeEffects: [],
       },

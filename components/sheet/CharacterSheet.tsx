@@ -43,6 +43,7 @@ import { defaultTokenForClass } from "@/lib/minis/kaykit";
 import { abilityModifier } from "@/lib/rules/character";
 import {
   projectAuthorizedEffectiveSheetView,
+  hydrateReadOnlyCombatantFromVitals,
   type EffectiveSheetContextKind,
   type EffectiveSheetView,
   type EffectiveSheetViewerRole,
@@ -166,6 +167,7 @@ export function CharacterSheet({
   performProfile?: (id: string, input: ProfileUpdateInput) => Promise<CharacterBuild>;
 }) {
   const [tab, setTab] = useState<SheetTab>(initialTab);
+  const [spellsExpanded, setSpellsExpanded] = useState(true);
   const [selectedSlot, setSelectedSlot] = useState<EquipSlot | null>(null);
   const [selectedBagId, setSelectedBagId] = useState<string | null>(null);
   const [draftToken, setDraftToken] = useState<{ heroId: string; tokenId: string } | null>(null);
@@ -208,6 +210,14 @@ export function CharacterSheet({
     modeOverride?.heroId === build.id ? modeOverride.mode : defaultViewMode;
   const showingLive = viewMode === "current" && hasLiveState && Boolean(effectiveSheet);
   const activeEffectCount = effectiveSheet?.activeEffects.length ?? 0;
+  // Only an authorized live projection can expose slot consumption. The base view
+  // always reads the persisted build, never an invented combat snapshot.
+  const grimoireCombatant = useMemo(() => {
+    if (!showingLive || !combat || !effectiveSheet || effectiveSheet.redacted || combat.viewerRole === "opponent") return null;
+    if (combat.combatant) return combat.combatant;
+    if (combat.vitals) return hydrateReadOnlyCombatantFromVitals(build, combat.vitals);
+    return null;
+  }, [showingLive, combat, effectiveSheet, build]);
   const deity = getDeity(build.deityId);
   const isCauseDeity = build.deityId === DEITY_CAUSE_ID;
   const activeDomains = effectiveDomains(build);
@@ -283,8 +293,12 @@ export function CharacterSheet({
     panelRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
   }
 
+  const wideSpellsMode = tab === "spells" && spellsExpanded;
+
   return (
-    <section className="grid min-w-0 gap-4 overflow-x-hidden text-[#f3e6d0] lg:grid-cols-[minmax(0,1fr)_minmax(280px,1fr)]">
+    <section className={`grid min-w-0 gap-4 overflow-x-hidden text-[#f3e6d0] ${
+      wideSpellsMode ? "grid-cols-1" : "lg:grid-cols-[minmax(0,1fr)_minmax(280px,1fr)]"
+    }`}>
       <div className="grid min-w-0 gap-4">
         <header className="grid min-w-0 gap-3 rounded-2xl border border-[#3a2a1c] bg-[#18110c] p-3.5">
           {/* Alternância Ficha base | Ficha atual (única ficha física, sem duplicar inventário/grimório) */}
@@ -728,6 +742,8 @@ export function CharacterSheet({
             ))}
           </div>
         )}
+        {!wideSpellsMode && (
+          <>
         <PaperDoll
           build={build}
           selectedSlot={selectedSlot}
@@ -761,6 +777,8 @@ export function CharacterSheet({
           effectiveSheet={effectiveSheet}
           viewMode={showingLive ? "current" : "base"}
         />
+          </>
+        )}
       </div>
       <div ref={panelRef} className="grid min-w-0 content-start gap-3">
         {sandboxMode && (
@@ -820,8 +838,8 @@ export function CharacterSheet({
         {tab === "classes" && (
           <ClassesPanel
             build={build}
-            editable={permanentEditable}
-            gmRitualEditable={Boolean(gmRitualEditable && !sandboxMode)}
+            editable={permanentEditable && !showingLive}
+            gmRitualEditable={Boolean(gmRitualEditable && !sandboxMode && !showingLive)}
             approvedPrestigeAlignmentExceptions={effectiveApprovedPrestigeAlignmentExceptions}
             performClass={performClass}
             onChanged={onChanged}
@@ -849,13 +867,27 @@ export function CharacterSheet({
         {tab === "spells" && (
           <SpellsPanel
             spells={build.spells}
-            remaining={combat?.spells}
+            runtime={
+              grimoireCombatant
+                ? {
+                    source: combat?.combatant ? "combat" : "session",
+                    round: combat?.combatState?.round,
+                    preparedEntries: grimoireCombatant.preparedEntries,
+                    spellSlots: grimoireCombatant.spellSlots,
+                    legacyRemaining: grimoireCombatant.spells,
+                  }
+                : null
+            }
             character={characterContext}
             build={build}
-            editable={permanentEditable}
-            gmRitualEditable={Boolean(gmRitualEditable && !sandboxMode)}
+            editable={permanentEditable && !showingLive}
+            gmRitualEditable={Boolean(gmRitualEditable && !sandboxMode && !showingLive)}
             effectiveSpellcasting={effectiveSheet?.spellcasting}
+            effectiveAbilities={effectiveSheet?.abilities}
+            effectiveActiveEffects={showingLive ? effectiveSheet?.activeEffects ?? [] : []}
             viewMode={showingLive ? "current" : "base"}
+            expandedLayout={spellsExpanded}
+            onToggleExpandedLayout={() => setSpellsExpanded((v) => !v)}
             performGrimoire={performGrimoire}
             performClass={performClass}
             openDomainsSignal={domainEditRequest}
