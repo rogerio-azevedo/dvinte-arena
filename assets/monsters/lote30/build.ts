@@ -104,13 +104,13 @@ function buildDretch(impactCueMs: number) {
 
 // 5. ERINYES — Fallen avenging angel devil with huge raven-black feathered wings, crimson-obsidian armor & flaming longsword
 function buildErinyes(impactCueMs: number) {
-  const { rock, rod, lit, finish } = sculpt();
+  const { rock, rod, loop, plate, lit, finish } = sculpt();
   const skin = 0xdcc2b0;
-  const armor = 0x24191f;
+  const armor = 0x3e293f;
   const crimson = 0x8c1b26;
   const wingBlk = 0x1a1822;
-  const wingTip = 0x45222c;
-  const hair = 0x1c1418;
+  const wingTip = 0x88253b;
+  const hair = 0x341c27;
   const flame = lit(0xff5a1f);
   const eye = lit(0xff3829);
 
@@ -134,8 +134,15 @@ function buildErinyes(impactCueMs: number) {
   const wings = SIDES.map((s) => {
     const w = joint(torso, s < 0 ? "WingR" : "WingL", [s * 0.12, 0.3, -0.09]);
     rod(w, wingBlk, [0, 0, 0], [s * 0.44, 0.3, -0.08], 0.04, 0.024, 6);
-    rock(w, wingBlk, [s * 0.3, 0.14, -0.1], [0.28, 0.18, 0.03], [0, 0, s * 0.28], true);
-    rock(w, wingTip, [s * 0.56, 0.06, -0.12], [0.22, 0.15, 0.025], [0, 0, s * -0.2], true);
+    // Two ranks of overlapping flight feathers taper towards the wingtips.
+    for(let i=0;i<8;i++) {
+      const x=.095+i*.055, y=.092+i*.027;
+      const dx=.042+.052*i, dy=-.43+.052*i;
+      plate(w, i%2 ? 0x322137 : wingBlk, [s*x,y,-.069-i*.006],
+        [[-s*.071,0],[s*.032,.062],[s*(dx+.061),dy+.094],[s*dx,dy],[s*(dx-.096),dy+.092]],.024);
+      rod(w, i%2 ? wingTip : 0x634156,[s*x,y,-.028-i*.006],[s*(x+dx),y+dy+.052,-.03-i*.006],.018,.002,5);
+      rock(w, i%2 ? 0x4d2a46 : 0x261a30,[s*x,y+.014,-.018],[.073,.158,.048],[0,0,s*(.28+i*.103)]);
+    }
     return { s, w };
   });
 
@@ -157,6 +164,29 @@ function buildErinyes(impactCueMs: number) {
   rod(armL, skin, [0, 0, 0], [0.05, -0.2, 0.08], 0.04, 0.032, 6);
   rock(armL, crimson, [0.06, -0.22, 0.12], [0.065, 0.065, 0.03], [0, 0, 0], true); // coiled rope of entanglement
 
+  const gold = 0xdc994d;
+  head.scale.setScalar(1.28);
+  for(const s of SIDES){
+    rod(head,hair,[s*.071,.167,.043],[s*.111,-.081,.018],.043,.015);
+    rod(head,gold,[0,.159,.112],[s*.102,.195,.042],.015,.009,5);
+    rod(head,hair,[s*.011,.127,.099],[s*.067,.146,.076],.008,.012,5);
+    rock(head,crimson,[s*.099,.061,.04],[.014,.034,.017]);
+    rock(torso,armor,[s*.148,.326,0],[.102,.076,.107],[0,0,s*.21],true);
+    rod(torso,gold,[s*.068,.34,.103],[s*.212,.317,.082],.017,.008,6);
+    rod(torso,gold,[s*.124,.263,.086],[0,.162,.138],.016,.009,6);
+    plate(torso,0x59162f,[0,0,.129],[[s*.09,.055],[s*.132,.001],[s*.17,-.202],[s*.038,-.144]],.024);
+  }
+  for(const {leg} of legs) {
+    rod(leg,armor,[0,-.235,0],[0,-.439,0],.072,.052);
+    rod(leg,gold,[0,-.272,0],[0,-.291,0],.073,.072);
+  }
+  rock(head,crimson,[0,.15,.116],[.018,.028,.014]);
+  rock(torso,flame,[0,.262,.137],[.026,.052,.021]);
+  rod(torso,gold,[0,.052,0],[0,.096,0],.148,.14);
+  rock(foreR,armor,[.02,-.061,.164],[.056,.056,.063]);
+  rod(foreR,gold,[-.097,-.06,.225],[.137,-.06,.225],.017,.017);
+  rod(foreR,0xffca74,[.02,-.056,.231],[.02,.02,.714],.039,.002,4);
+  for(let j=0;j<3;j++)loop(armL,0xbf7538,[.063,-.265,.132+j*.015],.087,.011);
   finish();
   optimizeBipedGeometry(root);
 

@@ -242,8 +242,8 @@ function buildBipedFiend(impactCueMs: number, variant: "babau" | "barbed" | "bea
 function buildBebilith(impactCueMs: number) {
   const { rock, rod, lit, finish } = sculpt();
   const sc = 1.65;
-  const carapace = 0x1c171f;
-  const crimson = 0x7d1924;
+  const carapace = 0x22182b;
+  const crimson = 0x952338;
   const spike = 0xc9b99e;
   const eye = lit(0xff2e38);
   const venom = lit(0x88ff38);
@@ -268,11 +268,34 @@ function buildBebilith(impactCueMs: number) {
     rod(body, venom, [s * 0.11 * sc, 0.06 * sc, 0.44 * sc], [s * 0.07 * sc, -0.06 * sc, 0.56 * sc], 0.036 * sc, 0.008 * sc, 5);
   }
 
+  // Paired chelicerae close on the bite cue. The scythes frame the mouth.
+  const jaws = SIDES.map(s => {
+    const claw = joint(body, s < 0 ? "MandibleR" : "MandibleL", [s*.237,.137,.683]);
+    rock(claw, crimson, [0,0,.066],[.118,.133,.14],[0,0,0],true);
+    rod(claw, spike, [0,0,.105],[s*.037,-.14,.245],.077,.044,6);
+    rod(claw, spike, [s*.037,-.14,.245],[-s*.081,-.196,.291],.047,.002,6);
+    rod(body, crimson, [s*.048,.427,.685],[s*.315,.515,.472],.039,.085,6);
+    rock(body, eye, [s*.087,.465,.596],[.041,.042,.045]);
+    for(let i=0;i<3;i++) {
+      const z = -.38 - i*.338;
+      rock(body, i===1 ? 0x61304a : 0x422040, [s*.39,.653,z],[.262,.238,.315],[.1,0,-s*.45]);
+      rod(body, crimson,[s*.044,.994,z],[s*.475,.84,z-.137],.068,.024,5);
+      rod(body, spike,[s*.442,.762,z],[s*.665,.952,z-.117],.071,.002,5);
+    }
+    return {claw,s};
+  });
+
   // 2 towering scythe-like front impaling forelegs!
   const scythes = SIDES.map((s) => {
     const scy = joint(body, s < 0 ? "ScytheR" : "ScytheL", [s * 0.26 * sc, 0.18 * sc, 0.34 * sc]);
     rod(scy, crimson, [0, 0, 0], [s * 0.22 * sc, 0.34 * sc, 0.26 * sc], 0.075 * sc, 0.055 * sc, 6);
     rod(scy, spike, [s * 0.22 * sc, 0.34 * sc, 0.26 * sc], [s * 0.08 * sc, 0.06 * sc, 0.68 * sc], 0.055 * sc, 0.01 * sc, 5);
+    rock(scy, carapace,[s*.355,.549,.428],[.145,.153,.157]);
+    rod(scy,crimson,[s*.344,.539,.432],[s*.464,.803,.397],.089,.003,5);
+    for(let j=0;j<3;j++) {
+      const x = s*(.316-j*.044), y=.465-j*.088, z=.552+j*.132;
+      rod(scy,spike,[x,y,z],[x-s*.108,y-.046,z-.015],.043,.003,5);
+    }
     return { s, scy };
   });
 
@@ -284,6 +307,9 @@ function buildBebilith(impactCueMs: number) {
       const leg = joint(body, `SpiderLeg_${s < 0 ? "R" : "L"}_${idx}`, [s * 0.26 * sc, 0.06 * sc, z]);
       rod(leg, carapace, [0, 0, 0], [s * 0.38 * sc, 0.2 * sc, 0.04 * sc], 0.065 * sc, 0.048 * sc, 5);
       rod(leg, crimson, [s * 0.38 * sc, 0.2 * sc, 0.04 * sc], [s * 0.54 * sc, -0.42 * sc, 0.08 * sc], 0.048 * sc, 0.02 * sc, 5);
+      rock(leg, 0x542844,[s*.62,.33,.068],[.128,.137,.112]);
+      rod(leg,spike,[s*.62,.34,.07],[s*.744,.521,.031],.056,.004,5);
+      rod(leg,carapace,[s*.72,-.04,.088],[s*.863,-.623,.123],.089,.033,6);
       legs.push({ s, idx, leg });
     }
   }
@@ -307,6 +333,10 @@ function buildBebilith(impactCueMs: number) {
     body.rotation.set(strike * 0.18 - load * 0.22 - flinch * 0.22 + fall * 0.12, 0, fall * 0.12);
     body.scale.set(1 + 0.14 * fall, 1 - 0.6 * fall, 1 + 0.14 * fall);
 
+    for(const {claw,s} of jaws) {
+      claw.rotation.y = s*(.21 + load*.69 - strike*.62);
+      claw.rotation.x = .15 - strike*.29 + fall*.38;
+    }
     for (const scy of scythes) {
       scy.scy.rotation.set(-load * 0.65 + strike * 0.62 + (idle ? sin(u + scy.s) * 0.12 : 0) + fall * 0.45, scy.s * (0.14 - strike * 0.3), 0);
     }

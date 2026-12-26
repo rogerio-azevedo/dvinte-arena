@@ -20,11 +20,11 @@ import {
 } from "./lib";
 
 export function buildMohrg(): BakedModelResult {
-  const boneMain = mat("Osso envelhecido", 0xd2c4a3, { roughness: 0.8 });
-  const boneDark = mat("Osso manchado", 0x918266, { roughness: 0.86 });
+  const boneMain = mat("Osso envelhecido", 0xe3d3ae, { roughness: 0.8 });
+  const boneDark = mat("Osso manchado", 0x826344, { roughness: 0.86 });
   const jointDark = mat("Articulação escura", 0x3b332d, { roughness: 0.92 });
   const tendrilDeep = mat("Gavinha púrpura escura", 0x5c2039, { roughness: 0.72, metalness: 0.08 });
-  const tendrilMid = mat("Gavinha carmesim-ameixa", 0x7d2e4f, { roughness: 0.7, metalness: 0.08 });
+  const tendrilMid = mat("Gavinha carmesim-ameixa", 0xa2315b, { roughness: 0.7, metalness: 0.08 });
   const tendrilDark = mat("Gavinha sombreada", 0x3b1526, { roughness: 0.78 });
   const tongueMain = mat("Língua roxa", 0x9638bc, { roughness: 0.56, metalness: 0.08 });
   const tongueTip = mat("Ponta língua roxa", 0xc872f0, { roughness: 0.48, metalness: 0.1 });
@@ -233,6 +233,12 @@ export function buildMohrg(): BakedModelResult {
     0.75,
   );
 
+  head.scale.setScalar(1.18);
+  for (const s of [-1,1]) {
+    rod(head, `Crista_${s}`, [s*.018,.104,.156],[s*.115,.153,.118],.018,.028,boneDark,6);
+    rod(head, `Presa_${s}`, [s*.071,-.023,.152],[s*.064,-.092,.173],.015,.003,boneMain,6);
+    tube(tongue2, `Gancho_${s}`, [[0,0,.077],[s*.037,.017,.119],[s*.018,.044,.153]], [.014,.012,.002],tongueTip,6,6,.86);
+  }
   // === HEAVY SKELETAL ARMS WRAPPED IN TENDRILS & BONY SLAM FISTS ===
   const arms: Record<"L" | "R", { shoulder: T.Group; elbow: T.Group; hand: T.Group }> = {} as never;
   for (const s of [-1, 1]) {
@@ -260,6 +266,11 @@ export function buildMohrg(): BakedModelResult {
     );
 
     ell(elbow, `Cotovelo_Osso_${tag}`, [0, 0, 0], [0.056, 0.054, 0.056], jointDark, 8);
+    for (let j=0;j<3;j++){
+      ell(shoulder,`Escapula_${tag}_${j}`,[s*.034,-j*.039,.012],[.093-j*.009,.05,.094],j===1?boneDark:boneMain,8);
+      rod(elbow,`Espora_${tag}_${j}`,[s*.042,-.052-j*.059,0],[s*(.135-j*.019),.037-j*.064,-.032],.036,.003,boneDark,5);
+    }
+    tube(elbow, `Gavinha_Pulso_${tag}`, [[s*.046,0,.02],[0,-.082,.074],[-s*.062,-.131,.011],[0,-.176,-.049],[s*.061,-.236,.039]], [.028,.032,.026,.021,.014],tendrilMid,10,6,.95);
     // Twin radius/ulna style thick skeletal forearm
     rod(elbow, `Radio_${tag}`, [s * 0.022, -0.01, 0.01], [s * 0.018, -0.26, 0.025], 0.026, 0.024, boneMain, 6);
     rod(elbow, `Ulna_${tag}`, [-s * 0.02, -0.01, -0.012], [-s * 0.018, -0.26, 0.01], 0.026, 0.024, boneDark, 6);
@@ -399,12 +410,12 @@ export function buildMohrg(): BakedModelResult {
     const tWave1 = idle || walk ? Math.sin(cyc) : 0;
     const tWave2 = idle || walk ? Math.cos(cyc * 2) : 0;
     tongue0.rotation.set(
-      0.34 - 0.52 * tongueLash + 0.1 * tWave1 + 0.22 * recoil + 0.25 * fall,
+      0.44 - 1.25 * tongueLash + 0.1 * tWave1 + 0.22 * recoil + 0.25 * fall,
       0.24 * tWave1 - 0.12 * tongueLash,
       0.08 * tWave2,
     );
     tongue1.rotation.set(
-      0.42 - 0.58 * tongueLash + 0.14 * tWave2 + 0.18 * fall,
+      0.52 - 0.79 * tongueLash + 0.14 * tWave2 + 0.18 * fall,
       -0.32 * tWave1 + 0.18 * tWave2,
       0.1 * tWave1,
     );

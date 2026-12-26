@@ -187,24 +187,24 @@
       "mohrg"
     ],
     "notes": "Esqueleto arqueado entrelaçado por gavinhas estilizadas púrpuras e língua roxa articulada em 3 segmentos; ataque principal slam conforme a ficha. Língua de toque, paralisia, agarrar melhorado e criar crias não estão simulados.",
-    "sha256": "d9c42a06973421ed78f7bfe87408abad8a1f189272f5e7081e419f3d3f48b9dc",
-    "bytes": 322728,
+    "sha256": "f29dfd7f7db2510f37b3d841702f51bd4d39c449316952e428cc436e47df82ec",
+    "bytes": 377276,
     "rawBounds": [
       0.9455,
-      1.4578,
+      1.4973,
       0.6856
     ],
     "scaledBounds": [
-      0.694,
+      0.676,
       1.07,
-      0.503
+      0.49
     ],
     "minY": 0.002,
     "measuredImpactCueMs": 412,
-    "strikeForwardReach": 0.536,
+    "strikeForwardReach": 0.522,
     "attackReturnError": 0,
-    "deathCoreY": 0.288,
-    "deathEndHeight": 0.4,
+    "deathCoreY": 0.306,
+    "deathEndHeight": 0.415,
     "seconds": {
       "Idle": 2.3,
       "Walk": 0.98,
