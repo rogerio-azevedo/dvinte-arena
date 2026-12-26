@@ -253,8 +253,8 @@
     "size": "large",
     "targetHeight": 1.7,
     "url": "/minis/tokens/monsters/werewolf-lord-hybrid-form.glb",
-    "bytes": 120448,
-    "sha256": "50ac2bbeb6495cb327dca135460b534b2ec817917e64f7595bac46bb92fdcf4b",
+    "bytes": 532680,
+    "sha256": "32e2b846a2f3be87569985ffcb66a16125d9ef6549e60d8543d7065c0ca0f017",
     "clips": [
       {
         "name": "Idle",

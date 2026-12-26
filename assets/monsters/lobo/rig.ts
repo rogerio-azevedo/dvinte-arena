@@ -327,6 +327,7 @@ function wolf(form: Form) {
   });
   return rig;
 }
+export { wolf as buildWolfRig };
 export type WolfRig = ReturnType<typeof wolf>;
 export function buildWolf(form: Form, cueMs: number) {
   const rig = wolf(form);

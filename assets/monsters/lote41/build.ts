@@ -1,3 +1,4 @@
+import { buildHybrid } from "../lobo/hybrid";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -617,88 +618,6 @@ function buildWerewolfLordHuman(impactCueMs: number) {
   return { root, clips: bakeClips(root, pose, impactCueMs) };
 }
 
-// 9. WEREWOLF LORD (Hybrid Form) — Large CR 14 hulking black-maned crimson-marked alpha dire-werewolf hybrid matching LORD_WOLF_TOKEN!
-function buildWerewolfLordHybrid(impactCueMs: number) {
-  const { rock, rod, lit, finish } = sculpt();
-  const fur = 0x222228;
-  const darkMane = 0x121216;
-  const crimson = 0x991c22;
-  const muzzle = 0x3b383d;
-  const bone = 0xf0e4cd;
-  const eye = lit(0xffb422);
-
-  const root = new T.Group();
-  root.name = "Root";
-  const body = joint(root, "Body", [0, 0.72, 0]);
-
-  // Hulking arched predator chest with dark dire-wolf mane & crimson battle markings!
-  rock(body, fur, [0, 0.16, 0.06], [0.3, 0.32, 0.24], [0.22, 0, 0], true);
-  rock(body, darkMane, [0, 0.3, -0.04], [0.34, 0.22, 0.26], [0.18, 0, 0], true);
-  rock(body, crimson, [0, 0.22, 0.24], [0.18, 0.12, 0.06], [0.22, 0, 0], false);
-  rock(body, fur, [0, -0.1, -0.02], [0.22, 0.18, 0.18], [0, 0, 0], true);
-
-  // Snarling dire-wolf head with crimson war-stripe, upright ears & fangs
-  const head = joint(body, "Head", [0, 0.46, 0.2]);
-  rock(head, darkMane, [0, 0.05, 0], [0.14, 0.14, 0.15], [0, 0, 0], true);
-  rod(head, muzzle, [0, 0.02, 0.08], [0, -0.01, 0.32], 0.095, 0.055, 6);
-  rock(head, crimson, [0, 0.1, 0.14], [0.045, 0.03, 0.12], [0, 0, 0], false);
-  for (const s of SIDES) {
-    rod(head, darkMane, [s * 0.09, 0.14, -0.02], [s * 0.13, 0.3, -0.05], 0.042, 0.008, 4);
-    rock(head, eye, [s * 0.068, 0.075, 0.14], [0.028, 0.024, 0.022], [0, 0, 0], true);
-    rod(head, bone, [s * 0.045, -0.04, 0.24], [s * 0.048, -0.12, 0.26], 0.016, 0.003, 4);
-  }
-
-  // Bushy wolf tail
-  const tail = joint(body, "Tail", [0, -0.12, -0.16]);
-  rod(tail, darkMane, [0, 0, 0], [0, -0.14, -0.44], 0.085, 0.042, 6);
-
-  // Rending alpha werewolf arms with crimson shoulder guards & wicked claws
-  const arms = SIDES.map((s) => {
-    const a = joint(body, s < 0 ? "ArmR" : "ArmL", [s * 0.34, 0.28, 0.1]);
-    rock(a, crimson, [0, 0.04, 0], [0.1, 0.085, 0.1], [0, 0, 0], true);
-    rod(a, fur, [0, 0, 0], [s * 0.06, -0.32, 0.18], 0.09, 0.072, 6);
-    rod(a, darkMane, [s * 0.06, -0.32, 0.18], [s * 0.02, -0.5, 0.34], 0.072, 0.058, 6);
-    for (const ci of [-1, 0, 1]) {
-      rod(a, bone, [s * 0.02 + ci * 0.036, -0.5, 0.36], [s * 0.02 + ci * 0.042, -0.54, 0.56], 0.018, 0.004, 4);
-    }
-    return { s, a };
-  });
-
-  // Digitigrade wolf hind legs
-  const legs = SIDES.map((s) => {
-    const leg = joint(body, s < 0 ? "LegR" : "LegL", [s * 0.16, -0.18, -0.02]);
-    rod(leg, fur, [0, 0, 0], [0, -0.26, -0.1], 0.098, 0.072, 6);
-    rod(leg, darkMane, [0, -0.26, -0.1], [0, -0.54, 0.06], 0.072, 0.056, 6);
-    rock(leg, muzzle, [0, -0.56, 0.1], [0.085, 0.048, 0.14], [0, 0, 0], true);
-    return { s, leg };
-  });
-
-  finish();
-  optimizeBipedGeometry(root);
-
-  function pose(name: string, t: number) {
-    const idle = name === "Idle";
-    const walk = name === "Walk";
-    const attack = name === "Attack";
-    const hit = name === "Hit";
-    const death = name === "Death";
-    const u = idle || walk ? t * 2 * PI : 0;
-    const load = attack ? bell(t, 0, 0.24, 0.45) : 0;
-    const strike = attack ? bell(t, 0.24, 0.5, 0.85) : 0;
-    const flinch = hit ? bell(t, 0, 0.3, 1) : 0;
-    const fall = death ? smooth(t / 0.85) : 0;
-
-    body.position.set(0, 0.72 * (1 - 0.62 * fall) + (idle ? sin(u) * 0.025 : walk ? Math.abs(sin(u)) * 0.05 : 0), strike * 0.38 - load * 0.12 - flinch * 0.1);
-    body.rotation.set(strike * 0.22 - load * 0.18 - flinch * 0.24 + fall * 0.24, 0, fall * 0.08);
-    body.scale.set(1 + 0.08 * fall, 1 - 0.68 * fall, 1 + 0.08 * fall);
-    tail.rotation.set(-fall * 0.3, idle || walk ? sin(u) * 0.32 : 0, 0);
-    for (const ar of arms) ar.a.rotation.set(-load * 1.1 + strike * 0.22 - fall * 1.45, 0, ar.s * fall * 0.65);
-    for (const l of legs) l.leg.rotation.set(walk ? sin(u + (l.s > 0 ? 0 : PI)) * 0.5 : fall * 1.4, 0, 0);
-    groundRoot(root, death ? 0.07 * fall : 0);
-  }
-  return { root, clips: bakeClips(root, pose, impactCueMs) };
-}
-
 type Builder = (impactCueMs: number) => { root: T.Group; clips: T.AnimationClip[] };
 
 const BUILDERS: Record<string, Builder> = {
@@ -710,7 +629,7 @@ const BUILDERS: Record<string, Builder> = {
   uvuudaum: buildUvuudaum,
   xixecal: buildXixecal,
   "werewolf-lord-human-form": buildWerewolfLordHuman,
-  "werewolf-lord-hybrid-form": buildWerewolfLordHybrid,
+  "werewolf-lord-hybrid-form": (cue) => buildHybrid("lord", cue),
 };
 
 async function main() {

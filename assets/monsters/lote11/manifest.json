@@ -274,8 +274,8 @@
     "size": "medium",
     "targetHeight": 1.06,
     "url": "/minis/tokens/monsters/werewolf-hybrid-form.glb",
-    "bytes": 156432,
-    "sha256": "d139101ca8759cc9aeb7652d25878ae30f353af51cbd129f4a71725225859c0e",
+    "bytes": 472160,
+    "sha256": "6b2393dc110e3df8176c1377e259c1c0901bcf14cc5b0ed8536ed7c1eb639228",
     "clips": [
       {
         "name": "Idle",

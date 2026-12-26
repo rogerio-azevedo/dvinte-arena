@@ -1,3 +1,4 @@
+import { buildHybrid } from "../lobo/hybrid";
 import { buildWolf } from "../lobo/rig";
 import * as T from "three";
 import { createHash } from "node:crypto";
@@ -427,27 +428,6 @@ const BIPED_CONFIGS: Record<string, BipedConfig> = {
       cloak: 0x5c4c40,
     },
   },
-  "werewolf-hybrid-form": {
-    id: "werewolf-hybrid-form",
-    scale: 1.06,
-    headKind: "wolf",
-    build: "bulky",
-    weaponRight: "claw",
-    offhandLeft: "claw",
-    tail: "wolf",
-    palette: {
-      skin: 0x544c46,
-      fur: 0x4c4642,
-      snout: 0x6c625a,
-      hair: 0x2c2826,
-      tunic: 0x3c4434,
-      armor: 0x4a3e34,
-      trim: 0x7a6852,
-      weapon: 0xe6e0cc,
-      weaponTrim: 0x7a6852,
-      eye: 0xffb822,
-    },
-  },
 };
 
 const BEAST_BUILDERS: Record<string, () => Lote11BeastRig> = {
@@ -476,6 +456,8 @@ async function main() {
     const bipedCfg = BIPED_CONFIGS[token.id];
     if (token.id === "winter-wolf") {
       ({ root, clips } = buildWolf("frost", token.impactCueMs!));
+    } else if (token.id === "werewolf-hybrid-form") {
+      ({ root, clips } = buildHybrid("lycan", token.impactCueMs!));
     } else if (bipedCfg) {
       const rig = buildBiped(bipedCfg);
       root = rig.root;
