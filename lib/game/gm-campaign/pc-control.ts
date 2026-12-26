@@ -508,6 +508,7 @@ export function classifyCombatAction(
         alwaysSafeFallback: false,
         labelPt: "Consumível / poção / carga de item",
       };
+    case "convert-cleric-cure":
     case "cast":
       return {
         actionKind: "spells",

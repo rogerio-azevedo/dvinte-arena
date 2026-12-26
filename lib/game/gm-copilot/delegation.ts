@@ -683,9 +683,10 @@ export function filterLegalActionsByPerception(
   perception: DelegatedPerceptionProjection,
 ): CombatAction[] {
   if (perception.visibilityPolicy === "gm_tactical") {
-    return [...legalActions];
+    return legalActions.filter(action => action.type !== "convert-cleric-cure");
   }
   return legalActions.filter((action) => {
+    if (action.type === "convert-cleric-cure") return false; // MCP ainda não aceita origem exata de preparo.
     // Destruição parcial de mortos-vivos depende da lista completa de candidatos.
     // Não permita que o botão sem targetId sinalize presença/força de criatura oculta.
     if (action.type === "turn-undead" || action.type === "greater-turn-undead") return false;

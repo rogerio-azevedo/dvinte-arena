@@ -1432,6 +1432,7 @@ export function combatantFromBuild(
         ? "rebuke" : paladinTurning > 0 ? "turn" : undefined;
     combatant.turnUndeadLevel = level;
     combatant.turnUndeadMode = mode;
+    combatant.clericCureConversionEnabled = mode === "turn" && Boolean(combatant.casterProgressions?.some(p=>p.listId==="cleric" && p.caster==="divine" && p.casting==="prepared"));
     combatant.turnUndeadGlory = effectiveDomains(build).includes("domain:glory");
     combatant.turnUndeadReligionBonus = (build.skillRanks["knowledge-religion"] ?? 0) >= 5 ? 2 : 0;
     const symbolIds = ["holy-symbol-wooden", "holy-symbol-silver"];

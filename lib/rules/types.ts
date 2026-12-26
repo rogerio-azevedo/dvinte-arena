@@ -1032,6 +1032,7 @@ export type CombatActionType =
   | "total-defense"
   | "withdraw"
   | "cast"
+  | "convert-cleric-cure"
   | "artifact-cast"
   | "rage"
   | "smite"
@@ -1081,7 +1082,7 @@ export interface CombatAction {
   targetId?: string;
   attackId?: string;
   spellId?: string;
-  /** Identificador exato da preparação (ex.: slot de domínio Anyspell) ao conjurar `cast`. */
+  /** Identificador exato da preparação para `cast` ou da origem consumida por `convert-cleric-cure`. */
   preparedEntryId?: string;
   metamagic?: import("./spells/metamagic").DurationMetamagic;
   itemId?: string;
@@ -1569,6 +1570,8 @@ export interface Combatant {
   /** Nível de expulsão real, distinto de nível de personagem/conjurador. */
   turnUndeadLevel?: number;
   turnUndeadMode?: import("./turn-undead").TurningMode;
+  /** Conversão clerical explícita de cura (não usa domínio/Anyspell); somente superfícies homologadas. */
+  clericCureConversionEnabled?: boolean;
   turnUndeadReligionBonus?: number;
   turnUndeadGlory?: boolean;
   turnUndeadHasHolySymbol?: boolean;

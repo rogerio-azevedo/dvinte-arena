@@ -475,6 +475,7 @@ export function ActionBar({
   const [drawerState, setDrawerState] = useState<{ actorId: string | undefined; kind: DrawerKind } | null>(null);
   const [stallConfirmKey, setStallConfirmKey] = useState<string | null>(null);
   const [transformSearch, setTransformSearch] = useState("");
+  const [cureConversionChoice, setCureConversionChoice] = useState<{ actorId: string; entryId: string; spellId: string } | null>(null);
   const [impactChoice, setImpactChoice] = useState<{ actorId: string; formId: string } | null>(null);
   const [hellfireArmed, setHellfireArmed] = useState(false);
   const [selectedEssenceId, setSelectedEssenceId] = useState<string | null>(null);
@@ -658,7 +659,19 @@ export function ActionBar({
   const isActorProne = Boolean(actor?.conditions.includes("prone"));
   const canWalkLegal = legal.some((a) => a.type === "move" || a.type === "climb" || a.type === "hop-up" || a.type === "jump-down" || a.type === "long-jump");
   const canStepLegal = legal.some((a) => a.type === "five-foot-step");
-  const canCastLegal = legal.some((a) => a.type === "cast");
+  const canCastLegal = legal.some((a) => a.type === "cast" || a.type === "convert-cleric-cure");
+  const cureConversions = legal.filter(a => a.type === "convert-cleric-cure" && a.preparedEntryId && a.spellId);
+  const conversionSourceIds = new Set(cureConversions.map(a=>a.preparedEntryId));
+  const conversionSources = (actor?.preparedEntries ?? []).filter(e=>conversionSourceIds.has(e.entryId));
+  const cureChoice = cureConversionChoice && cureConversionChoice.actorId === actorId && conversionSourceIds.has(cureConversionChoice.entryId)
+    ? cureConversionChoice : null;
+  const conversionChoices = cureChoice
+    ? cureConversions.filter(a=>a.preparedEntryId === cureChoice.entryId)
+    : [];
+  const conversionSpellIds = [...new Set(conversionChoices.map(a=>a.spellId!))];
+  const selectedConversionActions = cureChoice
+    ? conversionChoices.filter(a=>a.spellId===cureChoice.spellId)
+    : [];
   const canAttackLegal = legal.some(
     (a) => a.type === "attack" || a.type === "charge" || a.type === "full-attack",
   );
@@ -1814,6 +1827,51 @@ export function ActionBar({
             );
           })}
         </div>
+      )}
+      {actor?.clericCureConversionEnabled && (
+        <section className="space-y-2 rounded-xl border border-emerald-600/40 bg-emerald-950/30 p-3 text-xs text-emerald-100">
+          <p className="text-sm font-medium">Conversão espontânea de cura</p>
+          <p>Perder uma magia preparada normal para curar, sem ocupar outro espaço.</p>
+          {conversionSources.length === 0 ? <p>Sem preparo e alvo de toque elegíveis neste turno. Domínio, Anyspell e preparos metamágicos não entram nesta conversão.</p> : (
+            <>
+              <label className="block">Preparação a perder
+                <select aria-label="Preparação a perder" className="mt-1 w-full rounded border border-emerald-500/50 bg-[#141e15] p-2"
+                  value={cureChoice?.entryId ?? ""} onChange={event=>setCureConversionChoice({actorId:actor.id,entryId:event.target.value,spellId:""})}>
+                  <option value="">Escolher explicitamente</option>
+                  {conversionSources.map((entry,i)=><option key={entry.entryId} value={entry.entryId}>
+                    {getSpell(entry.spellId).name} · {entry.circle}º círculo · preparo {i+1}
+                  </option>)}
+                </select>
+              </label>
+              {cureChoice && (
+                <label className="block">Cura a conjurar
+                  <select aria-label="Cura a conjurar" className="mt-1 w-full rounded border border-emerald-500/50 bg-[#141e15] p-2"
+                    value={conversionSpellIds.includes(cureChoice.spellId) ? cureChoice.spellId : ""}
+                    onChange={event=>setCureConversionChoice({...cureChoice,spellId:event.target.value})}>
+                    <option value="">Selecionar magia de cura</option>
+                    {conversionSpellIds.map(id=><option key={id} value={id}>{getSpell(id).name} · {getSpell(id).levelsByList?.cleric}º círculo</option>)}
+                  </select>
+                </label>
+              )}
+              {selectedConversionActions.length > 0 && (
+                <div className="space-y-1">
+                  {selectedConversionActions.some(a=>a.defensive) && <p>Conjuração na defensiva (teste de Concentração).</p>}
+                  <div className="flex flex-wrap gap-2">
+                    {selectedConversionActions.map(action=>{
+                      const name=action.targetId===actor.id ? actor.name : combatantNames?.[action.targetId ?? ""] ?? targets.find(t=>t.id===action.targetId)?.name;
+                      if (!name) return null;
+                      return <button key={action.targetId} type="button" disabled={disabled}
+                        className="min-h-10 rounded border border-emerald-500/60 px-3 py-2"
+                        onClick={()=>{onAction(action);setCureConversionChoice(null);setDrawer(null);}}>
+                        Curar {name}
+                      </button>;
+                    })}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </section>
       )}
       {actor?.feats.includes("divine-metamagic") &&
         (actor.divineMetamagicFeatId === "persistent-spell" || actor.divineMetamagicFeatId === "extend-spell") && (

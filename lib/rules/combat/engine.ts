@@ -1,3 +1,4 @@
+import { CLERIC_SINGLE_CURES, isLivingCureTarget, resolveClericCureConversion } from "../spells/cleric-cure-conversion";
 import { effectiveTurningHitDice, maxTurningHitDice, resolveUndeadTurning, spendTurningAttempts, spendGreaterTurningAttempt, type TurningCandidate } from "../turn-undead";
 import { clearTemporaryHp, grantTemporaryHp } from "../temporary-hp";
 import { effectiveBab } from "../base-attack";
@@ -5406,9 +5407,16 @@ function resolveSpell(
   if (!action.spellId) throw new Error("Magia não informada");
   const baseSpell = getSpell(action.spellId);
   if (baseSpell.id === "polymorph") throw new Error("Escolha uma forma de Metamorfose na ação Transformar.");
+  const cureConversion = action.type === "convert-cleric-cure";
   const chosenEntry = !opts.skipSpend
-    ? resolvePreparedEntryForCast(actor, baseSpell.id, action.preparedEntryId)
+    ? cureConversion
+      ? resolveClericCureConversion(actor, baseSpell.id, action.preparedEntryId)
+      : resolvePreparedEntryForCast(actor, baseSpell.id, action.preparedEntryId)
     : undefined;
+  if (cureConversion && (!chosenEntry || opts.skipSpend || action.metamagic ||
+      !action.targetId || !state.combatants.some(c=>c.id===action.targetId && c.team===actor.team && isLivingCureTarget(c)))) {
+    throw new Error("Conversão de cura inválida ou indisponível.");
+  }
   if (!opts.skipSpend && action.preparedEntryId && !chosenEntry) {
     throw new Error("Espaço de magia preparada indisponível ou já gasto.");
   }
@@ -5417,7 +5425,7 @@ function resolveSpell(
     if (opts.skipSpend || !action.preparedEntryId || reason) throw new Error(reason ?? "Metamagia exige preparo explícito");
   }
   const spend = () => {
-    const spent = spendSpell(actor, baseSpell.id, chosenEntry?.entryId ?? action.preparedEntryId);
+    const spent = spendSpell(actor, cureConversion ? chosenEntry!.spellId : baseSpell.id, chosenEntry?.entryId ?? action.preparedEntryId);
     if (spent && action.metamagic) debitDivineMetamagic(state, actor, action.metamagic);
     return spent;
   };
@@ -5523,6 +5531,7 @@ function resolveSpell(
     actorId: actor.id,
     message: viaAnyspell
       ? `${actor.name} conjura ${spell.name} (Anyspell · Domínio ${viaAnyspell.domainSlotCircle}º · Arcana ${viaAnyspell.arcaneCircle}º · NC ${viaAnyspell.casterLevel}).`
+      : cureConversion ? `${actor.name} converte uma preparação normal do ${chosenEntry!.circle}º círculo em ${spell.name}.`
       : `${actor.name} conjura ${spell.name}${preparedMeta ? " (preparo metamágico)" : ""}.`,
   });
 
@@ -8907,6 +8916,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       spellId: string,
       defensive: boolean,
       preparedEntryId?: string,
+      cureConversion = false,
     ) => {
       if (spellId === "polymorph") return; // rota transform exige forma e fonte explícitas
       let def;
@@ -8917,7 +8927,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       }
       if (tacticsV2 && !canCastInGrappleState(state, actor, def).allowed) return;
       const baseFields: Pick<CombatAction, "type" | "actorId" | "spellId" | "preparedEntryId" | "defensive"> = {
-        type: "cast",
+        type: cureConversion ? "convert-cleric-cure" : "cast",
         actorId: actor.id,
         spellId,
         ...(preparedEntryId ? { preparedEntryId } : {}),
@@ -8927,6 +8937,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         actions.push({ ...baseFields, targetId: actor.id });
       } else if (def.target === "ally") {
         for (const ally of allies) {
+          if (cureConversion && (!isLivingCureTarget(ally) || combatDistanceFeet(state, actor, ally) > 5)) continue;
           if (
             combatDistanceFeet(state, actor, ally) <= def.rangeFeet &&
             hasCombatantLineOfSight(state, actor, ally) &&
@@ -8965,6 +8976,18 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         for (const entry of actor.preparedEntries!) {
           if ((!entry.viaAnyspell && !entry.preparedMetamagic) || entry.spent || !entry.executable) continue;
           pushCastActionsForSpell(entry.spellId, defensive, entry.entryId);
+        }
+        // Threatened conversion is intentionally defensive only until the engine's
+        // ordinary damage-interrupt concentration contract is complete.
+        if (actor.clericCureConversionEnabled && !globallyGrappled &&
+            (defensive || !threatenedByEnemy(state, actor))) {
+          for (const entry of actor.preparedEntries!) {
+            for (const cureId of CLERIC_SINGLE_CURES) {
+              if (resolveClericCureConversion(actor,cureId,entry.entryId)) {
+                pushCastActionsForSpell(cureId, defensive, entry.entryId, true);
+              }
+            }
+          }
         }
       }
     };
@@ -11331,14 +11354,16 @@ function applyActionImpl(
           ? `${actor.name} usa Especialização em Combate (−${amount} ataque, +${amount} CA).`
           : `${actor.name} encerra a Especialização em Combate.`,
     });
-  } else if (action.type === "cast") {
+  } else if (action.type === "cast" || action.type === "convert-cleric-cure") {
     if (isTacticsV2(next) && isGloballyGrappled(next, actor.id)) {
       resolveSpell(next, actor, chosen, rng, { skipProvoke: true });
       spendStandardAction(actor);
     } else if (chosen.defensive && threatenedByEnemy(next, actor)) {
       const baseSpell = chosen.spellId ? getSpell(chosen.spellId) : null;
       if (!baseSpell) throw new Error("Magia não informada");
-      const prepEntry = resolvePreparedEntryForCast(actor, baseSpell.id, chosen.preparedEntryId);
+      const prepEntry = chosen.type === "convert-cleric-cure"
+        ? resolveClericCureConversion(actor,baseSpell.id,chosen.preparedEntryId)
+        : resolvePreparedEntryForCast(actor, baseSpell.id, chosen.preparedEntryId);
       if (chosen.preparedEntryId && !prepEntry) {
         throw new Error("Espaço de magia preparada indisponível ou já gasto.");
       }
@@ -11366,7 +11391,7 @@ function applyActionImpl(
             : `${actor.name} falha na Concentração (${total} contra CD ${dc}) e perde a magia.`,
       });
       if (total < dc) {
-        const spent = spendSpell(actor, baseSpell.id, prepEntry?.entryId ?? chosen.preparedEntryId);
+        const spent = spendSpell(actor, chosen.type === "convert-cleric-cure" ? prepEntry!.spellId : baseSpell.id, prepEntry?.entryId ?? chosen.preparedEntryId);
         if (spent && chosen.metamagic) debitDivineMetamagic(next, actor, chosen.metamagic);
         spendStandardAction(actor);
       } else {
@@ -11548,6 +11573,7 @@ function applyActionImpl(
     action.type === "total-defense" ||
     action.type === "withdraw" ||
     action.type === "cast" ||
+    action.type === "convert-cleric-cure" ||
     action.type === "turn-undead" ||
     action.type === "greater-turn-undead" ||
     action.type === "eldritch-blast" ||

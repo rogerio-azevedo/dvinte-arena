@@ -813,6 +813,7 @@ export function buildCampaignChapterCombat(input: {
     // até a persistência canônica dos usos e efeitos entre cenas estar integrada.
     hero.turnUndeadRemaining = undefined;
     hero.greaterTurningRemaining = undefined;
+    hero.clericCureConversionEnabled = false;
     hero.divineMetamagicFeatId = undefined;
     // Preparos metamágicos convencionais também não podem renascer por encontro.
     // Preserve a ocorrência reservada (não a transforme em magia normal).

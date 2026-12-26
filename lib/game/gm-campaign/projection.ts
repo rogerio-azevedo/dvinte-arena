@@ -123,6 +123,7 @@ function redactEnemyCombatant(
         turnResistance: undefined,
         turnUndeadLevel: undefined,
         turnUndeadMode: undefined,
+        clericCureConversionEnabled: undefined,
         turnUndeadReligionBonus: undefined,
         turnUndeadGlory: undefined,
         turnUndeadHasHolySymbol: undefined,

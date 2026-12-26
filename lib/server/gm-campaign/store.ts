@@ -3695,6 +3695,7 @@ export async function executeGmSessionCommand(
               action.type === "full-attack" ||
               action.type === "charge" ||
               action.type === "cast" ||
+              action.type === "convert-cleric-cure" ||
               action.type === "eldritch-blast" ||
               action.type === "eldritch-glaive" ||
               action.type === "grapple-start" ||
