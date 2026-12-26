@@ -23,8 +23,8 @@
     "monsterIds": [
       "shield-guardian"
     ],
-    "bytes": 685500,
-    "sha256": "c4e0373b065cf07a66c5281b90e0559cd15d054279dc5c514d4a5b2df8f82d76"
+    "bytes": 817708,
+    "sha256": "1802babd1ecfade3d482814e468fa3a2fbbe548388c0cd8af408b6712499b11e"
   },
   {
     "id": "astral-construct",
@@ -58,8 +58,8 @@
       "8th-level-astral-construct",
       "9th-level-astral-construct"
     ],
-    "bytes": 230708,
-    "sha256": "88be55200e250dd4ede9d1072b8240c3eef4f34f11e6e02bb32cd599c248ebaa"
+    "bytes": 334760,
+    "sha256": "6484c380e4b91a177f1430738b86f476f0b0274b7c91231335db17f7fb82dd78"
   },
   {
     "id": "stone-golem",

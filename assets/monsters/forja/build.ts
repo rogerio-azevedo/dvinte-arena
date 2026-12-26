@@ -24,9 +24,9 @@ function forge(id: string) {
     gold = 0xffca58,
     ivory = 0xfff4ce;
   const base = shield
-    ? 0x275477
+    ? 0x246777
     : astral
-      ? 0x7743d0
+      ? 0x6041c5
       : iron
         ? 0x394258
         : stone
@@ -41,7 +41,7 @@ function forge(id: string) {
   const edge = shield
     ? gold
     : astral
-      ? 0xd490ff
+      ? 0x86dbff
       : iron
         ? 0xb6653b
         : stone
@@ -56,7 +56,7 @@ function forge(id: string) {
   const dark = shield
     ? 0x132c52
     : astral
-      ? 0x33226c
+      ? 0x1f194d
       : iron
         ? 0x222131
         : stone
@@ -76,7 +76,7 @@ function forge(id: string) {
           : air
             ? 0xfdf868
             : astral
-              ? 0xff9df3
+              ? 0xff92ed
               : 0x4ffff5,
     ),
     white = lit(0xfffce4);
@@ -121,6 +121,12 @@ function forge(id: string) {
   }
   const sparks: T.Group[] = [];
   if (astral) {
+    // Suspended fragments taper into a wake below the pelvis.
+    for (let i = 0; i < 8; i++) {
+      const a = i * 1.04, r = .04 + i * .014;
+      rock(trail, i % 3 ? base : magic, [sin(a) * r, .11 + i * .048, cos(a) * r],
+        [.035 + i * .007, .063 + i * .013, .047], [0, a, -.34]);
+    }
     for (const s of sides)
       rock(trail, dark, [s * 0.22, 0.038, -0.018], [0.079, 0.041, 0.087]);
     rock(trail, edge, [0, 0.044, 0.097], [0.065, 0.05, 0.056]);
@@ -262,6 +268,21 @@ function forge(id: string) {
           [0, 0, -s * 0.51],
         );
     }
+    // A split crystalline mantle, with a luminous edge around the dark mask.
+    for (const s of sides) {
+      const mirror = (pts: number[][]) => pts.map(([x,y]) => [s*x,y]);
+      plate(chest, dark, [0,0,.216], mirror([[.03,.2],[.43,.36],[.32,.025],[.08,-.15]]), .043);
+      plate(chest, edge, [0,0,.267], mirror([[.065,.17],[.41,.34],[.25,.133],[.14,.076]]), .016);
+      plate(head, base, [0,0,.19], mirror([[.01,.26],[.225,.19],[.196,-.047],[.089,-.18],[.142,.087]]), .041);
+      rod(head, edge, [s*.17,.166,.24], [s*.071,-.123,.276], .027,.006,5);
+      rod(head, ivory, [s*.025,.207,.224],[s*.15,.35,.09],.034,.006,5);
+      for (let k = 0; k < 3; k++) {
+        const x = s*(.4 + k*.108);
+        rod(chest, k === 1 ? magic : edge, [x,.29+k*.092,-.09], [x+s*.183,.67+k*.09,-.18], .061,.002,5);
+      }
+    }
+    rock(head, white, [0,.072,.315],[.021,.091,.017]);
+    rivets(chest,[0,.012,.316],.173,8,.023);
     socket(chest, [0, 0.012, 0.275], 0.145, edge);
     rock(head, base, [0, 0.075, 0], [0.289, 0.391, 0.232]);
     rock(head, voidColor, [0, 0.023, 0.146], [0.219, 0.284, 0.144]);
@@ -644,6 +665,25 @@ function forge(id: string) {
             [0, -0.091 - j * 0.069, 0.216],
             [0.237, 0.033, 0.012],
           );
+      if (shield) {
+        // Overlapping pauldrons, visor vents and patinated knee guards.
+        const copper = 0xb05b27;
+        plate(arm, dark, [0,0,.264], [[-.195,.026],[-.14,.203],[.095,.245],[.22,.164],[.209,-.04],[0,-.117]], .031);
+        rod(arm, brass, [-.16,.132,.302],[.14,.185,.302],.027);
+        rock(arm, gold, [.012,.04,.302],[.071,.098,.045]);
+        rod(arm, dark, [s*.2,.073,0],[s*.298,.192,-.045],.154,.102);
+        rod(arm, copper, [s*.28,.163,-.045],[s*.338,.23,-.066],.105,.093);
+        for(let k=0;k<3;k++){
+          rod(head, brass, [s*.064,-.064-k*.036,.25],[s*.159,-.046-k*.036,.24],.012);
+          rock(fore, gold, [(k-1)*.091,-.319,.163],[.043,.042,.028]);
+        }
+        rod(head, gold, [s*.174,.129,.212],[0,.236,.166],.024);
+        rod(head, copper, [s*.18,-.04,.197],[s*.139,-.194,.169],.045,.024);
+        rock(calf, dark, [0,-.034,.202],[.113,.13,.055]);
+        rock(calf, gold, [0,-.035,.241],[.059,.084,.022]);
+        rod(chest, copper, [s*.15,-.193,.235],[s*.265,-.51,.211],.075,.105,6);
+        if(s===1) rivets(chest,[0,.024,.405],.152,6,.019);
+      }
       if (shield && s === 1) {
         const guard = joint(fore, "Aegis", [0, -0.179, 0]);
         const kite = [
@@ -662,6 +702,10 @@ function forge(id: string) {
           kite.map((p) => p.map((v) => v * 0.886)),
           0.043,
         );
+        for (const d of sides) {
+          plate(guard, base, [0,0,.339], [[d*.304,.286],[d*.28,-.108],[d*.072,-.282],[d*.144,-.118]],.012);
+          for(let i=0;i<4;i++) rock(guard, ivory,[d*(.329-i*.004),.261-i*.116,.348],[.019,.019,.019]);
+        }
         socket(guard, [0, 0.077, 0.367], 0.121, gold);
         for (const side of sides)
           for (let j = 0; j < 3; j++)
@@ -675,6 +719,13 @@ function forge(id: string) {
         rod(guard, gold, [0, -0.06, 0.365], [0, -0.38, 0.365], 0.052, 0.001);
       }
     } else if (earth || astral) {
+      if (astral) {
+        rock(arm, base, [s*.106,.091,0],[.241,.203,.214],[0,0,-s*.37]);
+        rod(arm, edge, [s*.047,.009,.187],[s*.25,.198,.078],.05,.008,5);
+        rod(fore, dark,[0,-.201,0],[0,-.29,0],.184,.172,7);
+        rod(fore, edge,[0,-.273,0],[0,-.302,0],.178,.149,7);
+        rock(fore, base, [-s*.128,-.338,.056],[.074,.119,.097],[0,0,s*.49]);
+      }
       const r = earth ? (s < 0 ? 0.376 : 0.272) : 0.182;
       rock(arm, dark, [s * 0.04, -0.127, 0], [0.161, 0.293, 0.172]);
       rock(arm, base, [s * 0.074, 0.042, 0], [r, r * 0.876, r]);
