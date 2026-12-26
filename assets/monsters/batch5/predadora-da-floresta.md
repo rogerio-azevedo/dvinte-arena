@@ -1,5 +1,7 @@
 # Predadora da Floresta — token 3D do DVinte
 
+> Registro histórico. Para gerar e conferir as aranhas em uso, consulte a [família da Floresta Esquecida](../aranhas/README.md).
+
 Arte procedural original de fantasia, inspirada na linguagem low-poly do bestiário anterior; sem copiar malha, textura ou rig de terceiros. Os termos de licenciamento do projeto DVinte aplicam-se ao modelo. A aranha Média anterior serve exclusivamente como referência visual e comparação, e permanece inalterada.
 
 - ID de arte `predadora-da-floresta`; vínculo exclusivo à ficha canônica `monstrous-spider-large`, Grande 2×2. Não altera ficha, propriedades de combate ou saves.

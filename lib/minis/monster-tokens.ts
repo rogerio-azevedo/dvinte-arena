@@ -202,6 +202,12 @@ export function combatantVisualMiniId(actor: {
     /^valdoria-(?:ch02-tome|ch03-(?:patrol|ronda|guardian))-enemy-[1-9]\d*$/.test(actor.id) &&
     /^Kobold (?:de Elite|Veterano|Ancestral)(?: \d+)?$/.test(actor.name)
   ) return KOBOLD_ELITE_TOKEN.id;
+  if (
+    actor.team === "monsters" &&
+    actor.id === "valdoria-ch06-predator-enemy-1" &&
+    (actor.miniId === "monstrous-spider-large" || actor.miniId === "predadora-da-floresta") &&
+    /^(?:A )?Tecelã das Raízes(?: 1)?$/.test(actor.name)
+  ) return TECELA_DAS_RAIZES_TOKEN.id;
   if (actor.team === "monsters" && actor.miniId === "orc-1st-level-warrior") {
     if (/^valdoria-ch05-(camp|gallery)-enemy-[1-9]\d*$/.test(actor.id)) return ORC_BATEDOR_TOKEN.id;
     if (/^valdoria-ch05-captain-enemy-[1-9]\d*$/.test(actor.id)) return ORC_GUARDA_TOKEN.id;
@@ -523,7 +529,7 @@ export const ARANHA_GIGANTE_TOKEN: MonsterToken = {
   attackClips: { melee: "Attack", natural: "Attack" },
   impactCueMs: 460,
   monsterIds: ["monstrous-spider-medium"],
-  notes: "Modelo original preservado na ficha Média: marcha de oito pernas e bote.",
+  notes: "Batedora com losango âmbar, marcha alternada de oito patas e bote.",
 };
 
 export const PREDADORA_DA_FLORESTA_TOKEN: MonsterToken = {
@@ -541,6 +547,16 @@ export const PREDADORA_DA_FLORESTA_TOKEN: MonsterToken = {
   impactCueMs: 546,
   monsterIds: ["monstrous-spider-large"],
   notes: "Carapaça espinhosa, oito patas articuladas e mordida. Sem teia, veneno ou alteração de regra adicionados pela arte.",
+};
+
+export const TECELA_DAS_RAIZES_TOKEN: MonsterToken = {
+  ...PREDADORA_DA_FLORESTA_TOKEN,
+  id: "tecela-das-raizes",
+  label: "Tecelã das Raízes",
+  displayName: "Tecelã das Raízes",
+  url: `${MONSTER_TOKENS_DIR}/tecela-das-raizes.glb`,
+  monsterIds: [],
+  notes: "Variante da Predadora Grande do capítulo 6. Coroa ramificada, olhos turquesa e bote alto.",
 };
 
 const OOZE_CLIPS = { idle: "Idle", walk: "Walk", hit: "Hit", death: "Death" };
@@ -977,6 +993,7 @@ export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   ESQUELETO_DA_VIGILIA_TOKEN,
   ARANHA_GIGANTE_TOKEN,
   PREDADORA_DA_FLORESTA_TOKEN,
+  TECELA_DAS_RAIZES_TOKEN,
   GARGULA_TOKEN,
   CUBO_GELATINOSO_TOKEN,
   GELATINA_OCRE_TOKEN,

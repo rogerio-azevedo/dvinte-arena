@@ -1,5 +1,7 @@
 # Valdória — artes da Vigília, Matilha e Floresta
 
+> Registro histórico. Para gerar e conferir as aranhas em uso, consulte a [família da Floresta Esquecida](../aranhas/README.md).
+
 Três GLBs autocontidos no estilo low-poly do jogo, sem reusar corpos/texturas KayKit. KayKit é referência estética, não origem das malhas. Criações originais do projeto; Lobo Atroz deriva do rig quadrúpede autoral do Lobo Cinzento, com geometria, pose, cadência, paleta e silhueta próprias.
 
 | Modelo | Ficha canônica | Aparência no tabuleiro | Contato visual |

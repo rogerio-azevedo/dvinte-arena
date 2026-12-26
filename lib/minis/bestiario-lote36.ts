@@ -112,7 +112,7 @@ const SPECS: readonly Lote36Spec[] = [
     impactCueMs: 430,
     previewYaw: -0.74,
     walkTimeScale: 1.16,
-    notes: "Aracnídeo Pequeno ardósia-carmesim de oito pernas articuladas, seis olhos rubi e quelíceras (~0,430 s).",
+    notes: "Aracnídeo Pequeno ardósia-carmesim de oito pernas articuladas, oito olhos rubi e quelíceras (~0,430 s).",
   },
   {
     id: "monstrous-spider-tiny",
