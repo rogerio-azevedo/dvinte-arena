@@ -101,6 +101,14 @@ const VALDORIA_LABELS: Record<CampaignBattlePreset, { name: string; desc: string
     name: "Altar das Doze Sentinelas (Desfiladeiro)",
     desc: "Passagem rochosa 20×14 com galeria coberta (teto 6 m), Terraço dos Pedreiros (1,5 m) e Pedestal das Sentinelas (3 m).",
   },
+  "valdoria-ch08-orcs": {
+    name: "Pátio da Fortaleza de Racha-Pedra",
+    desc: "Pátio 18×12 com muralha elevada (1,5 m), guarita (3 m), arqueiros orcs e cobertura de caixotes.",
+  },
+  "valdoria-ch08-ogre": {
+    name: "Câmara de Racha-Pedra (Fortaleza da Serra)",
+    desc: "Salão abobadado 20×14 com pilares largos para porte 2×2, Galeria de Serviço (1,5 m) e Balcão do Guindaste (3 m).",
+  },
 };
 
 export const GM_MAP_PRESET_CATEGORY_LABELS: Record<GmMapPreset["category"], string> = {
@@ -156,7 +164,8 @@ const VALDORIA_PRESETS: GmMapPreset[] = (
   const isDusk =
     id === "valdoria-ch05-blockade" ||
     id.startsWith("valdoria-ch06-") ||
-    id.startsWith("valdoria-ch07-");
+    id.startsWith("valdoria-ch07-") ||
+    id.startsWith("valdoria-ch08-");
   return {
     id,
     name: meta.name,

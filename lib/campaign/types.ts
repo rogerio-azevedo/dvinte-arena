@@ -81,7 +81,9 @@ export type CampaignEncounterStrategy =
   | "spiders-forest-rescue"
   | "spiders-forest-predator"
   | "bats-gorge-swarm"
-  | "gargoyles-gorge-sentinels";
+  | "gargoyles-gorge-sentinels"
+  | "orcs-tower-courtyard"
+  | "ogre-tower-boss";
 
 export interface CampaignEncounterSpec {
   id: string;

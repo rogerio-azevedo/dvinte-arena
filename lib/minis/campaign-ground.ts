@@ -22,6 +22,8 @@ export const CAMPAIGN_GROUND:Record<CampaignGroundPreset,{asset:string;width:num
  "valdoria-ch06-predator":{asset:"forest-root-nest.webp",width:20,height:14,textureWidth:16,textureHeight:11,tint:0xcfd6c6},
  "valdoria-ch07-bats":{asset:"gorge-slate-pass.webp",width:18,height:12,textureWidth:16,textureHeight:11,tint:0xd3dae4},
  "valdoria-ch07-gargoyles":{asset:"gorge-slate-pass.webp",width:20,height:14,textureWidth:16,textureHeight:11,tint:0xc5cedb},
+ "valdoria-ch08-orcs":{asset:"fortress-cobble-keep.webp",width:18,height:12,textureWidth:16,textureHeight:11,tint:0xd9cfc3},
+ "valdoria-ch08-ogre":{asset:"fortress-cobble-keep.webp",width:20,height:14,textureWidth:16,textureHeight:11,tint:0xcfc2b4},
 };
 
 /** Larger than the entire permitted camera frustum on ground: play camera can
@@ -36,6 +38,7 @@ const FALLBACK:Record<CampaignGroundPreset,number>={
  "valdoria-ch05-gallery":0x4d5662,"valdoria-ch05-blockade":0x5f6870,"valdoria-ch05-captain":0x5c5247,
  "valdoria-ch06-scouts":0x39442f,"valdoria-ch06-rescue":0x434934,"valdoria-ch06-predator":0x2f3528,
  "valdoria-ch07-bats":0x49505a,"valdoria-ch07-gargoyles":0x424954,
+ "valdoria-ch08-orcs":0x574e46,"valdoria-ch08-ogre":0x4c433c,
 };
 /** Extends the existing image at its exact texel/world-unit scale, mirrored at
  * the texture border. Original pixel density stays unchanged; expanded outdoors

@@ -5,6 +5,7 @@ import { CHAPTER04_JOURNEY } from "./ch04";
 import { CHAPTER05_JOURNEY } from "./ch05";
 import { CHAPTER06_JOURNEY } from "./ch06";
 import { CHAPTER07_JOURNEY } from "./ch07";
+import { CHAPTER08_JOURNEY } from "./ch08";
 
 /**
  * Contrato público de mídia da campanha "O Último Sino de Valdória".
@@ -24,6 +25,8 @@ export const VALDORIA_MEDIA = {
   chapter06Poster: "/campaign/valedoria/ground/forest-moss-trail.webp",
   /** Fallback local até o asset final `/campaign/valedoria/scenes/ch07-poster.webp` ser publicado. */
   chapter07Poster: "/campaign/valedoria/ground/gorge-slate-pass.webp",
+  /** Fallback local até o asset final `/campaign/valedoria/scenes/ch08-poster.webp` ser publicado. */
+  chapter08Poster: "/campaign/valedoria/ground/fortress-cobble-keep.webp",
 } as const;
 
 export const VALDORIA_CHAPTERS: CampaignChapter[] = [
@@ -198,9 +201,11 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     location: "Fortaleza da Serra",
     mapCoords: { x: 83, y: 21 },
     recommendedLevel: 6,
-    summary: "Infiltre a torre dominada por Racha-Pedra e recupere o segredo das pedras de ressonância.",
-    status: "locked",
-    lockReason: "Capítulo planejado na campanha de 12 capítulos.",
+    summary:
+      "Conquiste o pátio guardado por guerreiros e arqueiros orcs, decida sobre o manifesto do intendente Silva e derrote o ogro Racha-Pedra para recuperar a contrachave intacta.",
+    status: "playable",
+    posterUrl: VALDORIA_MEDIA.chapter08Poster,
+    journey: CHAPTER08_JOURNEY,
   },
   {
     id: "ch09-passagem-inundada",

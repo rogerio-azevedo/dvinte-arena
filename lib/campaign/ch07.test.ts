@@ -99,7 +99,7 @@ describe("Chapter 07 — Desfiladeiro", () => {
     expect(isChapterPlayable(ch7)).toBe(true);
     expect(canAccessChapter(ch7, [FIRST_CHAPTER_ID, CH2, CH3, CH4, CH5])).toBe(false);
     expect(canAccessChapter(ch7, [FIRST_CHAPTER_ID, CH2, CH3, CH4, CH5, CH6])).toBe(true);
-    expect(isChapterPlayable(getCampaignChapter(CH8))).toBe(false);
+    expect(canAccessChapter(getCampaignChapter(CH8), [FIRST_CHAPTER_ID, CH2, CH3, CH4, CH5, CH6])).toBe(false);
 
     expect(CHAPTER07_MEDIA_CONTRACT.introVideo).toBe("/campaign/valedoria/ch07-intro.mp4");
     expect(CHAPTER07_MEDIA_CONTRACT.poster).toBe("/campaign/valedoria/scenes/ch07-poster.webp");
@@ -276,7 +276,7 @@ describe("Chapter 07 — Desfiladeiro", () => {
     expect(s.completedChapterIds).toContain(CH7);
     expect(s.claimedRewards[CH7]).toBeDefined();
     expect(finishChapterScreen(s)).toBe(s);
-    expect(openChapterIntro(s, CH8)).toBe(s);
+    expect(openChapterIntro(s, CH8).activeChapterId).toBe(CH8);
     expect(reload(s).completedChapterIds).toContain(CH7);
   });
 

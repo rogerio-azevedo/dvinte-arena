@@ -840,6 +840,142 @@ export const EXPLORATION_TARGETS: readonly ExplorationTargetSpec[] = [
       },
     ],
   },
+  // -------------------------------------------------------------------------
+  // Capítulo 08 — Torre de Racha-Pedra
+  // -------------------------------------------------------------------------
+  {
+    id: "tower-courtyard-crates",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch08-torre-de-racha-pedra",
+    stageId: "tower-arrival",
+    label: "Caixotes empilhados e sulcos junto ao portão",
+    intro:
+      "Engradados marcados com o selo das caravanas de Valdória cercam o portão aberto; rastros profundos de rodas seguem para o interior da torre.",
+    kind: "object",
+    attemptPolicy: "once-per-hero",
+    visibility: "public",
+    actions: [
+      {
+        id: "search-tower-crates",
+        label: "Examinar os selos de carga e a brecha lateral",
+        description: "Usar Procurar para identificar cobertura útil e acessos menos vigiados do pátio.",
+        category: "exploration",
+        skillId: "search",
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "tower-cargo-traced",
+          journalTitle: "Rota da carga e brecha da muralha",
+          text: "A pedra foi levada diretamente à câmara alta. Os caixotes no portão dão cobertura sólida contra flechas, e uma brecha lateral a noroeste dá acesso direto às rampas da muralha norte.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "Os caixotes foram revirados recentemente e ocultam sinais mais precisos.",
+        },
+      },
+      {
+        id: "spot-tower-archers",
+        label: "Observar a movimentação nas muralhas",
+        description: "Usar Observar para localizar a posição dos arqueiros antes do assalto.",
+        category: "exploration",
+        skillId: "spot",
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "tower-cargo-traced",
+          journalTitle: "Arqueiros na muralha norte identificados",
+          text: "Vocês distinguem arcos longos sobre a passarela elevada de 1,5 m ao norte, cobrindo os destroços no centro do pátio. Subir pela brecha lateral evita avançar sob fogo aberto.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "A fumaça dos braseiros embaralha a silhueta dos guardas sobre a muralha.",
+        },
+      },
+    ],
+  },
+  {
+    id: "tower-battlement-watch",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch08-torre-de-racha-pedra",
+    stageId: "tower-arrival",
+    label: "Guarita e rampa da muralha norte",
+    intro:
+      "Você distinguiu o ranger seco de cordas de arco sendo retesadas na muralha norte — uma chance real de mapear o terreno antes do combate no pátio.",
+    kind: "location",
+    attemptPolicy: "once-per-hero",
+    visibility: "revealed",
+    unlockCondition: { kind: "confirmed-signal", id: "tower-bowstring-creak" },
+    actions: [
+      {
+        id: "listen-tower-battlement",
+        label: "Mapear a cadência dos arqueiros na muralha",
+        description: "Usar Ouvir para localizar a rampa desprotegida e a guarita de 3 metros.",
+        category: "exploration",
+        skillId: "listen",
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "tower-battlement-mapped",
+          journalTitle: "Acesso livre às rampas da muralha norte",
+          text: "Os arqueiros concentram a vigia na entrada central. Entrar pela brecha lateral coloca o grupo rente às rampas de alvenaria, permitindo silenciar os atiradores no primeiro turno.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "Ordens gritadas no pátio abafam o som das passadas na muralha.",
+        },
+      },
+    ],
+  },
+  {
+    id: "tower-silva-ledger",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch08-torre-de-racha-pedra",
+    stageId: "tower-choice",
+    label: "Planta do salão e anotações do intendente Silva",
+    intro:
+      "Ao lado do manifesto de carga, Silva mantém anotações sobre os carregadores e o layout interno da câmara do ogro.",
+    kind: "npc",
+    attemptPolicy: "once-per-hero",
+    visibility: "public",
+    actions: [
+      {
+        id: "diplomacy-silva-layout",
+        label: "Tranquilizar Silva e pedir detalhes da câmara",
+        description: "Usar Diplomacia para obter orientações táticas sobre Racha-Pedra e sua escolta.",
+        category: "exploration",
+        skillId: "diplomacy",
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "tower-silva-intel",
+          journalTitle: "Detalhes táticos da câmara de Racha-Pedra",
+          text: "Silva confirma que Racha-Pedra usa uma clava pesada com alcance de 3 metros, mas os pilares centrais estreitam seu avanço e há um arqueiro orc vigiando a galeria elevada ao norte.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "Nervoso, Silva apenas repete que a pedra está no pedestal atrás do ogro.",
+        },
+      },
+      {
+        id: "search-silva-notes",
+        label: "Folhear as páginas do registro de carga",
+        description: "Usar Procurar para identificar a rota de fuga citada nas entregas.",
+        category: "exploration",
+        skillId: "search",
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "tower-silva-intel",
+          journalTitle: "Anotação sobre o selo e os dutos antigos",
+          text: "As margens do registro mencionam entregas com o selo do campanário e antigas galerias de água que ligam a base da serra aos bairros baixos de Valdória.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "A caligrafia apressada dos carregadores impede decifrar as anotações marginais agora.",
+        },
+      },
+    ],
+  },
 ];
 
 export const PERCEPTION_SIGNALS: readonly PerceptionSignalSpec[] = [
@@ -996,6 +1132,37 @@ export const PERCEPTION_SIGNALS: readonly PerceptionSignalSpec[] = [
     targetId: "gorge-arch-scouting",
     onMissed: {
       text: "O vento dispersa o eco nas rochas. As duas abordagens da passagem continuam disponíveis.",
+    },
+  },
+  {
+    id: "tower-bowstring-creak",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch08-torre-de-racha-pedra",
+    stageId: "tower-arrival",
+    cue: {
+      kind: "sound",
+      presentationId: "tower-bowstring-creak",
+      label: "O ranger seco de cordas de arco esticadas ecoou da muralha norte acima do pátio.",
+      accessibleDescription:
+        "Acontecimento na cena: som breve de arcos sendo preparados no alto da muralha norte enquanto guardas marcham junto ao portão.",
+    },
+    confirmation: {
+      prompt: "O que você ouviu vindo da fortaleza?",
+      options: [
+        { id: "bowstrings-north", label: "Cordas de arco sendo retesadas na muralha norte acima do pátio." },
+        { id: "gargoyle-wings", label: "Asas de pedra batendo sobre o desfiladeiro atrás." },
+        { id: "water-flood", label: "Água jorrando de comportas abertas sob o portão." },
+        { id: "bell-toll", label: "Doze badaladas firmes soando no alto da torre." },
+      ],
+      correctOptionId: "bowstrings-north",
+      assistedModeAllowed: true,
+    },
+    eligibleSkills: ["listen", "spot"],
+    noticeWindowMs: 25_000,
+    answerWindowMs: 45_000,
+    targetId: "tower-battlement-watch",
+    onMissed: {
+      text: "O estalo dos braseiros abafa o som, mas a brecha lateral e o portão principal seguem acessíveis.",
     },
   },
 ];

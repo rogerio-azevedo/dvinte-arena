@@ -49,6 +49,7 @@ import {
   isSavedAdaptivePlan,
   planCampaignEncounter,
   type CampaignEncounterPlan,
+  type PlannedEncounterUnit,
 } from "./encounter";
 import {
   heroLightSourceId,
@@ -84,7 +85,7 @@ export interface CampRevealedEnemy {
   name: string;
   templateId: string;
   variantCr?: number;
-  miniId?: "guardiao-kobold" | "lobo-alfa" | "capitao-orc";
+  miniId?: PlannedEncounterUnit["miniId"];
   position: Position;
   facing: number;
 }

@@ -18,7 +18,7 @@ export interface PlannedWolfUnit {
 export interface PlannedEncounterUnit {
   templateId: string;
   variantCr?: number;
-  miniId?: "guardiao-kobold" | "lobo-alfa" | "capitao-orc";
+  miniId?: "guardiao-kobold" | "lobo-alfa" | "capitao-orc" | "orc-arqueiro";
   name: string;
   hpOverride?: number;
   naturalArmorOverride?: number;
@@ -49,15 +49,17 @@ export function isSavedAdaptivePlan(raw: unknown): raw is CampaignEncounterPlan 
   if (!bridgeRosterAllowed(p.encounterId, p.units)) return false;
   if (!forestRosterAllowed(p.encounterId, p.units)) return false;
   if (!gorgeRosterAllowed(p.encounterId, p.units)) return false;
+  if (!towerRosterAllowed(p.encounterId, p.units)) return false;
   const alphaIndices=p.units.flatMap((u,i)=>u?.miniId==="lobo-alfa"?[i]:[]);
   if(alphaIndices.length>1||(alphaIndices.length===1&&alphaIndices[0]!==0))return false;
   return p.units.every(u=>{
-    if (!u || typeof u.name !== "string" || !["wolf","dire-wolf","goblin-1st-level-warrior","kobold-1st-level-warrior","hobgoblin-1st-level-warrior","human-warrior-skeleton","ghoul","orc-1st-level-warrior","monstrous-spider-small","monstrous-spider-medium","monstrous-spider-large","dire-bat","gargoyle"].includes(u.templateId)) return false;
-    if (["human-warrior-skeleton","ghoul","orc-1st-level-warrior","monstrous-spider-small","monstrous-spider-medium","monstrous-spider-large","dire-bat","gargoyle"].includes(u.templateId) && u.variantCr === undefined) return false;
+    if (!u || typeof u.name !== "string" || !["wolf","dire-wolf","goblin-1st-level-warrior","kobold-1st-level-warrior","hobgoblin-1st-level-warrior","human-warrior-skeleton","ghoul","orc-1st-level-warrior","monstrous-spider-small","monstrous-spider-medium","monstrous-spider-large","dire-bat","gargoyle","ogre"].includes(u.templateId)) return false;
+    if (["human-warrior-skeleton","ghoul","orc-1st-level-warrior","monstrous-spider-small","monstrous-spider-medium","monstrous-spider-large","dire-bat","gargoyle","ogre"].includes(u.templateId) && u.variantCr === undefined) return false;
     if (u.miniId !== undefined && !(
       (u.miniId === "guardiao-kobold" && u.templateId === "kobold-1st-level-warrior" && !!u.variantCr && u.variantCr >= 1) ||
       (u.miniId === "lobo-alfa" && u.templateId === "wolf" && p.encounterId === "valdoria-ch01-wolves") ||
-      (u.miniId === "capitao-orc" && u.templateId === "orc-1st-level-warrior" && p.encounterId === "valdoria-ch05-captain")
+      (u.miniId === "capitao-orc" && u.templateId === "orc-1st-level-warrior" && p.encounterId === "valdoria-ch05-captain") ||
+      (u.miniId === "orc-arqueiro" && u.templateId === "orc-1st-level-warrior" && (p.encounterId === "valdoria-ch08-orcs" || p.encounterId === "valdoria-ch08-ogre"))
     )) return false;
     if (u.hpOverride !== undefined && (!Number.isFinite(u.hpOverride) || u.hpOverride <= 0)) return false;
     if (u.naturalArmorOverride !== undefined && (!Number.isFinite(u.naturalArmorOverride) || u.naturalArmorOverride < 0)) return false;
@@ -81,6 +83,9 @@ function bridgeRosterAllowed(encounterId:string, units:PlannedEncounterUnit[]):b
   }
   if(encounterId==="valdoria-ch05-captain") {
     return orc(units[0]!) && units[0]!.miniId === "capitao-orc" && units.slice(1).every(u => orc(u) && u.miniId === undefined);
+  }
+  if(encounterId==="valdoria-ch08-orcs" || encounterId==="valdoria-ch08-ogre") {
+    return units.every(u => u?.miniId !== "capitao-orc");
   }
   return units.every(u=>u?.templateId!=="orc-1st-level-warrior" && u?.miniId!=="capitao-orc");
 }
@@ -125,6 +130,25 @@ function gorgeRosterAllowed(encounterId: string, units: PlannedEncounterUnit[]):
     );
   }
   return units.every((u) => u?.templateId !== "dire-bat" && u?.templateId !== "gargoyle");
+}
+
+function towerRosterAllowed(encounterId: string, units: PlannedEncounterUnit[]): boolean {
+  const towerOrc = (u: PlannedEncounterUnit) =>
+    u?.templateId === "orc-1st-level-warrior" &&
+    u.variantCr !== undefined &&
+    (u.miniId === undefined || u.miniId === "orc-arqueiro");
+  const rachaPedra = (u: PlannedEncounterUnit) =>
+    u?.templateId === "ogre" &&
+    u.variantCr !== undefined &&
+    u.miniId === undefined &&
+    u.name === "Racha-Pedra";
+  if (encounterId === "valdoria-ch08-orcs") {
+    return units.every(towerOrc);
+  }
+  if (encounterId === "valdoria-ch08-ogre") {
+    return rachaPedra(units[0]!) && units.slice(1).every(towerOrc);
+  }
+  return units.every((u) => u?.templateId !== "ogre" && u?.miniId !== "orc-arqueiro");
 }
 
 function canPlaceFootprint(
@@ -580,7 +604,8 @@ export function buildCampaignChapterCombat(input: {
     !cryptRosterAllowed(spec.id, plan.units) ||
     !bridgeRosterAllowed(spec.id, plan.units) ||
     !forestRosterAllowed(spec.id, plan.units) ||
-    !gorgeRosterAllowed(spec.id, plan.units)
+    !gorgeRosterAllowed(spec.id, plan.units) ||
+    !towerRosterAllowed(spec.id, plan.units)
   ) {
     throw new Error("Plano de encontro inválido.");
   }
