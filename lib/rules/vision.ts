@@ -42,8 +42,10 @@ export interface VisionProfile {
   lowLightMultiplier: number;
   /** Alcance da Visão no escuro em pés (60 = 18 m / 12 quadrados; 0 = nenhuma). */
   darkvisionFeet: number;
-  /** Alcance de Visão às cegas / Percepção às cegas em pés (0 padrão). */
+  /** Visão às cegas: ignora camuflagem visual dentro do alcance. */
   blindsightFeet: number;
+  /** Percepção às cegas localiza criaturas, mas não concede visão nem ignora camuflagem. */
+  blindsenseFeet?: number;
   seeInvisibility: boolean;
   /** True quando dormindo, inconsciente, morto ou cego. */
   blinded: boolean;
@@ -159,6 +161,8 @@ export interface LightSource {
   dimFeet: number;
   active: boolean;
   polarity?: "light" | "darkness";
+  /** Escuridão da magia 3.5 (penumbra mágica), distinta de reduzir luz ambiente do Mestre. */
+  magicalDarkness?: boolean;
   colorHex?: number;
   /** Cone direcional opcional (ex.: lantern-bullseye). Quando omitido em bullseye ancorada em ator, segue o facing do ator. */
   cone?: LightSourceCone;
@@ -262,10 +266,12 @@ export function parseMonsterVisionQualities(specialQualities?: string): Partial<
   if (/low-light\s+vision/i.test(specialQualities)) {
     result.lowLightMultiplier = 2;
   }
-  const blindMatch = specialQualities.match(/blind(?:sight|sense)\s+(\d+)\s*ft/i);
+  const blindMatch = specialQualities.match(/blindsight\s+(\d+)\s*ft/i);
   if (blindMatch) {
     result.blindsightFeet = Number(blindMatch[1]);
   }
+  const senseMatch = specialQualities.match(/blindsense\s+(\d+)\s*ft/i);
+  if (senseMatch) result.blindsenseFeet = Number(senseMatch[1]);
   if (/see\s+invisibility|true\s+seeing/i.test(specialQualities)) {
     result.seeInvisibility = true;
   }
@@ -331,7 +337,8 @@ export function resolveVisionProfile(input: {
   const profile: VisionProfile = {
     lowLightMultiplier,
     darkvisionFeet,
-    blindsightFeet,
+    blindsightFeet: blinded && blindedReason !== "Cego" ? 0 : blindsightFeet,
+    ...(monsterParsed.blindsenseFeet !== undefined ? { blindsenseFeet: blinded && blindedReason !== "Cego" ? 0 : monsterParsed.blindsenseFeet } : {}),
     seeInvisibility,
     blinded,
     ...(blindedReason ? { blindedReason } : {}),
@@ -341,6 +348,9 @@ export function resolveVisionProfile(input: {
     return {
       ...profile,
       ...input.override,
+      // A condição de inconsciência/postura física prevalece sobre overrides de sentidos.
+      ...(blinded ? { blinded: true, blindedReason } : {}),
+      ...(blinded && blindedReason !== "Cego" ? { blindsightFeet: 0, blindsenseFeet: 0 } : {}),
     };
   }
   return profile;
@@ -606,6 +616,21 @@ export function computeLightField(
 /**
  * Calcula a matriz de visibilidade (0..4) para um único observador segundo as regras D&D 3.5.
  */
+/** Interseção física das magias: Luz do Dia e Escuridão anulam-se
+ * temporariamente onde seus raios se sobrepõem (SRD Darkness/Daylight).
+ * A visão racial não multiplica o raio de anulação da magia.
+ */
+function magicalShadowAt(lightField: readonly ComputedLightSource[], idx: number): {
+  darkness: boolean;
+  overlap: boolean;
+} {
+  const within = (entry: ComputedLightSource) =>
+    entry.distances[idx]! >= 0 && entry.distances[idx]! <= entry.source.dimFeet;
+  const darkness = lightField.some(entry => entry.source.magicalDarkness && within(entry));
+  const daylight = darkness && lightField.some(entry => entry.source.kind === "spell-daylight" && within(entry));
+  return { darkness: darkness && !daylight, overlap: Boolean(daylight) };
+}
+
 export function computeObserverVision(
   map: ArenaMap,
   observer: VisionObserver,
@@ -710,17 +735,20 @@ export function computeObserverVision(
                 ? 1
                 : 0;
 
+          const magicalShadow = magicalShadowAt(opts.lightField, lightSampleIdx);
           let suppressedByDarkness = false;
           let hasLocalSourceLight = false;
           for (const entry of opts.lightField) {
             const lightDist = entry.distances[lightSampleIdx]!;
             if (lightDist < 0) continue;
             if (entry.source.polarity === "darkness") {
+              if (entry.source.magicalDarkness) continue;
               if (lightDist <= entry.source.dimFeet) {
                 suppressedByDarkness = true;
               }
               continue;
             }
+            if (magicalShadow.overlap && entry.source.kind === "spell-daylight") continue;
             const effBright = entry.source.brightFeet * mult;
             const effDim = entry.source.dimFeet * mult;
             if (lightDist <= effBright) {
@@ -734,6 +762,12 @@ export function computeObserverVision(
 
           if (suppressedByDarkness) {
             cellLight = cellLight === 2 ? 1 : 0;
+          }
+          // Darkness 3.5 cria penumbra mágica até mesmo em local sem luz.
+          // Tochas, Luz e outros efeitos inferiores não a tornam luz plena.
+          if (magicalShadow.darkness) {
+            cellLight = 1;
+            hasLocalSourceLight = true;
           }
 
           let code: CellVisionCode = grid[idx] as CellVisionCode;
@@ -1026,20 +1060,13 @@ export function buildViewerVisionProjection(input: {
   const merged = grids.length === 1 ? grids[0]! : mergeVisionGrids(grids, cellCount);
   const cells = Array.from(merged) as CellVisionCode[];
 
-  // Projeta apenas fontes de luz cuja área ilumina ao menos 1 célula visível ao viewer (anti-vazamento)
+  // O campo iluminado permanece autoritativo em cells, mas só divulgamos a posição
+  // exata de uma fonte se sua própria célula está visível. Luz que contorna uma
+  // esquina não revela coordenadas/IDs da fonte atrás dela.
   const visibleLightSources: ProjectedLightSource[] = [];
   for (const entry of lightField) {
     const srcIdx = entry.position.y * map.width + entry.position.x;
-    let illuminatesVisible = (merged[srcIdx] ?? 0) >= CELL_VISION_CODE["visible-darkvision"];
-    if (!illuminatesVisible) {
-      for (let i = 0; i < cellCount; i += 1) {
-        if (entry.distances[i]! >= 0 && merged[i]! >= CELL_VISION_CODE["visible-darkvision"]) {
-          illuminatesVisible = true;
-          break;
-        }
-      }
-    }
-    if (illuminatesVisible) {
+    if ((merged[srcIdx] ?? 0) >= CELL_VISION_CODE["visible-darkvision"]) {
       const anchorActorId =
         entry.source.anchor.kind === "actor" && observerIds.has(entry.source.anchor.actorId)
           ? entry.source.anchor.actorId
@@ -1139,6 +1166,7 @@ export function collectSpellLightSources(
           dimFeet: 20,
           active: true,
           polarity: "darkness",
+          magicalDarkness: true,
           colorHex: 0x1b1d33,
         });
       }
@@ -1190,7 +1218,13 @@ export function computeTargetConcealmentPercent(input: {
     const dist = distanceFeet(input.attacker.position, cell);
     let cellConcealment: 0 | 20 | 50 = 50;
 
-    if (
+    const magicalShadow = magicalShadowAt(lightField, cell.y * input.map.width + cell.x);
+    if (code >= CELL_VISION_CODE["visible-darkvision"] && magicalShadow.darkness) {
+      // A regra específica da magia garante 20% mesmo contra darkvision e
+      // low-light. Blindsight não depende da visão, ao contrário de blindsense.
+      cellConcealment = input.attacker.profile.blindsightFeet > 0 &&
+        dist <= input.attacker.profile.blindsightFeet ? 0 : 20;
+    } else if (
       code === CELL_VISION_CODE["visible-bright"] ||
       code === CELL_VISION_CODE["visible-darkvision"]
     ) {

@@ -74,11 +74,20 @@ describe("D&D 3.5 vision profiles & SRD races", () => {
       "Blindsense 60 ft., darkvision 120 ft., low-light vision, see invisibility",
     );
     expect(dragonSenses).toEqual({
-      blindsightFeet: 60,
+      blindsenseFeet: 60,
       darkvisionFeet: 120,
       lowLightMultiplier: 2,
       seeInvisibility: true,
     });
+  });
+
+  test("blindsense does not negate concealment and sleeping disables actual blindsight", () => {
+    const blindSense = resolveVisionProfile({ specialQualities: "Blindsense 60 ft." });
+    expect(blindSense.blindsenseFeet).toBe(60);
+    expect(blindSense.blindsightFeet).toBe(0);
+    expect(resolveVisionProfile({ specialQualities: "Blindsight 60 ft.", stance: "sleeping" }).blindsightFeet).toBe(0);
+    expect(resolveVisionProfile({ specialQualities: "Blindsight 60 ft.", conditions: ["blinded"] }).blindsightFeet).toBe(60);
+    expect(resolveVisionProfile({ conditions: ["dead"], override: { blindsightFeet: 60, blinded: false } })).toMatchObject({ blinded: true, blindsightFeet: 0 });
   });
 });
 
@@ -386,6 +395,20 @@ describe("Exploration bitset memory, merging & viewer projection", () => {
     expect(Array.from(mergeVisionGrids([a, b], 5))).toEqual([2, 1, 4, 3, 4]);
   });
 
+  test("light around a corner illuminates visible cells without exposing its hidden origin", () => {
+    const map: ArenaMap = { width: 7, height: 6, walls: ["3,2", "3,3"] };
+    const observer: VisionObserver = { id: "hero", position: { x: 1, y: 2 }, size: "medium",
+      profile: resolveVisionProfile({ raceId: "human" }) };
+    const source: LightSource = { id: "private-light", label: "Hidden", kind: "torch",
+      anchor: { kind: "cell", position: { x: 5, y: 2 } }, brightFeet: 20, dimFeet: 40, active: true };
+    const proj = buildViewerVisionProjection({ map, observers: [observer],
+      vision: createInitialSessionVisionState({ enabled: true, mode: "individual",
+        ambientLight: "darkness", lightSources: [source] }) });
+    expect(isPositionVisibleInProjection(proj, { x: 5, y: 2 })).toBe(false);
+    expect(isPositionVisibleInProjection(proj, { x: 3, y: 1 })).toBe(true);
+    expect(proj.visibleLightSources).toHaveLength(0);
+  });
+
   test("does not leak hidden enemy light sources behind opaque walls", () => {
     const map: ArenaMap = {
       width: 10,
@@ -479,6 +502,34 @@ describe("F3: Directional bullseye lantern cone, spell lights, concealment 3.5e 
     expect(sources).toHaveLength(2);
     expect(sources.some((s) => s.kind === "spell-light" && s.brightFeet === 20)).toBe(true);
     expect(sources.some((s) => s.polarity === "darkness" && s.dimFeet === 20)).toBe(true);
+  });
+
+  test("magical Darkness creates shadowy illumination, even against low-light/darkvision; Daylight overlap restores prevailing light", () => {
+    const map: ArenaMap = { width: 12, height: 8, walls: [] };
+    const target = { position: { x: 6, y: 4 }, size: "medium" as const };
+    const position = { x: 3, y: 4 };
+    const dark: LightSource = { id: "dark", label: "Escuridão", kind: "custom",
+      anchor: {kind: "cell", position: target.position}, brightFeet: 0, dimFeet: 20,
+      active: true, polarity: "darkness", magicalDarkness: true };
+    const torch: LightSource = { ...dark, id: "torch", kind: "torch",
+      polarity: "light", magicalDarkness: false, brightFeet: 20, dimFeet: 40 };
+    const daylight: LightSource = { ...torch, id: "daylight", kind: "spell-daylight",
+      brightFeet: 60, dimFeet: 120 };
+    for (const raceId of ["human", "elf", "dwarf"]) {
+      const attacker = { id: raceId, position, size: "medium" as const, profile: resolveVisionProfile({raceId}) };
+      const field = computeLightField(map, [dark, torch]);
+      expect(cellCode(computeObserverVision(map, attacker, {ambientLight: "darkness", lightField: field}), 12, 6, 4))
+        .toBe(CELL_VISION_CODE["visible-dim"]);
+      expect(computeTargetConcealmentPercent({ map, attacker, target, ambientLight: "bright", lightSources: [dark, torch] }))
+        .toBe(20);
+      expect(computeTargetConcealmentPercent({ map, attacker, target, ambientLight: "bright", lightSources: [dark, daylight] }))
+        .toBe(0);
+    }
+    const attacker = { id: "blindseer", position, size: "medium" as const,
+      profile: resolveVisionProfile({ specialQualities: "Blindsight 60 ft." }) };
+    expect(computeTargetConcealmentPercent({map, attacker, target, ambientLight: "darkness", lightSources: [dark]})).toBe(0);
+    const human = { id: "human", position, size: "medium" as const, profile: resolveVisionProfile({raceId: "human"}) };
+    expect(computeTargetConcealmentPercent({map, attacker: human, target, ambientLight: "darkness", lightSources: [dark, daylight]})).toBe(50);
   });
 
   test("computeTargetConcealmentPercent follows PHB 3.5 (0% bright / 20% dim normal / 0% elf & dwarf / 50% darkness)", () => {
