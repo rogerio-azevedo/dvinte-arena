@@ -102,6 +102,7 @@ export function collectBurstCells(state: CombatState, center: Position, radiusFe
 }
 
 export function isDifficultTerrainCell(state: CombatState, pos: Position): boolean {
+  if (state.map.terrainLayout && surfaceAt(state.map, pos).roughTerrain) return true;
   const zones = state.zones;
   if (!zones || zones.length === 0) return false;
   const key = keyOf(pos);

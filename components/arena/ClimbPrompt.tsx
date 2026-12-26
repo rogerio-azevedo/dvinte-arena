@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { isOutOfFight } from "@/lib/rules/conditions";
 import { formatMeters } from "@/lib/rules/combat/log-text";
+import { longJumpDc } from "@/lib/rules/combat/long-jump";
 import { jumpDownFeatherFall } from "@/lib/rules/combat/jump-down";
 import { effectiveSpeedBreakdown } from "@/lib/rules/stat-breakdowns";
 import {
@@ -32,7 +33,7 @@ export interface ClimbEdgeGroup {
 export function groupClimbActions(combat: CombatState, legal: CombatAction[]): ClimbEdgeGroup[] {
   const byEdge = new Map<string, CombatAction[]>();
   for (const action of legal) {
-    if ((action.type !== "climb" && action.type !== "hop-up" && action.type !== "jump-down") || !action.edgeId) continue;
+    if ((action.type !== "climb" && action.type !== "hop-up" && action.type !== "jump-down" && action.type !== "long-jump") || !action.edgeId) continue;
     const list = byEdge.get(action.edgeId);
     if (list) list.push(action);
     else byEdge.set(action.edgeId, [action]);
@@ -46,10 +47,10 @@ export function groupClimbActions(combat: CombatState, legal: CombatAction[]): C
     if (!from || !to) continue;
     const fromElev = elevationAt(combat.map, from);
     const toElev = elevationAt(combat.map, to);
-    const verb = edge.mode === "drop" ? "Saltar para baixo" : edge.mode === "hop" ? "Saltar" : toElev > fromElev ? "Subir" : toElev < fromElev ? "Descer" : "Escalar";
+    const verb = edge.mode === "long-jump" ? "Salto horizontal" : edge.mode === "drop" ? "Saltar para baixo" : edge.mode === "hop" ? "Saltar" : toElev > fromElev ? "Subir" : toElev < fromElev ? "Descer" : "Escalar";
     groups.push({
       edgeId,
-      label: `${verb} (${formatMeters(fromElev)} → ${formatMeters(toElev)})`,
+      label: edge.mode === "long-jump" ? "Salto horizontal (3 m)" : `${verb} (${formatMeters(fromElev)} → ${formatMeters(toElev)})`,
       fromElev,
       toElev,
       actions: [...actions].sort((a, b) => Number(Boolean(a.accelerated)) - Number(Boolean(b.accelerated))),
@@ -100,11 +101,12 @@ export function ClimbPrompt({
 
   const hop = edge.mode === "hop";
   const drop = edge.mode === "drop";
-  const jump = hop || drop;
+  const long = edge.mode === "long-jump";
+  const jump = hop || drop || long;
   const protectedFall = drop && jumpDownFeatherFall(combat, actor, edge);
   const skillName = jump ? "Saltar" : "Escalar";
   const baseMod = jump ? jumpModifier(actor) : climbModifier(actor);
-  const dc = drop ? JUMP_DOWN_DC : hop ? HOP_UP_DC : edge.dc ?? 5;
+  const dc = long ? longJumpDc(combat, actor, edge) : drop ? JUMP_DOWN_DC : hop ? HOP_UP_DC : edge.dc ?? 5;
   const acp = actor.armorCheckPenalty ?? 0;
   const threatened = combat.combatants.some(
     (enemy) =>
@@ -115,7 +117,7 @@ export function ClimbPrompt({
   );
   const fallDice =
     active.fromElev > active.toElev ? climbFallDamageDice(active.fromElev - active.toElev) : 0;
-  const verb = drop ? "Saltar para baixo" : hop ? "Saltar" : active.toElev > active.fromElev ? "Subir" : active.toElev < active.fromElev ? "Descer" : "Escalar";
+  const verb = long ? "Salto horizontal" : drop ? "Saltar para baixo" : hop ? "Saltar" : active.toElev > active.fromElev ? "Subir" : active.toElev < active.fromElev ? "Descer" : "Escalar";
 
   const dropHeight = active.fromElev - active.toElev;
   const damageText = (success: boolean) => {
@@ -143,7 +145,7 @@ export function ClimbPrompt({
             ▲ {skillName} · {verb}
           </p>
           <p className="mt-0.5 text-sm font-semibold text-[#f3e6d0]">
-            {formatMeters(active.fromElev)} → {formatMeters(active.toElev)} · {protectedFall ? "Queda Suave" : `CD ${dc}`}
+            {long ? "3 m sobre solo irregular" : `${formatMeters(active.fromElev)} → ${formatMeters(active.toElev)}`} · {protectedFall ? "Queda Suave" : `CD ${dc}`}
           </p>
         </div>
         <button
@@ -190,7 +192,14 @@ export function ClimbPrompt({
             ⚠ Área ameaçada: {verb.toLowerCase()} provoca Ataque de Oportunidade antes da rolagem.
           </p>
         )}
-        {drop ? (
+        {long ? (
+          <div className="mt-1 space-y-1 text-[#fcd34d]">
+            <p>{dc === 10 ? "Corrida reta de 6 m comprovada neste turno." : "Sem corrida reta de 6 m: CD dobrada."}</p>
+            <p>Falha: pouso curto no solo irregular ou na origem, sem dano de queda. Custo de 3 m mesmo em falha.</p>
+            {(actor.jumpRanks ?? 0) <= 0 && <p>Sem graduação: aterrissa Caído se não alcançar {dc + 5} no teste.</p>}
+            {!threatened && <p>Pode provocar Ataque de Oportunidade ao sair da origem.</p>}
+          </div>
+        ) : drop ? (
           <div className="mt-1 space-y-1 text-[#fcd34d]">
             <p>Descida voluntária de {formatMeters(dropHeight)}. Você vai descer mesmo se o teste falhar.</p>
             {protectedFall ? <p className="text-[#86efac]">Queda Suave ativa: previsão sem dano ou teste se não for suprimida.</p> : (
@@ -221,7 +230,7 @@ export function ClimbPrompt({
       <div className="mt-3 grid gap-2">
         {active.actions.map((action) => {
           const accelerated = Boolean(action.accelerated);
-          const costFeet = drop ? edge.traverseFeet : hop ? HOP_UP_COST_FEET : climbMovementCostFeet(edge, actor, accelerated);
+          const costFeet = long || drop ? edge.traverseFeet : hop ? HOP_UP_COST_FEET : climbMovementCostFeet(edge, actor, accelerated);
           const keepsStandard = !actor.usedStandard && (actor.movedFeet ?? 0) + costFeet <= actor.speed;
           const totalMod = baseMod + (accelerated ? -5 : 0);
           const usesExtraMove = jump && !actor.usedStandard && (actor.movedFeet ?? 0) + costFeet > effectiveSpeedBreakdown(actor).totalFeet;
@@ -233,14 +242,14 @@ export function ClimbPrompt({
               className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 text-left transition-colors ${
                 phone ? "min-h-12 py-2.5" : "py-2.5"
               } ${
-                drop ? "border-red-500/60 bg-red-950/80 text-red-100 hover:bg-red-900"
+                drop || long ? "border-red-500/60 bg-red-950/80 text-red-100 hover:bg-red-900"
                   : accelerated
                   ? "border-[#d4a054]/35 bg-[#2e2116] text-[#f3e6d0] hover:border-[#f0c36a] hover:bg-[#3d2b1c]"
                   : "border-[#f0c36a]/70 bg-[#b45309] text-white hover:bg-[#c86112]"
               }`}
             >
               <span className="text-sm font-semibold">
-                {drop ? "Confirmar descida por salto" : hop ? "Confirmar salto" : accelerated ? `${verb} acelerado (−5)` : `${verb} normal`}
+                {long ? "Confirmar salto horizontal" : drop ? "Confirmar descida por salto" : hop ? "Confirmar salto" : accelerated ? `${verb} acelerado (−5)` : `${verb} normal`}
               </span>
               <span className="text-right text-xs opacity-90">
                 <span className="block font-medium">

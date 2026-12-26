@@ -5,6 +5,7 @@ import {
   isCombatThreatenedBy,
   occupiedTerrainKeys,
   terrainPathCostFeet,
+  roughTerrainAt,
 } from "../terrain";
 import type {
   CombatState,
@@ -320,7 +321,7 @@ export function computeReachableMoveRoutes(
       } else {
         stepCost = 5;
       }
-      if (isDifficultTerrainCell(state, next)) {
+      if (roughTerrainAt(state.map, next, actor.size) || isDifficultTerrainCell(state, next)) {
         stepCost *= 2;
       }
 

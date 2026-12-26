@@ -288,6 +288,33 @@ export function buildTerrainGeometry(
     if (!pos) continue;
     const { x, z } = cellWorldCenter(map, pos);
 
+    if (surface.roughTerrain) {
+      const marker = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.92, 0.92),
+        new THREE.MeshBasicMaterial({ color: 0x795035, transparent: true, opacity: 0.72, depthWrite: false }),
+      );
+      marker.rotation.x = -Math.PI / 2;
+      marker.position.set(x, elevationToWorldY(surface.elevationFeet) + 0.012, z);
+      marker.userData.fogWorldPos = { x, z };
+      group.add(marker);
+      // Sinalização física do solo irregular, visível inclusive sob o alcance verde.
+      const y = elevationToWorldY(surface.elevationFeet) + 0.03;
+      const stripePoints = [
+        -0.43, -0.08, -0.08, -0.43,
+        -0.43, 0.36, 0.36, -0.43,
+        0.08, 0.43, 0.43, 0.08,
+      ];
+      const points: THREE.Vector3[] = [];
+      for (let i = 0; i < stripePoints.length; i += 2) {
+        points.push(new THREE.Vector3(x + stripePoints[i], y, z + stripePoints[i + 1]));
+      }
+      const stripe = new THREE.LineSegments(
+        new THREE.BufferGeometry().setFromPoints(points),
+        new THREE.LineBasicMaterial({ color: 0xf3c77c, transparent: true, opacity: 0.85 }),
+      );
+      stripe.userData.fogWorldPos = { x, z };
+      group.add(stripe);
+    }
     if (surface.kind === "ramp") {
       const rampEdge = layout.transitions.find(
         (edge) => edge.from === surface.cell && edge.mode === "ramp",

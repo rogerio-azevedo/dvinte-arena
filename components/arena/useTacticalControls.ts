@@ -117,7 +117,7 @@ export function useTacticalControls({
   const isActorProne = Boolean(actor && Array.isArray(actor.conditions) && hasCondition(actor, "prone"));
   const isActorGrappled = Boolean(actor && Array.isArray(actor.conditions) && hasCondition(actor, "grappled"));
   const canWalk = legal.some((a) => a.type === "move");
-  const canWalkOrClimb = canWalk || legal.some((a) => a.type === "climb" || a.type === "hop-up" || a.type === "jump-down");
+  const canWalkOrClimb = canWalk || legal.some((a) => a.type === "climb" || a.type === "hop-up" || a.type === "jump-down" || a.type === "long-jump");
   const canStep = legal.some((a) => a.type === "five-foot-step");
   const canAttack = legal.some(
     (a) => a.type === "attack" || a.type === "charge" || a.type === "full-attack",
@@ -225,7 +225,7 @@ export function useTacticalControls({
       );
       paint(
         legal
-          .filter((a) => a.type === "climb" || a.type === "hop-up" || a.type === "jump-down")
+          .filter((a) => a.type === "climb" || a.type === "hop-up" || a.type === "jump-down" || a.type === "long-jump")
           .map((a) => a.destination)
           .filter((p): p is Position => Boolean(p)),
         "climb",
@@ -265,8 +265,8 @@ export function useTacticalControls({
       : null;
   const climbButtonLabel = useMemo(() => {
     if (climbGroups.length === 0) return undefined;
-    if (climbGroups.every((g) => g.actions[0]?.type === "hop-up" || g.actions[0]?.type === "jump-down")) return "Saltar";
-    if (climbGroups.some((g) => g.actions[0]?.type === "hop-up" || g.actions[0]?.type === "jump-down")) return "Saltar / Escalar";
+    if (climbGroups.every((g) => g.actions[0]?.type === "hop-up" || g.actions[0]?.type === "jump-down" || g.actions[0]?.type === "long-jump")) return "Saltar";
+    if (climbGroups.some((g) => g.actions[0]?.type === "hop-up" || g.actions[0]?.type === "jump-down" || g.actions[0]?.type === "long-jump")) return "Saltar / Escalar";
     const allUp = climbGroups.every((g) => g.toElev > g.fromElev);
     const allDown = climbGroups.every((g) => g.toElev < g.fromElev);
     return allUp ? "Subir" : allDown ? "Descer" : "Subir / Descer";
@@ -414,7 +414,7 @@ export function useTacticalControls({
     }
     const climbMatch = legal.find(
       (a) =>
-        (a.type === "climb" || a.type === "hop-up" || a.type === "jump-down") &&
+        (a.type === "climb" || a.type === "hop-up" || a.type === "jump-down" || a.type === "long-jump") &&
         a.edgeId &&
         a.destination?.x === pos.x &&
         a.destination?.y === pos.y,

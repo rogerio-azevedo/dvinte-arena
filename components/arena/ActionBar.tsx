@@ -656,7 +656,7 @@ export function ActionBar({
   const isJusticiar = (actor?.justiciarLevel ?? 0) >= 1;
   const isActorGrappled = Boolean(actor?.conditions.includes("grappled"));
   const isActorProne = Boolean(actor?.conditions.includes("prone"));
-  const canWalkLegal = legal.some((a) => a.type === "move" || a.type === "climb" || a.type === "hop-up" || a.type === "jump-down");
+  const canWalkLegal = legal.some((a) => a.type === "move" || a.type === "climb" || a.type === "hop-up" || a.type === "jump-down" || a.type === "long-jump");
   const canStepLegal = legal.some((a) => a.type === "five-foot-step");
   const canCastLegal = legal.some((a) => a.type === "cast");
   const canAttackLegal = legal.some(
@@ -826,7 +826,7 @@ export function ActionBar({
         setDrawerState(null);
         onAction({ type: "stand-up", actorId: actor.id });
       }
-      if (key === "u" && legal.some((action) => action.type === "climb" || action.type === "hop-up" || action.type === "jump-down") && onOpenClimb) {
+      if (key === "u" && legal.some((action) => action.type === "climb" || action.type === "hop-up" || action.type === "jump-down" || action.type === "long-jump") && onOpenClimb) {
         setDrawerState(null);
         onOpenClimb();
       }
@@ -881,7 +881,7 @@ export function ActionBar({
     spells.length,
   ]);
 
-  const climbActions = legal.filter((action) => action.type === "climb" || action.type === "hop-up" || action.type === "jump-down");
+  const climbActions = legal.filter((action) => action.type === "climb" || action.type === "hop-up" || action.type === "jump-down" || action.type === "long-jump");
 
   const urgentItems = actor
     ? [

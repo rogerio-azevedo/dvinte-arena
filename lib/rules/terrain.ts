@@ -50,6 +50,7 @@ const VALID_EDGE_MODES: ReadonlySet<TerrainEdgeMode> = new Set([
   "climb",
   "hop",
   "drop",
+  "long-jump",
 ]);
 
 const VALID_SIZES: ReadonlySet<Size> = new Set(SIZE_ORDER);
@@ -233,6 +234,9 @@ export function validateTerrainLayout(map: ArenaMap): string[] {
     if (!VALID_SURFACE_KINDS.has(surface.kind)) {
       errors.push(`Tipo de superfície inválido em ${surface.cell}: ${String(surface.kind)}`);
     }
+    if (surface.roughTerrain !== undefined && (typeof surface.roughTerrain !== "boolean" || surface.support !== "walkable" || surface.kind !== "ground")) {
+      errors.push(`Terreno irregular inválido em ${surface.cell}: exige superfície ground walkable`);
+    }
     if (surface.support !== "walkable" && surface.support !== "blocked") {
       errors.push(`Suporte inválido em ${surface.cell}: ${String(surface.support)}`);
     }
@@ -328,6 +332,16 @@ export function validateTerrainLayout(map: ArenaMap): string[] {
       if (edge.traverseFeet !== 10 || edge.dc !== 10 || rise < 1 || rise > 2 || edge.requiresFreeHands) {
         errors.push(`Salto curto ${edge.id} exige elevação de 1–2 pés, CD 10, percurso 10 pés e mãos livres não obrigatórias`);
       }
+    } else if (edge.mode === "long-jump") {
+      const mid = { x: (fromPos.x + toPos.x) / 2, y: (fromPos.y + toPos.y) / 2 };
+      const elev = surfaceMap.get(edge.from)?.elevationFeet ?? 0;
+      if (edge.traverseFeet !== 10 || edge.dc !== 10 || edge.requiresFreeHands ||
+          !surfaceMap.get(keyOf(mid))?.roughTerrain || !isCellWalkable(keyOf(mid)) ||
+          surfaceMap.get(edge.from)?.roughTerrain || surfaceMap.get(edge.to)?.roughTerrain ||
+          (surfaceMap.get(keyOf(mid))?.elevationFeet ?? 0) !== elev ||
+          (surfaceMap.get(edge.to)?.elevationFeet ?? 0) !== elev) {
+        errors.push(`Salto horizontal ${edge.id} exige 10 pés sobre solo irregular apoiado de mesma altura, CD base 10`);
+      }
     } else if (edge.mode === "drop") {
       const drop = (surfaceMap.get(edge.from)?.elevationFeet ?? 0) - (surfaceMap.get(edge.to)?.elevationFeet ?? 0);
       if (edge.dc !== 15 || drop < 10 || drop > 20 || edge.traverseFeet !== drop + 5 || edge.requiresFreeHands) {
@@ -350,7 +364,9 @@ export function validateTerrainLayout(map: ArenaMap): string[] {
     }
     const dx = Math.abs(fromPos.x - toPos.x);
     const dy = Math.abs(fromPos.y - toPos.y);
-    if (chebyshevSquares(fromPos, toPos) !== 1) {
+    if (edge.mode === "long-jump") {
+      if (!((dx === 2 && dy === 0) || (dx === 0 && dy === 2))) errors.push(`Salto horizontal ${edge.id} exige duas casas ortogonais`);
+    } else if (chebyshevSquares(fromPos, toPos) !== 1) {
       errors.push(`Transição ${edge.id} deve ligar células adjacentes (${edge.from} -> ${edge.to})`);
     } else if (edge.mode !== "walk" && dx + dy !== 1) {
       errors.push(`Transição ${edge.id} (${edge.mode}) deve ser ortogonal no MVP`);
@@ -612,7 +628,7 @@ export function evaluateWalkStep(
   const explicitWalk = edgesFrom(map, from).find(
     (edge) =>
       edge.to === toKey &&
-      edge.mode !== "climb" && edge.mode !== "hop" && edge.mode !== "drop" &&
+      edge.mode !== "climb" && edge.mode !== "hop" && edge.mode !== "drop" && edge.mode !== "long-jump" &&
       (!edge.allowedSizes || edge.allowedSizes.includes(size)),
   );
   if (explicitWalk) {
@@ -648,6 +664,11 @@ export function evaluateWalkStep(
   return { ok: true, feet: 5, mode: "walk", isDiagonal, explicit: false };
 }
 
+/** Terrain roughness affects every occupied square of the mover's footprint. */
+export function roughTerrainAt(map: ArenaMap, anchor: Position, size: Size = "medium"): boolean {
+  return Boolean(map.terrainLayout && footprintCells(anchor, size).some(p => surfaceAt(map, p).roughTerrain));
+}
+
 export function terrainPathCostFeet(
   map: ArenaMap,
   path: Position[],
@@ -666,14 +687,15 @@ export function terrainPathCostFeet(
     if (!step.ok) {
       throw new Error("Passo de movimento inválido no terreno");
     }
+    const multiplier = roughTerrainAt(map, to, size) ? 2 : 1;
     if (step.explicit) {
-      total += step.feet;
+      total += step.feet * multiplier;
       if (step.isDiagonal) diagonals += 1;
     } else if (step.isDiagonal) {
       diagonals += 1;
-      total += diagonals % 2 === 1 ? 5 : 10;
+      total += (diagonals % 2 === 1 ? 5 : 10) * multiplier;
     } else {
-      total += 5;
+      total += 5 * multiplier;
     }
   }
   return total;
@@ -774,6 +796,7 @@ export function reachableTerrainPaths(
         stepCost = 5;
       }
 
+      if (roughTerrainAt(state.map, next, actor.size)) stepCost *= 2;
       const nextCost = current.cost + stepCost;
       if (nextCost > maxFeet) continue;
 
@@ -1673,6 +1696,24 @@ export function canUseJumpDownEdge(map: ArenaMap, actor: Combatant, edge: Terrai
   const top = fromHeight + verticalSpaceFeet(actor.size) + 1;
   return drop >= 10 && drop <= 20 && edge.traverseFeet === drop + 5 &&
     top <= ceilingAt(map, from) && top <= ceilingAt(map, to);
+}
+
+/** Salto horizontal SRD: dez pés, pista apoiada (nenhum abismo), sem atravessar parede. */
+export function longJumpLane(map: ArenaMap, actor: Combatant, edge: TerrainEdge): Position[] | undefined {
+  if (edge.mode !== "long-jump" || edge.traverseFeet !== 10 || edge.dc !== 10 ||
+      actor.kind !== "pc" || actor.activeTransformation || actor.incorporeal ||
+      (actor.size !== "small" && actor.size !== "medium") || edge.requiresFreeHands ||
+      (edge.allowedSizes && !edge.allowedSizes.includes(actor.size))) return undefined;
+  const from = parseCellKey(edge.from, map), to = parseCellKey(edge.to, map);
+  if (!from || !to || edge.from !== keyOf(actor.position) ||
+      !((Math.abs(from.x - to.x) === 2 && from.y === to.y) || (Math.abs(from.y - to.y) === 2 && from.x === to.x))) return undefined;
+  const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+  const height = elevationAt(map, from);
+  if (!surfaceAt(map, mid).roughTerrain || surfaceAt(map, from).roughTerrain || surfaceAt(map, to).roughTerrain) return undefined;
+  const lane = [from, mid, to];
+  if (lane.some(p => !footprintSupported(map, p, actor.size) || elevationAt(map, p) !== height ||
+      ceilingAt(map, p) < height + verticalSpaceFeet(actor.size) + 3)) return undefined;
+  return lane;
 }
 
 export { pathLexKey };

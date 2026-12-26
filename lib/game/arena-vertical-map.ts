@@ -125,3 +125,22 @@ export const VERTICAL_JUMP_ARENA_MAP: ArenaMap = {
     ],
   },
 };
+
+/** Pista apoiada de salto horizontal, opt-in para novos treinos apenas. */
+export const VERTICAL_LONG_JUMP_ARENA_MAP: ArenaMap = {
+  ...VERTICAL_JUMP_ARENA_MAP,
+  scenarioName: "Arena Vertical — Saltos e pista irregular",
+  terrainLayout: {
+    ...VERTICAL_JUMP_ARENA_MAP.terrainLayout!,
+    revision: "arena-vertical-hop-v3",
+    surfaces: [
+      ...VERTICAL_JUMP_ARENA_MAP.terrainLayout!.surfaces,
+      { cell: "5,3", elevationFeet: 0, kind: "ground", support: "walkable", roughTerrain: true },
+    ],
+    transitions: [
+      ...VERTICAL_JUMP_ARENA_MAP.terrainLayout!.transitions,
+      { id: "long-jump-east", from: "4,3", to: "6,3", mode: "long-jump", traverseFeet: 10, dc: 10, allowedSizes: ["small", "medium"] },
+      { id: "long-jump-west", from: "6,3", to: "4,3", mode: "long-jump", traverseFeet: 10, dc: 10, allowedSizes: ["small", "medium"] },
+    ],
+  },
+};

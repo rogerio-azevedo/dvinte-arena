@@ -20,7 +20,7 @@ import { awardXp } from "./progression";
 import {
   VERTICAL_ARENA_ENEMY_SPAWNS,
   VERTICAL_ARENA_MAP,
-  VERTICAL_JUMP_ARENA_MAP,
+  VERTICAL_LONG_JUMP_ARENA_MAP,
   VERTICAL_ARENA_PARTY_SPAWNS,
 } from "./arena-vertical-map";
 import {
@@ -85,7 +85,7 @@ export const TACTICAL_SCENARIOS: readonly TacticalScenarioInfo[] = [
   {
     id: "vertical-hop",
     title: "Arena Vertical (Salto curto)",
-    subtitle: "Saltar CD 10 nos degraus de 0,3/0,6 m e descida da torre de 3 m CD 15 · risco de dano não letal",
+    subtitle: "Degraus, descida voluntária da torre e salto horizontal de 3 m sobre solo irregular (CD 10 com corrida / 20 parado)",
     monsterIds: ["wolf", "wolf", "goblin"],
   },
 ];
@@ -181,7 +181,7 @@ export function startTacticalScenarioCombat(input: {
   const map = isAerial
     ? structuredClone(AERIAL_ARENA_MAP)
     : isVertical
-      ? structuredClone(isHop ? VERTICAL_JUMP_ARENA_MAP : VERTICAL_ARENA_MAP)
+      ? structuredClone(isHop ? VERTICAL_LONG_JUMP_ARENA_MAP : VERTICAL_ARENA_MAP)
       : {
           width: 14,
           height: 11,

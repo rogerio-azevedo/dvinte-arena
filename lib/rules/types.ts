@@ -960,7 +960,7 @@ export type TerrainSurfaceKind =
   | "stairs"
   | "ramp";
 
-export type TerrainEdgeMode = "walk" | "stairs" | "ramp" | "climb" | "hop" | "drop";
+export type TerrainEdgeMode = "walk" | "stairs" | "ramp" | "climb" | "hop" | "drop" | "long-jump";
 
 export interface TerrainSurface {
   /** Coordenada "x,y". */
@@ -971,6 +971,8 @@ export interface TerrainSurface {
   support: "walkable" | "blocked";
   /** Pegada máxima suportada em quadrados por lado (ex.: 1 para caixa 1×1). */
   maxFootprint?: number;
+  /** Solo irregular apoiado, custo de caminhada de terreno difícil. */
+  roughTerrain?: boolean;
 }
 
 export interface TerrainEdge {
@@ -1022,6 +1024,7 @@ export type CombatActionType =
   | "climb"
   | "hop-up"
   | "jump-down"
+  | "long-jump"
   | "fly"
   | "attack"
   | "full-attack"
@@ -1746,6 +1749,8 @@ export interface PendingAoo {
 
 export interface LastMove {
   actorId: string;
+  /** Movimento normal comprovado neste turno, somente layouts de salto horizontal. */
+  runUpTurn?: string;
   path: Position[];
   flightPath?: Position3D[];
   tag?: string;

@@ -65,6 +65,7 @@ import {
   canUseClimbEdge,
   canUseHopEdge,
   canUseJumpDownEdge,
+  longJumpLane,
   jumpDownDamageDice,
   JUMP_DOWN_DC,
   HOP_UP_COST_FEET,
@@ -95,8 +96,10 @@ import {
   surfaceAt,
   terrainDistanceFeet,
   terrainPathCostFeet,
+  roughTerrainAt,
   validateTerrainLayout,
 } from "../terrain";
+import { longJumpDc } from "./long-jump";
 import { jumpDownFeatherFall } from "./jump-down";
 import {
   canAirborneFiveFootStep,
@@ -6955,7 +6958,7 @@ function walkPathCost(
       const isDiag = prev.x !== next.x && prev.y !== next.y;
       const stepBase = isDiag ? (diag % 2 === 0 ? 5 : 10) : 5;
       if (isDiag) diag += 1;
-      if (!actor.freedomOfMovement && isDifficultTerrainCell(state, next)) cost += stepBase;
+      if (!roughTerrainAt(state.map, next, actor.size) && !actor.freedomOfMovement && isDifficultTerrainCell(state, next)) cost += stepBase;
     }
   }
   return cost;
@@ -7141,6 +7144,58 @@ function resolveJumpDown(state: CombatState, actor: Combatant, action: CombatAct
     addCondition(actor, "prone");
     log(state, { type: "condition", actorId: actor.id, message: `${actor.name} aterrissa Caído.` });
   }
+}
+
+function canPerformLongJump(state: CombatState, actor: Combatant, edge: NonNullable<ReturnType<typeof findEdge>>): boolean {
+  const lane = longJumpLane(state.map, actor, edge);
+  if (!lane || !canAct(actor) || hasCondition(actor, "prone") || hasCondition(actor, "disabled") ||
+      hasCondition(actor, "grappled") || hasCondition(actor, "blinded") ||
+      isCombatantAirborne(state.map, actor) ||
+      (isTacticsV2(state) && holdsForCombatant(state, actor.id).length > 0) ||
+      effectiveSpeedFeet(actor) < 10 || remainingMoveFeet(actor) < 10 ||
+      actor.fiveFootStepUsed || actor.swapSpentMove) return false;
+  const height = elevationAt(state.map, lane[0]);
+  // O salto não é uma fuga de Teia/efeito dinâmico e não ignora ocupantes aéreos.
+  if (state.zones?.some(zone => zone.expiresRound >= state.round && lane.some(p => zone.cells.includes(keyOf(p))))) return false;
+  if (lane.slice(1).some(p => !canOccupyAnchor(state, actor, p))) return false;
+  for (let z = height; z <= height + 3; z++) {
+    const occupied = occupiedTerrainKeys(state, actor.id, { moverSize: actor.size, moverElevationFeet: z });
+    if (lane.some(p => occupied.has(keyOf(p)))) return false;
+    // Recorte atômico: não oferece salto quando seria necessária uma reação intermediária.
+    // O caminho caminhável continua normalmente disponível.
+    if (state.combatants.some(enemy => enemy.team !== actor.team && canThreaten(enemy, state) &&
+      isCombatantThreatenedBy(state, actor, enemy, effectiveThreatReachFeet(enemy),
+        { targetPos: lane[1], targetElevationFeet: z }))) return false;
+  }
+  return true;
+}
+
+function resolveLongJump(state: CombatState, actor: Combatant, action: CombatAction, rng: Rng): void {
+  const edge = action.edgeId ? findEdge(state.map, action.edgeId) : undefined;
+  if (!hasTerrain(state.map) || action.expectedRevision !== state.map.terrainLayout.revision ||
+      !edge || !canPerformLongJump(state, actor, edge)) throw new Error("Salto horizontal indisponível");
+  const lane = longJumpLane(state.map, actor, edge)!;
+  const dc = longJumpDc(state, actor, edge);
+  const bonus = jumpModifier(actor), roll = rollD20(rng), total = roll + bonus;
+  const success = total >= dc;
+  // A distância possível em falha usa a metade do total sem corrida. A faixa
+  // apoiada permite pouso curto, sem simular agarrar borda ou queda em abismo.
+  const to = success ? lane[2] : total >= dc / 2 ? lane[1] : lane[0];
+  const from = lane[0];
+  const path = keyOf(from) === keyOf(to) ? [from] : [from, to];
+  const prone = (actor.jumpRanks ?? 0) <= 0 && total < dc + 5;
+  spendHopMovement(actor, 10);
+  faceToward(actor, lane[2]);
+  actor.position = { ...to };
+  state.lastMove = { actorId: actor.id, path, tag: "long-jump" };
+  if (prone) addCondition(actor, "prone");
+  log(state, {
+    type: success ? "long-jump" : "long-jump-fail", actorId: actor.id,
+    dice: [{ sides: 20, value: roll }], bonus, dc, total,
+    modifiers: [{ label: "Saltar", value: bonus }],
+    ...(path.length > 1 ? { path, tag: "long-jump" } : {}),
+    message: `${actor.name} ${success ? "salta sobre o solo irregular" : path.length > 1 ? "aterrissa no solo irregular" : "não alcança a casa seguinte"} (${dc === 10 ? "com corrida" : "sem corrida"}; Saltar ${total} vs CD ${dc}; custo 3 m)${prone ? " · Caído (destreinado)" : ""}.`,
+  });
 }
 
 function resolveClimb(
@@ -8467,6 +8522,11 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     if (hasTerrain(state.map) && !actor.fiveFootStepUsed && !actor.swapSpentMove) {
       const revision = state.map.terrainLayout.revision;
       for (const edge of edgesFrom(state.map, actor.position)) {
+        if (edge.mode === "long-jump") {
+          if (canPerformLongJump(state, actor, edge)) actions.push({ type: "long-jump", actorId: actor.id,
+            edgeId: edge.id, destination: parseCellKey(edge.to, state.map)!, expectedRevision: revision });
+          continue;
+        }
         if (edge.mode === "drop") {
           if (canPerformJumpDown(state, actor, edge)) {
             actions.push({ type: "jump-down", actorId: actor.id, edgeId: edge.id,
@@ -9445,7 +9505,7 @@ function chargeAction(
       if (terrain) {
         if (!isValidWalkPath(state, actor, path)) continue;
         const cost = terrainPathCostFeet(state.map, path, actor.size);
-        squares.push({ dest, path, cost, open: true });
+        squares.push({ dest, path, cost, open: !path.slice(1).some(p => roughTerrainAt(state.map, p, actor.size)) });
       } else {
         const cost = pathCostFeet(path);
         const clear = path.every(
@@ -9641,7 +9701,10 @@ function logWalkedPath(
   opts: MoveOpts,
 ): void {
   const tag = opts.step ? "five-foot-step" : opts.charge ? "charge" : opts.withdraw ? "withdraw" : undefined;
-  state.lastMove = { actorId: actor.id, path: traversed, tag };
+  state.lastMove = { actorId: actor.id, path: traversed, tag,
+    ...(!tag && state.map.terrainLayout?.transitions.some(e => e.mode === "long-jump")
+      ? { runUpTurn: `${state.round}:${state.turnIndex}` } : {}) };
+
   if (traversed.length < 2) return;
   log(state, {
     type: "move",
@@ -9675,6 +9738,7 @@ function executeMove(
       : opts.withdraw || opts.charge
         ? actor.speed * 2
         : Math.min(remainingMoveFeet(actor), actor.speed);
+    if (opts.charge && path.slice(1).some(p => roughTerrainAt(state.map, p, actor.size))) throw new Error("Investida não atravessa terreno difícil");
     if (opts.charge && cost < 10) throw new Error("Investida exige pelo menos 3 metros");
     if (cost > max) throw new Error("Movimento além do deslocamento");
     if (opts.charge) {
@@ -10013,9 +10077,10 @@ function spendInterruptedMove(state: CombatState, actor: Combatant, action: Comb
     spendFlightBudget(actor, flySpeed, flySpeed, effectiveSpeedFeet(actor), isSlowed(actor));
     return;
   }
-  if (action.type === "hop-up" || action.type === "jump-down") {
+  if (action.type === "hop-up" || action.type === "jump-down" || action.type === "long-jump") {
     const edge = action.edgeId ? findEdge(state.map, action.edgeId) : undefined;
     spendHopMovement(actor, action.type === "jump-down" ? (edge?.traverseFeet ?? actor.speed) : HOP_UP_COST_FEET);
+    if (action.type === "long-jump") state.lastMove = { actorId: actor.id, path: [{ ...actor.position }], tag: "long-jump" };
     return;
   }
   if (action.type === "climb") {
@@ -10070,11 +10135,13 @@ function finishInterruptedAction(
   } else if (action.type === "five-foot-step") {
     actor.fiveFootStepUsed = true;
     actor.usedMove = true;
-  } else if (action.type === "hop-up" || action.type === "jump-down") {
+  } else if (action.type === "hop-up" || action.type === "jump-down" || action.type === "long-jump") {
     const edge = action.edgeId ? findEdge(state.map, action.edgeId) : undefined;
     const down = action.type === "jump-down";
-    if (edge && (down ? canPerformJumpDown(state, actor, edge) : canPerformHop(state, actor, edge))) {
-      if (down) resolveJumpDown(state, actor, action, rng);
+    const long = action.type === "long-jump";
+    if (edge && (long ? canPerformLongJump(state, actor, edge) : down ? canPerformJumpDown(state, actor, edge) : canPerformHop(state, actor, edge))) {
+      if (long) resolveLongJump(state, actor, action, rng);
+      else if (down) resolveJumpDown(state, actor, action, rng);
       else resolveHopUp(state, actor, action, rng);
     } else {
       spendInterruptedMove(state, actor, action);
@@ -10319,6 +10386,7 @@ function resumeAfterAoo(
       pending.interrupted.type === "climb" ||
       pending.interrupted.type === "hop-up" ||
       pending.interrupted.type === "jump-down" ||
+      pending.interrupted.type === "long-jump" ||
       pending.interrupted.type === "fly")
   ) {
     spendInterruptedMove(state, mover, pending.interrupted, pending.remainingPath.slice(0, 1));
@@ -10949,13 +11017,14 @@ function applyActionImpl(
       actor.usedMove = true;
     } else if (result === "prone") spendInterruptedMove(next, actor, chosen, next.lastMove?.path);
     paused = result === "paused";
-  } else if (action.type === "hop-up" || action.type === "jump-down") {
+  } else if (action.type === "hop-up" || action.type === "jump-down" || action.type === "long-jump") {
     // Valida a aresta antes da reação; o d20 só ocorre após o AoO.
     const edge = chosen.edgeId ? findEdge(next.map, chosen.edgeId) : undefined;
     const down = action.type === "jump-down";
-    if (down && options.aiAuto) throw new Error("Descida por salto requer escolha consciente.");
-    const canJump = () => edge && (down ? canPerformJumpDown(next, actor, edge) : canPerformHop(next, actor, edge));
-    const resolveJump = () => down ? resolveJumpDown(next, actor, chosen, rng) : resolveHopUp(next, actor, chosen, rng);
+    const long = action.type === "long-jump";
+    if ((down || long) && options.aiAuto) throw new Error("Salto requer escolha consciente.");
+    const canJump = () => edge && (long ? canPerformLongJump(next, actor, edge) : down ? canPerformJumpDown(next, actor, edge) : canPerformHop(next, actor, edge));
+    const resolveJump = () => long ? resolveLongJump(next, actor, chosen, rng) : down ? resolveJumpDown(next, actor, chosen, rng) : resolveHopUp(next, actor, chosen, rng);
     if (!canJump()) throw new Error("Salto indisponível");
     if (threatenedByEnemy(next, actor)) {
       const result = provokeAoo(next, actor, actor.position, rng, "salto em área ameaçada", {
