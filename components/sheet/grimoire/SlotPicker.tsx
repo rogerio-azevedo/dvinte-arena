@@ -362,6 +362,8 @@ export function SlotPicker({
           <div className="flex flex-wrap gap-2">
             <input
               ref={searchInputRef}
+              id="grimoire-slot-picker-search"
+              name="grimoireSlotPickerSearch"
               type="search"
               aria-label="Buscar magia elegível (PT ou EN)"
               placeholder="Buscar por nome (PT ou EN), escola ou efeito..."
@@ -374,13 +376,15 @@ export function SlotPicker({
             />
 
             <select
+              id="grimoire-slot-picker-school"
+              name="grimoireSlotPickerSchool"
               aria-label="Filtrar por escola"
               value={school}
               onChange={(e) => {
                 setSchool(e.target.value);
                 setPage(1);
               }}
-              className="min-h-[40px] rounded-lg border border-[#3a2a1c] bg-[#120d0a] px-2.5 text-xs text-[#f3e6d0]"
+              className="min-h-[40px] max-w-full rounded-lg border border-[#3a2a1c] bg-[#120d0a] px-2.5 text-xs text-[#f3e6d0]"
             >
               <option value="">Todas as escolas</option>
               {Object.entries(SCHOOL_PT).map(([id, label]) => (
@@ -391,13 +395,15 @@ export function SlotPicker({
             </select>
 
             <select
+              id="grimoire-slot-picker-role"
+              name="grimoireSlotPickerRole"
               aria-label="Filtrar por função"
               value={role}
               onChange={(e) => {
                 setRole(e.target.value as "" | CompendiumSpellRole);
                 setPage(1);
               }}
-              className="min-h-[40px] rounded-lg border border-[#3a2a1c] bg-[#120d0a] px-2.5 text-xs text-[#f3e6d0]"
+              className="min-h-[40px] max-w-full rounded-lg border border-[#3a2a1c] bg-[#120d0a] px-2.5 text-xs text-[#f3e6d0]"
             >
               <option value="">Todas as funções</option>
               {(Object.entries(SPELL_ROLE_PT) as [CompendiumSpellRole, string][]).map(
@@ -411,13 +417,15 @@ export function SlotPicker({
 
             {isDomain && progression.activeDomains.length > 1 && (
               <select
+                id="grimoire-slot-picker-domain"
+                name="grimoireSlotPickerDomain"
                 aria-label="Filtrar domínio específico"
                 value={domainFilter}
                 onChange={(e) => {
                   setDomainFilter(e.target.value);
                   setPage(1);
                 }}
-                className="min-h-[40px] rounded-lg border border-[#3a2a1c] bg-[#120d0a] px-2.5 text-xs text-[#f3e6d0]"
+                className="min-h-[40px] max-w-full rounded-lg border border-[#3a2a1c] bg-[#120d0a] px-2.5 text-xs text-[#f3e6d0]"
               >
                 <option value="all">Todos os meus domínios ({progression.activeDomains.length})</option>
                 {progression.activeDomains.map((dom) => (
@@ -484,13 +492,15 @@ export function SlotPicker({
             )}
 
             <select
+              id="grimoire-slot-picker-support"
+              name="grimoireSlotPickerSupport"
               aria-label="Filtrar por suporte do motor"
               value={supportFilter}
               onChange={(e) => {
                 setSupportFilter(e.target.value as "all" | "engine" | "manual");
                 setPage(1);
               }}
-              className="min-h-[32px] rounded-full border border-[#3a2a1c] bg-[#140f0c] px-2.5 text-[11px] text-[#b9a48a]"
+              className="min-h-[32px] max-w-full rounded-full border border-[#3a2a1c] bg-[#140f0c] px-2.5 text-[11px] text-[#b9a48a]"
             >
               <option value="all">Suporte: todos</option>
               <option value="engine">Automático / Parcial</option>
@@ -546,7 +556,7 @@ export function SlotPicker({
                         : "border-[#2a1f16] bg-[#120d0a] opacity-75"
                     }`}
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-semibold text-[#f3e6d0]">{item.namePt}</span>
@@ -582,7 +592,7 @@ export function SlotPicker({
                               key={dom}
                               className="rounded-full border border-[#5a4129] bg-[#24180e] px-1.5 py-0 text-[9px] text-[#f0c36a]"
                             >
-                              {formatSpellListPt(dom).replace(/^Domínio (?:do |da |das |dos )?/i, "")}
+                              [D] {formatSpellListPt(dom).replace(/^Domínio (?:do |da |das |dos )?/i, "")}
                             </span>
                           ))}
                         </div>
@@ -607,7 +617,7 @@ export function SlotPicker({
                       </div>
 
                       {/* Item actions */}
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 sm:shrink-0">
                         <button
                           type="button"
                           aria-label={isFav ? `Remover ${item.namePt} das favoritas` : `Favoritar ${item.namePt}`}
@@ -687,7 +697,9 @@ export function SlotPicker({
                             disabled={busy || !eligible}
                             title={
                               eligible && !isDomain && !isReplace && !isLearn && !isScribe
-                                ? `Saldo após preparo: ${nextNormalUsed}/${circleView.capacity.normalCap} (${nextNormalFree} livres)`
+                                ? `Saldo após preparo: ${nextNormalUsed}/${circleView.capacity.normalCap} (${nextNormalFree} ${
+                                    nextNormalFree === 1 ? "livre" : "livres"
+                                  })`
                                 : reasonPt ?? undefined
                             }
                             onClick={async () => {

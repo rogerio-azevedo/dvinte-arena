@@ -77,6 +77,7 @@ function inferSpellRole(spell: SpellEntry): CompendiumSpellRole | undefined {
     sub.includes("healing") ||
     spell.id.startsWith("cure-") ||
     spell.id === "heal" ||
+    spell.id === "heal-mass" ||
     spell.id === "mass-heal" ||
     spell.id === "regenerate" ||
     spell.id === "panacea" ||

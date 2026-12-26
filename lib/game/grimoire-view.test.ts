@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { searchCompendium } from "@/lib/data/compendium/query";
 import { combatantFromBuild } from "@/lib/game/build-character";
 import { projectCombatForPlayer } from "@/lib/game/gm-campaign/projection";
+import { DEFAULT_GM_CAMPAIGN_SETTINGS } from "@/lib/game/gm-campaign/types";
 import { buildGrimoireView } from "@/lib/game/grimoire-view";
 import type { CharacterBuild, CombatState } from "@/lib/rules/types";
 import { applyGrimoireCommand, dailyGrimoireSlots } from "@/lib/server/grimoire";
@@ -552,7 +553,7 @@ describe("Grimório V2 — Fatia A (modelo canônico, capacidade independente, m
     ).build;
     const enemyToken = {
       ...combatantFromBuild(enemyCleric, { x: 4, y: 4 }),
-      team: "enemy" as const,
+      team: "monsters" as const,
     };
     expect(enemyToken.preparedEntries?.length).toBeGreaterThan(0);
 
@@ -569,6 +570,7 @@ describe("Grimório V2 — Fatia A (modelo canônico, capacidade independente, m
       actionLog: [],
     };
     const projected = projectCombatForPlayer(combatState, {
+      ...DEFAULT_GM_CAMPAIGN_SETTINGS,
       showEnemyHpToPlayers: true,
     });
     const projectedEnemy = projected.combat.combatants.find((c) => c.id === enemyToken.id)!;
@@ -576,5 +578,70 @@ describe("Grimório V2 — Fatia A (modelo canônico, capacidade independente, m
     expect(projectedEnemy.casterProgressions).toBeUndefined();
     expect(projectedEnemy.spells).toEqual([]);
     expect(projectedEnemy.spellSlots).toEqual([]);
+  });
+
+  test("cobre 0º círculo sem domínio, domínio 1º–9º, bloqueio de downcast e descanso manter vs limpar por classe", () => {
+    // Clérigo Nv 17 com Sab 28 (+9 -> +1 bônus no 9º círculo): 9º = 1 base + 1 bônus = 2 normais + 1 domínio = 3
+    const cleric17 = makeCleric13Fixture({
+      level: 17,
+      domains: ["domain:sun", "domain:healing"],
+      baseScores: { str: 12, dex: 10, con: 14, int: 10, wis: 24, cha: 14 },
+      levelScores: { wis: 4 }, // Sab 28 (+9)
+    });
+    const view17 = buildGrimoireView(cleric17);
+    const prog17 = view17.progressions[0]!;
+    // 0º círculo: nunca tem domínio nem bônus de atributo
+    expect(prog17.circles[0]!.capacity.domainCap).toBe(0);
+    expect(prog17.circles[0]!.capacity.abilityBonusSlots).toBe(0);
+    expect(prog17.circles[0]!.capacity.normalCap).toBe(6);
+    // 1º ao 9º: todos com exatamente 1 espaço reservado de domínio (nunca multiplicado pelos 2 domínios)
+    for (let c = 1; c <= 9; c += 1) {
+      expect(prog17.circles[c]!.capacity.domainCap).toBe(1);
+    }
+    expect(prog17.circles[9]!.capacity.normalCap).toBe(2);
+    expect(prog17.circles[9]!.capacity.totalCap).toBe(3);
+
+    // Preparo em 9º de domínio (Heal, Mass — Domínio da Cura 9º)
+    const prepDom9 = applyGrimoireCommand(cleric17, {
+      action: "prepare",
+      spellId: "heal-mass",
+      slotCircle: 9,
+      listId: "cleric",
+      slotKind: "domain",
+    });
+    expect(prepDom9.ok).toBe(true);
+
+    // Downcast (preparar magia de 3º círculo em espaço de 2º) deve ser bloqueado
+    const downcast = applyGrimoireCommand(cleric17, {
+      action: "prepare",
+      spellId: "dispel-magic",
+      slotCircle: 2,
+      listId: "cleric",
+      slotKind: "normal",
+    });
+    expect(downcast.ok).toBe(false);
+    if (!downcast.ok) expect(downcast.error).toMatch(/não pode ser preparada em espaço de 2º/i);
+
+    // Descanso: manter preparo preserva tudo; limpar com listId em multiclasse limpa apenas a classe escolhida
+    let theurge = makeTheurgeFixture();
+    theurge = (applyGrimoireCommand(theurge, { action: "learn", spellId: "magic-circle-against-evil", listId: "wizard" }) as { ok: true; build: CharacterBuild }).build;
+    theurge = (applyGrimoireCommand(theurge, { action: "prepare", spellId: "magic-circle-against-evil", slotCircle: 3, listId: "wizard", slotKind: "normal" }) as { ok: true; build: CharacterBuild }).build;
+    theurge = (applyGrimoireCommand(theurge, { action: "prepare", spellId: "magic-circle-against-evil", slotCircle: 3, listId: "cleric", slotKind: "normal" }) as { ok: true; build: CharacterBuild }).build;
+
+    const restKeep = applyGrimoireCommand(theurge, { action: "rest", clearPrepared: false });
+    expect(restKeep.ok).toBe(true);
+    if (!restKeep.ok) return;
+    expect(restKeep.build.grimoire?.preparedSpells?.["wizard:3"]).toEqual(["magic-circle-against-evil"]);
+    expect(restKeep.build.grimoire?.preparedSpells?.["cleric:3"]).toEqual(["magic-circle-against-evil"]);
+
+    const restClearCleric = applyGrimoireCommand(restKeep.build, {
+      action: "rest",
+      clearPrepared: true,
+      listId: "cleric",
+    });
+    expect(restClearCleric.ok).toBe(true);
+    if (!restClearCleric.ok) return;
+    expect(restClearCleric.build.grimoire?.preparedSpells?.["cleric:3"]).toBeUndefined();
+    expect(restClearCleric.build.grimoire?.preparedSpells?.["wizard:3"]).toEqual(["magic-circle-against-evil"]);
   });
 });

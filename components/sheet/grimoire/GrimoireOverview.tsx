@@ -71,7 +71,7 @@ export function GrimoireOverview({
   return (
     <header
       data-testid="grimoire-overview-header"
-      className="sticky top-0 z-20 grid gap-2.5 rounded-xl border border-[#4a3522] bg-[#140f0c]/95 p-3 backdrop-blur-sm"
+      className="z-20 grid gap-2.5 rounded-xl border border-[#4a3522] bg-[#140f0c]/95 p-3 backdrop-blur-sm sm:sticky sm:top-0"
     >
       {/* Top row: Title, Class/NC/Ability, Layout expand + Rest */}
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -158,7 +158,11 @@ export function GrimoireOverview({
               <span className="rounded-full border border-emerald-700/60 bg-emerald-950/40 px-2 py-0.5 text-[10px] text-emerald-200">
                 Em combate{runtimeRound ? ` · Rodada ${runtimeRound}` : ""}
                 {!isSpontaneous && activeProgression.totalRuntimeRemaining !== null
-                  ? ` · ${activeProgression.totalRuntimeRemaining} prontas / ${activeProgression.totalRuntimeSpent ?? 0} gastas`
+                  ? ` · ${activeProgression.totalRuntimeRemaining} ${
+                      activeProgression.totalRuntimeRemaining === 1 ? "pronta" : "prontas"
+                    } / ${activeProgression.totalRuntimeSpent ?? 0} ${
+                      (activeProgression.totalRuntimeSpent ?? 0) === 1 ? "gasta" : "gastas"
+                    }`
                   : ""}
               </span>
             ) : (
@@ -353,3 +357,4 @@ export function GrimoireOverview({
     </header>
   );
 }
+

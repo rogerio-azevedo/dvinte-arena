@@ -148,7 +148,7 @@ export function CircleTabs({
               aria-label={`${c.circle}º círculo, ${primaryRatio}, estado ${srLabel}, CD ${c.dc}`}
               title={c.capacity.blockedReasonPt ?? `${c.circle}º círculo · CD ${c.dc}`}
               onClick={() => onSelectCircle(selected ? "all" : c.circle)}
-              className={`min-h-[54px] rounded-lg border px-2.5 py-1.5 text-left transition ${
+              className={`min-h-[54px] min-w-0 rounded-lg border px-2.5 py-1.5 text-left transition ${
                 selected
                   ? "border-[#f0c36a] bg-[#2c1d12] ring-1 ring-[#f0c36a]/70"
                   : `${cardTone} hover:border-[#d4a054]`

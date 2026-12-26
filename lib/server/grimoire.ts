@@ -763,7 +763,7 @@ export function applyGrimoireCommand(
     const slotMode = resolveRequestedSlotKind(command);
 
     // Resolve progressão alvo: explícita se informada; backcompat apenas se unívoco
-    let targetListId: string | null = command.listId ?? null;
+    const targetListId: string | null = command.listId ?? null;
     if (targetListId) {
       const validProg = progressions.some((p) => p.listId === targetListId);
       if (!validProg) {

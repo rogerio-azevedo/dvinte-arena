@@ -49,6 +49,23 @@ import { SlotPicker } from "./grimoire/SlotPicker";
 
 const CATALOG_PAGE_SIZE = 24;
 
+const BONUS_TYPE_PT: Record<string, string> = {
+  armor: "Armadura",
+  shield: "Escudo",
+  natural: "Armadura Natural",
+  deflection: "Deflexão",
+  resistance: "Resistência",
+  enhancement: "Melhoria",
+  competence: "Competência",
+  luck: "Sorte",
+  morale: "Moral",
+  dodge: "Esquiva",
+  insight: "Intuição",
+  sacred: "Sagrado",
+  profane: "Profano",
+  untyped: "Sem tipo",
+};
+
 function formatEffectDurationPt(effect: ActiveEffect): string {
   const rem = effect.remainingRounds;
   if (typeof rem === "number" && Number.isFinite(rem)) {
@@ -492,8 +509,8 @@ export function SpellsPanel({
         }
       />
 
-      {/* Feedback status banner */}
-      {feedback && (
+      {/* Feedback status banner (oculto em modo combate somente leitura) */}
+      {feedback && effectiveMode !== "combat" && (
         <div
           role="status"
           className={`rounded-xl border px-3 py-2 text-xs ${
@@ -726,7 +743,7 @@ export function SpellsPanel({
                       </span>
                       {effect.bonusType && (
                         <span className="ml-1.5 rounded bg-[#2a1d12] px-1.5 py-0 text-[9px] text-[#d4a054]">
-                          {effect.bonusType}
+                          {BONUS_TYPE_PT[effect.bonusType] ?? effect.bonusType}
                         </span>
                       )}
                     </div>
@@ -1019,6 +1036,8 @@ export function SpellsPanel({
         >
           <div className="flex flex-wrap gap-2">
             <input
+              id="grimoire-catalog-search"
+              name="grimoireCatalogSearch"
               type="search"
               aria-label="Buscar magia no catálogo da classe"
               placeholder={`Buscar na lista de ${formatSpellListPt(effectiveCatalogList)} (PT ou EN)...`}
@@ -1031,13 +1050,15 @@ export function SpellsPanel({
             />
             {catalogLists.length > 1 && (
               <select
+                id="grimoire-catalog-list"
+                name="grimoireCatalogList"
                 aria-label="Filtrar lista ou domínio no catálogo"
                 value={effectiveCatalogList}
                 onChange={(e) => {
                   setCatalogList(e.target.value);
                   setCatalogPage(1);
                 }}
-                className="min-h-[40px] rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 text-xs text-[#f3e6d0]"
+                className="min-h-[40px] max-w-full rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 text-xs text-[#f3e6d0]"
               >
                 {catalogLists.map((list) => (
                   <option key={list.id} value={list.id}>
@@ -1047,13 +1068,15 @@ export function SpellsPanel({
               </select>
             )}
             <select
+              id="grimoire-catalog-circle"
+              name="grimoireCatalogCircle"
               aria-label="Filtrar círculo no catálogo"
               value={catalogCircle}
               onChange={(e) => {
                 setCatalogCircle(e.target.value);
                 setCatalogPage(1);
               }}
-              className="min-h-[40px] rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 text-xs text-[#f3e6d0]"
+              className="min-h-[40px] max-w-full rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 text-xs text-[#f3e6d0]"
             >
               <option value="all">Todos os círculos (0º–9º)</option>
               {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((c) => (
@@ -1063,13 +1086,15 @@ export function SpellsPanel({
               ))}
             </select>
             <select
+              id="grimoire-catalog-school"
+              name="grimoireCatalogSchool"
               aria-label="Filtrar escola no catálogo"
               value={catalogSchool}
               onChange={(e) => {
                 setCatalogSchool(e.target.value);
                 setCatalogPage(1);
               }}
-              className="min-h-[40px] rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 text-xs text-[#f3e6d0]"
+              className="min-h-[40px] max-w-full rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 text-xs text-[#f3e6d0]"
             >
               <option value="">Todas as escolas</option>
               {Object.entries(SCHOOL_PT).map(([id, label]) => (
@@ -1079,13 +1104,15 @@ export function SpellsPanel({
               ))}
             </select>
             <select
+              id="grimoire-catalog-role"
+              name="grimoireCatalogRole"
               aria-label="Filtrar função no catálogo"
               value={catalogRole}
               onChange={(e) => {
                 setCatalogRole(e.target.value as "" | CompendiumSpellRole);
                 setCatalogPage(1);
               }}
-              className="min-h-[40px] rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 text-xs text-[#f3e6d0]"
+              className="min-h-[40px] max-w-full rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 text-xs text-[#f3e6d0]"
             >
               <option value="">Todas as funções</option>
               {(Object.entries(SPELL_ROLE_PT) as [CompendiumSpellRole, string][]).map(

@@ -142,7 +142,10 @@ export function PreparedCircleCard({
                   <>
                     <span className="text-[#7c6a57]">•</span>
                     <span className="text-xs font-medium text-emerald-300">
-                      {circleView.totalRemaining} prontas / {circleView.totalSpent ?? 0} gastas
+                      {circleView.totalRemaining}{" "}
+                      {circleView.totalRemaining === 1 ? "pronta" : "prontas"} /{" "}
+                      {circleView.totalSpent ?? 0}{" "}
+                      {(circleView.totalSpent ?? 0) === 1 ? "gasta" : "gastas"}
                     </span>
                   </>
                 )}
@@ -372,14 +375,17 @@ export function PreparedCircleCard({
               }`}
             >
               {/* NORMAL SLOTS COLUMN */}
-              <div className="grid content-start gap-2">
+              <div className="grid min-w-0 content-start gap-2">
                 <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
                   <span className="font-semibold uppercase tracking-wider text-[#d4a054]">
                     Espaços normais ({circleView.normalPrepared}/{capacity.normalCap})
                   </span>
                   {combatMode && circleView.normalRemaining !== null ? (
                     <span className="text-emerald-300">
-                      {circleView.normalRemaining} prontas · {circleView.normalSpent ?? 0} gastas
+                      {circleView.normalRemaining}{" "}
+                      {circleView.normalRemaining === 1 ? "pronta" : "prontas"} ·{" "}
+                      {circleView.normalSpent ?? 0}{" "}
+                      {(circleView.normalSpent ?? 0) === 1 ? "gasta" : "gastas"}
                     </span>
                   ) : circleView.normalFree > 0 ? (
                     <span className="text-[#f0c36a]">
@@ -475,7 +481,7 @@ export function PreparedCircleCard({
 
               {/* DOMAIN SLOT COLUMN */}
               {hasDomainSection && (
-                <div className="grid content-start gap-2 rounded-xl border border-[#4a3522] bg-[#140f0c] p-2.5">
+                <div className="grid min-w-0 content-start gap-2 rounded-xl border border-[#4a3522] bg-[#140f0c] p-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
                     <span className="font-semibold uppercase tracking-wider text-[#f0c36a]">
                       Domínio ({circleView.domainPrepared}/{capacity.domainCap})
@@ -655,7 +661,7 @@ function PreparedGroupRow({
 
   return (
     <li className="grid gap-1.5 rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-medium text-[#f3e6d0]">{group.namePt}</span>
@@ -691,7 +697,7 @@ function PreparedGroupRow({
         </div>
 
         {/* Row controls */}
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center justify-end gap-1 sm:shrink-0">
           <button
             type="button"
             aria-label={`Consultar magia ${group.namePt} no compêndio`}
@@ -731,7 +737,9 @@ function PreparedGroupRow({
                 aria-label={`Preparar mais uma cópia de ${group.namePt} no ${circleView.circle}º círculo`}
                 title={
                   canIncrement
-                    ? `Adicionar +1 cópia (${circleView.normalFree} livres)`
+                    ? `Adicionar +1 cópia (${circleView.normalFree} ${
+                        circleView.normalFree === 1 ? "livre" : "livres"
+                      })`
                     : circleView.overbooked
                       ? "Remova o excesso do círculo antes de adicionar"
                       : "Sem espaços normais livres neste círculo"
