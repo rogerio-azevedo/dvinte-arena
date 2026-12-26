@@ -4,7 +4,10 @@ import { describe, expect, test, vi } from "vitest";
 import { ActionBar } from "@/components/arena/ActionBar";
 import { SceneBuffPanel } from "@/components/gm-campaign/SceneBuffPanel";
 import { PreparedCircleCard } from "@/components/sheet/grimoire/PreparedCircleCard";
-import { resolveCampaignActionWithFogBump } from "@/lib/campaign/vision";
+import { projectCampaignCombatForViewer, resolveCampaignActionWithFogBump } from "@/lib/campaign/vision";
+import { projectCombatForPlayer } from "@/lib/game/gm-campaign/projection";
+import { DEFAULT_GM_CAMPAIGN_SETTINGS } from "@/lib/game/gm-campaign/types";
+import { filterLegalActionsByPerception, matchActionAgainstLegal } from "@/lib/game/gm-copilot/delegation";
 import { resolveCompendiumEntry } from "@/lib/data/compendium";
 import { SPELL_DOMAIN_GM_APPROVAL_ID } from "@/lib/data/compendium/glossary";
 import { getSpellShard } from "@/lib/data/compendium/shards";
@@ -1350,6 +1353,67 @@ describe("P1B — Resistência à Magia (RM 12+NC não acumulativa, combate, Fic
       resolveCombatActionWithFogBump({ combat: state, action: forged, vision, applyOpts: {} }),
     ).toThrow(/ilegal|visão/i);
     expect(state.combatants.find((c) => c.id === cleric.id)!.preparedEntries![0]!.spent).toBe(false);
+  });
+
+  test("RM inata ou concedida resiste a cura inofensiva de outro conjurador, nunca à própria magia", () => {
+    const caster = combatantFromBuild(makeCasterBuild({id:"sr-healer",classId:"cleric",level:14,
+      preparedSpells:{"cleric:5":["cure-light-wounds-mass"]}}),{x:2,y:2});
+    caster.hp=caster.maxHp-15;
+    caster.spellResistance=99;
+    const ally=makeAlly("sr-ally","Aliado protegido",{x:3,y:2},{hp:10,spellResistance:99});
+    const foe=makeEnemy("sr-foe","Inimigo",{x:10,y:10});
+    let state=forceTurn(startCombat({seed:812,party:[caster,ally],monsters:[foe],map:OPEN_MAP}),caster.id);
+    const prep=state.combatants.find(c=>c.id===caster.id)!.preparedEntries![0]!;
+    const selfHp=state.combatants.find(c=>c.id===caster.id)!.hp;
+    const allyHp=state.combatants.find(c=>c.id===ally.id)!.hp;
+    state=applyAction(state,{type:"cast",actorId:caster.id,spellId:"cure-light-wounds-mass",preparedEntryId:prep.entryId,targetId:caster.id,targetIds:[caster.id,ally.id]});
+    expect(state.combatants.find(c=>c.id===caster.id)!.hp).toBeGreaterThan(selfHp);
+    expect(state.combatants.find(c=>c.id===ally.id)!.hp).toBe(allyHp);
+    expect(state.log.some(e=>e.type==="spell-resistance" && e.targetId===ally.id)).toBe(true);
+    expect(state.combatants.find(c=>c.id===caster.id)!.preparedEntries![0]!.spent).toBe(true);
+  });
+
+  test("privacidade de conjuração pendente: jogadores e MCP não recebem alvos ocultos ou fonte de outro ator", () => {
+    const cleric = combatantFromBuild(makeCasterBuild({
+      id: "owner-cleric", classId:"cleric", level:14,
+      preparedSpells: {"cleric:5":["break-enchantment"]},
+    }), {x:2,y:2});
+    const ally = makeAlly("other-hero", "Aliado", {x:3,y:2});
+    const enemy = makeEnemy("visible-enemy", "Inimigo", {x:4,y:2});
+    const hidden = makeEnemy("hidden-unique-id", "Oculto", {x:5,y:2});
+    const state = startCombat({seed:801, party:[cleric,ally],monsters:[enemy,hidden],map:OPEN_MAP});
+    const makePending = (targetIds: string[]) => ({
+      spellId:"break-enchantment", preparedEntryId:"segredo-preparo", targetIds,
+      casterLevel:14, spellAbility:"wis" as const, spellLevel:5,
+      startedRound:1,lastChanneledRound:1,roundsTotal:10,roundsCompleted:1,
+    });
+    const actor = state.combatants.find(c=>c.id===cleric.id)!;
+    const other = state.combatants.find(c=>c.id===ally.id)!;
+    const visibleEnemy = state.combatants.find(c=>c.id===enemy.id)!;
+    actor.pendingSpellCast=makePending([ally.id,hidden.id]);
+    other.pendingSpellCast=makePending([ally.id]);
+    visibleEnemy.pendingSpellCast=makePending([hidden.id]);
+
+    const vision=createInitialSessionVisionState({enabled:true,mode:"party",ambientLight:"bright"});
+    vision.stealthedUnits={[hidden.id]:{hideTotal:99,spottedByHeroIds:[]}};
+    const projectedStory=projectCampaignCombatForViewer({combat:state,vision,viewerHeroIds:[cleric.id],stripSecrets:true}).combat;
+    expect(projectedStory.combatants.find(c=>c.id===hidden.id)).toBeUndefined();
+    expect(projectedStory.combatants.every(c=>!c.pendingSpellCast)).toBe(true);
+    const noFog=projectCampaignCombatForViewer({combat:state,vision:null,viewerHeroIds:[cleric.id]}).combat;
+    expect(noFog.combatants.find(c=>c.id===cleric.id)?.pendingSpellCast).toBeDefined();
+    expect(noFog.combatants.filter(c=>c.id!==cleric.id).every(c=>!c.pendingSpellCast)).toBe(true);
+
+    const projectedGm=projectCombatForPlayer(state,{...DEFAULT_GM_CAMPAIGN_SETTINGS,showEnemyHpToPlayers:true},new Set([hidden.id]),[cleric.id]).combat;
+    expect(projectedGm.combatants.every(c=>!c.pendingSpellCast)).toBe(true);
+    expect(actor.pendingSpellCast?.targetIds).toContain(hidden.id); // autoridade intacta
+
+    const forged: CombatAction={type:"cast",actorId:cleric.id,spellId:"break-enchantment",targetId:ally.id,targetIds:[ally.id,hidden.id]};
+    const valid: CombatAction={...forged,targetIds:[ally.id]};
+    const perception={visibilityPolicy:"combatant_perception" as const,perceivedCombatantIds:new Set([cleric.id,ally.id,enemy.id]),combatants:[],asciiBoard:"",boardLegend:[]};
+    const allowed=filterLegalActionsByPerception([forged,valid],cleric.id,perception);
+    expect(allowed).toEqual([valid]);
+    expect(matchActionAgainstLegal(allowed,{action:forged})).toBeNull();
+    expect(matchActionAgainstLegal(allowed,{action:valid})?.matched).toEqual(valid);
   });
 
   test("UI React: ActionBar multi-alvo/seletores/continuação/motivos bloqueados, PreparedCircleCard e SceneBuffPanel exibem bloqueios P1B", () => {

@@ -317,6 +317,8 @@ export function resolveP1bMassCureEffect(input: {
       continue;
     }
 
+    // Harmless still permits spell resistance; accepting a save is not lowering RM.
+    if (hooks.spellResistedFn(state, castActor, target, rng, true, spell.id)) continue;
     const beforeHp = target.hp;
     const beforeNl = target.nonlethalDamage ?? 0;
     heal(target, amount);
@@ -614,6 +616,7 @@ export function resolveP1bRemoveParalysisEffect(input: {
   const grantedResistanceBonus = count === 1 ? null : count === 2 ? 4 : 2;
 
   for (const target of targets) {
+    if (hooks.spellResistedFn(state, {...actor, casterLevel:cl}, target, rng, true, spell.id)) continue;
     const matchingEffects = (target.activeEffects ?? []).filter(isRemoveParalysisTargetEffect);
     const zeroScoreParalyzed = isParalyzedByZeroAbilityScore(target);
     const hasBareParalysis = hasCondition(target, "paralyzed") && matchingEffects.length === 0;

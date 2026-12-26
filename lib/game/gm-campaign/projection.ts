@@ -132,6 +132,7 @@ function redactEnemyCombatant(
         spells: [],
         spellSlots: [],
         preparedEntries: undefined,
+        pendingSpellCast: undefined,
         casterProgressions: undefined,
         divineMetamagicFeatId: undefined,
         turnUndeadMax: undefined,
@@ -260,6 +261,11 @@ export function projectCombatForPlayer(
           (p) => !p.secret && (!p.requireIdentified || p.identified),
         );
       }
+      if (cloned.pendingSpellCast && (
+        (cloned.pendingSpellCast.targetId && hiddenUnitIds.has(cloned.pendingSpellCast.targetId)) ||
+        cloned.pendingSpellCast.targetIds?.some(id => hiddenUnitIds.has(id)) ||
+        (cloned.pendingSpellCast.dispelEffectId && [...hiddenUnitIds].some(id => cloned.pendingSpellCast!.dispelEffectId!.includes(id)))
+      )) delete cloned.pendingSpellCast;
       visibleCombatants.push(cloned);
     } else {
       const { combatant, vitality } = redactEnemyCombatant(c, settings.showEnemyHpToPlayers);

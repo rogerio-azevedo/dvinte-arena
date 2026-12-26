@@ -327,8 +327,17 @@ export function projectCampaignCombatForViewer(input: {
 }): CampaignCombatProjection {
   const { combat, vision, viewerHeroIds, stripSecrets = false } = input;
   if (!vision?.enabled || vision.mode === "off") {
+    // Even without Fog, a pending cast contains private prepared source and target selection.
+    const visible = combat.combatants.map(c => {
+      const owned = c.team === "party" && (!viewerHeroIds || viewerHeroIds.includes(c.id) ||
+        Boolean(c.companionMeta && viewerHeroIds.includes(c.companionMeta.ownerCombatantId)));
+      if (!c.pendingSpellCast || owned) return c;
+      const clone = {...c};
+      delete clone.pendingSpellCast;
+      return clone;
+    });
     return {
-      combat,
+      combat: { ...combat, combatants: visible },
       vision: null,
       hiddenEnemyIds: [],
       currentActorHidden: false,
@@ -347,6 +356,12 @@ export function projectCampaignCombatForViewer(input: {
       const cloned = structuredClone(c);
       const owned = !viewerHeroIds || viewerHeroIds.includes(c.id) ||
         Boolean(c.companionMeta && viewerHeroIds.includes(c.companionMeta.ownerCombatantId));
+      if (cloned.pendingSpellCast && (c.team !== "party" || !owned ||
+        (cloned.pendingSpellCast.targetId && hiddenIds.has(cloned.pendingSpellCast.targetId)) ||
+        cloned.pendingSpellCast.targetIds?.some(id => hiddenIds.has(id)) ||
+        (cloned.pendingSpellCast.dispelEffectId && referencesHidden(cloned.pendingSpellCast.dispelEffectId)))) {
+        delete cloned.pendingSpellCast;
+      }
       cloned.activeEffects = sanitizeActiveEffectsForViewer(cloned.activeEffects,{viewerRole:"player",isOwner:owned,hiddenActorIds:hiddenIds})
         .map((effect,index)=>effect.sourceHiddenFromPlayers || referencesHidden(effect.id)
           ? {...effect,id:`effect-oculto:${c.id}:${index}`,...(effect.label && referencesHidden(effect.label)?{label:"Efeito de origem oculta"}:{}),

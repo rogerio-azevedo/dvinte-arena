@@ -708,6 +708,7 @@ export function filterLegalActionsByPerception(
         return false;
       }
     }
+    if (action.targetIds?.some(id => id !== actorId && !perception.perceivedCombatantIds.has(id))) return false;
     if (action.sequence && action.sequence.length > 0) {
       for (const step of action.sequence) {
         if (

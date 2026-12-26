@@ -6587,6 +6587,7 @@ function resolveSpellEffect(
       );
     }
 
+    if (spellResisted(state, castActor, target, rng, true, spell.id)) return;
     const beforeHp = target.hp;
     const beforeNl = target.nonlethalDamage ?? 0;
     heal(target, amount);
@@ -6631,6 +6632,7 @@ function resolveSpellEffect(
     const primaryTarget = state.combatants.find((c) => c.id === action.targetId) ?? actor;
 
     if (effect.p1bMechanic === "spell-resistance") {
+      if (spellResisted(state, castActor, primaryTarget, rng, true, spell.id)) return;
       resolveP1bSpellResistanceBuff({
         state,
         actor,
@@ -7746,6 +7748,9 @@ function resolveSpellEffect(
   if (effect.kind === "cleanse") {
     if (effect.p1bMechanic) {
       const target = state.combatants.find((c) => c.id === action.targetId) ?? actor;
+      // Remove Paralysis has multiple targets and checks SR individually inside its resolver.
+      if (effect.p1bMechanic !== "remove-paralysis" &&
+          spellResisted(state, castActor, target, rng, true, spell.id)) return;
       if (
         effect.p1bMechanic === "restoration-lesser" ||
         effect.p1bMechanic === "restoration" ||
@@ -10153,6 +10158,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
           spellId: pending.spellId,
           ...(pending.preparedEntryId ? { preparedEntryId: pending.preparedEntryId } : {}),
           ...(pending.targetId ? { targetId: pending.targetId } : {}),
+          ...(pending.targetIds ? { targetIds: [...pending.targetIds] } : {}),
           ...(defensive ? { defensive: true } : {}),
           continueCast: true,
         });

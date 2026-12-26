@@ -6,6 +6,8 @@
 - **Fonte canônica verificada:** `lib/data/compendium/generated/spells.json` (SRD 3.5 local fixado `c7f30a0ce11a579f75456746f278a4c75f67b4c1`).
 - **Gate fail-closed de recursos obrigatórios:** `restoration` (100 PO de pó de diamante) e `restoration-greater` (500 XP) — assim como `stoneskin` (250 PO) e `shield-other` (2× 50 PO) de P1A — ficam **não executáveis em todas as superfícies** até existir débito real/validado de componentes materiais e XP. Os efeitos SRD permanecem implementados e testados isoladamente, sem qualquer possibilidade de gasto indevido de slot ou cura gratuita, com motivo visível no Grimório, ActionBar, Painel de Exploração e erro do motor.
 
+**Gate de integração independente:** estados pendentes por ator não expõem origem/alvos ocultos em projeções Story/GM; MCP filtra todos os alvos explícitos. Cura em massa/instantânea, limpeza P1B e Resistência à Magia respeitam RM contra conjuradores aliados (aceitar um teste de resistência não equivale a reduzir RM); o próprio conjurador permanece imune à própria RM. A ação de reduzir voluntariamente RM continua pendente. Mass Heal herda RM de Heal conforme texto SRD, embora o importador não preencha o campo herdado.
+
 **Política de selos (badge honesty):** **Nenhuma das 14 magias P1B foi promovida para `automated` ou `partial` no compêndio (`spells.json`)** apenas por possuir execução no motor. Todas permanecem honestamente rotuladas `reference` até homologação integral das lacunas residuais listadas abaixo.
 
 ## 1. Totais Acumulados (P0 + P1A + P1B)
