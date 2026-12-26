@@ -3,7 +3,7 @@
 **Auditoria de 26/12/2026 · rodada 6, mais checkpoints de UX integrados sobre `375344b`.**
 
 Este índice é a entrada única da fila. **20 planos permanecem ativos**, dos quais **15**
-estão nas cinco frentes prioritárias, **1** é o novo plano transversal de automação integral das magias (proposta, implementação pendente), e **4** em backlog fora delas. **15 planos ficam
+estão nas cinco frentes prioritárias, **1** é o novo plano transversal de automação integral das magias (proposta, implementação pendente), e **4** em backlog fora delas. **16 planos ficam
 arquivados** (trilha musical A/B encerrada no escopo e autorizada em 26/12; demais planos mantêm lacunas próprias comprovadas).
 Arquivar significa mover o documento de uma entrega concluída para `archive/`, nunca excluir código, arte, testes ou histórico.
 Os textos antigos são especificações históricas: use primeiro o status atualizado no topo
@@ -38,7 +38,9 @@ ser aberto novamente apenas porque aparece no texto histórico.
 - **Entrada cooperativa de Valdória:** CTA direto em `/campaign` para criar campanha privada online e acessar campanhas/convites (`27fbf32`), sem misturar saves locais com sessão de servidor. [QA combinada](../qa-story-coop-entry-20261226.md): desktop/mobile, dois jogadores, exclusões sintéticas, retomada e revisão preservada (`8dfbd67`).
 - **Painel de magias:** seleção responsiva maior, pesquisa/filtros fixos, scroll interno e ajuste ao viewport visual móvel/teclado (`8e92758`). QA da fonte em quatro viewports e regressões de ActionBar; não altera magias disponíveis, slots nem regras. Não reabre Grimório V2 arquivado.
 
-Estes três itens não possuem plano ativo independente a arquivar; são checkpoints integrados, não evidência de deploy Ready ainda. Nenhum plano maior foi dado por encerrado.
+Também integrados: **exploração pós-combate** com legendas/fontes responsivas e quiz de percepção com alternativas embaralhadas por ocorrência persistida (sem alterar resposta correta nem reabrir a aventura).
+
+Estes checkpoints não possuem plano ativo independente a arquivar; são checkpoints integrados, não evidência de deploy Ready ainda. Nenhum plano maior foi dado por encerrado.
 
 ## Plano ativo transversal — automação integral das magias
 
@@ -92,6 +94,7 @@ continua aberta apesar da aventura e cinematográficas concluídas.
 
 | Plano | Evidência / limite do fechamento |
 |---|---|
+| [MCP economia, inventário e equipamento](archive/mcp-economia-equipamento-personagens.md) | P0–P3 completos, cotação e verificação humana, permissão granular, transação atômica, 45 focais PG/2.741 regressões e QA real desktop/mobile. Autorizado para publicação; Ready da release integrada ainda a confirmar. |
 | [Trilha musical dinâmica — A/B](archive/trilha-musical-dinamica.md) | Três originais aprovadas por Rogério, mixer/autoplay/crossfade, ACL global, QA WebAudio desktop/mobile e PG descartável. Autorizada para publicação; Ready/smoke dependem da release integrada. |
 | [Forja — distribuição automática](archive/forja-distribuicao-automatica-atributos.md) | `6b7e096` Ready, QA desktop/mobile registrado. |
 | [Nightstick — catálogo](archive/nightstick-catalogo.md) | `a19e6c3`, catálogo/ficha/compra/venda; pool DMM continua na frente 1. |
@@ -114,7 +117,7 @@ Arena multiplayer e treino real de duas rodadas, iniciativa/ataques, veneno, mov
 AoO, controle e tokens distintos; readback confirmou os dois companions 39/39, revisão 1
 intacta. Documento histórico: `c85be12:docs/plans/archive/companion-runtime-arena-campanha.md`.
 Não reabrir o P0 por causa da UX de gerenciamento descrita no backlog. Este registro
-histórico não altera a contagem dos 15 arquivos atualmente em archive/.
+histórico não altera a contagem dos 16 arquivos atualmente em archive/.
 
 A fila histórica de 325 tokens foi concluída em `36a9069`; cobertura final de 684 modelos
 exclusivos incorporada em `edc8b8b`. Não reabrir lotes antigos. Melhorias futuras devem

@@ -1,5 +1,10 @@
 # DVinte — MCP de economia, inventário e equipamento
-Data 26/12/2026 | Aprovado para implementação em paralelo; publicação somente após homologação e autorização.
+Data 26/12/2026 | Encerrado no próprio escopo P0–P3 e autorizado para publicação em 26/12/2026; Ready e smoke serão confirmados pelo deploy integrado.
+## Evidência de fechamento
+- Implementação e correções independentes integradas sobre 3156adc, incluindo catálogo, ACL OAuth, consentimento verificável, cestas atômicas, isolamento/pricing/revision, locks e revogação.
+- QA de economia: 45 focais MCP (PostgreSQL 15 descartável, migração 0031 aditiva), 2741 testes regulares, TSC/lint/build verdes; Chrome real 1280/390 no fluxo de cesta com compra/recusa e saldo conferido.
+- Limites: nova concessão OAuth e aprovação humana; itens de referência não ganham efeito automatizado. Não homologado em MCP externo, iOS Safari físico ou personagens/dados reais.
+
 ## Motivação e teste de requisito
 Rogério, usando cópias de Summit Porter (Druida/Metamorfo) e Ramza (Clérigo multiclasses), pediu recomendar itens com orçamento e perguntou se o MCP pode comprar/equipar. O catálogo atual permite consultar fichas de roster e equipamentos, mas nenhum tool de compra/equipamento de personagem já existente. revise_roster_hero_draft rejeita ficha assumida (correto); não usar esse tool como atalho. A capacidade deve ser completa, segura e simples: "Buddy, equipe meu personagem de teste com estes itens, até X PO", prévia e execução autorizada com relatório. Não movimentar saldo ou alterar ficha real de ninguém no desenvolvimento.
 ## P0 — Contratos e catálogos
