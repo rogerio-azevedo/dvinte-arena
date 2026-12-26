@@ -1,4 +1,3 @@
-import { getMonster } from "@/lib/data/srd";
 import { abilityModifier, SIZE_ATTACK_MOD } from "@/lib/rules/character";
 import { canAct, hasCondition, isOutOfFight } from "@/lib/rules/conditions";
 import { parseDice } from "@/lib/rules/dice";
@@ -68,17 +67,14 @@ import {
 } from "@/lib/rules/flight";
 import { getSpell, type SpellDef } from "@/lib/rules/spells/catalog";
 import { getSpellEffect, type SpellEffectFamily } from "@/lib/rules/spells/effects";
-import { footprintCells } from "@/lib/rules/terrain";
+import { combatantVisionObserver } from "@/lib/rules/combat-vision";
 import {
-  CELL_VISION_CODE,
   collectSpellLightSources,
   computeLightField,
   computeObserverVision,
-  evaluateSpotVsHide,
+  isTargetPreciselyDetected,
   getVisionOpaqueWalls,
-  resolveVisionProfile,
   type SessionVisionState,
-  type VisionObserver,
 } from "@/lib/rules/vision";
 import type {
   AiDifficulty,
@@ -230,15 +226,6 @@ export function opposedWinProbability(actorBonus: number, targetBonus: number): 
   return wins / 400;
 }
 
-function monsterVisionQualities(actor: Combatant): string | undefined {
-  if (!actor.templateId) return undefined;
-  try {
-    return getMonster(actor.templateId).specialQualitiesText;
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * Calcula quais oponentes o ator de IA realmente enxerga sob seu perfil de visão 3.5
  * (ex.: Visão no Escuro de 18 m do orc, paredes opacas e fontes de luz).
@@ -265,20 +252,7 @@ export function resolveAiVisibleEnemyIds(
     : vision.lightSources;
   const opaqueWalls = getVisionOpaqueWalls(state.map);
 
-  const observer: VisionObserver = {
-    id: actor.id,
-    name: actor.name,
-    position: { ...actor.position },
-    size: actor.size,
-    prone: actor.conditions.includes("prone"),
-    elevationFeet: combatantElevationFeet(state.map, actor),
-    profile: resolveVisionProfile({
-      raceId: actor.raceId,
-      specialQualities: monsterVisionQualities(actor),
-      conditions: actor.conditions,
-      activeEffects: actor.activeEffects,
-    }),
-  };
+  const observer = combatantVisionObserver(state.map, actor);
 
   const lightField = computeLightField(state.map, allSources, {
     actorPositions,
@@ -288,37 +262,22 @@ export function resolveAiVisibleEnemyIds(
     maxMultiplier: Math.max(2, observer.profile.lowLightMultiplier),
   });
 
-  const grid = computeObserverVision(state.map, observer, {
+  const grid = computeObserverVision(state.map, { ...observer, profile: { ...observer.profile, blindsightFeet: 0 } }, {
     ambientLight: vision.ambientLight,
     lightField,
     opaqueWalls,
   });
 
   const visible = new Set<string>();
+  const visualProjection = { enabled: true, width: state.map.width, height: state.map.height, cells: grid };
+  // Overrides do Mestre são da visão dos jogadores, não da percepção dos monstros.
+  const gmOverride = actor.team === "party" ? vision.gmOverride : { forcedVisible: [], forcedHidden: [] };
   for (const target of state.combatants) {
     if (target.team === actor.team) continue;
-    for (const cell of footprintCells(target.position, target.size)) {
-      if (
-        cell.x < 0 ||
-        cell.y < 0 ||
-        cell.x >= state.map.width ||
-        cell.y >= state.map.height
-      ) {
-        continue;
-      }
-      const code = grid[cell.y * state.map.width + cell.x] ?? 0;
-      if (code >= CELL_VISION_CODE["visible-darkvision"]) {
-        const stealth = vision.stealthedUnits?.[target.id];
-        const dist = distanceFeet(actor.position, target.position);
-        const detectsStealth = !stealth ||
-          (observer.profile.blindsightFeet > 0 && dist <= observer.profile.blindsightFeet) ||
-          (!observer.profile.blinded && (stealth.spottedByHeroIds?.includes(actor.id) ||
-            evaluateSpotVsHide({ observerSpotBonus: abilityModifier(effectiveAbilityScore(actor, "wis")),
-              targetHideTotal: stealth.hideTotal, distanceFeet: dist }).spotted));
-        if (detectsStealth) visible.add(target.id);
-        break;
-      }
-    }
+    if (isTargetPreciselyDetected({ map: state.map, observer, visualProjection,
+      target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(state.map, target) },
+      gmOverride, stealth: vision.stealthedUnits?.[target.id],
+      spotBonus: abilityModifier(effectiveAbilityScore(actor, "wis")) })) visible.add(target.id);
   }
   return visible;
 }

@@ -1,4 +1,5 @@
 "use client";
+import { UnseenPresenceBadge } from "@/components/arena/UnseenPresenceBadge";
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -1393,6 +1394,7 @@ export function ArenaClient({
                     <span className="text-[#b9a48a]">
                       {vision.observerSummary.badges.join(" · ")}
                     </span>
+                    <UnseenPresenceBadge vision={vision} />
                     {lightStatusText && (
                       <span className="rounded-full border border-[#d4a054]/25 bg-[#221812] px-2 py-0.5 text-[10px] text-[#f0c36a]">
                         {lightStatusText}

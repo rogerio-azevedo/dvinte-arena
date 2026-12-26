@@ -1,4 +1,5 @@
 "use client";
+import { UnseenPresenceBadge } from "@/components/arena/UnseenPresenceBadge";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -2101,6 +2102,7 @@ function SessionTableLive({
                 : `${rawVision.observerSummary.heroName ? `${rawVision.observerSummary.heroName} · ` : ""}${rawVision.observerSummary.badges.join(" · ")}`}
             </span>
           )}
+          {!isGmUi && <UnseenPresenceBadge vision={rawVision} />}
           {isTrueGm && (
             <>
               <button

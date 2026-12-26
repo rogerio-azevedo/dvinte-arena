@@ -5,7 +5,6 @@ import type { DiceCustomization } from "@/lib/dice3d/styles";
 import { currentActor, getLegalActions } from "@/lib/rules/combat/engine";
 import { isOutOfFight } from "@/lib/rules/conditions";
 import { sanitizeActiveEffectsForViewer } from "@/lib/rules/effective-sheet";
-import { distanceFeet } from "@/lib/rules/grid";
 import type {
   CharacterBuild,
   CombatAction,
@@ -17,7 +16,9 @@ import type {
 import {
   buildViewerVisionProjection,
   collectSpellLightSources,
-  evaluateSpotVsHide,
+  hasSpecialSenseToTarget,
+  isTargetPreciselyDetected,
+  specialSenseAllowedByOverride,
   isPositionVisibleInProjection,
   type ViewerVisionProjection,
 } from "@/lib/rules/vision";
@@ -579,51 +580,43 @@ export function projectEncounterRunForPlayer(
       const stealthedUnits = input.run.vision.stealthedUnits ?? {};
       // Em modo compartilhado, a união da geometria não pode emprestar o
       // Observar de alguém atrás de uma parede a outro herói com visão direta.
-      const observerVision = observers.length > 1 && Object.keys(stealthedUnits).length > 0
+      const needsIndividual = Object.keys(stealthedUnits).length > 0 || observers.some(obs =>
+        obs.profile.blindsightFeet > 0 || obs.profile.blinded);
+      const observerVision = needsIndividual
         ? new Map(observers.map((observer) => [
             observer.id,
             buildViewerVisionProjection({
               map: input.run.combat.map,
               vision: input.run.vision!,
-              observers: [observer],
-              actorPositions,
-              actorElevations,
-              actorFacings,
+              observers: [{ ...observer, profile: { ...observer.profile, blindsightFeet: 0 } }],
+              actorPositions, actorElevations, actorFacings,
               extraLightSources: spellLights,
               exploredKey: observer.id,
             }),
           ]))
         : undefined;
+      let unseenPresence = false;
       for (const c of input.run.combat.combatants) {
-        if (c.team === "party") continue;
-        if (!isPositionVisibleInProjection(encounterVision, c.position, c.size)) {
+        // Unidades secretas ainda não reveladas pelo Mestre nunca são sinalizadas.
+        if (c.team === "party" || hiddenIds.has(c.id)) continue;
+        const target = { position: c.position, size: c.size, elevationFeet: actorElevations.get(c.id) };
+        const detectable = observers.some(obs => isTargetPreciselyDetected({
+          map: input.run.combat.map, observer: obs,
+          visualProjection: observerVision?.get(obs.id) ?? encounterVision!,
+          target, gmOverride: input.run.vision!.gmOverride,
+          stealth: stealthedUnits[c.id], spotBonus: spotBonusByHero.get(obs.id),
+        }));
+        if (!detectable) {
           hiddenIds.add(c.id);
-          continue;
-        }
-        const stealth = stealthedUnits[c.id];
-        if (stealth) {
-          const spottedBySet = new Set(stealth.spottedByHeroIds ?? []);
-          const detected = observers.some((obs) => {
-            const individualVision = observerVision?.get(obs.id) ?? encounterVision!;
-            if (!isPositionVisibleInProjection(individualVision, c.position, c.size)) return false;
-            const dist = distanceFeet(obs.position, c.position);
-            if (obs.profile.blindsightFeet > 0 && dist <= obs.profile.blindsightFeet) {
-              return true;
-            }
-            if (obs.profile.blinded) return false;
-            if (spottedBySet.has(obs.id)) return true;
-            const spotBonus = spotBonusByHero.get(obs.id) ?? 0;
-            return evaluateSpotVsHide({
-              observerSpotBonus: spotBonus,
-              targetHideTotal: stealth.hideTotal,
-              distanceFeet: dist,
-            }).spotted;
-          });
-          if (!detected) {
-            hiddenIds.add(c.id);
+          if (!c.conditions.includes("dead") && specialSenseAllowedByOverride(target, input.run.vision!.gmOverride) &&
+              observers.some(obs => hasSpecialSenseToTarget(input.run.combat.map, obs, target, "blindsense"))) {
+            // Único booleano, sem distinguir quantidade, identidade ou posição.
+            unseenPresence = true;
           }
         }
       }
+      if (unseenPresence) encounterVision = { ...encounterVision, unseenPresence: true };
+
     }
     // A matriz é calculada com todas as fontes reais, porém IDs e posições das
     // fontes ancoradas em combatentes ocultos (inclusive hiddenUnits manuais e

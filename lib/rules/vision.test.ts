@@ -19,6 +19,7 @@ import {
   evaluateSpotVsHide,
   getVisionOpaqueWalls,
   hasVisionLineOfSight,
+  hasSpecialSenseToTarget,
   isPositionVisibleInProjection,
   mergeVisionGrids,
   parseMonsterVisionQualities,
@@ -530,6 +531,35 @@ describe("F3: Directional bullseye lantern cone, spell lights, concealment 3.5e 
     expect(computeTargetConcealmentPercent({map, attacker, target, ambientLight: "darkness", lightSources: [dark]})).toBe(0);
     const human = { id: "human", position, size: "medium" as const, profile: resolveVisionProfile({raceId: "human"}) };
     expect(computeTargetConcealmentPercent({map, attacker: human, target, ambientLight: "darkness", lightSources: [dark, daylight]})).toBe(50);
+  });
+
+  test("Blindsense senses nearby presence but does not reveal a square or remove total concealment; Blindsight uses 3D LoE", () => {
+    const map: ArenaMap = { width: 12, height: 8, walls: [], ceilingFeet: 150 };
+    const position = { x: 2, y: 2 };
+    const target = { position: { x: 4, y: 2 }, size: "medium" as const, elevationFeet: 0 };
+    const sense: VisionObserver = { id: "sense", position, size: "medium", elevationFeet: 0,
+      profile: resolveVisionProfile({ specialQualities: "Blindsense 40 ft." }) };
+    const sight: VisionObserver = { ...sense, profile: resolveVisionProfile({ specialQualities: "Blindsight 40 ft.", conditions: ["blinded"] }) };
+    expect(describeVisionBadges(sense.profile)).toContain("Percepção às cegas 12 m");
+    expect(hasSpecialSenseToTarget(map, sense, target, "blindsense")).toBe(true);
+    expect(hasSpecialSenseToTarget(map, sense, target, "blindsight")).toBe(false);
+    expect(cellCode(computeObserverVision(map, sense, {ambientLight: "darkness",lightField: []}), map.width, 4, 2)).toBe(0);
+    expect(computeTargetConcealmentPercent({map, attacker: sense, target, ambientLight: "darkness",lightSources: []})).toBe(50);
+    expect(computeTargetConcealmentPercent({map, attacker: sight, target, ambientLight: "darkness",lightSources: []})).toBe(0);
+    const high = { ...target, elevationFeet: 100 };
+    expect(hasSpecialSenseToTarget(map, sense, high, "blindsense")).toBe(false);
+    expect(hasSpecialSenseToTarget(map, sight, high, "blindsight")).toBe(false);
+    expect(computeTargetConcealmentPercent({map, attacker: sight, target: high, ambientLight: "darkness",lightSources: []})).toBe(50);
+    const glass = { ...map, walls: ["3,2"], transparentWalls: ["3,2"] };
+    expect(hasVisionLineOfSight(glass, position, target.position)).toBe(true);
+    expect(hasSpecialSenseToTarget(glass, sense, target, "blindsense")).toBe(false);
+    expect(hasSpecialSenseToTarget(glass, sight, target, "blindsight")).toBe(false);
+    expect(computeTargetConcealmentPercent({map: glass, attacker: sight, target, ambientLight: "bright",lightSources: []})).toBe(50);
+    for (const condition of ["sleeping", "unconscious", "dead"] as const) {
+      const asleep = { ...sense, profile: resolveVisionProfile({ specialQualities: "Blindsense 40 ft., Blindsight 40 ft.", conditions: [condition] }) };
+      expect(hasSpecialSenseToTarget(map, asleep, target, "blindsense")).toBe(false);
+      expect(hasSpecialSenseToTarget(map, asleep, target, "blindsight")).toBe(false);
+    }
   });
 
   test("computeTargetConcealmentPercent follows PHB 3.5 (0% bright / 20% dim normal / 0% elf & dwarf / 50% darkness)", () => {

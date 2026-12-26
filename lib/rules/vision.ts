@@ -1,6 +1,6 @@
 import { RACES } from "@/lib/data/srd/races";
 import { distanceFeet, inBounds } from "./grid";
-import { footprintCells, traceTerrainRay } from "./terrain";
+import { footprintCells, hasCombatLineOfEffect, terrainDistanceFeet, traceTerrainRay } from "./terrain";
 import type { ActiveEffect, ArenaMap, Combatant, Condition, Position, Size } from "./types";
 
 export type AmbientLightLevel = "bright" | "dim" | "darkness";
@@ -227,6 +227,8 @@ export interface ViewerVisionProjection {
   /** Array de tamanho width * height (índice = y * width + x) com valores CellVisionCode (0..4). */
   cells: CellVisionCode[];
   visibleLightSources: ProjectedLightSource[];
+  /** Sinal público agregado. Jamais carrega contagem, direção, ID ou posição de criaturas. */
+  unseenPresence?: true;
   observerSummary: {
     heroId: string | null;
     heroName: string | null;
@@ -363,6 +365,7 @@ export function describeVisionBadges(profile: VisionProfile): string[] {
     if (profile.blindsightFeet > 0) {
       badges.push(`Visão às cegas ${feetToMetersLabel(profile.blindsightFeet)}`);
     }
+    if ((profile.blindsenseFeet ?? 0) > 0) badges.push(`Percepção às cegas ${feetToMetersLabel(profile.blindsenseFeet!)}`);
     return badges;
   }
 
@@ -376,6 +379,7 @@ export function describeVisionBadges(profile: VisionProfile): string[] {
   if (profile.blindsightFeet > 0) {
     badges.push(`Visão às cegas ${feetToMetersLabel(profile.blindsightFeet)}`);
   }
+  if ((profile.blindsenseFeet ?? 0) > 0) badges.push(`Percepção às cegas ${feetToMetersLabel(profile.blindsenseFeet!)}`);
   if (profile.seeInvisibility) {
     badges.push("Ver o invisível");
   }
@@ -505,6 +509,62 @@ export function hasVisionLineOfSight(
     ).los;
   }
   return traceFlatVisionRay(from, to, opaque, map.width, map.height).visible;
+}
+
+/** Sentidos não visuais usam alcance entre pegadas e linha de efeito física em 3D.
+ * Não se confundem com a grade visual, que pode conter uma célula visível no solo
+ * enquanto a criatura real está muito acima. Vidro/barreiras físicas bloqueiam.
+ */
+export function hasSpecialSenseToTarget(
+  map: ArenaMap,
+  observer: VisionObserver,
+  target: { position: Position; size: Size; elevationFeet?: number },
+  sense: "blindsight" | "blindsense",
+): boolean {
+  const range = sense === "blindsight" ? observer.profile.blindsightFeet : (observer.profile.blindsenseFeet ?? 0);
+  if (range <= 0 || (observer.profile.blinded && observer.profile.blindedReason !== "Cego")) return false;
+  if (!inBounds(observer.position, map) || !inBounds(target.position, map)) return false;
+  const a = observer.elevationFeet;
+  const b = target.elevationFeet;
+  const dist = !map.terrainLayout && !(a ?? 0) && !(b ?? 0)
+    ? Math.min(...footprintCells(observer.position, observer.size).flatMap(from =>
+        footprintCells(target.position, target.size).map(to => distanceFeet(from, to))))
+    : terrainDistanceFeet(map, observer.position, observer.size, target.position, target.size, a, b);
+  return dist <= range && hasCombatLineOfEffect({ map }, observer.position, target.position,
+    observer.size, target.size, a, b);
+}
+
+/** True somente quando o Mestre não está escondendo explicitamente nenhum quadrado do alvo. */
+export function specialSenseAllowedByOverride(target: { position: Position; size: Size }, gmOverride: GmFogOverride): boolean {
+  const hidden = new Set(gmOverride.forcedHidden);
+  return !footprintCells(target.position, target.size).some(cell => hidden.has(`${cell.x},${cell.y}`));
+}
+
+/** Projeção de alvo precisa, separada de presença vaga (Blindsense).
+ * `visualProjection` deve ser a grade individual com blindsight removido.
+ */
+export function isTargetPreciselyDetected(input: {
+  map: ArenaMap;
+  observer: VisionObserver;
+  visualProjection: { enabled: boolean; width: number; height: number; cells: ArrayLike<number> };
+  target: { position: Position; size: Size; elevationFeet?: number };
+  gmOverride: GmFogOverride;
+  stealth?: StealthedUnitState;
+  spotBonus?: number;
+}): boolean {
+  const { map, observer, target, visualProjection, gmOverride, stealth } = input;
+  if (specialSenseAllowedByOverride(target, gmOverride) && hasSpecialSenseToTarget(map, observer, target, "blindsight")) return true;
+  if (!isPositionVisibleInProjection(visualProjection, target.position, target.size)) return false;
+  if (observer.profile.blinded) {
+    // Mostrar célula própria a um cego não significa que enxerga outro ator
+    // verticalmente superposto; só uma revelação explícita do Mestre prevalece.
+    const forced = new Set(gmOverride.forcedVisible);
+    return !stealth && footprintCells(target.position, target.size).some(cell => forced.has(`${cell.x},${cell.y}`));
+  }
+  if (!stealth) return true;
+  if (stealth.spottedByHeroIds?.includes(observer.id)) return true;
+  return evaluateSpotVsHide({ observerSpotBonus: input.spotBonus ?? 0, targetHideTotal: stealth.hideTotal,
+    distanceFeet: distanceFeet(observer.position, target.position) }).spotted;
 }
 
 export function resolveLightSourcePosition(
@@ -671,22 +731,15 @@ export function computeObserverVision(
       grid[selfIdx] = Math.max(grid[selfIdx]!, CELL_VISION_CODE["visible-dim"]);
       if (profile.blindsightFeet > 0) {
         const bsSquares = Math.ceil(profile.blindsightFeet / 5);
-        const minX = Math.max(0, observer.position.x - bsSquares);
-        const maxX = Math.min(width - 1, observer.position.x + bsSquares);
-        const minY = Math.max(0, observer.position.y - bsSquares);
-        const maxY = Math.min(height - 1, observer.position.y + bsSquares);
+        const footprint = footprintCells(observer.position, observer.size);
+        const minX = Math.max(0, Math.min(...footprint.map(c => c.x)) - bsSquares);
+        const maxX = Math.min(width - 1, Math.max(...footprint.map(c => c.x)) + bsSquares);
+        const minY = Math.max(0, Math.min(...footprint.map(c => c.y)) - bsSquares);
+        const maxY = Math.min(height - 1, Math.max(...footprint.map(c => c.y)) + bsSquares);
         for (let y = minY; y <= maxY; y += 1) {
           for (let x = minX; x <= maxX; x += 1) {
             const target = { x, y };
-            if (distanceFeet(observer.position, target) > profile.blindsightFeet) continue;
-            if (
-              hasVisionLineOfSight(map, observer.position, target, {
-                fromSize: observer.size,
-                fromProne: observer.prone,
-                fromElevationFeet: observer.elevationFeet,
-                opaqueWalls,
-              })
-            ) {
+            if (hasSpecialSenseToTarget(map, observer, { position: target, size: "medium" }, "blindsight")) {
               const idx = y * width + x;
               grid[idx] = Math.max(grid[idx]!, CELL_VISION_CODE["visible-darkvision"]);
             }
@@ -790,7 +843,7 @@ export function computeObserverVision(
           if (code < CELL_VISION_CODE["visible-darkvision"]) {
             if (
               (profile.darkvisionFeet > 0 && distFromObserver <= profile.darkvisionFeet) ||
-              (profile.blindsightFeet > 0 && distFromObserver <= profile.blindsightFeet)
+              (profile.blindsightFeet > 0 && hasSpecialSenseToTarget(map, observer, { position: target, size: "medium" }, "blindsight"))
             ) {
               code = CELL_VISION_CODE["visible-darkvision"];
             }
@@ -927,7 +980,7 @@ export function decodeExploredBitset(encoded: string | undefined, cellCount: num
  * Verifica se alguma célula da pegada de uma criatura está atualmente visível (>= 2) na projeção.
  */
 export function isPositionVisibleInProjection(
-  projection: Pick<ViewerVisionProjection, "enabled" | "width" | "height" | "cells">,
+  projection: { enabled: boolean; width: number; height: number; cells: ArrayLike<number> },
   pos: Position,
   size: Size = "medium",
 ): boolean {
@@ -1184,19 +1237,17 @@ export function collectSpellLightSources(
 export function computeTargetConcealmentPercent(input: {
   map: ArenaMap;
   attacker: VisionObserver;
-  target: { position: Position; size: Size };
+  target: { position: Position; size: Size; elevationFeet?: number };
   ambientLight: AmbientLightLevel;
   lightSources: readonly LightSource[];
   actorPositions?: ReadonlyMap<string, Position>;
   actorFacings?: ReadonlyMap<string, number>;
 }): 0 | 20 | 50 {
-  if (input.attacker.profile.blinded) {
-    const dist = distanceFeet(input.attacker.position, input.target.position);
-    if (input.attacker.profile.blindsightFeet > 0 && dist <= input.attacker.profile.blindsightFeet) {
-      return 0;
-    }
-    return 50;
-  }
+  if (hasSpecialSenseToTarget(input.map, input.attacker, input.target, "blindsight")) return 0;
+  if (input.attacker.profile.blinded) return 50;
+  // Fora do alcance físico de Blindsight, calcule só os sentidos visuais.
+  // A grade visual do solo não pode emprestar Blindsight a um alvo muito alto.
+  const visualObserver = { ...input.attacker, profile: { ...input.attacker.profile, blindsightFeet: 0 } };
 
   const opaqueWalls = getVisionOpaqueWalls(input.map);
   const lightField = computeLightField(input.map, input.lightSources, {
@@ -1205,7 +1256,7 @@ export function computeTargetConcealmentPercent(input: {
     opaqueWalls,
     maxMultiplier: Math.max(2, input.attacker.profile.lowLightMultiplier),
   });
-  const grid = computeObserverVision(input.map, input.attacker, {
+  const grid = computeObserverVision(input.map, visualObserver, {
     ambientLight: input.ambientLight,
     lightField,
     opaqueWalls,
@@ -1222,8 +1273,7 @@ export function computeTargetConcealmentPercent(input: {
     if (code >= CELL_VISION_CODE["visible-darkvision"] && magicalShadow.darkness) {
       // A regra específica da magia garante 20% mesmo contra darkvision e
       // low-light. Blindsight não depende da visão, ao contrário de blindsense.
-      cellConcealment = input.attacker.profile.blindsightFeet > 0 &&
-        dist <= input.attacker.profile.blindsightFeet ? 0 : 20;
+      cellConcealment = 20;
     } else if (
       code === CELL_VISION_CODE["visible-bright"] ||
       code === CELL_VISION_CODE["visible-darkvision"]
@@ -1233,9 +1283,7 @@ export function computeTargetConcealmentPercent(input: {
       const ignoresDim =
         input.attacker.profile.lowLightMultiplier >= 2 ||
         (input.attacker.profile.darkvisionFeet > 0 &&
-          dist <= input.attacker.profile.darkvisionFeet) ||
-        (input.attacker.profile.blindsightFeet > 0 &&
-          dist <= input.attacker.profile.blindsightFeet);
+          dist <= input.attacker.profile.darkvisionFeet);
       cellConcealment = ignoresDim ? 0 : 20;
     } else {
       cellConcealment = 50;

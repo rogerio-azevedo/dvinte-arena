@@ -12,6 +12,7 @@ import {
   buildPublishedRevision,
   buildSessionSceneState,
   combatConcealmentForAttack,
+  combatantVisionObserver,
   extractHeroVitals,
   initialHeroVitals,
   pauseRunClock,
@@ -100,6 +101,77 @@ function makeCreatures(): Record<string, GmCreatureSpec> {
 }
 
 describe("Domínio puro · Campanha com Mestre", () => {
+  it("presença cega em snapshots de dois jogadores: sem ID, posição, luz ou ação contra inimigo oculto", () => {
+    const heroes = makeParty(5).map(h => ({ ...h, build: { ...h.build, raceId: "human" as const } }));
+    const settings = { ...DEFAULT_GM_CAMPAIGN_SETTINGS, fogOfWarDefaultMode: "individual" as const, enforceIlluminationConcealment: true };
+    const draft: GmEncounterDraft = { schemaVersion: 1, title: "Sentidos", objective: "", publicDescription: "",
+      mapPresetId: "blank:grid", mapRef: DEFAULT_BLANK_GRID_MAP_REF, aiDifficulty: "adventurer",
+      partySpawns: [{ x: 1, y: 2 }, { x: 2, y: 4 }], units: [
+        { unitId: "sense-ally", label: "Aliado morcego", source: { kind: "srd", templateId: "dire-bat" }, team: "party", position: { x: 2, y: 2 }, control: "manual" },
+        { unitId: "enemy-unseen-SENTIDOS-001", label: "SEGREDO_INIMIGO_SENTIDOS_001", source: { kind: "srd", templateId: "wolf" }, team: "monsters", position: { x: 6, y: 2 }, control: "auto" },
+        { unitId: "secret-reinforcement-001", label: "REFORCO_SECRETO_SENTIDOS", source: { kind: "srd", templateId: "wolf" }, team: "monsters", position: { x: 3, y: 4 }, control: "auto", hidden: true },
+      ] };
+    const rev = buildPublishedRevision({ encounterId: "enc-sense", revisionNumber: 1, draft, creatures: {}, publishedAt: "2026-12-26T00:00:00.000Z" });
+    const run = startEncounterFromRevision({ revisionId: "rev-sense", revision: rev, heroes, seed: 4, settings });
+    run.vision = applyVisionCommandToState(run.vision, run.combat.map, { type: "vision_configure", enabled: true, mode: "individual", ambientLight: "darkness", enforceConcealment: true }).vision;
+    const observer = run.combat.combatants.find(c => c.id === "sense-ally")!;
+    // Fixture de um aliado de catálogo controlado por A. Nenhuma ficha real é alterada.
+    observer.companionMeta = { companionId: "synthetic-sense", ownerCombatantId: "hero-a", kind: "familiar", speciesId: "dire-bat" };
+    observer.ownerId = "user-a";
+    const target = run.combat.combatants.find(c => c.id === "enemy-unseen-SENTIDOS-001")!;
+    observer.position = { x: 2, y: 2 };
+    target.position = { x: 6, y: 2 };
+    run.combat.turnIndex = run.combat.initiative.findIndex(i => i.id === "hero-a");
+    const scene = buildSessionSceneState(DEFAULT_BLANK_GRID_MAP_REF, heroes, 4);
+    const members = heroes.map(h => ({ userId: h.userId, role: "player" as const, alias: h.alias, heroId: h.heroId,
+      heroName: h.build.name, heroLevel: h.build.level, vitals: h.vitals, online: true }));
+    const snapshot = (viewerUserId: string) => projectSessionSnapshot({ campaignId: "c1", campaignTitle: "Mesa", sessionId: "s1", phase: "combat", revision: 1,
+      viewerRole: "player", viewerUserId, settings, members, scene, run, publishedEncounters: [], events: [], nowMs: 1000 });
+    expect(combatantVisionObserver(run.combat.map, observer).profile.blindsenseFeet).toBe(40);
+    const a = snapshot("user-a"); const b = snapshot("user-b");
+    expect(a.encounter?.vision?.unseenPresence).toBe(true);
+    expect(b.encounter?.vision?.unseenPresence).toBeUndefined();
+    for (const snap of [a, b]) {
+      const json = JSON.stringify(snap);
+      expect(json).not.toContain(target.id);
+      expect(json).not.toContain("SEGREDO_INIMIGO_SENTIDOS_001");
+      expect(json).not.toContain("REFORCO_SECRETO_SENTIDOS");
+      expect(snap.encounter?.vision?.cells[target.position.y * run.combat.map.width + target.position.x]).toBeLessThan(2);
+      expect(snap.encounter?.legalActions.some(action => action.targetId === target.id)).toBe(false);
+    }
+    // Sinal agregado não muda nem divulga coordenadas se o alvo se desloca no alcance.
+    target.position = { x: 5, y: 2 };
+    expect(snapshot("user-a").encounter?.vision).toEqual(a.encounter?.vision);
+    // Presença partilhada só no modo de grupo.
+    run.vision!.mode = "party";
+    expect(snapshot("user-b").encounter?.vision?.unseenPresence).toBe(true);
+    run.vision!.mode = "individual";
+    // Escuridão mágica ancorada no oculto não divulga a fonte/ID.
+    run.vision!.stealthedUnits = { [target.id]: { hideTotal: 99 } };
+    target.activeEffects = [{ id: "SECRET_LIGHT_SENSE_01", effectSpecId: "spell:darkness", appliedRound: 1, conditions: [] }];
+    const stealth = snapshot("user-a");
+    expect(stealth.encounter?.vision?.unseenPresence).toBe(true);
+    expect(JSON.stringify(stealth)).not.toMatch(/SECRET_LIGHT_SENSE_01|enemy-unseen-SENTIDOS-001/);
+    target.activeEffects = [];
+    // Ocultação manual do Mestre tem precedência sobre percepção.
+    run.vision!.gmOverride.forcedHidden = ["5,2"];
+    expect(snapshot("user-a").encounter?.vision?.unseenPresence).toBeUndefined();
+    run.vision!.gmOverride.forcedHidden = [];
+    observer.conditions.push("sleeping");
+    expect(snapshot("user-a").encounter?.vision?.unseenPresence).toBeUndefined();
+    observer.conditions = ["blinded"];
+    // Blindsight de criatura de catálogo detecta precisamente, mesmo cega, com linha de efeito.
+    observer.templateId = "grimlock";
+    expect(combatantVisionObserver(run.combat.map, observer).profile.blindsightFeet).toBe(40);
+    const precise = snapshot("user-a");
+    expect(precise.encounter?.combat.combatants.some(c => c.id === target.id)).toBe(true);
+    expect(precise.encounter?.vision?.unseenPresence).toBeUndefined();
+    run.combat.map.walls = Array.from({ length: run.combat.map.height }, (_, y) => `4,${y}`);
+    // A criatura grande não atravessa parede: usar tamanho da criatura sensora agora médio.
+    observer.size = "medium";
+    expect(JSON.stringify(snapshot("user-a"))).not.toContain(target.id);
+  });
+
   it("monta encontro com vilão de classe, monstro customizado, verticalidade e calcula NE advisory", () => {
     const heroes = makeParty(5);
     const creatures = makeCreatures();

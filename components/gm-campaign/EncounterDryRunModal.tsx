@@ -1,4 +1,5 @@
 "use client";
+import { UnseenPresenceBadge } from "@/components/arena/UnseenPresenceBadge";
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import { ArenaBoard3D, type ArenaBoardHandle } from "@/components/ArenaBoard3D";
@@ -684,6 +685,7 @@ export function EncounterDryRunModal({
                       {projected.rawVision.observerSummary.badges.join(" · ")}
                     </span>
                   )}
+                <UnseenPresenceBadge vision={projected.rawVision} />
               </div>
             )}
 

@@ -1,4 +1,6 @@
 import { getRace } from "@/lib/data/srd/races";
+import { combatantVisionObserver } from "@/lib/rules/combat-vision";
+export { combatantVisionObserver } from "@/lib/rules/combat-vision";
 import { combatantFromBuild, findSkillLine, summarizeBuild } from "@/lib/game/build-character";
 import { syncConHpFromAbilityShift } from "@/lib/rules/ability-damage";
 import { resolveSavingThrow } from "@/lib/rules/checks";
@@ -24,7 +26,7 @@ import {
 } from "@/lib/rules/effect-duration";
 import { syncLegacyCombatantBuffFields } from "@/lib/rules/stat-breakdowns";
 import { createRng, parseDice, restoreRng, rollD20, rollDice } from "@/lib/rules/dice";
-import { distanceFeet, keyOf } from "@/lib/rules/grid";
+import { keyOf } from "@/lib/rules/grid";
 import {
   canOccupySpace3D,
   getBestFlightCapability,
@@ -68,9 +70,8 @@ import {
   createInitialSessionVisionState,
   decodeExploredBitset,
   encodeExploredBitset,
-  evaluateSpotVsHide,
   getVisionOpaqueWalls,
-  isPositionVisibleInProjection,
+  isTargetPreciselyDetected,
   mergeVisionGrids,
   resolveVisionProfile,
   type LightSource,
@@ -1546,19 +1547,7 @@ export function buildSceneVisionObservers(sceneState: TableSceneState): VisionOb
 export function buildCombatVisionObservers(combat: CombatState): VisionObserver[] {
   return combat.combatants
     .filter((c) => c.team === "party")
-    .map((c) => ({
-      id: c.id,
-      name: c.name,
-      position: { ...c.position },
-      size: c.size,
-      prone: c.conditions.includes("prone"),
-      elevationFeet: combatantElevationFeet(combat.map, c),
-      profile: resolveVisionProfile({
-        raceId: c.raceId,
-        conditions: c.conditions,
-        activeEffects: c.activeEffects,
-      }),
-    }));
+    .map((c) => combatantVisionObserver(combat.map, c));
 }
 
 function accumulateMemoryForObservers(
@@ -1854,7 +1843,7 @@ export function resolveCombatActionWithFogBump(input: {
     action.type === "move" || action.type === "five-foot-step" || action.type === "charge";
 
   if (
-    vision?.enabled &&
+    vision?.enabled && vision.mode !== "off" &&
     action.type === "full-attack" &&
     action.style === "whirlwind"
   ) {
@@ -1879,7 +1868,7 @@ export function resolveCombatActionWithFogBump(input: {
         buildViewerVisionProjection({
           map: combat.map,
           vision,
-          observers: [observer],
+          observers: [{ ...observer, profile: { ...observer.profile, blindsightFeet: 0 } }],
           actorPositions,
           actorElevations,
           actorFacings,
@@ -1894,20 +1883,12 @@ export function resolveCombatActionWithFogBump(input: {
       const prevDetectable = applyOpts.isTargetDetectable;
       const isTargetDetectable: NonNullable<ApplyActionOptions["isTargetDetectable"]> = (attacker, target, state) => {
         if (prevDetectable && !prevDetectable(attacker, target, state)) return false;
-        const stealth = vision.stealthedUnits?.[target.id];
-        return observers.some((obs) => {
-          if (!isPositionVisibleInProjection(observerVision.get(obs.id)!, target.position, target.size)) return false;
-          if (!stealth || vision.mode === "off") return true;
-          const dist = distanceFeet(obs.position, target.position);
-          if (obs.profile.blindsightFeet > 0 && dist <= obs.profile.blindsightFeet) return true;
-          if (obs.profile.blinded) return false;
-          if (stealth.spottedByHeroIds?.includes(obs.id)) return true;
-          return evaluateSpotVsHide({
-            observerSpotBonus: spotBonusByHero.get(obs.id) ?? 0,
-            targetHideTotal: stealth.hideTotal,
-            distanceFeet: dist,
-          }).spotted;
-        });
+        return observers.some(obs => isTargetPreciselyDetected({
+          map: state.map, observer: obs, visualProjection: observerVision.get(obs.id)!,
+          target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(state.map, target) },
+          gmOverride: vision.gmOverride, stealth: vision.stealthedUnits?.[target.id],
+          spotBonus: spotBonusByHero.get(obs.id),
+        }));
       };
       // targetId vem do cliente: jamais é prova de que uma criatura furtiva foi vista.
       const declaredTarget = combat.combatants.find((c) => c.id === action.targetId);
@@ -2023,23 +2004,12 @@ export function combatConcealmentForAttack(
     ...run.vision.lightSources,
     ...collectSpellLightSources(run.combat.combatants),
   ];
-  const attackerObserver: VisionObserver = {
-    id: attacker.id,
-    name: attacker.name,
-    position: { ...attacker.position },
-    size: attacker.size,
-    prone: attacker.conditions.includes("prone"),
-    profile: resolveVisionProfile({
-      raceId: attacker.raceId,
-      conditions: attacker.conditions,
-      activeEffects: attacker.activeEffects,
-    }),
-  };
+  const attackerObserver = combatantVisionObserver(run.combat.map, attacker);
 
   return computeTargetConcealmentPercent({
     map: run.combat.map,
     attacker: attackerObserver,
-    target: { position: target.position, size: target.size },
+    target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(run.combat.map, target) },
     ambientLight: run.vision.ambientLight,
     lightSources: allSources,
     actorPositions,

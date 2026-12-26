@@ -4,6 +4,9 @@ import type { GmMapDoor } from "@/lib/game/gm-campaign/map-draft";
 import { vitalityBandOf } from "@/lib/game/gm-campaign/projection";
 import type { GmEncounterRunData } from "@/lib/game/gm-campaign/types";
 import { isOutOfFight } from "@/lib/rules/conditions";
+import { combatantVisionObserver } from "@/lib/rules/combat-vision";
+import { abilityModifier } from "@/lib/rules/character";
+import { effectiveAbilityScore } from "@/lib/rules/combat/maneuvers";
 import {
   canCombatantMeleeReach,
   combatDistanceFeet,
@@ -22,8 +25,7 @@ import {
   computeLightField,
   computeObserverVision,
   getVisionOpaqueWalls,
-  hasVisionLineOfSight,
-  resolveVisionProfile,
+  isTargetPreciselyDetected,
   type LightSource,
   type VisionObserver,
 } from "@/lib/rules/vision";
@@ -444,7 +446,7 @@ const DARKVISION_CREATURE_TYPES = new Set([
   "ooze",
 ]);
 
-function inferCombatantVisionProfile(combatant: Combatant) {
+function inferCombatantVisionObserver(map: CombatState["map"], combatant: Combatant) {
   const lowerType = combatant.creatureType?.trim().toLowerCase() ?? "";
   const inferredQualities =
     !combatant.raceId &&
@@ -452,12 +454,7 @@ function inferCombatantVisionProfile(combatant: Combatant) {
     DARKVISION_CREATURE_TYPES.has(lowerType)
       ? "Darkvision 60 ft."
       : undefined;
-  return resolveVisionProfile({
-    raceId: combatant.raceId,
-    conditions: combatant.conditions,
-    activeEffects: combatant.activeEffects,
-    specialQualities: inferredQualities,
-  });
+  return combatantVisionObserver(map, combatant, inferredQualities);
 }
 
 export interface DelegatedPerceivedCombatant {
@@ -501,6 +498,10 @@ export function buildDelegatedPerceptionProjection(params: {
 
   // Computa grade de visão do combatente quando em combatant_perception
   let observerGrid: Uint8Array | null = null;
+  let visualGrid: Uint8Array | null = null;
+  let observer: VisionObserver | null = null;
+  const gmOverride = actor.team === "party" && run.vision?.enabled && run.vision.mode !== "off"
+    ? run.vision.gmOverride : { forcedVisible: [], forcedHidden: [] };
   if (visibilityPolicy === "combatant_perception") {
     const actorPositions = new Map<string, Position>();
     const actorElevations = new Map<string, number>();
@@ -523,20 +524,12 @@ export function buildDelegatedPerceptionProjection(params: {
       actorFacings,
       opaqueWalls,
     });
-    const observer: VisionObserver = {
-      id: actor.id,
-      name: actor.name,
-      position: { ...actor.position },
-      size: actor.size,
-      prone: actor.conditions.includes("prone"),
-      elevationFeet: combatantElevationFeet(map, actor),
-      profile: inferCombatantVisionProfile(actor),
-    };
-    observerGrid = computeObserverVision(map, observer, {
-      ambientLight,
-      lightField,
-      opaqueWalls,
-    });
+    observer = inferCombatantVisionObserver(map, actor);
+    observerGrid = computeObserverVision(map, observer, { ambientLight, lightField, opaqueWalls, gmOverride });
+    visualGrid = observer.profile.blindsightFeet > 0
+      ? computeObserverVision(map, { ...observer, profile: { ...observer.profile, blindsightFeet: 0 } },
+          { ambientLight, lightField, opaqueWalls, gmOverride })
+      : observerGrid;
   }
 
   const perceivedCombatantIds = new Set<string>([actor.id]);
@@ -547,33 +540,12 @@ export function buildDelegatedPerceptionProjection(params: {
 
     let visible = true;
     if (visibilityPolicy === "combatant_perception") {
-      // Se outra unidade estiver furtiva (stealthed) e não detectada por este combatente, oculta
-      const stealth = stealthedUnits[c.id];
-      if (
-        stealth &&
-        c.team !== actor.team &&
-        !(stealth.spottedByHeroIds ?? []).includes(actor.id)
-      ) {
-        visible = false;
-      }
-
-      if (visible && observerGrid) {
-        const idx = c.position.y * map.width + c.position.x;
-        const code = observerGrid[idx] ?? 0;
-        const dist = combatDistanceFeet(combat, actor, c);
-        // Visível pela grade de visão (>= visible-darkvision) OU adjacente em combate corpo a corpo 3D
-        visible =
-          code >= CELL_VISION_CODE["visible-darkvision"] ||
-          (dist <= 5 &&
-            hasVisionLineOfSight(map, actor.position, c.position, {
-              fromSize: actor.size,
-              fromProne: actor.conditions.includes("prone"),
-              toSize: c.size,
-              fromElevationFeet: combatantElevationFeet(map, actor),
-              toElevationFeet: combatantElevationFeet(map, c),
-              opaqueWalls,
-            }));
-      }
+      visible = Boolean(observer && visualGrid && isTargetPreciselyDetected({
+        map, observer, visualProjection: { enabled: true, width: map.width, height: map.height, cells: visualGrid },
+        target: { position: c.position, size: c.size, elevationFeet: combatantElevationFeet(map, c) },
+        gmOverride, stealth: c.team !== actor.team ? stealthedUnits[c.id] : undefined,
+        spotBonus: abilityModifier(effectiveAbilityScore(actor, "wis")),
+      }));
     }
 
     if (!visible) continue;
