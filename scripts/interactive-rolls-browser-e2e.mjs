@@ -13,17 +13,24 @@ const key="dvinte.localArena.activeRun.v1";
 const errors=[];
 async function until(fn,label,timeout=60000){const end=Date.now()+timeout; while(Date.now()<end){const x=await fn();if(x)return x;await sleep(100);}throw Error("Timeout "+label);}
 try {
- for(const width of [1280,390]) {
+ for(const width of (process.env.QA_WIDTH ? [Number(process.env.QA_WIDTH)] : [1280,390])) {
    const context=await browser.newContext({viewport:{width,height:844}});
    const page=await context.newPage();page.setDefaultTimeout(120000);page.on("pageerror",e=>errors.push(e.message));
    await page.addInitScript(()=>document.addEventListener("DOMContentLoaded",()=>{const s=document.createElement("style");s.textContent="nextjs-portal{display:none!important}";document.head.append(s);}));
    await page.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
    const sign=await context.request.post(origin+"/api/auth/sign-up/email",{headers:{origin},data:{name:"QA rolagens",email:randomUUID()+"@example.invalid",password:randomUUID()}});
    assert.equal(sign.status(),200,await sign.text());
+   const loaded = page.waitForResponse(r=>r.url()===origin+"/api/characters" && r.ok(),{timeout:120000});
    await page.goto(origin+"/arena/local",{waitUntil:"domcontentloaded"});
+   await loaded;
+   console.log(width,"entry");
+   try {
    await page.getByRole("button",{name:"Abrir Treino Tático"}).click();
+   console.log(width,"treino");
    await page.getByLabel(/Usar grupo de demonstração/).check();
+   console.log(width,"demo");
    await page.getByRole("button",{name:/Matilha de Lobos/}).click();
+   console.log(width,"scenario");
    const dlg=page.getByRole("dialog",{name:"Rolagem de iniciativa"});
    await dlg.waitFor();
    const read=()=>page.evaluate(k=>JSON.parse(sessionStorage.getItem(k)||"null")?.combat,key);
@@ -51,8 +58,11 @@ try {
    }
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    if(process.env.QA)await page.screenshot({path:process.env.QA+"/combat-"+width+".png",timeout:4000}).catch(()=>{});
-   await context.close();
+   } catch(e) {
+     if(process.env.QA)await page.screenshot({path:process.env.QA+"/failure-"+width+".png",timeout:4000}).catch(()=>{});
+     console.log((await page.locator("body").innerText()).slice(0,2400)); throw e;
+   } finally { await context.close(); }
  }
  assert.deepEqual(errors,[]);
- console.log("PASS Browser Arena Local 1280/390, manual + reload/fallback real.");
+ console.log("PASS Browser Arena Local "+(process.env.QA_WIDTH ?? "1280/390")+".");
 } finally {await browser.close();}
