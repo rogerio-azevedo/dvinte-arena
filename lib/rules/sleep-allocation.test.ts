@@ -4,11 +4,12 @@ import { combatantFromBuild } from "@/lib/game/build-character";
 import { defaultAerialDemoParty, startTacticalScenarioCombat, startArenaCombat } from "@/lib/game/arena-session";
 import { projectCombatForPlayer } from "@/lib/game/gm-campaign/projection";
 import { DEFAULT_GM_CAMPAIGN_SETTINGS } from "@/lib/game/gm-campaign/types";
-import { evaluateMonsterActions } from "@/lib/ai/tactics";
+import { evaluateMonsterActions, resolveAiVisibleEnemyIds } from "@/lib/ai/tactics";
 import { applyAction, replayCombat, startCombat } from "./combat/engine";
 import { makeCombatant } from "./combat/factory";
 import { allocateSleepTargets, parseSrdHitDiceCount, srdSleepImmunity } from "./sleep-allocation";
 import type { Combatant } from "./types";
+import { createInitialSessionVisionState } from "./vision";
 
 const map = { width: 14, height: 12, walls: [] };
 const abilities = { str: 10, dex: 10, con: 10, int: 18, wis: 10, cha: 10 };
@@ -109,6 +110,24 @@ describe("Sono — alocação SRD por DV reais", () => {
     expect(score(new Set(["a"]))).toBe(single);
     state.combatants.push(ally);
     expect(score(new Set(["a"]))).toBe(0);
+  });
+
+  test("integra invisibilidade adjudicada: Sono não pontua alvo oculto até Ver o Invisível", () => {
+    const a=mk("visible","party",6,5,3), b=mk("hidden","party",7,5,1);
+    a.saves.will=b.saves.will=-100;
+    b.activeEffects=[{id:"inv",effectSpecId:"spell:invisibility",appliedRound:1,conditions:[]}];
+    const state=fixture([a,b]);
+    const actor=state.combatants.find(c=>c.id==="wizard")!;
+    const vision=createInitialSessionVisionState({enabled:true,mode:"party",ambientLight:"bright"});
+    const score=()=>evaluateMonsterActions(state,{difficulty:"heroic",vision}).candidates.find(c=>c.action.spellId==="sleep" && c.action.targetId==="visible")!.score;
+    expect([...resolveAiVisibleEnemyIds(state,actor,vision)!]).toEqual(["visible"]);
+    const before=score();
+    const hidden=state.combatants.find(c=>c.id==="hidden")!;
+    hidden.hitDiceCount=.25;
+    expect(score()).toBe(before);
+    actor.activeEffects=[{id:"see",effectSpecId:"spell:see-invisibility",appliedRound:1,conditions:[]}];
+    expect(resolveAiVisibleEnemyIds(state,actor,vision)).toEqual(new Set(["visible","hidden"]));
+    expect(score()).toBeGreaterThan(before);
   });
 
   test("Arena padrão e Treino Tático entram com DV do catálogo; Mesa não revela DV de inimigo", () => {
