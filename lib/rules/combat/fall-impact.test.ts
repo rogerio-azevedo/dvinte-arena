@@ -1,0 +1,93 @@
+import { describe, expect, test } from "vitest";
+import { makeCombatant } from "./factory";
+import { applyAction, startCombat } from "./engine";
+import { fallImpactDice, fallImpactReflexDc } from "./fall-impact";
+import type { Combatant } from "../types";
+import { isCombatantAirborne } from "../terrain";
+
+const map = { width: 20, height: 18, walls: [], ceilingFeet: 120 };
+function unit(id: string, x: number, y: number, team: Combatant["team"] = "monsters", extra: Partial<Parameters<typeof makeCombatant>[0]> = {}) {
+  return makeCombatant({ id, name: id, team, position: {x,y}, hp: 100,
+    abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
+    bab: 3, attacks: [], ...extra });
+}
+function fixture(enabled: boolean, altitude = 20, featherFall = false) {
+  const druid = unit("druid", 1, 1, "party", { level: 20, druidLevel: 20,
+    wildShapeUsesMax: 6, wildShapeUsesRemaining: 6 });
+  const ally = unit("Gunther", 6, 5, "party");
+  const foes = [unit("enemy-A", 5, 5), unit("enemy-B", 5, 6),
+    unit("ghost", 7, 7, "monsters", { incorporeal: true }), unit("outside", 12, 12)];
+  let s = startCombat({ seed: 123, party: [druid, ally], monsters: foes, map,
+    rulesVersion: "checks-v3", endPolicy: "manual-gm", fallImpactEnabled: enabled });
+  s.turnIndex = s.initiative.findIndex(c => c.id === druid.id);
+  s = applyAction(s, { type: "transform", actorId: druid.id, formId: "dire-bat", transformationSource: "wild-shape" });
+  const d = s.combatants.find(c => c.id === druid.id)!;
+  expect(d.activeTransformation?.formId).toBe("dire-bat");
+  // Synthetic existing valid airborne pose (separate flight tests cover moving here).
+  d.position = { x: 5, y: 5 };
+  d.flight = { schemaVersion: 1, mode: "flying", elevationFeet: altitude, headingDeg: 0,
+    forwardMovedThisTurnFeet: 0, levelFeetSinceDescent: 0, straightFeetSinceTurn: 0, sourceKind: "natural", sourceId: "form" };
+  d.usedStandard = false; d.usedFullRound = false; d.usedMove = false; d.movedFeet = 0;
+  if (featherFall) d.activeEffects = [...(d.activeEffects ?? []), {
+    id: "ff", effectSpecId: "spell:feather-fall", featherFall: true, appliedRound: 1, conditions: [], remainingRounds: 10,
+  }];
+  return s;
+}
+describe("Optional DVinte falling creature impact", () => {
+  test("actual legal Dire Bat → Huge Orca at 20 feet: 2d6 own, 4d6 for each corporeal enemy AND ally", () => {
+    const s = fixture(true);
+    const after = applyAction(s, { type: "transform", actorId: "druid", formId: "orca", transformationSource: "wild-shape" });
+    const subject = after.combatants.find(c => c.id === "druid")!;
+    expect(subject.activeTransformation?.formId).toBe("orca");
+    expect(isCombatantAirborne(after.map, subject)).toBe(false);
+    const fall = after.log.findLast(e => e.type === "fall" && e.actorId === "druid");
+    expect(fall?.dice).toHaveLength(2);
+    const impacts = after.log.filter(e => e.type === "fall-impact");
+    expect(impacts.map(e=>e.targetId)).toEqual(["Gunther","enemy-A","enemy-B"]);
+    expect(impacts.every(e => e.dice?.length === 4)).toBe(true);
+    expect(after.log.filter(e=>e.type==="save" && e.message.includes("impacto"))).toHaveLength(3);
+    const replay = applyAction(structuredClone(s), { type: "transform", actorId: "druid", formId: "orca", transformationSource: "wild-shape" });
+    expect(replay.log).toEqual(after.log); expect(replay.rngState).toBe(after.rngState);
+  });
+  test("legacy absence and Queda Suave never generate impact", () => {
+    const s = fixture(false);
+    // Revert avoids attempting a huge transformation on the old 2D geometry.
+    expect(applyAction(s,{type:"revert-form",actorId:"druid"}).log.some(e=>e.type==="fall-impact")).toBe(false);
+    const gentle = fixture(true, 20, true);
+    const after = applyAction(gentle, { type: "transform", actorId: "druid", formId:"orca", transformationSource:"wild-shape" });
+    expect(after.log.some(e=>e.type==="fall-impact")).toBe(false);
+  });
+  test("one impact per multi-cell victim, Evasion and deterministic saving throws", () => {
+    const s = fixture(true);
+    const a = s.combatants.find(c=>c.id==="enemy-A")!;
+    a.size = "large";
+    s.combatants.find(c=>c.id==="enemy-B")!.position = { x: 5, y: 7 };
+    const gunther = s.combatants.find(c=>c.id==="Gunther")!;
+    gunther.position = { x: 7, y: 5 };
+    gunther.evasion = true; gunther.armorCategory = "light"; gunther.saves.ref = 100;
+    const after = applyAction(s, { type: "transform", actorId: "druid", formId:"orca", transformationSource:"wild-shape" });
+    expect(after.log.filter(e=>e.type==="fall-impact" && e.targetId==="enemy-A")).toHaveLength(1);
+    expect(after.log.find(e=>e.type==="fall-impact" && e.targetId==="Gunther")?.dealt).toBe(0);
+  });
+
+  test("when no physical space supports landing, no creature impact is fabricated", () => {
+    const s = fixture(true);
+    s.map.width=8; s.map.height=8;
+    s.combatants.find(c=>c.id==="outside")!.position={x:0,y:0};
+    s.map.walls = Array.from({length:64},(_,i)=>({x:i%8,y:Math.floor(i/8)}))
+      .filter(p=>!(p.x>=5 && p.y>=5) && !(p.x===0 && p.y===0)).map(p=>`${p.x},${p.y}`);
+    const after = applyAction(s, {type:"transform",actorId:"druid",formId:"orca",transformationSource:"wild-shape"});
+    expect(after.log.some(e=>e.type==="fall-impact")).toBe(false);
+    expect(after.log.some(e=>e.manualAdjudication && e.message.includes("sem espaço"))).toBe(true);
+    expect(isCombatantAirborne(after.map,after.combatants.find(c=>c.id==="druid")!)).toBe(true);
+  });
+
+  test("caps and size categories respect optional rule", () => {
+    expect(fallImpactDice(20,"huge")).toBe(4);
+    expect(fallImpactDice(100,"colossal")).toBe(20);
+    expect(fallImpactDice(5,"huge")).toBe(0);
+    expect(fallImpactReflexDc("huge","medium")).toBe(19);
+    expect(fallImpactReflexDc("colossal","fine")).toBe(21);
+    expect(fallImpactReflexDc("small","huge")).toBe(15);
+  });
+});

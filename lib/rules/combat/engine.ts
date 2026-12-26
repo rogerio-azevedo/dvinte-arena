@@ -922,6 +922,7 @@ export function startCombat(input: {
   catalogRevision?: string;
   aiDifficulty?: AiDifficulty;
   endPolicy?: "auto" | "manual-gm";
+  fallImpactEnabled?: boolean;
 }): CombatState {
   const terrainErrors = validateTerrainLayout(input.map);
   if (terrainErrors.length > 0) {
@@ -957,6 +958,7 @@ export function startCombat(input: {
     catalogRevision: input.catalogRevision ?? MONSTER_CATALOG_REVISION,
     ...(input.aiDifficulty ? { aiDifficulty: input.aiDifficulty } : {}),
     ...(input.endPolicy ? { endPolicy: input.endPolicy } : {}),
+    ...(input.fallImpactEnabled === true ? { fallImpactEnabled: true as const } : {}),
     holds: [],
     nextHoldSeq: 1,
   };
@@ -11047,6 +11049,7 @@ export function replayCombat(input: {
   rulesVersion?: CombatRuleVersion;
   catalogRevision?: string;
   aiDifficulty?: AiDifficulty;
+  fallImpactEnabled?: boolean;
 }): CombatState {
   let state = startCombat(input);
   for (const action of input.actions) {

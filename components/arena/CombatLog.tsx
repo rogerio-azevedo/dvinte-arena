@@ -145,7 +145,7 @@ export function CombatLogBody({
                     ? "border-t border-[#d4a054]/30 pt-2 font-semibold text-[#f0c36a]"
                     : entry.type === "hit" || entry.type === "crit"
                       ? "text-[#f0c36a]"
-                      : entry.type === "damage" || entry.type === "down"
+                      : entry.type === "damage" || entry.type === "fall-impact" || entry.type === "down"
                         ? "text-[#ffb6a6]"
                         : entry.type === "heal"
                           ? "text-emerald-300"

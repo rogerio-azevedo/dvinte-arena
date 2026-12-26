@@ -1014,6 +1014,7 @@ export function startEncounterFromRevision(input: {
     rulesVersion: "checks-v3",
     aiDifficulty: revision.draft.aiDifficulty,
     endPolicy: "manual-gm",
+    fallImpactEnabled: input.settings?.fallImpactEnabled === true,
   });
 
   for (const warning of companionBuilt.warnings) {

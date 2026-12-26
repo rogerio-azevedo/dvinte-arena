@@ -117,6 +117,8 @@ export interface GmCampaignSettings {
   fogOfWarDefaultMode?: FogVisionMode;
   /** Regra opcional D&D 3.5 (F3): aplica camuflagem 20% (penumbra) / 50% (escuridão) nos ataques. */
   enforceIlluminationConcealment?: boolean;
+  /** Regra de casa DVinte, apenas para novos encontros; ausente equivale a desligado. */
+  fallImpactEnabled?: boolean;
   /** Política de loja e disponibilidade de itens controlada pelo mestre (aditivo, Fase 6). */
   shopPolicy?: GmShopPolicySettings;
   /** Política de controle temporário de herói de jogador ausente (aditivo, fail-closed). */
