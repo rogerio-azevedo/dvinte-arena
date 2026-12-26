@@ -231,12 +231,22 @@ function debrisBone(p,name,a,b,material,r=.027){
 function cube(){
  const scene=new T.Scene();scene.name='Cubo_Gelatinoso_Valdoria';
  const core=group(scene,'CubeCore'), intern=group(core,'CubeDebris',[0,.48,-.009]), pseud=group(core,'CubePseudopod',[.075,.58,.57]), glint=group(core,'CubeGlints'), bubbles=group(core,'CubeBubbleRoot');
- const gel=mat('Gel verde translúcido',0x62d577,{transparent:true,opacity:.50,depthWrite:false,roughness:.32,flatShading:false,emissive:0x255c2b,emissiveIntensity:.29});
+ const gel=mat('Gel verde translúcido',0xffffff,{vertexColors:true,transparent:true,opacity:.51,depthWrite:false,roughness:.32,flatShading:false,emissive:0x064439,emissiveIntensity:.24});
  const gelDeep=mat('Gel verde concentrado',0x58c975,{transparent:true,opacity:.72,depthWrite:false,roughness:.37,emissive:0x265638,emissiveIntensity:.31});
  const shine=mat('Reflexo diluído',0xa7ffd3,{transparent:true,opacity:.25,depthWrite:false,roughness:.27,emissive:0x48b778,emissiveIntensity:.30});
  const skim=mat('Luz no gel',0xbfffdb,{transparent:true,opacity:.22,side:T.DoubleSide,depthWrite:false,roughness:.3});
  const ivory=mat('Osso desbotado',0xc6c49c), dark=mat('Órbita de crânio',0x34403a), oldIron=mat('Ferro enferrujado',0x68504a,{metalness:.2});
  const slime=mesh(core,'CubeSkin',roundedCube(1.59,1.48,1.6,.174),gel);
+ // Suspended pigment thins toward the surface. It follows the deformed vertices.
+ const positions=slime.geometry.attributes.position, tints=[];
+ for(let i=0;i<positions.count;i++){
+  const x=positions.getX(i), y=positions.getY(i), z=positions.getZ(i);
+  const edge=Math.max(0,Math.abs(x)+Math.abs(z)-1.32);
+  const c=new T.Color(0x075953).lerp(new T.Color(0x49ff97),.12+.66*y/1.48);
+  c.lerp(new T.Color(0xdafff2),Math.min(.8,3.6*edge+Math.max(0,y-1.32)*2.7));
+  tints.push(...c.toArray());
+ }
+ slime.geometry.setAttribute('color',new T.Float32BufferAttribute(tints,3));
  setMorphs(slime,[
   ['RippleX',(x,y,z)=>[x+.062*Math.sin(y*4.2+z*2.2)*y,y,z+.042*y*Math.cos(x*3+y*4.0)]],
   ['RippleZ',(x,y,z)=>[x-.04*y*Math.cos(z*4+y*2),y+.055*y*Math.sin(x*3.5+z*2.6),z+.12*(y/1.48)**1.5]],
@@ -246,7 +256,7 @@ function cube(){
  slime.renderOrder=2;
  const drapery=lobe(pseud,'Língua de gel translúcida',gelDeep,.80,.211,.144);drapery.renderOrder=3;
  // Crânio arredondado, menos de 18% do lado, sem gore; ferrugem e ossos em suspensão.
- const skull=group(intern,'CubeTinySkull',[-.216,-.014,.345]);E(skull,-.14,.15,-.25);
+ const skull=group(intern,'CubeTinySkull',[-.242,-.006,.383]);E(skull,-.25,.15,-.25);skull.scale.setScalar(1.44);
  ell(skull,'Crânio embutido',[0,.037,0],[.099,.098,.082],ivory,12);
  ell(skull,'Mandíbula pequena',[0,-.032,.044],[.066,.048,.055],ivory,9);
  for(const s of [-1,1])ell(skull,'Órbita pequena',[s*.045,.034,.065],[.029,.029,.018],dark,9);
@@ -255,6 +265,18 @@ function cube(){
  debrisBone(intern,'Osso em suspensão',[-.098,-.09,-.23],[-.304,-.063,-.35],ivory,.026);
  const gear=block(intern,'Fragmento enferrujado',[.313,.32,.16],[.044,.239,.092],oldIron);E(gear,.4,-.38,-.56);
  ico(intern,'Moeda escurecida',[.08,.445,-.27],[.05,.015,.056],oldIron);
+ // A corroded sword and a cracked buckler reveal the volume from above.
+ const bronze=mat('Bronze gasto',0xd6903d), steel=mat('Aço lavado',0xb2d4cf), leather=mat('Couro escuro',0x452533);
+ const blade=group(intern,'Espada perdida',[.055,.51,.26]);E(blade,.35,.10,-.93);
+ rod(blade,'Lâmina',[0,-.32,0],[0,.12,0],.047,.069,steel,4);
+ rod(blade,'Ponta',[0,-.32,0],[0,-.436,0],.048,.001,steel,4);
+ rod(blade,'Punho',[0,.10,0],[0,.322,0],.025,.026,leather);
+ rod(blade,'Guarda',[-.152,.14,0],[.152,.14,0],.026,.026,bronze,6);
+ ico(blade,'Pomo',[0,.341,0],[.047,.051,.049],bronze);
+ const shield=group(intern,'Broquel',[-.315,.232,-.28]);E(shield,.59,.45,.41);
+ for(const [r,z,m] of [[.238,0,bronze],[.207,.023,oldIron],[.075,.056,steel]]){
+  rod(shield,'Disco',[0,0,z],[0,0,z+.033],r,r*.94,m,10);
+ }
  const bobs=[];
  for(let i=0;i<14;i++){
   const x=Math.sin(i*2.41)*.58,z=Math.cos(i*1.97)*.58,y=.14+((.197+i*.379)%1)*1.19,r=.025+(i%4)*.009;
@@ -266,30 +288,32 @@ function cube(){
  ['BrilhoQuina',[[.57,1.373,.686],[.58,1.22,.727],[.599,.95,.753],[.596,1.25,.732]]],
  ['BrilhoLateral',[[.6,1.424,-.31],[.63,1.434,-.066],[.625,1.44,.232],[.608,1.416,-.053]]],
  ])plane(glint,name,ps,[[0,1,3],[1,2,3]],skim).renderOrder=4;
- const nodes=[core,intern,pseud,glint,...bobs.map(x=>x.b)];
+ const nodes=[core,intern,pseud,glint,blade,shield,...bobs.map(x=>x.b)];
  function pose(mode,t){
   const p=TAU*t, a=mode==='Attack', walk=mode==='Walk';
-  const lash=a?env(t,[[0,0],[.26,.0],[.43,.36],[.57,1],[.63,.72],[.86,0],[1,0]]):0;
+  const lash=a?env(t,[[0,0],[.26,.0],[.43,.36],[.678/1.19,1],[.63,.72],[.86,0],[1,0]]):0;
   const coil=a?env(t,[[0,0],[.26,.85],[.57,0],[.73,.48],[1,0]]):0;
   const hit=mode==='Hit'?Math.sin(Math.PI*t)**2:0;
   const death=mode==='Death'?env(t,[[0,0],[.18,.11],[.68,.9],[1,1]]):0;
   const slip=walk?.054*Math.sin(p):.012*Math.sin(p);
-  core.position.set(slip,0,.048*lash-.076*hit);core.scale.set(1+.14*death+.07*hit,1-.85*death,1+.16*death-.045*hit);
+  core.position.set(slip,0,.048*lash-.076*hit);core.scale.set(1+.14*death+.07*hit,1-.85*death,1+.145*death-.045*hit);
   E(core,0,walk?.04*Math.sin(p):0,0);
   slime.morphTargetInfluences=[.5+.48*Math.sin(p),.5+.45*Math.cos(p+.7),.71*coil+.36*hit,.52*lash+(walk?.37*(.5+.5*Math.cos(p)):0)];
   glint.position.set(.031*Math.sin(p),-.31*coil-.16*hit,.075*lash);E(glint,0,0,.026*Math.sin(p));
   intern.position.set(.029*Math.sin(p),.48+.032*Math.cos(p)-.098*coil-.108*hit,.021*Math.sin(p-.3)+.045*lash);E(intern,0,.13*Math.sin(p),-.15*lash+.15*hit);
+  E(blade,.35+.12*Math.sin(p),.10+.21*hit,-.93+.13*Math.cos(p)-.27*lash);
+  E(shield,.59+.08*Math.cos(p),.45+.15*Math.sin(p),.41-.24*hit);
   pseud.position.set(.075-.118*lash,.58-.078*coil,.586+.15*lash);E(pseud,-.02-.37*lash,.23-.25*lash,.11*lash);
   pseud.scale.setScalar(.001+lash*.999);
-  for(const {b,y,x,z,i} of bobs){b.position.set(x+.027*Math.sin(p+i),y+.027*Math.cos(p+i*1.3),z+.031*Math.cos(p+i*.4));}
+  for(const {b,y,x,z,i} of bobs){b.position.set(x+.027*Math.sin(p+i),y*(1-.23*coil-.14*hit)+.027*Math.cos(p+i*1.3),z+.031*Math.cos(p+i*.4));}
  }
- const clips=buildClips(nodes,[slime],pose,[2.1,1.06,1.19,.55,1.38]);pose('Idle',0);
- return {scene,clips,spec:{id:'cubo-gelatinoso',name:'Cubo Gelatinoso',chapter:9,size:'large',footprintCells:2,targetHeight:1.64,attackClip:'Attack',impactCueMs:678,notes:'Cubo translúcido verde 2×2 (SRD base). A importação local marca Huge: manter este token 2×2 via especificação do encontro, não alterar a ficha de origem sem verificar outros usos.'},testNodes:['CubePseudopod','CubeDebris'],morph:'CubeSkin',root:'CubeCore'};
+ const clips=buildClips(nodes,[slime],pose,[2.1,1.06,1.19,.55,1.38],.678/1.19);pose('Idle',0);
+ return {scene,clips,spec:{id:'cubo-gelatinoso',name:'Cubo Gelatinoso',chapter:9,size:'huge',footprintCells:3,targetHeight:2.35,attackClip:'Attack',impactCueMs:678,notes:'Cubo translúcido, porte Enorme 3×3 da ficha vigente.'},testNodes:['CubePseudopod','CubeDebris'],morph:'CubeSkin',root:'CubeCore'};
 }
 function unevenSlimeGeometry(){
  const ring=[[.006,0.14],[.012,.77],[.037,1],[.11,1.03],[.22,.98],[.352,.86],[.47,.68],[.57,.51],[.631,.28],[.672,0.001]];
  const verts=[],colors=[],idx=[], N=37;
- const shadow=new T.Color(0x9b4b14),amber=new T.Color(0xd49a32),cream=new T.Color(0xeac374);
+ const shadow=new T.Color(0x651907),amber=new T.Color(0xe0630a),cream=new T.Color(0xffed7f);
  for(const [y,r] of ring)for(let i=0;i<N;i++){
    const t=TAU*i/N, ripple=1+.125*Math.sin(t*3+.2)+.12*Math.cos(t*5-1)+.05*Math.sin(8*t);
    const lean=1-r;
@@ -309,7 +333,7 @@ function unevenSlimeGeometry(){
 function jelly(){
  const scene=new T.Scene();scene.name='Gelatina_Ocre_Valdoria';
  const core=group(scene,'JellyCore'), bulges=group(core,'JellyPads'), tent=group(core,'JellyWave',[.19,.16,.45]), inclusions=group(core,'JellySuspension');
- const jelly=mat('Resina ocre',0xffeed2,{roughness:.32,transparent:true,opacity:.84,depthWrite:false,vertexColors:true,emissive:0x6c330a,emissiveIntensity:.25});
+ const jelly=mat('Resina ocre',0xffeed2,{roughness:.32,transparent:true,opacity:.68,depthWrite:false,vertexColors:true,emissive:0x672209,emissiveIntensity:.25});
  const caramel=mat('Resina âmbar escuro',0xab5a23,{roughness:.41,transparent:true,opacity:.86,depthWrite:false});
  const honey=mat('Amarelo mel',0xf1b856,{roughness:.32,transparent:true,opacity:.69,depthWrite:false,emissive:0xad6d28,emissiveIntensity:.2});
  const foam=mat('Espuma âmbar',0xf0cf8a,{roughness:.45,transparent:true,opacity:.52,depthWrite:false});
@@ -340,25 +364,44 @@ function jelly(){
   const x=-.46+i*.13,z=-.235+.053*Math.sin(i),y=.49+.22*Math.cos((i-2.1)*.61);
   const b=ell(inclusions,'Bolha sob a superfície',[x,y-.085,z],[.046,.022,.044],i%2?honey:foam,10);b.renderOrder=1;
  }
- const nodes=[core,bulges,tent,inclusions,...gritInfo.map(x=>x.g)];
+ // Foam is attached to the deformed ridge instead of a separate flat plane.
+ const foamCap=mat('Espuma de resina',0xffe691,{transparent:true,opacity:.79,depthWrite:false,roughness:.24});
+ const caps=[];
+ for(const [x,y,z,r] of [[-.33,.58,-.09,.142],[-.19,.629,-.124,.105],[-.036,.628,-.151,.085],[.19,.505,.012,.13],[.31,.45,.052,.073],[-.53,.354,.224,.082],[.49,.28,-.067,.114]]){
+  const cap=group(core,'Foam'+caps.length,[x,y,z]);
+  ell(cap,'Gota',[0,0,0],[r,r*.79,r],honey,10);
+  ell(cap,'Luz',[-.27*r,.643*r,.24*r],[.36*r,.134*r,.29*r],foamCap,7);
+  caps.push({cap,x,y,z});
+ }
+ // Foam follows the tapers of the wave when the pseudopod extends.
+ for(let j=0;j<5;j++){
+  const x=(j-2)*.063;
+  ell(tent,'Perla'+j,[x,.246-.85*x*x,.558+.018*Math.cos(j)],[.054,.046,.074],foamCap,8);
+ }
+ const nodes=[core,bulges,tent,inclusions,...caps.map(q=>q.cap),...gritInfo.map(x=>x.g)];
  function pose(mode,t){
   const p=TAU*t, walk=mode==='Walk', a=mode==='Attack';
-  const surge=a?env(t,[[0,0],[.18,.01],[.4,.3],[.58,1],[.65,.84],[.86,.12],[1,0]]):0;
+  const surge=a?env(t,[[0,0],[.18,.01],[.4,.3],[.742/1.28,1],[.65,.84],[.86,.12],[1,0]]):0;
   const preload=a?env(t,[[0,0],[.24,1],[.55,.12],[.72,.46],[1,0]]):0;
   const hit=mode==='Hit'?Math.sin(Math.PI*t)**2:0;
   const death=mode==='Death'?env(t,[[0,0],[.23,.2],[.67,.84],[1,1]]):0;
   core.position.set((walk?.053:.01)*Math.sin(p),0,.09*surge-.073*hit);
-  core.scale.set(1+.13*death,1-.81*death,1+.27*death+.026*surge);
+  core.scale.set(0.94+.025*death,1-.81*death,1+.27*death+.026*surge);
   E(core,0,(walk?.055:.015)*Math.cos(p),0);
+  caps.forEach(({cap,x,y,z},i)=>{
+   const wave=Math.sin(p+i*.77);
+   cap.position.set(x+.052*Math.sin(p),y*(1-.34*preload-.22*hit)+.044*wave+.087*surge,z+.047*wave+.145*surge);
+   cap.scale.setScalar(.94+.12*wave-.18*preload);
+  });
   surface.morphTargetInfluences=[.48+.46*Math.sin(p),.48+.45*Math.sin(p+2.1),.69*preload+.31*hit+(walk?.36*(.5+.5*Math.sin(p)):0),.82*surge];
   bulges.scale.set(1+.055*Math.sin(p)+.096*preload,1+.14*Math.sin(p+.63)-.31*preload,1+.085*Math.sin(p-.8)+.12*surge);
   bulges.position.set(.045*Math.sin(p),0,.072*surge);
   tent.position.set(.19-.215*surge,.12+.072*surge,.38+.07*surge);E(tent,-.12+.27*surge,.48-.60*surge,.19*surge);
   tent.scale.set(.001+surge,.001+surge,.001+surge);
-  inclusions.position.set(.073*Math.sin(p),.034*Math.sin(p-.3)-.13*preload,.051*Math.cos(p)+.093*surge);
-  for(const {g,p:q,i} of gritInfo){g.position.set(q[0]+.028*Math.sin(p+i),q[1]+.026*Math.cos(p+i),q[2]+.014*Math.sin(p+i));}
+  inclusions.position.set(.073*Math.sin(p),.034*Math.sin(p-.3)-.012*preload,.051*Math.cos(p)+.093*surge);
+  for(const {g,p:q,i} of gritInfo){g.position.set(q[0]+.028*Math.sin(p+i),Math.max(.085,q[1]+.026*Math.cos(p+i)),q[2]+.014*Math.sin(p+i));}
  }
- const clips=buildClips(nodes,[surface],pose,[2.42,1.31,1.28,.57,1.3]);pose('Idle',0);
+ const clips=buildClips(nodes,[surface],pose,[2.42,1.31,1.28,.57,1.3],.742/1.28);pose('Idle',0);
  return {scene,clips,spec:{id:'gelatina-ocre',name:'Gelatina Ocre',chapter:9,size:'large',footprintCells:2,targetHeight:.78,attackClip:'Attack',impactCueMs:742,notes:'Porte Grande. Silhueta assimétrica rasteira âmbar, em vez de cubo recolorido. Deformação de comprimir e empurrar o corpo com uma crista de pseudópode rente ao chão.'},testNodes:['JellyWave','JellyPads'],morph:'JellySkin',root:'JellyCore'};
 }
 const definitions=[gargoyle,cube,jelly], loader=new GLTFLoader();
@@ -367,7 +410,7 @@ const models=[];
 for(const definition of definitions){
  const {scene,clips,spec,testNodes,morph,root}=definition(), file=resolve(rootDir,'glbs',spec.id+'.glb');
  scene.updateMatrixWorld(true);
- if(!mode||mode==='build'||(mode==='gargula'&&spec.id==='gargula')){
+ if(!mode||mode==='build'||(mode==='aqueduto'&&spec.chapter===9)||(mode==='gargula'&&spec.id==='gargula')){
   const baseMin=new T.Box3().setFromObject(scene,true).min.y;
   if(Math.abs(baseMin)>.001){
    for(const child of scene.children)child.position.y-=baseMin;
@@ -416,7 +459,7 @@ for(const definition of definitions){
  let triangles=0, meshes=0;
  gltf.scene.traverse(o=>{if(o.isMesh){meshes++;triangles+=(o.geometry.index?.count||o.geometry.attributes.position.count)/3}});
  const clipsByRole=Object.fromEntries(['idle','walk','attack','hit','death'].map(k=>[k,k[0].toUpperCase()+k.slice(1)]));
- const model={...spec,footprint:spec.footprintCells+'×'+spec.footprintCells,file:'glbs/'+spec.id+'.glb',boardScale:Math.round(spec.targetHeight/(spec.footprintCells===2?1.5:.9)*1e4)/1e4,
+ const model={...spec,footprint:spec.footprintCells+'×'+spec.footprintCells,file:'glbs/'+spec.id+'.glb',boardScale:Math.round(spec.targetHeight/(spec.footprintCells===3?2.15:spec.footprintCells===2?1.5:.9)*1e4)/1e4,
    rawDimensions:Object.fromEntries(['x','y','z','minY'].map((k,i)=>[k,Math.round((i===3?dims.min.y:size[i])*1e4)/1e4])),
    clips:clipsByRole,clipDurations:Object.fromEntries(gltf.animations.map(c=>[c.name,Math.round(c.duration*1000)/1000])),bytes:b.byteLength,triangles,meshes,rights:'Original para DVinte Arena; estética inspirada em KayKit, sem reutilização de malhas, texturas ou clipes.'};
  models.push(model);

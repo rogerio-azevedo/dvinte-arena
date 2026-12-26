@@ -1,0 +1,82 @@
+[
+  {
+    "id": "cubo-gelatinoso",
+    "name": "Cubo Gelatinoso",
+    "chapter": 9,
+    "size": "huge",
+    "footprintCells": 3,
+    "targetHeight": 2.35,
+    "attackClip": "Attack",
+    "impactCueMs": 678,
+    "notes": "Cubo translúcido, porte Enorme 3×3 da ficha vigente.",
+    "footprint": "3×3",
+    "file": "glbs/cubo-gelatinoso.glb",
+    "boardScale": 1.093,
+    "rawDimensions": {
+      "x": 1.6989,
+      "y": 1.5486,
+      "z": 1.7103,
+      "minY": 0
+    },
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "attack": "Attack",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "clipDurations": {
+      "Idle": 2.1,
+      "Walk": 1.06,
+      "Attack": 1.19,
+      "Hit": 0.55,
+      "Death": 1.38
+    },
+    "bytes": 541760,
+    "triangles": 3364,
+    "meshes": 44,
+    "rights": "Original para DVinte Arena; estética inspirada em KayKit, sem reutilização de malhas, texturas ou clipes.",
+    "url": "/minis/tokens/monsters/cubo-gelatinoso.glb",
+    "sha256": "2f243a765900a18761753ae7937f36a83643eaec609b637f6b9abbae527a5cb9"
+  },
+  {
+    "id": "gelatina-ocre",
+    "name": "Gelatina Ocre",
+    "chapter": 9,
+    "size": "large",
+    "footprintCells": 2,
+    "targetHeight": 0.78,
+    "attackClip": "Attack",
+    "impactCueMs": 742,
+    "notes": "Porte Grande. Silhueta assimétrica rasteira âmbar, em vez de cubo recolorido. Deformação de comprimir e empurrar o corpo com uma crista de pseudópode rente ao chão.",
+    "footprint": "2×2",
+    "file": "glbs/gelatina-ocre.glb",
+    "boardScale": 0.52,
+    "rawDimensions": {
+      "x": 1.8295,
+      "y": 0.7473,
+      "z": 1.3619,
+      "minY": 0
+    },
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "attack": "Attack",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "clipDurations": {
+      "Idle": 2.42,
+      "Walk": 1.31,
+      "Attack": 1.28,
+      "Hit": 0.57,
+      "Death": 1.3
+    },
+    "bytes": 612084,
+    "triangles": 4096,
+    "meshes": 41,
+    "rights": "Original para DVinte Arena; estética inspirada em KayKit, sem reutilização de malhas, texturas ou clipes.",
+    "url": "/minis/tokens/monsters/gelatina-ocre.glb",
+    "sha256": "0c9eaae53a592083d7b4b4f28ef7352d4c277a05664db8a2869cc5eae14c010a"
+  }
+]
