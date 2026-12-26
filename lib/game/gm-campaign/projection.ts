@@ -932,6 +932,9 @@ export function projectSceneForViewer(
       ? { pendingCheckRequests: projectedCheckRequests }
       : {}),
     ...(projectedHandout ? { activeHandout: projectedHandout } : { activeHandout: null }),
+    ...(sceneEnvelope.explorationClock
+      ? { explorationClock: structuredClone(sceneEnvelope.explorationClock) }
+      : {}),
     sceneId: s.sceneId,
     title: s.title,
     map: structuredClone(s.map),
@@ -1100,9 +1103,16 @@ export function projectSessionSnapshot(input: {
     .filter((lease) => lease.status === "active" && lease.expiresAtMs > input.nowMs)
     .map(toPublicPcLeaseView);
 
-  // Redação estrita de preferências: jogadores nunca veem preferências privadas de outros jogadores.
+  // Redação estrita de preferências e preparos privados: jogadores só veem os do próprio herói (e GM vê todos).
   const projectedMembers = input.members.map((m) => {
-    const includePref = effectiveRole === "gm" || m.userId === input.viewerUserId;
+    const includePrivate =
+      effectiveRole === "gm" ||
+      m.userId === input.viewerUserId ||
+      Boolean(effectiveInspectHeroId && m.heroId === effectiveInspectHeroId);
+    const clonedVitals = structuredClone(m.vitals);
+    if (!includePrivate && clonedVitals) {
+      delete clonedVitals.anyspellPreparations;
+    }
     return {
       userId: m.userId,
       role: m.role,
@@ -1110,11 +1120,11 @@ export function projectSessionSnapshot(input: {
       heroId: m.heroId,
       heroName: m.heroName,
       heroLevel: m.heroLevel,
-      vitals: structuredClone(m.vitals),
+      vitals: clonedVitals,
       online: m.online,
       ...(m.presenceState ? { presenceState: m.presenceState } : {}),
       ...(m.diceStyle !== undefined ? { diceStyle: m.diceStyle } : {}),
-      ...(includePref && m.absencePreference
+      ...(includePrivate && m.absencePreference
         ? { absencePreference: structuredClone(m.absencePreference) }
         : {}),
     };

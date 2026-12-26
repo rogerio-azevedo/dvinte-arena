@@ -1,15 +1,33 @@
 "use client";
 
 import { refreshCharacters } from "@/lib/client/characters";
-import type { CharacterBuild } from "@/lib/rules/types";
+import type { AnyspellSourceKind, CharacterBuild } from "@/lib/rules/types";
 
 export type GrimoireCommandInput =
-  | { action: "learn"; spellId: string }
+  | { action: "learn"; spellId: string; listId?: string }
   | { action: "forget"; spellId: string }
-  | { action: "prepare"; spellId: string; slotCircle?: number; domainSlot?: boolean }
+  | { action: "prepare"; spellId: string; slotCircle?: number; listId?: string; domainSlot?: boolean }
   | { action: "unprepare"; spellId: string; slotCircle: number; domainSlot?: boolean }
   | { action: "set-domains"; domains: string[] }
-  | { action: "rest"; clearPrepared?: boolean };
+  | { action: "rest"; clearPrepared?: boolean }
+  | {
+      action: "prepare-anyspell";
+      domainSlotCircle: 3 | 6;
+      spellId: string;
+      entryId?: string;
+      progressionId?: string;
+      arcaneListId?: string;
+      sourceKind: AnyspellSourceKind;
+      sourceInstanceId?: string;
+      gmAuditNote?: string;
+      idempotencyKey?: string;
+    }
+  | {
+      action: "clear-anyspell";
+      domainSlotCircle: 3 | 6;
+      entryId?: string;
+      progressionId?: string;
+    };
 
 export async function runCharacterGrimoireCommand(
   characterId: string,

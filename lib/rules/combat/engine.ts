@@ -275,6 +275,7 @@ import type {
   ArenaMap,
   CombatAction,
   CombatConsumable,
+  CombatPreparedSpellEntry,
   CombatRuleVersion,
   Combatant,
   AttackProfile,
@@ -4093,12 +4094,43 @@ function spendPolymorphSpell(actor: Combatant): boolean {
   return true;
 }
 
-function spellAvailable(actor: Combatant, spellId: string): boolean {
+function resolvePreparedEntryForCast(
+  actor: Combatant,
+  spellId: string,
+  preparedEntryId?: string,
+): CombatPreparedSpellEntry | undefined {
+  if (!actor.preparedEntries || actor.preparedEntries.length === 0) return undefined;
+  if (preparedEntryId) {
+    return actor.preparedEntries.find(
+      (e) =>
+        e.entryId === preparedEntryId &&
+        e.spellId === spellId &&
+        e.executable &&
+        !e.spent,
+    );
+  }
+  return (
+    actor.preparedEntries.find(
+      (e) => e.spellId === spellId && e.executable && !e.spent && !e.viaAnyspell && !e.domainRestricted,
+    ) ??
+    actor.preparedEntries.find(
+      (e) => e.spellId === spellId && e.executable && !e.spent && !e.viaAnyspell,
+    ) ??
+    actor.preparedEntries.find(
+      (e) => e.spellId === spellId && e.executable && !e.spent,
+    )
+  );
+}
+
+function spellAvailable(actor: Combatant, spellId: string, preparedEntryId?: string): boolean {
   let spell;
   try {
     spell = getSpell(spellId);
   } catch {
     return false;
+  }
+  if (preparedEntryId) {
+    return Boolean(resolvePreparedEntryForCast(actor, spellId, preparedEntryId));
   }
   if (actor.spellcasting === "spontaneous") {
     return (
@@ -4106,12 +4138,15 @@ function spellAvailable(actor: Combatant, spellId: string): boolean {
       actor.spellSlots.some((slot) => slot.level >= spell.level && slot.remaining > 0)
     );
   }
+  if (actor.preparedEntries && actor.preparedEntries.length > 0) {
+    if (resolvePreparedEntryForCast(actor, spellId)) return true;
+  }
   return actor.spells.some((entry) => entry.id === spellId && entry.remaining > 0);
 }
 
-function spendSpell(actor: Combatant, spellId: string): boolean {
+function spendSpell(actor: Combatant, spellId: string, preparedEntryId?: string): boolean {
   const spell = getSpell(spellId);
-  if (actor.spellcasting === "spontaneous") {
+  if (actor.spellcasting === "spontaneous" && !preparedEntryId) {
     if (!actor.spells.some((entry) => entry.id === spellId)) return false;
     const slot = actor.spellSlots
       .filter((entry) => entry.level >= spell.level && entry.remaining > 0)
@@ -4120,17 +4155,67 @@ function spendSpell(actor: Combatant, spellId: string): boolean {
     slot.remaining -= 1;
     return true;
   }
-  const prepared = actor.spells.find((entry) => entry.id === spellId && entry.remaining > 0);
-  if (!prepared) return false;
-  prepared.remaining -= 1;
-  if (actor.preparedEntries && actor.preparedEntries.length > 0) {
-    const entry =
-      actor.preparedEntries.find(
-        (e) => e.spellId === spellId && !e.spent && !e.domainRestricted,
-      ) ?? actor.preparedEntries.find((e) => e.spellId === spellId && !e.spent);
-    if (entry) entry.spent = true;
+  if (preparedEntryId) {
+    const exactEntry = resolvePreparedEntryForCast(actor, spellId, preparedEntryId);
+    if (!exactEntry) return false;
+    exactEntry.spent = true;
+    const prepared = actor.spells.find((entry) => entry.id === spellId && entry.remaining > 0);
+    if (prepared) prepared.remaining -= 1;
+    return true;
   }
+  const resolvedEntry = resolvePreparedEntryForCast(actor, spellId);
+  const prepared = actor.spells.find((entry) => entry.id === spellId && entry.remaining > 0);
+  if (!prepared && !resolvedEntry) return false;
+  if (prepared) prepared.remaining -= 1;
+  if (resolvedEntry) resolvedEntry.spent = true;
   return true;
+}
+
+/**
+ * Falha Arcana por Armadura/Escudo (SRD 3.5 / Spell Compendium p. 14):
+ * Magias preparadas via Anyspell são conjuradas como magias arcanas de Mago e sofrem
+ * falha arcana quando possuem componente gestual e o conjurador usa armadura ou escudo com ASF > 0%.
+ */
+export function rollArcaneSpellFailureForAnyspell(
+  state: CombatState,
+  actor: Combatant,
+  viaAnyspell: NonNullable<CombatPreparedSpellEntry["viaAnyspell"]>,
+  spellName: string,
+  rng: Rng,
+): { passed: boolean; roll: number | null; asfPercent: number } {
+  const asf = Math.max(0, Math.min(100, actor.arcaneSpellFailurePercent ?? 0));
+  if (!viaAnyspell.hasSomaticComponent || asf <= 0) {
+    return { passed: true, roll: null, asfPercent: asf };
+  }
+  const pct = rollDie(rng, 100);
+  const failed = pct <= asf;
+  log(state, {
+    type: failed ? "miss" : "check",
+    actorId: actor.id,
+    dice: [{ sides: 100, value: pct }],
+    dc: asf,
+    total: pct,
+    tag: "asf",
+    check: {
+      kind: "special",
+      subkind: "custom",
+      actorId: actor.id,
+      targetId: actor.id,
+      sourceLabel: `Falha Arcana — Anyspell (${asf}%)`,
+      dice: [{ sides: 100, value: pct }],
+      total: pct,
+      dc: asf,
+      status: failed ? "fail" : "success",
+      appliedSummary: failed
+        ? `${spellName} perdida por falha arcana (${pct}% ≤ ${asf}%)`
+        : `Supera falha arcana (${pct}% > ${asf}%)`,
+      rulesVersion: effectiveRulesVersion(state),
+    },
+    message: failed
+      ? `Falha arcana (${asf}%): d% ${pct} ≤ ${asf}% — ${actor.name} falha ao conjurar ${spellName} (Anyspell, espaço de domínio ${viaAnyspell.domainSlotCircle}º gasto).`
+      : `Falha arcana (${asf}%): d% ${pct} > ${asf}% — ${actor.name} supera a interferência de armadura para ${spellName} (Anyspell).`,
+  });
+  return { passed: !failed, roll: pct, asfPercent: asf };
 }
 
 function validateExecutableSubstitutionTarget(
@@ -4539,7 +4624,15 @@ function resolveSpell(
   opts: { skipProvoke?: boolean; skipGrappleCheck?: boolean; skipSpend?: boolean; casterLevelOverride?: number } = {},
 ): void {
   if (!action.spellId) throw new Error("Magia não informada");
-  const spell = getSpell(action.spellId);
+  const baseSpell = getSpell(action.spellId);
+  const chosenEntry = !opts.skipSpend
+    ? resolvePreparedEntryForCast(actor, baseSpell.id, action.preparedEntryId)
+    : undefined;
+  if (!opts.skipSpend && action.preparedEntryId && !chosenEntry) {
+    throw new Error("Espaço de magia preparada indisponível ou já gasto.");
+  }
+  const viaAnyspell = chosenEntry?.viaAnyspell;
+  const spell = viaAnyspell ? { ...baseSpell, level: viaAnyspell.arcaneCircle } : baseSpell;
   const formCastCheck = canCastSpellInCurrentForm(actor);
   if (!formCastCheck.allowed) {
     throw new Error(formCastCheck.reason ?? "Conjuração bloqueada na forma atual");
@@ -4567,7 +4660,7 @@ function resolveSpell(
             : `${actor.name} perde a magia agarrado (Concentração ${total} contra CD ${dc}).`,
       });
       if (total < dc) {
-        spendSpell(actor, spell.id);
+        spendSpell(actor, spell.id, chosenEntry?.entryId ?? action.preparedEntryId);
         return;
       }
     }
@@ -4598,7 +4691,7 @@ function resolveSpell(
           : `${actor.name} falha na Concentração (${total} contra CD ${dc}) e perde a magia.`,
     });
     if (total < dc) {
-      spendSpell(actor, spell.id);
+      spendSpell(actor, spell.id, chosenEntry?.entryId ?? action.preparedEntryId);
       return;
     }
   } else if (!opts.skipSpend && threatened && !opts.skipProvoke) {
@@ -4610,17 +4703,35 @@ function resolveSpell(
     });
     if (!canAct(actor)) return;
   }
-  if (!opts.skipSpend && !spendSpell(actor, spell.id)) {
+  if (!opts.skipSpend && !spendSpell(actor, spell.id, chosenEntry?.entryId ?? action.preparedEntryId)) {
     throw new Error("Sem espaços ou magias preparadas");
+  }
+
+  if (viaAnyspell) {
+    const asfCheck = rollArcaneSpellFailureForAnyspell(state, actor, viaAnyspell, spell.name, rng);
+    if (!asfCheck.passed) {
+      checkEnd(state);
+      return;
+    }
   }
 
   log(state, {
     type: "cast",
     actorId: actor.id,
-    message: `${actor.name} conjura ${spell.name}.`,
+    message: viaAnyspell
+      ? `${actor.name} conjura ${spell.name} (Anyspell · Domínio ${viaAnyspell.domainSlotCircle}º · Arcana ${viaAnyspell.arcaneCircle}º · NC ${viaAnyspell.casterLevel}).`
+      : `${actor.name} conjura ${spell.name}.`,
   });
 
-  resolveSpellEffect(state, actor, spell, action, rng, opts.casterLevelOverride);
+  resolveSpellEffect(
+    state,
+    actor,
+    spell,
+    action,
+    rng,
+    viaAnyspell?.casterLevel ?? opts.casterLevelOverride,
+    viaAnyspell?.spellAbility,
+  );
   checkEnd(state);
 }
 
@@ -4631,10 +4742,18 @@ function resolveSpellEffect(
   action: CombatAction,
   rng: Rng,
   casterLevelOverride?: number,
+  spellAbilityOverride?: Ability,
 ): void {
   const cl = Math.max(1, casterLevelOverride ?? actor.casterLevel);
   const rulesVersion = effectiveRulesVersion(state);
-  const castActor = casterLevelOverride ? { ...actor, casterLevel: cl } : actor;
+  const castActor =
+    casterLevelOverride !== undefined || spellAbilityOverride !== undefined
+      ? {
+          ...actor,
+          casterLevel: cl,
+          ...(spellAbilityOverride ? { spellAbility: spellAbilityOverride } : {}),
+        }
+      : actor;
 
   if (
     spell.id === "light" ||
@@ -7661,55 +7780,72 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         }
       }
     }
-    if (!globallyGrappled && threatenedByEnemy(state, actor) && canCastSpellInCurrentForm(actor).allowed) {
-      const seenDefensive = new Set<string>();
-      for (const spell of actor.spells) {
-        if (seenDefensive.has(spell.id) || !spellAvailable(actor, spell.id)) continue;
-        seenDefensive.add(spell.id);
-        const def = getSpell(spell.id);
-        if (tacticsV2 && !canCastInGrappleState(state, actor, def).allowed) continue;
-        if (def.target === "self") {
-          actions.push({
-            type: "cast",
-            actorId: actor.id,
-            spellId: spell.id,
-            targetId: actor.id,
-            defensive: true,
-          });
-        } else if (def.target === "ally") {
-          for (const ally of allies) {
-            if (
-              combatDistanceFeet(state, actor, ally) <= def.rangeFeet &&
-              hasCombatantLineOfSight(state, actor, ally) &&
-              hasCombatantLineOfEffect(state, actor, ally)
-            ) {
-              actions.push({
-                type: "cast",
-                actorId: actor.id,
-                spellId: spell.id,
-                targetId: ally.id,
-                defensive: true,
-              });
-            }
+    const pushCastActionsForSpell = (
+      spellId: string,
+      defensive: boolean,
+      preparedEntryId?: string,
+    ) => {
+      let def;
+      try {
+        def = getSpell(spellId);
+      } catch {
+        return;
+      }
+      if (tacticsV2 && !canCastInGrappleState(state, actor, def).allowed) return;
+      const baseFields: Pick<CombatAction, "type" | "actorId" | "spellId" | "preparedEntryId" | "defensive"> = {
+        type: "cast",
+        actorId: actor.id,
+        spellId,
+        ...(preparedEntryId ? { preparedEntryId } : {}),
+        ...(defensive ? { defensive: true } : {}),
+      };
+      if (def.target === "self") {
+        actions.push({ ...baseFields, targetId: actor.id });
+      } else if (def.target === "ally") {
+        for (const ally of allies) {
+          if (
+            combatDistanceFeet(state, actor, ally) <= def.rangeFeet &&
+            hasCombatantLineOfSight(state, actor, ally) &&
+            hasCombatantLineOfEffect(state, actor, ally)
+          ) {
+            actions.push({ ...baseFields, targetId: ally.id });
           }
-        } else {
-          for (const enemy of enemies) {
-            if (
-              combatDistanceFeet(state, actor, enemy) <= def.rangeFeet &&
-              hasCombatantLineOfSight(state, actor, enemy) &&
-              hasCombatantLineOfEffect(state, actor, enemy)
-            ) {
-              actions.push({
-                type: "cast",
-                actorId: actor.id,
-                spellId: spell.id,
-                targetId: enemy.id,
-                defensive: true,
-              });
-            }
+        }
+      } else {
+        for (const enemy of enemies) {
+          if (
+            combatDistanceFeet(state, actor, enemy) <= def.rangeFeet &&
+            hasCombatantLineOfSight(state, actor, enemy) &&
+            hasCombatantLineOfEffect(state, actor, enemy)
+          ) {
+            actions.push({ ...baseFields, targetId: enemy.id });
           }
         }
       }
+    };
+    const emitAllCastActions = (defensive: boolean) => {
+      const hasPreparedEntries = Boolean(actor.preparedEntries && actor.preparedEntries.length > 0);
+      const seenNormal = new Set<string>();
+      for (const spell of actor.spells) {
+        if (seenNormal.has(spell.id) || !spellAvailable(actor, spell.id)) continue;
+        if (hasPreparedEntries && actor.spellcasting !== "spontaneous") {
+          const anyspellCount = actor.preparedEntries!.filter(
+            (e) => e.spellId === spell.id && e.executable && !e.spent && Boolean(e.viaAnyspell),
+          ).length;
+          if (anyspellCount > 0 && spell.remaining <= anyspellCount) continue;
+        }
+        seenNormal.add(spell.id);
+        pushCastActionsForSpell(spell.id, defensive);
+      }
+      if (hasPreparedEntries) {
+        for (const entry of actor.preparedEntries!) {
+          if (!entry.viaAnyspell || entry.spent || !entry.executable) continue;
+          pushCastActionsForSpell(entry.spellId, defensive, entry.entryId);
+        }
+      }
+    };
+    if (!globallyGrappled && threatenedByEnemy(state, actor) && canCastSpellInCurrentForm(actor).allowed) {
+      emitAllCastActions(true);
     }
     if (
       !hasActiveHold &&
@@ -7736,36 +7872,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       }
     }
     if (canCastSpellInCurrentForm(actor).allowed) {
-      const seenSpells = new Set<string>();
-      for (const spell of actor.spells) {
-        if (seenSpells.has(spell.id) || !spellAvailable(actor, spell.id)) continue;
-        seenSpells.add(spell.id);
-        const def = getSpell(spell.id);
-        if (tacticsV2 && !canCastInGrappleState(state, actor, def).allowed) continue;
-        if (def.target === "self") {
-          actions.push({ type: "cast", actorId: actor.id, spellId: spell.id, targetId: actor.id });
-        } else if (def.target === "ally") {
-          for (const ally of allies) {
-            if (
-              combatDistanceFeet(state, actor, ally) <= def.rangeFeet &&
-              hasCombatantLineOfSight(state, actor, ally) &&
-              hasCombatantLineOfEffect(state, actor, ally)
-            ) {
-              actions.push({ type: "cast", actorId: actor.id, spellId: spell.id, targetId: ally.id });
-            }
-          }
-        } else {
-          for (const enemy of enemies) {
-            if (
-              combatDistanceFeet(state, actor, enemy) <= def.rangeFeet &&
-              hasCombatantLineOfSight(state, actor, enemy) &&
-              hasCombatantLineOfEffect(state, actor, enemy)
-            ) {
-              actions.push({ type: "cast", actorId: actor.id, spellId: spell.id, targetId: enemy.id });
-            }
-          }
-        }
-      }
+      emitAllCastActions(false);
     }
     if (!disabledOnly && actor.activeTransformation?.canVoluntarilyRevert) {
       actions.push({ type: "revert-form", actorId: actor.id });
@@ -9409,6 +9516,13 @@ function applyActionImpl(
     customFlightAction ??
     customMove ??
     legal.find((candidate) => actionsEqual(candidate, action)) ??
+    (action.type === "cast" && !action.preparedEntryId
+      ? legal.find(
+          (candidate) =>
+            Boolean(candidate.preparedEntryId) &&
+            actionsEqual({ ...candidate, preparedEntryId: undefined }, action),
+        )
+      : undefined) ??
     (action.type === "divine-wholeness" &&
     legal.some(
       (candidate) =>
@@ -9793,12 +9907,19 @@ function applyActionImpl(
     });
   } else if (action.type === "cast") {
     if (isTacticsV2(next) && isGloballyGrappled(next, actor.id)) {
-      resolveSpell(next, actor, action, rng, { skipProvoke: true });
+      resolveSpell(next, actor, chosen, rng, { skipProvoke: true });
       spendStandardAction(actor);
-    } else if (action.defensive && threatenedByEnemy(next, actor)) {
-      const spell = action.spellId ? getSpell(action.spellId) : null;
-      if (!spell) throw new Error("Magia não informada");
-      const dc = 15 + spell.level;
+    } else if (chosen.defensive && threatenedByEnemy(next, actor)) {
+      const baseSpell = chosen.spellId ? getSpell(chosen.spellId) : null;
+      if (!baseSpell) throw new Error("Magia não informada");
+      const prepEntry = resolvePreparedEntryForCast(actor, baseSpell.id, chosen.preparedEntryId);
+      if (chosen.preparedEntryId && !prepEntry) {
+        throw new Error("Espaço de magia preparada indisponível ou já gasto.");
+      }
+      const effectiveLevel = prepEntry?.viaAnyspell
+        ? prepEntry.viaAnyspell.arcaneCircle
+        : baseSpell.level;
+      const dc = 15 + effectiveLevel;
       const roll = rollD20(rng);
       const bonus = concentrationBonus(actor);
       const total = roll + bonus;
@@ -9815,26 +9936,26 @@ function applyActionImpl(
             : `${actor.name} falha na Concentração (${total} contra CD ${dc}) e perde a magia.`,
       });
       if (total < dc) {
-        spendSpell(actor, spell.id);
+        spendSpell(actor, baseSpell.id, prepEntry?.entryId ?? chosen.preparedEntryId);
         spendStandardAction(actor);
       } else {
-        resolveSpell(next, actor, action, rng, { skipProvoke: true });
+        resolveSpell(next, actor, chosen, rng, { skipProvoke: true });
         spendStandardAction(actor);
       }
     } else if (threatenedByEnemy(next, actor)) {
       const result = provokeAoo(next, actor, actor.position, rng, "conjuração", {
         aooMode,
-        interrupted: action,
+        interrupted: chosen,
         remainingPath: [],
         moveOpts: {},
       });
       if (result === "paused") paused = true;
       else if (result === "ok" && canAct(actor)) {
-        resolveSpell(next, actor, action, rng, { skipProvoke: true });
+        resolveSpell(next, actor, chosen, rng, { skipProvoke: true });
         spendStandardAction(actor);
       }
     } else {
-      resolveSpell(next, actor, action, rng, { skipProvoke: true });
+      resolveSpell(next, actor, chosen, rng, { skipProvoke: true });
       spendStandardAction(actor);
     }
   } else if (action.type === "swap-weapon") {
@@ -10039,6 +10160,7 @@ function actionsEqual(a: CombatAction, b: CombatAction): boolean {
   if ((a.targetId ?? "") !== (b.targetId ?? "")) return false;
   if ((a.attackId ?? "") !== (b.attackId ?? "")) return false;
   if ((a.spellId ?? "") !== (b.spellId ?? "")) return false;
+  if ((a.preparedEntryId ?? "") !== (b.preparedEntryId ?? "")) return false;
   if ((a.itemId ?? "") !== (b.itemId ?? "")) return false;
   if ((a.consumableInstanceId ?? "") !== (b.consumableInstanceId ?? "")) return false;
   if ((a.abilityId ?? "") !== (b.abilityId ?? "")) return false;

@@ -323,7 +323,28 @@ export async function runCampaignHeroGrimoire(
           403,
         );
       }
-      const result = applyGrimoireCommand(hero.build, command);
+      if (command.action === "clear-anyspell" && !isGm) {
+        throw new GmCampaignError(
+          "Em campanha, o preparo arcano via Anyspell só é restaurado no descanso longo ou por intervenção do Mestre.",
+          403,
+        );
+      }
+      if (
+        command.action === "prepare-anyspell" &&
+        hero.vitals.anyspellPreparations &&
+        Object.values(hero.vitals.anyspellPreparations).some(
+          (prep) => prep.domainSlotCircle === command.domainSlotCircle,
+        )
+      ) {
+        throw new GmCampaignError(
+          `O espaço de domínio de ${command.domainSlotCircle}º círculo já possui preparo arcano via Anyspell ativo hoje; exige descanso longo.`,
+          409,
+        );
+      }
+      const result = applyGrimoireCommand(hero.build, command, {
+        allowGmGrantedSource: isGm,
+        spentPreparedEntryIds: hero.vitals.spentPreparedEntryIds,
+      });
       if (!result.ok) {
         throw new GmCampaignError(result.error, result.status ?? 400);
       }

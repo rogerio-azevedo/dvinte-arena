@@ -23,11 +23,13 @@ import {
   type ActiveCasterProgression,
 } from "@/lib/game/multiclass";
 import { abilityModifier } from "@/lib/rules/character";
+import { isAnyspellSpellId } from "@/lib/rules/anyspell";
 import type {
   CharacterBuild,
   CharacterGrimoire,
   GrimoireSpellSnapshot,
 } from "@/lib/rules/types";
+import { clearAnyspellOnBuild, prepareAnyspellOnBuild } from "./anyspell";
 import { updateOwnedBuild, type OwnedBuildResult } from "./owned-build";
 
 export const CLERIC_DOMAINS = CLERIC_CORE_DOMAINS;
@@ -125,8 +127,37 @@ export const GrimoireCommandSchema = z.discriminatedUnion("action", [
     action: z.literal("rest"),
     clearPrepared: z.boolean().default(false),
   }),
+  z.object({
+    action: z.literal("prepare-anyspell"),
+    domainSlotCircle: z.union([z.literal(3), z.literal(6)]),
+    spellId: z.string().min(1),
+    entryId: z.string().min(1).optional(),
+    progressionId: z.string().min(1).optional(),
+    arcaneListId: z.string().min(1).optional(),
+    sourceKind: z.enum(["scroll", "spellbook", "gm-granted"]),
+    sourceInstanceId: z.string().min(1).optional(),
+    gmAuditNote: z.string().trim().max(240).optional(),
+    idempotencyKey: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/).optional(),
+  }),
+  z.object({
+    action: z.literal("clear-anyspell"),
+    domainSlotCircle: z.union([z.literal(3), z.literal(6)]),
+    entryId: z.string().min(1).optional(),
+    progressionId: z.string().min(1).optional(),
+  }),
 ]);
 export type GrimoireCommand = z.infer<typeof GrimoireCommandSchema>;
+
+export interface ApplyGrimoireOptions {
+  /** Somente true quando o Mestre autoriza fonte escrita externa em campanha. */
+  allowGmGrantedSource?: boolean;
+  /** True quando o personagem está em combate ativo (bloqueia preparo Anyspell de 15 min). */
+  inCombat?: boolean;
+  /** Entradas já gastas no dia atual (ex.: HeroVitals.spentPreparedEntryIds). */
+  spentPreparedEntryIds?: readonly string[];
+  /** Timestamp ISO determinístico opcional para testes. */
+  nowIso?: string;
+}
 
 export type GrimoireResult =
   | { ok: true; build: CharacterBuild }
@@ -241,6 +272,7 @@ function pickProgression(
 export function applyGrimoireCommand(
   current: CharacterBuild,
   command: GrimoireCommand,
+  options: ApplyGrimoireOptions = {},
 ): GrimoireResult {
   if (command.action === "set-domains") {
     const maxDomains = maxSelectableDomains(current);
@@ -294,6 +326,30 @@ export function applyGrimoireCommand(
       }
     }
     const candidate: CharacterBuild = { ...current, domains: unique };
+    // Se Domínio do Feitiço foi removido, limpa Anyspell/Anyspell Maior e preparos arcanos órfãos
+    if (!unique.includes("domain:spell") && candidate.grimoire) {
+      const nextDom = candidate.grimoire.domainPreparedSpells
+        ? { ...candidate.grimoire.domainPreparedSpells }
+        : undefined;
+      let cleaned = false;
+      if (nextDom) {
+        for (const [k, v] of Object.entries(nextDom)) {
+          if (isAnyspellSpellId(v)) {
+            delete nextDom[k];
+            cleaned = true;
+          }
+        }
+      }
+      if (cleaned || candidate.grimoire.anyspellPreparations) {
+        const nextGrimoire: CharacterGrimoire = {
+          ...candidate.grimoire,
+          ...(nextDom ? { domainPreparedSpells: nextDom } : {}),
+          revision: (candidate.grimoire.revision ?? 0) + 1,
+        };
+        delete nextGrimoire.anyspellPreparations;
+        candidate.grimoire = nextGrimoire;
+      }
+    }
     for (const entry of normalizedClasses(candidate)) {
       if (!isPrestigeClassId(entry.classId)) continue;
       const withoutThisPrestige: CharacterBuild = {
@@ -317,6 +373,27 @@ export function applyGrimoireCommand(
     return { ok: false, error: "Este personagem não possui classes conjuradoras.", status: 400 };
   }
 
+  if (command.action === "prepare-anyspell") {
+    const res = prepareAnyspellOnBuild(current, command, {
+      allowGmGrantedSource: options.allowGmGrantedSource,
+      inCombat: options.inCombat,
+      spentPreparedEntryIds: options.spentPreparedEntryIds,
+      nowIso: options.nowIso,
+    });
+    if (!res.ok) {
+      return { ok: false, error: res.error, status: res.status };
+    }
+    return { ok: true, build: res.build };
+  }
+
+  if (command.action === "clear-anyspell") {
+    const res = clearAnyspellOnBuild(current, command);
+    if (!res.ok) {
+      return { ok: false, error: res.error, status: res.status };
+    }
+    return { ok: true, build: res.build };
+  }
+
   const grimoire: CharacterGrimoire = {
     spellbook: [...(current.grimoire?.spellbook ?? [])],
     knownSpells: [...(current.grimoire?.knownSpells ?? [])],
@@ -326,11 +403,16 @@ export function applyGrimoireCommand(
     ...(current.grimoire?.domainPreparedSpells
       ? { domainPreparedSpells: { ...current.grimoire.domainPreparedSpells } }
       : {}),
+    ...(current.grimoire?.anyspellPreparations
+      ? { anyspellPreparations: structuredClone(current.grimoire.anyspellPreparations) }
+      : {}),
     spellSnapshots: { ...(current.grimoire?.spellSnapshots ?? {}) },
     revision: (current.grimoire?.revision ?? 0) + 1,
   };
 
   if (command.action === "rest") {
+    // Descanso longo sempre expira preparos arcanos diários de Anyspell, devolvendo o slot ao preparo normal
+    delete grimoire.anyspellPreparations;
     if (command.clearPrepared) {
       grimoire.preparedSpells = {};
       if (grimoire.domainPreparedSpells) grimoire.domainPreparedSpells = {};
@@ -581,6 +663,16 @@ export function applyGrimoireCommand(
       );
       if (domainKey) {
         delete grimoire.domainPreparedSpells[domainKey];
+        if (isAnyspellSpellId(spellEntry.id) && grimoire.anyspellPreparations) {
+          for (const [eId, prep] of Object.entries(grimoire.anyspellPreparations)) {
+            if (prep.anyspellSpellId === spellEntry.id && prep.domainSlotCircle === command.slotCircle) {
+              delete grimoire.anyspellPreparations[eId];
+            }
+          }
+          if (Object.keys(grimoire.anyspellPreparations).length === 0) {
+            delete grimoire.anyspellPreparations;
+          }
+        }
         return { ok: true, build: { ...current, grimoire } };
       }
     }
@@ -597,6 +689,16 @@ export function applyGrimoireCommand(
         );
         if (domainKey) {
           delete grimoire.domainPreparedSpells[domainKey];
+          if (isAnyspellSpellId(spellEntry.id) && grimoire.anyspellPreparations) {
+            for (const [eId, prep] of Object.entries(grimoire.anyspellPreparations)) {
+              if (prep.anyspellSpellId === spellEntry.id && prep.domainSlotCircle === command.slotCircle) {
+                delete grimoire.anyspellPreparations[eId];
+              }
+            }
+            if (Object.keys(grimoire.anyspellPreparations).length === 0) {
+              delete grimoire.anyspellPreparations;
+            }
+          }
           return { ok: true, build: { ...current, grimoire } };
         }
       }

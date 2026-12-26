@@ -61,6 +61,7 @@ import type { DamageReductionEntry, RollModifier } from "@/lib/rules/types";
 import { SPELLS, type SpellList } from "@/lib/rules/spells/catalog";
 import { resolveCombatConsumableFromInstance } from "@/lib/rules/spells/consumables";
 import { isEngineExecutableSpell } from "@/lib/rules/spells/effects";
+import { applyAnyspellPreparationsToEntries } from "@/lib/rules/anyspell";
 import {
   effectiveMaxHpWithLegacy,
   validateLegacyImportBuild,
@@ -1191,7 +1192,12 @@ export function buildPreparedSpellEntries(
         });
       });
     }
-    return entries;
+    const canApplyAnyspell =
+      effectiveDomains(build).includes("domain:spell") &&
+      Boolean(build.gmApprovedRituals?.includes(SPELL_DOMAIN_GM_APPROVAL_ID));
+    return canApplyAnyspell
+      ? applyAnyspellPreparationsToEntries(entries, build.grimoire?.anyspellPreparations)
+      : entries;
   }
 
   // Fallback retrocompatível para fichas legadas sem `build.grimoire.preparedSpells`
@@ -1242,7 +1248,8 @@ export function combatantFromBuild(
     ? applyAbilityBonusSlots(primaryProgression.baseSlotsPerDay, abilityScore)
     : spellSlotsFor(cls.id, build.level, abilityScore);
   const spells = spellCharges(normalizeSpells(build), spontaneous);
-  // Conectar magias executáveis preparadas/conhecidas do Grimório 0º–9º (Fase 4A/4B) ao combate
+  const preparedEntries = buildPreparedSpellEntries(build, progressions, scores);
+  // Conectar magias executáveis preparadas/conhecidas do Grimório 0º–9º (Fase 4A/4B + Anyspell) ao combate
   if (build.grimoire) {
     const grimoireIds: string[] = [];
     if (spontaneous) {
@@ -1256,16 +1263,9 @@ export function combatantFromBuild(
       }
     } else if (build.grimoire.preparedSpells || build.grimoire.domainPreparedSpells) {
       const counts = new Map<string, number>();
-      for (const list of Object.values(build.grimoire.preparedSpells ?? {})) {
-        for (const id of list) {
-          if (isEngineExecutableSpell(id)) {
-            counts.set(id, (counts.get(id) ?? 0) + 1);
-          }
-        }
-      }
-      for (const id of Object.values(build.grimoire.domainPreparedSpells ?? {})) {
-        if (id && isEngineExecutableSpell(id)) {
-          counts.set(id, (counts.get(id) ?? 0) + 1);
+      for (const entry of preparedEntries) {
+        if (entry.executable && !entry.spent) {
+          counts.set(entry.spellId, (counts.get(entry.spellId) ?? 0) + 1);
         }
       }
       for (const [id, count] of counts) {
@@ -1370,7 +1370,6 @@ export function combatantFromBuild(
     improvedEvasion:
       rogueLevel >= 10 || monkLevel >= 9 || prestigePassives.improvedEvasion,
   });
-  const preparedEntries = buildPreparedSpellEntries(build, progressions, scores);
   if (preparedEntries.length > 0) {
     combatant.preparedEntries = preparedEntries;
   }

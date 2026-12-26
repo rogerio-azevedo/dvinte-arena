@@ -27,16 +27,18 @@ function projectPvpCombatForViewer(
 
   return {
     ...combat,
-    combatants: combatants.map((c) =>
-      c.team === viewerTeam
-        ? c
-        : {
-            ...c,
-            hp: maskEnemyHp(c.hp),
-            maxHp: 1,
-            nonlethalDamage: 0,
-          },
-    ),
+    combatants: combatants.map((c) => {
+      if (c.team === viewerTeam) return c;
+      const redacted = {
+        ...c,
+        hp: maskEnemyHp(c.hp),
+        maxHp: 1,
+        nonlethalDamage: 0,
+      };
+      // Em PvP, não revelar preparações privadas (incluindo escolha de Anyspell) do oponente
+      delete redacted.preparedEntries;
+      return redacted;
+    }),
     log: (combat.log ?? []).map((entry) => {
       const hidesTarget = entry.targetId && enemyIds.has(entry.targetId);
       const hidesActor = !entry.targetId && entry.actorId && enemyIds.has(entry.actorId);

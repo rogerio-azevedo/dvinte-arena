@@ -2,6 +2,7 @@ import type { BoardScenePreset } from "@/lib/minis/caravan-scenery";
 import type { DiceCustomization } from "@/lib/dice3d/styles";
 import type {
   AiDifficulty,
+  AnyspellSourceKind,
   ArenaMap,
   CatalogSupportStatus,
   CharacterBuild,
@@ -267,6 +268,13 @@ export interface GmSessionHandoutOption {
   npcId?: string;
 }
 
+export interface GmExplorationClock {
+  /** Minutos acumulados de exploração/preparo na sessão atual (relógio de jogo, nunca wall-clock). */
+  elapsedMinutes: number;
+  lastAdvanceLabel?: string;
+  updatedAt: string;
+}
+
 export interface GmSessionSceneState {
   schemaVersion: 1;
   mapPresetId: string;
@@ -285,6 +293,7 @@ export interface GmSessionSceneState {
   plannedSceneOrder?: string[];
   pendingCheckRequests?: GmPendingCheckRequest[];
   activeHandout?: GmActiveHandout | null;
+  explorationClock?: GmExplorationClock;
   sceneState: TableSceneState;
   activeAmbientLoops: string[];
   ambientVolume: number;
@@ -428,6 +437,8 @@ export interface ProjectedSceneView {
   pendingCheckRequests?: GmPendingCheckRequest[];
   /** Handout / retrato atualmente projetado na mesa (respeita audienceUserIds). */
   activeHandout?: GmActiveHandout | null;
+  /** Relógio de exploração da sessão (minutos acumulados em preparos/rituais fora de combate). */
+  explorationClock?: GmExplorationClock;
   sceneId: string;
   title: string;
   map: ArenaMap;
@@ -838,6 +849,25 @@ export type GmSessionCommand =
       heroId: string;
       vestigeId: string;
       suppressSign?: boolean;
+      seed?: number;
+    }
+  | {
+      type: "anyspell_prepare";
+      heroId: string;
+      domainSlotCircle: 3 | 6;
+      spellId: string;
+      entryId?: string;
+      progressionId?: string;
+      arcaneListId?: string;
+      sourceKind: AnyspellSourceKind;
+      sourceInstanceId?: string;
+      gmAuditNote?: string;
+    }
+  | {
+      type: "anyspell_cast_manual";
+      heroId: string;
+      entryId: string;
+      note?: string;
       seed?: number;
     }
   | { type: "close_session" };

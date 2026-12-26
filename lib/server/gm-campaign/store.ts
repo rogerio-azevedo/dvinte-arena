@@ -48,6 +48,7 @@ import {
 } from "@/lib/game/gm-campaign/artifacts";
 import { evaluateEncounterDifficulty } from "@/lib/game/gm-campaign/difficulty";
 import {
+  advanceHeroVitalsGameTime,
   applyGmIntervention,
   applyHeroVitalsToCombatant,
   applyVisionCommandToState,
@@ -128,7 +129,15 @@ import {
   maxVestigeLevelForBinderLevel,
   resolveVestigeBindingCheck,
 } from "@/lib/rules/binder";
-import { createRng, parseDice, rollDice } from "@/lib/rules/dice";
+import {
+  ANYSPELL_PREPARATION_MINUTES,
+  ANYSPELL_RULE_SPECS,
+  ARCANE_LIST_LABEL_PT,
+  validateAnyspellPreparation,
+} from "@/lib/rules/anyspell";
+import { resolveLoadout } from "@/lib/data/srd";
+import { canAct } from "@/lib/rules/conditions";
+import { createRng, parseDice, rollDice, rollDie } from "@/lib/rules/dice";
 import type {
   CharacterBuild,
   CombatAction,
@@ -4391,6 +4400,7 @@ export async function executeGmSessionCommand(
               : {}),
             ...(cmd.clearConditions ? { conditions: [], activeEffects: [] } : {}),
             spentPreparedEntryIds: [],
+            anyspellPreparations: undefined,
             spentSpontaneousSlots: undefined,
             dailyClassResources: undefined,
             abilityDamage: nextAbilityDamage,
@@ -4399,9 +4409,33 @@ export async function executeGmSessionCommand(
             spellRestEpoch: (hero.vitals.spellRestEpoch ?? 1) + 1,
             updatedAt: nowIso,
           };
+          const hasBuildAnyspell = Boolean(
+            hero.build.grimoire?.anyspellPreparations &&
+              Object.keys(hero.build.grimoire.anyspellPreparations).length > 0,
+          );
+          let nextHeroBuild: CharacterBuild | undefined;
+          if (hasBuildAnyspell && hero.build.grimoire) {
+            const nextGrimoire = structuredClone(hero.build.grimoire);
+            delete nextGrimoire.anyspellPreparations;
+            nextGrimoire.revision = (nextGrimoire.revision ?? 0) + 1;
+            nextHeroBuild = { ...hero.build, grimoire: nextGrimoire };
+            nextScene = {
+              ...nextScene,
+              sceneState: {
+                ...nextScene.sceneState,
+                party: nextScene.sceneState.party.map((p) =>
+                  p.id === hero.heroId ? nextHeroBuild! : p,
+                ),
+              },
+            };
+          }
           await tx
             .update(gmHero)
-            .set({ vitals: updated, updatedAt: now })
+            .set({
+              vitals: updated,
+              ...(nextHeroBuild ? { build: nextHeroBuild } : {}),
+              updatedAt: now,
+            })
             .where(
               and(
                 eq(gmHero.id, hero.heroId),
@@ -5673,6 +5707,355 @@ export async function executeGmSessionCommand(
           total: check.pact.bindingCheckTotal,
           dc: check.pact.bindingDc,
           pactQuality: check.pact.pactQuality,
+        };
+        break;
+      }
+
+      case "anyspell_prepare": {
+        if (sess.phase === "combat" && activeRunRow) {
+          throw new GmCampaignError(
+            "Anyspell exige 15 minutos de preparo fora de combate (não pode ser conjurada em ação padrão durante combate).",
+            409,
+          );
+        }
+        if (sess.phase !== "scene") {
+          throw new GmCampaignError(
+            "A sessão precisa estar em exploração ativa (fora de pausa/combate) para gastar 15 minutos no preparo do Anyspell.",
+            409,
+          );
+        }
+        const [heroRow] = await tx
+          .select()
+          .from(gmHero)
+          .where(
+            and(
+              eq(gmHero.id, cmd.heroId),
+              eq(gmHero.campaignId, campaignId),
+              eq(gmHero.status, "active"),
+              isNull(gmHero.archivedAt),
+            ),
+          )
+          .for("update");
+        if (!heroRow) throw new GmCampaignError("Herói não encontrado nesta campanha.", 404);
+        if (!isGm && heroRow.ownerId !== userId) {
+          throw new GmCampaignError(
+            "Você só pode preparar magia arcana via Anyspell no seu próprio herói.",
+            403,
+          );
+        }
+
+        const targetSpell = resolveCompendiumSubstitutionSpell(cmd.spellId);
+        const summary = summarizeBuild(heroRow.build);
+        const restEpoch = heroRow.vitals.spellRestEpoch ?? 1;
+        const validation = validateAnyspellPreparation({
+          build: heroRow.build,
+          wisdomScore: summary.scores.wis,
+          entryId: cmd.entryId,
+          progressionId: cmd.progressionId,
+          domainSlotCircle: cmd.domainSlotCircle,
+          targetSpell,
+          arcaneListId: cmd.arcaneListId,
+          sourceKind: cmd.sourceKind,
+          sourceInstanceId: cmd.sourceInstanceId,
+          gmAuditNote: cmd.gmAuditNote,
+          allowGmGrantedSource: isGm,
+          inCombat: false,
+          spentPreparedEntryIds: heroRow.vitals.spentPreparedEntryIds,
+          existingPreparations: {
+            ...(heroRow.build.grimoire?.anyspellPreparations ?? {}),
+            ...(heroRow.vitals.anyspellPreparations ?? {}),
+          },
+          restEpoch,
+          idempotencyKey: envelope.idempotencyKey,
+          nowIso,
+        });
+        if (!validation.ok) {
+          throw new GmCampaignError(validation.error, validation.status);
+        }
+
+        const prep = validation.preparation;
+        const elapsedSeconds = ANYSPELL_PREPARATION_MINUTES * 60;
+        const nextClockMinutes =
+          (nextScene.explorationClock?.elapsedMinutes ?? 0) + ANYSPELL_PREPARATION_MINUTES;
+        nextScene = {
+          ...nextScene,
+          explorationClock: {
+            elapsedMinutes: nextClockMinutes,
+            lastAdvanceLabel: `Anyspell (${heroRow.name}: ${prep.arcaneSpellNamePt}, +15 min)`,
+            updatedAt: nowIso,
+          },
+        };
+
+        // Avança o tempo de jogo em 15 minutos sobre vitais ativos do grupo e grava o preparo atômico no herói
+        const updatedHeroVitals = advanceHeroVitalsGameTime(
+          {
+            ...heroRow.vitals,
+            anyspellPreparations: {
+              ...(heroRow.vitals.anyspellPreparations ?? {}),
+              [prep.entryId]: prep,
+            },
+            updatedAt: nowIso,
+          },
+          elapsedSeconds,
+          nowIso,
+        );
+        await tx
+          .update(gmHero)
+          .set({ vitals: updatedHeroVitals, updatedAt: now })
+          .where(and(eq(gmHero.id, heroRow.id), eq(gmHero.campaignId, campaignId)));
+
+        for (const other of heroes) {
+          if (other.heroId === heroRow.id) continue;
+          const ticked = advanceHeroVitalsGameTime(other.vitals, elapsedSeconds, nowIso);
+          if (ticked !== other.vitals) {
+            await tx
+              .update(gmHero)
+              .set({ vitals: ticked, updatedAt: now })
+              .where(and(eq(gmHero.id, other.heroId), eq(gmHero.campaignId, campaignId)));
+          }
+        }
+
+        const loadoutAsf = resolveLoadout(heroRow.build).arcaneSpellFailure;
+        const anyspellLabel = ANYSPELL_RULE_SPECS[prep.anyspellSpellId].namePt;
+        const asfNote =
+          prep.hasSomaticComponent && loadoutAsf > 0
+            ? ` · Falha arcana ${loadoutAsf}% (gestual)`
+            : prep.hasSomaticComponent
+              ? " · Falha arcana 0%"
+              : " · Sem componente gestual (sem falha arcana)";
+        const execNote = prep.requiresManualAdjudication
+          ? " · Adjudicação manual do Mestre"
+          : " · Executável no motor";
+
+        const eventSummary =
+          `[Anyspell · 15 min] ${heroRow.name} preparou ${prep.arcaneSpellNamePt} ` +
+          `(${prep.arcaneCircle}º arcano · ${ARCANE_LIST_LABEL_PT[prep.arcaneListId]}) no espaço de domínio de ${prep.domainSlotCircle}º círculo ` +
+          `via ${anyspellLabel} · NC ${prep.casterLevel} · CD ${validation.expectedDc} (Sabedoria)${asfNote}${execNote} · ` +
+          `Fonte: ${prep.sourceLabel} (não consumida) · Relógio da cena: ${nextClockMinutes} min (+15 min).`;
+
+        await appendEvent(tx, {
+          campaignId,
+          sessionId,
+          visibility: "public",
+          kind: "scene",
+          actorUserId: userId,
+          summary: eventSummary,
+          payload: {
+            heroId: heroRow.id,
+            entryId: prep.entryId,
+            anyspellSpellId: prep.anyspellSpellId,
+            domainSlotCircle: prep.domainSlotCircle,
+            arcaneSpellId: prep.arcaneSpellId,
+            arcaneListId: prep.arcaneListId,
+            arcaneCircle: prep.arcaneCircle,
+            casterLevel: prep.casterLevel,
+            expectedDc: validation.expectedDc,
+            sourceKind: prep.sourceKind,
+            sourceLabel: prep.sourceLabel,
+            requiresManualAdjudication: prep.requiresManualAdjudication,
+            elapsedMinutes: nextClockMinutes,
+          },
+        });
+        extraReceipt.anyspellPreparation = prep;
+        extraReceipt.explorationClock = nextScene.explorationClock;
+        break;
+      }
+
+      case "anyspell_cast_manual": {
+        const rng = createRng(cmd.seed ?? randomInt(1, 2_147_483_647));
+        if (sess.phase === "combat" && activeRunRow) {
+          const run = structuredClone(activeRunRow.data);
+          const combatant = run.combat.combatants.find((c) => c.id === cmd.heroId);
+          if (!combatant || combatant.team !== "party") {
+            throw new GmCampaignError("Combatente não encontrado neste combate.", 404);
+          }
+          if (!isGm && combatant.ownerId !== userId) {
+            throw new GmCampaignError("Você só pode conjurar magias do seu próprio herói.", 403);
+          }
+          if (currentActor(run.combat).id !== combatant.id) {
+            throw new GmCampaignError("Aguarde o turno deste herói para conjurar.", 409);
+          }
+          if (!canAct(combatant) || combatant.usedStandard || combatant.usedFullRound) {
+            throw new GmCampaignError("Ação padrão indisponível neste turno.", 409);
+          }
+          const entry = (combatant.preparedEntries ?? []).find(
+            (e) => e.entryId === cmd.entryId && Boolean(e.viaAnyspell),
+          );
+          if (!entry || !entry.viaAnyspell) {
+            throw new GmCampaignError("Preparo arcano via Anyspell não encontrado nesta entrada.", 404);
+          }
+          if (!entry.viaAnyspell.requiresManualAdjudication) {
+            throw new GmCampaignError(
+              "Esta magia arcana possui execução automatizada no motor; conjure pela barra de ações.",
+              400,
+            );
+          }
+          if (entry.spent) {
+            throw new GmCampaignError("Este espaço de domínio já foi gasto hoje.", 409);
+          }
+
+          const prep = entry.viaAnyspell;
+          const wisDc = 10 + prep.arcaneCircle + abilityModifier(combatant.abilities.wis);
+          const asfPercent = Math.max(0, Math.min(100, combatant.arcaneSpellFailurePercent ?? 0));
+          let asfRoll: number | null = null;
+          let asfFailed = false;
+
+          entry.spent = true;
+          combatant.usedStandard = true;
+
+          if (prep.hasSomaticComponent && asfPercent > 0) {
+            asfRoll = rollDie(rng, 100);
+            asfFailed = asfRoll <= asfPercent;
+            run.combat.log.push({
+              type: asfFailed ? "miss" : "check",
+              actorId: combatant.id,
+              dice: [{ sides: 100, value: asfRoll }],
+              dc: asfPercent,
+              total: asfRoll,
+              tag: "asf",
+              message: asfFailed
+                ? `Falha arcana (${asfPercent}%): d% ${asfRoll} ≤ ${asfPercent}% — ${combatant.name} perde ${prep.arcaneSpellNamePt} (Anyspell, domínio ${prep.domainSlotCircle}º gasto).`
+                : `Falha arcana (${asfPercent}%): d% ${asfRoll} > ${asfPercent}% — ${combatant.name} supera a interferência de armadura.`,
+            });
+          }
+
+          const manualSummary = asfFailed
+            ? `[Adjudicação manual · Anyspell] ${combatant.name} falhou na falha arcana (${asfRoll}% ≤ ${asfPercent}%) ao tentar conjurar ${prep.arcaneSpellNamePt} (${prep.arcaneCircle}º arcano, Domínio ${prep.domainSlotCircle}º gasto).`
+            : `[Adjudicação manual do Mestre · Anyspell] ${combatant.name} conjura ${prep.arcaneSpellNamePt} ` +
+              `(${prep.arcaneCircle}º arcano · Domínio ${prep.domainSlotCircle}º gasto · NC ${prep.casterLevel} · CD ${wisDc} Sabedoria · Comp.: ${prep.componentsLabelPt})` +
+              `${prep.rangeTextPt ? ` · Alcance ${prep.rangeTextPt}` : ""}` +
+              `${prep.durationTextPt ? ` · Duração ${prep.durationTextPt}` : ""}` +
+              `${prep.saveTextPt ? ` · Resistência ${prep.saveTextPt}` : ""}` +
+              `${prep.srTextPt ? ` · RM ${prep.srTextPt}` : ""}` +
+              `${cmd.note?.trim() ? ` · Nota: ${cmd.note.trim()}` : ""}.`;
+
+          run.combat.log.push({
+            type: "cast",
+            actorId: combatant.id,
+            dc: wisDc,
+            manualAdjudication: true,
+            message: manualSummary,
+          });
+
+          await tx
+            .update(gmEncounterRun)
+            .set({ data: run, updatedAt: now })
+            .where(eq(gmEncounterRun.id, activeRunRow.id));
+          await syncCombatHeroVitals(tx, campaignId, run, nowIso);
+          await appendEvent(tx, {
+            campaignId,
+            sessionId,
+            visibility: "public",
+            kind: "combat",
+            actorUserId: userId,
+            summary: manualSummary,
+            payload: {
+              heroId: combatant.id,
+              entryId: entry.entryId,
+              arcaneSpellId: prep.arcaneSpellId,
+              wisDc,
+              asfPercent,
+              asfRoll,
+              asfFailed,
+              manualAdjudication: true,
+            },
+          });
+          extraReceipt.manualAnyspellCast = {
+            entryId: entry.entryId,
+            arcaneSpellId: prep.arcaneSpellId,
+            wisDc,
+            asfPercent,
+            asfRoll,
+            asfFailed,
+          };
+          break;
+        }
+
+        // Fora de combate (cena de exploração)
+        const [heroRow] = await tx
+          .select()
+          .from(gmHero)
+          .where(
+            and(
+              eq(gmHero.id, cmd.heroId),
+              eq(gmHero.campaignId, campaignId),
+              eq(gmHero.status, "active"),
+              isNull(gmHero.archivedAt),
+            ),
+          )
+          .for("update");
+        if (!heroRow) throw new GmCampaignError("Herói não encontrado nesta campanha.", 404);
+        if (!isGm && heroRow.ownerId !== userId) {
+          throw new GmCampaignError("Você só pode conjurar magias do seu próprio herói.", 403);
+        }
+        const prep =
+          heroRow.vitals.anyspellPreparations?.[cmd.entryId] ??
+          heroRow.build.grimoire?.anyspellPreparations?.[cmd.entryId];
+        if (!prep) {
+          throw new GmCampaignError("Preparo arcano via Anyspell não encontrado nesta entrada.", 404);
+        }
+        if (!prep.requiresManualAdjudication) {
+          throw new GmCampaignError(
+            "Esta magia arcana possui execução automatizada no motor; utilize-a no combate.",
+            400,
+          );
+        }
+        if (heroRow.vitals.spentPreparedEntryIds?.includes(cmd.entryId)) {
+          throw new GmCampaignError("Este espaço de domínio já foi gasto hoje.", 409);
+        }
+        const summary = summarizeBuild(heroRow.build);
+        const wisDc = 10 + prep.arcaneCircle + abilityModifier(summary.scores.wis);
+        const asfPercent = resolveLoadout(heroRow.build).arcaneSpellFailure;
+        let asfRoll: number | null = null;
+        let asfFailed = false;
+        if (prep.hasSomaticComponent && asfPercent > 0) {
+          asfRoll = rollDie(rng, 100);
+          asfFailed = asfRoll <= asfPercent;
+        }
+        const updatedVitals = {
+          ...heroRow.vitals,
+          spentPreparedEntryIds: Array.from(
+            new Set([...(heroRow.vitals.spentPreparedEntryIds ?? []), cmd.entryId]),
+          ),
+          updatedAt: nowIso,
+        };
+        await tx
+          .update(gmHero)
+          .set({ vitals: updatedVitals, updatedAt: now })
+          .where(and(eq(gmHero.id, heroRow.id), eq(gmHero.campaignId, campaignId)));
+
+        const sceneManualSummary = asfFailed
+          ? `[Adjudicação manual · Anyspell] ${heroRow.name} falhou na falha arcana (${asfRoll}% ≤ ${asfPercent}%) ao tentar conjurar ${prep.arcaneSpellNamePt} fora de combate (Domínio ${prep.domainSlotCircle}º gasto).`
+          : `[Adjudicação manual do Mestre · Anyspell] ${heroRow.name} conjura ${prep.arcaneSpellNamePt} fora de combate ` +
+            `(${prep.arcaneCircle}º arcano · Domínio ${prep.domainSlotCircle}º gasto · NC ${prep.casterLevel} · CD ${wisDc} Sabedoria · Comp.: ${prep.componentsLabelPt})` +
+            `${asfRoll !== null ? ` · Falha arcana superada (d% ${asfRoll} > ${asfPercent}%)` : ""}` +
+            `${cmd.note?.trim() ? ` · Nota: ${cmd.note.trim()}` : ""}.`;
+
+        await appendEvent(tx, {
+          campaignId,
+          sessionId,
+          visibility: "public",
+          kind: "scene",
+          actorUserId: userId,
+          summary: sceneManualSummary,
+          payload: {
+            heroId: heroRow.id,
+            entryId: cmd.entryId,
+            arcaneSpellId: prep.arcaneSpellId,
+            wisDc,
+            asfPercent,
+            asfRoll,
+            asfFailed,
+            manualAdjudication: true,
+          },
+        });
+        extraReceipt.manualAnyspellCast = {
+          entryId: cmd.entryId,
+          arcaneSpellId: prep.arcaneSpellId,
+          wisDc,
+          asfPercent,
+          asfRoll,
+          asfFailed,
         };
         break;
       }
