@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  getMatchingActiveCue,
+  getPostCombatQuizForViewer,
   getPostCombatSpec,
   type PostCombatInteractableSpec,
   type PostCombatSense,
@@ -44,7 +44,8 @@ export function PostCombatBar({
   onSearch: (heroId: string) => void;
   onInteract: (heroId: string, interactableId: string) => void;
 }) {
-  const [confirmingSense, setConfirmingSense] = useState<PostCombatSense | null>(null);
+  const [confirming, setConfirming] = useState<{sense:PostCombatSense;occurrenceId:string} | null>(null);
+  const confirmingSense = confirming?.sense ?? null;
   const [accessibleCaptions, setAccessibleCaptions] = useState(false);
   const playedOccurrenceRef = useRef<string | null>(null);
 
@@ -98,26 +99,27 @@ export function PostCombatBar({
   }, [postCombat.activeCue, spec.cues]);
 
   const confirmingCue = useMemo(() => {
-    if (!confirmingSense) return null;
-    return getMatchingActiveCue(save, confirmingSense)?.spec ?? null;
-  }, [confirmingSense, save]);
+    if (!confirming) return null;
+    const quiz = getPostCombatQuizForViewer(save, confirming.sense);
+    return quiz?.occurrenceId === confirming.occurrenceId ? quiz : null;
+  }, [confirming, save]);
 
   const latestEntry = postCombat.entries[postCombat.entries.length - 1] ?? null;
 
   function handleSenseClick(sense: PostCombatSense) {
     if (!activeHero || busy) return;
-    const matched = getMatchingActiveCue(save, sense);
+    const matched = getPostCombatQuizForViewer(save, sense);
     if (matched) {
-      setConfirmingSense(sense);
+      setConfirming({sense, occurrenceId:matched.occurrenceId});
       return;
     }
     onSense(activeHero.id, sense);
   }
 
   function handleConfirmOption(choiceId: string) {
-    if (!activeHero || !confirmingSense) return;
+    if (!activeHero || !confirmingSense || !confirmingCue) return;
     const sense = confirmingSense;
-    setConfirmingSense(null);
+    setConfirming(null);
     onSense(activeHero.id, sense, choiceId);
   }
 
@@ -144,14 +146,14 @@ export function PostCombatBar({
             </p>
             <button
               type="button"
-              onClick={() => setConfirmingSense(null)}
+              onClick={() => setConfirming(null)}
               className="rounded-full bg-[#3a2a1c] px-2 py-0.5 text-[11px] text-[#f3e6d0]"
             >
               ×
             </button>
           </div>
           <div className="grid gap-2">
-            {confirmingCue.options.map((opt) => (
+            {confirmingCue.choices.map((opt) => (
               <button
                 key={opt.id}
                 type="button"

@@ -61,6 +61,7 @@ import {
   beginPostCombatExploration,
   interactInPostCombat,
   moveHeroInPostCombat,
+  projectPostCombatForViewer,
   reactToPostCombatSense,
   searchAreaInPostCombat,
   type PostCombatSense,
@@ -848,6 +849,7 @@ export function projectCoopStateForPlayer(
   // Source IDs and private checkpoint copies are server-only. The camp displays
   // only the mechanical snapshots of the active group, not the reserve roster.
   delete baseProgress.companionSources;
+  if (baseProgress.postCombat) baseProgress.postCombat = projectPostCombatForViewer(baseProgress.postCombat);
   if (baseProgress.checkpoint?.companionsSnapshot) {
     const { companionsSnapshot: _snapshot, ...safeCheckpoint } = baseProgress.checkpoint;
     void _snapshot;

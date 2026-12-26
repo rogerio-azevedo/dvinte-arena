@@ -12,13 +12,15 @@ import {
   POST_COMBAT_CATALOG,
   beginPostCombatExploration,
   getMatchingActiveCue,
+  getPostCombatQuizForViewer,
+  orderPostCombatQuizChoices,
   getPostCombatSpec,
   interactInPostCombat,
   moveHeroInPostCombat,
   reactToPostCombatSense,
   searchAreaInPostCombat,
 } from "./post-combat";
-import { transition } from "@/lib/server/campaign/rules";
+import { projectCoopStateForPlayer, transition } from "@/lib/server/campaign/rules";
 import { openChapterIntro } from "./storage";
 import { chooseJourneyOption, advanceJourneyScene } from "./journey";
 import { defaultPilotParty } from "./party";
@@ -37,6 +39,57 @@ function wonCh1Save() {
 }
 
 describe("post-combat free dungeon exploration", () => {
+  test("all 27 cues shuffle four canonical IDs without answer metadata or first-position bias", () => {
+    const cues=Object.values(POST_COMBAT_CATALOG).flatMap(spec=>spec.cues);
+    expect(cues).toHaveLength(27);
+    for(const cue of cues){
+      const original=structuredClone(cue.options);
+      const positions=[0,0,0,0];
+      expect(cue.options).toHaveLength(4);
+      for(let n=0;n<128;n++){
+        const occurrenceId=`${cue.id}:${n+1}:${1766700000000+n*1000}`;
+        const ordered=orderPostCombatQuizChoices(cue.options,occurrenceId);
+        expect(ordered.map(o=>o.id).sort()).toEqual(original.map(o=>o.id).sort());
+        expect(ordered.map(o=>Object.keys(o).sort())).toEqual([['id','label'],['id','label'],['id','label'],['id','label']]);
+        expect(orderPostCombatQuizChoices(cue.options,occurrenceId)).toEqual(ordered);
+        const pos=ordered.findIndex(o=>o.id===cue.correctOptionId);positions[pos]!++;
+        expect(ordered.find(o=>o.id===cue.correctOptionId)?.label).toBe(original.find(o=>o.id===cue.correctOptionId)?.label);
+      }
+      expect(positions.every(n=>n>=12 && n<=52),`${cue.id}: ${positions.join(',')}`).toBe(true);
+      expect(cue.options).toEqual(original);
+    }
+    expect(orderPostCombatQuizChoices([{id:'x',label:'X',isCorrect:true} as {id:string;label:string}],"fixture")).toEqual([{id:'x',label:'X'}]);
+  });
+
+  test("quiz order survives reload and Coop projection with redacted seed; authority uses ID, not array position",()=>{
+    const now=1766700000000;
+    let save=beginPostCombatExploration(wonCh1Save());
+    save={...save,party:save.party.map((h,i)=>({...h,ownerId:`quiz-user-${i}`,skillRanks:{...h.skillRanks,listen:20,search:20}}))};
+    const heroId=save.party[0]!.id;
+    save=moveHeroInPostCombat(save,heroId,{x:10,y:3},now);
+    const spec=getMatchingActiveCue(save,"listen",now)!.spec;
+    const cue=save.postCombat!.activeCue!;
+    // Explicitly choose a stable occurrence where the correct choice isn't first.
+    let i=0;while(orderPostCombatQuizChoices(spec.options,cue.occurrenceId)[0]?.id===spec.correctOptionId){cue.occurrenceId=`${spec.id}:fixture:${i++}`;}
+    const quiz=getPostCombatQuizForViewer(save,"listen",now)!;
+    expect(quiz.choices[0]?.id).not.toBe(spec.correctOptionId);
+    expect(quiz).not.toHaveProperty("correctOptionId");
+    const restored=parseCampaignSave(JSON.stringify(save),save.party).save;
+    expect(getPostCombatQuizForViewer(restored,"listen",now)).toEqual(quiz);
+    Object.assign(save.postCombat!,{correctOptionId:'PRIVATE_KEY'});
+    Object.assign(cue,{correctOptionId:'PRIVATE_KEY',isCorrect:true});
+    const projected=projectCoopStateForPlayer(save,"quiz-user-0");
+    expect(JSON.stringify(projected.progress.postCombat)).not.toMatch(/correctOptionId|isCorrect|PRIVATE_KEY/);
+    const viewerSave={...projected.progress,mode:"local-pilot" as const,revision:save.revision,party:save.party};
+    expect(getPostCombatQuizForViewer(viewerSave,"listen",now)).toEqual(quiz);
+    // Wrong first position misses; the canonical correct ID reveals the clue regardless of its slot.
+    const miss=reactToPostCombatSense(save,heroId,"listen",quiz.choices[0]!.id,now);
+    expect(miss.postCombat?.revealedInteractableIds).not.toContain(spec.revealsInteractableId);
+    const correct=reactToPostCombatSense(save,heroId,"listen",quiz.choices.find(o=>o.id===spec.correctOptionId)!.id,now);
+    expect(correct.postCombat?.revealedInteractableIds).toContain(spec.revealsInteractableId);
+    expect(correct.postCombat?.activeCue).toBeNull();
+  });
+
   test("every curated encounter POI and cue coordinate is inside bounds and not on a wall", () => {
     const encounters: Array<{ id: string; width: number; height: number; walls: string[] }> = [];
     for (const ch of CAMPAIGN_VALDORIA.chapters) {

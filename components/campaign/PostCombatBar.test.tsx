@@ -1,10 +1,10 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { PostCombatBar } from "./PostCombatBar";
 import { createInitialCampaignSave, startChapterCombat, updateActiveCombat } from "@/lib/campaign/storage";
 import { defaultPilotParty } from "@/lib/campaign/party";
-import { beginPostCombatExploration, interactInPostCombat, moveHeroInPostCombat, reactToPostCombatSense } from "@/lib/campaign/post-combat";
+import { beginPostCombatExploration, getMatchingActiveCue, getPostCombatQuizForViewer, orderPostCombatQuizChoices, interactInPostCombat, moveHeroInPostCombat, reactToPostCombatSense } from "@/lib/campaign/post-combat";
 
 function fixture() {
   const base=startChapterCombat(createInitialCampaignSave(defaultPilotParty(),"2026-12-24T00:00:00.000Z"));
@@ -52,4 +52,25 @@ test("CC segue opcional e legenda sensorial não substitui o resultado nem os co
   expect(screen.getByRole("status",{name:"Resultado da exploração"})).toBeTruthy();
   fireEvent.click(screen.getByRole("button",{name:/Procurar/}));expect(onSearch).toHaveBeenCalledWith(heroId);
   fireEvent.click(cc);expect(screen.queryByRole("status",{name:"Legenda sensorial"})).toBeNull();
+});
+
+
+test("pergunta mostra somente escolhas embaralhadas e envia o ID canônico; abrir novamente mantém a ordem",()=>{
+  const {active,heroId}=fixture();
+  const spec=getMatchingActiveCue(active,"listen")!.spec;
+  const cue=active.postCombat!.activeCue!;
+  let n=0; while(orderPostCombatQuizChoices(spec.options,cue.occurrenceId)[0]?.id===spec.correctOptionId){cue.occurrenceId=`${spec.id}:test:${n++}`;}
+  const quiz=getPostCombatQuizForViewer(active,"listen")!;
+  const onSense=vi.fn();
+  render(<PostCombatBar save={active} combat={active.activeCombat!} postCombat={active.postCombat!} builds={active.party} activeHeroId={heroId} muted
+    onSense={onSense} onSearch={vi.fn()} onInteract={vi.fn()}/>);
+  const open=()=>fireEvent.click(screen.getByRole("button",{name:/Ouvi algo/}));
+  const labels=()=>within(screen.getByRole("dialog",{name:"Confirmação de percepção"})).getAllByRole("button").slice(1).map(btn=>btn.textContent);
+  open();expect(labels()).toEqual(quiz.choices.map(c=>c.label));
+  const dialog=screen.getByRole("dialog",{name:"Confirmação de percepção"});
+  expect(dialog.outerHTML).not.toMatch(/correctOptionId|isCorrect|data-correct/);
+  fireEvent.click(within(dialog).getByRole("button",{name:"×"}));open();
+  expect(labels()).toEqual(quiz.choices.map(c=>c.label));
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button",{name:quiz.choices.find(c=>c.id===spec.correctOptionId)!.label}));
+  expect(onSense).toHaveBeenCalledWith(heroId,"listen",spec.correctOptionId);
 });

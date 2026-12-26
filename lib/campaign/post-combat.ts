@@ -1952,6 +1952,63 @@ export function getMatchingActiveCue(
   return { spec, active: pc.activeCue };
 }
 
+export type PostCombatQuizChoice = { id: string; label: string };
+
+/** Deterministic Fisher–Yates, independent of combat RNG and of the answer key.
+ * The occurrence ID is persisted and shared by solo/Coop viewers (whose combat seed may be redacted).
+ * Project only choice IDs and labels; never add a correctness flag or expose the spec itself.
+ */
+export function orderPostCombatQuizChoices(
+  options: readonly PostCombatQuizChoice[],
+  occurrenceId: string,
+): PostCombatQuizChoice[] {
+  let seed = 0x811c9dc5;
+  for (const character of `post-combat-quiz:${occurrenceId}`) {
+    seed = Math.imul(seed ^ character.charCodeAt(0), 0x01000193);
+  }
+  const rng = createRng(seed >>> 0);
+  const ordered = options.map(({id,label}) => ({id,label}));
+  for (let i = ordered.length - 1; i > 0; i--) {
+    const j = Math.floor(rng.next() * (i + 1));
+    [ordered[i], ordered[j]] = [ordered[j]!, ordered[i]!];
+  }
+  return ordered;
+}
+
+export function getPostCombatQuizForViewer(save: CampaignSaveV1, sense: PostCombatSense, nowMs = Date.now()): {
+  occurrenceId: string;
+  prompt: string;
+  choices: PostCombatQuizChoice[];
+} | null {
+  const matching = getMatchingActiveCue(save, sense, nowMs);
+  if (!matching) return null;
+  return {
+    occurrenceId: matching.active.occurrenceId,
+    prompt: matching.spec.prompt,
+    choices: orderPostCombatQuizChoices(matching.spec.options, matching.active.occurrenceId),
+  };
+}
+
+/** Explicit Coop viewer allowlist: even future/internal cue data stays on the authority. */
+export function projectPostCombatForViewer(state: PostCombatState): PostCombatState {
+  const cue = state.activeCue;
+  return {
+    encounterId: state.encounterId, active: state.active,
+    revealedInteractableIds: [...state.revealedInteractableIds], lootedInteractableIds: [...state.lootedInteractableIds],
+    triggeredCueIds: [...state.triggeredCueIds], resolvedCueIds: [...state.resolvedCueIds], searchedKeys: [...state.searchedKeys],
+    activeCue: cue && cue.position && Number.isFinite(cue.position.x) && Number.isFinite(cue.position.y) ? {
+      cueId: cue.cueId, occurrenceId: cue.occurrenceId, triggeredAtMs: cue.triggeredAtMs,
+      expiresAtMs: cue.expiresAtMs, soundId: cue.soundId, fxKind: cue.fxKind,
+      position: {x:cue.position.x,y:cue.position.y},
+    } : null,
+    entries: state.entries.map(({id, at, heroId, heroName, kind, text, roll}) => ({
+      id, at, heroId, heroName, kind, text,
+      ...(roll ? {roll:{skillName:roll.skillName,d20:roll.d20,bonus:roll.bonus,total:roll.total,dc:roll.dc,success:roll.success}} : {}),
+    })),
+    seedCounter: state.seedCounter,
+  };
+}
+
 export function moveHeroInPostCombat(
   save: CampaignSaveV1,
   heroId: string,
