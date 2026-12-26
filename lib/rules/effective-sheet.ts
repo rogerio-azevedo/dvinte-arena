@@ -854,8 +854,17 @@ function resolveEffectAffectedFields(eff: ActiveEffect): string[] {
   if (eff.saveBonus || eff.fearSaveBonus || eff.refBonus || eff.slowed || eff.magicCircleAgainstEvilRadiusFeet) {
     fields.push("TRs");
   }
-  if (eff.speedBonus || eff.slowed) {
+  if (eff.speedBonus || eff.slowed || eff.grantsFlight) {
     fields.push("Deslocamento");
+  }
+  if (eff.grantsFlight) {
+    fields.push("Voo");
+  }
+  if (eff.featherFall) {
+    fields.push("Queda Suave");
+  }
+  if (eff.antimagicFieldRadiusFeet) {
+    fields.push("Antimagia");
   }
   if (eff.fastHealing || eff.dotDamageDice) {
     fields.push("PV");
@@ -911,6 +920,8 @@ function inferEffectPolarity(eff: ActiveEffect): "positive" | "negative" | "neut
     Boolean(eff.blocksMagicMissile) ||
     Boolean(eff.doublesWeaponCritRange) ||
     Boolean(eff.magicCircleAgainstEvilRadiusFeet) ||
+    Boolean(eff.grantsFlight) ||
+    Boolean(eff.featherFall) ||
     (eff.meleeAttackerPenalty ?? 0) < 0 ||
     Object.values(eff.abilityBonus ?? {}).some((v) => (v ?? 0) > 0);
   if (hasNeg && !hasPos) return "negative";
@@ -947,6 +958,11 @@ function buildEffectDescriptionPt(eff: ActiveEffect): string {
   if (eff.fearSaveBonus) parts.push(`TRs vs medo ${formatSigned(eff.fearSaveBonus)}`);
   if (eff.refBonus) parts.push(`Reflexos ${formatSigned(eff.refBonus)}`);
   if (eff.speedBonus) parts.push(`deslocamento +${eff.speedBonus} pés`);
+  if (eff.grantsFlight) parts.push(`voo ${eff.grantsFlight.speedFeet} pés`);
+  if (eff.featherFall) parts.push("queda suave (evita dano de queda)");
+  if (eff.antimagicFieldRadiusFeet) {
+    parts.push(`campo antimagia (raio ${eff.antimagicFieldRadiusFeet} pés)`);
+  }
   if (eff.extraAttack) parts.push("+1 ataque extra no Ataque Total");
   else if (eff.extraMeleeAttack) parts.push("+1 ataque corpo a corpo extra no Ataque Total");
   if (eff.fastHealing) parts.push(`Cura Acelerada ${eff.fastHealing}/rodada`);

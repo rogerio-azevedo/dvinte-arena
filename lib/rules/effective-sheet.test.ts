@@ -786,4 +786,53 @@ describe("Fatia A — EffectiveSheetView: projeção pura, paridade com motor e 
     expect(view.ac.normal.delta).toBe(0);
     expect(view.liveStateLabelPt).toMatch(/Sem combate/i);
   });
+
+  test("integração pós-rebase: Voar (flight) aparece no deslocamento e efeitos, e Nightstick preserva +4 expulsões/dia na ficha base", () => {
+    const build = makeSyntheticCleric13Build();
+    const baseTurn = summarizeBuild(build).turnUndeadPerDay ?? 0;
+    const withNightstick: CharacterBuild = {
+      ...build,
+      bag: [...(build.bag ?? []), "nightstick"],
+    };
+    expect(summarizeBuild(withNightstick).turnUndeadPerDay).toBe(baseTurn + 4);
+
+    const hero = combatantFromBuild(withNightstick, { x: 2, y: 5 });
+    hero.flatFooted = false;
+    hero.activeEffects = [
+      {
+        id: "eff-fly-1",
+        effectSpecId: "spell:fly",
+        appliedRound: 1,
+        durationRounds: 130,
+        remainingRounds: 130,
+        durationKind: "minutes",
+        conditions: [],
+        label: "Voar",
+        dispellable: true,
+        grantsFlight: {
+          sourceKind: "spell",
+          sourceId: "spell:fly",
+          labelPt: "Voar",
+          speedFeet: 60,
+          maneuverability: "good",
+          affectedByMediumOrHeavyLoad: true,
+          suppressedByAntimagic: true,
+        },
+      },
+    ];
+
+    const view = projectEffectiveSheetView({
+      build: withNightstick,
+      combatant: hero,
+      context: "arena-local",
+      viewerRole: "owner",
+    });
+
+    const flyMode = view.speed.modes.find((m) => m.mode === "fly");
+    expect(flyMode).toBeDefined();
+    expect(flyMode!.currentFeet).toBe(40); // Breastplate (armadura média) reduz Voar de 60 para 40 pés pela SRD 3.5!
+    const flyCard = view.activeEffects.find((e) => e.effectSpecId === "spell:fly");
+    expect(flyCard?.polarity).toBe("positive");
+    expect(flyCard?.affectedFields).toContain("Voo");
+  });
 });

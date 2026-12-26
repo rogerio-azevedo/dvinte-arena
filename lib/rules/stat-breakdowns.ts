@@ -16,6 +16,7 @@ import {
   type ModifierContribution,
 } from "./ability-breakdown";
 import { hasCondition, isHelpless } from "./conditions";
+import { getBestFlightCapability } from "./flight";
 import { combatDistanceFeet } from "./terrain";
 import {
   expertiseValue,
@@ -1578,7 +1579,7 @@ export interface SpeedBreakdownResult {
   deltaFeet: number;
   contributions: ModifierContribution[];
   modes: {
-    mode: "land" | "climb";
+    mode: "land" | "climb" | "fly";
     labelPt: string;
     baseFeet: number;
     currentFeet: number;
@@ -1692,6 +1693,30 @@ export function effectiveSpeedBreakdown(actor: Combatant): SpeedBreakdownResult 
       deltaFeet: 0,
       contributions: [
         { label: "Deslocamento de escalada", value: actor.climbSpeed!, bonusType: "base", status: "applied" },
+      ],
+    });
+  }
+  const bestFlight = getBestFlightCapability(actor);
+  if (bestFlight && bestFlight.effectiveSpeedFeet > 0) {
+    const manLabel = bestFlight.rules.labelPt;
+    const isNatural = bestFlight.capability.sourceKind === "natural";
+    modes.push({
+      mode: "fly",
+      labelPt: `Voo (${manLabel})`,
+      baseFeet: isNatural ? bestFlight.effectiveSpeedFeet : 0,
+      currentFeet: bestFlight.effectiveSpeedFeet,
+      deltaFeet: isNatural ? 0 : bestFlight.effectiveSpeedFeet,
+      contributions: [
+        {
+          label: bestFlight.capability.labelPt || "Voo",
+          value: bestFlight.effectiveSpeedFeet,
+          bonusType: isNatural
+            ? "base"
+            : bestFlight.capability.sourceKind === "transformation"
+              ? "transformation"
+              : "untyped",
+          status: "applied",
+        },
       ],
     });
   }
