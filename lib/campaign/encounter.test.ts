@@ -77,7 +77,13 @@ describe("Campaign Chapter 1 encounter builder", () => {
   });
 
   test("refuses to start a locked chapter", () => {
-    const locked = getCampaignChapter("ch06-floresta-esquecida")!;
+    const locked = {
+      ...ch1,
+      id: "ch-locked-fixture",
+      status: "locked" as const,
+      encounter: undefined,
+      journey: undefined,
+    };
     expect(() =>
       buildCampaignChapterCombat({ chapter: locked, party: defaultPilotParty(), attempt: 1 }),
     ).toThrow(/bloqueado/i);

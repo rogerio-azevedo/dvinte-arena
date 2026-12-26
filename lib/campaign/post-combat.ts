@@ -813,6 +813,904 @@ export const POST_COMBAT_CATALOG: Record<string, PostCombatExplorationSpec> = {
       },
     ],
   },
+
+  "valdoria-ch06-scouts": {
+    intro:
+      "A emboscada na Trilha das Raízes foi rompida. Explorem a crista elevada de raízes e as moitas ao sul antes de seguir até a bifurcação de Dara.",
+    interactables: [
+      {
+        id: "ch06-scouts-satchel",
+        label: "Bolsa presa nas raízes altas",
+        description: "Um alforje de viajante enroscado no topo da crista elevada de raízes ao norte.",
+        kind: "chest",
+        position: { x: 10, y: 2 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 52,
+          itemIds: ["potion-cure-light-wounds"],
+          journalTitle: "Suprimentos na crista das raízes",
+          journalText: "Presos entre as raízes altas vocês recuperam 52 po e uma Poção de Curar Ferimentos Leves.",
+        },
+      },
+      {
+        id: "ch06-scouts-caravan-box",
+        label: "Caixote arrastado para a moita sul",
+        description: "Um caixote de suprimentos coberto por seda e folhas secas junto ao flanco sul.",
+        kind: "clue",
+        position: { x: 14, y: 9 },
+        visibility: "hidden",
+        searchDc: 13,
+        reward: {
+          goldPieces: 40,
+          itemIds: ["alchemists-fire"],
+          journalTitle: "Fogo alquímico contra teias",
+          journalText: "Dentro do caixote há 40 po e um frasco de Fogo Alquímico, além de um bilhete rasgado citando a trilha de Nilo.",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch06-scouts-web-glint",
+        sense: "mixed",
+        position: { x: 14, y: 9 },
+        triggerRadiusSquares: 5,
+        soundId: "bush-rustle",
+        fxKind: "ground_rustle",
+        accessibleLabel: "Um frasco tilintou entre folhas secas e fios de teia na moita sudeste.",
+        prompt: "O que você percebeu junto à moita sudeste?",
+        options: [
+          { id: "flask-glint", label: "Folhas farfalhando e um brilho de vidro sob fios de teia." },
+          { id: "bridge-bell", label: "Um sino de vigia soando longe da mata." },
+          { id: "orc-shout", label: "Gritos de orcs perseguindo o grupo atrás." },
+          { id: "rain-storm", label: "Uma tempestade súbita atravessando o céu." },
+        ],
+        correctOptionId: "flask-glint",
+        dc: 12,
+        revealsInteractableId: "ch06-scouts-caravan-box",
+        successText: "Você afasta as folhas e encontra um caixote de suprimentos oculto nas teias!",
+        failureText: "As sombras da copa encobrem o brilho antes que você identifique o ponto exato.",
+      },
+    ],
+  },
+
+  "valdoria-ch06-rescue": {
+    intro:
+      "O abrigo de Nilo está livre das aranhas. Verifiquem os suprimentos junto à lanterna e a baixada ao sul antes de ouvir o curandeiro.",
+    interactables: [
+      {
+        id: "ch06-rescue-herbs",
+        label: "Arca de ervas do abrigo",
+        description: "Caixa de provisões que Nilo manteve lacrada ao lado da lanterna.",
+        kind: "chest",
+        position: { x: 15, y: 5 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 55,
+          itemIds: ["potion-cure-light-wounds"],
+          journalTitle: "Provisões do abrigo de Nilo",
+          journalText: "Nilo compartilha 55 po em provisões salvas e uma Poção de Curar Ferimentos Leves.",
+        },
+      },
+      {
+        id: "ch06-rescue-bundle",
+        label: "Trouxa oculta sob as pedras do sul",
+        description: "Um fardo esquecido por viajantes escondido na borda sul da baixada.",
+        kind: "secret",
+        position: { x: 9, y: 10 },
+        visibility: "hidden",
+        searchDc: 13,
+        reward: {
+          goldPieces: 48,
+          itemIds: ["sunrod"],
+          journalTitle: "Fardo preservado na baixada",
+          journalText: "Entre mantas úmidas vocês recuperam 48 po e um Bastão Solar útil para o ninho à frente.",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch06-rescue-twig",
+        sense: "listen",
+        position: { x: 9, y: 10 },
+        triggerRadiusSquares: 5,
+        soundId: "twig-snap",
+        fxKind: "sound_ripple",
+        accessibleLabel: "Um galho seco estalou junto às pedras da borda sul revelando um volume de couro.",
+        prompt: "O que você ouviu perto das pedras ao sul?",
+        options: [
+          { id: "leather-drop", label: "Um galho seco estalando e algo pesado rolando entre pedras." },
+          { id: "waterfall", label: "O barulho forte de uma cachoeira dentro do abrigo." },
+          { id: "wagon-wheels", label: "Rodas de carroça atravessando a passarela elevada." },
+          { id: "hammer", label: "Marteladas metálicas vindas das minas de cobre." },
+        ],
+        correctOptionId: "leather-drop",
+        dc: 12,
+        revealsInteractableId: "ch06-rescue-bundle",
+        successText: "Entre as pedras ao sul vocês localizam uma trouxa bem preservada!",
+        failureText: "O vento nas copas confunde a origem do estalo.",
+      },
+    ],
+  },
+
+  "valdoria-ch06-predator": {
+    intro:
+      "A Tecelã das Raízes caiu no oco ancestral. Explorem os casulos preservados e a encosta rochosa a leste antes de seguir para o Desfiladeiro.",
+    interactables: [
+      {
+        id: "ch06-predator-cocoon",
+        label: "Casulo de carga da caravana",
+        description: "Um fardo robusto de suprimentos envolvido em seda junto ao centro do ninho.",
+        kind: "chest",
+        position: { x: 16, y: 5 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 85,
+          itemIds: ["potion-cure-light-wounds", "alchemists-fire"],
+          journalTitle: "Saque recuperado do Ninho da Tecelã",
+          journalText:
+            "Cortando os fios espessos, vocês recuperam 85 po, uma Poção de Curar Ferimentos Leves e um frasco de Fogo Alquímico.",
+        },
+      },
+      {
+        id: "ch06-gorge-mark",
+        label: "Inscrição da torre na escarpa leste",
+        description: "Um marco entalhado na pedra sob o musgo indicando o caminho da Garganta de Pedra.",
+        kind: "clue",
+        position: { x: 17, y: 8 },
+        visibility: "hidden",
+        searchDc: 14,
+        reward: {
+          goldPieces: 50,
+          journalTitle: "Rota da Garganta e Torre de Racha-Pedra",
+          journalText:
+            "Sob o musgo na escarpa leste há 50 po de uma bolsa rasgada e o desenho nítido de uma torre com seta apontando para o Desfiladeiro (Cap. 7).",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch06-predator-carving",
+        sense: "spot",
+        position: { x: 17, y: 8 },
+        triggerRadiusSquares: 5,
+        soundId: "stone-grind",
+        fxKind: "silhouette_pass",
+        accessibleLabel: "Um risco geométrico entalhado na rocha brilhou sob o musgo da escarpa leste.",
+        prompt: "O que chamou sua atenção na escarpa leste?",
+        options: [
+          { id: "tower-glyph", label: "Um símbolo geométrico de torre entalhado sob o musgo da rocha." },
+          { id: "river-boat", label: "Um barco atravessando o Rio Cinzento abaixo das árvores." },
+          { id: "bell-rope", label: "Uma corda de sino pendurada nos galhos mais altos." },
+          { id: "camp-smoke", label: "Fumaça fresca de uma fogueira acesa no corredor sul." },
+        ],
+        correctOptionId: "tower-glyph",
+        dc: 13,
+        revealsInteractableId: "ch06-gorge-mark",
+        successText: "Você limpa o musgo e revela a marca do comboio apontando para a Garganta de Pedra!",
+        failureText: "A penumbra na escarpa disfarça os entalhes sob o musgo úmido.",
+      },
+    ],
+  },
+
+  "valdoria-ch07-bats": {
+    intro:
+      "A Passagem dos Ecos está silenciosa outra vez. Investiguem os destroços da caravana e o interior do Arco de Pedra ao sul antes de prosseguir.",
+    interactables: [
+      {
+        id: "ch07-bats-caravan-crate",
+        label: "Caixa de provisões na passagem",
+        description: "Um caixote de madeira reforçada tombado no lado leste da garganta.",
+        kind: "chest",
+        position: { x: 14, y: 5 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 65,
+          itemIds: ["potion-cure-light-wounds"],
+          journalTitle: "Provisões da Passagem dos Ecos",
+          journalText: "Dentro do caixote intacto há 65 po e uma Poção de Curar Ferimentos Leves.",
+        },
+      },
+      {
+        id: "ch07-bats-mason-cache",
+        label: "Nicho dos pedreiros sob o arco sul",
+        description: "Um compartimento talhado na parede do arco baixo com marcas de doze traços.",
+        kind: "clue",
+        position: { x: 9, y: 10 },
+        visibility: "hidden",
+        searchDc: 14,
+        reward: {
+          goldPieces: 55,
+          itemIds: ["sunrod"],
+          journalTitle: "Ferramentas e notas dos pedreiros",
+          journalText:
+            "O nicho guarda 55 po, um Bastão Solar e anotações de pedreiros explicando o uso de arcos baixos contra predadores alados.",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch07-bats-arch-chime",
+        sense: "listen",
+        position: { x: 9, y: 10 },
+        triggerRadiusSquares: 5,
+        soundId: "ward-chime",
+        fxKind: "sound_ripple",
+        accessibleLabel: "Um zumbido suave de pedra ressonou no interior do Arco de Pedra ao sul.",
+        prompt: "O que você ouviu ressoando sob o arco sul?",
+        options: [
+          { id: "arch-hum", label: "Uma vibração rítmica vinda de um nicho entalhado na parede do arco." },
+          { id: "forest-wolf", label: "Uivos de lobos ecoando da estrada da clareira." },
+          { id: "ship-bell", label: "O sino de um barco atracando no Rio Cinzento." },
+          { id: "forge-fire", label: "O estalo de brasas dentro da Torre de Racha-Pedra." },
+        ],
+        correctOptionId: "arch-hum",
+        dc: 12,
+        revealsInteractableId: "ch07-bats-mason-cache",
+        successText: "Você encontra o nicho oculto dos pedreiros gravado sob o arco sul!",
+        failureText: "O vento uivando pela garganta encobre a origem exata do eco.",
+      },
+    ],
+  },
+
+  "valdoria-ch07-gargoyles": {
+    intro:
+      "A Sentinela da Garganta caiu no altar das doze marcas. Explorem a base do altar e a Galeria Coberta ao sul antes de seguir para a Torre de Racha-Pedra.",
+    interactables: [
+      {
+        id: "ch07-gargoyles-pedestal-coffer",
+        label: "Cofre votivo do altar das sentinelas",
+        description: "Uma arca de bronze oxidado preservada ao lado do braseiro leste.",
+        kind: "chest",
+        position: { x: 16, y: 6 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 95,
+          itemIds: ["potion-cure-light-wounds", "alchemists-fire"],
+          journalTitle: "Oferendas das Sentinelas",
+          journalText:
+            "Dentro da arca de bronze descansam 95 po, uma Poção de Curar Ferimentos Leves e um frasco de Fogo Alquímico.",
+        },
+      },
+      {
+        id: "ch07-gargoyles-twelve-seal",
+        label: "Laje das doze marcas na galeria sul",
+        description: "Inscrição preservada sob o teto de pedra da galeria coberta.",
+        kind: "clue",
+        position: { x: 10, y: 11 },
+        visibility: "hidden",
+        searchDc: 14,
+        reward: {
+          goldPieces: 60,
+          journalTitle: "Concordância da Pedra e rota da Torre",
+          journalText:
+            "A laje revela 60 po em moedas antigas e o texto integral: 'O bronze mantém a vigília; a pedra mantém a concordância.' A seta talhada aponta para a Torre de Racha-Pedra (Cap. 8).",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch07-gargoyles-stone-hum",
+        sense: "spot",
+        position: { x: 10, y: 11 },
+        triggerRadiusSquares: 5,
+        soundId: "stone-grind",
+        fxKind: "silhouette_pass",
+        accessibleLabel: "Um sulco simétrico de doze traços refletiu a luz sob a galeria coberta ao sul.",
+        prompt: "O que chamou sua atenção sob a galeria coberta?",
+        options: [
+          { id: "twelve-carving", label: "Um sulco simétrico de doze marcas sob a poeira da laje sul." },
+          { id: "spider-web", label: "Uma teia gigante esticada entre árvores da mata." },
+          { id: "mine-cart", label: "Uma vagoneta de cobre descendo pela encosta." },
+          { id: "torch-smoke", label: "Fumaça densa saindo de uma fogueira de acampamento." },
+        ],
+        correctOptionId: "twelve-carving",
+        dc: 13,
+        revealsInteractableId: "ch07-gargoyles-twelve-seal",
+        successText: "Você limpa a poeira e revela a laje integral das doze sentinelas!",
+        failureText: "A sombra dos arcos esconde o entalhe entre as pedras partidas.",
+      },
+    ],
+  },
+
+  "valdoria-ch08-orcs": {
+    intro:
+      "O pátio da Fortaleza de Racha-Pedra foi conquistado. Vasculhem os caixotes de suprimento e a muralha norte antes de conversar com Silva.",
+    interactables: [
+      {
+        id: "ch08-orcs-armory-crate",
+        label: "Caixa de armamentos da guarnição",
+        description: "Engradado reforçado deixado junto ao braseiro da entrada da torre.",
+        kind: "chest",
+        position: { x: 14, y: 5 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 75,
+          itemIds: ["potion-cure-light-wounds"],
+          journalTitle: "Saque da guarnição do pátio",
+          journalText: "Na caixa de suprimentos mercenários há 75 po e uma Poção de Curar Ferimentos Leves.",
+        },
+      },
+      {
+        id: "ch08-orcs-archer-quiver",
+        label: "Esconderijo dos arqueiros no baluarte sul",
+        description: "Um alforje de couro oculto atrás das muretas do corredor sul.",
+        kind: "secret",
+        position: { x: 9, y: 10 },
+        visibility: "hidden",
+        searchDc: 14,
+        reward: {
+          goldPieces: 60,
+          itemIds: ["alchemists-fire"],
+          journalTitle: "Reserva de cerco dos arqueiros",
+          journalText:
+            "Vocês encontram 60 po e um frasco de Fogo Alquímico, junto a ordens rabiscadas para não deixar ninguém alcançar a câmara do ogro.",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch08-orcs-latch-click",
+        sense: "listen",
+        position: { x: 9, y: 10 },
+        triggerRadiusSquares: 5,
+        soundId: "coins-jingle",
+        fxKind: "sound_ripple",
+        accessibleLabel: "Um tinido leve de moedas e fivelas veio detrás do baluarte sul.",
+        prompt: "O que você ouviu junto ao baluarte sul?",
+        options: [
+          { id: "pouch-jingle", label: "Moedas e fivelas tilintando num alforje escondido atrás do baluarte." },
+          { id: "wolf-howl", label: "Uivos de lobos vindos da estrada da clareira." },
+          { id: "spider-silk", label: "Fios de teia se esticando sobre o portão." },
+          { id: "boat-oar", label: "Remos batendo num rio subterrâneo." },
+        ],
+        correctOptionId: "pouch-jingle",
+        dc: 12,
+        revealsInteractableId: "ch08-orcs-archer-quiver",
+        successText: "Atrás do baluarte sul vocês encontram o alforje reserva dos arqueiros!",
+        failureText: "O crepitar dos braseiros abafa a direção do ruído.",
+      },
+    ],
+  },
+
+  "valdoria-ch08-ogre": {
+    intro:
+      "Racha-Pedra foi derrotado e a contrachave está segura! Explorem o cofre do ogro e a alcova sul antes de descer aos aquedutos.",
+    interactables: [
+      {
+        id: "ch08-ogre-hoard-chest",
+        label: "Arca de pagamento de Racha-Pedra",
+        description: "Cofre chapeado em ferro guardado junto ao pedestal da contrachave.",
+        kind: "chest",
+        position: { x: 16, y: 6 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 120,
+          itemIds: ["potion-cure-light-wounds", "sunrod"],
+          journalTitle: "Ouro prometido a Racha-Pedra",
+          journalText:
+            "Dentro da arca de ferro há 120 po em moedas de pagamento, uma Poção de Curar Ferimentos Leves e um Bastão Solar para a descida aos aquedutos.",
+        },
+      },
+      {
+        id: "ch08-ogre-aqueduct-chart",
+        label: "Planta antiga dos Aquedutos Submersos",
+        description: "Rolo de pergaminho guardado num nicho da alcova sul.",
+        kind: "clue",
+        position: { x: 10, y: 11 },
+        visibility: "hidden",
+        searchDc: 14,
+        reward: {
+          goldPieces: 55,
+          journalTitle: "Mapa dos dutos de retorno a Valdória",
+          journalText:
+            "Além de 55 po, a planta marca as passarelas secas dos Aquedutos Submersos (Cap. 9) que contornam a estrada bloqueada até os bairros baixos de Valdória.",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch08-ogre-scroll-tube",
+        sense: "spot",
+        position: { x: 10, y: 11 },
+        triggerRadiusSquares: 5,
+        soundId: "chest-lid-creak",
+        fxKind: "silhouette_pass",
+        accessibleLabel: "Um tubo de bronze selado refletiu o brilho dos braseiros na alcova sul.",
+        prompt: "O que chamou sua atenção na alcova sul?",
+        options: [
+          { id: "bronze-tube", label: "Um tubo de bronze com plantas antigas guardado num nicho da alcova." },
+          { id: "bat-flock", label: "Um bando de morcegos cruzando o teto do salão." },
+          { id: "bridge-chain", label: "Uma corrente de ponte levadiça caindo do alto." },
+          { id: "goblin-tracks", label: "Pegadas frescas de goblins fugindo pelo balcão." },
+        ],
+        correctOptionId: "bronze-tube",
+        dc: 13,
+        revealsInteractableId: "ch08-ogre-aqueduct-chart",
+        successText: "Você recupera o tubo de bronze com a planta detalhada dos Aquedutos Submersos!",
+        failureText: "As sombras das colunas encobrem o nicho sob a alcova sul.",
+      },
+    ],
+  },
+
+  "valdoria-ch09-ochre": {
+    intro:
+      "A Gelatina Ocre se dissolveu pelos drenos. Explorem a comporta leste e o canal sul antes de encontrar o zelador Tavio.",
+    interactables: [
+      {
+        id: "ch09-ochre-tool-chest",
+        label: "Caixa impermeável dos zeladores",
+        description: "Arca vedada com cera deixada junto à comporta leste.",
+        kind: "chest",
+        position: { x: 14, y: 5 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 85,
+          itemIds: ["potion-cure-light-wounds"],
+          journalTitle: "Reserva da manutenção dos aquedutos",
+          journalText: "Dentro da caixa vedada há 85 po e uma Poção de Curar Ferimentos Leves intacta.",
+        },
+      },
+      {
+        id: "ch09-ochre-drain-grate",
+        label: "Bolsa presa na grade sul",
+        description: "Um bornal de couro retido contra as barras de ferro do escoadouro sul.",
+        kind: "secret",
+        position: { x: 9, y: 9 },
+        visibility: "hidden",
+        searchDc: 14,
+        reward: {
+          goldPieces: 65,
+          itemIds: ["alchemists-fire"],
+          journalTitle: "Suprimentos retidos no dreno",
+          journalText:
+            "Vocês resgatam 65 po e um frasco de Fogo Alquímico preservado num estojo de cobre.",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch09-ochre-grate-clink",
+        sense: "listen",
+        position: { x: 9, y: 9 },
+        triggerRadiusSquares: 5,
+        soundId: "coins-jingle",
+        fxKind: "sound_ripple",
+        accessibleLabel: "Um estojo metálico bateu contra as barras da grade sul sob o fio d'água.",
+        prompt: "O que você ouviu vindo da grade sul?",
+        options: [
+          { id: "grate-case", label: "Um estojo metálico batendo contra a grade de ferro do dreno sul." },
+          { id: "church-bell", label: "O grande sino tocando em paz no alto da cidade." },
+          { id: "bat-screech", label: "Morcegos atrozes entrando pela comporta." },
+          { id: "orc-horn", label: "Trompas de guerra orcs ecoando da torre." },
+        ],
+        correctOptionId: "grate-case",
+        dc: 12,
+        revealsInteractableId: "ch09-ochre-drain-grate",
+        successText: "Preso contra a grade do dreno sul vocês recuperam um estojo intacto!",
+        failureText: "O barulho da água corrente esconde a origem do tilintar.",
+      },
+    ],
+  },
+
+  "valdoria-ch09-cube": {
+    intro:
+      "O Cubo do Reservatório foi dissipado! Examinem os objetos preservados no piso do tanque e o entalhe de bronze junto à escada para Valdória.",
+    interactables: [
+      {
+        id: "ch09-cube-recovered-gear",
+        label: "Espólio intocado no centro do reservatório",
+        description: "Moedas de ouro e frascos de vidro que o cubo jamais conseguiu dissolver.",
+        kind: "chest",
+        position: { x: 15, y: 6 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 135,
+          itemIds: ["potion-cure-light-wounds", "holy-water"],
+          journalTitle: "Objetos preservados no reservatório",
+          journalText:
+            "Vocês recolhem 135 po limpas pelo ácido, uma Poção de Curar Ferimentos Leves e um frasco de Água Benta útil contra os mortos em Valdória.",
+        },
+      },
+      {
+        id: "ch09-cube-twelve-notch",
+        label: "Entalhe de bronze das doze marcas",
+        description: "Placa fundida na parede sul das comportas espelhando a contrachave.",
+        kind: "clue",
+        position: { x: 10, y: 11 },
+        visibility: "hidden",
+        searchDc: 14,
+        reward: {
+          goldPieces: 60,
+          journalTitle: "Alinhamento das doze marcas confirmado",
+          journalText:
+            "Além de 60 po num relicário de bronze, o entalhe prova que a contrachave trava em doze posições exatas sob o campanário de Valdória (Cap. 10).",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch09-cube-bronze-glint",
+        sense: "spot",
+        position: { x: 10, y: 11 },
+        triggerRadiusSquares: 5,
+        soundId: "ward-chime",
+        fxKind: "silhouette_pass",
+        accessibleLabel: "Um aro de bronze com doze sulcos refletiu a lanterna junto à parede sul.",
+        prompt: "O que você avistou na parede sul do reservatório?",
+        options: [
+          { id: "bronze-twelve", label: "Um aro de bronze gravado com doze sulcos idênticos aos da contrachave." },
+          { id: "spider-nest", label: "Um ninho de aranhas gigantes pendurado na abóbada." },
+          { id: "wagon-axle", label: "Os destroços da carroça de Alden boiando na água." },
+          { id: "wooden-bridge", label: "Uma ponte levadiça de madeira baixando do teto." },
+        ],
+        correctOptionId: "bronze-twelve",
+        dc: 13,
+        revealsInteractableId: "ch09-cube-twelve-notch",
+        successText: "Você encontra o entalhe original de bronze que confirma o encaixe da contrachave!",
+        failureText: "Os reflexos úmidos nas pedras escondem o brilho do bronze.",
+      },
+    ],
+  },
+
+  "valdoria-ch10-gate": {
+    intro:
+      "A barricada do bairro baixo foi segura. Recolham os suprimentos da guarda antes de falar com Capitã Maíra.",
+    interactables: [
+      {
+        id: "ch10-gate-guard-chest",
+        label: "Caixa de provisões da guarda de Valdória",
+        description: "Arca lacrada com o brasão da guarda deixada junto à esquina leste.",
+        kind: "chest",
+        position: { x: 14, y: 5 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 95,
+          itemIds: ["potion-cure-light-wounds", "holy-water"],
+          journalTitle: "Suprimentos da guarda do bairro baixo",
+          journalText:
+            "Vocês recuperam 95 po em reservas de emergência, uma Poção de Curar Ferimentos Leves e Água Benta.",
+        },
+      },
+      {
+        id: "ch10-gate-fallen-satchel",
+        label: "Diário do vigia junto ao pátio sul",
+        description: "Pasta de couro esquecida sob os degraus de uma casa fechada.",
+        kind: "clue",
+        position: { x: 9, y: 10 },
+        visibility: "hidden",
+        searchDc: 14,
+        reward: {
+          goldPieces: 70,
+          journalTitle: "Registro da noite do 13º toque",
+          journalText:
+            "As anotações do vigia registram que ninguém viu inimigos escalarem a torre antes do toque proibido — apenas uma luz acesa no alto com Mestre Odran. Junto havia 70 po.",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch10-gate-page-flutter",
+        sense: "spot",
+        position: { x: 9, y: 10 },
+        triggerRadiusSquares: 5,
+        soundId: "bush-rustle",
+        fxKind: "ground_rustle",
+        accessibleLabel: "Páginas de um caderno com o brasão da guarda tremularam sob a porta sul.",
+        prompt: "O que você viu perto das casas ao sul?",
+        options: [
+          { id: "guard-journal", label: "Um caderno de registros da guarda preso sob os degraus ao sul." },
+          { id: "spider-silk", label: "Teias frescas fechando o portão dos aquedutos." },
+          { id: "mine-cart", label: "Uma vagoneta de cobre abandonada no meio da rua." },
+          { id: "gargoyle-statue", label: "Uma gárgula intacta pousando sobre a lanterna." },
+        ],
+        correctOptionId: "guard-journal",
+        dc: 12,
+        revealsInteractableId: "ch10-gate-fallen-satchel",
+        successText: "Você recupera o diário de turno do vigia da noite do 13º toque!",
+        failureText: "A neblina baixa esconde os papéis sob a sombra dos degraus.",
+      },
+    ],
+  },
+
+  "valdoria-ch10-spectres": {
+    intro:
+      "A Praça do Campanário foi limpa da névoa fria. Verifiquem o altar da praça e a arcada sul antes de ouvir o depoimento de Luan.",
+    interactables: [
+      {
+        id: "ch10-spectres-reliquary",
+        label: "Cofre consagrado da Praça do Campanário",
+        description: "Arca de bronze polido guardada diante da entrada da torre do sino.",
+        kind: "chest",
+        position: { x: 16, y: 6 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 150,
+          itemIds: ["potion-cure-light-wounds", "holy-water"],
+          journalTitle: "Provisões consagradas do Campanário",
+          journalText:
+            "Vocês encontram 150 po, uma Poção de Curar Ferimentos Leves e um frasco de Água Benta para a subida final.",
+        },
+      },
+      {
+        id: "ch10-spectres-odran-note",
+        label: "Anotação rasgada sob a Arcada do Mercado",
+        description: "Folha de partitura de bronze caída sob os arcos baixos ao sul.",
+        kind: "clue",
+        position: { x: 10, y: 11 },
+        visibility: "hidden",
+        searchDc: 14,
+        reward: {
+          goldPieces: 65,
+          journalTitle: "Partitura rasgada da décima terceira nota",
+          journalText:
+            "A folha mostra doze intervalos harmônicos regulares e uma décima terceira marca rabiscada à margem, junto a 65 po de uma bolsa deixada para trás.",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch10-spectres-bronze-hum",
+        sense: "mixed",
+        position: { x: 10, y: 11 },
+        triggerRadiusSquares: 5,
+        soundId: "ward-chime",
+        fxKind: "sound_ripple",
+        accessibleLabel: "Um tilintar agudo de diapasão de bronze vibrou sob a Arcada do Mercado ao sul.",
+        prompt: "O que você percebeu sob a Arcada do Mercado?",
+        options: [
+          { id: "tuning-fork", label: "Um pequeno diapasão de bronze e folhas de partitura sob a arcada sul." },
+          { id: "wolf-pack", label: "Lobos atravessando a muralha norte da cidade." },
+          { id: "flood-gate", label: "As comportas dos aquedutos rompendo no meio da praça." },
+          { id: "goblin-wagon", label: "Goblins arrastando a carroça de Alden pela esquina." },
+        ],
+        correctOptionId: "tuning-fork",
+        dc: 13,
+        revealsInteractableId: "ch10-spectres-odran-note",
+        successText: "Sob a arcada você encontra o diapasão e a partitura rasgada de Odran!",
+        failureText: "Os ecos do sino rachado abafam a vibração antes que você localize o ponto.",
+      },
+    ],
+  },
+
+  "valdoria-ch11-bronze": {
+    intro:
+      "Os Guardiões de Bronze silenciaram no salão intermediário. Recolham os recursos da oficina do campanário antes de subir até Mestre Odran.",
+    interactables: [
+      {
+        id: "ch11-bronze-workshop-chest",
+        label: "Arca da oficina de fundição",
+        description: "Cofre de bronze onde os sineiros guardavam suprimentos de manutenção.",
+        kind: "chest",
+        position: { x: 14, y: 5 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 110,
+          itemIds: ["potion-cure-light-wounds"],
+          journalTitle: "Reservas da oficina do campanário",
+          journalText: "Vocês recolhem 110 po e uma Poção de Curar Ferimentos Leves intacta.",
+        },
+      },
+      {
+        id: "ch11-bronze-chime-drawer",
+        label: "Gaveta oculta sob o púlpito sul",
+        description: "Compartimento travado sob as engrenagens junto ao muro sul.",
+        kind: "clue",
+        position: { x: 9, y: 10 },
+        visibility: "hidden",
+        searchDc: 15,
+        reward: {
+          goldPieces: 75,
+          itemIds: ["holy-water"],
+          journalTitle: "Diário técnico dos autômatos",
+          journalText:
+            "As notas explicam que os autômatos respondem ao toque do cetro de Odran; derrubando o sineiro ou quebrando sua linha de visão, perde-se a cadência da 13ª nota. Junto havia 75 po e Água Benta.",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch11-bronze-spring-click",
+        sense: "listen",
+        position: { x: 9, y: 10 },
+        triggerRadiusSquares: 5,
+        soundId: "pressure-plate-click",
+        fxKind: "sound_ripple",
+        accessibleLabel: "Uma mola de bronze destravou com um clique seco junto ao muro sul.",
+        prompt: "O que você ouviu no salão de bronze?",
+        options: [
+          { id: "bronze-latch", label: "O clique de uma mola metálica destravando uma gaveta oculta ao sul." },
+          { id: "wolf-howl", label: "Lobos uivando na estrada da clareira." },
+          { id: "bat-wings", label: "Asas de morcegos ecoando no desfiladeiro." },
+          { id: "wagon-axle", label: "Eixos de carroça girando na ponte." },
+        ],
+        correctOptionId: "bronze-latch",
+        dc: 13,
+        revealsInteractableId: "ch11-bronze-chime-drawer",
+        successText: "Você localiza a gaveta oculta da oficina com as anotações dos autômatos!",
+        failureText: "O estalo se perde nos ecos metálicos das engrenagens.",
+      },
+    ],
+  },
+
+  "valdoria-ch11-sineiro": {
+    intro:
+      "A influência sobre Odran foi quebrada sob o sino rachado. Examinem a câmara do campanário antes de decidir sobre a custódia e descer aos alicerces.",
+    interactables: [
+      {
+        id: "ch11-sineiro-bell-coffer",
+        label: "Cofre dos antigos guardiões do sino",
+        description: "Relicário preservado junto ao pedestal central sob o grande sino.",
+        kind: "chest",
+        position: { x: 16, y: 6 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 180,
+          itemIds: ["potion-cure-light-wounds", "holy-water"],
+          journalTitle: "Espólio consagrado dos Sineiros",
+          journalText:
+            "Vocês recolhem 180 po, uma Poção de Curar Ferimentos Leves e Água Benta preparados para a descida à Fenda Sob Valdória.",
+        },
+      },
+      {
+        id: "ch11-sineiro-twelve-ledger",
+        label: "Registro completo dos trezentos anos",
+        description: "Volume selado sob o coro sul contendo os nomes dos antigos sineiros e a fórmula exata dos doze toques.",
+        kind: "clue",
+        position: { x: 10, y: 11 },
+        visibility: "hidden",
+        searchDc: 15,
+        reward: {
+          goldPieces: 80,
+          journalTitle: "Registro integral das doze badaladas",
+          journalText:
+            "O volume confirma que o abismo existia antes da cidade e sempre foi mantido selado pela contrachave e pelos doze toques — nunca treze. Junto havia 80 po.",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch11-sineiro-book-glint",
+        sense: "spot",
+        position: { x: 10, y: 11 },
+        triggerRadiusSquares: 5,
+        soundId: "ward-chime",
+        fxKind: "silhouette_pass",
+        accessibleLabel: "Um fecho de bronze polido brilhou sob os arcos do coro sul.",
+        prompt: "O que chamou sua atenção sob o coro sul?",
+        options: [
+          { id: "bronze-ledger", label: "Um volume selado com fecho de bronze polido guardado sob o coro sul." },
+          { id: "spider-cocoon", label: "Um casulo gigante preso às cordas do sino." },
+          { id: "cube-slime", label: "Resíduos translúcidos escorrendo pelo telhado." },
+          { id: "mine-lantern", label: "Uma lanterna de cobre dos kobolds no chão." },
+        ],
+        correctOptionId: "bronze-ledger",
+        dc: 13,
+        revealsInteractableId: "ch11-sineiro-twelve-ledger",
+        successText: "Você recolhe o registro completo dos trezentos anos do Campanário!",
+        failureText: "O reflexo frio do sino rachado disfarça o fecho sob o coro sul.",
+      },
+    ],
+  },
+
+  "valdoria-ch12-shades": {
+    intro:
+      "As sombras do limiar foram dissipadas. Revisem o terreno dos alicerces e recolham provisões antes do confronto final com o Guardião do Abismo.",
+    interactables: [
+      {
+        id: "ch12-shades-founders-chest",
+        label: "Cofre dos fundadores de Valdória",
+        description: "Arca de pedra lacrada junto às colunas do arco leste.",
+        kind: "chest",
+        position: { x: 14, y: 6 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 190,
+          itemIds: ["potion-cure-light-wounds", "holy-water"],
+          journalTitle: "Reserva antiga dos fundadores",
+          journalText:
+            "Vocês encontram 190 po, uma Poção de Curar Ferimentos Leves e Água Benta deixadas pelos antigos construtores do sino.",
+        },
+      },
+      {
+        id: "ch12-shades-blueprint-tablet",
+        label: "Tábua de bronze dos alicerces",
+        description: "Placa gravada oculta sob o Arco Antigo sul mostrando a câmara final.",
+        kind: "clue",
+        position: { x: 9, y: 10 },
+        visibility: "hidden",
+        searchDc: 15,
+        reward: {
+          goldPieces: 85,
+          journalTitle: "Planta do Coração do Abismo",
+          journalText:
+            "A placa mostra o Anel de Bronze elevado (estreito demais para a massa Enorme do Guardião) e os dois grandes pilares que quebram sua linha direta na caverna. Junto havia 85 po.",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch12-shades-plate-ring",
+        sense: "listen",
+        position: { x: 9, y: 10 },
+        triggerRadiusSquares: 5,
+        soundId: "ward-chime",
+        fxKind: "sound_ripple",
+        accessibleLabel: "Uma placa de bronze vibrou sob as pedras do Arco Antigo ao sul.",
+        prompt: "O que você ouviu vibrando sob o arco sul?",
+        options: [
+          { id: "bronze-tablet", label: "O tinido grave de uma placa de bronze gravada sob o Arco Antigo." },
+          { id: "wagon-wheel", label: "Rodas de carroça descendo a estrada da clareira." },
+          { id: "river-waves", label: "Ondas do Rio Cinzento batendo contra a ponte." },
+          { id: "bat-screech", label: "Guinchos de morcegos ecoando no desfiladeiro." },
+        ],
+        correctOptionId: "bronze-tablet",
+        dc: 14,
+        revealsInteractableId: "ch12-shades-blueprint-tablet",
+        successText: "Você retira a tábua de bronze com a planta da câmara final!",
+        failureText: "O zumbido constante da fenda encobre a vibração da placa.",
+      },
+    ],
+  },
+
+  "valdoria-ch12-guardian": {
+    intro:
+      "O Guardião do Abismo desmoronou em bronze silencioso! Examinem a câmara dos alicerces antes de alinhar as Doze Marcas com Luan.",
+    interactables: [
+      {
+        id: "ch12-guardian-heart-reliquary",
+        label: "Relicário das Doze Badaladas",
+        description: "Cofre cerimonial preservado no centro dos alicerces sob o sino.",
+        kind: "chest",
+        position: { x: 16, y: 6 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 250,
+          itemIds: ["potion-cure-light-wounds"],
+          journalTitle: "Legado dos Guardiões de Valdória",
+          journalText:
+            "Entre placas antigas de bronze selado, vocês encontram 250 po e uma Poção de Curar Ferimentos Leves junto ao anel de alinhamento intacto.",
+        },
+      },
+      {
+        id: "ch12-guardian-first-bell-seal",
+        label: "Inscrição da Primeira Vigília",
+        description: "Marco oculto junto aos pilares sul trazendo os nomes dos primeiros doze guardiões.",
+        kind: "clue",
+        position: { x: 9, y: 12 },
+        visibility: "hidden",
+        searchDc: 15,
+        reward: {
+          goldPieces: 100,
+          journalTitle: "Juramento da Primeira Vigília",
+          journalText:
+            "O marco traz gravado há trezentos anos: 'Doze badaladas bastam enquanto houver quem lembre por que o bronze soa.' Junto havia 100 po em moedas antigas.",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch12-guardian-seal-glow",
+        sense: "spot",
+        position: { x: 9, y: 12 },
+        triggerRadiusSquares: 5,
+        soundId: "stone-grind",
+        fxKind: "silhouette_pass",
+        accessibleLabel: "Um brilho dourado suave destacou uma inscrição antiga junto às comportas sul.",
+        prompt: "O que chamou sua atenção na borda sul da caverna?",
+        options: [
+          { id: "first-vigil", label: "Um marco dourado da Primeira Vigília gravado junto à parede sul." },
+          { id: "new-crack", label: "Uma nova rachadura se abrindo sob a entrada da mina." },
+          { id: "spider-nest", label: "Fios de teia surgindo no teto da caverna." },
+          { id: "orc-banner", label: "Um estandarte de mercenários orcs tremulando no fundo." },
+        ],
+        correctOptionId: "first-vigil",
+        dc: 14,
+        revealsInteractableId: "ch12-guardian-first-bell-seal",
+        successText: "Você encontra o marco original da Primeira Vigília de Valdória!",
+        failureText: "Os últimos reflexos azuis da fenda se apagam antes que você distinga a pedra.",
+      },
+    ],
+  },
 };
 
 function findFirstWalkableNear(map: ArenaMap, preferred: Position): Position {

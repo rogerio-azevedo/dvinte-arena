@@ -22,7 +22,7 @@ import {
   CHAPTER05_JOURNEY,
 } from "./ch05";
 import { startCampNightWatch } from "./camp";
-import { FIRST_CHAPTER_ID, getCampaignChapter, isChapterPlayable, canAccessChapter } from "./valdoria";
+import { FIRST_CHAPTER_ID, getCampaignChapter, canAccessChapter } from "./valdoria";
 import {
   advanceJourneyEncounter,
   advanceJourneyScene,
@@ -119,7 +119,7 @@ describe("Valdória — Capítulo 5: Ponte dos Exilados", () => {
     expect(prior.settings).toBeUndefined();
     expect(prior.completedChapterIds).toEqual([FIRST_CHAPTER_ID, CH2, CH3, CH4]);
     expect(canAccessChapter(chapter, prior.completedChapterIds)).toBe(true);
-    expect(isChapterPlayable(getCampaignChapter(CH6))).toBe(false);
+    expect(canAccessChapter(getCampaignChapter(CH6), prior.completedChapterIds)).toBe(false);
 
     const priorJourneys = structuredClone(prior.journeys);
     let s = openChapterIntro(prior, CH5);
@@ -197,7 +197,7 @@ describe("Valdória — Capítulo 5: Ponte dos Exilados", () => {
     expect(journeyStage(s)?.id).toBe("bridge-ending");
     expect(journeyProgress(s)?.events).toContain("bridge-forest-route-found");
 
-    // Concluir Cap 5 -> salva conclusão, preserva Ch2–Ch4, NÃO libera Cap 6
+    // Concluir Cap 5 -> salva conclusão, preserva Ch2–Ch4, desbloqueia Cap 6 (e mantém Cap 7 bloqueado)
     s = finishChapterScreen(s);
     expect(s.completedChapterIds).toEqual([FIRST_CHAPTER_ID, CH2, CH3, CH4, CH5]);
     expect(s.journeys![CH2]).toEqual(priorJourneys![CH2]);
@@ -205,7 +205,8 @@ describe("Valdória — Capítulo 5: Ponte dos Exilados", () => {
     expect(s.journeys![CH4]).toEqual(priorJourneys![CH4]);
     expect(Object.keys(journeyProgress(s)!.rewards)).toHaveLength(3);
     expect(finishChapterScreen(s)).toBe(s);
-    expect(openChapterIntro(s, CH6)).toBe(s);
+    expect(canAccessChapter(getCampaignChapter(CH6), s.completedChapterIds)).toBe(true);
+    expect(openChapterIntro(s, "ch07-desfiladeiro")).toBe(s);
     expect(resumeCampaignProgress(reload(s)).phase).toBe("chapter_complete");
   });
 

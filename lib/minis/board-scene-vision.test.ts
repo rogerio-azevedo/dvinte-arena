@@ -300,6 +300,37 @@ afterEach(() => {
 });
 
 describe("P0 Fog of War — BoardScene authorized ally visibility and presentation sync", () => {
+  it("Ch06: teias e terreno difícil respeitam Fog, não duplicam célula e desaparecem ao expirar", () => {
+    const { combat: initialCombat, visionState } = makeGalleryFixture();
+    const projected = projectCampaignCombatForViewer({ combat: initialCombat, vision: visionState });
+    const visibility = structuredClone(projected.vision!);
+    const visibleIndex = 6 * visibility.width + 2;
+    const hiddenIndex = 6 * visibility.width + 3;
+    visibility.cells[visibleIndex] = CELL_VISION_CODE["visible-bright"];
+    visibility.cells[hiddenIndex] = 0;
+    const combat: CombatState = { ...projected.combat, round: 1, zones: [
+      { id: "qa-web", kind: "web", cells: ["2,6", "3,6"], expiresRound: 1, sourceActorId: "qa-spider" },
+      { id: "qa-rough", kind: "difficult-terrain", cells: ["2,6", "4,6"], expiresRound: 3, sourceActorId: "qa-spider" },
+    ] };
+    board = new BoardScene(mount, createProps({ combat, vision: visibility, viewerTeam: "party" }));
+    const zones = (board as unknown as { zoneGroup: THREE.Group }).zoneGroup;
+    expect(zones.children).toHaveLength(3);
+    expect(zones.children[0]?.visible).toBe(true);
+    expect(zones.children[1]?.visible).toBe(false);
+    expect(zones.children[0]?.children.some((object) => object instanceof THREE.LineSegments)).toBe(true);
+
+    const revealed = structuredClone(visibility);
+    revealed.cells[hiddenIndex] = CELL_VISION_CODE.explored;
+    board.update(createProps({ combat, vision: revealed, viewerTeam: "party" }));
+    expect(zones.children).toHaveLength(3);
+    expect(zones.children[1]?.visible).toBe(true);
+
+    board.update(createProps({ combat: { ...combat, round: 2 }, vision: revealed, viewerTeam: "party" }));
+    expect(zones.children).toHaveLength(2);
+    board.update(createProps({ combat: { ...combat, round: 4 }, vision: revealed, viewerTeam: "party" }));
+    expect(zones.children).toHaveLength(0);
+  });
+
   it("Cap. 5 Galeria das Correntes: Legolas with lit torch NEVER disappears during two moves with stable vision ref, and torch toggle changes vision/enemies without hiding Legolas", async () => {
     const { builds, combat: initialCombat, visionState: initialVision } = makeGalleryFixture();
 

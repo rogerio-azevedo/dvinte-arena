@@ -81,6 +81,66 @@ const VALDORIA_LABELS: Record<CampaignBattlePreset, { name: string; desc: string
     name: "Arquivo do Capitão (Casa de Pedágio)",
     desc: "Interior 18×12 parcialmente escuro com corredores paralelos e flancos acessíveis.",
   },
+  "valdoria-ch06-scouts": {
+    name: "Trilha das Raízes (Emboscada na Mata)",
+    desc: "Mata antiga 18×12 sob penumbra, com crista elevada de raízes (1,5 m) e manchas de teia.",
+  },
+  "valdoria-ch06-rescue": {
+    name: "Abrigo do Curandeiro (Clareira das Ervas)",
+    desc: "Clareira 18×12 dividida entre passarela elevada de raízes ao norte e baixada sul.",
+  },
+  "valdoria-ch06-predator": {
+    name: "Ninho da Tecelã das Raízes",
+    desc: "Oco ancestral 20×14 com terraço elevado norte, pilares de cobertura, corredor sul e zonas de teia.",
+  },
+  "valdoria-ch07-bats": {
+    name: "Passagem dos Ecos (Garganta de Pedra)",
+    desc: "Desfiladeiro 18×12 para combate aéreo, com arco de pedra baixo (teto 6 m), esporão escalável (3 m) e cascalho solto.",
+  },
+  "valdoria-ch07-gargoyles": {
+    name: "Altar das Doze Sentinelas (Desfiladeiro)",
+    desc: "Passagem rochosa 20×14 com galeria coberta (teto 6 m), Terraço dos Pedreiros (1,5 m) e Pedestal das Sentinelas (3 m).",
+  },
+  "valdoria-ch08-orcs": {
+    name: "Pátio da Fortaleza de Racha-Pedra",
+    desc: "Pátio 18×12 com muralha elevada (1,5 m), guarita (3 m), arqueiros orcs e cobertura de caixotes.",
+  },
+  "valdoria-ch08-ogre": {
+    name: "Câmara de Racha-Pedra (Fortaleza da Serra)",
+    desc: "Salão abobadado 20×14 com pilares largos para porte 2×2, Galeria de Serviço (1,5 m) e Balcão do Guindaste (3 m).",
+  },
+  "valdoria-ch09-ochre": {
+    name: "Câmara de Manutenção (Aquedutos Submersos)",
+    desc: "Galeria úmida 18×12 com passarela seca elevada (1,5 m), plataforma das comportas (3 m) e canais rasos.",
+  },
+  "valdoria-ch09-cube": {
+    name: "Reservatório do Cubo Gelatinoso (Aquedutos)",
+    desc: "Reservatório amplo 20×14 para criatura Enorme 3×3, com passarela seca norte (1,5 m / 3 m) e vertedouros rasos.",
+  },
+  "valdoria-ch10-gate": {
+    name: "Barricada do Bairro Baixo (Valdória Sitiada)",
+    desc: "Rua fechada 18×12 sob crepúsculo com passarela de guardas (1,5 m), guarita (3 m) e barricadas.",
+  },
+  "valdoria-ch10-spectres": {
+    name: "Praça do Campanário (Valdória Sitiada)",
+    desc: "Praça monumental 20×14 com Arcada do Mercado (teto 6 m), Degraus do Campanário (1,5 m) e Plinto Duplo (3 m).",
+  },
+  "valdoria-ch11-bronze": {
+    name: "Salão dos Autômatos (Campanário de Bronze)",
+    desc: "Salão 18×12 de bronze com Galeria das Cordas (1,5 m), púlpito (3 m) e engrenagens caídas.",
+  },
+  "valdoria-ch11-sineiro": {
+    name: "Câmara do Sino Rachado (Campanário de Bronze)",
+    desc: "Salão monumental 20×14 sob o sino partido com Coro de Bronze (1,5 m), Palanque (3 m) e pilares de cobertura.",
+  },
+  "valdoria-ch12-shades": {
+    name: "Limiar dos Alicerces (Fenda Sob Valdória)",
+    desc: "Galeria profunda 18×12 com Arco Antigo (teto 6 m), Terraço dos Alicerces (1,5 m), Monólito (3 m) e fissuras.",
+  },
+  "valdoria-ch12-guardian": {
+    name: "Coração do Abismo (Fenda Sob Valdória)",
+    desc: "Caverna ampla 20×14 para criatura Enorme 3×3, com Anel de Bronze norte (1,5 m / 3 m), pilares largos e fissuras.",
+  },
 };
 
 export const GM_MAP_PRESET_CATEGORY_LABELS: Record<GmMapPreset["category"], string> = {
@@ -133,7 +193,15 @@ const VALDORIA_PRESETS: GmMapPreset[] = (
     id.startsWith("valdoria-ch04-") ||
     id === "valdoria-ch05-gallery" ||
     id === "valdoria-ch05-captain";
-  const isDusk = id === "valdoria-ch05-blockade";
+  const isDusk =
+    id === "valdoria-ch05-blockade" ||
+    id.startsWith("valdoria-ch06-") ||
+    id.startsWith("valdoria-ch07-") ||
+    id.startsWith("valdoria-ch08-") ||
+    id.startsWith("valdoria-ch09-") ||
+    id.startsWith("valdoria-ch10-") ||
+    id.startsWith("valdoria-ch11-") ||
+    id.startsWith("valdoria-ch12-");
   return {
     id,
     name: meta.name,

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { getNextChapter, canAccessChapter } from "@/lib/campaign/valdoria";
+import { buildCampaignEpilogueVignettes } from "@/lib/campaign/ch12";
 import { getCampaignStageMedia } from "@/lib/campaign/stage-media";
 import { DIFFICULTIES } from "@/lib/campaign/adaptive";
 import { hasPendingExplorationRoute } from "@/lib/campaign/exploration";
@@ -17,6 +18,46 @@ const primary = "rounded-full bg-[#c45c26] px-5 py-2.5 text-sm font-semibold tex
 const secondary = "rounded-full border border-[#d4a054]/35 bg-[#221812] px-4 py-2 text-sm text-[#d4a054]";
 
 function QuestBadge({ progress }: { progress: CampaignJourneyProgress }) {
+  if (progress.events.includes("abyss-truth-recorded")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Fenda selada sob doze badaladas! Memorial aberto com a verdade e os nomes registrado em Valdória.</p>;
+  if (progress.events.includes("abyss-vigil-recorded")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Fenda selada sob doze badaladas! Registros completos confiados aos guardiões e às famílias.</p>;
+  if (progress.events.includes("abyss-sealed")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Doze toques executados por Luan! A fenda sob Valdória foi fechada por completo.</p>;
+  if (progress.events.includes("abyss-guardian-defeated")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Guardião do Abismo derrotado! O encaixe das doze marcas está livre para fechar a fenda.</p>;
+  if (progress.events.includes("abyss-shades-ridge")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#f0c36a]">Abordagem escolhida: Terraço dos Alicerces e Anel de Bronze elevado ao norte.</p>;
+  if (progress.events.includes("abyss-shades-arch")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Abordagem escolhida: Arco Antigo coberto ao sul (teto de 6 metros contra espectros).</p>;
+  if (progress.events.includes("bell-odran-heard")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Depoimento de Odran registrado antes da custódia. Sequência das doze badaladas confirmada.</p>;
+  if (progress.events.includes("bell-odran-secured")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Odran mantido sob vigilância imediata. Luan garantiu a fórmula completa dos doze toques.</p>;
+  if (progress.events.includes("bell-sineiro-defeated")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Influência da 13ª nota quebrada! O acesso aos alicerces sob Valdória pode ser estabilizado.</p>;
+  if (progress.events.includes("bell-bronze-balcony")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#f0c36a]">Abordagem escolhida: Galeria das Cordas / Coro de Bronze elevado ao norte.</p>;
+  if (progress.events.includes("bell-bronze-hall")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Abordagem escolhida: avanço pelo piso principal com cobertura dos pilares.</p>;
+  if (progress.events.includes("city-bellkeeper-testimony")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Praça do Campanário liberada! Luan revelou que Mestre Odran estudava uma décima terceira nota.</p>;
+  if (progress.events.includes("city-refuge-warned")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Refugiados orientados por Capitã Maíra aos abrigos (sem XP adicional). Acesso pelos Degraus do Campanário ao norte.</p>;
+  if (progress.events.includes("city-tower-prioritized")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Avanço direto pela avenida principal junto à Arcada do Mercado (teto 6 m).</p>;
+  if (progress.events.includes("city-gate-balcony")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#f0c36a]">Abordagem escolhida: passarela elevada dos guardas ao norte (1,5 m).</p>;
+  if (progress.events.includes("city-gate-street")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Abordagem escolhida: formação firme atrás da barricada da avenida.</p>;
+  if (progress.events.includes("aqueduct-tuning-slot-found")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Cubo do Reservatório dissipado! Entalhe das doze marcas confirmado e escada para Valdória aberta.</p>;
+  if (progress.events.includes("aqueduct-path-marked")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Rota seca marcada com carvão para Tavio (sem XP adicional). Acesso pela passarela elevada norte.</p>;
+  if (progress.events.includes("aqueduct-path-unmarked")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Avanço imediato pela passarela inferior do reservatório.</p>;
+  if (progress.events.includes("aqueduct-ochre-catwalk")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#f0c36a]">Abordagem escolhida: passarela seca elevada dos zeladores ao norte (1,5 m).</p>;
+  if (progress.events.includes("aqueduct-ochre-floor")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Abordagem escolhida: corredor firme pelos pilares oeste.</p>;
+  if (progress.events.includes("tower-stone-recovered")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Racha-Pedra derrotado! Contrachave recuperada intacta e Manual de Afinação parcial encontrado.</p>;
+  if (progress.events.includes("tower-manifest-kept")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Manifesto de Silva recolhido (sem XP adicional). Acesso pela Galeria de Serviço ao norte.</p>;
+  if (progress.events.includes("tower-manifest-left")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Avanço direto pelas portas principais da câmara de Racha-Pedra.</p>;
+  if (progress.events.includes("tower-orcs-rampart")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#f0c36a]">Abordagem escolhida: brecha lateral junto às rampas da muralha norte.</p>;
+  if (progress.events.includes("tower-orcs-gate")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Abordagem escolhida: formação pelo portão principal com cobertura dos caixotes.</p>;
+  if (progress.events.includes("gorge-key-purpose-found")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Sentinela da Garganta derrotada. A inscrição confirmou: o bronze mantém a vigília, a pedra mantém a concordância.</p>;
+  if (progress.events.includes("gorge-runes-copied")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Doze runas copiadas com Eron (sem XP adicional). Acesso pelo Terraço dos Pedreiros ao norte.</p>;
+  if (progress.events.includes("gorge-runes-skipped")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Avanço direto pelo vão seco coberto ao sul (teto 6 m contra ataques aéreos).</p>;
+  if (progress.events.includes("gorge-bats-arch-cover")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Abordagem escolhida: Arco de Pedra ao sul (teto 6 m limitando voo inimigo).</p>;
+  if (progress.events.includes("gorge-bats-high-shelf")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#f0c36a]">Abordagem escolhida: patamar de ardósia e esporão escalável (3 m) ao norte.</p>;
+  if (progress.events.includes("forest-gorge-route-found")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">A Tecelã das Raízes foi derrotada. A marca na rocha aponta para o Desfiladeiro e a Torre de Racha-Pedra.</p>;
+  if (progress.events.includes("forest-boss-approach-ridge")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#f0c36a]">Abordagem escolhida: terraço elevado de raízes ao norte (vantagem de terreno alto e linha de tiro).</p>;
+  if (progress.events.includes("forest-boss-approach-flank")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Abordagem escolhida: corredor firme ao sul (cobertura contra teias para interceptar ajudantes).</p>;
+  if (progress.events.includes("forest-healer-rescued")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Missão opcional concluída: Nilo resgatado no abrigo. Ele revelou que a carga seguiu para a Torre de Racha-Pedra.</p>;
+  if (progress.events.includes("forest-rescue-abandoned")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Resgate de Nilo abandonado sem recompensa adicional. A trilha principal segue para a saída da mata.</p>;
+  if (progress.events.includes("forest-rescue-declined")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Rota direta escolhida pela marca da pedra; o caminho até a garganta permanece aberto.</p>;
+  if (progress.events.includes("forest-rescue-accepted")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Missão opcional ativa: liberar o abrigo do curandeiro Nilo.</p>;
+  if (progress.events.includes("forest-scouts-flank")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#f0c36a]">Flanco tático escolhido: entrada junto às rampas da crista de raízes ao norte.</p>;
+  if (progress.events.includes("forest-scouts-safe")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Rota segura escolhida: formação fechada pelo trilho firme a oeste.</p>;
   if (progress.events.includes("bridge-refugees-helped")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Refugiados guiados por Brena até a passagem segura. Sem XP ou saque adicionais.</p>;
   if (progress.events.includes("bridge-trail-prioritized")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Trilha priorizada; o acesso ao arquivo do capitão permanece aberto.</p>;
   if (progress.events.includes("bridge-gallery-cleared")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Galeria das correntes vencida. O grupo emergiu atrás do bloqueio da ponte.</p>;
@@ -274,9 +315,12 @@ export function CampaignJourneySummary({ chapter, progress, save, error, onOverv
   const nextAvailable = canAccessChapter(next,save.completedChapterIds);
   const rewards = Object.values(progress.rewards);
   const xp = rewards.reduce((sum, reward) => sum + reward.xpEach, 0);
+  const epilogueVignettes = chapter.id === "ch12-coracao-do-abismo" ? buildCampaignEpilogueVignettes(save) : [];
   return <main className="mx-auto max-w-4xl space-y-5 px-4 py-10 sm:px-6">
     <article className="space-y-4 rounded-3xl border border-[#d4a054]/35 bg-[#221812] p-6">
-      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#9de6b1]">Capítulo {chapter.number} concluído</p>
+      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#9de6b1]">
+        {chapter.id === "ch12-coracao-do-abismo" ? "Campanha concluída · O Último Sino de Valdória" : `Capítulo ${chapter.number} concluído`}
+      </p>
       <h1 className="text-2xl font-semibold text-[#f3e6d0]">{ending?.title ?? chapter.title}</h1>
       {ending?.prose.map((line,index)=><p key={index} className="text-sm leading-7 text-[#e6d7be]">{line}</p>)}
       <p className="rounded-xl border border-[#57402a] p-3 text-[#d4a054]">Recompensas: +{xp} XP por herói, aplicados uma única vez às fichas locais.</p>
@@ -287,6 +331,19 @@ export function CampaignJourneySummary({ chapter, progress, save, error, onOverv
         </div>)}
       </div>
     </article>
+    {epilogueVignettes.length > 0 && (
+      <section aria-label="Epílogo condicional da campanha" className="space-y-3 rounded-3xl border border-[#d4a054]/35 bg-[#1a120e] p-6">
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#f0c36a]">Epílogo · Consequências da sua jornada</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {epilogueVignettes.map((vignette) => (
+            <div key={vignette.id} className="rounded-xl border border-[#3a2a1c] bg-[#221812] p-3.5">
+              <p className="text-xs font-semibold text-[#f0c36a]">{vignette.title}</p>
+              <p className="mt-1 text-xs leading-5 text-[#e6d7be]">{vignette.text}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+    )}
     {error && <p role="alert" className="rounded-xl bg-[#5c2017] p-3 text-sm">{error}</p>}
     <QuestBadge progress={progress} />
     <ExplorationJournalSummary save={save} />

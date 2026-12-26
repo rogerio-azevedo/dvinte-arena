@@ -3,6 +3,13 @@ import { CHAPTER02_JOURNEY, CHAPTER02_MEDIA } from "./ch02";
 import { CHAPTER03_JOURNEY } from "./ch03";
 import { CHAPTER04_JOURNEY } from "./ch04";
 import { CHAPTER05_JOURNEY } from "./ch05";
+import { CHAPTER06_JOURNEY } from "./ch06";
+import { CHAPTER07_JOURNEY } from "./ch07";
+import { CHAPTER08_JOURNEY } from "./ch08";
+import { CHAPTER09_JOURNEY } from "./ch09";
+import { CHAPTER10_JOURNEY } from "./ch10";
+import { CHAPTER11_JOURNEY } from "./ch11";
+import { CHAPTER12_JOURNEY } from "./ch12";
 
 /**
  * Contrato público de mídia da campanha "O Último Sino de Valdória".
@@ -18,6 +25,20 @@ export const VALDORIA_MEDIA = {
   chapter03Poster: "/campaign/valedoria/scenes/ch03-poster.webp",
   chapter04Poster: "/campaign/valedoria/scenes/ch04-poster.webp",
   chapter05Poster: "/campaign/valedoria/scenes/ch05-poster.webp",
+  /** Fallback local até o asset final `/campaign/valedoria/scenes/ch06-poster.webp` ser publicado. */
+  chapter06Poster: "/campaign/valedoria/ground/forest-moss-trail.webp",
+  /** Fallback local até o asset final `/campaign/valedoria/scenes/ch07-poster.webp` ser publicado. */
+  chapter07Poster: "/campaign/valedoria/ground/gorge-slate-pass.webp",
+  /** Fallback local até o asset final `/campaign/valedoria/scenes/ch08-poster.webp` ser publicado. */
+  chapter08Poster: "/campaign/valedoria/ground/fortress-cobble-keep.webp",
+  /** Fallback local até o asset final `/campaign/valedoria/scenes/ch09-poster.webp` ser publicado. */
+  chapter09Poster: "/campaign/valedoria/ground/aqueduct-wet-stone.webp",
+  /** Fallback local até o asset final `/campaign/valedoria/scenes/ch10-poster.webp` ser publicado. */
+  chapter10Poster: "/campaign/valedoria/ground/valdoria-siege-square.webp",
+  /** Fallback local até o asset final `/campaign/valedoria/scenes/ch11-poster.webp` ser publicado. */
+  chapter11Poster: "/campaign/valedoria/ground/copper-stone.webp",
+  /** Fallback local até o asset final `/campaign/valedoria/scenes/ch12-poster.webp` ser publicado. */
+  chapter12Poster: "/campaign/valedoria/ground/crypt-slate.webp",
 } as const;
 
 export const VALDORIA_CHAPTERS: CampaignChapter[] = [
@@ -164,9 +185,11 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     location: "Mata Antiga de Valdória",
     mapCoords: { x: 70, y: 72 },
     recommendedLevel: 4,
-    summary: "Cruze as trilhas tomadas por feras e ruínas onde nenhum sineiro pisa há séculos.",
-    status: "locked",
-    lockReason: "Capítulo planejado na campanha de 12 capítulos.",
+    summary:
+      "Cruze as trilhas tomadas por raízes e teias sob a copa antiga, decida se resgata o curandeiro Nilo e enfrente a Tecelã das Raízes na saída para a garganta.",
+    status: "playable",
+    posterUrl: VALDORIA_MEDIA.chapter06Poster,
+    journey: CHAPTER06_JOURNEY,
   },
   {
     id: "ch07-desfiladeiro",
@@ -176,9 +199,11 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     location: "Garganta de Pedra",
     mapCoords: { x: 88, y: 55 },
     recommendedLevel: 5,
-    summary: "Rompa o bloqueio nas escarpas estreitas antes que os invasores fechem a passagem.",
-    status: "locked",
-    lockReason: "Capítulo planejado na campanha de 12 capítulos.",
+    summary:
+      "Atravesse as escarpas sob o voo dos morcegos atrozes, decida se copia as doze runas com Eron e vença a Sentinela da Garganta para descobrir o propósito da contrachave.",
+    status: "playable",
+    posterUrl: VALDORIA_MEDIA.chapter07Poster,
+    journey: CHAPTER07_JOURNEY,
   },
   {
     id: "ch08-torre-de-racha-pedra",
@@ -188,9 +213,11 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     location: "Fortaleza da Serra",
     mapCoords: { x: 83, y: 21 },
     recommendedLevel: 6,
-    summary: "Infiltre a torre dominada por Racha-Pedra e recupere o segredo das pedras de ressonância.",
-    status: "locked",
-    lockReason: "Capítulo planejado na campanha de 12 capítulos.",
+    summary:
+      "Conquiste o pátio guardado por guerreiros e arqueiros orcs, decida sobre o manifesto do intendente Silva e derrote o ogro Racha-Pedra para recuperar a contrachave intacta.",
+    status: "playable",
+    posterUrl: VALDORIA_MEDIA.chapter08Poster,
+    journey: CHAPTER08_JOURNEY,
   },
   {
     id: "ch09-passagem-inundada",
@@ -200,9 +227,11 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     location: "Aquedutos Submersos",
     mapCoords: { x: 47, y: 57 },
     recommendedLevel: 6,
-    summary: "Avance pelas câmaras alagadas sob as muralhas para retornar a Valdória pelo subsolo.",
-    status: "locked",
-    lockReason: "Capítulo planejado na campanha de 12 capítulos.",
+    summary:
+      "Transporte a contrachave intacta pelos aquedutos antigos sob a serra, marque a rota seca com Tavio e vença a Gelatina Ocre e o Cubo Gelatinoso Enorme para voltar a Valdória.",
+    status: "playable",
+    posterUrl: VALDORIA_MEDIA.chapter09Poster,
+    journey: CHAPTER09_JOURNEY,
   },
   {
     id: "ch10-cidade-sitiada",
@@ -212,9 +241,11 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     location: "Praças de Valdória",
     mapCoords: { x: 60, y: 42 },
     recommendedLevel: 7,
-    summary: "Defenda os portões de Valdória sob o cerco das hordas atraídas pelo sino partido.",
-    status: "locked",
-    lockReason: "Capítulo planejado na campanha de 12 capítulos.",
+    summary:
+      "Rompa o cerco dos mortos nas praças de Valdória, ajude Capitã Maíra a orientar os refugiados, vença o Espectro do Campanário e ouça o depoimento de Luan sobre Mestre Odran.",
+    status: "playable",
+    posterUrl: VALDORIA_MEDIA.chapter10Poster,
+    journey: CHAPTER10_JOURNEY,
   },
   {
     id: "ch11-ultimo-sineiro",
@@ -224,9 +255,11 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     location: "Campanário de Bronze",
     mapCoords: { x: 68, y: 24 },
     recommendedLevel: 8,
-    summary: "Suba ao campanário rachado e descubra a verdade sobre o último guardião do sino.",
-    status: "locked",
-    lockReason: "Capítulo planejado na campanha de 12 capítulos.",
+    summary:
+      "Suba os degraus do Campanário de Bronze, desative os Guardiões de Bronze, confronte Mestre Odran sob o sino rachado e abra o caminho aos alicerces de Valdória.",
+    status: "playable",
+    posterUrl: VALDORIA_MEDIA.chapter11Poster,
+    journey: CHAPTER11_JOURNEY,
   },
   {
     id: "ch12-coracao-do-abismo",
@@ -236,9 +269,11 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     location: "Fenda Sob Valdória",
     mapCoords: { x: 86, y: 44 },
     recommendedLevel: 9,
-    summary: "Desça à origem do 13º toque e sele o abismo antes que Valdória desapareça para sempre.",
-    status: "locked",
-    lockReason: "Capítulo planejado na campanha de 12 capítulos.",
+    summary:
+      "Desça aos alicerces sob o campanário, vença as sombras da fenda e o Guardião do Abismo, alinhe as doze marcas com Luan e decida como Valdória lembrará esta noite.",
+    status: "playable",
+    posterUrl: VALDORIA_MEDIA.chapter12Poster,
+    journey: CHAPTER12_JOURNEY,
   },
 ];
 
