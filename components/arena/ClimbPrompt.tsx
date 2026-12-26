@@ -103,7 +103,9 @@ export function ClimbPrompt({
   const drop = edge.mode === "drop";
   const long = edge.mode === "long-jump";
   const jump = hop || drop || long;
+  const supportedClimb = edge.requiresFreeHands === true;
   const protectedFall = drop && jumpDownFeatherFall(combat, actor, edge);
+  const protectedClimbFall = supportedClimb && active.fromElev > active.toElev && jumpDownFeatherFall(combat, actor, edge);
   const skillName = jump ? "Saltar" : "Escalar";
   const baseMod = jump ? jumpModifier(actor) : climbModifier(actor);
   const dc = long ? longJumpDc(combat, actor, edge) : drop ? JUMP_DOWN_DC : hop ? HOP_UP_DC : edge.dc ?? 5;
@@ -132,7 +134,7 @@ export function ClimbPrompt({
       aria-label={`Confirmar ${verb}`}
       data-testid="climb-prompt"
       className={`pointer-events-auto z-40 rounded-2xl border border-[#d4a054]/55 bg-[#1a120e]/95 p-4 text-[#f3e6d0] shadow-2xl backdrop-blur-md ${
-        phone && jump
+        phone && (jump || supportedClimb)
           ? "fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] max-h-[70dvh] overflow-y-auto"
           : phone
             ? "absolute inset-x-3 bottom-3"
@@ -182,6 +184,7 @@ export function ClimbPrompt({
           Perícia <span className="font-semibold text-[#f3e6d0]">{skillName} {signed(baseMod)}</span>
           {acp < 0 ? ` (inclui penalidade de armadura/escudo ${signed(acp)})` : " (sem penalidade de armadura)"}
         </p>
+        {supportedClimb && <p className="mt-1 text-[#fcd34d]">Face com apoios: duas mãos livres, patamar real. Custo somente do percurso; sem posição suspensa.</p>}
         {active.toElev > active.fromElev && (
           <p className="mt-1 text-[#86efac]">
             Terreno elevado no topo: +1 no ataque corpo a corpo contra inimigos abaixo.
@@ -218,7 +221,7 @@ export function ClimbPrompt({
           </p>
         ) : fallDice > 0 ? (
           <p className="mt-1 text-[#fcd34d]">
-            ⚠ Falha por 5 ou mais na descida: queda de {formatMeters(active.fromElev - active.toElev)} ({fallDice}d6 de dano e Caído).
+            ⚠ Falha por 5 ou mais na descida: queda de {formatMeters(active.fromElev - active.toElev)} ({protectedClimbFall ? "Queda Suave ativa: sem dano se não suprimida" : `${fallDice}d6 de dano e Caído`}).
           </p>
         ) : (
           <p className="mt-1 text-[#b9a48a]">
@@ -233,7 +236,7 @@ export function ClimbPrompt({
           const costFeet = long || drop ? edge.traverseFeet : hop ? HOP_UP_COST_FEET : climbMovementCostFeet(edge, actor, accelerated);
           const keepsStandard = !actor.usedStandard && (actor.movedFeet ?? 0) + costFeet <= actor.speed;
           const totalMod = baseMod + (accelerated ? -5 : 0);
-          const usesExtraMove = jump && !actor.usedStandard && (actor.movedFeet ?? 0) + costFeet > effectiveSpeedBreakdown(actor).totalFeet;
+          const usesExtraMove = (jump || supportedClimb) && !actor.usedStandard && (actor.movedFeet ?? 0) + costFeet > effectiveSpeedBreakdown(actor).totalFeet;
           return (
             <button
               key={`${action.edgeId}-${accelerated ? "fast" : "norm"}`}
@@ -256,7 +259,7 @@ export function ClimbPrompt({
                   {protectedFall ? "Pouso suave" : `d20 ${signed(totalMod)} vs CD ${dc}`}
                 </span>
                 <span className="block text-[11px] opacity-80">
-                  Custo {formatMeters(costFeet)} · {jump ? (usesExtraMove ? "usa ação padrão como movimento adicional" : "parte do movimento") : keepsStandard ? "mantém ação padrão" : "gasta ação padrão"}
+                  Custo {formatMeters(costFeet)} · {jump || supportedClimb ? (usesExtraMove ? "usa ação padrão como movimento adicional" : "parte do movimento") : keepsStandard ? "mantém ação padrão" : "gasta ação padrão"}
                 </span>
               </span>
             </button>

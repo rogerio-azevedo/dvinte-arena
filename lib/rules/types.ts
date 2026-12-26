@@ -988,7 +988,7 @@ export interface TerrainEdge {
   dc?: number;
   /** Tamanhos explicitamente permitidos na travessia (opcional). */
   allowedSizes?: Size[];
-  /** Reservado para V2: paredes altas exigem 2 mãos livres. Padrão false em obstáculos baixos V0/V1. */
+  /** Travessia apoiada de face com apoios: exige duas mãos livres; legado false. */
   requiresFreeHands?: boolean;
 }
 

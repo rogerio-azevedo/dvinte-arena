@@ -39,6 +39,7 @@ import {
 import {
   applyPlayerAction,
   defaultAerialDemoParty,
+  defaultHandholdDemoParty,
   startArenaCombat,
   startTacticalScenarioCombat,
   TACTICAL_SCENARIOS,
@@ -346,6 +347,13 @@ export function LocalArena() {
     let party = retryParty;
     let partyCompanions: AnimalCompanionRecord[] = retryCompanions ?? companions;
     let nextSandbox = runIsSandbox;
+    if (targetScenarioId === "vertical-climb-practice") {
+      // Treino deliberadamente fictício: nunca carrega ou altera ficha de conta/campanha.
+      party = defaultHandholdDemoParty();
+      partyCompanions = [];
+      nextSandbox = false;
+      setActiveSandboxRefs([]);
+    }
     if (!party) {
       if (selectionIsSandbox) {
         if (activePreloadedSandbox) {

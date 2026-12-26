@@ -20,7 +20,7 @@ import {
 } from "@/lib/rules/combat/engine";
 import { formatMeters } from "@/lib/rules/combat/log-text";
 import { hasCondition } from "@/lib/rules/conditions";
-import { combatDistanceFeet, combatantElevationFeet, elevationAt } from "@/lib/rules/terrain";
+import { combatDistanceFeet, combatantElevationFeet, elevationAt, edgesFrom, hasTwoClimbingHands } from "@/lib/rules/terrain";
 import { ANIMAL_COMPANION_TRICKS, chooseCompanionAction } from "@/lib/rules/companions";
 import { encounterXp } from "@/lib/data/srd";
 import {
@@ -1075,6 +1075,8 @@ export function ArenaClient({
                 : targets.length > 0
                   ? `${getSpell(effectiveSpellId).name}: clique no alvo destacado em azul.`
                   : `${getSpell(effectiveSpellId).name}: nenhum alvo ao alcance.`
+              : actor && !hasTwoClimbingHands(actor) && edgesFrom(combat.map, actor.position).some(edge => edge.requiresFreeHands)
+                ? "Parede com apoios: requer duas mãos livres (sem arma ou escudo empunhados)."
               : climbGroups.length > 0
                 ? phone
                   ? "Verde: andar/rampa · âmbar: Escalar/Saltar"

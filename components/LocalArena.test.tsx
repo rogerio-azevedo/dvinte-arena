@@ -438,3 +438,21 @@ test("Treino Tático com personagem avulso é isolado: vitória sem XP/saque ou 
   expect(refreshCharacters).not.toHaveBeenCalled();
   vi.unstubAllGlobals();
 });
+
+test("Treino de escalada usa demonstração desarmada própria mesmo com herói equipado selecionado", async () => {
+  const own = { ...generateCharacter({ raceId: "human", classId: "fighter", level: 6, seed: 99, weaponId: "longsword" }),
+    id: "pc_own_armed", name: "Aventureiro equipado" };
+  const before = structuredClone(own);
+  roster.push(own);
+  render(<LocalArena />);
+  fireEvent.click(screen.getByLabelText(/Aventureiro equipado/));
+  openTraining(false);
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Treino de escalada com apoios/ })); });
+  expect(lastSandbox).toBe(true);
+  expect(last.map.terrainLayout?.revision).toBe("arena-vertical-hop-v4");
+  expect(lastBuilds.map(b => b.id)).toEqual(["handhold-demo"]);
+  expect(last.combatants.find(c => c.id === "handhold-demo")?.position).toEqual({x:10,y:5});
+  expect(last.combatants.some(c => c.id === own.id)).toBe(false);
+  expect(own).toEqual(before);
+  expect(requestLocalSandboxSnapshots).not.toHaveBeenCalled();
+});

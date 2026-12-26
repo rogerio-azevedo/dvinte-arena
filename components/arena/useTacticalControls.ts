@@ -17,7 +17,7 @@ import {
 import { formatMeters } from "@/lib/rules/combat/log-text";
 import { hasCondition } from "@/lib/rules/conditions";
 import { getSpell } from "@/lib/rules/spells/catalog";
-import { combatDistanceFeet, combatantElevationFeet, elevationAt } from "@/lib/rules/terrain";
+import { combatDistanceFeet, combatantElevationFeet, elevationAt, edgesFrom, hasTwoClimbingHands } from "@/lib/rules/terrain";
 import { getFlightHudSummary, stackedColumnCombatants } from "./FlightControls";
 import type {
   CombatAction,
@@ -719,7 +719,9 @@ export function useTacticalControls({
                                   : targets.length > 0
                                     ? `${spellTitle}: clique no alvo destacado em azul.`
                                     : `${spellTitle}: nenhum alvo ao alcance.`
-                                : climbGroups.length > 0
+                                : combat && actor && !hasTwoClimbingHands(actor) && edgesFrom(combat.map, actor.position).some(edge => edge.requiresFreeHands)
+                ? "Parede com apoios: requer duas mãos livres (sem arma ou escudo empunhados)."
+              : climbGroups.length > 0
                                   ? phone
                                     ? "Verde: andar/rampa · âmbar: Escalar/Saltar"
                                     : "Verde: andar/rampa · âmbar: Escalar/Saltar. Clique no obstáculo ou no botão de movimento vertical."

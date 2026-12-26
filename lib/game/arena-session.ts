@@ -20,6 +20,7 @@ import { awardXp } from "./progression";
 import {
   VERTICAL_ARENA_ENEMY_SPAWNS,
   VERTICAL_ARENA_MAP,
+  VERTICAL_HANDHOLD_ARENA_MAP,
   VERTICAL_LONG_JUMP_ARENA_MAP,
   VERTICAL_ARENA_PARTY_SPAWNS,
 } from "./arena-vertical-map";
@@ -32,6 +33,7 @@ import {
 export type TacticalScenarioId =
   | "vertical-arena"
   | "vertical-hop"
+  | "vertical-climb-practice"
   | "aerial-dragon"
   | "wolf-pack"
   | "ochre-jelly"
@@ -88,6 +90,12 @@ export const TACTICAL_SCENARIOS: readonly TacticalScenarioInfo[] = [
     subtitle: "Degraus, descida voluntária da torre e salto horizontal de 3 m sobre solo irregular (CD 10 com corrida / 20 parado)",
     monsterIds: ["wolf", "wolf", "goblin"],
   },
+  {
+    id: "vertical-climb-practice",
+    title: "Treino de escalada com apoios",
+    subtitle: "Personagem fictício desarmado, sem escudo; escale patamares reais até 4,5 m (CD 15). Nenhuma ficha sua será alterada.",
+    monsterIds: ["wolf"],
+  },
 ];
 
 /**
@@ -143,6 +151,27 @@ export function defaultAerialDemoParty(): CharacterBuild[] {
   ];
 }
 
+/** Demo isolada. Ataque desarmado SRD tem snapshot próprio, sem criar item/registro
+ * de usuário, sem liberar arma empunhada em personagens reais. */
+export function defaultHandholdDemoParty(): CharacterBuild[] {
+  const build = generateCharacter({ level: 6, classId: "fighter", raceId: "human",
+    name: "Lira · Escaladora de treino", tokenId: "solar-fighter-m", weaponId: "longsword",
+    armorId: "leather", shieldId: null, seed: 7551 });
+  return [{
+    ...build, id: "handhold-demo", weaponId: "unarmed-strike", secondaryWeaponId: undefined,
+    shieldId: null, bag: [], skillRanks: { ...build.skillRanks, climb: 9, swim: 3 },
+    inventoryInstances: [{
+      instanceId: "demo-unarmed-strike", itemId: "unarmed-strike", quantity: 1, identified: true,
+      origin: "starting", boundSlot: "weapon", rulesVersion: "srd-3.5-v1",
+      resolved: { namePt: "Ataque desarmado", slot: "weapon", summaryPt: "Ataque desarmado de treino (1d3 não letal)",
+        magical: false, priceCp: null, weightLb: 0, support: "automated", bonuses: [],
+        baseId: "unarmed-strike", twoHanded: false, proficiency: "simple",
+        weaponStats: { kind: "melee", damageMedium: "1d3", damageSmall: "1d2", damageType: "bludgeoning",
+          critRange: 20, critMultiplier: 2, rangeIncrement: 0, light: true } },
+    }],
+  }];
+}
+
 export function startTacticalScenarioCombat(input: {
   scenarioId: TacticalScenarioId;
   builds: CharacterBuild[];
@@ -155,9 +184,10 @@ export function startTacticalScenarioCombat(input: {
   const scenario =
     TACTICAL_SCENARIOS.find((s) => s.id === input.scenarioId) ?? TACTICAL_SCENARIOS[0]!;
   const isHop = scenario.id === "vertical-hop";
-  const isVertical = scenario.id === "vertical-arena" || isHop;
+  const isHandhold = scenario.id === "vertical-climb-practice";
+  const isVertical = scenario.id === "vertical-arena" || isHop || isHandhold;
   const isAerial = scenario.id === "aerial-dragon";
-  const partyPositions = isAerial
+  const partyPositions = isHandhold ? [{ x: 10, y: 5 }] : isAerial
     ? AERIAL_ARENA_PARTY_SPAWNS
     : isVertical
       ? VERTICAL_ARENA_PARTY_SPAWNS
@@ -169,7 +199,7 @@ export function startTacticalScenarioCombat(input: {
           { x: 3, y: 5 },
           { x: 3, y: 7 },
         ];
-  const enemyPositions = isAerial
+  const enemyPositions = isHandhold ? [{ x: 1, y: 1 }] : isAerial
     ? AERIAL_ARENA_ENEMY_SPAWNS.map((s) => s.position)
     : isVertical
       ? VERTICAL_ARENA_ENEMY_SPAWNS
@@ -181,16 +211,22 @@ export function startTacticalScenarioCombat(input: {
   const map = isAerial
     ? structuredClone(AERIAL_ARENA_MAP)
     : isVertical
-      ? structuredClone(isHop ? VERTICAL_LONG_JUMP_ARENA_MAP : VERTICAL_ARENA_MAP)
+      ? structuredClone(isHandhold ? VERTICAL_HANDHOLD_ARENA_MAP : isHop ? VERTICAL_LONG_JUMP_ARENA_MAP : VERTICAL_ARENA_MAP)
       : {
           width: 14,
           height: 11,
           walls: ["6,2", "6,8"],
           scenarioName: scenario.title,
         };
-  const party = input.builds.map((build, index) =>
-    combatantFromBuild(build, partyPositions[index] ?? { x: 2, y: 2 + index }),
-  );
+  const scenarioBuilds = isHandhold ? defaultHandholdDemoParty() : input.builds;
+  const party = scenarioBuilds.map((build, index) => {
+    const combatant = combatantFromBuild(build, partyPositions[index] ?? { x: 2, y: 2 + index });
+    if (isHandhold) {
+      // Este perfil somente da demonstração não é uma arma empunhada.
+      combatant.attacks = combatant.attacks.map(a => ({ ...a, unarmed: true, defaultNonlethal: true }));
+    }
+    return combatant;
+  });
   const monsterDefs = scenario.monsterIds.map((monsterId) => getMonster(monsterId));
   const monsterNames = numberedMonsterNames(monsterDefs.map((def) => def.name));
   const monsters = monsterDefs.map((def, index) => {
@@ -268,8 +304,8 @@ export function startTacticalScenarioCombat(input: {
   }
   const companionBuilt = buildCompanionCombatantsForParty({
     partyCombatants: party,
-    ownerBuilds: input.builds,
-    companions: input.companions ?? [],
+    ownerBuilds: scenarioBuilds,
+    companions: isHandhold ? [] : input.companions ?? [],
     map,
     extraOccupied: monsterOccupied,
   });

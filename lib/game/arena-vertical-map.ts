@@ -144,3 +144,36 @@ export const VERTICAL_LONG_JUMP_ARENA_MAP: ArenaMap = {
     ],
   },
 };
+
+/** Paredes com apoios e patamares reais: não há posições fictícias suspensas. */
+export const VERTICAL_HANDHOLD_ARENA_MAP: ArenaMap = {
+  ...VERTICAL_LONG_JUMP_ARENA_MAP,
+  scenarioName: "Arena Vertical — Saltos e parede com apoios",
+  terrainLayout: {
+    ...VERTICAL_LONG_JUMP_ARENA_MAP.terrainLayout!,
+    revision: "arena-vertical-hop-v4",
+    surfaces: [
+      ...VERTICAL_LONG_JUMP_ARENA_MAP.terrainLayout!.surfaces,
+      { cell: "11,5", elevationFeet: 5, kind: "ledge", support: "walkable", maxFootprint: 1 },
+      { cell: "12,5", elevationFeet: 10, kind: "ledge", support: "walkable", maxFootprint: 1 },
+      { cell: "13,5", elevationFeet: 15, kind: "ledge", support: "walkable", maxFootprint: 1 },
+    ],
+    solids: [
+      ...VERTICAL_LONG_JUMP_ARENA_MAP.terrainLayout!.solids,
+      { cell: "11,5", bottomFeet: 0, topFeet: 5 },
+      { cell: "12,5", bottomFeet: 0, topFeet: 10 },
+      { cell: "13,5", bottomFeet: 0, topFeet: 15 },
+    ],
+    transitions: [
+      ...VERTICAL_LONG_JUMP_ARENA_MAP.terrainLayout!.transitions,
+      { id: "handhold-up-1", from: "10,5", to: "11,5", mode: "climb", traverseFeet: 5, dc: 15, requiresFreeHands: true },
+      { id: "handhold-down-1", from: "11,5", to: "10,5", mode: "climb", traverseFeet: 5, dc: 15, requiresFreeHands: true },
+      { id: "handhold-up-2", from: "11,5", to: "12,5", mode: "climb", traverseFeet: 5, dc: 15, requiresFreeHands: true },
+      { id: "handhold-down-2", from: "12,5", to: "11,5", mode: "climb", traverseFeet: 5, dc: 15, requiresFreeHands: true },
+      { id: "handhold-up-3", from: "12,5", to: "13,5", mode: "climb", traverseFeet: 5, dc: 15, requiresFreeHands: true },
+      { id: "handhold-down-3", from: "13,5", to: "12,5", mode: "climb", traverseFeet: 5, dc: 15, requiresFreeHands: true },
+      { id: "handhold-up-south", from: "12,6", to: "12,5", mode: "climb", traverseFeet: 10, dc: 15, requiresFreeHands: true },
+      { id: "handhold-down-south", from: "12,5", to: "12,6", mode: "climb", traverseFeet: 10, dc: 15, requiresFreeHands: true },
+    ],
+  },
+};

@@ -64,6 +64,7 @@ import {
   canMeleeReach,
   canOccupyAnchor,
   canUseClimbEdge,
+  supportedHandholdLane,
   canUseHopEdge,
   canUseJumpDownEdge,
   longJumpLane,
@@ -7207,6 +7208,31 @@ function resolveLongJump(state: CombatState, actor: Combatant, action: CombatAct
   });
 }
 
+/** Cada segmento termina num patamar real; não há suspensão ou concessão
+ * de mãos livres. Reserva apenas a distância de uma ação de movimento. */
+function canPerformSupportedClimb(
+  state: CombatState, actor: Combatant, edge: NonNullable<ReturnType<typeof findEdge>>, accelerated: boolean,
+): boolean {
+  const lane = supportedHandholdLane(state.map, actor, edge);
+  if (!lane || !canAct(actor) || actor.hp <= 0 || hasCondition(actor, "prone") ||
+      hasCondition(actor, "disabled") || hasCondition(actor, "grappled") || hasCondition(actor, "blinded") ||
+      isCombatantAirborne(state.map, actor) || actor.fiveFootStepUsed || actor.swapSpentMove ||
+      (isTacticsV2(state) && holdsForCombatant(state, actor.id).length > 0)) return false;
+  const cost = climbMovementCostFeet(edge, actor, accelerated);
+  const speed = effectiveSpeedFeet(actor), remaining = remainingMoveFeet(actor), moved = actor.movedFeet ?? 0;
+  // Não agrega duas ações de movimento em um único teste.
+  const actionRemaining = moved < speed ? speed - moved : remaining;
+  if (cost > speed || cost > remaining || cost > actionRemaining) return false;
+  if (state.zones?.some(zone => zone.expiresRound >= state.round && lane.some(p => zone.cells.includes(keyOf(p))))) return false;
+  if (!canOccupyAnchor(state, actor, lane[1])) return false;
+  const fromHeight = elevationAt(state.map, lane[0]), toHeight = elevationAt(state.map, lane[1]);
+  for (let z = Math.min(fromHeight, toHeight); z <= Math.max(fromHeight, toHeight); z++) {
+    const occupied = occupiedTerrainKeys(state, actor.id, { moverSize: actor.size, moverElevationFeet: z });
+    if (lane.some(p => occupied.has(keyOf(p)))) return false;
+  }
+  return true;
+}
+
 function resolveClimb(
   state: CombatState,
   actor: Combatant,
@@ -7233,8 +7259,10 @@ function resolveClimb(
 
   const accelerated = Boolean(action.accelerated);
   const costFeet = climbMovementCostFeet(edge, actor, accelerated);
-  if (!canAffordClimbMove(actor, costFeet)) {
-    throw new Error("Deslocamento insuficiente para escalar");
+  if (edge.requiresFreeHands
+    ? !canPerformSupportedClimb(state, actor, edge, accelerated)
+    : !canAffordClimbMove(actor, costFeet)) {
+    throw new Error("Deslocamento insuficiente ou face de escalada indisponível");
   }
 
   const from = { ...actor.position };
@@ -7249,7 +7277,8 @@ function resolveClimb(
   const modifiers: RollModifier[] = [{ label: "Escalar", value: baseMod }];
   if (accelPenalty) modifiers.push({ label: "acelerada", value: accelPenalty });
 
-  spendClimbMoveAction(actor, costFeet);
+  if (edge.requiresFreeHands) spendHopMovement(actor, costFeet);
+  else spendClimbMoveAction(actor, costFeet);
   faceToward(actor, to);
 
   const verb = toElev > fromElev ? "sobe" : toElev < fromElev ? "desce" : "escala";
@@ -7268,7 +7297,7 @@ function resolveClimb(
       path: [from, { ...to }],
       tag: "climb",
       modifiers,
-      message: `${actor.name} ${verb} com sucesso${accelLabel} (Escalar ${total} vs CD ${dc}, nível ${formatMeters(toElev)}).`,
+      message: `${actor.name} ${verb} com sucesso${accelLabel} (Escalar ${total} vs CD ${dc}, nível ${formatMeters(toElev)}${edge.requiresFreeHands ? `; custo ${formatMeters(costFeet)}` : ""}).`,
     });
     return;
   }
@@ -7308,6 +7337,10 @@ function resolveClimb(
       : `${actor.name} falha por 5 ou mais ao escalar${accelLabel} (${total} vs CD ${dc}) e escorrega de volta à origem (${formatMeters(fromElev)}).`,
   });
 
+  if (edge.requiresFreeHands && fellDown && jumpDownFeatherFall(state, { ...actor, position: from }, edge)) {
+    log(state, { type: "condition", actorId: actor.id, message: `${actor.name} aterrissa sem dano graças a Queda Suave.` });
+    return;
+  }
   if (fall.diceCount > 0) {
     const rolled = rollDice(rng, `${fall.diceCount}d6`);
     const dice = diceFromRolls(6, rolled.rolls);
@@ -8555,7 +8588,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         const to = parseCellKey(edge.to, state.map);
         if (!to || !canOccupyAnchor(state, actor, to)) continue;
         const normalCost = climbMovementCostFeet(edge, actor, false);
-        if (canAffordClimbMove(actor, normalCost)) {
+        if (edge.requiresFreeHands ? canPerformSupportedClimb(state, actor, edge, false) : canAffordClimbMove(actor, normalCost)) {
           actions.push({
             type: "climb",
             actorId: actor.id,
@@ -8567,7 +8600,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         }
         if ((actor.climbSpeed ?? 0) <= 0) {
           const accelCost = climbMovementCostFeet(edge, actor, true);
-          if (accelCost < normalCost && canAffordClimbMove(actor, accelCost)) {
+          if (accelCost < normalCost && (edge.requiresFreeHands ? canPerformSupportedClimb(state, actor, edge, true) : canAffordClimbMove(actor, accelCost))) {
             actions.push({
               type: "climb",
               actorId: actor.id,
@@ -10109,7 +10142,8 @@ function spendInterruptedMove(state: CombatState, actor: Combatant, action: Comb
   if (action.type === "climb") {
     const edge = action.edgeId ? findEdge(state.map, action.edgeId) : undefined;
     const cost = edge ? climbMovementCostFeet(edge, actor, Boolean(action.accelerated)) : actor.speed;
-    spendClimbMoveAction(actor, cost);
+    if (edge?.requiresFreeHands) spendHopMovement(actor, cost);
+    else spendClimbMoveAction(actor, cost);
     return;
   }
   if (action.type === "withdraw") {
@@ -10170,7 +10204,9 @@ function finishInterruptedAction(
       spendInterruptedMove(state, actor, action);
     }
   } else if (action.type === "climb") {
-    if (canAct(actor) && actor.hp > 0 && !hasCondition(actor, "prone")) {
+    const edge = action.edgeId ? findEdge(state.map, action.edgeId) : undefined;
+    if (canAct(actor) && actor.hp > 0 && !hasCondition(actor, "prone") &&
+        (!edge?.requiresFreeHands || canPerformSupportedClimb(state, actor, edge, Boolean(action.accelerated)))) {
       resolveClimb(state, actor, action, rng);
     } else {
       spendInterruptedMove(state, actor, action);
@@ -11060,6 +11096,10 @@ function applyActionImpl(
       resolveJump();
     }
   } else if (action.type === "climb") {
+    const edge = chosen.edgeId ? findEdge(next.map, chosen.edgeId) : undefined;
+    const strict = edge?.requiresFreeHands;
+    if (strict && options.aiAuto) throw new Error("Escalada com apoios requer escolha consciente.");
+    const canResume = () => !strict || (edge && canPerformSupportedClimb(next, actor, edge, Boolean(chosen.accelerated)));
     const threatened = threatenedByEnemy(next, actor);
     if (threatened) {
       const result = provokeAoo(next, actor, actor.position, rng, "escalada em área ameaçada", {
@@ -11071,9 +11111,9 @@ function applyActionImpl(
       });
       if (result === "paused") {
         paused = true;
-      } else if (result === "ok" && canAct(actor) && !hasCondition(actor, "prone")) {
+      } else if (result === "ok" && canAct(actor) && !hasCondition(actor, "prone") && canResume()) {
         resolveClimb(next, actor, chosen, rng);
-      } else if (result === "prone") {
+      } else if (result === "prone" || (strict && result === "ok")) {
         spendInterruptedMove(next, actor, chosen);
       }
     } else {

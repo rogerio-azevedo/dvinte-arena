@@ -327,6 +327,12 @@ export function validateTerrainLayout(map: ArenaMap): string[] {
       if (typeof edge.dc !== "number" || !Number.isInteger(edge.dc) || edge.dc < 0) {
         errors.push(`Transição de escalada ${edge.id} exige dc inteiro >= 0`);
       }
+      if (edge.requiresFreeHands) {
+        const rise = Math.abs((surfaceMap.get(edge.to)?.elevationFeet ?? 0) - (surfaceMap.get(edge.from)?.elevationFeet ?? 0));
+        if ((rise !== 5 && rise !== 10) || edge.traverseFeet !== rise || edge.dc !== 15) {
+          errors.push(`Face com apoios ${edge.id} exige desnível de 5/10 pés, percurso vertical correspondente e CD 15`);
+        }
+      }
     } else if (edge.mode === "hop") {
       const rise = (surfaceMap.get(edge.to)?.elevationFeet ?? 0) - (surfaceMap.get(edge.from)?.elevationFeet ?? 0);
       if (edge.traverseFeet !== 10 || edge.dc !== 10 || rise < 1 || rise > 2 || edge.requiresFreeHands) {
@@ -1565,8 +1571,7 @@ export function canUseClimbEdge(
   edge: TerrainEdge,
 ): boolean {
   if (edge.mode !== "climb") return false;
-  // Reservado para V2 (paredes altas com 2 mãos livres).
-  if (edge.requiresFreeHands) return false;
+  if (edge.requiresFreeHands && (edge.dc !== 15 || ![5, 10].includes(edge.traverseFeet) || !hasTwoClimbingHands(combatant))) return false;
   if (edge.allowedSizes && !edge.allowedSizes.includes(combatant.size)) return false;
   if (combatant.canClimb === false) return false;
   if (combatant.canClimb === true) return true;
@@ -1577,6 +1582,35 @@ export function canUseClimbEdge(
     type.includes("humanoid") ||
     type.includes("giant")
   );
+}
+
+/** Recorte humanoide: sem transformação, item empunhado ou escudo físico.
+ * A ficha deve comprovar mãos livres; ID desconhecido falha fechado. Ataque
+ * desarmado padrão não ocupa mão. Escudo mágico de força não é empunhado. */
+export function hasTwoClimbingHands(actor: Combatant): boolean {
+  if (actor.kind !== "pc" || actor.activeTransformation || actor.incorporeal ||
+      actor.size !== "small" && actor.size !== "medium" ||
+      actor.canClimb === false || (actor.climbSpeed ?? 0) > 0 ||
+      actor.restraint || actor.drawnRestraint ||
+      (actor.shieldItemId && actor.shieldItemId !== "none") || (actor.wornShieldBonus ?? 0) > 0 ||
+      (!actor.shieldItemId && actor.shieldBonus > (actor.spellShieldBonus ?? 0))) return false;
+  if (actor.weaponItemId) return actor.weaponItemId === "unarmed-strike" && !actor.weaponTwoHanded;
+  return !actor.weaponTwoHanded && actor.attacks.every(a => a.unarmed || a.kind === "natural");
+}
+
+/** Coordenadas lógicas de duas superfícies realmente apoiadas. Não cria posição suspensa. */
+export function supportedHandholdLane(map: ArenaMap, actor: Combatant, edge: TerrainEdge): Position[] | undefined {
+  if (edge.mode !== "climb" || !edge.requiresFreeHands || !canUseClimbEdge(actor, edge) || edge.dc !== 15) return undefined;
+  const from = parseCellKey(edge.from, map), to = parseCellKey(edge.to, map);
+  if (!from || !to || edge.from !== keyOf(actor.position) ||
+      Math.abs(from.x - to.x) + Math.abs(from.y - to.y) !== 1 ||
+      !footprintSupported(map, from, actor.size) || !footprintSupported(map, to, actor.size) ||
+      roughTerrainAt(map, from, actor.size) || roughTerrainAt(map, to, actor.size)) return undefined;
+  const rise = Math.abs(elevationAt(map, from) - elevationAt(map, to));
+  const top = Math.max(elevationAt(map, from), elevationAt(map, to)) + verticalSpaceFeet(actor.size);
+  if ((rise !== 5 && rise !== 10) || edge.traverseFeet !== rise ||
+      ceilingAt(map, from) < top || ceilingAt(map, to) < top) return undefined;
+  return [from, to];
 }
 
 /**
