@@ -167,7 +167,7 @@ describe("P0 — Contrato único de execução, identidade canônica e cobertura
 
     // Os 9 registros runtime rotulados Consulta JAMAIS são promovidos por mero handler
     for (const id of RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS) {
-      expect(isSpellRuntimeExecutable(id)).toBe(true);
+      expect(isSpellRuntimeExecutable(id)).toBe(id !== "stoneskin" && id !== "shield-other");
       expect(getHonestCatalogSupportForSpell(id)).toBe("reference");
       expect(resolveCompendiumEntry(id, "spell").support).toBe("reference");
       expect(getSpell(id).support).toBe("reference");
@@ -212,7 +212,7 @@ describe("P0 — Contrato único de execução, identidade canônica e cobertura
     }) as {
       counts?: { spellsExecutable?: number };
     };
-    expect(mcpOverview.counts?.spellsExecutable).toBe(89);
+    expect(mcpOverview.counts?.spellsExecutable).toBe(87);
     const mcpSpells = queryCharacterCatalog({
       category: "spells",
       onlyExecutable: true,

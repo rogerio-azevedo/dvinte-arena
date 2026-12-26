@@ -43,6 +43,8 @@ import {
   isSpellCastActionExecutable,
   isSpellRuntimeExecutable,
 } from "./runtime-contract";
+import { resolveP1aBuffEffect } from "./p1a-combat";
+import { getSpellEffect } from "./effects";
 import { validateDivineMetamagic, validateDurationMetamagic, validateSceneBuffEntry } from "./metamagic";
 
 const HERO_SCORES = { str: 16, dex: 14, con: 14, int: 14, wis: 20, cha: 16 };
@@ -175,6 +177,16 @@ function forceTurn(state: CombatState, actorId: string): CombatState {
   return { ...state, turnIndex: idx };
 }
 
+function seedPriorEffect(state: CombatState, actorId: string, targetId: string, spellId: string, cl: number): CombatState {
+  const next = structuredClone(state);
+  const spell = getSpell(spellId);
+  const effect = getSpellEffect(spellId);
+  if (effect?.kind !== "buff") throw new Error("fixture requires buff");
+  resolveP1aBuffEffect({state:next, actor:next.combatants.find(c=>c.id===actorId)!, primaryTarget:next.combatants.find(c=>c.id===targetId)!,
+    spell,effect,action:{type:"cast",actorId,targetId,spellId},cl,durationRounds:cl*100,durationKind:"rounds",rulesVersion:"checks-v3",logFn:()=>{}});
+  return next;
+}
+
 function nextTurnOf(state: CombatState, actorId: string): CombatState {
   let next = state;
   for (let i = 0; i < next.initiative.length * 2 + 2; i += 1) {
@@ -198,7 +210,7 @@ describe("P1A — Contrato, honestidade de badges e débito canônico dos 14 IDs
     const summary = summarizeAllSpellCoverage();
     expect(summary.totalAudited).toBe(94);
     expect(summary.p1aCount).toBe(14);
-    expect(summary.playableRuntimeCount).toBe(89);
+    expect(summary.playableRuntimeCount).toBe(87);
     expect(summary.byCatalogSupport).toEqual({
       automated: 61,
       partial: 5,
@@ -208,14 +220,15 @@ describe("P1A — Contrato, honestidade de badges e débito canônico dos 14 IDs
 
     const shardById = new Map(getSpellShard().map((s) => [s.id, s]));
     for (const id of P1A_SPELL_IDS) {
-      expect(isSpellRuntimeExecutable(id)).toBe(true);
-      expect(isSpellCastActionExecutable(id)).toBe(true);
+      const allowed = id !== "stoneskin" && id !== "shield-other";
+      expect(isSpellRuntimeExecutable(id)).toBe(allowed);
+      expect(isSpellCastActionExecutable(id)).toBe(allowed);
       expect(getHonestCatalogSupportForSpell(id)).toBe("reference");
       expect(resolveCompendiumEntry(id, "spell").support).toBe("reference");
       expect(getSpell(id).support).toBe("reference");
       expect(shardById.get(id)?.support).toBe("reference");
       expect(P1A_SPELL_COVERAGE_MATRIX[id]?.limitationsPt).toBeTruthy();
-      expect(ALL_SPELL_COVERAGE_MATRIX[id]?.exactPreparedDebit).toBe(true);
+      expect(ALL_SPELL_COVERAGE_MATRIX[id]?.exactPreparedDebit).toBe(allowed);
       expect(getSpellCoverage(id)?.catalogSupport).toBe("reference");
     }
 
@@ -256,14 +269,10 @@ describe("P1A — Contrato, honestidade de badges e débito canônico dos 14 IDs
       search: "stoneskin",
       limit: 10,
     }) as { items: Array<{ id: string; supportStatus: string; compendiumSupport: string }> };
-    expect(mcpRes.items.find((x) => x.id === "stoneskin")).toMatchObject({
-      id: "stoneskin",
-      supportStatus: "executable",
-      compendiumSupport: "reference",
-    });
+    expect(mcpRes.items.find((x) => x.id === "stoneskin")).toBeUndefined();
   });
 
-  test("executa todas as 14 magias P1A com débito exato de preparo e zero fallback legado", () => {
+  test("executa 12 magias P1A e bloqueia 2 por recursos sem gastar preparo", () => {
     const classPlan: Record<(typeof P1A_SPELL_IDS)[number], { cls: "cleric" | "druid"; circle: number }> = {
       "magic-weapon": { cls: "cleric", circle: 1 },
       "magic-weapon-greater": { cls: "cleric", circle: 4 },
@@ -303,11 +312,18 @@ describe("P1A — Contrato, honestidade de badges e débito canônico dos 14 IDs
 
       const prep = caster.preparedEntries![0]!;
       expect(prep.spellId).toBe(spellId);
-      expect(prep.executable).toBe(true);
       expect(prep.spent).toBe(false);
+      if (spellId === "stoneskin" || spellId === "shield-other") {
+        expect(prep.executable).toBe(false);
+        expect(getLegalActions(state,caster.id).some(a=>a.spellId===spellId)).toBe(false);
+        expect(()=>applyAction(state,{type:"cast",actorId:caster.id,targetId:dino.id,spellId,preparedEntryId:prep.entryId})).toThrow(/250 PO|anéis de platina/);
+        expect(state.combatants.find(c=>c.id===caster.id)?.preparedEntries?.[0]?.spent).toBe(false);
+        continue;
+      }
+      expect(prep.executable).toBe(true);
 
       const targetId =
-        spellId === "magic-fang" || spellId === "magic-fang-greater" || spellId === "shield-other"
+        spellId === "magic-fang" || spellId === "magic-fang-greater"
           ? dino.id
           : caster.id;
 
@@ -884,13 +900,8 @@ describe("P1A — Proteções Elementais, Pele Rochosa, Proteção contra o Mal 
     });
     state = forceTurn(state, druid.id);
     const prep = druid.preparedEntries![0]!;
-    state = applyAction(state, {
-      type: "cast",
-      actorId: druid.id,
-      targetId: druid.id,
-      spellId: "stoneskin",
-      preparedEntryId: prep.entryId,
-    });
+    expect(()=>applyAction(state,{type:"cast",actorId:druid.id,targetId:druid.id,spellId:"stoneskin",preparedEntryId:prep.entryId})).toThrow(/250 PO/);
+    state = seedPriorEffect(state,druid.id,druid.id,"stoneskin",10);
     const target = state.combatants.find((c) => c.id === druid.id)!;
     expect(target.activeEffects?.find((e) => e.effectSpecId === "spell:stoneskin")?.damageReductionEffect).toEqual({
       amount: 10,
@@ -1052,8 +1063,11 @@ describe("P1A — Proteções Elementais, Pele Rochosa, Proteção contra o Mal 
     expect(resolveFlightCapabilities(strider)[0]!.effectiveSpeedFeet).toBe(60);
 
     // Com melhoria de equipamento (Botas de Passos Largos +10), Passos Longos +10 NÃO empilha!
-    strider.equipmentSpeedBonus = 10;
-    expect(effectiveSpeedBreakdown(strider).totalFeet).toBe(30); // base já inclui as botas -> +0 líquido
+    const boots = combatantFromBuild({...makeSyntheticCasterBuild({id:"boots-druid",classId:"druid",level:8}), gear:{feet:"boots-striding"}},{x:2,y:2});
+    expect(boots.equipmentSpeedBonus).toBe(10);
+    expect(boots.speed).toBe(40);
+    boots.activeEffects = strider.activeEffects;
+    expect(effectiveSpeedBreakdown(boots).totalFeet).toBe(40);
   });
 });
 
@@ -1119,16 +1133,11 @@ describe("P1A — Escudo no Outro, Proteção contra a Morte, Movimentação Liv
         spellId: "shield-other",
         preparedEntryId: prep.entryId,
       }),
-    ).toThrow(/outro aliado/i);
+    ).toThrow(/anéis de platina/i);
 
     // Positivo: conjura sobre aliado -> +1 deflexão e +1 resistência
-    state = applyAction(state, {
-      type: "cast",
-      actorId: cleric.id,
-      targetId: ally.id,
-      spellId: "shield-other",
-      preparedEntryId: prep.entryId,
-    });
+    expect(()=>applyAction(state,{type:"cast",actorId:cleric.id,targetId:ally.id,spellId:"shield-other",preparedEntryId:prep.entryId})).toThrow(/anéis de platina/);
+    state = seedPriorEffect(state,cleric.id,ally.id,"shield-other",8);
     const allyWarded = state.combatants.find((c) => c.id === ally.id)!;
     expect(allyWarded.deflection).toBe(1);
     expect(effectiveSaveBreakdownDetailed(allyWarded, "fort").total).toBe(
@@ -1758,13 +1767,8 @@ describe("P1A — Metamagia (Estender / Persistente / DMM), Exploração, Fog e 
     // Conjura Escudo no Outro e simula morte do conjurador -> vínculo encerra imediatamente
     st = nextTurnOf(st, cleric.id);
     const soPrep = cleric.preparedEntries!.find((e) => e.spellId === "shield-other")!;
-    st = applyAction(st, {
-      type: "cast",
-      actorId: cleric.id,
-      targetId: ally.id,
-      spellId: "shield-other",
-      preparedEntryId: soPrep.entryId,
-    });
+    expect(()=>applyAction(st,{type:"cast",actorId:cleric.id,targetId:ally.id,spellId:"shield-other",preparedEntryId:soPrep.entryId})).toThrow(/anéis de platina/);
+    st = seedPriorEffect(st,cleric.id,ally.id,"shield-other",10);
     const liveCleric = st.combatants.find((c) => c.id === cleric.id)!;
     liveCleric.hp = -10;
     liveCleric.conditions = ["dead"];

@@ -6,6 +6,7 @@ import {
   formatSpellListPt,
   type CompendiumCharacterContext,
 } from "@/lib/data/compendium/display";
+import { spellMandatoryResourceBlockReason } from "@/lib/rules/spells/runtime-contract";
 import { SCHOOL_PT, SUPPORT_LEVEL_PT } from "@/lib/data/compendium/glossary";
 import type {
   GrimoireCircleView,
@@ -276,6 +277,7 @@ export function PreparedCircleCard({
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-medium text-[#f3e6d0]">{spell.namePt}</span>
+                            {spellMandatoryResourceBlockReason(spell.spellId) && <span className="text-amber-200 text-[11px]">{spellMandatoryResourceBlockReason(spell.spellId)}</span>}
                             {spell.school && (
                               <span className="text-[10px] text-[#9b866e]">
                                 {SCHOOL_PT[spell.school] ?? spell.school}
@@ -522,6 +524,7 @@ export function PreparedCircleCard({
                             <span className="font-semibold text-[#f3e6d0]">
                               {circleView.domainOccurrence.namePt}
                             </span>
+                            {spellMandatoryResourceBlockReason(circleView.domainOccurrence.spellId) && <span className="text-amber-200 text-[11px]">{spellMandatoryResourceBlockReason(circleView.domainOccurrence.spellId)}</span>}
                           </div>
                           <div className="mt-1 flex flex-wrap items-center gap-1.5">
                             {circleView.domainOccurrence.metamagic && (
@@ -678,6 +681,7 @@ function PreparedGroupRow({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-medium text-[#f3e6d0]">{group.namePt}</span>
+            {spellMandatoryResourceBlockReason(group.spellId) && <span className="text-amber-200 text-[11px]">{spellMandatoryResourceBlockReason(group.spellId)}</span>}
             <span className="rounded-md bg-[#2a1d12] px-1.5 py-0.5 text-[11px] font-bold text-[#f0c36a]">
               ×{group.count}
             </span>

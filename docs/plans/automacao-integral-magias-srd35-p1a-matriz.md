@@ -4,19 +4,21 @@
 - **Branch P1A:** `feat/spell-automation-p1a-2612`
 - **Contrato de runtime:** `spell-runtime-p1a-v1` (`lib/rules/spells/runtime-contract.ts`, `lib/rules/spells/coverage-matrix.ts`)
 - **Fonte canônica verificada:** `lib/data/compendium/generated/spells.json` (SRD 3.5 local fixado `c7f30a0ce11a579f75456746f278a4c75f67b4c1`) + errata oficial PHB 3.5 (02/06/2006) documentada explicitamente quando aplicável (`righteous-might`, consistente com `divine-favor`).
-- **Política de selos (badge honesty):** **Nenhuma das 14 magias P1A foi promovida para `automated` ou `partial` no compêndio (`spells.json`)** apenas por possuir execução no motor. Todas permanecem honestamente rotuladas `reference` até homologação integral das lacunas residuais listadas abaixo.
+- **Gate de integração:** Pele Rochosa e Escudo no Outro ficam não executáveis em todas as superfícies até validação/consumo de componentes/focos. Os efeitos permanecem implementados e testados isoladamente, sem opção de conjuração gratuita. Passos Longos considera bônus de velocidade já incorporado pelo equipamento na ficha real.
+
+**Política de selos (badge honesty):** **Nenhuma das 14 magias P1A foi promovida para `automated` ou `partial` no compêndio (`spells.json`)** apenas por possuir execução no motor. Todas permanecem honestamente rotuladas `reference` até homologação integral das lacunas residuais listadas abaixo.
 
 ## 1. Totais Acumulados (P0 + P1A)
 
 | Indicador | P0 (`7583efa`) | + P1A | Total Atual |
 |---|---:|---:|---:|
 | Registros auditados na matriz | 80 | +14 | **94** |
-| Registros executáveis no runtime (`SPELLS`) | 75 | +14 | **89** |
+| Registros com rota no runtime (`SPELLS`) | 75 | +14 | **89** (87 conjuráveis: 2 bloqueados por recurso obrigatório) |
 | `SPELL_EFFECTS` declarativos | 69 | +14 | **83** |
 | Selo `automated` no compêndio (`spells.json`) | 61 | 0 | **61** |
 | Selo `partial` no compêndio (`spells.json`) | 5 | 0 | **5** |
 | Selo `reference` no compêndio com rota runtime | 9 | +14 | **23** |
-| Pré-buffs divinos homologados em exploração (`scene_cast_buff`) | 17 | +13 | **30** |
+| Pré-buffs divinos homologados em exploração (`scene_cast_buff`) | 17 | +11 | **28** |
 
 ## 2. Matriz Honesta dos 14 IDs do Lote P1A
 

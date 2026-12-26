@@ -134,6 +134,7 @@ import { getSpellEffect, inferBuffDurationKind } from "../spells/effects";
 import {
   canonicalizeSpellId,
   isSpellCastActionExecutable,
+  spellMandatoryResourceBlockReason,
   isSpellRuntimeExecutable,
 } from "../spells/runtime-contract";
 import { allocateSleepTargets, awakenMagicalSleep, hasMagicalSleep, srdSleepImmunity, usesSrdSleepAllocation, usesSrdSleepWake } from "../sleep-allocation";
@@ -11585,6 +11586,10 @@ function applyActionImpl(
       ? { ...action, spellId: canonicalizeSpellId(action.spellId) }
       : action;
 
+  if (normalizedAction.type === "cast" && normalizedAction.spellId) {
+    const blocked = spellMandatoryResourceBlockReason(normalizedAction.spellId);
+    if (blocked) throw new Error(blocked);
+  }
   const legal = customFlightAction || customMove ? [] : getLegalActions(next, actor.id);
   if (normalizedAction.metamagic) {
     if (normalizedAction.type !== "cast" || !normalizedAction.preparedEntryId || !normalizedAction.spellId) throw new Error("Metamagia exige preparo explícito");

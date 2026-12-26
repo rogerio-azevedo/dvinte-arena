@@ -1,3 +1,4 @@
+import { spellMandatoryResourceBlockReason } from "./runtime-contract";
 import type { ActiveEffect, Combatant, CombatPreparedSpellEntry } from "../types";
 import { getSpellEffect } from "./effects";
 
@@ -70,11 +71,13 @@ const SCENE_BUFFS = new Set([
   "barkskin", "shield-of-faith", "magic-vestment", "aid", "resistance",
   // Lote P1A com contrato seguro de exploração (Força dos Justos fica restrita a combate pelo crescimento de ocupação).
   "magic-weapon", "magic-weapon-greater", "magic-fang", "magic-fang-greater",
-  "protection-from-evil", "resist-energy", "protection-from-energy", "stoneskin",
-  "longstrider", "shield-other", "death-ward", "freedom-of-movement", "spell-immunity",
+  "protection-from-evil", "resist-energy", "protection-from-energy",
+  "longstrider", "death-ward", "freedom-of-movement", "spell-immunity",
 ]);
 
 export function validateSceneBuffEntry(actor: Combatant, entry: CombatPreparedSpellEntry | undefined): string | null {
+  const blocked = entry && spellMandatoryResourceBlockReason(entry.spellId);
+  if (blocked) return blocked;
   if (!entry || entry.spent || !entry.executable || entry.viaAnyspell) return "Preparo de magia indisponível";
   const progression = actor.casterProgressions?.find(p => p.listId === entry.progressionId);
   if (progression?.caster !== "divine" || progression.casting !== "prepared") return "Pré-buff exige preparo divino";

@@ -259,12 +259,12 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
   }
 
   const isUnpromotedRuntime = (RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS as readonly string[]).includes(canonical);
-  const combatSurfaceStatus: SpellSurfaceStatus = isUnpromotedRuntime
+  const combatSurfaceStatus: SpellSurfaceStatus = !executable ? "reference" : isUnpromotedRuntime
     ? "partial"
     : catalogSupport === "partial"
       ? "partial"
       : "automated";
-  const explorationStatus: SpellSurfaceStatus = SCENE_EXPLORATION_BUFF_IDS.has(canonical)
+  const explorationStatus: SpellSurfaceStatus = executable && SCENE_EXPLORATION_BUFF_IDS.has(canonical)
     ? catalogSupport === "partial"
       ? "partial"
       : "automated"
@@ -315,7 +315,7 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
     route,
     catalogSupport,
     executable,
-    exactPreparedDebit: true,
+    exactPreparedDebit: executable,
     variableRangeScaling,
     rulesReviewed: true,
     surfaces: {
@@ -327,7 +327,7 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
       mcpCopilot: combatSurfaceStatus,
       grimoire: "automated",
     },
-    limitationsPt: P0_SPECIFIC_LIMITATIONS[canonical] ?? null,
+    limitationsPt: !executable ? ("Conjuração bloqueada por componente/foco obrigatório ainda não validado. " + (P0_SPECIFIC_LIMITATIONS[canonical] ?? "")) : P0_SPECIFIC_LIMITATIONS[canonical] ?? null,
     evidenceTests: [...evidenceTests],
   };
 }

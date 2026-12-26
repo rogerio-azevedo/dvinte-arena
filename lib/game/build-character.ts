@@ -1650,6 +1650,7 @@ export function combatantFromBuild(
       );
     }
   }
+  if (loadout.speedBonus > 0) combatant.equipmentSpeedBonus = loadout.speedBonus;
   return combatant;
 }
 

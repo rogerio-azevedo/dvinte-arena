@@ -93,7 +93,16 @@ export function getSpellExecutionRoute(spellId: string): SpellExecutionRoute {
  * Exclui explicitamente `anyspell`/`anyspell-greater` (preparo ritual), os 3 verbetes
  * não jogáveis e as 535 magias exclusivamente de consulta.
  */
+/** A rota está registrada, mas não pode gastar slot sem os componentes obrigatórios. */
+export function spellMandatoryResourceBlockReason(spellId: string): string | null {
+  switch (canonicalizeSpellId(spellId)) {
+    case "stoneskin": return "Pele Rochosa exige consumo de pó de diamante de 250 PO. A conjuração automática aguarda suporte ao componente material.";
+    case "shield-other": return "Escudo no Outro exige dois anéis de platina de 50 PO cada como foco. A conjuração automática aguarda validação dos focos.";
+    default: return null;
+  }
+}
 export function isSpellRuntimeExecutable(spellId: string): boolean {
+  if (spellMandatoryResourceBlockReason(spellId)) return false;
   const route = getSpellExecutionRoute(spellId);
   return route === "spell-effects" || route === "vision" || route === "transform";
 }
@@ -103,6 +112,7 @@ export function isSpellRuntimeExecutable(spellId: string): boolean {
  * `polymorph` exige a rota especializada `transform` (com seleção de forma e fonte explícita).
  */
 export function isSpellCastActionExecutable(spellId: string): boolean {
+  if (spellMandatoryResourceBlockReason(spellId)) return false;
   const route = getSpellExecutionRoute(spellId);
   return route === "spell-effects" || route === "vision";
 }
@@ -183,7 +193,7 @@ export const P0_ALL_RUNTIME_SPELL_IDS: readonly string[] = [
   ...TRANSFORM_RUNTIME_SPELL_IDS,
 ];
 
-/** Todos os registros runtime executáveis (75 P0 + 14 P1A = 89). */
+/** Registros runtime com handler (89), incluindo dois bloqueados por componentes obrigatórios. */
 export const ALL_RUNTIME_SPELL_IDS: readonly string[] = [
   ...Object.keys(SPELL_EFFECTS),
   ...VISION_RUNTIME_SPELL_IDS,

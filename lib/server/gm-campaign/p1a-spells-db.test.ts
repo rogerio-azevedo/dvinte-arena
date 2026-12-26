@@ -258,12 +258,9 @@ describe.skipIf(!QA_DB_URL)(
             preparedEntryId: peEntry.entryId,
             energyType: "fire",
           });
-          await command(p1.id, {
-            type: "scene_cast_buff",
-            heroId: clericHeroId,
-            targetHeroId: druidHeroId,
-            preparedEntryId: soEntry.entryId,
-          });
+          await expect(command(p1.id, {
+            type: "scene_cast_buff", heroId: clericHeroId, targetHeroId: druidHeroId, preparedEntryId: soEntry.entryId,
+          })).rejects.toThrow(/anéis de platina/);
           await command(p1.id, {
             type: "scene_cast_buff",
             heroId: clericHeroId,
@@ -271,12 +268,9 @@ describe.skipIf(!QA_DB_URL)(
             preparedEntryId: siEntry.entryId,
             spellImmunityIds: ["magic-missile", "fireball"],
           });
-          await command(p2.id, {
-            type: "scene_cast_buff",
-            heroId: druidHeroId,
-            targetHeroId: druidHeroId,
-            preparedEntryId: stoneskinEntry.entryId,
-          });
+          await expect(command(p2.id, {
+            type: "scene_cast_buff", heroId: druidHeroId, targetHeroId: druidHeroId, preparedEntryId: stoneskinEntry.entryId,
+          })).rejects.toThrow(/250 PO/);
           await command(p2.id, {
             type: "scene_cast_buff",
             heroId: druidHeroId,
@@ -289,7 +283,7 @@ describe.skipIf(!QA_DB_URL)(
           const druidVitals = afterBuffs.members.find((m) => m.heroId === druidHeroId)?.vitals;
 
           expect(clericVitals?.spentPreparedEntryIds).toEqual(
-            expect.arrayContaining([peEntry.entryId, soEntry.entryId, siEntry.entryId]),
+            expect.arrayContaining([peEntry.entryId, siEntry.entryId]),
           );
           expect(
             clericVitals?.activeEffects?.find(
@@ -300,19 +294,9 @@ describe.skipIf(!QA_DB_URL)(
             clericVitals?.activeEffects?.find((e) => e.effectSpecId === "spell:spell-immunity")
               ?.spellImmunitySpellIds,
           ).toEqual(["magic-missile", "fireball"]);
-          expect(
-            druidVitals?.activeEffects?.find((e) => e.effectSpecId === "spell:stoneskin")
-              ?.damageReductionEffect,
-          ).toEqual({
-            amount: 10,
-            bypass: "adamantine",
-            remainingAbsorption: 100,
-            maxAbsorption: 100,
-          });
-          expect(
-            druidVitals?.activeEffects?.find((e) => e.effectSpecId === "spell:shield-other")
-              ?.shieldOtherLink?.casterId,
-          ).toBe(clericHeroId);
+          expect(clericVitals?.spentPreparedEntryIds ?? []).not.toContain(soEntry.entryId);
+          expect(druidVitals?.spentPreparedEntryIds ?? []).not.toContain(stoneskinEntry.entryId);
+          expect(druidVitals?.activeEffects?.some(e=>e.effectSpecId==="spell:stoneskin" || e.effectSpecId==="spell:shield-other")).toBe(false);
           expect(
             druidVitals?.activeEffects?.some(
               (e) => e.effectSpecId === "spell:longstrider" && e.speedBonusLandOnly === true,
