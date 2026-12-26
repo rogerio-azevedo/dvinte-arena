@@ -480,3 +480,41 @@ test("Treino de escalada usa demonstração desarmada própria mesmo com herói 
   expect(own).toEqual(before);
   expect(requestLocalSandboxSnapshots).not.toHaveBeenCalled();
 });
+
+test("reload mid-initiative restores active local combat from sessionStorage without resetting deadlineAtMs", async () => {
+  vi.useRealTimers();
+  const first = render(<LocalArena />);
+  await act(async () => {
+    await Promise.resolve();
+  });
+  openTraining();
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: /Matilha de Lobos/ }));
+  });
+  expect(last.interactiveRolls?.phase).toBe("initiative");
+  const firstReq = last.interactiveRolls!.pending[0]!;
+  const secondReq = last.interactiveRolls!.pending[1]!;
+  const originalDeadline = secondReq.deadlineAtMs;
+
+  // Rola apenas o 1º herói; 2º continua pendente
+  await act(async () => {
+    lastAction({
+      type: "resolve-roll",
+      actorId: firstReq.actorId,
+      rollRequestId: firstReq.id,
+    });
+  });
+  expect(last.interactiveRolls!.pending).toHaveLength(1);
+  expect(last.interactiveRolls!.pending[0]!.id).toBe(secondReq.id);
+
+  // Simula reload (unmount + novo mount do LocalArena)
+  first.unmount();
+  render(<LocalArena />);
+  await waitFor(() => {
+    expect(screen.queryByRole("button", { name: "Voltar à seleção" })).toBeTruthy();
+  });
+  expect(last.interactiveRolls?.phase).toBe("initiative");
+  expect(last.interactiveRolls?.pending).toHaveLength(1);
+  expect(last.interactiveRolls?.pending[0]!.id).toBe(secondReq.id);
+  expect(last.interactiveRolls?.pending[0]!.deadlineAtMs).toBe(originalDeadline);
+});

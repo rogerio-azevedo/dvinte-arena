@@ -137,6 +137,7 @@ export function LocalArena() {
   const [sessionId, setSessionId] = useState(0);
   const busy = monstersActing(combat);
   const claimed = useRef<string | null>(null);
+  const sessionHydratedRef = useRef(false);
 
   useEffect(() => {
     void ensureCharacters();
@@ -157,23 +158,26 @@ export function LocalArena() {
       if (cancelled || typeof window === "undefined") return;
       try {
         const raw = window.sessionStorage.getItem(LOCAL_ARENA_SESSION_KEY);
-        if (!raw) return;
-        const parsed = JSON.parse(raw) as PersistedLocalArenaRun;
-        if (parsed?.combat && parsed.combat.status === "active" && Array.isArray(parsed.builds)) {
-          const exp = expireArenaPendingRolls(parsed.combat, currentTimestampMs());
-          setBuilds(parsed.builds);
-          setCompanions(parsed.companions ?? []);
-          setStage(parsed.stage ?? 1);
-          setTitle(parsed.title ?? "Arena Local");
-          setDamageHistory(parsed.damageHistory ?? {});
-          setTacticalMode(Boolean(parsed.tacticalMode));
-          setScenarioId(parsed.scenarioId ?? null);
-          setRunIsSandbox(Boolean(parsed.runIsSandbox));
-          setActiveSandboxRefs(parsed.activeSandboxRefs ?? []);
-          setCombat(exp.changed ? exp.combat : parsed.combat);
+        if (raw) {
+          const parsed = JSON.parse(raw) as PersistedLocalArenaRun;
+          if (parsed?.combat && parsed.combat.status === "active" && Array.isArray(parsed.builds)) {
+            const exp = expireArenaPendingRolls(parsed.combat, currentTimestampMs());
+            setBuilds(parsed.builds);
+            setCompanions(parsed.companions ?? []);
+            setStage(parsed.stage ?? 1);
+            setTitle(parsed.title ?? "Arena Local");
+            setDamageHistory(parsed.damageHistory ?? {});
+            setTacticalMode(Boolean(parsed.tacticalMode));
+            setScenarioId(parsed.scenarioId ?? null);
+            setRunIsSandbox(Boolean(parsed.runIsSandbox));
+            setActiveSandboxRefs(parsed.activeSandboxRefs ?? []);
+            setCombat(exp.changed ? exp.combat : parsed.combat);
+          }
         }
       } catch {
         // Ignora snapshot corrompido
+      } finally {
+        sessionHydratedRef.current = true;
       }
     });
     return () => {
@@ -182,7 +186,7 @@ export function LocalArena() {
   }, []);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || !sessionHydratedRef.current) return;
     try {
       if (!combat || combat.status !== "active") {
         window.sessionStorage.removeItem(LOCAL_ARENA_SESSION_KEY);
