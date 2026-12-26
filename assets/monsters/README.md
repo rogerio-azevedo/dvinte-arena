@@ -33,6 +33,10 @@ O kobold reaproveita o rig e clipes-base do KayKit com malha e equipamento origi
 
 Ver [fontes, originais GLB, escala, clipes e créditos](batch1/README.md) e [manifesto](batch1/batch1-manifest.json). Hobgoblin, Carniçal e Aranha (Média/Grande) são registrados nas fichas SRD existentes, sem alteração de regras.
 
+## Floresta Esquecida
+
+[Aranhas do capítulo VI](aranhas/README.md) e [manifesto atual](aranhas/manifest.json). O lote 1 preserva a Aranha Gigante histórica.
+
 ## Família de lobos
 
 Execute `node --import tsx assets/monsters/lobo/build.ts` na raiz para gerar as sete miniaturas públicas e a cópia de distribuição do Cinzento. O gerador também atualiza os manifestos dos lotes 11, 12 e 19 e o hash do Atroz no lote 5. As entradas individuais desses lotes usam a mesma fonte.

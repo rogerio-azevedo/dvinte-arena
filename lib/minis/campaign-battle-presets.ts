@@ -14,10 +14,13 @@ export type CampaignBattlePreset =
   | "valdoria-ch04-ghouls"
   | "valdoria-ch05-gallery"
   | "valdoria-ch05-blockade"
-  | "valdoria-ch05-captain";
+  | "valdoria-ch05-captain"
+  | "valdoria-ch06-scouts"
+  | "valdoria-ch06-rescue"
+  | "valdoria-ch06-predator";
 export type BattleSceneryProp = SceneryProp & {
   fallbackColor: number;
-  fallbackKind?: "tree" | "building" | "rock" | "fence" | "box" | "urn" | "rails" | "wagon";
+  fallbackKind?: "tree" | "building" | "rock" | "fence" | "box" | "urn" | "rails" | "wagon" | "root";
 };
 export interface BattleScenerySpec {
   width: number; height: number; walls: readonly BattleSceneryProp[];
@@ -33,7 +36,9 @@ export interface BattleScenerySpec {
     | "cryptCorridor"
     | "galleryStone"
     | "bridgeDeck"
-    | "archiveStone";
+    | "archiveStone"
+    | "forestTrail"
+    | "forestNest";
 }
 const blockedAt=(w:number,h:number,asset:string,x:number,y:number,color:number,kind:BattleSceneryProp["fallbackKind"]="box",yaw=0,maxHeight=.65):BattleSceneryProp=>({asset,x:x+.5-w/2,z:y+.5-h/2,width:.88,depth:.88,maxHeight,yaw,blockedCell:`${x},${y}`,fallbackColor:color,fallbackKind:kind});
 const blocked=(asset:string,x:number,y:number,color:number,kind:BattleSceneryProp["fallbackKind"]="box",yaw=0,maxHeight=.65):BattleSceneryProp=>blockedAt(16,11,asset,x,y,color,kind,yaw,maxHeight);
@@ -232,6 +237,99 @@ export const CAMPAIGN_BATTLE_SCENERY: Record<CampaignBattlePreset,BattleSceneryS
      decor("chest.glb",10.1,0,1.2,1.1,.85,0x8a6b43,"box",Math.PI/2),
      decor("candle_triple.gltf.glb",-10.0,-2.4,.65,.65,.6,0xc9b37a,"box"),
      decor("sack.gltf",-10.0,2.5,.9,.9,.65,0x918061,"box",.3),
+   ],
+ },
+ "valdoria-ch06-scouts":{
+   width:18,height:12,floor:"forestTrail",
+   walls:[
+     // Troncos maciços e raízes altas opacas
+     blockedAt(18,12,"procedural-root-nw1",5,3,0x493524,"root",.2,1.25),
+     blockedAt(18,12,"procedural-root-nw2",6,3,0x4f3a27,"root",-.3,1.28),
+     blockedAt(18,12,"procedural-root-ne1",11,3,0x493524,"root",.4,1.26),
+     blockedAt(18,12,"procedural-root-ne2",12,3,0x4f3a27,"root",-.15,1.22),
+     blockedAt(18,12,"procedural-root-sw1",6,8,0x4a3624,"root",.1,1.25),
+     blockedAt(18,12,"procedural-root-sw2",7,8,0x4f3b28,"root",-.4,1.24),
+     blockedAt(18,12,"procedural-root-se1",12,8,0x493524,"root",.35,1.26),
+     blockedAt(18,12,"procedural-root-se2",13,8,0x4f3a27,"root",-.2,1.22),
+     // Cobertura baixa transparente à visão/luz
+     blockedAt(18,12,"rock_single_A.gltf",5,6,0x5f6458,"rock",.3,.58),
+     blockedAt(18,12,"procedural-root-mid1",9,5,0x5a432d,"root",.6,.54),
+     blockedAt(18,12,"rock_single_B.gltf",9,6,0x5b6154,"rock",-.4,.56),
+     blockedAt(18,12,"rock_single_C.gltf",10,9,0x616658,"rock",.2,.56),
+   ],
+   decor:[
+     ...[-8.5,-5.2,-2.0,1.6,5.0,8.4].map((x,i)=>decor(i%2===0?"tree_single_A.gltf":"tree_single_B.gltf",x,-7.4,1.9,1.9,2.7+(i%3)*.25,0x2b452c,"tree",i*.7)),
+     ...[-8.4,-4.8,-1.2,2.4,6.0,8.8].map((x,i)=>decor(i%2===1?"tree_single_A.gltf":"tree_single_B.gltf",x,7.4,1.9,1.9,2.6+(i%2)*.35,0x29422b,"tree",i*.9)),
+     ...[-4.5,-1.2,2.2,5.0].map((z,i)=>decor(i%2===0?"tree_single_B.gltf":"tree_single_A.gltf",-10.6,z,1.8,1.8,2.65,0x2b452c,"tree",i*.6)),
+     ...[-4.5,-1.2,2.2,5.0].map((z,i)=>decor(i%2===1?"tree_single_B.gltf":"tree_single_A.gltf",10.6,z,1.8,1.8,2.75,0x29422b,"tree",i*.8)),
+     decor("sack.gltf",-9.9,0.5,.88,.88,.58,0x8a7554,"box",.35),
+     decor("rock_single_A.gltf",10.1,-5.8,1.5,1.5,1.0,0x595e54,"rock",.4),
+   ],
+ },
+ "valdoria-ch06-rescue":{
+   width:18,height:12,floor:"forestTrail",
+   walls:[
+     // Tronco colossal central separando a passarela norte da baixada sul
+     blockedAt(18,12,"procedural-root-c1",6,5,0x493524,"root",0,1.28),
+     blockedAt(18,12,"procedural-root-c2",7,5,0x4f3a27,"root",.25,1.3),
+     blockedAt(18,12,"procedural-root-c3",8,5,0x493524,"root",-.2,1.32),
+     blockedAt(18,12,"procedural-root-c4",9,5,0x4f3a27,"root",.15,1.3),
+     blockedAt(18,12,"procedural-root-c5",10,5,0x493524,"root",-.3,1.26),
+     // Paredes laterais do abrigo de madeira/pedra a leste
+     blockedAt(18,12,"fence_wood_straight.gltf",13,2,0x735237,"fence",Math.PI/2,1.18),
+     blockedAt(18,12,"fence_wood_straight.gltf",13,3,0x735237,"fence",Math.PI/2,1.18),
+     blockedAt(18,12,"procedural-root-sh1",13,8,0x4c3725,"root",.4,1.22),
+     blockedAt(18,12,"rock_single_A.gltf",13,9,0x62665c,"rock",.3,1.18),
+     // Cobertura baixa de ervas e rochas (transparentWalls)
+     blockedAt(18,12,"rock_single_B.gltf",5,8,0x5f6458,"rock",.2,.56),
+     blockedAt(18,12,"rock_single_C.gltf",9,8,0x5b6054,"rock",-.3,.55),
+     blockedAt(18,12,"barrel_small_stack.gltf.glb",11,6,0x705136,"box",.2,.58),
+     blockedAt(18,12,"crates_stacked.gltf.glb",15,4,0x7e5e3e,"box",.15,.58),
+   ],
+   decor:[
+     // Abrigo de ervas de Nilo além da borda leste
+     decor("building_lumbermill_green.gltf",10.9,0.2,3.4,3.1,2.25,0x6e543d,"building",-Math.PI/2),
+     decor("sack.gltf",10.1,-2.2,.9,.9,.6,0x8d7957,"box",.4),
+     decor("barrel.gltf",10.1,2.4,.95,.95,.88,0x6e4f34,"box",.15),
+     ...[-8.2,-4.6,-1.0,2.6,6.2].map((x,i)=>decor(i%2===0?"tree_single_A.gltf":"tree_single_B.gltf",x,-7.4,1.9,1.9,2.75,0x2c472d,"tree",i*.65)),
+     ...[-8.2,-4.6,-1.0,2.6,6.2,9.2].map((x,i)=>decor(i%2===1?"tree_single_A.gltf":"tree_single_B.gltf",x,7.4,1.9,1.9,2.65,0x2a442b,"tree",i*.85)),
+     ...[-4.2,-0.8,2.8,5.2].map((z,i)=>decor(i%2===0?"tree_single_B.gltf":"tree_single_A.gltf",-10.6,z,1.8,1.8,2.7,0x2c472d,"tree",i*.7)),
+   ],
+ },
+ "valdoria-ch06-predator":{
+   width:20,height:14,floor:"forestNest",
+   walls:[
+     // Raízes maciças sustentando o terraço norte
+     blockedAt(20,14,"procedural-root-tn1",6,3,0x453121,"root",.15,1.3),
+     blockedAt(20,14,"procedural-root-tn2",7,3,0x4b3624,"root",-.25,1.32),
+     blockedAt(20,14,"procedural-root-tn3",11,3,0x453121,"root",.3,1.32),
+     blockedAt(20,14,"procedural-root-tn4",12,3,0x4b3624,"root",-.2,1.28),
+     // Pilares centrais do salão da Tecelã (cobertura real contra Teia 15 m)
+     blockedAt(20,14,"procedural-root-p1",7,6,0x473322,"root",.5,1.38),
+     blockedAt(20,14,"procedural-root-p2",11,6,0x4c3724,"root",-.45,1.38),
+     // Raízes divisórias do corredor de patrulha sul
+     blockedAt(20,14,"procedural-root-s1",5,9,0x453121,"root",.2,1.26),
+     blockedAt(20,14,"procedural-root-s2",6,9,0x4a3523,"root",-.15,1.28),
+     blockedAt(20,14,"procedural-root-s3",10,9,0x453121,"root",.35,1.28),
+     blockedAt(20,14,"procedural-root-s4",11,9,0x4a3523,"root",-.2,1.26),
+     blockedAt(20,14,"procedural-root-s5",15,9,0x473322,"root",.1,1.3),
+     // Cobertura baixa no oco (transparentWalls)
+     blockedAt(20,14,"rock_single_A.gltf",5,5,0x555b50,"rock",.35,.58),
+     blockedAt(20,14,"procedural-root-low1",9,5,0x57402b,"root",.7,.52),
+     blockedAt(20,14,"procedural-root-low2",9,8,0x57402b,"root",-.6,.52),
+     blockedAt(20,14,"rock_single_B.gltf",13,10,0x565c50,"rock",.2,.56),
+     blockedAt(20,14,"rock_single_C.gltf",8,11,0x595e52,"rock",-.4,.56),
+   ],
+   decor:[
+     // Escarpa rochosa leste anunciando a subida para o Desfiladeiro (Cap. 07)
+     decor("mountain_A.gltf",12.2,-4.6,2.8,2.6,2.1,0x525754,"rock",.3),
+     decor("mountain_A.gltf",12.2,4.4,2.8,2.6,2.2,0x4e5450,"rock",1.2),
+     decor("rock_single_A.gltf",11.4,0.2,1.7,1.6,1.25,0x595e58,"rock",.5),
+     // Anel denso de árvores ancestrais ao redor do oco 20×14
+     ...[-9.5,-6.0,-2.5,1.0,4.5,8.0].map((x,i)=>decor(i%2===0?"tree_single_A.gltf":"tree_single_B.gltf",x,-8.4,2.0,2.0,2.9+(i%3)*.25,0x243b26,"tree",i*.6)),
+     ...[-9.5,-6.0,-2.5,1.0,4.5,8.0].map((x,i)=>decor(i%2===1?"tree_single_A.gltf":"tree_single_B.gltf",x,8.4,2.0,2.0,2.8+(i%2)*.35,0x223824,"tree",i*.85)),
+     ...[-5.4,-1.8,1.8,5.4].map((z,i)=>decor(i%2===0?"tree_single_B.gltf":"tree_single_A.gltf",-11.8,z,1.9,1.9,2.85,0x243b26,"tree",i*.7)),
+     decor("crates_stacked.gltf.glb",10.8,-2.1,1.1,1.1,.85,0x73563a,"box",.3),
    ],
  },
 };

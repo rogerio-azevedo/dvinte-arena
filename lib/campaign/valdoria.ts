@@ -3,6 +3,7 @@ import { CHAPTER02_JOURNEY, CHAPTER02_MEDIA } from "./ch02";
 import { CHAPTER03_JOURNEY } from "./ch03";
 import { CHAPTER04_JOURNEY } from "./ch04";
 import { CHAPTER05_JOURNEY } from "./ch05";
+import { CHAPTER06_JOURNEY } from "./ch06";
 
 /**
  * Contrato público de mídia da campanha "O Último Sino de Valdória".
@@ -18,6 +19,8 @@ export const VALDORIA_MEDIA = {
   chapter03Poster: "/campaign/valedoria/scenes/ch03-poster.webp",
   chapter04Poster: "/campaign/valedoria/scenes/ch04-poster.webp",
   chapter05Poster: "/campaign/valedoria/scenes/ch05-poster.webp",
+  /** Fallback local até o asset final `/campaign/valedoria/scenes/ch06-poster.webp` ser publicado. */
+  chapter06Poster: "/campaign/valedoria/ground/forest-moss-trail.webp",
 } as const;
 
 export const VALDORIA_CHAPTERS: CampaignChapter[] = [
@@ -164,9 +167,11 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     location: "Mata Antiga de Valdória",
     mapCoords: { x: 70, y: 72 },
     recommendedLevel: 4,
-    summary: "Cruze as trilhas tomadas por feras e ruínas onde nenhum sineiro pisa há séculos.",
-    status: "locked",
-    lockReason: "Capítulo planejado na campanha de 12 capítulos.",
+    summary:
+      "Cruze as trilhas tomadas por raízes e teias sob a copa antiga, decida se resgata o curandeiro Nilo e enfrente a Tecelã das Raízes na saída para a garganta.",
+    status: "playable",
+    posterUrl: VALDORIA_MEDIA.chapter06Poster,
+    journey: CHAPTER06_JOURNEY,
   },
   {
     id: "ch07-desfiladeiro",

@@ -47,7 +47,7 @@ describe("CAMPAIGN_VALDORIA declarative model", () => {
       "Coração do abismo",
     ]);
 
-    const [ch1, ch2, ch3, ch4, ch5, ...rest] = CAMPAIGN_VALDORIA.chapters;
+    const [ch1, ch2, ch3, ch4, ch5, ch6, ...rest] = CAMPAIGN_VALDORIA.chapters;
     expect(isChapterPlayable(ch1)).toBe(true);
     expect(ch1!.status).toBe("playable");
     expect(ch1!.recommendedLevel).toBe(1);
@@ -65,6 +65,9 @@ describe("CAMPAIGN_VALDORIA declarative model", () => {
     expect(isChapterPlayable(ch5)).toBe(true);
     expect(canAccessChapter(ch5!, [ch1!.id,ch2!.id,ch3!.id])).toBe(false);
     expect(canAccessChapter(ch5!, [ch1!.id,ch2!.id,ch3!.id,ch4!.id])).toBe(true);
+    expect(isChapterPlayable(ch6)).toBe(true);
+    expect(canAccessChapter(ch6!, [ch1!.id,ch2!.id,ch3!.id,ch4!.id])).toBe(false);
+    expect(canAccessChapter(ch6!, [ch1!.id,ch2!.id,ch3!.id,ch4!.id,ch5!.id])).toBe(true);
     for (const locked of rest) {
       expect(locked.status).toBe("locked");
       expect(isChapterPlayable(locked)).toBe(false);

@@ -36,6 +36,19 @@ function fallback(spec:BattleSceneryProp){
    }
  }else if(spec.fallbackKind==="fence"){
    box(group,w*.86,h*.65,d*.43,spec.fallbackColor,0,h*.45,0);for(const x of [-.32,.32])box(group,w*.15,h,d*.42,spec.fallbackColor,x*w,h*.5,0);
+ }else if(spec.fallbackKind==="root"){
+   // Raízes retorcidas e contrafortes de árvore ancestral com musgo no topo
+   const trunk=new THREE.Mesh(new THREE.CylinderGeometry(Math.min(w,d)*.24,Math.min(w,d)*.42,h*.92,7),material(spec.fallbackColor));
+   trunk.position.y=h*.46;trunk.castShadow=trunk.receiveShadow=true;group.add(trunk);
+   for(let i=0;i<3;i++){
+     const ang=(i*Math.PI*2)/3+.35;
+     const spur=new THREE.Mesh(new THREE.CylinderGeometry(Math.min(w,d)*.09,Math.min(w,d)*.16,h*.68,6),material(spec.fallbackColor));
+     spur.position.set(Math.cos(ang)*w*.24,h*.28,Math.sin(ang)*d*.24);
+     spur.rotation.z=Math.cos(ang)*.42;spur.rotation.x=-Math.sin(ang)*.42;
+     spur.castShadow=spur.receiveShadow=true;group.add(spur);
+   }
+   const moss=new THREE.Mesh(new THREE.DodecahedronGeometry(Math.min(w,d)*.22,0),material(0x3a5233));
+   moss.scale.set(1.2,.45,1.1);moss.position.set(0,h*.9,0);moss.receiveShadow=true;group.add(moss);
  }else box(group,w*.87,h*.83,d*.87,spec.fallbackColor,0,h*.415,0);
  // Fit the primitive too, so a rotated fallback never exceeds its authored footprint.
  const fitted=fitSceneryAsset(group,spec)??group;
@@ -43,10 +56,10 @@ function fallback(spec:BattleSceneryProp){
  fitted.userData.fogPerimeter=!spec.blockedCell;
  return fitted;
 }
-const palettes={road:[0x78805a,0x707a51,0x7b8057],yard:[0x88734f,0x907c56,0x7d6948],planks:[0x6f5239,0x785a3f,0x634b38,0x795d44],mine:[0x77614e,0x806957,0x715b48,0x80624c],mineWorks:[0x645548,0x715e4a,0x7a6652],vault:[0x6b6254,0x74695a,0x645849],crypt:[0x655f58,0x7b7164,0x6c645b],cryptCorridor:[0x575960,0x666169,0x605b60],galleryStone:[0x4e5662,0x57606d,0x49515c],bridgeDeck:[0x646b73,0x6e757d,0x5c636b],archiveStone:[0x5f574e,0x685f55,0x575047]};
+const palettes={road:[0x78805a,0x707a51,0x7b8057],yard:[0x88734f,0x907c56,0x7d6948],planks:[0x6f5239,0x785a3f,0x634b38,0x795d44],mine:[0x77614e,0x806957,0x715b48,0x80624c],mineWorks:[0x645548,0x715e4a,0x7a6652],vault:[0x6b6254,0x74695a,0x645849],crypt:[0x655f58,0x7b7164,0x6c645b],cryptCorridor:[0x575960,0x666169,0x605b60],galleryStone:[0x4e5662,0x57606d,0x49515c],bridgeDeck:[0x646b73,0x6e757d,0x5c636b],archiveStone:[0x5f574e,0x685f55,0x575047],forestTrail:[0x465239,0x4e5b40,0x3f4a34],forestNest:[0x38402e,0x414936,0x323929]};
 export function buildCampaignBattleScenery(group:THREE.Group,preset:CampaignBattlePreset,alive:()=>boolean,load:(url:string)=>Promise<THREE.Object3D>=async(url)=>(await new GLTFLoader().loadAsync(url)).scene):Promise<void>{
  const spec=CAMPAIGN_BATTLE_SCENERY[preset];const {width,height}=spec;
- const surroundColor=spec.floor==="road"?0x667452:spec.floor==="yard"?0x75684d:spec.floor==="bridgeDeck"?0x22303c:spec.floor==="galleryStone"?0x2c323b:0x4f493f;
+ const surroundColor=spec.floor==="road"?0x667452:spec.floor==="yard"?0x75684d:spec.floor==="bridgeDeck"?0x22303c:spec.floor==="galleryStone"?0x2c323b:spec.floor==="forestTrail"?0x2d3824:spec.floor==="forestNest"?0x22291d:0x4f493f;
  box(group,width+9,.4,height+9,surroundColor,0,-.25,0);
  const base=box(group,width,.06,height,0x544739,0,-.04,0);base.castShadow=false;
  const cell=new THREE.PlaneGeometry(.998,.998);cell.rotateX(-Math.PI/2);

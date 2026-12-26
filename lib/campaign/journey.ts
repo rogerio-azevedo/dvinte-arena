@@ -186,7 +186,9 @@ function buildJourneyEncounter(
           ];
         }),
       )
-    : undefined;
+    : retry && save.checkpoint?.encounterId === stage.encounter.id && save.checkpoint.stageId === stage.id
+      ? save.checkpoint.partyPositionsSnapshot
+      : undefined;
 
   const planOverride =
     retry && settings
@@ -205,7 +207,17 @@ function buildJourneyEncounter(
     planOverride,
     partyPositionsOverride,
     enemyPositionsOverride: campSnap?.enemySpawns,
+    activeEvents: progress.events,
   });
+
+  const partyPositionsSnapshot =
+    !campSnap && stage.encounter.partySpawnsByEvent
+      ? Object.fromEntries(
+          combat.combatants
+            .filter((c) => c.team === "party")
+            .map((c) => [c.id, { position: { ...c.position }, facing: c.facing ?? 90 }]),
+        )
+      : undefined;
 
   let activeCombatVision = createCampaignEncounterVision(stage.encounter, combat);
   if (activeCombatVision && stage.kind === "camp" && !retry && save.activeCamp?.vision) {
@@ -251,6 +263,7 @@ function buildJourneyEncounter(
       partySnapshot: cloneParty(party),
       ...(partyVitals ? { partyVitalsSnapshot: structuredClone(partyVitals) } : {}),
       ...(settings ? { plan } : {}),
+      ...(partyPositionsSnapshot ? { partyPositionsSnapshot } : {}),
       ...(campSnap ? { campSnapshot: structuredClone(campSnap) } : {}),
       attempt,
       savedAt: now,

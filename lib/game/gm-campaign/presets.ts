@@ -81,6 +81,18 @@ const VALDORIA_LABELS: Record<CampaignBattlePreset, { name: string; desc: string
     name: "Arquivo do Capitão (Casa de Pedágio)",
     desc: "Interior 18×12 parcialmente escuro com corredores paralelos e flancos acessíveis.",
   },
+  "valdoria-ch06-scouts": {
+    name: "Trilha das Raízes (Emboscada na Mata)",
+    desc: "Mata antiga 18×12 sob penumbra, com crista elevada de raízes (1,5 m) e manchas de teia.",
+  },
+  "valdoria-ch06-rescue": {
+    name: "Abrigo do Curandeiro (Clareira das Ervas)",
+    desc: "Clareira 18×12 dividida entre passarela elevada de raízes ao norte e baixada sul.",
+  },
+  "valdoria-ch06-predator": {
+    name: "Ninho da Tecelã das Raízes",
+    desc: "Oco ancestral 20×14 com terraço elevado norte, pilares de cobertura, corredor sul e zonas de teia.",
+  },
 };
 
 export const GM_MAP_PRESET_CATEGORY_LABELS: Record<GmMapPreset["category"], string> = {
@@ -133,7 +145,8 @@ const VALDORIA_PRESETS: GmMapPreset[] = (
     id.startsWith("valdoria-ch04-") ||
     id === "valdoria-ch05-gallery" ||
     id === "valdoria-ch05-captain";
-  const isDusk = id === "valdoria-ch05-blockade";
+  const isDusk =
+    id === "valdoria-ch05-blockade" || id.startsWith("valdoria-ch06-");
   return {
     id,
     name: meta.name,

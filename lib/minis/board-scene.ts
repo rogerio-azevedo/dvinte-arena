@@ -330,6 +330,7 @@ export class BoardScene {
   private props: BoardSceneProps;
   private minis = new Map<string, Mini>();
   private boardGroup = new THREE.Group();
+  private zoneGroup = new THREE.Group();
   private highlightGroup = new THREE.Group();
   private previewGroup = new THREE.Group();
   private flightOverlayGroup = new THREE.Group();
@@ -343,6 +344,7 @@ export class BoardScene {
   private flightCellMeshes: THREE.Mesh[] = [];
   private terrainOccluders: THREE.Mesh[] = [];
   private mapKey = "";
+  private zoneKey = "";
   private highlightKey = "";
   private previewKey = "";
   private hoveredCellKey: string | null = null;
@@ -431,6 +433,7 @@ export class BoardScene {
     });
     this.scene.add(
       this.boardGroup,
+      this.zoneGroup,
       this.highlightGroup,
       this.previewGroup,
       this.flightOverlayGroup,
@@ -487,10 +490,17 @@ export class BoardScene {
     const mapKey = `${combat.map.width}x${combat.map.height}|${combat.map.walls.join(";")}|${combat.map.background ?? ""}|${this.sceneryPreset() ?? ""}|${terrainLayoutKey(combat.map)}|${customKey}`;
     if (mapKey !== this.mapKey) {
       this.mapKey = mapKey;
+      this.zoneKey = "";
       this.diceSyncKey = "";
       this.boardDice.clear();
       this.buildBoard();
       this.resize();
+    }
+    const activeZones = (combat.zones ?? []).filter((z) => z.expiresRound >= combat.round);
+    const zoneKey = `${mapKey}|${activeZones.map((z) => `${z.id}:${z.kind}:${z.cells.join(",")}`).join(";")}`;
+    if (zoneKey !== this.zoneKey) {
+      this.zoneKey = zoneKey;
+      this.syncZones();
     }
     const highlightKey = this.props.highlights
       .map((p) => `${p.tone}:${p.x},${p.y}:${p.elevationFeet ?? ""}`)
@@ -642,6 +652,7 @@ export class BoardScene {
     for (const mini of this.minis.values()) disposeObject(mini.root);
     this.minis.clear();
     disposeObject(this.boardGroup);
+    disposeObject(this.zoneGroup);
     disposeObject(this.highlightGroup);
     disposeObject(this.previewGroup);
     disposeObject(this.flightOverlayGroup);
@@ -920,7 +931,102 @@ export class BoardScene {
     this.boardGroup.traverse((obj) => {
       if (obj.userData.fogWorldPos) items.push(obj);
     });
+    for (const child of this.zoneGroup.children) {
+      if (child.userData.fogWorldPos) items.push(child);
+    }
     this.fogObjects = items;
+  }
+
+  private syncZones(): void {
+    disposeObject(this.zoneGroup);
+    this.zoneGroup.clear();
+    const { combat } = this.props;
+    const activeZones = (combat.zones ?? []).filter((z) => z.expiresRound >= combat.round);
+    if (activeZones.length === 0) {
+      this.rebuildFogObjectCache();
+      return;
+    }
+
+    const seen = new Set<string>();
+    const webFillGeo = new THREE.PlaneGeometry(0.94, 0.94);
+    webFillGeo.rotateX(-Math.PI / 2);
+    const webFillMat = new THREE.MeshBasicMaterial({
+      color: 0xdbe3d8,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+    });
+    const webStrandMat = new THREE.LineBasicMaterial({
+      color: 0xf4f9f1,
+      transparent: true,
+      opacity: 0.72,
+    });
+    const roughFillMat = new THREE.MeshBasicMaterial({
+      color: 0xa67c46,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+    });
+    const roughLineMat = new THREE.LineBasicMaterial({
+      color: 0xd4aa6a,
+      transparent: true,
+      opacity: 0.48,
+    });
+
+    for (const zone of activeZones) {
+      const isWeb = zone.kind === "web";
+      for (const cellKey of zone.cells) {
+        if (seen.has(cellKey)) continue;
+        seen.add(cellKey);
+        const [xStr, yStr] = cellKey.split(",");
+        const x = Number(xStr);
+        const y = Number(yStr);
+        if (!Number.isInteger(x) || !Number.isInteger(y)) continue;
+        if (x < 0 || y < 0 || x >= combat.map.width || y >= combat.map.height) continue;
+
+        const world = this.cellToWorld({ x, y });
+        const holder = new THREE.Group();
+        holder.position.set(world.x, world.y + 0.011, world.z);
+        holder.userData.fogWorldPos = { x: world.x, z: world.z };
+
+        const fill = new THREE.Mesh(webFillGeo.clone(), (isWeb ? webFillMat : roughFillMat).clone());
+        fill.raycast = () => {};
+        holder.add(fill);
+
+        const pts: number[] = isWeb
+          ? [
+              // Fios radiais e anel octogonal de teia dentro da casa
+              -0.44, 0.002, -0.44, 0.44, 0.002, 0.44,
+              -0.44, 0.002, 0.44, 0.44, 0.002, -0.44,
+              -0.46, 0.002, 0, 0.46, 0.002, 0,
+              0, 0.002, -0.46, 0, 0.002, 0.46,
+              -0.28, 0.002, 0, 0, 0.002, -0.28,
+              0, 0.002, -0.28, 0.28, 0.002, 0,
+              0.28, 0.002, 0, 0, 0.002, 0.28,
+              0, 0.002, 0.28, -0.28, 0.002, 0,
+            ]
+          : [
+              -0.42, 0.002, -0.42, 0.42, 0.002, 0.42,
+              -0.42, 0.002, 0.0, 0.0, 0.002, 0.42,
+              0.0, 0.002, -0.42, 0.42, 0.002, 0.0,
+            ];
+        const lineGeo = new THREE.BufferGeometry();
+        lineGeo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+        const strands = new THREE.LineSegments(lineGeo, (isWeb ? webStrandMat : roughLineMat).clone());
+        strands.raycast = () => {};
+        holder.add(strands);
+
+        this.zoneGroup.add(holder);
+      }
+    }
+    webFillGeo.dispose();
+    webFillMat.dispose();
+    webStrandMat.dispose();
+    roughFillMat.dispose();
+    roughLineMat.dispose();
+
+    this.rebuildFogObjectCache();
+    this.syncSceneryFogVisibility(this.props.vision ?? null);
   }
 
   private syncHighlights(): void {

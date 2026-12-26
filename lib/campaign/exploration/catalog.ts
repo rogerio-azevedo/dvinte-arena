@@ -432,6 +432,258 @@ export const EXPLORATION_TARGETS: readonly ExplorationTargetSpec[] = [
       },
     ],
   },
+  // -------------------------------------------------------------------------
+  // Capítulo 06 — Floresta Esquecida
+  // -------------------------------------------------------------------------
+  {
+    id: "forest-satchel-clues",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch06-floresta-esquecida",
+    stageId: "forest-arrival",
+    label: "Alforje de ervas e sulcos na terra úmida",
+    intro:
+      "O alforje abandonado junto às raízes conserva ramos frescos de ervas medicinais; ao lado, marcas de rodas desviam bruscamente de uma faixa brilhante de teias.",
+    kind: "object",
+    attemptPolicy: "once-per-hero",
+    visibility: "public",
+    actions: [
+      {
+        id: "search-forest-satchel",
+        label: "Vasculhar o alforje e as marcas de roda",
+        description: "Usar Procurar para ler a direção do comboio e o dono do alforje.",
+        category: "exploration",
+        skillId: "search",
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "forest-cart-tracks-read",
+          journalTitle: "Sulcos pesados evitando as teias",
+          text: "O alforje pertence a um curandeiro local que fugiu às pressas; os sulcos da carroça contornam o miolo de teias pela borda firme da mata.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "As folhas caídas e o musgo encobrem os detalhes das pegadas junto às raízes.",
+        },
+      },
+      {
+        id: "spot-forest-decoy-web",
+        label: "Observar a teia luminosa adiante",
+        description: "Usar Observar para distinguir o trecho firme do gargalo enredado.",
+        category: "exploration",
+        skillId: "spot",
+        check: { kind: "dc", base: 12, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "forest-cart-tracks-read",
+          journalTitle: "Gargalo enredado identificado",
+          text: "A luz filtrada revela um tapete grosso de teias cobrindo o centro da trilha — entrar por ali reduziria o deslocamento à metade. A crista de raízes ao norte está seca.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "Sob a penumbra das copas, os fios se confundem com os galhos secos.",
+        },
+      },
+    ],
+  },
+  {
+    id: "forest-ambush-roots",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch06-floresta-esquecida",
+    stageId: "forest-arrival",
+    label: "Fio tenso e sombra nas raízes elevadas",
+    intro:
+      "Você percebeu a vibração seca de uma linha de teia e agulhas de pinheiro caindo das raízes adiante — sinal claro de batedoras esperando na clareira.",
+    kind: "location",
+    attemptPolicy: "once-per-hero",
+    visibility: "revealed",
+    unlockCondition: { kind: "confirmed-signal", id: "forest-web-vibration" },
+    actions: [
+      {
+        id: "listen-forest-ambush",
+        label: "Acompanhar o estalo nas copas",
+        description: "Usar Ouvir para mapear onde as aranhas batedoras se escondem.",
+        category: "exploration",
+        skillId: "listen",
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "forest-ambush-read",
+          journalTitle: "Emboscada mapeada antes da trilha",
+          text: "As batedoras aguardam a leste da clareira, mirando o miolo de teias para prender quem avançar em linha reta. A crista de raízes ao norte oferece flanco limpo e terreno elevado.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "O farfalhar do vento nas folhas abafa a posição exata das aranhas.",
+        },
+      },
+      {
+        id: "spot-forest-ridge",
+        label: "Avaliar o acesso à crista norte",
+        description: "Usar Observar para localizar as rampas firmes de raiz antes do combate.",
+        category: "exploration",
+        skillId: "spot",
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "forest-ambush-read",
+          journalTitle: "Rampas firmes na crista norte",
+          text: "Duas raízes inclinadas formam rampas naturais até a crista de 1,5 m ao norte, permitindo contornar as teias sem exigir teste de Escalar.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "A vegetação densa oculta a inclinação exata das raízes até que se aproximem.",
+        },
+      },
+    ],
+  },
+  {
+    id: "forest-dara-posts",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch06-floresta-esquecida",
+    stageId: "forest-choice",
+    label: "Postes entalhados da bifurcação",
+    intro:
+      "Três marcos de madeira gastos pelo tempo trazem entalhes de uma folha, uma pedra e um ramo de erva apontando para trilhos distintos.",
+    kind: "symbol",
+    attemptPolicy: "once-per-hero",
+    visibility: "public",
+    actions: [
+      {
+        id: "search-dara-posts",
+        label: "Comparar os entalhes com os sulcos de roda",
+        description: "Usar Procurar para confirmar para onde seguiu o comboio e o acesso ao abrigo.",
+        category: "exploration",
+        skillId: "search",
+        check: { kind: "dc", base: 12, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "forest-route-read",
+          journalTitle: "Leitura dos marcos da mata",
+          text: "Os sulcos do comboio seguem a marca da pedra rumo à garganta; a marca da erva leva ao abrigo de Nilo, acessível tanto pela passarela alta de raízes quanto pela baixada sul.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "O musgo nos postes esconde parte dos entalhes, mas a explicação de Dara basta para escolher o caminho.",
+        },
+      },
+    ],
+  },
+  {
+    id: "forest-shelter-scout",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch06-floresta-esquecida",
+    stageId: "forest-rescue",
+    label: "Orla do abrigo de Nilo",
+    intro:
+      "Antes de atravessar a clareira iluminada pela lanterna do abrigo, vocês observam o tronco central que separa a passarela elevada norte da baixada sul.",
+    kind: "location",
+    attemptPolicy: "once-per-hero",
+    visibility: "public",
+    actions: [
+      {
+        id: "spot-shelter-routes",
+        label: "Inspecionar as duas rotas até o abrigo",
+        description: "Usar Observar para identificar teias e posições de guarda antes do combate.",
+        category: "exploration",
+        skillId: "spot",
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "forest-shelter-scouted",
+          journalTitle: "Rotas do abrigo reconhecidas",
+          text: "A passarela de raízes ao norte (1,5 m) está livre de teias e oferece vantagem para ataques à distância; a baixada sul tem uma mancha de teias no atalho central, mas permite flanquear pela borda sul.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "O brilho da lanterna cria sombras fundas atrás do tronco central, dificultando ler todos os detalhes.",
+        },
+      },
+    ],
+  },
+  {
+    id: "forest-weaver-tracks",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch06-floresta-esquecida",
+    stageId: "forest-nest-clue",
+    label: "Carapaça trocada e fios na borda do oco",
+    intro:
+      "Na descida para o oco ancestral há fragmentos de quitina enorme e cabos de seda grossos esticados entre os pilares de raízes.",
+    kind: "object",
+    attemptPolicy: "once-per-hero",
+    visibility: "public",
+    actions: [
+      {
+        id: "search-weaver-nest",
+        label: "Examinar a estrutura do ninho",
+        description: "Usar Procurar ou Observar para identificar as zonas de teia e cobertura antes do combate.",
+        category: "exploration",
+        skillId: "search",
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "forest-weaver-intel",
+          journalTitle: "Leitura tática do Ninho da Tecelã",
+          text: "As duas manchas centrais de teia dobram o custo de movimento, mas existe passagem seca entre os pilares e um terraço elevado ao norte. Os pilares maciços concedem cobertura contra disparos de teia a até 15 m.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "Os fios se cruzam em vários planos sob a penumbra, escondendo a extensão exata do ninho.",
+        },
+      },
+      {
+        id: "knowledge-weaver-nature",
+        label: "Avaliar os hábitos da predadora",
+        description: "Usar Conhecimento treinado para antecipar alcance, veneno e tática da Tecelã.",
+        category: "exploration",
+        skillId: "knowledge",
+        requiresTrained: true,
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "forest-weaver-intel",
+          journalTitle: "Fraquezas e alcance da Tecelã das Raízes",
+          text: "Uma aranha monstruosa Grande tem alcance de 3 metros na mordida venenosa (enfraquece Força) e dispara teias até 15 metros. Eliminar primeiro as crias do corredor sul ou segurar o terraço norte evita ser cercado.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "O porte incomum da criatura foge ao padrão das aranhas comuns descritas nos registros.",
+        },
+      },
+    ],
+  },
+  {
+    id: "forest-nest-survey",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch06-floresta-esquecida",
+    stageId: "forest-nest-clue",
+    label: "Eco de patas no corredor sul do ninho",
+    intro:
+      "Você distinguiu um estalar grave no centro do oco acompanhado de passadas rápidas se deslocando pelo corredor coberto ao sul.",
+    kind: "location",
+    attemptPolicy: "once-per-hero",
+    visibility: "revealed",
+    unlockCondition: { kind: "confirmed-signal", id: "forest-weaver-hiss" },
+    actions: [
+      {
+        id: "listen-weaver-patrol",
+        label: "Ouvir a separação entre a Tecelã e as crias",
+        description: "Usar Ouvir para confirmar a posição da patrulha menor antes de escolher a entrada.",
+        category: "exploration",
+        skillId: "listen",
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "hint",
+          clueId: "forest-weaver-patrol-hint",
+          journalTitle: "Patrulha isolada no corredor sul",
+          text: "A Tecelã permanece ancorada no salão central enquanto crias menores patrulham separadas pelo corredor sul e pela rampa leste — entrar pelo sul permite abater a patrulha sob cobertura antes de enfrentar a mãe.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "O eco nas raízes ocas confunde a distância exata das crias menores.",
+        },
+      },
+    ],
+  },
 ];
 
 export const PERCEPTION_SIGNALS: readonly PerceptionSignalSpec[] = [
@@ -495,6 +747,68 @@ export const PERCEPTION_SIGNALS: readonly PerceptionSignalSpec[] = [
     targetId: "crypt-inscription-alcove",
     onMissed: {
       text: "O reflexo desapareceu, mas o registro e suas notas continuam acessíveis.",
+    },
+  },
+  {
+    id: "forest-web-vibration",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch06-floresta-esquecida",
+    stageId: "forest-arrival",
+    cue: {
+      kind: "mixed",
+      presentationId: "forest-web-vibration",
+      label: "Uma linha de teia estalou seca acima da trilha e agulhas de pinheiro caíram das raízes altas.",
+      accessibleDescription:
+        "Acontecimento na cena: uma linha de teia vibrou tensa sob as copas e derrubou folhas secas da crista de raízes adiante.",
+    },
+    confirmation: {
+      prompt: "O que você percebeu acima da trilha?",
+      options: [
+        { id: "web-snap", label: "Uma linha de teia vibrando seca e folhas caindo das raízes altas." },
+        { id: "river-horn", label: "Uma trompa de vigia soando distante na ponte do rio." },
+        { id: "cart-axle", label: "Um eixo de carroça rangendo atrás do grupo." },
+        { id: "owl-call", label: "Um piado longo de ave noturna no alto do morro." },
+      ],
+      correctOptionId: "web-snap",
+      assistedModeAllowed: true,
+    },
+    eligibleSkills: ["listen", "spot"],
+    noticeWindowMs: 25_000,
+    answerWindowMs: 45_000,
+    targetId: "forest-ambush-roots",
+    onMissed: {
+      text: "O silêncio volta à mata. Você ainda pode escolher entre flanquear ou seguir pelo trilho firme.",
+    },
+  },
+  {
+    id: "forest-weaver-hiss",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch06-floresta-esquecida",
+    stageId: "forest-nest-clue",
+    cue: {
+      kind: "sound",
+      presentationId: "forest-weaver-hiss",
+      label: "Um estalar pesado ecoou do centro do oco enquanto passadas rápidas correram pelo corredor sul.",
+      accessibleDescription:
+        "Acontecimento na cena: som grave de quelíceras no centro do ninho acompanhado por passadas ágeis no corredor lateral sul.",
+    },
+    confirmation: {
+      prompt: "O que você ouviu vindo do ninho?",
+      options: [
+        { id: "weaver-split", label: "Um estalar grave no centro e passadas rápidas separadas no corredor sul." },
+        { id: "stone-collapse", label: "Pedras desabando sobre a entrada da garganta." },
+        { id: "orc-march", label: "Passos pesados de mercenários orcs marchando pela estrada." },
+        { id: "bell-echo", label: "Um toque metálico fraco vindo do campanário." },
+      ],
+      correctOptionId: "weaver-split",
+      assistedModeAllowed: true,
+    },
+    eligibleSkills: ["listen"],
+    noticeWindowMs: 25_000,
+    answerWindowMs: 45_000,
+    targetId: "forest-nest-survey",
+    onMissed: {
+      text: "Os sons se dispersam entre as raízes, mas os sinais físicos na borda do oco continuam visíveis.",
     },
   },
 ];

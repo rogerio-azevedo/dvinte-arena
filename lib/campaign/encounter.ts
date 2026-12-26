@@ -3,7 +3,8 @@ import { MAX_PARTY_SIZE } from "@/lib/game/progression";
 import { startCombat } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import { addCondition, syncVitalConditions } from "@/lib/rules/conditions";
-import type { CharacterBuild, CombatState, Combatant, HeroVitals, Position } from "@/lib/rules/types";
+import { footprintCells, footprintSupported, validateTerrainLayout } from "@/lib/rules/terrain";
+import type { ArenaMap, CharacterBuild, CombatState, Combatant, HeroVitals, Position, Size } from "@/lib/rules/types";
 import { adaptiveMonster, adaptiveRoster, DEFAULT_CAMPAIGN_SETTINGS, DIFFICULTIES } from "./adaptive";
 import type { CampaignChapter, CampaignEncounterSpec, CampaignSettings } from "./types";
 
@@ -46,11 +47,12 @@ export function isSavedAdaptivePlan(raw: unknown): raw is CampaignEncounterPlan 
       p.units.length < 1 || p.units.length > 6) return false;
   if (!cryptRosterAllowed(p.encounterId, p.units)) return false;
   if (!bridgeRosterAllowed(p.encounterId, p.units)) return false;
+  if (!forestRosterAllowed(p.encounterId, p.units)) return false;
   const alphaIndices=p.units.flatMap((u,i)=>u?.miniId==="lobo-alfa"?[i]:[]);
   if(alphaIndices.length>1||(alphaIndices.length===1&&alphaIndices[0]!==0))return false;
   return p.units.every(u=>{
-    if (!u || typeof u.name !== "string" || !["wolf","dire-wolf","goblin-1st-level-warrior","kobold-1st-level-warrior","hobgoblin-1st-level-warrior","human-warrior-skeleton","ghoul","orc-1st-level-warrior"].includes(u.templateId)) return false;
-    if (["human-warrior-skeleton","ghoul","orc-1st-level-warrior"].includes(u.templateId) && u.variantCr === undefined) return false;
+    if (!u || typeof u.name !== "string" || !["wolf","dire-wolf","goblin-1st-level-warrior","kobold-1st-level-warrior","hobgoblin-1st-level-warrior","human-warrior-skeleton","ghoul","orc-1st-level-warrior","monstrous-spider-small","monstrous-spider-medium","monstrous-spider-large"].includes(u.templateId)) return false;
+    if (["human-warrior-skeleton","ghoul","orc-1st-level-warrior","monstrous-spider-small","monstrous-spider-medium","monstrous-spider-large"].includes(u.templateId) && u.variantCr === undefined) return false;
     if (u.miniId !== undefined && !(
       (u.miniId === "guardiao-kobold" && u.templateId === "kobold-1st-level-warrior" && !!u.variantCr && u.variantCr >= 1) ||
       (u.miniId === "lobo-alfa" && u.templateId === "wolf" && p.encounterId === "valdoria-ch01-wolves") ||
@@ -80,6 +82,45 @@ function bridgeRosterAllowed(encounterId:string, units:PlannedEncounterUnit[]):b
     return orc(units[0]!) && units[0]!.miniId === "capitao-orc" && units.slice(1).every(u => orc(u) && u.miniId === undefined);
   }
   return units.every(u=>u?.templateId!=="orc-1st-level-warrior" && u?.miniId!=="capitao-orc");
+}
+
+function forestRosterAllowed(encounterId: string, units: PlannedEncounterUnit[]): boolean {
+  const smallOrMed = (u: PlannedEncounterUnit) =>
+    (u?.templateId === "monstrous-spider-small" || u?.templateId === "monstrous-spider-medium") &&
+    u.variantCr !== undefined &&
+    u.miniId === undefined;
+  const weaver = (u: PlannedEncounterUnit) =>
+    u?.templateId === "monstrous-spider-large" &&
+    u.variantCr !== undefined &&
+    u.miniId === undefined &&
+    u.name === "A Tecelã das Raízes";
+  if (encounterId === "valdoria-ch06-scouts" || encounterId === "valdoria-ch06-rescue") {
+    return units.every(smallOrMed);
+  }
+  if (encounterId === "valdoria-ch06-predator") {
+    return weaver(units[0]!) && units.slice(1).every(smallOrMed);
+  }
+  return units.every(
+    (u) =>
+      u?.templateId !== "monstrous-spider-small" &&
+      u?.templateId !== "monstrous-spider-medium" &&
+      u?.templateId !== "monstrous-spider-large",
+  );
+}
+
+function canPlaceFootprint(
+  map: ArenaMap,
+  anchor: Position,
+  size: Size,
+  occupied: ReadonlySet<string>,
+): boolean {
+  const cells = footprintCells(anchor, size);
+  for (const cell of cells) {
+    if (!inBounds(cell, map.width, map.height)) return false;
+    const key = posKey(cell);
+    if (occupied.has(key)) return false;
+  }
+  return footprintSupported(map, anchor, size);
 }
 
 export interface LayoutValidationResult {
@@ -130,6 +171,19 @@ export function validateEncounterLayout(spec: CampaignEncounterSpec): LayoutVali
   const { width, height, walls } = spec.map;
   const wallSet = new Set(walls);
 
+  const arenaMap: ArenaMap = {
+    width,
+    height,
+    walls,
+    ...(spec.map.transparentWalls?.length ? { transparentWalls: spec.map.transparentWalls } : {}),
+    ...(spec.map.visionWalls?.length ? { visionWalls: spec.map.visionWalls } : {}),
+    ...(spec.map.terrainLayout ? { terrainLayout: spec.map.terrainLayout } : {}),
+    ...(spec.map.ceilingFeet !== undefined ? { ceilingFeet: spec.map.ceilingFeet } : {}),
+  };
+  for (const err of validateTerrainLayout(arenaMap)) {
+    errors.push(err);
+  }
+
   for (const wall of walls) {
     const [x, y] = wall.split(",").map(Number);
     if (!inBounds({ x, y }, width, height)) {
@@ -137,12 +191,24 @@ export function validateEncounterLayout(spec: CampaignEncounterSpec): LayoutVali
     }
   }
 
+  for (const zone of spec.map.initialZones ?? []) {
+    for (const cell of zone.cells) {
+      const [x, y] = cell.split(",").map(Number);
+      if (!inBounds({ x, y }, width, height)) {
+        errors.push(`Zona ${zone.id} fora do mapa: ${cell}`);
+      } else if (wallSet.has(cell)) {
+        errors.push(`Zona ${zone.id} sobre obstáculo: ${cell}`);
+      }
+    }
+  }
+
   const occupied = new Set<string>();
-  const checkSpawns = (label: string, spawns: Position[]) => {
+  const checkSpawns = (label: string, spawns: Position[], trackOccupied = true) => {
     if (spawns.length === 0) {
       errors.push(`Lista de spawns vazia para ${label}`);
       return;
     }
+    const localSeen = new Set<string>();
     for (const pos of spawns) {
       const key = posKey(pos);
       if (!inBounds(pos, width, height)) {
@@ -151,19 +217,31 @@ export function validateEncounterLayout(spec: CampaignEncounterSpec): LayoutVali
       if (wallSet.has(key)) {
         errors.push(`Spawn sobre obstáculo (${label}): ${key}`);
       }
-      if (occupied.has(key)) {
+      if (!footprintSupported(arenaMap, pos, "medium")) {
+        errors.push(`Spawn sobre superfície bloqueada (${label}): ${key}`);
+      }
+      if (localSeen.has(key) || (trackOccupied && occupied.has(key))) {
         errors.push(`Spawn duplicado ou sobreposto (${label}): ${key}`);
       }
-      occupied.add(key);
+      localSeen.add(key);
+      if (trackOccupied) occupied.add(key);
     }
   };
 
-  checkSpawns("grupo", spec.partySpawns);
-  checkSpawns("inimigos", spec.enemySpawns);
+  checkSpawns("grupo", spec.partySpawns, true);
+  checkSpawns("inimigos", spec.enemySpawns, true);
+  for (const [eventId, altSpawns] of Object.entries(spec.partySpawnsByEvent ?? {})) {
+    checkSpawns(`grupo:${eventId}`, altSpawns, false);
+  }
 
   if (errors.length === 0 && spec.partySpawns[0]) {
     const reachable = reachableCells(spec.partySpawns[0], width, height, wallSet);
-    for (const pos of [...spec.partySpawns, ...spec.enemySpawns]) {
+    const allSpawns = [
+      ...spec.partySpawns,
+      ...spec.enemySpawns,
+      ...Object.values(spec.partySpawnsByEvent ?? {}).flat(),
+    ];
+    for (const pos of allSpawns) {
       if (!reachable.has(posKey(pos))) {
         errors.push(`Spawn isolado sem caminho livre: ${posKey(pos)}`);
       }
@@ -270,6 +348,23 @@ export function deterministicEncounterSeed(
 export function planMillUnits(strategy: CampaignEncounterSpec["rosterStrategy"], party: CharacterBuild[]): PlannedEncounterUnit[] {
   const count = Math.min(MAX_PARTY_SIZE, Math.max(1, party.length));
   const avg = Math.max(1, Math.round(party.reduce((sum, hero) => sum + hero.level, 0) / count));
+  if (strategy.startsWith("spiders-forest-")) {
+    const predator = strategy === "spiders-forest-predator";
+    const rescue = strategy === "spiders-forest-rescue";
+    const units: PlannedEncounterUnit[] = predator
+      ? [{ templateId: "monstrous-spider-large", variantCr: 2, name: "A Tecelã das Raízes" }]
+      : [];
+    const n = Math.min(5, Math.max(1, count));
+    for (let i = units.length; i < n; i++) {
+      const isSmall = predator ? i % 2 === 1 : i > 0 && i % 2 === 0;
+      units.push({
+        templateId: isSmall ? "monstrous-spider-small" : "monstrous-spider-medium",
+        variantCr: isSmall ? 0.5 : 1,
+        name: `${isSmall ? (rescue ? "Rastreadora do Abrigo" : "Rastreadora das Raízes") : predator ? "Caçadora da Teia" : rescue ? "Tecelã do Abrigo" : "Aranha Batedora"} ${i + 1}`,
+      });
+    }
+    return units;
+  }
   if (strategy.startsWith("orcs-bridge-")) {
     const captain = strategy === "orcs-bridge-captain";
     const scout = strategy === "orcs-bridge-gallery" || strategy === "orcs-bridge-camp";
@@ -323,7 +418,7 @@ export function planCampaignEncounter(
   }
   const wolves = spec.rosterStrategy === "wolves-caravan-ch01";
   const legacy = (wolves ? planChapter01Wolves(party) : planMillUnits(spec.rosterStrategy, party)).slice(0, spec.enemySpawns.length);
-  const effectiveSettings = settings ?? (spec.rosterStrategy.startsWith("undead-crypt-") || spec.rosterStrategy.startsWith("orcs-bridge-") ? DEFAULT_CAMPAIGN_SETTINGS : undefined);
+  const effectiveSettings = settings ?? (spec.rosterStrategy.startsWith("undead-crypt-") || spec.rosterStrategy.startsWith("orcs-bridge-") || spec.rosterStrategy.startsWith("spiders-forest-") ? DEFAULT_CAMPAIGN_SETTINGS : undefined);
   const adaptive = effectiveSettings ? adaptiveRoster(spec, party, effectiveSettings, legacy) : undefined;
   const units = adaptive?.units ?? legacy;
   const count = units.length;
@@ -428,6 +523,7 @@ export function buildCampaignChapterCombat(input: {
   planOverride?: CampaignEncounterPlan;
   partyPositionsOverride?: Record<string, { position: Position; facing: number; prone?: boolean }>;
   enemyPositionsOverride?: Position[];
+  activeEvents?: readonly string[];
 }): { combat: CombatState; plan: CampaignEncounterPlan } {
   const spec = input.encounter ?? input.chapter.encounter;
   if (!spec) {
@@ -443,11 +539,27 @@ export function buildCampaignChapterCombat(input: {
 
   const chosenParty = input.party.slice(0, Math.min(MAX_PARTY_SIZE, spec.partySpawns.length));
   const plan = input.planOverride ?? planCampaignEncounter(input.chapter, chosenParty, input.attempt ?? 1, spec, input.settings);
-  if (plan.encounterId !== spec.id || plan.units.length < 1 || plan.units.length > spec.enemySpawns.length || !cryptRosterAllowed(spec.id, plan.units) || !bridgeRosterAllowed(spec.id, plan.units)) throw new Error("Plano de encontro inválido.");
+  if (
+    plan.encounterId !== spec.id ||
+    plan.units.length < 1 ||
+    plan.units.length > spec.enemySpawns.length ||
+    !cryptRosterAllowed(spec.id, plan.units) ||
+    !bridgeRosterAllowed(spec.id, plan.units) ||
+    !forestRosterAllowed(spec.id, plan.units)
+  ) {
+    throw new Error("Plano de encontro inválido.");
+  }
+
+  const eventSpawns =
+    !input.partyPositionsOverride && spec.partySpawnsByEvent && input.activeEvents?.length
+      ? Object.entries(spec.partySpawnsByEvent).find(([eventId]) => input.activeEvents!.includes(eventId))?.[1]
+      : undefined;
+  const resolvedPartySpawns =
+    eventSpawns && eventSpawns.length >= chosenParty.length ? eventSpawns : spec.partySpawns;
 
   const partyCombatants = chosenParty.map((build, index) => {
     const override = input.partyPositionsOverride?.[build.id];
-    const hero = combatantFromBuild(build, override ? { ...override.position } : spec.partySpawns[index]!);
+    const hero = combatantFromBuild(build, override ? { ...override.position } : resolvedPartySpawns[index]!);
     hero.facing = override ? override.facing : 90;
     const vitals = input.partyVitals?.[build.id];
     if (vitals && Number.isFinite(vitals.currentHp)) {
@@ -475,23 +587,35 @@ export function buildCampaignChapterCombat(input: {
     );
   }
 
+  const arenaMap: ArenaMap = {
+    width: spec.map.width,
+    height: spec.map.height,
+    walls: [...spec.map.walls],
+    ...(spec.map.transparentWalls?.length ? { transparentWalls: [...spec.map.transparentWalls] } : {}),
+    ...(spec.map.visionWalls?.length ? { visionWalls: [...spec.map.visionWalls] } : {}),
+    ...(spec.map.terrainLayout ? { terrainLayout: structuredClone(spec.map.terrainLayout) } : {}),
+    ...(spec.map.ceilingFeet !== undefined ? { ceilingFeet: spec.map.ceilingFeet } : {}),
+    background: spec.map.background,
+    scenarioName: spec.map.scenarioName,
+  };
   const occupied = new Set<string>([
     ...spec.map.walls,
-    ...partyCombatants.map((c) => `${c.position.x},${c.position.y}`),
+    ...partyCombatants.flatMap((c) => footprintCells(c.position, c.size).map(posKey)),
   ]);
   const enemyPool = input.enemyPositionsOverride?.length
     ? [...input.enemyPositionsOverride, ...spec.enemySpawns]
     : spec.enemySpawns;
   const monsters = plan.units.map((unit, index) => {
+    const def = adaptiveMonster(unit);
     let pos = enemyPool[index] ?? spec.enemySpawns[index]!;
-    if (occupied.has(`${pos.x},${pos.y}`)) {
-      const alt = enemyPool.find((cand) => !occupied.has(`${cand.x},${cand.y}`));
+    if (!canPlaceFootprint(arenaMap, pos, def.size, occupied)) {
+      const alt = enemyPool.find((cand) => canPlaceFootprint(arenaMap, cand, def.size, occupied));
       if (alt) {
         pos = alt;
       } else {
         outer: for (let y = 0; y < spec.map.height; y += 1) {
-          for (let x = 0; x < spec.map.width; x += 1) {
-            if (!occupied.has(`${x},${y}`)) {
+          for (let x = spec.map.width - 1; x >= 0; x -= 1) {
+            if (canPlaceFootprint(arenaMap, { x, y }, def.size, occupied)) {
               pos = { x, y };
               break outer;
             }
@@ -499,7 +623,9 @@ export function buildCampaignChapterCombat(input: {
         }
       }
     }
-    occupied.add(`${pos.x},${pos.y}`);
+    for (const cell of footprintCells(pos, def.size)) {
+      occupied.add(posKey(cell));
+    }
     return buildEncounterCombatant(unit, index, { ...pos }, spec.id);
   });
 
@@ -508,16 +634,22 @@ export function buildCampaignChapterCombat(input: {
     party: partyCombatants,
     monsters,
     aiDifficulty: plan.adaptive?.difficulty,
-    map: {
-      width: spec.map.width,
-      height: spec.map.height,
-      walls: [...spec.map.walls],
-      ...(spec.map.transparentWalls?.length ? { transparentWalls: [...spec.map.transparentWalls] } : {}),
-      ...(spec.map.visionWalls?.length ? { visionWalls: [...spec.map.visionWalls] } : {}),
-      background: spec.map.background,
-      scenarioName: spec.map.scenarioName,
-    },
+    map: arenaMap,
   });
+
+  if (spec.map.initialZones?.length) {
+    combat.zones = [
+      ...(combat.zones ?? []),
+      ...spec.map.initialZones.map((zone) => ({
+        id: zone.id,
+        kind: zone.kind,
+        cells: [...zone.cells],
+        expiresRound: 999,
+        sourceActorId: "map-terrain",
+        ...(zone.label ? { label: zone.label } : {}),
+      })),
+    ];
+  }
 
   // Preserve custom formation facing after startCombat initializes default orientation
   if (input.partyPositionsOverride) {
