@@ -201,8 +201,10 @@ export function ArenaClient({
   const ownTurn = Boolean(actor && canControl(actor.id) && !pending && !pendingShield);
   const playerTurn = Boolean(ownTurn && !busy);
   const legal = useMemo(
-    () => (ownTurn && actor ? getLegalActions(combat, actor.id) : []),
-    [ownTurn, actor, combat],
+    () => (ownTurn && actor ? getLegalActions(combat, actor.id).filter(action =>
+      action.type !== "turn-undead" || !vision?.enabled ||
+      (sheetContext !== "story-combat" && sheetContext !== "arena-coop")) : []),
+    [ownTurn, actor, combat, vision?.enabled, sheetContext],
   );
   const [mode, setMode] = useState<ActionMode>("move");
   const [spellId, setSpellId] = useState<string | null>(null);

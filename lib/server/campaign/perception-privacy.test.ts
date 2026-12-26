@@ -85,6 +85,23 @@ describe("História co-op · projeção autoritativa",()=>{
    expect(()=>resolveCampaignActionWithFogBump({combat,vision,action:direct(hiddenId),viewerHeroIds:[a.id]})).toThrow("Ação indisponível");
    expect(JSON.stringify(save)).toBe(before);
  });
+ test("Expulsar/repreender indisponível sob Fog de história, independente de inimigo oculto",()=>{
+   const {save,combat,vision,a,hA,hidden}=fixture();
+   Object.assign(hA,{turnUndeadLevel:9,turnUndeadMax:3,turnUndeadRemaining:3,turnUndeadSpent:0,
+     turnUndeadMode:"rebuke",turnUndeadHasHolySymbol:true});
+   Object.assign(hidden,{undead:true,creatureType:"Undead",hitDiceCount:5,turnResistance:0});
+   const action:CombatAction={type:"turn-undead",actorId:a.id};
+   for (const visible of [false,true]) {
+     if(visible) hidden.activeEffects=[];
+     const before=JSON.stringify(save);
+     expect(campaignActionTargetsVisible(combat,action,vision,[a.id])).toBe(false);
+     expect(()=>transition(save,"player-a",true,{type:"act",action},now)).toThrow(/^denied$/);
+     expect(()=>resolveCampaignActionWithFogBump({combat,vision,action,viewerHeroIds:[a.id]})).toThrow("Ação indisponível");
+     expect(JSON.stringify(save)).toBe(before);
+     expect(hA.turnUndeadRemaining).toBe(3);
+   }
+   expect(campaignActionTargetsVisible(combat,action,{...vision,mode:"off"},[a.id])).toBe(true);
+ });
  test("Giratório atinge apenas alvos detectados, mesmo quando invisível está adjacente",()=>{
    const {combat,vision,a,hA,hidden}=fixture();
    hA.feats.push("whirlwind-attack");
