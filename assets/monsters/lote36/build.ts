@@ -1,3 +1,4 @@
+import { scorpion } from "../artropodes/scorpion";
 import { anatomy } from "../wildshape/anatomy";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -253,80 +254,10 @@ function buildCentipede(variant: "medium" | "small" | "tiny", impactCueMs: numbe
 }
 
 // 6 & 7. MONSTROUS SCORPIONS (Small desert-bronze vs Tiny obsidian-amber)
-function buildScorpion(tiny: boolean, impactCueMs: number) {
-  const { rock, rod, lit, finish } = sculpt();
-  const shell = tiny ? 0x262028 : 0x8f5b28;
-  const trim = tiny ? 0xc77d1e : 0x4d2e14;
-  const venom = lit(tiny ? 0xffc926 : 0x7cff38);
-
-  const root = new T.Group();
-  root.name = "Root";
-  const body = joint(root, "Body", [0, 0.16, 0]);
-
-  rock(body, shell, [0, 0.02, 0.02], [0.16, 0.09, 0.24], [0, 0, 0], true);
-  rock(body, trim, [0, 0.08, 0.04], [0.13, 0.04, 0.19], [0, 0, 0], true);
-  for (const s of SIDES) {
-    rock(body, venom, [s * 0.045, 0.06, 0.22], [0.018, 0.018, 0.016], [0, 0, 0], true);
-  }
-
-  // Paired armored pincer arms (pedipalps)
-  const claws = SIDES.map((s) => {
-    const c = joint(body, s < 0 ? "ClawR" : "ClawL", [s * 0.13, 0.01, 0.18]);
-    rod(c, shell, [0, 0, 0], [s * 0.14, 0.02, 0.16], 0.036, 0.03, 6);
-    rock(c, trim, [s * 0.12, 0.02, 0.24], [0.065, 0.05, 0.09], [0, s * -0.25, 0], true);
-    rod(c, shell, [s * 0.15, 0.02, 0.28], [s * 0.09, 0.02, 0.39], 0.024, 0.006, 5);
-    rod(c, shell, [s * 0.08, 0.02, 0.28], [s * 0.05, 0.02, 0.37], 0.02, 0.005, 5);
-    return { s, c };
-  });
-
-  // High-arching 3-segment stinging scorpion tail tipped with glowing venom barb
-  const tail0 = joint(body, "Tail0", [0, 0.04, -0.2]);
-  rod(tail0, shell, [0, 0, 0], [0, 0.16, -0.14], 0.062, 0.048, 6);
-  const tail1 = joint(tail0, "Tail1", [0, 0.16, -0.14]);
-  rod(tail1, trim, [0, 0, 0], [0, 0.22, 0.06], 0.046, 0.036, 6);
-  const tail2 = joint(tail1, "Tail2", [0, 0.22, 0.06]);
-  rock(tail2, shell, [0, 0.02, 0.1], [0.048, 0.044, 0.065], [0, 0, 0], true);
-  rod(tail2, venom, [0, 0.01, 0.14], [0, -0.05, 0.25], 0.022, 0.004, 5);
-
-  // 8 jointed arachnid legs
-  const legs = [-0.14, -0.04, 0.06, 0.15].flatMap((z, ri) =>
-    SIDES.map((s) => {
-      const l = joint(body, `Leg${ri}_${s < 0 ? "R" : "L"}`, [s * 0.14, -0.01, z]);
-      rod(l, trim, [0, 0, 0], [s * 0.12, 0.05, 0], 0.02, 0.014, 4);
-      rod(l, shell, [s * 0.12, 0.05, 0], [s * 0.17, -0.15, 0], 0.014, 0.007, 4);
-      return { s, ri, l };
-    }),
-  );
-
-  finish();
-  optimizeBipedGeometry(root);
-
-  function pose(name: string, t: number) {
-    const idle = name === "Idle";
-    const walk = name === "Walk";
-    const attack = name === "Attack";
-    const hit = name === "Hit";
-    const death = name === "Death";
-    const u = idle || walk ? t * 2 * PI : 0;
-    const load = attack ? bell(t, 0, 0.24, 0.45) : 0;
-    const strike = attack ? bell(t, 0.24, 0.5, 0.85) : 0;
-    const flinch = hit ? bell(t, 0, 0.3, 1) : 0;
-    const fall = death ? smooth(t / 0.85) : 0;
-
-    body.position.set(0, 0.16 * (1 - 0.55 * fall), strike * 0.26 - load * 0.08 - flinch * 0.08);
-    body.rotation.set(strike * 0.1 - load * 0.14 - flinch * 0.2, 0, fall * 0.14);
-    body.scale.set(1 + 0.1 * fall, 1 - 0.68 * fall, 1 + 0.1 * fall);
-    tail0.rotation.set(strike * 0.45 - load * 0.32 - fall * 1.1 + (idle ? sin(u) * 0.1 : 0), 0, 0);
-    tail1.rotation.set(strike * 0.42 - load * 0.25 - fall * 0.6, 0, 0);
-    tail2.rotation.set(strike * 0.35, 0, 0);
-    for (const cl of claws) cl.c.rotation.set(-load * 0.2 + strike * 0.2, cl.s * (load * 0.3 - strike * 0.35), 0);
-    for (const lg of legs) {
-      const ph = (lg.ri + (lg.s > 0 ? 1 : 0)) % 2 === 0 ? 0 : PI;
-      lg.l.rotation.set(0, walk ? sin(u + ph) * 0.38 : 0, fall * lg.s * 0.8);
-    }
-    groundRoot(root);
-  }
-  return { root, clips: bakeClips(root, pose, impactCueMs) };
+function buildScorpion(tiny: boolean, cue: number) {
+  return scorpion(tiny
+    ? {id:"monstrous-scorpion-tiny",scale:.51,chitin:0x34223f,plate:0xc77d1e,claws:0x271831,eye:0xffbd38,stinger:0xffc926}
+    : {id:"monstrous-scorpion-small",scale:.65,chitin:0xa96330,plate:0x6e3124,claws:0x66301e,eye:0x98ff66,stinger:0x7cff38},cue);
 }
 
 // 8 & 9. MONSTROUS SPIDERS (Small dark-slate crimson hourglass vs Tiny emerald-obsidian jumping spider)

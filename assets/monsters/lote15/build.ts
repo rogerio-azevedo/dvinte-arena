@@ -1,3 +1,4 @@
+import { scorpion } from "../artropodes/scorpion";
 import * as T from "three";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -70,130 +71,6 @@ function bakeClips(root: T.Group, pose: (name: string, t: number) => void, lengt
     clips.push(new T.AnimationClip(name, duration, tracks).optimize());
   }
   return clips;
-}
-
-function buildAndAnimateScorpion(cfg: ScorpionConfig, impactCueMs: number) {
-  const { rock, rod, lit, finish } = sculpt();
-  const sc = cfg.scale;
-  const eyeCol = lit(cfg.eye);
-  const stingerGlow = lit(cfg.stinger);
-
-  const root = new T.Group();
-  root.name = "Root";
-
-  const bodyY = 0.28 * sc;
-  const body = joint(root, "Body", [0, bodyY, 0]);
-  rock(body, cfg.chitin, [0, 0.04 * sc, 0], [0.28 * sc, 0.14 * sc, 0.44 * sc], [0, 0, 0], true);
-  for (let i = 0; i < 3; i++) {
-    rock(body, cfg.plate, [0, 0.13 * sc, (0.2 - i * 0.18) * sc], [0.24 * sc, 0.06 * sc, 0.12 * sc], [0, 0, 0], true);
-  }
-  for (const s of SIDES) {
-    rock(body, eyeCol, [s * 0.09 * sc, 0.1 * sc, 0.4 * sc], [0.025 * sc, 0.022 * sc, 0.02 * sc], [0, 0, 0], true);
-    rod(body, cfg.claws, [s * 0.05 * sc, 0.02 * sc, 0.42 * sc], [s * 0.04 * sc, -0.02 * sc, 0.52 * sc], 0.024 * sc, 0.008 * sc, 4);
-  }
-
-  // Twin oversized articulated pincer arms
-  const arms: { side: -1 | 1; base: T.Group; claw: T.Group }[] = [];
-  for (const s of SIDES) {
-    const base = joint(body, `PincerBase${s > 0 ? "L" : "R"}`, [s * 0.24 * sc, 0.04 * sc, 0.32 * sc]);
-    rod(base, cfg.chitin, [0, 0, 0], [s * 0.22 * sc, 0.04 * sc, 0.28 * sc], 0.065 * sc, 0.052 * sc, 6);
-    const claw = joint(base, `PincerClaw${s > 0 ? "L" : "R"}`, [s * 0.22 * sc, 0.04 * sc, 0.28 * sc]);
-    rock(claw, cfg.claws, [0, 0.02 * sc, 0.12 * sc], [0.11 * sc, 0.09 * sc, 0.16 * sc], [0, -s * 0.25, 0], true);
-    rod(claw, cfg.plate, [s * 0.04 * sc, 0.03 * sc, 0.22 * sc], [0, 0.02 * sc, 0.42 * sc], 0.042 * sc, 0.01 * sc, 5);
-    rod(claw, cfg.plate, [-s * 0.04 * sc, 0.01 * sc, 0.22 * sc], [0, 0, 0.39 * sc], 0.036 * sc, 0.009 * sc, 5);
-    arms.push({ side: s, base, claw });
-  }
-
-  // Arched segmented venomous tail curving high over back!
-  const tail: T.Group[] = [];
-  let tp = body;
-  for (let i = 0; i < 4; i++) {
-    const seg = joint(tp, `Tail${i}`, i === 0 ? [0, 0.08 * sc, -0.4 * sc] : [0, 0.18 * sc, -0.06 * sc]);
-    rod(seg, i % 2 === 0 ? cfg.chitin : cfg.plate, [0, 0, 0], [0, 0.2 * sc, -0.06 * sc], (0.095 - i * 0.015) * sc, (0.082 - i * 0.014) * sc, 6);
-    if (i === 3) {
-      rock(seg, cfg.claws, [0, 0.22 * sc, -0.04 * sc], [0.085 * sc, 0.085 * sc, 0.1 * sc], [0, 0, 0], true);
-      rod(seg, stingerGlow, [0, 0.22 * sc, 0.02 * sc], [0, 0.18 * sc, 0.24 * sc], 0.036 * sc, 0.007 * sc, 5);
-    }
-    tail.push(seg);
-    tp = seg;
-  }
-
-  // 8 jointed arachnid legs
-  const legs: { idx: number; side: -1 | 1; baseYaw: number; hip: T.Group; knee: T.Group }[] = [];
-  const yaws = [0.55, 0.18, -0.18, -0.55];
-  for (const side of SIDES) {
-    for (let idx = 0; idx < 4; idx++) {
-      const zOff = (0.24 - idx * 0.16) * sc;
-      const baseYaw = side * yaws[idx];
-      const hip = joint(body, `LegHip${side > 0 ? "L" : "R"}${idx}`, [side * 0.24 * sc, -0.02 * sc, zOff]);
-      hip.rotation.y = baseYaw;
-      rod(hip, cfg.chitin, [0, 0, 0], [side * 0.24 * sc, 0.1 * sc, 0], 0.036 * sc, 0.026 * sc, 5);
-      const knee = joint(hip, `LegKnee${side > 0 ? "L" : "R"}${idx}`, [side * 0.24 * sc, 0.1 * sc, 0]);
-      rod(knee, cfg.plate, [0, 0, 0], [side * 0.24 * sc, -0.34 * sc, 0], 0.026 * sc, 0.011 * sc, 5);
-      legs.push({ idx, side, baseYaw, hip, knee });
-    }
-  }
-
-  finish();
-  optimizeBipedGeometry(root);
-
-  function pose(name: string, t: number) {
-    const idle = name === "Idle";
-    const walk = name === "Walk";
-    const attack = name === "Attack";
-    const hit = name === "Hit";
-    const death = name === "Death";
-
-    const u = idle || walk ? t * 2 * PI : 0;
-    const bell = (a: number, b: number, c: number) =>
-      smooth((t - a) / (b - a)) * smooth((c - t) / (c - b));
-    const load = attack ? bell(0, 0.24, 0.45) : 0;
-    const strike = attack ? bell(0.24, 0.5, 0.84) : 0;
-    const flinch = hit ? bell(0, 0.28, 1.0) : 0;
-    const fall = death ? smooth((t - 0.12) / 0.76) : 0;
-
-    body.position.set(0, bodyY + (idle ? 0.02 * sin(u) * sc : 0) - 0.04 * flinch * sc - fall * 0.14 * sc, (0.38 * strike - 0.12 * load - 0.1 * flinch) * sc);
-    body.rotation.set(-0.14 * load + 0.16 * strike - 0.14 * flinch + 0.08 * fall, 0, flinch * 0.14 + 0.16 * fall);
-    body.scale.set(1 + fall * 0.12, 1 - fall * 0.54, 1);
-
-    for (const a of arms) {
-      a.base.rotation.set(-0.18 * load + 0.12 * strike + 0.1 * fall, a.side * (0.28 * load - 0.32 * strike + 0.06 * sin(u) * (1 - fall)), a.side * (0.12 * load - 0.24 * fall));
-      a.claw.rotation.set(0, -a.side * (0.14 * load - 0.24 * strike), 0);
-    }
-
-    // Arch tail gracefully forward over carapace in Idle/Attack; drop completely flat backward in Death!
-    for (let i = 0; i < tail.length; i++) {
-      const archBase = i === 0 ? 0.12 : i === 1 ? 0.48 : i === 2 ? 0.58 : 0.65;
-      const deathDrop = i === 0 ? -1.42 : -0.08;
-      tail[i].rotation.set(
-        archBase * (1 - fall) + deathDrop * fall + (i < 2 ? -0.18 * load + 0.34 * strike : 0.18 * strike) + 0.04 * sin(u - i * 0.5) * (1 - fall),
-        0.08 * sin(u - i * 0.6) * (1 - fall),
-        0,
-      );
-    }
-
-    for (const l of legs) {
-      const ph = u * (walk ? 2 : 1) + l.idx * 1.4 + (l.side > 0 ? PI : 0);
-      l.hip.rotation.set(0, l.baseYaw + (walk ? 0.24 : 0.04) * cos(ph) * (1 - fall), l.side * ((walk ? Math.max(0, sin(ph)) * 0.24 : 0.04 * sin(ph)) * (1 - fall) - 0.36 * fall));
-      l.knee.rotation.set(0, 0, l.side * (0.56 * fall));
-    }
-
-    root.updateMatrixWorld(true);
-    const frameBox = new T.Box3().setFromObject(root, true);
-    if (Number.isFinite(frameBox.min.y)) {
-      const shiftY = -frameBox.min.y;
-      for (const child of root.children) child.position.y += shiftY;
-    }
-  }
-
-  const clips = bakeClips(root, pose, {
-    Idle: 2.6,
-    Walk: 1.06,
-    Attack: impactCueMs * 0.002,
-    Hit: 0.52,
-    Death: 1.4,
-  });
-  return { root, clips };
 }
 
 function buildAndAnimateSpider(cfg: SpiderConfig, impactCueMs: number) {
@@ -391,7 +268,7 @@ async function main() {
     const built = CENTIPEDES[token.id]
       ? buildAndAnimateCentipede(CENTIPEDES[token.id], token.impactCueMs ?? 580)
       : SCORPIONS[token.id]
-        ? buildAndAnimateScorpion(SCORPIONS[token.id], token.impactCueMs ?? 520)
+        ? scorpion(SCORPIONS[token.id], token.impactCueMs ?? 520)
         : buildAndAnimateSpider(SPIDERS[token.id], token.impactCueMs ?? 560);
 
     const outPath = resolve(outDir, `${token.id}.glb`);

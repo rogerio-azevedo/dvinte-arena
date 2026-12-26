@@ -160,8 +160,8 @@
     "size": "small",
     "targetHeight": 0.48,
     "url": "/minis/tokens/monsters/monstrous-scorpion-small.glb",
-    "bytes": 115984,
-    "sha256": "ce424df4eeec14ff173d7bc5433e4ee7a8e6b585c65e0cf4ea0164f321426a07",
+    "bytes": 376860,
+    "sha256": "3ad38c4232981f7f2171a1591c73a9d5f5ff831bad247482c7e545ecd80f6a51",
     "clips": [
       {
         "name": "Idle",
@@ -191,8 +191,8 @@
     "size": "tiny",
     "targetHeight": 0.34,
     "url": "/minis/tokens/monsters/monstrous-scorpion-tiny.glb",
-    "bytes": 115980,
-    "sha256": "3234a838befc67abe5e1f86bb7f2cb44d639686305c3b7d7e3f4d0fe6760b412",
+    "bytes": 374628,
+    "sha256": "c53687c47e9e60e21c7e5e07e40ab05f9fdcad63e986b17e2e283b322045181a",
     "clips": [
       {
         "name": "Idle",

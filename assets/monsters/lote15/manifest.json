@@ -64,8 +64,8 @@
     "size": "medium",
     "targetHeight": 0.72,
     "url": "/minis/tokens/monsters/monstrous-scorpion-medium.glb",
-    "bytes": 193112,
-    "sha256": "863f45de9081dbb3f54b37cb2a2221c51eefd95ab5b40a6a08f76696ae5d3051",
+    "bytes": 387316,
+    "sha256": "95525618c5da2ad97eed1d499f9db8d01a1917563d743e3423c07ae17453e480",
     "clips": [
       {
         "name": "Idle",
@@ -94,8 +94,8 @@
     "size": "large",
     "targetHeight": 1.12,
     "url": "/minis/tokens/monsters/monstrous-scorpion-large.glb",
-    "bytes": 193072,
-    "sha256": "bbc8365bb1c3dfaf0c95896e97b9e6e783ef965d538118b34f4b65f79c2c467e",
+    "bytes": 390036,
+    "sha256": "c1429ce8bd25dc67da013468a9d18bacb526e1fd17cc6edc72d0e358326e5574",
     "clips": [
       {
         "name": "Idle",
@@ -124,8 +124,8 @@
     "size": "huge",
     "targetHeight": 1.56,
     "url": "/minis/tokens/monsters/monstrous-scorpion-huge.glb",
-    "bytes": 193364,
-    "sha256": "3d77ee00c229134c8c0d379da227d00fb794aa81a8f1216315b9eb5b44c3f45b",
+    "bytes": 395720,
+    "sha256": "85d0e8e127f03049640bcf2ee3afe65ec2e088067d9ee0d9ed1d7a63f65833b4",
     "clips": [
       {
         "name": "Idle",
@@ -154,8 +154,8 @@
     "size": "gargantuan",
     "targetHeight": 2.08,
     "url": "/minis/tokens/monsters/monstrous-scorpion-gargantuan.glb",
-    "bytes": 193048,
-    "sha256": "2d9215ce200a9067165222f4011a9447f90204c85e59c6bc4203c1d7a06a9a18",
+    "bytes": 398108,
+    "sha256": "fdf57a79bbadd55862f2c706ea34d0f70781494003c40a023a97a89af35e976c",
     "clips": [
       {
         "name": "Idle",
@@ -184,8 +184,8 @@
     "size": "colossal",
     "targetHeight": 2.72,
     "url": "/minis/tokens/monsters/monstrous-scorpion-colossal.glb",
-    "bytes": 193820,
-    "sha256": "67d72d5d87eacb1494e5964f268246e81811b0921475a7aee9efd0fccfe2d74f",
+    "bytes": 404624,
+    "sha256": "ebc1c92ad9b3c4dac746c7df48c6e06cf3dbd39f9be730b4c3ebf82cafd87d99",
     "clips": [
       {
         "name": "Idle",
