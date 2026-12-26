@@ -949,15 +949,15 @@ export class BoardScene {
       opacity: 0.72,
     });
     const roughFillMat = new THREE.MeshBasicMaterial({
-      color: 0xa67c46,
+      color: 0xc2924e,
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.3,
       depthWrite: false,
     });
     const roughLineMat = new THREE.LineBasicMaterial({
-      color: 0xd4aa6a,
+      color: 0xedc67a,
       transparent: true,
-      opacity: 0.48,
+      opacity: 0.68,
     });
 
     for (const zone of activeZones) {

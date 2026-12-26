@@ -17,6 +17,11 @@ const primary = "rounded-full bg-[#c45c26] px-5 py-2.5 text-sm font-semibold tex
 const secondary = "rounded-full border border-[#d4a054]/35 bg-[#221812] px-4 py-2 text-sm text-[#d4a054]";
 
 function QuestBadge({ progress }: { progress: CampaignJourneyProgress }) {
+  if (progress.events.includes("gorge-key-purpose-found")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Sentinela da Garganta derrotada. A inscrição confirmou: o bronze mantém a vigília, a pedra mantém a concordância.</p>;
+  if (progress.events.includes("gorge-runes-copied")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Doze runas copiadas com Eron (sem XP adicional). Acesso pelo Terraço dos Pedreiros ao norte.</p>;
+  if (progress.events.includes("gorge-runes-skipped")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Avanço direto pelo vão seco coberto ao sul (teto 6 m contra ataques aéreos).</p>;
+  if (progress.events.includes("gorge-bats-arch-cover")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Abordagem escolhida: Arco de Pedra ao sul (teto 6 m limitando voo inimigo).</p>;
+  if (progress.events.includes("gorge-bats-high-shelf")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#f0c36a]">Abordagem escolhida: patamar de ardósia e esporão escalável (3 m) ao norte.</p>;
   if (progress.events.includes("forest-gorge-route-found")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">A Tecelã das Raízes foi derrotada. A marca na rocha aponta para o Desfiladeiro e a Torre de Racha-Pedra.</p>;
   if (progress.events.includes("forest-boss-approach-ridge")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#f0c36a]">Abordagem escolhida: terraço elevado de raízes ao norte (vantagem de terreno alto e linha de tiro).</p>;
   if (progress.events.includes("forest-boss-approach-flank")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Abordagem escolhida: corredor firme ao sul (cobertura contra teias para interceptar ajudantes).</p>;

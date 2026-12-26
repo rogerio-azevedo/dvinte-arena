@@ -28,6 +28,11 @@ const STORY_DECISION_LABELS: Record<string, string> = {
   "forest-boss-approach-ridge": "Cap. 6 · Enfrentou a Tecelã pelo terraço norte",
   "forest-boss-approach-flank": "Cap. 6 · Flanqueou o ninho pelo corredor sul",
   "forest-gorge-route-found": "Cap. 6 · Tecelã derrotada e rota da garganta descoberta",
+  "gorge-bats-arch-cover": "Cap. 7 · Atravessou sob o Arco de Pedra (teto 6 m)",
+  "gorge-bats-high-shelf": "Cap. 7 · Dominou o patamar e esporão ao norte",
+  "gorge-runes-copied": "Cap. 7 · Copiou as doze runas com Eron",
+  "gorge-runes-skipped": "Cap. 7 · Avançou pelo vão seco coberto",
+  "gorge-key-purpose-found": "Cap. 7 · Sentinela vencida e concordância revelada",
 };
 
 function defaultCoords(index: number, total: number): { x: number; y: number } {

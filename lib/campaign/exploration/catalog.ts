@@ -684,6 +684,162 @@ export const EXPLORATION_TARGETS: readonly ExplorationTargetSpec[] = [
       },
     ],
   },
+  // -------------------------------------------------------------------------
+  // Capítulo 07 — Desfiladeiro
+  // -------------------------------------------------------------------------
+  {
+    id: "gorge-resonance-stone",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch07-desfiladeiro",
+    stageId: "gorge-arrival",
+    label: "Pedra de ressonância na entrada da garganta",
+    intro:
+      "Um marco de ardósia entalhado vibra levemente sob o vento do desfiladeiro, devolvendo um zumbido fino semelhante ao sino partido.",
+    kind: "object",
+    attemptPolicy: "once-per-hero",
+    visibility: "public",
+    actions: [
+      {
+        id: "listen-gorge-echo",
+        label: "Escutar o padrão do eco na garganta",
+        description: "Usar Ouvir para distinguir o zumbido natural da rocha da ressonância do sino.",
+        category: "exploration",
+        skillId: "listen",
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "gorge-echo-understood",
+          journalTitle: "Ressonância do sino nas escarpas",
+          text: "O zumbido na pedra segue um pulso irregular de treze vibrações — explicando por que morcegos e sentinelas perderam o discernimento na passagem.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "As rajadas de vento contra os paredões confundem os ecos vindos do desfiladeiro.",
+        },
+      },
+      {
+        id: "spellcraft-gorge-resonance",
+        label: "Analisar a ressonância das sentinelas",
+        description: "Usar Identificar Magia treinado para reconhecer o efeito sobre a pedra talhada.",
+        category: "exploration",
+        skillId: "spellcraft",
+        requiresTrained: true,
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "gorge-echo-understood",
+          journalTitle: "Concordância desregulada na garganta",
+          text: "A assinatura arcana confirma que o entalhe de pedra fora concebido para estabilizar o bronze, não como arma — sem a contrachave, a nota extra agita as sentinelas.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "A vibração intermitente não basta para isolar o padrão arcano completo.",
+        },
+      },
+    ],
+  },
+  {
+    id: "gorge-arch-scouting",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch07-desfiladeiro",
+    stageId: "gorge-arrival",
+    label: "Vão do Arco de Pedra e esporão norte",
+    intro:
+      "Você percebeu o bater largo de asas no alto e o eco seco vindo do arco baixo ao sul — uma chance real de planejar o combate vertical antes de entrar.",
+    kind: "location",
+    attemptPolicy: "once-per-hero",
+    visibility: "revealed",
+    unlockCondition: { kind: "confirmed-signal", id: "gorge-wing-echo" },
+    actions: [
+      {
+        id: "spot-gorge-arch-ceiling",
+        label: "Avaliar o teto do arco sul e o esporão norte",
+        description: "Usar Observar para mapear teto baixo, rampas e cascalho solto antes da batalha.",
+        category: "exploration",
+        skillId: "spot",
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "gorge-arch-intel",
+          journalTitle: "Leitura vertical da Passagem dos Ecos",
+          text: "O Arco de Pedra ao sul tem teto de apenas 6 metros — qualquer morcego atroz grande que entrar ali é obrigado a baixar para o alcance corpo a corpo. Ao norte, rampas levam a um patamar firme com um esporão escalável de 3 metros.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "A neblina cinzenta dificulta estimar a altura exata das rochas à distância.",
+        },
+      },
+      {
+        id: "listen-gorge-wings",
+        label: "Estimar a altitude do bando de morcegos",
+        description: "Usar Ouvir para antecipar a manobra de rasante dos morcegos atrozes.",
+        category: "exploration",
+        skillId: "listen",
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "gorge-arch-intel",
+          journalTitle: "Rasante dos morcegos antecipado",
+          text: "Os morcegos circulam entre 3 e 4,5 metros de altura e dependem de mordidas em mergulho — usar ataques à distância, o esporão de 3 m ou o teto baixo do arco sul retira sua principal vantagem.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "Os ecos nas escarpas multiplicam o som das asas em todas as direções.",
+        },
+      },
+    ],
+  },
+  {
+    id: "gorge-sentinel-inscriptions",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch07-desfiladeiro",
+    stageId: "gorge-choice",
+    label: "Inscrições das doze sentinelas junto a Eron",
+    intro:
+      "Os pilares preservados ao lado do pedreiro exibem doze traços verticais e plantas antigas do altar das gárgulas adiante.",
+    kind: "symbol",
+    attemptPolicy: "once-per-hero",
+    visibility: "public",
+    actions: [
+      {
+        id: "knowledge-gorge-twelve",
+        label: "Interpretar o sentido de 'concordância'",
+        description: "Usar Conhecimento treinado para ligar as doze marcas à pedra da caravana.",
+        category: "exploration",
+        skillId: "knowledge",
+        requiresTrained: true,
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "gorge-sentinel-lore",
+          journalTitle: "O papel da contrachave no sino",
+          text: "Nos registros dos antigos construtores, 'concordância' designa o equilíbrio estrutural entre o sino de bronze e sua contrachave de pedra — confirmando que a peça precisa ser devolvida intacta.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "As palavras antigas desgastadas pelo vento resistem à tradução imediata.",
+        },
+      },
+      {
+        id: "search-gorge-masonry",
+        label: "Examinar os degraus de serviço dos pedreiros",
+        description: "Usar Procurar para identificar a melhor posição tática no Altar das Sentinelas.",
+        category: "exploration",
+        skillId: "search",
+        check: { kind: "dc", base: 12, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "gorge-sentinel-lore",
+          journalTitle: "Tática do Altar das Doze Sentinelas",
+          text: "O altar combina um Terraço dos Pedreiros ao norte (1,5 m, com Pedestal escalável de 3 m) e uma Galeria Coberta ao sul (teto de 6 m). Gárgulas perdem vantagem aérea sob a galeria e podem ser alcançadas do pedestal.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "A poeira de ardósia cobre os entalhes menores das plantas de obra.",
+        },
+      },
+    ],
+  },
 ];
 
 export const PERCEPTION_SIGNALS: readonly PerceptionSignalSpec[] = [
@@ -809,6 +965,37 @@ export const PERCEPTION_SIGNALS: readonly PerceptionSignalSpec[] = [
     targetId: "forest-nest-survey",
     onMissed: {
       text: "Os sons se dispersam entre as raízes, mas os sinais físicos na borda do oco continuam visíveis.",
+    },
+  },
+  {
+    id: "gorge-wing-echo",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch07-desfiladeiro",
+    stageId: "gorge-arrival",
+    cue: {
+      kind: "mixed",
+      presentationId: "gorge-wing-echo",
+      label: "Um bater largo de asas cortou o vento no alto enquanto cascalho ecoou sob o arco de pedra ao sul.",
+      accessibleDescription:
+        "Acontecimento na cena: batida grave de asas nas alturas acompanhada pelo eco oco do arco baixo de pedra ao sul.",
+    },
+    confirmation: {
+      prompt: "O que você percebeu na garganta adiante?",
+      options: [
+        { id: "wing-arch-echo", label: "Asas largas no alto das escarpas e eco oco sob um arco baixo ao sul." },
+        { id: "wagon-bell", label: "O sino de uma carroça descendo em disparada pela mata." },
+        { id: "mine-collapse", label: "Vigas de madeira desabando nas galerias de cobre." },
+        { id: "river-tide", label: "A correnteza do Rio Cinzento subindo sobre os pilares." },
+      ],
+      correctOptionId: "wing-arch-echo",
+      assistedModeAllowed: true,
+    },
+    eligibleSkills: ["listen", "spot"],
+    noticeWindowMs: 25_000,
+    answerWindowMs: 45_000,
+    targetId: "gorge-arch-scouting",
+    onMissed: {
+      text: "O vento dispersa o eco nas rochas. As duas abordagens da passagem continuam disponíveis.",
     },
   },
 ];

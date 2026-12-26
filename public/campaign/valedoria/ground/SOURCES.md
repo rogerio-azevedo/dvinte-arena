@@ -5,3 +5,5 @@ Derivadas exclusivamente dos mapas autorais do próprio repositório. /maps/clar
 Extensões de Caravana e Moinho: textura contínua 2048×1536 e 2048×1408 cobre respectivamente 32×24 e 32×22 unidades visuais mantendo 64 px/unidade. A área central preserva proporção e aparência do piso aprovado. Extensão horizontal espelhada, exterior norte/sul usa a grama original com transição suave (sem duplicar faixa de estrada perto das árvores). Outros pisos usam espelhamento em escala original. Nenhuma mudança no grid/obstáculos/spawns. O plano visual amplo cobre a antiga moldura e o plano chapado; não recebe raycast nem física. Fallback de cor do mesmo terreno continua além da grade em 404.
 
 Pisos da Floresta Esquecida (Cap. 06): `forest-moss-trail.webp` (1024×704, 16×11 a 64 px/unidade, recorte central sombreado de `/maps/clareira.jpg`) e `forest-root-nest.webp` (1024×704, 16×11 a 64 px/unidade, recorte central de terra úmida e musgo de `/maps/pantano.jpg`, sem raízes/bordas baked).
+
+Piso do Desfiladeiro (Cap. 07): `gorge-slate-pass.webp` (1024×704, 16×11 a 64 px/unidade, recorte central de pedra de `/maps/ruinas.jpg` dessaturado para ardósia cinza-azulada de montanha).
