@@ -1,3 +1,4 @@
+import { sizeFootprintSquares } from "../character";
 import {
   addCondition,
   canAct,
@@ -1082,6 +1083,9 @@ export function listLegalFlightActions(
       if (norm === 270) return [-1, 0];
       return [-1, 1];
     };
+    const fp = sizeFootprintSquares(actor.size);
+    const inBounds = (x: number, y: number): boolean =>
+      x >= 0 && y >= 0 && x + fp <= state.map.width && y + fp <= state.map.height;
     const baseHeading = normalizeHeading45(actor.flight?.headingDeg ?? actor.facing);
     const headingOffsets = profile.canHover
       ? [0, 45, -45, 90, -90, 180]
@@ -1092,61 +1096,111 @@ export function listLegalFlightActions(
       const h1 = normalizeHeading45(baseHeading + hOff);
       const [dx, dy] = headingToDelta(h1);
       for (const dz of dzModes) {
-        let track = startTrack;
-        const path: Position3D[] = [startPoint];
-        let curHeading = h1;
-        let curDx = dx;
-        let curDy = dy;
-        let recordedMinForward = false;
-        const maxRaySteps = Math.min(20, Math.floor(singleCap / 5) * 2);
-        let lastValidTrack: FlightTrackState | null = null;
-        let lastValidGrounded = false;
+        const turnOrders: ReadonlyArray<readonly [number, number]> =
+          dz === 0 && !profile.canHover ? [[45, -45], [-45, 45]] : [[45, -45]];
+        for (const turnOrder of turnOrders) {
+          let track = startTrack;
+          const path: Position3D[] = [startPoint];
+          let curHeading = h1;
+          let curDx = dx;
+          let curDy = dy;
+          let recordedMinForward = false;
+          const maxRaySteps = !profile.canHover
+            ? Math.min(28, Math.floor(singleCap / 5))
+            : Math.min(20, Math.floor(singleCap / 5) * 2);
+          let lastValidTrack: FlightTrackState | null = null;
+          let lastValidGrounded = false;
 
-        for (let stepIdx = 1; stepIdx <= maxRaySteps; stepIdx++) {
-          let nx = track.pos.x + curDx;
-          let ny = track.pos.y + curDy;
-          // Se aproximar da borda em voo contínuo, curva 45° suavemente para permanecer dentro da arena (ex.: dragão circulando).
-          if (nx < 0 || ny < 0 || nx >= state.map.width || ny >= state.map.height) {
-            const turnCandidate = [45, -45]
-              .map((d) => normalizeHeading45(curHeading + d))
-              .find((nh) => {
-                const [tdx, tdy] = headingToDelta(nh);
-                const tx = track.pos.x + tdx;
-                const ty = track.pos.y + tdy;
-                return tx >= 0 && ty >= 0 && tx < state.map.width && ty < state.map.height;
-              });
-            if (turnCandidate === undefined) break;
-            curHeading = turnCandidate;
-            [curDx, curDy] = headingToDelta(curHeading);
-            nx = track.pos.x + curDx;
-            ny = track.pos.y + curDy;
+          const turnMargin = profile.rules.maxTurnPerSquareDeg <= 45 ? 2 : 1;
+          const willApproachEdge = (x: number, y: number, dxStep: number, dyStep: number): boolean => {
+            const fx = x + dxStep * turnMargin;
+            const fy = y + dyStep * turnMargin;
+            return fx < 0 || fy < 0 || fx + fp > state.map.width || fy + fp > state.map.height;
+          };
+
+          for (let stepIdx = 1; stepIdx <= maxRaySteps; stepIdx++) {
+            const tryHeading = (heading: number) => {
+              const [tdx, tdy] = headingToDelta(heading);
+              const tx = track.pos.x + tdx;
+              const ty = track.pos.y + tdy;
+              if (!inBounds(tx, ty)) return null;
+              const surfNext = elevationAt(state.map, { x: tx, y: ty });
+              const tz =
+                dz < 0
+                  ? Math.max(surfNext, track.elevationFeet + dz)
+                  : track.elevationFeet + dz;
+              const nextPos: Position3D = { x: tx, y: ty, elevationFeet: tz };
+              const stepRes = evaluateFlightStep(state, actor, profile, track, nextPos, stepOpts);
+              if (!stepRes.ok || halfFeetToGridFeet(stepRes.next.costHalfFeet) > singleCap) {
+                return null;
+              }
+              return { heading, tdx, tdy, nextPos, stepRes };
+            };
+
+            // Em voo contínuo próximo da borda (com margem de raio de curva da manobrabilidade),
+            // inicia curva suave ±45° para dentro da arena respeitando evaluateFlightStep.
+            let chosen = null;
+            const shouldBankEarly =
+              !profile.canHover &&
+              willApproachEdge(track.pos.x, track.pos.y, curDx, curDy) &&
+              track.straightFeetSinceTurn >= profile.rules.turnPerFeet;
+            if (shouldBankEarly) {
+              for (const d of turnOrder) {
+                const candidate = tryHeading(normalizeHeading45(curHeading + d));
+                if (candidate) {
+                  chosen = candidate;
+                  break;
+                }
+              }
+            }
+            if (!chosen) {
+              chosen = tryHeading(curHeading);
+            }
+            if (!chosen) {
+              for (const d of turnOrder) {
+                const candidate = tryHeading(normalizeHeading45(curHeading + d));
+                if (candidate) {
+                  chosen = candidate;
+                  break;
+                }
+              }
+            }
+            if (!chosen) break;
+
+            curHeading = chosen.heading;
+            curDx = chosen.tdx;
+            curDy = chosen.tdy;
+            track = chosen.stepRes.next;
+            path.push(chosen.nextPos);
+            lastValidTrack = track;
+            lastValidGrounded = chosen.stepRes.groundedAtEnd;
+
+            const hitMinForward =
+              !profile.canHover &&
+              !recordedMinForward &&
+              track.forwardMovedFeet >= profile.minForwardFeet;
+            if (hitMinForward) recordedMinForward = true;
+
+            const postMinForwardSample =
+              !profile.canHover &&
+              track.forwardMovedFeet >= profile.minForwardFeet &&
+              stepIdx % 3 === 0;
+
+            if (
+              chosen.stepRes.groundedAtEnd ||
+              stepIdx === 1 ||
+              stepIdx === 3 ||
+              hitMinForward ||
+              postMinForwardSample
+            ) {
+              pushFlightCandidate(path, track, chosen.stepRes.groundedAtEnd);
+            }
+            if (chosen.stepRes.groundedAtEnd) break;
           }
-          const surfNext = elevationAt(state.map, { x: nx, y: ny });
-          const nz = dz < 0 ? Math.max(surfNext, track.elevationFeet + dz) : track.elevationFeet + dz;
-          const nextPos: Position3D = { x: nx, y: ny, elevationFeet: nz };
-          const stepRes = evaluateFlightStep(state, actor, profile, track, nextPos, stepOpts);
-          if (!stepRes.ok || halfFeetToGridFeet(stepRes.next.costHalfFeet) > singleCap) {
-            break;
+
+          if (lastValidTrack && path.length > 1) {
+            pushFlightCandidate(path, lastValidTrack, lastValidGrounded);
           }
-          track = stepRes.next;
-          path.push(nextPos);
-          lastValidTrack = track;
-          lastValidGrounded = stepRes.groundedAtEnd;
-
-          const hitMinForward =
-            !profile.canHover &&
-            !recordedMinForward &&
-            track.forwardMovedFeet >= profile.minForwardFeet;
-          if (hitMinForward) recordedMinForward = true;
-
-          if (stepRes.groundedAtEnd || stepIdx === 1 || stepIdx === 3 || hitMinForward) {
-            pushFlightCandidate(path, track, stepRes.groundedAtEnd);
-          }
-          if (stepRes.groundedAtEnd) break;
-        }
-
-        if (lastValidTrack && path.length > 1) {
-          pushFlightCandidate(path, lastValidTrack, lastValidGrounded);
         }
       }
     }

@@ -220,13 +220,22 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       }
     }
 
-    expect(SPELLS).toHaveLength(69);
-    const visionSpellIds = new Set(["light", "darkvision", "darkness", "see-invisibility", "daylight"]);
+    expect(SPELLS).toHaveLength(72);
+    const runtimeExtendedSpellIds = new Set([
+      "light",
+      "darkvision",
+      "darkness",
+      "see-invisibility",
+      "daylight",
+      "fly",
+      "feather-fall",
+      "antimagic-field",
+    ]);
     for (const spell of SPELLS) {
       const comp = resolveCompendiumEntry(spell.id, "spell");
       expect(comp.kind).toBe("spell");
       expect(spell.name).toBe(comp.namePt);
-      if (!visionSpellIds.has(spell.id)) {
+      if (!runtimeExtendedSpellIds.has(spell.id)) {
         expect(spell.description).toBe(comp.summaryPt);
         expect(comp.support === "automated" || comp.support === "partial").toBe(true);
       }
@@ -714,7 +723,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
   test("auditoria automatizada reflete os saneamentos da Fase 1C", () => {
     const audit = runPhase0Audit(SRD_CACHE_DIR);
     expect(audit.currentInventory.weapons).toBe(11);
-    expect(audit.currentInventory.spells).toBe(69);
+    expect(audit.currentInventory.spells).toBe(72);
     expect(audit.monsters.rawJsonCount).toBe(681);
     expect(audit.monsters.parsedCount).toBe(680);
     expect(audit.monsters.droppedCount).toBe(1);

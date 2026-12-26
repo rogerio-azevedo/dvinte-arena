@@ -388,11 +388,11 @@ export function FlightControls({
     <div
       role="region"
       aria-label="Controles de voo"
-      className={`pointer-events-auto flex flex-col items-center gap-1 ${phone ? "w-full" : ""}`}
+      className={`pointer-events-auto flex flex-col items-center gap-1 ${phone ? "w-full max-w-full" : ""}`}
     >
       <div
-        className={`flex max-w-full items-center gap-1.5 rounded-xl border border-sky-400/45 bg-[#0c1d2b]/92 px-2.5 py-1 text-sky-100 shadow-lg backdrop-blur-md ${
-          phone ? "w-full overflow-x-auto [scrollbar-width:none]" : "flex-wrap justify-center"
+        className={`flex max-w-full flex-wrap items-center justify-center rounded-xl border border-sky-400/45 bg-[#0c1d2b]/92 text-sky-100 shadow-lg backdrop-blur-md ${
+          phone ? "w-full gap-1 px-2 py-1" : "gap-1.5 px-2.5 py-1"
         }`}
       >
         <span

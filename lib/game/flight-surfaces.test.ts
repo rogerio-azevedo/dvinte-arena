@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { AERIAL_ARENA_MAP } from "@/lib/game/arena-aerial-map";
+import { stepMonsterAction } from "@/lib/ai/tactics";
+import {
+  defaultAerialDemoParty,
+  startTacticalScenarioCombat,
+} from "@/lib/game/arena-session";
 import { generateCharacter } from "@/lib/game/generate-character";
 import { combatantFromBuild } from "@/lib/game/build-character";
 import { createDryRunSession, executeDryRunAction } from "@/lib/game/gm-campaign/dry-run";
@@ -26,7 +31,7 @@ import {
 import { validateCombatantFlightState } from "@/lib/rules/flight";
 import { arenaPayload } from "@/lib/server/arena-payload";
 import { onlineInput } from "@/lib/server/campaign/input";
-import { startCombat } from "@/lib/rules/combat/engine";
+import { applyAction, currentActor, getLegalActions, startCombat } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import { combatantElevationFeet, isCombatantAirborne } from "@/lib/rules/terrain";
 import { createInitialSessionVisionState } from "@/lib/rules/vision";
@@ -496,5 +501,60 @@ describe("Slice D — Multiplayer, PvP, Co-op, GM Mesa, Dry-Run, Story & MCP int
     expect(seenHero.inMeleeReach).toBe(false);
     expect(seenHero.airborne).toBe(false);
     expect(seenHero.elevationFeet).toBe(0);
+  });
+
+  it("launches Arena Aérea default demo party (Aldric, Theren, Valandil) cleanly with valid SRD equipment and Fly prepared", () => {
+    const demoParty = defaultAerialDemoParty();
+    expect(demoParty.map((h) => h.name)).toEqual(["Aldric", "Theren", "Valandil"]);
+    const started = startTacticalScenarioCombat({
+      scenarioId: "aerial-dragon",
+      builds: demoParty,
+      seed: 4218,
+      difficulty: "heroic",
+      autoMonsters: false,
+    });
+    const dragon = started.combat.combatants.find((c) => c.team === "monsters")!;
+    const aldric = started.combat.combatants.find((c) => c.name === "Aldric")!;
+    const theren = started.combat.combatants.find((c) => c.name === "Theren")!;
+    const valandil = started.combat.combatants.find((c) => c.name === "Valandil")!;
+
+    expect(dragon).toBeDefined();
+    expect(combatantElevationFeet(started.combat.map, dragon)).toBe(40);
+    expect(isCombatantAirborne(started.combat.map, dragon)).toBe(true);
+    expect(aldric.attacks.some((a) => a.kind === "melee")).toBe(true);
+    expect(theren.attacks.some((a) => a.kind === "ranged")).toBe(true);
+    expect(valandil.spells.some((s) => s.id === "fly" && s.remaining >= 1)).toBe(true);
+    expect(valandil.spells.some((s) => s.id === "magic-missile" && s.remaining >= 1)).toBe(true);
+    expect(valandil.spells.some((s) => s.id === "feather-fall" && s.remaining >= 1)).toBe(true);
+
+    // Critério jogável completo no turno 1: dragão executa circuito aéreo legal (manobrabilidade Ruim)
+    // permanecendo no ar; arqueiro (Theren) atinge em 3D; guerreiro terrestre (Aldric) não tem alcance corpo a corpo.
+    let sim = started.combat;
+    while (currentActor(sim).team === "party") {
+      sim = applyAction(sim, { type: "end-turn", actorId: currentActor(sim).id });
+    }
+    let guard = 0;
+    while (currentActor(sim).team === "monsters" && guard < 12) {
+      sim = stepMonsterAction(sim, { aooMode: "prompt" });
+      guard += 1;
+    }
+    const dragonAfter = sim.combatants.find((c) => c.team === "monsters")!;
+    expect(isCombatantAirborne(sim.map, dragonAfter)).toBe(true);
+    expect(combatantElevationFeet(sim.map, dragonAfter)).toBeGreaterThanOrEqual(25);
+
+    const seenHeroes = new Set<string>();
+    while (seenHeroes.size < 2 && currentActor(sim).team === "party") {
+      const hero = currentActor(sim);
+      seenHeroes.add(hero.name);
+      const attacks = getLegalActions(sim).filter((a) => a.type === "attack");
+      if (hero.name === "Theren") {
+        expect(attacks.length).toBeGreaterThanOrEqual(1);
+      } else if (hero.name === "Aldric") {
+        expect(attacks.length).toBe(0);
+      }
+      sim = applyAction(sim, { type: "end-turn", actorId: hero.id });
+    }
+    expect(seenHeroes.has("Theren")).toBe(true);
+    expect(seenHeroes.has("Aldric")).toBe(true);
   });
 });

@@ -65,3 +65,4 @@ export const AERIAL_ARENA_ENEMY_SPAWNS: readonly {
   // Dragão inicia voando a 40 pés (~12 m) de altitude
   { position: { x: 9, y: 5 }, initialElevationFeet: 40, headingDeg: 270 },
 ];
+

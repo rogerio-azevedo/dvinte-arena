@@ -837,9 +837,16 @@ function scoreAction(
       destElev,
       focusElev,
     );
+    const readyBreathRangeFeet = (actor.abilitiesSpec ?? []).reduce((best, s) => {
+      if (s.effect.kind !== "breath-weapon") return best;
+      const cdUntil = actor.abilityState?.[s.id]?.cooldownUntilRound ?? 0;
+      if (cdUntil > state.round) return best;
+      return Math.max(best, s.effect.rangeFeet ?? 30);
+    }, 0);
+    const hasReadyBreath = readyBreathRangeFeet > 0;
     const hasBreathOrRanged =
       rangedActor ||
-      Boolean(actor.abilitiesSpec?.some((s) => s.effect.kind === "breath-weapon")) ||
+      hasReadyBreath ||
       actor.spells.some((s) => s.remaining > 0);
 
     // Criatura no solo só prefere decolar se o alvo estiver elevado/aéreo, se tiver sopro/ataque à distância
@@ -859,7 +866,19 @@ function scoreAction(
       reasons.push("riscoEstol");
     }
 
-    if (canMeleeAfter) {
+    const optimalAirRange = Math.max(35, readyBreathRangeFeet);
+    if (
+      !groundedAtEnd &&
+      avoidsStall &&
+      hasBreathOrRanged &&
+      destElev >= 15 &&
+      destElev <= 45 &&
+      distAfter <= optimalAirRange
+    ) {
+      // Voador com sopro/magia/arco mantém superioridade aérea dentro do alcance 3D real!
+      score += 34;
+      reasons.push("vantagemAereaAlcance");
+    } else if (canMeleeAfter) {
       if (!curAirborne && !focusElevatedOrAirborne && !terrain) {
         score += 18;
       } else {
@@ -869,15 +888,19 @@ function scoreAction(
         }
       }
       reasons.push("vooAlcanceMelee");
-    } else if (hasBreathOrRanged && distAfter <= 35 && distAfter >= 15 && destElev >= 10 && destElev <= 40) {
-      // Voador com sopro/magia/arco mantém vantagem tática aérea dentro do alcance real!
-      score += 20;
-      reasons.push("vantagemAereaAlcance");
+    } else if (curAirborne && !groundedAtEnd && avoidsStall && hasBreathOrRanged && destElev >= 15) {
+      score += 22 + Math.max(0, 6 - Math.abs(distAfter - optimalAirRange) / 10);
+      reasons.push("patrulhaAerea");
     } else if (distAfter < distBefore) {
       score += (curAirborne || focusElevatedOrAirborne ? 14 : 9) + Math.min(8, (distBefore - distAfter) / 5);
       reasons.push("aproximacaoAerea");
     } else if (currentlyAtStallRisk && avoidsStall) {
       score += Math.max(0, 10 - distAfter / 10);
+    }
+
+    if (groundedAtEnd && curAirborne && (hasReadyBreath || rangedActor)) {
+      score -= 14;
+      reasons.push("evitaPerderVantagemAerea");
     }
 
     // Penaliza custo excessivo e prefere caminhos limpos

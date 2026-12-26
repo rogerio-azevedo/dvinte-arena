@@ -19,7 +19,6 @@ import type { EquipmentCommand } from "@/lib/client/equipment";
 import { stepMonsterAction } from "@/lib/ai/tactics";
 import { DIFFICULTIES } from "@/lib/campaign/adaptive";
 import { defaultPilotParty } from "@/lib/campaign/party";
-import { generateCharacter } from "@/lib/game/generate-character";
 import {
   SANDBOX_GLOBAL_NOTICE,
   SANDBOX_TRAINING_BADGE,
@@ -31,6 +30,7 @@ import {
 } from "@/lib/game/arena-sandbox";
 import {
   applyPlayerAction,
+  defaultAerialDemoParty,
   startArenaCombat,
   startTacticalScenarioCombat,
   TACTICAL_SCENARIOS,
@@ -268,43 +268,7 @@ export function LocalArena() {
         if (chosen.length > 0) {
           party = chosen;
         } else if (targetScenarioId === "aerial-dragon") {
-          // Grupo de demonstração pronto para o critério jogável (Dragão a 12 m):
-          // Guerreiro (corpo a corpo bloqueado), Arqueiro (arco longo 3D) e Valandil Mago (Voo + Mísseis + Queda Suave + Dissipar).
-          const fighter = generateCharacter({ level: 6, classId: "fighter", seed: 6101 });
-          const ranger = generateCharacter({ level: 6, classId: "ranger", seed: 6202 });
-          const wizard = generateCharacter({ level: 6, classId: "wizard", seed: 6303 });
-          party = [
-            {
-              ...fighter,
-              id: "aerial-demo-fighter",
-              name: "Aldric",
-              tokenId: "solar-fighter-m",
-              weaponId: "longsword",
-              armorId: "full-plate",
-              shieldId: "heavy-steel-shield",
-            },
-            {
-              ...ranger,
-              id: "aerial-demo-archer",
-              name: "Theren",
-              tokenId: "solar-ranger-m",
-              weaponId: "longbow",
-              armorId: "studded-leather",
-              shieldId: null,
-            },
-            {
-              ...wizard,
-              id: "aerial-demo-wizard",
-              name: "Valandil",
-              tokenId: "solar-wizard-m",
-              weaponId: "quarterstaff",
-              armorId: null,
-              shieldId: null,
-              spells: Array.from(
-                new Set(["fly", "magic-missile", "feather-fall", "dispel-magic", ...wizard.spells]),
-              ),
-            },
-          ];
+          party = defaultAerialDemoParty();
         } else {
           party = defaultPilotParty().slice(0, 2);
         }
@@ -320,28 +284,36 @@ export function LocalArena() {
     const seed = retryParty
       ? ((combat?.seed ?? 0) + 1) % 100000
       : 4201 + TACTICAL_SCENARIOS.findIndex((s) => s.id === targetScenarioId) * 17;
-    const started = startTacticalScenarioCombat({
-      scenarioId: targetScenarioId,
-      builds: party,
-      companions: partyCompanions,
-      seed,
-      difficulty: labDifficulty,
-      autoMonsters: false,
-    });
-    setRunIsSandbox(nextSandbox);
-    setBuilds(party);
-    setCompanions(partyCompanions);
-    setPlacementWarnings(started.warnings);
-    setDamageHistory({});
-    setStage(1);
-    setTitle(started.title);
-    setError(null);
-    setReward(null);
-    setTacticalMode(true);
-    setScenarioId(targetScenarioId);
-    claimed.current = null;
-    resetPresentation();
-    setCombat(started.combat);
+    try {
+      const started = startTacticalScenarioCombat({
+        scenarioId: targetScenarioId,
+        builds: party,
+        companions: partyCompanions,
+        seed,
+        difficulty: labDifficulty,
+        autoMonsters: false,
+      });
+      setRunIsSandbox(nextSandbox);
+      setBuilds(party);
+      setCompanions(partyCompanions);
+      setPlacementWarnings(started.warnings);
+      setDamageHistory({});
+      setStage(1);
+      setTitle(started.title);
+      setError(null);
+      setReward(null);
+      setTacticalMode(true);
+      setScenarioId(targetScenarioId);
+      claimed.current = null;
+      resetPresentation();
+      setCombat(started.combat);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Não foi possível iniciar o cenário tático.",
+      );
+    }
   }
 
   async function rematch() {

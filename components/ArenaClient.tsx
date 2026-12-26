@@ -1004,7 +1004,7 @@ export function ArenaClient({
 
   const flightSlot =
     ownTurn && actor && (flightSummary || stackedColumnEntries.length > 1) ? (
-      <div className="flex flex-col items-center gap-1.5">
+      <div className="flex w-full max-w-full min-w-0 flex-col items-center gap-1.5">
         {stackedColumnEntries.length > 1 && (
           <StackedColumnPicker
             entries={stackedColumnEntries}

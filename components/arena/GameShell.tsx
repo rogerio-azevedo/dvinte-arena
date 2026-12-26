@@ -43,18 +43,18 @@ export function GameShell({
 
   return (
     <div className="fixed inset-0 z-40 flex flex-col bg-[#0c0908] text-[#f3e6d0] phone:touch-manipulation phone:select-none phone:pl-[env(safe-area-inset-left)] phone:pr-[env(safe-area-inset-right)] phone:pt-[env(safe-area-inset-top)]">
-      <header className="flex h-11 shrink-0 items-center justify-between gap-2 overflow-hidden border-b border-[#d4a054]/15 bg-[#1a120e]/90 px-3 text-sm sm:gap-3">
-        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+      <header className="flex h-11 shrink-0 items-center justify-between gap-1.5 overflow-hidden border-b border-[#d4a054]/15 bg-[#1a120e]/90 px-2 text-sm sm:gap-3 sm:px-3">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-3">
           {onExit ? (
             <button
               type="button"
               onClick={onExit}
-              className="shrink-0 rounded-full bg-[#3a2a1c] px-2.5 py-1 text-xs text-[#f3e6d0] sm:px-3 phone:flex phone:h-9 phone:items-center"
+              className="shrink-0 rounded-full bg-[#3a2a1c] px-2.5 py-1 text-xs text-[#f3e6d0] sm:px-3 phone:flex phone:h-9 phone:max-w-[112px] phone:items-center phone:truncate"
             >
               {exitLabel}
             </button>
           ) : (
-            <Link href={exitHref} className="shrink-0 rounded-full bg-[#3a2a1c] px-2.5 py-1 text-xs text-[#f3e6d0] sm:px-3 phone:flex phone:h-9 phone:items-center">
+            <Link href={exitHref} className="shrink-0 rounded-full bg-[#3a2a1c] px-2.5 py-1 text-xs text-[#f3e6d0] sm:px-3 phone:flex phone:h-9 phone:max-w-[112px] phone:items-center phone:truncate">
               {exitLabel}
             </Link>
           )}

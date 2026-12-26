@@ -405,7 +405,12 @@ export function ActionBar({
   const [selectedEssenceId, setSelectedEssenceId] = useState<string | null>(null);
   const [useSpearShape, setUseSpearShape] = useState(false);
   const activeDrawer: DrawerKind | null =
-    actorId && drawerState && drawerState.actorId === actorId ? drawerState.kind : null;
+    actorId &&
+    drawerState &&
+    drawerState.actorId === actorId &&
+    !(drawerState.kind === "spells" && mode === "fly")
+      ? drawerState.kind
+      : null;
 
   const setDrawer = (kind: DrawerKind | null) => {
     setDrawerState(kind ? { actorId, kind } : null);
@@ -2336,7 +2341,7 @@ export function ActionBar({
           </div>
         )}
         {flightSlot && !disabled && (
-          <div className="mb-1.5 flex justify-center">{flightSlot}</div>
+          <div className="mb-1.5 w-full max-w-full">{flightSlot}</div>
         )}
         <div className="flex min-h-7 items-center justify-between gap-2 px-1 text-xs text-[#b9a48a]">
           {result ?? (
@@ -2490,7 +2495,7 @@ export function ActionBar({
   return (
     <div
       ref={containerRef}
-      className="pointer-events-none absolute inset-x-0 bottom-4 z-40 flex flex-col items-center gap-2 px-4"
+      className="pointer-events-none absolute inset-x-0 bottom-4 z-40 flex flex-col items-center gap-2 px-4 md:pl-[276px] 2xl:pl-4"
     >
       {(movePreview || flightPreview) && !disabled && !desktopPopoverBody && (
         <MovePreviewHud preview={movePreview} flightPreview={flightPreview} />

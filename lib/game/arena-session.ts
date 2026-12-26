@@ -15,6 +15,7 @@ import { keyOf } from "@/lib/rules/grid";
 import { footprintCells } from "@/lib/rules/terrain";
 import type { AiDifficulty, CharacterBuild, CombatAction, CombatState } from "@/lib/rules/types";
 import { combatantFromBuild } from "./build-character";
+import { generateCharacter } from "./generate-character";
 import { awardXp } from "./progression";
 import {
   VERTICAL_ARENA_ENEMY_SPAWNS,
@@ -80,6 +81,59 @@ export const TACTICAL_SCENARIOS: readonly TacticalScenarioInfo[] = [
     monsterIds: ["mimic"],
   },
 ];
+
+/**
+ * Grupo de demonstração nível 6 pronto para o cenário "Arena Aérea (Dragão a 12 m)":
+ * - Aldric (Guerreiro corpo a corpo com espada longa, armadura completa e escudo pesado)
+ * - Theren (Ranger arqueiro com arco longo)
+ * - Valandil (Mago com Voo, Mísseis Mágicos, Queda Suave e Dissipar Magia preparados)
+ */
+export function defaultAerialDemoParty(): CharacterBuild[] {
+  const fighter = generateCharacter({
+    level: 6,
+    classId: "fighter",
+    raceId: "human",
+    name: "Aldric",
+    tokenId: "solar-fighter-m",
+    weaponId: "longsword",
+    armorId: "full-plate",
+    shieldId: "heavy-steel",
+    seed: 6101,
+  });
+  const ranger = generateCharacter({
+    level: 6,
+    classId: "ranger",
+    raceId: "elf",
+    name: "Theren",
+    tokenId: "solar-ranger-m",
+    weaponId: "longbow",
+    armorId: "studded-leather",
+    shieldId: null,
+    seed: 6202,
+  });
+  const wizard = generateCharacter({
+    level: 6,
+    classId: "wizard",
+    raceId: "elf",
+    name: "Valandil",
+    tokenId: "solar-wizard-m",
+    weaponId: "quarterstaff",
+    armorId: null,
+    shieldId: null,
+    seed: 6303,
+  });
+  return [
+    { ...fighter, id: "aerial-demo-fighter" },
+    { ...ranger, id: "aerial-demo-archer" },
+    {
+      ...wizard,
+      id: "aerial-demo-wizard",
+      spells: Array.from(
+        new Set(["fly", "magic-missile", "feather-fall", "dispel-magic", ...wizard.spells]),
+      ),
+    },
+  ];
+}
 
 export function startTacticalScenarioCombat(input: {
   scenarioId: TacticalScenarioId;

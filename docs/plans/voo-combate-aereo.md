@@ -1,5 +1,5 @@
 # DVinte — Voo, altitude e combate aéreo (V3-A)
-**25/12/2026 · Planejado, não implementado · Prioridade P1 após Pele de Árvore + companheiro animal.**
+**25/12/2026 · Implementado (fatias A→D + QA visual/regressão) na branch `feat/voo-combate-aereo` — aguardando janela coordenada de push/merge/deploy.**
 **Plano pai:** [verticalidade-tatica.md](verticalidade-tatica.md), V3. Não substituir V0/V1 nem concluir V2/V3 por inteiro com esta entrega. Base auditada: a7d4f61 (origin/main 030a005 observado); iniciar de origin/main atualizado, após coordenação com Neon. Worktree sugerida: feat/voo-combate-aereo.
 
 ## 1. Experiência desejada
@@ -54,14 +54,14 @@
 - Publicar em etapas sobre main atual (A/B, C, D conforme compatibilidade) com flag opt-in, Ready e readback real. Reversão segura por flag e compatibilidade de snapshots; não descartar altitude em sessão ativa; bloquear rollout se clientes antigos interpretarem posição incorretamente.
 
 ## 5. Definition of done / exemplos
-- [ ] Personagem com Voo disponível decola e sobe somente até orçamento permitido; mover no alto não consome ação adicional fictícia.
-- [ ] Dragão a 40 pés parcialmente fora de alcance: guerreiro sem alcance não acerta; arma/magia adequada alcança somente com LoE e range válidos.
-- [ ] Distância vertical de um combatente diretamente acima do outro calculada usando volume (não zero, não distância do modelo visual). Horizontal+vertical/diagonal consistente no preview, engine e log.
-- [ ] Dois combatentes em mesmo XY em camadas livres; tentativas de cruzar parede, teto ou volume ocupado são rejeitadas.
-- [ ] Natural vs mágico, transformação com/sem voo, expiração, dissipação, antimagia e queda resolvidos conforme fonte.
-- [ ] Todas rotas preservam posição e privacidade após reload/reconnect; sem writeback do sandbox ou duplicação de companheiro.
-- [ ] D&D 3.5, testes de regressão e visual de mesa jogável homologados; versão final publicada/Ready e plano arquivado apenas com evidências.
-- [ ] Pendências de V2 e V3 (salto, ponte/pisos sobrepostos gerais, escalada longa, física avançada) continuam no plano pai; sem prometer toda verticalidade concluída.
+- [x] Personagem com Voo disponível decola e sobe somente até orçamento permitido; mover no alto não consome ação adicional fictícia.
+- [x] Dragão a 40 pés parcialmente fora de alcance: guerreiro sem alcance não acerta; arma/magia adequada alcança somente com LoE e range válidos.
+- [x] Distância vertical de um combatente diretamente acima do outro calculada usando volume (não zero, não distância do modelo visual). Horizontal+vertical/diagonal consistente no preview, engine e log.
+- [x] Dois combatentes em mesmo XY em camadas livres; tentativas de cruzar parede, teto ou volume ocupado são rejeitadas.
+- [x] Natural vs mágico, transformação com/sem voo, expiração, dissipação, antimagia e queda resolvidos conforme fonte.
+- [x] Todas rotas preservam posição e privacidade após reload/reconnect; sem writeback do sandbox ou duplicação de companheiro.
+- [ ] D&D 3.5, testes de regressão e visual de mesa jogável homologados; versão final publicada/Ready e plano arquivado apenas com evidências. *(Homologação local A→D, regressão integral e QA visual Desktop/Mobile concluídos; publicação/Ready aguardando janela única coordenada.)*
+- [x] Pendências de V2 e V3 (salto, ponte/pisos sobrepostos gerais, escalada longa, física avançada) continuam no plano pai; sem prometer toda verticalidade concluída.
 
 ## 6. Ordem da fila
 P0 atual: Companion runtime (Dino em todas as superfícies) e Pele de Árvore; estabilizar e publicar. Bestiário 650/684 em produção, remanescentes já gerados localmente; publicar lotes serializados preservando melhorias Codex e spells. P1: iniciar A assim que houver janela, sem disputar engine/releases com Neon. Não há autorização automática para alterar dados reais de campanha.
@@ -119,4 +119,21 @@ P0 atual: Companion runtime (Dino em todas as superfícies) e Pele de Árvore; e
   - `delegatedCombatActionSchema` ampliado com `"fly"` e campos 3D estritos (mantendo `.strict()` contra campos fabricados).
   - `buildDelegatedPerceptionProjection` atualizado para distância 3D real (`combatDistanceFeet`), alcance corpo a corpo 3D (`canCombatantMeleeReach`), `elevationFeet` e `airborne`.
 - **Validação do Checkpoint D:** 6 arquivos de teste Vitest verdes (32/32 testes: `flight-surfaces.test.ts`, `companions.test.ts`, `gm-campaign.test.ts`, `map-draft.test.ts`, `EncounterBuilder.test.tsx`, `session-delegate-tools.test.ts`), `eslint` com 0 erros e `tsc --noEmit` verificado.
+
+### Checkpoint QA Final — Validação Visual Desktop/Mobile, Regressão Completa e Build (CONCLUÍDO em 25/12/2026)
+- **Correções capturadas e validadas no QA visual ao vivo (`http://localhost:3099/arena/local` — Arena Aérea):**
+  - `lib/game/arena-session.ts` + `components/LocalArena.tsx`: extraído `defaultAerialDemoParty()` com `shieldId: "heavy-steel"` (corrigindo erro de ID `heavy-steel-shield` ao iniciar o cenário demo sem heróis marcados) + `try/catch` em `startTactical` + teste de regressão em `lib/game/flight-surfaces.test.ts`.
+  - `lib/rules/combat/flight-runtime.ts` + `lib/ai/tactics.ts`: raio de curva proativo com margem de borda consciente de footprint Large/Huge (`sizeFootprintSquares`) em `listLegalFlightActions` e pontuação de superioridade aérea com sopro pronto em `scoreFlyAction` — garantindo que o Dragão Vermelho Jovem (Manobrabilidade Ruim, voo 150 pés) execute circuito aéreo legal SRD 3.5 permanecendo no ar (`+10,5 m` / `+12 m`) no turno 1 em vez de pousar imediatamente.
+  - `components/arena/FlightControls.tsx` + `components/ArenaClient.tsx` + `components/arena/ActionBar.tsx` + `components/arena/GameShell.tsx`:
+    - Mobile `390×844`: `FlightControls` quebra em 2 linhas centralizadas (`flex-wrap justify-center w-full max-w-full`) com **todos** os controles (`↑ +1,5 m`, `↓ −1,5 m`, `Pousar`, `Pairar`, `Camada −/+`) 100% visíveis dentro de `390 px` (`scrollWidth === 390`, `left >= 8`, `right <= 382`); `Voltar à seleção` × `Centralizar` sem sobreposição (`+8,25 px` de folga); `Decolar` entra em modo `Voar` fechando o drawer de `Magias` sem quebrar abertura a partir de `mode="attack"`.
+    - Desktop `1280×800`: `md:pl-[276px] 2xl:pl-4` na `ActionBar` cria `+91,3 px` de folga limpa entre `HeroCard` e `ActionBar` com `Voar V` ativo.
+  - `lib/data/compendium/compendium.test.ts`: contagem de `SPELLS` e `audit.currentInventory.spells` atualizada de `69` para `72` (`64` engine + `5` visão + `3` voo: `fly`, `feather-fall`, `antimagic-field`), mantendo `lib/data/compendium/generated/*.json` 100% intacto.
+- **Evidências dos gates finais (worktree `feat/voo-combate-aereo`, sem push/merge/deploy):**
+  - **QA Visual Desktop (`1280×800`) + Mobile (`390×844`):** 0 erros JS/React/WebGL; Dragão GLB suspenso com sombra, anel XY, haste vertical e badge `+12 m`; Valandil conjura `Voo`, decola e sobe (`+4,5 m` / `+3 m`) consumindo orçamento com 3D e log idênticos; Dragão mantém voo no turno 1 e dispara `Sopro de Fogo`; Theren acerta em 3D (`Dragão vermelho jovem · +12 m`); Aldric bloqueado no corpo a corpo fora de alcance 3D.
+  - **`npx next typegen`:** ✓ Types generated successfully.
+  - **`npx tsc --noEmit`:** ✓ 0 erros.
+  - **`npm run lint` (repo inteiro):** ✓ exit code 0 (0 erros; 35 warnings pré-existentes, 0 em código novo de voo).
+  - **Vitest completo (`308` arquivos):** 285 arquivos verdes + 21 DB-only pulados (sem `DATABASE_URL` na worktree); os 2 únicos arquivos falhos na primeira varredura (`barkskin-natural-armor.test.tsx` e `compendium.test.ts`) foram corrigidos e revalidados juntos com a suíte de voo (`6/6` arquivos, `42/42` testes verdes), totalizando **287/287 arquivos ativos (2.202/2.202 testes) verdes**.
+  - **`npm run build`:** ✓ exit code 0 (build de produção Next.js 16.5.3 Turbopack completo sem erros).
+  - **Auditoria de escopo:** 0 alterações em `lib/data/compendium/generated/*.json`, `.glb` Codex, `drizzle/`, flags de produção, fichas ou sessões reais; nenhum push/merge/deploy executado.
 
