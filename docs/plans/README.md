@@ -2,8 +2,8 @@
 
 **Auditoria de 26/12/2026 · base canonical `d39604d` (origin/main).**
 
-Este índice é a entrada única da fila. **18 planos permanecem ativos**, dos quais **15**
-estão nas cinco frentes prioritárias e **3** em backlog fora delas. **14 planos ficam
+Este índice é a entrada única da fila. **19 planos permanecem ativos**, dos quais **15**
+estão nas cinco frentes prioritárias e **4** em backlog fora delas. **14 planos ficam
 arquivados** (5 anteriores + 9 nesta revisão). Arquivar significa mover o documento de
 uma entrega concluída para `archive/`, nunca excluir código, arte, testes ou histórico.
 Os textos antigos são especificações históricas: use primeiro o status atualizado no topo
@@ -59,6 +59,7 @@ Guias de suporte (não criar novos planos duplicados): [controle temporário de 
 
 | Plano | Motivo para preservar |
 |---|---|
+| [Modo Aventura — experiência V3](modo-aventura-experiencia-v3.md) | Expansão criativa de Valdória: exploração 3D, side quests, objetivos/bosses, decisões, mídias e QA. Não reabre 12 capítulos nem 7 intros publicados; usa motores das cinco frentes. |
 | [Compêndio SRD/Loja/Grimório](compendio-srd-loja-grimorio.md) | Escopo de catálogo amplo, parcialmente publicado; expansões e cobertura de regras ainda abertas. |
 | [Catálogo de sons da Mesa](catalogo-de-sons-mesa.md) | Soundboard existente; extensão/qualidade auditiva ainda não aceita. |
 | [Redesign de áudio](codex-redesign-audio.md) | A/B e aprovação auditiva específica pendentes. Não confundir com locução cinematográfica. |
