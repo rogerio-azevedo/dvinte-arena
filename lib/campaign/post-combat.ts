@@ -1471,6 +1471,126 @@ export const POST_COMBAT_CATALOG: Record<string, PostCombatExplorationSpec> = {
       },
     ],
   },
+
+  "valdoria-ch11-bronze": {
+    intro:
+      "Os Guardiões de Bronze silenciaram no salão intermediário. Recolham os recursos da oficina do campanário antes de subir até Mestre Odran.",
+    interactables: [
+      {
+        id: "ch11-bronze-workshop-chest",
+        label: "Arca da oficina de fundição",
+        description: "Cofre de bronze onde os sineiros guardavam suprimentos de manutenção.",
+        kind: "chest",
+        position: { x: 14, y: 5 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 110,
+          itemIds: ["potion-cure-light-wounds"],
+          journalTitle: "Reservas da oficina do campanário",
+          journalText: "Vocês recolhem 110 po e uma Poção de Curar Ferimentos Leves intacta.",
+        },
+      },
+      {
+        id: "ch11-bronze-chime-drawer",
+        label: "Gaveta oculta sob o púlpito sul",
+        description: "Compartimento travado sob as engrenagens junto ao muro sul.",
+        kind: "clue",
+        position: { x: 9, y: 10 },
+        visibility: "hidden",
+        searchDc: 15,
+        reward: {
+          goldPieces: 75,
+          itemIds: ["holy-water"],
+          journalTitle: "Diário técnico dos autômatos",
+          journalText:
+            "As notas explicam que os autômatos respondem ao toque do cetro de Odran; derrubando o sineiro ou quebrando sua linha de visão, perde-se a cadência da 13ª nota. Junto havia 75 po e Água Benta.",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch11-bronze-spring-click",
+        sense: "listen",
+        position: { x: 9, y: 10 },
+        triggerRadiusSquares: 5,
+        soundId: "pressure-plate-click",
+        fxKind: "sound_ripple",
+        accessibleLabel: "Uma mola de bronze destravou com um clique seco junto ao muro sul.",
+        prompt: "O que você ouviu no salão de bronze?",
+        options: [
+          { id: "bronze-latch", label: "O clique de uma mola metálica destravando uma gaveta oculta ao sul." },
+          { id: "wolf-howl", label: "Lobos uivando na estrada da clareira." },
+          { id: "bat-wings", label: "Asas de morcegos ecoando no desfiladeiro." },
+          { id: "wagon-axle", label: "Eixos de carroça girando na ponte." },
+        ],
+        correctOptionId: "bronze-latch",
+        dc: 13,
+        revealsInteractableId: "ch11-bronze-chime-drawer",
+        successText: "Você localiza a gaveta oculta da oficina com as anotações dos autômatos!",
+        failureText: "O estalo se perde nos ecos metálicos das engrenagens.",
+      },
+    ],
+  },
+
+  "valdoria-ch11-sineiro": {
+    intro:
+      "A influência sobre Odran foi quebrada sob o sino rachado. Examinem a câmara do campanário antes de decidir sobre a custódia e descer aos alicerces.",
+    interactables: [
+      {
+        id: "ch11-sineiro-bell-coffer",
+        label: "Cofre dos antigos guardiões do sino",
+        description: "Relicário preservado junto ao pedestal central sob o grande sino.",
+        kind: "chest",
+        position: { x: 16, y: 6 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 180,
+          itemIds: ["potion-cure-light-wounds", "holy-water"],
+          journalTitle: "Espólio consagrado dos Sineiros",
+          journalText:
+            "Vocês recolhem 180 po, uma Poção de Curar Ferimentos Leves e Água Benta preparados para a descida à Fenda Sob Valdória.",
+        },
+      },
+      {
+        id: "ch11-sineiro-twelve-ledger",
+        label: "Registro completo dos trezentos anos",
+        description: "Volume selado sob o coro sul contendo os nomes dos antigos sineiros e a fórmula exata dos doze toques.",
+        kind: "clue",
+        position: { x: 10, y: 11 },
+        visibility: "hidden",
+        searchDc: 15,
+        reward: {
+          goldPieces: 80,
+          journalTitle: "Registro integral das doze badaladas",
+          journalText:
+            "O volume confirma que o abismo existia antes da cidade e sempre foi mantido selado pela contrachave e pelos doze toques — nunca treze. Junto havia 80 po.",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch11-sineiro-book-glint",
+        sense: "spot",
+        position: { x: 10, y: 11 },
+        triggerRadiusSquares: 5,
+        soundId: "ward-chime",
+        fxKind: "silhouette_pass",
+        accessibleLabel: "Um fecho de bronze polido brilhou sob os arcos do coro sul.",
+        prompt: "O que chamou sua atenção sob o coro sul?",
+        options: [
+          { id: "bronze-ledger", label: "Um volume selado com fecho de bronze polido guardado sob o coro sul." },
+          { id: "spider-cocoon", label: "Um casulo gigante preso às cordas do sino." },
+          { id: "cube-slime", label: "Resíduos translúcidos escorrendo pelo telhado." },
+          { id: "mine-lantern", label: "Uma lanterna de cobre dos kobolds no chão." },
+        ],
+        correctOptionId: "bronze-ledger",
+        dc: 13,
+        revealsInteractableId: "ch11-sineiro-twelve-ledger",
+        successText: "Você recolhe o registro completo dos trezentos anos do Campanário!",
+        failureText: "O reflexo frio do sino rachado disfarça o fecho sob o coro sul.",
+      },
+    ],
+  },
 };
 
 function findFirstWalkableNear(map: ArenaMap, preferred: Position): Position {

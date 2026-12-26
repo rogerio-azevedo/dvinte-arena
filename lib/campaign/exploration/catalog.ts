@@ -1233,6 +1233,94 @@ export const EXPLORATION_TARGETS: readonly ExplorationTargetSpec[] = [
       },
     ],
   },
+  // -------------------------------------------------------------------------
+  // Capítulo 11 — Último Sineiro (Campanário de Bronze)
+  // -------------------------------------------------------------------------
+  {
+    id: "bell-spiral-arches",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch11-ultimo-sineiro",
+    stageId: "bell-arrival",
+    label: "Três arcos de ressonância na escada do campanário",
+    intro:
+      "Três arcos de bronze ladeiam a subida ao salão principal; apenas um vibra com clarão azul irregular, marcando o descompasso da décima terceira nota.",
+    kind: "symbol",
+    attemptPolicy: "once-per-hero",
+    visibility: "public",
+    actions: [
+      {
+        id: "spellcraft-bell-arches",
+        label: "Identificar o arco em descompasso",
+        description: "Usar Identificar Magia treinado para ler a assinatura da fenda nos arcos.",
+        category: "exploration",
+        skillId: "spellcraft",
+        requiresTrained: true,
+        check: { kind: "dc", base: 14, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "bell-sequence-understood",
+          journalTitle: "Fenda isolada na décima terceira marca",
+          text: "Doze pontos no arco mantêm o circuito de proteção de Valdória; o décimo terceiro foi forçado de fora para dentro — e o cetro de Odran canaliza esse pulso em linha reta.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "A vibração constante do sino rachado mistura os harmônicos dos três arcos.",
+        },
+      },
+      {
+        id: "knowledge-bell-sequence",
+        label: "Comparar os entalhes com as criptas e a garganta",
+        description: "Usar Conhecimento treinado para conferir a sequência de doze badaladas.",
+        category: "exploration",
+        skillId: "knowledge",
+        requiresTrained: true,
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "bell-sequence-understood",
+          journalTitle: "Harmonia das doze marcas confirmada",
+          text: "O padrão coincide com as catacumbas, as sentinelas do desfiladeiro e os dutos: doze toques sem nota extra restauram a vigília sem destruir o sino.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "A poeira metálica nos arcos dificulta comparar cada inscrição na subida.",
+        },
+      },
+    ],
+  },
+  {
+    id: "bell-balcony-scouting",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch11-ultimo-sineiro",
+    stageId: "bell-arrival",
+    label: "Galeria das cordas acima do salão de bronze",
+    intro:
+      "Você distinguiu passos metálicos cadenciados no salão principal e o rangido das cordas acima — sinal dos autômatos de guarda.",
+    kind: "location",
+    attemptPolicy: "once-per-hero",
+    visibility: "revealed",
+    unlockCondition: { kind: "confirmed-signal", id: "bell-bronze-vibration" },
+    actions: [
+      {
+        id: "spot-bell-automata",
+        label: "Avaliar o alcance dos Guardiões de Bronze",
+        description: "Usar Observar para mapear os corredores e a galeria das cordas antes do combate.",
+        category: "exploration",
+        skillId: "spot",
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "bell-automata-scouted",
+          journalTitle: "Postura dos Guardiões de Bronze mapeada",
+          text: "Os autômatos ocupam porte Grande (2×2) com alcance de 3 metros e blindagem pesada. Subir pelas rampas da Galeria das Cordas ao norte dá vantagem de altura e linha de tiro segura.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "O clarão azul atravessando as frestas ofusca o fundo do salão.",
+        },
+      },
+    ],
+  },
 ];
 
 export const PERCEPTION_SIGNALS: readonly PerceptionSignalSpec[] = [
@@ -1482,6 +1570,37 @@ export const PERCEPTION_SIGNALS: readonly PerceptionSignalSpec[] = [
     targetId: "city-spectral-echo-check",
     onMissed: {
       text: "O eco se perde no crepúsculo; as barricadas e a rota até Maíra seguem acessíveis.",
+    },
+  },
+  {
+    id: "bell-bronze-vibration",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch11-ultimo-sineiro",
+    stageId: "bell-arrival",
+    cue: {
+      kind: "sound",
+      presentationId: "bell-bronze-vibration",
+      label: "Passos pesados de metal ecoaram cadenciados no salão acima enquanto as cordas do sino rangeram.",
+      accessibleDescription:
+        "Acontecimento na cena: marcha ritmada de autômatos de bronze no piso principal e leve vibração das cordas da galeria superior.",
+    },
+    confirmation: {
+      prompt: "O que você ouviu vindo do salão do campanário?",
+      options: [
+        { id: "bronze-steps", label: "Passos pesados de metal cadenciados no salão e cordas rangendo no alto." },
+        { id: "water-sluice", label: "Água subindo das comportas dos aquedutos." },
+        { id: "orc-cheers", label: "Gritos de orcs comemorando no pátio da torre." },
+        { id: "forest-wind", label: "Vento forte sacudindo folhas na Mata Antiga." },
+      ],
+      correctOptionId: "bronze-steps",
+      assistedModeAllowed: true,
+    },
+    eligibleSkills: ["listen", "spot"],
+    noticeWindowMs: 25_000,
+    answerWindowMs: 45_000,
+    targetId: "bell-balcony-scouting",
+    onMissed: {
+      text: "O zumbido do bronze encobre os passos; as duas entradas do salão permanecem disponíveis.",
     },
   },
 ];

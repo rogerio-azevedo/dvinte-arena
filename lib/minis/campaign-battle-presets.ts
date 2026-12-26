@@ -25,7 +25,9 @@ export type CampaignBattlePreset =
   | "valdoria-ch09-ochre"
   | "valdoria-ch09-cube"
   | "valdoria-ch10-gate"
-  | "valdoria-ch10-spectres";
+  | "valdoria-ch10-spectres"
+  | "valdoria-ch11-bronze"
+  | "valdoria-ch11-sineiro";
 export type BattleSceneryProp = SceneryProp & {
   fallbackColor: number;
   fallbackKind?: "tree" | "building" | "rock" | "fence" | "box" | "urn" | "rails" | "wagon" | "root";
@@ -50,7 +52,8 @@ export interface BattleScenerySpec {
     | "gorgeSlate"
     | "fortressKeep"
     | "aqueductStone"
-    | "citySquare";
+    | "citySquare"
+    | "bellTower";
 }
 const blockedAt=(w:number,h:number,asset:string,x:number,y:number,color:number,kind:BattleSceneryProp["fallbackKind"]="box",yaw=0,maxHeight=.65):BattleSceneryProp=>({asset,x:x+.5-w/2,z:y+.5-h/2,width:.88,depth:.88,maxHeight,yaw,blockedCell:`${x},${y}`,fallbackColor:color,fallbackKind:kind});
 const blocked=(asset:string,x:number,y:number,color:number,kind:BattleSceneryProp["fallbackKind"]="box",yaw=0,maxHeight=.65):BattleSceneryProp=>blockedAt(16,11,asset,x,y,color,kind,yaw,maxHeight);
@@ -606,6 +609,62 @@ export const CAMPAIGN_BATTLE_SCENERY: Record<CampaignBattlePreset,BattleSceneryS
      decor("candle_triple.gltf.glb",11.1,1.8,.65,.65,.62,0xc7b47b,"box"),
      decor("barrel.gltf",-11.1,-2.4,1.0,1.0,.9,0x684b34,"box",.3),
      decor("crates_stacked.gltf.glb",-11.1,2.4,1.15,1.15,.85,0x7a593c,"box",.5),
+   ],
+ },
+ "valdoria-ch11-bronze":{
+   width:18,height:12,floor:"bellTower",
+   walls:[
+     blockedAt(18,12,"pillar_decorated.gltf.glb",5,3,0x8d7656,"box",0,1.34),
+     blockedAt(18,12,"wall_broken.gltf.glb",6,3,0x7c684e,"fence",0,1.28),
+     blockedAt(18,12,"wall_broken.gltf.glb",11,3,0x7c684e,"fence",0,1.28),
+     blockedAt(18,12,"pillar_decorated.gltf.glb",12,3,0x8d7656,"box",0,1.34),
+     blockedAt(18,12,"column.gltf.glb",6,8,0x907a5a,"box",0,1.36),
+     blockedAt(18,12,"wall_arched.gltf.glb",7,8,0x7e6a4f,"fence",0,1.32),
+     blockedAt(18,12,"wall_arched.gltf.glb",11,8,0x7e6a4f,"fence",0,1.32),
+     blockedAt(18,12,"column.gltf.glb",12,8,0x907a5a,"box",0,1.36),
+     blockedAt(18,12,"crates_stacked.gltf.glb",4,6,0x846444,"box",.2,.56),
+     blockedAt(18,12,"rubble_half.gltf.glb",9,5,0x766654,"rock",-.25,.54),
+     blockedAt(18,12,"barrel_small_stack.gltf.glb",10,6,0x6e5136,"box",.2,.56),
+     blockedAt(18,12,"rubble_half.gltf.glb",13,8,0x766654,"rock",.3,.54),
+   ],
+   decor:[
+     ...[-7.2,-4.0,-0.8,2.4,5.6].map(x=>decor("wall_arched.gltf.glb",x,-7.1,2.3,.9,1.48,0x7e6a4f,"fence")),
+     ...[-7.2,-4.0,-0.8,2.4,5.6].map(x=>decor("wall_arched.gltf.glb",x,7.1,2.3,.9,1.42,0x77644b,"fence")),
+     decor("shelf_small_candles.gltf.glb",-10.1,-2.2,1.05,1.75,1.0,0x846a49,"box",Math.PI/2),
+     decor("chest.glb",10.1,0,1.2,1.1,.85,0x967746,"box",Math.PI/2),
+     decor("candle_triple.gltf.glb",10.1,-2.4,.65,.65,.62,0xd4be82,"box"),
+     decor("candle_triple.gltf.glb",10.1,2.4,.65,.65,.62,0xd4be82,"box"),
+   ],
+ },
+ "valdoria-ch11-sineiro":{
+   width:20,height:14,floor:"bellTower",
+   walls:[
+     blockedAt(20,14,"pillar_decorated.gltf.glb",5,3,0x8e795a,"box",0,1.36),
+     blockedAt(20,14,"wall_broken.gltf.glb",6,3,0x7d6b52,"fence",0,1.3),
+     blockedAt(20,14,"wall_broken.gltf.glb",11,3,0x7d6b52,"fence",0,1.3),
+     blockedAt(20,14,"pillar_decorated.gltf.glb",12,3,0x8e795a,"box",0,1.36),
+     blockedAt(20,14,"column.gltf.glb",7,6,0x968162,"box",0,1.46),
+     blockedAt(20,14,"column.gltf.glb",11,6,0x968162,"box",0,1.46),
+     blockedAt(20,14,"pillar_decorated.gltf.glb",6,9,0x8a7558,"box",0,1.36),
+     blockedAt(20,14,"wall_arched.gltf.glb",7,9,0x7b6850,"fence",0,1.34),
+     blockedAt(20,14,"wall_arched.gltf.glb",11,9,0x7b6850,"fence",0,1.34),
+     blockedAt(20,14,"pillar_decorated.gltf.glb",12,9,0x8a7558,"box",0,1.36),
+     blockedAt(20,14,"rubble_half.gltf.glb",5,5,0x746555,"rock",.2,.54),
+     blockedAt(20,14,"table_medium_broken.gltf.glb",9,5,0x7a593c,"box",-.2,.56),
+     blockedAt(20,14,"crates_stacked.gltf.glb",9,8,0x846343,"box",.3,.58),
+     blockedAt(20,14,"rubble_half.gltf.glb",14,9,0x746555,"rock",-.25,.54),
+     blockedAt(20,14,"barrel_small_stack.gltf.glb",9,11,0x6e5136,"box",.15,.56),
+   ],
+   decor:[
+     ...[-8.0,-4.5,-1.0,2.5,6.0].map(x=>decor("wall_arched.gltf.glb",x,-8.2,2.4,.92,1.58,0x7e6b52,"fence")),
+     ...[-8.0,-4.5,-1.0,2.5,6.0].map(x=>decor("wall_arched.gltf.glb",x,8.2,2.4,.92,1.54,0x77654d,"fence")),
+     decor("wall_arched.gltf.glb",11.4,-3.0,2.4,.95,1.7,0x8c7758,"fence",Math.PI/2),
+     decor("wall_arched.gltf.glb",11.4,3.0,2.4,.95,1.7,0x8c7758,"fence",Math.PI/2),
+     decor("chest.glb",11.0,0,1.3,1.15,.9,0x9e7d47,"box",Math.PI/2),
+     decor("shelf_small_candles.gltf.glb",11.1,-5.0,1.05,1.7,1.05,0x846949,"box",Math.PI/2),
+     decor("shelf_small_candles.gltf.glb",11.1,5.0,1.05,1.7,1.05,0x846949,"box",Math.PI/2),
+     decor("candle_triple.gltf.glb",-11.0,-2.4,.65,.65,.62,0xd4be82,"box"),
+     decor("candle_triple.gltf.glb",-11.0,2.4,.65,.65,.62,0xd4be82,"box"),
    ],
  },
 };
