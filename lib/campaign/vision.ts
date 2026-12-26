@@ -1,4 +1,8 @@
-import { getMonster } from "@/lib/data/srd";
+import { resolveAiVisibleEnemyIds } from "@/lib/ai/tactics";
+import { combatantVisionObserver } from "@/lib/rules/combat-vision";
+import { abilityModifier } from "@/lib/rules/character";
+import { effectiveAbilityScore } from "@/lib/rules/combat/maneuvers";
+import { sanitizeActiveEffectsForViewer } from "@/lib/rules/effective-sheet";
 import { applyAction, currentActor, type ApplyActionOptions } from "@/lib/rules/combat/engine";
 import { hasCondition, isOutOfFight } from "@/lib/rules/conditions";
 import { keyOf } from "@/lib/rules/grid";
@@ -23,9 +27,11 @@ import {
   decodeExploredBitset,
   encodeExploredBitset,
   getVisionOpaqueWalls,
-  isPositionVisibleInProjection,
+  hasSpecialSenseToTarget,
+  isCombatantInvisible,
+  isTargetPreciselyDetected,
+  specialSenseAllowedByOverride,
   mergeVisionGrids,
-  resolveVisionProfile,
   type AmbientLightLevel,
   type FogVisionMode,
   type LightSource,
@@ -94,19 +100,7 @@ export function partyHasAnyLightItem(party: readonly CharacterBuild[]): boolean 
 export function buildPartyCombatVisionObservers(combat: CombatState): VisionObserver[] {
   return combat.combatants
     .filter((c) => c.team === "party")
-    .map((c) => ({
-      id: c.id,
-      name: c.name,
-      position: { ...c.position },
-      size: c.size,
-      prone: c.conditions.includes("prone"),
-      elevationFeet: combatantElevationFeet(combat.map, c),
-      profile: resolveVisionProfile({
-        raceId: c.raceId,
-        conditions: c.conditions,
-        activeEffects: c.activeEffects,
-      }),
-    }));
+    .map((c) => combatantVisionObserver(combat.map, c));
 }
 
 function collectActorMaps(combat: CombatState): {
@@ -249,6 +243,71 @@ export interface CampaignCombatProjection {
   currentActorHidden: boolean;
 }
 
+/** Visão compartilhada une resultados individuais, nunca empresta os sentidos. */
+function projectStoryPerception(combat: CombatState, vision: SessionVisionState, viewerHeroIds?: readonly string[]) {
+  const allObservers = buildPartyCombatVisionObservers(combat);
+  const { actorPositions, actorElevations, actorFacings } = collectActorMaps(combat);
+  const spellLights = collectSpellLightSources(combat.combatants);
+  const viewerSet = viewerHeroIds ? new Set(viewerHeroIds) : null;
+  if (viewerSet) for (const c of combat.combatants) {
+    if (c.companionMeta && viewerSet.has(c.companionMeta.ownerCombatantId)) viewerSet.add(c.id);
+  }
+  const observers = vision.mode === "individual" && viewerSet
+    ? allObservers.filter(o => viewerSet.has(o.id)) : allObservers;
+  const primary = observers[0];
+  const common = { map: combat.map, vision, actorPositions, actorElevations, actorFacings, extraLightSources: spellLights };
+  let projection = buildViewerVisionProjection({
+    ...common, observers,
+    exploredKey: vision.mode === "individual" ? (viewerHeroIds?.[0] ?? "party") : "party",
+    heroSummary: vision.mode === "individual" && primary
+      ? { heroId: primary.id, heroName: primary.name ?? null } : { heroId: null, heroName: null },
+  });
+  const observerGrids = new Map(observers.map(observer => [observer.id,
+    buildViewerVisionProjection({...common, observers: [{ ...observer, profile: { ...observer.profile, blindsightFeet: 0 } }],
+      exploredKey: observer.id })]));
+  const hiddenIds = new Set<string>();
+  let unseenPresence = false;
+  const spotBonus = new Map(combat.combatants.map(c=>[c.id,abilityModifier(effectiveAbilityScore(c,"wis"))]));
+  for (const c of combat.combatants) {
+    if (c.team === "party") continue;
+    const target = { position: c.position, size: c.size, elevationFeet: actorElevations.get(c.id),
+      invisible: isCombatantInvisible(c) };
+    if (!observers.some(observer=>isTargetPreciselyDetected({
+      map: combat.map, observer, visualProjection: observerGrids.get(observer.id)!,
+      target, gmOverride: vision.gmOverride, stealth: vision.stealthedUnits?.[c.id], spotBonus: spotBonus.get(observer.id),
+    }))) {
+      hiddenIds.add(c.id);
+      if (!hasCondition(c,"dead") && specialSenseAllowedByOverride(target,vision.gmOverride) &&
+          observers.some(observer=>hasSpecialSenseToTarget(combat.map,observer,target,"blindsense"))) unseenPresence = true;
+    }
+  }
+  // Iluminação é pública quando alcança o observador; origem, coordenadas e nome do portador oculto não são.
+  const hiddenSources = new Set([...vision.lightSources,...spellLights]
+    .filter(source=>source.anchor.kind==="actor" && hiddenIds.has(source.anchor.actorId)).map(source=>source.id));
+  projection = {...projection, visibleLightSources: projection.visibleLightSources.filter(source=>!hiddenSources.has(source.id)),
+    ...(unseenPresence ? { unseenPresence: true as const } : {})};
+  return { projection, hiddenIds };
+}
+
+/** Alvos diretos inválidos e invisíveis recebem a mesma recusa, antes de consumir ações ou recursos. */
+export function campaignActionTargetsVisible(combat: CombatState, action: CombatAction, vision?: SessionVisionState | null,
+    viewerHeroIds?: readonly string[]): boolean {
+  if (!vision?.enabled || vision.mode === "off" || (!action.targetId && !action.sequence?.length && !action.holdId)) return true;
+  const {hiddenIds} = projectStoryPerception(combat,vision,viewerHeroIds);
+  return actionTargetsAllowed(combat,action,hiddenIds);
+}
+
+function actionTargetsAllowed(combat: CombatState, action: CombatAction, hiddenIds: ReadonlySet<string>): boolean {
+  const allowed = (id: string) => !hiddenIds.has(id) && combat.combatants.some(c=>c.id===id);
+  if (action.targetId && !allowed(action.targetId)) return false;
+  if (action.sequence?.some(step=>!allowed(step.targetId))) return false;
+  if (action.holdId) {
+    const hold = combat.holds?.find(h=>h.id===action.holdId);
+    if (!hold || !allowed(hold.grapplerId) || !allowed(hold.targetId)) return false;
+  }
+  return true;
+}
+
 /**
  * Projeta o combate do Modo História para o espectador (solo ou co-op),
  * ocultando inimigos fora da visão em todas as superfícies: tokens, lista de
@@ -270,41 +329,39 @@ export function projectCampaignCombatForViewer(input: {
     };
   }
 
-  const allObservers = buildPartyCombatVisionObservers(combat);
-  const { actorPositions, actorFacings } = collectActorMaps(combat);
-  const spellLights = collectSpellLightSources(combat.combatants);
-  const viewerSet = viewerHeroIds ? new Set(viewerHeroIds) : null;
-  const observers =
-    vision.mode === "individual" && viewerSet
-      ? allObservers.filter((o) => viewerSet.has(o.id))
-      : allObservers;
-  const primary = observers[0];
+  const { projection, hiddenIds } = projectStoryPerception(combat, vision, viewerHeroIds);
 
-  const projection = buildViewerVisionProjection({
-    map: combat.map,
-    vision,
-    observers,
-    actorPositions,
-    actorFacings,
-    extraLightSources: spellLights,
-    exploredKey: vision.mode === "individual" ? (viewerHeroIds?.[0] ?? "party") : "party",
-    heroSummary:
-      vision.mode === "individual" && primary
-        ? { heroId: primary.id, heroName: primary.name ?? null }
-        : { heroId: null, heroName: null },
-  });
-
-  const hiddenIds = new Set<string>();
-  for (const c of combat.combatants) {
-    if (c.team === "party") continue;
-    if (!isPositionVisibleInProjection(projection, c.position, c.size)) {
-      hiddenIds.add(c.id);
-    }
-  }
-
+  const hiddenUnits = combat.combatants.filter(c=>hiddenIds.has(c.id));
+  const visibleNames = new Set(combat.combatants.filter(c=>!hiddenIds.has(c.id)).map(c=>c.name));
+  const referencesHidden = (value: string) => hiddenUnits.some(c=>value.includes(c.id) ||
+    (c.name.length >= 3 && !visibleNames.has(c.name) && value.includes(c.name)));
   const visibleCombatants = combat.combatants
-    .filter((c) => !hiddenIds.has(c.id))
-    .map((c) => structuredClone(c));
+    .filter(c => !hiddenIds.has(c.id))
+    .map(c => {
+      const cloned = structuredClone(c);
+      const owned = !viewerHeroIds || viewerHeroIds.includes(c.id) ||
+        Boolean(c.companionMeta && viewerHeroIds.includes(c.companionMeta.ownerCombatantId));
+      cloned.activeEffects = sanitizeActiveEffectsForViewer(cloned.activeEffects,{viewerRole:"player",isOwner:owned,hiddenActorIds:hiddenIds})
+        .map((effect,index)=>effect.sourceHiddenFromPlayers || referencesHidden(effect.id)
+          ? {...effect,id:`effect-oculto:${c.id}:${index}`,...(effect.label && referencesHidden(effect.label)?{label:"Efeito de origem oculta"}:{}),
+              ...(effect.description && referencesHidden(effect.description)?{description:"Efeito de origem oculta"}:{})}
+          : effect);
+      if (cloned.activeTransformation?.casterActorId && hiddenIds.has(cloned.activeTransformation.casterActorId)) {
+        delete cloned.activeTransformation.casterActorId;
+        if (referencesHidden(cloned.activeTransformation.sourceLabelPt)) cloned.activeTransformation.sourceLabelPt = "Origem oculta";
+      }
+      if (cloned.companionMeta && hiddenIds.has(cloned.companionMeta.ownerCombatantId)) delete cloned.companionMeta;
+      if (cloned.aooMovementFrom) cloned.aooMovementFrom = cloned.aooMovementFrom.filter(id=>!hiddenIds.has(id));
+      if (cloned.springTargetId && hiddenIds.has(cloned.springTargetId)) delete cloned.springTargetId;
+      if (cloned.activeCompanionCommand?.targetId && hiddenIds.has(cloned.activeCompanionCommand.targetId)) delete cloned.activeCompanionCommand;
+      if (cloned.engulfedById && hiddenIds.has(cloned.engulfedById)) delete cloned.engulfedById;
+      if (cloned.restraint && hiddenIds.has(cloned.restraint.binderId)) cloned.restraint.binderId = "origem-oculta";
+      if (cloned.attackSequence?.rendHitsByTarget) cloned.attackSequence.rendHitsByTarget = Object.fromEntries(
+        Object.entries(cloned.attackSequence.rendHitsByTarget).filter(([id])=>!hiddenIds.has(id)));
+      if (cloned.attackSequence?.rendTriggeredTargets) cloned.attackSequence.rendTriggeredTargets = cloned.attackSequence.rendTriggeredTargets.filter(id=>!hiddenIds.has(id));
+      if (cloned.tempHpSources) cloned.tempHpSources = cloned.tempHpSources.filter(source=>!referencesHidden(JSON.stringify(source)));
+      return cloned;
+    });
   const visibleIdSet = new Set(visibleCombatants.map((c) => c.id));
 
   const initiative = combat.initiative
@@ -324,6 +381,8 @@ export function projectCampaignCombatForViewer(input: {
     .filter(({ event }) => {
       if (event.actorId && hiddenIds.has(event.actorId)) return false;
       if (event.targetId && hiddenIds.has(event.targetId)) return false;
+      if (event.presentationGroup && hiddenIds.has(event.presentationGroup.actorId)) return false;
+      if (referencesHidden(JSON.stringify(event))) return false;
       return true;
     })
     .map(({ event, seq }) => ({ ...structuredClone(event), seq }));
@@ -332,8 +391,18 @@ export function projectCampaignCombatForViewer(input: {
     combat.pendingAoo &&
     visibleIdSet.has(combat.pendingAoo.reactorId) &&
     visibleIdSet.has(combat.pendingAoo.moverId)
-      ? structuredClone(combat.pendingAoo)
+      ? {
+          ...structuredClone(combat.pendingAoo),
+          reason: referencesHidden(combat.pendingAoo.reason) ? "Reação" : combat.pendingAoo.reason,
+          remainingReactorIds: combat.pendingAoo.remainingReactorIds.filter(id=>visibleIdSet.has(id)),
+          remainingPath: [],
+          remainingFlightPath: undefined,
+          interrupted: { type: "end-turn" as const, actorId: combat.pendingAoo.moverId },
+        }
       : undefined;
+  const safePendingHellfireShield = combat.pendingHellfireShield &&
+    visibleIdSet.has(combat.pendingHellfireShield.attackerId) && visibleIdSet.has(combat.pendingHellfireShield.defenderId)
+      ? structuredClone(combat.pendingHellfireShield) : undefined;
 
   const safeLastMove =
     combat.lastMove && visibleIdSet.has(combat.lastMove.actorId)
@@ -355,6 +424,17 @@ export function projectCampaignCombatForViewer(input: {
     // Nunca vaza histórico de ações de monstros ocultos em replay/payload
     actionLog: [],
     pendingAoo: safePendingAoo,
+    pendingHellfireShield: safePendingHellfireShield,
+    // Zonas de fonte oculta só mostram quadrados já visíveis, nunca centro/origem.
+    zones: combat.zones?.flatMap((zone,index)=>{
+      if (!hiddenIds.has(zone.sourceActorId)) return [structuredClone(zone)];
+      const cells = zone.cells.filter(cell=>{
+        const [x,y] = cell.split(",").map(Number);
+        return x>=0 && y>=0 && x<projection.width && y<projection.height &&
+          (projection.cells[y*projection.width+x]??0)>=CELL_VISION_CODE["visible-darkvision"];
+      });
+      return cells.length ? [{...zone, id:`zona-oculta:${index}`, sourceActorId:"origem-oculta",cells,label:"Terreno afetado"}] : [];
+    }),
     lastMove: safeLastMove,
     ...(safeHolds ? { holds: safeHolds } : {}),
   };
@@ -376,12 +456,22 @@ export function resolveCampaignActionWithFogBump(input: {
   action: CombatAction;
   vision?: SessionVisionState | null;
   applyOpts?: ApplyActionOptions;
+  viewerHeroIds?: readonly string[];
 }): { combat: CombatState; bumped: boolean } {
-  const { combat, action, vision, applyOpts = {} } = input;
+  const { combat, action, vision, applyOpts: previousOptions = {} } = input;
+  let applyOpts = previousOptions;
+  if (vision?.enabled && vision.mode !== "off" && (action.targetId || action.sequence?.length || action.holdId || action.style === "whirlwind")) {
+    const {hiddenIds} = projectStoryPerception(combat,vision,input.viewerHeroIds);
+    if (!actionTargetsAllowed(combat,action,hiddenIds)) throw new Error("Ação indisponível para o estado atual.");
+    if (action.type === "full-attack" && action.style === "whirlwind") {
+      applyOpts = { ...previousOptions, isTargetDetectable: (attacker,target,state) =>
+        !hiddenIds.has(target.id) && (previousOptions.isTargetDetectable?.(attacker,target,state) ?? true) };
+    }
+  }
   const isMoveKind =
     action.type === "move" || action.type === "five-foot-step" || action.type === "charge";
 
-  if (!vision?.enabled || !isMoveKind) {
+  if (!vision?.enabled || vision.mode === "off" || !isMoveKind) {
     return { combat: applyAction(combat, action, applyOpts), bumped: false };
   }
 
@@ -457,82 +547,13 @@ export function resolveCampaignActionWithFogBump(input: {
   return { combat: nextCombat, bumped: true };
 }
 
-function monsterSpecialQualities(combatant: Combatant): string | undefined {
-  if (!combatant.templateId) return undefined;
-  try {
-    return getMonster(combatant.templateId).specialQualitiesText;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Calcula quais oponentes o ator de IA consegue realmente enxergar sob o perfil de visão
- * D&D 3.5 da criatura (ex.: Visão no Escuro 18 m do orc, paredes opacas e fontes de luz ativas).
- * Impede onisciência da IA contra heróis ocultos atrás de curvas ou no breu fora do alcance.
- */
+/** Alias legado usa o mesmo contrato de percepção autoritativo da IA. */
 export function computeAiVisibleEnemyIds(
   combat: CombatState,
   actor: Combatant,
   vision: SessionVisionState | null | undefined,
 ): Set<string> | null {
-  if (!vision?.enabled || vision.mode === "off") return null;
-
-  const { actorPositions, actorFacings } = collectActorMaps(combat);
-  const spellLights = collectSpellLightSources(combat.combatants);
-  const allSources = spellLights.length
-    ? [...vision.lightSources, ...spellLights]
-    : vision.lightSources;
-  const opaqueWalls = getVisionOpaqueWalls(combat.map);
-
-  const observer: VisionObserver = {
-    id: actor.id,
-    name: actor.name,
-    position: { ...actor.position },
-    size: actor.size,
-    prone: actor.conditions.includes("prone"),
-    profile: resolveVisionProfile({
-      raceId: actor.raceId,
-      specialQualities: monsterSpecialQualities(actor),
-      conditions: actor.conditions,
-      activeEffects: actor.activeEffects,
-    }),
-  };
-
-  const lightField = computeLightField(combat.map, allSources, {
-    actorPositions,
-    actorFacings,
-    opaqueWalls,
-    maxMultiplier: Math.max(2, observer.profile.lowLightMultiplier),
-  });
-
-  const grid = computeObserverVision(combat.map, observer, {
-    ambientLight: vision.ambientLight,
-    lightField,
-    opaqueWalls,
-  });
-
-  const visible = new Set<string>();
-  for (const target of combat.combatants) {
-    if (target.team === actor.team) continue;
-    const cells = footprintCells(target.position, target.size);
-    for (const cell of cells) {
-      if (
-        cell.x < 0 ||
-        cell.y < 0 ||
-        cell.x >= combat.map.width ||
-        cell.y >= combat.map.height
-      ) {
-        continue;
-      }
-      const code = grid[cell.y * combat.map.width + cell.x] ?? 0;
-      if (code >= CELL_VISION_CODE["visible-darkvision"]) {
-        visible.add(target.id);
-        break;
-      }
-    }
-  }
-  return visible;
+  return resolveAiVisibleEnemyIds(combat, actor, vision);
 }
 
 function isValidPosition(raw: unknown, map?: Pick<ArenaMap, "width" | "height">): raw is Position {

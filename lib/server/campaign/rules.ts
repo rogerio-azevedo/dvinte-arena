@@ -47,6 +47,7 @@ import {
   getHeroActiveLightIds,
   parseSessionVisionState,
   projectCampaignCombatForViewer,
+  campaignActionTargetsVisible,
   resolveCampaignActionWithFogBump,
   type HeroLightItemId,
 } from "@/lib/campaign/vision";
@@ -413,10 +414,12 @@ export function transition(
         (cmd.action.type === "aoo" || cmd.action.type === "decline-aoo"),
     );
     if (save.activeCombatVision?.enabled) {
+      requireRule(campaignActionTargetsVisible(combat,cmd.action,save.activeCombatVision,[unit.id]),"denied");
       const { combat: afterPlayer } = resolveCampaignActionWithFogBump({
         combat,
         action: cmd.action,
         vision: save.activeCombatVision,
+        viewerHeroIds: [unit.id],
         applyOpts: { aooMode: "prompt" },
       });
       let updated = updateActiveCombat(save, afterPlayer, now);
