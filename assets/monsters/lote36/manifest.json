@@ -222,8 +222,8 @@
     "size": "small",
     "targetHeight": 0.46,
     "url": "/minis/tokens/monsters/monstrous-spider-small.glb",
-    "bytes": 119308,
-    "sha256": "34aec8cb6d2e4b37688d3d98af3868cac059813df6e726fae4d3210fb5a2e7fc",
+    "bytes": 546928,
+    "sha256": "5105b29b108b5d7e204b8a999c6f9338a33a7ee03fc2c2707b07bd0cc9a7ad14",
     "clips": [
       {
         "name": "Idle",
