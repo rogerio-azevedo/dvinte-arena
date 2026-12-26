@@ -1,6 +1,6 @@
 # DVinte · Testes, resistências e disputas
 
-**Status atualizado em 26/12: PARCIAL PUBLICADO (checks-v3, 77333ed).** Fundamentos de saves naturais/opostos, estabilização e armadilhas/persistência em exploração foram implementados. P2/P3 (pendingCheck/continuação serializável, políticas de interatividade, pausa/sigilo, armadilhas de ataque e efeitos mentais) seguem abertos, coordenar com exploração e IA.
+**Status atualizado em 26/12: PARCIAL, checkpoint integrado da rodada 6.** Checks-v3, saves naturais/opostos, estabilização e armadilhas/persistência; Sono por DV reais (cb068b1) e despertar por ação/dano (0910b40), saves pós-acerto e CDs fixas de fuga (2a114b6, 55f55e5), armadilha de flecha física contra CA no Modo História (3b83369). Restam Sono de uma rodada/interrupção, P2/P3 pendingCheck/continuação serializável, política de timeout/pausa/sigilo/override, templates de ataque no editor GM, ataques múltiplos/alvos em mapa, controle mental e perigos sem save. Coordenar com exploração e IA.
 **Especificação histórica de implementação (ver status atualizado acima)** · Auditoria de `origin/main 0091707` · Regras D&D 3.5 (Livros 3.5 / SRD 3.5), não “salvamentos de 5e”.
 
 ## Objetivo e exemplo de ponta a ponta

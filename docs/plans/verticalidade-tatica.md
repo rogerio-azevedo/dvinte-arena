@@ -1,6 +1,6 @@
 # DVinte — Verticalidade tática: terreno elevado, escalar e descer
 
-**Status atualizado em 26/12: PARCIAL PUBLICADO.** V0/V1 publicados em b54ad6e; V3-A voo A–D publicado e auditado, ver [plano de voo arquivado](archive/voo-combate-aereo.md). Impacto opt-in publicado em 77333ed e placar em c85681d, mas [impacto](impacto-queda-criaturas.md) ainda tem FX/preview e homologação pendentes. V2 escalada longa/estados intermediários e V3 restante (salto, superfícies sobrepostas e terreno interativo) não estão concluídos.
+**Status atualizado em 26/12: PARCIAL, checkpoint integrado da rodada 6.** V0/V1, voo A–D ([arquivado](archive/voo-combate-aereo.md)) e impacto opt-in; preview local/Mesa (d7ec033, 3e13f1b), subida curta opt-in (9ebc61a), descida deliberada com dano separado (83b10e3), salto longo com corrida comprovada (075de54), escalada com apoios e mãos livres até patamar (4c3dd29), QA Treino Tático desktop/mobile. Restam escalada suspensa contínua com posição/queda intermediária, equipamento e mãos ocupadas, velocidade natural racial, salto alto/agarre de borda/lacuna e superfícies sobrepostas. Não refazer voo nem ativar opções em mapas legados.
 
 **Plano de desenvolvimento · 22/12/2026 · revisado sobre `1bd086d` (auditoria inicial em `18555a8`)**
 Escopo: engine de combate, mapas opt-in, servidor/persistência, IA e 3D coerentes.

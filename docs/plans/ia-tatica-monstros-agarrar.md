@@ -1,6 +1,6 @@
 # DVinte — Inteligência tática dos monstros e manobras de agarrar
 
-**Status atualizado em 26/12: PARCIAL PUBLICADO (364ff60, 77333ed).** Manobras agarrar/soltar, constrição, ação legal e avaliação de saves por alvo percebido já existem. Continuar a cobertura de habilidades/feitiços, planejamento de área e economia de turno e testes de múltiplos oponentes; não alterar regras ou usar LLM como árbitro.
+**Status atualizado em 26/12: PARCIAL, checkpoint integrado da rodada 6.** Agarrar/soltar, constrição e avaliação de saves; avaliação de áreas/recursos sob percepção (1ac8167), ataques pós-acerto/paralisia/veneno e agarrar percebido (2a114b6), libertação por CD real de Engolfamento/Adesivo/Amarras (55f55e5). Restam inventário das capacidades especiais por ficha, múltiplos agarradores/arrasto, orçamento iterativo, área e posicionamento em terreno complexo, Presença Aterradora completa, duração/segunda dose de veneno, Sono de 1 rodada/interrupção e QA multissuperfície. Não usar LLM como árbitro.
 **Proposta de implementação · 22/12/2026 · auditoria de origin/main `fb7ebe2`**
 
 Status inicial (histórico de 22/12): plano, nenhum código alterado. Aplica-se à Arena e à campanha Valdória; ativação gradual.

@@ -2,7 +2,7 @@
 
 **Plano narrativo e cinematográfico v1.1 • roteiro base histórico + complementos de exploração ainda abertos • contém spoilers.**
 
-**Status atualizado em 26/12 (main d39604d):** 12 capítulos jogáveis publicados; VI–XII com cinematográficas de abertura, posters, legendas PT-BR e locução Charon. O escopo restante é a expansão de armadilhas, charadas e perícias/integrações (§15), além de eventuais mídias complementares (não as sete intros já publicadas). Não arquivar integralmente enquanto esses desafios estiverem abertos.
+**Status atualizado em 26/12:** 12 capítulos jogáveis publicados; VI–XII com cinematográficas de abertura, posters, legendas PT-BR e locução Charon. §15 tem novo recorte de armadilha física de flecha contra CA (3b83369, checkpoint integrado da rodada 6); restantes: charadas, perícias/integrações, armadilhas avançadas, QA de versionamento/ledger e mídias complementares. Não arquivar integralmente nem reabrir as sete intros já publicadas.
 Base de código: `fcba2a8`. Capítulos 01–03 já implementados: Alden viu a pedra gravada roubada da caravana; o moinho revelou o livro de carga; as minas revelaram a transferência às catacumbas. O destino e as escolhas abaixo foram **proposta original de história**; hoje o roteiro de 12 capítulos tem implementação jogável publicada. Este texto preserva a especificação original e as lacunas de expansão, não é um inventário de código ausente.
 
 ## 1. O arco: da pedra roubada ao décimo terceiro toque

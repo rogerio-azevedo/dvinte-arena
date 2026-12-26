@@ -1,6 +1,6 @@
 # DVinte — Impacto de criaturas em queda (voo, metamorfose e colisão)
 
-**Status atualizado em 26/12: PARCIAL PUBLICADO (77333ed + c85681d).** Hotfix posterior contabiliza dano de impacto contra oponente no placar sem duplicação. Continuam pendentes o preview espacial e FX 3D de impacto, duas perspectivas autenticadas e homologação real de políticas/isolamento; não confundir publicação do MVP com fechamento.
+**Status atualizado em 26/12: PARCIAL, checkpoint integrado da rodada 6.** Regra opt-in e placar publicados (77333ed, c85681d). Prévia espacial terrain-only na Arena Local (d7ec033) e Mesa GM/ensaio (3e13f1b) com QA WebGL desktop/mobile e correção do matcher de forma solicitada. Restam FX de onda/poeira sincronizados e privados, prévia em outras formas de perda de voo, duas perspectivas autenticadas na Mesa real e políticas/isolamento do recorte específico. Não habilitar em Sandbox/Lobby/História sem contrato opt-in.
 
 **26/12/2026 · P1 · Plano aprovado para desenvolvimento em paralelo.** Base publicada: `8662f1d`. Caso real do Rogério: Summit Porter (Teste), Morcego Atroz a 6 m sobre adversários e Gunther, transforma-se em baleia: perda de voo e queda instantânea. A ação já aplica dano ao próprio Summit, mas não aos ocupantes abaixo. Novo recurso tático transversal; não alterar ficha ou campanha real, nem publicar sem coordenação e aprovação.
 

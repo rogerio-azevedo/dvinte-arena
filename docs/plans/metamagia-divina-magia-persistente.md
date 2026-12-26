@@ -1,6 +1,6 @@
 # Metamagia Divina — Magia Persistente em jogo
 
-**Status atualizado em 26/12 (main d39604d): PARCIAL PUBLICADO.** DMM Persistente/Estender, preparo convencional e pré-buffs P0 na Mesa GM publicados em 77333ed (motor 6af4e33 e cena f74c0ad). Anyspell Maior homologado no hotfix arquivado. Remaining: espontâneo/domínios convencionais, expulsar/fascinar como ação compartilhando o pool, Poder/Favor Divino, demais efeitos/rituais, História, QA multiusuário; não reimplementar checkpoints A–E. Ver final deste documento.
+**Status atualizado em 26/12: CORE ENTREGUE, ESCOPO AMPLIADO PARCIAL (checkpoint integrado rodada 6).** DMM Persistente/Estender, preparação, pré-buff P0, Poder/Favor Divino (7b56ab9, e979309), preparo convencional de domínio (2f77ce5), expulsão/destruição/repreensão e pool (6450614, 1e8f800), Expulsão Maior e reserva Solar (ffbb498), conversão espontânea positiva de cura de toque imediata (19d3eb7). Testes focados e Postgres descartável com idempotência/descanso/ficha intacta. Restam cura em massa/energia negativa (Infligir), origem manual/metamágica e tempo de conjuração, interrupção/AoO fora da defensiva, fuga/comando/voo e persistência História, Permanência/pré-buff Sandbox no subplano e piloto humano; não reimplementar checkpoints A–H4.
 
 25/12/2026 22h28 · P1 · Diego/Ramza; complementar à Ficha Viva, não concorrente. Estado original: gap confirmado; veja atualização de 26/12 acima e checkpoints publicados abaixo.
 
