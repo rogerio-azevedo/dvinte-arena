@@ -34,3 +34,8 @@ Uma única ficha, com dois modos de leitura: **Ficha base | Ficha atual**. A bas
 
 ## Entrega
 Checkpoints A–D commitados pequenos, evidências e limites no plano; comunicação de pronto local vs produção explícita. Usar worktree própria baseada em origin/main atual; Neon implementa, Buddy coordena gates e publicação sem disputa. Não alterar checkout principal ou worktree do voo em andamento. Se colisão de ActionBar/engine com voo, combinar sem perder lógica de nenhum e retestar ambos no release integrado.
+
+
+## Encerramento da implementação — 26/12/2026
+
+Implementação integrada no checkpoint `c85c09b` (2.315 testes ativos aprovados; 57 testes dependentes de banco descartável não executados nessa rodada). Integração sobre o bestiário publicado `789b357` em `eb04864`. Arquivamento autorizado por Rogério, com publicação serial condicionada aos gates finais. Homologação pelo jogador e validação em banco descartável continuam registradas quando aplicáveis; este arquivo preserva as evidências e o histórico original.
