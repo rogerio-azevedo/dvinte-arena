@@ -214,8 +214,8 @@
     "size": "medium",
     "targetHeight": 0.98,
     "url": "/minis/tokens/monsters/troglodyte-zombie.glb",
-    "bytes": 131824,
-    "sha256": "c2889d6b175f08506f81918c9767e9df03b0fec6f803900995bc2ebd206db266",
+    "bytes": 209128,
+    "sha256": "6bbaa604e2607d1cb8dca1d9061d8b8ac670d1a4cce65093cd7c391ce72d5ec2",
     "clips": [
       {
         "name": "Idle",

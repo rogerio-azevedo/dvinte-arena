@@ -129,8 +129,8 @@
     "size": "medium",
     "targetHeight": 1.02,
     "url": "/minis/tokens/monsters/erinyes.glb",
-    "bytes": 143492,
-    "sha256": "ff7e9b8c4eb4d6688c0d7764a4d26fb0b448e9559f2ec130f1c222e61d00979d",
+    "bytes": 284720,
+    "sha256": "ba9e6cab374c35d7e8aef7cb1825ee635346215ce5d5ecabacb81170c5777cd1",
     "clips": [
       {
         "name": "Idle",

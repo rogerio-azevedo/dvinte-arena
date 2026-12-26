@@ -129,8 +129,8 @@
     "size": "huge",
     "targetHeight": 2.1,
     "url": "/minis/tokens/monsters/bebilith.glb",
-    "bytes": 106640,
-    "sha256": "2deca1c4243cafd87c57ea15de654d04947974d852a255bfee4ca4349a96c54d",
+    "bytes": 198808,
+    "sha256": "ba18cf508dec742f2daf25cdf0cba0c5c9adb3abeb908583144d8d6c33172e84",
     "clips": [
       {
         "name": "Idle",

@@ -102,8 +102,8 @@
     "url": "/minis/tokens/monsters/nine-headed-hydra.glb",
     "targetHeight": 2.24,
     "impactCueMs": 535,
-    "bytes": 1790164,
-    "sha256": "dae47fb9d5e97e74a5d57885c4cfd85c5a20dffb8bd177fca558170905166a5e",
+    "bytes": 2030752,
+    "sha256": "47cf3de71f46d1b0f4495da9aa14b6e795b4ce759073b25910c0edf533c02bbb",
     "clips": [
       {
         "name": "Idle",

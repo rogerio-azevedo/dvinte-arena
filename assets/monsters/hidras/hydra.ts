@@ -167,6 +167,17 @@ export function buildHydra(id: string, headCount: number): HydraRig {
     }
   }
 
+  if (headCount === 9) {
+    for (const s of SIDES) {
+      for (let i=0;i<6;i++) {
+        rock(body,i%2 ? pal.shadow : pal.skin,[s*.528,.146,.52-i*.208],[.172,.196,.214],[.25,0,-s*.27]);
+        rod(body,pal.accent,[s*.532,.238,.518-i*.208],[s*.741,.37,.348-i*.208],.071,.002,5);
+      }
+      for(let i=0;i<4;i++) {
+        rock(body,pal.scuteAlt,[s*(.31-i*.046),.169-i*.079,.773+i*.026],[.196,.079,.116],[0,0,s*.41]);
+      }
+    }
+  }
   const legs: HydraRig["legs"] = [];
   for (const s of SIDES) {
     for (const rear of [false, true]) {
@@ -211,6 +222,14 @@ export function buildHydra(id: string, headCount: number): HydraRig {
       rod(linkNode, pal.skin, [0, -0.08, 0], [0, 1.12, 0], taper, taper * 0.94, 5);
       rod(linkNode, pal.belly, [0, -0.05, taper * 0.68], [0, 1.05, taper * 0.66], taper * 0.44, taper * 0.39, 4);
       rod(linkNode, pal.accent, [0, 0.52, -taper * 0.58], [0, 0.88, -taper * 1.65], taper * 0.46, 0.001, 4);
+      if (headCount === 9) {
+        // A ring of neck scales bridges each flexible joint.
+        rock(linkNode,pal.skin,[0,.07,0],[taper*1.22,.235,taper*1.16]);
+        for(const side of SIDES) {
+          rod(linkNode,pal.accent,[side*taper*.73,.26,0],[side*taper*1.67,.48,-taper*.84],taper*.34,.002,4);
+          rock(linkNode,pal.scuteAlt,[side*taper*.31,.36,taper*.84],[taper*.46,.175,taper*.24],[0,0,-side*.28]);
+        }
+      }
       return linkNode;
     });
     return { slot, row, n, jaw, neck };

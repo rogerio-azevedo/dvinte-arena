@@ -169,11 +169,11 @@ function buildWyvernZombie(impactCueMs: number) {
 }
 
 function buildRedDragonSkeleton(impactCueMs: number) {
-  const { rock, rod, plate, lit, finish } = sculpt();
+  const { rock, rod, lit, finish } = sculpt();
   const sc = 1.62;
-  const bone = 0xe8dfd0;
-  const darkBone = 0xb8ad98;
-  const charredWing = 0x3b2220;
+  const bone = 0xe7c998;
+  const darkBone = 0x966044;
+  const charredWing = 0x64222a;
   const emberMat = lit(0xff5a1f);
 
   const root = new T.Group();
@@ -189,8 +189,8 @@ function buildRedDragonSkeleton(impactCueMs: number) {
     const rw = (0.24 + (i === 1 || i === 2 ? 0.04 : 0)) * sc;
     rod(body, darkBone, [0, 0.12 * sc, z], [0, 0.24 * sc, z - 0.04 * sc], 0.022 * sc, 0.005 * sc, 4);
     for (const s of SIDES) {
-      rod(body, bone, [0, 0.1 * sc, z], [s * rw, -0.05 * sc, z], 0.024 * sc, 0.018 * sc, 4);
-      rod(body, bone, [s * rw, -0.05 * sc, z], [s * 0.06 * sc, -0.2 * sc, z + 0.03 * sc], 0.018 * sc, 0.013 * sc, 4);
+      rod(body, bone, [0, 0.1 * sc, z], [s * rw, -0.05 * sc, z], 0.034 * sc, 0.028 * sc, 4);
+      rod(body, bone, [s * rw, -0.05 * sc, z], [s * 0.06 * sc, -0.2 * sc, z + 0.03 * sc], 0.028 * sc, 0.022 * sc, 4);
     }
   }
 
@@ -212,27 +212,50 @@ function buildRedDragonSkeleton(impactCueMs: number) {
   const jaw = joint(neck, "Jaw", [0, 0.32 * sc, 0.46 * sc]);
   rod(jaw, darkBone, [0, 0, 0], [0, -0.03 * sc, 0.36 * sc], 0.065 * sc, 0.032 * sc, 5);
 
+  for(let i=0;i<5;i++) {
+    rock(neck,bone,[0,.111*i,.096*i],[.145,.091,.134],[-.63,0,0]);
+    rock(body,bone,[0,.16,.601-i*.342],[.17,.141,.171]);
+  }
+  for(const s of SIDES) {
+    rock(neck,0x331f25,[s*.161,.721,.901],[.097,.081,.064]);
+    rock(neck,emberMat,[s*.169,.717,.957],[.042,.048,.024]);
+    rod(neck,darkBone,[s*.082,.742,.967],[s*.229,.852,.763],.044,.072,6);
+    rod(neck,bone,[s*.208,.667,.733],[s*.362,.676,.438],.075,.004,5);
+    rod(neck,0x602c2a,[s*.165,.788,.625],[s*.322,1.032,.345],.096,.044,6);
+    rod(neck,bone,[s*.105,.661,.881],[s*.091,.572,1.355],.093,.048,6);
+    rod(jaw,bone,[s*.126,.024,0],[s*.079,-.064,.601],.069,.042,6);
+    rock(neck,0x331f25,[s*.076,.623,1.319],[.024,.021,.041]);
+    for(let i=0;i<5;i++) {
+      const z=1.022+.077*i;
+      rod(neck,bone,[s*.116,.599-.012*i,z],[s*.111,.496-.012*i-(i===3?.055:0),z+.016],.031,.002,5);
+      rod(jaw,bone,[s*.087,-.028,.231+i*.079],[s*.094,.052,.253+i*.079],.023,.002,5);
+    }
+  }
   // Huge skeletal dragon wings with charred remnants
   const wings: { side: -1 | 1; g: T.Group }[] = [];
   for (const s of SIDES) {
     const g = joint(body, `Wing${s > 0 ? "L" : "R"}`, [s * 0.22 * sc, 0.18 * sc, 0.22 * sc]);
     rod(g, bone, [0, 0, 0], [s * 0.72 * sc, 0.54 * sc, -0.06 * sc], 0.042 * sc, 0.028 * sc, 5);
-    rod(g, bone, [s * 0.72 * sc, 0.54 * sc, -0.06 * sc], [s * 1.32 * sc, 0.18 * sc, -0.46 * sc], 0.028 * sc, 0.012 * sc, 5);
-    rod(g, bone, [s * 0.72 * sc, 0.54 * sc, -0.06 * sc], [s * 0.92 * sc, -0.06 * sc, -0.32 * sc], 0.018 * sc, 0.008 * sc, 4);
-    plate(
-      g,
-      charredWing,
-      [0, 0, 0],
-      [
-        [0, 0],
-        [s * 0.72 * sc, 0.54 * sc],
-        [s * 1.28 * sc, 0.16 * sc],
-        [s * 0.62 * sc, -0.18 * sc],
-        [0, -0.1 * sc],
-      ],
-      0.022 * sc,
-      [0.18, 0, 0],
-    );
+    // Bone rays share the wrist. Scalloped scraps leave gaps in the sails.
+    const wrist: Point = [s*1.166,.875,-.097];
+    const tips: Point[] = [[0,0,0],[s*.474,-.215,-.412],[s*1.034,-.297,-.69],[s*1.743,-.11,-.801],[s*2.138,.291,-.745]];
+    rock(g,darkBone,wrist,[.105,.091,.111]);
+    rod(g,bone,wrist,[s*1.219,1.042,-.061],.054,.003,5);
+    const triangles: number[] = [];
+    for (let j=1;j<tips.length;j++){
+      rod(g,bone,wrist,tips[j],.054,.012,6);
+      const start=V(tips[j-1]),end=V(tips[j]),pivot=V(wrist);
+      let prev=start;
+      for(const f of [.24,.41,.5,.78,1]){
+        const next=start.clone().lerp(end,f).lerp(pivot,f===1 ? 0 : f===.41 ? .54 : f===.24 ? .12 : .29);
+        triangles.push(...wrist,...prev.toArray(),...next.toArray());
+        prev=next;
+      }
+    }
+    const sail=new T.BufferGeometry();
+    sail.setAttribute("position",new T.Float32BufferAttribute(triangles,3));
+    sail.computeVertexNormals();
+    g.add(new T.Mesh(sail,new T.MeshStandardMaterial({color:charredWing,side:T.DoubleSide,flatShading:true})));
     wings.push({ side: s, g });
   }
 
@@ -242,6 +265,11 @@ function buildRedDragonSkeleton(impactCueMs: number) {
   for (let i = 0; i < 3; i++) {
     const seg = joint(tp, `Tail${i}`, i === 0 ? [0, 0.04 * sc, -0.58 * sc] : [0, -0.02 * sc, -0.42 * sc]);
     rod(seg, bone, [0, 0, 0], [0, -0.02 * sc, -0.44 * sc], (0.062 - i * 0.016) * sc, (0.044 - i * 0.014) * sc, 5);
+    for(let k=0;k<4;k++){
+      const r=.123-i*.031-k*.006, z=-.174*k;
+      rock(seg,bone,[0,-.008*k,z],[r,.9*r,.105]);
+      rod(seg,darkBone,[0,.051,z],[0,r*1.84,z-.093],r*.46,.005,5);
+    }
     tailSegs.push(seg);
     tp = seg;
   }
@@ -258,6 +286,10 @@ function buildRedDragonSkeleton(impactCueMs: number) {
     rod(upper, bone, [0, 0, 0], [0, 1, 0], 0.056 * sc, 0.042 * sc, 5);
     rod(lower, bone, [0, 0, 0], [0, 1, 0], 0.042 * sc, 0.032 * sc, 5);
     rock(foot, darkBone, [0, 0.03 * sc, 0.06 * sc], [0.068 * sc, 0.032 * sc, 0.12 * sc], [0, 0, 0], true);
+    rock(upper,bone,[0,.062,0],[.122,.191,.127]);
+    rock(lower,darkBone,[0,.962,0],[.096,.143,.097]);
+    rod(lower,bone,[.066,.057,.034],[.073,.934,.034],.022,.032,5);
+    for(const j of [-1,0,1])rod(foot,bone,[j*.062,.065,.109],[j*.102,.012,.351],.048,.002,5);
     return { ...d, footRest: d.foot, upper, lower, foot };
   });
 
@@ -280,15 +312,15 @@ function buildRedDragonSkeleton(impactCueMs: number) {
     body.position.set(0, bodyY + (idle ? 0.03 * sin(u) * sc : walk ? Math.abs(sin(u)) * 0.06 * sc : 0) - 0.05 * flinch * sc - fall * (bodyY - 0.16 * sc), (0.48 * strike - 0.14 * load - 0.12 * flinch) * sc);
     body.rotation.set(-0.18 * load + 0.26 * strike - 0.14 * flinch + 0.14 * fall, 0, flinch * 0.14 + 0.14 * fall);
     body.scale.set(1 + fall * 0.08, 1 - fall * 0.58, 1);
-    neck.rotation.set(-0.24 * load + 0.42 * strike + 0.08 * sin(u) * (1 - fall) + 0.62 * fall, 0.12 * sin(u) * (1 - fall), 0);
-    jaw.rotation.x = 0.08 + 0.64 * strike + 0.18 * fall;
+    neck.rotation.set(-0.24 * load + 0.29 * strike + 0.08 * sin(u) * (1 - fall) + 0.62 * fall, 0.12 * sin(u) * (1 - fall), 0);
+    jaw.rotation.x = 0.12 + 0.62 * bell(0.09,0.34,0.5) * Number(attack) + 0.18 * fall;
 
     for (const w of wings) {
       const flap = (idle ? 0.16 * sin(u) : walk ? 0.42 * sin(u) : 0.34 * load - 0.48 * strike) * (1 - fall);
       w.g.rotation.set(0.08 * sin(u) * (1 - fall) + 0.28 * fall, 0, w.side * (flap - 0.6 * fall));
     }
     for (let i = 0; i < tailSegs.length; i++) {
-      tailSegs[i].rotation.set(-0.08 * fall, 0.24 * sin(u - i * 0.7) * (1 - fall), 0);
+      tailSegs[i].rotation.set(-0.08 * fall, (.24 * sin(u - i * .7) + .27) * (1 - fall), 0);
     }
 
     body.updateMatrixWorld(true);
@@ -315,7 +347,7 @@ function buildRedDragonSkeleton(impactCueMs: number) {
     groundRoot(root);
   }
 
-  return { root, clips: bakeUndeadClips(root, pose, { Idle: 2.6, Walk: 1.24, Attack: impactCueMs * 0.002, Hit: 0.52, Death: 1.4 }) };
+  return { root, clips: bakeUndeadClips(root, pose, { Idle: 2.6, Walk: 1.24, Attack: impactCueMs * 0.002, Hit: 0.52, Death: 1.4 }, true) };
 }
 
 function buildAnimatedChairSmall(impactCueMs: number) {

@@ -210,6 +210,37 @@ function buildWarrior(style: WarriorStyle, impactCueMs: number) {
     rock(armL, style.trim, [0.108, -0.17, 0.172], [0.03, 0.045, 0.045], [0, 0.35, 0], true);
   }
 
+  if (style.headFeature === "xeph") {
+    const silk = 0x09878d, ink = 0x18354a;
+    head.scale.setScalar(1.34);
+    rock(head,style.skin,[0,.077,.092],[.017,.02,.021]);
+    for(const s of SIDES){
+      rod(head,style.hair,[s*.012,.119,.088],[s*.068,.136,.062],.009,.014,5);
+      rock(head,style.skin,[s*.092,.082,0],[.019,.028,.021]);
+      rock(head,style.trim,[s*.098,.059,0],[.011,.016,.012]);
+      rod(torso,style.trim,[s*.113,.282,.104],[0,.166,.12],.013,.007,5);
+      rod(torso,ink,[s*.07,.325,.063],[s*.198,.298,.072],.052,.031,6);
+      rock(torso,silk,[s*.104,.004,.083],[.053,.124,.045],[0,0,s*.248]);
+    }
+    for(const {leg} of legs) {
+      rock(leg,ink,[0,-.123,0],[.068,.147,.074],[0,0,0],true);
+      rod(leg,style.boots,[0,-.236,0],[0,-.408,0],.061,.047);
+      rod(leg,style.trim,[0,-.249,0],[0,-.27,0],.066,.065);
+    }
+    // Swept silk scarf and basket hilt follow the torso and sword arm.
+    rock(torso,silk,[0,.344,.022],[.151,.061,.125],[0,0,-.16],true);
+    rod(torso,silk,[.094,.34,-.061],[.19,.228,-.267],.055,.066,6);
+    rod(torso,silk,[.19,.228,-.267],[.314,.243,-.414],.066,.004,5);
+    rock(torso,style.trim,[-.092,.309,.121],[.039,.042,.021]);
+    rock(head,style.trim,[0,.143,.103],[.021,.029,.012]);
+    for(const arm of [armR,armL]) {
+      rod(arm,style.boots,[0,-.062,.024],[0,-.142,.063],.052,.044);
+      rod(arm,style.trim,[0,-.128,.05],[0,-.151,.059],.049,.048);
+    }
+    loop(armR,style.trim,[-.03,-.18,.113],.067,.009,[0,PI/2,0],10);
+    rock(armR,style.trim,[-.03,-.189,.159],[.061,.058,.025]);
+    rod(armR,style.blade,[-.03,-.19,.171],[-.03,-.19,.716],.021,.002,5);
+  }
   finish();
   optimizeBipedGeometry(root);
 
