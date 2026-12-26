@@ -234,6 +234,12 @@ describe.skipIf(!QA_DB_URL)("P0 — Persistência multi-superfície em PostgreSQ
 
       await command(gm.id, { type: "scene_set_map", mapRef: { kind: "blank", mode: "grid", width: 12, height: 10 } });
       await command(gm.id, { type: "start_encounter", revisionId: published.revisionId, seed: 2612 });
+      for (const req of (await snap()).encounter!.combat.interactiveRolls?.pending ?? []) {
+        await command(req.authorizedOwnerUserId ?? gm.id, {
+          type: "combat_action",
+          action: { type: "resolve-roll", actorId: req.actorId, rollRequestId: req.id },
+        });
+      }
 
       let combat = (await snap()).encounter!.combat;
       for (let i = 0; i < 5 && combat.initiative[combat.turnIndex]!.id !== heroId; i += 1) {

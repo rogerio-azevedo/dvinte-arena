@@ -309,6 +309,12 @@ describe.skipIf(!QA_DB_URL)(
             revisionId: published.revisionId,
             seed: 2614,
           });
+          for (const req of (await snap()).encounter!.combat.interactiveRolls?.pending ?? []) {
+            await command(req.authorizedOwnerUserId ?? gm.id, {
+              type: "combat_action",
+              action: { type: "resolve-roll", actorId: req.actorId, rollRequestId: req.id },
+            });
+          }
           let combat = (await snap()).encounter!.combat;
           for (let i = 0; i < 8 && combat.initiative[combat.turnIndex]!.id !== clericHeroId; i += 1) {
             await command(gm.id, {

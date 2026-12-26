@@ -508,6 +508,22 @@ describe.skipIf(!HAS_QA_DB)(
       let aclDeniedVerified = false;
       for (let i = 0; i < 60 && live.progress.activeCombat?.status === "active"; i += 1) {
         const curCombat = live.progress.activeCombat!;
+        const pendingRolls = curCombat.interactiveRolls?.pending ?? [];
+        if (pendingRolls.length > 0) {
+          const req = pendingRolls[0]!;
+          await campaignStore.executeCampaign(req.authorizedOwnerUserId ?? userAId, {
+            campaignId: coopId,
+            sessionId: sid,
+            expectedRevision: live.revision,
+            key: randomUUID(),
+            command: {
+              type: "act",
+              action: { type: "resolve-roll", actorId: req.actorId, rollRequestId: req.id },
+            },
+          });
+          live = await campaignStore.readCampaign(userAId, coopId);
+          continue;
+        }
         const unit = curCombat.pendingAoo
           ? curCombat.combatants.find((c) => c.id === curCombat.pendingAoo!.reactorId)!
           : currentActor(curCombat);

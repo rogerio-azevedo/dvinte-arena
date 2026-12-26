@@ -585,6 +585,33 @@ describe.skipIf(!HAS_QA_DB)(
         command: { type: "start_encounter", revisionId: encounterRevId, seed: 2026 },
       });
 
+      // Resolve iniciativa interativa canônica antes do ajuste de turno
+      gmSnap = (await gmStore.readGmSessionSnapshot(
+        gmUserId,
+        campaignAId,
+        sessionId,
+      )) as GmSessionSnapshot;
+      for (const req of gmSnap.encounter?.combat.interactiveRolls?.pending ?? []) {
+        await gmStore.executeGmSessionCommand(
+          req.authorizedOwnerUserId ?? gmUserId,
+          campaignAId,
+          sessionId,
+          {
+            expectedRevision: gmSnap.revision,
+            idempotencyKey: `init-enc1-${req.id}`,
+            command: {
+              type: "combat_action",
+              action: { type: "resolve-roll", actorId: req.actorId, rollRequestId: req.id },
+            },
+          },
+        );
+        gmSnap = (await gmStore.readGmSessionSnapshot(
+          gmUserId,
+          campaignAId,
+          sessionId,
+        )) as GmSessionSnapshot;
+      }
+
       // Ajusta iniciativa para garantir turno da Clériga
       gmSnap = (await gmStore.readGmSessionSnapshot(
         gmUserId,

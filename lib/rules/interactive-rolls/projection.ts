@@ -93,16 +93,21 @@ function projectSingleRequest(
       Boolean(req.sourceHiddenFromPlayers) ||
       Boolean(req.sourceActorId && hiddenIds.has(req.sourceActorId));
     if (sourceHidden) {
+      const namesToMask = req.sourceActorName
+        ? [...hiddenNames, req.sourceActorName]
+        : hiddenNames;
+      const idsToMask = new Set(hiddenIds);
+      if (req.sourceActorId) idsToMask.add(req.sourceActorId);
       cloned.sourceHiddenFromPlayers = true;
       delete cloned.sourceActorId;
       cloned.sourceActorName = "Origem oculta";
-      cloned.narrative = sanitizeTextAgainstHidden(cloned.narrative, hiddenIds, hiddenNames);
-      cloned.title = sanitizeTextAgainstHidden(cloned.title, hiddenIds, hiddenNames);
+      cloned.narrative = sanitizeTextAgainstHidden(cloned.narrative, idsToMask, namesToMask);
+      cloned.title = sanitizeTextAgainstHidden(cloned.title, idsToMask, namesToMask);
       if (cloned.result) {
         cloned.result.summaryPt = sanitizeTextAgainstHidden(
           cloned.result.summaryPt,
-          hiddenIds,
-          hiddenNames,
+          idsToMask,
+          namesToMask,
         );
       }
     }

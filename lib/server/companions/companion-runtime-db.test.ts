@@ -650,11 +650,27 @@ describe.skipIf(!HAS_QA_DB)(
       const reloadedCoop = await arenas.loadArena(coopArenaId);
       expect(reloadedCoop!.combat.combatants.filter((c) => c.companionMeta)).toHaveLength(1);
 
+      // Resolve iniciativa interativa canônica dos 2 donos antes de forçar o turno do Dino
+      let initArena = await arenas.loadArena(coopArenaId);
+      for (const req of initArena!.combat.interactiveRolls?.pending ?? []) {
+        const cookie = req.authorizedOwnerUserId === jardelUserId ? jardelCookie : rivalCookie;
+        const r = await arenaActionRoute.POST(
+          nextReq(`/api/arena/${coopArenaId}/action`, {
+            method: "POST",
+            cookie,
+            json: { type: "resolve-roll", actorId: req.actorId, rollRequestId: req.id },
+          }),
+          { params: Promise.resolve({ id: coopArenaId }) },
+        );
+        expect(r.status).toBe(200);
+      }
+      initArena = await arenas.loadArena(coopArenaId);
+
       // Força turno do Dino Sauro e testa autorização real via POST /api/arena/[id]/action:
       // Rival tenta controlar Dino -> 403! Jardel controla Dino -> 200!
-      const dinoIdx = loadedCoop!.combat.initiative.findIndex((i) => i.id === coopDinos[0]!.id);
-      loadedCoop!.combat.turnIndex = dinoIdx;
-      const savedTurn = await arenas.saveArena(loadedCoop!);
+      const dinoIdx = initArena!.combat.initiative.findIndex((i) => i.id === coopDinos[0]!.id);
+      initArena!.combat.turnIndex = dinoIdx;
+      const savedTurn = await arenas.saveArena(initArena!);
       expect(savedTurn.ok).toBe(true);
 
       const rivalControlAttempt = await arenaActionRoute.POST(
@@ -817,6 +833,29 @@ describe.skipIf(!HAS_QA_DB)(
       expect(mesaDino.miniId).toBe("fleshraker-dino");
       expect(mesaDino.hp).toBe(39);
       expect(mesaDino.ownerId).toBe(jardelUserId);
+
+      // Resolve iniciativa interativa canônica na Mesa GM (donos + GM para NPCs)
+      {
+        let initSnap = await gmStore.readGmSessionSnapshot(gmUserId, campaignAId, sessionId);
+        for (const req of initSnap.encounter!.combat.interactiveRolls?.pending ?? []) {
+          const r = await gmStore.executeGmSessionCommand(
+            req.authorizedOwnerUserId ?? gmUserId,
+            campaignAId,
+            sessionId,
+            {
+              expectedRevision: rev,
+              idempotencyKey: `init-mesa-${req.id}-${randomUUID().slice(0, 6)}`,
+              command: {
+                type: "combat_action",
+                action: { type: "resolve-roll", actorId: req.actorId, rollRequestId: req.id },
+              },
+            },
+          );
+          rev = Number(r.revision);
+        }
+        initSnap = await gmStore.readGmSessionSnapshot(gmUserId, campaignAId, sessionId);
+        expect(initSnap.encounter!.combat.initiative.length).toBeGreaterThan(0);
+      }
 
       // Rival NÃO tem permissão para agir no turno do Dino!
       const [runRow] = await db

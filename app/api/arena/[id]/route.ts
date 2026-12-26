@@ -14,10 +14,10 @@ import { authorizeArenaParticipant, loadArena, saveArena } from "@/lib/server/ar
 import { getSessionUser } from "@/lib/server/session";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const user = await getSessionUser();
+  const user = await getSessionUser(request);
   if (!user) return Response.json({ error: "Não autenticado" }, { status: 401 });
   const { id } = await context.params;
   let found = await loadArena(id);

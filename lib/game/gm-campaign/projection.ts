@@ -950,6 +950,8 @@ export function projectSceneForViewer(
             targetHeroIds: req.targetHeroIds,
             fulfilledHeroIds: [...req.fulfilledHeroIds],
             createdAt: req.createdAt,
+            ...(req.deadlineAtMs !== undefined ? { deadlineAtMs: req.deadlineAtMs } : {}),
+            ...(req.sourceKind ? { sourceKind: req.sourceKind } : {}),
           }));
 
   const rawHandout = sceneEnvelope.activeHandout ?? null;

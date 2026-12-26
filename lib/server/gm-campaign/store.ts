@@ -3793,6 +3793,9 @@ export async function executeGmSessionCommand(
         }
         const run = structuredClone(activeRunRow.data);
         const action = cmd.action as unknown as CombatAction;
+        if (!action || typeof action !== "object" || typeof action.type !== "string") {
+          throw new GmCampaignError("Ação de combate inválida.", 400);
+        }
 
         // Resolução de rolagens interativas pendentes (P0/P1/P2/P3/P4)
         if (action.type === "resolve-roll" || action.type === "resolve-rolls-batch") {

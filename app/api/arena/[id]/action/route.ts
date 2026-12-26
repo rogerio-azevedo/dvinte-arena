@@ -191,6 +191,10 @@ export async function POST(
   }
 
   if (hasBlockingPendingRolls(found.combat)) {
+    const targetActor = found.combat.combatants.find((c) => c.id === action.actorId);
+    if (targetActor && targetActor.ownerId && targetActor.ownerId !== user.id) {
+      return Response.json({ error: "Não é o seu personagem" }, { status: 403 });
+    }
     return Response.json(
       { error: "Há uma rolagem pendente aguardando resolução" },
       { status: 400 },

@@ -90,6 +90,10 @@ function nextCombatSeed(): number {
   return Date.now() % 100000;
 }
 
+function currentTimestampMs(): number {
+  return Date.now();
+}
+
 export function LocalArena() {
   const router = useRouter();
   const roster = useSyncExternalStore(
@@ -148,29 +152,33 @@ export function LocalArena() {
         setAccountCompanions([]);
       });
     // Preserva combate ativo no reload (inclusive rolagens pendentes sem reiniciar prazo de 10s)
-    if (typeof window !== "undefined") {
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled || typeof window === "undefined") return;
       try {
         const raw = window.sessionStorage.getItem(LOCAL_ARENA_SESSION_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw) as PersistedLocalArenaRun;
-          if (parsed?.combat && parsed.combat.status === "active" && Array.isArray(parsed.builds)) {
-            const exp = expireArenaPendingRolls(parsed.combat, Date.now());
-            setBuilds(parsed.builds);
-            setCompanions(parsed.companions ?? []);
-            setStage(parsed.stage ?? 1);
-            setTitle(parsed.title ?? "Arena Local");
-            setDamageHistory(parsed.damageHistory ?? {});
-            setTacticalMode(Boolean(parsed.tacticalMode));
-            setScenarioId(parsed.scenarioId ?? null);
-            setRunIsSandbox(Boolean(parsed.runIsSandbox));
-            setActiveSandboxRefs(parsed.activeSandboxRefs ?? []);
-            setCombat(exp.changed ? exp.combat : parsed.combat);
-          }
+        if (!raw) return;
+        const parsed = JSON.parse(raw) as PersistedLocalArenaRun;
+        if (parsed?.combat && parsed.combat.status === "active" && Array.isArray(parsed.builds)) {
+          const exp = expireArenaPendingRolls(parsed.combat, currentTimestampMs());
+          setBuilds(parsed.builds);
+          setCompanions(parsed.companions ?? []);
+          setStage(parsed.stage ?? 1);
+          setTitle(parsed.title ?? "Arena Local");
+          setDamageHistory(parsed.damageHistory ?? {});
+          setTacticalMode(Boolean(parsed.tacticalMode));
+          setScenarioId(parsed.scenarioId ?? null);
+          setRunIsSandbox(Boolean(parsed.runIsSandbox));
+          setActiveSandboxRefs(parsed.activeSandboxRefs ?? []);
+          setCombat(exp.changed ? exp.combat : parsed.combat);
         }
       } catch {
         // Ignora snapshot corrompido
       }
-    }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -362,7 +370,7 @@ export function LocalArena() {
       interactiveRolls: {
         enabled: true,
         defaultTimeoutMs: 10_000,
-        nowMs: Date.now(),
+        nowMs: currentTimestampMs(),
       },
     });
     setStage(nextStage);
@@ -522,7 +530,7 @@ export function LocalArena() {
         interactiveRolls: {
           enabled: true,
           defaultTimeoutMs: 10_000,
-          nowMs: Date.now(),
+          nowMs: currentTimestampMs(),
         },
       });
       setRunIsSandbox(nextSandbox);

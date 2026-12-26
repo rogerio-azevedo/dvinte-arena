@@ -242,6 +242,27 @@ describe.skipIf(!HAS_QA_DB)(
         command: { type: "start_encounter", revisionId: published.revisionId },
       });
 
+      // Resolve iniciativa interativa canônica antes da delegação de turno
+      {
+        let initSnap = await gmStore.readGmSessionSnapshot(gmUserId, campaignId, sessionId);
+        for (const req of initSnap.encounter?.combat.interactiveRolls?.pending ?? []) {
+          await gmStore.executeGmSessionCommand(
+            req.authorizedOwnerUserId ?? gmUserId,
+            campaignId,
+            sessionId,
+            {
+              expectedRevision: initSnap.revision,
+              idempotencyKey: `del3c-init-${req.id}`,
+              command: {
+                type: "combat_action",
+                action: { type: "resolve-roll", actorId: req.actorId, rollRequestId: req.id },
+              },
+            },
+          );
+          initSnap = await gmStore.readGmSessionSnapshot(gmUserId, campaignId, sessionId);
+        }
+      }
+
       const [sessRow] = await db
         .select()
         .from(schema.gmSession)

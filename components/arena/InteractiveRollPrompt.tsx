@@ -138,29 +138,31 @@ function rollAccentStyles(kind: PendingRollRequest["kind"]): {
   }
 }
 
+function readEpochMs(): number {
+  return Date.now();
+}
+
 function useSyncedClock(
   serverNowMs: number | null | undefined,
   active: boolean,
 ): number {
-  const offsetRef = useRef<number>(
+  const offsetRef = useRef<number>(0);
+  const [nowMs, setNowMs] = useState<number>(() =>
     typeof serverNowMs === "number" && Number.isFinite(serverNowMs)
-      ? serverNowMs - Date.now()
-      : 0,
+      ? serverNowMs
+      : readEpochMs(),
   );
-  const [nowMs, setNowMs] = useState<number>(() => Date.now() + offsetRef.current);
 
   useEffect(() => {
     if (typeof serverNowMs === "number" && Number.isFinite(serverNowMs)) {
-      offsetRef.current = serverNowMs - Date.now();
-      setNowMs(Date.now() + offsetRef.current);
+      offsetRef.current = serverNowMs - readEpochMs();
     }
   }, [serverNowMs]);
 
   useEffect(() => {
     if (!active) return;
-    setNowMs(Date.now() + offsetRef.current);
     const timer = window.setInterval(() => {
-      setNowMs(Date.now() + offsetRef.current);
+      setNowMs(readEpochMs() + offsetRef.current);
     }, 100);
     return () => window.clearInterval(timer);
   }, [active]);
@@ -384,10 +386,12 @@ export function InteractiveRollPrompt({
     timerMode === "timed-10s" &&
     pending.some((req) => req.deadlineAtMs !== null);
 
+  const nowMs = useSyncedClock(serverNowMs, hasTimedPending || pending.length > 0);
+
   // Toast breve para feedback explícito de auto-rolagem após 10s ou fim de iniciativa
   const [dismissedToastIds, setDismissedToastIds] = useState<Record<string, boolean>>({});
   const recentToastItems = useMemo(() => {
-    const cutoff = Date.now() - 8_000;
+    const cutoff = nowMs - 68_000;
     return recentResolved
       .filter(
         (req) =>
@@ -396,12 +400,10 @@ export function InteractiveRollPrompt({
             (req.kind === "save" && req.status === "resolved") ||
             (req.kind === "opposed" && req.status === "resolved")) &&
           !dismissedToastIds[req.id] &&
-          (typeof req.resolvedAtMs !== "number" || req.resolvedAtMs >= cutoff - 60_000),
+          (typeof req.resolvedAtMs !== "number" || req.resolvedAtMs >= cutoff),
       )
       .slice(-3);
-  }, [recentResolved, dismissedToastIds]);
-
-  const nowMs = useSyncedClock(serverNowMs, hasTimedPending || pending.length > 0);
+  }, [recentResolved, dismissedToastIds, nowMs]);
 
   // Disparo controlado de timeout quando o prazo expira no relógio sincronizado
   const lastTimeoutFireRef = useRef<{ key: string; at: number } | null>(null);

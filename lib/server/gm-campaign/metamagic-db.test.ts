@@ -82,6 +82,9 @@ describe.skipIf(!url)("Metamagia no fluxo real e isolado da Mesa GM",()=>{
     await command(gm.id,{type:"scene_set_map",mapRef:{kind:"blank",mode:"grid",width:12,height:10}});
     expect((await snap()).scene.explorationClock?.elapsedSeconds).toBe(18);
     await command(gm.id,{type:"start_encounter",revisionId:published.revisionId,seed:2026});
+    for(const req of (await snap()).encounter!.combat.interactiveRolls?.pending ?? []){
+      await command(req.authorizedOwnerUserId ?? gm.id,{type:"combat_action",action:{type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id}});
+    }
     let state=(await snap()).encounter!.combat;
     for(let i=0;i<5 && state.initiative[state.turnIndex].id!==heroId;i++){
       await command(gm.id,{type:"gm_intervene",intervention:{kind:"skip_turn",reason:"QA"}});
@@ -185,6 +188,9 @@ describe.skipIf(!url)("Metamagia no fluxo real e isolado da Mesa GM",()=>{
     const prep=sceneActor.preparedEntries!.find(e=>e.spellId==="bless")!;
     await command(player.id,{type:"scene_cast_buff",heroId,targetHeroId:heroId,preparedEntryId:prep.entryId,metamagic:{featId:"persistent-spell",paidWithDmm:true}});
     await command(gm.id,{type:"start_encounter",revisionId:published.revisionId,seed:2026});
+    for(const req of (await snap()).encounter!.combat.interactiveRolls?.pending ?? []){
+      await command(req.authorizedOwnerUserId ?? gm.id,{type:"combat_action",action:{type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id}});
+    }
     let state=(await snap()).encounter!.combat;
     for(let i=0;i<5 && state.initiative[state.turnIndex].id!==heroId;i++){
       await command(gm.id,{type:"gm_intervene",intervention:{kind:"skip_turn",reason:"QA"}});
@@ -223,6 +229,9 @@ describe.skipIf(!url)("Metamagia no fluxo real e isolado da Mesa GM",()=>{
     const command=async(uid:string,cmd:Parameters<typeof store.executeGmSessionCommand>[3]["command"],key=randomUUID())=>store.executeGmSessionCommand(uid,camp.id,session.sessionId,{command:cmd,expectedRevision:(await snap()).revision,idempotencyKey:key});
     await command(gm.id,{type:"scene_set_map",mapRef:{kind:"blank",mode:"grid",width:12,height:10}});
     await command(gm.id,{type:"start_encounter",revisionId:published.revisionId,seed:2026});
+    for(const req of (await snap()).encounter!.combat.interactiveRolls?.pending ?? []){
+      await command(req.authorizedOwnerUserId ?? gm.id,{type:"combat_action",action:{type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id}});
+    }
     let state=(await snap()).encounter!.combat;
     for(let i=0;i<5 && state.initiative[state.turnIndex].id!==heroId;i++){
       await command(gm.id,{type:"gm_intervene",intervention:{kind:"skip_turn",reason:"QA"}});

@@ -350,6 +350,23 @@ describe.skipIf(!HAS_QA_DB)(
       });
       expect(startRes.status).toBe(200);
 
+      // Resolve iniciativa interativa canônica dos jogadores antes dos testes de turno
+      let initSnap = await readGmSnap();
+      for (const req of initSnap.encounter?.combat.interactiveRolls?.pending ?? []) {
+        const cookie =
+          req.authorizedOwnerUserId === andreUserId
+            ? andreCookie
+            : req.authorizedOwnerUserId === jardelUserId
+              ? jardelCookie
+              : gmCookie;
+        const r = await sendCmd(cookie, initSnap.revision, {
+          type: "combat_action",
+          action: { type: "resolve-roll", actorId: req.actorId, rollRequestId: req.id },
+        });
+        expect(r.status).toBe(200);
+        initSnap = await readGmSnap();
+      }
+
       const [sessRow] = await db
         .select({ activeRunId: schema.gmSession.activeRunId })
         .from(schema.gmSession)

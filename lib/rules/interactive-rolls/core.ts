@@ -12,7 +12,6 @@ import {
   type InteractiveRollsState,
   type PendingRollRequest,
   type RollContinuation,
-  type RollResolutionSource,
   type RollVisibility,
 } from "./types";
 
