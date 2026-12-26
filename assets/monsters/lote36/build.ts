@@ -516,7 +516,6 @@ const BUILDERS: Record<string, Builder> = {
   "monstrous-centipede-tiny": (c) => buildCentipede("tiny", c),
   "monstrous-scorpion-small": (c) => buildScorpion(false, c),
   "monstrous-scorpion-tiny": (c) => buildScorpion(true, c),
-  "monstrous-spider-small": (c) => buildSpider(false, c),
   "monstrous-spider-tiny": (c) => buildSpider(true, c),
   "dwarf-1st-level-warrior": buildDwarfWarrior,
 };
@@ -535,6 +534,19 @@ async function main() {
   }> = [];
 
   for (const token of BESTIARIO_LOTE36_TOKENS) {
+    if (token.id === "monstrous-spider-small") {
+      const { buildSpider: forestSpider } = await import("../batch5/scripts/build-predadora-da-floresta.mjs");
+      const { id, label, targetHeight, url } = token;
+      const { meta, verts } = await forestSpider({
+        id, label, targetHeight, monsterIds: [id], large: false, cue: token.impactCueMs,
+      });
+      writeFileSync(resolve(OUT_DIR, id + ".glb"), verts);
+      manifest.push({
+        id, label, size: token.size, targetHeight, url, bytes: verts.length, sha256: meta.sha256,
+        clips: meta.clips.map(([name, duration]: [string, number]) => ({ name, duration })),
+      });
+      continue;
+    }
     const builder = BUILDERS[token.id];
     if (!builder) throw new Error(`Missing builder for ${token.id}`);
     const { root, clips } = builder(token.impactCueMs ?? 430);

@@ -1,0 +1,21 @@
+[
+  {
+    "id": "ogro-racha-pedra",
+    "monsterIds": [
+      "ogre"
+    ],
+    "height": 1.755,
+    "url": "/minis/tokens/monsters/ogro-racha-pedra.glb",
+    "size": "large",
+    "impact": 950,
+    "clips": [
+      "Idle_A",
+      "Walking_A",
+      "Club_Heavy_Smash",
+      "Hit_A",
+      "Death_A"
+    ],
+    "sha256": "6539452c3bc0356e68bfb266e701ac0150718378cc0a77737143fd616bea9ba3",
+    "bytes": 895292
+  }
+]

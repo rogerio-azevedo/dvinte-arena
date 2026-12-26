@@ -104,13 +104,13 @@
       "elevation": 0,
       "impactCueMs": 875,
       "srdReference": "Human Commoner Zombie, Medium",
-      "notes": "Roupas de sacristia em farrapos, pele acinzentada, olhos leitosos e braços estendidos. Passada lenta e pancada de mão; sem gore.",
+      "notes": "Roupas de sacristia em farrapos, pele acinzentada, olhos de âmbar e braços estendidos. Passada lenta e pancada de mão; sem gore.",
       "file": "glbs/zumbi-humano.glb",
-      "bytes": 440864,
+      "bytes": 518564,
       "bounds": [
-        0.81,
-        1.494,
-        0.777
+        0.841,
+        1.585,
+        0.817
       ],
       "walkTimeScale": 1,
       "clips": {
@@ -149,11 +149,11 @@
       "srdReference": "Spectre (SRD), Medium, incorporeal, fly 80 ft. (perfect)",
       "notes": "Capuz com rosto em sombra e olhos de luz fria, manto irregular, pequenas faixas translúcidas e movimento suspenso. Ataque de toque incorpóreo. Elevação visual de .22 u, base no chão.",
       "file": "glbs/espectro.glb",
-      "bytes": 388352,
+      "bytes": 443924,
       "bounds": [
-        1.114,
-        1.761,
-        0.852
+        1.221,
+        1.893,
+        1.034
       ],
       "walkTimeScale": 1,
       "clips": {

@@ -1,5 +1,7 @@
 # Bestiário 3D — lote 1
 
+> Registro histórico. Para gerar e conferir as aranhas em uso, consulte a [família da Floresta Esquecida](../aranhas/README.md).
+
 Originais GLB aprovados (sem alteração), fontes do gerador e manifesto com SHA-256 em glbs/ e scripts/.
 A aplicação usa cópias de distribuição em public/minis/tokens/monsters/.
 

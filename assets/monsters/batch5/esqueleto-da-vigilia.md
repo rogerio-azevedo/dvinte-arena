@@ -1,6 +1,27 @@
 # Esqueleto da Vigília
-Modelo low-poly original de fantasia para DVinte. Geometria, rig articulado por nós, materiais e animações escritos do zero em build.mjs; KayKit Skeletons 1.1 FREE é referência estética (Kay Lousberg, CC0), sem copiar malhas, texturas ou clipes deste pacote. A autoria/termos do projeto aplicam-se a esta arte. Sem gore.
-- Ficha existente: human-warrior-skeleton (porte Médio / 1x1; cimitarra, garras, escudo pesado); não há alteração de regras.
-- GLB autocontido. +Z frente. 1.44 u no modelo. Normalizar para ~1.0 u visual no tabuleiro.
-- Idle 2s; Walk 1s; Attack 1s (cimitarra); Claw 1s (garra esquerda, com escudo no antebraço); Hit .48s; Death 1.22s. Contato aos 420ms para Attack/Claw. Sem deslocamento acumulado: bote visual retorna ao centro.
-- Rebuild: THREE_ROOT=/caminho/para/node_modules/three node build.mjs. O script valida com GLTFLoader / AnimationMixer o movimento independente dos membros, reação, queda e retorno do golpe.
+
+Miniatura original do DVinte para a galeria e o arquivo funerário do capítulo 4. O modelo usa a Forja local para gerar malhas, materiais por vértice e articulações rígidas. KayKit Skeletons 1.1 Free, de Kay Lousberg (CC0), serviu de referência estética.
+
+O identificador `human-warrior-skeleton` mantém o porte Médio, 1×1, com altura visual de 1,02 u. O escudo gira em torno da empunhadura esquerda, a mão direita leva a cimitarra e os olhos se apagam durante a queda.
+
+| Clipe | Duração | Movimento |
+| --- | --- | --- |
+| Idle | 2 s | Observação e movimento da mandíbula |
+| Walk | 1 s | Passada alternada sem deslocar a raiz |
+| Attack | 1 s | Corte com cimitarra, contato em 420 ms |
+| Claw | 1 s | Garra esquerda com escudo de lado, contato em 420 ms |
+| Hit | 0,48 s | Recuo do tronco |
+| Death | 1,22 s | Queda e extinção da luz dos olhos |
+
+A ficha possui apenas a cimitarra. O clipe de garra continua disponível para inspeção. A arte não altera ações, atributos ou encontros.
+
+## Reprodução
+
+Execute na raiz do projeto para atualizar o GLB servido e sua entrada em `assets/monsters/batch5/SHA256SUMS`.
+
+```sh
+node --import tsx assets/monsters/batch5/scripts/vigilia.ts
+node_modules/.bin/vitest run lib/minis/vigilia.test.ts lib/campaign/ch04.test.ts
+```
+
+O gerador anterior `build-esqueleto-da-vigilia.mjs` permanece como referência histórica.
