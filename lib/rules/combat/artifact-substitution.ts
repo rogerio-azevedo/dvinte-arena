@@ -1,8 +1,11 @@
 import { getDeity } from "@/lib/data/srd/deities";
 import { abilityModifier } from "@/lib/rules/character";
 import { canAct, hasCondition } from "@/lib/rules/conditions";
-import { SPELLS, VISION_SPELL_IDS, getSpell, type SpellDef } from "@/lib/rules/spells/catalog";
-import { isEngineExecutableSpell } from "@/lib/rules/spells/effects";
+import { SPELLS, getSpell, type SpellDef } from "@/lib/rules/spells/catalog";
+import {
+  getHonestCatalogSupportForSpell,
+  isSpellCastActionExecutable,
+} from "@/lib/rules/spells/runtime-contract";
 import type {
   Alignment,
   CombatCasterProgressionSnapshot,
@@ -85,10 +88,8 @@ export type SpellSubstitutionValidationResult =
   | SpellSubstitutionValidationOk
   | SpellSubstitutionValidationError;
 
-const VISION_SPELL_SET = new Set<string>(VISION_SPELL_IDS);
-
 export function isSpellEngineExecutable(spellId: string): boolean {
-  return isEngineExecutableSpell(spellId) || VISION_SPELL_SET.has(spellId);
+  return isSpellCastActionExecutable(spellId);
 }
 
 /**
@@ -129,7 +130,7 @@ export function spellInfoFromEngineCatalog(spellId: string): SubstitutionSpellIn
     saveTextPt: def.save ? def.save.toUpperCase() : "Nenhum",
     srTextPt: "Conforme regra da magia",
     summaryPt: def.description,
-    support: isSpellEngineExecutable(def.id) ? "automated" : "manual",
+    support: def.support ?? getHonestCatalogSupportForSpell(def.id),
   };
 }
 

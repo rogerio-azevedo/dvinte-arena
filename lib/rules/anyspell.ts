@@ -3,9 +3,9 @@ import { classLevelOf, effectiveCasterProgressions, effectiveDomains } from "@/l
 import { abilityModifier } from "@/lib/rules/character";
 import {
   formatSpellComponentsPt,
-  isSpellEngineExecutable,
   type SubstitutionSpellInfo,
 } from "@/lib/rules/combat/artifact-substitution";
+import { isSpellRuntimeExecutable } from "@/lib/rules/spells/runtime-contract";
 import type {
   AnyspellPreparationMeta,
   AnyspellSourceKind,
@@ -273,7 +273,7 @@ export function isAnyspellArcaneSpellExecutable(
 ): boolean {
   void _support;
   if (isAnyspellSpellId(spellId)) return false;
-  return spellId === "polymorph" || isSpellEngineExecutable(spellId);
+  return isSpellRuntimeExecutable(spellId);
 }
 
 /**

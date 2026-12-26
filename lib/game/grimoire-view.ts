@@ -1,5 +1,6 @@
 import type { SupportLevel } from "@/lib/data/compendium/schema";
 import { SPELLS, getClass } from "@/lib/data/srd";
+import { getHonestCatalogSupportForSpell } from "@/lib/rules/spells/runtime-contract";
 import { summarizeBuild } from "@/lib/game/build-character";
 import {
   classLevelOf,
@@ -531,7 +532,7 @@ function resolveSpellDisplayMeta(
       namePt: engineSpell.name,
       school: engineSpell.school,
       nativeCircle,
-      support: "automated",
+      support: engineSpell.support ?? getHonestCatalogSupportForSpell(engineSpell.id),
       summaryPt: engineSpell.description,
     };
   }

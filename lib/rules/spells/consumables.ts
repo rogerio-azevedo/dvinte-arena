@@ -1,6 +1,6 @@
 import type { InventoryItemInstance } from "@/lib/data/compendium/schema";
 import type { CombatConsumable } from "../types";
-import { isEngineExecutableSpell } from "./effects";
+import { canonicalizeSpellId, isSpellCastActionExecutable } from "./runtime-contract";
 
 const LEGACY_POTION_MAP: Readonly<Record<string, { spellId: string; casterLevel: number; namePt: string }>> = {
   "potion-cure-light": { spellId: "cure-light-wounds", casterLevel: 1, namePt: "Poção de Curar Ferimentos Leves" },
@@ -34,26 +34,31 @@ function stripTrailingSuffixes(slug: string): string {
 }
 
 function resolveSpellIdFromItemId(itemId: string, baseId?: string): string | null {
-  if (baseId && isEngineExecutableSpell(baseId)) return baseId;
+  if (baseId) {
+    const canonicalBase = canonicalizeSpellId(baseId);
+    if (isSpellCastActionExecutable(canonicalBase)) return canonicalBase;
+  }
   const legacyPotion = LEGACY_POTION_MAP[itemId];
   if (legacyPotion) return legacyPotion.spellId;
 
   if (itemId.startsWith("scroll-")) {
     const stripped = itemId.replace(/^scroll-(?:arcane|divine)-/i, "");
-    const candidate = stripTrailingSuffixes(stripped);
-    if (isEngineExecutableSpell(candidate)) return candidate;
+    const candidate = canonicalizeSpellId(stripTrailingSuffixes(stripped));
+    if (isSpellCastActionExecutable(candidate)) return candidate;
   }
   if (itemId.startsWith("wand-")) {
     const stripped = itemId.replace(/^wand-(?:of-)?/i, "");
-    if (isEngineExecutableSpell(stripped)) return stripped;
-    const candidate = stripTrailingSuffixes(stripped);
-    if (isEngineExecutableSpell(candidate)) return candidate;
+    const direct = canonicalizeSpellId(stripped);
+    if (isSpellCastActionExecutable(direct)) return direct;
+    const candidate = canonicalizeSpellId(stripTrailingSuffixes(stripped));
+    if (isSpellCastActionExecutable(candidate)) return candidate;
   }
   if (itemId.startsWith("potion-")) {
     const stripped = itemId.replace(/^potion-(?:of-)?/i, "");
-    if (isEngineExecutableSpell(stripped)) return stripped;
-    const candidate = stripTrailingSuffixes(stripped);
-    if (isEngineExecutableSpell(candidate)) return candidate;
+    const direct = canonicalizeSpellId(stripped);
+    if (isSpellCastActionExecutable(direct)) return direct;
+    const candidate = canonicalizeSpellId(stripTrailingSuffixes(stripped));
+    if (isSpellCastActionExecutable(candidate)) return candidate;
   }
   return null;
 }

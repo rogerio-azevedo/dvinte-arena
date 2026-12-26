@@ -1224,6 +1224,26 @@ describe("Domínio puro · Campanha com Mestre", () => {
       { id: "light", remaining: 1 },
       { id: "darkvision", remaining: 1 },
     ];
+    wiz.preparedEntries = [
+      {
+        entryId: "prep:wizard:0:0:light",
+        spellId: "light",
+        progressionId: "wizard",
+        circle: 0,
+        domainRestricted: false,
+        spent: false,
+        executable: true,
+      },
+      {
+        entryId: "prep:wizard:2:0:darkvision",
+        spellId: "darkvision",
+        progressionId: "wizard",
+        circle: 2,
+        domainRestricted: false,
+        spent: false,
+        executable: true,
+      },
+    ];
     run.combat.turnIndex = run.combat.initiative.findIndex((i) => i.id === "hero-wiz");
 
     // 1) Em escuridão total, Mago humano não vê o inimigo em (5,5); ao conjurar "Luz", o inimigo se revela!

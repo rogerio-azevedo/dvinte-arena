@@ -18,6 +18,7 @@ import {
   type VerifiedArcaneWrittenSource,
 } from "@/lib/rules/anyspell";
 import { SPELLS } from "@/lib/rules/spells/catalog";
+import { getHonestCatalogSupportForSpell } from "@/lib/rules/spells/runtime-contract";
 import type {
   AnyspellPreparationMeta,
   AnyspellSourceKind,
@@ -220,7 +221,9 @@ export function AnyspellDomainSlotCard({
       );
       const eligibleLevels = allArcaneLevels.filter((lv) => lv.circle <= spec.maxArcaneCircle);
       const support: SpellEntry["support"] =
-        comp?.support ?? snap?.support ?? (engineDef ? "automated" : "reference");
+        comp?.support ??
+        snap?.support ??
+        (engineDef ? (engineDef.support ?? getHonestCatalogSupportForSpell(engineDef.id)) : "reference");
       const namePt = comp?.namePt ?? snap?.namePt ?? engineDef?.name ?? src.spellId;
       const summaryPt = comp?.summaryPt ?? snap?.summaryPt ?? engineDef?.description ?? "";
       const hasSomatic = comp
@@ -577,11 +580,17 @@ export function AnyspellDomainSlotCard({
                             <span
                               className={`rounded-full border px-1.5 py-0 text-[9px] ${
                                 cand.executable
-                                  ? SUPPORT_BADGE_STYLE.automated
+                                  ? SUPPORT_BADGE_STYLE[cand.support]
                                   : SUPPORT_BADGE_STYLE.manual
                               }`}
                             >
-                              {cand.executable ? "Executável" : "Manual (GM)"}
+                              {cand.executable
+                                ? cand.support === "automated"
+                                  ? "Executável"
+                                  : cand.support === "partial"
+                                    ? "Executável (Parcial)"
+                                    : "Rota runtime (Consulta)"
+                                : "Manual (GM)"}
                             </span>
                           </div>
                           <p className="text-[10px] text-[#9b866e]">
@@ -718,10 +727,16 @@ export function AnyspellDomainSlotCard({
                             </span>
                             <span
                               className={`rounded-full border px-1.5 py-0 text-[9px] ${
-                                executable ? SUPPORT_BADGE_STYLE.automated : SUPPORT_BADGE_STYLE[item.support]
+                                SUPPORT_BADGE_STYLE[item.support]
                               }`}
                             >
-                              {executable ? "Executável" : SUPPORT_LEVEL_PT[item.support]?.label ?? "Manual"}
+                              {executable
+                                ? item.support === "automated"
+                                  ? "Executável"
+                                  : item.support === "partial"
+                                    ? "Executável (Parcial)"
+                                    : "Rota runtime (Consulta)"
+                                : SUPPORT_LEVEL_PT[item.support]?.label ?? "Manual"}
                             </span>
                           </div>
                           <p className="line-clamp-1 text-[10px] text-[#9b866e]">{item.summaryPt}</p>

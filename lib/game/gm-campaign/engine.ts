@@ -484,7 +484,7 @@ export function applyHeroVitalsToCombatant(combatant: Combatant, vitals?: HeroVi
     }
     for (const spellId of touchedSpellIds) {
       const unspent = combatant.preparedEntries.filter(
-        (e) => e.spellId === spellId && !e.spent,
+        (e) => e.spellId === spellId && e.executable && !e.spent,
       ).length;
       const legacy = combatant.spells.find((s) => s.id === spellId);
       if (legacy) legacy.remaining = Math.min(legacy.remaining, unspent);

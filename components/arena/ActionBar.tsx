@@ -1744,7 +1744,12 @@ export function ActionBar({
                 ? spellEntryId === spell.preparedEntryId || !spellEntryId
                 : !spellEntryId);
             const legalForSpell = spell.id === "polymorph"
-              ? polymorphActions.some((action) => action.preparedEntryId === spell.preparedEntryId)
+              ? polymorphActions.some((action) =>
+                  spell.preparedEntryId
+                    ? action.preparedEntryId === spell.preparedEntryId
+                    : !action.preparedEntryId ||
+                      !actor?.preparedEntries?.find((entry) => entry.entryId === action.preparedEntryId)?.viaAnyspell,
+                )
               : legal.some(
               (act) =>
                 act.type === "cast" &&
@@ -1761,7 +1766,15 @@ export function ActionBar({
                   ? "Ação padrão gasta"
                   : isActorGrappled
                     ? "Bloqueada agarrado"
-                    : "Sem alvo no alcance";
+                    : spell.id === "polymorph"
+                      ? "Requer conjuração livre e espaço para forma"
+                      : spell.id === "spikes"
+                        ? "Exige arma de madeira equipada no toque"
+                        : spell.id === "luminous-armor-greater"
+                          ? "Exige conjurador e alvo Bondosos"
+                          : spell.id === "magic-vestment"
+                            ? "Exige NC 4+ e alvo no toque"
+                            : "Sem alvo elegível no alcance";
             const anyspell = spell.viaAnyspell;
             const anyspellDc = anyspell ? 10 + anyspell.arcaneCircle + actorWisMod : null;
             return (
@@ -2449,7 +2462,7 @@ export function ActionBar({
           })}
         </div>
       ) : (
-        (transformSearch.trim() || !activeForm) && (
+        (transformSearch.trim() || (!activeForm && polymorphOptions.length === 0)) && (
           <p className="px-1 text-xs text-[#b9a48a]">
             {transformSearch.trim() ? "Nenhuma forma elegível encontrada." : "Nenhuma forma elegível disponível neste turno."}
           </p>

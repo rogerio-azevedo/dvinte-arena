@@ -1,0 +1,189 @@
+import type { SupportLevel } from "@/lib/data/compendium/schema";
+import {
+  ANYSPELL_PREPARATION_SPELL_IDS,
+  NON_PLAYABLE_SPELL_GLOSSARY_IDS,
+  canonicalizeSpellId,
+  isAnyspellPreparationSpellId,
+  isNonPlayableSpellGlossaryId,
+} from "./canonical-id";
+import { SPELL_EFFECTS } from "./effects";
+
+export const SPELL_RUNTIME_CONTRACT_VERSION = "spell-runtime-p0-v1" as const;
+
+export const VISION_RUNTIME_SPELL_IDS = [
+  "light",
+  "darkvision",
+  "darkness",
+  "see-invisibility",
+  "daylight",
+] as const;
+
+export const FLIGHT_RUNTIME_SPELL_IDS = [
+  "fly",
+  "feather-fall",
+  "antimagic-field",
+] as const;
+
+export const TRANSFORM_RUNTIME_SPELL_IDS = ["polymorph"] as const;
+
+/**
+ * Os 9 registros com rota no motor atualmente mantidos como `reference` no compêndio.
+ * Regra P0: presença de handler não promove badge para `automated` nem `partial`
+ * sem homologação completa do escopo SRD 3.5 e provas de superfície.
+ */
+export const RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
+  "antimagic-field",
+  "darkness",
+  "darkvision",
+  "daylight",
+  "feather-fall",
+  "fly",
+  "light",
+  "polymorph",
+  "see-invisibility",
+] as const;
+
+export const PARTIAL_CATALOG_SPELL_IDS = [
+  "fireball",
+  "luminous-armor-greater",
+  "magic-circle-against-evil",
+  "magic-vestment",
+  "spikes",
+] as const;
+
+const VISION_RUNTIME_SET = new Set<string>(VISION_RUNTIME_SPELL_IDS);
+const TRANSFORM_RUNTIME_SET = new Set<string>(TRANSFORM_RUNTIME_SPELL_IDS);
+const RUNTIME_UNPROMOTED_REFERENCE_SET = new Set<string>(RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS);
+const PARTIAL_CATALOG_SET = new Set<string>(PARTIAL_CATALOG_SPELL_IDS);
+
+export type SpellExecutionRoute =
+  | "spell-effects"
+  | "vision"
+  | "transform"
+  | "anyspell-preparation"
+  | "glossary-entry"
+  | "reference-only";
+
+export interface SpellRangeSpec {
+  kind: "personal" | "touch" | "close" | "medium" | "long" | "fixed" | "unlimited" | "special";
+  baseFeet?: number;
+  perLevelFeet?: number;
+  stepLevels?: number;
+}
+
+export function getSpellExecutionRoute(spellId: string): SpellExecutionRoute {
+  const canonical = canonicalizeSpellId(spellId);
+  if (isNonPlayableSpellGlossaryId(canonical)) return "glossary-entry";
+  if (isAnyspellPreparationSpellId(canonical)) return "anyspell-preparation";
+  if (TRANSFORM_RUNTIME_SET.has(canonical)) return "transform";
+  if (VISION_RUNTIME_SET.has(canonical)) return "vision";
+  if (Object.prototype.hasOwnProperty.call(SPELL_EFFECTS, canonical)) return "spell-effects";
+  return "reference-only";
+}
+
+/**
+ * Contrato único de executabilidade de runtime (75 magias):
+ * cobre `SPELL_EFFECTS` (69), visão/luz (5) e `polymorph` via rota `transform` (1).
+ * Exclui explicitamente `anyspell`/`anyspell-greater` (preparo ritual), os 3 verbetes
+ * não jogáveis e as 535 magias exclusivamente de consulta.
+ */
+export function isSpellRuntimeExecutable(spellId: string): boolean {
+  const route = getSpellExecutionRoute(spellId);
+  return route === "spell-effects" || route === "vision" || route === "transform";
+}
+
+/**
+ * Magias executáveis diretamente pela ação genérica `cast` (74 IDs: 69 `SPELL_EFFECTS` + 5 visão/luz).
+ * `polymorph` exige a rota especializada `transform` (com seleção de forma e fonte explícita).
+ */
+export function isSpellCastActionExecutable(spellId: string): boolean {
+  const route = getSpellExecutionRoute(spellId);
+  return route === "spell-effects" || route === "vision";
+}
+
+/**
+ * Retorna o selo honesto do catálogo para qualquer magia — jamais promove badge
+ * apenas porque existe rota de execução no motor.
+ */
+export function getHonestCatalogSupportForSpell(spellId: string): SupportLevel {
+  const canonical = canonicalizeSpellId(spellId);
+  const route = getSpellExecutionRoute(canonical);
+  if (
+    route === "glossary-entry" ||
+    route === "anyspell-preparation" ||
+    route === "reference-only" ||
+    RUNTIME_UNPROMOTED_REFERENCE_SET.has(canonical)
+  ) {
+    return "reference";
+  }
+  if (PARTIAL_CATALOG_SET.has(canonical)) {
+    return "partial";
+  }
+  return "automated";
+}
+
+/**
+ * Calcula o alcance efetivo em pés (SRD 3.5) a partir do especificador de alcance e do NC real:
+ * - Pessoal: 0 pés
+ * - Toque: 5 pés
+ * - Curto: 25 + 5 × floor(NC / 2) pés
+ * - Médio: 100 + 10 × NC pés
+ * - Longo: 400 + 40 × NC pés
+ * - Fixo: `baseFeet` (cones/linhas/emanações com alcance não escalável)
+ */
+export function computeSpellRangeFeet(
+  range: SpellRangeSpec | undefined,
+  fallbackFeet: number,
+  casterLevel: number,
+): number {
+  const cl = Math.max(1, Math.floor(casterLevel));
+  if (!range) return Math.max(0, fallbackFeet);
+  switch (range.kind) {
+    case "personal":
+      return 0;
+    case "touch":
+      return range.baseFeet ?? 5;
+    case "close": {
+      const base = range.baseFeet ?? 25;
+      const per = range.perLevelFeet ?? 5;
+      const step = Math.max(1, range.stepLevels ?? 2);
+      return base + Math.floor(cl / step) * per;
+    }
+    case "medium": {
+      const base = range.baseFeet ?? 100;
+      const per = range.perLevelFeet ?? 10;
+      const step = Math.max(1, range.stepLevels ?? 1);
+      return base + Math.floor(cl / step) * per;
+    }
+    case "long": {
+      const base = range.baseFeet ?? 400;
+      const per = range.perLevelFeet ?? 40;
+      const step = Math.max(1, range.stepLevels ?? 1);
+      return base + Math.floor(cl / step) * per;
+    }
+    case "fixed":
+      return range.baseFeet ?? Math.max(0, fallbackFeet);
+    default:
+      return Math.max(0, fallbackFeet);
+  }
+}
+
+export const P0_ALL_RUNTIME_SPELL_IDS: readonly string[] = [
+  ...Object.keys(SPELL_EFFECTS),
+  ...VISION_RUNTIME_SPELL_IDS,
+  ...TRANSFORM_RUNTIME_SPELL_IDS,
+];
+
+export const P0_ALL_AUDITED_SPELL_IDS: readonly string[] = [
+  ...P0_ALL_RUNTIME_SPELL_IDS,
+  ...ANYSPELL_PREPARATION_SPELL_IDS,
+  ...NON_PLAYABLE_SPELL_GLOSSARY_IDS,
+];
+
+export {
+  ANYSPELL_PREPARATION_SPELL_IDS,
+  NON_PLAYABLE_SPELL_GLOSSARY_IDS,
+  canonicalizeSpellId,
+  isAnyspellPreparationSpellId,
+  isNonPlayableSpellGlossaryId,
+};

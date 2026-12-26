@@ -128,9 +128,14 @@ import {
   validateFlightActionRequest,
   type FlightRuntimeHooks,
 } from "./flight-runtime";
-import { getSpell } from "../spells/catalog";
+import { effectiveSpellRangeFeet, getSpell } from "../spells/catalog";
 import { resolveCombatConsumableFromLegacyId } from "../spells/consumables";
 import { getSpellEffect, inferBuffDurationKind } from "../spells/effects";
+import {
+  canonicalizeSpellId,
+  isSpellCastActionExecutable,
+  isSpellRuntimeExecutable,
+} from "../spells/runtime-contract";
 import { allocateSleepTargets, awakenMagicalSleep, hasMagicalSleep, srdSleepImmunity, usesSrdSleepAllocation, usesSrdSleepWake } from "../sleep-allocation";
 import { metamagicCost, metamagicDuration, metamagicSlotAdjustment, validateDivineMetamagic, validateDurationMetamagic, validateSceneBuffEntry } from "../spells/metamagic";
 import { combatantAcFast, syncLegacyCombatantBuffFields } from "../stat-breakdowns";
@@ -4752,25 +4757,139 @@ function resolveManyshot(
   }
 }
 
+const KNOWN_WOODEN_MELEE_WEAPON_IDS = new Set([
+  "club",
+  "greatclub",
+  "quarterstaff",
+  "nunchaku",
+]);
+
+function hasAuthoritativePreparedEntries(actor: Combatant): boolean {
+  return (
+    actor.spellcasting !== "spontaneous" &&
+    Boolean(actor.preparedEntries && actor.preparedEntries.length > 0)
+  );
+}
+
+function effectiveCasterLevelForSpell(
+  actor: Combatant,
+  entry?: CombatPreparedSpellEntry,
+): number {
+  if (entry?.viaAnyspell?.casterLevel) return Math.max(1, entry.viaAnyspell.casterLevel);
+  if (entry) {
+    const prog = actor.casterProgressions?.find((p) => p.listId === entry.progressionId);
+    if (prog?.casterLevel) return Math.max(1, prog.casterLevel);
+  }
+  return Math.max(1, actor.casterLevel);
+}
+
+function spontaneousSpellCircle(actor: Combatant, spell: ReturnType<typeof getSpell>): number {
+  const prog = actor.casterProgressions?.find(
+    (p) => p.casting === "spontaneous" && spell.levelsByList?.[p.listId] !== undefined,
+  );
+  return prog ? spell.levelsByList![prog.listId]! : spell.level;
+}
+
+function isUndeadCombatant(target: Combatant): boolean {
+  return Boolean(target.undead || /\bundead\b/i.test(target.creatureType ?? ""));
+}
+
+function isConstructCombatant(target: Combatant): boolean {
+  return Boolean(target.construct || /\bconstruct\b/i.test(target.creatureType ?? ""));
+}
+
+function hasEligibleWoodenMeleeWeapon(target: Combatant): boolean {
+  const primaryMelee = target.attacks.find((a) => a.kind === "melee");
+  if (!primaryMelee) return false;
+  if (primaryMelee.woodenWeapon === true) return true;
+  if (primaryMelee.woodenWeapon === false) return false;
+  return (
+    KNOWN_WOODEN_MELEE_WEAPON_IDS.has(primaryMelee.id) ||
+    primaryMelee.id.includes("--mat-darkwood")
+  );
+}
+
+function spellTargetEligibilityError(
+  actor: Combatant,
+  target: Combatant,
+  spell: ReturnType<typeof getSpell>,
+  casterLevel: number,
+  opts: { cureConversion?: boolean } = {},
+): string | null {
+  const effect = getSpellEffect(spell.id);
+  if (!effect) return null;
+  if (effect.kind === "cure") {
+    if (opts.cureConversion) {
+      if (target.team !== actor.team || !isLivingCureTarget(target)) {
+        return "Conversão espontânea de cura exige um aliado vivo no toque.";
+      }
+      return null;
+    }
+    if (target.team === actor.team) {
+      if (!isLivingCureTarget(target)) {
+        return isUndeadCombatant(target)
+          ? `${spell.name} canaliza energia positiva e não cura mortos-vivos.`
+          : isConstructCombatant(target)
+            ? `${spell.name} não cura construtos.`
+            : `${spell.name} exige uma criatura viva elegível.`;
+      }
+      return null;
+    }
+    if (!isUndeadCombatant(target) || hasCondition(target, "dead") || target.hp <= 0) {
+      return `${spell.name} só pode ser usada ofensivamente contra mortos-vivos.`;
+    }
+    return null;
+  }
+  if (effect.kind === "buff") {
+    if (effect.requiresGoodCasterAndTarget && actor.alignment && !actor.alignment.endsWith("B")) {
+      return `${spell.name} é uma magia Santificada e exige conjurador de tendência Bondosa.`;
+    }
+    if (effect.requiresGoodCasterAndTarget && target.alignment && !target.alignment.endsWith("B")) {
+      return `${spell.name} só pode ser conjurada sobre um alvo de tendência Bondosa.`;
+    }
+    if (effect.requiresWoodenMeleeWeapon && !hasEligibleWoodenMeleeWeapon(target)) {
+      return `${spell.name} exige uma arma corpo a corpo de madeira equipada (ex.: bordão, clava, clava grande).`;
+    }
+    if (effect.magicVestment) {
+      const bonus = Math.min(
+        effect.magicVestment.maxBonus,
+        Math.floor(Math.max(1, casterLevel) / effect.magicVestment.stepCl),
+      );
+      if (bonus <= 0) {
+        return `${spell.name} requer nível de conjurador ${effect.magicVestment.stepCl} ou superior.`;
+      }
+    }
+  }
+  return null;
+}
+
 function hasPolymorphSpellAvailable(actor: Combatant, preparedEntryId?: string): boolean {
   if (preparedEntryId) return Boolean(resolvePreparedEntryForCast(actor, "polymorph", preparedEntryId));
-  // A fonte Anyspell exige a entrada exata e não pode cair no contador legado.
-  if (actor.preparedEntries?.some((entry) => entry.spellId === "polymorph" && entry.viaAnyspell)) {
-    return Boolean(actor.preparedEntries.some((entry) => entry.spellId === "polymorph" && !entry.viaAnyspell && entry.executable && !entry.spent));
+  if (hasAuthoritativePreparedEntries(actor)) {
+    return Boolean(
+      actor.preparedEntries!.some(
+        (entry) =>
+          canonicalizeSpellId(entry.spellId) === "polymorph" &&
+          !entry.viaAnyspell &&
+          !entry.preparedMetamagic &&
+          entry.executable &&
+          !entry.spent,
+      ),
+    );
   }
   if (actor.spellcasting === "spontaneous") {
     return (
-      actor.spells.some((entry) => entry.id === "polymorph") &&
+      actor.spells.some((entry) => canonicalizeSpellId(entry.id) === "polymorph") &&
       actor.spellSlots.some((slot) => slot.level >= 4 && slot.remaining > 0)
     );
   }
-  return actor.spells.some((entry) => entry.id === "polymorph" && entry.remaining > 0);
+  return actor.spells.some((entry) => canonicalizeSpellId(entry.id) === "polymorph" && entry.remaining > 0);
 }
 
 function spendPolymorphSpell(actor: Combatant, preparedEntryId?: string): boolean {
   if (preparedEntryId) return spendSpell(actor, "polymorph", preparedEntryId);
   if (actor.spellcasting === "spontaneous") {
-    if (!actor.spells.some((entry) => entry.id === "polymorph")) return false;
+    if (!actor.spells.some((entry) => canonicalizeSpellId(entry.id) === "polymorph")) return false;
     const slot = actor.spellSlots
       .filter((entry) => entry.level >= 4 && entry.remaining > 0)
       .sort((a, b) => a.level - b.level)[0];
@@ -4778,11 +4897,24 @@ function spendPolymorphSpell(actor: Combatant, preparedEntryId?: string): boolea
     slot.remaining -= 1;
     return true;
   }
-  const entry = actor.spells.find((e) => e.id === "polymorph" && e.remaining > 0);
+  if (hasAuthoritativePreparedEntries(actor)) {
+    const prep = actor.preparedEntries!.find(
+      (p) =>
+        canonicalizeSpellId(p.spellId) === "polymorph" &&
+        !p.viaAnyspell &&
+        !p.preparedMetamagic &&
+        p.executable &&
+        !p.spent,
+    );
+    if (!prep) return false;
+    prep.spent = true;
+    const legacy = actor.spells.find((e) => canonicalizeSpellId(e.id) === "polymorph" && e.remaining > 0);
+    if (legacy) legacy.remaining -= 1;
+    return true;
+  }
+  const entry = actor.spells.find((e) => canonicalizeSpellId(e.id) === "polymorph" && e.remaining > 0);
   if (!entry) return false;
   entry.remaining -= 1;
-  const prep = actor.preparedEntries?.find((p) => p.spellId === "polymorph" && !p.viaAnyspell && p.executable && !p.spent);
-  if (prep) prep.spent = true;
   return true;
 }
 
@@ -4791,76 +4923,104 @@ function resolvePreparedEntryForCast(
   spellId: string,
   preparedEntryId?: string,
 ): CombatPreparedSpellEntry | undefined {
+  const canonicalId = canonicalizeSpellId(spellId);
+  if (!isSpellRuntimeExecutable(canonicalId)) return undefined;
   if (!actor.preparedEntries || actor.preparedEntries.length === 0) return undefined;
   if (preparedEntryId) {
     return actor.preparedEntries.find(
       (e) =>
         e.entryId === preparedEntryId &&
-        e.spellId === spellId &&
+        canonicalizeSpellId(e.spellId) === canonicalId &&
         e.executable &&
         !e.spent,
     );
   }
   return (
     actor.preparedEntries.find(
-      (e) => e.spellId === spellId && e.executable && !e.spent && !e.viaAnyspell && !e.preparedMetamagic && !e.domainRestricted,
+      (e) =>
+        canonicalizeSpellId(e.spellId) === canonicalId &&
+        e.executable &&
+        !e.spent &&
+        !e.viaAnyspell &&
+        !e.preparedMetamagic &&
+        !e.domainRestricted,
     ) ??
     actor.preparedEntries.find(
-      (e) => e.spellId === spellId && e.executable && !e.spent && !e.viaAnyspell && !e.preparedMetamagic,
+      (e) =>
+        canonicalizeSpellId(e.spellId) === canonicalId &&
+        e.executable &&
+        !e.spent &&
+        !e.viaAnyspell &&
+        !e.preparedMetamagic,
     ) ??
     actor.preparedEntries.find(
-      (e) => e.spellId === spellId && e.executable && !e.spent && !e.preparedMetamagic,
+      (e) =>
+        canonicalizeSpellId(e.spellId) === canonicalId &&
+        e.executable &&
+        !e.spent &&
+        !e.preparedMetamagic,
     )
   );
 }
 
 function spellAvailable(actor: Combatant, spellId: string, preparedEntryId?: string): boolean {
+  const canonicalId = canonicalizeSpellId(spellId);
+  if (!isSpellCastActionExecutable(canonicalId)) return false;
   let spell;
   try {
-    spell = getSpell(spellId);
+    spell = getSpell(canonicalId);
   } catch {
     return false;
   }
   if (preparedEntryId) {
-    return Boolean(resolvePreparedEntryForCast(actor, spellId, preparedEntryId));
+    return Boolean(resolvePreparedEntryForCast(actor, canonicalId, preparedEntryId));
   }
   if (actor.spellcasting === "spontaneous") {
+    const circle = spontaneousSpellCircle(actor, spell);
     return (
-      actor.spells.some((entry) => entry.id === spellId) &&
-      actor.spellSlots.some((slot) => slot.level >= spell.level && slot.remaining > 0)
+      actor.spells.some((entry) => canonicalizeSpellId(entry.id) === canonicalId) &&
+      actor.spellSlots.some((slot) => slot.level >= circle && slot.remaining > 0)
     );
   }
-  if (actor.preparedEntries && actor.preparedEntries.length > 0) {
-    if (resolvePreparedEntryForCast(actor, spellId)) return true;
-    if (actor.preparedEntries.some(e=>e.spellId === spellId && e.preparedMetamagic)) return false;
+  if (hasAuthoritativePreparedEntries(actor)) {
+    return Boolean(resolvePreparedEntryForCast(actor, canonicalId));
   }
-  return actor.spells.some((entry) => entry.id === spellId && entry.remaining > 0);
+  return actor.spells.some((entry) => canonicalizeSpellId(entry.id) === canonicalId && entry.remaining > 0);
 }
 
 function spendSpell(actor: Combatant, spellId: string, preparedEntryId?: string): boolean {
-  const spell = getSpell(spellId);
+  const canonicalId = canonicalizeSpellId(spellId);
+  const spell = getSpell(canonicalId);
+  if (!isSpellRuntimeExecutable(canonicalId)) return false;
   if (actor.spellcasting === "spontaneous" && !preparedEntryId) {
-    if (!actor.spells.some((entry) => entry.id === spellId)) return false;
+    if (!actor.spells.some((entry) => canonicalizeSpellId(entry.id) === canonicalId)) return false;
+    const circle = spontaneousSpellCircle(actor, spell);
     const slot = actor.spellSlots
-      .filter((entry) => entry.level >= spell.level && entry.remaining > 0)
+      .filter((entry) => entry.level >= circle && entry.remaining > 0)
       .sort((a, b) => a.level - b.level)[0];
     if (!slot) return false;
     slot.remaining -= 1;
     return true;
   }
   if (preparedEntryId) {
-    const exactEntry = resolvePreparedEntryForCast(actor, spellId, preparedEntryId);
+    const exactEntry = resolvePreparedEntryForCast(actor, canonicalId, preparedEntryId);
     if (!exactEntry) return false;
     exactEntry.spent = true;
-    const prepared = actor.spells.find((entry) => entry.id === spellId && entry.remaining > 0);
+    const prepared = actor.spells.find((entry) => canonicalizeSpellId(entry.id) === canonicalId && entry.remaining > 0);
     if (prepared) prepared.remaining -= 1;
     return true;
   }
-  const resolvedEntry = resolvePreparedEntryForCast(actor, spellId);
-  const prepared = actor.spells.find((entry) => entry.id === spellId && entry.remaining > 0);
-  if (!prepared && !resolvedEntry) return false;
-  if (prepared) prepared.remaining -= 1;
-  if (resolvedEntry) resolvedEntry.spent = true;
+  if (hasAuthoritativePreparedEntries(actor)) {
+    const resolvedEntry = resolvePreparedEntryForCast(actor, canonicalId);
+    if (!resolvedEntry) return false;
+    resolvedEntry.spent = true;
+    const prepared = actor.spells.find((entry) => canonicalizeSpellId(entry.id) === canonicalId && entry.remaining > 0);
+    if (prepared) prepared.remaining -= 1;
+    return true;
+  }
+  const prepared = actor.spells.find((entry) => canonicalizeSpellId(entry.id) === canonicalId && entry.remaining > 0);
+  if (!prepared) return false;
+  prepared.remaining -= 1;
   return true;
 }
 
@@ -4916,24 +5076,43 @@ function validateExecutableSubstitutionTarget(
   actor: Combatant,
   spell: ReturnType<typeof getSpell>,
   targetId?: string,
+  casterLevel?: number,
 ): Combatant {
+  const cl = Math.max(1, casterLevel ?? actor.casterLevel);
   if (spell.target === "self") {
+    const selfErr = spellTargetEligibilityError(actor, actor, spell, cl);
+    if (selfErr) throw new Error(selfErr);
     return actor;
   }
   const target = state.combatants.find((c) => c.id === targetId);
   if (!target) {
     throw new Error("Escolha um alvo válido para a magia.");
   }
-  if (spell.target === "ally") {
+  const effect = getSpellEffect(spell.id);
+  const allowOffensiveUndeadCure =
+    effect?.kind === "cure" && target.team !== actor.team && isUndeadCombatant(target);
+  const allowFriendlyUndeadInflict =
+    effect?.kind === "ray-or-touch" &&
+    Boolean(effect.negativeEnergy) &&
+    target.team === actor.team &&
+    isUndeadCombatant(target);
+  if (spell.target === "ally" && !allowOffensiveUndeadCure) {
     if (target.team !== actor.team || hasCondition(target, "dead") || target.hp <= -10) {
       throw new Error("O alvo precisa ser um aliado válido.");
+    }
+  } else if (allowFriendlyUndeadInflict) {
+    if (hasCondition(target, "dead") || target.hp <= -10) {
+      throw new Error("O alvo precisa ser um aliado morto-vivo ativo.");
     }
   } else {
     if (target.team === actor.team || hasCondition(target, "dead") || target.hp <= 0) {
       throw new Error("O alvo precisa ser um inimigo ativo.");
     }
   }
-  if (combatDistanceFeet(state, actor, target) > spell.rangeFeet) {
+  const eligErr = spellTargetEligibilityError(actor, target, spell, cl);
+  if (eligErr) throw new Error(eligErr);
+  const rangeFeet = effectiveSpellRangeFeet(spell, cl);
+  if (combatDistanceFeet(state, actor, target) > rangeFeet) {
     throw new Error("Alvo fora do alcance da magia.");
   }
   if (!hasCombatantLineOfSight(state, actor, target) || !hasCombatantLineOfEffect(state, actor, target)) {
@@ -4970,7 +5149,7 @@ function resolveArtifactCastAction(
   let resolvedTarget: Combatant | undefined;
   if (val.executable) {
     execSpellDef = { ...getSpell(val.targetSpell.id), level: val.targetCircle };
-    resolvedTarget = validateExecutableSubstitutionTarget(state, actor, execSpellDef, action.targetId);
+    resolvedTarget = validateExecutableSubstitutionTarget(state, actor, execSpellDef, action.targetId, val.casterLevel);
   } else if (action.targetId) {
     resolvedTarget = state.combatants.find((c) => c.id === action.targetId);
   }
@@ -5478,6 +5657,12 @@ function resolveSpell(
     }
   }
   const spellTarget = state.combatants.find((c) => c.id === action.targetId);
+  const effectiveCl = viaAnyspell?.casterLevel ?? divineProgression?.casterLevel ?? opts.casterLevelOverride ?? actor.casterLevel;
+  const targetForCheck = spell.target === "self" ? actor : spellTarget;
+  if (targetForCheck) {
+    const eligErr = spellTargetEligibilityError(actor, targetForCheck, spell, effectiveCl, { cureConversion });
+    if (eligErr) throw new Error(eligErr);
+  }
   if (spellTarget) faceToward(actor, spellTarget.position);
   const threatened = state.combatants.some(
     (e) =>
@@ -5536,8 +5721,11 @@ function resolveSpell(
       : `${actor.name} conjura ${spell.name}${preparedMeta ? " (preparo metamágico)" : ""}.`,
   });
 
-  const hostileCast = spellTarget && (spell.target === "enemy" && spellTarget.team !== actor.team ||
-    spell.target === "area" && areaVictims(state, actor, spellTarget, spell).length > 0);
+  const hostileCast =
+    spellTarget &&
+    ((spell.target === "enemy" && spellTarget.team !== actor.team) ||
+      (spell.target === "ally" && spellTarget.team !== actor.team && getSpellEffect(spell.id)?.kind === "cure") ||
+      (spell.target === "area" && areaVictims(state, actor, spellTarget, spell).length > 0));
   resolveSpellEffect(
     state,
     actor,
@@ -5591,7 +5779,8 @@ export function resolvePreparedSceneBuff(input: {
   const spell = getSpell(entry.spellId);
   if (spell.target === "self" && target.id !== actor.id) throw new Error("Magia de alcance pessoal");
   if (input.magicVestmentTarget && spell.id !== "magic-vestment") throw new Error("Vestimenta inválida para esta magia");
-  validateExecutableSubstitutionTarget(state, actor, spell, target.id);
+  const progression = actor.casterProgressions?.find(p => p.listId === entry.progressionId);
+  validateExecutableSubstitutionTarget(state, actor, spell, target.id, progression?.casterLevel ?? actor.casterLevel);
   const action: CombatAction = {
     type: "cast", actorId: actor.id, targetId: target.id, spellId: spell.id,
     preparedEntryId: entry.entryId,
@@ -5604,7 +5793,6 @@ export function resolvePreparedSceneBuff(input: {
     candidate.targetId === action.targetId && !candidate.defensive &&
     (!candidate.preparedEntryId || candidate.preparedEntryId === action.preparedEntryId));
   if (!legal) throw new Error("Conjuração ou alvo indisponível nesta cena");
-  const progression = actor.casterProgressions?.find(p => p.listId === entry.progressionId);
   resolveSpell(state, actor, action, rng, {skipProvoke:true, casterLevelOverride:progression?.casterLevel});
   return {party: state.combatants, events: state.log};
 }
@@ -5730,6 +5918,72 @@ function resolveSpellEffect(
       healDice = diceFromRolls(parsed.sides, rolled.rolls);
       amount = rolled.total + Math.min(effect.maxCasterBonus, cl);
     }
+
+    // SRD 3.5: energia positiva causa dano em mortos-vivos (toque corpo a corpo, RM e Vontade metade;
+    // Cura Completa nunca reduz PV de morto-vivo abaixo de 1).
+    if (isUndeadCombatant(target)) {
+      if (target.team === actor.team) {
+        throw new Error(`${spell.name} canaliza energia positiva e não cura mortos-vivos.`);
+      }
+      const strMod = abilityModifier(abilityScore(actor, "str"));
+      const sizeMod = SIZE_ATTACK_MOD[actor.size];
+      const touchBonus = effectiveBab(actor) + strMod + sizeMod + activeEffectAttackBonus(actor);
+      const touchD20 = rollD20(rng);
+      const touchTotal = touchD20 + touchBonus;
+      const touchCover = combatCoverBonus(state, actor, target, { melee: true });
+      const appliedTouchCover = touchCover >= 99 ? 0 : touchCover;
+      const touchAc = combatantAc(target, actor, "touch", appliedTouchCover, { state, attackRange: "melee" });
+      const touchHits = touchD20 !== 1 && (touchD20 === 20 || touchTotal >= touchAc);
+      log(state, {
+        type: touchHits ? "hit" : "miss",
+        actorId: actor.id,
+        targetId: target.id,
+        attackKind: "touch",
+        dice: [{ sides: 20, value: touchD20 }],
+        bonus: touchBonus,
+        dc: touchAc,
+        total: touchTotal,
+        cover: appliedTouchCover,
+        message: `${actor.name} tenta tocar ${target.name} com ${spell.name}: d20 ${touchD20} ${touchBonus >= 0 ? `+ ${touchBonus}` : `− ${Math.abs(touchBonus)}`} = ${touchTotal} vs CA toque ${touchAc}${appliedTouchCover > 0 ? ` (cobertura +${appliedTouchCover})` : ""} → ${touchHits ? "acerto" : "erro"}.`,
+      });
+      if (!touchHits) return;
+      if (spellResisted(state, castActor, target, rng)) return;
+      const saved = spellSave(state, castActor, target, spell.level, "will", rng, spell.school, {
+        sourceLabel: spell.name,
+        halfOnSave: true,
+      });
+      let applied = saved ? Math.floor(amount / 2) : amount;
+      if (spell.id === "spell-heal") {
+        applied = target.hp > 1 ? Math.min(applied, target.hp - 1) : 0;
+      }
+      const dealt = applied > 0 ? hurt(state, target, applied, { damageType: "magic", ignoreDr: true }) : 0;
+      log(state, {
+        type: "damage",
+        actorId: actor.id,
+        targetId: target.id,
+        attackKind: "touch",
+        dice: healDice,
+        bonus: amount - sumDice(healDice),
+        total: amount,
+        dealt,
+        message: damageText({
+          name: target.name,
+          amount: dealt,
+          source: "energia positiva",
+          hp: listedHp(target),
+        }),
+      });
+      return;
+    }
+
+    if (!isLivingCureTarget(target)) {
+      throw new Error(
+        isConstructCombatant(target)
+          ? `${spell.name} não cura construtos.`
+          : `${spell.name} exige uma criatura viva elegível.`,
+      );
+    }
+
     const beforeHp = target.hp;
     const beforeNl = target.nonlethalDamage ?? 0;
     heal(target, amount);
@@ -5781,13 +6035,10 @@ function resolveSpellEffect(
       throw new Error(`${spell.name} só pode ser conjurada sobre um alvo de tendência Bondosa.`);
     }
 
-    if (effect.requiresWoodenMeleeWeapon) {
-      const primaryMelee = primaryTarget.attacks.find((a) => a.kind === "melee");
-      if (!primaryMelee || primaryMelee.woodenWeapon === false) {
-        throw new Error(
-          `${spell.name} exige uma arma corpo a corpo de madeira equipada (ex.: bordão, clava, clava grande).`,
-        );
-      }
+    if (effect.requiresWoodenMeleeWeapon && !hasEligibleWoodenMeleeWeapon(primaryTarget)) {
+      throw new Error(
+        `${spell.name} exige uma arma corpo a corpo de madeira equipada (ex.: bordão, clava, clava grande).`,
+      );
     }
 
     // Vestimenta Mágica: resolve alvo armadura/roupa vs escudo e bônus de melhoria +1/4 NC (máx. +5).
@@ -5855,6 +6106,7 @@ function resolveSpellEffect(
     if (effect.maxAlliesDivisor) {
       const maxTargets = Math.max(1, Math.floor(cl / effect.maxAlliesDivisor));
       const spreadFeet = effect.allySpreadFeet ?? 30;
+      const spellRange = effectiveSpellRangeFeet(spell, cl);
       const eligible = state.combatants.filter(
         (c) =>
           c.team === actor.team &&
@@ -5862,7 +6114,7 @@ function resolveSpellEffect(
           c.hp > -10 &&
           !c.construct &&
           !c.undead &&
-          combatDistanceFeet(state, actor, c) <= spell.rangeFeet &&
+          combatDistanceFeet(state, actor, c) <= spellRange &&
           combatDistanceFeet(state, primaryTarget, c) <= spreadFeet &&
           hasCombatantLineOfEffect(state, actor, c),
       );
@@ -6086,12 +6338,45 @@ function resolveSpellEffect(
   if (effect.kind === "ray-or-touch") {
     const target = state.combatants.find((c) => c.id === action.targetId);
     if (!target) throw new Error("Alvo inválido");
-    if (effect.undeadOnly && !target.undead) {
+    if (effect.undeadOnly && !isUndeadCombatant(target)) {
       log(state, {
         type: "miss",
         actorId: actor.id,
         targetId: target.id,
         message: `${spell.name} só afeta mortos-vivos.`,
+      });
+      return;
+    }
+    if (effect.negativeEnergy && isConstructCombatant(target)) {
+      log(state, {
+        type: "info",
+        actorId: actor.id,
+        targetId: target.id,
+        message: `${target.name} é um construto e não é afetado pela energia negativa de ${spell.name}.`,
+      });
+      return;
+    }
+    if (effect.negativeEnergy && isUndeadCombatant(target)) {
+      const diceExprNeg = effect.damageDice ?? "1d8";
+      const parsed = parseDice(diceExprNeg);
+      const rolled = rollDice(rng, diceExprNeg);
+      const healDice = diceFromRolls(parsed.sides, rolled.rolls);
+      const amount = rolled.total + Math.min(effect.damageBonusMaxCl ?? 0, cl);
+      const beforeHp = target.hp;
+      heal(target, amount);
+      log(state, {
+        type: "heal",
+        actorId: actor.id,
+        targetId: target.id,
+        dice: healDice,
+        bonus: amount - sumDice(healDice),
+        total: amount,
+        hpHealed: target.hp - beforeHp,
+        message: healText({
+          name: target.name,
+          amount,
+          hp: listedHp(target),
+        }),
       });
       return;
     }
@@ -6161,6 +6446,7 @@ function resolveSpellEffect(
         continue;
       }
 
+      const effectiveRange = effectiveSpellRangeFeet(spell, cl);
       const fake: AttackProfile = {
         id: spell.id,
         name: rayCount > 1 ? `${spell.name} (raio ${rayIdx + 1}/${rayCount})` : spell.name,
@@ -6169,8 +6455,8 @@ function resolveSpellEffect(
         damageType: effect.damageType,
         critRange: 20,
         critMultiplier: 2,
-        rangeIncrement: spell.rangeFeet,
-        reachFeet: effect.touch ? 5 : spell.rangeFeet,
+        rangeIncrement: effectiveRange,
+        reachFeet: effect.touch ? 5 : effectiveRange,
         attackBonus: 0,
         damageBonus: effect.damageBonusMaxCl ? Math.min(effect.damageBonusMaxCl, cl) : 0,
       };
@@ -7813,16 +8099,31 @@ function resolveItem(state: CombatState, actor: Combatant, action: CombatAction,
       return;
     }
 
+    const itemRangeFeet = effectiveSpellRangeFeet(spell, item.casterLevel ?? 1);
     const target = state.combatants.find((c) => c.id === action.targetId);
     if (!target) throw new Error("Alvo inválido");
-    if (spell.target === "ally") {
+    const itemEffect = getSpellEffect(spell.id);
+    const allowOffensiveUndeadCure =
+      itemEffect?.kind === "cure" && target.team !== actor.team && isUndeadCombatant(target);
+    const allowFriendlyUndeadInflict =
+      itemEffect?.kind === "ray-or-touch" &&
+      Boolean(itemEffect.negativeEnergy) &&
+      target.team === actor.team &&
+      isUndeadCombatant(target);
+    if (spell.target === "ally" && !allowOffensiveUndeadCure) {
       if (target.team !== actor.team || hasCondition(target, "dead") || target.hp <= -10) {
+        throw new Error("Alvo inválido");
+      }
+    } else if (allowFriendlyUndeadInflict) {
+      if (hasCondition(target, "dead") || target.hp <= -10) {
         throw new Error("Alvo inválido");
       }
     } else if (!isTargetableEnemy(target) || target.team === actor.team) {
       throw new Error("Alvo inválido");
     }
-    if (combatDistanceFeet(state, actor, target) > spell.rangeFeet) {
+    const itemEligErr = spellTargetEligibilityError(actor, target, spell, item.casterLevel ?? 1);
+    if (itemEligErr) throw new Error(itemEligErr);
+    if (combatDistanceFeet(state, actor, target) > itemRangeFeet) {
       throw new Error("Alvo fora de alcance");
     }
     if (!hasCombatantLineOfSight(state, actor, target) || !hasCombatantLineOfEffect(state, actor, target)) {
@@ -8818,26 +9119,56 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
           } catch {
             return;
           }
+          const itemCl = item.casterLevel ?? 1;
+          const itemRangeFeet = effectiveSpellRangeFeet(def, itemCl);
+          const itemEffect = getSpellEffect(def.id);
           if (def.target === "self") {
-            actions.push({ ...base, targetId: actor.id });
+            if (!spellTargetEligibilityError(actor, actor, def, itemCl)) {
+              actions.push({ ...base, targetId: actor.id });
+            }
           } else if (def.target === "ally") {
             for (const ally of allies) {
+              if (spellTargetEligibilityError(actor, ally, def, itemCl)) continue;
               if (
-                combatDistanceFeet(state, actor, ally) <= def.rangeFeet &&
+                combatDistanceFeet(state, actor, ally) <= itemRangeFeet &&
                 hasCombatantLineOfSight(state, actor, ally) &&
                 hasCombatantLineOfEffect(state, actor, ally)
               ) {
                 actions.push({ ...base, targetId: ally.id });
               }
             }
+            if (itemEffect?.kind === "cure") {
+              for (const enemy of enemies) {
+                if (!isUndeadCombatant(enemy)) continue;
+                if (
+                  combatDistanceFeet(state, actor, enemy) <= itemRangeFeet &&
+                  hasCombatantLineOfSight(state, actor, enemy) &&
+                  hasCombatantLineOfEffect(state, actor, enemy)
+                ) {
+                  actions.push({ ...base, targetId: enemy.id });
+                }
+              }
+            }
           } else {
             for (const enemy of enemies) {
               if (
-                combatDistanceFeet(state, actor, enemy) <= def.rangeFeet &&
+                combatDistanceFeet(state, actor, enemy) <= itemRangeFeet &&
                 hasCombatantLineOfSight(state, actor, enemy) &&
                 hasCombatantLineOfEffect(state, actor, enemy)
               ) {
                 actions.push({ ...base, targetId: enemy.id });
+              }
+            }
+            if (itemEffect?.kind === "ray-or-touch" && itemEffect.negativeEnergy) {
+              for (const ally of allies) {
+                if (!isUndeadCombatant(ally)) continue;
+                if (
+                  combatDistanceFeet(state, actor, ally) <= itemRangeFeet &&
+                  hasCombatantLineOfSight(state, actor, ally) &&
+                  hasCombatantLineOfEffect(state, actor, ally)
+                ) {
+                  actions.push({ ...base, targetId: ally.id });
+                }
               }
             }
           }
@@ -8946,12 +9277,13 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       }
     }
     const pushCastActionsForSpell = (
-      spellId: string,
+      rawSpellId: string,
       defensive: boolean,
       preparedEntryId?: string,
       cureConversion = false,
     ) => {
-      if (spellId === "polymorph") return; // rota transform exige forma e fonte explícitas
+      const spellId = canonicalizeSpellId(rawSpellId);
+      if (!isSpellCastActionExecutable(spellId)) return; // polymorph usa rota transform; Anyspell/glossário/consulta não são cast
       let def;
       try {
         def = getSpell(spellId);
@@ -8959,6 +9291,12 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         return;
       }
       if (tacticsV2 && !canCastInGrappleState(state, actor, def).allowed) return;
+      const entry = preparedEntryId
+        ? actor.preparedEntries?.find((e) => e.entryId === preparedEntryId)
+        : resolvePreparedEntryForCast(actor, spellId);
+      const cl = effectiveCasterLevelForSpell(actor, entry);
+      const rangeFeet = effectiveSpellRangeFeet(def, cl);
+      const effect = getSpellEffect(def.id);
       const baseFields: Pick<CombatAction, "type" | "actorId" | "spellId" | "preparedEntryId" | "defensive"> = {
         type: cureConversion ? "convert-cleric-cure" : "cast",
         actorId: actor.id,
@@ -8967,43 +9305,76 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         ...(defensive ? { defensive: true } : {}),
       };
       if (def.target === "self") {
-        actions.push({ ...baseFields, targetId: actor.id });
+        if (!spellTargetEligibilityError(actor, actor, def, cl, { cureConversion })) {
+          actions.push({ ...baseFields, targetId: actor.id });
+        }
       } else if (def.target === "ally") {
         for (const ally of allies) {
           if (cureConversion && (!isLivingCureTarget(ally) || combatDistanceFeet(state, actor, ally) > 5)) continue;
+          if (spellTargetEligibilityError(actor, ally, def, cl, { cureConversion })) continue;
           if (
-            combatDistanceFeet(state, actor, ally) <= def.rangeFeet &&
+            combatDistanceFeet(state, actor, ally) <= rangeFeet &&
             hasCombatantLineOfSight(state, actor, ally) &&
             hasCombatantLineOfEffect(state, actor, ally)
           ) {
             actions.push({ ...baseFields, targetId: ally.id });
           }
         }
+        if (!cureConversion && effect?.kind === "cure") {
+          for (const enemy of enemies) {
+            if (!isUndeadCombatant(enemy)) continue;
+            if (
+              combatDistanceFeet(state, actor, enemy) <= rangeFeet &&
+              hasCombatantLineOfSight(state, actor, enemy) &&
+              hasCombatantLineOfEffect(state, actor, enemy)
+            ) {
+              actions.push({ ...baseFields, targetId: enemy.id });
+            }
+          }
+        }
       } else {
         for (const enemy of enemies) {
           if (
-            combatDistanceFeet(state, actor, enemy) <= def.rangeFeet &&
+            combatDistanceFeet(state, actor, enemy) <= rangeFeet &&
             hasCombatantLineOfSight(state, actor, enemy) &&
             hasCombatantLineOfEffect(state, actor, enemy)
           ) {
             actions.push({ ...baseFields, targetId: enemy.id });
           }
         }
+        if (!cureConversion && effect?.kind === "ray-or-touch" && effect.negativeEnergy) {
+          for (const ally of allies) {
+            if (!isUndeadCombatant(ally)) continue;
+            if (
+              combatDistanceFeet(state, actor, ally) <= rangeFeet &&
+              hasCombatantLineOfSight(state, actor, ally) &&
+              hasCombatantLineOfEffect(state, actor, ally)
+            ) {
+              actions.push({ ...baseFields, targetId: ally.id });
+            }
+          }
+        }
       }
     };
     const emitAllCastActions = (defensive: boolean) => {
       const hasPreparedEntries = Boolean(actor.preparedEntries && actor.preparedEntries.length > 0);
+      const authoritativePrepared = hasAuthoritativePreparedEntries(actor);
       const seenNormal = new Set<string>();
-      for (const spell of actor.spells) {
-        if (seenNormal.has(spell.id) || !spellAvailable(actor, spell.id)) continue;
-        if (hasPreparedEntries && actor.spellcasting !== "spontaneous") {
-          const anyspellCount = actor.preparedEntries!.filter(
-            (e) => e.spellId === spell.id && e.executable && !e.spent && Boolean(e.viaAnyspell || e.preparedMetamagic),
-          ).length;
-          if (anyspellCount > 0 && spell.remaining <= anyspellCount) continue;
+      if (authoritativePrepared) {
+        for (const entry of actor.preparedEntries!) {
+          if (!entry.executable || entry.spent || entry.viaAnyspell || entry.preparedMetamagic) continue;
+          const spellId = canonicalizeSpellId(entry.spellId);
+          if (seenNormal.has(spellId) || !isSpellCastActionExecutable(spellId)) continue;
+          seenNormal.add(spellId);
+          pushCastActionsForSpell(spellId, defensive);
         }
-        seenNormal.add(spell.id);
-        pushCastActionsForSpell(spell.id, defensive);
+      } else {
+        for (const spell of actor.spells) {
+          const spellId = canonicalizeSpellId(spell.id);
+          if (seenNormal.has(spellId) || !spellAvailable(actor, spellId)) continue;
+          seenNormal.add(spellId);
+          pushCastActionsForSpell(spellId, defensive);
+        }
       }
       if (hasPreparedEntries) {
         for (const entry of actor.preparedEntries!) {
@@ -9055,12 +9426,23 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       emitAllCastActions(false);
     }
     if (!disabledOnly && !globallyGrappled && !threatenedByEnemy(state, actor) && canCastSpellInCurrentForm(actor).allowed) {
+      const authoritativePrepared = hasAuthoritativePreparedEntries(actor);
       const polymorphEntries = (actor.preparedEntries ?? []).filter(
-        (entry) => entry.spellId === "polymorph" && entry.executable && !entry.spent,
+        (entry) => canonicalizeSpellId(entry.spellId) === "polymorph" && entry.executable && !entry.spent,
       );
-      const sources = polymorphEntries.length > 0
-        ? polymorphEntries.map((entry) => ({ entryId: entry.entryId, cl: entry.viaAnyspell?.casterLevel ?? actor.casterLevel }))
-        : hasPolymorphSpellAvailable(actor) ? [{ entryId: undefined, cl: actor.casterLevel }] : [];
+      const sources = authoritativePrepared
+        ? polymorphEntries.map((entry) => ({
+            entryId: entry.entryId,
+            cl: effectiveCasterLevelForSpell(actor, entry),
+          }))
+        : polymorphEntries.length > 0
+          ? polymorphEntries.map((entry) => ({
+              entryId: entry.entryId,
+              cl: effectiveCasterLevelForSpell(actor, entry),
+            }))
+          : hasPolymorphSpellAvailable(actor)
+            ? [{ entryId: undefined, cl: actor.casterLevel }]
+            : [];
       for (const source of sources) {
         const forms = listEligibleTransformationForms(actor, "polymorph", { casterLevel: source.cl, limit: 24 });
         for (const form of forms) {
@@ -9710,22 +10092,25 @@ export function getAttackOverlay(
 export function getSpellOverlay(state: CombatState, actorId: string, spellId: string): Position[] {
   const actor = overlayActor(state, actorId);
   if (!actor || !hasStandardAction(actor)) return [];
-  if (!spellAvailable(actor, spellId)) return [];
+  const canonicalId = canonicalizeSpellId(spellId);
+  if (!spellAvailable(actor, canonicalId)) return [];
   let spell;
   try {
-    spell = getSpell(spellId);
+    spell = getSpell(canonicalId);
   } catch {
     return [];
   }
   if (isTacticsV2(state) && !canCastInGrappleState(state, actor, spell).allowed) return [];
-  if (spell.target === "self" || spell.rangeFeet <= 0) return [];
+  const entry = resolvePreparedEntryForCast(actor, canonicalId);
+  const rangeFeet = effectiveSpellRangeFeet(spell, effectiveCasterLevelForSpell(actor, entry));
+  if (spell.target === "self" || rangeFeet <= 0) return [];
   const actorElev = combatantElevationFeet(state.map, actor);
-  const base = squaresWithin(state, actor.position, spell.rangeFeet, true, actor.size, false, actorElev);
+  const base = squaresWithin(state, actor.position, rangeFeet, true, actor.size, false, actorElev);
   const seen = new Set(base.map(keyOf));
   for (const unit of state.combatants) {
     if (hasCondition(unit, "dead") || unit.hp <= -10 || !isCombatantAirborne(state.map, unit)) continue;
     if (
-      combatDistanceFeet(state, actor, unit) <= spell.rangeFeet &&
+      combatDistanceFeet(state, actor, unit) <= rangeFeet &&
       hasCombatantLineOfSight(state, actor, unit) &&
       hasCombatantLineOfEffect(state, actor, unit) &&
       !seen.has(keyOf(unit.position))
@@ -10949,49 +11334,131 @@ function applyActionImpl(
     }
   }
 
+  const normalizedAction: CombatAction =
+    action.spellId && (action.type === "cast" || action.type === "convert-cleric-cure")
+      ? { ...action, spellId: canonicalizeSpellId(action.spellId) }
+      : action;
+
   const legal = customFlightAction || customMove ? [] : getLegalActions(next, actor.id);
-  if (action.metamagic) {
-    if (action.type !== "cast" || !action.preparedEntryId || !action.spellId) throw new Error("Metamagia exige preparo explícito");
-    const entry = resolvePreparedEntryForCast(actor, action.spellId, action.preparedEntryId);
-    const reason = validateDivineMetamagic(actor, entry, action.metamagic);
+  if (normalizedAction.metamagic) {
+    if (normalizedAction.type !== "cast" || !normalizedAction.preparedEntryId || !normalizedAction.spellId) throw new Error("Metamagia exige preparo explícito");
+    const entry = resolvePreparedEntryForCast(actor, normalizedAction.spellId, normalizedAction.preparedEntryId);
+    const reason = validateDivineMetamagic(actor, entry, normalizedAction.metamagic);
     if (reason) throw new Error(reason);
   }
-  const explicitMetamagic = action.metamagic
+  const explicitMetamagic = normalizedAction.metamagic
     ? legal.find(candidate => candidate.type === "cast" && actionsEqual(candidate, {
-        ...action, metamagic: undefined, preparedEntryId: candidate.preparedEntryId
-      }) && (!candidate.preparedEntryId || candidate.preparedEntryId === action.preparedEntryId))
+        ...normalizedAction, metamagic: undefined, preparedEntryId: candidate.preparedEntryId
+      }) && (!candidate.preparedEntryId || candidate.preparedEntryId === normalizedAction.preparedEntryId))
     : undefined;
+  let explicitPreparedNormal: CombatAction | undefined;
+  if (
+    !explicitMetamagic &&
+    normalizedAction.type === "cast" &&
+    normalizedAction.preparedEntryId &&
+    normalizedAction.spellId
+  ) {
+    const exactEntry = resolvePreparedEntryForCast(actor, normalizedAction.spellId, normalizedAction.preparedEntryId);
+    if (!exactEntry) {
+      throw new Error("Espaço de magia preparada indisponível ou já gasto.");
+    }
+    if (!exactEntry.preparedMetamagic && !exactEntry.viaAnyspell) {
+      const normalLegalMatch = legal.find(
+        (candidate) =>
+          candidate.type === "cast" &&
+          !candidate.preparedEntryId &&
+          actionsEqual(candidate, { ...normalizedAction, preparedEntryId: undefined }),
+      );
+      if (normalLegalMatch) {
+        explicitPreparedNormal = normalizedAction;
+      } else if (
+        hasStandardAction(actor) &&
+        canCastSpellInCurrentForm(actor).allowed &&
+        isSpellCastActionExecutable(normalizedAction.spellId)
+      ) {
+        // Caso o preparo exato pertença a uma progressão com NC maior que o padrão, revalida o alcance real.
+        let exactDef;
+        try {
+          exactDef = getSpell(normalizedAction.spellId);
+        } catch {
+          exactDef = null;
+        }
+        const exactTarget = normalizedAction.targetId
+          ? next.combatants.find((c) => c.id === normalizedAction.targetId)
+          : undefined;
+        if (exactDef && exactTarget) {
+          const exactCl = effectiveCasterLevelForSpell(actor, exactEntry);
+          const exactRange = effectiveSpellRangeFeet(exactDef, exactCl);
+          const exactElig = spellTargetEligibilityError(actor, exactTarget, exactDef, exactCl);
+          const legalDefensive = !normalizedAction.defensive || (!isGloballyGrappled(next, actor.id) && threatenedByEnemy(next, actor));
+          if (
+            !exactElig &&
+            legalDefensive &&
+            (!isTacticsV2(next) || canCastInGrappleState(next, actor, exactDef).allowed) &&
+            (exactDef.target === "self"
+              ? exactTarget.id === actor.id
+              : combatDistanceFeet(next, actor, exactTarget) <= exactRange &&
+                hasCombatantLineOfSight(next, actor, exactTarget) &&
+                hasCombatantLineOfEffect(next, actor, exactTarget))
+          ) {
+            explicitPreparedNormal = normalizedAction;
+          }
+        }
+      }
+    }
+  }
   const match =
-    (explicitMetamagic ? action : undefined) ??
+    (explicitMetamagic ? normalizedAction : undefined) ??
+    explicitPreparedNormal ??
     customFlightAction ??
     customMove ??
-    legal.find((candidate) => actionsEqual(candidate, action)) ??
-    (action.type === "cast" && !action.preparedEntryId
+    legal.find((candidate) => actionsEqual(candidate, normalizedAction)) ??
+    (normalizedAction.type === "cast" && !normalizedAction.preparedEntryId
       ? legal.find(
           (candidate) =>
             Boolean(candidate.preparedEntryId) &&
             !actor.preparedEntries?.find((entry) => entry.entryId === candidate.preparedEntryId)?.preparedMetamagic &&
-            actionsEqual({ ...candidate, preparedEntryId: undefined }, action),
+            actionsEqual({ ...candidate, preparedEntryId: undefined }, normalizedAction),
         )
       : undefined) ??
-    (action.type === "divine-wholeness" &&
+    (normalizedAction.type === "divine-wholeness" &&
     legal.some(
       (candidate) =>
-        candidate.type === "divine-wholeness" && candidate.actorId === action.actorId,
+        candidate.type === "divine-wholeness" && candidate.actorId === normalizedAction.actorId,
     ) &&
-    action.amount !== undefined &&
-    Number.isInteger(action.amount) &&
-    action.amount >= 1 &&
-    action.amount <= (actor.divineWholenessRemaining ?? 0)
-      ? action
+    normalizedAction.amount !== undefined &&
+    Number.isInteger(normalizedAction.amount) &&
+    normalizedAction.amount >= 1 &&
+    normalizedAction.amount <= (actor.divineWholenessRemaining ?? 0)
+      ? normalizedAction
       : undefined) ??
-    (validateCustomNaturalSequence(next, actor, action) ? action : undefined);
-  if (!match && action.type !== "end-turn") {
-    throw new Error(`Ação ilegal: ${action.type}`);
+    (validateCustomNaturalSequence(next, actor, normalizedAction) ? normalizedAction : undefined);
+  if (!match && normalizedAction.type !== "end-turn") {
+    if (normalizedAction.type === "cast" && normalizedAction.spellId && hasStandardAction(actor)) {
+      let attemptedSpell;
+      try {
+        attemptedSpell = getSpell(normalizedAction.spellId);
+      } catch {
+        attemptedSpell = null;
+      }
+      if (attemptedSpell && spellAvailable(actor, attemptedSpell.id, normalizedAction.preparedEntryId)) {
+        const attemptedTarget =
+          attemptedSpell.target === "self"
+            ? actor
+            : next.combatants.find((c) => c.id === normalizedAction.targetId);
+        if (attemptedTarget) {
+          const attemptedEntry = resolvePreparedEntryForCast(actor, attemptedSpell.id, normalizedAction.preparedEntryId);
+          const attemptedCl = effectiveCasterLevelForSpell(actor, attemptedEntry);
+          const domainReason = spellTargetEligibilityError(actor, attemptedTarget, attemptedSpell, attemptedCl);
+          if (domainReason) throw new Error(domainReason);
+        }
+      }
+    }
+    throw new Error(`Ação ilegal: ${normalizedAction.type}`);
   }
 
-  next.actionLog.push(action);
-  const chosen = match ?? action;
+  next.actionLog.push(normalizedAction);
+  const chosen = match ?? normalizedAction;
   let paused = false;
 
   // Qualquer ação que abandona a sequência manual (movimento, magia, manobra, defesa etc.) descarta ataques restantes
@@ -11670,7 +12137,7 @@ function actionsEqual(a: CombatAction, b: CombatAction): boolean {
   if (a.type !== b.type || a.actorId !== b.actorId) return false;
   if ((a.targetId ?? "") !== (b.targetId ?? "")) return false;
   if ((a.attackId ?? "") !== (b.attackId ?? "")) return false;
-  if ((a.spellId ?? "") !== (b.spellId ?? "")) return false;
+  if ((a.spellId ? canonicalizeSpellId(a.spellId) : "") !== (b.spellId ? canonicalizeSpellId(b.spellId) : "")) return false;
   if ((a.preparedEntryId ?? "") !== (b.preparedEntryId ?? "")) return false;
   if ((a.metamagic?.featId ?? "") !== (b.metamagic?.featId ?? "") ||
       a.metamagic?.paidWithDmm !== b.metamagic?.paidWithDmm) return false;

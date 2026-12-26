@@ -108,7 +108,7 @@ import {
 } from "@/lib/rules/character";
 import { createRng, type Rng } from "@/lib/rules/dice";
 import { SPELLS, type SpellList } from "@/lib/rules/spells/catalog";
-import { isEngineExecutableSpell } from "@/lib/rules/spells/effects";
+import { isSpellRuntimeExecutable } from "@/lib/rules/spells/runtime-contract";
 import type {
   Ability,
   AbilityGenerationMethod,
@@ -1502,8 +1502,8 @@ function autoPopulateGrimoire(
   // Ordena priorizando magias executáveis no motor primeiro
   for (const arr of eligibleByCircle.values()) {
     arr.sort((a, b) => {
-      const ea = isEngineExecutableSpell(a.id) ? 0 : 1;
-      const eb = isEngineExecutableSpell(b.id) ? 0 : 1;
+      const ea = isSpellRuntimeExecutable(a.id) ? 0 : 1;
+      const eb = isSpellRuntimeExecutable(b.id) ? 0 : 1;
       if (ea !== eb) return ea - eb;
       return a.id.localeCompare(b.id);
     });
@@ -3244,7 +3244,7 @@ export function compileAndValidateCharacterBlueprint(
     for (const snap of Object.values(candidateBuild.grimoire.spellSnapshots)) {
       if (seenSpellReport.has(snap.id)) continue;
       seenSpellReport.add(snap.id);
-      if (isEngineExecutableSpell(snap.id)) {
+      if (isSpellRuntimeExecutable(snap.id)) {
         supportBreakdown.executable.push({
           kind: "spell",
           id: snap.id,

@@ -108,6 +108,15 @@ describe("Fatia D — Integração da Ficha Viva nas superfícies reais (Desktop
       { id: "barkskin", remaining: 1 },
       { id: "aid", remaining: 1 },
     ];
+    hero.preparedEntries = hero.spells.map((s, idx) => ({
+      entryId: `qa-fv-int:${idx}:${s.id}`,
+      spellId: s.id,
+      progressionId: "cleric",
+      circle: 2,
+      domainRestricted: false,
+      spent: false,
+      executable: true,
+    }));
     const foe = makeCombatant({
       id: "orc-d",
       name: "Orc",

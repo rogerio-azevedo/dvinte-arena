@@ -1,4 +1,5 @@
 import type { Ability, ActiveEffectBonusType, Condition, DamageType, FlightCapability, SaveType } from "../types";
+import { canonicalizeSpellId } from "./canonical-id";
 
 export type SpellEffectFamily =
   | { kind: "magic-missile" }
@@ -102,6 +103,8 @@ export type SpellEffectFamily =
       damageType: DamageType;
       /** Múltiplos raios escalando por NC (ex.: Raio Ardente: 1 em NC 1, 2 em NC 7, 3 em NC 11). */
       rayThresholds?: number[];
+      /** Energia negativa (Infligir Ferimentos): causa dano em vivos, cura mortos-vivos, não afeta construtos. */
+      negativeEnergy?: boolean;
       undeadOnly?: boolean;
       save?: SaveType;
       onSave?: "half" | "negates";
@@ -281,6 +284,7 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
   "inflict-light-wounds": {
     kind: "ray-or-touch",
     touch: true,
+    negativeEnergy: true,
     damageDice: "1d8",
     damageBonusMaxCl: 5,
     damageType: "force",
@@ -421,6 +425,7 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
   "inflict-moderate-wounds": {
     kind: "ray-or-touch",
     touch: true,
+    negativeEnergy: true,
     damageDice: "2d8",
     damageBonusMaxCl: 10,
     damageType: "force",
@@ -430,6 +435,7 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
   "inflict-serious-wounds": {
     kind: "ray-or-touch",
     touch: true,
+    negativeEnergy: true,
     damageDice: "3d8",
     damageBonusMaxCl: 15,
     damageType: "force",
@@ -439,6 +445,7 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
   "inflict-critical-wounds": {
     kind: "ray-or-touch",
     touch: true,
+    negativeEnergy: true,
     damageDice: "4d8",
     damageBonusMaxCl: 20,
     damageType: "force",
@@ -768,11 +775,11 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
 };
 
 export function getSpellEffect(spellId: string): SpellEffectFamily | undefined {
-  return SPELL_EFFECTS[spellId];
+  return SPELL_EFFECTS[canonicalizeSpellId(spellId)];
 }
 
 export function isEngineExecutableSpell(spellId: string): boolean {
-  return Object.prototype.hasOwnProperty.call(SPELL_EFFECTS, spellId);
+  return Object.prototype.hasOwnProperty.call(SPELL_EFFECTS, canonicalizeSpellId(spellId));
 }
 
 /**

@@ -1,4 +1,10 @@
 import { getLegacySpellFromCompendium } from "@/lib/data/compendium/adapters";
+import type { SupportLevel } from "@/lib/data/compendium/schema";
+import {
+  canonicalizeSpellId,
+  computeSpellRangeFeet,
+  type SpellRangeSpec,
+} from "./runtime-contract";
 
 export type SpellTarget = "enemy" | "ally" | "self" | "area";
 
@@ -11,6 +17,10 @@ export interface SpellDef {
   school: string;
   target: SpellTarget;
   rangeFeet: number;
+  /** Especificador SRD 3.5 de alcance (pessoal, toque, curto, médio, longo, fixo) para escalar por NC. */
+  rangeSpec?: SpellRangeSpec;
+  /** Selo honesto do compêndio — jamais inferido por mera existência de handler. */
+  support?: SupportLevel;
   description: string;
   classes: SpellList[];
   /** Cone, explosão ou linha de área. */
@@ -134,11 +144,13 @@ const FLIGHT_SPELLS: SpellDef[] = [
     school: "transmutation",
     target: "ally",
     rangeFeet: 5,
+    rangeSpec: { kind: "touch", baseFeet: 5 },
+    support: "reference",
     description:
       "Concede voo 18 m (12 m em armadura/carga média ou pesada), manobrabilidade boa (1 min/NC). Ao expirar ou ser dissipada, descenso suave de 18 m/rodada por 1d6 rodadas.",
     classes: ["wizard", "sorcerer"],
     levelsByList: { wizard: 3, sorcerer: 3, "domain:travel": 3 },
-    components: { verbal: true, somatic: true, material: true },
+    components: { verbal: true, somatic: true, material: false },
   },
   {
     id: "feather-fall",
@@ -147,6 +159,8 @@ const FLIGHT_SPELLS: SpellDef[] = [
     school: "transmutation",
     target: "ally",
     rangeFeet: 25,
+    rangeSpec: { kind: "close", baseFeet: 25, perLevelFeet: 5, stepLevels: 2 },
+    support: "reference",
     description:
       "Desacelera quedas para 18 m/rodada, evitando todo dano de queda e aterrissando em pé (1 rodada/NC).",
     classes: ["wizard", "sorcerer"],
@@ -160,6 +174,8 @@ const FLIGHT_SPELLS: SpellDef[] = [
     school: "abjuration",
     target: "self",
     rangeFeet: 10,
+    rangeSpec: { kind: "fixed", baseFeet: 10 },
+    support: "reference",
     description:
       "Emanação de 3 m (10 pés) que suprime magias e voo mágico/sobrenatural sem descenso suave (10 min/NC; imune a Dissipar Magia).",
     classes: ["wizard", "sorcerer", "cleric"],
@@ -169,6 +185,7 @@ const FLIGHT_SPELLS: SpellDef[] = [
       cleric: 8,
       "domain:magic": 6,
       "domain:protection": 6,
+      "domain:spell": 8,
     },
     components: { verbal: true, somatic: true, material: true },
   },
@@ -182,8 +199,13 @@ const VISION_SPELLS: SpellDef[] = [
     school: "evocation",
     target: "ally",
     rangeFeet: 5,
+    rangeSpec: { kind: "touch", baseFeet: 5 },
+    support: "reference",
     description: "Objeto ou aliado irradia luz clara de 6 m e penumbra até 12 m (10 min/nível).",
     classes: ["wizard", "sorcerer", "cleric"],
+    levelsByList: { bard: 0, cleric: 0, druid: 0, sorcerer: 0, wizard: 0 },
+    descriptors: ["light"],
+    components: { verbal: true, somatic: false, material: true },
   },
   {
     id: "darkvision",
@@ -192,8 +214,12 @@ const VISION_SPELLS: SpellDef[] = [
     school: "transmutation",
     target: "ally",
     rangeFeet: 5,
+    rangeSpec: { kind: "touch", baseFeet: 5 },
+    support: "reference",
     description: "Concede Visão no Escuro de 18 m na escuridão total (1 hora/nível).",
     classes: ["wizard", "sorcerer"],
+    levelsByList: { ranger: 3, sorcerer: 2, wizard: 2 },
+    components: { verbal: true, somatic: true, material: true },
   },
   {
     id: "darkness",
@@ -202,8 +228,13 @@ const VISION_SPELLS: SpellDef[] = [
     school: "evocation",
     target: "ally",
     rangeFeet: 5,
+    rangeSpec: { kind: "touch", baseFeet: 5 },
+    support: "reference",
     description: "Irradia penumbra/escuridão mágica em 6 m de raio (10 min/nível).",
     classes: ["wizard", "sorcerer", "cleric"],
+    levelsByList: { assassin: 2, bard: 2, blackguard: 2, cleric: 2, sorcerer: 2, wizard: 2 },
+    descriptors: ["darkness"],
+    components: { verbal: true, somatic: false, material: true },
   },
   {
     id: "see-invisibility",
@@ -212,8 +243,12 @@ const VISION_SPELLS: SpellDef[] = [
     school: "divination",
     target: "self",
     rangeFeet: 0,
+    rangeSpec: { kind: "personal", baseFeet: 0 },
+    support: "reference",
     description: "Revela criaturas e objetos invisíveis dentro do campo de visão (10 min/nível).",
     classes: ["wizard", "sorcerer"],
+    levelsByList: { bard: 3, sorcerer: 2, wizard: 2 },
+    components: { verbal: true, somatic: true, material: true },
   },
   {
     id: "daylight",
@@ -222,8 +257,13 @@ const VISION_SPELLS: SpellDef[] = [
     school: "evocation",
     target: "ally",
     rangeFeet: 5,
+    rangeSpec: { kind: "touch", baseFeet: 5 },
+    support: "reference",
     description: "Irradia luz intensa de 18 m e penumbra até 36 m (10 min/nível).",
     classes: ["wizard", "sorcerer", "cleric"],
+    levelsByList: { bard: 3, cleric: 3, druid: 3, paladin: 3, sorcerer: 3, wizard: 3 },
+    descriptors: ["light"],
+    components: { verbal: true, somatic: true, material: false },
   },
 ];
 
@@ -233,14 +273,30 @@ export const SPELLS: SpellDef[] = [
   ...VISION_SPELLS,
   ...FLIGHT_SPELLS,
   // Metamorfose tem rota especializada (transform), não um cast genérico.
-  { id: "polymorph", name: "Metamorfose", level: 4, school: "transmutation",
-    target: "ally", rangeFeet: 5, description: "Transforma uma criatura viva voluntária (1 min/NC).",
-    classes: ["wizard", "sorcerer"], levelsByList: { wizard: 4, sorcerer: 4 },
-    components: { verbal: true, somatic: true, material: true } },
+  {
+    id: "polymorph",
+    name: "Metamorfose",
+    level: 4,
+    school: "transmutation",
+    target: "ally",
+    rangeFeet: 5,
+    rangeSpec: { kind: "touch", baseFeet: 5 },
+    support: "reference",
+    description: "Transforma uma criatura viva voluntária (1 min/NC).",
+    classes: ["wizard", "sorcerer"],
+    levelsByList: { wizard: 4, sorcerer: 4 },
+    components: { verbal: true, somatic: true, material: true },
+  },
 ];
 
+export function effectiveSpellRangeFeet(spell: SpellDef, casterLevel: number): number {
+  if (spell.target === "self" && spell.rangeSpec?.kind !== "fixed") return 0;
+  return computeSpellRangeFeet(spell.rangeSpec, spell.rangeFeet, casterLevel);
+}
+
 export function getSpell(id: string): SpellDef {
-  const spell = SPELLS.find((item) => item.id === id);
+  const canonicalId = canonicalizeSpellId(id);
+  const spell = SPELLS.find((item) => item.id === canonicalId);
   if (!spell) throw new Error(`Magia desconhecida: ${id}`);
   return spell;
 }

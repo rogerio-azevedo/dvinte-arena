@@ -231,6 +231,13 @@ export function compendiumSpellToLegacySpellDef(entry: SpellEntry): SpellDef {
     school: entry.school,
     target,
     rangeFeet: entry.legacyCombat?.rangeFeet ?? entry.range.baseFeet ?? 0,
+    rangeSpec: {
+      kind: entry.range.kind,
+      ...(entry.range.baseFeet !== undefined ? { baseFeet: entry.range.baseFeet } : {}),
+      ...(entry.range.perLevelFeet !== undefined ? { perLevelFeet: entry.range.perLevelFeet } : {}),
+      ...(entry.range.stepLevels !== undefined ? { stepLevels: entry.range.stepLevels } : {}),
+    },
+    support: entry.support,
     description: entry.summaryPt,
     classes,
     levelsByList: { ...entry.levelsByList },

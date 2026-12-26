@@ -316,6 +316,18 @@ describe("Fatia A — EffectiveSheetView: projeção pura, paridade com motor e 
     // Simula Amuleto de Armadura Natural +2 no combatente (melhoria +2 em AN)
     hero.naturalArmorEnhancement = 2;
     hero.spells = [...hero.spells, { id: "barkskin", remaining: 1 }];
+    hero.preparedEntries = [
+      ...(hero.preparedEntries ?? []),
+      {
+        entryId: "qa-eff:barkskin",
+        spellId: "barkskin",
+        progressionId: "cleric",
+        circle: 2,
+        domainRestricted: false,
+        spent: false,
+        executable: true,
+      },
+    ];
     hero.initiativeBonus = 20;
     let state = startCombat({ seed: 201, party: [hero], monsters: [makeDummyEnemy("orc", 4, 5, { initiativeBonus: -20 })], map: OPEN_MAP });
     state = advanceTo(state, build.id);
@@ -350,6 +362,20 @@ describe("Fatia A — EffectiveSheetView: projeção pura, paridade com motor e 
     // Garante disponibilidade das magias de buff do cenário (incluindo Heroísmo e Velocidade para testar empilhamento completo)
     for (const id of ["righteous-wrath-of-the-faithful", "bless", "heroism", "recitation", "prayer", "haste", "shield-of-faith", "resistance", "magic-circle-against-evil"]) {
       if (!hero.spells.some((s) => s.id === id)) hero.spells.push({ id, remaining: 1 });
+      if (!hero.preparedEntries?.some((e) => e.spellId === id && e.executable && !e.spent)) {
+        hero.preparedEntries = [
+          ...(hero.preparedEntries ?? []),
+          {
+            entryId: `qa-stack:${id}`,
+            spellId: id,
+            progressionId: "cleric",
+            circle: 3,
+            domainRestricted: false,
+            spent: false,
+            executable: true,
+          },
+        ];
+      }
     }
     hero.initiativeBonus = 20;
     const foe = makeDummyEnemy("orc", 4, 5, { initiativeBonus: -20 });

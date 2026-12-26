@@ -1338,7 +1338,16 @@ function scoreAction(
           !hasCondition(c, "dead") &&
           c.hp > -10,
       );
-      if (!ally) return { action, score: 0, reasons: ["semAliado"] };
+      if (ally) return { action, score: 20, reasons: [`suporte:${spell.id}`] };
+      const effect = getSpellEffect(spell.id);
+      const undeadEnemy =
+        effect?.kind === "cure"
+          ? enemies.find((e) => e.id === action.targetId && (e.undead || /\bundead\b/i.test(e.creatureType ?? "")))
+          : undefined;
+      if (undeadEnemy) {
+        return { action, score: 26, reasons: [`energiaPositiva:${spell.id}`] };
+      }
+      return { action, score: 0, reasons: ["semAliado"] };
     }
     return { action, score: 20, reasons: [`suporte:${spell.id}`] };
   }

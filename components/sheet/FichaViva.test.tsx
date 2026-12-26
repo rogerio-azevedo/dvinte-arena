@@ -128,6 +128,15 @@ describe("Fatia B — CharacterSheet comparativa (Ficha base | Ficha atual) e pa
       { id: "aid", remaining: 1 },
       { id: "magic-circle-against-evil", remaining: 1 },
     ];
+    hero.preparedEntries = hero.spells.map((s, idx) => ({
+      entryId: `qa-fv:${idx}:${s.id}`,
+      spellId: s.id,
+      progressionId: "cleric",
+      circle: s.id === "magic-circle-against-evil" ? 3 : 2,
+      domainRestricted: false,
+      spent: false,
+      executable: true,
+    }));
     hero.initiativeBonus = 20;
     const foe = makeCombatant({
       id: "foe-1",

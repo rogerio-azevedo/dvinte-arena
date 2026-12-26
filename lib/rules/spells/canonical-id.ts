@@ -1,0 +1,64 @@
+import { normalizeCompendiumId } from "@/lib/data/compendium/aliases";
+
+/**
+ * Verbetes de glossário do SRD 3.5 presentes no shard de magias que não são magias jogáveis.
+ * IDs preservados até eventual migração deliberada do compêndio.
+ */
+export const NON_PLAYABLE_SPELL_GLOSSARY_IDS = [
+  "greater-spell-name",
+  "lesser-spell-name",
+  "mass-spell-name",
+] as const;
+
+/**
+ * Magias com fluxo ritual próprio de preparação arcana (Spell Compendium pp. 14–15),
+ * nunca oferecidas como conjuração genérica de combate.
+ */
+export const ANYSPELL_PREPARATION_SPELL_IDS = [
+  "anyspell",
+  "anyspell-greater",
+] as const;
+
+const NON_PLAYABLE_GLOSSARY_SET = new Set<string>(NON_PLAYABLE_SPELL_GLOSSARY_IDS);
+const ANYSPELL_PREP_SET = new Set<string>(ANYSPELL_PREPARATION_SPELL_IDS);
+
+/**
+ * Aliases estritamente no namespace de magias (sem colidir com perícias como `heal` ou `jump`,
+ * e sem jamais duplicar slots ao traduzir/normalizar).
+ */
+export const SPELL_DOMAIN_ALIASES: Readonly<Record<string, string>> = {
+  heal: "spell-heal",
+  jump: "spell-jump",
+  "cura-completa": "spell-heal",
+  "greater-anyspell": "anyspell-greater",
+  "greater-luminous-armor": "luminous-armor-greater",
+  "mass-lesser-vigor": "vigor-mass-lesser",
+  espinhos: "spikes",
+  estacas: "spikes",
+  voo: "fly",
+  "queda-suave": "feather-fall",
+  "campo-antimagia": "antimagic-field",
+  "visao-no-escuro": "darkvision",
+  escuridao: "darkness",
+  luz: "light",
+  "luz-do-dia": "daylight",
+  "ver-o-invisivel": "see-invisibility",
+  metamorfose: "polymorph",
+};
+
+/**
+ * Resolve qualquer identificador de magia (ID canônico, alias legado ou alias de domínio de magia)
+ * para o ID canônico único usado no compêndio e no motor DVinte.
+ */
+export function canonicalizeSpellId(rawId: string): string {
+  const normalized = normalizeCompendiumId(rawId);
+  return SPELL_DOMAIN_ALIASES[normalized] ?? normalized;
+}
+
+export function isNonPlayableSpellGlossaryId(spellId: string): boolean {
+  return NON_PLAYABLE_GLOSSARY_SET.has(canonicalizeSpellId(spellId));
+}
+
+export function isAnyspellPreparationSpellId(spellId: string): boolean {
+  return ANYSPELL_PREP_SET.has(canonicalizeSpellId(spellId));
+}

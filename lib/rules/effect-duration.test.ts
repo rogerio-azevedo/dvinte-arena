@@ -283,6 +283,15 @@ describe("Fatia C — Distinção rigorosa de durações, relógio de jogo e per
       { id: "aid", remaining: 1 },
       { id: "magic-vestment", remaining: 1 },
     ];
+    hero.preparedEntries = hero.spells.map((s, idx) => ({
+      entryId: `qa-dur:${idx}:${s.id}`,
+      spellId: s.id,
+      progressionId: "cleric",
+      circle: s.id === "magic-vestment" ? 3 : 2,
+      domainRestricted: false,
+      spent: false,
+      executable: true,
+    }));
     const foe = makeCombatant({
       id: "orc-c",
       name: "Orc",

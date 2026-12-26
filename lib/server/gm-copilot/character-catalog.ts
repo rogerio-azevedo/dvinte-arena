@@ -31,7 +31,7 @@ import { describePrestigeClassSupport } from "@/lib/game/multiclass";
 import { HERO_TOKENS } from "@/lib/minis/kaykit";
 import { POINT_BUY_TIERS } from "@/lib/rules/character";
 import { SPELLS } from "@/lib/rules/spells/catalog";
-import { isEngineExecutableSpell } from "@/lib/rules/spells/effects";
+import { isSpellRuntimeExecutable } from "@/lib/rules/spells/runtime-contract";
 import { VESTIGES } from "@/lib/rules/binder";
 import { WARLOCK_INVOCATIONS } from "@/lib/rules/warlock";
 
@@ -147,7 +147,7 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
   const manifest = getCompendiumManifest();
   const searchFolded = filter.search ? foldSearchText(filter.search) : "";
   const allSpells = getSpellShard();
-  const executableSpellsCount = allSpells.filter((s) => isEngineExecutableSpell(s.id)).length;
+  const executableSpellsCount = allSpells.filter((s) => isSpellRuntimeExecutable(s.id)).length;
   const allEquipment = listCatalogItems();
 
   const header = {
@@ -476,7 +476,7 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
     const classListId = filter.classId?.trim() || undefined;
     const filtered = allSpells
       .map((s) => {
-        const executable = isEngineExecutableSpell(s.id);
+        const executable = isSpellRuntimeExecutable(s.id);
         const inArenaList = ARENA_SPELL_IDS.has(s.id);
         const levelForClass = classListId ? s.levelsByList[classListId] : undefined;
         return {

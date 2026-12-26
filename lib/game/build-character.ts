@@ -62,7 +62,10 @@ import {
 import type { DamageReductionEntry, RollModifier } from "@/lib/rules/types";
 import { SPELLS, type SpellList } from "@/lib/rules/spells/catalog";
 import { resolveCombatConsumableFromInstance } from "@/lib/rules/spells/consumables";
-import { isEngineExecutableSpell } from "@/lib/rules/spells/effects";
+import {
+  canonicalizeSpellId,
+  isSpellRuntimeExecutable,
+} from "@/lib/rules/spells/runtime-contract";
 import { applyAnyspellPreparationsToEntries } from "@/lib/rules/anyspell";
 import {
   effectiveMaxHpWithLegacy,
@@ -1147,8 +1150,9 @@ export function buildPreparedSpellEntries(
 
   if (hasGrimoirePrepared) {
     const explicitDomainKeys = new Set<string>();
-    for (const [rawKey, spellId] of Object.entries(build.grimoire?.domainPreparedSpells ?? {})) {
-      if (!spellId) continue;
+    for (const [rawKey, rawSpellId] of Object.entries(build.grimoire?.domainPreparedSpells ?? {})) {
+      if (!rawSpellId) continue;
+      const spellId = canonicalizeSpellId(rawSpellId);
       const parsed = parsePreparedKey(rawKey, defaultPrepared.listId);
       if (!parsed) continue;
       const prog = progById.get(parsed.progressionId);
@@ -1159,7 +1163,7 @@ export function buildPreparedSpellEntries(
       const domains=effectiveDomains(build);
       const tag=build.grimoire?.domainPreparedMetamagic?.[rawKey];
       const source=engineSpell ? findDomainSpellCircle(engineSpell,domains) : null;
-      const validTag=Boolean(tag && engineSpell && tag.spellId===spellId && prog.caster==="divine" &&
+      const validTag=Boolean(tag && engineSpell && canonicalizeSpellId(tag.spellId)===spellId && prog.caster==="divine" &&
         parsed.progressionId==="cleric" && domains.includes(tag.domainId) &&
         domainSpellCircle(engineSpell,tag.domainId)===tag.nativeCircle &&
         tag.nativeCircle+metamagicSlotAdjustment(tag.featId)===parsed.circle &&
@@ -1174,7 +1178,7 @@ export function buildPreparedSpellEntries(
         domainRestricted: true,
         ...(tag ? {preparedMetamagic:tag,nativeDomainCircle:tag.nativeCircle} : source && source.circle<=parsed.circle ? {nativeDomainCircle:source.circle} : {}),
         spent: false,
-        executable: isEngineExecutableSpell(spellId) && (!tag || validTag),
+        executable: isSpellRuntimeExecutable(spellId) && (!tag || validTag),
       });
     }
 
@@ -1189,7 +1193,8 @@ export function buildPreparedSpellEntries(
         `${parsed.progressionId}:${parsed.circle}`,
       );
 
-      spellIds.forEach((spellId, idx) => {
+      spellIds.forEach((rawSpellId, idx) => {
+        const spellId = canonicalizeSpellId(rawSpellId);
         const engineSpell = SPELLS.find((s) => s.id === spellId);
         const notBaseCleric =
           parsed.progressionId === "cleric" &&
@@ -1204,7 +1209,7 @@ export function buildPreparedSpellEntries(
           idx >= normalCap;
         const domainRestricted = notBaseCleric || exceedsNormalCap;
         const meta = build.grimoire?.preparedMetamagic?.[rawKey]?.[idx];
-        const validMeta = meta && meta.spellId === spellId && !domainRestricted &&
+        const validMeta = meta && canonicalizeSpellId(meta.spellId) === spellId && !domainRestricted &&
           engineSpell?.levelsByList?.[parsed.progressionId] === meta.nativeCircle &&
           meta.nativeCircle + metamagicSlotAdjustment(meta.featId) === parsed.circle &&
           !validateDurationMetamagic(build.feats, spellId, meta.featId);
@@ -1215,7 +1220,7 @@ export function buildPreparedSpellEntries(
           circle: parsed.circle,
           domainRestricted,
           spent: false,
-          executable: isEngineExecutableSpell(spellId) && (!meta || Boolean(validMeta)),
+          executable: isSpellRuntimeExecutable(spellId) && (!meta || Boolean(validMeta)),
           ...(meta ? {preparedMetamagic: meta} : {}),
         });
       });
@@ -1230,7 +1235,8 @@ export function buildPreparedSpellEntries(
 
   // Fallback retrocompatível para fichas legadas sem `build.grimoire.preparedSpells`
   const legacyIds = normalizeSpells(build);
-  legacyIds.forEach((spellId, idx) => {
+  legacyIds.forEach((rawSpellId, idx) => {
+    const spellId = canonicalizeSpellId(rawSpellId);
     const def = SPELLS.find((s) => s.id === spellId);
     const circle = def?.levelsByList?.[defaultPrepared.listId] ?? def?.level ?? 0;
     entries.push({
@@ -1240,7 +1246,7 @@ export function buildPreparedSpellEntries(
       circle,
       domainRestricted: false,
       spent: false,
-      executable: isEngineExecutableSpell(spellId),
+      executable: isSpellRuntimeExecutable(spellId),
     });
   });
   return entries;
@@ -1275,21 +1281,33 @@ export function combatantFromBuild(
   const spellsPerDay = primaryProgression
     ? applyAbilityBonusSlots(primaryProgression.baseSlotsPerDay, abilityScore)
     : spellSlotsFor(cls.id, build.level, abilityScore);
-  const spells = spellCharges(normalizeSpells(build), spontaneous);
   const preparedEntries = buildPreparedSpellEntries(build, progressions, scores);
-  // Conectar magias executáveis preparadas/conhecidas do Grimório 0º–9º (Fase 4A/4B + Anyspell) ao combate
+  const hasExplicitGrimoirePrepared =
+    !spontaneous &&
+    (Boolean(build.grimoire?.preparedSpells && Object.keys(build.grimoire.preparedSpells).length > 0) ||
+      Boolean(
+        build.grimoire?.domainPreparedSpells &&
+          Object.keys(build.grimoire.domainPreparedSpells).length > 0,
+      ));
+  const spells: Combatant["spells"] = hasExplicitGrimoirePrepared
+    ? []
+    : spellCharges(normalizeSpells(build), spontaneous);
+  // Conectar magias executáveis preparadas/conhecidas do Grimório 0º–9º (Fase 4A/4B + Anyspell) ao combate.
+  // Quando o conjurador preparado possui grimório explícito, o saldo de combate deriva ESTRITAMENTE
+  // de `preparedEntries` executáveis e não gastas (sem vazar magias padrão legadas de `normalizeSpells`).
   if (build.grimoire) {
     const grimoireIds: string[] = [];
     if (spontaneous) {
-      for (const id of build.grimoire.knownSpells ?? []) {
-        if (isEngineExecutableSpell(id) && !grimoireIds.includes(id)) grimoireIds.push(id);
+      for (const rawId of build.grimoire.knownSpells ?? []) {
+        const id = canonicalizeSpellId(rawId);
+        if (isSpellRuntimeExecutable(id) && !grimoireIds.includes(id)) grimoireIds.push(id);
       }
       for (const id of grimoireIds) {
         if (!spells.some((s) => s.id === id)) {
           spells.push({ id, remaining: 1 });
         }
       }
-    } else if (build.grimoire.preparedSpells || build.grimoire.domainPreparedSpells) {
+    } else if (hasExplicitGrimoirePrepared) {
       const counts = new Map<string, number>();
       for (const entry of preparedEntries) {
         if (entry.executable && !entry.spent) {
@@ -1297,12 +1315,7 @@ export function combatantFromBuild(
         }
       }
       for (const [id, count] of counts) {
-        const existing = spells.find((s) => s.id === id);
-        if (existing) {
-          existing.remaining = Math.max(existing.remaining, count);
-        } else {
-          spells.push({ id, remaining: count });
-        }
+        spells.push({ id, remaining: count });
       }
     }
   }
@@ -1717,7 +1730,8 @@ export function normalizeSpells(build: CharacterBuild): string[] {
   if (cls.casting === "spontaneous") {
     const expected = knownSpellBudget(cls.id, build.level);
     const chosen: string[][] = expected.map(() => []);
-    const take = (id: string) => {
+    const take = (rawId: string) => {
+      const id = canonicalizeSpellId(rawId);
       const spell = SPELLS.find((item) => item.id === id);
       if (!spell || !spell.classes.includes(cls.id as SpellList) || spell.level >= chosen.length) return;
       const bucket = chosen[spell.level]!;
@@ -1731,7 +1745,8 @@ export function normalizeSpells(build: CharacterBuild): string[] {
   const slots = spellSlotsFor(cls.id, build.level, score);
   const remaining = [...slots];
   const chosen: string[] = [];
-  const take = (id: string) => {
+  const take = (rawId: string) => {
+    const id = canonicalizeSpellId(rawId);
     const spell = SPELLS.find((item) => item.id === id);
     if (!spell || !spell.classes.includes(cls.id as SpellList)) return;
     for (let slot = spell.level; slot < remaining.length; slot += 1) {
