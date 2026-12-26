@@ -6,7 +6,7 @@ const SIDES = [-1, 1] as const;
 const { sin, PI } = Math;
 const smooth = (v: number) => T.MathUtils.smoothstep(v, 0, 1);
 
-export function bakeUndeadClips(root: T.Group, pose: (name: string, t: number) => void, lengths: Record<string, number>) {
+export function bakeUndeadClips(root: T.Group, pose: (name: string, t: number) => void, lengths: Record<string, number>, sampleContact = false) {
   pose("Idle", 0);
   const clips: T.AnimationClip[] = [];
   for (const [name, duration] of Object.entries(lengths)) {
@@ -16,7 +16,9 @@ export function bakeUndeadClips(root: T.Group, pose: (name: string, t: number) =
     root.traverse((n) => {
       if (n instanceof T.Group && n !== root) nodes.push(n);
     });
-    const frames = Math.max(16, Math.ceil(duration * 16));
+    const steps = Math.max(16, Math.ceil(duration * 16));
+    // The bite must have a key at the exact midpoint, even for odd frame counts.
+    const frames = sampleContact && name === "Attack" ? steps + steps % 2 : steps;
     const data = new Map<string, number[]>();
     for (let i = 0; i <= frames; i++) {
       times.push((duration * i) / frames);
@@ -207,6 +209,45 @@ export function buildBipedUndead(cfg: BipedUndeadConfig, impactCueMs: number) {
     rod(tail, limbCol, [0, 0, 0], [0, -0.1 * sc, -0.42 * sc], 0.065 * sc, 0.022 * sc, 5);
   }
 
+  if (cfg.id === "troglodyte-zombie" && tail) {
+    const crest = 0xa9452b, hide = 0x768954, leather = 0x713f30;
+    head.scale.setScalar(1.33);
+    rock(head, hide, [0,.056,.167],[.099,.062,.117],[.08,0,0],true);
+    rock(head, 0x342323,[0,.015,.196],[.089,.028,.095]);
+    rock(head, cfg.bodyCol,[0,-.009,.181],[.083,.029,.108]);
+    for(let i=0;i<5;i++) {
+      rod(head,i%2 ? crest : 0xc67439,[0,.202-i*.019,.069-i*.049],
+        [0,.323-i*.026,.015-i*.058],.052,.004,5);
+      rod(tail,hide,[0,-.014*i,-.072*i],[0,.073-i*.027,-.074*i-.062],.039,.003,5);
+    }
+    rod(tail,hide,[0,0,0],[0,-.086,-.384],.117,.055);
+    rod(tail,hide,[0,-.086,-.384],[.233,-.111,-.706],.057,.006);
+    for(const d of SIDES) {
+      rock(head,0x243027,[d*.062,.132,.132],[.043,.032,.039]);
+      rock(head,eyeMat,[d*.063,.129,.158],[.028,.02,.023]);
+      rod(head,cfg.bodyCol,[d*.019,.136,.146],[d*.132,.176,.066],.021,.042,6);
+      rock(head,0x22251c,[d*.043,.077,.255],[.014,.009,.015]);
+      for(let i=0;i<3;i++){
+        rod(head,bone,[d*(.066-i*.019),.038,.239+i*.015],[d*(.071-i*.019),-.003,.245+i*.015],.011,.001,5);
+        rod(head,crest,[d*.082,.124-i*.031,.002],[d*(.203-i*.014),.164-i*.064,-.113],.043,.005,5);
+      }
+    }
+    for(const shin of [shinL,shinR]) {
+      rock(shin, hide,[0,-.02,.018],[.085,.088,.073]);
+      rod(shin, leather,[0,-.082,0],[0,-.157,-.01],.068,.065);
+      for(const i of [-1,0,1]) rod(shin,bone,[i*.042,-.224,.083],[i*.059,-.255,.196],.031,.002,5);
+    }
+    for(const arm of [armLowR,armLowL]) {
+      rod(arm,leather,[0,-.069,.046],[0,-.161,.113],.073,.064);
+      rock(arm,hide,[0,-.209,.148],[.073,.076,.084]);
+    }
+    rod(torso,leather,[0,.028,0],[0,.117,.014],.208,.216);
+    rod(torso,leather,[-.192,.416,.209],[.151,.091,.197],.043,.036,6);
+    // A battered, iron-bound greatclub on the existing right-hand track.
+    rod(armLowR,0x874826,[0,-.038,.393],[0,.187,.677],.066,.107,7);
+    for(const f of [.65,.908]) rod(armLowR,0x444050,[0,-.23+.424*f,.114+.576*f],
+      [0,-.207+.424*f,.144+.576*f],.094*f+.025,.094*f+.025,8);
+  }
   finish();
   optimizeBipedGeometry(root);
 

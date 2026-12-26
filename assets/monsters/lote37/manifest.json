@@ -222,8 +222,8 @@
     "size": "medium",
     "targetHeight": 0.88,
     "url": "/minis/tokens/monsters/xeph-1st-level-warrior.glb",
-    "bytes": 174688,
-    "sha256": "4194457bbd92ab449680217d075b2fe19cdcd4aac3255ccc5705503f80f6a528",
+    "bytes": 243404,
+    "sha256": "9fd6627cae01b54f976efa8ca4c2277ec7dc64fa08b119ad1aa72bb0b70b0d19",
     "clips": [
       {
         "name": "Idle",
