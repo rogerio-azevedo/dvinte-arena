@@ -507,10 +507,15 @@ export const CARNICAL_TOKEN: MonsterToken = {
   targetHeight: 0.96,
   attack: "melee",
   clips: { idle: "Idle_A", walk: "Walking_A", hit: "Hit_A", death: "Death_A" },
-  attackClips: { melee: "Claw_Swipe", natural: "Claw_Swipe", claw: "Claw_Swipe" },
+  attackClips: {
+    melee: "Claw_Swipe",
+    natural: "Claw_Swipe",
+    claw: "Claw_Swipe",
+    byId: { bite: "Ghoul_Bite", "claw-left": "Ghoul_Left", "claw-right": "Claw_Swipe" },
+  },
   impactCueMs: 600,
   monsterIds: ["ghoul"],
-  notes: "Morto-vivo esguio; ataque de garras, caminhada irregular e morte dedicados.",
+  notes: "Caçador da cripta com garras longas e mandíbula articulada. O golpe segue a ação da ficha.",
 };
 
 export const ARANHA_GIGANTE_TOKEN: MonsterToken = {

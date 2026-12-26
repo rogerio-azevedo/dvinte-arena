@@ -61,3 +61,8 @@ Ao clicar em `+ Preparar` em círculo normal ou domínio, abrir seletor lateral/
 ### D — gates e entrega
 - [x] Typegen, TSC, ESLint, testes e build, QA visual e E2E na tela de uso real, falhas explicitadas (não relaxar testes). Checkpoints pequenos, worktree `feat/grimorio-gestao-magias-v2` a partir de origin/main atual. Não mexer no checkout principal nem worktrees do voo/Ficha Viva/DMM.
 - [ ] Coordenação de release serial e rebase preservando busca, cura, voo/Ficha Viva; se sobreposição com Ficha Viva/Metamagia, ordem preferencial Ficha Viva → Grimório V2 → Metamagia (ou integrar metamagia depois de gates), nunca perder commits Codex. Verificar implantação canonical SHA/Vercel Ready e smoke no teste (sem Diego real). Usuário valida; arquivar somente com entrega comprovada.
+
+
+## Encerramento da implementação — 26/12/2026
+
+Implementação integrada no checkpoint `c85c09b` (2.315 testes ativos aprovados; 57 testes dependentes de banco descartável não executados nessa rodada). Integração sobre o bestiário publicado `789b357` em `eb04864`. Arquivamento autorizado por Rogério, com publicação serial condicionada aos gates finais. Homologação pelo jogador e validação em banco descartável continuam registradas quando aplicáveis; este arquivo preserva as evidências e o histórico original.
