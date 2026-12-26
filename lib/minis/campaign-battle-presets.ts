@@ -21,7 +21,9 @@ export type CampaignBattlePreset =
   | "valdoria-ch07-bats"
   | "valdoria-ch07-gargoyles"
   | "valdoria-ch08-orcs"
-  | "valdoria-ch08-ogre";
+  | "valdoria-ch08-ogre"
+  | "valdoria-ch09-ochre"
+  | "valdoria-ch09-cube";
 export type BattleSceneryProp = SceneryProp & {
   fallbackColor: number;
   fallbackKind?: "tree" | "building" | "rock" | "fence" | "box" | "urn" | "rails" | "wagon" | "root";
@@ -44,7 +46,8 @@ export interface BattleScenerySpec {
     | "forestTrail"
     | "forestNest"
     | "gorgeSlate"
-    | "fortressKeep";
+    | "fortressKeep"
+    | "aqueductStone";
 }
 const blockedAt=(w:number,h:number,asset:string,x:number,y:number,color:number,kind:BattleSceneryProp["fallbackKind"]="box",yaw=0,maxHeight=.65):BattleSceneryProp=>({asset,x:x+.5-w/2,z:y+.5-h/2,width:.88,depth:.88,maxHeight,yaw,blockedCell:`${x},${y}`,fallbackColor:color,fallbackKind:kind});
 const blocked=(asset:string,x:number,y:number,color:number,kind:BattleSceneryProp["fallbackKind"]="box",yaw=0,maxHeight=.65):BattleSceneryProp=>blockedAt(16,11,asset,x,y,color,kind,yaw,maxHeight);
@@ -470,6 +473,71 @@ export const CAMPAIGN_BATTLE_SCENERY: Record<CampaignBattlePreset,BattleSceneryS
      decor("shelf_small_candles.gltf.glb",11.1,5.0,1.05,1.7,1.05,0x7d6245,"box",Math.PI/2),
      decor("crates_stacked.gltf.glb",-11.2,-2.6,1.15,1.15,.85,0x815f40,"box",.2),
      decor("barrel.gltf",-11.2,2.6,1.05,1.05,.9,0x6e4f34,"box",.5),
+   ],
+ },
+ "valdoria-ch09-ochre":{
+   width:18,height:12,floor:"aqueductStone",
+   walls:[
+     // Pilares de alvenaria úmida sob a Passarela Seca Norte
+     blockedAt(18,12,"pillar.gltf.glb",5,3,0x576b68,"box",0,1.3),
+     blockedAt(18,12,"wall_broken.gltf.glb",6,3,0x4f6260,"fence",0,1.25),
+     blockedAt(18,12,"wall_broken.gltf.glb",11,3,0x4f6260,"fence",0,1.25),
+     blockedAt(18,12,"pillar.gltf.glb",12,3,0x576b68,"box",0,1.3),
+     // Contrafortes das comportas sul
+     blockedAt(18,12,"pillar_decorated.gltf.glb",6,8,0x5b6f6c,"box",0,1.32),
+     blockedAt(18,12,"wall_arched.gltf.glb",7,8,0x526562,"fence",0,1.3),
+     blockedAt(18,12,"wall_arched.gltf.glb",11,8,0x526562,"fence",0,1.3),
+     blockedAt(18,12,"pillar_decorated.gltf.glb",12,8,0x5b6f6c,"box",0,1.32),
+     // Grades baixas e caixas de ferramentas dos zeladores (transparentWalls)
+     blockedAt(18,12,"barrel_small_stack.gltf.glb",4,6,0x65503b,"box",.2,.56),
+     blockedAt(18,12,"rubble_half.gltf.glb",9,5,0x556664,"rock",-.25,.54),
+     blockedAt(18,12,"crates_stacked.gltf.glb",10,6,0x70563c,"box",.2,.56),
+     blockedAt(18,12,"rubble_half.gltf.glb",13,8,0x556664,"rock",.3,.54),
+   ],
+   decor:[
+     // Arcos abobadados dos aquedutos ao longo das bordas norte/sul
+     ...[-7.5,-4.5,-1.5,1.5,4.5,7.5].map(x=>decor("wall_arched.gltf.glb",x,-7.05,2.3,.9,1.4,0x4d605d,"fence")),
+     ...[-7.5,-4.5,-1.5,1.5,4.5,7.5].map(x=>decor("wall_arched.gltf.glb",x,7.05,2.3,.9,1.35,0x495b59,"fence")),
+     decor("wall_arched.gltf.glb",-10.4,-2.5,2.2,.9,1.4,0x4e615e,"fence",Math.PI/2),
+     decor("wall_arched.gltf.glb",-10.4,2.5,2.2,.9,1.4,0x4e615e,"fence",Math.PI/2),
+     decor("wall_arched.gltf.glb",10.4,-2.5,2.2,.9,1.4,0x4e615e,"fence",Math.PI/2),
+     decor("wall_arched.gltf.glb",10.4,2.5,2.2,.9,1.4,0x4e615e,"fence",Math.PI/2),
+     decor("barrel.gltf",-10.0,0,1.0,1.0,.88,0x664d36,"box",.3),
+     decor("chest.glb",10.0,0,1.15,1.05,.82,0x7d6545,"box",Math.PI/2),
+   ],
+ },
+ "valdoria-ch09-cube":{
+   width:20,height:14,floor:"aqueductStone",
+   walls:[
+     // Pilares sob a Passarela Seca Norte (brecha larga x=7..11)
+     blockedAt(20,14,"pillar_decorated.gltf.glb",5,3,0x596d6a,"box",0,1.34),
+     blockedAt(20,14,"wall_broken.gltf.glb",6,3,0x506360,"fence",0,1.28),
+     blockedAt(20,14,"wall_broken.gltf.glb",12,3,0x506360,"fence",0,1.28),
+     blockedAt(20,14,"pillar_decorated.gltf.glb",13,3,0x596d6a,"box",0,1.34),
+     // Duas colunas espaçadas no grande reservatório (corredores largos >= 3×3 para o Cubo Enorme!)
+     blockedAt(20,14,"column.gltf.glb",7,7,0x607470,"box",0,1.42),
+     blockedAt(20,14,"column.gltf.glb",11,10,0x607470,"box",0,1.42),
+     // Muro das comportas sul
+     blockedAt(20,14,"pillar.gltf.glb",5,10,0x576b68,"box",0,1.32),
+     blockedAt(20,14,"wall_arched.gltf.glb",6,10,0x4f6260,"fence",0,1.3),
+     blockedAt(20,14,"wall_arched.gltf.glb",15,10,0x4f6260,"fence",0,1.3),
+     blockedAt(20,14,"pillar.gltf.glb",16,10,0x576b68,"box",0,1.32),
+     // Tampas de escotilha e pedras baixas (transparentWalls)
+     blockedAt(20,14,"rubble_half.gltf.glb",4,6,0x546664,"rock",.2,.54),
+     blockedAt(20,14,"barrel_small_stack.gltf.glb",9,5,0x654d38,"box",-.25,.56),
+     blockedAt(20,14,"rubble_half.gltf.glb",10,9,0x546664,"rock",.35,.54),
+     blockedAt(20,14,"crates_stacked.gltf.glb",13,12,0x72573c,"box",.15,.56),
+   ],
+   decor:[
+     // Arcadas monumentais do reservatório sob Valdória
+     ...[-8.2,-4.6,-1.0,2.6,6.2].map(x=>decor("wall_arched.gltf.glb",x,-8.2,2.4,.92,1.52,0x4c5f5c,"fence")),
+     ...[-8.2,-4.6,-1.0,2.6,6.2].map(x=>decor("wall_arched.gltf.glb",x,8.2,2.4,.92,1.48,0x485b58,"fence")),
+     decor("wall_arched.gltf.glb",11.4,-3.2,2.4,.95,1.55,0x526562,"fence",Math.PI/2),
+     decor("wall_arched.gltf.glb",11.4,3.2,2.4,.95,1.55,0x526562,"fence",Math.PI/2),
+     decor("chest.glb",11.0,0,1.2,1.1,.85,0x846a44,"box",Math.PI/2),
+     decor("wall_arched.gltf.glb",-11.4,-3.0,2.3,.92,1.45,0x4e615e,"fence",Math.PI/2),
+     decor("wall_arched.gltf.glb",-11.4,3.0,2.3,.92,1.45,0x4e615e,"fence",Math.PI/2),
+     decor("barrel.gltf",-11.0,0,1.0,1.0,.9,0x674e36,"box",.4),
    ],
  },
 };

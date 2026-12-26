@@ -33,12 +33,15 @@ const FAMILIES = [
   "dire-bat",
   "gargoyle",
   "ogre",
+  "ochre-jelly",
+  "gelatinous-cube",
 ] as const;
 const CRYPT_TIERS = [0.25, 1/3, ...TIERS] as const;
 const ORC_TIERS = [0.25, ...TIERS] as const;
 const SPIDER_TIERS = [0.25, ...TIERS] as const;
 const GORGE_TIERS = [0.25, ...TIERS] as const;
 const OGRE_TIERS = [0.5, ...TIERS.slice(1)] as const;
+const OOZE_TIERS = [0.5, ...TIERS.slice(1)] as const;
 const isCryptFamily = (id:string) => id === "human-warrior-skeleton" || id === "ghoul";
 const isOrcFamily = (id:string) => id === "orc-1st-level-warrior";
 const isSpiderFamily = (id:string) =>
@@ -47,6 +50,7 @@ const isSpiderFamily = (id:string) =>
   id === "monstrous-spider-large";
 const isGorgeFamily = (id:string) => id === "dire-bat" || id === "gargoyle";
 const isOgreFamily = (id:string) => id === "ogre";
+const isOozeFamily = (id:string) => id === "ochre-jelly" || id === "gelatinous-cube";
 type Family = typeof FAMILIES[number];
 const labels: Record<Family, string> = {
   wolf: "Lobo",
@@ -62,6 +66,8 @@ const labels: Record<Family, string> = {
   "dire-bat": "Morcego Atroz",
   gargoyle: "Gárgula Sentinela",
   ogre: "Racha-Pedra",
+  "ochre-jelly": "Gelatina Ocre",
+  "gelatinous-cube": "Cubo do Reservatório",
 };
 
 /** Variantes autorais da cripta: ossos rachados, carniçal com garras. Sem DR plana
@@ -564,6 +570,141 @@ function ogreMonster(base: MonsterDef, cr: number): MonsterDef {
     specialQualitiesText: base.specialQualitiesText,
   };
 }
+/** Variantes autorais dos Aquedutos Submersos (Cap. 09): Gelatina Ocre (Grande 2×2, agarrar/constrição)
+ * e Cubo do Reservatório (Enorme 3×3, engolfar/paralisia calibrados por faixa de ND). */
+function oozeMonster(base: MonsterDef, cr: number): MonsterDef {
+  if (!OOZE_TIERS.includes(cr)) throw new Error("Variante de limo inválida.");
+  const isCube = base.id === "gelatinous-cube";
+  const level = Math.max(1, cr);
+  const weak = cr < 1;
+
+  const strength = weak
+    ? isCube
+      ? 10
+      : 12
+    : isCube
+      ? Math.min(28, 10 + Math.floor(level * 0.55))
+      : Math.min(30, 12 + Math.floor(level * 0.65));
+  const dex = 1;
+  const constitution = weak
+    ? 14
+    : Math.min(34, (isCube ? 18 : 16) + Math.floor(level * 0.78));
+  const conMod = Math.floor((constitution - 10) / 2);
+
+  const hd = weak
+    ? 2
+    : cr === 1
+      ? 2
+      : cr === 2
+        ? 3
+        : Math.max(4, Math.round(level * (isCube ? 1.5 : 1.35)));
+  const hp = weak
+    ? isCube
+      ? 14
+      : 12
+    : cr === 1
+      ? isCube
+        ? 20
+        : 18
+      : cr === 2
+        ? isCube
+          ? 32
+          : 28
+        : Math.max(
+            cr >= base.cr ? base.hp : 34,
+            Math.round(hd * (5.5 + Math.max(2, conMod))),
+          );
+  const bab = weak ? 1 : Math.max(1, Math.floor(hd * 0.75));
+  const slamDice = weak
+    ? "1d6"
+    : isCube
+      ? level >= 14
+        ? "2d8"
+        : level >= 8
+          ? "2d6"
+          : "1d6"
+      : level >= 14
+        ? "3d6"
+        : level >= 8
+          ? "2d6"
+          : "2d4";
+  const acidDice = weak ? "1d3" : isCube ? (level >= 10 ? "2d6" : "1d6") : level >= 10 ? "2d4" : "1d4";
+  const strMod = Math.floor((strength - 10) / 2);
+  const saveDc = Math.min(26, 10 + Math.floor(cr * 0.85));
+  const paraDc = Math.min(26, 11 + Math.floor(cr * 0.9));
+  const paraDur = cr < 2 ? "1d2" : cr < 4 ? "1d4" : cr < 8 ? "2d4" : "3d6";
+
+  const baseAttack = base.attacks[0]!;
+  const slam = {
+    ...baseAttack,
+    damage: slamDice,
+    extraDamage: { dice: acidDice, type: "acid" as const, label: "ácido" },
+    attackBonus: weak ? 0 : Math.floor(level / 5),
+    damageBonus: weak ? 0 : Math.floor(level / 5),
+  };
+
+  const abilitiesSpec = (base.abilitiesSpec ?? []).map((spec) => {
+    if (spec.effect.kind === "constrict") {
+      return {
+        ...spec,
+        effect: {
+          ...spec.effect,
+          damage: `${slamDice}+${Math.max(1, Math.floor(strMod * 1.5))}`,
+          extraDamage: { dice: acidDice, type: "acid" as const, label: "ácido" },
+        },
+      };
+    }
+    if (spec.effect.kind === "engulf") {
+      return {
+        ...spec,
+        effect: {
+          ...spec.effect,
+          saveDc,
+          escapeDc: saveDc,
+          engulfAcidDice: acidDice,
+          engulfParalysisDc: paraDc,
+          engulfParalysisDurationDice: paraDur,
+        },
+      };
+    }
+    if (spec.effect.kind === "save-effect") {
+      return {
+        ...spec,
+        effect: {
+          ...spec.effect,
+          saveDc: paraDc,
+          onFail: {
+            ...spec.effect.onFail,
+            durationDice: paraDur,
+          },
+        },
+      };
+    }
+    return spec;
+  });
+
+  return {
+    ...base,
+    cr,
+    abilities: { ...base.abilities, str: strength, dex, con: constitution },
+    hp,
+    bab,
+    armorBonus: 0,
+    shieldBonus: 0,
+    naturalArmor: 0,
+    saves: {
+      fort: Math.floor(hd / 3) + conMod,
+      ref: Math.max(-5, Math.floor(hd / 3) - 5),
+      will: Math.max(-5, Math.floor(hd / 3) - 5),
+    },
+    attacks: [slam],
+    abilitiesSpec,
+    tacticalProfile: "mindless",
+    damageReduction: 0,
+    spellResistance: 0,
+    specialQualitiesText: base.specialQualitiesText,
+  };
+}
 /** Fichas locais autorais, ND estimado v1 (não SRD). Sem poderes que o motor não possui. */
 export function adaptiveMonster(unit: PlannedEncounterUnit): MonsterDef {
   const base = getMonster(unit.templateId);
@@ -581,6 +722,9 @@ export function adaptiveMonster(unit: PlannedEncounterUnit): MonsterDef {
   }
   if (isOgreFamily(unit.templateId) && unit.variantCr !== undefined) {
     return ogreMonster(base, unit.variantCr);
+  }
+  if (isOozeFamily(unit.templateId) && unit.variantCr !== undefined) {
+    return oozeMonster(base, unit.variantCr);
   }
   if (unit.variantCr === undefined) return base;
   const cr = unit.variantCr;
@@ -641,6 +785,16 @@ function options(family: Family, maxCr: number): PlannedEncounterUnit[] {
       templateId: family,
       variantCr: cr,
       name: "Racha-Pedra",
+    }));
+  }
+  if (isOozeFamily(family)) {
+    return OOZE_TIERS.filter((cr) => cr <= maxCr).map((cr) => ({
+      templateId: family,
+      variantCr: cr,
+      name:
+        family === "gelatinous-cube"
+          ? "Cubo do Reservatório"
+          : labels[family] + (cr >= 13 ? " Ancestral" : cr >= 8 ? " Gigantesca" : cr >= 5 ? " dos Dutos" : ""),
     }));
   }
   const levels = [base.cr, ...TIERS.filter(cr => cr !== base.cr && cr >= (family === "wolf" ? .5 : Math.max(1,base.cr)) && cr <= maxCr)].sort((a,b)=>a-b);
@@ -715,54 +869,64 @@ export function adaptiveRoster(spec: CampaignEncounterSpec, party: CharacterBuil
   const gorgeSentinels = spec.rosterStrategy === "gargoyles-gorge-sentinels";
   const tower = spec.rosterStrategy === "orcs-tower-courtyard" || spec.rosterStrategy === "ogre-tower-boss";
   const towerOgre = spec.rosterStrategy === "ogre-tower-boss";
+  const aqueduct = spec.rosterStrategy === "oozes-aqueduct-ochre" || spec.rosterStrategy === "oozes-aqueduct-cube";
+  const aqueductCube = spec.rosterStrategy === "oozes-aqueduct-cube";
   const ghoulLeader=spec.rosterStrategy === "undead-crypt-ghouls";
   const guardian = spec.rosterStrategy === "kobolds-copper-guardian";
   const ronda = spec.rosterStrategy === "kobolds-copper-ronda";
-  const factor = towerOgre ? 0.65 : tower ? 0.45 : gorgeSentinels ? 0.65 : gorge ? 0.45 : forestPredator ? 0.65 : forestRescue ? 0.4 : forest ? 0.45 : bridgeCaptain ? 0.65 : bridgeCamp ? 0.4 : bridge ? 0.45 : ghoulLeader ? 0.65 : crypt ? 0.45 : guardian ? 0.65 : ronda ? 0.4 : copper ? 0.45 : spec.rosterStrategy === "goblins-mill-rescue" ? 0.25 : 0.4;
+  const factor = aqueductCube ? 0.65 : aqueduct ? 0.45 : towerOgre ? 0.65 : tower ? 0.45 : gorgeSentinels ? 0.65 : gorge ? 0.45 : forestPredator ? 0.65 : forestRescue ? 0.4 : forest ? 0.45 : bridgeCaptain ? 0.65 : bridgeCamp ? 0.4 : bridge ? 0.45 : ghoulLeader ? 0.65 : crypt ? 0.45 : guardian ? 0.65 : ronda ? 0.4 : copper ? 0.45 : spec.rosterStrategy === "goblins-mill-rescue" ? 0.25 : 0.4;
   const allLevelOne = party.every(hero=>hero.level===1);
-  const budget = (allLevelOne && !crypt && !bridge && !forest && !gorge && !tower ? base : party.reduce((sum,h)=>sum+crPower(h.level),0)*factor) * d.multiplier;
-  if (allLevelOne && !crypt && !bridge && !forest && !gorge && !tower && d.id === "adventurer") return { units: legacy, budget, spent: base, el: combinedEl(legacy.map(unit=>adaptiveMonster(unit).cr)) };
-  const leader: Family = tower
-    ? (towerOgre ? "ogre" : "orc-1st-level-warrior")
-    : gorge
-      ? (gorgeSentinels ? "gargoyle" : "dire-bat")
-      : forest
-        ? (forestPredator ? "monstrous-spider-large" : "monstrous-spider-medium")
-        : bridge
-          ? "orc-1st-level-warrior"
-          : crypt
-            ? (ghoulLeader ? "ghoul" : "human-warrior-skeleton")
-            : copper
-              ? "kobold-1st-level-warrior"
-              : spec.rosterStrategy === "goblins-mill-rescue"
-                ? "kobold-1st-level-warrior"
-                : spec.rosterStrategy === "hobgoblin-mill-boss"
-                  ? "hobgoblin-1st-level-warrior"
-                  : "goblin-1st-level-warrior";
-  const helpers: Family = tower
-    ? "orc-1st-level-warrior"
-    : gorge
-      ? "dire-bat"
-      : forest
-        ? "monstrous-spider-small"
-        : bridge
-          ? "orc-1st-level-warrior"
-          : crypt
-            ? "human-warrior-skeleton"
-            : copper
-              ? "kobold-1st-level-warrior"
-              : "goblin-1st-level-warrior";
-  const cap = towerOgre
-    ? Math.min(spec.enemySpawns.length, Math.max(1, count), 5)
+  const budget = (allLevelOne && !crypt && !bridge && !forest && !gorge && !tower && !aqueduct ? base : party.reduce((sum,h)=>sum+crPower(h.level),0)*factor) * d.multiplier;
+  if (allLevelOne && !crypt && !bridge && !forest && !gorge && !tower && !aqueduct && d.id === "adventurer") return { units: legacy, budget, spent: base, el: combinedEl(legacy.map(unit=>adaptiveMonster(unit).cr)) };
+  const leader: Family = aqueduct
+    ? (aqueductCube ? "gelatinous-cube" : "ochre-jelly")
     : tower
-      ? Math.min(spec.enemySpawns.length, Math.max(1, count * 2), 5)
+      ? (towerOgre ? "ogre" : "orc-1st-level-warrior")
       : gorge
-        ? Math.min(spec.enemySpawns.length, Math.max(1, count), 4)
-        : forestPredator
-          ? Math.min(spec.enemySpawns.length, Math.max(1, count + 1), 5)
-          : forest
-            ? Math.min(spec.enemySpawns.length, count * 2, 5)
-            : Math.min(spec.enemySpawns.length, count * 2, 6);
+        ? (gorgeSentinels ? "gargoyle" : "dire-bat")
+        : forest
+          ? (forestPredator ? "monstrous-spider-large" : "monstrous-spider-medium")
+          : bridge
+            ? "orc-1st-level-warrior"
+            : crypt
+              ? (ghoulLeader ? "ghoul" : "human-warrior-skeleton")
+              : copper
+                ? "kobold-1st-level-warrior"
+                : spec.rosterStrategy === "goblins-mill-rescue"
+                  ? "kobold-1st-level-warrior"
+                  : spec.rosterStrategy === "hobgoblin-mill-boss"
+                    ? "hobgoblin-1st-level-warrior"
+                    : "goblin-1st-level-warrior";
+  const helpers: Family = aqueduct
+    ? "ochre-jelly"
+    : tower
+      ? "orc-1st-level-warrior"
+      : gorge
+        ? "dire-bat"
+        : forest
+          ? "monstrous-spider-small"
+          : bridge
+            ? "orc-1st-level-warrior"
+            : crypt
+              ? "human-warrior-skeleton"
+              : copper
+                ? "kobold-1st-level-warrior"
+                : "goblin-1st-level-warrior";
+  const cap = aqueductCube
+    ? Math.min(spec.enemySpawns.length, count <= 2 ? 1 : Math.min(3, count))
+    : aqueduct
+      ? Math.min(spec.enemySpawns.length, Math.max(1, Math.min(3, count)))
+      : towerOgre
+        ? Math.min(spec.enemySpawns.length, Math.max(1, count), 5)
+        : tower
+          ? Math.min(spec.enemySpawns.length, Math.max(1, count * 2), 5)
+          : gorge
+            ? Math.min(spec.enemySpawns.length, Math.max(1, count), 4)
+            : forestPredator
+              ? Math.min(spec.enemySpawns.length, Math.max(1, count + 1), 5)
+              : forest
+                ? Math.min(spec.enemySpawns.length, count * 2, 5)
+                : Math.min(spec.enemySpawns.length, count * 2, 6);
   const maxCr = Math.min(20, Math.max(...party.map(h=>h.level),1) + (d.id === "nightmare" ? 2 : 1));
   const minLeaderCr = Math.max(0.5, maxCr - 5);
   const leaders = options(leader,maxCr)
@@ -770,94 +934,105 @@ export function adaptiveRoster(spec: CampaignEncounterSpec, party: CharacterBuil
       (!(guardian||ronda) || adaptiveMonster(unit).cr>=1) &&
       (!ghoulLeader || budget<1 || adaptiveMonster(unit).cr>=1) &&
       (!bridgeCaptain || budget<1 || adaptiveMonster(unit).cr>=1) &&
-      (!(forest || gorge || tower) || (unit.variantCr ?? 0) >= minLeaderCr || (unit.variantCr ?? 0) <= 2) &&
-      (!(forestPredator || gorgeSentinels || towerOgre) || (budget >= 4 ? adaptiveMonster(unit).cr >= 2 : budget >= 1.5 ? adaptiveMonster(unit).cr >= 1 : adaptiveMonster(unit).cr >= 0.5)),
+      (!(forest || gorge || tower || aqueduct) || (unit.variantCr ?? 0) >= minLeaderCr || (unit.variantCr ?? 0) <= 2) &&
+      (!(forestPredator || gorgeSentinels || towerOgre || aqueductCube) || (budget >= 4 ? adaptiveMonster(unit).cr >= 2 : budget >= 1.5 ? adaptiveMonster(unit).cr >= 1 : adaptiveMonster(unit).cr >= 0.5)),
     )
     .map(unit=>{
-      const shaped: PlannedEncounterUnit = towerOgre
-        ? { ...unit, name: "Racha-Pedra" }
-        : tower
-          ? { ...unit, name: "Orc da Fortaleza" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterano" : (unit.variantCr ?? 0) >= 3 ? " de Elite" : "") }
-          : gorgeSentinels
-            ? { ...unit, name: "Sentinela da Garganta" }
-            : gorge
-              ? { ...unit, name: "Morcego Atroz dos Ecos" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterano" : (unit.variantCr ?? 0) >= 4 ? " Alfa" : "") }
-              : forestPredator
-                ? { ...unit, name: "A Tecelã das Raízes" }
-                : forestRescue
-                  ? { ...unit, name: "Tecelã do Abrigo" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterana" : (unit.variantCr ?? 0) >= 3 ? " Caçadora" : "") }
-                  : forest
-                    ? { ...unit, name: "Aranha Batedora" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterana" : (unit.variantCr ?? 0) >= 3 ? " Caçadora" : "") }
-                    : bridgeCaptain
-                      ? { ...unit, miniId: "capitao-orc" as const, name: "Capitão Orc" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterano" : (unit.variantCr ?? 0) >= 3 ? " de Elite" : "") }
-                      : bridgeGallery || bridgeCamp
-                        ? { ...unit, name: "Orc Batedor" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterano" : (unit.variantCr ?? 0) >= 3 ? " de Elite" : "") }
-                        : guardian
-                          ? { ...unit, miniId: "guardiao-kobold" as const, name: "Guardião Kobold" + (unit.variantCr! >= 7 ? " Veterano" : "") }
-                          : ronda
-                            ? { ...unit, name: "Contramestre Kobold" }
-                            : unit;
+      const shaped: PlannedEncounterUnit = aqueductCube
+        ? { ...unit, name: "Cubo do Reservatório" }
+        : aqueduct
+          ? { ...unit, name: "Gelatina Ocre" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 8 ? " Gigantesca" : (unit.variantCr ?? 0) >= 5 ? " dos Dutos" : "") }
+          : towerOgre
+            ? { ...unit, name: "Racha-Pedra" }
+            : tower
+              ? { ...unit, name: "Orc da Fortaleza" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterano" : (unit.variantCr ?? 0) >= 3 ? " de Elite" : "") }
+              : gorgeSentinels
+                ? { ...unit, name: "Sentinela da Garganta" }
+                : gorge
+                  ? { ...unit, name: "Morcego Atroz dos Ecos" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterano" : (unit.variantCr ?? 0) >= 4 ? " Alfa" : "") }
+                  : forestPredator
+                    ? { ...unit, name: "A Tecelã das Raízes" }
+                    : forestRescue
+                      ? { ...unit, name: "Tecelã do Abrigo" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterana" : (unit.variantCr ?? 0) >= 3 ? " Caçadora" : "") }
+                      : forest
+                        ? { ...unit, name: "Aranha Batedora" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterana" : (unit.variantCr ?? 0) >= 3 ? " Caçadora" : "") }
+                        : bridgeCaptain
+                          ? { ...unit, miniId: "capitao-orc" as const, name: "Capitão Orc" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterano" : (unit.variantCr ?? 0) >= 3 ? " de Elite" : "") }
+                          : bridgeGallery || bridgeCamp
+                            ? { ...unit, name: "Orc Batedor" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterano" : (unit.variantCr ?? 0) >= 3 ? " de Elite" : "") }
+                            : guardian
+                              ? { ...unit, miniId: "guardiao-kobold" as const, name: "Guardião Kobold" + (unit.variantCr! >= 7 ? " Veterano" : "") }
+                              : ronda
+                                ? { ...unit, name: "Contramestre Kobold" }
+                                : unit;
       return { unit: shaped, power: power(shaped) };
     });
   const minHelperCr = Math.max(0.25, maxCr - 4);
-  const dynamicHelperPool = tower
-    ? [
-        ...options("orc-1st-level-warrior", maxCr)
-          .filter((u) => (u.variantCr ?? 0) >= minHelperCr || (u.variantCr ?? 0) <= 1)
-          .map((unit) => ({
-            ...unit,
-            miniId: "orc-arqueiro" as const,
-            name: "Orc Arqueiro" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterano" : (unit.variantCr ?? 0) >= 3 ? " de Elite" : ""),
-          })),
-        ...options("orc-1st-level-warrior", maxCr)
-          .filter((u) => (u.variantCr ?? 0) >= minHelperCr || (u.variantCr ?? 0) <= 1)
-          .map((unit) => ({
-            ...unit,
-            name: "Orc da Fortaleza" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterano" : (unit.variantCr ?? 0) >= 3 ? " de Elite" : ""),
-          })),
-      ].sort((a, b) => power(a) - power(b))
-    : gorge
-      ? (gorgeSentinels
+  const dynamicHelperPool = aqueduct
+    ? options("ochre-jelly", maxCr)
+        .filter((u) => (u.variantCr ?? 0) >= minHelperCr || (u.variantCr ?? 0) <= 1)
+        .map((unit) => ({
+          ...unit,
+          name: "Gelatina Ocre" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 8 ? " Gigantesca" : (unit.variantCr ?? 0) >= 5 ? " dos Dutos" : ""),
+        }))
+    : tower
+      ? [
+          ...options("orc-1st-level-warrior", maxCr)
+            .filter((u) => (u.variantCr ?? 0) >= minHelperCr || (u.variantCr ?? 0) <= 1)
+            .map((unit) => ({
+              ...unit,
+              miniId: "orc-arqueiro" as const,
+              name: "Orc Arqueiro" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterano" : (unit.variantCr ?? 0) >= 3 ? " de Elite" : ""),
+            })),
+          ...options("orc-1st-level-warrior", maxCr)
+            .filter((u) => (u.variantCr ?? 0) >= minHelperCr || (u.variantCr ?? 0) <= 1)
+            .map((unit) => ({
+              ...unit,
+              name: "Orc da Fortaleza" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterano" : (unit.variantCr ?? 0) >= 3 ? " de Elite" : ""),
+            })),
+        ].sort((a, b) => power(a) - power(b))
+      : gorge
+        ? (gorgeSentinels
+            ? [
+                ...options("dire-bat", maxCr)
+                  .filter((u) => (u.variantCr ?? 0) >= minHelperCr || (u.variantCr ?? 0) <= 1)
+                  .map((unit) => ({
+                    ...unit,
+                    name: "Morcego Atroz da Garganta" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterano" : ""),
+                  })),
+                ...options("gargoyle", maxCr)
+                  .filter((u) => (u.variantCr ?? 0) >= minHelperCr || (u.variantCr ?? 0) <= 1)
+                  .map((unit) => ({
+                    ...unit,
+                    name: "Gárgula Vigia" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterana" : ""),
+                  })),
+              ].sort((a, b) => power(a) - power(b))
+            : options("dire-bat", maxCr)
+                .filter((u) => (u.variantCr ?? 0) >= minHelperCr || (u.variantCr ?? 0) <= 1)
+                .map((unit) => ({
+                  ...unit,
+                  name: "Morcego Atroz dos Ecos" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterano" : ""),
+                })))
+        : forest
           ? [
-              ...options("dire-bat", maxCr)
+              ...options("monstrous-spider-small", maxCr)
                 .filter((u) => (u.variantCr ?? 0) >= minHelperCr || (u.variantCr ?? 0) <= 1)
                 .map((unit) => ({
                   ...unit,
-                  name: "Morcego Atroz da Garganta" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterano" : ""),
+                  name:
+                    (forestRescue ? "Rastreadora do Abrigo" : "Rastreadora das Raízes") +
+                    ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterana" : (unit.variantCr ?? 0) >= 3 ? " Ágil" : ""),
                 })),
-              ...options("gargoyle", maxCr)
+              ...options("monstrous-spider-medium", maxCr)
                 .filter((u) => (u.variantCr ?? 0) >= minHelperCr || (u.variantCr ?? 0) <= 1)
                 .map((unit) => ({
                   ...unit,
-                  name: "Gárgula Vigia" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterana" : ""),
+                  name:
+                    (forestPredator ? "Caçadora da Teia" : forestRescue ? "Aranha do Abrigo" : "Aranha Batedora") +
+                    ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterana" : (unit.variantCr ?? 0) >= 3 ? " Feroz" : ""),
                 })),
             ].sort((a, b) => power(a) - power(b))
-          : options("dire-bat", maxCr)
-              .filter((u) => (u.variantCr ?? 0) >= minHelperCr || (u.variantCr ?? 0) <= 1)
-              .map((unit) => ({
-                ...unit,
-                name: "Morcego Atroz dos Ecos" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterano" : ""),
-              })))
-      : forest
-        ? [
-            ...options("monstrous-spider-small", maxCr)
-              .filter((u) => (u.variantCr ?? 0) >= minHelperCr || (u.variantCr ?? 0) <= 1)
-              .map((unit) => ({
-                ...unit,
-                name:
-                  (forestRescue ? "Rastreadora do Abrigo" : "Rastreadora das Raízes") +
-                  ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterana" : (unit.variantCr ?? 0) >= 3 ? " Ágil" : ""),
-              })),
-            ...options("monstrous-spider-medium", maxCr)
-              .filter((u) => (u.variantCr ?? 0) >= minHelperCr || (u.variantCr ?? 0) <= 1)
-              .map((unit) => ({
-                ...unit,
-                name:
-                  (forestPredator ? "Caçadora da Teia" : forestRescue ? "Aranha do Abrigo" : "Aranha Batedora") +
-                  ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterana" : (unit.variantCr ?? 0) >= 3 ? " Feroz" : ""),
-              })),
-          ].sort((a, b) => power(a) - power(b))
-        : options(helpers, maxCr);
+          : options(helpers, maxCr);
   const pool = dynamicHelperPool.map(unit=>{
     const shaped: PlannedEncounterUnit = bridgeGallery || bridgeCamp
       ? { ...unit, name: "Orc Batedor" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterano" : (unit.variantCr ?? 0) >= 3 ? " de Elite" : "") }
@@ -868,9 +1043,11 @@ export function adaptiveRoster(spec: CampaignEncounterSpec, party: CharacterBuil
   });
   let best = [leaders[0]!.unit], spent = leaders[0]!.power;
   let bestFit = spent <= budget ? spent : -1;
-  const desired = forestPredator || gorgeSentinels || towerOgre
-    ? Math.min(cap, Math.max(1, count >= 2 ? Math.min(4, count) : 1))
-    : Math.min(cap, Math.max(1, Math.round(count * 0.75)));
+  const desired = aqueductCube
+    ? (count <= 3 ? 1 : Math.min(cap, 2))
+    : forestPredator || gorgeSentinels || towerOgre
+      ? Math.min(cap, Math.max(1, count >= 2 ? Math.min(4, count) : 1))
+      : Math.min(cap, Math.max(1, Math.round(count * 0.75)));
   let bestDensity = Infinity;
   function search(units: PlannedEncounterUnit[], total: number, from: number) {
     if (total > budget + 1e-8) return;
@@ -915,7 +1092,7 @@ export function adaptiveRoster(spec: CampaignEncounterSpec, party: CharacterBuil
     if (units.length >= cap) return;
     for(let i=from;i<pool.length;i++) {
       const next = pool[i]!;
-      if(total+next.power>budget+1e-8 || ((ghoulLeader || bridgeCaptain || forestPredator || gorgeSentinels || towerOgre) && next.power>power(units[0]!)+1e-8)) break;
+      if(total+next.power>budget+1e-8 || ((ghoulLeader || bridgeCaptain || forestPredator || gorgeSentinels || towerOgre || aqueductCube) && next.power>power(units[0]!)+1e-8)) break;
       units.push(next.unit);search(units,total+next.power,i);units.pop();
     }
   }
@@ -931,7 +1108,7 @@ export function adaptiveRoster(spec: CampaignEncounterSpec, party: CharacterBuil
   }
   const units = ordered.map((unit,index)=>({
     ...unit,
-    name: index === 0 && (bridgeCaptain || forestPredator || gorgeSentinels || towerOgre) ? unit.name : unit.name+(ordered.length>1 ? " "+(index+1) : ""),
+    name: index === 0 && (bridgeCaptain || forestPredator || gorgeSentinels || towerOgre || aqueductCube) ? unit.name : unit.name+(ordered.length>1 ? " "+(index+1) : ""),
   }));
   return { units, budget, spent, el: combinedEl(units.map(unit=>adaptiveMonster(unit).cr)) };
 }

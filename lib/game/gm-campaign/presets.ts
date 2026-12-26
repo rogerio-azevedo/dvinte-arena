@@ -109,6 +109,14 @@ const VALDORIA_LABELS: Record<CampaignBattlePreset, { name: string; desc: string
     name: "Câmara de Racha-Pedra (Fortaleza da Serra)",
     desc: "Salão abobadado 20×14 com pilares largos para porte 2×2, Galeria de Serviço (1,5 m) e Balcão do Guindaste (3 m).",
   },
+  "valdoria-ch09-ochre": {
+    name: "Câmara de Manutenção (Aquedutos Submersos)",
+    desc: "Galeria úmida 18×12 com passarela seca elevada (1,5 m), plataforma das comportas (3 m) e canais rasos.",
+  },
+  "valdoria-ch09-cube": {
+    name: "Reservatório do Cubo Gelatinoso (Aquedutos)",
+    desc: "Reservatório amplo 20×14 para criatura Enorme 3×3, com passarela seca norte (1,5 m / 3 m) e vertedouros rasos.",
+  },
 };
 
 export const GM_MAP_PRESET_CATEGORY_LABELS: Record<GmMapPreset["category"], string> = {
@@ -165,7 +173,8 @@ const VALDORIA_PRESETS: GmMapPreset[] = (
     id === "valdoria-ch05-blockade" ||
     id.startsWith("valdoria-ch06-") ||
     id.startsWith("valdoria-ch07-") ||
-    id.startsWith("valdoria-ch08-");
+    id.startsWith("valdoria-ch08-") ||
+    id.startsWith("valdoria-ch09-");
   return {
     id,
     name: meta.name,

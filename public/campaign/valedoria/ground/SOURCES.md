@@ -9,3 +9,5 @@ Pisos da Floresta Esquecida (Cap. 06): `forest-moss-trail.webp` (1024×704, 16×
 Piso do Desfiladeiro (Cap. 07): `gorge-slate-pass.webp` (1024×704, 16×11 a 64 px/unidade, recorte central de pedra de `/maps/ruinas.jpg` dessaturado para ardósia cinza-azulada de montanha).
 
 Piso da Torre de Racha-Pedra (Cap. 08): `fortress-cobble-keep.webp` (1024×704, 16×11 a 64 px/unidade, recorte central de alvenaria de `/maps/ruinas.jpg` ajustado em tonalidade quente de fortaleza sob braseiros).
+
+Piso dos Aquedutos Submersos (Cap. 09): `aqueduct-wet-stone.webp` (1024×704, 16×11 a 64 px/unidade, recorte central de `/maps/masmorra.jpg` com tonalidade úmida esverdeada de dutos antigos).
