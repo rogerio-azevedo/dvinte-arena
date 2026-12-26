@@ -4,6 +4,7 @@ import { UnseenPresenceBadge } from "@/components/arena/UnseenPresenceBadge";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { ArenaBoard3D, type ArenaBoardHandle } from "@/components/ArenaBoard3D";
 import { ActionBar } from "@/components/arena/ActionBar";
+import { useScopedFallImpactPreview } from "@/components/arena/useScopedFallImpactPreview";
 import { AooPrompt } from "@/components/arena/AooPrompt";
 import { ClimbPrompt } from "@/components/arena/ClimbPrompt";
 import { CombatLogBody } from "@/components/arena/CombatLog";
@@ -124,6 +125,14 @@ export function EncounterDryRunModal({
 
   const pendingAoo = state.run.combat.pendingAoo;
   const ownPlayTurn = state.mode === "play" && projected.isControlledTurn && !pendingAoo;
+
+  const fallImpactScope = useScopedFallImpactPreview(
+    JSON.stringify([state.run.revisionId, state.mode, state.viewRole, state.viewAsHeroId,
+      state.controlledHeroId, projected.activeActor?.id, projected.combat.round,
+      projected.combat.turnIndex, presentationEpoch]),
+    projected.combat.fallImpactEnabled === true && ownPlayTurn &&
+      projected.activeActorVisibleToViewer && !presentation.presenting,
+  );
 
   const applyPlayerAction = useCallback(
     (action: CombatAction) => {
@@ -515,6 +524,7 @@ export function EncounterDryRunModal({
               }
               highlights={tactical.highlights}
               pathPreview={tactical.boardPathPreview}
+              fallImpactPreview={fallImpactScope.fallImpactPreview}
               hoverId={hoverId}
               canDragCurrent={
                 ownPlayTurn &&
@@ -547,8 +557,10 @@ export function EncounterDryRunModal({
             )}
             {state.mode === "play" && !phone && (
               <ActionBar
+                key={projected.combat.fallImpactEnabled === true ? fallImpactScope.actionBarKey : undefined}
                 actor={ownPlayTurn ? projected.activeActor : null}
                 fallImpactMap={projected.combat.fallImpactEnabled === true ? projected.combat.map : undefined}
+                onFallImpactPreview={fallImpactScope.onFallImpactPreview}
                 mode={tactical.effectiveMode}
                 spellId={tactical.effectiveSpellId}
                 legal={projected.legalActions}
@@ -900,8 +912,10 @@ export function EncounterDryRunModal({
 
                           {phone && (
                             <ActionBar
+                              key={projected.combat.fallImpactEnabled === true ? fallImpactScope.actionBarKey : undefined}
                               actor={ownPlayTurn ? projected.activeActor : null}
-                fallImpactMap={projected.combat.fallImpactEnabled === true ? projected.combat.map : undefined}
+                              fallImpactMap={projected.combat.fallImpactEnabled === true ? projected.combat.map : undefined}
+                              onFallImpactPreview={fallImpactScope.onFallImpactPreview}
                               mode={tactical.effectiveMode}
                               spellId={tactical.effectiveSpellId}
                               legal={projected.legalActions}

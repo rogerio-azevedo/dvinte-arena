@@ -619,10 +619,22 @@ export function executeDryRunAction(
     allowedActions = actingProj.encounter.legalActions;
   }
 
+  // Transformações listadas pelo motor são amostras limitadas. A UI busca
+  // todas as formas elegíveis; preserve a forma solicitada (em vez de trocar
+  // pela primeira da amostra), mas exija a mesma fonte/alvo/preparação legal.
+  // O motor ainda valida forma, DV, porte, volume, ação e recursos.
+  const transformSourceAllowed = action.type === "transform" &&
+    allowedActions.some((legal) =>
+      matchesLegalAction(action, legal) &&
+      (action.transformationSource ?? "wild-shape") === (legal.transformationSource ?? "wild-shape") &&
+      action.preparedEntryId === legal.preparedEntryId,
+    );
   const matched =
-    action.type === "fly" &&
-    allowedActions.some((legal) => legal.type === "fly" && legal.actorId === action.actorId)
+    (action.type === "fly" &&
+      allowedActions.some((legal) => legal.type === "fly" && legal.actorId === action.actorId)) ||
+    transformSourceAllowed
       ? action
+      : action.type === "transform" ? undefined
       : allowedActions.find((legal) => matchesLegalAction(action, legal));
   if (!matched) {
     throw new Error("Ação ilegal para o estado atual ou bloqueada pelas regras de visão/terreno.");

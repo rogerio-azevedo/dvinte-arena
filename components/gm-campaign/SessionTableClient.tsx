@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArenaBoard3D, type ArenaBoardHandle } from "@/components/ArenaBoard3D";
 import { ActionBar } from "@/components/arena/ActionBar";
+import { useScopedFallImpactPreview } from "@/components/arena/useScopedFallImpactPreview";
 import { AooPrompt } from "@/components/arena/AooPrompt";
 import { BottomSheet } from "@/components/arena/BottomSheet";
 import { ClimbPrompt } from "@/components/arena/ClimbPrompt";
@@ -1222,6 +1223,11 @@ function SessionTableLive({
           : `Vez de ${activeActor.name} (jogador)`
         : `Aguardando a vez de ${activeActor?.name ?? "outro participante"}`;
 
+  const fallImpactScope = useScopedFallImpactPreview(
+    `${snapshot.sessionId}:${encounter?.runId ?? ""}:${snapshot.viewerRole}:${snapshot.you}:${snapshot.viewingAsPlayer}:${snapshot.viewingAsHeroId ?? ""}:${viewAsHeroId ?? ""}:${activeActor?.id ?? ""}:${encounter?.combat.round ?? ""}:${encounter?.combat.turnIndex ?? ""}:${presentationEpoch}`,
+    Boolean(encounter?.combat.fallImpactEnabled && canActInCombat && !presentation.presenting),
+  );
+
   const tactical = useTacticalControls({
     combat: encounter?.combat ?? null,
     actor: activeActor,
@@ -1724,8 +1730,10 @@ function SessionTableLive({
 
   const combatActionBar = encounter ? (
     <ActionBar
+      key={encounter.combat.fallImpactEnabled === true ? fallImpactScope.actionBarKey : undefined}
       actor={ownCombatTurn ? activeActor : null}
       fallImpactMap={encounter.combat.fallImpactEnabled === true ? encounter.combat.map : undefined}
+      onFallImpactPreview={fallImpactScope.onFallImpactPreview}
       mode={tactical.effectiveMode}
       spellId={tactical.effectiveSpellId}
       spellEntryId={tactical.effectiveSpellEntryId}
@@ -2325,6 +2333,7 @@ function SessionTableLive({
               selectedId={encounter ? activeActor?.id : (effectiveSceneHeroId ?? undefined)}
               highlights={encounter ? tactical.highlights : sceneHighlights}
               pathPreview={encounter ? tactical.boardPathPreview : null}
+              fallImpactPreview={fallImpactScope.fallImpactPreview}
               hoverId={hoverId}
               canDragCurrent={
                 encounter

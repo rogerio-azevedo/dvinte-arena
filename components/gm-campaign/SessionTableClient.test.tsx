@@ -4,7 +4,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { generateCharacter } from "@/lib/game/generate-character";
-import { getLegalActions } from "@/lib/rules/combat/engine";
+import { applyAction, getLegalActions } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import type { BoardDiceState } from "@/lib/dice3d/board-dice";
 import type { AttackFx } from "@/lib/game/attack-fx";
@@ -13,12 +13,14 @@ import type {
   GmSessionSnapshot,
   PlayerSessionSnapshot,
 } from "@/lib/game/gm-campaign/types";
+import type { FallImpactFootprint } from "@/lib/rules/combat/fall-impact";
 import type { BoardExplorationMarker } from "@/lib/minis/board-scene";
 import type { CombatAction, CombatEvent, CombatState } from "@/lib/rules/types";
 import { SessionTableClient } from "./SessionTableClient";
 
 interface CapturedBoardProps {
   combat: CombatState;
+  fallImpactPreview?: FallImpactFootprint | null;
   dice?: BoardDiceState;
   fx?: AttackFx[];
   explorationMarkers?: BoardExplorationMarker[];
@@ -1024,5 +1026,61 @@ describe("SessionTableClient — apresentação 3D de dados e efeitos em combate
 
     const inspectModal = await screen.findByTestId("gm-inspect-sheet-modal");
     expect(inspectModal.textContent).toContain("Inspeção do Mestre");
+  });
+});
+
+describe("Prévia de impacto de queda na Mesa GM", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  test.each([false, true])("mostra a zona local sem enviar comandos e limpa se perder o turno (mobile=%s)", async (phone) => {
+    vi.stubGlobal("EventSource", FakeEventSource);
+    vi.stubGlobal("matchMedia", vi.fn().mockImplementation((query: string) => ({
+      matches: phone && query.includes("max-width: 767px"), media: query,
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    })));
+    let combat = makeCombatFixture({ log: [] });
+    combat.map = { width: 20, height: 18, walls: [], ceilingFeet: 120 };
+    combat.fallImpactEnabled = true;
+    combat.rulesVersion = "checks-v3";
+    combat.turnIndex = 1;
+    const druid = combat.combatants[0]!;
+    druid.level = 20;
+    druid.druidLevel = 20;
+    druid.wildShapeUsesMax = 6;
+    druid.wildShapeUsesRemaining = 6;
+    combat = applyAction(combat, { type: "transform", actorId: "kael", formId: "dire-bat", transformationSource: "wild-shape" });
+    const actor = combat.combatants.find(c => c.id === "kael")!;
+    actor.position = { x: 5, y: 5 };
+    actor.flight = { schemaVersion: 1, mode: "flying", elevationFeet: 20, headingDeg: 0, forwardMovedThisTurnFeet: 0, levelFeetSinceDescent: 0, straightFeetSinceTurn: 0, sourceKind: "natural", sourceId: "form" };
+    actor.usedStandard = false; actor.usedFullRound = false; actor.usedMove = false; actor.movedFeet = 0;
+    let snapshot = makeSnapshot("player", 1, combat, { legalActions: getLegalActions(combat, "kael") });
+    const fetchMock = vi.fn().mockImplementation(async () => ({ ok: true, status: 200, json: async () => snapshot }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<SessionTableClient campaignId="camp-1" sessionId="sess-1" />);
+    await waitFor(() => expect(screen.getByTestId("mock-board-3d")).toBeTruthy());
+    const commandsBefore = fetchMock.mock.calls.filter(([url, options]) =>
+      options?.method === "POST" && String(url).includes("/command")).length;
+    fireEvent.click(screen.getByRole("button", { name: "Forma: Morcego atroz" }));
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar forma selvagem" }), { target: { value: "orca" } });
+    fireEvent.click(screen.getByRole("button", { name: /Ver zona de impacto: Orca/i }));
+    expect(latestBoardProps?.fallImpactPreview).toEqual(expect.objectContaining({ heightFeet: 20, impactDice: 4 }));
+    expect(latestBoardProps?.fallImpactPreview?.cells).toHaveLength(9);
+    expect(latestBoardProps?.fallImpactPreview).not.toHaveProperty("targets");
+    expect(fetchMock.mock.calls.filter(([url, options]) =>
+      options?.method === "POST" && String(url).includes("/command")).length).toBe(commandsBefore);
+    expect(actor.activeTransformation?.formId).toBe("dire-bat");
+
+    // SSE from another participant: the actor has lost its turn. Existing preview
+    // must not survive even while the prior transform drawer was open.
+    const next = structuredClone(combat);
+    next.turnIndex = 0;
+    snapshot = makeSnapshot("player", 2, next, { legalActions: [] });
+    await act(async () => { eventSources.at(-1)?.emitRevision(2); });
+    await waitFor(() => expect(latestBoardProps?.fallImpactPreview).toBeNull());
   });
 });
