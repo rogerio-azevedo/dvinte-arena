@@ -406,7 +406,30 @@ export function SessionTableClient({
         combat: data.encounter?.combat ?? null,
         hidden,
       });
-      if (!decision.apply) return;
+      if (!decision.apply) {
+        // Presence/opt-in/lease metadata is invalidated via SSE independently of
+        // the combat revision. A duplicate combat snapshot must not suppress it
+        // (nor replay old dice). Older revisions and changed perspectives still
+        // cannot overwrite the current view.
+        if (data.revision === revisionRef.current) {
+          setSnapshot((previous) => {
+            if (
+              !previous ||
+              previous.revision !== data.revision ||
+              viewerScopeFor(previous) !== viewerScopeFor(data) ||
+              previous.encounter?.runId !== data.encounter?.runId
+            ) return previous;
+            return {
+              ...previous,
+              members: data.members,
+              pcTemporaryControlEnabled: data.pcTemporaryControlEnabled,
+              activePcControlLeases: data.activePcControlLeases,
+              recentlyReclaimedNotices: data.recentlyReclaimedNotices,
+            };
+          });
+        }
+        return;
+      }
       revisionRef.current = data.revision;
       setPresentationEpoch(decision.epoch);
       setSnapshot(data);

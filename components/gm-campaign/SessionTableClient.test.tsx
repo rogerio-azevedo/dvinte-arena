@@ -58,6 +58,11 @@ class FakeEventSource {
   emitRevision(revision: number) {
     this.onmessage?.({ data: String(revision) } as MessageEvent);
   }
+  emitPresence() {
+    for (const fn of this.listeners.get("presence") ?? []) {
+      fn({ data: "1:1:0:oa:0:0" } as MessageEvent);
+    }
+  }
   close() {
     this.closed = true;
   }
@@ -723,7 +728,13 @@ describe("SessionTableClient — apresentação 3D de dados e efeitos em combate
       ],
     };
 
-    let currentSnap: GmSessionSnapshot = absentSnap;
+    const onlineSnap: GmSessionSnapshot = {
+      ...absentSnap,
+      members: absentSnap.members.map((m) =>
+        m.role === "player" ? { ...m, online: true, presenceState: "online" } : m,
+      ),
+    };
+    let currentSnap: GmSessionSnapshot = onlineSnap;
     vi.stubGlobal(
       "fetch",
       vi.fn().mockImplementation(async () => ({
@@ -736,10 +747,28 @@ describe("SessionTableClient — apresentação 3D de dados e efeitos em combate
     render(<SessionTableClient campaignId="camp-1" sessionId="sess-1" />);
     await waitFor(() => expect(screen.getByTestId("mock-board-3d")).toBeTruthy());
 
-    // 1. Sem lease ativa: Mestre vê badge Ausente e botões Assumir temporariamente + Pular turno
+    // Presence-only SSE updates the same combat revision without replay or reset.
+    const presentationEpoch = screen.getByTestId("mock-board-3d").getAttribute("data-reset-epoch");
+    const initialCombat = latestBoardProps?.combat;
+    const takeOver = () => screen.getByRole("button", { name: /Assumir temporariamente/i }) as HTMLButtonElement;
+    expect(takeOver().disabled).toBe(true);
+    currentSnap = absentSnap;
+    await act(async () => {
+      eventSources[0]?.emitPresence();
+    });
+    await waitFor(() => expect(takeOver().disabled).toBe(false));
     expect(screen.getAllByText(/Ausente/i).length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: /Assumir temporariamente/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Pular turno/i })).toBeTruthy();
+    expect(screen.getByTestId("mock-board-3d").getAttribute("data-reset-epoch")).toBe(presentationEpoch);
+    expect(latestBoardProps?.combat).toEqual(initialCombat);
+
+    // Returning online with the same revision closes eligibility immediately.
+    currentSnap = onlineSnap;
+    await act(async () => { eventSources[0]?.emitPresence(); });
+    await waitFor(() => expect(takeOver().disabled).toBe(true));
+    currentSnap = absentSnap;
+    await act(async () => { eventSources[0]?.emitPresence(); });
+    await waitFor(() => expect(takeOver().disabled).toBe(false));
 
     // 2. Com lease manual ativa: Mestre recebe ActionBar completa da Arena + botão de devolver controle
     currentSnap = leasedSnap;
