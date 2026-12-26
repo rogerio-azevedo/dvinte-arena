@@ -144,7 +144,7 @@ test("vertical scenario defeat, rematch with full HP and fresh state, then lobby
  render(<LocalArena/>);
  openTraining();
  await act(async () => {
-   fireEvent.click(screen.getByRole("button",{name:/Arena Vertical/}));
+   fireEvent.click(screen.getByRole("button",{name:/Arena Vertical \(Caixotes, Patamar e Rampa\)/}));
  });
  const seed=last.seed;
  const full = last.combatants.filter(c=>c.team==="party").map(c=>c.maxHp);
@@ -178,7 +178,7 @@ test("leaving interrupted local match returns to selection and starts a differen
  render(<LocalArena/>);
  openTraining();
  await act(async () => {
-   fireEvent.click(screen.getByRole("button",{name:/Arena Vertical/}));
+   fireEvent.click(screen.getByRole("button",{name:/Arena Vertical \(Caixotes, Patamar e Rampa\)/}));
  });
  fireEvent.click(screen.getByRole("button",{name:"Voltar à seleção"}));
  expect(screen.getByRole("heading",{name:"Arena local"})).toBeTruthy();
@@ -375,7 +375,7 @@ test("Fatia B: Arena Local Sandbox e Treino Tático com Summit + Dino Sauro (sbx
  // Voltar à seleção e iniciar Treino Tático com Summit + Dino Sauro
  fireEvent.click(screen.getByRole("button", { name: "Voltar à seleção" }));
  openTraining(false);
- fireEvent.click(screen.getByRole("button", { name: /Arena Vertical/ }));
+ fireEvent.click(screen.getByRole("button", { name: /Arena Vertical \(Caixotes, Patamar e Rampa\)/ }));
 
  await waitFor(() => {
    const party = last.combatants.filter((c) => c.team === "party");
@@ -391,8 +391,9 @@ test("Fatia B: Arena Local Sandbox e Treino Tático com Summit + Dino Sauro (sbx
 test("Treino Tático permanece no painel próprio, pede confirmação do grupo demo e reseta regra opcional ao voltar", async () => {
   render(<LocalArena />);
   openTraining(false);
-  const scenario = screen.getByRole("button", { name: /Arena Vertical/ }) as HTMLButtonElement;
+  const scenario = screen.getByRole("button", { name: /Arena Vertical \(Caixotes, Patamar e Rampa\)/ }) as HTMLButtonElement;
   expect(scenario.disabled).toBe(true);
+  expect((screen.getByRole("button", { name: /Arena Vertical \(Salto curto\)/ }) as HTMLButtonElement).disabled).toBe(true);
   const impact = screen.getByLabelText(/Impacto de criaturas em queda/) as HTMLInputElement;
   expect(impact.checked).toBe(false);
   fireEvent.click(impact);
@@ -400,7 +401,7 @@ test("Treino Tático permanece no painel próprio, pede confirmação do grupo d
   expect(screen.queryByRole("button", { name: /Arena Vertical/ })).toBeNull();
   openTraining();
   expect((screen.getByLabelText(/Impacto de criaturas em queda/) as HTMLInputElement).checked).toBe(false);
-  await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Arena Vertical/ })); });
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Arena Vertical \(Caixotes, Patamar e Rampa\)/ })); });
   expect(lastSandbox).toBe(true);
   expect(last.fallImpactEnabled).toBeUndefined();
 });
