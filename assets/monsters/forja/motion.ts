@@ -29,7 +29,8 @@ export function animate(rig: Rig, cue: number) {
     const u = idle || walk ? t * tau : 0;
     const draw = attack ? peak(t, 0, 0.27, 0.474) : 0;
     const strike = attack ? peak(t, 0.29, 0.5, 0.81) : 0;
-    const follow = attack ? peak(t, 0.496, 0.645, 0.97) : 0;
+    // Let contact land before the gauntlet or shield starts descending.
+    const follow = attack ? peak(t, shield || astral ? 0.545 : 0.496, 0.645, 0.97) : 0;
     const hurt = name === "Hit" ? peak(t, 0, 0.305, 1) : 0;
     const fall = death ? ramp((t - 0.14) / 0.767) : 0;
     const buckle = death ? peak(t, 0.08, 0.32, 0.626) : 0;
