@@ -84,7 +84,7 @@ import {
 import { getSpell, type SpellDef } from "@/lib/rules/spells/catalog";
 import { getSpellEffect, type SpellEffectFamily } from "@/lib/rules/spells/effects";
 import { allocateSleepTargets, srdSleepImmunity, usesSrdSleepAllocation } from "@/lib/rules/sleep-allocation";
-import { combatantVisionObserver } from "@/lib/rules/combat-vision";
+import { combatantVisionObserver, hasBlindsightOnTarget } from "@/lib/rules/combat-vision";
 import {
   collectCombatSpellLightSources,
   computeLightField,
@@ -1806,9 +1806,14 @@ export function evaluateMonsterActions(
   // Descer por salto com risco de dano exige escolha consciente, nunca delegação automática.
   const allLegal = getLegalActions(state, actor.id).filter(action => action.type !== "jump-down" && action.type !== "long-jump" && action.type !== "dominate-command" && !(action.type === "climb" && action.edgeId && findEdge(state.map, action.edgeId)?.requiresFreeHands));
 
-  // Lote P2: influência mental ativa (Enfeitiçar / Dominar) em NPC — jamais sequestra PC real
-  const activeInfluence = getActiveMentalInfluenceEffect(state, actor);
-  if (activeInfluence?.mentalInfluence?.kind === "dominate" && !actor.ownerId && actor.kind !== "pc") {
+  // Lote P2: influência mental ativa (Enfeitiçar / Dominar) aplica-se apenas a NPCs —
+  // jamais sequestra PC real nem restringe IA de PC ausente (`pcPolicy` / `ownerId` / `kind === "pc"`) sem decisão explícita.
+  const isRealPcActor = Boolean(actor.ownerId) || actor.kind === "pc" || Boolean(options.pcPolicy);
+  const activeInfluence = isRealPcActor ? null : getActiveMentalInfluenceEffect(state, actor);
+  if (
+    activeInfluence?.mentalInfluence?.kind === "dominate" &&
+    !activeInfluence.mentalInfluence.requiresGmArbitration
+  ) {
     const directive = activeInfluence.mentalInfluence.directive ?? "stand-still";
     if (directive === "stand-still") {
       const endAction: CombatAction = { type: "end-turn", actorId: actor.id };
@@ -1834,6 +1839,7 @@ export function evaluateMonsterActions(
       const foesOfController = state.combatants.filter((c) => {
         if (c.id === actor.id || c.team === ctrlTeam || isOutOfFight(c) || c.hp <= 0) return false;
         const suppressed = visionMagicSuppressedAt(state, c);
+        if (hasBlindsightOnTarget(state, actor, c)) return true;
         if (
           isCombatantInvisible(c, suppressed) &&
           !hasActiveSeeInvisibility(state, actor, c) &&
@@ -1861,7 +1867,8 @@ export function evaluateMonsterActions(
   }
 
   const charmedControllerId =
-    activeInfluence?.mentalInfluence?.kind === "charm"
+    activeInfluence?.mentalInfluence?.kind === "charm" &&
+    !activeInfluence.mentalInfluence.requiresGmArbitration
       ? activeInfluence.mentalInfluence.controllerActorId
       : null;
   const effectiveVisibleEnemyIds =

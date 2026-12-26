@@ -210,6 +210,7 @@ import {
 import {
   P2_POINT_CAST_SPELL_IDS,
   blinkAreaDamageMultiplier,
+  canAttemptHoldRepeatedSave,
   computeBlinkTargetedSpellFailPercent,
   computeP2SpellConcealment,
   doesRangedLineCrossSolidFog,
@@ -226,6 +227,7 @@ import {
   isValidSpellDestination,
   solidFogFallDamageReductionDice,
 } from "../spells/p2-rules";
+import { hasBlindsightOnTarget } from "../combat-vision";
 import { healCombatantAbilityDamage } from "../ability-damage";
 import { combatantAcFast, syncLegacyCombatantBuffFields } from "../stat-breakdowns";
 import { visionMagicSuppressedAt } from "../vision-magic";
@@ -512,8 +514,9 @@ function nonlethalStrikeDiceForLevel(justiciarLevel: number): number {
   return Math.min(4, 1 + Math.floor((justiciarLevel - 1) / 3));
 }
 
-/** A regra opera quando a superfície impõe percepção/camuflagem autoritativa ou em magias P2
- * (Invisibilidade / Piscar), preservando explicitamente `enforceAdjudicatedInvisibility: false` (modo OFF legado). */
+/** A regra SRD 3.5 de atacante não visto (Invisibilidade / Piscar) opera independentemente
+ * do Fog de mapa estar ligado ou desligado, preservando apenas o opt-out legado explícito
+ * `enforceAdjudicatedInvisibility: false` e usando Visão às Cegas real (alcance + LoE). */
 function attackingWhileUnseen(state: CombatState, attacker: Combatant, target: Combatant): boolean {
   if (activeActionOptions?.enforceAdjudicatedInvisibility === false) return false;
   const attackerSuppressed = visionMagicSuppressedAt(state, attacker);
@@ -524,12 +527,10 @@ function attackingWhileUnseen(state: CombatState, attacker: Combatant, target: C
     );
   }
   if (!hasEffectiveInvisibility(state, attacker)) return false;
-  if (activeActionOptions?.getConcealmentPercent) {
-    return (activeActionOptions.getConcealmentPercent(target, attacker, state) ?? 0) === 50;
-  }
   return (
     !hasActiveSeeInvisibility(state, target, attacker) &&
-    !hasActiveTrueSeeing(state, target, attacker)
+    !hasActiveTrueSeeing(state, target, attacker) &&
+    !hasBlindsightOnTarget(state, target, attacker)
   );
 }
 
@@ -1727,7 +1728,12 @@ function skipInactive(state: CombatState, rng: Rng): void {
         }
       }
     }
-    if (hasCondition(actor, "dead") || !canAct(actor)) {
+    if (hasCondition(actor, "dead")) {
+      stepTurnIndex(state);
+      guard += 1;
+      continue;
+    }
+    if (!canAct(actor)) {
       if (!(hasCondition(actor, "paralyzed") && !hasFreedomOfMovement(actor)) && !hasCondition(actor, "dazed") && !hasCondition(actor, "stunned") && !hasCondition(actor, "rebuked")) {
         stepTurnIndex(state);
         guard += 1;
@@ -1772,20 +1778,26 @@ function skipInactive(state: CombatState, rng: Rng): void {
       }
     }
     if (hasCondition(actor, "paralyzed") && !hasFreedomOfMovement(actor)) {
-      const repeated = resolveP2RepeatedSavesAtTurnStart({
-        state,
-        actor,
-        rng,
-        hooks: {
-          logFn: (ev) => log(state, ev),
-          onEffectsRemovedFn: (st, tgt, removed, r) => {
-            revertSizeGrowthEffectsOnCombatant(st, tgt, removed, (ev) => log(st, ev));
-            syncLegacyCombatantBuffFields(tgt);
-            resolveEndOfEffectSacrifices(st, tgt, removed, r);
-            handleFlightEffectsRemoved(st, tgt, removed, r, flightHooks(), "expired");
-          },
-        },
-      });
+      resetTurnFlags(actor);
+      const repeated = canAttemptHoldRepeatedSave(actor)
+        ? resolveP2RepeatedSavesAtTurnStart({
+            state,
+            actor,
+            rng,
+            hooks: {
+              logFn: (ev) => log(state, ev),
+              onEffectsRemovedFn: (st, tgt, removed, r) => {
+                revertSizeGrowthEffectsOnCombatant(st, tgt, removed, (ev) => log(st, ev));
+                syncLegacyCombatantBuffFields(tgt);
+                resolveEndOfEffectSacrifices(st, tgt, removed, r);
+                handleFlightEffectsRemoved(st, tgt, removed, r, flightHooks(), "expired");
+              },
+            },
+          })
+        : { attempted: false, broken: false, consumedTurn: false };
+      if (hasCondition(actor, "dazed")) {
+        removeCondition(actor, "dazed");
+      }
       const expired = tickActiveEffects(actor);
       if (expired.length > 0) {
         revertSizeGrowthEffectsOnCombatant(state, actor, expired, (ev) => log(state, ev));
@@ -2358,11 +2370,20 @@ function listAooReactors(
   fromElevationFeet?: number,
 ): Combatant[] {
   const moverElev = fromElevationFeet ?? combatantElevationFeet(state.map, mover);
+  const hasFogZone = Boolean(
+    state.zones?.some((z) => z.expiresRound >= state.round && z.obscuresVision),
+  );
+  const moverHasEffects = Boolean(mover.activeEffects?.length);
   return state.combatants.filter(
     (enemy) =>
       enemy.team !== mover.team &&
       canMakeAoo(enemy, state) &&
       !attackingWhileUnseen(state, mover, enemy) &&
+      ((!hasFogZone && !moverHasEffects && !hasCondition(enemy, "blinded")) ||
+        computeP2SpellConcealment(state, enemy, mover, {
+          attackerHasBlindsight: hasBlindsightOnTarget(state, enemy, mover),
+          enforceInvisibility: activeActionOptions?.enforceAdjudicatedInvisibility !== false,
+        }).percent < 50) &&
       (!movement || !alreadyTookMovementAoo(enemy, mover.id)) &&
       isCombatThreatenedBy(
         state,
@@ -2432,6 +2453,20 @@ function logDeniedAoo(
     if (isSwarmCreature(enemy)) continue;
     if (enemy.team === mover.team || (!meleeAttack(enemy, state) && !enemy.eldritchGlaiveActive)) continue;
     if (isGloballyGrappled(state, enemy.id)) continue;
+    const mayConceal =
+      hasCondition(enemy, "blinded") ||
+      Boolean(mover.activeEffects?.length) ||
+      Boolean(state.zones?.some((z) => z.expiresRound >= state.round && z.obscuresVision));
+    if (
+      mayConceal &&
+      (attackingWhileUnseen(state, mover, enemy) ||
+        computeP2SpellConcealment(state, enemy, mover, {
+          attackerHasBlindsight: hasBlindsightOnTarget(state, enemy, mover),
+          enforceInvisibility: activeActionOptions?.enforceAdjudicatedInvisibility !== false,
+        }).percent >= 50)
+    ) {
+      continue;
+    }
     if (
       !isCombatThreatenedBy(
         state,
@@ -3368,6 +3403,14 @@ function resolveAttack(
 
   breakCharmOnHostileAct(state, attacker, target, (ev) => log(state, ev));
 
+  const needsP2ConcealOrMirror =
+    hasCondition(attacker, "blinded") ||
+    Boolean(target.activeEffects?.length) ||
+    Boolean(state.zones?.some((z) => z.expiresRound >= state.round && z.obscuresVision));
+  const attackerHasBlindsight = needsP2ConcealOrMirror
+    ? hasBlindsightOnTarget(state, attacker, target)
+    : false;
+
   // SRD 3.5 Mirror Image: antes de resolver acerto real, sorteia entre o conjurador e as imagens ilusórias
   if (getActiveMirrorImageEffect(target, visionMagicSuppressedAt(state, target))) {
     const mirrorResult = resolveP2MirrorImageInterception({
@@ -3376,6 +3419,7 @@ function resolveAttack(
       defender: target,
       attackTotal: autoMiss ? -999 : total,
       autoHit,
+      attackerHasBlindsight,
       rng,
       logFn: (ev) => log(state, ev),
     });
@@ -3464,6 +3508,7 @@ function resolveAttack(
 
   const externalConcealment = activeActionOptions?.getConcealmentPercent?.(attacker, target, state) ?? 0;
   const p2Concealment = computeP2SpellConcealment(state, attacker, target, {
+    attackerHasBlindsight,
     strikesEthereal: attack.damageType === "force",
     enforceInvisibility: activeActionOptions?.enforceAdjudicatedInvisibility !== false,
   });
@@ -6977,6 +7022,7 @@ function resolveSpellEffect(
         attacker: actor,
         defender: singleDirectTarget,
         autoHit: effect.kind === "magic-missile",
+        attackerHasBlindsight: hasBlindsightOnTarget(state, actor, singleDirectTarget),
         rng,
         logFn: (ev) => log(state, ev),
       });
@@ -13868,6 +13914,7 @@ function applyActionImpl(
     if (
       provokes &&
       canMakeAoo(target, next) &&
+      !attackingWhileUnseen(next, actor, target) &&
       isCombatantThreatenedBy(next, actor, target, effectiveThreatReachFeet(target))
     ) {
       const result = provokeAoo(next, actor, actor.position, rng, "tentativa de agarrar", {
@@ -13882,6 +13929,7 @@ function applyActionImpl(
         paused = true;
       } else if (result === "ok" && canAct(actor)) {
         const queued = resolveGrappleStart(next, actor, target, rng, { initiatorHpBefore: hpBefore });
+        endOrdinaryInvisibility(next, actor);
         if (queued) paused = true;
         else spendStandardAction(actor);
       } else if (result === "prone" || result === "stopped") {
@@ -13889,6 +13937,7 @@ function applyActionImpl(
       }
     } else {
       const queued = resolveGrappleStart(next, actor, target, rng);
+      endOrdinaryInvisibility(next, actor);
       if (queued) paused = true;
       else spendStandardAction(actor);
     }
@@ -13900,6 +13949,7 @@ function applyActionImpl(
       spendStandardAction(actor);
     }
   } else if (action.type === "grapple-damage") {
+    endOrdinaryInvisibility(next, actor);
     if (tryEnqueueActivePlayerCheck(next, actor, chosen, options)) {
       paused = true;
     } else {
@@ -13907,6 +13957,7 @@ function applyActionImpl(
       spendStandardAction(actor);
     }
   } else if (action.type === "grapple-pin") {
+    endOrdinaryInvisibility(next, actor);
     if (tryEnqueueActivePlayerCheck(next, actor, chosen, options)) {
       paused = true;
     } else {
@@ -13915,6 +13966,7 @@ function applyActionImpl(
     }
   } else if (action.type === "grapple-hog-tie") {
     const hogAction = { ...chosen, ...(action.useRope !== undefined ? { useRope: action.useRope } : {}) };
+    endOrdinaryInvisibility(next, actor);
     if (tryEnqueueActivePlayerCheck(next, actor, hogAction, options)) {
       paused = true;
     } else {

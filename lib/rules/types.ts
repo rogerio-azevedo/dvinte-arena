@@ -558,6 +558,8 @@ export interface ActiveEffect {
     descriptor?: "fear" | "sleep" | "mind-affecting" | "paralysis" | "poison" | "disease";
     school?: string;
     sourceLabel: string;
+    /** Chave determinística do último turno em que este TR foi tentado (garante no máx. 1 tentativa por turno). */
+    lastAttemptedTurnKey?: string;
   };
   /** Lote P2: influência mental estruturada (Enfeitiçar / Dominar) — jamais altera `ownerId` nem sequestra PC real. */
   mentalInfluence?: {
@@ -1280,6 +1282,8 @@ export interface CombatAction {
   blindnessDeafnessChoice?: "blinded" | "deafened";
   /** Diretiva limitada emitida como ação de movimento a um humanoide NPC dominado (`dominate-command`). */
   dominateDirective?: "stand-still" | "fight-for-caster" | "retreat";
+  /** Autorização explícita do Mestre (somente role === "gm" em comando explícito) para marcar controle mental (Enfeitiçar/Dominar) sobre PC real sob arbitragem de cena — jamais transfere posse/turno. */
+  gmAuthorizePcMentalControl?: boolean;
   /** Modo de Dissipar Magia Maior: alvo único (criatura) ou explosão em área de 6 m (20 pés). */
   dispelMode?: "targeted" | "area";
   /** ID opcional de efeito específico em Dissipar Magia Maior direcionado. */

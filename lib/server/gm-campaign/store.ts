@@ -3099,7 +3099,10 @@ export async function executeGmSessionCommand(
 
     let extraReceipt: Record<string, unknown> = {};
 
-    const combatApplyOpts = (run: GmEncounterRunData): ApplyActionOptions => ({
+    const combatApplyOpts = (
+      run: GmEncounterRunData,
+      opts: { allowGmArbitrationOnPc?: boolean } = {},
+    ): ApplyActionOptions => ({
       aooMode: "prompt",
       shouldPromptAoo: (reactor) => {
         if (reactor.team === "party" && reactor.ownerId) return true;
@@ -3116,8 +3119,9 @@ export async function executeGmSessionCommand(
       },
       revealHpInLog: (target) =>
         target.team === "party" || camp.settings.showEnemyHpToPlayers,
-      enforceAdjudicatedInvisibility: Boolean(run.vision?.enabled && run.vision.mode !== "off" && (run.vision.enforceConcealment || camp.settings.enforceIlluminationConcealment)),
-      allowGmArbitrationOnPc: true,
+      // SRD 3.5: invisibilidade mágica e camuflagem de magias P2 operam independentemente do Fog de mapa estar ligado ou desligado.
+      enforceAdjudicatedInvisibility: true,
+      allowGmArbitrationOnPc: Boolean(opts.allowGmArbitrationOnPc),
       getConcealmentPercent: (attacker, target, current) =>
         combatConcealmentForAttack({ ...run, combat: current }, attacker, target, camp.settings),
     });
@@ -3959,6 +3963,13 @@ export async function executeGmSessionCommand(
             409,
           );
         }
+        if (action.gmAuthorizePcMentalControl && !isGm) {
+          throw new GmCampaignError(
+            "Apenas o Mestre pode autorizar arbitragem explícita de controle mental sobre personagem jogador (PC).",
+            403,
+          );
+        }
+        const explicitGmPcMentalAuth = Boolean(isGm && action.gmAuthorizePcMentalControl);
         // A resolução parcial atual depende de todos os mortos-vivos afetáveis.
         // Recuse antes de qualquer consulta de legalidade, sem inspecionar alvos ocultos.
         if (!isGm && (action.type === "turn-undead" || action.type === "greater-turn-undead") && run.vision?.enabled && run.vision.mode !== "off") {
@@ -4112,10 +4123,9 @@ export async function executeGmSessionCommand(
             combat: run.combat,
             action,
             vision: run.vision,
-            ...(action.type === "full-attack" && action.style === "whirlwind" && run.vision?.enabled
-              ? { partyBuilds: (await loadHeroesWithMembers(tx, campaignId)).map((hero) => ({ ...hero.build, id: hero.heroId })) }
-              : {}),
-            applyOpts: combatApplyOpts(run),
+            enforcePerceptionValidation: !isGm,
+            partyBuilds: (await loadHeroesWithMembers(tx, campaignId)).map((hero) => ({ ...hero.build, id: hero.heroId })),
+            applyOpts: combatApplyOpts(run, { allowGmArbitrationOnPc: explicitGmPcMentalAuth }),
           });
           run.combat = applied.combat;
           if (

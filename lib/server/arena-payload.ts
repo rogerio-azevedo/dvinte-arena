@@ -1,14 +1,48 @@
-import { redactAnyspellPreparationFromBuild } from "@/lib/rules/anyspell";
 import { projectInteractiveRollsForViewer } from "@/lib/rules/interactive-rolls";
+import { redactAnyspellPreparationFromBuild } from "@/lib/rules/anyspell";
 import { combatantVisionObserver } from "@/lib/rules/combat-vision";
+import { sanitizeActiveEffectsForViewer } from "@/lib/rules/effective-sheet";
 import { getEffectiveZoneCells, glitterdustHidePenalty } from "@/lib/rules/spells/p2-rules";
 import { combatantElevationFeet } from "@/lib/rules/terrain";
 import { isCombatantInvisible, isTargetPreciselyDetected } from "@/lib/rules/vision";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
-import type { CombatState, Team } from "@/lib/rules/types";
+import type { CharacterBuild, CombatAction, CombatState, Team } from "@/lib/rules/types";
 import type { ArenaRecord } from "./models";
 
 const HP_ANNOTATION = /\s*\((?:PV|agora)\s*-?\d+\)|\s*\(Contusão\s+\d+[^)]*\)/g;
+
+const NEUTRAL_PVP_SCORES = { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } as const;
+
+/**
+ * Redige detalhes táticos privados da ficha de um oponente VISÍVEL em PvP ativo
+ * (grimório, preparos/Anyspell, atributos reais, talentos, perícias, mochila/inventário),
+ * mantendo apenas metadados públicos necessários para HUD (nome, raça/classe/nível, retrato/token).
+ */
+function redactVisibleEnemyBuildForActivePvp(build: CharacterBuild): CharacterBuild {
+  const base = redactAnyspellPreparationFromBuild(build);
+  return {
+    id: base.id,
+    name: base.name,
+    raceId: base.raceId,
+    classId: base.classId,
+    level: base.level,
+    alignment: base.alignment,
+    baseScores: { ...NEUTRAL_PVP_SCORES },
+    skillRanks: {},
+    feats: [],
+    weaponId: base.weaponId,
+    secondaryWeaponId: base.secondaryWeaponId,
+    armorId: base.armorId,
+    shieldId: base.shieldId,
+    spells: [],
+    xp: 0,
+    ...(base.ownerId ? { ownerId: base.ownerId } : {}),
+    ...(base.ownerName ? { ownerName: base.ownerName } : {}),
+    ...(base.tokenId ? { tokenId: base.tokenId } : {}),
+    ...(base.portrait ? { portrait: base.portrait } : {}),
+    ...(base.profile ? { profile: base.profile } : {}),
+  };
+}
 
 function maskEnemyHp(hp: number): number {
   if (hp > 0) return 1;
@@ -17,10 +51,116 @@ function maskEnemyHp(hp: number): number {
   return -10;
 }
 
+/**
+ * Calcula canonicamente os IDs de oponentes não percebidos pelo time do usuário
+ * (invisibilidade mágica SRD ou ocultos atrás de zonas de névoa/Sleet Storm sem detecção real).
+ * Compartilhado entre projeção de payload PvP e validação pré-ação da rota de ação.
+ */
+export function computeHiddenEnemyIdsForArenaViewer(
+  combat: CombatState,
+  you: string | null,
+): Set<string> {
+  const hiddenEnemyIds = new Set<string>();
+  if (combat.status !== "active" || !you) return hiddenEnemyIds;
+  const combatants = combat.combatants ?? [];
+  const viewerTeam: Team | null =
+    combatants.find((c) => c.ownerId === you)?.team ?? null;
+  if (!viewerTeam) return hiddenEnemyIds;
+
+  const viewerAllies = combatants.filter((c) => c.team === viewerTeam);
+  const hasSpatialMap = Boolean(
+    combat.map &&
+      typeof combat.map.width === "number" &&
+      typeof combat.map.height === "number" &&
+      viewerAllies.every((ally) => Boolean(ally.position)),
+  );
+  if (!hasSpatialMap) return hiddenEnemyIds;
+
+  const hasFogZones = Boolean(
+    combat.zones?.some((z) => z.expiresRound >= combat.round && z.obscuresVision),
+  );
+  const hasPotentiallyHiddenEnemy =
+    hasFogZones ||
+    combatants.some(
+      (enemy) =>
+        enemy.team !== viewerTeam &&
+        Boolean(enemy.activeEffects?.length) &&
+        isCombatantInvisible(enemy, false),
+    );
+  if (!hasPotentiallyHiddenEnemy) return hiddenEnemyIds;
+
+  const observers = viewerAllies.map((ally) =>
+    combatantVisionObserver(combat.map, ally, undefined, combat),
+  );
+  const allOpen = {
+    enabled: false,
+    width: combat.map.width,
+    height: combat.map.height,
+    cells: new Uint8Array(combat.map.width * combat.map.height).fill(4),
+  };
+  const emptyOverride = { forcedVisible: [], forcedHidden: [] };
+
+  for (const enemy of combatants) {
+    if (enemy.team === viewerTeam || !enemy.position) continue;
+    const suppressed = visionMagicSuppressedAt(combat, enemy);
+    const inv = isCombatantInvisible(enemy, suppressed);
+    if (!inv && !hasFogZones) continue;
+    const target = {
+      position: enemy.position,
+      size: enemy.size ?? "medium",
+      elevationFeet: combatantElevationFeet(combat.map, enemy),
+      invisible: inv,
+    };
+    const detected = observers.some((observer) =>
+      isTargetPreciselyDetected({
+        map: combat.map,
+        observer,
+        visualProjection: allOpen,
+        target,
+        gmOverride: emptyOverride,
+        combat,
+        hidePenalty: glitterdustHidePenalty(enemy, suppressed),
+      }),
+    );
+    if (!detected) hiddenEnemyIds.add(enemy.id);
+  }
+  return hiddenEnemyIds;
+}
+
+/** Valida antes de aplicar/gastar recursos que nenhum alvo/sequência/reação mira um inimigo não percebido. */
+export function arenaActionTargetsPerceived(
+  combat: CombatState,
+  action: CombatAction,
+  hiddenEnemyIds: ReadonlySet<string>,
+): boolean {
+  if (hiddenEnemyIds.size === 0) return true;
+  if (action.targetId && hiddenEnemyIds.has(action.targetId)) return false;
+  if (action.targetIds?.some((tid) => hiddenEnemyIds.has(tid))) return false;
+  if (action.sequence?.some((step) => hiddenEnemyIds.has(step.targetId))) return false;
+  if (action.holdId) {
+    const hold = combat.holds?.find((h) => h.id === action.holdId);
+    if (hold && (hiddenEnemyIds.has(hold.grapplerId) || hiddenEnemyIds.has(hold.targetId))) {
+      return false;
+    }
+  }
+  if (action.type === "aoo" && combat.pendingAoo && hiddenEnemyIds.has(combat.pendingAoo.moverId)) {
+    return false;
+  }
+  if (
+    action.type === "hellfire-shield-react" &&
+    combat.pendingHellfireShield &&
+    hiddenEnemyIds.has(combat.pendingHellfireShield.attackerId)
+  ) {
+    return false;
+  }
+  return true;
+}
+
 function sanitizeOnlineCombatBase(
   combat: CombatState,
   you: string | null,
   pvpEnemyIds?: ReadonlySet<string>,
+  hiddenCombatantIds?: ReadonlySet<string>,
 ): CombatState {
   const combatants = combat.combatants ?? [];
   const viewerControlledActorIds = you
@@ -40,102 +180,135 @@ function sanitizeOnlineCombatBase(
               ? { pvpEnemyCombatantIds: pvpEnemyIds }
               : {}),
             viewerControlledActorIds,
+            ...(hiddenCombatantIds ? { hiddenCombatantIds, hiddenCombatantNames: combatants.filter(c=>hiddenCombatantIds.has(c.id)).map(c=>c.name), visibleCombatantIds: new Set(combatants.filter(c=>!hiddenCombatantIds.has(c.id)).map(c=>c.id)) } : {}),
           }),
         }
       : {}),
   };
 }
 
+
 function projectPvpCombatForViewer(
   combat: CombatState,
   you: string | null,
-): CombatState {
+): { combat: CombatState; currentActorHidden: boolean; hiddenEnemyIds: Set<string> } {
+  const emptyHidden = new Set<string>();
   if (combat.status !== "active" || !you) {
-    return sanitizeOnlineCombatBase(combat, you);
+    return { combat: sanitizeOnlineCombatBase(combat,you), currentActorHidden: false, hiddenEnemyIds: emptyHidden };
   }
   const combatants = combat.combatants ?? [];
   const viewerTeam: Team | null =
     combatants.find((c) => c.ownerId === you)?.team ?? null;
-  if (!viewerTeam) return sanitizeOnlineCombatBase(combat, you);
+  if (!viewerTeam) {
+    return { combat: sanitizeOnlineCombatBase(combat,you), currentActorHidden: false, hiddenEnemyIds: emptyHidden };
+  }
 
   const enemyIds = new Set(
     combatants.filter((c) => c.team !== viewerTeam).map((c) => c.id),
   );
-  if (enemyIds.size === 0) return sanitizeOnlineCombatBase(combat, you);
-
-  const base = sanitizeOnlineCombatBase(combat, you, enemyIds);
-  const nameById = new Map(combatants.map((c) => [c.id, c.name]));
+  if (enemyIds.size === 0) {
+    return { combat: sanitizeOnlineCombatBase(combat,you), currentActorHidden: false, hiddenEnemyIds: emptyHidden };
+  }
 
   // Lote P2: em PvP, oponentes invisíveis ou ocultos atrás de névoa/Sleet Storm sem detecção real
-  // nunca vazam ID, coordenadas, iniciativa, log, lastMove ou pendingSpellCast no payload do adversário.
-  const viewerAllies = combatants.filter((c) => c.team === viewerTeam);
-  const hiddenEnemyIds = new Set<string>();
-  const hasSpatialMap = Boolean(
-    combat.map &&
-      typeof combat.map.width === "number" &&
-      typeof combat.map.height === "number" &&
-      viewerAllies.every((ally) => Boolean(ally.position)),
+  // nunca vazam ID, coordenadas, iniciativa, log, actionLog, lastMove, reações ou efeitos aninhados.
+  const hiddenEnemyIds = computeHiddenEnemyIdsForArenaViewer(combat, you);
+  const base = sanitizeOnlineCombatBase(combat,you,enemyIds,hiddenEnemyIds);
+  const nameById = new Map(combatants.map(c=>[c.id,c.name]));
+  const hiddenUnits = combatants.filter((c) => hiddenEnemyIds.has(c.id));
+  const visibleNames = new Set(
+    combatants.filter((c) => !hiddenEnemyIds.has(c.id)).map((c) => c.name),
   );
-  const hasFogZones = Boolean(combat.zones?.some((z) => z.expiresRound >= combat.round && z.obscuresVision));
-  const hasPotentiallyHiddenEnemy =
-    hasFogZones ||
-    combatants.some(
-      (enemy) =>
-        enemy.team !== viewerTeam &&
-        Boolean(enemy.activeEffects?.length) &&
-        isCombatantInvisible(enemy, false),
+  const referencesHidden = (value: string): boolean =>
+    hiddenUnits.some(
+      (u) =>
+        value.includes(u.id) ||
+        (u.name.length >= 3 && !visibleNames.has(u.name) && value.includes(u.name)),
     );
-  if (hasSpatialMap && hasPotentiallyHiddenEnemy) {
-    const observers = viewerAllies.map((ally) =>
-      combatantVisionObserver(combat.map, ally, undefined, combat),
-    );
-    const allOpen = {
-      enabled: false,
-      width: combat.map.width,
-      height: combat.map.height,
-      cells: new Uint8Array(combat.map.width * combat.map.height).fill(4),
-    };
-    const emptyOverride = { forcedVisible: [], forcedHidden: [] };
-    for (const enemy of combatants) {
-      if (enemy.team === viewerTeam || !enemy.position) continue;
-      const suppressed = visionMagicSuppressedAt(combat, enemy);
-      const inv = isCombatantInvisible(enemy, suppressed);
-      if (!inv && !hasFogZones) continue;
-      const target = {
-        position: enemy.position,
-        size: enemy.size ?? "medium",
-        elevationFeet: combatantElevationFeet(combat.map, enemy),
-        invisible: inv,
-      };
-      const detected = observers.some((observer) =>
-        isTargetPreciselyDetected({
-          map: combat.map,
-          observer,
-          visualProjection: allOpen,
-          target,
-          gmOverride: emptyOverride,
-          combat,
-          hidePenalty: glitterdustHidePenalty(enemy, suppressed),
-        }),
-      );
-      if (!detected) hiddenEnemyIds.add(enemy.id);
-    }
-  }
 
   const projectedCombatants = combatants
     .filter((c) => !hiddenEnemyIds.has(c.id))
     .map((c) => {
       if (c.team === viewerTeam) {
-        if (
-          c.pendingSpellCast &&
-          ((c.pendingSpellCast.targetId && hiddenEnemyIds.has(c.pendingSpellCast.targetId)) ||
-            c.pendingSpellCast.targetIds?.some((id) => hiddenEnemyIds.has(id)))
-        ) {
-          const safeAlly = { ...c };
-          delete safeAlly.pendingSpellCast;
-          return safeAlly;
+        const cloned = structuredClone(c);
+        const isOwner = cloned.ownerId === you;
+        if (cloned.activeEffects?.length) {
+          cloned.activeEffects = sanitizeActiveEffectsForViewer(cloned.activeEffects, {
+            viewerRole: "player",
+            isOwner,
+            hiddenActorIds: hiddenEnemyIds,
+          }).map((effect, index) =>
+            effect.sourceHiddenFromPlayers || referencesHidden(effect.id)
+              ? {
+                  ...effect,
+                  id: `effect-oculto:${c.id}:${index}`,
+                  ...(effect.label && referencesHidden(effect.label)
+                    ? { label: "Efeito de origem oculta" }
+                    : {}),
+                  ...(effect.description && referencesHidden(effect.description)
+                    ? { description: "Efeito de origem oculta" }
+                    : {}),
+                }
+              : effect,
+          );
         }
-        return c;
+        if (
+          cloned.pendingSpellCast &&
+          ((!isOwner) ||
+            (cloned.pendingSpellCast.targetId && hiddenEnemyIds.has(cloned.pendingSpellCast.targetId)) ||
+            cloned.pendingSpellCast.targetIds?.some((id) => hiddenEnemyIds.has(id)) ||
+            (cloned.pendingSpellCast.dispelEffectId &&
+              referencesHidden(cloned.pendingSpellCast.dispelEffectId)))
+        ) {
+          delete cloned.pendingSpellCast;
+        }
+        if (
+          cloned.activeTransformation?.casterActorId &&
+          hiddenEnemyIds.has(cloned.activeTransformation.casterActorId)
+        ) {
+          delete cloned.activeTransformation.casterActorId;
+          if (referencesHidden(cloned.activeTransformation.sourceLabelPt)) {
+            cloned.activeTransformation.sourceLabelPt = "Origem oculta";
+          }
+        }
+        if (cloned.companionMeta && hiddenEnemyIds.has(cloned.companionMeta.ownerCombatantId)) {
+          delete cloned.companionMeta;
+        }
+        if (cloned.aooMovementFrom) {
+          cloned.aooMovementFrom = cloned.aooMovementFrom.filter((id) => !hiddenEnemyIds.has(id));
+        }
+        if (cloned.springTargetId && hiddenEnemyIds.has(cloned.springTargetId)) {
+          delete cloned.springTargetId;
+        }
+        if (
+          cloned.activeCompanionCommand?.targetId &&
+          hiddenEnemyIds.has(cloned.activeCompanionCommand.targetId)
+        ) {
+          delete cloned.activeCompanionCommand;
+        }
+        if (cloned.engulfedById && hiddenEnemyIds.has(cloned.engulfedById)) {
+          delete cloned.engulfedById;
+        }
+        if (cloned.restraint && hiddenEnemyIds.has(cloned.restraint.binderId)) {
+          cloned.restraint.binderId = "origem-oculta";
+        }
+        if (cloned.attackSequence?.rendHitsByTarget) {
+          cloned.attackSequence.rendHitsByTarget = Object.fromEntries(
+            Object.entries(cloned.attackSequence.rendHitsByTarget).filter(
+              ([id]) => !hiddenEnemyIds.has(id),
+            ),
+          );
+        }
+        if (cloned.attackSequence?.rendTriggeredTargets) {
+          cloned.attackSequence.rendTriggeredTargets =
+            cloned.attackSequence.rendTriggeredTargets.filter((id) => !hiddenEnemyIds.has(id));
+        }
+        if (cloned.tempHpSources) {
+          cloned.tempHpSources = cloned.tempHpSources.filter(
+            (source) => !referencesHidden(JSON.stringify(source)),
+          );
+        }
+        return cloned;
       }
       const redacted = {
         ...c,
@@ -160,55 +333,104 @@ function projectPvpCombatForViewer(
         spellSlots: [],
         casterProgressions: undefined,
         nonlethalDamage: 0,
+        ...(c.aooMovementFrom
+          ? { aooMovementFrom: c.aooMovementFrom.filter((id) => !hiddenEnemyIds.has(id)) }
+          : {}),
+        ...(c.springTargetId && hiddenEnemyIds.has(c.springTargetId)
+          ? { springTargetId: undefined }
+          : {}),
+        ...(c.activeCompanionCommand?.targetId && hiddenEnemyIds.has(c.activeCompanionCommand.targetId)
+          ? { activeCompanionCommand: undefined }
+          : {}),
+        ...(c.engulfedById && hiddenEnemyIds.has(c.engulfedById)
+          ? { engulfedById: undefined }
+          : {}),
+        ...(c.restraint && hiddenEnemyIds.has(c.restraint.binderId)
+          ? { restraint: { ...c.restraint, binderId: "origem-oculta" } }
+          : {}),
+        ...(c.companionMeta && hiddenEnemyIds.has(c.companionMeta.ownerCombatantId)
+          ? { companionMeta: undefined }
+          : {}),
       };
       // Em PvP, não revelar preparações privadas (incluindo escolha de Anyspell) do oponente
       delete redacted.preparedEntries;
-      delete redacted.pendingSpellCast;
       return redacted;
     });
   const visibleIds = new Set(projectedCombatants.map((c) => c.id));
   const projectedInitiative = (combat.initiative ?? []).filter((entry) => visibleIds.has(entry.id));
   const currentId = combat.initiative?.[combat.turnIndex]?.id;
-  const projectedTurnIndex = Math.max(
-    0,
-    projectedInitiative.findIndex((entry) => entry.id === currentId),
-  );
+  const currentActorHidden = Boolean(currentId && hiddenEnemyIds.has(currentId));
+  const projectedTurnIndex = currentActorHidden
+    ? -1
+    : Math.max(0, projectedInitiative.findIndex((entry) => entry.id === currentId));
+
+  const safePendingAoo =
+    combat.pendingAoo &&
+    visibleIds.has(combat.pendingAoo.reactorId) &&
+    visibleIds.has(combat.pendingAoo.moverId)
+      ? {
+          ...structuredClone(combat.pendingAoo),
+          reason: referencesHidden(combat.pendingAoo.reason) ? "Reação" : combat.pendingAoo.reason,
+          remainingReactorIds: combat.pendingAoo.remainingReactorIds.filter((id) => visibleIds.has(id)),
+          remainingPath: [],
+          remainingFlightPath: undefined,
+          interrupted: { type: "end-turn" as const, actorId: combat.pendingAoo.moverId },
+        }
+      : undefined;
+
+  const safePendingHellfireShield =
+    combat.pendingHellfireShield &&
+    visibleIds.has(combat.pendingHellfireShield.defenderId) &&
+    visibleIds.has(combat.pendingHellfireShield.attackerId)
+      ? structuredClone(combat.pendingHellfireShield)
+      : undefined;
 
   return {
-    ...base,
-    turnIndex: hiddenEnemyIds.size > 0 ? projectedTurnIndex : combat.turnIndex,
-    initiative: (hiddenEnemyIds.size > 0 ? projectedInitiative : combat.initiative).map(entry => enemyIds.has(entry.id) ? { id: entry.id, total: entry.total, dex: 10 } : {...entry}),
-    combatants: projectedCombatants,
-    lastMove:
-      combat.lastMove && hiddenEnemyIds.has(combat.lastMove.actorId)
-        ? undefined
-        : combat.lastMove,
-    pendingAoo:
-      combat.pendingAoo &&
-      (hiddenEnemyIds.has(combat.pendingAoo.reactorId) || hiddenEnemyIds.has(combat.pendingAoo.moverId))
-        ? undefined
-        : combat.pendingAoo,
-    holds: combat.holds?.filter((h) => !hiddenEnemyIds.has(h.grapplerId) && !hiddenEnemyIds.has(h.targetId)),
-    zones: combat.zones?.map((zone, idx) => {
-      const hidesOrigin =
-        hiddenEnemyIds.has(zone.sourceActorId) ||
-        Boolean(zone.anchorActorId && hiddenEnemyIds.has(zone.anchorActorId));
-      const cells = getEffectiveZoneCells(combat, zone);
-      if (!hidesOrigin) return { ...zone, cells };
-      return {
-        ...zone,
-        id: `zona-oculta:${idx}`,
-        sourceActorId: "origem-oculta",
-        anchorActorId: undefined,
-        origin: undefined,
-        cells,
-        label: zone.kind === "silence" ? "Silêncio mágico" : "Área afetada",
-      };
-    }),
-    log: (combat.log ?? []).filter(entry =>
-      !(entry.actorId && hiddenEnemyIds.has(entry.actorId)) &&
-      !(entry.targetId && hiddenEnemyIds.has(entry.targetId))
-    ).map((entry) => {
+    currentActorHidden,
+    hiddenEnemyIds,
+    combat: {
+      ...base,
+      seed: 0,
+      rngState: 0,
+      // Jamais expõe actionLog/replay completo em PvP ativo (previne vazamento de ações/posições secretas)
+      actionLog: [],
+      turnIndex: hiddenEnemyIds.size > 0 ? projectedTurnIndex : combat.turnIndex,
+      initiative: (hiddenEnemyIds.size > 0 ? projectedInitiative : combat.initiative).map(entry=>enemyIds.has(entry.id)?{id:entry.id,total:entry.total,dex:10}:{...entry}),
+      combatants: projectedCombatants,
+      lastMove:
+        combat.lastMove && hiddenEnemyIds.has(combat.lastMove.actorId)
+          ? undefined
+          : combat.lastMove,
+      pendingAoo: safePendingAoo,
+      pendingHellfireShield: safePendingHellfireShield,
+      holds: combat.holds?.filter(
+        (h) => !hiddenEnemyIds.has(h.grapplerId) && !hiddenEnemyIds.has(h.targetId),
+      ),
+      zones: combat.zones?.map((zone, idx) => {
+        const hidesOrigin =
+          hiddenEnemyIds.has(zone.sourceActorId) ||
+          Boolean(zone.anchorActorId && hiddenEnemyIds.has(zone.anchorActorId));
+        const cells = getEffectiveZoneCells(combat, zone);
+        if (!hidesOrigin) return { ...zone, cells };
+        return {
+          ...zone,
+          id: `zona-oculta:${idx}`,
+          sourceActorId: "origem-oculta",
+          anchorActorId: undefined,
+          origin: undefined,
+          cells,
+          label: zone.kind === "silence" ? "Silêncio mágico" : "Área afetada",
+        };
+      }),
+      log: (combat.log ?? [])
+        .filter((entry) => {
+          if (entry.actorId && hiddenEnemyIds.has(entry.actorId)) return false;
+          if (entry.targetId && hiddenEnemyIds.has(entry.targetId)) return false;
+          if (entry.presentationGroup && hiddenEnemyIds.has(entry.presentationGroup.actorId)) return false;
+          if (hiddenEnemyIds.size > 0 && referencesHidden(JSON.stringify(entry))) return false;
+          return true;
+        })
+        .map((entry) => {
       const enemyActor = Boolean(entry.actorId && enemyIds.has(entry.actorId));
       const enemyTarget = Boolean(entry.targetId && enemyIds.has(entry.targetId));
       const request = combat.interactiveRolls?.recentResolved.find(r => r.id === entry.rollRequestId);
@@ -293,7 +515,8 @@ function projectPvpCombatForViewer(
       delete nextEntry.nonlethalTotal;
       delete nextEntry.hpHealed;
       return nextEntry;
-    }),
+        }),
+    },
   };
 }
 
@@ -306,16 +529,39 @@ export function arenaPayload(
   title = record.title,
 ) {
   const progressionPolicy = record.progressionPolicy ?? "legacy-persistent";
-  const combat =
+  const projected =
     record.mode === "pvp"
       ? projectPvpCombatForViewer(record.combat, you)
-      : sanitizeOnlineCombatBase(record.combat, you);
+      : { combat: sanitizeOnlineCombatBase(record.combat,you), currentActorHidden: false, hiddenEnemyIds: new Set<string>() };
+  const combat = projected.combat;
+  const hiddenEnemyIds = projected.hiddenEnemyIds;
   const viewerTeam = record.mode === "pvp" && record.combat.status === "active" && you
     ? record.combat.combatants.find((unit) => unit.ownerId === you)?.team
     : undefined;
   const privateEnemyIds = viewerTeam
     ? new Set(record.combat.combatants.filter((unit) => unit.team !== viewerTeam).map((unit) => unit.id))
     : null;
+  const projectedBuilds = privateEnemyIds
+    ? record.builds
+        .filter((build) => !hiddenEnemyIds.has(build.id))
+        .map((build) =>
+          privateEnemyIds.has(build.id) ? redactVisibleEnemyBuildForActivePvp(build) : build,
+        )
+    : record.builds;
+  const projectedDamageHistory =
+    hiddenEnemyIds.size > 0
+      ? Object.fromEntries(
+          Object.entries(record.damageHistory ?? {}).filter(([id]) => !hiddenEnemyIds.has(id)),
+        )
+      : record.damageHistory;
+  const projectedTrades =
+    progressionPolicy === "sandbox"
+      ? []
+      : hiddenEnemyIds.size > 0
+        ? record.trades.filter(
+            (trade) => !trade.sides.some((side) => hiddenEnemyIds.has(side.characterId)),
+          )
+        : record.trades;
   return {
     id: record.id,
     title,
@@ -324,12 +570,13 @@ export function arenaPayload(
     sandbox: progressionPolicy === "sandbox",
     lobbyId: record.lobbyId,
     stage: record.stage,
-    builds: privateEnemyIds ? record.builds.map((build) => privateEnemyIds.has(build.id) ? redactAnyspellPreparationFromBuild(build) : build) : record.builds,
+    builds: projectedBuilds,
     combat,
+    ...(projected.currentActorHidden ? { currentActorHidden: true } : {}),
     version: record.version,
     reward: record.reward,
-    damageHistory: record.damageHistory,
-    trades: progressionPolicy === "sandbox" ? [] : record.trades,
+    damageHistory: projectedDamageHistory,
+    trades: projectedTrades,
     diceStyles: record.diceStyles ?? {},
     you,
     serverNowMs: Date.now(),

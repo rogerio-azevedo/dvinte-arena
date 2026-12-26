@@ -12,7 +12,7 @@ import { resolveCompendiumEntry } from "@/lib/data/compendium/query";
 import { getSpellShard } from "@/lib/data/compendium/shards";
 import { combatantFromBuild } from "@/lib/game/build-character";
 import { buildGrimoireView } from "@/lib/game/grimoire-view";
-import { combatConcealmentForAttack, syncRunVisionMemory } from "@/lib/game/gm-campaign/engine";
+import { combatConcealmentForAttack, resolveCombatActionWithFogBump, syncRunVisionMemory } from "@/lib/game/gm-campaign/engine";
 import { projectEncounterRunForPlayer } from "@/lib/game/gm-campaign/projection";
 import { DEFAULT_GM_CAMPAIGN_SETTINGS, type GmEncounterRunData } from "@/lib/game/gm-campaign/types";
 import { buildDelegatedPerceptionProjection, filterLegalActionsByPerception } from "@/lib/game/gm-copilot/delegation";
@@ -28,7 +28,9 @@ import {
   isCombatantInvisible,
   resolveVisionProfile,
 } from "@/lib/rules/vision";
-import { arenaPayload } from "@/lib/server/arena-payload";
+import { arenaActionTargetsPerceived, arenaPayload, computeHiddenEnemyIdsForArenaViewer } from "@/lib/server/arena-payload";
+import { hasBlindsightOnTarget } from "@/lib/rules/combat-vision";
+import { validateDurationMetamagic } from "./metamagic";
 import { queryCharacterCatalog } from "@/lib/server/gm-copilot/character-catalog";
 import type { CharacterBuild, CombatState, Combatant } from "@/lib/rules/types";
 import { getSpell, P2_SPELL_IDS, SPELLS } from "./catalog";
@@ -39,7 +41,13 @@ import {
   summarizeAllSpellCoverage,
 } from "./coverage-matrix";
 import { SPELL_EFFECTS } from "./effects";
-import { resolveCharmOpposedCharismaCheck, resolveP2BuffEffect, rollSolidFogFallReduction } from "./p2-combat";
+import {
+  resolveCharmOpposedCharismaCheck,
+  resolveP2BuffEffect,
+  resolveP2MirrorImageInterception,
+  resolveP2RepeatedSavesAtTurnStart,
+  rollSolidFogFallReduction,
+} from "./p2-combat";
 import { buildRepeatedSaveCheckSpec, computeMirrorImageAc, computeP2SpellConcealment } from "./p2-rules";
 import {
   ALL_AUDITED_SPELL_IDS,
@@ -1288,5 +1296,424 @@ describe("P2 — UI ActionBar (seletor Cegueira/Surdez e conjuração em ponto)"
     const pointBtn = screen.getByRole("button", { name: /Conjurar na posição atual/i });
     fireEvent.click(pointBtn);
     expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ type: "cast", spellId: "glitterdust", destination: { x: 2, y: 2 } }));
+  });
+});
+
+describe("P2 — Revisão Independente (A–F: controle mental PC, projeção/espera/percepção, Fog OFF vs invisibilidade, Blindsight LoE, Hold gating e Glitterdust/Estender)", () => {
+  test("A) Controle mental (Enfeitiçar/Dominar) sobre PC exige autorização explícita sem gasto se inválido e Charm marcado não restringe IA de PC ausente", () => {
+    const wiz = combatantFromBuild(
+      makeCasterBuild({
+        id: "wiz-a",
+        classId: "wizard",
+        level: 10,
+        preparedSpells: { "wizard:1": ["charm-person"], "wizard:5": ["dominate-person"] },
+      }),
+      { x: 2, y: 2 },
+    );
+    const pcTarget = combatantFromBuild(
+      makeCasterBuild({ id: "pc-target", name: "PC Alvo", classId: "wizard", ownerId: "owner-pc-2" }),
+      { x: 4, y: 2 },
+    );
+    pcTarget.team = "monsters";
+    let state = startCombat({ seed: 901, party: [wiz], monsters: [pcTarget], map: { width: 10, height: 8, walls: [] } });
+    state = forceTurn(state, wiz.id);
+
+    const charmPrep = state.combatants.find((c) => c.id === wiz.id)!.preparedEntries!.find((e) => e.spellId === "charm-person")!;
+    const domPrep = state.combatants.find((c) => c.id === wiz.id)!.preparedEntries!.find((e) => e.spellId === "dominate-person")!;
+
+    // Sem autorização explícita do Mestre: Charm e Dominate sobre PC real falham fail-closed sem gastar espaço nem ação!
+    expect(() =>
+      applyAction(state, { type: "cast", actorId: wiz.id, targetId: pcTarget.id, spellId: "charm-person", preparedEntryId: charmPrep.entryId }),
+    ).toThrow(/autorização explícita do Mestre/i);
+    expect(() =>
+      applyAction(state, { type: "cast", actorId: wiz.id, targetId: pcTarget.id, spellId: "dominate-person", preparedEntryId: domPrep.entryId }),
+    ).toThrow(/autorização explícita do Mestre/i);
+    const liveWiz = state.combatants.find((c) => c.id === wiz.id)!;
+    expect(liveWiz.preparedEntries!.every((e) => !e.spent)).toBe(true);
+    expect(liveWiz.usedStandard).toBe(false);
+    expect(liveWiz.usedFullRound).toBe(false);
+
+    // Mesmo se Charm estiver marcado num PC ausente conduzido por pcPolicy, a IA do PC ausente NÃO restringe seu alvo sem decisão explícita!
+    const absentPc = state.combatants.find((c) => c.id === pcTarget.id)!;
+    absentPc.position = { x: 3, y: 2 };
+    absentPc.activeEffects = [
+      {
+        id: "eff-charm-pc",
+        effectSpecId: "spell:charm-person",
+        appliedRound: 1,
+        remainingRounds: 600,
+        conditions: [],
+        mentalInfluence: {
+          kind: "charm",
+          controllerActorId: wiz.id,
+          controllerTeam: "party",
+          requiresGmArbitration: true,
+          brokenOnThreat: true,
+          suppressedByProtectionFromEvil: true,
+        },
+      },
+    ];
+    state = forceTurn(state, absentPc.id);
+    const aiAbsent = evaluateMonsterActions(state, {
+      pcPolicy: { tactic: "balanced", isActionAllowed: () => true },
+    });
+    expect(aiAbsent.chosen.type).not.toBe("end-turn");
+  });
+
+  test("B) PvP/Mesa/História: zera actionLog, redige reações e efeitos aninhados, mostra espera em turno oculto e valida percepção em áreas/sequência/reações antes de gastar", () => {
+    const heroA = combatantFromBuild(
+      makeCasterBuild({
+        id: "hero-b",
+        classId: "wizard",
+        ownerId: "u-a",
+        preparedSpells: { "wizard:3": ["fireball"] },
+      }),
+      { x: 2, y: 2 },
+    );
+    const hiddenEnemy = combatantFromBuild(
+      makeCasterBuild({ id: "enemy-hidden-b", name: "Espiao Oculto", classId: "wizard", ownerId: "u-b" }),
+      { x: 5, y: 2 },
+    );
+    hiddenEnemy.team = "monsters";
+    hiddenEnemy.activeEffects = [
+      {
+        id: "invis-b",
+        effectSpecId: "spell:invisibility",
+        appliedRound: 1,
+        remainingRounds: 100,
+        conditions: [],
+      },
+    ];
+    heroA.activeEffects = [
+      {
+        id: "eff-shield-from-hidden",
+        effectSpecId: "spell:shield-other",
+        sourceActorId: hiddenEnemy.id,
+        appliedRound: 1,
+        remainingRounds: 60,
+        conditions: [],
+        shieldOtherLink: { casterId: hiddenEnemy.id, maxRangeFeet: 50 },
+      },
+    ];
+    let combat = startCombat({ seed: 902, party: [heroA], monsters: [hiddenEnemy], map: { width: 12, height: 8, walls: [] } });
+    // Simula turno do ator oculto + actionLog secreto + pendingAoo/pendingHellfireShield com referência oculta
+    combat = forceTurn(combat, hiddenEnemy.id);
+    combat.actionLog.push({ type: "move", actorId: hiddenEnemy.id, destination: { x: 5, y: 2 } });
+    combat.pendingAoo = {
+      reactorId: heroA.id,
+      moverId: heroA.id,
+      from: { x: 2, y: 2 },
+      reason: `movimento de ${hiddenEnemy.id}`,
+      remainingPath: [{ x: 3, y: 2 }],
+      remainingReactorIds: [hiddenEnemy.id],
+      interrupted: { type: "attack", actorId: heroA.id, targetId: hiddenEnemy.id },
+      moveOpts: {},
+    };
+    combat.pendingHellfireShield = {
+      attackerId: hiddenEnemy.id,
+      defenderId: heroA.id,
+      triggerReason: "ataque",
+      saveDc: 15,
+      damageDice: "2d6",
+      conCost: 1,
+    };
+
+    const hiddenBuild = makeCasterBuild({
+      id: hiddenEnemy.id,
+      classId: "wizard",
+      level: 10,
+      preparedSpells: { "wizard:2": ["invisibility"] },
+    });
+    hiddenBuild.name = "Espiao Oculto";
+    const pvpPayload = arenaPayload(
+      {
+        id: "arena-b",
+        title: "PvP B",
+        mode: "pvp",
+        stage: 1,
+        settledStage: 0,
+        seed: 902,
+        builds: [hiddenBuild],
+        combat,
+        log: [],
+        version: 2,
+        reward: null,
+        damageHistory: { [heroA.id]: 10, [hiddenEnemy.id]: 24 },
+        trades: [],
+        updatedAt: new Date(),
+      },
+      "u-a",
+    );
+    expect(pvpPayload.currentActorHidden).toBe(true);
+    expect(pvpPayload.combat.turnIndex).toBe(-1);
+    expect(pvpPayload.combat.actionLog).toEqual([]);
+    expect(pvpPayload.combat.pendingHellfireShield).toBeUndefined();
+    expect(pvpPayload.combat.pendingAoo?.remainingPath).toEqual([]);
+    expect(pvpPayload.builds.some((b) => b.id === hiddenEnemy.id)).toBe(false);
+    expect(pvpPayload.damageHistory[hiddenEnemy.id]).toBeUndefined();
+    expect(pvpPayload.damageHistory[heroA.id]).toBe(10);
+    // Verifica o PAYLOAD INTEIRO (incluindo builds e damageHistory, não só combat) contra vazamento!
+    expect(JSON.stringify(pvpPayload)).not.toContain(hiddenEnemy.id);
+    expect(JSON.stringify(pvpPayload)).not.toContain("Espiao Oculto");
+
+    // Validação de percepção em PvP rejeita alvo direto, área com targetId oculto, sequência full-attack e reação AoO
+    const hiddenPvpIds = computeHiddenEnemyIdsForArenaViewer(combat, "u-a");
+    expect(hiddenPvpIds.has(hiddenEnemy.id)).toBe(true);
+    expect(
+      arenaActionTargetsPerceived(
+        combat,
+        { type: "cast", actorId: heroA.id, spellId: "fireball", targetId: hiddenEnemy.id },
+        hiddenPvpIds,
+      ),
+    ).toBe(false);
+    expect(
+      arenaActionTargetsPerceived(
+        combat,
+        {
+          type: "full-attack",
+          actorId: heroA.id,
+          sequence: [{ slotId: "main", attackId: "quarterstaff", targetId: hiddenEnemy.id }],
+        },
+        hiddenPvpIds,
+      ),
+    ).toBe(false);
+    combat.pendingAoo.moverId = hiddenEnemy.id;
+    expect(arenaActionTargetsPerceived(combat, { type: "aoo", actorId: heroA.id }, hiddenPvpIds)).toBe(false);
+    expect(
+      arenaActionTargetsPerceived(combat, { type: "hellfire-shield-react", actorId: heroA.id }, hiddenPvpIds),
+    ).toBe(false);
+
+    // Story e Mesa GM também ocultam turno oculto (turnIndex -1) e recusam alvo oculto MESMO com Fog de mapa OFF!
+    const storyOff = projectCampaignCombatForViewer({ combat, vision: null, viewerHeroIds: [heroA.id], stripSecrets: true });
+    expect(storyOff.currentActorHidden).toBe(true);
+    expect(storyOff.combat.turnIndex).toBe(-1);
+    expect(storyOff.combat.actionLog).toEqual([]);
+    expect(JSON.stringify(storyOff.combat)).not.toContain(hiddenEnemy.id);
+
+    const runOff: GmEncounterRunData = {
+      schemaVersion: 1,
+      encounterId: "enc-off",
+      revisionId: "rev-off",
+      revisionNumber: 1,
+      title: "Fog OFF",
+      mapPresetId: "arena-open",
+      combat,
+      unitControl: {},
+      hiddenUnits: [],
+      creatureSnapshots: {},
+      vision: createInitialSessionVisionState({ enabled: false, mode: "off", ambientLight: "bright" }),
+    };
+    const gmProjOff = projectEncounterRunForPlayer({
+      run: runOff,
+      settings: DEFAULT_GM_CAMPAIGN_SETTINGS,
+      viewerUserId: "u-a",
+      viewerHeroIds: [heroA.id],
+      yourHeroId: heroA.id,
+      partyBuilds: [],
+      paused: false,
+    });
+    expect(gmProjOff.encounter.currentActorHidden).toBe(true);
+    expect(gmProjOff.encounter.combat.turnIndex).toBe(-1);
+    expect(JSON.stringify(gmProjOff.encounter.combat)).not.toContain(hiddenEnemy.id);
+
+    // Tentar conjurar Bola de Fogo contra alvo invisível via resolveCombatActionWithFogBump com Fog OFF falha SEM gastar preparo!
+    const castState = forceTurn({ ...combat, pendingAoo: undefined, pendingHellfireShield: undefined }, heroA.id);
+    const fbPrep = castState.combatants.find((c) => c.id === heroA.id)!.preparedEntries![0]!;
+    expect(() =>
+      resolveCombatActionWithFogBump({
+        combat: castState,
+        action: { type: "cast", actorId: heroA.id, spellId: "fireball", targetId: hiddenEnemy.id, preparedEntryId: fbPrep.entryId },
+        vision: createInitialSessionVisionState({ enabled: false, mode: "off", ambientLight: "bright" }),
+        enforcePerceptionValidation: true,
+        applyOpts: { enforceAdjudicatedInvisibility: true },
+      }),
+    ).toThrow(/visão|ilegal/i);
+    expect(castState.combatants.find((c) => c.id === heroA.id)!.preparedEntries![0]!.spent).toBe(false);
+  });
+
+  test("C) Fog de mapa desligado preserva invisibilidade SRD (quebra ao atacar, +2/nega DES, 50% miss chance), Piscar e IA sem onisciência", () => {
+    const hero = combatantFromBuild(
+      makeCasterBuild({
+        id: "hero-c",
+        classId: "wizard",
+        level: 10,
+        preparedSpells: { "wizard:2": ["invisibility"] },
+      }),
+      { x: 2, y: 2 },
+    );
+    const foe = makeEnemy("foe-c", { x: 3, y: 2 }, { abilities: { str: 14, dex: 18, con: 14, int: 10, wis: 10, cha: 10 } });
+    let state = startCombat({ seed: 903, party: [hero], monsters: [foe], map: { width: 10, height: 8, walls: [] } });
+    state.combatants.find((c) => c.id === foe.id)!.flatFooted = false;
+    state = forceTurn(state, hero.id);
+
+    const fogOff = createInitialSessionVisionState({ enabled: false, mode: "off", ambientLight: "bright" });
+    const invPrep = state.combatants.find((c) => c.id === hero.id)!.preparedEntries![0]!;
+    // Conjura Invisibilidade com Fog OFF
+    state = applyAction(
+      state,
+      { type: "cast", actorId: hero.id, targetId: hero.id, spellId: "invisibility", preparedEntryId: invPrep.entryId },
+      {
+        enforceAdjudicatedInvisibility: true,
+        getConcealmentPercent: (a, t, cur) => combatConcealmentForAttack({ combat: cur, vision: fogOff }, a, t),
+      },
+    );
+    expect(isCombatantInvisible(state.combatants.find((c) => c.id === hero.id)!)).toBe(true);
+
+    // IA do inimigo com Fog OFF NÃO tem onisciência sobre o herói invisível!
+    expect(resolveAiVisibleEnemyIds(state, state.combatants.find((c) => c.id === foe.id)!, fogOff)?.has(hero.id)).toBe(false);
+
+    // Ataque do herói invisível com Fog OFF ganha +2, nega DES do defensor e QUEBRA Invisibilidade comum!
+    state = nextTurnOf(state, hero.id);
+    const afterAttack = applyAction(
+      state,
+      { type: "attack", actorId: hero.id, targetId: foe.id, attackId: hero.attacks[0]!.id },
+      {
+        enforceAdjudicatedInvisibility: true,
+        getConcealmentPercent: (a, t, cur) => combatConcealmentForAttack({ combat: cur, vision: fogOff }, a, t),
+      },
+    );
+    const atkEv = afterAttack.log.find((e) => (e.type === "hit" || e.type === "miss") && e.actorId === hero.id)!;
+    expect(atkEv.modifiers?.some((m) => m.label === "atacante invisível" && m.value === 2)).toBe(true);
+    expect(isCombatantInvisible(afterAttack.combatants.find((c) => c.id === hero.id)!)).toBe(false);
+  });
+
+  test("D) Visão às Cegas usa alcance + LoE real em camuflagem/Mirror Image/ataque e não se confunde com Percepção às Cegas (Blindsense)", () => {
+    const grimlock = makeEnemy("grim", { x: 2, y: 2 }, { templateId: "grimlock" }); // Blindsight 40 pés (SRD)
+    const blindsenseFoe = makeEnemy("bat-sense", { x: 2, y: 2 }, { templateId: "bat-dire" }); // Blindsense 40 pés (NÃO Blindsight!)
+    const wiz = combatantFromBuild(makeCasterBuild({ id: "wiz-d", classId: "wizard", level: 10 }), { x: 6, y: 2 }); // 20 pés de (2,2)
+    wiz.activeEffects = [
+      { id: "invis-d", effectSpecId: "spell:invisibility", appliedRound: 1, remainingRounds: 50, conditions: [] },
+      { id: "mi-d", effectSpecId: "spell:mirror-image", appliedRound: 1, remainingRounds: 50, conditions: [], mirrorImagesRemaining: 5 },
+    ];
+
+    const openState = startCombat({ seed: 904, party: [wiz], monsters: [grimlock, blindsenseFoe], map: { width: 16, height: 8, walls: [] } });
+    const g = openState.combatants.find((c) => c.id === grimlock.id)!;
+    const bs = openState.combatants.find((c) => c.id === blindsenseFoe.id)!;
+    const w = openState.combatants.find((c) => c.id === wiz.id)!;
+
+    // 1. Dentro de 40 pés com LoE livre: Blindsight detecta (0% camuflagem) e ignora Mirror Image!
+    expect(hasBlindsightOnTarget(openState, g, w)).toBe(true);
+    expect(computeP2SpellConcealment(openState, g, w, { attackerHasBlindsight: hasBlindsightOnTarget(openState, g, w) }).percent).toBe(0);
+    // Removendo invisibilidade para testar Mirror Image diretamente contra Blindsight
+    w.activeEffects = [{ id: "mi-d", effectSpecId: "spell:mirror-image", appliedRound: 1, remainingRounds: 50, conditions: [], mirrorImagesRemaining: 5 }];
+    expect(
+      resolveP2MirrorImageInterception({
+        state: openState,
+        attacker: g,
+        defender: w,
+        autoHit: true,
+        rng: createRng(1),
+        logFn: () => {},
+      }).intercepted,
+    ).toBe(false);
+
+    // 2. Fora do alcance de Blindsight (50 pés > 40 pés): Blindsight NÃO alcança!
+    w.position = { x: 12, y: 2 };
+    expect(hasBlindsightOnTarget(openState, g, w)).toBe(false);
+
+    // 3. Dentro do alcance (20 pés), mas com parede sólida contínua bloqueando LoE: Blindsight NÃO atravessa parede!
+    w.position = { x: 6, y: 2 };
+    const solidWall = Array.from({ length: 8 }, (_, y) => `4,${y}`);
+    const wallState = { ...openState, map: { width: 16, height: 8, walls: solidWall } };
+    expect(hasBlindsightOnTarget(wallState, g, w)).toBe(false);
+
+    // 4. Blindsense (Morcego Atroz) NÃO é Blindsight: mantém 50% camuflagem contra invisibilidade!
+    expect(hasBlindsightOnTarget(openState, bs, w)).toBe(false);
+    w.activeEffects = [{ id: "invis-d", effectSpecId: "spell:invisibility", appliedRound: 1, remainingRounds: 50, conditions: [] }];
+    expect(computeP2SpellConcealment(openState, bs, w, { attackerHasBlindsight: hasBlindsightOnTarget(openState, bs, w) }).percent).toBe(50);
+  });
+
+  test("E) Imobilizar Monstro: novo save indisponível quando morto/inconsciente/atordoado e no máx. 1 tentativa por turno", () => {
+    const hero = combatantFromBuild(makeCasterBuild({ id: "hero-e", classId: "wizard" }), { x: 2, y: 2 });
+    const beast = makeEnemy("beast-e", { x: 4, y: 2 }, { saves: { fort: 5, ref: 5, will: 30 } });
+    const state = startCombat({ seed: 905, party: [hero], monsters: [beast], map: { width: 10, height: 8, walls: [] } });
+    const unit = state.combatants.find((c) => c.id === beast.id)!;
+    unit.conditions.push("paralyzed");
+    unit.activeEffects = [
+      {
+        id: "hm-e",
+        effectSpecId: "spell:hold-monster",
+        appliedRound: 1,
+        remainingRounds: 5,
+        conditions: ["paralyzed"],
+        dc: 18,
+        label: "Imobilizar Monstro",
+        repeatedSave: {
+          save: "will",
+          dc: 18,
+          timing: "on-turn-full-round",
+          descriptor: "mind-affecting",
+          school: "enchantment",
+          sourceLabel: "Imobilizar Monstro (novo TR)",
+        },
+      },
+    ];
+    const hooks = { logFn: () => {}, onEffectsRemovedFn: () => {} };
+
+    // Morto, inconsciente (hp < 0) ou atordoado NÃO podem tentar o novo save de Hold!
+    for (const blocker of ["dead", "unconscious", "sleeping", "stunned"] as const) {
+      unit.conditions = ["paralyzed", blocker];
+      expect(resolveP2RepeatedSavesAtTurnStart({ state, actor: unit, rng: createRng(7), hooks }).attempted).toBe(false);
+    }
+    unit.conditions = ["paralyzed"];
+    unit.hp = -2;
+    expect(resolveP2RepeatedSavesAtTurnStart({ state, actor: unit, rng: createRng(7), hooks }).attempted).toBe(false);
+
+    // Vivo e sem condição impeditiva: tenta no máx. UMA vez por turno!
+    unit.hp = 40;
+    unit.saves.will = -10; // falha na 1ª tentativa para testar reentrada no mesmo turno
+    const first = resolveP2RepeatedSavesAtTurnStart({ state, actor: unit, rng: createRng(7), hooks });
+    expect(first.attempted).toBe(true);
+    expect(first.broken).toBe(false);
+    const secondSameTurn = resolveP2RepeatedSavesAtTurnStart({ state, actor: unit, rng: createRng(99), hooks });
+    expect(secondSameTurn.attempted).toBe(false);
+  });
+
+  test("F) Glitterdust SRD 3.5 não tem novo save por rodada e Estender é fail-closed para controle/zonas/permanente/True Seeing", () => {
+    // 1. Glitterdust não grava repeatedSave e não dispara novo TR de Vontade no turno do alvo cego!
+    const wiz = combatantFromBuild(
+      makeCasterBuild({ id: "wiz-f", classId: "wizard", level: 10, preparedSpells: { "wizard:2": ["glitterdust"] } }),
+      { x: 2, y: 2 },
+    );
+    const foe = makeEnemy("foe-f", { x: 4, y: 2 }, { saves: { fort: 2, ref: 2, will: -10 } });
+    let state = startCombat({ seed: 906, party: [wiz], monsters: [foe], map: { width: 10, height: 8, walls: [] } });
+    state = forceTurn(state, wiz.id);
+    const gdPrep = state.combatants.find((c) => c.id === wiz.id)!.preparedEntries![0]!;
+    state = applyAction(state, {
+      type: "cast",
+      actorId: wiz.id,
+      spellId: "glitterdust",
+      destination: { x: 4, y: 2 },
+      preparedEntryId: gdPrep.entryId,
+    });
+    const gdEff = state.combatants.find((c) => c.id === foe.id)!.activeEffects!.find((e) => e.effectSpecId === "spell:glitterdust")!;
+    expect(gdEff.repeatedSave).toBeUndefined();
+    expect(state.combatants.find((c) => c.id === foe.id)!.conditions).toContain("blinded");
+    const savesBefore = state.log.filter((e) => e.type === "save" && e.targetId === foe.id).length;
+    state.combatants.find((c) => c.id === foe.id)!.saves.will = 30;
+    state = applyAction(state, { type: "end-turn", actorId: wiz.id });
+    const savesAfter = state.log.filter((e) => e.type === "save" && e.targetId === foe.id).length;
+    expect(savesAfter).toBe(savesBefore);
+    expect(state.combatants.find((c) => c.id === foe.id)!.conditions).toContain("blinded");
+
+    // 2. Honestidade de Estender/Persistente no runtime (`validateDurationMetamagic`)
+    const feats = ["extend-spell", "persistent-spell"];
+    const extendAllowed = new Set(["invisibility", "invisibility-greater", "mirror-image", "blur", "displacement", "blink"]);
+    for (const id of P2_SPELL_IDS) {
+      if (id === "true-seeing") continue; // bloqueada por 250 PO no gate de custo obrigatório
+      const extendErr = validateDurationMetamagic(feats, id, "extend-spell");
+      if (extendAllowed.has(id)) {
+        expect(extendErr, `${id} deve aceitar Estender`).toBeNull();
+      } else {
+        expect(extendErr, `${id} deve ser fail-closed em Estender`).toBeTruthy();
+      }
+      const persistErr = validateDurationMetamagic(feats, id, "persistent-spell");
+      if (id === "blink") {
+        expect(persistErr).toBeNull();
+      } else {
+        expect(persistErr, `${id} deve ser fail-closed em Persistente`).toBeTruthy();
+      }
+    }
+    expect(spellMandatoryResourceBlockReason("true-seeing")).toMatch(/250 PO/);
   });
 });

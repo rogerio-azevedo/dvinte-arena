@@ -7,7 +7,11 @@ import {
   hasBlockingPendingRolls,
 } from "@/lib/rules/interactive-rolls";
 import type { CombatAction } from "@/lib/rules/types";
-import { arenaPayload } from "@/lib/server/arena-payload";
+import {
+  arenaActionTargetsPerceived,
+  arenaPayload,
+  computeHiddenEnemyIdsForArenaViewer,
+} from "@/lib/server/arena-payload";
 import { authorizeArenaParticipant, loadArena, saveArena } from "@/lib/server/arenas";
 import { getSessionUser } from "@/lib/server/session";
 
@@ -287,10 +291,27 @@ export async function POST(
       return Response.json({ error: "Ação de outro token" }, { status: 400 });
     }
   }
+  if (action.gmAuthorizePcMentalControl) {
+    return Response.json(
+      { error: "Autorização de controle mental em PC é exclusiva de arbitragem de Mestre em Mesa GM." },
+      { status: 403 },
+    );
+  }
+  // Validação canônica de percepção real ANTES de aplicar/consumir qualquer ação ou espaço de magia
+  const hiddenEnemyIds = computeHiddenEnemyIdsForArenaViewer(found.combat, user.id);
+  if (!arenaActionTargetsPerceived(found.combat, action, hiddenEnemyIds)) {
+    return Response.json(
+      { error: "Alvo não percebido ou indisponível para esta ação." },
+      { status: 400 },
+    );
+  }
   try {
     found.combat = applyPlayerAction(found.combat, action, {
       autoMonsters: found.mode !== "pvp",
       revealHpInLog: found.mode === "pvp" ? () => false : undefined,
+      ...(hiddenEnemyIds.size > 0
+        ? { isTargetDetectable: (_attacker, target) => !hiddenEnemyIds.has(target.id) }
+        : {}),
     });
     found.log.push(action);
   } catch (error) {

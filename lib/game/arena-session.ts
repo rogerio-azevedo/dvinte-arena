@@ -437,6 +437,7 @@ export function applyPlayerAction(
     rollResolutionSource?: RollResolutionSource;
     rollResolvedByUserId?: string;
     nowMs?: number;
+    isTargetDetectable?: ApplyActionOptions["isTargetDetectable"];
   },
 ): CombatState {
   let next = applyAction(combat, action, {
@@ -445,6 +446,7 @@ export function applyPlayerAction(
     ...(options?.rollResolutionSource ? { rollResolutionSource: options.rollResolutionSource } : {}),
     ...(options?.rollResolvedByUserId ? { rollResolvedByUserId: options.rollResolvedByUserId } : {}),
     ...(options?.nowMs !== undefined ? { nowMs: options.nowMs } : {}),
+    ...(options?.isTargetDetectable ? { isTargetDetectable: options.isTargetDetectable } : {}),
   });
   if (
     options?.autoMonsters !== false &&

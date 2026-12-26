@@ -240,6 +240,17 @@ export function projectCombatForPlayer(
   const visibleCombatants: Combatant[] = [];
   const viewerHeroSet = viewerHeroIds ? new Set(viewerHeroIds) : null;
 
+  const hiddenUnits = combat.combatants.filter((c) => hiddenUnitIds.has(c.id));
+  const visibleNames = new Set(
+    combat.combatants.filter((c) => !hiddenUnitIds.has(c.id)).map((c) => c.name),
+  );
+  const referencesHidden = (value: string): boolean =>
+    hiddenUnits.some(
+      (u) =>
+        value.includes(u.id) ||
+        (u.name.length >= 3 && !visibleNames.has(u.name) && value.includes(u.name)),
+    );
+
   for (const c of combat.combatants) {
     if (hiddenUnitIds.has(c.id)) continue;
     if (c.team === "party") {
@@ -249,7 +260,20 @@ export function projectCombatForPlayer(
         viewerRole: "player",
         isOwner: isViewerHero,
         hiddenActorIds: hiddenUnitIds,
-      });
+      }).map((effect, index) =>
+        effect.sourceHiddenFromPlayers || referencesHidden(effect.id)
+          ? {
+              ...effect,
+              id: `effect-oculto:${c.id}:${index}`,
+              ...(effect.label && referencesHidden(effect.label)
+                ? { label: "Efeito de origem oculta" }
+                : {}),
+              ...(effect.description && referencesHidden(effect.description)
+                ? { description: "Efeito de origem oculta" }
+                : {}),
+            }
+          : effect,
+      );
       if (!isViewerHero) {
         // Nunca expõe artefatos/poderes/preparações/sequência interna de outros jogadores no estado de combate
         delete cloned.artifactPowers;
@@ -267,8 +291,47 @@ export function projectCombatForPlayer(
       if (cloned.pendingSpellCast && (
         (cloned.pendingSpellCast.targetId && hiddenUnitIds.has(cloned.pendingSpellCast.targetId)) ||
         cloned.pendingSpellCast.targetIds?.some(id => hiddenUnitIds.has(id)) ||
-        (cloned.pendingSpellCast.dispelEffectId && [...hiddenUnitIds].some(id => cloned.pendingSpellCast!.dispelEffectId!.includes(id)))
+        (cloned.pendingSpellCast.dispelEffectId && referencesHidden(cloned.pendingSpellCast.dispelEffectId))
       )) delete cloned.pendingSpellCast;
+      if (cloned.activeTransformation?.casterActorId && hiddenUnitIds.has(cloned.activeTransformation.casterActorId)) {
+        delete cloned.activeTransformation.casterActorId;
+        if (referencesHidden(cloned.activeTransformation.sourceLabelPt)) {
+          cloned.activeTransformation.sourceLabelPt = "Origem oculta";
+        }
+      }
+      if (cloned.companionMeta && hiddenUnitIds.has(cloned.companionMeta.ownerCombatantId)) {
+        delete cloned.companionMeta;
+      }
+      if (cloned.aooMovementFrom) {
+        cloned.aooMovementFrom = cloned.aooMovementFrom.filter((id) => !hiddenUnitIds.has(id));
+      }
+      if (cloned.springTargetId && hiddenUnitIds.has(cloned.springTargetId)) {
+        delete cloned.springTargetId;
+      }
+      if (cloned.activeCompanionCommand?.targetId && hiddenUnitIds.has(cloned.activeCompanionCommand.targetId)) {
+        delete cloned.activeCompanionCommand;
+      }
+      if (cloned.engulfedById && hiddenUnitIds.has(cloned.engulfedById)) {
+        delete cloned.engulfedById;
+      }
+      if (cloned.restraint && hiddenUnitIds.has(cloned.restraint.binderId)) {
+        cloned.restraint.binderId = "origem-oculta";
+      }
+      if (cloned.attackSequence?.rendHitsByTarget) {
+        cloned.attackSequence.rendHitsByTarget = Object.fromEntries(
+          Object.entries(cloned.attackSequence.rendHitsByTarget).filter(([id]) => !hiddenUnitIds.has(id)),
+        );
+      }
+      if (cloned.attackSequence?.rendTriggeredTargets) {
+        cloned.attackSequence.rendTriggeredTargets = cloned.attackSequence.rendTriggeredTargets.filter(
+          (id) => !hiddenUnitIds.has(id),
+        );
+      }
+      if (cloned.tempHpSources) {
+        cloned.tempHpSources = cloned.tempHpSources.filter(
+          (source) => !referencesHidden(JSON.stringify(source)),
+        );
+      }
       visibleCombatants.push(cloned);
     } else {
       const { combatant, vitality } = redactEnemyCombatant(c, settings.showEnemyHpToPlayers);
@@ -286,17 +349,18 @@ export function projectCombatForPlayer(
   const currentActorHidden = Boolean(
     combat.status === "active" && currentId && hiddenUnitIds.has(currentId),
   );
-  const projectedTurnIndex = Math.max(
-    0,
-    initiative.findIndex((entry) => entry.id === currentId),
-  );
+  const projectedTurnIndex = currentActorHidden
+    ? -1
+    : Math.max(0, initiative.findIndex((entry) => entry.id === currentId));
 
   const safeLog = combat.log
     .map((event, index) => ({ event, seq: event.seq ?? index }))
     .filter(({ event }) => {
       if (event.actorId && hiddenUnitIds.has(event.actorId)) return false;
       if (event.targetId && hiddenUnitIds.has(event.targetId)) return false;
+      if (event.presentationGroup && hiddenUnitIds.has(event.presentationGroup.actorId)) return false;
       if (event.type === "end-advisory") return false;
+      if (hiddenUnitIds.size > 0 && referencesHidden(JSON.stringify(event))) return false;
       return true;
     })
     .map(({ event, seq }) => {
@@ -337,7 +401,14 @@ export function projectCombatForPlayer(
     combat.pendingAoo &&
     visibleIds.has(combat.pendingAoo.reactorId) &&
     visibleIds.has(combat.pendingAoo.moverId)
-      ? structuredClone(combat.pendingAoo)
+      ? {
+          ...structuredClone(combat.pendingAoo),
+          reason: referencesHidden(combat.pendingAoo.reason) ? "Reação" : combat.pendingAoo.reason,
+          remainingReactorIds: combat.pendingAoo.remainingReactorIds.filter((id) => visibleIds.has(id)),
+          remainingPath: [],
+          remainingFlightPath: undefined,
+          interrupted: { type: "end-turn" as const, actorId: combat.pendingAoo.moverId },
+        }
       : undefined;
 
   const safePendingHellfireShield =
@@ -719,6 +790,66 @@ export function projectEncounterRunForPlayer(
       ...encounterVision,
       visibleLightSources: encounterVision.visibleLightSources.filter((source) => !hiddenLightIds.has(source.id)),
     };
+  }
+
+  // Lote P2 (C): mesmo com Fog de mapa desligado, invisibilidade mágica SRD e névoa/Sleet Storm
+  // continuam exigindo percepção real (Ver o Invisível / Visão da Verdade / Visão às Cegas / Poeira Ofuscante).
+  if (!encounterVision?.enabled) {
+    const hasFogZones = Boolean(
+      input.run.combat.zones?.some(
+        (z) => z.expiresRound >= input.run.combat.round && isFogVisionZoneKind(z.kind),
+      ),
+    );
+    const hasInvisibleEnemy = input.run.combat.combatants.some(
+      (c) =>
+        c.team !== "party" &&
+        !hiddenIds.has(c.id) &&
+        isCombatantInvisible(c, visionMagicSuppressedAt(input.run.combat, c)),
+    );
+    if (hasFogZones || hasInvisibleEnemy) {
+      const allObservers = buildCombatVisionObservers(input.run.combat);
+      const heroSet = new Set(expandedViewerHeroIds);
+      const observers =
+        heroSet.size > 0
+          ? allObservers.filter((o) => heroSet.has(o.id))
+          : allObservers;
+      const allOpen = {
+        enabled: false,
+        width: input.run.combat.map.width,
+        height: input.run.combat.map.height,
+        cells: new Uint8Array(
+          input.run.combat.map.width * input.run.combat.map.height,
+        ).fill(4),
+      };
+      const emptyOverride = input.run.vision?.gmOverride ?? {
+        forcedVisible: [],
+        forcedHidden: [],
+      };
+      for (const c of input.run.combat.combatants) {
+        if (c.team === "party" || hiddenIds.has(c.id)) continue;
+        const suppressed = visionMagicSuppressedAt(input.run.combat, c);
+        const inv = isCombatantInvisible(c, suppressed);
+        if (!inv && !hasFogZones) continue;
+        const target = {
+          position: c.position,
+          size: c.size,
+          elevationFeet: combatantElevationFeet(input.run.combat.map, c),
+          invisible: inv,
+        };
+        const detectable = observers.some((obs) =>
+          isTargetPreciselyDetected({
+            map: input.run.combat.map,
+            observer: obs,
+            visualProjection: allOpen,
+            target,
+            gmOverride: emptyOverride,
+            combat: input.run.combat,
+            hidePenalty: glitterdustHidePenalty(c, suppressed),
+          }),
+        );
+        if (!detectable) hiddenIds.add(c.id);
+      }
+    }
   }
 
   const { combat, enemyVitality, currentActorHidden } = projectCombatForPlayer(

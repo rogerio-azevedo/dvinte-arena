@@ -392,9 +392,14 @@ export function Battle({
     stage?.kind === "encounter" || stage?.kind === "camp"
       ? stage.encounter
       : chapter.encounter;
+  const isHiddenTurn = Boolean(
+    state.currentActorHidden ||
+      (combat.status === "active" &&
+        (combat.turnIndex < 0 || combat.turnIndex >= combat.initiative.length)),
+  );
   const unit = combat.pendingAoo
     ? combat.combatants.find((c) => c.id === combat.pendingAoo!.reactorId)
-    : combat.status === "active" && combat.initiative.length > 0 && !initiativePending
+    : combat.status === "active" && combat.initiative.length > 0 && !initiativePending && !isHiddenTurn
       ? currentActor(combat)
       : undefined;
   const won = combat.status === "party_won";
@@ -480,6 +485,7 @@ export function Battle({
       diceStylesByUserId={diceStylesByUserId}
       title={encounter?.title ?? chapter.title}
       combat={combat}
+      currentActorHidden={Boolean(state.currentActorHidden)}
       vision={state.combatVision ?? null}
       lightItems={lightItems}
       lightStatusText={lightStatusText}

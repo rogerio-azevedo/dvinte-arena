@@ -132,6 +132,7 @@ export function ArenaClient({
   lightItems = [],
   lightStatusText = null,
   onToggleLight,
+  currentActorHidden = false,
   turnBannerOverride,
   postCombatMode,
   renderEndOverlay,
@@ -186,6 +187,7 @@ export function ArenaClient({
   lightItems?: Array<{ id: HeroLightItemId; label: string; active: boolean; title?: string }>;
   lightStatusText?: string | null;
   onToggleLight?: (itemId: HeroLightItemId, active: boolean) => void | Promise<void>;
+  currentActorHidden?: boolean;
   turnBannerOverride?: string | null;
   postCombatMode?: {
     activeHeroId: string;
@@ -213,10 +215,12 @@ export function ArenaClient({
 }) {
   const blockingRolls = hasBlockingPendingRolls(combat);
   const initiativePending = isInitiativePending(combat);
-  const actor =
-    combat.status === "active" && combat.initiative.length > 0 && !initiativePending
-      ? currentActor(combat)
-      : null;
+  const isHiddenTurn = Boolean(
+    currentActorHidden ||
+      (combat.status === "active" &&
+        (combat.turnIndex < 0 || combat.turnIndex >= combat.initiative.length)),
+  );
+  const actor = combat.status === "active" && !isHiddenTurn && combat.initiative.length > 0 && !initiativePending ? currentActor(combat) : null;
   const pending = combat.pendingAoo;
   const pendingShield = combat.pendingHellfireShield;
   const reactor = pending
@@ -567,7 +571,9 @@ export function ArenaClient({
         ? "Role sua iniciativa!"
         : blockingRolls
           ? ""
-          : actor
+          : isHiddenTurn
+            ? "Aguardando turno de ator oculto..."
+            : actor
             ? canControl(actor.id)
               ? `Sua vez — ${actor.name}`
               : `Turno de ${actor.name}`
@@ -1174,9 +1180,11 @@ export function ArenaClient({
         : !ownTurn
         ? turnBannerOverride
           ? turnBannerOverride
-          : actor?.team === "monsters" && !actor.ownerId
-            ? "Os monstros estão agindo"
-            : `Aguardando a vez de ${actor?.name ?? "outro jogador"}`
+          : isHiddenTurn
+            ? "Aguardando ação de ator oculto..."
+            : actor?.team === "monsters" && !actor.ownerId
+              ? "Os monstros estão agindo"
+              : `Aguardando a vez de ${actor?.name ?? "outro jogador"}`
         : busy
           ? "Sincronizando ação..."
         : actor && actor.restraint
@@ -1429,7 +1437,7 @@ export function ArenaClient({
           {phone && (
             <InitiativeStrip
               combat={displayCombat}
-              currentId={actor?.id}
+              currentId={isHiddenTurn ? undefined : actor?.id}
               viewerTeam={viewerTeam}
               hoverId={hoverId}
               onHover={setHoverId}
@@ -1497,7 +1505,7 @@ export function ArenaClient({
               <div className="pointer-events-none absolute inset-0 z-30">
                 <InitiativeTracker
                   combat={displayCombat}
-                  currentId={actor?.id}
+                  currentId={isHiddenTurn ? undefined : actor?.id}
                   viewerTeam={viewerTeam}
                   onHover={setHoverId}
                   onRect={rememberRect}

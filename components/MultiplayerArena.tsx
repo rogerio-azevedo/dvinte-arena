@@ -43,6 +43,7 @@ interface ArenaPayload {
   stage: number;
   builds: CharacterBuild[];
   combat: CombatState;
+  currentActorHidden?: boolean;
   version: number;
   serverNowMs?: number;
   you: string | null;
@@ -345,6 +346,7 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
         presentationEpoch={presentationEpoch}
         title={data.title}
         combat={data.combat}
+        currentActorHidden={Boolean(data.currentActorHidden)}
         builds={data.builds}
         stage={data.stage}
         damageHistory={data.damageHistory ?? {}}

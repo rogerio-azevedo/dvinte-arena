@@ -4,6 +4,7 @@ import { addCondition, hasCondition, removeCondition } from "../conditions";
 import { rollD20, rollDice, rollDie, type Rng } from "../dice";
 import { distanceFeet, keyOf } from "../grid";
 import { effectiveAbilityScore, resolveOpposedCheck } from "../combat/maneuvers";
+import { hasBlindsightOnTarget } from "../combat-vision";
 import { syncLegacyCombatantBuffFields } from "../stat-breakdowns";
 import {
   combatantElevationFeet,
@@ -28,6 +29,7 @@ import { metamagicDuration } from "./metamagic";
 import { hasFreedomOfMovement } from "./p1a-rules";
 import {
   buildRepeatedSaveCheckSpec,
+  canAttemptHoldRepeatedSave,
   computeMirrorImageAc,
   dominateTargetControlError,
   getActiveMentalInfluenceEffect,
@@ -41,6 +43,7 @@ import {
   isImmuneToMindAffecting,
   isCharmTargetThreatenedOrAttacked,
   isValidSpellDestination,
+  mentalControlTargetError,
   sleetStormBalanceModifier,
 } from "./p2-rules";
 
@@ -131,11 +134,15 @@ export function p2SingleTargetEligibilityError(
     }
     case "charm-person": {
       if (!isHumanoidCreature(target)) return `${spell.name} afeta apenas criaturas humanoides.`;
+      const ctrlErr = mentalControlTargetError("charm-person", actor, target, {
+        allowGmArbitrationOnPc: opts.allowGmArbitrationOnPc,
+      });
+      if (ctrlErr) return ctrlErr;
       return null;
     }
     case "dominate-person": {
       if (!isHumanoidCreature(target)) return `${spell.name} afeta apenas criaturas humanoides.`;
-      const ctrlErr = dominateTargetControlError(actor, target, {
+      const ctrlErr = mentalControlTargetError("dominate-person", actor, target, {
         allowGmArbitrationOnPc: opts.allowGmArbitrationOnPc,
       });
       if (ctrlErr) return ctrlErr;
@@ -795,6 +802,12 @@ export function resolveP2ControlEffect(input: {
       });
       return;
     }
+    const ctrlErr = mentalControlTargetError("charm-person", actor, target, {
+      allowGmArbitrationOnPc: hooks.allowGmArbitrationOnPc,
+    });
+    if (ctrlErr) {
+      throw new Error(ctrlErr);
+    }
     if (hooks.spellResistedFn(state, castActor, target, rng, false, spell.id)) return;
     const threatened = isCharmTargetThreatenedOrAttacked(state, actor, target);
     const saved = hooks.spellSaveFn(state, castActor, target, spell.level, "will", rng, spell.school, {
@@ -941,8 +954,12 @@ export function resolveP2MirrorImageInterception(input: {
     return { intercepted: false, destroyed: false };
   }
 
-  // SRD 3.5: atacante precisa enxergar as imagens; cego, Blindsight, True Seeing ou defensor invisível anulam
-  if (hasCondition(attacker, "blinded") || input.attackerHasBlindsight) {
+  // SRD 3.5: atacante precisa enxergar as imagens; cego, Blindsight (alcance+LoE real), True Seeing ou defensor invisível anulam
+  const attackerBlindsight =
+    input.attackerHasBlindsight !== undefined
+      ? input.attackerHasBlindsight
+      : hasBlindsightOnTarget(state, attacker, defender);
+  if (hasCondition(attacker, "blinded") || attackerBlindsight) {
     return { intercepted: false, destroyed: false };
   }
   if (hasActiveTrueSeeing(state, attacker, defender)) {
@@ -1005,22 +1022,31 @@ export function resolveP2RepeatedSavesAtTurnStart(input: {
   hooks: Pick<P2ResolutionHooks, "logFn" | "onEffectsRemovedFn">;
 }): { attempted: boolean; broken: boolean; consumedTurn: boolean } {
   const { state, actor, rng, hooks } = input;
+  if (!canAttemptHoldRepeatedSave(actor)) {
+    return { attempted: false, broken: false, consumedTurn: false };
+  }
+  const turnKey = `${state.round}:${state.turnIndex}:${actor.id}`;
   const repeatedEffects = (actor.activeEffects ?? []).filter(
     (e) =>
       Boolean(e.repeatedSave) &&
       e.repeatedSave!.timing === "on-turn-full-round" &&
+      e.repeatedSave!.lastAttemptedTurnKey !== turnKey &&
       !visionMagicSuppressedAt(state, actor),
   );
   if (repeatedEffects.length === 0) {
     return { attempted: false, broken: false, consumedTurn: false };
   }
 
-  // SRD 3.5 Hold Monster: tentar se libertar é uma ação de rodada completa (1 tentativa por turno)
+  // SRD 3.5 Hold Monster: tentar se libertar é uma ação de rodada completa (no máx. 1 tentativa por turno)
   const eff = repeatedEffects[0]!;
   const spec = buildRepeatedSaveCheckSpec(eff);
   if (!spec || spec.kind !== "save") {
     return { attempted: false, broken: false, consumedTurn: false };
   }
+  eff.repeatedSave!.lastAttemptedTurnKey = turnKey;
+  actor.usedFullRound = true;
+  actor.usedStandard = true;
+  actor.usedMove = true;
 
   const breakdown = effectiveSaveBreakdownDetailed(actor, spec.saveType, {
     source: "spell",

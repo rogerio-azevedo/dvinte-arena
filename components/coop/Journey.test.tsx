@@ -84,6 +84,7 @@ function makeTableState(save: CampaignSaveV1, you = "host-1"): TableState {
     hero: save.party[0] ?? null,
     progress: projected.progress,
     combatVision: projected.combatVision,
+    currentActorHidden: projected.currentActorHidden,
     activeLightIds: projected.activeLightIds,
     campVision: projected.campVision,
     campCue: projected.campCue,

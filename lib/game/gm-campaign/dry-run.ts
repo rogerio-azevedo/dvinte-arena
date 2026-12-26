@@ -372,6 +372,7 @@ function buildDryRunApplyOpts(
   run: GmEncounterRunData,
   state: DryRunSessionState,
   controllableIds: ReadonlySet<string>,
+  allowGmArbitrationOnPc = false,
 ): ApplyActionOptions {
   return {
     aooMode: state.mode === "play" ? "prompt" : "auto",
@@ -379,8 +380,8 @@ function buildDryRunApplyOpts(
       state.mode === "play" && controllableIds.has(reactor.id),
     revealHpInLog: (target) =>
       target.team === "party" || state.campaignSettings.showEnemyHpToPlayers,
-    enforceAdjudicatedInvisibility: Boolean(run.vision?.enabled && run.vision.mode !== "off" && (run.vision.enforceConcealment || state.campaignSettings.enforceIlluminationConcealment)),
-    allowGmArbitrationOnPc: true,
+    enforceAdjudicatedInvisibility: true,
+    allowGmArbitrationOnPc: Boolean(allowGmArbitrationOnPc),
     getConcealmentPercent: (attacker, target, current) =>
       combatConcealmentForAttack({ ...run, combat: current }, attacker, target, state.campaignSettings),
   };
@@ -654,7 +655,12 @@ export function executeDryRunAction(
     action: actionToApply,
     vision: nextRun.vision,
     partyBuilds: state.partyBuilds,
-    applyOpts: buildDryRunApplyOpts(nextRun, state, controllableIds),
+    applyOpts: buildDryRunApplyOpts(
+      nextRun,
+      state,
+      controllableIds,
+      Boolean(state.mode === "play" && action.gmAuthorizePcMentalControl),
+    ),
   });
   nextRun.combat = applied.combat;
 

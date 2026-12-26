@@ -504,13 +504,22 @@ export function computeP2SpellConcealment(
     if (candidate.percent > best.percent) best = candidate;
   };
 
+  const hasFogZone = Boolean(
+    state.zones?.some((z) => z.expiresRound >= state.round && z.obscuresVision),
+  );
+  const attackerBlinded = hasCondition(attacker, "blinded");
+  const targetHasEffects = Boolean(target.activeEffects?.length);
+  if (!attackerBlinded && !hasFogZone && !targetHasEffects) {
+    return best;
+  }
+
   const attackerBlindsight = Boolean(opts.attackerHasBlindsight);
   const attackerSeesTrue = hasActiveTrueSeeing(state, attacker, target);
   const attackerSeesInvis = attackerSeesTrue || hasActiveSeeInvisibility(state, attacker, target);
-  const targetSuppressed = visionMagicSuppressedAt(state, target);
+  const targetSuppressed = targetHasEffects ? visionMagicSuppressedAt(state, target) : false;
 
   // 1. Atacante cego (50%, salvo Visão às Cegas no alcance)
-  if (hasCondition(attacker, "blinded") && !attackerBlindsight) {
+  if (attackerBlinded && !attackerBlindsight) {
     take({
       percent: 50,
       sourceLabelPt: "Atacante cego (50%)",
@@ -780,21 +789,61 @@ export function isCharmTargetThreatenedOrAttacked(
 }
 
 /**
- * Política fail-closed de Dominar Pessoa:
+ * Política fail-closed para magias de controle/influência mental sobre PC real (`charm-person`, `dominate-person`):
  * - Jamais sequestra PC real (`ownerId` ou `kind === "pc"`) nem cria permissão cruzada entre jogadores.
- * - Fora de Mesa GM (quando `allowGmArbitrationOnPc` não está habilitado), conjurar Dominar Pessoa
- *   sobre PC real é bloqueado fail-closed sem gastar espaço.
- * - Em Mesa GM, aplica o efeito com `requiresGmArbitration: true`, preservando `ownerId` intacto.
+ * - Exige decisão e autorização explícita do Mestre no comando/escopo (`allowGmArbitrationOnPc: true`
+ *   somente quando o Mestre aprova explicitamente a ação; nunca indiscriminado no store).
+ * - Mesmo sob arbitragem explícita do Mestre, preserva `ownerId` intacto e marca `requiresGmArbitration: true`.
  */
+export function mentalControlTargetError(
+  spellId: "charm-person" | "dominate-person",
+  actor: Combatant,
+  target: Combatant,
+  opts: { allowGmArbitrationOnPc?: boolean } = {},
+): string | null {
+  void actor;
+  const isRealPc = Boolean(target.ownerId) || target.kind === "pc";
+  if (!isRealPc) return null;
+  if (opts.allowGmArbitrationOnPc) return null;
+  const label = spellId === "charm-person" ? "Enfeitiçar Pessoa" : "Dominar Pessoa";
+  return `${label} sobre personagem jogador (PC) exige decisão e autorização explícita do Mestre; controle direto de PC é bloqueado.`;
+}
+
 export function dominateTargetControlError(
   actor: Combatant,
   target: Combatant,
   opts: { allowGmArbitrationOnPc?: boolean } = {},
 ): string | null {
-  const isRealPc = Boolean(target.ownerId) || target.kind === "pc";
-  if (!isRealPc) return null;
-  if (opts.allowGmArbitrationOnPc) return null;
-  return "Dominar Pessoa sobre personagem jogador (PC) exige arbitragem explícita do Mestre; controle direto de PC é bloqueado.";
+  return mentalControlTargetError("dominate-person", actor, target, opts);
+}
+
+const HOLD_REPEATED_SAVE_BLOCKING_CONDITIONS = new Set([
+  "dead",
+  "unconscious",
+  "sleeping",
+  "stunned",
+  "dazed",
+  "nauseated",
+  "petrified",
+  "cowering",
+  "fascinated",
+  "rebuked",
+  "confused",
+]);
+
+/**
+ * SRD 3.5 Hold Monster / Hold Person:
+ * Tentar um novo teste de resistência no seu turno é uma ação de rodada completa puramente mental.
+ * Não está disponível se a criatura estiver morta, inconsciente, dormindo, atordoada, pasma,
+ * nauseada, petrificada, encolhida, fascinada, repreendida ou se já gastou ação completa neste turno.
+ */
+export function canAttemptHoldRepeatedSave(actor: Combatant): boolean {
+  if (actor.hp < 0) return false;
+  if (actor.usedFullRound) return false;
+  for (const cond of actor.conditions) {
+    if (HOLD_REPEATED_SAVE_BLOCKING_CONDITIONS.has(cond)) return false;
+  }
+  return true;
 }
 
 /**

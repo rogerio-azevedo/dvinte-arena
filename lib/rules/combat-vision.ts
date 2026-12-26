@@ -3,7 +3,7 @@ import { getAnimalCompanionSpecies } from "./companions";
 import { combatantElevationFeet } from "./terrain";
 import { visionMagicSuppressedAt } from "./vision-magic";
 import type { ArenaMap, Combatant, CombatState } from "./types";
-import { resolveVisionProfile, type VisionObserver } from "./vision";
+import { hasSpecialSenseToTarget, resolveVisionProfile, type VisionObserver } from "./vision";
 
 /** Usa os sentidos documentados da criatura original. Forma Selvagem (alternate form)
  * não concede qualidades especiais da forma. Companheiros antigos podem usar espécie canônica.
@@ -32,4 +32,32 @@ export function combatantVisionObserver(map: ArenaMap, c: Combatant, fallbackQua
     profile: resolveVisionProfile({ raceId: c.raceId, conditions,
       activeEffects: c.activeEffects, magicSuppressed: state && c.position && map ? visionMagicSuppressedAt(state,c) : false, specialQualities }),
   };
+}
+
+/**
+ * SRD 3.5 Visão às Cegas (Blindsight) real com alcance 3D entre pegadas e Linha de Efeito física.
+ * Jamais confunde com Percepção às Cegas (Blindsense), Sentido Sísmico (Tremorsense) ou Faro (Scent),
+ * que não eliminam camuflagem nem anulam Imagem Espelhada/Nublar/Deslocamento.
+ */
+export function hasBlindsightOnTarget(
+  state: Pick<CombatState, "map" | "combatants">,
+  observer: Combatant,
+  target: Combatant,
+): boolean {
+  if (!state.map || !observer.position || !target.position) return false;
+  if (!observer.templateId && !observer.companionMeta?.speciesId && !observer.activeEffects?.length) {
+    return false;
+  }
+  const obs = combatantVisionObserver(state.map, observer, undefined, state);
+  if (obs.profile.blindsightFeet <= 0) return false;
+  return hasSpecialSenseToTarget(
+    state.map,
+    obs,
+    {
+      position: target.position,
+      size: target.size ?? "medium",
+      elevationFeet: combatantElevationFeet(state.map, target),
+    },
+    "blindsight",
+  );
 }

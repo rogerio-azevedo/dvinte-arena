@@ -872,6 +872,7 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
               ? (itemId, active) => handleToggleLight(activePartyHero.id, itemId, active)
               : undefined
           }
+          currentActorHidden={Boolean(combatProjection?.currentActorHidden)}
           turnBannerOverride={
             isExploringPostCombat
               ? null

@@ -326,6 +326,7 @@ export async function readCampaign(actorId: string, id: string) {
         hero: members.find((m) => m.userId === actorId)!.hero,
         progress: projected.progress,
         combatVision: projected.combatVision,
+        currentActorHidden: projected.currentActorHidden,
         activeLightIds: projected.activeLightIds,
         campVision: projected.campVision,
         campCue: projected.campCue,

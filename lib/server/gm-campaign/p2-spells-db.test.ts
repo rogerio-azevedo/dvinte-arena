@@ -363,8 +363,56 @@ describe.skipIf(!QA_DB_URL)(
             expect(cur.initiative[cur.turnIndex]!.id).toBe(targetActorId);
           };
 
-          // 6) Usuário A conjura Poeira Ofuscante em ponto (6,6) -> delineia o assassino invisível sem conhecer seu ID!
+          // 6) Validação de percepção pré-gasto (B): atacar/conjurar sobre assassino invisível falha SEM gastar slot!
           await advanceToTurn(wizHeroId);
+          const liveWizPre = (await snap()).encounter!.combat.combatants.find((c) => c.id === wizHeroId)!;
+          const bdEntryPre = liveWizPre.preparedEntries!.find((e) => e.spellId === "blindness-deafness")!;
+          await expect(
+            command(userA.id, {
+              type: "combat_action",
+              action: {
+                type: "cast",
+                actorId: wizHeroId,
+                targetId: "u-assassin-p2",
+                spellId: "blindness-deafness",
+                preparedEntryId: bdEntryPre.entryId,
+              },
+            }),
+          ).rejects.toThrow();
+          expect(
+            (await snap()).encounter!.combat.combatants
+              .find((c) => c.id === wizHeroId)!
+              .preparedEntries!.find((e) => e.entryId === bdEntryPre.entryId)!.spent,
+          ).toBe(false);
+
+          // Controle mental sobre PC real (A): jogador tentando gmAuthorizePcMentalControl é bloqueado 403!
+          const domEntryPre = liveWizPre.preparedEntries!.find((e) => e.spellId === "dominate-person")!;
+          await expect(
+            command(userA.id, {
+              type: "combat_action",
+              action: {
+                type: "cast",
+                actorId: wizHeroId,
+                targetId: clericHeroId,
+                spellId: "dominate-person",
+                preparedEntryId: domEntryPre.entryId,
+                gmAuthorizePcMentalControl: true,
+              },
+            }),
+          ).rejects.toThrow(/Mestre/i);
+          expect(
+            (await snap()).encounter!.combat.combatants
+              .find((c) => c.id === wizHeroId)!
+              .preparedEntries!.find((e) => e.entryId === domEntryPre.entryId)!.spent,
+          ).toBe(false);
+
+          // Mesmo com Fog de mapa DESLIGADO (C): invisibilidade mágica SRD continua ocultando u-assassin-p2 do Usuário A!
+          await command(gm.id, { type: "vision_configure", enabled: false, mode: "off" });
+          const snapAFogOff = await snapFor(userA.id);
+          expect(JSON.stringify(snapAFogOff.encounter!.combat)).not.toContain("u-assassin-p2");
+          await command(gm.id, { type: "vision_configure", enabled: true, mode: "individual", enforceConcealment: true });
+
+          // Usuário A conjura Poeira Ofuscante em ponto (6,6) -> delineia o assassino invisível sem conhecer seu ID!
           const liveWiz = (await snap()).encounter!.combat.combatants.find((c) => c.id === wizHeroId)!;
           const glitterEntry = liveWiz.preparedEntries!.find((e) => e.spellId === "glitterdust")!;
           await command(userA.id, {
@@ -429,7 +477,7 @@ describe.skipIf(!QA_DB_URL)(
           });
           await command(userB.id, { type: "combat_action", action: { type: "end-turn", actorId: clericHeroId } });
 
-          // Turno do Mago: conjura Fog Cloud em (10,2)
+          // Turno do Mago: conjura Fog Cloud em (13,1) (fora do raio do bandido em (8,5), preservando linha de visão para Dominar Pessoa)
           await advanceToTurn(wizHeroId);
           const fogEntry = (await snap()).encounter!.combat.combatants
             .find((c) => c.id === wizHeroId)!
@@ -440,7 +488,7 @@ describe.skipIf(!QA_DB_URL)(
               type: "cast",
               actorId: wizHeroId,
               spellId: "fog-cloud",
-              destination: { x: 10, y: 2 },
+              destination: { x: 13, y: 1 },
               preparedEntryId: fogEntry.entryId,
             },
           });
@@ -636,9 +684,20 @@ describe.skipIf(!QA_DB_URL)(
 
           const loadedPvp = (await loadArena(arenaId))!;
           const payloadForA = arenaPayload(loadedPvp, userA.id);
-          // Zero vazamento do oponente invisível no payload PvP do Usuário A!
-          expect(JSON.stringify(payloadForA.combat)).not.toContain(pvpB.id);
-          expect(JSON.stringify(payloadForA.combat)).not.toContain(pvpB.name);
+          // Zero vazamento do oponente invisível no payload PvP INTEIRO do Usuário A (combat + builds + damageHistory) + actionLog vazio!
+          expect(payloadForA.combat.actionLog).toEqual([]);
+          expect(payloadForA.builds.some((b) => b.id === pvpB.id)).toBe(false);
+          expect(JSON.stringify(payloadForA)).not.toContain(pvpB.id);
+          expect(JSON.stringify(payloadForA)).not.toContain(pvpB.name);
+
+          // Turno de ator oculto em PvP (B): deve sinalizar espera (`currentActorHidden: true`, `turnIndex: -1`) sem atribuir a pvpA e sem vazar builds!
+          const hiddenTurnPvp = structuredClone(loadedPvp);
+          hiddenTurnPvp.combat.turnIndex = hiddenTurnPvp.combat.initiative.findIndex((i) => i.id === pvpB.id);
+          const hiddenTurnPayload = arenaPayload(hiddenTurnPvp, userA.id);
+          expect(hiddenTurnPayload.currentActorHidden).toBe(true);
+          expect(hiddenTurnPayload.combat.turnIndex).toBe(-1);
+          expect(JSON.stringify(hiddenTurnPayload)).not.toContain(pvpB.id);
+          expect(JSON.stringify(hiddenTurnPayload)).not.toContain(pvpB.name);
 
           // Conjurar Fog Cloud na Arena PvP salva com concorrência otimista sem tocar `character`
           const pvpFog = loadedPvp.combat.combatants

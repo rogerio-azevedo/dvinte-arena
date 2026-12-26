@@ -366,6 +366,86 @@ describe("arenaPayload", () => {
     expect(blueView.combat.log[1]?.opposed?.actorTotal).toBe(0);
     expect(blueView.combat.log[1]?.message).not.toContain("18");
   });
+
+  test("omits hidden PvP enemy builds/damageHistory and redacts visible enemy tactical secrets", () => {
+    const visibleEnemyBuild = {
+      id: "p-red",
+      name: "RadBuguer",
+      raceId: "human",
+      classId: "wizard",
+      level: 10,
+      alignment: "neutral",
+      baseScores: { str: 8, dex: 14, con: 14, int: 20, wis: 10, cha: 10 },
+      skillRanks: { concentration: 13 },
+      feats: ["extend-spell"],
+      weaponId: "quarterstaff",
+      armorId: null,
+      shieldId: null,
+      spells: ["fireball"],
+      grimoire: { version: 1, knownSpellIds: ["fireball"], preparedByClass: {} },
+      xp: 45000,
+      ownerId: "u-red",
+    };
+    const hiddenEnemyBuild = {
+      ...visibleEnemyBuild,
+      id: "p-hidden",
+      name: "Rival Invisivel",
+      ownerId: "u-hidden",
+    };
+    const pvpRecord = {
+      ...record,
+      mode: "pvp",
+      builds: [
+        { ...visibleEnemyBuild, id: "p-blue", name: "Legolas", ownerId: "u-blue" },
+        visibleEnemyBuild,
+        hiddenEnemyBuild,
+      ],
+      damageHistory: { "p-blue": 12, "p-red": 7, "p-hidden": 19 },
+      combat: {
+        status: "active",
+        round: 1,
+        turnIndex: 2,
+        initiative: [
+          { id: "p-blue", total: 18, dex: 12 },
+          { id: "p-red", total: 14, dex: 12 },
+          { id: "p-hidden", total: 10, dex: 14 },
+        ],
+        map: { width: 10, height: 8, walls: [] },
+        combatants: [
+          { id: "p-blue", name: "Legolas", team: "party", ownerId: "u-blue", hp: 20, maxHp: 20, position: { x: 2, y: 2 }, conditions: [], activeEffects: [] },
+          { id: "p-red", name: "RadBuguer", team: "monsters", ownerId: "u-red", hp: 20, maxHp: 20, position: { x: 6, y: 2 }, conditions: [], activeEffects: [] },
+          {
+            id: "p-hidden",
+            name: "Rival Invisivel",
+            team: "monsters",
+            ownerId: "u-hidden",
+            hp: 20,
+            maxHp: 20,
+            position: { x: 7, y: 2 },
+            conditions: [],
+            activeEffects: [{ id: "inv-1", effectSpecId: "spell:invisibility", appliedRound: 1, remainingRounds: 10, conditions: [] }],
+          },
+        ],
+        log: [],
+        actionLog: [],
+      },
+    } as unknown as ArenaRecord;
+
+    const blueView = arenaPayload(pvpRecord, "u-blue");
+    expect(blueView.currentActorHidden).toBe(true);
+    expect(blueView.combat.turnIndex).toBe(-1);
+    expect(blueView.builds.map((b) => b.id)).toEqual(["p-blue", "p-red"]);
+    expect(blueView.damageHistory).toEqual({ "p-blue": 12, "p-red": 7 });
+    // Visible enemy build keeps public identity without leaking grimoire/spells/feats/baseScores
+    const redBuild = blueView.builds.find((b) => b.id === "p-red")!;
+    expect(redBuild.grimoire).toBeUndefined();
+    expect(redBuild.spells).toEqual([]);
+    expect(redBuild.feats).toEqual([]);
+    expect(redBuild.baseScores.int).toBe(10);
+    // Entire serialized payload leaks ZERO trace of hidden enemy
+    expect(JSON.stringify(blueView)).not.toContain("p-hidden");
+    expect(JSON.stringify(blueView)).not.toContain("Rival Invisivel");
+  });
 });
 
 describe("isNewerArenaVersion", () => {

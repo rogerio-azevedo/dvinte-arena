@@ -296,16 +296,90 @@ function projectStoryPerception(combat: CombatState, vision: SessionVisionState,
   return { projection, hiddenIds };
 }
 
+/** Percepção mágica SRD 3.5 (invisibilidade e zonas de névoa/Sleet Storm) mesmo quando Fog de mapa está desligado. */
+export function computeStoryMagicalHiddenIds(
+  combat: CombatState,
+  viewerHeroIds?: readonly string[],
+): Set<string> {
+  const hiddenIds = new Set<string>();
+  const hasFogZones = Boolean(
+    combat.zones?.some((z) => z.expiresRound >= combat.round && z.obscuresVision),
+  );
+  const hasInvisibleEnemy = combat.combatants.some(
+    (c) =>
+      c.team !== "party" &&
+      isCombatantInvisible(c, visionMagicSuppressedAt(combat, c)),
+  );
+  if (!hasFogZones && !hasInvisibleEnemy) return hiddenIds;
+
+  const allObservers = buildPartyCombatVisionObservers(combat);
+  const viewerSet = viewerHeroIds ? new Set(viewerHeroIds) : null;
+  if (viewerSet) {
+    for (const c of combat.combatants) {
+      if (c.companionMeta && viewerSet.has(c.companionMeta.ownerCombatantId)) {
+        viewerSet.add(c.id);
+      }
+    }
+  }
+  const observers =
+    viewerSet && viewerSet.size > 0
+      ? allObservers.filter((o) => viewerSet.has(o.id))
+      : allObservers;
+  const allOpen = {
+    enabled: false,
+    width: combat.map.width,
+    height: combat.map.height,
+    cells: new Uint8Array(combat.map.width * combat.map.height).fill(4),
+  };
+  const emptyOverride = { forcedVisible: [], forcedHidden: [] };
+  for (const c of combat.combatants) {
+    if (c.team === "party") continue;
+    const suppressed = visionMagicSuppressedAt(combat, c);
+    const inv = isCombatantInvisible(c, suppressed);
+    if (!inv && !hasFogZones) continue;
+    const target = {
+      position: c.position,
+      size: c.size,
+      elevationFeet: combatantElevationFeet(combat.map, c),
+      invisible: inv,
+    };
+    const detected = observers.some((observer) =>
+      isTargetPreciselyDetected({
+        map: combat.map,
+        observer,
+        visualProjection: allOpen,
+        target,
+        gmOverride: emptyOverride,
+        combat,
+        hidePenalty: glitterdustHidePenalty(c, suppressed),
+      }),
+    );
+    if (!detected) hiddenIds.add(c.id);
+  }
+  return hiddenIds;
+}
+
 /** Alvos diretos inválidos e invisíveis recebem a mesma recusa, antes de consumir ações ou recursos. */
 export function campaignActionTargetsVisible(combat: CombatState, action: CombatAction, vision?: SessionVisionState | null,
     viewerHeroIds?: readonly string[]): boolean {
-  if (!vision?.enabled || vision.mode === "off") return true;
+  const fogOn = Boolean(vision?.enabled && vision.mode !== "off");
   // Expulsão/repreensão parcial não pode escolher candidatos fora da percepção.
   // Resposta idêntica com ou sem mortos-vivos ocultos, antes de RNG e débito.
-  if (action.type === "turn-undead" || action.type === "greater-turn-undead") return false;
-  if (!action.targetId && !action.targetIds?.length && !action.sequence?.length && !action.holdId) return true;
-  const {hiddenIds} = projectStoryPerception(combat,vision,viewerHeroIds);
-  return actionTargetsAllowed(combat,action,hiddenIds);
+  if (fogOn && (action.type === "turn-undead" || action.type === "greater-turn-undead")) return false;
+  const hasTargetedInput = Boolean(
+    action.targetId ||
+      action.targetIds?.length ||
+      action.sequence?.length ||
+      action.holdId ||
+      action.type === "aoo" ||
+      action.type === "hellfire-shield-react",
+  );
+  if (!hasTargetedInput) return true;
+  const hiddenIds = fogOn
+    ? projectStoryPerception(combat, vision!, viewerHeroIds).hiddenIds
+    : computeStoryMagicalHiddenIds(combat, viewerHeroIds);
+  if (!fogOn && hiddenIds.size === 0) return true;
+  return actionTargetsAllowed(combat, action, hiddenIds);
 }
 
 function actionTargetsAllowed(combat: CombatState, action: CombatAction, hiddenIds: ReadonlySet<string>): boolean {
@@ -316,6 +390,16 @@ function actionTargetsAllowed(combat: CombatState, action: CombatAction, hiddenI
   if (action.holdId) {
     const hold = combat.holds?.find(h=>h.id===action.holdId);
     if (!hold || !allowed(hold.grapplerId) || !allowed(hold.targetId)) return false;
+  }
+  if (action.type === "aoo" && combat.pendingAoo && !allowed(combat.pendingAoo.moverId)) {
+    return false;
+  }
+  if (
+    action.type === "hellfire-shield-react" &&
+    combat.pendingHellfireShield &&
+    !allowed(combat.pendingHellfireShield.attackerId)
+  ) {
+    return false;
   }
   return true;
 }
@@ -345,8 +429,13 @@ export function projectCampaignCombatForViewer(input: {
       )
     : undefined;
 
-  if (!vision?.enabled || vision.mode === "off") {
-    // Even without Fog, a pending cast contains private prepared source and target selection.
+  const fogOn = Boolean(vision?.enabled && vision.mode !== "off");
+  const { projection, hiddenIds } = fogOn
+    ? projectStoryPerception(combat, vision!, viewerHeroIds)
+    : { projection: null as ViewerVisionProjection | null, hiddenIds: computeStoryMagicalHiddenIds(combat, viewerHeroIds) };
+
+  if (!fogOn && hiddenIds.size === 0) {
+    // Mesmo sem Fog e sem ocultos mágicos, conjurações pendentes de terceiros e segredos de replay não vazam.
     const visible = combat.combatants.map(c => {
       const owned = c.team === "party" && (!viewerHeroIds || viewerHeroIds.includes(c.id) ||
         Boolean(c.companionMeta && viewerHeroIds.includes(c.companionMeta.ownerCombatantId)));
@@ -386,8 +475,6 @@ export function projectCampaignCombatForViewer(input: {
       currentActorHidden: false,
     };
   }
-
-  const { projection, hiddenIds } = projectStoryPerception(combat, vision, viewerHeroIds);
 
   const hiddenUnits = combat.combatants.filter(c=>hiddenIds.has(c.id));
   const visibleNames = new Set(combat.combatants.filter(c=>!hiddenIds.has(c.id)).map(c=>c.name));
@@ -435,10 +522,9 @@ export function projectCampaignCombatForViewer(input: {
   const realCurrentId =
     combat.status === "active" ? combat.initiative[combat.turnIndex]?.id : undefined;
   const currentActorHidden = Boolean(realCurrentId && hiddenIds.has(realCurrentId));
-  const projectedTurnIndex = Math.max(
-    0,
-    initiative.findIndex((entry) => entry.id === realCurrentId),
-  );
+  const projectedTurnIndex = currentActorHidden
+    ? -1
+    : Math.max(0, initiative.findIndex((entry) => entry.id === realCurrentId));
 
   const safeLog = combat.log
     .map((event, index) => ({ event, seq: event.seq ?? index }))
@@ -508,11 +594,13 @@ export function projectCampaignCombatForViewer(input: {
         hiddenIds.has(zone.sourceActorId) ||
         Boolean(zone.anchorActorId && hiddenIds.has(zone.anchorActorId));
       if (!hidesOrigin) return effectiveCells.length ? [{...structuredClone(zone), cells: effectiveCells}] : [];
-      const cells = effectiveCells.filter(cell=>{
-        const [x,y] = cell.split(",").map(Number);
-        return x>=0 && y>=0 && x<projection.width && y<projection.height &&
-          (projection.cells[y*projection.width+x]??0)>=CELL_VISION_CODE["visible-darkvision"];
-      });
+      const cells = projection
+        ? effectiveCells.filter(cell=>{
+            const [x,y] = cell.split(",").map(Number);
+            return x>=0 && y>=0 && x<projection.width && y<projection.height &&
+              (projection.cells[y*projection.width+x]??0)>=CELL_VISION_CODE["visible-darkvision"];
+          })
+        : effectiveCells;
       return cells.length ? [{...zone, id:`zona-oculta:${index}`, sourceActorId:"origem-oculta", anchorActorId: undefined, origin: undefined, cells, label: zone.kind === "silence" ? "Silêncio mágico" : "Terreno afetado"}] : [];
     }),
     lastMove: safeLastMove,
@@ -540,15 +628,33 @@ export function resolveCampaignActionWithFogBump(input: {
 }): { combat: CombatState; bumped: boolean } {
   const { combat, action, vision, applyOpts: previousOptions = {} } = input;
   let applyOpts = previousOptions;
-  if (vision?.enabled && vision.mode !== "off" && (action.type === "turn-undead" || action.type === "greater-turn-undead")) {
+  const fogOn = Boolean(vision?.enabled && vision.mode !== "off");
+  if (fogOn && (action.type === "turn-undead" || action.type === "greater-turn-undead")) {
     throw new Error("Ação indisponível para o estado atual.");
   }
-  if (vision?.enabled && vision.mode !== "off" && (action.targetId || action.targetIds?.length || action.sequence?.length || action.holdId || action.style === "whirlwind")) {
-    const {hiddenIds} = projectStoryPerception(combat,vision,input.viewerHeroIds);
-    if (!actionTargetsAllowed(combat,action,hiddenIds)) throw new Error("Ação indisponível para o estado atual.");
-    if (action.type === "full-attack" && action.style === "whirlwind") {
-      applyOpts = { ...previousOptions, isTargetDetectable: (attacker,target,state) =>
-        !hiddenIds.has(target.id) && (previousOptions.isTargetDetectable?.(attacker,target,state) ?? true) };
+  const hasTargetedOrReaction = Boolean(
+    action.targetId ||
+      action.targetIds?.length ||
+      action.sequence?.length ||
+      action.holdId ||
+      action.style === "whirlwind" ||
+      action.type === "aoo" ||
+      action.type === "hellfire-shield-react",
+  );
+  if (hasTargetedOrReaction) {
+    const hiddenIds = fogOn
+      ? projectStoryPerception(combat, vision!, input.viewerHeroIds).hiddenIds
+      : computeStoryMagicalHiddenIds(combat, input.viewerHeroIds);
+    if (hiddenIds.size > 0) {
+      if (!actionTargetsAllowed(combat, action, hiddenIds)) {
+        throw new Error("Ação indisponível para o estado atual.");
+      }
+      applyOpts = {
+        ...previousOptions,
+        isTargetDetectable: (attacker, target, state) =>
+          !hiddenIds.has(target.id) &&
+          (previousOptions.isTargetDetectable?.(attacker, target, state) ?? true),
+      };
     }
   }
   const isMoveKind =

@@ -1954,6 +1954,7 @@ export function resolveCombatActionWithFogBump(input: {
   action: CombatAction;
   vision?: SessionVisionState;
   partyBuilds?: readonly CharacterBuild[];
+  enforcePerceptionValidation?: boolean;
   applyOpts: ApplyActionOptions;
 }): {
   combat: CombatState;
@@ -1965,45 +1966,51 @@ export function resolveCombatActionWithFogBump(input: {
   const isMoveKind =
     action.type === "move" || action.type === "five-foot-step" || action.type === "charge";
 
-  if (
-    vision?.enabled &&
-    vision.mode !== "off" &&
-    (action.type === "cast" || action.type === "convert-cleric-cure") &&
-    (action.targetId || action.targetIds?.length)
-  ) {
-    const actor = combat.combatants.find((c) => c.id === action.actorId);
-    if (actor && actor.team === "party") {
-      const candidateTargetIds = Array.from(
-        new Set([
-          ...(action.targetId ? [action.targetId] : []),
-          ...(action.targetIds ?? []),
-        ]),
-      );
-      const enemyTargetIds = candidateTargetIds.filter((id) => {
-        const unit = combat.combatants.find((c) => c.id === id);
-        return !unit || unit.team !== "party";
-      });
-      if (enemyTargetIds.length > 0) {
-        const allObservers = buildCombatVisionObservers(combat);
-        const observers =
-          vision.mode === "individual"
-            ? allObservers.filter((obs) => obs.id === actor.id)
-            : allObservers;
-        const actorPositions = new Map<string, Position>();
-        const actorElevations = new Map<string, number>();
-        const actorFacings = new Map<string, number>();
-        for (const c of combat.combatants) {
-          actorPositions.set(c.id, c.position);
-          actorElevations.set(c.id, combatantElevationFeet(combat.map, c));
-          if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
-        }
-        const spellLights = collectCombatSpellLightSources(combat);
-        const observerVision = new Map(
+  const actorForPerception = combat.combatants.find((c) => c.id === action.actorId);
+  const fogEnabled = Boolean(vision?.enabled && vision.mode !== "off");
+  const hasMagicalOcclusion =
+    Boolean(
+      combat.zones?.some((z) => z.expiresRound >= combat.round && z.obscuresVision),
+    ) ||
+    combat.combatants.some(
+      (c) =>
+        actorForPerception &&
+        c.team !== actorForPerception.team &&
+        isCombatantInvisible(c, visionMagicSuppressedAt(combat, c)),
+    );
+  const shouldValidatePerception =
+    Boolean(actorForPerception && actorForPerception.team === "party") &&
+    (fogEnabled || (input.enforcePerceptionValidation !== false && hasMagicalOcclusion));
+
+  let effectiveApplyOpts: ApplyActionOptions = applyOpts;
+  if (shouldValidatePerception && actorForPerception) {
+    const allObservers = buildCombatVisionObservers(combat);
+    const observers =
+      fogEnabled && vision!.mode === "party"
+        ? allObservers
+        : allObservers.filter((obs) => obs.id === actorForPerception.id);
+    const actorPositions = new Map<string, Position>();
+    const actorElevations = new Map<string, number>();
+    const actorFacings = new Map<string, number>();
+    for (const c of combat.combatants) {
+      actorPositions.set(c.id, c.position);
+      actorElevations.set(c.id, combatantElevationFeet(combat.map, c));
+      if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
+    }
+    const spellLights = collectCombatSpellLightSources(combat);
+    const allOpen = {
+      enabled: false,
+      width: combat.map.width,
+      height: combat.map.height,
+      cells: new Uint8Array(combat.map.width * combat.map.height).fill(4),
+    };
+    const observerVision = fogEnabled
+      ? new Map(
           observers.map((observer) => [
             observer.id,
             buildViewerVisionProjection({
               map: combat.map,
-              vision,
+              vision: vision!,
               observers: [{ ...observer, profile: { ...observer.profile, blindsightFeet: 0 } }],
               actorPositions,
               actorElevations,
@@ -2012,109 +2019,82 @@ export function resolveCombatActionWithFogBump(input: {
               exploredKey: observer.id,
             }),
           ]),
-        );
-        const spotBonusByHero = new Map(
-          (input.partyBuilds ?? []).map((build) => [
-            build.id,
-            summarizeBuild(build).skills.find((skill) => skill.id === "spot")?.total ?? 0,
-          ]),
-        );
-        for (const targetId of enemyTargetIds) {
-          const target = combat.combatants.find((c) => c.id === targetId);
-          const detected =
-            Boolean(target) &&
-            observers.some((obs) =>
-              isTargetPreciselyDetected({
-                map: combat.map,
-                observer: obs,
-                visualProjection: observerVision.get(obs.id)!,
-                target: {
-                  position: target!.position,
-                  size: target!.size,
-                  elevationFeet: combatantElevationFeet(combat.map, target!),
-                  invisible: isCombatantInvisible(target!, visionMagicSuppressedAt(combat, target!)),
-                },
-                gmOverride: vision.gmOverride,
-                stealth: vision.stealthedUnits?.[target!.id],
-                spotBonus: spotBonusByHero.get(obs.id),
-              }),
-            );
-          if (!detected) {
-            throw new Error("Ação ilegal para o estado atual ou bloqueada pelas regras de visão/terreno.");
-          }
-        }
-      }
-    }
-  }
-
-  if (
-    vision?.enabled && vision.mode !== "off" &&
-    action.type === "full-attack" &&
-    action.style === "whirlwind"
-  ) {
-    const actor = combat.combatants.find((c) => c.id === action.actorId);
-    if (actor && actor.team === "party") {
-      const allObservers = buildCombatVisionObservers(combat);
-      const observers =
-        vision.mode === "individual"
-          ? allObservers.filter((obs) => obs.id === actor.id)
-          : allObservers;
-      const actorPositions = new Map<string, Position>();
-      const actorElevations = new Map<string, number>();
-      const actorFacings = new Map<string, number>();
-      for (const c of combat.combatants) {
-        actorPositions.set(c.id, c.position);
-        actorElevations.set(c.id, combatantElevationFeet(combat.map, c));
-        if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
-      }
-      const spellLights = collectCombatSpellLightSources(combat);
-      const observerVision = new Map(observers.map((observer) => [
-        observer.id,
-        buildViewerVisionProjection({
-          map: combat.map,
-          vision,
-          observers: [{ ...observer, profile: { ...observer.profile, blindsightFeet: 0 } }],
-          actorPositions,
-          actorElevations,
-          actorFacings,
-          extraLightSources: spellLights,
-          exploredKey: observer.id,
-        }),
-      ]));
-      const spotBonusByHero = new Map((input.partyBuilds ?? []).map((build) => [
+        )
+      : null;
+    const spotBonusByHero = new Map(
+      (input.partyBuilds ?? []).map((build) => [
         build.id,
         summarizeBuild(build).skills.find((skill) => skill.id === "spot")?.total ?? 0,
-      ]));
-      const prevDetectable = applyOpts.isTargetDetectable;
-      const isTargetDetectable: NonNullable<ApplyActionOptions["isTargetDetectable"]> = (attacker, target, state) => {
-        if (prevDetectable && !prevDetectable(attacker, target, state)) return false;
-        const suppressed = visionMagicSuppressedAt(state, target);
-        return observers.some(obs => isTargetPreciselyDetected({
-          map: state.map, observer: obs, visualProjection: observerVision.get(obs.id)!,
-          target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(state.map, target), invisible: isCombatantInvisible(target, suppressed) },
-          gmOverride: vision.gmOverride, stealth: vision.stealthedUnits?.[target.id],
+      ]),
+    );
+    const gmOverride = vision?.gmOverride ?? { forcedVisible: [], forcedHidden: [] };
+    const isTargetPerceived = (target: Combatant, state: CombatState = combat): boolean => {
+      if (target.team === actorForPerception.team) return true;
+      const suppressed = visionMagicSuppressedAt(state, target);
+      return observers.some((obs) =>
+        isTargetPreciselyDetected({
+          map: state.map,
+          observer: obs,
+          visualProjection: observerVision?.get(obs.id) ?? allOpen,
+          target: {
+            position: target.position,
+            size: target.size,
+            elevationFeet: combatantElevationFeet(state.map, target),
+            invisible: isCombatantInvisible(target, suppressed),
+          },
+          gmOverride,
+          stealth: fogEnabled ? vision?.stealthedUnits?.[target.id] : undefined,
           spotBonus: spotBonusByHero.get(obs.id),
           combat: state,
           hidePenalty: glitterdustHidePenalty(target, suppressed),
-        }));
-      };
-      // targetId vem do cliente: jamais é prova de que uma criatura furtiva foi vista.
-      const declaredTarget = combat.combatants.find((c) => c.id === action.targetId);
-      if (!declaredTarget || !isTargetDetectable(actor, declaredTarget, combat)) {
-        throw new Error("Ação ilegal para o estado atual ou bloqueada pelas regras de visão/terreno.");
+        }),
+      );
+    };
+
+    const candidateTargetIds = new Set<string>();
+    if (action.targetId) candidateTargetIds.add(action.targetId);
+    for (const tid of action.targetIds ?? []) candidateTargetIds.add(tid);
+    for (const step of action.sequence ?? []) candidateTargetIds.add(step.targetId);
+    if (action.holdId) {
+      const hold = combat.holds?.find((h) => h.id === action.holdId);
+      if (hold) {
+        candidateTargetIds.add(hold.grapplerId);
+        candidateTargetIds.add(hold.targetId);
       }
-      const whirlwindOpts: ApplyActionOptions = { ...applyOpts, isTargetDetectable };
-      return { combat: applyAction(combat, action, whirlwindOpts), bumped: false };
     }
+    if (action.type === "aoo" && combat.pendingAoo) {
+      candidateTargetIds.add(combat.pendingAoo.moverId);
+    }
+    if (action.type === "hellfire-shield-react" && combat.pendingHellfireShield) {
+      candidateTargetIds.add(combat.pendingHellfireShield.attackerId);
+    }
+
+    for (const targetId of candidateTargetIds) {
+      const target = combat.combatants.find((c) => c.id === targetId);
+      if (target && target.team === actorForPerception.team) continue;
+      if (!target || !isTargetPerceived(target)) {
+        throw new Error(
+          "Ação ilegal para o estado atual ou bloqueada pelas regras de visão/terreno.",
+        );
+      }
+    }
+
+    const prevDetectable = applyOpts.isTargetDetectable;
+    effectiveApplyOpts = {
+      ...applyOpts,
+      isTargetDetectable: (attacker, target, state) =>
+        (!prevDetectable || prevDetectable(attacker, target, state)) &&
+        isTargetPerceived(target, state),
+    };
   }
 
-  if (!vision?.enabled || !isMoveKind) {
-    return { combat: applyAction(combat, action, applyOpts), bumped: false };
+  if (!vision?.enabled || vision.mode === "off" || !isMoveKind) {
+    return { combat: applyAction(combat, action, effectiveApplyOpts), bumped: false };
   }
 
   const actor = combat.combatants.find((c) => c.id === action.actorId);
   if (!actor || actor.team !== "party") {
-    return { combat: applyAction(combat, action, applyOpts), bumped: false };
+    return { combat: applyAction(combat, action, effectiveApplyOpts), bumped: false };
   }
 
   const path: Position[] | null =
@@ -2125,7 +2105,7 @@ export function resolveCombatActionWithFogBump(input: {
         : null;
 
   if (!path) {
-    return { combat: applyAction(combat, action, applyOpts), bumped: false };
+    return { combat: applyAction(combat, action, effectiveApplyOpts), bumped: false };
   }
 
   const enemyCellMap = new Map<string, Combatant>();
@@ -2152,7 +2132,7 @@ export function resolveCombatActionWithFogBump(input: {
   }
 
   if (!collidedEnemy || collisionIndex < 1) {
-    return { combat: applyAction(combat, action, applyOpts), bumped: false };
+    return { combat: applyAction(combat, action, effectiveApplyOpts), bumped: false };
   }
 
   const truncated = path.slice(0, collisionIndex);
@@ -2165,7 +2145,7 @@ export function resolveCombatActionWithFogBump(input: {
       path: truncated,
       destination: truncated[truncated.length - 1],
     };
-    nextCombat = applyAction(combat, truncatedAction, applyOpts);
+    nextCombat = applyAction(combat, truncatedAction, effectiveApplyOpts);
   } else {
     nextCombat = structuredClone(combat);
     const nextActor = nextCombat.combatants.find((c) => c.id === actor.id);

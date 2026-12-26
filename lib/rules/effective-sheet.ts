@@ -807,21 +807,40 @@ export function sanitizeActiveEffectsForViewer(
     if (eff.hiddenFromPlayers || eff.visibility === "gm-only") continue;
     if (eff.visibility === "owner-only" && !opts.isOwner) continue;
     const cloned = structuredClone(eff);
+    const hiddenController = Boolean(
+      cloned.mentalInfluence &&
+        opts.hiddenActorIds?.has(cloned.mentalInfluence.controllerActorId),
+    );
+    const hiddenShieldCaster = Boolean(
+      cloned.shieldOtherLink &&
+        opts.hiddenActorIds?.has(cloned.shieldOtherLink.casterId),
+    );
     const sourceHidden =
       Boolean(cloned.sourceHiddenFromPlayers) ||
-      Boolean(cloned.sourceActorId && opts.hiddenActorIds?.has(cloned.sourceActorId));
+      Boolean(cloned.sourceActorId && opts.hiddenActorIds?.has(cloned.sourceActorId)) ||
+      hiddenController ||
+      hiddenShieldCaster;
     if (sourceHidden) {
       delete cloned.sourceActorId;
       cloned.sourceHiddenFromPlayers = true;
       if (cloned.sourceLabel && !/^(Magia|Poção|Pergaminho|Varinha|Condição|Efeito)$/i.test(cloned.sourceLabel)) {
         cloned.sourceLabel = "Origem oculta";
       }
-      if (cloned.mentalInfluence && opts.hiddenActorIds?.has(cloned.mentalInfluence.controllerActorId)) {
-        cloned.mentalInfluence = {
-          ...cloned.mentalInfluence,
-          controllerActorId: "origem-oculta",
-        };
-      }
+    }
+    if (hiddenController && cloned.mentalInfluence) {
+      cloned.mentalInfluence = {
+        ...cloned.mentalInfluence,
+        controllerActorId: "origem-oculta",
+      };
+    }
+    if (hiddenShieldCaster && cloned.shieldOtherLink) {
+      cloned.shieldOtherLink = {
+        ...cloned.shieldOtherLink,
+        casterId: "origem-oculta",
+      };
+    }
+    if (!opts.isOwner && cloned.sizeGrowthSnapshot) {
+      delete cloned.sizeGrowthSnapshot;
     }
     safe.push(cloned);
   }

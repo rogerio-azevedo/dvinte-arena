@@ -70,7 +70,6 @@ import type { CampaignSaveV1, CampaignSettings } from "@/lib/campaign/types";
 import type { EphemeralCueBroadcast, HeroSceneStance } from "@/lib/tabletop/scene";
 import type { ViewerVisionProjection } from "@/lib/rules/vision";
 import { canAccessChapter, getCampaignChapter } from "@/lib/campaign/valdoria";
-import { applyPlayerAction } from "@/lib/game/arena-session";
 import { MAX_PARTY_SIZE } from "@/lib/game/progression";
 import { applyAction, currentActor, expirePendingRolls } from "@/lib/rules/combat/engine";
 import {
@@ -576,12 +575,12 @@ export function transition(
       Boolean(combat.pendingAoo) ===
         (cmd.action.type === "aoo" || cmd.action.type === "decline-aoo"),
     );
+    const viewerHeroId = unit.companionMeta?.ownerCombatantId ?? unit.id;
+    requireRule(
+      campaignActionTargetsVisible(combat, cmd.action, save.activeCombatVision, [viewerHeroId]),
+      "denied",
+    );
     if (save.activeCombatVision?.enabled) {
-      const viewerHeroId = unit.companionMeta?.ownerCombatantId ?? unit.id;
-      requireRule(
-        campaignActionTargetsVisible(combat, cmd.action, save.activeCombatVision, [viewerHeroId]),
-        "denied",
-      );
       const { combat: afterPlayer } = resolveCampaignActionWithFogBump({
         combat,
         action: cmd.action,
@@ -606,7 +605,28 @@ export function transition(
       }
       next = updated;
     } else {
-      next = updateActiveCombat(save, applyPlayerAction(combat, cmd.action), now);
+      const { combat: afterPlayer } = resolveCampaignActionWithFogBump({
+        combat,
+        action: cmd.action,
+        vision: null,
+        viewerHeroIds: [viewerHeroId],
+        applyOpts: { aooMode: "prompt" },
+      });
+      let updated = updateActiveCombat(save, afterPlayer, now);
+      if (
+        updated.activeCombat?.status === "active" &&
+        !updated.activeCombat.pendingAoo &&
+        currentActor(updated.activeCombat).team === "monsters"
+      ) {
+        const afterMonsters = playMonsterTurns(updated.activeCombat, 40, {
+          aooMode: "prompt",
+          vision: null,
+        });
+        if (afterMonsters !== updated.activeCombat) {
+          updated = updateActiveCombat(updated, afterMonsters, now);
+        }
+      }
+      next = updated;
     }
   } else if (cmd.type === "light") {
     const hero = save.party.find((h) => h.ownerId === actor);
@@ -841,6 +861,7 @@ export function projectCoopStateForPlayer(
 ): {
   progress: Progress;
   combatVision: ViewerVisionProjection | null;
+  currentActorHidden: boolean;
   activeLightIds: HeroLightItemId[];
   campVision: ViewerVisionProjection | null;
   campCue: EphemeralCueBroadcast | null;
@@ -877,6 +898,8 @@ export function projectCoopStateForPlayer(
         activeCombatVision: null,
       },
       combatVision: projected.vision,
+      currentActorHidden: projected.currentActorHidden,
+
       activeLightIds:
         save.activeCombatVision?.enabled && myHero
           ? getHeroActiveLightIds(save.activeCombatVision, myHero.id)
@@ -931,6 +954,7 @@ export function projectCoopStateForPlayer(
         activeCamp: safeCamp,
       },
       combatVision: null,
+      currentActorHidden: false,
       activeLightIds,
       campVision,
       campCue,
@@ -940,6 +964,7 @@ export function projectCoopStateForPlayer(
   return {
     progress: baseProgress,
     combatVision: null,
+    currentActorHidden: false,
     activeLightIds: [],
     campVision: null,
     campCue: null,
