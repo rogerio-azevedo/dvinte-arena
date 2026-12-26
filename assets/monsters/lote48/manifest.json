@@ -1,0 +1,126 @@
+[
+  {
+    "id": "prismatic-dragon-wyrmling",
+    "label": "Dragão prismático filhote",
+    "size": "huge",
+    "targetHeight": 2.15,
+    "url": "/minis/tokens/monsters/prismatic-dragon-wyrmling.glb",
+    "bytes": 172384,
+    "sha256": "ae64cae27215632e07ac1cad2b8cd8c54ea7661ec3c136aa1fdf1f3c00cf2a50",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.25
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 1.01
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.18
+      }
+    ]
+  },
+  {
+    "id": "prismatic-dragon-young",
+    "label": "Dragão prismático jovem",
+    "size": "gargantuan",
+    "targetHeight": 2.7,
+    "url": "/minis/tokens/monsters/prismatic-dragon-young.glb",
+    "bytes": 172480,
+    "sha256": "81b90d8d54b7b7ad363ab71ab4d9df4886505cb23fba7c62b2b99a38a04ce087",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.25
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 1.06
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.18
+      }
+    ]
+  },
+  {
+    "id": "prismatic-dragon-young-adult",
+    "label": "Dragão prismático jovem adulto",
+    "size": "gargantuan",
+    "targetHeight": 3.04,
+    "url": "/minis/tokens/monsters/prismatic-dragon-young-adult.glb",
+    "bytes": 173948,
+    "sha256": "8724952ab99463ca71bf931271c33979ce9409688436a47190c8c627e145b819",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.25
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 1.09
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.18
+      }
+    ]
+  },
+  {
+    "id": "prismatic-dragon-wyrm",
+    "label": "Dragão prismático wyrm",
+    "size": "colossal",
+    "targetHeight": 4.36,
+    "url": "/minis/tokens/monsters/prismatic-dragon-wyrm.glb",
+    "bytes": 177440,
+    "sha256": "1e3932f46bec084da0794694fbe1f64ca3d9fd92e1714e46dbd9a8044c61f7b9",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.25
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 1.16
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.18
+      }
+    ]
+  }
+]

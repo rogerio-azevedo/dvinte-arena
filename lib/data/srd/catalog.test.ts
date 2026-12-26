@@ -60,7 +60,8 @@ describe("SRD monster catalog", () => {
         .every((entry) => entry.token === "generic"),
     ).toBe(true);
     expect(new Set(catalog.map((entry) => entry.id)).size).toBe(catalog.length);
-    expect(miniSpec("prismatic-dragon-young-adult")?.url).toBe(KAYKIT_GENERIC_ENEMY);
+    expect(miniSpec("zombie")?.url).toBe(KAYKIT_GENERIC_ENEMY);
+    expect(miniSpec("prismatic-dragon-young-adult")?.url).toBe("/minis/tokens/monsters/prismatic-dragon-young-adult.glb");
     expect(miniSpec("aasimar-1st-level-warrior")?.url).toBe("/minis/tokens/monsters/aasimar-1st-level-warrior.glb");
     expect(miniSpec("gnoll")?.url).toBe("/minis/tokens/monsters/gnoll.glb");
     expect(miniSpec("troll")?.url).toBe("/minis/tokens/monsters/troll-das-ruinas.glb");

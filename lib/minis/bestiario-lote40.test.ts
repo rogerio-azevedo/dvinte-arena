@@ -72,7 +72,7 @@ describe("Bestiário Final — Lote 40 (Extraplanares Épicos: Hecatônquiro, Ma
       expect(tokenStatus(c.id)).toBe("unique");
       expect(catalog.get(c.id)?.token).toBe("unique");
     }
-    expect(miniSpec("prismatic-dragon-young-adult")?.url).toBe(KAYKIT_GENERIC_ENEMY);
+    expect(miniSpec("zombie")?.url).toBe(KAYKIT_GENERIC_ENEMY);
   });
 
   test.each(CASES)(

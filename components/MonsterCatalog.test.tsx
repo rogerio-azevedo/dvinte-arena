@@ -1418,4 +1418,27 @@ describe("MonsterCatalog", () => {
       expect(preview.getAttribute("data-size")).toBe(entry.size);
     }
   });
+
+  test("switches directly across all 4 final Lote 48 prismatic dragon tokens and confirms 684/684 unique", () => {
+    const ids = [
+      "prismatic-dragon-wyrmling",
+      "prismatic-dragon-young",
+      "prismatic-dragon-young-adult",
+      "prismatic-dragon-wyrm",
+    ];
+    const all = listMonsterCatalog();
+    expect(all.filter((e) => e.token === "generic")).toHaveLength(0);
+    expect(all.filter((e) => e.token === "unique")).toHaveLength(684);
+    const entries = all.filter((entry) => ids.includes(entry.id));
+    expect(entries).toHaveLength(4);
+    render(<MonsterCatalog entries={entries} />);
+    for (const id of [...ids, ids[0]]) {
+      const entry = entries.find((item) => item.id === id)!;
+      expect(entry.token).toBe("unique");
+      fireEvent.click(screen.getByRole("cell", { name: entry.name }));
+      const preview = screen.getByTestId("monster-preview");
+      expect(preview.getAttribute("data-monster")).toBe(id);
+      expect(preview.getAttribute("data-size")).toBe(entry.size);
+    }
+  });
 });

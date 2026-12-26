@@ -77,7 +77,7 @@ describe("Bestiário Final — Lote 41 (Pit Fiend, Titãs, Xixecal, Uvuudaum e S
     expect(resolveMonsterToken("werewolf-lord-dire-wolf-form")?.url).toBe(
       "/minis/tokens/monsters/werewolf-lord-dire-wolf-form.glb",
     );
-    expect(miniSpec("prismatic-dragon-young-adult")?.url).toBe(KAYKIT_GENERIC_ENEMY);
+    expect(miniSpec("zombie")?.url).toBe(KAYKIT_GENERIC_ENEMY);
   });
 
   test.each(CASES)(

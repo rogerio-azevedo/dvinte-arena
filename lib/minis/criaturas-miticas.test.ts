@@ -305,6 +305,6 @@ test("preserves all four Codex legendary beast tokens alongside this batch witho
     expect(miniSpec(codexId)?.url).toBe(`/minis/tokens/monsters/${codexId}.glb`);
     expect(catalog.find((e) => e.id === codexId)?.token).toBe("unique");
   }
-  expect(resolveMonsterToken("prismatic-dragon-young-adult")).toBeUndefined();
-  expect(miniSpec("prismatic-dragon-young-adult")?.url).toBe(KAYKIT_GENERIC_ENEMY);
+  expect(resolveMonsterToken("zombie")).toBeUndefined();
+  expect(miniSpec("zombie")?.url).toBe(KAYKIT_GENERIC_ENEMY);
 });

@@ -240,7 +240,7 @@ test.each(matrix)(
 
 test("keeps remaining epic dragon sentinel generic and preserves unique lord/epic undead and aberration models", () => {
   for (const untouchedId of [
-    "prismatic-dragon-young-adult",
+    "zombie",
   ]) {
     expect(resolveMonsterToken(untouchedId)).toBeUndefined();
     expect(miniSpec(untouchedId)?.url).toBe(KAYKIT_GENERIC_ENEMY);

@@ -41,6 +41,12 @@ function findButton(label: string | RegExp): HTMLButtonElement {
   return match;
 }
 
+function statusText(): string {
+  const el = document.querySelector('[role="status"]');
+  if (!el) throw new Error('Element with role="status" not found');
+  return el.textContent ?? "";
+}
+
 describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
   test("switches directly between new GLBs and targets the correct animation actor", () => {
     render(<MonsterTokenShowcase />);
@@ -65,12 +71,12 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(board.getAttribute("data-fx-kind")).toBe(entry.kind);
-      expect(screen.getByRole("status").textContent).toContain(entry.attack);
+      expect(statusText()).toContain(entry.attack);
       fireEvent.click(findButton("Reagir (Hit)"));
       expect(board.getAttribute("data-fx-target")).toBe(board.getAttribute("data-actor"));
     }
     fireEvent.click(findButton("Fallback genérico"));
-    expect(board.getAttribute("data-mini")).toBe("prismatic-dragon-young-adult");
+    expect(board.getAttribute("data-mini")).toBe("zombie");
     fireEvent.click(findButton(/Aranha Gigante/));
     expect(board.getAttribute("data-mini")).toBe("monstrous-spider-medium");
   });
@@ -92,10 +98,10 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       if (size === "huge") expect(JSON.parse(board.getAttribute("data-position")!)).toEqual({ x: 3, y: 1 });
       fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(`${cue} ms`);
+      expect(statusText()).toContain(`${cue} ms`);
       fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
-      expect(screen.getByRole("status").textContent).toContain("Death");
+      expect(statusText()).toContain("Death");
     }
     fireEvent.change(screen.getByRole("searchbox", { name: "Buscar miniatura" }), { target: { value: "gargula" } });
     expect(findButton(/Gárgula.*Voo/)).toBeTruthy();
@@ -124,10 +130,10 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-move-actor")).toBe(board.getAttribute("data-actor"));
       fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(`${cue} ms`);
+      expect(statusText()).toContain(`${cue} ms`);
       fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
-      expect(screen.getByRole("status").textContent).toContain("Death");
+      expect(statusText()).toContain("Death");
     }
     fireEvent.change(screen.getByRole("searchbox", { name: "Buscar miniatura" }), { target: { value: "guardiao" } });
     expect(findButton(/Guardião Kobold/)).toBeTruthy();
@@ -154,11 +160,11 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-kind")).toBe(kind);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(`${cue} ms`);
-      if (kind === "ranged-touch") expect(screen.getByRole("status").textContent).toContain("Spell_Origin");
+      expect(statusText()).toContain(`${cue} ms`);
+      if (kind === "ranged-touch") expect(statusText()).toContain("Spell_Origin");
       fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
-      expect(screen.getByRole("status").textContent).toContain("Death");
+      expect(statusText()).toContain("Death");
     }
   });
 
@@ -169,10 +175,10 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     fireEvent.click(findButton(/Mímico de Caixote/));
     expect(board.getAttribute("data-mini")).toBe("mimic");
     expect(board.getAttribute("data-size")).toBe("large");
-    expect(screen.getByRole("status").textContent).toContain("(Idle)");
+    expect(statusText()).toContain("(Idle)");
     fireEvent.click(findButton("Atacar"));
     expect(board.getAttribute("data-fx-kind")).toBe("natural");
-    expect(screen.getByRole("status").textContent).toContain("638 ms");
+    expect(statusText()).toContain("638 ms");
     expect(screen.getByText(/Disguise, Reveal \(na ficha\)/)).toBeTruthy();
   });
 
@@ -195,12 +201,12 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(board.getAttribute("data-fx-kind")).toBe(kind);
-      expect(screen.getByRole("status").textContent).toContain(`${cue} ms`);
+      expect(statusText()).toContain(`${cue} ms`);
       fireEvent.click(findButton("Reagir (Hit)"));
       expect(board.getAttribute("data-fx-target")).toBe(board.getAttribute("data-actor"));
       fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
-      expect(screen.getByRole("status").textContent).toContain("Death");
+      expect(statusText()).toContain("Death");
     }
   });
 
@@ -223,15 +229,15 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(board.getAttribute("data-fx-kind")).toBe(kind);
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       if (kind === "ranged") {
-        expect(screen.getByRole("status").textContent).toContain("Arrow_Origin");
+        expect(statusText()).toContain("Arrow_Origin");
       }
       fireEvent.click(findButton("Reagir (Hit)"));
       expect(board.getAttribute("data-fx-target")).toBe(board.getAttribute("data-actor"));
       fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
-      expect(screen.getByRole("status").textContent).toContain("Death");
+      expect(statusText()).toContain("Death");
     }
   });
 
@@ -254,12 +260,12 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(board.getAttribute("data-fx-kind")).toBe(kind);
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(findButton("Reagir (Hit)"));
       expect(board.getAttribute("data-fx-target")).toBe(board.getAttribute("data-actor"));
       fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
-      expect(screen.getByRole("status").textContent).toContain("Death");
+      expect(statusText()).toContain("Death");
     }
   });
 
@@ -282,12 +288,12 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(board.getAttribute("data-fx-kind")).toBe(kind);
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(findButton("Reagir (Hit)"));
       expect(board.getAttribute("data-fx-target")).toBe(board.getAttribute("data-actor"));
       fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
-      expect(screen.getByRole("status").textContent).toContain("Death");
+      expect(statusText()).toContain("Death");
     }
   });
 
@@ -316,10 +322,10 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(board.getAttribute("data-fx-kind")).toBe("natural");
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
-      expect(screen.getByRole("status").textContent).toContain("Death");
+      expect(statusText()).toContain("Death");
     }
   });
 
@@ -345,7 +351,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -373,7 +379,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -401,7 +407,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -429,7 +435,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -457,7 +463,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -485,7 +491,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -513,7 +519,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -541,7 +547,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -569,7 +575,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -597,7 +603,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -625,7 +631,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -653,7 +659,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -681,7 +687,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -709,7 +715,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -737,7 +743,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -765,7 +771,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -797,7 +803,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -829,7 +835,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -861,7 +867,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -893,7 +899,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -925,7 +931,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -957,7 +963,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -989,7 +995,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -1021,7 +1027,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -1053,7 +1059,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -1085,7 +1091,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -1117,7 +1123,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -1149,7 +1155,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -1181,7 +1187,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -1213,7 +1219,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -1245,7 +1251,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -1272,7 +1278,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -1304,7 +1310,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -1336,7 +1342,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -1368,7 +1374,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -1400,7 +1406,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -1432,7 +1438,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -1464,7 +1470,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -1496,7 +1502,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -1528,7 +1534,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -1560,7 +1566,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -1592,7 +1598,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -1624,7 +1630,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -1656,7 +1662,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -1688,7 +1694,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }
@@ -1720,7 +1726,33 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-size")).toBe(size);
       fireEvent.click(attackBtn);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
-      expect(screen.getByRole("status").textContent).toContain(cue);
+      expect(statusText()).toContain(cue);
+      fireEvent.click(deathBtn);
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
+  test("switches directly across final Lote 48 prismatic dragons with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    const findBtn = (re: RegExp) =>
+      Array.from(document.querySelectorAll("button")).find((btn) => re.test(btn.textContent ?? ""))!;
+    const attackBtn = findBtn(/^Atacar$/);
+    const deathBtn = findBtn(/^Morrer$/);
+    for (const [label, id, size, cue] of [
+      [/^Dragão prismático filhote\s*Enorme/, "prismatic-dragon-wyrmling", "huge", "505 ms"],
+      [/^Dragão prismático jovem\s*Imenso/, "prismatic-dragon-young", "gargantuan", "530 ms"],
+      [/^Dragão prismático jovem adulto\s*Imenso/, "prismatic-dragon-young-adult", "gargantuan", "545 ms"],
+      [/^Dragão prismático wyrm\s*Colossal/, "prismatic-dragon-wyrm", "colossal", "580 ms"],
+      [/^Dragão prismático filhote\s*Enorme/, "prismatic-dragon-wyrmling", "huge", "505 ms"],
+    ] as const) {
+      fireEvent.click(findBtn(label));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(attackBtn);
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(statusText()).toContain(cue);
       fireEvent.click(deathBtn);
       expect(board.getAttribute("data-killed")).toBe("true");
     }

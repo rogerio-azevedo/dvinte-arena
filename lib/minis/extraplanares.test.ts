@@ -356,7 +356,7 @@ test("maps greater-barghest to Large 2x2 scale while preserving unrelated fiends
     expect(resolveMonsterToken(ownId)?.id).toBe(ownId);
     expect(miniSpec(ownId)?.url).toBe(`/minis/tokens/monsters/${ownId}.glb`);
   }
-  for (const untouchedId of ["prismatic-dragon-young-adult"]) {
+  for (const untouchedId of ["zombie"]) {
     expect(resolveMonsterToken(untouchedId)).toBeUndefined();
     expect(miniSpec(untouchedId)?.url).toBe(KAYKIT_GENERIC_ENEMY);
   }

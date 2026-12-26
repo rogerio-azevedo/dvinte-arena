@@ -162,7 +162,9 @@ describe("API do Compêndio SRD 3.5 (/api/compendium)", () => {
     expect(metaData.meta?.bestiary?.sizes).toHaveLength(9);
     const tokenCounts = metaData.meta!.bestiary!.countsByToken;
     expect(tokenCounts.unique + tokenCounts.generic + tokenCounts.missing).toBe(684);
-    expect(tokenCounts.unique).toBeGreaterThanOrEqual(200);
+    expect(tokenCounts.unique).toBe(684);
+    expect(tokenCounts.generic).toBe(0);
+    expect(tokenCounts.missing).toBe(0);
 
     // Filtros combinados em todo o catálogo antes da paginação
     const dragonRes = await searchGet(
@@ -190,7 +192,7 @@ describe("API do Compêndio SRD 3.5 (/api/compendium)", () => {
       ["Vrock", "vrock", "unique"],
       ["Gnoll", "gnoll", "unique"],
       ["Aasimar guerreiro de 1º nível", "aasimar-1st-level-warrior", "unique"],
-      ["Dragão prismático jovem adulto", "prismatic-dragon-young-adult", "generic"],
+      ["Dragão prismático jovem adulto", "prismatic-dragon-young-adult", "unique"],
       ["Gigante do fogo", "fire-giant", "unique"],
       ["Elemental do fogo médio", "fire-elemental-medium", "unique"],
     ] as const) {

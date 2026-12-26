@@ -224,8 +224,15 @@ describe("CompendiumEntryView — sub-abas de monstro, lazy 3D e honestidade de 
     expect(screen.getAllByText(/Manual \/ Mestre/i).length).toBeGreaterThan(0);
   });
 
-  test("criatura de modelo genérico (Dragão prismático jovem adulto) exibe rótulo genérico explícito", async () => {
-    render(<CompendiumEntryView data={makeMonsterPayload("prismatic-dragon-young-adult")} monsterView="token" />);
+  test("criatura com payload de modelo genérico exibe rótulo genérico explícito", async () => {
+    const base = makeMonsterPayload("prismatic-dragon-young-adult");
+    if (base.entry.kind !== "monster") throw new Error("Expected monster entry");
+    const genericPayload: CompendiumEntryApiResponse = {
+      ...base,
+      entry: { ...base.entry, tokenStatus: "generic" },
+      monsterDetail: { ...base.monsterDetail!, tokenStatus: "generic" },
+    };
+    render(<CompendiumEntryView data={genericPayload} monsterView="token" />);
 
     expect(screen.getByTestId("monster-token-badge").textContent).toBe("Modelo genérico");
     const preview = await screen.findByTestId("mock-monster-token-preview");
@@ -234,7 +241,7 @@ describe("CompendiumEntryView — sub-abas de monstro, lazy 3D e honestidade de 
   });
 });
 
-describe("CompendiumExplorer — Bestiário unificado, busca, filtros e URL", () => {
+describe("CompendiumExplorer — Bestiário unificado, busca, filtros e URL", { timeout: 15_000 }, () => {
   test("carrega Bestiário sem dragão fixo nem item mágico stale, busca criaturas-chave e preserva estado entre sub-abas", async () => {
     mockCompendiumFetch();
     currentSearchParams = new URLSearchParams("tab=monsters");

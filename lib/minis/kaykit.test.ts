@@ -45,11 +45,11 @@ describe("kaykitLoadout", () => {
   });
 
   test("generic monsters carry the skeleton blade and shield while embedded monsters keep their own weapons", () => {
-    expect(kaykitLoadout("prismatic-dragon-young-adult", "claw", false)).toEqual({
+    expect(kaykitLoadout("zombie", "claw", false)).toEqual({
       right: "Skeleton_Blade",
       left: "Skeleton_Shield_Small_A",
     });
-    expect(kaykitLoadout("prismatic-dragon-young-adult", "scimitar", false)).toEqual({
+    expect(kaykitLoadout("zombie", "scimitar", false)).toEqual({
       right: "Skeleton_Blade",
       left: "Skeleton_Shield_Small_A",
     });
@@ -129,9 +129,10 @@ describe("kaykitAttackClip", () => {
     expect(kaykitAttackClip("vrock", "natural", "claw")).toBe("Attack");
     expect(kaykitAttackClip("gnoll", "melee", "battleaxe")).toBe("Attack");
     expect(kaykitAttackClip("aasimar-1st-level-warrior", "melee", "longsword")).toBe("Attack");
-    expect(kaykitAttackClip("prismatic-dragon-young-adult", "melee", "claw")).toBe("Melee_1H_Attack_Slice_Horizontal");
+    expect(kaykitAttackClip("prismatic-dragon-young-adult", "natural", "bite")).toBe("Attack");
+    expect(kaykitAttackClip("zombie", "melee", "claw")).toBe("Melee_1H_Attack_Slice_Horizontal");
     expect(kaykitAttackClip("stirge", "touch", "touch")).toBe("Attack");
-    expect(kaykitAttackClip("prismatic-dragon-young-adult", "touch", "touch")).toBe("Melee_1H_Attack_Stab");
+    expect(kaykitAttackClip("zombie", "touch", "touch")).toBe("Melee_1H_Attack_Stab");
   });
 
   test("picks dedicated attack clips for the red dragon", () => {

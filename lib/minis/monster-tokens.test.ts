@@ -93,16 +93,19 @@ function inspectGlb(publicUrl: string) {
 }
 
 describe("Integrated Buddy monster GLB registry", () => {
-  test("registers all 539 distinct monster GLB tokens without duplicate IDs", () => {
-    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(539);
+  test("registers all 543 distinct monster GLB tokens without duplicate IDs", () => {
+    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(543);
     const ids = CAMPAIGN_MONSTER_TOKENS.map((t) => t.id);
-    expect(new Set(ids).size).toBe(539);
+    expect(new Set(ids).size).toBe(543);
 
     const mappedMonsterIds = CAMPAIGN_MONSTER_TOKENS.flatMap((t) => [...t.monsterIds]);
     expect(new Set(mappedMonsterIds).size).toBe(mappedMonsterIds.length);
   });
 
-  test("every registered GLB exists on disk and contains every declared clip, socket, and valid cue timing", () => {
+  test(
+    "every registered GLB exists on disk and contains every declared clip, socket, and valid cue timing",
+    { timeout: 20_000 },
+    () => {
     for (const token of CAMPAIGN_MONSTER_TOKENS) {
       const { nodeNames, animations } = inspectGlb(token.url);
       expect(animations.has(token.clips.idle)).toBe(true);
@@ -223,7 +226,7 @@ describe("Integrated Buddy monster GLB registry", () => {
     expect(baseRadius("large")).toBeGreaterThan(baseRadius("medium"));
     // Somente os portes aprovados ganham a malha específica; Huge usa seu próprio GLB do Lote 15 e Tiny segue genérico.
     expect(miniSpec("monstrous-spider-huge")?.url).toBe("/minis/tokens/monsters/monstrous-spider-huge.glb");
-    expect(miniSpec("prismatic-dragon-young-adult")?.url).toBe(KAYKIT_GENERIC_ENEMY);
+    expect(miniSpec("zombie")?.url).toBe(KAYKIT_GENERIC_ENEMY);
     expect(miniSpec("ghast")?.url).toBe("/minis/tokens/monsters/ghast.glb");
   });
 
@@ -356,7 +359,7 @@ describe("Integrated Buddy monster GLB registry", () => {
   });
 
   test("unmapped monsters keep Skeleton_Minion fallback and catalog reports supported SRD unique entries", () => {
-    expect(miniSpec("prismatic-dragon-young-adult")?.url).toBe(KAYKIT_GENERIC_ENEMY);
+    expect(miniSpec("zombie")?.url).toBe(KAYKIT_GENERIC_ENEMY);
     expect(miniSpec("zombie")?.url).toBe(KAYKIT_GENERIC_ENEMY);
     expect(miniSpec("human-warrior-skeleton")?.url).toBe(ESQUELETO_DA_VIGILIA_TOKEN.url);
     expect(miniSpec("bugbear")?.url).toBe(BUGBEAR_MERCENARIO_TOKEN.url);
@@ -376,8 +379,8 @@ describe("Integrated Buddy monster GLB registry", () => {
     expect(miniSpec("greater-barghest")?.url).toBe(BARGHEST_TOKEN.url);
     expect(miniSpec("chain-devil")?.url).toBe(DIABO_DAS_CORRENTES_TOKEN.url);
     expect(miniSpec("vrock")?.url).toBe(VROCK_TOKEN.url);
-    expect(isKaykitMonster("prismatic-dragon-young-adult")).toBe(true);
-    expect(kaykitLoadout("prismatic-dragon-young-adult", "claw", false)).toEqual({
+    expect(isKaykitMonster("zombie")).toBe(true);
+    expect(kaykitLoadout("zombie", "claw", false)).toEqual({
       right: "Skeleton_Blade",
       left: "Skeleton_Shield_Small_A",
     });

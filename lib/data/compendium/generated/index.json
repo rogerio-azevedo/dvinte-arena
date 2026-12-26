@@ -53064,7 +53064,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 61 · Dragon · PV 475 · CA 99 · BBA +73.",
     "support": "reference",
@@ -53096,7 +53097,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 14 · Dragon · PV 287 · CA 35 · BBA +23.",
     "support": "reference",
@@ -53128,7 +53130,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "gargantuan"
+      "gargantuan",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 22 · Dragon · PV 511 · CA 47 · BBA +33.",
     "support": "reference",
@@ -53160,7 +53163,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "gargantuan"
+      "gargantuan",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 34 · Dragon · PV 838 · CA 61 · BBA +43.",
     "support": "reference",
