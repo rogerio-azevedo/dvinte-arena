@@ -47,6 +47,8 @@ export interface VisionProfile {
   /** Percepção às cegas localiza criaturas, mas não concede visão nem ignora camuflagem. */
   blindsenseFeet?: number;
   seeInvisibility: boolean;
+  /** Visão da Verdade: 120 pés; não concede visão através de sólidos. */
+  trueSeeingFeet?: number;
   /** True quando dormindo, inconsciente, morto ou cego. */
   blinded: boolean;
   blindedReason?: string;
@@ -274,9 +276,10 @@ export function parseMonsterVisionQualities(specialQualities?: string): Partial<
   }
   const senseMatch = specialQualities.match(/blindsense\s+(\d+)\s*ft/i);
   if (senseMatch) result.blindsenseFeet = Number(senseMatch[1]);
-  if (/see\s+invisibility|true\s+seeing/i.test(specialQualities)) {
+  if (/see\s+invisibility/i.test(specialQualities)) {
     result.seeInvisibility = true;
   }
+  if (/true\s+seeing/i.test(specialQualities)) result.trueSeeingFeet = 120;
   return result;
 }
 
@@ -305,18 +308,22 @@ export function resolveVisionProfile(input: {
   );
   const blindsightFeet = monsterParsed.blindsightFeet ?? 0;
   let seeInvisibility = Boolean(monsterParsed.seeInvisibility);
+  let trueSeeingFeet = monsterParsed.trueSeeingFeet ?? 0;
 
   const conditions = input.conditions ?? [];
   const effects = input.activeEffects ?? [];
 
   for (const effect of effects) {
+    if (effect.remainingRounds === 0 || effect.remainingSeconds === 0) continue;
     const spec = effect.effectSpecId.toLowerCase();
     if (spec === "spell:darkvision" || spec === "darkvision") {
       darkvisionFeet = Math.max(darkvisionFeet, 60);
     } else if (spec === "spell:low-light-vision") {
       lowLightMultiplier = Math.max(lowLightMultiplier, 2);
-    } else if (spec === "spell:see-invisibility" || spec === "spell:true-seeing") {
+    } else if (spec === "spell:see-invisibility") {
       seeInvisibility = true;
+    } else if (spec === "spell:true-seeing") {
+      trueSeeingFeet = Math.max(trueSeeingFeet, 120);
     }
   }
 
@@ -342,6 +349,7 @@ export function resolveVisionProfile(input: {
     blindsightFeet: blinded && blindedReason !== "Cego" ? 0 : blindsightFeet,
     ...(monsterParsed.blindsenseFeet !== undefined ? { blindsenseFeet: blinded && blindedReason !== "Cego" ? 0 : monsterParsed.blindsenseFeet } : {}),
     seeInvisibility,
+    ...(trueSeeingFeet > 0 ? { trueSeeingFeet } : {}),
     blinded,
     ...(blindedReason ? { blindedReason } : {}),
   };
@@ -540,6 +548,32 @@ export function specialSenseAllowedByOverride(target: { position: Position; size
   return !footprintCells(target.position, target.size).some(cell => hidden.has(`${cell.x},${cell.y}`));
 }
 
+/** Efeitos existentes/adjudicados; não infere invisibilidade pelo token nem pelo nome. */
+export function isCombatantInvisible(c: Pick<Combatant, "activeEffects">): boolean {
+  return (c.activeEffects ?? []).some(e => e.remainingRounds !== 0 && e.remainingSeconds !== 0 &&
+    ["spell:invisibility", "spell:invisibility-greater", "spell:invisibility-mass", "spell:invisibility-sphere"].includes(e.effectSpecId));
+}
+
+type PerceptionTarget = { position: Position; size: Size; elevationFeet?: number; invisible?: boolean };
+
+function targetVisualLos(map: ArenaMap, observer: VisionObserver, target: PerceptionTarget): boolean {
+  return footprintCells(target.position, target.size).some(cell => inBounds(cell, map) &&
+    hasVisionLineOfSight(map, observer.position, cell, {
+      fromSize: observer.size, fromProne: observer.prone, fromElevationFeet: observer.elevationFeet,
+      toSize: target.size, toElevationFeet: target.elevationFeet,
+    }));
+}
+function trueSeeingReaches(map: ArenaMap, observer: VisionObserver, target: PerceptionTarget): boolean {
+  return !observer.profile.blinded && (observer.profile.trueSeeingFeet ?? 0) > 0 &&
+    terrainDistanceFeet(map, observer.position, observer.size, target.position, target.size,
+      observer.elevationFeet, target.elevationFeet) <= observer.profile.trueSeeingFeet! &&
+    targetVisualLos(map, observer, target);
+}
+function seesInvisible(map: ArenaMap, observer: VisionObserver, target: PerceptionTarget): boolean {
+  return !observer.profile.blinded && (trueSeeingReaches(map, observer, target) ||
+    (observer.profile.seeInvisibility && targetVisualLos(map, observer, target)));
+}
+
 /** Projeção de alvo precisa, separada de presença vaga (Blindsense).
  * `visualProjection` deve ser a grade individual com blindsight removido.
  */
@@ -547,14 +581,17 @@ export function isTargetPreciselyDetected(input: {
   map: ArenaMap;
   observer: VisionObserver;
   visualProjection: { enabled: boolean; width: number; height: number; cells: ArrayLike<number> };
-  target: { position: Position; size: Size; elevationFeet?: number };
+  target: PerceptionTarget;
   gmOverride: GmFogOverride;
   stealth?: StealthedUnitState;
   spotBonus?: number;
 }): boolean {
   const { map, observer, target, visualProjection, gmOverride, stealth } = input;
-  if (specialSenseAllowedByOverride(target, gmOverride) && hasSpecialSenseToTarget(map, observer, target, "blindsight")) return true;
-  if (!isPositionVisibleInProjection(visualProjection, target.position, target.size)) return false;
+  const specialAllowed = specialSenseAllowedByOverride(target, gmOverride);
+  if (specialAllowed && hasSpecialSenseToTarget(map, observer, target, "blindsight")) return true;
+  if (target.invisible && (!specialAllowed || !seesInvisible(map, observer, target))) return false;
+  if (!(specialAllowed && trueSeeingReaches(map, observer, target)) &&
+      !isPositionVisibleInProjection(visualProjection, target.position, target.size)) return false;
   if (observer.profile.blinded) {
     // Mostrar célula própria a um cego não significa que enxerga outro ator
     // verticalmente superposto; só uma revelação explícita do Mestre prevalece.
@@ -837,6 +874,12 @@ export function computeObserverVision(
                   ? CELL_VISION_CODE["visible-bright"]
                   : CELL_VISION_CODE["visible-dim"];
             }
+          }
+
+          // Visão da Verdade atravessa escuridão normal/mágica, não objetos sólidos.
+          if ((profile.trueSeeingFeet ?? 0) > 0 &&
+              trueSeeingReaches(map, observer, { position: target, size: "medium" })) {
+            code = CELL_VISION_CODE["visible-bright"];
           }
 
           // 2. Visão no Escuro (60 pés monocromático na escuridão total) e Visão às Cegas
@@ -1237,7 +1280,7 @@ export function collectSpellLightSources(
 export function computeTargetConcealmentPercent(input: {
   map: ArenaMap;
   attacker: VisionObserver;
-  target: { position: Position; size: Size; elevationFeet?: number };
+  target: PerceptionTarget;
   ambientLight: AmbientLightLevel;
   lightSources: readonly LightSource[];
   actorPositions?: ReadonlyMap<string, Position>;
@@ -1245,6 +1288,8 @@ export function computeTargetConcealmentPercent(input: {
 }): 0 | 20 | 50 {
   if (hasSpecialSenseToTarget(input.map, input.attacker, input.target, "blindsight")) return 0;
   if (input.attacker.profile.blinded) return 50;
+  if (input.target.invisible && !seesInvisible(input.map, input.attacker, input.target)) return 50;
+  if (trueSeeingReaches(input.map, input.attacker, input.target)) return 0;
   // Fora do alcance físico de Blindsight, calcule só os sentidos visuais.
   // A grade visual do solo não pode emprestar Blindsight a um alvo muito alto.
   const visualObserver = { ...input.attacker, profile: { ...input.attacker.profile, blindsightFeet: 0 } };

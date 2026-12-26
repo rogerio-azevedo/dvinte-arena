@@ -75,6 +75,7 @@ import {
   computeLightField,
   computeObserverVision,
   isTargetPreciselyDetected,
+  isCombatantInvisible,
   getVisionOpaqueWalls,
   type SessionVisionState,
 } from "@/lib/rules/vision";
@@ -277,7 +278,7 @@ export function resolveAiVisibleEnemyIds(
   for (const target of state.combatants) {
     if (target.team === actor.team) continue;
     if (isTargetPreciselyDetected({ map: state.map, observer, visualProjection,
-      target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(state.map, target) },
+      target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(state.map, target), invisible: isCombatantInvisible(target) },
       gmOverride, stealth: vision.stealthedUnits?.[target.id],
       spotBonus: abilityModifier(effectiveAbilityScore(actor, "wis")) })) visible.add(target.id);
   }

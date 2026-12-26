@@ -21,6 +21,8 @@ import {
   hasVisionLineOfSight,
   hasSpecialSenseToTarget,
   isPositionVisibleInProjection,
+  isTargetPreciselyDetected,
+  isCombatantInvisible,
   mergeVisionGrids,
   parseMonsterVisionQualities,
   resolveVisionProfile,
@@ -560,6 +562,43 @@ describe("F3: Directional bullseye lantern cone, spell lights, concealment 3.5e 
       expect(hasSpecialSenseToTarget(map, asleep, target, "blindsense")).toBe(false);
       expect(hasSpecialSenseToTarget(map, asleep, target, "blindsight")).toBe(false);
     }
+  });
+
+  test("Invisibilidade adjudicada: visão real, não detecção passiva; sentidos não furam paredes", () => {
+    const map: ArenaMap = { width: 35, height: 8, walls: [] };
+    const target = { position: { x: 4, y: 2 }, size: "medium" as const, invisible: true };
+    const observer = { id: "human", position: { x: 2, y: 2 }, size: "medium" as const,
+      profile: resolveVisionProfile({ raceId: "human" }) };
+    const override = { forcedVisible: [], forcedHidden: [] };
+    const effect = (id: string) => ({ id, effectSpecId: "spell:" + id, appliedRound: 1, conditions: [] });
+    const detector = (id: string) => ({ ...observer, profile: resolveVisionProfile({ activeEffects: [effect(id)] }) });
+    const detected = (o: VisionObserver, t = target, scene = map, ambientLight: "bright" | "darkness" = "bright") =>
+      isTargetPreciselyDetected({ map: scene, observer: o, target: t, gmOverride: override,
+        visualProjection: { enabled: true, width: scene.width, height: scene.height,
+          cells: computeObserverVision(scene, o, {ambientLight, lightField: []}) }});
+    const concealment = (o: VisionObserver) => computeTargetConcealmentPercent({ map, attacker: o, target, ambientLight: "bright", lightSources: [] });
+    expect(isCombatantInvisible({ activeEffects: [effect("invisibility")] })).toBe(true);
+    expect(isCombatantInvisible({ activeEffects: [{ ...effect("invisibility"), remainingRounds: 0 }] })).toBe(false);
+    expect(detected(observer)).toBe(false);
+    expect(concealment(observer)).toBe(50);
+    const see = detector("see-invisibility");
+    expect(detected(see)).toBe(true);
+    expect(concealment(see)).toBe(0);
+    const blind = { ...see, profile: { ...see.profile, blinded: true } };
+    expect(detected(blind)).toBe(false);
+    const sense = { ...observer, profile: resolveVisionProfile({ specialQualities: "Blindsense 40 ft." }) };
+    expect(detected(sense)).toBe(false);
+    expect(concealment(sense)).toBe(50);
+    const sight = { ...observer, profile: resolveVisionProfile({ specialQualities: "Blindsight 40 ft." }) };
+    expect(detected(sight)).toBe(true);
+    expect(concealment(sight)).toBe(0);
+    const trueSeeing = detector("true-seeing");
+    expect(detected(trueSeeing)).toBe(true);
+    expect(detected(trueSeeing, target, map, "darkness")).toBe(true);
+    expect(detected(see, target, map, "darkness")).toBe(false);
+    expect(detected(trueSeeing, { ...target, position: { x: 27, y: 2 } })).toBe(false);
+    expect(detected(trueSeeing, target, { ...map, walls: ["3,2"] })).toBe(false);
+    expect(detected(see, target, { ...map, walls: ["3,2"] })).toBe(false);
   });
 
   test("computeTargetConcealmentPercent follows PHB 3.5 (0% bright / 20% dim normal / 0% elf & dwarf / 50% darkness)", () => {

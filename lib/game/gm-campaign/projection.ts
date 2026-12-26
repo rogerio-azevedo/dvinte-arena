@@ -18,6 +18,7 @@ import {
   collectSpellLightSources,
   hasSpecialSenseToTarget,
   isTargetPreciselyDetected,
+  isCombatantInvisible,
   specialSenseAllowedByOverride,
   isPositionVisibleInProjection,
   type ViewerVisionProjection,
@@ -583,8 +584,8 @@ export function projectEncounterRunForPlayer(
       const stealthedUnits = input.run.vision.stealthedUnits ?? {};
       // Em modo compartilhado, a união da geometria não pode emprestar o
       // Observar de alguém atrás de uma parede a outro herói com visão direta.
-      const needsIndividual = Object.keys(stealthedUnits).length > 0 || observers.some(obs =>
-        obs.profile.blindsightFeet > 0 || obs.profile.blinded);
+      const needsIndividual = Object.keys(stealthedUnits).length > 0 || input.run.combat.combatants.some(isCombatantInvisible) || observers.some(obs =>
+        obs.profile.blindsightFeet > 0 || obs.profile.blinded || (obs.profile.trueSeeingFeet ?? 0) > 0);
       const observerVision = needsIndividual
         ? new Map(observers.map((observer) => [
             observer.id,
@@ -602,7 +603,7 @@ export function projectEncounterRunForPlayer(
       for (const c of input.run.combat.combatants) {
         // Unidades secretas ainda não reveladas pelo Mestre nunca são sinalizadas.
         if (c.team === "party" || hiddenIds.has(c.id)) continue;
-        const target = { position: c.position, size: c.size, elevationFeet: actorElevations.get(c.id) };
+        const target = { position: c.position, size: c.size, elevationFeet: actorElevations.get(c.id), invisible: isCombatantInvisible(c) };
         const detectable = observers.some(obs => isTargetPreciselyDetected({
           map: input.run.combat.map, observer: obs,
           visualProjection: observerVision?.get(obs.id) ?? encounterVision!,

@@ -51,6 +51,20 @@ describe("Sentidos canônicos em IA e Copiloto", () => {
     expect(combatantVisionObserver(combat.map, actor).profile.blindsightFeet).toBe(60);
   });
 
+  test("IA e MCP não recebem ID ou ação contra invisível em luz plena sem sentido apropriado", () => {
+    const { combat, run, actor, perceive } = fixture();
+    run.vision!.ambientLight = "bright";
+    const target = combat.combatants.find(c => c.id === "hidden-ground")!;
+    target.activeEffects = [{ id: "synthetic-invisibility", effectSpecId: "spell:invisibility", appliedRound: 1, conditions: [] }];
+    expect(resolveAiVisibleEnemyIds(combat, actor, run.vision)?.has(target.id)).toBe(false);
+    expect(perceive().perceivedCombatantIds.has(target.id)).toBe(false);
+    expect(JSON.stringify(perceive().combatants)).not.toContain(target.id);
+    actor.activeEffects = [{ id: "synthetic-see", effectSpecId: "spell:see-invisibility", appliedRound: 1, conditions: [] }];
+    expect(resolveAiVisibleEnemyIds(combat, actor, run.vision)?.has(target.id)).toBe(true);
+    expect(perceive().perceivedCombatantIds.has(target.id)).toBe(true);
+    expect(perceive("gm_tactical").perceivedCombatantIds.has(target.id)).toBe(true);
+  });
+
   test("sentido canônico de animal aliado/companheiro vem da espécie, nunca do miniId visual", () => {
     const { combat, actor } = fixture();
     actor.templateId = undefined;

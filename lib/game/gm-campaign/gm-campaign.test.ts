@@ -142,6 +142,20 @@ describe("Domínio puro · Campanha com Mestre", () => {
     // Sinal agregado não muda nem divulga coordenadas se o alvo se desloca no alcance.
     target.position = { x: 5, y: 2 };
     expect(snapshot("user-a").encounter?.vision).toEqual(a.encounter?.vision);
+    // Luz plena não revela invisibilidade adjudicada; apenas a perspectiva com Ver o Invisível.
+    run.vision!.ambientLight = "bright";
+    target.activeEffects = [{ id: "SYNTHETIC_INVISIBLE", effectSpecId: "spell:invisibility", appliedRound: 1, conditions: [] }];
+    const heroB = run.combat.combatants.find(c => c.id === "hero-b")!;
+    heroB.activeEffects = [{ id: "SYNTHETIC_SEE", effectSpecId: "spell:see-invisibility", appliedRound: 1, conditions: [] }];
+    expect(JSON.stringify(snapshot("user-a"))).not.toContain(target.id);
+    expect(snapshot("user-a").encounter?.vision?.unseenPresence).toBe(true);
+    expect(snapshot("user-b").encounter?.combat.combatants.some(c => c.id === target.id)).toBe(true);
+    run.vision!.mode = "party";
+    expect(snapshot("user-a").encounter?.combat.combatants.some(c => c.id === target.id)).toBe(true);
+    run.vision!.mode = "individual";
+    heroB.activeEffects = [];
+    target.activeEffects = [];
+    run.vision!.ambientLight = "darkness";
     // Presença partilhada só no modo de grupo.
     run.vision!.mode = "party";
     expect(snapshot("user-b").encounter?.vision?.unseenPresence).toBe(true);

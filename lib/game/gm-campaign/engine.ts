@@ -73,6 +73,7 @@ import {
   encodeExploredBitset,
   getVisionOpaqueWalls,
   isTargetPreciselyDetected,
+  isCombatantInvisible,
   mergeVisionGrids,
   resolveVisionProfile,
   type LightSource,
@@ -1892,7 +1893,7 @@ export function resolveCombatActionWithFogBump(input: {
         if (prevDetectable && !prevDetectable(attacker, target, state)) return false;
         return observers.some(obs => isTargetPreciselyDetected({
           map: state.map, observer: obs, visualProjection: observerVision.get(obs.id)!,
-          target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(state.map, target) },
+          target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(state.map, target), invisible: isCombatantInvisible(target) },
           gmOverride: vision.gmOverride, stealth: vision.stealthedUnits?.[target.id],
           spotBonus: spotBonusByHero.get(obs.id),
         }));
@@ -2016,7 +2017,7 @@ export function combatConcealmentForAttack(
   return computeTargetConcealmentPercent({
     map: run.combat.map,
     attacker: attackerObserver,
-    target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(run.combat.map, target) },
+    target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(run.combat.map, target), invisible: isCombatantInvisible(target) },
     ambientLight: run.vision.ambientLight,
     lightSources: allSources,
     actorPositions,

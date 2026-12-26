@@ -26,6 +26,7 @@ import {
   computeObserverVision,
   getVisionOpaqueWalls,
   isTargetPreciselyDetected,
+  isCombatantInvisible,
   type LightSource,
   type VisionObserver,
 } from "@/lib/rules/vision";
@@ -542,7 +543,7 @@ export function buildDelegatedPerceptionProjection(params: {
     if (visibilityPolicy === "combatant_perception") {
       visible = Boolean(observer && visualGrid && isTargetPreciselyDetected({
         map, observer, visualProjection: { enabled: true, width: map.width, height: map.height, cells: visualGrid },
-        target: { position: c.position, size: c.size, elevationFeet: combatantElevationFeet(map, c) },
+        target: { position: c.position, size: c.size, elevationFeet: combatantElevationFeet(map, c), invisible: isCombatantInvisible(c) },
         gmOverride, stealth: c.team !== actor.team ? stealthedUnits[c.id] : undefined,
         spotBonus: abilityModifier(effectiveAbilityScore(actor, "wis")),
       }));
