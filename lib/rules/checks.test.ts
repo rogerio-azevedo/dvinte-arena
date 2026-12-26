@@ -29,6 +29,7 @@ import {
   applyReflexDamageWithEvasion,
   canUseEvasion,
   effectiveSaveBreakdown,
+  estimateSavingThrowFailureProbability,
   resolveSavingThrow,
 } from "./checks";
 import { applyAction, startCombat } from "./combat/engine";
@@ -60,6 +61,20 @@ function makeHeroBuild(overrides: Partial<CharacterBuild> = {}): CharacterBuild 
 }
 
 describe("D&D 3.5 Saving Throws & Dynamic Modifiers (checks-v3)", () => {
+
+  test("save probability is deterministic, respects immunity, and keeps natural-roll bounds", () => {
+    const hero = combatantFromBuild(makeHeroBuild(), { x: 2, y: 2 });
+    const bonus = effectiveSaveBreakdown(hero, "fort").total;
+    expect(estimateSavingThrowFailureProbability(hero, "fort", bonus + 11)).toBe(0.5);
+    expect(estimateSavingThrowFailureProbability(hero, "fort", bonus - 100)).toBe(0.05);
+    expect(estimateSavingThrowFailureProbability(hero, "fort", bonus + 100)).toBe(0.95);
+    expect(estimateSavingThrowFailureProbability(hero, "fort", bonus - 100, {}, { naturalAuto: false })).toBe(0);
+    const elf = combatantFromBuild(makeHeroBuild({ raceId: "elf" }), { x: 2, y: 2 });
+    const before = JSON.stringify(elf);
+    expect(estimateSavingThrowFailureProbability(elf, "will", 200, { descriptor: "sleep" })).toBe(0);
+    expect(JSON.stringify(elf)).toBe(before);
+  });
+
   test("natural 1 always fails and natural 20 always succeeds on saving throws", () => {
     const hero = combatantFromBuild(makeHeroBuild(), { x: 2, y: 2 });
     hero.saves.ref = 30;

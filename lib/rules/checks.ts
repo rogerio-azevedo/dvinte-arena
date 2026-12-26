@@ -657,6 +657,28 @@ export function effectiveSaveBreakdown(
   return { total: detailed.total, modifiers: detailed.modifiers };
 }
 
+/** Exact chance of failing the same saving throw without consuming combat RNG.
+ * Used by deterministic AI only after its perception filter has selected a target.
+ */
+export function estimateSavingThrowFailureProbability(
+  target: Combatant,
+  save: SaveType,
+  dc: number,
+  ctx: SaveContext = {},
+  opts: { naturalAuto?: boolean; dynamic?: boolean } = {},
+): number {
+  if (opts.dynamic !== false && immunityReasonForSave(target, ctx)) return 0;
+  const bonus = opts.dynamic === false ? target.saves[save] : effectiveSaveBreakdown(target, save, ctx).total;
+  let failures = 0;
+  for (let roll = 1; roll <= 20; roll++) {
+    const passed = opts.naturalAuto !== false
+      ? roll !== 1 && (roll === 20 || roll + bonus >= dc)
+      : roll + bonus >= dc;
+    if (!passed) failures++;
+  }
+  return failures / 20;
+}
+
 export function resolveSavingThrow(
   rng: Rng,
   target: Combatant,
