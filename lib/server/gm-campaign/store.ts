@@ -2887,8 +2887,9 @@ export async function executeGmSessionCommand(
       },
       revealHpInLog: (target) =>
         target.team === "party" || camp.settings.showEnemyHpToPlayers,
-      getConcealmentPercent: (attacker, target) =>
-        combatConcealmentForAttack(run, attacker, target, camp.settings),
+      enforceAdjudicatedInvisibility: Boolean(run.vision?.enabled && run.vision.mode !== "off" && (run.vision.enforceConcealment || camp.settings.enforceIlluminationConcealment)),
+      getConcealmentPercent: (attacker, target, current) =>
+        combatConcealmentForAttack({ ...run, combat: current }, attacker, target, camp.settings),
     });
 
     switch (cmd.type) {

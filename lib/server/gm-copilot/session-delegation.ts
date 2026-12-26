@@ -1465,8 +1465,9 @@ export async function executeDelegatedCombatActionForMcp(
         },
         revealHpInLog: (target) =>
           target.team === "party" || Boolean(campSettings?.showEnemyHpToPlayers),
-        getConcealmentPercent: (attacker, target) =>
-          combatConcealmentForAttack(run, attacker, target, campSettings),
+        enforceAdjudicatedInvisibility: Boolean(run.vision?.enabled && run.vision.mode !== "off" && (run.vision.enforceConcealment || campSettings?.enforceIlluminationConcealment)),
+        getConcealmentPercent: (attacker, target, current) =>
+          combatConcealmentForAttack({ ...run, combat: current }, attacker, target, campSettings),
         // Também restringe os alvos secundários de varredura, não apenas o
         // targetId validado pela lista de ações do Copiloto.
         isTargetDetectable: (_attacker, target) => perception.perceivedCombatantIds.has(target.id),

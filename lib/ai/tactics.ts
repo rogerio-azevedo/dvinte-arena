@@ -1808,6 +1808,7 @@ export function stepAiAction(
   const applyOpts: ApplyActionOptions = {
     aooMode: options.aooMode ?? "auto",
     aiAuto: true,
+    enforceAdjudicatedInvisibility: options.enforceAdjudicatedInvisibility,
     isTargetDetectable: (attacker, target, current) =>
       (options.isTargetDetectable?.(attacker, target, current) ?? true) &&
       (!visibleEnemyIds || visibleEnemyIds.has(target.id)),

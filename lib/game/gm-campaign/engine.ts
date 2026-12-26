@@ -1999,7 +1999,7 @@ export function combatConcealmentForAttack(
   target: Combatant,
   settings?: GmCampaignSettings,
 ): 0 | 20 | 50 {
-  if (!run.vision?.enabled) return 0;
+  if (!run.vision?.enabled || run.vision.mode === "off") return 0;
   if (!run.vision.enforceConcealment && !settings?.enforceIlluminationConcealment) return 0;
 
   const actorPositions = new Map<string, Position>();

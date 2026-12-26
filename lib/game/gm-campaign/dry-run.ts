@@ -379,8 +379,9 @@ function buildDryRunApplyOpts(
       state.mode === "play" && controllableIds.has(reactor.id),
     revealHpInLog: (target) =>
       target.team === "party" || state.campaignSettings.showEnemyHpToPlayers,
-    getConcealmentPercent: (attacker, target) =>
-      combatConcealmentForAttack(run, attacker, target, state.campaignSettings),
+    enforceAdjudicatedInvisibility: Boolean(run.vision?.enabled && run.vision.mode !== "off" && (run.vision.enforceConcealment || state.campaignSettings.enforceIlluminationConcealment)),
+    getConcealmentPercent: (attacker, target, current) =>
+      combatConcealmentForAttack({ ...run, combat: current }, attacker, target, state.campaignSettings),
   };
 }
 

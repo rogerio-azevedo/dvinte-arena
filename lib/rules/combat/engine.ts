@@ -120,6 +120,7 @@ import { getSpellEffect, inferBuffDurationKind } from "../spells/effects";
 import { allocateSleepTargets, awakenMagicalSleep, hasMagicalSleep, srdSleepImmunity, usesSrdSleepAllocation, usesSrdSleepWake } from "../sleep-allocation";
 import { metamagicCost, metamagicDuration, metamagicSlotAdjustment, validateDivineMetamagic, validateDurationMetamagic, validateSceneBuffEntry } from "../spells/metamagic";
 import { combatantAcFast, syncLegacyCombatantBuffFields } from "../stat-breakdowns";
+import { isCombatantInvisible } from "../vision";
 import {
   spellInfoFromEngineCatalog,
   validateSpellSubstitution,
@@ -308,6 +309,8 @@ export interface ApplyActionOptions {
   revealHpInLog?: (target: Combatant) => boolean;
   /** Regra opcional D&D 3.5 (F3): retorna 0, 20 ou 50 (% de falha por camuflagem de iluminação). */
   getConcealmentPercent?: (attacker: Combatant, target: Combatant, state: CombatState) => number;
+  /** Ativa regras de invisibilidade adjudicada somente em superfícies com visão e camuflagem. */
+  enforceAdjudicatedInvisibility?: boolean;
   /** Predicado opcional de detectabilidade (Fog of War/furtividade) para ataques de varredura como Ataque Giratório. */
   isTargetDetectable?: (attacker: Combatant, target: Combatant, state: CombatState) => boolean;
   /** Resolver opcional de magias do compêndio SRD 3.5 para substituição por artefato (injetado pelo servidor). */
@@ -384,6 +387,32 @@ function nonlethalStrikeDiceForLevel(justiciarLevel: number): number {
   return Math.min(4, 1 + Math.floor((justiciarLevel - 1) / 3));
 }
 
+/** A regra só opera quando a superfície já impõe percepção/camuflagem autoritativa.
+ * A consulta é do defensor para o atacante, nunca da visão compartilhada da equipe. */
+function attackingWhileUnseen(state: CombatState, attacker: Combatant, target: Combatant): boolean {
+  return Boolean(activeActionOptions?.enforceAdjudicatedInvisibility) && isCombatantInvisible(attacker) &&
+    (activeActionOptions?.getConcealmentPercent?.(target, attacker, state) ?? 0) === 50;
+}
+
+/** Invisibility comum termina após qualquer tentativa ofensiva válida.
+ * Maior não é removida; outros efeitos de origem não são reescritos. */
+function endOrdinaryInvisibility(state: CombatState, actor: Combatant): void {
+  if (!activeActionOptions?.enforceAdjudicatedInvisibility) return;
+  const ordinary = (actor.activeEffects ?? []).filter(e => e.effectSpecId === "spell:invisibility" &&
+    e.remainingRounds !== 0 && e.remainingSeconds !== 0);
+  if (!ordinary.length) return;
+  // Mesmo se o alvo enxergar o invisível, a magia normal termina.
+  const removed = new Set(ordinary.map(e => e.id));
+  actor.activeEffects = (actor.activeEffects ?? []).filter(e => !removed.has(e.id));
+  const retainedConditions = new Set(actor.activeEffects.flatMap(e => e.conditions));
+  for (const effect of ordinary) for (const condition of effect.conditions) {
+    if (!retainedConditions.has(condition)) removeCondition(actor, condition);
+  }
+  syncLegacyCombatantBuffFields(actor);
+  log(state, { type: "info", actorId: actor.id, tag: "invisibility-ended",
+    message: `${actor.name} encerra Invisibilidade ao realizar uma ação ofensiva.` });
+}
+
 function isTargetDeniedDex(
   target: Combatant,
   attacker: Combatant | null,
@@ -425,7 +454,7 @@ function combatantAc(
   attacker: Combatant | null,
   kind: "normal" | "touch" | "flat",
   cover: number,
-  opts: { movementAoo?: boolean; state?: CombatState; attackRange?: "melee" | "ranged" } = {},
+  opts: { movementAoo?: boolean; state?: CombatState; attackRange?: "melee" | "ranged"; invisibleAttacker?: boolean } = {},
 ): number {
   return combatantAcFast(target, attacker, kind, cover, opts);
 }
@@ -1947,6 +1976,7 @@ function listAooReactors(
     (enemy) =>
       enemy.team !== mover.team &&
       canMakeAoo(enemy, state) &&
+      !attackingWhileUnseen(state, mover, enemy) &&
       (!movement || !alreadyTookMovementAoo(enemy, mover.id)) &&
       isCombatThreatenedBy(
         state,
@@ -2749,6 +2779,8 @@ function resolveAttack(
   const stylePenalty = opts.attackPenalty ?? 0;
   const iterativePenalty = opts.iterativePenalty ?? 0;
   const grapplePenalty = grappleCheck.penalty;
+  const invisibleAttacker = attackingWhileUnseen(state, attacker, target);
+  const invisibleAttackBonus = invisibleAttacker ? 2 : 0;
   const attackBonus =
     effectiveBab(attacker) +
     ability +
@@ -2769,7 +2801,8 @@ function resolveAttack(
     stylePenalty +
     iterativePenalty +
     grapplePenalty +
-    nonlethalPenalty;
+    nonlethalPenalty +
+    invisibleAttackBonus;
   const modifiers = attackModifiers({
     bab: effectiveBab(attacker),
     abilityName: chosen.name,
@@ -2793,6 +2826,7 @@ function resolveAttack(
   if (iterativePenalty) modifiers.push({ label: "iterativo", value: iterativePenalty });
   if (grapplePenalty) modifiers.push({ label: "agarrado", value: grapplePenalty });
   if (nonlethalPenalty) modifiers.push({ label: "não letal", value: nonlethalPenalty });
+  if (invisibleAttackBonus) modifiers.push({ label: "atacante invisível", value: invisibleAttackBonus });
   const d20 = rollD20(rng);
   const total = d20 + attackBonus;
   const touch = attack.kind === "touch" || attack.kind === "ranged-touch";
@@ -2800,6 +2834,7 @@ function resolveAttack(
   const appliedCover = cover >= 99 || ignoreCover ? 0 : cover;
   const ac = combatantAc(target, attacker, touch ? "touch" : "normal", appliedCover, {
     movementAoo: opts.movementAoo,
+    invisibleAttacker,
     state,
     attackRange: ranged ? "ranged" : "melee",
   });
@@ -2835,6 +2870,8 @@ function resolveAttack(
       modifiers,
     })} → ${hits ? "acerto" : "erro"}.`,
   });
+
+  endOrdinaryInvisibility(state, attacker);
 
   if (attacker.smiteArmed && !ranged) attacker.smiteArmed = false;
   if (!hits) {
@@ -2999,7 +3036,7 @@ function resolveAttack(
     );
   }
 
-  const deniedDex = isTargetDeniedDex(target, attacker, state);
+  const deniedDex = isTargetDeniedDex(target, attacker, state) || (invisibleAttacker && !target.uncannyDodge);
   const exposed = flank > 0 || deniedDex;
   const sneakAllowedInMode = !nonlethal || Boolean(attack.defaultNonlethal) || Boolean(attack.unarmed);
   const sneakImmunity = isImmuneToCriticalHits(target);
@@ -5365,6 +5402,8 @@ function resolveSpell(
       : `${actor.name} conjura ${spell.name}${preparedMeta ? " (preparo metamágico)" : ""}.`,
   });
 
+  const hostileCast = spellTarget && (spell.target === "enemy" && spellTarget.team !== actor.team ||
+    spell.target === "area" && areaVictims(state, actor, spellTarget, spell).length > 0);
   resolveSpellEffect(
     state,
     actor,
@@ -5374,6 +5413,7 @@ function resolveSpell(
     viaAnyspell?.casterLevel ?? divineProgression?.casterLevel ?? opts.casterLevelOverride,
     viaAnyspell?.spellAbility ?? divineProgression?.spellAbility,
   );
+  if (hostileCast) endOrdinaryInvisibility(state, actor);
   checkEnd(state);
 }
 

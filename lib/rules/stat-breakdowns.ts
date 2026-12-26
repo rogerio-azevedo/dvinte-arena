@@ -192,6 +192,7 @@ export function deniedDexReason(
   attacker: Combatant | null,
   state?: CombatState,
   kind: "normal" | "touch" | "flat" = "normal",
+  invisibleAttacker = false,
 ): string | null {
   if (isHelpless(target)) return "Indefeso";
   if (hasCondition(target, "blinded")) return "Cego";
@@ -199,6 +200,7 @@ export function deniedDexReason(
   if (hasCondition(target, "pinned")) return "Imobilizado";
   const flat = kind === "flat" || target.flatFooted || hasCondition(target, "flat-footed");
   if (flat && !target.uncannyDodge) return "Surpreso";
+  if (invisibleAttacker && !target.uncannyDodge) return "Atacante invisível";
   if (
     state &&
     isGloballyGrappledLocal(state, target.id) &&
@@ -253,7 +255,7 @@ export function combatantAcFast(
   attacker: Combatant | null,
   kind: "normal" | "touch" | "flat",
   cover = 0,
-  opts: { movementAoo?: boolean; state?: CombatState; attackRange?: "melee" | "ranged" } = {},
+  opts: { movementAoo?: boolean; state?: CombatState; attackRange?: "melee" | "ranged"; invisibleAttacker?: boolean } = {},
 ): number {
   const effects = target.activeEffects;
   const hasEffects = Boolean(effects && effects.length > 0);
@@ -263,7 +265,7 @@ export function combatantAcFast(
   // Caminho rápido sem alocações quando o combatente não possui activeEffects (fórmula idêntica a combatantAcBreakdown)
   const dexScore = effectiveAbilityScoreFast(target, "dex") ?? 10;
   const dexMod = abilityModifier(dexScore);
-  const denyDex = Boolean(deniedDexReason(target, attacker, opts.state, kind));
+  const denyDex = Boolean(deniedDexReason(target, attacker, opts.state, kind, opts.invisibleAttacker));
   const mobility = opts.movementAoo && hasFeat(target, "mobility") ? 4 : 0;
   const dodge =
     target.dodge +
@@ -331,7 +333,7 @@ export function combatantAcBreakdown(
   attacker: Combatant | null,
   kind: "normal" | "touch" | "flat",
   cover = 0,
-  opts: { movementAoo?: boolean; state?: CombatState; attackRange?: "melee" | "ranged" } = {},
+  opts: { movementAoo?: boolean; state?: CombatState; attackRange?: "melee" | "ranged"; invisibleAttacker?: boolean } = {},
 ): AcBreakdownResult {
   const contributions: ModifierContribution[] = [];
   const contextual: ModifierContribution[] = [];
@@ -340,7 +342,7 @@ export function combatantAcBreakdown(
 
   const dexInfo = effectiveAbilityBreakdown(target, "dex");
   const dexMod = dexInfo.modifier;
-  const denyReason = deniedDexReason(target, attacker, opts.state, kind);
+  const denyReason = deniedDexReason(target, attacker, opts.state, kind, opts.invisibleAttacker);
   const denyDex = Boolean(denyReason);
   const effDelta = activeEffectAcDeltaCanonical(target);
   const mobility = opts.movementAoo && hasFeat(target, "mobility") ? 4 : 0;
