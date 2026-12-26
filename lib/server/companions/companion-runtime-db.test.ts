@@ -650,8 +650,16 @@ describe.skipIf(!HAS_QA_DB)(
       const reloadedCoop = await arenas.loadArena(coopArenaId);
       expect(reloadedCoop!.combat.combatants.filter((c) => c.companionMeta)).toHaveLength(1);
 
-      // Resolve iniciativa interativa canônica dos 2 donos antes de forçar o turno do Dino
+      // Simula término do countdown do lobby (`availableAtMs`) e resolve iniciativa interativa canônica dos 2 donos
       let initArena = await arenas.loadArena(coopArenaId);
+      if (initArena?.combat.interactiveRolls?.pending) {
+        const nowPastCountdown = Date.now() - 1000;
+        for (const req of initArena.combat.interactiveRolls.pending) {
+          req.availableAtMs = nowPastCountdown;
+        }
+        await arenas.saveArena(initArena);
+        initArena = await arenas.loadArena(coopArenaId);
+      }
       for (const req of initArena!.combat.interactiveRolls?.pending ?? []) {
         const cookie = req.authorizedOwnerUserId === jardelUserId ? jardelCookie : rivalCookie;
         const r = await arenaActionRoute.POST(

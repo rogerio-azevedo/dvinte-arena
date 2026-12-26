@@ -12,36 +12,62 @@ function maskEnemyHp(hp: number): number {
   return -10;
 }
 
-function projectPvpCombatForViewer(
+function sanitizeOnlineCombatBase(
   combat: CombatState,
   you: string | null,
+  pvpEnemyIds?: ReadonlySet<string>,
 ): CombatState {
-  if (combat.status !== "active" || !you) return combat;
   const combatants = combat.combatants ?? [];
-  const viewerTeam: Team | null =
-    combatants.find((c) => c.ownerId === you)?.team ?? null;
-  if (!viewerTeam) return combat;
-
-  const enemyIds = new Set(
-    combatants.filter((c) => c.team !== viewerTeam).map((c) => c.id),
-  );
-  if (enemyIds.size === 0) return combat;
-
-  const viewerControlledActorIds = new Set(
-    combatants.filter((c) => c.ownerId === you).map((c) => c.id),
-  );
+  const viewerControlledActorIds = you
+    ? new Set(combatants.filter((c) => c.ownerId === you).map((c) => c.id))
+    : undefined;
   return {
     ...combat,
+    seed: 0,
+    rngState: 0,
+    actionLog: [],
     ...(combat.interactiveRolls
       ? {
           interactiveRolls: projectInteractiveRollsForViewer(combat.interactiveRolls, {
             viewerRole: "player",
             viewerUserId: you,
-            pvpEnemyCombatantIds: enemyIds,
+            ...(pvpEnemyIds && pvpEnemyIds.size > 0
+              ? { pvpEnemyCombatantIds: pvpEnemyIds }
+              : {}),
             viewerControlledActorIds,
           }),
         }
       : {}),
+  };
+}
+
+function projectPvpCombatForViewer(
+  combat: CombatState,
+  you: string | null,
+): CombatState {
+  if (combat.status !== "active" || !you) {
+    return sanitizeOnlineCombatBase(combat, you);
+  }
+  const combatants = combat.combatants ?? [];
+  const viewerTeam: Team | null =
+    combatants.find((c) => c.ownerId === you)?.team ?? null;
+  if (!viewerTeam) return sanitizeOnlineCombatBase(combat, you);
+
+  const enemyIds = new Set(
+    combatants.filter((c) => c.team !== viewerTeam).map((c) => c.id),
+  );
+  if (enemyIds.size === 0) return sanitizeOnlineCombatBase(combat, you);
+
+  const base = sanitizeOnlineCombatBase(combat, you, enemyIds);
+  const nameById = new Map(combatants.map((c) => [c.id, c.name]));
+
+  return {
+    ...base,
+    initiative: (combat.initiative ?? []).map((entry) =>
+      enemyIds.has(entry.id)
+        ? { id: entry.id, total: entry.total, dex: 10 }
+        : { ...entry },
+    ),
     combatants: combatants.map((c) => {
       if (c.team === viewerTeam) return c;
       const redacted = {
@@ -72,8 +98,81 @@ function projectPvpCombatForViewer(
       return redacted;
     }),
     log: (combat.log ?? []).map((entry) => {
-      const hidesTarget = entry.targetId && enemyIds.has(entry.targetId);
-      const hidesActor = !entry.targetId && entry.actorId && enemyIds.has(entry.actorId);
+      const enemyActor = Boolean(entry.actorId && enemyIds.has(entry.actorId));
+      const enemyTarget = Boolean(entry.targetId && enemyIds.has(entry.targetId));
+
+      // Em PvP, testes opostos nunca vazam bônus/total/dado privado do oponente (em nenhum dos lados)
+      if (entry.opposed && (enemyActor || enemyTarget)) {
+        const nextOpposed = { ...entry.opposed };
+        if (enemyActor) {
+          nextOpposed.actorRoll = 0;
+          nextOpposed.actorBonus = 0;
+          nextOpposed.actorTotal = 0;
+        }
+        if (enemyTarget) {
+          if (nextOpposed.targetRoll !== undefined) nextOpposed.targetRoll = 0;
+          if (nextOpposed.targetBonus !== undefined) nextOpposed.targetBonus = 0;
+          if (nextOpposed.targetTotal !== undefined) nextOpposed.targetTotal = 0;
+        }
+        const viewerWon = enemyActor
+          ? entry.opposed.winner !== "actor"
+          : entry.opposed.winner === "actor";
+        const viewerName = enemyActor
+          ? (entry.targetId ? nameById.get(entry.targetId) : undefined) ?? "Defensor"
+          : (entry.actorId ? nameById.get(entry.actorId) : undefined) ?? "Atacante";
+        const nextEntry = {
+          ...entry,
+          opposed: nextOpposed,
+          message: `${viewerName}: ${viewerWon ? "venceu" : "falhou"} o teste oposto.${entry.fallbackNoticePt ? ` [${entry.fallbackNoticePt}]` : ""}`,
+        };
+        if (enemyActor && enemyTarget) {
+          delete nextEntry.dice;
+          delete nextEntry.bonus;
+          delete nextEntry.total;
+          delete nextEntry.modifiers;
+        }
+        delete nextEntry.check;
+        return nextEntry;
+      }
+
+      // Em PvP, rolagens interativas/iniciativa/saves de inimigos não vazam bônus/modificadores/totais privados
+      if (
+        enemyActor &&
+        (entry.rollRequestId || entry.type === "initiative" || entry.type === "save")
+      ) {
+        const actorName = nameById.get(entry.actorId!) ?? "Oponente";
+        const nextEntry = {
+          ...entry,
+          message:
+            entry.type === "initiative"
+              ? `${actorName} rolou iniciativa.${entry.fallbackNoticePt ? ` [${entry.fallbackNoticePt}]` : ""}`
+              : `${actorName}: teste resolvido.${entry.fallbackNoticePt ? ` [${entry.fallbackNoticePt}]` : ""}`,
+        };
+        delete nextEntry.dice;
+        delete nextEntry.bonus;
+        delete nextEntry.total;
+        delete nextEntry.natural;
+        delete nextEntry.modifiers;
+        delete nextEntry.check;
+        delete nextEntry.opposed;
+        delete nextEntry.rollRequestId;
+        delete nextEntry.nonlethalTotal;
+        delete nextEntry.hpHealed;
+        return nextEntry;
+      }
+
+      // Em teste onde o alvo é inimigo PvP e há rollRequestId/check, oculta detalhes privados do oponente
+      if (!enemyActor && enemyTarget && entry.rollRequestId && entry.check) {
+        const nextEntry = {
+          ...entry,
+          message: entry.message.replace(/\s*\(\d+\s*×\s*\d+\)|\s*×\s*[^.]+/g, ""),
+        };
+        delete nextEntry.check;
+        return nextEntry;
+      }
+
+      const hidesTarget = enemyTarget;
+      const hidesActor = !entry.targetId && enemyActor;
       if (!hidesTarget && !hidesActor) return entry;
       const cleaned = entry.message.replace(HP_ANNOTATION, "");
       if (cleaned === entry.message && entry.nonlethalTotal === undefined && entry.hpHealed === undefined) return entry;
@@ -97,7 +196,7 @@ export function arenaPayload(
   const combat =
     record.mode === "pvp"
       ? projectPvpCombatForViewer(record.combat, you)
-      : record.combat;
+      : sanitizeOnlineCombatBase(record.combat, you);
   const viewerTeam = record.mode === "pvp" && record.combat.status === "active" && you
     ? record.combat.combatants.find((unit) => unit.ownerId === you)?.team
     : undefined;

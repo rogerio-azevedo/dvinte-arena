@@ -147,20 +147,40 @@ export async function POST(
         return Response.json({ error: "Pedido de rolagem não informado" }, { status: 400 });
       }
       let anyPending = false;
+      const nowMs = Date.now();
       for (const reqId of reqIds) {
         const lookup = findRollRequest(ir, reqId);
         if (!lookup) {
           return Response.json({ error: "Pedido de rolagem não encontrado" }, { status: 404 });
         }
+        const actorUnit = current.combat.combatants.find((c) => c.id === lookup.request.actorId);
         const auth = authorizeRollResolution({
           request: lookup.request,
+          actorCombatant: actorUnit,
           requesterRole: "player",
           requesterUserId: user.id,
         });
         if (!auth.ok) {
           return Response.json({ error: auth.error }, { status: auth.status });
         }
-        if (lookup.isPending) anyPending = true;
+        if (lookup.isPending) {
+          if (
+            action.expectedRollVersion !== undefined &&
+            lookup.request.version !== action.expectedRollVersion
+          ) {
+            return Response.json(
+              { error: "Pedido de rolagem desatualizado." },
+              { status: 409 },
+            );
+          }
+          if (nowMs < lookup.request.availableAtMs) {
+            return Response.json(
+              { error: "A janela de rolagem ainda não está disponível." },
+              { status: 409 },
+            );
+          }
+          anyPending = true;
+        }
       }
       // Idempotência estrita: se já foi resolvido (clique duplo ou timeout venceu), retorna estado atual sem re-rolar
       if (!anyPending) {
@@ -172,7 +192,7 @@ export async function POST(
           revealHpInLog: current.mode === "pvp" ? () => false : undefined,
           rollResolutionSource: "manual",
           rollResolvedByUserId: user.id,
-          nowMs: Date.now(),
+          nowMs,
         });
         current.log.push(action);
       } catch (error) {

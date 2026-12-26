@@ -2035,6 +2035,13 @@ export async function resolvePendingRollForMcp(
           sess.revision,
         );
       }
+      if (now.getTime() < req.availableAtMs) {
+        throw new GmCampaignError(
+          "A janela de rolagem ainda não está disponível.",
+          409,
+          sess.revision,
+        );
+      }
 
       const directive = delegationDirectiveSchema.parse(delRow.directiveJson);
       const [camp] = await tx
@@ -2091,15 +2098,20 @@ export async function resolvePendingRollForMcp(
       const resolvedLookup = findRollRequest(syncedRun.combat.interactiveRolls, req.id);
       const resolved = resolvedLookup?.request;
       const newLogs = syncedRun.combat.log.slice(prevLogLen);
-      const publicSummary = newLogs[newLogs.length - 1]?.message;
-      if (publicSummary) {
+      for (const ev of newLogs) {
         await appendGmSessionEventTx(tx, {
           campaignId: grant.campaignId,
           sessionId: sess.id,
           visibility: "public",
           kind: "combat",
           actorUserId: principal.userId,
-          summary: publicSummary,
+          summary: ev.message,
+          payload: {
+            ...(ev.actorId ? { actorId: ev.actorId } : {}),
+            ...(ev.targetId ? { targetId: ev.targetId } : {}),
+            resolutionSource: ev.resolutionSource ?? "delegated",
+            ...(ev.fallbackNoticePt ? { fallbackNoticePt: ev.fallbackNoticePt } : {}),
+          },
         });
       }
 

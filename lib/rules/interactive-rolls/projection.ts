@@ -120,10 +120,43 @@ function projectSingleRequest(
       }
     }
 
-    // Em PvP, mascara modificadores detalhados de inimigos
-    if (opts.pvpEnemyCombatantIds?.has(req.actorId) && !isOwner) {
+    // Em PvP, mascara modificadores, bônus, totais e resultados detalhados de inimigos (inclusive opostos)
+    const isPvpEnemyActor = Boolean(opts.pvpEnemyCombatantIds?.has(req.actorId) && !isOwner);
+    const isPvpEnemySource = Boolean(
+      req.sourceActorId && opts.pvpEnemyCombatantIds?.has(req.sourceActorId),
+    );
+    if (isPvpEnemyActor) {
       cloned.modifiers = [];
       cloned.bonus = 0;
+      delete cloned.tooltip;
+      delete cloned.dc;
+      if (cloned.result) {
+        cloned.result = {
+          naturalRolls: [],
+          natural: 0,
+          bonus: 0,
+          total: 0,
+          ...(cloned.result.passed !== undefined ? { passed: cloned.result.passed } : {}),
+          ...(cloned.result.fallbackLabelPt
+            ? { fallbackLabelPt: cloned.result.fallbackLabelPt }
+            : {}),
+          summaryPt: `${cloned.actorName}: rolagem resolvida.`,
+        };
+      }
+    } else if (isPvpEnemySource && cloned.result) {
+      // Em teste oposto contra inimigo PvP, preserva a própria rolagem mas nunca vaza bônus/total privado do oponente
+      delete cloned.result.opponentBonus;
+      delete cloned.result.opponentTotal;
+      delete cloned.result.opponentRoll;
+      if (req.kind === "opposed") {
+        const bonusTxt =
+          cloned.result.bonus >= 0
+            ? `+ ${cloned.result.bonus}`
+            : `− ${Math.abs(cloned.result.bonus)}`;
+        cloned.result.summaryPt = `${cloned.actorName}: ${
+          cloned.result.passed ? "venceu" : "falhou"
+        } o teste oposto (d20 ${cloned.result.natural} ${bonusTxt} = ${cloned.result.total}).`;
+      }
     }
   }
 
@@ -159,11 +192,10 @@ export function projectInteractiveRollsForViewer(
       if (opts.visibleCombatantIds && !opts.visibleCombatantIds.has(combatantId)) continue;
       const copy: InitiativeRollEntry = { ...entry };
       if (opts.pvpEnemyCombatantIds?.has(combatantId)) {
-        // Em PvP, não revela destreza ou modificador antes de o oponente rolar
-        if (copy.status === "pending") {
-          copy.bonus = 0;
-          copy.dexScore = 10;
-        }
+        // Em PvP, nunca revela destreza, modificador nem dado natural do oponente (evita derivar bônus via total - natural)
+        copy.bonus = 0;
+        copy.dexScore = 10;
+        delete copy.natural;
       }
       initiativeRolls[combatantId] = copy;
     }
@@ -199,19 +231,30 @@ export function authorizeRollResolution(input: {
   requesterUserId?: string | null;
   /** Em modo local/solo sem autenticação multiusuário, o cliente local controla o grupo. */
   isLocalSinglePlayer?: boolean;
-  /** Em Mesa GM, se existe lease ativa para este combatente e qual o controlador. */
+  /** Em Mesa GM, lease temporária ATIVA e dentro do TTL para este combatente. */
   activeLeaseController?: "gm_manual" | "game_ai" | null;
+  /** Em Mesa GM, modo de controle atual ao vivo da unidade (`run.unitControl[actorId]`). */
+  liveUnitControl?: "manual" | "auto" | "gm" | "ai" | null;
   /** Em MCP, se o combatente está explicitamente delegado para o copiloto. */
   mcpDelegatedAllowed?: boolean;
 }): { ok: true; source: "manual" | "timeout" | "delegated" } | { ok: false; status: number; error: string } {
   const { request, requesterRole, requesterUserId } = input;
+  const actor = input.actorCombatant ?? null;
+
+  // Autorização dinâmica baseada no combatente ao vivo (nunca confiar cegamente em dono/controller congelado no pedido)
+  const liveOwnerId = actor
+    ? (actor.ownerId ?? null)
+    : (request.authorizedOwnerUserId ?? null);
+  const isLivePlayerOwned = actor
+    ? Boolean(actor.ownerId || actor.kind === "pc" || actor.companionMeta)
+    : request.authorizedController === "player";
 
   if (requesterRole === "system-timeout") {
     return { ok: true, source: "timeout" };
   }
 
   if (input.isLocalSinglePlayer) {
-    if (request.authorizedController === "ai") {
+    if (request.authorizedController === "ai" || (actor && !isLivePlayerOwned && actor.team === "monsters")) {
       return { ok: false, status: 403, error: "Esta rolagem pertence à IA." };
     }
     return { ok: true, source: "manual" };
@@ -221,40 +264,65 @@ export function authorizeRollResolution(input: {
     if (!requesterUserId) {
       return { ok: false, status: 401, error: "Autenticação obrigatória para rolar." };
     }
-    if (request.authorizedController !== "player") {
+    if (!isLivePlayerOwned) {
       return { ok: false, status: 403, error: "Esta rolagem não pertence a um jogador." };
     }
-    if (!request.authorizedOwnerUserId || request.authorizedOwnerUserId !== requesterUserId) {
-      return { ok: false, status: 403, error: "Apenas o dono do personagem pode rolar este dado." };
+    if (!liveOwnerId || liveOwnerId !== requesterUserId) {
+      return { ok: false, status: 403, error: "Apenas o dono atual do personagem pode rolar este dado." };
+    }
+    // Enquanto houver lease temporária ativa (gm_manual ou game_ai), o dono precisa retomar o controle primeiro
+    if (input.activeLeaseController === "gm_manual" || input.activeLeaseController === "game_ai") {
+      return {
+        ok: false,
+        status: 409,
+        error: "Controle temporário ativo neste personagem; retome o controle antes de rolar.",
+      };
     }
     return { ok: true, source: "manual" };
   }
 
   if (requesterRole === "gm") {
-    // GM pode rolar por NPCs sob controle do GM
+    // Em PC/companheiro de jogador, GM SÓ pode rolar com lease temporária `gm_manual` ATIVA — nunca via controller congelado
+    if (isLivePlayerOwned) {
+      if (input.activeLeaseController === "gm_manual") {
+        return { ok: true, source: "delegated" };
+      }
+      return {
+        ok: false,
+        status: 403,
+        error: "Aguardando rolagem do jogador dono do personagem (Mestre não pode forçar o dado sem delegação de ausência ativa).",
+      };
+    }
+    // Em NPCs/monstros, respeita o controle ao vivo da unidade quando informado
+    if (input.liveUnitControl !== undefined) {
+      if (input.liveUnitControl === "manual" || input.liveUnitControl === "gm") {
+        return { ok: true, source: "manual" };
+      }
+      return {
+        ok: false,
+        status: 403,
+        error: "Esta unidade não está sob controle manual do Mestre no momento.",
+      };
+    }
     if (request.authorizedController === "gm") {
       return { ok: true, source: "manual" };
-    }
-    // GM pode rolar por PC ausente SOMENTE se houver lease ativa `gm_manual`
-    if (request.authorizedController === "player" && input.activeLeaseController === "gm_manual") {
-      return { ok: true, source: "delegated" };
     }
     return {
       ok: false,
       status: 403,
-      error: "Aguardando rolagem do jogador dono do personagem (Mestre não pode forçar o dado sem delegação de ausência).",
+      error: "Mestre não está autorizado a resolver esta rolagem.",
     };
   }
 
-  // mcp-copilot
+  // mcp-copilot: nunca pode assumir personagem de jogador; NPCs exigem delegação ativa
+  if (isLivePlayerOwned) {
+    return {
+      ok: false,
+      status: 403,
+      error: "MCP não pode assumir a rolagem de um personagem de jogador.",
+    };
+  }
   if (input.mcpDelegatedAllowed) {
-    if (request.authorizedController === "player" && !input.activeLeaseController) {
-      return {
-        ok: false,
-        status: 403,
-        error: "MCP não pode assumir a rolagem de um jogador presente sem delegação de ausência ativa.",
-      };
-    }
     return { ok: true, source: "delegated" };
   }
 

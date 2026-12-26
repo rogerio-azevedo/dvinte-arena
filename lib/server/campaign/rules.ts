@@ -496,6 +496,7 @@ export function transition(
             ? [cmd.action.rollRequestId]
             : [];
       requireRule(reqIds.length > 0);
+      const nowMs = Date.parse(now) || Date.now();
       for (const reqId of reqIds) {
         const lookup = findRollRequest(ir, reqId);
         requireRule(lookup);
@@ -503,18 +504,31 @@ export function transition(
           isPlayerControlledStoryCombatant(combat, save.party, lookup.request.actorId, actor),
           "denied",
         );
+        const actorUnit = combat.combatants.find((c) => c.id === lookup.request.actorId);
         const auth = authorizeRollResolution({
           request: lookup.request,
+          actorCombatant: actorUnit,
           requesterRole: "player",
           requesterUserId: actor,
         });
-        requireRule(auth.ok, "denied");
+        requireRule(auth.ok, auth.ok ? "denied" : auth.status === 409 ? "conflict" : "denied");
+        if (lookup.isPending) {
+          if (
+            cmd.action.expectedRollVersion !== undefined &&
+            lookup.request.version !== cmd.action.expectedRollVersion
+          ) {
+            throw new CampaignError("conflict");
+          }
+          if (nowMs < lookup.request.availableAtMs) {
+            throw new CampaignError("conflict");
+          }
+        }
       }
       const afterRoll = applyAction(combat, cmd.action, {
         aooMode: "prompt",
         rollResolutionSource: "manual",
         rollResolvedByUserId: actor,
-        nowMs: Date.parse(now) || Date.now(),
+        nowMs,
       });
       let updated = updateActiveCombat(save, afterRoll, now);
       if (
@@ -846,15 +860,12 @@ export function projectCoopStateForPlayer(
   }
   const myHero = save.party.find((h) => h.ownerId === actorId) ?? null;
 
-  if (
-    save.phase === "combat" &&
-    save.activeCombat &&
-    save.activeCombatVision?.enabled
-  ) {
+  if (save.phase === "combat" && save.activeCombat) {
     const projected = projectCampaignCombatForViewer({
       combat: save.activeCombat,
       vision: save.activeCombatVision,
       viewerHeroIds: myHero ? [myHero.id] : [],
+      viewerUserId: actorId,
       stripSecrets: true,
     });
     return {
@@ -864,12 +875,24 @@ export function projectCoopStateForPlayer(
         activeCombatVision: null,
       },
       combatVision: projected.vision,
-      activeLightIds: myHero
-        ? getHeroActiveLightIds(save.activeCombatVision, myHero.id)
-        : [],
+      activeLightIds:
+        save.activeCombatVision?.enabled && myHero
+          ? getHeroActiveLightIds(save.activeCombatVision, myHero.id)
+          : [],
       campVision: null,
       campCue: null,
     };
+  }
+
+  // Mesmo fora de phase === "combat", nunca vazar seed/rngState/continuations se houver activeCombat residual
+  if (baseProgress.activeCombat) {
+    baseProgress.activeCombat = projectCampaignCombatForViewer({
+      combat: baseProgress.activeCombat,
+      vision: null,
+      viewerHeroIds: myHero ? [myHero.id] : [],
+      viewerUserId: actorId,
+      stripSecrets: true,
+    }).combat;
   }
 
   const stage = journeyStage(save);

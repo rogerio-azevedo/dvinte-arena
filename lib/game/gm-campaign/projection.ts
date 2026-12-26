@@ -229,6 +229,7 @@ export function projectCombatForPlayer(
   settings: GmCampaignSettings,
   hiddenUnitIds: ReadonlySet<string> = new Set(),
   viewerHeroIds?: readonly string[],
+  viewerUserId?: string,
 ): {
   combat: CombatState;
   enemyVitality: Record<string, PublicEnemyVitality>;
@@ -335,6 +336,7 @@ export function projectCombatForPlayer(
   const safeInteractiveRolls = combat.interactiveRolls
     ? projectInteractiveRollsForViewer(combat.interactiveRolls, {
         viewerRole: "player",
+        viewerUserId,
         visibleCombatantIds: visibleIds,
         hiddenCombatantIds: hiddenUnitIds,
         hiddenCombatantNames: hiddenNames,
@@ -676,6 +678,7 @@ export function projectEncounterRunForPlayer(
     input.settings,
     hiddenIds,
     expandedViewerHeroIds,
+    input.viewerUserId,
   );
   const legalActions = computeLegalActionsForViewer(
     input.run.combat,
@@ -1049,15 +1052,125 @@ export function projectSceneForViewer(
   };
 }
 
+export interface EventFogContext {
+  hiddenCombatantIds: ReadonlySet<string>;
+  hiddenCombatantNames: readonly string[];
+  visibleCombatantNames?: ReadonlySet<string>;
+}
+
+const REDACTED_PLAYER_EVENT_PAYLOAD_KEYS = new Set([
+  "rollRequestIds",
+  "resolvedRollIds",
+  "rollRequestId",
+]);
+
+function scrubTextAgainstHidden(
+  text: string,
+  hiddenIds: ReadonlySet<string>,
+  hiddenNames: readonly string[],
+): string {
+  let out = text;
+  for (const id of hiddenIds) {
+    if (id.length >= 3 && out.includes(id)) {
+      out = out.split(id).join("Origem oculta");
+    }
+  }
+  for (const name of hiddenNames) {
+    if (name.length >= 3 && out.includes(name)) {
+      out = out.split(name).join("Origem oculta");
+    }
+  }
+  return out;
+}
+
+function sanitizeEventPayloadValueForPlayer(
+  value: unknown,
+  hiddenIds: ReadonlySet<string>,
+  hiddenNames: readonly string[],
+): unknown {
+  if (typeof value === "string") {
+    return scrubTextAgainstHidden(value, hiddenIds, hiddenNames);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) =>
+      sanitizeEventPayloadValueForPlayer(item, hiddenIds, hiddenNames),
+    );
+  }
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (REDACTED_PLAYER_EVENT_PAYLOAD_KEYS.has(k)) continue;
+      if (
+        (k === "actorId" ||
+          k === "targetId" ||
+          k === "sourceActorId" ||
+          k === "combatantId") &&
+        typeof v === "string" &&
+        hiddenIds.has(v)
+      ) {
+        continue;
+      }
+      out[k] = sanitizeEventPayloadValueForPlayer(v, hiddenIds, hiddenNames);
+    }
+    return out;
+  }
+  return value;
+}
+
+function eventSummaryMentionsHidden(
+  summary: string,
+  hiddenIds: ReadonlySet<string>,
+  hiddenNames: readonly string[],
+): boolean {
+  for (const id of hiddenIds) {
+    if (id.length >= 3 && summary.includes(id)) return true;
+  }
+  for (const name of hiddenNames) {
+    if (name.length >= 3 && summary.includes(name)) return true;
+  }
+  return false;
+}
+
+function eventRollIdsAllHidden(
+  payload: Record<string, unknown> | undefined,
+  hiddenIds: ReadonlySet<string>,
+): boolean {
+  if (!payload || hiddenIds.size === 0) return false;
+  const rawList = Array.isArray(payload.rollRequestIds)
+    ? payload.rollRequestIds
+    : Array.isArray(payload.resolvedRollIds)
+      ? payload.resolvedRollIds
+      : typeof payload.rollRequestId === "string"
+        ? [payload.rollRequestId]
+        : null;
+  if (!rawList || rawList.length === 0) return false;
+  const strList = rawList.filter((item): item is string => typeof item === "string");
+  if (strList.length === 0) return false;
+  return strList.every((reqId) => {
+    for (const hid of hiddenIds) {
+      if (hid.length >= 3 && reqId.includes(hid)) return true;
+    }
+    return false;
+  });
+}
+
 export function projectEventsForViewer(
   events: readonly GmEventEntry[],
   viewerRole: GmMemberRole,
   viewerUserId: string,
+  fogContext?: EventFogContext,
 ): GmEventEntry[] {
   if (viewerRole === "gm") {
     return events.map((e) => structuredClone(e));
   }
-  // Renumera seq densamente para jogadores para não deixar lacunas que denunciem eventos secretos
+  const hiddenIds = fogContext?.hiddenCombatantIds ?? new Set<string>();
+  const visibleNames = fogContext?.visibleCombatantNames ?? new Set<string>();
+  const hiddenNames = (fogContext?.hiddenCombatantNames ?? []).filter(
+    (n) => n.length >= 3 && !visibleNames.has(n),
+  );
+  const visibleNamesList = Array.from(visibleNames).filter((n) => n.length >= 3);
+
+  // Renumera seq densamente para jogadores para não deixar lacunas que denunciem eventos secretos ou de Fog
   const visible: GmEventEntry[] = [];
   for (const event of events) {
     if (event.visibility === "gm-secret") continue;
@@ -1067,13 +1180,52 @@ export function projectEventsForViewer(
     ) {
       continue;
     }
+    const payloadObj =
+      event.payload && typeof event.payload === "object"
+        ? (event.payload as Record<string, unknown>)
+        : undefined;
+
+    if (event.kind === "combat" && (hiddenIds.size > 0 || hiddenNames.length > 0)) {
+      const actorId = typeof payloadObj?.actorId === "string" ? payloadObj.actorId : undefined;
+      const targetId = typeof payloadObj?.targetId === "string" ? payloadObj.targetId : undefined;
+      const combatantId =
+        typeof payloadObj?.combatantId === "string" ? payloadObj.combatantId : undefined;
+      const actorHidden = Boolean(actorId && hiddenIds.has(actorId));
+      const targetHidden = Boolean(targetId && hiddenIds.has(targetId));
+      const combatantHidden = Boolean(combatantId && hiddenIds.has(combatantId));
+
+      if (actorHidden && (!targetId || targetHidden)) continue;
+      if (targetHidden && (!actorId || actorHidden)) continue;
+      if (combatantHidden && !targetId) continue;
+      if (eventRollIdsAllHidden(payloadObj, hiddenIds)) continue;
+
+      if (
+        !actorId &&
+        !targetId &&
+        !combatantId &&
+        eventSummaryMentionsHidden(event.summary, hiddenIds, hiddenNames) &&
+        !visibleNamesList.some((name) => event.summary.includes(name))
+      ) {
+        continue;
+      }
+    }
+
+    const sanitizedPayload = payloadObj
+      ? (sanitizeEventPayloadValueForPlayer(
+          structuredClone(payloadObj),
+          hiddenIds,
+          hiddenNames,
+        ) as Record<string, unknown>)
+      : undefined;
+    const hasPayloadKeys = sanitizedPayload && Object.keys(sanitizedPayload).length > 0;
+
     visible.push({
       id: event.id,
       seq: visible.length + 1,
       visibility: event.visibility,
       kind: event.kind,
-      summary: event.summary,
-      ...(event.payload ? { payload: structuredClone(event.payload) } : {}),
+      summary: scrubTextAgainstHidden(event.summary, hiddenIds, hiddenNames),
+      ...(hasPayloadKeys ? { payload: sanitizedPayload } : {}),
       createdAt: event.createdAt,
     });
   }
@@ -1177,10 +1329,61 @@ export function projectSessionSnapshot(input: {
     input.hiddenOwnArtifactInstanceIds,
     input.viewerUserId,
   );
+
+  const resolvedRunId = input.runId ?? input.activeRunId ?? undefined;
+  const playerEncounterResult =
+    effectiveRole === "player" && input.run
+      ? projectEncounterRunForPlayer({
+          ...(resolvedRunId ? { runId: resolvedRunId } : {}),
+          run: input.run,
+          viewerUserId: input.viewerUserId,
+          viewerHeroIds,
+          partyBuilds: input.scene.sceneState.party,
+          settings: input.settings,
+          paused,
+          yourHeroId: effectiveInspectHeroId ?? yourMember?.heroId ?? null,
+        })
+      : null;
+
+  let eventFogContext: EventFogContext | undefined;
+  if (effectiveRole === "player") {
+    const hiddenCombatantIds = new Set<string>([
+      ...(playerEncounterResult ? playerEncounterResult.hiddenIds : []),
+      ...(input.run?.hiddenUnits ?? []).map((u) => u.unitId),
+    ]);
+    const visibleSceneNpcIds = new Set(projectedScene.sceneNpcs.map((n) => n.id));
+    const hiddenNameSet = new Set<string>();
+    for (const npc of input.scene.sceneNpcs ?? []) {
+      if (npc.hidden || !visibleSceneNpcIds.has(npc.id)) {
+        hiddenCombatantIds.add(npc.id);
+        hiddenNameSet.add(npc.name);
+      }
+    }
+    for (const c of input.run?.combat.combatants ?? []) {
+      if (hiddenCombatantIds.has(c.id)) hiddenNameSet.add(c.name);
+    }
+    for (const u of input.run?.hiddenUnits ?? []) {
+      if (u.label) hiddenNameSet.add(u.label);
+    }
+    const visibleCombatantNames = new Set<string>([
+      ...(playerEncounterResult
+        ? playerEncounterResult.encounter.combat.combatants.map((c) => c.name)
+        : []),
+      ...projectedScene.sceneNpcs.map((n) => n.name),
+      ...projectedScene.party.map((h) => h.name),
+    ]);
+    eventFogContext = {
+      hiddenCombatantIds,
+      hiddenCombatantNames: Array.from(hiddenNameSet),
+      visibleCombatantNames,
+    };
+  }
+
   const projectedEvents = projectEventsForViewer(
     input.events,
     effectiveRole,
     input.viewerUserId,
+    eventFogContext,
   );
 
   const publicActiveLeases: PublicPcControlLeaseView[] = (
@@ -1221,20 +1424,8 @@ export function projectSessionSnapshot(input: {
     };
   });
 
-  const resolvedRunId = input.runId ?? input.activeRunId ?? undefined;
   if (effectiveRole === "player") {
-    const encounter = input.run
-      ? projectEncounterRunForPlayer({
-          ...(resolvedRunId ? { runId: resolvedRunId } : {}),
-          run: input.run,
-          viewerUserId: input.viewerUserId,
-          viewerHeroIds,
-          partyBuilds: input.scene.sceneState.party,
-          settings: input.settings,
-          paused,
-          yourHeroId: effectiveInspectHeroId ?? yourMember?.heroId ?? null,
-        }).encounter
-      : null;
+    const encounter = playerEncounterResult ? playerEncounterResult.encounter : null;
 
     return {
       campaignId: input.campaignId,

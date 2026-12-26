@@ -502,8 +502,10 @@ export function InteractiveRollPrompt({
         return;
       }
       if (event.key.toLowerCase() === "r") {
+        if (nowMs < primaryControllable.availableAtMs) return;
         event.preventDefault();
         if (event.shiftKey && controllablePending.length > 1) {
+          if (controllablePending.some((r) => nowMs < r.availableAtMs)) return;
           void triggerBatch(controllablePending);
         } else {
           void triggerSingle(primaryControllable);
@@ -512,7 +514,7 @@ export function InteractiveRollPrompt({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [hotkeysEnabled, primaryControllable, controllablePending, busy, triggerSingle, triggerBatch]);
+  }, [hotkeysEnabled, primaryControllable, controllablePending, busy, nowMs, triggerSingle, triggerBatch]);
 
   // ── 1. Fase de Iniciativa (modal/banner central antes do combate iniciar) ──
   if (isInitiativePhase && interactiveRolls) {
@@ -592,7 +594,7 @@ export function InteractiveRollPrompt({
                 {controllablePending.length > 1 && (
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || controllablePending.some((r) => nowMs < r.availableAtMs)}
                     data-testid="roll-all-mine-btn"
                     onClick={() => void triggerBatch(controllablePending)}
                     className="rounded-lg border border-[#f5cf82]/60 bg-[#3a2816] px-3 py-1.5 text-xs font-semibold text-[#ffe2a4] hover:bg-[#4d351d] disabled:opacity-50"
@@ -647,13 +649,13 @@ export function InteractiveRollPrompt({
                       </div>
                       <button
                         type="button"
-                        disabled={busy || rolling}
+                        disabled={busy || rolling || nowMs < req.availableAtMs}
                         data-testid={`roll-btn-${req.id}`}
                         data-actor-id={req.actorId}
                         onClick={() => void triggerSingle(req)}
                         className="shrink-0 rounded-xl bg-[#c88a2e] px-4 py-2 text-xs font-bold text-[#170f0a] shadow-md transition hover:bg-[#e09f3e] disabled:opacity-50 phone:min-h-[44px] phone:w-full"
                       >
-                        {rolling ? "Rolando..." : "🎲 Rolar d20"}
+                        {rolling ? "Rolando..." : nowMs < req.availableAtMs ? "Aguardando..." : "🎲 Rolar d20"}
                       </button>
                     </div>
                   );
@@ -827,7 +829,7 @@ export function InteractiveRollPrompt({
             <div className="flex justify-end">
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || controllablePending.some((r) => nowMs < r.availableAtMs)}
                 data-testid="roll-all-mine-btn"
                 onClick={() => void triggerBatch(controllablePending)}
                 className="rounded-lg border border-[#f5cf82]/55 bg-[#3a2816] px-3 py-1.5 text-xs font-semibold text-[#ffe2a4] hover:bg-[#4d351d] disabled:opacity-50"
@@ -873,13 +875,13 @@ export function InteractiveRollPrompt({
                   {canRoll ? (
                     <button
                       type="button"
-                      disabled={busy || rolling}
+                      disabled={busy || rolling || nowMs < req.availableAtMs}
                       data-testid={`roll-btn-${req.id}`}
                       data-actor-id={req.actorId}
                       onClick={() => void triggerSingle(req)}
                       className={`shrink-0 rounded-xl px-4 py-2 text-xs font-bold shadow-md transition disabled:opacity-50 phone:min-h-[44px] phone:w-full ${reqAccent.ctaBg}`}
                     >
-                      {rolling ? "Rolando..." : `🎲 ${dieText}`}
+                      {rolling ? "Rolando..." : nowMs < req.availableAtMs ? "Aguardando..." : `🎲 ${dieText}`}
                     </button>
                   ) : (
                     <span

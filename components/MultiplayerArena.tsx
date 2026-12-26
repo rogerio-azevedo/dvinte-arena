@@ -332,7 +332,7 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
         </p>
       )}
       <ArenaClient
-        key={`${arenaId}:${data.stage}:${data.combat.seed}`}
+        key={`${arenaId}:${data.stage}`}
         sheetContext={
           data.mode === "pvp"
             ? "arena-pvp"

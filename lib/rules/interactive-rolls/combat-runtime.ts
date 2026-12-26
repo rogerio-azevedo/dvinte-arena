@@ -2303,8 +2303,25 @@ export function resolveInteractiveRollAction(
     ) {
       throw new Error("Lote de rolagens contém personagem de outro jogador.");
     }
+    if (source !== "timeout" && nowMs < req.availableAtMs) {
+      throw new Error("A janela de rolagem ainda não está disponível.");
+    }
+    const isPastDeadline =
+      !ir.timerPaused &&
+      ir.timerMode === "timed-10s" &&
+      req.deadlineAtMs !== null &&
+      nowMs >= req.deadlineAtMs;
+    const effectiveSource: RollResolutionSource = isPastDeadline ? "timeout" : source;
 
-    resolveSinglePendingRoll(state, req, rng, source, options.resolvedByUserId, nowMs, hooks);
+    resolveSinglePendingRoll(
+      state,
+      req,
+      rng,
+      effectiveSource,
+      effectiveSource === "timeout" ? undefined : options.resolvedByUserId,
+      nowMs,
+      hooks,
+    );
     resolvedAny = true;
   }
 

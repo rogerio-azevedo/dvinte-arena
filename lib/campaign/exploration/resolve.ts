@@ -1006,6 +1006,11 @@ export function resolveExplorationTrapRoll(
   const rolledAt = nowIso(timestamp);
   const nowMs = command.nowMs ?? (Date.parse(rolledAt) || Date.now());
   const source = command.source ?? "manual";
+  if (source !== "timeout" && nowMs < req.availableAtMs) {
+    throw new Error("A janela de rolagem ainda não está disponível.");
+  }
+  const effectiveSource: "manual" | "timeout" =
+    req.deadlineAtMs !== null && nowMs >= req.deadlineAtMs ? "timeout" : source;
   const exploration = structuredClone(save.exploration!);
   const record = exploration.targets[cont.targetId];
   const roll = record?.rolls[cont.actorKey];
@@ -1094,7 +1099,7 @@ export function resolveExplorationTrapRoll(
   };
 
   const fallbackLabelPt =
-    source === "timeout" ? formatFallbackNoticePt(req.timeoutMs) : undefined;
+    effectiveSource === "timeout" ? formatFallbackNoticePt(req.timeoutMs) : undefined;
   const outcomeSummary =
     evasionApplied === "evasion"
       ? "Evasão (0 de dano)"
@@ -1130,8 +1135,8 @@ export function resolveExplorationTrapRoll(
 
   const resolvedReq: PendingRollRequest = {
     ...req,
-    status: source === "timeout" ? "expired" : "resolved",
-    resolutionSource: source,
+    status: effectiveSource === "timeout" ? "expired" : "resolved",
+    resolutionSource: effectiveSource,
     resolvedAtMs: nowMs,
     version: req.version + 1,
     result: {

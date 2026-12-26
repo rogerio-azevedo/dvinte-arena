@@ -359,12 +359,43 @@ export async function expireCoopCampaignRollsIfDue(
     if (expiredIds.length === 0) return false;
     const exp = expireCoopPendingRolls(before, now.getTime(), now.toISOString());
     if (!exp.changed) return false;
+    const next = exp.save;
+    for (const entry of settlements(before, next)) {
+      await tx.insert(campaignReward).values({ campaignId: id, ...entry });
+    }
+    for (const hero of next.party) {
+      const person = members.find((m) => m.userId === hero.ownerId);
+      requireRule(
+        person && (!person.hero || person.hero.id === hero.id),
+        "incompatible",
+      );
+      if (!isDeepStrictEqual(person.hero, hero)) {
+        await tx
+          .update(campaignMember)
+          .set({ hero })
+          .where(memberKey(id, person.userId));
+      }
+    }
     const revision = row.revision + 1;
-    const state = snapshot({ ...exp.save, updatedAt: now.toISOString(), revision });
+    const state = snapshot({ ...next, updatedAt: now.toISOString(), revision });
+    restore(state, revision, await accepted(tx, id));
+    const session = await activeSession(tx, id);
     await tx
       .update(campaign)
       .set({ snapshot: state, revision, updatedAt: now })
       .where(eq(campaign.id, id));
+    await tx.insert(campaignEvent).values({
+      campaignId: id,
+      actorId,
+      revision,
+      requestKey: randomUUID(),
+      sessionId: session?.id ?? null,
+      command: {
+        sessionId: session?.id ?? null,
+        expectedRevision: row.revision,
+        action: { type: "roll-timeout-expire", resolvedRollCount: expiredIds.length },
+      },
+    });
     return true;
   });
 }
@@ -646,11 +677,17 @@ export async function executeCampaign(
             "conflict",
           );
         try {
-          const baseForCmd = expireCoopPendingRolls(
-            hydratedBefore,
-            now.getTime(),
-            now.toISOString(),
-          ).save;
+          const isExplicitRollResolve =
+            cmd.type === "act" &&
+            (cmd.action.type === "resolve-roll" ||
+              cmd.action.type === "resolve-rolls-batch");
+          const baseForCmd = isExplicitRollResolve
+            ? hydratedBefore
+            : expireCoopPendingRolls(
+                hydratedBefore,
+                now.getTime(),
+                now.toISOString(),
+              ).save;
           next = transition(
             baseForCmd,
             actorId,

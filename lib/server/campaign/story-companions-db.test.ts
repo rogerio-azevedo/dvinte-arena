@@ -682,10 +682,15 @@ describe.skipIf(!HAS_QA_DB)(
       const afterMidAct = await campaignStore.readCampaign(userAId, legacyCampId);
       expect(afterMidAct.progress.activeCombat!.combatants.filter((c) => c.companionMeta)).toHaveLength(0);
 
-      // 2. Simula derrota (party_lost) e executa retry -> próxima transição segura hidrata Dino da ficha `character`!
+      // 2. Simula derrota (party_lost) no estado persistido em DB (preservando seed/rngState autoritativos) e executa retry -> próxima transição segura hidrata Dino da ficha `character`!
+      const [persistedCampRow] = await db
+        .select({ snapshot: schema.campaign.snapshot })
+        .from(schema.campaign)
+        .where(eq(schema.campaign.id, legacyCampId));
+      const persistedCombat = (persistedCampRow!.snapshot as { progress: { activeCombat: typeof legacySave.activeCombat } }).progress.activeCombat!;
       const lostSave = {
         ...legacySave,
-        activeCombat: { ...afterMidAct.progress.activeCombat!, status: "party_lost" as const },
+        activeCombat: { ...persistedCombat, status: "party_lost" as const },
       };
       await db
         .update(schema.campaign)

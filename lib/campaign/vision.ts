@@ -324,9 +324,22 @@ export function projectCampaignCombatForViewer(input: {
   combat: CombatState;
   vision: SessionVisionState | null | undefined;
   viewerHeroIds?: readonly string[];
+  viewerUserId?: string | null;
   stripSecrets?: boolean;
 }): CampaignCombatProjection {
-  const { combat, vision, viewerHeroIds, stripSecrets = false } = input;
+  const { combat, vision, viewerHeroIds, viewerUserId, stripSecrets = false } = input;
+  const viewerControlledActorIds = viewerHeroIds
+    ? new Set(
+        combat.combatants
+          .filter(
+            (c) =>
+              viewerHeroIds.includes(c.id) ||
+              Boolean(c.companionMeta && viewerHeroIds.includes(c.companionMeta.ownerCombatantId)),
+          )
+          .map((c) => c.id),
+      )
+    : undefined;
+
   if (!vision?.enabled || vision.mode === "off") {
     // Even without Fog, a pending cast contains private prepared source and target selection.
     const visible = combat.combatants.map(c => {
@@ -337,8 +350,32 @@ export function projectCampaignCombatForViewer(input: {
       delete clone.pendingSpellCast;
       return clone;
     });
+    if (!stripSecrets) {
+      return {
+        combat: { ...combat, combatants: visible },
+        vision: null,
+        hiddenEnemyIds: [],
+        currentActorHidden: false,
+      };
+    }
+    const safeInteractiveRolls = combat.interactiveRolls
+      ? projectInteractiveRollsForViewer(combat.interactiveRolls, {
+          viewerRole: "player",
+          viewerUserId,
+          viewerControlledActorIds,
+        })
+      : undefined;
     return {
-      combat: { ...combat, combatants: visible },
+      combat: {
+        ...combat,
+        combatants: visible,
+        seed: 0,
+        rngState: 0,
+        actionLog: [],
+        ...(safeInteractiveRolls
+          ? { interactiveRolls: safeInteractiveRolls }
+          : { interactiveRolls: undefined }),
+      },
       vision: null,
       hiddenEnemyIds: [],
       currentActorHidden: false,
@@ -435,21 +472,10 @@ export function projectCampaignCombatForViewer(input: {
     ?.filter((h) => visibleIdSet.has(h.grapplerId) && visibleIdSet.has(h.targetId))
     .map((h) => structuredClone(h));
 
-  const viewerControlledActorIds = viewerHeroIds
-    ? new Set(
-        combat.combatants
-          .filter(
-            (c) =>
-              viewerHeroIds.includes(c.id) ||
-              Boolean(c.companionMeta && viewerHeroIds.includes(c.companionMeta.ownerCombatantId)),
-          )
-          .map((c) => c.id),
-      )
-    : undefined;
-
   const safeInteractiveRolls = combat.interactiveRolls
     ? projectInteractiveRollsForViewer(combat.interactiveRolls, {
         viewerRole: "player",
+        viewerUserId,
         visibleCombatantIds: visibleIdSet,
         hiddenCombatantIds: hiddenIds,
         hiddenCombatantNames: hiddenUnits.map((c) => c.name),

@@ -1059,22 +1059,31 @@ function SessionTableLive({
   const canResolveCombatRoll = useCallback(
     (req: PendingRollRequest): boolean => {
       if (paused) return false;
+      const unit = encounter?.combat.combatants.find((c) => c.id === req.actorId);
+      const isPlayerOwned = unit
+        ? Boolean(unit.ownerId || unit.kind === "pc" || unit.companionMeta)
+        : req.authorizedController === "player";
+      const nowMs = snapshot.serverNowMs ?? Date.now();
+      const lease = (snapshot.activePcControlLeases ?? []).find(
+        (l) => l.combatantId === req.actorId && Date.parse(l.expiresAt) > nowMs,
+      );
       if (isGmUi) {
-        if (req.authorizedController === "gm") return true;
-        if (req.authorizedController === "player") {
-          const lease = (snapshot.activePcControlLeases ?? []).find(
-            (l) => l.combatantId === req.actorId,
-          );
+        if (isPlayerOwned) {
           return lease?.controller === "gm_manual";
         }
+        const liveCtrl = gmEncounter?.unitControl?.[req.actorId];
+        if (liveCtrl !== undefined) {
+          return liveCtrl === "manual";
+        }
+        return req.authorizedController === "gm";
+      }
+      if (!isPlayerOwned) return false;
+      if (lease?.controller === "gm_manual" || lease?.controller === "game_ai") {
         return false;
       }
-      if (req.authorizedController !== "player") return false;
-      if (req.authorizedOwnerUserId && req.authorizedOwnerUserId === snapshot.you) {
-        return true;
-      }
+      const liveOwnerId = unit ? (unit.ownerId ?? null) : (req.authorizedOwnerUserId ?? null);
+      if (liveOwnerId) return liveOwnerId === snapshot.you;
       if (myHeroId && req.actorId === myHeroId) return true;
-      const unit = encounter?.combat.combatants.find((c) => c.id === req.actorId);
       if (myHeroId && unit?.companionMeta?.ownerCombatantId === myHeroId) return true;
       return false;
     },
@@ -1082,9 +1091,11 @@ function SessionTableLive({
       paused,
       isGmUi,
       snapshot.activePcControlLeases,
+      snapshot.serverNowMs,
       snapshot.you,
       myHeroId,
       encounter?.combat.combatants,
+      gmEncounter?.unitControl,
     ],
   );
   const canActInCombat = ownCombatTurn && !busy;

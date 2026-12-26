@@ -539,4 +539,179 @@ describe("P0/P1/P2/P3 Interactive Rolls — Contrato, Iniciativa, Sobrevivência
       }).ok,
     ).toBe(false);
   });
+
+  it("Blocker (2): autorização dinâmica rejeita dono antigo, dono sob lease ativa (409) e GM controller congelado sem lease (403)", () => {
+    const hero = makeHero({ id: "hero-dyn", name: "Aldric", ownerId: "owner-new" });
+    const npc = makeWolf("npc-dyn");
+
+    const staleOwnerReq = {
+      schemaVersion: 1 as const,
+      id: "roll:init:hero-dyn:1",
+      seq: 1,
+      kind: "initiative" as const,
+      actorId: hero.id,
+      actorName: hero.name,
+      authorizedController: "player" as const,
+      authorizedOwnerUserId: "owner-old",
+      visibility: "public" as const,
+      dcVisibility: "public" as const,
+      dieSides: 20 as const,
+      dieCount: 1,
+      bonus: 2,
+      modifiers: [],
+      title: "Iniciativa",
+      narrative: "Role!",
+      status: "pending" as const,
+      blocksTurnProgression: true,
+      availableAtMs: 1000,
+      createdAtMs: 1000,
+      timeoutMs: 10_000,
+      deadlineAtMs: 11_000,
+      version: 1,
+      continuation: { kind: "initiative-entry" as const, combatantId: hero.id, initiativeBonus: 2, dexScore: 14 },
+    };
+
+    // Dono antigo rejeitado (403), dono atual aceito (200)
+    const oldOwnerRes = authorizeRollResolution({
+      request: staleOwnerReq,
+      actorCombatant: hero,
+      requesterRole: "player",
+      requesterUserId: "owner-old",
+    });
+    expect(oldOwnerRes.ok).toBe(false);
+    if (!oldOwnerRes.ok) expect(oldOwnerRes.status).toBe(403);
+
+    expect(
+      authorizeRollResolution({
+        request: staleOwnerReq,
+        actorCombatant: hero,
+        requesterRole: "player",
+        requesterUserId: "owner-new",
+      }),
+    ).toEqual({ ok: true, source: "manual" });
+
+    // Lease ativa (gm_manual ou game_ai) bloqueia o próprio dono (409)
+    for (const leaseCtrl of ["gm_manual", "game_ai"] as const) {
+      const blockedOwner = authorizeRollResolution({
+        request: staleOwnerReq,
+        actorCombatant: hero,
+        requesterRole: "player",
+        requesterUserId: "owner-new",
+        activeLeaseController: leaseCtrl,
+      });
+      expect(blockedOwner.ok).toBe(false);
+      if (!blockedOwner.ok) expect(blockedOwner.status).toBe(409);
+    }
+
+    // Pedido com controller congelado "gm" em PC NÃO autoriza GM sem lease ativa (403)
+    const frozenGmReq = { ...staleOwnerReq, authorizedController: "gm" as const };
+    const gmNoLease = authorizeRollResolution({
+      request: frozenGmReq,
+      actorCombatant: hero,
+      requesterRole: "gm",
+      requesterUserId: "gm-1",
+      activeLeaseController: null,
+    });
+    expect(gmNoLease.ok).toBe(false);
+    if (!gmNoLease.ok) expect(gmNoLease.status).toBe(403);
+
+    // Com lease gm_manual ativa -> GM autorizado como delegated
+    expect(
+      authorizeRollResolution({
+        request: frozenGmReq,
+        actorCombatant: hero,
+        requesterRole: "gm",
+        requesterUserId: "gm-1",
+        activeLeaseController: "gm_manual",
+      }),
+    ).toEqual({ ok: true, source: "delegated" });
+
+    // NPC com controller congelado "gm" mas liveUnitControl trocado para "auto" -> GM rejeitado (403)
+    const npcReq = {
+      ...staleOwnerReq,
+      actorId: npc.id,
+      actorName: npc.name,
+      authorizedController: "gm" as const,
+      authorizedOwnerUserId: undefined,
+    };
+    expect(
+      authorizeRollResolution({
+        request: npcReq,
+        actorCombatant: npc,
+        requesterRole: "gm",
+        requesterUserId: "gm-1",
+        liveUnitControl: "auto",
+      }).ok,
+    ).toBe(false);
+    expect(
+      authorizeRollResolution({
+        request: npcReq,
+        actorCombatant: npc,
+        requesterRole: "gm",
+        requesterUserId: "gm-1",
+        liveUnitControl: "manual",
+      }),
+    ).toEqual({ ok: true, source: "manual" });
+  });
+
+  it("Blocker (4): resolveInteractiveRollAction rejeita clique antes de availableAtMs e coage clique pós-deadline para fallback explícito exatamente uma vez", () => {
+    const hero = makeHero({ id: "hero-time", name: "Lyra", ownerId: "u-time" });
+    const monster = makeWolf("gob-time");
+    const combat = startCombat({
+      seed: 9090,
+      party: [hero],
+      monsters: [monster],
+      map: SIMPLE_MAP,
+      interactiveRolls: { enabled: true, defaultTimeoutMs: 10_000, nowMs: 10_000 },
+    });
+
+    const req = combat.interactiveRolls!.pending[0]!;
+    // Simula janela futura (ex.: animação / bloqueio temporizado)
+    req.availableAtMs = 15_000;
+    req.deadlineAtMs = 25_000;
+    const rngBefore = combat.rngState;
+
+    // 1. Clique antes de availableAtMs DEVE falhar sem consumir RNG
+    expect(() =>
+      applyAction(
+        combat,
+        { type: "resolve-roll", actorId: hero.id, rollRequestId: req.id },
+        { rollResolutionSource: "manual", rollResolvedByUserId: "u-time", nowMs: 12_000 },
+      ),
+    ).toThrow(/ainda não está disponível/);
+    expect(combat.rngState).toBe(rngBefore);
+    expect(combat.interactiveRolls!.pending[0]!.status).toBe("pending");
+
+    // 2. Clique APÓS deadlineAtMs ANTES de qualquer GET/expirePendingRolls resolve explicitamente como timeout
+    const afterLateClick = applyAction(
+      combat,
+      { type: "resolve-roll", actorId: hero.id, rollRequestId: req.id },
+      { rollResolutionSource: "manual", rollResolvedByUserId: "u-time", nowMs: 26_500 },
+    );
+    const archived = afterLateClick.interactiveRolls!.recentResolved.find((r) => r.id === req.id)!;
+    expect(archived.status).toBe("expired");
+    expect(archived.resolutionSource).toBe("timeout");
+    expect(archived.result?.fallbackLabelPt).toBe("Rolado automaticamente após 10s");
+    expect(
+      afterLateClick.log.some(
+        (ev) =>
+          ev.rollRequestId === req.id &&
+          ev.resolutionSource === "timeout" &&
+          ev.message.includes("Rolado automaticamente após 10s"),
+      ),
+    ).toBe(true);
+
+    // 3. Expire posterior e clique duplicado são 100% no-op (RNG intacto, exatamente uma vez)
+    const rngAfter = afterLateClick.rngState;
+    const expAfter = expirePendingRolls(afterLateClick, 28_000);
+    expect(expAfter.changed).toBe(false);
+    expect(expAfter.combat.rngState).toBe(rngAfter);
+
+    const dupClick = applyAction(
+      afterLateClick,
+      { type: "resolve-roll", actorId: hero.id, rollRequestId: req.id },
+      { rollResolutionSource: "manual", rollResolvedByUserId: "u-time", nowMs: 29_000 },
+    );
+    expect(dupClick.rngState).toBe(rngAfter);
+  });
 });
