@@ -2809,6 +2809,7 @@ export async function executeGmSessionCommand(
       "gm_intervene",
       "roll_check",
       "soundboard_set_loops",
+      "session_set_music",
       "vision_configure",
       "vision_upsert_light",
       "vision_remove_light",
@@ -3335,6 +3336,51 @@ export async function executeGmSessionCommand(
         if (!isGm) throw new GmCampaignError("Apenas o mestre controla a atmosfera sonora.", 403);
         nextScene.activeAmbientLoops = cmd.loops;
         if (cmd.volume !== undefined) nextScene.ambientVolume = cmd.volume;
+        break;
+      }
+
+      case "session_set_music": {
+        if (!isGm) {
+          throw new GmCampaignError(
+            "Apenas o mestre pode silenciar ou alterar a trilha musical da sessão.",
+            403,
+          );
+        }
+        const prevMuted = Boolean(nextScene.musicMutedForAll);
+        const nextMuted =
+          cmd.musicMutedForAll !== undefined ? cmd.musicMutedForAll : prevMuted;
+        const prevPreset = nextScene.musicPreset ?? "auto";
+        const nextPreset =
+          cmd.musicPreset !== undefined ? cmd.musicPreset : prevPreset;
+
+        nextScene.musicMutedForAll = nextMuted;
+        nextScene.musicPreset = nextPreset;
+
+        const parts: string[] = [];
+        if (cmd.musicMutedForAll !== undefined && nextMuted !== prevMuted) {
+          parts.push(
+            nextMuted
+              ? "Música silenciada pelo Mestre nesta sessão."
+              : "Música reativada pelo Mestre nesta sessão.",
+          );
+        }
+        if (cmd.musicPreset !== undefined && nextPreset !== prevPreset) {
+          parts.push(`Preset público da trilha ajustado para ${nextPreset}.`);
+        }
+        if (parts.length > 0) {
+          await appendEvent(tx, {
+            campaignId,
+            sessionId,
+            visibility: "public",
+            kind: "system",
+            actorUserId: userId,
+            summary: parts.join(" "),
+            payload: {
+              musicMutedForAll: nextMuted,
+              musicPreset: nextPreset,
+            },
+          });
+        }
         break;
       }
 

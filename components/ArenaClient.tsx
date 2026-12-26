@@ -62,6 +62,12 @@ import { CombatLog, CombatLogBody } from "./arena/CombatLog";
 import { DamageMeter } from "./arena/DamageMeter";
 import { FloatingPanel } from "./arena/FloatingPanel";
 import { DiceResultCard, DiceResultLine } from "./arena/DiceResultCard";
+import {
+  useDynamicMusic,
+  useRegisterMusicSurface,
+  type MusicRealmKind,
+} from "./audio/DynamicMusicProvider";
+import { resolveCombatMusicTrack } from "@/lib/audio/music-context-map";
 import { EncounterEndOverlay } from "./arena/EncounterEndOverlay";
 import {
   FlightControls,
@@ -456,6 +462,67 @@ export function ArenaClient({
       ? displayActor
       : (displayCombat.combatants.find((c) => canControl(c.id)) ?? null);
   const viewerTeam: Team = viewerTeamProp ?? ownHero?.team ?? "party";
+
+  const { duck: duckMusic } = useDynamicMusic();
+  const visibleMusicCombatants = useMemo(
+    () =>
+      combat.combatants.filter((c) => {
+        if (c.team === viewerTeam) return true;
+        if (effectiveVision?.enabled && !effectiveVision.gmTranslucentOverlay) {
+          return isPositionVisibleInProjection(effectiveVision, c.position);
+        }
+        return true;
+      }),
+    [combat.combatants, viewerTeam, effectiveVision],
+  );
+  const desiredMusicTrack = useMemo(
+    () =>
+      resolveCombatMusicTrack({
+        inCombat: combat.status === "active" && !postCombatMode,
+        combatStatus: combat.status,
+        postCombatExploring: Boolean(postCombatMode),
+        scenePreset,
+        map: combat.map,
+        ambientLight: effectiveVision?.ambientLight ?? null,
+        publicTitle: title,
+        arenaStage: stage,
+        visibleCombatants: visibleMusicCombatants,
+      }),
+    [
+      combat.status,
+      postCombatMode,
+      scenePreset,
+      combat.map,
+      effectiveVision?.ambientLight,
+      title,
+      stage,
+      visibleMusicCombatants,
+    ],
+  );
+  const musicRealmKind: MusicRealmKind =
+    sheetContext === "story-combat"
+      ? "story-solo"
+      : sheetContext === "arena-coop"
+        ? "story-coop"
+        : sheetContext === "arena-local"
+          ? "arena-local"
+          : "arena-online";
+  useRegisterMusicSurface({
+    realmKey: `${musicRealmKind}:${stage}:${combat.seed}:${title}`,
+    realmKind: musicRealmKind,
+    desiredTrackId: desiredMusicTrack,
+    globalMutedByGm: false,
+    canControlSessionMute: false,
+  });
+
+  // Atenuação suave durante impactos visuais/sonoros importantes de combate
+  const lastDuckedFxRef = useRef<unknown>(null);
+  useEffect(() => {
+    const firstFx = view.fx[0];
+    if (!firstFx || lastDuckedFxRef.current === firstFx) return;
+    lastDuckedFxRef.current = firstFx;
+    duckMusic(0.62, 950);
+  }, [view.fx, duckMusic]);
   const phoneHeroId = phone ? ownHero?.id : undefined;
   const banner =
     turnBannerOverride !== undefined

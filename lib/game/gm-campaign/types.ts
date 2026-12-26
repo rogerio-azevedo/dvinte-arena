@@ -1,4 +1,5 @@
 import type { BoardScenePreset } from "@/lib/minis/caravan-scenery";
+import type { MusicSessionPresetId } from "@/lib/audio/music-catalog";
 import type { DiceCustomization } from "@/lib/dice3d/styles";
 import type {
   AiDifficulty,
@@ -64,6 +65,7 @@ export type GmCreatureKind = "monster-override" | "npc-class";
 export type GmVitalityBand = "unhurt" | "scratched" | "bloodied" | "critical" | "down";
 export type BlankMapMode = "theater" | "grid";
 export type GmSceneMode = "tactical" | "theater";
+export type GmSessionMusicPreset = MusicSessionPresetId;
 
 export type GmMapRef =
   | { kind: "preset"; presetId: string }
@@ -301,6 +303,10 @@ export interface GmSessionSceneState {
   sceneState: TableSceneState;
   activeAmbientLoops: string[];
   ambientVolume: number;
+  /** Silenciamento global da trilha musical na sessão (somente Mestre). Ausente em saves antigos = false. */
+  musicMutedForAll?: boolean;
+  /** Preset público allowlist da trilha musical na sessão (opcional). Ausente = "auto". */
+  musicPreset?: GmSessionMusicPreset;
   vision?: SessionVisionState;
 }
 
@@ -451,6 +457,10 @@ export interface ProjectedSceneView {
   partyAlerted: boolean;
   activeAmbientLoops: string[];
   ambientVolume: number;
+  /** Estado público de silenciamento global da trilha musical desta sessão (default false). */
+  musicMutedForAll?: boolean;
+  /** Preset público allowlist da trilha musical desta sessão (default "auto"). */
+  musicPreset?: GmSessionMusicPreset;
   liveCue: EphemeralCueBroadcast | null;
   /** GM only: full active cue details & internal labels. */
   gmActiveCue?: TableSceneState["activeCue"];
@@ -686,6 +696,11 @@ export type GmSessionCommand =
   | { type: "scene_set_map"; mapRef?: GmMapRef; mapPresetId?: string }
   | { type: "scene_alert_party" }
   | { type: "soundboard_set_loops"; loops: string[]; volume?: number }
+  | {
+      type: "session_set_music";
+      musicMutedForAll?: boolean;
+      musicPreset?: GmSessionMusicPreset;
+    }
   | {
       type: "soundboard_fire_cue";
       cueId?: string;

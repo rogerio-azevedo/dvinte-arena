@@ -1,8 +1,14 @@
 "use client";
 import { UnseenPresenceBadge } from "@/components/arena/UnseenPresenceBadge";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArenaBoard3D, type ArenaBoardHandle } from "@/components/ArenaBoard3D";
+import {
+  useDynamicMusic,
+  useRegisterMusicSurface,
+} from "@/components/audio/DynamicMusicProvider";
+import { MusicMixerControl } from "@/components/audio/MusicMixerControl";
+import { resolveCombatMusicTrack } from "@/lib/audio/music-context-map";
 import { ActionBar } from "@/components/arena/ActionBar";
 import { useScopedFallImpactPreview } from "@/components/arena/useScopedFallImpactPreview";
 import { AooPrompt } from "@/components/arena/AooPrompt";
@@ -122,6 +128,46 @@ export function EncounterDryRunModal({
   const fogMode: FogVisionMode = visionState?.mode ?? "off";
   const ambientLight: AmbientLightLevel =
     visionState?.ambientLight ?? state.run.customVisual?.ambientLight ?? "bright";
+
+  // Ensaio 3D (dry-run) usa trilha 100% isolada da sessão real e sem controle global GM
+  const { duck: duckMusic } = useDynamicMusic();
+  const desiredDryRunTrack = useMemo(
+    () =>
+      resolveCombatMusicTrack({
+        inCombat: projected.combat.status === "active",
+        combatStatus: projected.combat.status,
+        scenePreset: state.run.scenePreset,
+        map: projected.combat.map,
+        ambientLight,
+        floorStyle: state.run.customVisual?.floorStyle ?? null,
+        publicTitle: state.run.title,
+        visibleCombatants: projected.combat.combatants,
+      }),
+    [
+      projected.combat.status,
+      projected.combat.map,
+      projected.combat.combatants,
+      state.run.scenePreset,
+      state.run.customVisual?.floorStyle,
+      state.run.title,
+      ambientLight,
+    ],
+  );
+  useRegisterMusicSurface({
+    realmKey: `gm-dry-run:${state.run.revisionId}`,
+    realmKind: "dry-run",
+    desiredTrackId: desiredDryRunTrack,
+    globalMutedByGm: false,
+    canControlSessionMute: false,
+  });
+
+  const lastDryRunFxRef = useRef<unknown>(null);
+  useEffect(() => {
+    const firstFx = presentation.view.fx[0];
+    if (!firstFx || lastDryRunFxRef.current === firstFx) return;
+    lastDryRunFxRef.current = firstFx;
+    duckMusic(0.62, 950);
+  }, [presentation.view.fx, duckMusic]);
 
   const pendingAoo = state.run.combat.pendingAoo;
   const ownPlayTurn = state.mode === "play" && projected.isControlledTurn && !pendingAoo;
@@ -353,6 +399,7 @@ export function EncounterDryRunModal({
               </button>
             </div>
 
+            <MusicMixerControl variant="modal" />
             <button
               type="button"
               onClick={() => presentation.setMuted(!presentation.muted)}

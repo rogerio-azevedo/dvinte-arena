@@ -10,6 +10,12 @@ import {
 } from "@/components/tabletop/SoundboardPanel";
 import { getRace } from "@/lib/data/srd/races";
 import { setEffectVolume } from "@/lib/audio/scene-cues";
+import {
+  MUSIC_PRESET_LABELS,
+  MUSIC_SESSION_PRESET_IDS,
+  resolveSafeMusicSessionPreset,
+  type MusicSessionPresetId,
+} from "@/lib/audio/music-catalog";
 import type { SoundCatalogEntry } from "@/lib/audio/sound-catalog";
 import { listMonsterCatalog } from "@/lib/game/gm-campaign/creatures";
 import type {
@@ -1924,6 +1930,74 @@ export function GmSessionControlPanel({
 
       {subTab === "sound" && (
         <div className="space-y-3">
+          {/* Trilha musical dinâmica da sessão (controle global do Mestre, separado de SFX/ambiência) */}
+          <div className="space-y-2 rounded-xl border border-[#d4a054]/35 bg-[#1d140f] p-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-semibold text-[#f0c36a]">
+                Trilha musical da sessão
+              </p>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                  snapshot.scene.musicMutedForAll
+                    ? "border border-amber-500/60 bg-amber-950/60 text-amber-200"
+                    : "border border-emerald-700/50 bg-emerald-950/40 text-emerald-300"
+                }`}
+              >
+                {snapshot.scene.musicMutedForAll ? "Silenciada p/ todos" : "Ativa"}
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={busy}
+              aria-pressed={Boolean(snapshot.scene.musicMutedForAll)}
+              onClick={() =>
+                void onSend({
+                  type: "session_set_music",
+                  musicMutedForAll: !snapshot.scene.musicMutedForAll,
+                })
+              }
+              className={`w-full rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition disabled:opacity-50 ${
+                snapshot.scene.musicMutedForAll
+                  ? "border-amber-400/70 bg-amber-800/70 text-amber-50 hover:bg-amber-700/80"
+                  : "border-[#d4a054]/50 bg-[#2a1d14] text-[#f3e6d0] hover:border-[#d4a054]"
+              }`}
+            >
+              {snapshot.scene.musicMutedForAll
+                ? "Reativar música da sessão"
+                : "Silenciar música para todos"}
+            </button>
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="gm-panel-music-preset"
+                className="text-[10px] text-[#b9a48a]"
+              >
+                Contexto em combate
+              </label>
+              <select
+                id="gm-panel-music-preset"
+                disabled={busy}
+                value={resolveSafeMusicSessionPreset(snapshot.scene.musicPreset)}
+                onChange={(e) =>
+                  void onSend({
+                    type: "session_set_music",
+                    musicPreset: e.target.value as MusicSessionPresetId,
+                  })
+                }
+                className="rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-0.5 text-[11px] text-[#f3e6d0]"
+              >
+                {MUSIC_SESSION_PRESET_IDS.map((id) => (
+                  <option key={id} value={id}>
+                    {MUSIC_PRESET_LABELS[id]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <p className="text-[10px] leading-snug text-[#8f7b65]">
+              Controla apenas a trilha musical desta sessão. Não altera dados, SFX,
+              ambiência nem o mudo pessoal dos jogadores.
+            </p>
+          </div>
+
           <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#1a120e] p-2.5">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-semibold text-[#d4a054]">Audiência do estímulo</span>

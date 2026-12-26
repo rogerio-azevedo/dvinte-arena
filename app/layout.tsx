@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
 import { AuthStatus } from "@/components/AuthStatus";
+import { DynamicMusicProvider } from "@/components/audio/DynamicMusicProvider";
 import { CharacterImportBanner } from "@/components/CharacterImportBanner";
 import { CompendiumProvider } from "@/components/compendium/CompendiumContext";
 import {
@@ -34,6 +35,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col">
         <CompendiumProvider>
           <DiceCustomizerProvider>
+          <DynamicMusicProvider>
           <header className="border-b border-[#3a2a1c] bg-[#1a120e]/90 px-4 py-3 sm:px-6 sm:py-3.5">
             <nav
               aria-label="Navegação principal"
@@ -70,6 +72,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </header>
           <CharacterImportBanner />
           <div className="flex-1">{children}</div>
+          </DynamicMusicProvider>
           </DiceCustomizerProvider>
         </CompendiumProvider>
       </body>

@@ -1,3 +1,4 @@
+import { resolveSafeMusicSessionPreset } from "@/lib/audio/music-catalog";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
 import { redactAnyspellPreparationFromBuild } from "@/lib/rules/anyspell";
 import type { VerifiedPrestigeAlignmentException } from "@/lib/game/alignment";
@@ -1011,6 +1012,8 @@ export function projectSceneForViewer(
     partyAlerted: s.partyAlerted,
     activeAmbientLoops: [...sceneEnvelope.activeAmbientLoops],
     ambientVolume: sceneEnvelope.ambientVolume,
+    musicMutedForAll: Boolean(sceneEnvelope.musicMutedForAll),
+    musicPreset: resolveSafeMusicSessionPreset(sceneEnvelope.musicPreset),
     liveCue,
     ...(viewerRole === "gm" ? { gmActiveCue: structuredClone(s.activeCue) } : {}),
     checks: structuredClone(s.checks),

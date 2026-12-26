@@ -806,6 +806,8 @@ export function buildSessionSceneState(
     sceneState,
     activeAmbientLoops: isCampNight ? ["campfire-loop", "night-forest-loop"] : [],
     ambientVolume: 0.32,
+    musicMutedForAll: false,
+    musicPreset: "auto",
     vision,
   };
   return syncSceneVisionMemory(envelope);

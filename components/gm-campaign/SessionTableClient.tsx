@@ -17,6 +17,16 @@ import { InitiativeStrip } from "@/components/arena/InitiativeTracker";
 import { TurnBanner } from "@/components/arena/TurnBanner";
 import { useCombatPresentation } from "@/components/arena/useCombatPresentation";
 import { DiceCustomizerButton } from "@/components/dice/DiceCustomizerContext";
+import {
+  useDynamicMusic,
+  useRegisterMusicSurface,
+} from "@/components/audio/DynamicMusicProvider";
+import { MusicMixerControl } from "@/components/audio/MusicMixerControl";
+import {
+  resolveSafeMusicSessionPreset,
+  type MusicSessionPresetId,
+} from "@/lib/audio/music-catalog";
+import { resolveCombatMusicTrack } from "@/lib/audio/music-context-map";
 import type { DiceCustomization } from "@/lib/dice3d/styles";
 import { usePhone } from "@/components/arena/usePhone";
 import { useTacticalControls } from "@/components/arena/useTacticalControls";
@@ -1863,6 +1873,132 @@ function SessionTableLive({
         : (rawVision ?? null),
     [rawVision, isGmUi, gmFogContour],
   );
+
+  // Trilha musical dinâmica isolada por sessão GM (Fatia A + Fatia B)
+  const { duck: duckMusic } = useDynamicMusic();
+  const sessionMusicMutedForAll = Boolean(snapshot.scene.musicMutedForAll);
+  const sessionMusicPreset = resolveSafeMusicSessionPreset(snapshot.scene.musicPreset);
+  const visibleSessionMusicCombatants = useMemo(() => {
+    if (!encounter) return [];
+    const gmStealthMap = gmEncounter?.visionState?.stealthedUnits;
+    return encounter.combat.combatants.filter((c) => {
+      if (c.team === "party") return true;
+      const stealth = gmStealthMap?.[c.id];
+      if (stealth && !(stealth.spottedByHeroIds && stealth.spottedByHeroIds.length > 0)) {
+        return false;
+      }
+      return true;
+    });
+  }, [encounter, gmEncounter?.visionState?.stealthedUnits]);
+
+  const desiredSessionMusicTrack = useMemo(
+    () =>
+      resolveCombatMusicTrack({
+        inCombat: Boolean(encounter) && snapshot.phase === "combat",
+        combatStatus: encounter?.combat.status ?? null,
+        sessionPreset: sessionMusicPreset,
+        scenePreset: encounter?.scenePreset ?? snapshot.scene.scenePreset,
+        map: encounter?.combat.map ?? snapshot.scene.map,
+        ambientLight:
+          rawVision?.ambientLight ??
+          encounter?.customVisual?.ambientLight ??
+          snapshot.scene.customVisual?.ambientLight ??
+          null,
+        floorStyle:
+          encounter?.customVisual?.floorStyle ??
+          snapshot.scene.customVisual?.floorStyle ??
+          null,
+        publicTitle: encounter?.title ?? snapshot.scene.title,
+        visibleCombatants: visibleSessionMusicCombatants,
+      }),
+    [
+      encounter,
+      snapshot.phase,
+      sessionMusicPreset,
+      snapshot.scene.scenePreset,
+      snapshot.scene.map,
+      snapshot.scene.customVisual?.ambientLight,
+      snapshot.scene.customVisual?.floorStyle,
+      snapshot.scene.title,
+      rawVision?.ambientLight,
+      visibleSessionMusicCombatants,
+    ],
+  );
+
+  const handleToggleSessionGlobalMusicMute = useCallback(
+    async (nextMuted: boolean) => {
+      if (!isGmUi) return;
+      await sendCommand({
+        type: "session_set_music",
+        musicMutedForAll: nextMuted,
+      });
+    },
+    [isGmUi, sendCommand],
+  );
+
+  const handleChangeSessionMusicPreset = useCallback(
+    async (preset: MusicSessionPresetId) => {
+      if (!isGmUi) return;
+      await sendCommand({
+        type: "session_set_music",
+        musicPreset: preset,
+      });
+    },
+    [isGmUi, sendCommand],
+  );
+
+  useRegisterMusicSurface({
+    realmKey: `gm-session:${snapshot.sessionId}`,
+    realmKind: "gm-session",
+    desiredTrackId: desiredSessionMusicTrack,
+    globalMutedByGm: sessionMusicMutedForAll,
+    sessionPaused: paused,
+    canControlSessionMute: isGmUi,
+    sessionPreset: sessionMusicPreset,
+    sessionActionBusy: busy,
+    onToggleGlobalMute: isGmUi ? handleToggleSessionGlobalMusicMute : undefined,
+    onChangeSessionPreset: isGmUi ? handleChangeSessionMusicPreset : undefined,
+  });
+
+  // Atenuação suave durante narração, estímulos sonoros e impactos relevantes
+  const lastDuckedCueIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const cueId = snapshot.scene.liveCue?.cueOccurrenceId;
+    if (!cueId || lastDuckedCueIdRef.current === cueId) return;
+    lastDuckedCueIdRef.current = cueId;
+    duckMusic(0.4, 2400);
+  }, [snapshot.scene.liveCue?.cueOccurrenceId, duckMusic]);
+
+  const lastDuckedNarrationIdRef = useRef<string | null>(
+    (() => {
+      for (let i = snapshot.events.length - 1; i >= 0; i--) {
+        if (snapshot.events[i]?.kind === "narration") {
+          return snapshot.events[i]!.id;
+        }
+      }
+      return null;
+    })(),
+  );
+  useEffect(() => {
+    for (let i = snapshot.events.length - 1; i >= 0; i--) {
+      const ev = snapshot.events[i];
+      if (ev?.kind === "narration") {
+        if (lastDuckedNarrationIdRef.current !== ev.id) {
+          lastDuckedNarrationIdRef.current = ev.id;
+          duckMusic(0.35, 2800);
+        }
+        break;
+      }
+    }
+  }, [snapshot.events, duckMusic]);
+
+  const lastDuckedCombatFxRef = useRef<unknown>(null);
+  useEffect(() => {
+    const firstFx = presentation.view.fx[0];
+    if (!firstFx || lastDuckedCombatFxRef.current === firstFx) return;
+    lastDuckedCombatFxRef.current = firstFx;
+    duckMusic(0.62, 950);
+  }, [presentation.view.fx, duckMusic]);
   const myHeroBuild = myHeroId
     ? (snapshot.scene.party.find((h) => h.id === myHeroId) ?? null)
     : null;
@@ -2013,7 +2149,9 @@ function SessionTableLive({
       onPointerDown={() => {
         if (!audioUnlocked) {
           unlockSceneAudio();
-          setAudioUnlocked(true);
+          // Defer state update until after click completes so removing "Ativar áudio"
+          // does not shift adjacent header buttons under the user's finger on mobile.
+          window.setTimeout(() => setAudioUnlocked(true), 0);
         }
       }}
     >
@@ -2108,6 +2246,15 @@ function SessionTableLive({
             label="Dados"
             className="inline-flex items-center gap-1.5 rounded border border-[#3a2a1c] px-2 py-1 text-[11px] text-[#b9a48a] transition-colors hover:border-[#d4a054]/60 hover:text-[#f0c36a]"
           />
+          {sessionMusicMutedForAll && (
+            <span
+              role="status"
+              className="hidden rounded-full border border-amber-500/50 bg-amber-950/60 px-2 py-0.5 text-[10px] font-medium text-amber-200 md:inline-block"
+            >
+              Música silenciada pelo Mestre
+            </span>
+          )}
+          <MusicMixerControl variant="session" />
           <button
             type="button"
             onClick={() => presentation.setMuted(!presentation.muted)}

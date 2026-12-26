@@ -9,6 +9,14 @@ import {
 import { gmCampaignAbsencePolicySchema } from "./pc-control";
 import type { GmEncounterDraft } from "./types";
 
+export const gmSessionMusicPresetSchema = z.enum([
+  "auto",
+  "combat-common",
+  "combat-dungeon",
+  "combat-boss",
+  "silence",
+]);
+
 export const positionSchema = z.object({
   x: z.number().int().min(0).max(40),
   y: z.number().int().min(0).max(40),
@@ -422,6 +430,17 @@ export const gmSessionCommandSchema = z.discriminatedUnion("type", [
     loops: z.array(z.string().min(1).max(60)).max(6),
     volume: z.number().min(0).max(1).optional(),
   }),
+  z
+    .object({
+      type: z.literal("session_set_music"),
+      musicMutedForAll: z.boolean().optional(),
+      musicPreset: gmSessionMusicPresetSchema.optional(),
+    })
+    .strict()
+    .refine(
+      (val) => val.musicMutedForAll !== undefined || val.musicPreset !== undefined,
+      { message: "Informe musicMutedForAll ou musicPreset." },
+    ),
   z.object({
     type: z.literal("soundboard_fire_cue"),
     cueId: z.string().min(1).max(80).optional(),
