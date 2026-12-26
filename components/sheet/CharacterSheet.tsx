@@ -42,7 +42,14 @@ import { formatCp } from "@/lib/game/shop";
 import { defaultTokenForClass } from "@/lib/minis/kaykit";
 import { abilityModifier } from "@/lib/rules/character";
 import { SIZE_LABEL_PT, ageCategoryPt } from "@/lib/rules/physical";
-import type { Alignment, CharacterBuild, EquipSlot } from "@/lib/rules/types";
+import type {
+  ActiveEffect,
+  Alignment,
+  CharacterBuild,
+  CombatPreparedSpellEntry,
+  EquipSlot,
+  SpellSlotState,
+} from "@/lib/rules/types";
 import { BagPanel } from "./BagPanel";
 import { ClassesPanel } from "./ClassesPanel";
 import { FeatsPanel } from "./FeatsPanel";
@@ -61,6 +68,12 @@ export interface SheetCombat {
   hp: number;
   maxHp: number;
   spells: { id: string; remaining: number }[];
+  preparedEntries?: readonly CombatPreparedSpellEntry[];
+  spellSlots?: readonly SpellSlotState[];
+  activeEffects?: readonly ActiveEffect[];
+  round?: number;
+  turnUndeadRemaining?: number;
+  turnUndeadMax?: number;
 }
 
 export function CharacterSheet({
@@ -123,6 +136,7 @@ export function CharacterSheet({
   performProfile?: (id: string, input: ProfileUpdateInput) => Promise<CharacterBuild>;
 }) {
   const [tab, setTab] = useState<Tab>("bag");
+  const [spellsExpanded, setSpellsExpanded] = useState(true);
   const [selectedSlot, setSelectedSlot] = useState<EquipSlot | null>(null);
   const [selectedBagId, setSelectedBagId] = useState<string | null>(null);
   const [draftToken, setDraftToken] = useState<{ heroId: string; tokenId: string } | null>(null);
@@ -218,8 +232,14 @@ export function CharacterSheet({
     panelRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
   }
 
+  const wideSpellsMode = tab === "spells" && spellsExpanded;
+
   return (
-    <section className="grid gap-4 text-[#f3e6d0] lg:grid-cols-[minmax(0,1fr)_minmax(280px,1fr)]">
+    <section
+      className={`grid gap-4 text-[#f3e6d0] ${
+        wideSpellsMode ? "grid-cols-1" : "lg:grid-cols-[minmax(0,1fr)_minmax(280px,1fr)]"
+      }`}
+    >
       <div className="grid gap-4">
         <header className="grid gap-3 rounded-2xl border border-[#3a2a1c] bg-[#18110c] p-3.5">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -513,34 +533,38 @@ export function CharacterSheet({
             ))}
           </div>
         )}
-        <PaperDoll
-          build={build}
-          selectedSlot={selectedSlot}
-          editable={editable}
-          tokenId={previewTokenId}
-          choosing={tab === "token"}
-          previewing={Boolean(tab === "token" && pendingTokenId)}
-          onSelect={(slot) => {
-            setSelectedSlot(slot);
-            setSelectedBagId(null);
-            setDraftToken(null);
-            setTab("bag");
-          }}
-          onDropItem={(itemId, slot) => {
-            if (!editable) return;
-            void run({ action: "equip", itemId, slot });
-          }}
-          onEditToken={
-            effectiveTokenEditable && tab !== "token"
-              ? () => {
-                  setTab("token");
-                  setError(null);
-                  panelRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
-                }
-              : undefined
-          }
-        />
-        <StatBlock summary={summary} />
+        {!wideSpellsMode && (
+          <>
+            <PaperDoll
+              build={build}
+              selectedSlot={selectedSlot}
+              editable={editable}
+              tokenId={previewTokenId}
+              choosing={tab === "token"}
+              previewing={Boolean(tab === "token" && pendingTokenId)}
+              onSelect={(slot) => {
+                setSelectedSlot(slot);
+                setSelectedBagId(null);
+                setDraftToken(null);
+                setTab("bag");
+              }}
+              onDropItem={(itemId, slot) => {
+                if (!editable) return;
+                void run({ action: "equip", itemId, slot });
+              }}
+              onEditToken={
+                effectiveTokenEditable && tab !== "token"
+                  ? () => {
+                      setTab("token");
+                      setError(null);
+                      panelRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+                    }
+                  : undefined
+              }
+            />
+            <StatBlock summary={summary} />
+          </>
+        )}
       </div>
       <div ref={panelRef} className="grid content-start gap-3">
         {sandboxMode && (
@@ -623,10 +647,26 @@ export function CharacterSheet({
           <SpellsPanel
             spells={build.spells}
             remaining={combat?.spells}
+            runtime={
+              combat
+                ? {
+                    source: "combat",
+                    round: combat.round,
+                    preparedEntries: combat.preparedEntries,
+                    spellSlots: combat.spellSlots,
+                    legacyRemaining: combat.spells,
+                    activeEffects: combat.activeEffects,
+                    turnUndeadRemaining: combat.turnUndeadRemaining,
+                    turnUndeadMax: combat.turnUndeadMax,
+                  }
+                : null
+            }
             character={characterContext}
             build={build}
             editable={permanentEditable}
             gmRitualEditable={Boolean(gmRitualEditable && !sandboxMode)}
+            expandedLayout={spellsExpanded}
+            onToggleExpandedLayout={() => setSpellsExpanded((v) => !v)}
             performGrimoire={performGrimoire}
             performClass={performClass}
             openDomainsSignal={domainEditRequest}

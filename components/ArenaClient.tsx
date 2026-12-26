@@ -1397,7 +1397,15 @@ export function ArenaClient({
                       }
                       combat={
                         sheetToken
-                          ? { hp: sheetToken.hp, maxHp: sheetToken.maxHp, spells: sheetToken.spells }
+                          ? {
+                              hp: sheetToken.hp,
+                              maxHp: sheetToken.maxHp,
+                              spells: sheetToken.spells,
+                              preparedEntries: sheetToken.preparedEntries,
+                              spellSlots: sheetToken.spellSlots,
+                              activeEffects: sheetToken.activeEffects,
+                              round: combat.round,
+                            }
                           : null
                       }
                       party={builds

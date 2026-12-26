@@ -4301,6 +4301,10 @@ function SessionTableLive({
                           hp: mySheetCombatant.hp,
                           maxHp: mySheetCombatant.maxHp,
                           spells: mySheetCombatant.spells,
+                          preparedEntries: mySheetCombatant.preparedEntries,
+                          spellSlots: mySheetCombatant.spellSlots,
+                          activeEffects: mySheetCombatant.activeEffects,
+                          round: encounter.combat.round,
                         }
                       : null
                   }
@@ -4407,6 +4411,10 @@ function SessionTableLive({
                             hp: liveCombatant.hp,
                             maxHp: liveCombatant.maxHp,
                             spells: liveCombatant.spells,
+                            preparedEntries: liveCombatant.preparedEntries,
+                            spellSlots: liveCombatant.spellSlots,
+                            activeEffects: liveCombatant.activeEffects,
+                            round: encounter?.combat.round,
                           }
                         : null
                     }

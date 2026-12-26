@@ -1,8 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { searchCompendium } from "@/lib/data/compendium/query";
 import { combatantFromBuild } from "@/lib/game/build-character";
+import { projectCombatForPlayer } from "@/lib/game/gm-campaign/projection";
 import { buildGrimoireView } from "@/lib/game/grimoire-view";
-import type { CharacterBuild } from "@/lib/rules/types";
+import type { CharacterBuild, CombatState } from "@/lib/rules/types";
 import { applyGrimoireCommand, dailyGrimoireSlots } from "@/lib/server/grimoire";
 
 /**
@@ -496,5 +497,84 @@ describe("Grimório V2 — Fatia A (modelo canônico, capacidade independente, m
       pageSize: 50,
     });
     expect(healRes.items.some((i) => i.id === "cure-light-wounds")).toBe(true);
+  });
+
+  test("separa recursos sem espaços (Bruxo/Pactuante), bloqueia círculo por atributo baixo e protege privacidade de inimigos", () => {
+    // 1. Bruxo puro: não mistura invocações com círculos de magia
+    const warlock: CharacterBuild = {
+      id: "fixture-warlock-6",
+      name: "Vex (Bruxo Teste)",
+      raceId: "human",
+      classId: "warlock",
+      level: 6,
+      alignment: "CN",
+      baseScores: { str: 10, dex: 14, con: 14, int: 10, wis: 10, cha: 16 },
+      skillRanks: { concentration: 9 },
+      feats: ["point-blank-shot"],
+      warlockInvocations: ["see-the-unseen", "spiderwalk"],
+      weaponId: "quarterstaff",
+      armorId: null,
+      shieldId: null,
+      spells: [],
+      xp: 15_000,
+    };
+    const warlockView = buildGrimoireView(warlock);
+    expect(warlockView.progressions).toHaveLength(0);
+    expect(warlockView.separateResources?.warlockLevel).toBe(6);
+    expect(warlockView.separateResources?.warlockInvocations).toEqual([
+      "see-the-unseen",
+      "spiderwalk",
+    ]);
+
+    // 2. Clérigo com Sab 12 não acessa 3º círculo (requer Sab 13)
+    const lowWisCleric = makeCleric13Fixture({
+      level: 5,
+      baseScores: { str: 14, dex: 10, con: 14, int: 10, wis: 12, cha: 12 },
+      levelScores: undefined,
+    });
+    const lowWisView = buildGrimoireView(lowWisCleric);
+    const c3Low = lowWisView.progressions[0]!.circles[3]!;
+    expect(c3Low.capacity.abilityEligible).toBe(false);
+    expect(c3Low.capacity.totalCap).toBe(0);
+    expect(c3Low.occupancyState).toBe("locked");
+    expect(c3Low.capacity.blockedReasonPt).toMatch(/13/);
+
+    // 3. Privacidade: projeção de jogador com showEnemyHpToPlayers=true nunca vaza preparedEntries de inimigo
+    let enemyCleric = makeCleric13Wis24({ id: "enemy-cleric-1", name: "Cultista" });
+    enemyCleric = (
+      applyGrimoireCommand(enemyCleric, {
+        action: "prepare",
+        spellId: "dispel-magic",
+        slotCircle: 3,
+        listId: "cleric",
+        slotKind: "normal",
+      }) as { ok: true; build: CharacterBuild }
+    ).build;
+    const enemyToken = {
+      ...combatantFromBuild(enemyCleric, { x: 4, y: 4 }),
+      team: "enemy" as const,
+    };
+    expect(enemyToken.preparedEntries?.length).toBeGreaterThan(0);
+
+    const combatState: CombatState = {
+      seed: 1,
+      rngState: 1,
+      round: 1,
+      turnIndex: 0,
+      initiative: [{ id: enemyToken.id, total: 10, dex: 10 }],
+      combatants: [enemyToken],
+      map: { width: 8, height: 8, walls: [] },
+      log: [],
+      status: "active",
+      actionLog: [],
+    };
+    const projected = projectCombatForPlayer(combatState, {
+      showEnemyHpToPlayers: true,
+    });
+    const projectedEnemy = projected.combat.combatants.find((c) => c.id === enemyToken.id)!;
+    expect(projectedEnemy.preparedEntries).toBeUndefined();
+    expect(projectedEnemy.casterProgressions).toBeUndefined();
+    expect(projectedEnemy.spells).toEqual([]);
+    expect(projectedEnemy.spellSlots).toEqual([]);
   });
 });
