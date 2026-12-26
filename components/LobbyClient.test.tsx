@@ -30,6 +30,17 @@ afterEach(() => {
 });
 
 describe("LobbyClient", () => {
+  test("oferece um acesso direto à Arena Local independente de criar ou entrar em sala", async () => {
+    mockRoomRequest.mockResolvedValue({ hasNext: false, rooms: [] });
+    render(<LobbyClient />);
+    const link = screen.getByRole("link", { name: /Entrar na Arena Local/i });
+    expect(link.getAttribute("href")).toBe("/arena/local");
+    expect(screen.getByRole("button", { name: "Criar sala" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Entrar com código" })).toBeTruthy();
+    expect(mockPush).not.toHaveBeenCalled();
+    await waitFor(() => expect(mockRoomRequest).toHaveBeenCalled());
+  });
+
   test("renderiza coluna Dificuldade, contagem real, etapa preservada, status Pausada e botão Excluir apenas para o criador", async () => {
     const directory: Directory = {
       hasNext: false,

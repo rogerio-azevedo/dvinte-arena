@@ -418,6 +418,18 @@ export function LobbyClient({
       <h1 className="mb-6 mt-1 text-3xl text-[#ebbe79] sm:text-4xl">
         Lobby da arena
       </h1>
+      <section
+        aria-labelledby="arena-local-title"
+        className="mb-4 flex flex-col gap-3 rounded-2xl border border-[#946a43]/65 bg-[#291d15] p-4 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div className="min-w-0">
+          <h2 id="arena-local-title">Arena Local</h2>
+          <p>Treine sozinho, selecione personagens e escolha um cenário sem criar sala multiplayer.</p>
+        </div>
+        <Link className={styles.primary + " w-full shrink-0 sm:w-auto"} href="/arena/local">
+          Entrar na Arena Local →
+        </Link>
+      </section>
       <div className="grid gap-4 md:grid-cols-[1.5fr_1fr]">
         <form className={styles.card} method="post" onSubmit={create}>
           <h2>Criar sala</h2>
