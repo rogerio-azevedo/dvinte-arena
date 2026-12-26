@@ -1,5 +1,7 @@
 # DVinte — Plano Consolidado de Paridade para Campanha Narrada
 
+**Status atualizado em 26/12: BASE PUBLICADA, HOMOLOGAÇÃO A AMPLIAR.** Fatias 1–4 chegaram à main (e20089f, b3c00f7, 0773b8c, 5a71c76, correção 01c7b24); Ficha Viva/Grimório V2/core 8662f1d. QA sintético comprovou Mesa real local desktop, controle ausente e fechamento/reparo em Postgres; ainda falta mesa autenticada simultânea GM/jogadores com casos avançados e experiência real. Guias atuais: [controle ausente](../ops/controle-temporario-pc-ausente.md) e [Arena Sandbox](../arena-sandbox-audit-and-ops.md). Não tratar a descrição histórica das fatias como código ausente.
+
 **Status:** aprovado para implementação em worktree isolada a partir de `origin/main` (`1e8f343`), 24/12/2026.  
 **Origem:** consolida e expande `docs/plans/mesa-gm-apresentacao-dados-combate.md` após auditoria completa entre **Arena**, **Modo História (solo e co-op)** e **Mesa da Campanha Narrada (`SessionTableClient` / `CampaignHubClient` / `EncounterDryRunModal`)**.  
 **Coordenação:** compatível com `docs/plans/controle-temporario-jogador-ausente.md` e `docs/plans/arena-sandbox-personagens-campanha.md`.

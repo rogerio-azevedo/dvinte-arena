@@ -1,5 +1,7 @@
 # DVinte · Exploração na Mesa, Formação e Sinais Sensoriais ao Vivo (v2.0)
 
+**Status atualizado em 26/12: PARCIAL/PILOTO PUBLICADO.** Exploração 3D, percepção/CC, dados fora de combate, pedidos de teste e handouts integram main (0773b8c), além de checks-v3. Manter lacunas de ações sensoriais/armadilhas/charadas, sigilo e consequências persistentes por perícia; homologação multiplay e experiência narrativa avançada não concluídas.
+
 **Status:** revisão completa v2.0 para implementação (substitui a abordagem v1 baseada em cards fora do tabuleiro) · **Base auditada:** `origin/main 0091707`.
 **Planos integrados:** [modo-campanha-mestre.md](./modo-campanha-mestre.md) (`/mesa`) e [testes-resistencias-e-opostos.md](./testes-resistencias-e-opostos.md) (taxonomia de testes, resistências e disputas).
 

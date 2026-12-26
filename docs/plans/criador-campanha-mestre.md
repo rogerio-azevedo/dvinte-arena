@@ -1,5 +1,7 @@
 # DVinte — Criador de Campanhas do Mestre (manual primeiro)
 
+**Status atualizado em 26/12: BASE TÉCNICA PUBLICADA, PILOTO ABERTO.** Ondas A–F incorporadas em 252bc05, com mapas próprios/ensaio e Fog. A homologação de ponta a ponta de uma campanha real e de edição/preparação avançada permanece aberta; não refazer fundação nem declarar encerrada só pelo commit.
+
 **Data:** 23/12/2026 | **Escopo:** Modo Campanha/Mesa 3D, independente de Modo História, Arena e IA.
 **Objetivo:** o mestre conseguir iniciar do zero, importar uma campanha já em andamento (ex.: As Cinzas do Primeiro Deus), organizar o passado e preparar a próxima sessão com um conjunto de cenas, mapas editáveis, NPCs, encontros, armadilhas e notas. Depois, abrir a sessão e improvisar livremente. A futura integração de IA deve usar exatamente a mesma estrutura e ações manuais (não é requisito desta fase).
 

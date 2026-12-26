@@ -1,6 +1,8 @@
 # DVinte — Compêndio, Grimório e Loja: fonte única de verdade (SRD 3.5)
 
-**Data:** 23/12/2026 | **Status:** plano para implementação, não executado | **Escopo:** catálogo, regras, ficha, loja, inventário e integração com jogo.
+**Status atualizado em 26/12: ESCOPO AMPLO PARCIAL PUBLICADO.** Fase 0/1 inicial em 6d3deed, Ficha Viva/Grimório V2/Anyspell em 8662f1d, Nightstick em a19e6c3. O diagnóstico inicial de 27 magias é histórico, não inventário atual. Manter expansão de catálogo e suporte honesto de regras/itens sem reapresentar itens já publicados como lacunas; fora das cinco frentes até priorização.
+
+**Data:** 23/12/2026 | **Status inicial (histórico):** plano para implementação, não executado | **Escopo:** catálogo, regras, ficha, loja, inventário e integração com jogo.
 **Princípio de produto:** o jogador deve conseguir criar, evoluir, equipar e jogar seu personagem, bem como consultar qualquer regra suportada, sem abrir um livro, uma planilha ou outra aba. O mestre também deve conseguir consultar as mesmas regras e arbitrar as exceções.
 
 ## 1. Diagnóstico e objetivo

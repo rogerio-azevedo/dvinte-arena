@@ -1,5 +1,7 @@
 # DVinte — Verticalidade tática: terreno elevado, escalar e descer
 
+**Status atualizado em 26/12: PARCIAL PUBLICADO.** V0/V1 publicados em b54ad6e; V3-A voo A–D publicado e auditado, ver [plano de voo arquivado](archive/voo-combate-aereo.md). Impacto opt-in publicado em 77333ed e placar em c85681d, mas [impacto](impacto-queda-criaturas.md) ainda tem FX/preview e homologação pendentes. V2 escalada longa/estados intermediários e V3 restante (salto, superfícies sobrepostas e terreno interativo) não estão concluídos.
+
 **Plano de desenvolvimento · 22/12/2026 · revisado sobre `1bd086d` (auditoria inicial em `18555a8`)**
 Escopo: engine de combate, mapas opt-in, servidor/persistência, IA e 3D coerentes.
 

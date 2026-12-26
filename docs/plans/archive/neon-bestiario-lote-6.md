@@ -1,5 +1,7 @@
 # DVinte · Neon Extra High · Bestiário 3D: lote 6
 
+**Arquivado em 26/12/2026 — Concluído no recorte de Worg, Ankheg, Grifo, Basilisco e Mantícora, commit 9c800de (ancestral da main d39604d); GLBs, manifesto e testes incorporados.** O restante é histórico da execução.
+
 Produza cinco novos tokens no repositório DVinte (`~/Projetos/dvinte/dvinte`). Este lote aumenta a variedade de fichas existentes, não altera a campanha nem garante cobertura das 681 fichas. Na auditoria com base `0091707`, o Bestiário publicado tinha 26 GLBs autorais. Bugbear, Ettercap, Troll e Minotauro do lote anterior ainda não constavam da main nem do catálogo; ficam reservados ao `neon-bestiario-lote-5.md`. Não duplique lotes ou agentes já ativos. Confira novamente o remoto, as branches de arte e o registro antes de modelar.
 
 | Modelo | ID SRD existente | ND e porte | Direção artística/ataque |

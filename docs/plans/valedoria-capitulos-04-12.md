@@ -1,7 +1,9 @@
 # O Último Sino de Valdória — capítulos 04–12
 
-**Plano narrativo e cinematográfico v1.1 • proposta para revisão de Rogério • contém spoilers.**
-Base de código: `fcba2a8`. Capítulos 01–03 já implementados: Alden viu a pedra gravada roubada da caravana; o moinho revelou o livro de carga; as minas revelaram a transferência às catacumbas. O destino e as escolhas abaixo são **proposta de história**, não funcionalidades publicadas. Os nove filmes são roteiros de produção, não arquivos gerados.
+**Plano narrativo e cinematográfico v1.1 • roteiro base histórico + complementos de exploração ainda abertos • contém spoilers.**
+
+**Status atualizado em 26/12 (main d39604d):** 12 capítulos jogáveis publicados; VI–XII com cinematográficas de abertura, posters, legendas PT-BR e locução Charon. O escopo restante é a expansão de armadilhas, charadas e perícias/integrações (§15), além de eventuais mídias complementares (não as sete intros já publicadas). Não arquivar integralmente enquanto esses desafios estiverem abertos.
+Base de código: `fcba2a8`. Capítulos 01–03 já implementados: Alden viu a pedra gravada roubada da caravana; o moinho revelou o livro de carga; as minas revelaram a transferência às catacumbas. O destino e as escolhas abaixo foram **proposta original de história**; hoje o roteiro de 12 capítulos tem implementação jogável publicada. Este texto preserva a especificação original e as lacunas de expansão, não é um inventário de código ausente.
 
 ## 1. O arco: da pedra roubada ao décimo terceiro toque
 
@@ -293,7 +295,7 @@ O retorno à cidade revela o custo do décimo terceiro toque. Os mortos avançam
 
 A revelação não é um vilão unidimensional. Odran tentou fortalecer a proteção, atraído por uma voz que prometia outra camada de defesa. Agora, a fenda se alimenta da nota extra; a vontade de Odran está comprometida. O grupo consegue detê-lo, não necessariamente apagá-lo da história.
 
-**Bloqueio de implementação:** `guardiao-de-bronze` e `sineiro-corrompido` são tokens arte-only, sem ficha SRD. Criar fichas autorais localmente sob revisão; manter ataques de autômato corpo a corpo e magia do sineiro apenas se o motor de NPC suportar de forma demonstrada. O socket do cetro é saída visual, não prova de conjuração. Sem magia suportada, não publicar capítulo com falso feitiço; usar forma corpo a corpo explícita e aprovada ou implementar NPC caster validado. Chefe ND estimado, não oficial. Quartetos de nível alto requerem orçamento proporcional, sem transformar o sineiro em esponja de PV.
+**Bloqueio histórico já resolvido:** `guardiao-de-bronze` e `sineiro-corrompido` eram tokens arte-only, sem ficha SRD. As fichas autorais locais foram implementadas e homologadas no capítulo XI; o requisito original era: Criar fichas autorais localmente sob revisão; manter ataques de autômato corpo a corpo e magia do sineiro apenas se o motor de NPC suportar de forma demonstrada. O socket do cetro é saída visual, não prova de conjuração. Sem magia suportada, não publicar capítulo com falso feitiço; usar forma corpo a corpo explícita e aprovada ou implementar NPC caster validado. Chefe ND estimado, não oficial. Quartetos de nível alto requerem orçamento proporcional, sem transformar o sineiro em esponja de PV.
 
 | Stage ID | Tipo / encontro |
 |---|---|
@@ -324,7 +326,7 @@ A revelação não é um vilão unidimensional. Odran tentou fortalecer a prote�
 
 Odran não criou o abismo, apenas o abriu. A ameaça final é a ressonância antiga que se alimenta da décima terceira nota, ganhando corpo em bronze partido. A pedra e os doze sinais permitem fechar a fenda depois de vencer o guardião. O final não depende de classe, fogo, cristais ativados por personagem, ferramenta consumível ou uma habilidade específica do jogador.
 
-**Bloqueio de implementação:** `guardiao-do-abismo` é arte-only. Ficha autoral versão local deve definir porte real, alcance, ataques, saves, CR, restrições; o efeito de onda visual não deve produzir AOE, dano, acerto ou repulsão sem suporte validado. Se o renderer mostra onda, sincronizar a um ataque simples suportado e explicar a regra ou implementar ataque especial testado. Helpers espectros devem usar ficha validada, não regra etérea inventada. Provar solo baixo e nível alto antes de liberar todo final.
+**Bloqueio histórico já resolvido:** `guardiao-do-abismo` era arte-only. A ficha local Enorme 3×3 foi implementada e homologada no capítulo XII; o requisito original era: Ficha autoral versão local deve definir porte real, alcance, ataques, saves, CR, restrições; o efeito de onda visual não deve produzir AOE, dano, acerto ou repulsão sem suporte validado. Se o renderer mostra onda, sincronizar a um ataque simples suportado e explicar a regra ou implementar ataque especial testado. Helpers espectros devem usar ficha validada, não regra etérea inventada. Provar solo baixo e nível alto antes de liberar todo final.
 
 | Stage ID | Tipo / encontro |
 |---|---|
@@ -465,4 +467,4 @@ Funções propostas: `openChallenge(save, stageId)` prepara seed, CD e opções 
 
 ## Checkpoint de entrega — 26/12/2026 (VI–XII)
 
-Gameplays VI–XII implementados em 15 novos encontros (26 cenários de batalha II–XII auditados), integração `6ee9ef0`, merge `c7dadbd` sobre produção `8662f1d`. Neon validou VI–IX em desktop/mobile; QA adicional em Chromium real validou os seis encontros X–XII em 1280/390 px, com 18 capturas de cenários, turno avançado e persistido em 6/6, tokens/terrenos HTTP 200 e zero exceções JavaScript/overflow. Build e 59 testes focados pós-merge aprovados, além da regressão abrangente 2.398 no checkpoint anterior. A publicação do gameplay foi expressamente autorizada em 26/12 08h47. As novas cinemáticas/locuções e complementos de perícias/charadas/armadilhas não concluídos permanecem pendências explícitas, com fallback narrativo existente. **Não arquivar este plano como integralmente concluído enquanto as fatias de mídia/complementos permanecerem abertas.**
+Gameplays VI–XII implementados em 15 novos encontros (26 cenários de batalha II–XII auditados), integração `6ee9ef0`, merge `c7dadbd` sobre produção `8662f1d`. Neon validou VI–IX em desktop/mobile; QA adicional em Chromium real validou os seis encontros X–XII em 1280/390 px, com 18 capturas de cenários, turno avançado e persistido em 6/6, tokens/terrenos HTTP 200 e zero exceções JavaScript/overflow. Build e 59 testes focados pós-merge aprovados, além da regressão abrangente 2.398 no checkpoint anterior. A publicação do gameplay foi expressamente autorizada em 26/12 08h47. Gameplay VI–XII incorporado à main publicada. Aberturas VI–VIII (`ad5abda`), IX–XII (`2858665`) e locução Charon nos sete filmes (`d39604d`) também publicadas: 720p/24fps, 23–24s, legendas e poster, vídeo preservado no remux, 65 testes verdes; [registro técnico](../campaign-valdoria-cinematics.md). A validação auditiva humana da pronúncia literal permanece uma revisão possível, não uma ausência de locução. **Persistem os complementos desta seção 15: perícias, charadas, armadilhas e sua homologação e versionamento; não arquivar integralmente.** Não reabrir implementação dos capítulos ou sete intros já entregues.

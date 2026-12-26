@@ -1,5 +1,7 @@
 # Antigravity IDE · Gemini Neon Extra High — novo lote do Bestiário de Valdória
 
+**Arquivado em 26/12/2026 — Concluído no recorte de Bugbear, Ettercap, Troll e Minotauro, commit 57c9f1c (ancestral da main d39604d); GLBs, catálogo e testes incorporados.** O restante é histórico da execução.
+
 Execute este trabalho no projeto DVinte (`~/Projetos/dvinte/dvinte`). Este é um briefing para produzir e integrar **quatro novas miniaturas**, não um pedido para redesenhar capítulos. Apesar do nome do arquivo, não substitua o lote anterior (Vigília, Lobo Atroz e Predadora); use uma branch nova, por exemplo `feat/neon-bestiario-expansao-valdoria`.
 
 ## Seleção de fichas

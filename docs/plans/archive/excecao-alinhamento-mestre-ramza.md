@@ -1,5 +1,7 @@
 # Plano P0 — Exceção Individual de Tendência pelo Mestre (Classes de Prestígio na Campanha)
 
+**Arquivado em 26/12/2026 — Implementação e testes do mecanismo individual auditável publicados em 3f6abd7; ajuste específico de treino em 0cecbfb (ambos ancestrais da main d39604d). Não equivale a relaxar requisitos globais nem atesta estado atual de dados reais de Ramza.** O restante é histórico da execução.
+
 ## Contexto e Motivação
 - A classe de prestígio **Contemplativo** (*Complete Divine*, pp. 30–32) foi publicada em produção (`6dbce8a`, confirmada `Ready` em `https://www.dvinte.app.br`).
 - Na composição real do jogador Diego (**Ramza Beoulve**, nível 13: `Clérigo 3 / Inquisidor da Igreja 3 / Servo Radiante 6 / Contemplativo 1`, tendência **NB**), `validateRosterBuildForBinding` bloqueia **exclusivamente** o requisito de tendência do **Inquisidor da Igreja** (`LB` ou `LN`).

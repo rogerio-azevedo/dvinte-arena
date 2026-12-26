@@ -1,5 +1,7 @@
 # DVinte — Cloud of War e Visão Dinâmica Automatizada (D&D 3.5)
 
+**Status atualizado em 26/12: PARCIAL PUBLICADO (77333ed).** F0–F2 e parte F3 com geometria/LOS, projeção, escuridão/luzes e proteção anti-metagaming. Ainda pendentes a representação de blindsense sem posição exata e homologação de efeitos/iluminação dinâmica em 3D com duas perspectivas simultâneas. Ver checkpoint final; não reimplementar fundação.
+
 **Plano técnico de desenvolvimento · 23/12/2026 · Base inspecionada: `83a190b`**
 Escopo: motor puro de iluminação e sentidos 3.5, projeção autoritativa anti-metagaming no servidor, renderização 3D *Cloud of War* + *Visão no Escuro* no `BoardScene`, controles de direção do Mestre e prévia interativa em `/mesa/acampamento`.
 

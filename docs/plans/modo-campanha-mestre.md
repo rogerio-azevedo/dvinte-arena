@@ -1,4 +1,6 @@
 # DVinte · Modo Campanha com Mestre
+
+**Status atualizado em 26/12: MESA GM PUBLICADA, HOMOLOGAÇÃO ABERTA.** Criador, paridade combate/UX, ficha viva, exploração, convites e presença/leases integram main. P2/P3 (direção avançada, interação autoritativa, segredo e editor/progressão ainda não homologados em todos os fluxos) permanecem abertos. Ver índice de frentes e planos de checks/visão; não refazer o que está implementado.
 **Plano revisado de implementação para o Neon** · Base inspecionada: `origin/main 0091707` + implementações em curso na árvore de trabalho (**Mesa 3D/Soundboard/Percepção** e **Testes/Resistências/Opostos `checks-v3`**) · Sem alteração de código neste documento.
 
 ---

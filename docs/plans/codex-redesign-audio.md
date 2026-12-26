@@ -1,5 +1,7 @@
 # DVinte: redesign de SFX e ambiência da Mesa
 
+**Status atualizado em 26/12: BACKLOG, ACEITAÇÃO AUDITIVA ABERTA.** Não publicar o redesign de efeitos/ambiência sem A/B e aprovação específica de Rogério. As cinematográficas de Valdória e sua locução são uma entrega diferente.
+
 ## Por quê e qual é a base
 Rogério rejeitou o som atual, em particular galho, passos em folhas, uivos e chuva. Objetivo: sons reconhecíveis e orgânicos, não aprimorar a síntese procedural. Repositório verdadeiro: `/Users/rogerio/Projetos/dvinte/dvinte`; “dvinte” no Codex abre a pasta-mãe. Na auditoria, ref local `origin/main` = `0091707`; som da Mesa está no checkout em andamento, não nessa ref. Há outras edições locais. Não stash/reset, não copie a árvore inteira, não faça commit na main. Use worktree independente baseada na revisão corrente da remota; catalogue e transporte apenas os pré-requisitos de áudio/Mesa, incluindo arquivos não rastreados, para uma cópia isolada. Se a base da Mesa ainda não estiver integrável com segurança, entregue a prova A/B offline e o banco/manifest compatível primeiro, sem importar mudanças paralelas sem revisão.
 

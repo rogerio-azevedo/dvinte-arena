@@ -1,5 +1,7 @@
 # DVinte · Lobby multiplayer: plano para o Neon
 
+**Status atualizado em 26/12: BASE E PvP PUBLICADOS, HOMOLOGAÇÃO ABERTA.** Lobby/diretório, presença e 1×1 / 2×2 / 3×3, revanche, Arena Sandbox e coop já têm código (deb6599, cce4de7, 02ed584, 172c29c, 8c15dc5, c629d02, ae8d9cc, e44cb71). QA sintético 20/20 E2E Postgres, 84 UI/regras e Chrome desktop/390 confirmaram seleção de herói e PvP/Sandbox; não foi partida multiplayer completa no browser ou campanha real. Pendências: fluxo simultâneo protegido por senha/retomada e teste real coop com mudança do roster entre encontros, piloto/flags por ambiente. Ver [ops de Sandbox](../arena-sandbox-audit-and-ops.md).
+
 Base lida: `8d8fca1` (Capítulo 3 de Valdória), projeto Next.js / React. Este plano não autoriza migração em produção, deploy nem mudança na campanha local. Trabalhar em branch isolada; confirmar o HEAD atual antes de criar a branch. Não misturar com mapas, bestiário ou redesign da Arena.
 
 ## Resultado e recorte

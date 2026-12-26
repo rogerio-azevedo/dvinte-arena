@@ -1,4 +1,6 @@
 # DVinte — Copiloto do Mestre com conexão à IA (MCP privado)
+
+**Status atualizado em 26/12: PILOTO FUNCIONAL, NÃO ENCERRADO.** OAuth/ACL, NPCs, mapas, leitura e propostas de sessão e delegação de unidades autorizadas foram incorporados (2c31b30, d9727ef, 0ab4763, 66baa82, 050222c, 9d406ac). Escopo MCP para agir por PC ausente permanece deliberadamente separado e bloqueado até política de consentimento aprovada; não contornar o guard.
 23/12/2026 (atualizado em 24/12/2026) · Plano de implementação, evolução e piloto. Base inicial inspecionada: main ad545ae (criador manual e fog em a8b9115); revisão de expansão em 24/12/2026 com base na árvore contendo Fatia 1 (Mapas + OAuth 2.1) e Fatia 2A (NPCs, Elenco e Encontros). Não tocar nas outras worktrees (em especial o Atlas em andamento) nem fazer deploy/migração de produção sem revisão específica de segurança.
 
 ## 1. O que Rogério quer

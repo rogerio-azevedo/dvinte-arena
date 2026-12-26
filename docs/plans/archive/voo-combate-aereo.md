@@ -1,6 +1,8 @@
 # DVinte — Voo, altitude e combate aéreo (V3-A)
-**25/12/2026 · Implementado (fatias A→D + QA visual/regressão) na branch `feat/voo-combate-aereo` — aguardando janela coordenada de push/merge/deploy.**
-**Plano pai:** [verticalidade-tatica.md](verticalidade-tatica.md), V3. Não substituir V0/V1 nem concluir V2/V3 por inteiro com esta entrega. Base auditada: a7d4f61 (origin/main 030a005 observado); iniciar de origin/main atualizado, após coordenação com Neon. Worktree sugerida: feat/voo-combate-aereo.
+
+**Arquivado em 26/12/2026 — V3-A, fatias A–D e QA, publicados: 8fe75dd, e32e7a9, 74b6fca, d8964b9, 156d301; correções 0dd22e6 e e482cce. O plano pai [Verticalidade](../verticalidade-tatica.md) mantém V2 e as demais extensões de V3 abertos.** O restante é histórico da execução.
+**25/12/2026 · Implementado (fatias A→D + QA visual/regressão) na branch `feat/voo-combate-aereo` — publicado na main; detalhes do QA original abaixo.**
+**Plano pai:** [verticalidade-tatica.md](../verticalidade-tatica.md), V3. Não substituir V0/V1 nem concluir V2/V3 por inteiro com esta entrega. Base auditada: a7d4f61 (origin/main 030a005 observado); iniciar de origin/main atualizado, após coordenação com Neon. Worktree sugerida: feat/voo-combate-aereo.
 
 ## 1. Experiência desejada
 - Em Arena, História e Campanha, herói/monstro capaz de voar pode decolar, subir/descer em passos de 5 pés (~1,5 m), voar na horizontal/diagonal e pousar. Botões ↑/↓ e seletor de destino/altura, preview de custo e alcance, indicador de altura relativa ao chão e absoluta no mapa.

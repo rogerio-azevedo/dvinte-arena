@@ -1,6 +1,8 @@
 # Metamagia Divina — Magia Persistente em jogo
 
-25/12/2026 22h28 · P1 · Diego/Ramza; complementar à Ficha Viva, não concorrente. Estado: gap confirmado, plano aguardando implementação.
+**Status atualizado em 26/12 (main d39604d): PARCIAL PUBLICADO.** DMM Persistente/Estender, preparo convencional e pré-buffs P0 na Mesa GM publicados em 77333ed (motor 6af4e33 e cena f74c0ad). Anyspell Maior homologado no hotfix arquivado. Remaining: espontâneo/domínios convencionais, expulsar/fascinar como ação compartilhando o pool, Poder/Favor Divino, demais efeitos/rituais, História, QA multiusuário; não reimplementar checkpoints A–E. Ver final deste documento.
+
+25/12/2026 22h28 · P1 · Diego/Ramza; complementar à Ficha Viva, não concorrente. Estado original: gap confirmado; veja atualização de 26/12 acima e checkpoints publicados abaixo.
 
 ## Evidência e regra
 - `lib/data/srd/feats.ts` cadastra `extend-spell`, `persistent-spell` (+6), `divine-metamagic` e `extra-turning`, mas `effect: sheet`. `lib/game/feats.ts` valida escolha `divineMetamagicFeatId`; `build-character.ts` calcula `turnUndeadPerDay`, `turnUndeadParts`; ficha exibe total, sem saldo operacional ou resolução de DMM ao conjurar. `components/CharacterWizard.test.tsx` e `components/sheet/CharacterSheet.test.tsx` já cobrem seleção. `lib/rules/combat/engine.ts` não aplica Persistent Spell/DMM. Não confundir cadastro de talento com suporte executável.

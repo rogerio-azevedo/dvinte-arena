@@ -1,13 +1,15 @@
 # DVinte — Inteligência tática dos monstros e manobras de agarrar
+
+**Status atualizado em 26/12: PARCIAL PUBLICADO (364ff60, 77333ed).** Manobras agarrar/soltar, constrição, ação legal e avaliação de saves por alvo percebido já existem. Continuar a cobertura de habilidades/feitiços, planejamento de área e economia de turno e testes de múltiplos oponentes; não alterar regras ou usar LLM como árbitro.
 **Proposta de implementação · 22/12/2026 · auditoria de origin/main `fb7ebe2`**
 
-Status: plano, nenhum código alterado. Aplica-se à Arena e à campanha Valdória; ativação gradual.
+Status inicial (histórico de 22/12): plano, nenhum código alterado. Aplica-se à Arena e à campanha Valdória; ativação gradual.
 
 ## 1. O que Rogério observou
 
 Um lobo acerta a mordida, o personagem cai e consegue Levantar; nunca apareceu preso na boca do animal. Um monstro com tentáculos deveria poder prender um herói e golpear outro. A intenção é que o inimigo use a própria ficha e o terreno, não apenas repita o primeiro ataque até morrer. Jogadores devem poder reagir com suas fichas, e ver por que a ação ocorreu.
 
-**Diagnóstico:** não há agarrar implementado. O ataque de derrubar existe (Trip); a ficha SRD do lobo comum **não** lhe concede Improved Grab. Não corrigir isso inventando agarrar automático para todos os lobos. Um alfa autoral que imobiliza pela mordida é possível, desde que tenha uma ficha explícita, regra de tamanho, custo, ND e contrajogo. Não associar habilidade ao GLB ou nome da miniatura.
+**Diagnóstico inicial (22/12, histórico):** não havia agarrar implementado. O ataque de derrubar existe (Trip); a ficha SRD do lobo comum **não** lhe concede Improved Grab. Não corrigir isso inventando agarrar automático para todos os lobos. Um alfa autoral que imobiliza pela mordida é possível, desde que tenha uma ficha explícita, regra de tamanho, custo, ND e contrajogo. Não associar habilidade ao GLB ou nome da miniatura.
 
 O objetivo não é usar LLM para jogar. O motor deve enumerar ações legais, avaliar alternativas e escolher deterministicamente uma ação usando as capacidades reais do Combatant. Troca de dificuldade altera tática, orçamento/roster e seleção de ações, não sorte viciada ou aumento invisível de dados.
 

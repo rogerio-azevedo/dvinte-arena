@@ -1,5 +1,7 @@
 # DVinte · Catálogo de Sons da Mesa 3D e Soundboard do Mestre
 
+**Status atualizado em 26/12: BACKLOG/PARCIAL.** Soundboard/ambiência existem; qualidade auditiva e aceitação do redesign permanecem abertas. Não confundir áudio dos efeitos de mesa com as cinematográficas narradas.
+
 **Status:** pesquisa concluída + proposta de catálogo v1.0 · **Integração:** [exploracao-pericias-interacao.md](./exploracao-pericias-interacao.md) e [modo-campanha-mestre.md](./modo-campanha-mestre.md).
 
 ---

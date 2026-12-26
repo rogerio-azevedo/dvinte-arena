@@ -1,5 +1,7 @@
 # Copiloto do Mestre MCP — criação de NPCs combatentes e fichas completas
 
+**Status atualizado em 26/12: ENTREGA PARCIAL/PILOTO PUBLICADO.** Catálogo, prévia, NPC narrativo e NPC combatente atômico/revisão (2c31b30, d9727ef); manter homologação MCP→NPC→encontro/dry-run, ficha complexa, proteção de segredos e consentimento. Não repetir o CRUD existente.
+
 **Complemento a `docs/plans/copiloto-mestre-mcp.md` (Fatia 2, depois do piloto de mapas confirmado).**  
 **Objetivo:** permitir que o mestre peça pelo Buddy/ChatGPT: “Crie um capitão humano de nível 8, guerreiro, leal e cruel, com escudo e espada, talento de liderança se suportado e equipamento adequado. Quero que ele tenha ficha, token e possa lutar como inimigo”. O resultado é um NPC privado, editável e utilizável no Modo Campanha, não texto para copiar e nem uma ficha inventada pelo LLM.
 

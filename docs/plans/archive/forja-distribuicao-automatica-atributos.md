@@ -1,5 +1,7 @@
 # Forja — distribuição automática de atributos
 
+**Arquivado em 26/12/2026 — Concluído e publicado em 6b7e096; QA desktop/mobile e Ready documentados no plano.** O restante é histórico da execução.
+
 **Status:** CONCLUÍDO E PUBLICADO em produção em 25/12/2026 às 13h44 (Cuiabá), commit `6b7e096`, deploy Vercel `jr8xrli7v` Ready. QA desktop/mobile e smoke de entrega pública confirmados.
 
 ## Diagnóstico

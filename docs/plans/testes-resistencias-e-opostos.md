@@ -1,5 +1,7 @@
 # DVinte · Testes, resistências e disputas
-**Plano para implementação, não código** · Auditoria de `origin/main 0091707` · Regras D&D 3.5 (Livros 3.5 / SRD 3.5), não “salvamentos de 5e”.
+
+**Status atualizado em 26/12: PARCIAL PUBLICADO (checks-v3, 77333ed).** Fundamentos de saves naturais/opostos, estabilização e armadilhas/persistência em exploração foram implementados. P2/P3 (pendingCheck/continuação serializável, políticas de interatividade, pausa/sigilo, armadilhas de ataque e efeitos mentais) seguem abertos, coordenar com exploração e IA.
+**Especificação histórica de implementação (ver status atualizado acima)** · Auditoria de `origin/main 0091707` · Regras D&D 3.5 (Livros 3.5 / SRD 3.5), não “salvamentos de 5e”.
 
 ## Objetivo e exemplo de ponta a ponta
 
