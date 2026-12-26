@@ -1,4 +1,4 @@
-import type { CharacterBuild, CombatEvent } from "@/lib/rules/types";
+import type { CharacterBuild, CombatEvent, Combatant } from "@/lib/rules/types";
 
 export type DamageTally = Record<string, number>;
 
@@ -10,12 +10,27 @@ export interface DamageRow {
   bar: number;
 }
 
-export function tallyDamage(log: CombatEvent[], heroIds: string[]): DamageTally {
+export function tallyDamage(
+  log: CombatEvent[],
+  heroIds: string[],
+  combatants: readonly Pick<Combatant, "id" | "team">[] = [],
+): DamageTally {
   const heroes = new Set(heroIds);
+  const teams = new Map(combatants.map((unit) => [unit.id, unit.team]));
   const tally: DamageTally = {};
   for (const id of heroIds) tally[id] = 0;
   for (const event of log) {
-    if (event.type !== "damage" || !event.actorId || !heroes.has(event.actorId)) continue;
+    if (!event.actorId || !heroes.has(event.actorId)) continue;
+    if (event.type === "fall-impact") {
+      // O motor registra o impacto uma única vez, com dano após Reflexos/RD.
+      // Queda própria e impacto em aliados (inclusive companheiros) não dão crédito.
+      const actorTeam = teams.get(event.actorId);
+      const targetTeam = event.targetId ? teams.get(event.targetId) : undefined;
+      if (!actorTeam || !targetTeam || actorTeam === targetTeam) continue;
+      tally[event.actorId] = (tally[event.actorId] ?? 0) + (event.dealt ?? 0);
+      continue;
+    }
+    if (event.type !== "damage") continue;
     tally[event.actorId] = (tally[event.actorId] ?? 0) + (event.dealt ?? event.total ?? 0);
   }
   return tally;

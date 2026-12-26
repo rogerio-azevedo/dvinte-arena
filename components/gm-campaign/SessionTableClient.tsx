@@ -1409,7 +1409,7 @@ function SessionTableLive({
   const currentDamage = useMemo(
     () =>
       encounter
-        ? tallyDamage(encounter.combat.log.slice(0, presentation.view.logSeen), partyIds)
+        ? tallyDamage(encounter.combat.log.slice(0, presentation.view.logSeen), partyIds, encounter.combat.combatants)
         : {},
     [encounter, presentation.view.logSeen, partyIds],
   );

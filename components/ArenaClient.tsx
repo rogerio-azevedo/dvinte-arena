@@ -527,7 +527,7 @@ export function ArenaClient({
   if (nextHeldLog !== heldLog) {
     setHeldLog(nextHeldLog);
   }
-  const currentDamage = tallyDamage(nextHeldLog, heroIds);
+  const currentDamage = tallyDamage(nextHeldLog, heroIds, combat.combatants);
   const accumulatedDamage = mergeTally(damageHistory, currentDamage);
 
   const bindBoard = useCallback((handle: ArenaBoardHandle | null) => {
@@ -1496,16 +1496,16 @@ export function ArenaClient({
               renderEndOverlay({
                 combat,
                 presenting,
-                currentDamage: tallyDamage(combat.log, heroIds),
-                accumulatedDamage: mergeTally(damageHistory, tallyDamage(combat.log, heroIds)),
+                currentDamage: tallyDamage(combat.log, heroIds, combat.combatants),
+                accumulatedDamage: mergeTally(damageHistory, tallyDamage(combat.log, heroIds, combat.combatants)),
               })
             ) : (
               <EncounterEndOverlay
                 combat={combat}
                 builds={builds}
                 xpEach={xpEach}
-                currentDamage={tallyDamage(combat.log, heroIds)}
-                accumulatedDamage={mergeTally(damageHistory, tallyDamage(combat.log, heroIds))}
+                currentDamage={tallyDamage(combat.log, heroIds, combat.combatants)}
+                accumulatedDamage={mergeTally(damageHistory, tallyDamage(combat.log, heroIds, combat.combatants))}
                 reward={reward}
                 sandbox={sandbox}
                 onNextStage={onNextStage}

@@ -46,6 +46,7 @@ export async function POST(
     tallyDamage(
       found.combat.log,
       found.builds.map((build) => build.id),
+      found.combat.combatants,
     ),
   );
   found.stage += 1;

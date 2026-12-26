@@ -595,6 +595,7 @@ export function LocalArena() {
         tallyDamage(
           combat.log,
           builds.map((build) => build.id),
+          combat.combatants,
         ),
       ),
     );

@@ -2,7 +2,9 @@ import { describe, expect, test } from "vitest";
 import { makeCombatant } from "./factory";
 import { applyAction, startCombat } from "./engine";
 import { fallImpactDice, fallImpactReflexDc } from "./fall-impact";
-import type { Combatant } from "../types";
+import type { Combatant, CombatState } from "../types";
+import { tallyDamage } from "@/lib/game/damage-meter";
+import { arenaPayload } from "@/lib/server/arena-payload";
 import { isCombatantAirborne } from "../terrain";
 
 const map = { width: 20, height: 18, walls: [], ceilingFeet: 120 };
@@ -48,6 +50,32 @@ describe("Optional DVinte falling creature impact", () => {
     expect(after.log.filter(e=>e.type==="save" && e.message.includes("impacto"))).toHaveLength(3);
     const replay = applyAction(structuredClone(s), { type: "transform", actorId: "druid", formId: "orca", transformationSource: "wild-shape" });
     expect(replay.log).toEqual(after.log); expect(replay.rngState).toBe(after.rngState);
+  });
+  test("Druida 8/Metamorfo 5: Tubarão grande at 6m persists target HP and credits only enemy damage in the Arena payload", () => {
+    const s = fixture(true);
+    const d = s.combatants.find(c => c.id === "druid")!;
+    d.level = 13; d.druidLevel = 8; d.warshaperLevel = 5;
+    const ally = s.combatants.find(c => c.id === "Gunther")!;
+    const enemy = s.combatants.find(c => c.id === "enemy-A")!;
+    s.combatants.find(c => c.id === "enemy-B")!.position = { x: 10, y: 10 };
+    enemy.saves.ref = -20;
+    const before = structuredClone(s);
+    const after = applyAction(s, { type: "transform", actorId: "druid", formId: "shark-large", transformationSource: "wild-shape" });
+    const impacts = after.log.filter(e => e.type === "fall-impact");
+    const enemyImpact = impacts.find(e => e.targetId === enemy.id)!;
+    const allyImpact = impacts.find(e => e.targetId === ally.id)!;
+    expect(enemyImpact.dice).toHaveLength(2);
+    expect(enemyImpact.dealt).toBeGreaterThan(0);
+    expect(after.combatants.find(c => c.id === enemy.id)?.hp).toBe(enemy.hp - enemyImpact.dealt!);
+    expect(after.combatants.find(c => c.id === ally.id)?.hp).toBe(ally.hp - allyImpact.dealt!);
+    const serialized: CombatState = JSON.parse(JSON.stringify(after));
+    const payload = arenaPayload({ id: "impact-synthetic", title: "Treino sintético", mode: "multiplayer", stage: 1, settledStage: 0,
+      seed: 123, builds: [], combat: serialized, version: 1, reward: null, damageHistory: {}, trades: [], log: [], updatedAt: new Date(0) }, null);
+    expect(payload.combat.combatants.find(c => c.id === enemy.id)?.hp).toBe(enemy.hp - enemyImpact.dealt!);
+    expect(tallyDamage(payload.combat.log, ["druid", "Gunther"], payload.combat.combatants)).toEqual({ druid: enemyImpact.dealt, Gunther: 0 });
+    const replay = applyAction(before, { type: "transform", actorId: "druid", formId: "shark-large", transformationSource: "wild-shape" });
+    expect(replay.log).toEqual(serialized.log);
+    expect(tallyDamage(replay.log, ["druid", "Gunther"], replay.combatants)).toEqual({ druid: enemyImpact.dealt, Gunther: 0 });
   });
   test("legacy absence and Queda Suave never generate impact", () => {
     const s = fixture(false);
