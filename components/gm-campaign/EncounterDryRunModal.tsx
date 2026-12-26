@@ -557,6 +557,8 @@ export function EncounterDryRunModal({
                 accessibleTargets={!presentation.presenting}
                 combatantNames={tactical.combatantNames}
                 attackChoice={tactical.activeAttackChoice}
+                attackSequence={tactical.attackSequence}
+                fullAttackBlockedReason={tactical.fullAttackBlockedReason}
                 damageMode={tactical.activeDamageMode}
                 defensiveCast={tactical.activeDefensiveCast}
                 climbLabel={tactical.climbButtonLabel}

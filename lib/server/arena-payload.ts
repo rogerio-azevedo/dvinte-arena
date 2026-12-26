@@ -35,6 +35,7 @@ function projectPvpCombatForViewer(
             hp: maskEnemyHp(c.hp),
             maxHp: 1,
             nonlethalDamage: 0,
+            attackSequence: undefined,
           },
     ),
     log: (combat.log ?? []).map((entry) => {

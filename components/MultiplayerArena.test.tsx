@@ -24,6 +24,7 @@ vi.mock("./ArenaClient", () => ({
     skipInitialPlayback,
     presentationEpoch = 0,
     sandbox = false,
+    accessibleTargets = false,
     onTradeCommand,
     shell,
   }: {
@@ -31,6 +32,7 @@ vi.mock("./ArenaClient", () => ({
     skipInitialPlayback: boolean;
     presentationEpoch?: number;
     sandbox?: boolean;
+    accessibleTargets?: boolean;
     onTradeCommand?: unknown;
     shell?: { onExit?: () => void; stageLabel?: string; badge?: string };
   }) => {
@@ -44,6 +46,7 @@ vi.mock("./ArenaClient", () => ({
         <span data-testid="sandbox-state">
           {sandbox ? "sandbox" : "legacy"}:{onTradeCommand ? "trade-on" : "trade-off"}
         </span>
+        <span data-testid="accessible-targets">{accessibleTargets ? "on" : "off"}</span>
         {shell?.badge && <span data-testid="shell-badge">{shell.badge}</span>}
         {shell?.stageLabel && <span data-testid="stage-label">{shell.stageLabel}</span>}
         {shell?.onExit && (
@@ -200,6 +203,7 @@ test("ativa modo Arena Sandbox a partir da política do servidor, exibe badge e 
 
   await waitFor(() => {
     expect(screen.getByTestId("sandbox-state").textContent).toBe("sandbox:trade-off");
+    expect(screen.getByTestId("accessible-targets").textContent).toBe("on");
     expect(screen.getByTestId("shell-badge").textContent).toContain("Arena Sandbox");
   });
 });

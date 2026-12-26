@@ -217,9 +217,10 @@ export function projectCombatForPlayer(
       const cloned = structuredClone(c);
       const isViewerHero = viewerHeroSet ? viewerHeroSet.has(c.id) : true;
       if (!isViewerHero) {
-        // Nunca expõe artefatos/poderes/preparações de outros jogadores no estado de combate
+        // Nunca expõe artefatos/poderes/preparações/sequência interna de outros jogadores no estado de combate
         delete cloned.artifactPowers;
         delete cloned.preparedEntries;
+        delete cloned.attackSequence;
       } else if (cloned.artifactPowers) {
         cloned.artifactPowers = cloned.artifactPowers.filter(
           (p) => !p.secret && (!p.requireIdentified || p.identified),

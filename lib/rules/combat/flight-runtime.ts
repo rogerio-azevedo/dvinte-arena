@@ -163,6 +163,7 @@ export function spendFlightBudget(
   const prevEquivalent = equivalentMovedFeetForFlight(actor, landSpeed, flySpeed);
   actor.movedFeet = prevEquivalent + costFeet;
   actor.movedThisTurn = true;
+  actor.attackSequence = undefined;
   if (isSlowedActor || hasCondition(actor, "staggered")) {
     actor.usedStandard = true;
     actor.moveLockedAfterStandard = true;
@@ -957,7 +958,7 @@ export function listLegalFlightActions(
 ): CombatAction[] {
   const actions: CombatAction[] = [];
   if (hooks.hasActiveHold(state, actor.id)) return actions;
-  if (hasCondition(actor, "prone") || hasCondition(actor, "disabled") || actor.usedFullRound) {
+  if (hasCondition(actor, "prone") || hasCondition(actor, "disabled")) {
     return actions;
   }
 
@@ -973,10 +974,9 @@ export function listLegalFlightActions(
   const actorHeight = verticalSpaceFeet(actor.size);
   const revision = hasTerrain(state.map) ? state.map.terrainLayout.revision : undefined;
 
-  // 1. Passo de ajuste aéreo (5-foot step) quando já está no ar
+  // 1. Passo de ajuste aéreo (5-foot step) quando já está no ar — legal antes, entre ou depois de ataque total (SRD 3.5)
   if (
     airborne &&
-    (!actor.usedMove || actor.swapSpentMove) &&
     !actor.fiveFootStepUsed &&
     (actor.movedFeet ?? 0) === 0 &&
     !actor.movedThisTurn
@@ -1008,6 +1008,8 @@ export function listLegalFlightActions(
       }
     }
   }
+
+  if (actor.usedFullRound) return actions;
 
   const landSpeed = hooks.effectiveSpeedFeet(actor);
   const remaining = remainingFlyFeet(state, actor, { effectiveLandSpeed: landSpeed });
@@ -1290,6 +1292,7 @@ export function getFlightReachableLayer(
   }
   const profile = getBestFlightCapability(actor, { inAntimagic });
   if (!profile) return new Map();
+
   const landSpeed = hooks.effectiveSpeedFeet(actor);
   const remaining = remainingFlyFeet(state, actor, { effectiveLandSpeed: landSpeed });
   const singleCap = Math.min(remaining, profile.effectiveSpeedFeet);

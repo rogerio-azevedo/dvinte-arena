@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { BoardPathPreview } from "@/lib/minis/board-scene";
 import {
   canUseAttackWhileProne,
   getAttackOverlay,
+  getAttackSequenceSummary,
   getFlightLayerRoutes,
+  getFullAttackBlockedReason,
   getMoveRouteIndex,
   getSpellOverlay,
   isCrossbowAttack,
@@ -15,7 +17,7 @@ import {
 import { formatMeters } from "@/lib/rules/combat/log-text";
 import { hasCondition } from "@/lib/rules/conditions";
 import { getSpell } from "@/lib/rules/spells/catalog";
-import { combatantElevationFeet, elevationAt } from "@/lib/rules/terrain";
+import { combatDistanceFeet, combatantElevationFeet, elevationAt } from "@/lib/rules/terrain";
 import { getFlightHudSummary, stackedColumnCombatants } from "./FlightControls";
 import type {
   CombatAction,
@@ -80,6 +82,16 @@ export function useTacticalControls({
   const [flightLayerState, setFlightLayerState] = useState<{ actorId: string; elevationFeet: number } | null>(null);
   const [flightFeedback, setFlightFeedback] = useState<string | null>(null);
   const [stackedColumnPos, setStackedColumnPos] = useState<Position | null>(null);
+  const lastAttackDispatchKeyRef = useRef<string | null>(null);
+
+  const attackSequence = useMemo(
+    () => (combat && ownTurn && actor ? getAttackSequenceSummary(combat, actor) : null),
+    [combat, ownTurn, actor],
+  );
+  const fullAttackBlockedReason = useMemo(
+    () => (combat && ownTurn && actor ? getFullAttackBlockedReason(combat, actor) : null),
+    [combat, ownTurn, actor],
+  );
 
   const flightSummary = useMemo(
     () => (ownTurn ? getFlightHudSummary(combat, actor) : null),
@@ -116,20 +128,22 @@ export function useTacticalControls({
       actorAttacks.length > 0 &&
       actorAttacks.every((attack) => !canUseAttackWhileProne(actor, attack)),
   );
-  const moveBlocked = (isActorProne || isActorGrappled) && !canWalkOrClimb;
+  const moveBlocked =
+    ((isActorProne || isActorGrappled) && !canWalkOrClimb) ||
+    Boolean(attackSequence?.active && attackSequence.committed && !canWalkOrClimb);
   const actorReadySpells = useMemo(() => readySpells(actor), [actor]);
 
   const effectiveMode: ActionMode =
     mode === "cast" && !hasMagic
-      ? moveBlocked && canAttack
+      ? (moveBlocked || attackSequence?.active) && canAttack
         ? "attack"
         : "move"
       : mode === "fly" && !canFlyMode
-        ? moveBlocked && canAttack
+        ? (moveBlocked || attackSequence?.active) && canAttack
           ? "attack"
           : "move"
         : mode === "step" && !canStep
-          ? moveBlocked && canAttack
+          ? (moveBlocked || !canWalkOrClimb || attackSequence?.active) && canAttack
             ? "attack"
             : "move"
           : mode === "move" && moveBlocked && canAttack
@@ -313,6 +327,13 @@ export function useTacticalControls({
     );
     return combat.combatants
       .filter((c) => targetIds.has(c.id))
+      .sort((a, b) => {
+        if (actor) {
+          const d = combatDistanceFeet(combat, actor, a) - combatDistanceFeet(combat, actor, b);
+          if (d !== 0) return d;
+        }
+        return a.name.localeCompare(b.name, "pt-BR") || a.id.localeCompare(b.id);
+      })
       .map((c) => {
         const elev = combatantElevationFeet(combat.map, c);
         const rel = Math.max(0, elev - elevationAt(combat.map, c.position));
@@ -321,7 +342,7 @@ export function useTacticalControls({
           altitudeLabel: rel > 0 ? `+${formatMeters(rel)}` : undefined,
         };
       });
-  }, [combat, ownTurn, legal, effectiveMode, activeAttackChoice, effectiveSpellId, activeDefensiveCast]);
+  }, [combat, ownTurn, actor, legal, effectiveMode, activeAttackChoice, effectiveSpellId, activeDefensiveCast]);
 
   const stackedColumnEntries = useMemo(() => {
     if (!combat || !stackedColumnPos) return [];
@@ -474,12 +495,28 @@ export function useTacticalControls({
           legal.find((a) => a.type === "attack" && a.targetId === id && !a.style) ??
           legal.find((a) => a.type === "charge" && a.targetId === id))
         : null;
-    if (chosen) {
-      void onAction(chosen);
-      return true;
-    }
-    if (fallback) {
-      void onAction(fallback);
+    const selected = chosen ?? fallback;
+    if (selected) {
+      const dispatchKey = `${combat.round}:${combat.turnIndex}:${combat.log.length}:${actor.attackSequence?.revision ?? 0}`;
+      if (lastAttackDispatchKeyRef.current === dispatchKey) return false;
+      lastAttackDispatchKeyRef.current = dispatchKey;
+      const withCursor: CombatAction =
+        selected.type === "attack" || selected.type === "full-attack"
+          ? { ...selected, sequenceCursor: actor.attackSequence ? actor.attackSequence.cursor : 0 }
+          : selected;
+      void Promise.resolve(onAction(withCursor))
+        .catch(() => {
+          if (lastAttackDispatchKeyRef.current === dispatchKey) {
+            lastAttackDispatchKeyRef.current = null;
+          }
+        })
+        .finally(() => {
+          window.setTimeout(() => {
+            if (lastAttackDispatchKeyRef.current === dispatchKey) {
+              lastAttackDispatchKeyRef.current = null;
+            }
+          }, 450);
+        });
       return true;
     }
     return false;
@@ -583,6 +620,16 @@ export function useTacticalControls({
                       : `Agarrado por ${heldByName} — use Soltar-se, Arte da Fuga ou ataque com arma leve`
                     : actor && hasCondition(actor, "prone")
                       ? proneHint
+                      : attackSequence?.active
+                        ? attackSequence.pausedAfterTargetDown
+                          ? targets.length > 0
+                            ? "Alvo caiu · escolha outro alvo para os golpes restantes ou encerre o turno."
+                            : canStep
+                              ? "Alvo caiu · nenhum inimigo ao alcance. Use Passo 1,5 m ou encerre o turno."
+                              : "Alvo caiu · nenhum outro inimigo ao alcance. Encerre o turno."
+                          : !attackSequence.committed && attackSequence.canSwitchToMove
+                            ? `Ataque ${attackSequence.completedCount}/${attackSequence.totalCount}: clique no próximo alvo para continuar ou use Mover (encerra os extras).`
+                            : `Ataque total ${attackSequence.completedCount}/${attackSequence.totalCount}: escolha o próximo alvo${canStep ? ", use Passo 1,5 m" : ""} ou encerre o turno.`
                       : phone && effectiveMode === "attack"
                         ? targets.length > 0
                           ? "Toque no alvo"
@@ -631,6 +678,8 @@ export function useTacticalControls({
     effectiveMode,
     effectiveSpellId,
     activeAttackChoice,
+    attackSequence,
+    fullAttackBlockedReason,
     activeDamageMode,
     activeDefensiveCast,
     combatantNames,

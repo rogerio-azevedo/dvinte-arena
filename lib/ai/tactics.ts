@@ -1701,6 +1701,7 @@ export function stepAiAction(
   if (!canAct(actor)) return state;
   const applyOpts: ApplyActionOptions = {
     aooMode: options.aooMode ?? "auto",
+    aiAuto: true,
     ...(options.shouldPromptAoo ? { shouldPromptAoo: options.shouldPromptAoo } : {}),
     ...(options.revealHpInLog ? { revealHpInLog: options.revealHpInLog } : {}),
     ...(options.getConcealmentPercent
