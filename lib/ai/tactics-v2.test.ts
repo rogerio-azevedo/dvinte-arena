@@ -287,6 +287,102 @@ describe("Tactical AI v2", () => {
     expect(getLegalActions(restored).some((a) => a.abilityId === "red-adult-frightful-presence")).toBe(false);
   });
 
+  test("Ghoul paralysis scoring mirrors real Fortitude, elf immunity, freedom of movement and rule version", () => {
+    const ghoul = makeMonster("ghoul", "ghoul", { x: 6, y: 5 });
+    const target = makeCombatant({ id: "hero", name: "Herói", team: "party", position: { x: 5, y: 5 },
+      abilities: { str: 12, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, hp: 60, bab: 1,
+      raceId: "human", attacks: [lightDagger] });
+    const state = setMonsterFirst(startCombat({seed:7,party:[target],monsters:[ghoul],map:openMap,rulesVersion:"checks-v3"}),ghoul.id);
+    const v=state.combatants.find(c=>c.id==="hero")!;
+    const candidate=()=>evaluateMonsterActions(state,{difficulty:"heroic"}).candidates.find(c=>c.action.type==="attack" && c.action.attackId==="bite" && c.action.damageMode!=="nonlethal")!;
+    const bonus=()=>candidate().reasons.some(r=>r.includes("ghoul-paralysis"));
+    v.saves.fort=-50;
+    const before=JSON.stringify(state), weak=candidate().score;
+    expect(bonus()).toBe(true);
+    expect(JSON.stringify(state)).toBe(before);
+    v.saves.fort=50;
+    expect(candidate().score).toBeLessThan(weak);
+    v.saves.fort=-50;
+    v.raceId="elf";
+    expect(bonus()).toBe(false);
+    const immune=candidate().score;
+    v.raceId="human";v.freedomOfMovement=true;
+    expect(candidate().score).toBe(immune);
+    v.freedomOfMovement=false;v.conditions.push("paralyzed");
+    expect(bonus()).toBe(false);
+    v.conditions=[];
+    state.rulesVersion="tactics-v2";
+    expect(bonus()).toBe(false); // runtime only resolves save-effect under checks-v3.
+    state.rulesVersion="checks-v3";
+    const attacker=state.combatants.find(c=>c.id==="ghoul")!;
+    attacker.attacks.find(a=>a.id==="bite")!.attackBonus=100;
+    const next=applyAction(state,candidate().action);
+    expect(next.log.some(e=>e.type==="save" && e.sourceAbilityId==="ghoul-paralysis")).toBe(true);
+  });
+
+  test("Fleshraker actual claws and tail poison depend on Fortitude; bite has no poison credit", () => {
+    const dino=makeMonster("dino","fleshraker",{x:6,y:5});
+    const hero=makeCombatant({id:"hero",name:"Herói",team:"party",position:{x:5,y:5},
+      abilities:{str:12,dex:10,con:10,int:10,wis:10,cha:10},hp:100,bab:1,attacks:[lightDagger]});
+    const state=setMonsterFirst(startCombat({seed:9,party:[hero],monsters:[dino],map:openMap}),dino.id);
+    const v=state.combatants.find(c=>c.id==="hero")!;
+    const candidate=(attackId:string)=>evaluateMonsterActions(state,{difficulty:"heroic"}).candidates.find(c=>c.action.type==="attack"&&c.action.attackId===attackId&&c.action.damageMode!=="nonlethal")!;
+    v.saves.fort=-50;
+    expect(candidate("claw-left").reasons.some(r=>r.includes("fleshraker-poison"))).toBe(true);
+    expect(candidate("tail").reasons.some(r=>r.includes("fleshraker-poison"))).toBe(true);
+    expect(candidate("bite").reasons.some(r=>r.includes("fleshraker-poison"))).toBe(false);
+    const weak=candidate("claw-left").score;
+    v.saves.fort=50;
+    expect(candidate("claw-left").score).toBeLessThan(weak);
+    v.saves.fort=-50;v.poisonImmune=true;
+    const immune=candidate("claw-left").score;
+    expect(candidate("claw-left").reasons.some(r=>r.includes("fleshraker-poison"))).toBe(false);
+    v.poisonImmune=false;v.immuneToAbilityDamage=true;
+    expect(candidate("claw-left").score).toBe(immune);
+    v.immuneToAbilityDamage=false;
+    state.rulesVersion="legacy-v1";
+    expect(candidate("claw-left").reasons.some(r=>r.includes("fleshraker-poison"))).toBe(false);
+    state.rulesVersion="checks-v3";
+    state.combatants.find(c=>c.id==="dino")!.attacks.find(a=>a.id==="claw-left")!.attackBonus=100;
+    const next=applyAction(state,candidate("claw-left").action);
+    expect(next.log.some(e=>e.type==="save"&&e.sourceAbilityId==="fleshraker-poison")).toBe(true);
+  });
+
+  test("member grab never gains a free-limb bonus from an unperceived enemy", () => {
+    const otyugh=makeMonster("otyugh","otyugh",{x:6,y:5});
+    const mk=(id:string,x:number)=>makeCombatant({id,name:id,team:"party",position:{x,y:5},
+      abilities:{str:10,dex:10,con:10,int:10,wis:10,cha:10},hp:80,bab:1,attacks:[lightDagger]});
+    const state=setMonsterFirst(startCombat({seed:9,party:[mk("visible",4),mk("hidden",8)],monsters:[otyugh],map:openMap}),otyugh.id);
+    const candidate=(ids:string[])=>evaluateMonsterActions(state,{difficulty:"heroic",visibleEnemyIds:new Set(ids)}).candidates.find(c=>c.action.type==="attack" && c.action.targetId==="visible" && c.action.attackId==="tentacle-left"&&c.action.grabIntent==="member")!;
+    const only=candidate(["visible"]);
+    expect(only).toBeDefined();
+    expect(only.reasons).not.toContain("membroLivre");
+    expect(candidate(["visible","hidden"]).reasons).toContain("membroLivre");
+    const hidden=state.combatants.find(c=>c.id==="hidden")!;
+    hidden.hp=10;hidden.position={x:10,y:9};
+    expect(candidate(["visible"]).score).toBe(only.score);
+    expect(candidate(["visible"]).reasons).toEqual(only.reasons);
+  });
+
+  test("Gelatinous cube Engulf weights both actual Reflex and paralysis Fortitude", () => {
+    const cube=makeMonster("cube","gelatinous-cube",{x:6,y:5});
+    const hero=makeCombatant({id:"hero",name:"Herói",team:"party",position:{x:5,y:5},
+      abilities:{str:10,dex:10,con:10,int:10,wis:10,cha:10},hp:80,bab:1,attacks:[lightDagger]});
+    const state=setMonsterFirst(startCombat({seed:705,party:[hero],monsters:[cube],map:openMap}),cube.id);
+    const v=state.combatants.find(c=>c.id==="hero")!;
+    const score=()=>Math.max(...evaluateMonsterActions(state,{difficulty:"heroic"}).candidates.filter(c=>c.action.abilityId==="cube-engulf").map(c=>c.score));
+    v.saves.ref=v.saves.fort=-50;
+    const before=JSON.stringify(state), weak=score();
+    expect(weak).toBeGreaterThan(30);
+    expect(JSON.stringify(state)).toBe(before);
+    v.saves.fort=50;
+    expect(score()).toBeLessThan(weak);
+    v.saves.fort=-50;v.freedomOfMovement=true;
+    expect(score()).toBeLessThan(weak);
+    v.freedomOfMovement=false;v.saves.ref=50;
+    expect(score()).toBeLessThan(weak);
+  });
+
   test("expectedAttackDamage evaluates the specific attackId rather than hardcoded attacks[0]", () => {
     const otyugh = makeMonster("m-1", "otyugh", { x: 5, y: 5 });
     const tentacle = otyugh.attacks.find((a) => a.id === "tentacle-left")!;

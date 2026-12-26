@@ -1,4 +1,5 @@
 import { effectiveBab } from "@/lib/rules/base-attack";
+import { effectiveAbilityScoreDetailed } from "@/lib/rules/ability-damage";
 import { abilityModifier, SIZE_ATTACK_MOD } from "@/lib/rules/character";
 import { canAct, hasCondition, isOutOfFight } from "@/lib/rules/conditions";
 import { parseDice } from "@/lib/rules/dice";
@@ -564,7 +565,8 @@ function scoreAttackHitValue(
   difficulty: AiDifficulty,
   level: Cunning,
   profile: TacticalProfile,
-  opts: { charge?: boolean; grabIntent?: CombatAction["grabIntent"]; damageMode?: "lethal" | "nonlethal" },
+  opts: { charge?: boolean; grabIntent?: CombatAction["grabIntent"]; damageMode?: "lethal" | "nonlethal";
+    perceivedEnemies: readonly Combatant[]; conditionMissProbability?: Map<string, number> },
 ): { value: number; reasons: string[] } {
   const weights = difficultyWeights(difficulty);
   const reasons: string[] = [];
@@ -623,11 +625,67 @@ function scoreAttackHitValue(
     }
   }
 
-  // Onda M3: Veneno pós-acerto valoriza alvos vivos não imunes.
-  const poisons = findPoisonAbilities(actor, attack.id);
-  if (poisons.length > 0 && !target.undead && !target.construct && !target.poisonImmune) {
-    value += hitProb * 9 * weights.control;
-    reasons.push("veneno");
+  // Valor da habilidade pós-acerto vem do mesmo teste de resistência do motor.
+  // Não presume uma habilidade por espécie/nome; o ataque precisa constar no spec.
+  // Efeitos já ativos não somam controle novamente, e sequência natural estima
+  // a chance de aplicar a condição pela primeira vez sem rolar dados.
+  if (!isOutOfFight(target) && target.hp > 0) {
+    const common = { magicCircleEvilBonus: magicCircleEvilBonus(state, target, actor) };
+    if (isChecksV3(state)) {
+      for (const spec of actor.abilitiesSpec ?? []) {
+        const effect = spec.effect;
+        if (spec.trigger !== "on-hit" || effect.kind !== "save-effect" ||
+            (spec.attackIds && !spec.attackIds.includes(attack.id)) ||
+            !effect.save || typeof effect.saveDc !== "number") continue;
+        const onFail = effect.onFail;
+        if (!onFail) continue;
+        const condition = onFail.condition;
+        const descriptor = condition === "paralyzed" ? "paralysis" as const
+          : condition === "shaken" || condition === "frightened" || condition === "panicked" ? "fear" as const
+          : undefined;
+        const fail = estimateSavingThrowFailureProbability(target, effect.save, effect.saveDc, {
+          ...common, source: "ability", descriptor, sourceLabel: `${actor.name} · ${spec.name}`,
+          immuneCreatureTypes: onFail.immuneCreatureTypes, immuneRaces: onFail.immuneRaces,
+        });
+        const p = hitProb * fail;
+        let bonus = onFail.damage ? p * averageDiceExpr(onFail.damage) : 0;
+        if (condition && !hasCondition(target, condition)) {
+          const duration = onFail.durationDice ? averageDiceExpr(onFail.durationDice) : 5;
+          const base = condition === "paralyzed" || condition === "petrified" ? 12 + 4 * Math.min(5, duration)
+            : condition === "frightened" || condition === "panicked" ? 16 : 8;
+          const key = `${target.id}:${condition}`;
+          const stillUnaffected = opts.conditionMissProbability?.get(key) ?? 1;
+          bonus += p * stillUnaffected * base;
+          opts.conditionMissProbability?.set(key, stillUnaffected * (1 - p));
+        }
+        if (bonus > 0) {
+          value += bonus * weights.control;
+          reasons.push(`efeitoPosAcerto(${spec.id}) pFalha=${fail.toFixed(2)}`);
+        }
+      }
+    }
+
+    if (isTacticsV2(state) && !target.immuneToAbilityDamage) {
+      for (const spec of findPoisonAbilities(actor, attack.id)) {
+        const { saveDc, ability, abilityDamageDice } = spec.effect;
+        if (typeof saveDc !== "number" || !ability || !abilityDamageDice) continue;
+        const score = effectiveAbilityScoreDetailed(target, ability);
+        if (score === null || score <= 0) continue;
+        const fail = estimateSavingThrowFailureProbability(target, "fort", saveDc, {
+          ...common, source: "poison", descriptor: "poison", sourceLabel: `${actor.name} · ${spec.name}`,
+          immuneCreatureTypes: ["undead", "construct"],
+        });
+        const damage = averageDiceExpr(abilityDamageDice);
+        // Dano a CON ameaça PV/vida; outros atributos podem impedir ação em zero.
+        const utility = Math.min(score, damage) * (ability === "con" ? 3.5 : 2.5)
+          + (damage >= score ? 12 : 0);
+        const bonus = hitProb * fail * utility * weights.control;
+        if (bonus > 0) {
+          value += bonus;
+          reasons.push(`veneno(${spec.id}) pFalha=${fail.toFixed(2)}`);
+        }
+      }
+    }
   }
 
   if (avgDmg >= target.hp) {
@@ -676,7 +734,7 @@ function scoreAttackHitValue(
       let grabScore = hitProb * grabProb * controlBase * weights.control;
       if (memberMode) {
         // Modo membro preserva ameaça e membros livres quando há mais inimigos por perto.
-        const otherThreats = livingEnemies(state, actor).filter((e) => e.id !== target.id).length;
+        const otherThreats = opts.perceivedEnemies.filter((e) => e.id !== target.id).length;
         if (otherThreats > 0 && difficulty !== "explorer") {
           grabScore += 3.5 * weights.multiLimb;
           reasons.push("membroLivre");
@@ -1202,10 +1260,29 @@ function scoreAction(
 
     if (spec.effect.kind === "engulf") {
       const pathKeys = new Set((action.path ?? []).slice(1).map(keyOf));
-      const engulfedCount = enemies.filter((e) => pathKeys.has(keyOf(e.position))).length;
-      if (engulfedCount === 0) return { action, score: 0, reasons: ["engolfarVazio"] };
-      const score = 50 + engulfedCount * 18;
-      return { action, score, reasons: [`engolfar alvos=${engulfedCount}`] };
+      const victims = enemies.filter((e) => pathKeys.has(keyOf(e.position)) && !hasCondition(e, "engulfed"));
+      if (victims.length === 0) return { action, score: 0, reasons: ["engolfarVazio"] };
+      const refDc = spec.effect.saveDc ?? 13;
+      const fortDc = spec.effect.engulfParalysisDc;
+      const acid = spec.effect.engulfAcidDice ? averageDiceExpr(spec.effect.engulfAcidDice) : 0;
+      const duration = spec.effect.engulfParalysisDurationDice ? averageDiceExpr(spec.effect.engulfParalysisDurationDice) : 3;
+      let expected = 0;
+      for (const v of victims) {
+        const common = { source: "ability" as const, magicCircleEvilBonus: magicCircleEvilBonus(state, v, actor) };
+        const engulf = estimateSavingThrowFailureProbability(v, "ref", refDc, {
+          ...common, sourceLabel: `${actor.name} · ${spec.name}`,
+        });
+        const paralysis = fortDc && !hasCondition(v, "paralyzed")
+          ? estimateSavingThrowFailureProbability(v, "fort", fortDc, {
+            ...common, descriptor: "paralysis", sourceLabel: `${actor.name} · Paralisia`,
+            immuneCreatureTypes: ["undead", "construct"],
+          }) : 0;
+        // Conservative: a passed Reflex save normally escapes. We don't inspect
+        // occupancy of unseen creatures to decide whether escape space exists.
+        expected += engulf * (30 + acid + paralysis * (12 + 4 * Math.min(5, duration)));
+      }
+      const score = 30 + expected * weights.control;
+      return { action, score, reasons: [`engolfar alvos=${victims.length} valor=${expected.toFixed(2)}`] };
     }
 
     if (spec.effect.kind === "trample") {
@@ -1262,6 +1339,7 @@ function scoreAction(
       let total = 32;
       const targetsHit = new Set<string>();
       const grabbedTargets = new Set<string>();
+      const conditionMissProbability = new Map<string, number>();
       let hasMemberHoldStep = false;
       let hasNormalHoldStep = false;
       for (const step of action.sequence) {
@@ -1272,7 +1350,7 @@ function scoreAction(
         const effectiveIntent =
           grabbedTargets.has(target.id) ? "off" : (step.grabIntent ?? action.grabIntent);
         const evalStep = scoreAttackHitValue(state, actor, attack, target, difficulty, level, profile, {
-          grabIntent: effectiveIntent,
+          grabIntent: effectiveIntent, perceivedEnemies: enemies, conditionMissProbability,
         });
         total += evalStep.value;
         if (effectiveIntent !== "off" && findImprovedGrabAbility(actor, attack.id, target)) {
@@ -1324,6 +1402,7 @@ function scoreAction(
     const evalAtk = scoreAttackHitValue(state, actor, attack, target, difficulty, level, profile, {
       grabIntent: action.grabIntent,
       damageMode: action.damageMode,
+      perceivedEnemies: enemies,
     });
     let score = 34 + evalAtk.value * 1.45;
     if (level === "smart" && weakest && target.id === weakest.id) score += 10 * weights.focus;
@@ -1342,6 +1421,7 @@ function scoreAction(
       charge: action.type === "charge",
       grabIntent: action.grabIntent,
       damageMode: action.damageMode,
+      perceivedEnemies: enemies,
     });
     let score = 30 + evalAtk.value;
     if (level === "smart" && weakest && target.id === weakest.id) score += 10 * weights.focus;
