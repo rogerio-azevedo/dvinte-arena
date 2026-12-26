@@ -1,0 +1,42 @@
+[
+  {
+    "id": "morcego-atroz",
+    "clips": [
+      "Idle",
+      "Walk",
+      "Attack",
+      "Hit",
+      "Death"
+    ],
+    "monsterIds": [
+      "dire-bat"
+    ],
+    "url": "/minis/tokens/monsters/morcego-atroz.glb",
+    "size": "large",
+    "height": 0.567,
+    "elevation": 0.48,
+    "impact": 550,
+    "bytes": 411876,
+    "sha256": "c2508ce31cba725715f0c89cd594ef5bea99f4b893d005f248880be3c18188fd"
+  },
+  {
+    "id": "gargula",
+    "clips": [
+      "Idle",
+      "Walk",
+      "Attack",
+      "Hit",
+      "Death"
+    ],
+    "monsterIds": [
+      "gargoyle"
+    ],
+    "url": "/minis/tokens/monsters/gargula.glb",
+    "size": "medium",
+    "height": 1.06,
+    "elevation": 0,
+    "impact": 834,
+    "bytes": 554524,
+    "sha256": "55b3f3aacf47d52a0a9d300c505fc4caea65650753d52828b4c5b47b035ae72b"
+  }
+]

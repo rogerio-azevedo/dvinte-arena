@@ -16,9 +16,9 @@
       "file": "glbs/gargula.glb",
       "boardScale": 1.1778,
       "rawDimensions": {
-        "x": 1.1781,
-        "y": 1.2177,
-        "z": 1.1273,
+        "x": 0.9757,
+        "y": 1.3159,
+        "z": 1.1217,
         "minY": 0
       },
       "clips": {
@@ -35,9 +35,9 @@
         "Hit": 0.53,
         "Death": 1.29
       },
-      "bytes": 607424,
-      "triangles": 4002,
-      "meshes": 105,
+      "bytes": 554524,
+      "triangles": 4942,
+      "meshes": 21,
       "rights": "Original para DVinte Arena; estética inspirada em KayKit, sem reutilização de malhas, texturas ou clipes."
     },
     {
