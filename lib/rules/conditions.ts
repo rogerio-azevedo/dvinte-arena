@@ -1,3 +1,4 @@
+import { absorbTemporaryHp, clearTemporaryHp, reconcileTemporaryHpSources } from "./temporary-hp";
 import { bypassesDrClause, resolveHighestApplicableDr } from "./ability-damage";
 import type { ActiveEffect, AttackProfile, Combatant, Condition, HeroVitals, WeaponMaterial } from "./types";
 
@@ -229,6 +230,7 @@ export function syncVitalConditions(c: Combatant): void {
   if (hasCondition(c, "dead") || c.hp <= -10 || (c.kind === "monster" && c.hp <= 0)) {
     c.conditions = ["dead"];
     c.activeEffects = [];
+    clearTemporaryHp(c);
     c.engulfedById = undefined;
     c.restraint = undefined;
     return;
@@ -359,6 +361,7 @@ export function tickActiveEffects(c: Combatant): ActiveEffect[] {
     }
   }
   c.activeEffects = kept;
+  reconcileTemporaryHpSources(c);
   if (expired.length > 0) {
     const stillHeld = new Set<Condition>();
     for (const eff of kept) {
@@ -434,9 +437,7 @@ export function applyDamage(c: Combatant, amount: number, options?: DamageOption
   const afterDr = Math.max(0, amount - dr);
   let remaining = afterDr;
   if ((c.tempHp ?? 0) > 0 && remaining > 0) {
-    const absorbed = Math.min(c.tempHp ?? 0, remaining);
-    c.tempHp = (c.tempHp ?? 0) - absorbed;
-    remaining -= absorbed;
+    remaining -= absorbTemporaryHp(c,remaining);
   }
   c.hp -= remaining;
   syncVitalConditions(c);

@@ -33,6 +33,13 @@ interface LegacySpellMeta {
  * Nenhuma outra magia recebe selo `automated` ou `partial` sem implementação + teste no motor.
  */
 const LEGACY_ENGINE_SPELLS: Readonly<Record<string, LegacySpellMeta>> = {
+  "divine-power": {
+    namePt:"Poder Divino",
+    summaryPt:"BBA igual ao nível de personagem, +6 de melhoria em Força e 1 PV temporário por NC; 1 rodada/NC.",
+    support:"automated",
+    effectRef:"spell.evocation.divine-power",
+    legacyCombat:{target:"self",rangeFeet:0},
+  },
   "divine-favor": {
     namePt: "Favor Divino",
     summaryPt: "Bônus de sorte +1 por 3 NC (mín. +1, máx. +3) em ataque e dano de arma; 1 minuto. Não aumenta dano de magia.",

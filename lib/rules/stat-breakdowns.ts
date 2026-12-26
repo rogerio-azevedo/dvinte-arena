@@ -1,3 +1,5 @@
+import { reconcileTemporaryHpSources } from "./temporary-hp";
+import { effectiveBab } from "./base-attack";
 import {
   SIZE_AC_MOD,
   SIZE_ATTACK_MOD,
@@ -1343,7 +1345,7 @@ export function effectiveAttackProfileBreakdown(
   const pronePenalty = !ranged && hasCondition(actor, "prone") ? -4 : 0;
 
   const attackContributions: ModifierContribution[] = [
-    { label: "BBA", value: actor.bab, bonusType: "base", status: "applied" },
+    { label: effectiveBab(actor) !== actor.bab ? "BBA (Poder Divino)" : "BBA", value: effectiveBab(actor), bonusType: "base", status: "applied" },
     { label: chosen.name, value: chosen.value, bonusType: "ability", status: "applied" },
   ];
   if (sizeMod !== 0) {
@@ -1374,7 +1376,7 @@ export function effectiveAttackProfileBreakdown(
   }
 
   const attackBonus =
-    actor.bab +
+    effectiveBab(actor) +
     chosen.value +
     sizeMod +
     attack.attackBonus +
@@ -1386,7 +1388,7 @@ export function effectiveAttackProfileBreakdown(
   const iterativeBonuses =
     attack.kind === "natural"
       ? [attackBonus]
-      : iterativePenalties(actor.bab).map((pen) => attackBonus + pen);
+      : iterativePenalties(effectiveBab(actor)).map((pen) => attackBonus + pen);
 
   const attackContextual: ModifierContribution[] = [];
   if (!ranged) {
@@ -1735,6 +1737,7 @@ export function effectiveSpeedBreakdown(actor: Combatant): SpeedBreakdownResult 
  * Garante retorno limpo à base quando efeitos expiram, são dissipados ou limpos.
  */
 export function syncLegacyCombatantBuffFields(target: Combatant): void {
+  reconcileTemporaryHpSources(target);
   const effects = target.activeEffects ?? [];
 
   // 1. abilityBonus (espelho de bulls-strength para compatibilidade legada)

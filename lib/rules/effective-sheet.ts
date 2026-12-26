@@ -1,3 +1,4 @@
+import { effectiveBab } from "./base-attack";
 import { applyAnyspellPreparationsToEntries } from "./anyspell";
 import { getClass, SKILLS } from "@/lib/data/srd";
 import {
@@ -791,6 +792,7 @@ export function hydrateReadOnlyCombatantFromVitals(
   }
   combatant.hp = Math.min(combatant.maxHp, vitals.currentHp);
   combatant.tempHp = Math.max(0, Math.floor(vitals.tempHp ?? 0));
+  combatant.tempHpSources = vitals.tempHpSources ? structuredClone(vitals.tempHpSources) : undefined;
   combatant.nonlethalDamage = Math.max(0, Math.floor(vitals.nonlethalDamage ?? 0));
   combatant.conditions = [...vitals.conditions];
   const restoredEffects = sanitizePersistedActiveEffects(vitals.activeEffects);
@@ -861,6 +863,7 @@ function resolveEffectAffectedFields(eff: ActiveEffect): string[] {
   ) {
     fields.push("CA");
   }
+  if (eff.baseAttackBonusEqualsLevel) fields.push("BBA");
   if (eff.attackBonus || eff.meleeAttackBonus || eff.extraAttack || eff.extraMeleeAttack || eff.slowed) {
     fields.push("Ataques");
   }
@@ -970,6 +973,7 @@ function buildEffectDescriptionPt(eff: ActiveEffect): string {
   if (eff.acBonus) parts.push(`CA ${formatSigned(eff.acBonus)}${eff.acBonus > 0 ? " esquiva" : ""}`);
   if (eff.attackBonus) parts.push(`ataque ${formatSigned(eff.attackBonus)}`);
   if (eff.meleeAttackBonus) parts.push(`ataque corpo a corpo ${formatSigned(eff.meleeAttackBonus)}`);
+  if (eff.baseAttackBonusEqualsLevel) parts.push("BBA = nível de personagem");
   if (eff.weaponDamageBonus) parts.push(`dano de arma ${formatSigned(eff.weaponDamageBonus)}`);
   if (eff.meleeDamageBonus) parts.push(`dano corpo a corpo ${formatSigned(eff.meleeDamageBonus)}`);
   if (eff.doublesWeaponCritRange) parts.push("dobra margem de ameaça da arma de madeira");
@@ -1597,9 +1601,9 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
     }
   }
 
-  // 6. BBA (inalterado)
+  // 6. BBA base e efetivo (Poder Divino é temporário)
   const baseBab = summary?.bab ?? liveCombatant?.bab ?? 0;
-  const currentBab = liveCombatant?.bab ?? baseBab;
+  const currentBab = liveCombatant ? effectiveBab(liveCombatant) : baseBab;
 
   // 7. Ataques (armas e naturais)
   const isTactics = combat ? (combat.rulesVersion ?? "checks-v3") !== "legacy-v1" : true;
@@ -1913,10 +1917,10 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
           isExtended: false,
         },
         dispellable: false,
-        descriptionPt: `${tempHp} pontos de vida temporários absorvidos antes dos PV reais (não somam com outros PV temporários).`,
+        descriptionPt: `${tempHp} pontos de vida temporários absorvidos antes dos PV reais.`,
         affectedFields: ["PV"],
         effectiveState: "applied",
-        stackingNotesPt: ["SRD 3.5: PV temporários de múltiplas fontes não se somam; prevalece o maior."],
+        stackingNotesPt: ["D&D 3.5: fontes diferentes somam; a mesma fonte usa o maior saldo; dano consome a fonte mais antiga primeiro."],
         manualNotesPt: [],
       });
     }

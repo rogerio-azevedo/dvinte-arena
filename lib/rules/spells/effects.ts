@@ -73,6 +73,8 @@ export type SpellEffectFamily =
       doublesWeaponCritRange?: boolean;
       requiresWoodenMeleeWeapon?: boolean;
       tempHpDice?: string;
+      tempHpPerCasterLevel?: number;
+      baseAttackBonusEqualsLevel?: boolean;
       tempHpMaxCl?: number;
       legacyFeat?: "blessed" | "resistance";
       clearsConditions?: Condition[];
@@ -637,6 +639,16 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
   },
 
   // === Buffs táticos SRD 3.5 e magias suplementares prioritárias ===
+  "divine-power": {
+    kind: "buff",
+    effectId: "spell:divine-power",
+    label: "Poder Divino",
+    roundsPerCl: 1,
+    bonusType: "enhancement",
+    abilityBonus: {str:6},
+    baseAttackBonusEqualsLevel: true,
+    tempHpPerCasterLevel: 1,
+  },
   "divine-favor": {
     kind: "buff",
     effectId: "spell:divine-favor",

@@ -35,6 +35,7 @@ function projectPvpCombatForViewer(
         hp: maskEnemyHp(c.hp),
         maxHp: 1,
         tempHp: 0,
+        tempHpSources: undefined,
         activeEffects: [],
         attackSequence: undefined,
         spells: [],

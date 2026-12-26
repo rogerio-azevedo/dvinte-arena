@@ -9,7 +9,7 @@ export interface DurationMetamagic {
 
 /** Curated fixed/personal ranges; unreviewed spells fail closed for Persistent Spell. */
 const PERSISTENT_RANGES = new Set([
-  "divine-favor", "shield", "bless", "prayer", "recitation", "righteous-wrath-of-the-faithful",
+  "divine-favor", "divine-power", "shield", "bless", "prayer", "recitation", "righteous-wrath-of-the-faithful",
   "vigor-mass-lesser", "antimagic-field",
 ]);
 
@@ -62,7 +62,7 @@ export function metamagicDuration(
  * healing-over-time, movement, sacrifice, AoE damage or ritual side effect.
  * Range/recipients and the actual buff are still resolved by the combat engine. */
 const SCENE_BUFFS = new Set([
-  "divine-favor", "bless", "prayer", "recitation", "righteous-wrath-of-the-faithful",
+  "divine-favor", "divine-power", "bless", "prayer", "recitation", "righteous-wrath-of-the-faithful",
   "bulls-strength", "cats-grace", "bears-endurance", "foxs-cunning", "owls-wisdom", "eagles-splendor",
   "barkskin", "shield-of-faith", "magic-vestment", "aid", "resistance",
 ]);

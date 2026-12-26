@@ -13592,15 +13592,18 @@
       "status": "reviewed-pt",
       "wave": 1
     },
-    "summaryPt": "Evocação · 1 ação padrão · Alcance: Pessoal · Resistência: Nenhum.",
-    "descriptionPt": "Poder Divino (Evocação). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 round/level. Teste de resistência: Nenhum. RM: Não.",
+    "summaryPt": "BBA igual ao nível de personagem, +6 de melhoria em Força e 1 PV temporário por NC; 1 rodada/NC.",
+    "descriptionPt": "Poder Divino (Evocação). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 round/level. Teste de resistência: Nenhum. RM: Não. BBA igual ao nível de personagem, +6 de melhoria em Força e 1 PV temporário por NC; 1 rodada/NC.",
     "descriptionEn": "Calling upon the divine power of your patron, you imbue yourself with strength and skill in combat. Your base attack bonus becomes equal to your character level (which may give you additional attacks), you gain a +6 enhancement bonus to Strength, and you gain 1 temporary hit point per caster level.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
+    "effectRef": "spell.evocation.divine-power",
     "relatedIds": [],
     "kind": "spell",
     "school": "evocation",
@@ -13641,6 +13644,10 @@
     "spellResistance": {
       "applies": false,
       "textPt": "Não"
+    },
+    "legacyCombat": {
+      "target": "self",
+      "rangeFeet": 0
     }
   },
   {

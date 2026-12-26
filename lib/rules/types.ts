@@ -427,6 +427,8 @@ export interface ActiveEffect {
   meleeDamageBonus?: number;
   /** Dano de armas corpo a corpo/naturais e à distância, nunca dano de magia. */
   weaponDamageBonus?: number;
+  /** Poder Divino: BBA efetivo equivale ao nivel de personagem. */
+  baseAttackBonusEqualsLevel?: boolean;
   acBonus?: number;
   luckAcBonus?: number;
   deflectionBonus?: number;
@@ -573,11 +575,19 @@ export interface ActiveTransformation {
   morphicWeapons?: MorphicWeaponSlotState[];
 }
 
+export interface TemporaryHpSource {
+  sourceId: string;
+  remaining: number;
+  effectId?: string;
+}
+
 export interface HeroVitals {
   currentHp: number;
   maxHpSnapshot?: number;
   /** PV temporários ativos (SRD 3.5 — sempre separados de `currentHp` e `maxHpSnapshot`). */
   tempHp?: number;
+  /** Reservas por fonte e ordem de aquisicao; legado sem origem continua seguro. */
+  tempHpSources?: TemporaryHpSource[];
   /** Reserva separada de dano não letal / contusão (SRD 3.5 — nunca retira PV). */
   nonlethalDamage?: number;
   conditions: Condition[];
@@ -1523,6 +1533,8 @@ export interface Combatant {
   eternalBody?: boolean;
   /** Pontos de vida temporários (Ajuda, Toque Vampírico, etc.), absorvidos antes dos PV reais. */
   tempHp?: number;
+  /** Reservas por fonte e ordem de aquisicao; legado sem origem continua seguro. */
+  tempHpSources?: TemporaryHpSource[];
   /** Imunidades, vulnerabilidades (+50%) e resistências elementais (Fase 5). */
   damageImmunities?: DamageType[];
   damageVulnerabilities?: DamageType[];

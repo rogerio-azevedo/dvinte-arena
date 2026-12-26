@@ -1,3 +1,4 @@
+import { effectiveBab } from "../base-attack";
 import {
   SIZE_MANEUVER_MOD,
   abilityModifier,
@@ -200,7 +201,7 @@ export function grappleModifier(
   const feat = hasFeat(combatant, "improved-grapple") ? 4 : 0;
   const racial = combatant.grappleBonus ?? 0;
   const penalty = opts.memberPenalty ?? 0;
-  return combatant.bab + strMod + SIZE_MANEUVER_MOD[combatant.size] + feat + racial + penalty;
+  return effectiveBab(combatant) + strMod + SIZE_MANEUVER_MOD[combatant.size] + feat + racial + penalty;
 }
 
 /** Retorna o modificador real de Arte da Fuga (nunca substitui por Destreza pura). */

@@ -1,3 +1,4 @@
+import { effectiveBab } from "../base-attack";
 import {
   applyCombatantAbilityDamage,
   canPayAbilityDamageCost,
@@ -633,7 +634,7 @@ export function resolveEldritchBlastAction(
     hooks.engagedInMelee(state, actor, target) && !hasFeat(actor, "precise-shot") ? -4 : 0;
   const ignoreCover = hasFeat(actor, "improved-precise-shot") && cover < 99;
   const appliedCover = cover >= 99 || ignoreCover ? 0 : cover;
-  const attackBonus = actor.bab + dexMod + sizeMod + bless + pointBlank + intoMelee;
+  const attackBonus = effectiveBab(actor) + dexMod + sizeMod + bless + pointBlank + intoMelee;
   const touchAc = hooks.combatantAc(target, actor, "touch", appliedCover, {
     state,
     attackRange: "ranged",
@@ -746,7 +747,7 @@ export function resolveSingleEldritchGlaiveStrike(
   const flank = hooks.flankingBonus(state, actor, target);
   const bless = activeEffectAttackBonus(actor);
   const iterPen = opts.iterativePenalty ?? 0;
-  const attackBonus = actor.bab + iterPen + abilMod + sizeMod + flank + bless;
+  const attackBonus = effectiveBab(actor) + iterPen + abilMod + sizeMod + flank + bless;
   const cover = combatCoverBonus(state, actor, target, { melee: true });
   if (cover >= 99) {
     hooks.log(state, {
@@ -890,7 +891,7 @@ export function resolveEldritchGlaiveAction(
     hellfireOnAoo: useHellfire && policy === "per-attack",
   };
 
-  const penalties = iterativePenalties(actor.bab);
+  const penalties = iterativePenalties(effectiveBab(actor));
   for (const penalty of penalties) {
     if (hasCondition(actor, "dead") || hasCondition(target, "dead") || target.hp <= -10) break;
     if (state.status !== "active") break;

@@ -1,4 +1,5 @@
 "use client";
+import { effectiveBab } from "@/lib/rules/base-attack";
 
 import { metamagicCost, validateDivineMetamagic, type DurationMetamagic } from "@/lib/rules/spells/metamagic";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -654,8 +655,8 @@ export function ActionBar({
       : rawAttackChoices;
   const powerNow = actor?.powerAttack ?? 0;
   const expertiseNow = actor?.combatExpertise ?? 0;
-  const powerMax = actor?.bab ?? 0;
-  const expertiseMax = actor ? stanceCap(actor.bab) : 0;
+  const powerMax = actor ? effectiveBab(actor) : 0;
+  const expertiseMax = actor ? stanceCap(effectiveBab(actor)) : 0;
   const canDefensive = legal.some((action) => action.type === "cast" && action.defensive);
 
   const meleeAttacks = (actor?.attacks ?? []).filter(

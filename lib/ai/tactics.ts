@@ -1,3 +1,4 @@
+import { effectiveBab } from "@/lib/rules/base-attack";
 import { abilityModifier, SIZE_ATTACK_MOD } from "@/lib/rules/character";
 import { canAct, hasCondition, isOutOfFight } from "@/lib/rules/conditions";
 import { parseDice } from "@/lib/rules/dice";
@@ -184,7 +185,7 @@ function estimateHitProbability(
   const charge = opts.charge ? 2 : 0;
   const pronePenalty = !ranged && hasCondition(actor, "prone") ? -4 : 0;
   const bonus =
-    actor.bab +
+    effectiveBab(actor) +
     ability +
     SIZE_ATTACK_MOD[actor.size] +
     attack.attackBonus +

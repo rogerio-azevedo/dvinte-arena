@@ -2,6 +2,7 @@ import {randomUUID} from "node:crypto";
 import {eq} from "drizzle-orm";
 import {beforeAll, describe, expect, it} from "vitest";
 import {DEFAULT_GM_CAMPAIGN_SETTINGS} from "@/lib/game/gm-campaign/types";
+import {effectiveBab} from "@/lib/rules/base-attack";
 import {combatantFromBuild} from "@/lib/game/build-character";
 import type {CharacterBuild} from "@/lib/rules/types";
 const url=process.env.GM_HERO_BINDING_QA_DATABASE_URL?.trim();
@@ -26,7 +27,7 @@ describe.skipIf(!url)("Metamagia no fluxo real e isolado da Mesa GM",()=>{
     const player=await user("Jogador meta");
     const unrelated=await user("Outro jogador");
     const id=randomUUID();
-    const build: CharacterBuild={id,ownerId:player.id,name:"Clérigo meta",raceId:"human",classId:"cleric",level:13,alignment:"NB",deityId:"pelor",domains:["domain:sun"],baseScores:{str:14,dex:12,con:14,int:10,wis:18,cha:18},levelScores:{wis:3},skillRanks:{concentration:16},feats:["extend-spell","persistent-spell","divine-metamagic","extra-turning","extra-turning"],divineMetamagicFeatId:"persistent-spell",weaponId:"mace",armorId:null,shieldId:null,spells:["bless","bulls-strength"],xp:78000,grimoire:{preparedSpells:{"1":["bless","bless"],"2":["bulls-strength"]},revision:1}};
+    const build: CharacterBuild={id,ownerId:player.id,name:"Clérigo meta",raceId:"human",classId:"cleric",level:13,alignment:"NB",deityId:"pelor",domains:["domain:sun"],baseScores:{str:14,dex:12,con:14,int:10,wis:18,cha:18},levelScores:{wis:3},skillRanks:{concentration:16},feats:["extend-spell","persistent-spell","divine-metamagic","extra-turning","extra-turning"],divineMetamagicFeatId:"persistent-spell",weaponId:"mace",armorId:null,shieldId:null,spells:["bless","bulls-strength","divine-power"],xp:78000,grimoire:{preparedSpells:{"1":["bless","bless"],"2":["bulls-strength"],"4":["divine-power"]},revision:1}};
     await db.insert(schema.character).values({id,ownerId:player.id,name:build.name,raceId:build.raceId,classId:build.classId,level:build.level,xp:build.xp,build});
     const globalBefore=JSON.stringify(await db.select().from(schema.character).where(eq(schema.character.id,id)));
     const camp=await store.createGmCampaign(gm.id,{title:"QA Metamagia",description:"QA descartável",alias:"Mestre",settings:DEFAULT_GM_CAMPAIGN_SETTINGS});
@@ -40,9 +41,9 @@ describe.skipIf(!url)("Metamagia no fluxo real e isolado da Mesa GM",()=>{
     const snap=()=>store.readGmSessionSnapshot(gm.id,camp.id,session.sessionId);
     const command=async(uid:string,cmd:Parameters<typeof store.executeGmSessionCommand>[3]["command"],key=randomUUID())=>store.executeGmSessionCommand(uid,camp.id,session.sessionId,{command:cmd,expectedRevision:(await snap()).revision,idempotencyKey:key});
     const sceneActor=combatantFromBuild({...build,id:heroId},{x:2,y:4});
-    const sceneBless=sceneActor.preparedEntries!.find(e=>e.spellId==="bless")!;
+    const scenePower=sceneActor.preparedEntries!.find(e=>e.spellId==="divine-power")!;
     const sceneBull=sceneActor.preparedEntries!.find(e=>e.spellId==="bulls-strength")!;
-    const prebuff={type:"scene_cast_buff",heroId,targetHeroId:heroId,preparedEntryId:sceneBless.entryId,
+    const prebuff={type:"scene_cast_buff",heroId,targetHeroId:heroId,preparedEntryId:scenePower.entryId,
       metamagic:{featId:"persistent-spell",paidWithDmm:true}} as const;
     const beforePrebuff=(await snap()).revision;
     await expect(command(gm.id,prebuff)).rejects.toThrow(/próprio herói/);
@@ -56,8 +57,9 @@ describe.skipIf(!url)("Metamagia no fluxo real e isolado da Mesa GM",()=>{
     expect(exploring.scene.explorationClock?.elapsedSeconds).toBe(6);
     expect(exploring.encounter).toBeNull();
     expect(exploring.members.find(m=>m.heroId===heroId)?.vitals).toMatchObject({
-      dailyClassResources:{turnUndeadSpent:7},spentPreparedEntryIds:[sceneBless.entryId],
-      activeEffects:[expect.objectContaining({effectSpecId:"spell:bless",remainingRounds:14400})],
+      dailyClassResources:{turnUndeadSpent:7},spentPreparedEntryIds:[scenePower.entryId],
+      activeEffects:[expect.objectContaining({effectSpecId:"spell:divine-power",remainingRounds:14400,baseAttackBonusEqualsLevel:true})],
+      tempHp:13,tempHpSources:[expect.objectContaining({sourceId:"spell:divine-power",remaining:13})],
     });
     await expect(command(player.id,prebuff)).rejects.toThrow(/indisponível/);
     await expect(command(player.id,{...prebuff,preparedEntryId:sceneBull.entryId})).rejects.toThrow(/alcance/);
@@ -65,7 +67,7 @@ describe.skipIf(!url)("Metamagia no fluxo real e isolado da Mesa GM",()=>{
     await command(player.id,{type:"scene_cast_buff",heroId,targetHeroId:heroId,preparedEntryId:sceneBull.entryId});
     exploring=await store.readGmSessionSnapshot(player.id,camp.id,session.sessionId);
     expect(exploring.scene.explorationClock?.elapsedSeconds).toBe(12);
-    expect(exploring.members.find(m=>m.heroId===heroId)?.vitals?.activeEffects?.find(e=>e.effectSpecId==="spell:bless")?.remainingRounds).toBe(14399);
+    expect(exploring.members.find(m=>m.heroId===heroId)?.vitals?.activeEffects?.find(e=>e.effectSpecId==="spell:divine-power")?.remainingRounds).toBe(14399);
     await command(gm.id,{type:"scene_set_map",mapRef:{kind:"blank",mode:"grid",width:12,height:10}});
     expect((await snap()).scene.explorationClock?.elapsedSeconds).toBe(12);
     await command(gm.id,{type:"start_encounter",revisionId:published.revisionId,seed:2026});
@@ -77,9 +79,11 @@ describe.skipIf(!url)("Metamagia no fluxo real e isolado da Mesa GM",()=>{
     expect(state.initiative[state.turnIndex].id).toBe(heroId);
     const actor=state.combatants.find(c=>c.id===heroId)!;
     expect(actor.turnUndeadRemaining).toBe(8);
-    expect(actor.preparedEntries!.find(e=>e.entryId===sceneBless.entryId)?.spent).toBe(true);
-    expect(actor.activeEffects?.find(e=>e.effectSpecId==="spell:bless")?.remainingRounds).toBeGreaterThanOrEqual(14398);
-    expect(actor.activeEffects?.find(e=>e.effectSpecId==="spell:bless")?.remainingRounds).toBeLessThanOrEqual(14399);
+    expect(actor.preparedEntries!.find(e=>e.entryId===scenePower.entryId)?.spent).toBe(true);
+    expect(actor.activeEffects?.find(e=>e.effectSpecId==="spell:divine-power")?.remainingRounds).toBeGreaterThanOrEqual(14398);
+    expect(effectiveBab(actor)).toBe(13);
+    expect(actor.tempHp).toBe(13);
+    expect(actor.activeEffects?.find(e=>e.effectSpecId==="spell:divine-power")?.remainingRounds).toBeLessThanOrEqual(14399);
     const prep=actor.preparedEntries!.find(e=>e.spellId==="bless"&&!e.spent)!;
     const action={type:"cast",actorId:heroId,targetId:heroId,spellId:"bless",preparedEntryId:prep.entryId,metamagic:{featId:"persistent-spell",paidWithDmm:true}} as const;
     await expect(command(unrelated.id,{type:"combat_action",action})).rejects.toBeTruthy();
@@ -102,6 +106,8 @@ describe.skipIf(!url)("Metamagia no fluxo real e isolado da Mesa GM",()=>{
     const rested=restedSnapshot.members.find(m=>m.heroId===heroId)!.vitals!;
     expect(rested.dailyClassResources).toBeUndefined();
     expect(rested.activeEffects?.find(e=>e.effectSpecId==="spell:bless")?.remainingRounds).toBe(9600);
+    expect(rested.tempHp).toBe(13);
+    expect(rested.activeEffects?.find(e=>e.effectSpecId==="spell:divine-power")?.remainingRounds).toBeGreaterThanOrEqual(9598);
     expect(JSON.stringify(await db.select().from(schema.character).where(eq(schema.character.id,id)))).toBe(globalBefore);
   },30000);
 });

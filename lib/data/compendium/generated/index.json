@@ -22300,11 +22300,13 @@
       "evocation",
       "circulo-4"
     ],
-    "summaryPt": "Evocação · 1 ação padrão · Alcance: Pessoal · Resistência: Nenhum.",
-    "support": "reference",
+    "summaryPt": "BBA igual ao nível de personagem, +6 de melhoria em Força e 1 PV temporário por NC; 1 rodada/NC.",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,

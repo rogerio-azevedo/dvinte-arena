@@ -96,6 +96,7 @@ export const PHASE5_SPELL_IDS = [
 
 export const SUPPLEMENT_BUFF_SPELL_IDS = [
   "divine-favor",
+  "divine-power",
   "magic-vestment",
   "magic-circle-against-evil",
   "righteous-wrath-of-the-faithful",

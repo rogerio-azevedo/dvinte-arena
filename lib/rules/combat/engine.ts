@@ -1,3 +1,5 @@
+import { clearTemporaryHp, grantTemporaryHp } from "../temporary-hp";
+import { effectiveBab } from "../base-attack";
 import {
   resolveHighestApplicableDr,
 } from "../ability-damage";
@@ -605,7 +607,7 @@ export function buildCanonicalAttackSequenceSlots(
   const rapid = opts.style === "rapid-shot" && hasFeat(actor, "rapid-shot") && isRangedAttack(attack);
   const hasteBonus = hasHasteExtraAttack(actor, attack.kind);
   const allowIterative = !(tacticsV2 && attack.kind === "natural");
-  const basePenalties = allowIterative ? iterativePenalties(actor.bab) : [0];
+  const basePenalties = allowIterative ? iterativePenalties(effectiveBab(actor)) : [0];
 
   const slots: AttackSequenceSlot[] = [];
   if (basePenalties.length > 0) {
@@ -725,7 +727,7 @@ function previewSlotAttackBonus(
   const expertise = !ranged && attack.kind !== "touch" ? expertiseValue(actor) : 0;
   const pronePenalty = !ranged && hasCondition(actor, "prone") ? -4 : 0;
   return (
-    actor.bab +
+    effectiveBab(actor) +
     chosen.value +
     sizeMod +
     attack.attackBonus +
@@ -1083,6 +1085,7 @@ function tickCombatantTransformation(state: CombatState, actor: Combatant, rng?:
     if (actor.hp <= -10) {
       actor.conditions = ["dead"];
       actor.activeEffects = [];
+      clearTemporaryHp(actor);
       log(state, {
         type: "dead",
         actorId: actor.id,
@@ -1188,6 +1191,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
           if (actor.hp <= -10) {
             actor.conditions = ["dead"];
             actor.activeEffects = [];
+            clearTemporaryHp(actor);
             revertTransformationIfDead(state, actor);
             log(state, {
               type: "dead",
@@ -1225,6 +1229,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
           if (actor.hp <= -10) {
             actor.conditions = ["dead"];
             actor.activeEffects = [];
+            clearTemporaryHp(actor);
             revertTransformationIfDead(state, actor);
             log(state, {
               type: "dead",
@@ -2736,7 +2741,7 @@ function resolveAttack(
   const iterativePenalty = opts.iterativePenalty ?? 0;
   const grapplePenalty = grappleCheck.penalty;
   const attackBonus =
-    attacker.bab +
+    effectiveBab(attacker) +
     ability +
     sizeMod +
     attack.attackBonus +
@@ -2757,7 +2762,7 @@ function resolveAttack(
     grapplePenalty +
     nonlethalPenalty;
   const modifiers = attackModifiers({
-    bab: attacker.bab,
+    bab: effectiveBab(attacker),
     abilityName: chosen.name,
     ability,
     size: sizeMod,
@@ -3298,10 +3303,10 @@ function resolveAttack(
         }
       }
     } else if (target.hp > 0 && !hasCondition(target, "prone")) {
-      const trip = rollD20(rng) + attacker.bab + strMod + SIZE_ATTACK_MOD[attacker.size];
+      const trip = rollD20(rng) + effectiveBab(attacker) + strMod + SIZE_ATTACK_MOD[attacker.size];
       const defend =
         rollD20(rng) +
-        target.bab +
+        effectiveBab(target) +
         Math.max(abilityModifier(target.abilities.str), abilityModifier(target.abilities.dex)) +
         SIZE_ATTACK_MOD[target.size];
       if (trip >= defend) {
@@ -4006,7 +4011,7 @@ function resolveGrappleStart(
   }
   const strMod = abilityModifier(abilityScore(actor, "str"));
   const sizeMod = SIZE_ATTACK_MOD[actor.size];
-  const touchBonus = actor.bab + strMod + sizeMod;
+  const touchBonus = effectiveBab(actor) + strMod + sizeMod;
   const touchD20 = rollD20(rng);
   const touchTotal = touchD20 + touchBonus;
   const touchAc = combatantAc(target, actor, "touch", grappleCover, { state, attackRange: "melee" });
@@ -4624,7 +4629,7 @@ function resolveManyshot(
   attack: AttackProfile,
   rng: Rng,
 ): void {
-  const arrows = manyshotCount(actor.bab);
+  const arrows = manyshotCount(effectiveBab(actor));
   const penalty = manyshotPenalty(arrows);
   const before = state.log.length;
   resolveAttack(state, actor, target, attack, rng, { skipProvoke: true, attackPenalty: penalty });
@@ -5255,7 +5260,7 @@ function resolveSpell(
         preparedMeta.spellId !== chosenEntry.spellId) throw new Error(reason ?? "Preparo metamágico exige seleção exata, sem acumular DMM");
   }
   const effectiveMeta = action.metamagic ?? (preparedMeta ? {featId: preparedMeta.featId, paidWithDmm: false} : undefined);
-  const divineProgression = effectiveMeta && chosenEntry
+  const divineProgression = chosenEntry
     ? actor.casterProgressions?.find(p => p.listId === chosenEntry.progressionId)
     : undefined;
   const spell = viaAnyspell ? { ...baseSpell, level: viaAnyspell.arcaneCircle } :
@@ -5751,11 +5756,9 @@ function resolveSpellEffect(
       if (effect.legacyFeat === "resistance") {
         if (!target.feats.includes("resistance")) target.feats.push("resistance");
       }
-      if (effect.tempHpDice) {
-        const rolled = rollDice(rng, effect.tempHpDice);
-        const granted = rolled.total + Math.min(effect.tempHpMaxCl ?? 10, cl);
-        target.tempHp = Math.max(target.tempHp ?? 0, granted);
-      }
+      const grantedTempHp = effect.tempHpDice
+        ? rollDice(rng, effect.tempHpDice).total + Math.min(effect.tempHpMaxCl ?? 10, cl)
+        : (effect.tempHpPerCasterLevel ?? 0) * cl;
 
       const sameDeity = Boolean(
         effect.sameDeityAlliesBonus &&
@@ -5778,8 +5781,9 @@ function resolveSpellEffect(
           ? effect.sameDeityAlliesBonus.saveBonus
           : effect.saveBonus;
 
+      const buffId = `eff-${spell.id}-${target.id}-${state.round}-${state.log.length}`;
       applyActiveEffect(target, {
-        id: `eff-${spell.id}-${target.id}-${state.round}-${state.log.length}`,
+        id: buffId,
         effectSpecId: effect.effectId,
         rulesVersion,
         sourceActorId: actor.id,
@@ -5795,6 +5799,7 @@ function resolveSpellEffect(
         ...(effect.blocksMagicMissile ? { blocksMagicMissile: true } : {}),
         ...(effAttackBonus ? { attackBonus: effAttackBonus } : {}),
         ...(steppedWeaponBonus ? { weaponDamageBonus: steppedWeaponBonus } : {}),
+        ...(effect.baseAttackBonusEqualsLevel ? {baseAttackBonusEqualsLevel:true} : {}),
         ...(effect.meleeAttackBonus ? { meleeAttackBonus: effect.meleeAttackBonus } : {}),
         ...(computedMeleeDamageBonus ? { meleeDamageBonus: computedMeleeDamageBonus } : {}),
         ...(effect.acBonus ? { acBonus: effect.acBonus } : {}),
@@ -5825,6 +5830,7 @@ function resolveSpellEffect(
           : {}),
         ...(effect.abilityBonus ? { abilityBonus: { ...effect.abilityBonus } } : {}),
       });
+      if (grantedTempHp > 0) grantTemporaryHp(target,effect.effectId,grantedTempHp,buffId);
       if (effect.featherFall && target.flight) {
         target.flight.featherFallActive = true;
       }
@@ -5922,7 +5928,7 @@ function resolveSpellEffect(
       if (effect.save === "will" && effect.onSave === "half" && isChecksV3(state)) {
         const strMod = abilityModifier(abilityScore(actor, "str"));
         const sizeMod = SIZE_ATTACK_MOD[actor.size];
-        const touchBonus = actor.bab + strMod + sizeMod + activeEffectAttackBonus(actor);
+        const touchBonus = effectiveBab(actor) + strMod + sizeMod + activeEffectAttackBonus(actor);
         const touchD20 = rollD20(rng);
         const touchTotal = touchD20 + touchBonus;
         const touchCover = combatCoverBonus(state, actor, target, { melee: true });
@@ -5996,7 +6002,10 @@ function resolveSpellEffect(
       if (effect.grantTempHpFromDamage) {
         const dealtDmg = Math.max(0, before - target.hp);
         if (dealtDmg > 0) {
-          actor.tempHp = Math.max(actor.tempHp ?? 0, dealtDmg);
+          const drainId = `eff-vampiric-touch-${actor.id}-${state.round}-${state.log.length}`;
+          applyActiveEffect(actor,{id:drainId,effectSpecId:"spell:vampiric-touch",sourceActorId:actor.id,appliedRound:state.round,
+            conditions:[],label:"Toque Vampirico (PV temporarios)",durationKind:"hours",durationRounds:600,remainingRounds:600,dispellable:false});
+          grantTemporaryHp(actor,"spell:vampiric-touch",dealtDmg,drainId);
           log(state, {
             type: "buff",
             actorId: actor.id,
@@ -7175,7 +7184,7 @@ export function swapCost(actor: Combatant, itemId: string | undefined, drop = fa
   if (target.source === "ground" || !target.ready) {
     moves += 1;
     provokes = true;
-  } else if (!quick && !(actor.bab >= 1 && walked && !actor.drewWeapon)) {
+  } else if (!quick && !(effectiveBab(actor) >= 1 && walked && !actor.drewWeapon)) {
     moves += 1;
   }
 
@@ -7258,7 +7267,7 @@ function resolveSwap(state: CombatState, actor: Combatant, action: CombatAction)
   const walked = (actor.movedFeet ?? 0) > 0 || Boolean(actor.movedThisTurn);
   const drewFreeAfterMove =
     Boolean(target?.ready) &&
-    actor.bab >= 1 &&
+    effectiveBab(actor) >= 1 &&
     walked &&
     !actor.drewWeapon &&
     !hasFeat(actor, "quick-draw") &&
@@ -7445,7 +7454,7 @@ function resolveItem(state: CombatState, actor: Combatant, action: CombatAction,
     critMultiplier: 2,
     rangeIncrement: 10,
     reachFeet: 5,
-    attackBonus: actor.bab + abilityModifier(abilityScore(actor, "dex")) + SIZE_ATTACK_MOD[actor.size],
+    attackBonus: effectiveBab(actor) + abilityModifier(abilityScore(actor, "dex")) + SIZE_ATTACK_MOD[actor.size],
     damageBonus: 0,
   };
   const intoMelee = engagedInMelee(state, actor, target) && !hasFeat(actor, "precise-shot") ? -4 : 0;
@@ -7643,7 +7652,7 @@ function resolveMonsterAbility(
     faceToward(actor, target.position);
     markAbilityUsed(state, actor, spec);
     const dexMod = abilityModifier(abilityScore(actor, "dex"));
-    const attackBonus = actor.bab + dexMod + SIZE_ATTACK_MOD[actor.size] + activeEffectAttackBonus(actor);
+    const attackBonus = effectiveBab(actor) + dexMod + SIZE_ATTACK_MOD[actor.size] + activeEffectAttackBonus(actor);
     const d20 = rollD20(rng);
     const total = d20 + attackBonus;
     const rawWebCover = combatCoverBonus(state, actor, target, { melee: false });
@@ -8235,12 +8244,12 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     }
   }
   if (canStandard && hasFeat(actor, "power-attack") && !actor.usedFullRound) {
-    for (let amount = 0; amount <= actor.bab; amount++) {
+    for (let amount = 0; amount <= effectiveBab(actor); amount++) {
       actions.push({ type: "power-attack", actorId: actor.id, amount });
     }
   }
   if (canStandard && hasFeat(actor, "combat-expertise") && !actor.usedFullRound) {
-    for (let amount = 0; amount <= stanceCap(actor.bab); amount++) {
+    for (let amount = 0; amount <= stanceCap(effectiveBab(actor)); amount++) {
       actions.push({ type: "combat-expertise", actorId: actor.id, amount });
     }
   }
@@ -8936,7 +8945,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         }
         const allowIterative = !(tacticsV2 && attack.kind === "natural");
         if (
-          (allowIterative && iterativePenalties(actor.bab).length > 1) ||
+          (allowIterative && iterativePenalties(effectiveBab(actor)).length > 1) ||
           hasHasteExtraAttack(actor, attack.kind) ||
           (ranged && hasFeat(actor, "rapid-shot"))
         ) {
@@ -10846,7 +10855,7 @@ function applyActionImpl(
     spendStandardAction(actor);
   } else if (action.type === "power-attack") {
     const amount = action.amount ?? 0;
-    if (!hasFeat(actor, "power-attack") || amount < 0 || amount > actor.bab) {
+    if (!hasFeat(actor, "power-attack") || amount < 0 || amount > effectiveBab(actor)) {
       throw new Error("Ataque Poderoso inválido");
     }
     actor.powerAttack = amount;
@@ -10860,7 +10869,7 @@ function applyActionImpl(
     });
   } else if (action.type === "combat-expertise") {
     const amount = action.amount ?? 0;
-    if (!hasFeat(actor, "combat-expertise") || amount < 0 || amount > stanceCap(actor.bab)) {
+    if (!hasFeat(actor, "combat-expertise") || amount < 0 || amount > stanceCap(effectiveBab(actor))) {
       throw new Error("Especialização em Combate inválida");
     }
     actor.combatExpertise = amount;

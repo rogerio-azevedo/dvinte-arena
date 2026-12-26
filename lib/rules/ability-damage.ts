@@ -1,3 +1,4 @@
+import { clearTemporaryHp } from "./temporary-hp";
 import { abilityModifier } from "./character";
 import { effectiveAbilityBreakdown, effectiveAbilityScoreFast, hasNoConScore } from "./ability-breakdown";
 import { addCondition, hasCondition, removeCondition, syncVitalConditions } from "./conditions";
@@ -102,6 +103,7 @@ export function syncConHpFromAbilityShift(target: Combatant): { hpDelta: number;
     target.hp = -10;
     target.conditions = ["dead"];
     target.activeEffects = [];
+    clearTemporaryHp(target);
     return { hpDelta: 0, diedFromCon: true };
   }
   const hd = Math.max(1, Math.floor(target.level || 1));
@@ -188,6 +190,7 @@ function applyZeroAbilityConditions(
     target.hp = -10;
     target.conditions = ["dead"];
     target.activeEffects = [];
+    clearTemporaryHp(target);
     return { died: true, paralyzed: false, unconscious: false };
   }
   if (ability === "str" || ability === "dex") {

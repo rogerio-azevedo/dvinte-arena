@@ -1,3 +1,4 @@
+import { effectiveBab } from "../base-attack";
 import { abilityModifier } from "../character";
 import type { AttackProfile, Combatant } from "../types";
 
@@ -11,12 +12,12 @@ export function stanceCap(bab: number): number {
 
 export function powerAttackValue(actor: Combatant): number {
   if (!hasFeat(actor, "power-attack")) return 0;
-  return Math.max(0, Math.min(actor.bab, actor.powerAttack ?? 0));
+  return Math.max(0, Math.min(effectiveBab(actor), actor.powerAttack ?? 0));
 }
 
 export function expertiseValue(actor: Combatant): number {
   if (!hasFeat(actor, "combat-expertise")) return 0;
-  return Math.max(0, Math.min(stanceCap(actor.bab), actor.combatExpertise ?? 0));
+  return Math.max(0, Math.min(stanceCap(effectiveBab(actor)), actor.combatExpertise ?? 0));
 }
 
 export function powerAttackDamageBonus(actor: Combatant, attack: AttackProfile): number {

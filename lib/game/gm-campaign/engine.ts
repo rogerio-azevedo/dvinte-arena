@@ -1,3 +1,4 @@
+import { clearLegacyTemporaryHp, clearTemporaryHp, reconcileTemporaryHpSources } from "@/lib/rules/temporary-hp";
 import { getRace } from "@/lib/data/srd/races";
 import { combatantVisionObserver } from "@/lib/rules/combat-vision";
 export { combatantVisionObserver } from "@/lib/rules/combat-vision";
@@ -218,6 +219,7 @@ export function extractHeroVitals(
     currentHp: combatant.hp,
     maxHpSnapshot: combatant.maxHp,
     ...(activeTempHp > 0 ? { tempHp: activeTempHp } : {}),
+    ...(combatant.tempHpSources ? {tempHpSources:structuredClone(combatant.tempHpSources)} : {}),
     nonlethalDamage: Math.max(0, Math.floor(combatant.nonlethalDamage ?? 0)),
     conditions: combatant.conditions.filter((c) => PERSISTENT_OUT_OF_COMBAT_CONDITIONS.has(c)),
     activeEffects: cleanEffects,
@@ -273,6 +275,8 @@ export function advanceHeroVitalsGameTime(
     clearTemporaryConditions: clearTemporary,
   });
   nextVitals.activeEffects = tickedEffects.next;
+  if(nextVitals.tempHpSources) nextVitals.tempHpSources=structuredClone(nextVitals.tempHpSources);
+  reconcileTemporaryHpSources(nextVitals);
 
   if (clearTemporary) {
     nextVitals.conditions = [];
@@ -294,10 +298,11 @@ export function advanceHeroVitalsGameTime(
       clearTemporary ||
       tickedEffects.tempHpEffectExpired ||
       (isLongRest && !hasSurvivingTempHpEffect(tickedEffects.next));
-    if (shouldClearTempHp) {
-      delete nextVitals.tempHp;
-    }
+    if (clearTemporary) clearTemporaryHp(nextVitals);
+    else if (shouldClearTempHp) clearLegacyTemporaryHp(nextVitals);
   }
+
+  if ((nextVitals.tempHp ?? 0) <= 0) delete nextVitals.tempHp;
 
   if (options?.heroLevel && deltaSec >= 3600 && (nextVitals.nonlethalDamage ?? 0) > 0) {
     const hours = Math.floor(deltaSec / 3600);
@@ -423,6 +428,7 @@ export function applyHeroVitalsToCombatant(combatant: Combatant, vitals?: HeroVi
   }
   combatant.hp = Math.min(combatant.maxHp, vitals.currentHp);
   combatant.tempHp = Math.max(0, Math.floor(vitals.tempHp ?? 0));
+  combatant.tempHpSources = vitals.tempHpSources ? structuredClone(vitals.tempHpSources) : undefined;
   combatant.nonlethalDamage = Math.max(0, Math.floor(vitals.nonlethalDamage ?? 0));
   for (const cond of vitals.conditions) {
     addCondition(combatant, cond);

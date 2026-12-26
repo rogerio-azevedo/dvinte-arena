@@ -1,6 +1,7 @@
 import {describe,expect,test} from "vitest";
 import {combatantFromBuild} from "@/lib/game/build-character";
 import {applyGrimoireCommand} from "@/lib/server/grimoire";
+import {projectAuthorizedEffectiveSheetView} from "../effective-sheet";
 import {extractHeroVitals,applyHeroVitalsToCombatant,advanceHeroVitalsGameTime} from "@/lib/game/gm-campaign/engine";
 import {activeEffectAttackBreakdown,activeEffectMeleeDamageBreakdown,effectiveAttackProfileBreakdown} from "../stat-breakdowns";
 import type {CharacterBuild,Combatant,AttackProfile} from "../types";
@@ -84,4 +85,117 @@ describe("Favor Divino — PHB errata 3.5",()=>{
    const normal=fight(hero), boosted=fight(buffed);
    expect(normal.combatants.find(c=>c.id===foe.id)!.hp-boosted.combatants.find(c=>c.id===foe.id)!.hp).toBe(3);
  });
+});
+
+import {effectiveBab} from "../base-attack";
+import {effectiveAbilityScoreFast} from "../ability-breakdown";
+import {applyDamage,tickActiveEffects} from "../conditions";
+import {syncLegacyCombatantBuffFields} from "../stat-breakdowns";
+import {powerAttackValue} from "./feats";
+import {buildCanonicalAttackSequenceSlots} from "./engine";
+
+function powerBuild():CharacterBuild {
+ const b=build();
+ return {...b,feats:[...b.feats,"power-attack"],spells:["divine-power","aid","bulls-strength"],grimoire:{preparedSpells:{"4":["divine-power","divine-power"],"2":["aid","bulls-strength"]},revision:1}};
+}
+function castBuff(hero:Combatant,spellId:string,meta?:{featId:"persistent-spell"|"extend-spell";paidWithDmm:true},elapsedRounds=1){
+ const entry=hero.preparedEntries!.find(e=>e.spellId===spellId&&!e.spent)!;
+ return resolvePreparedSceneBuff({party:[hero],actorId:hero.id,targetId:hero.id,preparedEntryId:entry.entryId,metamagic:meta,map,seed:123,elapsedRounds}).party[0]!;
+}
+describe("Poder Divino — BBA efetivo, melhoria de Força e PV por fonte",()=>{
+ test("BBA real sobe 9→13 (3 ataques), +6 FOR sem acumular Força do Touro e PV = NC, não nível",()=>{
+   const b=powerBuild(), hero=combatantFromBuild(b,{x:2,y:2});
+   // Progressão divina de NC oito e nível de personagem 13 são distintos.
+   hero.casterProgressions!.find(p=>p.listId==="cleric")!.casterLevel=8;
+   const bull=castBuff(hero,"bulls-strength"), power=castBuff(bull,"divine-power",undefined,2);
+   expect(hero.bab).toBe(9);
+   expect(power.bab).toBe(9);
+   expect(effectiveBab(power)).toBe(13);
+   expect(effectiveAbilityScoreFast(power,"str")).toBe(20);
+   expect(power.tempHp).toBe(8);
+   expect(power.hp).toBe(hero.hp);
+   expect(power.maxHp).toBe(hero.maxHp);
+   expect(power.activeEffects?.find(e=>e.effectSpecId==="spell:divine-power")).toMatchObject({remainingRounds:8,baseAttackBonusEqualsLevel:true});
+   const foe=makeCombatant({id:"foe",name:"Alvo",team:"monsters",kind:"monster",position:{x:3,y:2},abilities,bab:0,hp:100,attacks:[]});
+   const fight=startCombat({party:[power],monsters:[foe],map,seed:321});
+   expect(buildCanonicalAttackSequenceSlots(fight,power,power.attacks[0]!).slots.map(s=>s.penalty)).toEqual([0,-5,-10]);
+   expect(effectiveAttackProfileBreakdown(power,power.attacks[0]!).iterativeBonuses).toHaveLength(3);
+   power.powerAttack=13;expect(powerAttackValue(power)).toBe(13);
+   const e=power.activeEffects!.find(e=>e.effectSpecId==="spell:divine-power")!;
+   e.remainingRounds=1;delete e.remainingSeconds;
+   tickActiveEffects(power);
+   expect(effectiveBab(power)).toBe(9);
+   expect(effectiveAbilityScoreFast(power,"str")).toBe(18); // Força do Touro permanece.
+   expect(powerAttackValue(power)).toBe(9);
+   expect(power.tempHp).toBe(0);
+   expect(power.hp).toBe(hero.hp);
+ });
+ test("fontes diferentes de PV somam, mesma magia não acumula, dano retira fonte mais antiga, dissipação só retira sua fonte",()=>{
+   const hero=combatantFromBuild(powerBuild(),{x:2,y:2});
+   const aid=castBuff(hero,"aid");
+   const aidHp=aid.tempHp!;
+   const power=castBuff(aid,"divine-power",undefined,2);
+   expect(power.tempHp).toBe(aidHp+13);
+   expect(power.tempHpSources?.map(p=>p.sourceId)).toEqual(["spell:aid","spell:divine-power"]);
+   applyDamage(power,aidHp+3,{ignoreDr:true});
+   expect(power.tempHp).toBe(10);
+   expect(power.hp).toBe(hero.hp);
+   expect(power.tempHpSources?.map(p=>[p.sourceId,p.remaining])).toEqual([["spell:divine-power",10]]);
+   const reset=castBuff(power,"divine-power",undefined,3);
+   expect(reset.tempHp).toBe(13); // nova aplicação não soma com saldo 10.
+   expect(reset.tempHpSources?.length).toBe(1);
+   const powerFirst=castBuff(hero,"divine-power");
+   const aidAfter=castBuff(powerFirst,"aid",undefined,2);
+   applyDamage(aidAfter,5,{ignoreDr:true});
+   expect(aidAfter.tempHpSources?.[0]).toMatchObject({sourceId:"spell:divine-power",remaining:8});
+   const survivingAid=aidAfter.tempHpSources!.find(p=>p.sourceId==="spell:aid")!.remaining;
+   aidAfter.activeEffects=aidAfter.activeEffects!.filter(e=>e.effectSpecId!=="spell:divine-power");
+   syncLegacyCombatantBuffFields(aidAfter);
+   expect(aidAfter.tempHp).toBe(survivingAid);
+   expect(aidAfter.hp).toBe(hero.hp);
+ });
+ test("Persistente permanece 24h e reidrata pool de PV parcialmente gasto, BBA e Força sem recarregar",()=>{
+   const b=powerBuild(), hero=combatantFromBuild(b,{x:2,y:2});
+   const power=castBuff(hero,"divine-power",{featId:"persistent-spell",paidWithDmm:true});
+   expect(power.turnUndeadRemaining).toBe((hero.turnUndeadRemaining??0)-7);
+   applyDamage(power,5,{ignoreDr:true});
+   expect(power.tempHp).toBe(8);
+   const vitals=extractHeroVitals(power,"2026-12-26T00:00:00Z");
+   const sheet=projectAuthorizedEffectiveSheetView({build:b,vitals,context:"gm-scene",viewerRole:"owner"})!;
+   expect(sheet.bab).toMatchObject({base:9,current:13,delta:4,iterativeBonuses:[13,8,3]});
+   expect(sheet.hp.tempHp).toBe(8);
+   const afterRest=advanceHeroVitalsGameTime(vitals,8*3600,"2026-12-26T08:00:00Z",{isLongRest:true});
+   expect(afterRest.tempHp).toBe(8);
+   expect(afterRest.activeEffects?.find(e=>e.effectSpecId==="spell:divine-power")).toMatchObject({remainingRounds:9600});
+   const restored=combatantFromBuild(b,{x:2,y:2});applyHeroVitalsToCombatant(restored,afterRest);
+   expect(restored.tempHp).toBe(8);expect(effectiveBab(restored)).toBe(13);
+   const expired=advanceHeroVitalsGameTime(afterRest,16*3600,"2026-12-27T00:00:00Z");
+   expect(expired.tempHp).toBeUndefined();expect(expired.tempHpSources).toEqual([]);
+   const final=combatantFromBuild(b,{x:2,y:2});applyHeroVitalsToCombatant(final,expired);
+   expect(effectiveBab(final)).toBe(9);expect(final.tempHp).toBe(0);
+   expect(final.hp).toBe(hero.hp);
+ });
+});
+
+test("Poder Divino convencional Estender exige +1, Persistente sem DMM não cabe em círculo 10",()=>{
+ const b=powerBuild();
+ expect(applyGrimoireCommand(b,{action:"prepare",spellId:"divine-power",slotCircle:9,metamagicFeatId:"persistent-spell"}).ok).toBe(false);
+ const extended=applyGrimoireCommand(b,{action:"prepare",spellId:"divine-power",slotCircle:5,metamagicFeatId:"extend-spell"});
+ if(!extended.ok)throw new Error(extended.error);
+ const hero=combatantFromBuild(extended.build,{x:2,y:2});
+ const e=hero.preparedEntries!.find(p=>p.circle===5)!;
+ const result=resolvePreparedSceneBuff({party:[hero],map,actorId:hero.id,targetId:hero.id,preparedEntryId:e.entryId,seed:123,elapsedRounds:1}).party[0]!;
+ expect(result.turnUndeadRemaining).toBe(hero.turnUndeadRemaining);
+ expect(result.activeEffects?.find(x=>x.effectSpecId==="spell:divine-power")).toMatchObject({durationRounds:26,metamagic:{paidWithDmm:false}});
+});
+
+test("snapshot legado sem origem não duplica PV ao receber nova conjuração; fonte antiga inequívoca preservada",()=>{
+ const hero=combatantFromBuild(powerBuild(),{x:2,y:2});hero.tempHp=10;
+ const power=castBuff(hero,"divine-power");
+ expect(power.tempHp).toBe(13); // desconhecido: sobrepõe conservadoramente, sem criar PV grátis
+ const oldAid=combatantFromBuild(powerBuild(),{x:2,y:2});
+ oldAid.tempHp=10;oldAid.activeEffects=[{id:"legacy-aid",effectSpecId:"spell:aid",appliedRound:1,conditions:[],remainingRounds:20,durationRounds:20}];
+ const mixed=castBuff(oldAid,"divine-power",undefined,2);
+ expect(mixed.tempHp).toBe(23);
+ expect(mixed.tempHpSources?.[0]).toMatchObject({sourceId:"spell:aid",remaining:10,effectId:"legacy-aid"});
 });

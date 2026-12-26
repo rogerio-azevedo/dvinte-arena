@@ -3200,6 +3200,92 @@
     }
   },
   {
+    "id": "divine-power",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poder Divino",
+    "nameEn": "Divine Power",
+    "aliases": [
+      "divine power",
+      "poder divino"
+    ],
+    "tags": [
+      "magia",
+      "evocation",
+      "circulo-4"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-d-e.md",
+      "anchor": "divine-power",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "BBA igual ao nível de personagem, +6 de melhoria em Força e 1 PV temporário por NC; 1 rodada/NC.",
+    "descriptionPt": "Poder Divino (Evocação). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 round/level. Teste de resistência: Nenhum. RM: Não. BBA igual ao nível de personagem, +6 de melhoria em Força e 1 PV temporário por NC; 1 rodada/NC.",
+    "descriptionEn": "Calling upon the divine power of your patron, you imbue yourself with strength and skill in combat. Your base attack bonus becomes equal to your character level (which may give you additional attacks), you gain a +6 enhancement bonus to Strength, and you gain 1 temporary hit point per caster level.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "spell.evocation.divine-power",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "evocation",
+    "descriptors": [],
+    "levelsByList": {
+      "cleric": 4,
+      "domain:war": 4
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": false,
+      "divineFocus": true,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "personal",
+      "baseFeet": 0,
+      "textPt": "Pessoal"
+    },
+    "targeting": {
+      "kind": "self",
+      "textPt": "Você"
+    },
+    "duration": {
+      "kind": "rounds",
+      "perLevel": true,
+      "dismissible": false,
+      "textPt": "1 round/level"
+    },
+    "savingThrow": {
+      "save": "none",
+      "effect": "none",
+      "textPt": "Nenhum"
+    },
+    "spellResistance": {
+      "applies": false,
+      "textPt": "Não"
+    },
+    "legacyCombat": {
+      "target": "self",
+      "rangeFeet": 0
+    }
+  },
+  {
     "id": "eagles-splendor",
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",
