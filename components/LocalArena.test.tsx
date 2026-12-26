@@ -85,6 +85,15 @@ vi.mock("./ArenaClient", () => ({
         {combat.status === "active" && (
           <button
             onClick={() => {
+              const pendingRolls = combat.interactiveRolls?.pending ?? [];
+              if (pendingRolls.length > 0) {
+                onAction({
+                  type: "resolve-rolls-batch",
+                  actorId: pendingRolls[0]!.actorId,
+                  rollRequestIds: pendingRolls.map((r) => r.id),
+                });
+                return;
+              }
               const pending = combat.pendingAoo;
               onAction(
                 pending
@@ -110,6 +119,7 @@ vi.mock("./ArenaClient", () => ({
   },
 }));
 beforeEach(() => {
+  window.sessionStorage.clear();
   vi.useFakeTimers();
   push.mockClear();
   refreshCharacters.mockClear();
@@ -132,8 +142,8 @@ function openTraining(useDemo = true) {
   if (useDemo) fireEvent.click(screen.getByLabelText(/Usar grupo de demonstração/));
 }
 function lose() {
- for(let i=0;i<200 && last.status==="active";i++){
-   if(last.pendingAoo || currentActor(last).team==="party") fireEvent.click(screen.getByRole("button",{name:"Passar"}));
+ for(let i=0;i<260 && last.status==="active";i++){
+   if((last.interactiveRolls?.pending.length ?? 0) > 0 || last.pendingAoo || currentActor(last).team==="party") fireEvent.click(screen.getByRole("button",{name:"Passar"}));
    else act(()=>vi.advanceTimersByTime(700));
  }
  expect(last.status).toBe("party_lost");
@@ -370,6 +380,11 @@ test("Fatia B: Arena Local Sandbox e Treino Tático com Summit + Dino Sauro (sbx
        Math.abs(dinoToken!.position.y - summitToken.position.y),
      ),
    ).toBe(1);
+   // Iniciativa interativa ativa com pedidos separados para Summit e Dino Sauro
+   expect(last.interactiveRolls?.phase).toBe("initiative");
+   expect(last.interactiveRolls?.pending.map((r) => r.actorId).sort()).toEqual(
+     [sbxSummit.id, sbxDino.id].sort(),
+   );
  });
 
  // Voltar à seleção e iniciar Treino Tático com Summit + Dino Sauro
@@ -422,8 +437,17 @@ test("Treino Tático com personagem avulso é isolado: vitória sem XP/saque ou 
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Matilha de Lobos/ })); });
   expect(lastSandbox).toBe(true);
   expect(lastNextStage).toBeUndefined();
-  for (let i = 0; i < 250 && last.status === "active"; i++) {
-    if (last.pendingAoo) act(() => lastAction({ type: "decline-aoo", actorId: last.pendingAoo!.reactorId }));
+  for (let i = 0; i < 320 && last.status === "active"; i++) {
+    const pendingRolls = last.interactiveRolls?.pending ?? [];
+    if (pendingRolls.length > 0) {
+      act(() =>
+        lastAction({
+          type: "resolve-rolls-batch",
+          actorId: pendingRolls[0]!.actorId,
+          rollRequestIds: pendingRolls.map((r) => r.id),
+        }),
+      );
+    } else if (last.pendingAoo) act(() => lastAction({ type: "decline-aoo", actorId: last.pendingAoo!.reactorId }));
     else if (currentActor(last).team === "party") act(() => lastAction(chooseMonsterAction(last)));
     else act(() => vi.advanceTimersByTime(700));
   }

@@ -7,6 +7,13 @@ import { ArenaBoard3D, type ArenaBoardHandle } from "@/components/ArenaBoard3D";
 import { ActionBar } from "@/components/arena/ActionBar";
 import { useScopedFallImpactPreview } from "@/components/arena/useScopedFallImpactPreview";
 import { AooPrompt } from "@/components/arena/AooPrompt";
+import { InteractiveRollPrompt } from "@/components/arena/InteractiveRollPrompt";
+import {
+  DEFAULT_INTERACTIVE_ROLL_TIMEOUT_MS,
+  hasBlockingPendingRolls,
+  isInitiativePending,
+  type PendingRollRequest,
+} from "@/lib/rules/interactive-rolls";
 import { BottomSheet } from "@/components/arena/BottomSheet";
 import { ClimbPrompt } from "@/components/arena/ClimbPrompt";
 import { CombatLogBody } from "@/components/arena/CombatLog";
@@ -998,9 +1005,11 @@ function SessionTableLive({
   const playerEncounter = snapshot.viewerRole === "player" ? snapshot.encounter : null;
   const isTheaterMode = !encounter && snapshot.scene.sceneMode === "theater";
   const paused = snapshot.phase === "paused" || Boolean(encounter?.paused);
+  const blockingRolls = Boolean(encounter && hasBlockingPendingRolls(encounter.combat));
+  const initiativePending = Boolean(encounter && isInitiativePending(encounter.combat));
   const currentActorHidden = Boolean(playerEncounter?.currentActorHidden);
   const activeActor =
-    encounter && encounter.combat.initiative.length > 0 && !currentActorHidden
+    encounter && encounter.combat.initiative.length > 0 && !currentActorHidden && !initiativePending
       ? currentActor(encounter.combat)
       : null;
   const isActorNonPlayer = Boolean(
@@ -1038,6 +1047,7 @@ function SessionTableLive({
   const ownCombatTurn = Boolean(
     encounter &&
       !paused &&
+      !blockingRolls &&
       activeActor &&
       !pendingAoo &&
       !pendingHellfireShield &&
@@ -1045,6 +1055,37 @@ function SessionTableLive({
         ? isActorNonPlayer || activeActorLease?.controller === "gm_manual"
         : activeActor.ownerId === snapshot.you) &&
       legalActions.length > 0,
+  );
+  const canResolveCombatRoll = useCallback(
+    (req: PendingRollRequest): boolean => {
+      if (paused) return false;
+      if (isGmUi) {
+        if (req.authorizedController === "gm") return true;
+        if (req.authorizedController === "player") {
+          const lease = (snapshot.activePcControlLeases ?? []).find(
+            (l) => l.combatantId === req.actorId,
+          );
+          return lease?.controller === "gm_manual";
+        }
+        return false;
+      }
+      if (req.authorizedController !== "player") return false;
+      if (req.authorizedOwnerUserId && req.authorizedOwnerUserId === snapshot.you) {
+        return true;
+      }
+      if (myHeroId && req.actorId === myHeroId) return true;
+      const unit = encounter?.combat.combatants.find((c) => c.id === req.actorId);
+      if (myHeroId && unit?.companionMeta?.ownerCombatantId === myHeroId) return true;
+      return false;
+    },
+    [
+      paused,
+      isGmUi,
+      snapshot.activePcControlLeases,
+      snapshot.you,
+      myHeroId,
+      encounter?.combat.combatants,
+    ],
   );
   const canActInCombat = ownCombatTurn && !busy;
 
@@ -1252,13 +1293,17 @@ function SessionTableLive({
 
   const waitingHint = paused
     ? "Combate pausado pelo mestre"
-    : currentActorHidden
-      ? "Movimento nas sombras..."
-      : isGmUi && activeActor && !isActorNonPlayer
-        ? activeActorLease?.controller === "game_ai"
-          ? `IA local temporária ativa para ${activeActor.name}`
-          : `Vez de ${activeActor.name} (jogador)`
-        : `Aguardando a vez de ${activeActor?.name ?? "outro participante"}`;
+    : initiativePending
+      ? "Rolagem de iniciativa em andamento"
+      : blockingRolls
+        ? "Aguardando rolagem interativa"
+        : currentActorHidden
+          ? "Movimento nas sombras..."
+          : isGmUi && activeActor && !isActorNonPlayer
+            ? activeActorLease?.controller === "game_ai"
+              ? `IA local temporária ativa para ${activeActor.name}`
+              : `Vez de ${activeActor.name} (jogador)`
+            : `Aguardando a vez de ${activeActor?.name ?? "outro participante"}`;
 
   const fallImpactScope = useScopedFallImpactPreview(
     `${snapshot.sessionId}:${encounter?.runId ?? ""}:${snapshot.viewerRole}:${snapshot.you}:${snapshot.viewingAsPlayer}:${snapshot.viewingAsHeroId ?? ""}:${viewAsHeroId ?? ""}:${activeActor?.id ?? ""}:${encounter?.combat.round ?? ""}:${encounter?.combat.turnIndex ?? ""}:${presentationEpoch}`,
@@ -2101,6 +2146,38 @@ function SessionTableLive({
     );
   }, [isGmUi, myHeroId, snapshot.scene.pendingCheckRequests]);
 
+  // Relógio sincronizado para pedidos de teste / armadilhas de cena temporizados (10s)
+  const sceneCheckClockOffsetRef = useRef(0);
+  const [sceneCheckNowMs, setSceneCheckNowMs] = useState<number>(() => Date.now());
+  const hasTimedSceneChecks = (snapshot.scene.pendingCheckRequests ?? []).some(
+    (req) => typeof req.deadlineAtMs === "number",
+  );
+  useEffect(() => {
+    if (typeof snapshot.serverNowMs === "number" && Number.isFinite(snapshot.serverNowMs)) {
+      sceneCheckClockOffsetRef.current = snapshot.serverNowMs - Date.now();
+      setSceneCheckNowMs(Date.now() + sceneCheckClockOffsetRef.current);
+    }
+  }, [snapshot.serverNowMs]);
+  useEffect(() => {
+    if (!hasTimedSceneChecks) return;
+    const timer = window.setInterval(() => {
+      setSceneCheckNowMs(Date.now() + sceneCheckClockOffsetRef.current);
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [hasTimedSceneChecks]);
+  const lastSceneCheckExpireRef = useRef<number>(0);
+  useEffect(() => {
+    if (!hasTimedSceneChecks || paused) return;
+    const hasExpired = (snapshot.scene.pendingCheckRequests ?? []).some(
+      (req) => typeof req.deadlineAtMs === "number" && sceneCheckNowMs >= req.deadlineAtMs,
+    );
+    if (!hasExpired) return;
+    const realNow = Date.now();
+    if (realNow - lastSceneCheckExpireRef.current < 1500) return;
+    lastSceneCheckExpireRef.current = realNow;
+    onReload();
+  }, [hasTimedSceneChecks, paused, snapshot.scene.pendingCheckRequests, sceneCheckNowMs, onReload]);
+
   const activeHandout =
     snapshot.scene.activeHandout && snapshot.scene.activeHandout.id !== dismissedHandoutId
       ? snapshot.scene.activeHandout
@@ -2600,55 +2677,95 @@ function SessionTableLive({
             </div>
           )}
 
-          {/* Prompt de Pedido Interativo de Teste enviado pelo Mestre */}
+          {/* Prompt de Pedido Interativo de Teste / Armadilha enviado pelo Mestre */}
           {myPendingCheckRequests.length > 0 && !canResolvePendingAoo && (
             <div
               role="dialog"
               aria-label="Teste pedido pelo Mestre"
               data-testid="check-request-prompt"
-              className="absolute left-1/2 top-14 z-40 w-[min(380px,calc(100%-24px))] -translate-x-1/2 space-y-2 rounded-2xl border border-[#d4a054] bg-[#1a120e]/95 p-3.5 shadow-2xl backdrop-blur-md"
+              className="absolute left-1/2 top-14 z-40 w-[min(390px,calc(100%-24px))] -translate-x-1/2 space-y-2 rounded-2xl border border-[#d4a054] bg-[#1a120e]/95 p-3.5 shadow-2xl backdrop-blur-md"
             >
               <p className="text-[11px] font-semibold uppercase tracking-wider text-[#f0c36a]">
-                O Mestre pediu um teste
+                {myPendingCheckRequests.some((r) => r.sourceKind === "trap")
+                  ? "Armadilha! Role para resistir"
+                  : "O Mestre pediu um teste"}
               </p>
-              {myPendingCheckRequests.map((req) => (
-                <div
-                  key={req.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-[#3a2a1c] bg-[#241a12] px-3 py-2"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-semibold text-[#f3e6d0]">{req.label}</p>
-                    <p className="text-[11px] text-[#b9a48a]">
-                      {req.mode === "save"
-                        ? req.saveType === "fort"
-                          ? "Resistência de Fortitude"
-                          : req.saveType === "ref"
-                            ? "Resistência de Reflexos"
-                            : "Resistência de Vontade"
-                        : `Perícia (${
-                            myHeroSummary
-                              ? (findSkillLine(myHeroSummary.skills, req.skillId ?? "")?.name ??
-                                req.skillId)
-                              : req.skillId
-                          })`}
-                      {req.showDcToPlayers && req.dc > 0 ? ` · CD ${req.dc}` : ""}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={busy || paused}
-                    onClick={() =>
-                      void sendCommand({
-                        type: "player_fulfill_check",
-                        requestId: req.id,
-                      })
-                    }
-                    className="shrink-0 rounded-lg bg-[#c45c26] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#d9692f] disabled:opacity-50"
+              {myPendingCheckRequests.map((req) => {
+                const leftMs =
+                  typeof req.deadlineAtMs === "number"
+                    ? Math.max(0, req.deadlineAtMs - sceneCheckNowMs)
+                    : null;
+                const ratio =
+                  leftMs !== null
+                    ? Math.max(0, Math.min(1, leftMs / DEFAULT_INTERACTIVE_ROLL_TIMEOUT_MS))
+                    : null;
+                return (
+                  <div
+                    key={req.id}
+                    className="space-y-1.5 rounded-xl border border-[#3a2a1c] bg-[#241a12] px-3 py-2"
                   >
-                    Rolar agora
-                  </button>
-                </div>
-              ))}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-[#f3e6d0]">{req.label}</p>
+                        <p className="text-[11px] text-[#b9a48a]">
+                          {req.mode === "save"
+                            ? req.saveType === "fort"
+                              ? "Resistência de Fortitude"
+                              : req.saveType === "ref"
+                                ? "Resistência de Reflexos"
+                                : "Resistência de Vontade"
+                            : `Perícia (${
+                                myHeroSummary
+                                  ? (findSkillLine(myHeroSummary.skills, req.skillId ?? "")?.name ??
+                                    req.skillId)
+                                  : req.skillId
+                              })`}
+                          {req.showDcToPlayers && req.dc > 0
+                            ? ` · CD ${req.dc}`
+                            : !req.showDcToPlayers
+                              ? " · CD secreta"
+                              : ""}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busy || paused}
+                        onClick={() =>
+                          void sendCommand({
+                            type: "player_fulfill_check",
+                            requestId: req.id,
+                          })
+                        }
+                        className="shrink-0 rounded-lg bg-[#c45c26] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#d9692f] disabled:opacity-50"
+                      >
+                        Rolar agora
+                      </button>
+                    </div>
+                    {leftMs !== null && ratio !== null && (
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[10px] text-[#cbb699]">
+                          <span>
+                            {paused
+                              ? "Pausado pelo Mestre"
+                              : leftMs <= 0
+                                ? "Auto-rolando após 10s..."
+                                : "Auto-rolagem se não clicar"}
+                          </span>
+                          <span className="font-mono font-semibold text-[#f3e6d0]">
+                            {(leftMs / 1000).toFixed(1)}s
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#3a2a1c]">
+                          <div
+                            className="h-full bg-[#d4a054] transition-[width] duration-100 motion-reduce:transition-none"
+                            style={{ width: `${Math.round(ratio * 100)}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
 
@@ -2825,6 +2942,54 @@ function SessionTableLive({
                 </button>
               </div>
             </div>
+          )}
+
+          {/* Prompt de Rolagens Interativas de Combate (iniciativa, morrendo d%, saves, opostos) */}
+          {encounter?.combat.interactiveRolls?.enabled && (
+            <InteractiveRollPrompt
+              interactiveRolls={encounter.combat.interactiveRolls}
+              serverNowMs={snapshot.serverNowMs ?? null}
+              canResolveRequest={canResolveCombatRoll}
+              onResolveRoll={(req) =>
+                sendCommand({
+                  type: "combat_action",
+                  action: {
+                    type: "resolve-roll",
+                    actorId: req.actorId,
+                    rollRequestId: req.id,
+                    expectedRollVersion: req.version,
+                  },
+                })
+              }
+              onResolveBatch={(reqs) =>
+                sendCommand({
+                  type: "combat_action",
+                  action: {
+                    type: "resolve-rolls-batch",
+                    actorId: reqs[0]!.actorId,
+                    rollRequestIds: reqs.map((r) => r.id),
+                  },
+                })
+              }
+              onTimeoutCheck={() => {
+                if (!paused) onReload();
+              }}
+              busy={busy || paused}
+              phone={phone}
+              isGm={isGmUi}
+              onGmRollControl={
+                isGmUi
+                  ? (control) =>
+                      sendCommand({
+                        type: "gm_roll_control",
+                        action: control.action,
+                        ...(control.extraMs !== undefined ? { extraMs: control.extraMs } : {}),
+                        ...(control.mode !== undefined ? { mode: control.mode } : {}),
+                      })
+                  : undefined
+              }
+              hotkeysEnabled={!showMySheetModal}
+            />
           )}
 
           {/* Prompt de Ataque de Oportunidade (sem recusa automática por padrão; timer opcional pausável) */}

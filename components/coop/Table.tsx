@@ -249,9 +249,15 @@ export function Table({ id }: { id: string }) {
     };
     const payload = buildBody();
     if (!payload) return;
+    const isRollAction =
+      command.type === "act" &&
+      (command.action.type === "resolve-roll" ||
+        command.action.type === "resolve-rolls-batch");
     await send(
       payload,
-      command.type === "light" ? { retryLightOnConflict: buildBody } : undefined,
+      command.type === "light" || isRollAction
+        ? { retryLightOnConflict: buildBody }
+        : undefined,
     );
   };
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -349,6 +355,7 @@ export function Table({ id }: { id: string }) {
           admin={admin}
           busy={busy || offline}
           presentationEpoch={presentationEpoch}
+          onRefresh={() => void refresh()}
           exit={() => show(true)}
         />
       </>

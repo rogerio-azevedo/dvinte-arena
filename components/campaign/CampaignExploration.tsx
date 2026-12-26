@@ -1,16 +1,19 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { InteractiveRollPrompt } from "@/components/arena/InteractiveRollPrompt";
 import { FEATS } from "@/lib/data/srd";
 import { formatSigned } from "@/lib/game/labels";
 import {
   computeActionDc,
+  expireExplorationTrapRolls,
   getEligibleActions,
   getExplorationContext,
   getExplorationJournal,
   getSkillName,
   openExplorationTarget,
   resolveExplorationCheck,
+  resolveExplorationTrapRoll,
   type ExplorationActionEligibility,
   type ExplorationCategory,
   type ExplorationJournalEntry,
@@ -326,6 +329,8 @@ function CampaignExplorationScene({
           targetId: activeTarget.id,
           actionId: activeAction.id,
           characterId: effectiveHeroId,
+          interactiveTraps: true,
+          nowMs: Date.now(),
         });
         const record = next.exploration?.targets[activeTarget.id];
         const actorKey =
@@ -350,11 +355,47 @@ function CampaignExplorationScene({
     targets: context.targets.filter((target) => targetCategories(target) === category),
   })).filter((group) => group.targets.length > 0);
 
+  const pendingTrapRolls = save.exploration?.pendingTrapRolls ?? [];
+  const resolvedTrapRolls = save.exploration?.resolvedTrapRolls ?? [];
+
   return (
     <section
       aria-label="Exploração da cena"
-      className="space-y-3 rounded-2xl border border-[#3a2a1c] bg-[#1a120e] p-4"
+      className="relative space-y-3 rounded-2xl border border-[#3a2a1c] bg-[#1a120e] p-4"
     >
+      {(pendingTrapRolls.length > 0 || resolvedTrapRolls.length > 0) && (
+        <InteractiveRollPrompt
+          standalonePending={pendingTrapRolls}
+          standaloneRecentResolved={resolvedTrapRolls}
+          canResolveRequest={() => true}
+          onResolveRoll={(req) => {
+            onCommit((current) =>
+              resolveExplorationTrapRoll(current, {
+                rollRequestId: req.id,
+                source: "manual",
+                nowMs: Date.now(),
+              }),
+            );
+          }}
+          onResolveBatch={(reqs) => {
+            onCommit((current) =>
+              reqs.reduce(
+                (acc, req) =>
+                  resolveExplorationTrapRoll(acc, {
+                    rollRequestId: req.id,
+                    source: "manual",
+                    nowMs: Date.now(),
+                  }),
+                current,
+              ),
+            );
+          }}
+          onTimeoutCheck={() => {
+            onCommit((current) => expireExplorationTrapRolls(current, Date.now()).save);
+          }}
+          busy={busy}
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <button
           type="button"

@@ -55,6 +55,15 @@ import {
   type AttackChoice,
   type SpellCastOptions,
 } from "./arena/ActionBar";
+import {
+  hasBlockingPendingRolls,
+  isInitiativePending,
+  type PendingRollRequest,
+} from "@/lib/rules/interactive-rolls";
+import {
+  InteractiveRollPrompt,
+  type GmRollTimerControlAction,
+} from "./arena/InteractiveRollPrompt";
 import { AooPrompt } from "./arena/AooPrompt";
 import { BottomSheet } from "./arena/BottomSheet";
 import { ClimbPrompt, groupClimbActions } from "./arena/ClimbPrompt";
@@ -129,6 +138,11 @@ export function ArenaClient({
   skipInitialPlayback = false,
   sheetContext,
   sheetRevision,
+  serverNowMs,
+  onExpirePendingRolls,
+  canResolveRoll,
+  isGm = false,
+  onGmRollControl,
 }: {
   title: string;
   combat: CombatState;
@@ -185,6 +199,11 @@ export function ArenaClient({
   skipInitialPlayback?: boolean;
   sheetContext?: EffectiveSheetContextKind;
   sheetRevision?: string;
+  serverNowMs?: number | null;
+  onExpirePendingRolls?: () => void | Promise<void>;
+  canResolveRoll?: (req: PendingRollRequest) => boolean;
+  isGm?: boolean;
+  onGmRollControl?: (control: GmRollTimerControlAction) => void | Promise<void>;
   renderEndOverlay?: (args: {
     combat: CombatState;
     presenting: boolean;
@@ -192,7 +211,12 @@ export function ArenaClient({
     accumulatedDamage: DamageTally;
   }) => ReactNode;
 }) {
-  const actor = combat.status === "active" ? currentActor(combat) : null;
+  const blockingRolls = hasBlockingPendingRolls(combat);
+  const initiativePending = isInitiativePending(combat);
+  const actor =
+    combat.status === "active" && combat.initiative.length > 0 && !initiativePending
+      ? currentActor(combat)
+      : null;
   const pending = combat.pendingAoo;
   const pendingShield = combat.pendingHellfireShield;
   const reactor = pending
@@ -201,12 +225,22 @@ export function ArenaClient({
   const shieldDefender = pendingShield
     ? combat.combatants.find((c) => c.id === pendingShield.defenderId)
     : null;
-  const canReact = Boolean(pending && reactor && canControl(reactor.id) && !busy);
+  const canReact = Boolean(pending && reactor && canControl(reactor.id) && !busy && !blockingRolls);
   const canReactShield = Boolean(
-    pendingShield && shieldDefender && canControl(shieldDefender.id) && !busy,
+    pendingShield && shieldDefender && canControl(shieldDefender.id) && !busy && !blockingRolls,
   );
-  const ownTurn = Boolean(actor && canControl(actor.id) && !pending && !pendingShield);
+  const ownTurn = Boolean(actor && canControl(actor.id) && !pending && !pendingShield && !blockingRolls);
   const playerTurn = Boolean(ownTurn && !busy);
+  const effectiveCanResolveRoll = useCallback(
+    (req: PendingRollRequest) => {
+      if (canResolveRoll) return canResolveRoll(req);
+      if (req.authorizedController === "ai") return false;
+      if (req.authorizedController === "gm") return Boolean(isGm);
+      if (you && req.authorizedOwnerUserId) return req.authorizedOwnerUserId === you;
+      return canControl(req.actorId);
+    },
+    [canResolveRoll, isGm, you, canControl],
+  );
   const legal = useMemo(
     () => (ownTurn && actor ? getLegalActions(combat, actor.id).filter(action =>
       (action.type !== "turn-undead" && action.type !== "greater-turn-undead") || !vision?.enabled ||
@@ -528,11 +562,15 @@ export function ArenaClient({
   const banner =
     turnBannerOverride !== undefined
       ? (turnBannerOverride ?? "")
-      : actor
-        ? canControl(actor.id)
-          ? `Sua vez — ${actor.name}`
-          : `Turno de ${actor.name}`
-        : "";
+      : initiativePending
+        ? "Role sua iniciativa!"
+        : blockingRolls
+          ? ""
+          : actor
+            ? canControl(actor.id)
+              ? `Sua vez — ${actor.name}`
+              : `Turno de ${actor.name}`
+            : "";
 
   const resolveSheetCandidateId = useCallback(
     (preferredActorId?: string | null): string | null => {
@@ -659,7 +697,11 @@ export function ArenaClient({
   const idleActorId = actor?.id;
   const idleTurnKey = `${combat.round}:${combat.turnIndex}:${combat.log.length}`;
   const idleReady = Boolean(
-    playerTurn && idleActorId && !presenting && onlyEndTurnRemains(combat, idleActorId),
+    playerTurn &&
+      !blockingRolls &&
+      idleActorId &&
+      !presenting &&
+      onlyEndTurnRemains(combat, idleActorId),
   );
   useEffect(() => {
     if (!idleReady || !idleActorId) return;
@@ -1602,6 +1644,34 @@ export function ArenaClient({
                   </button>
                 </div>
               </div>
+            )}
+            {combat.interactiveRolls?.enabled && (
+              <InteractiveRollPrompt
+                interactiveRolls={combat.interactiveRolls}
+                serverNowMs={serverNowMs}
+                canResolveRequest={effectiveCanResolveRoll}
+                onResolveRoll={(req) =>
+                  onAction({
+                    type: "resolve-roll",
+                    actorId: req.actorId,
+                    rollRequestId: req.id,
+                    expectedRollVersion: req.version,
+                  })
+                }
+                onResolveBatch={(reqs) =>
+                  onAction({
+                    type: "resolve-rolls-batch",
+                    actorId: reqs[0]!.actorId,
+                    rollRequestIds: reqs.map((r) => r.id),
+                  })
+                }
+                onTimeoutCheck={onExpirePendingRolls}
+                busy={Boolean(busy)}
+                phone={phone}
+                isGm={isGm}
+                onGmRollControl={onGmRollControl}
+                hotkeysEnabled={!sheetId && !tradeOpen}
+              />
             )}
             {pending && canReact && reactor && !animating && !view.playing && (
               <AooPrompt

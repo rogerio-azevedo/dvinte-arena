@@ -78,7 +78,8 @@ import {
 } from "@/lib/campaign/valdoria";
 import { applyPlayerAction } from "@/lib/game/arena-session";
 import { MAX_PARTY_SIZE } from "@/lib/game/progression";
-import { currentActor } from "@/lib/rules/combat/engine";
+import { currentActor, expirePendingRolls } from "@/lib/rules/combat/engine";
+import { hasBlockingPendingRolls } from "@/lib/rules/interactive-rolls";
 import { canAct, isOutOfFight } from "@/lib/rules/conditions";
 import {
   beginPostCombatExploration,
@@ -136,7 +137,15 @@ function subscribeLegacyStorage(onStoreChange: () => void): () => void {
 }
 
 function monstersActing(combat: CombatState | null): boolean {
-  if (!combat || combat.status !== "active" || combat.pendingAoo) return false;
+  if (
+    !combat ||
+    combat.status !== "active" ||
+    combat.pendingAoo ||
+    hasBlockingPendingRolls(combat) ||
+    combat.initiative.length === 0
+  ) {
+    return false;
+  }
   const actor = currentActor(combat);
   return actor.team === "monsters" && canAct(actor);
 }
@@ -339,7 +348,11 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
     const latest = getClientCampaignSnapshot().save;
     const combat = latest.activeCombat;
     if (latest.phase !== "combat" || !combat) return;
-    const reacting = action.type === "aoo" || action.type === "decline-aoo";
+    const reacting =
+      action.type === "aoo" ||
+      action.type === "decline-aoo" ||
+      action.type === "resolve-roll" ||
+      action.type === "resolve-rolls-batch";
     if (monstersActing(combat) && !reacting) return;
     try {
       if (activeCombatScopeKey && latest.activeCombatVision?.enabled) {
@@ -353,13 +366,31 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
             combat,
             action,
             vision: latest.activeCombatVision,
-            applyOpts: { aooMode: "prompt" },
+            applyOpts: {
+              aooMode: "prompt",
+              rollResolutionSource: "manual",
+              nowMs: Date.now(),
+            },
           }).combat
-        : applyPlayerAction(combat, action, { autoMonsters: false });
+        : applyPlayerAction(combat, action, {
+            autoMonsters: false,
+            rollResolutionSource: "manual",
+            nowMs: Date.now(),
+          });
       commitCampaignSave(updateActiveCombat(latest, nextCombat));
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ação ilegal");
+    }
+  }
+
+  function handleExpirePendingRolls() {
+    const latest = getClientCampaignSnapshot().save;
+    const combat = latest.activeCombat;
+    if (latest.phase !== "combat" || !combat) return;
+    const exp = expirePendingRolls(combat, Date.now(), { aooMode: "prompt" });
+    if (exp.changed) {
+      commitCampaignSave(updateActiveCombat(latest, exp.combat));
     }
   }
 
@@ -493,7 +524,16 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
       if (current.activeChapterId !== initial.activeChapterId || current.phase !== initial.phase ||
         journeyStage(current)?.id !== journeyStage(initial)?.id || current.activeCombat?.status === "active") return;
       const prepared = reconcileStorySaveCompanions(current, sources);
-      commitCampaignSave(retry ? restartChapterFromCheckpoint(prepared) : startChapterCombat(prepared, chapterId));
+      const interactiveRolls = {
+        enabled: true as const,
+        defaultTimeoutMs: 10_000,
+        nowMs: Date.now(),
+      };
+      commitCampaignSave(
+        retry
+          ? restartChapterFromCheckpoint(prepared, undefined, interactiveRolls)
+          : startChapterCombat(prepared, chapterId, undefined, interactiveRolls),
+      );
     };
     if (!missing || charactersAuthStatus === "guest") {
       try { enter(accountCompanions); } catch (err) {
@@ -703,8 +743,9 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
         return save.party.find((h) => h.id === activeExploreHeroId) ?? save.party[0] ?? null;
       }
       if (activeCombat.status !== "active") return null;
-      const cur = currentActor(activeCombat);
-      if (cur.team === "party") {
+      const cur =
+        activeCombat.initiative.length > 0 ? currentActor(activeCombat) : null;
+      if (cur && cur.team === "party") {
         return save.party.find((h) => h.id === cur.id) ?? null;
       }
       return save.party.find((h) => {
@@ -874,10 +915,12 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
           builds={save.party}
           stage={activeChapter.number}
           canControl={(id) =>
-            !busy && isPlayerControlledStoryCombatant(activeCombat, save.party, id)
+            (!busy || hasBlockingPendingRolls(activeCombat)) &&
+            isPlayerControlledStoryCombatant(activeCombat, save.party, id)
           }
           busy={busy}
           onAction={handleAction}
+          onExpirePendingRolls={handleExpirePendingRolls}
           canEditBuild={() => false}
           onPresentingChange={handlePresentingChange}
           accessibleTargets

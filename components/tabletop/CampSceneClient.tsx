@@ -31,7 +31,8 @@ import {
   unlockSceneAudio,
 } from "@/lib/audio/scene-cues";
 import type { SoundCatalogEntry } from "@/lib/audio/sound-catalog";
-import { currentActor } from "@/lib/rules/combat/engine";
+import { currentActor, expirePendingRolls } from "@/lib/rules/combat/engine";
+import { hasBlockingPendingRolls } from "@/lib/rules/interactive-rolls";
 import { canAct } from "@/lib/rules/conditions";
 import type { CombatAction, CombatState, HighlightSquare, Position } from "@/lib/rules/types";
 import {
@@ -108,7 +109,15 @@ function shortRaceVisionTag(raceId: string): string {
 }
 
 function monstersActing(combat: CombatState | null): boolean {
-  if (!combat || combat.status !== "active" || combat.pendingAoo) return false;
+  if (
+    !combat ||
+    combat.status !== "active" ||
+    combat.pendingAoo ||
+    hasBlockingPendingRolls(combat) ||
+    combat.initiative.length === 0
+  ) {
+    return false;
+  }
   const actor = currentActor(combat);
   return actor.team === "monsters" && canAct(actor);
 }
@@ -680,7 +689,14 @@ export function CampSceneClient({ returnHref = "/mesa" }: { returnHref?: string 
 
   function handleStartAmbush() {
     unlockSceneAudio();
-    const started = transitionSceneToCombat(scene, { seed: Date.now() % 100000 });
+    const started = transitionSceneToCombat(scene, {
+      seed: Date.now() % 100000,
+      interactiveRolls: {
+        enabled: true,
+        defaultTimeoutMs: 10_000,
+        nowMs: Date.now(),
+      },
+    });
     setCombat(started);
     setCombatError(null);
     setPresenting(false);
@@ -688,14 +704,32 @@ export function CampSceneClient({ returnHref = "/mesa" }: { returnHref?: string 
 
   function handleCombatAction(action: CombatAction) {
     if (!combat) return;
-    const reacting = action.type === "aoo" || action.type === "decline-aoo";
+    const reacting =
+      action.type === "aoo" ||
+      action.type === "decline-aoo" ||
+      action.type === "resolve-roll" ||
+      action.type === "resolve-rolls-batch";
     if (combatBusy && !reacting) return;
     try {
-      setCombat(applyPlayerAction(combat, action, { autoMonsters: false }));
+      setCombat(
+        applyPlayerAction(combat, action, {
+          autoMonsters: false,
+          rollResolutionSource: "manual",
+          nowMs: Date.now(),
+        }),
+      );
       setCombatError(null);
     } catch (err) {
       setCombatError(err instanceof Error ? err.message : "Ação ilegal");
     }
+  }
+
+  function handleExpireCombatRolls() {
+    setCombat((current) => {
+      if (!current) return current;
+      const exp = expirePendingRolls(current, Date.now(), { aooMode: "prompt" });
+      return exp.changed ? exp.combat : current;
+    });
   }
 
   if (combat) {
@@ -719,6 +753,7 @@ export function CampSceneClient({ returnHref = "/mesa" }: { returnHref?: string 
           canControl={(actorId) => scene.party.some((h) => h.id === actorId)}
           busy={combatBusy}
           onAction={handleCombatAction}
+          onExpirePendingRolls={handleExpireCombatRolls}
           onReturn={() => setCombat(null)}
           onRematch={handleStartAmbush}
           onPresentingChange={setPresenting}

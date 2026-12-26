@@ -17,6 +17,7 @@ import { heroOwnedLightItems } from "@/lib/campaign/vision";
 import { getCatalogItem } from "@/lib/data/srd";
 import { campaignBattlePreset } from "@/lib/minis/campaign-battle-presets";
 import { currentActor } from "@/lib/rules/combat/engine";
+import { isInitiativePending } from "@/lib/rules/interactive-rolls";
 import { chebyshevSquares } from "@/lib/rules/grid";
 import {
   CAMPAIGN_VALDORIA,
@@ -381,17 +382,19 @@ export function Battle({
   play,
   busy,
   presentationEpoch = 0,
+  onRefresh,
   exit,
-}: Props & { presentationEpoch?: number; exit: () => void }) {
+}: Props & { presentationEpoch?: number; onRefresh?: () => void | Promise<void>; exit: () => void }) {
   const { chapter, stage, progress } = scene(state);
   const combat = progress.activeCombat!;
+  const initiativePending = isInitiativePending(combat);
   const encounter =
     stage?.kind === "encounter" || stage?.kind === "camp"
       ? stage.encounter
       : chapter.encounter;
   const unit = combat.pendingAoo
     ? combat.combatants.find((c) => c.id === combat.pendingAoo!.reactorId)
-    : combat.status === "active"
+    : combat.status === "active" && combat.initiative.length > 0 && !initiativePending
       ? currentActor(combat)
       : undefined;
   const won = combat.status === "party_won";
@@ -534,6 +537,8 @@ export function Battle({
       }
       busy={busy}
       onAction={(action) => play({ type: "act", action })}
+      serverNowMs={state.serverNowMs ?? null}
+      onExpirePendingRolls={onRefresh}
       canEditBuild={() => false}
       accessibleTargets
       shell={{
@@ -572,13 +577,15 @@ export function Battle({
             data-testid="turn"
             className="rounded-xl bg-black/80 px-4 py-1 text-sm text-amber-100"
           >
-            {unit?.ownerId === state.you
-              ? unit.companionMeta
-                ? "Sua vez · " + unit.name
-                : "Sua vez"
-              : unit
-                ? "Vez de " + unit.name
-                : "Fim do encontro"}{" "}
+            {initiativePending
+              ? "Rolagem de iniciativa"
+              : unit?.ownerId === state.you
+                ? unit.companionMeta
+                  ? "Sua vez · " + unit.name
+                  : "Sua vez"
+                : unit
+                  ? "Vez de " + unit.name
+                  : "Fim do encontro"}{" "}
             · rev. {state.revision}
           </div>
         )

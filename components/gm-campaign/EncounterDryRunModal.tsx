@@ -12,6 +12,8 @@ import { filterPublicMusicCombatants, resolveCombatMusicTrack } from "@/lib/audi
 import { ActionBar } from "@/components/arena/ActionBar";
 import { useScopedFallImpactPreview } from "@/components/arena/useScopedFallImpactPreview";
 import { AooPrompt } from "@/components/arena/AooPrompt";
+import { InteractiveRollPrompt } from "@/components/arena/InteractiveRollPrompt";
+import { expirePendingRolls } from "@/lib/rules/combat/engine";
 import { ClimbPrompt } from "@/components/arena/ClimbPrompt";
 import { CombatLogBody } from "@/components/arena/CombatLog";
 import { DiceResultCard, DiceResultLine } from "@/components/arena/DiceResultCard";
@@ -752,6 +754,39 @@ export function EncounterDryRunModal({
                   )}
                 <UnseenPresenceBadge vision={projected.rawVision} />
               </div>
+            )}
+
+            {/* Prompt de Rolagens Interativas no Dry-Run */}
+            {state.run.combat.interactiveRolls?.enabled && (
+              <InteractiveRollPrompt
+                interactiveRolls={state.run.combat.interactiveRolls}
+                canResolveRequest={(req) => req.authorizedController !== "ai"}
+                onResolveRoll={(req) =>
+                  applyPlayerAction({
+                    type: "resolve-roll",
+                    actorId: req.actorId,
+                    rollRequestId: req.id,
+                    expectedRollVersion: req.version,
+                  })
+                }
+                onResolveBatch={(reqs) =>
+                  applyPlayerAction({
+                    type: "resolve-rolls-batch",
+                    actorId: reqs[0]!.actorId,
+                    rollRequestIds: reqs.map((r) => r.id),
+                  })
+                }
+                onTimeoutCheck={() => {
+                  const exp = expirePendingRolls(state.run.combat, Date.now(), { aooMode: "prompt" });
+                  if (exp.changed) {
+                    onChangeState({
+                      ...state,
+                      run: { ...state.run, combat: exp.combat },
+                    });
+                  }
+                }}
+                phone={phone}
+              />
             )}
 
             {/* Prompt de Ataque de Oportunidade no modo jogável (sem recusa automática) */}

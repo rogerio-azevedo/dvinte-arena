@@ -44,6 +44,7 @@ interface ArenaPayload {
   builds: CharacterBuild[];
   combat: CombatState;
   version: number;
+  serverNowMs?: number;
   you: string | null;
   reward?: StageReward | null;
   damageHistory?: DamageTally;
@@ -376,6 +377,8 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
           )
         }
         onAction={onAction}
+        serverNowMs={data.serverNowMs ?? null}
+        onExpirePendingRolls={() => void refresh()}
         onReturn={() => void leaveArena()}
         accessibleTargets
         shell={{

@@ -1562,23 +1562,36 @@ export function GmSessionControlPanel({
                     </p>
                     {pendingHeroes.length > 0 && (
                       <div className="flex flex-wrap gap-1 pt-0.5">
-                        {pendingHeroes.map((m) => (
-                          <button
-                            key={m.heroId!}
-                            type="button"
-                            disabled={busy}
-                            onClick={() =>
-                              void onSend({
-                                type: "player_fulfill_check",
-                                requestId: req.id,
-                                heroId: m.heroId!,
-                              })
-                            }
-                            className="rounded border border-[#3a2a1c] bg-[#221812] px-2 py-0.5 text-[10px] text-[#e6d7be] hover:border-[#d4a054]"
-                          >
-                            Rolar por {m.heroName ?? m.alias}
-                          </button>
-                        ))}
+                        {pendingHeroes.map((m) => {
+                          const hasManualLease = (snapshot.activePcControlLeases ?? []).some(
+                            (l) => l.combatantId === m.heroId && l.controller === "gm_manual",
+                          );
+                          const canGmRollForAbsent = !m.online || hasManualLease;
+                          return canGmRollForAbsent ? (
+                            <button
+                              key={m.heroId!}
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                void onSend({
+                                  type: "player_fulfill_check",
+                                  requestId: req.id,
+                                  heroId: m.heroId!,
+                                })
+                              }
+                              className="rounded border border-[#3a2a1c] bg-[#221812] px-2 py-0.5 text-[10px] text-[#e6d7be] hover:border-[#d4a054]"
+                            >
+                              Rolar por {m.heroName ?? m.alias} (ausente)
+                            </button>
+                          ) : (
+                            <span
+                              key={m.heroId!}
+                              className="rounded border border-[#3a2a1c]/60 bg-[#1a130e] px-2 py-0.5 text-[10px] text-[#b9a48a]"
+                            >
+                              Aguardando {m.heroName ?? m.alias}
+                            </span>
+                          );
+                        })}
                       </div>
                     )}
                   </div>

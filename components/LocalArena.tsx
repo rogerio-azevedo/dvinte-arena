@@ -40,11 +40,13 @@ import {
   applyPlayerAction,
   defaultAerialDemoParty,
   defaultHandholdDemoParty,
+  expireArenaPendingRolls,
   startArenaCombat,
   startTacticalScenarioCombat,
   TACTICAL_SCENARIOS,
   type TacticalScenarioId,
 } from "@/lib/game/arena-session";
+import { hasBlockingPendingRolls } from "@/lib/rules/interactive-rolls";
 import { mergeTally, tallyDamage, type DamageTally } from "@/lib/game/damage-meter";
 import { equipItem, unequipItem } from "@/lib/game/inventory";
 import { rollLoot } from "@/lib/game/loot";
@@ -55,8 +57,31 @@ import type { AnimalCompanionRecord } from "@/lib/rules/companions";
 import { canAct } from "@/lib/rules/conditions";
 import type { AiDifficulty, CharacterBuild, CombatAction, CombatState, StageReward } from "@/lib/rules/types";
 
+const LOCAL_ARENA_SESSION_KEY = "dvinte.localArena.activeRun.v1";
+
+interface PersistedLocalArenaRun {
+  builds: CharacterBuild[];
+  companions: AnimalCompanionRecord[];
+  stage: number;
+  title: string;
+  combat: CombatState;
+  damageHistory: DamageTally;
+  tacticalMode: boolean;
+  scenarioId: TacticalScenarioId | null;
+  runIsSandbox: boolean;
+  activeSandboxRefs: PlayableHeroRef[];
+}
+
 function monstersActing(combat: CombatState | null): boolean {
-  if (!combat || combat.status !== "active" || combat.pendingAoo) return false;
+  if (
+    !combat ||
+    combat.status !== "active" ||
+    combat.pendingAoo ||
+    hasBlockingPendingRolls(combat)
+  ) {
+    return false;
+  }
+  if (combat.initiative.length === 0) return false;
   const actor = currentActor(combat);
   return actor.team === "monsters" && canAct(actor);
 }
@@ -122,7 +147,67 @@ export function LocalArena() {
         setCampaignHeroes([]);
         setAccountCompanions([]);
       });
+    // Preserva combate ativo no reload (inclusive rolagens pendentes sem reiniciar prazo de 10s)
+    if (typeof window !== "undefined") {
+      try {
+        const raw = window.sessionStorage.getItem(LOCAL_ARENA_SESSION_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as PersistedLocalArenaRun;
+          if (parsed?.combat && parsed.combat.status === "active" && Array.isArray(parsed.builds)) {
+            const exp = expireArenaPendingRolls(parsed.combat, Date.now());
+            setBuilds(parsed.builds);
+            setCompanions(parsed.companions ?? []);
+            setStage(parsed.stage ?? 1);
+            setTitle(parsed.title ?? "Arena Local");
+            setDamageHistory(parsed.damageHistory ?? {});
+            setTacticalMode(Boolean(parsed.tacticalMode));
+            setScenarioId(parsed.scenarioId ?? null);
+            setRunIsSandbox(Boolean(parsed.runIsSandbox));
+            setActiveSandboxRefs(parsed.activeSandboxRefs ?? []);
+            setCombat(exp.changed ? exp.combat : parsed.combat);
+          }
+        }
+      } catch {
+        // Ignora snapshot corrompido
+      }
+    }
   }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      if (!combat || combat.status !== "active") {
+        window.sessionStorage.removeItem(LOCAL_ARENA_SESSION_KEY);
+        return;
+      }
+      const snapshot: PersistedLocalArenaRun = {
+        builds,
+        companions,
+        stage,
+        title,
+        combat,
+        damageHistory,
+        tacticalMode,
+        scenarioId,
+        runIsSandbox,
+        activeSandboxRefs,
+      };
+      window.sessionStorage.setItem(LOCAL_ARENA_SESSION_KEY, JSON.stringify(snapshot));
+    } catch {
+      // Ignora limite de quota do sessionStorage
+    }
+  }, [
+    combat,
+    builds,
+    companions,
+    stage,
+    title,
+    damageHistory,
+    tacticalMode,
+    scenarioId,
+    runIsSandbox,
+    activeSandboxRefs,
+  ]);
 
   const selectionIsSandbox =
     deriveLobbyProgressionPolicy(selectedRefs) === "sandbox";
@@ -229,6 +314,13 @@ export function LocalArena() {
   }
 
   function returnToSelection() {
+    if (typeof window !== "undefined") {
+      try {
+        window.sessionStorage.removeItem(LOCAL_ARENA_SESSION_KEY);
+      } catch {
+        // ignore
+      }
+    }
     setCombat(null);
     setReward(null);
     setError(null);
@@ -267,6 +359,11 @@ export function LocalArena() {
       stage: nextStage,
       seed,
       autoMonsters: false,
+      interactiveRolls: {
+        enabled: true,
+        defaultTimeoutMs: 10_000,
+        nowMs: Date.now(),
+      },
     });
     setStage(nextStage);
     setTitle(started.title);
@@ -422,6 +519,11 @@ export function LocalArena() {
         difficulty: labDifficulty,
         fallImpactEnabled,
         autoMonsters: false,
+        interactiveRolls: {
+          enabled: true,
+          defaultTimeoutMs: 10_000,
+          nowMs: Date.now(),
+        },
       });
       setRunIsSandbox(nextSandbox);
       setBuilds(party);
@@ -483,14 +585,32 @@ export function LocalArena() {
 
   function handleAction(action: CombatAction) {
     if (!combat) return;
-    const reacting = action.type === "aoo" || action.type === "decline-aoo";
+    const reacting =
+      action.type === "aoo" ||
+      action.type === "decline-aoo" ||
+      action.type === "resolve-roll" ||
+      action.type === "resolve-rolls-batch";
     if (busy && !reacting) return;
     try {
-      setCombat(applyPlayerAction(combat, action, { autoMonsters: false }));
+      setCombat(
+        applyPlayerAction(combat, action, {
+          autoMonsters: false,
+          rollResolutionSource: "manual",
+          nowMs: Date.now(),
+        }),
+      );
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ação ilegal");
     }
+  }
+
+  function handleExpirePendingRolls() {
+    setCombat((current) => {
+      if (!current) return current;
+      const expired = expireArenaPendingRolls(current, Date.now());
+      return expired.changed ? expired.combat : current;
+    });
   }
 
   async function handleLocalSandboxEquipment(
@@ -963,6 +1083,7 @@ export function LocalArena() {
         canControl={() => true}
         busy={busy}
         onAction={handleAction}
+        onExpirePendingRolls={handleExpirePendingRolls}
         reward={tacticalMode && combat.status === "party_won" ? { stage, xpEach: 0, items: {} } : reward}
         sandbox={runIsSandbox || tacticalMode}
         canEditBuild={() => true}
