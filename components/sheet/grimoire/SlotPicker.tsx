@@ -37,7 +37,7 @@ interface SlotPickerProps {
     quantity: number,
     metamagicFeatId?: DurationMetamagicFeat,
   ) => Promise<boolean>;
-  onReplace: (spell: CompendiumSearchItem) => Promise<boolean>;
+  onReplace: (spell: CompendiumSearchItem,metamagicFeatId?:DurationMetamagicFeat) => Promise<boolean>;
   onLearn: (spell: CompendiumSearchItem) => Promise<boolean>;
   onScribe: (spell: CompendiumSearchItem) => Promise<boolean>;
 }
@@ -735,18 +735,18 @@ export function SlotPicker({
                       </div>
                     </div>
 
-                    {eligible && !needsScribe && !isDomain && !isReplace && !isLearn && !isScribe && isUpcast && (
+                    {eligible && !needsScribe && !isLearn && !isScribe && isUpcast && (
                       <div className="flex flex-wrap gap-2">
                         {(["extend-spell", "persistent-spell"] as const).filter(feat =>
-                          nativeCircle + metamagicSlotAdjustment(feat) === request.targetCircle &&
+                          (isDomain ? effectiveLists.some(list=>item.spellLevels?.[list]!==undefined && item.spellLevels[list]!+metamagicSlotAdjustment(feat)===request.targetCircle) : nativeCircle + metamagicSlotAdjustment(feat) === request.targetCircle) &&
                           !validateDurationMetamagic(build.feats, item.id, feat)
                         ).map(feat => <button key={feat} type="button" disabled={busy}
                           className="rounded-lg border border-amber-600/60 px-3 py-2 text-amber-100 disabled:opacity-40"
                           onClick={async () => {
-                            const ok = await onPrepare(item, qty, feat);
-                            if (ok && nextNormalFree <= 0) onClose();
+                            const ok = isReplace?await onReplace(item,feat):await onPrepare(item,isDomain?1:qty,feat);
+                            if (ok && (isDomain || isReplace || nextNormalFree <= 0)) onClose();
                           }}>
-                          Preparar {feat === "persistent-spell" ? "Persistente (24h, +6)" : "Estendida (×2, +1)"}
+                          {isReplace?"Substituir por":"Preparar"} {feat === "persistent-spell" ? "Persistente (24h, +6)" : "Estendida (×2, +1)"}
                         </button>)}
                       </div>
                     )}

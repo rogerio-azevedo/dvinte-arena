@@ -1,3 +1,4 @@
+import { domainSpellCircle, findDomainSpellCircle } from "./domain-spells";
 import { metamagicSlotAdjustment, validateDurationMetamagic } from "@/lib/rules/spells/metamagic";
 import {
   SPELL_COMPENDIUM_GM_DOMAINS,
@@ -1152,15 +1153,28 @@ export function buildPreparedSpellEntries(
       if (!parsed) continue;
       const prog = progById.get(parsed.progressionId);
       if (!prog) continue;
+      if (explicitDomainKeys.has(`${parsed.progressionId}:${parsed.circle}`)) continue;
       explicitDomainKeys.add(`${parsed.progressionId}:${parsed.circle}`);
+      const engineSpell=SPELLS.find(s=>s.id===spellId);
+      const domains=effectiveDomains(build);
+      const tag=build.grimoire?.domainPreparedMetamagic?.[rawKey];
+      const source=engineSpell ? findDomainSpellCircle(engineSpell,domains) : null;
+      const validTag=Boolean(tag && engineSpell && tag.spellId===spellId && prog.caster==="divine" &&
+        parsed.progressionId==="cleric" && domains.includes(tag.domainId) &&
+        domainSpellCircle(engineSpell,tag.domainId)===tag.nativeCircle &&
+        tag.nativeCircle+metamagicSlotAdjustment(tag.featId)===parsed.circle &&
+        parsed.circle<=prog.maxUnlockedCircle &&
+        (applyAbilityBonusSlots(prog.baseSlotsPerDay,scores[prog.spellAbility])[parsed.circle]??0)>0 &&
+        scores[prog.spellAbility]>=10+parsed.circle && !validateDurationMetamagic(build.feats,spellId,tag.featId));
       entries.push({
         entryId: `prep:${parsed.progressionId}:${parsed.circle}:dom:${spellId}`,
         spellId,
         progressionId: parsed.progressionId,
         circle: parsed.circle,
         domainRestricted: true,
+        ...(tag ? {preparedMetamagic:tag,nativeDomainCircle:tag.nativeCircle} : source && source.circle<=parsed.circle ? {nativeDomainCircle:source.circle} : {}),
         spent: false,
-        executable: isEngineExecutableSpell(spellId),
+        executable: isEngineExecutableSpell(spellId) && (!tag || validTag),
       });
     }
 

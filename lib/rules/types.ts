@@ -1310,6 +1310,8 @@ export interface CombatPreparedSpellEntry {
   progressionId: string;
   circle: number;
   domainRestricted: boolean;
+  /** Circulo nativo no dominio, separado do espaco ocupado. */
+  nativeDomainCircle?: number;
   spent: boolean;
   executable: boolean;
   /** Metadados presentes quando esta entrada de domínio foi substituída por magia arcana via Anyspell. */
@@ -1819,6 +1821,10 @@ export interface PreparedMetamagicTag {
   nativeCircle: number;
 }
 
+export interface PreparedDomainMetamagicTag extends PreparedMetamagicTag {
+  domainId:string;
+}
+
 export interface CharacterGrimoire {
   /** Magias inscritas no grimório (Mago). */
   spellbook?: string[];
@@ -1830,6 +1836,8 @@ export interface CharacterGrimoire {
   preparedMetamagic?: Record<string, (PreparedMetamagicTag | null)[]>;
   /** Magias preparadas especificamente em espaços reservados de domínio por círculo ("1".."9" ou "cleric:1".."cleric:9"). */
   domainPreparedSpells?: Record<string, string>;
+  /** Preparo convencional no unico espaco reservado de dominio do circulo. */
+  domainPreparedMetamagic?: Record<string, PreparedDomainMetamagicTag>;
   /** Preparos arcanos ativos via Anyspell / Anyspell Maior (substituição atômica do slot de domínio, sem aprender a magia). */
   anyspellPreparations?: Record<string, AnyspellPreparationMeta>;
   /** Snapshots leves certificados pelo servidor (evita empacotar 608 magias no bundle cliente). */

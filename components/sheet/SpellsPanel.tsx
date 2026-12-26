@@ -1382,7 +1382,7 @@ export function SpellsPanel({
               }${pickerRequest.targetCircle}º)`,
             )
           }
-          onReplace={(spell) => {
+          onReplace={(spell,metamagicFeatId) => {
             const target = pickerRequest.replaceTarget;
             if (!target) return Promise.resolve(false);
             return runGrimoire(
@@ -1395,6 +1395,7 @@ export function SpellsPanel({
                 slotKind: pickerRequest.slotKind,
                 domainSlot: pickerRequest.slotKind === "domain",
                 storageKey: target.storageKey,
+                ...(metamagicFeatId ? {metamagicFeatId} : {}),
                 ...(pickerRequest.slotKind === "normal"
                   ? { occurrenceIndex: target.occurrenceIndex }
                   : {}),

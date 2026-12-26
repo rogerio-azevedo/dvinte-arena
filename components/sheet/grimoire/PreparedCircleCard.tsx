@@ -524,6 +524,11 @@ export function PreparedCircleCard({
                             </span>
                           </div>
                           <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            {circleView.domainOccurrence.metamagic && (
+                              <span className="rounded border border-amber-700/60 bg-amber-950/50 px-1.5 py-0 text-[9px] text-amber-100">
+                                {circleView.domainOccurrence.metamagic.labelPt} ({circleView.domainOccurrence.metamagic.projectedDurationPt})
+                              </span>
+                            )}
                             {circleView.domainOccurrence.upcastSlot && (
                               <span className="rounded border border-sky-700/60 bg-sky-950/50 px-1.5 py-0 text-[9px] text-sky-200">
                                 {circleView.domainOccurrence.nativeCircle}º → espaço {circle}º

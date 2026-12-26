@@ -1,3 +1,4 @@
+import {validateSpentPreparationMutation} from "./spent-preparations";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { EconomyLedgerEntry } from "@/lib/data/compendium/schema";
 import { db } from "@/lib/db/client";
@@ -355,6 +356,8 @@ export async function runCampaignHeroGrimoire(
       if (!result.ok) {
         throw new GmCampaignError(result.error, result.status ?? 400);
       }
+      const spentMutation=validateSpentPreparationMutation(hero.build,result.build,hero.vitals.spentPreparedEntryIds);
+      if(spentMutation) throw new GmCampaignError(spentMutation,409);
       return { build: result.build };
     },
   );

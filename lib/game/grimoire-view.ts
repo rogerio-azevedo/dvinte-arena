@@ -763,6 +763,8 @@ export function buildGrimoireView(
       const normalOccurrences: GrimoirePreparedOccurrence[] = rawNormals.map((ref) => {
         const meta = resolveSpellDisplayMeta(build, ref.spellId, circle, prog.listId);
         const combatMatch = matchCombatEntry(prog.listId, circle, ref.spellId, false);
+        const tag=build.grimoire?.preparedMetamagic?.[ref.storageKey]?.[ref.occurrenceIndex];
+        const nativeCircle=tag?.spellId===ref.spellId ? tag.nativeCircle : meta.nativeCircle;
         return {
           occurrenceKey: `${ref.storageKey}:${ref.occurrenceIndex}:${ref.spellId}`,
           storageKey: ref.storageKey,
@@ -771,9 +773,9 @@ export function buildGrimoireView(
           namePt: meta.namePt,
           nameEn: meta.nameEn,
           school: meta.school,
-          nativeCircle: meta.nativeCircle,
+          nativeCircle,
           slotCircle: circle,
-          upcastSlot: circle > meta.nativeCircle,
+          upcastSlot: circle > nativeCircle,
           slotKind: "normal",
           support: meta.support,
           summaryPt: meta.summaryPt,
@@ -795,6 +797,9 @@ export function buildGrimoireView(
         ? (() => {
             const meta = resolveSpellDisplayMeta(build, rawDomain.spellId, circle, prog.listId);
             const combatMatch = matchCombatEntry(prog.listId, circle, rawDomain.spellId, true);
+            const tag=build.grimoire?.domainPreparedMetamagic?.[rawDomain.storageKey];
+            const domainTag=tag?.spellId===rawDomain.spellId?tag:undefined;
+            const nativeCircle=domainTag?.nativeCircle??meta.nativeCircle;
             return {
               occurrenceKey: `dom:${rawDomain.storageKey}:${rawDomain.spellId}`,
               storageKey: rawDomain.storageKey,
@@ -803,9 +808,9 @@ export function buildGrimoireView(
               namePt: meta.namePt,
               nameEn: meta.nameEn,
               school: meta.school,
-              nativeCircle: meta.nativeCircle,
+              nativeCircle,
               slotCircle: circle,
-              upcastSlot: circle > meta.nativeCircle,
+              upcastSlot: circle > nativeCircle,
               slotKind: "domain",
               support: meta.support,
               summaryPt: meta.summaryPt,
@@ -815,6 +820,7 @@ export function buildGrimoireView(
               srTextPt: meta.srTextPt,
               spent: combatMatch.spent,
               combatEntryId: combatMatch.combatEntryId,
+              ...(domainTag ? {metamagic:{kind:domainTag.featId,labelPt:domainTag.featId==="persistent-spell"?"Persistente":"Estendida",slotAdjustment:domainTag.featId==="persistent-spell"?6:1,projectedDurationPt:domainTag.featId==="persistent-spell"?"24h":"×2"}} : {}),
             };
           })()
         : null;

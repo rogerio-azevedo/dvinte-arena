@@ -5267,7 +5267,7 @@ function resolveSpell(
     ? actor.casterProgressions?.find(p => p.listId === chosenEntry.progressionId)
     : undefined;
   const spell = viaAnyspell ? { ...baseSpell, level: viaAnyspell.arcaneCircle } :
-    divineProgression ? { ...baseSpell, level: preparedMeta?.nativeCircle ?? baseSpell.levelsByList?.[divineProgression.listId] ?? chosenEntry!.circle } :
+    divineProgression ? { ...baseSpell, level: preparedMeta?.nativeCircle ?? chosenEntry!.nativeDomainCircle ?? baseSpell.levelsByList?.[divineProgression.listId] ?? chosenEntry!.circle } :
     baseSpell;
   const formCastCheck = canCastSpellInCurrentForm(actor);
   if (!formCastCheck.allowed) {
@@ -10902,8 +10902,8 @@ function applyActionImpl(
         ? prepEntry.viaAnyspell.arcaneCircle
         : prepEntry?.preparedMetamagic
           ? prepEntry.preparedMetamagic.nativeCircle
-        : chosen.metamagic && prepEntry
-          ? (baseSpell.levelsByList?.[prepEntry.progressionId] ?? prepEntry.circle)
+        : prepEntry
+          ? (prepEntry.nativeDomainCircle ?? baseSpell.levelsByList?.[prepEntry.progressionId] ?? prepEntry.circle)
           : baseSpell.level;
       const dc = 15 + effectiveLevel;
       const roll = rollD20(rng);

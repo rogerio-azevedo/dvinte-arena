@@ -1,3 +1,4 @@
+import { findDomainSpellCircle } from "@/lib/game/domain-spells";
 import { z } from "zod";
 import { metamagicSlotAdjustment, validateDurationMetamagic } from "@/lib/rules/spells/metamagic";
 import {
@@ -46,44 +47,7 @@ import { updateOwnedBuild, type OwnedBuildResult } from "./owned-build";
 export const CLERIC_DOMAINS = CLERIC_CORE_DOMAINS;
 export { RADIANT_BONUS_DOMAINS };
 
-export const VARIANT_DOMAIN_SPELLS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
-  "domain:inquisition": {
-    "detect-chaos": 1,
-    "zone-of-truth": 2,
-    "detect-thoughts": 3,
-    "discern-lies": 4,
-    "true-seeing": 5,
-    "geas-quest": 6,
-    dictum: 7,
-    "shield-of-law": 8,
-    imprisonment: 9,
-  },
-  "domain:glory": {
-    "disrupt-undead": 1,
-    "bless-weapon": 2,
-    "searing-light": 3,
-    "holy-smite": 4,
-    "holy-sword": 5,
-    sunbeam: 7,
-    gate: 9,
-  },
-  "domain:purification": {
-    recitation: 3,
-    "righteous-wrath-of-the-faithful": 7,
-    sunburst: 8,
-  },
-  "domain:spell": {
-    "mage-armor": 1,
-    silence: 2,
-    anyspell: 3,
-    "mnemonic-enhancer": 4,
-    "break-enchantment": 5,
-    "anyspell-greater": 6,
-    "limited-wish": 7,
-    "antimagic-field": 8,
-    "mages-disjunction": 9,
-  },
-};
+export { VARIANT_DOMAIN_SPELLS } from "@/lib/game/domain-spells";
 
 const VALID_DOMAINS = new Set<string>(CLERIC_DOMAINS);
 const VALID_RADIANT_BONUS_DOMAINS = new Set<string>(RADIANT_BONUS_DOMAINS);
@@ -137,6 +101,7 @@ export const GrimoireCommandSchema = z.discriminatedUnion("action", [
     slotKind: SlotKindSchema.optional(),
     storageKey: z.string().min(1).optional(),
     occurrenceIndex: z.number().int().min(0).optional(),
+    metamagicFeatId: z.enum(["extend-spell", "persistent-spell"]).optional(),
     expectedRevision: z.number().int().min(0).optional(),
   }),
   z.object({
@@ -221,21 +186,7 @@ export function dailyGrimoireSlots(build: CharacterBuild, listId?: string): numb
   return dailySlotsForProgression(build, prog, score);
 }
 
-function findLowestDomainCircle(
-  spell: SpellEntry,
-  domains: readonly string[],
-): { circle: number; domainId: string } | null {
-  let best: { circle: number; domainId: string } | null = null;
-  for (const dom of domains) {
-    const direct = spell.levelsByList[dom];
-    const variant = VARIANT_DOMAIN_SPELLS[dom]?.[spell.id];
-    const circle = direct !== undefined ? direct : variant;
-    if (circle !== undefined && (!best || circle < best.circle)) {
-      best = { circle, domainId: dom };
-    }
-  }
-  return best;
-}
+const findLowestDomainCircle = findDomainSpellCircle;
 
 function resolveSpellForProgression(
   spell: SpellEntry,
@@ -334,6 +285,7 @@ function cloneGrimoire(current: CharacterBuild): CharacterGrimoire {
       Object.entries(current.grimoire?.preparedSpells ?? {}).map(([k, v]) => [k, [...v]]),
     ),
     ...(current.grimoire?.preparedMetamagic ? {preparedMetamagic: structuredClone(current.grimoire.preparedMetamagic)} : {}),
+    ...(current.grimoire?.domainPreparedMetamagic ? {domainPreparedMetamagic:structuredClone(current.grimoire.domainPreparedMetamagic)} : {}),
     ...(current.grimoire?.domainPreparedSpells
       ? { domainPreparedSpells: { ...current.grimoire.domainPreparedSpells } }
       : {}),
@@ -431,6 +383,19 @@ export function applyGrimoireCommand(
         candidate.grimoire = nextGrimoire;
       }
     }
+    if (candidate.grimoire?.domainPreparedMetamagic) {
+      const next = structuredClone(candidate.grimoire);
+      const domains = effectiveDomains(candidate);
+      let changed=false;
+      for (const [key,tag] of Object.entries(next.domainPreparedMetamagic ?? {})) {
+        if (!domains.includes(tag.domainId)) {
+          if(next.domainPreparedSpells?.[key]===tag.spellId) delete next.domainPreparedSpells[key];
+          delete next.domainPreparedMetamagic![key];
+          changed=true;
+        }
+      }
+      if(changed) candidate.grimoire={...next,revision:(current.grimoire?.revision??0)+1};
+    }
     for (const entry of normalizedClasses(candidate)) {
       if (!isPrestigeClassId(entry.classId)) continue;
       const withoutThisPrestige: CharacterBuild = {
@@ -515,12 +480,14 @@ export function applyGrimoireCommand(
             if (targetList && parsed.listId !== targetList) continue;
             if (targetCircle !== undefined && parsed.circle !== targetCircle) continue;
             delete grimoire.domainPreparedSpells[key];
+            if(grimoire.domainPreparedMetamagic) delete grimoire.domainPreparedMetamagic[key];
           }
         }
       } else {
         grimoire.preparedSpells = {};
         delete grimoire.preparedMetamagic;
         if (grimoire.domainPreparedSpells) grimoire.domainPreparedSpells = {};
+        delete grimoire.domainPreparedMetamagic;
       }
     }
     return { ok: true, build: { ...current, grimoire } };
@@ -560,6 +527,7 @@ export function applyGrimoireCommand(
     const prepRes = applyGrimoireCommand(unprepRes.build, {
       action: "prepare",
       spellId: command.addSpellId,
+      ...(command.metamagicFeatId ? {metamagicFeatId:command.metamagicFeatId} : {}),
       slotCircle: command.slotCircle,
       listId: command.listId,
       ...(slotMode === "domain"
@@ -736,7 +704,7 @@ export function applyGrimoireCommand(
       };
     }
 
-    const spellCircle = circleHit.circle;
+    let spellCircle = circleHit.circle;
     const targetCircle = command.slotCircle ?? spellCircle;
     if (targetCircle < spellCircle) {
       return {
@@ -780,10 +748,19 @@ export function applyGrimoireCommand(
       slotMode === "domain" ||
       (slotMode === "auto" && hasDomainSlot && circleHit.viaDomain);
 
+    let domainMeta: import("@/lib/rules/types").PreparedDomainMetamagicTag | undefined;
     if (command.metamagicFeatId) {
       const reason = validateDurationMetamagic(current.feats, spellEntry.id, command.metamagicFeatId);
       if (reason) return {ok:false,error:reason,status:400};
-      if (useDomainSlot || circleHit.viaDomain) return {ok:false,error:"Preparo metamágico de domínio ainda não homologado",status:400};
+      if (useDomainSlot) {
+        const nativeCircle=targetCircle-metamagicSlotAdjustment(command.metamagicFeatId);
+        const source=findDomainSpellCircle(spellEntry,effectiveDomains(current),nativeCircle);
+        if (!source || prog.caster!=="divine" || !hasDomainSlot) return {ok:false,error:"Exige magia de domínio autorizado no círculo nativo e espaço ajustado exato",status:400};
+        spellCircle=source.circle;
+        domainMeta={spellId:spellEntry.id,featId:command.metamagicFeatId,nativeCircle,domainId:source.domainId};
+      } else if (circleHit.viaDomain) {
+        return {ok:false,error:"Preparo metamágico de domínio exige o espaço reservado",status:400};
+      }
       if (targetCircle !== spellCircle + metamagicSlotAdjustment(command.metamagicFeatId)) {
         return {ok:false,error:"O preparo metamágico exige o círculo ajustado exato",status:400};
       }
@@ -829,7 +806,21 @@ export function applyGrimoireCommand(
           status: 400,
         };
       }
+      // Fichas legadas podiam guardar a reserva de domínio no array normal.
+      // Não crie uma segunda reserva antes de reorganizar a ocorrência antiga.
+      const legacyNormals=collectPreparedForProgressionCircle(grimoire.preparedSpells,prog.listId,targetCircle,defaultListId);
+      const legacyDomainUsed=legacyNormals.length>cap.normalCap || legacyNormals.some(ref=>{
+        const definition=findCompendiumEntry(ref.spellId,"spell") as SpellEntry|null;
+        return definition && definition.levelsByList[prog.listId]===undefined && findLowestDomainCircle(definition,effectiveDomains(current))!==null;
+      });
+      if(legacyDomainUsed) return {ok:false,error:"Há preparo legado de domínio no círculo. Remova/reorganize essa ocorrência antes de preparar a reserva explícita.",status:409};
       grimoire.domainPreparedSpells[canonicalKey] = spellEntry.id;
+      if(domainMeta) {
+        grimoire.domainPreparedMetamagic ??= {};
+        grimoire.domainPreparedMetamagic[canonicalKey]=domainMeta;
+      } else if(grimoire.domainPreparedMetamagic) {
+        delete grimoire.domainPreparedMetamagic[canonicalKey];
+      }
       grimoire.spellSnapshots![spellEntry.id] = snapshotSpell(spellEntry, spellCircle);
       return { ok: true, build: { ...current, grimoire } };
     }
@@ -908,6 +899,7 @@ export function applyGrimoireCommand(
       if (matches.length === 0) return false;
       const [hitKey] = matches[0]!;
       delete grimoire.domainPreparedSpells[hitKey];
+      if(grimoire.domainPreparedMetamagic) delete grimoire.domainPreparedMetamagic[hitKey];
       if (isAnyspellSpellId(spellEntry.id) && grimoire.anyspellPreparations) {
         const parsed = parseGrimoireCircleKey(hitKey, defaultListId);
         if (parsed) delete grimoire.anyspellPreparations[anyspellDomainEntryId(parsed.listId, spellEntry.id)];

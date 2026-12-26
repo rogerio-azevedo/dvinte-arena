@@ -150,6 +150,8 @@ export function prepareAnyspellOnBuild(
     preparedSpells: Object.fromEntries(
       Object.entries(current.grimoire?.preparedSpells ?? {}).map(([k, v]) => [k, [...v]]),
     ),
+    ...(current.grimoire?.preparedMetamagic ? {preparedMetamagic:structuredClone(current.grimoire.preparedMetamagic)} : {}),
+    ...(current.grimoire?.domainPreparedMetamagic ? {domainPreparedMetamagic:structuredClone(current.grimoire.domainPreparedMetamagic)} : {}),
     ...(current.grimoire?.domainPreparedSpells
       ? { domainPreparedSpells: { ...current.grimoire.domainPreparedSpells } }
       : {}),
@@ -219,6 +221,8 @@ export function clearAnyspellOnBuild(
     preparedSpells: Object.fromEntries(
       Object.entries(current.grimoire?.preparedSpells ?? {}).map(([k, v]) => [k, [...v]]),
     ),
+    ...(current.grimoire?.preparedMetamagic ? {preparedMetamagic:structuredClone(current.grimoire.preparedMetamagic)} : {}),
+    ...(current.grimoire?.domainPreparedMetamagic ? {domainPreparedMetamagic:structuredClone(current.grimoire.domainPreparedMetamagic)} : {}),
     ...(current.grimoire?.domainPreparedSpells
       ? { domainPreparedSpells: { ...current.grimoire.domainPreparedSpells } }
       : {}),

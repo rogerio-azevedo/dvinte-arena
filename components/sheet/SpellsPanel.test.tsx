@@ -113,7 +113,7 @@ function makeClericFixture(overrides: Partial<CharacterBuild> = {}): CharacterBu
 function makeMockCompendiumResponse(url: string): CompendiumSearchApiResponse {
   const parsed = new URL(url, "http://localhost");
   const spellLists = parsed.searchParams.get("spellLists") ?? parsed.searchParams.get("spellList") ?? "";
-  if (spellLists.includes("domain:")) {
+  if (spellLists.includes("domain:") && !spellLists.includes("domain:strength")) {
     return {
       items: [
         {
@@ -193,7 +193,7 @@ function makeMockCompendiumResponse(url: string): CompendiumSearchApiResponse {
         supportedModes: ["compendium", "sheet", "arena"],
         priceCp: null,
         priced: false,
-        spellLevels: { cleric: 3 },
+        spellLevels: { cleric: 3, "domain:strength":3 },
         translationStatus: "reviewed-pt",
         rulesVersion: "srd-3.5-v1",
         spellMeta: {
@@ -695,6 +695,29 @@ describe("Grimório V2 — Fatias B e C (fluxo orientado a espaços, multiclasse
       );
     });
   });
+  test("SlotPicker prepara Estender no slot de domínio ajustado, sem ocupar normal", async () => {
+    let current=makeClericFixture({domains:["domain:sun","domain:strength"]});
+    const performGrimoire=vi.fn(async (_id,cmd)=>{
+      const res=applyGrimoireCommand(current,cmd);
+      if(!res.ok)throw new Error(res.error);
+      current=res.build;return current;
+    });
+    render(<CompendiumProvider><SpellsPanel spells={[]} build={current} editable performGrimoire={performGrimoire}/></CompendiumProvider>);
+    fireEvent.click(screen.getByTestId("circle-tab-4"));
+    fireEvent.click(screen.getByTestId("prepare-domain-4"));
+    const dialog=await screen.findByTestId("grimoire-slot-picker");
+    fireEvent.click(within(dialog).getByRole("button",{name:/Incluir círculos inferiores/i}));
+    const vestment=(await within(dialog).findByText("Vestimenta Mágica")).closest("li")!;
+    fireEvent.click(within(vestment).getByRole("button",{name:/Preparar Estendida/}));
+    await waitFor(()=>expect(performGrimoire).toHaveBeenCalledWith("fixture-cleric-ui",expect.objectContaining({
+      action:"prepare",spellId:"magic-vestment",slotCircle:4,metamagicFeatId:"extend-spell",slotKind:"domain",quantity:1
+    })));
+    expect(Object.values(current.grimoire?.domainPreparedMetamagic??{})).toContainEqual({
+      spellId:"magic-vestment",featId:"extend-spell",nativeCircle:3,domainId:"domain:strength",
+    });
+    expect(current.grimoire?.preparedMetamagic).toBeUndefined();
+  });
+
   test("SlotPicker prepara Estender explicitamente no círculo +1", async () => {
     let current = makeClericFixture();
     const performGrimoire = vi.fn(async (_id, cmd) => {
