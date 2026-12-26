@@ -1313,6 +1313,7 @@ export function combatantFromBuild(
   }));
   const escapeArtistSkill = summary.skills.find((s) => s.id === "escape-artist");
   const climbSkill = summary.skills.find((s) => s.id === "climb");
+  const jumpSkill = summary.skills.find((s) => s.id === "jump");
   const healSkill = summary.skills.find((s) => s.id === "heal");
   const useRopeSkill = summary.skills.find((s) => s.id === "use-rope");
   const restraints = extractRestraintsFromBuild(build);
@@ -1383,6 +1384,8 @@ export function combatantFromBuild(
       totalOf(domainSkillBonusParts(build, "concentration")),
     escapeArtist: escapeArtistSkill?.total,
     climb: climbSkill?.total,
+    jump: jumpSkill ? jumpSkill.total + ((build.skillRanks.tumble ?? 0) >= 5 ? 2 : 0) : undefined,
+    jumpRanks: jumpSkill?.ranks,
     heal: healSkill?.total,
     armorCheckPenalty: loadout.armorCheck,
     tripStabilityBonus: race.id === "dwarf" ? 4 : 0,

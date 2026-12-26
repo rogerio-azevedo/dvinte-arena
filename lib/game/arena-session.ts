@@ -20,6 +20,7 @@ import { awardXp } from "./progression";
 import {
   VERTICAL_ARENA_ENEMY_SPAWNS,
   VERTICAL_ARENA_MAP,
+  VERTICAL_HOP_ARENA_MAP,
   VERTICAL_ARENA_PARTY_SPAWNS,
 } from "./arena-vertical-map";
 import {
@@ -30,6 +31,7 @@ import {
 
 export type TacticalScenarioId =
   | "vertical-arena"
+  | "vertical-hop"
   | "aerial-dragon"
   | "wolf-pack"
   | "ochre-jelly"
@@ -79,6 +81,12 @@ export const TACTICAL_SCENARIOS: readonly TacticalScenarioInfo[] = [
     title: "Mímico de Caixote (Adesivo & Esmagar)",
     subtitle: "Adesivo ao acertar (Força CD 16 para se desprender) + Esmagar 1d8+4",
     monsterIds: ["mimic"],
+  },
+  {
+    id: "vertical-hop",
+    title: "Arena Vertical (Salto curto)",
+    subtitle: "Treino de Saltar CD 10 sem corrida · degraus 0,3/0,6 m · custo 3 m de movimento",
+    monsterIds: ["wolf", "wolf", "goblin"],
   },
 ];
 
@@ -146,7 +154,8 @@ export function startTacticalScenarioCombat(input: {
 }): { combat: CombatState; title: string; warnings: string[] } {
   const scenario =
     TACTICAL_SCENARIOS.find((s) => s.id === input.scenarioId) ?? TACTICAL_SCENARIOS[0]!;
-  const isVertical = scenario.id === "vertical-arena";
+  const isHop = scenario.id === "vertical-hop";
+  const isVertical = scenario.id === "vertical-arena" || isHop;
   const isAerial = scenario.id === "aerial-dragon";
   const partyPositions = isAerial
     ? AERIAL_ARENA_PARTY_SPAWNS
@@ -172,7 +181,7 @@ export function startTacticalScenarioCombat(input: {
   const map = isAerial
     ? structuredClone(AERIAL_ARENA_MAP)
     : isVertical
-      ? structuredClone(VERTICAL_ARENA_MAP)
+      ? structuredClone(isHop ? VERTICAL_HOP_ARENA_MAP : VERTICAL_ARENA_MAP)
       : {
           width: 14,
           height: 11,

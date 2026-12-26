@@ -117,7 +117,7 @@ export function useTacticalControls({
   const isActorProne = Boolean(actor && Array.isArray(actor.conditions) && hasCondition(actor, "prone"));
   const isActorGrappled = Boolean(actor && Array.isArray(actor.conditions) && hasCondition(actor, "grappled"));
   const canWalk = legal.some((a) => a.type === "move");
-  const canWalkOrClimb = canWalk || legal.some((a) => a.type === "climb");
+  const canWalkOrClimb = canWalk || legal.some((a) => a.type === "climb" || a.type === "hop-up");
   const canStep = legal.some((a) => a.type === "five-foot-step");
   const canAttack = legal.some(
     (a) => a.type === "attack" || a.type === "charge" || a.type === "full-attack",
@@ -225,7 +225,7 @@ export function useTacticalControls({
       );
       paint(
         legal
-          .filter((a) => a.type === "climb")
+          .filter((a) => a.type === "climb" || a.type === "hop-up")
           .map((a) => a.destination)
           .filter((p): p is Position => Boolean(p)),
         "climb",
@@ -265,6 +265,8 @@ export function useTacticalControls({
       : null;
   const climbButtonLabel = useMemo(() => {
     if (climbGroups.length === 0) return undefined;
+    if (climbGroups.every((g) => g.actions[0]?.type === "hop-up")) return "Saltar";
+    if (climbGroups.some((g) => g.actions[0]?.type === "hop-up")) return "Saltar / Escalar";
     const allUp = climbGroups.every((g) => g.toElev > g.fromElev);
     const allDown = climbGroups.every((g) => g.toElev < g.fromElev);
     return allUp ? "Subir" : allDown ? "Descer" : "Subir / Descer";
@@ -412,7 +414,7 @@ export function useTacticalControls({
     }
     const climbMatch = legal.find(
       (a) =>
-        a.type === "climb" &&
+        (a.type === "climb" || a.type === "hop-up") &&
         a.edgeId &&
         a.destination?.x === pos.x &&
         a.destination?.y === pos.y,
@@ -719,8 +721,8 @@ export function useTacticalControls({
                                     : `${spellTitle}: nenhum alvo ao alcance.`
                                 : climbGroups.length > 0
                                   ? phone
-                                    ? "Verde: andar/rampa · âmbar: Subir/Descer"
-                                    : "Verde: andar/rampa · âmbar: Subir/Descer (Escalar). Clique no obstáculo ou no botão Subir."
+                                    ? "Verde: andar/rampa · âmbar: Escalar/Saltar"
+                                    : "Verde: andar/rampa · âmbar: Escalar/Saltar. Clique no obstáculo ou no botão de movimento vertical."
                                   : canWalk
                                     ? phone
                                       ? "Toque em um quadrado verde (1,5 m por vez ou destino)"

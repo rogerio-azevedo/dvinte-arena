@@ -92,6 +92,8 @@ export function makeCombatant(input: {
   tripStabilityBonus?: number;
   escapeArtist?: number;
   climb?: number;
+  jump?: number;
+  jumpRanks?: number;
   climbSpeed?: number;
   canClimb?: boolean;
   flySpeed?: number;
@@ -239,6 +241,8 @@ export function makeCombatant(input: {
     tripStabilityBonus: input.tripStabilityBonus ?? 0,
     escapeArtist: input.escapeArtist,
     climb: input.climb,
+    ...(input.jump !== undefined ? { jump: input.jump } : {}),
+    ...(input.jumpRanks !== undefined ? { jumpRanks: input.jumpRanks } : {}),
     climbSpeed: input.climbSpeed,
     canClimb: input.canClimb,
     ...(input.flySpeed !== undefined && input.flySpeed > 0

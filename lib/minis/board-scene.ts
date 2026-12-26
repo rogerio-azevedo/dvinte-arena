@@ -2710,10 +2710,12 @@ export class BoardScene {
     if (walking && (Math.abs(to.x - from.x) > 1e-3 || Math.abs(to.z - from.z) > 1e-3)) {
       this.faceTowards(mini, to);
     }
-    const k = move.tag === "climb" || move.tag === "fly" ? easeInOut(t) : walking ? t : easeInOut(t);
+    const k = move.tag === "climb" || move.tag === "hop-up" || move.tag === "fly" ? easeInOut(t) : walking ? t : easeInOut(t);
     mini.root.position.lerpVectors(from, to, k);
     if (move.tag === "climb") {
       mini.root.position.y = THREE.MathUtils.lerp(from.y, to.y, k) + Math.sin(t * Math.PI) * 0.22;
+    } else if (move.tag === "hop-up") {
+      mini.root.position.y = THREE.MathUtils.lerp(from.y, to.y, k) + Math.sin(t * Math.PI) * 0.2;
     } else if (move.tag === "fall") {
       mini.root.position.y = THREE.MathUtils.lerp(from.y, to.y, t * t);
     } else if (fp || move.tag === "fly") {

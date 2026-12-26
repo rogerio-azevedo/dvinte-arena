@@ -63,6 +63,10 @@ import {
   canMeleeReach,
   canOccupyAnchor,
   canUseClimbEdge,
+  canUseHopEdge,
+  HOP_UP_COST_FEET,
+  HOP_UP_DC,
+  jumpModifier,
   climbModifier,
   climbMovementCostFeet,
   combatCoverBonus,
@@ -6949,6 +6953,68 @@ function spendClimbMoveAction(actor: Combatant, costFeet: number): void {
   syncMoveFlag(actor);
 }
 
+function canPerformHop(state: CombatState, actor: Combatant, edge: NonNullable<ReturnType<typeof findEdge>>): boolean {
+  const to = parseCellKey(edge.to, state.map);
+  if (!to) return false;
+  const airSpace = occupiedTerrainKeys(state, actor.id, {
+    moverSize: actor.size, moverElevationFeet: elevationAt(state.map, to) + 1,
+  });
+  return !airSpace.has(keyOf(actor.position)) && !airSpace.has(keyOf(to)) &&
+    canAct(actor) && !hasCondition(actor, "prone") &&
+    !hasCondition(actor, "disabled") && !hasCondition(actor, "grappled") &&
+    !isCombatantAirborne(state.map, actor) &&
+    !(isTacticsV2(state) && holdsForCombatant(state, actor.id).length > 0) &&
+    effectiveSpeedFeet(actor) >= HOP_UP_COST_FEET && remainingMoveFeet(actor) >= HOP_UP_COST_FEET &&
+    canUseHopEdge(state.map, actor, edge) && canOccupyAnchor(state, actor, to);
+}
+
+function spendHopMovement(actor: Combatant): void {
+  const speed = effectiveSpeedFeet(actor);
+  actor.movedFeet = (actor.movedFeet ?? 0) + Math.min(HOP_UP_COST_FEET, remainingMoveFeet(actor));
+  actor.movedThisTurn = true;
+  clearAttackSequence(actor);
+  if (isSlowed(actor) || hasCondition(actor, "staggered")) {
+    actor.usedStandard = true;
+    actor.moveLockedAfterStandard = true;
+  } else if (!actor.usedStandard && actor.movedFeet > speed) {
+    actor.usedStandard = true;
+    actor.standardSpentByMove = true;
+  }
+  syncMoveFlag(actor);
+}
+
+function resolveHopUp(state: CombatState, actor: Combatant, action: CombatAction, rng: Rng): void {
+  if (!hasTerrain(state.map) || action.expectedRevision !== state.map.terrainLayout.revision) {
+    throw new Error("Revisão de terreno divergente para salto");
+  }
+  const edge = action.edgeId ? findEdge(state.map, action.edgeId) : undefined;
+  if (!edge || !canPerformHop(state, actor, edge)) throw new Error("Salto curto indisponível");
+  const from = { ...actor.position };
+  const to = parseCellKey(edge.to, state.map)!;
+  const bonus = jumpModifier(actor);
+  const roll = rollD20(rng);
+  const total = roll + bonus;
+  const success = total >= HOP_UP_DC;
+  // SRD Jump: destreinado aterrissa caído se não superar a CD em 5.
+  const prone = (actor.jumpRanks ?? 0) <= 0 && total < HOP_UP_DC + 5;
+  spendHopMovement(actor);
+  if (success) {
+    faceToward(actor, to);
+    actor.position = { ...to };
+    state.lastMove = { actorId: actor.id, path: [from, { ...to }], tag: "hop-up" };
+  }
+  if (prone) addCondition(actor, "prone");
+  log(state, {
+    type: success ? "hop-up" : "hop-up-fail",
+    actorId: actor.id,
+    dice: [{ sides: 20, value: roll }],
+    bonus, dc: HOP_UP_DC, total,
+    modifiers: [{ label: "Saltar", value: bonus }],
+    ...(success ? { path: [from, { ...to }], tag: "hop-up" } : {}),
+    message: `${actor.name} ${success ? `salta para o patamar de ${formatMeters(elevationAt(state.map, to))}` : "não alcança o patamar"} (Saltar ${total} vs CD ${HOP_UP_DC}; custo ${formatMeters(HOP_UP_COST_FEET)})${prone ? " · Caído (destreinado)" : ""}.`,
+  });
+}
+
 function resolveClimb(
   state: CombatState,
   actor: Combatant,
@@ -8273,6 +8339,13 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     if (hasTerrain(state.map) && !actor.fiveFootStepUsed && !actor.swapSpentMove) {
       const revision = state.map.terrainLayout.revision;
       for (const edge of edgesFrom(state.map, actor.position)) {
+        if (edge.mode === "hop") {
+          if (canPerformHop(state, actor, edge)) {
+            actions.push({ type: "hop-up", actorId: actor.id, edgeId: edge.id,
+              destination: parseCellKey(edge.to, state.map)!, expectedRevision: revision });
+          }
+          continue;
+        }
         if (edge.mode !== "climb") continue;
         if (!canUseClimbEdge(actor, edge)) continue;
         const to = parseCellKey(edge.to, state.map);
@@ -9798,6 +9871,10 @@ function spendInterruptedMove(state: CombatState, actor: Combatant, action: Comb
     spendFlightBudget(actor, flySpeed, flySpeed, effectiveSpeedFeet(actor), isSlowed(actor));
     return;
   }
+  if (action.type === "hop-up") {
+    spendHopMovement(actor);
+    return;
+  }
   if (action.type === "climb") {
     const edge = action.edgeId ? findEdge(state.map, action.edgeId) : undefined;
     const cost = edge ? climbMovementCostFeet(edge, actor, Boolean(action.accelerated)) : actor.speed;
@@ -9850,6 +9927,13 @@ function finishInterruptedAction(
   } else if (action.type === "five-foot-step") {
     actor.fiveFootStepUsed = true;
     actor.usedMove = true;
+  } else if (action.type === "hop-up") {
+    const edge = action.edgeId ? findEdge(state.map, action.edgeId) : undefined;
+    if (edge && canPerformHop(state, actor, edge)) {
+      resolveHopUp(state, actor, action, rng);
+    } else {
+      spendInterruptedMove(state, actor, action);
+    }
   } else if (action.type === "climb") {
     if (canAct(actor) && actor.hp > 0 && !hasCondition(actor, "prone")) {
       resolveClimb(state, actor, action, rng);
@@ -10057,7 +10141,8 @@ function resumeAfterAoo(
       movement:
         pending.reason === "saiu de quadrado ameaçado" ||
         pending.reason === "saiu de espaço aéreo ameaçado" ||
-        pending.reason === "escalada em área ameaçada",
+        pending.reason === "escalada em área ameaçada" ||
+        pending.reason === "salto em área ameaçada",
       initiatorHpBefore: pending.initiatorHpBefore,
     });
     if (result === "paused") return;
@@ -10087,6 +10172,7 @@ function resumeAfterAoo(
     (pending.remainingPath.length > 1 ||
       (pending.remainingFlightPath?.length ?? 0) > 1 ||
       pending.interrupted.type === "climb" ||
+      pending.interrupted.type === "hop-up" ||
       pending.interrupted.type === "fly")
   ) {
     spendInterruptedMove(state, mover, pending.interrupted, pending.remainingPath.slice(0, 1));
@@ -10716,6 +10802,20 @@ function applyActionImpl(
       actor.usedMove = true;
     } else if (result === "prone") spendInterruptedMove(next, actor, chosen, next.lastMove?.path);
     paused = result === "paused";
+  } else if (action.type === "hop-up") {
+    // Valida a aresta antes da reação; o d20 só ocorre após o AoO.
+    const edge = chosen.edgeId ? findEdge(next.map, chosen.edgeId) : undefined;
+    if (!edge || !canPerformHop(next, actor, edge)) throw new Error("Salto curto indisponível");
+    if (threatenedByEnemy(next, actor)) {
+      const result = provokeAoo(next, actor, actor.position, rng, "salto em área ameaçada", {
+        aooMode, interrupted: chosen, remainingPath: [], moveOpts: {}, movement: true,
+      });
+      if (result === "paused") paused = true;
+      else if (result === "ok" && canPerformHop(next, actor, edge)) resolveHopUp(next, actor, chosen, rng);
+      else if (result === "prone" || result === "ok") spendInterruptedMove(next, actor, chosen);
+    } else {
+      resolveHopUp(next, actor, chosen, rng);
+    }
   } else if (action.type === "climb") {
     const threatened = threatenedByEnemy(next, actor);
     if (threatened) {

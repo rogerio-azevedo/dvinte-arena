@@ -13,6 +13,7 @@ import {
   reachablePaths,
 } from "./grid";
 import { effectiveAbilityBreakdown } from "./ability-breakdown";
+import { effectiveSpeedBreakdown } from "./stat-breakdowns";
 import { hasFeat } from "./combat/feats";
 import type {
   ArenaMap,
@@ -47,6 +48,7 @@ const VALID_EDGE_MODES: ReadonlySet<TerrainEdgeMode> = new Set([
   "stairs",
   "ramp",
   "climb",
+  "hop",
 ]);
 
 const VALID_SIZES: ReadonlySet<Size> = new Set(SIZE_ORDER);
@@ -319,6 +321,11 @@ export function validateTerrainLayout(map: ArenaMap): string[] {
     if (edge.mode === "climb") {
       if (typeof edge.dc !== "number" || !Number.isInteger(edge.dc) || edge.dc < 0) {
         errors.push(`Transição de escalada ${edge.id} exige dc inteiro >= 0`);
+      }
+    } else if (edge.mode === "hop") {
+      const rise = (surfaceMap.get(edge.to)?.elevationFeet ?? 0) - (surfaceMap.get(edge.from)?.elevationFeet ?? 0);
+      if (edge.traverseFeet !== 10 || edge.dc !== 10 || rise < 1 || rise > 2 || edge.requiresFreeHands) {
+        errors.push(`Salto curto ${edge.id} exige elevação de 1–2 pés, CD 10, percurso 10 pés e mãos livres não obrigatórias`);
       }
     } else if (edge.dc !== undefined && (!Number.isInteger(edge.dc) || edge.dc < 0)) {
       errors.push(`dc inválido na transição ${edge.id}`);
@@ -599,7 +606,7 @@ export function evaluateWalkStep(
   const explicitWalk = edgesFrom(map, from).find(
     (edge) =>
       edge.to === toKey &&
-      edge.mode !== "climb" &&
+      edge.mode !== "climb" && edge.mode !== "hop" &&
       (!edge.allowedSizes || edge.allowedSizes.includes(size)),
   );
   if (explicitWalk) {
@@ -1591,6 +1598,45 @@ export function resolveClimbFall(
     fallHeightFeet: 0,
     diceCount: 0,
   };
+}
+
+/** SRD 3.5 Hop Up: salto curto em obstáculo baixo, sem corrida. */
+export const HOP_UP_COST_FEET = 10;
+export const HOP_UP_DC = 10;
+
+/** Ficha já contém FOR/ranks/penalidade de armadura/raça/itens/talentos; ajuste somente FOR dinâmica e velocidade. */
+export function jumpModifier(actor: Combatant): number {
+  const effectiveStrMod = abilityModifier(effectiveStrScore(actor));
+  const base = typeof actor.jump === "number" && Number.isFinite(actor.jump)
+    ? actor.jump + effectiveStrMod - abilityModifier(actor.abilities.str)
+    : effectiveStrMod + (actor.armorCheckPenalty ?? 0) + (hasFeat(actor, "acrobatic") ? 2 : 0);
+  const speed = effectiveSpeedBreakdown(actor).totalFeet;
+  const speedMod = speed < 30 ? -6 * Math.floor((30 - speed) / 10) : 4 * Math.floor((speed - 30) / 10);
+  return base + speedMod;
+}
+
+/**
+ * Recorte 1x1 para PCs bípedes naturais: degrau explícito de 1 pé (Pequeno)
+ * ou até 2 pés (Médio), sob altura livre conservadora em ambas as células.
+ * Não atravessa lacunas, paredes, pisos, ou unidades aéreas.
+ */
+export function canUseHopEdge(map: ArenaMap, actor: Combatant, edge: TerrainEdge): boolean {
+  if (edge.mode !== "hop" || edge.traverseFeet !== HOP_UP_COST_FEET || edge.dc !== HOP_UP_DC ||
+      actor.kind !== "pc" || actor.activeTransformation || actor.incorporeal ||
+      (actor.size !== "small" && actor.size !== "medium") || edge.requiresFreeHands ||
+      (edge.allowedSizes && !edge.allowedSizes.includes(actor.size))) return false;
+  const from = parseCellKey(edge.from, map);
+  const to = parseCellKey(edge.to, map);
+  if (!from || !to || keyOf(actor.position) !== edge.from ||
+      Math.abs(from.x - to.x) + Math.abs(from.y - to.y) !== 1 ||
+      !footprintSupported(map, from, actor.size) || !footprintSupported(map, to, actor.size)) return false;
+  const originHeight = elevationAt(map, from);
+  const destHeight = elevationAt(map, to);
+  const rise = destHeight - originHeight;
+  if (rise < 1 || rise > (actor.size === "small" ? 1 : 2)) return false;
+  // Altura física de espaço corporal, com 1 pé de margem para o arco visual/elevação.
+  const top = destHeight + verticalSpaceFeet(actor.size) + 1;
+  return top <= ceilingAt(map, from) && top <= ceilingAt(map, to);
 }
 
 export { pathLexKey };

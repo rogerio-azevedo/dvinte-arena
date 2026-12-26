@@ -82,3 +82,31 @@ export const VERTICAL_ARENA_ENEMY_SPAWNS: readonly Position[] = [
   { x: 9, y: 2 },
   { x: 10, y: 3 },
 ];
+
+
+/** Cenário novo e opt-in, conserva o layout vertical V1 e acrescenta dois degraus de salto. */
+export const VERTICAL_HOP_ARENA_MAP: ArenaMap = {
+  ...VERTICAL_ARENA_MAP,
+  scenarioName: "Arena Vertical — Treino de Salto Curto",
+  terrainLayout: {
+    ...VERTICAL_ARENA_LAYOUT,
+    revision: "arena-vertical-hop-v1",
+    surfaces: [
+      ...VERTICAL_ARENA_LAYOUT.surfaces,
+      { cell: "4,5", elevationFeet: 2, kind: "ledge", support: "walkable", maxFootprint: 1 },
+      { cell: "4,8", elevationFeet: 1, kind: "ledge", support: "walkable", maxFootprint: 1 },
+    ],
+    solids: [
+      ...VERTICAL_ARENA_LAYOUT.solids,
+      { cell: "4,5", bottomFeet: 0, topFeet: 2 },
+      { cell: "4,8", bottomFeet: 0, topFeet: 1 },
+    ],
+    transitions: [
+      ...VERTICAL_ARENA_LAYOUT.transitions,
+      { id: "hop-medium-up", from: "4,6", to: "4,5", mode: "hop", traverseFeet: 10, dc: 10, allowedSizes: ["medium"] },
+      { id: "hop-medium-down", from: "4,5", to: "4,6", mode: "climb", traverseFeet: 5, dc: 5 },
+      { id: "hop-small-up", from: "4,7", to: "4,8", mode: "hop", traverseFeet: 10, dc: 10, allowedSizes: ["small", "medium"] },
+      { id: "hop-small-down", from: "4,8", to: "4,7", mode: "climb", traverseFeet: 5, dc: 5 },
+    ],
+  },
+};

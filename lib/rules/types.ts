@@ -958,7 +958,7 @@ export type TerrainSurfaceKind =
   | "stairs"
   | "ramp";
 
-export type TerrainEdgeMode = "walk" | "stairs" | "ramp" | "climb";
+export type TerrainEdgeMode = "walk" | "stairs" | "ramp" | "climb" | "hop";
 
 export interface TerrainSurface {
   /** Coordenada "x,y". */
@@ -1018,6 +1018,7 @@ export type CombatActionType =
   | "move"
   | "five-foot-step"
   | "climb"
+  | "hop-up"
   | "fly"
   | "attack"
   | "full-attack"
@@ -1654,6 +1655,9 @@ export interface Combatant {
   escapeArtist?: number;
   /** Modificador real de Escalar da ficha (graduação + FOR base + raça + item + talento + penalidade armadura/escudo). */
   climb?: number;
+  /** Saltar da ficha, sem modificador de velocidade; ranks distinguem pouso destreinado. */
+  jump?: number;
+  jumpRanks?: number;
   /** Deslocamento de escalada natural em pés (ex.: aranha, choker — V2). */
   climbSpeed?: number;
   /** Substituição explícita de capacidade de escalar arestas verticais (default: PCs/humanoides/climbSpeed). */

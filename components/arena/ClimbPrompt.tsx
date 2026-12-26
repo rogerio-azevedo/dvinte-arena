@@ -7,6 +7,9 @@ import {
   climbFallDamageDice,
   climbModifier,
   climbMovementCostFeet,
+  HOP_UP_COST_FEET,
+  HOP_UP_DC,
+  jumpModifier,
   elevationAt,
   findEdge,
   isCombatThreatenedBy,
@@ -25,7 +28,7 @@ export interface ClimbEdgeGroup {
 export function groupClimbActions(combat: CombatState, legal: CombatAction[]): ClimbEdgeGroup[] {
   const byEdge = new Map<string, CombatAction[]>();
   for (const action of legal) {
-    if (action.type !== "climb" || !action.edgeId) continue;
+    if ((action.type !== "climb" && action.type !== "hop-up") || !action.edgeId) continue;
     const list = byEdge.get(action.edgeId);
     if (list) list.push(action);
     else byEdge.set(action.edgeId, [action]);
@@ -39,7 +42,7 @@ export function groupClimbActions(combat: CombatState, legal: CombatAction[]): C
     if (!from || !to) continue;
     const fromElev = elevationAt(combat.map, from);
     const toElev = elevationAt(combat.map, to);
-    const verb = toElev > fromElev ? "Subir" : toElev < fromElev ? "Descer" : "Escalar";
+    const verb = edge.mode === "hop" ? "Saltar" : toElev > fromElev ? "Subir" : toElev < fromElev ? "Descer" : "Escalar";
     groups.push({
       edgeId,
       label: `${verb} (${formatMeters(fromElev)} → ${formatMeters(toElev)})`,
@@ -91,8 +94,10 @@ export function ClimbPrompt({
   const edge = findEdge(combat.map, active.edgeId);
   if (!edge) return null;
 
-  const baseMod = climbModifier(actor);
-  const dc = edge.dc ?? 5;
+  const hop = edge.mode === "hop";
+  const skillName = hop ? "Saltar" : "Escalar";
+  const baseMod = hop ? jumpModifier(actor) : climbModifier(actor);
+  const dc = hop ? HOP_UP_DC : edge.dc ?? 5;
   const acp = actor.armorCheckPenalty ?? 0;
   const threatened = combat.combatants.some(
     (enemy) =>
@@ -103,7 +108,7 @@ export function ClimbPrompt({
   );
   const fallDice =
     active.fromElev > active.toElev ? climbFallDamageDice(active.fromElev - active.toElev) : 0;
-  const verb = active.toElev > active.fromElev ? "Subir" : active.toElev < active.fromElev ? "Descer" : "Escalar";
+  const verb = hop ? "Saltar" : active.toElev > active.fromElev ? "Subir" : active.toElev < active.fromElev ? "Descer" : "Escalar";
 
   return (
     <div
@@ -119,7 +124,7 @@ export function ClimbPrompt({
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#f0c36a]">
-            ▲ Escalar · {verb}
+            ▲ {skillName} · {verb}
           </p>
           <p className="mt-0.5 text-sm font-semibold text-[#f3e6d0]">
             {formatMeters(active.fromElev)} → {formatMeters(active.toElev)} · CD {dc}
@@ -128,7 +133,7 @@ export function ClimbPrompt({
         <button
           type="button"
           onClick={onCancel}
-          aria-label="Fechar janela de escalada"
+          aria-label={hop ? "Fechar janela de salto" : "Fechar janela de escalada"}
           className="rounded-lg bg-[#2a1f16] px-2.5 py-1 text-xs text-[#b9a48a] hover:bg-[#3a2a1c] hover:text-[#f3e6d0]"
         >
           Cancelar
@@ -136,7 +141,7 @@ export function ClimbPrompt({
       </div>
 
       {groups.length > 1 && (
-        <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="Escolher face de escalada">
+        <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label={hop ? "Escolher destino de salto" : "Escolher face de escalada"}>
           {groups.map((group) => (
             <button
               key={group.edgeId}
@@ -156,7 +161,7 @@ export function ClimbPrompt({
 
       <div className="mt-3 rounded-xl border border-[#d4a054]/15 bg-[#231912] px-3 py-2 text-xs text-[#d6c7b2]">
         <p>
-          Perícia <span className="font-semibold text-[#f3e6d0]">Escalar {signed(baseMod)}</span>
+          Perícia <span className="font-semibold text-[#f3e6d0]">{skillName} {signed(baseMod)}</span>
           {acp < 0 ? ` (inclui penalidade de armadura/escudo ${signed(acp)})` : " (sem penalidade de armadura)"}
         </p>
         {active.toElev > active.fromElev && (
@@ -166,10 +171,15 @@ export function ClimbPrompt({
         )}
         {threatened && (
           <p className="mt-1 font-medium text-[#fca5a5]" role="alert">
-            ⚠ Área ameaçada: escalar provoca Ataque de Oportunidade antes da rolagem.
+            ⚠ Área ameaçada: {verb.toLowerCase()} provoca Ataque de Oportunidade antes da rolagem.
           </p>
         )}
-        {fallDice > 0 ? (
+        {hop ? (
+          <p className="mt-1 text-[#b9a48a]">
+            Salto curto sem corrida. Falha: permanece na origem.
+            {(actor.jumpRanks ?? 0) <= 0 && " Sem graduação: aterrissa Caído se não atingir 15 no teste."}
+          </p>
+        ) : fallDice > 0 ? (
           <p className="mt-1 text-[#fcd34d]">
             ⚠ Falha por 5 ou mais na descida: queda de {formatMeters(active.fromElev - active.toElev)} ({fallDice}d6 de dano e Caído).
           </p>
@@ -183,7 +193,7 @@ export function ClimbPrompt({
       <div className="mt-3 grid gap-2">
         {active.actions.map((action) => {
           const accelerated = Boolean(action.accelerated);
-          const costFeet = climbMovementCostFeet(edge, actor, accelerated);
+          const costFeet = hop ? HOP_UP_COST_FEET : climbMovementCostFeet(edge, actor, accelerated);
           const keepsStandard = !actor.usedStandard && (actor.movedFeet ?? 0) + costFeet <= actor.speed;
           const totalMod = baseMod + (accelerated ? -5 : 0);
           return (
@@ -200,14 +210,14 @@ export function ClimbPrompt({
               }`}
             >
               <span className="text-sm font-semibold">
-                {accelerated ? `${verb} acelerado (−5)` : `${verb} normal`}
+                {hop ? "Confirmar salto" : accelerated ? `${verb} acelerado (−5)` : `${verb} normal`}
               </span>
               <span className="text-right text-xs opacity-90">
                 <span className="block font-medium">
                   d20 {signed(totalMod)} vs CD {dc}
                 </span>
                 <span className="block text-[11px] opacity-80">
-                  Custo {formatMeters(costFeet)} · {keepsStandard ? "mantém ação padrão" : "gasta ação padrão"}
+                  Custo {formatMeters(costFeet)} · {hop ? "parte do movimento" : keepsStandard ? "mantém ação padrão" : "gasta ação padrão"}
                 </span>
               </span>
             </button>

@@ -655,7 +655,7 @@ export function ActionBar({
   const isJusticiar = (actor?.justiciarLevel ?? 0) >= 1;
   const isActorGrappled = Boolean(actor?.conditions.includes("grappled"));
   const isActorProne = Boolean(actor?.conditions.includes("prone"));
-  const canWalkLegal = legal.some((a) => a.type === "move" || a.type === "climb");
+  const canWalkLegal = legal.some((a) => a.type === "move" || a.type === "climb" || a.type === "hop-up");
   const canStepLegal = legal.some((a) => a.type === "five-foot-step");
   const canCastLegal = legal.some((a) => a.type === "cast");
   const canAttackLegal = legal.some(
@@ -825,7 +825,7 @@ export function ActionBar({
         setDrawerState(null);
         onAction({ type: "stand-up", actorId: actor.id });
       }
-      if (key === "u" && legal.some((action) => action.type === "climb") && onOpenClimb) {
+      if (key === "u" && legal.some((action) => action.type === "climb" || action.type === "hop-up") && onOpenClimb) {
         setDrawerState(null);
         onOpenClimb();
       }
@@ -880,7 +880,7 @@ export function ActionBar({
     spells.length,
   ]);
 
-  const climbActions = legal.filter((action) => action.type === "climb");
+  const climbActions = legal.filter((action) => action.type === "climb" || action.type === "hop-up");
 
   const urgentItems = actor
     ? [
@@ -914,7 +914,7 @@ export function ActionBar({
             accent="amber"
             label={`▲ ${climbLabel ?? "Subir / Descer"}`}
             hotkey="U"
-            title="Ação de movimento · Escalar obstáculo ou patamar adjacente (teste de Escalar)"
+            title="Movimento · Escalar ou Saltar para patamar adjacente"
             onClick={() => {
               setDrawerState(null);
               onOpenClimb();
