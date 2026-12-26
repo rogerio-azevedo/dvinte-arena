@@ -472,7 +472,7 @@ export const gmSessionCommandSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("rest_party"),
     fullHeal: z.boolean().default(true),
-    clearConditions: z.boolean().default(true),
+    clearConditions: z.boolean().default(false),
   }),
   z.object({
     type: z.literal("vision_configure"),

@@ -121,7 +121,7 @@ export function readySpells(actor: Combatant | null): ReadySpellEntry[] {
   const preparedEntries = actor.preparedEntries ?? [];
   const anyspellEntries =
     actor.spellcasting !== "spontaneous"
-      ? preparedEntries.filter((e) => Boolean(e.viaAnyspell) && e.executable && !e.spent)
+      ? preparedEntries.filter((e) => Boolean(e.viaAnyspell || e.preparedMetamagic) && e.executable && !e.spent)
       : [];
   const anyspellCountById = new Map<string, number>();
   const entries: ReadySpellEntry[] = [];
@@ -139,8 +139,8 @@ export function readySpells(actor: Combatant | null): ReadySpellEntry[] {
       entryKey: entry.entryId,
       preparedEntryId: entry.entryId,
       viaAnyspell: entry.viaAnyspell,
-      name: def.name,
-      level: entry.viaAnyspell!.arcaneCircle,
+      name: entry.preparedMetamagic ? `${def.name} (${entry.preparedMetamagic.featId === "persistent-spell" ? "Persistente" : "Estendida"})` : def.name,
+      level: entry.viaAnyspell?.arcaneCircle ?? entry.circle,
       target: def.target,
       remaining: 1,
       spontaneous: false,

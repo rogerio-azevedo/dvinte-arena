@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
+import { applyGrimoireCommand } from "@/lib/server/grimoire";
 import { combatantFromBuild } from "@/lib/game/build-character";
-import { extractHeroVitals, applyHeroVitalsToCombatant } from "@/lib/game/gm-campaign/engine";
+import { extractHeroVitals, applyHeroVitalsToCombatant, advanceHeroVitalsGameTime } from "@/lib/game/gm-campaign/engine";
 import { makeCombatant } from "../combat/factory";
 import { applyAction, startCombat } from "../combat/engine";
 import type { CharacterBuild, CombatState } from "../types";
@@ -75,4 +76,66 @@ describe("Metamagia Divina no motor",()=>{
     expect(validateDivineMetamagic({...hero,casterProgressions:hero.casterProgressions!.map(p=>({...p,caster:"arcane"}))},entry,persistent)).toMatch(/divina/);
     expect(metamagicDuration(10,"rounds",persistent)).toMatchObject({durationKind:"hours-24",durationRounds:14400});
   });
+});
+
+describe("Preparo convencional metamágico",()=>{
+  test("slot +6 exato, por ocorrência, sem pagar expulsão e sem acumular DMM",()=>{
+    const base = build();
+    const bad = applyGrimoireCommand(base,{action:"prepare",spellId:"bless",slotCircle:6,metamagicFeatId:"persistent-spell"});
+    expect(bad.ok).toBe(false);
+    const prepared = applyGrimoireCommand(base,{action:"prepare",spellId:"bless",slotCircle:7,metamagicFeatId:"persistent-spell"});
+    expect(prepared.ok).toBe(true);
+    if(!prepared.ok) throw new Error(prepared.error);
+    const hero = combatantFromBuild(prepared.build,{x:2,y:2});
+    const entry = hero.preparedEntries!.find(e=>e.circle===7&&e.spellId==="bless")!;
+    expect(entry.executable).toBe(true);
+    expect(entry.preparedMetamagic).toMatchObject({featId:"persistent-spell",nativeCircle:1});
+    const foe = makeCombatant({id:"foe",name:"Alvo",team:"monsters",kind:"monster",position:{x:10,y:10},abilities:scores,bab:0,hp:100,attacks:[]});
+    const state = advance(startCombat({seed:101,party:[hero],monsters:[foe],map:{width:18,height:12,walls:[]}}),hero.id);
+    const action = {type:"cast",actorId:hero.id,targetId:hero.id,spellId:"bless",preparedEntryId:entry.entryId} as const;
+    expect(()=>applyAction(state,{...action,metamagic:persistent})).toThrow();
+    const onlyMeta = structuredClone(state);
+    onlyMeta.combatants.find(a=>a.id===hero.id)!.preparedEntries!.forEach(e=>{ if(e.entryId!==entry.entryId) e.spent=true; });
+    expect(()=>applyAction(onlyMeta,{...action,preparedEntryId:undefined})).toThrow();
+    const next=applyAction(state,action);
+    const updated=next.combatants.find(a=>a.id===hero.id)!;
+    expect(updated.turnUndeadRemaining).toBe(15);
+    expect(updated.preparedEntries?.find(e=>e.entryId===entry.entryId)?.spent).toBe(true);
+    expect(updated.activeEffects?.find(e=>e.effectSpecId==="spell:bless")).toMatchObject({durationRounds:14400,metamagic:{featId:"persistent-spell",paidWithDmm:false}});
+  });
+  test("remove ocorrência e não transfere metamagia para uma cópia normal",()=>{
+    const a = applyGrimoireCommand(build(),{action:"prepare",spellId:"bulls-strength",slotCircle:3});
+    if(!a.ok) throw new Error(a.error);
+    const b = applyGrimoireCommand(a.build,{action:"prepare",spellId:"bulls-strength",slotCircle:3,metamagicFeatId:"extend-spell"});
+    if(!b.ok) throw new Error(b.error);
+    const source = b.build.grimoire!;
+    const key = Object.keys(source.preparedSpells!).find(k=>k.endsWith("3"))!;
+    expect(source.preparedMetamagic?.[key]).toEqual([null,{spellId:"bulls-strength",featId:"extend-spell",nativeCircle:2}]);
+    const c=applyGrimoireCommand(b.build,{action:"unprepare",spellId:"bulls-strength",slotCircle:3,storageKey:key,occurrenceIndex:0,slotKind:"normal"});
+    if(!c.ok) throw new Error(c.error);
+    expect(c.build.grimoire?.preparedMetamagic?.[key]).toEqual([{spellId:"bulls-strength",featId:"extend-spell",nativeCircle:2}]);
+    const d=applyGrimoireCommand(c.build,{action:"unprepare",spellId:"bulls-strength",slotCircle:3,storageKey:key,occurrenceIndex:0,slotKind:"normal"});
+    if(!d.ok) throw new Error(d.error);
+    expect(d.build.grimoire?.preparedMetamagic?.[key]).toEqual([]);
+  });
+});
+
+test("descanso normal preserva duração finita restante, recupera fadiga comum e não limpa condição indefinida", () => {
+  const {hero}=fixture();
+  hero.conditions=["fatigued","blinded"];
+  hero.activeEffects=[
+    {id:"p",effectSpecId:"spell:bless",appliedRound:1,conditions:[],...metamagicDuration(13,"rounds",persistent),remainingRounds:9600},
+    {id:"q",effectSpecId:"spell:shield",appliedRound:1,conditions:[],durationRounds:10,remainingRounds:3,durationKind:"rounds"},
+    {id:"z",effectSpecId:"spell:aid",appliedRound:1,conditions:[],durationRounds:20,remainingRounds:0,durationKind:"rounds"},
+  ];
+  const vitals=extractHeroVitals(hero,"2026-12-26T00:00:00Z");
+  const rested=advanceHeroVitalsGameTime(vitals,8*3600,"2026-12-26T08:00:00Z",{isLongRest:true});
+  expect(rested.conditions).toEqual(["blinded"]);
+  expect(rested.activeEffects?.map(e=>[e.id,e.remainingRounds])).toEqual([["p",4800]]);
+  const cleared=advanceHeroVitalsGameTime(vitals,8*3600,"2026-12-26T08:00:00Z",{isLongRest:true,clearTemporaryConditions:true});
+  expect(cleared.conditions).toEqual([]);
+  expect(cleared.activeEffects).toEqual([]);
+  const fatigued={...vitals,activeEffects:[{id:"f",effectSpecId:"gm-fatigue",appliedRound:1,conditions:["fatigued"] as const,durationKind:"hours" as const,remainingRounds:9600,durationRounds:9600}]};
+  const stillFatigued=advanceHeroVitalsGameTime({...fatigued,activeEffects:fatigued.activeEffects.map(e=>({...e,conditions:[...e.conditions]}))},8*3600,"2026-12-26T08:00:00Z",{isLongRest:true});
+  expect(stillFatigued.conditions).toContain("fatigued");
 });

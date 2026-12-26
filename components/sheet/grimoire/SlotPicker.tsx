@@ -1,5 +1,6 @@
 "use client";
 
+import { metamagicSlotAdjustment, validateDurationMetamagic, type DurationMetamagicFeat } from "@/lib/rules/spells/metamagic";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   fetchCompendiumSearch,
@@ -34,6 +35,7 @@ interface SlotPickerProps {
   onPrepare: (
     spell: CompendiumSearchItem,
     quantity: number,
+    metamagicFeatId?: DurationMetamagicFeat,
   ) => Promise<boolean>;
   onReplace: (spell: CompendiumSearchItem) => Promise<boolean>;
   onLearn: (spell: CompendiumSearchItem) => Promise<boolean>;
@@ -733,6 +735,21 @@ export function SlotPicker({
                       </div>
                     </div>
 
+                    {eligible && !needsScribe && !isDomain && !isReplace && !isLearn && !isScribe && isUpcast && (
+                      <div className="flex flex-wrap gap-2">
+                        {(["extend-spell", "persistent-spell"] as const).filter(feat =>
+                          nativeCircle + metamagicSlotAdjustment(feat) === request.targetCircle &&
+                          !validateDurationMetamagic(build.feats, item.id, feat)
+                        ).map(feat => <button key={feat} type="button" disabled={busy}
+                          className="rounded-lg border border-amber-600/60 px-3 py-2 text-amber-100 disabled:opacity-40"
+                          onClick={async () => {
+                            const ok = await onPrepare(item, qty, feat);
+                            if (ok && nextNormalFree <= 0) onClose();
+                          }}>
+                          Preparar {feat === "persistent-spell" ? "Persistente (24h, +6)" : "Estendida (×2, +1)"}
+                        </button>)}
+                      </div>
+                    )}
                     {/* Live balance preview for multi-copy preparations */}
                     {eligible && !isDomain && !isReplace && !isLearn && !isScribe && qty > 1 && (
                       <p className="text-[10px] text-[#d4a054]">

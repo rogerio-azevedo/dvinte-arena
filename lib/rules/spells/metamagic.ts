@@ -4,7 +4,7 @@ import { getSpellEffect } from "./effects";
 export type DurationMetamagicFeat = "extend-spell" | "persistent-spell";
 export interface DurationMetamagic {
   featId: DurationMetamagicFeat;
-  paidWithDmm: true;
+  paidWithDmm: boolean;
 }
 
 /** Curated fixed/personal ranges; unreviewed spells fail closed for Persistent Spell. */
@@ -17,6 +17,20 @@ export function metamagicCost(feat: DurationMetamagicFeat): number {
   return feat === "persistent-spell" ? 7 : 2;
 }
 
+export function metamagicSlotAdjustment(feat: DurationMetamagicFeat): number {
+  return feat === "persistent-spell" ? 6 : 1;
+}
+
+export function validateDurationMetamagic(feats: readonly string[], spellId: string, featId: DurationMetamagicFeat): string | null {
+  if (!["extend-spell", "persistent-spell"].includes(featId) || !feats.includes(featId)) return "Talento metamágico não possuído";
+  if (featId === "persistent-spell" && !feats.includes("extend-spell")) return "Exige Estender Magia";
+  const effect = getSpellEffect(spellId);
+  if (effect?.kind !== "buff" || (!effect.fixedRounds && !effect.roundsPerCl && !effect.baseRoundsPlusPerCl)) return "A duração dessa magia não está homologada";
+  if (effect.featherFall) return "Conjuração imediata não homologada para metamagia";
+  if (featId === "persistent-spell" && !PERSISTENT_RANGES.has(spellId)) return "Magia Persistente exige alcance pessoal ou fixo";
+  return null;
+}
+
 export function validateDivineMetamagic(
   actor: Combatant, entry: CombatPreparedSpellEntry | undefined, meta: DurationMetamagic,
 ): string | null {
@@ -24,13 +38,11 @@ export function validateDivineMetamagic(
   if (!actor.feats.includes(meta.featId) || !actor.feats.includes("divine-metamagic") ||
       actor.divineMetamagicFeatId !== meta.featId) return "Talento de Metamagia Divina não escolhido";
   if (meta.featId === "persistent-spell" && !actor.feats.includes("extend-spell")) return "Exige Estender Magia";
-  if (!entry || !entry.executable || entry.spent || entry.viaAnyspell) return "Exige preparo divino disponível";
+  if (!entry || !entry.executable || entry.spent || entry.viaAnyspell || entry.preparedMetamagic) return "Exige preparo divino disponível";
   const progression = actor.casterProgressions?.find(p => p.listId === entry.progressionId);
   if (progression?.caster !== "divine") return "Metamagia Divina exige magia divina";
-  const effect = getSpellEffect(entry.spellId);
-  if (effect?.kind !== "buff" || (!effect.fixedRounds && !effect.roundsPerCl && !effect.baseRoundsPlusPerCl)) return "A duração dessa magia não está homologada";
-  if (effect.featherFall) return "Conjuração imediata não homologada para metamagia";
-  if (meta.featId === "persistent-spell" && !PERSISTENT_RANGES.has(entry.spellId)) return "Magia Persistente exige alcance pessoal ou fixo";
+  const eligibility = validateDurationMetamagic(actor.feats, entry.spellId, meta.featId);
+  if (eligibility) return eligibility;
   if ((actor.turnUndeadRemaining ?? 0) < metamagicCost(meta.featId)) return "Tentativas de expulsão insuficientes";
   return null;
 }
@@ -43,5 +55,5 @@ export function metamagicDuration(
   const rounds = persistent ? 14400 : baseRounds * 2;
   return {durationRounds: rounds, remainingRounds: rounds, durationKind: persistent ? "hours-24" : baseKind,
     ...(persistent ? {isPersistentSpell: true} : {}),
-    metamagic: {...meta, turnUndeadSpent: metamagicCost(meta.featId)}};
+    metamagic: {...meta, ...(meta.paidWithDmm ? {turnUndeadSpent: metamagicCost(meta.featId)} : {})}};
 }

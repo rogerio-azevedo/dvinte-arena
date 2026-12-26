@@ -41,3 +41,10 @@ espontâneos, pré-buff fora de combate, pool de expulsão operacional compartil
 (a ação de expulsar ainda não existe), Poder/Favor Divino não executáveis atualmente,
 mais efeitos curados, integração do relógio e persistência completa em História (DMM
 aqui bloqueada para não recarregar a cada encontro), QA real multiusuário/DB.
+
+## Checkpoint C/D — Preparo convencional e QA de campanha (26/12)
+- Implementado preparo de Estender (+1) e Persistente (+6) em espaço normal, por ocorrência do Grimório V2: slot exato, validação de talento/alcance/duração, consumo sem expulsões, seleção explícita e badge de duração. Sem combinação automática de metamagias. Domínio convencional e origem espontânea continuam bloqueados (precisam de contratos próprios).
+- Descanso normal da Mesa GM agora avança 8h sem apagar efeitos finitos que ainda duram; `clearConditions:true` continua intervenção explícita, não o botão padrão.
+- QA real em PostgreSQL local descartável, migrações oficiais: personagem sintético, convite, sessão e encontro, autorização por jogador, retry idempotente, DMM 15→8, reconexão, extração de efeito 24h e consumo, descanso normal 8h com 16h restantes e recarga, ficha global inalterada. Não foi usado banco de produção.
+- QA de componentes: seleção/metadados de ocorrência por slot e clique de metamagia na ActionBar. Não é homologação visual em navegador com jogadores reais.
+- Pendências explícitas: conjuração espontânea (ação de rodada completa quando pertinente e slot por progressão), preparo+conjuração convencional de domínio, pré-buff fora de combate (comando e alvo fora do encontro), expulsar/fascinar como ação compartilhando pool, Poder/Favor Divino e outros efeitos ainda não executáveis, DMM em História (bloqueada até persistência completa), cobertura da UI em navegador multiusuário/PvP/mobile. Nenhum dado real de Ramza alterado.

@@ -1365,7 +1365,7 @@ export function SpellsPanel({
           onOpenCompendium={(spellId) =>
             openEntry(spellId, { kind: "spell", character: activeCharacterContext })
           }
-          onPrepare={(spell, quantity) =>
+          onPrepare={(spell, quantity, metamagicFeatId) =>
             runGrimoire(
               {
                 action: "prepare",
@@ -1375,6 +1375,7 @@ export function SpellsPanel({
                 slotKind: pickerRequest.slotKind,
                 domainSlot: pickerRequest.slotKind === "domain",
                 quantity,
+                ...(metamagicFeatId ? {metamagicFeatId} : {}),
               },
               `${spell.namePt}${quantity > 1 ? ` ×${quantity}` : ""} preparada (${
                 pickerRequest.slotKind === "domain" ? "domínio " : ""

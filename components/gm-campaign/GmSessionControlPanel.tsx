@@ -378,11 +378,11 @@ export function GmSessionControlPanel({
                     type="button"
                     disabled={busy}
                     onClick={() =>
-                      void onSend({ type: "rest_party", fullHeal: true, clearConditions: true })
+                      void onSend({ type: "rest_party", fullHeal: true, clearConditions: false })
                     }
                     className="rounded-lg border border-emerald-700/60 bg-emerald-950/30 px-2.5 py-1.5 text-[11px] text-emerald-200"
                   >
-                    Descanso completo (curar PV)
+                    Descanso completo (8h, curar PV)
                   </button>
                 </div>
               </div>

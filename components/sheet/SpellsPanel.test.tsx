@@ -695,4 +695,25 @@ describe("Grimório V2 — Fatias B e C (fluxo orientado a espaços, multiclasse
       );
     });
   });
+  test("SlotPicker prepara Estender explicitamente no círculo +1", async () => {
+    let current = makeClericFixture();
+    const performGrimoire = vi.fn(async (_id, cmd) => {
+      const res = applyGrimoireCommand(current, cmd);
+      if (!res.ok) throw new Error(res.error);
+      current = res.build;
+      return current;
+    });
+    render(<CompendiumProvider><SpellsPanel spells={[]} build={current} editable performGrimoire={performGrimoire} /></CompendiumProvider>);
+    fireEvent.click(screen.getByTestId("circle-tab-4"));
+    fireEvent.click(screen.getByTestId("prepare-normal-4"));
+    const dialog = await screen.findByTestId("grimoire-slot-picker");
+    fireEvent.click(within(dialog).getByRole("button",{name:/Incluir círculos inferiores/i}));
+    const vestment = (await within(dialog).findByText("Vestimenta Mágica")).closest("li")!;
+    fireEvent.click(within(vestment).getByRole("button",{name:/Preparar Estendida/}));
+    await waitFor(()=>expect(performGrimoire).toHaveBeenCalledWith("fixture-cleric-ui",expect.objectContaining({
+      action:"prepare",spellId:"magic-vestment",slotCircle:4,metamagicFeatId:"extend-spell",slotKind:"normal"
+    })));
+    expect(Object.values(current.grimoire?.preparedMetamagic ?? {}).flat()).toContainEqual({spellId:"magic-vestment",featId:"extend-spell",nativeCircle:3});
+  });
+
 });

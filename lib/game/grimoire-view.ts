@@ -783,6 +783,11 @@ export function buildGrimoireView(
           srTextPt: meta.srTextPt,
           spent: combatMatch.spent,
           combatEntryId: combatMatch.combatEntryId,
+          ...(() => {
+            const tag = build.grimoire?.preparedMetamagic?.[ref.storageKey]?.[ref.occurrenceIndex];
+            if (!tag || tag.spellId !== ref.spellId) return {};
+            return {metamagic: {kind: tag.featId, labelPt: tag.featId === "persistent-spell" ? "Persistente" : "Estendida", slotAdjustment: tag.featId === "persistent-spell" ? 6 : 1, projectedDurationPt: tag.featId === "persistent-spell" ? "24h" : "×2"}};
+          })(),
         };
       });
 

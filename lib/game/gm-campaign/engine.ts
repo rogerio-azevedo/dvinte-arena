@@ -18,6 +18,7 @@ import {
 } from "@/lib/rules/conditions";
 import {
   hasSurvivingTempHpEffect,
+  LONG_REST_SECONDS,
   sanitizePersistedActiveEffects,
   tickActiveEffectsGameTime,
 } from "@/lib/rules/effect-duration";
@@ -276,6 +277,14 @@ export function advanceHeroVitalsGameTime(
   } else if (tickedEffects.removedConditions.length > 0) {
     const removedSet = new Set(tickedEffects.removedConditions);
     nextVitals.conditions = nextVitals.conditions.filter((c) => !removedSet.has(c));
+  }
+
+  // Uma noite completa recupera fadiga comum. Não remove cegueira,
+  // paralisia, petrificação ou outras condições sem uma duração/regra comprovada.
+  // Um efeito ainda válido que impõe fadiga prevalece sobre o descanso.
+  if (isLongRest && deltaSec >= LONG_REST_SECONDS &&
+      !tickedEffects.next.some((effect) => effect.conditions?.includes("fatigued"))) {
+    nextVitals.conditions = nextVitals.conditions.filter(condition => condition !== "fatigued");
   }
 
   if ((nextVitals.tempHp ?? 0) > 0) {

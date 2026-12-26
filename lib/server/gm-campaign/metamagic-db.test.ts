@@ -1,0 +1,71 @@
+import {randomUUID} from "node:crypto";
+import {eq} from "drizzle-orm";
+import {beforeAll, describe, expect, it} from "vitest";
+import {DEFAULT_GM_CAMPAIGN_SETTINGS} from "@/lib/game/gm-campaign/types";
+import type {CharacterBuild} from "@/lib/rules/types";
+const url=process.env.GM_HERO_BINDING_QA_DATABASE_URL?.trim();
+describe.skipIf(!url)("Metamagia no fluxo real e isolado da Mesa GM",()=>{
+  let db: typeof import("@/lib/db/client").db;
+  let schema: typeof import("@/lib/db/schema");
+  let auth: typeof import("@/lib/auth").auth;
+  let store: typeof import("./store");
+  beforeAll(async()=>{
+    if (!url || !["127.0.0.1","localhost","::1"].includes(new URL(url).hostname)) throw new Error("Use banco local descartável");
+    process.env.DATABASE_URL=url;
+    process.env.BETTER_AUTH_SECRET="qa-metamagia-secret-32-chars-local-2026";
+    process.env.GM_CAMPAIGN_ENABLED="true";
+    db=(await import("@/lib/db/client")).db; schema=await import("@/lib/db/schema");
+    auth=(await import("@/lib/auth")).auth; store=await import("./store");
+  });
+  async function user(name:string) {
+    return (await auth.api.signUpEmail({body:{email:`${randomUUID()}@dvinte.local`,password:"TesteMeta2026!",name}})).user;
+  }
+  it("gasta apenas no herói da campanha, reconecta, persiste no fim e recarrega por descanso",async()=>{
+    const gm=await user("GM meta");
+    const player=await user("Jogador meta");
+    const unrelated=await user("Outro jogador");
+    const id=randomUUID();
+    const build: CharacterBuild={id,ownerId:player.id,name:"Clérigo meta",raceId:"human",classId:"cleric",level:13,alignment:"NB",deityId:"pelor",domains:["domain:sun"],baseScores:{str:14,dex:12,con:14,int:10,wis:18,cha:18},levelScores:{wis:3},skillRanks:{concentration:16},feats:["extend-spell","persistent-spell","divine-metamagic","extra-turning","extra-turning"],divineMetamagicFeatId:"persistent-spell",weaponId:"mace",armorId:null,shieldId:null,spells:["bless"],xp:78000,grimoire:{preparedSpells:{"1":["bless"]},revision:1}};
+    await db.insert(schema.character).values({id,ownerId:player.id,name:build.name,raceId:build.raceId,classId:build.classId,level:build.level,xp:build.xp,build});
+    const globalBefore=JSON.stringify(await db.select().from(schema.character).where(eq(schema.character.id,id)));
+    const camp=await store.createGmCampaign(gm.id,{title:"QA Metamagia",description:"QA descartável",alias:"Mestre",settings:DEFAULT_GM_CAMPAIGN_SETTINGS});
+    await store.updateGmCampaign(gm.id,camp.id,{status:"active"});
+    const inv=await store.createGmInvite(gm.id,camp.id,{expiresInHours:24,maxUses:5});
+    const binding=await store.acceptGmInvite(player.id,"Jogador",inv.token,{alias:"Jogador",characterId:id});
+    const heroId=binding.heroId!;
+    const encounter=await store.saveGmEncounterDraft(gm.id,camp.id,{schemaVersion:1,title:"QA encontro",objective:"Sobreviver",publicDescription:"QA",mapPresetId:"blank:grid",mapRef:{kind:"blank",mode:"grid",width:12,height:10},aiDifficulty:"adventurer",units:[{unitId:"qa-foe",label:"Esqueleto",source:{kind:"srd",templateId:"skeleton"},team:"monsters",position:{x:9,y:7},control:"manual"}],partySpawns:[{x:2,y:4}]});
+    const published=await store.publishGmEncounter(gm.id,camp.id,encounter.id);
+    const session=await store.openGmSession(gm.id,camp.id,{mapPresetId:"camp-night"});
+    const snap=()=>store.readGmSessionSnapshot(gm.id,camp.id,session.sessionId);
+    const command=async(uid:string,cmd:Parameters<typeof store.executeGmSessionCommand>[3]["command"],key=randomUUID())=>store.executeGmSessionCommand(uid,camp.id,session.sessionId,{command:cmd,expectedRevision:(await snap()).revision,idempotencyKey:key});
+    await command(gm.id,{type:"start_encounter",revisionId:published.revisionId,seed:2026});
+    let state=(await snap()).encounter!.combat;
+    for(let i=0;i<5 && state.initiative[state.turnIndex].id!==heroId;i++){
+      await command(gm.id,{type:"gm_intervene",intervention:{kind:"skip_turn",reason:"QA"}});
+      state=(await snap()).encounter!.combat;
+    }
+    expect(state.initiative[state.turnIndex].id).toBe(heroId);
+    const actor=state.combatants.find(c=>c.id===heroId)!;
+    const prep=actor.preparedEntries!.find(e=>e.spellId==="bless")!;
+    const action={type:"cast",actorId:heroId,targetId:heroId,spellId:"bless",preparedEntryId:prep.entryId,metamagic:{featId:"persistent-spell",paidWithDmm:true}} as const;
+    await expect(command(unrelated.id,{type:"combat_action",action})).rejects.toBeTruthy();
+    const revision=(await snap()).revision;
+    const env={expectedRevision:revision,idempotencyKey:"meta-cast",command:{type:"combat_action" as const,action}};
+    const receipt=await store.executeGmSessionCommand(player.id,camp.id,session.sessionId,env);
+    const replay=await store.executeGmSessionCommand(player.id,camp.id,session.sessionId,env);
+    expect(replay).toEqual(receipt);
+    const live=await store.readGmSessionSnapshot(player.id,camp.id,session.sessionId);
+    expect(live.encounter!.combat.combatants.find(c=>c.id===heroId)).toMatchObject({turnUndeadRemaining:8,turnUndeadSpent:7});
+    await command(gm.id,{type:"finish_encounter",outcome:"party_won",returnToScene:true});
+    const finished=await store.readGmSessionSnapshot(player.id,camp.id,session.sessionId);
+    const vitals=finished.members.find(m=>m.heroId===heroId)?.vitals;
+    if (!vitals) throw new Error("Vitais do herói indisponíveis após encerrar");
+    expect(vitals.dailyClassResources?.turnUndeadSpent).toBe(7);
+    expect(vitals.activeEffects?.find(e=>e.effectSpecId==="spell:bless")).toMatchObject({durationKind:"hours-24"});
+    await command(gm.id,{type:"rest_party",fullHeal:true,clearConditions:false});
+    const rested=(await store.readGmSessionSnapshot(player.id,camp.id,session.sessionId)).members.find(m=>m.heroId===heroId)!.vitals!;
+    expect(rested.dailyClassResources).toBeUndefined();
+    expect(rested.activeEffects?.find(e=>e.effectSpecId==="spell:bless")?.remainingRounds).toBe(9600);
+    expect(JSON.stringify(await db.select().from(schema.character).where(eq(schema.character.id,id)))).toBe(globalBefore);
+  },30000);
+});
