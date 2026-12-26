@@ -11,3 +11,9 @@
 - Fixtures sintéticas de compra/pergaminho NC7, preparação de domínio 6 e conjuração NC13, sem alterar banco real.
 - Testes incluem falha arcana de 25% (peitoral sem escudo) e 50% (armadura completa e escudo pesado), consumo exato, sucesso/falha, rejeição de slot errado e tentativa sem identificador; teste da ação de Arena no componente real.
 - Homologação no navegador e publicação pendentes. As fontes locais MM III/Spell Compendium originais não estavam disponíveis; as estatísticas do troll usam o catálogo existente, não uma nova transcrição.
+
+## Encerramento da correção — 26/12/2026
+
+Publicação `77333ed` (Vercel Production Ready 09h27 Cuiabá), 2.442 testes verdes (58 skips condicionais). Homologação real em Chrome às 09h31, na cópia de teste do Ramza: aquisição do pergaminho arcano NC7 (700 PO), preparo Anyspell Maior 15 min, sem consumir pergaminho, disponibilidade no domínio 6º e na barra de magia. Falha arcana 25%: d100 21 falhou e gastou o slot; novo ensaio isolado d100 67 superou a falha arcana, Troll das Cavernas por 13 min, token 3D trocado, FOR 29, CA 27, duração 12min54s na rodada 2. Garra esquerda +16 acertou 16 de dano, garra direita +16 e mordida +11 rolaram separadamente. Ficha do Diego não modificada.
+
+Correção principal encerrada. Restantes de conjuração sob ameaça e capacidades extraordinárias específicas ficam no plano ativo de metamagia/motor; não são considerados implementados.

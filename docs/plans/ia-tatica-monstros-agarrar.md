@@ -216,3 +216,6 @@ Base: release integrada dos quatro recursos (`76ea643`), sem alteração no moto
 - Sono: evita alvos imunes no checks-v3, vítimas acima do orçamento implementado pelo motor, e considera Vontade efetiva e bônus de foco em escola. A estimativa é conservadora por alvo; planejamento exato de orçamento coletivo/área e DV reais de criaturas fica como continuação (o resolver atual usa aproximação por PV máximo).
 - A pontuação não roda dados nem altera snapshot. Ações seguem getLegalActions e filtros de percepção/lease existentes.
 - Próximas fatias: aplicar avaliação esperada aos demais feitiços, revisar custo/condições de cada habilidade e desenvolver cenários de múltiplos oponentes, imunidades e economia de turno. Não declarar testes de navegador/mesa real concluídos só pela suíte.
+
+
+**Publicação do checkpoint:** 26/12/2026, 09h27 Cuiabá, commit `77333ed` Vercel Production Ready. Suite integrada 2.442 testes verdes; somente o escopo implementado neste documento foi publicado, pendências seguem abertas.

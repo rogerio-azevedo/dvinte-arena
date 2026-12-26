@@ -478,3 +478,6 @@ Quando `viewerRole === "gm"` e `!viewingAsPlayer`:
 
 - Corrigido o descompasso entre projeção e resolução: visão compartilhada não empresta detecção de outro observador atrás de parede, e targetId vindo do cliente não dispensa furtividade. A checagem compara cada observador à sua própria geometria, usa Observar real carregado para a mesa/ensaio e visão às cegas; alvo oculto/inexistente retorna erro genérico sem executar a varredura. Testes de regressão de alvo direto e secundário.
 - IA local aplica o conjunto perceptível também à varredura (furtividade usa marcações de detecção e SAB passiva na ausência de perícia de monstro/NPC), e recebe a visão efetiva da sessão; Copiloto MCP restringe alvos secundários ao conjunto permitido pela própria política. Mantém danos incidentais de área/Sopro resolvidos pelo motor real, sem usar informação não percebida na decisão. Restam homologação real multiusuário e auditoria abrangente de todas as demais ações diretas; esta correção não pretende substituir revisão de autorizações genéricas.
+
+
+**Publicação do checkpoint:** 26/12/2026, 09h27 Cuiabá, commit `77333ed` Vercel Production Ready. Suite integrada 2.442 testes verdes; somente o escopo implementado neste documento foi publicado, pendências seguem abertas.

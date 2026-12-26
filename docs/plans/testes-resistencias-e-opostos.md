@@ -134,3 +134,6 @@ P2/P3 ainda abertos: continuação serializável para prompt de saves provocados
 Sentir Armadilhas agora usa a soma dos bônus por níveis reais de Ladino e Bárbaro (cada progressão concede +1 a cada três níveis e os bônus acumulam), em vez de aplicar equivocadamente um bônus baseado no nível total ou ignorar classe secundária. A projeção do combatente inclui `trapSenseBonus` opcional; snapshots anteriores mantêm fallback anterior. Testes: Ladino 1/Guerreiro 8 = 0; Guerreiro 3/Ladino 3/Bárbaro 3 = +2 apenas no Reflexos contra armadilhas (não Fortitude/Reflexos geral).
 
 **Decisão de UX pendente:** a cripta já tem uma regra explícita anti-soft-lock que mantém o último herói a 1 PV após dano letal fora do combate; a regressão comprova isso. Antes de ampliar armadilhas de ataque contra CA/sem resistência, definir política da História para derrota/morte e recuperação (reiniciar da cena, carregar derrota ou manter assistência declarada). Não remover essa proteção silenciosamente nem anunciar dano letal estrito quando a assistência está ativa.
+
+
+**Publicação do checkpoint:** 26/12/2026, 09h27 Cuiabá, commit `77333ed` Vercel Production Ready. Suite integrada 2.442 testes verdes; somente o escopo implementado neste documento foi publicado, pendências seguem abertas.

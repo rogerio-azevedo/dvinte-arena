@@ -45,3 +45,6 @@ Worktree e branch próprias a partir de `origin/main` atual. Guardar checkpoints
 - `qa/visao-ia-impacto-2612`: UI real da Arena Local montada em servidor isolado sem banco e Chrome headless com WebGL software. Checkbox OFF inicialmente, ON clicável; interface e treino aéreo sem overflow horizontal em 1440 px e 390 px. Iniciativa e turno 1 de Valandil renderizados, um canvas 3D ativo em ambos. Rota de teste e alteração temporária de raiz do Turbopack removidas.
 - Encontrado limite antigo de 24 formas na ActionBar: Orca era legal pelo motor, porém indisponível no painel. Todas as formas elegíveis agora estão acessíveis e pesquisáveis, sem alterar requisitos. Testes de clique real da barra nos dois layouts: Morcego atroz a 6 m → Orca, aviso 2d6 próprio/4d6 impacto, Gunther e inimigo atingidos, dois testes de Reflexos.
 - Ainda não é uma sessão autenticada real nem validação visual do FX específico do impacto em 3D: execução precisa comprovada pela ActionBar + motor em fixture sintética. Não há ativação automática no Lobby/História ou campanha já iniciada.
+
+
+**Publicação do checkpoint:** 26/12/2026, 09h27 Cuiabá, commit `77333ed` Vercel Production Ready. Suite integrada 2.442 testes verdes; somente o escopo implementado neste documento foi publicado, pendências seguem abertas.
