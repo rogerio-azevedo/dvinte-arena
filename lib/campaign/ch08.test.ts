@@ -104,6 +104,10 @@ describe("Chapter 08 — Torre de Racha-Pedra", () => {
 
     expect(CHAPTER08_MEDIA_CONTRACT.introVideo).toBe("/campaign/valedoria/ch08-intro.mp4");
     expect(CHAPTER08_MEDIA_CONTRACT.poster).toBe("/campaign/valedoria/scenes/ch08-poster.webp");
+    const intro = CHAPTER08_JOURNEY.stages.find((stage) => stage.id === "tower-arrival");
+    expect(intro?.videoUrl).toBe(CHAPTER08_MEDIA_CONTRACT.introVideo);
+    expect(intro?.posterUrl).toBe(CHAPTER08_MEDIA_CONTRACT.poster);
+    expect(existsSync(path.join(process.cwd(), "public", CHAPTER08_MEDIA_CONTRACT.introVideo))).toBe(true);
     expect(CHAPTER08_MEDIA_CONTRACT.rachaPedraPoster).toBe("/campaign/valedoria/scenes/ch08-ogre-poster.webp");
 
     const publicDir = path.resolve(process.cwd(), "public");

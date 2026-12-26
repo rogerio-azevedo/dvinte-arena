@@ -25,12 +25,9 @@ export const VALDORIA_MEDIA = {
   chapter03Poster: "/campaign/valedoria/scenes/ch03-poster.webp",
   chapter04Poster: "/campaign/valedoria/scenes/ch04-poster.webp",
   chapter05Poster: "/campaign/valedoria/scenes/ch05-poster.webp",
-  /** Fallback local até o asset final `/campaign/valedoria/scenes/ch06-poster.webp` ser publicado. */
-  chapter06Poster: "/campaign/valedoria/ground/forest-moss-trail.webp",
-  /** Fallback local até o asset final `/campaign/valedoria/scenes/ch07-poster.webp` ser publicado. */
-  chapter07Poster: "/campaign/valedoria/ground/gorge-slate-pass.webp",
-  /** Fallback local até o asset final `/campaign/valedoria/scenes/ch08-poster.webp` ser publicado. */
-  chapter08Poster: "/campaign/valedoria/ground/fortress-cobble-keep.webp",
+  chapter06Poster: "/campaign/valedoria/scenes/ch06-poster.webp",
+  chapter07Poster: "/campaign/valedoria/scenes/ch07-poster.webp",
+  chapter08Poster: "/campaign/valedoria/scenes/ch08-poster.webp",
   /** Fallback local até o asset final `/campaign/valedoria/scenes/ch09-poster.webp` ser publicado. */
   chapter09Poster: "/campaign/valedoria/ground/aqueduct-wet-stone.webp",
   /** Fallback local até o asset final `/campaign/valedoria/scenes/ch10-poster.webp` ser publicado. */

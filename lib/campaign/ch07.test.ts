@@ -103,6 +103,10 @@ describe("Chapter 07 — Desfiladeiro", () => {
 
     expect(CHAPTER07_MEDIA_CONTRACT.introVideo).toBe("/campaign/valedoria/ch07-intro.mp4");
     expect(CHAPTER07_MEDIA_CONTRACT.poster).toBe("/campaign/valedoria/scenes/ch07-poster.webp");
+    const intro = CHAPTER07_JOURNEY.stages.find((stage) => stage.id === "gorge-arrival");
+    expect(intro?.videoUrl).toBe(CHAPTER07_MEDIA_CONTRACT.introVideo);
+    expect(intro?.posterUrl).toBe(CHAPTER07_MEDIA_CONTRACT.poster);
+    expect(existsSync(path.join(process.cwd(), "public", CHAPTER07_MEDIA_CONTRACT.introVideo))).toBe(true);
     expect(CHAPTER07_MEDIA_CONTRACT.sentinelPoster).toBe("/campaign/valedoria/scenes/ch07-sentinel-poster.webp");
 
     // Every active posterUrl / imageUrl on Chapter 07 stages points to a real file in public/ (zero 404s)

@@ -536,7 +536,8 @@ export const CHAPTER06_JOURNEY: CampaignJourneyDefinition = {
       id: "forest-arrival",
       kind: "scene",
       title: "Sob as raízes da mata antiga",
-      posterUrl: CH06_FALLBACK_MEDIA.clearing,
+      posterUrl: CHAPTER06_MEDIA_CONTRACT.poster,
+      videoUrl: CHAPTER06_MEDIA_CONTRACT.introVideo,
       prose: [
         "Além do Rio Cinzento, a estrada do manifesto desaparece sob troncos monumentais. A luz do dia mal atravessa as copas altas; raízes grossas rasgam a terra úmida em corredores estreitos e fios de teia cintilam entre os galhos.",
         "Junto à borda de uma raiz caída repousa um alforje de ervas abandonado, ainda úmido de orvalho. Mais adiante, os sulcos pesados da carroça desviam abruptamente do trecho mais estreito da trilha — onde algo aguarda sob a penumbra.",

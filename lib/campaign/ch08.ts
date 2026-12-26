@@ -414,7 +414,8 @@ export const CHAPTER08_JOURNEY: CampaignJourneyDefinition = {
       id: "tower-arrival",
       kind: "scene",
       title: "Aos portões da fortaleza da serra",
-      posterUrl: CH08_FALLBACK_MEDIA.ruins,
+      posterUrl: CHAPTER08_MEDIA_CONTRACT.poster,
+      videoUrl: CHAPTER08_MEDIA_CONTRACT.introVideo,
       prose: [
         "Depois de estradas, minas, criptas e escarpas, a carga da caravana enfim parou dentro de uma fortaleza antiga fincada sobre a serra. Caixotes empilhados e marcas fundas de arrasto denunciam a entrada recente do comboio pelo portão aberto.",
         "Mercenários orcs patrulham o pátio entre braseiros acesos, com arqueiros vigiando a muralha norte — e, atrás das portas pesadas reforçadas com faixas de bronze no alto da torre, aguarda o ogro Racha-Pedra.",

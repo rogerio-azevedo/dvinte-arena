@@ -101,6 +101,10 @@ describe("Chapter 06 — Floresta Esquecida", () => {
 
     expect(CHAPTER06_MEDIA_CONTRACT.introVideo).toBe("/campaign/valedoria/ch06-intro.mp4");
     expect(CHAPTER06_MEDIA_CONTRACT.poster).toBe("/campaign/valedoria/scenes/ch06-poster.webp");
+    const intro = CHAPTER06_JOURNEY.stages.find((stage) => stage.id === "forest-arrival");
+    expect(intro?.videoUrl).toBe(CHAPTER06_MEDIA_CONTRACT.introVideo);
+    expect(intro?.posterUrl).toBe(CHAPTER06_MEDIA_CONTRACT.poster);
+    expect(existsSync(path.join(process.cwd(), "public", CHAPTER06_MEDIA_CONTRACT.introVideo))).toBe(true);
     expect(CHAPTER06_MEDIA_CONTRACT.tecelaPoster).toBe("/campaign/valedoria/scenes/ch06-tecela-poster.webp");
 
     // Every active posterUrl / imageUrl on Chapter 06 stages points to a real file in public/ (zero 404s)

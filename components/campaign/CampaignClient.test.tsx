@@ -16,7 +16,7 @@ import {
   resetCampaignStore,
   updateActiveCombat,
 } from "@/lib/campaign/storage";
-import { FIRST_CHAPTER_ID } from "@/lib/campaign/valdoria";
+import { FIRST_CHAPTER_ID, VALDORIA_CHAPTERS } from "@/lib/campaign/valdoria";
 import { CAMPAIGN_STORAGE_KEY, type CampaignSaveV1 } from "@/lib/campaign/types";
 import { startCampNightWatch } from "@/lib/campaign/camp";
 import { advanceJourneyScene, advanceJourneyEncounter, chooseJourneyOption } from "@/lib/campaign/journey";
@@ -261,6 +261,42 @@ describe("CampaignClient vertical slice flow", () => {
     expect(screen.getByRole("heading", { name: "Emboscada dos goblins" })).toBeTruthy();
     expect(screen.queryByLabelText("A trilha do moinho")).toBeNull();
     expect(getClientCampaignSnapshot().save.claimedRewards).toEqual(before.claimedRewards);
+  });
+
+  test.each([
+    [6, "Sob as raízes da mata antiga", "forest-approach"],
+    [7, "Ecos na garganta de pedra", "gorge-approach"],
+    [8, "Aos portões da fortaleza da serra", "tower-approach"],
+  ] as const)("Chapter %i cinematic uses correct media, preserves state on end/error, and skips safely", (number, title, nextStage) => {
+    const chapter = VALDORIA_CHAPTERS.find((entry) => entry.number === number)!;
+    const completedChapterIds = VALDORIA_CHAPTERS.filter((entry) => entry.number < number).map((entry) => entry.id);
+    const previous = {
+      ...createInitialCampaignSave(),
+      prologueCompleted: true,
+      phase: "chapter_complete" as const,
+      activeChapterId: completedChapterIds.at(-1)!,
+      completedChapterIds,
+    };
+    commitCampaignSave(openChapterIntro(previous, chapter.id));
+    const view = render(<CampaignClient />);
+    const video = screen.getByLabelText(title) as HTMLVideoElement;
+    const chapterNumber = String(number).padStart(2, "0");
+    expect(video.controls).toBe(true);
+    expect(video.autoplay).toBe(false);
+    expect(video.getAttribute("poster")).toBe(`/campaign/valedoria/scenes/ch${chapterNumber}-poster.webp`);
+    expect(video.querySelector("source")?.getAttribute("src")).toBe(`/campaign/valedoria/ch${chapterNumber}-intro.mp4`);
+    const before = getClientCampaignSnapshot().save;
+    fireEvent.ended(video);
+    fireEvent.error(video);
+    expect(screen.getByRole("status").textContent).toMatch(/vídeo indisponível/i);
+    expect(getClientCampaignSnapshot().save).toEqual(before);
+    view.unmount();
+    render(<CampaignClient />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Pular vídeo" })[0]!);
+    const after = getClientCampaignSnapshot().save;
+    expect(after.journeys?.[chapter.id]?.stageId).toBe(nextStage);
+    expect(after.claimedRewards).toEqual(before.claimedRewards);
+    expect(after.party).toEqual(before.party);
   });
 
   test.each(["accept", "decline"] as const)("chapter 2 resumes an old save, retries ambush and completes after %s", (route) => {

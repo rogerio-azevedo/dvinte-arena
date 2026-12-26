@@ -451,7 +451,8 @@ export const CHAPTER07_JOURNEY: CampaignJourneyDefinition = {
       id: "gorge-arrival",
       kind: "scene",
       title: "Ecos na garganta de pedra",
-      posterUrl: CH07_FALLBACK_MEDIA.pass,
+      posterUrl: CHAPTER07_MEDIA_CONTRACT.poster,
+      videoUrl: CHAPTER07_MEDIA_CONTRACT.introVideo,
       prose: [
         "A mata antiga cede lugar a escarpas cinzentas de ardósia. O vento canalizado pelo Desfiladeiro carrega ecos metálicos que lembram badaladas rachadas — a mesma ressonância que partiu o sino de Valdória.",
         "No alto das nuvens baixas, grandes silhuetas aladas circulam sobre a passagem das caravanas enquanto, além da garganta, a silhueta maciça da Torre de Racha-Pedra se recorta contra a serra.",
