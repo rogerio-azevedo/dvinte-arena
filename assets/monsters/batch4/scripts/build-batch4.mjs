@@ -179,6 +179,9 @@ function caster() {
  ell(b.head,'Nariz marcado',[.008,.063,.186],[.027,.037,.037],face,9);
  ell(b.head,'Queixo da máscara',[.01,-.011,.164],[.068,.034,.033],face,9);
  for(const s of [-1,1]){
+  rod(b.head,'Orla de bronze',[s*.148,.222,.114],[s*.034,.279,.126],.013,.018,old,7);
+  rod(b.head,'Testa da máscara',[s*.08,.146,.187],[s*.012,.122,.194],.017,.012,gold,6);
+  rod(b.chest,'Bordado do campanário',[s*.22,.128,.214],[s*.084,-.018,.214],.009,.012,old,7);
   rod(b.head,'Vinco do capuz',[s*.15,.231,.089],[s*.119,.006,.157],.027,.015,purpleLight,7);
   rod(b.head,'Friso da máscara',[s*.088,.129,.174],[s*.065,.01,.177],.009,.012,old,6);
   ell(b.head,'Olhos frios',[s*.045,.103,.18],[.027,.011,.008],lightBlue,9).rotation.z=s*.13;
@@ -189,6 +192,12 @@ function caster() {
   rod(arm,'Manga superior',[0,.028,0],[0,.246,0],.093,.064,purple);
   rod(fore,'Manga vazada',[0,-.009,0],[0,.212,0],.067,.096,velvet);
   rod(fore,'Faixa da manga',[0,.183,0],[0,.217,0],.098,.094,purpleLight);
+  // O punho gira entre a manga e a luva, inclusive na extensão do cetro.
+  const wrist=b['wrist'+side];
+  rod(fore,'Forro do punho',[0,.19,0],[0,.263,0],.075,.059,velvet,10);
+  rod(wrist,'Cano da luva',[0,-.017,0],[0,.112,0],.058,.046,faceDark,9);
+  rod(wrist,'Bracelete de bronze',[0,.011,0],[0,.061,0],.066,.06,old,9);
+  rod(wrist,'Friso do bracelete',[0,.051,0],[0,.064,0],.063,.064,gold,9);
   ell(hand,'Luva fechada',[0,.061,-.018],[.055,.073,.056],faceDark);
   for(let j=0;j<3;j++)ell(hand,'Tecido da luva',[-.028+.025*j,.092,-.048],[.017,.029,.014],face,8);
   rod(leg,'Calças',[0,-.02,0],[0,.24,0],.083,.053,velvet);
