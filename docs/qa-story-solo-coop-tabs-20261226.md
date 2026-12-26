@@ -17,7 +17,8 @@ Script atualizado `scripts/story-coop-entry-e2e.mjs`, ambiente descartável Post
 - [x] Host cria aventura e abre sessão, copia convite real; convidado cola link no campo de entrada, pede acesso, host aprova, convidado aceita e entra. Ambos confirmam formação de dois heróis, revisão 6. Acesso de não participante ao snapshot e SSE negado (404); origem inválida 403; payload forjado 400; convidado não encerra sessão.
 - [x] Voltar ao Solo, excluir outro save local: revisão da aventura online continua 6, bytes do save legado intactos. Voltar à aba Coop e retomar a mesma aventura/revisão. Convidado volta à lista online e depois ao próprio save solo novo.
 - [x] Dez capturas, inspeção visual real desktop/mobile das listas, abas e nova aventura, zero pageerrors ou overflow. Pequeno ajuste final de alinhamento da coluna de ações, limpar campo de convite depois de navegar e tipagem do return redirect não alteram fluxo validado.
-- [x] 19 testes JSDOM/fluxos de save/seleção de herói e proxy, lint e typegen/TypeScript.
+- [x] 19 testes JSDOM/fluxos de save/seleção de herói e proxy, lint e typegen/TypeScript. Build otimizado Next 16.5.3 concluído (rotas PPR e middleware).
+- [x] Reteste integral contra `next start` local do build: mesmas assertivas E2E aprovadas, capturas finais inspecionadas. O harness usa exclusivamente cookies sintéticos do próprio contexto loopback nas requisições de teste porque APIRequestContext omite cookies Secure via HTTP local; não altera política/servidor/autenticação em produção.
 
 Limites: o login UI/OAuth real não foi efetuado (redirect e autenticação de fixture testados); não entrou em combate ou sessão real de produção. Regras e campanha online possuem [homologação anterior](qa-coop-restart-20261226.md), não foram modificadas.
 

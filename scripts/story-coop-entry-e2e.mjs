@@ -12,15 +12,22 @@ assert.equal(process.env.LOBBY_PASSWORDS_ENABLED, undefined);
 const browsers = [],
   pages = [],
   errors = [];
-const post = (p, path, data) =>
+// Production-local uses Secure cookies; Chromium treats loopback as trustworthy,
+// but Playwright APIRequestContext may omit Secure cookies on HTTP loopback.
+// Forward only the synthetic context's loopback cookies to this fixed origin.
+async function qaHeaders(p, extra={}) {
+  const cookies=(await p.context().cookies()).filter(c=>c.domain==="127.0.0.1");
+  return {connection:"close",...(cookies.length?{cookie:cookies.map(c=>c.name+"="+c.value).join("; ")}:{}),...extra};
+}
+const post = async (p, path, data) =>
   p.request.post(origin + path, {
     data,
-    headers: { origin, connection: "close" },
+    headers: await qaHeaders(p,{origin}),
     maxRedirects: 0,
   });
-const get = (p, path) =>
+const get = async (p, path) =>
   p.request.get(origin + path, {
-    headers: { connection: "close" },
+    headers: await qaHeaders(p),
     maxRedirects: 0,
   });
 async function check(response, status = 200) {
@@ -206,7 +213,7 @@ try {
   await check(
     a.request.post(origin + path, {
       data: { type: "request", alias: "ab" },
-      headers: { origin: "https://invalid.example" },
+      headers: await qaHeaders(a,{origin:"https://invalid.example"}),
     }),
     403,
   );
