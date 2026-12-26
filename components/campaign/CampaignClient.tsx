@@ -744,6 +744,7 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
         )}
         <ArenaClient
           key={activeCombatScopeKey ?? activeChapter.id}
+          sheetContext="story-combat"
           title={activeEncounterStage ? activeEncounterStage.encounter.title : activeChapter.encounter?.title ?? activeChapter.title}
           combat={displayedCombat}
           vision={combatVision}

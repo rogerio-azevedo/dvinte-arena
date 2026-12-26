@@ -8,6 +8,7 @@ import { publicAc, publicFlatFootedAc, publicTouchAc } from "@/lib/rules/combat/
 import { formatMeters } from "@/lib/rules/combat/log-text";
 import { holdsByGrappler, holdsOnTarget } from "@/lib/rules/combat/maneuvers";
 import { ANIMAL_COMPANION_TRICKS } from "@/lib/rules/companions";
+import { isInstantaneousOrExpiredEffect } from "@/lib/rules/effect-duration";
 import {
   combatantElevationFeet,
   elevationAt,
@@ -17,6 +18,11 @@ import {
 import { getBestFlightCapability, hasAntimagicSuppressionAt } from "@/lib/rules/flight";
 import type { CombatState, Combatant, Hold, Team } from "@/lib/rules/types";
 import { FloatingPanel } from "./FloatingPanel";
+
+function countVisibleActiveEffects(actor: Combatant): number {
+  const effCount = (actor.activeEffects ?? []).filter((e) => !isInstantaneousOrExpiredEffect(e)).length;
+  return effCount + (actor.activeTransformation ? 1 : 0) + ((actor.tempHp ?? 0) > 0 ? 1 : 0);
+}
 
 function describeHoldForActor(
   actor: Combatant,
@@ -54,11 +60,13 @@ export function HeroCard({
   combat,
   viewerTeam = "party",
   onRect,
+  onOpenEffects,
 }: {
   actor: Combatant | null;
   combat?: CombatState;
   viewerTeam?: Team;
   onRect?: (rect: { x: number; y: number; w: number; h: number } | null) => void;
+  onOpenEffects?: () => void;
 }) {
   const { openEntry } = useCompendium();
   if (!actor || actor.team !== viewerTeam) return null;
@@ -69,6 +77,8 @@ export function HeroCard({
   const isStaggered = actor.conditions.includes("staggered");
   const isPinned = actor.conditions.includes("pinned");
   const nonlethal = actor.nonlethalDamage ?? 0;
+  const tempHp = actor.tempHp ?? 0;
+  const activeEffectCount = countVisibleActiveEffects(actor);
   const rangedAc = isProne ? publicAc(actor, combat, "ranged") : null;
   const surfaceElevationFeet = combat && hasTerrain(combat.map) ? elevationAt(combat.map, actor.position) : 0;
   const airborne = Boolean(combat && isCombatantAirborne(combat.map, actor));
@@ -118,8 +128,10 @@ export function HeroCard({
           )}
           <div className="min-w-0">
             <p className="text-xs text-[#b9a48a]">
-              PV {actor.hp}/{actor.maxHp} · CA {publicAc(actor, combat)} · Toque{" "}
-              {publicTouchAc(actor, combat)} · Surp {publicFlatFootedAc(actor, combat)}
+              PV {actor.hp}/{actor.maxHp}
+              {tempHp > 0 ? <span className="text-emerald-300"> (+{tempHp})</span> : null} · CA{" "}
+              {publicAc(actor, combat)} · Toque {publicTouchAc(actor, combat)} · Surp{" "}
+              {publicFlatFootedAc(actor, combat)}
             </p>
             {nonlethal > 0 && (
               <p className="text-[11px] font-medium text-sky-300">
@@ -134,6 +146,25 @@ export function HeroCard({
             )}
           </div>
         </div>
+        {onOpenEffects && (
+          <button
+            type="button"
+            data-testid="hero-card-effects-btn"
+            onClick={onOpenEffects}
+            className={`mt-1.5 flex w-full items-center justify-between rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
+              activeEffectCount > 0
+                ? "border-[#d4a054]/55 bg-[#261a11] text-[#f0c36a] hover:border-[#f0c36a]"
+                : "border-[#3a2a1c] bg-[#1a120d] text-[#b9a48a] hover:border-[#d4a054]/60 hover:text-[#f0c36a]"
+            }`}
+          >
+            <span>
+              {activeEffectCount > 0
+                ? `✨ ${activeEffectCount} ${activeEffectCount === 1 ? "efeito ativo" : "efeitos ativos"}`
+                : "Ficha viva / Efeitos"}
+            </span>
+            <span className="text-[10px] opacity-80">Ver →</span>
+          </button>
+        )}
         {actor.companionMeta && (
           <p
             role="status"
@@ -276,15 +307,19 @@ export function HeroCard({
 export function HeroLine({
   hero,
   combat,
+  onOpenEffects,
 }: {
   hero: Combatant;
   combat?: CombatState;
+  onOpenEffects?: () => void;
 }) {
   const slots = hero.spellSlots.filter((slot) => slot.max > 0);
   const holdBadge = describeHoldForActor(hero, combat);
   const isProne = hero.conditions.includes("prone");
   const isStaggered = hero.conditions.includes("staggered");
   const nonlethal = hero.nonlethalDamage ?? 0;
+  const tempHp = hero.tempHp ?? 0;
+  const activeEffectCount = countVisibleActiveEffects(hero);
   const rangedAc = isProne ? publicAc(hero, combat, "ranged") : null;
   const noCon = combatantHasNoConScore(hero);
   const conDmg = hero.abilityDamage?.con ?? 0;
@@ -292,15 +327,35 @@ export function HeroLine({
   const effCon = effectiveAbilityScoreDetailed(hero, "con");
   const boundVestiges = hero.boundVestiges ?? [];
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pt-2 text-xs text-[#b9a48a]">
+    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-3 pt-2 text-xs text-[#b9a48a]">
       <p className="min-w-0 truncate text-sm font-semibold text-[#d4a054]">{hero.name}</p>
       <p className="shrink-0 text-sm text-[#f3e6d0]">
         PV {hero.hp}/{hero.maxHp}
+        {tempHp > 0 ? <span className="ml-1 text-xs text-emerald-300">+{tempHp}</span> : null}
       </p>
       {nonlethal > 0 && (
         <p className="shrink-0 text-xs font-medium text-sky-300">Cont. {nonlethal}</p>
       )}
       <p className="shrink-0">CA {publicAc(hero, combat)}</p>
+      {onOpenEffects && (
+        <button
+          type="button"
+          data-testid="hero-line-effects-btn"
+          aria-label={
+            activeEffectCount > 0
+              ? `Abrir ${activeEffectCount} efeitos ativos na ficha`
+              : "Abrir ficha viva e efeitos"
+          }
+          onClick={onOpenEffects}
+          className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+            activeEffectCount > 0
+              ? "border-[#d4a054]/60 bg-[#2a1c12] text-[#f0c36a]"
+              : "border-[#3a2a1c] bg-[#1a120d] text-[#b9a48a]"
+          }`}
+        >
+          {activeEffectCount > 0 ? `✨ ${activeEffectCount}` : "Ficha"}
+        </button>
+      )}
       {hero.companionMeta && (
         <span
           role="status"

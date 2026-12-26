@@ -27,7 +27,9 @@ import {
   type GmMemberAbsencePreference,
   type GmPcTacticalPosture,
 } from "@/lib/game/gm-campaign/pc-control";
+import { summarizeBuild } from "@/lib/game/build-character";
 import { formatClassSummaryPt } from "@/lib/game/multiclass";
+import { isInstantaneousOrExpiredEffect } from "@/lib/rules/effect-duration";
 import type { CharacterBuild, HeroVitals } from "@/lib/rules/types";
 import { CharacterSheet } from "@/components/sheet/CharacterSheet";
 import { createCampaignHeroSheetCallbacks } from "@/lib/client/gm-hero-sheet";
@@ -1630,7 +1632,19 @@ export function CampaignHubClient({
                   onClick={() => setShowMySheet((v) => !v)}
                   className="rounded-lg border border-[#d4a054]/60 px-3 py-1.5 text-xs font-medium text-[#f0c36a]"
                 >
-                  {showMySheet ? "Ocultar ficha" : "Abrir minha ficha"}
+                  {showMySheet
+                    ? "Ocultar ficha"
+                    : (() => {
+                        const effCount =
+                          (detail.myHero.vitals?.activeEffects ?? []).filter(
+                            (e) => !isInstantaneousOrExpiredEffect(e),
+                          ).length +
+                          (detail.myHero.vitals?.activeTransformation ? 1 : 0) +
+                          ((detail.myHero.vitals?.tempHp ?? 0) > 0 ? 1 : 0);
+                        return effCount > 0
+                          ? `Abrir minha ficha (${effCount} ${effCount === 1 ? "efeito" : "efeitos"})`
+                          : "Abrir minha ficha";
+                      })()}
                 </button>
               </div>
               {showMySheet && (() => {
@@ -1639,6 +1653,8 @@ export function CampaignHubClient({
                     await loadPlayerArtifacts();
                   },
                 });
+                const hubVitals = detail.myHero.vitals;
+                const hubBaseHp = summarizeBuild(detail.myHero.build).hp;
                 return (
                   <CharacterSheet
                     build={detail.myHero.build}
@@ -1648,6 +1664,19 @@ export function CampaignHubClient({
                     tokenEditable
                     approvedPrestigeAlignmentExceptions={
                       detail.myHero.approvedPrestigeAlignmentExceptions
+                    }
+                    combat={
+                      hubVitals
+                        ? {
+                            hp: hubVitals.currentHp,
+                            maxHp: hubVitals.maxHpSnapshot ?? hubBaseHp,
+                            spells: [],
+                            vitals: hubVitals,
+                            context: "campaign-hub",
+                            viewerRole: "owner",
+                            revision: hubVitals.updatedAt,
+                          }
+                        : null
                     }
                     campaignArtifacts={playerArtifacts?.ownedArtifacts}
                     campaignRevelations={playerArtifacts?.revelations}

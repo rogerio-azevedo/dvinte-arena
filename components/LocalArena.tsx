@@ -661,6 +661,7 @@ export function LocalArena() {
       {error && <p className="px-4 pt-4 text-sm text-[#e08a7a]">{error}</p>}
       <ArenaClient
         key={sessionId}
+        sheetContext="arena-local"
         shell={{
           exitLabel: "Voltar à seleção",
           onExit: returnToSelection,

@@ -23,7 +23,8 @@ import {
   StackedColumnPicker,
   getFlightStallWarning,
 } from "@/components/arena/FlightControls";
-import { CharacterSheet } from "@/components/sheet/CharacterSheet";
+import { CharacterSheet, type SheetTab } from "@/components/sheet/CharacterSheet";
+import { isInstantaneousOrExpiredEffect } from "@/lib/rules/effect-duration";
 import {
   disposeSceneAudio,
   panForBoardOrigin,
@@ -847,6 +848,8 @@ function SessionTableLive({
   const [msgText, setMsgText] = useState("");
   const [showWrapUp, setShowWrapUp] = useState(false);
   const [showMySheetModal, setShowMySheetModal] = useState(false);
+  const [mySheetInitialTab, setMySheetInitialTab] = useState<SheetTab>("bag");
+  const [mySheetOpenSeq, setMySheetOpenSeq] = useState(0);
   const [leaseModalTarget, setLeaseModalTarget] = useState<{
     heroId: string;
     heroName: string;
@@ -856,6 +859,20 @@ function SessionTableLive({
   } | null>(null);
   const [dismissedReclaimIds, setDismissedReclaimIds] = useState<Record<string, boolean>>({});
   const [gmInspectedId, setGmInspectedId] = useState<string | null>(null);
+  const [gmInspectedInitialTab, setGmInspectedInitialTab] = useState<SheetTab>("bag");
+  const [gmInspectedOpenSeq, setGmInspectedOpenSeq] = useState(0);
+
+  const openMySheet = useCallback((initialTab: SheetTab = "bag") => {
+    setMySheetInitialTab(initialTab);
+    setMySheetOpenSeq((seq) => seq + 1);
+    setShowMySheetModal(true);
+  }, []);
+
+  const openGmInspectSheet = useCallback((id: string, initialTab: SheetTab = "bag") => {
+    setGmInspectedInitialTab(initialTab);
+    setGmInspectedOpenSeq((seq) => seq + 1);
+    setGmInspectedId(id);
+  }, []);
   const [showTransferModal, setShowTransferModal] = useState(false);
   const [transferTargetHeroId, setTransferTargetHeroId] = useState("");
   const [transferGoldGp, setTransferGoldGp] = useState("");
@@ -990,6 +1007,9 @@ function SessionTableLive({
   );
   const canActInCombat = ownCombatTurn && !busy;
 
+  const myMemberVitals = myHeroId
+    ? (snapshot.members.find((m) => m.heroId === myHeroId)?.vitals ?? null)
+    : null;
   const mySheetBuild =
     showMySheetModal && snapshot.viewerRole === "player" && myHeroId
       ? (snapshot.scene.party.find((h) => h.id === myHeroId) ?? null)
@@ -1127,7 +1147,13 @@ function SessionTableLive({
         myHeroId
       ) {
         event.preventDefault();
-        setShowMySheetModal((open) => !open);
+        setShowMySheetModal((open) => {
+          if (!open) {
+            setMySheetInitialTab("bag");
+            setMySheetOpenSeq((seq) => seq + 1);
+          }
+          return !open;
+        });
       }
     };
     window.addEventListener("keydown", onKey);
@@ -1605,6 +1631,37 @@ function SessionTableLive({
       ? displayActiveActor
       : (myCombatant ??
         (displayActiveActor && displayActiveActor.team === "party" ? displayActiveActor : null));
+
+  const myLiveEffectCount = useMemo(() => {
+    if (encounter && myCombatant) {
+      return (
+        (myCombatant.activeEffects ?? []).filter((e) => !isInstantaneousOrExpiredEffect(e)).length +
+        (myCombatant.activeTransformation ? 1 : 0) +
+        ((myCombatant.tempHp ?? 0) > 0 ? 1 : 0)
+      );
+    }
+    if (myMemberVitals) {
+      return (
+        (myMemberVitals.activeEffects ?? []).filter((e) => !isInstantaneousOrExpiredEffect(e)).length +
+        (myMemberVitals.activeTransformation ? 1 : 0) +
+        ((myMemberVitals.tempHp ?? 0) > 0 ? 1 : 0)
+      );
+    }
+    return 0;
+  }, [encounter, myCombatant, myMemberVitals]);
+
+  const handleOpenHeroCardEffects = useMemo(() => {
+    if (!heroCardActor) return undefined;
+    if (isGmUi) {
+      const partyHero = snapshot.scene.party.find((h) => h.id === heroCardActor.id);
+      if (partyHero) return () => openGmInspectSheet(partyHero.id, "effects");
+      return undefined;
+    }
+    if (snapshot.viewerRole === "player" && myHeroId && heroCardActor.id === myHeroId) {
+      return () => openMySheet("effects");
+    }
+    return undefined;
+  }, [heroCardActor, isGmUi, myHeroId, openGmInspectSheet, openMySheet, snapshot.scene.party, snapshot.viewerRole]);
 
   const turnBannerText = !encounter
     ? ""
@@ -2357,6 +2414,7 @@ function SessionTableLive({
                 combat={boardDisplayCombat}
                 viewerTeam={heroCardActor.team}
                 onRect={presentation.rememberRect}
+                onOpenEffects={handleOpenHeroCardEffects}
               />
             </div>
           )}
@@ -2669,7 +2727,13 @@ function SessionTableLive({
             aria-label="Controles de combate móveis"
             className="flex shrink-0 flex-col border-t border-[#d4a054]/15 bg-[#1a120e]"
           >
-            {heroCardActor && <HeroLine hero={heroCardActor} combat={boardDisplayCombat} />}
+            {heroCardActor && (
+              <HeroLine
+                hero={heroCardActor}
+                combat={boardDisplayCombat}
+                onOpenEffects={handleOpenHeroCardEffects}
+              />
+            )}
             {combatActionBar}
             <nav
               aria-label="Painéis da mesa"
@@ -2703,10 +2767,10 @@ function SessionTableLive({
                   <button
                     type="button"
                     disabled={!myHeroId}
-                    onClick={() => setShowMySheetModal(true)}
+                    onClick={() => openMySheet("bag")}
                     className="h-10 font-medium text-[#f0c36a] disabled:opacity-40"
                   >
-                    Ficha
+                    Ficha{myLiveEffectCount > 0 ? ` (${myLiveEffectCount})` : ""}
                   </button>
                   <button
                     type="button"
@@ -3216,16 +3280,28 @@ function SessionTableLive({
                 {/* Botão Minha Ficha & Artefatos do Jogador (sem inventário paralelo) */}
                 {!isGmUi && snapshot.viewerRole === "player" && myHeroId && (
                   <div className="space-y-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowMySheetModal(true)}
-                      className="w-full rounded-xl border border-[#d4a054]/55 bg-[#221812] py-2 text-xs font-semibold text-[#f0c36a] hover:border-[#f0c36a]"
-                    >
-                      Minha Ficha & Equipamentos (C)
-                      {snapshot.ownedArtifacts && snapshot.ownedArtifacts.length > 0
-                        ? ` (${snapshot.ownedArtifacts.length} artefato${snapshot.ownedArtifacts.length > 1 ? "s" : ""})`
-                        : ""}
-                    </button>
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openMySheet("bag")}
+                        className="min-w-0 flex-1 rounded-xl border border-[#d4a054]/55 bg-[#221812] px-2.5 py-2 text-xs font-semibold text-[#f0c36a] hover:border-[#f0c36a]"
+                      >
+                        Minha Ficha & Equipamentos (C)
+                        {snapshot.ownedArtifacts && snapshot.ownedArtifacts.length > 0
+                          ? ` (${snapshot.ownedArtifacts.length} artefato${snapshot.ownedArtifacts.length > 1 ? "s" : ""})`
+                          : ""}
+                      </button>
+                      {myLiveEffectCount > 0 && (
+                        <button
+                          type="button"
+                          data-testid="session-effects-shortcut"
+                          onClick={() => openMySheet("effects")}
+                          className="shrink-0 rounded-xl border border-emerald-500/45 bg-emerald-950/50 px-2.5 py-2 text-xs font-semibold text-emerald-200 hover:border-emerald-400"
+                        >
+                          ✨ {myLiveEffectCount}
+                        </button>
+                      )}
+                    </div>
                     {!encounter && snapshot.scene.party.length > 1 && (
                       <button
                         type="button"
@@ -4292,7 +4368,9 @@ function SessionTableLive({
               </div>
               <div className="min-h-0 flex-1 overflow-y-auto p-4">
                 <CharacterSheet
+                  key={mySheetOpenSeq}
                   build={mySheetBuild}
+                  initialTab={mySheetInitialTab}
                   editable={!encounter}
                   featsEditable={!encounter}
                   alignmentEditable={!encounter}
@@ -4303,13 +4381,28 @@ function SessionTableLive({
                       : undefined
                   }
                   combat={
-                    encounter
+                    encounter && myCombatant
                       ? {
-                          hp: mySheetCombatant.hp,
-                          maxHp: mySheetCombatant.maxHp,
-                          spells: mySheetCombatant.spells,
+                          hp: myCombatant.hp,
+                          maxHp: myCombatant.maxHp,
+                          spells: myCombatant.spells,
+                          combatant: myCombatant,
+                          combatState: boardDisplayCombat,
+                          context: "gm-combat",
+                          viewerRole: "owner",
+                          revision: String(snapshot.revision),
                         }
-                      : null
+                      : myMemberVitals
+                        ? {
+                            hp: myMemberVitals.currentHp,
+                            maxHp: myMemberVitals.maxHpSnapshot ?? mySheetCombatant.maxHp,
+                            spells: mySheetCombatant.spells,
+                            vitals: myMemberVitals,
+                            context: "gm-scene",
+                            viewerRole: "owner",
+                            revision: String(snapshot.revision),
+                          }
+                        : null
                   }
                   campaignArtifacts={snapshot.ownedArtifacts}
                   campaignRevelations={snapshot.artifactRevelations}
@@ -4370,6 +4463,8 @@ function SessionTableLive({
         const heroBuild = snapshot.scene.party.find((h) => h.id === gmInspectedId) ?? null;
         const liveCombatant =
           encounter?.combat.combatants.find((c) => c.id === gmInspectedId) ?? null;
+        const memberVitals =
+          snapshot.members.find((m) => m.heroId === gmInspectedId)?.vitals ?? null;
         return (
           <div
             role="dialog"
@@ -4394,7 +4489,9 @@ function SessionTableLive({
               <div className="min-h-0 flex-1 overflow-y-auto p-4">
                 {heroBuild && gmInspectedSheetCallbacks ? (
                   <CharacterSheet
+                    key={gmInspectedOpenSeq}
                     build={heroBuild}
+                    initialTab={gmInspectedInitialTab}
                     editable={!encounter}
                     featsEditable={!encounter}
                     alignmentEditable={!encounter}
@@ -4414,8 +4511,23 @@ function SessionTableLive({
                             hp: liveCombatant.hp,
                             maxHp: liveCombatant.maxHp,
                             spells: liveCombatant.spells,
+                            combatant: liveCombatant,
+                            combatState: encounter?.combat ?? null,
+                            context: "gm-combat",
+                            viewerRole: "gm",
+                            revision: String(snapshot.revision),
                           }
-                        : null
+                        : memberVitals
+                          ? {
+                              hp: memberVitals.currentHp,
+                              maxHp: memberVitals.maxHpSnapshot ?? summarizeBuild(heroBuild).hp,
+                              spells: [],
+                              vitals: memberVitals,
+                              context: "gm-scene",
+                              viewerRole: "gm",
+                              revision: String(snapshot.revision),
+                            }
+                          : null
                     }
                     {...gmInspectedSheetCallbacks}
                   />

@@ -332,6 +332,14 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
       )}
       <ArenaClient
         key={`${arenaId}:${data.stage}:${data.combat.seed}`}
+        sheetContext={
+          data.mode === "pvp"
+            ? "arena-pvp"
+            : data.mode === "multiplayer"
+              ? "arena-coop"
+              : "arena-pve"
+        }
+        sheetRevision={String(data.version)}
         skipInitialPlayback
         presentationEpoch={presentationEpoch}
         title={data.title}

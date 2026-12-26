@@ -469,6 +469,7 @@ export function Battle({
   }, [state.members]);
   return (
     <ArenaClient
+      sheetContext="arena-coop"
       skipInitialPlayback
       presentationEpoch={presentationEpoch}
       you={state.you}

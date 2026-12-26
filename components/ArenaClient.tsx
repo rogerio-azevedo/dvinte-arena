@@ -34,7 +34,8 @@ import type { CharacterBuild, CombatAction, CombatState, HighlightSquare, Positi
 import type { ViewerVisionProjection } from "@/lib/rules/vision";
 import { visionMatchesMap } from "@/lib/minis/cloud-of-war";
 import type { HeroLightItemId } from "@/lib/campaign/vision";
-import { CharacterSheet } from "./sheet/CharacterSheet";
+import { CharacterSheet, type SheetTab } from "./sheet/CharacterSheet";
+import type { EffectiveSheetContextKind } from "@/lib/rules/effective-sheet";
 import { getSpell } from "@/lib/rules/spells/catalog";
 import type { ArenaBoardHandle } from "./ArenaBoard3D";
 import type { BoardExplorationMarker, BoardPathPreview } from "@/lib/minis/board-scene";
@@ -115,6 +116,8 @@ export function ArenaClient({
   postCombatMode,
   renderEndOverlay,
   skipInitialPlayback = false,
+  sheetContext,
+  sheetRevision,
 }: {
   title: string;
   combat: CombatState;
@@ -169,6 +172,8 @@ export function ArenaClient({
     bar: ReactNode;
   } | null;
   skipInitialPlayback?: boolean;
+  sheetContext?: EffectiveSheetContextKind;
+  sheetRevision?: string;
   renderEndOverlay?: (args: {
     combat: CombatState;
     presenting: boolean;
@@ -274,6 +279,8 @@ export function ArenaClient({
   const [previewFacing, setPreviewFacing] = useState<number | null>(null);
   const [climbPromptEdgeId, setClimbPromptEdgeId] = useState<string | null>(null);
   const [sheetId, setSheetId] = useState<string | null>(null);
+  const [sheetInitialTab, setSheetInitialTab] = useState<SheetTab>("bag");
+  const [sheetOpenSeq, setSheetOpenSeq] = useState(0);
   const [tradeOpen, setTradeOpen] = useState(false);
   const [moveStepState, setMoveStepState] = useState<{
     epoch: number;
@@ -424,11 +431,21 @@ export function ArenaClient({
           : `Turno de ${actor.name}`
         : "";
 
-  const toggleSheet = useCallback(() => {
-    setSheetId((current) => {
-      if (current) return null;
+  const resolveSheetCandidateId = useCallback(
+    (preferredActorId?: string | null): string | null => {
       const buildIds = new Set(builds.map((b) => b.id));
-      const candidate =
+      if (preferredActorId) {
+        if (buildIds.has(preferredActorId)) {
+          const unit = combat.combatants.find((c) => c.id === preferredActorId);
+          if (combat.status !== "active" || !unit || unit.team === viewerTeam) {
+            return preferredActorId;
+          }
+        }
+        const preferredUnit = combat.combatants.find((c) => c.id === preferredActorId);
+        const ownerHeroId = preferredUnit?.companionMeta?.ownerCombatantId;
+        if (ownerHeroId && buildIds.has(ownerHeroId)) return ownerHeroId;
+      }
+      return (
         (phoneHeroId && buildIds.has(phoneHeroId) ? phoneHeroId : null) ??
         (actor && canControl(actor.id) && buildIds.has(actor.id)
           ? actor.id
@@ -437,10 +454,31 @@ export function ArenaClient({
             ? actor.companionMeta.ownerCombatantId
             : null) ??
         builds.find((b) => canControl(b.id))?.id ??
-        null;
-      return candidate;
+        null
+      );
+    },
+    [actor, builds, canControl, combat.combatants, combat.status, phoneHeroId, viewerTeam],
+  );
+
+  const toggleSheet = useCallback(() => {
+    setSheetId((current) => {
+      if (current) return null;
+      setSheetInitialTab("bag");
+      setSheetOpenSeq((seq) => seq + 1);
+      return resolveSheetCandidateId();
     });
-  }, [actor, builds, canControl, phoneHeroId]);
+  }, [resolveSheetCandidateId]);
+
+  const openEffectsSheet = useCallback(
+    (preferredActorId?: string | null) => {
+      const candidate = resolveSheetCandidateId(preferredActorId);
+      if (!candidate) return;
+      setSheetInitialTab("effects");
+      setSheetOpenSeq((seq) => seq + 1);
+      setSheetId(candidate);
+    },
+    [resolveSheetCandidateId],
+  );
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -1199,6 +1237,14 @@ export function ArenaClient({
                       ? displayActor
                       : ownHero
                   }
+                  onOpenEffects={
+                    builds.length > 0
+                      ? () =>
+                          openEffectsSheet(
+                            displayActor?.team === viewerTeam ? displayActor.id : ownHero?.id,
+                          )
+                      : undefined
+                  }
                 />
               </div>
             )}
@@ -1385,7 +1431,9 @@ export function ArenaClient({
                   </div>
                   {sheetBuild ? (
                     <CharacterSheet
+                      key={sheetOpenSeq}
                       build={sheetBuild}
+                      initialTab={sheetInitialTab}
                       sandboxMode={sandbox}
                       editable={
                         combat.status !== "active" &&
@@ -1399,7 +1447,23 @@ export function ArenaClient({
                       }
                       combat={
                         sheetToken
-                          ? { hp: sheetToken.hp, maxHp: sheetToken.maxHp, spells: sheetToken.spells }
+                          ? {
+                              hp: sheetToken.hp,
+                              maxHp: sheetToken.maxHp,
+                              spells: sheetToken.spells,
+                              combatant: sheetToken,
+                              combatState: displayCombat,
+                              context: sheetContext ?? (sandbox ? "arena-local" : "arena-pve"),
+                              viewerRole:
+                                combat.status === "active" && sheetToken.team !== viewerTeam
+                                  ? "opponent"
+                                  : canControl(sheetToken.id)
+                                    ? "owner"
+                                    : "ally",
+                              revision:
+                                sheetRevision ??
+                                `${displayCombat.round}:${displayCombat.log.length}`,
+                            }
                           : null
                       }
                       party={builds
@@ -1422,7 +1486,15 @@ export function ArenaClient({
         </div>
         {phone && (
           <aside className="flex shrink-0 flex-col border-t border-[#d4a054]/15 bg-[#1a120e] landscape:w-80 landscape:justify-end landscape:overflow-auto landscape:border-l landscape:border-t-0">
-            {ownHero && <HeroLine hero={ownHero} combat={displayCombat} />}
+            {ownHero && (
+              <HeroLine
+                hero={ownHero}
+                combat={displayCombat}
+                onOpenEffects={
+                  builds.length > 0 ? () => openEffectsSheet(ownHero.id) : undefined
+                }
+              />
+            )}
             {postCombatMode ? postCombatMode.bar : actionBar}
             <PhoneNav onOpen={setPhonePanel} onOpenSheet={toggleSheet} />
           </aside>

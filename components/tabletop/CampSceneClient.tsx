@@ -711,6 +711,7 @@ export function CampSceneClient({ returnHref = "/mesa" }: { returnHref?: string 
           </div>
         )}
         <ArenaClient
+          sheetContext="story-combat"
           title="Emboscada no Acampamento"
           combat={combat}
           builds={scene.party}
