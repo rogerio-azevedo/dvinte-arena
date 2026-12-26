@@ -50,19 +50,19 @@ export function GameShell({
             <button
               type="button"
               onClick={onExit}
-              className="min-w-0 max-w-full rounded-full bg-[#3a2a1c] px-2.5 py-1 text-xs text-[#f3e6d0] sm:shrink-0 sm:px-3 phone:flex phone:h-9 phone:max-w-[78px] phone:items-center phone:px-2 phone:text-[11px]"
+              className="shrink-0 min-w-0 max-w-full rounded-full bg-[#3a2a1c] px-2.5 py-1 text-xs text-[#f3e6d0] sm:shrink-0 sm:px-3 phone:flex phone:h-9 phone:max-w-[70px] phone:items-center phone:px-2 phone:text-[11px]"
             >
               <span className="truncate">{exitLabel}</span>
             </button>
           ) : (
             <Link
               href={exitHref}
-              className="min-w-0 max-w-full rounded-full bg-[#3a2a1c] px-2.5 py-1 text-xs text-[#f3e6d0] sm:shrink-0 sm:px-3 phone:flex phone:h-9 phone:max-w-[78px] phone:items-center phone:px-2 phone:text-[11px]"
+              className="shrink-0 min-w-0 max-w-full rounded-full bg-[#3a2a1c] px-2.5 py-1 text-xs text-[#f3e6d0] sm:shrink-0 sm:px-3 phone:flex phone:h-9 phone:max-w-[70px] phone:items-center phone:px-2 phone:text-[11px]"
             >
               <span className="truncate">{exitLabel}</span>
             </Link>
           )}
-          <p className="hidden min-w-0 truncate text-[#d4a054] sm:block">{title}</p>
+          <p title={title} className="min-w-0 flex-1 truncate text-[#d4a054] phone:text-[11px]">{title}</p>
           {badge && (
             <span className="hidden shrink-0 rounded-full border border-[#d4a054]/30 bg-[#2a1d15] px-2.5 py-0.5 text-[11px] text-[#d4a054] md:inline-block">
               {badge}

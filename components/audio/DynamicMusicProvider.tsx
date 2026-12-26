@@ -192,47 +192,71 @@ export function DynamicMusicProvider({
     };
   }, [engine]);
 
-  // Automatically pause music while any <video> cinematic/narration is playing
+  // Pausa apenas para cinematográficas/narração marcada, jamais para dados
+  // ou FX de áudio. Remoção de mídia/navegação não depende de evento "pause".
   useEffect(() => {
     if (typeof document === "undefined") return;
-    const playingVideos = new Set<HTMLVideoElement>();
+    const playingMedia = new Set<HTMLMediaElement>();
+    const isNarrationMedia = (target: EventTarget | null): target is HTMLMediaElement =>
+      target instanceof HTMLVideoElement ||
+      (target instanceof HTMLAudioElement && target.hasAttribute("data-music-narration"));
 
     const syncMedia = () => {
-      for (const el of Array.from(playingVideos)) {
-        if (!el.isConnected || el.paused || el.ended) {
-          playingVideos.delete(el);
-        }
+      for (const el of Array.from(playingMedia)) {
+        if (!el.isConnected || el.paused || el.ended) playingMedia.delete(el);
       }
-      engine.setMediaPaused(playingVideos.size > 0);
+      engine.setMediaPaused(playingMedia.size > 0);
     };
-
+    const checkMedia = (el: Element) => {
+      if (isNarrationMedia(el) && !el.paused && !el.ended) playingMedia.add(el);
+    };
     const onPlay = (event: Event) => {
-      const target = event.target;
-      if (typeof HTMLVideoElement !== "undefined" && target instanceof HTMLVideoElement) {
-        playingVideos.add(target);
+      if (isNarrationMedia(event.target)) {
+        playingMedia.add(event.target);
         syncMedia();
       }
     };
     const onStop = (event: Event) => {
-      const target = event.target;
-      if (typeof HTMLVideoElement !== "undefined" && target instanceof HTMLVideoElement) {
-        playingVideos.delete(target);
+      if (isNarrationMedia(event.target)) {
+        playingMedia.delete(event.target);
         syncMedia();
       }
     };
+
+    const observe = new MutationObserver((mutations) => {
+      // Só inspeciona mídias adicionadas; remove referências desconectadas
+      // mesmo se React desmontar um vídeo em reprodução sem emitir "pause".
+      for (const m of mutations) for (const node of m.addedNodes) {
+        if (node instanceof Element) {
+          checkMedia(node);
+          node.querySelectorAll("video,audio[data-music-narration]").forEach(checkMedia);
+        }
+      }
+      if (playingMedia.size > 0) syncMedia();
+    });
+    if (document.body) observe.observe(document.body, { childList: true, subtree: true });
+    document.querySelectorAll("video,audio[data-music-narration]").forEach(checkMedia);
+    syncMedia();
 
     document.addEventListener("play", onPlay, true);
     document.addEventListener("pause", onStop, true);
     document.addEventListener("ended", onStop, true);
     document.addEventListener("emptied", onStop, true);
     return () => {
+      observe.disconnect();
       document.removeEventListener("play", onPlay, true);
       document.removeEventListener("pause", onStop, true);
       document.removeEventListener("ended", onStop, true);
       document.removeEventListener("emptied", onStop, true);
-      playingVideos.clear();
+      playingMedia.clear();
       engine.setMediaPaused(false);
     };
+  }, [engine]);
+
+  useEffect(() => () => {
+    engine.setDesiredTrack(null);
+    engine.setGlobalMutedByGm(false);
+    engine.setSessionPaused(false);
   }, [engine]);
 
   const registerSurface = useCallback(

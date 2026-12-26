@@ -3,8 +3,8 @@
 **Auditoria de 26/12/2026 · rodada 6, mais checkpoints de UX integrados sobre `375344b`.**
 
 Este índice é a entrada única da fila. **20 planos permanecem ativos**, dos quais **15**
-estão nas cinco frentes prioritárias, **1** é o novo plano transversal de automação integral das magias (proposta, implementação pendente), e **4** em backlog fora delas. **14 planos ficam
-arquivados** (nenhum novo nesta auditoria: os planos mantêm lacunas próprias comprovadas).
+estão nas cinco frentes prioritárias, **1** é o novo plano transversal de automação integral das magias (proposta, implementação pendente), e **4** em backlog fora delas. **15 planos ficam
+arquivados** (trilha musical A/B encerrada no escopo e autorizada em 26/12; demais planos mantêm lacunas próprias comprovadas).
 Arquivar significa mover o documento de uma entrega concluída para `archive/`, nunca excluir código, arte, testes ou histórico.
 Os textos antigos são especificações históricas: use primeiro o status atualizado no topo
 e o último checkpoint, não a descrição inicial de um gap já corrigido.
@@ -92,6 +92,7 @@ continua aberta apesar da aventura e cinematográficas concluídas.
 
 | Plano | Evidência / limite do fechamento |
 |---|---|
+| [Trilha musical dinâmica — A/B](archive/trilha-musical-dinamica.md) | Três originais aprovadas por Rogério, mixer/autoplay/crossfade, ACL global, QA WebAudio desktop/mobile e PG descartável. Autorizada para publicação; Ready/smoke dependem da release integrada. |
 | [Forja — distribuição automática](archive/forja-distribuicao-automatica-atributos.md) | `6b7e096` Ready, QA desktop/mobile registrado. |
 | [Nightstick — catálogo](archive/nightstick-catalogo.md) | `a19e6c3`, catálogo/ficha/compra/venda; pool DMM continua na frente 1. |
 | [Feras lendárias (Codex)](archive/codex-bestiario-ferais-lendarios.md) | `dd31578`, Hidra, Quimera, Wyvern e Bulette com arte e testes. |
@@ -113,7 +114,7 @@ Arena multiplayer e treino real de duas rodadas, iniciativa/ataques, veneno, mov
 AoO, controle e tokens distintos; readback confirmou os dois companions 39/39, revisão 1
 intacta. Documento histórico: `c85be12:docs/plans/archive/companion-runtime-arena-campanha.md`.
 Não reabrir o P0 por causa da UX de gerenciamento descrita no backlog. Este registro
-histórico não altera a contagem dos 14 arquivos atualmente em archive/.
+histórico não altera a contagem dos 15 arquivos atualmente em archive/.
 
 A fila histórica de 325 tokens foi concluída em `36a9069`; cobertura final de 684 modelos
 exclusivos incorporada em `edc8b8b`. Não reabrir lotes antigos. Melhorias futuras devem

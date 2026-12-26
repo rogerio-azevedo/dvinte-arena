@@ -158,7 +158,7 @@ export function MusicMixerControl({
   } else if (volumePct === 0) {
     statusText = "Volume em 0% (música desligada)";
   } else if (!desiredTrack) {
-    statusText = "Silêncio fora de combate";
+    statusText = sessionPreset === "silence" ? "Trilha da sessão em silêncio" : "Silêncio fora de combate";
   } else if (engineState.mediaPaused) {
     statusText = `Pausada durante vídeo/narração · ${desiredTrack.title}`;
   } else if (engineState.sessionPaused) {
@@ -171,6 +171,8 @@ export function MusicMixerControl({
     statusText = `Carregando trilha: ${desiredTrack.title}…`;
   } else if (engineState.playing) {
     statusText = `Tocando: ${desiredTrack.title}`;
+  } else if (engineState.failures > 0) {
+    statusText = "Trilha indisponível neste dispositivo · o jogo continua sem música";
   } else {
     statusText = `Trilha: ${desiredTrack.title}`;
   }
@@ -203,8 +205,8 @@ export function MusicMixerControl({
           id={dialogId}
           role="dialog"
           aria-label="Mixer de trilha musical"
-          style={{ top: popoverStyle.top, right: popoverStyle.right }}
-          className="fixed z-[90] max-h-[calc(100dvh-1rem)] w-72 max-w-[calc(100vw-1rem)] space-y-3 overflow-y-auto rounded-xl border border-[#d4a054]/45 bg-[#18110d]/98 p-3.5 text-left text-xs text-[#f3e6d0] shadow-2xl backdrop-blur-md"
+          style={{ top: popoverStyle.top, right: popoverStyle.right, maxHeight: `calc(100dvh - ${popoverStyle.top + 8}px)` }}
+          className="fixed z-[90] w-72 max-w-[calc(100vw-1rem)] space-y-3 overflow-y-auto rounded-xl border border-[#d4a054]/45 bg-[#18110d]/98 p-3.5 text-left text-xs text-[#f3e6d0] shadow-2xl backdrop-blur-md"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">

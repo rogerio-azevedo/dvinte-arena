@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   clampMusicVolume,
   DEFAULT_LOCAL_MUSIC_PREFERENCES,
@@ -63,6 +63,17 @@ describe("music-preferences", () => {
     ).toEqual({ version: 1, volume: 1, muted: false });
     expect(clampMusicVolume(-0.5)).toBe(0);
     expect(clampMusicVolume(Number.NaN)).toBe(0.12);
+  });
+
+  test("keeps the changed preference in memory when the browser refuses a storage write", () => {
+    window.localStorage.setItem(MUSIC_PREFS_STORAGE_KEY, JSON.stringify({ version: 1, volume: 0.12, muted: false }));
+    const fail = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("QuotaExceeded"); });
+    try {
+      writeLocalMusicPreferences({ volume: 0.31, muted: true });
+      expect(loadLocalMusicPreferences()).toEqual({ version: 1, volume: 0.31, muted: true });
+    } finally { fail.mockRestore(); }
+    writeLocalMusicPreferences({ muted: false });
+    expect(loadLocalMusicPreferences()).toEqual({ version: 1, volume: 0.31, muted: false });
   });
 
   test("notifies subscribers on local writes and cross-tab storage events", () => {

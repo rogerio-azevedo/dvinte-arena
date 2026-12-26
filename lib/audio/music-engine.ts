@@ -75,6 +75,10 @@ interface PlayingVoice {
   fadeGain: GainNode;
   stopTimer: ReturnType<typeof setTimeout> | null;
   stopped: boolean;
+  startedAt: number;
+  offset: number;
+  loopStart: number;
+  loopEnd: number;
 }
 
 const DEFAULT_CROSSFADE_SEC = 1.5;
@@ -114,6 +118,7 @@ export class DynamicMusicEngine {
   private duckGain: GainNode | undefined;
 
   private activeVoice: PlayingVoice | null = null;
+  private resumePosition: { trackId: MusicTrackId; offset: number } | null = null;
   private readonly fadingVoices = new Set<PlayingVoice>();
 
   private readonly cache = new Map<string, { buffer: AudioBuffer; trackId: MusicTrackId }>();
@@ -244,6 +249,15 @@ export class DynamicMusicEngine {
           return false;
         }
         this.ctx = new AudioCtor();
+        const createdContext = this.ctx;
+        createdContext.onstatechange = () => {
+          if (this.disposed || this.ctx !== createdContext) return;
+          const running = createdContext.state === "running";
+          this.unlocked = running;
+          this.autoplayBlocked = !running;
+          this.emit();
+          if (running) this.reconcilePlayback(false);
+        };
         this.duckGain = this.ctx.createGain();
         this.masterGain = this.ctx.createGain();
         this.duckGain.gain.value = this.currentDuckFactor();
@@ -254,7 +268,7 @@ export class DynamicMusicEngine {
         this.masterGain.connect(this.ctx.destination);
       }
 
-      if (this.ctx.state === "suspended") {
+      if (this.ctx.state !== "running" && this.ctx.state !== "closed") {
         const resumePromise = this.ctx.resume();
         if (resumePromise && typeof resumePromise.then === "function") {
           void resumePromise
@@ -354,6 +368,10 @@ export class DynamicMusicEngine {
     if (this.disposed) return;
     if (trackId === this.desiredTrackId) return;
     this.desiredTrackId = trackId;
+    // Invalida o pedido anterior logo na troca, inclusive A→B→A antes do decode/debounce.
+    this.requestGen++;
+    this.loadingTrackId = null;
+    if (this.resumePosition?.trackId !== trackId) this.resumePosition = null;
     this.emit();
 
     if (this.debounceTimer) {
@@ -424,6 +442,23 @@ export class DynamicMusicEngine {
     }
   }
 
+  private preservePlaybackPosition(voice: PlayingVoice): void {
+    if (this.desiredTrackId !== voice.trackId || !this.ctx) return;
+    const span = voice.loopEnd - voice.loopStart;
+    if (span <= 0) return;
+    const elapsed = Math.max(0, this.ctx.currentTime - voice.startedAt);
+    this.resumePosition = {
+      trackId: voice.trackId,
+      offset: voice.loopStart + (voice.offset - voice.loopStart + elapsed) % span,
+    };
+  }
+
+  private stopObsoleteFades(): void {
+    for (const voice of Array.from(this.fadingVoices)) {
+      this.hardStopVoice(voice);
+    }
+  }
+
   private syncGainAndLifecycle(rampSec: number): void {
     if (this.disposed) return;
     const silent = this.isEffectivelySilent();
@@ -435,7 +470,9 @@ export class DynamicMusicEngine {
       if (this.masterGain) {
         safeRamp(this.masterGain, 0, rampSec);
       }
+      this.stopObsoleteFades();
       if (this.activeVoice) {
+        this.preservePlaybackPosition(this.activeVoice);
         this.fadeOutAndStopVoice(this.activeVoice, rampSec);
         this.activeVoice = null;
       }
@@ -461,7 +498,9 @@ export class DynamicMusicEngine {
     if (!target || this.isEffectivelySilent()) {
       this.requestGen++;
       this.loadingTrackId = null;
+      this.stopObsoleteFades();
       if (this.activeVoice) {
+        this.preservePlaybackPosition(this.activeVoice);
         this.fadeOutAndStopVoice(
           this.activeVoice,
           immediate ? this.quickFadeSec : this.fadeOutSec,
@@ -591,7 +630,7 @@ export class DynamicMusicEngine {
       this.desiredTrackId !== trackId ||
       this.isEffectivelySilent()
     ) {
-      if (this.loadingTrackId === trackId) {
+      if (gen === this.requestGen && this.loadingTrackId === trackId) {
         this.loadingTrackId = null;
         this.emit();
       }
@@ -601,6 +640,14 @@ export class DynamicMusicEngine {
     this.loadingTrackId = null;
 
     if (!buffer || !this.ctx || !this.duckGain || !this.masterGain || this.ctx.state !== "running") {
+      // Se a nova trilha falhou, não deixa a anterior enganosa tocando indefinidamente.
+      if (!buffer) {
+        this.stopObsoleteFades();
+        if (this.activeVoice) {
+          this.fadeOutAndStopVoice(this.activeVoice, this.quickFadeSec);
+          this.activeVoice = null;
+        }
+      }
       this.emit();
       return;
     }
@@ -610,9 +657,14 @@ export class DynamicMusicEngine {
     const isCrossfade = Boolean(previous && !previous.stopped);
     const fadeDuration = isCrossfade ? this.crossfadeSec : this.fadeInSec;
 
+    // No máximo duas vozes: a atual e sua antecessora durante o crossfade.
+    // Uma terceira mudança encerra a cauda obsoleta antes de criar a próxima.
+    this.stopObsoleteFades();
+    let source: AudioBufferSourceNode | undefined;
+    let fadeGain: GainNode | undefined;
     try {
-      const source = this.ctx.createBufferSource();
-      const fadeGain = this.ctx.createGain();
+      source = this.ctx.createBufferSource();
+      fadeGain = this.ctx.createGain();
       source.buffer = buffer;
       source.loop = true;
       source.loopStart = entry.loopStart;
@@ -622,12 +674,19 @@ export class DynamicMusicEngine {
       source.connect(fadeGain);
       fadeGain.connect(this.duckGain);
 
+      const resume = this.resumePosition?.trackId === trackId ? this.resumePosition.offset : source.loopStart;
+      const offset = Math.max(source.loopStart, Math.min(source.loopEnd - 0.001, resume));
+      this.resumePosition = null;
       const voice: PlayingVoice = {
         trackId,
         source,
         fadeGain,
         stopTimer: null,
         stopped: false,
+        startedAt: this.ctx.currentTime,
+        offset,
+        loopStart: source.loopStart,
+        loopEnd: source.loopEnd,
       };
 
       source.onended = () => {
@@ -638,13 +697,14 @@ export class DynamicMusicEngine {
           this.emit();
         }
         try {
-          source.disconnect();
-          fadeGain.disconnect();
+          voice.source.disconnect();
+          voice.fadeGain.disconnect();
         } catch {
           // ignore disconnect errors on closed context
         }
       };
 
+      source.start(0, offset);
       if (previous && !previous.stopped) {
         this.fadeOutAndStopVoice(previous, fadeDuration);
       }
@@ -653,9 +713,14 @@ export class DynamicMusicEngine {
       safeRamp(this.masterGain, this.localVolume, this.quickFadeSec);
       safeRamp(this.duckGain, this.currentDuckFactor(), this.quickFadeSec);
       safeRamp(fadeGain, entry.gain, fadeDuration);
-      source.start(0);
       this.emit();
     } catch {
+      try { source?.stop(); } catch { /* source may not have started */ }
+      try { source?.disconnect(); fadeGain?.disconnect(); } catch { /* ignore closed context */ }
+      if (this.activeVoice) {
+        this.fadeOutAndStopVoice(this.activeVoice, this.quickFadeSec);
+        this.activeVoice = null;
+      }
       this.failures++;
       this.emit();
     }
@@ -728,6 +793,7 @@ export class DynamicMusicEngine {
     } catch {
       // ignore
     }
+    if (this.ctx) this.ctx.onstatechange = null;
     void this.ctx?.close().catch(() => {});
     this.ctx = undefined;
     this.duckGain = undefined;

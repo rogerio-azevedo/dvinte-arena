@@ -26,7 +26,7 @@ import {
   resolveSafeMusicSessionPreset,
   type MusicSessionPresetId,
 } from "@/lib/audio/music-catalog";
-import { resolveCombatMusicTrack } from "@/lib/audio/music-context-map";
+import { filterPublicMusicCombatants, resolveCombatMusicTrack } from "@/lib/audio/music-context-map";
 import type { DiceCustomization } from "@/lib/dice3d/styles";
 import { usePhone } from "@/components/arena/usePhone";
 import { useTacticalControls } from "@/components/arena/useTacticalControls";
@@ -1880,16 +1880,14 @@ function SessionTableLive({
   const sessionMusicPreset = resolveSafeMusicSessionPreset(snapshot.scene.musicPreset);
   const visibleSessionMusicCombatants = useMemo(() => {
     if (!encounter) return [];
-    const gmStealthMap = gmEncounter?.visionState?.stealthedUnits;
-    return encounter.combat.combatants.filter((c) => {
-      if (c.team === "party") return true;
-      const stealth = gmStealthMap?.[c.id];
-      if (stealth && !(stealth.spottedByHeroIds && stealth.spottedByHeroIds.length > 0)) {
-        return false;
-      }
-      return true;
-    });
-  }, [encounter, gmEncounter?.visionState?.stealthedUnits]);
+    return filterPublicMusicCombatants(
+      encounter.combat.combatants,
+      "party",
+      rawVision,
+      new Set(gmEncounter?.hiddenUnits?.map(unit => unit.unitId) ?? []),
+      gmEncounter?.visionState?.stealthedUnits,
+    );
+  }, [encounter, rawVision, gmEncounter?.hiddenUnits, gmEncounter?.visionState?.stealthedUnits]);
 
   const desiredSessionMusicTrack = useMemo(
     () =>
@@ -1909,6 +1907,7 @@ function SessionTableLive({
           snapshot.scene.customVisual?.floorStyle ??
           null,
         publicTitle: encounter?.title ?? snapshot.scene.title,
+        restrictedVisibility: true,
         visibleCombatants: visibleSessionMusicCombatants,
       }),
     [

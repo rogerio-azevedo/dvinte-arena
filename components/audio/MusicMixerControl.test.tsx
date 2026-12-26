@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { DynamicMusicEngine } from "@/lib/audio/music-engine";
 import { resetLocalMusicPreferencesCacheForTests } from "@/lib/audio/music-preferences";
@@ -164,6 +164,41 @@ describe("MusicMixerControl & DynamicMusicProvider", () => {
     Object.defineProperty(video, "paused", { value: true, configurable: true });
     fireEvent.pause(video);
     expect(engine.getState().mediaPaused).toBe(false);
+  });
+
+  test("unmounting playing video restores music without waiting for a pause event; normal audio is not narration", async () => {
+    const surface: MusicSurfaceRegistration = { realmKey: "story", realmKind: "story-solo", desiredTrackId: "combat-common" };
+    const { rerender } = render(<DynamicMusicProvider engine={engine}>
+      <SurfaceHarness surface={surface} />
+      <video data-testid="video" />
+      <audio data-testid="effect" />
+    </DynamicMusicProvider>);
+    const video = screen.getByTestId("video");
+    const effect = screen.getByTestId("effect");
+    Object.defineProperty(effect, "paused", { value: false, configurable: true });
+    fireEvent.play(effect);
+    expect(engine.getState().mediaPaused).toBe(false);
+    Object.defineProperty(video, "paused", { value: false, configurable: true });
+    fireEvent.play(video);
+    expect(engine.getState().mediaPaused).toBe(true);
+    rerender(<DynamicMusicProvider engine={engine}><SurfaceHarness surface={surface} /><audio data-testid="effect" /></DynamicMusicProvider>);
+    await waitFor(() => expect(engine.getState().mediaPaused).toBe(false));
+  });
+
+  test("a dry-run realm is isolated while the underlying muted GM session restores on close", () => {
+    function DrySurface() {
+      useRegisterMusicSurface({ realmKey: "dry-run", realmKind: "dry-run", desiredTrackId: "combat-common", globalMutedByGm: false });
+      return null;
+    }
+    const surface: MusicSurfaceRegistration = { realmKey: "gm-a", realmKind: "gm-session", desiredTrackId: "combat-boss", globalMutedByGm: true };
+    const { rerender } = render(<DynamicMusicProvider engine={engine}><SurfaceHarness surface={surface} /></DynamicMusicProvider>);
+    expect(engine.getState().globalMutedByGm).toBe(true);
+    rerender(<DynamicMusicProvider engine={engine}><SurfaceHarness surface={surface} /><DrySurface /></DynamicMusicProvider>);
+    expect(engine.getState().desiredTrackId).toBe("combat-common");
+    expect(engine.getState().globalMutedByGm).toBe(false);
+    rerender(<DynamicMusicProvider engine={engine}><SurfaceHarness surface={surface} /></DynamicMusicProvider>);
+    expect(engine.getState().desiredTrackId).toBe("combat-boss");
+    expect(engine.getState().globalMutedByGm).toBe(true);
   });
 
   test("clamps popover inside 390px mobile viewport even when trigger sits on the left half", () => {

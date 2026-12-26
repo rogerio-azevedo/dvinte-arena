@@ -51,12 +51,14 @@ export function parseLocalMusicPreferences(raw: string | null): LocalMusicPrefer
 }
 
 let cachedRaw: string | null | undefined;
+let storageWriteFailed = false;
 let cachedSnapshot: LocalMusicPreferences = DEFAULT_LOCAL_MUSIC_PREFERENCES;
 
 export function loadLocalMusicPreferences(): LocalMusicPreferences {
   if (typeof window === "undefined") {
     return DEFAULT_LOCAL_MUSIC_PREFERENCES;
   }
+  if (storageWriteFailed) return cachedSnapshot;
   let raw: string | null = null;
   try {
     raw = window.localStorage.getItem(MUSIC_PREFS_STORAGE_KEY);
@@ -98,7 +100,9 @@ export function writeLocalMusicPreferences(
   if (typeof window !== "undefined") {
     try {
       window.localStorage.setItem(MUSIC_PREFS_STORAGE_KEY, serialized);
+      storageWriteFailed = false;
     } catch {
+      storageWriteFailed = true;
       // Private browsing / quota blocked: keep in-memory preference for current tab
     }
     window.dispatchEvent(new Event(MUSIC_PREFS_EVENT));
@@ -108,6 +112,7 @@ export function writeLocalMusicPreferences(
 
 export function resetLocalMusicPreferencesCacheForTests(): void {
   cachedRaw = undefined;
+  storageWriteFailed = false;
   cachedSnapshot = DEFAULT_LOCAL_MUSIC_PREFERENCES;
 }
 

@@ -8,7 +8,7 @@ import {
   useRegisterMusicSurface,
 } from "@/components/audio/DynamicMusicProvider";
 import { MusicMixerControl } from "@/components/audio/MusicMixerControl";
-import { resolveCombatMusicTrack } from "@/lib/audio/music-context-map";
+import { filterPublicMusicCombatants, resolveCombatMusicTrack } from "@/lib/audio/music-context-map";
 import { ActionBar } from "@/components/arena/ActionBar";
 import { useScopedFallImpactPreview } from "@/components/arena/useScopedFallImpactPreview";
 import { AooPrompt } from "@/components/arena/AooPrompt";
@@ -141,12 +141,18 @@ export function EncounterDryRunModal({
         ambientLight,
         floorStyle: state.run.customVisual?.floorStyle ?? null,
         publicTitle: state.run.title,
-        visibleCombatants: projected.combat.combatants,
+        restrictedVisibility: true,
+        visibleCombatants: filterPublicMusicCombatants(projected.combat.combatants, "party", projected.rawVision,
+          new Set([...projected.hiddenIds, ...(state.run.hiddenUnits?.map(unit => unit.unitId) ?? [])]), state.run.vision?.stealthedUnits),
       }),
     [
       projected.combat.status,
       projected.combat.map,
       projected.combat.combatants,
+      projected.rawVision,
+      projected.hiddenIds,
+      state.run.hiddenUnits,
+      state.run.vision?.stealthedUnits,
       state.run.scenePreset,
       state.run.customVisual?.floorStyle,
       state.run.title,

@@ -1,6 +1,6 @@
 # Trilhas Musicais Dinâmicas — Proveniência e Auditoria
 
-**Status:** Composição original de demonstração gerada para o DVinte em 26/12/2026 (ferramenta externa *Sound* indisponível neste ambiente). **Não publicar sem aprovação auditiva de Rogério.**
+**Status:** Composição original de demonstração gerada para o DVinte em 26/12/2026 (ferramenta externa *Sound* indisponível neste ambiente). **Aprovação auditiva das três trilhas e autorização de publicação de Rogério em 26/12/2026.** A incorporação local ainda não atesta Ready de produção.
 
 - **Licença / Propriedade:** Composição instrumental 100% original criada especificamente para o DVinte (`CC0-1.0 / DVinte Original Demo`), sem samples de terceiros, sem soundfonts proprietários e sem referência ou aproximação a trilhas comerciais/protegidas.
 - **Método de produção:** Síntese física/acústica offline determinística (`scripts/audio/generate-demo-music.ts`) a 48 kHz estéreo, reverb algorítmico de salão, recorte de médios (-2,8 dB em 2,65 kHz) para não mascarar dados/FX/narração, wraparound contínuo da cauda para emenda suave de loop e normalização linear para mesma sonoridade percebida (**-18,0 LUFS**).
@@ -36,3 +36,7 @@
 - **MP3 Fallback:** `/audio/music/combat-boss.mp3` (656.9 KB, SHA-256 `5265662992454a4cdf8a12918623e1a12f3c9a9b769dd5203868936980cba2d2`)
 - **Proveniência:** Composição original de demonstração DVinte (CC0-1.0 / uso interno DVinte, zero samples de terceiros).
 
+
+## Auditoria independente dos arquivos web (26/12/2026)
+
+Os seis SHA-256, tamanhos e decodificações conferem. PCM decodificado tem exatamente 40/48/48 s a 48 kHz estéreo; OGG −18,1/−18,0/−18,0 LUFS e MP3 −18,5/−18,4/−18,4 LUFS. A diferença máxima entre último e primeiro sample após codec foi 0,008–0,015 FS (a emenda zero da documentação refere-se ao master, não ao codec). A 12%, essa diferença é atenuada pelo mixer; os originais aprovados não foram reprocessados. Fallback e WebAudio foram testados separadamente.

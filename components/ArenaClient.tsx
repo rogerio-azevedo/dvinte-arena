@@ -67,7 +67,7 @@ import {
   useRegisterMusicSurface,
   type MusicRealmKind,
 } from "./audio/DynamicMusicProvider";
-import { resolveCombatMusicTrack } from "@/lib/audio/music-context-map";
+import { filterPublicMusicCombatants, resolveCombatMusicTrack } from "@/lib/audio/music-context-map";
 import { EncounterEndOverlay } from "./arena/EncounterEndOverlay";
 import {
   FlightControls,
@@ -466,14 +466,8 @@ export function ArenaClient({
   const { duck: duckMusic } = useDynamicMusic();
   const visibleMusicCombatants = useMemo(
     () =>
-      combat.combatants.filter((c) => {
-        if (c.team === viewerTeam) return true;
-        if (effectiveVision?.enabled && !effectiveVision.gmTranslucentOverlay) {
-          return isPositionVisibleInProjection(effectiveVision, c.position);
-        }
-        return true;
-      }),
-    [combat.combatants, viewerTeam, effectiveVision],
+      filterPublicMusicCombatants(displayCombat.combatants, viewerTeam, effectiveVision),
+    [displayCombat.combatants, viewerTeam, effectiveVision],
   );
   const desiredMusicTrack = useMemo(
     () =>
@@ -485,6 +479,7 @@ export function ArenaClient({
         map: combat.map,
         ambientLight: effectiveVision?.ambientLight ?? null,
         publicTitle: title,
+        restrictedVisibility: Boolean(effectiveVision?.enabled),
         arenaStage: stage,
         visibleCombatants: visibleMusicCombatants,
       }),
@@ -494,6 +489,7 @@ export function ArenaClient({
       scenePreset,
       combat.map,
       effectiveVision?.ambientLight,
+      effectiveVision?.enabled,
       title,
       stage,
       visibleMusicCombatants,

@@ -1,6 +1,6 @@
 import type { BoardScenePreset } from "@/lib/minis/caravan-scenery";
 import type { ArenaMap, CombatState, Combatant } from "@/lib/rules/types";
-import type { AmbientLightLevel } from "@/lib/rules/vision";
+import { isCombatantInvisible, isPositionVisibleInProjection, type AmbientLightLevel, type StealthedUnitState, type ViewerVisionProjection } from "@/lib/rules/vision";
 import {
   isMusicTrackId,
   type MusicSessionPresetId,
@@ -36,6 +36,9 @@ export interface MusicContextInput {
   floorStyle?: string | null;
   /** Título público do encontro/cena (nunca usar privateNotes). */
   publicTitle?: string | null;
+  /** Quando há fog, unidades secretas ou dados redigidos, IDs/títulos de cena e ND
+   * não podem anunciar chefe; só sinais visuais de adversários detectados. */
+  restrictedVisibility?: boolean;
   /** Etapa da Arena (1..N), quando aplicável. */
   arenaStage?: number | null;
   /**
@@ -98,14 +101,14 @@ const HUGE_OR_LARGER = new Set<Combatant["size"]>([
 
 function hasPublicBossSignal(input: MusicContextInput): boolean {
   const preset = input.scenePreset?.trim();
-  if (preset && BOSS_SCENE_PRESETS.has(preset)) {
+  if (!input.restrictedVisibility && preset && BOSS_SCENE_PRESETS.has(preset)) {
     return true;
   }
 
   const publicText = [input.publicTitle, input.map?.scenarioName]
     .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
     .join(" ");
-  if (publicText && BOSS_TITLE_REGEX.test(publicText)) {
+  if (!input.restrictedVisibility && publicText && BOSS_TITLE_REGEX.test(publicText)) {
     return true;
   }
 
@@ -135,13 +138,14 @@ function hasPublicBossSignal(input: MusicContextInput): boolean {
     if (BOSS_TITLE_REGEX.test(enemy.name)) {
       return true;
     }
-    if (enemy.cr >= Math.max(4, avgPartyLevel + 2)) {
+    if (!input.restrictedVisibility && enemy.cr >= Math.max(4, avgPartyLevel + 2)) {
       return true;
     }
   }
 
   // Arena milestone stages (stage 3, 6, 9...) featuring a standout high-CR visible enemy
   if (
+    !input.restrictedVisibility &&
     typeof input.arenaStage === "number" &&
     input.arenaStage >= 3 &&
     input.arenaStage % 3 === 0 &&
@@ -183,6 +187,26 @@ function hasPublicDungeonSignal(input: MusicContextInput): boolean {
   }
 
   return false;
+}
+
+/** Conservador para música: nunca transforma presença invisível, furtividade,
+ * unidade secreta ou mera célula explorada em sinal sonoro de chefe. Não
+ * calcula/estende percepção; a projeção existente continua autoridade. */
+export function filterPublicMusicCombatants(
+  combatants: ReadonlyArray<Combatant>,
+  viewerTeam: Combatant["team"],
+  vision?: ViewerVisionProjection | null,
+  hiddenIds?: ReadonlySet<string>,
+  stealth?: Record<string, StealthedUnitState>,
+): PublicMusicCombatantInfo[] {
+  return combatants.filter(c => {
+    if (c.team === viewerTeam) return true;
+    if (hiddenIds?.has(c.id) || isCombatantInvisible(c)) return false;
+    if (stealth?.[c.id] && !stealth[c.id]!.spottedByHeroIds?.length) return false;
+    if (vision?.enabled && !isPositionVisibleInProjection(vision, c.position, c.size)) return false;
+    return true;
+  }).map(({ id, name, team, hp, size, cr, level, miniId, kind }) =>
+    ({ id, name, team, hp, size, cr, level, miniId, kind }));
 }
 
 /**

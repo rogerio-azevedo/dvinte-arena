@@ -48,6 +48,7 @@ let resumeShouldFail = false;
 
 class FakeAudioContext {
   state: AudioContextState = initialContextState;
+  onstatechange: (() => void) | null = null;
   currentTime = 0;
   destination = {};
   gains: FakeGainNode[] = [];
@@ -287,7 +288,8 @@ describe("DynamicMusicEngine", () => {
     fetchMock.mockImplementation(async () => new Response(null, { status: 404 }));
     engine.setDesiredTrack("combat-boss");
     await vi.advanceTimersByTimeAsync(100);
-    expect(engine.getState().activeTrackId).toBe("combat-dungeon");
+    expect(engine.getState().activeTrackId).toBe(null);
+    expect(engine.getState().playing).toBe(false);
     expect(engine.getState().failures).toBeGreaterThanOrEqual(3);
 
     engine.dispose();
@@ -331,6 +333,67 @@ describe("DynamicMusicEngine", () => {
     expect(engine.getState().playing).toBe(true);
     expect(createdSources).toHaveLength(3);
 
+    engine.dispose();
+  });
+
+  test("three quick scene changes never stack three voices; resume keeps offset after mute", async () => {
+    const engine = new DynamicMusicEngine({ debounceMs: 0, crossfadeSec: 1.5, quickFadeSec: 0.1 });
+    engine.unlock();
+    engine.setDesiredTrack("combat-common");
+    await vi.advanceTimersByTimeAsync(50);
+    engine.setDesiredTrack("combat-boss");
+    await vi.advanceTimersByTimeAsync(50);
+    engine.setDesiredTrack("combat-dungeon");
+    await vi.advanceTimersByTimeAsync(50);
+    expect(createdSources).toHaveLength(3);
+    expect(createdSources[0]!.stop).toHaveBeenCalledTimes(1);
+    expect(createdSources[1]!.stop).not.toHaveBeenCalled();
+    createdContexts[0]!.currentTime = 12.5;
+    engine.setMediaPaused(true);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(createdSources[1]!.stop).toHaveBeenCalledTimes(1);
+    expect(createdSources[2]!.stop).toHaveBeenCalledTimes(1);
+    engine.setMediaPaused(false);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(createdSources[3]!.start).toHaveBeenCalledWith(0, 12.5);
+    expect(engine.getState().playing).toBe(true);
+    engine.dispose();
+  });
+
+  test("state change recognizes suspended context and resumes only on the next gesture", async () => {
+    const engine = new DynamicMusicEngine({ debounceMs: 0 });
+    engine.unlock();
+    engine.setDesiredTrack("combat-common");
+    await vi.advanceTimersByTimeAsync(100);
+    const context = createdContexts[0]!;
+    context.state = "suspended";
+    context.onstatechange?.();
+    expect(engine.getState().playing).toBe(false);
+    expect(engine.getState().autoplayBlocked).toBe(true);
+    expect(context.resume).not.toHaveBeenCalled();
+    engine.unlock();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(engine.getState().playing).toBe(true);
+    expect(engine.getState().autoplayBlocked).toBe(false);
+    expect(createdSources).toHaveLength(1);
+    engine.dispose();
+  });
+
+  test("A→B→A with decode in flight reuses load and ignores stale completions", async () => {
+    const engine = new DynamicMusicEngine({ debounceMs: 0 });
+    engine.unlock();
+    let releaseA: (buffer: unknown) => void = () => {};
+    decodeMock.mockImplementationOnce(() => new Promise(resolve => { releaseA = resolve; }));
+    engine.setDesiredTrack("combat-common");
+    await vi.advanceTimersByTimeAsync(20);
+    engine.setDesiredTrack("combat-boss");
+    await vi.advanceTimersByTimeAsync(20);
+    engine.setDesiredTrack("combat-common");
+    releaseA({ numberOfChannels: 2, length: 48_000 * 40, duration: 40 });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(engine.getState().activeTrackId).toBe("combat-common");
+    expect(createdSources).toHaveLength(2);
+    expect(fetchMock.mock.calls.filter(c => String(c[0]).includes("combat-common")).length).toBe(1);
     engine.dispose();
   });
 

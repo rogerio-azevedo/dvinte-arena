@@ -1,3 +1,4 @@
+import { resolveSafeMusicSessionPreset } from "@/lib/audio/music-catalog";
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { chooseAiAooReaction, playAiUnitTurn, stepAiAction } from "@/lib/ai/tactics";
@@ -3349,7 +3350,7 @@ export async function executeGmSessionCommand(
         const prevMuted = Boolean(nextScene.musicMutedForAll);
         const nextMuted =
           cmd.musicMutedForAll !== undefined ? cmd.musicMutedForAll : prevMuted;
-        const prevPreset = nextScene.musicPreset ?? "auto";
+        const prevPreset = resolveSafeMusicSessionPreset(nextScene.musicPreset);
         const nextPreset =
           cmd.musicPreset !== undefined ? cmd.musicPreset : prevPreset;
 
