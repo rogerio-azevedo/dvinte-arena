@@ -614,12 +614,11 @@ export function effectiveSaveBreakdownDetailed(
   }
 
   // Sentir Armadilhas (PHB 3.5 p.41/p.25: Ladino ou Bárbaro a partir do 3º nível, +1 a cada 3 níveis)
-  if (
-    save === "ref" &&
-    (target.classId === "rogue" || target.classId === "barbarian") &&
-    target.level >= 3
-  ) {
-    const trapSense = Math.floor(target.level / 3);
+  if (save === "ref") {
+    // Novas fichas carregam a soma das progressões reais (Ladino e Bárbaro).
+    // Snapshots legados sem este campo retêm o cálculo anterior para compatibilidade.
+    const trapSense = target.trapSenseBonus ??
+      ((target.classId === "rogue" || target.classId === "barbarian") ? Math.floor(target.level / 3) : 0);
     if (trapSense > 0) {
       if (ctx.source === "trap") {
         modifiers.push({ label: "Sentir Armadilhas", value: trapSense });

@@ -145,6 +145,27 @@ describe("D&D 3.5 Saving Throws & Dynamic Modifiers (checks-v3)", () => {
     expect(effectiveSaveBreakdown(barb, "ref").total).toBe(baseRef - 5);
   });
 
+  test("Trap Sense stacks actual Rogue and Barbarian levels, never total character level", () => {
+    const rookie = combatantFromBuild(makeHeroBuild({
+      classId: "rogue", level: 9,
+      classes: [{ classId: "rogue", level: 1 }, { classId: "fighter", level: 8 }],
+    }), { x: 1, y: 1 });
+    expect(rookie.trapSenseBonus).toBe(0);
+    expect(effectiveSaveBreakdown(rookie, "ref", { source: "trap" }).total)
+      .toBe(effectiveSaveBreakdown(rookie, "ref").total);
+    const multiclass = combatantFromBuild(makeHeroBuild({
+      classId: "fighter", level: 9, alignment: "CN",
+      classes: [{ classId: "fighter", level: 3 }, { classId: "rogue", level: 3 }, { classId: "barbarian", level: 3 }],
+    }), { x: 1, y: 1 });
+    expect(multiclass.trapSenseBonus).toBe(2);
+    const unscoped = effectiveSaveBreakdown(multiclass, "ref");
+    const scoped = effectiveSaveBreakdown(multiclass, "ref", { source: "trap" });
+    expect(scoped.total).toBe(unscoped.total + 2);
+    expect(scoped.modifiers).toContainEqual({ label: "Sentir Armadilhas", value: 2 });
+    expect(effectiveSaveBreakdown(multiclass, "fort", { source: "trap" }).total)
+      .toBe(effectiveSaveBreakdown(multiclass, "fort").total);
+  });
+
   test("Evasion works in light/no armor only, fails when helpless or in medium/heavy armor, and Improved Evasion halves on fail", () => {
     const rogueLight = combatantFromBuild(
       makeHeroBuild({ classId: "rogue", level: 2, armorId: "studded-leather" }),

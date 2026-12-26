@@ -1426,6 +1426,7 @@ export function combatantFromBuild(
   combatant.usedItemInstances = [];
   combatant.level = totalCharacterLevel(build);
   combatant.rogueLevel = rogueLevel;
+  combatant.trapSenseBonus = Math.floor(rogueLevel / 3) + Math.floor(barbarianLevel / 3);
   combatant.favoredEnemy = build.favoredEnemy;
   if (barbarianLevel > 0) combatant.rageRemaining = 1;
   if (uncannyState.uncannyDodge) {

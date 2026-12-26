@@ -1557,6 +1557,8 @@ export interface Combatant {
   improvedUncannyDodgeLevel?: number;
   /** Nível de Ladino do combatente para superar Esquiva Sobrenatural Aprimorada ao flanquear. */
   rogueLevel?: number;
+  /** Sentir Armadilhas: bônus por níveis reais de Ladino e Bárbaro (acumulam). */
+  trapSenseBonus?: number;
   intelligence: number;
   cr: number;
   damageReduction: number;
