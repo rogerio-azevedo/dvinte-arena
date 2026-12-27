@@ -3,6 +3,7 @@
  */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { CampaignClient } from "./CampaignClient";
 import { CampaignJourneyPanel } from "./CampaignJourneyPanel";
 import { Journey } from "@/components/coop/Journey";
 import type { TableState } from "@/components/coop/shared";
@@ -17,9 +18,11 @@ import {
 } from "@/lib/campaign/journey";
 import { buildPilotRoster } from "@/lib/campaign/party";
 import {
+  commitCampaignSave,
   configureCampaign,
   createInitialCampaignSave,
   openChapterIntro,
+  resetCampaignStore,
   startChapterCombat,
   updateActiveCombat,
 } from "@/lib/campaign/storage";
@@ -45,7 +48,7 @@ function winCombat(save: CampaignSaveV1): CampaignSaveV1 {
   });
 }
 
-function buildCh6ChoiceSaves() {
+function buildCh6StageSaves() {
   const party = buildPilotRoster(4).slice(0, 4);
   const base = configureCampaign(createInitialCampaignSave(party), {
     version: 1,
@@ -60,15 +63,23 @@ function buildCh6ChoiceSaves() {
 
   const arrival = openChapterIntro(unlocked, CH6);
   const approach = advanceJourneyScene(arrival);
-  const afterScouts = advanceJourneyEncounter(
-    winCombat(startChapterCombat(chooseJourneyOption(approach, "flank-roots"))),
-  );
-  const nestClue = chooseJourneyOption(afterScouts, "follow-trail");
+  const scouts = chooseJourneyOption(approach, "flank-roots");
+  const afterScouts = advanceJourneyEncounter(winCombat(startChapterCombat(scouts)));
+  const rescue = chooseJourneyOption(afterScouts, "rescue-healer");
+  const healer = advanceJourneyEncounter(winCombat(startChapterCombat(rescue)));
+  const nestClue = advanceJourneyScene(healer);
+  const predator = chooseJourneyOption(nestClue, "approach-high-roots");
+  const ending = advanceJourneyEncounter(winCombat(startChapterCombat(predator)));
 
   return {
     "forest-approach": approach,
+    "forest-scouts": scouts,
     "forest-choice": afterScouts,
+    "forest-rescue": rescue,
+    "forest-healer": healer,
     "forest-nest-clue": nestClue,
+    "forest-predator": predator,
+    "forest-ending": ending,
   } as const;
 }
 
@@ -196,16 +207,52 @@ const CHOICE_EXPECTATIONS = [
   },
 ] as const;
 
-describe("Chapter 06 decision illustrations in Solo CampaignJourneyPanel and Co-op Journey", () => {
+const ENCOUNTER_AND_SCENE_EXPECTATIONS = [
+  {
+    stageId: "forest-scouts",
+    title: "Trilha das raízes",
+    bannerUrl: CHAPTER06_DECISION_MEDIA.approachRoots,
+    primarySoloAction: "Iniciar combate",
+  },
+  {
+    stageId: "forest-rescue",
+    title: "Abrigo do curandeiro",
+    bannerUrl: CHAPTER06_DECISION_MEDIA.routeNiloShelter,
+    primarySoloAction: "Iniciar combate",
+    optionalSoloAction: "Abandonar missão opcional",
+  },
+  {
+    stageId: "forest-healer",
+    title: "O relato de Nilo",
+    bannerUrl: CHAPTER06_DECISION_MEDIA.routeNiloShelter,
+    primarySoloAction: "Continuar história",
+  },
+  {
+    stageId: "forest-predator",
+    title: "A Tecelã das Raízes",
+    bannerUrl: CHAPTER06_DECISION_MEDIA.nestClue,
+    primarySoloAction: "Iniciar combate",
+  },
+  {
+    stageId: "forest-ending",
+    title: "A marca da garganta",
+    bannerUrl: CHAPTER06_DECISION_MEDIA.routeStoneGorge,
+    primarySoloAction: "Concluir Capítulo 6",
+  },
+] as const;
+
+describe("Chapter 06 illustrations in Solo CampaignJourneyPanel and Co-op Journey", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    window.localStorage.clear();
+    resetCampaignStore();
   });
 
   test.each(CHOICE_EXPECTATIONS)(
     "Solo CampaignJourneyPanel renders 3 distinct WebP arts, crop classes, badges, prose, and invariant choices for $stageId",
     (spec) => {
-      const saves = buildCh6ChoiceSaves();
+      const saves = buildCh6StageSaves();
       const save = saves[spec.stageId];
       const stage = journeyStage(save)!;
       const progress = journeyProgress(save)!;
@@ -264,7 +311,7 @@ describe("Chapter 06 decision illustrations in Solo CampaignJourneyPanel and Co-
   test.each(CHOICE_EXPECTATIONS)(
     "Co-op Journey renders the same 3 distinct WebP arts and forwards choice actions for $stageId",
     (spec) => {
-      const saves = buildCh6ChoiceSaves();
+      const saves = buildCh6StageSaves();
       const state = buildCoopTableState(saves[spec.stageId]);
       const play = vi.fn(async () => {});
 
@@ -289,4 +336,96 @@ describe("Chapter 06 decision illustrations in Solo CampaignJourneyPanel and Co-
       expect(CHAPTER06_JOURNEY.stages).toHaveLength(9);
     },
   );
+
+  test.each(ENCOUNTER_AND_SCENE_EXPECTATIONS)(
+    "Solo CampaignJourneyPanel renders narrative WebP poster (never ground/map fallback) for $stageId",
+    (spec) => {
+      const saves = buildCh6StageSaves();
+      const save = saves[spec.stageId];
+      const stage = journeyStage(save)!;
+      const progress = journeyProgress(save)!;
+      const onCombat = vi.fn();
+      const onAdvance = vi.fn();
+      const onSkip = vi.fn();
+
+      render(
+        <CampaignJourneyPanel
+          chapter={ch6}
+          stage={stage}
+          progress={progress}
+          save={save}
+          error={null}
+          onAdvance={onAdvance}
+          onChoice={vi.fn()}
+          onCombat={onCombat}
+          onSkip={onSkip}
+          onOverview={vi.fn()}
+          onEquipment={vi.fn()}
+        />,
+      );
+
+      expect(screen.getByRole("heading", { name: spec.title })).toBeTruthy();
+      const banner = screen.getByRole("img", { name: spec.title });
+      const src = banner.getAttribute("src");
+      expect(src).toBe(spec.bannerUrl);
+      expect(src).not.toContain("/ground/");
+      expect(src).not.toContain("/maps/");
+      expect(banner.className).toContain("aspect-[21/9]");
+      expect(banner.className).toContain("object-cover");
+
+      fireEvent.click(screen.getByRole("button", { name: spec.primarySoloAction }));
+      if (stage.kind === "encounter") {
+        expect(onCombat).toHaveBeenCalledTimes(1);
+      } else {
+        expect(onAdvance).toHaveBeenCalledTimes(1);
+      }
+
+      if ("optionalSoloAction" in spec && spec.optionalSoloAction) {
+        fireEvent.click(screen.getByRole("button", { name: spec.optionalSoloAction }));
+        expect(onSkip).toHaveBeenCalledTimes(1);
+      }
+    },
+  );
+
+  test.each(ENCOUNTER_AND_SCENE_EXPECTATIONS)(
+    "Co-op Journey renders narrative WebP poster (never ground/map fallback) for $stageId",
+    (spec) => {
+      const saves = buildCh6StageSaves();
+      const state = buildCoopTableState(saves[spec.stageId]);
+      const play = vi.fn(async () => {});
+
+      render(<Journey state={state} admin play={play} busy={false} />);
+
+      const banner = screen.getByRole("img", { name: spec.title });
+      const src = banner.getAttribute("src");
+      expect(src).toBe(spec.bannerUrl);
+      expect(src).not.toContain("/ground/");
+      expect(src).not.toContain("/maps/");
+    },
+  );
+
+  test("CampaignClient entry point transitions from forest-choice to forest-rescue with Nilo shelter banner and survives reload", () => {
+    const saves = buildCh6StageSaves();
+    commitCampaignSave(saves["forest-choice"]);
+
+    const view = render(<CampaignClient />);
+    expect(screen.getByRole("heading", { name: "Dara e o curandeiro isolado" })).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Seguir a marca da erva para resgatar Nilo/i }),
+    );
+
+    expect(screen.getByRole("heading", { name: "Abrigo do curandeiro" })).toBeTruthy();
+    const banner = screen.getByRole("img", { name: "Abrigo do curandeiro" });
+    expect(banner.getAttribute("src")).toBe(CHAPTER06_DECISION_MEDIA.routeNiloShelter);
+    expect(banner.getAttribute("src")).not.toContain("forest-moss-trail");
+
+    // Simulate reload directly on forest-rescue saved in localStorage
+    view.unmount();
+    render(<CampaignClient />);
+    expect(screen.getByRole("heading", { name: "Abrigo do curandeiro" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Abrigo do curandeiro" }).getAttribute("src")).toBe(
+      CHAPTER06_DECISION_MEDIA.routeNiloShelter,
+    );
+  });
 });
