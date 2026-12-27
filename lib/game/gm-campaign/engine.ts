@@ -31,6 +31,7 @@ import {
 import {
   hasSurvivingTempHpEffect,
   LONG_REST_SECONDS,
+  p6ConHpReceipts,
   sanitizePersistedActiveEffects,
   tickActiveEffectsGameTime,
 } from "@/lib/rules/effect-duration";
@@ -326,6 +327,8 @@ export function advanceHeroVitalsGameTime(
     isLongRest?: boolean;
     clearTemporaryConditions?: boolean;
     heroLevel?: number;
+    /** Mesa armazena teto efetivo; História armazena teto base. */
+    effectiveMaxHpSnapshot?: boolean;
   },
 ): HeroVitals {
   const deltaSec = Math.max(0, Math.floor(elapsedSeconds));
@@ -355,6 +358,11 @@ export function advanceHeroVitalsGameTime(
     if (growthBonus > 0) {
       expiredRealHpBonus += growthBonus;
     }
+  }
+  const expiredP6ConHp = p6ConHpReceipts(tickedEffects.expired);
+  expiredRealHpBonus += expiredP6ConHp;
+  if (expiredP6ConHp && options?.effectiveMaxHpSnapshot && nextVitals.maxHpSnapshot !== undefined) {
+    nextVitals.maxHpSnapshot = Math.max(1, nextVitals.maxHpSnapshot - expiredP6ConHp);
   }
   nextVitals.activeEffects = tickedEffects.next;
   if(nextVitals.tempHpSources) nextVitals.tempHpSources=structuredClone(nextVitals.tempHpSources);
@@ -545,6 +553,11 @@ export function applyHeroVitalsToCombatant(combatant: Combatant, vitals?: HeroVi
   if (vitals.activeTransformation) {
     hydrateActiveTransformationOnCombatant(combatant, vitals.activeTransformation);
   }
+  const restoredEffects = sanitizePersistedActiveEffects(vitals.activeEffects);
+  // Reidrata o teto ganho pelo recibo ANTES do clamp de PV atuais. Delta
+  // evita duplicação se o mesmo snapshot for aplicado a um ator já hidratado.
+  const p6ConDelta = p6ConHpReceipts(restoredEffects) - p6ConHpReceipts(combatant.activeEffects);
+  if (p6ConDelta) combatant.maxHp = Math.max(1, combatant.maxHp + p6ConDelta);
   combatant.hp = Math.min(combatant.maxHp, vitals.currentHp);
   combatant.tempHp = Math.max(0, Math.floor(vitals.tempHp ?? 0));
   combatant.tempHpSources = vitals.tempHpSources ? structuredClone(vitals.tempHpSources) : undefined;
@@ -552,9 +565,11 @@ export function applyHeroVitalsToCombatant(combatant: Combatant, vitals?: HeroVi
   for (const cond of vitals.conditions) {
     addCondition(combatant, cond);
   }
-  const restoredEffects = sanitizePersistedActiveEffects(vitals.activeEffects);
   if (restoredEffects.length > 0) {
     combatant.activeEffects = restoredEffects;
+  } else if (p6ConDelta < 0) {
+    // Snapshot sem o recibo: remove somente o efeito P6, preservando legados.
+    combatant.activeEffects = combatant.activeEffects?.filter(e => e.effectSpecId !== "spell:bears-endurance-mass");
   }
   syncLegacyCombatantBuffFields(combatant);
   if (

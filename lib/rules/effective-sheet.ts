@@ -18,7 +18,7 @@ import {
 } from "./ability-breakdown";
 import { effectiveSaveBreakdownDetailed } from "./checks";
 import { formatDrLabel, hasCondition, isImmuneToCriticalHits, isImmuneToFlanking, isImmuneToNonlethal, isImmuneToStun } from "./conditions";
-import { isInstantaneousOrExpiredEffect, sanitizePersistedActiveEffects } from "./effect-duration";
+import { isInstantaneousOrExpiredEffect, p6ConHpReceipts, sanitizePersistedActiveEffects } from "./effect-duration";
 import { getSpell } from "./spells/catalog";
 import {
   ENERGY_PROTECTION_LABEL_PT,
@@ -893,12 +893,13 @@ export function hydrateReadOnlyCombatantFromVitals(
   if (vitals.activeTransformation) {
     hydrateActiveTransformationOnCombatant(combatant, vitals.activeTransformation);
   }
+  const restoredEffects = sanitizePersistedActiveEffects(vitals.activeEffects);
+  combatant.maxHp += p6ConHpReceipts(restoredEffects);
   combatant.hp = Math.min(combatant.maxHp, vitals.currentHp);
   combatant.tempHp = Math.max(0, Math.floor(vitals.tempHp ?? 0));
   combatant.tempHpSources = vitals.tempHpSources ? structuredClone(vitals.tempHpSources) : undefined;
   combatant.nonlethalDamage = Math.max(0, Math.floor(vitals.nonlethalDamage ?? 0));
   combatant.conditions = [...vitals.conditions];
-  const restoredEffects = sanitizePersistedActiveEffects(vitals.activeEffects);
   if (restoredEffects.length > 0) {
     combatant.activeEffects = restoredEffects;
   }
