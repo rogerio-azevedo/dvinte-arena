@@ -545,12 +545,20 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
     fireEvent.click(screen.getByTestId("circle-tab-0"));
     const card0 = screen.getByTestId("circle-card-0");
     const lightRow = within(card0).getByText("Luz").closest("li")!;
-    expect(within(lightRow).getByTestId("spell-catalog-support-badge").textContent).toBe("Consulta");
+    expect(within(lightRow).getByTestId("spell-catalog-support-badge").textContent).toBe(
+      "Selo do catálogo: Consulta",
+    );
     expect(within(lightRow).getByTestId("spell-capability-badge").textContent).toContain(
       "Rota de combate (parcial)",
     );
+    // Texto visível útil para touch/teclado sem depender de hover
+    expect(within(lightRow).getByTestId("spell-capability-reason").textContent).toMatch(
+      /sem promoção do selo Consulta/i,
+    );
     const detectRow = within(card0).getByText("Detectar Magia").closest("li")!;
-    expect(within(detectRow).getByTestId("spell-catalog-support-badge").textContent).toBe("Consulta");
+    expect(within(detectRow).getByTestId("spell-catalog-support-badge").textContent).toBe(
+      "Selo do catálogo: Consulta",
+    );
     expect(within(detectRow).getByTestId("spell-capability-badge").textContent).toContain(
       "Apenas consulta",
     );
@@ -559,7 +567,9 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
     fireEvent.click(screen.getByTestId("circle-tab-1"));
     const card1 = screen.getByTestId("circle-card-1");
     const blessRow = within(card1).getByText("Bênção").closest("li")!;
-    expect(within(blessRow).getByTestId("spell-catalog-support-badge").textContent).toBe("Automático");
+    expect(within(blessRow).getByTestId("spell-catalog-support-badge").textContent).toBe(
+      "Selo do catálogo: Automático",
+    );
     expect(within(blessRow).getByTestId("spell-capability-badge").textContent).toContain("Rota de combate");
     expect(within(blessRow).queryByText(/Conjurável neste modo/i)).toBeNull();
 
@@ -567,10 +577,14 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
     fireEvent.click(screen.getByTestId("circle-tab-2"));
     const card2 = screen.getByTestId("circle-card-2");
     const shatterRow = within(card2).getByText("Despedaçar").closest("li")!;
-    expect(within(shatterRow).getByTestId("spell-catalog-support-badge").textContent).toBe("Consulta");
+    expect(within(shatterRow).getByTestId("spell-catalog-support-badge").textContent).toBe(
+      "Selo do catálogo: Consulta",
+    );
     expect(within(shatterRow).getByTestId("spell-capability-badge").textContent).toContain("Apenas consulta");
     const shieldOtherRow = within(card2).getByText("Escudo no Outro").closest("li")!;
-    expect(within(shieldOtherRow).getByTestId("spell-catalog-support-badge").textContent).toBe("Consulta");
+    expect(within(shieldOtherRow).getByTestId("spell-catalog-support-badge").textContent).toBe(
+      "Selo do catálogo: Consulta",
+    );
     expect(within(shieldOtherRow).getByTestId("spell-capability-badge").textContent).toContain(
       "Bloqueada — componente obrigatório",
     );
@@ -583,7 +597,9 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
     const card3 = screen.getByTestId("circle-card-3");
     for (const label of ["Círculo Mágico contra o Mal", "Vestimenta Mágica", "Espinhos (Estacas)"]) {
       const row = within(card3).getByText(label).closest("li")!;
-      expect(within(row).getByTestId("spell-catalog-support-badge").textContent, label).toBe("Parcial");
+      expect(within(row).getByTestId("spell-catalog-support-badge").textContent, label).toBe(
+        "Selo do catálogo: Parcial",
+      );
       expect(within(row).getByTestId("spell-capability-badge").textContent, label).toContain(
         "Rota de combate (parcial)",
       );
@@ -593,7 +609,9 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
     fireEvent.click(screen.getByTestId("circle-tab-4"));
     const card4 = screen.getByTestId("circle-card-4");
     const gmwRow = within(card4).getByText("Arma Mágica Maior").closest("li")!;
-    expect(within(gmwRow).getByTestId("spell-catalog-support-badge").textContent).toBe("Consulta");
+    expect(within(gmwRow).getByTestId("spell-catalog-support-badge").textContent).toBe(
+      "Selo do catálogo: Consulta",
+    );
     expect(within(gmwRow).getByTestId("spell-capability-badge").textContent).toContain(
       "Rota de combate (parcial)",
     );
@@ -649,7 +667,9 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
     fireEvent.click(screen.getByTestId("circle-tab-1"));
     const card1 = screen.getByTestId("circle-card-1");
     const fangRow = within(card1).getByText("Presa Mágica").closest("li")!;
-    expect(within(fangRow).getByTestId("spell-catalog-support-badge").textContent).toBe("Consulta");
+    expect(within(fangRow).getByTestId("spell-catalog-support-badge").textContent).toBe(
+      "Selo do catálogo: Consulta",
+    );
     expect(within(fangRow).getByTestId("spell-capability-badge").textContent).toContain(
       "Rota de combate (parcial)",
     );
@@ -665,7 +685,9 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
     fireEvent.click(screen.getByTestId("circle-tab-4"));
     const card4 = screen.getByTestId("circle-card-4");
     const stoneRow = within(card4).getByText("Pele Rochosa").closest("li")!;
-    expect(within(stoneRow).getByTestId("spell-catalog-support-badge").textContent).toBe("Consulta");
+    expect(within(stoneRow).getByTestId("spell-catalog-support-badge").textContent).toBe(
+      "Selo do catálogo: Consulta",
+    );
     expect(within(stoneRow).getByTestId("spell-capability-badge").textContent).toContain(
       "Bloqueada — componente obrigatório",
     );
@@ -747,7 +769,9 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
     fireEvent.click(screen.getByTestId("circle-tab-6"));
     const slot6 = screen.getByTestId("anyspell-slot-6");
     expect(within(slot6).getByText(/Anyspell Maior → Metamorfose/i)).toBeTruthy();
-    expect(within(slot6).getByTestId("spell-catalog-support-badge").textContent).toBe("Consulta");
+    expect(within(slot6).getByTestId("spell-catalog-support-badge").textContent).toBe(
+      "Selo do catálogo: Consulta",
+    );
     expect(within(slot6).getByTestId("spell-capability-badge").textContent).toContain(
       "Rota de combate (parcial)",
     );
@@ -935,6 +959,8 @@ describe("R0 Compêndio — CompendiumEntryView e CompendiumExplorer com selo se
       capabilityCategory: string;
     }> = [
       { id: "light", catalogLabel: "Consulta", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
+      { id: "darkvision", catalogLabel: "Consulta", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
+      { id: "see-invisibility", catalogLabel: "Consulta", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
       { id: "magic-fang", catalogLabel: "Consulta", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
       { id: "magic-weapon-greater", catalogLabel: "Consulta", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
       { id: "cure-light-wounds-mass", catalogLabel: "Consulta", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
@@ -970,6 +996,22 @@ describe("R0 Compêndio — CompendiumEntryView e CompendiumExplorer com selo se
         c.capabilityCategory,
       );
       expect(screen.queryByText(/Conjurável neste modo/i), c.id).toBeNull();
+      // Para magias parciais com limitationsPt, complementa no painel sem duplicar bloco nem substituir distinção legal
+      if (entry!.kind === "spell" && entry!.limitationsPt) {
+        expect(screen.getByTestId("spell-capability-detail").textContent, c.id).toMatch(
+          /ação legal/i,
+        );
+        expect(screen.getAllByTestId("spell-capability-limitations"), c.id).toHaveLength(1);
+        expect(screen.getByTestId("spell-capability-limitations").textContent, c.id).toContain(
+          entry!.limitationsPt,
+        );
+      }
+      // Para Darkvision e See Invisibility, nunca inventar texto de objeto/ancoragem
+      if (c.id === "darkvision" || c.id === "see-invisibility") {
+        expect(screen.getByTestId("spell-capability-panel").textContent, c.id).not.toMatch(
+          /ancorada no combatente|objeto tocado/i,
+        );
+      }
       cleanup();
     }
   });
@@ -1044,12 +1086,23 @@ describe("R0 Compêndio — CompendiumEntryView e CompendiumExplorer com selo se
       expect(screen.getAllByText(/Requer preparação ritual/i).length).toBeGreaterThan(0);
     });
 
-    // Abre legenda de suporte das magias
+    // Abre legenda de suporte das magias e valida ausência de shrink-0/9px (seguro em 390px)
     const legendBtn = screen.getByRole("button", { name: "Legenda de suporte" });
     expect(legendBtn.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(legendBtn);
     expect(legendBtn.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByTestId("spell-capability-legend")).toBeTruthy();
+    const legend = screen.getByTestId("spell-capability-legend");
+    expect(legend).toBeTruthy();
+    expect(legend.innerHTML).not.toContain("shrink-0");
+    expect(legend.innerHTML).not.toContain("text-[9px]");
+
+    // Nenhum botão da lista de resultados possui controle interativo aninhado
+    const resultRegion = screen.getByRole("region", { name: "Lista de resultados" });
+    for (const btn of within(resultRegion).getAllByRole("button")) {
+      expect(
+        btn.querySelectorAll("button, a, input, select, textarea, details, summary, [tabindex]"),
+      ).toHaveLength(0);
+    }
 
     // Filtra por "Consulta" no seletor de suporte e preserva resultados honestos
     fireEvent.change(screen.getByLabelText("Filtrar por suporte"), {

@@ -1501,7 +1501,7 @@ export function CompendiumExplorer({
                             )}
                           </div>
                           {item.kind === "spell" && (
-                            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                            <div className="mt-1.5 flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
                               <SpellCapabilityBadge
                                 spellId={item.id}
                                 snapshotSupport={item.support}

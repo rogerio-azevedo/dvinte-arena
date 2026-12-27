@@ -1402,6 +1402,7 @@ export function CompendiumEntryView({
                     spellId={entry.id}
                     snapshotSupport={entry.support}
                     surface="compendium"
+                    catalogLimitationsPt={entry.limitationsPt}
                     showCatalogBadge={false}
                   />
                 )}
@@ -1509,7 +1510,7 @@ export function CompendiumEntryView({
         />
       )}
 
-      {!isMonster && entry.limitationsPt && (
+      {!isMonster && entry.kind !== "spell" && entry.limitationsPt && (
         <div
           role="note"
           className="rounded-xl border border-amber-800/60 bg-amber-950/30 px-3 py-2 text-sm leading-[1.5] text-amber-200"

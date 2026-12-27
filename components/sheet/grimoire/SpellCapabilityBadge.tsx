@@ -23,25 +23,26 @@ export interface SpellCapabilityBadgeProps {
   slotSpent?: boolean;
   /** Motivo explícito de indisponibilidade contextual (ex.: "Exige Magia Natural", "Ação padrão gasta"). */
   contextBlockedReason?: string | null;
-  /** Limitações textuais já vindas do catálogo (quando disponíveis). */
+  /** Limitações textuais já vindas do catálogo (complementam sem substituir a distinção rota/ação legal). */
   catalogLimitationsPt?: string | null;
   /** Exibe o selo original do catálogo separado do badge de execução (padrão: `true`). */
   showCatalogBadge?: boolean;
-  /** Versão compacta de tamanho para linhas densas / mobile 390px / ActionBar. */
+  /** Versão compacta (mínimo 11px) para linhas densas / mobile 390px / ActionBar. */
   compact?: boolean;
   /** Usa rótulo abreviado opcional (padrão `false`: preserva distinção textual completa). */
   useShortLabel?: boolean;
-  /** Exibe motivo explícito inline abaixo dos selos quando bloqueada/indisponível/ritual (padrão: `false`). */
+  /** Exibe motivo/nota visível inline abaixo dos selos quando aplicável (padrão: `false`). */
   showReason?: boolean;
-  /** `inline` para cards/listas; `panel` para explicação estruturada no verbete do Compêndio. */
+  /** `inline` para cards/listas (100% não interativo, seguro dentro de `<button>`); `panel` para o verbete do Compêndio. */
   variant?: "inline" | "panel";
   className?: string;
 }
 
 /**
- * Componente puro e reutilizável para apresentar separadamente:
+ * Componente puro e reutilizável (sem controles interativos internos, seguro dentro de `<button>`)
+ * para apresentar separadamente:
  * 1) Selo honesto do catálogo (Automático / Parcial / Mestre / Consulta — derivado do contrato atual)
- * 2) Capacidade efetiva de execução no modo atual (uma das 6 categorias honestas)
+ * 2) Capacidade efetiva de execução no modo atual (uma das 6 categorias honestas), com texto útil acessível sem depender de hover/title.
  */
 export function SpellCapabilityBadge({
   spellId,
@@ -72,29 +73,32 @@ export function SpellCapabilityBadge({
     return <SpellCapabilityPanel info={info} className={className} />;
   }
 
-  const sizeClass = compact ? "px-1.5 py-0 text-[9px]" : "px-2.5 py-0.5 text-[13px] font-medium";
-  const shouldShowReason =
-    showReason &&
-    Boolean(info.blockReasonPt) &&
-    (info.category === "component-blocked" ||
-      info.category === "combat-route-unavailable" ||
-      info.category === "ritual-preparation" ||
-      info.route === "glossary-entry");
+  const sizeClass = compact
+    ? "px-2 py-0.5 text-[11px] leading-4 font-medium"
+    : "px-2.5 py-0.5 text-[13px] leading-5 font-medium";
+  const visibleText = info.blockReasonPt ?? info.visibleNotePt;
+  const shouldShowReason = showReason && Boolean(visibleText);
+  const shouldShowInlineLimitations = showReason && Boolean(info.catalogLimitationsPt);
+  const srOnlyDetail = shouldShowReason
+    ? null
+    : shouldShowInlineLimitations
+      ? info.detailPt
+      : info.accessibleDetailPt;
 
   return (
     <>
       <span
-        className={`inline-flex max-w-full flex-wrap items-center gap-1 ${className}`.trim()}
+        className={`inline-flex min-w-0 max-w-full flex-wrap items-center gap-1.5 ${className}`.trim()}
       >
         {showCatalogBadge && (
           <span
             data-testid="spell-catalog-support-badge"
             data-catalog-support={info.catalogSupport}
             title={`Selo do catálogo: ${info.catalogLabelPt} — ${info.catalogDescriptionPt}`}
-            aria-label={`Selo do catálogo: ${info.catalogLabelPt}`}
-            className={`rounded-full border ${sizeClass} ${info.catalogBadgeStyle}`}
+            className={`inline-flex min-w-0 max-w-full items-center rounded-full border whitespace-normal break-words ${sizeClass} ${info.catalogBadgeStyle}`}
           >
-            {info.catalogLabelPt}
+            <span className="sr-only">Selo do catálogo: </span>
+            <span className="min-w-0 break-words">{info.catalogLabelPt}</span>
           </span>
         )}
         <span
@@ -103,26 +107,40 @@ export function SpellCapabilityBadge({
           data-catalog-support={info.catalogSupport}
           data-spell-id={info.canonicalSpellId}
           data-can-cast-now={info.canCastNow ? "true" : "false"}
-          title={info.detailPt}
-          className={`inline-flex max-w-full items-center gap-1 rounded-full border ${sizeClass} ${info.badgeStyle}`}
+          title={info.accessibleDetailPt}
+          className={`inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border whitespace-normal break-words ${sizeClass} ${info.badgeStyle}`}
         >
           <span aria-hidden="true">{info.glyph}</span>
-          <span className="break-words">{useShortLabel ? info.shortLabelPt : info.labelPt}</span>
+          <span className="min-w-0 break-words">
+            {useShortLabel ? info.shortLabelPt : info.labelPt}
+          </span>
+          {srOnlyDetail && <span className="sr-only"> — {srOnlyDetail}</span>}
         </span>
       </span>
       {shouldShowReason && (
         <p
           data-testid="spell-capability-reason"
           data-capability={info.category}
-          className={`w-full basis-full text-[11px] leading-4 ${
+          className={`min-w-0 w-full basis-full break-words text-[11px] leading-4 ${
             info.category === "component-blocked"
               ? "text-rose-200"
               : info.category === "ritual-preparation"
                 ? "text-violet-200"
-                : "text-amber-200"
+                : info.category === "combat-route-partial"
+                  ? "text-sky-200/95"
+                  : "text-amber-200"
           }`}
         >
-          {info.blockReasonPt}
+          {visibleText}
+        </p>
+      )}
+      {shouldShowInlineLimitations && (
+        <p
+          data-testid="spell-capability-limitations"
+          className="min-w-0 w-full basis-full break-words text-[11px] leading-4 text-amber-200/95"
+        >
+          <strong className="font-semibold text-amber-100">Limitações do catálogo:</strong>{" "}
+          {info.catalogLimitationsPt}
         </p>
       )}
     </>
@@ -138,16 +156,16 @@ function SpellCapabilityPanel({
 }) {
   const toneClass =
     info.category === "component-blocked"
-      ? "border-rose-700/60 bg-rose-950/30"
+      ? "border-rose-700/65 bg-rose-950/35"
       : info.category === "ritual-preparation"
-        ? "border-violet-700/60 bg-violet-950/30"
+        ? "border-violet-700/65 bg-violet-950/35"
         : info.category === "castable-now"
-          ? "border-emerald-700/60 bg-emerald-950/25"
+          ? "border-emerald-700/65 bg-emerald-950/30"
           : info.category === "combat-route-unavailable"
-            ? "border-amber-700/60 bg-amber-950/30"
+            ? "border-amber-700/65 bg-amber-950/35"
             : info.category === "combat-route-partial"
-              ? "border-sky-800/60 bg-sky-950/25"
-              : "border-[#3a2a1c] bg-[#140f0c]";
+              ? "border-sky-700/65 bg-sky-950/30"
+              : "border-[#4a3522] bg-[#140f0c]";
 
   return (
     <section
@@ -157,24 +175,35 @@ function SpellCapabilityPanel({
       data-capability={info.category}
       data-catalog-support={info.catalogSupport}
       data-spell-id={info.canonicalSpellId}
-      className={`grid gap-1.5 rounded-xl border px-3 py-2.5 text-sm leading-[1.5] ${toneClass} ${className ?? ""}`.trim()}
+      className={`grid min-w-0 gap-2 rounded-xl border px-3 py-2.5 text-sm leading-[1.5] ${toneClass} ${className ?? ""}`.trim()}
     >
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[12px] font-semibold uppercase tracking-wider text-[#d4a054]">
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <span className="text-xs font-semibold uppercase tracking-wider text-[#f0c36a]">
           Execução atual:
         </span>
         <span
-          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[12px] font-medium ${info.badgeStyle}`}
+          className={`inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium whitespace-normal break-words ${info.badgeStyle}`}
         >
           <span aria-hidden="true">{info.glyph}</span>
-          <span>{info.labelPt}</span>
+          <span className="min-w-0 break-words">{info.labelPt}</span>
         </span>
-        <span className="text-[12px] text-[#c5b39a]">
+        <span className="min-w-0 break-words text-xs text-[#d6c5ae]">
           · Selo do catálogo:{" "}
           <strong className="text-[#f3e6d0]">{info.catalogLabelPt}</strong>
         </span>
       </div>
-      <p className="text-sm text-[#e6d7be]">{info.detailPt}</p>
+      <p data-testid="spell-capability-detail" className="min-w-0 break-words text-sm text-[#f0e2c8]">
+        {info.detailPt}
+      </p>
+      {info.catalogLimitationsPt && (
+        <p
+          data-testid="spell-capability-limitations"
+          className="min-w-0 break-words border-t border-[#3a2a1c]/80 pt-1.5 text-sm text-amber-100"
+        >
+          <strong className="text-amber-200">Escopo de automação (catálogo):</strong>{" "}
+          {info.catalogLimitationsPt}
+        </p>
+      )}
     </section>
   );
 }
@@ -183,6 +212,7 @@ function SpellCapabilityPanel({
  * Props prontas e testadas para integração futura na `ActionBar` (pós-P2).
  * Mantém o contrato desacoplado de `components/arena/ActionBar.tsx`: o integrador
  * passa `legalForSpell` e `unavailableReason` já calculados a partir de `getLegalActions`.
+ * Não introduz controles interativos internos (seguro dentro de `<button>`).
  */
 export interface ActionBarSpellCapabilityProps {
   spellId: string;
@@ -192,7 +222,9 @@ export interface ActionBarSpellCapabilityProps {
   unavailableReason?: string | null;
   /** True quando o espaço preparado já foi gasto. */
   slotSpent?: boolean;
-  /** Versão compacta para botões da ActionBar (desktop e mobile). */
+  /** Limitações textuais do catálogo quando disponíveis (complementam sem substituir a distinção legal). */
+  catalogLimitationsPt?: string | null;
+  /** Versão compacta (mínimo 11px) para botões da ActionBar (desktop e mobile). */
   compact?: boolean;
   /** Exibe motivo de bloqueio/indisponibilidade inline abaixo dos selos. */
   showReason?: boolean;
@@ -204,6 +236,7 @@ export function ActionBarSpellCapabilityBadge({
   legalForSpell,
   unavailableReason,
   slotSpent = false,
+  catalogLimitationsPt,
   compact = true,
   showReason = false,
   className,
@@ -215,6 +248,7 @@ export function ActionBarSpellCapabilityBadge({
       legalActionAuthorized={legalForSpell}
       slotSpent={slotSpent}
       contextBlockedReason={unavailableReason}
+      catalogLimitationsPt={catalogLimitationsPt}
       showCatalogBadge={true}
       compact={compact}
       showReason={showReason}
@@ -225,28 +259,35 @@ export function ActionBarSpellCapabilityBadge({
 
 /**
  * Legenda acessível e colapsável explicando a separação entre selo do catálogo
- * e as seis categorias honestas de execução (reutilizável no Grimório e no Compêndio).
+ * e as seis categorias honestas de execução (reutilizável no Grimório e no Compêndio,
+ * com layout empilhado sem `shrink-0` para evitar overflow em 390px).
  */
 export function SpellCapabilityLegend({ className = "" }: { className?: string }) {
   return (
     <div
       data-testid="spell-capability-legend"
-      className={`grid gap-2 rounded-xl border border-[#3a2a1c] bg-[#18110c] p-2.5 text-[11px] leading-4 text-[#cbb69a] ${className}`.trim()}
+      className={`grid min-w-0 gap-2.5 rounded-xl border border-[#4a3522] bg-[#18110c] p-3 text-xs leading-5 text-[#e6d7be] ${className}`.trim()}
     >
-      <p className="text-[#e6d7be]">
-        <strong className="text-[#d4a054]">Selo do catálogo ≠ conjuração imediata:</strong> o selo
+      <p className="min-w-0 break-words text-xs leading-5 text-[#f3e6d0]">
+        <strong className="text-[#f0c36a]">Selo do catálogo ≠ conjuração imediata:</strong> o selo
         original (<em>Automático</em>, <em>Parcial</em> ou <em>Consulta</em>) nunca é promovido por
         mera existência de rota; a etiqueta ao lado informa o suporte efetivo neste modo.
       </p>
-      <ul className="grid gap-1.5 sm:grid-cols-2">
+      <ul className="grid min-w-0 gap-2 sm:grid-cols-2">
         {SPELL_CAPABILITY_LEGEND_ITEMS.map((item) => (
-          <li key={item.category} className="flex items-start gap-1.5">
+          <li
+            key={item.category}
+            className="flex min-w-0 flex-col items-start gap-1 rounded-lg border border-[#2f2217] bg-[#140f0c]/85 p-2"
+          >
             <span
-              className={`mt-0.5 shrink-0 rounded-full border px-1.5 py-0 text-[9px] font-medium ${item.badgeStyle}`}
+              className={`inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium whitespace-normal break-words ${item.badgeStyle}`}
             >
-              {item.labelPt}
+              <span aria-hidden="true">{item.glyph}</span>
+              <span className="min-w-0 break-words">{item.labelPt}</span>
             </span>
-            <span>{item.summaryPt}</span>
+            <span className="min-w-0 break-words text-[11px] leading-4 text-[#d6c5ae]">
+              {item.summaryPt}
+            </span>
           </li>
         ))}
       </ul>

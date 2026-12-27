@@ -54,9 +54,21 @@ describe("spellCapability — regra das seis categorias e contrato honesto (R0)"
       expect(info.labelPt, id).toBe("Rota de combate (parcial)");
       expect(info.canCastNow, id).toBe(false);
     }
-    expect(resolveSpellCapability({ spellId: "light" }).detailPt).toMatch(
-      /ancorada no combatente/i,
-    );
+    for (const id of [
+      "light",
+      "darkvision",
+      "see-invisibility",
+      "darkness",
+      "daylight",
+    ]) {
+      const info = resolveSpellCapability({ spellId: id, surface: "grimoire" });
+      expect(info.route, id).toBe("vision");
+      expect(info.catalogSupport, id).toBe("reference");
+      expect(info.category, id).toBe("combat-route-partial");
+      // Texto neutro geral para rota vision — não inventa ancoragem em combatente/objeto para Darkvision/See Invisibility
+      expect(info.detailPt, id).toMatch(/visão\/iluminação registrada no motor/i);
+      expect(info.detailPt, id).not.toMatch(/ancorada no combatente|objeto tocado/i);
+    }
     expect(resolveSpellCapability({ spellId: "polymorph" }).castActionExecutable).toBe(false);
     expect(resolveSpellCapability({ spellId: "polymorph" }).runtimeExecutable).toBe(true);
 
@@ -210,7 +222,9 @@ describe("SpellCapabilityBadge e ActionBarSpellCapabilityBadge (API pronta pós-
     const { rerender } = render(
       <ActionBarSpellCapabilityBadge spellId="bless" legalForSpell={true} />,
     );
-    expect(screen.getByTestId("spell-catalog-support-badge").textContent).toBe("Automático");
+    expect(screen.getByTestId("spell-catalog-support-badge").textContent).toBe(
+      "Selo do catálogo: Automático",
+    );
     expect(screen.getByTestId("spell-capability-badge").textContent).toContain(
       "Conjurável neste modo",
     );
@@ -222,7 +236,9 @@ describe("SpellCapabilityBadge e ActionBarSpellCapabilityBadge (API pronta pós-
     rerender(
       <ActionBarSpellCapabilityBadge spellId="magic-fang" legalForSpell={true} />,
     );
-    expect(screen.getByTestId("spell-catalog-support-badge").textContent).toBe("Consulta");
+    expect(screen.getByTestId("spell-catalog-support-badge").textContent).toBe(
+      "Selo do catálogo: Consulta",
+    );
     expect(screen.getByTestId("spell-capability-badge").textContent).toContain(
       "Conjurável neste modo (parcial)",
     );
@@ -239,7 +255,9 @@ describe("SpellCapabilityBadge e ActionBarSpellCapabilityBadge (API pronta pós-
         showReason
       />,
     );
-    expect(screen.getByTestId("spell-catalog-support-badge").textContent).toBe("Consulta");
+    expect(screen.getByTestId("spell-catalog-support-badge").textContent).toBe(
+      "Selo do catálogo: Consulta",
+    );
     expect(screen.getByTestId("spell-capability-badge").textContent).toContain(
       "Indisponível neste modo",
     );
@@ -324,5 +342,89 @@ describe("SpellCapabilityBadge e ActionBarSpellCapabilityBadge (API pronta pós-
     expect(legend.textContent).toContain("Requer preparação ritual");
     expect(legend.textContent).toContain("Bloqueada — componente obrigatório");
     expect(legend.textContent).toContain("Apenas consulta");
+    // Layout 390px: sem shrink-0 forçando overflow e sem fonte 9px na legenda
+    expect(legend.innerHTML).not.toContain("shrink-0");
+    expect(legend.innerHTML).not.toContain("text-[9px]");
+    expect(legend.className).toContain("min-w-0");
+  });
+
+  test("catalogLimitationsPt complementa sem substituir distinção rota/ação legal", () => {
+    const exactLimitation =
+      "Ancorada no combatente (não em objeto tocado) na rota atual de iluminação.";
+    const noAuth = resolveSpellCapability({
+      spellId: "light",
+      surface: "compendium",
+      catalogLimitationsPt: exactLimitation,
+    });
+    expect(noAuth.category).toBe("combat-route-partial");
+    expect(noAuth.detailPt).toMatch(/visão\/iluminação registrada no motor/i);
+    expect(noAuth.detailPt).toMatch(/ação legal em combate/i);
+    expect(noAuth.catalogLimitationsPt).toBe(exactLimitation);
+    expect(noAuth.accessibleDetailPt).toContain(noAuth.detailPt);
+    expect(noAuth.accessibleDetailPt).toContain(exactLimitation);
+
+    const authorized = resolveSpellCapability({
+      spellId: "spikes",
+      surface: "action-bar",
+      legalActionAuthorized: true,
+      catalogLimitationsPt: "Arma solta no chão fica ao Mestre.",
+    });
+    expect(authorized.category).toBe("castable-now");
+    expect(authorized.labelPt).toBe("Conjurável neste modo (parcial)");
+    expect(authorized.detailPt).toMatch(/Ação legal confirmada/i);
+    expect(authorized.catalogLimitationsPt).toBe("Arma solta no chão fica ao Mestre.");
+
+    render(
+      <SpellCapabilityBadge
+        spellId="spikes"
+        surface="compendium"
+        catalogLimitationsPt="Arma solta no chão fica ao Mestre."
+        variant="panel"
+      />,
+    );
+    expect(screen.getByTestId("spell-capability-detail").textContent).toMatch(/ação legal/i);
+    expect(screen.getByTestId("spell-capability-limitations").textContent).toContain(
+      "Arma solta no chão fica ao Mestre.",
+    );
+  });
+
+  test("badges compactos usam mínimo 11px, wrap/min-w-0, texto acessível sem hover e zero controles interativos dentro de botões", () => {
+    render(
+      <button type="button" data-testid="outer-host-button">
+        <span>Presa Mágica</span>
+        <ActionBarSpellCapabilityBadge
+          spellId="magic-fang"
+          legalForSpell={false}
+          unavailableReason="Exige Magia Natural"
+          catalogLimitationsPt="Interação com Permanência pendente."
+          compact
+        />
+      </button>,
+    );
+
+    const hostBtn = screen.getByTestId("outer-host-button");
+    const catBadge = screen.getByTestId("spell-catalog-support-badge");
+    const capBadge = screen.getByTestId("spell-capability-badge");
+
+    // Legibilidade mínima 11px + quebra segura para 390px
+    expect(catBadge.className).toContain("text-[11px]");
+    expect(catBadge.className).not.toContain("text-[9px]");
+    expect(catBadge.className).toContain("min-w-0");
+    expect(catBadge.className).toContain("break-words");
+    expect(capBadge.className).toContain("text-[11px]");
+    expect(capBadge.className).not.toContain("text-[9px]");
+    expect(capBadge.className).toContain("min-w-0");
+    expect(capBadge.className).toContain("max-w-full");
+    expect(capBadge.className).toContain("whitespace-normal");
+
+    // Texto útil acessível presente no DOM (sr-only), sem depender só de hover/title
+    expect(capBadge.textContent).toContain("Indisponível neste modo");
+    expect(capBadge.textContent).toContain("Exige Magia Natural");
+    expect(capBadge.textContent).toContain("Interação com Permanência pendente.");
+
+    // Zero controles interativos aninhados dentro de <button>
+    expect(
+      hostBtn.querySelectorAll("button, a, input, select, textarea, details, summary, [tabindex]"),
+    ).toHaveLength(0);
   });
 });
