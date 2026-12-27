@@ -1,0 +1,1810 @@
+import { randomUUID } from "node:crypto";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { db } from "@/lib/db/client";
+import {
+  character,
+  gmCampaign,
+  gmHero,
+  gmHeroGrimoirePermission,
+  gmMember,
+  mcpCampaignHeroGrant,
+  mcpCharacterGrant,
+  mcpGrimoireIdempotency,
+  mcpGrimoireQuote,
+  oauthClient,
+  oauthConsent,
+  type McpCharacterContextType,
+} from "@/lib/db/schema";
+import { alignmentRestrictionForBuild } from "@/lib/game/alignment";
+import { totalCharacterLevel } from "@/lib/game/multiclass";
+import type { CharacterBuild, HeroVitals } from "@/lib/rules/types";
+import {
+  lockGlobalCharacterTx,
+  lockGmCampaignEconomyTx,
+  lockMcpPrincipalClientTx,
+} from "@/lib/server/economy-locks";
+import { GmCampaignError } from "@/lib/server/gm-campaign/errors";
+import { resolveVerifiedExceptionsForCampaignHero } from "@/lib/server/gm-campaign/prestige-alignment-exception";
+import { validateSpentPreparationMutation } from "@/lib/server/gm-campaign/spent-preparations";
+import {
+  checkActiveStateForGrimoireTx,
+  computeCharacterGrimoireStateHash,
+  GrimoireMcpOperationsListSchema,
+  simulateCharacterGrimoireChanges,
+  type GrimoireActiveStateCheckResult,
+  type GrimoireMcpOperation,
+  type GrimoireSimulationResult,
+} from "@/lib/server/grimoire-mcp";
+import {
+  getCanonicalAppOrigin,
+  getMcpResourceUrl,
+  isMcpAllowedForUser,
+  isMcpEnabled,
+  MCP_IDEMPOTENCY_TTL_MS,
+} from "./gm-copilot/config";
+import {
+  requireAuthorizedCampaignHeroGrimoireGrantTx,
+  requireAuthorizedGlobalGrimoireGrantTx,
+} from "./gm-copilot/grimoire-grants";
+import {
+  McpAuthzError,
+  writeCopilotAuditLogTx,
+  type CopilotDbTx,
+  type VerifiedMcpPrincipal,
+} from "./gm-copilot/grants";
+import {
+  canonicalStringify,
+  hashPayload,
+  idempotencyKeySchema,
+  McpDomainValidationError,
+} from "./gm-copilot/tools";
+
+export function grimoireApprovalUrls(quoteId: string): {
+  approvalUrl: string;
+  absoluteApprovalUrl: string;
+} {
+  const approvalUrl = `/mesa/conexoes-ia/grimorio/${quoteId}`;
+  return {
+    approvalUrl,
+    absoluteApprovalUrl: `${getCanonicalAppOrigin()}${approvalUrl}`,
+  };
+}
+
+export function computeGrimoirePreviewHash(params: {
+  userId: string;
+  clientId: string;
+  contextType: McpCharacterContextType;
+  characterId: string;
+  campaignId: string | null;
+  targetOwnerUserId: string;
+  expectedRevision: number;
+  expectedGrimoireRevision: number;
+  stateFingerprint: string;
+  policySnapshotHash: string;
+  operations: readonly GrimoireMcpOperation[];
+}): string {
+  return hashPayload(params);
+}
+
+/**
+ * Invariante rígida pré-commit: garante que operações de grimório JAMAIS alteram
+ * identidade, dono, XP, nível, classe, raça, tendência, divindade, domínios,
+ * atributos base, talentos, perícias, equipamento corporal ou saldo/inventário
+ * (exceto quando `allowInscriptionResourceChanges` está habilitado por inscrição legítima
+ * em P2, caso em que ouro nunca fica negativo e deltas batem exatamente com a simulação).
+ */
+export function assertCharacterGrimoireInvariants(
+  before: CharacterBuild,
+  after: CharacterBuild,
+  options?: {
+    allowInscriptionResourceChanges?: boolean;
+    expectedGoldDeltaCp?: number;
+  },
+): void {
+  const alwaysImmutable: Array<[string, unknown, unknown]> = [
+    ["id", before.id, after.id],
+    ["ownerId", before.ownerId ?? null, after.ownerId ?? null],
+    ["name", before.name, after.name],
+    ["raceId", before.raceId, after.raceId],
+    ["classId", before.classId, after.classId],
+    ["level", before.level, after.level],
+    ["xp", before.xp ?? 0, after.xp ?? 0],
+    ["alignment", before.alignment, after.alignment],
+    ["deityId", before.deityId ?? null, after.deityId ?? null],
+    ["domains", before.domains ?? null, after.domains ?? null],
+    ["baseScores", before.baseScores, after.baseScores],
+    ["levelScores", before.levelScores ?? null, after.levelScores ?? null],
+    ["classes", before.classes ?? null, after.classes ?? null],
+    ["feats", before.feats, after.feats],
+    ["skillRanks", before.skillRanks, after.skillRanks],
+    ["gmApprovedRituals", before.gmApprovedRituals ?? null, after.gmApprovedRituals ?? null],
+    ["weaponId", before.weaponId, after.weaponId],
+    ["secondaryWeaponId", before.secondaryWeaponId ?? null, after.secondaryWeaponId ?? null],
+    ["armorId", before.armorId ?? null, after.armorId ?? null],
+    ["shieldId", before.shieldId ?? null, after.shieldId ?? null],
+    ["gear", before.gear ?? null, after.gear ?? null],
+    ["slotlessGear", before.slotlessGear ?? null, after.slotlessGear ?? null],
+    ["warlockInvocations", before.warlockInvocations ?? null, after.warlockInvocations ?? null],
+    ["binderState", before.binderState ?? null, after.binderState ?? null],
+  ];
+
+  for (const [field, a, b] of alwaysImmutable) {
+    if (canonicalStringify(a) !== canonicalStringify(b)) {
+      throw new GmCampaignError(
+        `Invariante de integridade violada no campo "${field}" durante transação de grimório.`,
+        500,
+      );
+    }
+  }
+
+  if (!options?.allowInscriptionResourceChanges) {
+    const resourceFields: Array<[string, unknown, unknown]> = [
+      ["goldCp", before.goldCp ?? 0, after.goldCp ?? 0],
+      ["shopRevision", before.shopRevision ?? 0, after.shopRevision ?? 0],
+      ["bag", before.bag ?? null, after.bag ?? null],
+      ["inventoryInstances", before.inventoryInstances ?? null, after.inventoryInstances ?? null],
+      ["economyLog", before.economyLog ?? null, after.economyLog ?? null],
+    ];
+    for (const [field, a, b] of resourceFields) {
+      if (canonicalStringify(a) !== canonicalStringify(b)) {
+        throw new GmCampaignError(
+          `Invariante econômica violada no campo "${field}" durante operação pura de grimório.`,
+          500,
+        );
+      }
+    }
+  } else {
+    const afterGold = after.goldCp ?? 0;
+    const beforeGold = before.goldCp ?? 0;
+    if (afterGold < 0 || !Number.isInteger(afterGold)) {
+      throw new GmCampaignError("Saldo em PC negativo ou inválido bloqueado pré-commit.", 400);
+    }
+    if (
+      options.expectedGoldDeltaCp !== undefined &&
+      afterGold - beforeGold !== options.expectedGoldDeltaCp
+    ) {
+      throw new GmCampaignError(
+        "Delta de saldo divergente do custo calculado de inscrição.",
+        500,
+      );
+    }
+  }
+
+  const expectedNextGrimoireRev = (before.grimoire?.revision ?? 0) + 1;
+  if ((after.grimoire?.revision ?? 0) !== expectedNextGrimoireRev) {
+    throw new GmCampaignError(
+      `Revisão de grimório inesperada pré-commit (esperada ${expectedNextGrimoireRev}).`,
+      500,
+    );
+  }
+}
+
+interface QuoteDriftOk {
+  ok: true;
+  sim: GrimoireSimulationResult;
+  currentBuild: CharacterBuild;
+  liveStateFingerprint: string;
+}
+
+interface QuoteDriftFail {
+  ok: false;
+  stale: boolean;
+  reason: string;
+  currentRevision?: number;
+  domainError?: McpDomainValidationError;
+}
+
+function validateGrimoireQuoteAgainstCurrentState(params: {
+  quoteRow: typeof mcpGrimoireQuote.$inferSelect;
+  currentBuild: CharacterBuild;
+  currentRevision: number;
+  currentGrimoireRevision: number;
+  heroRevision: number | null;
+  vitals: HeroVitals | null;
+  activeState: GrimoireActiveStateCheckResult;
+  livePolicySnapshotHash: string;
+  nowIso?: string;
+}): QuoteDriftOk | QuoteDriftFail {
+  const {
+    quoteRow,
+    currentBuild,
+    currentRevision,
+    currentGrimoireRevision,
+    heroRevision,
+    vitals,
+    activeState,
+    livePolicySnapshotHash,
+    nowIso,
+  } = params;
+
+  if (
+    currentRevision !== quoteRow.expectedRevision ||
+    currentGrimoireRevision !== quoteRow.expectedGrimoireRevision
+  ) {
+    return {
+      ok: false,
+      stale: true,
+      currentRevision,
+      reason:
+        `Revisão desatualizada: ficha na revisão ${currentRevision} (grimório ${currentGrimoireRevision}), ` +
+        `mas a proposta era para revisão ${quoteRow.expectedRevision} (grimório ${quoteRow.expectedGrimoireRevision}). ` +
+        `Gere uma nova prévia e aprove novamente.`,
+    };
+  }
+
+  if (livePolicySnapshotHash !== quoteRow.policySnapshotHash) {
+    return {
+      ok: false,
+      stale: true,
+      currentRevision,
+      reason:
+        "A política, permissão ou escopos do grant mudaram desde a prévia. Gere uma nova prévia e aprove novamente.",
+    };
+  }
+
+  const liveStateFingerprint = computeCharacterGrimoireStateHash({
+    build: currentBuild,
+    contextType: quoteRow.contextType,
+    heroRevision,
+    vitals,
+    sessionSnapshot: activeState.sessionSnapshot,
+    policySnapshotHash: livePolicySnapshotHash,
+  });
+
+  if (liveStateFingerprint !== quoteRow.stateFingerprint) {
+    return {
+      ok: false,
+      stale: true,
+      currentRevision,
+      reason:
+        "O estado relevante da ficha (equipamento, nível/classe, domínios, grimório, fontes escritas, vitals gastos ou sessão) mudou desde a prévia. Gere uma nova prévia e aprove novamente.",
+    };
+  }
+
+  const operations = GrimoireMcpOperationsListSchema.parse(quoteRow.operationsJson);
+  const sim = simulateCharacterGrimoireChanges(currentBuild, operations, {
+    contextType: quoteRow.contextType,
+    vitals,
+    nowIso,
+  });
+
+  if (!sim.valid || !sim.executableViaMcp) {
+    const firstErr = sim.errors[0];
+    return {
+      ok: false,
+      stale: false,
+      reason:
+        firstErr?.message ??
+        "Este lote contém operação que exige fluxo manual/dedicado e não pode ser executado via MCP.",
+      domainError: new McpDomainValidationError(
+        firstErr?.code ?? "GRIMOIRE_EXECUTION_BLOCKED",
+        firstErr?.message ??
+          "Este lote não é executável automaticamente via MCP.",
+        { errors: sim.errors, warnings: sim.warnings },
+      ),
+    };
+  }
+
+  return { ok: true, sim, currentBuild, liveStateFingerprint };
+}
+
+type CoreExecuteOutcome =
+  | { kind: "executed"; receipt: Record<string, unknown> }
+  | { kind: "stale"; message: string; currentRevision?: number };
+
+async function executeApprovedGrimoireCoreTx(
+  tx: CopilotDbTx,
+  params: {
+    quoteRow: typeof mcpGrimoireQuote.$inferSelect;
+    actingUserId: string;
+    idempotencyKey: string;
+    auditAction: string;
+    correlationId: string;
+    origin: string | null;
+    livePolicySnapshotHash: string;
+    target:
+      | {
+          contextType: "global";
+          charRow: typeof character.$inferSelect;
+        }
+      | {
+          contextType: "gm_hero";
+          campRow: typeof gmCampaign.$inferSelect;
+          heroRow: typeof gmHero.$inferSelect;
+        };
+  },
+): Promise<CoreExecuteOutcome> {
+  const {
+    quoteRow,
+    actingUserId,
+    idempotencyKey,
+    auditAction,
+    correlationId,
+    origin,
+    livePolicySnapshotHash,
+    target,
+  } = params;
+  const now = new Date();
+  const nowIso = now.toISOString();
+
+  if (target.contextType === "global") {
+    const { charRow } = target;
+    if (charRow.ownerId !== quoteRow.targetOwnerUserId || charRow.ownerId !== actingUserId) {
+      throw new McpAuthzError(
+        "A propriedade deste personagem global mudou desde a prévia.",
+        "ROLE_REVOKED",
+        403,
+      );
+    }
+
+    const activeState = await checkActiveStateForGrimoireTx(tx, {
+      contextType: "global",
+      characterId: charRow.id,
+    });
+    if (!activeState.canModifyNow) {
+      throw new GmCampaignError(
+        activeState.blockedReason ?? "Personagem em estado ativo; aguarde checkpoint seguro.",
+        409,
+      );
+    }
+
+    const currentBuild: CharacterBuild = {
+      ...charRow.build,
+      id: charRow.id,
+      ownerId: charRow.ownerId,
+    };
+    const currentGrimoireRev = currentBuild.grimoire?.revision ?? 0;
+
+    const check = validateGrimoireQuoteAgainstCurrentState({
+      quoteRow,
+      currentBuild,
+      currentRevision: currentGrimoireRev,
+      currentGrimoireRevision: currentGrimoireRev,
+      heroRevision: null,
+      vitals: null,
+      activeState,
+      livePolicySnapshotHash,
+      nowIso,
+    });
+
+    if (!check.ok) {
+      if (check.stale) {
+        await tx
+          .update(mcpGrimoireQuote)
+          .set({ status: "stale", updatedAt: now })
+          .where(eq(mcpGrimoireQuote.id, quoteRow.id));
+        return {
+          kind: "stale",
+          message: check.reason,
+          currentRevision: check.currentRevision,
+        };
+      }
+      throw check.domainError ?? new GmCampaignError(check.reason, 400);
+    }
+
+    const { sim } = check;
+    const nextBuild: CharacterBuild = {
+      ...sim.finalBuild,
+      id: charRow.id,
+      ownerId: charRow.ownerId,
+    };
+    const hasInscription = sim.operations.some((o) => (o.action as string) === "inscribe");
+    assertCharacterGrimoireInvariants(currentBuild, nextBuild, {
+      allowInscriptionResourceChanges: hasInscription,
+      expectedGoldDeltaCp: -sim.totalCostCp,
+    });
+
+    // Persiste SOMENTE na tabela `character` — NUNCA chama writeBuildAndSnapshot nem altera arenas/saves!
+    await tx
+      .update(character)
+      .set({ build: nextBuild, updatedAt: now })
+      .where(eq(character.id, charRow.id));
+
+    const receipt: Record<string, unknown> = {
+      ok: true,
+      executed: true,
+      idempotentReplay: false,
+      quoteId: quoteRow.id,
+      previewHash: quoteRow.previewHash,
+      stateFingerprintBefore: quoteRow.stateFingerprint,
+      context: {
+        contextType: "global",
+        characterId: charRow.id,
+        characterName: charRow.name,
+        ownerUserId: charRow.ownerId,
+        isOwner: true,
+        actorRole: "owner",
+        campaignId: null,
+        campaignTitle: null,
+        isolationNote: activeState.nextEntryNotice,
+      },
+      previousRevision: quoteRow.expectedRevision,
+      newRevision: nextBuild.grimoire?.revision ?? quoteRow.expectedRevision + 1,
+      grimoireRevisionBefore: sim.grimoireRevisionBefore,
+      grimoireRevisionAfter: sim.grimoireRevisionAfter,
+      totalCostCp: sim.totalCostCp,
+      totalCostGp: sim.totalCostCp / 100,
+      operations: sim.operations,
+      circleDiffs: sim.circleDiffs,
+      estimatedTimeNotes: sim.estimatedTimeNotes,
+      warnings: sim.warnings,
+      executedAt: nowIso,
+    };
+
+    await tx
+      .update(mcpGrimoireQuote)
+      .set({
+        status: "executed",
+        executedAt: now,
+        executedByIdempotencyKey: idempotencyKey,
+        executionReceiptJson: receipt,
+        updatedAt: now,
+      })
+      .where(eq(mcpGrimoireQuote.id, quoteRow.id));
+
+    await writeCopilotAuditLogTx(tx, {
+      correlationId,
+      userId: actingUserId,
+      clientId: quoteRow.clientId,
+      campaignId: null,
+      action: auditAction,
+      origin,
+      resourceId: charRow.id,
+      outcome: "ok",
+    });
+
+    return { kind: "executed", receipt };
+  }
+
+  // Contexto GM_HERO
+  const { campRow, heroRow } = target;
+  if (heroRow.ownerId !== quoteRow.targetOwnerUserId) {
+    await tx
+      .update(mcpGrimoireQuote)
+      .set({ status: "stale", updatedAt: now })
+      .where(eq(mcpGrimoireQuote.id, quoteRow.id));
+    return {
+      kind: "stale",
+      message: "O dono deste herói de campanha mudou desde a prévia. Gere uma nova prévia.",
+      currentRevision: heroRow.revision,
+    };
+  }
+
+  const activeState = await checkActiveStateForGrimoireTx(tx, {
+    contextType: "gm_hero",
+    campaignId: campRow.id,
+    heroId: heroRow.id,
+  });
+  if (!activeState.canModifyNow) {
+    throw new GmCampaignError(
+      activeState.blockedReason ?? "Campanha com sessão/combate ativo; aguarde checkpoint seguro.",
+      409,
+    );
+  }
+
+  const currentBuild: CharacterBuild = {
+    ...heroRow.build,
+    id: heroRow.id,
+    ownerId: heroRow.ownerId,
+  };
+  const currentHeroRev = heroRow.revision;
+  const currentGrimoireRev = currentBuild.grimoire?.revision ?? 0;
+
+  const check = validateGrimoireQuoteAgainstCurrentState({
+    quoteRow,
+    currentBuild,
+    currentRevision: currentHeroRev,
+    currentGrimoireRevision: currentGrimoireRev,
+    heroRevision: currentHeroRev,
+    vitals: heroRow.vitals,
+    activeState,
+    livePolicySnapshotHash,
+    nowIso,
+  });
+
+  if (!check.ok) {
+    if (check.stale) {
+      await tx
+        .update(mcpGrimoireQuote)
+        .set({ status: "stale", updatedAt: now })
+        .where(eq(mcpGrimoireQuote.id, quoteRow.id));
+      return {
+        kind: "stale",
+        message: check.reason,
+        currentRevision: check.currentRevision,
+      };
+    }
+    throw check.domainError ?? new GmCampaignError(check.reason, 400);
+  }
+
+  const { sim } = check;
+  const nextBuild: CharacterBuild = {
+    ...sim.finalBuild,
+    id: heroRow.id,
+    ownerId: heroRow.ownerId,
+  };
+
+  // Revalida gastos de preparação pré-commit (jamais recuperar slot gasto)
+  const spentMutationErr = validateSpentPreparationMutation(
+    currentBuild,
+    nextBuild,
+    heroRow.vitals.spentPreparedEntryIds,
+  );
+  if (spentMutationErr) {
+    throw new GmCampaignError(spentMutationErr, 409);
+  }
+
+  const hasInscription = sim.operations.some((o) => (o.action as string) === "inscribe");
+  assertCharacterGrimoireInvariants(currentBuild, nextBuild, {
+    allowInscriptionResourceChanges: hasInscription,
+    expectedGoldDeltaCp: -sim.totalCostCp,
+  });
+
+  // Revalida requisito de tendência (consistente com hero-sheet-store.ts)
+  const postExceptions = resolveVerifiedExceptionsForCampaignHero({
+    settings: campRow.settings,
+    campaignId: campRow.id,
+    ownerUserId: heroRow.ownerId,
+    heroId: heroRow.id,
+    build: nextBuild,
+  });
+  const alignErr = alignmentRestrictionForBuild(nextBuild, nextBuild.alignment, {
+    approvedPrestigeAlignmentExceptions: postExceptions.verified,
+  });
+  if (alignErr) {
+    throw new GmCampaignError(
+      `${alignErr} (exige exceção individual ativa do Mestre para esta ficha).`,
+      422,
+      heroRow.revision,
+      "PRESTIGE_ALIGNMENT_EXCEPTION_REQUIRED",
+    );
+  }
+
+  const nextHeroRev = heroRow.revision + 1;
+  // INVARIANTE: `vitals` (PV, espaços gastos, turn attempts, descanso) permanece 100% intocado!
+  await tx
+    .update(gmHero)
+    .set({
+      level: totalCharacterLevel(nextBuild),
+      build: nextBuild,
+      revision: nextHeroRev,
+      updatedAt: now,
+    })
+    .where(eq(gmHero.id, heroRow.id));
+
+  const receipt: Record<string, unknown> = {
+    ok: true,
+    executed: true,
+    idempotentReplay: false,
+    quoteId: quoteRow.id,
+    previewHash: quoteRow.previewHash,
+    stateFingerprintBefore: quoteRow.stateFingerprint,
+    context: {
+      contextType: "gm_hero",
+      characterId: heroRow.id,
+      characterName: heroRow.name,
+      ownerUserId: heroRow.ownerId,
+      isOwner: heroRow.ownerId === actingUserId,
+      actorRole: heroRow.ownerId === actingUserId ? "owner" : "gm",
+      campaignId: campRow.id,
+      campaignTitle: campRow.title,
+      isolationNote: activeState.nextEntryNotice,
+    },
+    previousRevision: quoteRow.expectedRevision,
+    newRevision: nextHeroRev,
+    grimoireRevisionBefore: sim.grimoireRevisionBefore,
+    grimoireRevisionAfter: sim.grimoireRevisionAfter,
+    totalCostCp: sim.totalCostCp,
+    totalCostGp: sim.totalCostCp / 100,
+    operations: sim.operations,
+    circleDiffs: sim.circleDiffs,
+    estimatedTimeNotes: sim.estimatedTimeNotes,
+    warnings: sim.warnings,
+    executedAt: nowIso,
+  };
+
+  await tx
+    .update(mcpGrimoireQuote)
+    .set({
+      status: "executed",
+      executedAt: now,
+      executedByIdempotencyKey: idempotencyKey,
+      executionReceiptJson: receipt,
+      updatedAt: now,
+    })
+    .where(eq(mcpGrimoireQuote.id, quoteRow.id));
+
+  await writeCopilotAuditLogTx(tx, {
+    correlationId,
+    userId: actingUserId,
+    clientId: quoteRow.clientId,
+    campaignId: campRow.id,
+    action: auditAction,
+    origin,
+    resourceId: heroRow.id,
+    outcome: "ok",
+  });
+
+  return { kind: "executed", receipt };
+}
+
+/**
+ * Executa uma proposta de grimório previamente cotada e APROVADA humanamente no DVinte.
+ * Segue estritamente a hierarquia global de locks (Tier 1 -> Tier 8).
+ */
+export async function executeMcpApprovedGrimoireChanges(input: {
+  principal: VerifiedMcpPrincipal;
+  quoteId: string;
+  previewHash: string;
+  idempotencyKey: string;
+  contextType: McpCharacterContextType;
+  characterId: string;
+  campaignId?: string;
+  expectedRevision: number;
+}): Promise<{ replay: boolean; payload: Record<string, unknown> }> {
+  idempotencyKeySchema.parse(input.idempotencyKey);
+  if (input.contextType === "gm_hero" && !input.campaignId) {
+    throw new McpDomainValidationError(
+      "CAMPAIGN_ID_REQUIRED",
+      "campaignId é obrigatório quando contextType='gm_hero'.",
+    );
+  }
+  if (input.contextType === "global" && input.campaignId) {
+    throw new McpDomainValidationError(
+      "CAMPAIGN_ID_FORBIDDEN",
+      "Não informe campaignId para personagem global (contextType='global').",
+    );
+  }
+
+  const campaignKey = input.contextType === "gm_hero" ? input.campaignId! : "";
+  const payloadHash = hashPayload({
+    quoteId: input.quoteId,
+    previewHash: input.previewHash,
+    contextType: input.contextType,
+    characterId: input.characterId,
+    campaignId: input.campaignId ?? null,
+    expectedRevision: input.expectedRevision,
+  });
+
+  const txOutcome = await db.transaction(async (tx) => {
+    // Tier 1 -> Tier 2
+    await lockMcpPrincipalClientTx(tx, input.principal.userId, input.principal.clientId);
+    if (input.contextType === "global") {
+      await lockGlobalCharacterTx(tx, input.characterId);
+    } else {
+      await lockGmCampaignEconomyTx(tx, input.campaignId!);
+    }
+
+    const now = new Date();
+    let lockedQuoteRow: typeof mcpGrimoireQuote.$inferSelect | null = null;
+    let earlyReplay: { replay: true; payload: Record<string, unknown> } | null = null;
+
+    const lockQuoteAndCheckIdempotencyTier6 = async () => {
+      const [prior] = await tx
+        .select()
+        .from(mcpGrimoireIdempotency)
+        .where(
+          and(
+            eq(mcpGrimoireIdempotency.userId, input.principal.userId),
+            eq(mcpGrimoireIdempotency.clientId, input.principal.clientId),
+            eq(mcpGrimoireIdempotency.contextType, input.contextType),
+            eq(mcpGrimoireIdempotency.characterId, input.characterId),
+            eq(mcpGrimoireIdempotency.campaignKey, campaignKey),
+            eq(mcpGrimoireIdempotency.operation, "execute_character_grimoire_changes"),
+            eq(mcpGrimoireIdempotency.idempotencyKey, input.idempotencyKey),
+          ),
+        );
+
+      if (prior) {
+        if (prior.expiresAt.getTime() > now.getTime()) {
+          if (prior.payloadHash !== payloadHash) {
+            throw new GmCampaignError(
+              "IDEMPOTENCY_CONFLICT: Chave de idempotência já utilizada com payload diferente.",
+              409,
+            );
+          }
+          await writeCopilotAuditLogTx(tx, {
+            correlationId: input.principal.correlationId,
+            userId: input.principal.userId,
+            clientId: input.principal.clientId,
+            campaignId: input.campaignId ?? null,
+            action: "mcp.write.execute_character_grimoire_changes",
+            origin: input.principal.origin,
+            resourceId: input.characterId,
+            outcome: "ok",
+          });
+          earlyReplay = {
+            replay: true,
+            payload: { ...prior.responseJson, idempotentReplay: true },
+          };
+          return;
+        }
+        await tx
+          .delete(mcpGrimoireIdempotency)
+          .where(eq(mcpGrimoireIdempotency.id, prior.id));
+      }
+
+      // Tier 6: trava a proposta filtrada por principal/client/contexto/alvo
+      const [quoteRow] = await tx
+        .select()
+        .from(mcpGrimoireQuote)
+        .where(
+          and(
+            eq(mcpGrimoireQuote.id, input.quoteId),
+            eq(mcpGrimoireQuote.userId, input.principal.userId),
+            eq(mcpGrimoireQuote.clientId, input.principal.clientId),
+            eq(mcpGrimoireQuote.contextType, input.contextType),
+            eq(mcpGrimoireQuote.characterId, input.characterId),
+            input.contextType === "gm_hero"
+              ? eq(mcpGrimoireQuote.campaignId, input.campaignId!)
+              : isNull(mcpGrimoireQuote.campaignId),
+          ),
+        )
+        .for("update");
+
+      if (!quoteRow) {
+        throw new McpAuthzError(
+          "Proposta de grimório indisponível para esta conexão e contexto.",
+          "GRANT_NOT_FOUND",
+          403,
+        );
+      }
+
+      if (quoteRow.previewHash !== input.previewHash) {
+        throw new McpDomainValidationError(
+          "PREVIEW_HASH_MISMATCH",
+          "previewHash não confere com a proposta armazenada no servidor.",
+        );
+      }
+
+      if (quoteRow.expectedRevision !== input.expectedRevision) {
+        throw new GmCampaignError(
+          `expectedRevision (${input.expectedRevision}) difere da revisão vinculada à proposta (${quoteRow.expectedRevision}).`,
+          409,
+        );
+      }
+
+      if (quoteRow.status === "executed" && quoteRow.executionReceiptJson) {
+        const verifiedReceipt: Record<string, unknown> = {
+          ...quoteRow.executionReceiptJson,
+          idempotentReplay: true,
+          alreadyExecutedInWebUi:
+            quoteRow.executedByIdempotencyKey !== input.idempotencyKey,
+        };
+        await tx.insert(mcpGrimoireIdempotency).values({
+          id: randomUUID(),
+          userId: input.principal.userId,
+          clientId: input.principal.clientId,
+          contextType: input.contextType,
+          characterId: input.characterId,
+          campaignKey,
+          operation: "execute_character_grimoire_changes",
+          idempotencyKey: input.idempotencyKey,
+          payloadHash,
+          quoteId: quoteRow.id,
+          responseJson: verifiedReceipt,
+          createdAt: now,
+          expiresAt: new Date(now.getTime() + MCP_IDEMPOTENCY_TTL_MS),
+        });
+        earlyReplay = { replay: true, payload: verifiedReceipt };
+        return;
+      }
+
+      if (quoteRow.status === "rejected") {
+        throw new McpDomainValidationError(
+          "QUOTE_REJECTED",
+          "Esta proposta de grimório foi recusada ou cancelada pelo usuário e não pode ser executada.",
+        );
+      }
+
+      if (quoteRow.status === "stale") {
+        throw new GmCampaignError(
+          "Esta proposta tornou-se obsoleta (estado da ficha, equipamento, vitals ou política alterados). Gere uma nova prévia e aprove novamente.",
+          409,
+        );
+      }
+
+      if (quoteRow.expiresAt.getTime() <= now.getTime() || quoteRow.status === "expired") {
+        lockedQuoteRow = quoteRow;
+        return;
+      }
+
+      if (
+        quoteRow.status !== "approved" ||
+        quoteRow.approvedByUserId !== input.principal.userId ||
+        !quoteRow.approvedAt
+      ) {
+        const urls = grimoireApprovalUrls(quoteRow.id);
+        throw new McpDomainValidationError(
+          "APPROVAL_REQUIRED",
+          `Aprovação humana obrigatória: o usuário ainda não aprovou esta lista de magias no DVinte. Envie o link de aprovação ao usuário (1 clique para o lote inteiro): ${urls.absoluteApprovalUrl}`,
+          {
+            quoteId: quoteRow.id,
+            previewHash: quoteRow.previewHash,
+            approvalStatus: quoteRow.status,
+            ...urls,
+            expiresAt: quoteRow.expiresAt.toISOString(),
+          },
+        );
+      }
+
+      lockedQuoteRow = quoteRow;
+    };
+
+    // Tiers 3 -> 4 -> 5 -> (Tier 6 via callback) -> Tier 7
+    const globalGrant =
+      input.contextType === "global"
+        ? await requireAuthorizedGlobalGrimoireGrantTx(
+            tx,
+            input.principal,
+            input.characterId,
+            "character:grimoire:write",
+            "write",
+            { beforeLoadTarget: lockQuoteAndCheckIdempotencyTier6 },
+          )
+        : null;
+
+    const heroGrant =
+      input.contextType === "gm_hero"
+        ? await requireAuthorizedCampaignHeroGrimoireGrantTx(
+            tx,
+            input.principal,
+            input.campaignId!,
+            input.characterId,
+            "campaign:grimoire:write",
+            "write",
+            { beforeLoadTarget: lockQuoteAndCheckIdempotencyTier6 },
+          )
+        : null;
+
+    if (earlyReplay) {
+      return { kind: "done" as const, result: earlyReplay };
+    }
+
+    const quoteRow = lockedQuoteRow!;
+    if (quoteRow.expiresAt.getTime() <= now.getTime() || quoteRow.status === "expired") {
+      if (quoteRow.status !== "expired") {
+        await tx
+          .update(mcpGrimoireQuote)
+          .set({ status: "expired", updatedAt: now })
+          .where(eq(mcpGrimoireQuote.id, quoteRow.id));
+      }
+      return {
+        kind: "expired" as const,
+        message: "A proposta expirou. Gere uma nova prévia com preview_character_grimoire_changes.",
+      };
+    }
+
+    const coreRes = await executeApprovedGrimoireCoreTx(tx, {
+      quoteRow,
+      actingUserId: input.principal.userId,
+      idempotencyKey: input.idempotencyKey,
+      auditAction: "mcp.write.execute_character_grimoire_changes",
+      correlationId: input.principal.correlationId,
+      origin: input.principal.origin,
+      livePolicySnapshotHash:
+        input.contextType === "global"
+          ? globalGrant!.policySnapshotHash
+          : heroGrant!.policySnapshotHash,
+      target:
+        input.contextType === "global"
+          ? { contextType: "global", charRow: globalGrant!.characterRow }
+          : {
+              contextType: "gm_hero",
+              campRow: heroGrant!.campaignRow,
+              heroRow: heroGrant!.heroRow,
+            },
+    });
+
+    if (coreRes.kind === "stale") {
+      return {
+        kind: "stale" as const,
+        message: coreRes.message,
+        currentRevision: coreRes.currentRevision,
+      };
+    }
+
+    // Tier 8: persiste recibo de idempotência atomicamente
+    await tx.insert(mcpGrimoireIdempotency).values({
+      id: randomUUID(),
+      userId: input.principal.userId,
+      clientId: input.principal.clientId,
+      contextType: input.contextType,
+      characterId: input.characterId,
+      campaignKey,
+      operation: "execute_character_grimoire_changes",
+      idempotencyKey: input.idempotencyKey,
+      payloadHash,
+      quoteId: quoteRow.id,
+      responseJson: coreRes.receipt,
+      createdAt: now,
+      expiresAt: new Date(now.getTime() + MCP_IDEMPOTENCY_TTL_MS),
+    });
+
+    return {
+      kind: "done" as const,
+      result: { replay: false, payload: coreRes.receipt },
+    };
+  });
+
+  if (txOutcome.kind === "expired") {
+    throw new McpDomainValidationError("QUOTE_EXPIRED", txOutcome.message);
+  }
+  if (txOutcome.kind === "stale") {
+    throw new GmCampaignError(txOutcome.message, 409, txOutcome.currentRevision);
+  }
+  return txOutcome.result;
+}
+
+// =========================================================================
+// Fluxo Web Autenticado de Inspeção e Aprovação (/mesa/conexoes-ia/grimorio/[quoteId])
+// =========================================================================
+
+async function assertWebGrimoireQuoteVisibility(
+  tx: Pick<CopilotDbTx, "select">,
+  userId: string,
+  quote: typeof mcpGrimoireQuote.$inferSelect,
+): Promise<string | null> {
+  const unavailable = () => new GmCampaignError("Proposta de grimório não encontrada.", 404);
+  if (quote.contextType === "global") {
+    const [owned] = await tx
+      .select({ id: character.id })
+      .from(character)
+      .where(
+        and(
+          eq(character.id, quote.characterId),
+          eq(character.ownerId, userId),
+          eq(character.ownerId, quote.targetOwnerUserId),
+        ),
+      )
+      .limit(1);
+    if (!owned) throw unavailable();
+    return null;
+  }
+  if (!quote.campaignId) throw unavailable();
+  const [authorized] = await tx
+    .select({ title: gmCampaign.title })
+    .from(gmCampaign)
+    .innerJoin(
+      gmMember,
+      and(
+        eq(gmMember.campaignId, gmCampaign.id),
+        eq(gmMember.userId, userId),
+        eq(gmMember.status, "active"),
+      ),
+    )
+    .innerJoin(
+      gmHero,
+      and(
+        eq(gmHero.campaignId, gmCampaign.id),
+        eq(gmHero.id, quote.characterId),
+        eq(gmHero.ownerId, quote.targetOwnerUserId),
+      ),
+    )
+    .where(
+      and(
+        eq(gmCampaign.id, quote.campaignId),
+        sql`EXISTS (SELECT 1 FROM ${gmMember} AS target_member
+          WHERE target_member.campaign_id = ${gmCampaign.id}
+            AND target_member.user_id = ${gmHero.ownerId}
+            AND target_member.status = 'active')`,
+        quote.targetOwnerUserId === userId
+          ? undefined
+          : and(
+              eq(gmMember.role, "gm"),
+              sql`EXISTS (SELECT 1 FROM ${gmHeroGrimoirePermission}
+                WHERE ${gmHeroGrimoirePermission.campaignId} = ${gmCampaign.id}
+                  AND ${gmHeroGrimoirePermission.heroId} = ${gmHero.id}
+                  AND ${gmHeroGrimoirePermission.ownerUserId} = ${gmHero.ownerId}
+                  AND ${gmHeroGrimoirePermission.revokedAt} IS NULL
+                  AND ${gmHeroGrimoirePermission.expiresAt} > clock_timestamp()
+                  AND ${gmHeroGrimoirePermission.allowRead} = true)`,
+            ),
+      ),
+    )
+    .limit(1);
+  if (!authorized) throw unavailable();
+  return authorized.title;
+}
+
+export async function getGrimoireQuoteForWebUser(userId: string, quoteId: string) {
+  const [quoteRow] = await db
+    .select()
+    .from(mcpGrimoireQuote)
+    .where(and(eq(mcpGrimoireQuote.id, quoteId), eq(mcpGrimoireQuote.userId, userId)))
+    .limit(1);
+
+  if (!quoteRow) {
+    throw new GmCampaignError("Proposta de grimório não encontrada.", 404);
+  }
+
+  const now = new Date();
+  const resource = getMcpResourceUrl();
+  let effectiveStatus = quoteRow.status;
+  if (
+    (effectiveStatus === "pending_approval" || effectiveStatus === "approved") &&
+    quoteRow.expiresAt.getTime() <= now.getTime()
+  ) {
+    effectiveStatus = "expired";
+  }
+
+  let liveStaleReason: string | null = null;
+  let shouldMarkStaleInDb = false;
+  const campaignTitle = await assertWebGrimoireQuoteVisibility(db, userId, quoteRow);
+  let activeState: GrimoireActiveStateCheckResult | null = null;
+
+  if (effectiveStatus === "pending_approval" || effectiveStatus === "approved") {
+    await db.transaction(async (tx) => {
+      const requiredScope =
+        quoteRow.contextType === "global"
+          ? "character:grimoire:write"
+          : "campaign:grimoire:write";
+      const [clientRow] = await tx
+        .select({ disabled: oauthClient.disabled })
+        .from(oauthClient)
+        .where(eq(oauthClient.clientId, quoteRow.clientId));
+      const [consentRow] = await tx
+        .select({ scopes: oauthConsent.scopes })
+        .from(oauthConsent)
+        .where(
+          and(
+            eq(oauthConsent.userId, userId),
+            eq(oauthConsent.clientId, quoteRow.clientId),
+          ),
+        );
+
+      if (
+        !clientRow ||
+        clientRow.disabled ||
+        !consentRow ||
+        !(consentRow.scopes ?? []).includes(requiredScope)
+      ) {
+        liveStaleReason = `A conexão ou o consentimento OAuth para "${requiredScope}" foi revogado ou estreitado.`;
+        return;
+      }
+
+      if (quoteRow.contextType === "global") {
+        const [grantRow] = await tx
+          .select({
+            id: mcpCharacterGrant.id,
+            scopes: mcpCharacterGrant.scopes,
+            expiresAt: mcpCharacterGrant.expiresAt,
+          })
+          .from(mcpCharacterGrant)
+          .where(
+            and(
+              eq(mcpCharacterGrant.userId, userId),
+              eq(mcpCharacterGrant.clientId, quoteRow.clientId),
+              eq(mcpCharacterGrant.characterId, quoteRow.characterId),
+              eq(mcpCharacterGrant.resource, resource),
+              isNull(mcpCharacterGrant.revokedAt),
+            ),
+          )
+          .limit(1);
+        if (
+          !grantRow ||
+          grantRow.expiresAt.getTime() <= now.getTime() ||
+          !grantRow.scopes.includes("character:grimoire:write")
+        ) {
+          liveStaleReason =
+            "A autorização de escrita no grimório deste personagem global foi revogada ou expirou.";
+          return;
+        }
+
+        const [c] = await tx
+          .select()
+          .from(character)
+          .where(
+            and(
+              eq(character.id, quoteRow.characterId),
+              eq(character.ownerId, userId),
+              isNull(character.deletedAt),
+            ),
+          )
+          .limit(1);
+        if (!c || c.ownerId !== quoteRow.targetOwnerUserId) {
+          liveStaleReason = "Personagem global não pertence mais à sua conta ou foi excluído.";
+          shouldMarkStaleInDb = true;
+          return;
+        }
+
+        const currentBuild: CharacterBuild = { ...c.build, id: c.id, ownerId: c.ownerId };
+        const currentRev = currentBuild.grimoire?.revision ?? 0;
+        const consentedSet = new Set(consentRow.scopes ?? []);
+        const grimoireScopes = grantRow.scopes.filter(
+          (s) =>
+            (s === "character:grimoire:read" || s === "character:grimoire:write") &&
+            consentedSet.has(s),
+        );
+        const livePolicyHash = hashPayload({
+          contextType: "global",
+          grantId: grantRow.id,
+          grimoireScopes,
+          ownerUserId: c.ownerId,
+        });
+
+        activeState = await checkActiveStateForGrimoireTx(tx, {
+          contextType: "global",
+          characterId: c.id,
+        });
+
+        const drift = validateGrimoireQuoteAgainstCurrentState({
+          quoteRow,
+          currentBuild,
+          currentRevision: currentRev,
+          currentGrimoireRevision: currentRev,
+          heroRevision: null,
+          vitals: null,
+          activeState,
+          livePolicySnapshotHash: livePolicyHash,
+        });
+        if (!drift.ok) {
+          liveStaleReason = drift.reason;
+          shouldMarkStaleInDb = drift.stale;
+        }
+      } else if (quoteRow.campaignId) {
+        const [grantRow] = await tx
+          .select({
+            id: mcpCampaignHeroGrant.id,
+            scopes: mcpCampaignHeroGrant.scopes,
+            expiresAt: mcpCampaignHeroGrant.expiresAt,
+            accessMode: mcpCampaignHeroGrant.accessMode,
+          })
+          .from(mcpCampaignHeroGrant)
+          .where(
+            and(
+              eq(mcpCampaignHeroGrant.userId, userId),
+              eq(mcpCampaignHeroGrant.clientId, quoteRow.clientId),
+              eq(mcpCampaignHeroGrant.campaignId, quoteRow.campaignId),
+              eq(mcpCampaignHeroGrant.heroId, quoteRow.characterId),
+              eq(mcpCampaignHeroGrant.resource, resource),
+              isNull(mcpCampaignHeroGrant.revokedAt),
+            ),
+          )
+          .limit(1);
+
+        const [camp] = await tx
+          .select()
+          .from(gmCampaign)
+          .where(eq(gmCampaign.id, quoteRow.campaignId))
+          .limit(1);
+
+        if (
+          !grantRow ||
+          grantRow.expiresAt.getTime() <= now.getTime() ||
+          !grantRow.scopes.includes("campaign:grimoire:write")
+        ) {
+          liveStaleReason =
+            "A autorização de escrita no grimório deste herói de campanha foi revogada ou expirou.";
+          return;
+        }
+        if (!camp || camp.status !== "active") {
+          liveStaleReason = "Campanha arquivada ou não ativa.";
+          return;
+        }
+
+        const [member] = await tx
+          .select({ role: gmMember.role, status: gmMember.status })
+          .from(gmMember)
+          .where(and(eq(gmMember.campaignId, camp.id), eq(gmMember.userId, userId)))
+          .limit(1);
+        if (!member || member.status !== "active") {
+          liveStaleReason = "Você não é membro ativo desta campanha.";
+          return;
+        }
+
+        let gmPermissionId: string | null = null;
+        let allowWritePerm = true;
+        if (quoteRow.targetOwnerUserId !== userId) {
+          if (member.role !== "gm") {
+            liveStaleReason = "Papel de Mestre revogado nesta campanha.";
+            return;
+          }
+          const [perm] = await tx
+            .select()
+            .from(gmHeroGrimoirePermission)
+            .where(
+              and(
+                eq(gmHeroGrimoirePermission.campaignId, camp.id),
+                eq(gmHeroGrimoirePermission.heroId, quoteRow.characterId),
+                eq(gmHeroGrimoirePermission.ownerUserId, quoteRow.targetOwnerUserId),
+                isNull(gmHeroGrimoirePermission.revokedAt),
+              ),
+            )
+            .limit(1);
+          if (!perm || perm.expiresAt.getTime() <= now.getTime() || !perm.allowWrite) {
+            liveStaleReason =
+              "Permissão explícita de grimório do jogador dono do herói foi revogada ou expirou.";
+            return;
+          }
+          gmPermissionId = perm.id;
+          allowWritePerm = perm.allowWrite;
+        }
+
+        const [hero] = await tx
+          .select()
+          .from(gmHero)
+          .where(
+            and(
+              eq(gmHero.id, quoteRow.characterId),
+              eq(gmHero.campaignId, quoteRow.campaignId),
+              eq(gmHero.ownerId, quoteRow.targetOwnerUserId),
+              eq(gmHero.status, "active"),
+              isNull(gmHero.archivedAt),
+            ),
+          )
+          .limit(1);
+        if (!hero) {
+          liveStaleReason = "Herói não encontrado, arquivado ou com dono alterado nesta campanha.";
+          shouldMarkStaleInDb = true;
+          return;
+        }
+
+        const currentBuild: CharacterBuild = {
+          ...hero.build,
+          id: hero.id,
+          ownerId: hero.ownerId,
+        };
+        const consentedSet = new Set(consentRow.scopes ?? []);
+        const grimoireScopes = grantRow.scopes.filter(
+          (s) =>
+            (s === "campaign:grimoire:read" || s === "campaign:grimoire:write") &&
+            consentedSet.has(s),
+        );
+        const livePolicyHash = hashPayload({
+          contextType: "gm_hero",
+          campaignId: camp.id,
+          campaignStatus: camp.status,
+          grantId: grantRow.id,
+          accessMode: grantRow.accessMode,
+          actorRole: quoteRow.targetOwnerUserId === userId ? "owner" : "gm",
+          grimoireScopes,
+          gmPermissionId,
+          allowWritePerm,
+        });
+
+        activeState = await checkActiveStateForGrimoireTx(tx, {
+          contextType: "gm_hero",
+          campaignId: camp.id,
+          heroId: hero.id,
+        });
+
+        const drift = validateGrimoireQuoteAgainstCurrentState({
+          quoteRow,
+          currentBuild,
+          currentRevision: hero.revision,
+          currentGrimoireRevision: currentBuild.grimoire?.revision ?? 0,
+          heroRevision: hero.revision,
+          vitals: hero.vitals,
+          activeState,
+          livePolicySnapshotHash: livePolicyHash,
+        });
+        if (!drift.ok) {
+          liveStaleReason = drift.reason;
+          shouldMarkStaleInDb = drift.stale;
+        }
+      }
+    });
+
+    if (shouldMarkStaleInDb) {
+      effectiveStatus = "stale";
+      await db.transaction(async (tx) => {
+        await lockMcpPrincipalClientTx(tx, userId, quoteRow.clientId);
+        if (quoteRow.contextType === "global") {
+          await lockGlobalCharacterTx(tx, quoteRow.characterId);
+        } else if (quoteRow.campaignId) {
+          await lockGmCampaignEconomyTx(tx, quoteRow.campaignId);
+        }
+        await tx
+          .update(mcpGrimoireQuote)
+          .set({ status: "stale", updatedAt: now })
+          .where(
+            and(
+              eq(mcpGrimoireQuote.id, quoteRow.id),
+              inArray(mcpGrimoireQuote.status, ["pending_approval", "approved"]),
+            ),
+          );
+      });
+    }
+  }
+
+  return {
+    quoteId: quoteRow.id,
+    clientId: quoteRow.clientId,
+    clientName: quoteRow.clientName,
+    contextType: quoteRow.contextType,
+    characterId: quoteRow.characterId,
+    characterName: quoteRow.characterName,
+    campaignId: quoteRow.campaignId,
+    campaignTitle,
+    actorRole: quoteRow.actorRole,
+    expectedRevision: quoteRow.expectedRevision,
+    expectedGrimoireRevision: quoteRow.expectedGrimoireRevision,
+    previewHash: quoteRow.previewHash,
+    stateFingerprint: quoteRow.stateFingerprint,
+    status: effectiveStatus,
+    liveStaleReason,
+    activeState,
+    operations: quoteRow.operationsJson,
+    summary: quoteRow.summaryJson,
+    approvedAt: quoteRow.approvedAt ? quoteRow.approvedAt.toISOString() : null,
+    rejectedAt: quoteRow.rejectedAt ? quoteRow.rejectedAt.toISOString() : null,
+    executedAt: quoteRow.executedAt ? quoteRow.executedAt.toISOString() : null,
+    executionReceipt: quoteRow.executionReceiptJson,
+    expiresAt: quoteRow.expiresAt.toISOString(),
+    createdAt: quoteRow.createdAt.toISOString(),
+  };
+}
+
+export async function resolveGrimoireQuoteAsWebUser(input: {
+  userId: string;
+  email?: string | null;
+  quoteId: string;
+  action: "approve" | "approve_and_execute" | "reject";
+  origin?: string | null;
+}): Promise<{
+  ok: true;
+  quoteId: string;
+  status: string;
+  approvedAt?: string;
+  rejectedAt?: string;
+  receipt?: Record<string, unknown>;
+}> {
+  if (!isMcpEnabled()) {
+    throw new GmCampaignError("Copiloto MCP está desligado neste ambiente.", 503);
+  }
+  if (!isMcpAllowedForUser(input.userId, input.email)) {
+    throw new GmCampaignError("Copiloto MCP indisponível para esta conta.", 403);
+  }
+
+  const now = new Date();
+  const correlationId = randomUUID();
+  const resource = getMcpResourceUrl();
+
+  const txOutcome = await db.transaction(async (tx) => {
+    const [peek] = await tx
+      .select({
+        id: mcpGrimoireQuote.id,
+        clientId: mcpGrimoireQuote.clientId,
+        contextType: mcpGrimoireQuote.contextType,
+        characterId: mcpGrimoireQuote.characterId,
+        campaignId: mcpGrimoireQuote.campaignId,
+        targetOwnerUserId: mcpGrimoireQuote.targetOwnerUserId,
+      })
+      .from(mcpGrimoireQuote)
+      .where(
+        and(eq(mcpGrimoireQuote.id, input.quoteId), eq(mcpGrimoireQuote.userId, input.userId)),
+      );
+
+    if (!peek) {
+      throw new GmCampaignError("Proposta de grimório não encontrada.", 404);
+    }
+
+    // Tier 1 -> Tier 2
+    await lockMcpPrincipalClientTx(tx, input.userId, peek.clientId);
+    if (peek.contextType === "global") {
+      await lockGlobalCharacterTx(tx, peek.characterId);
+    } else if (peek.campaignId) {
+      await lockGmCampaignEconomyTx(tx, peek.campaignId);
+    }
+
+    if (input.action === "reject") {
+      const [quoteRow] = await tx
+        .select()
+        .from(mcpGrimoireQuote)
+        .where(
+          and(eq(mcpGrimoireQuote.id, input.quoteId), eq(mcpGrimoireQuote.userId, input.userId)),
+        )
+        .for("update");
+      if (!quoteRow) {
+        throw new GmCampaignError("Proposta de grimório não encontrada.", 404);
+      }
+      if (quoteRow.status === "executed") {
+        throw new GmCampaignError(
+          "Esta proposta de grimório já foi executada e não pode ser recusada.",
+          409,
+        );
+      }
+      await tx
+        .update(mcpGrimoireQuote)
+        .set({ status: "rejected", rejectedAt: now, updatedAt: now })
+        .where(eq(mcpGrimoireQuote.id, quoteRow.id));
+      await writeCopilotAuditLogTx(tx, {
+        correlationId,
+        userId: input.userId,
+        clientId: quoteRow.clientId,
+        campaignId: quoteRow.campaignId,
+        action: "grimoire_quote.rejected",
+        origin: input.origin ?? null,
+        resourceId: quoteRow.characterId,
+        outcome: "ok",
+      });
+      return {
+        kind: "done" as const,
+        response: {
+          ok: true as const,
+          quoteId: quoteRow.id,
+          status: "rejected",
+          rejectedAt: now.toISOString(),
+        },
+      };
+    }
+
+    // Tier 3: oauth_consent
+    const [clientRow] = await tx
+      .select({ disabled: oauthClient.disabled })
+      .from(oauthClient)
+      .where(eq(oauthClient.clientId, peek.clientId));
+    if (!clientRow || clientRow.disabled) {
+      throw new GmCampaignError("Conexão do cliente MCP revogada ou desabilitada.", 403);
+    }
+    const [consentRow] = await tx
+      .select({ scopes: oauthConsent.scopes })
+      .from(oauthConsent)
+      .where(
+        and(eq(oauthConsent.userId, input.userId), eq(oauthConsent.clientId, peek.clientId)),
+      )
+      .for("share");
+    if (!consentRow) {
+      throw new GmCampaignError("Consentimento OAuth revogado.", 403);
+    }
+    const requiredScope =
+      peek.contextType === "global"
+        ? "character:grimoire:write"
+        : "campaign:grimoire:write";
+    if (!(consentRow.scopes ?? []).includes(requiredScope)) {
+      throw new GmCampaignError(
+        `O consentimento OAuth atual não inclui "${requiredScope}".`,
+        403,
+      );
+    }
+
+    const consentedSet = new Set(consentRow.scopes ?? []);
+    let targetCamp: typeof gmCampaign.$inferSelect | null = null;
+    let livePolicySnapshotHash = "";
+
+    // Tier 4 (+ Tier 5)
+    if (peek.contextType === "global") {
+      const [g] = await tx
+        .select()
+        .from(mcpCharacterGrant)
+        .where(
+          and(
+            eq(mcpCharacterGrant.userId, input.userId),
+            eq(mcpCharacterGrant.clientId, peek.clientId),
+            eq(mcpCharacterGrant.characterId, peek.characterId),
+            eq(mcpCharacterGrant.resource, resource),
+            isNull(mcpCharacterGrant.revokedAt),
+          ),
+        )
+        .for("update");
+      if (
+        !g ||
+        g.expiresAt.getTime() <= now.getTime() ||
+        !g.scopes.includes("character:grimoire:write")
+      ) {
+        throw new GmCampaignError(
+          "A autorização de escrita no grimório deste personagem global foi revogada ou expirou.",
+          403,
+        );
+      }
+      livePolicySnapshotHash = hashPayload({
+        contextType: "global",
+        grantId: g.id,
+        grimoireScopes: g.scopes.filter(
+          (s) =>
+            (s === "character:grimoire:read" || s === "character:grimoire:write") &&
+            consentedSet.has(s),
+        ),
+        ownerUserId: peek.targetOwnerUserId,
+      });
+    } else {
+      if (!peek.campaignId) {
+        throw new GmCampaignError("campaignId ausente na proposta de herói.", 400);
+      }
+      const [g] = await tx
+        .select()
+        .from(mcpCampaignHeroGrant)
+        .where(
+          and(
+            eq(mcpCampaignHeroGrant.userId, input.userId),
+            eq(mcpCampaignHeroGrant.clientId, peek.clientId),
+            eq(mcpCampaignHeroGrant.campaignId, peek.campaignId),
+            eq(mcpCampaignHeroGrant.heroId, peek.characterId),
+            eq(mcpCampaignHeroGrant.resource, resource),
+            isNull(mcpCampaignHeroGrant.revokedAt),
+          ),
+        )
+        .for("update");
+      if (
+        !g ||
+        g.expiresAt.getTime() <= now.getTime() ||
+        !g.scopes.includes("campaign:grimoire:write")
+      ) {
+        throw new GmCampaignError(
+          "A autorização de escrita no grimório deste herói de campanha foi revogada ou expirou.",
+          403,
+        );
+      }
+      const [camp] = await tx
+        .select()
+        .from(gmCampaign)
+        .where(eq(gmCampaign.id, peek.campaignId));
+      if (!camp || camp.status !== "active") {
+        throw new GmCampaignError("Campanha não ativa ou arquivada.", 403);
+      }
+      const [member] = await tx
+        .select({ role: gmMember.role, status: gmMember.status })
+        .from(gmMember)
+        .where(and(eq(gmMember.campaignId, camp.id), eq(gmMember.userId, input.userId)))
+        .for("share");
+      if (!member || member.status !== "active") {
+        throw new GmCampaignError("Você não é membro ativo desta campanha.", 403);
+      }
+
+      let gmPermissionId: string | null = null;
+      let allowWritePerm = true;
+      if (peek.targetOwnerUserId !== input.userId) {
+        if (member.role !== "gm") {
+          throw new GmCampaignError("Papel de Mestre revogado nesta campanha.", 403);
+        }
+        const [perm] = await tx
+          .select()
+          .from(gmHeroGrimoirePermission)
+          .where(
+            and(
+              eq(gmHeroGrimoirePermission.campaignId, camp.id),
+              eq(gmHeroGrimoirePermission.heroId, peek.characterId),
+              eq(gmHeroGrimoirePermission.ownerUserId, peek.targetOwnerUserId),
+              isNull(gmHeroGrimoirePermission.revokedAt),
+            ),
+          )
+          .orderBy(gmHeroGrimoirePermission.id)
+          .for("share");
+        if (!perm || perm.expiresAt.getTime() <= now.getTime() || !perm.allowWrite) {
+          throw new GmCampaignError(
+            "Permissão explícita de grimório do jogador dono do herói foi revogada ou expirou.",
+            403,
+          );
+        }
+        gmPermissionId = perm.id;
+        allowWritePerm = perm.allowWrite;
+      }
+
+      targetCamp = camp;
+      livePolicySnapshotHash = hashPayload({
+        contextType: "gm_hero",
+        campaignId: camp.id,
+        campaignStatus: camp.status,
+        grantId: g.id,
+        accessMode: g.accessMode,
+        actorRole: peek.targetOwnerUserId === input.userId ? "owner" : "gm",
+        grimoireScopes: g.scopes.filter(
+          (s) =>
+            (s === "campaign:grimoire:read" || s === "campaign:grimoire:write") &&
+            consentedSet.has(s),
+        ),
+        gmPermissionId,
+        allowWritePerm,
+      });
+    }
+
+    // Tier 6: trava a proposta
+    const [quoteRow] = await tx
+      .select()
+      .from(mcpGrimoireQuote)
+      .where(
+        and(eq(mcpGrimoireQuote.id, input.quoteId), eq(mcpGrimoireQuote.userId, input.userId)),
+      )
+      .for("update");
+    if (!quoteRow) {
+      throw new GmCampaignError("Proposta de grimório não encontrada.", 404);
+    }
+
+    if (quoteRow.status === "executed" && quoteRow.executionReceiptJson) {
+      return {
+        kind: "done" as const,
+        response: {
+          ok: true as const,
+          quoteId: quoteRow.id,
+          status: "executed",
+          receipt: { ...quoteRow.executionReceiptJson, idempotentReplay: true },
+        },
+      };
+    }
+    if (quoteRow.status === "rejected") {
+      throw new GmCampaignError("Esta proposta já foi recusada.", 409);
+    }
+    if (quoteRow.status === "stale") {
+      throw new GmCampaignError(
+        "Esta proposta está obsoleta. Gere uma nova prévia pelo assistente.",
+        409,
+      );
+    }
+    if (quoteRow.expiresAt.getTime() <= now.getTime() || quoteRow.status === "expired") {
+      await tx
+        .update(mcpGrimoireQuote)
+        .set({ status: "expired", updatedAt: now })
+        .where(eq(mcpGrimoireQuote.id, quoteRow.id));
+      return {
+        kind: "expired" as const,
+        message: "Esta proposta expirou. Peça uma nova prévia ao assistente.",
+      };
+    }
+
+    // Tier 7: trava alvo (character / gm_hero)
+    let lockedChar: typeof character.$inferSelect | null = null;
+    let lockedHero: typeof gmHero.$inferSelect | null = null;
+
+    if (quoteRow.contextType === "global") {
+      const [charRow] = await tx
+        .select()
+        .from(character)
+        .where(
+          and(
+            eq(character.id, quoteRow.characterId),
+            eq(character.ownerId, input.userId),
+            isNull(character.deletedAt),
+          ),
+        )
+        .for("update");
+      if (!charRow || charRow.ownerId !== quoteRow.targetOwnerUserId) {
+        throw new GmCampaignError("Personagem global indisponível.", 404);
+      }
+      lockedChar = charRow;
+    } else {
+      const [heroRow] = await tx
+        .select()
+        .from(gmHero)
+        .where(
+          and(
+            eq(gmHero.id, quoteRow.characterId),
+            eq(gmHero.campaignId, quoteRow.campaignId!),
+            eq(gmHero.ownerId, quoteRow.targetOwnerUserId),
+            eq(gmHero.status, "active"),
+            isNull(gmHero.archivedAt),
+            sql`EXISTS (SELECT 1 FROM ${gmMember} AS target_member WHERE target_member.campaign_id = ${gmHero.campaignId} AND target_member.user_id = ${gmHero.ownerId} AND target_member.status = 'active')`,
+          ),
+        )
+        .for("update");
+      if (!heroRow) {
+        throw new GmCampaignError("Herói de campanha indisponível.", 404);
+      }
+      lockedHero = heroRow;
+    }
+
+    // Revalida estado ativo + fingerprint integral ao aprovar
+    const activeState = await checkActiveStateForGrimoireTx(
+      tx,
+      quoteRow.contextType === "global"
+        ? { contextType: "global", characterId: lockedChar!.id }
+        : {
+            contextType: "gm_hero",
+            campaignId: targetCamp!.id,
+            heroId: lockedHero!.id,
+          },
+    );
+    if (!activeState.canModifyNow) {
+      throw new GmCampaignError(
+        activeState.blockedReason ?? "Aguarde checkpoint seguro fora de sessão/combate.",
+        409,
+      );
+    }
+
+    const currentBuild: CharacterBuild =
+      quoteRow.contextType === "global"
+        ? { ...lockedChar!.build, id: lockedChar!.id, ownerId: lockedChar!.ownerId }
+        : { ...lockedHero!.build, id: lockedHero!.id, ownerId: lockedHero!.ownerId };
+    const currentRev =
+      quoteRow.contextType === "global"
+        ? (currentBuild.grimoire?.revision ?? 0)
+        : lockedHero!.revision;
+
+    const driftCheck = validateGrimoireQuoteAgainstCurrentState({
+      quoteRow,
+      currentBuild,
+      currentRevision: currentRev,
+      currentGrimoireRevision: currentBuild.grimoire?.revision ?? 0,
+      heroRevision: quoteRow.contextType === "gm_hero" ? lockedHero!.revision : null,
+      vitals: quoteRow.contextType === "gm_hero" ? lockedHero!.vitals : null,
+      activeState,
+      livePolicySnapshotHash,
+      nowIso: now.toISOString(),
+    });
+    if (!driftCheck.ok) {
+      if (driftCheck.stale) {
+        await tx
+          .update(mcpGrimoireQuote)
+          .set({ status: "stale", updatedAt: now })
+          .where(eq(mcpGrimoireQuote.id, quoteRow.id));
+        return {
+          kind: "stale" as const,
+          message: driftCheck.reason,
+          currentRevision: driftCheck.currentRevision,
+        };
+      }
+      throw driftCheck.domainError ?? new GmCampaignError(driftCheck.reason, 400);
+    }
+
+    await tx
+      .update(mcpGrimoireQuote)
+      .set({
+        status: "approved",
+        approvedByUserId: input.userId,
+        approvedAt: now,
+        updatedAt: now,
+      })
+      .where(eq(mcpGrimoireQuote.id, quoteRow.id));
+
+    await writeCopilotAuditLogTx(tx, {
+      correlationId,
+      userId: input.userId,
+      clientId: quoteRow.clientId,
+      campaignId: quoteRow.campaignId,
+      action: "grimoire_quote.approved",
+      origin: input.origin ?? null,
+      resourceId: quoteRow.characterId,
+      outcome: "ok",
+    });
+
+    if (input.action === "approve") {
+      return {
+        kind: "done" as const,
+        response: {
+          ok: true as const,
+          quoteId: quoteRow.id,
+          status: "approved",
+          approvedAt: now.toISOString(),
+        },
+      };
+    }
+
+    // approve_and_execute: executa atomicamente na mesma transação!
+    const webIdempKey = `web-approve-${quoteRow.id}`;
+    const coreRes = await executeApprovedGrimoireCoreTx(tx, {
+      quoteRow: {
+        ...quoteRow,
+        status: "approved",
+        approvedByUserId: input.userId,
+        approvedAt: now,
+      },
+      actingUserId: input.userId,
+      idempotencyKey: webIdempKey,
+      auditAction: "grimoire_quote.approved_and_executed",
+      correlationId,
+      origin: input.origin ?? null,
+      livePolicySnapshotHash,
+      target:
+        quoteRow.contextType === "global"
+          ? { contextType: "global", charRow: lockedChar! }
+          : { contextType: "gm_hero", campRow: targetCamp!, heroRow: lockedHero! },
+    });
+
+    if (coreRes.kind === "stale") {
+      return {
+        kind: "stale" as const,
+        message: coreRes.message,
+        currentRevision: coreRes.currentRevision,
+      };
+    }
+
+    return {
+      kind: "done" as const,
+      response: {
+        ok: true as const,
+        quoteId: quoteRow.id,
+        status: "executed",
+        approvedAt: now.toISOString(),
+        receipt: coreRes.receipt,
+      },
+    };
+  });
+
+  if (txOutcome.kind === "expired") {
+    throw new GmCampaignError(txOutcome.message, 409);
+  }
+  if (txOutcome.kind === "stale") {
+    throw new GmCampaignError(txOutcome.message, 409, txOutcome.currentRevision);
+  }
+  return txOutcome.response;
+}

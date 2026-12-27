@@ -1,16 +1,25 @@
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db/client";
+import { mcpGrimoireQuote, oauthClient } from "@/lib/db/schema";
 import { formatClassSummaryPt } from "@/lib/game/multiclass";
 import type { CharacterBuild, HeroVitals } from "@/lib/rules/types";
 import {
   buildMcpGrimoireViewPayload,
   checkActiveStateForGrimoireTx,
   computeCharacterGrimoireStateHash,
+  GRIMOIRE_QUOTE_TTL_MS,
   GrimoireMcpOperationsListSchema,
   listCharacterSpellOptions,
   listSpellOptionsFilterSchema,
   simulateCharacterGrimoireChanges,
 } from "@/lib/server/grimoire-mcp";
+import {
+  computeGrimoirePreviewHash,
+  executeMcpApprovedGrimoireChanges,
+  grimoireApprovalUrls,
+} from "@/lib/server/grimoire-quote-exec";
 import {
   requireAuthorizedCampaignHeroGrimoireGrantTx,
   requireAuthorizedGlobalGrimoireGrantTx,
@@ -22,7 +31,7 @@ import {
 } from "./grants";
 import {
   handleToolException,
-  hashPayload,
+  idempotencyKeySchema,
   McpDomainValidationError,
   type ToolOutcome,
 } from "./tools";
@@ -135,6 +144,26 @@ export const previewCharacterGrimoireChangesInputSchema = z
     campaignId: z.uuid("campaignId deve ser um UUID válido.").optional(),
     expectedRevision: z.number().int().min(0),
     operations: GrimoireMcpOperationsListSchema,
+  })
+  .strict()
+  .superRefine(refineTargetIdentity);
+
+/**
+ * Schema estrito (.strict()): rejeita explicitamente qualquer boolean arbitrário como
+ * `confirmed: true` enviado pelo modelo. Execução só ocorre após aprovação verificável no DVinte.
+ */
+export const executeCharacterGrimoireChangesInputSchema = z
+  .object({
+    quoteId: z.uuid("quoteId deve ser um UUID válido."),
+    previewHash: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/, "previewHash deve ser o SHA-256 retornado pela prévia."),
+    idempotencyKey: idempotencyKeySchema,
+    contextType: ContextTypeInputSchema,
+    characterId: z.string().trim().min(1).max(120).optional(),
+    heroId: z.string().trim().min(1).max(120).optional(),
+    campaignId: z.uuid("campaignId deve ser um UUID válido.").optional(),
+    expectedRevision: z.number().int().min(0),
   })
   .strict()
   .superRefine(refineTargetIdentity);
@@ -550,7 +579,7 @@ export async function runPreviewCharacterGrimoireChanges(
         vitals: loaded.vitals,
       });
 
-      const previewHash = hashPayload({
+      const previewHash = computeGrimoirePreviewHash({
         userId: principal.userId,
         clientId: principal.clientId,
         contextType,
@@ -564,10 +593,69 @@ export async function runPreviewCharacterGrimoireChanges(
         operations: input.operations,
       });
 
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + GRIMOIRE_QUOTE_TTL_MS);
+
+      const canIssueQuote =
+        sim.valid &&
+        sim.executableViaMcp &&
+        loaded.hasWriteAccess &&
+        loaded.activeState.canModifyNow;
+
+      let quoteId: string | null = null;
+      let approvalUrls: { approvalUrl: string; absoluteApprovalUrl: string } | null = null;
+
+      if (canIssueQuote) {
+        const [clientRow] = await tx
+          .select({ name: oauthClient.name })
+          .from(oauthClient)
+          .where(eq(oauthClient.clientId, principal.clientId))
+          .limit(1);
+        const clientName = clientRow?.name?.trim() || principal.clientId;
+        quoteId = randomUUID();
+        approvalUrls = grimoireApprovalUrls(quoteId);
+
+        const summarySnapshot: Record<string, unknown> = {
+          operations: sim.operations,
+          circleDiffs: sim.circleDiffs,
+          totalCostCp: sim.totalCostCp,
+          totalCostGp: sim.totalCostCp / 100,
+          estimatedTimeNotes: sim.estimatedTimeNotes,
+          grimoireRevisionBefore: sim.grimoireRevisionBefore,
+          grimoireRevisionAfter: sim.grimoireRevisionAfter,
+          ambiguities: sim.ambiguities,
+          warnings: sim.warnings,
+          isolationNote: loaded.contextObj.isolationNote,
+        };
+
+        await tx.insert(mcpGrimoireQuote).values({
+          id: quoteId,
+          userId: principal.userId,
+          clientId: principal.clientId,
+          clientName,
+          contextType,
+          characterId: loaded.contextObj.characterId,
+          characterName: loaded.contextObj.characterName,
+          campaignId: loaded.contextObj.campaignId,
+          targetOwnerUserId: loaded.contextObj.ownerUserId,
+          actorRole: loaded.contextObj.actorRole,
+          expectedRevision: loaded.expectedRevision,
+          expectedGrimoireRevision: loaded.grimoireRevision,
+          stateFingerprint: loaded.stateFingerprint,
+          previewHash,
+          policySnapshotHash: loaded.policySnapshotHash,
+          operationsJson: input.operations as unknown as Array<Record<string, unknown>>,
+          summaryJson: summarySnapshot,
+          status: "pending_approval",
+          expiresAt,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+
       return {
         ok: sim.valid,
         valid: sim.valid,
-        previewOnlyP0: true,
         context: loaded.contextObj,
         expectedRevision: loaded.expectedRevision,
         revisions: {
@@ -577,25 +665,39 @@ export async function runPreviewCharacterGrimoireChanges(
         },
         stateFingerprint: loaded.stateFingerprint,
         previewHash,
-        quoteId: null,
-        approvalStatus: !sim.valid
-          ? "invalid_batch"
-          : !loaded.activeState.canModifyNow
-            ? "blocked_active_state"
-            : "preview_only_informative",
-        canExecuteAfterApproval: false,
+        quoteId,
+        expiresAt: canIssueQuote ? expiresAt.toISOString() : null,
+        approvalStatus: canIssueQuote
+          ? "pending_approval"
+          : !sim.valid
+            ? "invalid_batch"
+            : !sim.executableViaMcp
+              ? "manual_or_dedicated_flow_required"
+              : !loaded.activeState.canModifyNow
+                ? "blocked_active_state"
+                : "read_only_preview",
+        ...(approvalUrls ?? {}),
+        canExecuteAfterApproval: canIssueQuote,
+        ...(!loaded.hasWriteAccess ? { requiredWriteScope: loaded.requiredWriteScope } : {}),
         executableViaMcp: sim.executableViaMcp,
         activeState: loaded.activeState,
         operations: sim.operations,
         circleDiffs: sim.circleDiffs,
         totalCostCp: sim.totalCostCp,
+        totalCostGp: sim.totalCostCp / 100,
         estimatedTimeNotes: sim.estimatedTimeNotes,
         ambiguities: sim.ambiguities,
         warnings: sim.warnings,
         errors: sim.errors,
-        nextStepInstruction: sim.valid
-          ? "Prévia informativa concluída sem alterar nenhuma ficha. Execução aprovada será habilitada na fatia P1."
-          : `Corrija os erros do lote antes de prosseguir: ${sim.errors.map((e) => e.message).join(" | ")}`,
+        nextStepInstruction: canIssueQuote
+          ? `Apresente o diff exato ao usuário e envie o link de aprovação (1 clique para o lote inteiro): ${approvalUrls!.absoluteApprovalUrl}. Após aprovação no DVinte, chame execute_character_grimoire_changes com quoteId, previewHash, expectedRevision e idempotencyKey (ou o usuário pode clicar em "Aprovar e executar agora" direto no DVinte).`
+          : !sim.valid
+            ? `Corrija os erros do lote antes de pedir aprovação: ${sim.errors.map((e) => e.message).join(" | ")}`
+            : !sim.executableViaMcp
+              ? "Este lote inclui operação que exige fluxo dedicado/manual no DVinte (sem execução automática via MCP)."
+              : !loaded.activeState.canModifyNow
+                ? loaded.activeState.blockedReason ?? "Aguarde checkpoint seguro fora de combate/sessão."
+                : `Esta conexão possui apenas leitura. Para aplicar mudanças no grimório, reautorize com o escopo "${loaded.requiredWriteScope}".`,
       };
     });
 
@@ -617,7 +719,10 @@ export async function runPreviewCharacterGrimoireChanges(
     const summaryText = previewOutput.valid
       ? `Prévia de grimório válida para [${ctx.contextType === "global" ? "GLOBAL" : `GM_HERO · ${ctx.campaignTitle}`}] ${ctx.characterName} (rev ${previewOutput.expectedRevision}):\n` +
         previewOutput.operations.map((o) => `- ${o.labelPt}`).join("\n") +
-        `\n${previewOutput.nextStepInstruction}`
+        `\n` +
+        (previewOutput.canExecuteAfterApproval
+          ? `Aprovação em 1 clique no DVinte: ${previewOutput.absoluteApprovalUrl}\nquoteId: ${previewOutput.quoteId}\npreviewHash: ${previewOutput.previewHash}`
+          : previewOutput.nextStepInstruction)
       : `Prévia de grimório rejeitada (${previewOutput.errors.length} erro(s)) para ${ctx.characterName}:\n` +
         previewOutput.errors.map((e) => `- [${e.code}] ${e.message}`).join("\n");
 
@@ -634,6 +739,62 @@ export async function runPreviewCharacterGrimoireChanges(
       clientId: principal.clientId,
       campaignId: input.campaignId ?? null,
       action: "mcp.read.preview_character_grimoire_changes",
+      origin: principal.origin,
+      resourceId: targetId,
+      outcome: handled.auditOutcome,
+      errorCode: handled.errorCode,
+    });
+    return handled.outcome;
+  }
+}
+
+// =========================================================================
+// 4. execute_character_grimoire_changes — Execução atômica idempotente pós-aprovação
+// =========================================================================
+
+export async function runExecuteCharacterGrimoireChanges(
+  principal: VerifiedMcpPrincipal,
+  input: z.infer<typeof executeCharacterGrimoireChangesInputSchema>,
+): Promise<ToolOutcome<Record<string, unknown>>> {
+  const contextType = normalizeContextType(input.contextType);
+  const targetId = (input.characterId ?? input.heroId)!;
+
+  try {
+    const result = await executeMcpApprovedGrimoireChanges({
+      principal,
+      quoteId: input.quoteId,
+      previewHash: input.previewHash,
+      idempotencyKey: input.idempotencyKey,
+      contextType,
+      characterId: targetId,
+      campaignId: input.campaignId,
+      expectedRevision: input.expectedRevision,
+    });
+
+    const p = result.payload;
+    const ctx = p.context as {
+      contextType: string;
+      characterName: string;
+      campaignTitle: string | null;
+    };
+    const newRev = Number(p.newRevision ?? 0);
+    const opsCount = Array.isArray(p.operations) ? p.operations.length : 0;
+
+    return {
+      text:
+        `Alterações de grimório ${result.replay ? "(replay idempotente) " : ""}aplicadas com sucesso para ` +
+        `[${ctx.contextType === "global" ? "GLOBAL" : `GM_HERO · ${ctx.campaignTitle}`}] ${ctx.characterName}!\n` +
+        `Operações aplicadas: ${opsCount} · Nova revisão: ${newRev}.`,
+      structuredContent: p,
+    };
+  } catch (err) {
+    const handled = handleToolException(err);
+    await writeCopilotAuditLog({
+      correlationId: principal.correlationId,
+      userId: principal.userId,
+      clientId: principal.clientId,
+      campaignId: input.campaignId ?? null,
+      action: "mcp.write.execute_character_grimoire_changes",
       origin: principal.origin,
       resourceId: targetId,
       outcome: handled.auditOutcome,

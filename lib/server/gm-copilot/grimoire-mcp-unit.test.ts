@@ -22,6 +22,11 @@ import {
   listCharacterSpellOptions,
   simulateCharacterGrimoireChanges,
 } from "@/lib/server/grimoire-mcp";
+import {
+  assertCharacterGrimoireInvariants,
+  computeGrimoirePreviewHash,
+} from "@/lib/server/grimoire-quote-exec";
+import { executeCharacterGrimoireChangesInputSchema } from "./grimoire-tools";
 
 function makeSyntheticClericRamza(): CharacterBuild {
   return {
@@ -552,5 +557,116 @@ describe("P0 — MCP Grimório: Escopos, Leitura Canônica, Opções e Preview P
       policySnapshotHash: "pol-1",
     });
     expect(changedVitalsHash).not.toBe(baseHash);
+  });
+
+  it("P1 — rejeita boolean arbitrário 'confirmed: true' no schema estrito de execução", () => {
+    const parsed = executeCharacterGrimoireChangesInputSchema.safeParse({
+      quoteId: "11111111-1111-4111-8111-111111111111",
+      previewHash: "a".repeat(64),
+      idempotencyKey: "grim-key-001",
+      contextType: "global",
+      characterId: "synth-cleric-1",
+      expectedRevision: 2,
+      confirmed: true,
+    });
+    expect(parsed.success).toBe(false);
+  });
+
+  it("P1 — invariantes pré-commit bloqueiam qualquer alteração em ouro, XP, equipamento ou domínios", () => {
+    const cleric = makeSyntheticClericRamza();
+    const sim = simulateCharacterGrimoireChanges(
+      cleric,
+      [{ action: "prepare", spellId: "shield-of-faith", slotCircle: 1, slotKind: "normal", quantity: 1 }],
+      { contextType: "global" },
+    );
+    expect(sim.valid).toBe(true);
+    expect(() => assertCharacterGrimoireInvariants(cleric, sim.finalBuild)).not.toThrow();
+
+    // Alteração indevida em ouro
+    expect(() =>
+      assertCharacterGrimoireInvariants(cleric, {
+        ...sim.finalBuild,
+        goldCp: (cleric.goldCp ?? 0) - 100,
+      }),
+    ).toThrow(/goldCp/);
+
+    // Alteração indevida em domínios
+    expect(() =>
+      assertCharacterGrimoireInvariants(cleric, {
+        ...sim.finalBuild,
+        domains: ["domain:fire"],
+      }),
+    ).toThrow(/domains/);
+
+    // Hash de prévia é determinístico e muda quando a ordem das operações muda
+    const h1 = computeGrimoirePreviewHash({
+      userId: "u1",
+      clientId: "c1",
+      contextType: "global",
+      characterId: cleric.id,
+      campaignId: null,
+      targetOwnerUserId: "u1",
+      expectedRevision: 2,
+      expectedGrimoireRevision: 2,
+      stateFingerprint: "fp1",
+      policySnapshotHash: "pol1",
+      operations: [
+        { action: "prepare", spellId: "bless", slotCircle: 1, slotKind: "normal", quantity: 1 },
+        { action: "prepare", spellId: "shield-of-faith", slotCircle: 1, slotKind: "normal", quantity: 1 },
+      ],
+    });
+    const h2 = computeGrimoirePreviewHash({
+      userId: "u1",
+      clientId: "c1",
+      contextType: "global",
+      characterId: cleric.id,
+      campaignId: null,
+      targetOwnerUserId: "u1",
+      expectedRevision: 2,
+      expectedGrimoireRevision: 2,
+      stateFingerprint: "fp1",
+      policySnapshotHash: "pol1",
+      operations: [
+        { action: "prepare", spellId: "shield-of-faith", slotCircle: 1, slotKind: "normal", quantity: 1 },
+        { action: "prepare", spellId: "bless", slotCircle: 1, slotKind: "normal", quantity: 1 },
+      ],
+    });
+    expect(h1).not.toBe(h2);
+  });
+
+  it("P1 — Druida prepara diretamente sem learn e rejeita learn", () => {
+    const druid: CharacterBuild = {
+      id: "synth-druid-1",
+      ownerId: "user-1",
+      name: "Druida Sintética",
+      raceId: "human",
+      classId: "druid",
+      level: 7,
+      alignment: "NB",
+      baseScores: { str: 12, dex: 12, con: 14, int: 10, wis: 18, cha: 10 },
+      skillRanks: { concentration: 10 },
+      feats: ["natural-spell", "toughness"],
+      weaponId: "quarterstaff",
+      armorId: "leather",
+      shieldId: null,
+      spells: [],
+      xp: 21_000,
+      grimoire: { preparedSpells: {}, revision: 0 },
+    };
+    const badLearn = simulateCharacterGrimoireChanges(
+      druid,
+      [{ action: "learn", spellId: "barkskin" }],
+      { contextType: "global" },
+    );
+    expect(badLearn.valid).toBe(false);
+    expect(badLearn.errors[0]?.code).toBe("PREPARED_CLASS_NO_LEARN");
+
+    const okPrep = simulateCharacterGrimoireChanges(
+      druid,
+      [{ action: "prepare", spellId: "barkskin", slotCircle: 2, slotKind: "normal", quantity: 1 }],
+      { contextType: "global" },
+    );
+    expect(okPrep.valid).toBe(true);
+    expect(okPrep.finalBuild.grimoire?.preparedSpells?.["2"]).toEqual(["barkskin"]);
   });
 });

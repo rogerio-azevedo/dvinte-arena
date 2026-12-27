@@ -116,9 +116,11 @@ import {
   searchShopInputSchema,
 } from "./economy-tools";
 import {
+  executeCharacterGrimoireChangesInputSchema,
   getCharacterGrimoireInputSchema,
   listCharacterSpellOptionsInputSchema,
   previewCharacterGrimoireChangesInputSchema,
+  runExecuteCharacterGrimoireChanges,
   runGetCharacterGrimoire,
   runListCharacterSpellOptions,
   runPreviewCharacterGrimoireChanges,
@@ -286,6 +288,7 @@ export function buildDvinteMcpServer(): McpServer {
         "Servidor MCP privado do DVinte para Copiloto do Mestre e Economia/Equipamento de Personagens (D&D 3.5). " +
         "Sempre comece listando campanhas autorizadas (list_authorized_campaigns) ou personagens autorizados (list_my_characters) e consultando os catálogos reais (search_shop / get_map_catalog / get_character_catalog / search_compendium / get_sound_catalog / list_world_maps / get_world_map_context) antes de criar rascunhos ou cestas. " +
         "Para economia, inventário e equipamento: SEMPRE distinga contextType='global' (personagens globais próprios do usuário) de contextType='gm_hero' (herói isolado de campanha, exige campaignId); nunca infira ficha pelo nome nem use revise_roster_hero_draft para personagem já existente. Use search_shop para preços canônicos, suporte real e regras de Forma Selvagem; consulte get_character_inventory para revisão atual; gere prévia com preview_character_shop_cart e envie o link de aprovação ao usuário antes de chamar execute_character_shop_cart (o servidor rejeita execução sem aprovação verificável no DVinte). " +
+        "Para grimório e preparação de magias: use get_character_grimoire e list_character_spell_options (informe listId/progressionId quando o personagem for multiclasse) antes de montar um lote com preview_character_grimoire_changes; envie o link de aprovação exata no DVinte antes de chamar execute_character_grimoire_changes. Escopos de loja não liberam grimório, nenhum write ocorre em combate/sessão/arena/lobby ativo, espaços já gastos nunca são recuperados pela edição e sugestões nunca são aplicadas sem aprovação humana. " +
         "Para regras, magias, talentos, condições e monstros SRD 3.5, consulte search_compendium / get_compendium_entry e respeite sempre o supportLevel real retornado (automated / partial / manual / reference). " +
         "Durante uma sessão ao vivo, consulte list_active_sessions e get_session_state (views overview/combat/events/party_sheets) — somente sessões em que o Mestre ativou explicitamente o toggle 'Copiloto ao vivo' ficam acessíveis. " +
         "Quando copilotCapabilities.propose estiver ativo, você pode propor ações individuais ou pacotes correlacionados (batchTitle, até 5 itens) com propose_session_action, e salvar rascunhos privados de pós-sessão com create_session_recap_draft — nenhuma proposta é executada ou exibida aos jogadores antes de aprovação explícita do Mestre na UI web. " +
@@ -1894,6 +1897,30 @@ export function buildDvinteMcpServer(): McpServer {
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
       return toMcpToolResult(await runPreviewCharacterGrimoireChanges(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "execute_character_grimoire_changes",
+    {
+      title: "Executar alterações de grimório aprovadas (atômica e idempotente)",
+      description:
+        "Aplica em transação única tudo-ou-nada um lote de grimório previamente cotado (quoteId + previewHash + expectedRevision + idempotencyKey) SOMENTE após aprovação humana verificável no DVinte. Revalida escopos, grants, dono/papel/permissão, revisão + fingerprint integral do estado, espaços gastos e ausência de combate/sessão/arena/lobby ativo; nunca concede descanso nem altera atributos, XP, domínios ou fichas de outro contexto.",
+      inputSchema: executeCharacterGrimoireChangesInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireAnyCumulativeScope(
+        ["character:grimoire:write", "campaign:grimoire:write"],
+        ["character:grimoire:write", "campaign:grimoire:write"],
+      ),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runExecuteCharacterGrimoireChanges(principal, args));
     },
   );
 
