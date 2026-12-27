@@ -128,3 +128,9 @@ Gates: 115/115 em 11 suítes focais, TypeScript focal PASS, lint 0 erros (1 avis
 
 ### B.1 — Persistência de herói
 Roundtrip Mesa e História preserva `laughing` somente com efeito cronometrado válido, e avanço de 24 s remove a condição após quatro rodadas sem alterar postura no contexto da Mesa. 27/27 focais (P7B + jornada e campanha), TSC/lint focais PASS. Companheiros persistidos sem activeEffects continuam dependentes de uma fatia de duração própria; não foram alterados.
+
+## 10. Integração serial C — Ondas de Fadiga e Ondas de Exaustão
+
+Efeito novo discriminado sem campo de TR fictício. Cone host 3D 30/60 pés, alcance tridimensional e linha de efeito, direção por ponto ou alvo percebido, excluindo somente conjurador. Não aceita direção nula (conjuração estritamente vertical sem deslocamento horizontal ainda não suportada). Afeta aliados, com aviso visível; imunidades e Proteção contra a Morte/Soulfire, mortos-vivos, construtos e ausência de CON. RM manual P3 para alvos percebidos, sem expor identidade oculta; snapshot congelado e idempotência, sem TR. Condições são instantâneas, não ActiveEffects: fadiga não escala por repetição, exaustão substitui fadiga. Companheiro exausto agora preservado no reload e recuperação natural de 8h passa a fatigado, segundo descanso elimina fadiga; não muda PV/XP ou morte. Magias P7A/B seguem RM síncrona herdada de P2 (TR humano), sem promessa de RM manual até homologação própria.
+
+Gates: 95/95 8 suites focais, incluindo projeção, P7 puro, P0/P1/P2 e companion/rest; TSC focal PASS, lint 0 erros/1 aviso anterior (`living`). 159 registros / 154 executáveis; quatro P7 permanecem Consulta. Sem build/PG/Chrome e nenhuma publicação.

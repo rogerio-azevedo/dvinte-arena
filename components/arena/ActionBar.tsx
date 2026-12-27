@@ -53,6 +53,7 @@ import {
   getP1bMaxTargets,
   isP1bMultiTargetSpell,
 } from "@/lib/rules/spells/p1b-rules";
+import { isP7WavesSpellId } from "@/lib/rules/spells/p7-control/runtime-ids";
 import { P2_POINT_CAST_SPELL_IDS } from "@/lib/rules/spells/p2-rules";
 import { P6_DAMAGE_FRIENDLY_FIRE_AREA_SPELL_IDS } from "@/lib/rules/spells/p6-damage/runtime-adapter";
 import { isR2InflictMassSpellId } from "@/lib/rules/spells/r2-damage/specs";
@@ -3324,6 +3325,11 @@ export function ActionBar({
           >
             Cilindro 3 m × 12 m · 50% fogo + 50% divino · Afeta TODOS na área (incl. aliados e você)
             {flameStrikePreviewNote ? ` · ${flameStrikePreviewNote}` : ""}
+          </span>
+        )}
+        {isP7WavesSpellId(selectedSpellDef.id) && (
+          <span role="status" className="shrink-0 rounded-full border border-amber-500/50 bg-amber-950/90 px-2.5 py-1 text-[11px] font-medium text-amber-200 shadow-lg">
+            {selectedSpellDef.id === "waves-of-fatigue" ? "Cone 9 m · Fadiga" : "Cone 18 m · Exaustão"} · Sem TR · RM · Atinge aliados no cone (exclui você)
           </span>
         )}
         {selectedSpellDef.id === "crushing-despair" && (

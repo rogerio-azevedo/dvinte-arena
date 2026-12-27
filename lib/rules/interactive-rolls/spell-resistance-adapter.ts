@@ -6,6 +6,8 @@ import type {
   RollModifier,
 } from "@/lib/rules/types";
 import type { SpellDef } from "@/lib/rules/spells/catalog";
+import { collectP7WavesVictims, p7WavesImmunity } from "@/lib/rules/spells/p7-control/waves-host";
+import { isP7WavesSpellId } from "@/lib/rules/spells/p7-control/runtime-ids";
 import { getSpellEffect } from "@/lib/rules/spells/effects";
 import { effectiveSpellResistance } from "@/lib/rules/spells/p1b-rules";
 import { resolveAndValidateP1bTargets } from "@/lib/rules/spells/p1b-combat";
@@ -319,6 +321,14 @@ export function collectInteractiveSpellSrPlan(
       break;
     }
 
+    case "p7-waves": {
+      if (isP7WavesSpellId(spell.id)) {
+        for (const victim of collectP7WavesVictims(state, actor, spell, action)) {
+          if (!p7WavesImmunity(state, actor, victim, spell.id)) recordTarget(victim, true);
+        }
+      }
+      break;
+    }
     case "control": {
       const focus = focusFromAction;
       if (effect.p6ControlMechanic === "crushing-despair") {

@@ -75,6 +75,7 @@ const ALLOWED_STORED_COMPANION_CONDITIONS: ReadonlySet<Condition> = new Set([
   "frightened",
   "panicked",
   "fatigued",
+  "exhausted",
   "entangled",
 ]);
 
@@ -656,7 +657,9 @@ export function restStoryCompanions(
       if (Object.keys(remaining).length > 0) nextAbilityDamage = remaining;
     }
 
+    const wasExhausted = prev.vitals.conditions.includes("exhausted");
     const nextConditions = prev.vitals.conditions.filter((cond) => {
+      if (wasExhausted && (cond === "exhausted" || cond === "fatigued")) return false;
       if (cond === "dead") return true;
       if (
         healedHp > 0 &&
@@ -672,6 +675,7 @@ export function restStoryCompanions(
       }
       return true;
     });
+    if (wasExhausted) nextConditions.push("fatigued");
 
     return {
       ...structuredClone(prev),

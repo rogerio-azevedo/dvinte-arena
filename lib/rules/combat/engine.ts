@@ -172,6 +172,8 @@ import {
   spellMandatoryResourceBlockReason,
   isSpellRuntimeExecutable,
 } from "../spells/runtime-contract";
+import { isP7WavesSpellId } from "../spells/p7-control/runtime-ids";
+import { applyP7WavesCondition, collectP7WavesVictims, p7WavesDirection, p7WavesImmunity } from "../spells/p7-control/waves-host";
 import { allocateSleepTargets, awakenMagicalSleep, hasMagicalSleep, srdSleepImmunity, usesSrdSleepAllocation, usesSrdSleepWake } from "../sleep-allocation";
 import { metamagicCost, metamagicDuration, metamagicSlotAdjustment, validateDivineMetamagic, validateDurationMetamagic, validateSceneBuffEntry } from "../spells/metamagic";
 import {
@@ -7277,6 +7279,7 @@ function resolveSpell(
     }
   }
   const spellTarget = state.combatants.find((c) => c.id === action.targetId);
+  if (isP7WavesSpellId(spell.id) && !p7WavesDirection(state, actor, action)) throw new Error("Escolha uma direção válida para o cone.");
   const rawEffectiveCl = viaAnyspell?.casterLevel ?? divineProgression?.casterLevel ?? opts.casterLevelOverride ?? actor.casterLevel;
   const effectiveCl = Math.max(1, rawEffectiveCl - activeNegativeLevels(actor));
   if (((spell.castingTimeRounds ?? 1) >= 2 || spell.completesNextTurn) && !opts.skipSpend && !canStartFullRoundCast(actor)) {
@@ -7445,7 +7448,7 @@ function resolveSpell(
   });
 
   const nonHostileZoneIds = new Set(["obscuring-mist", "fog-cloud", "solid-fog", "sleet-storm"]);
-  const hostileCast =
+  const hostileCast = isP7WavesSpellId(spell.id) ||
     !nonHostileZoneIds.has(spell.id) &&
     (Boolean(
       spellTarget &&
@@ -9315,6 +9318,24 @@ function resolveSpellEffect(
     return;
   }
 
+  if (effect.kind === "p7-waves" && isP7WavesSpellId(spell.id)) {
+      const victims = collectP7WavesVictims(state, actor, spell, action, activeActionOptions?.srBatchSnapshotTargetIds);
+      for (const victim of victims) {
+        if (victim.team !== actor.team) breakCharmOnHostileAct(state, actor, victim, ev => log(state, ev));
+        const immune = p7WavesImmunity(state, actor, victim, spell.id);
+        if (immune) {
+          log(state, {type: "info", actorId: actor.id, targetId: victim.id, message: `${victim.name}: ${immune}.`});
+          continue;
+        }
+        if (spellResisted(state, castActor, victim, rng, true, spell.id)) continue;
+        if (applyP7WavesCondition(victim, spell.id)) {
+          log(state, {type: "condition", actorId: actor.id, targetId: victim.id,
+            tag: spell.id === "waves-of-fatigue" ? "fatigued" : "exhausted",
+            message: `${victim.name} recebe ${spell.id === "waves-of-fatigue" ? "fadiga" : "exaustão"} por ${spell.name}.`});
+        }
+      }
+      return;
+  }
   if (effect.kind === "control") {
     if (effect.p2Mechanic) {
       resolveP2ControlEffect({
@@ -12453,7 +12474,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         if (
           !cureConversion &&
           !inflictConversion &&
-          (P2_POINT_CAST_SPELL_IDS.has(def.id) || P6_DAMAGE_POINT_CAST_SPELL_IDS.has(def.id))
+          (P2_POINT_CAST_SPELL_IDS.has(def.id) || P6_DAMAGE_POINT_CAST_SPELL_IDS.has(def.id) || isP7WavesSpellId(def.id))
         ) {
           // Permite conjurar zonas/poeira e explosões P6 diretamente em um ponto (ex.: quadrado suspeito sem alvo visível)
           actions.push({ ...baseFields, destination: { ...actor.position } });
@@ -14738,7 +14759,7 @@ function applyActionImpl(
     normalizedAction.spellId &&
     (P2_POINT_CAST_SPELL_IDS.has(normalizedAction.spellId) ||
       normalizedAction.spellId === "flame-strike" ||
-      P6_DAMAGE_POINT_CAST_SPELL_IDS.has(normalizedAction.spellId)) &&
+      P6_DAMAGE_POINT_CAST_SPELL_IDS.has(normalizedAction.spellId) || isP7WavesSpellId(normalizedAction.spellId)) &&
     isValidSpellDestination(next.map, normalizedAction.destination) &&
     hasStandardAction(actor) &&
     canCastSpellInCurrentForm(actor).allowed &&

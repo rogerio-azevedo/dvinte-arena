@@ -219,6 +219,7 @@ export type SpellEffectFamily =
       maxCasterBonus: number;
       spreadFeet: number;
     }
+  | { kind: "p7-waves"; effectId: string; label: string }
   | {
       kind: "control";
       effectId: string;
@@ -1191,6 +1192,12 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     label: "Sleet Storm",
     save: "ref",
     p2Mechanic: "sleet-storm",
+  },
+  "waves-of-fatigue": {
+    kind: "p7-waves", effectId: "spell:waves-of-fatigue", label: "Ondas de Fadiga",
+  },
+  "waves-of-exhaustion": {
+    kind: "p7-waves", effectId: "spell:waves-of-exhaustion", label: "Ondas de Exaustão",
   },
   "hideous-laughter": {
     kind: "control",
