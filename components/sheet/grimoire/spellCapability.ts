@@ -1,6 +1,7 @@
 import { SUPPORT_BADGE_STYLE } from "@/lib/data/compendium/display";
 import { SUPPORT_LEVEL_PT } from "@/lib/data/compendium/glossary";
 import { R1_PRIMARY_SPELL_IDS } from "@/lib/rules/spells/r1-utility/types";
+import { priorityVerifiedLimitationsPt } from "@/lib/rules/spells/verified-priority-ingress";
 import type { SupportLevel } from "@/lib/data/compendium/schema";
 import {
   canonicalizeSpellId,
@@ -180,7 +181,9 @@ export function resolveSpellCapability(input: SpellCapabilityInput): SpellCapabi
   const runtimeExecutable = isSpellRuntimeExecutable(canonicalSpellId);
   const castActionExecutable = isSpellCastActionExecutable(canonicalSpellId);
   const trimmedContextReason = input.contextBlockedReason?.trim() || null;
-  const trimmedCatalogLimitations = input.catalogLimitationsPt?.trim() || null;
+  // A stale sheet snapshot may predate a scoped real QA checkpoint. Never
+  // remove its current limitation from the rendered capability.
+  const trimmedCatalogLimitations = input.catalogLimitationsPt?.trim() || priorityVerifiedLimitationsPt(canonicalSpellId);
 
   // 1. Fail-closed: bloqueio obrigatório por componente material, foco caro ou custo de XP
   if (mandatoryBlockReason) {
