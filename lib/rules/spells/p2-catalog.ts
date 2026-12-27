@@ -65,7 +65,7 @@ export const P2_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description:
       "Pessoal ou Toque · 1 rodada/NC (D): funciona como Invisibilidade, mas não termina quando a criatura ataca ou conjura magias hostis.",
     classes: ["wizard", "sorcerer"],

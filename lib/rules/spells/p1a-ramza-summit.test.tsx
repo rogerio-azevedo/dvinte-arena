@@ -201,7 +201,7 @@ function nextTurnOf(state: CombatState, actorId: string): CombatState {
 }
 
 describe("P1A — Contrato, honestidade de badges e débito canônico dos 14 IDs", () => {
-  test("registra exatamente os 14 IDs P1A sem promover badges no compêndio, Grimório ou MCP", () => {
+  test("registra exatamente os 14 IDs P1A, só cinco promovidos por prova real, preservando badges no compêndio, Grimório ou MCP", () => {
     expect(P1A_SPELL_IDS).toHaveLength(14);
     expect(SPELLS).toHaveLength(124);
     expect(ALL_RUNTIME_SPELL_IDS).toHaveLength(124);
@@ -213,9 +213,9 @@ describe("P1A — Contrato, honestidade de badges e débito canônico dos 14 IDs
     expect(summary.playableRuntimeCount).toBe(119);
     expect(summary.byCatalogSupport).toEqual({
       automated: 61,
-      partial: 9,
+      partial: 15,
       manual: 0,
-      reference: 59, // 9 P0 + 2 Anyspell + 3 glossary + 14 P1A + 14 P1B + 17 P2
+      reference: 53, // 59 anteriores menos 6 rotas com prova real
     });
 
     const shardById = new Map(getSpellShard().map((s) => [s.id, s]));
@@ -223,13 +223,14 @@ describe("P1A — Contrato, honestidade de badges e débito canônico dos 14 IDs
       const allowed = id !== "stoneskin" && id !== "shield-other";
       expect(isSpellRuntimeExecutable(id)).toBe(allowed);
       expect(isSpellCastActionExecutable(id)).toBe(allowed);
-      expect(getHonestCatalogSupportForSpell(id)).toBe("reference");
-      expect(resolveCompendiumEntry(id, "spell").support).toBe("reference");
-      expect(getSpell(id).support).toBe("reference");
-      expect(shardById.get(id)?.support).toBe("reference");
+      const expectedSupport = (["magic-fang-greater", "longstrider", "resist-energy", "protection-from-energy", "righteous-might"] as string[]).includes(id) ? "partial" : "reference";
+      expect(getHonestCatalogSupportForSpell(id)).toBe(expectedSupport);
+      expect(resolveCompendiumEntry(id, "spell").support).toBe(expectedSupport);
+      expect(getSpell(id).support).toBe(expectedSupport);
+      expect(shardById.get(id)?.support).toBe(expectedSupport);
       expect(P1A_SPELL_COVERAGE_MATRIX[id]?.limitationsPt).toBeTruthy();
       expect(ALL_SPELL_COVERAGE_MATRIX[id]?.exactPreparedDebit).toBe(allowed);
-      expect(getSpellCoverage(id)?.catalogSupport).toBe("reference");
+      expect(getSpellCoverage(id)?.catalogSupport).toBe(expectedSupport);
     }
 
     // Aliases PT/EN canônicos para P1A
@@ -257,7 +258,7 @@ describe("P1A — Contrato, honestidade de badges e débito canônico dos 14 IDs
     const byId = new Map(
       view.progressions[0]!.circles.flatMap((c) => c.normalOccurrences).map((o) => [o.spellId, o]),
     );
-    expect(byId.get("righteous-might")?.support).toBe("reference");
+    expect(byId.get("righteous-might")?.support).toBe("partial");
     expect(byId.get("shield-other")?.support).toBe("reference");
     expect(byId.get("freedom-of-movement")?.support).toBe("reference");
     expect(byId.get("spell-immunity")?.support).toBe("reference");

@@ -1,3 +1,4 @@
+import { PRIORITY_VERIFIED_SPELL_IDS, getPriorityVerifiedIngress } from "./verified-priority-ingress";
 import type { SupportLevel } from "@/lib/data/compendium/schema";
 import {
   ANYSPELL_PREPARATION_SPELL_IDS,
@@ -33,8 +34,9 @@ export const TRANSFORM_RUNTIME_SPELL_IDS = ["polymorph"] as const;
 /**
  * Registros com rota no motor atualmente mantidos honestamente como `reference` no compêndio:
  * - Os 9 registros P0 não promovidos
- * - Os 14 registros do lote P1A (nunca promovidos por mero handler até homologação integral)
- * - Os 14 registros do lote P1B (nunca promovidos por mero handler até homologação integral)
+ * - Nove P1A ainda Consulta (cinco com QA real já Parcial)
+ * - 14 P1B ainda Consulta
+ * - 16 P2 ainda Consulta (Invisibilidade Maior já Parcial)
  */
 export const P0_RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
   "antimagic-field",
@@ -50,9 +52,9 @@ export const P0_RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
 
 export const RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
   ...P0_RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS,
-  ...P1A_SPELL_IDS,
+  ...P1A_SPELL_IDS.filter(id => !getPriorityVerifiedIngress(id)),
   ...P1B_SPELL_IDS,
-  ...P2_SPELL_IDS,
+  ...P2_SPELL_IDS.filter(id => !getPriorityVerifiedIngress(id)),
 ] as const;
 
 export const PARTIAL_CATALOG_SPELL_IDS = [
@@ -63,6 +65,7 @@ export const PARTIAL_CATALOG_SPELL_IDS = [
   "spikes",
   // Arena Online verified; full multi-surface QA remains open.
   ...R2_INFLICT_MASS_IDS,
+  ...PRIORITY_VERIFIED_SPELL_IDS,
 ] as const;
 
 const VISION_RUNTIME_SET = new Set<string>(VISION_RUNTIME_SPELL_IDS);
@@ -96,10 +99,9 @@ export function getSpellExecutionRoute(spellId: string): SpellExecutionRoute {
 }
 
 /**
- * Contrato único de executabilidade de runtime (75 magias):
- * cobre `SPELL_EFFECTS` (69), visão/luz (5) e `polymorph` via rota `transform` (1).
- * Exclui explicitamente `anyspell`/`anyspell-greater` (preparo ritual), os 3 verbetes
- * não jogáveis e as 535 magias exclusivamente de consulta.
+ * Contrato de executabilidade de combate: 124 rotas registradas
+ * (`SPELL_EFFECTS` 118, visão/luz 5, `polymorph` 1), cinco bloqueadas por custos.
+ * Exclui rituais Anyspell, verbetes de glossário e rotas específicas de exploração.
  */
 /** A rota está registrada, mas não pode gastar slot sem os componentes/XP obrigatórios. */
 export function spellMandatoryResourceBlockReason(spellId: string): string | null {
@@ -119,7 +121,7 @@ export function isSpellRuntimeExecutable(spellId: string): boolean {
 }
 
 /**
- * Magias executáveis diretamente pela ação genérica `cast` (74 IDs: 69 `SPELL_EFFECTS` + 5 visão/luz).
+ * Magias executáveis diretamente pela ação genérica `cast` (118 IDs após cinco bloqueios obrigatórios).
  * `polymorph` exige a rota especializada `transform` (com seleção de forma e fonte explícita).
  */
 export function isSpellCastActionExecutable(spellId: string): boolean {

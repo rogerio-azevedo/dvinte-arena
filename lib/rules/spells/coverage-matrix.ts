@@ -1,3 +1,4 @@
+import { getPriorityVerifiedIngress, priorityVerifiedLimitationsPt, type VerifiedPrioritySurface } from "./verified-priority-ingress";
 import type { SupportLevel } from "@/lib/data/compendium/schema";
 import { SPELLS } from "./catalog";
 import { SPELL_EFFECTS } from "./effects";
@@ -42,7 +43,7 @@ export interface SpellCoverageRecord {
   route: SpellExecutionRoute;
   /** Selo publicado no compêndio — jamais promovido apenas por existência de handler. */
   catalogSupport: SupportLevel;
-  /** True quando há rota executável no motor (75 IDs: 69 SPELL_EFFECTS + 5 visão + polymorph). */
+  /** True quando há rota de combate executável, sem bloqueio obrigatório. */
   executable: boolean;
   /** True quando o débito de preparo exato (sem saldo legado) foi verificado em P0. */
   exactPreparedDebit: boolean;
@@ -52,6 +53,8 @@ export interface SpellCoverageRecord {
   rulesReviewed: boolean;
   /** Cobertura honesta por superfície. */
   surfaces: Record<SpellSurfaceId, SpellSurfaceStatus>;
+  /** Superfícies efetivamente observadas em Chrome na coorte prioritária; não prova cobertura completa. */
+  verifiedPriorityIngress?: readonly VerifiedPrioritySurface[];
   /** Limitações e motivos explícitos que impedem promoção ou exigem arbitragem do GM. */
   limitationsPt: string | null;
   /** Caminhos de teste determinísticos que evidenciam a entrada. */
@@ -413,6 +416,8 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
     evidenceTests.add("lib/rules/combat/supplement-buff-spells.test.ts");
   }
 
+  const priorityIngress = getPriorityVerifiedIngress(canonical);
+  const priorityLimitation = priorityVerifiedLimitationsPt(canonical);
   return {
     spellId: canonical,
     contractVersion: SPELL_RUNTIME_CONTRACT_VERSION,
@@ -431,7 +436,8 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
       mcpCopilot: combatSurfaceStatus,
       grimoire: "automated",
     },
-    limitationsPt: !executable ? ("Conjuração bloqueada por componente/foco obrigatório ainda não validado. " + (P0_SPECIFIC_LIMITATIONS[canonical] ?? "")) : P0_SPECIFIC_LIMITATIONS[canonical] ?? null,
+    ...(priorityIngress ? { verifiedPriorityIngress: priorityIngress } : {}),
+    limitationsPt: !executable ? ("Conjuração bloqueada por componente/foco obrigatório ainda não validado. " + (P0_SPECIFIC_LIMITATIONS[canonical] ?? "")) : [P0_SPECIFIC_LIMITATIONS[canonical], priorityLimitation].filter(Boolean).join(" ") || null,
     evidenceTests: [...evidenceTests],
   };
 }

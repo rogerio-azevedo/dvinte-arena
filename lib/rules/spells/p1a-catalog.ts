@@ -97,7 +97,7 @@ export const P1A_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 25,
     rangeSpec: { kind: "close", baseFeet: 25, perLevelFeet: 5, stepLevels: 2 },
-    support: "reference",
+    support: "partial",
     description:
       "Concede +1 de melhoria a cada 4 NC (máx. +5) a uma arma natural, ou +1 a todas as armas naturais de uma criatura viva em alcance Curto por 1 hora/NC, tornando-as mágicas.",
     classes: [],
@@ -115,7 +115,7 @@ export const P1A_SPELLS: SpellDef[] = [
     target: "self",
     rangeFeet: 0,
     rangeSpec: { kind: "personal", baseFeet: 0 },
-    support: "reference",
+    support: "partial",
     description:
       "Aumenta +1 categoria de tamanho (espaço, alcance e dado da arma, sem teletransporte se contido), concede +4 FOR e +2 CON (tamanho), +2 armadura natural (melhoria) e RD 3/6/9 contra mal ou bem (errata PHB 3.5, 1 rodada/NC).",
     classes: ["cleric"],
@@ -155,7 +155,7 @@ export const P1A_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description:
       "Concede resistência 10 (20 no NC 7+, 30 no NC 11+) contra o tipo de energia escolhido (ácido, frio, eletricidade, fogo ou sônico) por 10 min/NC. Sobrepõe-se sem somar.",
     classes: ["wizard", "sorcerer", "cleric"],
@@ -178,7 +178,7 @@ export const P1A_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description:
       "Absorve até 12 pontos/NC (máx. 120) do tipo de energia escolhido antes de aplicar Resistir a Energia, encerrando ao descarregar (10 min/NC ou até descarregar).",
     classes: ["wizard", "sorcerer", "cleric"],
@@ -222,7 +222,7 @@ export const P1A_SPELLS: SpellDef[] = [
     target: "self",
     rangeFeet: 0,
     rangeSpec: { kind: "personal", baseFeet: 0 },
-    support: "reference",
+    support: "partial",
     description:
       "Aumenta seu deslocamento terrestre base em +3 m (+10 pés, bônus de melhoria) por 1 hora/NC. Não afeta voo, escalada ou natação e não acumula com outra melhoria de velocidade.",
     classes: [],

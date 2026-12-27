@@ -24284,12 +24284,14 @@
     "summaryPt": "Ilusão · 1 ação padrão · Alcance: Pessoal · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Invisibilidade Maior (Ilusão). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 round/level (D). Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "This spell functions like invisibility, except that it doesn’t end if the subject attacks.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [
       "invisibility"
     ],
@@ -25825,12 +25827,15 @@
     "summaryPt": "Transmutação · 1 ação padrão · Alcance: Pessoal · Resistência: Nenhum.",
     "descriptionPt": "Passos Longos (Transmutação). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 hour/level (D). Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "This spell increases your base land speed by 10 feet. (This adjustment counts as an enhancement bonus.) It has no effect on other modes of movement, such as burrow, climb, fly, or swim. Material Component: A pinch of dirt.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile), Arena Local, História Solo/Co-op (mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "transmutation",
@@ -27271,12 +27276,14 @@
     "summaryPt": "Transmutação · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Magic Fang, Greater (Transmutação). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: 1 hour/level. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "This spell functions like magic fang, except that the enhancement bonus on attack and damage rolls is +1 per four caster levels (maximum +5). Alternatively, you may imbue all of the creature’s natural weapons with a +1 enhancement bonus (regardless of your caster level). Greater magic fang can be made permanent with a permanency spell.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile), Arena Local. Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [
       "magic-fang"
     ],
@@ -33438,12 +33445,14 @@
     "summaryPt": "Abjuração · 1 ação padrão · Alcance: Toque · Resistência: Fortitude anula (inofensivo).",
     "descriptionPt": "Proteção contra Energia (Abjuração). Tempo: 1 ação padrão. Alcance: Toque. Duração: 10 min./level or until discharged. Teste de resistência: Fortitude anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "Protection from energy grants temporary immunity to the type of energy you specify when you cast it (acid, cold, electricity, fire, or sonic). When the spell absorbs 12 points per caster level of energy damage (to a maximum of 120 points at 10th level), it is discharged. Note: Protection from energy overlaps (and does not stack with) resist energy. If a character is warded by protection from energy and resist energy, the protection spell absorbs damage until its power is exhausted.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "abjuration",
@@ -36225,12 +36234,14 @@
     "summaryPt": "Abjuração · 1 ação padrão · Alcance: Toque · Resistência: Fortitude anula (inofensivo).",
     "descriptionPt": "Resistir a Energia (Abjuração). Tempo: 1 ação padrão. Alcance: Toque. Duração: 10 min./level. Teste de resistência: Fortitude anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "This abjuration grants a creature limited protection from damage of whichever one of five energy types you select: acid, cold, electricity, fire, or sonic. The subject gains energy resistance 10 against the energy type chosen, meaning that each time the creature is subjected to such damage (whether from a natural or magical source), that damage is reduced by 10 points before being applied to the creature’s hit points. The value of the energy resistance granted increases to 20 points at 7th level and to a maximum of 30 points at 11th level. The spell protects the recipient’s equipment as well. Resist energy absorbs only damage. The subject could still suffer unfortunate side effects. Note: Resist energy overlaps (and does not stack with) protection from energy. If a character is warded by protection from energy and resist energy, the protection spell absorbs damage until its power is exhausted.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile), Arena Local. Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "abjuration",
@@ -36799,12 +36810,14 @@
     "summaryPt": "Transmutação · 1 ação padrão · Alcance: Pessoal · Resistência: Nenhum.",
     "descriptionPt": "Força dos Justos (Transmutação). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 round/level (D). Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "Your height immediately doubles, and your weight increases by a factor of eight. This increase changes your size category to the next larger one, and you gain a +8 size bonus to Strength and a +4 size bonus to Constitution. You gain a +4 enhancement bonus to your natural armor. You gain damage reduction 5/evil (if you normally channel positive energy) or damage reduction 5/good (if you normally channel negative energy). At 12th level this damage reduction becomes 10/evil or 10/good, and at 15th level it becomes 15/evil or 15/good (the maximum). Your size modifier for AC and attacks changes as appropriate to your new size category. This spell doesn’t change your speed. Determine space and reach as appropriate to your new size. If insufficient room is available for the desired growth, you attain the maximum possible size and may make a Strength check (using your increased Strength) to burst any enclosures in the process. If you fail, you are constrained without harm by the materials enclosing you— the spell cannot crush you by increasing your size. All equipment you wear or carry is similarly enlarged by the spell. Melee and projectile weapons deal more damage. Other magical properties are not affected by this spell. Any enlarged item that leaves your possession (including a projectile or thrown weapon) instantly returns to its normal size. This means that thrown weapons deal their normal damage (projectiles deal damage based on the size of the weapon that fired them). Multiple magical effects that increase size do not stack.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "transmutation",

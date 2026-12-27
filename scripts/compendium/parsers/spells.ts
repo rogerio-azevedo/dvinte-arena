@@ -1,3 +1,4 @@
+import { getPriorityVerifiedIngress, priorityVerifiedLimitationsPt } from "@/lib/rules/spells/verified-priority-ingress";
 import fs from "node:fs";
 import { R2_INFLICT_MASS_IDS, R2_MASS_ARENA_ONLINE_QA_LIMITATION_PT } from "@/lib/rules/spells/r2-damage/types";
 import path from "node:path";
@@ -1275,6 +1276,7 @@ export function extractAllSpells(srdDir: string): SpellEntry[] {
     const tr = TRANSLATIONS_PT_BR[raw.id];
     const legacy = LEGACY_ENGINE_SPELLS[raw.id];
     const arenaOnlineVerifiedMass = R2_INFLICT_MASS_IDS.some((id) => id === raw.id);
+    const priorityIngress = getPriorityVerifiedIngress(raw.id);
 
     const components = raw.components ??
       base?.components ?? {
@@ -1343,13 +1345,15 @@ export function extractAllSpells(srdDir: string): SpellEntry[] {
         summaryPt,
         descriptionPt,
         descriptionEn: raw.bodyEn,
-        support: arenaOnlineVerifiedMass ? "partial" : legacy?.support ?? "reference",
-        supportedModes: arenaOnlineVerifiedMass
+        support: arenaOnlineVerifiedMass || priorityIngress ? "partial" : legacy?.support ?? "reference",
+        supportedModes: priorityIngress?.includes("storySolo")
+          ? ["compendium", "sheet", "arena", "story", "mesa"]
+          : arenaOnlineVerifiedMass || priorityIngress
           ? ["compendium", "sheet", "arena", "mesa"]
           : legacy
           ? ["compendium", "sheet", "arena", "story", "mesa"]
           : ["compendium", "sheet", "mesa"],
-        ...(arenaOnlineVerifiedMass ? { limitationsPt: R2_MASS_ARENA_ONLINE_QA_LIMITATION_PT } : legacy?.limitationsPt ? { limitationsPt: legacy.limitationsPt } : {}),
+        ...(priorityIngress ? { limitationsPt: priorityVerifiedLimitationsPt(raw.id)! } : arenaOnlineVerifiedMass ? { limitationsPt: R2_MASS_ARENA_ONLINE_QA_LIMITATION_PT } : legacy?.limitationsPt ? { limitationsPt: legacy.limitationsPt } : {}),
         ...(legacy?.effectRef ? { effectRef: legacy.effectRef } : {}),
         relatedIds: base && base.id !== raw.id ? [base.id] : [],
         school: raw.school,
