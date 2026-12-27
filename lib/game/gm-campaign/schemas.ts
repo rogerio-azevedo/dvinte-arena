@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { R4GmFactsInputSchema } from "@/lib/rules/spells/r4-scene-facts";
 import {
   DEFAULT_BLANK_GRID_MAP_REF,
   MAX_BLANK_MAP_DIMENSION,
@@ -394,6 +395,7 @@ const lightSourceSchema = z.object({
 });
 
 export const gmSessionCommandSchema = z.discriminatedUnion("type", [
+  z.object({type:z.literal("gm_set_r4_scene_facts"),facts:R4GmFactsInputSchema}).strict(),
   z.object({
     type: z.literal("scene_cast_buff"),
     heroId: z.string().min(1).max(100),

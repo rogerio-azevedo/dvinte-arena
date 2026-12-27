@@ -26,6 +26,8 @@ const sealed = new WeakSet<object>();
 export interface R4HostCreatureFacts {
   /** These are authoritative host/campaign facts, not values in a player action. */
   creatureType?: CreatureType;
+  alignment?: Combatant["alignment"];
+  hitDice?: number;
   subtypes?: readonly CreatureSubtype[];
   homePlaneId?: string;
   isExtraplanar?: boolean;
@@ -117,7 +119,7 @@ function targetInput(state:CombatState,c:Combatant,caster:Combatant,facts:R4Host
   const sr=effectiveSpellResistance(c);
   return {
     actorId:c.id,labelPt:c.name,team:c.team,isAllyOfCaster:c.team===caster.team,isCasterSelf:c.id===caster.id,
-    distanceFeet:distance,hasLineOfEffect:true,alignment:c.alignment,hitDice:c.hitDiceCount,
+    distanceFeet:distance,hasLineOfEffect:true,alignment:c.alignment??facts.alignment,hitDice:c.hitDiceCount??facts.hitDice,
     creatureType:actualCreatureType(c)??facts.creatureType,
     subtypes:[...new Set([...(facts.subtypes??[]),...(c.incorporeal?["incorporeal"]:[]),...(c.swarm?["swarm"]:[])])],
     homePlaneId:facts.homePlaneId,isExtraplanar:facts.isExtraplanar,
@@ -161,6 +163,7 @@ export function planConfirmedR4HostCast(state: CombatState, ctx: Readonly<R4Veri
     const facts=ctx.creatureFacts[c.id];
     if(!facts||!facts.subtypes||!facts.homePlaneId||facts.isExtraplanar===undefined) return manual("missing-creature-facts");
     if(facts.creatureType&&actualCreatureType(c)&&facts.creatureType!==actualCreatureType(c)) return manual("creature-type-mismatch");
+    if(facts.alignment&&c.alignment&&facts.alignment!==c.alignment||facts.hitDice!==undefined&&c.hitDiceCount!==undefined&&facts.hitDice!==c.hitDiceCount)return manual("creature-alignment-or-hd-mismatch");
     if(c.id===actor.id&&facts.homePlaneId!==ctx.plane.casterHomePlaneId) return manual("caster-plane-mismatch");
     if(footprintCells(c.position,c.size).some(p=>isCellSuppressedByAntimagic(state,p))) return manual("antimagic-target-not-modeled");
     targets.push(targetInput(state,c,actor,facts,distance,ctx.spellId));

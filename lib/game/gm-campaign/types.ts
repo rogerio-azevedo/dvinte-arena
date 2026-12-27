@@ -1,3 +1,4 @@
+import type {R4GmFactsInput,R4PersistedHostFacts,R4CapturedOrigin} from "@/lib/rules/spells/r4-scene-facts";
 import type { BoardScenePreset } from "@/lib/minis/caravan-scenery";
 import type { MusicSessionPresetId } from "@/lib/audio/music-catalog";
 import type { DiceCustomization } from "@/lib/dice3d/styles";
@@ -355,6 +356,9 @@ export interface GmEncounterRunData {
   outcomeNote?: string;
   clock?: GmRunClock;
   vision?: SessionVisionState;
+  /** Private, host-only R4 metadata; NEVER serialize through viewer projections. */
+  r4HostFacts?: R4PersistedHostFacts;
+  r4CapturedOrigins?: readonly R4CapturedOrigin[];
 }
 
 export type GmEventVisibility = "public" | "actor-private" | "gm-secret";
@@ -740,6 +744,7 @@ export type GmSessionCommand =
   | { type: "ai_play_unit_turn"; actorId?: string }
   | { type: "set_unit_control"; combatantId: string; control: GmUnitControl }
   | { type: "gm_intervene"; intervention: GmIntervention }
+  | { type: "gm_set_r4_scene_facts"; facts:R4GmFactsInput }
   | { type: "roll_check"; check: GmAdHocCheckInput }
   | { type: "pause_session"; reason?: string }
   | { type: "resume_session" }

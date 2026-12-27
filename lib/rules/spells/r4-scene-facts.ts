@@ -26,7 +26,7 @@ const actorFact=z.object({
     z.object({kind:z.literal("gm-unit"),unitSourceId:key}).strict(),
   ]),
   provenance:source,
-  creatureType,intrinsicImmunities,
+  creatureType,intrinsicImmunities,alignment:z.enum(["LB","NB","CB","LN","N","CN","LM","NM","CM"]),hitDiceCount:z.number().positive().finite(),
   homePlaneId:key, isExtraplanar:z.boolean(), canHearNaturally:z.boolean(), canSpeakNaturally:z.boolean(),
   /** Explicit list of authoritative subtypes. Empty means verified absence,
    * never omit or derive from base type. */
@@ -35,6 +35,24 @@ const actorFact=z.object({
     z.object({kind:z.literal("canonical-srd-type")}).strict(),
   ]),
 }).strict();
+/** GM adjudication may supply explicit facts, never authority/binding/revision.
+ * The server stamps these from the active encounter under its existing GM ACL. */
+export const R4GmFactsInputSchema=z.object({
+  currentPlaneId:key,currentPlaneIsTransitive:z.boolean(),
+  actors:z.array(actorFact.omit({binding:true,provenance:true,subtypeEvidence:true}).extend({
+    subtypes:z.array(key).max(20),
+  }).strict()).min(1).max(256),
+}).strict();
+export type R4GmFactsInput=z.infer<typeof R4GmFactsInputSchema>;
+export interface R4PersistedHostFacts {
+  version:"r4-host-facts-v1";campaignId:string;sessionId:string;runId:string;authoredByGmUserId:string;
+  combatHash:string; factsHash:string; record:R4SceneFactsRecord;
+}
+export interface R4CapturedOrigin {
+  campaignId:string;sessionId:string;runId:string;encounterId:string;revisionId:string;capturedAtRevision:number;
+  actorId:string; buildHash:string; grantedDomains:readonly string[]; deityId:string;
+  entries:readonly {entryId:string;spellId:string;domainRestricted:boolean;exactDomainId?:string}[];
+}
 export const R4SceneFactsSchema=z.object({
   version:z.literal("r4-scene-facts-v1"),
   encounterId:key,sceneSourceKey:key,currentRevision:z.number().int().nonnegative(),
@@ -76,7 +94,7 @@ export function resolveR4SceneFacts(raw:unknown,state:CombatState,casterId:strin
     const a=record.actors.find(f=>f.actorId===actor.id);
     // Conservative full-scene preflight; missing metadata even on distant actor
     // is not exposed to player via different message/target count.
-    if(!a||!authority.verifyActorProvenance(a)||!actor.alignment||!Number.isFinite(actor.hitDiceCount)||actor.hitDiceCount!<=0)return manual("actor-provenance-or-hd-unverified");
+    if(!a||!authority.verifyActorProvenance(a)||(actor.alignment!==undefined&&actor.alignment!==a.alignment)||(actor.hitDiceCount!==undefined&&actor.hitDiceCount!==a.hitDiceCount))return manual("actor-provenance-or-hd-unverified");
     if(a.binding.kind==="encounter-build"&&(actor.kind!=="pc"||a.binding.buildId!==actor.id))return manual("actor-build-mismatch");
     if(a.binding.kind==="srd-template"&&(actor.kind!=="monster"||actor.templateId!==a.binding.templateId||!isArenaMonsterId(a.binding.templateId)))return manual("actor-template-mismatch");
     const actualType=actor.undead?"undead":actor.construct?"construct":actor.creatureType?.split("(")[0]?.trim().toLowerCase().replaceAll(" ","-");
@@ -90,7 +108,7 @@ export function resolveR4SceneFacts(raw:unknown,state:CombatState,casterId:strin
     // Source metadata can establish non-current home plane while explicit status
     // records current deafness/silence via CombatState, not this immutable proof.
     const currentSubtypes=[...subtype.filter(s=>s!=="extraplanar"),...(a.isExtraplanar?["extraplanar"]:[])];
-    facts[actor.id]={creatureType:a.creatureType,immunities:a.intrinsicImmunities,subtypes:currentSubtypes,homePlaneId:a.homePlaneId,isExtraplanar:a.isExtraplanar,
+    facts[actor.id]={creatureType:a.creatureType,alignment:a.alignment,hitDice:a.hitDiceCount,immunities:a.intrinsicImmunities,subtypes:currentSubtypes,homePlaneId:a.homePlaneId,isExtraplanar:a.isExtraplanar,
       canHearNaturally:a.canHearNaturally,canSpeakNaturally:a.canSpeakNaturally,
       perception:{knownToCaster:false}};
   }

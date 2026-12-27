@@ -9,7 +9,7 @@ function fixture(){
  immuneToDaze:false,immuneToWeakened:false,immuneToStun:false,immuneToParalysis:false,immuneToMindAffecting:false,
  immuneToConfusion:false,immuneToBanishment:false,immuneToInstantKill:false,hasStrengthScore:true,mindless:false,sightless:false};
  const provenance={kind:"gm-adjudicated" as const,reference:"synthetic-only",revision:"1"};
- const raw:R4SceneFactsRecord={version:"r4-scene-facts-v1",encounterId:"e",sceneSourceKey:"scene-synthetic",currentRevision:4,currentPlaneId:"material",currentPlaneIsTransitive:false,planeProvenance:provenance,actors:[{actorId:"pc",binding:{kind:"encounter-build",buildId:"pc"},provenance,creatureType:"humanoid",intrinsicImmunities,homePlaneId:"material",isExtraplanar:false,canHearNaturally:true,canSpeakNaturally:true,subtypeEvidence:{kind:"explicit-source",subtypes:[]}}]};
+ const raw:R4SceneFactsRecord={version:"r4-scene-facts-v1",encounterId:"e",sceneSourceKey:"scene-synthetic",currentRevision:4,currentPlaneId:"material",currentPlaneIsTransitive:false,planeProvenance:provenance,actors:[{actorId:"pc",binding:{kind:"encounter-build",buildId:"pc"},provenance,creatureType:"humanoid",intrinsicImmunities,alignment:"LN",hitDiceCount:15,homePlaneId:"material",isExtraplanar:false,canHearNaturally:true,canSpeakNaturally:true,subtypeEvidence:{kind:"explicit-source",subtypes:[]}}]};
  const authority:R4SceneFactAuthority={encounterId:"e",sceneSourceKey:"scene-synthetic",currentRevision:4,verifySceneProvenance:()=>true,verifyActorProvenance:()=>true};
  return {state,raw,authority,actor};
 }
@@ -30,14 +30,16 @@ describe("R4 B4 future optional source-keyed facts record",()=>{
   f.raw.actors[0]!.isExtraplanar=true;
   expect(resolveR4SceneFacts(f.raw,f.state,"pc",f.authority)).toMatchObject({kind:"manual"});
   f.raw.currentPlaneIsTransitive=true;expect(resolveR4SceneFacts(f.raw,f.state,"pc",f.authority)).toMatchObject({kind:"manual"});
-  f.raw.actors[0]!.isExtraplanar=false;f.actor.hitDiceCount=undefined;
+  f.raw.actors[0]!.isExtraplanar=false;f.actor.hitDiceCount=16;
   expect(resolveR4SceneFacts(f.raw,f.state,"pc",f.authority)).toMatchObject({kind:"manual"});
+  f.actor.hitDiceCount=undefined;
+  expect(resolveR4SceneFacts(f.raw,f.state,"pc",f.authority)).toMatchObject({kind:"verified",creatureFacts:{pc:{hitDice:15}}});
  });
  it("current SRD import has no explicit subtype parentheses; never infer outsider alignment or hearing from name",()=>{
   const f=fixture();
   const monster=makeCombatant({id:"fiend",name:"Fiend",team:"monsters",kind:"monster",templateId:"dretch",creatureType:"Outsider",position:{x:3,y:1},hp:10,hitDiceCount:2,abilities:{str:10,dex:10,con:10,int:10,wis:10,cha:10},bab:0,attacks:[]});monster.alignment="CM";
   f.state.combatants.push(monster);
-  f.raw.actors.push({...f.raw.actors[0]!,actorId:"fiend",creatureType:"outsider",binding:{kind:"srd-template",templateId:"dretch"},homePlaneId:"abyss",isExtraplanar:true,subtypeEvidence:{kind:"canonical-srd-type"}});
+  f.raw.actors.push({...f.raw.actors[0]!,actorId:"fiend",creatureType:"outsider",alignment:"CM",hitDiceCount:2,binding:{kind:"srd-template",templateId:"dretch"},homePlaneId:"abyss",isExtraplanar:true,subtypeEvidence:{kind:"canonical-srd-type"}});
   expect(resolveR4SceneFacts(f.raw,f.state,"pc",f.authority)).toMatchObject({kind:"manual"});
   f.raw.actors[1]!.subtypeEvidence={kind:"explicit-source",subtypes:["chaotic","evil"]};
   expect(resolveR4SceneFacts(f.raw,f.state,"pc",f.authority)).toMatchObject({kind:"verified",creatureFacts:{fiend:{subtypes:["chaotic","evil","extraplanar"]}}});

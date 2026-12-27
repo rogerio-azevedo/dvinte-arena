@@ -1,3 +1,4 @@
+import {authorR4HostFacts,captureR4Origins} from "./r4-host-facts";
 import { resolveSafeMusicSessionPreset } from "@/lib/audio/music-catalog";
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
@@ -145,6 +146,7 @@ import {
   findRollRequest,
   formatFallbackNoticePt,
   hasBlockingPendingRolls,
+  hasPendingCombatResolution,
 } from "@/lib/rules/interactive-rolls";
 import { validateSpellSubstitution } from "@/lib/rules/combat/artifact-substitution";
 import { abilityModifier } from "@/lib/rules/character";
@@ -2980,6 +2982,7 @@ export async function executeGmSessionCommand(
 
     const member = await requireActiveMember(tx, campaignId, userId);
     const isGm = member.role === "gm";
+    if(envelope.command.type==="gm_set_r4_scene_facts"&&!isGm)throw new GmCampaignError("Apenas o mestre pode adjudicar fatos da cena.",403);
     const [camp] = await tx
       .select()
       .from(gmCampaign)
@@ -3801,6 +3804,8 @@ export async function executeGmSessionCommand(
           },
         });
         const runId = randomUUID();
+        const r4Origins=captureR4Origins(runData,heroes,{campaignId,sessionId,runId,revision:sess.revision+1});
+        if(r4Origins.length)runData.r4CapturedOrigins=r4Origins;
         await tx.insert(gmEncounterRun).values({
           id: runId,
           campaignId,
@@ -4886,6 +4891,22 @@ export async function executeGmSessionCommand(
           actorUserId: userId,
           summary: `${target.name} agora está em modo ${cmd.control === "manual" ? "Manual (Mestre)" : "Automático (IA)"}.`,
         });
+        break;
+      }
+
+      case "gm_set_r4_scene_facts": {
+        if(!isGm)throw new GmCampaignError("Apenas o mestre pode adjudicar fatos da cena.",403);
+        if(sess.phase!=="combat"||!activeRunRow||activeRunRow.status!=="active"||activeRunRow.data.combat.status!=="active")
+          throw new GmCampaignError("Encontro ativo necessário.",409);
+        const run=structuredClone(activeRunRow.data);
+        if(hasPendingCombatResolution(run.combat)||hasBlockingPendingRolls(run.combat))
+          throw new GmCampaignError("Resolva as rolagens pendentes antes de adjudicar fatos da cena.",409);
+        const facts=authorR4HostFacts(run,{campaignId,sessionId,runId:activeRunRow.id,revision:sess.revision+1},userId,cmd.facts);
+        if(!facts)throw new GmCampaignError("Fatos da cena incompletos ou inconsistentes.",400);
+        run.r4HostFacts=facts;
+        await tx.update(gmEncounterRun).set({data:run,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
+        await appendEvent(tx,{campaignId,sessionId,visibility:"gm-secret",kind:"system",actorUserId:userId,
+          summary:"Fatos da cena adjudicados pelo Mestre (Palavras Divinas; apenas referência)."});
         break;
       }
 
