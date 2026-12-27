@@ -2,8 +2,8 @@
 
 import { useCompendium } from "@/components/compendium/CompendiumContext";
 import { isCampaignArtifactItemId } from "@/lib/game/gm-campaign/artifacts";
-import type { ItemComparison } from "@/lib/game/inventory";
-import { formatSigned } from "@/lib/game/labels";
+import type { EquipmentComparisonMetric, ItemComparison } from "@/lib/game/inventory";
+import { formatSigned, formatSpeed } from "@/lib/game/labels";
 
 export function ItemCompare({
   comparison,
@@ -22,7 +22,6 @@ export function ItemCompare({
 }) {
   const { openEntry } = useCompendium();
   if (!comparison) return <p className="text-sm text-[#b9a48a]">Escolha um item para ver o que muda.</p>;
-  const delta = comparison.ac.to - comparison.ac.from;
   const weapon = comparison.item.slot === "weapon";
   const isArtifact = isCampaignArtifactItemId(comparison.item.id);
   return (
@@ -49,10 +48,16 @@ export function ItemCompare({
           ? "Equipado"
           : `No lugar de ${comparison.equipped?.name ?? "um espaço vazio"}`}
       </p>
-      <p className="mt-1 text-xs text-[#d4a054]">
-        CA {comparison.ac.from} → {comparison.ac.to} ({formatSigned(delta)}) · Ataque {formatSigned(comparison.attack.from)} →{" "}
-        {formatSigned(comparison.attack.to)}
-      </p>
+      {comparison.ok && comparison.metrics && (
+        <section aria-label="Comparação do equipamento" className="mt-3 space-y-2">
+          <p className="text-xs leading-relaxed text-[#cbb89a]">
+            Prévia da ficha base equipada (sem buffs ou transformação){weapon && !equippedSlot ? " · mão principal" : ""}.
+          </p>
+          <ul className="grid gap-1.5 sm:grid-cols-2">
+            {comparison.metrics.map(metric => <ComparisonRow key={metric.id} metric={metric} />)}
+          </ul>
+        </section>
+      )}
       {comparison.error && <p className="mt-2 text-xs text-red-400">{comparison.error}</p>}
       {editable && comparison.ok && !equippedSlot && weapon && (
         <div className="mt-3 flex flex-wrap gap-2">
@@ -95,5 +100,32 @@ export function ItemCompare({
         </button>
       )}
     </div>
+  );
+}
+
+function ComparisonRow({ metric }: { metric: EquipmentComparisonMetric }) {
+  const { from, to, label, format, lowerIsBetter } = metric;
+  const unchanged = from === to;
+  const numericDelta = typeof from === "number" && typeof to === "number" ? to - from : null;
+  const rank = (v: number | string | null) => v === null ? Infinity : typeof v === "number" ? v : NaN;
+  const difference = unchanged || format === "text" ? 0 : (rank(to) > rank(from) ? 1 : -1) * (lowerIsBetter ? -1 : 1);
+  const color = difference > 0 ? "text-emerald-300" : difference < 0 ? "text-rose-300" : "text-[#cbb89a]";
+  const state = unchanged ? "Sem alteração" : format === "text" ? "Alteração" : difference > 0 ? "Melhora" : "Perda";
+  const formatValue = (v: number | string | null): string => {
+    if (v === null) return "Sem limite";
+    if (typeof v === "string") return v;
+    if (format === "signed" || format === "limit") return formatSigned(v);
+    if (format === "distance") return formatSpeed(v);
+    if (format === "percent") return v + "%";
+    return String(v);
+  };
+  const delta = numericDelta === null ? "" : format === "distance"
+    ? (numericDelta > 0 ? "+" : "") + formatSpeed(numericDelta)
+    : formatSigned(numericDelta) + (format === "percent" ? " p.p." : "");
+  return (
+    <li className={"min-w-0 rounded-md bg-black/25 px-2 py-1.5 text-xs leading-relaxed " + color} data-testid={"equipment-compare-" + metric.id}>
+      <p className="break-words">{label} {formatValue(from)} → {formatValue(to)}{delta && !unchanged ? " (" + delta + ")" : ""}</p>
+      <p className="text-[11px] font-medium">{difference > 0 ? "▲" : difference < 0 ? "▼" : "•"} {state}</p>
+    </li>
   );
 }

@@ -50,6 +50,18 @@ describe("CharacterSheet", () => {
     expect(screen.getByRole("button", { name: "Equipar" })).toBeTruthy();
   });
 
+  test("labels improved AC, lost movement, neutral comparisons and arcane failure in the equipment view", () => {
+    render(<CharacterSheet build={{ ...hero, armorId: "leather", shieldId: null, bag: ["breastplate"] }} editable perform={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /Peitoral de aço/ }));
+    const ac = screen.getByTestId("equipment-compare-ac");
+    expect(ac.textContent).toMatch(/Melhora/);
+    const speed = screen.getByTestId("equipment-compare-speed");
+    expect(speed.textContent).toMatch(/9 m → 6 m.*Perda/);
+    expect(screen.getByTestId("equipment-compare-asf").textContent).toMatch(/Perda/);
+    expect(screen.getByTestId("equipment-compare-damage-dice").textContent).toMatch(/Sem alteração/);
+    expect(screen.getByTestId("equipment-compare-armor-check").textContent).toMatch(/Perda/);
+  });
+
   test("equips a bag weapon in hand or as the secondary weapon", () => {
     const perform = vi.fn().mockResolvedValue(hero);
     render(

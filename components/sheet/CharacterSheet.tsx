@@ -29,7 +29,7 @@ import {
   type PlayerOwnedArtifactPowerView,
   type PlayerOwnedArtifactView,
 } from "@/lib/game/gm-campaign/artifacts";
-import { compareItem, equippedItem, type ItemComparison } from "@/lib/game/inventory";
+import { compareItem, equippedItem, equipmentComparisonMetrics, type ItemComparison } from "@/lib/game/inventory";
 import { ALIGNMENTS, ALIGNMENT_LABEL, formatSigned } from "@/lib/game/labels";
 import {
   effectiveCasterProgressions,
@@ -1151,5 +1151,6 @@ function selectedView(
     equipped: item,
     ac: { from: summary.ac, to: summary.ac },
     attack: { from: summary.attack, to: summary.attack },
+    metrics: equipmentComparisonMetrics(build, build),
   };
 }

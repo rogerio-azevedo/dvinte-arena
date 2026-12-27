@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
+import { summarizeBuild } from "./build-character";
+import { resolveLoadout } from "@/lib/data/srd";
 import type { CharacterBuild } from "@/lib/rules/types";
-import { compareItem, equipItem, unequipItem } from "./inventory";
+import { compareItem, equipItem, unequipItem, equipmentComparisonMetrics } from "./inventory";
 
 const fighter: CharacterBuild = {
   id: "c1",
@@ -95,5 +97,40 @@ describe("compareItem", () => {
     const compared = compareItem({ ...fighter, bag: ["ring-protection-1"] }, "ring-protection-1");
     expect(compared.ok).toBe(true);
     expect(compared.ac.to).toBe(compared.ac.from + 1);
+  });
+});
+
+describe("equipment comparison metrics are the equipped build, not invented penalties", () => {
+  test.each([["human", "breastplate", 30, 20], ["human", "full-plate", 30, 20], ["dwarf", "breastplate", 20, 20]])(
+    "%s equipping %s: exact speed and all metrics match actual equipment",
+    (raceId, itemId, oldSpeed, newSpeed) => {
+      const before: CharacterBuild = { ...fighter, raceId, armorId: "leather", shieldId: null, bag: [itemId] };
+      const unchanged = structuredClone(before);
+      const preview = compareItem(before, itemId);
+      const applied = equipItem(before, itemId);
+      expect(preview.ok).toBe(true);
+      expect(applied.ok).toBe(true);
+      if (!applied.ok) return;
+      expect(preview.metrics?.find(m => m.id === "speed")).toMatchObject({ from: oldSpeed, to: newSpeed });
+      expect(preview.metrics).toEqual(equipmentComparisonMetrics(before, applied.build));
+      expect(preview.metrics?.find(m => m.id === "touch")?.to).toBe(summarizeBuild(applied.build).touchAc);
+      expect(preview.metrics?.find(m => m.id === "armor-check")?.to).toBe(resolveLoadout(applied.build).armorCheck);
+      expect(preview.metrics?.find(m => m.id === "max-dex")?.to).toBe(resolveLoadout(applied.build).effectiveMaxDex);
+      expect(before).toEqual(unchanged);
+    },
+  );
+
+  test("druid's two armor items of the same category do not invent extra speed loss", () => {
+    const before: CharacterBuild = { ...fighter, raceId: "human", classId: "druid", armorId: "breastplate", shieldId: null, weaponId: "quarterstaff", bag: ["plus1-breastplate"] };
+    const preview = compareItem(before, "plus1-breastplate");
+    expect(preview.ok).toBe(true);
+    expect(preview.metrics?.find(m => m.id === "speed")).toMatchObject({ from: 20, to: 20 });
+    expect(preview.ac.to).toBe(preview.ac.from + 1);
+  });
+
+  test("illegal item does not create hypothetical metrics", () => {
+    const preview = compareItem({ ...fighter, classId: "wizard", bag: ["full-plate"] }, "full-plate");
+    expect(preview.ok).toBe(false);
+    expect(preview.metrics).toBeUndefined();
   });
 });

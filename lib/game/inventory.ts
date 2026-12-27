@@ -1,8 +1,8 @@
-import { resolveBuildItem, type CatalogItem, type ItemSlot } from "@/lib/data/srd";
+import { resolveBuildItem, resolveLoadout, type CatalogItem, type ItemSlot } from "@/lib/data/srd";
 import type { InventoryItemInstance } from "@/lib/data/compendium/schema";
 import type { CharacterBuild, EquipSlot, GearKey } from "@/lib/rules/types";
 import { focusedWeaponId, summarizeBuild } from "./build-character";
-import { multiclassProficiencies } from "./multiclass";
+import { effectiveCasterProgressions, multiclassProficiencies } from "./multiclass";
 
 export interface EquipResult {
   ok: true;
@@ -256,6 +256,16 @@ export function unequipItem(build: CharacterBuild, slot: EquipSlot): EquipResult
   };
 }
 
+export interface EquipmentComparisonMetric {
+  id: string;
+  label: string;
+  from: number | null | string;
+  to: number | null | string;
+  format: "number" | "signed" | "distance" | "percent" | "limit" | "text";
+  /** Inverse metrics (e.g. spell failure) reward smaller numbers. */
+  lowerIsBetter?: boolean;
+}
+
 export interface ItemComparison {
   ok: boolean;
   error?: string;
@@ -264,6 +274,33 @@ export interface ItemComparison {
   equipped: CatalogItem | null;
   ac: { from: number; to: number };
   attack: { from: number; to: number };
+  metrics?: EquipmentComparisonMetric[];
+}
+
+export function equipmentComparisonMetrics(before: CharacterBuild, after: CharacterBuild): EquipmentComparisonMetric[] {
+  const a = summarizeBuild(before), b = summarizeBuild(after);
+  const oldLoad = resolveLoadout(before), nextLoad = resolveLoadout(after);
+  const metrics: EquipmentComparisonMetric[] = [
+    { id: "ac", label: "CA", from: a.ac, to: b.ac, format: "number" },
+    { id: "touch", label: "CA de toque", from: a.touchAc, to: b.touchAc, format: "number" },
+    { id: "flat", label: "CA surpresa", from: a.flatFootedAc, to: b.flatFootedAc, format: "number" },
+    { id: "attack", label: "Ataque", from: a.attack, to: b.attack, format: "signed" },
+    { id: "damage", label: "Bônus de dano", from: a.damage, to: b.damage, format: "signed" },
+    { id: "damage-dice", label: "Dados de dano", from: a.race.size === "small" ? a.weapon.damageSmall : a.weapon.damageMedium, to: b.race.size === "small" ? b.weapon.damageSmall : b.weapon.damageMedium, format: "text" },
+    { id: "speed", label: "Deslocamento", from: a.speed, to: b.speed, format: "distance" },
+    { id: "max-dex", label: "DES máximo na CA", from: oldLoad.effectiveMaxDex, to: nextLoad.effectiveMaxDex, format: "limit" },
+    { id: "armor-check", label: "Penalidade de armadura/escudo", from: oldLoad.armorCheck, to: nextLoad.armorCheck, format: "signed" },
+  ];
+  // The general arcane failure value also matters for arcane scrolls/Anyspell.
+  // It must not be presented as a penalty for divine casting.
+  if (effectiveCasterProgressions(before).some(p => p.caster === "arcane") ||
+      oldLoad.arcaneSpellFailure !== nextLoad.arcaneSpellFailure) {
+    metrics.push({ id: "asf", label: "Falha arcana (magias arcanas)", from: oldLoad.arcaneSpellFailure, to: nextLoad.arcaneSpellFailure, format: "percent", lowerIsBetter: true });
+  }
+  if (a.invokingProgression) {
+    metrics.push({ id: "warlock-asf", label: "Falha de invocações (Bruxo)", from: oldLoad.warlockInvocationAsf, to: nextLoad.warlockInvocationAsf, format: "percent", lowerIsBetter: true });
+  }
+  return metrics;
 }
 
 export function compareItem(build: CharacterBuild, itemId: string, preferred?: EquipSlot): ItemComparison {
@@ -310,6 +347,7 @@ export function compareItem(build: CharacterBuild, itemId: string, preferred?: E
     equipped,
     ac: { from: current.ac, to: next.ac },
     attack: { from: current.attack, to: next.attack },
+    metrics: equipmentComparisonMetrics(build, trial.build),
   };
 }
 
