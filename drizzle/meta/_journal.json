@@ -239,6 +239,13 @@
       "when": 1798342179244,
       "tag": "0033_mcp_grimoire_anyspell_mesa",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798353671748,
+      "tag": "0034_gm_wizard_downtime",
+      "breakpoints": true
     }
   ]
 }

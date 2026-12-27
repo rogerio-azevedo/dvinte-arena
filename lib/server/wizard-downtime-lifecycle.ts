@@ -133,6 +133,8 @@ function stable(value:unknown):string {
 }
 const hash=(value:unknown)=>createHash("sha256").update(stable(value)).digest("hex");
 export function downtimeFingerprint(window:Readonly<DowntimeWindow>):string{return hash(window);}
+/** Host-only binding for approval receipts; not a public authorization token. */
+export function downtimeRequestFingerprint(request:Readonly<DowntimeRequest>,actorUserId:string):string{return hash({request,actorUserId});}
 function freeze<T>(value:T):T{
  if(value&&typeof value==="object"&&!Object.isFrozen(value)){Object.freeze(value);Object.values(value).forEach(freeze);}
  return value;
@@ -215,7 +217,7 @@ function previewUnchecked(raw:unknown,host:DowntimeHost):DowntimeProposal {
  if(!s||s.authoritative!==true||s.campaignId!==r.campaignId||s.clockId!==r.clockId||s.windowId!==r.windowId||
  !isInt(s.clockRevision)||!isInt(s.gameSeconds)||!id.safeParse(s.activeGmUserId).success||!id.safeParse(s.callerUserId).success||
  !participantsValid(s.affectedParticipants)||!s.noConflictingRunOrActivity||!(s.phase==="scene"||s.phase==="between-sessions"))return manual("unverified-host-clock-or-phase");
- const w=s.window,owners=ownerIds(s.affectedParticipants),requestFingerprint=hash({request:r,actorUserId:s.callerUserId});
+ const w=s.window,owners=ownerIds(s.affectedParticipants),requestFingerprint=downtimeRequestFingerprint(r,s.callerUserId);
  if(!owners.includes(s.callerUserId)&&s.callerUserId!==s.activeGmUserId)return manual("not-current-participant");
  if(w&&(!validWindow(w)||w.campaignId!==r.campaignId||w.clockId!==r.clockId||w.windowId!==r.windowId||
  w.gmUserId!==s.activeGmUserId||s.windowFingerprint!==downtimeFingerprint(w)||

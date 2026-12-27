@@ -14,3 +14,5 @@ export * from "./gm-hero-binding";
 export * from "./gm-copilot";
 export * from "./companions";
 export * from "./dice-styles";
+
+export * from "./gm-wizard-downtime";
