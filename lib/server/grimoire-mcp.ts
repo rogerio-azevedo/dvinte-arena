@@ -22,6 +22,7 @@ import {
   lobby,
   lobbyPlayer,
 } from "@/lib/db/schema";
+import { resolveLoadout } from "@/lib/data/srd";
 import { summarizeBuild } from "@/lib/game/build-character";
 import { findDomainSpellCircle } from "@/lib/game/domain-spells";
 import {
@@ -68,9 +69,13 @@ import type {
   CombatPreparedSpellEntry,
   HeroVitals,
 } from "@/lib/rules/types";
-import { listEligibleOwnWrittenAnyspellOptions } from "@/lib/server/anyspell";
+import {
+  listEligibleOwnWrittenAnyspellOptions,
+  prepareAnyspellOnBuild,
+} from "@/lib/server/anyspell";
 import {
   applyGrimoireCommand,
+  inscribeWizardSpellOnBuild,
   resolveSpellForProgression,
   validateSpellAlignmentRestrictions,
   validateWizardProhibitedSchool,
@@ -161,11 +166,44 @@ const learnSpontaneousOpSchema = z
   })
   .strict();
 
+const inscribeWizardOpSchema = z
+  .object({
+    action: z.literal("inscribe"),
+    spellId: z.string().trim().min(1).max(120),
+    sourceInstanceId: z.string().trim().min(1).max(120),
+  })
+  .strict();
+
+const prepareAnyspellOpSchema = z
+  .object({
+    action: z.literal("prepare-anyspell"),
+    domainSlotCircle: z.union([z.literal(3), z.literal(6)]),
+    spellId: z.string().trim().min(1).max(120),
+    progressionId: z.string().trim().min(1).max(60).optional(),
+    arcaneListId: z.enum(["wizard", "sorcerer", "bard", "assassin"]).optional(),
+    // gm-granted é estritamente proibido via MCP (exige fluxo dedicado e auditoria de Mestre na Mesa)
+    sourceKind: z.enum(["scroll", "spellbook"]),
+    sourceInstanceId: z.string().trim().min(1).max(120).optional(),
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    if (v.sourceKind === "scroll" && !v.sourceInstanceId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["sourceInstanceId"],
+        message:
+          "sourceInstanceId exato do pergaminho arcano é obrigatório quando sourceKind='scroll'.",
+      });
+    }
+  });
+
 export const GrimoireMcpOperationSchema = z.discriminatedUnion("action", [
   prepareOpSchema,
   unprepareOpSchema,
   replaceOpSchema,
   learnSpontaneousOpSchema,
+  inscribeWizardOpSchema,
+  prepareAnyspellOpSchema,
 ]);
 
 export type GrimoireMcpOperation = z.infer<typeof GrimoireMcpOperationSchema>;
@@ -1574,6 +1612,44 @@ export interface GrimoireCircleDiff {
   spellbookAfter: string[];
 }
 
+export interface GrimoireAnyspellDiff {
+  entryId: string;
+  domainSlotCircle: 3 | 6;
+  anyspellSpellId: "anyspell" | "anyspell-greater";
+  arcaneSpellId: string;
+  arcaneSpellNamePt: string;
+  arcaneListId: string;
+  arcaneCircle: number;
+  casterLevel: number;
+  expectedDc: number;
+  sourceKind: "scroll" | "spellbook";
+  sourceLabel: string;
+  sourceInstanceId?: string;
+  consumesSource: false;
+  preparationMinutes: 15;
+  hasSomaticComponent: boolean;
+  arcaneSpellFailurePercent: number;
+  runtimeExecutable: boolean;
+  executableViaMcp: boolean;
+  dedicatedSessionFlowGuidancePt?: string;
+}
+
+export interface GrimoireConsumedResourceSummary {
+  operationIndex: number;
+  kind: "scroll_inscription";
+  spellId: string;
+  spellNamePt: string;
+  sourceInstanceId: string;
+  sourceItemId: string;
+  sourceLabelPt: string;
+  pagesRequired: number;
+  usesBlessedBook: boolean;
+  inkCostCp: number;
+  studyHours: number;
+  spellcraftDc: number;
+  take10Total: number;
+}
+
 export interface GrimoireSimulationResult {
   valid: boolean;
   executableViaMcp: boolean;
@@ -1582,6 +1658,8 @@ export interface GrimoireSimulationResult {
   ambiguities: GrimoireAmbiguity[];
   operations: GrimoireOperationOutcome[];
   circleDiffs: GrimoireCircleDiff[];
+  anyspellDiffs: GrimoireAnyspellDiff[];
+  consumedResources: GrimoireConsumedResourceSummary[];
   totalCostCp: number;
   estimatedTimeNotes: string[];
   grimoireRevisionBefore: number;
@@ -1719,7 +1797,11 @@ export function simulateCharacterGrimoireChanges(
   const errors: Array<{ operationIndex: number | null; code: string; message: string }> = [];
   const warnings: string[] = [];
   const outcomes: GrimoireOperationOutcome[] = [];
+  const anyspellDiffs: GrimoireAnyspellDiff[] = [];
+  const consumedResources: GrimoireConsumedResourceSummary[] = [];
   const estimatedTimeNotes: string[] = [];
+  let totalCostCp = 0;
+  let hasInscription = false;
   let executableViaMcp = true;
 
   for (let i = 0; i < operations.length; i += 1) {
@@ -2033,6 +2115,11 @@ export function simulateCharacterGrimoireChanges(
       if (spellEntry.support === "reference" || spellEntry.support === "manual" || !runtimeExec) {
         warnings.push(
           `${spellEntry.namePt} (${resolvedCircle}º) possui suporte "${spellEntry.support}"${runtimeExec ? "" : " (sem automação de efeito em combate)"}.`,
+        );
+      }
+      if (op.metamagicFeatId === "persistent-spell") {
+        warnings.push(
+          `${spellEntry.namePt} com Magia Persistente ocupa espaço +6 e dura 24h (não é permanente); DMM consome tentativas de Expulsar/Repreender somente na conjuração autorizada, não no preparo.`,
         );
       }
       outcomes.push({
@@ -2370,6 +2457,223 @@ export function simulateCharacterGrimoireChanges(
         runtimeExecutable: runtimeExec,
         executableViaMcp: true,
       });
+      continue;
+    }
+
+    if (op.action === "inscribe") {
+      const res = inscribeWizardSpellOnBuild(
+        working,
+        { spellId: op.spellId, sourceInstanceId: op.sourceInstanceId },
+        { nowIso: options.nowIso },
+      );
+      if (!res.ok) {
+        const spellMeta = findCompendiumEntry(op.spellId, "spell") as SpellEntry | null;
+        if (res.manualRequired && res.assessment) {
+          executableViaMcp = false;
+          estimatedTimeNotes.push(
+            `Inscrição de ${res.assessment.spellNamePt}: ${res.assessment.studyHours}h (${res.assessment.pagesRequired} pág., ${res.assessment.inkCostCp / 100} PO, CD Identificar Mágica ${res.assessment.spellcraftDc} — requer rolagem manual).`,
+          );
+          warnings.push(res.error);
+        }
+        errors.push({
+          operationIndex: i,
+          code: res.code,
+          message: res.error,
+        });
+        outcomes.push({
+          index: i,
+          action: "inscribe",
+          ok: false,
+          labelPt: `Inscrever ${spellMeta?.namePt ?? op.spellId} no grimório`,
+          listId: "wizard",
+          slotCircle: res.assessment?.circle ?? spellMeta?.levelsByList.wizard ?? null,
+          slotKind: "spellbook",
+          spellId: spellMeta?.id ?? op.spellId,
+          support: res.manualRequired ? "manual" : (spellMeta?.support ?? "reference"),
+          runtimeExecutable: spellMeta ? isSpellRuntimeExecutable(spellMeta.id) : false,
+          executableViaMcp: false,
+          ...(res.assessment ? { costCp: res.assessment.inkCostCp, timeTextPt: `${res.assessment.studyHours}h` } : {}),
+          errorCode: res.code,
+          error: res.error,
+        });
+        continue;
+      }
+
+      working = res.build;
+      hasInscription = true;
+      totalCostCp += res.assessment.inkCostCp;
+      const spellEntry = findCompendiumEntry(res.assessment.spellId, "spell") as SpellEntry;
+      const runtimeExec = isSpellRuntimeExecutable(spellEntry.id);
+      estimatedTimeNotes.push(
+        `Inscrição de ${res.assessment.spellNamePt}: ${res.assessment.studyHours}h de estudo/escrita (${res.assessment.pagesRequired} pág., ${res.assessment.usesBlessedBook ? "Grimório Abençoado 0 PO" : `${res.assessment.inkCostCp / 100} PO tinta`}, consome pergaminho ${res.assessment.sourceInstanceId}).`,
+      );
+      if (spellEntry.support === "reference" || spellEntry.support === "manual" || !runtimeExec) {
+        warnings.push(
+          `${spellEntry.namePt} possui suporte "${spellEntry.support}"${runtimeExec ? "" : " (sem automação de efeito em combate)"}.`,
+        );
+      }
+      consumedResources.push({
+        operationIndex: i,
+        kind: "scroll_inscription",
+        spellId: res.assessment.spellId,
+        spellNamePt: res.assessment.spellNamePt,
+        sourceInstanceId: res.assessment.sourceInstanceId,
+        sourceItemId: res.assessment.sourceItemId,
+        sourceLabelPt: res.assessment.sourceLabelPt,
+        pagesRequired: res.assessment.pagesRequired,
+        usesBlessedBook: res.assessment.usesBlessedBook,
+        inkCostCp: res.assessment.inkCostCp,
+        studyHours: res.assessment.studyHours,
+        spellcraftDc: res.assessment.spellcraftDc,
+        take10Total: res.assessment.take10Total,
+      });
+      outcomes.push({
+        index: i,
+        action: "inscribe",
+        ok: true,
+        labelPt:
+          `Inscrever ${res.assessment.spellNamePt} (${res.assessment.circle}º Mago) via ${res.assessment.sourceLabelPt}` +
+          ` · ${res.assessment.usesBlessedBook ? "0 PO (Grimório Abençoado)" : `${res.assessment.inkCostCp / 100} PO tinta`} · ` +
+          `Tomar 10 = ${res.assessment.take10Total} (CD ${res.assessment.spellcraftDc}) · consome pergaminho`,
+        listId: "wizard",
+        slotCircle: res.assessment.circle,
+        slotKind: "spellbook",
+        spellId: spellEntry.id,
+        support: spellEntry.support,
+        runtimeExecutable: runtimeExec,
+        executableViaMcp: true,
+        costCp: res.assessment.inkCostCp,
+        timeTextPt: `${res.assessment.studyHours}h (downtime)`,
+      });
+      continue;
+    }
+
+    if (op.action === "prepare-anyspell") {
+      const mergedExisting: Record<string, AnyspellPreparationMeta> = {
+        ...(working.grimoire?.anyspellPreparations ?? {}),
+        ...activeVitalsAnyspell,
+      };
+      const res = prepareAnyspellOnBuild(
+        working,
+        {
+          domainSlotCircle: op.domainSlotCircle,
+          spellId: op.spellId,
+          progressionId: op.progressionId,
+          arcaneListId: op.arcaneListId,
+          sourceKind: op.sourceKind,
+          sourceInstanceId: op.sourceInstanceId,
+        },
+        {
+          allowGmGrantedSource: false,
+          inCombat: false,
+          spentPreparedEntryIds,
+          existingPreparations: mergedExisting,
+          nowIso: options.nowIso,
+        },
+      );
+
+      if (!res.ok) {
+        const spellMeta = findCompendiumEntry(op.spellId, "spell") as SpellEntry | null;
+        errors.push({
+          operationIndex: i,
+          code: res.code ? `ANYSPELL_${res.code.toUpperCase().replace(/-/g, "_")}` : "ANYSPELL_VALIDATION_FAILED",
+          message: res.error,
+        });
+        outcomes.push({
+          index: i,
+          action: "prepare-anyspell",
+          ok: false,
+          labelPt: `Preparar Anyspell (${op.domainSlotCircle}º domínio): ${spellMeta?.namePt ?? op.spellId}`,
+          listId: op.progressionId ?? "cleric",
+          slotCircle: op.domainSlotCircle,
+          slotKind: "anyspell",
+          spellId: spellMeta?.id ?? op.spellId,
+          support: spellMeta?.support ?? "reference",
+          runtimeExecutable: spellMeta ? isSpellRuntimeExecutable(spellMeta.id) : false,
+          executableViaMcp: false,
+          errorCode: res.code ?? "ANYSPELL_VALIDATION_FAILED",
+          error: res.error,
+        });
+        continue;
+      }
+
+      const prep = res.preparation;
+      const spellEntry = findCompendiumEntry(prep.arcaneSpellId, "spell") as SpellEntry | null;
+      const loadoutAsf = resolveLoadout(working).arcaneSpellFailure;
+      const isCampaignHero = options.contextType === "gm_hero";
+      const opExecutableViaMcp = !isCampaignHero;
+
+      if (isCampaignHero) {
+        executableViaMcp = false;
+        warnings.push(
+          `Anyspell (${prep.arcaneSpellNamePt}) em campanha (gm_hero) exige 15 minutos no relógio autorizado da sessão aberta. Abra a ficha na sessão da Mesa e use o comando dedicado de preparo Anyspell (MCP não contorna o relógio nem grava em sessão ao vivo).`,
+        );
+      } else {
+        working = res.build;
+      }
+
+      if (prep.hasSomaticComponent && loadoutAsf > 0) {
+        warnings.push(
+          `${prep.arcaneSpellNamePt} via Anyspell possui componente gestual e sofrerá ${loadoutAsf}% de Falha Arcana (ASF) na conjuração com a armadura/escudo atual.`,
+        );
+      }
+      if (prep.requiresManualAdjudication) {
+        warnings.push(
+          `${prep.arcaneSpellNamePt} preparada via Anyspell requer adjudicação manual na conjuração (sem automação de efeito no motor).`,
+        );
+      }
+
+      estimatedTimeNotes.push(
+        `Anyspell (${prep.domainSlotCircle}º domínio → ${prep.arcaneSpellNamePt} ${prep.arcaneCircle}º arcano): 15 minutos de preparo, sem consumir a fonte escrita (${prep.sourceLabel}).`,
+      );
+
+      anyspellDiffs.push({
+        entryId: prep.entryId,
+        domainSlotCircle: prep.domainSlotCircle,
+        anyspellSpellId: prep.anyspellSpellId,
+        arcaneSpellId: prep.arcaneSpellId,
+        arcaneSpellNamePt: prep.arcaneSpellNamePt,
+        arcaneListId: prep.arcaneListId,
+        arcaneCircle: prep.arcaneCircle,
+        casterLevel: prep.casterLevel,
+        expectedDc: res.expectedDc,
+        sourceKind: op.sourceKind,
+        sourceLabel: prep.sourceLabel,
+        ...(prep.sourceInstanceId ? { sourceInstanceId: prep.sourceInstanceId } : {}),
+        consumesSource: false,
+        preparationMinutes: 15,
+        hasSomaticComponent: prep.hasSomaticComponent,
+        arcaneSpellFailurePercent: prep.hasSomaticComponent ? loadoutAsf : 0,
+        runtimeExecutable: res.executable,
+        executableViaMcp: opExecutableViaMcp,
+        ...(isCampaignHero
+          ? {
+              dedicatedSessionFlowGuidancePt:
+                "Abra a sessão ativa na Mesa (fora de combate) e use o fluxo dedicado Anyspell na ficha para contabilizar os 15 minutos no relógio da exploração.",
+            }
+          : {}),
+      });
+
+      outcomes.push({
+        index: i,
+        action: "prepare-anyspell",
+        ok: true,
+        labelPt:
+          `Preparar via ${prep.domainSlotCircle === 6 ? "Anyspell Maior" : "Anyspell"} (${prep.domainSlotCircle}º domínio): ` +
+          `${prep.arcaneSpellNamePt} (${prep.arcaneCircle}º ${prep.arcaneListId}, NC ${prep.casterLevel}, CD ${res.expectedDc} SAB)` +
+          ` · fonte ${prep.sourceLabel} (não consumida)` +
+          `${isCampaignHero ? " · [abrir fluxo dedicado na sessão da Mesa]" : ""}`,
+        listId: prep.progressionId,
+        slotCircle: prep.domainSlotCircle,
+        slotKind: "anyspell",
+        spellId: prep.arcaneSpellId,
+        entryId: prep.entryId,
+        support: isCampaignHero ? "manual" : (spellEntry?.support ?? "reference"),
+        runtimeExecutable: res.executable,
+        executableViaMcp: opExecutableViaMcp,
+        costCp: 0,
+        timeTextPt: "15 minutos",
+      });
     }
   }
 
@@ -2394,6 +2698,7 @@ export function simulateCharacterGrimoireChanges(
   if (working.grimoire) {
     working = {
       ...working,
+      ...(hasInscription ? { shopRevision: (initialBuild.shopRevision ?? 0) + 1 } : {}),
       grimoire: {
         ...working.grimoire,
         revision: grimoireRevisionAfter,
@@ -2414,7 +2719,9 @@ export function simulateCharacterGrimoireChanges(
     ambiguities,
     operations: outcomes,
     circleDiffs,
-    totalCostCp: 0,
+    anyspellDiffs,
+    consumedResources,
+    totalCostCp,
     estimatedTimeNotes,
     grimoireRevisionBefore,
     grimoireRevisionAfter,

@@ -618,6 +618,8 @@ export async function runPreviewCharacterGrimoireChanges(
         const summarySnapshot: Record<string, unknown> = {
           operations: sim.operations,
           circleDiffs: sim.circleDiffs,
+          anyspellDiffs: sim.anyspellDiffs,
+          consumedResources: sim.consumedResources,
           totalCostCp: sim.totalCostCp,
           totalCostGp: sim.totalCostCp / 100,
           estimatedTimeNotes: sim.estimatedTimeNotes,
@@ -683,6 +685,8 @@ export async function runPreviewCharacterGrimoireChanges(
         activeState: loaded.activeState,
         operations: sim.operations,
         circleDiffs: sim.circleDiffs,
+        anyspellDiffs: sim.anyspellDiffs,
+        consumedResources: sim.consumedResources,
         totalCostCp: sim.totalCostCp,
         totalCostGp: sim.totalCostCp / 100,
         estimatedTimeNotes: sim.estimatedTimeNotes,

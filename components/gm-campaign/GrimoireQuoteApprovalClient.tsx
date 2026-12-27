@@ -78,6 +78,28 @@ interface GrimoireQuoteDetailResponse {
   summary: {
     operations: GrimoireOperationSummary[];
     circleDiffs: GrimoireCircleDiffSummary[];
+    anyspellDiffs?: Array<{
+      entryId: string;
+      domainSlotCircle: 3 | 6;
+      arcaneSpellNamePt: string;
+      arcaneCircle: number;
+      arcaneListId: string;
+      casterLevel: number;
+      expectedDc: number;
+      sourceLabel: string;
+      arcaneSpellFailurePercent: number;
+      runtimeExecutable: boolean;
+    }>;
+    consumedResources?: Array<{
+      spellNamePt: string;
+      sourceLabelPt: string;
+      pagesRequired: number;
+      usesBlessedBook: boolean;
+      inkCostCp: number;
+      studyHours: number;
+      spellcraftDc: number;
+      take10Total: number;
+    }>;
     totalCostCp?: number;
     totalCostGp?: number;
     estimatedTimeNotes?: string[];
@@ -529,6 +551,62 @@ export function GrimoireQuoteApprovalClient({ quoteId }: { quoteId: string }) {
                     → <code className="text-emerald-200">{diff.spellbookAfter.join(", ")}</code>
                   </p>
                 )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Preparos Anyspell */}
+      {(s.anyspellDiffs?.length ?? 0) > 0 && (
+        <section className="rounded-2xl border border-[#3a2a1c] bg-[#1a130e] p-4 sm:p-5 space-y-2.5">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-[#f0c36a]">
+            Preparos Arcanos via Anyspell (15 min · fonte não consumida)
+          </h2>
+          <div className="space-y-2">
+            {s.anyspellDiffs!.map((a) => (
+              <div
+                key={a.entryId}
+                className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs space-y-1"
+              >
+                <p className="font-semibold text-[#f3e6d0]">
+                  Domínio {a.domainSlotCircle}º → {a.arcaneSpellNamePt} ({a.arcaneCircle}º{" "}
+                  {a.arcaneListId})
+                </p>
+                <p className="text-[#b9a48a]">
+                  NC {a.casterLevel} · CD {a.expectedDc} (SAB) · Fonte: {a.sourceLabel} (mantida no
+                  inventário)
+                  {a.arcaneSpellFailurePercent > 0
+                    ? ` · ASF ${a.arcaneSpellFailurePercent}%`
+                    : ""}
+                  {a.runtimeExecutable ? " · Executável no motor" : " · Adjudicação manual"}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Materiais e pergaminhos consumidos na inscrição */}
+      {(s.consumedResources?.length ?? 0) > 0 && (
+        <section className="rounded-2xl border border-[#3a2a1c] bg-[#1a130e] p-4 sm:p-5 space-y-2.5">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-[#f0c36a]">
+            Recursos consumidos na inscrição de grimório
+          </h2>
+          <div className="space-y-2">
+            {s.consumedResources!.map((r, idx) => (
+              <div
+                key={`${r.spellNamePt}-${idx}`}
+                className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs space-y-1"
+              >
+                <p className="font-semibold text-[#f3e6d0]">
+                  {r.spellNamePt} · {r.pagesRequired} página(s) · {r.studyHours}h
+                </p>
+                <p className="text-[#b9a48a]">
+                  Pergaminho consumido: {r.sourceLabelPt} · Tinta:{" "}
+                  {r.usesBlessedBook ? "0 PO (Grimório Abençoado)" : formatCpPt(r.inkCostCp)} ·
+                  Identificar Mágica Tomar 10 = {r.take10Total} (CD {r.spellcraftDc})
+                </p>
               </div>
             ))}
           </div>

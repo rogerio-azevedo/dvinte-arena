@@ -1,5 +1,7 @@
+import { randomUUID } from "node:crypto";
 import { findDomainSpellCircle } from "@/lib/game/domain-spells";
 import { z } from "zod";
+import { hydrateLegacyInventory } from "@/lib/data/compendium/adapters";
 import { metamagicSlotAdjustment, validateDurationMetamagic } from "@/lib/rules/spells/metamagic";
 import {
   CLERIC_CORE_DOMAINS,
@@ -7,9 +9,11 @@ import {
   SPELL_COMPENDIUM_GM_DOMAINS,
   SPELL_DOMAIN_GM_APPROVAL_ID,
 } from "@/lib/data/compendium/glossary";
+import { COMPENDIUM_RULES_VERSION } from "@/lib/data/compendium/legal";
 import { findCompendiumEntry } from "@/lib/data/compendium/query";
-import type { SpellEntry } from "@/lib/data/compendium/schema";
+import type { EconomyLedgerEntry, SpellEntry } from "@/lib/data/compendium/schema";
 import { summarizeBuild } from "@/lib/game/build-character";
+import { withoutOne } from "@/lib/game/inventory";
 import {
   canAccessDomainSpellsForProgression,
   canonicalGrimoireCircleKey,
@@ -36,7 +40,12 @@ import {
   normalizedClasses,
   type ActiveCasterProgression,
 } from "@/lib/game/multiclass";
-import { anyspellDomainEntryId, anyspellSpecForCircle, isAnyspellSpellId } from "@/lib/rules/anyspell";
+import {
+  anyspellDomainEntryId,
+  anyspellSpecForCircle,
+  isAnyspellSpellId,
+  parseScrollItemId,
+} from "@/lib/rules/anyspell";
 import type {
   CharacterBuild,
   CharacterGrimoire,
@@ -135,6 +144,12 @@ export const GrimoireCommandSchema = z.discriminatedUnion("action", [
     domainSlotCircle: z.union([z.literal(3), z.literal(6)]),
     entryId: z.string().min(1).optional(),
     progressionId: z.string().min(1).optional(),
+    expectedRevision: z.number().int().min(0).optional(),
+  }),
+  z.object({
+    action: z.literal("inscribe"),
+    spellId: z.string().min(1),
+    sourceInstanceId: z.string().min(1),
     expectedRevision: z.number().int().min(0).optional(),
   }),
 ]);
@@ -366,6 +381,322 @@ function cloneGrimoire(current: CharacterBuild): CharacterGrimoire {
   };
 }
 
+export interface WizardInscriptionAssessment {
+  spellId: string;
+  spellNamePt: string;
+  circle: number;
+  pagesRequired: number;
+  usesBlessedBook: boolean;
+  inkCostCp: number;
+  studyHours: number;
+  spellcraftDc: number;
+  spellcraftRanks: number;
+  spellcraftBonus: number;
+  take10Total: number;
+  take10Passes: boolean;
+  sourceInstanceId: string;
+  sourceItemId: string;
+  sourceLabelPt: string;
+  consumesScroll: true;
+}
+
+export type InscribeWizardSpellResult =
+  | {
+      ok: true;
+      build: CharacterBuild;
+      assessment: WizardInscriptionAssessment;
+      ledgerEntry: EconomyLedgerEntry;
+    }
+  | {
+      ok: false;
+      code:
+        | "NO_WIZARD_PROGRESSION"
+        | "SPELL_NOT_FOUND"
+        | "SPELL_NOT_ON_WIZARD_LIST"
+        | "ALIGNMENT_FORBIDDEN"
+        | "PROHIBITED_SCHOOL"
+        | "ALREADY_IN_SPELLBOOK"
+        | "SCROLL_NOT_FOUND"
+        | "SCROLL_DIVINE"
+        | "SCROLL_UNIDENTIFIED"
+        | "SCROLL_DEPLETED"
+        | "SCROLL_SPELL_MISMATCH"
+        | "SPELLCRAFT_UNTRAINED"
+        | "INSCRIPTION_REQUIRES_ROLL_MANUAL"
+        | "INSUFFICIENT_GOLD";
+      error: string;
+      status: number;
+      manualRequired?: boolean;
+      assessment?: WizardInscriptionAssessment;
+    };
+
+/**
+ * Inscrição legítima de magia no grimório do Mago (SRD 3.5 PHB p. 179):
+ * - Exige progressão ativa de Mago, magia na lista de Mago, escola permitida e tendência válida;
+ * - Exige fonte escrita arcana REAL no inventário identificada por `sourceInstanceId` (pergaminho arcano
+ *   identificado com cargas > 0 contendo exatamente a magia alvo; nunca divino nem catálogo gratuito);
+ * - Calcula páginas (1 para 0º círculo, `circle` para 1º–9º), tinta (100 PO/página, ou 0 PO se possuir
+ *   Grimório Abençoado `blessed-book` identificado), tempo (24h) e CD de Identificar Mágica (15 + círculo);
+ * - Política determinística sem RNG: exige treinamento em Identificar Mágica e Tomar 10 >= CD (10 + bônus >= 15 + círculo);
+ *   quando Tomar 10 não atinge a CD, falha fechado (`INSCRIPTION_REQUIRES_ROLL_MANUAL`) sem gastar ouro nem pergaminho;
+ * - No sucesso atômico: debita tinta em PC (nunca negativo), consome 1 carga/unidade do pergaminho exato,
+ *   inscreve a magia em `grimoire.spellbook`, registra `economyLog` e incrementa `grimoire.revision` e `shopRevision`.
+ */
+export function inscribeWizardSpellOnBuild(
+  current: CharacterBuild,
+  input: {
+    spellId: string;
+    sourceInstanceId: string;
+  },
+  options: { nowIso?: string } = {},
+): InscribeWizardSpellResult {
+  const progressions = effectiveCasterProgressions(current);
+  const wizardProg = progressions.find((p) => p.listId === "wizard");
+  if (!wizardProg || wizardProg.casterLevel <= 0) {
+    return {
+      ok: false,
+      code: "NO_WIZARD_PROGRESSION",
+      error: "Inscrição em grimório exige progressão conjuradora ativa de Mago.",
+      status: 400,
+    };
+  }
+
+  const spellEntry = findCompendiumEntry(input.spellId, "spell") as SpellEntry | null;
+  if (!spellEntry) {
+    return {
+      ok: false,
+      code: "SPELL_NOT_FOUND",
+      error: `Magia desconhecida no compêndio: ${input.spellId}`,
+      status: 400,
+    };
+  }
+
+  const circle = spellEntry.levelsByList.wizard;
+  if (circle === undefined) {
+    return {
+      ok: false,
+      code: "SPELL_NOT_ON_WIZARD_LIST",
+      error: `${spellEntry.namePt} não pertence à lista arcana de Mago.`,
+      status: 400,
+    };
+  }
+
+  const alignErr = validateSpellAlignmentRestrictions(current, spellEntry, wizardProg);
+  if (alignErr) {
+    return {
+      ok: false,
+      code: "ALIGNMENT_FORBIDDEN",
+      error: alignErr,
+      status: 400,
+    };
+  }
+
+  const schoolErr = validateWizardProhibitedSchool(current, spellEntry, wizardProg);
+  if (schoolErr) {
+    return {
+      ok: false,
+      code: "PROHIBITED_SCHOOL",
+      error: schoolErr,
+      status: 400,
+    };
+  }
+
+  if (current.grimoire?.spellbook?.includes(spellEntry.id)) {
+    return {
+      ok: false,
+      code: "ALREADY_IN_SPELLBOOK",
+      error: `${spellEntry.namePt} já está inscrita no grimório do Mago.`,
+      status: 400,
+    };
+  }
+
+  const hydratedInstances = current.inventoryInstances
+    ? structuredClone(current.inventoryInstances)
+    : hydrateLegacyInventory(current, current.rulesVersion ?? COMPENDIUM_RULES_VERSION);
+
+  const instIdx = hydratedInstances.findIndex(
+    (entry) => entry.instanceId === input.sourceInstanceId,
+  );
+  if (instIdx < 0) {
+    return {
+      ok: false,
+      code: "SCROLL_NOT_FOUND",
+      error: `Fonte escrita (${input.sourceInstanceId}) não encontrada no inventário do personagem.`,
+      status: 400,
+    };
+  }
+  const inst = hydratedInstances[instIdx]!;
+  const parsedScroll = parseScrollItemId(inst.itemId);
+  if (!parsedScroll) {
+    return {
+      ok: false,
+      code: "SCROLL_NOT_FOUND",
+      error: "O item informado não é um pergaminho de magia válido para inscrição.",
+      status: 400,
+    };
+  }
+  if (parsedScroll.tradition !== "arcane") {
+    return {
+      ok: false,
+      code: "SCROLL_DIVINE",
+      error: "Pergaminho divino não pode ser copiado para o grimório arcano de Mago.",
+      status: 400,
+    };
+  }
+  if (inst.identified === false) {
+    return {
+      ok: false,
+      code: "SCROLL_UNIDENTIFIED",
+      error: "O pergaminho arcano precisa estar identificado antes de ser inscrito no grimório.",
+      status: 400,
+    };
+  }
+  const currentQty = typeof inst.quantity === "number" ? inst.quantity : 1;
+  const currentCharges = typeof inst.charges === "number" ? inst.charges : 1;
+  if (currentQty <= 0 || currentCharges <= 0) {
+    return {
+      ok: false,
+      code: "SCROLL_DEPLETED",
+      error: "Este pergaminho arcano não possui cargas disponíveis.",
+      status: 400,
+    };
+  }
+  if (parsedScroll.spellId !== spellEntry.id) {
+    return {
+      ok: false,
+      code: "SCROLL_SPELL_MISMATCH",
+      error: `O pergaminho "${inst.instanceId}" contém "${parsedScroll.spellId}", e não "${spellEntry.namePt}" (${spellEntry.id}).`,
+      status: 400,
+    };
+  }
+
+  const pagesRequired = circle === 0 ? 1 : circle;
+  const usesBlessedBook =
+    hydratedInstances.some(
+      (i) => i.itemId === "blessed-book" && i.identified !== false && i.quantity > 0,
+    ) ||
+    (!current.inventoryInstances && Boolean(current.bag?.includes("blessed-book")));
+  const inkCostCp = usesBlessedBook ? 0 : pagesRequired * 10_000; // 100 PO = 10.000 PC por página
+  const studyHours = 24;
+  const spellcraftDc = 15 + circle;
+  const spellcraftRanks = current.skillRanks?.spellcraft ?? 0;
+  const summary = summarizeBuild(current);
+  const spellcraftBonus =
+    summary.skills.find((s) => s.id === "spellcraft")?.total ?? 0;
+  const take10Total = 10 + spellcraftBonus;
+  const take10Passes = spellcraftRanks >= 1 && take10Total >= spellcraftDc;
+
+  const sourceLabelPt =
+    inst.resolved?.namePt ??
+    `Pergaminho arcano de ${spellEntry.namePt} (NC ${parsedScroll.casterLevel})`;
+
+  const assessment: WizardInscriptionAssessment = {
+    spellId: spellEntry.id,
+    spellNamePt: spellEntry.namePt,
+    circle,
+    pagesRequired,
+    usesBlessedBook,
+    inkCostCp,
+    studyHours,
+    spellcraftDc,
+    spellcraftRanks,
+    spellcraftBonus,
+    take10Total,
+    take10Passes,
+    sourceInstanceId: inst.instanceId,
+    sourceItemId: inst.itemId,
+    sourceLabelPt,
+    consumesScroll: true,
+  };
+
+  if (spellcraftRanks < 1) {
+    return {
+      ok: false,
+      code: "SPELLCRAFT_UNTRAINED",
+      error:
+        `Identificar Mágica exige treinamento (ao menos 1 graduação) para decifrar e inscrever ${spellEntry.namePt} (CD ${spellcraftDc}).`,
+      status: 400,
+      assessment,
+    };
+  }
+
+  if (!take10Passes) {
+    return {
+      ok: false,
+      code: "INSCRIPTION_REQUIRES_ROLL_MANUAL",
+      error:
+        `Tomar 10 em Identificar Mágica (${take10Total} = 10 + ${spellcraftBonus}) não atinge a CD ${spellcraftDc} para inscrever ${spellEntry.namePt}. ` +
+        `Rolagens de dados pertencem ao motor próprio de jogo (nunca ao MCP); realize o teste manualmente na mesa (${pagesRequired} pág., ${inkCostCp / 100} PO, ${studyHours}h).`,
+      status: 422,
+      manualRequired: true,
+      assessment,
+    };
+  }
+
+  const currentGoldCp = current.goldCp ?? 0;
+  if (currentGoldCp < inkCostCp) {
+    return {
+      ok: false,
+      code: "INSUFFICIENT_GOLD",
+      error:
+        `Ouro insuficiente para materiais/tinta de inscrição de ${spellEntry.namePt}: requer ${inkCostCp / 100} PO (${pagesRequired} página(s)), saldo atual ${Math.floor(currentGoldCp / 100)} PO.`,
+      status: 400,
+      assessment,
+    };
+  }
+
+  // Consome 1 carga/unidade do pergaminho exato (SRD 3.5: copiar de pergaminho apaga a escrita)
+  let nextBag = [...(current.bag ?? [])];
+  if (typeof inst.charges === "number" && inst.charges > 1) {
+    hydratedInstances[instIdx] = { ...inst, charges: inst.charges - 1 };
+  } else if (currentQty > 1) {
+    hydratedInstances[instIdx] = { ...inst, quantity: currentQty - 1 };
+    if (nextBag.includes(inst.itemId)) nextBag = withoutOne(nextBag, inst.itemId);
+  } else {
+    hydratedInstances.splice(instIdx, 1);
+    if (nextBag.includes(inst.itemId)) nextBag = withoutOne(nextBag, inst.itemId);
+  }
+
+  const nextGoldCp = currentGoldCp - inkCostCp;
+  const nowIso = options.nowIso ?? new Date().toISOString();
+  const ledgerEntry: EconomyLedgerEntry = {
+    txId: randomUUID(),
+    at: nowIso,
+    kind: "consume",
+    itemId: inst.itemId,
+    instanceId: inst.instanceId,
+    labelPt: `Inscrição no grimório: ${spellEntry.namePt} (${circle}º círculo)`,
+    quantity: 1,
+    deltaCp: -inkCostCp,
+    balanceAfterCp: nextGoldCp,
+    notePt:
+      `Copiada de ${sourceLabelPt} · ${pagesRequired} pág. · ` +
+      `${usesBlessedBook ? "Grimório Abençoado (0 PO)" : `${inkCostCp / 100} PO tinta`} · ` +
+      `${studyHours}h · Identificar Mágica Tomar 10 = ${take10Total} (CD ${spellcraftDc}).`,
+  };
+
+  const grimoire = cloneGrimoire(current);
+  grimoire.spellbook!.push(spellEntry.id);
+  grimoire.spellSnapshots![spellEntry.id] = snapshotSpell(spellEntry, circle);
+
+  const nextBuild: CharacterBuild = {
+    ...current,
+    goldCp: nextGoldCp,
+    bag: nextBag,
+    inventoryInstances: hydratedInstances,
+    shopRevision: (current.shopRevision ?? 0) + 1,
+    economyLog: [...(current.economyLog ?? []), ledgerEntry].slice(-200),
+    grimoire,
+  };
+
+  return {
+    ok: true,
+    build: nextBuild,
+    assessment,
+    ledgerEntry,
+  };
+}
+
 /**
  * Executa operações do Grimório SRD 3.5 (0º–9º círculo, 615 magias + listas de Assassino/Algoz + domínios)
  * com validação formal de multiclasse, capacidade normal/domínio independente e revisão otimista no servidor.
@@ -510,6 +841,25 @@ export function applyGrimoireCommand(
       return { ok: false, error: "Não é possível limpar um preparo Anyspell gasto, em combate ou de outro espaço.", status: 400 };
     }
     const res = clearAnyspellOnBuild(current, command);
+    if (!res.ok) {
+      return { ok: false, error: res.error, status: res.status };
+    }
+    return { ok: true, build: res.build };
+  }
+
+  if (command.action === "inscribe") {
+    if (options.inCombat) {
+      return {
+        ok: false,
+        error: "Inscrição no grimório exige 24 horas de estudo fora de combate.",
+        status: 409,
+      };
+    }
+    const res = inscribeWizardSpellOnBuild(
+      current,
+      { spellId: command.spellId, sourceInstanceId: command.sourceInstanceId },
+      { nowIso: options.nowIso },
+    );
     if (!res.ok) {
       return { ok: false, error: res.error, status: res.status };
     }

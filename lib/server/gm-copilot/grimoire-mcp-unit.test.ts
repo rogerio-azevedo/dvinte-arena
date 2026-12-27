@@ -669,4 +669,282 @@ describe("P0 — MCP Grimório: Escopos, Leitura Canônica, Opções e Preview P
     expect(okPrep.valid).toBe(true);
     expect(okPrep.finalBuild.grimoire?.preparedSpells?.["2"]).toEqual(["barkskin"]);
   });
+
+  it("P2 — Inscrição legítima de Mago (compra de pergaminho separada, tinta 100 PO/pág, Take-10, Grimório Abençoado, falhas atômicas)", () => {
+    const wizBase = makeSyntheticWizardSpecialist();
+    // 1. Comprar pergaminho arcano de Velocidade (haste, 3º círculo) via Loja NÃO inscreve a magia!
+    const bought = applyEconomyCommand(wizBase, {
+      action: "scroll-buy",
+      spellId: "haste",
+      tradition: "arcane",
+    });
+    expect(bought.ok).toBe(true);
+    if (!bought.ok) return;
+    const scrollInst = bought.build.inventoryInstances!.at(-1)!;
+    expect(bought.build.grimoire?.spellbook).not.toContain("haste");
+
+    // 2. Lote atômico: inscrever haste + preparar haste no 3º círculo
+    const goldBefore = bought.build.goldCp ?? 0;
+    const simOk = simulateCharacterGrimoireChanges(
+      bought.build,
+      [
+        { action: "inscribe", spellId: "haste", sourceInstanceId: scrollInst.instanceId },
+        { action: "prepare", spellId: "haste", slotCircle: 3, slotKind: "normal", quantity: 1 },
+      ],
+      { contextType: "global" },
+    );
+    expect(simOk.valid).toBe(true);
+    expect(simOk.executableViaMcp).toBe(true);
+    expect(simOk.totalCostCp).toBe(30_000); // 3 páginas × 100 PO = 300 PO
+    expect(simOk.finalBuild.goldCp).toBe(goldBefore - 30_000);
+    expect(simOk.finalBuild.grimoire?.spellbook).toContain("haste");
+    expect(simOk.finalBuild.grimoire?.preparedSpells?.["3"]).toContain("haste");
+    // Pergaminho exato foi consumido
+    expect(
+      simOk.finalBuild.inventoryInstances?.some((i) => i.instanceId === scrollInst.instanceId),
+    ).toBe(false);
+    expect(() =>
+      assertCharacterGrimoireInvariants(bought.build, simOk.finalBuild, {
+        allowInscriptionResourceChanges: true,
+        expectedGoldDeltaCp: -30_000,
+      }),
+    ).not.toThrow();
+
+    // 3. Grimório Abençoado (blessed-book) isenta custo de tinta (0 PO), mas ainda consome pergaminho
+    const withBlessed: CharacterBuild = {
+      ...bought.build,
+      goldCp: 0,
+      inventoryInstances: [
+        ...(bought.build.inventoryInstances ?? []),
+        {
+          instanceId: "inst-blessed-1",
+          itemId: "blessed-book",
+          quantity: 1,
+          identified: true,
+          origin: "loot",
+          rulesVersion: "srd-3.5-dvinte-v1",
+        },
+      ],
+    };
+    const simBlessed = simulateCharacterGrimoireChanges(
+      withBlessed,
+      [{ action: "inscribe", spellId: "haste", sourceInstanceId: scrollInst.instanceId }],
+      { contextType: "global" },
+    );
+    expect(simBlessed.valid).toBe(true);
+    expect(simBlessed.totalCostCp).toBe(0);
+    expect(simBlessed.finalBuild.goldCp).toBe(0);
+    expect(simBlessed.consumedResources[0]?.usesBlessedBook).toBe(true);
+
+    // 4. Ouro insuficiente falha fechado (nunca saldo negativo!)
+    const brokeWiz: CharacterBuild = { ...bought.build, goldCp: 10_000 }; // só 100 PO, precisa 300 PO
+    const simBroke = simulateCharacterGrimoireChanges(
+      brokeWiz,
+      [{ action: "inscribe", spellId: "haste", sourceInstanceId: scrollInst.instanceId }],
+      { contextType: "global" },
+    );
+    expect(simBroke.valid).toBe(false);
+    expect(simBroke.errors[0]?.code).toBe("INSUFFICIENT_GOLD");
+
+    // 5. Tomar 10 insuficiente (Identificar Mágica baixo) -> manual, nunca rola RNG no MCP!
+    const lowSkillWiz: CharacterBuild = {
+      ...bought.build,
+      baseScores: { ...bought.build.baseScores, int: 12 }, // +1 INT + 1 rank = +2 -> Take 10 = 12 < DC 18
+      skillRanks: { concentration: 10, spellcraft: 1 },
+    };
+    const simManual = simulateCharacterGrimoireChanges(
+      lowSkillWiz,
+      [{ action: "inscribe", spellId: "haste", sourceInstanceId: scrollInst.instanceId }],
+      { contextType: "global" },
+    );
+    expect(simManual.valid).toBe(false);
+    expect(simManual.executableViaMcp).toBe(false);
+    expect(simManual.errors[0]?.code).toBe("INSCRIPTION_REQUIRES_ROLL_MANUAL");
+
+    // 6. Pergaminho de escola proibida (enchantment: charm-person) é bloqueado
+    const boughtProhibited = applyEconomyCommand(wizBase, {
+      action: "scroll-buy",
+      spellId: "charm-person",
+      tradition: "arcane",
+    });
+    expect(boughtProhibited.ok).toBe(true);
+    if (!boughtProhibited.ok) return;
+    const prohibScroll = boughtProhibited.build.inventoryInstances!.at(-1)!;
+    const simProhib = simulateCharacterGrimoireChanges(
+      boughtProhibited.build,
+      [{ action: "inscribe", spellId: "charm-person", sourceInstanceId: prohibScroll.instanceId }],
+      { contextType: "global" },
+    );
+    expect(simProhib.valid).toBe(false);
+    expect(simProhib.errors[0]?.code).toBe("PROHIBITED_SCHOOL");
+
+    // 7. Pergaminho divino ou ID errado rejeitado
+    const simWrongId = simulateCharacterGrimoireChanges(
+      bought.build,
+      [{ action: "inscribe", spellId: "haste", sourceInstanceId: "inst-inexistente" }],
+      { contextType: "global" },
+    );
+    expect(simWrongId.valid).toBe(false);
+    expect(simWrongId.errors[0]?.code).toBe("SCROLL_NOT_FOUND");
+  });
+
+  it("P2 — Anyspell 3º e Anyspell Maior 6º: global executável sem consumir pergaminho; gm_hero retorna orientação para fluxo de 15 min; gm-granted proibido", () => {
+    // gm-granted rejeitado no schema MCP
+    expect(
+      GrimoireMcpOperationSchema.safeParse({
+        action: "prepare-anyspell",
+        domainSlotCircle: 3,
+        spellId: "shield",
+        sourceKind: "gm-granted",
+      }).success,
+    ).toBe(false);
+
+    // scroll sem sourceInstanceId rejeitado
+    expect(
+      GrimoireMcpOperationSchema.safeParse({
+        action: "prepare-anyspell",
+        domainSlotCircle: 3,
+        spellId: "shield",
+        sourceKind: "scroll",
+      }).success,
+    ).toBe(false);
+
+    const clericBase = makeSyntheticClericRamza();
+    const withShieldScroll = applyEconomyCommand(clericBase, {
+      action: "scroll-buy",
+      spellId: "shield",
+      tradition: "arcane",
+    });
+    expect(withShieldScroll.ok).toBe(true);
+    if (!withShieldScroll.ok) return;
+    const shieldScroll = withShieldScroll.build.inventoryInstances!.at(-1)!;
+
+    const withPolyScroll = applyEconomyCommand(withShieldScroll.build, {
+      action: "scroll-buy",
+      spellId: "polymorph",
+      tradition: "arcane",
+    });
+    expect(withPolyScroll.ok).toBe(true);
+    if (!withPolyScroll.ok) return;
+    const polyScroll = withPolyScroll.build.inventoryInstances!.at(-1)!;
+    const clericWithScrolls = withPolyScroll.build;
+
+    // 1. Global: Anyspell 3º (shield 1º arcano <= 2º) + Anyspell Maior 6º (polymorph 4º arcano <= 5º)
+    const simGlobal = simulateCharacterGrimoireChanges(
+      clericWithScrolls,
+      [
+        {
+          action: "prepare-anyspell",
+          domainSlotCircle: 3,
+          spellId: "shield",
+          sourceKind: "scroll",
+          sourceInstanceId: shieldScroll.instanceId,
+        },
+        {
+          action: "prepare-anyspell",
+          domainSlotCircle: 6,
+          spellId: "polymorph",
+          sourceKind: "scroll",
+          sourceInstanceId: polyScroll.instanceId,
+        },
+      ],
+      { contextType: "global" },
+    );
+    expect(simGlobal.valid).toBe(true);
+    expect(simGlobal.executableViaMcp).toBe(true);
+    expect(simGlobal.anyspellDiffs).toHaveLength(2);
+    // Fontes escritas NÃO são consumidas por Anyspell!
+    expect(
+      simGlobal.finalBuild.inventoryInstances?.some((i) => i.instanceId === shieldScroll.instanceId),
+    ).toBe(true);
+    expect(
+      simGlobal.finalBuild.inventoryInstances?.some((i) => i.instanceId === polyScroll.instanceId),
+    ).toBe(true);
+    // ASF avisado (chain-shirt + heavy-steel tem ASF > 0)
+    expect(simGlobal.warnings.some((w) => /Falha Arcana/i.test(w))).toBe(true);
+
+    // 2. Scroll com ID errado (tentar usar scroll de shield para polymorph) falha fechado!
+    const simWrongScroll = simulateCharacterGrimoireChanges(
+      clericWithScrolls,
+      [
+        {
+          action: "prepare-anyspell",
+          domainSlotCircle: 6,
+          spellId: "polymorph",
+          sourceKind: "scroll",
+          sourceInstanceId: shieldScroll.instanceId,
+        },
+      ],
+      { contextType: "global" },
+    );
+    expect(simWrongScroll.valid).toBe(false);
+    expect(simWrongScroll.errors[0]?.code).toBe("ANYSPELL_SCROLL_SPELL_MISMATCH");
+
+    // 3. Em campanha (gm_hero): valida regras, mas NÃO executa via MCP (orienta abrir fluxo dedicado de 15 min)
+    const simHero = simulateCharacterGrimoireChanges(
+      clericWithScrolls,
+      [
+        {
+          action: "prepare-anyspell",
+          domainSlotCircle: 3,
+          spellId: "shield",
+          sourceKind: "scroll",
+          sourceInstanceId: shieldScroll.instanceId,
+        },
+      ],
+      { contextType: "gm_hero" },
+    );
+    expect(simHero.valid).toBe(true);
+    expect(simHero.executableViaMcp).toBe(false);
+    expect(simHero.anyspellDiffs[0]?.dedicatedSessionFlowGuidancePt).toMatch(/15 minutos/i);
+  });
+
+  it("P2 — Metamagia normal e de domínio (Estender +1, Persistente +6) sem gastar expulsões no preparo", () => {
+    const cleric = makeSyntheticClericRamza();
+    // Clérigo 13 com SAB 21 (base 18 + 3): acessa até 7º círculo (1 + 1 bônus normal + 1 domínio)
+    const simMeta = simulateCharacterGrimoireChanges(
+      cleric,
+      [
+        {
+          action: "prepare",
+          spellId: "divine-favor", // 1º + 6 (Persistente) = 7º normal
+          slotCircle: 7,
+          slotKind: "normal",
+          quantity: 1,
+          metamagicFeatId: "persistent-spell",
+        },
+        {
+          action: "prepare",
+          spellId: "magic-vestment", // 3º domain:strength + 1 (Estender) = 4º domínio
+          slotCircle: 4,
+          slotKind: "domain",
+          quantity: 1,
+          metamagicFeatId: "extend-spell",
+        },
+      ],
+      { contextType: "global" },
+    );
+    expect(simMeta.valid).toBe(true);
+    expect(simMeta.operations[0]?.metamagic?.slotAdjustment).toBe(6);
+    expect(simMeta.operations[0]?.metamagic?.projectedDurationPt).toBe("24h");
+    expect(simMeta.operations[1]?.metamagic?.slotAdjustment).toBe(1);
+    expect(simMeta.warnings.some((w) => /24h \(não é permanente\)/i.test(w))).toBe(true);
+
+    // Magia inelegível para Persistente (toque: bulls-strength) falha fechado
+    const badPersist = simulateCharacterGrimoireChanges(
+      cleric,
+      [
+        {
+          action: "prepare",
+          spellId: "bulls-strength",
+          slotCircle: 8,
+          slotKind: "normal",
+          quantity: 1,
+          metamagicFeatId: "persistent-spell",
+        },
+      ],
+      { contextType: "global" },
+    );
+    expect(badPersist.valid).toBe(false);
+  });
 });
