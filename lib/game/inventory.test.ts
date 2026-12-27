@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { summarizeBuild } from "./build-character";
+import { applyEconomyCommand } from "@/lib/server/economy";
 import { resolveLoadout } from "@/lib/data/srd";
 import type { CharacterBuild } from "@/lib/rules/types";
 import { compareItem, equipItem, unequipItem, equipmentComparisonMetrics } from "./inventory";
@@ -121,7 +122,14 @@ describe("equipment comparison metrics are the equipped build, not invented pena
   );
 
   test("druid's two armor items of the same category do not invent extra speed loss", () => {
-    const before: CharacterBuild = { ...fighter, raceId: "human", classId: "druid", armorId: "breastplate", shieldId: null, weaponId: "quarterstaff", bag: ["plus1-breastplate"] };
+    const base: CharacterBuild = { ...fighter, raceId: "human", classId: "druid", armorId: null, shieldId: null, weaponId: "quarterstaff", bag: ["plus1-breastplate"], goldCp: 2_000_000 };
+    const forged = applyEconomyCommand(base, { action: "compose-buy", baseId: "breastplate", masterwork: true, materialId: "dragonhide", enhancement: 0, specialAbilityIds: [] });
+    expect(forged.ok).toBe(true);
+    if (!forged.ok || !forged.ledgerEntry?.itemId) throw new Error("fixture dragonhide failed");
+    const equipped = equipItem(forged.build, forged.ledgerEntry.itemId);
+    expect(equipped.ok).toBe(true);
+    if (!equipped.ok) throw new Error("fixture equip dragonhide failed");
+    const before = equipped.build;
     const preview = compareItem(before, "plus1-breastplate");
     expect(preview.ok).toBe(true);
     expect(preview.metrics?.find(m => m.id === "speed")).toMatchObject({ from: 20, to: 20 });
