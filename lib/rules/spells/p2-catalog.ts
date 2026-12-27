@@ -174,7 +174,7 @@ export const P2_SPELLS: SpellDef[] = [
     rangeSpec: { kind: "fixed", baseFeet: 20 },
     shape: "burst",
     radiusFeet: 20,
-    support: "reference",
+    support: "partial",
     description:
       "Nuvem estacionária de 6 m de raio centrada em você · 1 min/NC · Sem RM: obscurece toda visão (incl. Visão no Escuro e Visão da Verdade): 20% camuflagem a 1,5 m e 50% além de 1,5 m; magias de fogo em área queimam a névoa.",
     classes: ["cleric", "wizard", "sorcerer"],
@@ -199,7 +199,7 @@ export const P2_SPELLS: SpellDef[] = [
     rangeSpec: { kind: "medium", baseFeet: 100, perLevelFeet: 10, stepLevels: 1 },
     shape: "burst",
     radiusFeet: 20,
-    support: "reference",
+    support: "partial",
     description:
       "Alcance Médio · Nuvem de 6 m de raio · 10 min/NC · Sem RM: obscurece toda visão (incl. Visão no Escuro e Visão da Verdade): 20% camuflagem a 1,5 m e 50% além de 1,5 m.",
     classes: ["wizard", "sorcerer"],
@@ -221,7 +221,7 @@ export const P2_SPELLS: SpellDef[] = [
     rangeSpec: { kind: "medium", baseFeet: 100, perLevelFeet: 10, stepLevels: 1 },
     shape: "burst",
     radiusFeet: 20,
-    support: "reference",
+    support: "partial",
     description:
       "Alcance Médio · Nuvem densa de 6 m · 1 min/NC · Sem RM: obscurece visão (20% a 1,5 m / 50% além), reduz movimento a 1,5 m/ação, proíbe passo de 1,5 m, impõe −2 ataque/dano corpo a corpo, impede armas à distância comuns e amortece queda.",
     classes: ["wizard", "sorcerer"],

@@ -19624,10 +19624,11 @@
       "circulo-2"
     ],
     "summaryPt": "Transmutação · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -19689,10 +19690,11 @@
       "circulo-3"
     ],
     "summaryPt": "Evocação [Luz] · 1 ação padrão · Alcance: Toque · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -27765,10 +27767,11 @@
       "circulo-3"
     ],
     "summaryPt": "Transmutação · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -27796,10 +27799,11 @@
       "circulo-2"
     ],
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -40040,10 +40044,11 @@
       "circulo-0"
     ],
     "summaryPt": "Evocação [Luz] · 1 ação padrão · Alcance: Toque · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -46790,10 +46795,11 @@
       "circulo-1"
     ],
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: 6 m (20 pés) · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -61814,10 +61820,11 @@
       "circulo-2"
     ],
     "summaryPt": "Adivinhação · 1 ação padrão · Alcance: Pessoal · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -64903,10 +64910,11 @@
       "circulo-4"
     ],
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,

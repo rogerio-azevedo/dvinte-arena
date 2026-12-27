@@ -7,7 +7,7 @@ import { getHonestCatalogSupportForSpell, isSpellRuntimeExecutable } from "./run
 import { getPriorityVerifiedIngress, PRIORITY_VERIFIED_SPELL_IDS } from "./verified-priority-ingress";
 import { resolveSpellCapability } from "@/components/sheet/grimoire/spellCapability";
 
-test("twenty-nine real QA paths earn only partial, exact modes and no further capability", () => {
+test("thirty-seven real QA paths earn only partial, exact modes and no further capability", () => {
   const expected = {
     "magic-fang-greater": ["arenaOnline", "arenaLocal"],
     longstrider: ["arenaOnline", "arenaLocal", "storySolo", "storyCoop"],
@@ -38,13 +38,21 @@ test("twenty-nine real QA paths earn only partial, exact modes and no further ca
     "blur": ["arenaOnline"],
     "displacement": ["arenaOnline"],
     "invisibility": ["arenaPvp"],
+    "light": ["arenaOnline"],
+    "daylight": ["arenaOnline"],
+    "darkvision": ["arenaOnline"],
+    "see-invisibility": ["arenaPvp"],
+    "fly": ["arenaOnline"],
+    "obscuring-mist": ["arenaOnline"],
+    "fog-cloud": ["arenaOnline"],
+    "solid-fog": ["arenaOnline"],
   };
   expect([...PRIORITY_VERIFIED_SPELL_IDS].sort()).toEqual(Object.keys(expected).sort());
   const spells = getSpellShard();
   expect(spells).toHaveLength(615);
   expect(spells.filter(s => s.support === "automated")).toHaveLength(61);
-  expect(spells.filter(s => s.support === "partial")).toHaveLength(38);
-  expect(spells.filter(s => s.support === "reference")).toHaveLength(516);
+  expect(spells.filter(s => s.support === "partial")).toHaveLength(46);
+  expect(spells.filter(s => s.support === "reference")).toHaveLength(508);
   for (const [id, scopes] of Object.entries(expected)) {
     const entry = resolveCompendiumEntry(id,"spell");
     expect(entry.support,id).toBe("partial");
@@ -62,7 +70,7 @@ test("twenty-nine real QA paths earn only partial, exact modes and no further ca
     expect(getHonestCatalogSupportForSpell(id),id).toBe("reference");
     expect(isSpellRuntimeExecutable(id),id).toBe(false);
   }
-  for(const id of ["break-enchantment","hold-monster","fog-cloud","shatter","dictum","detect-poison","create-water"]){
+  for(const id of ["break-enchantment","hold-monster","darkness","shatter","dictum","detect-poison","create-water"]){
     expect(getPriorityVerifiedIngress(id),id).toBeNull();
     expect(getHonestCatalogSupportForSpell(id),id).toBe("reference");
   }

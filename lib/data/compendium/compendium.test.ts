@@ -345,9 +345,9 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       expect(hit.total).toBeGreaterThanOrEqual(9);
     }
 
-    // 99 magias recebem selo automated/partial; 38 parciais (inclui 29 das quatro coortes prioritárias); 516 permanecem reference
+    // 107 magias recebem selo automated/partial; 46 parciais (inclui 37 das cinco coortes prioritárias); 508 permanecem reference
     const supportedSpells = spells.filter((s) => s.support === "automated" || s.support === "partial");
-    expect(supportedSpells).toHaveLength(99);
+    expect(supportedSpells).toHaveLength(107);
     expect(resolveCompendiumEntry("divine-favor", "spell").support).toBe("automated");
     expect(resolveCompendiumEntry("divine-power", "spell").support).toBe("automated");
     expect(resolveCompendiumEntry("touch-of-fatigue", "spell").support).toBe("automated");

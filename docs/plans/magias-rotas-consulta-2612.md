@@ -101,3 +101,20 @@ Base real de navegador `fc4b2803`. Oito Consulta → **Parcial**, sem alteraçã
 | Invisibilidade | Arena Online **PvP** 1280/390; Mago C2 segundo, 120 rodadas; alvo próprio, 50% camuflagem; GET real do oponente não autorizado oculta ID/ficha/combatente/turno/posição, dono ainda vê a própria unidade. Encerrar por ataque hostil comprovado em testes de motor anteriores, não neste smoke do navegador. |
 
 Nenhuma promoção global. Cinco recursos obrigatórios continuam fail-closed; detalhes SRD, stacks e cenários não listados mantidos como limites. Evidências locais `dvinte-priority-cohort4-2612-evidencias`. A fixture de Cura Completa em Massa usou rótulo real `Conjurar (3)` (sem denominador), diferentemente das demais em massa por não ter limite de número de alvos; sem mudança de produto. Sem fichas reais e sem deploy.
+
+## Quinta coorte — oito IDs de voo, visão e zonas
+
+Base do navegador compilada `c89c25fd`. Oito Consulta → **Parcial**, sem nova rota, autorização ou efeito de motor. 615 magias = 61 Automático + 46 Parcial + 508 Consulta; 124 rotas únicas/119 executáveis, 12 Consulta executáveis ainda não promovidas e cinco custos bloqueados. 16 conjurações reais em Arena Online (1280/390, dois usuários sintéticos, PostgreSQL UTC descartável; slot exato, retry e reload), incluindo Ver o Invisível em PvP. Nenhuma homologação adicional de Mesa, História, Local, Sandbox ou MCP.
+
+| Magia | Entrada real e efeito principal comprovado |
+|---|---|
+| Luz | Clérigo C0 segundo, NC12, aliado portador fonte luminosa 6/12 m, 1200 rodadas |
+| Luz do Dia | Clérigo C3 segundo, aliado portador fonte 18/36 m, 1200 rodadas |
+| Visão no Escuro | Mago C2 segundo, aliado humano recebe visão 18 m (conjurador não), 7200 rodadas |
+| Ver o Invisível | Mago C2 único, **PvP**: adversário inicialmente omitido da projeção do conjurador passa a aparecer após a magia, camuflagem invisível 50%→0%, 1200 rodadas |
+| Voo | Mago C3 segundo, aliado com voo de fonte da magia a 18 m e manobrabilidade boa, 120 rodadas; não se afirma decolagem, voo e descida real neste smoke |
+| Névoa Obscurecente | Clérigo C1 único, zona estacionária centrada no conjurador, raio 6 m e 120 rodadas |
+| Fog Cloud | Druida C2 segundo, posição atual selecionada, zona raio 6 m e 1200 rodadas |
+| Névoa Sólida | Mago C4 segundo, posição atual selecionada, zona raio 6 m e 120 rodadas; condição efetiva na zona e bloqueio de linha de projéteis de armas conferidos |
+
+Todas as três névoas demonstram 20% de camuflagem a 1,5 m e 50% além, com bloqueio da visão direta. Posicionamento por ponto em outras células, dissipar/fogo, interação completa com fontes, percepção e travessia não foram exercitados pela UI neste smoke. Luz/Luz do Dia não simulam objetos soltos nesta prova; Ver o Invisível não equivale a Visão da Verdade. Não promover automação integral. Evidências: `dvinte-priority-cohort5-2612-evidencias`, sem fichas reais e sem deploy.

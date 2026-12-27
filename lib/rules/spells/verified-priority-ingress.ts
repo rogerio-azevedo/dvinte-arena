@@ -1,4 +1,4 @@
-/** Scoped browser evidence from the four 27/12/2026 priority cohorts. No authorization or engine rule. */
+/** Scoped browser evidence from the five 27/12/2026 priority cohorts. No authorization or engine rule. */
 export const PRIORITY_VERIFIED_SPELL_IDS = [
   "magic-fang-greater", "longstrider", "resist-energy", "protection-from-energy",
   "righteous-might", "invisibility-greater",
@@ -8,6 +8,7 @@ export const PRIORITY_VERIFIED_SPELL_IDS = [
   "dispel-magic-greater", "spell-immunity", "restoration-lesser", "remove-paralysis", "remove-disease",
   "magic-weapon", "protection-from-evil", "remove-blindness-deafness", "heal-mass",
   "blink", "blur", "displacement", "invisibility",
+  "light", "daylight", "darkvision", "see-invisibility", "fly", "obscuring-mist", "fog-cloud", "solid-fog",
 ] as const;
 export type PriorityVerifiedSpellId = typeof PRIORITY_VERIFIED_SPELL_IDS[number];
 export type VerifiedPrioritySurface = "arenaOnline" | "arenaPvp" | "arenaLocal" | "storySolo" | "storyCoop";
@@ -41,6 +42,14 @@ export const PRIORITY_VERIFIED_INGRESS: Readonly<Record<PriorityVerifiedSpellId,
   "blur": ["arenaOnline"],
   "displacement": ["arenaOnline"],
   "invisibility": ["arenaPvp"],
+  "light": ["arenaOnline"],
+  "daylight": ["arenaOnline"],
+  "darkvision": ["arenaOnline"],
+  "see-invisibility": ["arenaPvp"],
+  "fly": ["arenaOnline"],
+  "obscuring-mist": ["arenaOnline"],
+  "fog-cloud": ["arenaOnline"],
+  "solid-fog": ["arenaOnline"],
 };
 export function getPriorityVerifiedIngress(spellId: string): readonly VerifiedPrioritySurface[] | null {
   if (!(PRIORITY_VERIFIED_SPELL_IDS as readonly string[]).includes(spellId)) return null;
@@ -68,6 +77,16 @@ export function priorityVerifiedLimitationsPt(spellId: string): string | null {
                 ? " C9 NC20 verificado, cura viva e morto-vivo limitado a 1 PV, preserva dreno/níveis negativos. Demais superfícies/variantes pendentes."
                 : spellId === "remove-blindness-deafness"
                   ? " Seleção de cegueira verificada preservando surdez; regeneração de órgãos não abrangida."
-                  : "";
+                  : spellId === "light" || spellId === "daylight"
+                    ? " Fonte luminosa em aliado portador verificada (6/12 m ou 18/36 m); objetos separados e interação completa de dissipar/contramágica ainda pendentes."
+                    : spellId === "darkvision"
+                      ? " Perfil de Visão no Escuro de 18 m aplicado ao aliado; cenários completos de iluminação ainda exigem homologação."
+                      : spellId === "see-invisibility"
+                        ? " PvP: oponente invisível inicialmente oculto passa a aparecer ao conjurador, camuflagem por invisibilidade 50%→0%; outras variantes pendentes."
+                        : spellId === "fly"
+                          ? " Voo concedido ao aliado com 18 m/manobrabilidade boa; deslocamento vertical e expiração em variadas cargas/cenários não foram exercitados neste smoke."
+                          : ["obscuring-mist", "fog-cloud", "solid-fog"].includes(spellId)
+                            ? " Zona na posição do conjurador, raio 6 m, duração e camuflagem 20% a 1,5 m/50% além verificadas; posições remotas, interação completa de dissipar/fogo e travessia ainda exigem homologação."
+                            : "";
   return `Suporte parcial: conjuração, espaço e ${instantaneous ? "efeito instantâneo" : "efeito/duração"} verificados em Arena Online${surfaces.includes("arenaPvp") ? " PvP" : ""} (desktop/mobile)${local}${story}. Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.${note}`;
 }
