@@ -168,4 +168,213 @@ describe.skipIf(!url)("SNA C4D test-only real GM store cycle",()=>{
   expect((await q.snap()).phase).toBe("closed");
  });
 
+ it("expanded opt-in Summon Monster I (Cleric NB -> Celestial Dog): legal alignment, SRD Celestial template, subturn attack, expiry, zero XP/global/leaks",async()=>{
+  const gm=await user("QA GM SM1"),owner=await user("QA cleric"),third=await user("QA third SM1");
+  const id=randomUUID(),spell="summon-monster-i";
+  const build:CharacterBuild={id,ownerId:owner.id,name:"Clérigo QA",raceId:"human",classId:"cleric",level:2,alignment:"NB",deityId:"pelor",
+   baseScores:{str:12,dex:10,con:14,int:10,wis:18,cha:12},skillRanks:{concentration:5},feats:[],weaponId:"quarterstaff",armorId:null,shieldId:null,
+   spells:[spell],xp:1000,grimoire:{revision:1,preparedSpells:{"1":[spell]}},inventoryInstances:[{instanceId:randomUUID(),itemId:"holy-symbol-silver",quantity:1,identified:true,origin:"starting",rulesVersion:"srd-3.5-v1"}]};
+  await db.insert(schema.character).values({id,ownerId:owner.id,name:build.name,raceId:build.raceId,classId:build.classId,level:build.level,xp:build.xp,build});
+  const globalBefore=await db.select().from(schema.character).where(eq(schema.character.id,id));
+  const camp=await store.createGmCampaign(gm.id,{title:"QA SM1",description:"Disposable",alias:"GM",settings:{...DEFAULT_GM_CAMPAIGN_SETTINGS,rollTimerMode:"narrative-no-deadline",aooTimerSeconds:null}});
+  await store.updateGmCampaign(gm.id,camp.id,{status:"active"});
+  const inv=await store.createGmInvite(gm.id,camp.id,{expiresInHours:24,maxUses:3});
+  const member=await store.acceptGmInvite(owner.id,"Cleric",inv.token,{alias:"Cleric",characterId:id});
+  const heroId=member.heroId!;
+  const enc=await store.saveGmEncounterDraft(gm.id,camp.id,{schemaVersion:1,title:"QA flat SM1",objective:"test",publicDescription:"",mapPresetId:"blank:grid",mapRef:{kind:"blank",mode:"grid",width:12,height:10},aiDifficulty:"adventurer",
+   units:[{unitId:"qa-sm1-foe",label:"QA foe",source:{kind:"srd",templateId:"wolf"},team:"monsters",position:{x:6,y:4},control:"manual"}],partySpawns:[{x:2,y:4}]});
+  const pub=await store.publishGmEncounter(gm.id,camp.id,enc.id);
+  const session=await store.openGmSession(gm.id,camp.id,{mapPresetId:"camp-night"});
+  const snap=()=>store.readGmSessionSnapshot(gm.id,camp.id,session.sessionId);
+  const exec=async(uid:string,command:GmSessionCommand,rev?:number,key=randomUUID())=>store.executeGmSessionCommand(uid,camp.id,session.sessionId,{expectedRevision:rev??(await snap()).revision,idempotencyKey:key,command});
+  await exec(gm.id,{type:"start_encounter",revisionId:pub.revisionId,seed:2027});
+  const resolve=async()=>{
+   for(const req of(await snap()).encounter!.combat.interactiveRolls?.pending??[])await exec(req.authorizedOwnerUserId??gm.id,{type:"combat_action",action:{type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id}});
+  };
+  await resolve();await exec(gm.id,{type:"vision_configure",enabled:false,mode:"off",ambientLight:"bright"});
+  const runId=(await snap()).encounter!.runId!,load=async()=>(await db.select().from(schema.gmEncounterRun).where(eq(schema.gmEncounterRun.id,runId)))[0]!;
+  const initial=await load();
+  expect(initial.data.snaHost?.expandedOrigins).toHaveLength(1);
+  const entryId=initial.data.snaHost!.expandedOrigins![0]!.sources[0]!.preparedEntryId!;
+  if(currentActor(initial.data.combat).id!==heroId)await exec(gm.id,{type:"combat_action",action:{type:"end-turn",actorId:currentActor(initial.data.combat).id}});
+
+  // Opt-in without allowExpandedSummons refuses SM I!
+  await exec(gm.id,{type:"gm_set_sna_scene_facts",facts:{allowWolfPilot:true,terrain:"verified-dry-flat-ground",natureDevotionActorIds:[]}});
+  await expect(exec(owner.id,{type:"sna_cast_prepared",preparedEntryId:entryId,spellId:"summon-monster-i",optionKey:"celestial-dog",optionTier:1})).rejects.toThrow(/indisponível/);
+  // Re-enable with explicit allowExpandedSummons opt-in.
+  await exec(gm.id,{type:"gm_set_sna_scene_facts",facts:{allowWolfPilot:true,terrain:"verified-dry-flat-ground",natureDevotionActorIds:[],allowExpandedSummons:true}});
+
+  const ownerView=await store.readGmSessionSnapshot(owner.id,camp.id,session.sessionId);
+  expect(ownerView.viewerRole==="player"&&ownerView.snaPilot?.expandedEnabled).toBe(true);
+  const optKeys=ownerView.viewerRole==="player"?(ownerView.snaPilot?.sources?.[0]?.options.map(o=>o.optionKey)??[]):[];
+  expect(optKeys).toContain("celestial-dog");
+  expect(optKeys).not.toContain("fiendish-dire-rat");
+  // Opposed evil summon rejected even via direct command; third party rejected.
+  await expect(exec(owner.id,{type:"sna_cast_prepared",preparedEntryId:entryId,spellId:"summon-monster-i",optionKey:"fiendish-dire-rat",optionTier:1})).rejects.toThrow(/indisponível/);
+  await expect(exec(third.id,{type:"sna_cast_prepared",preparedEntryId:entryId,spellId:"summon-monster-i",optionKey:"celestial-dog",optionTier:1})).rejects.toBeTruthy();
+
+  await exec(owner.id,{type:"sna_cast_prepared",preparedEntryId:entryId,spellId:"summon-monster-i",optionKey:"celestial-dog",optionTier:1});
+  const end=async()=>{const a=currentActor((await load()).data.combat);return exec(a.ownerId??gm.id,{type:"combat_action",action:{type:"end-turn",actorId:a.id}});};
+  await end();await end();
+
+  await exec(owner.id,{type:"sna_complete_wolf",cell:{x:5,y:4}});
+  let current=await load();
+  const dog=current.data.combat.combatants.find(c=>c.temporarySummon)!;
+  expect(dog).toMatchObject({name:"Cão celestial",templateId:"dog",creatureType:"Magical Beast",alignment:"LB",spellResistance:6,damageResistances:{acid:5,cold:5,electricity:5}});
+  expect(dog.abilities.int).toBe(3);
+  expect(current.data.combat.initiative).toEqual(initial.data.combat.initiative);
+
+  // Step through subturn, real attack, and expiry after CL=2 rounds.
+  for(let n=0;n<24;n++){
+   current=await load();const state=current.data.combat,p=state.interactiveRolls?.pending??[];
+   if(p.length){await resolve();continue;}
+   if(state.pendingAoo){const a=state.combatants.find(c=>c.id===state.pendingAoo!.reactorId)!;await exec(a.ownerId??gm.id,{type:"combat_action",action:{type:"decline-aoo",actorId:a.id}});continue;}
+   const ledger=state.temporarySummonsHost!,actor=currentActor(state);
+   if(!ledger?.enginePilot)break;
+   if(ledger.enginePilot.pendingBoundary||actor.temporarySummon||!ledger.occurrences[ledger.enginePilot.occurrenceId]?.activeActorIds.length){await exec(gm.id,{type:"sna_host_step"});continue;}
+   await end();
+  }
+  current=await load();
+  expect(current.data.combat.log.some(e=>e.actorId===dog.id&&["attack","miss","hit","damage"].includes(e.type))).toBe(true);
+  expect(current.data.combat.combatants.some(c=>c.temporarySummon)).toBe(false);
+  expect(current.data.combat.temporarySummonsHost?.enginePilot).toBeUndefined();
+  expect(current.data.combat.initiative).toEqual(initial.data.combat.initiative);
+  const heroRow=(await db.select().from(schema.gmHero).where(eq(schema.gmHero.id,heroId)))[0]!;
+  expect(heroRow.vitals.spentPreparedEntryIds).toEqual([entryId]);
+  expect(heroRow.build.xp).toBe(globalBefore[0]!.build.xp);
+  expect(await db.select().from(schema.character).where(eq(schema.character.id,id))).toEqual(globalBefore);
+  for(const v of [await snap(),await store.readGmSessionSnapshot(owner.id,camp.id,session.sessionId),await store.readGmSessionSnapshot(gm.id,camp.id,session.sessionId,{viewAsPlayer:true,asHeroId:heroId})]){
+   expect(JSON.stringify(v)).not.toContain("temporarySummonsHost");
+   expect(JSON.stringify(v)).not.toContain("snaHost");
+  }
+ });
+
+ it("expanded opt-in Summon Monster II (Sorcerer spontaneous 1d3 Fiendish Dire Rats): host count roll, multi-creature sequential subturns, voluntary (D) dismissal, zero XP/global",async()=>{
+  const gm=await user("QA GM SM2"),owner=await user("QA sorc");
+  const id=randomUUID();
+  const build:CharacterBuild={id,ownerId:owner.id,name:"Feiticeiro QA",raceId:"human",classId:"sorcerer",level:5,alignment:"CN",
+   baseScores:{str:8,dex:14,con:12,int:10,wis:10,cha:18},skillRanks:{concentration:8},feats:[],weaponId:"quarterstaff",armorId:null,shieldId:null,
+   spells:["summon-monster-ii"],xp:10000,inventoryInstances:[{instanceId:randomUUID(),itemId:"spell-component-pouch",quantity:1,identified:true,origin:"starting",rulesVersion:"srd-3.5-v1"}]};
+  await db.insert(schema.character).values({id,ownerId:owner.id,name:build.name,raceId:build.raceId,classId:build.classId,level:build.level,xp:build.xp,build});
+  const globalBefore=await db.select().from(schema.character).where(eq(schema.character.id,id));
+  const camp=await store.createGmCampaign(gm.id,{title:"QA SM2",description:"Disposable",alias:"GM",settings:{...DEFAULT_GM_CAMPAIGN_SETTINGS,rollTimerMode:"narrative-no-deadline",aooTimerSeconds:null}});
+  await store.updateGmCampaign(gm.id,camp.id,{status:"active"});
+  const inv=await store.createGmInvite(gm.id,camp.id,{expiresInHours:24,maxUses:3});
+  const member=await store.acceptGmInvite(owner.id,"Sorc",inv.token,{alias:"Sorc",characterId:id});
+  const heroId=member.heroId!;
+  const enc=await store.saveGmEncounterDraft(gm.id,camp.id,{schemaVersion:1,title:"QA flat SM2",objective:"test",publicDescription:"",mapPresetId:"blank:grid",mapRef:{kind:"blank",mode:"grid",width:12,height:10},aiDifficulty:"adventurer",
+   units:[{unitId:"qa-sm2-foe",label:"QA foe",source:{kind:"srd",templateId:"wolf"},team:"monsters",position:{x:8,y:4},control:"manual"}],partySpawns:[{x:2,y:4}]});
+  const pub=await store.publishGmEncounter(gm.id,camp.id,enc.id);
+  const session=await store.openGmSession(gm.id,camp.id,{mapPresetId:"camp-night"});
+  const snap=()=>store.readGmSessionSnapshot(gm.id,camp.id,session.sessionId);
+  const exec=async(uid:string,command:GmSessionCommand,rev?:number,key=randomUUID())=>store.executeGmSessionCommand(uid,camp.id,session.sessionId,{expectedRevision:rev??(await snap()).revision,idempotencyKey:key,command});
+  await exec(gm.id,{type:"start_encounter",revisionId:pub.revisionId,seed:2031});
+  const resolve=async()=>{
+   for(const req of(await snap()).encounter!.combat.interactiveRolls?.pending??[])await exec(req.authorizedOwnerUserId??gm.id,{type:"combat_action",action:{type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id}});
+  };
+  await resolve();await exec(gm.id,{type:"vision_configure",enabled:false,mode:"off",ambientLight:"bright"});
+  const runId=(await snap()).encounter!.runId!,load=async()=>(await db.select().from(schema.gmEncounterRun).where(eq(schema.gmEncounterRun.id,runId)))[0]!;
+  const initial=await load();
+  if(currentActor(initial.data.combat).id!==heroId)await exec(gm.id,{type:"combat_action",action:{type:"end-turn",actorId:currentActor(initial.data.combat).id}});
+
+  await exec(gm.id,{type:"gm_set_sna_scene_facts",facts:{allowWolfPilot:true,terrain:"verified-dry-flat-ground",natureDevotionActorIds:[],allowExpandedSummons:true}});
+  await exec(owner.id,{type:"sna_cast_prepared",spellId:"summon-monster-ii",optionKey:"fiendish-dire-rat",optionTier:1,spontaneousCircle:2});
+  const heroAfterCast=(await db.select().from(schema.gmHero).where(eq(schema.gmHero.id,heroId)))[0]!;
+  expect(heroAfterCast.vitals.spentSpontaneousSlots?.["2"]).toBe(1);
+
+  const end=async()=>{const a=currentActor((await load()).data.combat);return exec(a.ownerId??gm.id,{type:"combat_action",action:{type:"end-turn",actorId:a.id}});};
+  await end();await end();
+
+  // At completion boundary, owner must trigger authoritative host 1d3 roll first!
+  const beforeRoll=await store.readGmSessionSnapshot(owner.id,camp.id,session.sessionId);
+  expect(beforeRoll.viewerRole==="player"&&beforeRoll.snaPilot?.activeCast?.needsCountRoll).toBe(true);
+  await expect(exec(owner.id,{type:"sna_complete_wolf",cells:[{x:4,y:4}]})).rejects.toThrow(/indisponível/);
+  await exec(owner.id,{type:"sna_complete_wolf",rollCount:true});
+
+  const afterRoll=await store.readGmSessionSnapshot(owner.id,camp.id,session.sessionId);
+  const required=afterRoll.viewerRole==="player"?afterRoll.snaPilot?.activeCast?.requiredPlacements??0:0;
+  expect(required).toBeGreaterThanOrEqual(1);expect(required).toBeLessThanOrEqual(3);
+
+  const placementCells=Array.from({length:required},(_,i)=>({x:4,y:3+i}));
+  await exec(owner.id,{type:"sna_complete_wolf",cells:placementCells});
+  const afterSpawn=await load();
+  const rats=afterSpawn.data.combat.combatants.filter(c=>c.temporarySummon);
+  expect(rats).toHaveLength(required);
+  for(const rat of rats){
+   expect(rat).toMatchObject({name:"Rato atroz infernal",creatureType:"Magical Beast",alignment:"LM",spellResistance:6,damageResistances:{cold:5,fire:5}});
+   expect(rat.abilities.int).toBe(3);
+  }
+  expect(afterSpawn.data.combat.initiative).toEqual(initial.data.combat.initiative);
+
+  // Advance every summoned rat's subturn sequentially until Sorcerer's normal turn!
+  const actedIds=new Set<string>();
+  for(let n=0;n<25;n++){
+   const row=await load(),state=row.data.combat,p=state.interactiveRolls?.pending??[];
+   if(p.length){await resolve();continue;}
+   if(state.pendingAoo){const a=state.combatants.find(c=>c.id===state.pendingAoo!.reactorId)!;await exec(a.ownerId??gm.id,{type:"combat_action",action:{type:"decline-aoo",actorId:a.id}});continue;}
+   const actor=currentActor(state);
+   if(actor.temporarySummon)actedIds.add(actor.id);
+   if(!state.temporarySummonsHost?.enginePilot?.pendingBoundary&&actor.id===heroId)break;
+   await exec(gm.id,{type:"sna_host_step"});
+  }
+  expect(actedIds.size).toBe(required);
+  expect(currentActor((await load()).data.combat).id).toBe(heroId);
+
+  // Sorcerer sees canDismiss and dismisses (D) spending standard action, no slot refund!
+  const ownerTurn=await store.readGmSessionSnapshot(owner.id,camp.id,session.sessionId);
+  expect(ownerTurn.viewerRole==="player"&&ownerTurn.snaPilot?.canDismiss).toBe(true);
+  await exec(owner.id,{type:"sna_complete_wolf",dismiss:true});
+  const afterDismiss=await load();
+  expect(afterDismiss.data.combat.combatants.some(c=>c.temporarySummon)).toBe(false);
+  expect(afterDismiss.data.combat.temporarySummonsHost?.enginePilot).toBeUndefined();
+  expect(afterDismiss.data.combat.combatants.find(c=>c.id===heroId)?.usedStandard).toBe(true);
+  expect((await db.select().from(schema.gmHero).where(eq(schema.gmHero.id,heroId)))[0]!.vitals.spentSpontaneousSlots?.["2"]).toBe(1);
+  expect(await db.select().from(schema.character).where(eq(schema.character.id,id))).toEqual(globalBefore);
+ });
+
+ it("expanded opt-in Druid spontaneous conversion (Barkskin -> SNA II Fire Elemental Small): spends sacrificed slot, displays subturn, clean close",async()=>{
+  const gm=await user("QA GM SNA2"),owner=await user("QA druid2");
+  const id=randomUUID();
+  const build:CharacterBuild={id,ownerId:owner.id,name:"Druida C3",raceId:"human",classId:"druid",level:3,alignment:"N",deityId:"cause",
+   baseScores:{str:10,dex:12,con:14,int:10,wis:18,cha:10},skillRanks:{concentration:6},feats:[],weaponId:"quarterstaff",armorId:null,shieldId:null,
+   spells:["barkskin"],xp:3000,grimoire:{revision:1,preparedSpells:{"2":["barkskin"]}},inventoryInstances:[{instanceId:randomUUID(),itemId:"holly-and-mistletoe",quantity:1,identified:true,origin:"starting",rulesVersion:"srd-3.5-v1"}]};
+  await db.insert(schema.character).values({id,ownerId:owner.id,name:build.name,raceId:build.raceId,classId:build.classId,level:build.level,xp:build.xp,build});
+  const globalBefore=await db.select().from(schema.character).where(eq(schema.character.id,id));
+  const camp=await store.createGmCampaign(gm.id,{title:"QA SNA2",description:"Disposable",alias:"GM",settings:{...DEFAULT_GM_CAMPAIGN_SETTINGS,rollTimerMode:"narrative-no-deadline",aooTimerSeconds:null}});
+  await store.updateGmCampaign(gm.id,camp.id,{status:"active"});
+  const inv=await store.createGmInvite(gm.id,camp.id,{expiresInHours:24,maxUses:3});
+  const member=await store.acceptGmInvite(owner.id,"Druid2",inv.token,{alias:"Druid2",characterId:id});
+  const heroId=member.heroId!;
+  const enc=await store.saveGmEncounterDraft(gm.id,camp.id,{schemaVersion:1,title:"QA flat SNA2",objective:"test",publicDescription:"",mapPresetId:"blank:grid",mapRef:{kind:"blank",mode:"grid",width:12,height:10},aiDifficulty:"adventurer",
+   units:[{unitId:"qa-sna2-foe",label:"QA foe",source:{kind:"srd",templateId:"wolf"},team:"monsters",position:{x:6,y:4},control:"manual"}],partySpawns:[{x:2,y:4}]});
+  const pub=await store.publishGmEncounter(gm.id,camp.id,enc.id);
+  const session=await store.openGmSession(gm.id,camp.id,{mapPresetId:"camp-night"});
+  const snap=()=>store.readGmSessionSnapshot(gm.id,camp.id,session.sessionId);
+  const exec=async(uid:string,command:GmSessionCommand,rev?:number,key=randomUUID())=>store.executeGmSessionCommand(uid,camp.id,session.sessionId,{expectedRevision:rev??(await snap()).revision,idempotencyKey:key,command});
+  await exec(gm.id,{type:"start_encounter",revisionId:pub.revisionId,seed:2033});
+  for(const req of(await snap()).encounter!.combat.interactiveRolls?.pending??[])await exec(req.authorizedOwnerUserId??gm.id,{type:"combat_action",action:{type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id}});
+  await exec(gm.id,{type:"vision_configure",enabled:false,mode:"off",ambientLight:"bright"});
+  const runId=(await snap()).encounter!.runId!,load=async()=>(await db.select().from(schema.gmEncounterRun).where(eq(schema.gmEncounterRun.id,runId)))[0]!;
+  const initial=await load();
+  const convSource=initial.data.snaHost!.expandedOrigins![0]!.sources.find(s=>s.mode==="druid-sna-conversion"&&s.spellId==="summon-natures-ally-ii")!;
+  expect(convSource).toBeDefined();
+  if(currentActor(initial.data.combat).id!==heroId)await exec(gm.id,{type:"combat_action",action:{type:"end-turn",actorId:currentActor(initial.data.combat).id}});
+
+  await exec(gm.id,{type:"gm_set_sna_scene_facts",facts:{allowWolfPilot:true,terrain:"verified-dry-flat-ground",natureDevotionActorIds:[],allowExpandedSummons:true}});
+  await exec(owner.id,{type:"sna_cast_prepared",preparedEntryId:convSource.preparedEntryId!,spellId:"summon-natures-ally-ii",optionKey:"fire-elemental-small",optionTier:2,spontaneousConversion:"druid-sna"});
+  expect((await db.select().from(schema.gmHero).where(eq(schema.gmHero.id,heroId)))[0]!.vitals.spentPreparedEntryIds).toEqual([convSource.preparedEntryId!]);
+  const end=async()=>{const a=currentActor((await load()).data.combat);return exec(a.ownerId??gm.id,{type:"combat_action",action:{type:"end-turn",actorId:a.id}});};
+  await end();await end();
+  await exec(owner.id,{type:"sna_complete_wolf",cell:{x:5,y:4}});
+  await exec(gm.id,{type:"sna_host_step"});
+  const elem=(await load()).data.combat.combatants.find(c=>c.temporarySummon)!;
+  expect(elem.templateId).toBe("fire-elemental-small");
+  expect((await store.readGmSessionSnapshot(owner.id,camp.id,session.sessionId)).encounter?.displayCurrentActorId).toBe(elem.id);
+  await exec(gm.id,{type:"close_session"});
+  const closed=await load();
+  expect(closed.data.combat.combatants.some(c=>c.temporarySummon)).toBe(false);
+  expect(closed.data.combat.temporarySummonsHost?.enginePilot).toBeUndefined();
+  expect(await db.select().from(schema.character).where(eq(schema.character.id,id))).toEqual(globalBefore);
+ });
+
 });

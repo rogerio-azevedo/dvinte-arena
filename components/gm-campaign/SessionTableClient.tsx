@@ -1316,7 +1316,13 @@ function SessionTableLive({
       : blockingRolls
         ? "Aguardando rolagem interativa"
         : summonManagedTurn
-          ? activeActor?"Subturno da invocação: "+activeActor.name:"Aguardando resolução da invocação"
+          ? activeActor
+            ?"Subturno da invocação: "+activeActor.name
+            :snapshot.viewerRole==="player"&&snapshot.snaPilot?.stage==="placement"
+              ?snapshot.snaPilot.activeCast?.needsCountRoll
+                ?"Conjuração concluída: role a quantidade oficial no painel"
+                :"Conjuração concluída: escolha a posição da invocação no painel"
+              :"Aguardando resolução da invocação"
           : currentActorHidden
           ? "Movimento nas sombras..."
           : isGmUi && activeActor && !isActorNonPlayer

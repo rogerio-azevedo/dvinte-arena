@@ -1,4 +1,5 @@
 import {captureSnaMesaOrigins,projectSnaMesaPilotOffers,authorSnaMesaFacts,canEnableSnaMesaPublicPolicy,prepareSnaMesaStart,prepareSnaMesaCompletion,prepareSnaMesaSystemStep,prepareSnaMesaGmAbandonCast,prepareSnaMesaTerminalRelease,isConfirmedSnaMesaRelease,prepareSnaMesaEncounterClose,prepareSnaMesaAuthorizedCombatAction,permitsSnaMesaPilotCombatAction,isSnaMesaPublicBrightFlatScene,type SnaMesaLockedSnapshot} from "./sna-host-pilot";
+import {isConfirmedP3bEngineProposal} from "@/lib/rules/spells/p3b-summoning/p3b-engine-adapter";
 import {isSnaMesaTestPilotEnabled,isSnaMesaPilotCommand} from "@/lib/game/gm-campaign/sna-pilot-contract";
 import {assertNoSnaMesaWritePolicy,assertNoSnaMesaCampaignWritePolicyTx,isSnaMesaWritePolicyLocked} from "./sna-pilot-write-guard";
 import {isR4PublicScene,startR4PilotFromRun,offerR4OwnerAttempt,hasR4PublicPilotPolicy} from "./r4-host-runtime-store";
@@ -3229,7 +3230,7 @@ export async function executeGmSessionCommand(
        commandKey:envelope.idempotencyKey,reservedActorNamespace:namespace};
     };
     const snaState=(result:ReturnType<typeof prepareSnaMesaStart>)=>{
-      if(result.kind!=="prepared-mesa-pilot"||!isConfirmedSnaEnginePilotProposal(result.proposal)||result.proposal.noOpReplay||
+      if(result.kind!=="prepared-mesa-pilot"||!(isConfirmedSnaEnginePilotProposal(result.proposal)||isConfirmedP3bEngineProposal(result.proposal))||result.proposal.noOpReplay||
        result.proposal.expectedRevision!==sess.revision||result.proposal.nextRevision!==sess.revision+1)throw snaUnavailable();
       return structuredClone(result.proposal.state);
     };
@@ -3932,7 +3933,7 @@ export async function executeGmSessionCommand(
         const r4Origins=captureR4Origins(runData,heroes,{campaignId,sessionId,runId,revision:sess.revision+1});
         if(r4Origins.length)runData.r4CapturedOrigins=r4Origins;
         const snaOrigins=captureSnaMesaOrigins(runData,heroes,{campaignId,sessionId,runId,revision:sess.revision+1});
-        if(snaOrigins?.origins.length)runData.snaHost=snaOrigins;
+        if(snaOrigins&&(snaOrigins.origins.length||snaOrigins.expandedOrigins?.length))runData.snaHost=snaOrigins;
         await tx.insert(gmEncounterRun).values({
           id: runId,
           campaignId,
@@ -5039,7 +5040,7 @@ export async function executeGmSessionCommand(
           if(cmd.facts.allowWolfPilot&&!canEnableSnaMesaPublicPolicy({...snapshot,privateRun:snapshot.privateRun,timerMode:camp.settings.rollTimerMode,aooTimerSeconds:camp.settings.aooTimerSeconds??null}))throw snaUnavailable();
           const facts=authorSnaMesaFacts(run,run.snaHost,{...snapshot.identity,revision:sess.revision+1},snapshot.authority,cmd.facts);
           if(!facts)throw snaUnavailable();run.snaHost=facts;
-          await appendEvent(tx,{campaignId,sessionId,visibility:"public",kind:"system",actorUserId:userId,summary:cmd.facts.allowWolfPilot?"Política pública de invocação em teste habilitada pelo Mestre.":"Novas invocações em teste desativadas pelo Mestre."});
+          await appendEvent(tx,{campaignId,sessionId,visibility:"public",kind:"system",actorUserId:userId,summary:cmd.facts.allowWolfPilot?(cmd.facts.allowExpandedSummons?"Política pública de invocações temporárias (SNA/SM) em teste habilitada pelo Mestre.":"Política pública de invocação em teste habilitada pelo Mestre."):"Novas invocações em teste desativadas pelo Mestre."});
         }else if(cmd.type==="sna_cast_prepared")run.combat=snaState(prepareSnaMesaStart(cmd,host));
         else if(cmd.type==="sna_complete_wolf")run.combat=snaState(prepareSnaMesaCompletion(cmd,host));
         else if(cmd.type==="sna_gm_abandon_cast")run.combat=snaState(prepareSnaMesaGmAbandonCast(host));

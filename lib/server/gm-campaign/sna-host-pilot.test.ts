@@ -7,9 +7,10 @@ import type {GmEncounterRunData,GmHeroMemberView} from "@/lib/game/gm-campaign/t
 import type {CharacterBuild,CombatState} from "@/lib/rules/types";
 import {
  captureSnaMesaOrigins,authorSnaMesaFacts,isSnaMesaPublicBrightFlatScene,prepareSnaMesaStart,prepareSnaMesaCompletion,publicSnaMesaPilotResult,
- SnaMesaStartSchema,SnaMesaCompletionSchema,SnaMesaFactsInputSchema,prepareSnaMesaSystemStep,prepareSnaMesaAuthorizedCombatAction,prepareSnaMesaTerminalRelease,prepareSnaMesaGmAbandonCast,isConfirmedSnaMesaRelease,canEnableSnaMesaPublicPolicy,hasSnaMesaPublicPilotPolicy,permitsSnaMesaPilotCombatAction,type SnaMesaLockedSnapshot,type SnaMesaAuthority,type SnaMesaHost,
+ projectSnaMesaPilotOffers,SnaMesaStartSchema,SnaMesaCompletionSchema,SnaMesaFactsInputSchema,prepareSnaMesaSystemStep,prepareSnaMesaAuthorizedCombatAction,prepareSnaMesaTerminalRelease,prepareSnaMesaGmAbandonCast,isConfirmedSnaMesaRelease,canEnableSnaMesaPublicPolicy,hasSnaMesaPublicPilotPolicy,permitsSnaMesaPilotCombatAction,type SnaMesaLockedSnapshot,type SnaMesaAuthority,type SnaMesaHost,
 } from "./sna-host-pilot";
 import {isConfirmedSnaEnginePilotProposal,applyVerifiedSnaEngineHostAction,currentActor} from "@/lib/rules/combat/engine";
+import {isConfirmedP3bEngineProposal} from "@/lib/rules/spells/p3b-summoning/p3b-engine-adapter";
 import {getSummonHostRow} from "@/lib/rules/spells/p3b-summoning/state-reducer";
 import type {SnaCanonicalEngineHost} from "@/lib/rules/combat/engine";
 const spell="summon-natures-ally-i",ns="123e4567-e89b-42d3-a456-426614174000";
@@ -193,4 +194,65 @@ it("GM explicit abandonment before anchor clears casting through canonical log, 
  expect(release!.state.round).toBe(round);expect(release!.state.turnIndex).toBe(index);
  expect(release!.state.combatants[0]!.preparedEntries?.filter(e=>e.spent)).toHaveLength(1);
  expect(release!.state.temporarySummonsHost?.enginePilot).toBeUndefined();
+});
+
+describe("P3B expanded Mesa opt-in for Summon Monster & Summon Nature's Ally",()=>{
+ it("requires explicit allowExpandedSummons opt-in; enforces class focuses, ASF=0, alignment opposition, and offers zero private leaks",()=>{
+  const clericBuild:CharacterBuild={id:"cleric",ownerId:"owner",name:"Clérigo QA",raceId:"human",classId:"cleric",level:3,alignment:"NB",deityId:"pelor",
+   baseScores:{str:12,dex:10,con:14,int:10,wis:18,cha:12},skillRanks:{concentration:6},feats:[],weaponId:"quarterstaff",armorId:null,shieldId:null,
+   spells:["summon-monster-i"],xp:3000,grimoire:{revision:1,preparedSpells:{"1":["summon-monster-i"]}},inventoryInstances:[
+    {instanceId:"holy-qa",itemId:"holy-symbol-silver",quantity:1,identified:true,origin:"starting",rulesVersion:"srd-3.5-v1",campaignId:"campaign"},
+   ]};
+  const hero:GmHeroMemberView={heroId:"cleric",userId:"owner",alias:"Cleric",build:clericBuild,vitals:initialHeroVitals(clericBuild,"2026-12-27T00:00:00Z")};
+  const actor=combatantFromBuild(clericBuild,{x:2,y:2});
+  const enemy=makeCombatant({id:"enemy",name:"QA foe",team:"monsters",hp:50,position:{x:5,y:2},abilities:{str:10,dex:10,con:10,int:10,wis:10,cha:10},bab:1,attacks:[]});
+  const combat:CombatState={seed:11,rngState:11,round:1,turnIndex:0,initiative:[{id:"cleric",total:20,dex:10},{id:"enemy",total:10,dex:10}],combatants:[actor,enemy],map:{width:12,height:12,walls:[]},log:[],actionLog:[],status:"active"};
+  const run:GmEncounterRunData={schemaVersion:1,encounterId:"encounter",revisionId:"enc-rev",revisionNumber:1,title:"QA",mapPresetId:"blank:grid",mapRef:{kind:"blank",mode:"grid",width:12,height:12},combat,
+   unitControl:{},hiddenUnits:[],creatureSnapshots:{},vision:createInitialSessionVisionState({enabled:false,mode:"off",ambientLight:"bright"})};
+  const identity={campaignId:"campaign",sessionId:"session",runId:"run",revision:10};
+  const gm:SnaMesaAuthority={role:"gm",userId:"gm",activeMember:true,verifiedCampaignAccess:true,hasActiveDelegatedLease:false,activeDelegation:false};
+  const owner:SnaMesaAuthority={...gm,role:"player",userId:"owner",ownerGrantRevision:"grant-1"};
+
+  // Without holy symbol (pouch only), cleric SM capture fails closed!
+  const pouchHero=structuredClone(hero);pouchHero.build.inventoryInstances![0]!.itemId="spell-component-pouch";
+  expect(captureSnaMesaOrigins(run,[pouchHero],identity)!.expandedOrigins).toBeUndefined();
+
+  const captured=captureSnaMesaOrigins(run,[hero],identity)!;
+  expect(captured.origins).toHaveLength(0);
+  expect(captured.expandedOrigins).toHaveLength(1);
+  const entryId=actor.preparedEntries![0]!.entryId;
+  const snap:SnaMesaLockedSnapshot={identity,run,privateRun:captured,authority:owner,phase:"combat",runActive:true,paused:false,pendingSceneRequests:false,ownHero:hero,commandKey:"sm1-cmd",reservedActorNamespace:ns};
+  const host:SnaMesaHost={readLocked:()=>snap};
+
+  // Enabling wolf pilot WITHOUT allowExpandedSummons refuses SM I!
+  snap.privateRun=authorSnaMesaFacts(run,captured,identity,gm,{allowWolfPilot:true,terrain:"verified-dry-flat-ground",natureDevotionActorIds:[]})!;
+  expect(prepareSnaMesaStart({type:"sna_cast_prepared",preparedEntryId:entryId,spellId:"summon-monster-i",optionKey:"celestial-dog",optionTier:1},host).kind).toBe("manual");
+
+  // Enabling with allowExpandedSummons: true permits legal Celestial Dog and blocks opposed Fiendish Dire Rat!
+  snap.privateRun=authorSnaMesaFacts(run,captured,identity,gm,{allowWolfPilot:true,terrain:"verified-dry-flat-ground",natureDevotionActorIds:[],allowExpandedSummons:true})!;
+  const offers=projectSnaMesaPilotOffers(snap,{timerMode:"narrative-no-deadline",aooTimerSeconds:null});
+  expect(offers.owner?.expandedEnabled).toBe(true);
+  expect(offers.owner?.sources).toHaveLength(1);
+  const optKeys=offers.owner!.sources![0]!.options.map(o=>o.optionKey);
+  expect(optKeys).toContain("celestial-dog");
+  expect(optKeys).not.toContain("fiendish-dire-rat"); // NB Cleric cannot summon evil
+  expect(JSON.stringify(offers)).not.toContain("holy-qa");
+  expect(JSON.stringify(offers)).not.toContain(captured.expandedOrigins![0]!.buildHash);
+
+  expect(prepareSnaMesaStart({type:"sna_cast_prepared",preparedEntryId:entryId,spellId:"summon-monster-i",optionKey:"fiendish-dire-rat",optionTier:1},host).kind).toBe("manual");
+  const started=prepareSnaMesaStart({type:"sna_cast_prepared",preparedEntryId:entryId,spellId:"summon-monster-i",optionKey:"celestial-dog",optionTier:1},host);
+  expect(started.kind).toBe("prepared-mesa-pilot");
+  if(started.kind!=="prepared-mesa-pilot")throw Error(started.reason);
+  expect(isConfirmedP3bEngineProposal(started.proposal)).toBe(true);
+
+  // Sorcerer wearing chainmail (ASF > 0) is rejected during origin capture!
+  const sorcArmored:CharacterBuild={id:"sorc",ownerId:"owner",name:"Sorc QA",raceId:"human",classId:"sorcerer",level:4,alignment:"CN",
+   baseScores:{str:10,dex:12,con:12,int:10,wis:10,cha:18},skillRanks:{},feats:[],weaponId:"quarterstaff",armorId:"chain-shirt",shieldId:null,
+   spells:["summon-monster-i"],xp:6000,inventoryInstances:[{instanceId:"pouch-qa",itemId:"spell-component-pouch",quantity:1,identified:true,origin:"starting",rulesVersion:"srd-3.5-v1",campaignId:"campaign"}]};
+  const sorcHero:GmHeroMemberView={heroId:"sorc",userId:"owner",alias:"Sorc",build:sorcArmored,vitals:initialHeroVitals(sorcArmored,"2026-12-27T00:00:00Z")};
+  const sorcActor=combatantFromBuild(sorcArmored,{x:2,y:2});
+  expect(sorcActor.arcaneSpellFailurePercent).toBeGreaterThan(0);
+  const sorcRun={...run,combat:{...combat,combatants:[sorcActor,enemy],initiative:[{id:"sorc",total:20,dex:12},{id:"enemy",total:10,dex:10}]}};
+  expect(captureSnaMesaOrigins(sorcRun,[sorcHero],identity)!.expandedOrigins).toBeUndefined();
+ });
 });
