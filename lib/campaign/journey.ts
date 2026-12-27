@@ -12,6 +12,7 @@ import {
   getActiveStoryCompanionsForParty,
   syncStoryCompanionsFromCombat,
 } from "./companions";
+import { recordFreshStoryCompanionDeaths } from "./companion-return/evaluator";
 import { buildCampaignChapterCombat } from "./encounter";
 import { getLegalExplorationEventIds } from "./exploration/catalog";
 import {
@@ -209,6 +210,15 @@ function buildJourneyEncounter(
       : save.companions
         ? structuredClone(save.companions)
         : undefined;
+  const companionReturnState =
+    retry &&
+    save.checkpoint?.encounterId === stage.encounter.id &&
+    save.checkpoint.stageId === stage.id &&
+    save.checkpoint.companionReturnStateSnapshot !== undefined
+      ? structuredClone(save.checkpoint.companionReturnStateSnapshot)
+      : save.companionReturnState
+        ? structuredClone(save.companionReturnState)
+        : undefined;
   const journeyClock =
     retry &&
     save.checkpoint?.encounterId === stage.encounter.id &&
@@ -269,6 +279,7 @@ function buildJourneyEncounter(
     partyVitals,
     journeyResourcesVersion: save.journeyResourcesVersion,
     companions: getActiveStoryCompanionsForParty(companions, party),
+    companionReturnState,
     attempt,
     encounter: stage.encounter,
     settings,
@@ -328,6 +339,7 @@ function buildJourneyEncounter(
     party,
     ...(partyVitals ? { partyVitals } : {}),
     ...(companions !== undefined ? { companions } : {}),
+    ...(companionReturnState !== undefined ? { companionReturnState } : {}),
     ...(journeyClock !== undefined ? { journeyClock } : {}),
     ...(clearedJourneyResources !== undefined ? { journeyResources: clearedJourneyResources } : {}),
     activeCamp: null,
@@ -342,6 +354,9 @@ function buildJourneyEncounter(
       partySnapshot: cloneParty(party),
       ...(partyVitals ? { partyVitalsSnapshot: structuredClone(partyVitals) } : {}),
       ...(companions !== undefined ? { companionsSnapshot: structuredClone(companions) } : {}),
+      ...(companionReturnState !== undefined
+        ? { companionReturnStateSnapshot: structuredClone(companionReturnState) }
+        : {}),
       ...(journeyClock !== undefined ? { journeyClockSnapshot: structuredClone(journeyClock) } : {}),
       ...(clearedJourneyResources !== undefined
         ? { journeyResourcesSnapshot: structuredClone(clearedJourneyResources) }
@@ -435,6 +450,14 @@ export function updateJourneyCombat(save: CampaignSaveV1, combat: CombatState, t
   const syncedCompanions = won
     ? syncStoryCompanionsFromCombat(save.companions, party, combat, settledAt)
     : save.companions;
+  const nextReturnState = won
+    ? recordFreshStoryCompanionDeaths(
+        save.companions,
+        syncedCompanions,
+        save.companionReturnState,
+        consolidated?.journeyClock.elapsedSeconds ?? save.journeyClock?.elapsedSeconds ?? 0,
+      )
+    : save.companionReturnState;
   const autoPostCombat = won
     ? createAutoPostCombatState(save, stage.encounter.id, combat, settledAt)
     : undefined;
@@ -451,6 +474,7 @@ export function updateJourneyCombat(save: CampaignSaveV1, combat: CombatState, t
         }
       : {}),
     ...(syncedCompanions !== undefined ? { companions: syncedCompanions } : {}),
+    ...(nextReturnState !== undefined ? { companionReturnState: nextReturnState } : {}),
     journeys: storeJourney(save, updated),
     lastEncounterSummary: {
       chapterId: save.activeChapterId, encounterId: stage.encounter.id,

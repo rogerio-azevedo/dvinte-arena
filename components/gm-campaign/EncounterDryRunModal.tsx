@@ -630,6 +630,7 @@ export function EncounterDryRunModal({
                 naturalManeuver={tactical.naturalManeuver}
                 attackSequence={tactical.attackSequence}
                 fullAttackBlockedReason={tactical.fullAttackBlockedReason}
+                emptyAttackTargetsMessage={tactical.emptyAttackTargetsMessage}
                 damageMode={tactical.activeDamageMode}
                 defensiveCast={tactical.activeDefensiveCast}
                 climbLabel={tactical.climbButtonLabel}

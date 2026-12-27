@@ -221,7 +221,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       }
     }
 
-    expect(SPELLS).toHaveLength(124);
+    expect(SPELLS).toHaveLength(159);
     const runtimeExtendedSpellIds = new Set([
       "light",
       "darkvision",
@@ -286,6 +286,44 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       "inflict-moderate-wounds-mass",
       "inflict-serious-wounds-mass",
       "inflict-critical-wounds-mass",
+      // Lote P6-DANO (11 magias de dano direto e de área integradas ao runtime; selo honesto `reference` mantido até QA serial real).
+      "polar-ray",
+      "searing-light",
+      "shout",
+      "shout-greater",
+      "sunburst",
+      "delayed-blast-fireball",
+      "horrid-wilting",
+      "harm",
+      "inflict-minor-wounds",
+      "freezing-sphere",
+      "blight",
+      // Lote P6-BUFFS (10 magias de buffs/debuffs de grupo integradas; `rage` aguarda concentração e selo `reference` mantido).
+      "bears-endurance-mass",
+      "bulls-strength-mass",
+      "cats-grace-mass",
+      "eagles-splendor-mass",
+      "foxs-cunning-mass",
+      "owls-wisdom-mass",
+      "good-hope",
+      "crushing-despair",
+      "heroism-greater",
+      "virtue",
+      // Lote P6-DEFESA (10 magias de proteção/abjuração integradas; 2 Globes mantidos em `reference` e selo honesto preservado).
+      "protection-from-arrows",
+      "entropic-shield",
+      "protection-from-chaos",
+      "protection-from-good",
+      "protection-from-law",
+      "magic-circle-against-chaos",
+      "magic-circle-against-good",
+      "magic-circle-against-law",
+      "spell-immunity-greater",
+      "mind-blank",
+      "hold-animal",
+      "hideous-laughter",
+      "waves-of-fatigue",
+      "waves-of-exhaustion",
     ]);
     for (const spell of SPELLS) {
       const comp = resolveCompendiumEntry(spell.id, "spell");
@@ -781,7 +819,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
   test("auditoria automatizada reflete os saneamentos da Fase 1C", () => {
     const audit = runPhase0Audit(SRD_CACHE_DIR);
     expect(audit.currentInventory.weapons).toBe(11);
-    expect(audit.currentInventory.spells).toBe(124);
+    expect(audit.currentInventory.spells).toBe(159);
     expect(audit.monsters.rawJsonCount).toBe(681);
     expect(audit.monsters.parsedCount).toBe(680);
     expect(audit.monsters.droppedCount).toBe(1);

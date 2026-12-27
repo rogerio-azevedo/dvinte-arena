@@ -1,6 +1,7 @@
 "use client";
 import { useNaturalManeuverControls } from "@/components/arena/NaturalManeuverControls";
 import { UnseenPresenceBadge } from "@/components/arena/UnseenPresenceBadge";
+import { getEmptyAttackTargetsMessage } from "@/components/arena/attack-target-feedback";
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -126,6 +127,7 @@ export function ArenaClient({
   onTradeCommand,
   shell,
   topBanner,
+  topNotice,
   accessibleTargets = false,
   scenePreset,
   vision = null,
@@ -177,6 +179,7 @@ export function ArenaClient({
     badge?: string;
   };
   topBanner?: ReactNode;
+  topNotice?: ReactNode;
   accessibleTargets?: boolean;
   scenePreset?: BoardScenePreset;
   vision?: ViewerVisionProjection | null;
@@ -1029,7 +1032,9 @@ export function ArenaClient({
           spellCastOptions.targetWeaponId
             ? { targetWeaponId: spellCastOptions.targetWeaponId }
             : {}),
-          ...(effectiveSpellId === "spell-immunity" && spellCastOptions.spellImmunityIds?.length
+          ...((effectiveSpellId === "spell-immunity" ||
+            effectiveSpellId === "spell-immunity-greater") &&
+          spellCastOptions.spellImmunityIds?.length
             ? { spellImmunityIds: spellCastOptions.spellImmunityIds }
             : {}),
           ...(effectiveSpellId === "restoration-lesser" && spellCastOptions.restorationAbility
@@ -1172,6 +1177,19 @@ export function ArenaClient({
   const heldByName = heldBy
     ? (combat.combatants.find((c) => c.id === heldBy.grapplerId)?.name ?? "inimigo")
     : null;
+  const emptyAttackTargetsMessage = useMemo(
+    () =>
+      getEmptyAttackTargetsMessage({
+        combat,
+        actor: ownTurn ? actor : null,
+        legal: maneuverLegal,
+        attackSequence,
+        vision: effectiveVision,
+        viewerTeam,
+        attackChoice: activeAttackChoice,
+      }),
+    [combat, ownTurn, actor, maneuverLegal, attackSequence, effectiveVision, viewerTeam, activeAttackChoice],
+  );
   const turnHint = pendingShield
     ? canReactShield
       ? "Decida se deseja ativar Escudo Infernal (−1 CON, ação imediata) ou recusar"
@@ -1219,7 +1237,7 @@ export function ArenaClient({
           : phone && effectiveMode === "attack"
             ? targets.length > 0
               ? "Toque no alvo"
-              : "Nenhum inimigo ao alcance"
+              : emptyAttackTargetsMessage
           : phone && effectiveMode === "cast"
             ? !effectiveSpellId
               ? "Escolha a magia"
@@ -1235,7 +1253,9 @@ export function ArenaClient({
               ? "Passo 1,5 m: toque em um quadrado ciano (sem AoO, encerra deslocamento)"
               : "Passo de ajuste (1,5 m): clique ou arraste para um quadrado ciano · não provoca AoO e impede outro movimento no turno."
           : effectiveMode === "attack"
-            ? "Vermelho: corpo a corpo · amarelo: investida · azul: à distância. Clique no inimigo."
+            ? targets.length === 0 && !canAttack && !attackSequence?.active
+              ? emptyAttackTargetsMessage
+              : "Vermelho: corpo a corpo · amarelo: investida · azul: à distância. Clique no inimigo."
             : effectiveMode === "cast"
               ? !effectiveSpellId
                 ? "Escolha uma magia para ver o alcance e os alvos."
@@ -1365,6 +1385,7 @@ export function ArenaClient({
       naturalManeuver={naturalManeuver}
       attackSequence={attackSequence}
       fullAttackBlockedReason={fullAttackBlockedReason}
+      emptyAttackTargetsMessage={emptyAttackTargetsMessage}
       damageMode={activeDamageMode}
       defensiveCast={activeDefensiveCast}
       climbLabel={climbButtonLabel}
@@ -1550,8 +1571,11 @@ export function ArenaClient({
               </div>
             )}
             {!phone && (postCombatMode ? postCombatMode.bar : actionBar)}
-            {(topBanner || vision?.enabled) && (
-              <div className="pointer-events-none absolute inset-x-0 top-2 z-30 flex flex-col items-center gap-1.5 px-2 sm:top-3 sm:px-4 lg:left-[272px] lg:right-[416px]">
+            {(topBanner || vision?.enabled || topNotice) && (
+              <div
+                data-testid="arena-top-hud-stack"
+                className="pointer-events-none absolute inset-x-0 top-2 z-30 flex flex-col items-center gap-1.5 px-2 sm:top-3 sm:px-4 lg:left-[272px] lg:right-[416px]"
+              >
                 {topBanner}
                 {vision?.enabled && (
                   <div
@@ -1605,6 +1629,7 @@ export function ArenaClient({
                       ))}
                   </div>
                 )}
+                {topNotice}
               </div>
             )}
             <TurnBanner text={banner} />

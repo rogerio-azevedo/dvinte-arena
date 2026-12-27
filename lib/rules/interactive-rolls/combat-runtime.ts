@@ -50,8 +50,16 @@ import {
   applyP2DominatePersonEffect,
   applyP2GlitterdustBlindnessOnEffect,
   applyP2HoldMonsterEffect,
+  applyP7LaughterEffect,
   createP2SilenceZone,
 } from "@/lib/rules/spells/p2-combat";
+import {
+  applyHarmLivingClampedDamage,
+  applyHarmUndeadHealAndCleanse,
+  applyP6ShoutOutcomeToTarget,
+  applyP6SunburstOutcomeToTarget,
+} from "@/lib/rules/spells/p6-damage/runtime-adapter";
+import { applyP6CrushingDespairOutcome } from "@/lib/rules/spells/p6-mass-buffs/engine-adapter";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
 import type {
   ActiveEffect,
@@ -858,7 +866,40 @@ function resolveSinglePendingRoll(
         secondaryDmg = cont.onSave === "negates" ? 0 : Math.floor(secondaryDmg / 2);
       }
 
-      if (cont.splitFireDivine) {
+      if (cont.p6AreaMechanic === "shout" || cont.p6AreaMechanic === "shout-greater") {
+        applyP6ShoutOutcomeToTarget({
+          state,
+          casterId: cont.casterId,
+          target,
+          spellId: cont.p6AreaMechanic,
+          spellName: cont.spellName,
+          cl: cont.cl,
+          rulesVersion: cont.rulesVersion,
+          saved: res.passed,
+          baseDamage: cont.primaryDamage,
+          rolledDice: cont.rolledDice,
+          deafenedRounds: cont.p6DeafenedRounds ?? 2,
+          logFn: (ev) => hooks.log(state, ev),
+          hurtFn: (st, tgt, amt, opts) => hooks.hurt(st, tgt, amt, opts),
+          listedHpFn: (tgt) => hooks.listedHp(tgt),
+        });
+      } else if (cont.p6AreaMechanic === "sunburst") {
+        applyP6SunburstOutcomeToTarget({
+          state,
+          casterId: cont.casterId,
+          target,
+          spellName: cont.spellName,
+          cl: cont.cl,
+          rulesVersion: cont.rulesVersion,
+          saved: res.passed,
+          baseDamage: cont.primaryDamage,
+          rolledDice: cont.rolledDice,
+          destroySunlightUndead: Boolean(cont.p6DestroySunlightUndead),
+          logFn: (ev) => hooks.log(state, ev),
+          hurtFn: (st, tgt, amt, opts) => hooks.hurt(st, tgt, amt, opts),
+          listedHpFn: (tgt) => hooks.listedHp(tgt),
+        });
+      } else if (cont.splitFireDivine) {
         const splitRes =
           primaryDmg > 0
             ? hooks.hurtFlameStrikeSplit(state, target, primaryDmg)
@@ -1088,20 +1129,31 @@ function resolveSinglePendingRoll(
       });
       if (cont.negativeEnergyHealUndead) {
         if (!res.passed && cont.baseDamage > 0) {
-          const beforeHp = target.hp;
-          heal(target, cont.baseDamage);
-          const hpHealed = Math.max(0, target.hp - beforeHp);
-          const hpLabel = hooks.listedHp(target);
-          hooks.log(state, {
-            type: "heal",
-            actorId: cont.casterId,
-            targetId: target.id,
-            dice: cont.rolledDice.map((d) => ({ ...d })),
-            bonus: cont.baseDamage - sumDice(cont.rolledDice),
-            total: cont.baseDamage,
-            hpHealed,
-            message: `${target.name} (morto-vivo) recupera ${hpHealed} PV com energia negativa (${cont.spellName})${hpLabel !== undefined ? ` (PV: ${hpLabel})` : ""}.`,
-          });
+          if (cont.harmUndeadCleanse) {
+            applyHarmUndeadHealAndCleanse({
+              casterId: cont.casterId,
+              target,
+              amount: cont.baseDamage,
+              spellName: cont.spellName,
+              logFn: (ev) => hooks.log(state, ev),
+              listedHpFn: (tgt) => hooks.listedHp(tgt),
+            });
+          } else {
+            const beforeHp = target.hp;
+            heal(target, cont.baseDamage);
+            const hpHealed = Math.max(0, target.hp - beforeHp);
+            const hpLabel = hooks.listedHp(target);
+            hooks.log(state, {
+              type: "heal",
+              actorId: cont.casterId,
+              targetId: target.id,
+              dice: cont.rolledDice.map((d) => ({ ...d })),
+              bonus: cont.baseDamage - sumDice(cont.rolledDice),
+              total: cont.baseDamage,
+              hpHealed,
+              message: `${target.name} (morto-vivo) recupera ${hpHealed} PV com energia negativa (${cont.spellName})${hpLabel !== undefined ? ` (PV: ${hpLabel})` : ""}.`,
+            });
+          }
         }
       } else if (cont.baseDamage > 0) {
         const applied = res.passed
@@ -1110,7 +1162,14 @@ function resolveSinglePendingRoll(
             : Math.floor(cont.baseDamage / 2)
           : cont.baseDamage;
         const dealt =
-          applied > 0 ? hooks.hurt(state, target, applied, cont.damageType) : 0;
+          cont.minHpFloor !== undefined && cont.minHpFloor >= 1
+            ? applyHarmLivingClampedDamage(state, target, applied, (st, tgt, amt, opts) =>
+                hooks.hurt(st, tgt, amt, opts),
+              )
+            : applied > 0
+              ? hooks.hurt(state, target, applied, cont.damageType)
+              : 0;
+        const hpLabel = hooks.listedHp(target);
         hooks.log(state, {
           type: "damage",
           actorId: cont.casterId,
@@ -1120,12 +1179,15 @@ function resolveSinglePendingRoll(
           bonus: cont.baseDamage - sumDice(cont.rolledDice),
           total: cont.baseDamage,
           dealt,
-          message: damageText({
-            name: target.name,
-            amount: dealt,
-            source: cont.sourceLabelPt,
-            hp: hooks.listedHp(target),
-          }),
+          message:
+            cont.minHpFloor !== undefined && applied > 0 && dealt < applied
+              ? `${target.name} sofre ${dealt} de dano de ${cont.sourceLabelPt} (${cont.spellName}, piso mínimo de ${cont.minHpFloor} PV)${hpLabel !== undefined ? ` (PV: ${hpLabel})` : ""}.`
+              : damageText({
+                  name: target.name,
+                  amount: dealt,
+                  source: cont.sourceLabelPt,
+                  hp: hpLabel,
+                }),
         });
       }
       if (!res.passed && !res.immune && cont.applyCondition && !hasCondition(target, "dead")) {
@@ -1211,7 +1273,20 @@ function resolveSinglePendingRoll(
       });
 
       if (!res.immune) {
-        if (cont.sleepControl) {
+        if (cont.p6CrushingDespairRounds !== undefined) {
+          applyP6CrushingDespairOutcome({
+            state,
+            casterId: cont.casterId,
+            target,
+            spellName: cont.spellName,
+            cl: cont.cl,
+            durationRounds: cont.p6CrushingDespairRounds,
+            metamagic: cont.p6Metamagic,
+            rulesVersion: cont.rulesVersion,
+            saved: res.passed,
+            logFn: (ev) => hooks.log(state, ev),
+          });
+        } else if (cont.sleepControl) {
           if (!res.passed) {
             const sleepDur = Math.max(1, cont.cl * 10);
             applyActiveEffect(target, {
@@ -2715,6 +2790,78 @@ function resolveSinglePendingRoll(
       break;
     }
 
+    case "p7-laughter-save": {
+      const caster = state.combatants.find((c) => c.id === cont.casterId);
+      const target = state.combatants.find((c) => c.id === cont.targetId);
+      if (!target) throw new Error("Alvo de Gargalhada Histérica não encontrado");
+      const res = resolveSavingThrow(
+        rng,
+        target,
+        "will",
+        cont.dc,
+        {
+          source: "spell",
+          school: "enchantment",
+          descriptor: "mind-affecting",
+          sourceLabel: "Gargalhada Histérica",
+          ...(cont.differentType ? {extraBonus: {label: "tipo de criatura diferente", value: 4}} : {}),
+          ...(caster ? { magicCircleEvilBonus: magicCircleEvilBonus(state, target, caster) } : {}),
+        },
+        { actorId: cont.casterId, naturalAuto: true, dynamic: true, rulesVersion: cont.rulesVersion },
+      );
+      const natNote =
+        res.natural === 20 ? " (20 natural)" : res.natural === 1 ? " (1 natural)" : "";
+      const summaryPt = res.immune
+        ? `${target.name} é imune (${res.immuneReason}).`
+        : res.passed
+          ? `${target.name} resiste (Vontade ${res.total} contra CD ${cont.dc})${natNote}.`
+          : `${target.name} falha em Vontade (${res.total} contra CD ${cont.dc})${natNote}.`;
+      hooks.log(state, {
+        type: "save",
+        actorId: cont.casterId,
+        targetId: target.id,
+        saveType: "will",
+        dice: res.outcome.dice,
+        bonus: res.bonus,
+        dc: cont.dc,
+        total: res.total,
+        modifiers: res.modifiers,
+        natural: res.natural,
+        check: res.outcome,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${summaryPt}${fallbackSuffix}`,
+      });
+      if (!res.immune && !res.passed && !hasCondition(target, "dead") && target.hp > -10) {
+        applyP7LaughterEffect({
+          state,
+          casterId: cont.casterId,
+          target,
+          dc: cont.dc,
+          cl: cont.cl,
+          spellLevel: cont.spellLevel,
+          metamagic: cont.metamagic,
+          rulesVersion: cont.rulesVersion,
+          applyActiveEffectFn: (tgt, eff) => applyActiveEffect(tgt, eff),
+          logFn: (ev) => hooks.log(state, ev),
+        });
+      }
+      const natRoll = res.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: res.bonus,
+        total: res.total,
+        dc: cont.dc,
+        passed: res.passed,
+        ...(res.natural === 20 ? { natural20: true } : res.natural === 1 ? { natural1: true } : {}),
+        summaryPt,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
     case "p2-hold-monster-save": {
       const caster = state.combatants.find((c) => c.id === cont.casterId);
       const target = state.combatants.find((c) => c.id === cont.targetId);
@@ -2728,7 +2875,7 @@ function resolveSinglePendingRoll(
           source: "spell",
           school: "enchantment",
           descriptor: "mind-affecting",
-          sourceLabel: "Imobilizar Monstro",
+          sourceLabel: cont.spellId === "hold-animal" ? "Imobilizar Animal" : "Imobilizar Monstro",
           ...(caster ? { magicCircleEvilBonus: magicCircleEvilBonus(state, target, caster) } : {}),
         },
         { actorId: cont.casterId, naturalAuto: true, dynamic: true, rulesVersion: cont.rulesVersion },
@@ -2765,6 +2912,8 @@ function resolveSinglePendingRoll(
           dc: cont.dc,
           cl: cont.cl,
           spellLevel: cont.spellLevel,
+          spellId: cont.spellId,
+          metamagic: cont.metamagic,
           durationRounds: cont.durationRounds,
           rulesVersion: cont.rulesVersion,
           applyActiveEffectFn: (tgt, eff) => applyActiveEffect(tgt, eff),

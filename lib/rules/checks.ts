@@ -69,6 +69,9 @@ export function immunityReasonForSave(
   if (ctx.descriptor === "fear" && (target.fearAuraSuppressRadiusFeet ?? 0) > 0) {
     return "Estandarte do Olho da Tempestade suprime medo";
   }
+  if (ctx.descriptor === "fear" && (target.activeEffects ?? []).some((e) => e.grantsFearImmunity)) {
+    return "Heroísmo Maior (imune a efeitos de medo)";
+  }
   const deathWard = hasDeathWardProtection(target);
   if (
     deathWard.active &&
@@ -82,6 +85,9 @@ export function immunityReasonForSave(
   }
 
   if (ctx.descriptor === "sleep") {
+    if ((target.activeEffects ?? []).some((e) => Boolean(e.grantsMindBlank))) {
+      return "Mente em Branco (imune a efeitos mentais)";
+    }
     if (target.undead) return "morto-vivo imune a sono";
     if (target.construct) return "constructo imune a sono";
     if (raceId === "elf" || raceId === "half-elf") {
@@ -89,6 +95,9 @@ export function immunityReasonForSave(
     }
   }
   if (ctx.descriptor === "mind-affecting" || ctx.descriptor === "fear") {
+    if ((target.activeEffects ?? []).some((e) => Boolean(e.grantsMindBlank))) {
+      return "Mente em Branco (imune a efeitos mentais)";
+    }
     if (target.undead) return "morto-vivo imune a efeitos mentais";
     if (target.construct) return "constructo imune a efeitos mentais";
   }
@@ -309,6 +318,7 @@ export function effectiveSaveBreakdownDetailed(
   const resistancePool: SaveCandidate[] = [];
   const fearBonusPool: SaveCandidate[] = [];
   let untypedSaveSum = 0;
+  const seenNegativeSaveSpecs = new Set<string>();
   let activeRefBonus = 0;
   let hasSlow = false;
   let hasBlessEffect = false;
@@ -341,14 +351,28 @@ export function effectiveSaveBreakdownDetailed(
     const lbl = eff.label?.trim() || eff.effectSpecId;
     if (eff.saveBonus) {
       if (eff.saveBonus < 0) {
-        untypedSaveSum += eff.saveBonus;
-        contributions.push({
-          label: lbl,
-          value: eff.saveBonus,
-          bonusType: "penalty",
-          status: "applied",
-          sourceEffectId: eff.id,
-        });
+        const specKey = eff.effectSpecId || eff.id;
+        if (seenNegativeSaveSpecs.has(specKey)) {
+          contributions.push({
+            label: lbl,
+            value: eff.saveBonus,
+            bonusType: "penalty",
+            status: "suppressed",
+            effectiveValue: 0,
+            sourceEffectId: eff.id,
+            reasonPt: "SRD 3.5: penalidades da mesma magia não se acumulam.",
+          });
+        } else {
+          seenNegativeSaveSpecs.add(specKey);
+          untypedSaveSum += eff.saveBonus;
+          contributions.push({
+            label: lbl,
+            value: eff.saveBonus,
+            bonusType: "penalty",
+            status: "applied",
+            sourceEffectId: eff.id,
+          });
+        }
       } else if (eff.bonusType === "morale") {
         moralePool.push({ label: lbl, value: eff.saveBonus, sourceEffectId: eff.id });
       } else if (eff.bonusType === "luck") {
@@ -520,23 +544,30 @@ export function effectiveSaveBreakdownDetailed(
     includeContextual &&
     (opts.magicCircleAuraActive ||
       (target.activeEffects ?? []).some(
-        (e) => (e.magicCircleAgainstEvilRadiusFeet ?? 0) > 0 || Boolean(e.protectionFromEvil),
+        (e) =>
+          (e.magicCircleAgainstEvilRadiusFeet ?? 0) > 0 ||
+          Boolean(e.protectionFromEvil) ||
+          Boolean(e.alignmentWard),
       ))
   ) {
     const netVsEvil = Math.max(0, 2 - effectiveResSoFar);
-    const hasProtectionOnly =
-      !opts.magicCircleAuraActive &&
-      !(target.activeEffects ?? []).some((e) => (e.magicCircleAgainstEvilRadiusFeet ?? 0) > 0);
+    const wardEff = (target.activeEffects ?? []).find((e) => Boolean(e.alignmentWard));
+    const wardLabel = wardEff
+      ? (wardEff.label ?? "Proteção/Círculo de Tendência")
+      : !opts.magicCircleAuraActive &&
+          !(target.activeEffects ?? []).some((e) => (e.magicCircleAgainstEvilRadiusFeet ?? 0) > 0)
+        ? "Proteção contra o Mal"
+        : "Círculo Mágico contra o Mal";
     contextual.push({
-      label: hasProtectionOnly ? "Proteção contra o Mal" : "Círculo Mágico contra o Mal",
+      label: wardLabel,
       value: 2,
       effectiveValue: netVsEvil,
       bonusType: "resistance",
       status: "contextual",
       reasonPt:
         netVsEvil > 0
-          ? `+${netVsEvil} líquido contra efeitos de criaturas Malignas (+2 resistência).`
-          : `Resistência +2 vs Mal suprimida por resistência ativa (+${effectiveResSoFar}).`,
+          ? `+${netVsEvil} líquido contra efeitos de criaturas do polo oposto (+2 resistência).`
+          : `Resistência +2 suprimida por resistência ativa (+${effectiveResSoFar}).`,
     });
   }
 

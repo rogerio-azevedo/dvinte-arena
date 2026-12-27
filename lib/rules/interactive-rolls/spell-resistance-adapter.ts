@@ -6,10 +6,16 @@ import type {
   RollModifier,
 } from "@/lib/rules/types";
 import type { SpellDef } from "@/lib/rules/spells/catalog";
+import { collectP7WavesVictims, p7WavesImmunity } from "@/lib/rules/spells/p7-control/waves-host";
+import { isP7WavesSpellId } from "@/lib/rules/spells/p7-control/runtime-ids";
 import { getSpellEffect } from "@/lib/rules/spells/effects";
 import { effectiveSpellResistance } from "@/lib/rules/spells/p1b-rules";
 import { resolveAndValidateP1bTargets } from "@/lib/rules/spells/p1b-combat";
 import { resolveAndValidateInflictMassTargets } from "@/lib/rules/spells/r2-damage/runtime-adapter";
+import { resolveAndValidateHorridWiltingTargets } from "@/lib/rules/spells/p6-damage/runtime-adapter";
+import { doesLinePenetrateSilenceZone, isPlantUnit } from "@/lib/rules/spells/p6-damage/shared";
+import { collectCrushingDespairConeVictims } from "@/lib/rules/spells/p6-mass-buffs/engine-adapter";
+import { isImmuneToMindAffecting, isSonicDamageBlockedBySilence } from "@/lib/rules/spells/p2-rules";
 import { hasAntimagicSuppressionAt } from "@/lib/rules/flight";
 import { penetrationBonus } from "@/lib/rules/combat/feats";
 import { hasCondition } from "@/lib/rules/conditions";
@@ -229,16 +235,23 @@ export function collectInteractiveSpellSrPlan(
     case "ray-or-touch": {
       const target = focusFromAction;
       if (!target) break;
+      if (hasAntimagicSuppressionAt(state, target)) break;
       if (effect.undeadOnly && !ctx.isUndeadCombatant(target)) break;
+      if (effect.p6DamageMechanic === "blight" && !isPlantUnit(target)) break;
       if (effect.negativeEnergy && ctx.isConstructCombatant(target)) break;
-      if (effect.negativeEnergy && ctx.isUndeadCombatant(target)) break;
+      if (effect.negativeEnergy && ctx.isUndeadCombatant(target)) {
+        if (effect.p6DamageMechanic === "harm" || effect.p6DamageMechanic === "inflict-minor-wounds") {
+          recordTarget(target, true);
+        }
+        break;
+      }
       if (
         (effect.negativeEnergy || spell.descriptors?.includes("death")) &&
         ctx.hasDeathWardProtection(target)
       ) {
         break;
       }
-      recordTarget(target, false);
+      recordTarget(target, effect.p6DamageMechanic === "searing-light" || effect.p6DamageMechanic === "blight");
       break;
     }
 
@@ -251,7 +264,39 @@ export function collectInteractiveSpellSrPlan(
       });
       const includeAllies = Boolean(effect.affectsAlliesAndSelf);
       for (const victim of victims) {
+        if (
+          (effect.splitFireDivine || effect.affectsAlliesAndSelf || effect.p6DamageMechanic) &&
+          hasAntimagicSuppressionAt(state, victim)
+        ) {
+          continue;
+        }
+        if (
+          effect.damageType === "sonic" &&
+          (isSonicDamageBlockedBySilence(state, victim) ||
+            ((effect.p6DamageMechanic === "shout" || effect.p6DamageMechanic === "shout-greater") &&
+              doesLinePenetrateSilenceZone(state, actor.position, victim.position)))
+        ) {
+          continue;
+        }
         recordTarget(victim, includeAllies);
+      }
+      break;
+    }
+
+    case "p6-multi-damage": {
+      const validated = resolveAndValidateHorridWiltingTargets(
+        state,
+        actor,
+        spell,
+        action,
+        effectiveCl,
+      );
+      if (validated.ok) {
+        for (const t of validated.targets) {
+          if (hasAntimagicSuppressionAt(state, t)) continue;
+          if (ctx.isConstructCombatant(t) || ctx.isUndeadCombatant(t)) continue;
+          recordTarget(t, true);
+        }
       }
       break;
     }
@@ -276,8 +321,29 @@ export function collectInteractiveSpellSrPlan(
       break;
     }
 
+    case "p7-waves": {
+      if (isP7WavesSpellId(spell.id)) {
+        for (const victim of collectP7WavesVictims(state, actor, spell, action)) {
+          if (!p7WavesImmunity(state, actor, victim, spell.id)) recordTarget(victim, true);
+        }
+      }
+      break;
+    }
     case "control": {
       const focus = focusFromAction;
+      if (effect.p6ControlMechanic === "crushing-despair") {
+        if (!focus && !focusPosition) break;
+        const victims = collectCrushingDespairConeVictims(state, actor, focus ?? null, {
+          focusPosition,
+          focusElevationFeet,
+        });
+        for (const victim of victims) {
+          if (hasAntimagicSuppressionAt(state, victim)) continue;
+          if (isImmuneToMindAffecting(victim)) continue;
+          recordTarget(victim, true);
+        }
+        break;
+      }
       if (!focus) break;
       if (effect.hdBudget) {
         const victims = ctx.collectSleepVictims(

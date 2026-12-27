@@ -131,8 +131,8 @@ describe("P0 — Contrato único de execução, identidade canônica e cobertura
     expect(P0_ALL_RUNTIME_SPELL_IDS).toHaveLength(75);
     expect(P0_ALL_AUDITED_SPELL_IDS).toHaveLength(80);
     expect(new Set(P0_ALL_AUDITED_SPELL_IDS).size).toBe(80);
-    expect(SPELLS).toHaveLength(124);
-    expect(Object.keys(SPELL_EFFECTS)).toHaveLength(118);
+    expect(SPELLS).toHaveLength(159);
+    expect(Object.keys(SPELL_EFFECTS)).toHaveLength(153);
 
     const summary = summarizeP0SpellCoverage();
     expect(summary.totalAuditedP0).toBe(80);
@@ -218,7 +218,7 @@ describe("P0 — Contrato único de execução, identidade canônica e cobertura
     }) as {
       counts?: { spellsExecutable?: number };
     };
-    expect(mcpOverview.counts?.spellsExecutable).toBe(119);
+    expect(mcpOverview.counts?.spellsExecutable).toBe(154);
     const mcpSpells = queryCharacterCatalog({
       category: "spells",
       onlyExecutable: true,

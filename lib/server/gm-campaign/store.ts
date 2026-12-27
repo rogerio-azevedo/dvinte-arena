@@ -3427,7 +3427,7 @@ export async function executeGmSessionCommand(
         // Uma ação padrão toma uma rodada de exploração. Primeiro passam os
         // seis segundos para todos; só então inicia a duração da magia nova.
         const advanced = current.map(h => ({
-          ...h, vitals: advanceHeroVitalsGameTime(h.vitals, elapsedSeconds, nowIso),
+          ...h, vitals: advanceHeroVitalsGameTime(h.vitals, elapsedSeconds, nowIso, { effectiveMaxHpSnapshot: true }),
         }));
         const party = advanced.flatMap(h => {
           const placement = placements[h.heroId];
@@ -5832,6 +5832,7 @@ export async function executeGmSessionCommand(
             nowIso,
             {
               isLongRest: true,
+              effectiveMaxHpSnapshot: true,
               clearTemporaryConditions: Boolean(cmd.clearConditions),
               heroLevel: hero.build.level,
             },
@@ -7368,6 +7369,7 @@ export async function executeGmSessionCommand(
           },
           elapsedSeconds,
           nowIso,
+          { effectiveMaxHpSnapshot: true },
         );
         await tx
           .update(gmHero)
@@ -7376,7 +7378,7 @@ export async function executeGmSessionCommand(
 
         for (const other of heroes) {
           if (other.heroId === heroRow.id) continue;
-          const ticked = advanceHeroVitalsGameTime(other.vitals, elapsedSeconds, nowIso);
+          const ticked = advanceHeroVitalsGameTime(other.vitals, elapsedSeconds, nowIso, { effectiveMaxHpSnapshot: true });
           if (ticked !== other.vitals) {
             await tx
               .update(gmHero)

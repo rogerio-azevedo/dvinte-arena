@@ -1394,7 +1394,7 @@ export function SpellsPanel({
           busy={busy}
           onClose={() => setPickerRequest(null)}
           onOpenCompendium={(spellId) =>
-            openEntry(spellId, { kind: "spell", character: activeCharacterContext, aboveSlotPicker: true })
+            openEntry(spellId, { kind: "spell", character: activeCharacterContext, aboveModal: true })
           }
           onPrepare={(spell, quantity, metamagicFeatId) =>
             runGrimoire(

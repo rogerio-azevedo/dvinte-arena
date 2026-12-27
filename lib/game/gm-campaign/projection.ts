@@ -6,6 +6,7 @@ import type { VerifiedPrestigeAlignmentException } from "@/lib/game/alignment";
 import { summarizeBuild } from "@/lib/game/build-character";
 import type { DiceCustomization } from "@/lib/dice3d/styles";
 import { currentActor, getLegalActions } from "@/lib/rules/combat/engine";
+import { remapProjectedAttackSequence } from "@/lib/rules/combat/attack-sequence-projection";
 import { hasBlockingPendingRolls, projectInteractiveRollsForViewer } from "@/lib/rules/interactive-rolls";
 import { isOutOfFight } from "@/lib/rules/conditions";
 import { sanitizeActiveEffectsForViewer } from "@/lib/rules/effective-sheet";
@@ -377,6 +378,18 @@ export function projectCombatForPlayer(
     ? -1
     : Math.max(0, initiative.findIndex((entry) => entry.id === currentId));
 
+  for (const unit of visibleCombatants) {
+    if (!unit.attackSequence) continue;
+    unit.attackSequence = remapProjectedAttackSequence(
+      unit.attackSequence,
+      combat.initiative,
+      combat.turnIndex,
+      initiative,
+      projectedTurnIndex,
+      currentActorHidden,
+    );
+  }
+
   const hiddenNames = combat.combatants
     .filter((c) => hiddenUnitIds.has(c.id))
     .map((c) => c.name);
@@ -557,13 +570,25 @@ function stripHiddenCombatantsForLegalActions(
   const visibleIds = new Set(combatants.map((c) => c.id));
   const initiative = combat.initiative.filter((e) => visibleIds.has(e.id));
   const currentId = combat.initiative[combat.turnIndex]?.id;
-  const turnIndex = Math.max(
-    0,
-    initiative.findIndex((e) => e.id === currentId),
-  );
+  const currentActorHidden = Boolean(currentId && hiddenIds.has(currentId));
+  const turnIndex = currentActorHidden
+    ? -1
+    : Math.max(0, initiative.findIndex((e) => e.id === currentId));
+  const remappedCombatants = combatants.map((unit) => {
+    if (!unit.attackSequence) return unit;
+    const remapped = remapProjectedAttackSequence(
+      unit.attackSequence,
+      combat.initiative,
+      combat.turnIndex,
+      initiative,
+      turnIndex,
+      currentActorHidden,
+    );
+    return remapped === unit.attackSequence ? unit : { ...unit, attackSequence: remapped };
+  });
   return {
     ...combat,
-    combatants,
+    combatants: remappedCombatants,
     initiative,
     turnIndex,
   };

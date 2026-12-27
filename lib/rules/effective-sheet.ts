@@ -18,7 +18,7 @@ import {
 } from "./ability-breakdown";
 import { effectiveSaveBreakdownDetailed } from "./checks";
 import { formatDrLabel, hasCondition, isImmuneToCriticalHits, isImmuneToFlanking, isImmuneToNonlethal, isImmuneToStun } from "./conditions";
-import { isInstantaneousOrExpiredEffect, sanitizePersistedActiveEffects } from "./effect-duration";
+import { isInstantaneousOrExpiredEffect, p6ConHpReceipts, sanitizePersistedActiveEffects } from "./effect-duration";
 import { getSpell } from "./spells/catalog";
 import {
   ENERGY_PROTECTION_LABEL_PT,
@@ -429,6 +429,13 @@ const CONDITION_META_PT: Record<
     polarity: "negative",
     descPt: "−2 na CA, perde bônus de Destreza na CA e não pode agir.",
     fields: ["CA", "Ações"],
+  },
+  laughing: {
+    namePt: "Gargalhando",
+    icon: "☺",
+    polarity: "negative",
+    descPt: "Gargalhada Histérica: não pode agir; fica prostrado, mas não indefeso.",
+    fields: ["Ações"],
   },
   rebuked: {
     namePt: "Repreendido",
@@ -893,12 +900,13 @@ export function hydrateReadOnlyCombatantFromVitals(
   if (vitals.activeTransformation) {
     hydrateActiveTransformationOnCombatant(combatant, vitals.activeTransformation);
   }
+  const restoredEffects = sanitizePersistedActiveEffects(vitals.activeEffects);
+  combatant.maxHp += p6ConHpReceipts(restoredEffects);
   combatant.hp = Math.min(combatant.maxHp, vitals.currentHp);
   combatant.tempHp = Math.max(0, Math.floor(vitals.tempHp ?? 0));
   combatant.tempHpSources = vitals.tempHpSources ? structuredClone(vitals.tempHpSources) : undefined;
   combatant.nonlethalDamage = Math.max(0, Math.floor(vitals.nonlethalDamage ?? 0));
   combatant.conditions = [...vitals.conditions];
-  const restoredEffects = sanitizePersistedActiveEffects(vitals.activeEffects);
   if (restoredEffects.length > 0) {
     combatant.activeEffects = restoredEffects;
   }
@@ -963,6 +971,8 @@ function resolveEffectAffectedFields(eff: ActiveEffect): string[] {
     eff.slowed ||
     eff.magicCircleAgainstEvilRadiusFeet ||
     eff.protectionFromEvil ||
+    eff.alignmentWard ||
+    eff.rangedAttackRollMissChancePercent ||
     eff.meleeAttackerPenalty
   ) {
     fields.push("CA");
@@ -979,15 +989,31 @@ function resolveEffectAffectedFields(eff: ActiveEffect): string[] {
   if (eff.meleeDamageBonus || eff.weaponDamageBonus || eff.doublesWeaponCritRange || eff.makesWeaponMagical) {
     fields.push("Dano/Crítico");
   }
-  if (eff.saveBonus || eff.fearSaveBonus || eff.refBonus || eff.slowed || eff.magicCircleAgainstEvilRadiusFeet || eff.protectionFromEvil) {
+  if (
+    eff.saveBonus ||
+    eff.fearSaveBonus ||
+    eff.refBonus ||
+    eff.slowed ||
+    eff.magicCircleAgainstEvilRadiusFeet ||
+    eff.protectionFromEvil ||
+    eff.alignmentWard
+  ) {
     fields.push("TRs");
   }
   if (eff.damageReductionEffect) fields.push("RD");
   if (eff.energyResistance || eff.energyAbsorption) fields.push("Resistência Elemental");
   if (eff.shieldOtherLink) fields.push("PV/Vínculo");
-  if (eff.grantsDeathWard || eff.grantsFreedomOfMovement || eff.spellImmunitySpellIds?.length) {
+  if (
+    eff.grantsDeathWard ||
+    eff.grantsFreedomOfMovement ||
+    eff.grantsFearImmunity ||
+    eff.grantsMindBlank ||
+    eff.spellImmunitySpellIds?.length
+  ) {
     fields.push("Imunidades");
   }
+  if (eff.skillBonus) fields.push("Perícias");
+  if (eff.abilityCheckBonus) fields.push("Testes de Atributo");
   if (eff.speedBonus || eff.slowed || eff.grantsFlight) {
     fields.push("Deslocamento");
   }
@@ -1031,6 +1057,8 @@ function inferEffectPolarity(eff: ActiveEffect): "positive" | "negative" | "neut
     (eff.acBonus ?? 0) < 0 ||
     (eff.saveBonus ?? 0) < 0 ||
     (eff.fearSaveBonus ?? 0) < 0 ||
+    (eff.skillBonus ?? 0) < 0 ||
+    (eff.abilityCheckBonus ?? 0) < 0 ||
     Object.values(eff.abilityBonus ?? {}).some((v) => (v ?? 0) < 0) ||
     eff.conditions.some((c) => CONDITION_META_PT[c]?.polarity === "negative");
   const hasPos =
@@ -1057,12 +1085,18 @@ function inferEffectPolarity(eff: ActiveEffect): "positive" | "negative" | "neut
     Boolean(eff.doublesWeaponCritRange) ||
     Boolean(eff.magicCircleAgainstEvilRadiusFeet) ||
     Boolean(eff.protectionFromEvil) ||
+    Boolean(eff.alignmentWard) ||
+    Boolean(eff.rangedAttackRollMissChancePercent) ||
+    Boolean(eff.grantsMindBlank) ||
     Boolean(eff.energyResistance) ||
     Boolean(eff.energyAbsorption) ||
     Boolean(eff.damageReductionEffect) ||
     Boolean(eff.shieldOtherLink) ||
     Boolean(eff.grantsDeathWard) ||
+    Boolean(eff.grantsFearImmunity) ||
     Boolean(eff.grantsFreedomOfMovement) ||
+    (eff.skillBonus ?? 0) > 0 ||
+    (eff.abilityCheckBonus ?? 0) > 0 ||
     Boolean(eff.spellImmunitySpellIds?.length) ||
     Boolean(eff.makesWeaponMagical) ||
     Object.values(eff.abilitySizeBonus ?? {}).some((v) => (v ?? 0) > 0) ||
@@ -1116,6 +1150,27 @@ function buildEffectDescriptionPt(eff: ActiveEffect): string {
   }
   if (eff.makesWeaponMagical) parts.push("arma mágica (supera RD/mágico)");
   if (eff.protectionFromEvil) parts.push("+2 deflexão e +2 resistência vs Mal; suprime controle mental");
+  if (eff.alignmentWard) {
+    const polePt =
+      eff.alignmentWard.pole === "chaos"
+        ? "Caos"
+        : eff.alignmentWard.pole === "good"
+          ? "Bem"
+          : eff.alignmentWard.pole === "law"
+            ? "Ordem"
+            : "Mal";
+    parts.push(
+      eff.alignmentWard.radiusFeet > 0
+        ? `aura ${Math.round(eff.alignmentWard.radiusFeet * 0.3)} m: +2 deflexão e +2 resistência vs ${polePt}; suprime controle mental`
+        : `+2 deflexão e +2 resistência vs ${polePt}; suprime controle mental`,
+    );
+  }
+  if (eff.rangedAttackRollMissChancePercent) {
+    parts.push(`${eff.rangedAttackRollMissChancePercent}% falha à distância (abjuração)`);
+  }
+  if (eff.grantsMindBlank) {
+    parts.push("imune a efeitos mentais e adivinhação/vidência (Mente em Branco)");
+  }
   if (eff.energyResistance) {
     parts.push(
       `resistência ${eff.energyResistance.amount} a ${ENERGY_PROTECTION_LABEL_PT[eff.energyResistance.type].toLowerCase()}`,
@@ -1128,16 +1183,24 @@ function buildEffectDescriptionPt(eff: ActiveEffect): string {
   }
   if (eff.damageReductionEffect) {
     const drBase = formatDrLabel(eff.damageReductionEffect.amount, eff.damageReductionEffect.bypass);
+    const scopeSuffix =
+      eff.damageReductionEffect.scope === "ranged-weapons-only"
+        ? " [apenas armas à distância não-mágicas]"
+        : "";
     parts.push(
       eff.damageReductionEffect.remainingAbsorption !== undefined
-        ? `${drBase} (restam ${eff.damageReductionEffect.remainingAbsorption}/${eff.damageReductionEffect.maxAbsorption ?? eff.damageReductionEffect.remainingAbsorption} PV)`
-        : drBase,
+        ? `${drBase}${scopeSuffix} (restam ${eff.damageReductionEffect.remainingAbsorption}/${eff.damageReductionEffect.maxAbsorption ?? eff.damageReductionEffect.remainingAbsorption} PV)`
+        : `${drBase}${scopeSuffix}`,
     );
   }
   if (eff.shieldOtherLink) {
     parts.push(`divide metade do dano de PV com conjurador até ${Math.round(eff.shieldOtherLink.maxRangeFeet * 0.3)} m`);
   }
   if (eff.grantsDeathWard) parts.push("imune a efeitos de morte, dreno e energia negativa");
+  if (eff.grantsFearImmunity) parts.push("imune a efeitos de medo");
+  if (eff.skillBonus) parts.push(`perícias ${formatSigned(eff.skillBonus)}`);
+  if (eff.abilityCheckBonus) parts.push(`testes de atributo ${formatSigned(eff.abilityCheckBonus)}`);
+  if (eff.conBonusHpGranted) parts.push(`+${eff.conBonusHpGranted} PV reais por CON (reversíveis)`);
   if (eff.grantsFreedomOfMovement) parts.push("movimentação livre (imune a paralisia, teia, lentidão e agarrar)");
   if (eff.spellImmunitySpellIds?.length) {
     parts.push(`RM imbatível contra: ${eff.spellImmunitySpellIds.join(", ")}`);
@@ -1241,9 +1304,12 @@ function buildEffectiveSkills(
   const acpDelta = combatant ? currentAcp - baseAcp : 0;
   const skillDefById = new Map(SKILLS.map((s) => [s.id, s]));
 
-  // Bônus/penalidades contextuais de perícias em D&D 3.5 que afetam testes de mesa (ex.: Heroísmo +2 moral, Oração +1/-1 sorte, Medo -2)
+  // Bônus/penalidades contextuais de perícias em D&D 3.5 que afetam testes de mesa (ex.: Heroísmo +2/+4 moral, Esperança Renovada +2 moral, Oração +1/-1 sorte, Desespero Esmagador -2, Medo -2)
   const activeEffects = combatant?.activeEffects ?? [];
+  const hasHeroismGreater = activeEffects.some((e) => e.effectSpecId === "spell:heroism-greater");
+  const hasGoodHope = activeEffects.some((e) => e.effectSpecId === "spell:good-hope");
   const hasHeroism = activeEffects.some((e) => e.effectSpecId === "spell:heroism");
+  const hasCrushingDespair = activeEffects.some((e) => e.effectSpecId === "spell:crushing-despair");
   const hasPrayerBuff = activeEffects.some((e) => e.effectSpecId === "spell:prayer");
   const hasPrayerDebuff = activeEffects.some((e) => e.effectSpecId === "spell:prayer:debuff");
   const hasFear = Boolean(
@@ -1300,13 +1366,38 @@ function buildEffectiveSkills(
     }
 
     const contextual: ModifierContribution[] = [];
-    if (hasHeroism) {
+    if (hasHeroismGreater) {
+      contextual.push({
+        label: "Heroísmo Maior (mesa/perícias)",
+        value: 4,
+        bonusType: "morale",
+        status: "contextual",
+        reasonPt: "SRD 3.5: Heroísmo Maior concede +4 de moral em testes de perícia (não acumula com outros bônus de moral).",
+      });
+    } else if (hasGoodHope) {
+      contextual.push({
+        label: "Esperança Renovada (mesa/perícias)",
+        value: 2,
+        bonusType: "morale",
+        status: "contextual",
+        reasonPt: "SRD 3.5: Esperança Renovada concede +2 de moral em testes de perícia e testes de atributo.",
+      });
+    } else if (hasHeroism) {
       contextual.push({
         label: "Heroísmo (mesa/perícias)",
         value: 2,
         bonusType: "morale",
         status: "contextual",
         reasonPt: "SRD 3.5: Heroísmo concede +2 de moral em testes de perícia.",
+      });
+    }
+    if (hasCrushingDespair) {
+      contextual.push({
+        label: "Desespero Esmagador (mesa/perícias)",
+        value: -2,
+        bonusType: "penalty",
+        status: "contextual",
+        reasonPt: "SRD 3.5: Desespero Esmagador impõe −2 em testes de perícia e testes de atributo (não acumula consigo mesma).",
       });
     }
     if (hasPrayerBuff) {
@@ -2297,6 +2388,12 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
     const deathWard = hasDeathWardProtection(evalCombatant);
     if (deathWard.fromSoulfire) immunitiesPt.push("Soulfire (morte/energia negativa)");
     if (deathWard.fromSpell) immunitiesPt.push("Proteção contra a Morte (morte/energia negativa)");
+    if ((evalCombatant.activeEffects ?? []).some((e) => e.grantsFearImmunity)) {
+      immunitiesPt.push("Imune a medo (Heroísmo Maior)");
+    }
+    if ((evalCombatant.activeEffects ?? []).some((e) => e.grantsMindBlank)) {
+      immunitiesPt.push("Mente em Branco (imune a efeitos mentais e adivinhação/vidência)");
+    }
     for (const eff of evalCombatant.activeEffects ?? []) {
       if (eff.spellImmunitySpellIds?.length) {
         immunitiesPt.push(`Imunidade à Magia (${eff.spellImmunitySpellIds.join(", ")})`);

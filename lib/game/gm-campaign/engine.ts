@@ -31,6 +31,7 @@ import {
 import {
   hasSurvivingTempHpEffect,
   LONG_REST_SECONDS,
+  p6ConHpReceipts,
   sanitizePersistedActiveEffects,
   tickActiveEffectsGameTime,
 } from "@/lib/rules/effect-duration";
@@ -240,7 +241,8 @@ export function extractHeroVitals(
     ...(activeTempHp > 0 ? { tempHp: activeTempHp } : {}),
     ...(combatant.tempHpSources ? {tempHpSources:structuredClone(combatant.tempHpSources)} : {}),
     nonlethalDamage: Math.max(0, Math.floor(combatant.nonlethalDamage ?? 0)),
-    conditions: combatant.conditions.filter((c) => PERSISTENT_OUT_OF_COMBAT_CONDITIONS.has(c)||anchoredCarriedConditions.has(c)),
+    conditions: combatant.conditions.filter((c) => PERSISTENT_OUT_OF_COMBAT_CONDITIONS.has(c)||anchoredCarriedConditions.has(c) ||
+      (c === "laughing" && cleanEffects.some(e => e.effectSpecId === "spell:hideous-laughter" && e.conditions.includes("laughing")))),
     activeEffects: cleanEffects,
     spentPreparedEntryIds: mergedSpent,
     ...(hasAnyspellPreps ? { anyspellPreparations } : {}),
@@ -326,6 +328,8 @@ export function advanceHeroVitalsGameTime(
     isLongRest?: boolean;
     clearTemporaryConditions?: boolean;
     heroLevel?: number;
+    /** Mesa armazena teto efetivo; História armazena teto base. */
+    effectiveMaxHpSnapshot?: boolean;
   },
 ): HeroVitals {
   const deltaSec = Math.max(0, Math.floor(elapsedSeconds));
@@ -355,6 +359,11 @@ export function advanceHeroVitalsGameTime(
     if (growthBonus > 0) {
       expiredRealHpBonus += growthBonus;
     }
+  }
+  const expiredP6ConHp = p6ConHpReceipts(tickedEffects.expired);
+  expiredRealHpBonus += expiredP6ConHp;
+  if (expiredP6ConHp && options?.effectiveMaxHpSnapshot && nextVitals.maxHpSnapshot !== undefined) {
+    nextVitals.maxHpSnapshot = Math.max(1, nextVitals.maxHpSnapshot - expiredP6ConHp);
   }
   nextVitals.activeEffects = tickedEffects.next;
   if(nextVitals.tempHpSources) nextVitals.tempHpSources=structuredClone(nextVitals.tempHpSources);
@@ -545,16 +554,24 @@ export function applyHeroVitalsToCombatant(combatant: Combatant, vitals?: HeroVi
   if (vitals.activeTransformation) {
     hydrateActiveTransformationOnCombatant(combatant, vitals.activeTransformation);
   }
+  const restoredEffects = sanitizePersistedActiveEffects(vitals.activeEffects);
+  // Reidrata o teto ganho pelo recibo ANTES do clamp de PV atuais. Delta
+  // evita duplicação se o mesmo snapshot for aplicado a um ator já hidratado.
+  const p6ConDelta = p6ConHpReceipts(restoredEffects) - p6ConHpReceipts(combatant.activeEffects);
+  if (p6ConDelta) combatant.maxHp = Math.max(1, combatant.maxHp + p6ConDelta);
   combatant.hp = Math.min(combatant.maxHp, vitals.currentHp);
   combatant.tempHp = Math.max(0, Math.floor(vitals.tempHp ?? 0));
   combatant.tempHpSources = vitals.tempHpSources ? structuredClone(vitals.tempHpSources) : undefined;
   combatant.nonlethalDamage = Math.max(0, Math.floor(vitals.nonlethalDamage ?? 0));
   for (const cond of vitals.conditions) {
+    if (cond === "laughing" && !restoredEffects.some(e => e.effectSpecId === "spell:hideous-laughter" && e.conditions.includes("laughing"))) continue;
     addCondition(combatant, cond);
   }
-  const restoredEffects = sanitizePersistedActiveEffects(vitals.activeEffects);
   if (restoredEffects.length > 0) {
     combatant.activeEffects = restoredEffects;
+  } else if (p6ConDelta < 0) {
+    // Snapshot sem o recibo: remove somente o efeito P6, preservando legados.
+    combatant.activeEffects = combatant.activeEffects?.filter(e => e.effectSpecId !== "spell:bears-endurance-mass");
   }
   syncLegacyCombatantBuffFields(combatant);
   if (
@@ -1627,12 +1644,19 @@ export function applyGmIntervention(
     case "set_initiative": {
       const entry = combat.initiative.find((item) => item.id === intervention.combatantId);
       if (!entry) throw new Error("Combatente não encontrado na iniciativa.");
-      const activeId = combat.initiative[combat.turnIndex]?.id;
+      const prevTurnIndex = combat.turnIndex;
+      const activeId = combat.initiative[prevTurnIndex]?.id;
       const beforeInit = entry.total;
       entry.total = intervention.total;
       combat.initiative.sort((a, b) => b.total - a.total || b.dex - a.dex);
       const nextIndex = combat.initiative.findIndex((item) => item.id === activeId);
-      if (nextIndex >= 0) combat.turnIndex = nextIndex;
+      if (nextIndex >= 0) {
+        combat.turnIndex = nextIndex;
+        const activeUnit = combat.combatants.find((c) => c.id === activeId);
+        if (activeUnit?.attackSequence?.turnIndex === prevTurnIndex) {
+          activeUnit.attackSequence = { ...activeUnit.attackSequence, turnIndex: nextIndex };
+        }
+      }
       const target = combat.combatants.find((c) => c.id === entry.id);
       const summary = `[Mestre] Iniciativa de ${target?.name ?? entry.id}: ${beforeInit} → ${entry.total} (${intervention.reason}).`;
       combat.log.push({ type: "gm-intervention", targetId: entry.id, message: summary });
@@ -1667,12 +1691,19 @@ export function applyGmIntervention(
       const total = roll + base.initiativeBonus;
       combat.rngState = rng.state();
 
-      const activeId = combat.initiative[combat.turnIndex]?.id;
+      const prevTurnIndex = combat.turnIndex;
+      const activeId = combat.initiative[prevTurnIndex]?.id;
       combat.combatants.push(base);
       combat.initiative.push({ id: base.id, total, dex: base.abilities.dex });
       combat.initiative.sort((a, b) => b.total - a.total || b.dex - a.dex);
       const nextIndex = combat.initiative.findIndex((item) => item.id === activeId);
-      if (nextIndex >= 0) combat.turnIndex = nextIndex;
+      if (nextIndex >= 0) {
+        combat.turnIndex = nextIndex;
+        const activeUnit = combat.combatants.find((c) => c.id === activeId);
+        if (activeUnit?.attackSequence?.turnIndex === prevTurnIndex) {
+          activeUnit.attackSequence = { ...activeUnit.attackSequence, turnIndex: nextIndex };
+        }
+      }
 
       next.hiddenUnits.splice(idx, 1);
       next.unitControl[base.id] = unit.control;
@@ -2506,7 +2537,8 @@ export function spawnImprovisedUnitsInCombat(input: {
   const qty = Math.max(1, Math.min(6, Math.round(input.quantity)));
   const occupied = occupiedTerrainKeys(combat);
   const spawnedIds: string[] = [];
-  const activeId = combat.initiative[combat.turnIndex]?.id;
+  const prevTurnIndex = combat.turnIndex;
+  const activeId = combat.initiative[prevTurnIndex]?.id;
   const rng = restoreRng(combat.rngState);
 
   for (let i = 0; i < qty; i += 1) {
@@ -2549,7 +2581,13 @@ export function spawnImprovisedUnitsInCombat(input: {
   if (!input.hidden) {
     combat.initiative.sort((a, b) => b.total - a.total || b.dex - a.dex);
     const nextIdx = combat.initiative.findIndex((item) => item.id === activeId);
-    if (nextIdx >= 0) combat.turnIndex = nextIdx;
+    if (nextIdx >= 0) {
+      combat.turnIndex = nextIdx;
+      const activeUnit = combat.combatants.find((c) => c.id === activeId);
+      if (activeUnit?.attackSequence?.turnIndex === prevTurnIndex) {
+        activeUnit.attackSequence = { ...activeUnit.attackSequence, turnIndex: nextIdx };
+      }
+    }
   }
 
   const summary = input.hidden

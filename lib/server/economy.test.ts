@@ -392,4 +392,87 @@ describe("Economia server-authoritative SRD 3.5 (Fase 3)", () => {
     expect(blocked.ok).toBe(false);
     if (!blocked.ok) expect(blocked.status).toBe(403);
   });
+
+  test("P5-A1: pergaminhos de ressurreição embutem o componente material SRD (sem subprecificação) e diamantes físicos são compráveis/revendíveis a 100%", () => {
+    const richCleric: CharacterBuild = {
+      ...valandilBase,
+      id: "synth-cleric-shop",
+      classId: "cleric",
+      level: 13,
+      raceId: "human",
+      alignment: "NB",
+      bag: [],
+      inventoryInstances: [],
+      goldCp: 5_000_000, // 50.000 PO
+    };
+
+    // Pergaminho de Reviver os Mortos (CL 9): 1.125 PO base + 5.000 PO diamantes = 6.125 PO (612.500 PC)
+    const buyRaiseScroll = applyEconomyCommand(richCleric, {
+      action: "scroll-buy",
+      spellId: "raise-dead",
+      tradition: "divine",
+      idempotencyKey: "p5-scroll-raise",
+    });
+    expect(buyRaiseScroll.ok).toBe(true);
+    if (!buyRaiseScroll.ok) return;
+    expect(buyRaiseScroll.ledgerEntry?.deltaCp).toBe(-612_500);
+    expect(buyRaiseScroll.build.inventoryInstances?.[0]?.paidCp).toBe(612_500);
+    // Selo do compêndio permanece honestamente "reference" (não promovido sem integração de combate)
+    expect(buyRaiseScroll.build.inventoryInstances?.[0]?.resolved?.support).toBe("reference");
+
+    // Pergaminho de Ressurreição (CL 13): 2.275 PO + 10.000 PO = 12.275 PO (1.227.500 PC)
+    const buyResScroll = applyEconomyCommand(buyRaiseScroll.build, {
+      action: "scroll-buy",
+      spellId: "resurrection",
+      tradition: "divine",
+      idempotencyKey: "p5-scroll-res",
+    });
+    expect(buyResScroll.ok).toBe(true);
+    if (!buyResScroll.ok) return;
+    expect(buyResScroll.ledgerEntry?.deltaCp).toBe(-1_227_500);
+
+    // Pergaminho de Ressurreição Verdadeira (CL 17): 3.825 PO + 25.000 PO = 28.825 PO (2.882.500 PC)
+    const buyTrueScroll = applyEconomyCommand(buyResScroll.build, {
+      action: "scroll-buy",
+      spellId: "true-resurrection",
+      tradition: "divine",
+      idempotencyKey: "p5-scroll-true",
+    });
+    expect(buyTrueScroll.ok).toBe(true);
+    if (!buyTrueScroll.ok) return;
+    expect(buyTrueScroll.ledgerEntry?.deltaCp).toBe(-2_882_500);
+
+    // Pergaminho de Restauração Maior (CL 13): 2.275 PO + 500 XP×5 PO (2.500 PO) = 4.775 PO (477.500 PC)
+    const buyGreaterRest = applyEconomyCommand(richCleric, {
+      action: "scroll-buy",
+      spellId: "restoration-greater",
+      tradition: "divine",
+      idempotencyKey: "p5-scroll-grest",
+    });
+    expect(buyGreaterRest.ok).toBe(true);
+    if (!buyGreaterRest.ok) return;
+    expect(buyGreaterRest.ledgerEntry?.deltaCp).toBe(-477_500);
+
+    // Diamante físico de 5.000 PO comprável e revendível a 100% (tradeGood)
+    const buyDiamond = applyEconomyCommand(richCleric, {
+      action: "buy",
+      itemId: "diamond-5000gp",
+      quantity: 1,
+      idempotencyKey: "p5-buy-diamond-5k",
+    });
+    expect(buyDiamond.ok).toBe(true);
+    if (!buyDiamond.ok) return;
+    expect(buyDiamond.ledgerEntry?.deltaCp).toBe(-500_000);
+    const diamondInst = buyDiamond.build.inventoryInstances?.find((i) => i.itemId === "diamond-5000gp");
+    expect(diamondInst?.resolved?.tradeGood).toBe(true);
+
+    const sellDiamond = applyEconomyCommand(buyDiamond.build, {
+      action: "sell",
+      instanceId: diamondInst!.instanceId,
+      idempotencyKey: "p5-sell-diamond-5k",
+    });
+    expect(sellDiamond.ok).toBe(true);
+    if (!sellDiamond.ok) return;
+    expect(sellDiamond.ledgerEntry?.deltaCp).toBe(500_000);
+  });
 });

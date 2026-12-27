@@ -1,7 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { CompendiumModalScope, useCompendium } from "@/components/compendium/CompendiumContext";
 import { CharacterSheet } from "@/components/sheet/CharacterSheet";
+import {
+  evaluateStoryDeadCompanionReturn,
+  getEffectiveStoryCompanionReturnState,
+  type StoryDeadCompanionEvaluation,
+} from "@/lib/campaign/companion-return";
 import type { GrimoireSyncPreview } from "@/lib/campaign/grimoire-sync";
 import {
   createInitialJourneyClock,
@@ -19,7 +25,17 @@ import {
   ENERGY_PROTECTION_LABEL_PT,
   ENERGY_PROTECTION_TYPES,
 } from "@/lib/rules/spells/p1a-rules";
+import type { P5ResurrectionSpellId } from "@/lib/rules/spells/p5-resurrection";
 import type { Ability, EnergyProtectionType } from "@/lib/rules/types";
+import {
+  CompanionReturnModal,
+  type ClericResurrectSubmitPayload,
+  type DruidRitualSubmitPayload,
+  type LegacyValidationSubmitPayload,
+  type SanctuaryBuyDiamondPayload,
+  type TempleServiceSubmitPayload,
+} from "./CompanionReturnModal";
+import { DeadCompanionCard } from "./DeadCompanionCard";
 
 const CONDITION_PT: Record<string, string> = {
   dead: "Morto",
@@ -49,6 +65,23 @@ const ABILITY_PT: Record<Ability, string> = {
   cha: "Carisma",
 };
 
+export interface PartyCompanionReturnActions {
+  /** Em Co-op, identifica o usuário logado para checagens de ownership/consentimento/prontidão. */
+  currentUserId?: string | null;
+  /** Em Co-op, lista os userIds dos outros participantes online (além do usuário atual). */
+  onlineOtherUserIds?: string[];
+  onValidateLegacyDeath: (payload: LegacyValidationSubmitPayload) => void;
+  onCastClericResurrection: (payload: ClericResurrectSubmitPayload) => void;
+  onGrantCoopConsent?: (companionId: string, spellId: P5ResurrectionSpellId) => void;
+  onMarkCoopClockReady?: (
+    companionId: string,
+    actionKind: "druid-ritual-24h" | "temple-travel",
+  ) => void;
+  onExecuteTempleService: (payload: TempleServiceSubmitPayload) => void;
+  onBuySanctuaryDiamond: (payload: SanctuaryBuyDiamondPayload) => void;
+  onExecuteDruidRitual: (payload: DruidRitualSubmitPayload) => void;
+}
+
 export interface PartyResourcesPanelProps {
   save: CampaignSaveV1;
   /** Em Co-op, restringe ações de gasto apenas ao herói do jogador local. */
@@ -62,6 +95,8 @@ export interface PartyResourcesPanelProps {
   error?: string | null;
   /** Callback autoritativo (Solo local ou Co-op `prepare-action`). */
   onPrepareAction?: (action: OutOfCombatActionInput) => void;
+  /** Callbacks autoritativos para retorno legal de companheiro morto (Solo ou Co-op). */
+  companionReturnActions?: PartyCompanionReturnActions;
   /** Prévias de sincronização explícita de preparo da ficha global indexadas por heroId. */
   grimoireSyncPreviews?: Record<string, GrimoireSyncPreview>;
   /** Callback autoritativo para aplicar explicitamente o preparo da ficha global (Solo ou Co-op `sync-grimoire`). */
@@ -82,6 +117,7 @@ export function PartyResourcesPanel({
   lastFeedback = null,
   error = null,
   onPrepareAction,
+  companionReturnActions,
   grimoireSyncPreviews,
   onSyncGrimoire,
   onRefreshGrimoirePreview,
@@ -89,9 +125,11 @@ export function PartyResourcesPanel({
   campActionLabel = "Acampar e descansar",
   campDisabledReason = null,
 }: PartyResourcesPanelProps) {
+  const { isOpen: compendiumOpen } = useCompendium();
   const [prepOpen, setPrepOpen] = useState(false);
   const [sheetHeroId, setSheetHeroId] = useState<string | null>(null);
   const [syncModalHeroId, setSyncModalHeroId] = useState<string | null>(null);
+  const [returnModalCompanionId, setReturnModalCompanionId] = useState<string | null>(null);
   const [selectedHeroId, setSelectedHeroId] = useState<string>(
     () => controlledHeroId ?? save.party[0]?.id ?? "",
   );
@@ -160,8 +198,67 @@ export function PartyResourcesPanel({
     onPrepareAction(action);
   }
 
-  const companionViews = (save.companions ?? []).filter((c) =>
-    save.party.some((h) => h.id === c.ownerEntityId),
+  const companionViews = useMemo(
+    () => (save.companions ?? []).filter((c) => save.party.some((h) => h.id === c.ownerEntityId)),
+    [save.companions, save.party],
+  );
+
+  const companionReturnState = useMemo(
+    () => getEffectiveStoryCompanionReturnState(save),
+    [save],
+  );
+
+  const returnCurrentUserId = companionReturnActions?.currentUserId;
+  const returnOnlineOtherUserIds = companionReturnActions?.onlineOtherUserIds;
+
+  const deadCompanionEvaluations = useMemo(() => {
+    const map = new Map<string, StoryDeadCompanionEvaluation>();
+    const coopOpts = returnCurrentUserId
+      ? {
+          actingUserId: returnCurrentUserId,
+          onlineOtherUserIds: returnOnlineOtherUserIds,
+        }
+      : undefined;
+    for (const comp of companionViews) {
+      const dead = comp.status === "dead" || comp.vitals.currentHp <= -10;
+      if (!dead) continue;
+      try {
+        map.set(
+          comp.id,
+          evaluateStoryDeadCompanionReturn({
+            save,
+            returnState: companionReturnState,
+            companionId: comp.id,
+            ...(coopOpts ? { coop: coopOpts } : {}),
+          }),
+        );
+      } catch {
+        // Ignora silenciosamente se o dono não estiver resolvível no save
+      }
+    }
+    return map;
+  }, [
+    companionViews,
+    save,
+    companionReturnState,
+    returnCurrentUserId,
+    returnOnlineOtherUserIds,
+  ]);
+
+  const activeReturnEval = returnModalCompanionId
+    ? (deadCompanionEvaluations.get(returnModalCompanionId) ?? null)
+    : null;
+  const activeReturnOwnerHero = activeReturnEval
+    ? save.party.find((h) => h.id === activeReturnEval.ownerHeroId) ?? null
+    : null;
+  const activeReturnOwnerUserId = activeReturnEval
+    ? activeReturnEval.companion.ownerUserId || activeReturnOwnerHero?.ownerId || null
+    : null;
+  const isCoopReturn = Boolean(companionReturnActions?.currentUserId);
+  const isCurrentUserCompanionOwner = Boolean(
+    isCoopReturn &&
+      activeReturnOwnerUserId &&
+      activeReturnOwnerUserId === companionReturnActions?.currentUserId,
   );
 
   return (
@@ -349,6 +446,20 @@ export function PartyResourcesPanel({
 
         {companionViews.map((comp) => {
           const dead = comp.status === "dead" || comp.vitals.currentHp <= -10;
+          const deadEval = dead ? deadCompanionEvaluations.get(comp.id) : undefined;
+          if (deadEval) {
+            return (
+              <DeadCompanionCard
+                key={comp.id}
+                evaluation={deadEval}
+                busy={busy}
+                onOpenReturnOptions={(id) => setReturnModalCompanionId(id)}
+              />
+            );
+          }
+          const compMeta = companionReturnState.deathMetadataByCompanionId[comp.id];
+          const lostHd = Math.max(0, Math.floor(compMeta?.deathLostHd ?? 0));
+          const lostCon = Math.max(0, Math.floor(compMeta?.deathLostCon ?? 0));
           return (
             <div
               key={comp.id}
@@ -364,13 +475,23 @@ export function PartyResourcesPanel({
                   {dead ? "Morto" : `${comp.vitals.currentHp}/${comp.vitals.maxHp} PV`}
                 </span>
               </div>
-              {comp.vitals.conditions.length > 0 && (
+              {(comp.vitals.conditions.length > 0 || lostHd > 0 || lostCon > 0) && (
                 <div className="flex flex-wrap gap-1 text-[10px]">
                   {comp.vitals.conditions.map((cond) => (
                     <span key={cond} className="rounded bg-[#4a1e18] px-1.5 py-0.5 text-[#fecaca]">
                       {CONDITION_PT[cond] ?? cond}
                     </span>
                   ))}
+                  {lostHd > 0 && (
+                    <span className="rounded bg-[#3b2919] px-1.5 py-0.5 text-[#f0c36a]">
+                      −{lostHd} DV (ressurreição)
+                    </span>
+                  )}
+                  {lostCon > 0 && (
+                    <span className="rounded bg-[#3b2919] px-1.5 py-0.5 text-[#f0c36a]">
+                      −{lostCon} Con (ressurreição)
+                    </span>
+                  )}
                 </div>
               )}
             </div>
@@ -944,42 +1065,45 @@ export function PartyResourcesPanel({
 
       {/* Modal Ficha Viva (somente leitura, hidratado com partyVitals reais) */}
       {sheetHero && sheetHeroView && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Ficha Viva de ${sheetHero.name}`}
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3 sm:p-5"
-        >
-          <div className="relative max-h-[90vh] w-full max-w-4xl overflow-auto rounded-2xl border border-[#d4a054]/45 bg-[#16100c] p-4 shadow-2xl">
-            <div className="mb-3 flex items-center justify-between gap-2 border-b border-[#3a2a1c] pb-2">
-              <p className="text-sm font-semibold text-[#f0c36a]">
-                Ficha Viva · {sheetHero.name} ({sheetHeroView.hp}/{sheetHeroView.maxHp} PV)
-              </p>
-              <button
-                type="button"
-                onClick={() => setSheetHeroId(null)}
-                className="rounded-full bg-[#3a2a1c] px-3 py-1 text-xs text-[#f3e6d0] hover:bg-[#4e3824]"
-              >
-                Fechar ×
-              </button>
+        <CompendiumModalScope>
+          <div
+            inert={compendiumOpen}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Ficha Viva de ${sheetHero.name}`}
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3 sm:p-5"
+          >
+            <div className="relative max-h-[90vh] w-full max-w-4xl overflow-auto rounded-2xl border border-[#d4a054]/45 bg-[#16100c] p-4 shadow-2xl">
+              <div className="mb-3 flex items-center justify-between gap-2 border-b border-[#3a2a1c] pb-2">
+                <p className="text-sm font-semibold text-[#f0c36a]">
+                  Ficha Viva · {sheetHero.name} ({sheetHeroView.hp}/{sheetHeroView.maxHp} PV)
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSheetHeroId(null)}
+                  className="rounded-full bg-[#3a2a1c] px-3 py-1 text-xs text-[#f3e6d0] hover:bg-[#4e3824]"
+                >
+                  Fechar ×
+                </button>
+              </div>
+              <CharacterSheet
+                build={sheetHero}
+                editable={false}
+                initialTab="spells"
+                combat={{
+                  hp: sheetHeroView.hp,
+                  maxHp: sheetHeroView.maxHp,
+                  spells: [],
+                  vitals: save.partyVitals?.[sheetHero.id] ?? null,
+                  context: "story-combat",
+                  viewerRole: "owner",
+                  revision: String(save.revision),
+                }}
+                spentPreparedEntryIds={save.partyVitals?.[sheetHero.id]?.spentPreparedEntryIds}
+              />
             </div>
-            <CharacterSheet
-              build={sheetHero}
-              editable={false}
-              initialTab="spells"
-              combat={{
-                hp: sheetHeroView.hp,
-                maxHp: sheetHeroView.maxHp,
-                spells: [],
-                vitals: save.partyVitals?.[sheetHero.id] ?? null,
-                context: "story-combat",
-                viewerRole: "owner",
-                revision: String(save.revision),
-              }}
-              spentPreparedEntryIds={save.partyVitals?.[sheetHero.id]?.spentPreparedEntryIds}
-            />
           </div>
-        </div>
+        </CompendiumModalScope>
       )}
 
       {/* Modal explícito "Atualizar preparo da ficha" com diff por progressão/círculo/slot */}
@@ -1132,6 +1256,39 @@ export function PartyResourcesPanel({
             </div>
           </div>
         </div>
+      )}
+
+      {activeReturnEval && (
+        <CompanionReturnModal
+          evaluation={activeReturnEval}
+          currentClockElapsedSeconds={clock.elapsedSeconds}
+          currentClockLabelPt={clockLabel}
+          busy={busy}
+          canValidateLegacy={
+            Boolean(companionReturnActions?.onValidateLegacyDeath) &&
+            (!isCoopReturn || isCurrentUserCompanionOwner)
+          }
+          controlledHeroId={controlledHeroId}
+          partyHeroes={save.party.map((h) => ({ id: h.id, name: h.name, goldCp: h.goldCp }))}
+          canGrantCoopConsent={
+            Boolean(companionReturnActions?.onGrantCoopConsent) && isCurrentUserCompanionOwner
+          }
+          canMarkCoopClockReady={
+            Boolean(companionReturnActions?.onMarkCoopClockReady) &&
+            isCoopReturn &&
+            !isCurrentUserCompanionOwner
+          }
+          feedback={lastFeedback}
+          error={error}
+          onClose={() => setReturnModalCompanionId(null)}
+          onValidateLegacyDeath={companionReturnActions?.onValidateLegacyDeath}
+          onCastClericResurrection={companionReturnActions?.onCastClericResurrection}
+          onGrantCoopConsent={companionReturnActions?.onGrantCoopConsent}
+          onMarkCoopClockReady={companionReturnActions?.onMarkCoopClockReady}
+          onExecuteTempleService={companionReturnActions?.onExecuteTempleService}
+          onBuySanctuaryDiamond={companionReturnActions?.onBuySanctuaryDiamond}
+          onExecuteDruidRitual={companionReturnActions?.onExecuteDruidRitual}
+        />
       )}
     </section>
   );

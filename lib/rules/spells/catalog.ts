@@ -1,4 +1,5 @@
 import { getLegacySpellFromCompendium } from "@/lib/data/compendium/adapters";
+import { resolveCompendiumEntry } from "@/lib/data/compendium/query";
 import type { SupportLevel } from "@/lib/data/compendium/schema";
 import {
   canonicalizeSpellId,
@@ -10,8 +11,46 @@ import { P1B_SPELLS, P1B_SPELL_IDS } from "./p1b-catalog";
 import { P2_SPELLS, P2_SPELL_IDS } from "./p2-catalog";
 import { R2_CATALOG_SPELL_DEFS } from "./r2-damage/specs";
 import { R2_INFLICT_MASS_IDS } from "./r2-damage/types";
+import { P7_CATALOG_SPELL_DEFS } from "./p7-control/specs";
+import { P7_CONTROL_RUNTIME_SPELL_IDS } from "./p7-control/runtime-ids";
+import { P6_DAMAGE_CATALOG_SPELL_DEFS } from "./p6-damage/integrator-adapter";
+import { P6_DAMAGE_RUNTIME_SPELL_IDS } from "./p6-damage/types";
+import { P6_CATALOG_SPELL_DEFS as P6_BUFFS_CATALOG_SPELL_DEFS } from "./p6-mass-buffs/specs";
+import { P6_BUFFS_RUNTIME_SPELL_IDS } from "./p6-mass-buffs/types";
+import { buildP6DefenseCatalogSpellDefs } from "./p6-defenses/engine-adapter";
+import { P6_DEFENSE_RUNTIME_SPELL_IDS } from "./p6-defenses/types";
 
-export { P1A_SPELL_IDS, P1B_SPELL_IDS, P2_SPELL_IDS, R2_INFLICT_MASS_IDS };
+export {
+  P1A_SPELL_IDS,
+  P1B_SPELL_IDS,
+  P2_SPELL_IDS,
+  R2_INFLICT_MASS_IDS,
+  P6_DAMAGE_RUNTIME_SPELL_IDS,
+  P6_BUFFS_RUNTIME_SPELL_IDS,
+  P6_DEFENSE_RUNTIME_SPELL_IDS,
+};
+
+/** Lote P6-DANO integrado ao runtime (11 IDs compatíveis com o motor atual; selo `reference` preservado). */
+export const P6_DAMAGE_RUNTIME_SPELLS: SpellDef[] = P6_DAMAGE_CATALOG_SPELL_DEFS.filter((def) =>
+  (P6_DAMAGE_RUNTIME_SPELL_IDS as readonly string[]).includes(def.id),
+);
+
+/** Lote P6-BUFFS integrado ao runtime (10 IDs; `rage` aguarda sistema de concentração e `aid` já existe; selo `reference` preservado). */
+export const P6_BUFFS_RUNTIME_SPELLS: SpellDef[] = P6_BUFFS_CATALOG_SPELL_DEFS.filter((def) =>
+  (P6_BUFFS_RUNTIME_SPELL_IDS as readonly string[]).includes(def.id),
+).map((def) => {
+  const { save, ...rest } = def;
+  return {
+    ...rest,
+    ...(def.target !== "ally" && save ? { save } : {}),
+    name: resolveCompendiumEntry(def.id, "spell").namePt,
+  };
+});
+
+/** Lote P6-DEFESA integrado ao runtime (10 IDs; 2 Globos aguardam castSequence/parser; selo `reference` preservado). */
+export const P6_DEFENSE_RUNTIME_SPELLS: SpellDef[] = buildP6DefenseCatalogSpellDefs(
+  (id) => resolveCompendiumEntry(id, "spell").namePt,
+);
 
 /** Lote R2-B (4 IDs de Infligir Ferimentos em Massa; `shatter` permanece explicitamente fora do runtime). */
 export const R2_INFLICT_MASS_SPELLS: SpellDef[] = R2_CATALOG_SPELL_DEFS.filter((def) =>
@@ -307,6 +346,10 @@ export const SPELLS: SpellDef[] = [
   ...P1B_SPELLS,
   ...P2_SPELLS,
   ...R2_INFLICT_MASS_SPELLS,
+  ...P6_DAMAGE_RUNTIME_SPELLS,
+  ...P6_BUFFS_RUNTIME_SPELLS,
+  ...P6_DEFENSE_RUNTIME_SPELLS,
+  ...P7_CATALOG_SPELL_DEFS.filter((def) => (P7_CONTROL_RUNTIME_SPELL_IDS as readonly string[]).includes(def.id)).map((def) => ({...def, name: resolveCompendiumEntry(def.id, "spell").namePt})),
 ];
 
 export function effectiveSpellRangeFeet(spell: SpellDef, casterLevel: number): number {

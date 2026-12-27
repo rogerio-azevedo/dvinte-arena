@@ -303,6 +303,7 @@ export function canAct(c: Combatant): boolean {
     !hasCondition(c, "dazed") &&
     !hasCondition(c, "stunned") &&
     !hasCondition(c, "rebuked") &&
+    !hasCondition(c, "laughing") &&
     !(hasCondition(c, "paralyzed") && !hasFreedomOfMovement(c)) &&
     !hasCondition(c, "petrified")
   );
@@ -400,6 +401,8 @@ export interface DamageOptions {
   damageType?: AttackProfile["damageType"];
   /** Material especial da arma (ferro frio, adamante, prata). */
   material?: WeaponMaterial;
+  /** Modalidade de ataque (usado por Proteção contra Flechas: RD 10/mágico apenas para `ranged`). */
+  attackKind?: AttackProfile["kind"];
 }
 
 const DR_BYPASS_PT: Record<string, string> = {

@@ -9,6 +9,7 @@ import {
 import { hasCondition, syncVitalConditions } from "@/lib/rules/conditions";
 import {
   EFFECT_ROUND_SECONDS,
+  p6ConHpReceipts,
   sanitizePersistedActiveEffects,
 } from "@/lib/rules/effect-duration";
 import { absorbTemporaryHp } from "@/lib/rules/temporary-hp";
@@ -181,6 +182,7 @@ export const STORY_PERSISTENT_OUT_OF_COMBAT_CONDITIONS: ReadonlySet<Condition> =
   "exhausted",
   "shaken",
   "paralyzed",
+  "laughing",
   "petrified",
   "entangled",
 ]);
@@ -315,7 +317,7 @@ export function computeUnbuffedBaseMaxHp(build: CharacterBuild): number {
   return Math.max(1, Math.floor(summarizeBuild(build).hp));
 }
 
-function bonusHpFromActiveEffects(effects: readonly ActiveEffect[] | undefined): number {
+function bonusHpFromActiveEffects(effects: readonly ActiveEffect[] | undefined, includeP6 = true): number {
   if (!effects?.length) return 0;
   let bonus = 0;
   for (const eff of effects) {
@@ -323,7 +325,7 @@ function bonusHpFromActiveEffects(effects: readonly ActiveEffect[] | undefined):
       bonus += Math.floor(eff.sizeGrowthSnapshot.bonusHpGranted);
     }
   }
-  return bonus;
+  return bonus + (includeP6 ? p6ConHpReceipts(effects) : 0);
 }
 
 function bonusHpFromTransformation(tr: ActiveTransformation | undefined): number {
@@ -484,7 +486,8 @@ export function parseCanonicalPartyVitals(
             candidate.conditions.filter(
               (cond): cond is Condition =>
                 typeof cond === "string" &&
-                STORY_PERSISTENT_OUT_OF_COMBAT_CONDITIONS.has(cond as Condition),
+                STORY_PERSISTENT_OUT_OF_COMBAT_CONDITIONS.has(cond as Condition) &&
+                (cond !== "laughing" || Boolean(activeEffects?.some(e => e.effectSpecId === "spell:hideous-laughter" && e.conditions.includes("laughing")))),
             ),
           ),
         ]
@@ -933,7 +936,7 @@ export function applyStoryHeroVitalsToCombatant(
 
   // Se houver bônus de PV de efeito ativo sobrevivente (ex.: Força dos Justos ainda dentro da duração),
   // inclui no teto efetivo antes do clamp de `applyHeroVitalsToCombatant`.
-  const activeBonusHp = bonusHpFromActiveEffects(vitals.activeEffects);
+  const activeBonusHp = bonusHpFromActiveEffects(vitals.activeEffects, false); // P6 é hidratada no motor compartilhado.
   if (activeBonusHp > 0) {
     combatant.maxHp += activeBonusHp;
   }

@@ -40,6 +40,7 @@ import {
 } from "./ActionBar";
 import { groupClimbActions } from "./ClimbPrompt";
 import { useNaturalManeuverControls } from "./NaturalManeuverControls";
+import { getEmptyAttackTargetsMessage } from "./attack-target-feedback";
 
 export interface UseTacticalControlsOptions {
   combat: CombatState | null;
@@ -540,7 +541,9 @@ export function useTacticalControls({
           spellCastOptions.targetWeaponId
             ? { targetWeaponId: spellCastOptions.targetWeaponId }
             : {}),
-          ...(effectiveSpellId === "spell-immunity" && spellCastOptions.spellImmunityIds?.length
+          ...((effectiveSpellId === "spell-immunity" ||
+            effectiveSpellId === "spell-immunity-greater") &&
+          spellCastOptions.spellImmunityIds?.length
             ? { spellImmunityIds: spellCastOptions.spellImmunityIds }
             : {}),
           ...(effectiveSpellId === "restoration-lesser" && spellCastOptions.restorationAbility
@@ -708,6 +711,18 @@ export function useTacticalControls({
     }
   })();
 
+  const emptyAttackTargetsMessage = useMemo(
+    () =>
+      getEmptyAttackTargetsMessage({
+        combat,
+        actor: ownTurn ? actor : null,
+        legal: maneuverLegal,
+        attackSequence,
+        attackChoice: activeAttackChoice,
+      }),
+    [combat, ownTurn, actor, maneuverLegal, attackSequence, activeAttackChoice],
+  );
+
   const turnHint = hasPendingAoo
     ? canReactAoo
       ? "Ataque de oportunidade disponível — escolha atacar ou deixar passar"
@@ -745,7 +760,7 @@ export function useTacticalControls({
                       : phone && effectiveMode === "attack"
                         ? targets.length > 0
                           ? "Toque no alvo"
-                          : "Nenhum inimigo ao alcance"
+                          : emptyAttackTargetsMessage
                         : phone && effectiveMode === "cast"
                           ? !effectiveSpellId
                             ? "Escolha a magia"
@@ -761,7 +776,9 @@ export function useTacticalControls({
                               ? "Passo 1,5 m: toque em um quadrado ciano (sem AoO, encerra deslocamento)"
                               : "Passo de ajuste (1,5 m): clique ou arraste para um quadrado ciano · não provoca AoO e impede outro movimento no turno."
                             : effectiveMode === "attack"
-                              ? "Vermelho: corpo a corpo · amarelo: investida · azul: à distância. Clique no inimigo."
+                              ? targets.length === 0 && !canAttack && !attackSequence?.active
+                                ? emptyAttackTargetsMessage
+                                : "Vermelho: corpo a corpo · amarelo: investida · azul: à distância. Clique no inimigo."
                               : effectiveMode === "cast"
                                 ? !effectiveSpellId
                                   ? "Escolha uma magia para ver o alcance e os alvos."
@@ -796,6 +813,7 @@ export function useTacticalControls({
     naturalManeuver,
     attackSequence,
     fullAttackBlockedReason,
+    emptyAttackTargetsMessage,
     activeDamageMode,
     activeDefensiveCast,
     combatantNames,

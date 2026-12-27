@@ -38,8 +38,15 @@ import { CompendiumEntryView } from "./CompendiumEntryView";
 interface OpenEntryOptions {
   kind?: CompendiumKind;
   character?: CompendiumCharacterContext;
-  /** Scoped layer above the prepared-slot picker; internal navigation preserves it. */
-  aboveSlotPicker?: boolean;
+  /** Scoped layer above an active modal; internal navigation preserves it. */
+  aboveModal?: boolean;
+}
+
+interface OpenSearchOptions {
+  query?: string;
+  kind?: CompendiumKind;
+  character?: CompendiumCharacterContext;
+  aboveModal?: boolean;
 }
 
 interface DrawerEntryTarget {
@@ -53,11 +60,7 @@ export interface CompendiumContextValue {
     id: string,
     opts?: OpenEntryOptions,
   ) => void;
-  openSearch: (opts?: {
-    query?: string;
-    kind?: CompendiumKind;
-    character?: CompendiumCharacterContext;
-  }) => void;
+  openSearch: (opts?: OpenSearchOptions) => void;
   close: () => void;
 }
 
@@ -74,9 +77,20 @@ export function useCompendium(): CompendiumContextValue {
   return useContext(CompendiumContext);
 }
 
+/** Descendants consult the shared drawer above their modal, without changing ordinary page links. */
+export function CompendiumModalScope({ children }: { children: ReactNode }) {
+  const value = useCompendium();
+  const scoped = useMemo<CompendiumContextValue>(() => ({
+    ...value,
+    openEntry: (id, opts) => value.openEntry(id, { ...opts, aboveModal: true }),
+    openSearch: (opts) => value.openSearch({ ...opts, aboveModal: true }),
+  }), [value]);
+  return <CompendiumContext.Provider value={scoped}>{children}</CompendiumContext.Provider>;
+}
+
 export function CompendiumProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
-  const [aboveSlotPicker, setAboveSlotPicker] = useState(false);
+  const [aboveModal, setAboveModal] = useState(false);
   const drawerRef = useRef<HTMLElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const [mode, setMode] = useState<"entry" | "search">("search");
@@ -112,12 +126,17 @@ export function CompendiumProvider({ children }: { children: ReactNode }) {
 
   const currentTarget = history[history.length - 1] ?? null;
 
+  const enterModalLayer = useCallback(() => {
+    // Internal navigation must not overwrite the original trigger.
+    if (!returnFocusRef.current) {
+      returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
+    setAboveModal(true);
+  }, []);
+
   const openEntry = useCallback(
     (id: string, opts?: OpenEntryOptions) => {
-      if (opts?.aboveSlotPicker) {
-        returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        setAboveSlotPicker(true);
-      }
+      if (opts?.aboveModal) enterModalLayer();
       setIsOpen(true);
       setMode("entry");
       if (opts?.character !== undefined) setCharacter(opts.character);
@@ -127,15 +146,12 @@ export function CompendiumProvider({ children }: { children: ReactNode }) {
         return [...prev.slice(-14), { id, kind: opts?.kind }];
       });
     },
-    [],
+    [enterModalLayer],
   );
 
   const openSearch = useCallback(
-    (opts?: {
-      query?: string;
-      kind?: CompendiumKind;
-      character?: CompendiumCharacterContext;
-    }) => {
+    (opts?: OpenSearchOptions) => {
+      if (opts?.aboveModal) enterModalLayer();
       setIsOpen(true);
       setMode("search");
       if (opts?.character !== undefined) setCharacter(opts.character);
@@ -145,12 +161,12 @@ export function CompendiumProvider({ children }: { children: ReactNode }) {
       }
       setSearchKind(opts?.kind);
     },
-    [],
+    [enterModalLayer],
   );
 
   const close = useCallback(() => {
     setIsOpen(false);
-    setAboveSlotPicker(false);
+    setAboveModal(false);
   }, []);
 
   // Close drawer on Escape
@@ -159,17 +175,17 @@ export function CompendiumProvider({ children }: { children: ReactNode }) {
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.preventDefault();
-        if (aboveSlotPicker) e.stopImmediatePropagation();
+        if (aboveModal) e.stopImmediatePropagation();
         close();
       }
     }
-    window.addEventListener("keydown", onKeyDown, aboveSlotPicker);
-    return () => window.removeEventListener("keydown", onKeyDown, aboveSlotPicker);
-  }, [isOpen, aboveSlotPicker, close]);
+    window.addEventListener("keydown", onKeyDown, aboveModal);
+    return () => window.removeEventListener("keydown", onKeyDown, aboveModal);
+  }, [isOpen, aboveModal, close]);
 
-  // The nested drawer is the only active dialog while reading a spell.
+  // The nested drawer is the only active dialog while consulting an entry from a modal.
   useEffect(() => {
-    if (!isOpen || !aboveSlotPicker) return;
+    if (!isOpen || !aboveModal) return;
     const drawer = drawerRef.current;
     if (!drawer) return;
     const restore = returnFocusRef.current;
@@ -199,7 +215,7 @@ export function CompendiumProvider({ children }: { children: ReactNode }) {
       if (restore?.isConnected) restore.focus();
       returnFocusRef.current = null;
     };
-  }, [isOpen, aboveSlotPicker]);
+  }, [isOpen, aboveModal]);
 
   // Debounce drawer search
   useEffect(() => {
@@ -295,12 +311,12 @@ export function CompendiumProvider({ children }: { children: ReactNode }) {
 
   const drawer = isOpen && (
         <div
-          className={`fixed inset-0 ${aboveSlotPicker ? "z-[80]" : "z-50"} flex justify-end bg-black/65 backdrop-blur-[2px]`}
+          className={`fixed inset-0 ${aboveModal ? "z-[80]" : "z-50"} flex justify-end bg-black/65 backdrop-blur-[2px]`}
           onClick={close}
         >
           <aside
             ref={drawerRef}
-            tabIndex={aboveSlotPicker ? -1 : undefined}
+            tabIndex={aboveModal ? -1 : undefined}
             role="dialog"
             aria-modal="true"
             aria-label="Painel do Compêndio SRD 3.5"
@@ -506,7 +522,7 @@ export function CompendiumProvider({ children }: { children: ReactNode }) {
   return (
     <CompendiumContext.Provider value={value}>
       {children}
-      {aboveSlotPicker && drawer ? createPortal(drawer, document.body) : drawer}
+      {aboveModal && drawer ? createPortal(drawer, document.body) : drawer}
     </CompendiumContext.Provider>
   );
 }

@@ -28,7 +28,8 @@ import {
 } from "./spells/p1a-rules";
 import { activeNegativeLevels } from "./spells/p1b-rules";
 import { applyBlinkSpeedReduction, hasActiveBlink } from "./spells/p2-rules";
-import { combatDistanceFeet } from "./terrain";
+import { combatDistanceFeet, hasCombatantLineOfEffect } from "./terrain";
+import { visionMagicSuppressedAt } from "./vision-magic";
 import {
   expertiseValue,
   finesseAbility,
@@ -113,13 +114,78 @@ export function findActiveMagicCircleAgainstEvil(
   return { active: false };
 }
 
+function matchesAlignmentPole(
+  c: Pick<Combatant, "alignment" | "undead" | "creatureType"> | null | undefined,
+  pole: "chaos" | "evil" | "good" | "law",
+): boolean {
+  if (!c) return false;
+  switch (pole) {
+    case "evil":
+      return isEvilTarget(c);
+    case "good":
+      if (c.alignment) return c.alignment.endsWith("B");
+      return Boolean(c.creatureType && /\bgood\b|bondos/i.test(c.creatureType));
+    case "chaos":
+      if (c.alignment) return c.alignment.startsWith("C");
+      return Boolean(c.creatureType && /\bchaotic\b|ca[oó]tic/i.test(c.creatureType));
+    case "law":
+      if (c.alignment) return c.alignment.startsWith("L");
+      return Boolean(c.creatureType && /\blawful\b|leal|ordeir/i.test(c.creatureType));
+  }
+}
+
+export function findActiveAlignmentWardForPole(
+  state: CombatState | undefined,
+  target: Combatant,
+  pole: "chaos" | "evil" | "good" | "law",
+): { active: boolean; sourceLabelPt?: string; sourceEffectId?: string } {
+  if (state && visionMagicSuppressedAt(state, target)) return { active: false };
+  if (pole === "evil") {
+    const legacy = findActiveMagicCircleAgainstEvil(state, target);
+    if (legacy.active) return legacy;
+  }
+  const ownWard = (target.activeEffects ?? []).find((e) => e.alignmentWard?.pole === pole);
+  if (ownWard) {
+    return {
+      active: true,
+      sourceLabelPt: effectLabel(ownWard, `Proteção/Círculo (${pole})`),
+      sourceEffectId: ownWard.id,
+    };
+  }
+  if (!state) return { active: false };
+  for (const unit of state.combatants) {
+    if (unit.id === target.id) continue;
+    if (unit.team !== target.team || hasCondition(unit, "dead") || unit.hp <= -10) continue;
+    if (visionMagicSuppressedAt(state, unit)) continue;
+    for (const eff of unit.activeEffects ?? []) {
+      if (eff.alignmentWard?.pole !== pole || eff.alignmentWard.radiusFeet <= 0) continue;
+      if (
+        combatDistanceFeet(state, unit, target) <= eff.alignmentWard.radiusFeet &&
+        hasCombatantLineOfEffect(state, unit, target)
+      ) {
+        return {
+          active: true,
+          sourceLabelPt: `${effectLabel(eff, `Círculo Mágico (${pole})`)} (${unit.name})`,
+          sourceEffectId: eff.id,
+        };
+      }
+    }
+  }
+  return { active: false };
+}
+
 export function magicCircleEvilBonusForCombatant(
   state: CombatState | undefined,
   target: Combatant,
   source: Combatant | null | undefined,
 ): number {
-  if (!state || !isEvilTarget(source)) return 0;
-  return findActiveMagicCircleAgainstEvil(state, target).active ? 2 : 0;
+  if (!state || !source) return 0;
+  for (const pole of ["evil", "chaos", "good", "law"] as const) {
+    if (matchesAlignmentPole(source, pole) && findActiveAlignmentWardForPole(state, target, pole).active) {
+      return 2;
+    }
+  }
+  return 0;
 }
 
 export interface ActiveEffectAcDelta {
@@ -1052,6 +1118,7 @@ export function activeEffectAttackBreakdown(
   const enhancement: Candidate[] = [];
   const extraAttackSources: string[] = [];
   let untypedAndPenalties = 0;
+  const seenNegativeAttackSpecs = new Set<string>();
   let hasBlessEffect = false;
 
   for (const eff of actor.activeEffects ?? []) {
@@ -1064,14 +1131,28 @@ export function activeEffectAttackBreakdown(
     if (isMelee && eff.meleeAttackBonus) values.push(eff.meleeAttackBonus);
     for (const val of values) {
       if (val < 0) {
-        untypedAndPenalties += val;
-        contributions.push({
-          label: lbl,
-          value: val,
-          bonusType: "penalty",
-          status: "applied",
-          sourceEffectId: eff.id,
-        });
+        const specKey = eff.effectSpecId || eff.id;
+        if (seenNegativeAttackSpecs.has(specKey)) {
+          contributions.push({
+            label: lbl,
+            value: val,
+            bonusType: "penalty",
+            status: "suppressed",
+            effectiveValue: 0,
+            sourceEffectId: eff.id,
+            reasonPt: "SRD 3.5: penalidades da mesma magia não se acumulam.",
+          });
+        } else {
+          seenNegativeAttackSpecs.add(specKey);
+          untypedAndPenalties += val;
+          contributions.push({
+            label: lbl,
+            value: val,
+            bonusType: "penalty",
+            status: "applied",
+            sourceEffectId: eff.id,
+          });
+        }
       } else if (eff.bonusType === "morale") {
         morale.push({ label: lbl, value: val, sourceEffectId: eff.id });
       } else if (eff.bonusType === "luck") {
@@ -1227,6 +1308,7 @@ export function activeEffectMeleeDamageBreakdown(
   const luck: Candidate[] = [];
   const enhancement: Candidate[] = [];
   let untypedAndPenalties = 0;
+  const seenNegativeDamageSpecs = new Set<string>();
 
   for (const eff of actor.activeEffects ?? []) {
     if (eff.weaponEnhancementScope && !doesWeaponEffectApplyToAttack(eff, attack, actor)) {
@@ -1236,14 +1318,28 @@ export function activeEffectMeleeDamageBreakdown(
     if (!val) continue;
     const lbl = effectLabel(eff, eff.effectSpecId);
     if (val < 0) {
-      untypedAndPenalties += val;
-      contributions.push({
-        label: lbl,
-        value: val,
-        bonusType: "penalty",
-        status: "applied",
-        sourceEffectId: eff.id,
-      });
+      const specKey = eff.effectSpecId || eff.id;
+      if (seenNegativeDamageSpecs.has(specKey)) {
+        contributions.push({
+          label: lbl,
+          value: val,
+          bonusType: "penalty",
+          status: "suppressed",
+          effectiveValue: 0,
+          sourceEffectId: eff.id,
+          reasonPt: "SRD 3.5: penalidades da mesma magia não se acumulam.",
+        });
+      } else {
+        seenNegativeDamageSpecs.add(specKey);
+        untypedAndPenalties += val;
+        contributions.push({
+          label: lbl,
+          value: val,
+          bonusType: "penalty",
+          status: "applied",
+          sourceEffectId: eff.id,
+        });
+      }
     } else if (eff.bonusType === "morale") {
       morale.push({ label: lbl, value: val, sourceEffectId: eff.id });
     } else if (eff.bonusType === "luck") {

@@ -6,6 +6,7 @@ import { getEffectiveZoneCells, glitterdustHidePenalty } from "@/lib/rules/spell
 import { combatantElevationFeet } from "@/lib/rules/terrain";
 import { isCombatantInvisible, isTargetPreciselyDetected } from "@/lib/rules/vision";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
+import { remapProjectedAttackSequence } from "@/lib/rules/combat/attack-sequence-projection";
 import type { CharacterBuild, CombatAction, CombatState, Team } from "@/lib/rules/types";
 import type { ArenaRecord } from "./models";
 
@@ -416,6 +417,20 @@ function projectPvpCombatForViewer(
     ? -1
     : Math.max(0, projectedInitiative.findIndex((entry) => entry.id === currentId));
 
+  if (hiddenEnemyIds.size > 0) {
+    for (const unit of projectedCombatants) {
+      if (!unit.attackSequence) continue;
+      unit.attackSequence = remapProjectedAttackSequence(
+        unit.attackSequence,
+        combat.initiative,
+        combat.turnIndex,
+        projectedInitiative,
+        projectedTurnIndex,
+        currentActorHidden,
+      );
+    }
+  }
+
   const safePendingAoo =
     combat.pendingAoo &&
     visibleIds.has(combat.pendingAoo.reactorId) &&
@@ -628,6 +643,17 @@ function projectPveCombatForViewer(
   const projectedTurnIndex = currentActorHidden
     ? -1
     : Math.max(0, projectedInitiative.findIndex((entry) => entry.id === currentId));
+  for (const unit of projectedCombatants) {
+    if (!unit.attackSequence) continue;
+    unit.attackSequence = remapProjectedAttackSequence(
+      unit.attackSequence,
+      combat.initiative,
+      combat.turnIndex,
+      projectedInitiative,
+      projectedTurnIndex,
+      currentActorHidden,
+    );
+  }
   return {
     currentActorHidden,
     hiddenEnemyIds,

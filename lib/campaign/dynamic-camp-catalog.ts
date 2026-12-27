@@ -1,7 +1,23 @@
 import { CAMPFIRE_CELL, CAMPFIRE_CLEARING_MAP } from "@/lib/tabletop/scene";
 import { LIGHT_SOURCE_PRESETS } from "@/lib/rules/vision";
 import type { Position } from "@/lib/rules/types";
+import {
+  CAMP_BIOME_NARRATIVE_IMAGE,
+  CAMP_NARRATIVE_MEDIA,
+  getCampNarrativeImageForBiome,
+  isLegacyCampMapImageUrl,
+  resolveCampBannerImageUrl,
+  type DynamicCampBannerStateLike,
+} from "./dynamic-camp-media";
 import type { CampaignEncounterSpec } from "./types";
+
+export {
+  CAMP_BIOME_NARRATIVE_IMAGE,
+  CAMP_NARRATIVE_MEDIA,
+  getCampNarrativeImageForBiome,
+  isLegacyCampMapImageUrl,
+  type DynamicCampBannerStateLike,
+};
 
 export type CampBiomeId =
   | "forest-road"
@@ -111,7 +127,7 @@ export const CHAPTER_CAMP_CONTEXTS: Readonly<Record<string, ChapterCampContextSp
     locationLabelPt: "Clareira da Estrada Real",
     biome: "forest-road",
     safetyTier: "wild",
-    sceneImageUrl: "/maps/clareira.jpg",
+    sceneImageUrl: CAMP_NARRATIVE_MEDIA.forest,
     retreatOption: {
       labelPt: "Recuar até o posto da estrada (30 min)",
       safetyTier: "safe",
@@ -125,13 +141,13 @@ export const CHAPTER_CAMP_CONTEXTS: Readonly<Record<string, ChapterCampContextSp
     locationLabelPt: "Arredores do Moinho Abandonado",
     biome: "mill-ruins",
     safetyTier: "wild",
-    sceneImageUrl: "/maps/ruinas.jpg",
+    sceneImageUrl: CAMP_NARRATIVE_MEDIA.ruins,
     retreatOption: {
       labelPt: "Recuar até a clareira fora do moinho (30 min)",
       safetyTier: "safe",
       biome: "forest-road",
       travelMinutes: 30,
-      sceneImageUrl: "/maps/clareira.jpg",
+      sceneImageUrl: CAMP_NARRATIVE_MEDIA.forest,
     },
   },
   "ch03-minas-de-cobre": {
@@ -139,7 +155,7 @@ export const CHAPTER_CAMP_CONTEXTS: Readonly<Record<string, ChapterCampContextSp
     locationLabelPt: "Galerias das Minas de Cobre",
     biome: "mine-cavern",
     safetyTier: "hostile",
-    sceneImageUrl: "/maps/masmorra.jpg",
+    sceneImageUrl: CAMP_NARRATIVE_MEDIA.cavern,
     retreatOption: {
       labelPt: "Recuar até a boca externa das minas (30 min)",
       safetyTier: "wild",
@@ -153,7 +169,7 @@ export const CHAPTER_CAMP_CONTEXTS: Readonly<Record<string, ChapterCampContextSp
     locationLabelPt: "Catacumbas da Cripta",
     biome: "crypt",
     safetyTier: "hostile",
-    sceneImageUrl: "/maps/masmorra.jpg",
+    sceneImageUrl: CAMP_NARRATIVE_MEDIA.cavern,
     retreatOption: {
       labelPt: "Recuar até a capela externa de Irmã Celina (30 min)",
       safetyTier: "safe",
@@ -167,7 +183,7 @@ export const CHAPTER_CAMP_CONTEXTS: Readonly<Record<string, ChapterCampContextSp
     locationLabelPt: "Margem da Ponte dos Exilados",
     biome: "river-bridge",
     safetyTier: "wild",
-    sceneImageUrl: "/maps/clareira.jpg",
+    sceneImageUrl: CAMP_NARRATIVE_MEDIA.river,
     retreatOption: {
       labelPt: "Recuar ao abrigo dos refugiados de Brena (30 min)",
       safetyTier: "safe",
@@ -181,21 +197,21 @@ export const CHAPTER_CAMP_CONTEXTS: Readonly<Record<string, ChapterCampContextSp
     locationLabelPt: "Trilha da Floresta Esquecida",
     biome: "deep-forest",
     safetyTier: "wild",
-    sceneImageUrl: "/maps/clareira.jpg",
+    sceneImageUrl: CAMP_NARRATIVE_MEDIA.forest,
     retreatOption: {
       labelPt: "Recuar até o abrigo de Nilo na orla (30 min)",
       safetyTier: "safe",
       biome: "forest-road",
       travelMinutes: 30,
-      sceneImageUrl: "/campaign/valedoria/scenes/ch06-poster.webp",
+      sceneImageUrl: CAMP_NARRATIVE_MEDIA.ch06NiloShelter,
     },
   },
-  "ch07-garganta-de-pedra": {
-    chapterId: "ch07-garganta-de-pedra",
+  "ch07-desfiladeiro": {
+    chapterId: "ch07-desfiladeiro",
     locationLabelPt: "Desfiladeiro da Garganta de Pedra",
     biome: "mountain-gorge",
     safetyTier: "hostile",
-    sceneImageUrl: "/maps/neve.jpg",
+    sceneImageUrl: CAMP_NARRATIVE_MEDIA.gorge,
     retreatOption: {
       labelPt: "Recuar até o abrigo rochoso da entrada (30 min)",
       safetyTier: "wild",
@@ -209,7 +225,7 @@ export const CHAPTER_CAMP_CONTEXTS: Readonly<Record<string, ChapterCampContextSp
     locationLabelPt: "Arredores da Torre de Racha-Pedra",
     biome: "fortress-ruins",
     safetyTier: "hostile",
-    sceneImageUrl: "/maps/ruinas.jpg",
+    sceneImageUrl: CAMP_NARRATIVE_MEDIA.ruins,
     retreatOption: {
       labelPt: "Recuar à mata protegida além da muralha (30 min)",
       safetyTier: "wild",
@@ -223,7 +239,7 @@ export const CHAPTER_CAMP_CONTEXTS: Readonly<Record<string, ChapterCampContextSp
     locationLabelPt: "Passagem Inundada do Aqueduto",
     biome: "aqueduct-river",
     safetyTier: "hostile",
-    sceneImageUrl: "/maps/pantano.jpg",
+    sceneImageUrl: CAMP_NARRATIVE_MEDIA.river,
     retreatOption: {
       labelPt: "Recuar até a plataforma seca de Tavio (30 min)",
       safetyTier: "wild",
@@ -237,7 +253,7 @@ export const CHAPTER_CAMP_CONTEXTS: Readonly<Record<string, ChapterCampContextSp
     locationLabelPt: "Ruas da Cidade Sitiada",
     biome: "besieged-city",
     safetyTier: "hostile",
-    sceneImageUrl: "/maps/ruinas.jpg",
+    sceneImageUrl: CAMP_NARRATIVE_MEDIA.cityAbyss,
     retreatOption: {
       labelPt: "Recuar ao abrigo guarnecido da Capitã Maíra (30 min)",
       safetyTier: "safe",
@@ -246,12 +262,12 @@ export const CHAPTER_CAMP_CONTEXTS: Readonly<Record<string, ChapterCampContextSp
       sceneImageUrl: "/campaign/valedoria/scenes/ch10-poster.webp",
     },
   },
-  "ch11-campanario-de-valdoria": {
-    chapterId: "ch11-campanario-de-valdoria",
+  "ch11-ultimo-sineiro": {
+    chapterId: "ch11-ultimo-sineiro",
     locationLabelPt: "Acesso ao Campanário de Valdória",
     biome: "bell-tower",
     safetyTier: "hostile",
-    sceneImageUrl: "/maps/ruinas.jpg",
+    sceneImageUrl: CAMP_NARRATIVE_MEDIA.cityAbyss,
     retreatOption: {
       labelPt: "Recuar à guarita externa do pátio (30 min)",
       safetyTier: "wild",
@@ -265,7 +281,7 @@ export const CHAPTER_CAMP_CONTEXTS: Readonly<Record<string, ChapterCampContextSp
     locationLabelPt: "Alicerces sob Valdória",
     biome: "abyss-ruins",
     safetyTier: "hostile",
-    sceneImageUrl: "/maps/masmorra.jpg",
+    sceneImageUrl: CAMP_NARRATIVE_MEDIA.cityAbyss,
     retreatOption: {
       labelPt: "Recuar até o vestíbulo dos alicerces (30 min)",
       safetyTier: "wild",
@@ -367,7 +383,7 @@ export const QUIET_NIGHT_EVENT: DynamicCampEventSpec = {
     "abyss-ruins",
   ],
   weight: 0,
-  sceneImageUrl: "/maps/clareira.jpg",
+  sceneImageUrl: CAMP_NARRATIVE_MEDIA.forest,
   signalPromptPt:
     "As brasas crepitam baixo enquanto os turnos de vigília se sucedem sem ameaças. O silêncio da noite permite um repouso completo.",
   accessibleCuePt: "Noite silenciosa e sem incidentes ao redor do acampamento.",
@@ -389,7 +405,7 @@ export const DYNAMIC_CAMP_EVENTS: readonly DynamicCampEventSpec[] = [
     kind: "threat",
     biomes: ["forest-road", "deep-forest", "mill-ruins", "river-bridge"],
     weight: 10,
-    sceneImageUrl: "/maps/clareira.jpg",
+    sceneImageUrl: CAMP_NARRATIVE_MEDIA.forest,
     signalPromptPt:
       "Uivos curtos ecoam em semicírculo além do limite da fogueira. Olhos pálidos brilham entre os arbustos úmidos enquanto a matilha testa o perímetro.",
     accessibleCuePt: "Uivos próximos e passos leves circulando a clareira além das chamas.",
@@ -450,7 +466,7 @@ export const DYNAMIC_CAMP_EVENTS: readonly DynamicCampEventSpec[] = [
     kind: "threat",
     biomes: ["forest-road", "mill-ruins", "river-bridge", "fortress-ruins"],
     weight: 10,
-    sceneImageUrl: "/maps/ruinas.jpg",
+    sceneImageUrl: CAMP_NARRATIVE_MEDIA.ruins,
     signalPromptPt:
       "Uma fivela metálica range junto às mochilas empilhadas perto das pedras. Silhuetas baixas rastejam tentando arrastar provisões sem acordar o acampamento.",
     accessibleCuePt: "Ruído de mochila sendo mexida e passos apressados atrás das pedras.",
@@ -511,7 +527,7 @@ export const DYNAMIC_CAMP_EVENTS: readonly DynamicCampEventSpec[] = [
     kind: "hazard",
     biomes: ["forest-road", "mountain-gorge", "river-bridge", "deep-forest", "fortress-ruins"],
     weight: 9,
-    sceneImageUrl: "/maps/neve.jpg",
+    sceneImageUrl: CAMP_NARRATIVE_MEDIA.storm,
     signalPromptPt:
       "Rajadas geladas varrem a encosta acompanhadas de trovões secos e chuva forte. A lona ameaça rasgar e a fogueira chia sob o aguaceiro — não há inimigos, mas o descanso está em risco.",
     accessibleCuePt: "Vento forte, trovões e chuva intensa apagando a fogueira.",
@@ -551,7 +567,7 @@ export const DYNAMIC_CAMP_EVENTS: readonly DynamicCampEventSpec[] = [
     kind: "threat",
     biomes: ["river-bridge", "fortress-ruins", "mountain-gorge", "forest-road"],
     weight: 9,
-    sceneImageUrl: "/maps/ruinas.jpg",
+    sceneImageUrl: CAMP_NARRATIVE_MEDIA.ruins,
     signalPromptPt:
       "Botas pesadas e ordens guturais aproximam-se em cadência militar pela estrada de pedras. Uma patrulha hostil rastreia fumaça na redondeza.",
     accessibleCuePt: "Passos cadenciados de patrulha armada e vozes ásperas na estrada próxima.",
@@ -611,7 +627,7 @@ export const DYNAMIC_CAMP_EVENTS: readonly DynamicCampEventSpec[] = [
     kind: "threat",
     biomes: ["deep-forest", "mine-cavern", "crypt"],
     weight: 9,
-    sceneImageUrl: "/maps/clareira.jpg",
+    sceneImageUrl: CAMP_NARRATIVE_MEDIA.forest,
     signalPromptPt:
       "O bosque cai em silêncio súbito. Sob o reflexo da fogueira, fios espessos de teia descem dos galhos fechando a saída norte do acampamento.",
     accessibleCuePt: "Silêncio anormal no bosque e fios espessos balançando sob a luz da fogueira.",
@@ -659,7 +675,7 @@ export const DYNAMIC_CAMP_EVENTS: readonly DynamicCampEventSpec[] = [
     kind: "threat",
     biomes: ["crypt", "besieged-city", "abyss-ruins"],
     weight: 10,
-    sceneImageUrl: "/maps/masmorra.jpg",
+    sceneImageUrl: CAMP_NARRATIVE_MEDIA.cavern,
     signalPromptPt:
       "Um frio súbito invade o corredor de pedra acompanhado pela raspagem ritmada de ossos e lâminas enferrujadas arrastando-se no escuro.",
     accessibleCuePt: "Raspagem metálica e estalos secos de ossos avançando pela penumbra.",
@@ -718,7 +734,7 @@ export const DYNAMIC_CAMP_EVENTS: readonly DynamicCampEventSpec[] = [
     kind: "threat",
     biomes: ["mine-cavern", "mountain-gorge", "crypt"],
     weight: 9,
-    sceneImageUrl: "/maps/masmorra.jpg",
+    sceneImageUrl: CAMP_NARRATIVE_MEDIA.cavern,
     signalPromptPt:
       "Guinchos agudos e o bater pesado de asas ecoam das fendas acima do acampamento. A fumaça da fogueira começa a agitar um poleiro de morcegos atrozes.",
     accessibleCuePt: "Guinchos agudos e revoada de asas pesadas no alto das rochas.",
@@ -766,7 +782,7 @@ export const DYNAMIC_CAMP_EVENTS: readonly DynamicCampEventSpec[] = [
     kind: "hazard",
     biomes: ["river-bridge", "aqueduct-river", "deep-forest"],
     weight: 9,
-    sceneImageUrl: "/maps/pantano.jpg",
+    sceneImageUrl: CAMP_NARRATIVE_MEDIA.river,
     signalPromptPt:
       "O murmúrio do rio vira estrondo grave enquanto a água barrenta sobe rápido pela margem, ameaçando alagar mochilas e apagar o acampamento.",
     accessibleCuePt: "Som crescente de correnteza invadindo a margem e umedecendo o solo do acampamento.",
@@ -807,7 +823,7 @@ export const DYNAMIC_CAMP_EVENTS: readonly DynamicCampEventSpec[] = [
     biomes: ["mill-ruins", "fortress-ruins", "bell-tower", "abyss-ruins"],
     minPartyLevel: 3,
     weight: 8,
-    sceneImageUrl: "/maps/ruinas.jpg",
+    sceneImageUrl: CAMP_NARRATIVE_MEDIA.ruins,
     signalPromptPt:
       "Um estalo de pedra e contrapeso ressoa na parede antiga ao lado do acampamento. Uma figura esculpida desprende-se do arco de pedra em alerta.",
     accessibleCuePt: "Estalo mecânico de pedra antiga e movimento pesado no arco das ruínas.",
@@ -866,7 +882,7 @@ export const DYNAMIC_CAMP_EVENTS: readonly DynamicCampEventSpec[] = [
     kind: "social",
     biomes: ["forest-road", "mill-ruins", "river-bridge", "besieged-city"],
     weight: 9,
-    sceneImageUrl: "/maps/clareira.jpg",
+    sceneImageUrl: CAMP_NARRATIVE_MEDIA.forest,
     signalPromptPt:
       "Duas figuras cansadas com capas de chuva aproximam-se de mãos erguidas pela estrada, pedindo abrigo perto do fogo até a chuva fina passar.",
     accessibleCuePt: "Vozes humanas calmas chamando da estrada e pedindo permissão para se aproximar da fogueira.",
@@ -918,7 +934,7 @@ export const DYNAMIC_CAMP_EVENTS: readonly DynamicCampEventSpec[] = [
     kind: "threat",
     biomes: ["deep-forest", "aqueduct-river", "forest-road"],
     weight: 8,
-    sceneImageUrl: "/maps/pantano.jpg",
+    sceneImageUrl: CAMP_NARRATIVE_MEDIA.river,
     signalPromptPt:
       "Garradas frescas marcam a lama junto à água escura e um rosnado grave vibra nos juncos. Um predador territorial ronda a margem farejando o cheiro de ferimentos.",
     accessibleCuePt: "Rosnado grave entre os juncos úmidos e água agitada próxima à margem.",
@@ -967,7 +983,7 @@ export const DYNAMIC_CAMP_EVENTS: readonly DynamicCampEventSpec[] = [
     biomes: ["bell-tower", "abyss-ruins", "besieged-city", "crypt"],
     minPartyLevel: 5,
     weight: 8,
-    sceneImageUrl: "/maps/ruinas.jpg",
+    sceneImageUrl: CAMP_NARRATIVE_MEDIA.cityAbyss,
     signalPromptPt:
       "Um feixe fraco de lanterna velada atravessa os arcos escuros das ruínas acompanhado de sussurros cadenciados. Batedores hostis vasculham o setor à noite.",
     accessibleCuePt: "Luz encoberta de lanterna movendo-se entre os arcos e sussurros distantes.",
@@ -1021,9 +1037,19 @@ export const DYNAMIC_CAMP_EVENTS: readonly DynamicCampEventSpec[] = [
   },
 ];
 
+const LEGACY_CHAPTER_CAMP_ID_ALIASES: Readonly<Record<string, string>> = {
+  "ch07-garganta-de-pedra": "ch07-desfiladeiro",
+  "ch11-campanario-de-valdoria": "ch11-ultimo-sineiro",
+};
+
+function findChapterCampContext(chapterId: string): ChapterCampContextSpec | undefined {
+  const canonicalId = LEGACY_CHAPTER_CAMP_ID_ALIASES[chapterId] ?? chapterId;
+  return CHAPTER_CAMP_CONTEXTS[canonicalId];
+}
+
 export function getChapterCampContext(chapterId: string): ChapterCampContextSpec {
   return (
-    CHAPTER_CAMP_CONTEXTS[chapterId] ??
+    findChapterCampContext(chapterId) ??
     CHAPTER_CAMP_CONTEXTS["ch01-caravana-perdida"]!
   );
 }
@@ -1042,4 +1068,16 @@ export function listEligibleDynamicCampEvents(
       ev.biomes.includes(biome) &&
       (ev.minPartyLevel === undefined || partyAvgLevel >= ev.minPartyLevel),
   );
+}
+
+export function resolveDynamicCampSceneImageUrl(
+  camp: DynamicCampBannerStateLike,
+  revealedEvent?: DynamicCampEventSpec,
+): string {
+  const chapterCtx = findChapterCampContext(camp.chapterId);
+  const event =
+    camp.phase !== "planning" && camp.revealedEventId
+      ? (revealedEvent ?? getDynamicCampEventById(camp.revealedEventId))
+      : undefined;
+  return resolveCampBannerImageUrl(camp, chapterCtx, event);
 }
