@@ -136,6 +136,11 @@ export function collectInteractiveSpellSrPlan(
 
   const effect = getSpellEffect(spell.id);
   if (!effect) return { eligible: out, snapshotTargetIds };
+  // P2 possui seleção, imunidades e ordem de resolução próprias. Preserva o contrato
+  // publicado até que cada família tenha adapter RM + save específico homologado.
+  if ((effect.kind === "control" || effect.kind === "buff") && effect.p2Mechanic) {
+    return { eligible: out, snapshotTargetIds };
+  }
 
   const focusFromAction = action.targetId
     ? state.combatants.find((c) => c.id === action.targetId)

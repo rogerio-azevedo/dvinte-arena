@@ -92,8 +92,8 @@ function projectSingleRequest(
     opts.viewerRole === "player" &&
     !isOwner &&
     req.kind === "spell-resistance" &&
-    req.sourceActorId &&
-    hiddenIds.has(req.sourceActorId)
+    (req.sourceHiddenFromPlayers ||
+      (req.sourceActorId && hiddenIds.has(req.sourceActorId)))
   ) {
     return null;
   }
@@ -101,7 +101,8 @@ function projectSingleRequest(
   // Allowlist pública: não serializar dados internos, mesmo se novos campos forem adicionados.
   const sourceHidden = Boolean(req.sourceHiddenFromPlayers) ||
     Boolean(req.sourceActorId && hiddenIds.has(req.sourceActorId));
-  const privateDc = req.kind !== "initiative" && req.dcVisibility !== "public";
+  const privateDc = req.kind !== "initiative" &&
+    (req.dcVisibility !== "public" || (sourceHidden && req.kind === "spell-resistance"));
   const cloned: PendingRollRequest = {
     id: req.id, version: req.version, schemaVersion: req.schemaVersion,
     kind: req.kind,
@@ -114,7 +115,7 @@ function projectSingleRequest(
     dieSides: req.dieSides, dieCount: req.dieCount, bonus: req.bonus,
     modifiers: req.modifiers.map(m => ({ label: sourceHidden ? "Modificador" : m.label, value: m.value })),
     ...(!privateDc ? { dc: req.dc } : {}),
-    dcVisibility: req.dcVisibility,
+    dcVisibility: sourceHidden && req.kind === "spell-resistance" ? "hidden" : req.dcVisibility,
     ...(sourceHidden && req.kind !== "save" ? {} : { saveType: req.saveType }),
     chancePercent: req.chancePercent,
     ...(!sourceHidden ? { sourceActorId: req.sourceActorId, sourceActorName: req.sourceActorName } : {

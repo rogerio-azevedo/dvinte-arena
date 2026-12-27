@@ -937,6 +937,40 @@ describe("P3 Complementar — RM interativa, Opostos PvP 2 humanos, Exploração
     expect(fullJson).not.toContain("37");
   });
 
+  it("RM de fonte oculta preserva DC canônica e esconde o limiar do jogador mesmo com DC pública", () => {
+    const caster = makeCaster({ id: "hero", ownerId: "owner", casterLevel: 10 });
+    const target = makeCombatant({
+      id: "hidden-enemy", name: "Alvo oculto QA", team: "monsters", kind: "monster",
+      position: { x: 6, y: 2 }, abilities: { str: 12, dex: 12, con: 12, int: 10, wis: 10, cha: 10 },
+      hp: 80, bab: 4, speed: 30, attacks: [], spellResistance: 37,
+    });
+    let combat = startCombat({ seed: 100, party: [caster], monsters: [target], map: MAP,
+      interactiveRolls: { enabled: true, nowMs: 10_000, hideSaveDcFromPlayers: false },
+    });
+    combat = resolveAllInitiative(combat, 10_000);
+    setActiveTurn(combat, caster.id);
+    const afterCast = applyAction(combat, { type: "cast", actorId: caster.id, spellId: "magic-missile", targetId: target.id }, { nowMs: 11_000 });
+    const ir = afterCast.interactiveRolls!;
+    const req = ir.pending.find(r => r.kind === "spell-resistance")!;
+    expect(req.dc).toBe(37);
+    req.dcVisibility = "public";
+    const opts = { viewerRole: "player" as const, viewerUserId: "owner", hiddenCombatantIds: new Set([target.id]) };
+    const visible = projectInteractiveRollsForViewer(ir, { ...opts, hiddenCombatantIds: new Set() })!;
+    expect(visible.pending.find(r => r.id === req.id)?.dc).toBe(37);
+    const projected = projectInteractiveRollsForViewer(ir, opts)!.pending.find(r => r.id === req.id)!;
+    expect(projected.dc).toBeUndefined();
+    expect(projected.dcVisibility).toBe("hidden");
+    expect(projected.sourceActorId).toBeUndefined();
+    expect(projected.sourceActorName).toBe("Origem oculta");
+    expect(projectInteractiveRollsForViewer(ir, { ...opts, viewerUserId: "other" })!.pending.some(r => r.id === req.id)).toBe(false);
+    expect(projectInteractiveRollsForViewer(ir, { viewerRole: "gm" })!.pending.find(r => r.id === req.id)?.dc).toBe(37);
+    const resolved = applyAction(afterCast, { type: "resolve-roll", actorId: caster.id, rollRequestId: req.id }, { nowMs: 11_500, rollResolutionSource: "manual" });
+    const history = projectInteractiveRollsForViewer(resolved.interactiveRolls, opts)!.recentResolved.find(r => r.id === req.id)!;
+    expect(history.result?.dc).toBeUndefined();
+    expect(history.result?.natural).toBeGreaterThan(0);
+    expect(history.result?.summaryPt).not.toContain(target.name);
+  });
+
   it("Regressão 2 (Mesa GM hideSaveDcFromPlayers + gm-only + game_ai + Fog 2 viewers + reaparecimento): zero vazamento de dc=37, fonte oculta, sidecars ou contagem de alvos secretos; log do Mestre preservado", () => {
     const caster = makeCaster({
       id: "gm-hero-a",
