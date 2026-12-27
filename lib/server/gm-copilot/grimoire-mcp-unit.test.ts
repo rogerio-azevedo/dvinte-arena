@@ -683,34 +683,28 @@ describe("P0 — MCP Grimório: Escopos, Leitura Canônica, Opções e Preview P
     const scrollInst = bought.build.inventoryInstances!.at(-1)!;
     expect(bought.build.grimoire?.spellbook).not.toContain("haste");
 
-    // 2. Lote atômico: inscrever haste + preparar haste no 3º círculo
+    // 2. Prévia informativa de inscrição de haste (P2 honesto sem relógio de downtime / capacidade de páginas):
+    // valida regras/custo/páginas/Tomar 10, mas NÃO executa via MCP, NÃO debita PO, NÃO consome pergaminho e NÃO muta spellbook!
     const goldBefore = bought.build.goldCp ?? 0;
     const simOk = simulateCharacterGrimoireChanges(
       bought.build,
-      [
-        { action: "inscribe", spellId: "haste", sourceInstanceId: scrollInst.instanceId },
-        { action: "prepare", spellId: "haste", slotCircle: 3, slotKind: "normal", quantity: 1 },
-      ],
+      [{ action: "inscribe", spellId: "haste", sourceInstanceId: scrollInst.instanceId }],
       { contextType: "global" },
     );
     expect(simOk.valid).toBe(true);
-    expect(simOk.executableViaMcp).toBe(true);
-    expect(simOk.totalCostCp).toBe(30_000); // 3 páginas × 100 PO = 300 PO
-    expect(simOk.finalBuild.goldCp).toBe(goldBefore - 30_000);
-    expect(simOk.finalBuild.grimoire?.spellbook).toContain("haste");
-    expect(simOk.finalBuild.grimoire?.preparedSpells?.["3"]).toContain("haste");
-    // Pergaminho exato foi consumido
+    expect(simOk.executableViaMcp).toBe(false);
+    expect(simOk.totalCostCp).toBe(0); // zero débito executável pelo MCP
+    expect(simOk.consumedResources[0]?.inkCostCp).toBe(30_000); // estimativa manual: 3 páginas × 100 PO = 300 PO
+    expect(simOk.consumedResources[0]?.pagesRequired).toBe(3);
+    expect(simOk.consumedResources[0]?.studyHours).toBe(24);
+    expect(simOk.finalBuild.goldCp).toBe(goldBefore);
+    expect(simOk.finalBuild.grimoire?.spellbook).not.toContain("haste");
+    // Pergaminho permanece intacto (zero consumo sem relógio confiável)
     expect(
       simOk.finalBuild.inventoryInstances?.some((i) => i.instanceId === scrollInst.instanceId),
-    ).toBe(false);
-    expect(() =>
-      assertCharacterGrimoireInvariants(bought.build, simOk.finalBuild, {
-        allowInscriptionResourceChanges: true,
-        expectedGoldDeltaCp: -30_000,
-      }),
-    ).not.toThrow();
+    ).toBe(true);
 
-    // 3. Grimório Abençoado (blessed-book) isenta custo de tinta (0 PO), mas ainda consome pergaminho
+    // 3. Grimório Abençoado (blessed-book) projeta custo de tinta 0 PO (ainda preview-only sem relógio/páginas)
     const withBlessed: CharacterBuild = {
       ...bought.build,
       goldCp: 0,
@@ -732,9 +726,12 @@ describe("P0 — MCP Grimório: Escopos, Leitura Canônica, Opções e Preview P
       { contextType: "global" },
     );
     expect(simBlessed.valid).toBe(true);
+    expect(simBlessed.executableViaMcp).toBe(false);
     expect(simBlessed.totalCostCp).toBe(0);
     expect(simBlessed.finalBuild.goldCp).toBe(0);
     expect(simBlessed.consumedResources[0]?.usesBlessedBook).toBe(true);
+    expect(simBlessed.consumedResources[0]?.inkCostCp).toBe(0);
+    expect(simBlessed.finalBuild.grimoire?.spellbook).not.toContain("haste");
 
     // 4. Ouro insuficiente falha fechado (nunca saldo negativo!)
     const brokeWiz: CharacterBuild = { ...bought.build, goldCp: 10_000 }; // só 100 PO, precisa 300 PO
@@ -830,6 +827,7 @@ describe("P0 — MCP Grimório: Escopos, Leitura Canônica, Opções e Preview P
     const clericWithScrolls = withPolyScroll.build;
 
     // 1. Global: Anyspell 3º (shield 1º arcano <= 2º) + Anyspell Maior 6º (polymorph 4º arcano <= 5º)
+    // Sem relógio confiável de 15 min no global -> preview/fluxo dedicado (executableViaMcp = false, sem gravação)
     const simGlobal = simulateCharacterGrimoireChanges(
       clericWithScrolls,
       [
@@ -851,8 +849,10 @@ describe("P0 — MCP Grimório: Escopos, Leitura Canônica, Opções e Preview P
       { contextType: "global" },
     );
     expect(simGlobal.valid).toBe(true);
-    expect(simGlobal.executableViaMcp).toBe(true);
+    expect(simGlobal.executableViaMcp).toBe(false);
     expect(simGlobal.anyspellDiffs).toHaveLength(2);
+    expect(simGlobal.anyspellDiffs.every((d) => d.executableViaMcp === false)).toBe(true);
+    expect(simGlobal.finalBuild.grimoire?.anyspellPreparations).toBeUndefined();
     // Fontes escritas NÃO são consumidas por Anyspell!
     expect(
       simGlobal.finalBuild.inventoryInstances?.some((i) => i.instanceId === shieldScroll.instanceId),
@@ -946,5 +946,239 @@ describe("P0 — MCP Grimório: Escopos, Leitura Canônica, Opções e Preview P
       { contextType: "global" },
     );
     expect(badPersist.valid).toBe(false);
+  });
+
+  it("AUDIT — privacidade de pergaminhos não identificados: redige payload e bloqueia oráculo por tentativa", () => {
+    const boughtArcane = applyEconomyCommand(makeSyntheticWizardSpecialist(), {
+      action: "scroll-buy",
+      spellId: "haste",
+      tradition: "arcane",
+    });
+    expect(boughtArcane.ok).toBe(true);
+    if (!boughtArcane.ok) return;
+    const boughtDivine = applyEconomyCommand(boughtArcane.build, {
+      action: "scroll-buy",
+      spellId: "cure-light-wounds",
+      tradition: "divine",
+    });
+    expect(boughtDivine.ok).toBe(true);
+    if (!boughtDivine.ok) return;
+
+    const build: CharacterBuild = {
+      ...boughtDivine.build,
+      inventoryInstances: boughtDivine.build.inventoryInstances!.map((i) => ({
+        ...i,
+        identified: false,
+      })),
+    };
+    const arcaneUnidInst = build.inventoryInstances!.find((i) => i.itemId.includes("haste"))!;
+    const divineUnidInst = build.inventoryInstances!.find((i) =>
+      i.itemId.includes("cure-light-wounds"),
+    )!;
+
+    // 1. Payload inteiro do grimório não vaza spellId, itemId nem tradição de nenhum pergaminho não identificado
+    const view = buildMcpGrimoireViewPayload({ build, contextType: "gm_hero", vitals: null });
+    const serialized = JSON.stringify(view);
+    expect(serialized).not.toContain("haste");
+    expect(serialized).not.toContain("cure-light-wounds");
+    expect(view.writtenSources.unidentifiedWrittenSourcesCount).toBe(2);
+    expect(view.writtenSources.unidentifiedSourcesNoticePt).toMatch(/2 fonte\(s\) escrita\(s\) não identificada\(s\)/i);
+    expect("unidentifiedArcaneScrollSpellIds" in view.writtenSources).toBe(false);
+
+    // 2. Oráculo por tentativa no inscribe: haste vs fireball vs scroll divino retornam EXATAMENTE o mesmo erro genérico
+    const probeMatch = simulateCharacterGrimoireChanges(
+      build,
+      [{ action: "inscribe", spellId: "haste", sourceInstanceId: arcaneUnidInst.instanceId }],
+      { contextType: "gm_hero" },
+    );
+    const probeMiss = simulateCharacterGrimoireChanges(
+      build,
+      [{ action: "inscribe", spellId: "fireball", sourceInstanceId: arcaneUnidInst.instanceId }],
+      { contextType: "gm_hero" },
+    );
+    const probeDivine = simulateCharacterGrimoireChanges(
+      build,
+      [{ action: "inscribe", spellId: "haste", sourceInstanceId: divineUnidInst.instanceId }],
+      { contextType: "gm_hero" },
+    );
+    expect(probeMatch.valid).toBe(false);
+    expect(probeMiss.valid).toBe(false);
+    expect(probeDivine.valid).toBe(false);
+    expect(probeMatch.errors[0]?.message).toBe(probeMiss.errors[0]?.message);
+    expect(probeMatch.errors[0]?.message).toBe(probeDivine.errors[0]?.message);
+    expect(probeMatch.errors[0]?.message).not.toMatch(/haste|velocidade|arcano|divino/i);
+
+    // 3. Oráculo por tentativa no prepare-anyspell: Clérigo com pergaminho não identificado de shield
+    const clericWithUnid = applyEconomyCommand(makeSyntheticClericRamza(), {
+      action: "scroll-buy",
+      spellId: "shield",
+      tradition: "arcane",
+    });
+    expect(clericWithUnid.ok).toBe(true);
+    if (!clericWithUnid.ok) return;
+    const unidClericBuild: CharacterBuild = {
+      ...clericWithUnid.build,
+      inventoryInstances: clericWithUnid.build.inventoryInstances!.map((i) =>
+        i.itemId.includes("shield") ? { ...i, identified: false } : i,
+      ),
+    };
+    const shieldUnidInst = unidClericBuild.inventoryInstances!.find((i) =>
+      i.itemId.includes("shield"),
+    )!;
+    const anyProbeMatch = simulateCharacterGrimoireChanges(
+      unidClericBuild,
+      [
+        {
+          action: "prepare-anyspell",
+          domainSlotCircle: 3,
+          spellId: "shield",
+          sourceKind: "scroll",
+          sourceInstanceId: shieldUnidInst.instanceId,
+        },
+      ],
+      { contextType: "gm_hero" },
+    );
+    const anyProbeMiss = simulateCharacterGrimoireChanges(
+      unidClericBuild,
+      [
+        {
+          action: "prepare-anyspell",
+          domainSlotCircle: 3,
+          spellId: "mage-armor",
+          sourceKind: "scroll",
+          sourceInstanceId: shieldUnidInst.instanceId,
+        },
+      ],
+      { contextType: "gm_hero" },
+    );
+    expect(anyProbeMatch.valid).toBe(false);
+    expect(anyProbeMiss.valid).toBe(false);
+    expect(anyProbeMatch.errors[0]?.message).toBe(anyProbeMiss.errors[0]?.message);
+    expect(anyProbeMatch.errors[0]?.message).not.toMatch(/shield|escudo arcano/i);
+  });
+
+  it("AUDIT — inscrição e Anyspell sem relógio confiável (campanha e global) ficam preview/manual-only, sem mutação", () => {
+    const bought = applyEconomyCommand(makeSyntheticWizardSpecialist(), {
+      action: "scroll-buy",
+      spellId: "haste",
+      tradition: "arcane",
+    });
+    expect(bought.ok).toBe(true);
+    if (!bought.ok) return;
+    const scrollId = bought.build.inventoryInstances!.at(-1)!.instanceId;
+
+    for (const contextType of ["gm_hero", "global"] as const) {
+      const sim = simulateCharacterGrimoireChanges(
+        bought.build,
+        [{ action: "inscribe", spellId: "haste", sourceInstanceId: scrollId }],
+        { contextType, vitals: null, nowIso: "2026-12-26T18:00:00.000Z" },
+      );
+      expect(sim.valid).toBe(true);
+      expect(sim.executableViaMcp).toBe(false);
+      expect(sim.totalCostCp).toBe(0);
+      expect(sim.finalBuild.goldCp).toBe(bought.build.goldCp);
+      expect(sim.finalBuild.grimoire?.spellbook).not.toContain("haste");
+      expect(sim.finalBuild.inventoryInstances?.some((i) => i.instanceId === scrollId)).toBe(true);
+    }
+  });
+
+  it("AUDIT — preserva círculo exato de domínio sem metamagia (incl. Anyspell 3/6), metamagia ajustada exata e selo reference honesto", () => {
+    const base = makeSyntheticClericRamza();
+
+    // 1. Searing Light (domain:sun 3º) em espaço de domínio de 4º SEM metamagia -> REJEITADO!
+    const badDomUpcast = simulateCharacterGrimoireChanges(
+      base,
+      [{ action: "prepare", spellId: "searing-light", slotCircle: 4, listId: "cleric", slotKind: "domain", quantity: 1 }],
+      { contextType: "global" },
+    );
+    expect(badDomUpcast.valid).toBe(false);
+    expect(badDomUpcast.executableViaMcp).toBe(false);
+    expect(badDomUpcast.finalBuild.grimoire?.domainPreparedSpells?.["4"]).toBeUndefined();
+
+    // 2. Anyspell (domain:spell 3º) no 4º domínio ou Anyspell Maior (6º) no 7º domínio -> REJEITADO!
+    const badAnyspell4 = simulateCharacterGrimoireChanges(
+      base,
+      [{ action: "prepare", spellId: "anyspell", slotCircle: 4, listId: "cleric", slotKind: "domain", quantity: 1 }],
+      { contextType: "global" },
+    );
+    expect(badAnyspell4.valid).toBe(false);
+
+    const badGreaterAnyspell7 = simulateCharacterGrimoireChanges(
+      base,
+      [{ action: "prepare", spellId: "anyspell-greater", slotCircle: 7, listId: "cleric", slotKind: "domain", quantity: 1 }],
+      { contextType: "global" },
+    );
+    expect(badGreaterAnyspell7.valid).toBe(false);
+
+    // 3. Metamagia em domínio exige círculo ajustado EXATO (3 + 1 = 4 OK; 3 + 1 em 5 FALHA!)
+    const okMetaDom4 = simulateCharacterGrimoireChanges(
+      base,
+      [
+        {
+          action: "prepare",
+          spellId: "magic-vestment",
+          slotCircle: 4,
+          listId: "cleric",
+          slotKind: "domain",
+          quantity: 1,
+          metamagicFeatId: "extend-spell",
+        },
+      ],
+      { contextType: "global" },
+    );
+    expect(okMetaDom4.valid).toBe(true);
+    expect(okMetaDom4.executableViaMcp).toBe(true);
+
+    const badMetaDom5 = simulateCharacterGrimoireChanges(
+      base,
+      [
+        {
+          action: "prepare",
+          spellId: "magic-vestment",
+          slotCircle: 5,
+          listId: "cleric",
+          slotKind: "domain",
+          quantity: 1,
+          metamagicFeatId: "extend-spell",
+        },
+      ],
+      { contextType: "global" },
+    );
+    expect(badMetaDom5.valid).toBe(false);
+
+    // 4. Preparo de magia de domínio no círculo EXATO (searing-light no 3º após liberar 3º domínio)
+    // preserva selo honesto "reference" e runtimeExecutable: false!
+    const baseWithoutDom3: CharacterBuild = {
+      ...base,
+      grimoire: {
+        ...base.grimoire!,
+        domainPreparedSpells: { "6": "anyspell-greater" },
+      },
+    };
+    const exactRefDom3 = simulateCharacterGrimoireChanges(
+      baseWithoutDom3,
+      [{ action: "prepare", spellId: "searing-light", slotCircle: 3, listId: "cleric", slotKind: "domain", quantity: 1 }],
+      { contextType: "global" },
+    );
+    expect(exactRefDom3.valid).toBe(true);
+    expect(exactRefDom3.operations[0]?.support).toBe("reference");
+    expect(exactRefDom3.operations[0]?.runtimeExecutable).toBe(false);
+    expect(exactRefDom3.warnings.some((w) => /reference/i.test(w))).toBe(true);
+
+    // 5. listCharacterSpellOptions para domínio 4º NÃO retorna searing-light (3º domínio)
+    const dom4Options = listCharacterSpellOptions(base, {
+      listId: "cleric",
+      slotKind: "domain",
+      circle: 4,
+      onlyEligible: false,
+      onlyInSpellbook: false,
+      onlyRuntimeExecutable: false,
+      page: 1,
+      pageSize: 50,
+    });
+    expect(dom4Options.ok).toBe(true);
+    if (dom4Options.ok) {
+      expect(dom4Options.items.some((i) => i.spellId === "searing-light")).toBe(false);
+    }
   });
 });

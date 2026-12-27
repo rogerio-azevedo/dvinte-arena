@@ -56,7 +56,7 @@ Estes checkpoints não possuem plano ativo independente a arquivar; são checkpo
 | **2.** [Criador de campanha do Mestre](criador-campanha-mestre.md) | A–F entregues; piloto/homologação de uso real. |
 | **2.** [Modo Campanha Mestre](modo-campanha-mestre.md) | Base publicada; P2/P3 e homologação. |
 | **2.** [Copiloto MCP — Mestre](copiloto-mestre-mcp.md) | Piloto funcional; segurança/consentimento/fluxo avançado. |
-| **2.** [MCP — grimório de personagens](mcp-grimorio-personagens.md) | P0–P3 implementados e validados localmente em worktree isolada (`feat/mcp-grimorio-2612`, PG descartável + navegador 1280/390 + full Vitest/build); pendente revisão de integração e smoke de produção. |
+| **2.** [MCP — grimório de personagens](mcp-grimorio-personagens.md) | P0/P1/P2 parcial honesto/P3 validados localmente em `fix/mcp-grimorio-revisao-2612` (5 regressões de auditoria corrigidas, PG descartável 27/27, Chrome 1280/390, full Vitest/build); inscrição 24h e Anyspell 15 min permanecem preview/fluxo dedicado; pendente merge e smoke em produção. |
 | **2.** [MCP NPCs/personagens](copiloto-mcp-npc-personagens.md) | Base de NPCs e fichas; validar fluxo completo até ensaio/mesa. |
 | **2.** [Lobby multiplayer/coop](neon-lobby-multiplayer.md) | Base e gates locais 3×3, coop e retomada aprovados; piloto real pendente. |
 | **3.** [Cloud of War e visão dinâmica](cloud-of-war-visao-dinamica.md) | Parcial publicado; visão, luz, sigilo e homologação. |

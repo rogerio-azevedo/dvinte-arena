@@ -334,7 +334,7 @@ export async function POST(request: Request) {
         heroName: string;
         level: number;
         classSummary: string;
-        goldCp: number;
+        goldCp: number | null;
         accessMode: "owner" | "gm_authorized";
         canGrantWrite: boolean;
         canGrantShopRead: boolean;
@@ -433,7 +433,8 @@ export async function POST(request: Request) {
         heroName: h.heroName,
         level: h.level,
         classSummary: formatClassSummaryPt(h.build),
-        goldCp: h.build.goldCp ?? 0,
+        // Minimização por escopo: GM com permissão apenas de grimório NÃO recebe saldo econômico do herói de terceiro.
+        goldCp: null,
         accessMode: "gm_authorized",
         canGrantWrite: Boolean(h.allowWrite && h.campaignStatus === "active"),
         canGrantShopRead: false,

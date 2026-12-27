@@ -245,6 +245,7 @@ describe.skipIf(!HAS_QA_DB)(
     let authRoutes: typeof import("@/app/api/auth/[...all]/route");
     let mcpRoutes: typeof import("@/app/api/mcp/route");
     let discovery: typeof import("@/lib/server/gm-copilot/discovery");
+    let consentContextRoute: typeof import("@/app/api/mesa/conexoes-ia/consent-context/route");
     let consentRoute: typeof import("@/app/api/mesa/conexoes-ia/consent/route");
     let grantsRoute: typeof import("@/app/api/mesa/conexoes-ia/grants/route");
     let revokeRoute: typeof import("@/app/api/mesa/conexoes-ia/revoke/route");
@@ -291,6 +292,7 @@ describe.skipIf(!HAS_QA_DB)(
       authRoutes = await import("@/app/api/auth/[...all]/route");
       mcpRoutes = await import("@/app/api/mcp/route");
       discovery = await import("@/lib/server/gm-copilot/discovery");
+      consentContextRoute = await import("@/app/api/mesa/conexoes-ia/consent-context/route");
       consentRoute = await import("@/app/api/mesa/conexoes-ia/consent/route");
       grantsRoute = await import("@/app/api/mesa/conexoes-ia/grants/route");
       revokeRoute = await import("@/app/api/mesa/conexoes-ia/revoke/route");
@@ -714,6 +716,88 @@ describe.skipIf(!HAS_QA_DB)(
       };
     }
 
+    it("AUDIT 1 — comando web legado rejeita inscribe e não muta ficha global nem snapshot de Arena legacy ativa", async () => {
+      const { executeCharacterGrimoireCommand, GrimoireCommandSchema } = await import(
+        "@/lib/server/grimoire"
+      );
+      expect(
+        GrimoireCommandSchema.safeParse({
+          action: "inscribe",
+          spellId: "haste",
+          sourceInstanceId: "inst-any",
+        }).success,
+      ).toBe(false);
+
+      const [row] = await db
+        .select()
+        .from(schema.character)
+        .where(eq(schema.character.id, lyraWizGlobalId));
+      const originalBuild = structuredClone(row!.build);
+      const bought = applyEconomyCommand(row!.build, {
+        action: "scroll-buy",
+        spellId: "haste",
+        tradition: "arcane",
+      });
+      expect(bought.ok).toBe(true);
+      if (!bought.ok) return;
+      const source = bought.build.inventoryInstances!.at(-1)!;
+      await db
+        .update(schema.character)
+        .set({ build: bought.build })
+        .where(eq(schema.character.id, lyraWizGlobalId));
+
+      const id = `audit-live-${randomUUID()}`;
+      await db.insert(schema.arena).values({
+        id,
+        mode: "hotseat",
+        progressionPolicy: "legacy-persistent",
+        stage: 1,
+        seed: 42,
+        title: "Audit synthetic active legacy arena",
+        combat: { status: "active" } as unknown as typeof schema.arena.$inferInsert.combat,
+        actionLog: [],
+        status: "active",
+      });
+      await db.insert(schema.arenaParticipant).values({
+        arenaId: id,
+        userId: userAId,
+        characterId: lyraWizGlobalId,
+        instanceId: `audit-${randomUUID()}`,
+        sourceKind: "account-character",
+        sourceCharacterId: lyraWizGlobalId,
+        buildSnapshot: bought.build,
+      });
+
+      try {
+        const res = await executeCharacterGrimoireCommand(
+          userAId,
+          lyraWizGlobalId,
+          {
+            action: "inscribe",
+            spellId: "haste",
+            sourceInstanceId: source.instanceId,
+          } as unknown as Parameters<typeof executeCharacterGrimoireCommand>[2],
+        );
+        const [after] = await db
+          .select()
+          .from(schema.character)
+          .where(eq(schema.character.id, lyraWizGlobalId));
+        const [active] = await db
+          .select()
+          .from(schema.arenaParticipant)
+          .where(eq(schema.arenaParticipant.arenaId, id));
+        expect(res.ok).toBe(false);
+        expect(after!.build).toEqual(bought.build);
+        expect(active!.buildSnapshot).toEqual(bought.build);
+      } finally {
+        await db.delete(schema.arena).where(eq(schema.arena.id, id));
+        await db
+          .update(schema.character)
+          .set({ build: originalBuild })
+          .where(eq(schema.character.id, lyraWizGlobalId));
+      }
+    });
+
     it("1. Discovery, tools/list, isolamento estrito de tokens antigos de economia e refresh token", async () => {
       const prRes = await discovery.handleProtectedResourceMetadata(
         new Request(`${ORIGIN}/.well-known/oauth-protected-resource/api/mcp`),
@@ -932,6 +1016,7 @@ describe.skipIf(!HAS_QA_DB)(
         }),
       );
       expect(shopPermRes.status).toBe(200);
+      const shopPermBody = (await shopPermRes.json()) as { id: string };
 
       // Conta A tenta criar grant de grimório no herói de Conta B usando só permissão de loja -> 403!
       const badGrant = await grantsRoute.POST(
@@ -980,6 +1065,149 @@ describe.skipIf(!HAS_QA_DB)(
         }),
       );
       expect(okGrant.status).toBe(200);
+
+      // AUDIT 2: list_my_characters com grant SOMENTE de grimório para herói de terceiro OMITE dados econômicos
+      // (goldCp/goldGp/goldFormatted/shopRevision/shopPolicy/ownerMaxCartGp) e get_character_inventory continua bloqueado!
+      const listOnlyGrimoire = await callMcp(fullTokenA, "tools/call", {
+        name: "list_my_characters",
+        arguments: { contextType: "gm_hero" },
+      });
+      const listGrimRes = extractToolResult(listOnlyGrimoire.body);
+      expect(listGrimRes.isError, listGrimRes.text).toBe(false);
+      const heroList = listGrimRes.data.campaignHeroes as Array<Record<string, unknown>>;
+      const bramListed = heroList.find((h) => h.characterId === bramHeroId)!;
+      expect(bramListed).toBeTruthy();
+      expect(bramListed.grantedScopes).toEqual(expect.arrayContaining(["campaign:grimoire:read"]));
+      expect(bramListed.grantedScopes).not.toContain("campaign:shop:read");
+      expect(bramListed.goldCp).toBeUndefined();
+      expect(bramListed.goldGp).toBeUndefined();
+      expect(bramListed.goldFormatted).toBeUndefined();
+      expect(bramListed.shopRevision).toBeUndefined();
+      expect(bramListed.shopPolicy).toBeUndefined();
+      expect(bramListed.ownerMaxCartGp).toBeUndefined();
+      expect(bramListed.canWrite).toBe(false);
+      expect(bramListed.canReadGrimoire).toBe(true);
+
+      // get_character_inventory continua estritamente negado sem campaign:shop:read/permissão de loja!
+      const invBlockedOnBram = await callMcp(fullTokenA, "tools/call", {
+        name: "get_character_inventory",
+        arguments: { contextType: "gm_hero", campaignId, characterId: bramHeroId },
+      });
+      expect(extractToolResult(invBlockedOnBram.body).isError).toBe(true);
+
+      // Conta B revoga permissão de LOJA (mantendo SOMENTE permissão de grimório ao GM) e verificamos consent-context:
+      // GM com permissão APENAS de grimório em Bram NÃO recebe goldCp nem canGrantShopRead!
+      const revokeShopPerm = await heroPermRoute.POST(
+        new Request(`${ORIGIN}/api/mesa/conexoes-ia/hero-permissions`, {
+          method: "POST",
+          headers: { host: "localhost:3000", "content-type": "application/json", cookie: cookieB, origin: ORIGIN, "sec-fetch-site": "same-origin" },
+          body: JSON.stringify({
+            action: "revoke",
+            domain: "shop",
+            permissionId: shopPermBody.id,
+          }),
+        }),
+      );
+      expect(revokeShopPerm.status).toBe(200);
+
+      // consent-context para GM com permissão APENAS de grimório em Bram NÃO expõe goldCp de terceiro!
+      const authzCtxUrl = new URL(`${ORIGIN}/api/auth/oauth2/authorize`);
+      authzCtxUrl.searchParams.set("response_type", "code");
+      authzCtxUrl.searchParams.set("client_id", CLIENT_A);
+      authzCtxUrl.searchParams.set("redirect_uri", REDIRECT_URI);
+      authzCtxUrl.searchParams.set("scope", "openid campaign:grimoire:read");
+      authzCtxUrl.searchParams.set("state", "audit-ctx-state");
+      authzCtxUrl.searchParams.set("code_challenge", pkceChallenge(randomBytes(32).toString("base64url")));
+      authzCtxUrl.searchParams.set("code_challenge_method", "S256");
+      authzCtxUrl.searchParams.set("resource", RESOURCE);
+      authzCtxUrl.searchParams.set("prompt", "consent");
+      const authzCtxRes = await authRoutes.GET(
+        new Request(authzCtxUrl.toString(), { method: "GET", headers: { cookie: cookieA } }),
+      );
+      const ctxSignedQuery = extractSignedQueryFromUrl(authzCtxRes.headers.get("location") ?? "");
+      const ctxRes = await consentContextRoute.POST(
+        new Request(`${ORIGIN}/api/mesa/conexoes-ia/consent-context`, {
+          method: "POST",
+          headers: {
+            host: "localhost:3000",
+            "content-type": "application/json",
+            cookie: cookieA,
+            origin: ORIGIN,
+            "sec-fetch-site": "same-origin",
+          },
+          body: JSON.stringify({ oauthQuery: ctxSignedQuery }),
+        }),
+      );
+      expect(ctxRes.status).toBe(200);
+      const ctxJson = (await ctxRes.json()) as {
+        campaignHeroes?: Array<{ heroId: string; goldCp: number | null; canGrantShopRead?: boolean }>;
+      };
+      const bramInCtx = ctxJson.campaignHeroes?.find((h) => h.heroId === bramHeroId);
+      expect(bramInCtx).toBeTruthy();
+      expect(bramInCtx?.goldCp).toBeNull();
+      expect(bramInCtx?.canGrantShopRead).toBe(false);
+
+      // AUDIT 2B: token global SOMENTE com character:grimoire:read (sem character:read) também omite dados econômicos
+      // em list_my_characters e tem get_character_inventory negado!
+      const globalGrimOnlyTok = (
+        await completeOAuthFlow({
+          cookie: cookieB,
+          clientId: CLIENT_B,
+          requestedScopes: ["character:grimoire:read"],
+          acceptedScopes: ["character:grimoire:read"],
+          globalCharacterIds: [bramGlobalId],
+        })
+      ).accessToken;
+      const listGlobalGrimOnly = await callMcp(globalGrimOnlyTok, "tools/call", {
+        name: "list_my_characters",
+        arguments: { contextType: "global" },
+      });
+      const listGlobalGrimRes = extractToolResult(listGlobalGrimOnly.body);
+      expect(listGlobalGrimRes.isError, listGlobalGrimRes.text).toBe(false);
+      const bramGlobalListed = (
+        listGlobalGrimRes.data.globalCharacters as Array<Record<string, unknown>>
+      ).find((c) => c.characterId === bramGlobalId)!;
+      expect(bramGlobalListed).toBeTruthy();
+      expect(bramGlobalListed.goldCp).toBeUndefined();
+      expect(bramGlobalListed.goldGp).toBeUndefined();
+      expect(bramGlobalListed.goldFormatted).toBeUndefined();
+      expect(bramGlobalListed.shopRevision).toBeUndefined();
+      expect(bramGlobalListed.canWrite).toBe(false);
+      expect(bramGlobalListed.canReadGrimoire).toBe(true);
+
+      const invBlockedGlobalGrim = await callMcp(globalGrimOnlyTok, "tools/call", {
+        name: "get_character_inventory",
+        arguments: { contextType: "global", characterId: bramGlobalId },
+      });
+      expect(extractToolResult(invBlockedGlobalGrim.body).isError).toBe(true);
+
+      // Restaura token completo B no CLIENT_B após teste de narrowing global grimoire-only
+      fullTokenB = (
+        await completeOAuthFlow({
+          cookie: cookieB,
+          clientId: CLIENT_B,
+          requestedScopes: [
+            "character:read",
+            "character:shop:write",
+            "character:grimoire:read",
+            "character:grimoire:write",
+            "campaign:shop:read",
+            "campaign:grimoire:read",
+            "campaign:grimoire:write",
+          ],
+          acceptedScopes: [
+            "character:read",
+            "character:shop:write",
+            "character:grimoire:read",
+            "character:grimoire:write",
+            "campaign:shop:read",
+            "campaign:grimoire:read",
+            "campaign:grimoire:write",
+          ],
+          globalCharacterIds: [bramGlobalId],
+          campaignHeroTargets: [{ campaignId, heroId: bramHeroId }],
+        })
+      ).accessToken;
 
       const gmPrev = await callMcp(fullTokenA, "tools/call", {
         name: "preview_character_grimoire_changes",
@@ -1282,6 +1510,29 @@ describe.skipIf(!HAS_QA_DB)(
         (extractToolResult(spentReplaceBlock.body).data.errors as Array<{ code: string }>)[0]?.code,
       ).toBe("SPENT_SLOT_MUTATION_BLOCKED");
 
+      // AUDIT 5: domínio em círculo não correspondente sem metamagia (searing-light 3º no 4º domínio) é rejeitado via MCP
+      const badDomCircleCall = await callMcp(fullTokenA, "tools/call", {
+        name: "preview_character_grimoire_changes",
+        arguments: {
+          contextType: "global",
+          characterId: alaricGlobalId,
+          expectedRevision: 1,
+          operations: [
+            {
+              action: "prepare",
+              spellId: "searing-light",
+              slotCircle: 4,
+              listId: "cleric",
+              slotKind: "domain",
+              quantity: 1,
+            },
+          ],
+        },
+      });
+      const badDomCircleRes = extractToolResult(badDomCircleCall.body);
+      expect(badDomCircleRes.data.valid).toBe(false);
+      expect(badDomCircleRes.data.quoteId).toBeNull();
+
       // Verificar catálogo: magia reference/manual NUNCA é promovida a automated
       const refOptCall = await callMcp(fullTokenA, "tools/call", {
         name: "list_character_spell_options",
@@ -1463,7 +1714,7 @@ describe.skipIf(!HAS_QA_DB)(
       expect(extractToolResult(badBatch.body).isError).toBe(true);
       expect(extractToolResult(badBatch.body).data.quoteId).toBeNull();
 
-      // 4B2. Rejeição humana de proposta de inscrição não muda ouro, pergaminho nem grimório, e bloqueia execute
+      // 4B2. Rejeição humana de proposta executável (prepare fireball) não muda ouro, pergaminho nem grimório, e bloqueia execute
       const wizRejectPrev = await callMcp(fullTokenA, "tools/call", {
         name: "preview_character_grimoire_changes",
         arguments: {
@@ -1471,7 +1722,7 @@ describe.skipIf(!HAS_QA_DB)(
           characterId: lyraWizGlobalId,
           expectedRevision: 0,
           operations: [
-            { action: "inscribe", spellId: "haste", sourceInstanceId: hasteScrollInst.instanceId },
+            { action: "prepare", spellId: "fireball", slotCircle: 3, slotKind: "normal", quantity: 1 },
           ],
         },
       });
@@ -1509,15 +1760,16 @@ describe.skipIf(!HAS_QA_DB)(
         .where(eq(schema.character.id, lyraWizGlobalId));
       expect(lyraAfterReject!.build.goldCp).toBe(goldAfterScrollBuy);
       expect(lyraAfterReject!.build.grimoire?.spellbook).not.toContain("haste");
+      expect(lyraAfterReject!.build.grimoire?.preparedSpells?.["3"] ?? []).not.toContain("fireball");
       expect(
         lyraAfterReject!.build.inventoryInstances?.some(
           (i) => i.instanceId === hasteScrollInst.instanceId,
         ),
       ).toBe(true);
 
-      // 4C. Lote válido: inscribe haste + prepare haste no 3º círculo
-      // Testa também corrida paralela com DUAS idempotencyKeys DIFERENTES na mesma cotação aprovada -> apenas 1 executa, zero efeito duplo!
-      const wizPrev = await callMcp(fullTokenA, "tools/call", {
+      // 4C. AUDIT 4 — Inscrição via MCP (sem relógio confiável de 24h / capacidade real de páginas)
+      // fica estritamente preview/manual-only: quoteId = null, ZERO débito de PO, ZERO consumo de pergaminho, ZERO escrita no spellbook!
+      const wizInscribePrev = await callMcp(fullTokenA, "tools/call", {
         name: "preview_character_grimoire_changes",
         arguments: {
           contextType: "global",
@@ -1525,13 +1777,110 @@ describe.skipIf(!HAS_QA_DB)(
           expectedRevision: 0,
           operations: [
             { action: "inscribe", spellId: "haste", sourceInstanceId: hasteScrollInst.instanceId },
-            { action: "prepare", spellId: "haste", slotCircle: 3, slotKind: "normal", quantity: 1 },
+          ],
+        },
+      });
+      const wizInscribeRes = extractToolResult(wizInscribePrev.body);
+      expect(wizInscribeRes.isError, wizInscribeRes.text).toBe(false);
+      expect(wizInscribeRes.data.valid).toBe(true);
+      expect(wizInscribeRes.data.executableViaMcp).toBe(false);
+      expect(wizInscribeRes.data.quoteId).toBeNull();
+      expect(wizInscribeRes.data.approvalStatus).toBe("manual_or_dedicated_flow_required");
+      expect(wizInscribeRes.data.totalCostCp).toBe(0);
+
+      const [lyraAfterInscribePrev] = await db
+        .select()
+        .from(schema.character)
+        .where(eq(schema.character.id, lyraWizGlobalId));
+      expect(lyraAfterInscribePrev!.build.goldCp).toBe(goldAfterScrollBuy);
+      expect(lyraAfterInscribePrev!.build.grimoire?.revision ?? 0).toBe(0);
+      expect(lyraAfterInscribePrev!.build.grimoire?.spellbook).not.toContain("haste");
+      expect(
+        lyraAfterInscribePrev!.build.inventoryInstances?.some(
+          (i) => i.instanceId === hasteScrollInst.instanceId,
+        ),
+      ).toBe(true);
+
+      // 4C2. AUDIT 3 (E2E) — Pergaminho não identificado em Lyra não vaza "haste" em get_character_grimoire
+      // nem por tentativa em preview_character_grimoire_changes!
+      const lyraWithUnidBuild = {
+        ...lyraAfterInscribePrev!.build,
+        inventoryInstances: lyraAfterInscribePrev!.build.inventoryInstances!.map((inst) =>
+          inst.instanceId === hasteScrollInst.instanceId ? { ...inst, identified: false } : inst,
+        ),
+      };
+      await db
+        .update(schema.character)
+        .set({ build: lyraWithUnidBuild })
+        .where(eq(schema.character.id, lyraWizGlobalId));
+
+      const unidRead = await callMcp(fullTokenA, "tools/call", {
+        name: "get_character_grimoire",
+        arguments: { contextType: "global", characterId: lyraWizGlobalId },
+      });
+      const unidReadRes = extractToolResult(unidRead.body);
+      expect(unidReadRes.isError).toBe(false);
+      expect(JSON.stringify(unidReadRes.data)).not.toContain("haste");
+      expect(
+        (
+          (unidReadRes.data.grimoire as { writtenSources: { unidentifiedWrittenSourcesCount: number } })
+            .writtenSources
+        ).unidentifiedWrittenSourcesCount,
+      ).toBe(1);
+
+      const [unidProbe1, unidProbe2] = await Promise.all([
+        callMcp(fullTokenA, "tools/call", {
+          name: "preview_character_grimoire_changes",
+          arguments: {
+            contextType: "global",
+            characterId: lyraWizGlobalId,
+            expectedRevision: 0,
+            operations: [
+              { action: "inscribe", spellId: "haste", sourceInstanceId: hasteScrollInst.instanceId },
+            ],
+          },
+        }),
+        callMcp(fullTokenA, "tools/call", {
+          name: "preview_character_grimoire_changes",
+          arguments: {
+            contextType: "global",
+            characterId: lyraWizGlobalId,
+            expectedRevision: 0,
+            operations: [
+              { action: "inscribe", spellId: "fireball", sourceInstanceId: hasteScrollInst.instanceId },
+            ],
+          },
+        }),
+      ]);
+      const p1 = extractToolResult(unidProbe1.body);
+      const p2 = extractToolResult(unidProbe2.body);
+      expect(p1.isError).toBe(true);
+      expect(p2.isError).toBe(true);
+      expect((p1.data.errors as Array<{ message: string }>)[0]?.message).toBe(
+        (p2.data.errors as Array<{ message: string }>)[0]?.message,
+      );
+
+      // Restaura pergaminho identificado
+      await db
+        .update(schema.character)
+        .set({ build: lyraAfterInscribePrev!.build })
+        .where(eq(schema.character.id, lyraWizGlobalId));
+
+      // 4C3. Lote executável válido de Mago (prepare fireball já inscrita) + corrida paralela com DUAS idempotencyKeys DIFERENTES -> apenas 1 executa!
+      const wizPrev = await callMcp(fullTokenA, "tools/call", {
+        name: "preview_character_grimoire_changes",
+        arguments: {
+          contextType: "global",
+          characterId: lyraWizGlobalId,
+          expectedRevision: 0,
+          operations: [
+            { action: "prepare", spellId: "fireball", slotCircle: 3, slotKind: "normal", quantity: 1 },
           ],
         },
       });
       const wizPrevRes = extractToolResult(wizPrev.body);
       expect(wizPrevRes.isError, wizPrevRes.text).toBe(false);
-      expect(wizPrevRes.data.totalCostCp).toBe(30_000);
+      expect(wizPrevRes.data.totalCostCp).toBe(0);
       const wizQuoteId = String(wizPrevRes.data.quoteId);
       const wizPreviewHash = String(wizPrevRes.data.previewHash);
 
@@ -1551,7 +1900,7 @@ describe.skipIf(!HAS_QA_DB)(
           arguments: {
             quoteId: wizQuoteId,
             previewHash: wizPreviewHash,
-            idempotencyKey: "lyra-inscribe-haste-key-A",
+            idempotencyKey: "lyra-prepare-fireball-key-A",
             contextType: "global",
             characterId: lyraWizGlobalId,
             expectedRevision: 0,
@@ -1562,7 +1911,7 @@ describe.skipIf(!HAS_QA_DB)(
           arguments: {
             quoteId: wizQuoteId,
             previewHash: wizPreviewHash,
-            idempotencyKey: "lyra-inscribe-haste-key-B",
+            idempotencyKey: "lyra-prepare-fireball-key-B",
             contextType: "global",
             characterId: lyraWizGlobalId,
             expectedRevision: 0,
@@ -1571,7 +1920,6 @@ describe.skipIf(!HAS_QA_DB)(
       ]);
       const wizResA = extractToolResult(wizExecA.body);
       const wizResB = extractToolResult(wizExecB.body);
-      // Exatamente 1 executou de fato (ou o 2º recebeu erro QUOTE_ALREADY_EXECUTED / idempotentReplay) e revisão = 1 com 1 débito único!
       expect([wizResA.isError, wizResB.isError].filter((e) => !e).length).toBeGreaterThanOrEqual(1);
       if (!wizResA.isError && !wizResB.isError) {
         expect([wizResA.data.idempotentReplay, wizResB.data.idempotentReplay].sort()).toEqual([
@@ -1580,21 +1928,16 @@ describe.skipIf(!HAS_QA_DB)(
         ]);
       }
 
-      const [lyraAfterInscribe] = await db
+      const [lyraAfterPrep] = await db
         .select()
         .from(schema.character)
         .where(eq(schema.character.id, lyraWizGlobalId));
-      expect(lyraAfterInscribe!.build.goldCp).toBe(goldAfterScrollBuy - 30_000);
-      expect(lyraAfterInscribe!.build.grimoire?.revision).toBe(1);
-      expect(lyraAfterInscribe!.build.grimoire?.spellbook).toContain("haste");
-      expect(lyraAfterInscribe!.build.grimoire?.preparedSpells?.["3"]).toContain("haste");
-      expect(
-        lyraAfterInscribe!.build.inventoryInstances?.some(
-          (i) => i.instanceId === hasteScrollInst.instanceId,
-        ),
-      ).toBe(false);
+      expect(lyraAfterPrep!.build.goldCp).toBe(goldAfterScrollBuy);
+      expect(lyraAfterPrep!.build.grimoire?.revision).toBe(1);
+      expect(lyraAfterPrep!.build.grimoire?.preparedSpells?.["3"]).toEqual(["fireball"]);
 
-      // 4D. Anyspell com sourceInstanceId errado ou gm-granted é rejeitado; Anyspell 3º + 6º válido funciona sem consumir fontes!
+      // 4D. AUDIT 4 — Anyspell com sourceInstanceId errado ou gm-granted é rejeitado;
+      // Anyspell 3º + 6º válido em global TAMBÉM fica preview/fluxo dedicado (sem relógio de 15 min -> quoteId = null, zero gravação/consumo)!
       const badScrollAnyspell = await callMcp(fullTokenA, "tools/call", {
         name: "preview_character_grimoire_changes",
         arguments: {
@@ -1685,30 +2028,17 @@ describe.skipIf(!HAS_QA_DB)(
       });
       const anyPrevRes = extractToolResult(anyPrev.body);
       expect(anyPrevRes.isError, anyPrevRes.text).toBe(false);
-      const anyApprove = await grimoireQuoteRoute.POST(
-        new Request(`${ORIGIN}/api/mesa/conexoes-ia/grimorio/${anyPrevRes.data.quoteId}`, {
-          method: "POST",
-          headers: { host: "localhost:3000", "content-type": "application/json", cookie: cookieA, origin: ORIGIN, "sec-fetch-site": "same-origin" },
-          body: JSON.stringify({ action: "approve_and_execute" }),
-        }),
-        { params: Promise.resolve({ quoteId: String(anyPrevRes.data.quoteId) }) },
-      );
-      expect(anyApprove.status).toBe(200);
+      expect(anyPrevRes.data.valid).toBe(true);
+      expect(anyPrevRes.data.executableViaMcp).toBe(false);
+      expect(anyPrevRes.data.quoteId).toBeNull();
+      expect(anyPrevRes.data.approvalStatus).toBe("manual_or_dedicated_flow_required");
 
+      // Nenhuma gravação em anyspellPreparations nem consumo de pergaminhos!
       const [alaricAfterAny] = await db
         .select()
         .from(schema.character)
         .where(eq(schema.character.id, alaricGlobalId));
-      expect(
-        alaricAfterAny!.build.grimoire?.anyspellPreparations?.["prep:cleric:3:dom:anyspell"]
-          ?.arcaneSpellId,
-      ).toBe("shield");
-      expect(
-        alaricAfterAny!.build.grimoire?.anyspellPreparations?.[
-          "prep:cleric:6:dom:anyspell-greater"
-        ]?.arcaneSpellId,
-      ).toBe("polymorph");
-      // Pergaminhos NÃO foram consumidos!
+      expect(alaricAfterAny!.build.grimoire?.anyspellPreparations).toBeUndefined();
       expect(
         alaricAfterAny!.build.inventoryInstances?.some((i) => i.instanceId === shieldScroll.instanceId),
       ).toBe(true);

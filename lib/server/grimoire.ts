@@ -52,6 +52,7 @@ import type {
   GrimoireSpellSnapshot,
 } from "@/lib/rules/types";
 import { clearAnyspellOnBuild, prepareAnyspellOnBuild } from "./anyspell";
+import { validateSpentPreparationMutation } from "./gm-campaign/spent-preparations";
 import { updateOwnedBuild, type OwnedBuildResult } from "./owned-build";
 
 export const CLERIC_DOMAINS = CLERIC_CORE_DOMAINS;
@@ -146,12 +147,6 @@ export const GrimoireCommandSchema = z.discriminatedUnion("action", [
     progressionId: z.string().min(1).optional(),
     expectedRevision: z.number().int().min(0).optional(),
   }),
-  z.object({
-    action: z.literal("inscribe"),
-    spellId: z.string().min(1),
-    sourceInstanceId: z.string().min(1),
-    expectedRevision: z.number().int().min(0).optional(),
-  }),
 ]);
 export type GrimoireCommand = z.infer<typeof GrimoireCommandSchema>;
 
@@ -162,6 +157,8 @@ export interface ApplyGrimoireOptions {
   inCombat?: boolean;
   /** Entradas já gastas no dia atual (ex.: HeroVitals.spentPreparedEntryIds). */
   spentPreparedEntryIds?: readonly string[];
+  /** Exige círculo exato de domínio quando não há metamagia ajustada (usado pelo MCP). */
+  strictExactDomainCircle?: boolean;
   /** Timestamp ISO determinístico opcional para testes. */
   nowIso?: string;
 }
@@ -526,6 +523,17 @@ export function inscribeWizardSpellOnBuild(
     };
   }
   const inst = hydratedInstances[instIdx]!;
+  // PRIVACIDADE / ANTI-ORÁCULO: checa `identified === false` ANTES de inspecionar itemId,
+  // tradição arcana/divina ou spellId para jamais revelar identidade de pergaminho não identificado.
+  if (inst.identified === false) {
+    return {
+      ok: false,
+      code: "SCROLL_UNIDENTIFIED",
+      error:
+        "Fonte escrita indisponível ou ainda não identificada (identifique o item em jogo antes de consultar ou usar).",
+      status: 400,
+    };
+  }
   const parsedScroll = parseScrollItemId(inst.itemId);
   if (!parsedScroll) {
     return {
@@ -540,14 +548,6 @@ export function inscribeWizardSpellOnBuild(
       ok: false,
       code: "SCROLL_DIVINE",
       error: "Pergaminho divino não pode ser copiado para o grimório arcano de Mago.",
-      status: 400,
-    };
-  }
-  if (inst.identified === false) {
-    return {
-      ok: false,
-      code: "SCROLL_UNIDENTIFIED",
-      error: "O pergaminho arcano precisa estar identificado antes de ser inscrito no grimório.",
       status: 400,
     };
   }
@@ -847,23 +847,13 @@ export function applyGrimoireCommand(
     return { ok: true, build: res.build };
   }
 
-  if (command.action === "inscribe") {
-    if (options.inCombat) {
-      return {
-        ok: false,
-        error: "Inscrição no grimório exige 24 horas de estudo fora de combate.",
-        status: 409,
-      };
-    }
-    const res = inscribeWizardSpellOnBuild(
-      current,
-      { spellId: command.spellId, sourceInstanceId: command.sourceInstanceId },
-      { nowIso: options.nowIso },
-    );
-    if (!res.ok) {
-      return { ok: false, error: res.error, status: res.status };
-    }
-    return { ok: true, build: res.build };
+  if ((command as { action?: string } | null)?.action === "inscribe") {
+    return {
+      ok: false,
+      error:
+        "Inscrição de magias no grimório não está disponível neste comando (exige serviço dedicado com relógio de downtime de 24h, capacidade de páginas e bloqueio de instância ativa).",
+      status: 400,
+    };
   }
 
   const defaultListId = defaultGrimoireListId(current, progressions);
@@ -945,18 +935,31 @@ export function applyGrimoireCommand(
     });
     if (!unprepRes.ok) return unprepRes;
 
-    const prepRes = applyGrimoireCommand(unprepRes.build, {
-      action: "prepare",
-      spellId: command.addSpellId,
-      ...(command.metamagicFeatId ? {metamagicFeatId:command.metamagicFeatId} : {}),
-      slotCircle: command.slotCircle,
-      listId: command.listId,
-      ...(slotMode === "domain"
-        ? { slotKind: "domain" as const, domainSlot: true }
-        : slotMode === "normal"
-          ? { slotKind: "normal" as const, domainSlot: false }
-          : {}),
-    });
+    if (options.spentPreparedEntryIds && options.spentPreparedEntryIds.length > 0) {
+      const spentErr = validateSpentPreparationMutation(
+        current,
+        unprepRes.build,
+        options.spentPreparedEntryIds,
+      );
+      if (spentErr) return { ok: false, error: spentErr, status: 409 };
+    }
+
+    const prepRes = applyGrimoireCommand(
+      unprepRes.build,
+      {
+        action: "prepare",
+        spellId: command.addSpellId,
+        ...(command.metamagicFeatId ? { metamagicFeatId: command.metamagicFeatId } : {}),
+        slotCircle: command.slotCircle,
+        listId: command.listId,
+        ...(slotMode === "domain"
+          ? { slotKind: "domain" as const, domainSlot: true }
+          : slotMode === "normal"
+            ? { slotKind: "normal" as const, domainSlot: false }
+            : {}),
+      },
+      options,
+    );
     if (!prepRes.ok) return prepRes;
 
     // Mantém incremento único de revisão para a operação atômica
@@ -1211,14 +1214,33 @@ export function applyGrimoireCommand(
           status: 400,
         };
       }
-      if (!circleHit.viaDomain) {
-        const inAnyDomain = findLowestDomainCircle(spellEntry, effectiveDomains(current));
-        if (!inAnyDomain || inAnyDomain.circle > targetCircle) {
-          return {
-            ok: false,
-            error: `${spellEntry.namePt} não pertence aos seus domínios divinos no ${targetCircle}º círculo.`,
-            status: 400,
-          };
+      if (!command.metamagicFeatId) {
+        if (options.strictExactDomainCircle) {
+          const exactDomainSource = findDomainSpellCircle(
+            spellEntry,
+            effectiveDomains(current),
+            targetCircle,
+          );
+          if (!exactDomainSource) {
+            const lowestDom = findLowestDomainCircle(spellEntry, effectiveDomains(current));
+            return {
+              ok: false,
+              error: lowestDom
+                ? `${spellEntry.namePt} é magia de domínio do ${lowestDom.circle}º círculo e só pode ser preparada no espaço de domínio do ${lowestDom.circle}º círculo (ou em círculo superior com metamagia compatível ajustada).`
+                : `${spellEntry.namePt} não pertence aos seus domínios divinos no ${targetCircle}º círculo.`,
+              status: 400,
+            };
+          }
+          spellCircle = exactDomainSource.circle;
+        } else if (!circleHit.viaDomain) {
+          const inAnyDomain = findLowestDomainCircle(spellEntry, effectiveDomains(current));
+          if (!inAnyDomain || inAnyDomain.circle > targetCircle) {
+            return {
+              ok: false,
+              error: `${spellEntry.namePt} não pertence aos seus domínios divinos no ${targetCircle}º círculo.`,
+              status: 400,
+            };
+          }
         }
       }
       grimoire.domainPreparedSpells = { ...(grimoire.domainPreparedSpells ?? {}) };
@@ -1456,6 +1478,16 @@ export async function executeCharacterGrimoireCommand(
   characterId: string,
   command: GrimoireCommand,
 ): Promise<OwnedBuildResult> {
+  // Defesa em profundidade: bloqueia comando "inscribe" antes de chamar updateOwnedBuild/writeBuildAndSnapshot
+  // (que também replica snapshots de Arena legacy ativa).
+  if ((command as { action?: string } | null)?.action === "inscribe") {
+    return {
+      ok: false,
+      error:
+        "Inscrição de magias no grimório não está disponível na rota legada (exige serviço dedicado com relógio de downtime, capacidade de páginas e bloqueio de instância ativa).",
+      status: 400,
+    };
+  }
   return updateOwnedBuild(userId, characterId, (current) =>
     applyGrimoireCommand(current, command),
   );

@@ -1876,7 +1876,7 @@ export function buildDvinteMcpServer(): McpServer {
     {
       title: "Pré-visualizar alterações no grimório sem efeitos",
       description:
-        "Simula em clone puro uma sequência determinística de comandos permitidos de grimório (sem persistir ficha, itens, vitals, relógio, descanso ou combate). Retorna diff antes/depois por círculo e slot, metamagia, avisos de suporte catálogo/runtime, ambiguidades e erros precisos.",
+        "Simula em clone puro uma sequência determinística de comandos permitidos de grimório (sem persistir ficha, itens, vitals, relógio, descanso ou combate). Retorna diff antes/depois por círculo e slot, metamagia, avisos de suporte catálogo/runtime, ambiguidades e erros precisos. Inscrição no grimório (24h/páginas) e Anyspell (15 min) retornam apenas prévia/fluxo dedicado, sem cotação executável.",
       inputSchema: previewCharacterGrimoireChangesInputSchema,
       annotations: {
         readOnlyHint: true,
@@ -1905,7 +1905,7 @@ export function buildDvinteMcpServer(): McpServer {
     {
       title: "Executar alterações de grimório aprovadas (atômica e idempotente)",
       description:
-        "Aplica em transação única tudo-ou-nada um lote de grimório previamente cotado (quoteId + previewHash + expectedRevision + idempotencyKey) SOMENTE após aprovação humana verificável no DVinte. Revalida escopos, grants, dono/papel/permissão, revisão + fingerprint integral do estado, espaços gastos e ausência de combate/sessão/arena/lobby ativo; nunca concede descanso nem altera atributos, XP, domínios ou fichas de outro contexto.",
+        "Aplica em transação única tudo-ou-nada um lote de grimório previamente cotado (quoteId + previewHash + expectedRevision + idempotencyKey) SOMENTE após aprovação humana verificável no DVinte. Revalida escopos, grants, dono/papel/permissão, revisão + fingerprint integral do estado, espaços gastos e ausência de combate/sessão/arena/lobby ativo; nunca concede descanso, nunca altera ouro/itens/atributos/XP/domínios nem executa inscrição/Anyspell sem relógio dedicado.",
       inputSchema: executeCharacterGrimoireChangesInputSchema,
       annotations: {
         readOnlyHint: false,

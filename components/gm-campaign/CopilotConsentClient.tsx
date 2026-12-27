@@ -54,7 +54,7 @@ interface ConsentContextResponse {
     heroName: string;
     level: number;
     classSummary: string;
-    goldCp: number;
+    goldCp: number | null;
     accessMode: "owner" | "gm_authorized";
     canGrantWrite: boolean;
     maxCartGp: number | null;
@@ -680,7 +680,8 @@ export function CopilotConsentClient() {
                               </span>
                             </span>
                             <span className="block text-[11px] text-[#b9a48a]">
-                              Campanha: {h.campaignTitle} · Saldo: {formatGp(h.goldCp)}
+                              Campanha: {h.campaignTitle}
+                              {typeof h.goldCp === "number" ? ` · Saldo: ${formatGp(h.goldCp)}` : ""}
                               {h.maxCartGp != null ? ` · Teto: ${h.maxCartGp} PO` : ""}
                             </span>
                           </span>

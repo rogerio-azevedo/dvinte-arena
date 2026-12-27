@@ -607,9 +607,11 @@ export async function runListMyCharacters(
       })
       .map((g) => {
         const b = g.characterRow.build;
+        const hasEconomyRead = g.scopes.includes("character:read");
         const goldCp = b.goldCp ?? 0;
         const isCaster = effectiveCasterProgressions(b).length > 0;
         const grimoireRevision = b.grimoire?.revision ?? 0;
+        const shopRevision = b.shopRevision ?? 0;
         return {
           contextType: "global" as const,
           characterId: g.characterRow.id,
@@ -624,14 +626,18 @@ export async function runListMyCharacters(
           classSummary: formatClassSummaryPt(b),
           level: g.characterRow.level,
           isCaster,
-          goldCp,
-          goldGp: goldCp / 100,
-          goldFormatted: formatCp(goldCp),
-          expectedRevision: b.shopRevision ?? 0,
-          shopRevision: b.shopRevision ?? 0,
+          ...(hasEconomyRead
+            ? {
+                goldCp,
+                goldGp: goldCp / 100,
+                goldFormatted: formatCp(goldCp),
+                shopRevision,
+              }
+            : {}),
+          expectedRevision: hasEconomyRead ? shopRevision : grimoireRevision,
           grimoireRevision,
           grantedScopes: g.scopes,
-          canWrite: g.scopes.includes("character:shop:write"),
+          canWrite: hasEconomyRead && g.scopes.includes("character:shop:write"),
           canReadGrimoire: g.scopes.includes("character:grimoire:read"),
           canWriteGrimoire: g.scopes.includes("character:grimoire:write"),
           grantExpiresAt: g.expiresAt,
@@ -649,8 +655,8 @@ export async function runListMyCharacters(
       })
       .map((g) => {
         const b = g.heroRow.build;
+        const hasShopRead = g.scopes.includes("campaign:shop:read");
         const goldCp = b.goldCp ?? 0;
-        const policy = shopPolicyFromCampaignSettings(g.campaignRow.settings);
         const isCaster = effectiveCasterProgressions(b).length > 0;
         return {
           contextType: "gm_hero" as const,
@@ -668,24 +674,29 @@ export async function runListMyCharacters(
           classSummary: formatClassSummaryPt(b),
           level: g.heroRow.level,
           isCaster,
-          goldCp,
-          goldGp: goldCp / 100,
-          goldFormatted: formatCp(goldCp),
+          ...(hasShopRead
+            ? {
+                goldCp,
+                goldGp: goldCp / 100,
+                goldFormatted: formatCp(goldCp),
+                shopRevision: b.shopRevision ?? 0,
+                ownerMaxCartGp:
+                  g.ownerMaxCartCp !== null ? g.ownerMaxCartCp / 100 : null,
+                shopPolicy: formatShopPolicySummary(
+                  shopPolicyFromCampaignSettings(g.campaignRow.settings),
+                  g.campaignRow.settings.shopPolicy?.settlementLabel,
+                ),
+              }
+            : {}),
           expectedRevision: g.heroRow.revision,
           heroRevision: g.heroRow.revision,
-          shopRevision: b.shopRevision ?? 0,
           grimoireRevision: b.grimoire?.revision ?? 0,
           grantedScopes: g.scopes,
-          canWrite: g.canWrite,
+          canWrite: hasShopRead && g.canWrite,
           canReadGrimoire: g.canReadGrimoire,
           canWriteGrimoire: g.canWriteGrimoire,
-          ownerMaxCartGp: g.ownerMaxCartCp !== null ? g.ownerMaxCartCp / 100 : null,
           hasActiveSession: g.hasActiveSession,
           hasActiveCombat: g.hasActiveCombat,
-          shopPolicy: formatShopPolicySummary(
-            policy,
-            g.campaignRow.settings.shopPolicy?.settlementLabel,
-          ),
           grantExpiresAt: g.expiresAt,
           isolationNote:
             "Herói isolado desta campanha (gm_hero). Não altera ficha global nem outras campanhas.",
@@ -707,13 +718,15 @@ export async function runListMyCharacters(
       `Personagens autorizados — Globais próprios: ${globalCharacters.length} | Heróis de campanha (gm_hero): ${campaignHeroes.length}.`,
     );
     for (const c of globalCharacters) {
+      const goldPart = "goldFormatted" in c && c.goldFormatted ? ` · ${c.goldFormatted}` : "";
       lines.push(
-        `[GLOBAL] ${c.characterName} (id: ${c.characterId}) · ${c.classSummary} · ${c.goldFormatted} · rev ${c.expectedRevision} · escrita: ${c.canWrite ? "sim" : "somente leitura"}`,
+        `[GLOBAL] ${c.characterName} (id: ${c.characterId}) · ${c.classSummary}${goldPart} · rev ${c.expectedRevision} · loja: ${c.canWrite ? "escrita" : c.grantedScopes.includes("character:read") ? "leitura" : "sem acesso"} · grimório: ${c.canWriteGrimoire ? "escrita" : c.canReadGrimoire ? "leitura" : "sem acesso"}`,
       );
     }
     for (const h of campaignHeroes) {
+      const goldPart = "goldFormatted" in h && h.goldFormatted ? ` · ${h.goldFormatted}` : "";
       lines.push(
-        `[GM_HERO · ${h.campaignTitle}] ${h.characterName} (id: ${h.characterId}, campaignId: ${h.campaignId}) · ${h.classSummary} · ${h.goldFormatted} · rev ${h.expectedRevision} · papel: ${h.actorRole} · escrita: ${h.canWrite ? "sim" : "somente leitura"}`,
+        `[GM_HERO · ${h.campaignTitle}] ${h.characterName} (id: ${h.characterId}, campaignId: ${h.campaignId}) · ${h.classSummary}${goldPart} · rev ${h.expectedRevision} · papel: ${h.actorRole} · loja: ${h.canWrite ? "escrita" : h.grantedScopes.includes("campaign:shop:read") ? "leitura" : "sem acesso"} · grimório: ${h.canWriteGrimoire ? "escrita" : h.canReadGrimoire ? "leitura" : "sem acesso"}`,
       );
     }
 

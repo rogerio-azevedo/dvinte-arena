@@ -262,6 +262,18 @@ function validateGrimoireQuoteAgainstCurrentState(params: {
   }
 
   const operations = GrimoireMcpOperationsListSchema.parse(quoteRow.operationsJson);
+  if (operations.some((op) => op.action === "inscribe" || op.action === "prepare-anyspell")) {
+    return {
+      ok: false,
+      stale: false,
+      reason:
+        "Inscrição no grimório (24h/páginas) e Anyspell (15 min) exigem fluxo dedicado com relógio confiável e não são executáveis via MCP.",
+      domainError: new McpDomainValidationError(
+        "MANUAL_OR_DEDICATED_FLOW_REQUIRED",
+        "Inscrição no grimório (24h/páginas) e Anyspell (15 min) exigem fluxo dedicado com relógio confiável e não são executáveis via MCP.",
+      ),
+    };
+  }
   const sim = simulateCharacterGrimoireChanges(currentBuild, operations, {
     contextType: quoteRow.contextType,
     vitals,
@@ -388,10 +400,9 @@ async function executeApprovedGrimoireCoreTx(
       id: charRow.id,
       ownerId: charRow.ownerId,
     };
-    const hasInscription = sim.operations.some((o) => (o.action as string) === "inscribe");
+    // Defesa em profundidade: nenhuma execução MCP de grimório altera ouro, inventário ou shopRevision
     assertCharacterGrimoireInvariants(currentBuild, nextBuild, {
-      allowInscriptionResourceChanges: hasInscription,
-      expectedGoldDeltaCp: -sim.totalCostCp,
+      allowInscriptionResourceChanges: false,
     });
 
     // Persiste SOMENTE na tabela `character` — NUNCA chama writeBuildAndSnapshot nem altera arenas/saves!
@@ -536,10 +547,9 @@ async function executeApprovedGrimoireCoreTx(
     throw new GmCampaignError(spentMutationErr, 409);
   }
 
-  const hasInscription = sim.operations.some((o) => (o.action as string) === "inscribe");
+  // Defesa em profundidade: nenhuma execução MCP de grimório altera ouro, inventário ou shopRevision
   assertCharacterGrimoireInvariants(currentBuild, nextBuild, {
-    allowInscriptionResourceChanges: hasInscription,
-    expectedGoldDeltaCp: -sim.totalCostCp,
+    allowInscriptionResourceChanges: false,
   });
 
   // Revalida requisito de tendência (consistente com hero-sheet-store.ts)
