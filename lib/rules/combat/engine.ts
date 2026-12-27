@@ -2926,10 +2926,16 @@ export function getVisibleFlankingHints(
   state: CombatState,
   visibleIds?: ReadonlySet<string>,
 ): import("../types").FlankingHint[] {
-  if (state.status !== "active") return [];
+  if (state.status !== "active" || !state.map || !Array.isArray(state.combatants)) return [];
+  // A visual preview must fail closed for legacy/dry-run partial DTOs. Do not
+  // interpret missing attacks/conditions/footprints as an eligible combatant.
   const visible = state.combatants.filter(c =>
-    (!visibleIds || visibleIds.has(c.id)) && !hasCondition(c, "dead") && c.hp > -10);
-  const threats = visible.filter(c => canAct(c) && canThreaten(c, state));
+    (!visibleIds || visibleIds.has(c.id)) && Array.isArray(c.conditions) &&
+    Number.isFinite(c.hp) && c.position && Number.isFinite(c.position.x) &&
+    Number.isFinite(c.position.y) && typeof c.size === "string" &&
+    !hasCondition(c, "dead") && c.hp > -10);
+  const threats = visible.filter(c => Array.isArray(c.attacks) &&
+    Number.isFinite(c.reachFeet) && canAct(c) && canThreaten(c, state));
   const hints: import("../types").FlankingHint[] = [];
   for (const target of visible) {
     if (target.kind === "monster" && target.hp <= 0) continue;

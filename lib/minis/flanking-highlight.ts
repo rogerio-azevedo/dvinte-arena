@@ -18,13 +18,14 @@ export function resolveBoardFlankedIds(input: {
   renderedVisibleIds?: ReadonlySet<string>;
 }): Set<string> {
   const { combat, vision, viewerTeam = "party", gm, movingId } = input;
-  if (combat.status !== "active") return new Set();
+  if (combat.status !== "active" || !combat.map || !Array.isArray(combat.combatants)) return new Set();
   const defeated = new Set(input.defeatedIds ?? []);
   const hidden = combat.flankingHints === undefined && !gm
     ? computeHiddenEnemyIdsForTeam(combat, viewerTeam)
     : new Set<string>();
   const visibleIds = new Set(combat.combatants.filter(c =>
-    !hidden.has(c.id) && !defeated.has(c.id) && !c.conditions.includes("dead") &&
+    !hidden.has(c.id) && !defeated.has(c.id) && Array.isArray(c.conditions) && c.position &&
+    typeof c.size === "string" && !c.conditions.includes("dead") &&
     c.hp > -10 && !(c.kind === "monster" && c.hp <= 0) &&
     (!input.renderedVisibleIds || input.renderedVisibleIds.has(c.id)) &&
     resolveTokenVisionDisplay(c, vision, combat.map, viewerTeam).visible,

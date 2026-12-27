@@ -126,6 +126,16 @@ describe("Flanking hints: observer projection and board privacy", () => {
     expect(resolveBoardFlankedIds({ combat: story }).size).toBe(0);
   });
 
+  test("DTO legado parcial não trava nem inventa ameaça ou marcador", () => {
+    const raw = fixture();
+    const half = structuredClone(raw);
+    delete (half.combatants.find(c => c.id === "secret") as Partial<Combatant>).attacks;
+    expect(getVisibleFlankingHints(half)).toEqual([]);
+    delete (half.combatants.find(c => c.id === "visible") as Partial<Combatant>).conditions;
+    expect(getVisibleFlankingHints(half)).toEqual([]);
+    expect(resolveBoardFlankedIds({ combat: half }).size).toBe(0);
+  });
+
   test("animação/mudança de visibilidade ou morte remove testemunhos sem revelar informação nova", () => {
     const raw = fixture(), projected = { ...raw, flankingHints: getVisibleFlankingHints(raw) };
     expect(resolveBoardFlankedIds({ combat: projected })).toEqual(new Set(["hero"]));
