@@ -22,16 +22,25 @@ function isEntityVisibleToViewer(
   return hasIdInCollection(policy.viewerPerceivedCombatantIds, entityId);
 }
 
+/**
+ * Regra estrita de privacidade de objetos:
+ * Visibilidade do portador JAMAIS implica visibilidade do item.
+ * Para `"player"`, o `objectId` precisa estar explicitamente em `policy.viewerPerceivedObjectIds`
+ * (e, se atendido, o portador também deve ser visível ao viewer).
+ */
 function isObjectVisibleToViewer(
   objectId: string,
   holderCombatantId: string | undefined,
   policy: R2ProjectionPolicy,
 ): boolean {
   if (policy.viewerRole === "gm") return true;
+  if (!hasIdInCollection(policy.viewerPerceivedObjectIds, objectId)) {
+    return false;
+  }
   if (holderCombatantId) {
     return isEntityVisibleToViewer(holderCombatantId, policy, false);
   }
-  return hasIdInCollection(policy.viewerPerceivedObjectIds, objectId);
+  return true;
 }
 
 /**
@@ -48,7 +57,7 @@ function redactDcAndSrFromText(text: string): string {
 
 /**
  * Projeta requisitos de rolagem PRIVADOS DO HOST para um DTO seguro por perfil (`gm` vs `player`):
- * - Jogadores nunca recebem pedidos referentes a entidades ocultas/não percebidas.
+ * - Jogadores nunca recebem pedidos referentes a entidades OU objetos ocultos (mesmo quando o portador é visível!).
  * - Com `hideDcFromPlayers: true`, omite `dc` e `effectiveSr`.
  * - Bônus de TR só é exposto ao GM ou ao próprio dono do ator.
  */
@@ -76,7 +85,12 @@ export function projectR2RollRequirementsForViewer(
       continue;
     }
 
-    if (!isEntityVisibleToViewer(req.targetId, policy, req.perceivedByCaster)) {
+    // Se o requisito protege um objeto atendido (ex.: Shatter), exige visibilidade explícita do OBJETO!
+    if (req.subjectObjectId) {
+      if (!isObjectVisibleToViewer(req.subjectObjectId, req.targetId, policy)) {
+        continue;
+      }
+    } else if (!isEntityVisibleToViewer(req.targetId, policy, req.perceivedByCaster)) {
       continue;
     }
 
@@ -92,6 +106,7 @@ export function projectR2RollRequirementsForViewer(
         dcVisibility: hideDc ? "hidden" : "public",
         ...(hideDc ? {} : { effectiveSr: req.effectiveSr }),
         naturalAutoApplies: false,
+        ...(req.subjectObjectId ? { subjectObjectId: req.subjectObjectId } : {}),
       });
       continue;
     }
@@ -127,6 +142,9 @@ function projectEventForViewer(
 ): R2RedactedEventDto | null {
   if (policy.viewerRole === "player") {
     if (ev.hiddenFromPlayers) return null;
+    if (ev.subjectObjectId && !isObjectVisibleToViewer(ev.subjectObjectId, ev.targetId, policy)) {
+      return null;
+    }
     if (ev.targetId && !isEntityVisibleToViewer(ev.targetId, policy, false)) {
       return null;
     }
@@ -153,8 +171,12 @@ function projectEventForViewer(
 /**
  * Projeta qualquer resultado PRIVADO DO HOST de R2 (`Shatter`, `Inflict Mass` ou `Flame Strike`)
  * em um DTO redigido seguro para o perfil do viewer:
- * - Para `"player"`: remove integralmente alvos ocultos atingidos por área (sem nome, ID, posição,
- *   DC ou contagem de ocultos) e redige CDs/RM quando `hideDcFromPlayers: true`.
+ * - Para `"player"`:
+ *   - Remove integralmente alvos e objetos ocultos atingidos em área (mesmo objetos ocultos segurados por criatura visível!).
+ *   - Nunca expõe `rollRequirements`, eventos, IDs, nomes, contagens (`gmHiddenOutcomeCount`) nem sinais de adjudicação
+ *     (`gmAdjudicationRequired` / `status: "partial" | "gm-adjudication"`) originados exclusivamente de objeto oculto.
+ *   - Se todos os pedidos pendentes de `needs-rolls` pertencerem exclusivamente a alvos/objetos ocultos, projeta `status: "pending-host"` com `requiredRolls: []`.
+ *   - Redige CDs/RM quando `hideDcFromPlayers: true`.
  * - Para `"gm"`: mantém visibilidade completa + `gmHiddenOutcomeCount`.
  */
 export function projectR2ResolutionForViewer(
@@ -180,20 +202,23 @@ export function projectR2ResolutionForViewer(
   }
 
   if (result.status === "needs-rolls") {
+    const projectedReqs = projectR2RollRequirementsForViewer(result.requiredRolls, policy);
+    const hiddenOnlyPending =
+      policy.viewerRole === "player" && result.requiredRolls.length > 0 && projectedReqs.length === 0;
     return {
       visibility: "viewer-redacted",
       viewerRole: policy.viewerRole,
       ok: true,
-      status: "needs-rolls",
+      status: hiddenOnlyPending ? "pending-host" : "needs-rolls",
       spellId: result.spellId,
       actionId: result.frozenPlan.actionId,
       stateRevision: result.frozenPlan.stateRevision,
-      planId: result.frozenPlan.planId,
+      ...(hiddenOnlyPending ? {} : { planId: result.frozenPlan.planId }),
       dcVisibility,
       ...(hideDc ? {} : { saveDc: result.origin.saveDc }),
       shouldSpendSlot: false,
       shouldSpendAction: false,
-      requiredRolls: projectR2RollRequirementsForViewer(result.requiredRolls, policy),
+      requiredRolls: projectedReqs,
       events: [],
     };
   }
@@ -294,11 +319,37 @@ export function projectR2ResolutionForViewer(
     }
   }
 
+  // Para Shatter projetado a jogador, recalcula `gmAdjudicationRequired` e `status` ESTRITAMENTE
+  // a partir do que o jogador efetivamente vê, evitando sinal de adjudicação vindo só de objeto oculto.
+  let projectedStatus: R2RedactedResolutionDto["status"] = result.status;
+  let projectedGmAdjudication: boolean | undefined =
+    result.spellId === "shatter" ? result.gmAdjudicationRequired : undefined;
+
+  if (policy.viewerRole === "player" && result.spellId === "shatter") {
+    const visibleObjNeedsGm = objectOutcomes.some((o) => o.gmAdjudicationRequired);
+    const visibleCreatureNeedsGm = Boolean(
+      result.crystallineOutcome && outcomes.length > 0 && result.crystallineOutcome.gmAdjudicationRequired,
+    );
+    const emptySceneNoModeledObjects =
+      (result.objectOutcomes?.length ?? 0) === 0 && !result.crystallineOutcome && result.gmAdjudicationRequired;
+    projectedGmAdjudication =
+      visibleObjNeedsGm || visibleCreatureNeedsGm || emptySceneNoModeledObjects;
+    if (!projectedGmAdjudication) {
+      projectedStatus = "resolved";
+    } else if (visibleObjNeedsGm && objectOutcomes.some((o) => !o.gmAdjudicationRequired)) {
+      projectedStatus = "partial";
+    } else if (visibleObjNeedsGm) {
+      projectedStatus = objectOutcomes.some((o) => o.verdict === "partial-gm-adjudication")
+        ? "partial"
+        : "gm-adjudication";
+    }
+  }
+
   return {
     visibility: "viewer-redacted",
     viewerRole: policy.viewerRole,
     ok: true,
-    status: result.status,
+    status: projectedStatus,
     spellId: result.spellId,
     actionId: result.executionReceipt.actionId,
     stateRevision: result.executionReceipt.stateRevision,
@@ -306,11 +357,10 @@ export function projectR2ResolutionForViewer(
     ...(hideDc ? {} : { saveDc: result.origin.saveDc }),
     shouldSpendSlot: result.shouldSpendSlot,
     shouldSpendAction: result.shouldSpendAction,
-    ...(result.spellId === "shatter" ? { gmAdjudicationRequired: result.gmAdjudicationRequired } : {}),
+    ...(result.spellId === "shatter" ? { gmAdjudicationRequired: projectedGmAdjudication } : {}),
     ...(outcomes.length > 0 || result.spellId !== "shatter" ? { outcomes } : {}),
     ...(result.spellId === "shatter" ? { objectOutcomes } : {}),
     events,
-    // Jamais expor contagem de ocultos para jogadores (evita oráculo de presença).
     ...(policy.viewerRole === "gm" ? { gmHiddenOutcomeCount: hiddenCount } : {}),
   };
 }

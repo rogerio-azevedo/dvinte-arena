@@ -2093,4 +2093,279 @@ describe("R2 Segurança Crítica — Percepção Obrigatória, Erro Genérico Se
       expect(shatterDoorLock.objectOutcomes![0]!.applyDestroyMutation).toBe(true);
     }
   });
+
+  test("REGRESSÃO PRIVACIDADE DE OBJETOS EM SHATTER: portador visível NÃO implica item visível (seleção direta, área, needs-rolls, eventos, adjudicação oculta, jogador vs GM e item realmente percebido)", () => {
+    const cleric13 = makeSyntheticCleric13({ position: { x: 4, y: 4 } }); // CL 13 -> limite área 13 lb, único 130 lb
+    const visibleWizard = makeTargetCombatant("vis-wizard-1", "Mago Visível", { x: 6, y: 4 }, {
+      saves: { fort: 3, ref: 4, will: 6 },
+      spellResistance: 20,
+    });
+    const hiddenHeldPhylactery = makeShatterObject({
+      objectId: "secret-phylactery-42",
+      name: "Filactério de Cristal Oculto no Manto",
+      position: { x: 6, y: 4 },
+      material: "crystal",
+      weightLb: 2,
+      isSolid: true,
+      isMagical: false,
+      holderCombatantId: visibleWizard.id,
+      durabilityModeled: false, // gera sinal de adjudicação GM parcial EXCLUSIVO de objeto oculto!
+    });
+    const hiddenHeldUnmodeled = makeShatterObject({
+      objectId: "secret-unmodeled-99",
+      name: "Relíquia Oculta Sem Metadado",
+      position: { x: 6, y: 4 },
+      holderCombatantId: visibleWizard.id,
+      // material, weightLb e isMagical ausentes -> gm-adjudication exclusiva de objeto oculto!
+    });
+    const visibleHeldVial = makeShatterObject({
+      objectId: "visible-belt-vial-7",
+      name: "Frasco de Vidro no Cinto",
+      position: { x: 6, y: 4 },
+      material: "glass",
+      weightLb: 1,
+      isSolid: true,
+      isMagical: false,
+      holderCombatantId: visibleWizard.id,
+      durabilityModeled: true,
+    });
+
+    const state = makeSyntheticState([cleric13, visibleWizard]);
+
+    // Conjurador vê o Mago (`visibleWizard.id`), mas NÃO percebe os itens ocultos (apenas `visibleHeldVial` quando incluído)
+    const perceptionOnlyHolderNoItems = makeHostPerception(cleric13, [cleric13.id, visibleWizard.id], {
+      perceivedObjectIds: [],
+    });
+    const perceptionHolderAndBeltVial = makeHostPerception(cleric13, [cleric13.id, visibleWizard.id], {
+      perceivedObjectIds: [visibleHeldVial.objectId],
+    });
+
+    // 1. SELEÇÃO DIRETA (`single-solid-object`): item oculto segurado por criatura VISÍVEL é REJEITADO com erro genérico idêntico a ID inexistente!
+    const directHiddenHeld = resolveShatterPlan({
+      state,
+      actor: cleric13,
+      mode: "single-solid-object",
+      execution: makeHostExecution(),
+      perception: perceptionOnlyHolderNoItems,
+      origin: { preparedEntryId: "prep:syn-c13:2:shatter:0" },
+      targetObjectId: hiddenHeldPhylactery.objectId,
+      objects: [hiddenHeldPhylactery],
+    });
+    const directNonexistent = resolveShatterPlan({
+      state,
+      actor: cleric13,
+      mode: "single-solid-object",
+      execution: makeHostExecution(),
+      perception: perceptionOnlyHolderNoItems,
+      origin: { preparedEntryId: "prep:syn-c13:2:shatter:0" },
+      targetObjectId: "objeto-inexistente-xyz",
+      objects: [hiddenHeldPhylactery],
+    });
+    expect(directHiddenHeld.ok).toBe(false);
+    expect(directNonexistent.ok).toBe(false);
+    if (!directHiddenHeld.ok && !directNonexistent.ok) {
+      expect(directHiddenHeld.code).toBe("TARGET_NOT_PERCEIVED");
+      expect(directHiddenHeld.error).toBe(GENERIC_UNPERCEIVED_OBJECT_ERROR);
+      expect(directHiddenHeld.error).toBe(directNonexistent.error);
+      expect(directHiddenHeld.error).not.toContain(hiddenHeldPhylactery.objectId);
+      expect(directHiddenHeld.error).not.toContain(hiddenHeldPhylactery.name);
+      expect(directHiddenHeld.error).not.toContain(visibleWizard.name);
+      expect(directHiddenHeld.shouldSpendSlot).toBe(false);
+    }
+
+    // 2. SELEÇÃO DIRETA de objeto REALMENTE percebido segurado por criatura visível FUNCIONA normalmente!
+    const directVisibleHeld = resolveShatterPlan({
+      state,
+      actor: cleric13,
+      mode: "single-solid-object",
+      execution: makeHostExecution(),
+      perception: perceptionHolderAndBeltVial,
+      origin: { preparedEntryId: "prep:syn-c13:2:shatter:0" },
+      targetObjectId: visibleHeldVial.objectId,
+      objects: [visibleHeldVial, hiddenHeldPhylactery],
+      rolls: {
+        srChecks: [{ rollSourceId: "sr-vis-vial", targetId: `${visibleWizard.id}:${visibleHeldVial.objectId}`, naturalRoll: 10 }], // 23 >= 20
+        saves: [{ rollSourceId: "will-vis-vial", targetId: `${visibleWizard.id}:${visibleHeldVial.objectId}`, saveType: "will", naturalRoll: 3 }], // 9 < CD 18 -> falha
+      },
+    });
+    expect(directVisibleHeld.ok).toBe(true);
+    if (!directVisibleHeld.ok || directVisibleHeld.status !== "resolved") {
+      throw new Error("expected visible held vial to resolve");
+    }
+    expect(directVisibleHeld.objectOutcomes![0]!.verdict).toBe("shattered");
+    expect(directVisibleHeld.objectOutcomes![0]!.applyDestroyMutation).toBe(true);
+
+    // 3. ÁREA (`area-brittle-objects`) atingindo EXCLUSIVAMENTE objeto oculto segurado por criatura VISÍVEL:
+    //    (a) Fase needs-rolls: host exige RM do mago; jogador NÃO vê requisito, ID, nome nem `needs-rolls`!
+    const areaExec = makeHostExecution({ actionId: "act-area-hidden-held", stateRevision: "rev-priv-1" });
+    const areaHiddenPending = resolveShatterPlan({
+      state,
+      actor: cleric13,
+      mode: "area-brittle-objects",
+      execution: areaExec,
+      perception: perceptionOnlyHolderNoItems,
+      origin: { preparedEntryId: "prep:syn-c13:2:shatter:0" },
+      originPosition: { x: 6, y: 4 },
+      objects: [hiddenHeldPhylactery],
+    });
+    expect(areaHiddenPending.ok).toBe(true);
+    if (!areaHiddenPending.ok || areaHiddenPending.status !== "needs-rolls") {
+      throw new Error("expected host needs-rolls for hidden held phylactery");
+    }
+    expect(areaHiddenPending.requiredRolls).toHaveLength(1);
+    expect(areaHiddenPending.requiredRolls[0]!.kind).toBe("spell-resistance");
+
+    const playerPolicyNoObjects = {
+      viewerRole: "player" as const,
+      viewerActorId: cleric13.id,
+      viewerPerceivedCombatantIds: [cleric13.id, visibleWizard.id],
+      viewerPerceivedObjectIds: [] as string[],
+      hideDcFromPlayers: true,
+    };
+    const playerPendingDto = projectR2ResolutionForViewer(areaHiddenPending, playerPolicyNoObjects);
+    const gmPendingDto = projectR2ResolutionForViewer(areaHiddenPending, { viewerRole: "gm" });
+
+    expect(gmPendingDto.status).toBe("needs-rolls");
+    expect(gmPendingDto.requiredRolls).toHaveLength(1);
+    expect(JSON.stringify(gmPendingDto)).toContain(hiddenHeldPhylactery.objectId);
+
+    // Jogador vê `pending-host` com `requiredRolls: []` e ZERO vestígio do objeto oculto ou do pedido de RM do mago!
+    expect(playerPendingDto.status).toBe("pending-host");
+    expect(playerPendingDto.requiredRolls).toEqual([]);
+    const playerPendingJson = JSON.stringify(playerPendingDto);
+    expect(playerPendingJson).not.toContain(hiddenHeldPhylactery.objectId);
+    expect(playerPendingJson).not.toContain(hiddenHeldPhylactery.name);
+    expect(playerPendingJson).not.toContain(visibleWizard.id);
+    expect(playerPendingJson).not.toContain(visibleWizard.name);
+    expect(playerPendingJson).not.toContain("20");
+
+    //    (b) Resolução da área atingindo o objeto oculto (`durabilityModeled: false` -> host parcial + gmAdjudicationRequired: true):
+    const areaHiddenResolved = resolveShatterPlan({
+      state,
+      actor: cleric13,
+      mode: "area-brittle-objects",
+      execution: { ...areaExec, frozenPlan: areaHiddenPending.frozenPlan },
+      perception: perceptionOnlyHolderNoItems,
+      origin: { preparedEntryId: "prep:syn-c13:2:shatter:0" },
+      originPosition: { x: 6, y: 4 },
+      objects: [hiddenHeldPhylactery],
+      rolls: {
+        srChecks: [{ rollSourceId: "sr-hid-1", targetId: `${visibleWizard.id}:${hiddenHeldPhylactery.objectId}`, naturalRoll: 10 }],
+        saves: [{ rollSourceId: "will-hid-1", targetId: `${visibleWizard.id}:${hiddenHeldPhylactery.objectId}`, saveType: "will", naturalRoll: 2 }],
+      },
+    });
+    expect(areaHiddenResolved.ok).toBe(true);
+    if (!areaHiddenResolved.ok || areaHiddenResolved.status === "needs-rolls") {
+      throw new Error("expected partial host resolution for hidden phylactery");
+    }
+    expect(areaHiddenResolved.status).toBe("partial");
+    expect(areaHiddenResolved.gmAdjudicationRequired).toBe(true);
+    expect(areaHiddenResolved.objectOutcomes![0]!.perceivedByCaster).toBe(false);
+
+    const playerHiddenResDto = projectR2ResolutionForViewer(areaHiddenResolved, playerPolicyNoObjects);
+    const gmHiddenResDto = projectR2ResolutionForViewer(areaHiddenResolved, { viewerRole: "gm" });
+
+    // GM vê tudo + contagem de ocultos + sinal de adjudicação
+    expect(gmHiddenResDto.status).toBe("partial");
+    expect(gmHiddenResDto.gmAdjudicationRequired).toBe(true);
+    expect(gmHiddenResDto.gmHiddenOutcomeCount).toBe(1);
+    expect(gmHiddenResDto.objectOutcomes).toHaveLength(1);
+    expect(gmHiddenResDto.events.length).toBeGreaterThanOrEqual(3);
+
+    // Jogador NÃO recebe ID, nome, eventos, contagem nem sinal de adjudicação (`partial` / `gmAdjudicationRequired`)!
+    expect(playerHiddenResDto.status).toBe("resolved");
+    expect(playerHiddenResDto.gmAdjudicationRequired).toBe(false);
+    expect(playerHiddenResDto.gmHiddenOutcomeCount).toBeUndefined();
+    expect(playerHiddenResDto.objectOutcomes).toEqual([]);
+    expect(playerHiddenResDto.events).toEqual([]);
+    const playerHiddenResJson = JSON.stringify(playerHiddenResDto);
+    expect(playerHiddenResJson).not.toContain(hiddenHeldPhylactery.objectId);
+    expect(playerHiddenResJson).not.toContain(hiddenHeldPhylactery.name);
+    expect(playerHiddenResJson).not.toContain(visibleWizard.name);
+    expect(playerHiddenResJson).not.toContain("partial");
+    expect(playerHiddenResJson).not.toContain("Adjudicação");
+
+    // 4. ÁREA com objeto oculto sem metadado (`gm-adjudication` exclusiva no host):
+    //    gasta slot normalmente (sem oráculo de slot) e jogador recebe `resolved` sem sinal de adjudicação!
+    const areaHiddenMissingMeta = resolveShatterPlan({
+      state,
+      actor: cleric13,
+      mode: "area-brittle-objects",
+      execution: makeHostExecution(),
+      perception: perceptionOnlyHolderNoItems,
+      origin: { preparedEntryId: "prep:syn-c13:2:shatter:0" },
+      originPosition: { x: 6, y: 4 },
+      objects: [hiddenHeldUnmodeled],
+    });
+    expect(areaHiddenMissingMeta.ok).toBe(true);
+    if (!areaHiddenMissingMeta.ok || areaHiddenMissingMeta.status === "needs-rolls") {
+      throw new Error("expected host gm-adjudication");
+    }
+    expect(areaHiddenMissingMeta.status).toBe("gm-adjudication");
+    expect(areaHiddenMissingMeta.shouldSpendSlot).toBe(true);
+    const playerMissingMetaDto = projectR2ResolutionForViewer(areaHiddenMissingMeta, playerPolicyNoObjects);
+    expect(playerMissingMetaDto.status).toBe("resolved");
+    expect(playerMissingMetaDto.gmAdjudicationRequired).toBe(false);
+    expect(playerMissingMetaDto.objectOutcomes).toEqual([]);
+    expect(playerMissingMetaDto.events).toEqual([]);
+    expect(JSON.stringify(playerMissingMetaDto)).not.toContain(hiddenHeldUnmodeled.objectId);
+    expect(JSON.stringify(playerMissingMetaDto)).not.toContain(hiddenHeldUnmodeled.name);
+
+    // 5. ÁREA MISTA (1 item realmente percebido + 1 item oculto com adjudicação GM, ambos no mesmo portador visível!):
+    const mixedAreaRes = resolveShatterPlan({
+      state,
+      actor: cleric13,
+      mode: "area-brittle-objects",
+      execution: makeHostExecution(),
+      perception: perceptionHolderAndBeltVial,
+      origin: { preparedEntryId: "prep:syn-c13:2:shatter:0" },
+      originPosition: { x: 6, y: 4 },
+      objects: [visibleHeldVial, hiddenHeldPhylactery],
+      rolls: {
+        srChecks: [
+          { rollSourceId: "sr-mix-vis", targetId: `${visibleWizard.id}:${visibleHeldVial.objectId}`, naturalRoll: 12 },
+          { rollSourceId: "sr-mix-hid", targetId: `${visibleWizard.id}:${hiddenHeldPhylactery.objectId}`, naturalRoll: 12 },
+        ],
+        saves: [
+          { rollSourceId: "will-mix-vis", targetId: `${visibleWizard.id}:${visibleHeldVial.objectId}`, saveType: "will", naturalRoll: 2 },
+          { rollSourceId: "will-mix-hid", targetId: `${visibleWizard.id}:${hiddenHeldPhylactery.objectId}`, saveType: "will", naturalRoll: 2 },
+        ],
+      },
+    });
+    expect(mixedAreaRes.ok).toBe(true);
+    if (!mixedAreaRes.ok || mixedAreaRes.status === "needs-rolls") {
+      throw new Error("expected mixed area resolution");
+    }
+    // Host vê os dois itens e sabe que o oculto exige adjudicação parcial
+    expect(mixedAreaRes.status).toBe("partial");
+    expect(mixedAreaRes.gmAdjudicationRequired).toBe(true);
+
+    const playerMixedDto = projectR2ResolutionForViewer(mixedAreaRes, {
+      viewerRole: "player",
+      viewerActorId: cleric13.id,
+      viewerPerceivedCombatantIds: [cleric13.id, visibleWizard.id],
+      viewerPerceivedObjectIds: [visibleHeldVial.objectId],
+      hideDcFromPlayers: true,
+    });
+    const gmMixedDto = projectR2ResolutionForViewer(mixedAreaRes, { viewerRole: "gm" });
+
+    // Jogador vê APENAS o frasco percebido estilhaçado (`resolved`, `gmAdjudicationRequired: false`), ZERO rastro do filactério oculto!
+    expect(playerMixedDto.status).toBe("resolved");
+    expect(playerMixedDto.gmAdjudicationRequired).toBe(false);
+    expect(playerMixedDto.gmHiddenOutcomeCount).toBeUndefined();
+    expect(playerMixedDto.objectOutcomes).toHaveLength(1);
+    expect(playerMixedDto.objectOutcomes![0]!.objectId).toBe(visibleHeldVial.objectId);
+    expect(playerMixedDto.objectOutcomes![0]!.verdict).toBe("shattered");
+    const playerMixedJson = JSON.stringify(playerMixedDto);
+    expect(playerMixedJson).not.toContain(hiddenHeldPhylactery.objectId);
+    expect(playerMixedJson).not.toContain(hiddenHeldPhylactery.name);
+    expect(playerMixedJson).not.toContain("CD 18");
+    expect(playerMixedJson).not.toContain("Resistência 20");
+
+    // GM vê ambos os objetos e `gmHiddenOutcomeCount: 1`
+    expect(gmMixedDto.status).toBe("partial");
+    expect(gmMixedDto.gmAdjudicationRequired).toBe(true);
+    expect(gmMixedDto.gmHiddenOutcomeCount).toBe(1);
+    expect(gmMixedDto.objectOutcomes).toHaveLength(2);
+  });
 });

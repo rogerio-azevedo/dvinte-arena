@@ -261,6 +261,8 @@ export type R2HostPrivateRollRequirement =
       effectiveSr: number;
       /** SRD 3.5: teste de NC contra RM não tem sucesso/falha automática em 20/1 natural. */
       naturalAutoApplies: false;
+      /** ID do objeto protegido quando a RM se aplica a um objeto atendido (ex.: Despedaçar). */
+      subjectObjectId?: string;
       reasonPt: string;
     }
   | {
@@ -357,7 +359,9 @@ export interface R2EnergyAbsorptionDelta {
 export interface R2HostPrivatePlannedEvent extends Omit<CombatEvent, "seq"> {
   visibility: "host-private";
   rollSourceId?: string;
-  /** Quando true, o evento diz respeito a entidade não percebida pelo conjurador e deve ser omitido para jogadores. */
+  /** ID do objeto associado ao evento (ex.: Despedaçar em objeto atendido ou de cena) para projeção estrita por percepção de objeto. */
+  subjectObjectId?: string;
+  /** Quando true, o evento diz respeito a entidade ou objeto não percebido pelo conjurador e deve ser omitido para jogadores. */
   hiddenFromPlayers?: boolean;
   /** Rótulo de visibilidade do CD contido na mensagem/check para redação determinística. */
   containsSecretDcOrSr?: boolean;
@@ -861,6 +865,7 @@ export type R2PublicRollRequirementDto =
       dcVisibility: "public" | "hidden";
       effectiveSr?: number;
       naturalAutoApplies: false;
+      subjectObjectId?: string;
     }
   | {
       visibility: "viewer-redacted";
@@ -934,7 +939,7 @@ export interface R2RedactedResolutionDto {
   visibility: "viewer-redacted";
   viewerRole: R2ViewerRole;
   ok: boolean;
-  status: "invalid" | "blocked" | "needs-rolls" | "resolved" | "partial" | "gm-adjudication";
+  status: "invalid" | "blocked" | "needs-rolls" | "pending-host" | "resolved" | "partial" | "gm-adjudication";
   spellId?: R2SpellId;
   code?: R2ValidationErrorCode;
   error?: string;

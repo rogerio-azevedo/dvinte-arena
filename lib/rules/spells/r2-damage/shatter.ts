@@ -14,6 +14,7 @@ import type { Combatant } from "../../types";
 import { computeSpellRangeFeet } from "../runtime-contract";
 import { getR2SpellSpec } from "./specs";
 import {
+  GENERIC_UNPERCEIVED_OBJECT_ERROR,
   assertDirectCombatantPerceived,
   assertDirectObjectPerceived,
   buildR2FrozenRollPlan,
@@ -656,6 +657,14 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
   // ==========================================================================
   if (request.mode === "single-solid-object") {
     const weightLimitLb = computeShatterSingleObjectWeightLimitLb(cl);
+
+    // Gate obrigatório de percepção explícita do OBJETO ANTES de consultar `request.objects`
+    // (visibilidade do portador JAMAIS implica visibilidade do item; zero oráculo de existência).
+    if (request.targetObjectId) {
+      const objPermErr = assertDirectObjectPerceived(perception, request.targetObjectId);
+      if (objPermErr) return objPermErr;
+    }
+
     const obj = request.targetObjectId
       ? request.objects?.find((o) => o.objectId === request.targetObjectId)
       : undefined;
@@ -717,13 +726,13 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
       ? state.combatants.find((c) => c.id === obj.holderCombatantId && !hasCondition(c, "dead") && c.hp > -10)
       : undefined;
 
-    // Gate obrigatório de percepção ANTES de checar alcance/metadados (erro genérico sem nome/ID).
+    // Se o objeto percebido é portado por um combatente ativo, o portador também deve estar percebido
+    // (erro genérico de objeto sem revelar nome/ID do portador).
     if (holder) {
       const holderPermErr = assertDirectCombatantPerceived(perception, holder.id);
-      if (holderPermErr) return holderPermErr;
-    } else {
-      const objPermErr = assertDirectObjectPerceived(perception, obj.objectId);
-      if (objPermErr) return objPermErr;
+      if (holderPermErr) {
+        return r2Failure("TARGET_NOT_PERCEIVED", GENERIC_UNPERCEIVED_OBJECT_ERROR);
+      }
     }
 
     const objPos = holder ? holder.position : obj.position;
@@ -809,6 +818,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         events: [
           {
             visibility: "host-private",
+            subjectObjectId: obj.objectId,
             hiddenFromPlayers: false,
             type: "info",
             actorId: actor.id,
@@ -863,6 +873,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         events: [
           {
             visibility: "host-private",
+            subjectObjectId: obj.objectId,
             hiddenFromPlayers: false,
             type: "info",
             actorId: actor.id,
@@ -925,6 +936,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         events: [
           {
             visibility: "host-private",
+            subjectObjectId: obj.objectId,
             hiddenFromPlayers: false,
             type: "info",
             actorId: actor.id,
@@ -949,6 +961,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         spec,
         effectiveCl: cl,
         perceivedByCaster: true,
+        subjectObjectId: obj.objectId,
         loweredVoluntarily: hasIdInCollection(request.loweredSrTargetIds, holder.id),
         injectedRoll: findSrRoll(request.rolls?.srChecks, `${holder.id}:${obj.objectId}`, holder.id),
       });
@@ -984,6 +997,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
               penetrationBonus: srEval.penetration,
               effectiveSr: srEval.effectiveSr,
               naturalAutoApplies: false,
+              subjectObjectId: obj.objectId,
               reasonPt: `RM de ${holder.name} protegendo objeto atendido "${obj.name}" contra Despedaçar.`,
             },
           ],
@@ -1057,6 +1071,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
           evasionEligible: false,
         },
         perceivedByCaster: true,
+        subjectObjectId: obj.objectId,
         injectedRoll: findSaveRoll(request.rolls?.saves, `${holder.id}:${obj.objectId}`, holder.id),
         affectsObjects: true,
       });
@@ -1167,6 +1182,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
       const msg = `${obj.name} (${obj.weightLb} lb ≤ ${weightLimitLb} lb) é despedaçado em fragmentos por Despedaçar.`;
       events.push({
         visibility: "host-private",
+        subjectObjectId: obj.objectId,
         hiddenFromPlayers: false,
         type: "info",
         actorId: actor.id,
@@ -1219,6 +1235,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
     const partialReason = `Resolução parcial: "${obj.name}" (${obj.weightLb} lb ≤ ${weightLimitLb} lb) seria despedaçado pela regra SRD 3.5, mas a durabilidade/quebra do item não está modelada no motor — Mestre deve aplicar/adjudicar a destruição sem mutação silenciosa.`;
     events.push({
       visibility: "host-private",
+      subjectObjectId: obj.objectId,
       hiddenFromPlayers: false,
       type: "info",
       actorId: actor.id,
@@ -1380,11 +1397,12 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
     const holder = obj.holderCombatantId
       ? state.combatants.find((c) => c.id === obj.holderCombatantId && !hasCondition(c, "dead") && c.hp > -10)
       : undefined;
+    // Regra estrita de privacidade: ver o portador JAMAIS implica ver o item carregado;
+    // o objeto precisa constar explicitamente em `perception.perceivedObjectIds`.
+    const objectExplicitlyPerceived = hasIdInCollection(perception.perceivedObjectIds, obj.objectId);
     const perceivedObj = holder
-      ? hasIdInCollection(perception.perceivedCombatantIds, holder.id)
-      : perception.perceivedObjectIds
-        ? hasIdInCollection(perception.perceivedObjectIds, obj.objectId)
-        : false;
+      ? objectExplicitlyPerceived && hasIdInCollection(perception.perceivedCombatantIds, holder.id)
+      : objectExplicitlyPerceived;
     const objPos = holder ? holder.position : obj.position;
     const objElev = holder
       ? combatantElevationFeet(state.map, holder)
@@ -1449,6 +1467,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
       });
       events.push({
         visibility: "host-private",
+        subjectObjectId: obj.objectId,
         hiddenFromPlayers: !perceivedObj,
         type: "info",
         actorId: actor.id,
@@ -1478,6 +1497,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
       });
       events.push({
         visibility: "host-private",
+        subjectObjectId: obj.objectId,
         hiddenFromPlayers: !perceivedObj,
         type: "info",
         actorId: actor.id,
@@ -1529,6 +1549,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         spec,
         effectiveCl: cl,
         perceivedByCaster: perceivedObj,
+        subjectObjectId: obj.objectId,
         loweredVoluntarily: hasIdInCollection(request.loweredSrTargetIds, holder.id),
         injectedRoll: findSrRoll(request.rolls?.srChecks, `${holder.id}:${obj.objectId}`, holder.id),
       });
@@ -1547,6 +1568,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
           penetrationBonus: srEval.penetration,
           effectiveSr: srEval.effectiveSr,
           naturalAutoApplies: false,
+          subjectObjectId: obj.objectId,
           reasonPt: `RM de ${holder.name} protegendo "${obj.name}" na área de Despedaçar.`,
         });
         continue;
@@ -1591,6 +1613,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
           evasionEligible: false,
         },
         perceivedByCaster: perceivedObj,
+        subjectObjectId: obj.objectId,
         injectedRoll: findSaveRoll(request.rolls?.saves, `${holder.id}:${obj.objectId}`, holder.id),
         affectsObjects: true,
       });
@@ -1664,6 +1687,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
       });
       events.push({
         visibility: "host-private",
+        subjectObjectId: obj.objectId,
         hiddenFromPlayers: !perceivedObj,
         type: "info",
         actorId: actor.id,
@@ -1693,6 +1717,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
       });
       events.push({
         visibility: "host-private",
+        subjectObjectId: obj.objectId,
         hiddenFromPlayers: !perceivedObj,
         type: "info",
         actorId: actor.id,
@@ -1746,7 +1771,11 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
   if (!lockCheck.ok) return lockCheck;
 
   const gmRequired = gmReasons.length > 0;
+  const anyHiddenOutcome = outcomes.some((o) => !o.perceivedByCaster && o.verdict !== "unaffected-outside-area");
   const status = !gmRequired ? "resolved" : anyAutomatedResolution ? "partial" : "gm-adjudication";
+  // Se o único motivo de `gm-adjudication` for objeto oculto, a magia em área foi conjurada normalmente
+  // e gasta espaço para não criar oráculo de presença via saldo de slots.
+  const shouldSpend = status !== "gm-adjudication" || anyHiddenOutcome;
   return {
     ok: true,
     visibility: "host-private",
@@ -1757,8 +1786,8 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
     aooContract,
     executionReceipt: lockCheck.receipt,
     rangeFeet,
-    shouldSpendSlot: status !== "gm-adjudication",
-    shouldSpendAction: status !== "gm-adjudication",
+    shouldSpendSlot: shouldSpend,
+    shouldSpendAction: shouldSpend,
     objectOutcomes: outcomes,
     gmAdjudicationRequired: gmRequired,
     gmAdjudicationReasonsPt: gmReasons,

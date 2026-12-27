@@ -991,6 +991,7 @@ export function evaluateAuthoritativeSrCheck(input: {
   spec: R2SpellSpec;
   effectiveCl: number;
   perceivedByCaster: boolean;
+  subjectObjectId?: string;
   loweredVoluntarily?: boolean;
   injectedRoll?: R2AuthoritativeD20Roll;
 }):
@@ -998,7 +999,17 @@ export function evaluateAuthoritativeSrCheck(input: {
   | { status: "needs-roll"; effectiveSr: number; penetration: number }
   | { status: "resolved"; record: R2SrResolutionRecord; event: R2HostPrivatePlannedEvent }
   | R2ValidationFailure {
-  const { state, actor, target, spec, effectiveCl, perceivedByCaster, loweredVoluntarily, injectedRoll } = input;
+  const {
+    state,
+    actor,
+    target,
+    spec,
+    effectiveCl,
+    perceivedByCaster,
+    subjectObjectId,
+    loweredVoluntarily,
+    injectedRoll,
+  } = input;
   const rulesVersion: CombatRuleVersion = state.rulesVersion ?? "checks-v3";
 
   if (!spec.spellResistance.applies || target.id === actor.id || loweredVoluntarily) {
@@ -1023,6 +1034,7 @@ export function evaluateAuthoritativeSrCheck(input: {
     };
     const event: R2HostPrivatePlannedEvent = {
       visibility: "host-private",
+      ...(subjectObjectId ? { subjectObjectId } : {}),
       hiddenFromPlayers: !perceivedByCaster,
       containsSecretDcOrSr: true,
       type: "spell-resistance",
@@ -1087,6 +1099,7 @@ export function evaluateAuthoritativeSrCheck(input: {
   };
   const event: R2HostPrivatePlannedEvent = {
     visibility: "host-private",
+    ...(subjectObjectId ? { subjectObjectId } : {}),
     hiddenFromPlayers: !perceivedByCaster,
     containsSecretDcOrSr: true,
     type: "spell-resistance",
@@ -1134,13 +1147,25 @@ export function evaluateAuthoritativeSave(input: {
   dc: number;
   saveCtx: SaveContext;
   perceivedByCaster: boolean;
+  subjectObjectId?: string;
   injectedRoll?: R2AuthoritativeSaveRoll;
   affectsObjects?: boolean;
 }):
   | { status: "needs-roll"; bonus: number; modifiers: readonly RollModifier[]; naturalAuto: boolean }
   | { status: "resolved"; record: R2SaveResolutionRecord; event: R2HostPrivatePlannedEvent }
   | R2ValidationFailure {
-  const { state, actor, target, saveType, dc, saveCtx, perceivedByCaster, injectedRoll, affectsObjects } = input;
+  const {
+    state,
+    actor,
+    target,
+    saveType,
+    dc,
+    saveCtx,
+    perceivedByCaster,
+    subjectObjectId,
+    injectedRoll,
+    affectsObjects,
+  } = input;
   const rulesVersion: CombatRuleVersion = state.rulesVersion ?? "checks-v3";
   const naturalAuto = rulesVersion === "checks-v3";
   const label = SAVE_LABEL[saveType];
@@ -1156,6 +1181,7 @@ export function evaluateAuthoritativeSave(input: {
     };
     const event: R2HostPrivatePlannedEvent = {
       visibility: "host-private",
+      ...(subjectObjectId ? { subjectObjectId } : {}),
       hiddenFromPlayers: !perceivedByCaster,
       containsSecretDcOrSr: true,
       type: "save",
@@ -1219,6 +1245,7 @@ export function evaluateAuthoritativeSave(input: {
   };
   const event: R2HostPrivatePlannedEvent = {
     visibility: "host-private",
+    ...(subjectObjectId ? { subjectObjectId } : {}),
     hiddenFromPlayers: !perceivedByCaster,
     containsSecretDcOrSr: true,
     type: "save",
