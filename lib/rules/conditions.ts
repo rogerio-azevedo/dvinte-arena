@@ -1,3 +1,4 @@
+import {hasConditionClock,noteUntrackedConditionOverlap} from "./condition-clock";
 import { absorbTemporaryHp, clearTemporaryHp, reconcileTemporaryHpSources } from "./temporary-hp";
 import { bypassesDrClause, resolveHighestApplicableDr } from "./ability-damage";
 import { consumeActiveEffectDrAbsorption, hasFreedomOfMovement } from "./spells/p1a-rules";
@@ -7,7 +8,7 @@ export function hasCondition(c: Combatant, condition: Condition): boolean {
   return c.conditions.includes(condition);
 }
 
-export function addCondition(c: Combatant, condition: Condition): void {
+export function addCondition(c: Combatant, condition: Condition, fromTimedEffect=false): void {
   if (hasFreedomOfMovement(c) && (condition === "paralyzed" || condition === "entangled")) {
     return;
   }
@@ -20,11 +21,14 @@ export function addCondition(c: Combatant, condition: Condition): void {
   ) {
     return;
   }
+  if(c.conditions.includes(condition)&&!fromTimedEffect)noteUntrackedConditionOverlap(c,condition);
   if (!c.conditions.includes(condition)) c.conditions.push(condition);
 }
 
 export function removeCondition(c: Combatant, condition: Condition): void {
   c.conditions = c.conditions.filter((item) => item !== condition);
+  for(const e of c.activeEffects??[])if(e.untrackedConditionClaims?.includes(condition))
+    e.untrackedConditionClaims=e.untrackedConditionClaims.filter(c=>c!==condition);
 }
 
 export function isHelpless(
@@ -306,9 +310,15 @@ export function canAct(c: Combatant): boolean {
 
 export function applyActiveEffect(c: Combatant, effect: ActiveEffect): void {
   const existing = c.activeEffects ?? [];
+  // Anchored casts are independent occurrences, never collapse into an ordinary
+  // effect of the same spec/source. Same id is an idempotent receipt/replay.
+  if(hasConditionClock(effect)&&existing.some(e=>e.id===effect.id))return;
+  const rawClaims=existing.flatMap(e=>e.untrackedConditionClaims??[]).filter(c=>effect.conditions.includes(c));
+  if(rawClaims.length)effect={...effect,untrackedConditionClaims:[...new Set([...(effect.untrackedConditionClaims??[]),...rawClaims])]};
   // Atualiza efeito equivalente (mesmo specId + origem) mantendo a maior duração restante.
   const idx = existing.findIndex(
     (item) =>
+      !hasConditionClock(item)&&!hasConditionClock(effect)&&
       item.effectSpecId === effect.effectSpecId &&
       (item.sourceActorId ?? "") === (effect.sourceActorId ?? ""),
   );
@@ -337,7 +347,7 @@ export function applyActiveEffect(c: Combatant, effect: ActiveEffect): void {
     c.activeEffects = [...existing, effect];
   }
   for (const cond of effect.conditions) {
-    addCondition(c, cond);
+    addCondition(c, cond, true);
   }
 }
 
@@ -351,7 +361,7 @@ export function tickActiveEffects(c: Combatant): ActiveEffect[] {
   const kept: ActiveEffect[] = [];
   const expired: ActiveEffect[] = [];
   for (const eff of effects) {
-    if (eff.remainingRounds === undefined || eff.remainingRounds === null) {
+    if (hasConditionClock(eff)||eff.remainingRounds === undefined || eff.remainingRounds === null) {
       kept.push(eff);
       continue;
     }
@@ -371,9 +381,10 @@ export function tickActiveEffects(c: Combatant): ActiveEffect[] {
     for (const eff of kept) {
       for (const cond of eff.conditions) stillHeld.add(cond);
     }
+    const rawClaims=new Set(expired.flatMap(e=>e.untrackedConditionClaims??[]));
     for (const eff of expired) {
       for (const cond of eff.conditions) {
-        if (!stillHeld.has(cond)) removeCondition(c, cond);
+        if (!stillHeld.has(cond)&&!rawClaims.has(cond)) removeCondition(c, cond);
       }
     }
   }

@@ -1,3 +1,4 @@
+import {reconcileR4Runtime,resolveR4RuntimePhase,afterR4RuntimePhase,type R4RuntimeHostContext} from "@/lib/rules/spells/r4-host-runtime";
 import { abilityModifier } from "@/lib/rules/character";
 import {
   SAVE_LABEL,
@@ -88,6 +89,7 @@ import type {
 } from "./types";
 
 export interface InteractiveCombatHooks {
+  r4HostContext?:()=>R4RuntimeHostContext|undefined;
   log: (state: CombatState, event: CombatEvent) => void;
   hurt: (state: CombatState, target: Combatant, amount: number, opts?: DamageOptions | CombatEvent["type"]) => number;
   hurtFlameStrikeSplit: (
@@ -415,7 +417,7 @@ export function reconcilePendingRollsOnState(
   const ir = state.interactiveRolls;
   if (!ir?.enabled) return 0;
 
-  let cancelled = 0;
+  let cancelled = settleCtx ? reconcileR4Runtime(state,settleCtx.hooks.r4HostContext?.(),nowMs??Date.now(),settleCtx.hooks.log) : 0;
   const toCancel: { req: PendingRollRequest; reason: string }[] = [];
   const deadCasterGroups = new Set<string>();
 
@@ -660,6 +662,7 @@ function resolveSinglePendingRoll(
   let result: CanonicalRollResult;
 
   switch (cont.kind) {
+    case "r4-host-phase": {result=resolveR4RuntimePhase(state,req,hooks.r4HostContext?.(),rng,hooks.log);break;}
     case "initiative-entry": {
       const actor = state.combatants.find((c) => c.id === cont.combatantId);
       if (!actor) throw new Error("Combatente de iniciativa não encontrado");
@@ -3316,6 +3319,7 @@ function resolveSinglePendingRoll(
     version: req.version + 1,
   };
   archiveResolvedRoll(ir, archived);
+  if(cont.kind==="r4-host-phase")afterR4RuntimePhase(state,hooks.r4HostContext?.(),rng,nowMs,hooks.log);
   if (autoDefenderFollowup) {
     resolveSinglePendingRoll(state, autoDefenderFollowup, rng, "auto-ai", undefined, nowMs, hooks);
   }

@@ -6,6 +6,7 @@ import {
   type SaveContext,
 } from "../../checks";
 import { effectiveAbilityScore } from "../../combat/maneuvers";
+import { preparedSpellCastMetrics } from "../../combat/spell-cast-metrics";
 import { penetrationBonus, spellFocusBonus } from "../../combat/feats";
 import { hasCondition } from "../../conditions";
 import { hasAntimagicSuppressionAt } from "../../flight";
@@ -881,8 +882,9 @@ export function validateR2CastOrigin(
 
   const clCheck = resolveCanonicalRawCasterLevel(prog.casterLevel, hostOrigin);
   if (!clCheck.ok) return clCheck;
-  const neg = activeNegativeLevels(actor);
-  const effectiveCl = Math.max(1, clCheck.rawCl - neg);
+  const metrics = preparedSpellCastMetrics(actor, spellAbility, nativeCircle, spec.school, clCheck.rawCl);
+  const neg = metrics.negativeLevelPenalty;
+  const effectiveCl = metrics.effectiveCasterLevel;
   const aooContract = evaluateR2AooAndAntimagicContract(state, actor, nativeCircle, defensive);
   if (aooContract.casterInAntimagic) {
     return r2Failure(
@@ -891,8 +893,8 @@ export function validateR2CastOrigin(
       aooContract,
     );
   }
-  const abMod = abilityModifier(abilityScore);
-  const focus = spellFocusBonus(actor, spec.school);
+  const abMod = metrics.abilityMod;
+  const focus = metrics.focus;
   return {
     ok: true,
     origin: {
@@ -905,7 +907,7 @@ export function validateR2CastOrigin(
       rawCasterLevel: clCheck.rawCl,
       negativeLevelPenalty: neg,
       effectiveCasterLevel: effectiveCl,
-      saveDc: 10 + nativeCircle + abMod + focus,
+      saveDc: metrics.saveDc,
       dcBreakdown: {
         base: 10,
         spellCircle: nativeCircle,

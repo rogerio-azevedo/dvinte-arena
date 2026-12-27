@@ -391,6 +391,14 @@ export type ActiveEffectDurationKind =
 
 export type ActiveEffectVisibility = "public" | "owner-only" | "gm-only";
 
+/** Optional condition timing only. Old effects keep target-turn semantics. */
+export type ActiveEffectConditionClock =
+  | { version:"condition-clock-v1"; mode:"caster-initiative"; casterActorId:string; castActionId:string;
+      initiativeTotal:number; tieBeforeIds:string[]; tieAfterIds:string[]; lastBoundaryRound:number }
+  | { version:"condition-clock-v1"; mode:"encounter-round"; casterActorId:string; castActionId:string; lastBoundaryRound:number }
+  | { version:"condition-clock-v1"; mode:"game-time"; casterActorId:string; castActionId:string }
+  | { version:"condition-clock-v1"; mode:"manual"; casterActorId:string; castActionId:string };
+
 export interface ActiveEffect {
   id: string;
   effectSpecId: string;
@@ -399,6 +407,10 @@ export interface ActiveEffect {
   appliedRound: number;
   durationRounds?: number | null;
   remainingRounds?: number | null;
+  /** Host-created timing for conditions only; never attached to ordinary legacy effects. */
+  conditionClock?: ActiveEffectConditionClock;
+  /** Preserve a later raw condition application if its independent duration is not known. */
+  untrackedConditionClaims?: Condition[];
   /** Semântica explícita de duração (evita interpretar `null` automaticamente como permanente). */
   durationKind?: ActiveEffectDurationKind;
   /** Duração total/restante em segundos de jogo (1 rodada = 6s), opcional para efeitos longos fora de combate. */

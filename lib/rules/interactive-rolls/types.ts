@@ -1,3 +1,4 @@
+import type {R4RuntimeLedger,R4RuntimeReceipt} from "@/lib/rules/spells/r4-host-runtime";
 import type {
   Ability,
   AnyspellPreparationMeta,
@@ -156,6 +157,7 @@ export interface PendingSpellSrBatch extends SpellSrCastMetadata {
 }
 
 export type RollContinuation =
+  | {kind:"r4-host-phase";actionId:string;phaseId:string}
   | {
       kind: "initiative-entry";
       combatantId: string;
@@ -742,6 +744,9 @@ export interface InteractiveRollsState {
   pendingSpellSrBatches?: Record<string, PendingSpellSrBatch>;
   /** Ledger server-only de lotes de RM já concluídos (impede execução dupla em replay/corrida). */
   settledSpellSrBatchIds?: string[];
+  /** Host-only R4 pilot ledger, never projected to a viewer. */
+  pendingR4Cast?:R4RuntimeLedger;
+  settledR4Casts?:R4RuntimeReceipt[];
 }
 
 /**

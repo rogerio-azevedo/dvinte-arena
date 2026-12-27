@@ -213,9 +213,9 @@ describe("P1A — Contrato, honestidade de badges e débito canônico dos 14 IDs
     expect(summary.playableRuntimeCount).toBe(119);
     expect(summary.byCatalogSupport).toEqual({
       automated: 61,
-      partial: 38,
+      partial: 56,
       manual: 0,
-      reference: 30, // 59 anteriores menos 29 rotas com prova real
+      reference: 12, // 59 anteriores menos 47 rotas com prova real
     });
 
     const shardById = new Map(getSpellShard().map((s) => [s.id, s]));

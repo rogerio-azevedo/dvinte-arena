@@ -1,3 +1,4 @@
+import type {R4GmFactsInput,R4PersistedHostFacts,R4CapturedOrigin} from "@/lib/rules/spells/r4-scene-facts";
 import type { BoardScenePreset } from "@/lib/minis/caravan-scenery";
 import type { MusicSessionPresetId } from "@/lib/audio/music-catalog";
 import type { DiceCustomization } from "@/lib/dice3d/styles";
@@ -355,6 +356,9 @@ export interface GmEncounterRunData {
   outcomeNote?: string;
   clock?: GmRunClock;
   vision?: SessionVisionState;
+  /** Private, host-only R4 metadata; NEVER serialize through viewer projections. */
+  r4HostFacts?: R4PersistedHostFacts;
+  r4CapturedOrigins?: readonly R4CapturedOrigin[];
 }
 
 export type GmEventVisibility = "public" | "actor-private" | "gm-secret";
@@ -514,8 +518,20 @@ export interface GmSessionSnapshotBase {
   serverNowMs?: number;
 }
 
+/** Minimal pilot availability. No scene facts, target lists or private ledger. */
+export interface R4PlayerPilotView {
+  entries: {actorId:string;preparedEntryId:string;spellId:"dictum";domainRestricted:boolean}[];
+  pending: boolean;
+}
+export interface R4GmPilotView {
+  status:"manual"|"confirmed"|"pending";
+  publicScene:boolean;
+  /** Only values independently canonical in combat, never inferred defaults. */
+  actors:{actorId:string;name:string;alignment?:string;hitDiceCount?:number;creatureType?:string}[];
+}
 export interface PlayerSessionSnapshot extends GmSessionSnapshotBase {
   viewerRole: "player";
+  r4Pilot?:R4PlayerPilotView;
   ownedArtifacts?: PlayerOwnedArtifactView[];
   artifactRevelations?: PlayerArtifactRevelationView[];
   /** Somente pares mínimos `{ prestigeClassId, allowedAlignment }` ativos para o herói do próprio jogador. */
@@ -542,6 +558,7 @@ export interface PlayerSessionSnapshot extends GmSessionSnapshotBase {
 
 export interface GmSessionSnapshot extends GmSessionSnapshotBase {
   viewerRole: "gm";
+  r4Pilot?:R4GmPilotView;
   privateNotes?: string;
   publishedEncounters: Array<{
     encounterId: string;
@@ -740,6 +757,10 @@ export type GmSessionCommand =
   | { type: "ai_play_unit_turn"; actorId?: string }
   | { type: "set_unit_control"; combatantId: string; control: GmUnitControl }
   | { type: "gm_intervene"; intervention: GmIntervention }
+  | { type: "gm_set_r4_scene_facts"; facts:R4GmFactsInput }
+  | { type:"r4_cast_prepared";actorId:string;preparedEntryId:string;spellId:"dictum" }
+  | { type:"r4_cancel_cast" }
+  | { type:"gm_disable_r4_pilot" }
   | { type: "roll_check"; check: GmAdHocCheckInput }
   | { type: "pause_session"; reason?: string }
   | { type: "resume_session" }

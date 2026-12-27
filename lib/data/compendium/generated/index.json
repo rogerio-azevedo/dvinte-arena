@@ -4766,10 +4766,11 @@
       "circulo-6"
     ],
     "summaryPt": "Abjuração · 1 ação padrão · Alcance: 3 m (10 pés) · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -8970,10 +8971,11 @@
       "circulo-2"
     ],
     "summaryPt": "Necromancia · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Fortitude anula.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -11053,10 +11055,11 @@
       "circulo-4"
     ],
     "summaryPt": "Abjuração · 1 minuto · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: See text.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -13280,10 +13283,11 @@
       "circulo-1"
     ],
     "summaryPt": "Encantamento [Afeta a Mente] · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Vontade anula.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -19560,10 +19564,11 @@
       "circulo-2"
     ],
     "summaryPt": "Evocação [Escuridão] · 1 ação padrão · Alcance: Toque · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -19624,10 +19629,11 @@
       "circulo-2"
     ],
     "summaryPt": "Transmutação · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -19689,10 +19695,11 @@
       "circulo-3"
     ],
     "summaryPt": "Evocação [Luz] · 1 ação padrão · Alcance: Toque · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -27765,10 +27772,11 @@
       "circulo-3"
     ],
     "summaryPt": "Transmutação · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -27796,10 +27804,11 @@
       "circulo-2"
     ],
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -30136,10 +30145,11 @@
       "circulo-2"
     ],
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Vontade anula.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -35113,10 +35123,11 @@
       "circulo-4"
     ],
     "summaryPt": "Encantamento [Afeta a Mente] · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Vontade anula.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -40040,10 +40051,11 @@
       "circulo-0"
     ],
     "summaryPt": "Evocação [Luz] · 1 ação padrão · Alcance: Toque · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -46790,10 +46802,11 @@
       "circulo-1"
     ],
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: 6 m (20 pés) · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -50206,10 +50219,11 @@
       "circulo-4"
     ],
     "summaryPt": "Transmutação · 1 ação padrão · Alcance: Toque · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -61814,10 +61828,11 @@
       "circulo-2"
     ],
     "summaryPt": "Adivinhação · 1 ação padrão · Alcance: Pessoal · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -63579,10 +63594,11 @@
       "circulo-2"
     ],
     "summaryPt": "Ilusão · 1 ação padrão · Alcance: Longo (120 m + 12 m/nível) · Resistência: Vontade anula.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -64433,10 +64449,11 @@
       "circulo-3"
     ],
     "summaryPt": "Conjuração [Frio] · 1 ação padrão · Alcance: Longo (120 m + 12 m/nível) · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -64903,10 +64920,11 @@
       "circulo-4"
     ],
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,

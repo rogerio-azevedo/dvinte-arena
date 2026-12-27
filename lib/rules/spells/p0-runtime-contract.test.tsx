@@ -143,9 +143,9 @@ describe("P0 — Contrato único de execução, identidade canônica e cobertura
     expect(summary.variableRangeScalingCount).toBe(23);
     expect(summary.byCatalogSupport).toEqual({
       automated: 61,
-      partial: 5,
+      partial: 13,
       manual: 0,
-      reference: 14, // 9 runtime não promovidos + 2 Anyspell + 3 verbetes
+      reference: 6, // 1 runtime não promovido + 2 Anyspell + 3 verbetes
     });
     expect(summary.byRoute).toEqual({
       "spell-effects": 69,
@@ -203,11 +203,11 @@ describe("P0 — Contrato único de execução, identidade canônica e cobertura
     const byId = new Map(
       view.progressions[0]!.circles.flatMap((c) => c.normalOccurrences).map((o) => [o.spellId, o]),
     );
-    expect(byId.get("light")?.support).toBe("reference");
-    expect(byId.get("darkvision")?.support).toBe("reference");
-    expect(byId.get("see-invisibility")?.support).toBe("reference");
-    expect(byId.get("fly")?.support).toBe("reference");
-    expect(byId.get("polymorph")?.support).toBe("reference");
+    expect(byId.get("light")?.support).toBe("partial");
+    expect(byId.get("darkvision")?.support).toBe("partial");
+    expect(byId.get("see-invisibility")?.support).toBe("partial");
+    expect(byId.get("fly")?.support).toBe("partial");
+    expect(byId.get("polymorph")?.support).toBe("partial");
     expect(byId.get("fireball")?.support).toBe("partial");
 
     // Catálogo MCP vê 119 executáveis (75 P0 + 12 P1A + 12 P1B + 16 P2 + 4 R2-B; 5 bloqueadas fail-closed) e mantém compendiumSupport honesto
@@ -231,7 +231,7 @@ describe("P0 — Contrato único de execução, identidade canônica e cobertura
     expect(darkvisionItem).toMatchObject({
       id: "darkvision",
       supportStatus: "executable",
-      compendiumSupport: "reference",
+      compendiumSupport: "partial",
     });
   });
 

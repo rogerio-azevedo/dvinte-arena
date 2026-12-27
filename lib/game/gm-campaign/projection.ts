@@ -989,6 +989,7 @@ export function projectEncounterRunForGm(input: {
     });
   }
   const gmCombat = structuredClone(input.run.combat);
+  if(gmCombat.interactiveRolls){delete gmCombat.interactiveRolls.pendingR4Cast;delete gmCombat.interactiveRolls.settledR4Casts;}
   gmCombat.log = gmCombat.log.map((event, index) => ({
     ...event,
     seq: event.seq ?? index,
@@ -1562,6 +1563,8 @@ export function projectSessionSnapshot(input: {
   phase: GmSessionPhase;
   revision: number;
   viewerRole: GmMemberRole;
+  r4PlayerPilot?:import("./types").R4PlayerPilotView;
+  r4GmPilot?:import("./types").R4GmPilotView;
   viewingAsPlayer?: boolean;
   /** Apenas GM + viewingAsPlayer: simula a visão exata pelos olhos de um herói específico. */
   inspectHeroId?: string | null;
@@ -1757,6 +1760,7 @@ export function projectSessionSnapshot(input: {
       phase: input.phase,
       revision: input.revision,
       viewerRole: "player",
+      ...(input.viewerRole==="player"&&input.r4PlayerPilot?{r4Pilot:input.r4PlayerPilot}:{}),
       viewingAsPlayer: Boolean(input.viewingAsPlayer),
       ...(input.viewingAsPlayer ? { viewingAsHeroId: effectiveInspectHeroId } : {}),
       you: input.viewerUserId,
@@ -1833,6 +1837,7 @@ export function projectSessionSnapshot(input: {
     phase: input.phase,
     revision: input.revision,
     viewerRole: "gm",
+    ...(input.r4GmPilot?{r4Pilot:input.r4GmPilot}:{}),
     viewingAsPlayer: false,
     you: input.viewerUserId,
     ...(input.artifactsEnabled !== undefined ? { artifactsEnabled: input.artifactsEnabled } : {}),

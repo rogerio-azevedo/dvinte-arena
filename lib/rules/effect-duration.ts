@@ -1,3 +1,4 @@
+import {hasConditionClock,isDetachedConditionClock} from "./condition-clock";
 import type { ActiveEffect, Condition } from "./types";
 
 export const EFFECT_ROUND_SECONDS = 6;
@@ -145,6 +146,11 @@ export function tickActiveEffectsGameTime(
 
   for (const eff of sanitized) {
     const kind = eff.durationKind;
+    // An undetached/invalid combat anchor is not a game-time clock. Explicit
+    // cleanup may still remove it; otherwise avoid guessing elapsed time.
+    if(hasConditionClock(eff)&&!isDetachedConditionClock(eff)){
+      if(clearTemporary)expired.push(eff);else next.push(eff);continue;
+    }
 
     // 1. Efeito permanente sobrevive ao relógio e ao descanso comum
     if (kind === "permanent") {
@@ -230,9 +236,10 @@ export function tickActiveEffectsGameTime(
     for (const c of eff.conditions) survivingConditions.add(c);
   }
   const removedConditionSet = new Set<Condition>();
+  const rawClaims=new Set(expired.flatMap(e=>e.untrackedConditionClaims??[]));
   for (const eff of expired) {
     for (const c of eff.conditions) {
-      if (!survivingConditions.has(c)) removedConditionSet.add(c);
+      if (!survivingConditions.has(c)&&!rawClaims.has(c)) removedConditionSet.add(c);
     }
   }
 

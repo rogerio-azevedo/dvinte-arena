@@ -174,6 +174,7 @@ export function hasPendingCombatResolution(
   if (state.pendingAoo || state.pendingHellfireShield) return true;
   const ir = state.interactiveRolls;
   if (!ir?.enabled) return false;
+  if(ir.pendingR4Cast)return true;
   if (ir.pendingSpellSrBatches && Object.keys(ir.pendingSpellSrBatches).length > 0) {
     return true;
   }

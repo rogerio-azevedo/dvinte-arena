@@ -1,3 +1,7 @@
+import {startR4RuntimeAfterDebit,type R4RuntimeHostContext} from "../spells/r4-host-runtime";
+import {isApprovedR4PreflightForState,type R4Preflight} from "../spells/r4-host-preflight";
+import {activateCarriedConditionClocks,advanceConditionClocks,hasAnchoredCondition} from "../condition-clock";
+import { effectiveSpellCasterLevel } from "./spell-cast-metrics";
 import {
   CLERIC_SPONTANEOUS_CURES,
   CLERIC_SPONTANEOUS_INFLICTS,
@@ -437,6 +441,8 @@ import type {
 } from "../types";
 
 export interface ApplyActionOptions {
+  /** Internal GM transaction proof for R4 continuation, never a client action field. */
+  r4HostContext?:R4RuntimeHostContext;
   aooMode?: AooMode;
   /** Predicado explícito de quais combatentes pausam para escolha de AoO quando aooMode === "prompt". */
   shouldPromptAoo?: (reactor: Combatant) => boolean;
@@ -1188,6 +1194,7 @@ export function startCombat(input: {
     ...dedupeCombatantsByCompanion(input.party),
     ...dedupeCombatantsByCompanion(input.monsters),
   ]);
+  activateCarriedConditionClocks(initialCombatants);
   const flightErrors = validateCombatantFlightState({
     map: input.map,
     combatants: initialCombatants,
@@ -1296,6 +1303,10 @@ function stepTurnIndex(state: CombatState): void {
     state.round += 1;
     log(state, { type: "round", message: `Rodada ${state.round}.` });
   }
+  for(const {targetId,effect} of advanceConditionClocks(state)){
+    const target=state.combatants.find(c=>c.id===targetId);
+    log(state,{type:"condition-end",actorId:targetId,targetId,message:`Efeito encerrado em ${target?.name??targetId}: ${effect.label??effect.effectSpecId}.`});
+  }
 }
 
 function revertTransformationIfDead(state: CombatState, target: Combatant): void {
@@ -1370,7 +1381,8 @@ function skipInactive(state: CombatState, rng: Rng): void {
   if (!anyonePending) return;
   let guard = 0;
   while (state.status === "active" && guard < 50) {
-    const actor = currentActor(state);
+    const actor=state.combatants.find(c=>c.id===state.initiative[state.turnIndex]?.id);
+    if(!actor){stepTurnIndex(state);guard+=1;continue;}
     if (hasCondition(actor, "dead") || actor.hp <= -10 || (actor.kind === "monster" && actor.hp <= 0)) {
       revertTransformationIfDead(state, actor);
       reconcileAirborneAfterStateChange(state, actor, rng, flightHooks(), "abatido no ar");
@@ -1885,7 +1897,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
         revertSizeGrowthEffectsOnCombatant(state, actor, expired, (ev) => log(state, ev));
         syncLegacyCombatantBuffFields(actor);
       }
-      removeCondition(actor, "dazed"); // não prolonga atordoamento de um turno sobre o cower
+      if(!hasAnchoredCondition(actor,"dazed"))removeCondition(actor,"dazed"); // legado de um turno, preserve clock ancorado
       resolveEndOfEffectSacrifices(state, actor, expired, rng);
       handleFlightEffectsRemoved(state, actor, expired, rng, flightHooks(), "expired");
       log(state, { type: "condition", tag: "rebuked", actorId: actor.id, targetId: actor.id,
@@ -1899,7 +1911,18 @@ function skipInactive(state: CombatState, rng: Rng): void {
       continue;
     }
     if (hasCondition(actor, "dazed")) {
-      removeCondition(actor, "dazed");
+      if(!hasAnchoredCondition(actor,"dazed"))removeCondition(actor,"dazed");
+      else {
+        // Target-turn clock still ticks independent ordinary effects.
+        const expired=tickActiveEffects(actor);
+        if(expired.length){
+          revertSizeGrowthEffectsOnCombatant(state,actor,expired,ev=>log(state,ev));
+          syncLegacyCombatantBuffFields(actor);
+          resolveEndOfEffectSacrifices(state,actor,expired,rng);
+          handleFlightEffectsRemoved(state,actor,expired,rng,flightHooks(),"expired");
+          for(const eff of expired)log(state,{type:"condition-end",actorId:actor.id,targetId:actor.id,message:`Efeito encerrado em ${actor.name}: ${eff.label??eff.effectSpecId}.`});
+        }
+      }
       log(state, {
         type: "daze",
         actorId: actor.id,
@@ -2010,7 +2033,7 @@ function finishParalyzedTurn(
   broken: boolean,
   rng: Rng,
 ): void {
-  if (hasCondition(actor, "dazed")) {
+  if (hasCondition(actor, "dazed")&&!hasAnchoredCondition(actor,"dazed")) {
     removeCondition(actor, "dazed");
   }
   const expired = tickActiveEffects(actor);
@@ -2104,7 +2127,7 @@ function flightHooks(): FlightRuntimeHooks {
 }
 
 function advanceTurn(state: CombatState, rng: Rng, fromAction: boolean): void {
-  if (state.status !== "active") return;
+  if (state.status !== "active"||hasPendingCombatResolution(state)) return;
   const actor = currentActor(state);
   if (
     actor.pendingSpellCast &&
@@ -5848,13 +5871,12 @@ function effectiveCasterLevelForSpell(
   actor: Combatant,
   entry?: CombatPreparedSpellEntry,
 ): number {
-  const neg = activeNegativeLevels(actor);
-  if (entry?.viaAnyspell?.casterLevel) return Math.max(1, entry.viaAnyspell.casterLevel - neg);
+  if (entry?.viaAnyspell?.casterLevel) return effectiveSpellCasterLevel(actor, entry.viaAnyspell.casterLevel);
   if (entry) {
     const prog = actor.casterProgressions?.find((p) => p.listId === entry.progressionId);
-    if (prog?.casterLevel) return Math.max(1, prog.casterLevel - neg);
+    if (prog?.casterLevel) return effectiveSpellCasterLevel(actor, prog.casterLevel);
   }
-  return Math.max(1, actor.casterLevel - neg);
+  return effectiveSpellCasterLevel(actor, actor.casterLevel);
 }
 
 function canStartFullRoundCast(actor: Combatant): boolean {
@@ -7752,6 +7774,7 @@ function resolveSpellEffect(
       for (const e of tgt.activeEffects ?? []) {
         for (const c of e.conditions) stillHeld.add(c);
       }
+      const rawClaims=new Set(removed.flatMap(e=>e.untrackedConditionClaims??[]));
       for (const e of removed) {
         if (e.effectSpecId === "spell:shield") {
           tgt.spellShieldBonus = 0;
@@ -7761,7 +7784,7 @@ function resolveSpellEffect(
           tgt.feats = tgt.feats.filter((f) => f !== "blessed");
         }
         for (const c of e.conditions) {
-          if (!stillHeld.has(c)) removeCondition(tgt, c);
+          if (!stillHeld.has(c)&&!rawClaims.has(c)) removeCondition(tgt, c);
         }
       }
       revertSizeGrowthEffectsOnCombatant(st, tgt, removed, (ev) => log(st, ev));
@@ -9570,9 +9593,10 @@ function resolveSpellEffect(
       for (const e of target.activeEffects) {
         for (const c of e.conditions) stillHeld.add(c);
       }
+      const rawClaims=new Set(removed.flatMap(e=>e.untrackedConditionClaims??[]));
       for (const e of removed) {
         for (const c of e.conditions) {
-          if (!stillHeld.has(c)) removeCondition(target, c);
+          if (!stillHeld.has(c)&&!rawClaims.has(c)) removeCondition(target, c);
         }
       }
       revertSizeGrowthEffectsOnCombatant(state, target, removed, (ev) => log(state, ev));
@@ -13862,6 +13886,34 @@ function applyPendingReaction(
   resumeAfterAoo(state, rng, aooMode);
 }
 
+/** Pure eligibility shared by the private Mesa pilot projection and execution. */
+export function canBeginVerifiedR4HostCast(state:CombatState,preflight:R4Preflight,ctx:R4RuntimeHostContext):boolean{
+  if(!isApprovedR4PreflightForState(preflight,state)||preflight.intent.sessionId!==ctx.sessionId||preflight.intent.expectedRevision!==ctx.currentRevision||
+    ctx.nextRevision!==ctx.currentRevision+1||state.status!=="active"||!state.interactiveRolls?.enabled||state.interactiveRolls.phase!=="combat"||
+    hasPendingCombatResolution(state)||hasBlockingPendingRolls(state)||state.interactiveRolls.settledR4Casts?.some(r=>r.actionId===preflight.intent.actionId))return false;
+  const actor=state.combatants.find(c=>c.id===state.initiative[state.turnIndex]?.id);
+  if(!actor||actor.id!==preflight.intent.actorId||!actor.ownerId||!canAct(actor)||!hasStandardAction(actor)||!canCastSpellInCurrentForm(actor).allowed||
+    threatenedByEnemy(state,actor))return false;
+  const entry=actor.preparedEntries?.find(e=>e.entryId===preflight.intent.preparedEntryId);
+  return Boolean(entry&&!entry.spent&&entry.spellId===preflight.intent.spellId&&entry.circle===7&&!entry.viaAnyspell&&!entry.preparedMetamagic);
+}
+/** Host-only Mesa pilot start. No global cast route/availability or badge. */
+export function beginVerifiedR4HostCast(state:CombatState,preflight:R4Preflight,ctx:R4RuntimeHostContext,nowMs:number):CombatState{
+  if(!canBeginVerifiedR4HostCast(state,preflight,ctx))throw Error("Conjuração indisponível para execução automática.");
+  const next=cloneState(state),actor=currentActor(next);
+  const entry=actor.preparedEntries!.find(e=>e.entryId===preflight.intent.preparedEntryId)!;
+  // Exact reference preparation debit only on this sealed internal host path.
+  entry.spent=true;
+  const legacy=actor.spells.find(e=>e.id===entry.spellId&&e.remaining>0);if(legacy)legacy.remaining-=1;
+  spendStandardAction(actor);
+  const rng=restoreRng(next.rngState);
+  startR4RuntimeAfterDebit(next,preflight,ctx,rng,nowMs,log);
+  checkEnd(next);
+  if(next.status==="active"&&!hasPendingCombatResolution(next)&&!canAct(currentActor(next)))advanceTurn(next,rng,false);
+  next.rngState=rng.state();
+  return next;
+}
+
 export function applyAction(
   state: CombatState,
   action: CombatAction,
@@ -13912,7 +13964,7 @@ function applyActionImpl(
   }
 
   reconcilePendingRollsOnState(next, options.nowMs, { rng, hooks: interactiveHooks() });
-  if (hasBlockingPendingRolls(next)) {
+  if (hasBlockingPendingRolls(next)||(action.type==="end-turn"&&hasPendingCombatResolution(next)&&!next.pendingAoo&&!next.pendingHellfireShield)) {
     throw new Error("Há uma rolagem pendente aguardando resolução antes de continuar.");
   }
 
@@ -15823,6 +15875,7 @@ function resolveEffectiveSpellForSrBatch(
 
 function interactiveHooks(): InteractiveCombatHooks {
   return {
+    r4HostContext:()=>activeActionOptions?.r4HostContext,
     log,
     hurt: (state, target, amount, opts) => hurt(state, target, amount, opts as DamageOptions),
     hurtFlameStrikeSplit: (state, target, postSaveAmount) =>
