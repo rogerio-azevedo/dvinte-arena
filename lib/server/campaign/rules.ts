@@ -119,6 +119,11 @@ import {
   searchAreaInPostCombat,
   type PostCombatSense,
 } from "@/lib/campaign/post-combat";
+import {
+  hasBlockingPostCombatSecondaryEncounter,
+  isActivePostCombatSecondaryEncounter,
+  validatePostCombatSecondaryForCoopRestore,
+} from "@/lib/campaign/post-combat-mimic";
 import type { CampaignSaveV1, CampaignSettings } from "@/lib/campaign/types";
 import type { EphemeralCueBroadcast, HeroSceneStance } from "@/lib/tabletop/scene";
 import type { ViewerVisionProjection } from "@/lib/rules/vision";
@@ -283,6 +288,13 @@ export function restore(
   if (p.phase === "combat") {
     const cp = p.checkpoint,
       combat = p.activeCombat;
+    const hasSecondaryEncounter = Boolean(p.postCombat?.secondaryEncounter);
+    if (hasSecondaryEncounter) {
+      requireRule(
+        validatePostCombatSecondaryForCoopRestore(save, allMemberHeroes),
+        "incompatible",
+      );
+    }
     requireRule(
       cp &&
         combat &&
@@ -295,7 +307,9 @@ export function restore(
         (!stage ||
           (cp.stageId === stage.id &&
             cp.encounterId === cp.plan.encounterId)) &&
-        cp.plan.seed === combat.seed &&
+        (hasSecondaryEncounter
+          ? p.postCombat!.secondaryEncounter!.seed === combat.seed
+          : cp.plan.seed === combat.seed) &&
         combat.map &&
         validateTerrainLayout(combat.map).length === 0 &&
         ["active", "party_won", "party_lost"].includes(combat.status) &&
@@ -651,7 +665,10 @@ function advance(save: CampaignSaveV1, now: string) {
         ? finishJourney(save, now)
         : advanceJourneyScene(save, now);
     case "combat":
-      requireRule(save.activeCombat?.status === "party_won");
+      requireRule(
+        save.activeCombat?.status === "party_won" &&
+          !hasBlockingPostCombatSecondaryEncounter(save),
+      );
       if (journeyStage(save)) return advanceJourneyEncounter(save, now);
       return {
         ...finishChapterScreen(save, now),
@@ -881,10 +898,28 @@ export function transition(
     requireRule(
       save.phase === "combat" &&
         save.activeCombat?.status === "party_won" &&
-        Boolean(save.postCombat?.active),
+        Boolean(save.postCombat?.active) &&
+        !hasBlockingPostCombatSecondaryEncounter(save),
       "conflict",
     );
-    next = interactInPostCombat(save, hero.id, cmd.targetId, now);
+    next = interactInPostCombat(save, hero.id, cmd.targetId, now, {
+      interactiveRolls: options?.interactiveRolls,
+    });
+    if (
+      next.activeCombat?.status === "active" &&
+      !next.activeCombat.pendingAoo &&
+      !next.activeCombat.pendingHellfireShield &&
+      !hasBlockingPendingRolls(next.activeCombat) &&
+      currentActor(next.activeCombat).team === "monsters"
+    ) {
+      const afterMonsters = playMonsterTurns(next.activeCombat, 40, {
+        aooMode: "prompt",
+        vision: next.activeCombatVision,
+      });
+      if (afterMonsters !== next.activeCombat) {
+        next = updateActiveCombat(next, afterMonsters, now);
+      }
+    }
   } else if (cmd.type === "explore-check") {
     const hero = save.party.find((h) => h.ownerId === actor);
     requireRule(hero, "denied");
@@ -1880,7 +1915,8 @@ export function projectCoopStateForPlayer(
 export function settlements(before: CampaignSaveV1, after: CampaignSaveV1) {
   if (
     after.activeCombat?.status !== "party_won" ||
-    before.activeCombat?.status === "party_won"
+    before.activeCombat?.status === "party_won" ||
+    isActivePostCombatSecondaryEncounter(before)
   )
     return [];
   const cp = after.checkpoint;

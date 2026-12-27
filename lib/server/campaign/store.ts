@@ -912,9 +912,12 @@ export async function executeCampaign(
     }
     if (
       session &&
-      ["act", "start", "retry", "pass", "dcamp-act", "dcamp-retry", "dcamp-resolve-roll"].includes(
+      (["act", "start", "retry", "pass", "dcamp-act", "dcamp-retry", "dcamp-resolve-roll"].includes(
         cmd.type,
-      )
+      ) ||
+        (cmd.type === "explore-interact" &&
+          next.activeCombat?.status === "active" &&
+          before.activeCombat?.status !== "active"))
     ) {
       await tx
         .update(campaignSession)

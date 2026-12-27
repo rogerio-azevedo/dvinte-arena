@@ -20,6 +20,7 @@ import { FIRST_CHAPTER_ID, VALDORIA_CHAPTERS } from "@/lib/campaign/valdoria";
 import { CAMPAIGN_STORAGE_KEY, type CampaignSaveV1 } from "@/lib/campaign/types";
 import { startCampNightWatch } from "@/lib/campaign/camp";
 import { advanceJourneyScene, advanceJourneyEncounter, chooseJourneyOption } from "@/lib/campaign/journey";
+import { moveHeroInPostCombat } from "@/lib/campaign/post-combat";
 import type { CharacterBuild, CombatState } from "@/lib/rules/types";
 
 vi.mock("@/components/TokenPreview", () => ({
@@ -30,6 +31,7 @@ vi.mock("@/components/TokenPreview", () => ({
 
 vi.mock("@/components/ArenaClient", () => ({
   ArenaClient: ({
+    title,
     combat,
     scenePreset,
     vision,
@@ -37,8 +39,10 @@ vi.mock("@/components/ArenaClient", () => ({
     onToggleLight,
     shell,
     topBanner,
+    postCombatMode,
     renderEndOverlay,
   }: {
+    title?: string;
     combat: CombatState;
     scenePreset?: string;
     vision?: { enabled: boolean; ambientLight: string } | null;
@@ -46,6 +50,7 @@ vi.mock("@/components/ArenaClient", () => ({
     onToggleLight?: (id: "torch" | "lantern-hooded" | "lantern-bullseye" | "sunrod", active: boolean) => void;
     shell?: { onExit?: () => void; exitLabel?: string; stageLabel?: string; badge?: string };
     topBanner?: ReactNode;
+    postCombatMode?: { activeHeroId: string; markers: Array<{ id: string; label: string }>; onClickMarker?: (id: string) => void; bar: ReactNode } | null;
     renderEndOverlay?: (args: {
       combat: CombatState;
       presenting: boolean;
@@ -55,13 +60,20 @@ vi.mock("@/components/ArenaClient", () => ({
   }) => (
     <div
       data-testid="mock-campaign-arena"
+      data-title={title ?? ""}
       data-scene-preset={scenePreset}
       data-vision-enabled={vision?.enabled ? "true" : "false"}
       data-visible-monsters={String(combat.combatants.filter((c) => c.team === "monsters").length)}
+      data-post-combat-active={postCombatMode ? "true" : "false"}
     >
       <p>{shell?.stageLabel}</p>
       <p>{shell?.badge}</p>
       {topBanner}
+      {postCombatMode?.markers.map((m) => (
+        <button key={m.id} type="button" onClick={() => postCombatMode.onClickMarker?.(m.id)}>
+          Marker: {m.label}
+        </button>
+      ))}
       {lightItems.map((item) => (
         <button key={item.id} type="button" onClick={() => onToggleLight?.(item.id, !item.active)}>
           {item.active ? `Apagar ${item.label}` : `Acender ${item.label}`}
@@ -666,5 +678,77 @@ describe("CampaignClient vertical slice flow", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Continuar história" }));
     expect(screen.getByRole("heading", { name: "Chegada ao anoitecer" })).toBeTruthy();
+  });
+
+  test("Cap. 5 Strongbox Mimic UI: spoiler-free before click, reveals title/ambush on interact, dedicated defeat/retry, and Mimic victory resumes exploration", () => {
+    const ch1to4 = [
+      FIRST_CHAPTER_ID,
+      "ch02-moinho-abandonado",
+      "ch03-minas-de-cobre",
+      "ch04-cripta-sem-descanso",
+    ];
+    const ch4Done: CampaignSaveV1 = {
+      ...createInitialCampaignSave(),
+      prologueCompleted: true,
+      phase: "chapter_complete",
+      activeChapterId: "ch04-cripta-sem-descanso",
+      completedChapterIds: ch1to4,
+      claimedRewards: Object.fromEntries(
+        ch1to4.map((id) => [
+          id,
+          { chapterId: id, grantedAt: "2026-12-26T00:00:00.000Z", storyXpEach: 0, milestoneTitle: id, clueItems: [] },
+        ]),
+      ),
+    };
+    const win = (s: CampaignSaveV1) =>
+      updateActiveCombat(s, {
+        ...s.activeCombat!,
+        status: "party_won",
+        combatants: s.activeCombat!.combatants.map((c) =>
+          c.team === "monsters" ? { ...c, hp: -10, conditions: ["dead"] } : c,
+        ),
+      });
+    let s = openChapterIntro(ch4Done, "ch05-ponte-dos-exilados");
+    s = advanceJourneyEncounter(win(startChapterCombat(startCampNightWatch(s))));
+    s = chooseJourneyOption(advanceJourneyScene(s), "route-blockade");
+    s = chooseJourneyOption(advanceJourneyEncounter(win(startChapterCombat(s))), "prioritize-trail");
+    s = win(startChapterCombat(s));
+    s = moveHeroInPostCombat(s, s.party[0]!.id, { x: 13, y: 5 });
+    commitCampaignSave(s);
+
+    render(<CampaignClient />);
+    const arena = screen.getByTestId("mock-campaign-arena");
+    // Antes de clicar: nenhum spoiler de Mímico; título ainda é Arquivo do capitão e marcador é Cofre do Pedágio
+    expect(arena.getAttribute("data-title")).toBe("Arquivo do capitão");
+    expect(arena.textContent).not.toMatch(/m[ií]mico/i);
+    expect(screen.getByRole("button", { name: "Marker: Cofre do Pedágio" })).toBeTruthy();
+
+    // Clicar no marcador adjacente dispara o Mímico: título revelado, marcador some, banner de emboscada aparece
+    fireEvent.click(screen.getByRole("button", { name: "Marker: Cofre do Pedágio" }));
+    expect(screen.getByTestId("mock-campaign-arena").getAttribute("data-title")).toBe(
+      "Mímico do Cofre do Pedágio",
+    );
+    expect(screen.getByTestId("mock-campaign-arena").getAttribute("data-post-combat-active")).toBe(
+      "false",
+    );
+    expect(screen.queryByRole("button", { name: "Marker: Cofre do Pedágio" })).toBeNull();
+    expect(screen.getByText(/Emboscada!/i)).toBeTruthy();
+
+    // Derrota diante do Mímico mostra CTA exclusivo de retry do Mímico
+    fireEvent.click(screen.getByRole("button", { name: "Simular derrota" }));
+    expect(screen.getByRole("heading", { name: "Derrota diante do Mímico" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente (Mímico)" }));
+    expect(screen.getByTestId("mock-campaign-arena").getAttribute("data-title")).toBe(
+      "Mímico do Cofre do Pedágio",
+    );
+
+    // Vitória sobre o Mímico retoma exploração com resumo compacto do tesouro (+75 po)
+    fireEvent.click(screen.getByRole("button", { name: "Simular vitória" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText(/Mímico derrotado · Exploração livre/i)).toBeTruthy();
+    expect(screen.getByText(/\+75 po/)).toBeTruthy();
+    expect(screen.getByTestId("mock-campaign-arena").getAttribute("data-post-combat-active")).toBe(
+      "true",
+    );
   });
 });

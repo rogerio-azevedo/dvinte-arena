@@ -43,6 +43,14 @@ import {
 } from "./vision";
 import { createAutoPostCombatState, parsePostCombatState } from "./post-combat";
 import {
+  hasBlockingPostCombatSecondaryEncounter,
+  isActivePostCombatSecondaryEncounter,
+  isDefeatedPostCombatSecondaryEncounter,
+  isValidPersistedPostCombatSecondaryCombat,
+  retryPostCombatSecondaryCombat,
+  updatePostCombatSecondaryCombat,
+} from "./post-combat-mimic";
+import {
   CAMPAIGN_SAVE_VERSION,
   CAMPAIGN_STORAGE_KEY,
   type CampaignCheckpoint,
@@ -300,6 +308,7 @@ export function parseCampaignSave(
       data.companionSources,
       new Set(safeParty.map((hero) => hero.id)),
     ) ?? undefined;
+  const parsedPostCombat = parsePostCombatState(data.postCombat);
   let activeCamp: CampaignCampState | null = null;
   let warning: string | undefined;
   const activeChapter = getCampaignChapter(activeChapterId);
@@ -314,9 +323,26 @@ export function parseCampaignSave(
       warning = "O capítulo encadeado não pôde ser restaurado; progresso anterior preservado.";
     } else {
       const isFightStage = stage.kind === "encounter" || stage.kind === "camp";
-      const validCombat = isFightStage && checkpoint?.stageId === stage.id &&
-        checkpoint?.encounterId === stage.encounter.id && checkpoint?.chapterId === activeChapterId &&
-        activeCombat && activeCombat.combatants.some((unit) => unit.team === "monsters" && unit.id.startsWith(stage.encounter.id + "-enemy-"));
+      const validPrimaryCombat =
+        isFightStage &&
+        checkpoint?.stageId === stage.id &&
+        checkpoint?.encounterId === stage.encounter.id &&
+        checkpoint?.chapterId === activeChapterId &&
+        activeCombat &&
+        activeCombat.combatants.some(
+          (unit) => unit.team === "monsters" && unit.id.startsWith(stage.encounter.id + "-enemy-"),
+        );
+      const validSecondaryCombat =
+        isFightStage &&
+        checkpoint?.stageId === stage.id &&
+        checkpoint?.encounterId === stage.encounter.id &&
+        checkpoint?.chapterId === activeChapterId &&
+        isValidPersistedPostCombatSecondaryCombat(
+          stage.encounter.id,
+          activeCombat,
+          parsedPostCombat,
+        );
+      const validCombat = Boolean(validPrimaryCombat || validSecondaryCombat);
       if (!validCombat) {
         activeCombat = null;
         activeCombatVision = null;
@@ -387,8 +413,14 @@ export function parseCampaignSave(
       : null;
 
   const postCombat =
-    activeCombat && activeCombat.status === "party_won"
-      ? parsePostCombatState(data.postCombat)
+    activeCombat &&
+    (activeCombat.status === "party_won" ||
+      isValidPersistedPostCombatSecondaryCombat(
+        checkpoint?.encounterId ?? "",
+        activeCombat,
+        parsedPostCombat,
+      ))
+      ? parsedPostCombat
       : null;
 
   return {
@@ -731,6 +763,10 @@ export function updateActiveCombat(
   combat: CombatState,
   timestamp?: string,
 ): CampaignSaveV1 {
+  // Adapter explícito de combate secundário (ex.: Mímico Cap. 5) antes de updateJourneyCombat / prefixo de orcs.
+  if (isActivePostCombatSecondaryEncounter(save)) {
+    return updatePostCombatSecondaryCombat(save, combat, timestamp);
+  }
   if (journeyProgress(save)) return updateJourneyCombat(save, combat, timestamp);
   if (save.settings && (save.phase !== "combat" || save.activeCombat?.status !== "active" || save.activeCombat.seed !== combat.seed)) return save;
   if (combat.status === "party_won") {
@@ -768,6 +804,7 @@ export function updateActiveCombat(
 
 export function finishChapterScreen(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
   if (hasPendingTrapRoll(save)) return save;
+  if (hasBlockingPostCombatSecondaryEncounter(save)) return save;
   if (journeyProgress(save)) return finishJourney(save, timestamp);
   if (!save.completedChapterIds.includes(save.activeChapterId)) {
     return save;
@@ -794,6 +831,9 @@ export function restartChapterFromCheckpoint(
 ): CampaignSaveV1 {
   if (save.dynamicCamp) {
     throw new Error("Encerre o acampamento antes de reiniciar o checkpoint do capítulo.");
+  }
+  if (isDefeatedPostCombatSecondaryEncounter(save)) {
+    return retryPostCombatSecondaryCombat(save, timestamp, interactiveRolls);
   }
   if (journeyProgress(save)) return retryJourneyEncounter(save, timestamp, interactiveRolls);
   if (hasJourneyProgress(save)) return save;

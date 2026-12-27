@@ -31,6 +31,7 @@ import {
 } from "./dynamic-camp-catalog";
 import { buildCampaignChapterCombat, type CampaignEncounterPlan } from "./encounter";
 import { journeyStage } from "./journey";
+import { hasBlockingPostCombatSecondaryEncounter } from "./post-combat-mimic";
 import {
   advanceJourneyGameTime,
   appendLedgerEntry,
@@ -309,7 +310,10 @@ export function getDynamicCampEligibility(save: CampaignSaveV1): DynamicCampElig
   if (save.phase === "overview" || save.phase === "prologue") {
     return { allowed: false, reasonIfBlockedPt: "Inicie a jornada antes de acampar." };
   }
-  if (save.phase === "combat" && save.activeCombat?.status !== "party_won") {
+  if (
+    hasBlockingPostCombatSecondaryEncounter(save) ||
+    (save.phase === "combat" && save.activeCombat?.status !== "party_won")
+  ) {
     return {
       allowed: false,
       reasonIfBlockedPt: "Encerre o combate antes de montar acampamento.",

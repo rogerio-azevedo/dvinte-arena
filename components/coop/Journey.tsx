@@ -16,6 +16,10 @@ import {
   hasPostCombatExplorationSpec,
   resolveCurrentEncounterId,
 } from "@/lib/campaign/post-combat";
+import {
+  CH05_STRONGBOX_MIMIC_TITLE,
+  getProjectedPostCombatSecondaryStatus,
+} from "@/lib/campaign/post-combat-mimic";
 import { isPlayerControlledStoryCombatant } from "@/lib/campaign/companions";
 import { getDynamicCampEligibility } from "@/lib/campaign/dynamic-camp";
 import { getCampaignStageMedia } from "@/lib/campaign/stage-media";
@@ -507,10 +511,14 @@ export function Battle({
     revision: state.revision,
     party: state.party,
   };
+  const secondaryStatus = getProjectedPostCombatSecondaryStatus(fullSaveForExplore);
+  const isMimicActive = secondaryStatus === "active";
+  const isMimicDefeated = secondaryStatus === "defeated";
+  const isMimicEncounter = isMimicActive || isMimicDefeated;
   const currentEncounterId = resolveCurrentEncounterId(fullSaveForExplore);
   const canExploreEncounter = hasPostCombatExplorationSpec(currentEncounterId);
   const isExploringPostCombat = Boolean(
-    won && progress.postCombat?.active && canExploreEncounter,
+    !isMimicEncounter && won && progress.postCombat?.active && canExploreEncounter,
   );
   const activeEncounterStage =
     stage?.kind === "encounter" || stage?.kind === "camp" ? stage : undefined;
@@ -546,9 +554,10 @@ export function Battle({
       presentationEpoch={presentationEpoch}
       you={state.you}
       diceStylesByUserId={diceStylesByUserId}
-      title={encounter?.title ?? chapter.title}
+      title={isMimicEncounter ? CH05_STRONGBOX_MIMIC_TITLE : encounter?.title ?? chapter.title}
       combat={combat}
       currentActorHidden={Boolean(state.currentActorHidden)}
+      turnBannerOverride={won || (isMimicActive && initiativePending) ? null : undefined}
       vision={state.combatVision ?? null}
       lightItems={lightItems}
       lightStatusText={lightStatusText}
@@ -622,9 +631,11 @@ export function Battle({
         exitLabel: "Grupo",
         onExit: exit,
         stageLabel: "Cap. " + chapter.number + " · " + chapter.title,
-        badge: isExploringPostCombat
-          ? "Exploração Livre · rev. " + state.revision
-          : "Cooperativo · rev. " + state.revision,
+        badge: isMimicEncounter
+          ? "Emboscada do Cofre · rev. " + state.revision
+          : isExploringPostCombat
+            ? "Exploração Livre · rev. " + state.revision
+            : "Cooperativo · rev. " + state.revision,
       }}
       topBanner={
         won ? (
@@ -666,8 +677,15 @@ export function Battle({
         ) : (
           <div
             data-testid="turn"
-            className="rounded-xl bg-black/80 px-4 py-1 text-sm text-amber-100"
+            role={isMimicActive ? "status" : undefined}
+            aria-live={isMimicActive ? "polite" : undefined}
+            className={
+              isMimicActive
+                ? "rounded-xl border border-[#e08a7a]/60 bg-[#26120e]/92 px-4 py-1 text-sm text-[#ffe8df]"
+                : "rounded-xl bg-black/80 px-4 py-1 text-sm text-amber-100"
+            }
           >
+            {isMimicActive ? "Emboscada · Mímico do Cofre · " : ""}
             {initiativePending
               ? "Rolagem de iniciativa"
               : unit?.ownerId === state.you
@@ -685,11 +703,13 @@ export function Battle({
         overlayPresenting || combat.status === "active" || won ? null : (
           <div className={s.overlay}>
             <section className={s.end}>
-              <h2>Derrota</h2>
+              <h2>{isMimicDefeated ? "Derrota diante do Mímico" : "Derrota"}</h2>
               <p>
-                {stage?.kind === "encounter" || stage?.kind === "camp"
-                  ? stage.defeatText
-                  : chapter.defeatResolution?.headline}
+                {isMimicDefeated
+                  ? "O Mímico do Cofre do Pedágio derrubou o grupo. O Capitão Orc continua derrotado; recomece a partir do momento anterior à abertura do cofre."
+                  : stage?.kind === "encounter" || stage?.kind === "camp"
+                    ? stage.defeatText
+                    : chapter.defeatResolution?.headline}
               </p>
               {admin ? (
                 <>
@@ -700,9 +720,9 @@ export function Battle({
                     disabled={busy || !canRetry}
                     onClick={() => play({ type: "retry" })}
                   >
-                    Tentar novamente
+                    {isMimicDefeated ? "Tentar novamente (Mímico)" : "Tentar novamente"}
                   </button>
-                  {stage?.kind === "encounter" && stage.optional && (
+                  {!isMimicDefeated && stage?.kind === "encounter" && stage.optional && (
                     <button
                       disabled={busy}
                       onClick={() => play({ type: "skip" })}

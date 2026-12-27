@@ -409,7 +409,7 @@ export function Table({ id }: { id: string }) {
           </div>
         )}
         <Battle
-          key={`${state.session?.id}:${state.progress.checkpoint?.encounterId ?? "ch1"}:${state.progress.checkpoint?.attempt ?? 1}`}
+          key={`${state.session?.id}:${state.progress.checkpoint?.encounterId ?? "ch1"}:${state.progress.checkpoint?.attempt ?? 1}:${state.progress.postCombat?.secondaryEncounter?.id ?? "main"}:${state.progress.postCombat?.secondaryEncounter?.attempt ?? 0}`}
           state={state}
           play={play}
           admin={admin}
@@ -594,9 +594,12 @@ export function Table({ id }: { id: string }) {
             ) : combat ? (
               <>
                 <h2>
-                  {combat.status === "party_won" && state.progress.postCombat?.active
-                    ? "Exploração pós-combate em andamento"
-                    : "Encontro em andamento"}
+                  {state.progress.postCombat?.secondaryEncounter?.status === "active" ||
+                  state.progress.postCombat?.secondaryEncounter?.status === "defeated"
+                    ? "Emboscada do Cofre em andamento"
+                    : combat.status === "party_won" && state.progress.postCombat?.active
+                      ? "Exploração pós-combate em andamento"
+                      : "Encontro em andamento"}
                 </h2>
                 <button onClick={() => show(false)}>
                   {combat.status === "party_won" && state.progress.postCombat?.active

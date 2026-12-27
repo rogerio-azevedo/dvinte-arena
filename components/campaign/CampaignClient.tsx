@@ -105,7 +105,7 @@ import { applyPlayerAction } from "@/lib/game/arena-session";
 import { tallyDamage } from "@/lib/game/damage-meter";
 import { MAX_PARTY_SIZE } from "@/lib/game/progression";
 import { currentActor, expirePendingRolls } from "@/lib/rules/combat/engine";
-import { hasBlockingPendingRolls } from "@/lib/rules/interactive-rolls";
+import { hasBlockingPendingRolls, isInitiativePending } from "@/lib/rules/interactive-rolls";
 import { canAct, isOutOfFight } from "@/lib/rules/conditions";
 import {
   beginPostCombatExploration,
@@ -120,6 +120,12 @@ import {
   searchAreaInPostCombat,
   type PostCombatSense,
 } from "@/lib/campaign/post-combat";
+import {
+  CH05_STRONGBOX_MIMIC_OBJECTIVE,
+  CH05_STRONGBOX_MIMIC_TITLE,
+  isActivePostCombatSecondaryEncounter,
+  isDefeatedPostCombatSecondaryEncounter,
+} from "@/lib/campaign/post-combat-mimic";
 import { chebyshevSquares } from "@/lib/rules/grid";
 import { LIGHT_SOURCE_PRESETS } from "@/lib/rules/vision";
 import type { CharacterBuild, CombatAction, CombatState, Position } from "@/lib/rules/types";
@@ -164,6 +170,14 @@ function subscribeLegacyStorage(onStoreChange: () => void): () => void {
   };
   window.addEventListener("storage", onStorage);
   return () => window.removeEventListener("storage", onStorage);
+}
+
+function soloInteractiveRollsConfig() {
+  return {
+    enabled: true as const,
+    defaultTimeoutMs: 10_000,
+    nowMs: Date.now(),
+  };
 }
 
 function monstersActing(combat: CombatState | null): boolean {
@@ -604,6 +618,16 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
       if (!retry) commitCampaignSave(startChapterCombat(initial, chapterId));
       return;
     }
+    if (retry && isDefeatedPostCombatSecondaryEncounter(initial)) {
+      try {
+        commitCampaignSave(
+          restartChapterFromCheckpoint(initial, undefined, soloInteractiveRollsConfig()),
+        );
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Não foi possível reiniciar o combate.");
+      }
+      return;
+    }
     const missing = initial.party.some(hero => Boolean(sourceCharacterIdFromStoryHeroId(hero.id)) &&
       !initial.companions?.some(comp => comp.ownerEntityId === hero.id));
     const enter = (sources: StoryAuthorizedCompanionSource[]) => {
@@ -744,14 +768,6 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ação ilegal");
     }
-  }
-
-  function soloInteractiveRollsConfig() {
-    return {
-      enabled: true as const,
-      defaultTimeoutMs: 10_000,
-      nowMs: Date.now(),
-    };
   }
 
   if (save.dynamicCamp) {
@@ -1005,10 +1021,16 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
     const fogActive = Boolean(combatVision?.enabled);
     const monsters = displayedCombat.combatants.filter((c) => c.team === "monsters");
     const aliveMonsters = monsters.filter((m) => !isOutOfFight(m)).length;
+    const isMimicActive = isActivePostCombatSecondaryEncounter(save);
+    const isMimicDefeated = isDefeatedPostCombatSecondaryEncounter(save);
+    const isMimicEncounter = isMimicActive || isMimicDefeated;
     const currentEncounterId = resolveCurrentEncounterId(save);
     const canExploreEncounter = hasPostCombatExplorationSpec(currentEncounterId);
     const isExploringPostCombat = Boolean(
-      activeCombat.status === "party_won" && save.postCombat?.active && canExploreEncounter,
+      !isMimicEncounter &&
+        activeCombat.status === "party_won" &&
+        save.postCombat?.active &&
+        canExploreEncounter,
     );
     const victoryDamage =
       activeCombat.status === "party_won"
@@ -1110,7 +1132,18 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
     const handlePostCombatInteract = (heroId: string, targetId: string) => {
       try {
         const latest = getClientCampaignSnapshot().save;
-        commitCampaignSave(interactInPostCombat(latest, heroId, targetId));
+        const next = interactInPostCombat(latest, heroId, targetId, undefined, {
+          interactiveRolls: soloInteractiveRollsConfig(),
+        });
+        commitCampaignSave(next);
+        if (isActivePostCombatSecondaryEncounter(next)) {
+          setPresenting(false);
+          if (typeof Audio !== "undefined") {
+            const audio = new Audio("/audio/cues/chest-lid-creak.mp3");
+            audio.volume = 0.72;
+            void audio.play().catch(() => {});
+          }
+        }
         setError(null);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Aproxime-se para inspecionar.");
@@ -1153,7 +1186,13 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
         <ArenaClient
           key={activeCombatScopeKey ?? activeChapter.id}
           sheetContext="story-combat"
-          title={activeEncounterStage ? activeEncounterStage.encounter.title : activeChapter.encounter?.title ?? activeChapter.title}
+          title={
+            isMimicEncounter
+              ? CH05_STRONGBOX_MIMIC_TITLE
+              : activeEncounterStage
+                ? activeEncounterStage.encounter.title
+                : activeChapter.encounter?.title ?? activeChapter.title
+          }
           combat={displayedCombat}
           vision={combatVision}
           projectLocalDisplayVision={fogActive ? projectLocalDisplayVision : undefined}
@@ -1166,7 +1205,9 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
           }
           currentActorHidden={Boolean(combatProjection?.currentActorHidden)}
           turnBannerOverride={
-            isExploringPostCombat
+            isExploringPostCombat ||
+            activeCombat.status === "party_won" ||
+            (isMimicActive && isInitiativePending(activeCombat))
               ? null
               : hiddenMonsterActing
                 ? "Movimento nas sombras..."
@@ -1229,7 +1270,11 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
             exitLabel: onSelectSave ? "Partidas" : "Campanha",
             onExit: onSelectSave ?? (() => commitCampaignSave(returnToCampaignOverview(save))),
             stageLabel: `Cap. ${activeChapter.number} · ${activeChapter.title}`,
-            badge: isExploringPostCombat ? "Exploração Livre · Masmorra" : "Modo História · Piloto Local",
+            badge: isMimicEncounter
+              ? "Modo História · Emboscada do Cofre"
+              : isExploringPostCombat
+                ? "Exploração Livre · Masmorra"
+                : "Modo História · Piloto Local",
           }}
           topBanner={
             activeCombat.status === "party_won" ? (
@@ -1259,6 +1304,23 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
                 prepFeedback={prepFeedback}
                 prepError={error}
               />
+            ) : isMimicActive ? (
+              <div
+                role="status"
+                aria-live="polite"
+                className="max-w-full break-words rounded-xl border border-[#e08a7a]/60 bg-[#26120e]/95 px-3 py-1.5 text-center text-[12px] leading-snug text-[#ffe8df] shadow-lg backdrop-blur-sm sm:max-w-[min(100%,36rem)] sm:px-4 sm:text-sm sm:leading-5"
+              >
+                <span className="font-semibold text-[#f09b6c]">Emboscada!</span>{" "}
+                <span className="font-semibold text-[#d4a054]">Objetivo:</span>{" "}
+                {CH05_STRONGBOX_MIMIC_OBJECTIVE} ·{" "}
+                <span className="text-[#e6d7be]">
+                  {fogActive
+                    ? aliveMonsters > 0
+                      ? `${aliveMonsters} ${aliveMonsters === 1 ? "inimigo à vista" : "inimigos à vista"}`
+                      : "Área sob neblina"
+                    : `${aliveMonsters}/${monsters.length} restantes`}
+                </span>
+              </div>
             ) : (
               <div className="max-w-full break-words rounded-xl border border-[#d4a054]/45 bg-[#1a120e]/95 px-3 py-1.5 text-center text-[12px] leading-snug text-[#f3e6d0] shadow-lg backdrop-blur-sm sm:max-w-[min(100%,36rem)] sm:px-4 sm:text-sm sm:leading-5">
                 <span className="font-semibold text-[#d4a054]">Objetivo:</span> {activeEncounterStage ? activeEncounterStage.encounter.objective : "Derrote os lobos e resgate o sobrevivente"} ·{" "}
@@ -1537,6 +1599,23 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
                 onError={() => setCoverFailed(true)}
                 className="h-full w-full object-cover"
               />
+            ) : isMimicActive ? (
+              <div
+                role="status"
+                aria-live="polite"
+                className="max-w-full break-words rounded-xl border border-[#e08a7a]/60 bg-[#26120e]/95 px-3 py-1.5 text-center text-[12px] leading-snug text-[#ffe8df] shadow-lg backdrop-blur-sm sm:max-w-[min(100%,36rem)] sm:px-4 sm:text-sm sm:leading-5"
+              >
+                <span className="font-semibold text-[#f09b6c]">Emboscada!</span>{" "}
+                <span className="font-semibold text-[#d4a054]">Objetivo:</span>{" "}
+                {CH05_STRONGBOX_MIMIC_OBJECTIVE} ·{" "}
+                <span className="text-[#e6d7be]">
+                  {fogActive
+                    ? aliveMonsters > 0
+                      ? `${aliveMonsters} ${aliveMonsters === 1 ? "inimigo à vista" : "inimigos à vista"}`
+                      : "Área sob neblina"
+                    : `${aliveMonsters}/${monsters.length} restantes`}
+                </span>
+              </div>
             ) : (
               <div className="flex h-full min-h-[240px] items-center justify-center bg-gradient-to-br from-[#2a1b12] to-[#120c09] p-6 text-center text-sm text-[#d4a054]">
                 O Último Sino de Valdória

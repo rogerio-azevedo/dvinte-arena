@@ -6,7 +6,9 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { DEFAULT_CAMPAIGN_SETTINGS } from "@/lib/campaign/adaptive";
 import { startCampNightWatch } from "@/lib/campaign/camp";
-import { advanceJourneyScene, chooseJourneyOption } from "@/lib/campaign/journey";
+import { advanceJourneyEncounter, advanceJourneyScene, chooseJourneyOption } from "@/lib/campaign/journey";
+import { interactInPostCombat, moveHeroInPostCombat } from "@/lib/campaign/post-combat";
+import { CH05_STRONGBOX_INTERACTABLE_ID } from "@/lib/campaign/post-combat-mimic";
 import { openChapterIntro, startChapterCombat, updateActiveCombat } from "@/lib/campaign/storage";
 import type { CampaignSaveV1 } from "@/lib/campaign/types";
 import { CAMPAIGN_VALDORIA, FIRST_CHAPTER_ID } from "@/lib/campaign/valdoria";
@@ -589,5 +591,79 @@ describe("coop Journey media and scenes", () => {
     expect(screen.getByTestId("mock-coop-arena").getAttribute("data-post-combat-active")).toBe("false");
     expect(screen.getByRole("heading", { name: "Derrota" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeTruthy();
+  });
+
+  test("Cap. 5 Strongbox Mimic Co-op Battle UI: active ambush banner, Mimic-specific defeat/retry, and Mimic victory compact notice", () => {
+    const play = vi.fn().mockResolvedValue(undefined);
+    const ch1to4 = [
+      FIRST_CHAPTER_ID,
+      "ch02-moinho-abandonado",
+      "ch03-minas-de-cobre",
+      "ch04-cripta-sem-descanso",
+    ];
+    const ch4Done: CampaignSaveV1 = {
+      ...makeBaseSave(),
+      prologueCompleted: true,
+      phase: "chapter_complete",
+      activeChapterId: "ch04-cripta-sem-descanso",
+      completedChapterIds: ch1to4,
+      claimedRewards: Object.fromEntries(
+        ch1to4.map((id) => [
+          id,
+          { chapterId: id, grantedAt: NOW, storyXpEach: 0, milestoneTitle: id, clueItems: [] },
+        ]),
+      ),
+    };
+    const win = (s: CampaignSaveV1) =>
+      updateActiveCombat(
+        s,
+        {
+          ...structuredClone(s.activeCombat!),
+          status: "party_won",
+          combatants: s.activeCombat!.combatants.map((c) =>
+            c.team === "monsters" ? { ...c, hp: -10, conditions: ["dead"] } : c,
+          ),
+        },
+        NOW,
+      );
+    let s = openChapterIntro(ch4Done, "ch05-ponte-dos-exilados", NOW);
+    s = advanceJourneyEncounter(win(startChapterCombat(startCampNightWatch(s, NOW), "ch05-ponte-dos-exilados", NOW)), NOW);
+    s = chooseJourneyOption(advanceJourneyScene(s, NOW), "route-blockade", NOW);
+    s = chooseJourneyOption(advanceJourneyEncounter(win(startChapterCombat(s, "ch05-ponte-dos-exilados", NOW)), NOW), "prioritize-trail", NOW);
+    s = win(startChapterCombat(s, "ch05-ponte-dos-exilados", NOW));
+    s = moveHeroInPostCombat(s, s.party[0]!.id, { x: 13, y: 5 }, Date.parse(NOW), NOW);
+
+    // Revela Mímico
+    const activeMimic = interactInPostCombat(s, s.party[0]!.id, CH05_STRONGBOX_INTERACTABLE_ID, NOW, {
+      interactiveRolls: { enabled: true, defaultTimeoutMs: 10_000, nowMs: Date.parse(NOW) },
+    });
+    const { rerender } = render(
+      <Battle state={makeTableState(activeMimic, "host-1")} admin play={play} busy={false} exit={() => {}} />,
+    );
+    expect(screen.getByTestId("mock-coop-arena").getAttribute("data-post-combat-active")).toBe("false");
+    expect(screen.getByTestId("turn").textContent).toMatch(/Emboscada · Mímico do Cofre/i);
+    expect(screen.getByTestId("turn").textContent).toMatch(/Rolagem de iniciativa/i);
+
+    // Derrota pelo Mímico -> botão específico de retry do Mímico
+    const defeatedMimic = updateActiveCombat(
+      activeMimic,
+      { ...structuredClone(activeMimic.activeCombat!), status: "party_lost" },
+      NOW,
+    );
+    rerender(
+      <Battle state={makeTableState(defeatedMimic, "host-1")} admin play={play} busy={false} exit={() => {}} />,
+    );
+    expect(screen.getByRole("heading", { name: "Derrota diante do Mímico" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente (Mímico)" }));
+    expect(play).toHaveBeenCalledWith({ type: "retry" });
+
+    // Vitória sobre o Mímico -> retoma exploração com aviso compacto de +75 po
+    const wonMimic = win(activeMimic);
+    rerender(
+      <Battle state={makeTableState(wonMimic, "host-1")} admin play={play} busy={false} exit={() => {}} />,
+    );
+    expect(screen.getByTestId("mock-coop-arena").getAttribute("data-post-combat-active")).toBe("true");
+    expect(screen.getByText(/Mímico derrotado · Exploração livre/i)).toBeTruthy();
+    expect(screen.getByText(/\+75 po/)).toBeTruthy();
   });
 });

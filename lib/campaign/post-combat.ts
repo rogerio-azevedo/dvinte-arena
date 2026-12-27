@@ -2,10 +2,19 @@ import { getCatalogItem } from "@/lib/data/srd";
 import { summarizeBuild } from "@/lib/game/build-character";
 import { createRng, rollDie } from "@/lib/rules/dice";
 import { chebyshevSquares, findPath, inBounds } from "@/lib/rules/grid";
+import type { InteractiveRollConfig } from "@/lib/rules/interactive-rolls";
 import { occupiedTerrainKeys } from "@/lib/rules/terrain";
 import type { ArenaMap, CharacterBuild, CombatState, Position } from "@/lib/rules/types";
 import type { EphemeralCueBroadcast } from "@/lib/tabletop/scene";
 import type { BoardExplorationMarker } from "@/lib/minis/board-scene";
+import {
+  hasBlockingPostCombatSecondaryEncounter,
+  isCh05StrongboxMimicTrigger,
+  parsePostCombatSecondaryEncounter,
+  projectPostCombatSecondaryForViewer,
+  triggerStrongboxMimicEncounter,
+  type PostCombatSecondaryEncounterState,
+} from "./post-combat-mimic";
 import { getCampaignChapter, FIRST_CHAPTER_ID } from "./valdoria";
 import { syncCampaignCombatVision } from "./vision";
 import type { CampaignSaveV1 } from "./types";
@@ -101,6 +110,8 @@ export interface PostCombatState {
   searchedKeys: string[];
   entries: PostCombatEntry[];
   seedCounter: number;
+  /** Ocorrência secundária opcional (ex.: Cofre do Pedágio no Cap. 5). Ausente antes da revelação. */
+  secondaryEncounter?: PostCombatSecondaryEncounterState | null;
 }
 
 const CUE_WINDOW_MS = 45_000;
@@ -762,16 +773,12 @@ export const POST_COMBAT_CATALOG: Record<string, PostCombatExplorationSpec> = {
       {
         id: "ch05-toll-strongbox",
         label: "Cofre do Pedágio",
-        description: "Cofre de ferro junto à mesa do Capitão Orc.",
+        description:
+          "Cofre de ferro junto à mesa do Capitão Orc, com riscos estranhos no chão e dobradiças sem ferrugem.",
         kind: "chest",
         position: { x: 14, y: 5 },
         visibility: "visible",
-        reward: {
-          goldPieces: 75,
-          itemIds: ["potion-cure-light-wounds"],
-          journalTitle: "Tesouro da Casa de Pedágio",
-          journalText: "O cofre do capitão guarda 75 po e uma Poção de Curar Ferimentos Leves.",
-        },
+        reward: {},
       },
       {
         id: "ch05-secret-ledger",
@@ -1779,6 +1786,7 @@ export function parsePostCombatState(raw: unknown): PostCombatState | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Partial<PostCombatState>;
   if (typeof r.encounterId !== "string" || typeof r.active !== "boolean") return null;
+  const secondaryEncounter = parsePostCombatSecondaryEncounter(r.secondaryEncounter);
   return {
     encounterId: r.encounterId,
     active: r.active,
@@ -1806,6 +1814,7 @@ export function parsePostCombatState(raw: unknown): PostCombatState | null {
       : [],
     entries: Array.isArray(r.entries) ? r.entries.slice(-30) : [],
     seedCounter: typeof r.seedCounter === "number" && Number.isFinite(r.seedCounter) ? r.seedCounter : 0,
+    ...(secondaryEncounter ? { secondaryEncounter } : {}),
   };
 }
 
@@ -1938,6 +1947,9 @@ export function beginPostCombatExploration(
   if (save.phase !== "combat" || !combat || combat.status !== "party_won") {
     throw new Error("Exploração pós-combate só fica disponível após vencer o encontro.");
   }
+  if (hasBlockingPostCombatSecondaryEncounter(save)) {
+    throw new Error("Encerre o combate em andamento antes de retomar a exploração.");
+  }
   const encounterId = resolveCurrentEncounterId(save);
   if (!hasPostCombatExplorationSpec(encounterId)) {
     throw new Error("Este encontro não possui exploração pós-combate.");
@@ -2018,6 +2030,7 @@ export function getPostCombatQuizForViewer(save: CampaignSaveV1, sense: PostComb
 /** Explicit Coop viewer allowlist: even future/internal cue data stays on the authority. */
 export function projectPostCombatForViewer(state: PostCombatState): PostCombatState {
   const cue = state.activeCue;
+  const secondaryEncounter = projectPostCombatSecondaryForViewer(state.secondaryEncounter);
   return {
     encounterId: state.encounterId, active: state.active,
     revealedInteractableIds: [...state.revealedInteractableIds], lootedInteractableIds: [...state.lootedInteractableIds],
@@ -2032,6 +2045,7 @@ export function projectPostCombatForViewer(state: PostCombatState): PostCombatSt
       ...(roll ? {roll:{skillName:roll.skillName,d20:roll.d20,bonus:roll.bonus,total:roll.total,dc:roll.dc,success:roll.success}} : {}),
     })),
     seedCounter: state.seedCounter,
+    ...(secondaryEncounter ? { secondaryEncounter } : {}),
   };
 }
 
@@ -2357,10 +2371,17 @@ export function interactInPostCombat(
   heroId: string,
   interactableId: string,
   timestamp?: string,
+  options?: { interactiveRolls?: InteractiveRollConfig },
 ): CampaignSaveV1 {
   const combat = save.activeCombat;
   const pc = save.postCombat;
-  if (save.phase !== "combat" || !combat || combat.status !== "party_won" || !pc?.active) {
+  if (
+    save.phase !== "combat" ||
+    !combat ||
+    combat.status !== "party_won" ||
+    !pc?.active ||
+    hasBlockingPostCombatSecondaryEncounter(save)
+  ) {
     throw new Error("Exploração pós-combate não está ativa.");
   }
   const hero = save.party.find((h) => h.id === heroId);
@@ -2374,6 +2395,10 @@ export function interactInPostCombat(
   }
   if (pc.lootedInteractableIds.includes(target.id)) {
     return save;
+  }
+  // Transição atômica do Cofre do Pedágio (Cap. 5) ANTES do ramo genérico de saque
+  if (isCh05StrongboxMimicTrigger(pc.encounterId, target.id)) {
+    return triggerStrongboxMimicEncounter(save, heroId, target.position, timestamp, options);
   }
   if (chebyshevSquares(unit.position, target.position) > 2) {
     throw new Error("Aproxime-se para inspecionar este objeto.");

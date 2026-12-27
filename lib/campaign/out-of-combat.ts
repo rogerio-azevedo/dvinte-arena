@@ -66,6 +66,7 @@ import {
   JOURNEY_RESOURCES_VERSION,
   RECENT_CASTING_WINDOW_SECONDS,
 } from "./journey-resources";
+import { hasBlockingPostCombatSecondaryEncounter } from "./post-combat-mimic";
 import type { CampaignSaveV1 } from "./types";
 
 /**
@@ -300,6 +301,9 @@ export function canPreparePartyOutOfCombat(save: CampaignSaveV1): boolean {
     ) {
       return false;
     }
+  }
+  if (hasBlockingPostCombatSecondaryEncounter(save)) {
+    return false;
   }
   if (save.phase === "combat") {
     return save.activeCombat?.status === "party_won";

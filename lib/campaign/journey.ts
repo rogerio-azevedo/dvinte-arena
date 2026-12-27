@@ -26,6 +26,13 @@ import {
   syncCampaignCombatVision,
 } from "./vision";
 import { createAutoPostCombatState } from "./post-combat";
+import {
+  hasBlockingPostCombatSecondaryEncounter,
+  isActivePostCombatSecondaryEncounter,
+  isDefeatedPostCombatSecondaryEncounter,
+  retryPostCombatSecondaryCombat,
+  updatePostCombatSecondaryCombat,
+} from "./post-combat-mimic";
 import type {
   CampaignCampStage, CampaignChapter, CampaignEncounterReward, CampaignEncounterStage, CampaignJourneyProgress,
   CampaignSaveV1, CampaignStage,
@@ -367,6 +374,9 @@ export function retryJourneyEncounter(
   interactiveRolls?: InteractiveRollConfig,
 ): CampaignSaveV1 {
   if (save.dynamicCamp) throw new Error("Encerre o acampamento antes de reiniciar um encontro da história.");
+  if (isDefeatedPostCombatSecondaryEncounter(save)) {
+    return retryPostCombatSecondaryCombat(save, timestamp, interactiveRolls);
+  }
   const stage = journeyStage(save);
   if (save.phase !== "combat" || save.activeCombat?.status !== "party_lost" ||
       (stage?.kind !== "encounter" && stage?.kind !== "camp") ||
@@ -375,6 +385,10 @@ export function retryJourneyEncounter(
 }
 
 export function updateJourneyCombat(save: CampaignSaveV1, combat: CombatState, timestamp?: string): CampaignSaveV1 {
+  // Adapter explícito de combate secundário (ex.: Mímico Cap. 5) ANTES da validação de prefixo dos orcs.
+  if (isActivePostCombatSecondaryEncounter(save)) {
+    return updatePostCombatSecondaryCombat(save, combat, timestamp);
+  }
   const progress = journeyProgress(save), stage = journeyStage(save);
   const active = save.activeCombat;
   if (save.phase !== "combat" || !progress ||
@@ -449,6 +463,7 @@ export function updateJourneyCombat(save: CampaignSaveV1, combat: CombatState, t
 
 export function advanceJourneyEncounter(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
   if (hasPendingTrapRoll(save)) return save;
+  if (hasBlockingPostCombatSecondaryEncounter(save)) return save;
   if (save.dynamicCamp) throw new Error("Encerre o acampamento antes de avançar após o encontro.");
   const progress = journeyProgress(save), stage = journeyStage(save);
   if (!progress || (stage?.kind !== "encounter" && stage?.kind !== "camp") || save.phase !== "combat" || save.activeCombat?.status !== "party_won" || !progress.rewards[stage.encounter.id]) return save;
@@ -456,6 +471,7 @@ export function advanceJourneyEncounter(save: CampaignSaveV1, timestamp?: string
 }
 export function finishJourney(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
   if (hasPendingTrapRoll(save)) return save;
+  if (hasBlockingPostCombatSecondaryEncounter(save)) return save;
   if (save.dynamicCamp) throw new Error("Encerre o acampamento antes de concluir o capítulo.");
   const progress = journeyProgress(save), stage = journeyStage(save), chapter = getCampaignChapter(save.activeChapterId);
   if (!progress || progress.completed || stage?.kind !== "ending" || !chapter?.journey || save.phase !== "chapter_scene" ||
