@@ -185,21 +185,21 @@ function advanceUntilActorTurn(state: CombatState, actorId: string): CombatState
 describe("P1B — Contrato, honestidade de badges e fail-closed de recursos obrigatórios", () => {
   test("registra os 14 IDs P1B, preserva badges honestos (doze parciais com prova real) e bloqueia restauração/maior sem gasto", () => {
     expect(P1B_SPELL_IDS).toHaveLength(14);
-    expect(SPELLS).toHaveLength(161);
-    expect(Object.keys(SPELL_EFFECTS)).toHaveLength(155);
-    expect(ALL_RUNTIME_SPELL_IDS).toHaveLength(161);
-    expect(ALL_AUDITED_SPELL_IDS).toHaveLength(166);
+    expect(SPELLS).toHaveLength(162);
+    expect(Object.keys(SPELL_EFFECTS)).toHaveLength(156);
+    expect(ALL_RUNTIME_SPELL_IDS).toHaveLength(162);
+    expect(ALL_AUDITED_SPELL_IDS).toHaveLength(167);
 
     const summary = summarizeAllSpellCoverage();
-    expect(summary.totalAudited).toBe(166);
+    expect(summary.totalAudited).toBe(167);
     expect(summary.p1aCount).toBe(14);
     expect(summary.p1bCount).toBe(14);
-    expect(summary.playableRuntimeCount).toBe(156);
+    expect(summary.playableRuntimeCount).toBe(157);
     expect(summary.byCatalogSupport).toEqual({
       automated: 61,
       partial: 56,
       manual: 0,
-      reference: 49,
+      reference: 50,
     });
 
     const shardById = new Map(getSpellShard().map((s) => [s.id, s]));
@@ -284,7 +284,7 @@ describe("P1B — Contrato, honestidade de badges e fail-closed de recursos obri
     const mcpOverview = queryCharacterCatalog({ category: "overview", onlyExecutable: false, limit: 10 }) as {
       counts?: { spellsExecutable?: number };
     };
-    expect(mcpOverview.counts?.spellsExecutable).toBe(156);
+    expect(mcpOverview.counts?.spellsExecutable).toBe(157);
     const mcpRest = queryCharacterCatalog({ category: "spells", onlyExecutable: true, search: "restoration", limit: 10 }) as {
       items: Array<{ id: string }>;
     };

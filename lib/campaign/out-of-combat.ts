@@ -105,6 +105,7 @@ export const OUT_OF_COMBAT_SAFE_BUFF_SPELLS: ReadonlySet<string> = new Set([
   "freedom-of-movement",
   "spell-immunity",
   "spell-resistance",
+  "find-traps",
   // Buffs arcanos/utilitários seguros de preparação
   "mage-armor",
   "shield",
@@ -538,7 +539,7 @@ export function listHeroOutOfCombatOptions(
       if (!check.allowed || !check.category) continue;
       if (check.category === "buff") {
         const prog = actor.casterProgressions?.find((p) => p.listId === entry.progressionId);
-        if (prog?.caster === "divine" && prog.casting === "prepared" && validateSceneBuffEntry(actor, entry)) {
+        if (prog?.caster === "divine" && prog.casting === "prepared" && validateSceneBuffEntry(actor, entry, "story")) {
           continue;
         }
       }
@@ -1070,7 +1071,7 @@ export function executeOutOfCombatAction(
     if (check.category === "buff" && entry) {
       const prog = actor.casterProgressions?.find((p) => p.listId === entry.progressionId);
       if (prog?.caster === "divine" && prog.casting === "prepared") {
-        const block = validateSceneBuffEntry(actor, entry);
+        const block = validateSceneBuffEntry(actor, entry, "story");
         if (block) throw new Error(block);
       }
     }

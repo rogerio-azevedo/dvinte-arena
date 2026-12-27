@@ -291,6 +291,7 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
   "waves-of-fatigue":
     "P7 runtime: cone 9 m, energia negativa, RM sem TR, afeta todos exceto conjurador, vivos vulneráveis; aplica fadiga instantânea não dissipável sem elevar fadigado a exausto. Recuperação por descanso/cura. Consulta até QA real.",
   "vigorous-circle": "Suplemento SpC p.229: escolha explícita de vivos aliados, RM inofensiva, cura acelerada por turno, sem acumular; natureza de fome/sede/asfixia e construto vivo exige arbitragem. Consulta até QA real.",
+  "find-traps": "P8: bônus de intuição somente em Procurar armadilha marcada no catálogo de Story; não destreza, desarme ou detecção genérica. Mesa GM depende de contexto de perícia; Consulta até QA real.",
   regenerate: "P8 runtime: 3 rodadas completas consecutivas, cura 4d8+NC (máx. +35), contusão, fadiga e exaustão de aliado vivo. Anatomia depende de arbitragem; Consulta até QA real.",
   "waves-of-exhaustion":
     "P7 runtime: cone 18 m, energia negativa, RM sem TR, afeta todos exceto conjurador, exaustão instantânea não dissipável; sem acumular fadiga e exaustão. Recuperação por descanso/cura. Consulta até QA real.",
@@ -464,6 +465,8 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
   const evidenceTests = new Set<string>(
     canonical === "vigorous-circle"
       ? ["lib/rules/spells/vigorous-circle/runtime.test.ts"]
+      : canonical === "find-traps"
+      ? ["lib/campaign/exploration/exploration.test.ts"]
       : canonical === "regenerate"
       ? ["lib/rules/spells/p8-utility/p8-regenerate-runtime.test.ts"]
       : P7_CONTROL_SPELL_SET.has(canonical)
@@ -552,12 +555,12 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
     variableRangeScaling,
     rulesReviewed: true,
     surfaces: {
-      arenaLocal: combatSurfaceStatus,
-      arenaOnline: R2_INFLICT_MASS_SET.has(canonical) && executable && catalogSupport === "partial" ? "automated" : combatSurfaceStatus,
+      arenaLocal: canonical === "find-traps" ? "reference" : combatSurfaceStatus,
+      arenaOnline: canonical === "find-traps" ? "reference" : R2_INFLICT_MASS_SET.has(canonical) && executable && catalogSupport === "partial" ? "automated" : combatSurfaceStatus,
       story: combatSurfaceStatus,
-      gmMesaCombat: combatSurfaceStatus,
+      gmMesaCombat: canonical === "find-traps" ? "reference" : combatSurfaceStatus,
       gmMesaExploration: explorationStatus,
-      mcpCopilot: combatSurfaceStatus,
+      mcpCopilot: canonical === "find-traps" ? "reference" : combatSurfaceStatus,
       grimoire: "automated",
     },
     ...(priorityIngress ? { verifiedPriorityIngress: priorityIngress } : {}),

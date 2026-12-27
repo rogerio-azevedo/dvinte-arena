@@ -1,5 +1,5 @@
 # P8 — recuperação, proteção situacional e utilidade
-Base e5e4d2ed, sobre P7. Contratos puros inicialmente; P8A integra recorte de Regeneração no combate, sem promoção.
+Base e5e4d2ed, sobre P7. Contratos puros inicialmente; P8A integra Regeneração no combate; P8B integra Encontrar Armadilhas na busca marcada de Story, sem promoção.
 Dez IDs auditados no SRD local (spells.json, pin c7f30a0c); não repetem o inventário P6 de 150 rotas, P7 e R1/R2. Endure Elements e Gentle Repose excluídas por P6-defesa/P5; Neutralize Poison já automação. Air Walk exige coordenação verticalidade.
 | ID | Regra / dependência da próxima fatia |
 |---|---|
@@ -20,10 +20,16 @@ Todos reference; no adapter há propostas puras de alvo/tempo, não execução. 
 Canalização canônica de 3 rodadas completas; slot exato gasto uma vez no início, efeito no começo da quarta; RM interativa somente na conclusão e retomada canônica (aliado vivo), sem rolar antes nem consumir novamente. Cura 4d8+NC (teto +35), toda contusão, fadiga/exaustão; não restaura outros danos/veneno/condições. Alvos inimigos, mortos-vivos, construtos e inertes não elegíveis. Anatomia/regrowth e recusa individual explícita do alvo aliado ainda requerem arbitragem externa; convenção benigna de aliados do motor, sem TR hostil. Não é rota de descanso/exploração nem aprovação geral. Catálogo Consulta até homologação real.
 
 ## Bloqueios restantes
-- Encontrar Armadilhas: somente Search explicitamente marcado como busca de armadilha; bônus de intuição, elegibilidade de Search complexo/mágico, não concede desarme. Story tem catálogo de percepção, mas requer marcação e aplicação canônica no pedido P3. Mesa demanda contexto de busca explícito.
+- Encontrar Armadilhas: P8B resolveu Search marcado, mas requisito especial de Trapfinding para outros mecanismos complexos/mágicos e Mesa com tipo de perícia explícito continuam pendentes. Não altera a política de busca existente nem concede desarme.
 - Delay Poison: não há ledger de fases/doses.
 - Status: fatos de planos, vínculo e projeção protegida.
 - Water Breathing/Water Walk: oxigênio, superfícies fluidas e tempo dividido/ascensão.
 - Pass Without Trace: ausência de trilhas no modelo.
 - Hide From Animals/Undead: sensorial por observador, quebra de grupo e consentimento; não converter em invisibilidade.
 - Air Walk: locomação própria em 3D e vento/queda; não copiar Fly.
+
+## P8B — Encontrar Armadilhas (Story, ainda Consulta)
+
+C2 Clérigo, pessoal, 1 min/NC, tempo de conjuração padrão. Usa slot preparado exato e relógio canônico Story fora de combate; persiste efeito em vitals após reload. Apenas `search-crypt-stair-trap` tem marcador autoritativo `trapSearch`. Bônus de intuição metade NC (teto +10), maior valor não cumulativo, não altera ficha global/Procurar genérico/desarme. Fixa bônus e modificador na solicitação P3; expiração remove benefício de futuras solicitações. A Mesa GM não aceita pré-buff até ter ação de busca explícita. Arena/combate podem registrar efeito, mas sem busca de armadilha, cobertura de benefício continua reference. Não confundir regra completa de trapfinding com o bônus desta fatia. Estender/Persistente elegíveis mecanicamente por natureza pessoal/duração, sujeitos aos custos/preparo canônicos; interfaces de exploração não ganharam novas opções de metamagia.
+
+QA focal: 101/101 (9 suítes) incluindo Story real por fixture, escolha preparo, 6s, 13 min, bônus +6, recarga do save, P3, busca comum/desarme sem bônus, expiração; TS/lint focal verdes. Sem PG/Chrome/full/build nesta rodada. Não promove selo. Contagem: 161 registros/156 executáveis, 166 auditados; catálogo global 615 invariável.

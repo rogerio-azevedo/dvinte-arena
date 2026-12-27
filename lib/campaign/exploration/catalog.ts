@@ -324,6 +324,7 @@ export const EXPLORATION_TARGETS: readonly ExplorationTargetSpec[] = [
     actions: [
       {
         id: "search-crypt-stair-trap",
+        trapSearch: true,
         label: "Procurar o gatilho do degrau",
         description: "Examinar as frestas do degrau com Procurar para mapear o mecanismo sem acioná-lo.",
         category: "exploration",

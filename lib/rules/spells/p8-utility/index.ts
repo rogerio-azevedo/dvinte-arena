@@ -14,7 +14,7 @@ export const P8_SPECS: Readonly<Record<P8Id,Spec>> = {
  "hide-from-undead":{roundsPerLevel:100,targetLimit:"per-level",save:"will",sr:true,castRounds:0,dismissible:true,dependency:"undead observer saves, shared break group, private projection"},
  "air-walk":{roundsPerLevel:100,targetLimit:"one",save:"none",sr:true,castRounds:0,dismissible:false,dependency:"45-degree air walking, wind, fall/dispelling, trained mounts"},
 };
-export const P8_ADAPTER_MANIFEST = P8_IDS.map(id=>({id, catalogSupport:"reference" as const,runtimeEnabled:id==="regenerate",dependency:P8_SPECS[id].dependency}));
+export const P8_ADAPTER_MANIFEST = P8_IDS.map(id=>({id, catalogSupport:"reference" as const,runtimeEnabled:id==="regenerate"||id==="find-traps",dependency:P8_SPECS[id].dependency}));
 export type Target = {id:string; living:boolean; willing:boolean; touched:boolean; size:"fine"|"diminutive"|"tiny"|"small"|"medium"|"large"|"huge"|"gargantuan"|"colossal"};
 type Intent = {id:P8Id; casterId:string; casterLevel:number; targets:readonly Target[]; sourceVerified:boolean};
 export type Proposal =

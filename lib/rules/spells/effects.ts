@@ -1199,6 +1199,7 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     p2Mechanic: "sleet-storm",
   },
   regenerate: { kind: "p8-regenerate" },
+  "find-traps": {kind:"buff",effectId:"spell:find-traps",label:"Encontrar Armadilhas",roundsPerCl:10},
   "waves-of-fatigue": {
     kind: "p7-waves", effectId: "spell:waves-of-fatigue", label: "Ondas de Fadiga",
   },

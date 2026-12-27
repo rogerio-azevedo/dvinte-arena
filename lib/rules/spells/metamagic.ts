@@ -18,6 +18,7 @@ const PERSISTENT_RANGES = new Set([
   "blink",
   // P6-DEFESA: Escudo Entrópico é estritamente alcance Pessoal (1 min/NC).
   "entropic-shield",
+  "find-traps",
 ]);
 
 export function metamagicCost(feat: DurationMetamagicFeat): number {
@@ -96,12 +97,12 @@ const SCENE_BUFFS = new Set([
   "spell-immunity-greater", "mind-blank",
 ]);
 
-export function validateSceneBuffEntry(actor: Combatant, entry: CombatPreparedSpellEntry | undefined): string | null {
+export function validateSceneBuffEntry(actor: Combatant, entry: CombatPreparedSpellEntry | undefined, surface: "story" | "gm" = "gm"): string | null {
   const blocked = entry && spellMandatoryResourceBlockReason(entry.spellId);
   if (blocked) return blocked;
   if (!entry || entry.spent || !entry.executable || entry.viaAnyspell) return "Preparo de magia indisponível";
   const progression = actor.casterProgressions?.find(p => p.listId === entry.progressionId);
   if (progression?.caster !== "divine" || progression.casting !== "prepared") return "Pré-buff exige preparo divino";
-  if (!SCENE_BUFFS.has(entry.spellId) || getSpellEffect(entry.spellId)?.kind !== "buff") return "Magia ainda não homologada para pré-buff em exploração";
+  if ((!SCENE_BUFFS.has(entry.spellId) && !(surface === "story" && entry.spellId === "find-traps")) || getSpellEffect(entry.spellId)?.kind !== "buff") return "Magia ainda não homologada para pré-buff em exploração";
   return null;
 }

@@ -356,6 +356,13 @@ export const SPELLS: SpellDef[] = [
     classes:["cleric"],levelsByList:{cleric:6,druid:6},components:{verbal:true,somatic:true,material:false},
   },
   {
+    id: "find-traps", name: resolveCompendiumEntry("find-traps", "spell").namePt,
+    level: 2, school: "divination", target: "self", rangeFeet: 0,
+    rangeSpec: {kind:"personal",baseFeet:0}, support:"reference",
+    description:"Intuição metade NC, máx. +10, apenas Procurar armadilhas identificadas no catálogo de exploração; não concede desarme.",
+    classes:["cleric"], levelsByList:{cleric:2}, components:{verbal:true,somatic:true,material:false},
+  },
+  {
     id: "regenerate", name: resolveCompendiumEntry("regenerate", "spell").namePt,
     level: 7, school: "conjuration", target: "ally", rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 }, castingTimeRounds: 3,
