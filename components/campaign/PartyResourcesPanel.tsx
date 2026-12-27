@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { CompendiumModalScope, useCompendium } from "@/components/compendium/CompendiumContext";
 import { CharacterSheet } from "@/components/sheet/CharacterSheet";
 import {
   evaluateStoryDeadCompanionReturn,
@@ -124,6 +125,7 @@ export function PartyResourcesPanel({
   campActionLabel = "Acampar e descansar",
   campDisabledReason = null,
 }: PartyResourcesPanelProps) {
+  const { isOpen: compendiumOpen } = useCompendium();
   const [prepOpen, setPrepOpen] = useState(false);
   const [sheetHeroId, setSheetHeroId] = useState<string | null>(null);
   const [syncModalHeroId, setSyncModalHeroId] = useState<string | null>(null);
@@ -1063,42 +1065,45 @@ export function PartyResourcesPanel({
 
       {/* Modal Ficha Viva (somente leitura, hidratado com partyVitals reais) */}
       {sheetHero && sheetHeroView && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Ficha Viva de ${sheetHero.name}`}
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3 sm:p-5"
-        >
-          <div className="relative max-h-[90vh] w-full max-w-4xl overflow-auto rounded-2xl border border-[#d4a054]/45 bg-[#16100c] p-4 shadow-2xl">
-            <div className="mb-3 flex items-center justify-between gap-2 border-b border-[#3a2a1c] pb-2">
-              <p className="text-sm font-semibold text-[#f0c36a]">
-                Ficha Viva · {sheetHero.name} ({sheetHeroView.hp}/{sheetHeroView.maxHp} PV)
-              </p>
-              <button
-                type="button"
-                onClick={() => setSheetHeroId(null)}
-                className="rounded-full bg-[#3a2a1c] px-3 py-1 text-xs text-[#f3e6d0] hover:bg-[#4e3824]"
-              >
-                Fechar ×
-              </button>
+        <CompendiumModalScope>
+          <div
+            inert={compendiumOpen}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Ficha Viva de ${sheetHero.name}`}
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3 sm:p-5"
+          >
+            <div className="relative max-h-[90vh] w-full max-w-4xl overflow-auto rounded-2xl border border-[#d4a054]/45 bg-[#16100c] p-4 shadow-2xl">
+              <div className="mb-3 flex items-center justify-between gap-2 border-b border-[#3a2a1c] pb-2">
+                <p className="text-sm font-semibold text-[#f0c36a]">
+                  Ficha Viva · {sheetHero.name} ({sheetHeroView.hp}/{sheetHeroView.maxHp} PV)
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSheetHeroId(null)}
+                  className="rounded-full bg-[#3a2a1c] px-3 py-1 text-xs text-[#f3e6d0] hover:bg-[#4e3824]"
+                >
+                  Fechar ×
+                </button>
+              </div>
+              <CharacterSheet
+                build={sheetHero}
+                editable={false}
+                initialTab="spells"
+                combat={{
+                  hp: sheetHeroView.hp,
+                  maxHp: sheetHeroView.maxHp,
+                  spells: [],
+                  vitals: save.partyVitals?.[sheetHero.id] ?? null,
+                  context: "story-combat",
+                  viewerRole: "owner",
+                  revision: String(save.revision),
+                }}
+                spentPreparedEntryIds={save.partyVitals?.[sheetHero.id]?.spentPreparedEntryIds}
+              />
             </div>
-            <CharacterSheet
-              build={sheetHero}
-              editable={false}
-              initialTab="spells"
-              combat={{
-                hp: sheetHeroView.hp,
-                maxHp: sheetHeroView.maxHp,
-                spells: [],
-                vitals: save.partyVitals?.[sheetHero.id] ?? null,
-                context: "story-combat",
-                viewerRole: "owner",
-                revision: String(save.revision),
-              }}
-              spentPreparedEntryIds={save.partyVitals?.[sheetHero.id]?.spentPreparedEntryIds}
-            />
           </div>
-        </div>
+        </CompendiumModalScope>
       )}
 
       {/* Modal explícito "Atualizar preparo da ficha" com diff por progressão/círculo/slot */}
