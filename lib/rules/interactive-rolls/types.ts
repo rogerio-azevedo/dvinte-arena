@@ -578,6 +578,8 @@ export type RollContinuation =
     }
   | {
       kind: "p2-hold-monster-save";
+      spellId?: "hold-animal" | "hold-monster";
+      metamagic?: CombatAction["metamagic"];
       casterId: string;
       targetId: string;
       spellLevel: number;

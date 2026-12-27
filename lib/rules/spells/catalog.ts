@@ -11,6 +11,8 @@ import { P1B_SPELLS, P1B_SPELL_IDS } from "./p1b-catalog";
 import { P2_SPELLS, P2_SPELL_IDS } from "./p2-catalog";
 import { R2_CATALOG_SPELL_DEFS } from "./r2-damage/specs";
 import { R2_INFLICT_MASS_IDS } from "./r2-damage/types";
+import { P7_CATALOG_SPELL_DEFS } from "./p7-control/specs";
+import { P7_CONTROL_RUNTIME_SPELL_IDS } from "./p7-control/runtime-ids";
 import { P6_DAMAGE_CATALOG_SPELL_DEFS } from "./p6-damage/integrator-adapter";
 import { P6_DAMAGE_RUNTIME_SPELL_IDS } from "./p6-damage/types";
 import { P6_CATALOG_SPELL_DEFS as P6_BUFFS_CATALOG_SPELL_DEFS } from "./p6-mass-buffs/specs";
@@ -347,6 +349,7 @@ export const SPELLS: SpellDef[] = [
   ...P6_DAMAGE_RUNTIME_SPELLS,
   ...P6_BUFFS_RUNTIME_SPELLS,
   ...P6_DEFENSE_RUNTIME_SPELLS,
+  ...P7_CATALOG_SPELL_DEFS.filter((def) => (P7_CONTROL_RUNTIME_SPELL_IDS as readonly string[]).includes(def.id)),
 ];
 
 export function effectiveSpellRangeFeet(spell: SpellDef, casterLevel: number): number {

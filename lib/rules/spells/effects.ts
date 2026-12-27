@@ -252,6 +252,7 @@ export type SpellEffectFamily =
         | "solid-fog"
         | "sleet-storm"
         | "hold-monster"
+        | "hold-animal"
         | "charm-person"
         | "dominate-person";
       /** Lote P6-BUFFS: cone debuff `crushing-despair` resolvido via `p6-mass-buffs/engine-adapter.ts`. */
@@ -1189,6 +1190,17 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     label: "Sleet Storm",
     save: "ref",
     p2Mechanic: "sleet-storm",
+  },
+  "hold-animal": {
+    kind: "control",
+    effectId: "spell:hold-animal",
+    label: "Imobilizar Animal",
+    save: "will",
+    descriptor: "mind-affecting",
+    livingOnly: true,
+    onFailCondition: "paralyzed",
+    onFailRoundsPerCl: 1,
+    p2Mechanic: "hold-animal",
   },
   "hold-monster": {
     kind: "control",

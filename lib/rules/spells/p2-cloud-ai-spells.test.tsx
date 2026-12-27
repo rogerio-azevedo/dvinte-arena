@@ -180,20 +180,20 @@ describe("P2 — Contrato, honestidade de badges, Anyspell e fail-closed de cust
   test("registra os 17 IDs P2, 15 rotas promovidas por prova real por prova real e bloqueia Visão da Verdade (250 PO) sem gasto", () => {
     expect(SPELL_RUNTIME_CONTRACT_VERSION).toBe("spell-runtime-p2-v1");
     expect(P2_SPELL_IDS).toHaveLength(17);
-    expect(SPELLS).toHaveLength(155);
-    expect(Object.keys(SPELL_EFFECTS)).toHaveLength(149);
-    expect(ALL_RUNTIME_SPELL_IDS).toHaveLength(155);
-    expect(ALL_AUDITED_SPELL_IDS).toHaveLength(160);
+    expect(SPELLS).toHaveLength(156);
+    expect(Object.keys(SPELL_EFFECTS)).toHaveLength(150);
+    expect(ALL_RUNTIME_SPELL_IDS).toHaveLength(156);
+    expect(ALL_AUDITED_SPELL_IDS).toHaveLength(161);
 
     const summary = summarizeAllSpellCoverage();
-    expect(summary.totalAudited).toBe(160);
+    expect(summary.totalAudited).toBe(161);
     expect(summary.p2Count).toBe(17);
-    expect(summary.playableRuntimeCount).toBe(150);
+    expect(summary.playableRuntimeCount).toBe(151);
     expect(summary.byCatalogSupport).toEqual({
       automated: 61,
       partial: 56,
       manual: 0,
-      reference: 43,
+      reference: 44,
     });
 
     const shardById = new Map(getSpellShard().map((s) => [s.id, s]));

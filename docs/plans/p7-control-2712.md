@@ -113,3 +113,9 @@ Exportado executavelmente em `P7_SERIAL_INTEGRATION_MANIFEST` (`runtime-adapter.
 - **TypeScript (`npx tsc --noEmit`):** **0 erros** em `lib/rules/spells/p7-control/` (restam exclusivamente os 5 erros transitórios pré-existentes de `RouteContext`/`LayoutProps` ausentes sem `.next/types`, idênticos ao baseline sem `next build`).
 - **Não executados por diretriz paralela:** `next build`, PostgreSQL, Chrome/E2E, push e deploy.
 
+
+## 8. Integração serial A — Imobilizar Animal
+
+Base P6 homologada `ea4a4346`; fonte pura P7 preservada em `e5e4d2ed`. Registrada somente `hold-animal`, com efeito, alias, débito e identificadores próprios. Reúso da continuação P2 de Imobilizar Monstro: animal estrito (tipo, não aparência), resistência à magia, Vontade inicial e repetição como ação de rodada completa, imunidade mental, Movimentação Livre, duração 1 rod/NC, Estender dobra rodadas e segundos (ocorrência exata). Autorização de Mestre para controle de PC de outro jogador; sem transferência de titularidade. A ausência de opção para dispensar voluntariamente (D) segue explicitamente pendente. Magia Persistente não elegível. Não alteradas as regras das magias P0/P6.
+
+Gates desta fatia: 93 focais (8 suítes P0/P1A/P1B/P2/P7), 5/5 específicos após inclusão do teste de Estender e repetição; TS/lint focais aprovados. Sem browser/PG/build, selo Consulta mantido. Total após esta fatia: 156 rotas registradas, 151 executáveis, 5 bloqueios históricos; demais 11 P7 ainda não registrados. A publicação exige QA real separada. 

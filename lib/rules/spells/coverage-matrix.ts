@@ -15,6 +15,7 @@ import {
   P6_DAMAGE_RUNTIME_SPELL_IDS,
   P6_BUFFS_RUNTIME_SPELL_IDS,
   P6_DEFENSE_RUNTIME_SPELL_IDS,
+  P7_CONTROL_RUNTIME_SPELL_IDS,
   RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS,
   SPELL_RUNTIME_CONTRACT_VERSION,
   canonicalizeSpellId,
@@ -122,6 +123,7 @@ const P1A_SPELL_SET = new Set<string>(P1A_SPELL_IDS);
 const P1B_SPELL_SET = new Set<string>(P1B_SPELL_IDS);
 const P2_SPELL_SET = new Set<string>(P2_SPELL_IDS);
 const R2_INFLICT_MASS_SET = new Set<string>(R2_INFLICT_MASS_IDS);
+const P7_CONTROL_SPELL_SET = new Set<string>(P7_CONTROL_RUNTIME_SPELL_IDS);
 const P6_DAMAGE_SPELL_SET = new Set<string>(P6_DAMAGE_RUNTIME_SPELL_IDS);
 const P6_BUFFS_SPELL_SET = new Set<string>(P6_BUFFS_RUNTIME_SPELL_IDS);
 const P6_DEFENSE_SPELL_SET = new Set<string>(P6_DEFENSE_RUNTIME_SPELL_IDS);
@@ -286,6 +288,8 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
     "P2 runtime: Toque, 1 rodada/NC, RM/Vontade inofensivo; concede 50% de falha ilusória sem ocultar posição/alvo, anulada por Visão da Verdade/Visão às Cegas (não por Ver o Invisível), suprimida por Campo Antimagia e dissipável.",
   blink:
     "P2 runtime: Pessoal, 1 rodada/NC; 50% falha defensiva (20% contra Ver o Invisível/Visão da Verdade ou energia/force; 0% ambos), 50% falha em magias direcionadas (exceto energia/abjuração), metade dano de área/queda, +2 ataque negando DES, 20% falha em ataques/magias próprios e 3/4 de velocidade; atravessar paredes sólidas e combate no Plano Etéreo ficam ao Mestre.",
+  "hold-animal":
+    "P7 runtime: animal estrito (não humanoide em Forma Selvagem), Vontade/RM, Movimentação Livre e imunidade mental, novo TR como ação completa. Controle PvP exige autorização explícita do Mestre; dispensa voluntária ainda depende do Mestre. Consulta até homologação real.",
   "hold-monster":
     "P2 runtime: alcance Médio, criatura viva, 1 rodada/NC, Vontade anula, RM Sim, [Afeta a Mente]; paralisa na falha e executa novo teste de Vontade toda rodada no turno do alvo (ação completa, via especificação modular `repeatedSave` sem pre-roll falso); respeita imunidades mentais, Movimentação Livre, Remover Paralisia e Quebrar Encantamento.",
   "charm-person":
@@ -450,7 +454,9 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
     : "reference";
 
   const evidenceTests = new Set<string>(
-    P6_DEFENSE_SPELL_SET.has(canonical)
+    P7_CONTROL_SPELL_SET.has(canonical)
+      ? ["lib/rules/spells/p7-control/p7-control-runtime-integration.test.ts"]
+      : P6_DEFENSE_SPELL_SET.has(canonical)
       ? [
           "lib/rules/spells/p6-defenses/p6-defenses.test.ts",
           "lib/rules/spells/p6-defenses/p6-defenses-runtime-integration.test.tsx",

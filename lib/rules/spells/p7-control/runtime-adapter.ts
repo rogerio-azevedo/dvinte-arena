@@ -61,7 +61,8 @@ import {
  */
 export const P7_CONTROL_INTEGRATION_STATUS = Object.freeze({
   contractVersion: P7_CONTROL_CONTRACT_VERSION,
-  runtimeRegistered: false as const,
+  runtimeRegistered: false as const, // all twelve not yet registered
+  registeredRuntimeIds: ["hold-animal"] as const,
   catalogPromoted: false as const,
   honestCatalogSupport: "reference" as const,
   newSpellIds: P7_CONTROL_SPELL_IDS,

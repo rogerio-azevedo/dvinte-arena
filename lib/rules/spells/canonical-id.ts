@@ -102,6 +102,7 @@ export const SPELL_DOMAIN_ALIASES: Readonly<Record<string, string>> = {
   deslocamento: "displacement",
   piscar: "blink",
   "imobilizar-monstro": "hold-monster",
+  "imobilizar-animal": "hold-animal",
   "enfeiticar-pessoa": "charm-person",
   "dominar-pessoa": "dominate-person",
   // Lote R2-A / R2-B (Coluna de Chamas + Infligir Ferimentos em Massa; Despedaçar permanece Consulta/não registrado)
