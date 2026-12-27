@@ -4,13 +4,13 @@ import { getMonster, isArenaMonsterId } from "@/lib/data/srd/monsters";
 import { distanceFeet, inBounds, keyOf } from "@/lib/rules/grid";
 import { footprintCells } from "@/lib/rules/terrain";
 import type { Position } from "@/lib/rules/types";
-import { SUMMON_OPTIONS,spellTier,type Alignment,type Descriptor,type SummonSpellId,type SummonOption } from "./catalog";
+import { SUMMON_OPTIONS,spellTier,type Alignment,type Descriptor,type SummonSpellId,type SummonOption,type Tier } from "./catalog";
 
 type Count="one"|"d3"|"d4+1";
 interface HostStart {
   actionId:string; encounterId:string; actorId:string; controllerId:string;
-  expectedRevision:number; spellId:SummonSpellId; optionKey:string; optionTier:1|2|3;
-  count:Count; casterLevel:number; casterTurn:number; spellSource:"cleric"|"druid"|"ranger"|"bard"|"sorcerer"|"wizard"|"blackguard";
+  expectedRevision:number; spellId:SummonSpellId; optionKey:string; optionTier:Tier;
+  count:Count; casterLevel:number; casterTurn:number; spellSource:"cleric"|"druid"|"ranger"|"bard"|"sorcerer"|"wizard"|"blackguard"|"domain:animal"|"domain:law"|"domain:chaos"|"domain:good"|"domain:evil";
   casterAlignment?:Alignment; deityAlignment?:Alignment; divineNoDeity?:boolean;
   /** Caller resolved and authorized exact owned slot/components/school/turn. */
   sourceAuthorized:boolean; componentsAvailable:boolean; canConcentrate:boolean;
@@ -65,15 +65,20 @@ export function planSummonStart(ctx:Readonly<HostStart>):CastingPlan|Blocked{
   if(!spell||!ctx.sourceAuthorized||!ctx.componentsAvailable||!ctx.canConcentrate)return no("blocked","illegal-cast");
   if(!ctx.actionId||!ctx.encounterId||!ctx.actorId||!ctx.controllerId||!Number.isSafeInteger(ctx.expectedRevision)||ctx.expectedRevision<0||
     !Number.isSafeInteger(ctx.casterLevel)||ctx.casterLevel<1||!Number.isSafeInteger(ctx.casterTurn)||ctx.casterTurn<0)return no("blocked","invalid-cast-values");
-  const list=spell.family==="monster"?["cleric","bard","sorcerer","wizard",...(spell.tier===1?["blackguard"]:[])]:["druid","ranger"];
+  const list=spell.family==="monster"
+    ?["cleric","sorcerer","wizard",...(spell.tier<=6?["bard"]:[]),...(spell.tier===1?["blackguard"]:[]),...(spell.tier===9?["domain:law","domain:chaos","domain:good","domain:evil"]:[])]
+    :["druid",...(spell.tier<=4?["ranger"]:[]),...([4,8].includes(spell.tier)?["domain:animal"]:[])];
   if(!list.includes(ctx.spellSource))return no("blocked","not-on-list");
   const option=SUMMON_OPTIONS.find(o=>o.family===spell.family&&o.tier===ctx.optionTier&&o.key===ctx.optionKey);
   if(!option)return no("blocked","not-in-exact-tier");
   const delta=spell.tier-option.tier;
-  if((delta===0?ctx.count!=="one":delta===1?ctx.count!=="d3":delta===2?ctx.count!=="d4+1":true))return no("blocked","quantity-not-legal");
-  const divineAlignmentRestricted=ctx.spellSource==="cleric"||ctx.spellSource==="druid";
+  if((delta===0?ctx.count!=="one":delta===1?ctx.count!=="d3":delta>=2?ctx.count!=="d4+1":true))return no("blocked","quantity-not-legal");
+  const divineAlignmentRestricted=ctx.spellSource==="cleric"||ctx.spellSource==="druid"||ctx.spellSource.startsWith("domain:");
   if(divineAlignmentRestricted){
     if(!ctx.casterAlignment||(!ctx.deityAlignment&&!ctx.divineNoDeity))return no("manual","unknown-divine-alignment");
+    const alignmentDomain=ctx.spellSource.startsWith("domain:")&&ctx.spellSource!=="domain:animal"?ctx.spellSource.slice(7) as Descriptor:null;
+    const matches=(a:Alignment,d:Descriptor)=>(d==="law"&&a.startsWith("L"))||(d==="chaos"&&a.startsWith("C"))||(d==="good"&&a.endsWith("B"))||(d==="evil"&&a.endsWith("M"));
+    if(alignmentDomain&&(!matches(ctx.casterAlignment!,alignmentDomain)||ctx.deityAlignment&&!matches(ctx.deityAlignment,alignmentDomain)))return no("blocked","alignment-domain-mismatch");
     if(option.descriptors.some(d=>opposes(ctx.casterAlignment!,d)||(ctx.deityAlignment&&opposes(ctx.deityAlignment,d))))return no("blocked","opposed-descriptor");
   }
   // These entries cannot silently use the untemplated base/satyr with pipes.
@@ -133,13 +138,13 @@ export function expireSummon(plan:SummonLifecycle,casterTurn:number):SummonLifec
 }
 export function summonPublicPendingStatus(plan:SummonLifecycle|Blocked):Neutral{return plan.public;}
 
-interface HostDespawn { actionId:string;encounterId:string;ownerActorId:string;reason:"slain"|"dismissed"|"encounter-ended";temporaryActorId?:string;hostAuthorized:boolean }
+interface HostDespawn { actionId:string;encounterId:string;ownerActorId:string;reason:"slain"|"banished"|"dismissed"|"encounter-ended";temporaryActorId?:string;hostAuthorized:boolean }
 /** Host only: death/dismissal/encounter close are authoritative facts, not player overrides. */
 export function confirmSummonDespawn(input:HostDespawn):Readonly<HostDespawn>{const x=freeze(structuredClone(input));confirmedDespawn.add(x);return x;}
 export function despawnSummon(plan:SummonLifecycle,ctx:Readonly<HostDespawn>):SummonLifecycle|Blocked{
   if(!confirmedDespawn.has(ctx)||!ctx.hostAuthorized||plan.actionId!==ctx.actionId||plan.encounterId!==ctx.encounterId||plan.actorId!==ctx.ownerActorId)return no("blocked","invalid-despawn-origin");
   if(plan.kind!=="completed")return plan;
-  const remove=ctx.reason==="slain"?plan.actors.filter(a=>a.id===ctx.temporaryActorId):plan.actors;
+  const remove=ctx.reason==="slain"||ctx.reason==="banished"?plan.actors.filter(a=>a.id===ctx.temporaryActorId):plan.actors;
   if(!remove.length){if(ctx.temporaryActorId&&plan.despawnedActorIds.includes(ctx.temporaryActorId))return plan;return no("blocked","unknown-temporary-actor");}
   const ids=new Set(remove.map(a=>a.id)),remaining=plan.actors.filter(a=>!ids.has(a.id));
   const gone=[...plan.despawnedActorIds,...ids];

@@ -1,17 +1,21 @@
 import {describe,it,expect,vi} from "vitest";
 import {isArenaMonsterId} from "@/lib/data/srd/monsters";
-import {SUMMON_OPTIONS,spellTier} from "./catalog";
+import {SUMMON_OPTIONS,SUMMON_SPELL_IDS,spellTier} from "./catalog";
 import {confirmSummonStart,confirmSummonCompletion,confirmSummonDespawn,despawnSummon,planSummonStart,completeSummon,expireSummon,interruptSummon,summonPublicPendingStatus,type CastingPlan} from "./planner";
 const start=(overrides:Partial<Parameters<typeof confirmSummonStart>[0]>={})=>confirmSummonStart({actionId:"a",encounterId:"e",actorId:"pc",controllerId:"owner",expectedRevision:3,spellId:"summon-natures-ally-iii",optionKey:"wolf",optionTier:1,count:"d4+1",casterLevel:5,casterTurn:4,spellSource:"druid",casterAlignment:"N",divineNoDeity:true,sourceAuthorized:true,componentsAvailable:true,canConcentrate:true,...overrides});
 const cells=Array.from({length:20},(_,y)=>Array.from({length:20},(_,x)=>`${x},${y}`)).flat();
 const done=(overrides:Partial<Parameters<typeof confirmSummonCompletion>[0]>={})=>confirmSummonCompletion({actionId:"a",encounterId:"e",actorId:"pc",expectedRevision:7,casterTurn:5,uninterrupted:true,concentrationSucceeded:true,casterPosition:{x:0,y:0},width:20,height:20,knownCells:cells,blockedCells:[],occupiedCells:["0,0"],lineOfEffectCells:cells,aquaticCells:[],environmentVerified:true,flatGeometryVerified:true,positions:[{x:1,y:1},{x:2,y:1}],countDie:1,...overrides});
 function casting(ctx=start()):CastingPlan{const p=planSummonStart(ctx);expect(p.kind).toBe("casting");if(p.kind!=="casting")throw Error("not casting");return p;}
 describe("P3B summon I–III pure selection and lifecycle",()=>{
- it("all source-backed options map to a real base ID or explicit missing variant, six IDs only, no fabricated substitutes",()=>{
-  expect(spellTier("summon-monster-vii")).toBeNull();
+ it("all source-backed options map to a real base ID or explicit missing variant, all 18 spell IDs, no fabricated substitutes",()=>{
+  expect(new Set(SUMMON_SPELL_IDS).size).toBe(18);
+  expect(SUMMON_OPTIONS).toHaveLength(253);
+  expect(new Set(SUMMON_OPTIONS.map(o=>`${o.family}:${o.tier}:${o.key}`)).size).toBe(253);
+  expect(spellTier("summon-monster-vii")).toEqual({family:"monster",tier:7});
+  expect(spellTier("summon-monster-x")).toBeNull();
   expect(spellTier("summon-monster-iii")).toEqual({family:"monster",tier:3});
   const counts=SUMMON_OPTIONS.reduce<Record<string,number>>((a,o)=>{a[o.family+o.tier]=(a[o.family+o.tier]??0)+1;return a;},{});
-  expect(counts).toEqual({monster1:14,monster2:12,monster3:19,nature1:8,nature2:13,nature3:11});
+  expect(counts).toEqual({monster1:14,monster2:12,monster3:19,monster4:22,monster5:20,monster6:17,monster7:15,monster8:15,monster9:14,nature1:8,nature2:13,nature3:11,nature4:19,nature5:16,nature6:13,nature7:14,nature8:4,nature9:7});
   const unknown=SUMMON_OPTIONS.filter(o=>o.baseMonsterId&&!isArenaMonsterId(o.baseMonsterId)).map(o=>o.baseMonsterId);
   expect(unknown).toEqual([]);
   expect(planSummonStart(start({spellId:"summon-monster-i",spellSource:"cleric",optionKey:"celestial-dog",optionTier:1,count:"one"}))).toMatchObject({kind:"manual",reason:"exact-monster-variant-not-implemented"});
@@ -27,6 +31,34 @@ describe("P3B summon I–III pure selection and lifecycle",()=>{
   const second=casting(start({spellId:"summon-natures-ally-ii",count:"d3"}));
   expect(completeSummon(second,done({countDie:2}))).toMatchObject({kind:"completed",actors:[{},{}]});
   expect(completeSummon(second,done({countDie:4}))).toMatchObject({kind:"blocked"});
+ });
+ it("IV–IX lower-list count, class caps and exact alignment domains",()=>{
+  // SRD lower-level list permits any preceding list below previous, not just two tiers lower.
+  const high=casting(start({spellId:"summon-monster-vii",optionKey:"air-elemental-small",optionTier:3,count:"d4+1",spellSource:"cleric",casterLevel:13}));
+  expect(high.option.tier).toBe(3);
+  expect(completeSummon(high,done({countDie:1}))).toMatchObject({kind:"completed",actors:[{sourceMonsterId:"air-elemental-small"},{sourceMonsterId:"air-elemental-small"}]});
+  expect(planSummonStart(start({spellId:"summon-monster-vii",optionKey:"air-elemental-small",optionTier:3,count:"d3",spellSource:"cleric"}))).toMatchObject({kind:"blocked",reason:"quantity-not-legal"});
+  expect(planSummonStart(start({spellId:"summon-monster-vii",optionKey:"air-elemental-small",optionTier:3,count:"d4+1",spellSource:"bard"}))).toMatchObject({kind:"blocked",reason:"not-on-list"});
+  expect(planSummonStart(start({spellId:"summon-natures-ally-v",optionKey:"wolf",optionTier:1,count:"d4+1",spellSource:"ranger"}))).toMatchObject({kind:"blocked",reason:"not-on-list"});
+  expect(casting(start({spellId:"summon-natures-ally-iv",optionKey:"wolf",optionTier:1,count:"d4+1",spellSource:"domain:animal"})).spellId).toBe("summon-natures-ally-iv");
+  expect(planSummonStart(start({spellId:"summon-natures-ally-ix",optionKey:"wolf",optionTier:1,count:"d4+1",spellSource:"domain:animal"}))).toMatchObject({kind:"blocked",reason:"not-on-list"});
+  const dom={spellId:"summon-monster-ix" as const,optionKey:"air-elemental-elder",optionTier:9 as const,count:"one" as const,spellSource:"domain:law" as const,casterLevel:17};
+  expect(planSummonStart(start(dom))).toMatchObject({kind:"blocked",reason:"alignment-domain-mismatch"});
+  expect(casting(start({...dom,casterAlignment:"LB"})).option.descriptors).toEqual(["air"]);
+  expect(planSummonStart(start({spellId:"summon-natures-ally-vii",optionKey:"pixie-sleep-arrows",optionTier:7,count:"one"}))).toMatchObject({kind:"manual"});
+  expect(planSummonStart(start({spellId:"summon-natures-ally-vii",optionKey:"pixie-sleep-memory-arrows",optionTier:7,count:"one"}))).toMatchObject({kind:"blocked"});
+  expect(planSummonStart(start({spellId:"summon-monster-viii",optionKey:"celestial-triceratops",optionTier:8,count:"one",spellSource:"cleric"}))).toMatchObject({kind:"manual"});
+  expect(planSummonStart(start({spellId:"summon-natures-ally-ix",optionKey:"celestial-charger-7th-level-cleric",optionTier:9,count:"one"}))).toMatchObject({kind:"manual"});
+ });
+ it("elemental and template descriptors are source-backed, no guessed wind/fire from attack names",()=>{
+  const descriptors=(family:string,tier:number,key:string)=>SUMMON_OPTIONS.find(o=>o.family===family&&o.tier===tier&&o.key===key)?.descriptors;
+  expect(descriptors("monster",4,"ice-mephit")).toEqual(["air"]);
+  expect(descriptors("monster",4,"steam-mephit")).toEqual(["fire"]);
+  expect(descriptors("monster",6,"bralani")).toEqual(["chaos","good"]);
+  expect(descriptors("monster",8,"hellcat")).toEqual(["law","evil"]);
+  expect(descriptors("nature",4,"flamebrother-salamander")).toEqual(["evil","fire"]);
+  expect(descriptors("nature",4,"juvenile-tojanida")).toEqual(["water"]);
+  expect(descriptors("nature",7,"djinni")).toEqual(["good","air"]);
  });
  it("divine alignment, deity and progression source fail closed; no celestial substitution",()=>{
   const opposite=start({spellId:"summon-monster-i",spellSource:"cleric",casterAlignment:"CB",optionKey:"fiendish-dire-rat",count:"one"});
@@ -64,7 +96,7 @@ describe("P3B summon I–III pure selection and lifecycle",()=>{
  });
  it("slain temporary creature despawns alone, no XP/loot or independent global item, repeated death no-op",()=>{
   const plan=completeSummon(casting(),done());if(plan.kind!=="completed")throw Error("not completed");
-  const fact=confirmSummonDespawn({actionId:"a",encounterId:"e",ownerActorId:"pc",reason:"slain",temporaryActorId:plan.actors[0]!.id,hostAuthorized:true});
+  const fact=confirmSummonDespawn({actionId:"a",encounterId:"e",ownerActorId:"pc",reason:"banished",temporaryActorId:plan.actors[0]!.id,hostAuthorized:true});
   const next=despawnSummon(plan,fact);if(next.kind!=="completed")throw Error("not remaining");
   expect(next.actors).toHaveLength(1);expect(next.despawnedActorIds).toEqual([plan.actors[0]!.id]);
   expect(despawnSummon(next,fact)).toBe(next);
