@@ -1361,15 +1361,18 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
       aooContract,
       executionReceipt: lockCheck.receipt,
       rangeFeet,
-      shouldSpendSlot: false,
-      shouldSpendAction: false,
+      // Consumo uniforme para qualquer conjuração válida de Despedaçar em área
+      // (indistinguível de área com objeto oculto ou vazio — zero oráculo de slot/status).
+      shouldSpendSlot: true,
+      shouldSpendAction: true,
       objectOutcomes: [],
       gmAdjudicationRequired: true,
       gmAdjudicationReasonsPt: [reason],
       events: [
         {
           visibility: "host-private",
-          hiddenFromPlayers: false,
+          // Adjudicação de cena sem objetos visíveis fica restrita ao GM; jogador recebe retorno neutro indistinguível.
+          hiddenFromPlayers: true,
           type: "info",
           actorId: actor.id,
           manualAdjudication: true,
@@ -1771,11 +1774,9 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
   if (!lockCheck.ok) return lockCheck;
 
   const gmRequired = gmReasons.length > 0;
-  const anyHiddenOutcome = outcomes.some((o) => !o.perceivedByCaster && o.verdict !== "unaffected-outside-area");
   const status = !gmRequired ? "resolved" : anyAutomatedResolution ? "partial" : "gm-adjudication";
-  // Se o único motivo de `gm-adjudication` for objeto oculto, a magia em área foi conjurada normalmente
-  // e gasta espaço para não criar oráculo de presença via saldo de slots.
-  const shouldSpend = status !== "gm-adjudication" || anyHiddenOutcome;
+  // Regra SRD + anti-oráculo: toda conjuração válida de Despedaçar em área consome espaço e ação
+  // de forma idêntica, independentemente de haver objetos percebidos, ocultos, sem metadado ou nenhum.
   return {
     ok: true,
     visibility: "host-private",
@@ -1786,8 +1787,8 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
     aooContract,
     executionReceipt: lockCheck.receipt,
     rangeFeet,
-    shouldSpendSlot: shouldSpend,
-    shouldSpendAction: shouldSpend,
+    shouldSpendSlot: true,
+    shouldSpendAction: true,
     objectOutcomes: outcomes,
     gmAdjudicationRequired: gmRequired,
     gmAdjudicationReasonsPt: gmReasons,

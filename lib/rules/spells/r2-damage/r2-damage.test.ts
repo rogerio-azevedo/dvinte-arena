@@ -18,6 +18,7 @@ import {
   evaluateFlameStrikeEnergyBreakdown,
   getInflictMassTargetMenuEligibility,
   getR2SpellSpec,
+  hasOnlyHiddenPendingRolls,
   isR2InflictMassSpellId,
   isR2SpellId,
   isShatterBrittleMaterial,
@@ -695,9 +696,12 @@ describe("R2 Shatter (Despedaçar) — 3 casos SRD + adjudicação GM", () => {
     });
     expect(noObjects.ok).toBe(true);
     if (noObjects.ok && noObjects.status !== "needs-rolls") {
+      // Host marca adjudicação GM privada, mas consumo é uniforme (área válida sempre gasta slot/ação).
       expect(noObjects.status).toBe("gm-adjudication");
-      expect(noObjects.shouldSpendSlot).toBe(false);
+      expect(noObjects.shouldSpendSlot).toBe(true);
+      expect(noObjects.shouldSpendAction).toBe(true);
       expect(noObjects.events[0]!.manualAdjudication).toBe(true);
+      expect(noObjects.events[0]!.hiddenFromPlayers).toBe(true);
     }
     expect(randomSpy).not.toHaveBeenCalled();
     randomSpy.mockRestore();
@@ -2367,5 +2371,286 @@ describe("R2 Segurança Crítica — Percepção Obrigatória, Erro Genérico Se
     expect(gmMixedDto.gmAdjudicationRequired).toBe(true);
     expect(gmMixedDto.gmHiddenOutcomeCount).toBe(1);
     expect(gmMixedDto.objectOutcomes).toHaveLength(2);
+  });
+
+  test("REGRESSÃO COMPARATIVA DE INDISTINGUIBILIDADE EM SHATTER ÁREA: mesmo conjurador/posição/percepção produz DTO de jogador bit-a-bit idêntico entre área vazia, objeto oculto sem metadado, modelo completo, fora da área e portador visível (inclusive custos)", () => {
+    const cleric13 = makeSyntheticCleric13({ position: { x: 4, y: 4 } });
+    const visibleHolder = makeTargetCombatant("vis-holder-cmp", "Mago Visível", { x: 6, y: 4 }, {
+      saves: { fort: 3, ref: 4, will: 6 },
+      spellResistance: 20,
+    });
+    const state = makeSyntheticState([cleric13, visibleHolder]);
+    const originPos = { x: 6, y: 4 };
+    const sharedExec = { actionId: "act-cmp-indist", stateRevision: "rev-cmp-1" };
+
+    const perceptionNoItems = makeHostPerception(cleric13, [cleric13.id, visibleHolder.id], {
+      perceivedObjectIds: [],
+    });
+    const playerPolicyNoItems = {
+      viewerRole: "player" as const,
+      viewerActorId: cleric13.id,
+      viewerPerceivedCombatantIds: [cleric13.id, visibleHolder.id],
+      viewerPerceivedObjectIds: [] as string[],
+      hideDcFromPlayers: true,
+    };
+
+    const hiddenUnmodeledHeld = makeShatterObject({
+      objectId: "cmp-hid-unmodeled",
+      name: "Relíquia Oculta Sem Metadado",
+      position: originPos,
+      holderCombatantId: visibleHolder.id,
+    });
+    const hiddenModeledShatteredHeld = makeShatterObject({
+      objectId: "cmp-hid-modeled",
+      name: "Ampola Oculta Completa",
+      position: originPos,
+      material: "glass",
+      weightLb: 1,
+      isSolid: true,
+      isMagical: false,
+      holderCombatantId: visibleHolder.id,
+      durabilityModeled: true,
+    });
+    const hiddenModeledPartialHeld = makeShatterObject({
+      objectId: "cmp-hid-partial",
+      name: "Cristal Oculto Durabilidade Não Modelada",
+      position: originPos,
+      material: "crystal",
+      weightLb: 1,
+      isSolid: true,
+      isMagical: false,
+      holderCombatantId: visibleHolder.id,
+      durabilityModeled: false,
+    });
+    const hiddenOutsideArea = makeShatterObject({
+      objectId: "cmp-hid-outside",
+      name: "Vaso Oculto Fora do Raio",
+      position: { x: 10, y: 4 }, // 20 pés da origem (6,4)
+      material: "ceramic",
+      weightLb: 1,
+      isSolid: true,
+      isMagical: false,
+      durabilityModeled: true,
+    });
+    const perceivedBeltVial = makeShatterObject({
+      objectId: "cmp-vis-belt-vial",
+      name: "Frasco Visível no Cinto",
+      position: originPos,
+      material: "glass",
+      weightLb: 1,
+      isSolid: true,
+      isMagical: false,
+      holderCombatantId: visibleHolder.id,
+      durabilityModeled: true,
+    });
+
+    // 1. Área vazia (`objects: []`)
+    const resEmpty = resolveShatterPlan({
+      state,
+      actor: cleric13,
+      mode: "area-brittle-objects",
+      execution: sharedExec,
+      perception: perceptionNoItems,
+      origin: { preparedEntryId: "prep:syn-c13:2:shatter:0" },
+      originPosition: originPos,
+      objects: [],
+    });
+    expect(resEmpty.ok).toBe(true);
+    if (!resEmpty.ok || resEmpty.status === "needs-rolls") throw new Error("expected empty area host adjudication");
+    expect(resEmpty.shouldSpendSlot).toBe(true);
+    expect(resEmpty.shouldSpendAction).toBe(true);
+    expect(resEmpty.gmAdjudicationRequired).toBe(true);
+    const playerEmpty = projectR2ResolutionForViewer(resEmpty, playerPolicyNoItems);
+    const gmEmpty = projectR2ResolutionForViewer(resEmpty, { viewerRole: "gm" });
+    expect(gmEmpty.status).toBe("gm-adjudication");
+    expect(gmEmpty.gmAdjudicationRequired).toBe(true);
+    expect(gmEmpty.events).toHaveLength(1);
+
+    // 2. Objeto oculto sem metadado segurado por portador visível
+    const resHiddenUnmodeled = resolveShatterPlan({
+      state,
+      actor: cleric13,
+      mode: "area-brittle-objects",
+      execution: sharedExec,
+      perception: perceptionNoItems,
+      origin: { preparedEntryId: "prep:syn-c13:2:shatter:0" },
+      originPosition: originPos,
+      objects: [hiddenUnmodeledHeld],
+    });
+    expect(resHiddenUnmodeled.ok).toBe(true);
+    if (!resHiddenUnmodeled.ok || resHiddenUnmodeled.status === "needs-rolls") {
+      throw new Error("expected hidden unmodeled host adjudication");
+    }
+    const playerHiddenUnmodeled = projectR2ResolutionForViewer(resHiddenUnmodeled, playerPolicyNoItems);
+    const gmHiddenUnmodeled = projectR2ResolutionForViewer(resHiddenUnmodeled, { viewerRole: "gm" });
+    expect(gmHiddenUnmodeled.status).toBe("gm-adjudication");
+    expect(gmHiddenUnmodeled.gmAdjudicationRequired).toBe(true);
+    expect(gmHiddenUnmodeled.gmHiddenOutcomeCount).toBe(1);
+
+    // 3. Objeto oculto com modelo completo (host detecta `hasOnlyHiddenPendingRolls` e resolve ANTES de publicar!)
+    const resHiddenPending = resolveShatterPlan({
+      state,
+      actor: cleric13,
+      mode: "area-brittle-objects",
+      execution: sharedExec,
+      perception: perceptionNoItems,
+      origin: { preparedEntryId: "prep:syn-c13:2:shatter:0" },
+      originPosition: originPos,
+      objects: [hiddenModeledShatteredHeld],
+    });
+    expect(hasOnlyHiddenPendingRolls(resHiddenPending, playerPolicyNoItems)).toBe(true);
+    expect(hasOnlyHiddenPendingRolls(resHiddenPending, { viewerRole: "gm" })).toBe(false);
+    // Contrato interno: `pending-host` sinaliza ao orquestrador resolver antes de publicar ao jogador
+    expect(projectR2ResolutionForViewer(resHiddenPending, playerPolicyNoItems).status).toBe("pending-host");
+
+    const resHiddenModeled = resolveShatterPlan({
+      state,
+      actor: cleric13,
+      mode: "area-brittle-objects",
+      execution: sharedExec,
+      perception: perceptionNoItems,
+      origin: { preparedEntryId: "prep:syn-c13:2:shatter:0" },
+      originPosition: originPos,
+      objects: [hiddenModeledShatteredHeld],
+      rolls: {
+        srChecks: [{ rollSourceId: "cmp-sr-1", targetId: `${visibleHolder.id}:${hiddenModeledShatteredHeld.objectId}`, naturalRoll: 12 }],
+        saves: [{ rollSourceId: "cmp-will-1", targetId: `${visibleHolder.id}:${hiddenModeledShatteredHeld.objectId}`, saveType: "will", naturalRoll: 2 }],
+      },
+    });
+    expect(resHiddenModeled.ok).toBe(true);
+    if (!resHiddenModeled.ok || resHiddenModeled.status === "needs-rolls") throw new Error("expected resolved");
+    const playerHiddenModeled = projectR2ResolutionForViewer(resHiddenModeled, playerPolicyNoItems);
+
+    // 4. Objeto oculto com durabilidade não modelada (`partial` no host)
+    const resHiddenPartial = resolveShatterPlan({
+      state,
+      actor: cleric13,
+      mode: "area-brittle-objects",
+      execution: sharedExec,
+      perception: perceptionNoItems,
+      origin: { preparedEntryId: "prep:syn-c13:2:shatter:0" },
+      originPosition: originPos,
+      objects: [hiddenModeledPartialHeld],
+      rolls: {
+        srChecks: [{ rollSourceId: "cmp-sr-2", targetId: `${visibleHolder.id}:${hiddenModeledPartialHeld.objectId}`, naturalRoll: 12 }],
+        saves: [{ rollSourceId: "cmp-will-2", targetId: `${visibleHolder.id}:${hiddenModeledPartialHeld.objectId}`, saveType: "will", naturalRoll: 2 }],
+      },
+    });
+    expect(resHiddenPartial.ok).toBe(true);
+    if (!resHiddenPartial.ok || resHiddenPartial.status === "needs-rolls") throw new Error("expected partial");
+    const playerHiddenPartial = projectR2ResolutionForViewer(resHiddenPartial, playerPolicyNoItems);
+
+    // 5. Objeto oculto fora da área (`> 5 pés`)
+    const resHiddenOutside = resolveShatterPlan({
+      state,
+      actor: cleric13,
+      mode: "area-brittle-objects",
+      execution: sharedExec,
+      perception: perceptionNoItems,
+      origin: { preparedEntryId: "prep:syn-c13:2:shatter:0" },
+      originPosition: originPos,
+      objects: [hiddenOutsideArea],
+    });
+    expect(resHiddenOutside.ok).toBe(true);
+    if (!resHiddenOutside.ok || resHiddenOutside.status === "needs-rolls") throw new Error("expected resolved");
+    const playerHiddenOutside = projectR2ResolutionForViewer(resHiddenOutside, playerPolicyNoItems);
+
+    // PROVA CENTRAL DE INDISTINGUIBILIDADE: TODOS os 5 DTOs de jogador são BIT-A-BIT IDÊNTICOS!
+    expect(playerEmpty).toEqual({
+      visibility: "viewer-redacted",
+      viewerRole: "player",
+      ok: true,
+      status: "resolved",
+      spellId: "shatter",
+      actionId: sharedExec.actionId,
+      stateRevision: sharedExec.stateRevision,
+      dcVisibility: "hidden",
+      shouldSpendSlot: true,
+      shouldSpendAction: true,
+      gmAdjudicationRequired: false,
+      objectOutcomes: [],
+      events: [],
+    });
+    expect(playerHiddenUnmodeled).toEqual(playerEmpty);
+    expect(playerHiddenModeled).toEqual(playerEmpty);
+    expect(playerHiddenPartial).toEqual(playerEmpty);
+    expect(playerHiddenOutside).toEqual(playerEmpty);
+
+    // 6. Objeto REALMENTE percebido segurado pelo portador visível:
+    //    DTO do jogador é BIT-A-BIT IDÊNTICO quer exista ou não um objeto oculto sem metadado junto!
+    const perceptionWithBeltVial = makeHostPerception(cleric13, [cleric13.id, visibleHolder.id], {
+      perceivedObjectIds: [perceivedBeltVial.objectId],
+    });
+    const playerPolicyWithBeltVial = {
+      viewerRole: "player" as const,
+      viewerActorId: cleric13.id,
+      viewerPerceivedCombatantIds: [cleric13.id, visibleHolder.id],
+      viewerPerceivedObjectIds: [perceivedBeltVial.objectId],
+      hideDcFromPlayers: true,
+    };
+
+    const resOnlyPerceived = resolveShatterPlan({
+      state,
+      actor: cleric13,
+      mode: "area-brittle-objects",
+      execution: sharedExec,
+      perception: perceptionWithBeltVial,
+      origin: { preparedEntryId: "prep:syn-c13:2:shatter:0" },
+      originPosition: originPos,
+      objects: [perceivedBeltVial],
+      rolls: {
+        srChecks: [{ rollSourceId: "cmp-sr-vis", targetId: `${visibleHolder.id}:${perceivedBeltVial.objectId}`, naturalRoll: 12 }],
+        saves: [{ rollSourceId: "cmp-will-vis", targetId: `${visibleHolder.id}:${perceivedBeltVial.objectId}`, saveType: "will", naturalRoll: 2 }],
+      },
+    });
+    const resPerceivedPlusHiddenUnmodeled = resolveShatterPlan({
+      state,
+      actor: cleric13,
+      mode: "area-brittle-objects",
+      execution: sharedExec,
+      perception: perceptionWithBeltVial,
+      origin: { preparedEntryId: "prep:syn-c13:2:shatter:0" },
+      originPosition: originPos,
+      objects: [perceivedBeltVial, hiddenUnmodeledHeld],
+      rolls: {
+        srChecks: [{ rollSourceId: "cmp-sr-vis", targetId: `${visibleHolder.id}:${perceivedBeltVial.objectId}`, naturalRoll: 12 }],
+        saves: [{ rollSourceId: "cmp-will-vis", targetId: `${visibleHolder.id}:${perceivedBeltVial.objectId}`, saveType: "will", naturalRoll: 2 }],
+      },
+    });
+    expect(resOnlyPerceived.ok).toBe(true);
+    expect(resPerceivedPlusHiddenUnmodeled.ok).toBe(true);
+    if (
+      !resOnlyPerceived.ok ||
+      resOnlyPerceived.status === "needs-rolls" ||
+      !resPerceivedPlusHiddenUnmodeled.ok ||
+      resPerceivedPlusHiddenUnmodeled.status === "needs-rolls"
+    ) {
+      throw new Error("expected resolved/partial");
+    }
+
+    const playerOnlyPerceived = projectR2ResolutionForViewer(resOnlyPerceived, playerPolicyWithBeltVial);
+    const playerPerceivedPlusHidden = projectR2ResolutionForViewer(
+      resPerceivedPlusHiddenUnmodeled,
+      playerPolicyWithBeltVial,
+    );
+    const gmPerceivedPlusHidden = projectR2ResolutionForViewer(resPerceivedPlusHiddenUnmodeled, {
+      viewerRole: "gm",
+    });
+
+    // Jogador vê exatamente o mesmo DTO (mesmo custo, status, outcomes e eventos) com ou sem o item oculto extra!
+    expect(playerPerceivedPlusHidden).toEqual(playerOnlyPerceived);
+    expect(playerOnlyPerceived.shouldSpendSlot).toBe(true);
+    expect(playerOnlyPerceived.shouldSpendAction).toBe(true);
+    expect(playerOnlyPerceived.status).toBe("resolved");
+    expect(playerOnlyPerceived.gmAdjudicationRequired).toBe(false);
+    expect(playerOnlyPerceived.objectOutcomes).toHaveLength(1);
+    expect(playerOnlyPerceived.objectOutcomes![0]!.objectId).toBe(perceivedBeltVial.objectId);
+    expect(playerOnlyPerceived.objectOutcomes![0]!.verdict).toBe("shattered");
+
+    // GM vê ambos os objetos e a adjudicação do item oculto!
+    expect(gmPerceivedPlusHidden.status).toBe("partial");
+    expect(gmPerceivedPlusHidden.gmAdjudicationRequired).toBe(true);
+    expect(gmPerceivedPlusHidden.gmHiddenOutcomeCount).toBe(1);
+    expect(gmPerceivedPlusHidden.objectOutcomes).toHaveLength(2);
   });
 });

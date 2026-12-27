@@ -939,6 +939,11 @@ export interface R2RedactedResolutionDto {
   visibility: "viewer-redacted";
   viewerRole: R2ViewerRole;
   ok: boolean;
+  /**
+   * Nota de contrato interno: `"pending-host"` é sinal EXCLUSIVO para o orquestrador do host
+   * resolver rolagens pertencentes unicamente a alvos/objetos ocultos antes de publicar qualquer
+   * resposta ao cliente do jogador (jamais emitir espera/banner/spinner observável ao jogador).
+   */
   status: "invalid" | "blocked" | "needs-rolls" | "pending-host" | "resolved" | "partial" | "gm-adjudication";
   spellId?: R2SpellId;
   code?: R2ValidationErrorCode;

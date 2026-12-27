@@ -169,13 +169,32 @@ function projectEventForViewer(
 }
 
 /**
+ * Indica ao orquestrador do host que um resultado `needs-rolls` contém EXCLUSIVAMENTE pedidos
+ * pertencentes a entidades ou objetos ocultos para o viewer informado.
+ *
+ * CONTRATO INTERNO DO HOST: quando verdadeiro, o host DEVE resolver esses pedidos ocultos
+ * internamente (RNG autoritativo / fluxo privado do GM) ANTES de publicar qualquer resposta
+ * aos jogadores — nunca exibir espera, spinner ou status `pending-host` ao cliente.
+ */
+export function hasOnlyHiddenPendingRolls(
+  result: R2HostPrivateResolutionResult,
+  policy: R2ProjectionPolicy,
+): boolean {
+  if (!result.ok || result.status !== "needs-rolls") return false;
+  if (policy.viewerRole !== "player" || result.requiredRolls.length === 0) return false;
+  return projectR2RollRequirementsForViewer(result.requiredRolls, policy).length === 0;
+}
+
+/**
  * Projeta qualquer resultado PRIVADO DO HOST de R2 (`Shatter`, `Inflict Mass` ou `Flame Strike`)
  * em um DTO redigido seguro para o perfil do viewer:
  * - Para `"player"`:
  *   - Remove integralmente alvos e objetos ocultos atingidos em área (mesmo objetos ocultos segurados por criatura visível!).
  *   - Nunca expõe `rollRequirements`, eventos, IDs, nomes, contagens (`gmHiddenOutcomeCount`) nem sinais de adjudicação
- *     (`gmAdjudicationRequired` / `status: "partial" | "gm-adjudication"`) originados exclusivamente de objeto oculto.
- *   - Se todos os pedidos pendentes de `needs-rolls` pertencerem exclusivamente a alvos/objetos ocultos, projeta `status: "pending-host"` com `requiredRolls: []`.
+ *     (`gmAdjudicationRequired` / `status: "partial" | "gm-adjudication"`) originados exclusivamente de objeto oculto
+ *     ou de área vazia sem objetos visíveis (retorno neutro indistinguível: `status: "resolved"`, `shouldSpendSlot: true`, `events: []`).
+ *   - `status: "pending-host"` é estritamente um contrato interno para o orquestrador do host resolver pedidos
+ *     exclusivamente ocultos antes de publicar o resultado final ao jogador (jamais exposto como espera observável).
  *   - Redige CDs/RM quando `hideDcFromPlayers: true`.
  * - Para `"gm"`: mantém visibilidade completa + `gmHiddenOutcomeCount`.
  */
@@ -330,10 +349,15 @@ export function projectR2ResolutionForViewer(
     const visibleCreatureNeedsGm = Boolean(
       result.crystallineOutcome && outcomes.length > 0 && result.crystallineOutcome.gmAdjudicationRequired,
     );
-    const emptySceneNoModeledObjects =
-      (result.objectOutcomes?.length ?? 0) === 0 && !result.crystallineOutcome && result.gmAdjudicationRequired;
+    // Somente no modo objeto único não modelado (ação direta de adjudicação GM) o jogador vê `gm-adjudication`.
+    // Em modo área (`area-brittle-objects`), ausência de objetos visíveis produz retorno neutro indistinguível
+    // (quer a área esteja vazia, quer contenha objetos ocultos com/sem metadado ou fora do raio).
+    const unmodeledDirectSingleObject =
+      result.mode === "single-solid-object" &&
+      (result.objectOutcomes?.length ?? 0) === 0 &&
+      result.gmAdjudicationRequired;
     projectedGmAdjudication =
-      visibleObjNeedsGm || visibleCreatureNeedsGm || emptySceneNoModeledObjects;
+      visibleObjNeedsGm || visibleCreatureNeedsGm || unmodeledDirectSingleObject;
     if (!projectedGmAdjudication) {
       projectedStatus = "resolved";
     } else if (visibleObjNeedsGm && objectOutcomes.some((o) => !o.gmAdjudicationRequired)) {
