@@ -1599,23 +1599,6 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
                 onError={() => setCoverFailed(true)}
                 className="h-full w-full object-cover"
               />
-            ) : isMimicActive ? (
-              <div
-                role="status"
-                aria-live="polite"
-                className="max-w-full break-words rounded-xl border border-[#e08a7a]/60 bg-[#26120e]/95 px-3 py-1.5 text-center text-[12px] leading-snug text-[#ffe8df] shadow-lg backdrop-blur-sm sm:max-w-[min(100%,36rem)] sm:px-4 sm:text-sm sm:leading-5"
-              >
-                <span className="font-semibold text-[#f09b6c]">Emboscada!</span>{" "}
-                <span className="font-semibold text-[#d4a054]">Objetivo:</span>{" "}
-                {CH05_STRONGBOX_MIMIC_OBJECTIVE} ·{" "}
-                <span className="text-[#e6d7be]">
-                  {fogActive
-                    ? aliveMonsters > 0
-                      ? `${aliveMonsters} ${aliveMonsters === 1 ? "inimigo à vista" : "inimigos à vista"}`
-                      : "Área sob neblina"
-                    : `${aliveMonsters}/${monsters.length} restantes`}
-                </span>
-              </div>
             ) : (
               <div className="flex h-full min-h-[240px] items-center justify-center bg-gradient-to-br from-[#2a1b12] to-[#120c09] p-6 text-center text-sm text-[#d4a054]">
                 O Último Sino de Valdória

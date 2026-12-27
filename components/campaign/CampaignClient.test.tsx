@@ -140,6 +140,14 @@ describe("CampaignClient vertical slice flow", () => {
     resetCharactersCache();
   });
 
+  test("renders the campaign cover fallback without battle-only Mimic state", () => {
+    render(<CampaignClient />);
+    fireEvent.error(screen.getByRole("img", { name: /Capa da campanha/ }));
+    expect(screen.getByRole("heading", { name: "O Último Sino de Valdória" })).toBeTruthy();
+    expect(screen.queryByText("Emboscada!", { exact: true })).toBeNull();
+    expect(screen.queryByRole("img", { name: /Capa da campanha/ })).toBeNull();
+  });
+
   test("walks through hub, prologue skip, chapter 1 intro, reload recovery, victory, and unlocked chapter 2", () => {
     const view = render(<CampaignClient />);
 
