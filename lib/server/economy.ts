@@ -35,6 +35,7 @@ import { isSandboxInstanceId } from "@/lib/game/arena-sandbox";
 import type { GmCampaignSettings } from "@/lib/game/gm-campaign/types";
 import { isCampaignArtifactInstance } from "@/lib/game/gm-campaign/artifacts";
 import { withoutOne } from "@/lib/game/inventory";
+import { getCanonicalDiamondCatalogItem } from "@/lib/rules/spells/p5-resurrection";
 import type { CharacterBuild } from "@/lib/rules/types";
 import { logArenaSandboxEvent } from "./arena-sandbox/telemetry";
 import { ownsCharacter } from "./character-owner";
@@ -346,6 +347,30 @@ function resolveCommercialItem(itemId: string):
       unitPriceCp: direct.price.amountCp,
       ...(maxCharges !== undefined ? { maxCharges } : {}),
       resolved,
+    };
+  }
+
+  // Componentes materiais físicos canônicos (diamantes e pó de diamante — Decisão D1, mercadorias de troca 100%)
+  const canonicalDiamond = getCanonicalDiamondCatalogItem(itemId);
+  if (canonicalDiamond) {
+    return {
+      ok: true,
+      canonicalId: canonicalDiamond.itemId,
+      namePt: canonicalDiamond.namePt,
+      unitPriceCp: canonicalDiamond.priceCp,
+      resolved: {
+        namePt: canonicalDiamond.namePt,
+        slot: "goods",
+        summaryPt: canonicalDiamond.summaryPt,
+        magical: false,
+        priceCp: canonicalDiamond.priceCp,
+        weightLb: 0,
+        support: "automated",
+        bonuses: [],
+        baseId: canonicalDiamond.itemId,
+        tradeGood: true,
+        consumable: true,
+      },
     };
   }
 

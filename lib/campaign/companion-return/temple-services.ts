@@ -262,7 +262,8 @@ export function evaluateStoryTempleService(input: {
   const sanctuary = getStoryTempleAccessForChapter(input.save.activeChapterId);
   const globalBlocks: Array<{ code: string; messagePt: string }> = [];
 
-  const canPrep = canPreparePartyOutOfCombat(input.save) && !input.save.activeCamp;
+  const canPrep =
+    canPreparePartyOutOfCombat(input.save) && !input.save.activeCamp && !input.save.dynamicCamp;
   if (!canPrep) {
     globalBlocks.push({
       code: "out-of-combat-blocked",
@@ -307,9 +308,14 @@ export function evaluateStoryTempleService(input: {
         messagePt: `Apenas o jogador dono de ${input.ownerHero.name} pode contratar serviço de templo para ${input.companion.name}.`,
       });
     }
+    const initiatorUserId = ownerUserId || input.coop.actingUserId;
+    const onlineAll = new Set([
+      input.coop.actingUserId,
+      ...(input.coop.onlineOtherUserIds ?? []),
+    ]);
     const readyRecord = input.returnState.coopClockReadiness;
     const readySet = new Set([
-      input.coop.actingUserId,
+      initiatorUserId,
       ...(readyRecord &&
       readyRecord.actionKind === "temple-travel" &&
       readyRecord.companionId === input.companion.id &&
@@ -317,8 +323,8 @@ export function evaluateStoryTempleService(input: {
         ? readyRecord.readyUserIds
         : []),
     ]);
-    const unreadyOthers = (input.coop.onlineOtherUserIds ?? []).filter(
-      (uid) => uid !== input.coop!.actingUserId && !readySet.has(uid),
+    const unreadyOthers = Array.from(onlineAll).filter(
+      (uid) => uid !== initiatorUserId && !readySet.has(uid),
     );
     if (unreadyOthers.length > 0 && sanctuary.roundTripTravelSeconds > 0) {
       globalBlocks.push({
@@ -504,7 +510,8 @@ export function evaluateStoryTempleService(input: {
     globalBlocks.every(
       (b) =>
         b.code === "legacy-death-metadata-unverified" ||
-        b.code === "target-not-dead",
+        b.code === "target-not-dead" ||
+        b.code === "ownership-denied",
     );
 
   return {
@@ -607,7 +614,11 @@ export function executeSanctuaryDiamondPurchase(input: {
       sanctuary.blockedReasonPt ?? "Não há santuário ou mercador de diamantes acessível neste capítulo.",
     );
   }
-  if (!canPreparePartyOutOfCombat(input.save) || Boolean(input.save.activeCamp)) {
+  if (
+    !canPreparePartyOutOfCombat(input.save) ||
+    Boolean(input.save.activeCamp) ||
+    Boolean(input.save.dynamicCamp)
+  ) {
     throw new Error("Compra de diamantes só é permitida fora de combate e sem incidentes pendentes.");
   }
 
@@ -667,13 +678,15 @@ export function executeSanctuaryDiamondPurchase(input: {
     },
   );
 
+  const nextReturnState = structuredClone(input.returnState);
   return {
     save: {
       ...saveAfterTime,
+      companionReturnState: nextReturnState,
       revision: saveAfterTime.revision + 1,
       updatedAt: ts,
     },
-    returnState: structuredClone(input.returnState),
+    returnState: nextReturnState,
     summaryPt,
     ledgerKey: input.ledgerKey,
     replayed: false,

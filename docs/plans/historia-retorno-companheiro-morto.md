@@ -350,3 +350,32 @@ Executado na worktree isolada `dvinte-historia-retorno-companheiro-p5a-2712` (`f
 3. **Unicidade em `parseStoryCompanions` (`lib/campaign/companions.ts` L374):** atualmente rejeita 2 registros do mesmo `(ownerEntityId, kind)` mesmo se um estiver `dead`; alinhar na fatia P5-A1 ao contrato validado por `validateHistoricalStoryCompanions` (igual ao índice SQL `WHERE status IN ('active', 'bonding')`).
 4. **Persistência em `CampaignSaveV1` / `CompanionVitals` / Co-op Store:** adicionar o campo aditivo opcional `deathMetadata` (ou campos diretos em `CompanionVitals`) + comandos CAS/idempotentes em `lib/server/campaign/{input,rules,store}.ts` e montar `DeadCompanionCard` + `CompanionReturnModal` em `components/campaign/PartyResourcesPanel.tsx`.
 
+---
+
+## 11. Checkpoint P5-A1 — Integração Story Mode (Solo + Co-op) e Correção de Economia (27/12/2026)
+
+Executado na **mesma worktree/branch** `dvinte-historia-retorno-companheiro-p5a-2712` (`feat/historia-retorno-companheiro-p5a-2712`), convergido de forma fast-forward-safe sobre `origin/main` (`b743dd6f`, com o fix de veneno), preservando literalmente os commits `648462f4` e `38711378` e mantendo `main`, outros branches e todos os saves reais intocados.
+
+### Entregas integradas em P5-A1
+1. **Catálogo de diamantes físicos e correção de preço de pergaminhos (D1):**
+   - `lib/data/compendium/compose.ts`: `VERIFIED_SCROLL_MATERIAL_COSTS_CP`, `VERIFIED_SCROLL_XP_COSTS` e `resolveScrollMaterialAndXpCosts` corrigem `composeScroll` (`scroll-buy` e `previewComposedPurchase`) para embutir custos materiais/XP SRD (`raise-dead` `6.125 PO`, `resurrection` `12.275 PO`, `true-resurrection` `28.825 PO`, `restoration-greater` `4.775 PO`, etc.) **sem** alterar `spells.json`/`manifest.json` e **sem** promover badges `support: "reference"` de magias não integradas ao combate.
+   - `lib/server/economy.ts`: `resolveCommercialItem` expõe diamantes físicos (`diamond-500gp..25000gp`) e pó de diamante (`diamond-dust-100gp/250gp`) como `tradeGood` a 100% do valor.
+2. **Persistência Story, parser de histórico, encontro seguinte e prontidão:**
+   - `lib/campaign/types.ts`: campos opcionais aditivos `companionReturnState` em `CampaignSaveV1` e `companionReturnStateSnapshot` em `CampaignCheckpoint`.
+   - `lib/campaign/companions.ts`: `parseStoryCompanions` passa a aplicar unicidade apenas para `status IN ('active', 'bonding')`, preservando companheiros falecidos/dispensados no histórico após F5 (D3).
+   - `lib/campaign/encounter.ts`: `buildCampaignChapterCombat` aplica `deathLostHd`/`deathLostCon` de `companionReturnState` ao `Combatant` do companheiro na próxima luta (ajustando `hp`, `maxHp`, `hitDiceCount`, `bab`, `saves`, `abilities.con` e CD de veneno `10 + floor(totalHd/2) + conMod` alinhado a `b743dd6f`, sem tocar `lib/rules/companions.ts`).
+   - `lib/campaign/storage.ts`, `lib/campaign/journey.ts` e `lib/campaign/out-of-combat.ts`: round-trip F5, preservação em checkpoint/retry, registro de mortes frescas (`recordFreshStoryCompanionDeaths`, preservando D4 para mortos legados) e inclusão de companheiros mortos no resumo de prontidão.
+3. **Co-op Server (Zod + CAS + Idempotência + Ownership/Consentimento/Prontidão):**
+   - `lib/server/campaign/{input,rules,store}.ts`: 7 comandos estritos (`companion-return-validate-legacy`, `companion-return-coop-consent`, `companion-return-coop-ready`, `companion-return-cleric-resurrect`, `companion-return-temple-service`, `companion-return-buy-diamond`, `companion-return-druid-ritual`), `restore` estrito, sanitização em `projectCoopStateForPlayer`, presença online `45_000ms` e sincronização de `saveRevision` sob CAS (`expectedRevision`) + `requestKey` idempotente.
+4. **UI integrada (Preparar grupo Solo e Co-op):**
+   - `components/campaign/PartyResourcesPanel.tsx` monta `DeadCompanionCard` + `CompanionReturnModal` (incluindo badges de penalidade D5 em vivos ressuscitados, seleção de diamante/comprador e botões Co-op de consentimento e prontidão de relógio), plugados em `CampaignClient.tsx`, `CampaignJourneyPanel.tsx`, `PostCombatBar.tsx`, `CampaignEndOverlay.tsx`, `DynamicCampPanel.tsx`, `components/coop/Journey.tsx` e `components/coop/Table.tsx`.
+5. **Patch coordenado para arquivos compartilhados (NÃO aplicado neste branch):**
+   - [p5a1-shared-companions-effective-sheet.patch](file:///Users/rogerio/Projetos/dvinte/dvinte-historia-retorno-companheiro-p5a-2712/docs/plans/patches/p5a1-shared-companions-effective-sheet.patch) (validado por `git apply --check` sobre `b743dd6f`) e matriz de conflitos em [p5a1-shared-integration-conflicts.md](file:///Users/rogerio/Projetos/dvinte/dvinte-historia-retorno-companheiro-p5a-2712/docs/plans/patches/p5a1-shared-integration-conflicts.md).
+   - Zero alterações em `engine.ts`, projeções compartilhadas, `gm-campaign/*`, `runtime-contract.ts`, `effects.ts`, `lib/rules/types.ts`, `lib/rules/companions.ts` ou `lib/rules/effective-sheet.ts`.
+
+### Pendências para o Gate Serial (quando liberado)
+- Aplicar o patch coordenado em `lib/rules/companions.ts` + `lib/rules/effective-sheet.ts` após convergência de Mesa A/B/C e P6 (removendo dupla subtração em `encounter.ts` conforme guia do patch).
+- Rodar verificação em PostgreSQL descartável (3 contas sintéticas Co-op ACL/CAS/idempotência) + Chrome desktop `1280px` e mobile `390px` + `next build` no gate serial único.
+- Hook complementar opcional de `recordFreshStoryCompanionDeaths` em mortes ocorridas em combates noturnos de `dynamic-camp.ts` / `post-combat-mimic.ts` (fora de combates principais já cobertos em `storage.ts` e `journey.ts`).
+
+

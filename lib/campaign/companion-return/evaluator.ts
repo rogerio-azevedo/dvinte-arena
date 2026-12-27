@@ -38,14 +38,292 @@ import {
   evaluateStoryTempleService,
   getAuthorizedPayerBuilds,
 } from "./temple-services";
-import type {
-  StoryCompanionReturnCoopOptions,
-  StoryCompanionReturnExecutionResult,
-  StoryCompanionReturnIntegrationManifest,
-  StoryCompanionReturnState,
-  StoryDeadCompanionClericCandidate,
-  StoryDeadCompanionEvaluation,
+import {
+  STORY_COMPANION_RETURN_SCHEMA_VERSION,
+  createInitialStoryCompanionReturnState,
+  type CoopClockAdvanceReadinessRecord,
+  type CoopResurrectionConsentRecord,
+  type StoryCompanionReturnCoopOptions,
+  type StoryCompanionReturnExecutionResult,
+  type StoryCompanionReturnIntegrationManifest,
+  type StoryCompanionReturnState,
+  type StoryDeadCompanionClericCandidate,
+  type StoryDeadCompanionEvaluation,
 } from "./types";
+
+const VALID_DEATH_CAUSES_SET: ReadonlySet<DeathCause> = new Set([
+  "hp-damage",
+  "death-effect",
+  "disintegrate",
+  "turned-undead",
+  "old-age",
+  "unknown",
+]);
+const VALID_BODY_STATES_SET: ReadonlySet<NonNullable<DeathMetadataRecord["bodyState"]>> = new Set([
+  "whole",
+  "partial",
+  "destroyed",
+  "left-behind",
+]);
+const VALID_RESURRECTION_SPELLS_SET: ReadonlySet<P5ResurrectionSpellId> = new Set([
+  "raise-dead",
+  "resurrection",
+  "true-resurrection",
+]);
+
+export function getEffectiveStoryCompanionReturnState(
+  save: Pick<CampaignSaveV1, "companionReturnState">,
+): StoryCompanionReturnState {
+  return save.companionReturnState ?? createInitialStoryCompanionReturnState();
+}
+
+/**
+ * Sanitiza e valida `save.companionReturnState` em Solo (`strict: false`) e Co-op (`strict: true`).
+ * Jamais fabrica metadados de morte legada ausentes (Decisão D4).
+ */
+export function parseStoryCompanionReturnState(
+  raw: unknown,
+  allowedCompanionIds: ReadonlySet<string>,
+  strict = false,
+): StoryCompanionReturnState | null | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== "object" || Array.isArray(raw)) return strict ? null : undefined;
+  const src = raw as Partial<StoryCompanionReturnState>;
+  if (src.schemaVersion !== STORY_COMPANION_RETURN_SCHEMA_VERSION) {
+    return strict ? null : undefined;
+  }
+
+  const deathMetadataByCompanionId: Record<string, DeathMetadataRecord> = {};
+  if (src.deathMetadataByCompanionId !== undefined) {
+    if (
+      typeof src.deathMetadataByCompanionId !== "object" ||
+      src.deathMetadataByCompanionId === null ||
+      Array.isArray(src.deathMetadataByCompanionId)
+    ) {
+      return strict ? null : undefined;
+    }
+    for (const [compId, rawMeta] of Object.entries(src.deathMetadataByCompanionId)) {
+      if (!allowedCompanionIds.has(compId)) {
+        if (strict) return null;
+        continue;
+      }
+      if (!rawMeta || typeof rawMeta !== "object" || Array.isArray(rawMeta)) {
+        if (strict) return null;
+        continue;
+      }
+      const m = rawMeta as Partial<DeathMetadataRecord>;
+      const clean: DeathMetadataRecord = {};
+      if (m.deathAtElapsedSeconds !== undefined) {
+        if (
+          typeof m.deathAtElapsedSeconds !== "number" ||
+          !Number.isFinite(m.deathAtElapsedSeconds) ||
+          m.deathAtElapsedSeconds < 0
+        ) {
+          if (strict) return null;
+        } else {
+          clean.deathAtElapsedSeconds = Math.floor(m.deathAtElapsedSeconds);
+        }
+      }
+      if (m.deathCause !== undefined) {
+        if (typeof m.deathCause !== "string" || !VALID_DEATH_CAUSES_SET.has(m.deathCause as DeathCause)) {
+          if (strict) return null;
+        } else {
+          clean.deathCause = m.deathCause as DeathCause;
+        }
+      }
+      if (m.bodyState !== undefined) {
+        if (
+          typeof m.bodyState !== "string" ||
+          !VALID_BODY_STATES_SET.has(m.bodyState as NonNullable<DeathMetadataRecord["bodyState"]>)
+        ) {
+          if (strict) return null;
+        } else {
+          clean.bodyState = m.bodyState as NonNullable<DeathMetadataRecord["bodyState"]>;
+        }
+      }
+      if (
+        typeof m.gentleReposeUntilElapsedSeconds === "number" &&
+        Number.isFinite(m.gentleReposeUntilElapsedSeconds) &&
+        m.gentleReposeUntilElapsedSeconds >= 0
+      ) {
+        clean.gentleReposeUntilElapsedSeconds = Math.floor(m.gentleReposeUntilElapsedSeconds);
+      }
+      if (
+        typeof m.gentleReposePausedSeconds === "number" &&
+        Number.isFinite(m.gentleReposePausedSeconds) &&
+        m.gentleReposePausedSeconds >= 0
+      ) {
+        clean.gentleReposePausedSeconds = Math.floor(m.gentleReposePausedSeconds);
+      }
+      if (
+        typeof m.deathLostHd === "number" &&
+        Number.isFinite(m.deathLostHd) &&
+        m.deathLostHd >= 0
+      ) {
+        clean.deathLostHd = Math.min(30, Math.floor(m.deathLostHd));
+      }
+      if (
+        typeof m.deathLostCon === "number" &&
+        Number.isFinite(m.deathLostCon) &&
+        m.deathLostCon >= 0
+      ) {
+        clean.deathLostCon = Math.min(30, Math.floor(m.deathLostCon));
+      }
+      if (typeof m.replacedByCompanionId === "string" && m.replacedByCompanionId.trim().length > 0) {
+        clean.replacedByCompanionId = m.replacedByCompanionId.trim();
+      }
+      if (typeof m.replacesCompanionId === "string" && m.replacesCompanionId.trim().length > 0) {
+        clean.replacesCompanionId = m.replacesCompanionId.trim();
+      }
+      if (m.legacyValidation && typeof m.legacyValidation === "object" && !Array.isArray(m.legacyValidation)) {
+        const lv = m.legacyValidation;
+        if (
+          typeof lv.validatedAtIso === "string" &&
+          (lv.validatedBy === "owner" || lv.validatedBy === "gm")
+        ) {
+          clean.legacyValidation = {
+            validatedAtIso: lv.validatedAtIso,
+            validatedBy: lv.validatedBy,
+            ...(typeof lv.validatedByUserId === "string" && lv.validatedByUserId.trim()
+              ? { validatedByUserId: lv.validatedByUserId.trim() }
+              : {}),
+            ...(typeof lv.notePt === "string" && lv.notePt.trim()
+              ? { notePt: lv.notePt.trim().slice(0, 240) }
+              : {}),
+          };
+        } else if (strict) {
+          return null;
+        }
+      }
+      deathMetadataByCompanionId[compId] = clean;
+    }
+  }
+
+  const coopResurrectionConsents: Record<string, CoopResurrectionConsentRecord> = {};
+  if (
+    src.coopResurrectionConsents &&
+    typeof src.coopResurrectionConsents === "object" &&
+    !Array.isArray(src.coopResurrectionConsents)
+  ) {
+    for (const [k, rawConsent] of Object.entries(src.coopResurrectionConsents)) {
+      if (!rawConsent || typeof rawConsent !== "object" || Array.isArray(rawConsent)) {
+        if (strict) return null;
+        continue;
+      }
+      const c = rawConsent as Partial<CoopResurrectionConsentRecord>;
+      if (
+        typeof c.companionId === "string" &&
+        allowedCompanionIds.has(c.companionId) &&
+        typeof c.spellId === "string" &&
+        VALID_RESURRECTION_SPELLS_SET.has(c.spellId as P5ResurrectionSpellId) &&
+        typeof c.grantedByUserId === "string" &&
+        c.grantedByUserId.trim().length > 0 &&
+        typeof c.grantedAtIso === "string" &&
+        typeof c.saveRevision === "number" &&
+        Number.isFinite(c.saveRevision) &&
+        c.saveRevision >= 1
+      ) {
+        coopResurrectionConsents[k] = {
+          companionId: c.companionId,
+          spellId: c.spellId as P5ResurrectionSpellId,
+          grantedByUserId: c.grantedByUserId,
+          grantedAtIso: c.grantedAtIso,
+          saveRevision: Math.floor(c.saveRevision),
+        };
+      } else if (strict) {
+        return null;
+      }
+    }
+  }
+
+  let coopClockReadiness: CoopClockAdvanceReadinessRecord | undefined;
+  if (src.coopClockReadiness !== undefined) {
+    const r = src.coopClockReadiness as Partial<CoopClockAdvanceReadinessRecord>;
+    if (
+      r &&
+      typeof r === "object" &&
+      !Array.isArray(r) &&
+      (r.actionKind === "druid-ritual-24h" || r.actionKind === "temple-travel") &&
+      typeof r.companionId === "string" &&
+      allowedCompanionIds.has(r.companionId) &&
+      Array.isArray(r.readyUserIds) &&
+      typeof r.proposedAtIso === "string" &&
+      typeof r.saveRevision === "number" &&
+      Number.isFinite(r.saveRevision) &&
+      r.saveRevision >= 1
+    ) {
+      coopClockReadiness = {
+        actionKind: r.actionKind,
+        companionId: r.companionId,
+        readyUserIds: [
+          ...new Set(
+            r.readyUserIds.filter((uid): uid is string => typeof uid === "string" && uid.trim().length > 0),
+          ),
+        ],
+        proposedAtIso: r.proposedAtIso,
+        saveRevision: Math.floor(r.saveRevision),
+      };
+    } else if (strict) {
+      return null;
+    }
+  }
+
+  return {
+    schemaVersion: STORY_COMPANION_RETURN_SCHEMA_VERSION,
+    deathMetadataByCompanionId,
+    coopResurrectionConsents,
+    ...(coopClockReadiness ? { coopClockReadiness } : {}),
+  };
+}
+
+/**
+ * Grava metadados canônicos de morte (`deathAtElapsedSeconds`, `deathCause`, `bodyState`)
+ * EXCLUSIVAMENTE para companheiros que transitaram de vivo → morto nesta liquidação de combate.
+ * Nunca preenche silenciosamente mortos pré-existentes em saves legados (Decisão D4).
+ */
+export function recordFreshStoryCompanionDeaths(
+  prevCompanions: readonly AnimalCompanionRecord[] | undefined,
+  nextCompanions: readonly AnimalCompanionRecord[] | undefined,
+  prevReturnState: StoryCompanionReturnState | undefined,
+  elapsedSeconds: number,
+  options?: { deathCause?: DeathCause; bodyState?: NonNullable<DeathMetadataRecord["bodyState"]> },
+): StoryCompanionReturnState | undefined {
+  if (!nextCompanions || nextCompanions.length === 0) return prevReturnState;
+  const prevById = new Map((prevCompanions ?? []).map((c) => [c.id, c]));
+  let nextState: StoryCompanionReturnState | undefined = prevReturnState;
+
+  for (const nextComp of nextCompanions) {
+    const nowDead = nextComp.status === "dead" || isCompanionOfficiallyDead(nextComp.vitals);
+    if (!nowDead) continue;
+    const prevComp = prevById.get(nextComp.id);
+    const wasAlreadyDead =
+      !prevComp || prevComp.status === "dead" || isCompanionOfficiallyDead(prevComp.vitals);
+    if (wasAlreadyDead) continue;
+
+    if (!nextState) {
+      nextState = createInitialStoryCompanionReturnState();
+    } else if (nextState === prevReturnState) {
+      nextState = structuredClone(prevReturnState);
+    }
+    const existing = nextState.deathMetadataByCompanionId[nextComp.id] ?? {};
+    nextState.deathMetadataByCompanionId[nextComp.id] = {
+      ...existing,
+      deathAtElapsedSeconds: Math.max(0, Math.floor(elapsedSeconds)),
+      deathCause: options?.deathCause ?? "hp-damage",
+      bodyState: options?.bodyState ?? "whole",
+    };
+  }
+
+  return nextState;
+}
+
+export function projectStoryCompanionReturnStateForParty(
+  returnState: StoryCompanionReturnState | undefined,
+  visibleCompanionIds: ReadonlySet<string>,
+): StoryCompanionReturnState | undefined {
+  if (!returnState) return undefined;
+  return parseStoryCompanionReturnState(returnState, visibleCompanionIds, false) ?? undefined;
+}
 
 const DEATH_CAUSE_PT: Record<DeathCause, string> = {
   "hp-damage": "Dano letal (−10 PV)",
@@ -211,7 +489,7 @@ export function evaluateStoryDeadCompanionReturn(input: {
     : undefined;
 
   const outOfCombatAllowed =
-    canPreparePartyOutOfCombat(input.save) && !input.save.activeCamp;
+    canPreparePartyOutOfCombat(input.save) && !input.save.activeCamp && !input.save.dynamicCamp;
 
   const donorBuilds = getAuthorizedPayerBuilds(input.save, ownerHero.id, input.coop);
 
@@ -431,6 +709,7 @@ export function applyStoryLegacyDeathValidation(input: {
       journeyResourcesVersion: input.save.journeyResourcesVersion ?? JOURNEY_RESOURCES_VERSION,
       journeyClock: clock,
       journeyResources: nextResources,
+      companionReturnState: nextReturnState,
       revision: input.save.revision + 1,
       updatedAt: ts,
     },
@@ -450,6 +729,8 @@ export function grantCoopCompanionResurrectionConsent(input: {
   companionId: string;
   spellId: P5ResurrectionSpellId;
   grantingUserId: string;
+  /** Revisão do save que receberá este consentimento (em Co-op server: `save.revision + 1`). */
+  targetRevision?: number;
   timestamp?: string;
 }): StoryCompanionReturnState {
   const companion = (input.save.companions ?? []).find((c) => c.id === input.companionId);
@@ -466,7 +747,7 @@ export function grantCoopCompanionResurrectionConsent(input: {
     spellId: input.spellId,
     grantedByUserId: input.grantingUserId,
     grantedAtIso: input.timestamp ?? new Date().toISOString(),
-    saveRevision: input.save.revision,
+    saveRevision: input.targetRevision ?? input.save.revision,
   };
   return next;
 }
@@ -480,6 +761,8 @@ export function markCoopClockAdvanceReady(input: {
   actionKind: "druid-ritual-24h" | "temple-travel";
   companionId: string;
   userId: string;
+  /** Revisão do save que receberá este registro (em Co-op server: `save.revision + 1`). */
+  targetRevision?: number;
   timestamp?: string;
 }): StoryCompanionReturnState {
   const next = structuredClone(input.returnState);
@@ -497,7 +780,7 @@ export function markCoopClockAdvanceReady(input: {
     companionId: input.companionId,
     readyUserIds,
     proposedAtIso: sameScope ? prev.proposedAtIso : (input.timestamp ?? new Date().toISOString()),
-    saveRevision: input.save.revision,
+    saveRevision: input.targetRevision ?? input.save.revision,
   };
   return next;
 }
@@ -573,7 +856,7 @@ export function executeStoryClericCompanionResurrection(input: {
     ownerHasOtherActiveCompanion,
     currentElapsedSeconds: clock.elapsedSeconds,
     outOfCombatAllowed:
-      canPreparePartyOutOfCombat(input.save) && !input.save.activeCamp,
+      canPreparePartyOutOfCombat(input.save) && !input.save.activeCamp && !input.save.dynamicCamp,
     strictScrollMaterialIntegrity: true,
     ...(input.selectedSource ? { selectedSource: input.selectedSource } : {}),
     ...(input.coop
@@ -701,6 +984,7 @@ export function executeStoryClericCompanionResurrection(input: {
       party: nextParty,
       partyVitals: nextVitalsMap,
       companions: nextCompanions,
+      companionReturnState: nextReturnState,
       journeyResources: nextResources,
       revision: saveAfterTime.revision + 1,
       updatedAt: ts,
@@ -839,6 +1123,7 @@ export function executeStoryTempleCompanionService(input: {
     return {
       save: {
         ...saveAfterTime,
+        companionReturnState: nextReturnState,
         revision: saveAfterTime.revision + 1,
         updatedAt: ts,
       },
@@ -913,6 +1198,7 @@ export function executeStoryTempleCompanionService(input: {
     save: {
       ...saveAfterTime,
       companions: nextCompanions,
+      companionReturnState: nextReturnState,
       revision: saveAfterTime.revision + 1,
       updatedAt: ts,
     },

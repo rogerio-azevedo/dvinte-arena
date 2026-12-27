@@ -1,10 +1,12 @@
 import { recordAnimalCompanionDeath, type AnimalCompanionRecord } from "@/lib/rules/companions";
+import { generateCharacter } from "@/lib/game/generate-character";
 import {
   createPhysicalDiamondInstance,
   HOLY_WATER_ITEM_ID,
   type DeathMetadataRecord,
 } from "@/lib/rules/spells/p5-resurrection";
 import type { CharacterBuild } from "@/lib/rules/types";
+import { DEFAULT_CAMPAIGN_SETTINGS } from "../adaptive";
 import { createInitialCampaignSave } from "../storage";
 import { buildClockFromElapsed } from "../journey-resources";
 import type { CampaignSaveV1 } from "../types";
@@ -37,10 +39,11 @@ export function buildSyntheticDeadDinoStoryFixture(options?: {
   guntherId: string;
   dinoId: string;
 } {
+  const summitBase = generateCharacter({ level: 13, classId: "druid", seed: 1301 });
   const summit: CharacterBuild = {
+    ...summitBase,
     id: "synth-story-summit",
     name: "Summit Porter (Sintético)",
-    raceId: "human",
     classId: "druid",
     level: 13,
     classes: [
@@ -48,35 +51,21 @@ export function buildSyntheticDeadDinoStoryFixture(options?: {
       { classId: "warshaper", level: 5 },
     ],
     alignment: "N",
-    baseScores: { str: 14, dex: 12, con: 14, int: 10, wis: 18, cha: 10 },
-    skillRanks: { "handle-animal": 11, heal: 8 },
-    feats: ["natural-spell"],
-    weaponId: "quarterstaff",
-    armorId: "leather",
-    shieldId: null,
-    spells: [],
-    xp: 78_000,
     ownerId: "user-summit-synth",
     goldCp: options?.summitGoldCp ?? 100_000, // 1.000 PO
     inventoryInstances: [],
     bag: [],
   };
 
+  const ramzaBase = generateCharacter({ level: 13, classId: "cleric", seed: 1302 });
   const ramza: CharacterBuild = {
+    ...ramzaBase,
     id: "synth-story-ramza",
     name: "Ramza (Sintético)",
-    raceId: "human",
     classId: "cleric",
     level: 13,
     classes: [{ classId: "cleric", level: 13 }],
     alignment: "NB",
-    baseScores: { str: 14, dex: 10, con: 14, int: 12, wis: 20, cha: 14 },
-    skillRanks: { heal: 12, concentration: 14 },
-    feats: [],
-    weaponId: "mace",
-    armorId: "full-plate",
-    shieldId: null,
-    spells: [],
     grimoire: {
       preparedSpells: {
         "1": ["cure-light-wounds", "bless"],
@@ -85,29 +74,21 @@ export function buildSyntheticDeadDinoStoryFixture(options?: {
       },
       revision: 1,
     },
-    xp: 78_000,
     ownerId: "user-ramza-synth",
     goldCp: options?.ramzaGoldCp ?? 600_000, // 6.000 PO
     inventoryInstances: options?.ramzaDiamonds ?? [],
     bag: options?.ramzaHasHolyWater ? [HOLY_WATER_ITEM_ID] : [],
   };
 
+  const guntherBase = generateCharacter({ level: 13, classId: "fighter", seed: 1303 });
   const gunther: CharacterBuild = {
+    ...guntherBase,
     id: "synth-story-gunther",
     name: "Gunther (Sintético)",
-    raceId: "human",
     classId: "fighter",
     level: 13,
     classes: [{ classId: "fighter", level: 13 }],
     alignment: "LB",
-    baseScores: { str: 18, dex: 12, con: 16, int: 10, wis: 10, cha: 10 },
-    skillRanks: { climb: 10 },
-    feats: ["power-attack"],
-    weaponId: "greatsword",
-    armorId: "full-plate",
-    shieldId: null,
-    spells: [],
-    xp: 78_000,
     ownerId: "user-gunther-synth",
     goldCp: options?.guntherGoldCp ?? 50_000, // 500 PO
     inventoryInstances: [],
@@ -146,10 +127,12 @@ export function buildSyntheticDeadDinoStoryFixture(options?: {
     "2026-12-27T12:15:00.000Z",
   );
   const elapsedSeconds = options?.elapsedSeconds ?? 7_200; // 2h de jornada
+  const activeChapterId = options?.chapterId ?? "ch05-ponte-dos-exilados";
   const save: CampaignSaveV1 = {
     ...baseSave,
-    phase: "chapter_scene",
-    activeChapterId: options?.chapterId ?? "ch05-ponte-dos-exilados",
+    phase: activeChapterId === "ch01-caravana-perdida" ? "chapter_intro" : "chapter_scene",
+    settings: DEFAULT_CAMPAIGN_SETTINGS,
+    activeChapterId,
     journeyClock: buildClockFromElapsed(elapsedSeconds, 480, 1),
     companions: [deadDino],
     partyVitals: {
@@ -196,6 +179,7 @@ export function buildSyntheticDeadDinoStoryFixture(options?: {
       deathCause: "hp-damage",
       bodyState: "whole",
     };
+    save.companionReturnState = structuredClone(returnState);
   }
 
   return {

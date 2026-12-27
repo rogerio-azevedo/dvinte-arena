@@ -159,9 +159,14 @@ export function evaluateDruidReplacementRitual(input: {
         messagePt: `Apenas o jogador dono de ${input.ownerHero.name} pode realizar o ritual de 24h de novo companheiro animal.`,
       });
     }
+    const initiatorUserId = ownerUserId || input.coop.actingUserId;
+    const onlineAll = new Set([
+      input.coop.actingUserId,
+      ...(input.coop.onlineOtherUserIds ?? []),
+    ]);
     const readyRecord = input.returnState.coopClockReadiness;
     const readySet = new Set([
-      input.coop.actingUserId,
+      initiatorUserId,
       ...(readyRecord &&
       readyRecord.actionKind === "druid-ritual-24h" &&
       readyRecord.companionId === input.companion.id &&
@@ -169,8 +174,8 @@ export function evaluateDruidReplacementRitual(input: {
         ? readyRecord.readyUserIds
         : []),
     ]);
-    const unreadyOthers = (input.coop.onlineOtherUserIds ?? []).filter(
-      (uid) => uid !== input.coop!.actingUserId && !readySet.has(uid),
+    const unreadyOthers = Array.from(onlineAll).filter(
+      (uid) => uid !== initiatorUserId && !readySet.has(uid),
     );
     if (unreadyOthers.length > 0) {
       blocks.push({
@@ -464,6 +469,7 @@ export function executeDruidReplacementRitual(input: {
       ...saveAfterTime,
       journeyResources: nextResources,
       companions: nextCompanions,
+      companionReturnState: nextReturnState,
       revision: saveAfterTime.revision + 1,
       updatedAt: ts,
     },

@@ -857,6 +857,19 @@ export async function executeCampaign(
                 now.toISOString(),
                 { interactiveRolls: interactiveRollsConfig },
               ).save;
+          const onlineThresholdMs = now.getTime() - 45_000;
+          const onlineOtherUserIds = hydratedBefore.party
+            .map((h) => h.ownerId)
+            .filter((uid): uid is string => {
+              if (!uid || uid === actorId) return false;
+              const m = members.find((entry) => entry.userId === uid);
+              return Boolean(
+                m &&
+                  present(m.userId) &&
+                  m.lastSeenAt &&
+                  m.lastSeenAt.getTime() >= onlineThresholdMs,
+              );
+            });
           next = transition(
             baseForCmd,
             actorId,
@@ -865,6 +878,8 @@ export async function executeCampaign(
             now.toISOString(),
             {
               interactiveRolls: interactiveRollsConfig,
+              onlineOtherUserIds,
+              requestKey: key,
             },
           );
           if (cmd.type === "explore-start" && next === baseForCmd) {
@@ -886,6 +901,13 @@ export async function executeCampaign(
               cmd.type !== "explore-resolve-roll" &&
               cmd.type !== "explore-apply-outcome" &&
               cmd.type !== "prepare-action" &&
+              cmd.type !== "companion-return-validate-legacy" &&
+              cmd.type !== "companion-return-coop-consent" &&
+              cmd.type !== "companion-return-coop-ready" &&
+              cmd.type !== "companion-return-cleric-resurrect" &&
+              cmd.type !== "companion-return-temple-service" &&
+              cmd.type !== "companion-return-buy-diamond" &&
+              cmd.type !== "companion-return-druid-ritual" &&
               cmd.type !== "dcamp-open" &&
               cmd.type !== "dcamp-plan" &&
               cmd.type !== "dcamp-ready" &&

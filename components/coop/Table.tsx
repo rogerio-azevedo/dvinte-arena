@@ -414,6 +414,7 @@ export function Table({ id }: { id: string }) {
           play={play}
           admin={admin}
           busy={busy || offline}
+          onlineUserIds={pulse?.online}
           presentationEpoch={presentationEpoch}
           onRefresh={() => void refresh()}
           exit={() => show(true)}
@@ -634,6 +635,7 @@ export function Table({ id }: { id: string }) {
                 admin={admin}
                 play={play}
                 busy={busy || offline}
+                onlineUserIds={pulse?.online}
                 onRefresh={() => void refresh()}
               />
             )}

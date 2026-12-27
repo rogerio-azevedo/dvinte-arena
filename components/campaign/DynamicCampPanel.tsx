@@ -34,7 +34,7 @@ import {
 } from "@/lib/rules/interactive-rolls";
 import type { CombatAction, CombatState } from "@/lib/rules/types";
 import type { ViewerVisionProjection } from "@/lib/rules/vision";
-import { PartyResourcesPanel } from "./PartyResourcesPanel";
+import { PartyResourcesPanel, type PartyCompanionReturnActions } from "./PartyResourcesPanel";
 
 export interface DynamicCampPanelProps {
   mode: "solo" | "coop";
@@ -65,6 +65,7 @@ export interface DynamicCampPanelProps {
   onResumeRest: () => void;
   onCloseCamp: () => void;
   onPrepareAction?: (action: OutOfCombatActionInput) => void;
+  companionReturnActions?: PartyCompanionReturnActions;
   grimoireSyncPreviews?: Record<string, GrimoireSyncPreview>;
   onSyncGrimoire?: (heroId: string, expectedSourceRevision: number) => void;
   onRefreshGrimoirePreview?: () => void;
@@ -97,6 +98,7 @@ export function DynamicCampPanel({
   onResumeRest,
   onCloseCamp,
   onPrepareAction,
+  companionReturnActions,
   grimoireSyncPreviews,
   onSyncGrimoire,
   onRefreshGrimoirePreview,
@@ -755,7 +757,9 @@ export function DynamicCampPanel({
         controlledHeroId={mode === "coop" ? controlledHeroId : null}
         busy={busy}
         lastFeedback={prepFeedback}
+        error={error}
         onPrepareAction={canPrepareNow ? onPrepareAction : undefined}
+        companionReturnActions={canPrepareNow ? companionReturnActions : undefined}
         grimoireSyncPreviews={grimoireSyncPreviews}
         onSyncGrimoire={onSyncGrimoire}
         onRefreshGrimoirePreview={onRefreshGrimoirePreview}

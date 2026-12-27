@@ -1391,12 +1391,26 @@ export function describePartyReadinessSummary(save: CampaignSaveV1): {
   const wounded = views.filter((v) => !v.dead && v.hp < v.maxHp);
   const critical = views.filter((v) => !v.dead && (v.hp <= Math.max(5, Math.floor(v.maxHp * 0.25)) || v.dyingOrUnconscious));
   const dead = views.filter((v) => v.dead);
+  const replacedDeadIds = new Set(
+    Object.entries(save.companionReturnState?.deathMetadataByCompanionId ?? {})
+      .filter(([, meta]) => Boolean(meta?.replacedByCompanionId))
+      .map(([compId]) => compId),
+  );
+  const deadCompanionNames = (save.companions ?? [])
+    .filter(
+      (c) =>
+        save.party.some((h) => h.id === c.ownerEntityId) &&
+        (c.status === "dead" || c.vitals.currentHp <= -10) &&
+        !replacedDeadIds.has(c.id),
+    )
+    .map((c) => c.name);
+  const allDeadNames = [...dead.map((d) => d.name), ...deadCompanionNames];
   const totalSlots = views.reduce(
     (sum, v) => sum + v.spellSlotsSummary.reduce((s, slot) => s + slot.remaining, 0),
     0,
   );
   const parts: string[] = [];
-  if (dead.length > 0) parts.push(`${dead.map((d) => d.name).join(", ")} morto(s)`);
+  if (allDeadNames.length > 0) parts.push(`${allDeadNames.join(", ")} morto(s)`);
   if (critical.length > 0) {
     parts.push(
       `crítico: ${critical.map((c) => `${c.name} ${c.hp}/${c.maxHp} PV`).join(", ")}`,
@@ -1410,7 +1424,7 @@ export function describePartyReadinessSummary(save: CampaignSaveV1): {
   return {
     woundedCount: wounded.length,
     criticalNames: critical.map((c) => c.name),
-    deadNames: dead.map((d) => d.name),
+    deadNames: allDeadNames,
     totalAvailableSlots: totalSlots,
     summaryPt: parts.join(" · "),
   };

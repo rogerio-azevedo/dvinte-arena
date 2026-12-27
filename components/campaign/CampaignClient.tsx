@@ -59,6 +59,14 @@ import {
   type GrimoireSyncPreview,
 } from "@/lib/campaign/grimoire-sync";
 import {
+  applyStoryLegacyDeathValidation,
+  executeDruidReplacementRitual,
+  executeSanctuaryDiamondPurchase,
+  executeStoryClericCompanionResurrection,
+  executeStoryTempleCompanionService,
+  getEffectiveStoryCompanionReturnState,
+} from "@/lib/campaign/companion-return";
+import {
   executeOutOfCombatAction,
   type OutOfCombatActionInput,
 } from "@/lib/campaign/out-of-combat";
@@ -136,7 +144,7 @@ import { CampaignInventory } from "./CampaignInventory";
 import { CampaignEndOverlay, CampaignVictoryNotice } from "./CampaignEndOverlay";
 import { CampaignJourneyPanel, CampaignJourneySummary } from "./CampaignJourneyPanel";
 import { ChapterRoadmap } from "./ChapterRoadmap";
-import { PartyResourcesPanel } from "./PartyResourcesPanel";
+import { PartyResourcesPanel, type PartyCompanionReturnActions } from "./PartyResourcesPanel";
 import { PartySelector } from "./PartySelector";
 import { PostCombatBar } from "./PostCombatBar";
 import { campaignBattlePreset } from "@/lib/minis/campaign-battle-presets";
@@ -708,6 +716,124 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
     }
   }
 
+  const soloCompanionReturnActions: PartyCompanionReturnActions = {
+    onValidateLegacyDeath(payload) {
+      if (!payload.explicitUserConfirmed) return;
+      try {
+        setError(null);
+        const current = getClientCampaignSnapshot().save;
+        const result = applyStoryLegacyDeathValidation({
+          save: current,
+          returnState: getEffectiveStoryCompanionReturnState(current),
+          companionId: payload.companionId,
+          ledgerKey: `solo:validate-legacy:${payload.companionId}:r${current.revision}`,
+          validation: {
+            deathAtElapsedSeconds: payload.deathAtElapsedSeconds,
+            deathCause: payload.deathCause,
+            bodyState: payload.bodyState,
+            validatedBy: "owner",
+            explicitUserConfirmed: true,
+            ...(payload.notePt ? { notePt: payload.notePt } : {}),
+          },
+        });
+        commitCampaignSave(result.save);
+        setPrepFeedback(result.summaryPt);
+      } catch (err) {
+        setPrepFeedback(null);
+        setError(
+          err instanceof Error ? err.message : "Não foi possível validar os metadados da morte.",
+        );
+      }
+    },
+    onCastClericResurrection(payload) {
+      try {
+        setError(null);
+        const current = getClientCampaignSnapshot().save;
+        const result = executeStoryClericCompanionResurrection({
+          save: current,
+          returnState: getEffectiveStoryCompanionReturnState(current),
+          companionId: payload.companionId,
+          casterHeroId: payload.casterHeroId,
+          spellId: payload.spellId,
+          ...(payload.selectedSource ? { selectedSource: payload.selectedSource } : {}),
+          ledgerKey: `solo:cleric-res:${payload.companionId}:${payload.spellId}:r${current.revision}`,
+        });
+        commitCampaignSave(result.save);
+        setPrepFeedback(result.summaryPt);
+      } catch (err) {
+        setPrepFeedback(null);
+        setError(err instanceof Error ? err.message : "Não foi possível conjurar a ressurreição.");
+      }
+    },
+    onExecuteTempleService(payload) {
+      try {
+        setError(null);
+        const current = getClientCampaignSnapshot().save;
+        const result = executeStoryTempleCompanionService({
+          save: current,
+          returnState: getEffectiveStoryCompanionReturnState(current),
+          companionId: payload.companionId,
+          serviceKind: payload.serviceKind,
+          paymentMode: payload.paymentMode,
+          ledgerKey: `solo:temple:${payload.companionId}:${payload.serviceKind}:r${current.revision}`,
+        });
+        commitCampaignSave(result.save);
+        setPrepFeedback(result.summaryPt);
+      } catch (err) {
+        setPrepFeedback(null);
+        setError(err instanceof Error ? err.message : "Não foi possível contratar o serviço de templo.");
+      }
+    },
+    onBuySanctuaryDiamond(payload) {
+      try {
+        setError(null);
+        const current = getClientCampaignSnapshot().save;
+        const result = executeSanctuaryDiamondPurchase({
+          save: current,
+          returnState: getEffectiveStoryCompanionReturnState(current),
+          buyerHeroId: payload.buyerHeroId,
+          diamondItemId: payload.diamondItemId,
+          quantity: payload.quantity,
+          ledgerKey: `solo:buy-diamond:${payload.buyerHeroId}:${payload.diamondItemId}:${payload.quantity}:r${current.revision}`,
+        });
+        commitCampaignSave(result.save);
+        setPrepFeedback(result.summaryPt);
+      } catch (err) {
+        setPrepFeedback(null);
+        setError(err instanceof Error ? err.message : "Não foi possível adquirir diamantes físicos.");
+      }
+    },
+    onExecuteDruidRitual(payload) {
+      if (!payload.confirmedSeparateNewAnimal) return;
+      try {
+        setError(null);
+        const current = getClientCampaignSnapshot().save;
+        const result = executeDruidReplacementRitual({
+          save: current,
+          returnState: getEffectiveStoryCompanionReturnState(current),
+          request: {
+            companionId: payload.companionId,
+            ownerHeroId: payload.ownerHeroId,
+            newSpeciesId: payload.newSpeciesId,
+            newName: payload.newName,
+            knownTricks: payload.knownTricks,
+            bonusTricks: payload.bonusTricks,
+            confirmedSeparateNewAnimal: true,
+            ...(payload.confirmedDuplicateNameIsNewAnimal
+              ? { confirmedDuplicateNameIsNewAnimal: true }
+              : {}),
+            ledgerKey: `solo:druid-24h:${payload.companionId}:r${current.revision}`,
+          },
+        });
+        commitCampaignSave(result.save);
+        setPrepFeedback(result.summaryPt);
+      } catch (err) {
+        setPrepFeedback(null);
+        setError(err instanceof Error ? err.message : "Não foi possível concluir o ritual de 24h.");
+      }
+    },
+  };
+
   function handleSyncGrimoire(heroId: string, expectedSourceRevision: number) {
     try {
       const current = getClientCampaignSnapshot().save;
@@ -848,6 +974,7 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
         }
         onCloseCamp={() => handleJourneyAction(closeDynamicCamp)}
         onPrepareAction={handlePrepareAction}
+        companionReturnActions={soloCompanionReturnActions}
         grimoireSyncPreviews={grimoireSyncPreviews}
         onSyncGrimoire={handleSyncGrimoire}
         onRefreshGrimoirePreview={() => void refreshCharacters()}
@@ -914,6 +1041,7 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
       onExploreCommit={handleJourneyAction}
       onApplyExplorationOutcome={handleApplyExplorationOutcome}
       onPrepareAction={handlePrepareAction}
+      companionReturnActions={soloCompanionReturnActions}
       prepFeedback={prepFeedback}
       grimoireSyncPreviews={grimoireSyncPreviews}
       onSyncGrimoire={handleSyncGrimoire}
@@ -994,7 +1122,9 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
               save={save}
               compact
               lastFeedback={prepFeedback}
+              error={error}
               onPrepareAction={handlePrepareAction}
+              companionReturnActions={soloCompanionReturnActions}
               grimoireSyncPreviews={grimoireSyncPreviews}
               onSyncGrimoire={handleSyncGrimoire}
               onRefreshGrimoirePreview={() => void refreshCharacters()}
@@ -1235,6 +1365,7 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
                       onSearch={handlePostCombatSearch}
                       onInteract={handlePostCombatInteract}
                       onPrepareAction={handlePrepareAction}
+                      companionReturnActions={soloCompanionReturnActions}
                       prepFeedback={prepFeedback}
                       prepError={error}
                       onOpenCamp={
@@ -1296,6 +1427,9 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
                 onCompleteChapter={finishEncounter}
                 onReturnOverview={() => commitCampaignSave(returnToCampaignOverview(save))}
                 onPrepareAction={!isExploringPostCombat ? handlePrepareAction : undefined}
+                companionReturnActions={
+                  !isExploringPostCombat ? soloCompanionReturnActions : undefined
+                }
                 onOpenCamp={
                   !isExploringPostCombat && campEligibility.allowed
                     ? () => handleJourneyAction(openDynamicCamp)
@@ -1350,6 +1484,7 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
                 onRestartCheckpoint={handleRestartCheckpoint}
                 onReturnOverview={() => commitCampaignSave(returnToCampaignOverview(save))}
                 onPrepareAction={handlePrepareAction}
+                companionReturnActions={soloCompanionReturnActions}
                 onOpenCamp={
                   campEligibility.allowed
                     ? () => handleJourneyAction(openDynamicCamp)

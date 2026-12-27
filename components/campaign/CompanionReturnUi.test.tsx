@@ -8,6 +8,7 @@ import {
 } from "@/lib/campaign/companion-return";
 import { CompanionReturnModal } from "./CompanionReturnModal";
 import { DeadCompanionCard } from "./DeadCompanionCard";
+import { PartyResourcesPanel } from "./PartyResourcesPanel";
 
 afterEach(cleanup);
 
@@ -253,5 +254,83 @@ describe("UI isolada — DeadCompanionCard & CompanionReturnModal (Preparar grup
       serviceKind: "raise-dead",
       paymentMode: "gold-only",
     });
+  });
+
+  test("PartyResourcesPanel integrado: renderiza DeadCompanionCard, abre CompanionReturnModal e dispara validação D4, compra de diamante e prontidão Co-op", () => {
+    const fx = buildSyntheticDeadDinoStoryFixture({
+      chapterId: "ch01-caravana-perdida",
+      legacyUnverifiedDeath: true,
+      ramzaDiamonds: [],
+      summitGoldCp: 600_000,
+    });
+    const onValidate = vi.fn();
+    const onBuyDiamond = vi.fn();
+    const onMarkReady = vi.fn();
+
+    render(
+      <PartyResourcesPanel
+        save={fx.save}
+        companionReturnActions={{
+          onValidateLegacyDeath: onValidate,
+          onCastClericResurrection: vi.fn(),
+          onExecuteTempleService: vi.fn(),
+          onBuySanctuaryDiamond: onBuyDiamond,
+          onExecuteDruidRitual: vi.fn(),
+        }}
+      />,
+    );
+
+    const deadCard = screen.getByTestId(`dead-companion-card-${fx.dinoId}`);
+    expect(deadCard.textContent).toContain("Dino Sauro (Sintético)");
+    expect(deadCard.textContent).toContain("Validação legada pendente");
+
+    fireEvent.click(within(deadCard).getByRole("button", { name: "Validar morte e ver opções" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("checkbox"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar metadados da morte" }));
+    expect(onValidate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        companionId: fx.dinoId,
+        explicitUserConfirmed: true,
+      }),
+    );
+
+    // Troca para aba Templo elegível e compra diamante físico (5.000 PO)
+    fireEvent.click(within(dialog).getByRole("tab", { name: "Templo elegível" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Comprar diamante (5.000 PO)" }));
+    expect(onBuyDiamond).toHaveBeenCalledWith(
+      expect.objectContaining({
+        diamondItemId: "diamond-5000gp",
+        quantity: 1,
+      }),
+    );
+
+    cleanup();
+
+    // Visão Co-op de colega online (Ramza) vendo Dino de Summit: pode confirmar prontidão (+24h)
+    render(
+      <PartyResourcesPanel
+        save={fx.save}
+        controlledHeroId={fx.ramzaId}
+        companionReturnActions={{
+          currentUserId: "user-ramza-synth",
+          onlineOtherUserIds: ["user-summit-synth"],
+          onValidateLegacyDeath: vi.fn(),
+          onCastClericResurrection: vi.fn(),
+          onGrantCoopConsent: vi.fn(),
+          onMarkCoopClockReady: onMarkReady,
+          onExecuteTempleService: vi.fn(),
+          onBuySanctuaryDiamond: vi.fn(),
+          onExecuteDruidRitual: vi.fn(),
+        }}
+      />,
+    );
+
+    const coopCard = screen.getByTestId(`dead-companion-card-${fx.dinoId}`);
+    fireEvent.click(within(coopCard).getByRole("button"));
+    const coopDialog = screen.getByRole("dialog");
+    fireEvent.click(within(coopDialog).getByRole("tab", { name: /Ritual 24h/ }));
+    fireEvent.click(within(coopDialog).getByRole("button", { name: "Confirmar prontidão (+24h)" }));
+    expect(onMarkReady).toHaveBeenCalledWith(fx.dinoId, "druid-ritual-24h");
   });
 });

@@ -54,7 +54,7 @@ export interface DruidRitualSubmitPayload {
 
 export interface SanctuaryBuyDiamondPayload {
   buyerHeroId: string;
-  diamondItemId: "diamond-1000gp" | "diamond-5000gp" | "diamond-10000gp";
+  diamondItemId: "diamond-500gp" | "diamond-1000gp" | "diamond-5000gp" | "diamond-10000gp";
   quantity: number;
 }
 
@@ -64,12 +64,24 @@ export interface CompanionReturnModalProps {
   currentClockLabelPt: string;
   busy?: boolean;
   canValidateLegacy?: boolean;
+  /** Em Co-op, herói controlado pelo jogador local (para restringir conjuração/compra ao dono). */
+  controlledHeroId?: string | null;
+  /** Lista resumida de heróis do grupo para seleção do comprador de diamante no santuário (Solo). */
+  partyHeroes?: ReadonlyArray<{ id: string; name: string; goldCp?: number }>;
+  /** Em Co-op, indica se o jogador atual é o dono do companheiro e pode conceder consentimento. */
+  canGrantCoopConsent?: boolean;
+  /** Em Co-op, indica se o jogador atual pode marcar prontidão para avanço longo de relógio. */
+  canMarkCoopClockReady?: boolean;
   feedback?: string | null;
   error?: string | null;
   onClose: () => void;
   onValidateLegacyDeath?: (payload: LegacyValidationSubmitPayload) => void;
   onCastClericResurrection?: (payload: ClericResurrectSubmitPayload) => void;
   onGrantCoopConsent?: (companionId: string, spellId: P5ResurrectionSpellId) => void;
+  onMarkCoopClockReady?: (
+    companionId: string,
+    actionKind: "druid-ritual-24h" | "temple-travel",
+  ) => void;
   onExecuteTempleService?: (payload: TempleServiceSubmitPayload) => void;
   onBuySanctuaryDiamond?: (payload: SanctuaryBuyDiamondPayload) => void;
   onExecuteDruidRitual?: (payload: DruidRitualSubmitPayload) => void;
@@ -107,17 +119,35 @@ export function CompanionReturnModal({
   currentClockLabelPt,
   busy = false,
   canValidateLegacy = true,
+  controlledHeroId = null,
+  partyHeroes,
+  canGrantCoopConsent = true,
+  canMarkCoopClockReady = false,
   feedback = null,
   error = null,
   onClose,
   onValidateLegacyDeath,
   onCastClericResurrection,
   onGrantCoopConsent,
+  onMarkCoopClockReady,
   onExecuteTempleService,
   onBuySanctuaryDiamond,
   onExecuteDruidRitual,
 }: CompanionReturnModalProps) {
   const [activeTab, setActiveTab] = useState<ReturnTab>("cleric");
+  const [diamondItemId, setDiamondItemId] = useState<
+    SanctuaryBuyDiamondPayload["diamondItemId"]
+  >("diamond-5000gp");
+  const defaultDiamondBuyerId =
+    controlledHeroId ??
+    evaluation.clericCandidates[0]?.casterHeroId ??
+    evaluation.ownerHeroId;
+  const [diamondBuyerHeroId, setDiamondBuyerHeroId] = useState<string>(defaultDiamondBuyerId);
+  const effectiveDiamondBuyerId =
+    controlledHeroId ??
+    (partyHeroes?.some((h) => h.id === diamondBuyerHeroId)
+      ? diamondBuyerHeroId
+      : defaultDiamondBuyerId);
 
   // Estado D4: Validação explícita de morte legada (nunca pré-confirmada!)
   const [legacyCause, setLegacyCause] = useState<Exclude<DeathCause, "unknown">>("hp-damage");
@@ -495,7 +525,7 @@ export function CompanionReturnModal({
                         )}
 
                         <div className="flex flex-wrap items-center justify-end gap-2">
-                          {needsConsent && onGrantCoopConsent && (
+                          {needsConsent && canGrantCoopConsent && onGrantCoopConsent && (
                             <button
                               type="button"
                               disabled={busy}
@@ -508,22 +538,32 @@ export function CompanionReturnModal({
                             </button>
                           )}
 
-                          {resEval.eligible && onCastClericResurrection && !isPending && (
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() =>
-                                setPendingClericConfirm({
-                                  companionId: evaluation.companion.id,
-                                  casterHeroId: cand.casterHeroId,
-                                  spellId: resEval.spellId,
-                                })
-                              }
-                              className="rounded-full bg-emerald-700 px-3.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-600 disabled:opacity-50"
-                            >
-                              Conjurar {resEval.spec.namePt}
-                            </button>
-                          )}
+                          {resEval.eligible &&
+                            onCastClericResurrection &&
+                            !isPending &&
+                            (!controlledHeroId || controlledHeroId === cand.casterHeroId) && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  setPendingClericConfirm({
+                                    companionId: evaluation.companion.id,
+                                    casterHeroId: cand.casterHeroId,
+                                    spellId: resEval.spellId,
+                                  })
+                                }
+                                className="rounded-full bg-emerald-700 px-3.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-600 disabled:opacity-50"
+                              >
+                                Conjurar {resEval.spec.namePt}
+                              </button>
+                            )}
+                          {resEval.eligible &&
+                            controlledHeroId &&
+                            controlledHeroId !== cand.casterHeroId && (
+                              <span className="text-[10px] text-emerald-200/80">
+                                Aguardando o jogador de {cand.casterHeroName} conjurar.
+                              </span>
+                            )}
                         </div>
 
                         {isPending && onCastClericResurrection && (
@@ -717,26 +757,78 @@ export function CompanionReturnModal({
               );
             })}
 
+            {evaluation.temple.blocks.some((b) => b.code === "coop-travel-readiness-required") &&
+              canMarkCoopClockReady &&
+              onMarkCoopClockReady && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-400/50 bg-sky-950/35 p-2.5 text-[11px] text-sky-100">
+                  <span>
+                    Viagem ao templo avança o relógio do grupo ({evaluation.temple.sanctuary.roundTripTravelLabelPt}).
+                  </span>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      onMarkCoopClockReady(evaluation.companion.id, "temple-travel")
+                    }
+                    className="rounded-full border border-sky-400/70 bg-sky-900/70 px-3 py-1 text-[11px] font-semibold text-sky-100 hover:bg-sky-800/80 disabled:opacity-50"
+                  >
+                    Confirmar prontidão para viagem
+                  </button>
+                </div>
+              )}
+
             {evaluation.temple.canBuyPhysicalDiamonds && onBuySanctuaryDiamond && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#57402a] bg-[#140f0c] p-2.5 text-[11px]">
-                <span>
+              <div className="space-y-2 rounded-xl border border-[#57402a] bg-[#140f0c] p-2.5 text-[11px]">
+                <p>
                   Precisa de diamantes físicos para o Clérigo do grupo? Adquira no santuário (cobra
-                  5.000 PO + viagem no relógio):
-                </span>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    onBuySanctuaryDiamond({
-                      buyerHeroId: evaluation.ownerHeroId,
-                      diamondItemId: "diamond-5000gp",
-                      quantity: 1,
-                    })
-                  }
-                  className="rounded-full border border-[#d4a054]/70 bg-[#2a1d13] px-3 py-1 text-[11px] font-semibold text-[#f0c36a] hover:border-[#f0c36a]"
-                >
-                  Comprar diamante (5.000 PO)
-                </button>
+                  preço SRD real + viagem de {evaluation.temple.sanctuary.roundTripTravelLabelPt} no
+                  relógio):
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Tipo de diamante físico"
+                    value={diamondItemId}
+                    onChange={(e) =>
+                      setDiamondItemId(
+                        e.target.value as SanctuaryBuyDiamondPayload["diamondItemId"],
+                      )
+                    }
+                    className="rounded border border-[#57402a] bg-[#1a130f] px-2 py-1 text-[11px] text-[#f3e6d0]"
+                  >
+                    <option value="diamond-5000gp">Diamante (5.000 PO · Reviver os Mortos)</option>
+                    <option value="diamond-10000gp">Diamante (10.000 PO · Ressurreição)</option>
+                    <option value="diamond-1000gp">Diamante (1.000 PO · somável)</option>
+                    <option value="diamond-500gp">Diamante (500 PO · somável)</option>
+                  </select>
+                  {!controlledHeroId && partyHeroes && partyHeroes.length > 1 && (
+                    <select
+                      aria-label="Herói comprador de diamante"
+                      value={effectiveDiamondBuyerId}
+                      onChange={(e) => setDiamondBuyerHeroId(e.target.value)}
+                      className="rounded border border-[#57402a] bg-[#1a130f] px-2 py-1 text-[11px] text-[#f3e6d0]"
+                    >
+                      {partyHeroes.map((h) => (
+                        <option key={h.id} value={h.id}>
+                          {h.name} ({formatGpFromCp(h.goldCp ?? 0)})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      onBuySanctuaryDiamond({
+                        buyerHeroId: effectiveDiamondBuyerId,
+                        diamondItemId,
+                        quantity: 1,
+                      })
+                    }
+                    className="ml-auto rounded-full border border-[#d4a054]/70 bg-[#2a1d13] px-3 py-1 text-[11px] font-semibold text-[#f0c36a] hover:border-[#f0c36a] disabled:opacity-50"
+                  >
+                    Comprar diamante ({diamondItemId === "diamond-10000gp" ? "10.000 PO" : diamondItemId === "diamond-5000gp" ? "5.000 PO" : diamondItemId === "diamond-1000gp" ? "1.000 PO" : "500 PO"})
+                  </button>
+                </div>
               </div>
             )}
           </section>
@@ -771,11 +863,35 @@ export function CompanionReturnModal({
             )}
 
             {evaluation.druidRitual.blocks.length > 0 ? (
-              <ul className="space-y-1 rounded-xl border border-[#5a241c]/50 bg-[#22110e] p-3 text-[11px] text-[#fecaca]">
-                {evaluation.druidRitual.blocks.map((b, idx) => (
-                  <li key={`${b.code}-${idx}`}>• {b.messagePt}</li>
-                ))}
-              </ul>
+              <div className="space-y-2">
+                <ul className="space-y-1 rounded-xl border border-[#5a241c]/50 bg-[#22110e] p-3 text-[11px] text-[#fecaca]">
+                  {evaluation.druidRitual.blocks.map((b, idx) => (
+                    <li key={`${b.code}-${idx}`}>• {b.messagePt}</li>
+                  ))}
+                </ul>
+                {evaluation.druidRitual.blocks.some(
+                  (b) => b.code === "coop-clock-readiness-required",
+                ) &&
+                  canMarkCoopClockReady &&
+                  onMarkCoopClockReady && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-400/50 bg-sky-950/35 p-2.5 text-[11px] text-sky-100">
+                      <span>
+                        Confirmar que você concorda em avançar +24h no relógio compartilhado para o
+                        ritual druídico?
+                      </span>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          onMarkCoopClockReady(evaluation.companion.id, "druid-ritual-24h")
+                        }
+                        className="rounded-full border border-sky-400/70 bg-sky-900/70 px-3 py-1 text-[11px] font-semibold text-sky-100 hover:bg-sky-800/80 disabled:opacity-50"
+                      >
+                        Confirmar prontidão (+24h)
+                      </button>
+                    </div>
+                  )}
+              </div>
             ) : (
               <div className="space-y-3 rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3">
                 <div className="grid gap-2.5 sm:grid-cols-2">

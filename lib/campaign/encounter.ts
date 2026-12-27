@@ -17,6 +17,11 @@ import {
   JOURNEY_RESOURCES_VERSION,
   type JourneyResourcesVersion,
 } from "./journey-resources";
+import {
+  applyCompanionDeathPenaltiesToCombatant,
+  evaluateCompanionResurrectionPenalty,
+} from "@/lib/rules/spells/p5-resurrection";
+import type { StoryCompanionReturnState } from "./companion-return/types";
 import type { CampaignChapter, CampaignEncounterSpec, CampaignSettings } from "./types";
 
 export interface PlannedWolfUnit {
@@ -777,6 +782,7 @@ export function buildCampaignChapterCombat(input: {
   partyVitals?: Record<string, HeroVitals>;
   journeyResourcesVersion?: JourneyResourcesVersion;
   companions?: readonly AnimalCompanionRecord[];
+  companionReturnState?: StoryCompanionReturnState;
   attempt?: number;
   encounter?: CampaignEncounterSpec;
   settings?: CampaignSettings;
@@ -928,15 +934,34 @@ export function buildCampaignChapterCombat(input: {
     extraOccupied: occupied,
   });
   const ownerFacingById = new Map(partyCombatants.map((h) => [h.id, h.facing ?? 90]));
-  for (const comp of companionBuilt.companions) {
+  const ownerBuildById = new Map(chosenParty.map((b) => [b.id, b]));
+  const compRecordById = new Map((input.companions ?? []).map((c) => [c.id, c]));
+  const penalizedCompanions = companionBuilt.companions.map((comp) => {
     const ownerFacing = comp.companionMeta
       ? ownerFacingById.get(comp.companionMeta.ownerCombatantId)
       : undefined;
     comp.facing = ownerFacing ?? 90;
-  }
+    const compId = comp.companionMeta?.companionId;
+    const meta = compId ? input.companionReturnState?.deathMetadataByCompanionId?.[compId] : undefined;
+    if (!compId || !meta || ((meta.deathLostHd ?? 0) <= 0 && (meta.deathLostCon ?? 0) <= 0)) {
+      return comp;
+    }
+    const record = compRecordById.get(compId);
+    const owner = record ? ownerBuildById.get(record.ownerEntityId) : undefined;
+    if (!record || !owner) return comp;
+    const currentPenalty = evaluateCompanionResurrectionPenalty({
+      ownerBuild: owner,
+      companion: record,
+      deathMetadata: meta,
+      spellId: "true-resurrection",
+    });
+    const applied = applyCompanionDeathPenaltiesToCombatant(comp, currentPenalty);
+    applied.hp = Math.min(applied.maxHp, record.vitals.currentHp);
+    return applied;
+  });
   const fullParty = dedupeCombatantsByCompanion([
     ...partyCombatants,
-    ...companionBuilt.companions,
+    ...penalizedCompanions,
   ]);
 
   const combat = startCombat({
