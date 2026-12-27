@@ -209,6 +209,7 @@ export function createPawn(team: Team, initials: string): THREE.Group {
   const label = new THREE.Sprite(
     new THREE.SpriteMaterial({ map: textTexture(initials, "#ffffff"), transparent: true, depthTest: false }),
   );
+  label.userData.fallbackTokenCaption = true;
   label.scale.set(0.26, 0.13, 1);
   label.position.set(0, 0.3, 0.2);
   for (const mesh of [body, head]) {

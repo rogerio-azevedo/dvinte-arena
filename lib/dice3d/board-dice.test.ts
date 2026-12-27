@@ -380,6 +380,83 @@ describe("BoardScene integrated 3D dice geometry", () => {
     expect(onSquare).toHaveBeenCalledWith({ x: 6, y: 5 });
   });
 
+  it("hides only defeated enemies independent of holdFalls; retains bodies, living conditions and ally labels through revival and PvP perspective changes", () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      fillStyle: "", strokeStyle: "", font: "", textAlign: "", textBaseline: "",
+      lineWidth: 1, fillRect: () => {}, strokeText: () => {}, fillText: () => {},
+      measureText: () => ({ width: 80 }),
+    } as unknown as CanvasRenderingContext2D);
+    const fixture = (id: string, x: number, team: "party" | "monsters", kind: "pc" | "monster") =>
+      makeCombatant({id, name: id, team, kind, position: {x,y:5}, hp:8, bab:1, attacks:[],
+        abilities: {str:10,dex:10,con:10,int:10,wis:10,cha:10}});
+    const enemy = fixture("Skeleton", 1, "monsters", "monster");
+    const asleep = fixture("Sleeping enemy", 2, "monsters", "monster");
+    asleep.hp = 0; // Mesa GM masks a sleeping monster's real positive HP to zero.
+    asleep.conditions = ["sleeping", "unconscious"];
+    const prone = fixture("Prone enemy", 3, "monsters", "monster");
+    prone.conditions = ["prone", "grappled"];
+    const ally = fixture("Ally", 4, "party", "pc");
+    ally.hp = 0;
+    ally.conditions = ["disabled"];
+    const downAlly = fixture("Down ally", 5, "party", "pc");
+    downAlly.hp = -2;
+    downAlly.conditions = ["dying", "unconscious"];
+    const deadAlly = fixture("Dead ally", 6, "party", "pc");
+    deadAlly.hp = -10;
+    deadAlly.conditions = ["dead"];
+    const units = [enemy, asleep, prone, ally, downAlly, deadAlly];
+    const update = (viewerTeam: "party" | "monsters" = "party") => board.update({
+      ...baseProps, viewerTeam, holdFalls: true, selectedId: enemy.id,
+      combat: {...baseProps.combat, combatants: structuredClone(units)} as CombatState,
+    });
+    update();
+    const minis = (board as unknown as {minis: Map<string, {
+      base: THREE.Mesh; ring: THREE.Mesh; facingMark: THREE.Mesh;
+      status: THREE.Sprite; turnRing: THREE.Mesh; root: THREE.Group;
+      figure: THREE.Group; fallen: boolean;
+    }>}).minis;
+    const mini = (id:string) => minis.get(id)!;
+    const skeleton = mini(enemy.id);
+    // Synthetic fallback caption: body and figure remain independently rendered.
+    const fallback = new THREE.Group();
+    fallback.userData.placeholder = true;
+    const caption = new THREE.Sprite();
+    caption.userData.fallbackTokenCaption = true;
+    fallback.add(caption);
+    skeleton.figure.add(fallback);
+    expect(skeleton.status.visible).toBe(true);
+
+    // A stale presentation hold cannot leave dead nameplates on the map.
+    enemy.hp = 0;
+    enemy.conditions = ["dead"];
+    update();
+    expect(skeleton.fallen).toBe(false);
+    for (const part of [skeleton.base,skeleton.ring,skeleton.status,skeleton.facingMark,skeleton.turnRing,caption])
+      expect(part.visible).toBe(false);
+    expect(skeleton.root.visible).toBe(true);
+    expect(skeleton.figure.visible).toBe(true);
+    for (const unit of [asleep,prone,ally,downAlly,deadAlly]) {
+      expect(mini(unit.id).status.visible, unit.id).toBe(true);
+      expect(mini(unit.id).ring.visible, unit.id).toBe(true);
+    }
+
+    // Revival updates the chrome even while the old fall animation is held.
+    enemy.hp = 3;
+    enemy.conditions = [];
+    update();
+    expect(skeleton.status.visible).toBe(true);
+    expect(skeleton.ring.visible).toBe(true);
+    expect(caption.visible).toBe(true);
+
+    // PvP: the spectator's own side retains its fallen markers.
+    enemy.hp = 0;
+    enemy.conditions = ["dead"];
+    update("monsters");
+    expect(skeleton.status.visible).toBe(true);
+    expect(mini(deadAlly.id).status.visible).toBe(false);
+    expect(mini(downAlly.id).status.visible).toBe(true);
+  });
+
   it("paints custom finishes and per-die overrides across d20 and damage dice, and updates when customization changes", () => {
     const customization = {
       all: {

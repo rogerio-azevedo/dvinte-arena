@@ -1999,10 +1999,40 @@ export class BoardScene {
       });
       mini.rageBaseColors = captureRageBaseColors(mini.flashMaterials);
       this.syncMinisVision();
+      // GLB/fallback may arrive after the death or revival snapshot. Never restore
+      // the caption of a defeated foe (including the initials on a fallback pawn).
+      const latest = this.props.combat.combatants.find((unit) => unit.id === mini.id);
+      if (latest) this.syncCorpseChrome(mini, latest);
       if (mini.darkvisionTinted && !mini.raging) {
         applyDarkvisionTint(mini.flashMaterials, mini.rageBaseColors, mini.flash);
       }
     });
+  }
+
+  /** Presentation only. A corpse stays in the scene; its chrome is not tied
+   * to an animation promise or holdFalls, and our own fallen units keep PV/name. */
+  private syncCorpseChrome(mini: Mini, combatant: Combatant): boolean {
+    // Mesa GM may mask a living, sleeping/petrified enemy's HP as zero.
+    // The explicit dead condition still wins; an ambiguous visual proxy is
+    // not enough to hide a living incapacitated enemy's name or condition.
+    const livingDown = Boolean(combatant.restraint) ||
+      combatant.conditions.some((condition) =>
+        ["sleeping", "unconscious", "dying", "stable", "petrified", "paralyzed", "prone", "grappled", "disabled"].includes(condition));
+    const definitelyDefeated = hasCondition(combatant, "dead") || combatant.hp <= -10 ||
+      (combatant.kind === "monster" && combatant.hp <= 0 && !livingDown);
+    const hide = combatant.team !== (this.props.viewerTeam ?? "party") && definitelyDefeated;
+    mini.base.visible = !hide;
+    mini.ring.visible = !hide;
+    mini.facingMark.visible = !hide;
+    mini.status.visible = !hide;
+    for (const figure of mini.figure.children) {
+      if (!figure.userData.placeholder) continue;
+      figure.traverse((child) => {
+        if (child.userData.fallbackTokenCaption) child.visible = !hide;
+      });
+    }
+    if (hide) mini.turnRing.visible = false;
+    return hide;
   }
 
   private refreshMini(
@@ -2095,14 +2125,7 @@ export class BoardScene {
     } else if (!isGone(combatant) && mini.fallen && !holdFalls) {
       this.standUp(mini);
     }
-    const hideCorpseChrome = dead && mini.fallen && !holdFalls;
-    mini.base.visible = !hideCorpseChrome;
-    mini.ring.visible = !hideCorpseChrome;
-    mini.facingMark.visible = !hideCorpseChrome;
-    mini.status.visible = !hideCorpseChrome;
-    if (hideCorpseChrome) {
-      mini.turnRing.visible = false;
-    }
+    const hideCorpseChrome = this.syncCorpseChrome(mini, combatant);
     const wantsProne = combatant.conditions.includes("prone");
     const wasProne = mini.prone;
     if (!this.primed) {
@@ -3589,19 +3612,18 @@ export class BoardScene {
     mini.legacyRigidLie = false;
     mini.postureToken += 1;
     mini.turnRing.visible = false;
-    const hideChrome = () => {
-      if (!permanentDeath) return;
-      mini.base.visible = false;
-      mini.ring.visible = false;
-      mini.facingMark.visible = false;
-      mini.status.visible = false;
+    const refreshChrome = () => {
+      // Fall may finish after a new state, perspective or a revival. Use the
+      // current visual snapshot, not the captured permanentDeath flag.
+      const latest = this.props.combat.combatants.find((unit) => unit.id === mini.id);
+      if (latest && this.minis.get(mini.id) === mini) this.syncCorpseChrome(mini, latest);
     };
     const deathClip = wasProne ? null : this.playDeath(mini);
     if (deathClip) {
       mini.posedDeath = true;
       const durationMs = Math.max(500, (mini.motion?.duration(deathClip) ?? 0.6) * 1000);
       await this.wait(durationMs);
-      hideChrome();
+      refreshChrome();
       return;
     }
     mini.posedDeath = false;
@@ -3619,7 +3641,7 @@ export class BoardScene {
     mini.figure.rotation.x = -Math.PI / 2;
     mini.figure.position.y = endY;
     mini.figure.position.z = endZ;
-    hideChrome();
+    refreshChrome();
     await this.wait(wasProne ? 200 : 400);
   }
 
