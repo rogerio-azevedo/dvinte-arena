@@ -278,7 +278,7 @@ describe.skipIf(!HAS_QA_DB)(
           type: "anyspell_prepare",
           heroId,
           domainSlotCircle: 3,
-          spellId: "invisibility",
+          spellId: "rope-trick",
           sourceKind: "gm-granted",
           gmAuditNote: "Grimório do mago aliado no acampamento",
         },
@@ -288,15 +288,15 @@ describe.skipIf(!HAS_QA_DB)(
       const snap30 = await store.readGmSessionSnapshot(gm.id, camp.id, sess.sessionId);
       expect(snap30.scene.explorationClock?.elapsedMinutes).toBe(30);
 
-      // 6) Magia manual (Invisibilidade) é declarada via anyspell_cast_manual e gasta o slot de domínio 3º
+      // 6) Magia manual (Rope Trick) é declarada via anyspell_cast_manual e gasta o slot de domínio 3º
       const manualCast = await store.executeGmSessionCommand(player.id, camp.id, sess.sessionId, {
         expectedRevision: 3,
-        idempotencyKey: "cast-manual-invis",
+        idempotencyKey: "cast-manual-rope-trick",
         command: {
           type: "anyspell_cast_manual",
           heroId,
           entryId: "prep:cleric:3:dom:anyspell",
-          note: "Conjura Invisibilidade para reconhecer a ponte",
+          note: "Conjura Rope Trick para abrigo temporário",
         },
       });
       expect(manualCast.revision).toBe(4);
@@ -305,7 +305,7 @@ describe.skipIf(!HAS_QA_DB)(
       await expect(
         store.executeGmSessionCommand(player.id, camp.id, sess.sessionId, {
           expectedRevision: 4,
-          idempotencyKey: "cast-manual-invis-dup",
+          idempotencyKey: "cast-manual-rope-trick-dup",
           command: {
             type: "anyspell_cast_manual",
             heroId,
