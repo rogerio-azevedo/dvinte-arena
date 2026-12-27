@@ -411,7 +411,7 @@ describe.skipIf(!HAS_QA_DB)(
       const ctx = await createThreePlayerCampaignWithDeadLegacyDino("QA PG Clérigo 3 Contas");
       let st = await ctx.readState(p1Cookie);
 
-      // ACL 403: P3 (Gunther) e P2 (Ramza) NÃO podem validar morte legada do Dino de P1
+      // ACL denied (`coopApi` mapeia `CampaignError("denied")` para HTTP 404 anti-enumeração)
       const p3D4 = await ctx.postCmd(p3Cookie, st.revision, ctx.sessionId, {
         type: "companion-return-validate-legacy",
         companionId: ctx.dinoId,
@@ -420,7 +420,23 @@ describe.skipIf(!HAS_QA_DB)(
         bodyState: "whole",
         explicitUserConfirmed: true,
       });
-      expect(p3D4.status).toBe(403);
+      expect(p3D4.status).toBe(404);
+      const p2D4 = await ctx.postCmd(p2Cookie, st.revision, ctx.sessionId, {
+        type: "companion-return-validate-legacy",
+        companionId: ctx.dinoId,
+        deathAtElapsedSeconds: 6_000,
+        deathCause: "hp-damage",
+        bodyState: "whole",
+        explicitUserConfirmed: true,
+      });
+      expect(p2D4.status).toBe(404);
+      const p3Cast = await ctx.postCmd(p3Cookie, st.revision, ctx.sessionId, {
+        type: "companion-return-cleric-resurrect",
+        companionId: ctx.dinoId,
+        casterHeroId: ctx.ramzaHeroId,
+        spellId: "raise-dead",
+      });
+      expect(p3Cast.status).toBe(404);
 
       // CAS 409: expectedRevision defasada rejeitada sem efeito
       const staleRes = await ctx.postCmd(p1Cookie, 1, ctx.sessionId, {

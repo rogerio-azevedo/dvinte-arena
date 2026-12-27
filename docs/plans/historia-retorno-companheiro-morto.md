@@ -393,5 +393,33 @@ Executado na **mesma worktree/branch** `dvinte-historia-retorno-companheiro-p5a-
   2. **Hotfix HUD visual ainda não publicado em `origin/main`:** `origin/main` segue em `d388e129`; pendente publicação para merge cirúrgico apenas dos avisos em `CampaignClient.tsx` / `components/coop/Table.tsx` preservando `companion-return`.
   3. **Disco disponível (`7.4 GiB`):** acima do piso de `6 GiB` para PG descartável (`< 80 MB`), mas apertado para um `next build` isolado nesta worktree (`.next` em `../dvinte` ocupa `1.7 GiB`, o que levaria a margem a ~`5.7 GiB < 6 GiB` se executado sem liberação prévia).
 
+---
+
+## 13. Homologação Serial Completa — Merge HUD `b7802819`, PG Descartável 3 Contas, Chrome Real Solo/Co-op e `next build` (27/12/2026)
+
+Executado na mesma worktree `dvinte-historia-retorno-companheiro-p5a-2712` (`feat/historia-retorno-companheiro-p5a-2712`) após a conclusão limpa do gate da Mesa (`PID 51474` e porta `3495` encerrados; disco sempre `> 6 GiB`, sem remover caches de outras frentes, sem push/deploy e sem tocar saves reais).
+
+### Convergência com produção (`b7802819`)
+- Merge limpo `4e7b10e6` de `origin/main` (`b7802819` — hotfix HUD `CombatGrimoireNoticeBanner` sem sobreposição), preservando integralmente todos os ganchos `companionReturnActions` / `soloCompanionReturnActions` / `buildCoopCompanionReturnActions`.
+- Regressão HUD aprovada (`CombatHudStack.test.tsx` 7/7 — desktop `2048×1055`, `1280×720` e mobile `390×844`).
+
+### 2 bugs reais de UX Co-op descobertos e corrigidos pelo Chrome multi-navegador
+1. **`lib/campaign/companion-return/temple-services.ts` (`canBuyPhysicalDiamonds`):** com colegas online no `presence`, `coop-travel-readiness-required` nos `globalBlocks` ocultava o botão **Comprar diamante (5.000 PO)** na aba Templo para o Clérigo (P2). Corrigido para permitir a exibição da compra física com ouro próprio do comprador.
+2. **`lib/rules/spells/p5-resurrection/resurrection.ts` (`evaluateClericResurrection`):** ao avaliar o Clérigo de P2 sob a sessão de P1 (dono do companheiro), `owner-consent-required` só era incluído quando `companionOwnerUserId !== actingUserId`, ocultando o botão **Conceder consentimento do dono** justamente para P1. Corrigido para também exigir/exibir `owner-consent-required` quando `casterOwnerId !== companionOwnerUserId`.
+
+### Evidências do Gate Serial Aprovado
+- **Postgres 15 descartável (`127.0.0.1:56496/dvinte_p5_dino_qa` + `drizzle-kit migrate`):**
+  - `lib/server/campaign/companion-return-db.test.ts` (**2/2 passando**): 3 contas sintéticas reais via Better Auth (`Summit`, `Ramza`, `Gunther`), ACL `denied` (HTTP `404` anti-enumeração do `coopApi`), CAS `409`, idempotência `campaignEvent` por `key`, D4 explícito, compra de diamante `5.000 PO`, consentimento + *Reviver os Mortos*, presença online `45s` + prontidão 3 jogadores no Ritual 24h, reload do Postgres, `start` na próxima luta (`5 PV / 5 DV / BBA 3 / Veneno CD 14`, Gunther mantido em `62 PV`) e hash SHA-256 idêntico em `schema.character`.
+- **Build de produção + TypeScript global:**
+  - `npm run build` (Next.js 16.5.3 Turbopack): compilado com sucesso, **60/60 páginas**, `0` erros.
+  - `npx tsc --noEmit --incremental false`: `0` erros em todo o repositório.
+  - `npx eslint`: `0` erros, `0` warnings.
+- **Chrome real (`next start -H 127.0.0.1 -p 3496`, 0 erros de console, 0 `pageerror`, 0 HTTP `>= 400`):**
+  - **Solo Clérigo (Desktop `1280×800` + Mobile `390×844`):** `scrollWidth <= innerWidth` em desktop (`1280/1280`), card mobile (`390/390`) e modal mobile (`390/390`); validação D4 -> compra diamante `5.000 PO` -> *Reviver os Mortos* -> F5 reload -> próxima luta com Dino em `5 PV / 5 DV / BBA 3 / Veneno CD 14` e Gunther em `62 PV`.
+  - **Solo Ritual 24h (Mobile `390×844`):** `scrollWidth 390 / innerWidth 390`, arquiva Dino morto (`Substituído por Fenrir Chrome`) e cria novo companheiro distinto.
+  - **Co-op 3 contas (2 navegadores Chrome autenticados simultâneos, Desktop `1280×800` + Mobile `390×844`):** `scrollWidth` `1280/1280` e `390/390`; P1 valida D4 -> P2 compra diamante `5.000 PO` -> P1 concede consentimento do dono -> P2 conjura *Reviver os Mortos* -> F5 reload P1 -> `Iniciar combate` com Dino em `5 PV / 5 DV / Veneno CD 14`.
+- **Teardown limpo:** servidor QA porta `3496` e PG descartável porta `56496` encerrados e removidos de `/tmp`.
+
+
 
 

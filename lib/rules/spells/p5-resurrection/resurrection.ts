@@ -411,7 +411,8 @@ export function evaluateClericResurrection(
       input.targetCompanion.ownerUserId || input.targetOwnerBuild.ownerId;
     if (
       companionOwnerUserId &&
-      companionOwnerUserId !== input.coopContext.actingUserId
+      ((casterOwnerId && casterOwnerId !== companionOwnerUserId) ||
+        companionOwnerUserId !== input.coopContext.actingUserId)
     ) {
       requiresCoopOwnerConsent = true;
       if (!input.coopContext.ownerConsentGranted) {

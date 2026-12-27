@@ -670,6 +670,20 @@ describe("P5-A1 Story Mode integration — Solo, Co-op, F5 reload and next fight
     expect(raiseSvc.eligible).toBe(false);
     expect(raiseSvc.blocks.some((b) => b.code === "insufficient-funds")).toBe(true);
     expect(raiseSvc.blocks.some((b) => b.code === "coop-travel-readiness-required")).toBe(true);
+    // Mesmo com colegas online, P2 (Ramza) vê compra de diamante físico disponível no santuário
+    const evalP2 = evaluateStoryDeadCompanionReturn({
+      save: sValidated,
+      returnState: getEffectiveStoryCompanionReturnState(sValidated),
+      companionId: fx.dinoId,
+      coop: { actingUserId: p2, onlineOtherUserIds: [p1, p3] },
+    });
+    expect(evalP2.temple.canBuyPhysicalDiamonds).toBe(true);
+    // P1 (dono do Dino) também vê `owner-consent-required` no card do Clérigo de P2 para poder clicar no botão de consentimento
+    expect(
+      evalP1.clericCandidates[0]?.raiseDead.blocks.some(
+        (b) => b.code === "owner-consent-required",
+      ),
+    ).toBe(true);
 
     // 3) Stale-consent CAS: P2 compra diamante, P1 concede consentimento na rev N,
     //    mas P3 avança revisão (N -> N+1) antes de P2 conjurar -> consentimento antigo é invalidado!

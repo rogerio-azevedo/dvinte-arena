@@ -511,7 +511,8 @@ export function evaluateStoryTempleService(input: {
       (b) =>
         b.code === "legacy-death-metadata-unverified" ||
         b.code === "target-not-dead" ||
-        b.code === "ownership-denied",
+        b.code === "ownership-denied" ||
+        b.code === "coop-travel-readiness-required",
     );
 
   return {
