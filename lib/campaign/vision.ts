@@ -6,6 +6,7 @@ import { abilityModifier } from "@/lib/rules/character";
 import { effectiveAbilityScore } from "@/lib/rules/combat/maneuvers";
 import { sanitizeActiveEffectsForViewer } from "@/lib/rules/effective-sheet";
 import { applyAction, currentActor, type ApplyActionOptions } from "@/lib/rules/combat/engine";
+import { remapProjectedAttackSequence } from "@/lib/rules/combat/attack-sequence-projection";
 import { projectInteractiveRollsForViewer } from "@/lib/rules/interactive-rolls";
 import { hasCondition, isOutOfFight } from "@/lib/rules/conditions";
 import { keyOf } from "@/lib/rules/grid";
@@ -528,6 +529,18 @@ export function projectCampaignCombatForViewer(input: {
   const projectedTurnIndex = currentActorHidden
     ? -1
     : Math.max(0, initiative.findIndex((entry) => entry.id === realCurrentId));
+
+  for (const unit of visibleCombatants) {
+    if (!unit.attackSequence) continue;
+    unit.attackSequence = remapProjectedAttackSequence(
+      unit.attackSequence,
+      combat.initiative,
+      combat.turnIndex,
+      initiative,
+      projectedTurnIndex,
+      currentActorHidden,
+    );
+  }
 
   const safeLog = combat.log
     .map((event, index) => ({ event, seq: event.seq ?? index }))

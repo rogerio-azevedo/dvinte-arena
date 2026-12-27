@@ -1448,12 +1448,19 @@ export function applyGmIntervention(
     case "set_initiative": {
       const entry = combat.initiative.find((item) => item.id === intervention.combatantId);
       if (!entry) throw new Error("Combatente não encontrado na iniciativa.");
-      const activeId = combat.initiative[combat.turnIndex]?.id;
+      const prevTurnIndex = combat.turnIndex;
+      const activeId = combat.initiative[prevTurnIndex]?.id;
       const beforeInit = entry.total;
       entry.total = intervention.total;
       combat.initiative.sort((a, b) => b.total - a.total || b.dex - a.dex);
       const nextIndex = combat.initiative.findIndex((item) => item.id === activeId);
-      if (nextIndex >= 0) combat.turnIndex = nextIndex;
+      if (nextIndex >= 0) {
+        combat.turnIndex = nextIndex;
+        const activeUnit = combat.combatants.find((c) => c.id === activeId);
+        if (activeUnit?.attackSequence?.turnIndex === prevTurnIndex) {
+          activeUnit.attackSequence = { ...activeUnit.attackSequence, turnIndex: nextIndex };
+        }
+      }
       const target = combat.combatants.find((c) => c.id === entry.id);
       const summary = `[Mestre] Iniciativa de ${target?.name ?? entry.id}: ${beforeInit} → ${entry.total} (${intervention.reason}).`;
       combat.log.push({ type: "gm-intervention", targetId: entry.id, message: summary });
@@ -1488,12 +1495,19 @@ export function applyGmIntervention(
       const total = roll + base.initiativeBonus;
       combat.rngState = rng.state();
 
-      const activeId = combat.initiative[combat.turnIndex]?.id;
+      const prevTurnIndex = combat.turnIndex;
+      const activeId = combat.initiative[prevTurnIndex]?.id;
       combat.combatants.push(base);
       combat.initiative.push({ id: base.id, total, dex: base.abilities.dex });
       combat.initiative.sort((a, b) => b.total - a.total || b.dex - a.dex);
       const nextIndex = combat.initiative.findIndex((item) => item.id === activeId);
-      if (nextIndex >= 0) combat.turnIndex = nextIndex;
+      if (nextIndex >= 0) {
+        combat.turnIndex = nextIndex;
+        const activeUnit = combat.combatants.find((c) => c.id === activeId);
+        if (activeUnit?.attackSequence?.turnIndex === prevTurnIndex) {
+          activeUnit.attackSequence = { ...activeUnit.attackSequence, turnIndex: nextIndex };
+        }
+      }
 
       next.hiddenUnits.splice(idx, 1);
       next.unitControl[base.id] = unit.control;
@@ -2327,7 +2341,8 @@ export function spawnImprovisedUnitsInCombat(input: {
   const qty = Math.max(1, Math.min(6, Math.round(input.quantity)));
   const occupied = occupiedTerrainKeys(combat);
   const spawnedIds: string[] = [];
-  const activeId = combat.initiative[combat.turnIndex]?.id;
+  const prevTurnIndex = combat.turnIndex;
+  const activeId = combat.initiative[prevTurnIndex]?.id;
   const rng = restoreRng(combat.rngState);
 
   for (let i = 0; i < qty; i += 1) {
@@ -2370,7 +2385,13 @@ export function spawnImprovisedUnitsInCombat(input: {
   if (!input.hidden) {
     combat.initiative.sort((a, b) => b.total - a.total || b.dex - a.dex);
     const nextIdx = combat.initiative.findIndex((item) => item.id === activeId);
-    if (nextIdx >= 0) combat.turnIndex = nextIdx;
+    if (nextIdx >= 0) {
+      combat.turnIndex = nextIdx;
+      const activeUnit = combat.combatants.find((c) => c.id === activeId);
+      if (activeUnit?.attackSequence?.turnIndex === prevTurnIndex) {
+        activeUnit.attackSequence = { ...activeUnit.attackSequence, turnIndex: nextIdx };
+      }
+    }
   }
 
   const summary = input.hidden
