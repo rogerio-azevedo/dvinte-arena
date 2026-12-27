@@ -244,8 +244,8 @@
     "size": "huge",
     "targetHeight": 2.34,
     "url": "/minis/tokens/monsters/athach.glb",
-    "bytes": 113084,
-    "sha256": "92e8a8724682ef68b2d90ce2177596b07c533189256ba3c7405b7cf1a34d7279",
+    "bytes": 867860,
+    "sha256": "6b73af1094d29f535b4593d45b7a61abd8bdb70de2fb677925e8fdffeb5708a7",
     "clips": [
       {
         "name": "Idle",
