@@ -14,11 +14,15 @@ import {getDeity} from "@/lib/data/srd/deities";
 import {findCompendiumEntry} from "@/lib/data/compendium/query";
 import {isCombatantInvisible} from "@/lib/rules/vision";
 import {hasBlockingPendingRolls,hasPendingCombatResolution} from "@/lib/rules/interactive-rolls/core";
-import {prepareVerifiedSnaEngineStart,prepareVerifiedSnaEngineCompletion,type SnaCanonicalEngineHost} from "@/lib/rules/combat/engine";
-import {getSummonHostRow} from "@/lib/rules/spells/p3b-summoning/state-reducer";
-import {summonHostStateFingerprint,type SummonHostLocator} from "@/lib/rules/spells/p3b-summoning/host-lifecycle";
+import {prepareVerifiedSnaEngineStart,prepareVerifiedSnaEngineCompletion,prepareVerifiedSnaEngineSystemTransition,prepareVerifiedSnaEngineBoundary,applyVerifiedSnaEngineHostAction,currentActor,type ApplyActionOptions,type SnaCanonicalEngineHost} from "@/lib/rules/combat/engine";
+import {getSummonHostRow,validateTemporarySummonLedgerForHost} from "@/lib/rules/spells/p3b-summoning/state-reducer";
+import {summonHostStateFingerprint,replayAuthoritativeSummonLifecycle,type SummonHostLocator} from "@/lib/rules/spells/p3b-summoning/host-lifecycle";
 import {C3A_SPELL_ID,type LockedSummonCastRecord} from "@/lib/rules/spells/p3b-summoning/cast-transaction";
-import type {CharacterBuild,Combatant} from "@/lib/rules/types";
+import type {CharacterBuild,Combatant,CombatAction,CombatState} from "@/lib/rules/types";
+
+import {prepareSummonSubturn,currentSummonSubturnActorId} from "@/lib/rules/spells/p3b-summoning/subturn-scheduler";
+import {chooseVerifiedSnaAutomaticAction} from "@/lib/rules/spells/p3b-summoning/engine-pilot-ai";
+import {chooseMonsterAction} from "@/lib/ai/tactics";
 
 const key=z.string().min(1).max(180);
 /** Owner DTO: exact preparation only; actor, spell, source, controller,
@@ -161,7 +165,7 @@ export function authorSnaMesaFacts(run:GmEncounterRunData,privateRun:SnaMesaPriv
  const parsed=SnaMesaFactsInputSchema.safeParse(input);
  if(!parsed.success||!validIdentity(id)||!authorized(authority)||authority.role!=="gm"||!validPrivate(run,privateRun,id))return null;
  const f=parsed.data;
- if(f.allowWolfPilot&&(hasBlockingPendingRolls(run.combat)||hasPendingCombatResolution(run.combat)||!isSnaMesaPublicBrightFlatScene(run)||run.combat.temporarySummonsHost?.enginePilot||
+ if(f.allowWolfPilot&&(authority.activeDelegation||authority.hasActiveDelegatedLease||Object.keys(run.combat.temporarySummonsHost?.occurrences??{}).length>0||run.combat.interactiveRolls?.pendingR4Cast||run.r4HostFacts?.allowWordPilot||hasBlockingPendingRolls(run.combat)||hasPendingCombatResolution(run.combat)||!isSnaMesaPublicBrightFlatScene(run)||run.combat.temporarySummonsHost?.enginePilot||
   new Set(f.natureDevotionActorIds).size!==f.natureDevotionActorIds.length||
   f.natureDevotionActorIds.some(actorId=>!privateRun.origins.some(o=>o.actorId===actorId))))return null;
  // Disabling new starts does not alter the live combat or terminate a spell.
@@ -239,6 +243,7 @@ function sameLocked(a:SnaMesaLockedSnapshot,b:SnaMesaLockedSnapshot):boolean{
  return stableDigest(a.identity)===stableDigest(b.identity)&&stableDigest(a.privateRun)===stableDigest(b.privateRun)&&
   stableDigest(a.authority)===stableDigest(b.authority)&&stableDigest(a.ownHero)===stableDigest(b.ownHero)&&
   sceneFingerprint(a.run,a.identity)===sceneFingerprint(b.run,b.identity)&&
+  a.phase===b.phase&&a.runActive===b.runActive&&a.paused===b.paused&&a.pendingSceneRequests===b.pendingSceneRequests&&
   a.commandKey===b.commandKey&&a.reservedActorNamespace===b.reservedActorNamespace&&
   summonHostStateFingerprint(a.run.combat)===summonHostStateFingerprint(b.run.combat);
 }
@@ -271,7 +276,7 @@ export function prepareSnaMesaStart(raw:unknown,host:SnaMesaHost):Result{
   const parsed=SnaMesaStartSchema.safeParse(raw),live=host.readLocked(),s=live?freeze(structuredClone(live)):null;
   if(!parsed.success||!s||!validOwnerSnapshot(s))return refuse("unverified-owner-or-command");
   const run=s.run,hero=s.ownHero,id=s.identity,facts=resolveSnaFacts(run,s.privateRun,id);
-  if(!facts||run.combat.temporarySummonsHost?.enginePilot||run.combat.initiative[run.combat.turnIndex]?.id!==hero.heroId||
+  if(!facts||Object.keys(run.combat.temporarySummonsHost?.occurrences??{}).length||run.combat.initiative[run.combat.turnIndex]?.id!==hero.heroId||
    !s.reservedActorNamespace||!opaqueUuid.test(s.reservedActorNamespace))return refuse("pilot-unavailable");
   const origin=verifyCapturedOrigin(run,s.privateRun,hero,parsed.data.preparedEntryId,id,false);
   if(!origin)return refuse("unverified-captured-source");
@@ -298,3 +303,123 @@ export function prepareSnaMesaCompletion(raw:unknown,host:SnaMesaHost):Result{
  }catch{return refuse("invalid-host-state");}
 }
 export function publicSnaMesaPilotResult(result:Result){void result;return neutral;}
+
+/** C4B host dispatcher contract, still not registered in the Mesa API.
+ * Future transaction must maintain this policy for ALL writers, including
+ * artifact/lease/copilot and timer routes, not merely the main command switch.
+ * No client-supplied "public" flag, capability, or authentication callback. */
+export function hasSnaMesaPublicPilotPolicy(run:GmEncounterRunData,privateRun:SnaMesaPrivateRunV1|undefined):boolean{
+ return Boolean(run.combat.temporarySummonsHost?.enginePilot||
+   privateRun?.facts?.allowWolfPilot&&!Object.keys(run.combat.temporarySummonsHost?.occurrences??{}).length);
+}
+const allowedPublicActions=new Set<CombatAction["type"]>(["attack","full-attack","move","five-foot-step","charge","total-defense","end-turn",
+ "resolve-roll","resolve-rolls-batch","aoo","decline-aoo"]);
+/** An initial pilot excludes timed-auto modes and independent scene writers.
+ * Settings change, alternative writer and pending timer guards are mandatory
+ * at each actual writer entry. Never select policy based on hidden targets. */
+export function canEnableSnaMesaPublicPolicy(input:{run:GmEncounterRunData;privateRun:SnaMesaPrivateRunV1|undefined;
+ identity:SnaMesaIdentity;authority:SnaMesaAuthority;timerMode:unknown;aooTimerSeconds:number|null;pendingSceneRequests:boolean}):boolean{
+ const {run,privateRun,identity,authority}=input;
+ return input.timerMode==="narrative-no-deadline"&&input.aooTimerSeconds===null&&
+  (!run.combat.interactiveRolls||run.combat.interactiveRolls.timerMode==="narrative-no-deadline")&&!run.clock?.aooDeadlineAt&&!input.pendingSceneRequests&&authorized(authority)&&authority.role==="gm"&&
+  !authority.activeDelegation&&!authority.hasActiveDelegatedLease&&validPrivate(run,privateRun,identity)&&!!privateRun.origins.length&&
+  !Object.keys(run.combat.temporarySummonsHost?.occurrences??{}).length&&
+  !hasBlockingPendingRolls(run.combat)&&!hasPendingCombatResolution(run.combat)&&!run.r4HostFacts?.allowWordPilot&&
+  !run.combat.interactiveRolls?.pendingR4Cast&&isSnaMesaPublicBrightFlatScene(run);
+}
+export function permitsSnaMesaPilotCombatAction(action:CombatAction):boolean{
+ return allowedPublicActions.has(action.type);
+}
+function readSystemContext(host:SnaMesaHost){
+ const live=host.readLocked(),s=live?freeze(structuredClone(live)):null;
+ if(!s||!validIdentity(s.identity)||!authorized(s.authority)||s.phase!=="combat"||!s.runActive||s.paused||s.pendingSceneRequests||
+   s.authority.hasActiveDelegatedLease||s.authority.activeDelegation||!validPrivate(s.run,s.privateRun,s.identity))return null;
+ const state=s.run.combat,pilot=state.temporarySummonsHost?.enginePilot,row=pilot&&state.temporarySummonsHost?.occurrences[pilot.occurrenceId]?.row;
+ if(!pilot||!row||!validateTemporarySummonLedgerForHost(state))return null;
+ const facts=resolveSnaFacts(s.run,s.privateRun,s.identity,true);
+ const loc=locator(s,row.casterActorId,row.actionId);
+ const boundary:LockedSummonCastRecord["boundary"]=state.status!=="active"?"encounter-ended":pilot.pendingBoundary?"before-anchor":
+  currentSummonSubturnActorId(state)?"within-subturn":"normal-turn";
+ const bridge:SnaCanonicalEngineHost={
+  readLocked:l=>{
+   const fresh=host.readLocked();
+   if(!fresh||!sameLocked(s,fresh)||l.sessionId!==loc.sessionId||l.encounterId!==loc.encounterId||l.actionId!==loc.actionId||l.actorId!==loc.actorId||l.expectedRevision!==loc.expectedRevision)return null;
+   return{record:{sessionId:loc.sessionId,encounterId:loc.encounterId,revision:loc.expectedRevision,state:fresh.run.combat,casterTurn:fresh.run.combat.round,
+    actorAuthorized:false,systemTransitionAuthorized:true,lease:{id:row.leaseId,actorId:row.casterActorId,controllerId:row.controllerId,active:false},row:getSummonHostRow(fresh.run.combat,l)},
+    visibilityPolicy:facts?"host-full-disclosure":"restricted",boundary,authorityValid:true};
+  },
+  // System cleanup cannot grant source/focus facts or complete a cast.
+  verifyDruidFocusAndOrigin:()=>null,
+  inspectGeometry:()=>facts?geometry(s):null,
+ };
+ return{s,state,loc,bridge,boundary,facts};
+}
+function proposed(p:NonNullable<ReturnType<typeof prepareVerifiedSnaEngineStart>>|null):Result{
+ return p?{kind:"prepared-mesa-pilot",executable:false,proposal:p,public:neutral}:refuse("canonical-system-transition-unavailable");
+}
+
+/** Real normal/P3 action driver once the store has already authorized this
+ * exact action against the locked actor/roll/lease. Verification is repeated
+ * across the host seal. No endpoint calls this yet. Explicitly no player
+ * command can choose the temporary wolf's actions; only GM system step. */
+export function prepareSnaMesaAuthorizedCombatAction(action:CombatAction,host:SnaMesaHost,authorization:{
+ authorizeLockedAction:(snapshot:Readonly<SnaMesaLockedSnapshot>,action:Readonly<CombatAction>)=>boolean
+ },opts:Omit<ApplyActionOptions,"snaEnginePilotToken">={}):Result{
+ try{
+  const c=readSystemContext(host);
+  if(!c||!c.facts||!permitsSnaMesaPilotCombatAction(action)||!authorization.authorizeLockedAction(c.s,action))return refuse("unavailable-action");
+  const pending=hasBlockingPendingRolls(c.state)||hasPendingCombatResolution(c.state);
+  if(!pending&&currentSummonSubturnActorId(c.state))return refuse("automatic-subturn");
+  // Existing engine authorization still controls every roll and action.
+  const p=applyVerifiedSnaEngineHostAction(c.state,c.loc,c.bridge,action,opts);
+  if(p&&p.state.status==="active"&&!isSnaMesaPublicBrightFlatScene({...c.s.run,combat:p.state}))return refuse("unsupported-public-state-change");
+  return proposed(p);
+ }catch{return refuse("invalid-host-state");}
+}
+/** GM-only advancement with no target/action/actor selection from request.
+ * Never complete the owner's cast or roll P3 automatically. At absence/death,
+ * cleanup follows the ledger/anchor rather than requiring the owner. */
+export function prepareSnaMesaSystemStep(host:SnaMesaHost,opts:Omit<ApplyActionOptions,"snaEnginePilotToken">={}):Result{
+ try{
+  const c=readSystemContext(host);if(!c||c.s.authority.role!=="gm")return refuse("unverified-system-authority");
+  if(hasBlockingPendingRolls(c.state)||hasPendingCombatResolution(c.state))return refuse("pending-resolution");
+  const decision=prepareSummonSubturn(c.loc.expectedRevision,{readCurrent:()=>({state:c.state,revision:c.loc.expectedRevision,
+   boundary:c.boundary==="normal-turn"?"within-subturn":c.boundary})});
+  if(decision.kind==="lifecycle"){
+   if(decision.operation==="complete")return refuse("owner-placement-required");
+   return proposed(prepareVerifiedSnaEngineSystemTransition(c.state,c.loc,c.bridge));
+  }
+  if(!c.facts||c.state.status!=="active")return refuse("unsupported-public-scene");
+  if(c.state.temporarySummonsHost?.enginePilot?.pendingBoundary)
+   return proposed(prepareVerifiedSnaEngineBoundary(c.state,c.loc,c.bridge));
+  const actor=currentActor(c.state);
+  // NPC and wolf automatic only. GM may never advance a PC owner's action
+  // via this path (including a missing/withdrawn grant).
+  const action=actor.temporarySummon?chooseVerifiedSnaAutomaticAction(c.state,c.loc,c.bridge):
+   actor.ownerId||actor.kind==="pc"||actor.team==="party"?null:chooseMonsterAction(c.state);
+  if(!action||!permitsSnaMesaPilotCombatAction(action))return refuse("manual-action-required");
+  const p=applyVerifiedSnaEngineHostAction(c.state,c.loc,c.bridge,action,opts);
+  if(p&&p.state.status==="active"&&!isSnaMesaPublicBrightFlatScene({...c.s.run,combat:p.state}))return refuse("unsupported-public-state-change");
+  return proposed(p);
+ }catch{return refuse("invalid-host-state");}
+}
+/** Final release after the canonical boundary has been resumed, or battle
+ * ended. Tombstone remains in combat JSON forever. No resurrection or repeat
+ * start; no effect on legacy states. Host must CAS this sealed proposal. */
+const released=new WeakSet<object>();
+export function isConfirmedSnaMesaRelease(v:object):boolean{return released.has(v);}
+export function prepareSnaMesaTerminalRelease(host:SnaMesaHost):{expectedRevision:number;nextRevision:number;state:CombatState}|null{
+ try{
+  const c=readSystemContext(host);if(!c||c.s.authority.role!=="gm"||hasBlockingPendingRolls(c.state)||hasPendingCombatResolution(c.state))return null;
+  const ledger=c.state.temporarySummonsHost!;
+  const occurrence=ledger.occurrences[ledger.enginePilot!.occurrenceId],plan=occurrence&&replayAuthoritativeSummonLifecycle(occurrence.row);
+  if(!plan||plan.kind==="casting"||plan.kind==="completed"&&plan.actors.length||occurrence.activeActorIds.length||
+    c.state.combatants.some(a=>a.temporarySummon||a.pendingSpellCast?.summonHostPilot)||
+    c.state.status==="active"&&(ledger.enginePilot?.pendingBoundary||ledger.scheduler?.phase==="acting"))return null;
+  const fresh=host.readLocked();if(!fresh||!sameLocked(c.s,fresh))return null;
+  const state=structuredClone(c.state),{enginePilot,scheduler,...tombstones}=state.temporarySummonsHost!;
+  void enginePilot;void scheduler;state.temporarySummonsHost=tombstones;
+  if(!validateTemporarySummonLedgerForHost(state))return null;
+  const proposal=freeze({expectedRevision:c.loc.expectedRevision,nextRevision:c.loc.expectedRevision+1,state});released.add(proposal);return proposal;
+ }catch{return null;}
+}

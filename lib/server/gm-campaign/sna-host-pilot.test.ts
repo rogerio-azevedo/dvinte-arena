@@ -7,7 +7,7 @@ import type {GmEncounterRunData,GmHeroMemberView} from "@/lib/game/gm-campaign/t
 import type {CharacterBuild,CombatState} from "@/lib/rules/types";
 import {
  captureSnaMesaOrigins,authorSnaMesaFacts,isSnaMesaPublicBrightFlatScene,prepareSnaMesaStart,prepareSnaMesaCompletion,publicSnaMesaPilotResult,
- SnaMesaStartSchema,SnaMesaCompletionSchema,SnaMesaFactsInputSchema,type SnaMesaLockedSnapshot,type SnaMesaAuthority,type SnaMesaHost,
+ SnaMesaStartSchema,SnaMesaCompletionSchema,SnaMesaFactsInputSchema,prepareSnaMesaSystemStep,prepareSnaMesaAuthorizedCombatAction,prepareSnaMesaTerminalRelease,isConfirmedSnaMesaRelease,canEnableSnaMesaPublicPolicy,hasSnaMesaPublicPilotPolicy,permitsSnaMesaPilotCombatAction,type SnaMesaLockedSnapshot,type SnaMesaAuthority,type SnaMesaHost,
 } from "./sna-host-pilot";
 import {isConfirmedSnaEnginePilotProposal,applyVerifiedSnaEngineHostAction,currentActor} from "@/lib/rules/combat/engine";
 import {getSummonHostRow} from "@/lib/rules/spells/p3b-summoning/state-reducer";
@@ -126,5 +126,58 @@ describe("C4A Mesa SNA I authorization preparation — no command ingress",()=>{
   expect(prepareSnaMesaCompletion({type:"sna_complete_wolf",cell:{x:3,y:2}},t.host).kind).toBe("manual");
   t.snap.authority=t.owner;const completion=prepareSnaMesaCompletion({type:"sna_complete_wolf",cell:{x:3,y:2}},t.host);
   expect(completion.kind).toBe("prepared-mesa-pilot"); // toggle stops new starts, doesn't erase spent legal cast
+ });
+});
+
+describe("C4B Mesa system driver and uniform early pilot policy",()=>{
+ it("requires GM explicit public scene policy and no deadlines/competing delegation, old saves not retroactive",()=>{
+  const q=fixture(),input={run:q.run,privateRun:q.captured,identity:q.identity,authority:q.gm,timerMode:"narrative-no-deadline",aooTimerSeconds:null,pendingSceneRequests:false};
+  expect(canEnableSnaMesaPublicPolicy(input)).toBe(true);
+  expect(canEnableSnaMesaPublicPolicy({...input,timerMode:"timed-10s"})).toBe(false);
+  expect(canEnableSnaMesaPublicPolicy({...input,aooTimerSeconds:2.5})).toBe(false);
+  expect(canEnableSnaMesaPublicPolicy({...input,authority:q.owner})).toBe(false);
+  expect(canEnableSnaMesaPublicPolicy({...input,authority:{...q.gm,activeDelegation:true}})).toBe(false);
+  expect(canEnableSnaMesaPublicPolicy({...input,pendingSceneRequests:true})).toBe(false);
+  expect(canEnableSnaMesaPublicPolicy({...input,privateRun:undefined})).toBe(false);
+  expect(hasSnaMesaPublicPilotPolicy(q.run,q.snap.privateRun)).toBe(false);q.enable();
+  expect(hasSnaMesaPublicPilotPolicy(q.run,q.snap.privateRun)).toBe(true);
+  // Same command policy, independent of existence of concealed actors.
+  expect(permitsSnaMesaPilotCombatAction({type:"end-turn",actorId:"hero"})).toBe(true);
+  expect(permitsSnaMesaPilotCombatAction({type:"cast",actorId:"hero",spellId:"invisibility"})).toBe(false);
+ });
+ it("true system step cannot complete, select targets, skip owner or waive P3; exact authorization callback required",()=>{
+  const q=fixture();q.enable();q.commit(q.start());
+  const action={type:"end-turn" as const,actorId:"hero"},auth={authorizeLockedAction:()=>true};
+  expect(prepareSnaMesaSystemStep(q.host).kind).toBe("manual");
+  q.snap.authority=q.gm;expect(prepareSnaMesaSystemStep(q.host).kind).toBe("manual");q.snap.authority=q.owner;
+  expect(prepareSnaMesaAuthorizedCombatAction(action,q.host,{authorizeLockedAction:()=>false}).kind).toBe("manual");
+  q.commit(prepareSnaMesaAuthorizedCombatAction(action,q.host,auth));expect(currentActor(q.run.combat).id).toBe("enemy");
+  q.snap.authority=q.gm;
+  // Actual authorized ordinary enemy action; no player/GM action selector can direct the wolf.
+  q.commit(prepareSnaMesaAuthorizedCombatAction({type:"end-turn",actorId:"enemy"},q.host,auth));
+  expect(q.run.combat.round).toBe(2);expect(prepareSnaMesaSystemStep(q.host).kind).toBe("manual");
+  q.snap.authority=q.owner;q.commit(prepareSnaMesaCompletion({type:"sna_complete_wolf",cell:{x:3,y:2}},q.host));
+  q.snap.authority=q.gm;q.commit(prepareSnaMesaSystemStep(q.host));
+  expect(currentActor(q.run.combat).temporarySummon).toBeDefined();
+  expect(q.run.combat.initiative).toHaveLength(2);
+  expect(prepareSnaMesaAuthorizedCombatAction({type:"end-turn",actorId:currentActor(q.run.combat).id},q.host,auth).kind).toBe("manual");
+  expect(prepareSnaMesaSystemStep(q.host).kind).toBe("prepared-mesa-pilot"); // existing tactical engine only
+  expect(prepareSnaMesaTerminalRelease(q.host)).toBeNull();
+ });
+ it("terminal release CAS after encounter end keeps tombstone and prevents repeat cast",()=>{
+  const q=fixture();q.enable();q.commit(q.start());q.nextAnchor();
+  q.commit(prepareSnaMesaCompletion({type:"sna_complete_wolf",cell:{x:3,y:2}},q.host));
+  q.snap.authority=q.gm;q.run.combat.status="party_won";
+  q.commit(prepareSnaMesaSystemStep(q.host));
+  const proposal=prepareSnaMesaTerminalRelease(q.host);expect(proposal).not.toBeNull();
+  expect(isConfirmedSnaMesaRelease(proposal!)).toBe(true);expect(isConfirmedSnaMesaRelease(structuredClone(proposal!))).toBe(false);
+  expect(proposal!.nextRevision).toBe(q.identity.revision+1);
+  q.run.combat=JSON.parse(JSON.stringify(proposal!.state));q.identity.revision=proposal!.nextRevision;
+  expect(q.run.combat.combatants.some(c=>c.temporarySummon)).toBe(false);
+  expect(q.run.combat.temporarySummonsHost?.enginePilot).toBeUndefined();
+  expect(Object.keys(q.run.combat.temporarySummonsHost!.occurrences)).toHaveLength(1);
+  expect(hasSnaMesaPublicPilotPolicy(q.run,q.snap.privateRun)).toBe(false);
+  expect(prepareSnaMesaTerminalRelease(q.host)).toBeNull();q.snap.authority=q.owner;
+  expect(q.start().kind).toBe("manual");expect(q.slots().map(e=>e.spent)).toEqual([false,true]);
  });
 });
