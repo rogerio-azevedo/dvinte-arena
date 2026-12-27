@@ -1,11 +1,13 @@
 /**
  * @vitest-environment jsdom
  */
+import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { DEFAULT_CAMPAIGN_SETTINGS } from "@/lib/campaign/adaptive";
+import { startCampNightWatch } from "@/lib/campaign/camp";
 import { advanceJourneyScene, chooseJourneyOption } from "@/lib/campaign/journey";
-import { openChapterIntro, startChapterCombat } from "@/lib/campaign/storage";
+import { openChapterIntro, startChapterCombat, updateActiveCombat } from "@/lib/campaign/storage";
 import type { CampaignSaveV1 } from "@/lib/campaign/types";
 import { CAMPAIGN_VALDORIA, FIRST_CHAPTER_ID } from "@/lib/campaign/valdoria";
 import {
@@ -23,24 +25,43 @@ vi.mock("@/components/ArenaClient", () => ({
     vision,
     lightItems = [],
     onToggleLight,
+    topBanner,
+    postCombatMode,
+    renderEndOverlay,
   }: {
     title: string;
     scenePreset?: string;
     vision?: { enabled: boolean } | null;
     lightItems?: Array<{ id: "torch" | "lantern-hooded" | "lantern-bullseye" | "sunrod"; label: string; active: boolean }>;
     onToggleLight?: (id: "torch" | "lantern-hooded" | "lantern-bullseye" | "sunrod", active: boolean) => void;
+    topBanner?: ReactNode;
+    postCombatMode?: { activeHeroId: string; bar: ReactNode } | null;
+    renderEndOverlay?: (args: {
+      combat: unknown;
+      presenting: boolean;
+      currentDamage: Record<string, number>;
+      accumulatedDamage: Record<string, number>;
+    }) => ReactNode;
   }) => (
     <div
       data-testid="mock-coop-arena"
       data-scene-preset={scenePreset ?? ""}
       data-vision-enabled={vision?.enabled ? "true" : "false"}
+      data-post-combat-active={postCombatMode ? "true" : "false"}
     >
       {title}
+      {topBanner}
       {lightItems.map((item) => (
         <button key={item.id} type="button" onClick={() => onToggleLight?.(item.id, !item.active)}>
           {item.active ? `Apagar ${item.label}` : `Acender ${item.label}`}
         </button>
       ))}
+      {renderEndOverlay?.({
+        combat: null,
+        presenting: false,
+        currentDamage: {},
+        accumulatedDamage: {},
+      })}
     </div>
   ),
 }));
@@ -466,5 +487,107 @@ describe("coop Journey media and scenes", () => {
     expect(document.querySelector("video")).toBeNull();
     expect(screen.queryByText(/Tocha de Brena recebida/i)).toBeNull();
 
+  });
+
+  test("Fatia 0 Co-op Battle: victory auto-explores with compact non-modal notice, legacy won offers Explore, fallback camp does not auto-explore, defeat keeps overlay", () => {
+    const play = vi.fn().mockResolvedValue(undefined);
+    const ch1Combat = startChapterCombat(
+      { ...makeBaseSave(), prologueCompleted: true, phase: "chapter_intro" },
+      FIRST_CHAPTER_ID,
+      NOW,
+    );
+    const wonCombat = {
+      ...structuredClone(ch1Combat.activeCombat!),
+      status: "party_won" as const,
+      combatants: ch1Combat.activeCombat!.combatants.map((c) =>
+        c.team === "monsters" ? { ...c, hp: -10, conditions: ["dead" as const] } : c,
+      ),
+    };
+    const autoWon = updateActiveCombat(ch1Combat, wonCombat, NOW);
+    expect(autoWon.postCombat?.active).toBe(true);
+
+    // 1) Host sees compact non-modal victory + active exploration + explicit Continuar jornada (no Explorar prompt)
+    const hostState = {
+      ...makeTableState(autoWon, "host-1"),
+      reward: { xp: 300, loot: ["potion-cure-light-wounds"] },
+    };
+    const { rerender } = render(
+      <Battle state={hostState} admin play={play} busy={false} exit={() => {}} />,
+    );
+    expect(screen.getByTestId("mock-coop-arena").getAttribute("data-post-combat-active")).toBe("true");
+    expect(screen.queryByRole("button", { name: "Explorar a masmorra" })).toBeNull();
+    expect(screen.getByRole("region", { name: /Vitória e exploração pós-combate/i })).toBeTruthy();
+    expect(screen.getByText(/\+300 XP/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar jornada" }));
+    expect(play).toHaveBeenCalledWith({ type: "advance" });
+
+    // 2) Guest sees compact notice without advance button
+    const guestState = makeTableState(autoWon, "guest-2");
+    rerender(
+      <Battle state={guestState} admin={false} play={play} busy={false} exit={() => {}} />,
+    );
+    expect(screen.queryByRole("button", { name: "Continuar jornada" })).toBeNull();
+    expect(screen.getByText(/Aguardando anfitrião avançar/i)).toBeTruthy();
+
+    // 3) Legacy won save without postCombat lets host opt into exploration compatibly
+    const legacyWon = { ...autoWon, postCombat: null };
+    rerender(
+      <Battle state={makeTableState(legacyWon, "host-1")} admin play={play} busy={false} exit={() => {}} />,
+    );
+    expect(screen.getByTestId("mock-coop-arena").getAttribute("data-post-combat-active")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: "Explorar a masmorra" }));
+    expect(play).toHaveBeenCalledWith({ type: "explore-start" });
+
+    // 4) Fallback encounter without legitimate spec (valdoria-ch05-camp) never auto-explores and never shows Explorar a masmorra
+    const ch1to4 = [
+      FIRST_CHAPTER_ID,
+      "ch02-moinho-abandonado",
+      "ch03-minas-de-cobre",
+      "ch04-cripta-sem-descanso",
+    ];
+    const ch4Done: CampaignSaveV1 = {
+      ...makeBaseSave(),
+      prologueCompleted: true,
+      phase: "chapter_complete",
+      activeChapterId: "ch04-cripta-sem-descanso",
+      completedChapterIds: ch1to4,
+      claimedRewards: Object.fromEntries(
+        ch1to4.map((id) => [
+          id,
+          { chapterId: id, grantedAt: NOW, storyXpEach: 0, milestoneTitle: id, clueItems: [] },
+        ]),
+      ),
+    };
+    const campFight = startChapterCombat(
+      startCampNightWatch(openChapterIntro(ch4Done, "ch05-ponte-dos-exilados", NOW), NOW),
+      "ch05-ponte-dos-exilados",
+      NOW,
+    );
+    const wonCamp = updateActiveCombat(
+      campFight,
+      {
+        ...structuredClone(campFight.activeCombat!),
+        status: "party_won",
+        combatants: campFight.activeCombat!.combatants.map((c) =>
+          c.team === "monsters" ? { ...c, hp: -10, conditions: ["dead"] } : c,
+        ),
+      },
+      NOW,
+    );
+    rerender(
+      <Battle state={makeTableState(wonCamp, "host-1")} admin play={play} busy={false} exit={() => {}} />,
+    );
+    expect(screen.getByTestId("mock-coop-arena").getAttribute("data-post-combat-active")).toBe("false");
+    expect(screen.queryByRole("button", { name: "Explorar a masmorra" })).toBeNull();
+    expect(screen.getByRole("region", { name: /Resumo da vitória/i })).toBeTruthy();
+
+    // 5) Defeat keeps defeat overlay and never activates postCombat
+    const lost = updateActiveCombat(ch1Combat, { ...structuredClone(ch1Combat.activeCombat!), status: "party_lost" }, NOW);
+    rerender(
+      <Battle state={makeTableState(lost, "host-1")} admin play={play} busy={false} exit={() => {}} />,
+    );
+    expect(screen.getByTestId("mock-coop-arena").getAttribute("data-post-combat-active")).toBe("false");
+    expect(screen.getByRole("heading", { name: "Derrota" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeTruthy();
   });
 });

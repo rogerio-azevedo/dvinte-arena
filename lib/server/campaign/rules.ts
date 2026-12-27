@@ -1481,6 +1481,8 @@ export function transition(
           "conflict",
         );
         next = beginPostCombatExploration(save, now);
+        // Idempotente: se já entrou automaticamente na exploração deste encontro, não falha nem reinicia.
+        if (next === save) return save;
         break;
       case "camp-watch":
         requireRule(

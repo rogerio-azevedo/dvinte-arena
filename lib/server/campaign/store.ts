@@ -867,6 +867,9 @@ export async function executeCampaign(
               interactiveRolls: interactiveRollsConfig,
             },
           );
+          if (cmd.type === "explore-start" && next === baseForCmd) {
+            return receipt(session.id, row.revision);
+          }
         } catch (error) {
           if (
             error instanceof CampaignError ||

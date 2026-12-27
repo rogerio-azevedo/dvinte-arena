@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { ArenaClient } from "@/components/ArenaClient";
 import type { DiceCustomization } from "@/lib/dice3d/styles";
+import { CampaignVictoryNotice } from "@/components/campaign/CampaignEndOverlay";
 import { CampaignExploration } from "@/components/campaign/CampaignExploration";
 import { CampaignWorldMap } from "@/components/campaign/CampaignWorldMap";
 import { ChapterPathGraph } from "@/components/campaign/ChapterPathGraph";
@@ -12,12 +13,13 @@ import {
   buildPostCombatLiveCue,
   buildPostCombatMarkers,
   getPostCombatSpec,
+  hasPostCombatExplorationSpec,
+  resolveCurrentEncounterId,
 } from "@/lib/campaign/post-combat";
 import { isPlayerControlledStoryCombatant } from "@/lib/campaign/companions";
 import { getDynamicCampEligibility } from "@/lib/campaign/dynamic-camp";
 import { getCampaignStageMedia } from "@/lib/campaign/stage-media";
 import { heroOwnedLightItems } from "@/lib/campaign/vision";
-import { getCatalogItem } from "@/lib/data/srd";
 import { campaignBattlePreset } from "@/lib/minis/campaign-battle-presets";
 import { currentActor } from "@/lib/rules/combat/engine";
 import { isInitiativePending } from "@/lib/rules/interactive-rolls";
@@ -440,6 +442,7 @@ export function Battle({
   exit,
 }: Props & { presentationEpoch?: number; onRefresh?: () => void | Promise<void>; exit: () => void }) {
   const { chapter, stage, progress } = scene(state);
+  const [presenting, setPresenting] = useState(false);
   const combat = progress.activeCombat!;
   const initiativePending = isInitiativePending(combat);
   const encounter =
@@ -498,13 +501,19 @@ export function Battle({
           ? `🔥 Luz ativa com ${allyTorchHolder.name}${brenaLentTorch ? " (tocha de Brena)" : ""}`
           : `Tocha na mochila de ${allyTorchHolder.name}${brenaLentTorch ? " (emprestada por Brena)" : ""}`
         : null;
-  const isExploringPostCombat = Boolean(won && progress.postCombat?.active);
   const fullSaveForExplore = {
     ...progress,
     mode: "local-pilot" as const,
     revision: state.revision,
     party: state.party,
   };
+  const currentEncounterId = resolveCurrentEncounterId(fullSaveForExplore);
+  const canExploreEncounter = hasPostCombatExplorationSpec(currentEncounterId);
+  const isExploringPostCombat = Boolean(
+    won && progress.postCombat?.active && canExploreEncounter,
+  );
+  const activeEncounterStage =
+    stage?.kind === "encounter" || stage?.kind === "camp" ? stage : undefined;
   const postCombatMarkers = isExploringPostCombat
     ? buildPostCombatMarkers(fullSaveForExplore)
     : [];
@@ -549,7 +558,7 @@ export function Battle({
           : undefined
       }
       postCombatMode={
-        isExploringPostCombat && progress.postCombat && myHero
+        isExploringPostCombat && !presenting && progress.postCombat && myHero
           ? {
               activeHeroId: myHero.id,
               markers: postCombatMarkers,
@@ -604,6 +613,7 @@ export function Battle({
       }
       busy={busy}
       onAction={(action) => play({ type: "act", action })}
+      onPresentingChange={setPresenting}
       serverNowMs={state.serverNowMs ?? null}
       onExpirePendingRolls={onRefresh}
       canEditBuild={() => false}
@@ -617,28 +627,42 @@ export function Battle({
           : "Cooperativo · rev. " + state.revision,
       }}
       topBanner={
-        isExploringPostCombat ? (
-          <div
-            data-testid="turn"
-            className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-full border border-[#d4a054]/45 bg-black/85 px-4 py-1 text-xs text-amber-100 shadow-lg"
-          >
-            <span className="font-semibold text-[#9de6b1]">Exploração livre pós-combate</span>
-            <span>· rev. {state.revision}</span>
-            {admin ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void play({ type: "advance" })}
-                className="rounded-full bg-[#c45c26] px-3 py-0.5 text-[11px] font-semibold text-white hover:bg-[#d46b2c] disabled:opacity-50"
-              >
-                Avançar jornada →
-              </button>
-            ) : (
-              <span className="text-[#c9b79f]">
-                (anfitrião avança quando terminarem de explorar)
-              </span>
-            )}
-          </div>
+        won ? (
+          <CampaignVictoryNotice
+            chapter={chapter}
+            save={fullSaveForExplore}
+            combat={combat}
+            builds={state.party}
+            presenting={presenting}
+            encounterStage={activeEncounterStage}
+            exploring={isExploringPostCombat}
+            coopReward={state.reward}
+            isCoop
+            revision={state.revision}
+            canAdvance={admin}
+            busy={busy}
+            onExploreDungeon={
+              admin && !isExploringPostCombat && canExploreEncounter
+                ? () => void play({ type: "explore-start" })
+                : undefined
+            }
+            onCompleteChapter={admin ? () => void play({ type: "advance" }) : undefined}
+            onReturnOverview={exit}
+            returnLabel="Grupo"
+            onPrepareAction={
+              !isExploringPostCombat
+                ? (action) => void play({ type: "prepare-action", action })
+                : undefined
+            }
+            controlledHeroId={myHero?.id ?? null}
+            onOpenCamp={
+              !isExploringPostCombat &&
+              admin &&
+              getDynamicCampEligibility(fullSaveForExplore).allowed
+                ? () => void play({ type: "dcamp-open" })
+                : undefined
+            }
+          />
         ) : (
           <div
             data-testid="turn"
@@ -657,86 +681,36 @@ export function Battle({
           </div>
         )
       }
-      renderEndOverlay={({ presenting }) =>
-        presenting || combat.status === "active" || isExploringPostCombat ? null : (
+      renderEndOverlay={({ presenting: overlayPresenting }) =>
+        overlayPresenting || combat.status === "active" || won ? null : (
           <div className={s.overlay}>
             <section className={s.end}>
-              <h2>{won ? "Vitória" : "Derrota"}</h2>
+              <h2>Derrota</h2>
               <p>
                 {stage?.kind === "encounter" || stage?.kind === "camp"
-                  ? won
-                    ? stage.victoryText
-                    : stage.defeatText
-                  : won
-                    ? chapter.victoryResolution?.headline
-                    : chapter.defeatResolution?.headline}
+                  ? stage.defeatText
+                  : chapter.defeatResolution?.headline}
               </p>
-              {won && (
-                <p>
-                  {state.reward
-                    ? "Seu herói recebeu " +
-                      state.reward.xp +
-                      " XP" +
-                      state.reward.loot
-                        .map((id) => " · " + (getCatalogItem(id)?.name ?? id))
-                        .join("")
-                    : "Você acompanhou este encontro como reserva."}
-                </p>
-              )}
-              {won && (
-                <div className="my-3 text-left">
-                  <PartyResourcesPanel
-                    save={fullSaveForExplore}
-                    controlledHeroId={myHero?.id ?? null}
-                    busy={busy}
-                    compact
-                    onPrepareAction={(action) => void play({ type: "prepare-action", action })}
-                    onOpenCamp={
-                      admin && getDynamicCampEligibility(fullSaveForExplore).allowed
-                        ? () => void play({ type: "dcamp-open" })
-                        : undefined
-                    }
-                  />
-                </div>
-              )}
               {admin ? (
-                won ? (
-                  <>
+                <>
+                  {!canRetry && (
+                    <p>Aguarde todos os heróis voltarem à sessão.</p>
+                  )}
+                  <button
+                    disabled={busy || !canRetry}
+                    onClick={() => play({ type: "retry" })}
+                  >
+                    Tentar novamente
+                  </button>
+                  {stage?.kind === "encounter" && stage.optional && (
                     <button
                       disabled={busy}
-                      onClick={() => play({ type: "explore-start" })}
+                      onClick={() => play({ type: "skip" })}
                     >
-                      Explorar a masmorra
+                      Pular encontro opcional
                     </button>
-                    <button
-                      className={s.muted}
-                      disabled={busy}
-                      onClick={() => play({ type: "advance" })}
-                    >
-                      Continuar jornada
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    {!canRetry && (
-                      <p>Aguarde todos os heróis voltarem à sessão.</p>
-                    )}
-                    <button
-                      disabled={busy || !canRetry}
-                      onClick={() => play({ type: "retry" })}
-                    >
-                      Tentar novamente
-                    </button>
-                    {stage?.kind === "encounter" && stage.optional && (
-                      <button
-                        disabled={busy}
-                        onClick={() => play({ type: "skip" })}
-                      >
-                        Pular encontro opcional
-                      </button>
-                    )}
-                  </>
-                )
+                  )}
+                </>
               ) : (
                 <p>Aguardando o anfitrião.</p>
               )}

@@ -102,6 +102,7 @@ import {
   getNextChapter,
 } from "@/lib/campaign/valdoria";
 import { applyPlayerAction } from "@/lib/game/arena-session";
+import { tallyDamage } from "@/lib/game/damage-meter";
 import { MAX_PARTY_SIZE } from "@/lib/game/progression";
 import { currentActor, expirePendingRolls } from "@/lib/rules/combat/engine";
 import { hasBlockingPendingRolls } from "@/lib/rules/interactive-rolls";
@@ -111,9 +112,11 @@ import {
   buildPostCombatLiveCue,
   buildPostCombatMarkers,
   getPostCombatSpec,
+  hasPostCombatExplorationSpec,
   interactInPostCombat,
   moveHeroInPostCombat,
   reactToPostCombatSense,
+  resolveCurrentEncounterId,
   searchAreaInPostCombat,
   type PostCombatSense,
 } from "@/lib/campaign/post-combat";
@@ -124,7 +127,7 @@ import { CampaignCampScene } from "./CampaignCampScene";
 import { DynamicCampPanel } from "./DynamicCampPanel";
 import { CampaignExploration } from "./CampaignExploration";
 import { CampaignInventory } from "./CampaignInventory";
-import { CampaignEndOverlay } from "./CampaignEndOverlay";
+import { CampaignEndOverlay, CampaignVictoryNotice } from "./CampaignEndOverlay";
 import { CampaignJourneyPanel, CampaignJourneySummary } from "./CampaignJourneyPanel";
 import { ChapterRoadmap } from "./ChapterRoadmap";
 import { PartyResourcesPanel } from "./PartyResourcesPanel";
@@ -1002,9 +1005,19 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
     const fogActive = Boolean(combatVision?.enabled);
     const monsters = displayedCombat.combatants.filter((c) => c.team === "monsters");
     const aliveMonsters = monsters.filter((m) => !isOutOfFight(m)).length;
+    const currentEncounterId = resolveCurrentEncounterId(save);
+    const canExploreEncounter = hasPostCombatExplorationSpec(currentEncounterId);
     const isExploringPostCombat = Boolean(
-      activeCombat.status === "party_won" && save.postCombat?.active,
+      activeCombat.status === "party_won" && save.postCombat?.active && canExploreEncounter,
     );
+    const victoryDamage =
+      activeCombat.status === "party_won"
+        ? tallyDamage(
+            activeCombat.log,
+            save.party.map((h) => h.id),
+            activeCombat.combatants,
+          )
+        : undefined;
     const activeExploreHeroId =
       (exploreHeroId && save.party.some((h) => h.id === exploreHeroId)
         ? exploreHeroId
@@ -1160,7 +1173,7 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
                 : undefined
           }
           postCombatMode={
-            isExploringPostCombat && save.postCombat
+            isExploringPostCombat && !presenting && save.postCombat
               ? {
                   activeHeroId: activeExploreHeroId,
                   markers: postCombatMarkers,
@@ -1219,20 +1232,33 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
             badge: isExploringPostCombat ? "Exploração Livre · Masmorra" : "Modo História · Piloto Local",
           }}
           topBanner={
-            isExploringPostCombat ? (
-              <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-full border border-[#d4a054]/45 bg-[#1a120e]/92 px-4 py-1.5 text-xs text-[#f3e6d0] shadow-xl backdrop-blur-md">
-                <span className="font-semibold text-[#9de6b1]">Vitória · Exploração Livre</span>
-                <span className="text-[#c9b79f]">
-                  Explore a masmorra, procure tesouros e reaja a pistas (Ouvi / Vi)
-                </span>
-                <button
-                  type="button"
-                  onClick={finishEncounter}
-                  className="rounded-full bg-[#c45c26] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#d46b2c]"
-                >
-                  {activeEncounterStage ? "Avançar jornada →" : `Concluir Cap. ${activeChapter.number} →`}
-                </button>
-              </div>
+            activeCombat.status === "party_won" ? (
+              <CampaignVictoryNotice
+                chapter={activeChapter}
+                save={save}
+                combat={activeCombat}
+                builds={save.party}
+                presenting={presenting}
+                encounterStage={activeEncounterStage}
+                exploring={isExploringPostCombat}
+                currentDamage={victoryDamage}
+                accumulatedDamage={victoryDamage}
+                onExploreDungeon={
+                  !isExploringPostCombat && canExploreEncounter
+                    ? () => handleJourneyAction(beginPostCombatExploration)
+                    : undefined
+                }
+                onCompleteChapter={finishEncounter}
+                onReturnOverview={() => commitCampaignSave(returnToCampaignOverview(save))}
+                onPrepareAction={!isExploringPostCombat ? handlePrepareAction : undefined}
+                onOpenCamp={
+                  !isExploringPostCombat && campEligibility.allowed
+                    ? () => handleJourneyAction(openDynamicCamp)
+                    : undefined
+                }
+                prepFeedback={prepFeedback}
+                prepError={error}
+              />
             ) : (
               <div className="max-w-full break-words rounded-xl border border-[#d4a054]/45 bg-[#1a120e]/95 px-3 py-1.5 text-center text-[12px] leading-snug text-[#f3e6d0] shadow-lg backdrop-blur-sm sm:max-w-[min(100%,36rem)] sm:px-4 sm:text-sm sm:leading-5">
                 <span className="font-semibold text-[#d4a054]">Objetivo:</span> {activeEncounterStage ? activeEncounterStage.encounter.objective : "Derrote os lobos e resgate o sobrevivente"} ·{" "}
@@ -1247,7 +1273,7 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
             )
           }
           renderEndOverlay={({ combat, presenting: isPresenting, currentDamage, accumulatedDamage }) =>
-            isExploringPostCombat ? null : (
+            combat.status === "party_won" ? null : (
               <CampaignEndOverlay
                 chapter={activeChapter}
                 save={save}
@@ -1257,7 +1283,6 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
                 accumulatedDamage={accumulatedDamage}
                 presenting={isPresenting}
                 encounterStage={activeEncounterStage}
-                onExploreDungeon={() => handleJourneyAction(beginPostCombatExploration)}
                 onSkipOptional={() => handleJourneyAction(skipOptionalEncounter)}
                 onCompleteChapter={finishEncounter}
                 onRestartCheckpoint={handleRestartCheckpoint}
@@ -1436,6 +1461,9 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
   }
 
   const hasActiveCombat = Boolean(save.activeCombat && save.activeCombat.status === "active");
+  const hasPostCombatExploration = Boolean(
+    save.activeCombat?.status === "party_won" && save.postCombat?.active,
+  );
   const ch1Completed = save.completedChapterIds.includes(FIRST_CHAPTER_ID);
 
   return (
@@ -1543,6 +1571,8 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
                   ? latest.completed ? `Ver desfecho do Capítulo ${getCampaignChapter(latest.chapterId)?.number}` : `Retomar Capítulo ${getCampaignChapter(latest.chapterId)?.number}`
                   : hasActiveCombat
                     ? `Retomar Capítulo 1 (Rodada ${save.activeCombat!.round})`
+                  : hasPostCombatExploration
+                    ? "Retomar exploração (Capítulo 1)"
                   : ch1Completed
                     ? "Ver desfecho do Capítulo 1"
                     : save.prologueCompleted

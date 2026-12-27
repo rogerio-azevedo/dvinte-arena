@@ -25,6 +25,7 @@ import {
   partyHasAnyLightItem,
   syncCampaignCombatVision,
 } from "./vision";
+import { createAutoPostCombatState } from "./post-combat";
 import type {
   CampaignCampStage, CampaignChapter, CampaignEncounterReward, CampaignEncounterStage, CampaignJourneyProgress,
   CampaignSaveV1, CampaignStage,
@@ -325,6 +326,7 @@ function buildJourneyEncounter(
     activeCamp: null,
     activeCombat: combat,
     activeCombatVision,
+    postCombat: null,
     lastEncounterSummary: null,
     checkpoint: {
       chapterId: chapter.id,
@@ -419,9 +421,13 @@ export function updateJourneyCombat(save: CampaignSaveV1, combat: CombatState, t
   const syncedCompanions = won
     ? syncStoryCompanionsFromCombat(save.companions, party, combat, settledAt)
     : save.companions;
+  const autoPostCombat = won
+    ? createAutoPostCombatState(save, stage.encounter.id, combat, settledAt)
+    : undefined;
   return bump(save, {
     activeCombat: combat,
     ...(activeCombatVision ? { activeCombatVision } : {}),
+    postCombat: autoPostCombat ?? null,
     party,
     ...(consolidated ? { partyVitals: consolidated.partyVitals } : {}),
     ...(consolidated && (save.journeyResourcesVersion === JOURNEY_RESOURCES_VERSION || save.journeyClock)

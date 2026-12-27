@@ -155,11 +155,27 @@ describe("CampaignClient vertical slice flow", () => {
     render(<CampaignClient />);
     expect(screen.getByTestId("mock-campaign-arena")).toBeTruthy();
 
-    // Vitória no combate -> overlay de resgate do sobrevivente -> concluir capítulo
+    // Vitória no combate -> entra automaticamente em exploração com aviso compacto não modal
     fireEvent.click(screen.getByRole("button", { name: "Simular vitória" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("region", { name: /Vitória e exploração pós-combate/i })).toBeTruthy();
+    expect(screen.getByText(/Marco registrado/i)).toBeTruthy();
+    expect(getClientCampaignSnapshot().save.postCombat?.active).toBe(true);
+    expect(getClientCampaignSnapshot().save.postCombat?.lootedInteractableIds).toEqual([]);
+    // Detalhes expansíveis permitem consultar narrativa, pista e recompensas sem bloquear o mapa
+    fireEvent.click(screen.getByRole("button", { name: "Detalhes" }));
     expect(screen.getByText(/Sobrevivente resgatado na Estrada da Clareira/i)).toBeTruthy();
     expect(screen.getAllByText(/moinho abandonado/i).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/Marco registrado/i)).toBeTruthy();
+    // Recolher e reabrir mantém recompensa consultável e botão de concluir sempre disponível
+    fireEvent.click(screen.getByRole("button", { name: "Recolher aviso de vitória" }));
+    expect(screen.getByRole("button", { name: "Ver recompensa" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Ver recompensa" }));
+
+    // Voltar à campanha e retomar mantém exploração pós-combate ativa e aviso consultável
+    fireEvent.click(screen.getByRole("button", { name: "Campanha" }));
+    fireEvent.click(screen.getByRole("button", { name: /Retomar exploração/i }));
+    expect(screen.getByRole("region", { name: /Vitória e exploração pós-combate/i })).toBeTruthy();
+    expect(getClientCampaignSnapshot().save.postCombat?.active).toBe(true);
 
     fireEvent.click(screen.getByRole("button", { name: "Concluir Capítulo 1" }));
     expect(screen.getByText(/Capítulo 1 concluído/i)).toBeTruthy();
@@ -613,5 +629,42 @@ describe("CampaignClient vertical slice flow", () => {
     expect(screen.queryByText(/Tocha de Brena recebida/i)).toBeNull();
     expect(screen.getByRole("button", { name: "Iniciar combate" })).toBeTruthy();
 
+  });
+
+  test("Fatia 0 fallback: encounter without legitimate exploration spec (valdoria-ch05-camp) shows compact non-modal victory without auto-explore", () => {
+    const ch1to4 = [
+      FIRST_CHAPTER_ID,
+      "ch02-moinho-abandonado",
+      "ch03-minas-de-cobre",
+      "ch04-cripta-sem-descanso",
+    ];
+    const ch4Done: CampaignSaveV1 = {
+      ...createInitialCampaignSave(),
+      prologueCompleted: true,
+      phase: "chapter_complete",
+      activeChapterId: "ch04-cripta-sem-descanso",
+      completedChapterIds: ch1to4,
+      claimedRewards: Object.fromEntries(
+        ch1to4.map((id) => [
+          id,
+          { chapterId: id, grantedAt: "2026-12-26T00:00:00.000Z", storyXpEach: 0, milestoneTitle: id, clueItems: [] },
+        ]),
+      ),
+    };
+    const campCombat = startChapterCombat(
+      startCampNightWatch(openChapterIntro(ch4Done, "ch05-ponte-dos-exilados")),
+    );
+    commitCampaignSave(campCombat);
+
+    render(<CampaignClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Simular vitória" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("region", { name: /Resumo da vitória/i })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Explorar a masmorra" })).toBeNull();
+    expect(getClientCampaignSnapshot().save.postCombat ?? null).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Continuar história" }));
+    expect(screen.getByRole("heading", { name: "Chegada ao anoitecer" })).toBeTruthy();
   });
 });

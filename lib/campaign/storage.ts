@@ -41,7 +41,7 @@ import {
   toggleCampaignHeroLight,
   type HeroLightItemId,
 } from "./vision";
-import { parsePostCombatState } from "./post-combat";
+import { createAutoPostCombatState, parsePostCombatState } from "./post-combat";
 import {
   CAMPAIGN_SAVE_VERSION,
   CAMPAIGN_STORAGE_KEY,
@@ -529,7 +529,16 @@ export function openChapterIntro(
   const chapter = getCampaignChapter(chapterId);
   if (!chapter || !canAccessChapter(chapter, save.completedChapterIds)) return save;
   if (chapter.journey) return openJourneyChapter(save, chapter, timestamp);
-  if (hasJourneyProgress(save) || (save.settings && save.completedChapterIds.includes(chapter.id))) return save;
+  if (hasJourneyProgress(save)) return save;
+  if (
+    save.checkpoint?.chapterId === chapter.id &&
+    save.activeCombat &&
+    (save.activeCombat.status === "active" ||
+      (save.activeCombat.status === "party_won" && Boolean(save.postCombat?.active)))
+  ) {
+    return bump(save, { phase: "combat" }, timestamp);
+  }
+  if (save.settings && save.completedChapterIds.includes(chapter.id)) return save;
   if (save.settings && save.checkpoint?.chapterId === chapter.id && save.activeCombat) return bump(save,{phase:"combat"},timestamp);
   return bump(
     save,
@@ -614,6 +623,7 @@ export function startChapterCombat(
         savedAt,
       },
       activeCombat: combat,
+      postCombat: null,
       chapterAttempts: {
         ...save.chapterAttempts,
         [chapter!.id]: attempt,
@@ -681,11 +691,18 @@ export function recordChapterVictory(
     combat,
     settledAt,
   );
+  const autoPostCombat = createAutoPostCombatState(
+    save,
+    chapter.encounter.id,
+    combat,
+    settledAt,
+  );
 
   return bump(
     save,
     {
       activeCombat: combat,
+      postCombat: autoPostCombat ?? null,
       completedChapterIds,
       claimedRewards,
       party: rewardedParty,
@@ -734,6 +751,7 @@ export function updateActiveCombat(
       save,
       {
         activeCombat: combat,
+        postCombat: null,
         lastEncounterSummary: {
           chapterId: save.activeChapterId,
           status: "party_lost",
@@ -864,6 +882,7 @@ export function restartChapterFromCheckpoint(
         savedAt,
       },
       activeCombat: combat,
+      postCombat: null,
       chapterAttempts: {
         ...save.chapterAttempts,
         [chapter!.id]: nextAttempt,
@@ -913,7 +932,12 @@ export function resumeCampaignProgress(save: CampaignSaveV1, timestamp?: string)
     const chapter = getCampaignChapter(latest.chapterId);
     if (chapter && canAccessChapter(chapter, save.completedChapterIds)) return openJourneyChapter(save, chapter, timestamp);
   }
-  if (save.activeCombat && (save.activeCombat.status === "active" || (save.settings && save.activeCombat.status === "party_lost"))) {
+  if (
+    save.activeCombat &&
+    (save.activeCombat.status === "active" ||
+      (save.activeCombat.status === "party_won" && Boolean(save.postCombat?.active)) ||
+      (save.settings && save.activeCombat.status === "party_lost"))
+  ) {
     return bump(save, { phase: "combat" }, timestamp);
   }
   if (save.completedChapterIds.includes(FIRST_CHAPTER_ID)) {

@@ -1731,6 +1731,10 @@ function findFirstWalkableNear(map: ArenaMap, preferred: Position): Position {
   return { x: 1, y: 1 };
 }
 
+export function hasPostCombatExplorationSpec(encounterId: string): boolean {
+  return Object.prototype.hasOwnProperty.call(POST_COMBAT_CATALOG, encounterId);
+}
+
 export function getPostCombatSpec(
   encounterId: string,
   map: ArenaMap,
@@ -1767,7 +1771,7 @@ export function resolveCurrentEncounterId(save: CampaignSaveV1): string {
   const chapter = getCampaignChapter(save.activeChapterId) ?? getCampaignChapter(FIRST_CHAPTER_ID)!;
   const progress = save.journeys?.[chapter.id];
   const stage = chapter.journey?.stages.find((s) => s.id === progress?.stageId);
-  if (stage?.kind === "encounter") return stage.encounter.id;
+  if (stage?.kind === "encounter" || stage?.kind === "camp") return stage.encounter.id;
   return chapter.encounter?.id ?? `${chapter.id}-encounter`;
 }
 
@@ -1883,29 +1887,27 @@ export function buildPostCombatLiveCue(
   };
 }
 
-export function beginPostCombatExploration(
+/**
+ * Constrói (ou preserva sem reiniciar) o estado de exploração pós-combate
+ * automaticamente na liquidação canônica de vitória, somente quando o encontro
+ * possui uma especificação legítima no catálogo curado.
+ */
+export function createAutoPostCombatState(
   save: CampaignSaveV1,
+  encounterId: string,
+  combat: CombatState,
   timestamp?: string,
-): CampaignSaveV1 {
-  const combat = save.activeCombat;
-  if (save.phase !== "combat" || !combat || combat.status !== "party_won") {
-    throw new Error("Exploração pós-combate só fica disponível após vencer o encontro.");
-  }
-  const encounterId = resolveCurrentEncounterId(save);
+): PostCombatState | undefined {
+  if (combat.status !== "party_won") return undefined;
+  if (!hasPostCombatExplorationSpec(encounterId)) return undefined;
   if (save.postCombat && save.postCombat.encounterId === encounterId) {
-    if (save.postCombat.active) return save;
-    return {
-      ...save,
-      revision: save.revision + 1,
-      updatedAt: nowIso(timestamp),
-      postCombat: { ...save.postCombat, active: true },
-    };
+    return save.postCombat.active ? save.postCombat : { ...save.postCombat, active: true };
   }
-  const spec = getPostCombatSpec(encounterId, combat.map);
+  const spec = POST_COMBAT_CATALOG[encounterId]!;
   const visibleIds = spec.interactables
     .filter((item) => item.visibility === "visible")
     .map((item) => item.id);
-  const postCombat: PostCombatState = {
+  return {
     encounterId,
     active: true,
     revealedInteractableIds: visibleIds,
@@ -1926,6 +1928,30 @@ export function beginPostCombatExploration(
     ],
     seedCounter: 1,
   };
+}
+
+export function beginPostCombatExploration(
+  save: CampaignSaveV1,
+  timestamp?: string,
+): CampaignSaveV1 {
+  const combat = save.activeCombat;
+  if (save.phase !== "combat" || !combat || combat.status !== "party_won") {
+    throw new Error("Exploração pós-combate só fica disponível após vencer o encontro.");
+  }
+  const encounterId = resolveCurrentEncounterId(save);
+  if (!hasPostCombatExplorationSpec(encounterId)) {
+    throw new Error("Este encontro não possui exploração pós-combate.");
+  }
+  if (save.postCombat && save.postCombat.encounterId === encounterId) {
+    if (save.postCombat.active) return save;
+    return {
+      ...save,
+      revision: save.revision + 1,
+      updatedAt: nowIso(timestamp),
+      postCombat: { ...save.postCombat, active: true },
+    };
+  }
+  const postCombat = createAutoPostCombatState(save, encounterId, combat, timestamp)!;
   return {
     ...save,
     revision: save.revision + 1,

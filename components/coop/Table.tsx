@@ -593,8 +593,16 @@ export function Table({ id }: { id: string }) {
               </>
             ) : combat ? (
               <>
-                <h2>Encontro em andamento</h2>
-                <button onClick={() => show(false)}>Voltar ao combate</button>
+                <h2>
+                  {combat.status === "party_won" && state.progress.postCombat?.active
+                    ? "Exploração pós-combate em andamento"
+                    : "Encontro em andamento"}
+                </h2>
+                <button onClick={() => show(false)}>
+                  {combat.status === "party_won" && state.progress.postCombat?.active
+                    ? "Voltar à exploração"
+                    : "Voltar ao combate"}
+                </button>
                 {admin && combat.status === "active" && (
                   <>
                     <p>

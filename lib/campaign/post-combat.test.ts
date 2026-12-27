@@ -13,6 +13,7 @@ import {
   beginPostCombatExploration,
   getMatchingActiveCue,
   getPostCombatQuizForViewer,
+  hasPostCombatExplorationSpec,
   orderPostCombatQuizChoices,
   getPostCombatSpec,
   interactInPostCombat,
@@ -20,8 +21,9 @@ import {
   reactToPostCombatSense,
   searchAreaInPostCombat,
 } from "./post-combat";
-import { projectCoopStateForPlayer, transition } from "@/lib/server/campaign/rules";
-import { openChapterIntro } from "./storage";
+import { projectCoopStateForPlayer, settlements, transition } from "@/lib/server/campaign/rules";
+import { openChapterIntro, resumeCampaignProgress, returnToCampaignOverview } from "./storage";
+import { startCampNightWatch } from "./camp";
 import { chooseJourneyOption, advanceJourneyScene } from "./journey";
 import { defaultPilotParty } from "./party";
 
@@ -268,5 +270,138 @@ describe("post-combat free dungeon exploration", () => {
       "2026-12-24T00:01:20.000Z",
     );
     expect(save.postCombat?.lootedInteractableIds).toContain(visiblePoi.id);
+  });
+
+  test("Fatia 0: canonical victory automatically enters valid post-combat exploration without looting, healing, camping or advancing", () => {
+    const base = startChapterCombat(
+      createInitialCampaignSave(defaultPilotParty(), "2026-12-26T00:00:00.000Z"),
+    );
+    const heroId = base.party[0]!.id;
+    const combat = structuredClone(base.activeCombat!);
+    const heroUnit = combat.combatants.find((c) => c.id === heroId)!;
+    heroUnit.hp = Math.max(1, heroUnit.hp - 4);
+    heroUnit.position = { x: 6, y: 5 };
+    for (const unit of combat.combatants) {
+      if (unit.team === "monsters") {
+        unit.hp = -10;
+        unit.conditions = ["dead"];
+      }
+    }
+    combat.status = "party_won";
+
+    const won = updateActiveCombat(base, combat, "2026-12-26T00:01:00.000Z");
+    expect(won.phase).toBe("combat");
+    expect(won.postCombat?.active).toBe(true);
+    expect(won.postCombat?.encounterId).toBe("valdoria-ch01-wolves");
+    expect(won.postCombat?.revealedInteractableIds).toEqual(["ch01-wagon-chest"]);
+    expect(won.postCombat?.lootedInteractableIds).toEqual([]);
+    expect(won.dynamicCamp).toBeUndefined();
+    expect(won.activeCombat!.combatants.find((c) => c.id === heroId)?.position).toEqual({
+      x: 6,
+      y: 5,
+    });
+    expect(won.partyVitals?.[heroId]?.currentHp).toBe(heroUnit.hp);
+
+    // Idempotent beginPostCombatExploration + reload + return to overview & resume preserve active exploration without resetting looted items
+    expect(beginPostCombatExploration(won, "2026-12-26T00:01:05.000Z")).toBe(won);
+    const moved = moveHeroInPostCombat(won, heroId, { x: 8, y: 5 }, 10_000);
+    const overview = returnToCampaignOverview(moved, "2026-12-26T00:01:10.000Z");
+    const resumed = resumeCampaignProgress(
+      parseCampaignSave(JSON.stringify(overview), overview.party).save,
+      "2026-12-26T00:01:15.000Z",
+    );
+    expect(resumed.phase).toBe("combat");
+    expect(resumed.postCombat?.active).toBe(true);
+    expect(resumed.postCombat?.lootedInteractableIds).toEqual([]);
+    expect(resumed.activeCombat!.combatants.find((c) => c.id === heroId)?.position).toEqual({
+      x: 8,
+      y: 5,
+    });
+  });
+
+  test("Fatia 0: defeat and encounters without legitimate exploration spec (valdoria-ch05-camp) never auto-explore", () => {
+    const ch1 = startChapterCombat(createInitialCampaignSave(defaultPilotParty(), "2026-12-26T00:00:00.000Z"));
+    const lost = updateActiveCombat(ch1, { ...ch1.activeCombat!, status: "party_lost" });
+    expect(lost.postCombat ?? null).toBeNull();
+    expect(() => beginPostCombatExploration(lost)).toThrow(/após vencer/i);
+
+    expect(hasPostCombatExplorationSpec("valdoria-ch05-camp")).toBe(false);
+    const ch1to4 = [
+      "ch01-caravana-perdida",
+      "ch02-moinho-abandonado",
+      "ch03-minas-de-cobre",
+      "ch04-cripta-sem-descanso",
+    ];
+    let campSave: typeof ch1 = {
+      ...createInitialCampaignSave(defaultPilotParty(), "2026-12-26T00:00:00.000Z"),
+      prologueCompleted: true,
+      completedChapterIds: ch1to4,
+    };
+    campSave = openChapterIntro(campSave, "ch05-ponte-dos-exilados", "2026-12-26T00:00:01.000Z");
+    campSave = startCampNightWatch(campSave, "2026-12-26T00:00:02.000Z");
+    campSave = startChapterCombat(campSave, "ch05-ponte-dos-exilados", "2026-12-26T00:00:03.000Z");
+    const wonCampCombat = structuredClone(campSave.activeCombat!);
+    for (const c of wonCampCombat.combatants) {
+      if (c.team === "monsters") {
+        c.hp = -10;
+        c.conditions = ["dead"];
+      }
+    }
+    wonCampCombat.status = "party_won";
+    const wonCamp = updateActiveCombat(campSave, wonCampCombat, "2026-12-26T00:00:10.000Z");
+    expect(wonCamp.activeCombat?.status).toBe("party_won");
+    expect(wonCamp.postCombat ?? null).toBeNull();
+    expect(() => beginPostCombatExploration(wonCamp)).toThrow(/não possui exploração/i);
+  });
+
+  test("Fatia 0: legacy won save without postCombat activates exploration without retcon or duplicate rewards, and Co-op explore-start is idempotent", () => {
+    const party = defaultPilotParty().slice(0, 2).map((h, i) => ({
+      ...h,
+      ownerId: `p${i + 1}`,
+    }));
+    const base = startChapterCombat(
+      {
+        ...createInitialCampaignSave(party, "2026-12-26T00:00:00.000Z"),
+        settings: { version: 1, difficulty: "adventurer", startingLevel: 1 },
+      },
+      "ch01-caravana-perdida",
+      "2026-12-26T00:00:01.000Z",
+    );
+    const wonCombat = structuredClone(base.activeCombat!);
+    for (const c of wonCombat.combatants) {
+      if (c.team === "monsters") {
+        c.hp = -10;
+        c.conditions = ["dead"];
+      }
+    }
+    wonCombat.status = "party_won";
+    const autoWon = updateActiveCombat(base, wonCombat, "2026-12-26T00:00:10.000Z");
+    expect(autoWon.postCombat?.active).toBe(true);
+    expect(settlements(base, autoWon)).toHaveLength(2);
+
+    // Duplicate explore-start on already-exploring Co-op state is strictly idempotent and yields zero extra settlements
+    const afterDup = transition(autoWon, "p1", true, { type: "explore-start" }, "2026-12-26T00:00:11.000Z");
+    expect(afterDup).toBe(autoWon);
+    expect(settlements(autoWon, afterDup)).toEqual([]);
+    // Non-host still cannot invoke explore-start
+    expect(() =>
+      transition(autoWon, "p2", false, { type: "explore-start" }, "2026-12-26T00:00:12.000Z"),
+    ).toThrow("denied");
+
+    // Legacy save already won BEFORE Fatia 0 (postCombat omitted)
+    const legacyWon = { ...autoWon, postCombat: null };
+    const restoredLegacy = parseCampaignSave(JSON.stringify(legacyWon), legacyWon.party).save;
+    expect(restoredLegacy.postCombat).toBeUndefined();
+    const entered = transition(
+      restoredLegacy,
+      "p1",
+      true,
+      { type: "explore-start" },
+      "2026-12-26T00:00:15.000Z",
+    );
+    expect(entered.postCombat?.active).toBe(true);
+    expect(entered.claimedRewards).toEqual(legacyWon.claimedRewards);
+    expect(entered.party).toEqual(legacyWon.party);
+    expect(settlements(restoredLegacy, entered)).toEqual([]);
   });
 });
