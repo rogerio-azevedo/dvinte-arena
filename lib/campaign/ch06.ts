@@ -21,6 +21,18 @@ export const CHAPTER06_MEDIA_CONTRACT = {
   branchCorridor: "/campaign/valedoria/scenes/ch06-branch-corridor.webp",
 } as const;
 
+export const CHAPTER06_DECISION_MEDIA = {
+  approachRoots: "/campaign/valedoria/scenes/ch06-approach-roots.webp",
+  routeNorthRidge: "/campaign/valedoria/scenes/ch06-route-north-ridge.webp",
+  routeWestTrail: "/campaign/valedoria/scenes/ch06-route-west-trail.webp",
+  daraCrossroads: "/campaign/valedoria/scenes/ch06-dara-crossroads.webp",
+  routeNiloShelter: "/campaign/valedoria/scenes/ch06-route-nilo-shelter.webp",
+  routeStoneGorge: "/campaign/valedoria/scenes/ch06-route-stone-gorge.webp",
+  nestClue: "/campaign/valedoria/scenes/ch06-nest-clue.webp",
+  routeNestRidge: "/campaign/valedoria/scenes/ch06-route-nest-ridge.webp",
+  routeNestCorridor: "/campaign/valedoria/scenes/ch06-route-nest-corridor.webp",
+} as const;
+
 const CH06_FALLBACK_MEDIA = {
   trail: "/campaign/valedoria/ground/forest-moss-trail.webp",
   clearing: "/maps/clareira.jpg",
@@ -548,7 +560,7 @@ export const CHAPTER06_JOURNEY: CampaignJourneyDefinition = {
       id: "forest-approach",
       kind: "choice",
       title: "Emboscada na trilha das raízes",
-      posterUrl: CH06_FALLBACK_MEDIA.trail,
+      posterUrl: CHAPTER06_DECISION_MEDIA.approachRoots,
       prose: [
         "À frente, o chão no centro da trilha está tomado por teias espessas entre raízes tombadas. Aranhas batedoras vigiam o gargalo principal sob a penumbra das copas.",
         "Vocês podem contornar pela crista elevada de raízes ao norte — entrando em flanco com acesso imediato ao terreno alto — ou avançar em formação fechada pelo trilho firme a oeste, evitando pisar nas teias centrais.",
@@ -559,7 +571,7 @@ export const CHAPTER06_JOURNEY: CampaignJourneyDefinition = {
           label: "Contornar pela crista de raízes ao norte (Flanco tático)",
           description:
             "Entrar próximo às rampas da crista elevada (1,5 m) para ganhar linha de tiro e contornar o centro enredado.",
-          imageUrl: CH06_FALLBACK_MEDIA.trail,
+          imageUrl: CHAPTER06_DECISION_MEDIA.routeNorthRidge,
           routeBadge: "Flanco elevado · Terreno alto",
           nextStageId: "forest-scouts",
           event: "forest-scouts-flank",
@@ -569,7 +581,7 @@ export const CHAPTER06_JOURNEY: CampaignJourneyDefinition = {
           label: "Avançar em formação firme pelo trilho oeste (Rota segura)",
           description:
             "Manter o grupo unido em chão firme e cobertura mútua, forçando as aranhas a cruzar a clareira.",
-          imageUrl: CH06_FALLBACK_MEDIA.clearing,
+          imageUrl: CHAPTER06_DECISION_MEDIA.routeWestTrail,
           routeBadge: "Trilho firme · Cobertura mútua",
           nextStageId: "forest-scouts",
           event: "forest-scouts-safe",
@@ -598,7 +610,7 @@ export const CHAPTER06_JOURNEY: CampaignJourneyDefinition = {
       id: "forest-choice",
       kind: "choice",
       title: "Dara e o curandeiro isolado",
-      posterUrl: CH06_FALLBACK_MEDIA.clearing,
+      posterUrl: CHAPTER06_DECISION_MEDIA.daraCrossroads,
       prose: [
         "Dara, guardiã adulta das trilhas, aponta os postes de madeira entalhados com uma folha, uma pedra e um ramo de erva. “A mata conhece os passos de quem não deveria estar aqui. Vi sulcos de roda na terra e a marca da torre numa pedra da trilha.”",
         "Ela abaixa a voz, olhando para o abrigo coberto de hera ao lado do caminho. “Nilo, nosso curandeiro, não voltou. Ouvi sua voz perto do abrigo. Se forem buscá-lo, posso indicar o caminho — há uma passarela de raízes ao norte e uma baixada ao sul. Se precisarem seguir direto, sigam a marca da pedra até a saída da garganta.”",
@@ -609,7 +621,7 @@ export const CHAPTER06_JOURNEY: CampaignJourneyDefinition = {
           label: "Seguir a marca da erva para resgatar Nilo (Missão opcional)",
           description:
             "Desviar até o abrigo de ervas cercado por aranhas. Vitória concede saque único e o relato completo de Nilo; é possível recuar sem recompensa.",
-          imageUrl: CH06_FALLBACK_MEDIA.trail,
+          imageUrl: CHAPTER06_DECISION_MEDIA.routeNiloShelter,
           routeBadge: "Opcional · Abrigo de Nilo",
           nextStageId: "forest-rescue",
           event: "forest-rescue-accepted",
@@ -619,7 +631,7 @@ export const CHAPTER06_JOURNEY: CampaignJourneyDefinition = {
           label: "Seguir a marca da pedra direto rumo à saída da mata",
           description:
             "Seguir os sulcos da carroça até a encosta da garganta. A pista principal permanece garantida.",
-          imageUrl: CH06_FALLBACK_MEDIA.nest,
+          imageUrl: CHAPTER06_DECISION_MEDIA.routeStoneGorge,
           routeBadge: "Rota principal · Rumo à garganta",
           nextStageId: "forest-nest-clue",
           event: "forest-rescue-declined",
@@ -663,7 +675,7 @@ export const CHAPTER06_JOURNEY: CampaignJourneyDefinition = {
       id: "forest-nest-clue",
       kind: "choice",
       title: "À beira do ninho da Tecelã",
-      posterUrl: CH06_FALLBACK_MEDIA.hollow,
+      posterUrl: CHAPTER06_DECISION_MEDIA.nestClue,
       prose: [
         "A saída da floresta desce para um oco colossal entre raízes ancestrais. Um facho pálido corta a copa sobre o centro do ninho, revelando uma predadora imensa de carapaça espinhosa — A Tecelã das Raízes — capaz de golpear a 3 metros com veneno e disparar teias a longa distância.",
         "Duas manchas densas de teia dividem o salão central, enquanto crias mais ágeis rondam o corredor sul e as raízes elevadas ao norte formam um terraço livre de teias. Escolha como posicionar o grupo antes de iniciar o confronto.",
@@ -674,7 +686,7 @@ export const CHAPTER06_JOURNEY: CampaignJourneyDefinition = {
           label: "Entrar pelo terraço de raízes ao norte (Terreno alto e alcance)",
           description:
             "Posicionar o grupo junto às rampas do terraço elevado (1,5 m) para atacar de cima, manter distância das presas da Tecelã e evitar o pântano de teias.",
-          imageUrl: CH06_FALLBACK_MEDIA.trail,
+          imageUrl: CHAPTER06_DECISION_MEDIA.routeNestRidge,
           routeBadge: "Terraço norte · +1 terreno elevado",
           nextStageId: "forest-predator",
           event: "forest-boss-approach-ridge",
@@ -684,7 +696,7 @@ export const CHAPTER06_JOURNEY: CampaignJourneyDefinition = {
           label: "Avançar pelo corredor firme ao sul (Interceptar ajudantes)",
           description:
             "Usar as raízes maciças do sul como cobertura contra as teias da Tecelã enquanto neutraliza as patrulhas menores primeiro.",
-          imageUrl: CH06_FALLBACK_MEDIA.nest,
+          imageUrl: CHAPTER06_DECISION_MEDIA.routeNestCorridor,
           routeBadge: "Corredor sul · Cobertura e flanco",
           nextStageId: "forest-predator",
           event: "forest-boss-approach-flank",
