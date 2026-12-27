@@ -4,6 +4,7 @@ import type {InventoryItemInstance} from "@/lib/data/compendium/schema";
 import type {CharacterBuild} from "@/lib/rules/types";
 import {
  SPELLBOOK_VOLUME_RULE_VERSION,wizardSpellPages,quoteWizardVolumeInscription,revalidateWizardVolumeQuote,isConfirmedWizardVolumeQuote,publicWizardVolumeQuote,deriveLegacyVolumeLayout,previewUnreservedVolumeHold,
+ assessWizardStudyAndDecipher,applyScrollInscriptionToLedger,inspectPhysicalSpellbookLedger,
  type AuthorizedSpellbookSnapshot,type SpellbookQuoteHost,type WizardVolumeInscriptionInput,type PhysicalSpellbookEntry,type SpellbookVolumesV1,type VerifiedWrittenScrollCircle,
 } from "./wizard-spellbook-volumes";
 function item(instanceId:string,itemId:string,extra:Partial<InventoryItemInstance>={}):InventoryItemInstance{
@@ -164,5 +165,26 @@ describe("C1B physical metadata, strictly existing repertoire and no reservation
   if(r.kind!=="volume-inscription-preview")throw Error(r.reason);
   expect(previewUnreservedVolumeHold(r)).toMatchObject({executable:false,reservationActive:false,sourceInstanceId:"scroll-source",destinationBookInstanceId:"book-normal",firstPage:2,lastPage:4,inkCostCp:30000});
   expect(previewUnreservedVolumeHold(JSON.parse(JSON.stringify(r)))).toBeNull();expect(q.s).toEqual(before);
+ });
+ it("C2 pure study/decipher assessment applies SRD DCs, +2 specialist bonus on learn only, no Take 20, and applies scroll inscription to ledger cleanly",()=>{
+  const q=fixture(),before=structuredClone(q.s);
+  q.b.wizardSpecialtySchool="evocation";
+  const r=q.quote();if(r.kind!=="volume-inscription-preview")throw Error(r.reason);
+  const safe=assessWizardStudyAndDecipher({build:q.b,quote:r,environmentSafe:true});
+  expect(safe).toMatchObject({spellId:"fireball",wizardCircle:3,school:"evocation",spellcraftRanks:8,decipherDc:23,studyDc:18,studySpecialistBonus:2,take20Allowed:false,canDecipherWithReadMagic:true});
+  expect(safe!.studyBonus).toBe(safe!.spellcraftBaseBonus+2);
+  expect(safe!.studyTake10Total).toBe(10+safe!.studyBonus);
+  expect(safe!.studyTake10Passes).toBe(true);
+  const unsafe=assessWizardStudyAndDecipher({build:q.b,quote:r,environmentSafe:false});
+  expect(unsafe!.decipherTake10Passes).toBe(false);expect(unsafe!.studyTake10Passes).toBe(false);
+  expect(assessWizardStudyAndDecipher({build:q.b,quote:JSON.parse(JSON.stringify(r)),environmentSafe:true})).toBeNull();
+  const applied=applyScrollInscriptionToLedger({snapshot:q.s,quote:r,inscriptionReceiptId:"c2-receipt-1"});
+  expect(applied).not.toBeNull();
+  expect(applied!.nextLedger.revision).toBe(4);
+  expect(applied!.entry).toMatchObject({spellId:"fireball",circle:3,firstPage:2,pageCount:3,provenance:{kind:"scroll-copy",receiptId:"c2-receipt-1",sourceInstanceId:"scroll-source"}});
+  expect(applyScrollInscriptionToLedger({snapshot:q.s,quote:JSON.parse(JSON.stringify(r)),inscriptionReceiptId:"forged"})).toBeNull();
+  const nextBuild=structuredClone(q.b);nextBuild.grimoire!.spellbook!.push("fireball");
+  expect(inspectPhysicalSpellbookLedger({context:q.input.context,build:nextBuild,volumes:applied!.nextLedger,authorized:true,provenanceVerified:true})).toBe(true);
+  expect(q.s.volumes).toEqual(before.volumes);
  });
 });

@@ -70,9 +70,17 @@ describe("B1 wizard downtime lifecycle (pure proposals, no write)",()=>{
   expect(write.readyTaskIds).toEqual(["task-a","task-b"]);expect(write.heldResources).toHaveLength(2);
   expect(write.next.tasks.every(t=>t.writingSeconds===DAY&&t.status==="ready-to-inscribe")).toBe(true);
   expect(h.a.snapshot).toEqual(oldA);expect(h.b.snapshot).toEqual(oldB);expect(rng).not.toHaveBeenCalled();
+  // complete-inscription fails closed when host callback is absent, and transitions cleanly when host verifies receipt
+  expect(proposeWizardDowntime(h.request({kind:"complete-inscription",taskId:"task-a",inscriptionReceiptId:"insc-a"}),h.host)).toMatchObject({kind:"manual",reason:"inscription-completion-unverified"});
+  h.host.verifyInscriptionCompletion=vi.fn(()=>true);
+  const inscribedA=h.go({kind:"complete-inscription",taskId:"task-a",inscriptionReceiptId:"insc-a"});
+  expect(inscribedA.next.tasks.find(t=>t.taskId==="task-a")).toMatchObject({status:"inscribed",inscriptionReceiptId:"insc-a"});
+  expect(inscribedA.heldResources.map(r=>r.taskId)).toEqual(["task-b"]);
+  expect(inscribedA.readyTaskIds).toEqual(["task-b"]);
   expect(publicDowntimeProposal(write)).toEqual(publicDowntimeProposal({kind:"manual",reason:"private",public:publicDowntimeProposal(write)}));
   expect(isConfirmedDowntimeProposal(JSON.parse(JSON.stringify(write)))).toBe(false);
   const closed=h.go({kind:"close"});expect(closed.heldResources).toEqual([]);expect(closed.readyTaskIds).toEqual([]);expect(closed.clock.partyAdvanceSeconds).toBe(0);
+  expect(closed.next.tasks.find(t=>t.taskId==="task-a")?.status).toBe("inscribed");
   expect(h.a.snapshot).toEqual(oldA);
  });
  it("requires verified host, exact CAS, current GM/owners, rejects revoked/expired grants and replay changes, absent old window manual",()=>{

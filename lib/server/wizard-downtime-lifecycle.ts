@@ -25,7 +25,7 @@ const volumeInput=z.object({
  expectedInventoryRevision:integer,expectedGrimoireRevision:integer,expectedVolumeRevision:integer,
  sourceInstanceId:id,destinationBookInstanceId:id,spellId:id,
 }).strict();
-const commandSchema=z.discriminatedUnion("kind",[
+ const commandSchema=z.discriminatedUnion("kind",[
  z.object({kind:z.literal("open"),budgetSeconds:positive}).strict(),
  z.object({kind:z.literal("begin-study"),taskId:id,volumeInput,decipherReceiptId:id}).strict(),
  z.object({kind:z.literal("advance"),seconds:positive}).strict(),
@@ -33,6 +33,7 @@ const commandSchema=z.discriminatedUnion("kind",[
  z.object({kind:z.literal("resume"),taskId:id}).strict(),
  z.object({kind:z.literal("settle-study"),taskId:id,studyReceiptId:id}).strict(),
  z.object({kind:z.literal("begin-writing"),taskId:id}).strict(),
+ z.object({kind:z.literal("complete-inscription"),taskId:id,inscriptionReceiptId:id}).strict(),
  z.object({kind:z.literal("cancel-task"),taskId:id}).strict(),
  z.object({kind:z.literal("close")}).strict(),
 ]);
@@ -45,7 +46,7 @@ export type DowntimeRequest=z.infer<typeof DowntimeRequestSchema>;
 type Command=DowntimeRequest["command"];
 type Participant=z.infer<typeof participant>;
 type Phase="study"|"writing";
-type Status="studying"|"awaiting-study-check"|"studied"|"writing"|"ready-to-inscribe"|"interrupted"|"failed"|"cancelled";
+type Status="studying"|"awaiting-study-check"|"studied"|"writing"|"ready-to-inscribe"|"inscribed"|"interrupted"|"failed"|"cancelled";
 export interface DowntimeTask {
  taskId:string;heroId:string;ownerUserId:string;
  /** Physical C1 quote is re-derived on each eligible transition by the host. */
@@ -53,7 +54,7 @@ export interface DowntimeTask {
  decipherReceiptId:string;status:Status;studySeconds:number;writingSeconds:number;
  /** Only canonical completed study evidence, never a caller-supplied dice result. */
  studyReceiptId?:string;studyPassed?:boolean;studyCheckRank?:number;studyCompletedAt?:number;writingCompletedAt?:number;
- interruptedPhase?:Phase;
+ inscriptionReceiptId?:string;interruptedPhase?:Phase;
 }
 interface VerifiedApprovalReceipts {
  requestFingerprint:string;gmApprovalReceiptId:string;
@@ -112,6 +113,9 @@ export interface DowntimeHost {
  /** Actual host roll/adjudication with canonical skill, source, 24h work,
   * exact task, revision and retry policy; no RNG/receipt invention here. */
  verifyStudyCheck(task:Readonly<DowntimeTask>,receiptId:string,context:Readonly<DowntimeEvidenceContext>):{receiptId:string;passed:boolean;skillRank:number}|null;
+ /** Optional C2 host verification for completing a ready-to-inscribe task.
+  * Fail-closed when omitted or false. */
+ verifyInscriptionCompletion?:(task:Readonly<DowntimeTask>,receiptId:string,context:Readonly<DowntimeEvidenceContext>)=>boolean;
 }
 type Manual={kind:"manual";reason:string;public:typeof neutral};
 const neutral=Object.freeze({status:"manual-required" as const,messagePt:"Downtime necessita de validação do Mestre e do participante."});
@@ -140,7 +144,7 @@ function freeze<T>(value:T):T{
  return value;
 }
 const isInt=(v:unknown):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0&&v<Number.MAX_SAFE_INTEGER;
-const active=(t:DowntimeTask)=>!(t.status==="cancelled"||t.status==="failed");
+const active=(t:DowntimeTask)=>!(t.status==="cancelled"||t.status==="failed"||t.status==="inscribed");
 const sortedParticipants=(p:readonly Participant[])=>[...p].sort((a,b)=>a.heroId.localeCompare(b.heroId));
 const participantsValid=(p:readonly Participant[])=>Array.isArray(p)&&p.length>0&&p.length<=256&&p.every(x=>participant.safeParse(x).success)&&new Set(p.map(x=>x.heroId)).size===p.length;
 const ownerIds=(p:readonly Participant[])=>[...new Set(p.map(x=>x.ownerUserId))].sort();
@@ -166,14 +170,14 @@ function validWindow(w:DowntimeWindow):boolean{
  w.receipts.reduce((n,r)=>n+r.partySeconds,0)!==w.cursorGameSeconds-w.startGameSeconds||
  w.clockRevision!==w.startClockRevision+w.receipts.filter(r=>r.partySeconds>0).length||
  new Set(w.tasks.map(t=>t.taskId)).size!==w.tasks.length)return false;
- const holds=new Set<string>(),heroes=new Set<string>(),studyReceipts=new Set<string>();
+ const holds=new Set<string>(),heroes=new Set<string>(),studyReceipts=new Set<string>(),inscriptionReceipts=new Set<string>();
  for(const t of w.tasks){
   const ctx=t.volumeInput?.context,owner=w.participants.find(p=>p.heroId===t.heroId);
   if(!id.safeParse(t.taskId).success||!owner||owner.ownerUserId!==t.ownerUserId||
     !volumeInput.safeParse(t.volumeInput).success||ctx?.entityId!==t.heroId||ctx.ownerUserId!==t.ownerUserId||ctx.campaignId!==w.campaignId||
     !digest.safeParse(t.volumeFingerprint).success||!digest.safeParse(t.volumeStateFingerprint).success||!id.safeParse(t.decipherReceiptId).success||
     !isInt(t.studySeconds)||t.studySeconds>STUDY_SECONDS||!isInt(t.writingSeconds)||t.writingSeconds>WRITING_SECONDS||
-    !["studying","awaiting-study-check","studied","writing","ready-to-inscribe","interrupted","failed","cancelled"].includes(t.status))return false;
+    !["studying","awaiting-study-check","studied","writing","ready-to-inscribe","inscribed","interrupted","failed","cancelled"].includes(t.status))return false;
   if(t.studyReceiptId){if(!id.safeParse(t.studyReceiptId).success||studyReceipts.has(t.studyReceiptId)||t.studySeconds!==STUDY_SECONDS||
     typeof t.studyPassed!=="boolean"||!rankValid(t.studyCheckRank)||!isInt(t.studyCompletedAt)||t.studyCompletedAt!<w.startGameSeconds||t.studyCompletedAt!>w.cursorGameSeconds)return false;
     studyReceipts.add(t.studyReceiptId);}
@@ -187,6 +191,12 @@ function validWindow(w:DowntimeWindow):boolean{
   if(t.status==="studied"&&(t.studyPassed!==true||t.writingSeconds!==0))return false;
   if(t.status==="writing"&&(t.studyPassed!==true||t.writingSeconds>=WRITING_SECONDS))return false;
   if(t.status==="ready-to-inscribe"&&(t.studyPassed!==true||t.writingSeconds!==WRITING_SECONDS||t.writingCompletedAt===undefined))return false;
+  if(t.status==="inscribed"){
+   if(t.studyPassed!==true||t.studySeconds!==STUDY_SECONDS||t.writingSeconds!==WRITING_SECONDS||t.writingCompletedAt===undefined||!t.studyReceiptId||
+     !t.inscriptionReceiptId||!id.safeParse(t.inscriptionReceiptId).success||inscriptionReceipts.has(t.inscriptionReceiptId))return false;
+   inscriptionReceipts.add(t.inscriptionReceiptId);
+  }
+  if(t.status!=="inscribed"&&t.inscriptionReceiptId!==undefined)return false;
   if(t.status==="failed"&&t.studyPassed!==false)return false;
   if(t.status==="interrupted"&&(!["study","writing"].includes(t.interruptedPhase??"")||t.interruptedPhase==="study"&&(t.studySeconds!==0||t.studyReceiptId)||t.interruptedPhase==="writing"&&(t.studyPassed!==true||t.writingSeconds!==0)))return false;
   if(t.status!=="interrupted"&&t.interruptedPhase!==undefined)return false;
@@ -316,6 +326,12 @@ function previewUnchecked(raw:unknown,host:DowntimeHost):DowntimeProposal {
   if(!t||t.status!=="studied"||t.studyPassed!==true||!t.studyReceiptId||
    next.budgetSeconds-(s.gameSeconds-next.startGameSeconds)<WRITING_SECONDS||!safeWorking(t,"writing",s.gameSeconds,s.gameSeconds,evidence,host))return manual("writing-unverified-or-insufficient-budget");
   t.status="writing";break;
+ }
+ case "complete-inscription":{
+  if(!t||t.status!=="ready-to-inscribe"||t.studyPassed!==true||t.writingSeconds!==WRITING_SECONDS||t.writingCompletedAt===undefined||
+   next.tasks.some(a=>a.inscriptionReceiptId===c.inscriptionReceiptId)||!quoteStillValid(t,host)||
+   !host.verifyInscriptionCompletion?.(freeze(structuredClone(t)),c.inscriptionReceiptId,evidence))return manual("inscription-completion-unverified");
+  t.status="inscribed";t.inscriptionReceiptId=c.inscriptionReceiptId;break;
  }
  case "cancel-task":{
   if(!t||!active(t))return manual("task-not-active");

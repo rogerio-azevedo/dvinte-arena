@@ -260,6 +260,13 @@
       "when": 1798354778785,
       "tag": "0036_gm_wizard_resource_hold_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798378800000,
+      "tag": "0037_gm_wizard_inscription",
+      "breakpoints": true
     }
   ]
 }

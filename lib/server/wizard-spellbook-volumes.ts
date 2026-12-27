@@ -9,6 +9,7 @@ import {createHash} from "node:crypto";
 import {findCompendiumEntry} from "@/lib/data/compendium/query";
 import {composeScroll} from "@/lib/data/compendium/compose";
 import type {InventoryItemInstance,SpellEntry} from "@/lib/data/compendium/schema";
+import {summarizeBuild} from "@/lib/game/build-character";
 import {effectiveCasterProgressions} from "@/lib/game/multiclass";
 import {defaultGrimoireListId,parseGrimoireCircleKey} from "@/lib/game/grimoire-view";
 import {listArcaneLevelsForSpell,parseScrollItemId} from "@/lib/rules/anyspell";
@@ -363,4 +364,114 @@ export function previewUnreservedVolumeHold(quote:WizardVolumeInscriptionQuote){
   firstPage:quote.destination.firstPage,lastPage:quote.destination.lastPage,inkCostCp:quote.destination.inkCostCp,
   inventoryRevision:quote.expectedInventoryRevision,grimoireRevision:quote.expectedGrimoireRevision,volumeRevision:quote.expectedVolumeRevision,
  });
+}
+
+export function computeSpellbookLedgerFingerprint(ledger:Readonly<SpellbookVolumesV1>):string{
+ return hash(ledger);
+}
+export function computeSpellbookBooksFingerprint(context:Readonly<SpellbookContext>,build:Readonly<CharacterBuild>,bookInstanceIds:readonly string[]):string|null{
+ try{
+  const unique=[...new Set(bookInstanceIds)].sort((a,b)=>a.localeCompare(b));
+  if(!unique.length)return null;
+  const books:InventoryItemInstance[]=[];
+  for(const id of unique){
+   const item=exactInventory(build,id,context);
+   if(!item||!bookRule(item.itemId))return null;
+   books.push(structuredClone(item));
+  }
+  return hash({context,books});
+ }catch{return null;}
+}
+export function inspectPhysicalSpellbookLedger(snapshot:Readonly<AuthorizedSpellbookSnapshot>):boolean{
+ try{return inspectLedger(snapshot)!==null;}catch{return false;}
+}
+
+/** Pure SRD 3.5 study & decipher evaluation (Arcane Spells). Zero RNG, zero
+ * Take 20, zero mutation. Specialist wizards get +2 Spellcraft to learn spells
+ * of their chosen specialty school. */
+export interface WizardStudyDecipherAssessment {
+ spellId:string;wizardCircle:number;school:string;
+ spellcraftRanks:number;spellcraftBaseBonus:number;
+ decipherDc:number;decipherTake10Total:number;decipherTake10Passes:boolean;canDecipherWithReadMagic:true;
+ studyDc:number;studySpecialistBonus:number;studyBonus:number;studyTake10Total:number;studyTake10Passes:boolean;
+ take20Allowed:false;
+}
+export function assessWizardStudyAndDecipher(params:{
+ build:Readonly<CharacterBuild>;quote:WizardVolumeInscriptionQuote;environmentSafe:boolean;
+}):WizardStudyDecipherAssessment|null{
+ try{
+  if(!isConfirmedWizardVolumeQuote(params.quote))return null;
+  const {build,quote,environmentSafe}=params;
+  const spellcraftRanks=Number(build.skillRanks?.spellcraft??0);
+  if(!Number.isFinite(spellcraftRanks)||spellcraftRanks<0)return null;
+  const summary=summarizeBuild(build);
+  const spellcraftBaseBonus=summary.skills.find(s=>s.id==="spellcraft")?.total??0;
+  const circle=quote.spell.wizardCircle;
+  const school=quote.source.school;
+  const isSpecialty=Boolean(build.wizardSpecialtySchool&&build.wizardSpecialtySchool.trim().toLowerCase()===school.toLowerCase());
+  const studySpecialistBonus=isSpecialty?2:0;
+  const studyBonus=spellcraftBaseBonus+studySpecialistBonus;
+  const decipherDc=20+circle;
+  const studyDc=15+circle;
+  const decipherTake10Total=10+spellcraftBaseBonus;
+  const studyTake10Total=10+studyBonus;
+  const trained=spellcraftRanks>=1;
+  return freeze({
+   spellId:quote.spell.id,wizardCircle:circle,school,
+   spellcraftRanks,spellcraftBaseBonus,
+   decipherDc,decipherTake10Total,decipherTake10Passes:trained&&environmentSafe&&decipherTake10Total>=decipherDc,canDecipherWithReadMagic:true as const,
+   studyDc,studySpecialistBonus,studyBonus,studyTake10Total,studyTake10Passes:trained&&environmentSafe&&studyTake10Total>=studyDc,
+   take20Allowed:false as const,
+  });
+ }catch{return null;}
+}
+
+/** Pure deterministic physical ledger progression for a verified C2 scroll
+ * inscription. Never mutates inputs; caller must hold Tier 2 locks and apply
+ * the economic + grimoire + ledger updates in one atomic transaction. */
+export interface AppliedScrollInscriptionLedger {
+ nextLedger:SpellbookVolumesV1;
+ ledgerFingerprint:string;
+ bookFingerprint:string;
+ entry:PhysicalSpellbookEntry;
+}
+export function applyScrollInscriptionToLedger(params:{
+ snapshot:Readonly<AuthorizedSpellbookSnapshot>;
+ quote:WizardVolumeInscriptionQuote;
+ inscriptionReceiptId:string;
+}):AppliedScrollInscriptionLedger|null{
+ try{
+  const {snapshot,quote,inscriptionReceiptId}=params;
+  if(!inscriptionReceiptId||!isConfirmedWizardVolumeQuote(quote)||!snapshot.authorized||!snapshot.provenanceVerified||!snapshot.volumes)return null;
+  const frozenSnapshot=freeze(structuredClone(snapshot));
+  if(hash(frozenSnapshot)!==quote.stateFingerprint)return null;
+  const inspected=inspectLedger(frozenSnapshot);
+  if(!inspected)return null;
+  const dest=inspected.get(quote.destination.bookInstanceId);
+  if(!dest||dest.volume.bookItemId!==quote.destination.bookItemId)return null;
+  const entry:PhysicalSpellbookEntry={
+   spellId:quote.spell.id,progressionId:"wizard",circle:quote.spell.wizardCircle,
+   firstPage:quote.destination.firstPage,pageCount:quote.spell.pageCount,
+   provenance:{kind:"scroll-copy",receiptId:inscriptionReceiptId,sourceInstanceId:quote.source.instanceId,sourceItemId:quote.source.itemId},
+  };
+  const nextVolumes:PhysicalSpellbookVolume[]=snapshot.volumes.volumes.map(v=>{
+   if(v.bookInstanceId!==quote.destination.bookInstanceId)return structuredClone(v);
+   return {...structuredClone(v),entries:[...structuredClone(v.entries),entry].sort((a,b)=>a.firstPage-b.firstPage)};
+  }).sort((a,b)=>a.bookInstanceId.localeCompare(b.bookInstanceId));
+  const nextLedger:SpellbookVolumesV1={
+   ...structuredClone(snapshot.volumes),
+   revision:snapshot.volumes.revision+1,
+   volumes:nextVolumes,
+  };
+  const simulatedBuild=structuredClone(snapshot.build);
+  simulatedBuild.grimoire={
+   ...simulatedBuild.grimoire,
+   spellbook:[...(simulatedBuild.grimoire?.spellbook??[]),quote.spell.id],
+   revision:(simulatedBuild.grimoire?.revision??0)+1,
+  };
+  if(!inspectLedger({context:snapshot.context,build:simulatedBuild,volumes:nextLedger,authorized:true,provenanceVerified:true}))return null;
+  const bookFingerprint=computeSpellbookBooksFingerprint(snapshot.context,simulatedBuild,nextVolumes.map(v=>v.bookInstanceId));
+  if(!bookFingerprint)return null;
+  return freeze({nextLedger,ledgerFingerprint:hash(nextLedger),bookFingerprint,entry});
+ }catch{return null;}
 }
