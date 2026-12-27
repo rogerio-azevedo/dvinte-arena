@@ -8,6 +8,7 @@ import type { CombatState, Combatant } from "@/lib/rules/types";
 import { hasPendingCombatResolution, hasBlockingPendingRolls } from "@/lib/rules/interactive-rolls/core";
 import { releaseHold } from "@/lib/rules/combat/maneuvers";
 import { isConfirmedSummonHostDelta, summonHostStateFingerprint, type SummonHostLocator, type SummonPreparedHostDelta, type SummonLifecycleRow, type SummonHostRecord } from "./host-lifecycle";
+import { spellTier } from "./catalog";
 import type { TemporarySummonOccurrence, TemporarySummonCombatantMeta, TemporarySummonStateV1 } from "./state-types";
 
 const neutral=Object.freeze({status:"host-managed" as const,messagePt:"A invocação aguarda validação."});
@@ -75,12 +76,31 @@ function debitAllowed(before:Combatant,after:Combatant|null,delta:SummonPrepared
   if(!after)return false;
   const expected=structuredClone(before);
   if(delta.spend){
-    const entry=expected.preparedEntries?.find(e=>e.entryId===delta.spend!.entryId);
-    if(!entry||entry.spent||entry.progressionId!=="druid"||entry.spellId!==delta.row.start.spellId||before.usedStandard||before.usedMove||before.usedFullRound||before.movedThisTurn)return false;
-    entry.spent=true;
-    // Legacy summary mirrors the exact prepared debit in existing engine.
-    const projection=expected.spells.find(e=>e.id===entry.spellId&&e.remaining>0);
-    if(projection)projection.remaining-=1;
+    if(before.usedStandard||before.usedMove||before.usedFullRound||before.movedThisTurn)return false;
+    const sp=spellTier(delta.row.start.spellId);
+    if(!sp)return false;
+    if(delta.spend.mode==="spontaneous-slot"){
+      const circle=delta.spend.circle;
+      if(circle!==sp.tier||before.spellcasting!=="spontaneous")return false;
+      const slot=expected.spellSlots?.find(s=>s.level===circle);
+      if(!slot||slot.remaining<1)return false;
+      slot.remaining-=1;
+    }else{
+      const entry=expected.preparedEntries?.find(e=>e.entryId===delta.spend!.entryId);
+      const expectedProg=delta.spend.progressListId.startsWith("domain:")?"cleric":delta.spend.progressListId;
+      if(!entry||entry.spent||entry.progressionId!==expectedProg||entry.circle!==sp.tier)return false;
+      if(delta.spend.mode==="druid-sna-conversion"){
+        if(expectedProg!=="druid"||entry.domainRestricted)return false;
+      }else if(delta.spend.progressListId.startsWith("domain:")){
+        if(!entry.domainRestricted||entry.spellId!==delta.row.start.spellId)return false;
+      }else{
+        if(entry.domainRestricted||entry.spellId!==delta.row.start.spellId)return false;
+      }
+      entry.spent=true;
+      // Legacy summary mirrors the exact prepared debit in existing engine.
+      const projection=expected.spells.find(e=>e.id===entry.spellId&&e.remaining>0);
+      if(projection)projection.remaining-=1;
+    }
     expected.usedFullRound=true;expected.usedStandard=true;expected.usedMove=true;
   }else if(delta.dismissAction){
     if(before.usedStandard||before.usedFullRound)return false;

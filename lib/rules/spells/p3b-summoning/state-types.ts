@@ -23,6 +23,8 @@ export interface TemporarySummonSubturnCursorV1 {
   readonly occurrenceId: string;
   readonly actorId: string;
   readonly phase: "acting" | "completed";
+  /** Actor IDs from the same occurrence that already completed a subturn on this anchor round. */
+  readonly completedActorIds?: readonly string[];
 }
 export interface TemporarySummonStateV1 {
   readonly schemaVersion: 1;
@@ -30,8 +32,20 @@ export interface TemporarySummonStateV1 {
   readonly requiresRuntimeIntegration: true;
   readonly scheduler?: TemporarySummonSubturnCursorV1;
   /** Installed only by the sealed engine pilot start, never by C3a preview. */
-  readonly enginePilot?: {readonly schemaVersion:1;readonly occurrenceId:string;readonly startRevision:number;
-    readonly pendingBoundary?: {readonly round:number;readonly turnIndex:number;readonly kind:"pre-turn"|"mid-turn"};
+  readonly enginePilot?: {
+    readonly schemaVersion: 1;
+    readonly occurrenceId: string;
+    readonly startRevision: number;
+    /** Opt-in multi-creature subturn scheduling for 1d3 / 1d4+1 occurrences. */
+    readonly multiCreatureEnabled?: true;
+    /** Host-authoritative count roll ledger recorded once at completion boundary. */
+    readonly countRoll?: {
+      readonly die: number;
+      readonly count: number;
+      readonly rolledAtRound: number;
+      readonly rolledAtRevision: number;
+    };
+    readonly pendingBoundary?: { readonly round: number; readonly turnIndex: number; readonly kind: "pre-turn" | "mid-turn" };
   };
-  readonly occurrences: Readonly<Record<string,TemporarySummonOccurrence>>;
+  readonly occurrences: Readonly<Record<string, TemporarySummonOccurrence>>;
 }

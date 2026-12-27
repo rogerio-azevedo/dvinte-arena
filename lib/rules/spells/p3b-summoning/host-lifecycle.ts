@@ -14,7 +14,13 @@ import { activeNegativeLevels } from "@/lib/rules/spells/p1b-rules";
 import { isSlowed } from "@/lib/rules/combat/monster-specials";
 import { isCellSuppressedByAntimagic, isCombatantSilenced } from "@/lib/rules/spells/p2-rules";
 import type { Combatant, CombatState, Position } from "@/lib/rules/types";
-import { SUMMON_OPTIONS, spellTier, type SummonSpellId, type Tier } from "./catalog";
+import { SUMMON_OPTIONS, spellTier, type SummonSpellId, type Template, type Tier } from "./catalog";
+import {
+  applySrdSummonTemplate,
+  isSpellSourceLegalForSummon,
+  isSummonOptionDryFlatEligible,
+  verifySrdSummonTemplateApplied,
+} from "./templates";
 import {
   planSummonStart, confirmSummonStart, completeSummon, confirmSummonCompletion,
   confirmSummonTransition, interruptSummon, expireSummon, confirmSummonDespawn,
@@ -35,6 +41,12 @@ export interface SummonHostLocator {
 }
 export interface SummonStartIntent extends SummonHostLocator {
   preparedEntryId:string; spellId:SummonSpellId; optionKey:string; optionTier:Tier; count:StartSnapshot["count"];
+  /** Optional expanded P3B fields. Omitting preserves strict B1 Druid normal SNA I-III scope. */
+  spellSource?:StartSnapshot["spellSource"];
+  spontaneousCircle?:Tier;
+  spontaneousConversion?:"druid-sna";
+  allowVerifiedTemplates?:boolean;
+  allowExpandedHostScope?:boolean;
 }
 /** A persisted receipt, written only by the future host CAS. No user DTO may
  * be decoded as this object, even when its fingerprint agrees. */
@@ -64,6 +76,7 @@ export interface SummonHostDependencies {
   deriveStartFacts(record:Readonly<SummonHostRecord>,intent:Readonly<SummonStartIntent>): {
     actionAndSlotAuthorized:true; componentsAvailable:boolean; canConcentrate:boolean; startEnvironmentVerified:true; actorIdNamespace:string;
     casterLevelBeforeNegativeLevels:number; effectiveCasterLevel:number; deityAlignment?:StartSnapshot["deityAlignment"]; divineNoDeity?:boolean;
+    spontaneousSpellKnown?:boolean;
   }|null;
   /** Host canonical P3/casting clock and actual geometry/perception. */
   deriveCompletionFacts(record:Readonly<SummonHostRecord>,row:Readonly<SummonLifecycleRow>): {
@@ -113,6 +126,7 @@ export interface TemporarySummonActor {
   readonly meta:{
     kind:"temporary-summon"; sessionId:string; encounterId:string; actionId:string; ownerActorId:string;
     controllerId:string; leaseId:string; expiresBeforeCasterTurn:number; turnAnchorActorId:string;
+    spellId?:SummonSpellId; appliedTemplate?:Template;
     initiativeRoll:false; companion:false; globalCharacter:false; gmHero:false; awardsXP:false; dropsLoot:false;
     persistentInventory:false; cannotSummon:true; cannotTeleportOrPlanarTravel:true; cannotUseXpCostEffects:true;
     communicationRequiredForDirectOrders:true; defaultBehavior:"attack-perceived-enemies";
@@ -125,7 +139,14 @@ export type SummonPreparedHostDelta = {
   noOpReplay:boolean;
   /** Exact snapshot binding for the future authoritative host commit, never serialized to players. */
   stateFingerprint:string;
-  spend?:{entryId:string; progressListId:"druid"; actionKind:"one-round-cast"; commitment:"at-start-even-if-interrupted"};
+  spend?:{
+    entryId:string;
+    progressListId:StartSnapshot["spellSource"];
+    actionKind:"one-round-cast";
+    commitment:"at-start-even-if-interrupted";
+    mode?:"prepared"|"spontaneous-slot"|"druid-sna-conversion";
+    circle?:Tier;
+  };
   dismissAction?:{actorId:string; actionKind:"standard"};
   actorsToCreate:readonly TemporarySummonActor[]; actorIdsToRemove:readonly string[];
   initiativeEntriesToCreate:readonly []; public:typeof neutral;
@@ -177,46 +198,111 @@ function sealedRow(r:SummonHostRecord,loc:SummonHostLocator,system=false):{row:S
     return plan?{row,plan}:null;
   } catch { return null; } // malformed persisted legacy/corrupt row never yields actors
 }
+function progressionListForSource(source:StartSnapshot["spellSource"]):string{
+  return source.startsWith("domain:")?"cleric":source;
+}
 export function prepareSummonHostStart(intent:SummonStartIntent,deps:SummonHostDependencies):Delta|Manual {
   const r=current(intent,deps);
   if(!r||r.row)return manual("invalid-host-start-or-existing-occurrence");
   const state=r.state,actor=state.combatants.find(c=>c.id===intent.actorId);
   const spell=spellTier(intent.spellId);
-  const entry=actor?.preparedEntries?.find(e=>e.entryId===intent.preparedEntryId);
-  const progression=actor?.casterProgressions?.find(p=>p.listId===entry?.progressionId);
-  if(!actor||actor.ownerId!==r.lease.controllerId||state.status!=="active"||state.initiative[state.turnIndex]?.id!==actor.id||
+  if(!actor||!spell||actor.ownerId!==r.lease.controllerId||state.status!=="active"||state.initiative[state.turnIndex]?.id!==actor.id||
     !canAct(actor)||actor.usedStandard||actor.usedMove||actor.usedFullRound||actor.movedThisTurn||isSlowed(actor)||hasCondition(actor,"disabled")||hasCondition(actor,"staggered")||state.pendingAoo||state.pendingHellfireShield||hasBlockingPendingRolls(state)||hasPendingCombatResolution(state)||
-    (!single(actor)||state.map.terrainLayout||state.map.ceilingFeet!==undefined||state.map.transparentWalls?.length||state.map.visionWalls?.length||state.combatants.some(c=>Boolean(c.flight?.elevationFeet)))||isCombatantSilenced(state,actor)||isCellSuppressedByAntimagic(state,actor.position)||
-    spell?.family!=="nature"||spell.tier>3||!entry||entry.spent||entry.spellId!==intent.spellId||entry.circle!==spell.tier||
-    entry.domainRestricted||entry.viaAnyspell||entry.preparedMetamagic||!progression||progression.listId!=="druid"||
-    progression.caster!=="divine"||progression.casting!=="prepared"||progression.maxUnlockedCircle<entry.circle)return manual("unsupported-source-or-action-state");
-  const option=SUMMON_OPTIONS.find(o=>o.family==="nature"&&o.tier===intent.optionTier&&o.key===intent.optionKey);
-  if(!option||option.template||option.variantManual||!directAnimal(option.baseMonsterId))return manual("unsupported-exact-animal");
+    (!single(actor)||state.map.terrainLayout||state.map.ceilingFeet!==undefined||state.map.transparentWalls?.length||state.map.visionWalls?.length||state.combatants.some(c=>Boolean(c.flight?.elevationFeet)))||isCombatantSilenced(state,actor)||isCellSuppressedByAntimagic(state,actor.position))return manual("unsupported-source-or-action-state");
+
+  const expanded=Boolean(intent.allowExpandedHostScope||intent.spellSource||intent.spontaneousCircle!==undefined||intent.spontaneousConversion||intent.allowVerifiedTemplates);
+  const spellSource:StartSnapshot["spellSource"]=intent.spellSource??"druid";
+  if(!expanded&&(spell.family!=="nature"||spell.tier>3||spellSource!=="druid"))return manual("unsupported-source-or-action-state");
+  if(!isSpellSourceLegalForSummon(intent.spellId,spellSource))return manual("unsupported-source-or-action-state");
+
+  const progressionListId=progressionListForSource(spellSource);
+  const progression=actor.casterProgressions?.find(p=>p.listId===progressionListId);
+  if(!progression||progression.maxUnlockedCircle<spell.tier)return manual("unsupported-source-or-action-state");
+
+  const isSpontaneousClass=spellSource==="sorcerer"||spellSource==="bard";
+  const isDomainSource=spellSource.startsWith("domain:");
+  const isDruidConversion=intent.spontaneousConversion==="druid-sna";
+
+  let slotFingerprint="";
+  let spend:NonNullable<Delta["spend"]>;
+  let preparedEntryId=intent.preparedEntryId;
+
+  if(isSpontaneousClass){
+    if(progression.casting!=="spontaneous"||intent.spontaneousCircle!==spell.tier||isDruidConversion)return manual("unsupported-source-or-action-state");
+    const slot=actor.spellSlots?.find(s=>s.level===spell.tier);
+    if(!slot||slot.remaining<1||slot.max<1)return manual("unsupported-source-or-action-state");
+    preparedEntryId=`spontaneous:${spellSource}:${spell.tier}`;
+    slotFingerprint=canonical({mode:"spontaneous-slot",progressionId:spellSource,circle:spell.tier,max:slot.max,remainingAfter:slot.remaining-1});
+    spend={entryId:preparedEntryId,progressListId:spellSource,actionKind:"one-round-cast",commitment:"at-start-even-if-interrupted",mode:"spontaneous-slot",circle:spell.tier};
+  }else{
+    const entry=actor.preparedEntries?.find(e=>e.entryId===intent.preparedEntryId);
+    if(!entry||entry.spent||entry.progressionId!==progressionListId||entry.circle!==spell.tier||entry.viaAnyspell||entry.preparedMetamagic||progression.casting!=="prepared")return manual("unsupported-source-or-action-state");
+    if(isDruidConversion){
+      if(spellSource!=="druid"||spell.family!=="nature"||entry.domainRestricted)return manual("unsupported-source-or-action-state");
+      spend={entryId:entry.entryId,progressListId:"druid",actionKind:"one-round-cast",commitment:"at-start-even-if-interrupted",mode:"druid-sna-conversion",circle:spell.tier};
+    }else if(isDomainSource){
+      if(!entry.domainRestricted||entry.spellId!==intent.spellId)return manual("unsupported-source-or-action-state");
+      spend={entryId:entry.entryId,progressListId:spellSource,actionKind:"one-round-cast",commitment:"at-start-even-if-interrupted",mode:"prepared",circle:spell.tier};
+    }else{
+      if(entry.domainRestricted||entry.spellId!==intent.spellId)return manual("unsupported-source-or-action-state");
+      spend=expanded
+        ?{entryId:entry.entryId,progressListId:spellSource,actionKind:"one-round-cast",commitment:"at-start-even-if-interrupted",mode:"prepared",circle:spell.tier}
+        :{entryId:entry.entryId,progressListId:"druid",actionKind:"one-round-cast",commitment:"at-start-even-if-interrupted"};
+    }
+    slotFingerprint=canonical({...entry,spent:true});
+  }
+
+  const option=SUMMON_OPTIONS.find(o=>o.family===spell.family&&o.tier===intent.optionTier&&o.key===intent.optionKey);
+  if(!option)return manual("unsupported-exact-animal");
+  if(expanded){
+    if(!isSummonOptionDryFlatEligible(option,{allowTemplates:Boolean(intent.allowVerifiedTemplates)}))return manual("unsupported-exact-animal");
+  }else{
+    if(option.template||option.variantManual||!directAnimal(option.baseMonsterId))return manual("unsupported-exact-animal");
+  }
+
   const facts=deps.deriveStartFacts(immutable(r),immutable(intent));
   if(!facts?.actionAndSlotAuthorized||!facts.startEnvironmentVerified||!Number.isSafeInteger(facts.casterLevelBeforeNegativeLevels)||facts.casterLevelBeforeNegativeLevels<1||
-     facts.effectiveCasterLevel!==Math.max(1,facts.casterLevelBeforeNegativeLevels-activeNegativeLevels(actor)))return manual("unverified-canonical-caster");
+     facts.effectiveCasterLevel!==Math.max(1,facts.casterLevelBeforeNegativeLevels-activeNegativeLevels(actor))||
+     (isSpontaneousClass&&!facts.spontaneousSpellKnown))return manual("unverified-canonical-caster");
   const start:StartSnapshot={
     actionId:intent.actionId,encounterId:intent.encounterId,actorId:actor.id,controllerId:r.lease.controllerId,
     actorIdNamespace:facts.actorIdNamespace,expectedRevision:r.revision,spellId:intent.spellId,optionKey:intent.optionKey,optionTier:intent.optionTier,count:intent.count,
-    casterLevel:facts.effectiveCasterLevel,casterTurn:r.casterTurn,spellSource:"druid",casterAlignment:actor.alignment,
+    casterLevel:facts.effectiveCasterLevel,casterTurn:r.casterTurn,spellSource,casterAlignment:actor.alignment,
     deityAlignment:facts.deityAlignment,divineNoDeity:facts.divineNoDeity,sourceAuthorized:true,componentsAvailable:facts.componentsAvailable,canConcentrate:facts.canConcentrate,
+    ...(intent.allowVerifiedTemplates&&option.template?{allowVerifiedTemplates:true}:{}),
   };
   const plan=planSummonStart(confirmSummonStart(start));if(plan.kind!=="casting")return manual(plan.reason);
   const row:SummonLifecycleRow={schemaVersion:1,sessionId:r.sessionId,encounterId:r.encounterId,actionId:start.actionId,casterActorId:actor.id,
-    controllerId:r.lease.controllerId,leaseId:r.lease.id,casterTeam:actor.team,preparedEntryId:entry.entryId,slotFingerprint:canonical({...entry,spent:true}),start,history:[],
+    controllerId:r.lease.controllerId,leaseId:r.lease.id,casterTeam:actor.team,preparedEntryId,slotFingerprint,start,history:[],
     lastCommittedRevision:r.revision+1,lifecycleFingerprint:summonLifecycleFingerprint(plan),requiresAtomicStartDebit:true};
-  return delta(r,row,{spend:{entryId:entry.entryId,progressListId:"druid",actionKind:"one-round-cast",commitment:"at-start-even-if-interrupted"}});
+  return delta(r,row,{spend});
 }
 function creaturesFor(plan:CompletedPlan,row:SummonLifecycleRow,state:CombatState):TemporarySummonActor[]|null {
   const existing=new Set(state.combatants.map(c=>c.id)),created:TemporarySummonActor[]=[];
+  const spell=spellTier(row.start.spellId);
+  const option=spell?SUMMON_OPTIONS.find(o=>o.family===spell.family&&o.tier===row.start.optionTier&&o.key===row.start.optionKey):undefined;
+  if(!option||option.variantManual)return null;
   for(const proposal of plan.actors){
-    if(existing.has(proposal.id)||!directAnimal(proposal.sourceMonsterId)||proposal.controllerId!==row.controllerId||proposal.ownerActorId!==row.casterActorId)return null;
+    if(existing.has(proposal.id)||!isArenaMonsterId(proposal.sourceMonsterId)||proposal.sourceMonsterId!==option.baseMonsterId||
+      proposal.controllerId!==row.controllerId||proposal.ownerActorId!==row.casterActorId)return null;
     const def=getMonster(proposal.sourceMonsterId);
-    const c=buildCombatantFromUnit({unitId:proposal.id,label:def.name,source:{kind:"srd",templateId:def.id},team:row.casterTeam,position:proposal.position,control:"auto"},{});
+    if(!["fine","diminutive","tiny","small","medium"].includes(def.size)||def.undead||def.construct||def.swarm||def.flyOnly||def.archetype==="caster")return null;
+    let c=buildCombatantFromUnit({unitId:proposal.id,label:def.name,source:{kind:"srd",templateId:def.id},team:row.casterTeam,position:proposal.position,control:"auto"},{});
     if(c.ownerId||c.companionMeta||c.spells.length||c.spellSlots?.length||c.templateId!==def.id||c.kind!=="monster")return null;
-    c.alignment=proposal.alignment;
+    if(option.template){
+      if(proposal.appliedTemplate!==option.template||!row.start.allowVerifiedTemplates)return null;
+      const templated=applySrdSummonTemplate(c,option.template,def,proposal.alignment);
+      if(!templated||!verifySrdSummonTemplateApplied(templated,option.template,def,proposal.alignment))return null;
+      c=templated;
+    }else{
+      if(proposal.appliedTemplate)return null;
+      c.alignment=proposal.alignment;
+    }
     created.push({meta:{kind:"temporary-summon",sessionId:row.sessionId,encounterId:row.encounterId,actionId:row.actionId,ownerActorId:row.casterActorId,controllerId:row.controllerId,leaseId:row.leaseId,
-      expiresBeforeCasterTurn:proposal.expiresBeforeCasterTurn,turnAnchorActorId:row.casterActorId,initiativeRoll:false,companion:false,globalCharacter:false,gmHero:false,awardsXP:false,dropsLoot:false,persistentInventory:false,cannotSummon:true,cannotTeleportOrPlanarTravel:true,cannotUseXpCostEffects:true,communicationRequiredForDirectOrders:true,defaultBehavior:"attack-perceived-enemies"},combatant:c});
+      expiresBeforeCasterTurn:proposal.expiresBeforeCasterTurn,turnAnchorActorId:row.casterActorId,
+      ...(option.template?{appliedTemplate:option.template}:{}),
+      ...(row.start.spellId!=="summon-natures-ally-i"?{spellId:row.start.spellId}:{}),
+      initiativeRoll:false,companion:false,globalCharacter:false,gmHero:false,awardsXP:false,dropsLoot:false,persistentInventory:false,cannotSummon:true,cannotTeleportOrPlanarTravel:true,cannotUseXpCostEffects:true,communicationRequiredForDirectOrders:true,defaultBehavior:"attack-perceived-enemies"},combatant:c});
     existing.add(proposal.id);
   }
   return created;
@@ -230,8 +316,22 @@ export function prepareSummonHostCompletion(loc:SummonHostLocator,positions:read
   const {row,plan}=verified;
   if(plan.kind!=="casting")return delta(r,row); // terminal replay, never return actors
   const state=r.state,actor=state.combatants.find(c=>c.id===loc.actorId);
-  const spent=actor?.preparedEntries?.find(e=>e.entryId===row.preparedEntryId);
-  if(!actor||!spent?.spent||canonical(spent)!==row.slotFingerprint||actor.team!==row.casterTeam||
+  const isSpontaneousSlot=row.preparedEntryId.startsWith("spontaneous:");
+  let debitVerified=false;
+  if(actor){
+    if(isSpontaneousSlot){
+      const sp=spellTier(row.start.spellId);
+      const slot=sp?actor.spellSlots?.find(s=>s.level===sp.tier):undefined;
+      if(sp&&slot&&slot.max>=1&&slot.remaining<slot.max){
+        const expected=JSON.parse(row.slotFingerprint) as {mode?:string;progressionId?:string;circle?:number;max?:number;remainingAfter?:number};
+        debitVerified=expected.mode==="spontaneous-slot"&&expected.progressionId===row.start.spellSource&&expected.circle===sp.tier&&expected.max===slot.max&&typeof expected.remainingAfter==="number"&&slot.remaining<=expected.remainingAfter;
+      }
+    }else{
+      const spent=actor.preparedEntries?.find(e=>e.entryId===row.preparedEntryId);
+      debitVerified=Boolean(spent?.spent&&canonical(spent)===row.slotFingerprint);
+    }
+  }
+  if(!actor||!debitVerified||actor.team!==row.casterTeam||
     r.casterTurn!==plan.completionCasterTurn||state.status!=="active"||state.initiative[state.turnIndex]?.id!==actor.id||
     hasBlockingPendingRolls(state)||hasPendingCombatResolution(state))return manual("unverified-start-debit-or-boundary");
   const facts=deps.deriveCompletionFacts(immutable(r),immutable(row));

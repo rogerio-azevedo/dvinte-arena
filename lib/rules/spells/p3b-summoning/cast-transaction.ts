@@ -5,6 +5,7 @@
  * A caller cannot provide verdicts, clock, UUID, caster level, geometry or RNG.
  */
 import {findCompendiumEntry} from "@/lib/data/compendium/query";
+import {spellTier,type SummonSpellId} from "./catalog";
 import {canCastSpellInCurrentForm} from "@/lib/rules/transformation";
 import {isGloballyGrappled} from "@/lib/rules/combat/maneuvers";
 import {hasBlockingPendingRolls,hasPendingCombatResolution} from "@/lib/rules/interactive-rolls/core";
@@ -133,19 +134,24 @@ function settled(loc:SummonHostLocator,host:SummonCastHost,lock:LockedSummonCast
   });
   return next.kind==="prepared-state"?prepared(operation,current.record,next):manual(next.reason);
 }
-function reference(){
-  const def=findCompendiumEntry(C3A_SPELL_ID,"spell");
-  return def?.kind==="spell"&&def.school==="conjuration"&&def.subschool==="summoning"&&def.levelsByList.druid===1&&
-    def.components.verbal&&def.components.somatic&&def.components.divineFocus&&!def.components.material&&!def.components.focus&&!def.components.xpCost&&
+export function verifiedSummonCompendiumDef(spellId:SummonSpellId){
+  const tier=spellTier(spellId);if(!tier)return null;
+  const def=findCompendiumEntry(spellId,"spell");
+  return def?.kind==="spell"&&def.school==="conjuration"&&def.subschool==="summoning"&&
+    def.components.verbal&&def.components.somatic&&!def.components.material&&!def.components.xpCost&&
     def.range.kind==="close"&&def.duration.kind==="rounds"&&def.duration.perLevel&&def.duration.dismissible&&
     def.castingTimePt==="1 rodada completa"&&def.targeting.kind==="effect"&&def.savingThrow.save==="none"&&!def.spellResistance.applies?def:null;
+}
+function reference(){
+  const def=verifiedSummonCompendiumDef(C3A_SPELL_ID);
+  return def&&def.levelsByList.druid===1&&def.components.divineFocus&&!def.components.focus?def:null;
 }
 function validScene(state:CombatState):boolean{
   return !state.map.terrainLayout&&state.map.ceilingFeet===undefined&&!state.map.transparentWalls?.length&&!state.map.visionWalls?.length&&
     !state.combatants.some(c=>Boolean(c.flight?.elevationFeet))&&state.map.width>0&&state.map.height>0;
 }
-export function canonicalSnaPlacementCells(r:SummonHostRecord,actor:Combatant,geometry:ReturnType<SummonCastCanonicalBridge["inspectGeometry"]>,cl:number):Position[]{
-  const def=reference();if(!def||!geometry?.environmentVerified||!geometry.placementSupported||!validScene(r.state))return [];
+export function canonicalSummonPlacementCells(r:SummonHostRecord,actor:Combatant,geometry:ReturnType<SummonCastCanonicalBridge["inspectGeometry"]>,spellId:SummonSpellId,cl:number):Position[]{
+  const def=verifiedSummonCompendiumDef(spellId);if(!def||!geometry?.environmentVerified||!geometry.placementSupported||!validScene(r.state))return [];
   const state=r.state,dry=new Set(geometry.drySupportedCells),walls=new Set(state.map.walls),occupied=new Set(state.combatants.flatMap(c=>footprintCells(c.position,c.size).map(keyOf)));
   const range=computeSpellRangeFeet(def.range,0,cl);
   return [...new Set(geometry.knownCells)].flatMap(k=>{
@@ -154,6 +160,38 @@ export function canonicalSnaPlacementCells(r:SummonHostRecord,actor:Combatant,ge
       distanceFeet(actor.position,pos)>range||!hasCombatLineOfEffect(state,actor.position,pos)||isCellSuppressedByAntimagic(state,pos))return [];
     return [pos];
   });
+}
+export function canonicalSnaPlacementCells(r:SummonHostRecord,actor:Combatant,geometry:ReturnType<SummonCastCanonicalBridge["inspectGeometry"]>,cl:number):Position[]{
+  if(!reference())return [];
+  return canonicalSummonPlacementCells(r,actor,geometry,C3A_SPELL_ID,cl);
+}
+export function validateSummonPlacementGroup(positions:readonly Position[],validCells:readonly Position[],expectedCount:number):boolean{
+  if(!Number.isSafeInteger(expectedCount)||expectedCount<1||positions.length!==expectedCount)return false;
+  const allowed=new Set(validCells.map(keyOf)),used=new Set<string>();
+  for(const pos of positions){
+    if(!validPosition(pos))return false;
+    const k=keyOf(pos);
+    if(!allowed.has(k)||used.has(k))return false;
+    used.add(k);
+  }
+  for(const a of positions)for(const b of positions)if(distanceFeet(a,b)>30)return false;
+  return true;
+}
+export function hasSummonPlacementCluster(validCells:readonly Position[],requiredCount:number):boolean{
+  if(requiredCount<=1)return validCells.length>=1;
+  if(validCells.length<requiredCount)return false;
+  // Backtracking search bounded by max summon count (5) to check whether at least
+  // `requiredCount` mutually <=30ft cells exist without guessing or fabricating space.
+  const search=(start:number,picked:Position[]):boolean=>{
+    if(picked.length===requiredCount)return true;
+    const need=requiredCount-picked.length;
+    for(let i=start;i<=validCells.length-need;i++){
+      const c=validCells[i]!;
+      if(picked.every(p=>distanceFeet(p,c)<=30)&&search(i+1,[...picked,c]))return true;
+    }
+    return false;
+  };
+  return search(0,[]);
 }
 function pending(r:SummonHostRecord){return hasBlockingPendingRolls(r.state)||hasPendingCombatResolution(r.state);}
 function dependencies(lock:LockedSummonCastRecord,extra:Partial<SummonHostDependencies>):SummonHostDependencies{
@@ -230,7 +268,7 @@ export function prepareSnaOneWolfCompletion(input:CompletionInput,host:SummonCas
 export function prepareSnaOneWolfSystemTransition(input:TransitionInput,host:SummonCastHost):PreparedTransaction|Manual{
   const lock=read(input,host,true);if(!lock||!host.canonical)return manual("host-or-canonical-bridge-unavailable");
   const r=lock.record,row=r.row;
-  if(!row||row.start.spellId!==C3A_SPELL_ID||row.start.optionKey!=="wolf"||row.start.count!=="one")return manual("unsupported-occurrence");
+  if(!row||!spellTier(row.start.spellId))return manual("unsupported-occurrence");
   const previous=row.history.find(e=>e.snapshot.expectedRevision===input.expectedRevision&&e.kind!=="complete");
   if(previous)return noop("transition",r);
   const decision=boundaryDecision(lock);

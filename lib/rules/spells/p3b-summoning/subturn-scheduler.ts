@@ -64,7 +64,7 @@ export function currentSummonSubturnActorId(state:CombatState):string|undefined 
  * Canonical casterTurn is the combat round (no independent increment, no RNG).
  * Later engine integration must call before skipInactive and after finalized
  * individual summon turns, never after an already advanced normal turn. */
-export function prepareSummonSubturn(expectedRevision:number,host:SummonSchedulerHost):Decision {
+export function prepareSummonSubturn(expectedRevision:number,host:SummonSchedulerHost,options?:{allowMultiCreature?:boolean}):Decision {
   const r=host.readCurrent();
   if(!r||!Number.isSafeInteger(expectedRevision)||r.revision!==expectedRevision||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER)return blocked("stale-host-revision");
   const state=r.state,ledger=state.temporarySummonsHost;
@@ -73,8 +73,9 @@ export function prepareSummonSubturn(expectedRevision:number,host:SummonSchedule
   if(hasBlockingPendingRolls(state)||hasPendingCombatResolution(state))return blocked("pending-canonical-resolution");
   const entries=Object.entries(ledger.occurrences).map(([id,o])=>({id,o,plan:replayAuthoritativeSummonLifecycle(o.row)}));
   if(entries.some(e=>!e.plan||e.o.row.lastCommittedRevision>r.revision||e.o.row.start.casterTurn>state.round))return blocked("unverified-lifecycle");
+  const multiEnabled=Boolean(options?.allowMultiCreature||ledger.enginePilot?.multiCreatureEnabled);
   const live=entries.filter(e=>e.plan?.kind==="casting"||e.plan?.kind==="completed"&&e.plan.actors.length>0);
-  if(live.length>1||live.some(e=>e.o.row.start.count!=="one"))return blocked("unsupported-multiple-summons");
+  if(live.length>1||(!multiEnabled&&live.some(e=>e.o.row.start.count!=="one")))return blocked("unsupported-multiple-summons");
   const anchor=state.initiative[state.turnIndex]?.id,cursor=ledger.scheduler;
   const action=(e:typeof entries[number],operation:Extract<Decision,{kind:"lifecycle"}>["operation"],temporaryActorId?:string):Decision=>
     seal({kind:"lifecycle",operation,occurrenceId:e.id,casterTurn:state.round,temporaryActorId,expectedRevision:r.revision,public:neutral} as const);
@@ -84,14 +85,16 @@ export function prepareSummonSubturn(expectedRevision:number,host:SummonSchedule
   if(state.status!=="active"||!anchor||!Number.isInteger(state.turnIndex))return blocked("invalid-anchor-boundary");
   const e=live[0];
   if(cursor&&(cursor.schemaVersion!==1||!Number.isInteger(cursor.round)||cursor.round<1||cursor.round>state.round||
-    !["acting","completed"].includes(cursor.phase)||!entries.some(e=>e.id===cursor.occurrenceId&&e.o.row.casterActorId===cursor.anchorActorId&&
-      (e.o.activeActorIds.includes(cursor.actorId)||e.o.removedActorIds.includes(cursor.actorId)))))return blocked("invalid-persisted-cursor");
+    !["acting","completed"].includes(cursor.phase)||!entries.some(x=>x.id===cursor.occurrenceId&&x.o.row.casterActorId===cursor.anchorActorId&&
+      (x.o.activeActorIds.includes(cursor.actorId)||x.o.removedActorIds.includes(cursor.actorId)))||
+    (cursor.completedActorIds!==undefined&&(!Array.isArray(cursor.completedActorIds)||cursor.completedActorIds.some(id=>typeof id!=="string"||!entries.some(x=>x.id===cursor.occurrenceId&&(x.o.activeActorIds.includes(id)||x.o.removedActorIds.includes(id))))))))return blocked("invalid-persisted-cursor");
   const activeCursor=cursor?.phase==="acting";
   if(activeCursor&&!cursorMatches(state,cursor))return blocked("subturn-not-finalized");
   if(!e){
     if(activeCursor&&entries.some(x=>x.id===cursor.occurrenceId&&x.o.removedActorIds.includes(cursor.actorId))){
       // Actor vanished after canonical resolution, but its slot cannot be replayed.
-      return cursorProposal(r,{...cursor,phase:"completed"},"finish");
+      const completed=cursor.completedActorIds?[...new Set([...cursor.completedActorIds,cursor.actorId])]:undefined;
+      return cursorProposal(r,{...cursor,phase:"completed",...(completed?{completedActorIds:completed}:{})},"finish");
     }
     return activeCursor?blocked("orphan-cursor"):ready();
   }
@@ -105,10 +108,14 @@ export function prepareSummonSubturn(expectedRevision:number,host:SummonSchedule
     if(anchor!==casterId||state.round<e.plan.completionCasterTurn)return ready();
     return r.boundary==="before-anchor"?action(e,"complete"):blocked("completion-requires-before-anchor");
   }
-  if(e.plan?.kind!=="completed"||e.plan.actors.length!==1||e.o.activeActorIds.length!==1)return blocked("unsupported-lifecycle");
-  const summoned=e.plan.actors[0]!,actor=state.combatants.find(c=>c.id===summoned.id);
-  if(!actor||e.o.activeActorIds[0]!==summoned.id||actor.temporarySummon?.turnAnchorActorId!==casterId||actor.temporarySummon.expiresBeforeCasterTurn!==e.plan.expiresBeforeCasterTurn)return blocked("unverified-temporary-actor");
-  if(actor.hp<=0||hasCondition(actor,"dead"))return action(e,"slain",actor.id);
+  if(e.plan?.kind!=="completed"||!e.plan.actors.length||e.o.activeActorIds.length!==e.plan.actors.length||(!multiEnabled&&(e.plan.actors.length!==1||e.o.activeActorIds.length!==1)))return blocked("unsupported-lifecycle");
+  const actors:NonNullable<ReturnType<typeof state.combatants.find>>[]=[];
+  for(const summoned of e.plan.actors){
+    const actor=state.combatants.find(c=>c.id===summoned.id);
+    if(!actor||!e.o.activeActorIds.includes(summoned.id)||actor.temporarySummon?.turnAnchorActorId!==casterId||actor.temporarySummon.expiresBeforeCasterTurn!==e.plan.expiresBeforeCasterTurn)return blocked("unverified-temporary-actor");
+    if(actor.hp<=0||hasCondition(actor,"dead"))return action(e,"slain",actor.id);
+    actors.push(actor);
+  }
   // A missing caster *body* is okay if the initiative position remains.
   // If the slot itself disappears, do not invent another or advance early.
   // At the following round the fixed expiry boundary is certainly past.
@@ -116,12 +123,31 @@ export function prepareSummonSubturn(expectedRevision:number,host:SummonSchedule
      state.round===e.plan.expiresBeforeCasterTurn&&index>=0&&state.turnIndex>=index)return action(e,"expire");
   if(index<0)return blocked("missing-caster-anchor");
   if(activeCursor){
-    if(cursor.occurrenceId!==e.id||cursor.actorId!==actor.id)return blocked("cursor-actor-mismatch");
-    if(r.boundary==="after-subturn-finalized")return cursorProposal(r,{...cursor,phase:"completed"},"finish");
-    return seal({kind:"resume-subturn",actorId:actor.id,anchorActorId:casterId,expectedRevision:r.revision,public:neutral} as const);
+    if(cursor.occurrenceId!==e.id)return blocked("cursor-actor-mismatch");
+    if(!actors.some(a=>a.id===cursor.actorId)){
+      // Current summoned actor vanished mid-subturn while siblings remain alive.
+      if(e.o.removedActorIds.includes(cursor.actorId)){
+        const completed=[...new Set([...(cursor.completedActorIds??[]),cursor.actorId])];
+        return cursorProposal(r,{...cursor,phase:"completed",completedActorIds:completed},"finish");
+      }
+      return blocked("cursor-actor-mismatch");
+    }
+    if(r.boundary==="after-subturn-finalized"){
+      const completed=multiEnabled?[...new Set([...(cursor.completedActorIds??[]),cursor.actorId])]:undefined;
+      return cursorProposal(r,{...cursor,phase:"completed",...(completed?{completedActorIds:completed}:{})},"finish");
+    }
+    return seal({kind:"resume-subturn",actorId:cursor.actorId,anchorActorId:casterId,expectedRevision:r.revision,public:neutral} as const);
   }
   if(anchor!==casterId)return ready();
-  if(cursor?.phase==="completed"&&cursorMatches(state,cursor))return cursor.occurrenceId===e.id?ready():blocked("unexpected-new-occurrence-on-anchor");
+  if(cursor?.phase==="completed"&&cursorMatches(state,cursor)){
+    if(cursor.occurrenceId!==e.id)return blocked("unexpected-new-occurrence-on-anchor");
+    if(!multiEnabled)return ready();
+    const done=new Set(cursor.completedActorIds??[cursor.actorId]);
+    const nextActor=actors.find(a=>!done.has(a.id));
+    if(!nextActor)return ready();
+    if(r.boundary!=="before-anchor")return blocked("subturn-requires-before-anchor");
+    return cursorProposal(r,{schemaVersion:1,round:state.round,anchorActorId:casterId,anchorInitiativeIndex:index,occurrenceId:e.id,actorId:nextActor.id,phase:"acting",completedActorIds:[...done]},"begin");
+  }
   if(r.boundary!=="before-anchor")return blocked("subturn-requires-before-anchor");
-  return cursorProposal(r,{schemaVersion:1,round:state.round,anchorActorId:casterId,anchorInitiativeIndex:index,occurrenceId:e.id,actorId:actor.id,phase:"acting"},"begin");
+  return cursorProposal(r,{schemaVersion:1,round:state.round,anchorActorId:casterId,anchorInitiativeIndex:index,occurrenceId:e.id,actorId:actors[0]!.id,phase:"acting",...(multiEnabled?{completedActorIds:[]}:{})},"begin");
 }

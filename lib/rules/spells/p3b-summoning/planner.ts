@@ -16,6 +16,8 @@ interface HostStart {
   casterAlignment?:Alignment; deityAlignment?:Alignment; divineNoDeity?:boolean;
   /** Caller resolved and authorized exact owned slot/components/school/turn. */
   sourceAuthorized:boolean; componentsAvailable:boolean; canConcentrate:boolean;
+  /** Opt-in flag set only when the host commits to applying SRD Celestial/Fiendish templates. */
+  allowVerifiedTemplates?:boolean;
 }
 interface HostBinding {
   /** Verified current persisted row under the host CAS; not user input. */
@@ -51,11 +53,13 @@ export interface CastingPlan {
   revisionAtStart:number; spellId:SummonSpellId;option:Readonly<SummonOption>;count:Count;casterLevel:number;
   startedCasterTurn:number;completionCasterTurn:number;rangeFeet:number;public:Neutral;
   requiresExactSlotAndFullRoundCommit:true; durationStartsOnCompletion:true;
+  allowVerifiedTemplates?:true;
 }
 export interface SummonProposalActor {
   /** Identifier purely proposed, not combatants; independent temporary entity, no global counterpart. */
   id:string;sourceMonsterId:string;ownerActorId:string;controllerId:string;position:Position;
   alignment:Alignment; expiresBeforeCasterTurn:number;
+  appliedTemplate?:SummonOption["template"];
   actsImmediatelyOnCasterTurn:true; initiativePolicy:"act-on-caster-turn-not-extra-roll";
   defaultBehavior:"attack-enemies"; directsOtherActionsOnlyIfCanCommunicate:true;
   temporary:true; companion:false; awardsXP:false; dropsLoot:false; persistentInventory:false;
@@ -93,12 +97,13 @@ export function planSummonStart(ctx:Readonly<HostStart>):CastingPlan|Blocked{
     if(option.descriptors.some(d=>opposes(ctx.casterAlignment!,d)||(ctx.deityAlignment&&opposes(ctx.deityAlignment,d))))return no("blocked","opposed-descriptor");
   }
   // These entries cannot silently use the untemplated base/satyr with pipes.
-  if(option.template||option.variantManual||!option.baseMonsterId||!isArenaMonsterId(option.baseMonsterId))return no("manual","exact-monster-variant-not-implemented");
+  const templateAllowed=!option.template||ctx.allowVerifiedTemplates===true;
+  if(!templateAllowed||option.variantManual||!option.baseMonsterId||!isArenaMonsterId(option.baseMonsterId))return no("manual","exact-monster-variant-not-implemented");
   if(ctx.spellSource==="domain:animal"&&getMonster(option.baseMonsterId).type!=="Animal")return no("blocked","animal-domain-animal-only");
   const plan:CastingPlan=freeze({kind:"casting",executable:false,actionId:ctx.actionId,encounterId:ctx.encounterId,actorId:ctx.actorId,controllerId:ctx.controllerId,actorIdNamespace:ctx.actorIdNamespace,
     revisionAtStart:ctx.expectedRevision,spellId:ctx.spellId,option,count:ctx.count,casterLevel:ctx.casterLevel,
     startedCasterTurn:ctx.casterTurn,completionCasterTurn:ctx.casterTurn+1,rangeFeet:25+5*Math.floor(ctx.casterLevel/2),public:neutral,
-    requiresExactSlotAndFullRoundCommit:true,durationStartsOnCompletion:true});
+    requiresExactSlotAndFullRoundCommit:true,durationStartsOnCompletion:true,...(option.template&&ctx.allowVerifiedTemplates?{allowVerifiedTemplates:true as const}:{})});
   confirmedPlan.add(plan);return plan;
 }
 /** Canonical fingerprint for comparison with the current authoritative row.
@@ -141,7 +146,8 @@ export function completeSummon(plan:SummonLifecycle,ctx:Readonly<HostCompletion>
   if(ctx.casterTurn!==plan.completionCasterTurn)return no("blocked","not-completion-boundary");
   if(!ctx.environmentVerified||!ctx.flatGeometryVerified||!ctx.casterSingleCellGrounded||!ctx.placementSupported)return no("manual","unmodeled-environment");
   const id=plan.option.baseMonsterId;
-  if(plan.option.template||plan.option.variantManual||!id||!isArenaMonsterId(id))return no("manual","variant-not-modeled");
+  const templateAllowed=!plan.option.template||plan.allowVerifiedTemplates===true;
+  if(!templateAllowed||plan.option.variantManual||!id||!isArenaMonsterId(id))return no("manual","variant-not-modeled");
   const roll=ctx.countDie;
   const count=plan.count==="one"?(roll===undefined?1:0):plan.count==="d3"?(Number.isInteger(roll)&&roll!>=1&&roll!<=3?roll!:0):(Number.isInteger(roll)&&roll!>=1&&roll!<=4?roll!+1:0);
   if(count<1||ctx.positions.length!==count)return no("blocked","invalid-canonical-count-or-placements");
@@ -164,7 +170,7 @@ export function completeSummon(plan:SummonLifecycle,ctx:Readonly<HostCompletion>
   const expires=ctx.casterTurn+plan.casterLevel;
   const prefix=plan.actorIdNamespace.toLowerCase();
   const actors=ctx.positions.map((position,i):SummonProposalActor=>({id:"summon:"+prefix+":"+i,sourceMonsterId:id,ownerActorId:plan.actorId,controllerId:plan.controllerId,
-    position:{...position},alignment:plan.option.alignment,expiresBeforeCasterTurn:expires,actsImmediatelyOnCasterTurn:true,initiativePolicy:"act-on-caster-turn-not-extra-roll",
+    position:{...position},alignment:plan.option.alignment,expiresBeforeCasterTurn:expires,...(plan.option.template?{appliedTemplate:plan.option.template}:{}),actsImmediatelyOnCasterTurn:true,initiativePolicy:"act-on-caster-turn-not-extra-roll",
     defaultBehavior:"attack-enemies",directsOtherActionsOnlyIfCanCommunicate:true,temporary:true,companion:false,awardsXP:false,dropsLoot:false,persistentInventory:false,cannotSummon:true,cannotTeleportOrPlanarTravel:true}));
   return seal({kind:"completed",executable:false,actionId:plan.actionId,encounterId:plan.encounterId,actorId:plan.actorId,expiresBeforeCasterTurn:expires,actors,despawnedActorIds:[],public:neutral});
 }
