@@ -27,6 +27,7 @@ import {
   type GmPcControlLeaseRecord,
 } from "./pc-control";
 import { projectSessionSnapshot } from "./projection";
+import { gmCampaignSettingsSchema } from "./schemas";
 import {
   DEFAULT_GM_CAMPAIGN_SETTINGS,
   type GmEncounterDraft,
@@ -569,5 +570,21 @@ describe("Fatia B — Flag fail-closed, Política de Recursos e Resolver Central
     );
     expect(res.run.combat.pendingAoo).toBeUndefined();
     expect(res.summary).toContain("Recusou Ataque de Oportunidade");
+  });
+
+  it("gmCampaignSettingsSchema preserva hideSaveDcFromPlayers e rollTimerMode ao salvar políticas de ausência", () => {
+    const parsed = gmCampaignSettingsSchema.parse({
+      ...DEFAULT_GM_CAMPAIGN_SETTINGS,
+      hideSaveDcFromPlayers: true,
+      rollTimerMode: "narrative-no-deadline",
+      absenceControlPolicy: {
+        ...DEFAULT_GM_CAMPAIGN_ABSENCE_POLICY,
+        allowTemporaryControl: true,
+        allowExternalCopilot: true,
+      },
+    });
+    expect(parsed.hideSaveDcFromPlayers).toBe(true);
+    expect(parsed.rollTimerMode).toBe("narrative-no-deadline");
+    expect(parsed.absenceControlPolicy?.allowExternalCopilot).toBe(true);
   });
 });

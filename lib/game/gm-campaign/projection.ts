@@ -1962,6 +1962,7 @@ export function projectSessionSnapshot(input: {
       ? { pcTemporaryControlEnabled: input.pcTemporaryControlEnabled }
       : {}),
     activePcControlLeases: publicActiveLeases,
+    ...(peerDelegationView ? { peerDelegation: peerDelegationView } : {}),
     ...(projectedParticipation.length > 0
       ? { sessionParticipation: projectedParticipation }
       : {}),

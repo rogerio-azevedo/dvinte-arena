@@ -84,6 +84,8 @@ export const gmCampaignSettingsSchema = z.object({
   shopPolicy: gmShopPolicySchema.optional(),
   absenceControlPolicy: gmCampaignAbsencePolicySchema.optional(),
   absenceRewardPolicy: gmCampaignAbsenceRewardPolicySchema.optional(),
+  rollTimerMode: z.enum(["timed-10s", "narrative-no-deadline"]).optional(),
+  hideSaveDcFromPlayers: z.boolean().optional(),
   aooTimerSeconds: z.number().int().min(3).max(120).nullable().optional(),
 });
 

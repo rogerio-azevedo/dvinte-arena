@@ -491,6 +491,7 @@ describe.skipIf(!HAS_QA_DB)(
 
       // Anti-subdelegação: P2 tenta re-delegar Ramza (h1Id) para P3 -> 403!
       gmSnap = await readGmSnap(sid);
+      expect(gmSnap.peerDelegation?.activeLeases.some((l) => l.id === peerLease.id)).toBe(true);
       const subDel = await peerRoute.POST(
         req(`/api/mesa/${campaignId}/sessoes/${sid}/peer-delegation`, {
           method: "POST",

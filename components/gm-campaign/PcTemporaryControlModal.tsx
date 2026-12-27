@@ -70,6 +70,10 @@ export function PcTemporaryControlModal({
   const [authorizedClientId, setAuthorizedClientId] = useState(
     authorizedAbsentPcClients[0]?.clientId ?? "",
   );
+  const effectiveAuthorizedClientId =
+    authorizedAbsentPcClients.some((c) => c.clientId === authorizedClientId)
+      ? authorizedClientId
+      : (authorizedAbsentPcClients[0]?.clientId ?? "");
   const [reason, setReason] = useState(
     isPendingAoo
       ? `${ownerAlias} ausente durante reação (AoO)`
@@ -106,7 +110,7 @@ export function PcTemporaryControlModal({
         );
         return;
       }
-      if (!authorizedClientId) {
+      if (!effectiveAuthorizedClientId) {
         setLocalError("Selecione explicitamente o cliente OAuth autorizado do Copiloto.");
         return;
       }
@@ -118,7 +122,7 @@ export function PcTemporaryControlModal({
       await onConfirm({
         combatantId: heroId,
         controller,
-        ...(controller === "copilot" ? { authorizedClientId } : {}),
+        ...(controller === "copilot" ? { authorizedClientId: effectiveAuthorizedClientId } : {}),
         reason: reason.trim(),
         scopeKind: effectiveScope,
         ...(effectiveScope === "max_rounds" ? { maxRoundsCount } : {}),
@@ -235,7 +239,7 @@ export function PcTemporaryControlModal({
                 Cliente OAuth autorizado (obrigatório) *
               </span>
               <select
-                value={authorizedClientId}
+                value={effectiveAuthorizedClientId}
                 onChange={(e) => setAuthorizedClientId(e.target.value)}
                 className="rounded-lg border border-violet-700/60 bg-[#140f0c] px-2.5 py-2 text-xs text-[#f3e6d0]"
               >
@@ -390,7 +394,7 @@ export function PcTemporaryControlModal({
             </button>
             <button
               type="submit"
-              disabled={busy || (!canManual && !canAi)}
+              disabled={busy || (!canManual && !canAi && !canCopilot)}
               className="rounded-lg bg-[#c45c26] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d9692f] disabled:opacity-50"
             >
               {busy ? "Ativando..." : "Confirmar controle temporário"}
