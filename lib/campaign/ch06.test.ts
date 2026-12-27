@@ -258,6 +258,44 @@ describe("Chapter 06 — Floresta Esquecida", () => {
     expect(allHashes.size).toBe(9);
   });
 
+  test("maps all Chapter 06 encounter, scene, and ending banners to real 16:9 WebP narrative scenes (no ground/map textures) while preserving battle maps", () => {
+    const expectedStagePosters: Record<string, { url: string; width: number; height: number }> = {
+      "forest-arrival": { url: CHAPTER06_MEDIA_CONTRACT.poster, width: 1280, height: 720 },
+      "forest-approach": { url: CHAPTER06_DECISION_MEDIA.approachRoots, width: 1280, height: 720 },
+      "forest-scouts": { url: CHAPTER06_DECISION_MEDIA.approachRoots, width: 1280, height: 720 },
+      "forest-choice": { url: CHAPTER06_DECISION_MEDIA.daraCrossroads, width: 1280, height: 720 },
+      "forest-rescue": { url: CHAPTER06_DECISION_MEDIA.routeNiloShelter, width: 960, height: 540 },
+      "forest-healer": { url: CHAPTER06_DECISION_MEDIA.routeNiloShelter, width: 960, height: 540 },
+      "forest-nest-clue": { url: CHAPTER06_DECISION_MEDIA.nestClue, width: 1280, height: 720 },
+      "forest-predator": { url: CHAPTER06_DECISION_MEDIA.nestClue, width: 1280, height: 720 },
+      "forest-ending": { url: CHAPTER06_DECISION_MEDIA.routeStoneGorge, width: 960, height: 540 },
+    };
+
+    expect(CHAPTER06_JOURNEY.stages.map((s) => s.id)).toEqual(Object.keys(expectedStagePosters));
+
+    for (const stage of CHAPTER06_JOURNEY.stages) {
+      const expected = expectedStagePosters[stage.id];
+      expect(expected).toBeDefined();
+      expect(stage.posterUrl).toBe(expected!.url);
+      expect(stage.posterUrl).toMatch(/^\/campaign\/valedoria\/scenes\/ch06-[a-z0-9-]+\.webp$/);
+      expect(stage.posterUrl).not.toContain("/ground/");
+      expect(stage.posterUrl).not.toContain("/maps/");
+
+      const info = readRealWebpInfo(stage.posterUrl!);
+      expect(info.width).toBe(expected!.width);
+      expect(info.height).toBe(expected!.height);
+      expect(info.bytes).toBeGreaterThan(30_000);
+    }
+
+    // Battle map backgrounds and 3D ground textures stay intact
+    expect(FOREST_SCOUTS_ENCOUNTER.map.background).toBe("/maps/clareira.jpg");
+    expect(FOREST_RESCUE_ENCOUNTER.map.background).toBe("/maps/clareira.jpg");
+    expect(FOREST_PREDATOR_ENCOUNTER.map.background).toBe("/maps/pantano.jpg");
+    expect(CAMPAIGN_GROUND[campaignBattlePreset(FOREST_SCOUTS_ENCOUNTER.id)!].asset).toBe("forest-moss-trail.webp");
+    expect(CAMPAIGN_GROUND[campaignBattlePreset(FOREST_RESCUE_ENCOUNTER.id)!].asset).toBe("forest-moss-trail.webp");
+    expect(CAMPAIGN_GROUND[campaignBattlePreset(FOREST_PREDATOR_ENCOUNTER.id)!].asset).toBe("forest-root-nest.webp");
+  });
+
   test("validates all 3 Ch06 maps, vertical terrain layouts, web difficult-terrain zones, 3D scenery presets, and post-combat clues", () => {
     const encounters = [FOREST_SCOUTS_ENCOUNTER, FOREST_RESCUE_ENCOUNTER, FOREST_PREDATOR_ENCOUNTER];
     for (const enc of encounters) {

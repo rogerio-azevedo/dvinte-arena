@@ -3,8 +3,10 @@ import type { Position, TerrainLayout } from "@/lib/rules/types";
 
 /**
  * Contrato de mídia do Capítulo 6 (Floresta Esquecida).
- * As cenas usam fallback real existente em disco (texturas/mapas autorais) + prosa completa
- * enquanto os vídeos Flow e ilustrações dedicadas são produzidos em paralelo.
+ * Todas as 9 etapas usam artes narrativas WebP existentes em `public/campaign/valedoria/scenes/`
+ * (`CHAPTER06_MEDIA_CONTRACT.poster` + `CHAPTER06_DECISION_MEDIA`).
+ * Vídeos Flow adicionais e retratos/pôsteres dedicados ainda ausentes em disco
+ * (`daraChoiceVideo`, `daraPoster`, `niloPoster`, `tecelaPoster`) seguem pendentes.
  */
 export const CHAPTER06_MEDIA_CONTRACT = {
   introVideo: "/campaign/valedoria/ch06-intro.mp4",
@@ -31,13 +33,6 @@ export const CHAPTER06_DECISION_MEDIA = {
   nestClue: "/campaign/valedoria/scenes/ch06-nest-clue.webp",
   routeNestRidge: "/campaign/valedoria/scenes/ch06-route-nest-ridge.webp",
   routeNestCorridor: "/campaign/valedoria/scenes/ch06-route-nest-corridor.webp",
-} as const;
-
-const CH06_FALLBACK_MEDIA = {
-  trail: "/campaign/valedoria/ground/forest-moss-trail.webp",
-  clearing: "/maps/clareira.jpg",
-  hollow: "/maps/pantano.jpg",
-  nest: "/campaign/valedoria/ground/forest-root-nest.webp",
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -592,7 +587,7 @@ export const CHAPTER06_JOURNEY: CampaignJourneyDefinition = {
       id: "forest-scouts",
       kind: "encounter",
       title: "Trilha das raízes",
-      posterUrl: CH06_FALLBACK_MEDIA.trail,
+      posterUrl: CHAPTER06_DECISION_MEDIA.approachRoots,
       prose: [
         "As aranhas batedoras emergem das frestas entre os troncos. As manchas prateadas de teia no centro custam o dobro de movimento; a crista elevada ao norte e a trilha sul oferecem piso firme e cobertura contra disparos de teia.",
         "Use terreno, cobertura e alcance para quebrar a emboscada sem ficar enredado no meio da clareira.",
@@ -642,7 +637,7 @@ export const CHAPTER06_JOURNEY: CampaignJourneyDefinition = {
       id: "forest-rescue",
       kind: "encounter",
       title: "Abrigo do curandeiro",
-      posterUrl: CH06_FALLBACK_MEDIA.trail,
+      posterUrl: CHAPTER06_DECISION_MEDIA.routeNiloShelter,
       prose: [
         "A lanterna de Nilo ainda brilha junto à entrada do abrigo de madeira, mas aranhas patrulham a clareira. Um tronco colossal divide o acesso em duas rotas táticas: a passarela seca de raízes elevadas ao norte (sem teias) e a baixada larga ao sul (com teias no atalho central e cobertura de rochas).",
         "Escolham como dividir ou concentrar o avanço para limpar o abrigo e libertar Nilo.",
@@ -664,7 +659,8 @@ export const CHAPTER06_JOURNEY: CampaignJourneyDefinition = {
       id: "forest-healer",
       kind: "scene",
       title: "O relato de Nilo",
-      posterUrl: CH06_FALLBACK_MEDIA.clearing,
+      // Pendente retrato/cena dedicado de Nilo (CHAPTER06_MEDIA_CONTRACT.niloPoster); usa a arte real do abrigo de ervas.
+      posterUrl: CHAPTER06_DECISION_MEDIA.routeNiloShelter,
       prose: [
         "Nilo, curandeiro adulto de olhar atento, recolhe o alforje de ervas e agradece com firmeza. “Um carro de lona passou enquanto eu recolhia plantas. Ouvi um guarda dizer: ‘A pedra vai para Racha-Pedra.’ Fiquem atentos; a garganta não perdoa distrações.”",
         "Antes de retornar com Dara por um trilho seguro, ele deixa um aviso tático: “A saída para o desfiladeiro foi tomada pela Tecelã das Raízes. O centro do oco está coberto de teias grossas e crias patrulham o corredor sul — mas as raízes ao norte formam um terraço seco elevado.”",
@@ -707,7 +703,8 @@ export const CHAPTER06_JOURNEY: CampaignJourneyDefinition = {
       id: "forest-predator",
       kind: "encounter",
       title: "A Tecelã das Raízes",
-      posterUrl: CH06_FALLBACK_MEDIA.nest,
+      // Pendente pôster dedicado da criatura (CHAPTER06_MEDIA_CONTRACT.tecelaPoster); usa a arte real do oco do ninho.
+      posterUrl: CHAPTER06_DECISION_MEDIA.nestClue,
       prose: [
         "A Tecelã das Raízes ergue as patas dianteiras sob o facho pálido do oco ancestral. Com porte Grande (2×2), alcance de 3 metros, veneno debilitante e teias de longo alcance, ela tenta prender o grupo nos trechos enredados enquanto suas crias flanqueiam pelos corredores laterais.",
         "Use os pilares de raiz como cobertura contra teias, controle a prioridade das ajudantes e aproveite o terraço norte ou o corredor firme ao sul para vencer o encontro.",
@@ -725,7 +722,7 @@ export const CHAPTER06_JOURNEY: CampaignJourneyDefinition = {
       id: "forest-ending",
       kind: "ending",
       title: "A marca da garganta",
-      posterUrl: CH06_FALLBACK_MEDIA.hollow,
+      posterUrl: CHAPTER06_DECISION_MEDIA.routeStoneGorge,
       prose: [
         "Com a saída livre, vocês encontram na rocha junto à encosta a marca entalhada de uma torre ao lado de um risco apontando diretamente para o Desfiladeiro. O comboio que transporta a contrachave deixou a mata e subiu rumo à Garganta de Pedra e à Torre de Racha-Pedra.",
         "Dara acena da linha das árvores enquanto a névoa fria das montanhas anuncia o próximo trecho da jornada. Se Nilo foi resgatado, segue em segurança de volta ao abrigo com ela; o caminho até o Capítulo 7 (Desfiladeiro) está traçado.",
