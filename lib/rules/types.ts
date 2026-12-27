@@ -2033,6 +2033,14 @@ export interface PendingHellfireShield {
   conCost: 1;
 }
 
+/** Visible witnesses of a positional flanking bonus. Derived from a viewer projection;
+ * never a combat action, persisted rule, or source of attack modifiers. */
+export interface FlankingHint {
+  targetId: string;
+  attackerId: string;
+  allyId: string;
+}
+
 export interface CombatState {
   seed: number;
   rngState: number;
@@ -2040,6 +2048,8 @@ export interface CombatState {
   turnIndex: number;
   initiative: { id: string; total: number; dex: number; bonus?: number; natural?: number; tieBreakerRoll?: number }[];
   combatants: Combatant[];
+  /** Visual-only safe hints for redacted combatants. Recomputed on every projection. */
+  flankingHints?: FlankingHint[];
   map: ArenaMap;
   log: CombatEvent[];
   status: "active" | "party_won" | "party_lost";

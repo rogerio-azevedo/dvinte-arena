@@ -2,8 +2,9 @@ import { getMonster } from "@/lib/data/srd/monsters";
 import { getAnimalCompanionSpecies } from "./companions";
 import { combatantElevationFeet } from "./terrain";
 import { visionMagicSuppressedAt } from "./vision-magic";
-import type { ArenaMap, Combatant, CombatState } from "./types";
-import { hasSpecialSenseToTarget, resolveVisionProfile, type VisionObserver } from "./vision";
+import { glitterdustHidePenalty } from "./spells/p2-rules";
+import type { ArenaMap, Combatant, CombatState, Team } from "./types";
+import { hasSpecialSenseToTarget, isCombatantInvisible, isTargetPreciselyDetected, resolveVisionProfile, type VisionObserver } from "./vision";
 
 /** Usa os sentidos documentados da criatura original. Forma Selvagem (alternate form)
  * não concede qualidades especiais da forma. Companheiros antigos podem usar espécie canônica.
@@ -60,4 +61,69 @@ export function hasBlindsightOnTarget(
     },
     "blindsight",
   );
+}
+
+/** Same magical/zone perception policy for online Arena and local board previews. */
+export function computeHiddenEnemyIdsForTeam(combat: CombatState, viewerTeam: Team): Set<string> {
+  const hiddenEnemyIds = new Set<string>();
+  if (combat.status !== "active") return hiddenEnemyIds;
+  const combatants = combat.combatants ?? [];
+  const viewerAllies = combatants.filter((c) => c.team === viewerTeam);
+  const hasSpatialMap = Boolean(
+    combat.map &&
+      typeof combat.map.width === "number" &&
+      typeof combat.map.height === "number" &&
+      viewerAllies.every((ally) => Boolean(ally.position)),
+  );
+  if (!hasSpatialMap) return hiddenEnemyIds;
+
+  const hasFogZones = Boolean(
+    combat.zones?.some((z) => z.expiresRound >= combat.round && z.obscuresVision),
+  );
+  const hasPotentiallyHiddenEnemy =
+    hasFogZones ||
+    combatants.some(
+      (enemy) =>
+        enemy.team !== viewerTeam &&
+        Boolean(enemy.activeEffects?.length) &&
+        isCombatantInvisible(enemy, false),
+    );
+  if (!hasPotentiallyHiddenEnemy) return hiddenEnemyIds;
+
+  const observers = viewerAllies.map((ally) =>
+    combatantVisionObserver(combat.map, ally, undefined, combat),
+  );
+  const allOpen = {
+    enabled: false,
+    width: combat.map.width,
+    height: combat.map.height,
+    cells: new Uint8Array(combat.map.width * combat.map.height).fill(4),
+  };
+  const emptyOverride = { forcedVisible: [], forcedHidden: [] };
+
+  for (const enemy of combatants) {
+    if (enemy.team === viewerTeam || !enemy.position) continue;
+    const suppressed = visionMagicSuppressedAt(combat, enemy);
+    const inv = isCombatantInvisible(enemy, suppressed);
+    if (!inv && !hasFogZones) continue;
+    const target = {
+      position: enemy.position,
+      size: enemy.size ?? "medium",
+      elevationFeet: combatantElevationFeet(combat.map, enemy),
+      invisible: inv,
+    };
+    const detected = observers.some((observer) =>
+      isTargetPreciselyDetected({
+        map: combat.map,
+        observer,
+        visualProjection: allOpen,
+        target,
+        gmOverride: emptyOverride,
+        combat,
+        hidePenalty: glitterdustHidePenalty(enemy, suppressed),
+      }),
+    );
+    if (!detected) hiddenEnemyIds.add(enemy.id);
+  }
+  return hiddenEnemyIds;
 }

@@ -2801,6 +2801,7 @@ function SessionTableLive({
             <ArenaBoard3D
               ref={boardRef}
               combat={boardDisplayCombat}
+              flankingGmView={isGmUi}
               defeatedVisualIds={encounter ? presentation.defeatedVisualIds : undefined}
               scenePreset={
                 encounter ? encounter.scenePreset : snapshot.scene.scenePreset

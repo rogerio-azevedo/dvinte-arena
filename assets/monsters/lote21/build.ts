@@ -1,3 +1,4 @@
+import { buildAthach } from "./athach";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -26,14 +27,14 @@ interface HumanoidSpec {
   dark: number;
   cloth: number;
   eyeCol?: number;
-  variant: "green-hag" | "sea-hag" | "grimlock" | "phthisic" | "sahuagin" | "athach" | "choker";
+  variant: "green-hag" | "sea-hag" | "grimlock" | "phthisic" | "sahuagin" | "choker";
 }
 
 function buildAberrantHumanoid(cfg: HumanoidSpec, impactCueMs: number) {
   const { rock, rod, lit, finish } = sculpt();
   const sc = cfg.scale;
   const eyeMat = cfg.eyeCol !== undefined ? lit(cfg.eyeCol) : null;
-  const bulk = cfg.variant === "athach" ? 1.24 : cfg.variant === "phthisic" ? 1.12 : cfg.variant === "choker" ? 0.96 : 1.0;
+  const bulk = cfg.variant === "phthisic" ? 1.12 : cfg.variant === "choker" ? 0.96 : 1.0;
   const hunch = cfg.variant === "green-hag" || cfg.variant === "sea-hag" || cfg.variant === "phthisic" || cfg.variant === "choker" ? 0.1 * sc : 0.04 * sc;
 
   const root = new T.Group();
@@ -82,9 +83,6 @@ function buildAberrantHumanoid(cfg: HumanoidSpec, impactCueMs: number) {
     // Huge split fanged maw & psionic brow glow
     rock(head, lit(0xba5eff), [0, 0.21 * sc, 0.02 * sc], [0.06 * sc, 0.05 * sc, 0.12 * sc], [0, 0, 0], true);
     for (const s of SIDES) rod(head, 0xe8e2d4, [s * 0.06 * sc, 0.02 * sc, 0.14 * sc], [s * 0.06 * sc, 0.08 * sc, 0.16 * sc], 0.015 * sc, 0.004 * sc, 4);
-  } else if (cfg.variant === "athach") {
-    // Heavy brow + twin lower tusks!
-    for (const s of SIDES) rod(head, 0xe8dec6, [s * 0.07 * sc, 0.02 * sc, 0.13 * sc], [s * 0.08 * sc, 0.1 * sc, 0.18 * sc], 0.02 * sc, 0.005 * sc, 4);
   }
   if (eyeMat) {
     for (const s of SIDES) {
@@ -92,8 +90,8 @@ function buildAberrantHumanoid(cfg: HumanoidSpec, impactCueMs: number) {
     }
   }
 
-  // Arms! Choker has super-long flexible tentacle arms; Athach gets a THIRD CHEST ARM!
-  const armR = (cfg.variant === "athach" ? 0.075 : cfg.variant === "choker" ? 0.044 : 0.056) * sc;
+  // Arms! Choker has super-long flexible tentacle arms.
+  const armR = (cfg.variant === "choker" ? 0.044 : 0.056) * sc;
   const armLen = cfg.variant === "choker" ? 1.55 : 1.0;
 
   const armUpL = joint(torso, "ArmUpL", [0.24 * sc * bulk, torsoH * 0.84, hunch]);
@@ -106,19 +104,7 @@ function buildAberrantHumanoid(cfg: HumanoidSpec, impactCueMs: number) {
   const armLowR = joint(armUpR, "ArmLowR", [-0.05 * sc, -0.22 * sc * armLen, 0.08 * sc * armLen]);
   rod(armLowR, cfg.dark, [0, 0, 0], [0, -0.16 * sc * armLen, 0.22 * sc * armLen], armR * 0.85, armR * 0.72, 5);
 
-  let armChest: T.Group | undefined;
-  if (cfg.variant === "athach") {
-    // Iconic Athach THIRD ARM erupting straight from the center of its chest!
-    armChest = joint(torso, "ArmChest", [0, torsoH * 0.48, hunch + 0.22 * sc]);
-    rod(armChest, cfg.skin, [0, 0, 0], [0, -0.1 * sc, 0.26 * sc], 0.068 * sc, 0.056 * sc, 5);
-    rod(armChest, cfg.dark, [0, -0.1 * sc, 0.26 * sc], [0, -0.06 * sc, 0.52 * sc], 0.054 * sc, 0.044 * sc, 5);
-    for (const dx of [-0.03, 0, 0.03]) {
-      rod(armChest, 0xe0d8c0, [dx * sc, -0.06 * sc, 0.52 * sc], [dx * sc, -0.1 * sc, 0.66 * sc], 0.015 * sc, 0.004 * sc, 4);
-    }
-    // Huge morningstar in right hand
-    rod(armLowR, 0x5c3c22, [0, -0.18 * sc, 0.16 * sc], [0, 0.24 * sc, 0.82 * sc], 0.03 * sc, 0.058 * sc, 6);
-    rock(armLowR, 0x8a929c, [0, 0.24 * sc, 0.82 * sc], [0.105 * sc, 0.105 * sc, 0.105 * sc], [0, 0, 0], true);
-  } else if (cfg.variant === "grimlock") {
+  if (cfg.variant === "grimlock") {
     // Crude Underdark battleaxe in right hand
     rod(armLowR, 0x5c3e26, [0, -0.18 * sc, 0.14 * sc], [0, 0.22 * sc, 0.76 * sc], 0.026 * sc, 0.024 * sc, 5);
     rock(armLowR, 0x9aa4ae, [0, 0.2 * sc, 0.68 * sc], [0.03 * sc, 0.18 * sc, 0.14 * sc], [0.22, 0, 0], true);
@@ -137,7 +123,7 @@ function buildAberrantHumanoid(cfg: HumanoidSpec, impactCueMs: number) {
     rock(tail, 0x48b69e, [0, -0.04 * sc, -0.52 * sc], [0.024 * sc, 0.12 * sc, 0.1 * sc], [0.2, 0, 0], true);
   }
 
-  const legR = (cfg.variant === "athach" ? 0.088 : 0.064) * sc;
+  const legR = 0.064 * sc;
   const thighL = joint(body, "ThighL", [0.11 * sc * bulk, -0.04 * sc, 0]);
   rod(thighL, cfg.cloth, [0, 0, 0], [0, -0.22 * sc, 0.04 * sc], legR, legR * 0.84, 5);
   const shinL = joint(thighL, "ShinL", [0, -0.22 * sc, 0.04 * sc]);
@@ -184,7 +170,6 @@ function buildAberrantHumanoid(cfg: HumanoidSpec, impactCueMs: number) {
     armLowR.rotation.set(-0.28 - 0.3 * load + 0.38 * strike, 0, 0);
     armUpL.rotation.set(-armWalk - 1.05 * load - 0.9 * strike - 0.35 * fall, 0, 0.18 + 0.42 * fall);
     armLowL.rotation.set(-0.28 - 0.25 * load + 0.35 * strike, 0, 0);
-    if (armChest) armChest.rotation.set(-0.55 * load + 0.3 * strike + 0.12 * sin(u) * (1 - fall), 0.18 * sin(u) * (1 - fall), 0);
     if (tail) tail.rotation.set(0.1 * sin(u) * (1 - fall), 0.26 * sin(u) * (1 - fall), 0);
 
     groundRoot(root);
@@ -472,8 +457,7 @@ const BUILDERS: Record<string, (cue: number) => BuildResult> = {
     buildAberrantHumanoid({ scale: 0.96, skin: 0x668b86, dark: 0x44635f, cloth: 0x26423a, eyeCol: 0xd8ff74, variant: "sea-hag" }, cue),
   unbodied: (cue) => buildUnbodied(cue),
   "aboleth-psionic": (cue) => buildAbolethPsionic(cue),
-  athach: (cue) =>
-    buildAberrantHumanoid({ scale: 1.98, skin: 0x5c6e56, dark: 0x3f4d3b, cloth: 0x463626, eyeCol: 0xffe248, variant: "athach" }, cue),
+  athach: buildAthach,
   choker: (cue) =>
     buildAberrantHumanoid({ scale: 0.74, skin: 0x6f6258, dark: 0x4b4139, cloth: 0x38312c, eyeCol: 0xffb838, variant: "choker" }, cue),
 };

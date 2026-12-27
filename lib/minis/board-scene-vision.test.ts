@@ -84,6 +84,8 @@ type InspectMini = {
   id: string;
   root: THREE.Group;
   turnRing: THREE.Mesh;
+  flankRing: THREE.Mesh;
+  base: THREE.Mesh;
   status: THREE.Sprite;
   darkvisionTinted: boolean;
 };
@@ -1109,5 +1111,46 @@ describe("P0 Fog of War — BoardScene authorized ally visibility and presentati
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(reducedImpacts).toEqual(["foe-a", "foe-b", "foe-c"]);
     expect(reducedDone).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Aro laranja independente de flanqueamento", () => {
+  it("mostra antes do ataque, não substitui anel de turno/base, não recebe raycast e desaparece ao mover ou ocultar testemunho", () => {
+    const attack = { id: "sword", name: "Espada", kind: "melee" as const, damage: "1d8",
+      damageType: "slashing" as const, critRange: 19, critMultiplier: 2,
+      reachFeet: 5, rangeIncrement: 0, attackBonus: 0, damageBonus: 0 };
+    const unit = (id: string, team: "party" | "monsters", x: number) => makeCombatant({
+      id, name: id, team, position: { x, y: 5 }, kind: team === "party" ? "pc" : "monster",
+      abilities: { str: 14, dex: 12, con: 14, int: 10, wis: 10, cha: 10 },
+      hp: 30, bab: 5, attacks: [attack],
+    });
+    const combat: CombatState = {
+      seed: 1, rngState: 1, round: 1, turnIndex: 0, status: "active",
+      initiative: [{ id: "target", total: 20, dex: 12 }, { id: "a", total: 12, dex: 12 }, { id: "b", total: 10, dex: 12 }],
+      combatants: [unit("a", "party", 4), unit("target", "monsters", 5), unit("b", "party", 6)],
+      map: { width: 12, height: 12, walls: [] }, log: [], actionLog: [],
+    };
+    board = new BoardScene(mount, createProps({ combat, currentId: "target" }));
+    const inspect = board as unknown as InspectBoard;
+    const target = inspect.minis.get("target")!;
+    expect(target.flankRing.visible).toBe(true);
+    expect(target.turnRing.visible).toBe(true);
+    expect(target.base.visible).toBe(true);
+    expect((target.flankRing.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0xff851b);
+    const hits: THREE.Intersection[] = [];
+    target.flankRing.raycast(new THREE.Raycaster(), hits);
+    expect(hits).toEqual([]);
+    const after = structuredClone(combat);
+    after.combatants.find(c => c.id === "b")!.position = { x: 8, y: 5 };
+    board.update(createProps({ combat: after, currentId: "target" }));
+    expect(target.flankRing.visible).toBe(false);
+    expect(target.turnRing.visible).toBe(true);
+    board.update(createProps({ combat, currentId: "target" }));
+    expect(target.flankRing.visible).toBe(true);
+    const projected = projectCampaignCombatForViewer({ combat, vision: null }).combat;
+    board.update(createProps({ combat: { ...projected, combatants: projected.combatants.filter(c => c.id !== "b") },
+      currentId: "target" }));
+    expect(target.flankRing.visible).toBe(false);
+    expect(target.turnRing.visible).toBe(true);
   });
 });

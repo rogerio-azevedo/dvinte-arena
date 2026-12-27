@@ -564,6 +564,7 @@ export function EncounterDryRunModal({
             <ArenaBoard3D
               ref={boardRef}
               combat={displayCombat}
+              flankingGmView={state.viewRole === "gm"}
               scenePreset={projected.scenePreset}
               customVisual={projected.customVisual}
               vision={projected.vision}
