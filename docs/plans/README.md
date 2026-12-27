@@ -42,6 +42,13 @@ Também integrados: **exploração pós-combate** com legendas/fontes responsiva
 
 Estes checkpoints não possuem plano ativo independente a arquivar; são checkpoints integrados, não evidência de deploy Ready ainda. Nenhum plano maior foi dado por encerrado.
 
+## Checkpoints recentes — 26/12/2026
+
+- [Rolagens interativas / agência do jogador](rolagens-interativas-agencia-jogador.md): P3 complementar e HUD publicados em `22d9a191`, RM, opostos e exploração interativos com sigilo; invocações do Bruxo, famílias P2 de RM não adaptadas e piloto humano ainda abertos.
+- [Jornada contínua / recursos e acampamento](historia-jornada-recursos-acampamento.md): checkpoint integrado `b0fc873`, autorizado para publicação. PV, consumíveis, companheiros, slots gastos e relógio persistem entre encontros; repouso SRD, 12 eventos noturnos, preparo explícito e importação inicial Anyspell validada, com testes de integração descartável e Chrome Solo/Co-op 1280/390. Piloto humano e limites avançados permanecem ativos.
+
+Os números da auditoria histórica no cabeçalho não incluem todos os subplanos adicionados depois dela; os checkpoints acima não fecham planos maiores.
+
 ## Plano ativo transversal — automação integral das magias
 
 [Automação integral das magias SRD 3.5](automacao-integral-magias-srd35.md) e [inventário nominal das 615 entradas](automacao-integral-magias-srd35-inventario.csv): `61` automáticas, `5` parciais e `549` de consulta; o denominador futuro de entradas jogáveis é `612`. Baseline histórica dos selos do catálogo. Plano macro ativo por famílias/contratos, sem duplicar motores. [P0](automacao-integral-magias-srd35-p0-matriz.md), [P1A](automacao-integral-magias-srd35-p1a-matriz.md) e [P1B](automacao-integral-magias-srd35-p1b-matriz.md) entregues; [P2](automacao-integral-magias-srd35-p2-matriz.md) publicado em `73678f2` (17 magias, 16 conjuráveis e 1 bloqueada por componente obrigatório; TRs humanos, sigilo e consentimento). Os selos não foram promovidos automaticamente. P3, P3B, P4, P5, P6 e lacunas declaradas nas matrizes permanecem ativos. [R0 — UI de suporte honesto](magias-r0-ux-suporte.md) integrado, homologado e autorizado para entrega parcial; R1/R2 continuam em worktrees independentes (não conjuráveis por antecipação). [Prioridades Ramza/Summit](prioridade-magias-ramza-summit.md) e [orquestração](magias-execucao-paralela.md).

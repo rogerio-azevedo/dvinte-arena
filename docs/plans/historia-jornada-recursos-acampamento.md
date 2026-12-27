@@ -1,6 +1,6 @@
 # DVinte — Jornada contínua: recursos, exploração e acampamento
 
-**26/12/2026 · plano aprovado para implementação paralela · base auditada 655bd4ae.**
+**26/12/2026 · checkpoint integrado e autorizado para publicação · QA final b0fc873 sobre 22d9a191. Plano ativo somente para limites e piloto humano.**
 Modo História de Valdória, solo e cooperativo. Complemento de
 [Valdória viva V3](modo-aventura-experiencia-v3.md), não um segundo motor.
 Arena Local/Online/PvP, Treino Tático e Campanha do Mestre permanecem separados.
@@ -324,3 +324,10 @@ preservando intactas `main` e a worktree fonte `9c55e5bc`.
 - **Combate noturno Co-op sob ausência (`45s`)**: a expiração automática de rolagens interativas (`10s`) e o fallback de prontidão (`45s`) estão cobertos em servidor e testes PG/unitários; não foi executada sessão Chrome simultânea com duas abas autenticadas em Co-op (cobertura multi-conta feita em PostgreSQL descartável + testes de componente `Journey.test.tsx`).
 - **Sobreposições cosméticas pré-existentes no HUD 3D da Arena (`1280×800`)**: o painel flutuante `DANO`, o badge de turno e a dica de câmera têm sobreposições menores em telas `1280×800` vindas do componente `ArenaClient` pré-existente e não foram alteradas fora de escopo.
 - **DMM e componentes materiais caros**: permanecem bloqueados deliberadamente no Modo História até homologação final dos lotes P2 Magias/Economia.
+
+## 11. Checkpoint integrado com P2/P3/HUD — 26/12/2026
+
+- O runtime integrado em `b0fc873` preserva o fluxo único de rolagens humanas, o sigilo de turno oculto, a guarda de exploração pendente, CAS/ACL e os recursos da jornada. Nenhuma migração nova; nenhum dado real alterado na homologação.
+- Preparo global legítimo e Anyspell são importados apenas na criação local e entrada tardia permitida, com fonte, nível, slot e época revalidados e identidade normalizada. Na jornada existente, sincronização explícita entre encontros não importa ritual externo nem reabastece slots gastos; ritual local exige a janela de preparo.
+- QA de integração: 20 testes PostgreSQL descartáveis, 56 focais finais, TypeScript, lint sem erros, build Next aprovado. Chrome 1280/390 em Solo e Co-op, duas contas sintéticas, repouso 8h em personagem nível 13 que passou de 2/111 para 15/111 PV (cura natural +13), slot gasto preservado no Co-op, confirmação de prontidão e sigilo do sorteio, retomada do acampamento.
+- Não equivale a piloto humano real. Restam homologação prolongada com os jogadores, verificação de combate noturno Co-op sob ausência e retomada real, casos avançados de tempo/ritual e componentes caros/DMM deliberadamente não liberados. Percepções dos acampamentos narrativos legados e interações pós-combate fora do fluxo de jornada dinâmica mantêm seus limites documentados no plano de rolagens.

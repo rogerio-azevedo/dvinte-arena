@@ -1,5 +1,5 @@
 # DVinte — devolver os dados ao jogador
-Data: 26/12/2026 | Status: aprovado para implementação em frente paralela; sem deploy automático.
+Data: 26/12/2026 | Status: P0–P3 complementar e HUD publicados em 22d9a191; plano parcial ativo, com limites de RM e piloto humano pendentes.
 
 ## Princípio de produto
 O DVinte automatiza regras complexas de D&D 3.5 para tirar atrito e permitir uma mesa casual. Não automatiza a diversão. O jogador deve sentir o suspense de uma rolagem decisiva, entender o que está em jogo e tomar a iniciativa de lançar seus próprios dados. O sistema continua responsável por regras, modificadores, CDs, validade, ordem, resultados e efeitos. A animação não é cosmética de um resultado previamente decidido.
@@ -91,3 +91,6 @@ Antes de arquivar: homologar piloto humano real e integrar com as frentes P2 (no
 - `next typegen`, `tsc --noEmit`, ESLint (0 erros, 28 avisos legados), `next build` aprovados.
 - Chrome local 1280 e 390 em `/arena/[id]`, duas contas sintéticas; cenário preparado por fixture, iniciativa por API, conjuração HTTP autenticada, botões reais de RM e de Reflexos pelos respectivos jogadores, consumo único e persistência após reload. Reproduzir com `scripts/p3-release-browser-e2e.mjs` (exige DB descartável e servidor local explicitamente definidos no script). Não equivale a homologação humana em produção, nem repete por navegador todas as superfícies da suíte PG.
 - Plano geral segue ativo: famílias P2 de RM, Bruxo, rituais, interações de percepção/acampamento e pós-combate, além do piloto humano.
+
+### Convergência com Jornada (checkpoint autorizado b0fc873)
+A jornada dinâmica preserva as solicitações pendentes e as continuações humanas de vigília, perícias e combate noturno, com timeout e projeção; comandos de acampamento, preparo e sincronização não podem substituir um teste de exploração pendente. Os fluxos narrativos legados, famílias RM não adaptadas e piloto humano prolongado não foram encerrados. Ver [Jornada](historia-jornada-recursos-acampamento.md).
