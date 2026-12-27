@@ -743,4 +743,84 @@ describe("saves, opposed checks, SR, concentration, and stabilization in dice-fe
     expect(batch.fx?.drReduced).toBe(true);
     expect(batch.fx?.drLabel).toBe("RD 10/mágico");
   });
+
+  test("pairs failed poison Fortitude save with 1d6 ability damage stage and never fabricates RESISTIU when DC/check are redacted", () => {
+    const failedPoisonEvents: CombatEvent[] = [
+      {
+        type: "save",
+        actorId: "pc",
+        targetId: "orc",
+        sourceAbilityId: "fleshraker-poison",
+        saveType: "fort",
+        dice: [{ sides: 20, value: 7 }],
+        bonus: 5,
+        dc: 15,
+        total: 12,
+        check: {
+          kind: "save",
+          saveType: "fort",
+          actorId: "pc",
+          targetId: "orc",
+          sourceLabel: "Dino Sauro · Veneno de Fleshraker (Ext)",
+          dice: [{ sides: 20, value: 7 }],
+          bonus: 5,
+          modifiers: [{ label: "Fortitude", value: 5 }],
+          total: 12,
+          dc: 15,
+          status: "fail",
+        },
+        message: "Orc 1 falha contra Veneno de Fleshraker (Ext) (Fortitude 12 contra CD 15).",
+      },
+      {
+        type: "condition",
+        actorId: "pc",
+        targetId: "orc",
+        sourceAbilityId: "fleshraker-poison",
+        tag: "poison",
+        dice: [{ sides: 6, value: 4 }],
+        bonus: 0,
+        total: 4,
+        message: "Orc 1 sofre 4 de dano de DEX por Veneno de Fleshraker (Ext) (restante: 10).",
+      },
+    ];
+    const batch = segmentByTurn(failedPoisonEvents, combatants)[0]!.batches[0]!;
+    expect(batch.stages).toHaveLength(2);
+    expect(batch.stages[0]).toMatchObject({ kind: "save", outcome: "fail", total: 12, dc: 15 });
+    expect(batch.stages[1]).toMatchObject({
+      kind: "damage",
+      label: "Veneno (dano DES)",
+      dice: [{ sides: 6, value: 4 }],
+      total: 4,
+    });
+
+    // Save sem dc e sem check (ex.: projeção de CD secreta) jamais fabrica outcome="success"
+    const redactedSave: CombatEvent = {
+      type: "save",
+      actorId: "pc",
+      targetId: "orc",
+      saveType: "fort",
+      dice: [{ sides: 20, value: 7 }],
+      bonus: 5,
+      total: 12,
+      message: "Orc 1: teste resolvido.",
+    };
+    const redactedBatch = segmentByTurn([redactedSave], combatants)[0]!.batches[0]!;
+    expect(redactedBatch.stages[0]!.outcome).toBeUndefined();
+
+    // Natural 1 sem check (mas com dc presente) respeita falha automática
+    const nat1Fallback: CombatEvent = {
+      type: "save",
+      actorId: "pc",
+      targetId: "orc",
+      saveType: "fort",
+      dice: [{ sides: 20, value: 1 }],
+      bonus: 18,
+      dc: 15,
+      total: 19,
+      natural: 1,
+      message: "",
+    };
+    const nat1Batch = segmentByTurn([nat1Fallback], combatants)[0]!.batches[0]!;
+    expect(nat1Batch.stages[0]!.outcome).toBe("fail");
+  });
 });

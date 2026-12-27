@@ -412,8 +412,11 @@ export function projectCombatForPlayer(
           isSecretDcEvent,
       );
       if (hiddenSource || secretDc) {
+        const rollerId =
+          request?.actorId ??
+          (cloned.type === "save" ? (cloned.targetId ?? cloned.actorId) : cloned.actorId);
         const actorName =
-          visibleCombatants.find((c) => c.id === (request?.actorId ?? cloned.actorId))?.name ??
+          visibleCombatants.find((c) => c.id === rollerId)?.name ??
           "Personagem";
         cloned.message = `${actorName}: teste resolvido.${cloned.fallbackNoticePt ? ` [${cloned.fallbackNoticePt}]` : ""}`;
         delete cloned.dc;

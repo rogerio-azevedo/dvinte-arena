@@ -29,3 +29,34 @@ test("registro mantém mensagens, marcadores e dados legíveis e alterna para Gr
   fireEvent.click(screen.getByRole("button", { name: "Registro" }));
   expect(screen.getByText("Summit recupera 7 PV.")).toBeTruthy();
 });
+
+test("registro exibe selo Resistência, chip do d20, falha e selo Veneno com chip do d6 de dano de atributo", () => {
+  const combat = {
+    log: [
+      {
+        type: "save",
+        dice: [{ sides: 20, value: 1 }],
+        bonus: 18,
+        dc: 15,
+        total: 19,
+        natural: 1,
+        message: "Ogro falha contra Veneno de Fleshraker (Ext) (Fortitude 19 contra CD 15) (1 natural).",
+      },
+      {
+        type: "condition",
+        tag: "poison",
+        dice: [{ sides: 6, value: 4 }],
+        bonus: 0,
+        total: 4,
+        message: "Ogro sofre 4 de dano de DEX por Veneno de Fleshraker (Ext) (restante: 10).",
+      },
+    ],
+  } as CombatState;
+  render(<CombatLogBody combat={combat} builds={[]} listClassName="overflow-auto" />);
+  expect(screen.getByText("Resistência")).toBeTruthy();
+  expect(screen.getByText("[d20 1]")).toBeTruthy();
+  expect(screen.getByText(/falha contra Veneno de Fleshraker.*1 natural/)).toBeTruthy();
+  expect(screen.getByText("Veneno")).toBeTruthy();
+  expect(screen.getByText("[d6 4]")).toBeTruthy();
+  expect(screen.getByText(/sofre 4 de dano de DEX/)).toBeTruthy();
+});

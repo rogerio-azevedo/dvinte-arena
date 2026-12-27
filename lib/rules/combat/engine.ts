@@ -3490,6 +3490,12 @@ function tryPostHitPoison(
       });
       continue;
     }
+    const natNote =
+      res.natural === 20
+        ? " (20 natural)"
+        : res.natural === 1
+          ? " (1 natural)"
+          : "";
     log(state, {
       type: "save",
       actorId: attacker.id,
@@ -3504,12 +3510,14 @@ function tryPostHitPoison(
       natural: res.natural,
       check: res.outcome,
       message: res.passed
-        ? `${target.name} resiste ao ${spec.name} (Fortitude ${res.total} contra CD ${dc}).`
-        : `${target.name} falha contra ${spec.name} (Fortitude ${res.total} contra CD ${dc}).`,
+        ? `${target.name} resiste ao ${spec.name} (Fortitude ${res.total} contra CD ${dc})${natNote}.`
+        : `${target.name} falha contra ${spec.name} (Fortitude ${res.total} contra CD ${dc})${natNote}.`,
     });
     if (!res.passed) {
+      const parsedDmg = parseDice(dmgDice);
       const rolled = rollDice(rng, dmgDice);
       const amt = Math.max(1, rolled.total);
+      const dmgDiceRolls = diceFromRolls(parsedDmg.sides, rolled.rolls);
       const outcome = applyAbilityDamage(target, ability, amt);
       applyActiveEffect(target, {
         id: `poison-${spec.id}-${state.round}-${state.log.length}`,
@@ -3529,6 +3537,8 @@ function tryPostHitPoison(
         targetId: target.id,
         sourceAbilityId: spec.id,
         tag: "poison",
+        dice: dmgDiceRolls,
+        bonus: amt - sumDice(dmgDiceRolls),
         total: amt,
         message: `${target.name} sofre ${amt} de dano de ${ability.toUpperCase()} por ${spec.name} (restante: ${outcome.remainingScore})${outcome.died ? " e sucumbe ao veneno" : outcome.paralyzed ? " e fica paralisado" : ""}.`,
       });

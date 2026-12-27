@@ -203,4 +203,51 @@ describe("DiceResultCard", () => {
     expect(screen.getByText(/Crítico não confirmado \(14\)/)).toBeTruthy();
     expect(screen.getAllByText("ACERTO")).toHaveLength(2);
   });
+
+  test("exibe falha em Fortitude contra veneno com 1 natural e estágio de dano de DES (1d6), sem mostrar RESISTIU quando CD é oculta", () => {
+    const failedSave: DiceStage = {
+      kind: "save",
+      dice: [{ sides: 20, value: 1 }],
+      bonus: 18,
+      total: 19,
+      dc: 15,
+      natural: 1,
+      outcome: "fail",
+      label: "Ogro · Fortitude (Dino Sauro · Veneno de Fleshraker (Ext))",
+      modifiers: [{ label: "Fortitude", value: 18 }],
+    };
+    const poisonDmg: DiceStage = {
+      kind: "damage",
+      dice: [{ sides: 6, value: 4 }],
+      bonus: 0,
+      total: 4,
+      label: "Veneno (dano DES)",
+    };
+    const { rerender } = render(
+      <div style={{ position: "relative", width: 800, height: 600 }}>
+        <DiceResultCard batch={{ ...batch, stages: [failedSave, poisonDmg] }} stages={[failedSave, poisonDmg]} zone={zone} />
+        <DiceResultLine stages={[failedSave, poisonDmg]} />
+      </div>,
+    );
+    expect(screen.getByText("1d20 (1) + 18 = 19 vs CD 15 · 1 natural")).toBeTruthy();
+    expect(screen.getByText("Veneno (dano DES): 1d6 (4) = 4")).toBeTruthy();
+    expect(screen.getAllByText("FALHOU")).toHaveLength(2);
+    expect(screen.queryByText("RESISTIU")).toBeNull();
+
+    // Save redigido (sem dc e outcome undefined) não fabrica selo RESISTIU
+    const secretSave: DiceStage = {
+      kind: "save",
+      dice: [{ sides: 20, value: 7 }],
+      bonus: 5,
+      total: 12,
+      label: "Ogro · Fortitude",
+    };
+    rerender(
+      <div style={{ position: "relative", width: 800, height: 600 }}>
+        <DiceResultCard batch={{ ...batch, stages: [secretSave, poisonDmg] }} stages={[secretSave, poisonDmg]} zone={zone} />
+      </div>,
+    );
+    expect(screen.queryByText("RESISTIU")).toBeNull();
+    expect(screen.getByText("Veneno (dano DES): 1d6 (4) = 4")).toBeTruthy();
+  });
 });

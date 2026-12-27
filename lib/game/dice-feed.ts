@@ -355,7 +355,9 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
         check?.sourceLabel && check.sourceLabel !== saveLabel
           ? ` (${check.sourceLabel})`
           : "";
-      const outcome: DiceOutcome = isImmune
+      const resolvedDc = event.dc ?? check?.dc;
+      const resolvedNatural = event.natural ?? check?.natural;
+      const outcome: DiceOutcome | undefined = isImmune
         ? "immune"
         : check
           ? check.status === "success"
@@ -363,27 +365,70 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
             : check.status === "partial"
               ? "partial"
               : "fail"
-          : (event.total ?? 0) >= (event.dc ?? 0)
-            ? "success"
-            : "fail";
+          : resolvedDc !== undefined
+            ? resolvedNatural === 1
+              ? "fail"
+              : resolvedNatural === 20 || (event.total ?? 0) >= resolvedDc
+                ? "success"
+                : "fail"
+            : undefined;
       const batch = startBatch(event);
       batch.stages.push({
         kind: "save",
         dice: event.dice ?? [],
         bonus: event.bonus ?? check?.bonus ?? 0,
         total: event.total ?? check?.total ?? 0,
-        dc: event.dc ?? check?.dc,
-        outcome,
+        ...(resolvedDc !== undefined ? { dc: resolvedDc } : {}),
+        ...(outcome ? { outcome } : {}),
         label: `${targetName} · ${saveLabel}${sourceNote}`,
         modifiers: event.modifiers ?? check?.modifiers,
-        natural: event.natural ?? check?.natural,
+        natural: resolvedNatural,
         saveType,
         appliedSummary: check?.appliedSummary,
       });
       const next = events[index + 1];
-      if (!(next?.type === "damage" && next.targetId === event.targetId)) {
+      const hasFollowupDamage =
+        next?.targetId === event.targetId &&
+        (next?.type === "damage" ||
+          (next?.type === "condition" &&
+            next.tag === "poison" &&
+            Boolean(next.dice && next.dice.length > 0)));
+      if (!hasFollowupDamage) {
         flushBatch();
       }
+      continue;
+    }
+
+    if (
+      event.type === "condition" &&
+      event.tag === "poison" &&
+      event.dice &&
+      event.dice.length > 0
+    ) {
+      if (!open) startBatch(event);
+      const abilityMatch = event.message.match(/dano de\s+([A-ZÀ-Ú]{3})\b/i);
+      const abilityCode = abilityMatch?.[1]?.toUpperCase();
+      const ABILITY_PT: Record<string, string> = {
+        STR: "FOR",
+        DEX: "DES",
+        CON: "CON",
+        INT: "INT",
+        WIS: "SAB",
+        CHA: "CAR",
+        FOR: "FOR",
+        DES: "DES",
+        SAB: "SAB",
+        CAR: "CAR",
+      };
+      const abilityPt = abilityCode ? (ABILITY_PT[abilityCode] ?? abilityCode) : null;
+      open!.stages.push({
+        kind: "damage",
+        dice: event.dice,
+        bonus: event.bonus ?? 0,
+        total: event.total ?? sumDice(event.dice) + (event.bonus ?? 0),
+        label: abilityPt ? `Veneno (dano ${abilityPt})` : "Veneno (dano de atributo)",
+      });
+      flushBatch();
       continue;
     }
 
@@ -394,16 +439,23 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
       event.dice.length > 0
     ) {
       const batch = startBatch(event);
-      const passed =
-        event.check?.status === "success" ||
-        (event.check === undefined && (event.total ?? 0) >= (event.dc ?? 0));
+      const resolvedDc = event.dc ?? event.check?.dc;
+      const outcome: DiceOutcome | undefined = event.check
+        ? event.check.status === "success"
+          ? "success"
+          : "fail"
+        : resolvedDc !== undefined
+          ? (event.total ?? 0) >= resolvedDc
+            ? "success"
+            : "fail"
+          : undefined;
       batch.stages.push({
         kind: "sr",
         dice: event.dice,
         bonus: event.bonus ?? 0,
         total: event.total ?? sumDice(event.dice) + (event.bonus ?? 0),
-        dc: event.dc,
-        outcome: passed ? "success" : "fail",
+        ...(resolvedDc !== undefined ? { dc: resolvedDc } : {}),
+        ...(outcome ? { outcome } : {}),
         label: `${batch.actorName} · Resistência à Magia (${batch.targetName})`,
         modifiers: event.modifiers ?? event.check?.modifiers,
       });
@@ -420,14 +472,19 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
       const batch = startBatch(event);
       const isAsf = event.tag === "asf";
       const total = event.total ?? sumDice(event.dice) + (event.bonus ?? 0);
-      const passed = isAsf ? total > (event.dc ?? 0) : total >= (event.dc ?? 0);
+      const outcome: DiceOutcome | undefined =
+        event.dc !== undefined
+          ? (isAsf ? total > event.dc : total >= event.dc)
+            ? "success"
+            : "fail"
+          : undefined;
       batch.stages.push({
         kind: "special",
         dice: event.dice,
         bonus: event.bonus ?? 0,
         total,
-        dc: event.dc,
-        outcome: passed ? "success" : "fail",
+        ...(event.dc !== undefined ? { dc: event.dc } : {}),
+        ...(outcome ? { outcome } : {}),
         label: isAsf
           ? `${batch.actorName} · Falha Arcana`
           : `${batch.actorName} · Pacto de Alma`,
@@ -438,14 +495,20 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
 
     if (event.type === "concentration" && event.dice && event.dice.length > 0) {
       const batch = startBatch(event);
-      const passed = (event.total ?? 0) >= (event.dc ?? 0);
+      const total = event.total ?? sumDice(event.dice) + (event.bonus ?? 0);
+      const outcome: DiceOutcome | undefined =
+        event.dc !== undefined
+          ? total >= event.dc
+            ? "success"
+            : "fail"
+          : undefined;
       batch.stages.push({
         kind: "concentration",
         dice: event.dice,
         bonus: event.bonus ?? 0,
-        total: event.total ?? sumDice(event.dice) + (event.bonus ?? 0),
-        dc: event.dc,
-        outcome: passed ? "success" : "fail",
+        total,
+        ...(event.dc !== undefined ? { dc: event.dc } : {}),
+        ...(outcome ? { outcome } : {}),
         label: `${batch.actorName} · Concentração`,
         modifiers: event.modifiers ?? [{ label: "Concentração", value: event.bonus ?? 0 }],
       });
