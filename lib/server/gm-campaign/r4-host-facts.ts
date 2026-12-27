@@ -90,7 +90,7 @@ export function authorR4HostFacts(run:GmEncounterRunData,identity:HostIdentity,g
  }
  const record:R4SceneFactsRecord={version:"r4-scene-facts-v1",encounterId:identity.runId,sceneSourceKey:sceneKey(run,identity),currentRevision:identity.revision,
    currentPlaneId:facts.currentPlaneId,currentPlaneIsTransitive:facts.currentPlaneIsTransitive,planeProvenance:provenance(identity),actors};
- const body={version:"r4-host-facts-v1" as const,campaignId:identity.campaignId,sessionId:identity.sessionId,runId:identity.runId,authoredByGmUserId:gmUserId,combatHash:stableDigest(run.combat),record,...(facts.allowWordPilot===true?{allowWordPilot:true as const}:{})};
+ const body={version:"r4-host-facts-v1" as const,campaignId:identity.campaignId,sessionId:identity.sessionId,runId:identity.runId,authoredByGmUserId:gmUserId,combatHash:stableDigest(run.combat),record,...(facts.allowWordPilot===true?{allowWordPilot:true as const}:{}),...(facts.allowWordPilot===true&&facts.publicPilotEligibilityConsent===true?{publicPilotEligibilityConsent:true as const}:{})};
  const stored:R4PersistedHostFacts={...body,factsHash:stableDigest(body)};
  // At least one caster actor required for validation; using any actor only
  // checks entire record, no runtime eligibility or effects.
@@ -98,15 +98,25 @@ export function authorR4HostFacts(run:GmEncounterRunData,identity:HostIdentity,g
  if(!first||resolveR4PersistedFacts({...run,r4HostFacts:stored},identity,first.id).kind!=="verified")return null;
  return stored;
 }
+/** Verify only host-record integrity and revision, without inspecting target
+ * outcomes or facts. Used for the authorized owner attempt projection. */
+export function verifyR4FactsEnvelope(run:GmEncounterRunData,identity:HostIdentity):R4PersistedHostFacts|null{
+ const stored=run.r4HostFacts;
+ if(!stored||stored.version!=="r4-host-facts-v1"||stored.campaignId!==identity.campaignId||stored.sessionId!==identity.sessionId||
+    stored.runId!==identity.runId||!stored.authoredByGmUserId||stored.combatHash!==stableDigest(run.combat)||
+    stored.record.currentRevision!==identity.revision||stored.record.encounterId!==identity.runId||stored.record.sceneSourceKey!==sceneKey(run,identity))return null;
+ const {factsHash,...body}=stored;
+ return factsHash===stableDigest(body)?stored:null;
+}
 /** Internal read from authenticated host row under CAS. Returning manual on
  * stale revision, state, actor identity or provenance is mandatory. Not an
  * auth boundary by itself; never call with player-provided run JSON. */
 export function resolveR4PersistedFacts(run:GmEncounterRunData,identity:HostIdentity,casterId:string):R4SceneFactsResult{
- const stored=run.r4HostFacts;
- if(!stored||stored.version!=="r4-host-facts-v1"||stored.campaignId!==identity.campaignId||stored.sessionId!==identity.sessionId||
-    stored.runId!==identity.runId||!stored.authoredByGmUserId||stored.combatHash!==stableDigest(run.combat))return {kind:"manual",reason:"private-host-facts-absent-or-stale"};
- const {factsHash,...body}=stored;
- if(factsHash!==stableDigest(body))return {kind:"manual",reason:"private-host-facts-digest-mismatch"};
+ const stored=verifyR4FactsEnvelope(run,identity);
+ if(!stored){
+   const raw=run.r4HostFacts;if(raw){const {factsHash,...body}=raw;if(factsHash!==stableDigest(body))return {kind:"manual",reason:"private-host-facts-digest-mismatch"};}
+   return {kind:"manual",reason:"private-host-facts-absent-or-stale"};
+ }
  return resolveR4SceneFacts(stored.record,run.combat,casterId,{
    encounterId:identity.runId,sceneSourceKey:sceneKey(run,identity),currentRevision:identity.revision,
    verifySceneProvenance:r=>stableDigest(r.planeProvenance)===stableDigest(provenance(identity)),

@@ -520,7 +520,7 @@ export interface GmSessionSnapshotBase {
 
 /** Minimal pilot availability. No scene facts, target lists or private ledger. */
 export interface R4PlayerPilotView {
-  entries: {actorId:string;preparedEntryId:string;spellId:"dictum"}[];
+  entries: {actorId:string;preparedEntryId:string;spellId:"dictum";domainRestricted:boolean}[];
   pending: boolean;
 }
 export interface R4GmPilotView {
@@ -758,7 +758,7 @@ export type GmSessionCommand =
   | { type: "set_unit_control"; combatantId: string; control: GmUnitControl }
   | { type: "gm_intervene"; intervention: GmIntervention }
   | { type: "gm_set_r4_scene_facts"; facts:R4GmFactsInput }
-  | { type:"r4_cast_prepared";actorId:string;preparedEntryId:string;spellId:"dictum"|"holy-word"|"blasphemy"|"word-of-chaos" }
+  | { type:"r4_cast_prepared";actorId:string;preparedEntryId:string;spellId:"dictum" }
   | { type:"r4_cancel_cast" }
   | { type:"gm_disable_r4_pilot" }
   | { type: "roll_check"; check: GmAdHocCheckInput }

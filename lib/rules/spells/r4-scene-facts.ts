@@ -40,6 +40,7 @@ const actorFact=z.object({
 export const R4GmFactsInputSchema=z.object({
   currentPlaneId:key,currentPlaneIsTransitive:z.boolean(),
   allowWordPilot:z.boolean().optional(),
+  publicPilotEligibilityConsent:z.boolean().optional(),
   actors:z.array(actorFact.omit({binding:true,provenance:true,subtypeEvidence:true}).extend({
     subtypes:z.array(key).max(20),
   }).strict()).min(1).max(256),
@@ -47,7 +48,7 @@ export const R4GmFactsInputSchema=z.object({
 export type R4GmFactsInput=z.infer<typeof R4GmFactsInputSchema>;
 export interface R4PersistedHostFacts {
   version:"r4-host-facts-v1";campaignId:string;sessionId:string;runId:string;authoredByGmUserId:string;
-  combatHash:string; factsHash:string; record:R4SceneFactsRecord;allowWordPilot?:true;
+  combatHash:string; factsHash:string; record:R4SceneFactsRecord;allowWordPilot?:true;publicPilotEligibilityConsent?:true;
 }
 export interface R4CapturedOrigin {
   campaignId:string;sessionId:string;runId:string;encounterId:string;revisionId:string;capturedAtRevision:number;

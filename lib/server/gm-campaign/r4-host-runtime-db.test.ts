@@ -18,7 +18,7 @@ describe.skipIf(!url)("R4 host-only pilot — actual GM store/P3, disposable Pos
  async function user(name:string){return (await auth.api.signUpEmail({body:{email:`${randomUUID()}@dvinte.local`,password:"TesteR4Pilot2026!",name}})).user;}
  it("owner-only preflight, GM opt-in/facts, exact slot, P3 official SR, reload/replay, anchored conditions and no global magic promotion",async()=>{
   const gm=await user("GM"),player=await user("Caster"),ally=await user("Ally");
-  const casterBuild:CharacterBuild={id:randomUUID(),ownerId:player.id,name:"QA cleric",raceId:"human",classId:"cleric",level:15,alignment:"N",deityId:"cause",domains:["domain:strength","domain:healing"],baseScores:{str:10,dex:10,con:12,int:10,wis:20,cha:12},skillRanks:{concentration:15},feats:["spell-penetration"],weaponId:"mace",armorId:null,shieldId:null,spells:[],xp:105000,grimoire:{preparedSpells:{"7":["dictum"]},revision:1}};
+  const casterBuild:CharacterBuild={id:randomUUID(),ownerId:player.id,name:"QA cleric",raceId:"human",classId:"cleric",level:15,alignment:"N",deityId:"cause",domains:["domain:strength","domain:healing"],baseScores:{str:10,dex:10,con:12,int:10,wis:20,cha:12},skillRanks:{concentration:15},feats:["spell-penetration"],weaponId:"mace",armorId:null,shieldId:null,spells:[],xp:105000,grimoire:{preparedSpells:{"7":["dictum","word-of-chaos"]},revision:1}};
   const allyBuild:CharacterBuild={...generateCharacter({classId:"fighter",level:15,seed:234}),id:randomUUID(),ownerId:ally.id,name:"QA ally",alignment:"CN"};
   const globalRows=[casterBuild,allyBuild];
   for(const b of globalRows)await db.insert(schema.character).values({id:b.id,ownerId:b.ownerId!,name:b.name,raceId:b.raceId,classId:b.classId,level:b.level,xp:b.xp,build:b});
@@ -47,6 +47,8 @@ describe.skipIf(!url)("R4 host-only pilot — actual GM store/P3, disposable Pos
   // Explicit synthetic SR state, used only on this disposable test row.
   c.spellResistance=40;a.spellResistance=1;const giant=fixture.combat.combatants.find(c=>c.name==="QA giant")!;giant.spellResistance=1;
   const entry=c.preparedEntries!.find(e=>e.spellId==="dictum")!;
+  const other=c.preparedEntries!.find(e=>e.spellId==="word-of-chaos")!;
+  expect(other).toBeDefined();
   expect(current()).toBe(casterId);
   function current(){return fixture.combat.initiative[fixture.combat.turnIndex]?.id;}
   expect(fixture.r4CapturedOrigins?.find(x=>x.actorId===casterId)?.entries).toContainEqual({entryId:entry.entryId,spellId:"dictum",domainRestricted:false});
@@ -54,17 +56,45 @@ describe.skipIf(!url)("R4 host-only pilot — actual GM store/P3, disposable Pos
   const start={type:"r4_cast_prepared",actorId:casterId,preparedEntryId:entry.entryId,spellId:"dictum"} as const;
   expect(gmSessionCommandSchema.safeParse(start).success).toBe(true);
   expect(gmSessionCommandSchema.safeParse({...start,source:{forged:true}}).success).toBe(false);
+  for(const spellId of ["holy-word","blasphemy","word-of-chaos"])expect(gmSessionCommandSchema.safeParse({...start,spellId}).success).toBe(false);
   let rev=(await snap()).revision;
   await expect(command(player.id,start,rev)).rejects.toThrow(/indisponível/);
   const intrinsicImmunities={immuneToSonic:false,immuneToDeafness:false,immuneToSlow:false,immuneToBlindness:false,immuneToDaze:false,immuneToWeakened:false,immuneToStun:false,immuneToParalysis:false,immuneToMindAffecting:false,immuneToConfusion:false,immuneToBanishment:false,immuneToInstantKill:false,hasStrengthScore:true,mindless:false,sightless:false};
-  const facts:R4GmFactsInput={allowWordPilot:true,currentPlaneId:"qa-material",currentPlaneIsTransitive:false,actors:fixture.combat.combatants.map(c=>({actorId:c.id,creatureType:c.kind==="pc"?"humanoid":c.id===giant.id?"giant":"animal",intrinsicImmunities,alignment:c.alignment??"N",hitDiceCount:c.hitDiceCount??2,homePlaneId:"qa-material",isExtraplanar:false,canHearNaturally:true,canSpeakNaturally:c.kind==="pc",subtypes:[]}))};
+  const facts:R4GmFactsInput={allowWordPilot:true,publicPilotEligibilityConsent:true,currentPlaneId:"qa-material",currentPlaneIsTransitive:false,actors:fixture.combat.combatants.map(c=>({actorId:c.id,creatureType:c.kind==="pc"?"humanoid":c.id===giant.id?"giant":"animal",intrinsicImmunities,alignment:c.alignment??"N",hitDiceCount:c.hitDiceCount??2,homePlaneId:"qa-material",isExtraplanar:false,canHearNaturally:true,canSpeakNaturally:c.kind==="pc",subtypes:[]}))};
   const readOwner=()=>store.readGmSessionSnapshot(player.id,camp.id,session.sessionId);
   expect((await readOwner()).r4Pilot).toEqual({entries:[],pending:false});
   expect((await snap()).r4Pilot).toMatchObject({status:"manual"});
+  // Host must refuse public authorization on a private scene, before any write.
+  const hiddenFixture=structuredClone((await load()).data);
+  hiddenFixture.hiddenUnits=[giant.id];
+  await db.update(schema.gmEncounterRun).set({data:hiddenFixture}).where(eq(schema.gmEncounterRun.id,runId));
+  const hiddenRev=(await snap()).revision;
+  await expect(command(gm.id,{type:"gm_set_r4_scene_facts",facts},hiddenRev)).rejects.toThrow(/cena pública/);
+  expect((await snap()).revision).toBe(hiddenRev);
+  expect((await readOwner()).r4Pilot).toEqual({entries:[],pending:false});
+  await db.update(schema.gmEncounterRun).set({data:fixture}).where(eq(schema.gmEncounterRun.id,runId));
+  // Previous saved opt-in without explicit public-eligibility consent is inert.
+  await command(gm.id,{type:"gm_set_r4_scene_facts",facts:{...facts,publicPilotEligibilityConsent:false}});
+  rev=(await snap()).revision;
+  expect((await readOwner()).r4Pilot).toEqual({entries:[],pending:false});
+  await expect(command(player.id,start,rev)).rejects.toThrow(/indisponível/);
+  // Same scene, own slot and public geometry; private planar fact would make
+  // unsupported banishment necessary. Projection must not distinguish it.
+  const banishFacts={...facts,actors:facts.actors.map(a=>a.actorId===allyId?{...a,homePlaneId:"qa-private-plane",isExtraplanar:true}:a)};
+  await command(gm.id,{type:"gm_set_r4_scene_facts",facts:banishFacts});
+  rev=(await snap()).revision;
+  const privateVariantView=(await readOwner()).r4Pilot;
+  expect(privateVariantView).toEqual({entries:[{actorId:casterId,preparedEntryId:entry.entryId,spellId:"dictum",domainRestricted:false}],pending:false});
+  const beforeRefusal=(await load()).data.combat;
+  await expect(command(player.id,start,rev)).rejects.toThrow(/indisponível/);
+  expect((await load()).data.combat).toEqual(beforeRefusal);
+  expect((await snap()).revision).toBe(rev);
+  expect(JSON.stringify(await readOwner())).not.toContain("qa-private-plane");
   await command(gm.id,{type:"gm_set_r4_scene_facts",facts});
   rev=(await snap()).revision;
+  expect((await readOwner()).r4Pilot).toEqual(privateVariantView);
   expect((await snap()).r4Pilot).toMatchObject({status:"confirmed"});
-  expect((await readOwner()).r4Pilot).toEqual({entries:[{actorId:casterId,preparedEntryId:entry.entryId,spellId:"dictum"}],pending:false});
+  expect((await readOwner()).r4Pilot).toEqual({entries:[{actorId:casterId,preparedEntryId:entry.entryId,spellId:"dictum",domainRestricted:false}],pending:false});
   expect((await store.readGmSessionSnapshot(ally.id,camp.id,session.sessionId)).r4Pilot).toBeUndefined();
   expect((await store.readGmSessionSnapshot(gm.id,camp.id,session.sessionId,{viewAsPlayer:true,asHeroId:casterId})).r4Pilot).toBeUndefined();
   expect(JSON.stringify(await readOwner())).not.toContain("qa-material");
@@ -74,10 +104,13 @@ describe.skipIf(!url)("R4 host-only pilot — actual GM store/P3, disposable Pos
   expect((await readOwner()).r4Pilot).toEqual({entries:[],pending:false});
   await command(gm.id,{type:"gm_set_r4_scene_facts",facts});
   rev=(await snap()).revision;
-  expect((await readOwner()).r4Pilot).toEqual({entries:[{actorId:casterId,preparedEntryId:entry.entryId,spellId:"dictum"}],pending:false});
+  expect((await readOwner()).r4Pilot).toEqual({entries:[{actorId:casterId,preparedEntryId:entry.entryId,spellId:"dictum",domainRestricted:false}],pending:false});
   await expect(command(gm.id,start,rev)).rejects.toThrow(/indisponível/);
   await expect(command(ally.id,start,rev)).rejects.toThrow(/indisponível/);
   await expect(command(player.id,{...start,preparedEntryId:"fake"},rev)).rejects.toThrow(/indisponível/);
+  const beforeOther=(await load()).data.combat;
+  for(const spellId of ["holy-word","blasphemy","word-of-chaos"])await expect(command(player.id,{...start,spellId,preparedEntryId:other.entryId} as typeof start,rev)).rejects.toThrow(/indisponível/);
+  expect((await load()).data.combat).toEqual(beforeOther);
   expect((await snap()).revision).toBe(rev);
   const key="r4-"+randomUUID(),receipt=await command(player.id,start,rev,key);
   expect(await command(player.id,start,rev,key)).toEqual(receipt);

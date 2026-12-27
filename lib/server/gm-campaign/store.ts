@@ -1,6 +1,6 @@
-import {isR4PublicScene,startR4PilotFromRun,preflightR4PilotFromRun} from "./r4-host-runtime-store";
+import {isR4PublicScene,startR4PilotFromRun,offerR4OwnerAttempt,hasR4PublicPilotPolicy} from "./r4-host-runtime-store";
 import {cancelR4Runtime} from "@/lib/rules/spells/r4-host-runtime";
-import {authorR4HostFacts,captureR4Origins,resolveR4PersistedFacts} from "./r4-host-facts";
+import {authorR4HostFacts,captureR4Origins,verifyR4FactsEnvelope} from "./r4-host-facts";
 import { resolveSafeMusicSessionPreset } from "@/lib/audio/music-catalog";
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
@@ -2687,9 +2687,8 @@ export async function readGmSessionSnapshot(
       if(runData&&sess.activeRunId&&sess.phase==="combat"&&runData.combat.status==="active"){
         const pending=runData.combat.interactiveRolls?.pendingR4Cast;
         const publicScene=isR4PublicScene(runData);
-        const first=runData.combat.combatants[0];
-        const currentFacts=!!first&&runData.r4HostFacts?.allowWordPilot===true&&
-          resolveR4PersistedFacts(runData,{campaignId,sessionId,runId:sess.activeRunId,revision:sess.revision},first.id).kind==="verified";
+        const currentFacts=hasR4PublicPilotPolicy(runData)&&
+          !!verifyR4FactsEnvelope(runData,{campaignId,sessionId,runId:sess.activeRunId,revision:sess.revision});
         if(member.role==="gm"&&!effectivePlayerView&&(pending||runData.r4CapturedOrigins?.some(o=>o.entries.some(e=>e.spellId==="dictum")))){
           r4GmPilot={status:pending?"pending":currentFacts&&publicScene?"confirmed":"manual",publicScene,actors:runData.combat.combatants.map(c=>({
             actorId:c.id,name:c.name,alignment:c.alignment,hitDiceCount:c.hitDiceCount,creatureType:c.undead?"undead":c.construct?"construct":c.creatureType?.split("(")[0]?.trim().toLowerCase().replaceAll(" ","-"),
@@ -2701,7 +2700,7 @@ export async function readGmSessionSnapshot(
           const ownPending=Boolean(actor&&pending?.intent.actorId===actor.id);
           if(hero&&actor&&(wordEntries.length||ownPending)){
             r4PlayerPilot={entries:[],pending:ownPending};
-            if(!pending&&publicScene&&currentFacts&&!sess.scene.pendingCheckRequests?.length&&
+            if(!pending&&currentFacts&&!sess.scene.pendingCheckRequests?.length&&
               !activePcLeases.some(l=>l.combatantId===actor.id&&l.status==="active"&&l.expiresAtMs>nowMs)){
               let delegationActive=false;
               try{
@@ -2710,8 +2709,8 @@ export async function readGmSessionSnapshot(
               }catch(err){if(!isMissingCopilotRelationError(err))throw err;}
               if(!delegationActive){
                 for(const entry of wordEntries){
-                  const proof=preflightR4PilotFromRun({run:runData,campaignId,context:{sessionId,runId:sess.activeRunId,currentRevision:sess.revision,nextRevision:sess.revision+1},hero:{heroId:hero.id,userId,alias:member.alias,build:hero.build,vitals:hero.vitals},actorId:actor.id,requesterUserId:userId,preparedEntryId:entry.entryId,spellId:"dictum",actionId:"r4-ui-preflight:"+entry.entryId,nowMs});
-                  if(proof)r4PlayerPilot.entries.push({actorId:actor.id,preparedEntryId:entry.entryId,spellId:"dictum"});
+                  const proof=offerR4OwnerAttempt({run:runData,campaignId,context:{sessionId,runId:sess.activeRunId,currentRevision:sess.revision,nextRevision:sess.revision+1},hero:{heroId:hero.id,userId,alias:member.alias,build:hero.build,vitals:hero.vitals},actorId:actor.id,requesterUserId:userId,preparedEntryId:entry.entryId,spellId:"dictum",actionId:"r4-ui-preflight:"+entry.entryId,nowMs});
+                  if(proof)r4PlayerPilot.entries.push({actorId:actor.id,preparedEntryId:entry.entryId,spellId:"dictum",domainRestricted:proof.entry.domainRestricted});
                 }
               }
             }
@@ -4988,6 +4987,7 @@ export async function executeGmSessionCommand(
         const run=structuredClone(activeRunRow.data);
         if(hasPendingCombatResolution(run.combat)||hasBlockingPendingRolls(run.combat))
           throw new GmCampaignError("Resolva as rolagens pendentes antes de adjudicar fatos da cena.",409);
+        if(cmd.facts.publicPilotEligibilityConsent===true&&(!cmd.facts.allowWordPilot||!isR4PublicScene(run)))throw new GmCampaignError("Piloto disponível somente em cena pública homologável.",400);
         const facts=authorR4HostFacts(run,{campaignId,sessionId,runId:activeRunRow.id,revision:sess.revision+1},userId,cmd.facts);
         if(!facts)throw new GmCampaignError("Fatos da cena incompletos ou inconsistentes.",400);
         run.r4HostFacts=facts;

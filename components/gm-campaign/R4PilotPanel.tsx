@@ -19,9 +19,9 @@ function Flag({label,value,change}:{label:string;value:string;change:(v:string)=
 function makeActor(a:R4GmPilotView["actors"][number]):DraftActor{
  return {actorId:a.actorId,type:a.creatureType??"",alignment:a.alignment??"",hd:a.hitDiceCount===undefined?"":String(a.hitDiceCount),home:"",extraplanar:"",hears:"",speaks:"",strength:"",subtypes:"",subtypesConfirmed:false,immunities:[],reviewed:false};
 }
-function encode(plane:string,transitive:string,actors:DraftActor[],enable:boolean):R4GmFactsInput|null{
+function encode(plane:string,transitive:string,actors:DraftActor[],enable:boolean,publicConsent:boolean):R4GmFactsInput|null{
  if(!plane.trim()||!transitive||actors.some(a=>!a.type||!a.alignment||!a.hd||!a.home.trim()||!a.extraplanar||!a.hears||!a.speaks||!a.strength||!a.subtypesConfirmed||!a.reviewed))return null;
- const raw={currentPlaneId:plane.trim(),currentPlaneIsTransitive:transitive==="yes",allowWordPilot:enable,actors:actors.map(a=>({
+ const raw={currentPlaneId:plane.trim(),currentPlaneIsTransitive:transitive==="yes",allowWordPilot:enable,publicPilotEligibilityConsent:enable&&publicConsent,actors:actors.map(a=>({
  actorId:a.actorId,creatureType:a.type,alignment:a.alignment,hitDiceCount:Number(a.hd),homePlaneId:a.home.trim(),isExtraplanar:a.extraplanar==="yes",canHearNaturally:a.hears==="yes",canSpeakNaturally:a.speaks==="yes",
  subtypes:a.subtypes.split(",").map(s=>s.trim().toLowerCase()).filter(Boolean),
  intrinsicImmunities:{...Object.fromEntries(Object.keys(fields).map(k=>[k,a.immunities.includes(k)])),hasStrengthScore:a.strength==="yes"},
@@ -30,15 +30,15 @@ function encode(plane:string,transitive:string,actors:DraftActor[],enable:boolea
 }
 export function R4GmPilotPanel({view,revision,busy,onSend}:Props&{view:R4GmPilotView;revision:number}){
  // Parent keys this editor by encounter + exact revision: no stale draft submit.
- const [open,setOpen]=useState(false),[plane,setPlane]=useState(""),[transitive,setTransitive]=useState(""),[actors,setActors]=useState(()=>view.actors.map(makeActor)),[enable,setEnable]=useState(false),[ack,setAck]=useState(false),[saving,setSaving]=useState(false);
+ const [open,setOpen]=useState(false),[plane,setPlane]=useState(""),[transitive,setTransitive]=useState(""),[actors,setActors]=useState(()=>view.actors.map(makeActor)),[enable,setEnable]=useState(false),[publicConsent,setPublicConsent]=useState(false),[ack,setAck]=useState(false),[saving,setSaving]=useState(false);
  const update=(id:string,patch:Partial<DraftActor>)=>{setAck(false);setActors(rows=>rows.map(a=>a.actorId===id?{...a,...patch}:a));};
- const facts=encode(plane,transitive,actors,enable),disabled=busy||saving;
+ const facts=encode(plane,transitive,actors,enable,publicConsent),disabled=busy||saving;
  async function submit(cmd:GmSessionCommand){setSaving(true);try{await onSend(cmd);}finally{setSaving(false);}}
  return <section className={box} aria-label="Piloto GM de Palavras Divinas">
   <h3 className="font-semibold text-amber-200">Palavras Divinas · piloto da Mesa</h3>
   <p className="text-[#d6c3a9]">Dictum: adjudicação expressa do Mestre, válida somente nesta revisão ({revision}). Não vale na Arena ou História.</p>
   {view.status==="pending"?<><p role="status">Conjuração em resolução. Aguarde os dados oficiais ou interrompa (slot já gasto).</p><button className={button} disabled={disabled} onClick={()=>void submit({type:"r4_cancel_cast"})}>Interromper conjuração</button></>:<>
-  {view.status==="confirmed"&&<><p role="status" className="text-emerald-300">Fatos confirmados nesta revisão. A conjuração depende da preparação e validação do jogador.</p><button className={button} disabled={disabled} onClick={()=>void submit({type:"gm_disable_r4_pilot"})}>Desativar piloto agora</button></>}
+  {view.status==="confirmed"&&<><p role="status" className="text-emerald-300">Fatos confirmados nesta revisão. A tentativa do jogador depende de sua preparação; o resultado permanece sob validação do Mestre e do motor.</p><button className={button} disabled={disabled} onClick={()=>void submit({type:"gm_disable_r4_pilot"})}>Desativar piloto agora</button></>}
   {!view.publicScene?<p role="status">Cena fora do recorte de homologação. Use adjudicação manual, sem alterar a névoa ou o mapa por causa deste piloto.</p>:<button type="button" className={button} aria-expanded={open} disabled={disabled} onClick={()=>setOpen(v=>!v)}>{open?"Fechar editor":"Adjudicar fatos da cena"}</button>}
   {open&&view.publicScene&&<fieldset disabled={disabled} className="space-y-3">
     <legend className="font-semibold">Somente fatos confirmados</legend>
@@ -61,9 +61,10 @@ export function R4GmPilotPanel({view,revision,busy,onSend}:Props&{view:R4GmPilot
       <fieldset className="space-y-1"><legend>Imunidades e características intrínsecas (marque as presentes)</legend>{Object.entries(fields).map(([k,label])=><label className="flex items-center gap-2 py-1" key={k}><input type="checkbox" checked={a.immunities.includes(k)} onChange={e=>update(a.actorId,{immunities:e.target.checked?[...a.immunities,k]:a.immunities.filter(v=>v!==k),reviewed:false})}/>{label}</label>)}</fieldset>
       <label className="flex gap-2"><input type="checkbox" checked={a.reviewed} onChange={e=>update(a.actorId,{reviewed:e.target.checked})}/>Verifiquei todos os itens acima; os desmarcados não se aplicam.</label>
       </div></details>;})}
-    <label className="flex gap-2"><input type="checkbox" checked={enable} onChange={e=>{setEnable(e.target.checked);setAck(false);}}/>Habilitar piloto de Dictum nesta revisão (sem outros efeitos automáticos).</label>
+    <label className="flex gap-2"><input type="checkbox" checked={enable} onChange={e=>{setEnable(e.target.checked);setPublicConsent(false);setAck(false);}}/>Habilitar piloto de Dictum nesta revisão (sem outros efeitos automáticos).</label>
+    {enable&&<label className="flex gap-2"><input type="checkbox" checked={publicConsent} onChange={e=>{setPublicConsent(e.target.checked);setAck(false);}}/>Autorizo a elegibilidade pública do piloto nesta cena: o proprietário poderá tentar a magia e receber uma recusa genérica se os fatos privados impedirem a execução. Não há divulgação de fatos individuais nem promessa de resultado.</label>}
     <label className="flex gap-2"><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>Como Mestre, confirmo os fatos da cena e de todas as criaturas.</label>
-    <button className={button} type="button" disabled={!facts||!ack||disabled} onClick={()=>{if(facts)void submit({type:"gm_set_r4_scene_facts",facts});}}>Confirmar adjudicação</button>
+    <button className={button} type="button" disabled={!facts||!ack||enable&&!publicConsent||disabled} onClick={()=>{if(facts)void submit({type:"gm_set_r4_scene_facts",facts});}}>Confirmar adjudicação</button>
   </fieldset>}
   </>}
  </section>;
@@ -73,6 +74,6 @@ export function R4OwnerPilotPanel({view,busy,onSend,onStarted}:Props&{view:R4Pla
  async function submit(command:GmSessionCommand){setSending(true);try{const result=await onSend(command);if(result&&command.type==="r4_cast_prepared")onStarted?.();}finally{setSending(false);}}
  return <section className={box} aria-label="Dictum — piloto da Mesa">
   <h3 className="font-semibold text-amber-200">Dictum · piloto da Mesa</h3>
-  {view.pending?<><p role="status">Conjuração pendente. Resolva os dados oficiais; interromper não devolve o slot.</p><button className={button} disabled={busy||sending} onClick={()=>void submit({type:"r4_cancel_cast"})}>Interromper conjuração</button></>:view.entries.length?<><p>7º círculo · usa ação padrão e uma preparação. A resolução pode exigir dados.</p>{view.entries.map((e,i)=><button key={e.preparedEntryId} className={button} disabled={busy||sending} onClick={()=>void submit({type:"r4_cast_prepared",...e})}>Conjurar Dictum · preparação {i+1}</button>)}</>:<p role="status">Conjuração indisponível para execução automática; consulte o Mestre.</p>}
+  {view.pending?<><p role="status">Conjuração pendente. Resolva os dados oficiais; interromper não devolve o slot.</p><button className={button} disabled={busy||sending} onClick={()=>void submit({type:"r4_cancel_cast"})}>Interromper conjuração</button></>:view.entries.length?<><p>7º círculo · se aprovada pelo motor, usa ação padrão e uma preparação. O Mestre pode precisar adjudicar; a resolução pode exigir dados.</p>{view.entries.map((e,i)=><button key={e.preparedEntryId} className={button} disabled={busy||sending} onClick={()=>void submit({type:"r4_cast_prepared",actorId:e.actorId,preparedEntryId:e.preparedEntryId,spellId:e.spellId})}>Tentar Dictum · {e.domainRestricted?"Domínio":"Normal"} · preparação {i+1}</button>)}</>:<p role="status">Conjuração indisponível para execução automática; consulte o Mestre.</p>}
  </section>;
 }
