@@ -13,6 +13,7 @@ import {
 import {
   actionKindsForResources,
   createPcControlLeaseSchema,
+  MAX_PC_LEASE_TTL_MINUTES,
   normalizeCampaignAbsencePolicy,
   normalizeMemberAbsencePreference,
   PC_LEASE_CONTROLLER_LABELS,
@@ -24,9 +25,14 @@ import {
   type GmPcControlLeaseRecord,
   type GmPcLeaseController,
   type GmPcResourcePermissions,
+  type GmPcTacticalPosture,
   type PublicPcControlLeaseView,
   type ReclaimedPcControlNotice,
 } from "@/lib/game/gm-campaign/pc-control";
+import {
+  validateSessionCoverageConsent,
+  type GmSessionCoverageController,
+} from "@/lib/game/gm-campaign/session-participation";
 import { GmCampaignError } from "./errors";
 import { isGmPcTemporaryControlEnabled } from "./flag";
 import { loadSessionPresenceMapTx } from "./presence-store";
@@ -66,6 +72,9 @@ export function rowToPcLeaseRecord(
     combatantId: row.combatantId,
     ownerUserId: row.ownerUserId,
     grantedByGmUserId: row.grantedByGmUserId,
+    grantedByUserId: row.grantedByUserId ?? null,
+    delegateUserId: row.delegateUserId ?? null,
+    grantOrigin: row.grantOrigin ?? "punctual_absence",
     controller: row.controller,
     authorizedClientId: row.authorizedClientId,
     authorizedGrantId: row.authorizedGrantId,
@@ -994,6 +1003,9 @@ export async function createPcControlLeaseAsGm(params: {
           combatantId: target.id,
           ownerUserId: heroRow.ownerId,
           grantedByGmUserId: params.gmUserId,
+          grantedByUserId: params.gmUserId,
+          delegateUserId: null,
+          grantOrigin: "punctual_absence",
           controller: input.controller,
           authorizedClientId: null,
           authorizedGrantId: null,
@@ -1061,6 +1073,9 @@ export async function createPcControlLeaseAsGm(params: {
           gmHeroId: heroRow.id,
           ownerUserId: heroRow.ownerId,
           grantedByGmUserId: params.gmUserId,
+          grantedByUserId: params.gmUserId,
+          delegateUserId: null,
+          grantOrigin: "punctual_absence",
           controller: input.controller,
           reason: input.reason,
           policyVersion: ownerPref.policyVersion,
@@ -1316,5 +1331,259 @@ export async function syncStalePcLeaseStatusTx(
       .where(eq(gmPcControlLease.id, existing.id));
   } catch (err) {
     if (!isMissingRelationError(err)) throw err;
+  }
+}
+
+/**
+ * Cria uma concessão temporária por encontro (`grant_origin = 'session_total_absence'`)
+ * a partir da decisão de ausência total com cobertura autorizada na sessão,
+ * sempre revalidando flag, política da campanha, consentimento atual do dono e presença live.
+ */
+export async function createSessionTotalAbsenceLeaseTx(
+  tx: Tx,
+  params: {
+    campaignId: string;
+    sessionId: string;
+    sessionOpenedAt: Date;
+    encounterRunId: string;
+    gmUserId: string;
+    heroId: string;
+    heroName: string;
+    ownerUserId: string;
+    ownerAlias: string;
+    campaignPolicy: GmCampaignAbsencePolicy;
+    ownerPref: GmMemberAbsencePreference;
+    controller: GmSessionCoverageController;
+    aiTactic?: GmPcTacticalPosture | null;
+    allowedResources?: GmPcResourcePermissions | null;
+    reason?: string;
+    startRound: number;
+    startTurnIndex: number;
+    now: Date;
+  },
+): Promise<
+  | { ok: true; lease: GmPcControlLeaseRecord }
+  | { ok: false; code: string; message: string }
+> {
+  const nowMs = params.now.getTime();
+  const consent = validateSessionCoverageConsent({
+    featureEnabled: isGmPcTemporaryControlEnabled(),
+    campaignPolicy: params.campaignPolicy,
+    ownerPref: params.ownerPref,
+    ownerAlias: params.ownerAlias,
+    controller: params.controller,
+    requestedResources: params.allowedResources,
+  });
+  if (!consent.ok) {
+    return { ok: false, code: consent.code, message: consent.message };
+  }
+
+  // Revalida presença live: se o dono já estiver Online, NÃO cria lease (ele mesmo joga!)
+  const presenceMap = await loadSessionPresenceMapTx(tx, {
+    campaignId: params.campaignId,
+    sessionId: params.sessionId,
+    sessionOpenedAt: params.sessionOpenedAt,
+    memberUserIds: [params.ownerUserId],
+    nowMs,
+  });
+  const ownerPresence = presenceMap.get(params.ownerUserId) ?? "indeterminate";
+  if (ownerPresence === "online") {
+    return {
+      ok: false,
+      code: "OWNER_ONLINE",
+      message: `${params.ownerAlias} está Online na mesa; cobertura automática não foi criada para ${params.heroName}.`,
+    };
+  }
+
+  try {
+    const existingActive = await tx
+      .select()
+      .from(gmPcControlLease)
+      .where(
+        and(
+          eq(gmPcControlLease.encounterRunId, params.encounterRunId),
+          eq(gmPcControlLease.combatantId, params.heroId),
+          eq(gmPcControlLease.status, "active"),
+        ),
+      )
+      .for("update");
+    for (const old of existingActive) {
+      if (old.expiresAt.getTime() <= nowMs) {
+        await tx
+          .update(gmPcControlLease)
+          .set({
+            status: "expired",
+            revocationReason: "ttl_expired",
+            updatedAt: params.now,
+          })
+          .where(eq(gmPcControlLease.id, old.id));
+      } else {
+        return {
+          ok: false,
+          code: "LEASE_ALREADY_ACTIVE",
+          message: `${params.heroName} já possui concessão temporária ativa neste encontro.`,
+        };
+      }
+    }
+
+    const leaseId = randomUUID();
+    const expiresAt = new Date(nowMs + MAX_PC_LEASE_TTL_MINUTES * 60 * 1000);
+    const allowedActionKinds = actionKindsForResources(consent.effectiveResources);
+    const allowedResourceKinds = resourcePermissionsToKinds(consent.effectiveResources);
+    const aiTactic = params.aiTactic ?? params.ownerPref.preferredAiTactic;
+    const reason =
+      params.reason?.trim() ||
+      `Ausência total na sessão com cobertura autorizada (${params.ownerAlias})`;
+
+    const [inserted] = await tx
+      .insert(gmPcControlLease)
+      .values({
+        id: leaseId,
+        campaignId: params.campaignId,
+        sessionId: params.sessionId,
+        encounterRunId: params.encounterRunId,
+        gmHeroId: params.heroId,
+        combatantId: params.heroId,
+        ownerUserId: params.ownerUserId,
+        grantedByGmUserId: params.gmUserId,
+        grantedByUserId: params.gmUserId,
+        delegateUserId: null,
+        grantOrigin: "session_total_absence",
+        controller: params.controller,
+        authorizedClientId: null,
+        authorizedGrantId: null,
+        reason,
+        policyVersion: params.ownerPref.policyVersion,
+        scopeKind: "until_encounter_end",
+        allowedActionKinds,
+        allowedResourceKinds,
+        aiTactic,
+        startRound: params.startRound,
+        startTurnIndex: params.startTurnIndex,
+        maxRound: null,
+        status: "active",
+        revocationReason: null,
+        revokedByUserId: null,
+        revokedAt: null,
+        completedAt: null,
+        revision: 1,
+        createdAt: params.now,
+        updatedAt: params.now,
+        expiresAt,
+      })
+      .returning();
+
+    const controllerLabel = PC_LEASE_CONTROLLER_LABELS[params.controller];
+    await appendGmSessionEventTx(tx, {
+      campaignId: params.campaignId,
+      sessionId: params.sessionId,
+      visibility: "public",
+      kind: "system",
+      actorUserId: params.gmUserId,
+      summary: `Cobertura de sessão ativada para ${params.heroName} neste encontro (${controllerLabel} · até o fim do encontro ou retorno de ${params.ownerAlias}).`,
+      payload: {
+        source: "pc_control_lease",
+        event: "session_coverage_granted",
+        grantOrigin: "session_total_absence",
+        leaseId,
+        gmHeroId: params.heroId,
+        combatantId: params.heroId,
+        ownerUserId: params.ownerUserId,
+        controller: params.controller,
+        allowedResourceKinds,
+      },
+    });
+
+    await appendGmSessionEventTx(tx, {
+      campaignId: params.campaignId,
+      sessionId: params.sessionId,
+      visibility: "gm-secret",
+      kind: "system",
+      actorUserId: params.gmUserId,
+      summary: `[Auditoria · Cobertura de sessão] ${params.heroName} -> ${controllerLabel} (origem: session_total_absence, política v${params.ownerPref.policyVersion}, recursos: ${allowedResourceKinds.join(", ")}).`,
+      payload: {
+        source: "pc_control_lease",
+        event: "session_coverage_granted_audit",
+        grantOrigin: "session_total_absence",
+        leaseId,
+        gmHeroId: params.heroId,
+        ownerUserId: params.ownerUserId,
+        grantedByGmUserId: params.gmUserId,
+        controller: params.controller,
+        reason,
+        policyVersion: params.ownerPref.policyVersion,
+        aiTactic,
+        allowedActionKinds,
+        allowedResourceKinds,
+        expiresAt: expiresAt.toISOString(),
+      },
+    });
+
+    return { ok: true, lease: rowToPcLeaseRecord(inserted!) };
+  } catch (err) {
+    if (isMissingRelationError(err)) {
+      return {
+        ok: false,
+        code: "MIGRATION_PENDING",
+        message: "Tabela de controle temporário pendente de migração.",
+      };
+    }
+    if (isUniqueViolationError(err)) {
+      return {
+        ok: false,
+        code: "LEASE_ALREADY_ACTIVE",
+        message: `${params.heroName} já possui uma concessão ativa neste encontro.`,
+      };
+    }
+    throw err;
+  }
+}
+
+/**
+ * Revoga leases ativas com origem `session_total_absence` para um herói específico na sessão
+ * (ex.: Mestre devolveu herói para `available` ou mudou para `absent_excluded`).
+ */
+export async function revokeSessionCoverageLeasesForHeroTx(
+  tx: Tx,
+  params: {
+    campaignId: string;
+    sessionId: string;
+    heroId: string;
+    actorUserId: string;
+    reason: string;
+    now: Date;
+  },
+): Promise<number> {
+  try {
+    const activeRows = await tx
+      .select()
+      .from(gmPcControlLease)
+      .where(
+        and(
+          eq(gmPcControlLease.campaignId, params.campaignId),
+          eq(gmPcControlLease.sessionId, params.sessionId),
+          eq(gmPcControlLease.gmHeroId, params.heroId),
+          eq(gmPcControlLease.grantOrigin, "session_total_absence"),
+          eq(gmPcControlLease.status, "active"),
+        ),
+      )
+      .for("update");
+    for (const row of activeRows) {
+      await tx
+        .update(gmPcControlLease)
+        .set({
+          status: "revoked",
+          revocationReason: params.reason,
+          revokedByUserId: params.actorUserId,
+          revokedAt: params.now,
+          revision: row.revision + 1,
+          updatedAt: params.now,
+        })
+        .where(eq(gmPcControlLease.id, row.id));
+    }
+    return activeRows.length;
+  } catch (err) {
+    if (isMissingRelationError(err)) return 0;
+    throw err;
   }
 }

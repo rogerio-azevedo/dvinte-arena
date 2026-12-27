@@ -50,6 +50,12 @@ import {
   type GmPrestigeAlignmentExceptionSummary,
 } from "./prestige-alignment-exception";
 import type { GmSessionPresenceState } from "./presence";
+import {
+  toPublicSessionParticipationView,
+  type GmLateArrivalNotice,
+  type GmSessionParticipationRecord,
+  type PublicSessionParticipationView,
+} from "./session-participation";
 import type {
   GmCampaignSettings,
   GmEncounterRunData,
@@ -1593,6 +1599,8 @@ export function projectSessionSnapshot(input: {
   pcTemporaryControlEnabled?: boolean;
   activePcControlLeases?: readonly GmPcControlLeaseRecord[];
   recentlyReclaimedNotices?: readonly ReclaimedPcControlNotice[];
+  sessionParticipation?: readonly GmSessionParticipationRecord[];
+  lateArrivalNotices?: readonly GmLateArrivalNotice[];
   publishedEncounters: GmSessionSnapshot["publishedEncounters"];
   customMaps?: GmSessionSnapshot["customMaps"];
   campaignScenes?: GmSessionSnapshot["campaignScenes"];
@@ -1721,6 +1729,19 @@ export function projectSessionSnapshot(input: {
     .filter((lease) => lease.status === "active" && lease.expiresAtMs > input.nowMs)
     .map(toPublicPcLeaseView);
 
+  const projectedParticipation: PublicSessionParticipationView[] = (
+    input.sessionParticipation ?? []
+  ).map((record) =>
+    toPublicSessionParticipationView(record, {
+      activeRunId: resolvedRunId ?? null,
+      includePrivateResources:
+        effectiveRole === "gm" || record.ownerUserId === input.viewerUserId,
+    }),
+  );
+  const participationByHeroId = new Map(
+    projectedParticipation.map((p) => [p.gmHeroId, p]),
+  );
+
   // Keep both strict effect redaction and private prepared Anyspell/vitals.
   const hiddenUnitIdsForVitals = new Set((input.run?.hiddenUnits ?? []).map((u) => u.unitId));
   const projectedMembers = input.members.map((m) => {
@@ -1736,6 +1757,9 @@ export function projectSessionSnapshot(input: {
       delete clonedVitals.anyspellPreparations;
       delete clonedVitals.tempHpSources;
     }
+    const memberParticipation = m.heroId
+      ? (participationByHeroId.get(m.heroId) ?? null)
+      : null;
     return {
       userId: m.userId,
       role: m.role,
@@ -1746,6 +1770,7 @@ export function projectSessionSnapshot(input: {
       vitals: clonedVitals,
       online: m.online,
       ...(m.presenceState ? { presenceState: m.presenceState } : {}),
+      ...(m.heroId ? { participation: memberParticipation } : {}),
       ...(m.diceStyle !== undefined ? { diceStyle: m.diceStyle } : {}),
       ...(includePref && m.absencePreference
         ? { absencePreference: structuredClone(m.absencePreference) }
@@ -1772,6 +1797,9 @@ export function projectSessionSnapshot(input: {
         ? { pcTemporaryControlEnabled: input.pcTemporaryControlEnabled }
         : {}),
       activePcControlLeases: publicActiveLeases,
+      ...(projectedParticipation.length > 0
+        ? { sessionParticipation: projectedParticipation }
+        : {}),
       ...(input.recentlyReclaimedNotices && input.recentlyReclaimedNotices.length > 0
         ? { recentlyReclaimedNotices: structuredClone([...input.recentlyReclaimedNotices]) }
         : {}),
@@ -1848,6 +1876,12 @@ export function projectSessionSnapshot(input: {
       ? { pcTemporaryControlEnabled: input.pcTemporaryControlEnabled }
       : {}),
     activePcControlLeases: publicActiveLeases,
+    ...(projectedParticipation.length > 0
+      ? { sessionParticipation: projectedParticipation }
+      : {}),
+    ...(input.lateArrivalNotices && input.lateArrivalNotices.length > 0
+      ? { lateArrivalNotices: structuredClone([...input.lateArrivalNotices]) }
+      : {}),
     settings: stripServerManagedCampaignSettings(input.settings),
     members: projectedMembers,
     scene: projectedScene,

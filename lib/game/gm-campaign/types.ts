@@ -55,6 +55,11 @@ import type {
   GmPrestigeAlignmentExceptionSummary,
 } from "./prestige-alignment-exception";
 import type { GmSessionPresenceState } from "./presence";
+import type {
+  GmCampaignAbsenceRewardPolicy,
+  GmLateArrivalNotice,
+  PublicSessionParticipationView,
+} from "./session-participation";
 
 export const GM_CAMPAIGN_SCHEMA_VERSION = 1 as const;
 
@@ -126,6 +131,8 @@ export interface GmCampaignSettings {
   shopPolicy?: GmShopPolicySettings;
   /** Política de controle temporário de herói de jogador ausente (aditivo, fail-closed). */
   absenceControlPolicy?: GmCampaignAbsencePolicy;
+  /** Política de recompensas (XP/ouro/itens) para ausentes e chegadas tardias. Ausente = não configurada (exige confirmação antes de liquidar). */
+  absenceRewardPolicy?: GmCampaignAbsenceRewardPolicy;
   /** Modo de temporizador das rolagens interativas de jogadores (padrão 10s ou narrativo sem prazo). */
   rollTimerMode?: "timed-10s" | "narrative-no-deadline";
   /** Se verdadeiro, mascara CDs de resistências nas projeções dos jogadores em Mesa GM. */
@@ -496,6 +503,9 @@ export interface GmSessionSnapshotBase {
   pcTemporaryControlEnabled?: boolean;
   activePcControlLeases?: PublicPcControlLeaseView[];
   recentlyReclaimedNotices?: ReclaimedPcControlNotice[];
+  sessionParticipation?: PublicSessionParticipationView[];
+  /** Apenas GM: avisos de chegada tardia aguardando revisão/reinclusão. */
+  lateArrivalNotices?: GmLateArrivalNotice[];
   settings: GmCampaignSettings;
   members: Array<{
     userId: string;
@@ -507,6 +517,8 @@ export interface GmSessionSnapshotBase {
     vitals: HeroVitals | null;
     online: boolean;
     presenceState?: GmSessionPresenceState;
+    /** Decisão explícita de participação na sessão para o herói deste membro (separada da presença instantânea). */
+    participation?: PublicSessionParticipationView | null;
     /** Personalização de dados 3D do usuário (visível para toda a mesa). */
     diceStyle?: DiceCustomization | null;
     /** Exposto apenas ao próprio jogador (sua preferência) e ao Mestre; nunca vazado a terceiros. */
@@ -568,6 +580,12 @@ export interface GmSessionSnapshot extends GmSessionSnapshotBase {
     mapPresetId: string;
     mapRef: GmMapRef;
     unitCount: number;
+    effectiveDifficulty?: GmDifficultyAssessment;
+    fullRosterDifficulty?: GmDifficultyAssessment;
+    excludedHeroIds?: string[];
+    excludedHeroNames?: string[];
+    coveredHeroIds?: string[];
+    coveredHeroNames?: string[];
   }>;
   customMaps?: Array<{
     id: string;
@@ -751,6 +769,8 @@ export type GmSessionCommand =
       revisionId: string;
       fromCurrentScene?: boolean;
       seed?: number;
+      /** Obrigatório quando há heróis excluídos da sessão: confirma o conjunto exato que ficará de fora desta luta. */
+      confirmExcludedHeroIds?: string[];
     }
   | { type: "combat_action"; action: CombatAction }
   | { type: "ai_step_action"; actorId?: string }

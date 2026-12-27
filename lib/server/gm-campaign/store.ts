@@ -67,6 +67,7 @@ import {
   initialHeroVitals,
   pauseRunClock,
   reconcileCombatConsumablesOnBuild,
+  reconcileSessionSceneParty,
   resolveAdHocCheck,
   resolveCombatActionWithFogBump,
   resumeRunClock,
@@ -103,6 +104,11 @@ import {
   PC_LEASE_CONTROLLER_LABELS,
   resolveActorControl,
 } from "@/lib/game/gm-campaign/pc-control";
+import {
+  filterEffectiveSessionHeroes,
+  hasSameHeroIdSet,
+  type GmLateArrivalNotice,
+} from "@/lib/game/gm-campaign/session-participation";
 import {
   buildCombatRollEventPayload,
   projectSessionSnapshot,
@@ -217,12 +223,19 @@ import { GmCampaignError } from "./errors";
 import { resolveCampaignCustomMapTx } from "./map-store";
 import {
   closeActivePcLeasesTx,
+  createSessionTotalAbsenceLeaseTx,
   loadActivePcLeasesForRunTx,
   loadRecentReclaimedNoticesForOwnerTx,
   revokeActiveLeasesForOwnerInCampaignTx,
   revokeIncompatibleLeasesOnCampaignPolicyChangeTx,
   syncStalePcLeaseStatusTx,
 } from "./pc-control-store";
+import {
+  clearDeferredExclusionsForRunTx,
+  initializeSessionParticipationTx,
+  loadSessionParticipationMapTx,
+  type InitialSessionParticipationEntry,
+} from "./participation-store";
 import {
   listCampaignPrestigeAlignmentExceptionsInTx,
   resolveVerifiedExceptionsForCampaignHero,
@@ -260,6 +273,21 @@ async function requireGm(tx: Tx, campaignId: string, userId: string) {
     throw new GmCampaignError("Apenas o mestre pode realizar esta ação.", 403);
   }
   return member;
+}
+
+export async function loadHeroesWithMembersTx(
+  tx: Tx,
+  campaignId: string,
+): Promise<GmHeroMemberView[]> {
+  return loadHeroesWithMembers(tx, campaignId);
+}
+
+export async function loadCampaignHeroCompanionsForHeroesTx(
+  tx: Tx,
+  campaignId: string,
+  heroes: readonly GmHeroMemberView[],
+): Promise<AnimalCompanionRecord[]> {
+  return loadCampaignHeroCompanionsInTx(tx, campaignId, heroes);
 }
 
 async function loadHeroesWithMembers(tx: Tx, campaignId: string): Promise<GmHeroMemberView[]> {
@@ -1921,6 +1949,7 @@ export async function openGmSession(
     mapRef?: GmMapRef;
     mapPresetId?: string;
     sessionPlanId?: string;
+    initialParticipation?: InitialSessionParticipationEntry[];
   },
 ) {
   return db.transaction(async (tx) => {
@@ -1934,6 +1963,29 @@ export async function openGmSession(
       throw new GmCampaignError("Campanha arquivada ou indisponível.", 404);
     }
     const heroes = await loadHeroesWithMembers(tx, campaignId);
+    const activeMembers = await tx
+      .select({
+        userId: gmMember.userId,
+        alias: gmMember.alias,
+        absencePreference: gmMember.absencePreference,
+      })
+      .from(gmMember)
+      .where(and(eq(gmMember.campaignId, campaignId), eq(gmMember.status, "active")));
+    const memberPrefsByUserId = new Map(
+      activeMembers.map((m) => [
+        m.userId,
+        {
+          alias: m.alias,
+          absencePreference: normalizeMemberAbsencePreference(m.absencePreference),
+        },
+      ]),
+    );
+    const initialExcludedIds = new Set(
+      (input.initialParticipation ?? [])
+        .filter((p) => p.mode === "absent_excluded")
+        .map((p) => p.heroId),
+    );
+    const effectiveOpeningHeroes = heroes.filter((h) => !initialExcludedIds.has(h.heroId));
 
     let planRow: typeof gmSessionPlan.$inferSelect | undefined;
     if (input.sessionPlanId) {
@@ -1979,7 +2031,7 @@ export async function openGmSession(
           tx,
           campaignId,
           firstSceneRow,
-          heroes,
+          effectiveOpeningHeroes,
           camp.settings,
           {
             planId: planRow!.id,
@@ -1992,7 +2044,7 @@ export async function openGmSession(
           DEFAULT_THEATER_MAP_REF,
         );
         const customResolver = await buildCustomResolverTx(tx, campaignId, mapRef);
-        scene = buildSessionSceneState(mapRef, heroes, randomInt(1, 2147483647), {
+        scene = buildSessionSceneState(mapRef, effectiveOpeningHeroes, randomInt(1, 2147483647), {
           customResolver,
           settings: camp.settings,
         });
@@ -2049,6 +2101,17 @@ export async function openGmSession(
       kind: "system",
       actorUserId: userId,
       summary: `Sessão "${title}" aberta em ${scene.sceneState.title}.`,
+    });
+
+    await initializeSessionParticipationTx(tx, {
+      campaignId,
+      sessionId: id,
+      gmUserId: userId,
+      heroes,
+      initialParticipation: input.initialParticipation,
+      campaignPolicy: normalizeCampaignAbsencePolicy(camp.settings?.absenceControlPolicy),
+      memberPrefsByUserId,
+      now,
     });
 
     if (planRow?.data.playerRecap?.trim()) {
@@ -2165,7 +2228,9 @@ export async function expireGmSessionPendingRollsIfDue(
       (req) => typeof req.deadlineAtMs === "number" && nowMs >= req.deadlineAtMs,
     );
     if (dueCheckReqs.length > 0) {
-      const heroes = await loadHeroesWithMembers(tx, campaignId);
+      const allHeroes = await loadHeroesWithMembers(tx, campaignId);
+      const partMap = await loadSessionParticipationMapTx(tx, { campaignId, sessionId });
+      const { effectiveHeroes } = filterEffectiveSessionHeroes(allHeroes, partMap);
       const [activeRunRow] = sess.activeRunId
         ? await tx
             .select()
@@ -2175,7 +2240,9 @@ export async function expireGmSessionPendingRollsIfDue(
         : [];
       for (const req of dueCheckReqs) {
         const expectedIds =
-          req.targetHeroIds === "all" ? heroes.map((h) => h.heroId) : req.targetHeroIds;
+          req.targetHeroIds === "all"
+            ? effectiveHeroes.map((h) => h.heroId)
+            : req.targetHeroIds;
         const missingIds = expectedIds.filter((hid) => !req.fulfilledHeroIds.includes(hid));
         for (const hid of missingIds) {
           const resolved = resolveAdHocCheck({
@@ -2200,10 +2267,10 @@ export async function expireGmSessionPendingRollsIfDue(
                   },
             seed: randomInt(1, 2147483647),
             combat: activeRunRow?.data.combat ?? null,
-            heroes,
+            heroes: allHeroes,
           });
           if (req.mode === "save" && resolved.appliedDamage && resolved.appliedDamage > 0) {
-            const hero = heroes.find((h) => h.heroId === hid);
+            const hero = allHeroes.find((h) => h.heroId === hid);
             if (hero) {
               await tx
                 .update(gmHero)
@@ -2244,7 +2311,9 @@ export async function expireGmSessionPendingRollsIfDue(
       }
       nextScene.pendingCheckRequests = pendingReqs.filter((req) => {
         const expectedIds =
-          req.targetHeroIds === "all" ? heroes.map((h) => h.heroId) : req.targetHeroIds;
+          req.targetHeroIds === "all"
+            ? effectiveHeroes.map((h) => h.heroId)
+            : req.targetHeroIds;
         return !expectedIds.every((hid) => req.fulfilledHeroIds.includes(hid));
       });
       changed = true;
@@ -2332,6 +2401,58 @@ export async function readGmSessionSnapshot(
         createdAt: e.createdAt.toISOString(),
       }));
 
+      const participationMap = await loadSessionParticipationMapTx(tx, {
+        campaignId: camp.id,
+        sessionId: sess.id,
+      });
+      const sessionParticipationList = Array.from(participationMap.values());
+      const activeCombatantIds = new Set(
+        (runData?.combat.combatants ?? []).map((c) => c.id),
+      );
+      const memberAliasByUserId = new Map(members.map((m) => [m.userId, m.alias]));
+      const lateArrivalNotices: GmLateArrivalNotice[] =
+        member.role === "gm"
+          ? heroes.flatMap((h) => {
+              const rec = participationMap.get(h.id);
+              if (!rec || rec.lateArrivalDetectedAtMs === null) return [];
+              const pending =
+                rec.lateArrivalAcknowledgedAtMs === null ||
+                rec.lateArrivalDetectedAtMs > rec.lateArrivalAcknowledgedAtMs;
+              if (!pending) return [];
+              return [
+                {
+                  gmHeroId: h.id,
+                  heroName: h.name,
+                  ownerUserId: h.ownerId,
+                  ownerAlias: memberAliasByUserId.get(h.ownerId) ?? "Jogador",
+                  mode: rec.mode,
+                  inActiveCombat: activeCombatantIds.has(h.id),
+                  detectedAt: new Date(rec.lateArrivalDetectedAtMs).toISOString(),
+                },
+              ];
+            })
+          : [];
+
+      const activeHeroEntries = heroes.filter((h) => memberAliasByUserId.has(h.ownerId));
+      const fullRosterBuilds = activeHeroEntries.map((h) => ({
+        ...h.build,
+        id: h.id,
+        ownerId: h.ownerId,
+      }));
+      const excludedHeroEntries = activeHeroEntries.filter(
+        (h) => participationMap.get(h.id)?.mode === "absent_excluded",
+      );
+      const coveredHeroEntries = activeHeroEntries.filter(
+        (h) => participationMap.get(h.id)?.mode === "absent_covered",
+      );
+      const effectivePartyBuilds = activeHeroEntries
+        .filter((h) => participationMap.get(h.id)?.mode !== "absent_excluded")
+        .map((h) => ({ ...h.build, id: h.id, ownerId: h.ownerId }));
+      const excludedHeroIds = excludedHeroEntries.map((h) => h.id);
+      const excludedHeroNames = excludedHeroEntries.map((h) => h.name);
+      const coveredHeroIds = coveredHeroEntries.map((h) => h.id);
+      const coveredHeroNames = coveredHeroEntries.map((h) => h.name);
+
       let publishedEncounters: GmSessionSnapshot["publishedEncounters"] = [];
       let customMaps: GmSessionSnapshot["customMaps"];
       let campaignScenes: GmSessionSnapshot["campaignScenes"];
@@ -2415,9 +2536,46 @@ export async function readGmSessionSnapshot(
               .limit(40),
           ]);
 
-        publishedEncounters = encRows
-          .filter((e) => e.latestRevisionId !== null && e.latestRevisionNumber > 0)
-          .map((e) => ({
+        const publishedRows = encRows.filter(
+          (e) => e.latestRevisionId !== null && e.latestRevisionNumber > 0,
+        );
+        const latestRevIds = publishedRows.map((e) => e.latestRevisionId!);
+        const revRows =
+          latestRevIds.length > 0
+            ? await tx
+                .select({
+                  id: gmEncounterRevision.id,
+                  data: gmEncounterRevision.data,
+                })
+                .from(gmEncounterRevision)
+                .where(
+                  and(
+                    eq(gmEncounterRevision.campaignId, campaignId),
+                    inArray(gmEncounterRevision.id, latestRevIds),
+                  ),
+                )
+            : [];
+        const revById = new Map(revRows.map((r) => [r.id, r.data]));
+
+        publishedEncounters = publishedRows.map((e) => {
+          const revData = revById.get(e.latestRevisionId!);
+          const effectiveDifficulty = revData
+            ? evaluateEncounterDifficulty(
+                revData.draft,
+                effectivePartyBuilds,
+                revData.creatureSnapshots,
+                revData.map,
+              )
+            : undefined;
+          const fullRosterDifficulty = revData
+            ? evaluateEncounterDifficulty(
+                revData.draft,
+                fullRosterBuilds,
+                revData.creatureSnapshots,
+                revData.map,
+              )
+            : undefined;
+          return {
             encounterId: e.id,
             revisionId: e.latestRevisionId!,
             revisionNumber: e.latestRevisionNumber,
@@ -2428,7 +2586,14 @@ export async function readGmSessionSnapshot(
               DEFAULT_BLANK_GRID_MAP_REF,
             ),
             unitCount: e.draft.units.length,
-          }));
+            ...(effectiveDifficulty ? { effectiveDifficulty } : {}),
+            ...(fullRosterDifficulty ? { fullRosterDifficulty } : {}),
+            excludedHeroIds,
+            excludedHeroNames,
+            coveredHeroIds,
+            coveredHeroNames,
+          };
+        });
         customMaps = mapRows.map((m) => ({
           id: m.id,
           title: m.title,
@@ -2737,6 +2902,8 @@ export async function readGmSessionSnapshot(
         activeRunId: sess.activeRunId,
         activePcControlLeases: activePcLeases,
         recentlyReclaimedNotices,
+        sessionParticipation: sessionParticipationList,
+        ...(lateArrivalNotices.length > 0 ? { lateArrivalNotices } : {}),
         ...(ownedArtifacts ? { ownedArtifacts } : {}),
         ...(artifactRevelations ? { artifactRevelations } : {}),
         ...(myHeroAlignmentExceptions && myHeroAlignmentExceptions.length > 0
@@ -3099,6 +3266,16 @@ export async function executeGmSessionCommand(
     }
 
     const heroes = await loadHeroesWithMembers(tx, campaignId);
+    const participationMap = await loadSessionParticipationMapTx(tx, {
+      campaignId,
+      sessionId,
+    });
+    const {
+      effectiveHeroes,
+      excludedHeroes,
+      coveredHeroes,
+    } = filterEffectiveSessionHeroes(heroes, participationMap);
+    const excludedHeroIdSet = new Set(excludedHeroes.map((h) => h.heroId));
     const ownHero = heroes.find((h) => h.userId === userId);
     let nextPhase: GmSessionPhase = sess.phase;
     let nextScene = structuredClone(sess.scene);
@@ -3182,6 +3359,9 @@ export async function executeGmSessionCommand(
         // Só o dono decide consumir o próprio preparo e tentativas. Autoridade
         // de Mestre não é consentimento implícito para gastar recursos de PC.
         if (!ownHero || ownHero.heroId !== cmd.heroId) throw new GmCampaignError("Você só pode conjurar com seu próprio herói.", 403);
+        if (excludedHeroIdSet.has(cmd.heroId) || excludedHeroIdSet.has(cmd.targetHeroId)) {
+          throw new GmCampaignError("Herói marcado como fora da sessão não pode conjurar nem receber buffs de cena até ser reincluído.", 409);
+        }
         // A revisão da sessão serializa comandos; trava os vitais/builds ativos
         // também contra alterações concorrentes da ficha/grimório de campanha.
         await tx.select({id:gmHero.id}).from(gmHero).where(and(
@@ -3250,6 +3430,12 @@ export async function executeGmSessionCommand(
         if (sess.phase !== "scene") {
           throw new GmCampaignError("Movimento de cena só é permitido fora de combate.", 409);
         }
+        if (excludedHeroIdSet.has(cmd.heroId)) {
+          throw new GmCampaignError(
+            "Este herói está fora da sessão atual. Reinclua-o na formação antes de movê-lo.",
+            409,
+          );
+        }
         if (!isGm && ownHero?.heroId !== cmd.heroId) {
           throw new GmCampaignError("Você só pode mover o seu próprio herói.", 403);
         }
@@ -3261,6 +3447,12 @@ export async function executeGmSessionCommand(
       case "scene_set_stance": {
         if (sess.phase !== "scene") {
           throw new GmCampaignError("Postura de cena só pode mudar fora de combate.", 409);
+        }
+        if (excludedHeroIdSet.has(cmd.heroId)) {
+          throw new GmCampaignError(
+            "Este herói está fora da sessão atual. Reinclua-o na formação antes de alterar sua postura.",
+            409,
+          );
         }
         if (!isGm && ownHero?.heroId !== cmd.heroId) {
           throw new GmCampaignError("Você só pode alterar a postura do seu herói.", 403);
@@ -3284,7 +3476,7 @@ export async function executeGmSessionCommand(
         const preservedClock = nextScene.explorationClock;
         try {
           const customResolver = await buildCustomResolverTx(tx, campaignId, targetRef);
-          nextScene = buildSessionSceneState(targetRef, heroes, randomInt(1, 2147483647), {
+          nextScene = buildSessionSceneState(targetRef, effectiveHeroes, randomInt(1, 2147483647), {
             customResolver,
             settings: camp.settings,
           });
@@ -3332,7 +3524,7 @@ export async function executeGmSessionCommand(
             tx,
             campaignId,
             sceneRow,
-            heroes,
+            effectiveHeroes,
             camp.settings,
             {
               planId: nextScene.planId,
@@ -3801,7 +3993,26 @@ export async function executeGmSessionCommand(
             400,
           );
         }
-        for (const h of heroes) {
+        if (effectiveHeroes.length === 0) {
+          throw new GmCampaignError(
+            "Todos os heróis estão marcados como fora da sessão. Reinclua ao menos um herói antes de iniciar o encontro.",
+            400,
+          );
+        }
+        const excludedIds = excludedHeroes.map((h) => h.heroId);
+        if (
+          excludedIds.length > 0 &&
+          !hasSameHeroIdSet(excludedIds, cmd.confirmExcludedHeroIds)
+        ) {
+          const names = excludedHeroes.map((h) => h.build.name).join(", ");
+          throw new GmCampaignError(
+            `Confirme a exclusão de ${names} (formação efetiva: ${effectiveHeroes.length}/${heroes.length} herói(s)) antes de iniciar o encontro.`,
+            409,
+            sess.revision,
+            "EXCLUSION_CONFIRMATION_REQUIRED",
+          );
+        }
+        for (const h of effectiveHeroes) {
           const resolvedEx = resolveVerifiedExceptionsForCampaignHero({
             settings: camp.settings,
             campaignId,
@@ -3824,13 +4035,13 @@ export async function executeGmSessionCommand(
         const artifactPowersByHeroId = await loadCampaignHeroArtifactPowersInTx(
           tx,
           campaignId,
-          heroes.map((h) => h.heroId),
+          effectiveHeroes.map((h) => h.heroId),
         );
-        const companions = await loadCampaignHeroCompanionsInTx(tx, campaignId, heroes);
+        const companions = await loadCampaignHeroCompanionsInTx(tx, campaignId, effectiveHeroes);
         const runData = startEncounterFromRevision({
           revisionId: revRow.id,
           revision: revRow.data,
-          heroes,
+          heroes: effectiveHeroes,
           companions,
           seed: cmd.seed ?? randomInt(1, 2147483647),
           currentScene: nextScene,
@@ -3864,13 +4075,116 @@ export async function executeGmSessionCommand(
         nextActiveRunId = runId;
         nextPhase = "combat";
         nextPausedReason = null;
+
+        // Revalida política, consentimento e presença para criar lease por encontro
+        // para heróis em ausência total com cobertura autorizada (`absent_covered`).
+        const createdCoverageLeaseIds: string[] = [];
+        const skippedCoverageNotices: string[] = [];
+        if (coveredHeroes.length > 0) {
+          const campaignPolicy = normalizeCampaignAbsencePolicy(
+            camp.settings?.absenceControlPolicy,
+          );
+          const ownerMemberRows = await tx
+            .select()
+            .from(gmMember)
+            .where(
+              and(
+                eq(gmMember.campaignId, campaignId),
+                inArray(
+                  gmMember.userId,
+                  coveredHeroes.map((h) => h.userId),
+                ),
+                eq(gmMember.status, "active"),
+              ),
+            );
+          const ownerMemberByUserId = new Map(ownerMemberRows.map((m) => [m.userId, m]));
+
+          for (const coveredHero of coveredHeroes) {
+            const part = participationMap.get(coveredHero.heroId);
+            const ownerRow = ownerMemberByUserId.get(coveredHero.userId);
+            if (!part || part.mode !== "absent_covered" || !part.coverageController || !ownerRow) {
+              continue;
+            }
+            const leaseResult = await createSessionTotalAbsenceLeaseTx(tx, {
+              campaignId,
+              sessionId,
+              sessionOpenedAt: sess.openedAt,
+              encounterRunId: runId,
+              gmUserId: userId,
+              heroId: coveredHero.heroId,
+              heroName: coveredHero.build.name,
+              ownerUserId: coveredHero.userId,
+              ownerAlias: ownerRow.alias,
+              campaignPolicy,
+              ownerPref: normalizeMemberAbsencePreference(ownerRow.absencePreference),
+              controller: part.coverageController,
+              aiTactic: part.coverageAiTactic,
+              allowedResources: part.coverageAllowedResources,
+              reason: part.reason,
+              startRound: runData.combat.round,
+              startTurnIndex: runData.combat.turnIndex,
+              now,
+            });
+            if (leaseResult.ok) {
+              createdCoverageLeaseIds.push(leaseResult.lease.id);
+            } else {
+              skippedCoverageNotices.push(`${coveredHero.build.name}: ${leaseResult.message}`);
+              await appendEvent(tx, {
+                campaignId,
+                sessionId,
+                visibility: "public",
+                kind: "system",
+                actorUserId: userId,
+                summary: `Cobertura automática não ativada para ${coveredHero.build.name} neste encontro: ${leaseResult.message}`,
+                payload: {
+                  source: "session_participation",
+                  event: "session_coverage_skipped",
+                  gmHeroId: coveredHero.heroId,
+                  code: leaseResult.code,
+                },
+              });
+            }
+          }
+        }
+
+        const effectiveDifficulty = evaluateEncounterDifficulty(
+          revRow.data.draft,
+          effectiveHeroes.map((h) => ({ ...h.build, id: h.heroId, ownerId: h.userId })),
+          revRow.data.creatureSnapshots,
+          revRow.data.map,
+        );
+        extraReceipt = {
+          runId,
+          effectiveHeroIds: effectiveHeroes.map((h) => h.heroId),
+          excludedHeroIds: excludedIds,
+          createdCoverageLeaseIds,
+          ...(skippedCoverageNotices.length > 0 ? { skippedCoverageNotices } : {}),
+          effectiveDifficulty: {
+            partyCount: effectiveDifficulty.partyCount,
+            rating: effectiveDifficulty.rating,
+            ratingLabel: effectiveDifficulty.ratingLabel,
+            visibleEl: effectiveDifficulty.visibleEl,
+            totalEl: effectiveDifficulty.totalEl,
+          },
+        };
+
+        const excludedSuffix =
+          excludedHeroes.length > 0
+            ? ` (fora deste encontro: ${excludedHeroes.map((h) => h.build.name).join(", ")}; dificuldade efetiva: ${effectiveDifficulty.ratingLabel})`
+            : "";
         await appendEvent(tx, {
           campaignId,
           sessionId,
           visibility: "public",
           kind: "combat",
           actorUserId: userId,
-          summary: `Encontro "${runData.title}" iniciado! Aguardando rolagens de iniciativa.`,
+          summary: `Encontro "${runData.title}" iniciado com ${effectiveHeroes.length} herói(s)${excludedSuffix}! Aguardando rolagens de iniciativa.`,
+          payload: {
+            encounterRunId: runId,
+            effectiveHeroIds: effectiveHeroes.map((h) => h.heroId),
+            excludedHeroIds: excludedIds,
+            createdCoverageLeaseIds,
+          },
         });
         break;
       }
@@ -5264,9 +5578,24 @@ export async function executeGmSessionCommand(
           actorUserId: userId,
           now,
         });
+        await clearDeferredExclusionsForRunTx(tx, {
+          sessionId,
+          runId: activeRunRow.id,
+          now,
+        });
         if (cmd.returnToScene) {
           nextActiveRunId = null;
           nextPhase = "scene";
+          const freshHeroes = await loadHeroesWithMembers(tx, campaignId);
+          const freshPartMap = await loadSessionParticipationMapTx(tx, {
+            campaignId,
+            sessionId,
+          });
+          const { effectiveHeroes: postEffective } = filterEffectiveSessionHeroes(
+            freshHeroes,
+            freshPartMap,
+          );
+          nextScene = reconcileSessionSceneParty(nextScene, postEffective);
         }
         await appendEvent(tx, {
           campaignId,
@@ -5284,7 +5613,8 @@ export async function executeGmSessionCommand(
         if (sess.phase === "combat") {
           throw new GmCampaignError("Encerre o combate antes de descansar o grupo.", 409);
         }
-        for (const hero of heroes) {
+        // Preserva 100% de PV, magias, efeitos e artefatos de heróis marcados como fora da sessão (`absent_excluded`).
+        for (const hero of effectiveHeroes) {
           const fresh = initialHeroVitals(hero.build, nowIso);
           // Avança 8h de tempo de jogo narrativo sobre efeitos ativos e transformações:
           // - rodadas/minutos/<=8h e concentração expiram naturalmente;
@@ -5362,7 +5692,7 @@ export async function executeGmSessionCommand(
               ),
             );
         }
-        if (isAnimalCompanionsEnabled() && heroes.length > 0 && (cmd.fullHeal || cmd.clearConditions)) {
+        if (isAnimalCompanionsEnabled() && effectiveHeroes.length > 0 && (cmd.fullHeal || cmd.clearConditions)) {
           const activeCompanions = await tx
             .select()
             .from(heroCompanion)
@@ -5373,7 +5703,7 @@ export async function executeGmSessionCommand(
                 eq(heroCompanion.status, "active"),
                 inArray(
                   heroCompanion.ownerEntityId,
-                  heroes.map((h) => h.heroId),
+                  effectiveHeroes.map((h) => h.heroId),
                 ),
               ),
             );
@@ -5421,7 +5751,7 @@ export async function executeGmSessionCommand(
           campaignId,
           sessionId,
           actorUserId: userId,
-          heroIds: heroes.map((h) => h.heroId),
+          heroIds: effectiveHeroes.map((h) => h.heroId),
           now,
         });
         extraReceipt.rechargedArtifacts = rechargedArtifacts;
@@ -6241,6 +6571,15 @@ export async function executeGmSessionCommand(
           );
         }
         if (
+          req.targetHeroIds === "all" &&
+          excludedHeroIdSet.has(targetHeroId)
+        ) {
+          throw new GmCampaignError(
+            "Este herói está fora da sessão atual e não participa deste teste coletivo.",
+            403,
+          );
+        }
+        if (
           req.targetHeroIds !== "all" &&
           !req.targetHeroIds.includes(targetHeroId)
         ) {
@@ -6344,7 +6683,9 @@ export async function executeGmSessionCommand(
 
         req.fulfilledHeroIds.push(targetHeroId);
         const expectedHeroIds =
-          req.targetHeroIds === "all" ? heroes.map((h) => h.heroId) : req.targetHeroIds;
+          req.targetHeroIds === "all"
+            ? effectiveHeroes.map((h) => h.heroId)
+            : req.targetHeroIds;
         const allDone = expectedHeroIds.every((id) => req.fulfilledHeroIds.includes(id));
         if (allDone) {
           requests.splice(reqIdx, 1);

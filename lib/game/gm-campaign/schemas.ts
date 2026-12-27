@@ -8,6 +8,10 @@ import {
   normalizeMapRef,
 } from "./map-ref";
 import { gmCampaignAbsencePolicySchema } from "./pc-control";
+import {
+  gmCampaignAbsenceRewardPolicySchema,
+  initialSessionParticipationItemSchema,
+} from "./session-participation";
 import type { GmEncounterDraft } from "./types";
 
 export const gmSessionMusicPresetSchema = z.enum([
@@ -79,6 +83,7 @@ export const gmCampaignSettingsSchema = z.object({
   fallImpactEnabled: z.boolean().optional(),
   shopPolicy: gmShopPolicySchema.optional(),
   absenceControlPolicy: gmCampaignAbsencePolicySchema.optional(),
+  absenceRewardPolicy: gmCampaignAbsenceRewardPolicySchema.optional(),
   aooTimerSeconds: z.number().int().min(3).max(120).nullable().optional(),
 });
 
@@ -237,6 +242,7 @@ export const openSessionInputSchema = z.object({
   mapRef: mapRefSchema.optional(),
   mapPresetId: z.string().trim().min(1).max(120).optional(),
   sessionPlanId: z.uuid().optional(),
+  initialParticipation: z.array(initialSessionParticipationItemSchema).max(20).optional(),
 });
 
 const cueAudienceSchema = z.discriminatedUnion("kind", [
@@ -477,6 +483,7 @@ export const gmSessionCommandSchema = z.discriminatedUnion("type", [
     revisionId: z.string().min(1).max(100),
     fromCurrentScene: z.boolean().optional(),
     seed: z.number().int().min(1).max(2147483647).optional(),
+    confirmExcludedHeroIds: z.array(z.string().min(1).max(100)).max(20).optional(),
   }),
   z.object({
     type: z.literal("combat_action"),

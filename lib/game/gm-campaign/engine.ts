@@ -928,6 +928,200 @@ export function buildSessionSceneState(
   return syncSceneVisionMemory(envelope);
 }
 
+/**
+ * Reconcilia a formação efetiva da cena (`scene.sceneState.party` e `placements`)
+ * com a lista efetiva de heróis da sessão: remove excluídos sem tocar `gm_hero` e
+ * posiciona heróis reincluídos em quadrados livres, atualizando a memória de visão.
+ */
+export function reconcileSessionSceneParty(
+  scene: GmSessionSceneState,
+  effectiveHeroes: readonly GmHeroMemberView[],
+): GmSessionSceneState {
+  const next = structuredClone(scene);
+  const map = next.sceneState.map;
+  const effectiveIds = new Set(effectiveHeroes.map((h) => h.heroId));
+
+  // Preserva placements existentes para quem permanece na formação
+  const nextPlacements: TableSceneState["placements"] = {};
+  const occupied = new Set<string>([
+    ...map.walls,
+    ...(next.sceneNpcs ?? []).map((n) => keyOf(n.position)),
+  ]);
+
+  for (const [heroId, placement] of Object.entries(next.sceneState.placements)) {
+    if (!effectiveIds.has(heroId)) continue;
+    nextPlacements[heroId] = { ...placement, position: { ...placement.position } };
+    occupied.add(keyOf(placement.position));
+  }
+
+  let defaultSpawns: Position[] = [];
+  try {
+    const ref = normalizeMapRef({
+      mapRef: next.mapRef,
+      mapPresetId: next.mapPresetId,
+    });
+    if (ref.kind === "preset" || ref.kind === "blank") {
+      defaultSpawns = resolveMapRef(ref).defaultPartySpawns;
+    } else if (next.customVisual?.spawns.length) {
+      defaultSpawns = next.customVisual.spawns
+        .filter((sp) => sp.kind === "party")
+        .map((sp) => {
+          const match = /^(\d+),(\d+)$/.exec(sp.cell);
+          return match ? { x: Number(match[1]), y: Number(match[2]) } : null;
+        })
+        .filter((pos): pos is Position => pos !== null);
+    }
+  } catch {
+    defaultSpawns = [];
+  }
+
+  const nextParty: CharacterBuild[] = effectiveHeroes.map((h, index) => {
+    const buildCopy: CharacterBuild = {
+      ...structuredClone(h.build),
+      id: h.heroId,
+      ownerId: h.userId,
+    };
+    if (!nextPlacements[h.heroId]) {
+      const preferred = defaultSpawns[index] ?? {
+        x: Math.min(map.width - 1, 1 + (index % 3)),
+        y: Math.min(map.height - 1, 1 + index),
+      };
+      const pos = findNearestFreeSquare(map, preferred, "medium", occupied);
+      occupied.add(keyOf(pos));
+      nextPlacements[h.heroId] = {
+        heroId: h.heroId,
+        position: pos,
+        facing: 90,
+        stance: "awake",
+      };
+    }
+    return buildCopy;
+  });
+
+  next.sceneState.party = nextParty;
+  next.sceneState.placements = nextPlacements;
+  return syncSceneVisionMemory(next);
+}
+
+/**
+ * Insere explicitamente um herói (chegada tardia) como reforço em um combate ativo,
+ * preservando iniciativa atual (`turnIndex` / ator ativo), histórico, alvos e efeitos existentes.
+ */
+export function reinforceHeroIntoCombat(input: {
+  run: GmEncounterRunData;
+  hero: GmHeroMemberView;
+  companions?: readonly AnimalCompanionRecord[];
+  position?: Position;
+  artifactPowers?: CombatantArtifactPowerSnapshot[];
+  reason: string;
+  nowIso: string;
+}): {
+  run: GmEncounterRunData;
+  combatant: Combatant;
+  initiativeTotal: number;
+  summary: string;
+} {
+  const next = structuredClone(input.run);
+  const combat = next.combat;
+  if (combat.status !== "active") {
+    throw new Error("Não há combate ativo para reforço.");
+  }
+  if (combat.pendingAoo || combat.pendingHellfireShield) {
+    throw new Error(
+      "Resolva ou recuse a reação pendente (AoO / Escudo Infernal) antes de inserir reforço.",
+    );
+  }
+  if (hasBlockingPendingRolls(combat)) {
+    throw new Error(
+      "Resolva as rolagens pendentes antes de inserir reforço no combate.",
+    );
+  }
+  if (combat.combatants.some((c) => c.id === input.hero.heroId)) {
+    throw new Error(`${input.hero.build.name} já está presente neste combate.`);
+  }
+
+  const occupied = occupiedTerrainKeys(combat);
+  const buildCopy: CharacterBuild = {
+    ...structuredClone(input.hero.build),
+    id: input.hero.heroId,
+    ownerId: input.hero.userId,
+  };
+  const preferred = input.position ?? { x: 1, y: 1 };
+  const pos = input.position
+    ? canPlaceOnMap(combat.map, input.position, "medium", occupied)
+      ? { ...input.position }
+      : (() => {
+          throw new Error("Célula escolhida para o reforço está ocupada ou bloqueada.");
+        })()
+    : findNearestFreeSquare(combat.map, preferred, "medium", occupied);
+
+  const heroCombatant = combatantFromBuild(buildCopy, pos);
+  heroCombatant.ownerId = input.hero.userId;
+  applyHeroVitalsToCombatant(heroCombatant, input.hero.vitals);
+  if (input.artifactPowers && input.artifactPowers.length > 0) {
+    heroCombatant.artifactPowers = structuredClone(input.artifactPowers);
+  }
+  heroCombatant.flatFooted = true;
+  for (const cell of cellKeysFor(combat.map, heroCombatant.position, heroCombatant.size)) {
+    occupied.add(cell);
+  }
+
+  const companionBuilt = buildCompanionCombatantsForParty({
+    partyCombatants: [heroCombatant],
+    ownerBuilds: [buildCopy],
+    companions: input.companions ?? [],
+    map: combat.map,
+    extraOccupied: occupied,
+  });
+
+  const rng = restoreRng(combat.rngState);
+  const heroRoll = rollD20(rng);
+  const heroTotal = heroRoll + heroCombatant.initiativeBonus;
+
+  const activeId = combat.initiative[combat.turnIndex]?.id;
+  combat.combatants.push(heroCombatant);
+  combat.initiative.push({
+    id: heroCombatant.id,
+    total: heroTotal,
+    dex: heroCombatant.abilities.dex,
+  });
+
+  for (const comp of companionBuilt.companions) {
+    if (combat.combatants.some((c) => c.id === comp.id)) continue;
+    comp.flatFooted = true;
+    const compRoll = rollD20(rng);
+    const compTotal = compRoll + comp.initiativeBonus;
+    combat.combatants.push(comp);
+    combat.initiative.push({
+      id: comp.id,
+      total: compTotal,
+      dex: comp.abilities.dex,
+    });
+  }
+
+  combat.rngState = rng.state();
+  combat.initiative.sort((a, b) => b.total - a.total || b.dex - a.dex);
+  const nextTurnIndex = combat.initiative.findIndex((e) => e.id === activeId);
+  if (nextTurnIndex >= 0) combat.turnIndex = nextTurnIndex;
+
+  const summary = `[Reforço] ${heroCombatant.name} entrou no combate em (${pos.x}, ${pos.y}) com iniciativa ${heroTotal} (${input.reason}).`;
+  combat.log.push({
+    type: "reinforcement",
+    actorId: heroCombatant.id,
+    dice: [{ sides: 20, value: heroRoll }],
+    bonus: heroCombatant.initiativeBonus,
+    total: heroTotal,
+    message: summary,
+  });
+
+  return {
+    run: syncRunVisionMemory(next),
+    combatant: heroCombatant,
+    initiativeTotal: heroTotal,
+    summary,
+  };
+}
+
 function findNearestFreeSquare(
   map: ArenaMap,
   preferred: Position,

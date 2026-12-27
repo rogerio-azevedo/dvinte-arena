@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   index,
   integer,
@@ -15,11 +16,17 @@ import type {
   GmMemberAbsencePreference,
   GmPcActionKind,
   GmPcLeaseController,
+  GmPcLeaseGrantOrigin,
   GmPcLeaseScopeKind,
   GmPcLeaseStatus,
   GmPcResourceKind,
+  GmPcResourcePermissions,
   GmPcTacticalPosture,
 } from "@/lib/game/gm-campaign/pc-control";
+import type {
+  GmSessionCoverageController,
+  GmSessionParticipationMode,
+} from "@/lib/game/gm-campaign/session-participation";
 import type {
   GmCampaignSettings,
   GmCampaignStatus,
@@ -342,6 +349,16 @@ export const gmPcControlLease = pgTable(
     grantedByGmUserId: text("granted_by_gm_user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    grantedByUserId: text("granted_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    delegateUserId: text("delegate_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    grantOrigin: text("grant_origin")
+      .$type<GmPcLeaseGrantOrigin>()
+      .notNull()
+      .default("punctual_absence"),
     controller: text("controller").$type<GmPcLeaseController>().notNull(),
     authorizedClientId: text("authorized_client_id"),
     authorizedGrantId: text("authorized_grant_id"),
@@ -386,5 +403,69 @@ export const gmPcControlLease = pgTable(
       t.status,
     ),
     index("gm_pc_control_lease_expires_idx").on(t.expiresAt),
+  ],
+);
+
+/**
+ * Decisão explícita de participação por herói em uma sessão da Mesa.
+ * Separada da presença instantânea (`gm_session_presence`) e das concessões por encontro
+ * (`gm_pc_control_lease`), preservando `gm_hero.owner_id` e o roster da campanha intactos.
+ */
+export const gmSessionParticipation = pgTable(
+  "gm_session_participation",
+  {
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => gmSession.id, { onDelete: "cascade" }),
+    campaignId: text("campaign_id")
+      .notNull()
+      .references(() => gmCampaign.id, { onDelete: "cascade" }),
+    gmHeroId: text("gm_hero_id")
+      .notNull()
+      .references(() => gmHero.id, { onDelete: "cascade" }),
+    ownerUserId: text("owner_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    mode: text("mode")
+      .$type<GmSessionParticipationMode>()
+      .notNull()
+      .default("available"),
+    deferredAfterRunId: text("deferred_after_run_id").references(
+      () => gmEncounterRun.id,
+      { onDelete: "set null" },
+    ),
+    coverageController: text("coverage_controller").$type<GmSessionCoverageController | null>(),
+    coverageAiTactic: text("coverage_ai_tactic").$type<GmPcTacticalPosture | null>(),
+    coverageAllowedResources: jsonb("coverage_allowed_resources").$type<GmPcResourcePermissions | null>(),
+    coveragePolicyVersion: integer("coverage_policy_version"),
+    wasEverExcluded: boolean("was_ever_excluded").notNull().default(false),
+    wasEverCovered: boolean("was_ever_covered").notNull().default(false),
+    reason: text("reason").notNull().default(""),
+    decidedByUserId: text("decided_by_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    decidedAt: time("decided_at").defaultNow().notNull(),
+    lateArrivalDetectedAt: time("late_arrival_detected_at"),
+    lateArrivalAcknowledgedAt: time("late_arrival_acknowledged_at"),
+    rejoinedAt: time("rejoined_at"),
+    revision: integer("revision").notNull().default(1),
+    createdAt: time("created_at").defaultNow().notNull(),
+    updatedAt: time("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.sessionId, t.gmHeroId] }),
+    index("gm_session_participation_session_mode_idx").on(t.sessionId, t.mode),
+    index("gm_session_participation_campaign_owner_idx").on(
+      t.campaignId,
+      t.ownerUserId,
+    ),
+    check(
+      "gm_session_participation_mode_check",
+      sql`${t.mode} IN ('available', 'absent_excluded', 'absent_covered')`,
+    ),
+    check(
+      "gm_session_participation_coverage_check",
+      sql`${t.mode} <> 'absent_covered' OR ${t.coverageController} IS NOT NULL`,
+    ),
   ],
 );

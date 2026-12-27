@@ -5,6 +5,7 @@ import { findCompendiumEntry } from "@/lib/data/compendium/query";
 import { db } from "@/lib/db/client";
 import { applyGmGrantLootToBuild } from "@/lib/game/gm-campaign/loot";
 import {
+  gmCampaign,
   gmCampaignProfile,
   gmChapter,
   gmEncounter,
@@ -36,8 +37,13 @@ import {
   type sessionRecapCreateSchema,
   type sessionSettlementCreateSchema,
 } from "@/lib/game/gm-campaign/prep";
+import {
+  computeSessionSettlementPreview,
+  normalizeCampaignAbsenceRewardPolicy,
+} from "@/lib/game/gm-campaign/session-participation";
 import type { GmMapRef } from "@/lib/game/gm-campaign/types";
 import { GmCampaignError } from "./errors";
+import { loadSessionParticipationMapTx } from "./participation-store";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -233,6 +239,7 @@ function rowToSettlement(row: typeof gmSettlement.$inferSelect): GmSettlement {
     items: [...(row.items ?? [])],
     notes: row.notes,
     appliedToHeroIds: [...(row.appliedToHeroIds ?? [])],
+    distribution: row.distribution ? structuredClone(row.distribution) : null,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -897,6 +904,12 @@ export async function applySessionSettlement(
       .where(and(eq(gmSession.id, sessionId), eq(gmSession.campaignId, campaignId)));
     if (!sess) throw new GmCampaignError("Sessão não encontrada.", 404);
 
+    const [camp] = await tx
+      .select({ settings: gmCampaign.settings })
+      .from(gmCampaign)
+      .where(eq(gmCampaign.id, campaignId));
+    if (!camp) throw new GmCampaignError("Campanha não encontrada.", 404);
+
     // Chave única (session_id, settlement_key) impede premiação duplicada!
     const [existing] = await tx
       .select()
@@ -911,27 +924,76 @@ export async function applySessionSettlement(
       return { settlement: rowToSettlement(existing), alreadyApplied: true };
     }
 
-    const heroRows = await tx
+    const allHeroRows = await tx
       .select()
       .from(gmHero)
       .where(
-        input.heroIds && input.heroIds.length > 0
-          ? and(
-              eq(gmHero.campaignId, campaignId),
-              inArray(gmHero.id, input.heroIds),
-              eq(gmHero.status, "active"),
-              isNull(gmHero.archivedAt),
-            )
-          : and(
-              eq(gmHero.campaignId, campaignId),
-              eq(gmHero.status, "active"),
-              isNull(gmHero.archivedAt),
-            ),
+        and(
+          eq(gmHero.campaignId, campaignId),
+          eq(gmHero.status, "active"),
+          isNull(gmHero.archivedAt),
+        ),
       )
       .for("update");
 
-    if (input.heroIds && input.heroIds.length > 0 && heroRows.length !== input.heroIds.length) {
-      throw new GmCampaignError("Um ou mais heróis selecionados não pertencem a esta campanha.", 400);
+    const heroById = new Map(allHeroRows.map((h) => [h.id, h]));
+
+    if (input.heroIds && input.heroIds.length > 0) {
+      const invalid = input.heroIds.some((hid) => !heroById.has(hid));
+      if (invalid) {
+        throw new GmCampaignError(
+          "Um ou mais heróis selecionados não pertencem a esta campanha.",
+          400,
+        );
+      }
+    }
+    if (input.heroOverrides && input.heroOverrides.length > 0) {
+      const invalid = input.heroOverrides.some((ov) => !heroById.has(ov.heroId));
+      if (invalid) {
+        throw new GmCampaignError(
+          "Um ou mais heróis informados nos ajustes individuais não pertencem a esta campanha.",
+          400,
+        );
+      }
+    }
+
+    const memberRows = await tx
+      .select({ userId: gmMember.userId, alias: gmMember.alias })
+      .from(gmMember)
+      .where(and(eq(gmMember.campaignId, campaignId), eq(gmMember.status, "active")));
+    const aliasByUserId = new Map(memberRows.map((m) => [m.userId, m.alias]));
+
+    const participationByHeroId = await loadSessionParticipationMapTx(tx, {
+      campaignId,
+      sessionId,
+    });
+    const campaignPolicy = normalizeCampaignAbsenceRewardPolicy(
+      camp.settings?.absenceRewardPolicy,
+    );
+
+    const preview = computeSessionSettlementPreview({
+      heroes: allHeroRows.map((h) => ({
+        heroId: h.id,
+        heroName: h.name,
+        ownerUserId: h.ownerId,
+        ownerAlias: aliasByUserId.get(h.ownerId) ?? "Jogador",
+      })),
+      participationByHeroId,
+      xpEach: input.xpEach,
+      goldGpEach: input.goldGpEach,
+      campaignPolicy,
+      policyOverride: input.policyOverride ?? null,
+      heroOverrides: input.heroOverrides,
+      explicitHeroIds: input.heroIds,
+    });
+
+    if (preview.requiresPolicyConfirmation) {
+      throw new GmCampaignError(
+        "Esta sessão teve participantes ausentes ou chegada tardia e a campanha ainda não possui política de recompensas configurada. Revise o destino das recompensas e confirme explicitamente.",
+        409,
+        undefined,
+        "ABSENCE_REWARD_POLICY_UNCONFIGURED",
+      );
     }
 
     const now = new Date();
@@ -945,26 +1007,31 @@ export async function applySessionSettlement(
     ];
 
     const appliedHeroIds: string[] = [];
-    for (const hero of heroRows) {
+    for (const entry of preview.distribution.entries) {
+      if (entry.excluded) continue;
+      const hero = heroById.get(entry.heroId);
+      if (!hero) continue;
       let nextBuild = structuredClone(hero.build);
-      if (input.xpEach > 0) {
-        nextBuild.xp = (nextBuild.xp ?? 0) + input.xpEach;
+      if (entry.xpAwarded > 0) {
+        nextBuild.xp = (nextBuild.xp ?? 0) + entry.xpAwarded;
       }
-      if (input.goldGpEach > 0) {
-        nextBuild.goldCp = (nextBuild.goldCp ?? 0) + input.goldGpEach * 100;
+      if (entry.goldGpAwarded > 0) {
+        nextBuild.goldCp = (nextBuild.goldCp ?? 0) + entry.goldGpAwarded * 100;
       }
-      for (const entry of canonicalEntries) {
-        try {
-          nextBuild = applyGmGrantLootToBuild(nextBuild, {
-            campaignId,
-            entry,
-            quantity: 1,
-            identified: true,
-            note: `Recompensa da sessão (${input.settlementKey})`,
-            nowIso,
-          }).build;
-        } catch {
-          // Ignora item incompatível sem abortar a recompensa de XP/PO
+      if (entry.receivesItems) {
+        for (const compEntry of canonicalEntries) {
+          try {
+            nextBuild = applyGmGrantLootToBuild(nextBuild, {
+              campaignId,
+              entry: compEntry,
+              quantity: 1,
+              identified: true,
+              note: `Recompensa da sessão (${input.settlementKey})`,
+              nowIso,
+            }).build;
+          } catch {
+            // Ignora item incompatível sem abortar a recompensa de XP/PO
+          }
         }
       }
       await tx
@@ -985,6 +1052,7 @@ export async function applySessionSettlement(
       items: itemLabels,
       notes: input.notes,
       appliedToHeroIds: appliedHeroIds,
+      distribution: preview.distribution,
       confirmedBy: userId,
       createdAt: now,
     });

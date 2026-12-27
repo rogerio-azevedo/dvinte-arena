@@ -9,6 +9,19 @@ import type { GmSessionPresenceState } from "./presence";
 
 export type GmPcLeaseController = "gm_manual" | "game_ai" | "copilot";
 
+export type GmPcLeaseGrantOrigin =
+  | "punctual_absence"
+  | "session_total_absence"
+  | "voluntary_peer"
+  | "absent_copilot";
+
+export const PC_LEASE_GRANT_ORIGIN_LABELS: Record<GmPcLeaseGrantOrigin, string> = {
+  punctual_absence: "Ausência pontual",
+  session_total_absence: "Ausência total na sessão",
+  voluntary_peer: "Delegação voluntária a colega",
+  absent_copilot: "Copiloto MCP (ausência)",
+};
+
 export type GmPcLeaseScopeKind =
   | "single_turn"
   | "until_return"
@@ -239,6 +252,9 @@ export interface GmPcControlLeaseRecord {
   combatantId: string;
   ownerUserId: string;
   grantedByGmUserId: string;
+  grantedByUserId?: string | null;
+  delegateUserId?: string | null;
+  grantOrigin?: GmPcLeaseGrantOrigin;
   controller: GmPcLeaseController;
   authorizedClientId: string | null;
   authorizedGrantId: string | null;
@@ -268,6 +284,7 @@ export interface PublicPcControlLeaseView {
   combatantId: string;
   ownerUserId: string;
   controller: GmPcLeaseController;
+  grantOrigin?: GmPcLeaseGrantOrigin;
   reason: string;
   scopeKind: GmPcLeaseScopeKind;
   allowedResourceKinds: GmPcResourceKind[];
@@ -928,7 +945,28 @@ export function resolveActorControl(
     };
   }
 
-  // Revalidação de presença ao vivo no servidor (Online ou Indeterminado NUNCA autorizam!)
+  // Revalidação de presença ao vivo no servidor conforme a origem da concessão:
+  // - `punctual_absence`: exige presença confirmadamente `absent` (Online ou Indeterminado NUNCA autorizam).
+  // - `session_total_absence`: decisão explícita de ausência total com opt-in prévio; `online` revoga imediatamente
+  //   (`owner_returned`), mas `indeterminate` (ex.: janela inicial de abertura) não bloqueia a cobertura da sessão.
+  // - `voluntary_peer` / `absent_copilot`: reservados para integração serial das fatias B e C (fail-closed nesta fatia A).
+  const grantOrigin: GmPcLeaseGrantOrigin = activeLease.grantOrigin ?? "punctual_absence";
+  if (grantOrigin === "voluntary_peer") {
+    return {
+      authorized: false,
+      status: 403,
+      code: "VOLUNTARY_PEER_NOT_INTEGRATED",
+      message: "Delegação voluntária entre jogadores aguarda integração da fatia B.",
+    };
+  }
+  if (grantOrigin === "absent_copilot") {
+    return {
+      authorized: false,
+      status: 403,
+      code: "COPILOT_PC_NOT_ENABLED",
+      message: "Controle externo por Copiloto MCP de PC aguarda homologação de política (fatia C).",
+    };
+  }
   if (ownerMember.presenceState === "online") {
     return {
       authorized: false,
@@ -939,13 +977,13 @@ export function resolveActorControl(
       shouldRevokeReason: "owner_returned",
     };
   }
-  if (ownerMember.presenceState !== "absent") {
+  if (grantOrigin === "punctual_absence" && ownerMember.presenceState !== "absent") {
     return {
       authorized: false,
       status: 409,
       code: "PRESENCE_INDETERMINATE",
       message:
-        "A presença do jogador está indeterminada no momento; controle temporário bloqueado.",
+        "A presença do jogador está indeterminada no momento; controle temporário por ausência pontual bloqueado.",
     };
   }
 
@@ -1193,6 +1231,7 @@ export function toPublicPcLeaseView(
     combatantId: lease.combatantId,
     ownerUserId: lease.ownerUserId,
     controller: lease.controller,
+    grantOrigin: lease.grantOrigin ?? "punctual_absence",
     reason: lease.reason,
     scopeKind: lease.scopeKind,
     allowedResourceKinds: [...lease.allowedResourceKinds],
