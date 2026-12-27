@@ -1,10 +1,13 @@
 import { describe, expect, test } from "vitest";
-import { Quaternion } from "three";
+import { Quaternion, Vector3 } from "three";
 import { getUpsideValue, shiftUpperValue } from "./polyhedra";
 import {
   BOARD_DICE_FLOOR_Y,
   DICE_FIXED_DT,
   DICE_STABLE_FRAMES,
+  accommodateBoardDie,
+  displaysBoardDieResult,
+  isDieFlatOnFloor,
   addDie,
   applyThrow,
   boardDiceZone,
@@ -279,5 +282,54 @@ describe("board-space dice physics", () => {
       ),
     );
     expect(damageRolled).toBe(6);
+  });
+});
+
+describe("visual-only settlement of cocked dice", () => {
+  test.each([4, 6, 8, 10, 12, 20])("d%s: low obstacle, tilted face, exact authoritative value and no relabel", sides => {
+    const zone = boardDiceZone(16, 12);
+    const low: BoardObstacle = { x: 0, z: 0, radius: 0.48, height: 0.18, kind: "wall" };
+    const high: BoardObstacle = { x: 2, z: 0, radius: 0.5, height: 3, kind: "wall" };
+    const obstacles = [low, high];
+    const session = createBoardDiceTable(zone, obstacles);
+    const value = sides - 1;
+    const instance = addDie(session, sides, boardDieSize(16, 12));
+    // Seeded starting body; obtain an exact legal orientation without changing labels.
+    applyThrow(session, { position: { x: -3, y: 2, z: -2 }, quaternion: { x: 0.2, y: 0.3, z: 0.1, w: 0.9 }, velocity: { x: 0, y: 0, z: 0 }, angularVelocity: { x: 0, y: 0, z: 0 } }, instance);
+    expect(accommodateBoardDie(session, instance, value, obstacles)).toBe(true);
+    const labelsBefore = [...instance.die.faceValues, ...instance.die.vertexValues];
+
+    // Force a physically stable-looking body supported by a low wall,
+    // turned off its numbered face (speed zero is not sufficient).
+    const q = new Quaternion(
+      instance.body.quaternion.x, instance.body.quaternion.y, instance.body.quaternion.z, instance.body.quaternion.w,
+    );
+    q.premultiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 7));
+    instance.body.quaternion.set(q.x, q.y, q.z, q.w);
+    instance.body.position.set(low.x, session.floorY + dieCircumradius(instance.die) + 0.18, low.z);
+    expect(isBodyStable(instance.body)).toBe(true);
+    expect(isDieFlatOnFloor(instance, session.floorY)).toBe(false);
+    expect(isRestingOnBoard(instance, zone, session.floorY, obstacles)).toBe(false);
+
+    expect(accommodateBoardDie(session, instance, value, obstacles)).toBe(true);
+    expect(isRestingOnBoard(instance, zone, session.floorY, obstacles)).toBe(true);
+    expect(displaysBoardDieResult(instance, value)).toBe(true);
+    expect([...instance.die.faceValues, ...instance.die.vertexValues]).toEqual(labelsBefore);
+    for (const obstacle of obstacles) {
+      expect(Math.hypot(instance.body.position.x - obstacle.x, instance.body.position.z - obstacle.z))
+        .toBeGreaterThan(obstacle.radius + dieCircumradius(instance.die));
+    }
+  });
+
+  test("a fully blocked board never removes a high obstacle or pretends there is a free pose", () => {
+    const zone = boardDiceZone(3, 3);
+    const obstacle: BoardObstacle = { x: 0, z: 0, radius: 4, height: 5, kind: "wall" };
+    const session = createBoardDiceTable(zone, [obstacle]);
+    const die = addDie(session, 20, boardDieSize(3, 3));
+    const before = snapshotBody(die.body);
+    const bodies = session.world.bodies.length;
+    expect(accommodateBoardDie(session, die, 17, [obstacle])).toBe(false);
+    expect(snapshotBody(die.body)).toEqual(before);
+    expect(session.world.bodies).toHaveLength(bodies);
   });
 });

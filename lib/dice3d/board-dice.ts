@@ -17,6 +17,9 @@ import {
   DICE_FIXED_DT,
   DICE_MAX_STEPS,
   DICE_STABLE_FRAMES,
+  accommodateBoardDie,
+  displaysBoardDieResult,
+  isRestingOnBoard,
   boardDiceZone,
   boardDieSize,
   createBoardDiceTable,
@@ -67,6 +70,7 @@ const PALETTE: Record<string, { dice: string; label: string }> = {
 interface DieView {
   mesh: THREE.Mesh;
   materials: THREE.MeshStandardMaterial[];
+  value: number;
 }
 
 function defaultDieAppearance(kind: DiceStageKind, monster: boolean): DieAppearance {
@@ -159,6 +163,7 @@ export class BoardDice {
   private fading = false;
   private opacity = 1;
   private onSettled?: () => void;
+  private obstacles: BoardObstacle[] = [];
 
   constructor(
     private options: {
@@ -184,6 +189,7 @@ export class BoardDice {
     onSettled?: () => void,
   ): void {
     this.onSettled = onSettled;
+    this.obstacles = context.obstacles;
     if (!state || state.throws.length === 0) {
       if (this.views.length > 0 || this.session) this.clear();
       return;
@@ -255,7 +261,9 @@ export class BoardDice {
         const stable = this.session.dice.every((instance) => isBodyStable(instance.body));
         this.stableCount = stable ? this.stableCount + 1 : 0;
         if (this.stableCount >= DICE_STABLE_FRAMES || this.elapsedSteps >= DICE_MAX_STEPS) {
+          this.finishVisualSettlement();
           this.settled = true;
+          this.syncMeshes();
           if (!this.notified) {
             this.notified = true;
             this.onSettled?.();
@@ -294,31 +302,13 @@ export class BoardDice {
     const size = boardDieSize(context.mapWidth, context.mapHeight);
     const specs = throws.map((item) => ({ sides: item.sides, value: item.value }));
 
-    let session = createBoardDiceTable(zone, context.obstacles, BOARD_DICE_FLOOR_Y);
-    let plan = planBoardDice(session, specs, size, {
+    const session = createBoardDiceTable(zone, context.obstacles, BOARD_DICE_FLOOR_Y);
+    const plan = planBoardDice(session, specs, size, {
       obstacles: context.obstacles,
       focus: context.focus,
       yaw: context.yaw,
       rng: this.options.rng,
     });
-
-    if (!plan.clean && context.obstacles.some((obs) => obs.kind === "mini")) {
-      const wallsOnly = context.obstacles.filter((obs) => obs.kind === "wall");
-      const fallbackSession = createBoardDiceTable(zone, wallsOnly, BOARD_DICE_FLOOR_Y);
-      const fallbackPlan = planBoardDice(fallbackSession, specs, size, {
-        obstacles: wallsOnly,
-        focus: context.focus,
-        yaw: context.yaw,
-        rng: this.options.rng,
-      });
-      if (fallbackPlan.clean) {
-        for (const item of session.dice) item.die.geometry.dispose();
-        session = fallbackSession;
-        plan = fallbackPlan;
-      } else {
-        for (const item of fallbackSession.dice) item.die.geometry.dispose();
-      }
-    }
 
     this.session = session;
     this.rollKey = key;
@@ -371,7 +361,7 @@ export class BoardDice {
       mesh.receiveShadow = true;
       copyCannonToMesh(mesh, instance.body);
       this.group.add(mesh);
-      this.views.push({ mesh, materials });
+      this.views.push({ mesh, materials, value: throws[index]!.value });
     });
 
     this.opacity = 1;
@@ -381,6 +371,8 @@ export class BoardDice {
     this.accumulator = 0;
 
     if (reducedMotion) {
+      this.finishVisualSettlement();
+      this.syncMeshes();
       this.settled = true;
       this.notified = true;
       this.onSettled?.();
@@ -388,6 +380,25 @@ export class BoardDice {
       this.settled = false;
       this.notified = false;
     }
+  }
+
+  private finishVisualSettlement(): void {
+    const session = this.session;
+    if (!session) return;
+    session.dice.forEach((instance, index) => {
+      const view = this.views[index];
+      if (!view || instance.body.mass === 0) return; // prior attack dice stay anchored
+      if (!isRestingOnBoard(instance, session.zone, session.floorY, this.obstacles) ||
+          !displaysBoardDieResult(instance, view.value)) {
+        // The textual dice result remains authoritative if the board is too
+        // congested for any collision-free, readable final pose.
+        if (!accommodateBoardDie(session, instance, view.value, this.obstacles)) {
+          view.mesh.visible = false;
+          instance.body.collisionFilterMask = 0;
+        }
+      }
+      freezeBody(instance.body);
+    });
   }
 
   private syncMeshes(): void {

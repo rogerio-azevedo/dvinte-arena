@@ -1,6 +1,6 @@
 import * as CANNON from "cannon-es";
-import { Quaternion } from "three";
-import { createDieModel, dieMass, shiftUpperValue, type DieModel } from "./polyhedra";
+import { Quaternion, Vector3 } from "three";
+import { createDieModel, dieMass, getUpsideValue, shiftUpperValue, type DieModel } from "./polyhedra";
 
 export interface Vec3Like {
   x: number;
@@ -543,6 +543,104 @@ export function simulateUntilStable(session: DiceWorld): number {
   return MAX_STEPS;
 }
 
+const FLOOR_NORMAL = new Vector3(0, -1, 0);
+const FLAT_FACE_ALIGNMENT = Math.cos(Math.PI / 18); // within 10 degrees of a numbered supporting face
+
+function bodyRotation(instance: DieInstance): Quaternion {
+  const q = instance.body.quaternion;
+  return new Quaternion(q.x, q.y, q.z, q.w).normalize();
+}
+
+function bottomY(die: DieModel, rotation: Quaternion): number {
+  return Math.min(...die.cannonVertices.map((v) => v.clone().applyQuaternion(rotation).y));
+}
+
+/** A sleeping body can still be leaning against a low obstacle or resting on an edge. */
+export function isDieFlatOnFloor(instance: DieInstance, floorY: number): boolean {
+  const rotation = bodyRotation(instance);
+  const flat = instance.die.faces.some((face) =>
+    face.materialIndex !== 0 &&
+    face.normal.clone().applyQuaternion(rotation).dot(FLOOR_NORMAL) >= FLAT_FACE_ALIGNMENT,
+  );
+  return flat && Math.abs(instance.body.position.y + bottomY(instance.die, rotation) - floorY)
+    <= Math.max(0.07, instance.die.size * 0.12);
+}
+
+/**
+ * Visual-only final pose. Keep the labels already painted for the authoritative
+ * result; choose the nearest supporting face that actually displays that number.
+ * No RNG, input mutation or game-result callback here.
+ */
+export function accommodateBoardDie(
+  session: DiceWorld,
+  instance: DieInstance,
+  value: number,
+  obstacles: readonly BoardObstacle[],
+): boolean {
+  const current = bodyRotation(instance);
+  let best: Quaternion | undefined;
+  let smallestRotation = Infinity;
+  for (const face of instance.die.faces) {
+    if (face.materialIndex === 0) continue;
+    const worldNormal = face.normal.clone().applyQuaternion(current).normalize();
+    const rotation = new Quaternion().setFromUnitVectors(worldNormal, FLOOR_NORMAL).multiply(current).normalize();
+    if (getUpsideValue(instance.die, rotation) !== value) continue;
+    const angle = current.angleTo(rotation);
+    if (angle < smallestRotation) {
+      best = rotation;
+      smallestRotation = angle;
+    }
+  }
+  if (!best) return false;
+
+  // Conservative circumradii for surrounding bodies/geometry. Never move or
+  // disable obstacles or previously displayed dice to force a readable result.
+  const radius = dieCircumradius(instance.die);
+  const padding = 0.025;
+  const blocked = (x: number, z: number) => obstacles.some((obs) => {
+    const obstacleRadius = obs.kind === "wall" ? obs.radius * Math.SQRT2 : obs.radius + 0.04;
+    return Math.hypot(x - obs.x, z - obs.z) < radius + obstacleRadius + padding;
+  }) || session.dice.some((other) =>
+    other !== instance && other.body.collisionFilterMask !== 0 &&
+    Math.hypot(x - other.body.position.x, z - other.body.position.z)
+      < radius + dieCircumradius(other.die) + padding,
+  );
+  const minX = session.zone.minX + radius + padding, maxX = session.zone.maxX - radius - padding;
+  const minZ = session.zone.minZ + radius + padding, maxZ = session.zone.maxZ - radius - padding;
+  if (minX > maxX || minZ > maxZ) return false;
+  const ox = clampNumber(instance.body.position.x, minX, maxX);
+  const oz = clampNumber(instance.body.position.z, minZ, maxZ);
+  let target: { x: number; z: number } | undefined;
+  if (!blocked(ox, oz)) target = { x: ox, z: oz };
+  else {
+    let distance = Infinity;
+    const step = Math.max(0.18, radius * 0.35);
+    for (let x = minX; x <= maxX + step; x += step) {
+      for (let z = minZ; z <= maxZ + step; z += step) {
+        const cx = Math.min(x, maxX), cz = Math.min(z, maxZ);
+        const d = Math.hypot(cx - ox, cz - oz);
+        if (d < distance && !blocked(cx, cz)) {
+          distance = d;
+          target = { x: cx, z: cz };
+        }
+      }
+    }
+  }
+  if (!target) return false;
+  restoreBody(instance.body, {
+    position: { ...target, y: session.floorY - bottomY(instance.die, best) + 0.003 },
+    quaternion: { x: best.x, y: best.y, z: best.z, w: best.w },
+    velocity: { x: 0, y: 0, z: 0 },
+    angularVelocity: { x: 0, y: 0, z: 0 },
+  });
+  instance.body.aabbNeedsUpdate = true;
+  return true;
+}
+
+export function displaysBoardDieResult(instance: DieInstance, value: number): boolean {
+  return getUpsideValue(instance.die, bodyRotation(instance)) === value;
+}
+
 export function isRestingOnBoard(
   instance: DieInstance,
   zone: DiceZone,
@@ -550,7 +648,7 @@ export function isRestingOnBoard(
   obstacles: BoardObstacle[] = [],
 ): boolean {
   const { body, die } = instance;
-  if (!isStable(body)) return false;
+  if (!isStable(body) || !isDieFlatOnFloor(instance, floorY)) return false;
   const radius = dieCircumradius(die);
   if (
     body.position.x < zone.minX - 0.05 ||

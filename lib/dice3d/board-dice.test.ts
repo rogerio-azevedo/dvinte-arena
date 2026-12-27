@@ -51,7 +51,7 @@ vi.mock("@/lib/minis/caravan-scenery", async (importOriginal) => {
 import { BoardScene, isPermanentlyDead, type BoardSceneProps } from "@/lib/minis/board-scene";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import type { BoardDice } from "./board-dice";
-import { BOARD_DICE_FLOOR_Y } from "./throw";
+import { BOARD_DICE_FLOOR_Y, DICE_MAX_STEPS, displaysBoardDieResult, isDieFlatOnFloor, type DiceWorld } from "./throw";
 
 type InspectBoard = {
   scene: THREE.Scene;
@@ -169,6 +169,25 @@ describe("BoardScene integrated 3D dice geometry", () => {
     expect(dieMesh.position.z).toBeLessThan(6);
     expect(dieMesh.position.y).toBeGreaterThan(BOARD_DICE_FLOOR_Y);
     expect(dieMesh.position.y).toBeLessThan(1.0);
+  });
+
+  it("repairs a cocked timeout pose before notifying once, preserving the authoritative face", () => {
+    board.update({ ...baseProps, dice: { key: "cocked-timeout", throws: [{ sides: 20, value: 17, kind: "attack" }] } });
+    const internal = inspect.boardDice as unknown as { session: DiceWorld; elapsedSteps: number };
+    const instance = internal.session.dice[0]!;
+    instance.body.position.set(0, 2, 0);
+    instance.body.quaternion.setFromEuler(0.7, 0.4, 0.2);
+    instance.body.velocity.set(0, 0, 0);
+    instance.body.angularVelocity.set(0, 0, 0);
+    internal.elapsedSteps = DICE_MAX_STEPS - 1;
+    advanceFrames(3);
+    expect(inspect.boardDice.isSettled).toBe(true);
+    expect(onDiceSettled).toHaveBeenCalledTimes(1);
+    expect(displaysBoardDieResult(instance, 17)).toBe(true);
+    expect(isDieFlatOnFloor(instance, internal.session.floorY)).toBe(true);
+    expect(inspect.boardDice.meshes[0]!.visible).toBe(true);
+    advanceFrames(60);
+    expect(onDiceSettled).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the die locked to the board geometry when orbiting, panning, zooming, and resetting camera", () => {
