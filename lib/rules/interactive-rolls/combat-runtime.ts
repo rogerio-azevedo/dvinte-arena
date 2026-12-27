@@ -1968,9 +1968,17 @@ function resolveSinglePendingRoll(
         },
         { actorId: cont.casterId, naturalAuto: true, rulesVersion: cont.rulesVersion, dynamic: true },
       );
-      const summaryPt = res.passed
-        ? `${target.name} resiste ao ${cont.abilityName} (Fortitude ${res.total} contra CD ${cont.dc}).`
-        : `${target.name} falha contra ${cont.abilityName} (Fortitude ${res.total} contra CD ${cont.dc}).`;
+      const natNote =
+        res.natural === 20
+          ? " (20 natural)"
+          : res.natural === 1
+            ? " (1 natural)"
+            : "";
+      const summaryPt = res.immune
+        ? `${target.name} é imune ao ${cont.abilityName} (${res.immuneReason}).`
+        : res.passed
+          ? `${target.name} resiste ao ${cont.abilityName} (Fortitude ${res.total} contra CD ${cont.dc})${natNote}.`
+          : `${target.name} falha contra ${cont.abilityName} (Fortitude ${res.total} contra CD ${cont.dc})${natNote}.`;
       hooks.log(state, {
         type: "save",
         actorId: cont.casterId,
@@ -1990,8 +1998,11 @@ function resolveSinglePendingRoll(
         message: `${summaryPt}${fallbackSuffix}`,
       });
       if (!res.passed && !res.immune) {
+        const parsedDmg = parseDice(cont.abilityDamageDice);
         const rolled = rollDice(rng, cont.abilityDamageDice);
         const amt = Math.max(1, rolled.total);
+        const dmgDiceRolls = rolled.rolls.map((value) => ({ sides: parsedDmg.sides, value }));
+        const diceSum = dmgDiceRolls.reduce((sum, d) => sum + d.value, 0);
         const outcome = applyAbilityDamage(target, cont.ability, amt);
         applyActiveEffect(target, {
           id: `poison-${cont.abilityId}-${state.round}-${state.log.length}`,
@@ -2011,6 +2022,8 @@ function resolveSinglePendingRoll(
           targetId: target.id,
           sourceAbilityId: cont.abilityId,
           tag: "poison",
+          dice: dmgDiceRolls,
+          bonus: amt - diceSum,
           total: amt,
           message: `${target.name} sofre ${amt} de dano de ${cont.ability.toUpperCase()} por ${cont.abilityName} (restante: ${outcome.remainingScore})${outcome.died ? " e sucumbe ao veneno" : outcome.paralyzed ? " e fica paralisado" : ""}.`,
         });

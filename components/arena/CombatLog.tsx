@@ -15,6 +15,7 @@ const TAG_CLASS: Record<string, string> = {
   Queda: "bg-[#7f1d1d] text-[#fecaca]",
   Furtivo: "bg-[#3b1d5c] text-[#e9d5ff]",
   Resistência: "bg-[#1e3a5f] text-[#bfdbfe]",
+  Veneno: "bg-[#14532d] text-[#86efac]",
   RM: "bg-[#312e81] text-[#c7d2fe]",
   Concentração: "bg-[#1e4640] text-[#a7f3d0]",
   Paralisia: "bg-[#581c87] text-[#f3e8ff]",
