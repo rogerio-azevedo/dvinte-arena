@@ -10,8 +10,8 @@ import { hasBlockingPendingRolls,hasPendingCombatResolution } from "../interacti
 import { inBounds, keyOf, neighbors } from "../grid";
 import { footprintCells, hasCombatLineOfEffect } from "../terrain";
 import { effectiveSpellResistance } from "./p1b-rules";
-import { hasFreedomOfMovement, hasSpellImmunityAgainst } from "./p1a-rules";
-import { isCellSuppressedByAntimagic, isCombatantSilenced } from "./p2-rules";
+import { hasDeathWardProtection, hasFreedomOfMovement, hasSpellImmunityAgainst } from "./p1a-rules";
+import { isCellSuppressedByAntimagic, isCombatantSilenced, isImmuneToMindAffecting } from "./p2-rules";
 import {
   deepFreeze, planDivineWordCast, projectDivineWordProposalForAudience,
   type CastingSourceInput, type CreatureSubtype, type CreatureType,
@@ -102,7 +102,7 @@ export function flatR4SpreadDistances(state: CombatState, caster: Combatant): Re
 function actualCreatureType(c: Combatant): CreatureType | undefined {
   if(c.undead) return "undead";
   if(c.construct) return "construct";
-  const clean=c.creatureType?.trim().toLowerCase().replaceAll(" ","-") as CreatureType|undefined;
+  const clean=c.creatureType?.split("(")[0]?.trim().toLowerCase().replaceAll(" ","-") as CreatureType|undefined;
   return clean && types.has(clean)?clean:undefined;
 }
 function immune(c: Combatant, facts: R4HostCreatureFacts): TargetImmunitiesInput {
@@ -111,7 +111,9 @@ function immune(c: Combatant, facts: R4HostCreatureFacts): TargetImmunitiesInput
     ...(c.blindnessImmune?{immuneToBlindness:true}:{}),
     ...(isImmuneToStun(c).immune?{immuneToStun:true}:{}),
     ...(hasFreedomOfMovement(c)?{freedomOfMovement:true}:{}),
-    ...(c.deathAndNegativeEnergyImmune?{hasDeathWard:true}:{}),
+    ...(hasDeathWardProtection(c).active?{hasDeathWard:true}:{}),
+    ...(isImmuneToMindAffecting(c)?{immuneToMindAffecting:true}:{}),
+    ...((c.activeEffects??[]).some(e=>e.effectSpecId==="spell:haste")?{hasHaste:true}:{}),
     ...(c.incorporeal?{hasStrengthScore:false}:{}),
   };
 }
@@ -170,16 +172,18 @@ export function planConfirmedR4HostCast(state: CombatState, ctx: Readonly<R4Veri
   }
   const own=targets.find(t=>t.actorId===actor.id);
   if(!own) return manual("missing-caster-facts");
+  const casterDeaf=hasCondition(actor,"deafened")||ctx.creatureFacts[actor.id]?.canHearNaturally===false;
   const caster:DivineWordCasterInput={
     actorId:actor.id,labelPt:actor.name,team:actor.team,alignment:actor.alignment,deity:ctx.deity,
     effectiveCasterLevel:ctx.casterLevel,effectiveSpellLevel:7,spellSaveDc:ctx.spellSaveDc,
     srPenetrationBonus:ctx.srPenetrationBonus, canSpeak:ctx.creatureFacts[actor.id]?.canSpeakNaturally??"unknown",inSilenceZone:false,
-    hitDice:own.hitDice,creatureType:own.creatureType,subtypes:own.subtypes,canHear:own.canHear,isDeafened:options?.hypotheticalVerbalSuccess?false:own.isDeafened,
+    hitDice:own.hitDice,creatureType:own.creatureType,subtypes:own.subtypes,canHear:own.canHear,isDeafened:own.isDeafened,
+    ...(options?.hypotheticalVerbalSuccess?{verbalDeafnessGateResolved:true}:{}),
     spellResistance:own.spellResistance,immunities:own.immunities,willSaveBonus:own.willSaveBonus,
   };
   const proposal=planDivineWordCast({authority:"host-authoritative",proposalId:ctx.proposalId,spellId:ctx.spellId,
     castingSource:{...ctx.source,casterMaxSpellCircle:prog.maxUnlockedCircle},caster,planarContext:ctx.plane,targets});
-  if(!options?.hypotheticalVerbalSuccess&&hasCondition(actor,"deafened")&&proposal.issues.some(i=>i.code==="verbal-deafness-check-pending")&&proposal.issues.every(i=>i.severity==="info"||i.code==="verbal-deafness-check-pending")) return {kind:"verbal-gate",percentFailure:20,dice:"d100",noPreRoll:true,public:neutral};
+  if(!options?.hypotheticalVerbalSuccess&&casterDeaf&&proposal.issues.some(i=>i.code==="verbal-deafness-check-pending")&&proposal.issues.every(i=>i.severity==="info"||i.code==="verbal-deafness-check-pending")) return {kind:"verbal-gate",percentFailure:20,dice:"d100",noPreRoll:true,public:neutral};
   return {kind:"proposal",proposal,stateRevision:ctx.stateRevision,preparedEntryId:entry.entryId,public:neutral};
 }
 /** Neutral pre-commit status deliberately identical for hidden target/manual/empty.
@@ -201,6 +205,7 @@ export function r4HostRuntimeGaps(plan:R4HostPlan): readonly string[] {
   const gaps = new Set<string>();
   if(plan.proposal.status!=="ready-for-resolution") gaps.add("pure-planner-not-ready");
   for(const target of plan.proposal.targets){
+    if(target.spellResistance.status==="auto-resisted-spell-immunity")continue;
     if(target.banishment.status==="applicable"||target.banishment.status==="requires-adjudication") gaps.add("planar-banishment-unmodeled");
     for(const e of target.mainEffects){
       if(e.status==="requires-adjudication"||e.status==="applicable"&&!R4_EXISTING_CONDITION_IDS[e.kind]) gaps.add("effect:"+e.kind);

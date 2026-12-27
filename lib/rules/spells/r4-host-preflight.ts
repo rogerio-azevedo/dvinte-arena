@@ -150,9 +150,18 @@ export function prepareR4Settlement(preflight:R4Preflight,record:R4CanonicalHost
   }else if(outcome.verbalD100!==undefined)return manual("unexpected-verbal-outcome");
   return prepareR4ResolvedEffectProposals(preflight.intent,preflight.proposal,record.state.round,outcome.rolls);
 }
+function hasUnexpectedRollKeys(proposal:DivineWordProposal,rolls:DivineWordResolutionInput):boolean{
+  const allowedSr=new Set(proposal.phasePlan.phase1SpellResistance.map(r=>r.rollId));
+  const allowedWill=new Set(proposal.phasePlan.phase2BanishmentWillSaves.map(r=>r.rollId));
+  const allowedVar=new Set(proposal.phasePlan.phase3VariableRolls.map(r=>r.rollId));
+  return Object.keys(rolls.srRolls??{}).some(k=>!allowedSr.has(k))||
+    Object.keys(rolls.banishmentWillSaves??{}).some(k=>!allowedWill.has(k))||
+    Object.keys(rolls.variableRolls??{}).some(k=>!allowedVar.has(k));
+}
 /** Pure settlement conversion. No authority by itself; callers must validate
  * the immutable host proposal and exact canonical P3 ledger before invoking. */
 export function prepareR4ResolvedEffectProposals(intent:Readonly<R4HostIntent>,proposal:DivineWordProposal,round:number,rolls:DivineWordResolutionInput):R4PreparedSettlement|Manual{
+  if(hasUnexpectedRollKeys(proposal,rolls))return manual("unexpected-roll-id");
   const resolved=resolveDivineWordProposal(proposal,rolls);
   if(resolved.status!=="resolved-proposal")return manual("unresolved-settlement-phase");
   const effects:{targetActorId:string;effect:ActiveEffect;durationAnchor:{casterActorId:string;expiresAfterCasterRounds:number}}[]=[];

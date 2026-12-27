@@ -1,7 +1,7 @@
 import {describe,it,expect} from "vitest";
 import {makeCombatant} from "../combat/factory";
 import type {CombatState} from "../types";
-import {resolveR4SceneFacts,r4CasterAnchoredExpiry,type R4SceneFactsRecord,type R4SceneFactAuthority} from "./r4-scene-facts";
+import {resolveR4SceneFacts,r4CasterAnchoredExpiry,R4GmFactsInputSchema,normalizeR4AllowedWordIds,type R4SceneFactsRecord,type R4SceneFactAuthority} from "./r4-scene-facts";
 function fixture(){
  const actor=makeCombatant({id:"pc",name:"pc",team:"party",kind:"pc",position:{x:1,y:1},hp:50,hitDiceCount:15,abilities:{str:10,dex:10,con:10,int:10,wis:18,cha:10},bab:0,attacks:[]});actor.alignment="LN";
  const state:CombatState={seed:1,rngState:1,round:1,turnIndex:0,initiative:[{id:"pc",total:20,dex:10}],combatants:[actor],map:{width:10,height:10,walls:[]},log:[],actionLog:[],status:"active"};
@@ -49,5 +49,15 @@ describe("R4 B4 future optional source-keyed facts record",()=>{
   expect(r4CasterAnchoredExpiry(8,100)).toBe(108);
   expect(r4CasterAnchoredExpiry(8,0)).toBeNull();
   expect(r4CasterAnchoredExpiry(8,1.5)).toBeNull();
+ });
+ it("validates explicit per-word opt-in schema and canonical normalization without accepting bogus IDs",()=>{
+  const f=fixture();
+  const baseActor={actorId:"pc",creatureType:"humanoid" as const,intrinsicImmunities:f.raw.actors[0]!.intrinsicImmunities,alignment:"LN" as const,hitDiceCount:15,homePlaneId:"material",isExtraplanar:false,canHearNaturally:true,canSpeakNaturally:true,subtypes:[]};
+  expect(R4GmFactsInputSchema.safeParse({currentPlaneId:"material",currentPlaneIsTransitive:false,allowWordPilot:true,publicPilotEligibilityConsent:true,allowedWordIds:["word-of-chaos","holy-word"],actors:[baseActor]}).success).toBe(true);
+  expect(R4GmFactsInputSchema.safeParse({currentPlaneId:"material",currentPlaneIsTransitive:false,allowWordPilot:true,publicPilotEligibilityConsent:true,allowedWordIds:["fireball"],actors:[baseActor]}).success).toBe(false);
+  expect(normalizeR4AllowedWordIds(["word-of-chaos","dictum"])).toEqual(["dictum","word-of-chaos"]);
+  expect(normalizeR4AllowedWordIds([])).toBeNull();
+  expect(normalizeR4AllowedWordIds(["dictum","dictum"])).toBeNull();
+  expect(normalizeR4AllowedWordIds(["bogus"])).toBeNull();
  });
 });
