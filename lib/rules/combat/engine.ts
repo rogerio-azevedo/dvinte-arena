@@ -1,3 +1,4 @@
+import { effectiveSpellCasterLevel } from "./spell-cast-metrics";
 import {
   CLERIC_SPONTANEOUS_CURES,
   CLERIC_SPONTANEOUS_INFLICTS,
@@ -5848,13 +5849,12 @@ function effectiveCasterLevelForSpell(
   actor: Combatant,
   entry?: CombatPreparedSpellEntry,
 ): number {
-  const neg = activeNegativeLevels(actor);
-  if (entry?.viaAnyspell?.casterLevel) return Math.max(1, entry.viaAnyspell.casterLevel - neg);
+  if (entry?.viaAnyspell?.casterLevel) return effectiveSpellCasterLevel(actor, entry.viaAnyspell.casterLevel);
   if (entry) {
     const prog = actor.casterProgressions?.find((p) => p.listId === entry.progressionId);
-    if (prog?.casterLevel) return Math.max(1, prog.casterLevel - neg);
+    if (prog?.casterLevel) return effectiveSpellCasterLevel(actor, prog.casterLevel);
   }
-  return Math.max(1, actor.casterLevel - neg);
+  return effectiveSpellCasterLevel(actor, actor.casterLevel);
 }
 
 function canStartFullRoundCast(actor: Combatant): boolean {

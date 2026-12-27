@@ -6,7 +6,7 @@
  */
 import type { Combatant, CombatState, Condition, Position } from "../types";
 import { canAct, hasCondition, isImmuneToStun } from "../conditions";
-import { hasBlockingPendingRolls } from "../interactive-rolls/core";
+import { hasBlockingPendingRolls,hasPendingCombatResolution } from "../interactive-rolls/core";
 import { inBounds, keyOf, neighbors } from "../grid";
 import { footprintCells, hasCombatLineOfEffect } from "../terrain";
 import { effectiveSpellResistance } from "./p1b-rules";
@@ -136,7 +136,7 @@ export function planConfirmedR4HostCast(state: CombatState, ctx: Readonly<R4Veri
   if(!sealed.has(ctx)) return manual("unconfirmed-host-context");
   const actor=state.combatants.find(c=>c.id===ctx.actorId);
   if(!actor||state.status!=="active"||state.initiative[state.turnIndex]?.id!==actor.id||!canAct(actor)||
-    actor.usedStandard||actor.usedFullRound||state.pendingAoo||state.pendingHellfireShield||hasBlockingPendingRolls(state)) return manual("illegal-action-state");
+    actor.usedStandard||actor.usedFullRound||actor.pendingSpellCast||hasPendingCombatResolution(state)||hasBlockingPendingRolls(state)) return manual("illegal-action-state");
   const entry=actor.preparedEntries?.find(e=>e.entryId===ctx.preparedEntryId);
   const prog=actor.casterProgressions?.find(p=>p.listId===entry?.progressionId);
   if(!entry||entry.spellId!==ctx.spellId||entry.spent||entry.circle!==7||entry.preparedMetamagic||entry.viaAnyspell||
