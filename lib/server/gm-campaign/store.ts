@@ -155,12 +155,6 @@ import {
   maxVestigeLevelForBinderLevel,
   resolveVestigeBindingCheck,
 } from "@/lib/rules/binder";
-import {
-  ANYSPELL_PREPARATION_MINUTES,
-  ANYSPELL_RULE_SPECS,
-  ARCANE_LIST_LABEL_PT,
-  validateAnyspellPreparation,
-} from "@/lib/rules/anyspell";
 import { resolveLoadout } from "@/lib/data/srd";
 import { canAct } from "@/lib/rules/conditions";
 import { createRng, parseDice, rollDice, rollDie } from "@/lib/rules/dice";
@@ -171,6 +165,7 @@ import type {
   SaveType,
 } from "@/lib/rules/types";
 import { resolveCompendiumSubstitutionSpell } from "./artifact-spell-resolver";
+import { applySessionAnyspellPrepareInTx } from "./anyspell-session";
 import {
   loadCampaignHeroArtifactPowersInTx,
   loadHiddenArtifactInstanceIdsForPlayerInTx,
@@ -2968,9 +2963,9 @@ export async function executeGmSessionCommand(
   const payloadHash = stableHash(envelope.command);
 
   return db.transaction(async (tx) => {
-    if (envelope.command.type === "start_encounter") {
-      await lockGmCampaignEconomyTx(tx, campaignId);
-    }
+    // Tier 2 canônico (economy-locks.ts): serializa todos os escritores de sessão/herói/economia
+    // da campanha ANTES de travar `gm_session` e `gm_hero` (elimina deadlock AB-BA e vitals stale).
+    await lockGmCampaignEconomyTx(tx, campaignId);
     const [sess] = await tx
       .select()
       .from(gmSession)
@@ -6625,154 +6620,31 @@ export async function executeGmSessionCommand(
       }
 
       case "anyspell_prepare": {
-        if (sess.phase === "combat" && activeRunRow) {
-          throw new GmCampaignError(
-            "Anyspell exige 15 minutos de preparo fora de combate (não pode ser conjurada em ação padrão durante combate).",
-            409,
-          );
-        }
-        if (sess.phase !== "scene") {
-          throw new GmCampaignError(
-            "A sessão precisa estar em exploração ativa (fora de pausa/combate) para gastar 15 minutos no preparo do Anyspell.",
-            409,
-          );
-        }
-        const [heroRow] = await tx
-          .select()
-          .from(gmHero)
-          .where(
-            and(
-              eq(gmHero.id, cmd.heroId),
-              eq(gmHero.campaignId, campaignId),
-              eq(gmHero.status, "active"),
-              isNull(gmHero.archivedAt),
-            ),
-          )
-          .for("update");
-        if (!heroRow) throw new GmCampaignError("Herói não encontrado nesta campanha.", 404);
-        if (!isGm && heroRow.ownerId !== userId) {
-          throw new GmCampaignError(
-            "Você só pode preparar magia arcana via Anyspell no seu próprio herói.",
-            403,
-          );
-        }
-
-        const targetSpell = resolveCompendiumSubstitutionSpell(cmd.spellId);
-        const summary = summarizeBuild(heroRow.build);
-        const restEpoch = heroRow.vitals.spellRestEpoch ?? 1;
-        const validation = validateAnyspellPreparation({
-          build: heroRow.build,
-          wisdomScore: summary.scores.wis,
-          entryId: cmd.entryId,
-          progressionId: cmd.progressionId,
-          domainSlotCircle: cmd.domainSlotCircle,
-          targetSpell,
-          arcaneListId: cmd.arcaneListId,
-          sourceKind: cmd.sourceKind,
-          sourceInstanceId: cmd.sourceInstanceId,
-          gmAuditNote: cmd.gmAuditNote,
-          allowGmGrantedSource: isGm,
-          inCombat: false,
-          spentPreparedEntryIds: heroRow.vitals.spentPreparedEntryIds,
-          existingPreparations: {
-            ...(heroRow.build.grimoire?.anyspellPreparations ?? {}),
-            ...(heroRow.vitals.anyspellPreparations ?? {}),
-          },
-          restEpoch,
-          idempotencyKey: envelope.idempotencyKey,
-          nowIso,
-        });
-        if (!validation.ok) {
-          throw new GmCampaignError(validation.error, validation.status);
-        }
-
-        const prep = validation.preparation;
-        const elapsedSeconds = ANYSPELL_PREPARATION_MINUTES * 60;
-        const nextClockSeconds = (nextScene.explorationClock?.elapsedSeconds ??
-          Math.round((nextScene.explorationClock?.elapsedMinutes ?? 0) * 60)) + elapsedSeconds;
-        const nextClockMinutes = nextClockSeconds / 60;
-        nextScene = {
-          ...nextScene,
-          explorationClock: {
-            elapsedMinutes: nextClockMinutes,
-            elapsedSeconds: nextClockSeconds,
-            lastAdvanceLabel: `Anyspell (${heroRow.name}: ${prep.arcaneSpellNamePt}, +15 min)`,
-            updatedAt: nowIso,
-          },
-        };
-
-        // Avança o tempo de jogo em 15 minutos sobre vitais ativos do grupo e grava o preparo atômico no herói
-        const updatedHeroVitals = advanceHeroVitalsGameTime(
-          {
-            ...heroRow.vitals,
-            anyspellPreparations: {
-              ...(heroRow.vitals.anyspellPreparations ?? {}),
-              [prep.entryId]: prep,
-            },
-            updatedAt: nowIso,
-          },
-          elapsedSeconds,
-          nowIso,
-        );
-        await tx
-          .update(gmHero)
-          .set({ vitals: updatedHeroVitals, updatedAt: now })
-          .where(and(eq(gmHero.id, heroRow.id), eq(gmHero.campaignId, campaignId)));
-
-        for (const other of heroes) {
-          if (other.heroId === heroRow.id) continue;
-          const ticked = advanceHeroVitalsGameTime(other.vitals, elapsedSeconds, nowIso);
-          if (ticked !== other.vitals) {
-            await tx
-              .update(gmHero)
-              .set({ vitals: ticked, updatedAt: now })
-              .where(and(eq(gmHero.id, other.heroId), eq(gmHero.campaignId, campaignId)));
-          }
-        }
-
-        const loadoutAsf = resolveLoadout(heroRow.build).arcaneSpellFailure;
-        const anyspellLabel = ANYSPELL_RULE_SPECS[prep.anyspellSpellId].namePt;
-        const asfNote =
-          prep.hasSomaticComponent && loadoutAsf > 0
-            ? ` · Falha arcana ${loadoutAsf}% (gestual)`
-            : prep.hasSomaticComponent
-              ? " · Falha arcana 0%"
-              : " · Sem componente gestual (sem falha arcana)";
-        const execNote = prep.requiresManualAdjudication
-          ? " · Adjudicação manual do Mestre"
-          : " · Executável no motor";
-
-        const eventSummary =
-          `[Anyspell · 15 min] ${heroRow.name} preparou ${prep.arcaneSpellNamePt} ` +
-          `(${prep.arcaneCircle}º arcano · ${ARCANE_LIST_LABEL_PT[prep.arcaneListId]}) no espaço de domínio de ${prep.domainSlotCircle}º círculo ` +
-          `via ${anyspellLabel} · NC ${prep.casterLevel} · CD ${validation.expectedDc} (Sabedoria)${asfNote}${execNote} · ` +
-          `Fonte: ${prep.sourceLabel} (não consumida) · Relógio da cena: ${nextClockMinutes} min (+15 min).`;
-
-        await appendEvent(tx, {
+        const applied = await applySessionAnyspellPrepareInTx(tx, {
           campaignId,
-          sessionId,
-          visibility: "public",
-          kind: "scene",
+          sessionRow: sess,
           actorUserId: userId,
-          summary: eventSummary,
-          payload: {
-            heroId: heroRow.id,
-            entryId: prep.entryId,
-            anyspellSpellId: prep.anyspellSpellId,
-            domainSlotCircle: prep.domainSlotCircle,
-            arcaneSpellId: prep.arcaneSpellId,
-            arcaneListId: prep.arcaneListId,
-            arcaneCircle: prep.arcaneCircle,
-            casterLevel: prep.casterLevel,
-            expectedDc: validation.expectedDc,
-            sourceKind: prep.sourceKind,
-            sourceLabel: prep.sourceLabel,
-            requiresManualAdjudication: prep.requiresManualAdjudication,
-            elapsedMinutes: nextClockMinutes,
+          isGmActor: isGm,
+          allowGmGrantedSource: isGm,
+          command: {
+            heroId: cmd.heroId,
+            domainSlotCircle: cmd.domainSlotCircle,
+            spellId: cmd.spellId,
+            entryId: cmd.entryId,
+            progressionId: cmd.progressionId,
+            arcaneListId: cmd.arcaneListId,
+            sourceKind: cmd.sourceKind,
+            sourceInstanceId: cmd.sourceInstanceId,
+            gmAuditNote: cmd.gmAuditNote,
           },
+          idempotencyKey: envelope.idempotencyKey,
+          now,
+          nowIso,
+          auditOrigin: "web",
         });
-        extraReceipt.anyspellPreparation = prep;
-        extraReceipt.explorationClock = nextScene.explorationClock;
+        nextScene = applied.nextScene;
+        extraReceipt.anyspellPreparation = applied.preparation;
+        extraReceipt.explorationClock = applied.explorationClock;
         break;
       }
 

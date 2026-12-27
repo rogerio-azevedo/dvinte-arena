@@ -22,13 +22,13 @@ export type EconomyLockTarget =
  *            NUNCA adquirem Tier 1).
  *   Tier 2: `lockEconomyTargetsTx(targets)` (chaves ordenadas lexicograficamente)
  *           - `global:<characterId>` (ficha global + início de arena/História Coop)
- *           - `gm_campaign:<campaignId>` (heróis, sessões, encontros e permissões de loja da campanha)
+ *           - `gm_campaign:<campaignId>` (heróis, sessões, comandos de sessão, encontros e permissões de loja/grimório da campanha)
  *   Tier 3: `oauth_consent` (`FOR UPDATE` / `FOR SHARE`)
  *   Tier 4: `gm_copilot_grant` / `mcp_character_grant` / `mcp_campaign_hero_grant` (`FOR UPDATE`, ordenado por `id`)
  *   Tier 5: `gm_hero_shop_permission` / `gm_hero_grimoire_permission` (`FOR UPDATE` / `FOR SHARE`, ordenado por `id`)
  *   Tier 6: `mcp_shop_cart_quote` / `mcp_grimoire_quote` (`FOR UPDATE`, ordenado por `id`)
- *   Tier 7: `character` / `gm_hero` (`FOR UPDATE`, ordenado por `id`)
- *   Tier 8: `mcp_shop_idempotency` / `mcp_grimoire_idempotency` / `gm_artifact_instance` / auditoria
+ *   Tier 7: `gm_session` (`FOR UPDATE`) -> `gm_encounter_run` (`FOR UPDATE`) -> `character` / `gm_hero` (`FOR UPDATE`, ordenado por `id`)
+ *   Tier 8: `gm_event` / `gm_command` / `mcp_shop_idempotency` / `mcp_grimoire_idempotency` / `gm_artifact_instance` / auditoria
  *
  * Toda transação só pode avançar em ordem estritamente crescente de tier.
  */
