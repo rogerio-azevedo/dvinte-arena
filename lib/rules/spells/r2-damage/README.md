@@ -1,8 +1,8 @@
 # R2 — Dano, Energia Negativa em Massa e Coluna de Chamas (Integração Runtime R2-A + R2-B)
 
-> **ESTADO ATUAL (`feat/spells-r2-runtime-2612`, base P3+HUD `22d9a191`):**  
-> - **R2-A (`flame-strike`) e R2-B (`inflict-light/moderate/serious/critical-wounds-mass`)** estão **integrados no runtime real** (motor, efeitos, catálogo, P2/P3 rolagens interativas e RM manual, ingress/projeção, IA e `ActionBar`), com **badges honestos preservados** (`inflict-*-wounds-mass` permanecem `"reference"` até QA browser serial; `flame-strike` permanece `"automated"` com remediação completa SRD 3.5).  
-> - **`shatter` (Despedaçar) permanece estritamente em Consulta (`reference-only`, NÃO registrado em `SPELLS`/`SPELL_EFFECTS`)** até a modelagem autoritativa de durabilidade/quebra de objetos no host.  
+> **ESTADO ATUAL (`feat/spells-r2-runtime-2612`, base P3+HUD `22d9a191`):**
+> - **R2-A (`flame-strike`) e R2-B (`inflict-light/moderate/serious/critical-wounds-mass`)** estão **integrados no runtime real** (motor, efeitos, catálogo, P2/P3 rolagens interativas e RM manual, ingress/projeção, IA e `ActionBar`), com **badges honestos preservados** (`inflict-*-wounds-mass` permanecem `"reference"` até QA browser serial; `flame-strike` permanece `"automated"` com remediação completa SRD 3.5).
+> - **`shatter` (Despedaçar) permanece estritamente em Consulta (`reference-only`, NÃO registrado em `SPELLS`/`SPELL_EFFECTS`)** até a modelagem autoritativa de durabilidade/quebra de objetos no host.
 > - **R1** segue aguardando Jornada (intocado).
 
 ---
@@ -19,7 +19,7 @@
 | `shatter` | `Despedaçar` | Evocação `[sonic]` | Brd 2, Blk 2, Clr 2, Caos 2, Destruição 2, Feit/Mago 2 | `reference` | **NÃO registrado (Consulta / módulo puro)** |
 
 ### Auditoria de discrepância do parser (`spells.json`, commit `c7f30a0ce11a579f75456746f278a4c75f67b4c1`)
-No shard atual, `inflict-moderate-wounds-mass`, `inflict-serious-wounds-mass` e `inflict-critical-wounds-mass` remetem erroneamente ao `baseSpellId` de toque (`inflict-*-wounds`) e aparecem com `range: special`, `savingThrow: none` e `spellResistance: false`.  
+No shard atual, `inflict-moderate-wounds-mass`, `inflict-serious-wounds-mass` e `inflict-critical-wounds-mass` remetem erroneamente ao `baseSpellId` de toque (`inflict-*-wounds`) e aparecem com `range: special`, `savingThrow: none` e `spellResistance: false`.
 As especificações em `specs.ts` seguem o texto literal do SRD 3.5 (*"This spell functions like mass inflict light wounds, except..."*):
 - **Alcance:** Curto (`25 + 5 × floor(NC/2)` pés)
 - **Alvos:** 1 criatura/NC, no máximo 30 pés (9 m) entre quaisquer duas (reusando `validateMultiTargetPairwiseSpread` de `p1b-rules.ts`)

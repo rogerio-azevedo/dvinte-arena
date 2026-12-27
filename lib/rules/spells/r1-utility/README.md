@@ -1,7 +1,7 @@
 # R1 — Magias Utilitárias e de Exploração SRD 3.5 (Camada Pura)
 
-> **Estado:** módulos puros (`r1-utility-pure-v2`) + especificações SRD verificadas + testes unitários/contrato prontos.  
-> **Não publicado / não registrado no motor:** `R1_INTEGRATION_STATUS.runtimeRegistered === false` e `catalogPromoted === false`.  
+> **Estado:** módulos puros (`r1-utility-pure-v2`) + especificações SRD verificadas + testes unitários/contrato prontos.
+> **Não publicado / não registrado no motor:** `R1_INTEGRATION_STATUS.runtimeRegistered === false` e `catalogPromoted === false`.
 > **Snapshot SRD fixado:** `Revised System Reference Document v3.5` (`OGL-1.0a`, `srd-3.5-v1`), commit `c7f30a0ce11a579f75456746f278a4c75f67b4c1`, verificado contra `lib/data/compendium/generated/spells.json`.
 
 ## 1. Escopo desta fatia
