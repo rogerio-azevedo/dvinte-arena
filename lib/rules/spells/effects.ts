@@ -3,6 +3,7 @@ import { canonicalizeSpellId } from "./canonical-id";
 
 export type SpellEffectFamily =
   | { kind: "magic-missile" }
+  | { kind: "p8-regenerate" }
   | {
       kind: "cure";
       dice: string;
@@ -1197,6 +1198,7 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     save: "ref",
     p2Mechanic: "sleet-storm",
   },
+  regenerate: { kind: "p8-regenerate" },
   "waves-of-fatigue": {
     kind: "p7-waves", effectId: "spell:waves-of-fatigue", label: "Ondas de Fadiga",
   },

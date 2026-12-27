@@ -6270,6 +6270,10 @@ function spellTargetEligibilityError(
     return null;
   }
   if (spell.id === "vigorous-circle") return p1bSingleTargetEligibilityError(actor,target,spell);
+  if (effect.kind === "p8-regenerate") {
+    return target.team === actor.team && !target.hasNoConScore && isLivingCureTarget(target)
+      ? null : "Regeneração exige um aliado vivo no toque.";
+  }
   if (effect.kind === "cure") {
     if (opts.cureConversion) {
       if (target.team !== actor.team || !isLivingCureTarget(target)) {
@@ -7948,6 +7952,42 @@ function resolveSpellEffect(
     magicCircleEvilBonusFn: magicCircleEvilBonus,
   });
 
+  if (effect.kind === "p8-regenerate") {
+    const target = state.combatants.find(c => c.id === action.targetId) ?? actor;
+    if (spellTargetEligibilityError(actor, target, spell, cl) ||
+        hasAntimagicSuppressionAt(state, actor) || hasAntimagicSuppressionAt(state, target)) {
+      log(state, {type:"info", actorId:actor.id, message:`${spell.name} conclui sem efeito (alvo indisponível ou antimagia).`});
+      return;
+    }
+    if (state.interactiveRolls?.enabled && !activeActionOptions?.bypassInteractivePrompt &&
+        !activeActionOptions?.aiAuto && !activeActionOptions?.srPreResolvedOutcomes) {
+      const requests = tryEnqueueInteractiveSpellSr({
+        state, actor, spell, action, effectiveCl:cl, spellAbilityOverride, castMetadata,
+        hostileCast:false, nowMs:activeActionOptions?.nowMs,
+        hasSpellImmunityAgainst, hasAntimagicSuppressionAt, hasMagicMissileShield,
+        hasDeathWardProtection:t=>hasDeathWardProtection(t).active,
+        isUndeadCombatant, isConstructCombatant, isLivingCureTarget, isTargetableEnemy,
+        collectAreaDamageVictims:()=>[], collectAreaVictims:()=>[],
+        collectSleepVictims:()=>[], collectEnemyPenaltyFoes:()=>[],
+      });
+      if (requests?.length) return;
+    }
+    if (spellResisted(state, castActor, target, rng, true, spell.id)) return;
+    const rolled=rollDice(rng,"4d8");
+    const bonus=Math.min(35,cl);
+    const amount=rolled.total+bonus;
+    const beforeHp=target.hp, beforeNl=target.nonlethalDamage??0;
+    heal(target,amount);
+    target.nonlethalDamage=0;
+    syncVitalConditions(target);
+    for(const cond of ["fatigued","exhausted"] as const) removeCondition(target,cond);
+    for(const e of target.activeEffects??[]) e.conditions=e.conditions.filter(c=>c!=="fatigued"&&c!=="exhausted");
+    log(state,{type:"heal",actorId:actor.id,targetId:target.id,dice:diceFromRolls(8,rolled.rolls),
+      bonus,total:amount,hpHealed:target.hp-beforeHp,
+      message:healText({name:target.name,amount,hp:listedHp(target),nonlethalHealed:beforeNl,nonlethalRemaining:listedNonlethal(target)})});
+    log(state,{type:"info",actorId:actor.id,targetId:target.id,message:"Regeneração anatômica exige arbitragem do Mestre; lesões de membros não são representadas pelo motor."});
+    return;
+  }
   if (effect.kind === "cure") {
     if (effect.massMultiTarget) {
       resolveP1bMassCureEffect({

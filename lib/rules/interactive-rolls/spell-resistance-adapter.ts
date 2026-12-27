@@ -219,6 +219,11 @@ export function collectInteractiveSpellSrPlan(
       break;
     }
 
+    case "p8-regenerate": {
+      const target = focusFromAction ?? actor;
+      if (target.team === actor.team && ctx.isLivingCureTarget(target)) recordTarget(target, true);
+      break;
+    }
     case "buff": {
       if(spell.id==="vigorous-circle"){
         const checked=resolveAndValidateP1bTargets(state,actor,spell,action,effectiveCl);

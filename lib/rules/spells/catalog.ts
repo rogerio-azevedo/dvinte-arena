@@ -355,6 +355,14 @@ export const SPELLS: SpellDef[] = [
     description:"Cura Acelerada 3, 10 + NC rodadas (máx. 40), 1 criatura viva a cada 2 NC.",
     classes:["cleric"],levelsByList:{cleric:6,druid:6},components:{verbal:true,somatic:true,material:false},
   },
+  {
+    id: "regenerate", name: resolveCompendiumEntry("regenerate", "spell").namePt,
+    level: 7, school: "conjuration", target: "ally", rangeFeet: 5,
+    rangeSpec: { kind: "touch", baseFeet: 5 }, castingTimeRounds: 3,
+    support: "reference", description: "Cura vital, contusões, fadiga e exaustão após 3 rodadas completas; membros exigem arbitragem.",
+    classes: ["cleric"], levelsByList: { cleric: 7, druid: 9, "domain:healing": 7 },
+    components: { verbal: true, somatic: true, material: false },
+  },
   ...P7_CATALOG_SPELL_DEFS.filter((def) => (P7_CONTROL_RUNTIME_SPELL_IDS as readonly string[]).includes(def.id)).map((def) => ({...def, name: resolveCompendiumEntry(def.id, "spell").namePt})),
 ];
 

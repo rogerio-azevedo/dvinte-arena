@@ -2,9 +2,9 @@ import {expect,test} from "vitest";
 import {P8_IDS,P8_SPECS,P8_ADAPTER_MANIFEST,proposeP8,regenerateRecovery,trapSearchInsight,wardGroupBreak,statusLinkActive,poisonDeferredUntil,airWalkHorizontalLimit,type Target} from "./index";
 const t=(id:string):Target=>({id,living:true,willing:true,touched:true,size:"medium"});
 const cast=(id:typeof P8_IDS[number],targets:Target[],casterLevel=12)=>proposeP8({id,casterId:"caster",casterLevel,targets,sourceVerified:true});
-test("ten distinct routes remain reference-only; no runtime registration",()=>{
+test("ten distinct routes remain reference-only; only Regenerate has combat host",()=>{
  expect(new Set(P8_IDS).size).toBe(10);expect(Object.keys(P8_SPECS)).toHaveLength(10);
- expect(P8_ADAPTER_MANIFEST.every(x=>!x.runtimeEnabled&&x.catalogSupport==="reference"&&x.dependency)).toBe(true);
+ expect(P8_ADAPTER_MANIFEST.every(x=>x.runtimeEnabled===(x.id==="regenerate")&&x.catalogSupport==="reference"&&x.dependency)).toBe(true);
 });
 test("targeting and duration without free slots, invented effects or consent",()=>{
  for(const id of P8_IDS){const out=cast(id,[t(id==="find-traps"?"caster":"ally")]);expect(out.kind,id).toBe("proposal");}

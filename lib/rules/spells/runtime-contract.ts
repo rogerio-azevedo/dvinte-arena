@@ -64,6 +64,7 @@ export const RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
   ...P6_DEFENSE_RUNTIME_SPELL_IDS,
   ...P7_CONTROL_RUNTIME_SPELL_IDS,
   "vigorous-circle",
+  "regenerate",
 ] as const;
 
 export const PARTIAL_CATALOG_SPELL_IDS = [
@@ -226,7 +227,7 @@ export const P0_ALL_RUNTIME_SPELL_IDS: readonly string[] = [
       !P6_DAMAGE_SET.has(id) &&
       !P6_BUFFS_SET.has(id) &&
       !P6_DEFENSE_SET.has(id) &&
-      !P7_CONTROL_SET.has(id) && id !== "vigorous-circle",
+      !P7_CONTROL_SET.has(id) && id !== "vigorous-circle" && id !== "regenerate",
   ),
   ...VISION_RUNTIME_SPELL_IDS,
   ...TRANSFORM_RUNTIME_SPELL_IDS,

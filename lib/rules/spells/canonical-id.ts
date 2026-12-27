@@ -106,6 +106,8 @@ export const SPELL_DOMAIN_ALIASES: Readonly<Record<string, string>> = {
   "imobilizar-animal": "hold-animal",
   "gargalhada-histerica": "hideous-laughter",
   "ondas-de-fadiga": "waves-of-fatigue",
+  "regenerar": "regenerate",
+  "regeneracao": "regenerate",
   "ondas-de-exaustao": "waves-of-exhaustion",
   "enfeiticar-pessoa": "charm-person",
   "dominar-pessoa": "dominate-person",
