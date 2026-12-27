@@ -1,5 +1,12 @@
 import { MONSTER_CATALOG_REVISION } from "@/lib/data/srd/monster-abilities";
 import { MONSTERS, type MonsterDef } from "@/lib/data/srd/monsters";
+import {
+  canonicalizeNaturalAttackSlug,
+  classifyMonsterAbilitySpec,
+  getCuratedTransformationFormProfile,
+  normalizeTransformedNaturalAttack,
+  scaleTransformedAbilitySpecForHero,
+} from "@/lib/data/srd/transformation-abilities";
 import { tokenStatus } from "@/lib/data/srd/catalog";
 import { druidWildShapeLimits } from "@/lib/game/multiclass";
 import { abilityModifier } from "./character";
@@ -47,7 +54,7 @@ const PRIORITY_POLYMORPH_IDS = [
   "troll",
   "fleshraker",
   "megaraptor",
-  "hydra-five-headed",
+  "five-headed-hydra",
   "hill-giant",
 ];
 
@@ -260,52 +267,97 @@ const DERIVED_ATTACKS_CACHE = new WeakMap<
   { attacks: AttackProfile[]; naturalSlots: NaturalSlot[] }
 >();
 
+export interface DeriveTransformedAttacksOptions {
+  /** Verdadeiro somente quando o PRÓPRIO herói/ator possui o talento Ataques Múltiplos (-2 em secundários). */
+  hasMultiattack?: boolean;
+}
+
 /**
- * Deriva os ataques naturais e slots da forma a partir do overlay curado (quando disponível)
- * ou da rotina `fullAttackText` do SRD 3.5, respeitando alcance real da criatura e primário/secundário.
+ * Deriva os ataques naturais e slots da forma a partir do perfil curado de transformação,
+ * do overlay curado do monstro ou da rotina `fullAttackText` do SRD 3.5.
+ * Normaliza bônus de ataque/dano para o herói (jamais copiando Foco em Arma ou Ataques Múltiplos do monstro)
+ * e garante IDs canônicos únicos consistentes entre overlays, fallback e Arma Mórfica.
  */
-export function deriveTransformedAttacks(monster: MonsterDef): {
+export function deriveTransformedAttacks(
+  monster: MonsterDef,
+  options?: DeriveTransformedAttacksOptions,
+): {
   attacks: AttackProfile[];
   naturalSlots: NaturalSlot[];
 } {
-  const cached = DERIVED_ATTACKS_CACHE.get(monster);
-  if (cached) {
-    return {
-      attacks: cached.attacks.map((atk) => ({ ...atk })),
-      naturalSlots: cached.naturalSlots.map((slot) => ({ ...slot })),
-    };
+  let base = DERIVED_ATTACKS_CACHE.get(monster);
+  if (!base) {
+    base = computeDerivedTransformedAttacks(monster);
+    DERIVED_ATTACKS_CACHE.set(monster, base);
   }
-  const result = computeDerivedTransformedAttacks(monster);
-  DERIVED_ATTACKS_CACHE.set(monster, result);
-  return {
-    attacks: result.attacks.map((atk) => ({ ...atk })),
-    naturalSlots: result.naturalSlots.map((slot) => ({ ...slot })),
-  };
+  const hasMultiattack = Boolean(options?.hasMultiattack);
+  const attacks = base.attacks.map((atk) => ({
+    ...atk,
+    ...(hasMultiattack && atk.naturalRole === "secondary" ? { attackBonus: -2 } : {}),
+  }));
+  const naturalSlots = base.naturalSlots.map((slot) => ({ ...slot }));
+  return { attacks, naturalSlots };
+}
+
+function uniqueAttackId(candidate: string, used: Set<string>): string {
+  if (!used.has(candidate)) {
+    used.add(candidate);
+    return candidate;
+  }
+  let idx = 2;
+  while (used.has(`${candidate}-${idx}`)) idx += 1;
+  const next = `${candidate}-${idx}`;
+  used.add(next);
+  return next;
 }
 
 function computeDerivedTransformedAttacks(monster: MonsterDef): {
   attacks: AttackProfile[];
   naturalSlots: NaturalSlot[];
 } {
-  // Se o monstro já possui overlay curado multi-ataque (ex.: Fleshraker, Deinonychus, Megaraptor, Cave Troll, Wolf)
-  if (monster.naturalSlots && monster.naturalSlots.length > 0 && monster.attacks.length > 0) {
-    const attacks = monster.attacks.map((atk) => ({
-      ...atk,
-      kind: "natural" as const,
-      reachFeet: atk.reachFeet || monster.reachFeet,
-      unarmed: true,
-    }));
-    const naturalSlots = monster.naturalSlots.map((slot) => ({ ...slot }));
+  // 1) Perfil curado de transformação (ex.: ursos, felinos atrozes, gorila atroz, minotauro)
+  const curatedProfile = getCuratedTransformationFormProfile(monster.id);
+  if (curatedProfile) {
+    const sole = curatedProfile.attacks.length === 1;
+    const attacks = curatedProfile.attacks.map((atk) =>
+      normalizeTransformedNaturalAttack(atk, {
+        reachFeet: atk.reachFeet || monster.reachFeet,
+        isSoleNaturalAttack: sole,
+      }),
+    );
+    const naturalSlots = curatedProfile.naturalSlots.map((slot) => ({ ...slot }));
     return { attacks, naturalSlots };
   }
 
-  // Parseia rotina completa SRD (ex.: "2 claws +11 melee (1d8+8) and bite +6 melee (2d6+4)")
+  // 2) Monstro já possui overlay curado multi-ataque (ex.: Fleshraker, Deinonychus, Megaraptor, Cave Troll, Wolf, Lion, Tiger, Leopard, Troll)
+  if (monster.naturalSlots && monster.naturalSlots.length > 0 && monster.attacks.length > 0) {
+    const slotAttackIds = new Set(monster.naturalSlots.map((slot) => slot.attackId));
+    const naturalOnly = monster.attacks.filter(
+      (atk) => atk.kind === "natural" || slotAttackIds.has(atk.id),
+    );
+    const sourceAttacks = naturalOnly.length > 0 ? naturalOnly : monster.attacks;
+    const sole = sourceAttacks.length === 1;
+    const attacks = sourceAttacks.map((atk) =>
+      normalizeTransformedNaturalAttack(atk, {
+        reachFeet: atk.reachFeet || monster.reachFeet,
+        isSoleNaturalAttack: sole,
+      }),
+    );
+    const attackIds = new Set(attacks.map((a) => a.id));
+    const naturalSlots = monster.naturalSlots
+      .filter((slot) => attackIds.has(slot.attackId))
+      .map((slot) => ({ ...slot }));
+    return { attacks, naturalSlots };
+  }
+
+  // 3) Parseia rotina completa SRD (ex.: "2 claws +11 melee (1d8+8) and bite +6 melee (2d6+4)")
   const fullText = monster.fullAttackText?.trim();
   if (fullText && fullText !== "—" && fullText !== "-") {
     const option = fullText.split(/\s+or\s+/i)[0] ?? fullText;
     const segments = option.split(/\s+and\s+/i).map((s) => s.trim()).filter(Boolean);
     const parsedAttacks: AttackProfile[] = [];
     const parsedSlots: NaturalSlot[] = [];
+    const usedIds = new Set<string>();
 
     segments.forEach((seg, segIdx) => {
       const m = seg.match(
@@ -319,14 +371,14 @@ function computeDerivedTransformedAttacks(monster: MonsterDef): {
       const isSingleTotalAttack = segments.length === 1 && count === 1;
       const strMultiplier = isSingleTotalAttack ? 1.5 : role === "primary" ? 1 : 0.5;
       const attackBonus = role === "secondary" ? -5 : 0;
-      const baseSlug = rawName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+      const baseSlug = canonicalizeNaturalAttackSlug(rawName);
       const dmgType = inferNaturalDamageType(rawName);
       const canTrip = Boolean(monster.attacks[0]?.trip) && role === "primary";
 
       for (let i = 0; i < count; i += 1) {
         const suffix =
           count === 2 ? (i === 0 ? "-left" : "-right") : count > 2 ? `-${i + 1}` : "";
-        const id = `${baseSlug}${suffix}`;
+        const id = uniqueAttackId(`${baseSlug}${suffix}`, usedIds);
         const label = localizeNaturalNamePt(rawName, i, count);
         parsedAttacks.push({
           id,
@@ -355,27 +407,30 @@ function computeDerivedTransformedAttacks(monster: MonsterDef): {
       }
     });
 
+    if (parsedAttacks.length === 1) {
+      const soleAtk = parsedAttacks[0]!;
+      soleAtk.naturalRole = "primary";
+      soleAtk.attackBonus = 0;
+      soleAtk.strMultiplier = 1.5;
+      parsedSlots[0]!.role = "primary";
+    }
+
     if (parsedAttacks.length > 0) {
       return { attacks: parsedAttacks, naturalSlots: parsedSlots };
     }
   }
 
-  // Fallback seguro usando os ataques do MonsterDef
+  // 4) Fallback seguro usando os ataques do MonsterDef normalizados para o herói
+  const usedIds = new Set<string>();
+  const sole = monster.attacks.length === 1;
   const fallbackAttacks = monster.attacks.map((atk, idx) => {
-    const id = atk.id || `natural-${idx + 1}`;
+    const id = uniqueAttackId(atk.id || `natural-${idx + 1}`, usedIds);
     const role: "primary" | "secondary" =
       atk.naturalRole ?? (idx === 0 ? "primary" : "secondary");
-    return {
-      ...atk,
-      id,
-      kind: "natural" as const,
-      reachFeet: atk.reachFeet || monster.reachFeet,
-      slotId: atk.slotId ?? id,
-      naturalRole: role,
-      strMultiplier:
-        atk.strMultiplier ?? (monster.attacks.length === 1 ? 1.5 : role === "primary" ? 1 : 0.5),
-      unarmed: true,
-    };
+    return normalizeTransformedNaturalAttack(
+      { ...atk, id, slotId: id, naturalRole: role },
+      { reachFeet: atk.reachFeet || monster.reachFeet, isSoleNaturalAttack: sole },
+    );
   });
   const fallbackSlots: NaturalSlot[] = fallbackAttacks.map((atk) => ({
     id: atk.slotId ?? atk.id,
@@ -386,40 +441,85 @@ function computeDerivedTransformedAttacks(monster: MonsterDef): {
   return { attacks: fallbackAttacks, naturalSlots: fallbackSlots };
 }
 
+export interface DeriveTransformedAbilitiesOptions {
+  /** DV totais do ator transformado (herói mantém próprios DV segundo errata Alternate Form). */
+  actorHd?: number;
+  /** Força efetiva do ator transformado (forma + Corpo Mórfico + gear não mesclado). */
+  effectiveStr?: number;
+  /** Constituição efetiva do ator transformado (forma + Corpo Mórfico + gear não mesclado). */
+  effectiveCon?: number;
+  /** IDs canônicos de ataque da forma base (excluindo armas mórficas recém-criadas). */
+  allowedAttackIds?: readonly string[];
+}
+
 /**
- * Filtra habilidades especiais da forma segundo a errata D&D 3.5 de Forma Alternativa / Metamorfose:
- * - Concede **ataques especiais extraordinários** (ex.: Veneno nas garras/cauda do Fleshraker, Derrubar, Agarrar Aprimorado).
- * - **NÃO** concede **qualidades especiais extraordinárias** (ex.: Cura Acelerada 8 do Cave Troll, Regeneração, Faro).
+ * Filtra e adapta habilidades especiais da forma segundo a errata D&D 3.5 de Forma Alternativa / Metamorfose:
+ * - Usa allowlist tipada conservadora (`classifyMonsterAbilitySpec`): jamais amplia automaticamente `kind` desconhecido.
+ * - Concede **ataques especiais extraordinários** verificados (trip, improved-grab, constrict, poison, pounce, rend).
+ * - **NÃO** concede **qualidades especiais extraordinárias** (cura acelerada, regeneração, faro), habilidades **Sob** (sopro dracônico, olhar, rapidez) nem **SM**.
+ * - Mapeia `attackIds` estritamente para IDs canônicos da forma base (nunca para novas armas mórficas `morphic-*`).
+ * - Calcula CDs (veneno: 10 + floor(DV/2) + mod CON) e danos (Dilacerar/Constrição pela FOR efetiva) a partir do herói quando `options` é informado.
  */
 export function deriveTransformedSpecialAbilities(
   monster: MonsterDef,
   sourceKind: TransformationSourceKind,
+  options?: DeriveTransformedAbilitiesOptions,
 ): AbilitySpec[] {
-  if (!monster.abilitiesSpec || monster.abilitiesSpec.length === 0) return [];
+  const curatedProfile = getCuratedTransformationFormProfile(monster.id);
+  const canonicalAttackIds = (
+    options?.allowedAttackIds ?? deriveTransformedAttacks(monster).attacks.map((a) => a.id)
+  ).filter((id) => !id.startsWith("morphic-"));
+  const allowedAttackSet = new Set(canonicalAttackIds);
+
+  // Coleta specs candidatos sem duplicação de ID (perfil curado de transformação tem prioridade sobre overlay genérico)
+  const candidates: AbilitySpec[] = [];
+  const seenSpecIds = new Set<string>();
+  if (curatedProfile) {
+    for (const spec of curatedProfile.abilitiesSpec) {
+      if (seenSpecIds.has(spec.id)) continue;
+      seenSpecIds.add(spec.id);
+      candidates.push(spec);
+    }
+  }
+  for (const spec of monster.abilitiesSpec ?? []) {
+    if (seenSpecIds.has(spec.id)) continue;
+    seenSpecIds.add(spec.id);
+    candidates.push(spec);
+  }
+
+  if (candidates.length === 0) return [];
+
+  const hasHeroScalingContext =
+    options?.actorHd !== undefined ||
+    options?.effectiveStr !== undefined ||
+    options?.effectiveCon !== undefined;
+  const scalingCtx = hasHeroScalingContext
+    ? {
+        actorHd: options?.actorHd ?? Math.max(1, Math.floor(parseMonsterHitDiceCount(monster.hitDice, monster.hp))),
+        effectiveStr: options?.effectiveStr ?? monster.abilities.str,
+        effectiveCon: options?.effectiveCon ?? monster.abilities.con,
+      }
+    : null;
+
   const specs: AbilitySpec[] = [];
-  for (const spec of monster.abilitiesSpec) {
-    // Regra crítica SRD 3.5: nem Forma Selvagem (Alternate Form) nem Metamorfose (Polymorph) concedem
-    // qualidades especiais passivas como Cura Acelerada ou Regeneração!
-    if (
-      spec.trigger === "passive" &&
-      (spec.effect.kind === "fast-healing" || spec.effect.kind === "regeneration")
-    ) {
-      continue;
+  for (const rawSpec of candidates) {
+    const classification = classifyMonsterAbilitySpec(rawSpec, sourceKind);
+    if (!classification.allowed) continue;
+
+    let spec = scalingCtx
+      ? scaleTransformedAbilitySpecForHero(rawSpec, monster.id, scalingCtx)
+      : structuredClone(rawSpec);
+
+    if (spec.attackIds && spec.attackIds.length > 0) {
+      const mapped = spec.attackIds.filter((id) => allowedAttackSet.has(id));
+      if (mapped.length === 0) continue;
+      spec = { ...spec, attackIds: mapped };
+    } else if (spec.trigger === "on-hit" && canonicalAttackIds.length > 0) {
+      // Garante que gatilhos pós-acerto nunca se vinculem inadvertidamente a novas armas mórficas (`morphic-*`).
+      spec = { ...spec, attackIds: [...canonicalAttackIds] };
     }
-    // Ataques especiais extraordinários (veneno, derrubar, agarrar aprimorado, constrição) são concedidos
-    if (
-      spec.effect.kind === "poison" ||
-      spec.effect.kind === "trip" ||
-      spec.effect.kind === "improved-grab" ||
-      spec.effect.kind === "constrict"
-    ) {
-      specs.push(structuredClone(spec));
-      continue;
-    }
-    // Em forma adjudicada pelo mestre, permite outras capacidades explícitas exceto regeneração/fast-healing
-    if (sourceKind === "gm-adjudicated") {
-      specs.push(structuredClone(spec));
-    }
+
+    specs.push(spec);
   }
   return specs;
 }
@@ -959,7 +1059,9 @@ function applyActiveFormDerivedStats(
   }
 
   // Ataques naturais (+ overlay de Armas Mórficas + Alcance Mórfico) e habilidades extraordinárias da forma
-  const derivedAttacks = deriveTransformedAttacks(monster);
+  const derivedAttacks = deriveTransformedAttacks(monster, {
+    hasMultiattack: actor.feats.includes("multiattack"),
+  });
   const overlaid = applyMorphicWeaponOverlay(
     derivedAttacks.attacks,
     derivedAttacks.naturalSlots,
@@ -969,7 +1071,12 @@ function applyActiveFormDerivedStats(
   );
   actor.attacks = overlaid.attacks;
   actor.naturalSlots = overlaid.naturalSlots;
-  actor.abilitiesSpec = deriveTransformedSpecialAbilities(monster, opts.sourceKind);
+  actor.abilitiesSpec = deriveTransformedSpecialAbilities(monster, opts.sourceKind, {
+    actorHd: actor.hitDiceCount ?? actor.level,
+    effectiveStr: actor.abilities.str,
+    effectiveCon: actor.abilities.con,
+    allowedAttackIds: derivedAttacks.attacks.map((a) => a.id),
+  });
 
   // Representação visual 3D (NUNCA altera actor.id, actor.team, actor.ownerId ou actor.name!)
   actor.miniId = monster.id;
