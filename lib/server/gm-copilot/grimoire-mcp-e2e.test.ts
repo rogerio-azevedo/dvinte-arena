@@ -274,12 +274,15 @@ describe.skipIf(!HAS_QA_DB)(
     let fullTokenA = "";
     let refreshTokenA = "";
     let fullTokenB = "";
+    const originalReadRateLimit = process.env.MCP_RATE_LIMIT_READ_PER_MIN;
 
     beforeAll(async () => {
       if (!TEST_DB_URL || !isLoopbackUrl(TEST_DB_URL)) {
         throw new Error("MCP_QA_DATABASE_URL precisa apontar para Postgres loopback local.");
       }
       process.env.DATABASE_URL = TEST_DB_URL;
+      // This loopback-only test suite makes dozens of rapid read calls.
+      process.env.MCP_RATE_LIMIT_READ_PER_MIN = "240";
       process.env.BETTER_AUTH_URL = ORIGIN;
       process.env.BETTER_AUTH_SECRET =
         process.env.BETTER_AUTH_SECRET || "qa-secret-disposable-at-least-32-chars-long-2026";
@@ -534,6 +537,8 @@ describe.skipIf(!HAS_QA_DB)(
     }, 60_000);
 
     afterAll(async () => {
+      if (originalReadRateLimit === undefined) delete process.env.MCP_RATE_LIMIT_READ_PER_MIN;
+      else process.env.MCP_RATE_LIMIT_READ_PER_MIN = originalReadRateLimit;
       if (!db || !schema) return;
       await db.delete(schema.gmCampaign).where(eq(schema.gmCampaign.id, campaignId)).catch(() => {});
       for (const id of [
@@ -2046,6 +2051,143 @@ describe.skipIf(!HAS_QA_DB)(
         alaricAfterAny!.build.inventoryInstances?.some((i) => i.instanceId === polyScroll.instanceId),
       ).toBe(true);
     }, 30_000);
+
+    it("4B. MCP Loja e Grimório compartilham checkpoint: História Solo, Arena antiga, lobby e ACL", async () => {
+      const { createInitialCampaignSave } = await import("@/lib/campaign/storage");
+      const { cloneCharacterForCampaign } = await import("@/lib/campaign/party");
+      const [summit] = await db.select().from(schema.character).where(eq(schema.character.id, sylvaDruidGlobalId));
+      const [ramza] = await db.select().from(schema.character).where(eq(schema.character.id, alaricGlobalId));
+      const [foreign] = await db.select().from(schema.character).where(eq(schema.character.id, bramGlobalId));
+      const localStory = {
+        ...createInitialCampaignSave([cloneCharacterForCampaign(summit!.build), cloneCharacterForCampaign(ramza!.build)]),
+        phase: "chapter_scene" as const,
+      };
+      const localStoryBefore = structuredClone(localStory);
+      const summitBefore = structuredClone(summit!.build);
+      const ramzaBefore = structuredClone(ramza!.build);
+      const arenaId = `old-arena-${randomUUID()}`;
+      const lobbyId = `old-lobby-${randomUUID()}`;
+      const foreignArenaId = `private-arena-${randomUUID()}`;
+      const lobbyCode = `QA${randomUUID().slice(0, 6)}`;
+
+      async function getPair(characterId: string, token = fullTokenA) {
+        const input = { contextType: "global", characterId };
+        const [shop, grim] = await Promise.all([
+          callMcp(token, "tools/call", { name: "get_character_inventory", arguments: input }),
+          callMcp(token, "tools/call", { name: "get_character_grimoire", arguments: input }),
+        ]);
+        return [extractToolResult(shop.body), extractToolResult(grim.body)] as const;
+      }
+
+      type State = { canModifyNow: boolean; blockedCode?: string; blockingArena?: { id: string; path: string; state: string } };
+      async function assertPair(characterId: string, canModifyNow: boolean, code?: string, arenaState?: string) {
+        const result = await getPair(characterId);
+        for (const res of result) {
+          expect(res.isError, res.text).toBe(false);
+          const state = res.data.activeState as State;
+          expect(state.canModifyNow).toBe(canModifyNow);
+          expect(state.blockedCode).toBe(code);
+          if (arenaState) {
+            expect(state.blockingArena).toEqual({ id: arenaId, path: `/arena/${arenaId}`, state: arenaState });
+          } else {
+            expect(state.blockingArena).toBeUndefined();
+          }
+          expect(JSON.stringify(res.data)).not.toContain(foreignArenaId);
+        }
+        return result;
+      }
+
+      // Two authorized characters in the very same local save: they remain
+      // independent of server-side arena/lobby records.
+      const [shopBefore, grimoireBefore] = await assertPair(sylvaDruidGlobalId, true);
+      await assertPair(alaricGlobalId, true);
+      const shopInput = { contextType: "global", characterId: sylvaDruidGlobalId, expectedRevision: shopBefore.data.expectedRevision, operations: [{ action: "buy", itemId: "potion-cure-light", quantity: 1 }] };
+      const grimInput = { contextType: "global", characterId: sylvaDruidGlobalId, expectedRevision: grimoireBefore.data.expectedRevision, operations: [{ action: "prepare", spellId: "entangle", slotCircle: 1, slotKind: "normal", quantity: 1 }] };
+      const preShop = extractToolResult((await callMcp(fullTokenA, "tools/call", { name: "preview_character_shop_cart", arguments: shopInput })).body);
+      const preGrim = extractToolResult((await callMcp(fullTokenA, "tools/call", { name: "preview_character_grimoire_changes", arguments: grimInput })).body);
+      expect(preShop.data.quoteId, preShop.text).toBeTruthy();
+      expect(preGrim.data.quoteId, preGrim.text).toBeTruthy();
+
+      try {
+        await db.insert(schema.lobby).values({ id: lobbyId, code: lobbyCode, name: "Synthetic old arena lobby", hostId: userAId, status: "open" });
+        await db.insert(schema.lobbyPlayer).values({ lobbyId, userId: userAId, characterId: sylvaDruidGlobalId, heroSourceKind: "account-character", ready: true, lastSeenAt: new Date(0) });
+        await assertPair(sylvaDruidGlobalId, false, "ACTIVE_LOBBY_BLOCKED");
+        await assertPair(alaricGlobalId, true);
+
+        const arenaSeed = { mode: "multiplayer" as const, progressionPolicy: "legacy-persistent" as const, stage: 1, seed: 42, title: "Synthetic active arena", combat: { status: "active" } as unknown as typeof schema.arena.$inferInsert.combat, actionLog: [], status: "active" as const };
+        await db.insert(schema.arena).values([{ ...arenaSeed, id: arenaId, lobbyId }, { ...arenaSeed, id: foreignArenaId }]);
+        await db.insert(schema.arenaParticipant).values([
+          { arenaId, userId: userAId, characterId: sylvaDruidGlobalId, sourceCharacterId: sylvaDruidGlobalId, sourceKind: "account-character", instanceId: sylvaDruidGlobalId, buildSnapshot: summitBefore },
+          { arenaId: foreignArenaId, userId: userBId, characterId: bramGlobalId, sourceCharacterId: bramGlobalId, sourceKind: "account-character", instanceId: bramGlobalId, buildSnapshot: foreign!.build },
+        ]);
+        await db.update(schema.lobby).set({ status: "running", arenaId }).where(eq(schema.lobby.id, lobbyId));
+        await db.update(schema.lobbyPlayer).set({ lastSeenAt: new Date() }).where(eq(schema.lobbyPlayer.lobbyId, lobbyId));
+        await assertPair(sylvaDruidGlobalId, false, "ACTIVE_COMBAT_BLOCKED", "active");
+        await db.update(schema.lobbyPlayer).set({ lastSeenAt: new Date(0) }).where(eq(schema.lobbyPlayer.lobbyId, lobbyId));
+        await assertPair(sylvaDruidGlobalId, false, "ACTIVE_COMBAT_BLOCKED", "paused");
+        await assertPair(alaricGlobalId, true);
+        const unauthorized = await getPair(bramGlobalId);
+        for (const res of unauthorized) {
+          expect(res.isError).toBe(true);
+          expect(JSON.stringify(res.data)).not.toContain(foreignArenaId);
+        }
+
+        const blockedShop = extractToolResult((await callMcp(fullTokenA, "tools/call", { name: "preview_character_shop_cart", arguments: shopInput })).body);
+        const blockedGrim = extractToolResult((await callMcp(fullTokenA, "tools/call", { name: "preview_character_grimoire_changes", arguments: grimInput })).body);
+        for (const res of [blockedShop, blockedGrim]) {
+          expect(res.data.quoteId).toBeNull();
+          expect(res.data.approvalStatus).toBe("blocked_active_state");
+        }
+        // Quotes issued before the fight must be revalidated during commit.
+        const quoteRequest = (route: string, id: string) => new Request(`${ORIGIN}/api/mesa/conexoes-ia/${route}/${id}`, {
+          method: "POST", headers: { host: "localhost:3000", "content-type": "application/json", cookie: cookieA, origin: ORIGIN, "sec-fetch-site": "same-origin" },
+          body: JSON.stringify({ action: "approve_and_execute" }),
+        });
+        const shopId = String(preShop.data.quoteId);
+        const grimId = String(preGrim.data.quoteId);
+        const shopCommit = await cestaRoute.POST(quoteRequest("cesta", shopId), { params: Promise.resolve({ quoteId: shopId }) });
+        const grimCommit = await grimoireQuoteRoute.POST(quoteRequest("grimorio", grimId), { params: Promise.resolve({ quoteId: grimId }) });
+        expect(shopCommit.status).not.toBe(200);
+        expect(grimCommit.status).not.toBe(200);
+        const [after] = await db.select().from(schema.character).where(eq(schema.character.id, sylvaDruidGlobalId));
+        const [snapshot] = await db.select().from(schema.arenaParticipant).where(and(eq(schema.arenaParticipant.arenaId, arenaId), eq(schema.arenaParticipant.userId, userAId)));
+        expect(after!.build).toEqual(summitBefore);
+        expect(snapshot!.buildSnapshot).toEqual(summitBefore);
+
+        await db.update(schema.lobby).set({ status: "closed" }).where(eq(schema.lobby.id, lobbyId));
+        await assertPair(sylvaDruidGlobalId, false, "ACTIVE_COMBAT_BLOCKED", "closed-lobby");
+        await db.update(schema.arena).set({ lobbyId: null }).where(eq(schema.arena.id, arenaId));
+        await assertPair(sylvaDruidGlobalId, false, "ACTIVE_COMBAT_BLOCKED", "without-lobby");
+        await db.update(schema.arena).set({ lobbyId }).where(eq(schema.arena.id, arenaId));
+        await db.update(schema.lobby).set({ status: "running" }).where(eq(schema.lobby.id, lobbyId));
+
+        await db.update(schema.arena).set({ status: "party_won", stage: 8, settledStage: null }).where(eq(schema.arena.id, arenaId));
+        await assertPair(sylvaDruidGlobalId, false, "ACTIVE_LOBBY_BLOCKED");
+        await db.update(schema.arena).set({ settledStage: 8 }).where(eq(schema.arena.id, arenaId));
+        await assertPair(sylvaDruidGlobalId, true);
+        await db.update(schema.arena).set({ status: "party_lost", stage: 1, settledStage: null }).where(eq(schema.arena.id, arenaId));
+        await assertPair(sylvaDruidGlobalId, true);
+
+        await db.update(schema.arenaParticipant).set({ characterId: null, instanceId: `sandbox_${arenaId}` }).where(eq(schema.arenaParticipant.arenaId, arenaId));
+        await db.update(schema.arena).set({ status: "active", progressionPolicy: "sandbox" }).where(eq(schema.arena.id, arenaId));
+        await assertPair(sylvaDruidGlobalId, true);
+
+        await db.delete(schema.arena).where(eq(schema.arena.id, arenaId));
+        await assertPair(sylvaDruidGlobalId, false, "ACTIVE_LOBBY_BLOCKED");
+        await db.update(schema.lobby).set({ status: "closed" }).where(eq(schema.lobby.id, lobbyId));
+        await assertPair(sylvaDruidGlobalId, true);
+
+        expect(localStory).toEqual(localStoryBefore);
+        const [summitFinal] = await db.select().from(schema.character).where(eq(schema.character.id, sylvaDruidGlobalId));
+        const [ramzaFinal] = await db.select().from(schema.character).where(eq(schema.character.id, alaricGlobalId));
+        expect(summitFinal!.build).toEqual(summitBefore);
+        expect(ramzaFinal!.build).toEqual(ramzaBefore);
+      } finally {
+        await db.delete(schema.arena).where(eq(schema.arena.id, arenaId));
+        await db.delete(schema.arena).where(eq(schema.arena.id, foreignArenaId));
+        await db.delete(schema.lobby).where(eq(schema.lobby.id, lobbyId));
+      }
+    }, 60_000);
 
     it("5. Staleness por alteração de equipamento/vitals, bloqueio em sessão/lobby/arena ativa e corrida sob lock compartilhado", async () => {
       // 5A. Gera e aprova proposta em gm_hero Alaric, depois altera vitals.spentPreparedEntryIds -> 409 stale!
