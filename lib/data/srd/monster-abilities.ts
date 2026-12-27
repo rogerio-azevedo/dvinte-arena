@@ -11,7 +11,7 @@ import type { MonsterDef } from "./monster-def";
 import { PHASE5_MONSTER_OVERLAYS } from "./monster-abilities-phase5";
 
 /** Versão congelada do catálogo curado de habilidades e perfis táticos. */
-export const MONSTER_CATALOG_REVISION = "checks-v3.0";
+export const MONSTER_CATALOG_REVISION = "checks-v3.1-fleshraker-mm3";
 
 export interface CuratedMonsterOverlay {
   /** ID canônico da ficha SRD (nunca o ID do token 3D). */
@@ -1085,6 +1085,15 @@ const OVERLAYS: readonly CuratedMonsterOverlay[] = [
     ],
     abilitiesSpec: [
       {
+        id: "fleshraker-leaping-pounce",
+        name: "Bote Saltador (Ext)",
+        trigger: "passive",
+        cost: "full-round",
+        // MM III p.40, fotografia fornecida pelo Mestre: carga + um rake,
+        // não o Pounce genérico. Cadeia opposed trip/grapple/pin em preparação.
+        effect: {kind:"leaping-pounce"},
+      },
+      {
         id: "fleshraker-poison",
         name: "Veneno de Fleshraker (Ext)",
         trigger: "on-hit",
@@ -1103,15 +1112,15 @@ const OVERLAYS: readonly CuratedMonsterOverlay[] = [
     catalogBadges: [
       {
         id: "fleshraker-poison",
-        label: "Veneno nas garras/cauda (Fort CD 14, 1d6 Des)",
+        label: "Veneno inicial nas garras/cauda (Fort CD 14, 1d6 Des)",
         status: "executable",
-        detail: "Garras e cauda injetam veneno (dano em Destreza); mordida não injeta veneno. Em Forma Selvagem usa CD por DV/CON do herói.",
+        detail: "Garras e cauda injetam veneno (dano inicial de Destreza); mordida e Rasgar não injetam veneno. Dano secundário após 1 minuto ainda pendente. Em Forma Selvagem usa CD por DV/CON do herói.",
       },
       {
         id: "fleshraker-pounce-rake",
-        label: "Bote Saltador e Rasgar (Ext) — pendente de fonte MM III / Fase B",
+        label: "Bote Saltador e Rasgar (Ext) — parcial (MM III p.40)",
         status: "partial",
-        detail: "Ataque total com 2 garras, mordida e cauda disponível; Bote Saltador/Rasgar completos bloqueados até conferência primária MM III pp. 40–41 e Fase B.",
+        detail: "Investida legal: ataque total + um Rasgar, sem mordida e cauda contra o mesmo alvo na rodada. Derrubar/agarrar/imobilizar e veneno secundário ainda exigem adjudicação.",
       },
     ],
   },

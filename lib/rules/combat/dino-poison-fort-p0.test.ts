@@ -372,10 +372,79 @@ describe("P0 Veneno do Dino Sauro e Summit transformado — auditoria completa",
       const hitAttackIds = evs.filter((e) => e.type === "hit").map((e) => e.attackId);
       const poisonSaves = evs.filter((e) => e.type === "save" && e.sourceAbilityId === "fleshraker-poison");
       const expectedPoisonCount = hitAttackIds.filter((id) => id === "claw-left" || id === "claw-right" || id === "tail").length;
-      expect(hitAttackIds).toContain("bite");
+      expect(evs.filter(e => e.type === "hit" || e.type === "miss").map(e => e.attackId)).toEqual(["claw-left", "claw-right", "tail"]);
+      expect(hitAttackIds).not.toContain("bite");
       expect(poisonSaves).toHaveLength(expectedPoisonCount);
       expect(poisonSaves.every((e) => e.dc === 15)).toBe(true);
     }
+  });
+
+  test("MM III: investida inclui duas garras, uma secundária e um rake sem veneno; Dino e forma independentes", () => {
+    const dino = makeDinoCombatant(makeSummitBuild(), { x: 1, y: 2 });
+    const target = makeSyntheticTarget({ fort: -100, dex: 6, hp: 5000, position: { x: 5, y: 2 } });
+    const state = advanceToActor(startCombat({ seed: 95, party: [dino], monsters: [target], map: OPEN_MAP, rulesVersion: "checks-v3" }), dino.id);
+    const charge = getLegalActions(state).find(a => a.type === "charge" && a.targetId === target.id && a.attackId === "claw-left");
+    expect(charge).toBeDefined();
+    const after = applyAction(state, charge!);
+    const log = after.log.slice(state.log.length);
+    const attacks = log.filter(e => e.type === "hit" || e.type === "miss");
+    expect(attacks.map(e => e.attackId)).toEqual(["claw-left","claw-right","tail","fleshraker-rake"]);
+    expect(after.combatants.find(c => c.id === dino.id)?.attacks.some(a => a.id === "fleshraker-rake")).toBe(false);
+    expect(log.filter(e => e.sourceAbilityId === "fleshraker-poison" && e.type === "save")).toHaveLength(attacks.filter(e => e.type === "hit" && e.attackId !== "fleshraker-rake").length);
+    expect(log.some(e => e.tag === "fleshraker-trip-chain-manual")).toBe(true);
+    expect(after.combatants.find(c => c.id === target.id)?.conditions).not.toContain("pinned");
+  });
+
+  test("MM III: Summit já transformado executa Bote Saltador pelo mesmo motor, sem herdar ação de Dino", () => {
+    const summit = makeSummitCombatant(8, 5, {x:1,y:2});
+    const target = makeSyntheticTarget({fort:-100,dex:6,hp:5000,position:{x:5,y:2}});
+    let state = advanceToActor(startCombat({seed:95,party:[summit],monsters:[target],map:OPEN_MAP,rulesVersion:"checks-v3",transformationAbilityVersion:"srd-ex-trigger-v1"}),summit.id);
+    state = applyAction(state,{type:"transform",actorId:summit.id,formId:"fleshraker",transformationSource:"wild-shape"});
+    state = applyAction(state,{type:"end-turn",actorId:summit.id});
+    state = advanceToActor(state,summit.id);
+    const charge = getLegalActions(state).find(a=>a.type==="charge"&&a.targetId===target.id&&a.attackId==="claw-left");
+    expect(charge).toBeDefined();
+    const after = applyAction(state,charge!);
+    expect(after.log.slice(state.log.length).filter(e=>e.type==="hit"||e.type==="miss").map(e=>e.attackId)).toEqual(["claw-left","claw-right","tail","fleshraker-rake"]);
+    expect(after.combatants.find(c=>c.id===summit.id)?.companionMeta).toBeUndefined();
+  });
+
+  test("MM III: mordida e cauda no mesmo alvo são incompatíveis mesmo após reload", () => {
+    const dino = makeDinoCombatant();
+    const target = makeSyntheticTarget({ fort: -100, dex: 6 });
+    const state = advanceToActor(startCombat({ seed: 95, party: [dino], monsters: [target], map: OPEN_MAP, rulesVersion: "checks-v3" }), dino.id);
+    const legal = getLegalActions(state);
+    const bite = legal.find(a => a.type === "full-attack" && a.targetId === target.id && a.attackId === "bite" && a.sequence?.some(s => s.attackId === "bite"));
+    expect(bite).toBeDefined();
+    const result = applyAction(state, bite!);
+    const attacks = result.log.slice(state.log.length).filter(e => e.type === "hit" || e.type === "miss");
+    expect(attacks.map(e => e.attackId)).toEqual(["claw-left","claw-right","bite"]);
+    expect(result.log.slice(state.log.length).some(e => e.attackId === "tail")).toBe(false);
+    const manual = legal.find(a => a.type === "attack" && a.targetId === target.id && a.attackId === "bite");
+    expect(manual).toBeDefined();
+    const reloaded = JSON.parse(JSON.stringify(applyAction(state, manual!))) as CombatState;
+    expect(getLegalActions(reloaded).some(a => a.type === "attack" && a.targetId === target.id && a.attackId === "tail")).toBe(false);
+  });
+
+  test("MM III: alvos divididos permitidos, tentativa registrada não vaza nomes ocultos; rodada seguinte libera", () => {
+    const dino = makeDinoCombatant();
+    const a = makeSyntheticTarget({id:"mm3-a",fort:-100,dex:6,position:{x:2,y:2}});
+    const b = makeSyntheticTarget({id:"mm3-hidden-b",name:"Hidden B",fort:-100,dex:6,position:{x:1,y:3}});
+    const state = advanceToActor(startCombat({seed:95,party:[dino],monsters:[a,b],map:OPEN_MAP,rulesVersion:"checks-v3"}),dino.id);
+    const first = getLegalActions(state).find(x=>x.type==="attack"&&x.attackId==="bite"&&x.targetId===a.id)!;
+    expect(first).toBeDefined();
+    let after = applyAction(state,first);
+    expect(getLegalActions(after).some(x=>x.type==="attack"&&x.attackId==="tail"&&x.targetId===a.id)).toBe(false);
+    const tail = getLegalActions(after).find(x=>x.type==="attack"&&x.attackId==="tail"&&x.targetId===b.id);
+    expect(tail).toBeDefined();
+    after = applyAction(after,tail!);
+    expect(after.log.some(e=>e.sourceAbilityId==="fleshraker-secondary-exclusion"&&e.attackId==="tail"&&e.targetId===b.id)).toBe(true);
+    const view = projectCombatForPlayer(after,DEFAULT_GM_CAMPAIGN_SETTINGS,new Set([b.id]),[dino.id],dino.ownerId);
+    expect(JSON.stringify(view.combat.log)).not.toContain(b.id);
+    expect(JSON.stringify(view.combat.log)).not.toContain("Hidden B");
+    after=applyAction(after,{type:"end-turn",actorId:dino.id});
+    after=advanceToActor(after,dino.id);
+    expect(getLegalActions(after).some(x=>x.type==="attack"&&x.attackId==="tail"&&x.targetId===a.id)).toBe(true);
   });
 
   test("2. Testes determinísticos: natural 1 falha (mesmo Fort +18 vs CD 15), natural 20 passa (mesmo Fort -10 vs CD 15), falha/sucesso não naturais e imunidades sem consumo de RNG", () => {
@@ -942,7 +1011,7 @@ describe("P0 Veneno do Dino Sauro e Summit transformado — auditoria completa",
       placeAdjacentFree(s, dino.id, wolf.id);
       s.combatants.find((c) => c.id === dino.id)!.bab = 20;
       s.combatants.find((c) => c.id === wolf.id)!.hp = 500;
-      s.combatants.find((c) => c.id === wolf.id)!.saves.fort = 1;
+      s.combatants.find((c) => c.id === wolf.id)!.saves.fort = -100;
       const lb = s.log.length;
       const fullAtk = getLegalActions(s).find((a) => a.type === "full-attack" && a.targetId === wolf.id)!;
       expect(fullAtk).toBeDefined();

@@ -850,6 +850,7 @@ export interface AbilitySpec {
       | "quickness"
       | "stability"
       | "pounce"
+      | "leaping-pounce"
       | "rend"
       | "powerful-charge"
       | "trample"

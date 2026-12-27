@@ -1,3 +1,4 @@
+import {isFleshrakerMm3Actor,canUseFleshrakerSecondary,recordFleshrakerSecondaryAttempt,selectFleshrakerSteps,hasFleshrakerLeapingPounce,fleshrakerChargeRake,hasFleshrakerPostChargeTripWitness,FLESHRAKER_POUNCE_ID} from "./fleshraker";
 import {startR4RuntimeAfterDebit,type R4RuntimeHostContext} from "../spells/r4-host-runtime";
 import {isApprovedR4PreflightForState,type R4Preflight} from "../spells/r4-host-preflight";
 import {activateCarriedConditionClocks,advanceConditionClocks,hasAnchoredCondition} from "../condition-clock";
@@ -3646,7 +3647,7 @@ function resolveAttack(
     damageMode?: "lethal" | "nonlethal";
   } = {},
 ): void {
-  if (!isTargetableEnemy(target)) return;
+  if (!isTargetableEnemy(target)||!canUseFleshrakerSecondary(state,attacker,attack.id,target.id)) return;
   const ranged = attack.kind === "ranged" || attack.kind === "ranged-touch";
   const effectiveDamageMode: "lethal" | "nonlethal" =
     opts.damageMode ?? (attack.defaultNonlethal ? "nonlethal" : "lethal");
@@ -3804,6 +3805,7 @@ function resolveAttack(
   if (nonlethalPenalty) modifiers.push({ label: "não letal", value: nonlethalPenalty });
   if (solidFogMeleePenalty) modifiers.push({ label: "Névoa Sólida", value: solidFogMeleePenalty });
   if (invisibleAttackBonus) modifiers.push({ label: "atacante invisível", value: invisibleAttackBonus });
+  recordFleshrakerSecondaryAttempt(state,attacker,attack,target);
   const d20 = rollD20(rng);
   const total = d20 + attackBonus;
   const touch = attack.kind === "touch" || attack.kind === "ranged-touch";
@@ -4604,7 +4606,8 @@ function resolveNaturalFullAttack(
   rng: Rng,
   opts: { charge?: boolean } = {},
 ): void {
-  const steps: FullAttackSequenceStep[] =
+  const flesh=isFleshrakerMm3Actor(state,actor);
+  const rawSteps: FullAttackSequenceStep[] =
     action.sequence && action.sequence.length > 0
       ? action.sequence
       : availableNaturalSlots(state, actor).map((slot) => ({
@@ -4614,6 +4617,7 @@ function resolveNaturalFullAttack(
           grabIntent: action.grabIntent,
         }));
 
+  const steps=action.sequence?.length?rawSteps:selectFleshrakerSteps(state,actor,rawSteps,action.attackId==="bite"?"bite":"tail");
   const rendSpec = findRendAbility(actor);
   const rendHitsByTarget = new Map<string, number>();
   const distinctRendHitsByTarget = new Map<string, Set<string>>();
@@ -4621,7 +4625,7 @@ function resolveNaturalFullAttack(
 
   const usedSlots = new Set<string>();
   for (const step of steps) {
-    if (state.status !== "active" || !canAct(actor)) break;
+    if (state.status !== "active" || !canAct(actor)||flesh&&(state.pendingAoo||state.pendingHellfireShield)) break;
     if (usedSlots.has(step.slotId)) continue;
     if (isMemberOccupied(state, actor.id, step.slotId)) continue;
     const attack = actor.attacks.find((a) => a.id === step.attackId);
@@ -4634,6 +4638,7 @@ function resolveNaturalFullAttack(
       !isTargetableEnemy(target) ||
       !canCombatantMeleeReach(state, actor, target, attack.reachFeet)
     ) {
+      if(flesh&&opts.charge)continue; // Bote never retargets a charge.
       // Se o primeiro alvo caiu, escolhe determinísticamente outro alvo legal alcançável para os slots remanescentes.
       target = state.combatants
         .filter(
@@ -4641,7 +4646,8 @@ function resolveNaturalFullAttack(
             enemy.team !== actor.team &&
             isTargetableEnemy(enemy) &&
             canCombatantMeleeReach(state, actor, enemy, attack.reachFeet) &&
-            canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed,
+            canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed&&
+            (!flesh||canUseFleshrakerSecondary(state,actor,attack.id,enemy.id)&&(activeActionOptions?.isTargetDetectable?.(actor,enemy,state)??true)),
         )
         .sort(
           (a, b) =>
@@ -4651,13 +4657,14 @@ function resolveNaturalFullAttack(
         )[0];
     }
     if (!target) continue;
-    if (!canUseAttackInGrappleState(state, actor, attack, target.id).allowed) continue;
+    if (!canUseAttackInGrappleState(state, actor, attack, target.id).allowed||!canUseFleshrakerSecondary(state,actor,attack.id,target.id)) continue;
 
     const mark = state.log.length;
     resolveAttack(state, actor, target, attack, rng, {
       charge: opts.charge,
       skipProvoke: true,
       grabIntent: step.grabIntent ?? action.grabIntent,
+      ...(flesh?{damageMode:action.damageMode}:{}),
     });
 
     if (
@@ -4753,6 +4760,7 @@ function validateCustomNaturalSequence(
   const slotById = new Map(slots.map((s) => [s.id, s]));
   const occupied = occupiedMemberIds(state, actor.id);
   const seen = new Set<string>();
+  const planned:FullAttackSequenceStep[]=[];
   for (const step of action.sequence) {
     const slot = slotById.get(step.slotId);
     if (!slot || slot.attackId !== step.attackId) return false;
@@ -4762,7 +4770,8 @@ function validateCustomNaturalSequence(
     const target = state.combatants.find((c) => c.id === step.targetId);
     if (!attack || !target || target.team === actor.team || !isTargetableEnemy(target)) return false;
     if (!canCombatantMeleeReach(state, actor, target, attack.reachFeet)) return false;
-    if (!canUseAttackInGrappleState(state, actor, attack, target.id).allowed) return false;
+    if (!canUseAttackInGrappleState(state, actor, attack, target.id).allowed||!canUseFleshrakerSecondary(state,actor,attack.id,target.id,planned)) return false;
+    planned.push(step);
   }
   return seen.size > 0;
 }
@@ -5011,6 +5020,7 @@ function resolveBatchOrRemainingFullAttack(
       }
       const resolvedAttack = actor.attacks.find((a) => a.id === slot.attackId);
       if (!resolvedAttack) break;
+      if(!canUseFleshrakerSecondary(state,actor,resolvedAttack.id,target.id))continue;
       const mark = state.log.length;
       resolveAttack(state, actor, target, resolvedAttack, rng, {
         skipProvoke: true,
@@ -5128,6 +5138,7 @@ function resolveBatchOrRemainingFullAttack(
       break;
     }
     const resolvedAttack = actor.attacks.find((a) => a.id === slot.attackId) ?? attack;
+    if(!canUseFleshrakerSecondary(state,actor,resolvedAttack.id,target.id))continue;
     const mark = state.log.length;
     resolveAttack(state, actor, target, resolvedAttack, rng, {
       skipProvoke: true,
@@ -12980,7 +12991,8 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
                 const candidate = [enemyA, enemyB].find(
                   (e) =>
                     canCombatantMeleeReach(state, actor, e, extra.attack.reachFeet) &&
-                    canUseAttackInGrappleState(state, actor, extra.attack, e.id).allowed,
+                    canUseAttackInGrappleState(state, actor, extra.attack, e.id).allowed&&
+                    canUseFleshrakerSecondary(state,actor,extra.attack.id,e.id,splitSteps),
                 );
                 if (candidate) {
                   splitSteps.push({
@@ -13176,6 +13188,19 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     }
   }
 
+  if(isFleshrakerMm3Actor(state,actor)){
+    return actions.flatMap(action=>{
+      if(action.targetId&&action.attackId&&["attack","charge","full-attack"].includes(action.type)&&
+        !canUseFleshrakerSecondary(state,actor,action.attackId,action.targetId))return [];
+      if(action.type!=="full-attack"||!action.sequence?.length)return [action];
+      const steps=selectFleshrakerSteps(state,actor,action.sequence,"tail");
+      if(steps.length<2)return [];
+      const alternate=selectFleshrakerSteps(state,actor,action.sequence,"bite");
+      const first={...action,sequence:steps};
+      const different=alternate.length>=2&&alternate.map(s=>s.attackId+":"+s.targetId).join("|")!==steps.map(s=>s.attackId+":"+s.targetId).join("|");
+      return different?[first,{...action,attackId:"bite",sequence:alternate}]:[first];
+    });
+  }
   return actions;
 }
 
@@ -13933,7 +13958,21 @@ function finishInterruptedAction(
     if (target && canAct(actor)) {
       const pounce = isTacticsV2(state) ? findPounceAbility(actor) : null;
       const powerfulCharge = isTacticsV2(state) ? findPowerfulChargeAbility(actor) : null;
-      if (pounce && hasNaturalMultiAttack(actor)) {
+      if(hasFleshrakerLeapingPounce(state,actor)&&hasNaturalMultiAttack(actor)){
+        const mark=state.log.length;
+        log(state,{type:"monster-ability",actorId:actor.id,targetId:target.id,sourceAbilityId:FLESHRAKER_POUNCE_ID,
+          message:actor.name+" executa Bote Saltador: investida legal, ataques naturais e um Rasgar."});
+        resolveNaturalFullAttack(state,actor,{type:"full-attack",actorId:actor.id,targetId:target.id,attackId:attack.id,grabIntent:action.grabIntent,damageMode:action.damageMode},rng,{charge:true});
+        const rake=fleshrakerChargeRake(state,actor);
+        if(rake&&state.status==="active"&&canAct(actor)&&isTargetableEnemy(target)&&!state.pendingAoo&&!state.pendingHellfireShield&&
+           canCombatantMeleeReach(state,actor,target,effectiveAttackReachFeet(actor,rake))){
+          resolveAttack(state,actor,target,rake,rng,{charge:true,skipProvoke:true,forbidExtraAttacks:true,grabIntent:"off",damageMode:action.damageMode});
+        }
+        if(state.status==="active"&&canAct(actor)&&action.grabIntent!=="off"&&hasFleshrakerPostChargeTripWitness(state,actor,target,mark)){
+          log(state,{type:"monster-ability",actorId:actor.id,targetId:target.id,sourceAbilityId:FLESHRAKER_POUNCE_ID,tag:"fleshraker-trip-chain-manual",
+            message:"Bote Saltador: Derrubar, depois Agarrar/Imobilizar, exigem adjudicação do Mestre; nenhum teste foi rolado automaticamente."});
+        }
+      } else if (pounce && hasNaturalMultiAttack(actor)) {
         log(state, {
           type: "monster-ability",
           actorId: actor.id,
