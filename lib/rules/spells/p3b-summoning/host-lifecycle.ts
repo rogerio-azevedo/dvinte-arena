@@ -11,6 +11,7 @@ import { hasPendingCombatResolution, hasBlockingPendingRolls } from "@/lib/rules
 import { keyOf } from "@/lib/rules/grid";
 import { footprintCells, hasCombatLineOfEffect } from "@/lib/rules/terrain";
 import { activeNegativeLevels } from "@/lib/rules/spells/p1b-rules";
+import { isSlowed } from "@/lib/rules/combat/monster-specials";
 import { isCellSuppressedByAntimagic, isCombatantSilenced } from "@/lib/rules/spells/p2-rules";
 import type { Combatant, CombatState, Position } from "@/lib/rules/types";
 import { SUMMON_OPTIONS, spellTier, type SummonSpellId, type Tier } from "./catalog";
@@ -61,7 +62,7 @@ export interface SummonHostDependencies {
    * transformation, concentration, AoO and effective progression. A stub is
    * sufficient only for this contract's pure tests, not executable ingress. */
   deriveStartFacts(record:Readonly<SummonHostRecord>,intent:Readonly<SummonStartIntent>): {
-    actionAndSlotAuthorized:true; componentsAvailable:boolean; canConcentrate:boolean; startEnvironmentVerified:true;
+    actionAndSlotAuthorized:true; componentsAvailable:boolean; canConcentrate:boolean; startEnvironmentVerified:true; actorIdNamespace:string;
     casterLevelBeforeNegativeLevels:number; effectiveCasterLevel:number; deityAlignment?:StartSnapshot["deityAlignment"]; divineNoDeity?:boolean;
   }|null;
   /** Host canonical P3/casting clock and actual geometry/perception. */
@@ -118,17 +119,24 @@ export interface TemporarySummonActor {
   };
   readonly combatant:Combatant;
 }
-type Delta = {
+export type SummonPreparedHostDelta = {
   kind:"prepared-host-delta"; executable:false; row:SummonLifecycleRow; expectedRevision:number;
   /** Terminal/no-change replay must not increment revision or write receipt again. */
   noOpReplay:boolean;
+  /** Exact snapshot binding for the future authoritative host commit, never serialized to players. */
+  stateFingerprint:string;
   spend?:{entryId:string; progressListId:"druid"; actionKind:"one-round-cast"; commitment:"at-start-even-if-interrupted"};
   dismissAction?:{actorId:string; actionKind:"standard"};
   actorsToCreate:readonly TemporarySummonActor[]; actorIdsToRemove:readonly string[];
   initiativeEntriesToCreate:readonly []; public:typeof neutral;
 };
+type Delta=SummonPreparedHostDelta;
+const preparedDeltas=new WeakSet<object>();
+export function isConfirmedSummonHostDelta(value:SummonPreparedHostDelta):boolean{return preparedDeltas.has(value);}
+export function summonHostStateFingerprint(state:CombatState):string{return canonical(state);}
 function delta(r:SummonHostRecord,row:SummonLifecycleRow,extras:Partial<Pick<Delta,"spend"|"dismissAction"|"actorsToCreate"|"actorIdsToRemove">>={}):Delta {
-  return immutable({kind:"prepared-host-delta",executable:false,row,expectedRevision:r.revision,actorsToCreate:[],actorIdsToRemove:[],initiativeEntriesToCreate:[],noOpReplay:row.lastCommittedRevision!==r.revision+1,public:neutral,...extras});
+  const d:Delta=immutable({kind:"prepared-host-delta",executable:false,row,expectedRevision:r.revision,stateFingerprint:summonHostStateFingerprint(r.state),actorsToCreate:[],actorIdsToRemove:[],initiativeEntriesToCreate:[],noOpReplay:row.lastCommittedRevision!==r.revision+1,public:neutral,...extras});
+  preparedDeltas.add(d);return d;
 }
 function rowMatches(row:SummonLifecycleRow,loc:SummonHostLocator,r:SummonHostRecord,system=false):boolean {
   return row.schemaVersion===1&&row.requiresAtomicStartDebit===true&&row.sessionId===loc.sessionId&&row.encounterId===loc.encounterId&&row.actionId===loc.actionId&&
@@ -172,7 +180,7 @@ export function prepareSummonHostStart(intent:SummonStartIntent,deps:SummonHostD
   const entry=actor?.preparedEntries?.find(e=>e.entryId===intent.preparedEntryId);
   const progression=actor?.casterProgressions?.find(p=>p.listId===entry?.progressionId);
   if(!actor||actor.ownerId!==r.lease.controllerId||state.status!=="active"||state.initiative[state.turnIndex]?.id!==actor.id||
-    !canAct(actor)||actor.usedStandard||actor.usedMove||actor.usedFullRound||state.pendingAoo||state.pendingHellfireShield||hasBlockingPendingRolls(state)||hasPendingCombatResolution(state)||
+    !canAct(actor)||actor.usedStandard||actor.usedMove||actor.usedFullRound||actor.movedThisTurn||isSlowed(actor)||hasCondition(actor,"disabled")||hasCondition(actor,"staggered")||state.pendingAoo||state.pendingHellfireShield||hasBlockingPendingRolls(state)||hasPendingCombatResolution(state)||
     (!single(actor)||state.map.terrainLayout||state.map.ceilingFeet!==undefined||state.map.transparentWalls?.length||state.map.visionWalls?.length||state.combatants.some(c=>Boolean(c.flight?.elevationFeet)))||isCombatantSilenced(state,actor)||isCellSuppressedByAntimagic(state,actor.position)||
     spell?.family!=="nature"||spell.tier>3||!entry||entry.spent||entry.spellId!==intent.spellId||entry.circle!==spell.tier||
     entry.domainRestricted||entry.viaAnyspell||entry.preparedMetamagic||!progression||progression.listId!=="druid"||
@@ -184,7 +192,7 @@ export function prepareSummonHostStart(intent:SummonStartIntent,deps:SummonHostD
      facts.effectiveCasterLevel!==Math.max(1,facts.casterLevelBeforeNegativeLevels-activeNegativeLevels(actor)))return manual("unverified-canonical-caster");
   const start:StartSnapshot={
     actionId:intent.actionId,encounterId:intent.encounterId,actorId:actor.id,controllerId:r.lease.controllerId,
-    expectedRevision:r.revision,spellId:intent.spellId,optionKey:intent.optionKey,optionTier:intent.optionTier,count:intent.count,
+    actorIdNamespace:facts.actorIdNamespace,expectedRevision:r.revision,spellId:intent.spellId,optionKey:intent.optionKey,optionTier:intent.optionTier,count:intent.count,
     casterLevel:facts.effectiveCasterLevel,casterTurn:r.casterTurn,spellSource:"druid",casterAlignment:actor.alignment,
     deityAlignment:facts.deityAlignment,divineNoDeity:facts.divineNoDeity,sourceAuthorized:true,componentsAvailable:facts.componentsAvailable,canConcentrate:facts.canConcentrate,
   };
@@ -261,7 +269,7 @@ export function prepareSummonHostTransition(loc:SummonHostLocator,deps:SummonHos
     if(fact.despawnReason==="dismissed"){
       if(!r.actorAuthorized||!r.lease.active||r.lease.actorId!==loc.actorId||r.lease.id!==row.leaseId||r.lease.controllerId!==row.controllerId)return manual("dismiss-lease-unavailable");
       const actor=r.state.combatants.find(c=>c.id===loc.actorId);
-      if(!fact.dismissalAccessVerified||!actor||isCombatantSilenced(r.state,actor)||!canAct(actor)||actor.usedStandard||actor.usedFullRound||r.state.status!=="active"||r.state.initiative[r.state.turnIndex]?.id!==actor.id||hasBlockingPendingRolls(r.state)||hasPendingCombatResolution(r.state))return manual("dismiss-action-unavailable");
+      if(!fact.dismissalAccessVerified||!actor||isCombatantSilenced(r.state,actor)||isSlowed(actor)||hasCondition(actor,"disabled")||hasCondition(actor,"staggered")||!canAct(actor)||actor.usedStandard||actor.usedFullRound||r.state.status!=="active"||r.state.initiative[r.state.turnIndex]?.id!==actor.id||hasBlockingPendingRolls(r.state)||hasPendingCombatResolution(r.state))return manual("dismiss-action-unavailable");
     }
     const snapshot:DespawnSnapshot={...base,ownerActorId:row.casterActorId,reason:fact.despawnReason,temporaryActorId:fact.temporaryActorId};
     event={kind:"despawn",snapshot};next=despawnSummon(plan,confirmSummonDespawn(snapshot));

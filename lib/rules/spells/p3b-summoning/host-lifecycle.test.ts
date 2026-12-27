@@ -13,7 +13,7 @@ function fixture(){
  const state:CombatState={seed:1,rngState:1,round:1,turnIndex:0,initiative:[{id:"pc",total:20,dex:12}],combatants:[caster,hidden],map:{width:20,height:20,walls:[]},log:[],actionLog:[],status:"active"};
  const record:SummonHostRecord={sessionId:"s",encounterId:"e",revision:3,state,casterTurn:4,actorAuthorized:true,lease:{id:"lease",actorId:"pc",controllerId:"owner",active:true},row:null};
  const intent:SummonStartIntent={sessionId:"s",encounterId:"e",actionId:"a",actorId:"pc",expectedRevision:3,preparedEntryId:"druid-slot",spellId:"summon-natures-ally-iii",optionKey:"wolf",optionTier:1,count:"d4+1"};
- const deps:SummonHostDependencies={readCurrent:()=>record,deriveStartFacts:()=>({actionAndSlotAuthorized:true,componentsAvailable:true,canConcentrate:true,startEnvironmentVerified:true,casterLevelBeforeNegativeLevels:5,effectiveCasterLevel:5,divineNoDeity:true}),deriveCompletionFacts:()=>({uninterrupted:true,concentrationSucceeded:true,canonicalCountDie:1,countLedgerVerified:true,knownCells:cells,aquaticCells:[],environmentVerified:true,placementSupported:true}),deriveTransitionFacts:()=>({kind:"expire",verified:true})};
+ const deps:SummonHostDependencies={readCurrent:()=>record,deriveStartFacts:()=>({actionAndSlotAuthorized:true,componentsAvailable:true,canConcentrate:true,startEnvironmentVerified:true,actorIdNamespace:"123e4567-e89b-42d3-a456-426614174000",casterLevelBeforeNegativeLevels:5,effectiveCasterLevel:5,divineNoDeity:true}),deriveCompletionFacts:()=>({uninterrupted:true,concentrationSucceeded:true,canonicalCountDie:1,countLedgerVerified:true,knownCells:cells,aquaticCells:[],environmentVerified:true,placementSupported:true}),deriveTransitionFacts:()=>({kind:"expire",verified:true})};
  const loc=():SummonHostLocator=>({sessionId:"s",encounterId:"e",actionId:"a",actorId:"pc",expectedRevision:record.revision});
  return{state,caster,hidden,record,intent,deps,loc};
 }
@@ -71,7 +71,7 @@ describe("P3B B1 pure host lifecycle and canonical temporary actor factory",()=>
     expect(a.combatant).toMatchObject({templateId:"wolf",team:"party",kind:"monster",hp:m.hp,maxHp:m.hp,bab:m.bab,abilities:m.abilities,saves:m.saves});
     expect(a.combatant.attacks.map(a=>a.id)).toEqual(m.attacks.map(a=>a.id));expect(a.combatant.ownerId).toBeUndefined();expect(a.combatant.companionMeta).toBeUndefined();expect(a.combatant.spells).toEqual([]);
   }
-  expect(d.actorsToCreate.map(a=>a.combatant.id)).toEqual(["summon:e:pc:a:0","summon:e:pc:a:1"]);
+  expect(d.actorsToCreate.map(a=>a.combatant.id)).toEqual(["summon:123e4567-e89b-42d3-a456-426614174000:0","summon:123e4567-e89b-42d3-a456-426614174000:1"]);
   expect(d.actorsToCreate.map(a=>a.combatant.position)).toEqual(positions);expect(f.record).toEqual(before);
  });
  it("requires persisted exact debit, current boundary and host count outcome; refuses stale/forged lifecycle",()=>{

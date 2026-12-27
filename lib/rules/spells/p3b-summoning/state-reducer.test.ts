@@ -1,0 +1,152 @@
+import {describe,it,expect,vi} from "vitest";
+import {makeCombatant} from "@/lib/rules/combat/factory";
+import type {Combatant,CombatState} from "@/lib/rules/types";
+import {prepareSummonHostStart,prepareSummonHostCompletion,prepareSummonHostTransition,type SummonHostRecord,type SummonHostDependencies,type SummonStartIntent,type SummonHostLocator,type SummonPreparedHostDelta} from "./host-lifecycle";
+import {prepareTemporarySummonStateCommit,getSummonHostRow,permitsPersistentRewardOrProgression,projectVisibleSummonMetadata,stripPrivateSummonFields,projectSummonStateProposal,type TemporarySummonStateCommitDependencies,type TemporarySummonStateProposal} from "./state-reducer";
+const cells=Array.from({length:20},(_,y)=>Array.from({length:20},(_,x)=>x+","+y)).flat();
+function fixture(){
+ const caster=makeCombatant({id:"pc",name:"Summit QA",team:"party",kind:"pc",ownerId:"owner",position:{x:2,y:2},abilities:{str:12,dex:12,con:12,int:10,wis:18,cha:10},hp:50,bab:4,attacks:[],casterLevel:5,spellcasting:"prepared",spellAbility:"wis"});
+ caster.alignment="N";caster.preparedEntries=[{entryId:"druid-slot",spellId:"summon-natures-ally-iii",progressionId:"druid",circle:3,spent:false,executable:false,domainRestricted:false},{entryId:"other-slot",spellId:"summon-natures-ally-iii",progressionId:"druid",circle:3,spent:false,executable:false,domainRestricted:false}];
+ caster.spells=[{id:"summon-natures-ally-iii",remaining:2}];
+ caster.casterProgressions=[{listId:"druid",labelPt:"Druida",caster:"divine",casting:"prepared",spellAbility:"wis",casterLevel:5,effectiveTableLevel:5,maxUnlockedCircle:3,baseSlotsPerDay:[5,3,2,2]}];
+ const enemy=makeCombatant({id:"enemy",name:"Hidden foe",team:"monsters",position:{x:5,y:5},abilities:{str:10,dex:10,con:10,int:10,wis:10,cha:10},hp:10,bab:1,attacks:[]});
+ const state:CombatState={seed:1,rngState:1,round:1,turnIndex:0,initiative:[{id:"pc",total:20,dex:12},{id:"enemy",total:10,dex:10}],combatants:[caster,enemy],map:{width:20,height:20,walls:[]},log:[],actionLog:[],status:"active"};
+ const record:SummonHostRecord={sessionId:"s",encounterId:"e",revision:3,state,casterTurn:4,actorAuthorized:true,lease:{id:"lease",actorId:"pc",controllerId:"owner",active:true},row:null};
+ const intent:SummonStartIntent={sessionId:"s",encounterId:"e",actionId:"a",actorId:"pc",expectedRevision:3,preparedEntryId:"druid-slot",spellId:"summon-natures-ally-iii",optionKey:"wolf",optionTier:1,count:"d4+1"};
+ const loc=():SummonHostLocator=>({...intent,expectedRevision:record.revision});
+ const host:SummonHostDependencies={readCurrent:()=>record,deriveStartFacts:()=>({actionAndSlotAuthorized:true,componentsAvailable:true,canConcentrate:true,startEnvironmentVerified:true,actorIdNamespace:"123e4567-e89b-42d3-a456-426614174000",casterLevelBeforeNegativeLevels:5,effectiveCasterLevel:5,divineNoDeity:true}),deriveCompletionFacts:()=>({uninterrupted:true,concentrationSucceeded:true,canonicalCountDie:1,countLedgerVerified:true,knownCells:cells,aquaticCells:[],environmentVerified:true,placementSupported:true}),deriveTransitionFacts:()=>({kind:"expire",verified:true})};
+ // Fixture implementation only. C will use canonical engine resource/action
+ // helpers; B2 validates exact allowed change and rejects side effects.
+ const commit:TemporarySummonStateCommitDependencies={readCurrent:()=>record,prepareCanonicalDebit:(actor,d)=>{
+   const c=structuredClone(actor) as Combatant;
+   if("entryId" in d){const e=c.preparedEntries!.find(e=>e.entryId===d.entryId)!;e.spent=true;c.spells.find(s=>s.id===e.spellId)!.remaining--;c.usedStandard=true;c.usedMove=true;c.usedFullRound=true;}
+   else{c.usedStandard=true;}
+   return c;
+ }};
+ const persist=(p:TemporarySummonStateProposal)=>{record.state=JSON.parse(JSON.stringify(p.state));record.revision=p.nextRevision;record.row=getSummonHostRow(record.state,loc());};
+ const pc=()=>record.state.combatants.find(c=>c.id==="pc")!;
+ return{record,intent,loc,host,commit,persist,pc};
+}
+function dvalue(d:ReturnType<typeof prepareSummonHostStart>):SummonPreparedHostDelta{expect(d.kind).toBe("prepared-host-delta");if(d.kind!=="prepared-host-delta")throw Error(d.reason);return d;}
+function svalue(s:ReturnType<typeof prepareTemporarySummonStateCommit>):TemporarySummonStateProposal{expect(s.kind).toBe("prepared-state");if(s.kind!=="prepared-state")throw Error(s.reason);return s;}
+const positions=[{x:3,y:2},{x:4,y:2}];
+function started(f=fixture()){
+ const d=dvalue(prepareSummonHostStart(f.intent,f.host));
+ const s=svalue(prepareTemporarySummonStateCommit(f.loc(),d,f.commit));
+ f.persist(s);f.record.casterTurn=5;f.record.state.round=2;f.record.revision+=2;
+ f.pc().usedMove=false;f.pc().usedStandard=false;f.pc().usedFullRound=false;
+ return f;
+}
+function completed(f=started()){
+ const d=dvalue(prepareSummonHostCompletion(f.loc(),positions,f.host));
+ const s=svalue(prepareTemporarySummonStateCommit(f.loc(),d,f.commit));
+ f.persist(s);return{f,d,s};
+}
+describe("P3B B2 persisted temporary actor state reducer (not engine execution)",()=>{
+ it("legacy state unchanged, no marker or accidental persistence eligibility changes",()=>{
+  const f=fixture();
+  expect(stripPrivateSummonFields(f.record.state)).toBe(f.record.state);
+  expect(getSummonHostRow(f.record.state,f.loc())).toBeNull();
+  expect(f.record.state.combatants.every(permitsPersistentRewardOrProgression)).toBe(true);
+  expect(projectVisibleSummonMetadata(f.record.state,"owner",new Set(["pc"]))).toEqual([]);
+ });
+ it("start proposes atomic exact slot/round debit and ledger, clone only; other slot, current actor, RNG, turn and initiative unchanged",()=>{
+  const f=fixture(),before=structuredClone(f.record),d=dvalue(prepareSummonHostStart(f.intent,f.host)),spy=vi.spyOn(Math,"random");
+  const s=svalue(prepareTemporarySummonStateCommit(f.loc(),d,f.commit));
+  expect(s).toMatchObject({executable:false,expectedRevision:3,nextRevision:4,noOpReplay:false});
+  expect(f.record).toEqual(before);expect(spy).not.toHaveBeenCalled();spy.mockRestore();
+  const pc=s.state.combatants[0]!;
+  expect(pc.preparedEntries!.map(e=>e.spent)).toEqual([true,false]);expect(pc.spells[0]!.remaining).toBe(1);
+  expect(pc).toMatchObject({usedStandard:true,usedMove:true,usedFullRound:true});
+  expect(s.state).toMatchObject({rngState:before.state.rngState,round:before.state.round,turnIndex:before.state.turnIndex,initiative:before.state.initiative});
+  expect(getSummonHostRow(s.state,f.loc())?.preparedEntryId).toBe("druid-slot");
+ });
+ it("rejects serialized/unsealed delta, stale state at same revision, forged debit side effects and host row drift",()=>{
+  const f=fixture(),d=dvalue(prepareSummonHostStart(f.intent,f.host));
+  expect(prepareTemporarySummonStateCommit(f.loc(),structuredClone(d),f.commit).kind).toBe("manual");
+  f.pc().hp-=1;expect(prepareTemporarySummonStateCommit(f.loc(),d,f.commit).kind).toBe("manual");f.pc().hp+=1;
+  const debit=f.commit.prepareCanonicalDebit;f.commit.prepareCanonicalDebit=(c,i)=>{const x=debit(c,i)!;x.hp+=10;return x;};
+  expect(prepareTemporarySummonStateCommit(f.loc(),d,f.commit)).toMatchObject({kind:"manual",reason:"canonical-debit-not-verified"});
+  f.commit.prepareCanonicalDebit=debit;
+  f.record.revision+=1;expect(prepareTemporarySummonStateCommit(f.loc(),d,f.commit).kind).toBe("manual");
+ });
+ it("persist/reload canonical summons, independent ids/actions and real wolf stats, no additional initiative or rewards",()=>{
+  const f=started(),before=structuredClone(f.record.state),{d,s}=completed(f);
+  const created=s.state.combatants.filter(c=>c.temporarySummon);
+  expect(created.map(c=>c.id)).toEqual(d.actorsToCreate.map(a=>a.combatant.id));expect(created).toHaveLength(2);
+  expect(created.every(c=>!c.ownerId&&!c.companionMeta&&!permitsPersistentRewardOrProgression(c)&&c.temporarySummon?.turnAnchorActorId==="pc")).toBe(true);
+  expect(s.state.initiative).toEqual(before.initiative);expect(s.state.turnIndex).toBe(before.turnIndex);expect(s.state.rngState).toBe(before.rngState);
+  expect(s.state.combatants.find(c=>c.id==="pc")!.preparedEntries).toEqual(before.combatants[0]!.preparedEntries);
+  const again=dvalue(prepareSummonHostCompletion(f.loc(),positions,f.host));
+  const replay=svalue(prepareTemporarySummonStateCommit(f.loc(),again,f.commit));
+  expect(replay).toMatchObject({noOpReplay:true,nextRevision:f.record.revision});expect(replay.state).toEqual(f.record.state);
+ });
+ it("does not allow a completion delta after controller lease revoked, or ledger identity mismatch",()=>{
+  const f=started(),d=dvalue(prepareSummonHostCompletion(f.loc(),positions,f.host));f.record.actorAuthorized=false;f.record.systemTransitionAuthorized=true;f.record.lease.active=false;
+  expect(prepareTemporarySummonStateCommit(f.loc(),d,f.commit).kind).toBe("manual");
+  f.record.actorAuthorized=true;f.record.lease.active=true;
+  f.record.row!.preparedEntryId="intruder";expect(prepareTemporarySummonStateCommit(f.loc(),d,f.commit).kind).toBe("manual");
+ });
+ it("HP 0 removal individual, canonical grapple release, natural consequences survive and tombstone prevents reappearance",()=>{
+  const {f,d}=completed(),id=d.actorsToCreate[0]!.combatant.id,other=d.actorsToCreate[1]!.combatant.id;
+  const c=f.record.state.combatants.find(c=>c.id===id)!;c.hp=0;
+  const target=f.record.state.combatants.find(c=>c.id==="enemy")!;target.conditions.push("grappled");
+  f.record.state.holds=[{id:"h",grapplerId:id,targetId:"enemy",mode:"normal",sourceAbilityId:"fixture-grab",initiatingAttackId:"bite",anchor:{x:5,y:5},roundStarted:2}];
+  target.activeEffects=[{id:"natural-poison",effectSpecId:"natural:poison",sourceActorId:id,appliedRound:2,conditions:[],remainingRounds:2}];
+  f.host.deriveTransitionFacts=()=>({kind:"despawn",despawnReason:"slain",temporaryActorId:id,verified:true});
+  const transition=dvalue(prepareSummonHostTransition(f.loc(),f.host)),s=svalue(prepareTemporarySummonStateCommit(f.loc(),transition,f.commit));
+  expect(s.state.combatants.some(c=>c.id===id)).toBe(false);expect(s.state.combatants.some(c=>c.id===other)).toBe(true);
+  const e=s.state.combatants.find(c=>c.id==="enemy")!;expect(e.conditions).not.toContain("grappled");expect(e.activeEffects?.[0]?.id).toBe("natural-poison");expect(s.state.holds).toEqual([]);
+  const occ=Object.values(s.state.temporarySummonsHost!.occurrences)[0]!;
+  expect(occ.removedActorIds).toEqual([id]);expect(occ.activeActorIds).toEqual([other]);
+  f.persist(s);const retry=dvalue(prepareSummonHostTransition(f.loc(),f.host));expect(svalue(prepareTemporarySummonStateCommit(f.loc(),retry,f.commit)).noOpReplay).toBe(true);
+ });
+ it("owner absent/lease revoked system expiry removes all without touching other actors or turn, terminal replay remains no-op",()=>{
+  const {f,d}=completed();f.record.actorAuthorized=false;f.record.systemTransitionAuthorized=true;f.record.lease.active=false;f.record.casterTurn=10;
+  // Owner could be incapacitated, with normal initiative slot still present.
+  f.pc().hp=0;f.pc().conditions.push("unconscious");
+  const initiative=structuredClone(f.record.state.initiative),turn=f.record.state.turnIndex;
+  const transition=dvalue(prepareSummonHostTransition(f.loc(),f.host)),s=svalue(prepareTemporarySummonStateCommit(f.loc(),transition,f.commit));
+  expect(s.state.combatants.map(c=>c.id)).toEqual(["pc","enemy"]);expect(s.state.initiative).toEqual(initiative);expect(s.state.turnIndex).toBe(turn);
+  expect(Object.values(s.state.temporarySummonsHost!.occurrences)[0]!.removedActorIds).toEqual(d.actorsToCreate.map(a=>a.combatant.id));
+  f.persist(s);const again=dvalue(prepareSummonHostTransition(f.loc(),f.host));expect(svalue(prepareTemporarySummonStateCommit(f.loc(),again,f.commit)).noOpReplay).toBe(true);
+ });
+ it("encounter ended can release only temporary group, no rewards; refuses dangling spell/zone dependency rather than deleting unsupported effects",()=>{
+  const {f,d}=completed(),id=d.actorsToCreate[0]!.combatant.id;
+  f.record.state.status="party_won";f.host.deriveTransitionFacts=()=>({kind:"despawn",despawnReason:"encounter-ended",verified:true});
+  const e=f.record.state.combatants.find(c=>c.id==="enemy")!;
+  e.activeEffects=[{id:"foreign-spell",effectSpecId:"spell:aid",sourceActorId:id,appliedRound:2,conditions:[],remainingRounds:10}];
+  let transition=dvalue(prepareSummonHostTransition(f.loc(),f.host));expect(prepareTemporarySummonStateCommit(f.loc(),transition,f.commit)).toMatchObject({kind:"manual",reason:"unmodeled-dependent-effect"});
+  e.activeEffects=[];transition=dvalue(prepareSummonHostTransition(f.loc(),f.host));
+  const s=svalue(prepareTemporarySummonStateCommit(f.loc(),transition,f.commit));expect(s.state.status).toBe("party_won");expect(s.state.combatants.map(c=>c.id)).toEqual(["pc","enemy"]);expect(s.state.combatants.every(permitsPersistentRewardOrProgression)).toBe(true);
+ });
+ it("dismissal uses validated standard-action debit and never resets prepared slots",()=>{
+  const {f}=completed();f.host.deriveTransitionFacts=()=>({kind:"despawn",despawnReason:"dismissed",dismissalAccessVerified:true,verified:true});
+  const before=structuredClone(f.pc().preparedEntries),transition=dvalue(prepareSummonHostTransition(f.loc(),f.host));
+  const s=svalue(prepareTemporarySummonStateCommit(f.loc(),transition,f.commit));expect(s.state.combatants[0]!.usedStandard).toBe(true);expect(s.state.combatants[0]!.preparedEntries).toEqual(before);expect(s.state.combatants).toHaveLength(2);
+ });
+ it("projection provides only authorized visible actor metadata and strips private ledger; no secret hidden ID in metadata/neutral result",()=>{
+  const {f,d,s}=completed();const [visible,hidden]=d.actorsToCreate.map(a=>a.combatant.id);
+  const view=projectVisibleSummonMetadata(f.record.state,"owner",new Set([visible!]));
+  expect(view).toEqual([{actorId:visible,temporary:true,controllerIsViewer:true}]);
+  expect(projectVisibleSummonMetadata(f.record.state,"other",new Set([visible!]))).toEqual([{actorId:visible,temporary:true,controllerIsViewer:false}]);
+  expect(JSON.stringify(view)).not.toContain(hidden!);expect(JSON.stringify(view)).not.toContain("lease");
+  expect(view[0]!.actorId).toMatch(/^summon:[0-9a-f-]{36}:0$/);expect(view[0]!.actorId).not.toMatch(/pc|owner|:e:/);
+  const withoutCaster=structuredClone(f.record.state);withoutCaster.combatants=withoutCaster.combatants.filter(c=>c.id!=="pc");
+  expect(projectVisibleSummonMetadata(withoutCaster,"other",new Set([visible!]))).toEqual(projectVisibleSummonMetadata(f.record.state,"other",new Set([visible!])));
+  const stripped=stripPrivateSummonFields(f.record.state);
+  expect(stripped.temporarySummonsHost).toBeUndefined();expect(stripped.combatants.every(c=>c.temporarySummon===undefined)).toBe(true);
+  expect(f.record.state.temporarySummonsHost).toBeDefined();
+  expect(projectSummonStateProposal(s)).toEqual(projectSummonStateProposal({kind:"manual",reason:"hidden target",public:s.public}));
+ });
+ it("refuses a second occurrence reusing the reserved opaque namespace before any debit",()=>{
+  const f=started();
+  const nextIntent={...f.intent,actionId:"b",preparedEntryId:"other-slot",expectedRevision:f.record.revision};
+  // Real host lookup for a new occurrence gives no previous row, while state
+  // retains all prior namespaces and tombstones authoritatively.
+  f.record.row=null;
+  const d=dvalue(prepareSummonHostStart(nextIntent,f.host));
+  expect(prepareTemporarySummonStateCommit(nextIntent,d,f.commit)).toMatchObject({kind:"manual",reason:"duplicate-opaque-namespace"});
+  expect(f.pc().preparedEntries![1]!.spent).toBe(false);
+ });
+});
