@@ -541,7 +541,7 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
     // Nenhuma magia no grimório de preparo afirma "Conjurável neste modo"
     expect(screen.queryByText(/Conjurável neste modo/i)).toBeNull();
 
-    // 0º círculo: Luz (snapshot stale "automated" -> Consulta + Rota de combate (parcial)) vs Detectar Magia (Apenas consulta)
+    // 0º círculo: Luz (snapshot stale "automated" -> Consulta + Rota de combate (parcial)) vs Detectar Magia (Rota de exploração parcial)
     fireEvent.click(screen.getByTestId("circle-tab-0"));
     const card0 = screen.getByTestId("circle-card-0");
     const lightRow = within(card0).getByText("Luz").closest("li")!;
@@ -560,7 +560,7 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
       "Selo do catálogo: Consulta",
     );
     expect(within(detectRow).getByTestId("spell-capability-badge").textContent).toContain(
-      "Apenas consulta",
+      "Rota de exploração (parcial)",
     );
 
     // 1º círculo: Bênção (snapshot stale "reference" -> Automático + Rota de combate)
@@ -675,11 +675,11 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
     );
     expect(within(fangRow).queryByText(/Conjurável neste modo/i)).toBeNull();
 
-    // 0º círculo: Detectar Magia -> Consulta + Apenas consulta
+    // 0º círculo: Detectar Magia -> Consulta + Rota de exploração (parcial)
     fireEvent.click(screen.getByTestId("circle-tab-0"));
     const card0 = screen.getByTestId("circle-card-0");
     const detectRow = within(card0).getByText("Detectar Magia").closest("li")!;
-    expect(within(detectRow).getByTestId("spell-capability-badge").textContent).toContain("Apenas consulta");
+    expect(within(detectRow).getByTestId("spell-capability-badge").textContent).toContain("Rota de exploração (parcial)");
 
     // 4º círculo: Pele Rochosa (snapshot stale "automated" -> Consulta + Bloqueada — componente obrigatório 250 PO) e histórico Movimentação Livre ausente
     fireEvent.click(screen.getByTestId("circle-tab-4"));
@@ -969,7 +969,7 @@ describe("R0 Compêndio — CompendiumEntryView e CompendiumExplorer com selo se
       { id: "anyspell-greater", catalogLabel: "Consulta", capabilityLabel: "Requer preparação ritual", capabilityCategory: "ritual-preparation" },
       { id: "stoneskin", catalogLabel: "Consulta", capabilityLabel: "Bloqueada — componente obrigatório", capabilityCategory: "component-blocked" },
       { id: "restoration-greater", catalogLabel: "Consulta", capabilityLabel: "Bloqueada — componente obrigatório", capabilityCategory: "component-blocked" },
-      { id: "detect-magic", catalogLabel: "Consulta", capabilityLabel: "Apenas consulta", capabilityCategory: "reference-only" },
+      { id: "detect-magic", catalogLabel: "Consulta", capabilityLabel: "Rota de exploração (parcial)", capabilityCategory: "exploration-route-partial" },
       { id: "shatter", catalogLabel: "Consulta", capabilityLabel: "Apenas consulta", capabilityCategory: "reference-only" },
       { id: "bless", catalogLabel: "Automático", capabilityLabel: "Rota de combate", capabilityCategory: "combat-route-partial" },
     ];

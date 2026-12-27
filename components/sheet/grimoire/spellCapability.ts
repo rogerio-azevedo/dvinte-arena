@@ -1,5 +1,6 @@
 import { SUPPORT_BADGE_STYLE } from "@/lib/data/compendium/display";
 import { SUPPORT_LEVEL_PT } from "@/lib/data/compendium/glossary";
+import { R1_PRIMARY_SPELL_IDS } from "@/lib/rules/spells/r1-utility/types";
 import type { SupportLevel } from "@/lib/data/compendium/schema";
 import {
   canonicalizeSpellId,
@@ -12,7 +13,7 @@ import {
 } from "@/lib/rules/spells/runtime-contract";
 
 /**
- * As seis categorias honestas de capacidade de execução de magia na UI (R0).
+ * As sete categorias honestas de capacidade de execução de magia na UI (R0).
  *
  * Mantêm o selo oficial do catálogo (`automated` | `partial` | `manual` | `reference`)
  * estritamente separado da capacidade efetiva no modo atual:
@@ -21,7 +22,8 @@ import {
  * 3. `combat-route-partial` — rota de runtime registrada, vista sem autorização contextual de turno (ou com limitações parciais/não promovida).
  * 4. `ritual-preparation` — preparo ritual especial fora de combate (Anyspell / Anyspell Maior).
  * 5. `component-blocked` — rota bloqueada fail-closed por componente material, foco caro ou custo em XP obrigatório.
- * 6. `reference-only` — ausência real de rota no motor (ou verbete de glossário SRD não jogável).
+ * 6. `exploration-route-partial` — rota de exploração Story/Co-op R1, não conjurável em combate.
+ * 7. `reference-only` — ausência real de rota no motor (ou verbete de glossário SRD não jogável).
  */
 export type SpellCapabilityCategory =
   | "castable-now"
@@ -29,6 +31,7 @@ export type SpellCapabilityCategory =
   | "combat-route-partial"
   | "ritual-preparation"
   | "component-blocked"
+  | "exploration-route-partial"
   | "reference-only";
 
 export const SPELL_CAPABILITY_CATEGORIES: readonly SpellCapabilityCategory[] = [
@@ -37,6 +40,7 @@ export const SPELL_CAPABILITY_CATEGORIES: readonly SpellCapabilityCategory[] = [
   "combat-route-partial",
   "ritual-preparation",
   "component-blocked",
+  "exploration-route-partial",
   "reference-only",
 ] as const;
 
@@ -83,11 +87,11 @@ export interface SpellCapabilityPresentation {
   catalogBadgeStyle: string;
   /** True quando `snapshotSupport` divergia do selo honesto atual (somente leitura; não altera dados). */
   staleSnapshotDetected: boolean;
-  /** True somente quando o runtime executa a magia sem bloqueio obrigatório de componente/XP. */
+  /** True somente quando o runtime de combate executa a magia sem bloqueio obrigatório de componente/XP. */
   runtimeExecutable: boolean;
   /** True somente quando a ação genérica `cast` executa (`polymorph` exige rota `transform`). */
   castActionExecutable: boolean;
-  /** Uma das seis categorias honestas. */
+  /** Uma das sete categorias honestas. */
   category: SpellCapabilityCategory;
   /** Rótulo principal em PT-BR do badge de capacidade. */
   labelPt: string;
@@ -117,6 +121,7 @@ const CAPABILITY_BADGE_STYLES: Readonly<Record<SpellCapabilityCategory, string>>
   "combat-route-partial": "border-sky-500/75 bg-sky-950/75 text-sky-100",
   "ritual-preparation": "border-violet-400/75 bg-violet-950/80 text-violet-100",
   "component-blocked": "border-rose-500/80 bg-rose-950/80 text-rose-100",
+  "exploration-route-partial": "border-teal-400/75 bg-teal-950/80 text-teal-100",
   "reference-only": "border-[#735b42] bg-[#241a12] text-[#f0e2c8]",
 };
 
@@ -225,6 +230,24 @@ export function resolveSpellCapability(input: SpellCapabilityInput): SpellCapabi
       visibleNotePt: shortReason,
       badgeStyle: CAPABILITY_BADGE_STYLES["ritual-preparation"],
       canCastNow: false,
+    };
+  }
+
+  // R1 ingressa pela exploração da História/Co-op, não pelo dispatcher de combate.
+  // A lista primária é a allowlist homologada; Detect Poison/Create Water são apenas
+  // resolvers puros neste checkpoint. Não promover catálogo nem runtime de combate.
+  if (route === "reference-only" && (R1_PRIMARY_SPELL_IDS as readonly string[]).includes(canonicalSpellId)) {
+    const detailPt = "Possui execução parcial na exploração do Modo História (Solo e Co-op), com preparação e alvo/inscrição/suprimento válidos, relógio da jornada e permissões. Não é conjurável pela Barra de Ações em combate nem possui suporte geral na Mesa GM ou Arena.";
+    return {
+      canonicalSpellId, route, catalogSupport, catalogLabelPt, catalogDescriptionPt,
+      catalogBadgeStyle, staleSnapshotDetected, runtimeExecutable: false, castActionExecutable: false,
+      category: "exploration-route-partial",
+      labelPt: "Rota de exploração (parcial)", shortLabelPt: "Exploração (História)", glyph: "◇",
+      detailPt, catalogLimitationsPt: trimmedCatalogLimitations,
+      accessibleDetailPt: composeAccessibleDetail(detailPt, trimmedCatalogLimitations),
+      blockReasonPt: "Não conjurável em combate.",
+      visibleNotePt: "Exploração do Modo História (Solo/Co-op); não conjurável em combate.",
+      badgeStyle: CAPABILITY_BADGE_STYLES["exploration-route-partial"], canCastNow: false,
     };
   }
 
@@ -404,6 +427,13 @@ export const SPELL_CAPABILITY_LEGEND_ITEMS: ReadonlyArray<{
     labelPt: "Bloqueada — componente obrigatório",
     summaryPt: "Aguarda suporte a componente material caro, foco obrigatório ou custo em XP (ex.: Pele Rochosa, Restauração).",
     badgeStyle: CAPABILITY_BADGE_STYLES["component-blocked"],
+  },
+  {
+    category: "exploration-route-partial",
+    glyph: "◇",
+    labelPt: "Rota de exploração (parcial)",
+    summaryPt: "Execução parcial na exploração do Modo História (Solo/Co-op), com preparação, alvo, relógio e permissões válidos. Não conjurável em combate.",
+    badgeStyle: CAPABILITY_BADGE_STYLES["exploration-route-partial"],
   },
   {
     category: "reference-only",

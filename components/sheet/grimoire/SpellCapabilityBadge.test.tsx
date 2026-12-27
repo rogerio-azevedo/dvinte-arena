@@ -16,9 +16,9 @@ import {
 
 afterEach(cleanup);
 
-describe("spellCapability — regra das seis categorias e contrato honesto (R0)", () => {
-  test("cobre exatamente seis categorias distintas e mutuamente exclusivas", () => {
-    expect(SPELL_CAPABILITY_CATEGORIES).toHaveLength(6);
+describe("spellCapability — regra das sete categorias e contrato honesto (R0)", () => {
+  test("cobre exatamente sete categorias distintas e mutuamente exclusivas", () => {
+    expect(SPELL_CAPABILITY_CATEGORIES).toHaveLength(7);
     expect(new Set(SPELL_CAPABILITY_LEGEND_ITEMS.map((i) => i.category))).toEqual(
       new Set(SPELL_CAPABILITY_CATEGORIES),
     );
@@ -34,6 +34,7 @@ describe("spellCapability — regra das seis categorias e contrato honesto (R0)"
       resolveSpellCapability({ spellId: "anyspell-greater" }).category,
       resolveSpellCapability({ spellId: "stoneskin" }).category,
       resolveSpellCapability({ spellId: "detect-magic" }).category,
+      resolveSpellCapability({ spellId: "shatter" }).category,
     ]);
     expect(observed).toEqual(new Set(SPELL_CAPABILITY_CATEGORIES));
   });
@@ -136,10 +137,9 @@ describe("spellCapability — regra das seis categorias e contrato honesto (R0)"
 
     // 6. Ausência real de rota (Apenas consulta, fail-closed mesmo com legalActionAuthorized)
     for (const id of [
-      "detect-magic",
+      "detect-poison",
+      "create-water",
       "shatter",
-      "read-magic",
-      "purify-food-and-drink",
       "dictum",
       "enlarge-person",
       "summon-monster-i",
@@ -155,6 +155,24 @@ describe("spellCapability — regra das seis categorias e contrato honesto (R0)"
       expect(info.category, id).toBe("reference-only");
       expect(info.labelPt, id).toBe("Apenas consulta");
       expect(info.canCastNow, id).toBe(false);
+    }
+  });
+
+  test("R1: somente as três rotas de exploração homologadas, nunca cast ou promoção de catálogo", () => {
+    for (const id of ["detect-magic", "read-magic", "purify-food-and-drink"]) {
+      for (const surface of ["compendium", "grimoire", "slot-picker", "grimoire-combat", "action-bar"] as const) {
+        const info = resolveSpellCapability({ spellId: id, surface, legalActionAuthorized: true });
+        expect(info.catalogSupport, id).toBe("reference");
+        expect(info.category, id).toBe("exploration-route-partial");
+        expect(info.labelPt, id).toBe("Rota de exploração (parcial)");
+        expect(info.detailPt, id).toMatch(/Modo História.*Solo e Co-op/);
+        expect(info.runtimeExecutable, id).toBe(false);
+        expect(info.castActionExecutable, id).toBe(false);
+        expect(info.canCastNow, id).toBe(false);
+      }
+    }
+    for (const id of ["detect-poison", "create-water"]) {
+      expect(resolveSpellCapability({ spellId: id, legalActionAuthorized: true }).category).toBe("reference-only");
     }
   });
 
@@ -322,7 +340,7 @@ describe("SpellCapabilityBadge e ActionBarSpellCapabilityBadge (API pronta pós-
     );
   });
 
-  test("variante panel e legenda possuem semântica acessível e listam todas as seis categorias", () => {
+  test("variante panel e legenda possuem semântica acessível e listam todas as sete categorias", () => {
     render(
       <div>
         <SpellCapabilityBadge spellId="restoration-greater" surface="compendium" variant="panel" />
@@ -344,6 +362,7 @@ describe("SpellCapabilityBadge e ActionBarSpellCapabilityBadge (API pronta pós-
     expect(legend.textContent).toContain("Rota de combate (parcial)");
     expect(legend.textContent).toContain("Requer preparação ritual");
     expect(legend.textContent).toContain("Bloqueada — componente obrigatório");
+    expect(legend.textContent).toContain("Rota de exploração (parcial)");
     expect(legend.textContent).toContain("Apenas consulta");
     // Layout 390px: sem shrink-0 forçando overflow e sem fonte 9px na legenda
     expect(legend.innerHTML).not.toContain("shrink-0");
