@@ -7,7 +7,7 @@ import type {GmEncounterRunData,GmHeroMemberView} from "@/lib/game/gm-campaign/t
 import type {CharacterBuild,CombatState} from "@/lib/rules/types";
 import {
  captureSnaMesaOrigins,authorSnaMesaFacts,isSnaMesaPublicBrightFlatScene,prepareSnaMesaStart,prepareSnaMesaCompletion,publicSnaMesaPilotResult,
- SnaMesaStartSchema,SnaMesaCompletionSchema,SnaMesaFactsInputSchema,prepareSnaMesaSystemStep,prepareSnaMesaAuthorizedCombatAction,prepareSnaMesaTerminalRelease,isConfirmedSnaMesaRelease,canEnableSnaMesaPublicPolicy,hasSnaMesaPublicPilotPolicy,permitsSnaMesaPilotCombatAction,type SnaMesaLockedSnapshot,type SnaMesaAuthority,type SnaMesaHost,
+ SnaMesaStartSchema,SnaMesaCompletionSchema,SnaMesaFactsInputSchema,prepareSnaMesaSystemStep,prepareSnaMesaAuthorizedCombatAction,prepareSnaMesaTerminalRelease,prepareSnaMesaGmAbandonCast,isConfirmedSnaMesaRelease,canEnableSnaMesaPublicPolicy,hasSnaMesaPublicPilotPolicy,permitsSnaMesaPilotCombatAction,type SnaMesaLockedSnapshot,type SnaMesaAuthority,type SnaMesaHost,
 } from "./sna-host-pilot";
 import {isConfirmedSnaEnginePilotProposal,applyVerifiedSnaEngineHostAction,currentActor} from "@/lib/rules/combat/engine";
 import {getSummonHostRow} from "@/lib/rules/spells/p3b-summoning/state-reducer";
@@ -180,4 +180,17 @@ describe("C4B Mesa system driver and uniform early pilot policy",()=>{
   expect(prepareSnaMesaTerminalRelease(q.host)).toBeNull();q.snap.authority=q.owner;
   expect(q.start().kind).toBe("manual");expect(q.slots().map(e=>e.spent)).toEqual([false,true]);
  });
+});
+
+it("GM explicit abandonment before anchor clears casting through canonical log, retains spent slot and resumes same turn",()=>{
+ const q=fixture();q.enable();q.commit(q.start());expect(prepareSnaMesaGmAbandonCast(q.host).kind).toBe("manual");
+ q.snap.authority=q.gm;
+ const round=q.run.combat.round,index=q.run.combat.turnIndex;
+ q.commit(prepareSnaMesaGmAbandonCast(q.host));expect(q.run.combat.combatants[0]!.pendingSpellCast).toBeUndefined();
+ expect(q.run.combat.log.at(-1)?.type).toBe("concentration");
+ q.commit(prepareSnaMesaSystemStep(q.host));q.commit(prepareSnaMesaSystemStep(q.host));
+ const release=prepareSnaMesaTerminalRelease(q.host);expect(release).not.toBeNull();
+ expect(release!.state.round).toBe(round);expect(release!.state.turnIndex).toBe(index);
+ expect(release!.state.combatants[0]!.preparedEntries?.filter(e=>e.spent)).toHaveLength(1);
+ expect(release!.state.temporarySummonsHost?.enginePilot).toBeUndefined();
 });

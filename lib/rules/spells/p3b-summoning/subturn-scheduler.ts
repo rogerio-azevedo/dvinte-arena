@@ -100,7 +100,8 @@ export function prepareSummonSubturn(expectedRevision:number,host:SummonSchedule
   const index=state.initiative.findIndex(i=>i.id===casterId);
   if(e.plan?.kind==="casting"){
     if(e.o.activeActorIds.length||activeCursor)return blocked("casting-actor-already-spawned");
-    if(!caster||!canAct(caster)||hasCondition(caster,"dead")||index<0||state.round>e.plan.completionCasterTurn||
+    if(!caster||!canAct(caster)||hasCondition(caster,"dead")||index<0||
+      ledger.enginePilot?.occurrenceId===e.id&&!caster.pendingSpellCast?.summonHostPilot||state.round>e.plan.completionCasterTurn||
       state.round===e.plan.completionCasterTurn&&state.turnIndex>index)return action(e,"interrupt");
     if(anchor!==casterId||state.round<e.plan.completionCasterTurn)return ready();
     return r.boundary==="before-anchor"?action(e,"complete"):blocked("completion-requires-before-anchor");

@@ -14,7 +14,7 @@ import {getDeity} from "@/lib/data/srd/deities";
 import {findCompendiumEntry} from "@/lib/data/compendium/query";
 import {isCombatantInvisible} from "@/lib/rules/vision";
 import {hasBlockingPendingRolls,hasPendingCombatResolution} from "@/lib/rules/interactive-rolls/core";
-import {prepareVerifiedSnaEngineStart,prepareVerifiedSnaEngineCompletion,prepareVerifiedSnaEngineSystemTransition,prepareVerifiedSnaEngineBoundary,applyVerifiedSnaEngineHostAction,currentActor,type ApplyActionOptions,type SnaCanonicalEngineHost} from "@/lib/rules/combat/engine";
+import {prepareVerifiedSnaEngineStart,prepareVerifiedSnaEngineCompletion,prepareVerifiedSnaEngineSystemTransition,prepareVerifiedSnaEngineAbandonCast,prepareVerifiedSnaEngineBoundary,applyVerifiedSnaEngineHostAction,currentActor,type ApplyActionOptions,type SnaCanonicalEngineHost} from "@/lib/rules/combat/engine";
 import {getSummonHostRow,validateTemporarySummonLedgerForHost} from "@/lib/rules/spells/p3b-summoning/state-reducer";
 import {summonHostStateFingerprint,replayAuthoritativeSummonLifecycle,type SummonHostLocator} from "@/lib/rules/spells/p3b-summoning/host-lifecycle";
 import {C3A_SPELL_ID,type LockedSummonCastRecord} from "@/lib/rules/spells/p3b-summoning/cast-transaction";
@@ -422,4 +422,12 @@ export function prepareSnaMesaTerminalRelease(host:SnaMesaHost):{expectedRevisio
   if(!validateTemporarySummonLedgerForHost(state))return null;
   const proposal=freeze({expectedRevision:c.loc.expectedRevision,nextRevision:c.loc.expectedRevision+1,state});released.add(proposal);return proposal;
  }catch{return null;}
+}
+
+/** GM-only explicit abandoned cast, no client actor, reason, dice, outcome or refund. */
+export function prepareSnaMesaGmAbandonCast(host:SnaMesaHost):Result{
+ try{
+  const c=readSystemContext(host);if(!c||c.s.authority.role!=="gm")return refuse("unverified-system-authority");
+  return proposed(prepareVerifiedSnaEngineAbandonCast(c.state,c.loc,c.bridge));
+ }catch{return refuse("invalid-host-state");}
 }

@@ -108,10 +108,12 @@ describe("C3b internal canonical SNA I engine pilot (no registry or public ingre
   q.action({type:"attack",actorId:"enemy",attackId:"sword",targetId:"pc"});
   expect(q.r.state.log.some(e=>e.type==="concentration"&&e.actorId==="pc"&&e.dice?.length)).toBe(true);
   expect(q.pc().hp).toBeLessThan(100);expect(q.pc().pendingSpellCast).toBeUndefined();
-  q.end();q.setBoundary("before-anchor");expect(q.r.state.round).toBe(2);
-  q.commit(prepareVerifiedSnaEngineCompletion(q.r.state,{...q.loc(),position:pos},q.host));
+  q.setBoundary("before-anchor");expect(q.r.state.round).toBe(1);
+  expect(prepareVerifiedSnaEngineCompletion(q.r.state,{...q.loc(),position:pos},q.host)).toBeNull();
+  q.commit(prepareVerifiedSnaEngineSystemTransition(q.r.state,q.loc(),q.host));
   expect(q.wolf()).toBeUndefined();expect(q.pc().preparedEntries?.map(e=>e.spent)).toEqual([false,true]);
-  q.tickBoundary();expect(currentActor(q.r.state).id).toBe("pc");
+  q.tickBoundary();expect(currentActor(q.r.state).id).toBe("enemy");
+  q.end();expect(q.r.state.round).toBe(2);expect(currentActor(q.r.state).id).toBe("pc");
  });
 });
 

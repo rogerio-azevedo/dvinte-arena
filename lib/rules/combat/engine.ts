@@ -2,7 +2,7 @@ import {combatantVisionObserver} from "../combat-vision";
 import {isTargetPreciselyDetected,isCombatantInvisible} from "../vision";
 import {prepareSummonSubturn,currentSummonSubturnActorId,isConfirmedSummonSchedulerDecision} from "../spells/p3b-summoning/subturn-scheduler";
 import {C3A_SPELL_ID,prepareSnaOneWolfStart,prepareSnaOneWolfCompletion,prepareSnaOneWolfSystemTransition,type SummonCastHost,type SummonCastCanonicalBridge,type LockedSummonCastRecord} from "../spells/p3b-summoning/cast-transaction";
-import {summonHostStateFingerprint,type SummonHostLocator,type SummonHostRecord} from "../spells/p3b-summoning/host-lifecycle";
+import {summonHostStateFingerprint,replayAuthoritativeSummonLifecycle,type SummonHostLocator,type SummonHostRecord} from "../spells/p3b-summoning/host-lifecycle";
 import {summonOccurrenceId} from "../spells/p3b-summoning/state-reducer";
 import {isCombatantSilenced,isCellSuppressedByAntimagic} from "../spells/p2-rules";
 import {startR4RuntimeAfterDebit,type R4RuntimeHostContext} from "../spells/r4-host-runtime";
@@ -14053,6 +14053,20 @@ export function prepareVerifiedSnaEngineCompletion(state:CombatState,input:Summo
   if(!hasSnaPilotBoundary(state)&&(result.kind!=="prepared-transaction"||!result.noOpReplay))return null;
   return settleSnaMarker(result,input);
 }
+/** Host-only explicit adjudication to abandon an already-spent cast.
+ * Never chooses a creature, refunds a slot, or resolves a pending check.
+ * A separate sealed lifecycle settlement removes the record at this boundary. */
+export function prepareVerifiedSnaEngineAbandonCast(state:CombatState,input:SummonHostLocator,host:SnaCanonicalEngineHost):SnaEnginePilotProposal|null{
+  const lock=verifySnaEngineLocked(state,input,host,true),row=lock?.record.row;
+  if(!lock||!row||lock.record.revision!==input.expectedRevision||!state.temporarySummonsHost?.enginePilot||
+    state.status!=="active"||hasBlockingPendingRolls(state)||hasPendingCombatResolution(state)||
+    replayAuthoritativeSummonLifecycle(row)?.kind!=="casting")return null;
+  const next=cloneState(state),caster=next.combatants.find(c=>c.id===row.casterActorId);
+  if(!caster?.pendingSpellCast?.summonHostPilot)return null;
+  cancelPendingSpellCast(next,caster,"conjuração abandonada por adjudicação do Mestre");
+  if(!hasSnaPilotBoundary(next))markSnaPilotBoundary(next,"mid-turn");
+  return confirmSnaEnginePilotProposal(next,input.expectedRevision);
+}
 export function prepareVerifiedSnaEngineSystemTransition(state:CombatState,input:SummonHostLocator,host:SnaCanonicalEngineHost):SnaEnginePilotProposal|null{
   if(!state.temporarySummonsHost?.enginePilot)return null;
   const canonical=canonicalSnaHost(state,input,host,true);if(!canonical)return null;
@@ -14107,7 +14121,7 @@ export function applyVerifiedSnaEngineHostAction(state:CombatState,loc:SummonHos
   // repeating its initial ticks.
   if(next.status==="active"&&!hasSnaPilotBoundary(next)&&!hasBlockingPendingRolls(next)&&!hasPendingCombatResolution(next)){
     const d=prepareSummonSubturn(loc.expectedRevision,{readCurrent:()=>({state:next,revision:loc.expectedRevision,boundary:"within-subturn"})});
-    if(d.kind==="lifecycle"&&d.operation==="slain")markSnaPilotBoundary(next,"mid-turn");
+    if(d.kind==="lifecycle"&&(d.operation==="slain"||d.operation==="interrupt"))markSnaPilotBoundary(next,"mid-turn");
   }
   return confirmSnaEnginePilotProposal(next,loc.expectedRevision);
 }
