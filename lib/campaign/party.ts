@@ -2,6 +2,7 @@ import { generateCharacter } from "@/lib/game/generate-character";
 import { validateBuild } from "@/lib/game/build-character";
 import { isAlignment } from "@/lib/game/alignment";
 import type { CharacterBuild } from "@/lib/rules/types";
+import { normalizeStoryImportedAnyspell } from "./anyspell-import";
 
 interface PresetHeroSeed {
   id: string;
@@ -69,15 +70,17 @@ export function campaignHeroCopyId(id: string): string {
 
 /**
  * Clona uma ficha local existente para uso isolado na campanha,
- * garantindo novo ID de campanha e nunca alterando a ficha original.
+ * garantindo novo ID de campanha, validando/normalizando Anyspell importado
+ * (época e identidade locais, sem copiar `restEpoch` bruto) e nunca alterando a ficha original.
  */
 export function cloneCharacterForCampaign(build: CharacterBuild): CharacterBuild {
   const cloned = structuredClone(build);
-  return {
+  const copy: CharacterBuild = {
     ...cloned,
     id: campaignHeroCopyId(build.id),
     bag: cloned.bag ? [...cloned.bag] : [],
   };
+  return normalizeStoryImportedAnyspell(copy, { targetRestEpoch: 1 });
 }
 
 export function isValidCampaignHero(candidate: unknown): candidate is CharacterBuild {

@@ -1,0 +1,405 @@
+import { describe, expect, test } from "vitest";
+import { createStoryCompanionSnapshot } from "@/lib/campaign/companions";
+import { computeUnbuffedBaseMaxHp } from "@/lib/campaign/journey-resources";
+import {
+  buildPartyResourceStatusViews,
+  executeOutOfCombatAction,
+  listHeroOutOfCombatOptions,
+} from "@/lib/campaign/out-of-combat";
+import { beginPostCombatExploration } from "@/lib/campaign/post-combat";
+import {
+  createInitialCampaignSave,
+  finishChapterScreen,
+  openChapterIntro,
+  parseCampaignSave,
+  startChapterCombat,
+  updateActiveCombat,
+} from "@/lib/campaign/storage";
+import { advanceJourneyScene, startJourneyEncounter } from "@/lib/campaign/journey";
+import type { CampaignSaveV1 } from "@/lib/campaign/types";
+import { FIRST_CHAPTER_ID } from "@/lib/campaign/valdoria";
+import { generateCharacter } from "@/lib/game/generate-character";
+import { computeAnimalCompanionSheet, type AnimalCompanionRecord } from "@/lib/rules/companions";
+import type { CharacterBuild } from "@/lib/rules/types";
+import { initialSave, restore, snapshot, transition } from "@/lib/server/campaign/rules";
+
+const T0 = "2026-12-26T10:00:00.000Z";
+const T1 = "2026-12-26T10:02:00.000Z";
+
+function makeParty() {
+  const gBase = generateCharacter({ level: 13, classId: "fighter", seed: 1301 });
+  const gunther: CharacterBuild = {
+    ...gBase,
+    id: "hero-gunther",
+    ownerId: "u1",
+    name: "Gunther",
+    bag: ["potion-cure-light", "alchemists-fire"],
+    inventoryInstances: [
+      {
+        instanceId: "inst-pot-1",
+        itemId: "potion-cure-light",
+        quantity: 1,
+        identified: true,
+        origin: "starting",
+        rulesVersion: "1",
+      },
+      {
+        instanceId: "inst-wand-1",
+        itemId: "wand-cure-light-wounds",
+        quantity: 1,
+        charges: 5,
+        maxCharges: 50,
+        identified: true,
+        origin: "starting",
+        rulesVersion: "1",
+      },
+    ],
+  };
+
+  const rBase = generateCharacter({ level: 13, classId: "cleric", seed: 1302 });
+  const ramza: CharacterBuild = {
+    ...rBase,
+    id: "hero-ramza",
+    ownerId: "u2",
+    name: "Ramza",
+    alignment: "NB",
+    deityId: "pelor",
+    domains: ["domain:sun", "domain:good"],
+    spells: ["bless", "cure-light-wounds", "aid", "shield-of-faith", "stoneskin", "restoration"],
+    grimoire: {
+      preparedSpells: {
+        "1": ["bless", "shield-of-faith"],
+        "2": ["aid"],
+        "4": ["restoration"],
+      },
+      revision: 1,
+    },
+  };
+
+  const sBase = generateCharacter({ level: 13, classId: "druid", seed: 1303 });
+  const summit: CharacterBuild = {
+    ...sBase,
+    id: "hero-summit",
+    ownerId: "u3",
+    name: "Summit",
+    alignment: "NB",
+    classes: [
+      { classId: "druid", level: 8 },
+      { classId: "warshaper", level: 5 },
+    ],
+    feats: ["natural-spell", "toughness", "iron-will", "combat-casting", "dodge"],
+    spells: ["cure-light-wounds", "barkskin"],
+    grimoire: {
+      preparedSpells: {
+        "1": ["cure-light-wounds"],
+        "2": ["barkskin"],
+      },
+      revision: 1,
+    },
+  };
+
+  const draft = {
+    speciesId: "deinonychus",
+    knownTricks: ["attack", "defend", "heel"] as AnimalCompanionRecord["knownTricks"],
+    bonusTricks: ["come"] as AnimalCompanionRecord["bonusTricks"],
+    feats: [] as string[],
+    skillRanks: {} as Record<string, number>,
+  };
+  const sheet = computeAnimalCompanionSheet(summit, draft);
+  const sourceDino: AnimalCompanionRecord = {
+    id: "comp-dino-ooc",
+    ownerContext: "character",
+    ownerEntityId: summit.id,
+    ownerUserId: "u3",
+    kind: "animal-companion",
+    name: "Dino",
+    speciesId: "deinonychus",
+    miniId: sheet.species.companionMiniId,
+    status: "active",
+    knownTricks: draft.knownTricks,
+    bonusTricks: draft.bonusTricks,
+    feats: [],
+    skillRanks: {},
+    vitals: {
+      currentHp: Math.max(1, sheet.maxHp - 20),
+      maxHp: sheet.maxHp,
+      nonlethalDamage: 0,
+      conditions: [],
+      updatedAt: T0,
+    },
+    revision: 1,
+    createdAt: T0,
+    updatedAt: T0,
+  };
+  const storyDino = createStoryCompanionSnapshot({
+    sourceCompanion: sourceDino,
+    ownerHero: summit,
+    ownerUserId: "u3",
+    timestamp: T0,
+  })!;
+
+  return { gunther, ramza, summit, storyDino };
+}
+
+describe("Fatia B/P1 — Ações fora de combate (curas, buffs, consumíveis, Forma Selvagem, Dino e Co-op ACL)", () => {
+  test("Ramza spontaneous cure conversion, Gunther potion/wand, Summit Wild Shape + healing Dino all spend real resources once and persist into next combat", () => {
+    const { gunther, ramza, summit, storyDino } = makeParty();
+    let save = createInitialCampaignSave([gunther, ramza, summit], T0);
+    save = {
+      ...save,
+      companions: [storyDino],
+      partyVitals: {
+        [gunther.id]: {
+          currentHp: 2,
+          maxHpSnapshot: computeUnbuffedBaseMaxHp(gunther),
+          conditions: [],
+          updatedAt: T0,
+        },
+        [ramza.id]: {
+          currentHp: computeUnbuffedBaseMaxHp(ramza),
+          maxHpSnapshot: computeUnbuffedBaseMaxHp(ramza),
+          conditions: [],
+          updatedAt: T0,
+        },
+        [summit.id]: {
+          currentHp: computeUnbuffedBaseMaxHp(summit) - 10,
+          maxHpSnapshot: computeUnbuffedBaseMaxHp(summit),
+          conditions: [],
+          updatedAt: T0,
+        },
+      },
+    };
+    // Abre Cap. 1 introdução para preparar antes ou depois da luta
+    save = { ...save, phase: "chapter_intro" };
+
+    // 1) Ramza lista opções: tem cura espontânea (convertendo Bless/Shield of Faith) e Restoration bloqueada por pó de diamante
+    const ramzaOpts = listHeroOutOfCombatOptions(save, ramza.id)!;
+    expect(ramzaOpts.canActNow).toBe(true);
+    expect(ramzaOpts.blockedSpells.some((b) => b.spellId === "restoration")).toBe(true);
+    const conv = ramzaOpts.cureConversions.find((c) => c.cureSpellId === "cure-light-wounds")!;
+    expect(conv).toBeDefined();
+    expect(conv.eligibleTargetIds).toContain(gunther.id);
+
+    // Ramza converte um slot preparado para curar Gunther (2 PV -> > 2 PV)
+    const afterCure = executeOutOfCombatAction(
+      save,
+      {
+        kind: "convert-cleric-cure",
+        actorId: ramza.id,
+        spellId: conv.cureSpellId,
+        preparedEntryId: conv.sacrificedEntryId,
+        targetId: gunther.id,
+      },
+      T1,
+    );
+    save = afterCure.save;
+    const guntherHpAfterCure = save.partyVitals![gunther.id]!.currentHp;
+    expect(guntherHpAfterCure).toBeGreaterThan(2);
+    expect(save.partyVitals![ramza.id]!.spentPreparedEntryIds).toContain(conv.sacrificedEntryId);
+    expect(save.journeyClock?.elapsedSeconds).toBe(6);
+    expect(save.journeyResources?.recentCasts).toHaveLength(1);
+
+    // 2) Gunther bebe 1 poção de cura (consome 1 vez, rejeita fogo alquímico fora de combate)
+    const guntherOpts = listHeroOutOfCombatOptions(save, gunther.id)!;
+    expect(guntherOpts.consumables.some((c) => c.itemId === "alchemists-fire")).toBe(false);
+    expect(guntherOpts.consumables.some((c) => c.itemId === "potion-cure-light")).toBe(true);
+    expect(() =>
+      executeOutOfCombatAction(
+        save,
+        { kind: "use-item", actorId: gunther.id, itemId: "alchemists-fire", targetId: gunther.id },
+        T1,
+      ),
+    ).toThrow(/não pode ser usado/i);
+
+    const afterPotion = executeOutOfCombatAction(
+      save,
+      { kind: "use-item", actorId: gunther.id, itemId: "potion-cure-light", targetId: gunther.id },
+      T1,
+    );
+    expect(afterPotion.summaryPt).not.toMatch(/Nenhum adversário ativo no tabuleiro/i);
+    save = afterPotion.save;
+    expect(save.partyVitals![gunther.id]!.currentHp).toBeGreaterThan(guntherHpAfterCure);
+    expect(save.party.find((h) => h.id === gunther.id)!.bag).not.toContain("potion-cure-light");
+    expect(
+      save.party
+        .find((h) => h.id === gunther.id)!
+        .inventoryInstances?.find((i) => i.instanceId === "inst-pot-1"),
+    ).toBeUndefined();
+
+    // 3) Summit cura o Dino e assume Forma Selvagem (gasta uso real e persiste na troca de cena/combate)
+    const summitOpts = listHeroOutOfCombatOptions(save, summit.id)!;
+    const dinoTarget = summitOpts.targets.find((t) => t.isCompanion)!;
+    expect(dinoTarget).toBeDefined();
+    const dinoHpBefore = dinoTarget.hp;
+    const clwOpt = summitOpts.spells.find((s) => s.spellId === "cure-light-wounds")!;
+    save = executeOutOfCombatAction(
+      save,
+      {
+        kind: "cast",
+        actorId: summit.id,
+        spellId: clwOpt.spellId,
+        preparedEntryId: clwOpt.preparedEntryId,
+        targetId: dinoTarget.id,
+      },
+      T1,
+    ).save;
+    expect(save.companions![0]!.vitals.currentHp).toBeGreaterThan(dinoHpBefore);
+
+    const wsOpt = summitOpts.abilities.find((a) => a.kind === "transform" && a.formId)!;
+    expect(wsOpt).toBeDefined();
+    save = executeOutOfCombatAction(
+      save,
+      {
+        kind: "transform",
+        actorId: summit.id,
+        formId: wsOpt.formId!,
+        transformationSource: "wild-shape",
+      },
+      T1,
+    ).save;
+    expect(save.partyVitals![summit.id]!.wildShapeUsesSpent).toBe(1);
+    expect(save.partyVitals![summit.id]!.activeTransformation?.formId).toBe(wsOpt.formId);
+
+    // Reload + entrada em combate preserva tudo sem restaurar slots, poções ou Forma Selvagem
+    const reloaded = parseCampaignSave(JSON.stringify(save)).save;
+    const inCombat = startChapterCombat(reloaded, FIRST_CHAPTER_ID, T1);
+    const summitUnit = inCombat.activeCombat!.combatants.find((c) => c.id === summit.id)!;
+    const ramzaUnit = inCombat.activeCombat!.combatants.find((c) => c.id === ramza.id)!;
+    expect(summitUnit.activeTransformation?.formId).toBe(wsOpt.formId);
+    expect(summitUnit.wildShapeUsesRemaining).toBe((summitUnit.wildShapeUsesMax ?? 3) - 1);
+    expect(
+      ramzaUnit.preparedEntries?.find((e) => e.entryId === conv.sacrificedEntryId)?.spent,
+    ).toBe(true);
+    expect(inCombat.party.find((h) => h.id === gunther.id)!.bag).not.toContain("potion-cure-light");
+  });
+
+  test("post-combat victory exploration allows healing/potions and syncs activeCombat + next chapter", () => {
+    const { gunther, ramza } = makeParty();
+    let save = createInitialCampaignSave([gunther, ramza], T0);
+    save = startChapterCombat(save, FIRST_CHAPTER_ID, T0);
+    const wonCombat = structuredClone(save.activeCombat!);
+    wonCombat.status = "party_won";
+    wonCombat.combatants.find((c) => c.id === gunther.id)!.hp = 2;
+    wonCombat.combatants = wonCombat.combatants.map((c) =>
+      c.team === "monsters" ? { ...c, hp: 0, conditions: ["dead"] } : c,
+    );
+    save = updateActiveCombat(save, wonCombat, T1);
+    save = beginPostCombatExploration(save, T1);
+
+    // Durante exploração livre pós-combate, Gunther bebe sua poção
+    const afterPot = executeOutOfCombatAction(
+      save,
+      { kind: "use-item", actorId: gunther.id, itemId: "potion-cure-light", targetId: gunther.id },
+      T1,
+    );
+    save = afterPot.save;
+    expect(save.partyVitals![gunther.id]!.currentHp).toBeGreaterThan(2);
+    expect(save.activeCombat!.combatants.find((c) => c.id === gunther.id)!.hp).toBe(
+      save.partyVitals![gunther.id]!.currentHp,
+    );
+
+    // Avança para Cap. 2 com os novos PV e sem a poção gasta
+    save = finishChapterScreen(save, T1);
+    save = openChapterIntro(save, "ch02-moinho-abandonado", T1);
+    save = advanceJourneyScene(save, T1);
+    save = startJourneyEncounter(save, T1);
+    expect(save.activeCombat!.combatants.find((c) => c.id === gunther.id)!.hp).toBe(
+      save.partyVitals![gunther.id]!.currentHp,
+    );
+    expect(buildPartyResourceStatusViews(save).find((v) => v.heroId === gunther.id)?.hp).toBe(
+      save.partyVitals![gunther.id]!.currentHp,
+    );
+  });
+
+  test("Co-op prepare-action enforces strict hero ownership (player A cannot spend player B's slots/potions) and blocks during active combat", () => {
+    const { gunther, ramza } = makeParty();
+    let save: CampaignSaveV1 = {
+      ...initialSave(
+        gunther,
+        { version: 1, difficulty: "adventurer", startingLevel: 13 },
+        T0,
+        { allowAnyLevel: true },
+      ),
+      party: [gunther, ramza],
+      phase: "chapter_intro",
+      partyVitals: {
+        [gunther.id]: {
+          currentHp: 2,
+          maxHpSnapshot: computeUnbuffedBaseMaxHp(gunther),
+          conditions: [],
+          updatedAt: T0,
+        },
+      },
+    };
+
+    const opts = listHeroOutOfCombatOptions(save, ramza.id)!;
+    const bless = opts.spells.find((s) => s.spellId === "bless")!;
+
+    // u1 (dono de Gunther, mesmo sendo host!) NÃO pode gastar slot de Ramza (u2)
+    expect(() =>
+      transition(
+        save,
+        "u1",
+        true,
+        {
+          type: "prepare-action",
+          action: {
+            kind: "cast",
+            actorId: ramza.id,
+            spellId: bless.spellId,
+            preparedEntryId: bless.preparedEntryId,
+            targetId: ramza.id,
+          },
+        },
+        T1,
+      ),
+    ).toThrow("denied");
+
+    // u2 (dono de Ramza) pode conjurar Bênção em si/grupo normalmente
+    save = transition(
+      save,
+      "u2",
+      false,
+      {
+        type: "prepare-action",
+        action: {
+          kind: "cast",
+          actorId: ramza.id,
+          spellId: bless.spellId,
+          preparedEntryId: bless.preparedEntryId,
+          targetId: ramza.id,
+        },
+      },
+      T1,
+    );
+    expect(save.partyVitals![ramza.id]!.spentPreparedEntryIds).toContain(bless.preparedEntryId);
+    expect(save.partyVitals![gunther.id]!.activeEffects?.some((e) => e.effectSpecId === "spell:bless")).toBe(true);
+
+    // Sobrevive a snapshot/restore estrito do Co-op
+    const restored = restore(JSON.parse(JSON.stringify(snapshot(save))), save.revision, [
+      { userId: "u1", classId: "fighter", hero: save.party[0]! },
+      { userId: "u2", classId: "cleric", hero: save.party[1]! },
+    ]);
+    expect(restored.partyVitals![ramza.id]!.spentPreparedEntryIds).toContain(bless.preparedEntryId);
+
+    // Durante combate ativo, prepare-action é rejeitado com conflict
+    const fighting = transition(restored, "u1", true, { type: "start" }, T1);
+    expect(() =>
+      transition(
+        fighting,
+        "u1",
+        true,
+        {
+          type: "prepare-action",
+          action: {
+            kind: "use-item",
+            actorId: gunther.id,
+            itemId: "potion-cure-light",
+            targetId: gunther.id,
+          },
+        },
+        T1,
+      ),
+    ).toThrow("conflict");
+  });
+});

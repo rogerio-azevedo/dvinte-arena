@@ -1,6 +1,10 @@
 import { playMonsterTurns } from "@/lib/ai/tactics";
 import { parseCampaignSettings } from "@/lib/campaign/adaptive";
 import {
+  normalizeStoryImportedAnyspell,
+  type NormalizeImportedAnyspellOptions,
+} from "@/lib/campaign/anyspell-import";
+import {
   createCampaignCampState,
   evadeCampEncounter,
   ignoreCampCueToAmbush,
@@ -21,7 +25,31 @@ import {
   parseStoryCompanions,
   sanitizeStoryCompanionProjection,
 } from "@/lib/campaign/companions";
+import {
+  acceptDynamicCampDefeat,
+  closeDynamicCamp,
+  confirmDynamicCampNight,
+  expireDynamicCampPendingRolls,
+  openDynamicCamp,
+  parseDynamicCampState,
+  resolveDynamicCampChoice,
+  resolveDynamicCampPendingRoll,
+  resolveDynamicCampWatchCheck,
+  resumeDynamicCampRest,
+  retryDynamicCampCombat,
+  sanitizeDynamicCampForCoopViewer,
+  setDynamicCampPlayerReady,
+  updateDynamicCampCombat,
+  updateDynamicCampPlan,
+  type DynamicCampPlanConfig,
+} from "@/lib/campaign/dynamic-camp";
 import { isSavedAdaptivePlan } from "@/lib/campaign/encounter";
+import {
+  JOURNEY_RESOURCES_VERSION,
+  parseCanonicalPartyVitals,
+  parseJourneyClock,
+  parseJourneyResources,
+} from "@/lib/campaign/journey-resources";
 import {
   advanceJourneyEncounter,
   advanceJourneyScene,
@@ -68,6 +96,11 @@ import {
   resolveExplorationTrapRoll,
 } from "@/lib/campaign/exploration";
 import {
+  canPreparePartyOutOfCombat,
+  executeOutOfCombatAction,
+  type OutOfCombatActionInput,
+} from "@/lib/campaign/out-of-combat";
+import {
   beginPostCombatExploration,
   interactInPostCombat,
   moveHeroInPostCombat,
@@ -80,6 +113,7 @@ import type { CampaignSaveV1, CampaignSettings } from "@/lib/campaign/types";
 import type { EphemeralCueBroadcast, HeroSceneStance } from "@/lib/tabletop/scene";
 import type { ViewerVisionProjection } from "@/lib/rules/vision";
 import { canAccessChapter, getCampaignChapter } from "@/lib/campaign/valdoria";
+import { initialHeroVitals } from "@/lib/game/gm-campaign/engine";
 import { MAX_PARTY_SIZE } from "@/lib/game/progression";
 import { applyAction, currentActor, expirePendingRolls } from "@/lib/rules/combat/engine";
 import {
@@ -91,7 +125,7 @@ import {
 } from "@/lib/rules/interactive-rolls";
 import type { AnimalCompanionRecord } from "@/lib/rules/companions";
 import { validateTerrainLayout } from "@/lib/rules/terrain";
-import type { CharacterBuild, CombatAction, Position } from "@/lib/rules/types";
+import type { CharacterBuild, CombatAction, HeroVitals, Position } from "@/lib/rules/types";
 
 export class CampaignError extends Error {
   constructor(
@@ -193,6 +227,24 @@ export function restore(
     .map((m) => m.hero)
     .filter((h): h is CharacterBuild => Boolean(h));
   const allMemberHeroIds = new Set(allMemberHeroes.map((h) => h.id));
+  if (p.journeyResourcesVersion !== undefined) {
+    requireRule(p.journeyResourcesVersion === JOURNEY_RESOURCES_VERSION, "incompatible");
+  }
+  if (p.journeyClock !== undefined) {
+    requireRule(parseJourneyClock(p.journeyClock, true) !== null, "incompatible");
+  }
+  if (p.journeyResources !== undefined) {
+    requireRule(parseJourneyResources(p.journeyResources, true) !== null, "incompatible");
+  }
+  if (p.partyVitals !== undefined) {
+    const validatedVitals = parseCanonicalPartyVitals(p.partyVitals, allMemberHeroes, {
+      strict: true,
+    });
+    requireRule(validatedVitals !== null, "incompatible");
+  }
+  if (p.dynamicCamp !== undefined && p.dynamicCamp !== null) {
+    requireRule(parseDynamicCampState(p.dynamicCamp, true) !== null, "incompatible");
+  }
   if (p.companions !== undefined) {
     const validatedCompanions = parseStoryCompanions(p.companions, allMemberHeroes, {
       strict: true,
@@ -264,6 +316,23 @@ export function restore(
         { strict: true, requireOwnerUserMatch: true },
       );
       requireRule(validatedCpCompanions !== null, "incompatible");
+    }
+    if (cp.partyVitalsSnapshot !== undefined) {
+      const validatedCpVitals = parseCanonicalPartyVitals(
+        cp.partyVitalsSnapshot,
+        allMemberHeroes,
+        { strict: true },
+      );
+      requireRule(validatedCpVitals !== null, "incompatible");
+    }
+    if (cp.journeyClockSnapshot !== undefined) {
+      requireRule(parseJourneyClock(cp.journeyClockSnapshot, true) !== null, "incompatible");
+    }
+    if (cp.journeyResourcesSnapshot !== undefined) {
+      requireRule(
+        parseJourneyResources(cp.journeyResourcesSnapshot, true) !== null,
+        "incompatible",
+      );
     }
     // Valida integridade e ACL de todos os companheiros presentes no combate (sem duplicação nem fraude de dono).
     const companionCombatants = combat.combatants.filter(
@@ -350,16 +419,21 @@ export function cloneHeroForCoop(
   source: CharacterBuild,
   ownerId: string,
   id: string,
+  options?: NormalizeImportedAnyspellOptions,
 ): CharacterBuild {
   requireRule(isValidCampaignHero(source));
   // Imported official characters are validated above; pilot-only class options apply only to generated heroes.
   const cloned = structuredClone(source);
-  return {
+  const copy: CharacterBuild = {
     ...cloned,
     id,
     ownerId,
     bag: cloned.bag ? [...cloned.bag] : [],
   };
+  return normalizeStoryImportedAnyspell(copy, {
+    targetRestEpoch: options?.targetRestEpoch ?? 1,
+    nowIso: options?.nowIso,
+  });
 }
 
 export function initialSave(
@@ -397,7 +471,9 @@ export function selectRoster(
   generate: (person: HeroOwner, level: number) => CharacterBuild,
 ) {
   requireRule(
-    save.phase !== "combat" && !save.activeCombat && !save.checkpoint,
+    !save.dynamicCamp && save.phase !== "combat" && !save.activeCombat && !save.checkpoint &&
+      !(Boolean(save.exploration?.pendingRolls?.some((r) => r.status === "pending") ||
+      save.exploration?.pendingTrapRolls?.some((r) => r.status === "pending"))),
     "conflict",
   );
   requireRule(
@@ -411,7 +487,40 @@ export function selectRoster(
   const level = staying.length
     ? Math.min(...staying.map((h) => h.level))
     : save.settings!.startingLevel;
-  const nextParty = selected.map((person) => person.hero ?? generate(person, level));
+  const existingPartyIds = new Set(save.party.map((h) => h.id));
+  const currentRestEpoch = save.journeyClock?.restEpoch ?? 1;
+  let nextPartyVitals: Record<string, HeroVitals> | undefined = save.partyVitals
+    ? structuredClone(save.partyVitals)
+    : undefined;
+
+  const nextParty = selected.map((person) => {
+    const candidate = person.hero ?? generate(person, level);
+    const alreadyKnown =
+      existingPartyIds.has(candidate.id) || Boolean(save.partyVitals?.[candidate.id]);
+    if (alreadyKnown) {
+      // Herói continuando ou retornando: NUNCA renormaliza nem reseta estado anterior!
+      return candidate;
+    }
+    // Late join legítimo entre encontros: aplica a mesma validação/normalização de Anyspell
+    // alinhada à época atual da campanha (`currentRestEpoch`) e identidade local.
+    const normalized = normalizeStoryImportedAnyspell(candidate, {
+      targetRestEpoch: currentRestEpoch,
+      nowIso: save.updatedAt,
+    });
+    const importedAnyspell = normalized.grimoire?.anyspellPreparations;
+    if (nextPartyVitals || (importedAnyspell && currentRestEpoch > 1)) {
+      if (!nextPartyVitals) nextPartyVitals = {};
+      const baseVitals = initialHeroVitals(normalized, save.updatedAt);
+      nextPartyVitals[normalized.id] = {
+        ...baseVitals,
+        spellRestEpoch: currentRestEpoch,
+        ...(importedAnyspell
+          ? { anyspellPreparations: structuredClone(importedAnyspell) }
+          : {}),
+      };
+    }
+    return normalized;
+  });
   const stage = journeyStage(save);
   const nextCamp =
     save.phase === "chapter_scene" && stage?.kind === "camp"
@@ -422,6 +531,7 @@ export function selectRoster(
   return {
     ...save,
     party: nextParty,
+    ...(nextPartyVitals !== undefined ? { partyVitals: nextPartyVitals } : {}),
     ...(nextCamp !== undefined ? { activeCamp: nextCamp } : {}),
   };
 }
@@ -459,7 +569,42 @@ export type GameCommand =
   | { type: "explore-check"; targetId: string; actionId: string }
   | { type: "explore-resolve-roll"; rollRequestId: string; expectedRollVersion?: number }
   | { type: "explore-apply-outcome"; targetId: string }
+  | { type: "prepare-action"; action: OutOfCombatActionInput }
+  | {
+      type:
+        | "dcamp-open"
+        | "dcamp-confirm"
+        | "dcamp-retry"
+        | "dcamp-accept-defeat"
+        | "dcamp-resume-rest"
+        | "dcamp-close";
+    }
+  | { type: "dcamp-plan"; patch: Partial<DynamicCampPlanConfig> }
+  | { type: "dcamp-ready"; ready: boolean }
+  | { type: "dcamp-watch-check"; skillId: "listen" | "spot" }
+  | { type: "dcamp-choice"; choiceId: string }
+  | {
+      type: "dcamp-resolve-roll";
+      rollRequestId: string;
+      expectedRollVersion?: number;
+    }
+  | { type: "dcamp-act"; action: CombatAction }
   | { type: "act"; action: CombatAction };
+
+const DYNAMIC_CAMP_ALLOWED_COMMANDS = new Set<GameCommand["type"]>([
+  "dcamp-plan",
+  "dcamp-ready",
+  "dcamp-confirm",
+  "dcamp-watch-check",
+  "dcamp-choice",
+  "dcamp-resolve-roll",
+  "dcamp-act",
+  "dcamp-retry",
+  "dcamp-accept-defeat",
+  "dcamp-resume-rest",
+  "dcamp-close",
+  "prepare-action",
+]);
 
 function advance(save: CampaignSaveV1, now: string) {
   switch (save.phase) {
@@ -495,6 +640,11 @@ export function transition(
   now: string,
   options?: { interactiveRolls?: InteractiveRollConfig },
 ): CampaignSaveV1 {
+  // Guarda central da máquina de estados do acampamento dinâmico:
+  // nenhum comando de história/combate/equip/token/avanço/escolha pode vazar ou rodar em paralelo ao acampamento.
+  if (save.dynamicCamp) {
+    requireRule(DYNAMIC_CAMP_ALLOWED_COMMANDS.has(cmd.type), "conflict");
+  }
   let next: CampaignSaveV1;
   if (cmd.type === "act") {
     const combat = save.activeCombat;
@@ -802,6 +952,238 @@ export function transition(
     requireRule(save.phase === "chapter_scene", "conflict");
     requireRule(!hasPendingExplorationTrapRolls(save), "conflict");
     next = applyExplorationOutcome(save, { targetId: cmd.targetId }, now);
+  } else if (cmd.type === "prepare-action") {
+    const hero = save.party.find((h) => h.id === cmd.action.actorId);
+    requireRule(hero && hero.ownerId === actor, "denied");
+    requireRule(canPreparePartyOutOfCombat(save), "conflict");
+    next = executeOutOfCombatAction(save, cmd.action, now).save;
+  } else if (cmd.type === "dcamp-ready") {
+    const hero = save.party.find((h) => h.ownerId === actor);
+    requireRule(hero, "denied");
+    requireRule(save.dynamicCamp?.phase === "planning", "conflict");
+    next = setDynamicCampPlayerReady(save, actor, cmd.ready, now);
+  } else if (cmd.type === "dcamp-watch-check") {
+    const hero = save.party.find((h) => h.ownerId === actor);
+    requireRule(hero, "denied");
+    requireRule(save.dynamicCamp?.phase === "event_cue", "conflict");
+    requireRule(save.dynamicCamp.plan.watchHeroIds.includes(hero.id), "denied");
+    next = resolveDynamicCampWatchCheck(
+      save,
+      {
+        heroId: hero.id,
+        skillId: cmd.skillId,
+        ...(options?.interactiveRolls ? { interactiveRolls: options.interactiveRolls } : {}),
+      },
+      now,
+    );
+  } else if (cmd.type === "dcamp-choice") {
+    const hero = save.party.find((h) => h.ownerId === actor);
+    requireRule(hero, "denied");
+    requireRule(save.dynamicCamp?.phase === "event_cue", "conflict");
+    next = resolveDynamicCampChoice(
+      save,
+      {
+        choiceId: cmd.choiceId,
+        heroId: hero.id,
+        ...(options?.interactiveRolls ? { interactiveRolls: options.interactiveRolls } : {}),
+      },
+      now,
+    );
+    if (
+      next.dynamicCamp?.phase === "event_combat" &&
+      next.dynamicCamp.nightCombat &&
+      !hasBlockingPendingRolls(next.dynamicCamp.nightCombat)
+    ) {
+      const startCombatState = next.dynamicCamp.nightCombat;
+      const played = playMonsterTurns(startCombatState, 40, {
+        aooMode: "prompt",
+        vision: next.dynamicCamp.nightCombatVision,
+      });
+      if (played !== startCombatState) {
+        next = updateDynamicCampCombat(next, played, now);
+      }
+    }
+  } else if (cmd.type === "dcamp-resolve-roll") {
+    requireRule(!detectTamperedRollPayload(cmd));
+    const pending = save.dynamicCamp?.pendingRoll;
+    requireRule(pending && pending.status === "pending", "conflict");
+    requireRule(pending.id === cmd.rollRequestId, "conflict");
+    if (
+      cmd.expectedRollVersion !== undefined &&
+      pending.version !== cmd.expectedRollVersion
+    ) {
+      throw new CampaignError("conflict");
+    }
+    const auth = authorizeRollResolution({
+      request: pending,
+      requesterRole: "player",
+      requesterUserId: actor,
+    });
+    requireRule(auth.ok, auth.ok ? "denied" : auth.status === 409 ? "conflict" : "denied");
+    const nowMs = Date.parse(now) || Date.now();
+    if (nowMs < pending.availableAtMs) {
+      throw new CampaignError("conflict");
+    }
+    next = resolveDynamicCampPendingRoll(
+      save,
+      {
+        rollRequestId: cmd.rollRequestId,
+        expectedRollVersion: cmd.expectedRollVersion,
+        actorUserId: actor,
+        source: "manual",
+        nowMs,
+        ...(options?.interactiveRolls ? { interactiveRolls: options.interactiveRolls } : {}),
+      },
+      now,
+    );
+    if (
+      next.dynamicCamp?.phase === "event_combat" &&
+      next.dynamicCamp.nightCombat?.status === "active" &&
+      !hasBlockingPendingRolls(next.dynamicCamp.nightCombat)
+    ) {
+      const startCombatState = next.dynamicCamp.nightCombat;
+      const played = playMonsterTurns(startCombatState, 40, {
+        aooMode: "prompt",
+        vision: next.dynamicCamp.nightCombatVision,
+      });
+      if (played !== startCombatState) {
+        next = updateDynamicCampCombat(next, played, now);
+      }
+    }
+  } else if (cmd.type === "dcamp-act") {
+    const nightCombat = save.dynamicCamp?.nightCombat;
+    requireRule(
+      save.dynamicCamp?.phase === "event_combat" && nightCombat?.status === "active",
+      "conflict",
+    );
+    const isRollAction =
+      cmd.action.type === "resolve-roll" || cmd.action.type === "resolve-rolls-batch";
+    if (isRollAction) {
+      requireRule(!detectTamperedRollPayload(cmd.action));
+      const ir = nightCombat.interactiveRolls;
+      requireRule(ir?.enabled);
+      const reqIds =
+        cmd.action.type === "resolve-rolls-batch"
+          ? Array.from(new Set(cmd.action.rollRequestIds ?? []))
+          : cmd.action.rollRequestId
+            ? [cmd.action.rollRequestId]
+            : [];
+      requireRule(reqIds.length > 0);
+      const nowMs = Date.parse(now) || Date.now();
+      for (const reqId of reqIds) {
+        const lookup = findRollRequest(ir, reqId);
+        requireRule(lookup);
+        requireRule(
+          isPlayerControlledStoryCombatant(nightCombat, save.party, lookup.request.actorId, actor),
+          "denied",
+        );
+        const actorUnit = nightCombat.combatants.find((c) => c.id === lookup.request.actorId);
+        const auth = authorizeRollResolution({
+          request: lookup.request,
+          actorCombatant: actorUnit,
+          requesterRole: "player",
+          requesterUserId: actor,
+        });
+        requireRule(auth.ok, auth.ok ? "denied" : auth.status === 409 ? "conflict" : "denied");
+        if (lookup.isPending) {
+          if (
+            cmd.action.expectedRollVersion !== undefined &&
+            lookup.request.version !== cmd.action.expectedRollVersion
+          ) {
+            throw new CampaignError("conflict");
+          }
+          if (nowMs < lookup.request.availableAtMs) {
+            throw new CampaignError("conflict");
+          }
+        }
+      }
+      const afterRoll = applyAction(nightCombat, cmd.action, {
+        aooMode: "prompt",
+        rollResolutionSource: "manual",
+        rollResolvedByUserId: actor,
+        nowMs,
+      });
+      let updated = updateDynamicCampCombat(save, afterRoll, now);
+      if (
+        updated.dynamicCamp?.nightCombat?.status === "active" &&
+        !updated.dynamicCamp.nightCombat.pendingAoo &&
+        !updated.dynamicCamp.nightCombat.pendingHellfireShield &&
+        !hasBlockingPendingRolls(updated.dynamicCamp.nightCombat) &&
+        currentActor(updated.dynamicCamp.nightCombat).team === "monsters"
+      ) {
+        const afterMonsters = playMonsterTurns(updated.dynamicCamp.nightCombat, 40, {
+          aooMode: "prompt",
+          vision: updated.dynamicCamp.nightCombatVision,
+        });
+        if (afterMonsters !== updated.dynamicCamp.nightCombat) {
+          updated = updateDynamicCampCombat(updated, afterMonsters, now);
+        }
+      }
+      return updated;
+    }
+    requireRule(!hasBlockingPendingRolls(nightCombat), "conflict");
+    const unit = nightCombat.pendingAoo
+      ? nightCombat.combatants.find((c) => c.id === nightCombat.pendingAoo!.reactorId)
+      : currentActor(nightCombat);
+    requireRule(
+      unit &&
+        unit.team === "party" &&
+        unit.ownerId === actor &&
+        cmd.action.actorId === unit.id &&
+        isPlayerControlledStoryCombatant(nightCombat, save.party, unit.id, actor),
+      "denied",
+    );
+    if (cmd.action.type === "command-companion") {
+      const targetComp = nightCombat.combatants.find((c) => c.id === cmd.action.targetId);
+      requireRule(
+        !unit.companionMeta &&
+          targetComp &&
+          targetComp.team === "party" &&
+          targetComp.ownerId === actor &&
+          targetComp.companionMeta?.ownerCombatantId === unit.id,
+        "denied",
+      );
+    }
+    requireRule(
+      Boolean(nightCombat.pendingAoo) ===
+        (cmd.action.type === "aoo" || cmd.action.type === "decline-aoo"),
+    );
+    {
+      const viewerHeroId = unit.companionMeta?.ownerCombatantId ?? unit.id;
+      requireRule(
+        campaignActionTargetsVisible(
+          nightCombat,
+          cmd.action,
+          save.dynamicCamp.nightCombatVision,
+          [viewerHeroId],
+        ),
+        "denied",
+      );
+      const { combat: afterPlayer } = resolveCampaignActionWithFogBump({
+        combat: nightCombat,
+        action: cmd.action,
+        vision: save.dynamicCamp.nightCombatVision,
+        viewerHeroIds: [viewerHeroId],
+        applyOpts: { aooMode: "prompt" },
+      });
+      let updated = updateDynamicCampCombat(save, afterPlayer, now);
+      if (
+        updated.dynamicCamp?.nightCombat?.status === "active" &&
+        !updated.dynamicCamp.nightCombat.pendingAoo &&
+        !updated.dynamicCamp.nightCombat.pendingHellfireShield &&
+        !hasBlockingPendingRolls(updated.dynamicCamp.nightCombat) &&
+        currentActor(updated.dynamicCamp.nightCombat).team === "monsters"
+      ) {
+        const afterMonsters = playMonsterTurns(updated.dynamicCamp.nightCombat, 40, {
+          aooMode: "prompt",
+          vision: updated.dynamicCamp.nightCombatVision,
+        });
+        if (afterMonsters !== updated.dynamicCamp.nightCombat) {
+          updated = updateDynamicCampCombat(updated, afterMonsters, now);
+        }
+      }
+      next = updated;
+    }
   } else if (cmd.type === "camp-move") {
     const hero = save.party.find((h) => h.ownerId === actor);
     requireRule(hero, "denied");
@@ -915,6 +1297,59 @@ export function transition(
         );
         next = evadeCampEncounter(save, now);
         break;
+      case "dcamp-open":
+        next = openDynamicCamp(save, now, { proposerUserId: actor });
+        break;
+      case "dcamp-plan":
+        requireRule(save.dynamicCamp?.phase === "planning", "conflict");
+        next = updateDynamicCampPlan(save, cmd.patch, now);
+        break;
+      case "dcamp-confirm":
+        requireRule(save.dynamicCamp?.phase === "planning", "conflict");
+        next = confirmDynamicCampNight(save, now, {
+          ...(options?.interactiveRolls ? { interactiveRolls: options.interactiveRolls } : {}),
+        });
+        break;
+      case "dcamp-retry":
+        requireRule(
+          save.dynamicCamp?.phase === "event_combat" &&
+            save.dynamicCamp.nightCombat?.status === "party_lost",
+          "conflict",
+        );
+        next = retryDynamicCampCombat(save, now, {
+          ...(options?.interactiveRolls ? { interactiveRolls: options.interactiveRolls } : {}),
+        });
+        if (
+          next.dynamicCamp?.nightCombat?.status === "active" &&
+          !hasBlockingPendingRolls(next.dynamicCamp.nightCombat)
+        ) {
+          const played = playMonsterTurns(next.dynamicCamp.nightCombat, 40, {
+            aooMode: "prompt",
+            vision: next.dynamicCamp.nightCombatVision,
+          });
+          if (played !== next.dynamicCamp.nightCombat) {
+            next = updateDynamicCampCombat(next, played, now);
+          }
+        }
+        break;
+      case "dcamp-accept-defeat":
+        requireRule(
+          save.dynamicCamp?.phase === "event_combat" &&
+            save.dynamicCamp.nightCombat?.status === "party_lost",
+          "conflict",
+        );
+        next = acceptDynamicCampDefeat(save, now);
+        break;
+      case "dcamp-resume-rest":
+        requireRule(save.dynamicCamp?.phase === "post_event", "conflict");
+        next = resumeDynamicCampRest(save, now, {
+          ...(options?.interactiveRolls ? { interactiveRolls: options.interactiveRolls } : {}),
+        });
+        break;
+      case "dcamp-close":
+        requireRule(Boolean(save.dynamicCamp), "conflict");
+        next = closeDynamicCamp(save, now);
+        break;
       default:
         throw new CampaignError("invalid");
     }
@@ -948,7 +1383,30 @@ export function expireCoopPendingRolls(
   save: CampaignSaveV1,
   nowMs: number,
   nowIso: string,
+  options?: { interactiveRolls?: InteractiveRollConfig },
 ): { save: CampaignSaveV1; changed: boolean } {
+  if (save.dynamicCamp) {
+    const expCamp = expireDynamicCampPendingRolls(save, nowMs, nowIso, options);
+    if (!expCamp.changed) return { save, changed: false };
+    let updated = expCamp.save;
+    if (
+      updated.dynamicCamp?.phase === "event_combat" &&
+      updated.dynamicCamp.nightCombat?.status === "active" &&
+      !updated.dynamicCamp.nightCombat.pendingAoo &&
+      !updated.dynamicCamp.nightCombat.pendingHellfireShield &&
+      !hasBlockingPendingRolls(updated.dynamicCamp.nightCombat) &&
+      currentActor(updated.dynamicCamp.nightCombat).team === "monsters"
+    ) {
+      const afterMonsters = playMonsterTurns(updated.dynamicCamp.nightCombat, 40, {
+        aooMode: "prompt",
+        vision: updated.dynamicCamp.nightCombatVision,
+      });
+      if (afterMonsters !== updated.dynamicCamp.nightCombat) {
+        updated = updateDynamicCampCombat(updated, afterMonsters, nowIso);
+      }
+    }
+    return { save: updated, changed: true };
+  }
   let updated = save;
   let changed = false;
 
@@ -1054,9 +1512,18 @@ export function projectCoopStateForPlayer(
   // only the mechanical snapshots of the active group, not the reserve roster.
   delete baseProgress.companionSources;
   if (baseProgress.postCombat) baseProgress.postCombat = projectPostCombatForViewer(baseProgress.postCombat);
-  if (baseProgress.checkpoint?.companionsSnapshot) {
-    const { companionsSnapshot: _snapshot, ...safeCheckpoint } = baseProgress.checkpoint;
-    void _snapshot;
+  if (baseProgress.checkpoint) {
+    const {
+      companionsSnapshot: _compSnap,
+      partyVitalsSnapshot: _vitalsSnap,
+      journeyClockSnapshot: _clockSnap,
+      journeyResourcesSnapshot: _resSnap,
+      ...safeCheckpoint
+    } = baseProgress.checkpoint;
+    void _compSnap;
+    void _vitalsSnap;
+    void _clockSnap;
+    void _resSnap;
     baseProgress.checkpoint = safeCheckpoint;
   }
   if (baseProgress.companions) {
@@ -1068,6 +1535,39 @@ export function projectCoopStateForPlayer(
     baseProgress.exploration = sanitizeExplorationForCoopPlayer(baseProgress.exploration);
   }
   const myHero = save.party.find((h) => h.ownerId === actorId) ?? null;
+  if (baseProgress.dynamicCamp) {
+    baseProgress.dynamicCamp =
+      sanitizeDynamicCampForCoopViewer(baseProgress.dynamicCamp, {
+        viewerUserId: actorId,
+        controlledHeroIds: myHero ? [myHero.id] : [],
+      }) ?? null;
+  }
+
+  if (save.dynamicCamp?.phase === "event_combat" && save.dynamicCamp.nightCombat) {
+    const projectedNight = projectCampaignCombatForViewer({
+      combat: save.dynamicCamp.nightCombat,
+      vision: save.dynamicCamp.nightCombatVision,
+      viewerHeroIds: myHero ? [myHero.id] : [],
+      viewerUserId: actorId,
+      stripSecrets: true,
+    });
+    return {
+      progress: {
+        ...baseProgress,
+        dynamicCamp: {
+          ...baseProgress.dynamicCamp!,
+          nightCombat: projectedNight.combat,
+          nightCombatVision: null,
+        },
+      },
+      combatVision: projectedNight.vision,
+      activeLightIds: myHero && save.dynamicCamp.nightCombatVision?.enabled
+        ? getHeroActiveLightIds(save.dynamicCamp.nightCombatVision, myHero.id)
+        : [],
+      campVision: null,
+      campCue: null,
+    };
+  }
 
   if (save.phase === "combat" && save.activeCombat) {
     const projected = projectCampaignCombatForViewer({

@@ -15,6 +15,12 @@ import {
 import { buildCampaignChapterCombat } from "./encounter";
 import { getLegalExplorationEventIds } from "./exploration/catalog";
 import {
+  assertPartyCanEnterEncounter,
+  clearAuthoritativePrepWindows,
+  consolidateCombatVictoryResources,
+  JOURNEY_RESOURCES_VERSION,
+} from "./journey-resources";
+import {
   createCampaignEncounterVision,
   partyHasAnyLightItem,
   syncCampaignCombatVision,
@@ -110,12 +116,14 @@ function hasPendingTrapRoll(save: CampaignSaveV1): boolean {
 
 export function advanceJourneyScene(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
   if (hasPendingTrapRoll(save)) return save;
+  if (save.dynamicCamp) throw new Error("Encerre o acampamento antes de avançar a cena.");
   const progress = journeyProgress(save), stage = journeyStage(save);
   if (save.phase !== "chapter_scene" || !progress || progress.completed || stage?.kind !== "scene") return save;
   return transition(save, progress, stage, stage.nextStageId, stage.event, timestamp);
 }
 export function chooseJourneyOption(save: CampaignSaveV1, optionId: string, timestamp?: string): CampaignSaveV1 {
   if (hasPendingTrapRoll(save)) return save;
+  if (save.dynamicCamp) throw new Error("Encerre o acampamento antes de escolher um caminho da história.");
   const progress = journeyProgress(save), stage = journeyStage(save);
   if (save.phase !== "chapter_scene" || !progress || progress.completed || stage?.kind !== "choice" || progress.choices[stage.id]) return save;
   const option = stage.options.find((item) => item.id === optionId);
@@ -141,6 +149,7 @@ function hasPendingStageRoute(save: CampaignSaveV1, chapterId: string, stageId: 
 
 export function skipOptionalEncounter(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
   if (hasPendingTrapRoll(save)) return save;
+  if (save.dynamicCamp) throw new Error("Encerre o acampamento antes de pular um encontro.");
   const progress = journeyProgress(save), stage = journeyStage(save);
   if (!progress || progress.completed || stage?.kind !== "encounter" || !stage.optional || progress.rewards[stage.encounter.id]) return save;
   if (save.phase !== "chapter_scene" && !(save.phase === "combat" && save.activeCombat?.status === "party_lost")) return save;
@@ -192,6 +201,30 @@ function buildJourneyEncounter(
       : save.companions
         ? structuredClone(save.companions)
         : undefined;
+  const journeyClock =
+    retry &&
+    save.checkpoint?.encounterId === stage.encounter.id &&
+    save.checkpoint.stageId === stage.id &&
+    save.checkpoint.journeyClockSnapshot !== undefined
+      ? structuredClone(save.checkpoint.journeyClockSnapshot)
+      : save.journeyClock
+        ? structuredClone(save.journeyClock)
+        : undefined;
+  const journeyResources =
+    retry &&
+    save.checkpoint?.encounterId === stage.encounter.id &&
+    save.checkpoint.stageId === stage.id &&
+    save.checkpoint.journeyResourcesSnapshot !== undefined
+      ? structuredClone(save.checkpoint.journeyResourcesSnapshot)
+      : save.journeyResources
+        ? structuredClone(save.journeyResources)
+        : undefined;
+  if (save.journeyResourcesVersion === JOURNEY_RESOURCES_VERSION) {
+    const readiness = assertPartyCanEnterEncounter(party, partyVitals);
+    if (!readiness.ok) {
+      throw new Error(readiness.reason);
+    }
+  }
   const attempt = (progress.encounterAttempts[stage.encounter.id] ?? 0) + 1;
   const settings = save.settings ?? (chapter.number >= 3 ? DEFAULT_CAMPAIGN_SETTINGS : undefined);
 
@@ -226,6 +259,7 @@ function buildJourneyEncounter(
     chapter,
     party,
     partyVitals,
+    journeyResourcesVersion: save.journeyResourcesVersion,
     companions: getActiveStoryCompanionsForParty(companions, party),
     attempt,
     encounter: stage.encounter,
@@ -275,11 +309,19 @@ function buildJourneyEncounter(
     encounterAttempts: { ...progress.encounterAttempts, [stage.encounter.id]: attempt },
     events: unique(progress.events, campEvent),
   };
+  const clearedJourneyResources = journeyResources
+    ? {
+        ...journeyResources,
+        prepByHero: clearAuthoritativePrepWindows(journeyResources.prepByHero),
+      }
+    : undefined;
   return bump(save, {
     phase: "combat",
     party,
     ...(partyVitals ? { partyVitals } : {}),
     ...(companions !== undefined ? { companions } : {}),
+    ...(journeyClock !== undefined ? { journeyClock } : {}),
+    ...(clearedJourneyResources !== undefined ? { journeyResources: clearedJourneyResources } : {}),
     activeCamp: null,
     activeCombat: combat,
     activeCombatVision,
@@ -291,6 +333,10 @@ function buildJourneyEncounter(
       partySnapshot: cloneParty(party),
       ...(partyVitals ? { partyVitalsSnapshot: structuredClone(partyVitals) } : {}),
       ...(companions !== undefined ? { companionsSnapshot: structuredClone(companions) } : {}),
+      ...(journeyClock !== undefined ? { journeyClockSnapshot: structuredClone(journeyClock) } : {}),
+      ...(clearedJourneyResources !== undefined
+        ? { journeyResourcesSnapshot: structuredClone(clearedJourneyResources) }
+        : {}),
       ...(settings ? { plan } : {}),
       ...(partyPositionsSnapshot ? { partyPositionsSnapshot } : {}),
       ...(campSnap ? { campSnapshot: structuredClone(campSnap) } : {}),
@@ -307,6 +353,7 @@ export function startJourneyEncounter(
   timestamp?: string,
   interactiveRolls?: InteractiveRollConfig,
 ): CampaignSaveV1 {
+  if (save.dynamicCamp) throw new Error("Encerre o acampamento antes de iniciar um encontro da história.");
   const stage = journeyStage(save);
   if (save.phase !== "chapter_scene" || (stage?.kind !== "encounter" && stage?.kind !== "camp")) return save;
   if (hasPendingStageRoute(save, save.activeChapterId, stage.id)) return save;
@@ -317,6 +364,7 @@ export function retryJourneyEncounter(
   timestamp?: string,
   interactiveRolls?: InteractiveRollConfig,
 ): CampaignSaveV1 {
+  if (save.dynamicCamp) throw new Error("Encerre o acampamento antes de reiniciar um encontro da história.");
   const stage = journeyStage(save);
   if (save.phase !== "combat" || save.activeCombat?.status !== "party_lost" ||
       (stage?.kind !== "encounter" && stage?.kind !== "camp") ||
@@ -337,28 +385,51 @@ export function updateJourneyCombat(save: CampaignSaveV1, combat: CombatState, t
   if (combat.status === "active") return bump(save, { activeCombat: combat, ...(activeCombatVision ? { activeCombatVision } : {}) }, timestamp);
   const won = combat.status === "party_won";
   const alreadyRewarded = Boolean(progress.rewards[stage.encounter.id]);
+  const settledAt = timestamp ?? new Date().toISOString();
   let party = save.party;
   let updated = progress;
   if (won && !alreadyRewarded) {
     const xpEach = partyXpGain(party.map((hero) => hero.level), monsters.map((unit) => unit.cr));
-    const results: CampaignEncounterReward = { encounterId: stage.encounter.id, grantedAt: timestamp ?? new Date().toISOString(),
+    const results: CampaignEncounterReward = { encounterId: stage.encounter.id, grantedAt: settledAt,
       xpEach, itemsByHero: {}, usedItemsByHero: {} };
     party = party.map((hero, index) => {
       const loot = rollLoot({ build: hero, stage: stage.lootStage, seed: combat.seed, index });
-      const used = combat.combatants.find((unit) => unit.id === hero.id)?.usedItems ?? [];
+      const unit = combat.combatants.find((entry) => entry.id === hero.id);
+      const used = unit?.usedItems ?? [];
       results.itemsByHero[hero.id] = loot;
       results.usedItemsByHero[hero.id] = [...used];
-      return mergeProgress(hero, xpEach, loot, used);
+      // Consumíveis (incluindo instâncias com cargas) são conciliados idempotentemente abaixo.
+      return mergeProgress(hero, xpEach, loot, []);
     });
     updated = { ...progress, rewards: { ...progress.rewards, [stage.encounter.id]: results }, events: unique(progress.events, stage.victoryEvent) };
   }
+  const combatKey = `${stage.encounter.id}:seed:${combat.seed}:attempt:${save.checkpoint?.attempt ?? 1}`;
+  const consolidated = won
+    ? consolidateCombatVictoryResources({
+        save,
+        combat,
+        rewardedParty: party,
+        combatKey,
+        timestamp: settledAt,
+      })
+    : null;
+  if (consolidated) {
+    party = consolidated.party;
+  }
   const syncedCompanions = won
-    ? syncStoryCompanionsFromCombat(save.companions, party, combat, timestamp)
+    ? syncStoryCompanionsFromCombat(save.companions, party, combat, settledAt)
     : save.companions;
   return bump(save, {
     activeCombat: combat,
     ...(activeCombatVision ? { activeCombatVision } : {}),
     party,
+    ...(consolidated ? { partyVitals: consolidated.partyVitals } : {}),
+    ...(consolidated && (save.journeyResourcesVersion === JOURNEY_RESOURCES_VERSION || save.journeyClock)
+      ? {
+          journeyClock: consolidated.journeyClock,
+          journeyResources: consolidated.journeyResources,
+        }
+      : {}),
     ...(syncedCompanions !== undefined ? { companions: syncedCompanions } : {}),
     journeys: storeJourney(save, updated),
     lastEncounterSummary: {
@@ -367,17 +438,19 @@ export function updateJourneyCombat(save: CampaignSaveV1, combat: CombatState, t
       defeatedEnemies: monsters.filter((unit) => won || unit.hp <= 0 || unit.conditions.includes("dead")).map((unit) => unit.name),
       rewardNewlyGranted: won && !alreadyRewarded,
     },
-  }, timestamp);
+  }, settledAt);
 }
 
 export function advanceJourneyEncounter(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
   if (hasPendingTrapRoll(save)) return save;
+  if (save.dynamicCamp) throw new Error("Encerre o acampamento antes de avançar após o encontro.");
   const progress = journeyProgress(save), stage = journeyStage(save);
   if (!progress || (stage?.kind !== "encounter" && stage?.kind !== "camp") || save.phase !== "combat" || save.activeCombat?.status !== "party_won" || !progress.rewards[stage.encounter.id]) return save;
   return transition(save, progress, stage, stage.nextStageId, undefined, timestamp);
 }
 export function finishJourney(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
   if (hasPendingTrapRoll(save)) return save;
+  if (save.dynamicCamp) throw new Error("Encerre o acampamento antes de concluir o capítulo.");
   const progress = journeyProgress(save), stage = journeyStage(save), chapter = getCampaignChapter(save.activeChapterId);
   if (!progress || progress.completed || stage?.kind !== "ending" || !chapter?.journey || save.phase !== "chapter_scene" ||
       !chapter.journey.requiredEncounterIds.every((id) => progress.rewards[id])) return save;
@@ -395,8 +468,8 @@ export function finishJourney(save: CampaignSaveV1, timestamp?: string): Campaig
 
 export type CampaignEquipmentCommand = { action: "equip"; itemId: string; slot?: EquipSlot } | { action: "unequip"; slot: EquipSlot };
 export function changeJourneyEquipment(save: CampaignSaveV1, heroId: string, command: CampaignEquipmentCommand, timestamp?: string): CampaignSaveV1 {
-  if ((!hasJourneyProgress(save) && !save.settings) || save.phase === "combat" || (save.phase === "overview" && save.activeCombat && save.checkpoint)) {
-    throw new Error("Edite o equipamento local apenas entre os encontros.");
+  if (save.dynamicCamp || (!hasJourneyProgress(save) && !save.settings) || save.phase === "combat" || (save.phase === "overview" && save.activeCombat && save.checkpoint)) {
+    throw new Error("Edite o equipamento local apenas entre os encontros (fora de combate e acampamento ativo).");
   }
   const hero = save.party.find((item) => item.id === heroId);
   if (!hero) throw new Error("Herói não encontrado no grupo.");
@@ -405,8 +478,8 @@ export function changeJourneyEquipment(save: CampaignSaveV1, heroId: string, com
   return bump(save, { party: save.party.map((item) => item.id === heroId ? result.build : item) }, timestamp);
 }
 export function changeJourneyToken(save: CampaignSaveV1, heroId: string, tokenId: string, timestamp?: string): CampaignSaveV1 {
-  if (save.phase === "combat" || (save.phase === "overview" && save.activeCombat && save.checkpoint)) {
-    throw new Error("Edite o token apenas entre os encontros.");
+  if (save.dynamicCamp || save.phase === "combat" || (save.phase === "overview" && save.activeCombat && save.checkpoint)) {
+    throw new Error("Edite o token apenas entre os encontros (fora de combate e acampamento ativo).");
   }
   const hero = save.party.find((item) => item.id === heroId);
   if (!hero) throw new Error("Herói não encontrado no grupo.");

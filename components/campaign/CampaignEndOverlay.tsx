@@ -2,11 +2,13 @@
 
 import { DamageMeter } from "@/components/arena/DamageMeter";
 import { shouldShowEncounterEnd } from "@/components/arena/EncounterEndOverlay";
+import type { OutOfCombatActionInput } from "@/lib/campaign/out-of-combat";
 import type { CampaignCampStage, CampaignChapter, CampaignEncounterStage, CampaignSaveV1 } from "@/lib/campaign/types";
 import { getCatalogItem } from "@/lib/data/srd";
 import { journeyProgress } from "@/lib/campaign/journey";
 import type { DamageTally } from "@/lib/game/damage-meter";
 import type { CharacterBuild, CombatState } from "@/lib/rules/types";
+import { PartyResourcesPanel } from "./PartyResourcesPanel";
 
 export function CampaignEndOverlay({
   chapter,
@@ -22,6 +24,10 @@ export function CampaignEndOverlay({
   onCompleteChapter,
   onRestartCheckpoint,
   onReturnOverview,
+  onPrepareAction,
+  onOpenCamp,
+  prepFeedback,
+  prepError,
 }: {
   chapter: CampaignChapter;
   save: CampaignSaveV1;
@@ -36,6 +42,10 @@ export function CampaignEndOverlay({
   onCompleteChapter: () => void;
   onRestartCheckpoint: () => void;
   onReturnOverview: () => void;
+  onPrepareAction?: (action: OutOfCombatActionInput) => void;
+  onOpenCamp?: () => void;
+  prepFeedback?: string | null;
+  prepError?: string | null;
 }) {
   if (!shouldShowEncounterEnd(combat.status, presenting)) return null;
 
@@ -154,6 +164,19 @@ export function CampaignEndOverlay({
             {builds.map((hero) => (
               <p key={hero.id} className="text-xs">{hero.name}: {(encounterReward.itemsByHero[hero.id] ?? []).map((id) => getCatalogItem(id)?.name ?? id).join(" · ") || "Sem saque adicional"}</p>
             ))}
+          </div>
+        )}
+
+        {won && onPrepareAction && (
+          <div className="mt-4">
+            <PartyResourcesPanel
+              save={save}
+              compact
+              lastFeedback={prepFeedback}
+              error={prepError}
+              onPrepareAction={onPrepareAction}
+              onOpenCamp={onOpenCamp}
+            />
           </div>
         )}
 

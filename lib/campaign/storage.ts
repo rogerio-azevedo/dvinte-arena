@@ -1,13 +1,13 @@
-import { summarizeBuild } from "@/lib/game/build-character";
 import { mergeProgress, partyXpGain, MAX_PARTY_SIZE } from "@/lib/game/progression";
 import { validateCombatHolds } from "@/lib/rules/combat/maneuvers";
 import type { AnimalCompanionRecord } from "@/lib/rules/companions";
 import type { InteractiveRollConfig } from "@/lib/rules/interactive-rolls";
 import { validateCombatantFlightState } from "@/lib/rules/flight";
 import { validateTerrainLayout } from "@/lib/rules/terrain";
-import type { CharacterBuild, CombatState, Condition, HeroVitals } from "@/lib/rules/types";
+import type { CharacterBuild, CombatState } from "@/lib/rules/types";
 import { rollLoot } from "@/lib/game/loot";
 import { DEFAULT_CAMPAIGN_SETTINGS, parseCampaignSettings } from "./adaptive";
+import { normalizeStoryImportedAnyspell } from "./anyspell-import";
 import { createCampaignCampState, parseCampaignCampState, parseCampPlacements, type CampaignCampState } from "./camp";
 import {
   getActiveStoryCompanionsForParty,
@@ -15,8 +15,20 @@ import {
   parseStoryCompanions,
   syncStoryCompanionsFromCombat,
 } from "./companions";
+import { parseDynamicCampState } from "./dynamic-camp";
 import { buildCampaignChapterCombat, isSavedAdaptivePlan } from "./encounter";
 import { parseExplorationState } from "./exploration/parse";
+import {
+  assertPartyCanEnterEncounter,
+  clearAuthoritativePrepWindows,
+  consolidateCombatVictoryResources,
+  createInitialJourneyClock,
+  createInitialJourneyResources,
+  JOURNEY_RESOURCES_VERSION,
+  parseCanonicalPartyVitals,
+  parseJourneyClock,
+  parseJourneyResources,
+} from "./journey-resources";
 import { buildPilotRoster, defaultPilotParty, isValidCampaignHero } from "./party";
 import {
   finishJourney, hasJourneyProgress, journeyProgress, latestJourney, openJourneyChapter,
@@ -114,72 +126,6 @@ function isValidRewardEntry(candidate: unknown): candidate is CampaignRewardLedg
   );
 }
 
-const ALLOWED_OUT_OF_COMBAT_CONDITIONS: ReadonlySet<Condition> = new Set([
-  "disabled",
-  "staggered",
-  "helpless",
-  "dying",
-  "stable",
-  "unconscious",
-  "blinded",
-  "deafened",
-  "diseased",
-  "confused",
-  "fatigued",
-  "exhausted",
-  "shaken",
-  "paralyzed",
-  "petrified",
-  "entangled",
-]);
-
-function parsePartyVitals(
-  raw: unknown,
-  party: readonly CharacterBuild[],
-): Record<string, HeroVitals> | undefined {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
-  const maxByHero = new Map(party.map((hero) => [hero.id, summarizeBuild(hero).hp]));
-  const output: Record<string, HeroVitals> = {};
-  for (const [heroId, entry] of Object.entries(raw as Record<string, unknown>)) {
-    const maxHp = maxByHero.get(heroId);
-    if (maxHp === undefined || !entry || typeof entry !== "object" || Array.isArray(entry)) {
-      continue;
-    }
-    const candidate = entry as Partial<HeroVitals>;
-    if (typeof candidate.currentHp !== "number" || !Number.isFinite(candidate.currentHp)) {
-      continue;
-    }
-    const currentHp = Math.min(maxHp, Math.max(-9, Math.floor(candidate.currentHp)));
-    const conditions = Array.isArray(candidate.conditions)
-      ? [
-          ...new Set(
-            candidate.conditions.filter(
-              (cond): cond is Condition =>
-                typeof cond === "string" && ALLOWED_OUT_OF_COMBAT_CONDITIONS.has(cond as Condition),
-            ),
-          ),
-        ]
-      : [];
-    const nonlethalDamage =
-      typeof candidate.nonlethalDamage === "number" && Number.isFinite(candidate.nonlethalDamage)
-        ? Math.max(0, Math.floor(candidate.nonlethalDamage))
-        : 0;
-    const negativeLevels =
-      typeof candidate.negativeLevels === "number" && Number.isFinite(candidate.negativeLevels)
-        ? Math.max(0, Math.floor(candidate.negativeLevels))
-        : 0;
-    output[heroId] = {
-      currentHp,
-      maxHpSnapshot: maxHp,
-      ...(nonlethalDamage > 0 ? { nonlethalDamage } : {}),
-      ...(negativeLevels > 0 ? { negativeLevels } : {}),
-      conditions,
-      updatedAt: typeof candidate.updatedAt === "string" ? candidate.updatedAt : nowIso(),
-    };
-  }
-  return Object.keys(output).length > 0 ? output : undefined;
-}
-
 function isValidCheckpoint(candidate: unknown): candidate is CampaignCheckpoint {
   if (!candidate || typeof candidate !== "object") return false;
   const cp = candidate as Partial<CampaignCheckpoint>;
@@ -199,19 +145,25 @@ export function createInitialCampaignSave(
   party: CharacterBuild[] = defaultPilotParty(),
   timestamp?: string,
 ): CampaignSaveV1 {
-  const safeParty = party.length > 0 ? cloneParty(party) : defaultPilotParty();
+  const ts = nowIso(timestamp);
+  const safeParty = (party.length > 0 ? cloneParty(party) : defaultPilotParty()).map((hero) =>
+    normalizeStoryImportedAnyspell(hero, { targetRestEpoch: 1, nowIso: ts }),
+  );
   return {
     schemaVersion: CAMPAIGN_SAVE_VERSION,
     mode: "local-pilot",
     campaignId: "valdoria",
     revision: 1,
-    updatedAt: nowIso(timestamp),
+    updatedAt: ts,
     phase: "overview",
     activeChapterId: FIRST_CHAPTER_ID,
     prologueCompleted: false,
     party: safeParty,
     completedChapterIds: [],
     claimedRewards: {},
+    journeyResourcesVersion: JOURNEY_RESOURCES_VERSION,
+    journeyClock: createInitialJourneyClock(),
+    journeyResources: createInitialJourneyResources(),
     checkpoint: null,
     activeCombat: null,
     chapterAttempts: {},
@@ -289,12 +241,27 @@ export function parseCampaignSave(
     ? (() => {
         const cpParty = cloneParty(data.checkpoint.partySnapshot);
         const cpCompanions = parseStoryCompanions(data.checkpoint.companionsSnapshot, cpParty);
-        return {
+        const cpVitals =
+          parseCanonicalPartyVitals(data.checkpoint.partyVitalsSnapshot, cpParty) ?? undefined;
+        const cpClock = parseJourneyClock(data.checkpoint.journeyClockSnapshot) ?? undefined;
+        const cpResources =
+          parseJourneyResources(data.checkpoint.journeyResourcesSnapshot) ?? undefined;
+        const nextCp: CampaignCheckpoint = {
           ...data.checkpoint,
           partySnapshot: cpParty,
-          ...(cpCompanions ? { companionsSnapshot: cpCompanions } : { companionsSnapshot: undefined }),
-          ...(data.checkpoint.plan !== undefined && !isSavedAdaptivePlan(data.checkpoint.plan) ? { plan: undefined } : {}),
+          ...(data.checkpoint.plan !== undefined && !isSavedAdaptivePlan(data.checkpoint.plan)
+            ? { plan: undefined }
+            : {}),
         };
+        if (cpVitals) nextCp.partyVitalsSnapshot = cpVitals;
+        else delete nextCp.partyVitalsSnapshot;
+        if (cpCompanions) nextCp.companionsSnapshot = cpCompanions;
+        else delete nextCp.companionsSnapshot;
+        if (cpClock) nextCp.journeyClockSnapshot = cpClock;
+        else delete nextCp.journeyClockSnapshot;
+        if (cpResources) nextCp.journeyResourcesSnapshot = cpResources;
+        else delete nextCp.journeyResourcesSnapshot;
+        return nextCp;
       })()
     : null;
 
@@ -319,7 +286,14 @@ export function parseCampaignSave(
 
   const journeys = parseJourneys(data.journeys);
   const exploration = parseExplorationState(data.exploration);
-  const partyVitals = parsePartyVitals(data.partyVitals, safeParty);
+  const journeyResourcesVersion =
+    data.journeyResourcesVersion === JOURNEY_RESOURCES_VERSION
+      ? JOURNEY_RESOURCES_VERSION
+      : undefined;
+  const journeyClock = parseJourneyClock(data.journeyClock) ?? undefined;
+  const journeyResources = parseJourneyResources(data.journeyResources) ?? undefined;
+  const partyVitals = parseCanonicalPartyVitals(data.partyVitals, safeParty) ?? undefined;
+  const dynamicCamp = parseDynamicCampState(data.dynamicCamp) ?? undefined;
   const companions = parseStoryCompanions(data.companions, safeParty) ?? undefined;
   const companionSources =
     parseCompanionSources(
@@ -432,6 +406,9 @@ export function parseCampaignSave(
       claimedRewards,
       ...(journeys ? { journeys } : {}),
       ...(exploration ? { exploration } : {}),
+      ...(journeyResourcesVersion ? { journeyResourcesVersion } : {}),
+      ...(journeyClock ? { journeyClock } : {}),
+      ...(journeyResources ? { journeyResources } : {}),
       ...(partyVitals ? { partyVitals } : {}),
       ...(companions ? { companions } : {}),
       ...(companionSources ? { companionSources } : {}),
@@ -440,6 +417,7 @@ export function parseCampaignSave(
       checkpoint,
       activeCombat,
       ...(activeCamp ? { activeCamp } : {}),
+      ...(dynamicCamp ? { dynamicCamp } : {}),
       ...(activeCombat && activeCombatVision ? { activeCombatVision } : {}),
       ...(postCombat ? { postCombat } : {}),
       chapterAttempts,
@@ -486,7 +464,11 @@ export function setCampaignParty(
   if (hasJourneyProgress(save) || (save.settings && campaignSetupLocked(save))) return save;
   const valid = party.filter(isValidCampaignHero).slice(0, MAX_PARTY_SIZE);
   if (valid.length === 0) return save;
-  const clonedParty = cloneParty(valid);
+  const ts = nowIso(timestamp);
+  const targetRestEpoch = save.journeyClock?.restEpoch ?? 1;
+  const clonedParty = cloneParty(valid).map((hero) =>
+    normalizeStoryImportedAnyspell(hero, { targetRestEpoch, nowIso: ts }),
+  );
   const validIds = new Set(clonedParty.map((hero) => hero.id));
   const nextCompanions = companionState
     ? parseStoryCompanions(companionState.companions, clonedParty) ?? undefined
@@ -541,6 +523,9 @@ export function openChapterIntro(
   timestamp?: string,
 ): CampaignSaveV1 {
   if (hasPendingTrapRoll(save)) return save;
+  if (save.dynamicCamp) {
+    throw new Error("Encerre o acampamento antes de abrir outro capítulo.");
+  }
   const chapter = getCampaignChapter(chapterId);
   if (!chapter || !canAccessChapter(chapter, save.completedChapterIds)) return save;
   if (chapter.journey) return openJourneyChapter(save, chapter, timestamp);
@@ -566,6 +551,9 @@ export function startChapterCombat(
   if (hasPendingTrapRoll(save)) {
     throw new Error("Resolva as rolagens pendentes de armadilha antes de iniciar o combate.");
   }
+  if (save.dynamicCamp) {
+    throw new Error("Conclua ou encerre o acampamento antes de iniciar um combate do capítulo.");
+  }
   const chapter = getCampaignChapter(chapterId);
   if (!chapter || !canAccessChapter(chapter, save.completedChapterIds)) {
     throw new Error(`Capítulo ${chapterId} está bloqueado neste piloto.`);
@@ -577,18 +565,31 @@ export function startChapterCombat(
   if (hasJourneyProgress(save) || (save.settings && (save.completedChapterIds.includes(chapterId) || save.phase === "combat"))) return save;
   if (save.settings && save.checkpoint?.chapterId === chapterId && save.activeCombat) return bump(save,{phase:"combat"},timestamp);
   const safeParty = save.party.length > 0 ? cloneParty(save.party) : defaultPilotParty();
+  if (save.journeyResourcesVersion === JOURNEY_RESOURCES_VERSION) {
+    const readiness = assertPartyCanEnterEncounter(safeParty, save.partyVitals);
+    if (!readiness.ok) {
+      throw new Error(readiness.reason);
+    }
+  }
   const attempt = (save.chapterAttempts[chapter!.id] ?? 0) + 1;
   const activeCompanions = getActiveStoryCompanionsForParty(save.companions, safeParty);
   const { combat, plan } = buildCampaignChapterCombat({
     chapter: chapter!,
     party: safeParty,
     partyVitals: save.partyVitals,
+    journeyResourcesVersion: save.journeyResourcesVersion,
     companions: activeCompanions,
     attempt,
     settings: save.settings,
     ...(interactiveRolls ? { interactiveRolls } : {}),
   });
   const savedAt = nowIso(timestamp);
+  const clearedResources = save.journeyResources
+    ? {
+        ...save.journeyResources,
+        prepByHero: clearAuthoritativePrepWindows(save.journeyResources.prepByHero),
+      }
+    : undefined;
 
   return bump(
     save,
@@ -598,11 +599,16 @@ export function startChapterCombat(
       phase: "combat",
       ...(save.settings ? { setupStarted: true as const } : {}),
       party: safeParty,
+      ...(clearedResources ? { journeyResources: clearedResources } : {}),
       checkpoint: {
         chapterId: chapter!.id,
         partySnapshot: cloneParty(safeParty),
         ...(save.partyVitals ? { partyVitalsSnapshot: structuredClone(save.partyVitals) } : {}),
         ...(save.companions ? { companionsSnapshot: structuredClone(save.companions) } : {}),
+        ...(save.journeyClock ? { journeyClockSnapshot: structuredClone(save.journeyClock) } : {}),
+        ...(clearedResources
+          ? { journeyResourcesSnapshot: structuredClone(clearedResources) }
+          : {}),
         ...(save.settings ? { plan } : {}),
         attempt,
         savedAt,
@@ -635,8 +641,19 @@ export function recordChapterVictory(
   if (!chapter?.encounter) return save;
 
   const alreadyClaimed = Boolean(save.claimedRewards[chapterId]);
+  const settledAt = nowIso(timestamp);
   const actualXp = save.settings && !alreadyClaimed ? partyXpGain(save.party.map(h=>h.level), combat.combatants.filter(c=>c.team==="monsters").map(c=>c.cr)) : undefined;
-  const rewardedParty = actualXp === undefined ? save.party : save.party.map((hero,index)=>mergeProgress(hero, actualXp, rollLoot({build:hero,stage:1,seed:combat.seed,index}),combat.combatants.find(c=>c.id===hero.id)?.usedItems??[]));
+  // Consumíveis (inclusive instâncias com cargas) são conciliados idempotentemente via consolidateCombatVictoryResources.
+  const baseRewardedParty = actualXp === undefined ? save.party : save.party.map((hero,index)=>mergeProgress(hero, actualXp, rollLoot({build:hero,stage:1,seed:combat.seed,index}),[]));
+  const combatKey = `${chapterId}:seed:${combat.seed}:attempt:${save.checkpoint?.attempt ?? save.chapterAttempts[chapterId] ?? 1}`;
+  const consolidated = consolidateCombatVictoryResources({
+    save,
+    combat,
+    rewardedParty: baseRewardedParty,
+    combatKey,
+    timestamp: settledAt,
+  });
+  const rewardedParty = consolidated.party;
   const completedChapterIds = save.completedChapterIds.includes(chapterId)
     ? save.completedChapterIds
     : [...save.completedChapterIds, chapterId];
@@ -647,7 +664,7 @@ export function recordChapterVictory(
         ...save.claimedRewards,
         [chapterId]: {
           chapterId,
-          grantedAt: nowIso(timestamp),
+          grantedAt: settledAt,
           storyXpEach: chapter.encounter.pilotRewards.storyXpEach,
           ...(actualXp !== undefined ? { appliedXpEach: actualXp } : {}),
           milestoneTitle: chapter.encounter.pilotRewards.milestoneTitle,
@@ -662,7 +679,7 @@ export function recordChapterVictory(
     save.companions,
     rewardedParty,
     combat,
-    timestamp,
+    settledAt,
   );
 
   return bump(
@@ -672,6 +689,13 @@ export function recordChapterVictory(
       completedChapterIds,
       claimedRewards,
       party: rewardedParty,
+      partyVitals: consolidated.partyVitals,
+      ...(save.journeyResourcesVersion === JOURNEY_RESOURCES_VERSION || save.journeyClock
+        ? {
+            journeyClock: consolidated.journeyClock,
+            journeyResources: consolidated.journeyResources,
+          }
+        : {}),
       ...(syncedCompanions !== undefined ? { companions: syncedCompanions } : {}),
       lastEncounterSummary: {
         chapterId,
@@ -681,7 +705,7 @@ export function recordChapterVictory(
         rewardNewlyGranted: !alreadyClaimed,
       },
     },
-    timestamp,
+    settledAt,
   );
 }
 
@@ -750,20 +774,27 @@ export function restartChapterFromCheckpoint(
   timestamp?: string,
   interactiveRolls?: InteractiveRollConfig,
 ): CampaignSaveV1 {
+  if (save.dynamicCamp) {
+    throw new Error("Encerre o acampamento antes de reiniciar o checkpoint do capítulo.");
+  }
   if (journeyProgress(save)) return retryJourneyEncounter(save, timestamp, interactiveRolls);
   if (hasJourneyProgress(save)) return save;
   const chapterId = save.checkpoint?.chapterId ?? save.activeChapterId;
   const chapter = getCampaignChapter(chapterId);
   if (!chapter || !canAccessChapter(chapter, save.completedChapterIds)) return save;
   if (save.settings && save.completedChapterIds.includes(chapterId)) return save;
-  const restoredParty = save.checkpoint?.partySnapshot
-    ? cloneParty(save.checkpoint.partySnapshot)
-    : cloneParty(save.party);
-  const restoredVitals = save.checkpoint?.partyVitalsSnapshot
-    ? structuredClone(save.checkpoint.partyVitalsSnapshot)
-    : save.partyVitals;
-  // Em derrota, restaura o snapshot do checkpoint; em replay pós-vitória, preserva estado atual sem ressuscitar mortos.
+  // Em derrota, restaura o snapshot do checkpoint; em replay pós-vitória, preserva estado atual sem restaurar recursos nem ressuscitar mortos.
   const isPostVictoryReplay = save.completedChapterIds.includes(chapterId);
+  const restoredParty = isPostVictoryReplay
+    ? cloneParty(save.party)
+    : save.checkpoint?.partySnapshot
+      ? cloneParty(save.checkpoint.partySnapshot)
+      : cloneParty(save.party);
+  const restoredVitals = isPostVictoryReplay
+    ? (save.partyVitals ? structuredClone(save.partyVitals) : undefined)
+    : save.checkpoint?.partyVitalsSnapshot
+      ? structuredClone(save.checkpoint.partyVitalsSnapshot)
+      : save.partyVitals;
   const restoredCompanions = isPostVictoryReplay
     ? (save.companions ? structuredClone(save.companions) : undefined)
     : save.checkpoint?.companionsSnapshot !== undefined
@@ -771,11 +802,32 @@ export function restartChapterFromCheckpoint(
       : save.companions
         ? structuredClone(save.companions)
         : undefined;
+  const restoredClock = isPostVictoryReplay
+    ? (save.journeyClock ? structuredClone(save.journeyClock) : undefined)
+    : save.checkpoint?.journeyClockSnapshot !== undefined
+      ? structuredClone(save.checkpoint.journeyClockSnapshot)
+      : save.journeyClock
+        ? structuredClone(save.journeyClock)
+        : undefined;
+  const restoredResources = isPostVictoryReplay
+    ? (save.journeyResources ? structuredClone(save.journeyResources) : undefined)
+    : save.checkpoint?.journeyResourcesSnapshot !== undefined
+      ? structuredClone(save.checkpoint.journeyResourcesSnapshot)
+      : save.journeyResources
+        ? structuredClone(save.journeyResources)
+        : undefined;
+  if (save.journeyResourcesVersion === JOURNEY_RESOURCES_VERSION) {
+    const readiness = assertPartyCanEnterEncounter(restoredParty, restoredVitals);
+    if (!readiness.ok) {
+      throw new Error(readiness.reason);
+    }
+  }
   const nextAttempt = (save.chapterAttempts[chapter!.id] ?? 0) + 1;
   const { combat, plan } = buildCampaignChapterCombat({
     chapter: chapter!,
     party: restoredParty,
     partyVitals: restoredVitals,
+    journeyResourcesVersion: save.journeyResourcesVersion,
     companions: getActiveStoryCompanionsForParty(restoredCompanions, restoredParty),
     attempt: nextAttempt,
     settings: save.settings,
@@ -792,12 +844,20 @@ export function restartChapterFromCheckpoint(
       party: restoredParty,
       ...(restoredVitals ? { partyVitals: restoredVitals } : {}),
       ...(restoredCompanions !== undefined ? { companions: restoredCompanions } : {}),
+      ...(restoredClock !== undefined ? { journeyClock: restoredClock } : {}),
+      ...(restoredResources !== undefined ? { journeyResources: restoredResources } : {}),
       checkpoint: {
         chapterId: chapter!.id,
         partySnapshot: cloneParty(restoredParty),
         ...(restoredVitals ? { partyVitalsSnapshot: structuredClone(restoredVitals) } : {}),
         ...(restoredCompanions !== undefined
           ? { companionsSnapshot: structuredClone(restoredCompanions) }
+          : {}),
+        ...(restoredClock !== undefined
+          ? { journeyClockSnapshot: structuredClone(restoredClock) }
+          : {}),
+        ...(restoredResources !== undefined
+          ? { journeyResourcesSnapshot: structuredClone(restoredResources) }
           : {}),
         ...(save.settings ? { plan } : {}),
         attempt: nextAttempt,

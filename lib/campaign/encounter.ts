@@ -8,10 +8,15 @@ import {
   dedupeCombatantsByCompanion,
   type AnimalCompanionRecord,
 } from "@/lib/rules/companions";
-import { addCondition, syncVitalConditions } from "@/lib/rules/conditions";
+import { addCondition } from "@/lib/rules/conditions";
 import { ceilingAt, elevationAt, footprintCells, footprintSupported, validateTerrainLayout } from "@/lib/rules/terrain";
 import type { ArenaMap, CharacterBuild, CombatState, Combatant, HeroVitals, Position, Size } from "@/lib/rules/types";
 import { adaptiveMonster, adaptiveRoster, DEFAULT_CAMPAIGN_SETTINGS, DIFFICULTIES } from "./adaptive";
+import {
+  applyStoryHeroVitalsToCombatant,
+  JOURNEY_RESOURCES_VERSION,
+  type JourneyResourcesVersion,
+} from "./journey-resources";
 import type { CampaignChapter, CampaignEncounterSpec, CampaignSettings } from "./types";
 
 export interface PlannedWolfUnit {
@@ -91,15 +96,15 @@ export function isSavedAdaptivePlan(raw: unknown): raw is CampaignEncounterPlan 
 function cryptRosterAllowed(encounterId:string, units:PlannedEncounterUnit[]):boolean {
   const skeleton = (u:PlannedEncounterUnit)=>u?.templateId==="human-warrior-skeleton" && u.variantCr!==undefined;
   const ghoul = (u:PlannedEncounterUnit)=>u?.templateId==="ghoul" && u.variantCr!==undefined;
-  if(encounterId==="valdoria-ch04-skeletons") return units.every(skeleton);
+  if(encounterId==="valdoria-ch04-skeletons" || encounterId==="valdoria-camp-undead-watch") return units.every(skeleton);
   if(encounterId==="valdoria-ch04-ghouls") return ghoul(units[0]!) && units.slice(1).every(skeleton);
-  if(encounterId==="valdoria-ch10-gate" || encounterId==="valdoria-ch10-spectres" || encounterId==="valdoria-ch12-shades") return units.every(u=>u?.templateId!=="human-warrior-skeleton");
+  if(encounterId==="valdoria-ch10-gate" || encounterId==="valdoria-ch10-spectres" || encounterId==="valdoria-ch12-shades" || encounterId==="valdoria-camp-cult-watch") return units.every(u=>u?.templateId!=="human-warrior-skeleton");
   return units.every(u=>u?.templateId!=="human-warrior-skeleton"&&u?.templateId!=="ghoul");
 }
 
 function bridgeRosterAllowed(encounterId:string, units:PlannedEncounterUnit[]):boolean {
   const orc = (u:PlannedEncounterUnit)=>u?.templateId==="orc-1st-level-warrior" && u.variantCr!==undefined;
-  if(encounterId==="valdoria-ch05-camp" || encounterId==="valdoria-ch05-gallery" || encounterId==="valdoria-ch05-blockade") {
+  if(encounterId==="valdoria-ch05-camp" || encounterId==="valdoria-ch05-gallery" || encounterId==="valdoria-ch05-blockade" || encounterId==="valdoria-camp-orc-patrol") {
     return units.every(u => orc(u) && u.miniId === undefined);
   }
   if(encounterId==="valdoria-ch05-captain") {
@@ -121,7 +126,11 @@ function forestRosterAllowed(encounterId: string, units: PlannedEncounterUnit[])
     u.variantCr !== undefined &&
     u.miniId === undefined &&
     u.name === "A Tecelã das Raízes";
-  if (encounterId === "valdoria-ch06-scouts" || encounterId === "valdoria-ch06-rescue") {
+  if (
+    encounterId === "valdoria-ch06-scouts" ||
+    encounterId === "valdoria-ch06-rescue" ||
+    encounterId === "valdoria-camp-spider-web"
+  ) {
     return units.every(smallOrMed);
   }
   if (encounterId === "valdoria-ch06-predator") {
@@ -140,10 +149,10 @@ function gorgeRosterAllowed(encounterId: string, units: PlannedEncounterUnit[]):
     u?.templateId === "dire-bat" && u.variantCr !== undefined && u.miniId === undefined;
   const garg = (u: PlannedEncounterUnit) =>
     u?.templateId === "gargoyle" && u.variantCr !== undefined && u.miniId === undefined;
-  if (encounterId === "valdoria-ch07-bats") {
+  if (encounterId === "valdoria-ch07-bats" || encounterId === "valdoria-camp-bat-roost") {
     return units.every(bat);
   }
-  if (encounterId === "valdoria-ch07-gargoyles") {
+  if (encounterId === "valdoria-ch07-gargoyles" || encounterId === "valdoria-camp-ruin-sentinel") {
     return (
       garg(units[0]!) &&
       units[0]!.name === "Sentinela da Garganta" &&
@@ -205,7 +214,7 @@ function cityRosterAllowed(encounterId: string, units: PlannedEncounterUnit[]): 
     u.variantCr !== undefined &&
     u.miniId === undefined &&
     u.name === "Espectro do Campanário";
-  if (encounterId === "valdoria-ch10-gate") {
+  if (encounterId === "valdoria-ch10-gate" || encounterId === "valdoria-camp-cult-watch") {
     return units.every((u) => zombie(u) || ghoul(u));
   }
   if (encounterId === "valdoria-ch10-spectres") {
@@ -766,6 +775,7 @@ export function buildCampaignChapterCombat(input: {
   chapter: CampaignChapter;
   party: CharacterBuild[];
   partyVitals?: Record<string, HeroVitals>;
+  journeyResourcesVersion?: JourneyResourcesVersion;
   companions?: readonly AnimalCompanionRecord[];
   attempt?: number;
   encounter?: CampaignEncounterSpec;
@@ -817,42 +827,23 @@ export function buildCampaignChapterCombat(input: {
   const partyCombatants = chosenParty.map((build, index) => {
     const override = input.partyPositionsOverride?.[build.id];
     const hero = combatantFromBuild(build, override ? { ...override.position } : resolvedPartySpawns[index]!);
-    // História ainda recria recursos diários a cada encontro. Não permitir DMM
-    // até a persistência canônica dos usos e efeitos entre cenas estar integrada.
-    hero.turnUndeadRemaining = undefined;
-    hero.greaterTurningRemaining = undefined;
-    hero.clericCureConversionEnabled = false;
-    hero.divineMetamagicFeatId = undefined;
-    // Preparos metamágicos convencionais também não podem renascer por encontro.
-    // Preserve a ocorrência reservada (não a transforme em magia normal).
-    for (const entry of hero.preparedEntries ?? []) {
-      if (!entry.preparedMetamagic) continue;
-      if (entry.executable && hero.spellcasting === "prepared") {
-        const charge = hero.spells.find(spell => spell.id === entry.spellId);
-        if (charge) charge.remaining = Math.max(0, charge.remaining - 1);
-      }
-      entry.executable = false;
-    }
     hero.facing = override ? override.facing : 90;
     const vitals = input.partyVitals?.[build.id];
-    if (vitals && Number.isFinite(vitals.currentHp)) {
-      hero.hp = Math.min(hero.maxHp, Math.max(-9, Math.floor(vitals.currentHp)));
-      hero.nonlethalDamage = Math.max(0, Math.floor(vitals.nonlethalDamage ?? 0));
-      for (const cond of vitals.conditions) {
-        if (!hero.conditions.includes(cond)) hero.conditions.push(cond);
-      }
-      if (hero.hp < 0 && !hero.conditions.includes("stable") && !hero.conditions.includes("dying")) {
-        hero.conditions.push("stable");
-      }
-      syncVitalConditions(hero);
-    }
-    if (override?.prone) {
+    applyStoryHeroVitalsToCombatant(hero, vitals, {
+      journeyResourcesVersion: input.journeyResourcesVersion,
+    });
+    if (override?.prone && hero.hp > -10 && !hero.conditions.includes("dead")) {
       addCondition(hero, "prone");
     }
     return hero;
   });
-  // Garante ao menos um herói consciente ao iniciar combate mesmo após armadilha severa fora de combate.
-  if (partyCombatants.length > 0 && partyCombatants.every((hero) => hero.hp <= 0)) {
+  // No modo contínuo (journeyResourcesVersion === 1), jamais inventar ressurreição artificial a 1 PV.
+  // Mantém o fallback apenas para chamadas legadas sem journeyResourcesVersion.
+  if (
+    input.journeyResourcesVersion !== JOURNEY_RESOURCES_VERSION &&
+    partyCombatants.length > 0 &&
+    partyCombatants.every((hero) => hero.hp <= 0)
+  ) {
     const lead = partyCombatants[0]!;
     lead.hp = 1;
     lead.conditions = lead.conditions.filter(

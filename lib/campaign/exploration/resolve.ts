@@ -22,6 +22,7 @@ import { resolveOpposedCheck } from "@/lib/rules/combat/maneuvers";
 import { createRng, rollD20, rollDice, rollDie, type Rng } from "@/lib/rules/dice";
 import type { CharacterBuild, CheckOutcome, Condition, HeroVitals } from "@/lib/rules/types";
 import { journeyProgress, journeyStage, startJourneyEncounter } from "../journey";
+import { computeUnbuffedBaseMaxHp } from "../journey-resources";
 import type { CampaignDifficulty, CampaignJourneyProgress, CampaignSaveV1 } from "../types";
 import { FIRST_CHAPTER_ID, getCampaignChapter } from "../valdoria";
 import {
@@ -764,7 +765,7 @@ export function resolveExplorationTrap(
       tempHp:combatant.tempHp,
       tempHpSources:combatant.tempHpSources,
       currentHp: hpAfter,
-      maxHpSnapshot: combatant.maxHp,
+      maxHpSnapshot: computeUnbuffedBaseMaxHp(member),
       conditions,
       updatedAt: rolledAt,
     };

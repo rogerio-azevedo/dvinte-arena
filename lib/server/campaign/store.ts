@@ -13,6 +13,12 @@ import {
 } from "@/lib/db/schema";
 import type { CampaignSettings } from "@/lib/campaign/types";
 import { parseCampaignSettings } from "@/lib/campaign/adaptive";
+import {
+  applyStoryGrimoirePrepSync,
+  previewStoryGrimoirePrepSync,
+  resolveAuthorizedGrimoireSourceId,
+  type GrimoireSyncPreview,
+} from "@/lib/campaign/grimoire-sync";
 import type { CharacterBuild } from "@/lib/rules/types";
 import { ownsCharacter } from "../character-owner";
 import {
@@ -56,7 +62,8 @@ type Command =
     }
   | { type: "delegate"; userId: string; cohost: boolean }
   | { type: "open" | "join" | "close" | "pass" }
-  | { type: "roster"; userIds: string[] };
+  | { type: "roster"; userIds: string[] }
+  | { type: "sync-grimoire"; expectedSourceRevision: number };
 
 export type CoopHeroChoice =
   | string
@@ -74,13 +81,18 @@ function generate(person: HeroOwner, level: number) {
   return newHero(person, level, randomUUID(), randomInt(1, 2147483647));
 }
 
-async function cloneOwnedHero(tx: Tx, actorId: string, characterId: string) {
+async function cloneOwnedHero(
+  tx: Tx,
+  actorId: string,
+  characterId: string,
+  options?: { targetRestEpoch?: number; nowIso?: string },
+) {
   const [row] = await tx
     .select()
     .from(character)
     .where(and(eq(character.id, characterId), isNull(character.deletedAt)));
   requireRule(row && ownsCharacter(row.ownerId, actorId), "denied");
-  return cloneHeroForCoop(row.build, actorId, randomUUID());
+  return cloneHeroForCoop(row.build, actorId, randomUUID(), options);
 }
 
 function memberKey(id: string, userId: string) {
@@ -167,13 +179,13 @@ export async function createCampaign(
       requireRule(await previous(tx, already.id, actorId, key, command), "conflict");
       return already.id;
     }
-    const hero = characterId
-      ? await cloneOwnedHero(tx, actorId, characterId)
-      : generate({ userId: actorId, classId: classId!, hero: null }, config.startingLevel);
-    const heroClassId = hero.classId;
     const id = randomUUID(),
       now = new Date();
     const nowIso = now.toISOString();
+    const hero = characterId
+      ? await cloneOwnedHero(tx, actorId, characterId, { targetRestEpoch: 1, nowIso })
+      : generate({ userId: actorId, classId: classId!, hero: null }, config.startingLevel);
+    const heroClassId = hero.classId;
     const initialCompanion = characterId
       ? await resolveAuthorizedCompanionForStoryHeroTx(tx, {
           userId: actorId,
@@ -289,6 +301,27 @@ export async function readCampaign(actorId: string, id: string) {
       );
       const save = restore(row.snapshot, row.revision, members);
       const projected = projectCoopStateForPlayer(save, actorId);
+      let grimoireSyncPreview: GrimoireSyncPreview | null = null;
+      const myPartyHero = save.party.find((h) => h.ownerId === actorId) ?? null;
+      if (myPartyHero) {
+        const sourceId = resolveAuthorizedGrimoireSourceId(save, myPartyHero);
+        if (sourceId) {
+          const [sourceChar] = await tx
+            .select({ ownerId: character.ownerId, build: character.build })
+            .from(character)
+            .where(and(eq(character.id, sourceId), isNull(character.deletedAt)));
+          if (sourceChar && ownsCharacter(sourceChar.ownerId, actorId)) {
+            try {
+              grimoireSyncPreview = previewStoryGrimoirePrepSync(save, {
+                heroId: myPartyHero.id,
+                sourceBuild: sourceChar.build,
+              });
+            } catch {
+              grimoireSyncPreview = null;
+            }
+          }
+        }
+      }
       return {
         id,
         title: row.title,
@@ -331,6 +364,7 @@ export async function readCampaign(actorId: string, id: string) {
         campVision: projected.campVision,
         campCue: projected.campCue,
         party: save.party,
+        grimoireSyncPreview,
         serverNowMs: Date.now(),
       };
     },
@@ -373,10 +407,32 @@ export async function expireCoopCampaignRollsIfDue(
       (before.exploration?.pendingTrapRolls ?? []).filter(
         (r) => r.status === "pending" && r.deadlineAtMs !== null && nowMs >= r.deadlineAtMs,
       ).length;
-    if (expiredCombatIds.length === 0 && expiredExploreCount === 0) return false;
-    const exp = expireCoopPendingRolls(before, nowMs, now.toISOString());
+    const expiredNightCombatIds = findExpiredPendingRollIds(
+      before.dynamicCamp?.nightCombat?.interactiveRolls,
+      now.getTime(),
+    );
+    const campPending = before.dynamicCamp?.pendingRoll;
+    const expiredCampStandalone = Boolean(
+      campPending &&
+        campPending.status === "pending" &&
+        campPending.deadlineAtMs !== null &&
+        now.getTime() >= campPending.deadlineAtMs,
+    );
+    const expiredIds = [
+      ...expiredCombatIds,
+      ...expiredNightCombatIds,
+      ...(expiredCampStandalone && campPending ? [campPending.id] : []),
+    ];
+    if (expiredIds.length === 0 && expiredExploreCount === 0) return false;
+    const exp = expireCoopPendingRolls(before, now.getTime(), now.toISOString(), {
+      interactiveRolls: {
+        enabled: true,
+        defaultTimeoutMs: 10_000,
+        nowMs: now.getTime(),
+      },
+    });
     if (!exp.changed) return false;
-    const resolvedRollCount = expiredCombatIds.length + expiredExploreCount;
+    const resolvedRollCount = expiredIds.length + expiredExploreCount;
     const next = exp.save;
     for (const entry of settlements(before, next)) {
       await tx.insert(campaignReward).values({ campaignId: id, ...entry });
@@ -570,10 +626,21 @@ export async function executeCampaign(
             actor.inviteId === cmd.inviteId,
           "denied",
         );
+        // Late join somente entre encontros: bloqueado durante combate, checkpoint ou acampamento aberto.
+        requireRule(
+          !hydratedBefore.dynamicCamp &&
+            hydratedBefore.phase !== "combat" &&
+            !hydratedBefore.activeCombat &&
+            !hydratedBefore.checkpoint,
+          "conflict",
+        );
         let acceptedClassId: string;
         let acceptedHero: CharacterBuild | null = null;
         if (cmd.characterId) {
-          acceptedHero = await cloneOwnedHero(tx, actorId, cmd.characterId);
+          acceptedHero = await cloneOwnedHero(tx, actorId, cmd.characterId, {
+            targetRestEpoch: hydratedBefore.journeyClock?.restEpoch ?? 1,
+            nowIso: now.toISOString(),
+          });
           acceptedClassId = acceptedHero.classId;
         } else {
           validClass(cmd.classId ?? null);
@@ -708,6 +775,38 @@ export async function executeCampaign(
         next = selectRoster(hydratedBefore, selected, generate);
         break;
       }
+      case "sync-grimoire": {
+        requireRule(session, "denied");
+        const myHero = hydratedBefore.party.find((h) => h.ownerId === actorId);
+        requireRule(myHero, "denied");
+        const sourceId = resolveAuthorizedGrimoireSourceId(hydratedBefore, myHero);
+        requireRule(sourceId, "denied");
+        // Leitura estritamente read-only da ficha global autorizada do próprio jogador; jamais escreve em character/gm_hero.
+        const [sourceRow] = await tx
+          .select({ ownerId: character.ownerId, build: character.build })
+          .from(character)
+          .where(and(eq(character.id, sourceId), isNull(character.deletedAt)));
+        requireRule(sourceRow && ownsCharacter(sourceRow.ownerId, actorId), "denied");
+        const preview = previewStoryGrimoirePrepSync(hydratedBefore, {
+          heroId: myHero.id,
+          sourceBuild: sourceRow.build,
+          expectedSourceRevision: cmd.expectedSourceRevision,
+        });
+        requireRule(preview.eligibility.allowed, "conflict");
+        requireRule(preview.hasApplicableChanges, "conflict");
+        const syncResult = applyStoryGrimoirePrepSync(
+          hydratedBefore,
+          {
+            heroId: myHero.id,
+            sourceBuild: sourceRow.build,
+            expectedSourceRevision: cmd.expectedSourceRevision,
+          },
+          now.toISOString(),
+        );
+        requireRule(syncResult.applied, "conflict");
+        next = syncResult.save;
+        break;
+      }
       default:
         requireRule(session, "denied");
         if (cmd.type === "start" || cmd.type === "retry")
@@ -715,18 +814,45 @@ export async function executeCampaign(
             hydratedBefore.party.every((h) => present(h.ownerId!)),
             "conflict",
           );
+        if (cmd.type === "dcamp-confirm" && hydratedBefore.dynamicCamp) {
+          // Prontidão de todos os jogadores ativos online; ausentes (>45s) não travam o grupo.
+          const readySet = new Set([
+            ...hydratedBefore.dynamicCamp.readyUserIds,
+            actorId,
+          ]);
+          const onlineThresholdMs = now.getTime() - 45_000;
+          const blockingMember = hydratedBefore.party.find((h) => {
+            if (!h.ownerId || h.ownerId === actorId) return false;
+            const m = members.find((entry) => entry.userId === h.ownerId);
+            const isOnline = Boolean(
+              m &&
+                present(m.userId) &&
+                m.lastSeenAt &&
+                m.lastSeenAt.getTime() >= onlineThresholdMs,
+            );
+            return isOnline && !readySet.has(h.ownerId);
+          });
+          requireRule(!blockingMember, "conflict");
+        }
         try {
           const isExplicitRollResolve =
             cmd.type === "explore-resolve-roll" ||
-            (cmd.type === "act" &&
+            cmd.type === "dcamp-resolve-roll" ||
+            ((cmd.type === "act" || cmd.type === "dcamp-act") &&
               (cmd.action.type === "resolve-roll" ||
                 cmd.action.type === "resolve-rolls-batch"));
+          const interactiveRollsConfig = {
+            enabled: true as const,
+            defaultTimeoutMs: 10_000,
+            nowMs: now.getTime(),
+          };
           const baseForCmd = isExplicitRollResolve
             ? hydratedBefore
             : expireCoopPendingRolls(
                 hydratedBefore,
                 now.getTime(),
                 now.toISOString(),
+                { interactiveRolls: interactiveRollsConfig },
               ).save;
           next = transition(
             baseForCmd,
@@ -735,11 +861,7 @@ export async function executeCampaign(
             cmd,
             now.toISOString(),
             {
-              interactiveRolls: {
-                enabled: true,
-                defaultTimeoutMs: 10_000,
-                nowMs: now.getTime(),
-              },
+              interactiveRolls: interactiveRollsConfig,
             },
           );
         } catch (error) {
@@ -757,6 +879,19 @@ export async function executeCampaign(
               cmd.type !== "explore-check" &&
               cmd.type !== "explore-resolve-roll" &&
               cmd.type !== "explore-apply-outcome" &&
+              cmd.type !== "prepare-action" &&
+              cmd.type !== "dcamp-open" &&
+              cmd.type !== "dcamp-plan" &&
+              cmd.type !== "dcamp-ready" &&
+              cmd.type !== "dcamp-confirm" &&
+              cmd.type !== "dcamp-watch-check" &&
+              cmd.type !== "dcamp-choice" &&
+              cmd.type !== "dcamp-resolve-roll" &&
+              cmd.type !== "dcamp-act" &&
+              cmd.type !== "dcamp-retry" &&
+              cmd.type !== "dcamp-accept-defeat" &&
+              cmd.type !== "dcamp-resume-rest" &&
+              cmd.type !== "dcamp-close" &&
               cmd.type !== "camp-move" &&
               cmd.type !== "camp-stance" &&
               cmd.type !== "camp-light" &&
@@ -769,7 +904,12 @@ export async function executeCampaign(
           throw new CampaignError("invalid");
         }
     }
-    if (session && ["act", "start", "retry", "pass"].includes(cmd.type)) {
+    if (
+      session &&
+      ["act", "start", "retry", "pass", "dcamp-act", "dcamp-retry", "dcamp-resolve-roll"].includes(
+        cmd.type,
+      )
+    ) {
       await tx
         .update(campaignSession)
         .set({ turnSince: now })

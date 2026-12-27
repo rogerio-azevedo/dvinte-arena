@@ -7,11 +7,14 @@ import { getCampaignStageMedia } from "@/lib/campaign/stage-media";
 import { DIFFICULTIES } from "@/lib/campaign/adaptive";
 import { hasPendingExplorationRoute } from "@/lib/campaign/exploration";
 import { getCatalogItem } from "@/lib/data/srd";
+import type { GrimoireSyncPreview } from "@/lib/campaign/grimoire-sync";
+import type { OutOfCombatActionInput } from "@/lib/campaign/out-of-combat";
 import type { CampaignChapter, CampaignJourneyProgress, CampaignSaveV1, CampaignStage } from "@/lib/campaign/types";
 import { CampaignExploration, ExplorationJournalSummary } from "./CampaignExploration";
 import { CampaignInventory, type CampaignEquipmentHandler, type CampaignTokenHandler } from "./CampaignInventory";
 import { CampaignWorldMap } from "./CampaignWorldMap";
 import { ChapterPathGraph } from "./ChapterPathGraph";
+import { PartyResourcesPanel } from "./PartyResourcesPanel";
 import { StoryVideoPlayer } from "./StoryVideoPlayer";
 
 const primary = "rounded-full bg-[#c45c26] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#d46b2c]";
@@ -152,12 +155,19 @@ function InlineStageMedia({
   );
 }
 
-export function CampaignJourneyPanel({ chapter, stage, progress, save, error, onAdvance, onChoice, onCombat, onSkip, onOverview, onEquipment, onToken, onExploreCommit, onApplyExplorationOutcome }: {
+export function CampaignJourneyPanel({ chapter, stage, progress, save, error, onAdvance, onChoice, onCombat, onSkip, onOverview, onEquipment, onToken, onExploreCommit, onApplyExplorationOutcome, onPrepareAction, prepFeedback, grimoireSyncPreviews, onSyncGrimoire, onRefreshGrimoirePreview, onOpenCamp, campDisabledReason }: {
   chapter: CampaignChapter; stage: CampaignStage; progress: CampaignJourneyProgress; save: CampaignSaveV1;
   error: string | null; onAdvance: () => void; onChoice: (id: string) => void; onCombat: () => void;
   onSkip: () => void; onOverview: () => void; onEquipment: CampaignEquipmentHandler; onToken?: CampaignTokenHandler;
   onExploreCommit?: (transform: (current: CampaignSaveV1) => CampaignSaveV1) => void;
   onApplyExplorationOutcome?: (targetId: string) => void;
+  onPrepareAction?: (action: OutOfCombatActionInput) => void;
+  prepFeedback?: string | null;
+  grimoireSyncPreviews?: Record<string, GrimoireSyncPreview>;
+  onSyncGrimoire?: (heroId: string, expectedSourceRevision: number) => void;
+  onRefreshGrimoirePreview?: () => void;
+  onOpenCamp?: () => void;
+  campDisabledReason?: string | null;
 }) {
   const [mapOpen, setMapOpen] = useState(false);
   const pendingSocialRoute = hasPendingExplorationRoute(save);
@@ -177,6 +187,16 @@ export function CampaignJourneyPanel({ chapter, stage, progress, save, error, on
           <p className="text-xs text-[#d4a054]">{progress.completedStageIds.length} {progress.completedStageIds.length === 1 ? "etapa concluída" : "etapas concluídas"} · Progresso local salvo neste navegador</p>
           {error && <p role="alert" className="rounded-xl bg-[#5c2017] px-4 py-3 text-sm text-[#f9d5c8]">{error}</p>}
           <QuestBadge progress={progress} />
+          <PartyResourcesPanel
+            save={save}
+            lastFeedback={prepFeedback}
+            onPrepareAction={onPrepareAction}
+            grimoireSyncPreviews={grimoireSyncPreviews}
+            onSyncGrimoire={onSyncGrimoire}
+            onRefreshGrimoirePreview={onRefreshGrimoirePreview}
+            onOpenCamp={onOpenCamp}
+            campDisabledReason={campDisabledReason}
+          />
           {onExploreCommit && onApplyExplorationOutcome && (
             <CampaignExploration save={save} onCommit={onExploreCommit} onApplyOutcome={onApplyExplorationOutcome} />
           )}
@@ -297,6 +317,16 @@ export function CampaignJourneyPanel({ chapter, stage, progress, save, error, on
       </article>
       {error && <p role="alert" className="rounded-xl bg-[#5c2017] px-4 py-3 text-sm text-[#f9d5c8]">{error}</p>}
       <QuestBadge progress={progress} />
+      <PartyResourcesPanel
+        save={save}
+        lastFeedback={prepFeedback}
+        onPrepareAction={onPrepareAction}
+        grimoireSyncPreviews={grimoireSyncPreviews}
+        onSyncGrimoire={onSyncGrimoire}
+        onRefreshGrimoirePreview={onRefreshGrimoirePreview}
+        onOpenCamp={stage.kind === "ending" ? undefined : onOpenCamp}
+        campDisabledReason={campDisabledReason}
+      />
       {onExploreCommit && onApplyExplorationOutcome && (
         <CampaignExploration save={save} onCommit={onExploreCommit} onApplyOutcome={onApplyExplorationOutcome} />
       )}

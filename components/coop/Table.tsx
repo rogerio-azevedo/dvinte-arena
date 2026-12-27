@@ -23,6 +23,7 @@ import { DIFFICULTIES } from "@/lib/campaign/adaptive";
 import { getCampaignChapter } from "@/lib/campaign/valdoria";
 import { OnlinePresentationCursor } from "@/lib/game/online-presentation";
 import { CampaignCampScene } from "@/components/campaign/CampaignCampScene";
+import { DynamicCampPanel } from "@/components/campaign/DynamicCampPanel";
 import { CampaignInventory } from "@/components/campaign/CampaignInventory";
 import {
   api,
@@ -250,9 +251,10 @@ export function Table({ id }: { id: string }) {
     const payload = buildBody();
     if (!payload) return;
     const isRollAction =
-      command.type === "act" &&
-      (command.action.type === "resolve-roll" ||
-        command.action.type === "resolve-rolls-batch");
+      command.type === "dcamp-resolve-roll" ||
+      ((command.type === "act" || command.type === "dcamp-act") &&
+        (command.action.type === "resolve-roll" ||
+          command.action.type === "resolve-rolls-batch"));
     await send(
       payload,
       command.type === "light" || isRollAction
@@ -305,6 +307,55 @@ export function Table({ id }: { id: string }) {
       ? activeStage
       : null;
   const myHero = state?.party.find((h) => h.ownerId === state.you) ?? null;
+  if (state?.session && state.progress.dynamicCamp && !group) {
+    const fullSaveForCamp = {
+      ...state.progress,
+      mode: "local-pilot" as const,
+      revision: state.revision,
+      party: state.party,
+    };
+    return (
+      <DynamicCampPanel
+        mode="coop"
+        save={fullSaveForCamp}
+        camp={state.progress.dynamicCamp}
+        you={state.you}
+        controlledHeroId={myHero?.id ?? null}
+        canLead={admin}
+        busy={busy || offline}
+        error={message || null}
+        externalCombatVision={state.combatVision ?? null}
+        onUpdatePlan={(patch) => void play({ type: "dcamp-plan", patch })}
+        onToggleReady={(ready) => void play({ type: "dcamp-ready", ready })}
+        onConfirmNight={() => void play({ type: "dcamp-confirm" })}
+        onWatchCheck={(_heroId, skillId) => void play({ type: "dcamp-watch-check", skillId })}
+        onChooseResolution={(choiceId) => void play({ type: "dcamp-choice", choiceId })}
+        onResolveCampRoll={(req) =>
+          void play({
+            type: "dcamp-resolve-roll",
+            rollRequestId: req.id,
+            expectedRollVersion: req.version,
+          })
+        }
+        onExpireCampRolls={() => void refresh()}
+        onNightCombatAction={(action) => void play({ type: "dcamp-act", action })}
+        onRetryNightCombat={() => void play({ type: "dcamp-retry" })}
+        onAcceptDefeat={() => void play({ type: "dcamp-accept-defeat" })}
+        onResumeRest={() => void play({ type: "dcamp-resume-rest" })}
+        onCloseCamp={() => void play({ type: "dcamp-close" })}
+        onPrepareAction={(action) => void play({ type: "prepare-action", action })}
+        grimoireSyncPreviews={
+          state.grimoireSyncPreview
+            ? { [state.grimoireSyncPreview.heroId]: state.grimoireSyncPreview }
+            : undefined
+        }
+        onSyncGrimoire={(_heroId, expectedSourceRevision) =>
+          void play({ type: "sync-grimoire", expectedSourceRevision })
+        }
+        onRefreshGrimoirePreview={() => void refresh()}
+      />
+    );
+  }
   if (wizardOpen && !state && entry?.inviteId)
     return (
       <main className={s.page}>
@@ -325,6 +376,14 @@ export function Table({ id }: { id: string }) {
   if (state && combat && !group)
     return (
       <>
+        {state.grimoireSyncPreview?.combatNoticePt && combat.status === "active" && (
+          <div
+            role="status"
+            className="fixed left-1/2 top-14 z-50 max-w-xl -translate-x-1/2 rounded-full border border-sky-500/45 bg-[#121922]/95 px-4 py-1.5 text-center text-[11px] text-sky-100 shadow-xl backdrop-blur-sm"
+          >
+            📖 {state.grimoireSyncPreview.combatNoticePt}
+          </div>
+        )}
         {message && (
           <div
             role="alert"

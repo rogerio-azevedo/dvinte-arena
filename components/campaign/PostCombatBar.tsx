@@ -8,10 +8,12 @@ import {
   type PostCombatSense,
   type PostCombatState,
 } from "@/lib/campaign/post-combat";
+import type { OutOfCombatActionInput } from "@/lib/campaign/out-of-combat";
 import type { CampaignSaveV1 } from "@/lib/campaign/types";
 import { summarizeBuild } from "@/lib/game/build-character";
 import { chebyshevSquares } from "@/lib/rules/grid";
 import type { CharacterBuild, CombatState } from "@/lib/rules/types";
+import { PartyResourcesPanel } from "./PartyResourcesPanel";
 
 function formatMod(n: number): string {
   return n >= 0 ? `+${n}` : `−${Math.abs(n)}`;
@@ -30,6 +32,11 @@ export function PostCombatBar({
   onSense,
   onSearch,
   onInteract,
+  onPrepareAction,
+  controlledHeroId = null,
+  prepFeedback = null,
+  prepError = null,
+  onOpenCamp,
 }: {
   save: CampaignSaveV1;
   combat: CombatState;
@@ -43,10 +50,16 @@ export function PostCombatBar({
   onSense: (heroId: string, sense: PostCombatSense, choiceId?: string) => void;
   onSearch: (heroId: string) => void;
   onInteract: (heroId: string, interactableId: string) => void;
+  onPrepareAction?: (action: OutOfCombatActionInput) => void;
+  controlledHeroId?: string | null;
+  prepFeedback?: string | null;
+  prepError?: string | null;
+  onOpenCamp?: () => void;
 }) {
   const [confirming, setConfirming] = useState<{sense:PostCombatSense;occurrenceId:string} | null>(null);
   const confirmingSense = confirming?.sense ?? null;
   const [accessibleCaptions, setAccessibleCaptions] = useState(false);
+  const [prepDrawerOpen, setPrepDrawerOpen] = useState(false);
   const playedOccurrenceRef = useRef<string | null>(null);
 
   const spec = useMemo(
@@ -175,6 +188,35 @@ export function PostCombatBar({
         </div>
       )}
 
+      {/* Drawer flutuante de preparação fora de combate (não encobre o mapa enquanto fechado) */}
+      {prepDrawerOpen && onPrepareAction && (
+        <div
+          role="dialog"
+          aria-label="Preparar grupo pós-combate"
+          className="pointer-events-auto absolute bottom-24 left-1/2 z-40 max-h-[62vh] w-[min(640px,calc(100vw-24px))] -translate-x-1/2 overflow-auto rounded-2xl shadow-2xl"
+        >
+          <div className="mb-1 flex justify-end">
+            <button
+              type="button"
+              onClick={() => setPrepDrawerOpen(false)}
+              className="rounded-full border border-[#d4a054]/40 bg-[#1a120e]/95 px-2.5 py-0.5 text-[11px] text-[#f3e6d0]"
+            >
+              Fechar painel ×
+            </button>
+          </div>
+          <PartyResourcesPanel
+            save={save}
+            controlledHeroId={controlledHeroId}
+            busy={busy}
+            compact
+            lastFeedback={prepFeedback}
+            error={prepError}
+            onPrepareAction={onPrepareAction}
+            onOpenCamp={onOpenCamp}
+          />
+        </div>
+      )}
+
       {/* Barra inferior de exploração livre pós-combate */}
       <div className="pointer-events-none absolute inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 flex min-w-0 flex-col items-center gap-2 px-3 phone:relative phone:inset-auto phone:w-full phone:gap-1.5 phone:px-2 phone:pb-1">
         {accessibleCaptions && activeCueSpec && postCombat.activeCue && (
@@ -276,6 +318,32 @@ export function PostCombatBar({
               {item.unlockCheck ? ` (${item.unlockCheck.label})` : ""}
             </button>
           ))}
+
+          {onPrepareAction && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setPrepDrawerOpen((open) => !open)}
+              className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+                prepDrawerOpen
+                  ? "border-emerald-400 bg-emerald-950/80 text-emerald-100"
+                  : "border-emerald-600/60 bg-[#17281e] text-[#9de6b1] hover:border-emerald-400"
+              }`}
+            >
+              🩹 Preparar grupo
+            </button>
+          )}
+
+          {onOpenCamp && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onOpenCamp}
+              className="rounded-xl border border-[#d4a054]/55 bg-[#2a1d12] px-3 py-1.5 text-xs font-semibold text-[#f0c36a] transition hover:border-[#f0c36a] disabled:opacity-50"
+            >
+              ⛺ Acampar
+            </button>
+          )}
 
           <button
             type="button"

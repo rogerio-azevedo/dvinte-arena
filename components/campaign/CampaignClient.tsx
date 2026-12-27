@@ -36,7 +36,32 @@ import {
   finishJourney, hasJourneyProgress, journeyProgress, journeyStage, latestJourney, skipOptionalEncounter,
   type CampaignEquipmentCommand,
 } from "@/lib/campaign/journey";
+import {
+  acceptDynamicCampDefeat,
+  closeDynamicCamp,
+  confirmDynamicCampNight,
+  expireDynamicCampPendingRolls,
+  getDynamicCampEligibility,
+  openDynamicCamp,
+  resolveDynamicCampChoice,
+  resolveDynamicCampPendingRoll,
+  resolveDynamicCampWatchCheck,
+  resumeDynamicCampRest,
+  retryDynamicCampCombat,
+  updateDynamicCampCombat,
+  updateDynamicCampPlan,
+} from "@/lib/campaign/dynamic-camp";
 import { applyExplorationOutcome } from "@/lib/campaign/exploration";
+import {
+  applyStoryGrimoirePrepSync,
+  previewStoryGrimoirePrepSync,
+  resolveAuthorizedGrimoireSourceId,
+  type GrimoireSyncPreview,
+} from "@/lib/campaign/grimoire-sync";
+import {
+  executeOutOfCombatAction,
+  type OutOfCombatActionInput,
+} from "@/lib/campaign/out-of-combat";
 import {
   buildPilotRoster,
   campaignHeroCopyId,
@@ -96,11 +121,13 @@ import { chebyshevSquares } from "@/lib/rules/grid";
 import { LIGHT_SOURCE_PRESETS } from "@/lib/rules/vision";
 import type { CharacterBuild, CombatAction, CombatState, Position } from "@/lib/rules/types";
 import { CampaignCampScene } from "./CampaignCampScene";
+import { DynamicCampPanel } from "./DynamicCampPanel";
 import { CampaignExploration } from "./CampaignExploration";
 import { CampaignInventory } from "./CampaignInventory";
 import { CampaignEndOverlay } from "./CampaignEndOverlay";
 import { CampaignJourneyPanel, CampaignJourneySummary } from "./CampaignJourneyPanel";
 import { ChapterRoadmap } from "./ChapterRoadmap";
+import { PartyResourcesPanel } from "./PartyResourcesPanel";
 import { PartySelector } from "./PartySelector";
 import { PostCombatBar } from "./PostCombatBar";
 import { campaignBattlePreset } from "@/lib/minis/campaign-battle-presets";
@@ -182,6 +209,7 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
   const [heroSeedCounter, setHeroSeedCounter] = useState(1);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [partyNotice, setPartyNotice] = useState<string | null>(null);
+  const [prepFeedback, setPrepFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [presenting, setPresenting] = useState(false);
   const [exploreHeroId, setExploreHeroId] = useState<string | null>(null);
@@ -269,6 +297,48 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
   }, [firstChapter, save.party, save.chapterAttempts, save.settings, setupLocked, settings]);
 
   const activeCombat = save.phase === "combat" ? save.activeCombat : null;
+  const nightCampCombat =
+    save.dynamicCamp?.phase === "event_combat" ? (save.dynamicCamp.nightCombat ?? null) : null;
+  const nightCampProjection = useMemo(
+    () =>
+      nightCampCombat
+        ? projectCampaignCombatForViewer({
+            combat: nightCampCombat,
+            vision: save.dynamicCamp?.nightCombatVision,
+          })
+        : null,
+    [nightCampCombat, save.dynamicCamp?.nightCombatVision],
+  );
+  const campEligibility = useMemo(() => getDynamicCampEligibility(save), [save]);
+  const sourceCharactersById = useMemo(() => {
+    const byId = new Map<string, CharacterBuild>();
+    for (const c of legacyRoster) byId.set(c.id, c);
+    for (const c of accountCharacters) byId.set(c.id, c);
+    return byId;
+  }, [legacyRoster, accountCharacters]);
+  const grimoireSyncPreviews = useMemo(() => {
+    if (sourceCharactersById.size === 0) return {} as Record<string, GrimoireSyncPreview>;
+    const out: Record<string, GrimoireSyncPreview> = {};
+    for (const hero of save.party) {
+      const sourceId = resolveAuthorizedGrimoireSourceId(save, hero);
+      if (!sourceId) continue;
+      const sourceBuild = sourceCharactersById.get(sourceId);
+      if (!sourceBuild) continue;
+      try {
+        out[hero.id] = previewStoryGrimoirePrepSync(save, { heroId: hero.id, sourceBuild });
+      } catch {
+        // Ignora heróis incompatíveis/não conjuradores
+      }
+    }
+    return out;
+  }, [sourceCharactersById, save]);
+  const activeCombatGrimoireNotices = useMemo(
+    () =>
+      Object.values(grimoireSyncPreviews)
+        .map((p) => p.combatNoticePt)
+        .filter((n): n is string => Boolean(n)),
+    [grimoireSyncPreviews],
+  );
   const activeCombatScopeKey = activeCombat
     ? `${activeChapter.id}:${stage?.kind === "encounter" || stage?.kind === "camp" ? stage.encounter.id : "main"}:${save.checkpoint?.attempt ?? 0}:${activeCombat.seed}:${activeCombat.map.width}x${activeCombat.map.height}`
     : null;
@@ -343,6 +413,21 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
     getClientCampaignSnapshot,
     commitCampaignSave,
   ]);
+
+  useEffect(() => {
+    if (!nightCampCombat || !monstersActing(nightCampCombat)) return;
+    const timer = window.setTimeout(() => {
+      const latest = getClientCampaignSnapshot().save;
+      const cur = latest.dynamicCamp?.nightCombat;
+      if (latest.dynamicCamp?.phase !== "event_combat" || !cur || !monstersActing(cur)) return;
+      const nextNight = stepMonsterAction(cur, {
+        aooMode: "prompt",
+        vision: latest.dynamicCamp.nightCombatVision,
+      });
+      commitCampaignSave(updateDynamicCampCombat(latest, nextNight));
+    }, 550);
+    return () => window.clearTimeout(timer);
+  }, [nightCampCombat, getClientCampaignSnapshot, commitCampaignSave]);
 
   function handleAction(action: CombatAction) {
     const latest = getClientCampaignSnapshot().save;
@@ -583,6 +668,173 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
     handleJourneyAction((current) => applyExplorationOutcome(current, { targetId }));
   }
 
+  function handlePrepareAction(action: OutOfCombatActionInput) {
+    try {
+      setError(null);
+      const current = getClientCampaignSnapshot().save;
+      const result = executeOutOfCombatAction(current, action);
+      commitCampaignSave(result.save);
+      setPrepFeedback(result.summaryPt);
+    } catch (err) {
+      setPrepFeedback(null);
+      setError(err instanceof Error ? err.message : "Não foi possível executar esta ação.");
+    }
+  }
+
+  function handleSyncGrimoire(heroId: string, expectedSourceRevision: number) {
+    try {
+      const current = getClientCampaignSnapshot().save;
+      const hero = current.party.find((h) => h.id === heroId);
+      if (!hero) throw new Error("Herói não encontrado no grupo.");
+      const sourceId = resolveAuthorizedGrimoireSourceId(current, hero);
+      const sourceBuild = sourceId ? sourceCharactersById.get(sourceId) : undefined;
+      if (!sourceBuild) {
+        throw new Error("Ficha global autorizada não encontrada para este herói.");
+      }
+      const res = applyStoryGrimoirePrepSync(current, {
+        heroId,
+        sourceBuild,
+        expectedSourceRevision,
+      });
+      if (res.applied) {
+        commitCampaignSave(res.save);
+      }
+      setPrepFeedback(res.summaryPt);
+      setError(null);
+    } catch (err) {
+      setPrepFeedback(null);
+      setError(
+        err instanceof Error ? err.message : "Não foi possível atualizar o preparo da ficha.",
+      );
+    }
+  }
+
+  function handleNightCampCombatAction(action: CombatAction) {
+    const latest = getClientCampaignSnapshot().save;
+    const cur = latest.dynamicCamp?.nightCombat;
+    if (latest.dynamicCamp?.phase !== "event_combat" || !cur) return;
+    const reacting =
+      action.type === "aoo" ||
+      action.type === "decline-aoo" ||
+      action.type === "resolve-roll" ||
+      action.type === "resolve-rolls-batch";
+    if (monstersActing(cur) && !reacting) return;
+    try {
+      const nextCombat = latest.dynamicCamp.nightCombatVision?.enabled
+        ? resolveCampaignActionWithFogBump({
+            combat: cur,
+            action,
+            vision: latest.dynamicCamp.nightCombatVision,
+            applyOpts: {
+              aooMode: "prompt",
+              rollResolutionSource: "manual",
+              nowMs: Date.now(),
+            },
+          }).combat
+        : applyPlayerAction(cur, action, {
+            autoMonsters: false,
+            rollResolutionSource: "manual",
+            nowMs: Date.now(),
+          });
+      commitCampaignSave(updateDynamicCampCombat(latest, nextCombat));
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Ação ilegal");
+    }
+  }
+
+  function soloInteractiveRollsConfig() {
+    return {
+      enabled: true as const,
+      defaultTimeoutMs: 10_000,
+      nowMs: Date.now(),
+    };
+  }
+
+  if (save.dynamicCamp) {
+    return (
+      <DynamicCampPanel
+        mode="solo"
+        save={save}
+        camp={save.dynamicCamp}
+        busy={monstersActing(nightCampCombat)}
+        error={error}
+        prepFeedback={prepFeedback}
+        localCombatVision={nightCampProjection?.vision ?? null}
+        localDisplayedNightCombat={nightCampProjection?.combat ?? nightCampCombat}
+        onUpdatePlan={(patch) =>
+          handleJourneyAction((current) => updateDynamicCampPlan(current, patch))
+        }
+        onConfirmNight={() =>
+          handleJourneyAction((current) =>
+            confirmDynamicCampNight(current, undefined, {
+              interactiveRolls: soloInteractiveRollsConfig(),
+            }),
+          )
+        }
+        onWatchCheck={(heroId, skillId) =>
+          handleJourneyAction((current) =>
+            resolveDynamicCampWatchCheck(current, {
+              heroId,
+              skillId,
+              interactiveRolls: soloInteractiveRollsConfig(),
+            }),
+          )
+        }
+        onChooseResolution={(choiceId, heroId) =>
+          handleJourneyAction((current) =>
+            resolveDynamicCampChoice(current, {
+              choiceId,
+              heroId,
+              interactiveRolls: soloInteractiveRollsConfig(),
+            }),
+          )
+        }
+        onResolveCampRoll={(req) =>
+          handleJourneyAction((current) =>
+            resolveDynamicCampPendingRoll(current, {
+              rollRequestId: req.id,
+              expectedRollVersion: req.version,
+              isLocalSinglePlayer: true,
+              source: "manual",
+              nowMs: Date.now(),
+              interactiveRolls: soloInteractiveRollsConfig(),
+            }),
+          )
+        }
+        onExpireCampRolls={() =>
+          handleJourneyAction((current) => {
+            const exp = expireDynamicCampPendingRolls(current, Date.now(), undefined, {
+              interactiveRolls: soloInteractiveRollsConfig(),
+            });
+            return exp.changed ? exp.save : current;
+          })
+        }
+        onNightCombatAction={handleNightCampCombatAction}
+        onRetryNightCombat={() =>
+          handleJourneyAction((current) =>
+            retryDynamicCampCombat(current, undefined, {
+              interactiveRolls: soloInteractiveRollsConfig(),
+            }),
+          )
+        }
+        onAcceptDefeat={() => handleJourneyAction(acceptDynamicCampDefeat)}
+        onResumeRest={() =>
+          handleJourneyAction((current) =>
+            resumeDynamicCampRest(current, undefined, {
+              interactiveRolls: soloInteractiveRollsConfig(),
+            }),
+          )
+        }
+        onCloseCamp={() => handleJourneyAction(closeDynamicCamp)}
+        onPrepareAction={handlePrepareAction}
+        grimoireSyncPreviews={grimoireSyncPreviews}
+        onSyncGrimoire={handleSyncGrimoire}
+        onRefreshGrimoirePreview={() => void refreshCharacters()}
+      />
+    );
+  }
+
   function handleJourneyEquipment(heroId: string, command: CampaignEquipmentCommand) {
     const next = changeJourneyEquipment(getClientCampaignSnapshot().save, heroId, command);
     commitCampaignSave(next);
@@ -641,6 +893,13 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
       onToken={handleJourneyToken}
       onExploreCommit={handleJourneyAction}
       onApplyExplorationOutcome={handleApplyExplorationOutcome}
+      onPrepareAction={handlePrepareAction}
+      prepFeedback={prepFeedback}
+      grimoireSyncPreviews={grimoireSyncPreviews}
+      onSyncGrimoire={handleSyncGrimoire}
+      onRefreshGrimoirePreview={() => void refreshCharacters()}
+      onOpenCamp={campEligibility.allowed ? () => handleJourneyAction(openDynamicCamp) : undefined}
+      campDisabledReason={campEligibility.allowed ? null : campEligibility.reasonIfBlockedPt}
     />;
   }
 
@@ -711,6 +970,17 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
               </p>
             )}
             {error && <p className="text-xs text-[#e08a7a]">{error}</p>}
+            <PartyResourcesPanel
+              save={save}
+              compact
+              lastFeedback={prepFeedback}
+              onPrepareAction={handlePrepareAction}
+              grimoireSyncPreviews={grimoireSyncPreviews}
+              onSyncGrimoire={handleSyncGrimoire}
+              onRefreshGrimoirePreview={() => void refreshCharacters()}
+              onOpenCamp={campEligibility.allowed ? () => handleJourneyAction(openDynamicCamp) : undefined}
+              campDisabledReason={campEligibility.allowed ? null : campEligibility.reasonIfBlockedPt}
+            />
             {save.settings && (
               <CampaignInventory
                 party={save.party}
@@ -853,6 +1123,14 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
 
     return (
       <>
+        {activeCombatGrimoireNotices.length > 0 && activeCombat.status === "active" && (
+          <div
+            role="status"
+            className="fixed left-1/2 top-14 z-[60] max-w-xl -translate-x-1/2 rounded-full border border-sky-500/45 bg-[#121922]/95 px-4 py-1.5 text-center text-[11px] text-sky-100 shadow-xl backdrop-blur-sm"
+          >
+            📖 {activeCombatGrimoireNotices[0]}
+          </div>
+        )}
         {error && (
           <div className="fixed bottom-28 left-1/2 z-[60] -translate-x-1/2 rounded-full border border-[#e08a7a]/50 bg-[#2a1210]/95 px-4 py-1.5 text-xs text-[#f3d4ce] shadow-xl">
             {error}
@@ -901,6 +1179,14 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
                       onSense={handlePostCombatSense}
                       onSearch={handlePostCombatSearch}
                       onInteract={handlePostCombatInteract}
+                      onPrepareAction={handlePrepareAction}
+                      prepFeedback={prepFeedback}
+                      prepError={error}
+                      onOpenCamp={
+                        campEligibility.allowed
+                          ? () => handleJourneyAction(openDynamicCamp)
+                          : undefined
+                      }
                     />
                   ),
                 }
@@ -975,6 +1261,14 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
                 onCompleteChapter={finishEncounter}
                 onRestartCheckpoint={handleRestartCheckpoint}
                 onReturnOverview={() => commitCampaignSave(returnToCampaignOverview(save))}
+                onPrepareAction={handlePrepareAction}
+                onOpenCamp={
+                  campEligibility.allowed
+                    ? () => handleJourneyAction(openDynamicCamp)
+                    : undefined
+                }
+                prepFeedback={prepFeedback}
+                prepError={error}
               />
             )
           }

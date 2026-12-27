@@ -262,6 +262,10 @@ export interface CampaignCheckpoint {
   partyVitalsSnapshot?: Record<string, HeroVitals>;
   /** Snapshot dos companheiros antes do encontro para restaurar em caso de retry (sem ressuscitar mortos). */
   companionsSnapshot?: AnimalCompanionRecord[];
+  /** Relógio de jogo capturado antes do encontro para retry determinístico sem salto temporal. */
+  journeyClockSnapshot?: import("./journey-resources").JourneyClockState;
+  /** Estado de recursos/ledger capturado antes do encontro para retry idempotente. */
+  journeyResourcesSnapshot?: import("./journey-resources").JourneyResourcesState;
   plan?: import("./encounter").CampaignEncounterPlan;
   /** Presentes em capítulos com múltiplos encontros; saves antigos continuam legíveis. */
   stageId?: string;
@@ -304,6 +308,12 @@ export interface CampaignSaveV1 {
   journeys?: Record<string, CampaignJourneyProgress>;
   /** Extensão retrocompatível do save v1 para exploração contextual e sinais de percepção. */
   exploration?: import("./exploration/types").CampaignExplorationState;
+  /** Extensão versionada (P0+) que ativa persistência contínua de recursos, relógio e vitais canônicos. */
+  journeyResourcesVersion?: import("./journey-resources").JourneyResourcesVersion;
+  /** Relógio autoritativo de tempo de jogo em segundos/minutos/dia/fase (jamais relógio de parede). */
+  journeyClock?: import("./journey-resources").JourneyClockState;
+  /** Ledger idempotente de recursos, conjurações recentes (8h) e janelas de preparo por herói. */
+  journeyResources?: import("./journey-resources").JourneyResourcesState;
   /** PV atual/total e condições carregadas entre cenas e encontros (inspirado em health/health_now). */
   partyVitals?: Record<string, HeroVitals>;
   /** Snapshots isolados de companheiros animais desta aventura (nunca alteram fichas globais). */
@@ -314,6 +324,8 @@ export interface CampaignSaveV1 {
   postCombat?: import("./post-combat").PostCombatState | null;
   /** Estado autoritativo do acampamento jogável (ex.: noite antes da Ponte dos Exilados). */
   activeCamp?: import("./camp").CampaignCampState | null;
+  /** Estado autoritativo do acampamento dinâmico opcional (Fatias D/E — não substitui Cap. 5). */
+  dynamicCamp?: import("./dynamic-camp").DynamicCampState | null;
   settings?: CampaignSettings;
   setupStarted?: true;
   checkpoint: CampaignCheckpoint | null;

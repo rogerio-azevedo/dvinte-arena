@@ -152,6 +152,79 @@ export const createInput = z
   .refine((data) => Boolean(data.characterId) !== Boolean(data.classId), {
     message: "Escolha um personagem salvo ou uma classe.",
   });
+const outOfCombatAction = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("cast"),
+    actorId: token,
+    spellId: token,
+    targetId: token,
+    preparedEntryId: token.optional(),
+    targetIds: z.array(token).min(1).max(24).optional(),
+    magicVestmentTarget: z.enum(["armor", "shield"]).optional(),
+    energyType: z.enum(["acid", "cold", "electricity", "fire", "sonic"]).optional(),
+    targetWeaponId: token.optional(),
+    magicFangMode: z.enum(["single", "all"]).optional(),
+    spellImmunityIds: z.array(token).min(1).max(5).optional(),
+    restorationAbility: z.enum(["str", "dex", "con", "int", "wis", "cha"]).optional(),
+    restorationMode: z.enum(["cure-damage", "dispel-penalty"]).optional(),
+    cleanseChoice: z.enum(["blinded", "deafened"]).optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("convert-cleric-cure"),
+    actorId: token,
+    spellId: token,
+    preparedEntryId: token,
+    targetId: token,
+    targetIds: z.array(token).min(1).max(24).optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("use-item"),
+    actorId: token,
+    itemId: token,
+    consumableInstanceId: token.optional(),
+    targetId: token,
+  }),
+  z.strictObject({
+    kind: z.literal("lay-on-hands"),
+    actorId: token,
+    targetId: token,
+    amount: z.int().min(1).max(200).optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("divine-wholeness"),
+    actorId: token,
+    amount: z.int().min(1).max(200).optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("stabilize"),
+    actorId: token,
+    targetId: token,
+  }),
+  z.strictObject({
+    kind: z.literal("transform"),
+    actorId: token,
+    formId: token,
+    transformationSource: z.literal("wild-shape"),
+  }),
+  z.strictObject({
+    kind: z.literal("revert-form"),
+    actorId: token,
+  }),
+  z.strictObject({
+    kind: z.literal("morphic-heal"),
+    actorId: token,
+  }),
+  z.strictObject({
+    kind: z.literal("prepare-anyspell"),
+    actorId: token,
+    domainSlotCircle: z.union([z.literal(3), z.literal(6)]),
+    arcaneSpellId: token,
+    sourceKind: z.enum(["scroll", "spellbook"]),
+    sourceInstanceId: token.optional(),
+    arcaneListId: z.enum(["wizard", "sorcerer", "bard", "assassin"]).optional(),
+  }),
+]);
+
 const command = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.enum([
@@ -168,6 +241,12 @@ const command = z.discriminatedUnion("type", [
       "camp-watch",
       "camp-ignore-cue",
       "camp-evade",
+      "dcamp-open",
+      "dcamp-confirm",
+      "dcamp-retry",
+      "dcamp-accept-defeat",
+      "dcamp-resume-rest",
+      "dcamp-close",
     ]),
   }),
   z.strictObject({
@@ -215,6 +294,46 @@ const command = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("explore-apply-outcome"),
     targetId: token,
+  }),
+  z.strictObject({
+    type: z.literal("prepare-action"),
+    action: outOfCombatAction,
+  }),
+  z.strictObject({
+    type: z.literal("sync-grimoire"),
+    expectedSourceRevision: z.int().min(0).max(1_000_000),
+  }),
+  z.strictObject({
+    type: z.literal("dcamp-plan"),
+    patch: z.strictObject({
+      mode: z.enum(["night-8h", "bed-rest-24h"]).optional(),
+      campfireLit: z.boolean().optional(),
+      watchHeroIds: z.array(token).max(6).optional(),
+      longTermCareHealerId: token.nullable().optional(),
+      includeSpellPreparation: z.boolean().optional(),
+      retreatedToSafety: z.boolean().optional(),
+    }),
+  }),
+  z.strictObject({
+    type: z.literal("dcamp-ready"),
+    ready: z.boolean(),
+  }),
+  z.strictObject({
+    type: z.literal("dcamp-watch-check"),
+    skillId: z.enum(["listen", "spot"]),
+  }),
+  z.strictObject({
+    type: z.literal("dcamp-choice"),
+    choiceId: token,
+  }),
+  z.strictObject({
+    type: z.literal("dcamp-resolve-roll"),
+    rollRequestId: revisionToken,
+    expectedRollVersion: z.int().min(1).max(10000).optional(),
+  }),
+  z.strictObject({
+    type: z.literal("dcamp-act"),
+    action,
   }),
   z.strictObject({
     type: z.enum(["invite", "revoke"]),

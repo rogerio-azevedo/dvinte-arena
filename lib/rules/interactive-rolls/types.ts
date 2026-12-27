@@ -596,6 +596,17 @@ export type RollContinuation =
       effectId: string;
       dc: number;
       rulesVersion: CombatRuleVersion;
+    }
+  | {
+      kind: "dynamic-camp-check";
+      checkKind: "watch" | "choice" | "long-term-care";
+      campInstanceId: string;
+      heroId: string;
+      skillId: string;
+      dc: number;
+      choiceId?: string;
+      alertBonus?: number;
+      forResumeRest?: boolean;
     };
 
 export interface PendingRollRequest {

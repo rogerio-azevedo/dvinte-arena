@@ -6,6 +6,7 @@ import type { DiceCustomization } from "@/lib/dice3d/styles";
 import { CampaignExploration } from "@/components/campaign/CampaignExploration";
 import { CampaignWorldMap } from "@/components/campaign/CampaignWorldMap";
 import { ChapterPathGraph } from "@/components/campaign/ChapterPathGraph";
+import { PartyResourcesPanel } from "@/components/campaign/PartyResourcesPanel";
 import { PostCombatBar } from "@/components/campaign/PostCombatBar";
 import {
   buildPostCombatLiveCue,
@@ -13,6 +14,7 @@ import {
   getPostCombatSpec,
 } from "@/lib/campaign/post-combat";
 import { isPlayerControlledStoryCombatant } from "@/lib/campaign/companions";
+import { getDynamicCampEligibility } from "@/lib/campaign/dynamic-camp";
 import { getCampaignStageMedia } from "@/lib/campaign/stage-media";
 import { heroOwnedLightItems } from "@/lib/campaign/vision";
 import { getCatalogItem } from "@/lib/data/srd";
@@ -301,6 +303,29 @@ export function Journey({ state, admin, play, busy, onRefresh }: Props) {
           onTimeoutCheck: onRefresh,
         }}
       />
+      {progress.phase !== "overview" && progress.phase !== "prologue" && (
+        <div className="my-3">
+          <PartyResourcesPanel
+            save={fullSaveForMap}
+            controlledHeroId={state.party.find((h) => h.ownerId === state.you)?.id ?? null}
+            busy={busy}
+            onPrepareAction={(action) => void play({ type: "prepare-action", action })}
+            grimoireSyncPreviews={
+              state.grimoireSyncPreview
+                ? { [state.grimoireSyncPreview.heroId]: state.grimoireSyncPreview }
+                : undefined
+            }
+            onSyncGrimoire={(_heroId, expectedSourceRevision) =>
+              void play({ type: "sync-grimoire", expectedSourceRevision })
+            }
+            onOpenCamp={
+              admin && getDynamicCampEligibility(fullSaveForMap).allowed
+                ? () => void play({ type: "dcamp-open" })
+                : undefined
+            }
+          />
+        </div>
+      )}
       {stage?.id === "bridge-gallery" &&
         chapterProgress?.events.includes("bridge-brena-torch-lent") && (
           <p className="rounded-xl border border-[#d4a054]/45 bg-[#2a1d14] px-3.5 py-2.5 text-sm text-[#f0c36a]">
@@ -550,6 +575,13 @@ export function Battle({
                   onInteract={(_heroId, targetId) =>
                     void play({ type: "explore-interact", targetId })
                   }
+                  controlledHeroId={myHero.id}
+                  onPrepareAction={(action) => void play({ type: "prepare-action", action })}
+                  onOpenCamp={
+                    admin && getDynamicCampEligibility(fullSaveForExplore).allowed
+                      ? () => void play({ type: "dcamp-open" })
+                      : undefined
+                  }
                 />
               ),
             }
@@ -649,6 +681,22 @@ export function Battle({
                         .join("")
                     : "Você acompanhou este encontro como reserva."}
                 </p>
+              )}
+              {won && (
+                <div className="my-3 text-left">
+                  <PartyResourcesPanel
+                    save={fullSaveForExplore}
+                    controlledHeroId={myHero?.id ?? null}
+                    busy={busy}
+                    compact
+                    onPrepareAction={(action) => void play({ type: "prepare-action", action })}
+                    onOpenCamp={
+                      admin && getDynamicCampEligibility(fullSaveForExplore).allowed
+                        ? () => void play({ type: "dcamp-open" })
+                        : undefined
+                    }
+                  />
+                </div>
               )}
               {admin ? (
                 won ? (

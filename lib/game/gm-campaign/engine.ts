@@ -267,6 +267,50 @@ export function extractHeroVitals(
   };
 }
 
+function syncVitalsConditionsForHp(
+  conditions: readonly Condition[],
+  hp: number,
+  nonlethalDamage = 0,
+): Condition[] {
+  const next = new Set<Condition>(conditions);
+  if (hp <= -10) {
+    next.delete("disabled");
+    next.delete("dying");
+    next.delete("stable");
+    next.delete("unconscious");
+    next.delete("sleeping");
+    next.add("dead");
+    return Array.from(next);
+  }
+  next.delete("dead");
+  if (hp < 0) {
+    next.delete("disabled");
+    if (!next.has("stable")) {
+      next.add("dying");
+    }
+    next.add("unconscious");
+    return Array.from(next);
+  }
+  if (hp === 0) {
+    next.delete("dying");
+    next.delete("stable");
+    if (!next.has("sleeping") && nonlethalDamage <= hp) {
+      next.delete("unconscious");
+    }
+    next.add("disabled");
+    return Array.from(next);
+  }
+  next.delete("disabled");
+  next.delete("dying");
+  next.delete("stable");
+  if (nonlethalDamage > hp || next.has("sleeping")) {
+    next.add("unconscious");
+  } else {
+    next.delete("unconscious");
+  }
+  return Array.from(next);
+}
+
 /**
  * Avança o tempo de jogo narrativo fora de combate (minutos/horas pelo Mestre ou descanso longo)
  * sobre vitais persistidos, expirando transformações e buffs temporários conforme regras 3.5,
@@ -288,16 +332,28 @@ export function advanceHeroVitalsGameTime(
   if (deltaSec <= 0 && !isLongRest && !clearTemporary) return vitals;
 
   let nextVitals: HeroVitals = { ...vitals };
+  let expiredRealHpBonus = 0;
 
   if (nextVitals.activeTransformation && deltaSec > 0) {
-    const tickedTr = tickTransformationGameTime(nextVitals.activeTransformation, deltaSec);
+    const prevTr = nextVitals.activeTransformation;
+    const tickedTr = tickTransformationGameTime(prevTr, deltaSec);
+    if (tickedTr.expired && prevTr.morphicBodyHpBonus && prevTr.morphicBodyHpBonus > 0) {
+      expiredRealHpBonus += prevTr.morphicBodyHpBonus;
+    }
     nextVitals.activeTransformation = tickedTr.next;
+    if (!nextVitals.activeTransformation) delete nextVitals.activeTransformation;
   }
 
   const tickedEffects = tickActiveEffectsGameTime(nextVitals.activeEffects, deltaSec, {
     isLongRest,
     clearTemporaryConditions: clearTemporary,
   });
+  for (const eff of tickedEffects.expired) {
+    const growthBonus = eff.sizeGrowthSnapshot?.bonusHpGranted ?? 0;
+    if (growthBonus > 0) {
+      expiredRealHpBonus += growthBonus;
+    }
+  }
   nextVitals.activeEffects = tickedEffects.next;
   if(nextVitals.tempHpSources) nextVitals.tempHpSources=structuredClone(nextVitals.tempHpSources);
   reconcileTemporaryHpSources(nextVitals);
@@ -307,6 +363,21 @@ export function advanceHeroVitalsGameTime(
   } else if (tickedEffects.removedConditions.length > 0) {
     const removedSet = new Set(tickedEffects.removedConditions);
     nextVitals.conditions = nextVitals.conditions.filter((c) => !removedSet.has(c));
+  }
+
+  // Expiração de bônus de PV reais (ex.: Força dos Justos +1 PV/nível, Corpo Mórfico de Metamorfo):
+  // aplica a mesma regra letal usada em combate (sem truncar em -9 e sem confundir com PV temporários).
+  const wasDead = nextVitals.currentHp <= -10 || nextVitals.conditions.includes("dead");
+  if (expiredRealHpBonus > 0 && !wasDead) {
+    nextVitals.currentHp = nextVitals.currentHp - expiredRealHpBonus;
+    nextVitals.conditions = syncVitalsConditionsForHp(
+      nextVitals.conditions,
+      nextVitals.currentHp,
+      nextVitals.nonlethalDamage ?? 0,
+    );
+    if (nextVitals.currentHp <= -10 || nextVitals.conditions.includes("dead")) {
+      delete nextVitals.activeTransformation;
+    }
   }
 
   // Uma noite completa recupera fadiga comum e reduz exaustão para fadiga (1h de descanso reduz exaustão → fadiga;
