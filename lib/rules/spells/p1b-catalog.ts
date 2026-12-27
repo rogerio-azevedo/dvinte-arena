@@ -41,7 +41,7 @@ export const P1B_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 25,
     rangeSpec: { kind: "close", baseFeet: 25, perLevelFeet: 5, stepLevels: 2 },
-    support: "reference",
+    support: "partial",
     description:
       "Canaliza energia positiva em alcance Curto para curar 1d8 + 1/NC (máx. +25) PV em até 1 criatura/NC (distância máx. 9 m entre quaisquer dois alvos); causa dano em mortos-vivos (RM e Vontade metade) e não afeta construtos.",
     classes: ["cleric"],
@@ -294,7 +294,7 @@ export const P1B_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description:
       "Toque · 1 min/NC: concede Resistência à Magia igual a 12 + NC (não acumula com outra RM, prevalece a maior). Elegível a Estender Magia e pré-buff em exploração; bloqueada para Persistente por alcance Toque.",
     classes: ["cleric"],

@@ -43,9 +43,9 @@ describe("spellCapability — regra das sete categorias e contrato honesto (R0)"
     // 1. Consulta com rota de combate registrada (P0 visão / P1A / P1B / R2-B / transform)
     for (const id of [
       "light",
-      "magic-fang",
-      "magic-weapon-greater",
-      "cure-light-wounds-mass",
+      "magic-weapon",
+      "spell-immunity",
+      "dispel-magic-greater",
       "polymorph",
     ]) {
       const info = resolveSpellCapability({ spellId: id, surface: "grimoire" });
@@ -75,6 +75,9 @@ describe("spellCapability — regra das sete categorias e contrato honesto (R0)"
 
     // 2. Parciais declarados de Ramza e mass inflict (Arena Online validada)
     for (const id of [
+      "magic-fang",
+      "magic-weapon-greater",
+      "cure-light-wounds-mass",
       "magic-circle-against-evil",
       "magic-vestment",
       "spikes",
@@ -253,12 +256,12 @@ describe("SpellCapabilityBadge e ActionBarSpellCapabilityBadge (API pronta pós-
       "true",
     );
 
-    // Consulta com rota autorizada: mantém selo Consulta separado + indica parcial
+    // Parcial com rota autorizada: mantém selo Parcial separado + indica parcial
     rerender(
       <ActionBarSpellCapabilityBadge spellId="magic-fang" legalForSpell={true} />,
     );
     expect(screen.getByTestId("spell-catalog-support-badge").textContent).toBe(
-      "Selo do catálogo: Consulta",
+      "Selo do catálogo: Parcial",
     );
     expect(screen.getByTestId("spell-capability-badge").textContent).toContain(
       "Conjurável neste modo (parcial)",
@@ -277,7 +280,7 @@ describe("SpellCapabilityBadge e ActionBarSpellCapabilityBadge (API pronta pós-
       />,
     );
     expect(screen.getByTestId("spell-catalog-support-badge").textContent).toBe(
-      "Selo do catálogo: Consulta",
+      "Selo do catálogo: Parcial",
     );
     expect(screen.getByTestId("spell-capability-badge").textContent).toContain(
       "Indisponível neste modo",

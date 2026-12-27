@@ -59,7 +59,7 @@ export const P1A_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 25,
     rangeSpec: { kind: "close", baseFeet: 25, perLevelFeet: 5, stepLevels: 2 },
-    support: "reference",
+    support: "partial",
     description:
       "Concede +1 de melhoria a cada 4 NC (máx. +5) no ataque e dano a uma arma manufaturada (ou golpe desarmado de Monge) em alcance Curto por 1 hora/NC, tornando-a mágica contra RD/mágico.",
     classes: ["wizard", "sorcerer", "cleric"],
@@ -79,7 +79,7 @@ export const P1A_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description:
       "Concede +1 de melhoria no ataque e dano a uma arma natural (ou golpe desarmado) de uma criatura viva — inclusive druida transformado ou companheiro animal — tornando-a mágica (1 min/NC).",
     classes: [],
@@ -260,7 +260,7 @@ export const P1A_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description:
       "Concede a uma criatura viva imunidade a magias/efeitos de morte, dreno de energia e qualquer efeito de energia negativa (1 min/NC). Não remove níveis negativos prévios.",
     classes: ["cleric"],
@@ -280,7 +280,7 @@ export const P1A_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description:
       "Permite mover e atacar normalmente (você ou criatura tocada, 10 min/NC) ignorando paralisia, teia, lentidão, terreno difícil e enredamento, com sucesso automático para resistir ou escapar de agarrar.",
     classes: ["cleric"],

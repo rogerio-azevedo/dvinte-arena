@@ -7,7 +7,7 @@ import { getHonestCatalogSupportForSpell, isSpellRuntimeExecutable } from "./run
 import { getPriorityVerifiedIngress, PRIORITY_VERIFIED_SPELL_IDS } from "./verified-priority-ingress";
 import { resolveSpellCapability } from "@/components/sheet/grimoire/spellCapability";
 
-test("six real QA paths earn only partial, exact modes and no further capability", () => {
+test("thirteen real QA paths earn only partial, exact modes and no further capability", () => {
   const expected = {
     "magic-fang-greater": ["arenaOnline", "arenaLocal"],
     longstrider: ["arenaOnline", "arenaLocal", "storySolo", "storyCoop"],
@@ -15,13 +15,20 @@ test("six real QA paths earn only partial, exact modes and no further capability
     "protection-from-energy": ["arenaOnline"],
     "righteous-might": ["arenaOnline"],
     "invisibility-greater": ["arenaOnline"],
+    "magic-weapon-greater": ["arenaOnline"],
+    "magic-fang": ["arenaOnline", "arenaLocal"],
+    "death-ward": ["arenaOnline", "arenaLocal"],
+    "freedom-of-movement": ["arenaOnline"],
+    "spell-resistance": ["arenaOnline"],
+    "mirror-image": ["arenaOnline", "arenaLocal"],
+    "cure-light-wounds-mass": ["arenaOnline"],
   };
   expect([...PRIORITY_VERIFIED_SPELL_IDS].sort()).toEqual(Object.keys(expected).sort());
   const spells = getSpellShard();
   expect(spells).toHaveLength(615);
   expect(spells.filter(s => s.support === "automated")).toHaveLength(61);
-  expect(spells.filter(s => s.support === "partial")).toHaveLength(15);
-  expect(spells.filter(s => s.support === "reference")).toHaveLength(539);
+  expect(spells.filter(s => s.support === "partial")).toHaveLength(22);
+  expect(spells.filter(s => s.support === "reference")).toHaveLength(532);
   for (const [id, scopes] of Object.entries(expected)) {
     const entry = resolveCompendiumEntry(id,"spell");
     expect(entry.support,id).toBe("partial");
@@ -39,7 +46,7 @@ test("six real QA paths earn only partial, exact modes and no further capability
     expect(getHonestCatalogSupportForSpell(id),id).toBe("reference");
     expect(isSpellRuntimeExecutable(id),id).toBe(false);
   }
-  for(const id of ["magic-fang","magic-weapon-greater","freedom-of-movement","shatter","dictum","detect-poison","create-water"]){
+  for(const id of ["magic-weapon","spell-immunity","dispel-magic-greater","shatter","dictum","detect-poison","create-water"]){
     expect(getPriorityVerifiedIngress(id),id).toBeNull();
     expect(getHonestCatalogSupportForSpell(id),id).toBe("reference");
   }

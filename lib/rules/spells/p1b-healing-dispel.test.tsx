@@ -183,7 +183,7 @@ function advanceUntilActorTurn(state: CombatState, actorId: string): CombatState
 }
 
 describe("P1B — Contrato, honestidade de badges e fail-closed de recursos obrigatórios", () => {
-  test("registra os 14 IDs P1B, preserva badges honestos (reference) e bloqueia restauração/maior sem gasto", () => {
+  test("registra os 14 IDs P1B, preserva badges honestos (dois parciais com prova real) e bloqueia restauração/maior sem gasto", () => {
     expect(P1B_SPELL_IDS).toHaveLength(14);
     expect(SPELLS).toHaveLength(124);
     expect(Object.keys(SPELL_EFFECTS)).toHaveLength(118);
@@ -197,9 +197,9 @@ describe("P1B — Contrato, honestidade de badges e fail-closed de recursos obri
     expect(summary.playableRuntimeCount).toBe(119);
     expect(summary.byCatalogSupport).toEqual({
       automated: 61,
-      partial: 15,
+      partial: 22,
       manual: 0,
-      reference: 53,
+      reference: 46,
     });
 
     const shardById = new Map(getSpellShard().map((s) => [s.id, s]));
@@ -207,13 +207,14 @@ describe("P1B — Contrato, honestidade de badges e fail-closed de recursos obri
       const blocked = id === "restoration" || id === "restoration-greater";
       expect(isSpellRuntimeExecutable(id)).toBe(!blocked);
       expect(isSpellCastActionExecutable(id)).toBe(!blocked);
-      expect(getHonestCatalogSupportForSpell(id)).toBe("reference");
-      expect(resolveCompendiumEntry(id, "spell").support).toBe("reference");
-      expect(getSpell(id).support).toBe("reference");
-      expect(shardById.get(id)?.support).toBe("reference");
+      const expectedSupport = (["spell-resistance", "cure-light-wounds-mass"] as string[]).includes(id) ? "partial" : "reference";
+      expect(getHonestCatalogSupportForSpell(id)).toBe(expectedSupport);
+      expect(resolveCompendiumEntry(id, "spell").support).toBe(expectedSupport);
+      expect(getSpell(id).support).toBe(expectedSupport);
+      expect(shardById.get(id)?.support).toBe(expectedSupport);
       expect(P1B_SPELL_COVERAGE_MATRIX[id]?.limitationsPt).toBeTruthy();
       expect(ALL_SPELL_COVERAGE_MATRIX[id]?.exactPreparedDebit).toBe(!blocked);
-      expect(getSpellCoverage(id)?.catalogSupport).toBe("reference");
+      expect(getSpellCoverage(id)?.catalogSupport).toBe(expectedSupport);
     }
 
     // Aliases canônicos PT/EN

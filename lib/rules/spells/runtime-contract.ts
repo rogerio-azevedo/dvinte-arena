@@ -34,9 +34,9 @@ export const TRANSFORM_RUNTIME_SPELL_IDS = ["polymorph"] as const;
 /**
  * Registros com rota no motor atualmente mantidos honestamente como `reference` no compêndio:
  * - Os 9 registros P0 não promovidos
- * - Nove P1A ainda Consulta (cinco com QA real já Parcial)
- * - 14 P1B ainda Consulta
- * - 16 P2 ainda Consulta (Invisibilidade Maior já Parcial)
+ * - Cinco P1A ainda Consulta (nove com QA real já Parcial)
+ * - 12 P1B ainda Consulta (dois com QA real já Parcial)
+ * - 15 P2 ainda Consulta (dois com QA real já Parcial)
  */
 export const P0_RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
   "antimagic-field",
@@ -53,7 +53,7 @@ export const P0_RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
 export const RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
   ...P0_RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS,
   ...P1A_SPELL_IDS.filter(id => !getPriorityVerifiedIngress(id)),
-  ...P1B_SPELL_IDS,
+  ...P1B_SPELL_IDS.filter(id => !getPriorityVerifiedIngress(id)),
   ...P2_SPELL_IDS.filter(id => !getPriorityVerifiedIngress(id)),
 ] as const;
 

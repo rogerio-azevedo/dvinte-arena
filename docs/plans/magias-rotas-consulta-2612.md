@@ -49,3 +49,21 @@ Baltazar é Bruxo: não presumir slots de Feiticeiro; invocações/rajada e Resi
 | `invisibility-greater` | Arena Online 1280/390 | segundo C4 `prep:wizard:4:1`; buff aliado com duração 12 rodadas, não encerra ao atacar conforme contrato P2 |
 
 18 casos reais Arena (12 Online, seis Local) + dois História. Dois usuários sintéticos, PostgreSQL descartável UTC, seleção real, estado persistido, reload; retry Online preservou RNG/um único débito. Em cada magia direcionada com duas cópias, payload escolhe o segundo e conserva o primeiro. Magias pessoais com ocorrência normal/domínio **única** podem omitir o ID no payload genérico por contrato: a reserva selecionada deve ser inequívoca e debitada uma única vez. Escolha explícita em múltiplos espaços de magia pessoal (normal/domínio agrupados) ainda exige teste UX dedicado; não alegar esse cenário homologado. Efeitos de invisibilidade sobre visão de oponente, reservas drenadas por ataques, curing multi-target, dispel, demais fontes, Mesa/MCP e persistência além da cena não foram todos comprovados neste smoke; permanecem entre os gates por magia. Cinco recursos obrigatórios continuam bloqueados. Nenhuma ficha real acessada/alterada. Evidências de replicação e logs preservados localmente em `dvinte-priority-spells-2612-evidencias`.
+
+## Checkpoint seguinte — escolha de espaço pessoal e segunda coorte
+
+Bug reproduzido no Chrome 1280/390: mesmo com Força dos Justos em dois espaços (Normal C5 + Domínio C5), um clique na única linha ×2 conjurava imediatamente sem ID e debitava Normal. Correção `43a03c44`: apenas magias pessoais com múltiplas ocorrências ordinárias executáveis passam a ter uma linha por espaço, com fonte, círculo, lista/progressão e número. Não muda magia direcionada (dropdown anterior), espontânea, Anyspell, metamagia ou fallback de ocorrência única. Quatro casos reais (Normal e Domínio em ambas resoluções) mostram payload com ID exato, débito único, outro preservado, resultado de tamanho/atributos, retry e reload. Servidor rejeitou ocorrência explicitamente gasta com HTTP 400 em fixture sintética com outra Normal disponível; sem fallback, RNG ou gasto. O teste focal cobre render, seleção e rejeição no motor.
+
+Segunda coorte: **sete novas de Consulta para Parcial**, nenhuma Automático e nenhuma rota nova. 615 = 61 Automático + 22 Parcial + 532 Consulta, 124 rotas/119 executáveis (36 Consulta executáveis + cinco bloqueadas). 20 fluxos reais adicionais em Arena (14 Online e seis Local), desktop 1280/mobile 390, dois usuários sintéticos, segundo espaço selecionado para todas as duplicadas, reload e retry no servidor; não afirmar homologação de Story/GM/MCP para estas sete.
+
+| ID | Entrada real | Observação NC12 |
+|---|---|---|
+| `magic-weapon-greater` | Online 1280/390 | C4 segundo; arma manufaturada +3/+3 mágica, 7200 rodadas |
+| `magic-fang` | Online e Local 1280/390 | C1 segundo; garra natural do Dino +1/+1 mágica, 120 rodadas; iniciativa do companheiro preservada |
+| `death-ward` | Online e Local 1280/390 | C4 segundo, efeito proteção morte, 120 rodadas |
+| `freedom-of-movement` | Online 1280/390 | Druida C4 segundo, efeito de imunidade de movimento, 1200 rodadas |
+| `spell-resistance` | Online 1280/390 | Clérigo C5 segundo, RM24 =12+NC, 120 rodadas |
+| `mirror-image` | Online e Local 1280/390 | Mago C2 único; 1d4+4 até oito imagens, 120 rodadas, dados autoritativos |
+| `cure-light-wounds-mass` | Online 1280/390 | Clérigo C5 segundo; seleção três alvos (conjurador, aliado vivo, morto-vivo inimigo), 1d8=6 mais NC12; ambos vivos +18 PV, inimigo −18 PV (Vontade CD20), mesmo dado, cura/dano instantâneos |
+
+Estes testes comprovam a conjuração, efeito principal e espaço nas entradas indicadas. Permanência, munições, combate subaquático, resistência à magia e imunidades em todos os cenários, dissolução, relógio de exploração e superfícies não homologadas continuam limitações. Evidências locais em `dvinte-priority-cohort2-2612-evidencias`; zero fichas de usuários reais, nenhum deploy. A regra dos cinco custos obrigatórios não mudou.

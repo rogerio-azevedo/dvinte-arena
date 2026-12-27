@@ -261,7 +261,7 @@ export const P2_SPELLS: SpellDef[] = [
     target: "self",
     rangeFeet: 0,
     rangeSpec: { kind: "personal", baseFeet: 0 },
-    support: "reference",
+    support: "partial",
     description:
       "Pessoal · 1 min/NC (D): cria 1d4 + 1/3 NC imagens ilusórias (máx. 8) com CA 10 + tamanho + DES. Ataques diretos sorteiam entre você e as imagens; acerto destrói a imagem. Ignorada por atacantes cegos/Visão da Verdade/Visão às Cegas.",
     classes: ["wizard", "sorcerer"],

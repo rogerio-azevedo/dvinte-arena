@@ -605,12 +605,12 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
       );
     }
 
-    // 4º círculo: Arma Mágica Maior (Consulta + Rota de combate (parcial)), Armadura Luminosa Maior (Parcial), Restauração (Bloqueada 100 PO)
+    // 4º círculo: Arma Mágica Maior (Parcial + Rota de combate (parcial)), Armadura Luminosa Maior (Parcial), Restauração (Bloqueada 100 PO)
     fireEvent.click(screen.getByTestId("circle-tab-4"));
     const card4 = screen.getByTestId("circle-card-4");
     const gmwRow = within(card4).getByText("Arma Mágica Maior").closest("li")!;
     expect(within(gmwRow).getByTestId("spell-catalog-support-badge").textContent).toBe(
-      "Selo do catálogo: Consulta",
+      "Selo do catálogo: Parcial",
     );
     expect(within(gmwRow).getByTestId("spell-capability-badge").textContent).toContain(
       "Rota de combate (parcial)",
@@ -621,7 +621,7 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
     );
     expect(within(restRow).getByTestId("spell-capability-reason").textContent).toMatch(/100 PO/i);
 
-    // 5º círculo: Curar Ferimentos Leves em Massa no domínio D5 -> Consulta + Rota de combate (parcial)
+    // 5º círculo: Curar Ferimentos Leves em Massa no domínio D5 -> Parcial + Rota de combate (parcial)
     fireEvent.click(screen.getByTestId("circle-tab-5"));
     const card5 = screen.getByTestId("circle-card-5");
     expect(within(card5).getByText("Curar Ferimentos Leves em Massa")).toBeTruthy();
@@ -663,12 +663,12 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
     // Círculo 5º não aparece desbloqueado (Metamorfo de Guerra não concede círculos extras)
     expect(screen.queryByTestId("circle-tab-5")).toBeNull();
 
-    // 1º círculo: Presa Mágica (Consulta + Rota de combate (parcial))
+    // 1º círculo: Presa Mágica (Parcial + Rota de combate (parcial))
     fireEvent.click(screen.getByTestId("circle-tab-1"));
     const card1 = screen.getByTestId("circle-card-1");
     const fangRow = within(card1).getByText("Presa Mágica").closest("li")!;
     expect(within(fangRow).getByTestId("spell-catalog-support-badge").textContent).toBe(
-      "Selo do catálogo: Consulta",
+      "Selo do catálogo: Parcial",
     );
     expect(within(fangRow).getByTestId("spell-capability-badge").textContent).toContain(
       "Rota de combate (parcial)",
@@ -937,7 +937,7 @@ describe("R0 SlotPicker — ordem elegível, filtro de rota de combate e preserv
     expect(drawer.parentElement?.className).toContain("z-[80]");
     expect(picker.hasAttribute("inert")).toBe(true);
     expect(await within(drawer).findByTestId("spell-capability-panel")).toBeTruthy();
-    expect(within(drawer).getByTestId("compendium-support-badge").textContent).toBe("Consulta");
+    expect(within(drawer).getByTestId("compendium-support-badge").textContent).toBe("Parcial");
 
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: /Painel do Compêndio/i })).toBeNull();
@@ -961,9 +961,9 @@ describe("R0 Compêndio — CompendiumEntryView e CompendiumExplorer com selo se
       { id: "light", catalogLabel: "Consulta", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
       { id: "darkvision", catalogLabel: "Consulta", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
       { id: "see-invisibility", catalogLabel: "Consulta", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
-      { id: "magic-fang", catalogLabel: "Consulta", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
-      { id: "magic-weapon-greater", catalogLabel: "Consulta", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
-      { id: "cure-light-wounds-mass", catalogLabel: "Consulta", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
+      { id: "magic-fang", catalogLabel: "Parcial", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
+      { id: "magic-weapon-greater", catalogLabel: "Parcial", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
+      { id: "cure-light-wounds-mass", catalogLabel: "Parcial", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
       { id: "spikes", catalogLabel: "Parcial", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
       { id: "luminous-armor-greater", catalogLabel: "Parcial", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
       { id: "anyspell-greater", catalogLabel: "Consulta", capabilityLabel: "Requer preparação ritual", capabilityCategory: "ritual-preparation" },

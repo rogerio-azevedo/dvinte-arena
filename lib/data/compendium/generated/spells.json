@@ -8932,12 +8932,14 @@
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Cure Light Wounds, Mass (Conjuração). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: Instantânea. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "You channel positive energy to cure 1d8 points of damage +1 point per caster level (maximum +25) in each selected creature. Like other cure spells, mass cure light wounds deals damage to undead in its area rather than curing them. Each affected undead may attempt a Will save for half damage.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito instantâneo verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "conjuration",
@@ -10130,12 +10132,14 @@
     "summaryPt": "Necromancia · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Proteção contra a Morte (Necromancia). Tempo: 1 ação padrão. Alcance: Toque. Duração: 1 min./level. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "The subject is immune to all death spells, magical death effects, energy drain, and any negative energy effects. This spell doesn’t remove negative levels that the subject has already gained, nor does it affect the saving throw necessary 24 hours after gaining a negative level. Death ward does not protect against other sorts of attacks even if those attacks might be lethal.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile), Arena Local. Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "necromancy",
@@ -18200,12 +18204,14 @@
     "summaryPt": "Abjuração · 1 ação padrão · Alcance: Pessoal · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Movimentação Livre (Abjuração). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 10 min./level. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "This spell enables you or a creature you touch to move and attack normally for the duration of the spell, even under the influence of magic that usually impedes movement, such as paralysis, solid fog, slow, and web. The subject automatically succeeds on any grapple check made to resist a grapple attempt, as well as on grapple checks or Escape Artist checks made to escape a grapple or a pin. The spell also allows the subject to move and attack normally while underwater, even with slashing weapons such as axes and swords or with bludgeoning weapons such as flails, hammers, and maces, provided that the weapon is wielded in the hand rather than hurled. The freedom of movement spell does not, however, allow water breathing. Material Component: A leather thong, bound around the arm or a similar appendage.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "abjuration",
@@ -27197,12 +27203,14 @@
     "summaryPt": "Transmutação · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Presa Mágica (Transmutação). Tempo: 1 ação padrão. Alcance: Toque. Duração: 1 min./level. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "Magic fang gives one natural weapon of the subject a +1 enhancement bonus on attack and damage rolls. The spell can affect a slam attack, fist, bite, or other natural weapon. (The spell does not change an unarmed strike’s damage from nonlethal damage to lethal damage.) Magic fang can be made permanent with a permanency spell.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile), Arena Local. Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "transmutation",
@@ -27869,12 +27877,14 @@
     "summaryPt": "Transmutação · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Magic Weapon, Greater (Transmutação). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: 1 hour/level. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "This spell functions like magic weapon, except that it gives a weapon an enhancement bonus on attack and damage rolls of +1 per four caster levels (maximum +5). Alternatively, you can affect as many as fifty arrows, bolts, or bullets. The projectiles must be of the same kind, and they have to be together (in the same quiver or other container). Projectiles, but not thrown weapons, lose their transmutation when used. (Treat shuriken as projectiles, rather than as thrown weapons, for the purpose of this spell.) Arcane Material Component: Powdered lime and carbon.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [
       "magic-weapon"
     ],
@@ -29263,12 +29273,14 @@
     "summaryPt": "Ilusão · 1 ação padrão · Alcance: Pessoal · Resistência: Nenhum.",
     "descriptionPt": "Imagem Espelhada (Ilusão). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 min./level (D). Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "Several illusory duplicates of you pop into being, making it difficult for enemies to know which target to attack. The figments stay near you and disappear when struck. Mirror image creates 1d4 images plus one image per three caster levels (maximum eight images total). These figments separate from you and remain in a cluster, each within 5 feet of at least one other figment or you. You can move into and through a mirror image. When you and the mirror image separate, observers can’t use vision or hearing to tell which one is you and which the image. The figments may also move through each other. The figments mimic your actions, pretending to cast spells when you cast a spell, drink potions when you drink a potion, levitate when you levitate, and so on. Enemies attempting to attack you or cast spells at you must select from among indistinguishable targets. Generally, roll randomly to see whether the selected target is real or a figment. Any successful attack against an image destroys it. An image’s AC is 10 + your size modifier + your Dex modifier. Figments seem to react normally to area spells (such as looking like they’re burned or dead after being hit by a fireball). While moving, you can merge with and split off from figments so that enemies who have learned which image is real are again confounded. An attacker must be able to see the images to be fooled. If you are invisible or an attacker shuts his or her eyes, the spell has no effect. (Being unable to see carries the same penalties as being blinded.)",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile), Arena Local. Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "illusion",
@@ -41844,12 +41856,14 @@
     "summaryPt": "Abjuração · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Resistência à Magia (Abjuração). Tempo: 1 ação padrão. Alcance: Toque. Duração: 1 min./level. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "The creature gains spell resistance equal to 12 + your caster level.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "abjuration",
