@@ -1,3 +1,4 @@
+import {activateCarriedConditionClocks,advanceConditionClocks,hasAnchoredCondition} from "../condition-clock";
 import { effectiveSpellCasterLevel } from "./spell-cast-metrics";
 import {
   CLERIC_SPONTANEOUS_CURES,
@@ -1189,6 +1190,7 @@ export function startCombat(input: {
     ...dedupeCombatantsByCompanion(input.party),
     ...dedupeCombatantsByCompanion(input.monsters),
   ]);
+  activateCarriedConditionClocks(initialCombatants);
   const flightErrors = validateCombatantFlightState({
     map: input.map,
     combatants: initialCombatants,
@@ -1297,6 +1299,10 @@ function stepTurnIndex(state: CombatState): void {
     state.round += 1;
     log(state, { type: "round", message: `Rodada ${state.round}.` });
   }
+  for(const {targetId,effect} of advanceConditionClocks(state)){
+    const target=state.combatants.find(c=>c.id===targetId);
+    log(state,{type:"condition-end",actorId:targetId,targetId,message:`Efeito encerrado em ${target?.name??targetId}: ${effect.label??effect.effectSpecId}.`});
+  }
 }
 
 function revertTransformationIfDead(state: CombatState, target: Combatant): void {
@@ -1371,7 +1377,8 @@ function skipInactive(state: CombatState, rng: Rng): void {
   if (!anyonePending) return;
   let guard = 0;
   while (state.status === "active" && guard < 50) {
-    const actor = currentActor(state);
+    const actor=state.combatants.find(c=>c.id===state.initiative[state.turnIndex]?.id);
+    if(!actor){stepTurnIndex(state);guard+=1;continue;}
     if (hasCondition(actor, "dead") || actor.hp <= -10 || (actor.kind === "monster" && actor.hp <= 0)) {
       revertTransformationIfDead(state, actor);
       reconcileAirborneAfterStateChange(state, actor, rng, flightHooks(), "abatido no ar");
@@ -1886,7 +1893,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
         revertSizeGrowthEffectsOnCombatant(state, actor, expired, (ev) => log(state, ev));
         syncLegacyCombatantBuffFields(actor);
       }
-      removeCondition(actor, "dazed"); // não prolonga atordoamento de um turno sobre o cower
+      if(!hasAnchoredCondition(actor,"dazed"))removeCondition(actor,"dazed"); // legado de um turno, preserve clock ancorado
       resolveEndOfEffectSacrifices(state, actor, expired, rng);
       handleFlightEffectsRemoved(state, actor, expired, rng, flightHooks(), "expired");
       log(state, { type: "condition", tag: "rebuked", actorId: actor.id, targetId: actor.id,
@@ -1900,7 +1907,18 @@ function skipInactive(state: CombatState, rng: Rng): void {
       continue;
     }
     if (hasCondition(actor, "dazed")) {
-      removeCondition(actor, "dazed");
+      if(!hasAnchoredCondition(actor,"dazed"))removeCondition(actor,"dazed");
+      else {
+        // Target-turn clock still ticks independent ordinary effects.
+        const expired=tickActiveEffects(actor);
+        if(expired.length){
+          revertSizeGrowthEffectsOnCombatant(state,actor,expired,ev=>log(state,ev));
+          syncLegacyCombatantBuffFields(actor);
+          resolveEndOfEffectSacrifices(state,actor,expired,rng);
+          handleFlightEffectsRemoved(state,actor,expired,rng,flightHooks(),"expired");
+          for(const eff of expired)log(state,{type:"condition-end",actorId:actor.id,targetId:actor.id,message:`Efeito encerrado em ${actor.name}: ${eff.label??eff.effectSpecId}.`});
+        }
+      }
       log(state, {
         type: "daze",
         actorId: actor.id,
@@ -2011,7 +2029,7 @@ function finishParalyzedTurn(
   broken: boolean,
   rng: Rng,
 ): void {
-  if (hasCondition(actor, "dazed")) {
+  if (hasCondition(actor, "dazed")&&!hasAnchoredCondition(actor,"dazed")) {
     removeCondition(actor, "dazed");
   }
   const expired = tickActiveEffects(actor);
@@ -2105,7 +2123,7 @@ function flightHooks(): FlightRuntimeHooks {
 }
 
 function advanceTurn(state: CombatState, rng: Rng, fromAction: boolean): void {
-  if (state.status !== "active") return;
+  if (state.status !== "active"||hasPendingCombatResolution(state)) return;
   const actor = currentActor(state);
   if (
     actor.pendingSpellCast &&
@@ -7752,6 +7770,7 @@ function resolveSpellEffect(
       for (const e of tgt.activeEffects ?? []) {
         for (const c of e.conditions) stillHeld.add(c);
       }
+      const rawClaims=new Set(removed.flatMap(e=>e.untrackedConditionClaims??[]));
       for (const e of removed) {
         if (e.effectSpecId === "spell:shield") {
           tgt.spellShieldBonus = 0;
@@ -7761,7 +7780,7 @@ function resolveSpellEffect(
           tgt.feats = tgt.feats.filter((f) => f !== "blessed");
         }
         for (const c of e.conditions) {
-          if (!stillHeld.has(c)) removeCondition(tgt, c);
+          if (!stillHeld.has(c)&&!rawClaims.has(c)) removeCondition(tgt, c);
         }
       }
       revertSizeGrowthEffectsOnCombatant(st, tgt, removed, (ev) => log(st, ev));
@@ -9570,9 +9589,10 @@ function resolveSpellEffect(
       for (const e of target.activeEffects) {
         for (const c of e.conditions) stillHeld.add(c);
       }
+      const rawClaims=new Set(removed.flatMap(e=>e.untrackedConditionClaims??[]));
       for (const e of removed) {
         for (const c of e.conditions) {
-          if (!stillHeld.has(c)) removeCondition(target, c);
+          if (!stillHeld.has(c)&&!rawClaims.has(c)) removeCondition(target, c);
         }
       }
       revertSizeGrowthEffectsOnCombatant(state, target, removed, (ev) => log(state, ev));
@@ -13912,7 +13932,7 @@ function applyActionImpl(
   }
 
   reconcilePendingRollsOnState(next, options.nowMs, { rng, hooks: interactiveHooks() });
-  if (hasBlockingPendingRolls(next)) {
+  if (hasBlockingPendingRolls(next)||(action.type==="end-turn"&&hasPendingCombatResolution(next)&&!next.pendingAoo&&!next.pendingHellfireShield)) {
     throw new Error("Há uma rolagem pendente aguardando resolução antes de continuar.");
   }
 

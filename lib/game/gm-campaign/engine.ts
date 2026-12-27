@@ -1,3 +1,4 @@
+import {detachConditionClocks} from "@/lib/rules/condition-clock";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
 import { glitterdustHidePenalty } from "@/lib/rules/spells/p2-rules";
 import { clearLegacyTemporaryHp, clearTemporaryHp, reconcileTemporaryHpSources } from "@/lib/rules/temporary-hp";
@@ -230,7 +231,8 @@ export function extractHeroVitals(
             (combatant.wildShapeUsesRemaining ?? combatant.wildShapeUsesMax),
         )
       : previousVitals?.wildShapeUsesSpent;
-  const cleanEffects = sanitizePersistedActiveEffects(combatant.activeEffects);
+  const cleanEffects = sanitizePersistedActiveEffects(detachConditionClocks(combatant.activeEffects));
+  const anchoredCarriedConditions=new Set(cleanEffects.filter(e=>e.conditionClock).flatMap(e=>e.conditions));
   const activeTempHp = Math.max(0, Math.floor(combatant.tempHp ?? 0));
   return {
     currentHp: combatant.hp,
@@ -238,7 +240,7 @@ export function extractHeroVitals(
     ...(activeTempHp > 0 ? { tempHp: activeTempHp } : {}),
     ...(combatant.tempHpSources ? {tempHpSources:structuredClone(combatant.tempHpSources)} : {}),
     nonlethalDamage: Math.max(0, Math.floor(combatant.nonlethalDamage ?? 0)),
-    conditions: combatant.conditions.filter((c) => PERSISTENT_OUT_OF_COMBAT_CONDITIONS.has(c)),
+    conditions: combatant.conditions.filter((c) => PERSISTENT_OUT_OF_COMBAT_CONDITIONS.has(c)||anchoredCarriedConditions.has(c)),
     activeEffects: cleanEffects,
     spentPreparedEntryIds: mergedSpent,
     ...(hasAnyspellPreps ? { anyspellPreparations } : {}),

@@ -807,6 +807,10 @@ export function sanitizeActiveEffectsForViewer(
     if (eff.hiddenFromPlayers || eff.visibility === "gm-only") continue;
     if (eff.visibility === "owner-only" && !opts.isOwner) continue;
     const cloned = structuredClone(eff);
+    // Internal clock carries caster/tied initiative IDs and cannot be exposed
+    // in a player-facing sheet or fog projection; remaining seconds suffice.
+    delete cloned.conditionClock;
+    delete cloned.untrackedConditionClaims;
     const hiddenController = Boolean(
       cloned.mentalInfluence &&
         opts.hiddenActorIds?.has(cloned.mentalInfluence.controllerActorId),
