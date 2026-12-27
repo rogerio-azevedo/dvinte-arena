@@ -1,0 +1,148 @@
+/** Pure summon lifecycle and exact selection/placement proposal. No runtime
+ * creature, spell registration, RNG, XP, loot or global character mutation. */
+import { getMonster, isArenaMonsterId } from "@/lib/data/srd/monsters";
+import { distanceFeet, inBounds, keyOf } from "@/lib/rules/grid";
+import { footprintCells } from "@/lib/rules/terrain";
+import type { Position } from "@/lib/rules/types";
+import { SUMMON_OPTIONS,spellTier,type Alignment,type Descriptor,type SummonSpellId,type SummonOption } from "./catalog";
+
+type Count="one"|"d3"|"d4+1";
+interface HostStart {
+  actionId:string; encounterId:string; actorId:string; controllerId:string;
+  expectedRevision:number; spellId:SummonSpellId; optionKey:string; optionTier:1|2|3;
+  count:Count; casterLevel:number; casterTurn:number; spellSource:"cleric"|"druid"|"ranger"|"bard"|"sorcerer"|"wizard"|"blackguard";
+  casterAlignment?:Alignment; deityAlignment?:Alignment; divineNoDeity?:boolean;
+  /** Caller resolved and authorized exact owned slot/components/school/turn. */
+  sourceAuthorized:boolean; componentsAvailable:boolean; canConcentrate:boolean;
+}
+interface HostCompletion {
+  actionId:string; encounterId:string; actorId:string; expectedRevision:number; casterTurn:number;
+  uninterrupted:boolean; concentrationSucceeded:boolean;
+  /** Host-provided current flat grid snapshot / target-cell observations. */
+  casterPosition:Position; width:number; height:number; knownCells:readonly string[];
+  blockedCells:readonly string[]; occupiedCells:readonly string[]; lineOfEffectCells:readonly string[];
+  aquaticCells:readonly string[]; environmentVerified:boolean; flatGeometryVerified:boolean;
+  positions:readonly Position[];
+  /** Exact canonical die result, recorded only in host context after casting. */
+  countDie?:number;
+}
+const confirmedStart=new WeakSet<object>(),confirmedCompletion=new WeakSet<object>(),confirmedPlan=new WeakSet<object>(),confirmedDespawn=new WeakSet<object>();
+function freeze<T>(v:T):T{if(v&&typeof v==="object"&&!Object.isFrozen(v)){Object.freeze(v);for(const x of Object.values(v))freeze(x);}return v;}
+/** Internal only. These factories are not authorization: ingress must construct
+ * from host data. JSON roundtrip/plain user input cannot impersonate a seal. */
+export function confirmSummonStart(input:HostStart):Readonly<HostStart>{const x=freeze(structuredClone(input));confirmedStart.add(x);return x;}
+export function confirmSummonCompletion(input:HostCompletion):Readonly<HostCompletion>{const x=freeze(structuredClone(input));confirmedCompletion.add(x);return x;}
+
+type Neutral={status:"host-managed";messagePt:string};
+const neutral:Neutral=Object.freeze({status:"host-managed",messagePt:"A invocação aguarda validação."});
+type Blocked={kind:"manual"|"blocked";reason:string;public:Neutral};
+function no(kind:Blocked["kind"],reason:string):Blocked{return {kind,reason,public:neutral};}
+function opposes(a:Alignment,d:Descriptor){return (d==="good"&&a.endsWith("M"))||(d==="evil"&&a.endsWith("B"))||(d==="law"&&a.startsWith("C"))||(d==="chaos"&&a.startsWith("L"));}
+export interface CastingPlan {
+  kind:"casting";executable:false;actionId:string;encounterId:string;actorId:string;controllerId:string;
+  revisionAtStart:number; spellId:SummonSpellId;option:Readonly<SummonOption>;count:Count;casterLevel:number;
+  startedCasterTurn:number;completionCasterTurn:number;rangeFeet:number;public:Neutral;
+  requiresExactSlotAndFullRoundCommit:true; durationStartsOnCompletion:true;
+}
+export interface SummonProposalActor {
+  /** Identifier purely proposed, not combatants; independent temporary entity, no global counterpart. */
+  id:string;sourceMonsterId:string;ownerActorId:string;controllerId:string;position:Position;
+  alignment:Alignment; expiresBeforeCasterTurn:number;
+  actsImmediatelyOnCasterTurn:true; initiativePolicy:"act-on-caster-turn-not-extra-roll";
+  defaultBehavior:"attack-enemies"; directsOtherActionsOnlyIfCanCommunicate:true;
+  temporary:true; companion:false; awardsXP:false; dropsLoot:false; persistentInventory:false;
+  cannotSummon:true; cannotTeleportOrPlanarTravel:true;
+}
+export interface CompletedPlan {
+  kind:"completed";executable:false;actionId:string;encounterId:string;actorId:string;
+  expiresBeforeCasterTurn:number;actors:readonly SummonProposalActor[];despawnedActorIds:readonly string[];public:Neutral;
+}
+export type SummonLifecycle=CastingPlan|CompletedPlan|{kind:"interrupted";actionId:string;encounterId:string;actorId:string;public:Neutral}|{kind:"expired";actionId:string;encounterId:string;actorId:string;despawnedActorIds:readonly string[];public:Neutral};
+function uniqueKey(s:string){return encodeURIComponent(s);}
+export function planSummonStart(ctx:Readonly<HostStart>):CastingPlan|Blocked{
+  if(!confirmedStart.has(ctx))return no("blocked","unconfirmed-host-source");
+  const spell=spellTier(ctx.spellId);
+  if(!spell||!ctx.sourceAuthorized||!ctx.componentsAvailable||!ctx.canConcentrate)return no("blocked","illegal-cast");
+  if(!ctx.actionId||!ctx.encounterId||!ctx.actorId||!ctx.controllerId||!Number.isSafeInteger(ctx.expectedRevision)||ctx.expectedRevision<0||
+    !Number.isSafeInteger(ctx.casterLevel)||ctx.casterLevel<1||!Number.isSafeInteger(ctx.casterTurn)||ctx.casterTurn<0)return no("blocked","invalid-cast-values");
+  const list=spell.family==="monster"?["cleric","bard","sorcerer","wizard",...(spell.tier===1?["blackguard"]:[])]:["druid","ranger"];
+  if(!list.includes(ctx.spellSource))return no("blocked","not-on-list");
+  const option=SUMMON_OPTIONS.find(o=>o.family===spell.family&&o.tier===ctx.optionTier&&o.key===ctx.optionKey);
+  if(!option)return no("blocked","not-in-exact-tier");
+  const delta=spell.tier-option.tier;
+  if((delta===0?ctx.count!=="one":delta===1?ctx.count!=="d3":delta===2?ctx.count!=="d4+1":true))return no("blocked","quantity-not-legal");
+  const divineAlignmentRestricted=ctx.spellSource==="cleric"||ctx.spellSource==="druid";
+  if(divineAlignmentRestricted){
+    if(!ctx.casterAlignment||(!ctx.deityAlignment&&!ctx.divineNoDeity))return no("manual","unknown-divine-alignment");
+    if(option.descriptors.some(d=>opposes(ctx.casterAlignment!,d)||(ctx.deityAlignment&&opposes(ctx.deityAlignment,d))))return no("blocked","opposed-descriptor");
+  }
+  // These entries cannot silently use the untemplated base/satyr with pipes.
+  if(option.template||option.variantManual||!option.baseMonsterId||!isArenaMonsterId(option.baseMonsterId))return no("manual","exact-monster-variant-not-implemented");
+  const plan:CastingPlan=freeze({kind:"casting",executable:false,actionId:ctx.actionId,encounterId:ctx.encounterId,actorId:ctx.actorId,controllerId:ctx.controllerId,
+    revisionAtStart:ctx.expectedRevision,spellId:ctx.spellId,option,count:ctx.count,casterLevel:ctx.casterLevel,
+    startedCasterTurn:ctx.casterTurn,completionCasterTurn:ctx.casterTurn+1,rangeFeet:25+5*Math.floor(ctx.casterLevel/2),public:neutral,
+    requiresExactSlotAndFullRoundCommit:true,durationStartsOnCompletion:true});
+  confirmedPlan.add(plan);return plan;
+}
+/** Future host must persist lifecycle keyed by encounter/actor/actionId in same
+ * CAS transaction as resource debit. Calling start twice cannot grant anything. */
+export function interruptSummon(plan:SummonLifecycle):SummonLifecycle{
+  return plan.kind==="casting"?freeze({kind:"interrupted",actionId:plan.actionId,encounterId:plan.encounterId,actorId:plan.actorId,public:neutral}):plan;
+}
+export function completeSummon(plan:SummonLifecycle,ctx:Readonly<HostCompletion>):SummonLifecycle|Blocked{
+  if(!confirmedCompletion.has(ctx))return no("blocked","unconfirmed-host-outcome");
+  if(plan.actionId!==ctx.actionId||plan.encounterId!==ctx.encounterId||plan.actorId!==ctx.actorId)return no("blocked","wrong-occurrence");
+  // Terminal same-occurrence idempotency, no re-spawn on retry/reload.
+  if(plan.kind!=="casting")return plan;
+  // On reload the host must reconstruct from its stored, authorized start snapshot;
+  // serialized casting plans alone do not authenticate the source or selection.
+  if(!confirmedPlan.has(plan))return no("blocked","unconfirmed-casting-plan");
+  if(!Number.isSafeInteger(ctx.expectedRevision)||ctx.expectedRevision<plan.revisionAtStart)return no("blocked","stale-revision");
+  if(!ctx.uninterrupted||!ctx.concentrationSucceeded)return interruptSummon(plan);
+  if(ctx.casterTurn!==plan.completionCasterTurn)return no("blocked","not-completion-boundary");
+  if(!ctx.environmentVerified||!ctx.flatGeometryVerified)return no("manual","unmodeled-environment");
+  const id=plan.option.baseMonsterId;
+  if(plan.option.template||plan.option.variantManual||!id||!isArenaMonsterId(id))return no("manual","variant-not-modeled");
+  const roll=ctx.countDie;
+  const count=plan.count==="one"?(roll===undefined?1:0):plan.count==="d3"?(Number.isInteger(roll)&&roll!>=1&&roll!<=3?roll!:0):(Number.isInteger(roll)&&roll!>=1&&roll!<=4?roll!+1:0);
+  if(count<1||ctx.positions.length!==count)return no("blocked","invalid-canonical-count-or-placements");
+  const m=getMonster(id), known=new Set(ctx.knownCells),blocked=new Set(ctx.blockedCells),occupied=new Set(ctx.occupiedCells),loe=new Set(ctx.lineOfEffectCells),water=new Set(ctx.aquaticCells);
+  if(!Number.isSafeInteger(ctx.width)||ctx.width<=0||!Number.isSafeInteger(ctx.height)||ctx.height<=0||
+    !Number.isInteger(ctx.casterPosition.x)||!Number.isInteger(ctx.casterPosition.y)||!inBounds(ctx.casterPosition,ctx))return no("blocked","invalid-board");
+  const used=new Set<string>();
+  for(const pos of ctx.positions){
+    if(!Number.isInteger(pos.x)||!Number.isInteger(pos.y)||distanceFeet(ctx.casterPosition,pos)>plan.rangeFeet)return no("blocked","invalid-range");
+    for(const c of footprintCells(pos,m.size)){
+      const key=keyOf(c);
+      if(!inBounds(c,ctx)||!known.has(key)||!loe.has(key)||blocked.has(key)||occupied.has(key)||used.has(key))return no("blocked","invalid-placement");
+      if((plan.option.aquaticOnly||m.aquatic)&&!water.has(key))return no("blocked","unsupported-habitat");
+      used.add(key);
+    }
+  }
+  for(const pos of ctx.positions)for(const other of ctx.positions)if(distanceFeet(pos,other)>30)return no("blocked","summons-too-far-apart");
+  const expires=ctx.casterTurn+plan.casterLevel;
+  const prefix=[plan.encounterId,plan.actorId,plan.actionId].map(uniqueKey).join(":");
+  const actors=ctx.positions.map((position,i):SummonProposalActor=>({id:"summon:"+prefix+":"+i,sourceMonsterId:id,ownerActorId:plan.actorId,controllerId:plan.controllerId,
+    position:{...position},alignment:plan.option.alignment,expiresBeforeCasterTurn:expires,actsImmediatelyOnCasterTurn:true,initiativePolicy:"act-on-caster-turn-not-extra-roll",
+    defaultBehavior:"attack-enemies",directsOtherActionsOnlyIfCanCommunicate:true,temporary:true,companion:false,awardsXP:false,dropsLoot:false,persistentInventory:false,cannotSummon:true,cannotTeleportOrPlanarTravel:true}));
+  return freeze({kind:"completed",executable:false,actionId:plan.actionId,encounterId:plan.encounterId,actorId:plan.actorId,expiresBeforeCasterTurn:expires,actors,despawnedActorIds:[],public:neutral});
+}
+export function expireSummon(plan:SummonLifecycle,casterTurn:number):SummonLifecycle{
+  if(plan.kind!=="completed"||!Number.isSafeInteger(casterTurn)||casterTurn<plan.expiresBeforeCasterTurn)return plan;
+  return freeze({kind:"expired",actionId:plan.actionId,encounterId:plan.encounterId,actorId:plan.actorId,despawnedActorIds:[...plan.despawnedActorIds,...plan.actors.map(a=>a.id)],public:neutral});
+}
+export function summonPublicPendingStatus(plan:SummonLifecycle|Blocked):Neutral{return plan.public;}
+
+interface HostDespawn { actionId:string;encounterId:string;ownerActorId:string;reason:"slain"|"dismissed"|"encounter-ended";temporaryActorId?:string;hostAuthorized:boolean }
+/** Host only: death/dismissal/encounter close are authoritative facts, not player overrides. */
+export function confirmSummonDespawn(input:HostDespawn):Readonly<HostDespawn>{const x=freeze(structuredClone(input));confirmedDespawn.add(x);return x;}
+export function despawnSummon(plan:SummonLifecycle,ctx:Readonly<HostDespawn>):SummonLifecycle|Blocked{
+  if(!confirmedDespawn.has(ctx)||!ctx.hostAuthorized||plan.actionId!==ctx.actionId||plan.encounterId!==ctx.encounterId||plan.actorId!==ctx.ownerActorId)return no("blocked","invalid-despawn-origin");
+  if(plan.kind!=="completed")return plan;
+  const remove=ctx.reason==="slain"?plan.actors.filter(a=>a.id===ctx.temporaryActorId):plan.actors;
+  if(!remove.length){if(ctx.temporaryActorId&&plan.despawnedActorIds.includes(ctx.temporaryActorId))return plan;return no("blocked","unknown-temporary-actor");}
+  const ids=new Set(remove.map(a=>a.id)),remaining=plan.actors.filter(a=>!ids.has(a.id));
+  const gone=[...plan.despawnedActorIds,...ids];
+  if(!remaining.length)return freeze({kind:"expired",actionId:plan.actionId,encounterId:plan.encounterId,actorId:plan.actorId,despawnedActorIds:gone,public:neutral});
+  return freeze({...plan,actors:remaining,despawnedActorIds:gone});
+}
