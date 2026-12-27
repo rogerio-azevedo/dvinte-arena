@@ -13886,17 +13886,22 @@ function applyPendingReaction(
   resumeAfterAoo(state, rng, aooMode);
 }
 
+/** Pure eligibility shared by the private Mesa pilot projection and execution. */
+export function canBeginVerifiedR4HostCast(state:CombatState,preflight:R4Preflight,ctx:R4RuntimeHostContext):boolean{
+  if(!isApprovedR4PreflightForState(preflight,state)||preflight.intent.sessionId!==ctx.sessionId||preflight.intent.expectedRevision!==ctx.currentRevision||
+    ctx.nextRevision!==ctx.currentRevision+1||state.status!=="active"||!state.interactiveRolls?.enabled||state.interactiveRolls.phase!=="combat"||
+    hasPendingCombatResolution(state)||hasBlockingPendingRolls(state)||state.interactiveRolls.settledR4Casts?.some(r=>r.actionId===preflight.intent.actionId))return false;
+  const actor=state.combatants.find(c=>c.id===state.initiative[state.turnIndex]?.id);
+  if(!actor||actor.id!==preflight.intent.actorId||!actor.ownerId||!canAct(actor)||!hasStandardAction(actor)||!canCastSpellInCurrentForm(actor).allowed||
+    threatenedByEnemy(state,actor))return false;
+  const entry=actor.preparedEntries?.find(e=>e.entryId===preflight.intent.preparedEntryId);
+  return Boolean(entry&&!entry.spent&&entry.spellId===preflight.intent.spellId&&entry.circle===7&&!entry.viaAnyspell&&!entry.preparedMetamagic);
+}
 /** Host-only Mesa pilot start. No global cast route/availability or badge. */
 export function beginVerifiedR4HostCast(state:CombatState,preflight:R4Preflight,ctx:R4RuntimeHostContext,nowMs:number):CombatState{
-  if(!isApprovedR4PreflightForState(preflight,state)||preflight.intent.sessionId!==ctx.sessionId||preflight.intent.expectedRevision!==ctx.currentRevision||
-    ctx.nextRevision!==ctx.currentRevision+1||!state.interactiveRolls?.enabled||state.interactiveRolls.phase!=="combat"||
-    hasPendingCombatResolution(state)||hasBlockingPendingRolls(state)||state.interactiveRolls.settledR4Casts?.some(r=>r.actionId===preflight.intent.actionId))
-    throw Error("Conjuração indisponível para execução automática.");
+  if(!canBeginVerifiedR4HostCast(state,preflight,ctx))throw Error("Conjuração indisponível para execução automática.");
   const next=cloneState(state),actor=currentActor(next);
-  const entry=actor.preparedEntries?.find(e=>e.entryId===preflight.intent.preparedEntryId);
-  if(actor.id!==preflight.intent.actorId||!actor.ownerId||!canAct(actor)||!hasStandardAction(actor)||!canCastSpellInCurrentForm(actor).allowed||
-    threatenedByEnemy(next,actor)||!entry||entry.spent||entry.spellId!==preflight.intent.spellId||entry.circle!==7||entry.viaAnyspell||entry.preparedMetamagic)
-    throw Error("Conjuração indisponível para execução automática.");
+  const entry=actor.preparedEntries!.find(e=>e.entryId===preflight.intent.preparedEntryId)!;
   // Exact reference preparation debit only on this sealed internal host path.
   entry.spent=true;
   const legacy=actor.spells.find(e=>e.id===entry.spellId&&e.remaining>0);if(legacy)legacy.remaining-=1;

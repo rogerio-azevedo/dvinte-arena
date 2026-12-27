@@ -1,4 +1,5 @@
 "use client";
+import {R4GmPilotPanel,R4OwnerPilotPanel} from "./R4PilotPanel";
 import { UnseenPresenceBadge } from "@/components/arena/UnseenPresenceBadge";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -3293,6 +3294,8 @@ function SessionTableLive({
             {/* ABA AÇÕES / CENA */}
             {sideTab === "actions" && (
               <div className="space-y-3 text-xs">
+                {snapshot.viewerRole==="player"&&snapshot.r4Pilot&&<R4OwnerPilotPanel view={snapshot.r4Pilot} busy={busy||paused} onSend={sendCommand}/>}
+                {snapshot.viewerRole==="gm"&&snapshot.r4Pilot&&<R4GmPilotPanel key={snapshot.revision} revision={snapshot.revision} view={snapshot.r4Pilot} busy={busy||paused} onSend={sendCommand}/>}
                 {!snapshot.encounter ? (
                   <>
                     <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#221812] p-3">
@@ -4409,6 +4412,7 @@ function SessionTableLive({
           )}
           {mobileSheet === "gm" && isGmUi && snapshot.viewerRole === "gm" && (
             <div className="space-y-3">
+              {snapshot.r4Pilot&&<R4GmPilotPanel key={snapshot.revision} revision={snapshot.revision} view={snapshot.r4Pilot} busy={busy||paused} onSend={sendCommand}/>}
               {activeActor && !isActorNonPlayer && (
                 <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#221812] p-2.5 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -4583,6 +4587,7 @@ function SessionTableLive({
           )}
           {mobileSheet === "table" && !isGmUi && (
             <div className="space-y-3 text-xs">
+              {snapshot.viewerRole==="player"&&snapshot.r4Pilot&&<R4OwnerPilotPanel view={snapshot.r4Pilot} busy={busy||paused} onSend={sendCommand} onStarted={()=>setMobileSheet(null)}/>}
               {snapshot.phase === "scene" && !isTheaterMode && myHeroBuild && myMemberVitals && (
                   <SceneBuffPanel build={myHeroBuild} vitals={myMemberVitals}
                     targets={snapshot.scene.party.map(h=>({id:h.id,name:h.name}))}

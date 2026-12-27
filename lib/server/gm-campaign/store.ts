@@ -1,6 +1,6 @@
-import {isR4PublicScene,startR4PilotFromRun} from "./r4-host-runtime-store";
+import {isR4PublicScene,startR4PilotFromRun,preflightR4PilotFromRun} from "./r4-host-runtime-store";
 import {cancelR4Runtime} from "@/lib/rules/spells/r4-host-runtime";
-import {authorR4HostFacts,captureR4Origins} from "./r4-host-facts";
+import {authorR4HostFacts,captureR4Origins,resolveR4PersistedFacts} from "./r4-host-facts";
 import { resolveSafeMusicSessionPreset } from "@/lib/audio/music-catalog";
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
@@ -2682,10 +2682,48 @@ export async function readGmSessionSnapshot(
           }).verified
         : undefined;
 
+      let r4PlayerPilot:import("@/lib/game/gm-campaign/types").R4PlayerPilotView|undefined;
+      let r4GmPilot:import("@/lib/game/gm-campaign/types").R4GmPilotView|undefined;
+      if(runData&&sess.activeRunId&&sess.phase==="combat"&&runData.combat.status==="active"){
+        const pending=runData.combat.interactiveRolls?.pendingR4Cast;
+        const publicScene=isR4PublicScene(runData);
+        const first=runData.combat.combatants[0];
+        const currentFacts=!!first&&runData.r4HostFacts?.allowWordPilot===true&&
+          resolveR4PersistedFacts(runData,{campaignId,sessionId,runId:sess.activeRunId,revision:sess.revision},first.id).kind==="verified";
+        if(member.role==="gm"&&!effectivePlayerView&&(pending||runData.r4CapturedOrigins?.some(o=>o.entries.some(e=>e.spellId==="dictum")))){
+          r4GmPilot={status:pending?"pending":currentFacts&&publicScene?"confirmed":"manual",publicScene,actors:runData.combat.combatants.map(c=>({
+            actorId:c.id,name:c.name,alignment:c.alignment,hitDiceCount:c.hitDiceCount,creatureType:c.undead?"undead":c.construct?"construct":c.creatureType?.split("(")[0]?.trim().toLowerCase().replaceAll(" ","-"),
+          }))};
+        }else if(member.role==="player"){
+          const hero=heroByUser.get(userId);
+          const actor=hero&&runData.combat.combatants.find(c=>c.id===hero.id&&c.ownerId===userId);
+          const wordEntries=actor?.preparedEntries?.filter(e=>e.spellId==="dictum"&&e.circle===7&&!e.spent)??[];
+          const ownPending=Boolean(actor&&pending?.intent.actorId===actor.id);
+          if(hero&&actor&&(wordEntries.length||ownPending)){
+            r4PlayerPilot={entries:[],pending:ownPending};
+            if(!pending&&publicScene&&currentFacts&&!sess.scene.pendingCheckRequests?.length&&
+              !activePcLeases.some(l=>l.combatantId===actor.id&&l.status==="active"&&l.expiresAtMs>nowMs)){
+              let delegationActive=false;
+              try{
+                const [del]=await tx.select().from(gmCopilotCombatDelegation).where(and(eq(gmCopilotCombatDelegation.encounterRunId,sess.activeRunId),eq(gmCopilotCombatDelegation.status,"active"))).orderBy(desc(gmCopilotCombatDelegation.createdAt)).limit(1);
+                delegationActive=!!del&&del.expiresAt.getTime()>nowMs;
+              }catch(err){if(!isMissingCopilotRelationError(err))throw err;}
+              if(!delegationActive){
+                for(const entry of wordEntries){
+                  const proof=preflightR4PilotFromRun({run:runData,campaignId,context:{sessionId,runId:sess.activeRunId,currentRevision:sess.revision,nextRevision:sess.revision+1},hero:{heroId:hero.id,userId,alias:member.alias,build:hero.build,vitals:hero.vitals},actorId:actor.id,requesterUserId:userId,preparedEntryId:entry.entryId,spellId:"dictum",actionId:"r4-ui-preflight:"+entry.entryId,nowMs});
+                  if(proof)r4PlayerPilot.entries.push({actorId:actor.id,preparedEntryId:entry.entryId,spellId:"dictum"});
+                }
+              }
+            }
+          }
+        }
+      }
+
       return projectSessionSnapshot({
         campaignId: camp.id,
         campaignTitle: camp.title,
         privateNotes: member.role === "gm" ? (camp.privateNotes ?? "") : undefined,
+        r4PlayerPilot,r4GmPilot,
         sessionId: sess.id,
         phase: sess.phase,
         revision: sess.revision,
@@ -2985,7 +3023,7 @@ export async function executeGmSessionCommand(
 
     const member = await requireActiveMember(tx, campaignId, userId);
     const isGm = member.role === "gm";
-    if(envelope.command.type==="gm_set_r4_scene_facts"&&!isGm)throw new GmCampaignError("Apenas o mestre pode adjudicar fatos da cena.",403);
+    if((envelope.command.type==="gm_set_r4_scene_facts"||envelope.command.type==="gm_disable_r4_pilot")&&!isGm)throw new GmCampaignError("Apenas o mestre pode adjudicar fatos da cena.",403);
     const [camp] = await tx
       .select()
       .from(gmCampaign)
@@ -4929,6 +4967,17 @@ export async function executeGmSessionCommand(
         await tx.update(gmEncounterRun).set({data:run,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
         await syncCombatHeroVitals(tx,campaignId,run,nowIso);
         await appendEvent(tx,{campaignId,sessionId,visibility:"public",kind:"combat",actorUserId:userId,summary:"A conjuração foi interrompida."});
+        break;
+      }
+
+      case "gm_disable_r4_pilot": {
+        if(!isGm)throw new GmCampaignError("Apenas o mestre pode desativar o piloto.",403);
+        if(sess.phase!=="combat"||!activeRunRow||activeRunRow.status!=="active")throw new GmCampaignError("Encontro ativo necessário.",409);
+        const run=structuredClone(activeRunRow.data);
+        if(run.combat.interactiveRolls?.pendingR4Cast)throw new GmCampaignError("Resolva ou interrompa a conjuração pendente.",409);
+        delete run.r4HostFacts;
+        await tx.update(gmEncounterRun).set({data:run,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
+        await appendEvent(tx,{campaignId,sessionId,visibility:"gm-secret",kind:"system",actorUserId:userId,summary:"Piloto Palavras Divinas desativado."});
         break;
       }
 

@@ -58,8 +58,23 @@ describe.skipIf(!url)("R4 host-only pilot — actual GM store/P3, disposable Pos
   await expect(command(player.id,start,rev)).rejects.toThrow(/indisponível/);
   const intrinsicImmunities={immuneToSonic:false,immuneToDeafness:false,immuneToSlow:false,immuneToBlindness:false,immuneToDaze:false,immuneToWeakened:false,immuneToStun:false,immuneToParalysis:false,immuneToMindAffecting:false,immuneToConfusion:false,immuneToBanishment:false,immuneToInstantKill:false,hasStrengthScore:true,mindless:false,sightless:false};
   const facts:R4GmFactsInput={allowWordPilot:true,currentPlaneId:"qa-material",currentPlaneIsTransitive:false,actors:fixture.combat.combatants.map(c=>({actorId:c.id,creatureType:c.kind==="pc"?"humanoid":c.id===giant.id?"giant":"animal",intrinsicImmunities,alignment:c.alignment??"N",hitDiceCount:c.hitDiceCount??2,homePlaneId:"qa-material",isExtraplanar:false,canHearNaturally:true,canSpeakNaturally:c.kind==="pc",subtypes:[]}))};
+  const readOwner=()=>store.readGmSessionSnapshot(player.id,camp.id,session.sessionId);
+  expect((await readOwner()).r4Pilot).toEqual({entries:[],pending:false});
+  expect((await snap()).r4Pilot).toMatchObject({status:"manual"});
   await command(gm.id,{type:"gm_set_r4_scene_facts",facts});
   rev=(await snap()).revision;
+  expect((await snap()).r4Pilot).toMatchObject({status:"confirmed"});
+  expect((await readOwner()).r4Pilot).toEqual({entries:[{actorId:casterId,preparedEntryId:entry.entryId,spellId:"dictum"}],pending:false});
+  expect((await store.readGmSessionSnapshot(ally.id,camp.id,session.sessionId)).r4Pilot).toBeUndefined();
+  expect((await store.readGmSessionSnapshot(gm.id,camp.id,session.sessionId,{viewAsPlayer:true,asHeroId:casterId})).r4Pilot).toBeUndefined();
+  expect(JSON.stringify(await readOwner())).not.toContain("qa-material");
+  expect(JSON.stringify(await readOwner())).not.toContain("intrinsicImmunities");
+  await expect(command(player.id,{type:"gm_disable_r4_pilot"},rev)).rejects.toThrow(/mestre/i);
+  await command(gm.id,{type:"gm_disable_r4_pilot"},rev);
+  expect((await readOwner()).r4Pilot).toEqual({entries:[],pending:false});
+  await command(gm.id,{type:"gm_set_r4_scene_facts",facts});
+  rev=(await snap()).revision;
+  expect((await readOwner()).r4Pilot).toEqual({entries:[{actorId:casterId,preparedEntryId:entry.entryId,spellId:"dictum"}],pending:false});
   await expect(command(gm.id,start,rev)).rejects.toThrow(/indisponível/);
   await expect(command(ally.id,start,rev)).rejects.toThrow(/indisponível/);
   await expect(command(player.id,{...start,preparedEntryId:"fake"},rev)).rejects.toThrow(/indisponível/);
@@ -75,6 +90,8 @@ describe.skipIf(!url)("R4 host-only pilot — actual GM store/P3, disposable Pos
   expect(pending.data.combat.combatants.find(c=>c.id===casterId)?.usedStandard).toBe(true);
   expect(pending.data.combat.combatants.find(c=>c.id===casterId)?.conditions).not.toContain("deafened");
   const playerView=await store.readGmSessionSnapshot(player.id,camp.id,session.sessionId);
+  expect(playerView.r4Pilot).toEqual({entries:[],pending:true});
+  expect((await snap()).r4Pilot).toMatchObject({status:"pending"});
   expect(JSON.stringify(playerView)).not.toContain("pendingR4Cast");expect(JSON.stringify(await snap())).not.toContain("pendingR4Cast");
   const roll={type:"combat_action",action:{type:"resolve-roll",actorId:casterId,rollRequestId:ir.pending[0]!.id}} as const;
   await expect(command(ally.id,roll,rev+1)).rejects.toBeTruthy();
@@ -103,6 +120,7 @@ describe.skipIf(!url)("R4 host-only pilot — actual GM store/P3, disposable Pos
    expect(unit.conditions).toContain("deafened");
    expect(unit.activeEffects?.find(e=>e.effectSpecId==="spell:dictum:deafened")?.conditionClock?.mode).toBe("caster-initiative");
   }
+  expect((await readOwner()).r4Pilot).toBeUndefined();
   expect((await snap()).encounter!.legalActions?.some(a=>a.type==="cast"&&a.spellId==="dictum")).toBe(false);
   expect(await db.select().from(schema.character).where(eq(schema.character.id,casterBuild.id))).toEqual(beforeGlobal);
  });
