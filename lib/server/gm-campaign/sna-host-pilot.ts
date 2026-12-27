@@ -23,6 +23,7 @@ import type {CharacterBuild,Combatant,CombatAction,CombatState} from "@/lib/rule
 import {prepareSummonSubturn,currentSummonSubturnActorId} from "@/lib/rules/spells/p3b-summoning/subturn-scheduler";
 import {chooseVerifiedSnaAutomaticAction} from "@/lib/rules/spells/p3b-summoning/engine-pilot-ai";
 import {chooseMonsterAction} from "@/lib/ai/tactics";
+import {isSnaMesaWritePolicyLocked} from "./sna-pilot-write-guard";
 
 const key=z.string().min(1).max(180);
 /** Owner DTO: exact preparation only; actor, spell, source, controller,
@@ -309,8 +310,7 @@ export function publicSnaMesaPilotResult(result:Result){void result;return neutr
  * artifact/lease/copilot and timer routes, not merely the main command switch.
  * No client-supplied "public" flag, capability, or authentication callback. */
 export function hasSnaMesaPublicPilotPolicy(run:GmEncounterRunData,privateRun:SnaMesaPrivateRunV1|undefined):boolean{
- return Boolean(run.combat.temporarySummonsHost?.enginePilot||
-   privateRun?.facts?.allowWolfPilot&&!Object.keys(run.combat.temporarySummonsHost?.occurrences??{}).length);
+ return isSnaMesaWritePolicyLocked(run,privateRun);
 }
 const allowedPublicActions=new Set<CombatAction["type"]>(["attack","full-attack","move","five-foot-step","charge","total-defense","end-turn",
  "resolve-roll","resolve-rolls-batch","aoo","decline-aoo"]);

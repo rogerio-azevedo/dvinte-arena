@@ -1,3 +1,4 @@
+import {assertNoSnaMesaWritePolicy,isSnaMesaWritePolicyLocked} from "./sna-pilot-write-guard";
 import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { db } from "@/lib/db/client";
@@ -548,7 +549,7 @@ export async function reclaimOwnerLeasesOnPresenceTx(
       )
       .for("update");
     const ir = runRow?.data.combat.interactiveRolls;
-    if (runRow && ir?.enabled && ir.pending.length > 0) {
+    if (runRow && !isSnaMesaWritePolicyLocked(runRow.data) && ir?.enabled && ir.pending.length > 0) {
       const reclaimedCombatantIds = new Set(lockedLeases.map((l) => l.combatantId));
       const nextData = structuredClone(runRow.data);
       const nextIr = nextData.combat.interactiveRolls!;
@@ -844,6 +845,7 @@ export async function createPcControlLeaseAsGm(params: {
         throw new GmCampaignError("Não há encontro ativo em andamento.", 409, sess.revision);
       }
 
+      assertNoSnaMesaWritePolicy(runRow.data,sess.revision);
       const target = runRow.data.combat.combatants.find((c) => c.id === input.combatantId);
       if (!target) {
         throw new GmCampaignError("Combatente não encontrado neste encontro.", 404);
@@ -1219,7 +1221,7 @@ export async function revokeOrReclaimPcControlLease(params: {
         )
         .for("update");
       const ir = runRow?.data.combat.interactiveRolls;
-      if (runRow && ir?.enabled && ir.pending.length > 0) {
+      if (runRow && !isSnaMesaWritePolicyLocked(runRow.data) && ir?.enabled && ir.pending.length > 0) {
         const nextData = structuredClone(runRow.data);
         const nextIr = nextData.combat.interactiveRolls!;
         const nowMs = now.getTime();

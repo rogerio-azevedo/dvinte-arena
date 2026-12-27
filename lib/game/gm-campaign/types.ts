@@ -1,3 +1,4 @@
+import type {SnaMesaPrivateRunV1} from "@/lib/server/gm-campaign/sna-host-pilot";
 import type {R4GmFactsInput,R4PersistedHostFacts,R4CapturedOrigin} from "@/lib/rules/spells/r4-scene-facts";
 import type { BoardScenePreset } from "@/lib/minis/caravan-scenery";
 import type { MusicSessionPresetId } from "@/lib/audio/music-catalog";
@@ -359,6 +360,8 @@ export interface GmEncounterRunData {
   /** Private, host-only R4 metadata; NEVER serialize through viewer projections. */
   r4HostFacts?: R4PersistedHostFacts;
   r4CapturedOrigins?: readonly R4CapturedOrigin[];
+  /** Host-only SNA capture; authenticated projections must never copy this. */
+  snaHost?: SnaMesaPrivateRunV1;
 }
 
 export type GmEventVisibility = "public" | "actor-private" | "gm-secret";

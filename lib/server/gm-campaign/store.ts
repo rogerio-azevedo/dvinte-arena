@@ -1,3 +1,5 @@
+import {captureSnaMesaOrigins} from "./sna-host-pilot";
+import {assertNoSnaMesaWritePolicy,assertNoSnaMesaCampaignWritePolicyTx,isSnaMesaWritePolicyLocked} from "./sna-pilot-write-guard";
 import {isR4PublicScene,startR4PilotFromRun,offerR4OwnerAttempt,hasR4PublicPilotPolicy} from "./r4-host-runtime-store";
 import {cancelR4Runtime} from "@/lib/rules/spells/r4-host-runtime";
 import {authorR4HostFacts,captureR4Origins,verifyR4FactsEnvelope} from "./r4-host-facts";
@@ -887,6 +889,7 @@ export async function updateGmCampaign(
         camp.revision,
       );
     }
+    if(input.settings!==undefined||input.status!==undefined)await assertNoSnaMesaCampaignWritePolicyTx(tx,campaignId);
     const now = new Date();
     const nextRevision = camp.revision + 1;
     const nextSettings =
@@ -2103,6 +2106,8 @@ export async function expireGmSessionPendingRollsIfDue(
         )
         .for("update");
       if (runRow) {
+        // Narrated pilot never auto-resolves an unverified timer.
+        if(isSnaMesaWritePolicyLocked(runRow.data))return false;
         const dueIds = findExpiredPendingRollIds(runRow.data.combat.interactiveRolls, nowMs);
         if (dueIds.length > 0) {
           const run = structuredClone(runRow.data);
@@ -2687,7 +2692,7 @@ export async function readGmSessionSnapshot(
       if(runData&&sess.activeRunId&&sess.phase==="combat"&&runData.combat.status==="active"){
         const pending=runData.combat.interactiveRolls?.pendingR4Cast;
         const publicScene=isR4PublicScene(runData);
-        const currentFacts=hasR4PublicPilotPolicy(runData)&&
+        const currentFacts=!isSnaMesaWritePolicyLocked(runData)&&hasR4PublicPilotPolicy(runData)&&
           !!verifyR4FactsEnvelope(runData,{campaignId,sessionId,runId:sess.activeRunId,revision:sess.revision});
         if(member.role==="gm"&&!effectivePlayerView&&(pending||runData.r4CapturedOrigins?.some(o=>o.entries.some(e=>e.spellId==="dictum")))){
           r4GmPilot={status:pending?"pending":currentFacts&&publicScene?"confirmed":"manual",publicScene,actors:runData.combat.combatants.map(c=>({
@@ -3141,6 +3146,10 @@ export async function executeGmSessionCommand(
         }
       }
     }
+
+    // C4C preparation: no host command is registered yet. A future opt-in must
+    // replace this fail-closed gate with the reviewed lifecycle dispatcher.
+    if(activeRunRow)assertNoSnaMesaWritePolicy(activeRunRow.data,sess.revision);
 
     if(activeRunRow?.data.combat.interactiveRolls?.pendingR4Cast&&cmd.type!=="r4_cancel_cast"&&
       !(cmd.type==="combat_action"&&(cmd.action.type==="resolve-roll"||cmd.action.type==="resolve-rolls-batch")))
@@ -3850,6 +3859,8 @@ export async function executeGmSessionCommand(
         const runId = randomUUID();
         const r4Origins=captureR4Origins(runData,heroes,{campaignId,sessionId,runId,revision:sess.revision+1});
         if(r4Origins.length)runData.r4CapturedOrigins=r4Origins;
+        const snaOrigins=captureSnaMesaOrigins(runData,heroes,{campaignId,sessionId,runId,revision:sess.revision+1});
+        if(snaOrigins?.origins.length)runData.snaHost=snaOrigins;
         await tx.insert(gmEncounterRun).values({
           id: runId,
           campaignId,
@@ -7104,6 +7115,7 @@ export async function executeGmSessionCommand(
           .for("update");
         const closedEncounterRunIds: string[] = [];
         for (const runRow of openSessionRuns) {
+          assertNoSnaMesaWritePolicy(runRow.data,sess.revision);
           const run = structuredClone(runRow.data);
           run.outcome = "custom";
           run.outcomeNote =
@@ -7346,6 +7358,7 @@ export async function repairOrphanedEncounterRunsForCampaign(
       const clearedSessionIds = new Set<string>();
 
       for (const row of orphanedRows) {
+        assertNoSnaMesaWritePolicy(row.run.data);
         const nextData = structuredClone(row.run.data);
         const previousOutcome = nextData.outcome ?? null;
         nextData.outcome = "custom";
