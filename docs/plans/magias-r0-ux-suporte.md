@@ -11,4 +11,4 @@
 
 
 ## Checkpoint QA integrado
-R0 integrado sobre `73678f2` com MCP grimório, sem alterações de motor/ActionBar/catálogo de magias. Focais UI 42/42; regressão integral 2.815; typegen/TSC/lint/build verdes; Chrome 1280/390 com ficha sintética e compêndio acima do seletor, badge Bênção mostra rota de combate sem afirmar conjuração agora, zero overflow. Pendente autorização/publicação; integração de ActionBar continua planejada.
+R0 integrado sobre `73678f2` com MCP grimório, sem alterações de motor/ActionBar/catálogo de magias. Focais UI 42/42; regressão integral 2.815; typegen/TSC/lint/build verdes; Chrome 1280/390 com ficha sintética e compêndio acima do seletor, badge Bênção mostra rota de combate sem afirmar conjuração agora, zero overflow. Entrega parcial autorizada junto ao MCP grimório; integração de ActionBar continua planejada, R1/R2 continuam independentes.

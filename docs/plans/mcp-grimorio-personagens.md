@@ -63,4 +63,4 @@ Worktree isolada `dvinte-mcp-grimorio-2612`, branch `feat/mcp-grimorio-2612`. P0
 ### Gate de integração independente (QA, ainda não produção)
 - Base publicada `73678f2`; MCP revisão `76d954e1` + fixture de revogação por grant ativo + R0 UI e docs. Cinco regressões corrigidas, 39/39 testes focais unit/PG, 42/42 focais UI, 2.815 testes integrais (370 arquivos), typegen/TSC/lint/build 0. Migration aditiva 0032 validada apenas em PG descartável.
 - Chrome real 1280/390 em duas contas sintéticas: consentimento e autorização OAuth PKCE, tool de preview, aprovação atômica na UI (rev. 0→1), persistência/ownership e revogação confirmados; zero overflow e erros, badge R0 não promete conjuração imediata e compêndio abre acima do picker. P2 segue preview/manual até tempo/capacidade de páginas; nenhuma alteração em dados reais.
-- Publicação depende de autorização específica e smoke em produção; manter plano ativo pelas lacunas P2.
+- Rogério autorizou a entrega parcial com migration 0032 e R0 + Iniciativa ajustada; smoke de release necessário. Manter plano ativo pelas lacunas P2.
