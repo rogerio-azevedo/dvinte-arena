@@ -16,6 +16,7 @@ describe.skipIf(!url)("SNA C4C prep — private capture/projections and no ingre
  let db:typeof import("@/lib/db/client").db,schema:typeof import("@/lib/db/schema"),auth:typeof import("@/lib/auth").auth,store:typeof import("./store");
  beforeAll(async()=>{
   if(!url||new URL(url).hostname!=="127.0.0.1"||new URL(url).pathname!=="/snaqa"||new URL(url).username!=="snaqa")throw Error("Use disposable snaqa loopback");
+  delete process.env.SNA_MESA_TEST_PILOT_ENABLED;
   process.env.DATABASE_URL=url;process.env.BETTER_AUTH_SECRET="qa-sna-c4c-disposable-only-2026-32char";
   process.env.GM_CAMPAIGN_ENABLED="true";process.env.GM_ARTIFACTS_ENABLED="true";process.env.GM_PC_TEMPORARY_CONTROL_ENABLED="true";
   process.env.MCP_ENABLED="true";process.env.MCP_LIVE_SESSION_ENABLED="true";process.env.MCP_DELEGATED_COMBAT_ENABLED="true";process.env.MCP_PILOT_ALLOWLIST="";

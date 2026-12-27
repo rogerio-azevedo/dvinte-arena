@@ -5,7 +5,6 @@
  * its existing locks; these are not fields of a player request.
  */
 import {createHash} from "node:crypto";
-import {z} from "zod";
 import type {GmEncounterRunData,GmHeroMemberView} from "@/lib/game/gm-campaign/types";
 import {buildPreparedSpellEntries,summarizeBuild} from "@/lib/game/build-character";
 import {computeCircleSlotCapacity} from "@/lib/game/grimoire-view";
@@ -14,7 +13,7 @@ import {getDeity} from "@/lib/data/srd/deities";
 import {findCompendiumEntry} from "@/lib/data/compendium/query";
 import {isCombatantInvisible} from "@/lib/rules/vision";
 import {hasBlockingPendingRolls,hasPendingCombatResolution} from "@/lib/rules/interactive-rolls/core";
-import {prepareVerifiedSnaEngineStart,prepareVerifiedSnaEngineCompletion,prepareVerifiedSnaEngineSystemTransition,prepareVerifiedSnaEngineAbandonCast,prepareVerifiedSnaEngineBoundary,applyVerifiedSnaEngineHostAction,currentActor,type ApplyActionOptions,type SnaCanonicalEngineHost} from "@/lib/rules/combat/engine";
+import {prepareVerifiedSnaEngineStart,prepareVerifiedSnaEngineCompletion,prepareVerifiedSnaEngineSystemTransition,prepareVerifiedSnaEngineAbandonCast,prepareVerifiedSnaEngineEncounterClose,prepareVerifiedSnaEngineBoundary,applyVerifiedSnaEngineHostAction,currentActor,type ApplyActionOptions,type SnaCanonicalEngineHost} from "@/lib/rules/combat/engine";
 import {getSummonHostRow,validateTemporarySummonLedgerForHost} from "@/lib/rules/spells/p3b-summoning/state-reducer";
 import {summonHostStateFingerprint,replayAuthoritativeSummonLifecycle,type SummonHostLocator} from "@/lib/rules/spells/p3b-summoning/host-lifecycle";
 import {C3A_SPELL_ID,type LockedSummonCastRecord} from "@/lib/rules/spells/p3b-summoning/cast-transaction";
@@ -25,20 +24,9 @@ import {chooseVerifiedSnaAutomaticAction} from "@/lib/rules/spells/p3b-summoning
 import {chooseMonsterAction} from "@/lib/ai/tactics";
 import {isSnaMesaWritePolicyLocked} from "./sna-pilot-write-guard";
 
-const key=z.string().min(1).max(180);
-/** Owner DTO: exact preparation only; actor, spell, source, controller,
- * action id, host facts, clock and quantity are derived by the host. */
-export const SnaMesaStartSchema=z.object({type:z.literal("sna_cast_prepared"),preparedEntryId:key}).strict();
-/** Owner DTO at the real completion boundary: choose one board cell only.
- * The already stored occurrence determines every other field. */
-export const SnaMesaCompletionSchema=z.object({type:z.literal("sna_complete_wolf"),cell:z.object({x:z.number().int().nonnegative(),y:z.number().int().nonnegative()}).strict()}).strict();
-export const SnaMesaFactsInputSchema=z.discriminatedUnion("allowWolfPilot",[
- z.object({allowWolfPilot:z.literal(true),terrain:z.literal("verified-dry-flat-ground"),natureDevotionActorIds:z.array(key).max(32)}).strict(),
- z.object({allowWolfPilot:z.literal(false)}).strict(),
-]);
-export type SnaMesaFactsInput=z.infer<typeof SnaMesaFactsInputSchema>;
-export type SnaMesaStartInput=z.infer<typeof SnaMesaStartSchema>;
-export type SnaMesaCompletionInput=z.infer<typeof SnaMesaCompletionSchema>;
+import {SnaMesaStartSchema,SnaMesaCompletionSchema,SnaMesaFactsInputSchema} from "@/lib/game/gm-campaign/sna-pilot-contract";
+export {SnaMesaStartSchema,SnaMesaCompletionSchema,SnaMesaFactsInputSchema} from "@/lib/game/gm-campaign/sna-pilot-contract";
+export type {SnaMesaFactsInput,SnaMesaStartInput,SnaMesaCompletionInput} from "@/lib/game/gm-campaign/sna-pilot-contract";
 
 export interface SnaMesaIdentity {campaignId:string;sessionId:string;runId:string;revision:number}
 type Binding=Omit<SnaMesaIdentity,"revision"> & {encounterId:string;encounterRevisionId:string};
@@ -72,7 +60,7 @@ export interface SnaMesaPrivateRunV1 extends Binding {
 const neutral=Object.freeze({status:"manual-required" as const,messagePt:"Conjuração indisponível para execução automática; consulte o Mestre."});
 type Refused={kind:"manual";public:typeof neutral;reason:string};
 const refuse=(reason:string):Refused=>({kind:"manual",public:neutral,reason});
-const stableDigest=(v:unknown)=>createHash("sha256").update(JSON.stringify(v,(_key,x)=>x&&typeof x==="object"&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x)).digest("hex");
+const stableDigest=(v:unknown)=>createHash("sha256").update(JSON.stringify(v,(_key,x)=>x&&typeof x==="object"&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x)??"undefined").digest("hex");
 function freeze<T>(v:T):T{if(v&&typeof v==="object"&&!Object.isFrozen(v)){Object.freeze(v);Object.values(v).forEach(freeze);}return v;}
 function binding(run:GmEncounterRunData,id:SnaMesaIdentity):Binding{
  return{campaignId:id.campaignId,sessionId:id.sessionId,runId:id.runId,encounterId:run.encounterId,encounterRevisionId:run.revisionId};
@@ -204,7 +192,7 @@ function verifyCapturedOrigin(run:GmEncounterRunData,privateRun:SnaMesaPrivateRu
 export interface SnaMesaLockedSnapshot {
  identity:SnaMesaIdentity;run:GmEncounterRunData;privateRun?:SnaMesaPrivateRunV1;authority:SnaMesaAuthority;
  /** All fields below come from current locked session/member/hero rows. */
- phase:"combat"|"scene"|"closed";runActive:boolean;paused:boolean;pendingSceneRequests:boolean;
+ phase:"combat"|"scene"|"paused"|"closed";runActive:boolean;paused:boolean;pendingSceneRequests:boolean;
  ownHero?:GmHeroMemberView;
  /** Envelope idempotency key and namespace reservation from host/store,
   * never inside start/completion DTO. */
@@ -313,7 +301,7 @@ export function hasSnaMesaPublicPilotPolicy(run:GmEncounterRunData,privateRun:Sn
  return isSnaMesaWritePolicyLocked(run,privateRun);
 }
 const allowedPublicActions=new Set<CombatAction["type"]>(["attack","full-attack","move","five-foot-step","charge","total-defense","end-turn",
- "resolve-roll","resolve-rolls-batch","aoo","decline-aoo"]);
+ "resolve-roll","resolve-rolls-batch","aoo","decline-aoo","hellfire-shield-react","decline-hellfire-shield"]);
 /** An initial pilot excludes timed-auto modes and independent scene writers.
  * Settings change, alternative writer and pending timer guards are mandatory
  * at each actual writer entry. Never select policy based on hidden targets. */
@@ -330,15 +318,15 @@ export function canEnableSnaMesaPublicPolicy(input:{run:GmEncounterRunData;priva
 export function permitsSnaMesaPilotCombatAction(action:CombatAction):boolean{
  return allowedPublicActions.has(action.type);
 }
-function readSystemContext(host:SnaMesaHost){
+function readSystemContext(host:SnaMesaHost,closing=false){
  const live=host.readLocked(),s=live?freeze(structuredClone(live)):null;
- if(!s||!validIdentity(s.identity)||!authorized(s.authority)||s.phase!=="combat"||!s.runActive||s.paused||s.pendingSceneRequests||
+ if(!s||!validIdentity(s.identity)||!authorized(s.authority)||(s.phase!=="combat"&&!(closing&&s.phase==="paused"))||!s.runActive||(!closing&&s.paused)||s.pendingSceneRequests||
    s.authority.hasActiveDelegatedLease||s.authority.activeDelegation||!validPrivate(s.run,s.privateRun,s.identity))return null;
  const state=s.run.combat,pilot=state.temporarySummonsHost?.enginePilot,row=pilot&&state.temporarySummonsHost?.occurrences[pilot.occurrenceId]?.row;
  if(!pilot||!row||!validateTemporarySummonLedgerForHost(state))return null;
  const facts=resolveSnaFacts(s.run,s.privateRun,s.identity,true);
  const loc=locator(s,row.casterActorId,row.actionId);
- const boundary:LockedSummonCastRecord["boundary"]=state.status!=="active"?"encounter-ended":pilot.pendingBoundary?"before-anchor":
+ const boundary:LockedSummonCastRecord["boundary"]=closing||state.status!=="active"?"encounter-ended":pilot.pendingBoundary?"before-anchor":
   currentSummonSubturnActorId(state)?"within-subturn":"normal-turn";
  const bridge:SnaCanonicalEngineHost={
   readLocked:l=>{
@@ -429,5 +417,14 @@ export function prepareSnaMesaGmAbandonCast(host:SnaMesaHost):Result{
  try{
   const c=readSystemContext(host);if(!c||c.s.authority.role!=="gm")return refuse("unverified-system-authority");
   return proposed(prepareVerifiedSnaEngineAbandonCast(c.state,c.loc,c.bridge));
+ }catch{return refuse("invalid-host-state");}
+}
+
+/** Explicit GM closure, invoked only inside same transaction that finishes
+ * the run. No fake outcome. Pending roll must resolve first. */
+export function prepareSnaMesaEncounterClose(host:SnaMesaHost):Result{
+ try{
+  const c=readSystemContext(host,true);if(!c||c.s.authority.role!=="gm")return refuse("unverified-system-authority");
+  return proposed(prepareVerifiedSnaEngineEncounterClose(c.state,c.loc,c.bridge));
  }catch{return refuse("invalid-host-state");}
 }

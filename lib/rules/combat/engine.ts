@@ -14074,6 +14074,25 @@ export function prepareVerifiedSnaEngineSystemTransition(state:CombatState,input
   if(state.status==="active"&&!hasSnaPilotBoundary(state)&&(result.kind!=="prepared-transaction"||!result.noOpReplay))return null;
   return settleSnaMarker(result,input);
 }
+/** Explicit encounter closure by the authorized GM store, with no fake
+ * victory/loss or new roll. The host must stamp the real closing boundary in
+ * the same locked command that finalizes the encounter/session. */
+export function prepareVerifiedSnaEngineEncounterClose(state:CombatState,input:SummonHostLocator,host:SnaCanonicalEngineHost):SnaEnginePilotProposal|null{
+  const lock=verifySnaEngineLocked(state,input,host,true),row=lock?.record.row;
+  if(!lock||!row||lock.boundary!=="encounter-ended"||lock.record.revision!==input.expectedRevision||!state.temporarySummonsHost?.enginePilot||
+    hasBlockingPendingRolls(state)||hasPendingCombatResolution(state))return null;
+  const plan=replayAuthoritativeSummonLifecycle(row);if(!plan)return null;
+  let next=cloneState(state);
+  if(plan.kind==="casting"||plan.kind==="completed"&&plan.actors.length){
+    const canonical=canonicalSnaHost(state,input,host,true);if(!canonical)return null;
+    const result=prepareSnaOneWolfSystemTransition(input,canonical),settled=settleSnaMarker(result,input);if(!settled||settled.noOpReplay)return null;
+    next=cloneState(settled.state);
+  }
+  if(next.combatants.some(c=>c.temporarySummon||c.pendingSpellCast?.summonHostPilot))return null;
+  const {enginePilot,scheduler,...tombstones}=next.temporarySummonsHost!;void enginePilot;void scheduler;
+  next.temporarySummonsHost=tombstones;
+  return confirmSnaEnginePilotProposal(next,input.expectedRevision);
+}
 function withSnaPilotToken<T>(revision:number,run:(token:SnaEnginePilotToken)=>T):T{
   const old=activeActionOptions,token={revision};snaEnginePilotTokens.add(token);
   activeActionOptions={...old,snaEnginePilotToken:token};

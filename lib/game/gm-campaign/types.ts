@@ -1,3 +1,4 @@
+import type {SnaMesaPilotCommand} from "./sna-pilot-contract";
 import type {SnaMesaPrivateRunV1} from "@/lib/server/gm-campaign/sna-host-pilot";
 import type {R4GmFactsInput,R4PersistedHostFacts,R4CapturedOrigin} from "@/lib/rules/spells/r4-scene-facts";
 import type { BoardScenePreset } from "@/lib/minis/caravan-scenery";
@@ -709,6 +710,7 @@ export type GmAdHocCheckInput =
     };
 
 export type GmSessionCommand =
+  | SnaMesaPilotCommand
   | {
       type: "scene_cast_buff";
       heroId: string;

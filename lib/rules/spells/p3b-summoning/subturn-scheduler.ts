@@ -78,11 +78,10 @@ export function prepareSummonSubturn(expectedRevision:number,host:SummonSchedule
   const anchor=state.initiative[state.turnIndex]?.id,cursor=ledger.scheduler;
   const action=(e:typeof entries[number],operation:Extract<Decision,{kind:"lifecycle"}>["operation"],temporaryActorId?:string):Decision=>
     seal({kind:"lifecycle",operation,occurrenceId:e.id,casterTurn:state.round,temporaryActorId,expectedRevision:r.revision,public:neutral} as const);
-  if(state.status!=="active"){
-    if(r.boundary!=="encounter-ended")return blocked("not-active");
+  if(r.boundary==="encounter-ended"){
     const e=live[0];return e?action(e,e.plan?.kind==="casting"?"interrupt":"encounter-ended"):ready();
   }
-  if(!anchor||!Number.isInteger(state.turnIndex)||r.boundary==="encounter-ended")return blocked("invalid-anchor-boundary");
+  if(state.status!=="active"||!anchor||!Number.isInteger(state.turnIndex))return blocked("invalid-anchor-boundary");
   const e=live[0];
   if(cursor&&(cursor.schemaVersion!==1||!Number.isInteger(cursor.round)||cursor.round<1||cursor.round>state.round||
     !["acting","completed"].includes(cursor.phase)||!entries.some(e=>e.id===cursor.occurrenceId&&e.o.row.casterActorId===cursor.anchorActorId&&
