@@ -13,7 +13,7 @@ import {
 } from "@/lib/rules/spells/runtime-contract";
 
 /**
- * As sete categorias honestas de capacidade de execução de magia na UI (R0).
+ * As oito categorias honestas de capacidade de execução de magia na UI (R0).
  *
  * Mantêm o selo oficial do catálogo (`automated` | `partial` | `manual` | `reference`)
  * estritamente separado da capacidade efetiva no modo atual:
@@ -23,7 +23,8 @@ import {
  * 4. `ritual-preparation` — preparo ritual especial fora de combate (Anyspell / Anyspell Maior).
  * 5. `component-blocked` — rota bloqueada fail-closed por componente material, foco caro ou custo em XP obrigatório.
  * 6. `exploration-route-partial` — rota de exploração Story/Co-op R1, não conjurável em combate.
- * 7. `reference-only` — ausência real de rota no motor (ou verbete de glossário SRD não jogável).
+ * 7. `gm-pilot-partial` — piloto específico da Mesa GM, não é uma ação genérica.
+ * 8. `reference-only` — ausência real de rota no motor (ou verbete de glossário SRD não jogável).
  */
 export type SpellCapabilityCategory =
   | "castable-now"
@@ -32,6 +33,7 @@ export type SpellCapabilityCategory =
   | "ritual-preparation"
   | "component-blocked"
   | "exploration-route-partial"
+  | "gm-pilot-partial"
   | "reference-only";
 
 export const SPELL_CAPABILITY_CATEGORIES: readonly SpellCapabilityCategory[] = [
@@ -41,6 +43,7 @@ export const SPELL_CAPABILITY_CATEGORIES: readonly SpellCapabilityCategory[] = [
   "ritual-preparation",
   "component-blocked",
   "exploration-route-partial",
+  "gm-pilot-partial",
   "reference-only",
 ] as const;
 
@@ -122,6 +125,7 @@ const CAPABILITY_BADGE_STYLES: Readonly<Record<SpellCapabilityCategory, string>>
   "ritual-preparation": "border-violet-400/75 bg-violet-950/80 text-violet-100",
   "component-blocked": "border-rose-500/80 bg-rose-950/80 text-rose-100",
   "exploration-route-partial": "border-teal-400/75 bg-teal-950/80 text-teal-100",
+  "gm-pilot-partial": "border-amber-400/75 bg-amber-950/80 text-amber-100",
   "reference-only": "border-[#735b42] bg-[#241a12] text-[#f0e2c8]",
 };
 
@@ -248,6 +252,22 @@ export function resolveSpellCapability(input: SpellCapabilityInput): SpellCapabi
       blockReasonPt: "Não conjurável em combate.",
       visibleNotePt: "Exploração do Modo História (Solo/Co-op); não conjurável em combate.",
       badgeStyle: CAPABILITY_BADGE_STYLES["exploration-route-partial"], canCastNow: false,
+    };
+  }
+
+  // R4 C4: host-only Dictum pilot, verified in the GM session UI. Deliberately
+  // no registration in generic casting, no catalog promotion, no authorization.
+  if (canonicalSpellId === "dictum" && route === "reference-only") {
+    const detailPt = "Piloto parcial de Dictum exclusivamente na Mesa GM: Mestre confirma fatos e autorização explícita na revisão atual, dono escolhe a preparação exata do 7º círculo e resolve os dados oficiais. Cena pública e pacotes de efeito homologados apenas; demais casos são adjudicação manual. Não é conjurável pela Barra de Ações genérica, Arena ou História.";
+    return {
+      canonicalSpellId, route, catalogSupport, catalogLabelPt, catalogDescriptionPt,
+      catalogBadgeStyle, staleSnapshotDetected, runtimeExecutable: false, castActionExecutable: false,
+      category: "gm-pilot-partial", labelPt: "Piloto Mesa GM (parcial)", shortLabelPt: "Piloto (Mesa GM)", glyph: "◇",
+      detailPt, catalogLimitationsPt: trimmedCatalogLimitations,
+      accessibleDetailPt: composeAccessibleDetail(detailPt, trimmedCatalogLimitations),
+      blockReasonPt: "Exige piloto autorizado pelo Mestre, não é ação genérica.",
+      visibleNotePt: "Somente piloto autorizado da Mesa GM; requer fatos confirmados e preparação própria.",
+      badgeStyle: CAPABILITY_BADGE_STYLES["gm-pilot-partial"], canCastNow: false,
     };
   }
 
@@ -434,6 +454,13 @@ export const SPELL_CAPABILITY_LEGEND_ITEMS: ReadonlyArray<{
     labelPt: "Rota de exploração (parcial)",
     summaryPt: "Execução parcial na exploração do Modo História (Solo/Co-op), com preparação, alvo, relógio e permissões válidos. Não conjurável em combate.",
     badgeStyle: CAPABILITY_BADGE_STYLES["exploration-route-partial"],
+  },
+  {
+    category: "gm-pilot-partial",
+    glyph: "◇",
+    labelPt: "Piloto Mesa GM (parcial)",
+    summaryPt: "Dictum em piloto opt-in do Mestre e dono, fatos da cena confirmados; sem conjuração genérica.",
+    badgeStyle: CAPABILITY_BADGE_STYLES["gm-pilot-partial"],
   },
   {
     category: "reference-only",

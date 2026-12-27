@@ -16,9 +16,9 @@ import {
 
 afterEach(cleanup);
 
-describe("spellCapability — regra das sete categorias e contrato honesto (R0)", () => {
-  test("cobre exatamente sete categorias distintas e mutuamente exclusivas", () => {
-    expect(SPELL_CAPABILITY_CATEGORIES).toHaveLength(7);
+describe("spellCapability — regra das oito categorias e contrato honesto (R0)", () => {
+  test("cobre exatamente oito categorias distintas e mutuamente exclusivas", () => {
+    expect(SPELL_CAPABILITY_CATEGORIES).toHaveLength(8);
     expect(new Set(SPELL_CAPABILITY_LEGEND_ITEMS.map((i) => i.category))).toEqual(
       new Set(SPELL_CAPABILITY_CATEGORIES),
     );
@@ -34,9 +34,27 @@ describe("spellCapability — regra das sete categorias e contrato honesto (R0)"
       resolveSpellCapability({ spellId: "anyspell-greater" }).category,
       resolveSpellCapability({ spellId: "stoneskin" }).category,
       resolveSpellCapability({ spellId: "detect-magic" }).category,
+      resolveSpellCapability({ spellId: "dictum" }).category,
       resolveSpellCapability({ spellId: "shatter" }).category,
     ]);
     expect(observed).toEqual(new Set(SPELL_CAPABILITY_CATEGORIES));
+  });
+
+  test("Dictum mostra somente piloto Mesa GM e nunca afirma conjuração genérica ou promove o catálogo", () => {
+    for (const legalActionAuthorized of [undefined, true, false]) {
+      const info = resolveSpellCapability({ spellId: "dictum", surface: "grimoire", legalActionAuthorized });
+      expect(info).toMatchObject({
+        category: "gm-pilot-partial", catalogSupport: "reference", canCastNow: false,
+        runtimeExecutable: false, castActionExecutable: false, labelPt: "Piloto Mesa GM (parcial)",
+      });
+      expect(info.detailPt).toMatch(/Mestre confirma fatos/);
+      expect(info.detailPt).toMatch(/Arena ou História/);
+    }
+    for (const id of ["holy-word", "blasphemy", "word-of-chaos"]) {
+      expect(resolveSpellCapability({ spellId: id, legalActionAuthorized: true })).toMatchObject({
+        category: "reference-only", catalogSupport: "reference", canCastNow: false,
+      });
+    }
   });
 
   test("exemplos sintéticos Ramza/Summit sem autorização contextual nunca afirmam 'Conjurável neste modo'", () => {
@@ -153,7 +171,7 @@ describe("spellCapability — regra das sete categorias e contrato honesto (R0)"
       "detect-poison",
       "create-water",
       "shatter",
-      "dictum",
+      "holy-word",
       "enlarge-person",
       "summon-monster-i",
       "summon-monster-vii",
