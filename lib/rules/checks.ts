@@ -69,6 +69,9 @@ export function immunityReasonForSave(
   if (ctx.descriptor === "fear" && (target.fearAuraSuppressRadiusFeet ?? 0) > 0) {
     return "Estandarte do Olho da Tempestade suprime medo";
   }
+  if (ctx.descriptor === "fear" && (target.activeEffects ?? []).some((e) => e.grantsFearImmunity)) {
+    return "Heroísmo Maior (imune a efeitos de medo)";
+  }
   const deathWard = hasDeathWardProtection(target);
   if (
     deathWard.active &&
@@ -309,6 +312,7 @@ export function effectiveSaveBreakdownDetailed(
   const resistancePool: SaveCandidate[] = [];
   const fearBonusPool: SaveCandidate[] = [];
   let untypedSaveSum = 0;
+  const seenNegativeSaveSpecs = new Set<string>();
   let activeRefBonus = 0;
   let hasSlow = false;
   let hasBlessEffect = false;
@@ -341,14 +345,28 @@ export function effectiveSaveBreakdownDetailed(
     const lbl = eff.label?.trim() || eff.effectSpecId;
     if (eff.saveBonus) {
       if (eff.saveBonus < 0) {
-        untypedSaveSum += eff.saveBonus;
-        contributions.push({
-          label: lbl,
-          value: eff.saveBonus,
-          bonusType: "penalty",
-          status: "applied",
-          sourceEffectId: eff.id,
-        });
+        const specKey = eff.effectSpecId || eff.id;
+        if (seenNegativeSaveSpecs.has(specKey)) {
+          contributions.push({
+            label: lbl,
+            value: eff.saveBonus,
+            bonusType: "penalty",
+            status: "suppressed",
+            effectiveValue: 0,
+            sourceEffectId: eff.id,
+            reasonPt: "SRD 3.5: penalidades da mesma magia não se acumulam.",
+          });
+        } else {
+          seenNegativeSaveSpecs.add(specKey);
+          untypedSaveSum += eff.saveBonus;
+          contributions.push({
+            label: lbl,
+            value: eff.saveBonus,
+            bonusType: "penalty",
+            status: "applied",
+            sourceEffectId: eff.id,
+          });
+        }
       } else if (eff.bonusType === "morale") {
         moralePool.push({ label: lbl, value: eff.saveBonus, sourceEffectId: eff.id });
       } else if (eff.bonusType === "luck") {

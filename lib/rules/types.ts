@@ -516,6 +516,14 @@ export interface ActiveEffect {
   };
   /** Proteção contra a Morte: imunidade a efeitos de morte, dreno de energia e energia negativa. */
   grantsDeathWard?: boolean;
+  /** Heroísmo Maior: imunidade real a efeitos de medo. */
+  grantsFearImmunity?: boolean;
+  /** Bônus/penalidade em testes de perícia (ex.: Esperança Renovada +2, Heroísmo Maior +4, Desespero Esmagador −2). */
+  skillBonus?: number;
+  /** Bônus/penalidade em testes de atributo genéricos (ex.: Esperança Renovada +2, Desespero Esmagador −2). */
+  abilityCheckBonus?: number;
+  /** PV reais reversíveis concedidos por aumento temporário de CON (ex.: Vigor do Urso em Massa; não são PV temporários). */
+  conBonusHpGranted?: number;
   /** Movimentação Livre: imunidade a paralisia, enredamento, terreno difícil, lentidão e sucesso automático contra agarrar. */
   grantsFreedomOfMovement?: boolean;
   /** Imunidade à Magia: IDs canônicos (<= 4º círculo com RM: Sim) bloqueados com RM imbatível. */

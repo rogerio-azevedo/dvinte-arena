@@ -12,7 +12,8 @@ import { resolveAndValidateP1bTargets } from "@/lib/rules/spells/p1b-combat";
 import { resolveAndValidateInflictMassTargets } from "@/lib/rules/spells/r2-damage/runtime-adapter";
 import { resolveAndValidateHorridWiltingTargets } from "@/lib/rules/spells/p6-damage/runtime-adapter";
 import { doesLinePenetrateSilenceZone, isPlantUnit } from "@/lib/rules/spells/p6-damage/shared";
-import { isSonicDamageBlockedBySilence } from "@/lib/rules/spells/p2-rules";
+import { collectCrushingDespairConeVictims } from "@/lib/rules/spells/p6-mass-buffs/engine-adapter";
+import { isImmuneToMindAffecting, isSonicDamageBlockedBySilence } from "@/lib/rules/spells/p2-rules";
 import { hasAntimagicSuppressionAt } from "@/lib/rules/flight";
 import { penetrationBonus } from "@/lib/rules/combat/feats";
 import { hasCondition } from "@/lib/rules/conditions";
@@ -320,6 +321,19 @@ export function collectInteractiveSpellSrPlan(
 
     case "control": {
       const focus = focusFromAction;
+      if (effect.p6ControlMechanic === "crushing-despair") {
+        if (!focus && !focusPosition) break;
+        const victims = collectCrushingDespairConeVictims(state, actor, focus ?? null, {
+          focusPosition,
+          focusElevationFeet,
+        });
+        for (const victim of victims) {
+          if (hasAntimagicSuppressionAt(state, victim)) continue;
+          if (isImmuneToMindAffecting(victim)) continue;
+          recordTarget(victim, true);
+        }
+        break;
+      }
       if (!focus) break;
       if (effect.hdBudget) {
         const victims = ctx.collectSleepVictims(

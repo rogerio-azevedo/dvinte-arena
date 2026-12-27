@@ -51,6 +51,19 @@ export const P6_MASS_BUFF_SPELL_IDS = [
   ...P6_RAGE_SPELL_IDS,
 ] as const;
 
+/**
+ * 10 IDs P6-BUFFS integrados ao runtime compartilhado (compatíveis com o motor atual).
+ * `rage` (Concentração + 1 rod/NC, D) permanece estritamente em `reference` até existir ação
+ * dedicada de manutenção de concentração e dispensa `(D)` no motor/ActionBar.
+ */
+export const P6_BUFFS_RUNTIME_SPELL_IDS = [
+  ...P6_MASS_ABILITY_BUFF_IDS,
+  ...P6_MORALE_PAIR_IDS,
+  ...P6_TOUCH_TEMP_HP_BUFF_IDS,
+] as const;
+
+export type P6BuffsRuntimeSpellId = (typeof P6_BUFFS_RUNTIME_SPELL_IDS)[number];
+
 /** IDs da lista priorizada excluídos por já estarem funcionais no motor em cc23cc42. */
 export const P6_EXCLUDED_ALREADY_FUNCTIONAL_IDS = ["aid"] as const;
 

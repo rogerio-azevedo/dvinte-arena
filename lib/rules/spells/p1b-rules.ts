@@ -135,7 +135,14 @@ export function isP1bMultiTargetSpell(spellId: string): boolean {
     id === "inflict-moderate-wounds-mass" ||
     id === "inflict-serious-wounds-mass" ||
     id === "inflict-critical-wounds-mass" ||
-    id === "horrid-wilting"
+    id === "horrid-wilting" ||
+    id === "bears-endurance-mass" ||
+    id === "bulls-strength-mass" ||
+    id === "cats-grace-mass" ||
+    id === "eagles-splendor-mass" ||
+    id === "foxs-cunning-mass" ||
+    id === "owls-wisdom-mass" ||
+    id === "good-hope"
   );
 }
 
@@ -152,6 +159,13 @@ export function getP1bMaxTargets(spellId: string, casterLevel: number): number |
     case "inflict-serious-wounds-mass":
     case "inflict-critical-wounds-mass":
     case "break-enchantment":
+    case "bears-endurance-mass":
+    case "bulls-strength-mass":
+    case "cats-grace-mass":
+    case "eagles-splendor-mass":
+    case "foxs-cunning-mass":
+    case "owls-wisdom-mass":
+    case "good-hope":
       return cl;
     case "remove-paralysis":
       return 4;

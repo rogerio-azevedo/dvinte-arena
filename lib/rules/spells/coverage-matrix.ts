@@ -13,6 +13,7 @@ import {
   P2_SPELL_IDS,
   R2_INFLICT_MASS_IDS,
   P6_DAMAGE_RUNTIME_SPELL_IDS,
+  P6_BUFFS_RUNTIME_SPELL_IDS,
   RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS,
   SPELL_RUNTIME_CONTRACT_VERSION,
   canonicalizeSpellId,
@@ -97,6 +98,13 @@ const SCENE_EXPLORATION_BUFF_IDS = new Set([
   "spell-immunity",
   // Lote P1B: Resistência à Magia (buff divino puro de 1 ação padrão, 1 min/NC).
   "spell-resistance",
+  // Lote P6-BUFFS: 6 buffs divinos seguros para exploração (`scene_cast_buff`).
+  "bears-endurance-mass",
+  "bulls-strength-mass",
+  "cats-grace-mass",
+  "eagles-splendor-mass",
+  "owls-wisdom-mass",
+  "virtue",
 ]);
 
 const P1A_SPELL_SET = new Set<string>(P1A_SPELL_IDS);
@@ -104,6 +112,7 @@ const P1B_SPELL_SET = new Set<string>(P1B_SPELL_IDS);
 const P2_SPELL_SET = new Set<string>(P2_SPELL_IDS);
 const R2_INFLICT_MASS_SET = new Set<string>(R2_INFLICT_MASS_IDS);
 const P6_DAMAGE_SPELL_SET = new Set<string>(P6_DAMAGE_RUNTIME_SPELL_IDS);
+const P6_BUFFS_SPELL_SET = new Set<string>(P6_BUFFS_RUNTIME_SPELL_IDS);
 
 const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
   // 9 Consulta com rota runtime (NÃO promovidos a automated/partial por mero handler)
@@ -305,6 +314,28 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
     "P6-DANO runtime (modo explosão imediata `immediate-burst`): explosão 3D de 3 m em alcance Longo (atinge aliados e o próprio conjurador), 1d6/NC frio (máx. 15d6; 1d8/NC máx. 15d8 em elementais da água), Reflexos metade + Evasão e RM Sim. Modos congelar água e reter esfera (`freeze-water`/`hold-charge`) aguardam subsistemas próprios; selo permanece em Consulta até QA serial real.",
   blight:
     "P6-DANO runtime: toque corpo a corpo estritamente em criaturas do tipo Planta (rejeita não-plantas antes de gastar espaço), 1d6/NC dessecamento mágico (máx. 15d6), Fortitude metade (sem Evasão) e RM Sim. Plantas inanimadas comuns ficam ao Mestre; selo permanece em Consulta até QA serial real.",
+
+  // === Lote P6-BUFFS (10 magias executáveis; `rage` aguarda sistema de concentração/dispensa; selo `reference` preservado até QA real) ===
+  "bears-endurance-mass":
+    "P6-BUFFS runtime: alcance Curto por NC, até 1 criatura/NC (<= 9 m entre si), 1 min/NC, +4 melhoria CON com ajuste real e reversível de PV (+2 PV/DV, não PV temporários, sem efeito sem CON, sem empilhar com equipamento/Vigor do Urso), Estender/DMM e pré-buff em exploração. Selo permanece em Consulta até QA serial real.",
+  "bulls-strength-mass":
+    "P6-BUFFS runtime: alcance Curto por NC, até 1 criatura/NC (<= 9 m entre si), 1 min/NC, +4 melhoria FOR sem empilhar com melhoria, Estender/DMM e pré-buff em exploração. Selo permanece em Consulta até QA serial real.",
+  "cats-grace-mass":
+    "P6-BUFFS runtime: alcance Curto por NC, até 1 criatura/NC (<= 9 m entre si), 1 min/NC, +4 melhoria DES (respeita maxDex e eleva Reflexos), Estender/DMM e pré-buff em exploração. Selo permanece em Consulta até QA serial real.",
+  "eagles-splendor-mass":
+    "P6-BUFFS runtime: alcance Curto por NC, até 1 criatura/NC (<= 9 m entre si), 1 min/NC, +4 melhoria CAR (eleva CD sem conceder espaços bônus), Estender/DMM e pré-buff em exploração. Selo permanece em Consulta até QA serial real.",
+  "foxs-cunning-mass":
+    "P6-BUFFS runtime: alcance Curto por NC, até 1 criatura/NC (<= 9 m entre si), 1 min/NC, +4 melhoria INT (eleva CD sem conceder espaços bônus nem perícias extras) e Estender Magia. Selo permanece em Consulta até QA serial real.",
+  "owls-wisdom-mass":
+    "P6-BUFFS runtime: alcance Curto por NC, até 1 criatura/NC (<= 9 m entre si), 1 min/NC, +4 melhoria SAB (eleva Vontade/CD sem espaços bônus), Estender/DMM e pré-buff em exploração. Selo permanece em Consulta até QA serial real.",
+  "good-hope":
+    "P6-BUFFS runtime: alcance Médio por NC, até 1 criatura viva/NC (<= 9 m entre si), 1 min/NC, [Afeta a Mente], +2 moral em ataques, TRs, dano de arma, perícias e testes de atributo; dissipa/cancela ativamente Desespero Esmagador no alvo. Contramágica reativa fora de turno fica ao Mestre; selo permanece em Consulta até QA serial real.",
+  "crushing-despair":
+    "P6-BUFFS runtime: cone 3D de 9 m (atinge aliados no cone, exclui conjurador), 1 min/NC, [Afeta a Mente], Vontade anula (TR humano interativo), RM Sim, −2 penalidade em ataques, TRs, dano de arma, perícias e testes de atributo (deduplicada cross-caster) e cancelamento/dissipação ativa de Esperança Renovada. Contramágica reativa fica ao Mestre; selo permanece em Consulta até QA serial real.",
+  "heroism-greater":
+    "P6-BUFFS runtime: Toque, 1 min/NC, [Afeta a Mente], +4 moral em ataques, TRs e perícias (sobrepõe Heroísmo/Esperança Renovada sem somar), imunidade real a medo e PV temporários = min(20, NC) sem dobrar com Estender. Selo permanece em Consulta até QA serial real.",
+  virtue:
+    "P6-BUFFS runtime: Toque, 1 min fixo (10 rodadas), +1 PV temporário determinístico (não escala por NC nem dobra com Estender), Estender/DMM e pré-buff em exploração. Selo permanece em Consulta até QA serial real.",
 };
 
 function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
@@ -385,7 +416,12 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
     : "reference";
 
   const evidenceTests = new Set<string>(
-    P6_DAMAGE_SPELL_SET.has(canonical)
+    P6_BUFFS_SPELL_SET.has(canonical)
+      ? [
+          "lib/rules/spells/p6-mass-buffs/p6-mass-buffs.test.ts",
+          "lib/rules/spells/p6-mass-buffs/p6-buffs-runtime-integration.test.tsx",
+        ]
+      : P6_DAMAGE_SPELL_SET.has(canonical)
       ? [
           "lib/rules/spells/p6-damage/p6-damage.test.ts",
           "lib/rules/spells/p6-damage/p6-runtime-integration.test.tsx",
@@ -515,6 +551,13 @@ export const P6_DAMAGE_SPELL_COVERAGE_MATRIX: Readonly<Record<string, SpellCover
     ),
   );
 
+export const P6_BUFFS_SPELL_COVERAGE_MATRIX: Readonly<Record<string, SpellCoverageRecord>> =
+  Object.freeze(
+    Object.fromEntries(
+      P6_BUFFS_RUNTIME_SPELL_IDS.map((id) => [id, buildP0CoverageRecord(id)]),
+    ),
+  );
+
 export const ALL_SPELL_COVERAGE_MATRIX: Readonly<Record<string, SpellCoverageRecord>> =
   Object.freeze(
     Object.fromEntries(
@@ -589,6 +632,7 @@ export function summarizeAllSpellCoverage(): P0CoverageSummary & {
   p2Count: number;
   r2InflictMassCount: number;
   p6DamageCount: number;
+  p6BuffsCount: number;
 } {
   const base = summarizeRecords(Object.values(ALL_SPELL_COVERAGE_MATRIX));
   return {
@@ -599,5 +643,6 @@ export function summarizeAllSpellCoverage(): P0CoverageSummary & {
     p2Count: P2_SPELL_IDS.length,
     r2InflictMassCount: R2_INFLICT_MASS_IDS.length,
     p6DamageCount: P6_DAMAGE_RUNTIME_SPELL_IDS.length,
+    p6BuffsCount: P6_BUFFS_RUNTIME_SPELL_IDS.length,
   };
 }

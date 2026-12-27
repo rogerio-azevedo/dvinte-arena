@@ -127,6 +127,25 @@ export const SPELL_DOMAIN_ALIASES: Readonly<Record<string, string>> = {
   "infligir-ferimentos-minimos": "inflict-minor-wounds",
   "esfera-congelante": "freezing-sphere",
   praga: "blight",
+  // Lote P6-BUFFS (10 magias de buffs/debuffs de grupo integradas; `rage` aguarda sistema de concentração e `aid` já existe)
+  "mass-bears-endurance": "bears-endurance-mass",
+  "vigor-do-urso-em-massa": "bears-endurance-mass",
+  "mass-bulls-strength": "bulls-strength-mass",
+  "forca-do-touro-em-massa": "bulls-strength-mass",
+  "mass-cats-grace": "cats-grace-mass",
+  "agilidade-do-gato-em-massa": "cats-grace-mass",
+  "mass-eagles-splendor": "eagles-splendor-mass",
+  "esplendor-da-aguia-em-massa": "eagles-splendor-mass",
+  "mass-foxs-cunning": "foxs-cunning-mass",
+  "astucia-da-raposa-em-massa": "foxs-cunning-mass",
+  "mass-owls-wisdom": "owls-wisdom-mass",
+  "sabedoria-da-coruja-em-massa": "owls-wisdom-mass",
+  "esperanca-renovada": "good-hope",
+  "boa-esperanca": "good-hope",
+  "desespero-esmagador": "crushing-despair",
+  "greater-heroism": "heroism-greater",
+  "heroismo-maior": "heroism-greater",
+  virtude: "virtue",
 };
 
 /**

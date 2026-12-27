@@ -3311,6 +3311,14 @@ export function ActionBar({
             {flameStrikePreviewNote ? ` · ${flameStrikePreviewNote}` : ""}
           </span>
         )}
+        {selectedSpellDef.id === "crushing-despair" && (
+          <span
+            role="status"
+            className="shrink-0 rounded-full border border-amber-500/50 bg-amber-950/90 px-2.5 py-1 text-[11px] font-medium text-amber-200 shadow-lg"
+          >
+            Cone 9 m · −2 ataques/TRs/dano/perícias · Vontade anula · Atinge aliados no cone (exclui você)
+          </span>
+        )}
         {P6_DAMAGE_FRIENDLY_FIRE_AREA_SPELL_IDS.has(selectedSpellDef.id) && (
           <span
             role="status"

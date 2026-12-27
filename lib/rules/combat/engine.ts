@@ -261,6 +261,14 @@ import {
   resolveAndValidateHorridWiltingTargets,
   resolveP6DamageEffect,
 } from "../spells/p6-damage/runtime-adapter";
+import {
+  isP6BuffMultiTargetSpellId,
+  isP6BuffsRuntimeSpellId,
+  p6BuffSingleTargetEligibilityError,
+  resolveAndValidateP6BuffMultiTargets,
+  resolveP6CrushingDespairEffect,
+  resolveP6MassBuffEffect,
+} from "../spells/p6-mass-buffs/engine-adapter";
 import { hasBlindsightOnTarget } from "../combat-vision";
 import { healCombatantAbilityDamage } from "../ability-damage";
 import { combatantAcFast, syncLegacyCombatantBuffFields } from "../stat-breakdowns";
@@ -6138,6 +6146,9 @@ function spellTargetEligibilityError(
       menuOnly: opts.menuOnly,
     });
   }
+  if (isP6BuffsRuntimeSpellId(spell.id)) {
+    return p6BuffSingleTargetEligibilityError(actor, target, spell);
+  }
   if (
     (effect.kind === "buff" && effect.p2Mechanic) ||
     (effect.kind === "control" && effect.p2Mechanic)
@@ -7253,9 +7264,11 @@ function resolveSpell(
         })
       : spell.id === "horrid-wilting"
         ? resolveAndValidateHorridWiltingTargets(state, actor, spell, action, effectiveCl)
-        : resolveAndValidateP1bTargets(state, actor, spell, action, effectiveCl, {
-            cureConversion,
-          });
+        : isP6BuffMultiTargetSpellId(spell.id)
+          ? resolveAndValidateP6BuffMultiTargets(state, actor, spell, action, effectiveCl)
+          : resolveAndValidateP1bTargets(state, actor, spell, action, effectiveCl, {
+              cureConversion,
+            });
     if (!multiCheck.ok) throw new Error(multiCheck.error);
   }
   const targetForCheck = spell.target === "self" ? actor : spellTarget;
@@ -8084,6 +8097,35 @@ function resolveSpellEffect(
       return;
     }
 
+    if (effect.p6MassBuffMechanic) {
+      resolveP6MassBuffEffect({
+        state,
+        actor,
+        castActor,
+        spell,
+        mechanic: effect.p6MassBuffMechanic,
+        action,
+        cl,
+        rng,
+        rulesVersion,
+        hooks: {
+          logFn: (ev) => log(state, ev),
+          spellDcFn: (cActor, lvl, school) => spellDc(cActor, lvl, school),
+          spellResistedFn: (st, cActor, tgt, r, incl, sid) => spellResisted(st, cActor, tgt, r, incl, sid),
+          spellSaveFn: (st, cActor, tgt, lvl, save, r, school, ctx) => spellSave(st, cActor, tgt, lvl, save, r, school, ctx),
+          breakCharmOnHostileActFn: (st, act, tgt) => breakCharmOnHostileAct(st, act, tgt, (ev) => log(st, ev)),
+          saveBannerTextFn: (saveType, sourceLabel, kind) => saveBannerText(saveType, sourceLabel, kind),
+          nowMs: activeActionOptions?.nowMs,
+          snapshotTargetIds: activeActionOptions?.srBatchSnapshotTargetIds,
+          ...(activeActionOptions?.srBatchHiddenTargetIds?.length
+            ? { hiddenTargetIds: new Set(activeActionOptions.srBatchHiddenTargetIds) }
+            : {}),
+          isTargetDetectable: activeActionOptions?.isTargetDetectable,
+        },
+      });
+      return;
+    }
+
     if (
       effect.requiresGoodCasterAndTarget &&
       primaryTarget.alignment &&
@@ -8248,9 +8290,12 @@ function resolveSpellEffect(
       if (effect.legacyFeat === "resistance") {
         if (!target.feats.includes("resistance")) target.feats.push("resistance");
       }
-      const grantedTempHp = effect.tempHpDice
-        ? rollDice(rng, effect.tempHpDice).total + Math.min(effect.tempHpMaxCl ?? 10, cl)
-        : (effect.tempHpPerCasterLevel ?? 0) * cl;
+      const grantedTempHp = effect.tempHpFlat
+        ? effect.tempHpFlat
+        : effect.tempHpDice
+          ? rollDice(rng, effect.tempHpDice).total + Math.min(effect.tempHpMaxCl ?? 10, cl)
+          : (effect.tempHpPerCasterLevel ?? 0) *
+            (effect.tempHpMaxCl !== undefined ? Math.min(effect.tempHpMaxCl, cl) : cl);
 
       const sameDeity = Boolean(
         effect.sameDeityAlliesBonus &&
@@ -9233,6 +9278,35 @@ function resolveSpellEffect(
         cl,
         rng,
         hooks: buildP2Hooks(),
+      });
+      return;
+    }
+    if (effect.p6ControlMechanic === "crushing-despair") {
+      resolveP6CrushingDespairEffect({
+        state,
+        actor,
+        castActor,
+        spell,
+        action,
+        cl,
+        rng,
+        rulesVersion,
+        hooks: {
+          logFn: (ev) => log(state, ev),
+          spellDcFn: (cActor, lvl, school) => spellDc(cActor, lvl, school),
+          spellResistedFn: (st, cActor, tgt, r, incl, sid) => spellResisted(st, cActor, tgt, r, incl, sid),
+          spellSaveFn: (st, cActor, tgt, lvl, save, r, school, ctx) => spellSave(st, cActor, tgt, lvl, save, r, school, ctx),
+          breakCharmOnHostileActFn: (st, act, tgt) => breakCharmOnHostileAct(st, act, tgt, (ev) => log(st, ev)),
+          saveBannerTextFn: (saveType, sourceLabel, kind) => saveBannerText(saveType, sourceLabel, kind),
+          nowMs: activeActionOptions?.nowMs,
+          focusPosition: activeActionOptions?.srBatchFocusPosition,
+          focusElevationFeet: activeActionOptions?.srBatchFocusElevationFeet,
+          snapshotTargetIds: activeActionOptions?.srBatchSnapshotTargetIds,
+          ...(activeActionOptions?.srBatchHiddenTargetIds?.length
+            ? { hiddenTargetIds: new Set(activeActionOptions.srBatchHiddenTargetIds) }
+            : {}),
+          isTargetDetectable: activeActionOptions?.isTargetDetectable,
+        },
       });
       return;
     }

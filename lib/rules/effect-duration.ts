@@ -12,6 +12,7 @@ const TEMP_HP_EFFECT_SPEC_IDS = new Set([
   "spell:false-life",
   "spell:vampiric-touch",
   "spell:virtue",
+  "spell:heroism-greater",
   "spell:heroes-feast",
 ]);
 

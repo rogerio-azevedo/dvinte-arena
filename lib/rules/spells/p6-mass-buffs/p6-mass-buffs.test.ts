@@ -21,7 +21,10 @@ import {
   P1A_SPELL_IDS,
   P1B_SPELL_IDS,
   P2_SPELL_IDS,
+  P6_BUFFS_RUNTIME_SPELL_IDS,
   R2_INFLICT_MASS_IDS,
+  getHonestCatalogSupportForSpell,
+  getSpellExecutionRoute,
 } from "../runtime-contract";
 import {
   P6_CATALOG_SPELL_DEFS,
@@ -299,18 +302,24 @@ describe("P6-BUFFS — auditoria SRD 3.5 local, ineditismo e governança", () =>
     expect(SPELL_EFFECTS["aid"]).toBeDefined();
     expect(SPELLS.some((s) => s.id === "aid")).toBe(true);
 
+    const p6BuffsRuntimeSet = new Set<string>(P6_BUFFS_RUNTIME_SPELL_IDS);
     const existingRuntimeSet = new Set<string>([
-      ...ALL_RUNTIME_SPELL_IDS,
-      ...Object.keys(SPELL_EFFECTS),
-      ...SPELLS.map((s) => s.id),
+      ...ALL_RUNTIME_SPELL_IDS.filter((id) => !p6BuffsRuntimeSet.has(id)),
+      ...Object.keys(SPELL_EFFECTS).filter((id) => !p6BuffsRuntimeSet.has(id)),
+      ...SPELLS.map((s) => s.id).filter((id) => !p6BuffsRuntimeSet.has(id)),
       ...P1A_SPELL_IDS,
       ...P1B_SPELL_IDS,
       ...P2_SPELL_IDS,
       ...R2_INFLICT_MASS_IDS,
     ]);
 
+    expect(P6_BUFFS_RUNTIME_SPELL_IDS).toHaveLength(10);
     for (const id of P6_MASS_BUFF_SPELL_IDS) {
       expect(existingRuntimeSet.has(id)).toBe(false);
+      expect(getSpellExecutionRoute(id)).toBe(
+        p6BuffsRuntimeSet.has(id) ? "spell-effects" : "reference-only",
+      );
+      expect(getHonestCatalogSupportForSpell(id)).toBe("reference");
     }
   });
 

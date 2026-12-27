@@ -274,6 +274,9 @@ export type RollContinuation =
       onFailAttackPenalty?: number;
       onFailFearSavePenalty?: number;
       onFailSlowed?: boolean;
+      /** Lote P6-BUFFS: Desespero Esmagador (penalidade −2 e cancelamento mútuo com Esperança Renovada). */
+      p6CrushingDespairRounds?: number;
+      p6Metamagic?: CombatAction["metamagic"];
     }
   | {
       kind: "monster-breath-save";

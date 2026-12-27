@@ -636,6 +636,23 @@ export function revertSizeGrowthEffectsOnCombatant(
   logFn?: (event: Omit<CombatEvent, "seq">) => void,
 ): void {
   const growthEffects = removedEffects.filter((e) => Boolean(e.sizeGrowthSnapshot));
+  const standaloneConEffects = removedEffects.filter(
+    (e) => !e.sizeGrowthSnapshot && (e.conBonusHpGranted ?? 0) > 0,
+  );
+  for (const eff of standaloneConEffects) {
+    const bonusHp = eff.conBonusHpGranted ?? 0;
+    if (bonusHp <= 0) continue;
+    target.maxHp = Math.max(1, target.maxHp - bonusHp);
+    if (!hasCondition(target, "dead")) {
+      target.hp = Math.min(target.maxHp, target.hp - bonusHp);
+      syncVitalConditions(target);
+    }
+    logFn?.({
+      type: "info",
+      targetId: target.id,
+      message: `${target.name} perde ${bonusHp} PV reais concedidos por ${eff.label ?? eff.effectSpecId} ao término do aumento de Constituição.`,
+    });
+  }
   if (growthEffects.length === 0) return;
   // Se outro efeito de crescimento ainda estiver ativo, não reverte tamanho.
   const stillGrowing = Boolean(findActiveSizeGrowthEffect(target));

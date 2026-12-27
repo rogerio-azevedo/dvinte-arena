@@ -58,6 +58,7 @@ import {
   applyP6ShoutOutcomeToTarget,
   applyP6SunburstOutcomeToTarget,
 } from "@/lib/rules/spells/p6-damage/runtime-adapter";
+import { applyP6CrushingDespairOutcome } from "@/lib/rules/spells/p6-mass-buffs/engine-adapter";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
 import type {
   ActiveEffect,
@@ -1271,7 +1272,20 @@ function resolveSinglePendingRoll(
       });
 
       if (!res.immune) {
-        if (cont.sleepControl) {
+        if (cont.p6CrushingDespairRounds !== undefined) {
+          applyP6CrushingDespairOutcome({
+            state,
+            casterId: cont.casterId,
+            target,
+            spellName: cont.spellName,
+            cl: cont.cl,
+            durationRounds: cont.p6CrushingDespairRounds,
+            metamagic: cont.p6Metamagic,
+            rulesVersion: cont.rulesVersion,
+            saved: res.passed,
+            logFn: (ev) => hooks.log(state, ev),
+          });
+        } else if (cont.sleepControl) {
           if (!res.passed) {
             const sleepDur = Math.max(1, cont.cl * 10);
             applyActiveEffect(target, {

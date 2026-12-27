@@ -1052,6 +1052,7 @@ export function activeEffectAttackBreakdown(
   const enhancement: Candidate[] = [];
   const extraAttackSources: string[] = [];
   let untypedAndPenalties = 0;
+  const seenNegativeAttackSpecs = new Set<string>();
   let hasBlessEffect = false;
 
   for (const eff of actor.activeEffects ?? []) {
@@ -1064,14 +1065,28 @@ export function activeEffectAttackBreakdown(
     if (isMelee && eff.meleeAttackBonus) values.push(eff.meleeAttackBonus);
     for (const val of values) {
       if (val < 0) {
-        untypedAndPenalties += val;
-        contributions.push({
-          label: lbl,
-          value: val,
-          bonusType: "penalty",
-          status: "applied",
-          sourceEffectId: eff.id,
-        });
+        const specKey = eff.effectSpecId || eff.id;
+        if (seenNegativeAttackSpecs.has(specKey)) {
+          contributions.push({
+            label: lbl,
+            value: val,
+            bonusType: "penalty",
+            status: "suppressed",
+            effectiveValue: 0,
+            sourceEffectId: eff.id,
+            reasonPt: "SRD 3.5: penalidades da mesma magia não se acumulam.",
+          });
+        } else {
+          seenNegativeAttackSpecs.add(specKey);
+          untypedAndPenalties += val;
+          contributions.push({
+            label: lbl,
+            value: val,
+            bonusType: "penalty",
+            status: "applied",
+            sourceEffectId: eff.id,
+          });
+        }
       } else if (eff.bonusType === "morale") {
         morale.push({ label: lbl, value: val, sourceEffectId: eff.id });
       } else if (eff.bonusType === "luck") {
@@ -1227,6 +1242,7 @@ export function activeEffectMeleeDamageBreakdown(
   const luck: Candidate[] = [];
   const enhancement: Candidate[] = [];
   let untypedAndPenalties = 0;
+  const seenNegativeDamageSpecs = new Set<string>();
 
   for (const eff of actor.activeEffects ?? []) {
     if (eff.weaponEnhancementScope && !doesWeaponEffectApplyToAttack(eff, attack, actor)) {
@@ -1236,14 +1252,28 @@ export function activeEffectMeleeDamageBreakdown(
     if (!val) continue;
     const lbl = effectLabel(eff, eff.effectSpecId);
     if (val < 0) {
-      untypedAndPenalties += val;
-      contributions.push({
-        label: lbl,
-        value: val,
-        bonusType: "penalty",
-        status: "applied",
-        sourceEffectId: eff.id,
-      });
+      const specKey = eff.effectSpecId || eff.id;
+      if (seenNegativeDamageSpecs.has(specKey)) {
+        contributions.push({
+          label: lbl,
+          value: val,
+          bonusType: "penalty",
+          status: "suppressed",
+          effectiveValue: 0,
+          sourceEffectId: eff.id,
+          reasonPt: "SRD 3.5: penalidades da mesma magia não se acumulam.",
+        });
+      } else {
+        seenNegativeDamageSpecs.add(specKey);
+        untypedAndPenalties += val;
+        contributions.push({
+          label: lbl,
+          value: val,
+          bonusType: "penalty",
+          status: "applied",
+          sourceEffectId: eff.id,
+        });
+      }
     } else if (eff.bonusType === "morale") {
       morale.push({ label: lbl, value: val, sourceEffectId: eff.id });
     } else if (eff.bonusType === "luck") {

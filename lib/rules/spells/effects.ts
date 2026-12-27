@@ -80,9 +80,11 @@ export type SpellEffectFamily =
       doublesWeaponCritRange?: boolean;
       requiresWoodenMeleeWeapon?: boolean;
       tempHpDice?: string;
+      tempHpFlat?: number;
       tempHpPerCasterLevel?: number;
       baseAttackBonusEqualsLevel?: boolean;
       tempHpMaxCl?: number;
+      grantsFearImmunity?: boolean;
       legacyFeat?: "blessed" | "resistance";
       clearsConditions?: Condition[];
       /** Efeito adverso simétrico em inimigos no mesmo raio (ex.: Oração). */
@@ -127,6 +129,17 @@ export type SpellEffectFamily =
         | "displacement"
         | "blink"
         | "obscuring-mist";
+      /** Lote P6-BUFFS: buff de grupo/moral/PV temp resolvido via `p6-mass-buffs/engine-adapter.ts`. */
+      p6MassBuffMechanic?:
+        | "bears-endurance-mass"
+        | "bulls-strength-mass"
+        | "cats-grace-mass"
+        | "eagles-splendor-mass"
+        | "foxs-cunning-mass"
+        | "owls-wisdom-mass"
+        | "good-hope"
+        | "heroism-greater"
+        | "virtue";
     }
   | {
       kind: "ray-or-touch";
@@ -229,6 +242,8 @@ export type SpellEffectFamily =
         | "hold-monster"
         | "charm-person"
         | "dominate-person";
+      /** Lote P6-BUFFS: cone debuff `crushing-despair` resolvido via `p6-mass-buffs/engine-adapter.ts`. */
+      p6ControlMechanic?: "crushing-despair";
     }
   | {
       kind: "dispel";
@@ -1318,6 +1333,102 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     save: "fort",
     onSave: "half",
     p6DamageMechanic: "blight",
+  },
+
+  // === Lote P6-BUFFS (10 magias de buffs/debuffs numéricos de grupo; `rage` aguarda concentração; selo `reference` preservado) ===
+  "bears-endurance-mass": {
+    kind: "buff",
+    effectId: "spell:bears-endurance-mass",
+    label: "Vigor do Urso em Massa",
+    roundsPerCl: 10,
+    bonusType: "enhancement",
+    abilityBonus: { con: 4 },
+    p6MassBuffMechanic: "bears-endurance-mass",
+  },
+  "bulls-strength-mass": {
+    kind: "buff",
+    effectId: "spell:bulls-strength-mass",
+    label: "Força do Touro em Massa",
+    roundsPerCl: 10,
+    bonusType: "enhancement",
+    abilityBonus: { str: 4 },
+    p6MassBuffMechanic: "bulls-strength-mass",
+  },
+  "cats-grace-mass": {
+    kind: "buff",
+    effectId: "spell:cats-grace-mass",
+    label: "Agilidade do Gato em Massa",
+    roundsPerCl: 10,
+    bonusType: "enhancement",
+    abilityBonus: { dex: 4 },
+    p6MassBuffMechanic: "cats-grace-mass",
+  },
+  "eagles-splendor-mass": {
+    kind: "buff",
+    effectId: "spell:eagles-splendor-mass",
+    label: "Esplendor da Águia em Massa",
+    roundsPerCl: 10,
+    bonusType: "enhancement",
+    abilityBonus: { cha: 4 },
+    p6MassBuffMechanic: "eagles-splendor-mass",
+  },
+  "foxs-cunning-mass": {
+    kind: "buff",
+    effectId: "spell:foxs-cunning-mass",
+    label: "Astúcia da Raposa em Massa",
+    roundsPerCl: 10,
+    bonusType: "enhancement",
+    abilityBonus: { int: 4 },
+    p6MassBuffMechanic: "foxs-cunning-mass",
+  },
+  "owls-wisdom-mass": {
+    kind: "buff",
+    effectId: "spell:owls-wisdom-mass",
+    label: "Sabedoria da Coruja em Massa",
+    roundsPerCl: 10,
+    bonusType: "enhancement",
+    abilityBonus: { wis: 4 },
+    p6MassBuffMechanic: "owls-wisdom-mass",
+  },
+  "good-hope": {
+    kind: "buff",
+    effectId: "spell:good-hope",
+    label: "Esperança Renovada",
+    roundsPerCl: 10,
+    bonusType: "morale",
+    attackBonus: 2,
+    saveBonus: 2,
+    p6MassBuffMechanic: "good-hope",
+  },
+  "crushing-despair": {
+    kind: "control",
+    effectId: "spell:crushing-despair",
+    label: "Desespero Esmagador",
+    save: "will",
+    descriptor: "mind-affecting",
+    onFailRoundsPerCl: 10,
+    p6ControlMechanic: "crushing-despair",
+  },
+  "heroism-greater": {
+    kind: "buff",
+    effectId: "spell:heroism-greater",
+    label: "Heroísmo Maior",
+    roundsPerCl: 10,
+    bonusType: "morale",
+    attackBonus: 4,
+    saveBonus: 4,
+    tempHpPerCasterLevel: 1,
+    tempHpMaxCl: 20,
+    grantsFearImmunity: true,
+    p6MassBuffMechanic: "heroism-greater",
+  },
+  virtue: {
+    kind: "buff",
+    effectId: "spell:virtue",
+    label: "Virtude",
+    fixedRounds: 10,
+    tempHpFlat: 1,
+    p6MassBuffMechanic: "virtue",
   },
 };
 
