@@ -26,6 +26,20 @@ import {
   sanitizeStoryCompanionProjection,
 } from "@/lib/campaign/companions";
 import {
+  applyStoryLegacyDeathValidation,
+  executeDruidReplacementRitual,
+  executeSanctuaryDiamondPurchase,
+  executeStoryClericCompanionResurrection,
+  executeStoryTempleCompanionService,
+  getEffectiveStoryCompanionReturnState,
+  grantCoopCompanionResurrectionConsent,
+  markCoopClockAdvanceReady,
+  parseStoryCompanionReturnState,
+  projectStoryCompanionReturnStateForParty,
+} from "@/lib/campaign/companion-return";
+import type { AnimalCompanionTrickId } from "@/lib/rules/companions";
+import type { CorpseBodyState, DeathCause, P5ResurrectionSpellId } from "@/lib/rules/spells/p5-resurrection";
+import {
   acceptDynamicCampDefeat,
   closeDynamicCamp,
   confirmDynamicCampNight,
@@ -267,6 +281,14 @@ export function restore(
     });
     requireRule(validatedCompanions !== null, "incompatible");
   }
+  if (p.companionReturnState !== undefined) {
+    const validatedReturnState = parseStoryCompanionReturnState(
+      p.companionReturnState,
+      new Set((p.companions ?? []).map((c) => c.id)),
+      true,
+    );
+    requireRule(validatedReturnState !== null, "incompatible");
+  }
   if (p.companionSources !== undefined) {
     const validatedSources = parseCompanionSources(
       p.companionSources,
@@ -340,6 +362,14 @@ export function restore(
         { strict: true, requireOwnerUserMatch: true },
       );
       requireRule(validatedCpCompanions !== null, "incompatible");
+    }
+    if (cp.companionReturnStateSnapshot !== undefined) {
+      const validatedCpReturnState = parseStoryCompanionReturnState(
+        cp.companionReturnStateSnapshot,
+        new Set((cp.companionsSnapshot ?? []).map((c) => c.id)),
+        true,
+      );
+      requireRule(validatedCpReturnState !== null, "incompatible");
     }
     if (cp.partyVitalsSnapshot !== undefined) {
       const validatedCpVitals = parseCanonicalPartyVitals(
@@ -619,6 +649,57 @@ export type GameCommand =
   | { type: "utility-resolve-roll"; rollRequestId: string; expectedRollVersion?: number }
   | { type: "prepare-action"; action: OutOfCombatActionInput }
   | {
+      type: "companion-return-validate-legacy";
+      companionId: string;
+      deathAtElapsedSeconds: number;
+      deathCause: Exclude<DeathCause, "unknown">;
+      bodyState: CorpseBodyState;
+      explicitUserConfirmed: true;
+      notePt?: string;
+    }
+  | {
+      type: "companion-return-coop-consent";
+      companionId: string;
+      spellId: P5ResurrectionSpellId;
+    }
+  | {
+      type: "companion-return-coop-ready";
+      companionId: string;
+      actionKind: "druid-ritual-24h" | "temple-travel";
+    }
+  | {
+      type: "companion-return-cleric-resurrect";
+      companionId: string;
+      casterHeroId: string;
+      spellId: P5ResurrectionSpellId;
+      selectedSource?:
+        | { kind: "prepared"; preparedEntryId: string }
+        | { kind: "scroll"; instanceId: string; ownerHeroId: string };
+    }
+  | {
+      type: "companion-return-temple-service";
+      companionId: string;
+      serviceKind: "raise-dead" | "gentle-repose";
+      paymentMode: "gold-only" | "own-diamonds-plus-fee";
+    }
+  | {
+      type: "companion-return-buy-diamond";
+      buyerHeroId: string;
+      diamondItemId: "diamond-500gp" | "diamond-1000gp" | "diamond-5000gp" | "diamond-10000gp";
+      quantity: number;
+    }
+  | {
+      type: "companion-return-druid-ritual";
+      companionId: string;
+      ownerHeroId: string;
+      newSpeciesId: string;
+      newName: string;
+      knownTricks: AnimalCompanionTrickId[];
+      bonusTricks: AnimalCompanionTrickId[];
+      confirmedSeparateNewAnimal: true;
+      confirmedDuplicateNameIsNewAnimal?: boolean;
+    }
+  | {
       type:
         | "dcamp-open"
         | "dcamp-confirm"
@@ -689,7 +770,11 @@ export function transition(
   host: boolean,
   cmd: GameCommand,
   now: string,
-  options?: { interactiveRolls?: InteractiveRollConfig },
+  options?: {
+    interactiveRolls?: InteractiveRollConfig;
+    onlineOtherUserIds?: readonly string[];
+    requestKey?: string;
+  },
 ): CampaignSaveV1 {
   // Guarda central da máquina de estados do acampamento dinâmico:
   // nenhum comando de história/combate/equip/token/avanço/escolha pode vazar ou rodar em paralelo ao acampamento.
@@ -1193,6 +1278,156 @@ export function transition(
     requireRule(hero && hero.ownerId === actor, "denied");
     requireRule(canPreparePartyOutOfCombat(save), "conflict");
     next = executeOutOfCombatAction(save, cmd.action, now).save;
+  } else if (cmd.type === "companion-return-validate-legacy") {
+    const comp = (save.companions ?? []).find((c) => c.id === cmd.companionId);
+    requireRule(comp, "invalid");
+    const ownerHero = save.party.find((h) => h.id === comp.ownerEntityId);
+    requireRule(
+      ownerHero && (comp.ownerUserId === actor || ownerHero.ownerId === actor),
+      "denied",
+    );
+    const ledgerKey = `coop:legacy-val:${options?.requestKey ?? `${cmd.companionId}:r${save.revision}`}`;
+    next = applyStoryLegacyDeathValidation({
+      save,
+      returnState: getEffectiveStoryCompanionReturnState(save),
+      companionId: cmd.companionId,
+      ledgerKey,
+      validation: {
+        deathAtElapsedSeconds: cmd.deathAtElapsedSeconds,
+        deathCause: cmd.deathCause,
+        bodyState: cmd.bodyState,
+        validatedBy: "owner",
+        validatedByUserId: actor,
+        explicitUserConfirmed: cmd.explicitUserConfirmed,
+        ...(cmd.notePt ? { notePt: cmd.notePt } : {}),
+      },
+      coop: { actingUserId: actor },
+      timestamp: now,
+    }).save;
+  } else if (cmd.type === "companion-return-coop-consent") {
+    const comp = (save.companions ?? []).find((c) => c.id === cmd.companionId);
+    requireRule(comp, "invalid");
+    const ownerHero = save.party.find((h) => h.id === comp.ownerEntityId);
+    requireRule(
+      ownerHero && (comp.ownerUserId === actor || ownerHero.ownerId === actor),
+      "denied",
+    );
+    const nextReturnState = grantCoopCompanionResurrectionConsent({
+      save,
+      returnState: getEffectiveStoryCompanionReturnState(save),
+      companionId: cmd.companionId,
+      spellId: cmd.spellId,
+      grantingUserId: actor,
+      targetRevision: save.revision + 1,
+      timestamp: now,
+    });
+    next = {
+      ...save,
+      companionReturnState: nextReturnState,
+      revision: save.revision + 1,
+      updatedAt: now,
+    };
+  } else if (cmd.type === "companion-return-coop-ready") {
+    const myHero = save.party.find((h) => h.ownerId === actor);
+    requireRule(myHero, "denied");
+    const comp = (save.companions ?? []).find((c) => c.id === cmd.companionId);
+    requireRule(comp, "invalid");
+    const nextReturnState = markCoopClockAdvanceReady({
+      save,
+      returnState: getEffectiveStoryCompanionReturnState(save),
+      actionKind: cmd.actionKind,
+      companionId: cmd.companionId,
+      userId: actor,
+      targetRevision: save.revision + 1,
+      timestamp: now,
+    });
+    next = {
+      ...save,
+      companionReturnState: nextReturnState,
+      revision: save.revision + 1,
+      updatedAt: now,
+    };
+  } else if (cmd.type === "companion-return-cleric-resurrect") {
+    const casterHero = save.party.find((h) => h.id === cmd.casterHeroId);
+    requireRule(casterHero && casterHero.ownerId === actor, "denied");
+    requireRule(canPreparePartyOutOfCombat(save), "conflict");
+    const ledgerKey = `coop:cleric-res:${options?.requestKey ?? `${cmd.companionId}:${cmd.spellId}:r${save.revision}`}`;
+    next = executeStoryClericCompanionResurrection({
+      save,
+      returnState: getEffectiveStoryCompanionReturnState(save),
+      companionId: cmd.companionId,
+      casterHeroId: cmd.casterHeroId,
+      spellId: cmd.spellId,
+      ...(cmd.selectedSource ? { selectedSource: cmd.selectedSource } : {}),
+      ledgerKey,
+      coop: { actingUserId: actor },
+      timestamp: now,
+    }).save;
+  } else if (cmd.type === "companion-return-temple-service") {
+    const comp = (save.companions ?? []).find((c) => c.id === cmd.companionId);
+    requireRule(comp, "invalid");
+    const ownerHero = save.party.find((h) => h.id === comp.ownerEntityId);
+    requireRule(
+      ownerHero && (comp.ownerUserId === actor || ownerHero.ownerId === actor),
+      "denied",
+    );
+    requireRule(canPreparePartyOutOfCombat(save), "conflict");
+    const ledgerKey = `coop:temple:${options?.requestKey ?? `${cmd.companionId}:${cmd.serviceKind}:r${save.revision}`}`;
+    next = executeStoryTempleCompanionService({
+      save,
+      returnState: getEffectiveStoryCompanionReturnState(save),
+      companionId: cmd.companionId,
+      serviceKind: cmd.serviceKind,
+      paymentMode: cmd.paymentMode,
+      ledgerKey,
+      coop: {
+        actingUserId: actor,
+        onlineOtherUserIds: options?.onlineOtherUserIds,
+      },
+      timestamp: now,
+    }).save;
+  } else if (cmd.type === "companion-return-buy-diamond") {
+    const buyerHero = save.party.find((h) => h.id === cmd.buyerHeroId);
+    requireRule(buyerHero && buyerHero.ownerId === actor, "denied");
+    requireRule(canPreparePartyOutOfCombat(save), "conflict");
+    const ledgerKey = `coop:buy-diamond:${options?.requestKey ?? `${cmd.buyerHeroId}:${cmd.diamondItemId}:r${save.revision}`}`;
+    next = executeSanctuaryDiamondPurchase({
+      save,
+      returnState: getEffectiveStoryCompanionReturnState(save),
+      buyerHeroId: cmd.buyerHeroId,
+      diamondItemId: cmd.diamondItemId,
+      quantity: cmd.quantity,
+      ledgerKey,
+      coop: { actingUserId: actor },
+      timestamp: now,
+    }).save;
+  } else if (cmd.type === "companion-return-druid-ritual") {
+    const ownerHero = save.party.find((h) => h.id === cmd.ownerHeroId);
+    requireRule(ownerHero && ownerHero.ownerId === actor, "denied");
+    requireRule(canPreparePartyOutOfCombat(save), "conflict");
+    const ledgerKey = `coop:druid-24h:${options?.requestKey ?? `${cmd.companionId}:r${save.revision}`}`;
+    next = executeDruidReplacementRitual({
+      save,
+      returnState: getEffectiveStoryCompanionReturnState(save),
+      request: {
+        companionId: cmd.companionId,
+        ownerHeroId: cmd.ownerHeroId,
+        newSpeciesId: cmd.newSpeciesId,
+        newName: cmd.newName,
+        knownTricks: cmd.knownTricks,
+        bonusTricks: cmd.bonusTricks,
+        confirmedSeparateNewAnimal: cmd.confirmedSeparateNewAnimal,
+        ...(cmd.confirmedDuplicateNameIsNewAnimal
+          ? { confirmedDuplicateNameIsNewAnimal: true }
+          : {}),
+        ledgerKey,
+      },
+      coop: {
+        actingUserId: actor,
+        onlineOtherUserIds: options?.onlineOtherUserIds,
+      },
+      timestamp: now,
+    }).save;
   } else if (cmd.type === "dcamp-ready") {
     const hero = save.party.find((h) => h.ownerId === actor);
     requireRule(hero, "denied");
@@ -1766,12 +2001,14 @@ export function projectCoopStateForPlayer(
   if (baseProgress.checkpoint) {
     const {
       companionsSnapshot: _compSnap,
+      companionReturnStateSnapshot: _retSnap,
       partyVitalsSnapshot: _vitalsSnap,
       journeyClockSnapshot: _clockSnap,
       journeyResourcesSnapshot: _resSnap,
       ...safeCheckpoint
     } = baseProgress.checkpoint;
     void _compSnap;
+    void _retSnap;
     void _vitalsSnap;
     void _clockSnap;
     void _resSnap;
@@ -1781,6 +2018,13 @@ export function projectCoopStateForPlayer(
     baseProgress.companions = baseProgress.companions
       .filter(c => save.party.some(h => h.id === c.ownerEntityId))
       .map(sanitizeStoryCompanionProjection);
+  }
+  if (baseProgress.companionReturnState) {
+    const visibleCompIds = new Set((baseProgress.companions ?? []).map((c) => c.id));
+    baseProgress.companionReturnState = projectStoryCompanionReturnStateForParty(
+      baseProgress.companionReturnState,
+      visibleCompIds,
+    );
   }
   const myHero = save.party.find((h) => h.ownerId === actorId) ?? null;
   if (baseProgress.exploration) {

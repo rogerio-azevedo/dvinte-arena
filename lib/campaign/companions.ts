@@ -324,7 +324,8 @@ export function parseStoryCompanions(
 
   const heroById = new Map(allowedHeroes.map((h) => [h.id, h]));
   const seenIds = new Set<string>();
-  const seenOwnerKind = new Set<string>();
+  /** Espelha o índice parcial SQL `WHERE status IN ('active', 'bonding')`: múltiplos mortos/dispensados são preservados no histórico. */
+  const seenActiveOrBondingOwnerKind = new Set<string>();
   const output: AnimalCompanionRecord[] = [];
 
   for (const item of raw) {
@@ -366,7 +367,7 @@ export function parseStoryCompanions(
       continue;
     }
     const pairKey = `${rec.ownerEntityId}:${rec.kind}`;
-    if (seenIds.has(rec.id) || seenOwnerKind.has(pairKey)) {
+    if (seenIds.has(rec.id)) {
       if (strict) return null;
       continue;
     }
@@ -438,8 +439,16 @@ export function parseStoryCompanions(
       vitals.deathRecordedAt = vitals.updatedAt;
     }
 
+    const isLiveOrBonding = status === "active" || status === "bonding";
+    if (isLiveOrBonding && seenActiveOrBondingOwnerKind.has(pairKey)) {
+      if (strict) return null;
+      continue;
+    }
+
     seenIds.add(rec.id);
-    seenOwnerKind.add(pairKey);
+    if (isLiveOrBonding) {
+      seenActiveOrBondingOwnerKind.add(pairKey);
+    }
     output.push({
       id: rec.id,
       ownerContext: "character",
