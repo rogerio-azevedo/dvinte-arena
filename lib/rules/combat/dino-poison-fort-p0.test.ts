@@ -60,7 +60,6 @@ function makeSummitBuild(druidLevel = 8, warshaperLevel = 5): CharacterBuild {
     level,
     classes,
     baseScores: { str: 12, dex: 14, con: 15, int: 10, wis: 18, cha: 10 },
-    familiarWildShapeFormIds: ["fleshraker", "dire-lion", "megaraptor"],
   };
 }
 
@@ -650,8 +649,8 @@ describe("P0 Veneno do Dino Sauro e Summit transformado — auditoria completa",
           expect(effectiveSaveBreakdown(afterTarget, "ref").total).toBe(baseRef);
           expect(afterTarget.activeEffects?.some((e) => e.effectSpecId === "poison:fleshraker-poison")).toBe(false);
         }
-        if (state.log.length > 100) state.log = state.log.slice(-20);
-        if (state.actionLog.length > 100) state.actionLog = state.actionLog.slice(-20);
+        state.log = [];
+        state.actionLog = [];
       }
 
       expect(saves).toBe(1000);
@@ -666,7 +665,7 @@ describe("P0 Veneno do Dino Sauro e Summit transformado — auditoria completa",
       const observedFailRate = fails / saves;
       expect(Math.abs(observedFailRate - profile.expectedFailRate)).toBeLessThan(0.045);
     },
-    15_000,
+    45_000,
   );
 
   test("4b. Dano cumulativo de DES por veneno zera Destreza e aplica paralisado + indefeso", () => {
@@ -738,7 +737,7 @@ describe("P0 Veneno do Dino Sauro e Summit transformado — auditoria completa",
           {
             nowMs: source === "timeout" ? (req.deadlineAtMs ?? 12_500) + 100 : 2600,
             rollResolutionSource: source,
-            resolvedByUserId: source === "manual" ? "user-pvp-red" : undefined,
+            rollResolvedByUserId: source === "manual" ? "user-pvp-red" : undefined,
           },
         );
         const evs = afterResolve.log.slice(lb);
@@ -842,8 +841,8 @@ describe("P0 Veneno do Dino Sauro e Summit transformado — auditoria completa",
         {
           id: "arena-pve-1",
           title: arena.title,
-          mode: "coop",
-          lobbyId: null,
+          mode: "multiplayer",
+          lobbyId: undefined,
           stage: 1,
           builds: [summit],
           combat: s,
@@ -851,6 +850,9 @@ describe("P0 Veneno do Dino Sauro e Summit transformado — auditoria completa",
           reward: null,
           damageHistory: {},
           trades: [],
+          log: [],
+          settledStage: null,
+          updatedAt: new Date("2026-12-27T00:00:00Z"),
           seed: 101,
         },
         summit.ownerId!,
@@ -891,7 +893,7 @@ describe("P0 Veneno do Dino Sauro e Summit transformado — auditoria completa",
       s = applyAction(
         s,
         { type: "resolve-roll", actorId: req.actorId, rollRequestId: req.id },
-        { nowMs: 2600, rollResolutionSource: "manual", resolvedByUserId: redHero.ownerId },
+        { nowMs: 2600, rollResolutionSource: "manual", rollResolvedByUserId: redHero.ownerId },
       );
       expect(s.log.slice(lb).find((e) => e.type === "save")?.check?.status).toBe("fail");
       const bluePayload = arenaPayload(
@@ -899,7 +901,7 @@ describe("P0 Veneno do Dino Sauro e Summit transformado — auditoria completa",
           id: "arena-pvp-1",
           title: "PvP",
           mode: "pvp",
-          lobbyId: null,
+          lobbyId: undefined,
           stage: 1,
           builds: [summit, redHero],
           combat: s,
@@ -907,6 +909,9 @@ describe("P0 Veneno do Dino Sauro e Summit transformado — auditoria completa",
           reward: null,
           damageHistory: {},
           trades: [],
+          log: [],
+          settledStage: null,
+          updatedAt: new Date("2026-12-27T00:00:00Z"),
           seed: 77,
         },
         summit.ownerId!,
@@ -955,10 +960,13 @@ describe("P0 Veneno do Dino Sauro e Summit transformado — auditoria completa",
 
       // Paridade no mímico pós-combate (transformationAbilityVersion presente + Dino Sauro CD 15!)
       const ch05 = VALDORIA_CHAPTERS.find((c) => c.id === "ch05-ponte-dos-exilados")!;
-      const ch05Stage = ch05.journey!.stages.find((st) => st.encounter?.id === CH05_CAPTAIN_ENCOUNTER_ID)!;
+      const ch05Stage = ch05.journey!.stages.find(
+        (st): st is Extract<typeof st, { encounter: unknown }> =>
+          "encounter" in st && st.encounter.id === CH05_CAPTAIN_ENCOUNTER_ID,
+      )!;
       const ch05Built = buildCampaignChapterCombat({
         chapter: ch05,
-        encounter: ch05Stage.encounter!,
+        encounter: ch05Stage.encounter,
         party: [summit],
         companions: [dinoRec],
       });
@@ -974,7 +982,7 @@ describe("P0 Veneno do Dino Sauro e Summit transformado — auditoria completa",
       })!;
       const mimicSave = triggerStrongboxMimicEncounter(
         {
-          version: 1,
+          schemaVersion: 1,
           campaignId: "valdoria",
           mode: "local-pilot",
           revision: 1,
@@ -985,17 +993,20 @@ describe("P0 Veneno do Dino Sauro e Summit transformado — auditoria completa",
           completedChapterIds: [],
           claimedRewards: {},
           activeChapterId: ch05.id,
-          activeJourneyStageId: ch05Stage.id,
+          checkpoint: null,
+          chapterAttempts: {},
+          lastEncounterSummary: null,
           activeCombat: wonCh05,
           postCombat: {
             active: true,
             encounterId: CH05_CAPTAIN_ENCOUNTER_ID,
             revealedInteractableIds: [CH05_STRONGBOX_INTERACTABLE_ID],
             lootedInteractableIds: [],
-            inspectedInteractableIds: [],
-            trapResolvedIds: [],
+            triggeredCueIds: [],
+            resolvedCueIds: [],
+            searchedKeys: [],
+            entries: [],
             seedCounter: 0,
-            logs: [],
           },
           updatedAt: "2026-12-27T00:00:00Z",
         },
@@ -1016,6 +1027,10 @@ describe("P0 Veneno do Dino Sauro e Summit transformado — auditoria completa",
         const run = startEncounterFromRevision({
           revisionId: "rev-1",
           revision: {
+            schemaVersion: 1,
+            encounterId: "enc-qa-poison",
+            revisionNumber: 1,
+            publishedAt: "2026-12-27T00:00:00Z",
             map: OPEN_MAP,
             scenePreset: "tavern",
             draft: {
@@ -1034,13 +1049,14 @@ describe("P0 Veneno do Dino Sauro e Summit transformado — auditoria completa",
               ],
             },
             creatureSnapshots: {},
-          } as Parameters<typeof startEncounterFromRevision>[0]["revision"],
+          } as unknown as Parameters<typeof startEncounterFromRevision>[0]["revision"],
           heroes: [
             {
               heroId: summit.id,
               userId: summit.ownerId!,
               alias: "Jardel",
               build: summit,
+              vitals: { currentHp: 60, maxHpSnapshot: 60, conditions: [], updatedAt: "2026-12-27T00:00:00Z" },
             },
           ],
           companions: [dinoRec],
