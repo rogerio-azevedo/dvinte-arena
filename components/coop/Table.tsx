@@ -563,6 +563,7 @@ export function Table({ id }: { id: string }) {
                 admin={admin}
                 play={play}
                 busy={busy || offline}
+                onRefresh={() => void refresh()}
               />
             )}
             {state.session &&

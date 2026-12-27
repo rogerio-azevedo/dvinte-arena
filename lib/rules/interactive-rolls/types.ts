@@ -88,6 +88,32 @@ export interface InitiativeRollEntry {
   resolvedAtMs?: number;
 }
 
+export type DualHumanOpposedManeuverKind =
+  | "grapple-start"
+  | "grapple-escape"
+  | "grapple-damage"
+  | "grapple-pin"
+  | "grapple-hog-tie"
+  | "trip"
+  | "improved-grab";
+
+export interface PendingSpellSrBatch {
+  groupId: string;
+  casterId: string;
+  spellId: string;
+  spellName: string;
+  effectiveCl: number;
+  spellAbilityOverride?: Ability;
+  action: CombatAction;
+  hostileCast: boolean;
+  /** Quando true (ex.: Cure vs morto-vivo), o toque já foi resolvido e acertou antes da RM. */
+  touchAlreadyHit?: boolean;
+  /** Resultados canônicos de RM já resolvidos por targetId. */
+  srOutcomes: Record<string, "passed" | "resisted">;
+  /** Alvos que ainda aguardam rolagem de RM neste lote. */
+  pendingTargetIds: string[];
+}
+
 export type RollContinuation =
   | {
       kind: "initiative-entry";
@@ -374,13 +400,77 @@ export type RollContinuation =
       effectiveSpellLevel?: number;
     }
   | {
+      kind: "opposed-dual-human-initiator";
+      maneuverKind: DualHumanOpposedManeuverKind;
+      opposedCheckKind: "grapple" | "escape-artist" | "trip" | "pin" | "hog-tie";
+      attackerId: string;
+      defenderId: string;
+      attackerBonus: number;
+      defenderBonus: number;
+      attackerSkillLabel: string;
+      defenderSkillLabel: string;
+      defenderModifiers: RollModifier[];
+      action?: CombatAction;
+      grabSpecId?: string;
+      attackId?: string;
+      attackName?: string;
+      slotKey?: string;
+      mode?: HoldMode;
+      memberPenalty?: number;
+      sourceLabel?: string;
+      useRopeChosen?: boolean;
+      targetUsesEa?: boolean;
+      restraintKind?: string;
+    }
+  | {
+      kind: "opposed-dual-human-responder";
+      maneuverKind: DualHumanOpposedManeuverKind;
+      opposedCheckKind: "grapple" | "escape-artist" | "trip" | "pin" | "hog-tie";
+      attackerId: string;
+      defenderId: string;
+      attackerRoll: number;
+      attackerBonus: number;
+      attackerTotal: number;
+      defenderBonus: number;
+      attackerSkillLabel: string;
+      defenderSkillLabel: string;
+      action?: CombatAction;
+      grabSpecId?: string;
+      attackId?: string;
+      attackName?: string;
+      slotKey?: string;
+      mode?: HoldMode;
+      memberPenalty?: number;
+      sourceLabel?: string;
+      useRopeChosen?: boolean;
+      targetUsesEa?: boolean;
+      restraintKind?: string;
+    }
+  | {
       kind: "spell-resistance-check";
+      groupId: string;
       casterId: string;
       targetId: string;
+      targetName: string;
       spellId: string;
       spellName: string;
       sr: number;
+      effectiveCl: number;
       action: CombatAction;
+    }
+  | {
+      kind: "exploration-skill-check";
+      targetId: string;
+      actionId: string;
+      characterId: string;
+      actorKey: string;
+      skillId: string;
+      checkKind: "dc" | "opposed";
+      dc?: number;
+      opponentBonus?: number;
+      opponentLabel?: string;
+      interactiveTraps: boolean;
+      seed: number;
     }
   | {
       kind: "exploration-trap-save";
@@ -572,6 +662,11 @@ export interface InteractiveRollsState {
   recentResolved: PendingRollRequest[];
   initiativeRolls?: Record<string, InitiativeRollEntry>;
   resumeAfterPending?: InteractiveRollsResumeHint;
+  /**
+   * Lotes pendentes de Resistência à Magia (server-only, omitidos na projeção de jogadores).
+   * Permite encadear RM multi-alvo / AoE -> resolveSpellEffect -> saves de alvos sem gasto nem dano duplicado.
+   */
+  pendingSpellSrBatches?: Record<string, PendingSpellSrBatch>;
 }
 
 /**

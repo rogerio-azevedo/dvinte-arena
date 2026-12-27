@@ -214,7 +214,10 @@ export function enqueuePendingRoll(
     ...(input.dc !== undefined ? { dc: input.dc } : {}),
     dcVisibility:
       input.dcVisibility ??
-      (ir.hideSaveDcFromPlayers && input.kind === "save" ? "gm-only" : "public"),
+      (ir.hideSaveDcFromPlayers &&
+      (input.kind === "save" || input.kind === "spell-resistance")
+        ? "gm-only"
+        : "public"),
     ...(input.saveType ? { saveType: input.saveType } : {}),
     ...(input.chancePercent !== undefined ? { chancePercent: input.chancePercent } : {}),
     ...(input.sourceActorId ? { sourceActorId: input.sourceActorId } : {}),

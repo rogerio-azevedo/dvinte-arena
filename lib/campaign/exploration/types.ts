@@ -271,6 +271,10 @@ export interface CampaignExplorationState {
   campaignSeed: number;
   targets: Record<string, ExplorationTargetRecord>;
   signals?: Record<string, SignalOccurrence>;
+  /** Pedidos pendentes de perícias ativas e testes opostos em exploração (P3 Solo/Coop). */
+  pendingRolls?: PendingRollRequest[];
+  /** Pedidos de perícias/opostos já resolvidos ou expirados para idempotência e reload. */
+  resolvedRolls?: PendingRollRequest[];
   /** Pedidos pendentes de resistência contra armadilhas disparadas em exploração (P3). */
   pendingTrapRolls?: PendingRollRequest[];
   /** Pedidos de armadilhas já resolvidos/expirados para idempotência e reload. */

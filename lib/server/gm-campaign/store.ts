@@ -4254,6 +4254,241 @@ export async function executeGmSessionCommand(
             409,
           );
         }
+
+        // Liveness de rolagens pendentes sob lease `game_ai` (inclusive modo narrativo sem prazo!):
+        // Quando há rolagem pendente, a IA local pode resolver EXCLUSIVAMENTE rolagens de PCs ausentes
+        // com lease `game_ai` ativa e válida (ou NPCs em modo "auto"), NUNCA forçando jogador presente!
+        if (hasBlockingPendingRolls(run.combat)) {
+          const ir = run.combat.interactiveRolls!;
+          const pendingRolls = ir.pending.filter((r) => r.status === "pending");
+          const targetRolls = cmd.actorId
+            ? pendingRolls.filter((r) => r.actorId === cmd.actorId)
+            : pendingRolls;
+          if (targetRolls.length === 0) {
+            throw new GmCampaignError(
+              "Nenhuma rolagem pendente encontrada para este combatente.",
+              409,
+              sess.revision,
+            );
+          }
+
+          const runLeases = await loadActivePcLeasesForRunTx(
+            tx,
+            {
+              campaignId,
+              sessionId: sess.id,
+              encounterRunId: activeRunRow.id,
+            },
+            { forUpdate: true },
+          );
+
+          const eligibleToResolve: Array<{
+            req: (typeof pendingRolls)[number];
+            unit: (typeof run.combat.combatants)[number];
+            lease: (typeof runLeases)[number] | null;
+          }> = [];
+          let firstReject: { message: string; status: number } | null = null;
+
+          for (const req of targetRolls) {
+            const unit = run.combat.combatants.find((c) => c.id === req.actorId);
+            if (!unit) continue;
+
+            if (unit.team === "party" && unit.ownerId) {
+              const activeLease =
+                runLeases.find(
+                  (l) =>
+                    l.combatantId === unit.id &&
+                    l.status === "active" &&
+                    l.ownerUserId === unit.ownerId,
+                ) ?? null;
+
+              const [ownerRow] = await tx
+                .select()
+                .from(gmMember)
+                .where(
+                  and(
+                    eq(gmMember.campaignId, campaignId),
+                    eq(gmMember.userId, unit.ownerId),
+                  ),
+                );
+              const presenceMap = await loadSessionPresenceMapTx(tx, {
+                campaignId,
+                sessionId: sess.id,
+                sessionOpenedAt: sess.openedAt,
+                memberUserIds: [unit.ownerId],
+                nowMs,
+              });
+              const aiAuthz = resolveActorControl({
+                featureEnabled: isGmPcTemporaryControlEnabled(),
+                campaignId,
+                sessionId: sess.id,
+                sessionPhase: sess.phase,
+                encounterRunId: activeRunRow.id,
+                combat: run.combat,
+                nowMs,
+                requesterUserId: userId,
+                requesterRole: member.role,
+                intent: cmd.type,
+                targetCombatant: unit,
+                campaignAbsencePolicy: normalizeCampaignAbsencePolicy(
+                  camp.settings?.absenceControlPolicy,
+                ),
+                ownerMember: ownerRow
+                  ? {
+                      userId: ownerRow.userId,
+                      status: ownerRow.status,
+                      presenceState: presenceMap.get(ownerRow.userId) ?? "indeterminate",
+                      absencePreference: normalizeMemberAbsencePreference(
+                        ownerRow.absencePreference,
+                      ),
+                    }
+                  : null,
+                activeLease,
+              });
+
+              if (!aiAuthz.authorized || aiAuthz.mode !== "pc_lease_game_ai" || !aiAuthz.lease) {
+                if (!firstReject) {
+                  firstReject = {
+                    message: !aiAuthz.authorized
+                      ? aiAuthz.message
+                      : "Aguardando rolagem do jogador dono do personagem (requer delegação ativa de IA local).",
+                    status: !aiAuthz.authorized ? aiAuthz.status : 403,
+                  };
+                }
+                continue;
+              }
+
+              const rollAuth = authorizeRollResolution({
+                request: req,
+                actorCombatant: unit,
+                requesterRole: "game-ai-lease",
+                requesterUserId: userId,
+                activeLeaseController: aiAuthz.lease.controller === "game_ai" ? "game_ai" : null,
+                liveUnitControl: run.unitControl[unit.id] ?? "auto",
+              });
+              if (!rollAuth.ok) {
+                if (!firstReject) {
+                  firstReject = { message: rollAuth.error, status: rollAuth.status };
+                }
+                continue;
+              }
+              if (nowMs < req.availableAtMs) {
+                if (!firstReject) {
+                  firstReject = {
+                    message: "A janela de rolagem ainda não está disponível.",
+                    status: 409,
+                  };
+                }
+                continue;
+              }
+              eligibleToResolve.push({ req, unit, lease: aiAuthz.lease });
+            } else if (!unit.ownerId && (run.unitControl[unit.id] ?? "auto") === "auto") {
+              const rollAuth = authorizeRollResolution({
+                request: req,
+                actorCombatant: unit,
+                requesterRole: "game-ai-lease",
+                requesterUserId: userId,
+                activeLeaseController: null,
+                liveUnitControl: "auto",
+              });
+              if (rollAuth.ok && nowMs >= req.availableAtMs) {
+                eligibleToResolve.push({ req, unit, lease: null });
+              }
+            } else if (cmd.actorId && !firstReject) {
+              firstReject = {
+                message: "Esta unidade não está sob controle automático da IA.",
+                status: 403,
+              };
+            }
+          }
+
+          if (eligibleToResolve.length === 0) {
+            throw new GmCampaignError(
+              firstReject?.message ??
+                "Há rolagem(ns) pendente(s) aguardando os jogadores (nenhuma delegação ativa de IA local).",
+              firstReject?.status ?? 409,
+              sess.revision,
+            );
+          }
+
+          const toRun = cmd.type === "ai_step_action" ? eligibleToResolve.slice(0, 1) : eligibleToResolve;
+          const prevLogLen = run.combat.log.length;
+          for (const item of toRun) {
+            const stillPending = run.combat.interactiveRolls?.pending.some(
+              (p) => p.id === item.req.id && p.status === "pending",
+            );
+            if (!stillPending) continue;
+            run.combat = applyAction(
+              run.combat,
+              { type: "resolve-roll", actorId: item.unit.id, rollRequestId: item.req.id },
+              {
+                ...combatApplyOpts(run),
+                rollResolutionSource: "delegated",
+                rollResolvedByUserId: userId,
+                nowMs,
+              },
+            );
+          }
+
+          const syncedRun = syncRunAooClock(syncRunVisionMemory(run), camp.settings, now);
+          await tx
+            .update(gmEncounterRun)
+            .set({ data: syncedRun, updatedAt: now })
+            .where(eq(gmEncounterRun.id, activeRunRow.id));
+          await syncCombatHeroVitals(tx, campaignId, syncedRun, nowIso);
+
+          if (syncedRun.combat.status !== "active") {
+            await completeActiveDelegationsInTx(tx, { encounterRunId: activeRunRow.id }, now);
+            await closeActivePcLeasesTx(tx, {
+              campaignId,
+              sessionId,
+              encounterRunId: activeRunRow.id,
+              status: "completed",
+              reason: "encounter_ended",
+              now,
+            });
+          }
+
+          const newEvents = syncedRun.combat.log.slice(prevLogLen);
+          const leaseByActor = new Map(
+            toRun
+              .filter((t) => Boolean(t.lease))
+              .map((t) => [t.unit.id, { lease: t.lease!, unitName: t.unit.name }]),
+          );
+          for (const ev of newEvents) {
+            const leaseEntry = ev.actorId ? leaseByActor.get(ev.actorId) : undefined;
+            await appendEvent(tx, {
+              campaignId,
+              sessionId,
+              visibility: "public",
+              kind: "combat",
+              actorUserId: userId,
+              summary: leaseEntry
+                ? `[${PC_LEASE_CONTROLLER_LABELS[leaseEntry.lease.controller]} · ${leaseEntry.unitName}] ${ev.message}`
+                : ev.message,
+              payload: {
+                ...(ev.actorId ? { actorId: ev.actorId } : {}),
+                ...(ev.targetId ? { targetId: ev.targetId } : {}),
+                resolutionSource: ev.resolutionSource ?? "delegated",
+                ...(ev.fallbackNoticePt ? { fallbackNoticePt: ev.fallbackNoticePt } : {}),
+                ...(leaseEntry
+                  ? {
+                      controlAttribution: {
+                        mode: leaseEntry.lease.controller,
+                        leaseId: leaseEntry.lease.id,
+                        combatantId: leaseEntry.lease.combatantId,
+                        ownerUserId: leaseEntry.lease.ownerUserId,
+                        actingUserId: userId,
+                        actionType: "resolve-roll",
+                      },
+                    }
+                  : {}),
+              },
+            });
+          }
+          break;
+        }
+
         const isPendingAoo = Boolean(run.combat.pendingAoo);
 
         // Quando há pendingAoo, só permite IA se o reator for um PC ausente com lease `game_ai` ativa

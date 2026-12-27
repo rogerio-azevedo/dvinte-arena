@@ -149,6 +149,19 @@ function projectSingleRequest(
           summaryPt: `${cloned.actorName}: rolagem resolvida.`,
         };
       }
+    } else if (isPvpEnemySource && req.kind === "spell-resistance") {
+      // Em PvP, não expõe o valor exato de RM do oponente nem na solicitação nem no resultado
+      delete cloned.dc;
+      if (cloned.result) {
+        delete cloned.result.dc;
+        const bonusTxt =
+          cloned.result.bonus >= 0
+            ? `+ ${cloned.result.bonus}`
+            : `− ${Math.abs(cloned.result.bonus)}`;
+        cloned.result.summaryPt = `${cloned.actorName}: ${
+          cloned.result.passed ? "superou" : "não superou"
+        } a Resistência à Magia de ${cloned.sourceActorName ?? "oponente"} (d20 ${cloned.result.natural} ${bonusTxt} = ${cloned.result.total}).`;
+      }
     } else if (isPvpEnemySource && cloned.result) {
       // Em teste oposto contra inimigo PvP, preserva a própria rolagem mas nunca vaza bônus/total privado do oponente
       delete cloned.result.opponentBonus;
@@ -241,7 +254,7 @@ export function projectInteractiveRollsForViewer(
 export function authorizeRollResolution(input: {
   request: PendingRollRequest;
   actorCombatant?: Combatant | null;
-  requesterRole: "player" | "gm" | "system-timeout" | "mcp-copilot";
+  requesterRole: "player" | "gm" | "game-ai-lease" | "system-timeout" | "mcp-copilot";
   requesterUserId?: string | null;
   /** Em modo local/solo sem autenticação multiusuário, o cliente local controla o grupo. */
   isLocalSinglePlayer?: boolean;
@@ -265,6 +278,29 @@ export function authorizeRollResolution(input: {
 
   if (requesterRole === "system-timeout") {
     return { ok: true, source: "timeout" };
+  }
+
+  if (requesterRole === "game-ai-lease") {
+    // Somente IA local autorizada por lease `game_ai` ATIVA em PC ausente (ou NPC em modo "auto")
+    if (isLivePlayerOwned) {
+      if (input.activeLeaseController === "game_ai") {
+        return { ok: true, source: "delegated" };
+      }
+      return {
+        ok: false,
+        status: 403,
+        error:
+          "A IA local só pode resolver esta rolagem com delegação temporária de ausência (IA local) ativa.",
+      };
+    }
+    if (input.liveUnitControl === "auto" || input.liveUnitControl === "ai") {
+      return { ok: true, source: "delegated" };
+    }
+    return {
+      ok: false,
+      status: 403,
+      error: "Esta unidade não está sob controle automático da IA.",
+    };
   }
 
   if (input.isLocalSinglePlayer) {

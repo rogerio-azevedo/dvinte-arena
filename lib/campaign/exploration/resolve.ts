@@ -33,6 +33,7 @@ import {
 } from "./catalog";
 import {
   EXPLORATION_VERSION,
+  type ExplorationSkill,
   type CampaignExplorationState,
   type ExplorationActionEligibility,
   type ExplorationActionSpec,
@@ -978,6 +979,250 @@ export function resolveExplorationCheck(
 }
 
 /**
+ * Solicita (SEM pré-rolar RNG!) um pedido pendente interativo de perícia ativa ou teste oposto
+ * de exploração (Solo ou Coop). O d20 canônico é consumido SOMENTE em `resolveExplorationPendingRoll`
+ * (clique manual ou fallback explícito de 10s).
+ */
+export function requestExplorationCheck(
+  save: CampaignSaveV1,
+  command: {
+    targetId: string;
+    actionId: string;
+    characterId: string;
+    participantId?: string;
+    seed?: number;
+    interactiveTraps?: boolean;
+    nowMs?: number;
+  },
+  timestamp?: string,
+): CampaignSaveV1 {
+  const participantId = command.participantId ?? DEFAULT_LOCAL_PARTICIPANT_ID;
+  const target = getExplorationTarget(command.targetId);
+  if (!target || !isTargetAvailable(save, target, participantId)) return save;
+
+  const action = target.actions.find((item) => item.id === command.actionId);
+  if (!action) return save;
+
+  const hero = save.party.find((member) => member.id === command.characterId);
+  if (!hero) return save;
+
+  const eligibility = getEligibleActions(save, target.id, hero.id, participantId).find(
+    (entry) => entry.actionId === action.id,
+  );
+  if (!eligibility?.allowed || eligibility.skillTotal === undefined) {
+    return save;
+  }
+
+  const exploration = ensureExplorationState(save, command.seed);
+  const existingRecord = exploration.targets[target.id];
+  const actorKey = target.attemptPolicy === "once-per-party" ? "party" : hero.id;
+  if (existingRecord?.rolls[actorKey] || existingRecord?.resolved || existingRecord?.route) {
+    return save;
+  }
+
+  const rollId = `roll:explore:${target.id}:${actorKey}:${action.id}`;
+  if ((exploration.pendingRolls ?? []).some((item) => item.id === rollId && item.status === "pending")) {
+    return save;
+  }
+  // Para alvo once-per-party, evita dois pedidos simultâneos pendentes no mesmo alvo
+  if (
+    target.attemptPolicy === "once-per-party" &&
+    (exploration.pendingRolls ?? []).some(
+      (item) =>
+        item.status === "pending" &&
+        item.continuation.kind === "exploration-skill-check" &&
+        item.continuation.targetId === target.id,
+    )
+  ) {
+    return save;
+  }
+
+  const rolledAt = nowIso(timestamp);
+  const nowMs = command.nowMs ?? (Date.parse(rolledAt) || Date.now());
+  const dcSnapshot = existingRecord
+    ? { ...buildDcSnapshot(target, save), ...existingRecord.dcSnapshot }
+    : buildDcSnapshot(target, save);
+  const dc =
+    action.check.kind === "dc"
+      ? (dcSnapshot[action.id] ?? computeActionDc(action, save))
+      : undefined;
+  const revealDc = action.check.kind === "dc" && Boolean(action.check.revealBefore);
+  const rollSeed = hashExplorationSeed(
+    exploration.campaignSeed,
+    target.chapterId,
+    target.stageId,
+    target.id,
+    String(target.version),
+    actorKey,
+  );
+  const skillName = getSkillName(action.skillId);
+  const isOpposed = action.check.kind === "opposed";
+  const pendingReq: PendingRollRequest = {
+    id: rollId,
+    groupId: `explore:${target.id}:${actorKey}`,
+    version: 1,
+    schemaVersion: INTERACTIVE_ROLL_SCHEMA_VERSION,
+    kind: isOpposed ? "opposed" : "skill",
+    subkind: action.skillId,
+    actorId: hero.id,
+    actorName: hero.name,
+    ...(hero.tokenId ? { actorTokenId: hero.tokenId } : {}),
+    ...(hero.portrait ? { actorPortrait: structuredClone(hero.portrait) } : {}),
+    ...(hero.ownerId ? { authorizedOwnerUserId: hero.ownerId } : {}),
+    authorizedController: "player",
+    dieSides: 20,
+    dieCount: 1,
+    bonus: eligibility.skillTotal,
+    modifiers: eligibility.skillParts
+      ? eligibility.skillParts.map((p) => ({ ...p }))
+      : [{ label: skillName, value: eligibility.skillTotal }],
+    ...(dc !== undefined ? { dc } : {}),
+    dcVisibility: revealDc ? "public" : "hidden",
+    sourceRef: `${target.id}:${action.id}`,
+    title: isOpposed
+      ? `${skillName} (Teste Oposto) — ${action.label}`
+      : `${skillName} — ${action.label}`,
+    narrative: `${hero.name} tenta "${action.label}" em ${target.label} (${skillName} ${eligibility.skillTotal >= 0 ? `+${eligibility.skillTotal}` : eligibility.skillTotal}). Role 1d20!`,
+    tooltip: isOpposed
+      ? `Teste oposto de ${skillName} (SRD 3.5): 1 e 20 naturais não são sucesso/falha automáticos; empate favorece maior modificador.`
+      : `Teste de perícia ${skillName} (SRD 3.5): 1d20 + bônus contra a CD do desafio.`,
+    createdAtMs: nowMs,
+    availableAtMs: nowMs,
+    deadlineAtMs: nowMs + DEFAULT_INTERACTIVE_ROLL_TIMEOUT_MS,
+    timeoutMs: DEFAULT_INTERACTIVE_ROLL_TIMEOUT_MS,
+    visibility: "public",
+    blocksTurnProgression: false,
+    status: "pending",
+    continuation: {
+      kind: "exploration-skill-check",
+      targetId: target.id,
+      actionId: action.id,
+      characterId: hero.id,
+      actorKey,
+      skillId: action.skillId,
+      checkKind: action.check.kind,
+      ...(dc !== undefined ? { dc } : {}),
+      ...(action.check.kind === "opposed"
+        ? {
+            opponentBonus: action.check.opponentBonus,
+            opponentLabel: action.check.opponentLabel,
+          }
+        : {}),
+      interactiveTraps: command.interactiveTraps ?? true,
+      seed: rollSeed,
+    },
+  };
+
+  exploration.pendingRolls = [...(exploration.pendingRolls ?? []), pendingReq];
+  return bumpSave(save, { exploration }, rolledAt);
+}
+
+/**
+ * Resolve de forma idempotente (clique manual ou fallback explícito de 10s) um pedido pendente
+ * de perícia ativa ou teste oposto de exploração, executando RNG canônico SOMENTE agora e
+ * encadeando para `pendingTrapRolls` caso alguma armadilha seja disparada.
+ */
+export function resolveExplorationPendingRoll(
+  save: CampaignSaveV1,
+  command: {
+    rollRequestId: string;
+    characterId?: string;
+    requesterUserId?: string;
+    source?: "manual" | "timeout";
+    expectedRollVersion?: number;
+    nowMs?: number;
+  },
+  timestamp?: string,
+): CampaignSaveV1 {
+  const pendingList = save.exploration?.pendingRolls ?? [];
+  const req = pendingList.find((item) => item.id === command.rollRequestId);
+  if (!req || req.status !== "pending" || req.continuation.kind !== "exploration-skill-check") {
+    return save;
+  }
+  const cont = req.continuation;
+  if (command.characterId && command.characterId !== cont.characterId) {
+    return save;
+  }
+  if (
+    command.expectedRollVersion !== undefined &&
+    req.version !== command.expectedRollVersion
+  ) {
+    throw new Error("Pedido de rolagem de exploração desatualizado.");
+  }
+  const member = save.party.find((h) => h.id === cont.characterId);
+  if (!member) return save;
+  if (
+    command.source !== "timeout" &&
+    command.requesterUserId &&
+    member.ownerId &&
+    member.ownerId !== command.requesterUserId
+  ) {
+    throw new Error("Apenas o dono do herói pode rolar este teste de exploração.");
+  }
+
+  const rolledAt = nowIso(timestamp);
+  const nowMs = command.nowMs ?? (Date.parse(rolledAt) || Date.now());
+  const source = command.source ?? "manual";
+  if (source !== "timeout" && nowMs < req.availableAtMs) {
+    throw new Error("A janela de rolagem ainda não está disponível.");
+  }
+  const effectiveSource: "manual" | "timeout" =
+    req.deadlineAtMs !== null && nowMs >= req.deadlineAtMs ? "timeout" : source;
+
+  const afterCheck = resolveExplorationCheck(
+    save,
+    {
+      targetId: cont.targetId,
+      actionId: cont.actionId,
+      characterId: cont.characterId,
+      interactiveTraps: cont.interactiveTraps,
+      nowMs,
+    },
+    rolledAt,
+  );
+
+  const exploration = structuredClone(afterCheck.exploration ?? save.exploration!);
+  const roll = exploration.targets[cont.targetId]?.rolls[cont.actorKey];
+  const fallbackLabelPt =
+    effectiveSource === "timeout" ? formatFallbackNoticePt(req.timeoutMs) : undefined;
+  const skillName = getSkillName(cont.skillId as ExplorationSkill);
+
+  const resolvedReq: PendingRollRequest = {
+    ...req,
+    status: effectiveSource === "timeout" ? "expired" : "resolved",
+    resolutionSource: effectiveSource,
+    resolvedAtMs: nowMs,
+    ...(effectiveSource !== "timeout" && command.requesterUserId
+      ? { resolvedByUserId: command.requesterUserId }
+      : {}),
+    version: req.version + 1,
+    ...(roll
+      ? {
+          result: {
+            naturalRolls: [roll.d20],
+            natural: roll.d20,
+            bonus: roll.bonus,
+            total: roll.total,
+            ...(cont.checkKind === "dc" ? { dc: roll.dc } : {}),
+            passed: roll.success,
+            ...(roll.opponentRoll !== undefined ? { opponentRoll: roll.opponentRoll } : {}),
+            ...(roll.opponentBonus !== undefined ? { opponentBonus: roll.opponentBonus } : {}),
+            ...(cont.checkKind === "opposed" ? { opponentTotal: roll.dc } : {}),
+            ...(roll.opposedRerolls ? { rerolls: roll.opposedRerolls } : {}),
+            summaryPt: `${member.name}: ${skillName} d20 ${roll.d20} ${roll.bonus >= 0 ? `+ ${roll.bonus}` : `− ${Math.abs(roll.bonus)}`} = ${roll.total}${cont.checkKind === "opposed" ? ` (${roll.success ? "venceu o teste oposto" : "falhou no teste oposto"})` : ` vs CD ${roll.dc} (${roll.success ? "sucesso" : "falha"})`}${fallbackLabelPt ? ` [${fallbackLabelPt}]` : ""}`,
+            ...(fallbackLabelPt ? { fallbackLabelPt } : {}),
+          },
+        }
+      : {}),
+  };
+
+  exploration.pendingRolls = (exploration.pendingRolls ?? []).filter((r) => r.id !== req.id);
+  exploration.resolvedRolls = [...(exploration.resolvedRolls ?? []), resolvedReq].slice(-24);
+
+  return bumpSave(afterCheck, { exploration }, rolledAt);
+}
+
+/**
  * Resolve de forma idempotente (clique manual ou fallback de 10s) um pedido pendente de resistência
  * contra armadilha de exploração, consumindo RNG canônico SOMENTE no momento da resolução.
  */
@@ -1156,6 +1401,38 @@ export function resolveExplorationTrapRoll(
   exploration.resolvedTrapRolls = [...(exploration.resolvedTrapRolls ?? []), resolvedReq].slice(-24);
 
   return bumpSave(save, { exploration, partyVitals: nextVitals }, rolledAt);
+}
+
+export function expireExplorationPendingRolls(
+  save: CampaignSaveV1,
+  nowMs: number,
+  timestamp?: string,
+): { save: CampaignSaveV1; changed: boolean; resolvedIds: string[] } {
+  let cur = save;
+  const resolvedIds: string[] = [];
+
+  const dueSkill = (cur.exploration?.pendingRolls ?? []).filter(
+    (req) => req.status === "pending" && req.deadlineAtMs !== null && nowMs >= req.deadlineAtMs,
+  );
+  for (const req of dueSkill) {
+    const next = resolveExplorationPendingRoll(
+      cur,
+      { rollRequestId: req.id, source: "timeout", nowMs },
+      timestamp,
+    );
+    if (next !== cur) {
+      cur = next;
+      resolvedIds.push(req.id);
+    }
+  }
+
+  const trapExp = expireExplorationTrapRolls(cur, nowMs, timestamp);
+  if (trapExp.changed) {
+    cur = trapExp.save;
+    resolvedIds.push(...trapExp.resolvedIds);
+  }
+
+  return { save: cur, changed: resolvedIds.length > 0, resolvedIds };
 }
 
 export function expireExplorationTrapRolls(

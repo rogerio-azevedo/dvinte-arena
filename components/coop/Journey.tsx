@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { ArenaClient } from "@/components/ArenaClient";
 import type { DiceCustomization } from "@/lib/dice3d/styles";
+import { CampaignExploration } from "@/components/campaign/CampaignExploration";
 import { CampaignWorldMap } from "@/components/campaign/CampaignWorldMap";
 import { ChapterPathGraph } from "@/components/campaign/ChapterPathGraph";
 import { PostCombatBar } from "@/components/campaign/PostCombatBar";
@@ -29,7 +30,13 @@ import {
 import type { TableState, Play } from "./shared";
 import s from "./coop.module.css";
 
-type Props = { state: TableState; admin: boolean; play: Play; busy: boolean };
+type Props = {
+  state: TableState;
+  admin: boolean;
+  play: Play;
+  busy: boolean;
+  onRefresh?: () => void | Promise<void>;
+};
 type StoryView = {
   eyebrow: string;
   title: string;
@@ -220,7 +227,7 @@ function StoryMedia({
   return null;
 }
 
-export function Journey({ state, admin, play, busy }: Props) {
+export function Journey({ state, admin, play, busy, onRefresh }: Props) {
   const { chapter, stage, progress } = scene(state);
   const [showMap, setShowMap] = useState(false);
   const next = getNextChapter(chapter.id);
@@ -273,6 +280,27 @@ export function Journey({ state, admin, play, busy }: Props) {
       {story.prose.map((p, i) => (
         <p key={i}>{p}</p>
       ))}
+      <CampaignExploration
+        save={fullSaveForMap}
+        onApplyOutcome={(targetId) =>
+          void play({ type: "explore-apply-outcome", targetId })
+        }
+        coop={{
+          viewerUserId: state.you,
+          canApplyOutcome: admin,
+          serverNowMs: state.serverNowMs ?? null,
+          busy,
+          onRequestCheck: (targetId, actionId) =>
+            play({ type: "explore-check", targetId, actionId }),
+          onResolveRoll: (rollRequestId, expectedRollVersion) =>
+            play({
+              type: "explore-resolve-roll",
+              rollRequestId,
+              ...(expectedRollVersion !== undefined ? { expectedRollVersion } : {}),
+            }),
+          onTimeoutCheck: onRefresh,
+        }}
+      />
       {stage?.id === "bridge-gallery" &&
         chapterProgress?.events.includes("bridge-brena-torch-lent") && (
           <p className="rounded-xl border border-[#d4a054]/45 bg-[#2a1d14] px-3.5 py-2.5 text-sm text-[#f0c36a]">

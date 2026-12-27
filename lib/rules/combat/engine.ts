@@ -52,9 +52,10 @@ import {
   resolveInteractiveRollAction,
   saveBannerText,
   shouldPromptInteractiveRollForCombatant,
+  tryEnqueueInteractiveSpellSr,
   type InteractiveCombatHooks,
   type InteractiveRollConfig,
-  type RollContinuation,
+  type PendingSpellSrBatch,
   type RollResolutionSource,
 } from "../interactive-rolls";
 import { createRng, parseDice, restoreRng, rollD20, rollDice, rollDie, type Rng } from "../dice";
@@ -408,6 +409,7 @@ import type {
   FullAttackSequenceStep,
   GrappleIntent,
   Hold,
+  OpposedCheckSummary,
   Position,
   Position3D,
   RollModifier,
@@ -441,9 +443,27 @@ export interface ApplyActionOptions {
   nowMs?: number;
   /** Uso interno na continuação de um teste interativo já clicado/expirado. */
   bypassInteractivePrompt?: boolean;
+  /** Resultados canônicos de RM já resolvidos interativamente para a conjuração atual. */
+  srPreResolvedOutcomes?: Record<string, "passed" | "resisted">;
+  /** Quando true, o ataque de toque (ex.: Cure vs morto-vivo) já acertou antes da RM. */
+  srTouchAlreadyHit?: boolean;
 }
 
 let activeActionOptions: ApplyActionOptions | undefined;
+
+function isDualHumanOpposed(
+  state: CombatState,
+  actor: Combatant,
+  opponent: Combatant,
+): boolean {
+  if (!state.interactiveRolls?.enabled) return false;
+  if (!shouldPromptInteractiveRollForCombatant(state, actor)) return false;
+  if (!shouldPromptInteractiveRollForCombatant(state, opponent)) return false;
+  return (
+    Boolean(actor.ownerId && opponent.ownerId && actor.ownerId !== opponent.ownerId) ||
+    actor.team !== opponent.team
+  );
+}
 
 type MoveOpts = {
   withdraw?: boolean;
@@ -2808,6 +2828,48 @@ function tryPostHitGrabOrAdhesive(
   const targetBonus = grappleModifier(target);
   if (
     state.interactiveRolls?.enabled &&
+    !hasFreedomOfMovement(target) &&
+    !activeActionOptions?.bypassInteractivePrompt &&
+    isDualHumanOpposed(state, attacker, target)
+  ) {
+    enqueuePendingRoll(state.interactiveRolls, {
+      kind: "opposed",
+      subkind: "grapple",
+      actor: attacker,
+      dieSides: 20,
+      bonus: actorBonus,
+      modifiers: [{ label: "Agarrar", value: actorBonus }],
+      dcVisibility: "hidden",
+      sourceActorId: target.id,
+      sourceActorName: target.name,
+      sourceRef: grabSpec.id,
+      title: `Agarrar Melhorado — Prender ${target.name}!`,
+      narrative: `${attacker.name} acertou ${attack.name}! Role seu teste oposto de Agarrar contra ${target.name}.`,
+      tooltip: "Teste oposto de Agarrar (SRD 3.5): ambos os jogadores rolam seus dados separadamente.",
+      nowMs: activeActionOptions?.nowMs,
+      continuation: {
+        kind: "opposed-dual-human-initiator",
+        maneuverKind: "improved-grab",
+        opposedCheckKind: "grapple",
+        attackerId: attacker.id,
+        defenderId: target.id,
+        attackerBonus: actorBonus,
+        defenderBonus: targetBonus,
+        attackerSkillLabel: "Agarrar",
+        defenderSkillLabel: "Agarrar",
+        defenderModifiers: [{ label: "Agarrar", value: targetBonus }],
+        grabSpecId: grabSpec.id,
+        attackId: attack.id,
+        attackName: attack.name,
+        slotKey,
+        mode,
+        memberPenalty,
+      },
+    });
+    return;
+  }
+  if (
+    state.interactiveRolls?.enabled &&
     shouldPromptInteractiveRollForCombatant(state, target) &&
     !hasFreedomOfMovement(target) &&
     !activeActionOptions?.bypassInteractivePrompt
@@ -3952,6 +4014,58 @@ function resolveAttack(
       if (canTripTarget(attacker, target)) {
         if (
           state.interactiveRolls?.enabled &&
+          !activeActionOptions?.bypassInteractivePrompt &&
+          isDualHumanOpposed(state, attacker, target)
+        ) {
+          const tripAtkSize =
+            attacker.size === "fine" ? -16 : attacker.size === "diminutive" ? -12 : attacker.size === "tiny" ? -8 : attacker.size === "small" ? -4 : attacker.size === "large" ? 4 : attacker.size === "huge" ? 8 : attacker.size === "gargantuan" ? 12 : attacker.size === "colossal" ? 16 : 0;
+          const tripDefSize =
+            target.size === "fine" ? -16 : target.size === "diminutive" ? -12 : target.size === "tiny" ? -8 : target.size === "small" ? -4 : target.size === "large" ? 4 : target.size === "huge" ? 8 : target.size === "gargantuan" ? 12 : target.size === "colossal" ? 16 : 0;
+          const atkStr = abilityModifier(abilityScore(attacker, "str"));
+          const atkFeat = hasFeat(attacker, "improved-trip") ? 4 : 0;
+          const atkBonus = atkStr + tripAtkSize + atkFeat;
+          const atkMods: RollModifier[] = [{ label: "Força", value: atkStr }];
+          if (tripAtkSize !== 0) atkMods.push({ label: "tamanho", value: tripAtkSize });
+          if (atkFeat !== 0) atkMods.push({ label: "Derrubar Aprimorado", value: atkFeat });
+          const defStr = abilityModifier(abilityScore(target, "str"));
+          const defDex = abilityModifier(abilityScore(target, "dex"));
+          const defBest = Math.max(defStr, defDex);
+          const defStatLabel = defDex > defStr ? "Destreza" : "Força";
+          const stab = target.tripStabilityBonus ?? 0;
+          const defBonus = defBest + tripDefSize + stab;
+          const defMods: RollModifier[] = [{ label: defStatLabel, value: defBest }];
+          if (tripDefSize !== 0) defMods.push({ label: "tamanho", value: tripDefSize });
+          if (stab !== 0) defMods.push({ label: "estabilidade", value: stab });
+          enqueuePendingRoll(state.interactiveRolls, {
+            kind: "opposed",
+            subkind: "trip",
+            actor: attacker,
+            dieSides: 20,
+            bonus: atkBonus,
+            modifiers: atkMods,
+            dcVisibility: "hidden",
+            sourceActorId: target.id,
+            sourceActorName: target.name,
+            title: `Derrubar — ${target.name}!`,
+            narrative: `${attacker.name} tenta derrubar ${target.name}! Role Força (sem BBA).`,
+            tooltip: "Derrubar (SRD 3.5): ambos os jogadores rolam seus dados separadamente.",
+            nowMs: activeActionOptions?.nowMs,
+            continuation: {
+              kind: "opposed-dual-human-initiator",
+              maneuverKind: "trip",
+              opposedCheckKind: "trip",
+              attackerId: attacker.id,
+              defenderId: target.id,
+              attackerBonus: atkBonus,
+              defenderBonus: defBonus,
+              attackerSkillLabel: "Força",
+              defenderSkillLabel: defStatLabel,
+              defenderModifiers: defMods,
+              sourceLabel: `${attacker.name} · Derrubar`,
+            },
+          });
+        } else if (
+          state.interactiveRolls?.enabled &&
           shouldPromptInteractiveRollForCombatant(state, target) &&
           !activeActionOptions?.bypassInteractivePrompt
         ) {
@@ -4706,7 +4820,7 @@ function resolveGrappleStart(
   actor: Combatant,
   target: Combatant,
   rng: Rng,
-  opts: { initiatorHpBefore?: number; skipTouch?: boolean } = {},
+  opts: { initiatorHpBefore?: number; skipTouch?: boolean; preResolvedOpposed?: OpposedCheckSummary } = {},
 ): boolean {
   if (!opts.skipTouch) {
     if (!isTargetableEnemy(target) || !canAct(actor)) return false;
@@ -4771,6 +4885,7 @@ function resolveGrappleStart(
     ) {
       const actorBonusPrompt = grappleModifier(actor);
       const targetBonusPrompt = grappleModifier(target);
+      const dualHuman = isDualHumanOpposed(state, actor, target);
       enqueuePendingRoll(state.interactiveRolls, {
         kind: "opposed",
         subkind: "grapple",
@@ -4783,16 +4898,32 @@ function resolveGrappleStart(
         sourceActorName: target.name,
         title: `Agarrar — Prender ${target.name}!`,
         narrative: `Toque acertou ${target.name}! Role seu teste oposto de Agarrar (1d20 ${actorBonusPrompt >= 0 ? `+ ${actorBonusPrompt}` : `− ${Math.abs(actorBonusPrompt)}`}).`,
-        tooltip: "Teste oposto de Agarrar (SRD 3.5): 1d20 + bônus de Agarrar contra o alvo.",
+        tooltip: dualHuman
+          ? "Teste oposto de Agarrar (SRD 3.5): ambos os jogadores rolam seus dados separadamente."
+          : "Teste oposto de Agarrar (SRD 3.5): 1d20 + bônus de Agarrar contra o alvo.",
         nowMs: activeActionOptions?.nowMs,
-        continuation: {
-          kind: "combat-action-check",
-          checkType: "grapple-start",
-          action: { type: "grapple-start", actorId: actor.id, targetId: target.id },
-          touchAlreadyHit: true,
-          opponentId: target.id,
-          opponentBonus: targetBonusPrompt,
-        },
+        continuation: dualHuman
+          ? {
+              kind: "opposed-dual-human-initiator",
+              maneuverKind: "grapple-start",
+              opposedCheckKind: "grapple",
+              attackerId: actor.id,
+              defenderId: target.id,
+              attackerBonus: actorBonusPrompt,
+              defenderBonus: targetBonusPrompt,
+              attackerSkillLabel: "Agarrar",
+              defenderSkillLabel: "Agarrar",
+              defenderModifiers: [{ label: "Agarrar", value: targetBonusPrompt }],
+              action: { type: "grapple-start", actorId: actor.id, targetId: target.id },
+            }
+          : {
+              kind: "combat-action-check",
+              checkType: "grapple-start",
+              action: { type: "grapple-start", actorId: actor.id, targetId: target.id },
+              touchAlreadyHit: true,
+              opponentId: target.id,
+              opponentBonus: targetBonusPrompt,
+            },
       });
       return true;
     }
@@ -4803,7 +4934,7 @@ function resolveGrappleStart(
   // Passo 3 do SRD: teste oposto de Agarrar.
   const actorBonus = grappleModifier(actor);
   const targetBonus = grappleModifier(target);
-  const check = resolveOpposedCheck(rng, "grapple", actorBonus, targetBonus);
+  const check = opts.preResolvedOpposed ?? resolveOpposedCheck(rng, "grapple", actorBonus, targetBonus);
   const summary = formatOpposedCheck({
     actorName: actor.name,
     targetName: target.name,
@@ -4896,6 +5027,7 @@ function resolveGrappleEscape(
   actor: Combatant,
   action: CombatAction,
   rng: Rng,
+  preResolvedOpposed?: OpposedCheckSummary,
 ): void {
   // Escape de amarras/algemas (Algemar do Justiciar — Complete Warrior, p. 60).
   if (actor.restraint && (!action.holdId || action.holdId === "restraint")) {
@@ -5033,12 +5165,14 @@ function resolveGrappleEscape(
   const actorBonus = useEscapeArtist ? eaBonus! : grappleModifier(actor);
   const memberPenalty = hold.mode === "member" ? -20 : 0;
   const grapplerBonus = grappleModifier(grappler, { memberPenalty });
-  const check = resolveOpposedCheck(
-    rng,
-    useEscapeArtist ? "escape-artist" : "grapple",
-    actorBonus,
-    grapplerBonus,
-  );
+  const check =
+    preResolvedOpposed ??
+    resolveOpposedCheck(
+      rng,
+      useEscapeArtist ? "escape-artist" : "grapple",
+      actorBonus,
+      grapplerBonus,
+    );
   const summary = formatOpposedCheck({
     actorName: actor.name,
     targetName: grappler.name,
@@ -5101,6 +5235,7 @@ function resolveGrappleDamage(
   actor: Combatant,
   action: CombatAction,
   rng: Rng,
+  preResolvedOpposed?: OpposedCheckSummary,
 ): void {
   const hold = (state.holds ?? []).find(
     (h) =>
@@ -5116,7 +5251,7 @@ function resolveGrappleDamage(
   const oppPenalty = hold.grapplerId === opponent.id && hold.mode === "member" ? -20 : 0;
   const actorBonus = grappleModifier(actor, { memberPenalty: actorPenalty });
   const oppBonus = grappleModifier(opponent, { memberPenalty: oppPenalty });
-  const check = resolveOpposedCheck(rng, "grapple", actorBonus, oppBonus);
+  const check = preResolvedOpposed ?? resolveOpposedCheck(rng, "grapple", actorBonus, oppBonus);
   const summary = formatOpposedCheck({
     actorName: actor.name,
     targetName: opponent.name,
@@ -5224,6 +5359,7 @@ function resolveGrapplePin(
   actor: Combatant,
   action: CombatAction,
   rng: Rng,
+  preResolvedOpposed?: OpposedCheckSummary,
 ): void {
   const hold = (state.holds ?? []).find(
     (h) => h.id === action.holdId && canPinInGrapple(actor, h),
@@ -5237,7 +5373,7 @@ function resolveGrapplePin(
   const oppPenalty = hold.grapplerId === opponent.id && hold.mode === "member" ? -20 : 0;
   const actorBonus = grappleModifier(actor, { memberPenalty: actorPenalty });
   const oppBonus = grappleModifier(opponent, { memberPenalty: oppPenalty });
-  const check = resolveOpposedCheck(rng, "pin", actorBonus, oppBonus);
+  const check = preResolvedOpposed ?? resolveOpposedCheck(rng, "pin", actorBonus, oppBonus);
   const summary = formatOpposedCheck({
     actorName: actor.name,
     targetName: opponent.name,
@@ -5290,6 +5426,7 @@ function resolveGrappleHogTie(
   actor: Combatant,
   action: CombatAction,
   rng: Rng,
+  preResolvedOpposed?: OpposedCheckSummary,
 ): void {
   const hold = (state.holds ?? []).find(
     (h) => h.id === action.holdId && h.grapplerId === actor.id,
@@ -5330,7 +5467,7 @@ function resolveGrappleHogTie(
   const targetUsesEa = targetEa !== null && targetEa > targetGrapple;
   const targetBonus = targetUsesEa ? targetEa! : targetGrapple;
 
-  const check = resolveOpposedCheck(rng, "hog-tie", actorBonus, targetBonus);
+  const check = preResolvedOpposed ?? resolveOpposedCheck(rng, "hog-tie", actorBonus, targetBonus);
   const summary = formatOpposedCheck({
     actorName: actor.name,
     targetName: target.name,
@@ -6243,6 +6380,11 @@ function spellResisted(
   spellId?: string,
 ): boolean {
   if (target.id === actor.id || (!includeAlly && target.team === actor.team)) return false;
+  // Se a Resistência à Magia deste alvo já foi resolvida interativamente pelo conjurador humano, reutiliza o desfecho canônico sem re-rolar!
+  const preResolved = activeActionOptions?.srPreResolvedOutcomes?.[target.id];
+  if (preResolved !== undefined) {
+    return preResolved === "resisted";
+  }
   if (spellId && hasSpellImmunityAgainst(target, spellId)) {
     let spellLabel = spellId;
     try {
@@ -6838,14 +6980,70 @@ function resolveSpell(
           return Boolean(t && t.team !== actor.team);
         }),
       ));
+  const spellActionToResolve = effectiveMeta ? { ...action, metamagic: effectiveMeta } : action;
+  const spellAbilityOverride = viaAnyspell?.spellAbility ?? divineProgression?.spellAbility;
+  if (
+    state.interactiveRolls?.enabled &&
+    !activeActionOptions?.bypassInteractivePrompt &&
+    !activeActionOptions?.aiAuto &&
+    !activeActionOptions?.srPreResolvedOutcomes
+  ) {
+    const enqueuedSr = tryEnqueueInteractiveSpellSr({
+      state,
+      actor,
+      spell,
+      action: spellActionToResolve,
+      effectiveCl,
+      spellAbilityOverride,
+      hostileCast,
+      nowMs: activeActionOptions?.nowMs,
+      hasSpellImmunityAgainst,
+      hasAntimagicSuppressionAt,
+      hasMagicMissileShield,
+      hasDeathWardProtection: (t) => hasDeathWardProtection(t).active,
+      isUndeadCombatant,
+      isConstructCombatant,
+      isLivingCureTarget,
+      isTargetableEnemy,
+      collectAreaVictims: areaVictims,
+      collectSleepVictims: (st, act, focus, sp, hdBudget, maxTargetHd) => {
+        const strict = usesSrdSleepAllocation(st);
+        if (strict) return allocateSleepTargets(st, focus, hdBudget, sp.radiusFeet ?? 10);
+        let hd = hdBudget;
+        const chosen: Combatant[] = [];
+        for (const v of areaVictims(st, act, focus, sp)
+          .filter((c) => !c.undead && !c.construct)
+          .sort((a, b) => a.maxHp - b.maxHp)) {
+          const vHd = Math.max(1, Math.round(v.maxHp / 4));
+          if (vHd > (maxTargetHd ?? 4) || vHd > hd) continue;
+          chosen.push(v);
+          hd -= vHd;
+          if (hd <= 0) break;
+        }
+        return chosen;
+      },
+      collectEnemyPenaltyFoes: (st, act, radiusFeet) =>
+        st.combatants.filter(
+          (c) =>
+            c.team !== act.team &&
+            isTargetableEnemy(c) &&
+            combatDistanceFeet(st, act, c) <= radiusFeet &&
+            hasCombatantLineOfEffect(st, act, c),
+        ),
+    });
+    if (enqueuedSr && enqueuedSr.length > 0) {
+      checkEnd(state);
+      return;
+    }
+  }
   resolveSpellEffect(
     state,
     actor,
     spell,
-    effectiveMeta ? {...action, metamagic: effectiveMeta} : action,
+    spellActionToResolve,
     rng,
     effectiveCl,
-    viaAnyspell?.spellAbility ?? divineProgression?.spellAbility,
+    spellAbilityOverride,
   );
   if (hostileCast) endOrdinaryInvisibility(state, actor);
   checkEnd(state);
@@ -7176,28 +7374,60 @@ function resolveSpellEffect(
       if (target.team === actor.team) {
         throw new Error(`${spell.name} canaliza energia positiva e não cura mortos-vivos.`);
       }
-      const strMod = abilityModifier(abilityScore(actor, "str"));
-      const sizeMod = SIZE_ATTACK_MOD[actor.size];
-      const touchBonus = effectiveBab(actor) + strMod + sizeMod + activeEffectAttackBonus(actor);
-      const touchD20 = rollD20(rng);
-      const touchTotal = touchD20 + touchBonus;
-      const touchCover = combatCoverBonus(state, actor, target, { melee: true });
-      const appliedTouchCover = touchCover >= 99 ? 0 : touchCover;
-      const touchAc = combatantAc(target, actor, "touch", appliedTouchCover, { state, attackRange: "melee" });
-      const touchHits = touchD20 !== 1 && (touchD20 === 20 || touchTotal >= touchAc);
-      log(state, {
-        type: touchHits ? "hit" : "miss",
-        actorId: actor.id,
-        targetId: target.id,
-        attackKind: "touch",
-        dice: [{ sides: 20, value: touchD20 }],
-        bonus: touchBonus,
-        dc: touchAc,
-        total: touchTotal,
-        cover: appliedTouchCover,
-        message: `${actor.name} tenta tocar ${target.name} com ${spell.name}: d20 ${touchD20} ${touchBonus >= 0 ? `+ ${touchBonus}` : `− ${Math.abs(touchBonus)}`} = ${touchTotal} vs CA toque ${touchAc}${appliedTouchCover > 0 ? ` (cobertura +${appliedTouchCover})` : ""} → ${touchHits ? "acerto" : "erro"}.`,
-      });
-      if (!touchHits) return;
+      if (!activeActionOptions?.srTouchAlreadyHit) {
+        const strMod = abilityModifier(abilityScore(actor, "str"));
+        const sizeMod = SIZE_ATTACK_MOD[actor.size];
+        const touchBonus = effectiveBab(actor) + strMod + sizeMod + activeEffectAttackBonus(actor);
+        const touchD20 = rollD20(rng);
+        const touchTotal = touchD20 + touchBonus;
+        const touchCover = combatCoverBonus(state, actor, target, { melee: true });
+        const appliedTouchCover = touchCover >= 99 ? 0 : touchCover;
+        const touchAc = combatantAc(target, actor, "touch", appliedTouchCover, { state, attackRange: "melee" });
+        const touchHits = touchD20 !== 1 && (touchD20 === 20 || touchTotal >= touchAc);
+        log(state, {
+          type: touchHits ? "hit" : "miss",
+          actorId: actor.id,
+          targetId: target.id,
+          attackKind: "touch",
+          dice: [{ sides: 20, value: touchD20 }],
+          bonus: touchBonus,
+          dc: touchAc,
+          total: touchTotal,
+          cover: appliedTouchCover,
+          message: `${actor.name} tenta tocar ${target.name} com ${spell.name}: d20 ${touchD20} ${touchBonus >= 0 ? `+ ${touchBonus}` : `− ${Math.abs(touchBonus)}`} = ${touchTotal} vs CA toque ${touchAc}${appliedTouchCover > 0 ? ` (cobertura +${appliedTouchCover})` : ""} → ${touchHits ? "acerto" : "erro"}.`,
+        });
+        if (!touchHits) return;
+        if (
+          state.interactiveRolls?.enabled &&
+          !activeActionOptions?.bypassInteractivePrompt &&
+          !activeActionOptions?.aiAuto &&
+          !activeActionOptions?.srPreResolvedOutcomes
+        ) {
+          const enqueuedTouchSr = tryEnqueueInteractiveSpellSr({
+            state,
+            actor,
+            spell,
+            action,
+            effectiveCl: cl,
+            spellAbilityOverride,
+            hostileCast: true,
+            nowMs: activeActionOptions?.nowMs,
+            singleTargetAfterTouch: target,
+            hasSpellImmunityAgainst,
+            hasAntimagicSuppressionAt,
+            hasMagicMissileShield,
+            hasDeathWardProtection: (t) => hasDeathWardProtection(t).active,
+            isUndeadCombatant,
+            isConstructCombatant,
+            isLivingCureTarget,
+            isTargetableEnemy,
+            collectAreaVictims: areaVictims,
+            collectSleepVictims: () => [],
+            collectEnemyPenaltyFoes: () => [],
+          });
+          if (enqueuedTouchSr && enqueuedTouchSr.length > 0) return;
+        }
+      }
       if (spellResisted(state, castActor, target, rng, false, spell.id)) return;
       const saved = spellSave(state, castActor, target, spell.level, "will", rng, spell.school, {
         sourceLabel: spell.name,
@@ -14525,6 +14755,9 @@ function tryEnqueueActivePlayerCheck(
     if (useEa && ea === null) throw new Error("Arte da Fuga indisponível para esta ficha");
     const bonus = useEa ? ea! : grappleModifier(actor);
     const label = useEa ? "Arte da Fuga" : "Agarrar";
+    const dualHuman = isDualHumanOpposed(state, actor, grappler);
+    const memberPenalty = hold.mode === "member" ? -20 : 0;
+    const grapplerBonus = grappleModifier(grappler, { memberPenalty });
     enqueuePendingRoll(ir, {
       kind: "opposed",
       subkind: useEa ? "escape-artist" : "grapple",
@@ -14538,7 +14771,21 @@ function tryEnqueueActivePlayerCheck(
       title: `Escapar do Agarrão — ${label}!`,
       narrative: `${actor.name} tenta se soltar de ${grappler.name} usando ${label}. Role 1d20!`,
       nowMs,
-      continuation: { kind: "combat-action-check", checkType: "grapple-escape", action, opponentId: grappler.id },
+      continuation: dualHuman
+        ? {
+            kind: "opposed-dual-human-initiator",
+            maneuverKind: "grapple-escape",
+            opposedCheckKind: useEa ? "escape-artist" : "grapple",
+            attackerId: actor.id,
+            defenderId: grappler.id,
+            attackerBonus: bonus,
+            defenderBonus: grapplerBonus,
+            attackerSkillLabel: label,
+            defenderSkillLabel: "Agarrar",
+            defenderModifiers: [{ label: "Agarrar", value: grapplerBonus }],
+            action,
+          }
+        : { kind: "combat-action-check", checkType: "grapple-escape", action, opponentId: grappler.id },
     });
     return true;
   }
@@ -14552,7 +14799,10 @@ function tryEnqueueActivePlayerCheck(
     const opp = state.combatants.find((c) => c.id === oppId);
     if (!opp || !isTargetableEnemy(opp)) throw new Error("Alvo inválido");
     const actorPenalty = hold.grapplerId === actor.id && hold.mode === "member" ? -20 : 0;
+    const oppPenalty = hold.grapplerId === opp.id && hold.mode === "member" ? -20 : 0;
     const bonus = grappleModifier(actor, { memberPenalty: actorPenalty });
+    const oppBonus = grappleModifier(opp, { memberPenalty: oppPenalty });
+    const dualHuman = isDualHumanOpposed(state, actor, opp);
     enqueuePendingRoll(ir, {
       kind: "opposed",
       subkind: "grapple",
@@ -14566,7 +14816,21 @@ function tryEnqueueActivePlayerCheck(
       title: `Agarrar — Causar dano em ${opp.name}!`,
       narrative: `${actor.name} pressiona ${opp.name} no agarrar. Role seu teste oposto de Agarrar!`,
       nowMs,
-      continuation: { kind: "combat-action-check", checkType: "grapple-damage", action, opponentId: opp.id },
+      continuation: dualHuman
+        ? {
+            kind: "opposed-dual-human-initiator",
+            maneuverKind: "grapple-damage",
+            opposedCheckKind: "grapple",
+            attackerId: actor.id,
+            defenderId: opp.id,
+            attackerBonus: bonus,
+            defenderBonus: oppBonus,
+            attackerSkillLabel: "Agarrar",
+            defenderSkillLabel: "Agarrar",
+            defenderModifiers: [{ label: "Agarrar", value: oppBonus }],
+            action,
+          }
+        : { kind: "combat-action-check", checkType: "grapple-damage", action, opponentId: opp.id },
     });
     return true;
   }
@@ -14578,7 +14842,10 @@ function tryEnqueueActivePlayerCheck(
     const opp = state.combatants.find((c) => c.id === oppId);
     if (!opp || !isTargetableEnemy(opp)) throw new Error("Alvo inválido");
     const actorPenalty = hold.grapplerId === actor.id && hold.mode === "member" ? -20 : 0;
+    const oppPenalty = hold.grapplerId === opp.id && hold.mode === "member" ? -20 : 0;
     const bonus = grappleModifier(actor, { memberPenalty: actorPenalty });
+    const oppBonus = grappleModifier(opp, { memberPenalty: oppPenalty });
+    const dualHuman = isDualHumanOpposed(state, actor, opp);
     enqueuePendingRoll(ir, {
       kind: "opposed",
       subkind: "pin",
@@ -14592,7 +14859,21 @@ function tryEnqueueActivePlayerCheck(
       title: `Imobilizar — ${opp.name}!`,
       narrative: `${actor.name} tenta imobilizar ${opp.name} no agarrar. Role seu teste oposto!`,
       nowMs,
-      continuation: { kind: "combat-action-check", checkType: "grapple-pin", action, opponentId: opp.id },
+      continuation: dualHuman
+        ? {
+            kind: "opposed-dual-human-initiator",
+            maneuverKind: "grapple-pin",
+            opposedCheckKind: "pin",
+            attackerId: actor.id,
+            defenderId: opp.id,
+            attackerBonus: bonus,
+            defenderBonus: oppBonus,
+            attackerSkillLabel: "Agarrar",
+            defenderSkillLabel: "Agarrar",
+            defenderModifiers: [{ label: "Agarrar", value: oppBonus }],
+            action,
+          }
+        : { kind: "combat-action-check", checkType: "grapple-pin", action, opponentId: opp.id },
     });
     return true;
   }
@@ -14612,6 +14893,12 @@ function tryEnqueueActivePlayerCheck(
     const useRopeChosen = action.useRope !== undefined ? action.useRope : ropeMod > grappleMod;
     const bonus = useRopeChosen ? ropeMod : grappleMod;
     const label = useRopeChosen ? "Usar Cordas" : "Agarrar";
+    const targetGrapple = grappleModifier(target);
+    const targetEa = escapeArtistModifier(target);
+    const targetUsesEa = targetEa !== null && targetEa > targetGrapple;
+    const targetBonus = targetUsesEa ? targetEa! : targetGrapple;
+    const targetLabel = targetUsesEa ? "Arte da Fuga" : "Agarrar";
+    const dualHuman = isDualHumanOpposed(state, actor, target);
     enqueuePendingRoll(ir, {
       kind: "opposed",
       subkind: "hog-tie",
@@ -14625,7 +14912,24 @@ function tryEnqueueActivePlayerCheck(
       title: `Algemar — ${target.name}!`,
       narrative: `${actor.name} tenta prender ${target.name} com ${restraint.label} (${label}). Role 1d20!`,
       nowMs,
-      continuation: { kind: "combat-action-check", checkType: "grapple-hog-tie", action, opponentId: target.id },
+      continuation: dualHuman
+        ? {
+            kind: "opposed-dual-human-initiator",
+            maneuverKind: "grapple-hog-tie",
+            opposedCheckKind: "hog-tie",
+            attackerId: actor.id,
+            defenderId: target.id,
+            attackerBonus: bonus,
+            defenderBonus: targetBonus,
+            attackerSkillLabel: label,
+            defenderSkillLabel: targetLabel,
+            defenderModifiers: [{ label: targetLabel, value: targetBonus }],
+            action,
+            useRopeChosen,
+            targetUsesEa,
+            restraintKind: restraint.kind,
+          }
+        : { kind: "combat-action-check", checkType: "grapple-hog-tie", action, opponentId: target.id },
     });
     return true;
   }
@@ -14836,6 +15140,8 @@ function interactiveHooks(): InteractiveCombatHooks {
             if (spent && action.metamagic) debitDivineMetamagic(state, actor, action.metamagic);
             spendStandardAction(actor);
           } else {
+            // Permite que RM do conjurador e saves dos alvos continuem interativos após passar na Concentração defensiva!
+            activeActionOptions = { ...(prevOpts ?? {}), bypassInteractivePrompt: false };
             resolveSpell(state, actor, action, rng, { skipProvoke: true });
             spendStandardAction(actor);
           }
@@ -14877,8 +15183,177 @@ function interactiveHooks(): InteractiveCombatHooks {
         opposed: primary?.opposed,
       };
     },
-    executeSpellAfterSrSuccess: (state, caster, action, rng) => {
-      resolveSpell(state, caster, action, rng, { skipProvoke: true });
+    executeSpellAfterSrSuccess: (state, caster, batch: PendingSpellSrBatch, rng) => {
+      const spell = getSpell(batch.spellId);
+      const prevOpts = activeActionOptions;
+      activeActionOptions = {
+        ...(prevOpts ?? {}),
+        bypassInteractivePrompt: false,
+        srPreResolvedOutcomes: batch.srOutcomes,
+        ...(batch.touchAlreadyHit ? { srTouchAlreadyHit: true } : {}),
+      };
+      try {
+        resolveSpellEffect(
+          state,
+          caster,
+          spell,
+          batch.action,
+          rng,
+          batch.effectiveCl,
+          batch.spellAbilityOverride,
+        );
+        if (batch.hostileCast) endOrdinaryInvisibility(state, caster);
+        checkEnd(state);
+      } finally {
+        activeActionOptions = prevOpts;
+      }
+    },
+    executeDualHumanOpposedOutcome: (state, attacker, defender, cont, check, rng) => {
+      const prevOpts = activeActionOptions;
+      activeActionOptions = { ...(prevOpts ?? {}), bypassInteractivePrompt: true };
+      const logStart = state.log.length;
+      try {
+        if (cont.maneuverKind === "grapple-start") {
+          resolveGrappleStart(state, attacker, defender, rng, {
+            skipTouch: true,
+            preResolvedOpposed: check,
+          });
+          spendStandardAction(attacker);
+          syncMoveFlag(attacker);
+        } else if (cont.maneuverKind === "grapple-escape" && cont.action) {
+          resolveGrappleEscape(state, attacker, cont.action, rng, check);
+          spendStandardAction(attacker);
+          syncMoveFlag(attacker);
+        } else if (cont.maneuverKind === "grapple-damage" && cont.action) {
+          resolveGrappleDamage(state, attacker, cont.action, rng, check);
+          spendStandardAction(attacker);
+          syncMoveFlag(attacker);
+        } else if (cont.maneuverKind === "grapple-pin" && cont.action) {
+          resolveGrapplePin(state, attacker, cont.action, rng, check);
+          spendStandardAction(attacker);
+          syncMoveFlag(attacker);
+        } else if (cont.maneuverKind === "grapple-hog-tie" && cont.action) {
+          resolveGrappleHogTie(state, attacker, cont.action, rng, check);
+          spendStandardAction(attacker);
+          syncMoveFlag(attacker);
+        } else if (cont.maneuverKind === "trip") {
+          const summary = formatOpposedCheck({
+            actorName: attacker.name,
+            targetName: defender.name,
+            actorRoll: check.actorRoll,
+            actorBonus: check.actorBonus,
+            actorTotal: check.actorTotal,
+            targetRoll: check.targetRoll!,
+            targetBonus: check.targetBonus!,
+            targetTotal: check.targetTotal!,
+            rerolls: check.rerolls,
+          });
+          if (check.winner === "actor") {
+            addCondition(defender, "prone");
+            log(state, {
+              type: "trip",
+              actorId: attacker.id,
+              targetId: defender.id,
+              dice: [{ sides: 20, value: check.targetRoll! }],
+              bonus: check.targetBonus!,
+              total: check.targetTotal!,
+              opposed: check,
+              message: `${defender.name} foi derrubado (${check.actorTotal} × ${check.targetTotal}). ${summary}.`,
+            });
+          } else {
+            log(state, {
+              type: "trip-fail",
+              actorId: attacker.id,
+              targetId: defender.id,
+              dice: [{ sides: 20, value: check.targetRoll! }],
+              bonus: check.targetBonus!,
+              total: check.targetTotal!,
+              opposed: check,
+              message: `${defender.name} resiste à tentativa de derrubar (${check.targetTotal} × ${check.actorTotal}). ${summary}.`,
+            });
+          }
+        } else if (cont.maneuverKind === "improved-grab") {
+          const summary = formatOpposedCheck({
+            actorName: attacker.name,
+            targetName: defender.name,
+            actorRoll: check.actorRoll,
+            actorBonus: check.actorBonus,
+            actorTotal: check.actorTotal,
+            targetRoll: check.targetRoll!,
+            targetBonus: check.targetBonus!,
+            targetTotal: check.targetTotal!,
+            rerolls: check.rerolls,
+          });
+          if (check.winner === "actor") {
+            const hold: Hold = {
+              id: nextHoldId(state),
+              grapplerId: attacker.id,
+              targetId: defender.id,
+              mode: cont.mode ?? "normal",
+              sourceAbilityId: cont.grabSpecId ?? "improved-grab",
+              memberId: cont.slotKey,
+              initiatingAttackId: cont.attackId ?? "natural",
+              anchor: { ...attacker.position },
+              escapeSquare: { ...defender.position },
+              roundStarted: state.round,
+            };
+            state.holds = [...(state.holds ?? []), hold];
+            defender.position = { ...attacker.position };
+            syncGrappledConditions(state);
+            const modeNote = cont.mode === "member" ? " (mantido com o membro, −20)" : "";
+            log(state, {
+              type: "grapple-hold",
+              actorId: attacker.id,
+              targetId: defender.id,
+              holdId: hold.id,
+              sourceAbilityId: cont.grabSpecId,
+              dice: [{ sides: 20, value: check.targetRoll! }],
+              bonus: check.targetBonus!,
+              total: check.targetTotal!,
+              opposed: check,
+              message: `${cont.attackName ?? "Agarrar"} prendeu ${defender.name} (${check.actorTotal} × ${check.targetTotal})${modeNote}. ${summary}.`,
+            });
+            const constrict = findConstrictAbility(attacker);
+            if (constrict) {
+              applyConstrictDamage(state, attacker, defender, constrict, rng);
+            }
+          } else {
+            log(state, {
+              type: "grapple-fail",
+              actorId: attacker.id,
+              targetId: defender.id,
+              sourceAbilityId: cont.grabSpecId,
+              dice: [{ sides: 20, value: check.targetRoll! }],
+              bonus: check.targetBonus!,
+              total: check.targetTotal!,
+              opposed: check,
+              message: `${defender.name} escapa do Agarrar Melhorado de ${attacker.name} (${check.targetTotal} × ${check.actorTotal}). ${summary}.`,
+            });
+          }
+        }
+        const strenuousManeuver =
+          cont.maneuverKind === "grapple-start" ||
+          cont.maneuverKind === "grapple-escape" ||
+          cont.maneuverKind === "grapple-damage" ||
+          cont.maneuverKind === "grapple-pin" ||
+          cont.maneuverKind === "grapple-hog-tie";
+        if (hasCondition(attacker, "disabled") && strenuousManeuver) {
+          const hpBefore = attacker.hp;
+          attacker.hp -= 1;
+          if (attacker.hp < 0) {
+            addCondition(attacker, "dying");
+            addCondition(attacker, "unconscious");
+          }
+          noteDown(state, attacker, hpBefore);
+        }
+        checkEnd(state);
+      } finally {
+        activeActionOptions = prevOpts;
+      }
+      const emitted = state.log.slice(logStart);
+      return {
+        summaryPt: emitted[0]?.message ?? `${defender.name} concluiu o teste oposto.`,
+      };
     },
     resolveFlightStallFailure: (state, actor, rng) => {
       reconcileAirborneAfterStateChange(state, actor, rng, flightHooks(), "falhou em recuperar estol");

@@ -512,7 +512,11 @@ export async function reclaimOwnerLeasesOnPresenceTx(
 
   // Lock ordenado: gm_session -> gm_pc_control_lease (mesma ordem de executeGmSessionCommand para evitar deadlock!)
   const [sess] = await tx
-    .select({ id: gmSession.id, revision: gmSession.revision })
+    .select({
+      id: gmSession.id,
+      revision: gmSession.revision,
+      activeRunId: gmSession.activeRunId,
+    })
     .from(gmSession)
     .where(and(eq(gmSession.id, ctx.sessionId), eq(gmSession.campaignId, ctx.campaignId)))
     .for("update");
@@ -530,6 +534,46 @@ export async function reclaimOwnerLeasesOnPresenceTx(
     )
     .for("update");
   if (lockedLeases.length === 0) return [];
+
+  // Preserva liveness de rolagens pendentes quando o dono retorna (renova janela em timed-10s)
+  if (sess.activeRunId) {
+    const [runRow] = await tx
+      .select()
+      .from(gmEncounterRun)
+      .where(
+        and(
+          eq(gmEncounterRun.id, sess.activeRunId),
+          eq(gmEncounterRun.sessionId, sess.id),
+        ),
+      )
+      .for("update");
+    const ir = runRow?.data.combat.interactiveRolls;
+    if (runRow && ir?.enabled && ir.pending.length > 0) {
+      const reclaimedCombatantIds = new Set(lockedLeases.map((l) => l.combatantId));
+      const nextData = structuredClone(runRow.data);
+      const nextIr = nextData.combat.interactiveRolls!;
+      const nowMs = ctx.now.getTime();
+      let touched = false;
+      for (const req of nextIr.pending) {
+        if (req.status !== "pending" || !reclaimedCombatantIds.has(req.actorId)) continue;
+        if (nextIr.timerMode === "timed-10s" && !nextIr.timerPaused) {
+          const refreshedDeadline = nowMs + req.timeoutMs;
+          if (req.deadlineAtMs === null || req.deadlineAtMs < refreshedDeadline) {
+            req.deadlineAtMs = refreshedDeadline;
+            req.version += 1;
+            touched = true;
+          }
+        }
+      }
+      if (touched) {
+        nextIr.revision += 1;
+        await tx
+          .update(gmEncounterRun)
+          .set({ data: nextData, updatedAt: ctx.now })
+          .where(eq(gmEncounterRun.id, runRow.id));
+      }
+    }
+  }
 
   const heroIds = Array.from(new Set(lockedLeases.map((l) => l.gmHeroId)));
   const heroes = await tx
@@ -1092,7 +1136,11 @@ export async function revokeOrReclaimPcControlLease(params: {
     if (!member) throw new GmCampaignError("Sessão indisponível.", 404);
 
     const [sess] = await tx
-      .select({ id: gmSession.id, revision: gmSession.revision })
+      .select({
+        id: gmSession.id,
+        revision: gmSession.revision,
+        activeRunId: gmSession.activeRunId,
+      })
       .from(gmSession)
       .where(
         and(
@@ -1156,6 +1204,46 @@ export async function revokeOrReclaimPcControlLease(params: {
         updatedAt: now,
       })
       .where(eq(gmPcControlLease.id, leaseRow.id));
+
+    // Garante liveness de rolagens pendentes do herói ao devolver/retomar o controle:
+    // em modo narrativo sem prazo a pendência permanece viva para o dono; em modo 10s ativo, renova uma janela justa.
+    if (sess.activeRunId) {
+      const [runRow] = await tx
+        .select()
+        .from(gmEncounterRun)
+        .where(
+          and(
+            eq(gmEncounterRun.id, sess.activeRunId),
+            eq(gmEncounterRun.sessionId, sess.id),
+          ),
+        )
+        .for("update");
+      const ir = runRow?.data.combat.interactiveRolls;
+      if (runRow && ir?.enabled && ir.pending.length > 0) {
+        const nextData = structuredClone(runRow.data);
+        const nextIr = nextData.combat.interactiveRolls!;
+        const nowMs = now.getTime();
+        let touched = false;
+        for (const req of nextIr.pending) {
+          if (req.status !== "pending" || req.actorId !== leaseRow.combatantId) continue;
+          if (nextIr.timerMode === "timed-10s" && !nextIr.timerPaused) {
+            const refreshedDeadline = nowMs + req.timeoutMs;
+            if (req.deadlineAtMs === null || req.deadlineAtMs < refreshedDeadline) {
+              req.deadlineAtMs = refreshedDeadline;
+              req.version += 1;
+              touched = true;
+            }
+          }
+        }
+        if (touched) {
+          nextIr.revision += 1;
+          await tx
+            .update(gmEncounterRun)
+            .set({ data: nextData, updatedAt: now })
+            .where(eq(gmEncounterRun.id, runRow.id));
+        }
+      }
+    }
 
     const nextRevision = sess.revision + 1;
     await tx

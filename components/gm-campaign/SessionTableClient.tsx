@@ -2988,6 +2988,51 @@ function SessionTableLive({
               busy={busy || paused}
               phone={phone}
               isGm={isGmUi}
+              canResolveByAiLease={
+                isGmUi
+                  ? (req) => {
+                      if (paused) return false;
+                      const nowMs = snapshot.serverNowMs ?? Date.now();
+                      const lease = (snapshot.activePcControlLeases ?? []).find(
+                        (l) => l.combatantId === req.actorId && Date.parse(l.expiresAt) > nowMs,
+                      );
+                      return lease?.controller === "game_ai";
+                    }
+                  : undefined
+              }
+              onResolveByAiLease={
+                isGmUi
+                  ? (req) =>
+                      sendCommand({
+                        type: "ai_step_action",
+                        actorId: req.actorId,
+                      })
+                  : undefined
+              }
+              reclaimLeaseForRequest={
+                !isGmUi
+                  ? (req) => {
+                      const unit = encounter?.combat.combatants.find((c) => c.id === req.actorId);
+                      const ownerId = unit ? unit.ownerId : req.authorizedOwnerUserId;
+                      if (!ownerId || ownerId !== snapshot.you) return null;
+                      const nowMs = snapshot.serverNowMs ?? Date.now();
+                      const lease = (snapshot.activePcControlLeases ?? []).find(
+                        (l) => l.combatantId === req.actorId && Date.parse(l.expiresAt) > nowMs,
+                      );
+                      if (!lease) return null;
+                      return {
+                        leaseId: lease.id,
+                        controllerLabel:
+                          lease.controller === "game_ai" ? "IA local" : "Mestre",
+                      };
+                    }
+                  : undefined
+              }
+              onReclaimLease={
+                !isGmUi
+                  ? (leaseId) => onRevokeOrReclaimLease(leaseId, "reclaim")
+                  : undefined
+              }
               onGmRollControl={
                 isGmUi
                   ? (control) =>

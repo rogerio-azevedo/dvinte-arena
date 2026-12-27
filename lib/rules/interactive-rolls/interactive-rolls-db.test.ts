@@ -7,7 +7,13 @@ import { startPvpCombatWithCompanions } from "@/lib/game/pvp";
 import { combatantFromBuild } from "@/lib/game/build-character";
 import { startCombat } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
+import { getSpell } from "@/lib/rules/spells/catalog";
+import { FIRST_CHAPTER_ID } from "@/lib/campaign/valdoria";
 import { enqueuePendingRoll } from "@/lib/rules/interactive-rolls";
+import {
+  createPcControlLeaseAsGm,
+  revokeOrReclaimPcControlLease,
+} from "@/lib/server/gm-campaign/pc-control-store";
 import type {
   GmEncounterDraft,
   GmSessionSnapshot,
@@ -1703,6 +1709,822 @@ describe.skipIf(!HAS_QA_DB)(
         .from(schema.campaignReward)
         .where(eq(schema.campaignReward.campaignId, coopId));
       expect(rewardRowsAfter).toHaveLength(1);
+    });
+
+    it("P3-1 & P3-2A (2 contas PvP em PG): RM interativa encadeada em Reflexos do defensor + oposto Agarrar dois humanos sem pre-roll e sem vazar bônus", async () => {
+      const p1Wiz = {
+        ...generateCharacter({ classId: "wizard", level: 7, seed: 951, name: "Elara PvP" }),
+        id: randomUUID(),
+        ownerId: p1UserId,
+      };
+      const p2Ftr = {
+        ...generateCharacter({ classId: "fighter", level: 7, seed: 952, name: "Bram PvP" }),
+        id: randomUUID(),
+        ownerId: p2UserId,
+      };
+      await upsertCharacter(p1UserId, p1Wiz);
+      await upsertCharacter(p2UserId, p2Ftr);
+
+      const lobbyId = randomUUID();
+      await db.insert(schema.lobby).values({
+        id: lobbyId,
+        code: `P3${suffix.slice(0, 4).toUpperCase()}`,
+        hostId: p1UserId,
+        status: "running",
+      });
+
+      const u1 = combatantFromBuild(p1Wiz, { x: 2, y: 4 });
+      u1.casterLevel = 15;
+      u1.spells = [{ ...getSpell("fireball"), remaining: 2 }];
+      u1.preparedEntries = undefined;
+      u1.spellSlots = [{ level: 3, max: 2, remaining: 2 }];
+      u1.abilities.str = 20;
+      u1.bab = 10;
+
+      const u2 = combatantFromBuild(p2Ftr, { x: 7, y: 4 });
+      u2.team = "monsters";
+      u2.spellResistance = 12;
+      u2.hp = 90;
+      u2.maxHp = 90;
+
+      const nowMs = Date.now();
+      const combat = startCombat({
+        seed: 9501,
+        party: [u1],
+        monsters: [u2],
+        map: { width: 10, height: 10, walls: [] },
+        interactiveRolls: { enabled: true, defaultTimeoutMs: 10_000, nowMs },
+      });
+      // Garante vez de P1 após iniciativa
+      const arenaId = randomUUID();
+      await arenaStore.createArena(
+        {
+          id: arenaId,
+          lobbyId,
+          mode: "pvp",
+          stage: 1,
+          seed: 9501,
+          title: "PvP P3 RM + Oposto",
+          builds: [p1Wiz, p2Ftr],
+          combat,
+        },
+        db,
+      );
+
+      // Resolve iniciativa de P1 e P2
+      const initReqs = combat.interactiveRolls!.pending;
+      for (const reqInit of initReqs) {
+        const cookie = reqInit.authorizedOwnerUserId === p1UserId ? p1Cookie : p2Cookie;
+        const r = await arenaActionRoute.POST(
+          nextReq(`/api/arena/${arenaId}/action`, {
+            method: "POST",
+            cookie,
+            json: { type: "resolve-roll", actorId: reqInit.actorId, rollRequestId: reqInit.id },
+          }),
+          { params: Promise.resolve({ id: arenaId }) },
+        );
+        expect(r.status).toBe(200);
+      }
+
+      // Coloca P1 no turno ativo
+      const loaded0 = (await arenaStore.loadArena(arenaId))!;
+      loaded0.combat.turnIndex = loaded0.combat.initiative.findIndex((i) => i.id === u1.id);
+      await arenaStore.saveArena(loaded0);
+
+      // 1. P1 conjura Fireball em P2 (que tem RM 12) -> enfileira RM para P1 sem pré-rolar e gasta slot 1x!
+      const castRes = await arenaActionRoute.POST(
+        nextReq(`/api/arena/${arenaId}/action`, {
+          method: "POST",
+          cookie: p1Cookie,
+          json: { type: "cast", actorId: u1.id, spellId: "fireball", targetId: u2.id },
+        }),
+        { params: Promise.resolve({ id: arenaId }) },
+      );
+      expect(castRes.status).toBe(200);
+      const p1AfterCast = (await castRes.json()) as { combat: CombatState };
+      expect(p1AfterCast.combat.seed).toBe(0);
+      expect(p1AfterCast.combat.rngState).toBe(0);
+      const srReq = p1AfterCast.combat.interactiveRolls!.pending.find((r) => r.kind === "spell-resistance")!;
+      expect(srReq).toBeDefined();
+      expect(srReq.actorId).toBe(u1.id);
+      // Privacidade PvP: P1 não vê a RM exata (dc) do inimigo PvP!
+      expect(srReq.dc).toBeUndefined();
+
+      // P2 não pode rolar a RM de P1 (403)
+      const p2HijackSr = await arenaActionRoute.POST(
+        nextReq(`/api/arena/${arenaId}/action`, {
+          method: "POST",
+          cookie: p2Cookie,
+          json: { type: "resolve-roll", actorId: u1.id, rollRequestId: srReq.id },
+        }),
+        { params: Promise.resolve({ id: arenaId }) },
+      );
+      expect(p2HijackSr.status).toBe(403);
+
+      // P1 rola RM (CL 15 + d20 >= 16 > RM 12) -> encadeia para Reflexos interativo de P2!
+      const p1SrRes = await arenaActionRoute.POST(
+        nextReq(`/api/arena/${arenaId}/action`, {
+          method: "POST",
+          cookie: p1Cookie,
+          json: { type: "resolve-roll", actorId: u1.id, rollRequestId: srReq.id },
+        }),
+        { params: Promise.resolve({ id: arenaId }) },
+      );
+      expect(p1SrRes.status).toBe(200);
+
+      const getP2Save = await arenaGetRoute.GET(
+        nextReq(`/api/arena/${arenaId}`, { cookie: p2Cookie }),
+        { params: Promise.resolve({ id: arenaId }) },
+      );
+      const p2SaveView = (await getP2Save.json()) as { combat: CombatState };
+      const refReq = p2SaveView.combat.interactiveRolls!.pending.find(
+        (r) => r.kind === "save" && r.actorId === u2.id,
+      )!;
+      expect(refReq).toBeDefined();
+      const loadedMid = (await arenaStore.loadArena(arenaId))!;
+      expect(
+        loadedMid.combat.combatants.find((c) => c.id === u1.id)!.spells.find((s) => s.id === "fireball")!.remaining,
+      ).toBe(1);
+      expect(loadedMid.combat.combatants.find((c) => c.id === u2.id)!.hp).toBe(90);
+
+      // P2 rola Reflexos -> sofre dano da Bola de Fogo 1x e uso continua em 1
+      const p2RefRes = await arenaActionRoute.POST(
+        nextReq(`/api/arena/${arenaId}/action`, {
+          method: "POST",
+          cookie: p2Cookie,
+          json: { type: "resolve-roll", actorId: u2.id, rollRequestId: refReq.id },
+        }),
+        { params: Promise.resolve({ id: arenaId }) },
+      );
+      expect(p2RefRes.status).toBe(200);
+      const loadedAfterFireball = (await arenaStore.loadArena(arenaId))!;
+      expect(loadedAfterFireball.combat.combatants.find((c) => c.id === u2.id)!.hp).toBeLessThan(90);
+      expect(
+        loadedAfterFireball.combat.combatants.find((c) => c.id === u1.id)!.spells.find((s) => s.id === "fireball")!
+          .remaining,
+      ).toBe(1);
+
+      // 2. Oposto PvP 2 humanos (Agarrar): posiciona adjacente, garante turno de P1 com ação padrão livre e CA toque fácil
+      const loadedPreGrapple = (await arenaStore.loadArena(arenaId))!;
+      const p1Unit = loadedPreGrapple.combat.combatants.find((c) => c.id === u1.id)!;
+      const p2Unit = loadedPreGrapple.combat.combatants.find((c) => c.id === u2.id)!;
+      p1Unit.position = { x: 4, y: 4 };
+      p2Unit.position = { x: 5, y: 4 };
+      p1Unit.usedStandard = false;
+      p1Unit.usedFullRound = false;
+      p1Unit.bab = 20;
+      p1Unit.feats = Array.from(new Set([...(p1Unit.feats ?? []), "improved-grapple"]));
+      p2Unit.abilities.dex = 6;
+      loadedPreGrapple.combat.turnIndex = loadedPreGrapple.combat.initiative.findIndex((i) => i.id === u1.id);
+      await arenaStore.saveArena(loadedPreGrapple);
+
+      const grabStart = await arenaActionRoute.POST(
+        nextReq(`/api/arena/${arenaId}/action`, {
+          method: "POST",
+          cookie: p1Cookie,
+          json: { type: "grapple-start", actorId: u1.id, targetId: u2.id },
+        }),
+        { params: Promise.resolve({ id: arenaId }) },
+      );
+      expect(grabStart.status).toBe(200);
+      const grabView = (await grabStart.json()) as { combat: CombatState };
+      const step1Grab = grabView.combat.interactiveRolls!.pending.find(
+        (r) => r.kind === "opposed" && r.actorId === u1.id,
+      )!;
+      expect(step1Grab).toBeDefined();
+
+      // P1 rola lado iniciador -> gera pedido para P2 sem pré-rolar P2 e sem vazar total/bônus de P1
+      const p1GrabRes = await arenaActionRoute.POST(
+        nextReq(`/api/arena/${arenaId}/action`, {
+          method: "POST",
+          cookie: p1Cookie,
+          json: { type: "resolve-roll", actorId: u1.id, rollRequestId: step1Grab.id },
+        }),
+        { params: Promise.resolve({ id: arenaId }) },
+      );
+      expect(p1GrabRes.status).toBe(200);
+
+      const getP2Grab = await arenaGetRoute.GET(
+        nextReq(`/api/arena/${arenaId}`, { cookie: p2Cookie }),
+        { params: Promise.resolve({ id: arenaId }) },
+      );
+      const p2GrabView = (await getP2Grab.json()) as { combat: CombatState };
+      const step2Grab = p2GrabView.combat.interactiveRolls!.pending.find(
+        (r) => r.kind === "opposed" && r.actorId === u2.id,
+      )!;
+      expect(step2Grab).toBeDefined();
+      expect(step2Grab.continuation).toEqual({ kind: "opposed-dual-human-responder" });
+
+      // P1 não pode rolar o lado de P2 (403)
+      const p1HijackStep2 = await arenaActionRoute.POST(
+        nextReq(`/api/arena/${arenaId}/action`, {
+          method: "POST",
+          cookie: p1Cookie,
+          json: { type: "resolve-roll", actorId: u2.id, rollRequestId: step2Grab.id },
+        }),
+        { params: Promise.resolve({ id: arenaId }) },
+      );
+      expect(p1HijackStep2.status).toBe(403);
+
+      // P2 rola seu próprio lado -> conclui teste oposto 1x
+      const p2GrabRes = await arenaActionRoute.POST(
+        nextReq(`/api/arena/${arenaId}/action`, {
+          method: "POST",
+          cookie: p2Cookie,
+          json: { type: "resolve-roll", actorId: u2.id, rollRequestId: step2Grab.id },
+        }),
+        { params: Promise.resolve({ id: arenaId }) },
+      );
+      expect(p2GrabRes.status).toBe(200);
+      const finalArena = (await arenaStore.loadArena(arenaId))!;
+      expect(finalArena.combat.interactiveRolls!.pending).toHaveLength(0);
+    });
+
+    it("P3-2B (2 contas Coop em PG): exploração ativa/oposto + armadilha interativa com ACL por dono, sanitização de seed e expiração 10s no GET", async () => {
+      const createRes = await coopRootRoute.POST(
+        nextReq("/api/coop", {
+          method: "POST",
+          cookie: p1Cookie,
+          json: {
+            key: randomUUID(),
+            title: "Coop P3 Exploração",
+            alias: "LiderP3",
+            classId: "rogue",
+            settings: { version: 1, difficulty: "adventurer", startingLevel: 3 },
+          },
+        }),
+      );
+      expect(createRes.status).toBe(200);
+      const { id: coopId } = (await createRes.json()) as { id: string };
+
+      const joinReq = await coopIdRoute.POST(
+        nextReq(`/api/coop/${coopId}`, {
+          method: "POST",
+          cookie: p2Cookie,
+          json: { type: "request", alias: "AliadoP3" },
+        }),
+        { params: Promise.resolve({ id: coopId }) },
+      );
+      const { requestId } = (await joinReq.json()) as { requestId: string };
+
+      const readState = async (cookie: string) => {
+        const res = await coopIdRoute.GET(
+          nextReq(`/api/coop/${coopId}`, { cookie }),
+          { params: Promise.resolve({ id: coopId }) },
+        );
+        expect(res.status).toBe(200);
+        return (await res.json()) as {
+          revision: number;
+          session: { id: string } | null;
+          party: Array<{ id: string; ownerId?: string }>;
+          progress: {
+            phase: string;
+            exploration?: {
+              campaignSeed: number;
+              targets: Record<string, { rolls: Record<string, unknown> }>;
+              pendingRolls?: Array<{ id: string; actorId: string; version: number; continuation: Record<string, unknown> }>;
+              resolvedRolls?: Array<{ id: string; status: string; resolutionSource?: string; result?: { fallbackLabelPt?: string } }>;
+              pendingTrapRolls?: Array<{ id: string; actorId: string; version: number }>;
+              resolvedTrapRolls?: Array<{ id: string; status: string; resolutionSource?: string; result?: { fallbackLabelPt?: string } }>;
+            };
+          };
+        };
+      };
+      const postCoop = async (cookie: string, command: Record<string, unknown>) => {
+        const st = await readState(cookie);
+        return coopIdRoute.POST(
+          nextReq(`/api/coop/${coopId}`, {
+            method: "POST",
+            cookie,
+            json: {
+              command,
+              key: randomUUID(),
+              sessionId: st.session?.id ?? null,
+              expectedRevision: st.revision,
+            },
+          }),
+          { params: Promise.resolve({ id: coopId }) },
+        );
+      };
+
+      expect((await postCoop(p1Cookie, { type: "invite", userId: p2UserId, requestId })).status).toBe(200);
+      const listP2 = await coopRootRoute.GET(nextReq("/api/coop", { cookie: p2Cookie }));
+      const inviteEntry = ((await listP2.json()) as Array<{ id: string; inviteId?: string; revision: number }>).find(
+        (e) => e.id === coopId,
+      )!;
+      expect(
+        (
+          await coopIdRoute.POST(
+            nextReq(`/api/coop/${coopId}`, {
+              method: "POST",
+              cookie: p2Cookie,
+              json: {
+                command: { type: "accept", inviteId: inviteEntry.inviteId, classId: "fighter" },
+                key: randomUUID(),
+                sessionId: null,
+                expectedRevision: inviteEntry.revision,
+              },
+            }),
+            { params: Promise.resolve({ id: coopId }) },
+          )
+        ).status,
+      ).toBe(200);
+
+      expect((await postCoop(p1Cookie, { type: "open" })).status).toBe(200);
+      const stOpen = await readState(p1Cookie);
+      expect(
+        (
+          await coopIdRoute.POST(
+            nextReq(`/api/coop/${coopId}`, {
+              method: "POST",
+              cookie: p2Cookie,
+              json: {
+                command: { type: "join" },
+                key: randomUUID(),
+                sessionId: stOpen.session!.id,
+                expectedRevision: stOpen.revision,
+              },
+            }),
+            { params: Promise.resolve({ id: coopId }) },
+          )
+        ).status,
+      ).toBe(200);
+      expect((await postCoop(p1Cookie, { type: "roster", userIds: [p1UserId, p2UserId] })).status).toBe(200);
+
+      // Posiciona campanha em chapter_complete do Cap. 1 (alvo explorável `ch01-wagon-marks` disponível!)
+      const [rawRow] = await db
+        .select()
+        .from(schema.campaign)
+        .where(eq(schema.campaign.id, coopId));
+      const snap = structuredClone(rawRow!.snapshot) as {
+        progress: Record<string, unknown>;
+      };
+      snap.progress.phase = "chapter_complete";
+      snap.progress.activeChapterId = FIRST_CHAPTER_ID;
+      snap.progress.completedChapterIds = [FIRST_CHAPTER_ID];
+      snap.progress.claimedRewards = {
+        [FIRST_CHAPTER_ID]: {
+          chapterId: FIRST_CHAPTER_ID,
+          storyXpEach: 300,
+          goldEach: 50,
+          items: [],
+          grantedAt: new Date().toISOString(),
+        },
+      };
+      snap.progress.activeCombat = null;
+      snap.progress.checkpoint = null;
+      snap.progress.activeCombatVision = null;
+      await db
+        .update(schema.campaign)
+        .set({ snapshot: snap as typeof rawRow.snapshot })
+        .where(eq(schema.campaign.id, coopId));
+
+      // 1. P1 solicita perícia ativa de exploração (`explore-check`) -> ZERO pre-roll e seed sanitizado no GET!
+      const reqCheck = await postCoop(p1Cookie, {
+        type: "explore-check",
+        targetId: "caravan-wagon-marks",
+        actionId: "inspect-caravan-seal",
+      });
+      expect(reqCheck.status).toBe(200);
+
+      const afterReq = await readState(p1Cookie);
+      expect(afterReq.progress.exploration?.campaignSeed).toBe(0);
+      expect(afterReq.progress.exploration?.targets["caravan-wagon-marks"]?.rolls).toBeUndefined();
+      const pendingSkill = afterReq.progress.exploration?.pendingRolls?.[0];
+      expect(pendingSkill).toBeDefined();
+      if (!pendingSkill) throw new Error("pendingSkill ausente");
+      expect(pendingSkill.continuation).toEqual({ kind: "exploration-skill-check" });
+
+      // 2. P2 tenta rolar o teste de exploração de P1 -> bloqueado fail-closed (404)!
+      const p2Hijack = await postCoop(p2Cookie, {
+        type: "explore-resolve-roll",
+        rollRequestId: pendingSkill.id,
+      });
+      expect(p2Hijack.status).toBe(404);
+
+      // 3. P1 rola seu próprio teste -> resolve 1x!
+      const p1Resolve = await postCoop(p1Cookie, {
+        type: "explore-resolve-roll",
+        rollRequestId: pendingSkill.id,
+        expectedRollVersion: pendingSkill.version,
+      });
+      expect(p1Resolve.status).toBe(200);
+      const afterResolve = await readState(p1Cookie);
+      expect(afterResolve.progress.exploration?.pendingRolls ?? []).toHaveLength(0);
+      expect(afterResolve.progress.exploration?.targets["caravan-wagon-marks"]?.rolls).toBeDefined();
+
+      // 4. Armadilha interativa pendente no Coop: expira automaticamente no GET após 10s!
+      const [rawRow2] = await db
+        .select()
+        .from(schema.campaign)
+        .where(eq(schema.campaign.id, coopId));
+      const snapTrap = structuredClone(rawRow2!.snapshot) as unknown as {
+        format: 1;
+        roster: string[];
+        progress: { exploration: Record<string, unknown> };
+      };
+      const p2HeroId = afterResolve.party.find((h) => h.ownerId === p2UserId)!.id;
+      const trapId = `roll:trap:caravan-wagon-marks:${p2HeroId}:needle:${p2HeroId}`;
+      snapTrap.progress.exploration.pendingTrapRolls = [
+        {
+          id: trapId,
+          groupId: "trap:caravan-wagon-marks:needle",
+          version: 1,
+          schemaVersion: 1,
+          kind: "save",
+          subkind: "trap-save",
+          actorId: p2HeroId,
+          actorName: "AliadoP3",
+          authorizedOwnerUserId: p2UserId,
+          authorizedController: "player",
+          dieSides: 20,
+          dieCount: 1,
+          bonus: 2,
+          modifiers: [{ label: "Reflexos", value: 2 }],
+          dc: 15,
+          dcVisibility: "public",
+          saveType: "ref",
+          title: "Reflexos — Armadilha!",
+          narrative: "Role Reflexos!",
+          createdAtMs: Date.now() - 20_000,
+          availableAtMs: Date.now() - 20_000,
+          deadlineAtMs: Date.now() - 5_000,
+          timeoutMs: 10_000,
+          visibility: "public",
+          blocksTurnProgression: true,
+          status: "pending",
+          continuation: {
+            kind: "exploration-trap-save",
+            targetId: "caravan-wagon-marks",
+            actorKey: p2HeroId,
+            trapId: "needle",
+            trapName: "Agulha",
+            characterId: p2HeroId,
+            saveType: "ref",
+            dc: 15,
+            halfOnSave: true,
+            evasionEligible: true,
+            damageDice: "1d6",
+            groupKey: "trap:caravan-wagon-marks:needle",
+            seed: 4242,
+          },
+        },
+      ];
+      await db
+        .update(schema.campaign)
+        .set({ snapshot: snapTrap as unknown as typeof rawRow2.snapshot })
+        .where(eq(schema.campaign.id, coopId));
+
+      // GET dispara expiração automática de armadilha Coop no servidor com fallback explícito!
+      const afterTrapExp = await readState(p1Cookie);
+      expect(afterTrapExp.progress.exploration?.pendingTrapRolls ?? []).toHaveLength(0);
+      const resolvedTrap = afterTrapExp.progress.exploration?.resolvedTrapRolls?.find((r) => r.id === trapId);
+      expect(resolvedTrap?.status).toBe("expired");
+      expect(resolvedTrap?.resolutionSource).toBe("timeout");
+      expect(resolvedTrap?.result?.fallbackLabelPt).toBe("Rolado automaticamente após 10s");
+    });
+
+    it("P3-3 (Mesa GM em PG): liveness da pendência sob lease game_ai no modo narrativo sem prazo, retomada explícita e bloqueio contra forçar jogador presente", async () => {
+      process.env.GM_PC_TEMPORARY_CONTROL_ENABLED = "true";
+      const camp = await gmStore.createGmCampaign(gmUserId, {
+        title: "Mesa P3 Liveness game_ai Narrativo",
+        description: "Testa game_ai em narrative-no-deadline",
+        alias: "Mestre",
+        settings: {
+          version: 1,
+          showEnemyHpToPlayers: false,
+          allowPlayerFreeRoll: true,
+          defaultAiDifficulty: "adventurer",
+          rollTimerMode: "narrative-no-deadline",
+          absenceControlPolicy: {
+            allowTemporaryControl: true,
+            allowGmManual: true,
+            allowLocalAi: true,
+            allowExternalCopilot: false,
+            defaultResources: {
+              allowConsumables: false,
+              allowSpellSlots: false,
+              allowDailyAbilities: false,
+              allowArtifactPowers: false,
+            },
+            returnBehavior: "auto_return",
+          },
+        },
+      });
+      const inv = await gmStore.createGmInvite(gmUserId, camp.id, {
+        expiresInHours: 24,
+        maxUses: 5,
+      });
+      const acc1 = await gmStore.acceptGmInvite(p1UserId, "P1", inv.token, {
+        alias: "P1",
+        quickClassId: "fighter",
+        quickLevel: 5,
+        quickName: "Garrick Narrativo",
+      });
+      const hero1Id = acc1.heroId!;
+
+      // Jogador configura preferência explícita permitindo IA local em ausência
+      await db
+        .update(schema.gmMember)
+        .set({
+          absencePreference: {
+            policyVersion: 2,
+            allowGmManual: true,
+            allowLocalAi: true,
+            allowExternalCopilot: false,
+            preferredAiTactic: "balanced",
+            resources: {
+              allowConsumables: false,
+              allowSpellSlots: false,
+              allowDailyAbilities: false,
+              allowArtifactPowers: false,
+            },
+          },
+        })
+        .where(eq(schema.gmMember.userId, p1UserId));
+
+      const draft: GmEncounterDraft = {
+        schemaVersion: 1,
+        title: "Sala Narrativa Sem Prazo",
+        objective: "Validar liveness game_ai",
+        publicDescription: "Câmara de pedra",
+        mapRef: { kind: "blank", mode: "grid", width: 10, height: 10 },
+        mapPresetId: "blank:grid:10x10",
+        aiDifficulty: "adventurer",
+        units: [
+          {
+            unitId: "npc-p3-1",
+            label: "Orc Narrativo",
+            source: { kind: "srd", templateId: "orc" },
+            team: "monsters",
+            position: { x: 6, y: 4 },
+            control: "auto",
+          },
+        ],
+      };
+      const enc = await gmStore.saveGmEncounterDraft(gmUserId, camp.id, draft);
+      const pub = await gmStore.publishGmEncounter(gmUserId, camp.id, enc.id);
+      const sessSnap = await gmStore.openGmSession(gmUserId, camp.id, { title: "Sessão P3 Narrativa" });
+      const sessId = sessSnap.sessionId;
+
+      const getGm = async (): Promise<GmSessionSnapshot> => {
+        const res = await snapshotRoute.GET(
+          req(`/api/mesa/${camp.id}/sessoes/${sessId}/snapshot`, { cookie: gmCookie }),
+          { params: Promise.resolve({ campaignId: camp.id, sessionId: sessId }) },
+        );
+        expect(res.status).toBe(200);
+        return (await res.json()) as GmSessionSnapshot;
+      };
+      const sendCmd = async (cookie: string, rev: number, command: Record<string, unknown>) =>
+        commandsRoute.POST(
+          req(`/api/mesa/${camp.id}/sessoes/${sessId}/commands`, {
+            method: "POST",
+            cookie,
+            json: { expectedRevision: rev, idempotencyKey: `p3_${randomUUID().slice(0, 12)}`, command },
+          }),
+          { params: Promise.resolve({ campaignId: camp.id, sessionId: sessId }) },
+        );
+
+      // Marca P1 ONLINE
+      const p1PresOnline = await presenceRoute.POST(
+        req(`/api/mesa/${camp.id}/sessoes/${sessId}/presence`, {
+          method: "POST",
+          cookie: p1Cookie,
+          json: { clientTabId: "tab-p1-present-p3", status: "active", visibilityState: "visible" },
+        }),
+        { params: Promise.resolve({ campaignId: camp.id, sessionId: sessId }) },
+      );
+      expect(p1PresOnline.status).toBe(200);
+
+      let gmSnap = await getGm();
+      expect(
+        (await sendCmd(gmCookie, gmSnap.revision, { type: "start_encounter", revisionId: pub.revisionId })).status,
+      ).toBe(200);
+
+      gmSnap = await getGm();
+      const ir0 = gmSnap.encounter!.combat.interactiveRolls!;
+      expect(ir0.timerMode).toBe("narrative-no-deadline");
+      const heroInitReq = ir0.pending.find((r) => r.actorId === hero1Id)!;
+      expect(heroInitReq.deadlineAtMs).toBeNull(); // sem prazo!
+
+      // 1. Jogador PRESENTE -> GM NÃO pode forçar manualmente (403) NEM via ai_step_action (403/409)!
+      expect(
+        (
+          await sendCmd(gmCookie, gmSnap.revision, {
+            type: "combat_action",
+            action: { type: "resolve-roll", actorId: hero1Id, rollRequestId: heroInitReq.id },
+          })
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await sendCmd(gmCookie, gmSnap.revision, {
+            type: "ai_step_action",
+            actorId: hero1Id,
+          })
+        ).status,
+      ).toBeGreaterThanOrEqual(400);
+
+      // 2. Simula ausência real de P1 (heartbeat > 120s atrás + sessão aberta há > 120s) e GM concede lease `game_ai`!
+      const oldDate = new Date(Date.now() - 180_000);
+      await db
+        .update(schema.gmSession)
+        .set({ openedAt: oldDate })
+        .where(eq(schema.gmSession.id, sessId));
+      await db
+        .update(schema.gmSessionPresence)
+        .set({ visibilityState: "hidden", lastHeartbeatAt: oldDate })
+        .where(eq(schema.gmSessionPresence.sessionId, sessId));
+
+      gmSnap = await getGm();
+      const granted = await createPcControlLeaseAsGm({
+        gmUserId,
+        campaignId: camp.id,
+        sessionId: sessId,
+        rawInput: {
+          combatantId: hero1Id,
+          controller: "game_ai",
+          reason: "Jogador ausente na abertura narrativa",
+          scopeKind: "until_return",
+          ttlMinutes: 15,
+          aiTactic: "balanced",
+          allowedResources: {
+            allowConsumables: false,
+            allowSpellSlots: false,
+            allowDailyAbilities: false,
+            allowArtifactPowers: false,
+          },
+          expectedRevision: gmSnap.revision,
+          idempotencyKey: `grant-ai-${randomUUID().slice(0, 10)}`,
+        },
+      });
+      expect(granted.ok).toBe(true);
+      const leaseId = granted.lease.id;
+
+      // Com lease `game_ai` ativa: dono bloqueado (409), GM manual bloqueado (403), MAS ai_step_action RESOLVE sem deadlock!
+      gmSnap = await getGm();
+      expect(
+        (
+          await sendCmd(p1Cookie, gmSnap.revision, {
+            type: "combat_action",
+            action: { type: "resolve-roll", actorId: hero1Id, rollRequestId: heroInitReq.id },
+          })
+        ).status,
+      ).toBe(409);
+      expect(
+        (
+          await sendCmd(gmCookie, gmSnap.revision, {
+            type: "combat_action",
+            action: { type: "resolve-roll", actorId: hero1Id, rollRequestId: heroInitReq.id },
+          })
+        ).status,
+      ).toBe(403);
+
+      const aiResolveInit = await sendCmd(gmCookie, gmSnap.revision, {
+        type: "ai_step_action",
+        actorId: hero1Id,
+      });
+      expect(aiResolveInit.status).toBe(200);
+      gmSnap = await getGm();
+      expect(gmSnap.encounter!.combat.interactiveRolls!.phase).toBe("combat");
+      expect(gmSnap.events.some((e) => e.summary.includes("[IA local · Garrick Narrativo]"))).toBe(true);
+
+      // 3. Enfileira novo save pendente (sem prazo) enquanto lease `game_ai` existe; jogador RETORNA ONLINE e retoma controle!
+      const [sessRow] = await db
+        .select({ activeRunId: schema.gmSession.activeRunId })
+        .from(schema.gmSession)
+        .where(eq(schema.gmSession.id, sessId));
+      const [runRow] = await db
+        .select()
+        .from(schema.gmEncounterRun)
+        .where(eq(schema.gmEncounterRun.id, sessRow!.activeRunId!));
+      const runData = structuredClone(runRow!.data);
+      const heroUnit = runData.combat.combatants.find((c) => c.id === hero1Id)!;
+      const saveReq = enqueuePendingRoll(runData.combat.interactiveRolls!, {
+        kind: "save",
+        actor: heroUnit,
+        dieSides: 20,
+        bonus: heroUnit.saves.will,
+        modifiers: [{ label: "Vontade", value: heroUnit.saves.will }],
+        dc: 15,
+        saveType: "will",
+        title: "Vontade — Encanto Narrativo",
+        narrative: "Resista ao encanto!",
+        continuation: {
+          kind: "slippery-mind-save",
+          actorId: hero1Id,
+          sourceActorId: "npc-p3-1",
+          effectId: "eff-p3-narr",
+          effectLabel: "Encanto",
+          dc: 15,
+          rulesVersion: "checks-v3",
+        },
+      });
+      expect(saveReq.deadlineAtMs).toBeNull();
+      await db
+        .update(schema.gmEncounterRun)
+        .set({ data: runData, updatedAt: new Date() })
+        .where(eq(schema.gmEncounterRun.id, runRow!.id));
+
+      // 3a. Retomada explícita (`reclaim`) com pendência aberta -> pendência permanece viva e P1 rola com 200!
+      const reclaimed = await revokeOrReclaimPcControlLease({
+        userId: p1UserId,
+        campaignId: camp.id,
+        sessionId: sessId,
+        leaseId,
+        action: "reclaim",
+      });
+      expect(reclaimed.ok).toBe(true);
+
+      gmSnap = await getGm();
+      expect(gmSnap.encounter!.combat.interactiveRolls!.pending.some((r) => r.id === saveReq.id)).toBe(true);
+      const ownerResolve = await sendCmd(p1Cookie, gmSnap.revision, {
+        type: "combat_action",
+        action: { type: "resolve-roll", actorId: hero1Id, rollRequestId: saveReq.id },
+      });
+      expect(ownerResolve.status).toBe(200);
+
+      // 3b. Nova lease `game_ai` + novo save sem prazo -> P1 volta ONLINE -> auto-reclaim preserva pendência e bloqueia GM/IA!
+      gmSnap = await getGm();
+      const granted2 = await createPcControlLeaseAsGm({
+        gmUserId,
+        campaignId: camp.id,
+        sessionId: sessId,
+        rawInput: {
+          combatantId: hero1Id,
+          controller: "game_ai",
+          reason: "Segunda ausência narrativa",
+          scopeKind: "until_return",
+          ttlMinutes: 15,
+          aiTactic: "balanced",
+          allowedResources: {
+            allowConsumables: false,
+            allowSpellSlots: false,
+            allowDailyAbilities: false,
+            allowArtifactPowers: false,
+          },
+          expectedRevision: gmSnap.revision,
+          idempotencyKey: `grant-ai2-${randomUUID().slice(0, 10)}`,
+        },
+      });
+      expect(granted2.ok).toBe(true);
+
+      const [runRow2] = await db
+        .select()
+        .from(schema.gmEncounterRun)
+        .where(eq(schema.gmEncounterRun.id, sessRow!.activeRunId!));
+      const runData2 = structuredClone(runRow2!.data);
+      const heroUnit2 = runData2.combat.combatants.find((c) => c.id === hero1Id)!;
+      const saveReq2 = enqueuePendingRoll(runData2.combat.interactiveRolls!, {
+        kind: "save",
+        actor: heroUnit2,
+        dieSides: 20,
+        bonus: heroUnit2.saves.will,
+        modifiers: [{ label: "Vontade", value: heroUnit2.saves.will }],
+        dc: 15,
+        saveType: "will",
+        title: "Vontade — Retorno do Jogador",
+        narrative: "Resista ao retorno!",
+        continuation: {
+          kind: "slippery-mind-save",
+          actorId: hero1Id,
+          sourceActorId: "npc-p3-1",
+          effectId: "eff-p3-narr-2",
+          effectLabel: "Encanto 2",
+          dc: 15,
+          rulesVersion: "checks-v3",
+        },
+      });
+      await db
+        .update(schema.gmEncounterRun)
+        .set({ data: runData2, updatedAt: new Date() })
+        .where(eq(schema.gmEncounterRun.id, runRow2!.id));
+
+      const p1PresReturn = await presenceRoute.POST(
+        req(`/api/mesa/${camp.id}/sessoes/${sessId}/presence`, {
+          method: "POST",
+          cookie: p1Cookie,
+          json: { clientTabId: "tab-p1-returned-p3", status: "active", visibilityState: "visible" },
+        }),
+        { params: Promise.resolve({ campaignId: camp.id, sessionId: sessId }) },
+      );
+      expect(p1PresReturn.status).toBe(200);
+
+      // GM NÃO pode forçar jogador presente (nem via ai_step_action nem via combat_action)!
+      gmSnap = await getGm();
+      expect(gmSnap.encounter!.combat.interactiveRolls!.pending.some((r) => r.id === saveReq2.id)).toBe(true);
+      const aiAfterReturn = await sendCmd(gmCookie, gmSnap.revision, {
+        type: "ai_step_action",
+        actorId: hero1Id,
+      });
+      expect(aiAfterReturn.status).toBeGreaterThanOrEqual(400);
+      expect(aiAfterReturn.status).toBeLessThan(500);
+
+      const ownerResolve2 = await sendCmd(p1Cookie, gmSnap.revision, {
+        type: "combat_action",
+        action: { type: "resolve-roll", actorId: hero1Id, rollRequestId: saveReq2.id },
+      });
+      expect(ownerResolve2.status).toBe(200);
     });
   },
 );

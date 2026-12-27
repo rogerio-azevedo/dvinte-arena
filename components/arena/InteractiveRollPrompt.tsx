@@ -40,6 +40,14 @@ export interface InteractiveRollPromptProps {
   /** Habilita controles exclusivos do Mestre (pausar, retomar, +10s, modo narrativo). */
   isGm?: boolean;
   onGmRollControl?: (control: GmRollTimerControlAction) => void | Promise<unknown>;
+  /** Em Mesa GM, indica que a rolagem pertence a PC ausente com lease `game_ai` ativa. */
+  canResolveByAiLease?: (req: PendingRollRequest) => boolean;
+  /** Em Mesa GM, dispara resolução canônica delegada via IA local (`ai_step_action`). */
+  onResolveByAiLease?: (req: PendingRollRequest) => void | Promise<unknown>;
+  /** Para o dono do PC, retorna a lease temporária ativa que precisa ser retomada antes de rolar. */
+  reclaimLeaseForRequest?: (req: PendingRollRequest) => { leaseId: string; controllerLabel: string } | null;
+  /** Dispara retomada explícita da lease temporária pelo dono do personagem. */
+  onReclaimLease?: (leaseId: string) => void | Promise<unknown>;
   /** Desativa atalhos de teclado quando algum modal (ex.: ficha) está sobreposto. */
   hotkeysEnabled?: boolean;
 }
@@ -365,6 +373,10 @@ export function InteractiveRollPrompt({
   phone = false,
   isGm = false,
   onGmRollControl,
+  canResolveByAiLease,
+  onResolveByAiLease,
+  reclaimLeaseForRequest,
+  onReclaimLease,
   hotkeysEnabled = true,
 }: InteractiveRollPromptProps) {
   const pending = useMemo(
@@ -665,9 +677,52 @@ export function InteractiveRollPrompt({
           ) : (
             <div
               data-testid="initiative-waiting-others"
-              className="rounded-xl border border-[#d4a054]/25 bg-[#201610] px-3 py-2.5 text-xs text-[#e6d7be]"
+              className="space-y-2 rounded-xl border border-[#d4a054]/25 bg-[#201610] px-3 py-2.5 text-xs text-[#e6d7be]"
             >
-              Aguardando os demais participantes rolarem a iniciativa...
+              <p>Aguardando os demais participantes rolarem a iniciativa...</p>
+              {pending.map((req) => {
+                const aiEligible = Boolean(
+                  isGm && canResolveByAiLease?.(req) && onResolveByAiLease,
+                );
+                const reclaim = reclaimLeaseForRequest?.(req) ?? null;
+                if (!aiEligible && !reclaim) return null;
+                return (
+                  <div
+                    key={req.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#d4a054]/30 bg-[#17100c] px-2.5 py-2"
+                  >
+                    <span className="text-[11px] text-[#f3e6d0]">
+                      {aiEligible
+                        ? `${req.actorName} (delegado à IA local)`
+                        : `${req.actorName} está sob controle temporário (${reclaim!.controllerLabel})`}
+                    </span>
+                    {aiEligible ? (
+                      <button
+                        type="button"
+                        disabled={busy || nowMs < req.availableAtMs}
+                        data-testid={`roll-ai-lease-btn-${req.id}`}
+                        onClick={() => void onResolveByAiLease!(req)}
+                        className="rounded-lg bg-amber-600 px-3 py-1.5 text-[11px] font-bold text-[#170f0a] hover:bg-amber-500 disabled:opacity-50"
+                      >
+                        🤖 IA resolver
+                      </button>
+                    ) : (
+                      reclaim &&
+                      onReclaimLease && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          data-testid={`roll-reclaim-lease-btn-${req.actorId}`}
+                          onClick={() => void onReclaimLease(reclaim.leaseId)}
+                          className="rounded-lg border border-sky-400/60 bg-sky-950/80 px-3 py-1.5 text-[11px] font-semibold text-sky-100 hover:bg-sky-900 disabled:opacity-50"
+                        >
+                          Retomar controle
+                        </button>
+                      )
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
 
@@ -883,18 +938,45 @@ export function InteractiveRollPrompt({
                     >
                       {rolling ? "Rolando..." : nowMs < req.availableAtMs ? "Aguardando..." : `🎲 ${dieText}`}
                     </button>
-                  ) : (
-                    <span
-                      data-testid={`roll-waiting-${req.actorId}`}
-                      className="rounded-lg border border-white/10 bg-[#17100c] px-2.5 py-1 text-[11px] text-[#b9a48a]"
+                  ) : isGm && canResolveByAiLease?.(req) && onResolveByAiLease ? (
+                    <button
+                      type="button"
+                      disabled={busy || rolling || nowMs < req.availableAtMs}
+                      data-testid={`roll-ai-lease-btn-${req.id}`}
+                      data-actor-id={req.actorId}
+                      onClick={() => void onResolveByAiLease(req)}
+                      className="shrink-0 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-bold text-[#170f0a] shadow-md transition hover:bg-amber-500 disabled:opacity-50 phone:min-h-[44px] phone:w-full"
                     >
-                      {req.authorizedController === "player"
-                        ? "Aguardando jogador..."
-                        : req.authorizedController === "gm"
-                          ? "Aguardando Mestre..."
-                          : "Resolvendo..."}
-                    </span>
-                  )}
+                      🤖 IA resolver
+                    </button>
+                  ) : (() => {
+                    const reclaim = reclaimLeaseForRequest?.(req) ?? null;
+                    if (reclaim && onReclaimLease) {
+                      return (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          data-testid={`roll-reclaim-lease-btn-${req.actorId}`}
+                          onClick={() => void onReclaimLease(reclaim.leaseId)}
+                          className="shrink-0 rounded-xl border border-sky-400/60 bg-sky-950/80 px-3.5 py-2 text-xs font-semibold text-sky-100 transition hover:bg-sky-900 disabled:opacity-50 phone:min-h-[44px] phone:w-full"
+                        >
+                          Retomar controle
+                        </button>
+                      );
+                    }
+                    return (
+                      <span
+                        data-testid={`roll-waiting-${req.actorId}`}
+                        className="rounded-lg border border-white/10 bg-[#17100c] px-2.5 py-1 text-[11px] text-[#b9a48a]"
+                      >
+                        {req.authorizedController === "player"
+                          ? "Aguardando jogador..."
+                          : req.authorizedController === "gm"
+                            ? "Aguardando Mestre..."
+                            : "Resolvendo..."}
+                      </span>
+                    );
+                  })()}
                 </div>
 
                 <ModifiersRow req={req} />

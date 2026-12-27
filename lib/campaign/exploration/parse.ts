@@ -378,6 +378,22 @@ export function parseExplorationState(raw: unknown): CampaignExplorationState | 
     }
   }
 
+  const parseSkillRollList = (listRaw: unknown) => {
+    if (!Array.isArray(listRaw)) return undefined;
+    const valid = listRaw.filter(
+      (item) =>
+        isRecord(item) &&
+        typeof item.id === "string" &&
+        (item.kind === "skill" || item.kind === "opposed") &&
+        typeof item.actorId === "string" &&
+        isRecord(item.continuation) &&
+        item.continuation.kind === "exploration-skill-check",
+    );
+    return valid.length > 0 ? (valid as CampaignExplorationState["pendingRolls"]) : undefined;
+  };
+  const pendingRolls = parseSkillRollList(raw.pendingRolls);
+  const resolvedRolls = parseSkillRollList(raw.resolvedRolls);
+
   const parseTrapRollList = (listRaw: unknown) => {
     if (!Array.isArray(listRaw)) return undefined;
     const valid = listRaw.filter(
@@ -400,6 +416,8 @@ export function parseExplorationState(raw: unknown): CampaignExplorationState | 
     campaignSeed: raw.campaignSeed,
     targets,
     ...(signals ? { signals } : {}),
+    ...(pendingRolls ? { pendingRolls } : {}),
+    ...(resolvedRolls ? { resolvedRolls } : {}),
     ...(pendingTrapRolls ? { pendingTrapRolls } : {}),
     ...(resolvedTrapRolls ? { resolvedTrapRolls } : {}),
   };

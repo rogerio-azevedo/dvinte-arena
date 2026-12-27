@@ -203,6 +203,20 @@ const command = z.discriminatedUnion("type", [
     targetId: token,
   }),
   z.strictObject({
+    type: z.literal("explore-check"),
+    targetId: token,
+    actionId: token,
+  }),
+  z.strictObject({
+    type: z.literal("explore-resolve-roll"),
+    rollRequestId: z.string().regex(/^[a-zA-Z0-9_:-]{1,200}$/),
+    expectedRollVersion: z.int().min(1).max(1000).optional(),
+  }),
+  z.strictObject({
+    type: z.literal("explore-apply-outcome"),
+    targetId: token,
+  }),
+  z.strictObject({
     type: z.enum(["invite", "revoke"]),
     userId: token,
     requestId: z.uuid(),

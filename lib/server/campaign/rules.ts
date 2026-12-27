@@ -58,6 +58,14 @@ import {
   type HeroLightItemId,
 } from "@/lib/campaign/vision";
 import {
+  applyExplorationOutcome,
+  expireExplorationPendingRolls,
+  parseExplorationState,
+  requestExplorationCheck,
+  resolveExplorationPendingRoll,
+  resolveExplorationTrapRoll,
+} from "@/lib/campaign/exploration";
+import {
   beginPostCombatExploration,
   interactInPostCombat,
   moveHeroInPostCombat,
@@ -197,6 +205,9 @@ export function restore(
       true,
     );
     requireRule(validatedSources !== null, "incompatible");
+  }
+  if (p.exploration !== undefined) {
+    requireRule(parseExplorationState(p.exploration) !== undefined, "incompatible");
   }
   const chapter = getCampaignChapter(p.activeChapterId);
   const stage = journeyStage(save);
@@ -443,6 +454,9 @@ export type GameCommand =
   | { type: "explore-move"; destination: Position }
   | { type: "explore-sense"; sense: PostCombatSense; choiceId?: string }
   | { type: "explore-interact"; targetId: string }
+  | { type: "explore-check"; targetId: string; actionId: string }
+  | { type: "explore-resolve-roll"; rollRequestId: string; expectedRollVersion?: number }
+  | { type: "explore-apply-outcome"; targetId: string }
   | { type: "act"; action: CombatAction };
 
 function advance(save: CampaignSaveV1, now: string) {
@@ -685,6 +699,86 @@ export function transition(
       "conflict",
     );
     next = interactInPostCombat(save, hero.id, cmd.targetId, now);
+  } else if (cmd.type === "explore-check") {
+    const hero = save.party.find((h) => h.ownerId === actor);
+    requireRule(hero, "denied");
+    requireRule(save.phase !== "combat", "conflict");
+    next = requestExplorationCheck(
+      save,
+      {
+        targetId: cmd.targetId,
+        actionId: cmd.actionId,
+        characterId: hero.id,
+        interactiveTraps: true,
+        nowMs: Date.parse(now) || Date.now(),
+      },
+      now,
+    );
+  } else if (cmd.type === "explore-resolve-roll") {
+    const hero = save.party.find((h) => h.ownerId === actor);
+    requireRule(hero, "denied");
+    const nowMs = Date.parse(now) || Date.now();
+    const skillReq = (save.exploration?.pendingRolls ?? []).find(
+      (r) => r.id === cmd.rollRequestId,
+    );
+    const trapReq = (save.exploration?.pendingTrapRolls ?? []).find(
+      (r) => r.id === cmd.rollRequestId,
+    );
+    const pendingReq = skillReq ?? trapReq;
+    if (!pendingReq) {
+      // Idempotência: já resolvido ou expirado anteriormente
+      const alreadyResolved =
+        (save.exploration?.resolvedRolls ?? []).some((r) => r.id === cmd.rollRequestId) ||
+        (save.exploration?.resolvedTrapRolls ?? []).some((r) => r.id === cmd.rollRequestId);
+      requireRule(alreadyResolved);
+      return save;
+    }
+    const targetHero = save.party.find((h) => h.id === pendingReq.actorId);
+    requireRule(targetHero && targetHero.ownerId === actor, "denied");
+    const auth = authorizeRollResolution({
+      request: pendingReq,
+      requesterRole: "player",
+      requesterUserId: actor,
+    });
+    requireRule(auth.ok, auth.ok ? "denied" : auth.status === 409 ? "conflict" : "denied");
+    if (
+      cmd.expectedRollVersion !== undefined &&
+      pendingReq.version !== cmd.expectedRollVersion
+    ) {
+      throw new CampaignError("conflict");
+    }
+    if (nowMs < pendingReq.availableAtMs) {
+      throw new CampaignError("conflict");
+    }
+    if (skillReq) {
+      next = resolveExplorationPendingRoll(
+        save,
+        {
+          rollRequestId: skillReq.id,
+          characterId: targetHero.id,
+          requesterUserId: actor,
+          source: "manual",
+          expectedRollVersion: cmd.expectedRollVersion,
+          nowMs,
+        },
+        now,
+      );
+    } else {
+      next = resolveExplorationTrapRoll(
+        save,
+        {
+          rollRequestId: trapReq!.id,
+          characterId: targetHero.id,
+          source: "manual",
+          nowMs,
+        },
+        now,
+      );
+    }
+  } else if (cmd.type === "explore-apply-outcome") {
+    requireRule(host, "denied");
+    requireRule(save.phase === "chapter_scene", "conflict");
+    next = applyExplorationOutcome(save, { targetId: cmd.targetId }, now);
   } else if (cmd.type === "camp-move") {
     const hero = save.party.find((h) => h.ownerId === actor);
     requireRule(hero, "denied");
@@ -827,28 +921,89 @@ export function expireCoopPendingRolls(
   nowMs: number,
   nowIso: string,
 ): { save: CampaignSaveV1; changed: boolean } {
-  if (save.phase !== "combat" || save.activeCombat?.status !== "active") {
-    return { save, changed: false };
-  }
-  const exp = expirePendingRolls(save.activeCombat, nowMs, { aooMode: "prompt" });
-  if (!exp.changed) return { save, changed: false };
-  let updated = updateActiveCombat(save, exp.combat, nowIso);
-  if (
-    updated.activeCombat?.status === "active" &&
-    !updated.activeCombat.pendingAoo &&
-    !updated.activeCombat.pendingHellfireShield &&
-    !hasBlockingPendingRolls(updated.activeCombat) &&
-    currentActor(updated.activeCombat).team === "monsters"
-  ) {
-    const afterMonsters = playMonsterTurns(updated.activeCombat, 40, {
-      aooMode: "prompt",
-      vision: updated.activeCombatVision,
-    });
-    if (afterMonsters !== updated.activeCombat) {
-      updated = updateActiveCombat(updated, afterMonsters, nowIso);
+  let updated = save;
+  let changed = false;
+
+  if (updated.phase === "combat" && updated.activeCombat?.status === "active") {
+    const exp = expirePendingRolls(updated.activeCombat, nowMs, { aooMode: "prompt" });
+    if (exp.changed) {
+      updated = updateActiveCombat(updated, exp.combat, nowIso);
+      changed = true;
+      if (
+        updated.activeCombat?.status === "active" &&
+        !updated.activeCombat.pendingAoo &&
+        !updated.activeCombat.pendingHellfireShield &&
+        !hasBlockingPendingRolls(updated.activeCombat) &&
+        currentActor(updated.activeCombat).team === "monsters"
+      ) {
+        const afterMonsters = playMonsterTurns(updated.activeCombat, 40, {
+          aooMode: "prompt",
+          vision: updated.activeCombatVision,
+        });
+        if (afterMonsters !== updated.activeCombat) {
+          updated = updateActiveCombat(updated, afterMonsters, nowIso);
+        }
+      }
     }
   }
-  return { save: updated, changed: true };
+
+  const expExplore = expireExplorationPendingRolls(updated, nowMs, nowIso);
+  if (expExplore.changed) {
+    updated = expExplore.save;
+    changed = true;
+  }
+
+  return { save: updated, changed };
+}
+
+function sanitizeExplorationRollForPlayer(
+  req: NonNullable<NonNullable<CampaignSaveV1["exploration"]>["pendingRolls"]>[number],
+) {
+  const cloned = structuredClone(req);
+  cloned.continuation = {
+    kind: req.continuation.kind,
+  } as typeof req.continuation;
+  if (cloned.dcVisibility !== "public") {
+    delete cloned.dc;
+    if (cloned.result && req.status === "pending") {
+      delete cloned.result.dc;
+    }
+  }
+  return cloned;
+}
+
+function sanitizeExplorationForCoopPlayer(
+  exploration: CampaignSaveV1["exploration"],
+): CampaignSaveV1["exploration"] {
+  if (!exploration) return exploration;
+  const safeTargets: typeof exploration.targets = {};
+  for (const [tid, rec] of Object.entries(exploration.targets)) {
+    const safeRolls: typeof rec.rolls = {};
+    for (const [k, r] of Object.entries(rec.rolls)) {
+      safeRolls[k] = { ...structuredClone(r), seed: 0 };
+    }
+    safeTargets[tid] = {
+      ...structuredClone(rec),
+      rolls: safeRolls,
+    };
+  }
+  return {
+    ...structuredClone(exploration),
+    campaignSeed: 0,
+    targets: safeTargets,
+    ...(exploration.pendingRolls
+      ? { pendingRolls: exploration.pendingRolls.map(sanitizeExplorationRollForPlayer) }
+      : {}),
+    ...(exploration.resolvedRolls
+      ? { resolvedRolls: exploration.resolvedRolls.map(sanitizeExplorationRollForPlayer) }
+      : {}),
+    ...(exploration.pendingTrapRolls
+      ? { pendingTrapRolls: exploration.pendingTrapRolls.map(sanitizeExplorationRollForPlayer) }
+      : {}),
+    ...(exploration.resolvedTrapRolls
+      ? { resolvedTrapRolls: exploration.resolvedTrapRolls.map(sanitizeExplorationRollForPlayer) }
+      : {}),
+  };
 }
 
 /**
@@ -880,6 +1035,9 @@ export function projectCoopStateForPlayer(
     baseProgress.companions = baseProgress.companions
       .filter(c => save.party.some(h => h.id === c.ownerEntityId))
       .map(sanitizeStoryCompanionProjection);
+  }
+  if (baseProgress.exploration) {
+    baseProgress.exploration = sanitizeExplorationForCoopPlayer(baseProgress.exploration);
   }
   const myHero = save.party.find((h) => h.ownerId === actorId) ?? null;
 

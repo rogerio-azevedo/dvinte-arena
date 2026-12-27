@@ -61,20 +61,23 @@ export function effectiveAbilityScore(combatant: Combatant, ability: Ability): n
 }
 
 /**
- * Teste oposto determinístico D&D 3.5:
- * - 1 e 20 NÃO são falha ou sucesso automáticos em testes opostos.
- * - Empate favorece o maior modificador; se modificadores empatam, nova rolagem determinística.
+ * Conclui um teste oposto D&D 3.5 a partir de dois d20 já rolados separadamente
+ * (ex.: dois jogadores humanos em PvP, sem pré-rolar o lado do segundo jogador).
+ * Empate favorece o maior modificador; se modificadores empatam, realiza desempate canônico.
  */
-export function resolveOpposedCheck(
+export function resolveOpposedFromRolls(
   rng: Rng,
   kind: OpposedCheckSummary["kind"],
+  initialActorRoll: number,
   actorBonus: number,
+  initialTargetRoll: number,
   targetBonus: number,
 ): OpposedCheckSummary {
+  let actorRoll = initialActorRoll;
+  let targetRoll = initialTargetRoll;
   let rerolls = 0;
+
   while (true) {
-    const actorRoll = rollD20(rng);
-    const targetRoll = rollD20(rng);
     const actorTotal = actorRoll + actorBonus;
     const targetTotal = targetRoll + targetBonus;
 
@@ -145,7 +148,23 @@ export function resolveOpposedCheck(
         rerolls,
       };
     }
+    actorRoll = rollD20(rng);
+    targetRoll = rollD20(rng);
   }
+}
+
+/**
+ * Teste oposto determinístico D&D 3.5:
+ * - 1 e 20 NÃO são falha ou sucesso automáticos em testes opostos.
+ * - Empate favorece o maior modificador; se modificadores empatam, nova rolagem determinística.
+ */
+export function resolveOpposedCheck(
+  rng: Rng,
+  kind: OpposedCheckSummary["kind"],
+  actorBonus: number,
+  targetBonus: number,
+): OpposedCheckSummary {
+  return resolveOpposedFromRolls(rng, kind, rollD20(rng), actorBonus, rollD20(rng), targetBonus);
 }
 
 /** Bônus de Derrubar (Trip) do atacante em D&D 3.5: Força + tamanho de manobra + talento (SEM BBA). */

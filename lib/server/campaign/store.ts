@@ -361,13 +361,22 @@ export async function expireCoopCampaignRollsIfDue(
     const members = await accepted(tx, id);
     const before = restore(row.snapshot, row.revision, members);
     const now = new Date();
-    const expiredIds = findExpiredPendingRollIds(
+    const nowMs = now.getTime();
+    const expiredCombatIds = findExpiredPendingRollIds(
       before.activeCombat?.interactiveRolls,
-      now.getTime(),
+      nowMs,
     );
-    if (expiredIds.length === 0) return false;
-    const exp = expireCoopPendingRolls(before, now.getTime(), now.toISOString());
+    const expiredExploreCount =
+      (before.exploration?.pendingRolls ?? []).filter(
+        (r) => r.status === "pending" && r.deadlineAtMs !== null && nowMs >= r.deadlineAtMs,
+      ).length +
+      (before.exploration?.pendingTrapRolls ?? []).filter(
+        (r) => r.status === "pending" && r.deadlineAtMs !== null && nowMs >= r.deadlineAtMs,
+      ).length;
+    if (expiredCombatIds.length === 0 && expiredExploreCount === 0) return false;
+    const exp = expireCoopPendingRolls(before, nowMs, now.toISOString());
     if (!exp.changed) return false;
+    const resolvedRollCount = expiredCombatIds.length + expiredExploreCount;
     const next = exp.save;
     for (const entry of settlements(before, next)) {
       await tx.insert(campaignReward).values({ campaignId: id, ...entry });
@@ -402,7 +411,7 @@ export async function expireCoopCampaignRollsIfDue(
       command: {
         sessionId: session?.id ?? null,
         expectedRevision: row.revision,
-        action: { type: "roll-timeout-expire", resolvedRollCount: expiredIds.length },
+        action: { type: "roll-timeout-expire", resolvedRollCount },
       },
     });
     return true;
@@ -708,9 +717,10 @@ export async function executeCampaign(
           );
         try {
           const isExplicitRollResolve =
-            cmd.type === "act" &&
-            (cmd.action.type === "resolve-roll" ||
-              cmd.action.type === "resolve-rolls-batch");
+            cmd.type === "explore-resolve-roll" ||
+            (cmd.type === "act" &&
+              (cmd.action.type === "resolve-roll" ||
+                cmd.action.type === "resolve-rolls-batch"));
           const baseForCmd = isExplicitRollResolve
             ? hydratedBefore
             : expireCoopPendingRolls(
@@ -744,6 +754,9 @@ export async function executeCampaign(
               cmd.type !== "explore-sense" &&
               cmd.type !== "explore-search" &&
               cmd.type !== "explore-interact" &&
+              cmd.type !== "explore-check" &&
+              cmd.type !== "explore-resolve-roll" &&
+              cmd.type !== "explore-apply-outcome" &&
               cmd.type !== "camp-move" &&
               cmd.type !== "camp-stance" &&
               cmd.type !== "camp-light" &&

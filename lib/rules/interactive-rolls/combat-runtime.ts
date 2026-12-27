@@ -31,6 +31,7 @@ import {
   findConstrictAbility,
   isChecksV3,
   resolveOpposedCheck,
+  resolveOpposedFromRolls,
   syncGrappledConditions,
 } from "@/lib/rules/combat/maneuvers";
 import {
@@ -59,6 +60,7 @@ import type {
   DieRoll,
   Hold,
   Position,
+  OpposedCheckSummary,
   RollModifier,
   SaveType,
 } from "@/lib/rules/types";
@@ -79,6 +81,7 @@ import type {
   InitiativeRollEntry,
   InteractiveRollConfig,
   PendingRollRequest,
+  PendingSpellSrBatch,
   RollContinuation,
   RollResolutionSource,
 } from "./types";
@@ -109,9 +112,17 @@ export interface InteractiveCombatHooks {
   executeSpellAfterSrSuccess: (
     state: CombatState,
     caster: Combatant,
-    action: CombatAction,
+    batch: PendingSpellSrBatch,
     rng: Rng,
   ) => void;
+  executeDualHumanOpposedOutcome: (
+    state: CombatState,
+    attacker: Combatant,
+    defender: Combatant,
+    continuation: Extract<RollContinuation, { kind: "opposed-dual-human-responder" }>,
+    check: OpposedCheckSummary,
+    rng: Rng,
+  ) => { summaryPt: string };
   resolveFlightStallFailure: (
     state: CombatState,
     actor: Combatant,
@@ -403,6 +414,32 @@ export function reconcilePendingRollsOnState(
     if (req.kind !== "initiative") {
       if (hasCondition(actor, "dead") || actor.hp <= -10) {
         toCancel.push({ req, reason: "actor-dead" });
+        continue;
+      }
+      if (req.continuation.kind === "spell-resistance-check") {
+        const srTarget = state.combatants.find(
+          (c) =>
+            req.continuation.kind === "spell-resistance-check" &&
+            c.id === req.continuation.targetId,
+        );
+        if (!srTarget || hasCondition(srTarget, "dead") || srTarget.hp <= -10) {
+          toCancel.push({ req, reason: "target-dead" });
+          continue;
+        }
+      }
+      if (
+        req.continuation.kind === "opposed-dual-human-initiator" ||
+        req.continuation.kind === "opposed-dual-human-responder"
+      ) {
+        const otherId =
+          req.actorId === req.continuation.attackerId
+            ? req.continuation.defenderId
+            : req.continuation.attackerId;
+        const other = state.combatants.find((c) => c.id === otherId);
+        if (!other || hasCondition(other, "dead") || other.hp <= -10) {
+          toCancel.push({ req, reason: "opponent-dead" });
+          continue;
+        }
       }
     }
   }
@@ -416,6 +453,24 @@ export function reconcilePendingRollsOnState(
       version: item.req.version + 1,
     };
     archiveResolvedRoll(ir, updated);
+    if (
+      item.req.continuation.kind === "spell-resistance-check" &&
+      ir.pendingSpellSrBatches?.[item.req.continuation.groupId]
+    ) {
+      const srCont = item.req.continuation;
+      const batch = ir.pendingSpellSrBatches[srCont.groupId]!;
+      if (item.reason === "actor-dead" || item.reason === "actor-missing") {
+        delete ir.pendingSpellSrBatches[srCont.groupId];
+      } else {
+        batch.srOutcomes[srCont.targetId] = "resisted";
+        batch.pendingTargetIds = batch.pendingTargetIds.filter(
+          (id) => id !== srCont.targetId,
+        );
+        if (batch.pendingTargetIds.length === 0) {
+          delete ir.pendingSpellSrBatches[srCont.groupId];
+        }
+      }
+    }
     cancelled += 1;
   }
 
@@ -2232,14 +2287,173 @@ function resolveSinglePendingRoll(
       break;
     }
 
+    case "opposed-dual-human-initiator": {
+      const attacker = state.combatants.find((c) => c.id === cont.attackerId);
+      const defender = state.combatants.find((c) => c.id === cont.defenderId);
+      if (!attacker || !defender) {
+        throw new Error("Combatentes do teste oposto não encontrados");
+      }
+      // Rola EXCLUSIVAMENTE o dado do iniciador; o defensor humano ainda NÃO foi rolado!
+      const attackerRoll = rollD20(rng);
+      const attackerTotal = attackerRoll + cont.attackerBonus;
+      const bonusStr =
+        cont.attackerBonus >= 0
+          ? `+ ${cont.attackerBonus}`
+          : `− ${Math.abs(cont.attackerBonus)}`;
+      const summaryPt = `${attacker.name} rolou ${cont.attackerSkillLabel} (${attackerRoll} ${bonusStr} = ${attackerTotal}); aguardando resposta de ${defender.name}.`;
+
+      hooks.log(state, {
+        type: "info",
+        actorId: attacker.id,
+        targetId: defender.id,
+        dice: [{ sides: 20, value: attackerRoll }],
+        bonus: cont.attackerBonus,
+        total: attackerTotal,
+        modifiers: req.modifiers,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${summaryPt}${fallbackSuffix}`,
+      });
+
+      const defenderTitleByManeuver: Record<typeof cont.maneuverKind, string> = {
+        "grapple-start": "Agarrar — Resistir ao agarrão!",
+        "grapple-escape": `Agarrar — Impedir fuga de ${attacker.name}!`,
+        "grapple-damage": `Agarrar — Resistir ao dano de ${attacker.name}!`,
+        "grapple-pin": `Agarrar — Evitar imobilização de ${attacker.name}!`,
+        "grapple-hog-tie": `Agarrar — Resistir a ser algemado por ${attacker.name}!`,
+        trip: "Derrubar — Manter o equilíbrio!",
+        "improved-grab": "Agarrar — Resistir ao Agarrar Melhorado!",
+      };
+      const defenderNarrativeByManeuver: Record<typeof cont.maneuverKind, string> = {
+        "grapple-start": `${attacker.name} tenta prender ${defender.name} no agarrar! Role ${cont.defenderSkillLabel}.`,
+        "grapple-escape": `${attacker.name} tenta se soltar do agarrão! Role ${cont.defenderSkillLabel} para manter o vínculo.`,
+        "grapple-damage": `${attacker.name} pressiona no agarrar para causar dano! Role ${cont.defenderSkillLabel} para resistir.`,
+        "grapple-pin": `${attacker.name} tenta imobilizar ${defender.name}! Role ${cont.defenderSkillLabel} para resistir.`,
+        "grapple-hog-tie": `${attacker.name} tenta prender ${defender.name}! Role ${cont.defenderSkillLabel} para escapar.`,
+        trip: `${attacker.name} tenta derrubar ${defender.name}! Role ${cont.defenderSkillLabel} para permanecer de pé.`,
+        "improved-grab": `${attacker.name} tenta prender ${defender.name} com ${cont.attackName ?? "ataque"}! Role ${cont.defenderSkillLabel}.`,
+      };
+
+      enqueuePendingRoll(ir, {
+        groupId: req.groupId,
+        kind: "opposed",
+        subkind: cont.opposedCheckKind,
+        actor: defender,
+        dieSides: 20,
+        bonus: cont.defenderBonus,
+        modifiers: cont.defenderModifiers,
+        dcVisibility: "hidden",
+        sourceActorId: attacker.id,
+        sourceActorName: attacker.name,
+        ...(cont.grabSpecId ? { sourceRef: cont.grabSpecId } : {}),
+        title: defenderTitleByManeuver[cont.maneuverKind],
+        narrative: defenderNarrativeByManeuver[cont.maneuverKind],
+        tooltip:
+          "Teste oposto D&D 3.5: cada jogador rola seu próprio d20 + bônus. Empate favorece maior modificador.",
+        nowMs,
+        continuation: {
+          kind: "opposed-dual-human-responder",
+          maneuverKind: cont.maneuverKind,
+          opposedCheckKind: cont.opposedCheckKind,
+          attackerId: cont.attackerId,
+          defenderId: cont.defenderId,
+          attackerRoll,
+          attackerBonus: cont.attackerBonus,
+          attackerTotal,
+          defenderBonus: cont.defenderBonus,
+          attackerSkillLabel: cont.attackerSkillLabel,
+          defenderSkillLabel: cont.defenderSkillLabel,
+          ...(cont.action ? { action: cont.action } : {}),
+          ...(cont.grabSpecId ? { grabSpecId: cont.grabSpecId } : {}),
+          ...(cont.attackId ? { attackId: cont.attackId } : {}),
+          ...(cont.attackName ? { attackName: cont.attackName } : {}),
+          ...(cont.slotKey ? { slotKey: cont.slotKey } : {}),
+          ...(cont.mode ? { mode: cont.mode } : {}),
+          ...(cont.memberPenalty !== undefined ? { memberPenalty: cont.memberPenalty } : {}),
+          ...(cont.sourceLabel ? { sourceLabel: cont.sourceLabel } : {}),
+          ...(cont.useRopeChosen !== undefined ? { useRopeChosen: cont.useRopeChosen } : {}),
+          ...(cont.targetUsesEa !== undefined ? { targetUsesEa: cont.targetUsesEa } : {}),
+          ...(cont.restraintKind ? { restraintKind: cont.restraintKind } : {}),
+        },
+      });
+
+      result = {
+        naturalRolls: [attackerRoll],
+        natural: attackerRoll,
+        bonus: cont.attackerBonus,
+        total: attackerTotal,
+        summaryPt,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "opposed-dual-human-responder": {
+      const attacker = state.combatants.find((c) => c.id === cont.attackerId);
+      const defender = state.combatants.find((c) => c.id === cont.defenderId);
+      if (!attacker || !defender) {
+        throw new Error("Combatentes do teste oposto não encontrados");
+      }
+      // Rola EXCLUSIVAMENTE o dado do defensor e conclui o teste oposto com as regras SRD 3.5!
+      const defenderRoll = rollD20(rng);
+      const check = resolveOpposedFromRolls(
+        rng,
+        cont.opposedCheckKind,
+        cont.attackerRoll,
+        cont.attackerBonus,
+        defenderRoll,
+        cont.defenderBonus,
+      );
+      const logStart = state.log.length;
+      const outcome = hooks.executeDualHumanOpposedOutcome(
+        state,
+        attacker,
+        defender,
+        cont,
+        check,
+        rng,
+      );
+      for (let i = logStart; i < state.log.length; i += 1) {
+        const ev = state.log[i]!;
+        ev.rollRequestId = req.id;
+        ev.resolutionSource = source;
+        if (fallbackNoticePt) {
+          ev.fallbackNoticePt = fallbackNoticePt;
+          if (!ev.message.includes(fallbackNoticePt)) {
+            ev.message = `${ev.message}${fallbackSuffix}`;
+          }
+        }
+      }
+      const defenderDefended = check.winner !== "actor";
+      result = {
+        naturalRolls: [check.targetRoll!],
+        natural: check.targetRoll!,
+        bonus: check.targetBonus!,
+        total: check.targetTotal!,
+        passed: defenderDefended,
+        opponentRoll: check.actorRoll,
+        opponentBonus: check.actorBonus,
+        opponentTotal: check.actorTotal,
+        ...(check.rerolls ? { rerolls: check.rerolls } : {}),
+        summaryPt: outcome.summaryPt,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
     case "spell-resistance-check": {
       const caster = state.combatants.find((c) => c.id === cont.casterId);
       const target = state.combatants.find((c) => c.id === cont.targetId);
       if (!caster || !target) throw new Error("Combatentes de Resistência à Magia não encontrados");
       const roll = rollD20(rng);
-      const bonus = Math.max(1, caster.casterLevel) + penetrationBonus(caster);
+      const cl = Math.max(1, cont.effectiveCl || caster.casterLevel);
+      const pen = penetrationBonus(caster);
+      const bonus = cl + pen;
       const total = roll + bonus;
       const ok = total >= cont.sr;
+      const modifiers: RollModifier[] = [{ label: "nível de conjurador", value: cl }];
+      if (pen > 0) modifiers.push({ label: "penetração", value: pen });
       const summaryPt = ok
         ? `${caster.name} vence a Resistência à Magia de ${target.name} (${total} contra ${cont.sr}).`
         : `${target.name} resiste à magia (${total} contra Resistência ${cont.sr}).`;
@@ -2251,15 +2465,56 @@ function resolveSinglePendingRoll(
         bonus,
         dc: cont.sr,
         total,
-        modifiers: req.modifiers,
+        modifiers,
+        check: {
+          kind: "special",
+          subkind: "spell-resistance",
+          actorId: caster.id,
+          targetId: target.id,
+          sourceLabel: "Resistência à Magia",
+          dice: [{ sides: 20, value: roll }],
+          bonus,
+          modifiers,
+          total,
+          dc: cont.sr,
+          status: ok ? "success" : "fail",
+          appliedSummary: ok ? "Venceu RM" : "Magia resistida",
+          rulesVersion: effectiveRulesVersion(state),
+        },
         rollRequestId: req.id,
         resolutionSource: source,
         ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
         message: `${summaryPt}${fallbackSuffix}`,
       });
-      if (ok) {
-        hooks.executeSpellAfterSrSuccess(state, caster, cont.action, rng);
+
+      const batch = ir.pendingSpellSrBatches?.[cont.groupId];
+      if (batch) {
+        batch.srOutcomes[target.id] = ok ? "passed" : "resisted";
+        batch.pendingTargetIds = batch.pendingTargetIds.filter((id) => id !== target.id);
+        if (batch.pendingTargetIds.length === 0) {
+          delete ir.pendingSpellSrBatches![cont.groupId];
+          hooks.executeSpellAfterSrSuccess(state, caster, batch, rng);
+        }
+      } else if (ok) {
+        // Fallback para continuações legadas sem batch explícito
+        hooks.executeSpellAfterSrSuccess(
+          state,
+          caster,
+          {
+            groupId: cont.groupId,
+            casterId: caster.id,
+            spellId: cont.spellId,
+            spellName: cont.spellName,
+            effectiveCl: cl,
+            action: cont.action,
+            hostileCast: target.team !== caster.team,
+            srOutcomes: { [target.id]: "passed" },
+            pendingTargetIds: [],
+          },
+          rng,
+        );
       }
+
       result = {
         naturalRolls: [roll],
         natural: roll,

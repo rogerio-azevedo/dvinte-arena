@@ -6,13 +6,14 @@ import { FEATS } from "@/lib/data/srd";
 import { formatSigned } from "@/lib/game/labels";
 import {
   computeActionDc,
-  expireExplorationTrapRolls,
+  expireExplorationPendingRolls,
   getEligibleActions,
   getExplorationContext,
   getExplorationJournal,
   getSkillName,
   openExplorationTarget,
   resolveExplorationCheck,
+  resolveExplorationPendingRoll,
   resolveExplorationTrapRoll,
   type ExplorationActionEligibility,
   type ExplorationCategory,
@@ -169,6 +170,16 @@ export function ExplorationJournalSummary({
   );
 }
 
+export interface CoopExplorationCallbacks {
+  viewerUserId: string;
+  canApplyOutcome: boolean;
+  serverNowMs?: number | null;
+  busy?: boolean;
+  onRequestCheck: (targetId: string, actionId: string) => void | Promise<unknown>;
+  onResolveRoll: (rollRequestId: string, expectedRollVersion?: number) => void | Promise<unknown>;
+  onTimeoutCheck?: () => void | Promise<unknown>;
+}
+
 /**
  * Painel de ações voluntárias contextuais em cenas narrativas (sem sinais sensoriais
  * fora do tabuleiro 3D — percepção ao vivo ocorre apenas na mesa com tokens em formação).
@@ -177,15 +188,22 @@ export function CampaignExploration({
   save,
   onCommit,
   onApplyOutcome,
+  coop,
 }: {
   save: CampaignSaveV1;
-  onCommit: (transform: (current: CampaignSaveV1) => CampaignSaveV1) => void;
+  onCommit?: (transform: (current: CampaignSaveV1) => CampaignSaveV1) => void;
   onApplyOutcome: (targetId: string) => void;
+  coop?: CoopExplorationCallbacks;
 }) {
   const context = useMemo(() => getExplorationContext(save), [save]);
+  const hasPendingRolls =
+    (save.exploration?.pendingRolls?.length ?? 0) > 0 ||
+    (save.exploration?.pendingTrapRolls?.length ?? 0) > 0;
 
-  if (!context.location || context.targets.length === 0) return null;
-  const locationKey = `${context.location.chapterId}:${context.location.stageId}`;
+  if ((!context.location || context.targets.length === 0) && !hasPendingRolls) return null;
+  const locationKey = context.location
+    ? `${context.location.chapterId}:${context.location.stageId}`
+    : "exploration-pending";
 
   return (
     <CampaignExplorationScene
@@ -194,6 +212,7 @@ export function CampaignExploration({
       context={context}
       onCommit={onCommit}
       onApplyOutcome={onApplyOutcome}
+      coop={coop}
     />
   );
 }
@@ -203,11 +222,13 @@ function CampaignExplorationScene({
   context,
   onCommit,
   onApplyOutcome,
+  coop,
 }: {
   save: CampaignSaveV1;
   context: ReturnType<typeof getExplorationContext>;
-  onCommit: (transform: (current: CampaignSaveV1) => CampaignSaveV1) => void;
+  onCommit?: (transform: (current: CampaignSaveV1) => CampaignSaveV1) => void;
   onApplyOutcome: (targetId: string) => void;
+  coop?: CoopExplorationCallbacks;
 }) {
   const [open, setOpen] = useState(Boolean(context.pendingRouteTargetId));
   const [selectedTargetId, setSelectedTargetId] = useState<string | null>(
@@ -279,11 +300,14 @@ function CampaignExplorationScene({
   }, [heroEligibility]);
 
   const effectiveHeroId = useMemo(() => {
+    if (coop) {
+      return save.party.find((h) => h.ownerId === coop.viewerUserId)?.id ?? null;
+    }
     if (selectedHeroId && save.party.some((hero) => hero.id === selectedHeroId)) {
       return selectedHeroId;
     }
     return save.party[0]?.id ?? null;
-  }, [selectedHeroId, save.party]);
+  }, [coop, selectedHeroId, save.party]);
 
   const selectedHeroEntry: ExplorationActionEligibility | undefined = useMemo(
     () => heroEligibility.find((item) => item.hero.id === effectiveHeroId)?.entry,
@@ -304,13 +328,13 @@ function CampaignExplorationScene({
     setSelectedTargetId(targetId);
     setSelectedActionId(null);
     setExpandedBreakdownHeroId(null);
-    onCommit((current) => openExplorationTarget(current, targetId));
+    if (onCommit) onCommit((current) => openExplorationTarget(current, targetId));
   }
 
   function handleToggleOpen() {
     setOpen((current) => {
       const next = !current;
-      if (next && activeTarget && !context.records[activeTarget.id]) {
+      if (next && activeTarget && !context.records[activeTarget.id] && onCommit) {
         onCommit((saved) => openExplorationTarget(saved, activeTarget.id));
       }
       return next;
@@ -318,9 +342,14 @@ function CampaignExplorationScene({
   }
 
   function handleRoll() {
-    if (!activeTarget || !activeAction || !effectiveHeroId || !selectedHeroEntry?.allowed || busy) {
+    if (!activeTarget || !activeAction || !effectiveHeroId || !selectedHeroEntry?.allowed || busy || coop?.busy) {
       return;
     }
+    if (coop) {
+      void coop.onRequestCheck(activeTarget.id, activeAction.id);
+      return;
+    }
+    if (!onCommit) return;
     setBusy(true);
     try {
       let rolledSummary: string | null = null;
@@ -355,45 +384,88 @@ function CampaignExplorationScene({
     targets: context.targets.filter((target) => targetCategories(target) === category),
   })).filter((group) => group.targets.length > 0);
 
-  const pendingTrapRolls = save.exploration?.pendingTrapRolls ?? [];
-  const resolvedTrapRolls = save.exploration?.resolvedTrapRolls ?? [];
+  const pendingExplorationRolls = [
+    ...(save.exploration?.pendingRolls ?? []),
+    ...(save.exploration?.pendingTrapRolls ?? []),
+  ];
+  const resolvedExplorationRolls = [
+    ...(save.exploration?.resolvedRolls ?? []),
+    ...(save.exploration?.resolvedTrapRolls ?? []),
+  ];
 
   return (
     <section
       aria-label="Exploração da cena"
       className="relative space-y-3 rounded-2xl border border-[#3a2a1c] bg-[#1a120e] p-4"
     >
-      {(pendingTrapRolls.length > 0 || resolvedTrapRolls.length > 0) && (
+      {(pendingExplorationRolls.length > 0 || resolvedExplorationRolls.length > 0) && (
         <InteractiveRollPrompt
-          standalonePending={pendingTrapRolls}
-          standaloneRecentResolved={resolvedTrapRolls}
-          canResolveRequest={() => true}
-          onResolveRoll={(req) => {
-            onCommit((current) =>
-              resolveExplorationTrapRoll(current, {
-                rollRequestId: req.id,
-                source: "manual",
-                nowMs: Date.now(),
-              }),
-            );
+          standalonePending={pendingExplorationRolls}
+          standaloneRecentResolved={resolvedExplorationRolls}
+          serverNowMs={coop?.serverNowMs ?? null}
+          canResolveRequest={(req) => {
+            if (!coop) return true;
+            if (req.authorizedOwnerUserId) return req.authorizedOwnerUserId === coop.viewerUserId;
+            const ownerHero = save.party.find((h) => h.id === req.actorId);
+            return ownerHero?.ownerId === coop.viewerUserId;
           }}
-          onResolveBatch={(reqs) => {
+          onResolveRoll={(req) => {
+            if (coop) {
+              void coop.onResolveRoll(req.id, req.version);
+              return;
+            }
+            if (!onCommit) return;
             onCommit((current) =>
-              reqs.reduce(
-                (acc, req) =>
-                  resolveExplorationTrapRoll(acc, {
+              req.continuation.kind === "exploration-skill-check"
+                ? resolveExplorationPendingRoll(current, {
+                    rollRequestId: req.id,
+                    source: "manual",
+                    nowMs: Date.now(),
+                  })
+                : resolveExplorationTrapRoll(current, {
                     rollRequestId: req.id,
                     source: "manual",
                     nowMs: Date.now(),
                   }),
+            );
+          }}
+          onResolveBatch={(reqs) => {
+            if (coop) {
+              void (async () => {
+                for (const req of reqs) {
+                  await coop.onResolveRoll(req.id, req.version);
+                }
+              })();
+              return;
+            }
+            if (!onCommit) return;
+            onCommit((current) =>
+              reqs.reduce(
+                (acc, req) =>
+                  req.continuation.kind === "exploration-skill-check"
+                    ? resolveExplorationPendingRoll(acc, {
+                        rollRequestId: req.id,
+                        source: "manual",
+                        nowMs: Date.now(),
+                      })
+                    : resolveExplorationTrapRoll(acc, {
+                        rollRequestId: req.id,
+                        source: "manual",
+                        nowMs: Date.now(),
+                      }),
                 current,
               ),
             );
           }}
           onTimeoutCheck={() => {
-            onCommit((current) => expireExplorationTrapRolls(current, Date.now()).save);
+            if (coop) {
+              void coop.onTimeoutCheck?.();
+              return;
+            }
+            if (!onCommit) return;
+            onCommit((current) => expireExplorationPendingRolls(current, Date.now()).save);
           }}
-          busy={busy}
+          busy={busy || Boolean(coop?.busy)}
         />
       )}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -645,15 +717,15 @@ function CampaignExplorationScene({
                     <div className="flex flex-wrap items-center gap-3 pt-1">
                       <button
                         type="button"
-                        disabled={busy || !selectedHeroEntry?.allowed}
+                        disabled={busy || Boolean(coop?.busy) || !selectedHeroEntry?.allowed}
                         onClick={handleRoll}
                         className={`min-h-[44px] rounded-full px-5 py-2.5 text-sm font-semibold transition ${
-                          !busy && selectedHeroEntry?.allowed
+                          !busy && !coop?.busy && selectedHeroEntry?.allowed
                             ? "bg-[#c45c26] text-white hover:bg-[#d46b2c]"
                             : "cursor-not-allowed border border-[#3a2a1c] bg-[#1a120e] text-[#8f7b65]"
                         }`}
                       >
-                        Rolar d20
+                        {coop ? "Solicitar rolagem d20" : "Rolar d20"}
                       </button>
                       {!selectedHeroEntry?.allowed && selectedHeroEntry?.reason && (
                         <span className="text-xs text-[#e08a7a]">
@@ -700,8 +772,9 @@ function CampaignExplorationScene({
                     </div>
                     <button
                       type="button"
+                      disabled={Boolean(coop && !coop.canApplyOutcome)}
                       onClick={() => onApplyOutcome(activeTarget.id)}
-                      className="min-h-[44px] rounded-full bg-[#c45c26] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#d46b2c]"
+                      className="min-h-[44px] rounded-full bg-[#c45c26] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#d46b2c] disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {activeRecord.route.confirmLabel}
                     </button>
