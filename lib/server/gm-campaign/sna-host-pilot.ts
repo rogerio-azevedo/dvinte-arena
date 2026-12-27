@@ -16,7 +16,7 @@ import {hasBlockingPendingRolls,hasPendingCombatResolution} from "@/lib/rules/in
 import {prepareVerifiedSnaEngineStart,prepareVerifiedSnaEngineCompletion,prepareVerifiedSnaEngineSystemTransition,prepareVerifiedSnaEngineAbandonCast,prepareVerifiedSnaEngineEncounterClose,prepareVerifiedSnaEngineBoundary,applyVerifiedSnaEngineHostAction,currentActor,type ApplyActionOptions,type SnaCanonicalEngineHost} from "@/lib/rules/combat/engine";
 import {getSummonHostRow,validateTemporarySummonLedgerForHost} from "@/lib/rules/spells/p3b-summoning/state-reducer";
 import {summonHostStateFingerprint,replayAuthoritativeSummonLifecycle,type SummonHostLocator} from "@/lib/rules/spells/p3b-summoning/host-lifecycle";
-import {C3A_SPELL_ID,type LockedSummonCastRecord} from "@/lib/rules/spells/p3b-summoning/cast-transaction";
+import {C3A_SPELL_ID,canonicalSnaPlacementCells,type LockedSummonCastRecord} from "@/lib/rules/spells/p3b-summoning/cast-transaction";
 import type {CharacterBuild,Combatant,CombatAction,CombatState} from "@/lib/rules/types";
 
 import {prepareSummonSubturn,currentSummonSubturnActorId} from "@/lib/rules/spells/p3b-summoning/subturn-scheduler";
@@ -24,7 +24,7 @@ import {chooseVerifiedSnaAutomaticAction} from "@/lib/rules/spells/p3b-summoning
 import {chooseMonsterAction} from "@/lib/ai/tactics";
 import {isSnaMesaWritePolicyLocked} from "./sna-pilot-write-guard";
 
-import {SnaMesaStartSchema,SnaMesaCompletionSchema,SnaMesaFactsInputSchema} from "@/lib/game/gm-campaign/sna-pilot-contract";
+import {SnaMesaStartSchema,SnaMesaCompletionSchema,SnaMesaFactsInputSchema,permitsSnaMesaPublicActionType,type SnaMesaOwnerPilotView,type SnaMesaGmPilotView,type SnaMesaPublicTurnView} from "@/lib/game/gm-campaign/sna-pilot-contract";
 export {SnaMesaStartSchema,SnaMesaCompletionSchema,SnaMesaFactsInputSchema} from "@/lib/game/gm-campaign/sna-pilot-contract";
 export type {SnaMesaFactsInput,SnaMesaStartInput,SnaMesaCompletionInput} from "@/lib/game/gm-campaign/sna-pilot-contract";
 
@@ -300,8 +300,6 @@ export function publicSnaMesaPilotResult(result:Result){void result;return neutr
 export function hasSnaMesaPublicPilotPolicy(run:GmEncounterRunData,privateRun:SnaMesaPrivateRunV1|undefined):boolean{
  return isSnaMesaWritePolicyLocked(run,privateRun);
 }
-const allowedPublicActions=new Set<CombatAction["type"]>(["attack","full-attack","move","five-foot-step","charge","total-defense","end-turn",
- "resolve-roll","resolve-rolls-batch","aoo","decline-aoo","hellfire-shield-react","decline-hellfire-shield"]);
 /** An initial pilot excludes timed-auto modes and independent scene writers.
  * Settings change, alternative writer and pending timer guards are mandatory
  * at each actual writer entry. Never select policy based on hidden targets. */
@@ -316,7 +314,7 @@ export function canEnableSnaMesaPublicPolicy(input:{run:GmEncounterRunData;priva
   !run.combat.interactiveRolls?.pendingR4Cast&&isSnaMesaPublicBrightFlatScene(run);
 }
 export function permitsSnaMesaPilotCombatAction(action:CombatAction):boolean{
- return allowedPublicActions.has(action.type);
+ return permitsSnaMesaPublicActionType(action.type);
 }
 function readSystemContext(host:SnaMesaHost,closing=false){
  const live=host.readLocked(),s=live?freeze(structuredClone(live)):null;
@@ -427,4 +425,57 @@ export function prepareSnaMesaEncounterClose(host:SnaMesaHost):Result{
   const c=readSystemContext(host,true);if(!c||c.s.authority.role!=="gm")return refuse("unverified-system-authority");
   return proposed(prepareVerifiedSnaEngineEncounterClose(c.state,c.loc,c.bridge));
  }catch{return refuse("invalid-host-state");}
+}
+
+/** Read-only offer using the frozen repeatable-read session snapshot. A
+ * successful preview never commits, spends, reserves source or produces a
+ * public reason. Actual commands recheck all facts under locks. Test gate is
+ * enforced by the store/projection caller, not by a client flag. */
+export function projectSnaMesaPilotOffers(s:SnaMesaLockedSnapshot,settings:{timerMode:unknown;aooTimerSeconds:number|null}):{
+ publicTurn?:SnaMesaPublicTurnView;owner?:SnaMesaOwnerPilotView;gm?:SnaMesaGmPilotView
+}{
+ try{
+  if(!authorized(s.authority)||!validPrivate(s.run,s.privateRun,s.identity))return {};
+  const run=s.run,state=run.combat,ledger=state.temporarySummonsHost,pilot=ledger?.enginePilot;
+  const occurrence=pilot&&ledger?.occurrences[pilot.occurrenceId],row=occurrence?.row;
+  const plan=row&&replayAuthoritativeSummonLifecycle(row);
+  const facts=resolveSnaFacts(run,s.privateRun,s.identity,true);
+  const policy=hasSnaMesaPublicPilotPolicy(run,s.privateRun);
+  const actualTempActorId=currentSummonSubturnActorId(state);
+  const publicTurn=facts&&policy?{managed:Boolean(actualTempActorId||pilot?.pendingBoundary),...(actualTempActorId?{displayActorId:actualTempActorId}:{})}:undefined;
+  const noPending=!hasBlockingPendingRolls(state)&&!hasPendingCombatResolution(state);
+  const schedulerDecision=pilot?.pendingBoundary&&noPending?prepareSummonSubturn(s.identity.revision,{readCurrent:()=>({state,revision:s.identity.revision,boundary:"before-anchor"})}):null;
+  const ownerPlacement=schedulerDecision?.kind==="lifecycle"&&schedulerDecision.operation==="complete";
+  const host={readLocked:()=>s};
+  if(s.authority.role==="gm"){
+   const canEnable=canEnableSnaMesaPublicPolicy({...s,privateRun:s.privateRun,...settings})&&s.phase==="combat"&&!s.paused&&s.runActive;
+   const caster=state.combatants.find(c=>c.id===row?.casterActorId);
+   const active=state.status==="active"?currentActor(state):undefined;
+   const canAbandon=Boolean(plan?.kind==="casting"&&caster?.pendingSpellCast?.summonHostPilot&&noPending&&!s.paused);
+   const canStep=Boolean(pilot&&noPending&&!s.paused&&(!ownerPlacement||!caster?.pendingSpellCast?.summonHostPilot)&&
+    (state.status!=="active"||pilot.pendingBoundary||actualTempActorId||plan?.kind!=="casting"&&!(occurrence?.activeActorIds.length)||active&&!active.ownerId&&active.team==="monsters"));
+   const stage:SnaMesaGmPilotView["stage"]=ownerPlacement?"placement":pilot?.pendingBoundary?"host-managed":plan?.kind==="casting"?"casting":pilot?"host-managed":Object.keys(ledger?.occurrences??{}).length?"finished":policy?"ready":"manual";
+   return{publicTurn,gm:{enabled:Boolean(s.privateRun.facts?.allowWolfPilot&&policy),canEnable,canStep,canAbandon,stage,
+     natureCandidates:canEnable?s.privateRun.origins.flatMap(o=>{const actor=state.combatants.find(c=>c.id===o.actorId);
+       return actor?[{actorId:actor.id,name:actor.name}]:[];}):[]}};
+  }
+  const hero=s.ownHero,origin=s.privateRun.origins.find(o=>o.actorId===hero?.heroId&&o.ownerUserId===s.authority.userId);
+  if(!hero||!origin)return{publicTurn};
+  const ownCast=row?.casterActorId===hero.heroId&&row.controllerId===hero.userId;
+  const entries:SnaMesaOwnerPilotView["entries"]=facts?.allowWolfPilot&&policy&&!pilot&&validOwnerSnapshot(s)?
+   origin.entries.flatMap((e,i)=>prepareSnaMesaStart({type:"sna_cast_prepared",preparedEntryId:e.entryId},host).kind==="prepared-mesa-pilot"?[{preparedEntryId:e.entryId,normalIndex:i+1}]:[]):[];
+  let placements:SnaMesaOwnerPilotView["placements"]=[];
+  if(facts&&ownCast&&row&&ownerPlacement&&validOwnerSnapshot(s)&&row.leaseId===ownerLease(s,hero)){
+   const proof=verifyCapturedOrigin(run,s.privateRun,hero,row.preparedEntryId,s.identity,true),g=geometry(s);
+   if(proof&&g&&focusFacts(proof,facts)){
+    const record={sessionId:row.sessionId,encounterId:row.encounterId,revision:s.identity.revision,state,casterTurn:state.round,
+     actorAuthorized:true,lease:{id:row.leaseId,actorId:row.casterActorId,controllerId:row.controllerId,active:true},row};
+    const candidates=canonicalSnaPlacementCells(record,proof.actor,g,row.start.casterLevel);
+    // No placement oracle in restricted scenes; recheck canonical completion.
+    if(candidates.length&&prepareSnaMesaCompletion({type:"sna_complete_wolf",cell:candidates[0]!},host).kind==="prepared-mesa-pilot")placements=candidates;
+   }
+  }
+  const stage:SnaMesaOwnerPilotView["stage"]=placements.length?"placement":publicTurn?.managed?"host-managed":ownCast&&plan?.kind==="casting"&&state.combatants.find(c=>c.id===hero.heroId)?.pendingSpellCast?.summonHostPilot?"casting":entries.length?"ready":"manual";
+  return{publicTurn,owner:{entries,stage,placements}};
+ }catch{return {};}
 }

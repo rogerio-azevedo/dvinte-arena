@@ -1,4 +1,4 @@
-import type {SnaMesaPilotCommand} from "./sna-pilot-contract";
+import type {SnaMesaPilotCommand,SnaMesaOwnerPilotView,SnaMesaGmPilotView} from "./sna-pilot-contract";
 import type {SnaMesaPrivateRunV1} from "@/lib/server/gm-campaign/sna-host-pilot";
 import type {R4GmFactsInput,R4PersistedHostFacts,R4CapturedOrigin} from "@/lib/rules/spells/r4-scene-facts";
 import type { BoardScenePreset } from "@/lib/minis/caravan-scenery";
@@ -536,6 +536,8 @@ export interface R4GmPilotView {
 export interface PlayerSessionSnapshot extends GmSessionSnapshotBase {
   viewerRole: "player";
   r4Pilot?:R4PlayerPilotView;
+  /** Test-only SNA pilot offer, own sources only. */
+  snaPilot?:SnaMesaOwnerPilotView;
   ownedArtifacts?: PlayerOwnedArtifactView[];
   artifactRevelations?: PlayerArtifactRevelationView[];
   /** Somente pares mínimos `{ prestigeClassId, allowedAlignment }` ativos para o herói do próprio jogador. */
@@ -548,6 +550,9 @@ export interface PlayerSessionSnapshot extends GmSessionSnapshotBase {
     scenePreset?: BoardScenePreset;
     customVisual?: GmMapVisualSpec;
     combat: CombatState;
+    /** Public test-only temporary subturn display, independent of initiative. */
+    displayCurrentActorId?:string;
+    summonManagedTurn?:boolean;
     enemyVitality: Record<string, PublicEnemyVitality>;
     legalActions: CombatAction[];
     yourHeroId: string | null;
@@ -563,6 +568,8 @@ export interface PlayerSessionSnapshot extends GmSessionSnapshotBase {
 export interface GmSessionSnapshot extends GmSessionSnapshotBase {
   viewerRole: "gm";
   r4Pilot?:R4GmPilotView;
+  /** Test-only GM SNA pilot panel, no raw host facts. */
+  snaPilot?:SnaMesaGmPilotView;
   privateNotes?: string;
   publishedEncounters: Array<{
     encounterId: string;
@@ -640,6 +647,8 @@ export interface GmSessionSnapshot extends GmSessionSnapshotBase {
     scenePreset?: BoardScenePreset;
     customVisual?: GmMapVisualSpec;
     combat: CombatState;
+    displayCurrentActorId?:string;
+    summonManagedTurn?:boolean;
     unitControl: Record<string, GmUnitControl>;
     hiddenUnits: GmEncounterUnitSpec[];
     legalActions: CombatAction[];

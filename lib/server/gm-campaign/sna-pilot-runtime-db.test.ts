@@ -65,7 +65,10 @@ describe.skipIf(!url)("SNA C4D test-only real GM store cycle",()=>{
   await expect(q.exec(q.owner.id,q.start)).rejects.toThrow(/indisponível/);
   await expect(q.exec(q.owner.id,q.facts)).rejects.toThrow(/Apenas o mestre/);
   await expect(q.exec(q.third.id,q.facts)).rejects.toBeTruthy();
+  const gmBefore=await q.snap();expect(gmBefore.viewerRole==="gm"&&gmBefore.snaPilot?.canEnable).toBe(true);
   await q.exec(q.gm.id,q.facts);
+  const offered=await store.readGmSessionSnapshot(q.owner.id,q.camp.id,q.session.sessionId);
+  expect(offered.viewerRole==="player"&&offered.snaPilot?.entries.map(e=>e.preparedEntryId)).toEqual(q.entries.map(e=>e.entryId));
   await expect(q.exec(q.gm.id,q.start)).rejects.toThrow(/indisponível/);
   const rev=(await q.snap()).revision,keys=[randomUUID(),randomUUID()];
   const race=await Promise.allSettled(keys.map(key=>q.exec(q.owner.id,q.start,rev,key)));
@@ -79,12 +82,38 @@ describe.skipIf(!url)("SNA C4D test-only real GM store cycle",()=>{
   await q.end();await q.end();
   expect((await q.load()).data.combat.round).toBe(startRound+1);
   const completion={type:"sna_complete_wolf",cell:{x:5,y:4}} as const;
+  const placement=await store.readGmSessionSnapshot(q.owner.id,q.camp.id,q.session.sessionId);
+  expect(placement.viewerRole==="player"&&placement.snaPilot?.stage).toBe("placement");
+  expect(placement.viewerRole==="player"&&placement.snaPilot?.placements).toContainEqual(completion.cell);
+  expect(placement.encounter?.summonManagedTurn).toBe(true);
+  expect(placement.encounter?.legalActions).toEqual([]);
   await expect(q.exec(q.gm.id,completion)).rejects.toThrow(/indisponível/);
   await expect(q.exec(q.third.id,completion)).rejects.toBeTruthy();
   await q.exec(q.owner.id,completion);
   let current=await q.load();expect(current.data.combat.combatants.filter(c=>c.temporarySummon)).toHaveLength(1);
   expect(current.data.combat.initiative).toEqual(initial.data.combat.initiative);
   const wolf=current.data.combat.combatants.find(c=>c.temporarySummon)!;
+  await q.step();
+  const wolfGm=await q.snap(),wolfOwner=await store.readGmSessionSnapshot(q.owner.id,q.camp.id,q.session.sessionId),wolfAsPlayer=await store.readGmSessionSnapshot(q.gm.id,q.camp.id,q.session.sessionId,{viewAsPlayer:true,asHeroId:q.heroId});
+  for(const view of [wolfGm,wolfOwner,wolfAsPlayer]){
+   expect(view.encounter?.displayCurrentActorId).toBe(wolf.id);expect(view.encounter?.summonManagedTurn).toBe(true);
+   expect(view.encounter?.combat.initiative.map(e=>e.id)).not.toContain(wolf.id);
+   expect(view.encounter?.legalActions).toEqual([]);
+   expect(JSON.stringify(view)).not.toContain("temporarySummonsHost");
+   expect(JSON.stringify(view)).not.toContain("snaHost");
+  }
+  expect(wolfAsPlayer.viewerRole==="player"&&wolfAsPlayer.snaPilot).toBeUndefined();
+  // Invalid restricted scene is never an offer or display oracle. Test-only
+  // synthetic host corruption, then restore exact row before real combat.
+  const publicRow=await q.load(),hidden=structuredClone(publicRow.data);
+  hidden.combat.combatants.find(c=>c.id===wolf.id)!.activeEffects=[{id:"secret",effectSpecId:"spell:invisibility",appliedRound:hidden.combat.round,remainingRounds:2,conditions:[]}];
+  await db.update(schema.gmEncounterRun).set({data:hidden}).where(eq(schema.gmEncounterRun.id,q.runId));
+  const concealed=await store.readGmSessionSnapshot(q.owner.id,q.camp.id,q.session.sessionId);
+  expect(concealed.encounter?.displayCurrentActorId).toBeUndefined();
+  expect(concealed.viewerRole==="player"&&concealed.snaPilot?.stage).toBe("manual");
+  expect(concealed.encounter?.combat.combatants.some(c=>c.id===wolf.id)).toBe(false);
+  expect(JSON.stringify(concealed)).not.toContain(wolf.id);
+  await db.update(schema.gmEncounterRun).set({data:publicRow.data}).where(eq(schema.gmEncounterRun.id,q.runId));
   expect(wolf.ownerId).toBeUndefined();expect(wolf.companionMeta).toBeUndefined();
   for(let n=0;n<20;n++){
    current=await q.load();const state=current.data.combat,p=state.interactiveRolls?.pending??[];
@@ -101,6 +130,7 @@ describe.skipIf(!url)("SNA C4D test-only real GM store cycle",()=>{
   expect(current.data.combat.temporarySummonsHost?.enginePilot).toBeUndefined();
   expect(current.data.combat.initiative).toEqual(initial.data.combat.initiative);
   expect((await q.hero()).vitals.spentPreparedEntryIds).toEqual([q.start.preparedEntryId]);
+  expect((await q.hero()).build.xp).toBe(q.globalBefore[0]!.build.xp);
   expect(await db.select().from(schema.character).where(eq(schema.character.id,q.id))).toEqual(q.globalBefore);
   const snapshot=await q.snap(),player=await store.readGmSessionSnapshot(q.owner.id,q.camp.id,q.session.sessionId);
   for(const v of [snapshot,player]){expect(JSON.stringify(v)).not.toContain("temporarySummonsHost");expect(JSON.stringify(v)).not.toContain("snaHost");}

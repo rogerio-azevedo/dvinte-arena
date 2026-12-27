@@ -144,7 +144,7 @@ function validScene(state:CombatState):boolean{
   return !state.map.terrainLayout&&state.map.ceilingFeet===undefined&&!state.map.transparentWalls?.length&&!state.map.visionWalls?.length&&
     !state.combatants.some(c=>Boolean(c.flight?.elevationFeet))&&state.map.width>0&&state.map.height>0;
 }
-function validPositions(r:SummonHostRecord,actor:Combatant,geometry:ReturnType<SummonCastCanonicalBridge["inspectGeometry"]>,cl:number):Position[]{
+export function canonicalSnaPlacementCells(r:SummonHostRecord,actor:Combatant,geometry:ReturnType<SummonCastCanonicalBridge["inspectGeometry"]>,cl:number):Position[]{
   const def=reference();if(!def||!geometry?.environmentVerified||!geometry.placementSupported||!validScene(r.state))return [];
   const state=r.state,dry=new Set(geometry.drySupportedCells),walls=new Set(state.map.walls),occupied=new Set(state.combatants.flatMap(c=>footprintCells(c.position,c.size).map(keyOf)));
   const range=computeSpellRangeFeet(def.range,0,cl);
@@ -188,7 +188,7 @@ export function prepareSnaOneWolfStart(input:StartInput,host:SummonCastHost):Pre
     !canonical.facts.actionAndSlotAuthorized||!canonical.facts.componentsAvailable||!canonical.facts.canConcentrate||!canonical.facts.startEnvironmentVerified||
     canonical.facts.casterLevelBeforeNegativeLevels!==progress.casterLevel||
     !lock.reservedActorNamespace||canonical.facts.actorIdNamespace!==lock.reservedActorNamespace)return manual("unverified-canonical-start");
-  if(!validPositions(r,actor,bridge.inspectGeometry(r),canonical.facts.effectiveCasterLevel).length)return manual("unsupported-placement");
+  if(!canonicalSnaPlacementCells(r,actor,bridge.inspectGeometry(r),canonical.facts.effectiveCasterLevel).length)return manual("unsupported-placement");
   const delta=prepareSummonHostStart({...input,spellId:C3A_SPELL_ID,optionKey:"wolf",optionTier:1,count:"one"},dependencies(lock,{deriveStartFacts:()=>canonical.facts}));
   return delta.kind==="prepared-host-delta"?settled(input,host,lock,delta,"start"):manual(delta.reason);
 }
@@ -218,7 +218,7 @@ export function prepareSnaOneWolfCompletion(input:CompletionInput,host:SummonCas
   // A verified failed concentration may consume the already-spent casting
   // even if placement subsequently became impossible. Never invent a roll.
   if(facts.uninterrupted&&facts.concentrationSucceeded&&
-    (!facts.countLedgerVerified||!validPositions(r,actor,geometry,row.start.casterLevel).some(p=>exact(p,input.position))))return manual("unverified-current-placement");
+    (!facts.countLedgerVerified||!canonicalSnaPlacementCells(r,actor,geometry,row.start.casterLevel).some(p=>exact(p,input.position))))return manual("unverified-current-placement");
   const completion:CompletionFacts={...facts,knownCells:geometry?.knownCells??[],aquaticCells:[],environmentVerified:geometry?.environmentVerified===true,placementSupported:geometry?.placementSupported===true};
   const delta=prepareSummonHostCompletion(input,[input.position],dependencies(lock,{deriveCompletionFacts:()=>completion}));
   return delta.kind==="prepared-host-delta"?settled(input,host,lock,delta,"complete"):manual(delta.reason);

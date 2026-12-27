@@ -1,4 +1,4 @@
-import {captureSnaMesaOrigins,authorSnaMesaFacts,canEnableSnaMesaPublicPolicy,prepareSnaMesaStart,prepareSnaMesaCompletion,prepareSnaMesaSystemStep,prepareSnaMesaGmAbandonCast,prepareSnaMesaTerminalRelease,isConfirmedSnaMesaRelease,prepareSnaMesaEncounterClose,prepareSnaMesaAuthorizedCombatAction,permitsSnaMesaPilotCombatAction,isSnaMesaPublicBrightFlatScene,type SnaMesaLockedSnapshot} from "./sna-host-pilot";
+import {captureSnaMesaOrigins,projectSnaMesaPilotOffers,authorSnaMesaFacts,canEnableSnaMesaPublicPolicy,prepareSnaMesaStart,prepareSnaMesaCompletion,prepareSnaMesaSystemStep,prepareSnaMesaGmAbandonCast,prepareSnaMesaTerminalRelease,isConfirmedSnaMesaRelease,prepareSnaMesaEncounterClose,prepareSnaMesaAuthorizedCombatAction,permitsSnaMesaPilotCombatAction,isSnaMesaPublicBrightFlatScene,type SnaMesaLockedSnapshot} from "./sna-host-pilot";
 import {isSnaMesaTestPilotEnabled,isSnaMesaPilotCommand} from "@/lib/game/gm-campaign/sna-pilot-contract";
 import {assertNoSnaMesaWritePolicy,assertNoSnaMesaCampaignWritePolicyTx,isSnaMesaWritePolicyLocked} from "./sna-pilot-write-guard";
 import {isR4PublicScene,startR4PilotFromRun,offerR4OwnerAttempt,hasR4PublicPilotPolicy} from "./r4-host-runtime-store";
@@ -2725,11 +2725,28 @@ export async function readGmSessionSnapshot(
         }
       }
 
+      let snaOffers:ReturnType<typeof projectSnaMesaPilotOffers>={};
+      if(isSnaMesaTestPilotEnabled()&&runData?.snaHost&&sess.activeRunId&&sess.phase==="combat"){
+        const hero=heroByUser.get(userId);
+        let activeDelegation=false;
+        try{
+          const [delegation]=await tx.select().from(gmCopilotCombatDelegation).where(and(eq(gmCopilotCombatDelegation.encounterRunId,sess.activeRunId),eq(gmCopilotCombatDelegation.status,"active"))).orderBy(desc(gmCopilotCombatDelegation.createdAt)).limit(1);
+          activeDelegation=!!delegation&&delegation.expiresAt.getTime()>nowMs;
+        }catch(err){if(!isMissingCopilotRelationError(err))throw err;}
+        snaOffers=projectSnaMesaPilotOffers({identity:{campaignId,sessionId,runId:sess.activeRunId,revision:sess.revision},run:runData,privateRun:runData.snaHost,
+         authority:{userId,role:member.role,activeMember:true,verifiedCampaignAccess:true,ownerGrantRevision:hero?member.joinedAt.toISOString()+":"+hero.id:undefined,
+          activeDelegation,hasActiveDelegatedLease:activePcLeases.some(l=>l.status==="active"&&l.expiresAtMs>nowMs)},phase:sess.phase,runActive:true,paused:false,
+         pendingSceneRequests:Boolean(sess.scene.pendingCheckRequests?.length),ownHero:hero?{heroId:hero.id,userId,alias:member.alias,build:hero.build,vitals:hero.vitals}:undefined,
+         commandKey:"sna-read-only-offer",reservedActorNamespace:randomUUID()},
+         {timerMode:camp.settings.rollTimerMode,aooTimerSeconds:camp.settings.aooTimerSeconds??null});
+      }
+
       return projectSessionSnapshot({
         campaignId: camp.id,
         campaignTitle: camp.title,
         privateNotes: member.role === "gm" ? (camp.privateNotes ?? "") : undefined,
         r4PlayerPilot,r4GmPilot,
+        snaPublicTurn:snaOffers.publicTurn,snaOwnerPilot:snaOffers.owner,snaGmPilot:effectivePlayerView?undefined:snaOffers.gm,
         sessionId: sess.id,
         phase: sess.phase,
         revision: sess.revision,

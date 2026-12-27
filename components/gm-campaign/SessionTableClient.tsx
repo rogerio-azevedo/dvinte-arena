@@ -1,4 +1,5 @@
 "use client";
+import {SnaGmPilotPanel,SnaOwnerPilotPanel} from "./SnaPilotPanel";
 import {R4GmPilotPanel,R4OwnerPilotPanel} from "./R4PilotPanel";
 import { UnseenPresenceBadge } from "@/components/arena/UnseenPresenceBadge";
 
@@ -1009,9 +1010,13 @@ function SessionTableLive({
   const blockingRolls = Boolean(encounter && hasBlockingPendingRolls(encounter.combat));
   const initiativePending = Boolean(encounter && isInitiativePending(encounter.combat));
   const currentActorHidden = Boolean(playerEncounter?.currentActorHidden);
+  const snaPublicPolicy=encounter?.summonManagedTurn!==undefined;
+  const summonManagedTurn=Boolean(encounter?.summonManagedTurn);
   const activeActor =
     encounter && encounter.combat.initiative.length > 0 && !currentActorHidden && !initiativePending
-      ? currentActor(encounter.combat)
+      ? encounter.displayCurrentActorId
+       ? encounter.combat.combatants.find(c=>c.id===encounter.displayCurrentActorId)??null
+       : summonManagedTurn?null:currentActor(encounter.combat)
       : null;
   const isActorNonPlayer = Boolean(
     activeActor && !(activeActor.team === "party" && activeActor.ownerId),
@@ -1049,6 +1054,7 @@ function SessionTableLive({
     encounter &&
       !paused &&
       !blockingRolls &&
+      !summonManagedTurn &&
       activeActor &&
       !pendingAoo &&
       !pendingHellfireShield &&
@@ -1309,7 +1315,9 @@ function SessionTableLive({
       ? "Rolagem de iniciativa em andamento"
       : blockingRolls
         ? "Aguardando rolagem interativa"
-        : currentActorHidden
+        : summonManagedTurn
+          ? activeActor?"Subturno da invocação: "+activeActor.name:"Aguardando resolução da invocação"
+          : currentActorHidden
           ? "Movimento nas sombras..."
           : isGmUi && activeActor && !isActorNonPlayer
             ? activeActorLease?.controller === "game_ai"
@@ -3294,6 +3302,8 @@ function SessionTableLive({
             {/* ABA AÇÕES / CENA */}
             {sideTab === "actions" && (
               <div className="space-y-3 text-xs">
+                {snapshot.viewerRole==="player"&&snapshot.snaPilot&&<SnaOwnerPilotPanel key={snapshot.revision} view={snapshot.snaPilot} busy={busy||paused} onSend={sendCommand}/>}
+                {snapshot.viewerRole==="gm"&&snapshot.snaPilot&&<SnaGmPilotPanel key={snapshot.revision} view={snapshot.snaPilot} busy={busy||paused} onSend={sendCommand}/>}
                 {snapshot.viewerRole==="player"&&snapshot.r4Pilot&&<R4OwnerPilotPanel view={snapshot.r4Pilot} busy={busy||paused} onSend={sendCommand}/>}
                 {snapshot.viewerRole==="gm"&&snapshot.r4Pilot&&<R4GmPilotPanel key={snapshot.revision} revision={snapshot.revision} view={snapshot.r4Pilot} busy={busy||paused} onSend={sendCommand}/>}
                 {!snapshot.encounter ? (
@@ -3479,7 +3489,7 @@ function SessionTableLive({
                       )}
 
                       {/* Mestre em turno de PC de jogador */}
-                      {isGmUi && activeActor && !isActorNonPlayer && (
+                      {isGmUi && !snaPublicPolicy && activeActor && !isActorNonPlayer && (
                         <div className="space-y-2 border-t border-[#3a2a1c] pt-2">
                           <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
                             <span className="text-[#b9a48a]">
@@ -3614,7 +3624,7 @@ function SessionTableLive({
                         </div>
                       )}
 
-                      {isGmUi && activeActor && isActorNonPlayer && (
+                      {isGmUi && !snaPublicPolicy && activeActor && isActorNonPlayer && (
                         <div className="space-y-2 pt-1">
                           <div className="flex items-center justify-between text-[11px]">
                             <span className="text-[#b9a48a]">Modo desta unidade:</span>
@@ -4412,8 +4422,9 @@ function SessionTableLive({
           )}
           {mobileSheet === "gm" && isGmUi && snapshot.viewerRole === "gm" && (
             <div className="space-y-3">
+              {snapshot.snaPilot&&<SnaGmPilotPanel key={snapshot.revision} view={snapshot.snaPilot} busy={busy||paused} onSend={sendCommand}/>}
               {snapshot.r4Pilot&&<R4GmPilotPanel key={snapshot.revision} revision={snapshot.revision} view={snapshot.r4Pilot} busy={busy||paused} onSend={sendCommand}/>}
-              {activeActor && !isActorNonPlayer && (
+              {!snaPublicPolicy && activeActor && !isActorNonPlayer && (
                 <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#221812] p-2.5 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
                     <span className="font-semibold text-[#f0c36a]">{activeActor.name}</span>
@@ -4518,7 +4529,7 @@ function SessionTableLive({
                   )}
                 </div>
               )}
-              {activeActor && isActorNonPlayer && (
+              {!snaPublicPolicy && activeActor && isActorNonPlayer && (
                 <div className="flex gap-2 rounded-xl border border-[#3a2a1c] bg-[#221812] p-2.5">
                   <button
                     type="button"
@@ -4587,6 +4598,7 @@ function SessionTableLive({
           )}
           {mobileSheet === "table" && !isGmUi && (
             <div className="space-y-3 text-xs">
+              {snapshot.viewerRole==="player"&&snapshot.snaPilot&&<SnaOwnerPilotPanel key={snapshot.revision} view={snapshot.snaPilot} busy={busy||paused} onSend={sendCommand} onStarted={()=>setMobileSheet(null)}/>}
               {snapshot.viewerRole==="player"&&snapshot.r4Pilot&&<R4OwnerPilotPanel view={snapshot.r4Pilot} busy={busy||paused} onSend={sendCommand} onStarted={()=>setMobileSheet(null)}/>}
               {snapshot.phase === "scene" && !isTheaterMode && myHeroBuild && myMemberVitals && (
                   <SceneBuffPanel build={myHeroBuild} vitals={myMemberVitals}

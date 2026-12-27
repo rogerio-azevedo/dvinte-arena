@@ -1,3 +1,4 @@
+import {permitsSnaMesaPublicActionType,type SnaMesaPublicTurnView,type SnaMesaOwnerPilotView,type SnaMesaGmPilotView} from "./sna-pilot-contract";
 import { stripPrivateSummonFields, isTemporarySummon } from "@/lib/rules/spells/p3b-summoning/state-projection";
 import { resolveSafeMusicSessionPreset } from "@/lib/audio/music-catalog";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
@@ -1557,6 +1558,16 @@ export function projectEventsForViewer(
   return visible;
 }
 
+/** Only a fully public test-policy snapshot supplies this display hint.
+ * Filter against the viewer's ACTUAL projected combatants before serialization.
+ * Never rewrite initiative/turnIndex or expose host cursor/anchor. */
+function projectSnaPublicTurn<T extends {combat:CombatState;legalActions:CombatAction[];displayCurrentActorId?:string;summonManagedTurn?:boolean}>(encounter:T|null,view:SnaMesaPublicTurnView|undefined):T|null{
+ if(!encounter||!view)return encounter;
+ const displayId=view.displayActorId&&encounter.combat.combatants.some(c=>c.id===view.displayActorId)?view.displayActorId:undefined;
+ return {...encounter,...(displayId?{displayCurrentActorId:displayId}:{}),summonManagedTurn:view.managed,
+   legalActions:encounter.legalActions.filter(a=>permitsSnaMesaPublicActionType(a.type,view.managed))};
+}
+
 export function projectSessionSnapshot(input: {
   campaignId: string;
   campaignTitle: string;
@@ -1567,6 +1578,9 @@ export function projectSessionSnapshot(input: {
   viewerRole: GmMemberRole;
   r4PlayerPilot?:import("./types").R4PlayerPilotView;
   r4GmPilot?:import("./types").R4GmPilotView;
+  snaPublicTurn?:SnaMesaPublicTurnView;
+  snaOwnerPilot?:SnaMesaOwnerPilotView;
+  snaGmPilot?:SnaMesaGmPilotView;
   viewingAsPlayer?: boolean;
   /** Apenas GM + viewingAsPlayer: simula a visão exata pelos olhos de um herói específico. */
   inspectHeroId?: string | null;
@@ -1753,7 +1767,7 @@ export function projectSessionSnapshot(input: {
   });
 
   if (effectiveRole === "player") {
-    const encounter = playerEncounterResult ? playerEncounterResult.encounter : null;
+    const encounter = projectSnaPublicTurn(playerEncounterResult?.encounter??null,input.snaPublicTurn);
 
     return {
       campaignId: input.campaignId,
@@ -1763,6 +1777,7 @@ export function projectSessionSnapshot(input: {
       revision: input.revision,
       viewerRole: "player",
       ...(input.viewerRole==="player"&&input.r4PlayerPilot?{r4Pilot:input.r4PlayerPilot}:{}),
+      ...(input.viewerRole==="player"&&input.snaOwnerPilot?{snaPilot:input.snaOwnerPilot}:{}),
       viewingAsPlayer: Boolean(input.viewingAsPlayer),
       ...(input.viewingAsPlayer ? { viewingAsHeroId: effectiveInspectHeroId } : {}),
       you: input.viewerUserId,
@@ -1840,6 +1855,7 @@ export function projectSessionSnapshot(input: {
     revision: input.revision,
     viewerRole: "gm",
     ...(input.r4GmPilot?{r4Pilot:input.r4GmPilot}:{}),
+    ...(input.snaGmPilot?{snaPilot:input.snaGmPilot}:{}),
     viewingAsPlayer: false,
     you: input.viewerUserId,
     ...(input.artifactsEnabled !== undefined ? { artifactsEnabled: input.artifactsEnabled } : {}),
@@ -1871,6 +1887,6 @@ export function projectSessionSnapshot(input: {
     ...(input.alignmentExceptions
       ? { alignmentExceptions: structuredClone(input.alignmentExceptions) }
       : {}),
-    encounter: gmEncounter,
+    encounter: projectSnaPublicTurn(gmEncounter,input.snaPublicTurn),
   };
 }

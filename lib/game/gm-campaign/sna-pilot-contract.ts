@@ -28,3 +28,24 @@ export function isSnaMesaTestPilotEnabled(env:Record<string,string|undefined>=pr
 export function isSnaMesaPilotCommand(type:string):boolean{
  return ["gm_set_sna_scene_facts","sna_cast_prepared","sna_complete_wolf","sna_host_step","sna_gm_abandon_cast"].includes(type);
 }
+
+/** Safe test-fixture DTOs. No controller, source, ledger, lease, namespace,
+ * caster anchor, private facts, or hidden entity metadata. */
+export interface SnaMesaPublicTurnView {managed:boolean;displayActorId?:string}
+export interface SnaMesaOwnerPilotView {
+ entries:{preparedEntryId:string;normalIndex:number}[];
+ stage:"manual"|"ready"|"casting"|"placement"|"host-managed";
+ placements:{x:number;y:number}[];
+}
+export interface SnaMesaGmPilotView {
+ enabled:boolean;canEnable:boolean;canStep:boolean;canAbandon:boolean;
+ stage:"manual"|"ready"|"casting"|"placement"|"host-managed"|"finished";
+ natureCandidates:{actorId:string;name:string}[];
+}
+
+/** Same whitelist for server dispatch and safe projection; canonical engine
+ * still validates control, resources and exact action. */
+export function permitsSnaMesaPublicActionType(type:string,hostManaged=false):boolean{
+ const reactions=["resolve-roll","resolve-rolls-batch","aoo","decline-aoo","hellfire-shield-react","decline-hellfire-shield"];
+ return reactions.includes(type)||!hostManaged&&["attack","full-attack","move","five-foot-step","charge","total-defense","end-turn"].includes(type);
+}
