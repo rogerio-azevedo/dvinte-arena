@@ -39,12 +39,13 @@ describe("spellCapability — regra das seis categorias e contrato honesto (R0)"
   });
 
   test("exemplos sintéticos Ramza/Summit sem autorização contextual nunca afirmam 'Conjurável neste modo'", () => {
-    // 1. Consulta com rota de combate registrada (P0 visão / P1A / P1B / transform)
+    // 1. Consulta com rota de combate registrada (P0 visão / P1A / P1B / R2-B / transform)
     for (const id of [
       "light",
       "magic-fang",
       "magic-weapon-greater",
       "cure-light-wounds-mass",
+      "inflict-serious-wounds-mass",
       "polymorph",
     ]) {
       const info = resolveSpellCapability({ spellId: id, surface: "grimoire" });
@@ -136,7 +137,6 @@ describe("spellCapability — regra das seis categorias e contrato honesto (R0)"
       "shatter",
       "read-magic",
       "purify-food-and-drink",
-      "inflict-serious-wounds-mass",
       "dictum",
       "enlarge-person",
       "summon-monster-i",

@@ -53,6 +53,31 @@ interface ArenaPayload {
   diceStyles?: Record<string, DiceCustomization>;
 }
 
+function stableArenaActionIntentKey(action: CombatAction): string {
+  const rest: Record<string, unknown> = { ...action };
+  delete rest.actionId;
+  const sortVal = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(sortVal);
+    if (v && typeof v === "object") {
+      const out: Record<string, unknown> = {};
+      for (const k of Object.keys(v as Record<string, unknown>).sort()) {
+        const val = (v as Record<string, unknown>)[k];
+        if (val !== undefined) out[k] = sortVal(val);
+      }
+      return out;
+    }
+    return v;
+  };
+  return JSON.stringify(sortVal(rest));
+}
+
+function generateStableArenaActionId(): string {
+  if (typeof globalThis.crypto?.randomUUID === "function") {
+    return `arena-${globalThis.crypto.randomUUID()}`;
+  }
+  return `arena-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export function MultiplayerArena({ arenaId }: { arenaId: string }) {
   const router = useRouter();
   const [room, setRoom] = useState<{ code: string; hostId: string; arenaId?: string } | null>(null);
@@ -60,6 +85,8 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const acting = useRef(false);
+  const dataVersionRef = useRef<number>(0);
+  const pendingActionKeyRef = useRef<{ intentKey: string; actionId: string } | null>(null);
   const presentation = useRef(new OnlinePresentationCursor());
   const [presentationEpoch, setPresentationEpoch] = useState(0);
   const hadTrade = useRef(false);
@@ -69,6 +96,10 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
   const apply = useCallback((body: ArenaPayload) => {
     const next = presentation.current.accept(body.version, document.hidden);
     if (!next.apply) return;
+    if (body.version !== dataVersionRef.current) {
+      dataVersionRef.current = body.version;
+      pendingActionKeyRef.current = null;
+    }
     setPresentationEpoch(next.epoch);
     setData(body);
     setError(null);
@@ -143,10 +174,22 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
       if (acting.current) return;
       acting.current = true;
       try {
+        const isRollResolve =
+          action.type === "resolve-roll" || action.type === "resolve-rolls-batch";
+        let payloadAction = action;
+        if (!isRollResolve && !action.actionId) {
+          const intentKey = `${dataVersionRef.current}|${stableArenaActionIntentKey(action)}`;
+          const reused =
+            pendingActionKeyRef.current?.intentKey === intentKey
+              ? pendingActionKeyRef.current.actionId
+              : generateStableArenaActionId();
+          pendingActionKeyRef.current = { intentKey, actionId: reused };
+          payloadAction = { ...action, actionId: reused };
+        }
         const res = await fetch(`/api/arena/${arenaId}/action`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(action),
+          body: JSON.stringify(payloadAction),
         });
         if (!res.ok) {
           const body = await res.json().catch(() => ({ error: "Ação recusada" }));
@@ -154,6 +197,7 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
           await refresh();
           return;
         }
+        pendingActionKeyRef.current = null;
         setNotice(null);
         apply(await res.json());
       } finally {

@@ -3158,9 +3158,23 @@ export function ActionBar({
         })
       : null;
 
-  const isMultiTargetCastActive = Boolean(
-    mode === "cast" && selectedSpellDef && isP1bMultiTargetSpell(selectedSpellDef.id) && onSpellCastOptions,
-  );
+  const multiTargetEligibleCount =
+    mode === "cast" && selectedSpellDef && isP1bMultiTargetSpell(selectedSpellDef.id) && onSpellCastOptions
+      ? new Set(
+          legal
+            .filter(
+              (act) =>
+                act.type === "cast" &&
+                !act.continueCast &&
+                act.spellId === selectedSpellDef.id &&
+                Boolean(act.targetId) &&
+                (spellEntryId ? act.preparedEntryId === spellEntryId || !act.preparedEntryId : true),
+            )
+            .map((a) => a.targetId!)
+            .filter(Boolean),
+        ).size
+      : 0;
+  const isMultiTargetCastActive = multiTargetEligibleCount > 1;
 
   const activeSpellChip =
     mode === "cast" && hasMagic && selectedSpellDef && activeDrawer !== "spells" ? (

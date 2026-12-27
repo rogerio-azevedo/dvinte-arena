@@ -9,7 +9,15 @@ import { projectCampaignCombatForViewer } from "@/lib/campaign/vision";
 import { resolveCombatActionWithFogBump } from "@/lib/game/gm-campaign/engine";
 import { projectCombatForPlayer } from "@/lib/game/gm-campaign/projection";
 import { DEFAULT_GM_CAMPAIGN_SETTINGS } from "@/lib/game/gm-campaign/types";
-import { applyAction, getLegalActions, replayCombat, startCombat } from "@/lib/rules/combat/engine";
+import {
+  applyAction,
+  areCombatActionsIdempotentMatch,
+  expirePendingRolls,
+  getLegalActions,
+  replayCombat,
+  startCombat,
+} from "@/lib/rules/combat/engine";
+import { settleVictory } from "@/lib/game/arena-session";
 import { onlineInput } from "@/lib/server/campaign/input";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import {
@@ -1744,5 +1752,729 @@ describe("R2 Segurança, Idempotência, IA e ActionBar UI", () => {
     expect(
       gmProjVisible.combat.combatants.find((c) => c.id === visibleEnemyRebuke.id)?.clericInflictConversionEnabled,
     ).toBeUndefined();
+  });
+
+  // =========================================================================
+  // Regressão NO-GO #1 — Metadados canônicos preservados no lote de RM (P3)
+  // =========================================================================
+  test("NO-GO #1: Druida 8 SAB 20 Flame Strike C4 preserva CD 19 e spellLevel 4 com e sem RM, e Clérigo normal/domínio preserva C5 + redação host-only", () => {
+    const t0 = 1_700_000_000_000;
+    const runDruid = (sr: number) => {
+      const druid = combatantFromBuild(
+        makeSyntheticDruid8Build({
+          id: "syn-druid-wis20",
+          baseScores: { str: 10, dex: 14, con: 14, int: 10, wis: 20, cha: 10 },
+          levelScores: {},
+        }),
+        { x: 2, y: 2 },
+      );
+      const ally = makeUnit({
+        id: "ally-human-save",
+        name: "Aliado Humano",
+        team: "party",
+        kind: "pc",
+        ownerId: "user-ally",
+        position: { x: 8, y: 2 },
+        hp: 100,
+        ref: 0,
+      });
+      const foe = makeUnit({
+        id: "foe-sr",
+        name: "Alvo RM",
+        team: "monsters",
+        position: { x: 8, y: 3 },
+        hp: 100,
+        sr,
+        ref: 0,
+      });
+      let st = forceTurn(
+        startCombat({
+          seed: 4242,
+          party: [druid, ally],
+          monsters: [foe],
+          map: OPEN_MAP,
+          rulesVersion: "checks-v3",
+        }),
+        druid.id,
+      );
+      st.interactiveRolls = createInteractiveRollsState(
+        { enabled: true, defaultTimeoutMs: 10_000, nowMs: t0 },
+        "combat",
+      );
+      const entry = st.combatants
+        .find((c) => c.id === druid.id)!
+        .preparedEntries!.find((e) => e.spellId === "flame-strike")!;
+      expect(entry.circle).toBe(4);
+
+      st = applyAction(
+        st,
+        {
+          type: "cast",
+          actorId: druid.id,
+          spellId: "flame-strike",
+          targetId: foe.id,
+          preparedEntryId: entry.entryId,
+          actionId: `druid-fs-sr-${sr}`,
+        },
+        { nowMs: t0 + 100 },
+      );
+
+      let playerProjectionDuringSr: ReturnType<typeof projectInteractiveRollsForViewer> | undefined;
+      if (sr > 0) {
+        const srReq = st.interactiveRolls!.pending.find((r) => r.kind === "spell-resistance")!;
+        expect(srReq).toBeDefined();
+        const batch = Object.values(st.interactiveRolls!.pendingSpellSrBatches ?? {})[0]!;
+        expect(batch.effectiveSpellLevel).toBe(4);
+        expect(batch.originListId).toBe("druid");
+        expect(batch.originKind).toBe("prepared-normal");
+        expect(batch.spellAbilityOverride).toBe("wis");
+        expect(batch.preparedEntryId).toBe(entry.entryId);
+        expect(batch.actionId).toBe(`druid-fs-sr-${sr}`);
+
+        // Projeção de jogador NUNCA vaza batch server-only nem continuation detalhada
+        playerProjectionDuringSr = projectInteractiveRollsForViewer(st.interactiveRolls, {
+          viewerRole: "player",
+          viewerUserId: druid.ownerId,
+          viewerControlledActorIds: new Set([druid.id]),
+        });
+        expect(playerProjectionDuringSr?.pendingSpellSrBatches).toBeUndefined();
+        expect(playerProjectionDuringSr?.settledSpellSrBatchIds).toBeUndefined();
+        expect(playerProjectionDuringSr?.pending[0]?.continuation).toEqual({
+          kind: "spell-resistance-check",
+        });
+        const serializedProj = JSON.stringify(playerProjectionDuringSr);
+        expect(serializedProj).not.toContain("effectiveSpellLevel");
+        expect(serializedProj).not.toContain("originProgressionId");
+        expect(serializedProj).not.toContain("preparedEntryId");
+
+        st = applyAction(
+          st,
+          { type: "resolve-roll", actorId: druid.id, rollRequestId: srReq.id },
+          { nowMs: t0 + 200 },
+        );
+      }
+
+      const saveReq = st.interactiveRolls!.pending.find(
+        (r) => r.kind === "save" && r.actorId === ally.id,
+      )!;
+      expect(saveReq).toBeDefined();
+      expect(saveReq.dc).toBe(19);
+      expect(
+        saveReq.continuation.kind === "spell-area-save" ? saveReq.continuation.spellLevel : null,
+      ).toBe(4);
+      const spentCount = st.combatants
+        .find((c) => c.id === druid.id)!
+        .preparedEntries!.filter((e) => e.spellId === "flame-strike" && e.spent).length;
+      expect(spentCount).toBe(1);
+      return { st, saveReq };
+    };
+
+    const withoutSr = runDruid(0);
+    const withSr = runDruid(1);
+    expect(withSr.saveReq.dc).toBe(withoutSr.saveReq.dc);
+
+    // Clérigo 13 SAB 22 (normal C5 e domínio C5) mantém CD 21 e spellLevel 5 pós-RM
+    for (const domainSlot of [false, true]) {
+      const cleric = combatantFromBuild(makeSyntheticCleric13Build(), { x: 2, y: 2 });
+      const ally = makeUnit({
+        id: "ally-c5",
+        name: "Aliado Clérigo",
+        team: "party",
+        kind: "pc",
+        ownerId: "user-ally",
+        position: { x: 8, y: 2 },
+        hp: 100,
+        ref: 0,
+      });
+      const foe = makeUnit({
+        id: "foe-c5",
+        name: "Alvo C5",
+        team: "monsters",
+        position: { x: 8, y: 3 },
+        hp: 100,
+        sr: 1,
+        ref: 0,
+      });
+      let st = forceTurn(
+        startCombat({ seed: 4243, party: [cleric, ally], monsters: [foe], map: OPEN_MAP, rulesVersion: "checks-v3" }),
+        cleric.id,
+      );
+      st.interactiveRolls = createInteractiveRollsState(
+        { enabled: true, defaultTimeoutMs: 10_000, nowMs: t0 },
+        "combat",
+      );
+      const slot = st.combatants
+        .find((c) => c.id === cleric.id)!
+        .preparedEntries!.find(
+          (e) => e.spellId === "flame-strike" && Boolean(e.domainRestricted) === domainSlot,
+        )!;
+      st = applyAction(
+        st,
+        { type: "cast", actorId: cleric.id, spellId: "flame-strike", targetId: foe.id, preparedEntryId: slot.entryId },
+        { nowMs: t0 + 100 },
+      );
+      const batch = Object.values(st.interactiveRolls!.pendingSpellSrBatches ?? {})[0]!;
+      expect(batch.effectiveSpellLevel).toBe(5);
+      expect(batch.originKind).toBe(domainSlot ? "prepared-domain" : "prepared-normal");
+      expect(Boolean(batch.domainRestricted)).toBe(domainSlot);
+      const srReq = st.interactiveRolls!.pending.find((r) => r.kind === "spell-resistance")!;
+      st = applyAction(
+        st,
+        { type: "resolve-roll", actorId: cleric.id, rollRequestId: srReq.id },
+        { nowMs: t0 + 200 },
+      );
+      const saveReq = st.interactiveRolls!.pending.find((r) => r.kind === "save" && r.actorId === ally.id)!;
+      expect(saveReq.dc).toBe(21); // 10 + 5 + 6 (SAB 22)
+      expect(saveReq.continuation.kind === "spell-area-save" ? saveReq.continuation.spellLevel : null).toBe(5);
+    }
+  });
+
+  test("NO-GO #1: Anyspell, conversão de Clérigo (Infligir em Massa), toque pós-acerto (Cure vs morto-vivo) e compatibilidade com snapshot legado sem effectiveSpellLevel", () => {
+    const t0 = 1_700_000_050_000;
+
+    // 1) Anyspell Maior (slot de domínio 6º círculo preparando Bola de Fogo arcana 3º círculo -> CD usa arcaneCircle=3 + SAB, jamais círculo 6!)
+    {
+      const cleric = combatantFromBuild(makeSyntheticCleric13Build(), { x: 2, y: 2 });
+      cleric.preparedEntries = [
+        ...(cleric.preparedEntries ?? []),
+        {
+          entryId: "prep:anyspell:fireball:1",
+          progressionId: "cleric",
+          circle: 6,
+          domainRestricted: true,
+          spellId: "fireball",
+          executable: true,
+          spent: false,
+          viaAnyspell: {
+            entryId: "prep:anyspell:fireball:1",
+            progressionId: "cleric",
+            anyspellSpellId: "anyspell-greater",
+            domainSlotCircle: 6,
+            arcaneSpellId: "fireball",
+            arcaneSpellNamePt: "Bola de Fogo",
+            arcaneListId: "wizard",
+            arcaneCircle: 3,
+            school: "evocation",
+            casterLevel: 13,
+            spellAbility: "wis",
+            hasSomaticComponent: true,
+            componentsLabelPt: "V, G, M",
+            sourceKind: "gm-granted",
+            sourceLabel: "Grimório sintético",
+            preparationMinutes: 15,
+            preparedAt: "2026-12-26T00:00:00.000Z",
+            isArcane: true,
+            dmmEligible: false,
+            requiresManualAdjudication: false,
+          },
+        },
+      ];
+      const ally = makeUnit({ id: "ally-any", name: "Aliado Any", team: "party", kind: "pc", ownerId: "u-ally", position: { x: 8, y: 2 }, hp: 100 });
+      const foe = makeUnit({ id: "foe-any", name: "Alvo Any", team: "monsters", kind: "pc", ownerId: "u-foe", position: { x: 8, y: 3 }, hp: 100, sr: 1 });
+      let st = forceTurn(
+        startCombat({ seed: 5151, party: [cleric, ally], monsters: [foe], map: OPEN_MAP, rulesVersion: "checks-v3" }),
+        cleric.id,
+      );
+      st.interactiveRolls = createInteractiveRollsState({ enabled: true, defaultTimeoutMs: 10_000, nowMs: t0 }, "combat");
+      st = applyAction(
+        st,
+        { type: "cast", actorId: cleric.id, spellId: "fireball", targetId: foe.id, preparedEntryId: "prep:anyspell:fireball:1" },
+        { nowMs: t0 + 100 },
+      );
+      const batch = Object.values(st.interactiveRolls!.pendingSpellSrBatches ?? {})[0]!;
+      expect(batch.originKind).toBe("anyspell");
+      expect(batch.effectiveSpellLevel).toBe(3);
+      expect(batch.slotCircle).toBe(6);
+      expect(batch.spellAbilityOverride).toBe("wis");
+      expect(batch.effectiveCl).toBe(13);
+      const srReq = st.interactiveRolls!.pending.find((r) => r.kind === "spell-resistance")!;
+      st = applyAction(st, { type: "resolve-roll", actorId: cleric.id, rollRequestId: srReq.id }, { nowMs: t0 + 200 });
+      const saveReq = st.interactiveRolls!.pending.find((r) => r.kind === "save" && r.actorId === foe.id)!;
+      expect(saveReq.dc).toBe(19); // 10 + 3 (arcaneCircle) + 6 (SAB 22), jamais 22 do slot de domínio 6!
+      expect(saveReq.continuation.kind === "spell-area-save" ? saveReq.continuation.spellLevel : null).toBe(3);
+    }
+
+    // 2) Conversão espontânea de Clérigo (sacrificando slot 7º círculo -> Infligir Leves em Massa C5 com RM -> spellLevel 5, não 7!)
+    {
+      const rebuke = combatantFromBuild(makeSyntheticRebukeCleric15Build(), { x: 2, y: 2 });
+      const foe = makeUnit({
+        id: "foe-conv-sr",
+        name: "Inimigo Humano RM",
+        team: "monsters",
+        kind: "pc",
+        ownerId: "u-foe",
+        position: { x: 5, y: 2 },
+        hp: 120,
+        sr: 1,
+      });
+      let st = forceTurn(
+        startCombat({ seed: 5152, party: [rebuke], monsters: [foe], map: OPEN_MAP, rulesVersion: "checks-v3" }),
+        rebuke.id,
+      );
+      st.interactiveRolls = createInteractiveRollsState({ enabled: true, defaultTimeoutMs: 10_000, nowMs: t0 }, "combat");
+      const slot7 = st.combatants
+        .find((c) => c.id === rebuke.id)!
+        .preparedEntries!.find((e) => !e.domainRestricted && e.circle === 7)!;
+      st = applyAction(
+        st,
+        {
+          type: "convert-cleric-inflict",
+          actorId: rebuke.id,
+          spellId: "inflict-light-wounds-mass",
+          preparedEntryId: slot7.entryId,
+          targetId: foe.id,
+          targetIds: [foe.id],
+        },
+        { nowMs: t0 + 100 },
+      );
+      const batch = Object.values(st.interactiveRolls!.pendingSpellSrBatches ?? {})[0]!;
+      expect(batch.originKind).toBe("cleric-inflict-conversion");
+      expect(batch.effectiveSpellLevel).toBe(5);
+      expect(batch.slotCircle).toBe(7);
+      const srReq = st.interactiveRolls!.pending.find((r) => r.kind === "spell-resistance")!;
+      st = applyAction(st, { type: "resolve-roll", actorId: rebuke.id, rollRequestId: srReq.id }, { nowMs: t0 + 200 });
+      const saveReq = st.interactiveRolls!.pending.find((r) => r.kind === "save" && r.actorId === foe.id)!;
+      // Clérigo 15 SAB 24 (+7) + círculo nativo 5 = CD 22 (jamais CD 24 do slot 7 sacrificado)
+      expect(saveReq.dc).toBe(22);
+      expect(saveReq.continuation.kind === "spell-damage-save" ? saveReq.continuation.spellLevel : null).toBe(5);
+    }
+
+    // 3) Toque + RM pós-acerto (Curar Ferimentos Leves de Druida C1 vs morto-vivo com RM)
+    {
+      const druid = combatantFromBuild(
+        makeSyntheticDruid8Build({
+          id: "syn-druid-touch-sr",
+          baseScores: { str: 20, dex: 14, con: 14, int: 10, wis: 20, cha: 10 },
+          levelScores: {},
+          grimoire: {
+            preparedSpells: { "druid:1": ["cure-light-wounds"] },
+            revision: 1,
+          },
+        }),
+        { x: 2, y: 2 },
+      );
+      const undeadFoe = makeUnit({
+        id: "undead-touch-sr",
+        name: "Esqueleto RM",
+        team: "monsters",
+        position: { x: 3, y: 2 },
+        hp: 80,
+        sr: 1,
+        undead: true,
+      });
+      undeadFoe.creatureType = "undead";
+      undeadFoe.abilities.dex = 2;
+      let st = forceTurn(
+        startCombat({ seed: 5153, party: [druid], monsters: [undeadFoe], map: OPEN_MAP, rulesVersion: "checks-v3" }),
+        druid.id,
+      );
+      st.interactiveRolls = createInteractiveRollsState({ enabled: true, defaultTimeoutMs: 10_000, nowMs: t0 }, "combat");
+      const cureEntry = st.combatants.find((c) => c.id === druid.id)!.preparedEntries!.find((e) => e.spellId === "cure-light-wounds")!;
+      st = applyAction(
+        st,
+        { type: "cast", actorId: druid.id, spellId: "cure-light-wounds", targetId: undeadFoe.id, preparedEntryId: cureEntry.entryId },
+        { nowMs: t0 + 100 },
+      );
+      const srReq = st.interactiveRolls!.pending.find((r) => r.kind === "spell-resistance");
+      expect(srReq).toBeDefined();
+      const batch = Object.values(st.interactiveRolls!.pendingSpellSrBatches ?? {})[0]!;
+      expect(batch.touchAlreadyHit).toBe(true);
+      expect(batch.effectiveSpellLevel).toBe(1);
+      expect(batch.originListId).toBe("druid");
+      const hitLogsBefore = st.log.filter((e) => e.type === "hit").length;
+      st = applyAction(st, { type: "resolve-roll", actorId: druid.id, rollRequestId: srReq!.id }, { nowMs: t0 + 200 });
+      // Não repete ataque de toque nem gasta espaço novamente
+      expect(st.log.filter((e) => e.type === "hit").length).toBe(hitLogsBefore);
+      expect(st.combatants.find((c) => c.id === druid.id)!.preparedEntries!.filter((e) => e.spent).length).toBe(1);
+      const willLog = st.log.find((e) => e.type === "save" && e.targetId === undeadFoe.id);
+      expect(willLog?.dc).toBe(16); // 10 + 1 + 5 (SAB 20)
+    }
+
+    // 4) Compatibilidade com snapshot legado (batch e continuação SEM effectiveSpellLevel/originKind -> reconstrói C4/CD 19 sem gasto duplo)
+    {
+      const druid = combatantFromBuild(
+        makeSyntheticDruid8Build({
+          id: "syn-druid-legacy",
+          baseScores: { str: 10, dex: 14, con: 14, int: 10, wis: 20, cha: 10 },
+          levelScores: {},
+        }),
+        { x: 2, y: 2 },
+      );
+      const ally = makeUnit({ id: "ally-legacy", name: "Aliado Legado", team: "party", kind: "pc", ownerId: "u-ally", position: { x: 8, y: 2 }, hp: 100 });
+      const foe = makeUnit({ id: "foe-legacy", name: "Inimigo Legado", team: "monsters", position: { x: 8, y: 3 }, hp: 100, sr: 1 });
+      let st = forceTurn(
+        startCombat({ seed: 5154, party: [druid, ally], monsters: [foe], map: OPEN_MAP, rulesVersion: "checks-v3" }),
+        druid.id,
+      );
+      st.interactiveRolls = createInteractiveRollsState({ enabled: true, defaultTimeoutMs: 10_000, nowMs: t0 }, "combat");
+      st = applyAction(
+        st,
+        { type: "cast", actorId: druid.id, spellId: "flame-strike", targetId: foe.id },
+        { nowMs: t0 + 100 },
+      );
+
+      // Simula snapshot antigo (commit 33aff1ce): remove todos os novos campos do batch E da continuation
+      const legacySnap = JSON.parse(JSON.stringify(st)) as CombatState;
+      for (const batch of Object.values(legacySnap.interactiveRolls!.pendingSpellSrBatches ?? {})) {
+        delete batch.effectiveSpellLevel;
+        delete batch.spellSchool;
+        delete batch.originKind;
+        delete batch.originListId;
+        delete batch.originProgressionId;
+        delete batch.preparedEntryId;
+        delete batch.slotCircle;
+      }
+      const srReqLegacy = legacySnap.interactiveRolls!.pending.find((r) => r.kind === "spell-resistance")!;
+      if (srReqLegacy.continuation.kind === "spell-resistance-check") {
+        delete srReqLegacy.continuation.effectiveSpellLevel;
+        delete srReqLegacy.continuation.spellSchool;
+        delete srReqLegacy.continuation.originKind;
+        delete srReqLegacy.continuation.originListId;
+        delete srReqLegacy.continuation.originProgressionId;
+        delete srReqLegacy.continuation.preparedEntryId;
+        delete srReqLegacy.continuation.slotCircle;
+      }
+
+      const spentBefore = legacySnap.combatants.find((c) => c.id === druid.id)!.preparedEntries!.filter((e) => e.spent).length;
+      const resumed = applyAction(
+        legacySnap,
+        { type: "resolve-roll", actorId: druid.id, rollRequestId: srReqLegacy.id },
+        { nowMs: t0 + 200 },
+      );
+      const saveReq = resumed.interactiveRolls!.pending.find((r) => r.kind === "save" && r.actorId === ally.id)!;
+      expect(saveReq.dc).toBe(19);
+      expect(saveReq.continuation.kind === "spell-area-save" ? saveReq.continuation.spellLevel : null).toBe(4);
+      expect(resumed.combatants.find((c) => c.id === druid.id)!.preparedEntries!.filter((e) => e.spent).length).toBe(spentBefore);
+
+      // Cliente nunca pode forjar metadados canônicos server-only no payload da ação
+      expect(
+        detectTamperedCombatActionPayload({
+          type: "cast",
+          actorId: druid.id,
+          spellId: "flame-strike",
+          effectiveSpellLevel: 9,
+        }),
+      ).toMatch(/Campo proibido/i);
+      expect(
+        detectTamperedCombatActionPayload({
+          type: "cast",
+          actorId: druid.id,
+          spellId: "flame-strike",
+          originKind: "anyspell",
+        }),
+      ).toMatch(/Campo proibido/i);
+    }
+  });
+
+  // =========================================================================
+  // Regressão NO-GO #2 — Combate aguarda continuações pendentes antes de encerrar
+  // =========================================================================
+  test("NO-GO #2: último inimigo morre com save pendente de aliado humano — permite clique/timeout, bloqueia ações extras, finaliza 1 única vez e não ressuscita", () => {
+    const t0 = 1_700_000_100_000;
+    const druidBuild = makeSyntheticDruid8Build({
+      id: "druid-repro2",
+      baseScores: { str: 10, dex: 14, con: 14, int: 10, wis: 20, cha: 10 },
+      levelScores: {},
+    });
+    const druid = combatantFromBuild(druidBuild, { x: 2, y: 2 });
+    const ally = makeUnit({
+      id: "ally-repro2",
+      name: "Aliado QA",
+      team: "party",
+      kind: "pc",
+      ownerId: "user-ally",
+      position: { x: 8, y: 2 },
+      hp: 100,
+      ref: -20,
+    });
+    const lastEnemy = makeUnit({
+      id: "foe-last-1hp",
+      name: "Último Goblin",
+      team: "monsters",
+      position: { x: 8, y: 3 },
+      hp: 1,
+      ref: -20,
+    });
+
+    const base = forceTurn(
+      startCombat({
+        seed: 7777,
+        party: [druid, ally],
+        monsters: [lastEnemy],
+        map: OPEN_MAP,
+        rulesVersion: "checks-v3",
+      }),
+      druid.id,
+    );
+    base.interactiveRolls = createInteractiveRollsState(
+      { enabled: true, defaultTimeoutMs: 10_000, nowMs: t0 },
+      "combat",
+    );
+
+    const afterCast = applyAction(
+      base,
+      { type: "cast", actorId: druid.id, spellId: "flame-strike", targetId: lastEnemy.id },
+      { nowMs: t0 + 100 },
+    );
+
+    // Último inimigo morreu, mas combate DEVE permanecer ativo até o Reflexos do aliado resolver!
+    expect(afterCast.combatants.find((c) => c.id === lastEnemy.id)!.hp).toBeLessThanOrEqual(-10);
+    expect(afterCast.status).toBe("active");
+    expect(afterCast.log.filter((e) => e.type === "end")).toHaveLength(0);
+    expect(hasBlockingPendingRolls(afterCast)).toBe(true);
+    const pendingSave = afterCast.interactiveRolls!.pending.find(
+      (r) => r.kind === "save" && r.actorId === ally.id,
+    )!;
+    expect(pendingSave).toBeDefined();
+
+    // ZERO recompensa/XP prematura e ZERO turno extra ou ação comum enquanto o save está pendente
+    expect(settleVictory([druidBuild], afterCast)[0]!.xp).toBe(druidBuild.xp);
+    expect(() =>
+      applyAction(afterCast, { type: "end-turn", actorId: druid.id }, { nowMs: t0 + 150 }),
+    ).toThrow(/rolagem pendente/i);
+
+    // Caminho 1 (clique manual pós-reload JSON): aplica fogo amigo e encerra EXATAMENTE UMA VEZ sem turno extra
+    const reloaded = JSON.parse(JSON.stringify(afterCast)) as CombatState;
+    const afterClick = applyAction(
+      reloaded,
+      { type: "resolve-roll", actorId: ally.id, rollRequestId: pendingSave.id },
+      { rollResolutionSource: "manual", nowMs: t0 + 500 },
+    );
+    expect(afterClick.status).toBe("party_won");
+    expect(afterClick.combatants.find((c) => c.id === ally.id)!.hp).toBeLessThan(100);
+    expect(afterClick.log.filter((e) => e.type === "end")).toHaveLength(1);
+    expect(afterClick.round).toBe(afterCast.round);
+    expect(afterClick.turnIndex).toBe(afterCast.turnIndex);
+
+    // Determinismo de replay/reload
+    const afterClickDirect = applyAction(
+      afterCast,
+      { type: "resolve-roll", actorId: ally.id, rollRequestId: pendingSave.id },
+      { rollResolutionSource: "manual", nowMs: t0 + 500 },
+    );
+    expect(afterClickDirect.combatants.find((c) => c.id === ally.id)!.hp).toBe(
+      afterClick.combatants.find((c) => c.id === ally.id)!.hp,
+    );
+    expect(afterClickDirect.rngState).toBe(afterClick.rngState);
+
+    // Nunca ressuscita combate já encerrado nem aceita segunda resolução após o fim
+    expect(() =>
+      applyAction(
+        afterClick,
+        { type: "resolve-roll", actorId: ally.id, rollRequestId: pendingSave.id },
+        { nowMs: t0 + 600 },
+      ),
+    ).toThrow(/já terminou/i);
+    expect(() =>
+      applyAction(afterClick, { type: "end-turn", actorId: druid.id }, { nowMs: t0 + 600 }),
+    ).toThrow(/já terminou/i);
+
+    // Caminho 2 (timeout 10s): resolve automaticamente fogo amigo e encerra 1 única vez
+    const expired = expirePendingRolls(afterCast, t0 + 10_500);
+    expect(expired.changed).toBe(true);
+    expect(expired.resolvedIds).toEqual([pendingSave.id]);
+    expect(expired.combat.status).toBe("party_won");
+    expect(expired.combat.combatants.find((c) => c.id === ally.id)!.hp).toBeLessThan(100);
+    expect(expired.combat.log.filter((e) => e.type === "end")).toHaveLength(1);
+    // Segunda chamada de expirePendingRolls em combate já encerrado é no-op
+    const expiredAgain = expirePendingRolls(expired.combat, t0 + 25_000);
+    expect(expiredAgain.changed).toBe(false);
+    expect(expiredAgain.combat.log.filter((e) => e.type === "end")).toHaveLength(1);
+  });
+
+  test("NO-GO #2: múltiplos humanos pendentes, conjurador atingido (sobrevivência vs queda simultânea -> party_lost) e política manual-gm preservada", () => {
+    const t0 = 1_700_000_200_000;
+
+    // 1) Múltiplos aliados humanos pendentes: só encerra após o ÚLTIMO resolver (zero segundo end event)
+    {
+      const druid = combatantFromBuild(makeSyntheticDruid8Build({ id: "druid-multi" }), { x: 2, y: 2 });
+      const allyA = makeUnit({ id: "ally-a", name: "Aliado A", team: "party", kind: "pc", ownerId: "u-a", position: { x: 8, y: 2 }, hp: 100, ref: -20 });
+      const allyB = makeUnit({ id: "ally-b", name: "Aliado B", team: "party", kind: "pc", ownerId: "u-b", position: { x: 8, y: 4 }, hp: 100, ref: -20 });
+      const lastFoe = makeUnit({ id: "foe-multi-1", name: "Goblin Final", team: "monsters", position: { x: 8, y: 3 }, hp: 1, ref: -20 });
+      let st = forceTurn(
+        startCombat({ seed: 8181, party: [druid, allyA, allyB], monsters: [lastFoe], map: OPEN_MAP, rulesVersion: "checks-v3" }),
+        druid.id,
+      );
+      st.interactiveRolls = createInteractiveRollsState({ enabled: true, defaultTimeoutMs: 10_000, nowMs: t0 }, "combat");
+      st = applyAction(st, { type: "cast", actorId: druid.id, spellId: "flame-strike", targetId: lastFoe.id }, { nowMs: t0 + 100 });
+      expect(st.status).toBe("active");
+      const reqA = st.interactiveRolls!.pending.find((r) => r.actorId === allyA.id)!;
+      const reqB = st.interactiveRolls!.pending.find((r) => r.actorId === allyB.id)!;
+      expect(reqA).toBeDefined();
+      expect(reqB).toBeDefined();
+
+      // Resolve só o primeiro aliado -> combate AINDA permanece ativo aguardando o segundo!
+      st = applyAction(st, { type: "resolve-roll", actorId: allyA.id, rollRequestId: reqA.id }, { nowMs: t0 + 200 });
+      expect(st.status).toBe("active");
+      expect(st.combatants.find((c) => c.id === allyA.id)!.hp).toBeLessThan(100);
+      expect(st.log.filter((e) => e.type === "end")).toHaveLength(0);
+
+      // Resolve o segundo aliado -> finaliza exatamente uma vez!
+      st = applyAction(st, { type: "resolve-roll", actorId: allyB.id, rollRequestId: reqB.id }, { nowMs: t0 + 300 });
+      expect(st.status).toBe("party_won");
+      expect(st.combatants.find((c) => c.id === allyB.id)!.hp).toBeLessThan(100);
+      expect(st.log.filter((e) => e.type === "end")).toHaveLength(1);
+    }
+
+    // 2) Conjurador solo atingido pelo próprio Flame Strike junto ao último inimigo:
+    //    (a) se sobrevive -> party_won; (b) se cai simultaneamente -> party_lost (sem XP de vitória!)
+    for (const selfSurvives of [true, false]) {
+      const druidBuild = makeSyntheticDruid8Build({ id: `druid-self-${selfSurvives ? "ok" : "ko"}` });
+      const druid = combatantFromBuild(druidBuild, { x: 8, y: 2 });
+      druid.hp = selfSurvives ? 120 : 1;
+      druid.maxHp = 120;
+      druid.saves.ref = -20;
+      const lastFoe = makeUnit({ id: "foe-self-1", name: "Último Foe", team: "monsters", position: { x: 8, y: 3 }, hp: 1, ref: -20 });
+      let st = forceTurn(
+        startCombat({ seed: 8182, party: [druid], monsters: [lastFoe], map: OPEN_MAP, rulesVersion: "checks-v3" }),
+        druid.id,
+      );
+      st.interactiveRolls = createInteractiveRollsState({ enabled: true, defaultTimeoutMs: 10_000, nowMs: t0 }, "combat");
+      st = applyAction(st, { type: "cast", actorId: druid.id, spellId: "flame-strike", targetId: lastFoe.id }, { nowMs: t0 + 100 });
+      expect(st.status).toBe("active");
+      const selfReq = st.interactiveRolls!.pending.find((r) => r.actorId === druid.id)!;
+      expect(selfReq).toBeDefined();
+
+      st = applyAction(st, { type: "resolve-roll", actorId: druid.id, rollRequestId: selfReq.id }, { nowMs: t0 + 200 });
+      expect(st.status).toBe(selfSurvives ? "party_won" : "party_lost");
+      expect(st.log.filter((e) => e.type === "end")).toHaveLength(1);
+      if (!selfSurvives) {
+        // Queda simultânea não concede XP de vitória
+        expect(settleVictory([druidBuild], st)[0]!.xp).toBe(druidBuild.xp);
+      }
+    }
+
+    // 3) Política manual-gm preservada: zero end-advisory prematuro enquanto save pende; advisory após resolver, mantendo active
+    {
+      const druid = combatantFromBuild(makeSyntheticDruid8Build({ id: "druid-mgm" }), { x: 2, y: 2 });
+      const ally = makeUnit({ id: "ally-mgm", name: "Aliado GM", team: "party", kind: "pc", ownerId: "u-gm-ally", position: { x: 8, y: 2 }, hp: 100, ref: -20 });
+      const lastFoe = makeUnit({ id: "foe-mgm", name: "Foe GM", team: "monsters", position: { x: 8, y: 3 }, hp: 1, ref: -20 });
+      let st = forceTurn(
+        startCombat({
+          seed: 8183,
+          party: [druid, ally],
+          monsters: [lastFoe],
+          map: OPEN_MAP,
+          rulesVersion: "checks-v3",
+          endPolicy: "manual-gm",
+        }),
+        druid.id,
+      );
+      st.interactiveRolls = createInteractiveRollsState({ enabled: true, defaultTimeoutMs: 10_000, nowMs: t0 }, "combat");
+      st = applyAction(st, { type: "cast", actorId: druid.id, spellId: "flame-strike", targetId: lastFoe.id }, { nowMs: t0 + 100 });
+      expect(st.status).toBe("active");
+      expect(st.log.some((e) => e.type === "end-advisory")).toBe(false);
+      const reqAlly = st.interactiveRolls!.pending.find((r) => r.actorId === ally.id)!;
+      st = applyAction(st, { type: "resolve-roll", actorId: ally.id, rollRequestId: reqAlly.id }, { nowMs: t0 + 200 });
+      expect(st.status).toBe("active");
+      expect(st.log.filter((e) => e.type === "end-advisory")).toHaveLength(1);
+      expect(st.log.filter((e) => e.type === "end")).toHaveLength(0);
+    }
+  });
+
+  // =========================================================================
+  // Auditoria complementar — PvE hidden-target no-signal, idempotência e UI mobile
+  // =========================================================================
+  test("PvE arenaPayload oculta inimigo invisível atingido por Flame Strike sem sinal observável, e ActionBar mobile exibe alvo único em Infligir em Massa", () => {
+    const t0 = 1_700_000_300_000;
+    const druid = combatantFromBuild(makeSyntheticDruid8Build({ id: "druid-pve-hidden" }), { x: 2, y: 2 });
+    const visibleFoe = makeUnit({ id: "pve-vis-foe", name: "Orc Visível", team: "monsters", position: { x: 18, y: 18 }, hp: 90 });
+    const hiddenFoe = makeUnit({ id: "pve-inv-foe", name: "Espreitador Oculto", team: "monsters", position: { x: 8, y: 2 }, hp: 140, sr: 15, ref: -20 });
+    hiddenFoe.activeEffects = [
+      {
+        id: "eff-pve-inv",
+        effectSpecId: "spell:invisibility",
+        sourceActorId: hiddenFoe.id,
+        appliedRound: 1,
+        durationRounds: 10,
+        remainingRounds: 10,
+        conditions: [],
+        label: "Invisibilidade",
+      },
+    ];
+
+    const stHidden = forceTurn(
+      startCombat({ seed: 9091, party: [druid], monsters: [visibleFoe, hiddenFoe], map: OPEN_MAP, rulesVersion: "checks-v3" }),
+      druid.id,
+    );
+    stHidden.interactiveRolls = createInteractiveRollsState({ enabled: true, defaultTimeoutMs: 10_000, nowMs: t0 }, "combat");
+    const hiddenIds = computeHiddenEnemyIdsForArenaViewer(stHidden, druid.ownerId!);
+    expect(hiddenIds.has(hiddenFoe.id)).toBe(true);
+    expect(hiddenIds.has(visibleFoe.id)).toBe(false);
+
+    const afterHiddenCast = applyAction(
+      stHidden,
+      { type: "cast", actorId: druid.id, spellId: "flame-strike", destination: { x: 8, y: 2 } },
+      { nowMs: t0 + 100, isTargetDetectable: (_a, t) => !hiddenIds.has(t.id) },
+    );
+    expect(afterHiddenCast.interactiveRolls!.pending).toHaveLength(0);
+    const pveDto = arenaPayload(
+      {
+        id: "arena-pve-hidden",
+        title: "PvE Oculto",
+        mode: "multiplayer",
+        stage: 1,
+        seed: 9091,
+        builds: [],
+        combat: afterHiddenCast,
+        log: [],
+        version: 2,
+        settledStage: null,
+        reward: null,
+        damageHistory: { [druid.id]: 30, [hiddenFoe.id]: 28 },
+        trades: [],
+        updatedAt: new Date(t0),
+      },
+      druid.ownerId!,
+    );
+    const serialized = JSON.stringify(pveDto);
+    expect(serialized).not.toContain(hiddenFoe.id);
+    expect(serialized).not.toContain(hiddenFoe.name);
+    expect(pveDto.combat.interactiveRolls?.pending).toHaveLength(0);
+
+    // Idempotência canônica de CombatAction: mesma chave+ator+payload casa; divergência falha
+    const baseAct: CombatAction = {
+      type: "cast",
+      actorId: druid.id,
+      actionId: "k-match-1",
+      spellId: "flame-strike",
+      targetId: visibleFoe.id,
+    };
+    expect(areCombatActionsIdempotentMatch(baseAct, { ...baseAct })).toBe(true);
+    expect(areCombatActionsIdempotentMatch(baseAct, { ...baseAct, targetId: hiddenFoe.id })).toBe(false);
+    expect(areCombatActionsIdempotentMatch(baseAct, { ...baseAct, actorId: "outro" })).toBe(false);
+    expect(areCombatActionsIdempotentMatch(baseAct, { type: "end-turn", actorId: druid.id, actionId: "k-match-1" })).toBe(false);
+
+    // UI mobile (phone=true) com 1 único alvo elegível em Infligir Ferimentos Graves em Massa exibe botão de alvo clicável
+    const cleric = combatantFromBuild(makeSyntheticCleric13Build(), { x: 2, y: 2 });
+    const soloFoe = makeUnit({ id: "solo-mob-foe", name: "Goblin Solitário", team: "monsters", position: { x: 4, y: 2 }, hp: 50 });
+    const mobileState = forceTurn(
+      startCombat({ seed: 9092, party: [cleric], monsters: [soloFoe], map: OPEN_MAP }),
+      cleric.id,
+    );
+    const liveCleric = mobileState.combatants.find((c) => c.id === cleric.id)!;
+    const onTarget = vi.fn();
+    render(
+      <ActionBar
+        actor={liveCleric}
+        combatantNames={{ [liveCleric.id]: liveCleric.name, [soloFoe.id]: soloFoe.name }}
+        mode="cast"
+        spellId="inflict-serious-wounds-mass"
+        spellCastOptions={{ targetIds: [] }}
+        onSpellCastOptions={() => {}}
+        legal={getLegalActions(mobileState, liveCleric.id)}
+        hint=""
+        disabled={false}
+        phone
+        targets={[{ id: soloFoe.id, name: soloFoe.name }]}
+        onMode={() => {}}
+        onSpell={() => {}}
+        onTarget={onTarget}
+        onAction={() => {}}
+      />,
+    );
+    const targetBtn = screen.getByRole("button", { name: /Alvo: Goblin Solitário/i });
+    fireEvent.click(targetBtn);
+    expect(onTarget).toHaveBeenCalledWith(soloFoe.id);
   });
 });

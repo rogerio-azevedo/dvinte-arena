@@ -53,6 +53,7 @@ import {
   enqueueDyingStabilizeRoll,
   enqueuePendingRoll,
   hasBlockingPendingRolls,
+  hasPendingCombatResolution,
   hasReadyPendingSpellSrBatches,
   initializeInteractiveInitiative,
   listExpiredRollActions,
@@ -66,6 +67,7 @@ import {
   type InteractiveRollConfig,
   type PendingSpellSrBatch,
   type RollResolutionSource,
+  type SpellSrCastMetadata,
 } from "../interactive-rolls";
 import { createRng, parseDice, restoreRng, rollD20, rollDice, rollDie, type Rng } from "../dice";
 import {
@@ -1062,6 +1064,7 @@ function syncRebukeSuppression(state: CombatState): void {
 }
 
 function checkEnd(state: CombatState): void {
+  if (state.status !== "active") return;
   syncRebukeSuppression(state);
   const expiredShared = syncSharedSpellsDistance(state);
   for (const item of expiredShared) {
@@ -1072,6 +1075,12 @@ function checkEnd(state: CombatState): void {
       tag: "share-spells-expired",
       message: `Compartilhar Magias encerrado em ${unit?.name ?? item.companionId}: ${item.effectLabel} expirou por afastamento além de 5 pés do dono.`,
     });
+  }
+  // Preserva o combate em resolução enquanto continuações obrigatórias (P2/P3/área/RM/opostos/reações)
+  // não forem resolvidas ou canceladas pela regra, evitando vitória/derrota prematura ou pulo de fogo amigo.
+  if (hasPendingCombatResolution(state)) {
+    cleanupAndLogHolds(state);
+    return;
   }
   const partyConscious = state.combatants.some(
     (c) => c.team === "party" && isCombatantActiveInFight(c),
@@ -1089,7 +1098,13 @@ function checkEnd(state: CombatState): void {
   if (state.endPolicy === "manual-gm") {
     cleanupAndLogHolds(state);
     const lastType = state.log[state.log.length - 1]?.type;
-    if (!monstersConscious && lastType !== "end-advisory") {
+    if (!partyConscious && !monstersConscious && lastType !== "end-advisory") {
+      log(state, {
+        type: "end-advisory",
+        message:
+          "Nenhum herói nem adversário ativo no tabuleiro (queda simultânea). O mestre pode encerrar o encontro ou intervir.",
+      });
+    } else if (!monstersConscious && lastType !== "end-advisory") {
       log(state, {
         type: "end-advisory",
         message:
@@ -1105,7 +1120,17 @@ function checkEnd(state: CombatState): void {
     }
     return;
   }
-  if (!monstersConscious) {
+  if (!partyConscious) {
+    state.status = "party_lost";
+    for (const c of state.combatants) c.attackSequence = undefined;
+    cleanupAndLogHolds(state);
+    log(state, {
+      type: "end",
+      message: !monstersConscious
+        ? "O grupo foi derrotado (todos os combatentes caíram simultaneamente)."
+        : "O grupo foi derrotado.",
+    });
+  } else if (!monstersConscious) {
     state.status = "party_won";
     for (const c of state.combatants) c.attackSequence = undefined;
     cleanupAndLogHolds(state);
@@ -1116,11 +1141,6 @@ function checkEnd(state: CombatState): void {
           ? `O grupo venceu o encontro (${subduedMonsters.length} adversário(s) vivo(s) e neutralizado(s)).`
           : "O grupo venceu o encontro.",
     });
-  } else if (!partyConscious) {
-    state.status = "party_lost";
-    for (const c of state.combatants) c.attackSequence = undefined;
-    cleanupAndLogHolds(state);
-    log(state, { type: "end", message: "O grupo foi derrotado." });
   } else {
     cleanupAndLogHolds(state);
   }
@@ -5932,8 +5952,24 @@ function completePendingMultiRoundSpell(state: CombatState, actor: Combatant, rn
   if (pending.allowGmArbitrationOnPc) {
     activeActionOptions = { ...activeActionOptions, allowGmArbitrationOnPc: true };
   }
+  const pendingCastMeta: SpellSrCastMetadata = {
+    effectiveSpellLevel: spell.level,
+    ...(spell.school ? { spellSchool: spell.school } : {}),
+    ...(pending.spellAbility ? { spellAbilityOverride: pending.spellAbility } : {}),
+    ...(pending.preparedEntryId ? { preparedEntryId: pending.preparedEntryId } : {}),
+    ...(pending.viaAnyspell ? { viaAnyspell: structuredClone(pending.viaAnyspell), originKind: "anyspell", originListId: pending.viaAnyspell.arcaneListId } : {}),
+  };
   try {
-    resolveSpellEffect(state, actor, spell, completionAction, rng, pending.casterLevel, pending.spellAbility);
+    resolveSpellEffect(
+      state,
+      actor,
+      spell,
+      completionAction,
+      rng,
+      pending.casterLevel,
+      pending.spellAbility,
+      pendingCastMeta,
+    );
   } finally {
     activeActionOptions = prevOptions;
   }
@@ -7281,6 +7317,39 @@ function resolveSpell(
       ));
   const spellActionToResolve = effectiveMeta ? { ...action, metamagic: effectiveMeta } : action;
   const spellAbilityOverride = viaAnyspell?.spellAbility ?? divineProgression?.spellAbility;
+  const srCastMetadata: SpellSrCastMetadata = {
+    effectiveSpellLevel: spell.level,
+    ...(spell.school ? { spellSchool: spell.school } : {}),
+    ...(spellAbilityOverride ? { spellAbilityOverride } : {}),
+    ...(chosenEntry?.entryId ?? action.preparedEntryId
+      ? { preparedEntryId: chosenEntry?.entryId ?? action.preparedEntryId }
+      : {}),
+    ...(chosenEntry?.progressionId ? { originProgressionId: chosenEntry.progressionId } : {}),
+    ...(viaAnyspell
+      ? { originListId: viaAnyspell.arcaneListId }
+      : divineProgression?.listId
+        ? { originListId: divineProgression.listId }
+        : chosenEntry?.progressionId
+          ? { originListId: chosenEntry.progressionId }
+          : {}),
+    originKind: viaAnyspell
+      ? "anyspell"
+      : cureConversion
+        ? "cleric-cure-conversion"
+        : inflictConversion
+          ? "cleric-inflict-conversion"
+          : preparedMeta
+            ? "prepared-metamagic"
+            : chosenEntry?.domainRestricted
+              ? "prepared-domain"
+              : chosenEntry
+                ? "prepared-normal"
+                : "spontaneous",
+    ...(chosenEntry?.domainRestricted ? { domainRestricted: true } : {}),
+    ...(chosenEntry?.circle !== undefined ? { slotCircle: chosenEntry.circle } : {}),
+    ...(viaAnyspell ? { viaAnyspell: structuredClone(viaAnyspell) } : {}),
+    ...(effectiveMeta ? { effectiveMetamagic: { ...effectiveMeta } } : {}),
+  };
   if (
     state.interactiveRolls?.enabled &&
     !activeActionOptions?.bypassInteractivePrompt &&
@@ -7294,6 +7363,7 @@ function resolveSpell(
       action: spellActionToResolve,
       effectiveCl,
       spellAbilityOverride,
+      castMetadata: srCastMetadata,
       hostileCast,
       nowMs: activeActionOptions?.nowMs,
       ...(activeActionOptions?.isTargetDetectable
@@ -7351,6 +7421,7 @@ function resolveSpell(
     rng,
     effectiveCl,
     spellAbilityOverride,
+    srCastMetadata,
   );
   if (hostileCast) endOrdinaryInvisibility(state, actor);
   checkEnd(state);
@@ -7448,6 +7519,7 @@ function resolveSpellEffect(
   rng: Rng,
   casterLevelOverride?: number,
   spellAbilityOverride?: Ability,
+  castMetadata?: SpellSrCastMetadata,
 ): void {
   const cl = Math.max(1, casterLevelOverride ?? actor.casterLevel);
   const rulesVersion = effectiveRulesVersion(state);
@@ -7717,6 +7789,26 @@ function resolveSpellEffect(
             action,
             effectiveCl: cl,
             spellAbilityOverride,
+            castMetadata: {
+              ...(castMetadata ?? {}),
+              effectiveSpellLevel: castMetadata?.effectiveSpellLevel ?? spell.level,
+              ...(castMetadata?.spellSchool ?? spell.school
+                ? { spellSchool: castMetadata?.spellSchool ?? spell.school }
+                : {}),
+              ...(castMetadata?.spellAbilityOverride ?? spellAbilityOverride
+                ? { spellAbilityOverride: castMetadata?.spellAbilityOverride ?? spellAbilityOverride }
+                : {}),
+              ...(castMetadata?.preparedEntryId ?? action.preparedEntryId
+                ? { preparedEntryId: castMetadata?.preparedEntryId ?? action.preparedEntryId }
+                : {}),
+              ...(castMetadata?.effectiveMetamagic ?? action.metamagic
+                ? {
+                    effectiveMetamagic: {
+                      ...(castMetadata?.effectiveMetamagic ?? action.metamagic)!,
+                    },
+                  }
+                : {}),
+            },
             hostileCast: true,
             nowMs: activeActionOptions?.nowMs,
             singleTargetAfterTouch: target,
@@ -14315,6 +14407,7 @@ function applyActionImpl(
       normalizedAction.type === "convert-cleric-inflict")
       ? {
           ...match,
+          ...(normalizedAction.actionId ? { actionId: normalizedAction.actionId } : {}),
           ...(normalizedAction.magicVestmentTarget ? { magicVestmentTarget: normalizedAction.magicVestmentTarget } : {}),
           ...(normalizedAction.energyType ? { energyType: normalizedAction.energyType } : {}),
           ...(normalizedAction.targetWeaponId ? { targetWeaponId: normalizedAction.targetWeaponId } : {}),
@@ -15492,6 +15585,140 @@ function tryEnqueueActivePlayerCheck(
   return false;
 }
 
+function resolveEffectiveSpellForSrBatch(
+  caster: Combatant,
+  batch: PendingSpellSrBatch,
+): {
+  spell: ReturnType<typeof getSpell>;
+  action: CombatAction;
+  spellAbilityOverride?: Ability;
+  castMetadata: SpellSrCastMetadata;
+} {
+  const baseSpell = getSpell(batch.spellId);
+  const entryId = batch.preparedEntryId ?? batch.action.preparedEntryId;
+  const matchedEntry = entryId
+    ? caster.preparedEntries?.find((e) => e.entryId === entryId)
+    : undefined;
+  const anyspell = batch.viaAnyspell ?? matchedEntry?.viaAnyspell;
+  const isConversion =
+    batch.action.type === "convert-cleric-cure" ||
+    batch.action.type === "convert-cleric-inflict";
+
+  let effectiveLevel = batch.effectiveSpellLevel;
+  let effectiveAbility = batch.spellAbilityOverride;
+  let effectiveMeta = batch.effectiveMetamagic ?? batch.action.metamagic;
+  let originProgressionId = batch.originProgressionId ?? matchedEntry?.progressionId;
+  let originListId = batch.originListId;
+  let originKind = batch.originKind;
+
+  // Compatibilidade estritamente read-only para snapshots legados sem `effectiveSpellLevel`
+  // (jamais consome espaço novamente, jamais toca RNG nem promove círculo falso do catálogo).
+  if (effectiveLevel === undefined) {
+    if (anyspell) {
+      effectiveLevel = anyspell.arcaneCircle;
+      effectiveAbility = effectiveAbility ?? anyspell.spellAbility;
+      originListId = originListId ?? anyspell.arcaneListId;
+      originKind = originKind ?? "anyspell";
+    } else if (matchedEntry) {
+      const prog = caster.casterProgressions?.find((p) => p.listId === matchedEntry.progressionId);
+      const listId = originListId ?? prog?.listId ?? matchedEntry.progressionId;
+      effectiveLevel = isConversion
+        ? (baseSpell.levelsByList?.[listId] ?? baseSpell.levelsByList?.cleric ?? baseSpell.level)
+        : (matchedEntry.preparedMetamagic?.nativeCircle ??
+          matchedEntry.nativeDomainCircle ??
+          baseSpell.levelsByList?.[listId] ??
+          matchedEntry.circle);
+      effectiveAbility = effectiveAbility ?? prog?.spellAbility;
+      originListId = originListId ?? listId;
+      if (!effectiveMeta && matchedEntry.preparedMetamagic) {
+        effectiveMeta = { featId: matchedEntry.preparedMetamagic.featId, paidWithDmm: false };
+      }
+      originKind =
+        originKind ??
+        (batch.action.type === "convert-cleric-cure"
+          ? "cleric-cure-conversion"
+          : batch.action.type === "convert-cleric-inflict"
+            ? "cleric-inflict-conversion"
+            : matchedEntry.preparedMetamagic
+              ? "prepared-metamagic"
+              : matchedEntry.domainRestricted
+                ? "prepared-domain"
+                : "prepared-normal");
+    } else if (isConversion) {
+      effectiveLevel = baseSpell.levelsByList?.cleric ?? baseSpell.level;
+      originListId = originListId ?? "cleric";
+      originKind =
+        originKind ??
+        (batch.action.type === "convert-cleric-cure"
+          ? "cleric-cure-conversion"
+          : "cleric-inflict-conversion");
+    } else if (originListId && baseSpell.levelsByList?.[originListId] !== undefined) {
+      effectiveLevel = baseSpell.levelsByList[originListId];
+    } else if (caster.casterProgressions?.length === 1) {
+      const onlyProg = caster.casterProgressions[0]!;
+      effectiveLevel = baseSpell.levelsByList?.[onlyProg.listId] ?? baseSpell.level;
+      effectiveAbility = effectiveAbility ?? onlyProg.spellAbility;
+      originProgressionId = originProgressionId ?? onlyProg.listId;
+      originListId = originListId ?? onlyProg.listId;
+    } else if (caster.preparedEntries?.length) {
+      const candidateLevels = new Set<number>();
+      for (const candidate of caster.preparedEntries) {
+        if (canonicalizeSpellId(candidate.spellId) !== baseSpell.id) continue;
+        if (candidate.viaAnyspell) {
+          candidateLevels.add(candidate.viaAnyspell.arcaneCircle);
+        } else {
+          const prog = caster.casterProgressions?.find((p) => p.listId === candidate.progressionId);
+          const listId = prog?.listId ?? candidate.progressionId;
+          candidateLevels.add(
+            candidate.preparedMetamagic?.nativeCircle ??
+              candidate.nativeDomainCircle ??
+              baseSpell.levelsByList?.[listId] ??
+              candidate.circle,
+          );
+        }
+      }
+      effectiveLevel = candidateLevels.size === 1 ? [...candidateLevels][0]! : baseSpell.level;
+    } else {
+      effectiveLevel = baseSpell.level;
+    }
+    originKind = originKind ?? "legacy";
+  }
+
+  const effectiveSchool = batch.spellSchool ?? baseSpell.school;
+  const effectiveSpell = {
+    ...baseSpell,
+    level: effectiveLevel,
+    ...(effectiveSchool ? { school: effectiveSchool } : {}),
+  };
+  const resumedAction: CombatAction =
+    effectiveMeta && !batch.action.metamagic
+      ? { ...batch.action, metamagic: { ...effectiveMeta } }
+      : batch.action;
+
+  const castMetadata: SpellSrCastMetadata = {
+    effectiveSpellLevel: effectiveSpell.level,
+    ...(effectiveSpell.school ? { spellSchool: effectiveSpell.school } : {}),
+    ...(effectiveAbility ? { spellAbilityOverride: effectiveAbility } : {}),
+    ...(entryId ? { preparedEntryId: entryId } : {}),
+    ...(originProgressionId ? { originProgressionId } : {}),
+    ...(originListId ? { originListId } : {}),
+    ...(originKind ? { originKind } : {}),
+    ...(batch.domainRestricted ?? matchedEntry?.domainRestricted ? { domainRestricted: true } : {}),
+    ...(batch.slotCircle ?? matchedEntry?.circle !== undefined
+      ? { slotCircle: batch.slotCircle ?? matchedEntry?.circle }
+      : {}),
+    ...(anyspell ? { viaAnyspell: structuredClone(anyspell) } : {}),
+    ...(effectiveMeta ? { effectiveMetamagic: { ...effectiveMeta } } : {}),
+  };
+
+  return {
+    spell: effectiveSpell,
+    action: resumedAction,
+    spellAbilityOverride: effectiveAbility,
+    castMetadata,
+  };
+}
+
 function interactiveHooks(): InteractiveCombatHooks {
   return {
     log,
@@ -15643,7 +15870,7 @@ function interactiveHooks(): InteractiveCombatHooks {
       };
     },
     executeSpellAfterSrSuccess: (state, caster, batch: PendingSpellSrBatch, rng) => {
-      const spell = getSpell(batch.spellId);
+      const resolved = resolveEffectiveSpellForSrBatch(caster, batch);
       const prevOpts = activeActionOptions;
       activeActionOptions = {
         ...(prevOpts ?? {}),
@@ -15661,11 +15888,12 @@ function interactiveHooks(): InteractiveCombatHooks {
         resolveSpellEffect(
           state,
           caster,
-          spell,
-          batch.action,
+          resolved.spell,
+          resolved.action,
           rng,
           batch.effectiveCl,
-          batch.spellAbilityOverride,
+          resolved.spellAbilityOverride,
+          resolved.castMetadata,
         );
         if (batch.hostileCast) endOrdinaryInvisibility(state, caster);
         checkEnd(state);
@@ -16011,6 +16239,52 @@ function actionsEqual(a: CombatAction, b: CombatAction): boolean {
     return a.facing === b.facing;
   }
   return true;
+}
+
+function canonicalSortValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => canonicalSortValue(item));
+  }
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      const val = (value as Record<string, unknown>)[key];
+      if (val !== undefined) {
+        out[key] = canonicalSortValue(val);
+      }
+    }
+    return out;
+  }
+  return value;
+}
+
+/**
+ * Impressão digital canônica e determinística de uma `CombatAction` para idempotência estrita
+ * por `actionId`: retries idênticos (mesmo ator, tipo, magia/alvo/opções) retornam recibo,
+ * enquanto qualquer divergência de ator ou payload é rejeitada (409).
+ */
+export function canonicalCombatActionFingerprint(action: CombatAction): string {
+  const normalized: CombatAction =
+    action.spellId &&
+    (action.type === "cast" ||
+      action.type === "convert-cleric-cure" ||
+      action.type === "convert-cleric-inflict")
+      ? {
+          ...action,
+          spellId: canonicalizeSpellId(action.spellId),
+          ...(!action.targetId && action.targetIds?.length ? { targetId: action.targetIds[0] } : {}),
+        }
+      : action;
+  return JSON.stringify(canonicalSortValue(normalized));
+}
+
+export function areCombatActionsIdempotentMatch(
+  recorded: CombatAction,
+  incoming: CombatAction,
+): boolean {
+  if (!recorded.actionId || recorded.actionId !== incoming.actionId) return false;
+  if (recorded.actorId !== incoming.actorId) return false;
+  return canonicalCombatActionFingerprint(recorded) === canonicalCombatActionFingerprint(incoming);
 }
 
 export function replayCombat(input: {

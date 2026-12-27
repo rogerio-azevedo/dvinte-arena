@@ -18,7 +18,7 @@ import {
   enqueuePendingRoll,
   shouldPromptInteractiveRollForCombatant,
 } from "./core";
-import type { PendingRollRequest, PendingSpellSrBatch } from "./types";
+import type { PendingRollRequest, PendingSpellSrBatch, SpellSrCastMetadata } from "./types";
 
 /**
  * Adapter modular de Resistência à Magia (RM / Spell Resistance — D&D 3.5).
@@ -45,6 +45,8 @@ export interface SpellSrAdapterContext {
   action: CombatAction;
   effectiveCl: number;
   spellAbilityOverride?: Ability;
+  /** Metadados canônicos server-only congelados para retomada pós-RM sem deriva de círculo/origem/metamagia. */
+  castMetadata?: SpellSrCastMetadata;
   hostileCast: boolean;
   nowMs?: number;
   /** Quando true (ex.: Cure vs morto-vivo após toque acertar), só avalia o targetId específico. */
@@ -362,13 +364,37 @@ export function tryEnqueueInteractiveSpellSr(
   const modifiers: RollModifier[] = [{ label: "Nível de Conjurador", value: cl }];
   if (pen > 0) modifiers.push({ label: "Penetração em Magia", value: pen });
 
+  const canonicalMeta: SpellSrCastMetadata = {
+    ...(ctx.castMetadata ?? {}),
+    effectiveSpellLevel: ctx.castMetadata?.effectiveSpellLevel ?? spell.level,
+    ...(ctx.castMetadata?.spellSchool ?? spell.school
+      ? { spellSchool: ctx.castMetadata?.spellSchool ?? spell.school }
+      : {}),
+    ...(ctx.castMetadata?.spellAbilityOverride ?? spellAbilityOverride
+      ? { spellAbilityOverride: ctx.castMetadata?.spellAbilityOverride ?? spellAbilityOverride }
+      : {}),
+    ...(ctx.castMetadata?.preparedEntryId ?? action.preparedEntryId
+      ? { preparedEntryId: ctx.castMetadata?.preparedEntryId ?? action.preparedEntryId }
+      : {}),
+    ...(ctx.castMetadata?.effectiveMetamagic ?? action.metamagic
+      ? {
+          effectiveMetamagic: {
+            ...(ctx.castMetadata?.effectiveMetamagic ?? action.metamagic)!,
+          },
+        }
+      : {}),
+    ...(ctx.castMetadata?.viaAnyspell
+      ? { viaAnyspell: structuredClone(ctx.castMetadata.viaAnyspell) }
+      : {}),
+  };
+
   const batch: PendingSpellSrBatch = {
     groupId,
     casterId: actor.id,
     spellId: spell.id,
     spellName: spell.name,
     effectiveCl: cl,
-    ...(spellAbilityOverride ? { spellAbilityOverride } : {}),
+    ...canonicalMeta,
     action: structuredClone(action),
     hostileCast,
     ...(ctx.singleTargetAfterTouch ? { touchAlreadyHit: true } : {}),
@@ -418,6 +444,11 @@ export function tryEnqueueInteractiveSpellSr(
         spellName: spell.name,
         sr,
         effectiveCl: cl,
+        ...canonicalMeta,
+        ...(canonicalMeta.viaAnyspell ? { viaAnyspell: structuredClone(canonicalMeta.viaAnyspell) } : {}),
+        ...(canonicalMeta.effectiveMetamagic
+          ? { effectiveMetamagic: { ...canonicalMeta.effectiveMetamagic } }
+          : {}),
         action: structuredClone(action),
       },
     });

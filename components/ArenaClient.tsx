@@ -1010,6 +1010,9 @@ export function ArenaClient({
       if (cast) {
         const enriched: CombatAction = {
           ...cast,
+          ...(effectiveSpellEntryId && !cast.preparedEntryId
+            ? { preparedEntryId: effectiveSpellEntryId }
+            : {}),
           ...((effectiveSpellId === "resist-energy" || effectiveSpellId === "protection-from-energy") &&
           spellCastOptions.energyType
             ? { energyType: spellCastOptions.energyType }

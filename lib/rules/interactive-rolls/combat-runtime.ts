@@ -2655,6 +2655,23 @@ function resolveSinglePendingRoll(
             spellId: cont.spellId,
             spellName: cont.spellName,
             effectiveCl: cl,
+            ...(cont.effectiveSpellLevel !== undefined
+              ? { effectiveSpellLevel: cont.effectiveSpellLevel }
+              : {}),
+            ...(cont.spellSchool ? { spellSchool: cont.spellSchool } : {}),
+            ...(cont.spellAbilityOverride
+              ? { spellAbilityOverride: cont.spellAbilityOverride }
+              : {}),
+            ...(cont.preparedEntryId ? { preparedEntryId: cont.preparedEntryId } : {}),
+            ...(cont.originProgressionId ? { originProgressionId: cont.originProgressionId } : {}),
+            ...(cont.originListId ? { originListId: cont.originListId } : {}),
+            ...(cont.originKind ? { originKind: cont.originKind } : {}),
+            ...(cont.domainRestricted ? { domainRestricted: true } : {}),
+            ...(cont.slotCircle !== undefined ? { slotCircle: cont.slotCircle } : {}),
+            ...(cont.viaAnyspell ? { viaAnyspell: structuredClone(cont.viaAnyspell) } : {}),
+            ...(cont.effectiveMetamagic
+              ? { effectiveMetamagic: { ...cont.effectiveMetamagic } }
+              : {}),
             action: cont.action,
             hostileCast: target.team !== caster.team,
             srOutcomes: { [target.id]: "passed" },
@@ -3318,7 +3335,7 @@ export function resolveInteractiveRollAction(
 
   const nowMs = options.nowMs ?? Date.now();
   const source: RollResolutionSource = options.resolutionSource ?? "manual";
-  reconcilePendingRollsOnState(state, nowMs, { rng, hooks });
+  const reconciledBefore = reconcilePendingRollsOnState(state, nowMs, { rng, hooks });
 
   const ids: string[] =
     action.type === "resolve-rolls-batch"
@@ -3384,6 +3401,10 @@ export function resolveInteractiveRollAction(
   }
 
   if (!resolvedAny) {
+    if (reconciledBefore > 0) {
+      hooks.reconcileAfterStateChange(state, rng);
+      hooks.checkEnd(state);
+    }
     return;
   }
 
@@ -3396,6 +3417,7 @@ export function resolveInteractiveRollAction(
   }
 
   hooks.reconcileAfterStateChange(state, rng);
+  reconcilePendingRollsOnState(state, nowMs, { rng, hooks });
   hooks.checkEnd(state);
 
   if (

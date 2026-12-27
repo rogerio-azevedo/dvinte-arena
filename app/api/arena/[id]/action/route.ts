@@ -1,5 +1,5 @@
 import { applyPlayerAction } from "@/lib/game/arena-session";
-import { currentActor } from "@/lib/rules/combat/engine";
+import { areCombatActionsIdempotentMatch, currentActor } from "@/lib/rules/combat/engine";
 import {
   authorizeRollResolution,
   detectTamperedCombatActionPayload,
@@ -78,6 +78,14 @@ export async function POST(
     return Response.json({ error: "Ação inválida" }, { status: 400 });
   const tamperedAction = detectTamperedCombatActionPayload(action);
   if (tamperedAction) return Response.json({ error: tamperedAction }, { status: 400 });
+  if (
+    action.actionId !== undefined &&
+    (typeof action.actionId !== "string" ||
+      action.actionId.trim().length === 0 ||
+      action.actionId.length > 128)
+  ) {
+    return Response.json({ error: "Identificador de ação inválido" }, { status: 400 });
+  }
   if (action.type === "resolve-roll" || action.type === "resolve-rolls-batch") {
     const tampered = detectTamperedRollPayload(action);
     if (tampered) return Response.json({ error: tampered }, { status: 400 });
@@ -142,6 +150,35 @@ export async function POST(
       { error: access.ok ? "Arena não encontrada" : access.error },
       { status: access.ok ? 404 : access.status },
     );
+  }
+  if (action.actionId) {
+    const recordedByActionId = found.combat.actionLog.find(
+      (prev) => prev.actionId === action.actionId,
+    );
+    if (recordedByActionId) {
+      const incomingUnit = found.combat.combatants.find((c) => c.id === action.actorId);
+      if (!incomingUnit || incomingUnit.ownerId !== user.id) {
+        return Response.json({ error: "Não é o seu personagem" }, { status: 403 });
+      }
+      const recordedUnit = found.combat.combatants.find(
+        (c) => c.id === recordedByActionId.actorId,
+      );
+      if (
+        !recordedUnit ||
+        recordedUnit.ownerId !== user.id ||
+        !areCombatActionsIdempotentMatch(recordedByActionId, action)
+      ) {
+        return Response.json(
+          {
+            error:
+              "Identificador de ação (actionId) já utilizado com payload ou ator divergente.",
+          },
+          { status: 409 },
+        );
+      }
+      // Idempotência estrita: mesma chave, mesmo ator e mesmo payload canônico retornam o recibo sem re-aplicar.
+      return Response.json(arenaPayload(found, user.id));
+    }
   }
   if (found.combat.status !== "active") return Response.json({ error: "Partida encerrada" }, { status: 409 });
 
@@ -293,19 +330,6 @@ export async function POST(
     if (action.actorId !== actor.id) {
       return Response.json({ error: "Ação de outro token" }, { status: 400 });
     }
-  }
-  if (
-    action.actionId !== undefined &&
-    (typeof action.actionId !== "string" || action.actionId.length === 0 || action.actionId.length > 128)
-  ) {
-    return Response.json({ error: "Identificador de ação inválido" }, { status: 400 });
-  }
-  if (
-    action.actionId &&
-    found.combat.actionLog.some((prev) => prev.actionId === action.actionId)
-  ) {
-    // Idempotência estrita por actionId: impede débito ou dano duplicado em retry de rede.
-    return Response.json(arenaPayload(found, user.id));
   }
   if (action.gmAuthorizePcMentalControl) {
     return Response.json(

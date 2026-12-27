@@ -3,11 +3,12 @@ import { cleanup, fireEvent, render, screen, act, waitFor } from "@testing-libra
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { useEffect, useState } from "react";
 import { MultiplayerArena } from "./MultiplayerArena";
-import type { CombatState } from "@/lib/rules/types";
+import type { CombatAction, CombatState } from "@/lib/rules/types";
 
 const mocks = vi.hoisted(() => ({
   mounted: 0,
   push: vi.fn(),
+  lastOnAction: null as ((action: CombatAction) => void | Promise<void>) | null,
   source: null as {
     onmessage: (() => void) | null;
     listeners: Record<string, (() => void)[]>;
@@ -26,6 +27,7 @@ vi.mock("./ArenaClient", () => ({
     sandbox = false,
     accessibleTargets = false,
     onTradeCommand,
+    onAction,
     shell,
   }: {
     combat: CombatState;
@@ -34,8 +36,10 @@ vi.mock("./ArenaClient", () => ({
     sandbox?: boolean;
     accessibleTargets?: boolean;
     onTradeCommand?: unknown;
+    onAction?: (action: CombatAction) => void | Promise<void>;
     shell?: { onExit?: () => void; stageLabel?: string; badge?: string };
   }) => {
+    mocks.lastOnAction = onAction ?? null;
     const [mount] = useState(() => ++mocks.mounted);
     useEffect(() => {}, []);
     return (
@@ -100,6 +104,7 @@ let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   mocks.mounted = 0;
   mocks.push.mockReset();
+  mocks.lastOnAction = null;
   payload = body(1, 5);
   vi.stubGlobal("EventSource", MockSource);
   fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => payload }));
@@ -221,4 +226,53 @@ test("exibe bloqueio explícito quando acesso à campanha é revogado (403)", as
     expect(screen.getByText("Arena indisponível")).toBeTruthy();
     expect(screen.getByText("Seu acesso a esta campanha foi revogado.")).toBeTruthy();
   });
+});
+
+test("gera actionId estável ao reenviar a mesma ação na mesma versão e novo actionId ao mudar ação ou versão", async () => {
+  const sentBodies: Record<string, unknown>[] = [];
+  let actionAttempt = 0;
+  fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith("/action")) {
+      actionAttempt += 1;
+      const parsed = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      sentBodies.push(parsed);
+      if (actionAttempt === 1) {
+        return { ok: false, status: 503, json: async () => ({ error: "Falha transitória" }) };
+      }
+      payload = body(actionAttempt, 5 + actionAttempt);
+      return { ok: true, status: 200, json: async () => payload };
+    }
+    return { ok: true, status: 200, json: async () => payload };
+  });
+  vi.stubGlobal("fetch", fetchMock);
+
+  render(<MultiplayerArena arenaId="qa" />);
+  await waitFor(() => expect(screen.getByTestId("arena-view")).toBeTruthy());
+  await waitFor(() => expect(mocks.lastOnAction).not.toBeNull());
+
+  const castFlame: CombatAction = {
+    type: "cast",
+    actorId: "druid-1",
+    spellId: "flame-strike",
+    targetId: "foe-1",
+  };
+  // 1ª tentativa falha transitoriamente; versão permanece 1
+  await act(async () => {
+    await mocks.lastOnAction!(castFlame);
+  });
+  // Retry da MESMA ação na mesma versão reutiliza o MESMO actionId estável
+  await act(async () => {
+    await mocks.lastOnAction!(castFlame);
+  });
+  // Nova ação após versão avançar gera um actionId novo
+  await act(async () => {
+    await mocks.lastOnAction!({ type: "end-turn", actorId: "druid-1" });
+  });
+
+  expect(sentBodies).toHaveLength(3);
+  expect(typeof sentBodies[0]!.actionId).toBe("string");
+  expect(String(sentBodies[0]!.actionId).length).toBeGreaterThan(6);
+  expect(sentBodies[1]!.actionId).toBe(sentBodies[0]!.actionId);
+  expect(sentBodies[2]!.actionId).not.toBe(sentBodies[0]!.actionId);
 });

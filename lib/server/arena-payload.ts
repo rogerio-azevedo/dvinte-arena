@@ -582,6 +582,64 @@ function projectPvpCombatForViewer(
   };
 }
 
+function projectPveCombatForViewer(
+  combat: CombatState,
+  you: string | null,
+): { combat: CombatState; currentActorHidden: boolean; hiddenEnemyIds: Set<string> } {
+  const hiddenEnemyIds = computeHiddenEnemyIdsForArenaViewer(combat, you);
+  if (hiddenEnemyIds.size === 0) {
+    return {
+      combat: sanitizeOnlineCombatBase(combat, you),
+      currentActorHidden: false,
+      hiddenEnemyIds,
+    };
+  }
+  const combatants = combat.combatants ?? [];
+  const base = sanitizeOnlineCombatBase(combat, you, undefined, hiddenEnemyIds);
+  const hiddenUnits = combatants.filter((c) => hiddenEnemyIds.has(c.id));
+  const visibleNames = new Set(
+    combatants.filter((c) => !hiddenEnemyIds.has(c.id)).map((c) => c.name),
+  );
+  const referencesHidden = (value: string): boolean =>
+    hiddenUnits.some(
+      (u) =>
+        value.includes(u.id) ||
+        (u.name.length >= 3 && !visibleNames.has(u.name) && value.includes(u.name)),
+    );
+  const projectedCombatants = combatants.filter((c) => !hiddenEnemyIds.has(c.id));
+  const visibleIds = new Set(projectedCombatants.map((c) => c.id));
+  const projectedInitiative = (combat.initiative ?? []).filter((entry) => visibleIds.has(entry.id));
+  const currentId = combat.initiative?.[combat.turnIndex]?.id;
+  const currentActorHidden = Boolean(currentId && hiddenEnemyIds.has(currentId));
+  const projectedTurnIndex = currentActorHidden
+    ? -1
+    : Math.max(0, projectedInitiative.findIndex((entry) => entry.id === currentId));
+  return {
+    currentActorHidden,
+    hiddenEnemyIds,
+    combat: {
+      ...base,
+      turnIndex: projectedTurnIndex,
+      initiative: projectedInitiative,
+      combatants: projectedCombatants,
+      lastMove:
+        combat.lastMove && hiddenEnemyIds.has(combat.lastMove.actorId)
+          ? undefined
+          : combat.lastMove,
+      holds: combat.holds?.filter(
+        (h) => !hiddenEnemyIds.has(h.grapplerId) && !hiddenEnemyIds.has(h.targetId),
+      ),
+      log: (combat.log ?? []).filter((entry) => {
+        if (entry.actorId && hiddenEnemyIds.has(entry.actorId)) return false;
+        if (entry.targetId && hiddenEnemyIds.has(entry.targetId)) return false;
+        if (entry.presentationGroup && hiddenEnemyIds.has(entry.presentationGroup.actorId)) return false;
+        if (referencesHidden(JSON.stringify(entry))) return false;
+        return true;
+      }),
+    },
+  };
+}
+
 export function arenaPayload(
   record: Omit<ArenaRecord, "progressionPolicy" | "participants"> & {
     progressionPolicy?: ArenaRecord["progressionPolicy"];
@@ -594,7 +652,7 @@ export function arenaPayload(
   const projected =
     record.mode === "pvp"
       ? projectPvpCombatForViewer(record.combat, you)
-      : { combat: sanitizeOnlineCombatBase(record.combat,you), currentActorHidden: false, hiddenEnemyIds: new Set<string>() };
+      : projectPveCombatForViewer(record.combat, you);
   const combat = projected.combat;
   const hiddenEnemyIds = projected.hiddenEnemyIds;
   const viewerTeam = record.mode === "pvp" && record.combat.status === "active" && you

@@ -1,5 +1,6 @@
 import type {
   Ability,
+  AnyspellPreparationMeta,
   CharacterPortrait,
   CombatAction,
   CombatRuleVersion,
@@ -97,13 +98,41 @@ export type DualHumanOpposedManeuverKind =
   | "trip"
   | "improved-grab";
 
-export interface PendingSpellSrBatch {
+export type SpellSrOriginKind =
+  | "prepared-normal"
+  | "prepared-domain"
+  | "anyspell"
+  | "prepared-metamagic"
+  | "cleric-cure-conversion"
+  | "cleric-inflict-conversion"
+  | "spontaneous"
+  | "legacy";
+
+/**
+ * Metadados canônicos server-only da conjuração congelados antes da RM interativa (P3),
+ * garantindo retomada fiel do círculo nativo efetivo, origem, atributo, escola e metamagia
+ * (ex.: Druida C4 vs Clérigo normal/domínio C5, Anyspell, conversão de Clérigo, toque pós-acerto).
+ */
+export interface SpellSrCastMetadata {
+  effectiveSpellLevel?: number;
+  spellSchool?: string;
+  spellAbilityOverride?: Ability;
+  preparedEntryId?: string;
+  originProgressionId?: string;
+  originListId?: string;
+  originKind?: SpellSrOriginKind;
+  domainRestricted?: boolean;
+  slotCircle?: number;
+  viaAnyspell?: AnyspellPreparationMeta;
+  effectiveMetamagic?: CombatAction["metamagic"];
+}
+
+export interface PendingSpellSrBatch extends SpellSrCastMetadata {
   groupId: string;
   casterId: string;
   spellId: string;
   spellName: string;
   effectiveCl: number;
-  spellAbilityOverride?: Ability;
   action: CombatAction;
   hostileCast: boolean;
   /** Quando true (ex.: Cure vs morto-vivo), o toque já foi resolvido e acertou antes da RM. */
@@ -474,6 +503,17 @@ export type RollContinuation =
       spellName: string;
       sr: number;
       effectiveCl: number;
+      effectiveSpellLevel?: number;
+      spellSchool?: string;
+      spellAbilityOverride?: Ability;
+      preparedEntryId?: string;
+      originProgressionId?: string;
+      originListId?: string;
+      originKind?: SpellSrOriginKind;
+      domainRestricted?: boolean;
+      slotCircle?: number;
+      viaAnyspell?: AnyspellPreparationMeta;
+      effectiveMetamagic?: CombatAction["metamagic"];
       action: CombatAction;
     }
   | {

@@ -55,6 +55,16 @@ const FORBIDDEN_CLIENT_HOST_ACTION_FIELDS = new Set([
   "execution",
   "executionReceipt",
   "casterLevelOverride",
+  "effectiveSpellLevel",
+  "spellSchool",
+  "spellAbilityOverride",
+  "originProgressionId",
+  "originListId",
+  "originKind",
+  "domainRestricted",
+  "slotCircle",
+  "viaAnyspell",
+  "effectiveMetamagic",
   "saveDc",
   "spontaneousInflictAuthorized",
   "allowGmArbitrationOnPc",
@@ -151,6 +161,29 @@ export function hasBlockingPendingRolls(state: Pick<CombatState, "interactiveRol
   if (!ir?.enabled) return false;
   if (ir.phase === "initiative") return true;
   return ir.pending.some((req) => req.status === "pending" && req.blocksTurnProgression);
+}
+
+/**
+ * Indica se há continuações obrigatórias de combate (rolagens P2/P3/área/opostos/RM ou reações
+ * pendentes) que ainda precisam ser resolvidas ou canceladas pela regra antes de encerrar o combate.
+ * Exclui `dying-stabilize` e `initiative` para preservar o fluxo canônico de estabilização e início.
+ */
+export function hasPendingCombatResolution(
+  state: Pick<CombatState, "interactiveRolls" | "pendingAoo" | "pendingHellfireShield">,
+): boolean {
+  if (state.pendingAoo || state.pendingHellfireShield) return true;
+  const ir = state.interactiveRolls;
+  if (!ir?.enabled) return false;
+  if (ir.pendingSpellSrBatches && Object.keys(ir.pendingSpellSrBatches).length > 0) {
+    return true;
+  }
+  return ir.pending.some(
+    (req) =>
+      req.status === "pending" &&
+      req.blocksTurnProgression &&
+      req.kind !== "dying-stabilize" &&
+      req.kind !== "initiative",
+  );
 }
 
 export function isInitiativePending(state: Pick<CombatState, "interactiveRolls">): boolean {
