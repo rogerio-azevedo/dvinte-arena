@@ -410,6 +410,94 @@ export type RollContinuation =
       sourceLabel: string;
       failDamage?: number;
       secretDc?: boolean;
+    }
+  | {
+      kind: "p2-hold-monster-save";
+      casterId: string;
+      targetId: string;
+      spellLevel: number;
+      dc: number;
+      cl: number;
+      durationRounds: number;
+      rulesVersion: CombatRuleVersion;
+    }
+  | {
+      kind: "p2-hold-repeated-save";
+      actorId: string;
+      effectId: string;
+      effectLabel: string;
+      sourceActorId?: string;
+      saveType: SaveType;
+      dc: number;
+      descriptor?: "fear" | "sleep" | "mind-affecting" | "paralysis" | "poison" | "disease";
+      school?: string;
+      turnKey: string;
+      round: number;
+      turnIndex: number;
+      rulesVersion: CombatRuleVersion;
+    }
+  | {
+      kind: "p2-glitterdust-save";
+      casterId: string;
+      targetId: string;
+      effectId: string;
+      spellLevel: number;
+      dc: number;
+      cl: number;
+      durationRounds: number;
+      rulesVersion: CombatRuleVersion;
+    }
+  | {
+      kind: "p2-silence-save";
+      casterId: string;
+      targetId: string;
+      spellLevel: number;
+      dc: number;
+      cl: number;
+      radiusFeet: number;
+      durationRounds: number;
+      rulesVersion: CombatRuleVersion;
+    }
+  | {
+      kind: "p2-blindness-deafness-save";
+      casterId: string;
+      targetId: string;
+      chosenCondition: "blinded" | "deafened";
+      spellLevel: number;
+      dc: number;
+      cl: number;
+      rulesVersion: CombatRuleVersion;
+    }
+  | {
+      kind: "p2-charm-person-save";
+      casterId: string;
+      targetId: string;
+      spellLevel: number;
+      dc: number;
+      cl: number;
+      durationRounds: number;
+      threatenedBonus: boolean;
+      gmAuthorizedPcControl: boolean;
+      rulesVersion: CombatRuleVersion;
+    }
+  | {
+      kind: "p2-dominate-person-save";
+      casterId: string;
+      targetId: string;
+      spellLevel: number;
+      dc: number;
+      cl: number;
+      durationRounds: number;
+      gmAuthorizedPcControl: boolean;
+      rulesVersion: CombatRuleVersion;
+    }
+  | {
+      kind: "p2-dominate-against-nature-save";
+      casterId: string;
+      targetId: string;
+      effectId: string;
+      dc: number;
+      rulesVersion: CombatRuleVersion;
     };
 
 export interface PendingRollRequest {

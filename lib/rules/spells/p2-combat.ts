@@ -1,8 +1,20 @@
 import { abilityModifier } from "../character";
-import { effectiveSaveBreakdownDetailed, SAVE_LABEL } from "../checks";
+import {
+  effectiveSaveBreakdown,
+  effectiveSaveBreakdownDetailed,
+  immunityReasonForSave,
+  SAVE_LABEL,
+  type SaveContext,
+} from "../checks";
 import { addCondition, hasCondition, removeCondition } from "../conditions";
 import { rollD20, rollDice, rollDie, type Rng } from "../dice";
 import { distanceFeet, keyOf } from "../grid";
+import {
+  enqueuePendingRoll,
+  findRollRequest,
+  shouldPromptInteractiveRollForCombatant,
+} from "../interactive-rolls/core";
+import type { RollContinuation } from "../interactive-rolls/types";
 import { effectiveAbilityScore, resolveOpposedCheck } from "../combat/maneuvers";
 import { hasBlindsightOnTarget } from "../combat-vision";
 import { syncLegacyCombatantBuffFields } from "../stat-breakdowns";
@@ -81,6 +93,467 @@ export interface P2ResolutionHooks {
     rng: Rng,
   ) => void;
   allowGmArbitrationOnPc?: boolean;
+  nowMs?: number;
+  magicCircleEvilBonusFn?: (state: CombatState, target: Combatant, caster: Combatant) => number;
+}
+
+function p2SaveBanner(
+  saveType: SaveType,
+  sourceLabel: string,
+): { title: string; narrative: string; tooltip: string } {
+  const label = SAVE_LABEL[saveType];
+  if (saveType === "will") {
+    return {
+      title: `Vontade — Resistir a ${sourceLabel}!`,
+      narrative: `Role Vontade para resistir ao efeito de ${sourceLabel}.`,
+      tooltip:
+        "Teste de Vontade (SRD 3.5): 20 natural passa automaticamente, 1 natural falha automaticamente.",
+    };
+  }
+  if (saveType === "fort") {
+    return {
+      title: `Fortitude — Resistir a ${sourceLabel}!`,
+      narrative: `Role Fortitude para resistir ao efeito de ${sourceLabel}.`,
+      tooltip:
+        "Teste de Fortitude (SRD 3.5): 20 natural passa automaticamente, 1 natural falha automaticamente.",
+    };
+  }
+  return {
+    title: `${label} — Resistir a ${sourceLabel}!`,
+    narrative: `Role ${label} para resistir ao efeito de ${sourceLabel}.`,
+    tooltip: `Teste de ${label} (SRD 3.5): 20 natural passa automaticamente, 1 natural falha automaticamente.`,
+  };
+}
+
+function shouldPromptP2InteractiveSave(
+  state: CombatState,
+  target: Combatant,
+): boolean {
+  return Boolean(
+    state.interactiveRolls?.enabled &&
+      shouldPromptInteractiveRollForCombatant(state, target),
+  );
+}
+
+function tryEnqueueP2SpellSave(input: {
+  state: CombatState;
+  actor: Combatant;
+  target: Combatant;
+  spellId: string;
+  spellName: string;
+  saveType: SaveType;
+  dc: number;
+  school?: string;
+  descriptor?: "fear" | "sleep" | "mind-affecting" | "paralysis" | "poison" | "disease";
+  extraBonus?: { label: string; value: number };
+  groupId?: string;
+  continuation: RollContinuation;
+  hooks: Pick<P2ResolutionHooks, "logFn" | "nowMs" | "magicCircleEvilBonusFn">;
+}): "queued" | "immune" | "sync" {
+  const { state, actor, target, spellId, spellName, saveType, dc, school, descriptor, extraBonus, groupId, continuation, hooks } = input;
+  if (!shouldPromptP2InteractiveSave(state, target)) {
+    return "sync";
+  }
+  const saveCtx: SaveContext = {
+    source: "spell",
+    school,
+    descriptor,
+    sourceLabel: spellName,
+    ...(hooks.magicCircleEvilBonusFn
+      ? { magicCircleEvilBonus: hooks.magicCircleEvilBonusFn(state, target, actor) }
+      : {}),
+    ...(extraBonus ? { extraBonus } : {}),
+  };
+  const immuneReason = immunityReasonForSave(target, saveCtx);
+  if (immuneReason) {
+    hooks.logFn({
+      type: "save",
+      actorId: actor.id,
+      targetId: target.id,
+      saveType,
+      dc,
+      check: {
+        kind: "save",
+        saveType,
+        actorId: actor.id,
+        targetId: target.id,
+        sourceLabel: spellName,
+        dice: [],
+        bonus: 0,
+        modifiers: [],
+        total: 0,
+        dc,
+        status: "immune",
+        appliedSummary: immuneReason,
+        rulesVersion: rulesVersionOf(state),
+      },
+      message: `${target.name} é imune (${immuneReason}).`,
+    });
+    return "immune";
+  }
+  const bd = effectiveSaveBreakdown(target, saveType, saveCtx);
+  const banner = p2SaveBanner(saveType, spellName);
+  enqueuePendingRoll(state.interactiveRolls!, {
+    ...(groupId ? { groupId } : {}),
+    kind: "save",
+    subkind: saveType,
+    actor: target,
+    dieSides: 20,
+    bonus: bd.total,
+    modifiers: bd.modifiers,
+    dc,
+    saveType,
+    sourceActorId: actor.id,
+    sourceActorName: actor.name,
+    sourceRef: spellId,
+    title: banner.title,
+    narrative: banner.narrative,
+    tooltip: banner.tooltip,
+    nowMs: hooks.nowMs,
+    blocksTurnProgression: true,
+    continuation,
+  });
+  return "queued";
+}
+
+export function createP2SilenceZone(input: {
+  state: CombatState;
+  casterId: string;
+  casterName: string;
+  center: Position;
+  anchorTarget?: Combatant;
+  dc: number;
+  cl: number;
+  radiusFeet: number;
+  durationRounds: number;
+  collectBurstCellsFn: P2ResolutionHooks["collectBurstCellsFn"];
+  logFn: P2ResolutionHooks["logFn"];
+}): void {
+  const { state, casterId, casterName, center, anchorTarget, dc, cl, radiusFeet, durationRounds, collectBurstCellsFn, logFn } = input;
+  const cells = collectBurstCellsFn(state, center, radiusFeet);
+  const zone: CombatZone = {
+    id: `zone-silence-${state.round}-${state.log.length}`,
+    kind: "silence",
+    cells,
+    expiresRound: state.round + durationRounds,
+    sourceActorId: casterId,
+    dc,
+    label: "Silêncio",
+    spellId: "silence",
+    casterLevel: cl,
+    dispellable: true,
+    school: "illusion",
+    origin: { ...center },
+    radiusFeet,
+    ...(anchorTarget ? { anchorActorId: anchorTarget.id } : {}),
+  };
+  state.zones = [...(state.zones ?? []), zone];
+  logFn({
+    type: "cast",
+    actorId: casterId,
+    ...(anchorTarget ? { targetId: anchorTarget.id } : {}),
+    tag: "silence",
+    message: anchorTarget
+      ? `${casterName} centra Silêncio sobre ${anchorTarget.name} (emanação móvel 6 m · ${cl} min).`
+      : `${casterName} cria zona de Silêncio em (${center.x},${center.y}) (emanação estacionária 6 m · ${cl} min · sem TR/RM).`,
+  });
+}
+
+export function applyP2GlitterdustOutlineEffect(input: {
+  state: CombatState;
+  casterId: string;
+  victim: Combatant;
+  effectId: string;
+  dc: number;
+  cl: number;
+  spellLevel: number;
+  durationRounds: number;
+  blinded: boolean;
+  rulesVersion: CombatRuleVersion;
+  applyActiveEffectFn: P2ResolutionHooks["applyActiveEffectFn"];
+}): void {
+  const { state, casterId, victim, effectId, dc, cl, spellLevel, durationRounds, blinded, rulesVersion, applyActiveEffectFn } = input;
+  applyActiveEffectFn(victim, {
+    id: effectId,
+    effectSpecId: "spell:glitterdust",
+    rulesVersion,
+    sourceActorId: casterId,
+    appliedRound: state.round,
+    durationKind: "rounds",
+    durationRounds,
+    remainingRounds: durationRounds,
+    durationSeconds: durationRounds * 6,
+    remainingSeconds: durationRounds * 6,
+    conditions: blinded ? ["blinded"] : [],
+    dc,
+    label: "Poeira Ofuscante",
+    sourceLabel: "Magia",
+    description: blinded
+      ? "Cego e coberto por poeira brilhante (delineia invisibilidade; −40 Esconder-se)."
+      : "Coberto por poeira brilhante (delineia invisibilidade; −40 Esconder-se).",
+    casterLevel: cl,
+    spellLevel,
+    dispellable: true,
+    school: "conjuration",
+    glitterdustOutlined: true,
+    hidePenalty: -40,
+  });
+}
+
+export function applyP2GlitterdustBlindnessOnEffect(input: {
+  casterId: string;
+  victim: Combatant;
+  effectId: string;
+  durationRounds: number;
+  logFn: P2ResolutionHooks["logFn"];
+}): boolean {
+  const { casterId, victim, effectId, durationRounds, logFn } = input;
+  if (victim.blindnessImmune || hasCondition(victim, "dead") || victim.hp <= -10) {
+    return false;
+  }
+  const existing = (victim.activeEffects ?? []).find((e) => e.id === effectId);
+  if (!existing) {
+    // O efeito de delineamento foi dissipado/removido antes da resolução do save
+    return false;
+  }
+  if (!existing.conditions.includes("blinded")) {
+    existing.conditions = [...existing.conditions, "blinded"];
+  }
+  existing.description =
+    "Cego e coberto por poeira brilhante (delineia invisibilidade; −40 Esconder-se).";
+  addCondition(victim, "blinded");
+  syncLegacyCombatantBuffFields(victim);
+  logFn({
+    type: "condition",
+    actorId: casterId,
+    targetId: victim.id,
+    tag: "blinded",
+    message: `${victim.name} é coberto por Poeira Ofuscante, fica cego e delineado (−40 Esconder-se · ${durationRounds} rodadas).`,
+  });
+  return true;
+}
+
+export function applyP2BlindnessDeafnessEffect(input: {
+  state: CombatState;
+  casterId: string;
+  target: Combatant;
+  chosenCondition: "blinded" | "deafened";
+  dc: number;
+  cl: number;
+  spellLevel: number;
+  rulesVersion: CombatRuleVersion;
+  applyActiveEffectFn: P2ResolutionHooks["applyActiveEffectFn"];
+  logFn: P2ResolutionHooks["logFn"];
+}): void {
+  const { state, casterId, target, chosenCondition, dc, cl, spellLevel, rulesVersion, applyActiveEffectFn, logFn } = input;
+  if (chosenCondition === "blinded" && target.blindnessImmune) return;
+  applyActiveEffectFn(target, {
+    id: `eff-blindness-deafness-${chosenCondition}-${target.id}-${state.round}-${state.log.length}`,
+    effectSpecId: `spell:blindness-deafness:${chosenCondition}`,
+    rulesVersion,
+    sourceActorId: casterId,
+    appliedRound: state.round,
+    durationKind: "permanent",
+    durationRounds: null,
+    remainingRounds: null,
+    conditions: [chosenCondition],
+    dc,
+    label: chosenCondition === "blinded" ? "Cegueira (Cegueira/Surdez)" : "Surdez (Cegueira/Surdez)",
+    sourceLabel: "Magia",
+    description:
+      chosenCondition === "blinded"
+        ? "Cego permanentemente (−2 CA, perde DES na CA, 50% falha em ataques, visão bloqueada)."
+        : "Surdo permanentemente (20% falha em magias verbais, −4 iniciativa).",
+    casterLevel: cl,
+    spellLevel,
+    dispellable: true,
+    school: "necromancy",
+    saveType: "fort",
+  });
+  logFn({
+    type: "condition",
+    actorId: casterId,
+    targetId: target.id,
+    tag: chosenCondition,
+    message: `${target.name} sofre ${chosenCondition === "blinded" ? "cegueira" : "surdez"} permanente por Cegueira/Surdez.`,
+  });
+}
+
+export function applyP2HoldMonsterEffect(input: {
+  state: CombatState;
+  casterId: string;
+  target: Combatant;
+  dc: number;
+  cl: number;
+  spellLevel: number;
+  durationRounds: number;
+  rulesVersion: CombatRuleVersion;
+  applyActiveEffectFn: P2ResolutionHooks["applyActiveEffectFn"];
+  logFn: P2ResolutionHooks["logFn"];
+}): void {
+  const { state, casterId, target, dc, cl, spellLevel, durationRounds, rulesVersion, applyActiveEffectFn, logFn } = input;
+  if (hasFreedomOfMovement(target)) {
+    logFn({
+      type: "info",
+      actorId: casterId,
+      targetId: target.id,
+      message: `Movimentação Livre protege ${target.name} contra a paralisia de Imobilizar Monstro.`,
+    });
+    return;
+  }
+  applyActiveEffectFn(target, {
+    id: `eff-hold-monster-${target.id}-${state.round}-${state.log.length}`,
+    effectSpecId: "spell:hold-monster",
+    rulesVersion,
+    sourceActorId: casterId,
+    appliedRound: state.round,
+    durationKind: "rounds",
+    durationRounds,
+    remainingRounds: durationRounds,
+    durationSeconds: durationRounds * 6,
+    remainingSeconds: durationRounds * 6,
+    conditions: ["paralyzed"],
+    dc,
+    label: "Imobilizar Monstro",
+    sourceLabel: "Magia",
+    description: `Paralisado (${durationRounds} rodadas; novo teste de Vontade CD ${dc} como ação completa a cada turno).`,
+    casterLevel: cl,
+    spellLevel,
+    dispellable: true,
+    school: "enchantment",
+    saveType: "will",
+    repeatedSave: {
+      save: "will",
+      dc,
+      timing: "on-turn-full-round",
+      descriptor: "mind-affecting",
+      school: "enchantment",
+      sourceLabel: "Imobilizar Monstro (novo TR)",
+    },
+  });
+  logFn({
+    type: "condition",
+    actorId: casterId,
+    targetId: target.id,
+    tag: "paralyzed",
+    message: `${target.name} fica paralisado por Imobilizar Monstro (${durationRounds} rodadas · novo TR de Vontade CD ${dc} por turno).`,
+  });
+}
+
+export function applyP2CharmPersonEffect(input: {
+  state: CombatState;
+  casterId: string;
+  casterName: string;
+  casterTeam: Combatant["team"];
+  target: Combatant;
+  dc: number;
+  cl: number;
+  spellLevel: number;
+  durationRounds: number;
+  rulesVersion: CombatRuleVersion;
+  applyActiveEffectFn: P2ResolutionHooks["applyActiveEffectFn"];
+  logFn: P2ResolutionHooks["logFn"];
+}): void {
+  const { state, casterId, casterName, casterTeam, target, dc, cl, spellLevel, durationRounds, rulesVersion, applyActiveEffectFn, logFn } = input;
+  const isRealPc = Boolean(target.ownerId) || target.kind === "pc";
+  const suppressedNow = hasProtectionFromEvilMentalSuppression(state, target);
+  applyActiveEffectFn(target, {
+    id: `eff-charm-person-${target.id}-${state.round}-${state.log.length}`,
+    effectSpecId: "spell:charm-person",
+    rulesVersion,
+    sourceActorId: casterId,
+    appliedRound: state.round,
+    durationKind: "hours",
+    durationRounds,
+    remainingRounds: durationRounds,
+    durationSeconds: durationRounds * 6,
+    remainingSeconds: durationRounds * 6,
+    conditions: [],
+    dc,
+    label: "Enfeitiçar Pessoa",
+    sourceLabel: "Magia",
+    description: isRealPc
+      ? `Atitude amistosa com ${casterName} (arbitragem de cena/GM; nunca transfere controle do PC; quebra se ameaçado/atacado).`
+      : `Atitude amistosa com ${casterName} (não ataca o conjurador; quebra imediatamente se ameaçado/atacado pelo grupo).`,
+    casterLevel: cl,
+    spellLevel,
+    dispellable: true,
+    school: "enchantment",
+    saveType: "will",
+    mentalInfluence: {
+      kind: "charm",
+      controllerActorId: casterId,
+      controllerTeam: casterTeam,
+      requiresGmArbitration: isRealPc,
+      brokenOnThreat: true,
+      suppressedByProtectionFromEvil: true,
+    },
+  });
+  logFn({
+    type: "condition",
+    actorId: casterId,
+    targetId: target.id,
+    tag: "charmed",
+    message: `${target.name} fica enfeitiçado por ${casterName} (${cl} h)${suppressedNow ? " — influência atualmente suprimida por Proteção contra o Mal" : ""}.`,
+  });
+}
+
+export function applyP2DominatePersonEffect(input: {
+  state: CombatState;
+  casterId: string;
+  casterName: string;
+  casterTeam: Combatant["team"];
+  target: Combatant;
+  dc: number;
+  cl: number;
+  spellLevel: number;
+  durationRounds: number;
+  rulesVersion: CombatRuleVersion;
+  applyActiveEffectFn: P2ResolutionHooks["applyActiveEffectFn"];
+  logFn: P2ResolutionHooks["logFn"];
+}): void {
+  const { state, casterId, casterName, casterTeam, target, dc, cl, spellLevel, durationRounds, rulesVersion, applyActiveEffectFn, logFn } = input;
+  const isRealPc = Boolean(target.ownerId) || target.kind === "pc";
+  const suppressedNow = hasProtectionFromEvilMentalSuppression(state, target);
+  applyActiveEffectFn(target, {
+    id: `eff-dominate-person-${target.id}-${state.round}-${state.log.length}`,
+    effectSpecId: "spell:dominate-person",
+    rulesVersion,
+    sourceActorId: casterId,
+    appliedRound: state.round,
+    durationKind: "days",
+    durationRounds,
+    remainingRounds: durationRounds,
+    durationSeconds: durationRounds * 6,
+    remainingSeconds: durationRounds * 6,
+    conditions: [],
+    dc,
+    label: "Dominar Pessoa",
+    sourceLabel: "Magia",
+    description: isRealPc
+      ? `Vínculo telepático sob arbitragem explícita do Mestre (dono do PC preservado; ordens autodestrutivas bloqueadas; +2 Vontade contra a natureza).`
+      : `Dominado por ${casterName} (${cl} dia(s) · ordens via ação de movimento; autodestrutivas bloqueadas; +2 Vontade contra a natureza).`,
+    casterLevel: cl,
+    spellLevel,
+    dispellable: true,
+    school: "enchantment",
+    saveType: "will",
+    mentalInfluence: {
+      kind: "dominate",
+      controllerActorId: casterId,
+      controllerTeam: casterTeam,
+      directive: "stand-still",
+      requiresGmArbitration: isRealPc,
+      suppressedByProtectionFromEvil: true,
+    },
+  });
+  logFn({
+    type: "condition",
+    actorId: casterId,
+    targetId: target.id,
+    tag: "dominated",
+    message: `${target.name} é dominado por ${casterName} (${cl} dia(s))${suppressedNow ? " — controle atualmente suprimido por Proteção contra o Mal" : isRealPc ? " — arbitragem do Mestre (sem transferência de dono do PC)" : ""}.`,
+  });
 }
 
 function rulesVersionOf(state: CombatState): CombatRuleVersion {
@@ -528,12 +1001,39 @@ export function resolveP2ControlEffect(input: {
       throw new Error("Alvo ou ponto fora de alcance ou sem linha de efeito para Silêncio.");
     }
 
+    const durationRounds = Math.max(1, 10 * cl);
+    const radius = spell.radiusFeet ?? 20;
+    const dc = hooks.spellDcFn(castActor, spell.level, spell.school);
+
     if (focusTarget) {
       const unwilling = focusTarget.team !== actor.team;
       if (unwilling || focusTarget.id !== actor.id) {
         if (hooks.spellResistedFn(state, castActor, focusTarget, rng, true, "silence")) return;
       }
       if (unwilling) {
+        const queued = tryEnqueueP2SpellSave({
+          state,
+          actor,
+          target: focusTarget,
+          spellId: spell.id,
+          spellName: spell.name,
+          saveType: "will",
+          dc,
+          school: spell.school,
+          continuation: {
+            kind: "p2-silence-save",
+            casterId: actor.id,
+            targetId: focusTarget.id,
+            spellLevel: spell.level,
+            dc,
+            cl,
+            radiusFeet: radius,
+            durationRounds,
+            rulesVersion,
+          },
+          hooks,
+        });
+        if (queued === "queued" || queued === "immune") return;
         const saved = hooks.spellSaveFn(state, castActor, focusTarget, spell.level, "will", rng, spell.school, {
           sourceLabel: spell.name,
         });
@@ -541,34 +1041,18 @@ export function resolveP2ControlEffect(input: {
       }
     }
 
-    const durationRounds = Math.max(1, 10 * cl);
-    const radius = spell.radiusFeet ?? 20;
-    const cells = hooks.collectBurstCellsFn(state, center, radius);
-    const zone: CombatZone = {
-      id: `zone-silence-${state.round}-${state.log.length}`,
-      kind: "silence",
-      cells,
-      expiresRound: state.round + durationRounds,
-      sourceActorId: actor.id,
-      dc: hooks.spellDcFn(castActor, spell.level, spell.school),
-      label: "Silêncio",
-      spellId: "silence",
-      casterLevel: cl,
-      dispellable: true,
-      school: "illusion",
-      origin: { ...center },
+    createP2SilenceZone({
+      state,
+      casterId: actor.id,
+      casterName: actor.name,
+      center,
+      anchorTarget: focusTarget,
+      dc,
+      cl,
       radiusFeet: radius,
-      ...(focusTarget ? { anchorActorId: focusTarget.id } : {}),
-    };
-    state.zones = [...(state.zones ?? []), zone];
-    hooks.logFn({
-      type: "cast",
-      actorId: actor.id,
-      ...(focusTarget ? { targetId: focusTarget.id } : {}),
-      tag: "silence",
-      message: focusTarget
-        ? `${actor.name} centra Silêncio sobre ${focusTarget.name} (emanação móvel 6 m · ${cl} min).`
-        : `${actor.name} cria zona de Silêncio em (${center.x},${center.y}) (emanação estacionária 6 m · ${cl} min · sem TR/RM).`,
+      durationRounds,
+      collectBurstCellsFn: hooks.collectBurstCellsFn,
+      logFn: hooks.logFn,
     });
     return;
   }
@@ -598,6 +1082,7 @@ export function resolveP2ControlEffect(input: {
     }
     const radius = spell.radiusFeet ?? 10;
     const dur = Math.max(1, cl);
+    const dc = hooks.spellDcFn(castActor, spell.level, spell.school);
     const spreadCells = new Set(hooks.collectBurstCellsFn(state, center, radius));
     const affected = state.combatants.filter(
       (c) =>
@@ -614,35 +1099,101 @@ export function resolveP2ControlEffect(input: {
       });
       return;
     }
-    for (const victim of affected) {
+    const groupId = `p2-glitterdust:r${state.round}:${state.interactiveRolls?.nextSeq ?? state.log.length}`;
+    for (let idx = 0; idx < affected.length; idx += 1) {
+      const victim = affected[idx]!;
+      const effectId = `eff-glitterdust-${victim.id}-${state.round}-${state.log.length}-${idx}`;
+      // SRD 3.5: o delineamento (−40 Esconder-se / anula ocultação de invisibilidade) ocorre SEMPRE, SEM teste!
+      if (victim.blindnessImmune) {
+        applyP2GlitterdustOutlineEffect({
+          state,
+          casterId: actor.id,
+          victim,
+          effectId,
+          dc,
+          cl,
+          spellLevel: spell.level,
+          durationRounds: dur,
+          blinded: false,
+          rulesVersion,
+          applyActiveEffectFn: hooks.applyActiveEffectFn,
+        });
+        hooks.logFn({
+          type: "condition",
+          actorId: actor.id,
+          targetId: victim.id,
+          tag: "glitterdust-outlined",
+          message: `${victim.name} é imune à cegueira, mas permanece delineado por Poeira Ofuscante (−40 Esconder-se · ${dur} rodadas).`,
+        });
+        continue;
+      }
+
+      if (shouldPromptP2InteractiveSave(state, victim)) {
+        applyP2GlitterdustOutlineEffect({
+          state,
+          casterId: actor.id,
+          victim,
+          effectId,
+          dc,
+          cl,
+          spellLevel: spell.level,
+          durationRounds: dur,
+          blinded: false,
+          rulesVersion,
+          applyActiveEffectFn: hooks.applyActiveEffectFn,
+        });
+        const queued = tryEnqueueP2SpellSave({
+          state,
+          actor,
+          target: victim,
+          spellId: spell.id,
+          spellName: spell.name,
+          saveType: "will",
+          dc,
+          school: spell.school,
+          groupId,
+          continuation: {
+            kind: "p2-glitterdust-save",
+            casterId: actor.id,
+            targetId: victim.id,
+            effectId,
+            spellLevel: spell.level,
+            dc,
+            cl,
+            durationRounds: dur,
+            rulesVersion,
+          },
+          hooks,
+        });
+        hooks.logFn({
+          type: "condition",
+          actorId: actor.id,
+          targetId: victim.id,
+          tag: "glitterdust-outlined",
+          message:
+            queued === "queued"
+              ? `${victim.name} é delineado por Poeira Ofuscante (−40 Esconder-se · ${dur} rodadas · aguardando Vontade contra cegueira).`
+              : `${victim.name} é delineado por Poeira Ofuscante (−40 Esconder-se · ${dur} rodadas).`,
+        });
+        continue;
+      }
+
       const saved = hooks.spellSaveFn(state, castActor, victim, spell.level, "will", rng, spell.school, {
         sourceLabel: spell.name,
       });
       const blinded = !saved && !victim.blindnessImmune;
-      hooks.applyActiveEffectFn(victim, {
-        id: `eff-glitterdust-${victim.id}-${state.round}-${state.log.length}`,
-        effectSpecId: "spell:glitterdust",
-        rulesVersion,
-        sourceActorId: actor.id,
-        appliedRound: state.round,
-        durationKind: "rounds",
-        durationRounds: dur,
-        remainingRounds: dur,
-        durationSeconds: dur * 6,
-        remainingSeconds: dur * 6,
-        conditions: blinded ? ["blinded"] : [],
-        dc: hooks.spellDcFn(castActor, spell.level, spell.school),
-        label: "Poeira Ofuscante",
-        sourceLabel: "Magia",
-        description: blinded
-          ? "Cego e coberto por poeira brilhante (delineia invisibilidade; −40 Esconder-se)."
-          : "Coberto por poeira brilhante (delineia invisibilidade; −40 Esconder-se).",
-        casterLevel: cl,
+      applyP2GlitterdustOutlineEffect({
+        state,
+        casterId: actor.id,
+        victim,
+        effectId,
+        dc,
+        cl,
         spellLevel: spell.level,
-        dispellable: true,
-        school: "conjuration",
-        glitterdustOutlined: true,
-        hidePenalty: -40,
+        durationRounds: dur,
+        blinded,
+        rulesVersion,
+        applyActiveEffectFn: hooks.applyActiveEffectFn,
       });
       hooks.logFn({
         type: "condition",
@@ -684,39 +1235,44 @@ export function resolveP2ControlEffect(input: {
       return;
     }
     if (hooks.spellResistedFn(state, castActor, target, rng, false, spell.id)) return;
+    const dc = hooks.spellDcFn(castActor, spell.level, spell.school);
+    const queued = tryEnqueueP2SpellSave({
+      state,
+      actor,
+      target,
+      spellId: spell.id,
+      spellName: spell.name,
+      saveType: "fort",
+      dc,
+      school: spell.school,
+      continuation: {
+        kind: "p2-blindness-deafness-save",
+        casterId: actor.id,
+        targetId: target.id,
+        chosenCondition,
+        spellLevel: spell.level,
+        dc,
+        cl,
+        rulesVersion,
+      },
+      hooks,
+    });
+    if (queued === "queued" || queued === "immune") return;
     const saved = hooks.spellSaveFn(state, castActor, target, spell.level, "fort", rng, spell.school, {
       sourceLabel: spell.name,
     });
     if (saved) return;
-    hooks.applyActiveEffectFn(target, {
-      id: `eff-blindness-deafness-${chosenCondition}-${target.id}-${state.round}-${state.log.length}`,
-      effectSpecId: `spell:blindness-deafness:${chosenCondition}`,
-      rulesVersion,
-      sourceActorId: actor.id,
-      appliedRound: state.round,
-      durationKind: "permanent",
-      durationRounds: null,
-      remainingRounds: null,
-      conditions: [chosenCondition],
-      dc: hooks.spellDcFn(castActor, spell.level, spell.school),
-      label: chosenCondition === "blinded" ? "Cegueira (Cegueira/Surdez)" : "Surdez (Cegueira/Surdez)",
-      sourceLabel: "Magia",
-      description:
-        chosenCondition === "blinded"
-          ? "Cego permanentemente (−2 CA, perde DES na CA, 50% falha em ataques, visão bloqueada)."
-          : "Surdo permanentemente (20% falha em magias verbais, −4 iniciativa).",
-      casterLevel: cl,
+    applyP2BlindnessDeafnessEffect({
+      state,
+      casterId: actor.id,
+      target,
+      chosenCondition,
+      dc,
+      cl,
       spellLevel: spell.level,
-      dispellable: true,
-      school: "necromancy",
-      saveType: "fort",
-    });
-    hooks.logFn({
-      type: "condition",
-      actorId: actor.id,
-      targetId: target.id,
-      tag: chosenCondition,
-      message: `${target.name} sofre ${chosenCondition === "blinded" ? "cegueira" : "surdez"} permanente por Cegueira/Surdez.`,
+      rulesVersion,
+      applyActiveEffectFn: hooks.applyActiveEffectFn,
+      logFn: hooks.logFn,
     });
     return;
   }
@@ -744,48 +1300,46 @@ export function resolveP2ControlEffect(input: {
     }
     if (hooks.spellResistedFn(state, castActor, target, rng, false, spell.id)) return;
     const dc = hooks.spellDcFn(castActor, spell.level, spell.school);
+    const dur = Math.max(1, cl);
+    const queued = tryEnqueueP2SpellSave({
+      state,
+      actor,
+      target,
+      spellId: spell.id,
+      spellName: spell.name,
+      saveType: "will",
+      dc,
+      school: spell.school,
+      descriptor: "mind-affecting",
+      continuation: {
+        kind: "p2-hold-monster-save",
+        casterId: actor.id,
+        targetId: target.id,
+        spellLevel: spell.level,
+        dc,
+        cl,
+        durationRounds: dur,
+        rulesVersion,
+      },
+      hooks,
+    });
+    if (queued === "queued" || queued === "immune") return;
     const saved = hooks.spellSaveFn(state, castActor, target, spell.level, "will", rng, spell.school, {
       sourceLabel: spell.name,
       descriptor: "mind-affecting",
     });
     if (saved) return;
-    const dur = Math.max(1, cl);
-    hooks.applyActiveEffectFn(target, {
-      id: `eff-hold-monster-${target.id}-${state.round}-${state.log.length}`,
-      effectSpecId: "spell:hold-monster",
-      rulesVersion,
-      sourceActorId: actor.id,
-      appliedRound: state.round,
-      durationKind: "rounds",
-      durationRounds: dur,
-      remainingRounds: dur,
-      durationSeconds: dur * 6,
-      remainingSeconds: dur * 6,
-      conditions: ["paralyzed"],
+    applyP2HoldMonsterEffect({
+      state,
+      casterId: actor.id,
+      target,
       dc,
-      label: "Imobilizar Monstro",
-      sourceLabel: "Magia",
-      description: `Paralisado (${dur} rodadas; novo teste de Vontade CD ${dc} como ação completa a cada turno).`,
-      casterLevel: cl,
+      cl,
       spellLevel: spell.level,
-      dispellable: true,
-      school: "enchantment",
-      saveType: "will",
-      repeatedSave: {
-        save: "will",
-        dc,
-        timing: "on-turn-full-round",
-        descriptor: "mind-affecting",
-        school: "enchantment",
-        sourceLabel: "Imobilizar Monstro (novo TR)",
-      },
-    });
-    hooks.logFn({
-      type: "condition",
-      actorId: actor.id,
-      targetId: target.id,
-      tag: "paralyzed",
-      message: `${target.name} fica paralisado por Imobilizar Monstro (${dur} rodadas · novo TR de Vontade CD ${dc} por turno).`,
+      durationRounds: dur,
+      rulesVersion,
+      applyActiveEffectFn: hooks.applyActiveEffectFn,
+      logFn: hooks.logFn,
     });
     return;
   }
@@ -809,56 +1363,57 @@ export function resolveP2ControlEffect(input: {
       throw new Error(ctrlErr);
     }
     if (hooks.spellResistedFn(state, castActor, target, rng, false, spell.id)) return;
+    const dc = hooks.spellDcFn(castActor, spell.level, spell.school);
+    const durRounds = Math.max(1, 600 * cl);
     const threatened = isCharmTargetThreatenedOrAttacked(state, actor, target);
+    const extraBonus = threatened
+      ? { label: "ameaçado/atacado (Enfeitiçar)", value: 5 }
+      : undefined;
+    const queued = tryEnqueueP2SpellSave({
+      state,
+      actor,
+      target,
+      spellId: spell.id,
+      spellName: spell.name,
+      saveType: "will",
+      dc,
+      school: spell.school,
+      descriptor: "mind-affecting",
+      extraBonus,
+      continuation: {
+        kind: "p2-charm-person-save",
+        casterId: actor.id,
+        targetId: target.id,
+        spellLevel: spell.level,
+        dc,
+        cl,
+        durationRounds: durRounds,
+        threatenedBonus: threatened,
+        gmAuthorizedPcControl: Boolean(hooks.allowGmArbitrationOnPc),
+        rulesVersion,
+      },
+      hooks,
+    });
+    if (queued === "queued" || queued === "immune") return;
     const saved = hooks.spellSaveFn(state, castActor, target, spell.level, "will", rng, spell.school, {
       sourceLabel: spell.name,
       descriptor: "mind-affecting",
-      ...(threatened
-        ? { extraBonus: { label: "ameaçado/atacado (Enfeitiçar)", value: 5 } }
-        : {}),
+      ...(extraBonus ? { extraBonus } : {}),
     });
     if (saved) return;
-    const durRounds = Math.max(1, 600 * cl);
-    const isRealPc = Boolean(target.ownerId) || target.kind === "pc";
-    const suppressedNow = hasProtectionFromEvilMentalSuppression(state, target);
-    hooks.applyActiveEffectFn(target, {
-      id: `eff-charm-person-${target.id}-${state.round}-${state.log.length}`,
-      effectSpecId: "spell:charm-person",
-      rulesVersion,
-      sourceActorId: actor.id,
-      appliedRound: state.round,
-      durationKind: "hours",
-      durationRounds: durRounds,
-      remainingRounds: durRounds,
-      durationSeconds: durRounds * 6,
-      remainingSeconds: durRounds * 6,
-      conditions: [],
-      dc: hooks.spellDcFn(castActor, spell.level, spell.school),
-      label: "Enfeitiçar Pessoa",
-      sourceLabel: "Magia",
-      description: isRealPc
-        ? `Atitude amistosa com ${actor.name} (arbitragem de cena/GM; nunca transfere controle do PC; quebra se ameaçado/atacado).`
-        : `Atitude amistosa com ${actor.name} (não ataca o conjurador; quebra imediatamente se ameaçado/atacado pelo grupo).`,
-      casterLevel: cl,
+    applyP2CharmPersonEffect({
+      state,
+      casterId: actor.id,
+      casterName: actor.name,
+      casterTeam: actor.team,
+      target,
+      dc,
+      cl,
       spellLevel: spell.level,
-      dispellable: true,
-      school: "enchantment",
-      saveType: "will",
-      mentalInfluence: {
-        kind: "charm",
-        controllerActorId: actor.id,
-        controllerTeam: actor.team,
-        requiresGmArbitration: isRealPc,
-        brokenOnThreat: true,
-        suppressedByProtectionFromEvil: true,
-      },
-    });
-    hooks.logFn({
-      type: "condition",
-      actorId: actor.id,
-      targetId: target.id,
-      tag: "charmed",
-      message: `${target.name} fica enfeitiçado por ${actor.name} (${cl} h)${suppressedNow ? " — influência atualmente suprimida por Proteção contra o Mal" : ""}.`,
+      durationRounds: durRounds,
+      rulesVersion,
+      applyActiveEffectFn: hooks.applyActiveEffectFn,
+      logFn: hooks.logFn,
     });
     return;
   }
@@ -883,52 +1438,49 @@ export function resolveP2ControlEffect(input: {
     }
     if (hooks.spellResistedFn(state, castActor, target, rng, false, spell.id)) return;
     const dc = hooks.spellDcFn(castActor, spell.level, spell.school);
+    const durRounds = Math.max(1, 14400 * cl);
+    const queued = tryEnqueueP2SpellSave({
+      state,
+      actor,
+      target,
+      spellId: spell.id,
+      spellName: spell.name,
+      saveType: "will",
+      dc,
+      school: spell.school,
+      descriptor: "mind-affecting",
+      continuation: {
+        kind: "p2-dominate-person-save",
+        casterId: actor.id,
+        targetId: target.id,
+        spellLevel: spell.level,
+        dc,
+        cl,
+        durationRounds: durRounds,
+        gmAuthorizedPcControl: Boolean(hooks.allowGmArbitrationOnPc),
+        rulesVersion,
+      },
+      hooks,
+    });
+    if (queued === "queued" || queued === "immune") return;
     const saved = hooks.spellSaveFn(state, castActor, target, spell.level, "will", rng, spell.school, {
       sourceLabel: spell.name,
       descriptor: "mind-affecting",
     });
     if (saved) return;
-    const durRounds = Math.max(1, 14400 * cl);
-    const isRealPc = Boolean(target.ownerId) || target.kind === "pc";
-    const suppressedNow = hasProtectionFromEvilMentalSuppression(state, target);
-    hooks.applyActiveEffectFn(target, {
-      id: `eff-dominate-person-${target.id}-${state.round}-${state.log.length}`,
-      effectSpecId: "spell:dominate-person",
-      rulesVersion,
-      sourceActorId: actor.id,
-      appliedRound: state.round,
-      durationKind: "days",
-      durationRounds: durRounds,
-      remainingRounds: durRounds,
-      durationSeconds: durRounds * 6,
-      remainingSeconds: durRounds * 6,
-      conditions: [],
+    applyP2DominatePersonEffect({
+      state,
+      casterId: actor.id,
+      casterName: actor.name,
+      casterTeam: actor.team,
+      target,
       dc,
-      label: "Dominar Pessoa",
-      sourceLabel: "Magia",
-      description: isRealPc
-        ? `Vínculo telepático sob arbitragem explícita do Mestre (dono do PC preservado; ordens autodestrutivas bloqueadas; +2 Vontade contra a natureza).`
-        : `Dominado por ${actor.name} (${cl} dia(s) · ordens via ação de movimento; autodestrutivas bloqueadas; +2 Vontade contra a natureza).`,
-      casterLevel: cl,
+      cl,
       spellLevel: spell.level,
-      dispellable: true,
-      school: "enchantment",
-      saveType: "will",
-      mentalInfluence: {
-        kind: "dominate",
-        controllerActorId: actor.id,
-        controllerTeam: actor.team,
-        directive: "stand-still",
-        requiresGmArbitration: isRealPc,
-        suppressedByProtectionFromEvil: true,
-      },
-    });
-    hooks.logFn({
-      type: "condition",
-      actorId: actor.id,
-      targetId: target.id,
-      tag: "dominated",
-      message: `${target.name} é dominado por ${actor.name} (${cl} dia(s))${suppressedNow ? " — controle atualmente suprimido por Proteção contra o Mal" : isRealPc ? " — arbitragem do Mestre (sem transferência de dono do PC)" : ""}.`,
+      durationRounds: durRounds,
+      rulesVersion,
+      applyActiveEffectFn: hooks.applyActiveEffectFn,
+      logFn: hooks.logFn,
     });
   }
 }
@@ -1008,6 +1560,105 @@ export function resolveP2MirrorImageInterception(input: {
     });
   }
   return { intercepted: true, destroyed };
+}
+
+/**
+ * Enfileira a resistência repetida de início de turno (ex.: Imobilizar Monstro — ação completa)
+ * quando o alvo paralisado é um jogador humano com rolagens interativas ativas, sem consumir RNG,
+ * sem antecipar tick de duração nem encerrar o turno antes do clique ou timeout.
+ */
+export function tryEnqueueP2RepeatedSaveAtTurnStart(input: {
+  state: CombatState;
+  actor: Combatant;
+  nowMs?: number;
+  magicCircleEvilBonusFn?: (state: CombatState, target: Combatant, caster: Combatant) => number;
+}): { queued: boolean } {
+  const { state, actor, nowMs, magicCircleEvilBonusFn } = input;
+  if (!shouldPromptP2InteractiveSave(state, actor)) {
+    return { queued: false };
+  }
+  if (!canAttemptHoldRepeatedSave(actor)) {
+    return { queued: false };
+  }
+  const turnKey = `${state.round}:${state.turnIndex}:${actor.id}`;
+  const repeatedEffects = (actor.activeEffects ?? []).filter(
+    (e) =>
+      Boolean(e.repeatedSave) &&
+      e.repeatedSave!.timing === "on-turn-full-round" &&
+      e.repeatedSave!.lastAttemptedTurnKey !== turnKey &&
+      !visionMagicSuppressedAt(state, actor),
+  );
+  if (repeatedEffects.length === 0) {
+    return { queued: false };
+  }
+
+  const eff = repeatedEffects[0]!;
+  const spec = buildRepeatedSaveCheckSpec(eff);
+  if (!spec || spec.kind !== "save") {
+    return { queued: false };
+  }
+  const ir = state.interactiveRolls!;
+  const stableId = `roll:p2-hold-repeat:${actor.id}:${eff.id}:r${state.round}:t${state.turnIndex}`;
+  const existing = findRollRequest(ir, stableId);
+  if (existing) {
+    if (existing.isPending) {
+      ir.resumeAfterPending = { kind: "skip-inactive" };
+      return { queued: true };
+    }
+    return { queued: false };
+  }
+
+  const caster = eff.sourceActorId
+    ? state.combatants.find((c) => c.id === eff.sourceActorId)
+    : undefined;
+  const effLabel = eff.label ?? eff.effectSpecId;
+  const saveCtx: SaveContext = {
+    source: "spell",
+    school: spec.school,
+    descriptor: spec.descriptor,
+    sourceLabel: spec.sourceLabel,
+    ...(caster && magicCircleEvilBonusFn
+      ? { magicCircleEvilBonus: magicCircleEvilBonusFn(state, actor, caster) }
+      : {}),
+  };
+  const bd = effectiveSaveBreakdown(actor, spec.saveType, saveCtx);
+  const label = SAVE_LABEL[spec.saveType];
+  enqueuePendingRoll(ir, {
+    id: stableId,
+    kind: "save",
+    subkind: spec.saveType,
+    actor,
+    dieSides: 20,
+    bonus: bd.total,
+    modifiers: bd.modifiers,
+    dc: spec.dc,
+    saveType: spec.saveType,
+    ...(eff.sourceActorId ? { sourceActorId: eff.sourceActorId } : {}),
+    ...(caster ? { sourceActorName: caster.name } : {}),
+    sourceRef: "hold-monster",
+    title: `${label} — Tentar quebrar ${effLabel}!`,
+    narrative: `${actor.name} gasta ação de rodada completa para tentar novo TR de ${label} contra ${effLabel}.`,
+    tooltip: `Teste de ${label} repetido (SRD 3.5): ação completa no turno do alvo; 20 natural passa e 1 natural falha automaticamente.`,
+    nowMs,
+    blocksTurnProgression: true,
+    continuation: {
+      kind: "p2-hold-repeated-save",
+      actorId: actor.id,
+      effectId: eff.id,
+      effectLabel: effLabel,
+      ...(eff.sourceActorId ? { sourceActorId: eff.sourceActorId } : {}),
+      saveType: spec.saveType,
+      dc: spec.dc,
+      ...(spec.descriptor ? { descriptor: spec.descriptor } : {}),
+      ...(spec.school ? { school: spec.school } : {}),
+      turnKey,
+      round: state.round,
+      turnIndex: state.turnIndex,
+      rulesVersion: rulesVersionOf(state),
+    },
+  });
+  ir.resumeAfterPending = { kind: "skip-inactive" };
+  return { queued: true };
 }
 
 /**
@@ -1122,10 +1773,53 @@ export function resolveP2DominateAgainstNatureSave(input: {
   target: Combatant;
   effect: ActiveEffect;
   rng: Rng;
-  hooks: Pick<P2ResolutionHooks, "logFn" | "onEffectsRemovedFn">;
+  hooks: Pick<P2ResolutionHooks, "logFn" | "onEffectsRemovedFn" | "nowMs" | "magicCircleEvilBonusFn">;
 }): boolean {
   const { state, target, effect, rng, hooks } = input;
   const dc = effect.dc ?? 15;
+  const caster = effect.sourceActorId
+    ? state.combatants.find((c) => c.id === effect.sourceActorId)
+    : undefined;
+  if (shouldPromptP2InteractiveSave(state, target)) {
+    const saveCtx: SaveContext = {
+      source: "spell",
+      school: "enchantment",
+      descriptor: "mind-affecting",
+      sourceLabel: "Dominar Pessoa (contra a natureza +2)",
+      extraBonus: { label: "contra a natureza", value: 2 },
+      ...(caster && hooks.magicCircleEvilBonusFn
+        ? { magicCircleEvilBonus: hooks.magicCircleEvilBonusFn(state, target, caster) }
+        : {}),
+    };
+    const bd = effectiveSaveBreakdown(target, "will", saveCtx);
+    enqueuePendingRoll(state.interactiveRolls!, {
+      kind: "save",
+      subkind: "will",
+      actor: target,
+      dieSides: 20,
+      bonus: bd.total,
+      modifiers: bd.modifiers,
+      dc,
+      saveType: "will",
+      ...(effect.sourceActorId ? { sourceActorId: effect.sourceActorId } : {}),
+      ...(caster ? { sourceActorName: caster.name } : {}),
+      sourceRef: "dominate-person",
+      title: "Vontade (+2) — Resistir a ordem contra a natureza!",
+      narrative: `${target.name} recebe novo TR de Vontade (+2) contra Dominar Pessoa.`,
+      tooltip: "SRD 3.5 Dominar Pessoa: ordem contrária à natureza concede novo TR de Vontade com bônus +2.",
+      nowMs: hooks.nowMs,
+      blocksTurnProgression: true,
+      continuation: {
+        kind: "p2-dominate-against-nature-save",
+        casterId: effect.sourceActorId ?? target.id,
+        targetId: target.id,
+        effectId: effect.id,
+        dc,
+        rulesVersion: rulesVersionOf(state),
+      },
+    });
+    return false;
+  }
   const breakdown = effectiveSaveBreakdownDetailed(target, "will", {
     source: "spell",
     school: "enchantment",
@@ -1198,7 +1892,7 @@ export function resolveP2DominateCommand(input: {
   target: Combatant;
   directive: "stand-still" | "fight-for-caster" | "retreat";
   rng: Rng;
-  hooks: Pick<P2ResolutionHooks, "logFn" | "onEffectsRemovedFn">;
+  hooks: Pick<P2ResolutionHooks, "logFn" | "onEffectsRemovedFn" | "nowMs" | "magicCircleEvilBonusFn">;
 }): void {
   const { state, actor, target, directive, rng, hooks } = input;
   const rawDom = (target.activeEffects ?? []).find(

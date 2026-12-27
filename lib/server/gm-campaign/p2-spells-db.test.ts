@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import { combatantFromBuild } from "@/lib/game/build-character";
 import { DEFAULT_GM_CAMPAIGN_SETTINGS } from "@/lib/game/gm-campaign/types";
 import { applyAction, startCombat } from "@/lib/rules/combat/engine";
+import { createInteractiveRollsState, listExpiredRollActions } from "@/lib/rules/interactive-rolls";
 import { describeVisionBadges, resolveVisionProfile } from "@/lib/rules/vision";
 import { arenaPayload } from "@/lib/server/arena-payload";
 import type { CharacterBuild } from "@/lib/rules/types";
@@ -330,6 +331,14 @@ describe.skipIf(!QA_DB_URL)(
             .update(schema.gmEncounterRun)
             .set({ data: runData })
             .where(eq(schema.gmEncounterRun.id, activeRun.id));
+
+          // Resolve fase de iniciativa interativa (cada jogador rola sua própria iniciativa!)
+          for (const req of (await snap()).encounter!.combat.interactiveRolls?.pending ?? []) {
+            await command(req.authorizedOwnerUserId ?? gm.id, {
+              type: "combat_action",
+              action: { type: "resolve-roll", actorId: req.actorId, rollRequestId: req.id },
+            });
+          }
 
           // 5) Contraste ACL/Fog entre Usuário A (sem Visão da Verdade) e Usuário B (com Visão da Verdade)
           const snapUserA = await snapFor(userA.id);
@@ -712,6 +721,88 @@ describe.skipIf(!QA_DB_URL)(
           });
           expect((await saveArena({ ...loadedPvp, combat: afterPvpFog })).ok).toBe(true);
           expect((await saveArena({ ...loadedPvp, combat: afterPvpFog })).ok).toBe(false);
+
+          // 10) Persistência PG de TRs interativos P2: Hold Monster em PvP -> zero RNG antes do clique -> reload DB -> clique idempotente + timeout repetido!
+          const pvpIrBase = (await loadArena(arenaId))!;
+          pvpIrBase.combat.combatants.find((c) => c.id === pvpB.id)!.activeEffects = [];
+          pvpIrBase.combat.zones = [];
+          pvpIrBase.combat.turnIndex = pvpIrBase.combat.initiative.findIndex((i) => i.id === pvpA.id);
+          const pvpAActor = pvpIrBase.combat.combatants.find((c) => c.id === pvpA.id)!;
+          pvpAActor.usedStandard = false;
+          pvpAActor.usedMove = false;
+          pvpAActor.usedFullRound = false;
+          pvpIrBase.combat.interactiveRolls = createInteractiveRollsState(
+            { enabled: true, defaultTimeoutMs: 10_000, nowMs: 100_000 },
+            "combat",
+          );
+          const holdPrepPvp = pvpAActor.preparedEntries!.find((e) => e.spellId === "hold-monster")!;
+          const rngBeforeHoldIr = pvpIrBase.combat.rngState;
+          const afterHoldQueue = applyAction(
+            pvpIrBase.combat,
+            {
+              type: "cast",
+              actorId: pvpA.id,
+              targetId: pvpB.id,
+              spellId: "hold-monster",
+              preparedEntryId: holdPrepPvp.entryId,
+            },
+            { nowMs: 100_000 },
+          );
+          expect(afterHoldQueue.rngState).toBe(rngBeforeHoldIr);
+          expect(afterHoldQueue.interactiveRolls!.pending).toHaveLength(1);
+          expect(afterHoldQueue.interactiveRolls!.pending[0]!.continuation.kind).toBe("p2-hold-monster-save");
+          expect(afterHoldQueue.interactiveRolls!.pending[0]!.result).toBeUndefined();
+          expect((await saveArena({ ...pvpIrBase, combat: afterHoldQueue })).ok).toBe(true);
+
+          // Recarrega do Postgres (simula reload completo de aba) e valida continuação serializada + projeção
+          const reloadedIr = (await loadArena(arenaId))!;
+          const persistedReq = reloadedIr.combat.interactiveRolls!.pending[0]!;
+          expect(persistedReq.continuation.kind).toBe("p2-hold-monster-save");
+          expect(persistedReq.result).toBeUndefined();
+          const viewB = arenaPayload(reloadedIr, userB.id);
+          expect(viewB.combat.interactiveRolls!.pending).toHaveLength(1);
+          expect(viewB.combat.interactiveRolls!.pending[0]!.continuation).toEqual({
+            kind: "p2-hold-monster-save",
+          });
+
+          // Força CD alta para testar paralisia -> TR repetido por timeout 10s com 1 tick único
+          if (persistedReq.continuation.kind === "p2-hold-monster-save") {
+            persistedReq.continuation.dc = 45;
+            persistedReq.dc = 45;
+          }
+          const afterBClick = applyAction(
+            reloadedIr.combat,
+            { type: "resolve-roll", actorId: pvpB.id, rollRequestId: persistedReq.id },
+            { nowMs: 101_000, rollResolutionSource: "manual", rollResolvedByUserId: userB.id },
+          );
+          expect(afterBClick.interactiveRolls!.pending).toHaveLength(0);
+          expect(afterBClick.combatants.find((c) => c.id === pvpB.id)!.conditions).toContain("paralyzed");
+          // Clique duplicado idempotente
+          const rngAfterBClick = afterBClick.rngState;
+          const afterDupB = applyAction(
+            afterBClick,
+            { type: "resolve-roll", actorId: pvpB.id, rollRequestId: persistedReq.id },
+            { nowMs: 101_500, rollResolutionSource: "manual", rollResolvedByUserId: userB.id },
+          );
+          expect(afterDupB.rngState).toBe(rngAfterBClick);
+          // Encerra turno de A -> turno de B pausa no TR repetido; salva, recarrega do PG e resolve por timeout 10s
+          const onBParalyzed = applyAction(
+            afterDupB,
+            { type: "end-turn", actorId: pvpA.id },
+            { nowMs: 102_000 },
+          );
+          expect(onBParalyzed.interactiveRolls!.pending).toHaveLength(1);
+          expect(onBParalyzed.interactiveRolls!.pending[0]!.continuation.kind).toBe("p2-hold-repeated-save");
+          expect((await saveArena({ ...reloadedIr, combat: onBParalyzed })).ok).toBe(true);
+          const reloadedRepeatDb = (await loadArena(arenaId))!;
+          const expiredRepeat = listExpiredRollActions(reloadedRepeatDb.combat, 113_000);
+          expect(expiredRepeat).toHaveLength(1);
+          const afterTimeoutDb = applyAction(reloadedRepeatDb.combat, expiredRepeat[0]!, {
+            nowMs: 113_000,
+            rollResolutionSource: "timeout",
+          });
+          expect(afterTimeoutDb.interactiveRolls!.pending).toHaveLength(0);
+          expect((await saveArena({ ...reloadedRepeatDb, combat: afterTimeoutDb })).ok).toBe(true);
 
           // Isolamento garantido: ficha global na tabela `character` permanece 100% intacta!
           const globalWizAfter = JSON.stringify(

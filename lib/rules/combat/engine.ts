@@ -204,6 +204,7 @@ import {
   resolveP2DominateCommand,
   resolveP2MirrorImageInterception,
   resolveP2RepeatedSavesAtTurnStart,
+  tryEnqueueP2RepeatedSaveAtTurnStart,
   rollSolidFogFallReduction,
   type P2ResolutionHooks,
 } from "../spells/p2-combat";
@@ -1779,6 +1780,16 @@ function skipInactive(state: CombatState, rng: Rng): void {
     }
     if (hasCondition(actor, "paralyzed") && !hasFreedomOfMovement(actor)) {
       resetTurnFlags(actor);
+      if (
+        tryEnqueueP2RepeatedSaveAtTurnStart({
+          state,
+          actor,
+          nowMs: activeActionOptions?.nowMs,
+          magicCircleEvilBonusFn: magicCircleEvilBonus,
+        }).queued
+      ) {
+        return;
+      }
       const repeated = canAttemptHoldRepeatedSave(actor)
         ? resolveP2RepeatedSavesAtTurnStart({
             state,
@@ -1795,37 +1806,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
             },
           })
         : { attempted: false, broken: false, consumedTurn: false };
-      if (hasCondition(actor, "dazed")) {
-        removeCondition(actor, "dazed");
-      }
-      const expired = tickActiveEffects(actor);
-      if (expired.length > 0) {
-        revertSizeGrowthEffectsOnCombatant(state, actor, expired, (ev) => log(state, ev));
-        syncLegacyCombatantBuffFields(actor);
-      }
-      if (!repeated.broken) {
-        log(state, {
-          type: "condition",
-          actorId: actor.id,
-          targetId: actor.id,
-          tag: "paralyzed",
-          message: `${actor.name} está paralisado e perde o turno.`,
-        });
-      }
-      for (const eff of expired) {
-        log(state, {
-          type: "condition-end",
-          actorId: actor.id,
-          targetId: actor.id,
-          message: `${actor.name} recuperou os movimentos (${eff.label ?? eff.effectSpecId} encerrou).`,
-        });
-      }
-      resolveEndOfEffectSacrifices(state, actor, expired, rng);
-      handleFlightEffectsRemoved(state, actor, expired, rng, flightHooks(), "expired");
-      if (!repeated.broken) {
-        reconcileAirborneAfterStateChange(state, actor, rng, flightHooks(), "paralisado no ar");
-      }
-      stepTurnIndex(state);
+      finishParalyzedTurn(state, actor, repeated.broken, rng);
       guard += 1;
       continue;
     }
@@ -1952,6 +1933,45 @@ function skipInactive(state: CombatState, rng: Rng): void {
     });
     break;
   }
+}
+
+function finishParalyzedTurn(
+  state: CombatState,
+  actor: Combatant,
+  broken: boolean,
+  rng: Rng,
+): void {
+  if (hasCondition(actor, "dazed")) {
+    removeCondition(actor, "dazed");
+  }
+  const expired = tickActiveEffects(actor);
+  if (expired.length > 0) {
+    revertSizeGrowthEffectsOnCombatant(state, actor, expired, (ev) => log(state, ev));
+    syncLegacyCombatantBuffFields(actor);
+  }
+  if (!broken) {
+    log(state, {
+      type: "condition",
+      actorId: actor.id,
+      targetId: actor.id,
+      tag: "paralyzed",
+      message: `${actor.name} está paralisado e perde o turno.`,
+    });
+  }
+  for (const eff of expired) {
+    log(state, {
+      type: "condition-end",
+      actorId: actor.id,
+      targetId: actor.id,
+      message: `${actor.name} recuperou os movimentos (${eff.label ?? eff.effectSpecId} encerrou).`,
+    });
+  }
+  resolveEndOfEffectSacrifices(state, actor, expired, rng);
+  handleFlightEffectsRemoved(state, actor, expired, rng, flightHooks(), "expired");
+  if (!broken) {
+    reconcileAirborneAfterStateChange(state, actor, rng, flightHooks(), "paralisado no ar");
+  }
+  stepTurnIndex(state);
 }
 
 function resolveEndOfEffectSacrifices(
@@ -7117,6 +7137,8 @@ function resolveSpellEffect(
     collectBurstCellsFn: (st, center, radius) => collectBurstCells(st, center, radius),
     onEffectsRemovedFn: buildP1bHooks().onEffectsRemovedFn,
     allowGmArbitrationOnPc: activeActionOptions?.allowGmArbitrationOnPc,
+    nowMs: activeActionOptions?.nowMs,
+    magicCircleEvilBonusFn: magicCircleEvilBonus,
   });
 
   if (effect.kind === "cure") {
@@ -13718,6 +13740,8 @@ function applyActionImpl(
           resolveEndOfEffectSacrifices(st, tgt, removed, r);
           handleFlightEffectsRemoved(st, tgt, removed, r, flightHooks(), "expired");
         },
+        nowMs: options.nowMs,
+        magicCircleEvilBonusFn: magicCircleEvilBonus,
       },
     });
     actor.usedMove = true;
@@ -14858,6 +14882,16 @@ function interactiveHooks(): InteractiveCombatHooks {
     },
     resolveFlightStallFailure: (state, actor, rng) => {
       reconcileAirborneAfterStateChange(state, actor, rng, flightHooks(), "falhou em recuperar estol");
+    },
+    collectBurstCells: (state, center, radius) => collectBurstCells(state, center, radius),
+    onP2EffectsRemoved: (state, target, removed, rng) => {
+      revertSizeGrowthEffectsOnCombatant(state, target, removed, (ev) => log(state, ev));
+      syncLegacyCombatantBuffFields(target);
+      resolveEndOfEffectSacrifices(state, target, removed, rng);
+      handleFlightEffectsRemoved(state, target, removed, rng, flightHooks(), "expired");
+    },
+    finishParalyzedTurnAfterRepeatedSave: (state, actor, broken, rng) => {
+      finishParalyzedTurn(state, actor, broken, rng);
     },
     reconcileAfterStateChange: (state, rng) => {
       reconcilePendingRollsOnState(state, activeActionOptions?.nowMs);

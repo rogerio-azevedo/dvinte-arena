@@ -39,13 +39,26 @@ import {
   formatOpposedCheck,
 } from "@/lib/rules/combat/log-text";
 import { penetrationBonus } from "@/lib/rules/combat/feats";
+import { hasFreedomOfMovement } from "@/lib/rules/spells/p1a-rules";
+import { canAttemptHoldRepeatedSave } from "@/lib/rules/spells/p2-rules";
+import {
+  applyP2BlindnessDeafnessEffect,
+  applyP2CharmPersonEffect,
+  applyP2DominatePersonEffect,
+  applyP2GlitterdustBlindnessOnEffect,
+  applyP2HoldMonsterEffect,
+  createP2SilenceZone,
+} from "@/lib/rules/spells/p2-combat";
+import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
 import type {
+  ActiveEffect,
   CombatAction,
   CombatEvent,
   CombatState,
   Combatant,
   DieRoll,
   Hold,
+  Position,
   RollModifier,
   SaveType,
 } from "@/lib/rules/types";
@@ -102,6 +115,19 @@ export interface InteractiveCombatHooks {
   resolveFlightStallFailure: (
     state: CombatState,
     actor: Combatant,
+    rng: Rng,
+  ) => void;
+  collectBurstCells: (state: CombatState, center: Position, radiusFeet: number) => string[];
+  onP2EffectsRemoved: (
+    state: CombatState,
+    target: Combatant,
+    removed: readonly ActiveEffect[],
+    rng: Rng,
+  ) => void;
+  finishParalyzedTurnAfterRepeatedSave: (
+    state: CombatState,
+    actor: Combatant,
+    broken: boolean,
     rng: Rng,
   ) => void;
   reconcileAfterStateChange: (state: CombatState, rng: Rng) => void;
@@ -344,6 +370,32 @@ export function reconcilePendingRollsOnState(
         hasFastHeal
       ) {
         toCancel.push({ req, reason: "no-longer-dying" });
+      }
+      continue;
+    }
+
+    if (req.continuation.kind === "p2-hold-repeated-save") {
+      const holdCont = req.continuation;
+      const eff = (actor.activeEffects ?? []).find((e) => e.id === holdCont.effectId);
+      if (
+        !eff ||
+        !eff.repeatedSave ||
+        eff.repeatedSave.lastAttemptedTurnKey === holdCont.turnKey ||
+        !hasCondition(actor, "paralyzed") ||
+        hasFreedomOfMovement(actor) ||
+        visionMagicSuppressedAt(state, actor) ||
+        !canAttemptHoldRepeatedSave(actor)
+      ) {
+        toCancel.push({ req, reason: "hold-save-ineligible" });
+      }
+      continue;
+    }
+
+    if (req.continuation.kind === "p2-dominate-against-nature-save") {
+      const domCont = req.continuation;
+      const eff = (actor.activeEffects ?? []).find((e) => e.id === domCont.effectId);
+      if (!eff || hasCondition(actor, "dead") || actor.hp <= -10) {
+        toCancel.push({ req, reason: "dominate-effect-gone" });
       }
       continue;
     }
@@ -2215,6 +2267,608 @@ function resolveSinglePendingRoll(
         total,
         dc: cont.sr,
         passed: ok,
+        summaryPt,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "p2-hold-monster-save": {
+      const caster = state.combatants.find((c) => c.id === cont.casterId);
+      const target = state.combatants.find((c) => c.id === cont.targetId);
+      if (!target) throw new Error("Alvo de Imobilizar Monstro não encontrado");
+      const res = resolveSavingThrow(
+        rng,
+        target,
+        "will",
+        cont.dc,
+        {
+          source: "spell",
+          school: "enchantment",
+          descriptor: "mind-affecting",
+          sourceLabel: "Imobilizar Monstro",
+          ...(caster ? { magicCircleEvilBonus: magicCircleEvilBonus(state, target, caster) } : {}),
+        },
+        { actorId: cont.casterId, naturalAuto: true, dynamic: true, rulesVersion: cont.rulesVersion },
+      );
+      const natNote =
+        res.natural === 20 ? " (20 natural)" : res.natural === 1 ? " (1 natural)" : "";
+      const summaryPt = res.immune
+        ? `${target.name} é imune (${res.immuneReason}).`
+        : res.passed
+          ? `${target.name} resiste (Vontade ${res.total} contra CD ${cont.dc})${natNote}.`
+          : `${target.name} falha em Vontade (${res.total} contra CD ${cont.dc})${natNote}.`;
+      hooks.log(state, {
+        type: "save",
+        actorId: cont.casterId,
+        targetId: target.id,
+        saveType: "will",
+        dice: res.outcome.dice,
+        bonus: res.bonus,
+        dc: cont.dc,
+        total: res.total,
+        modifiers: res.modifiers,
+        natural: res.natural,
+        check: res.outcome,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${summaryPt}${fallbackSuffix}`,
+      });
+      if (!res.immune && !res.passed && !hasCondition(target, "dead") && target.hp > -10) {
+        applyP2HoldMonsterEffect({
+          state,
+          casterId: cont.casterId,
+          target,
+          dc: cont.dc,
+          cl: cont.cl,
+          spellLevel: cont.spellLevel,
+          durationRounds: cont.durationRounds,
+          rulesVersion: cont.rulesVersion,
+          applyActiveEffectFn: (tgt, eff) => applyActiveEffect(tgt, eff),
+          logFn: (ev) => hooks.log(state, ev),
+        });
+      }
+      const natRoll = res.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: res.bonus,
+        total: res.total,
+        dc: cont.dc,
+        passed: res.passed,
+        ...(res.natural === 20 ? { natural20: true } : res.natural === 1 ? { natural1: true } : {}),
+        summaryPt,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "p2-hold-repeated-save": {
+      const actor = state.combatants.find((c) => c.id === cont.actorId);
+      if (!actor) throw new Error("Alvo de TR repetido de Imobilizar Monstro não encontrado");
+      const eff = (actor.activeEffects ?? []).find((e) => e.id === cont.effectId);
+      if (
+        !eff ||
+        !eff.repeatedSave ||
+        eff.repeatedSave.lastAttemptedTurnKey === cont.turnKey ||
+        !canAttemptHoldRepeatedSave(actor) ||
+        visionMagicSuppressedAt(state, actor)
+      ) {
+        result = {
+          naturalRolls: [],
+          natural: 0,
+          bonus: 0,
+          total: 0,
+          dc: cont.dc,
+          passed: false,
+          summaryPt: `${actor.name} não pôde tentar o novo TR contra ${cont.effectLabel}.`,
+          ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+        };
+        break;
+      }
+      eff.repeatedSave.lastAttemptedTurnKey = cont.turnKey;
+      actor.usedFullRound = true;
+      actor.usedStandard = true;
+      actor.usedMove = true;
+
+      const caster = cont.sourceActorId
+        ? state.combatants.find((c) => c.id === cont.sourceActorId)
+        : undefined;
+      const res = resolveSavingThrow(
+        rng,
+        actor,
+        cont.saveType,
+        cont.dc,
+        {
+          source: "spell",
+          school: cont.school,
+          descriptor: cont.descriptor,
+          sourceLabel: `${cont.effectLabel} (novo TR)`,
+          ...(caster ? { magicCircleEvilBonus: magicCircleEvilBonus(state, actor, caster) } : {}),
+        },
+        { actorId: cont.sourceActorId ?? actor.id, naturalAuto: true, dynamic: true, rulesVersion: cont.rulesVersion },
+      );
+      const label = SAVE_LABEL[cont.saveType];
+      const natNote =
+        res.natural === 20 ? " (20 natural)" : res.natural === 1 ? " (1 natural)" : "";
+      const summaryPt = res.passed
+        ? `${actor.name} tenta novo TR de ${label} contra ${cont.effectLabel}: ${res.total} vs CD ${cont.dc}${natNote} → sucesso (liberta-se, ação completa gasta).`
+        : `${actor.name} tenta novo TR de ${label} contra ${cont.effectLabel}: ${res.total} vs CD ${cont.dc}${natNote} → falha (continua paralisado).`;
+      hooks.log(state, {
+        type: "save",
+        actorId: actor.id,
+        targetId: actor.id,
+        saveType: cont.saveType,
+        dice: res.outcome.dice,
+        bonus: res.bonus,
+        dc: cont.dc,
+        total: res.total,
+        modifiers: res.modifiers,
+        natural: res.natural,
+        check: res.outcome,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${summaryPt}${fallbackSuffix}`,
+      });
+      let broken = false;
+      if (res.passed) {
+        broken = true;
+        actor.activeEffects = (actor.activeEffects ?? []).filter((e) => e.id !== eff.id);
+        const retained = new Set(actor.activeEffects.flatMap((e) => e.conditions));
+        for (const cond of eff.conditions) {
+          if (!retained.has(cond)) removeCondition(actor, cond);
+        }
+        syncLegacyCombatantBuffFields(actor);
+        hooks.onP2EffectsRemoved(state, actor, [eff], rng);
+        hooks.log(state, {
+          type: "condition-end",
+          actorId: actor.id,
+          targetId: actor.id,
+          message: `${actor.name} quebra ${cont.effectLabel} no teste repetido.`,
+        });
+      }
+      // Conclui exatamente uma vez o turno de paralisia/ação completa (1 tick de efeitos + 1 stepTurnIndex).
+      hooks.finishParalyzedTurnAfterRepeatedSave(state, actor, broken, rng);
+      const natRoll = res.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: res.bonus,
+        total: res.total,
+        dc: cont.dc,
+        passed: res.passed,
+        ...(res.natural === 20 ? { natural20: true } : res.natural === 1 ? { natural1: true } : {}),
+        summaryPt,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "p2-glitterdust-save": {
+      const caster = state.combatants.find((c) => c.id === cont.casterId);
+      const target = state.combatants.find((c) => c.id === cont.targetId);
+      if (!target) throw new Error("Alvo de Poeira Ofuscante não encontrado");
+      const res = resolveSavingThrow(
+        rng,
+        target,
+        "will",
+        cont.dc,
+        {
+          source: "spell",
+          school: "conjuration",
+          sourceLabel: "Poeira Ofuscante",
+          ...(caster ? { magicCircleEvilBonus: magicCircleEvilBonus(state, target, caster) } : {}),
+        },
+        { actorId: cont.casterId, naturalAuto: true, dynamic: true, rulesVersion: cont.rulesVersion },
+      );
+      const natNote =
+        res.natural === 20 ? " (20 natural)" : res.natural === 1 ? " (1 natural)" : "";
+      const summaryPt = res.immune
+        ? `${target.name} é imune (${res.immuneReason}).`
+        : res.passed
+          ? `${target.name} resiste à cegueira de Poeira Ofuscante (Vontade ${res.total} contra CD ${cont.dc})${natNote}.`
+          : `${target.name} falha em Vontade contra Poeira Ofuscante (${res.total} contra CD ${cont.dc})${natNote}.`;
+      hooks.log(state, {
+        type: "save",
+        actorId: cont.casterId,
+        targetId: target.id,
+        saveType: "will",
+        dice: res.outcome.dice,
+        bonus: res.bonus,
+        dc: cont.dc,
+        total: res.total,
+        modifiers: res.modifiers,
+        natural: res.natural,
+        check: res.outcome,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${summaryPt}${fallbackSuffix}`,
+      });
+      if (!res.immune && !res.passed) {
+        applyP2GlitterdustBlindnessOnEffect({
+          casterId: cont.casterId,
+          victim: target,
+          effectId: cont.effectId,
+          durationRounds: cont.durationRounds,
+          logFn: (ev) => hooks.log(state, ev),
+        });
+      }
+      const natRoll = res.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: res.bonus,
+        total: res.total,
+        dc: cont.dc,
+        passed: res.passed,
+        ...(res.natural === 20 ? { natural20: true } : res.natural === 1 ? { natural1: true } : {}),
+        summaryPt,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "p2-silence-save": {
+      const caster = state.combatants.find((c) => c.id === cont.casterId);
+      const target = state.combatants.find((c) => c.id === cont.targetId);
+      if (!target) throw new Error("Alvo de Silêncio não encontrado");
+      const res = resolveSavingThrow(
+        rng,
+        target,
+        "will",
+        cont.dc,
+        {
+          source: "spell",
+          school: "illusion",
+          sourceLabel: "Silêncio",
+          ...(caster ? { magicCircleEvilBonus: magicCircleEvilBonus(state, target, caster) } : {}),
+        },
+        { actorId: cont.casterId, naturalAuto: true, dynamic: true, rulesVersion: cont.rulesVersion },
+      );
+      const natNote =
+        res.natural === 20 ? " (20 natural)" : res.natural === 1 ? " (1 natural)" : "";
+      const summaryPt = res.immune
+        ? `${target.name} é imune (${res.immuneReason}).`
+        : res.passed
+          ? `${target.name} resiste a Silêncio (Vontade ${res.total} contra CD ${cont.dc})${natNote}.`
+          : `${target.name} falha em Vontade contra Silêncio (${res.total} contra CD ${cont.dc})${natNote}.`;
+      hooks.log(state, {
+        type: "save",
+        actorId: cont.casterId,
+        targetId: target.id,
+        saveType: "will",
+        dice: res.outcome.dice,
+        bonus: res.bonus,
+        dc: cont.dc,
+        total: res.total,
+        modifiers: res.modifiers,
+        natural: res.natural,
+        check: res.outcome,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${summaryPt}${fallbackSuffix}`,
+      });
+      if (!res.immune && !res.passed && !hasCondition(target, "dead") && target.hp > -10) {
+        createP2SilenceZone({
+          state,
+          casterId: cont.casterId,
+          casterName: caster?.name ?? "Conjurador",
+          center: target.position,
+          anchorTarget: target,
+          dc: cont.dc,
+          cl: cont.cl,
+          radiusFeet: cont.radiusFeet,
+          durationRounds: cont.durationRounds,
+          collectBurstCellsFn: hooks.collectBurstCells,
+          logFn: (ev) => hooks.log(state, ev),
+        });
+      }
+      const natRoll = res.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: res.bonus,
+        total: res.total,
+        dc: cont.dc,
+        passed: res.passed,
+        ...(res.natural === 20 ? { natural20: true } : res.natural === 1 ? { natural1: true } : {}),
+        summaryPt,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "p2-blindness-deafness-save": {
+      const caster = state.combatants.find((c) => c.id === cont.casterId);
+      const target = state.combatants.find((c) => c.id === cont.targetId);
+      if (!target) throw new Error("Alvo de Cegueira/Surdez não encontrado");
+      const res = resolveSavingThrow(
+        rng,
+        target,
+        "fort",
+        cont.dc,
+        {
+          source: "spell",
+          school: "necromancy",
+          sourceLabel: "Cegueira/Surdez",
+          ...(caster ? { magicCircleEvilBonus: magicCircleEvilBonus(state, target, caster) } : {}),
+        },
+        { actorId: cont.casterId, naturalAuto: true, dynamic: true, rulesVersion: cont.rulesVersion },
+      );
+      const natNote =
+        res.natural === 20 ? " (20 natural)" : res.natural === 1 ? " (1 natural)" : "";
+      const summaryPt = res.immune
+        ? `${target.name} é imune (${res.immuneReason}).`
+        : res.passed
+          ? `${target.name} resiste (Fortitude ${res.total} contra CD ${cont.dc})${natNote}.`
+          : `${target.name} falha em Fortitude (${res.total} contra CD ${cont.dc})${natNote}.`;
+      hooks.log(state, {
+        type: "save",
+        actorId: cont.casterId,
+        targetId: target.id,
+        saveType: "fort",
+        dice: res.outcome.dice,
+        bonus: res.bonus,
+        dc: cont.dc,
+        total: res.total,
+        modifiers: res.modifiers,
+        natural: res.natural,
+        check: res.outcome,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${summaryPt}${fallbackSuffix}`,
+      });
+      if (!res.immune && !res.passed && !hasCondition(target, "dead") && target.hp > -10) {
+        applyP2BlindnessDeafnessEffect({
+          state,
+          casterId: cont.casterId,
+          target,
+          chosenCondition: cont.chosenCondition,
+          dc: cont.dc,
+          cl: cont.cl,
+          spellLevel: cont.spellLevel,
+          rulesVersion: cont.rulesVersion,
+          applyActiveEffectFn: (tgt, eff) => applyActiveEffect(tgt, eff),
+          logFn: (ev) => hooks.log(state, ev),
+        });
+      }
+      const natRoll = res.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: res.bonus,
+        total: res.total,
+        dc: cont.dc,
+        passed: res.passed,
+        ...(res.natural === 20 ? { natural20: true } : res.natural === 1 ? { natural1: true } : {}),
+        summaryPt,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "p2-charm-person-save": {
+      const caster = state.combatants.find((c) => c.id === cont.casterId);
+      const target = state.combatants.find((c) => c.id === cont.targetId);
+      if (!target) throw new Error("Alvo de Enfeitiçar Pessoa não encontrado");
+      const isRealPc = Boolean(target.ownerId) || target.kind === "pc";
+      if (isRealPc && !cont.gmAuthorizedPcControl) {
+        throw new Error("Enfeitiçar Pessoa sobre PC real exige decisão e autorização explícita do Mestre.");
+      }
+      const res = resolveSavingThrow(
+        rng,
+        target,
+        "will",
+        cont.dc,
+        {
+          source: "spell",
+          school: "enchantment",
+          descriptor: "mind-affecting",
+          sourceLabel: "Enfeitiçar Pessoa",
+          ...(cont.threatenedBonus
+            ? { extraBonus: { label: "ameaçado/atacado (Enfeitiçar)", value: 5 } }
+            : {}),
+          ...(caster ? { magicCircleEvilBonus: magicCircleEvilBonus(state, target, caster) } : {}),
+        },
+        { actorId: cont.casterId, naturalAuto: true, dynamic: true, rulesVersion: cont.rulesVersion },
+      );
+      const natNote =
+        res.natural === 20 ? " (20 natural)" : res.natural === 1 ? " (1 natural)" : "";
+      const summaryPt = res.immune
+        ? `${target.name} é imune (${res.immuneReason}).`
+        : res.passed
+          ? `${target.name} resiste (Vontade ${res.total} contra CD ${cont.dc})${natNote}.`
+          : `${target.name} falha em Vontade (${res.total} contra CD ${cont.dc})${natNote}.`;
+      hooks.log(state, {
+        type: "save",
+        actorId: cont.casterId,
+        targetId: target.id,
+        saveType: "will",
+        dice: res.outcome.dice,
+        bonus: res.bonus,
+        dc: cont.dc,
+        total: res.total,
+        modifiers: res.modifiers,
+        natural: res.natural,
+        check: res.outcome,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${summaryPt}${fallbackSuffix}`,
+      });
+      if (!res.immune && !res.passed && !hasCondition(target, "dead") && target.hp > -10) {
+        applyP2CharmPersonEffect({
+          state,
+          casterId: cont.casterId,
+          casterName: caster?.name ?? "Conjurador",
+          casterTeam: caster?.team ?? "monsters",
+          target,
+          dc: cont.dc,
+          cl: cont.cl,
+          spellLevel: cont.spellLevel,
+          durationRounds: cont.durationRounds,
+          rulesVersion: cont.rulesVersion,
+          applyActiveEffectFn: (tgt, eff) => applyActiveEffect(tgt, eff),
+          logFn: (ev) => hooks.log(state, ev),
+        });
+      }
+      const natRoll = res.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: res.bonus,
+        total: res.total,
+        dc: cont.dc,
+        passed: res.passed,
+        ...(res.natural === 20 ? { natural20: true } : res.natural === 1 ? { natural1: true } : {}),
+        summaryPt,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "p2-dominate-person-save": {
+      const caster = state.combatants.find((c) => c.id === cont.casterId);
+      const target = state.combatants.find((c) => c.id === cont.targetId);
+      if (!target) throw new Error("Alvo de Dominar Pessoa não encontrado");
+      const isRealPc = Boolean(target.ownerId) || target.kind === "pc";
+      if (isRealPc && !cont.gmAuthorizedPcControl) {
+        throw new Error("Dominar Pessoa sobre PC real exige decisão e autorização explícita do Mestre.");
+      }
+      const res = resolveSavingThrow(
+        rng,
+        target,
+        "will",
+        cont.dc,
+        {
+          source: "spell",
+          school: "enchantment",
+          descriptor: "mind-affecting",
+          sourceLabel: "Dominar Pessoa",
+          ...(caster ? { magicCircleEvilBonus: magicCircleEvilBonus(state, target, caster) } : {}),
+        },
+        { actorId: cont.casterId, naturalAuto: true, dynamic: true, rulesVersion: cont.rulesVersion },
+      );
+      const natNote =
+        res.natural === 20 ? " (20 natural)" : res.natural === 1 ? " (1 natural)" : "";
+      const summaryPt = res.immune
+        ? `${target.name} é imune (${res.immuneReason}).`
+        : res.passed
+          ? `${target.name} resiste (Vontade ${res.total} contra CD ${cont.dc})${natNote}.`
+          : `${target.name} falha em Vontade (${res.total} contra CD ${cont.dc})${natNote}.`;
+      hooks.log(state, {
+        type: "save",
+        actorId: cont.casterId,
+        targetId: target.id,
+        saveType: "will",
+        dice: res.outcome.dice,
+        bonus: res.bonus,
+        dc: cont.dc,
+        total: res.total,
+        modifiers: res.modifiers,
+        natural: res.natural,
+        check: res.outcome,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${summaryPt}${fallbackSuffix}`,
+      });
+      if (!res.immune && !res.passed && !hasCondition(target, "dead") && target.hp > -10) {
+        applyP2DominatePersonEffect({
+          state,
+          casterId: cont.casterId,
+          casterName: caster?.name ?? "Conjurador",
+          casterTeam: caster?.team ?? "monsters",
+          target,
+          dc: cont.dc,
+          cl: cont.cl,
+          spellLevel: cont.spellLevel,
+          durationRounds: cont.durationRounds,
+          rulesVersion: cont.rulesVersion,
+          applyActiveEffectFn: (tgt, eff) => applyActiveEffect(tgt, eff),
+          logFn: (ev) => hooks.log(state, ev),
+        });
+      }
+      const natRoll = res.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: res.bonus,
+        total: res.total,
+        dc: cont.dc,
+        passed: res.passed,
+        ...(res.natural === 20 ? { natural20: true } : res.natural === 1 ? { natural1: true } : {}),
+        summaryPt,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
+    case "p2-dominate-against-nature-save": {
+      const caster = state.combatants.find((c) => c.id === cont.casterId);
+      const target = state.combatants.find((c) => c.id === cont.targetId);
+      if (!target) throw new Error("Alvo de Dominar Pessoa não encontrado");
+      const eff = (target.activeEffects ?? []).find((e) => e.id === cont.effectId);
+      const res = resolveSavingThrow(
+        rng,
+        target,
+        "will",
+        cont.dc,
+        {
+          source: "spell",
+          school: "enchantment",
+          descriptor: "mind-affecting",
+          sourceLabel: "Dominar Pessoa (contra a natureza +2)",
+          extraBonus: { label: "contra a natureza", value: 2 },
+          ...(caster ? { magicCircleEvilBonus: magicCircleEvilBonus(state, target, caster) } : {}),
+        },
+        { actorId: cont.casterId, naturalAuto: true, dynamic: true, rulesVersion: cont.rulesVersion },
+      );
+      const summaryPt = res.passed
+        ? `${target.name} resiste à ordem contrária à sua natureza (Vontade ${res.total} vs CD ${cont.dc} → dominação quebrada!).`
+        : `${target.name} falha ao resistir à ordem contrária à sua natureza (Vontade ${res.total} vs CD ${cont.dc}).`;
+      hooks.log(state, {
+        type: "save",
+        actorId: target.id,
+        targetId: target.id,
+        saveType: "will",
+        dice: res.outcome.dice,
+        bonus: res.bonus,
+        dc: cont.dc,
+        total: res.total,
+        modifiers: res.modifiers,
+        natural: res.natural,
+        check: res.outcome,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${summaryPt}${fallbackSuffix}`,
+      });
+      if (res.passed && eff) {
+        target.activeEffects = (target.activeEffects ?? []).filter((e) => e.id !== eff.id);
+        syncLegacyCombatantBuffFields(target);
+        hooks.onP2EffectsRemoved(state, target, [eff], rng);
+        hooks.log(state, {
+          type: "condition-end",
+          actorId: target.id,
+          targetId: target.id,
+          message: `${target.name} se liberta de Dominar Pessoa.`,
+        });
+      }
+      const natRoll = res.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: res.bonus,
+        total: res.total,
+        dc: cont.dc,
+        passed: res.passed,
+        ...(res.natural === 20 ? { natural20: true } : res.natural === 1 ? { natural1: true } : {}),
         summaryPt,
         ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
       };

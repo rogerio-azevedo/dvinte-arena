@@ -268,6 +268,12 @@ describe.skipIf(!QA_DB_URL)(
             .where(eq(schema.gmHero.id, fighterHeroId));
 
           await command(gm.id, { type: "start_encounter", revisionId: published.revisionId, seed: 404 });
+          for (const req of (await snap()).encounter!.combat.interactiveRolls?.pending ?? []) {
+            await command(req.authorizedOwnerUserId ?? gm.id, {
+              type: "combat_action",
+              action: { type: "resolve-roll", actorId: req.actorId, rollRequestId: req.id },
+            });
+          }
 
           const snapCombat = await snap();
           const combat0 = snapCombat.encounter!.combat;
