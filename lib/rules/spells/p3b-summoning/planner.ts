@@ -171,7 +171,7 @@ export function expireSummon(plan:SummonLifecycle,ctx:Readonly<HostTransition>):
   if(plan.kind!=="completed"||!Number.isSafeInteger(ctx.casterTurn)||ctx.casterTurn<plan.expiresBeforeCasterTurn)return plan;
   return seal({kind:"expired",actionId:plan.actionId,encounterId:plan.encounterId,actorId:plan.actorId,despawnedActorIds:[...plan.despawnedActorIds,...plan.actors.map(a=>a.id)],public:neutral});
 }
-export function summonPublicPendingStatus(_plan:SummonLifecycle|Blocked):Neutral{return neutral;}
+export function summonPublicPendingStatus(plan:SummonLifecycle|Blocked):Neutral{void plan;return neutral;}
 
 interface HostDespawn extends HostBinding { actionId:string;encounterId:string;ownerActorId:string;reason:"slain"|"banished"|"dismissed"|"encounter-ended";temporaryActorId?:string;hostAuthorized:boolean }
 /** Host only: death/dismissal/encounter close are authoritative facts, not player overrides. */
