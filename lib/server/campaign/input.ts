@@ -297,6 +297,42 @@ const command = z.discriminatedUnion("type", [
     targetId: token,
   }),
   z.strictObject({
+    type: z.literal("utility-detect-magic-start"),
+    preparedEntryId: revisionToken.optional(),
+    coneFacingDeg: z.number().finite().min(-360).max(360),
+    position: pos3d.optional(),
+  }),
+  z.strictObject({
+    type: z.literal("utility-detect-magic-advance"),
+    expectedStateVersion: z.int().min(1).max(100_000),
+    coneFacingDeg: z.number().finite().min(-360).max(360),
+    position: pos3d.optional(),
+  }),
+  z.strictObject({
+    type: z.literal("utility-detect-magic-cancel"),
+    expectedStateVersion: z.int().min(1).max(100_000),
+  }),
+  z.strictObject({
+    type: z.literal("utility-read-magic-start"),
+    preparedEntryId: revisionToken.optional(),
+  }),
+  z.strictObject({
+    type: z.literal("utility-read-magic-evaluate"),
+    inscriptionId: revisionToken.optional(),
+    explicitInteractionConfirmed: z.boolean().optional(),
+  }),
+  z.strictObject({
+    type: z.literal("utility-purify-food"),
+    preparedEntryId: revisionToken.optional(),
+    targetId: revisionToken.optional(),
+    allowPartialVolume: z.boolean().optional(),
+  }),
+  z.strictObject({
+    type: z.literal("utility-resolve-roll"),
+    rollRequestId: z.string().regex(/^[a-zA-Z0-9_.:-]{1,220}$/),
+    expectedRollVersion: z.int().min(1).max(10_000).optional(),
+  }),
+  z.strictObject({
     type: z.literal("prepare-action"),
     action: outOfCombatAction,
   }),

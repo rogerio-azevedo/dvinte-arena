@@ -406,6 +406,9 @@ export async function expireCoopCampaignRollsIfDue(
       ).length +
       (before.exploration?.pendingTrapRolls ?? []).filter(
         (r) => r.status === "pending" && r.deadlineAtMs !== null && nowMs >= r.deadlineAtMs,
+      ).length +
+      (before.exploration?.utilitySpells?.pendingRolls ?? []).filter(
+        (r) => r.status === "pending" && r.deadlineAtMs !== null && nowMs >= r.deadlineAtMs,
       ).length;
     const expiredNightCombatIds = findExpiredPendingRollIds(
       before.dynamicCamp?.nightCombat?.interactiveRolls,

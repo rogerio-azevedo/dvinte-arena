@@ -86,14 +86,24 @@ import {
   type HeroLightItemId,
 } from "@/lib/campaign/vision";
 import {
+  advanceExplorationDetectMagic,
   applyExplorationOutcome,
+  canUseExplorationUtilitySpells,
+  cancelExplorationDetectMagic,
+  castExplorationPurifyFood,
+  evaluateExplorationReadMagic,
   expireExplorationPendingRolls,
+  expireExplorationUtilityRolls,
   getExplorationTarget,
   hasPendingExplorationTrapRolls,
   parseExplorationState,
   requestExplorationCheck,
   resolveExplorationPendingRoll,
   resolveExplorationTrapRoll,
+  resolveExplorationUtilityRoll,
+  sanitizeExplorationUtilityStateForViewer,
+  startExplorationDetectMagic,
+  startExplorationReadMagic,
 } from "@/lib/campaign/exploration";
 import {
   canPreparePartyOutOfCombat,
@@ -125,7 +135,7 @@ import {
 } from "@/lib/rules/interactive-rolls";
 import type { AnimalCompanionRecord } from "@/lib/rules/companions";
 import { validateTerrainLayout } from "@/lib/rules/terrain";
-import type { CharacterBuild, CombatAction, HeroVitals, Position } from "@/lib/rules/types";
+import type { CharacterBuild, CombatAction, HeroVitals, Position, Position3D } from "@/lib/rules/types";
 
 export class CampaignError extends Error {
   constructor(
@@ -569,6 +579,32 @@ export type GameCommand =
   | { type: "explore-check"; targetId: string; actionId: string }
   | { type: "explore-resolve-roll"; rollRequestId: string; expectedRollVersion?: number }
   | { type: "explore-apply-outcome"; targetId: string }
+  | {
+      type: "utility-detect-magic-start";
+      preparedEntryId?: string;
+      coneFacingDeg: number;
+      position?: Position3D;
+    }
+  | {
+      type: "utility-detect-magic-advance";
+      expectedStateVersion: number;
+      coneFacingDeg: number;
+      position?: Position3D;
+    }
+  | { type: "utility-detect-magic-cancel"; expectedStateVersion: number }
+  | { type: "utility-read-magic-start"; preparedEntryId?: string }
+  | {
+      type: "utility-read-magic-evaluate";
+      inscriptionId?: string;
+      explicitInteractionConfirmed?: boolean;
+    }
+  | {
+      type: "utility-purify-food";
+      preparedEntryId?: string;
+      targetId?: string;
+      allowPartialVolume?: boolean;
+    }
+  | { type: "utility-resolve-roll"; rollRequestId: string; expectedRollVersion?: number }
   | { type: "prepare-action"; action: OutOfCombatActionInput }
   | {
       type:
@@ -952,6 +988,172 @@ export function transition(
     requireRule(save.phase === "chapter_scene", "conflict");
     requireRule(!hasPendingExplorationTrapRolls(save), "conflict");
     next = applyExplorationOutcome(save, { targetId: cmd.targetId }, now);
+  } else if (cmd.type === "utility-detect-magic-start") {
+    const hero = save.party.find((h) => h.ownerId === actor);
+    requireRule(hero, "denied");
+    const gate = canUseExplorationUtilitySpells(save, hero.id);
+    requireRule(gate.allowed, gate.code === "phase-blocked" ? "conflict" : "invalid");
+    try {
+      next = startExplorationDetectMagic(
+        save,
+        {
+          heroId: hero.id,
+          preparedEntryId: cmd.preparedEntryId,
+          coneFacingDeg: cmd.coneFacingDeg,
+          position: cmd.position,
+          nowMs: Date.parse(now) || Date.now(),
+        },
+        now,
+      ).save;
+    } catch {
+      throw new CampaignError("invalid");
+    }
+  } else if (cmd.type === "utility-detect-magic-advance") {
+    const hero = save.party.find((h) => h.ownerId === actor);
+    requireRule(hero, "denied");
+    const gate = canUseExplorationUtilitySpells(save, hero.id);
+    requireRule(gate.allowed, gate.code === "phase-blocked" ? "conflict" : "invalid");
+    const existing = save.exploration?.utilitySpells?.activeDetectMagicByHero[hero.id];
+    requireRule(existing && existing.state.active, "conflict");
+    requireRule(existing.state.stateVersion === cmd.expectedStateVersion, "conflict");
+    try {
+      next = advanceExplorationDetectMagic(
+        save,
+        {
+          heroId: hero.id,
+          expectedStateVersion: cmd.expectedStateVersion,
+          coneFacingDeg: cmd.coneFacingDeg,
+          position: cmd.position,
+          nowMs: Date.parse(now) || Date.now(),
+        },
+        now,
+      ).save;
+    } catch {
+      throw new CampaignError("invalid");
+    }
+  } else if (cmd.type === "utility-detect-magic-cancel") {
+    const hero = save.party.find((h) => h.ownerId === actor);
+    requireRule(hero, "denied");
+    const existing = save.exploration?.utilitySpells?.activeDetectMagicByHero[hero.id];
+    requireRule(existing, "conflict");
+    if (existing.state.active) {
+      requireRule(existing.state.stateVersion === cmd.expectedStateVersion, "conflict");
+    }
+    try {
+      next = cancelExplorationDetectMagic(
+        save,
+        {
+          heroId: hero.id,
+          expectedStateVersion: cmd.expectedStateVersion,
+          nowMs: Date.parse(now) || Date.now(),
+        },
+        now,
+      ).save;
+    } catch {
+      throw new CampaignError("invalid");
+    }
+  } else if (cmd.type === "utility-read-magic-start") {
+    const hero = save.party.find((h) => h.ownerId === actor);
+    requireRule(hero, "denied");
+    const gate = canUseExplorationUtilitySpells(save, hero.id);
+    requireRule(gate.allowed, gate.code === "phase-blocked" ? "conflict" : "invalid");
+    try {
+      next = startExplorationReadMagic(
+        save,
+        {
+          heroId: hero.id,
+          preparedEntryId: cmd.preparedEntryId,
+        },
+        now,
+      ).save;
+    } catch {
+      throw new CampaignError("invalid");
+    }
+  } else if (cmd.type === "utility-read-magic-evaluate") {
+    const hero = save.party.find((h) => h.ownerId === actor);
+    requireRule(hero, "denied");
+    const gate = canUseExplorationUtilitySpells(save, hero.id);
+    requireRule(gate.allowed, gate.code === "phase-blocked" ? "conflict" : "invalid");
+    try {
+      next = evaluateExplorationReadMagic(
+        save,
+        {
+          heroId: hero.id,
+          inscriptionId: cmd.inscriptionId,
+          explicitInteractionConfirmed: cmd.explicitInteractionConfirmed,
+          nowMs: Date.parse(now) || Date.now(),
+        },
+        now,
+      ).save;
+    } catch {
+      throw new CampaignError("invalid");
+    }
+  } else if (cmd.type === "utility-purify-food") {
+    const hero = save.party.find((h) => h.ownerId === actor);
+    requireRule(hero, "denied");
+    const gate = canUseExplorationUtilitySpells(save, hero.id);
+    requireRule(gate.allowed, gate.code === "phase-blocked" ? "conflict" : "invalid");
+    try {
+      next = castExplorationPurifyFood(
+        save,
+        {
+          heroId: hero.id,
+          preparedEntryId: cmd.preparedEntryId,
+          targetId: cmd.targetId,
+          allowPartialVolume: cmd.allowPartialVolume,
+          nowMs: Date.parse(now) || Date.now(),
+        },
+        now,
+      ).save;
+    } catch {
+      throw new CampaignError("invalid");
+    }
+  } else if (cmd.type === "utility-resolve-roll") {
+    requireRule(!detectTamperedRollPayload(cmd), "invalid");
+    const hero = save.party.find((h) => h.ownerId === actor);
+    requireRule(hero, "denied");
+    const nowMs = Date.parse(now) || Date.now();
+    const util = save.exploration?.utilitySpells;
+    const pendingReq = util?.pendingRolls.find((r) => r.id === cmd.rollRequestId);
+    if (!pendingReq) {
+      const resolvedMatch = util?.resolvedRolls.find((r) => r.id === cmd.rollRequestId);
+      const canSeeResolved =
+        Boolean(resolvedMatch) &&
+        (resolvedMatch!.visibility === "public" ||
+          resolvedMatch!.authorizedOwnerUserId === actor ||
+          resolvedMatch!.actorId === hero.id);
+      requireRule(canSeeResolved, "invalid");
+      return save;
+    }
+    requireRule(
+      pendingReq.authorizedOwnerUserId === actor || pendingReq.actorId === hero.id,
+      "denied",
+    );
+    if (
+      cmd.expectedRollVersion !== undefined &&
+      pendingReq.version !== cmd.expectedRollVersion
+    ) {
+      throw new CampaignError("conflict");
+    }
+    if (nowMs < pendingReq.availableAtMs) {
+      throw new CampaignError("conflict");
+    }
+    try {
+      next = resolveExplorationUtilityRoll(
+        save,
+        {
+          rollRequestId: pendingReq.id,
+          requesterUserId: actor,
+          requesterRole: "player",
+          expectedRollVersion: cmd.expectedRollVersion,
+          source: "manual",
+          nowMs,
+        },
+        now,
+      );
+    } catch {
+      throw new CampaignError("invalid");
+    }
   } else if (cmd.type === "prepare-action") {
     const hero = save.party.find((h) => h.id === cmd.action.actorId);
     requireRule(hero && hero.ownerId === actor, "denied");
@@ -1439,6 +1641,12 @@ export function expireCoopPendingRolls(
     changed = true;
   }
 
+  const expUtility = expireExplorationUtilityRolls(updated, nowMs, nowIso);
+  if (expUtility.changed) {
+    updated = expUtility.save;
+    changed = true;
+  }
+
   return { save: updated, changed };
 }
 
@@ -1460,6 +1668,7 @@ function sanitizeExplorationRollForPlayer(
 
 function sanitizeExplorationForCoopPlayer(
   exploration: CampaignSaveV1["exploration"],
+  viewer: { viewerUserId: string; viewerHeroId: string | null },
 ): CampaignSaveV1["exploration"] {
   if (!exploration) return exploration;
   const safeTargets: typeof exploration.targets = {};
@@ -1473,6 +1682,11 @@ function sanitizeExplorationForCoopPlayer(
       rolls: safeRolls,
     };
   }
+  const safeUtility = sanitizeExplorationUtilityStateForViewer(exploration.utilitySpells, {
+    viewerRole: "player",
+    viewerUserId: viewer.viewerUserId,
+    viewerHeroId: viewer.viewerHeroId,
+  });
   return {
     ...structuredClone(exploration),
     campaignSeed: 0,
@@ -1489,6 +1703,7 @@ function sanitizeExplorationForCoopPlayer(
     ...(exploration.resolvedTrapRolls
       ? { resolvedTrapRolls: exploration.resolvedTrapRolls.map(sanitizeExplorationRollForPlayer) }
       : {}),
+    ...(safeUtility ? { utilitySpells: safeUtility } : {}),
   };
 }
 
@@ -1531,10 +1746,13 @@ export function projectCoopStateForPlayer(
       .filter(c => save.party.some(h => h.id === c.ownerEntityId))
       .map(sanitizeStoryCompanionProjection);
   }
-  if (baseProgress.exploration) {
-    baseProgress.exploration = sanitizeExplorationForCoopPlayer(baseProgress.exploration);
-  }
   const myHero = save.party.find((h) => h.ownerId === actorId) ?? null;
+  if (baseProgress.exploration) {
+    baseProgress.exploration = sanitizeExplorationForCoopPlayer(baseProgress.exploration, {
+      viewerUserId: actorId,
+      viewerHeroId: myHero?.id ?? null,
+    });
+  }
   if (baseProgress.dynamicCamp) {
     baseProgress.dynamicCamp =
       sanitizeDynamicCampForCoopViewer(baseProgress.dynamicCamp, {

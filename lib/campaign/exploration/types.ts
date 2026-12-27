@@ -279,6 +279,8 @@ export interface CampaignExplorationState {
   pendingTrapRolls?: PendingRollRequest[];
   /** Pedidos de armadilhas já resolvidos/expirados para idempotência e reload. */
   resolvedTrapRolls?: PendingRollRequest[];
+  /** Estado aditivo das magias utilitárias de exploração R1 (Detectar Magia, Ler Magias, Purificar Alimentos). */
+  utilitySpells?: import("./utility-spells-types").ExplorationUtilityState;
 }
 
 export interface ExplorationLocation {

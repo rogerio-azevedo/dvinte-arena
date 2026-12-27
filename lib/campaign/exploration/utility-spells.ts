@@ -1,0 +1,2671 @@
+import { combatantFromBuild, findSkillLine, summarizeBuild } from "@/lib/game/build-character";
+import { advanceHeroVitalsGameTime, initialHeroVitals } from "@/lib/game/gm-campaign/engine";
+import { abilityModifier } from "@/lib/rules/character";
+import { canAct, hasCondition } from "@/lib/rules/conditions";
+import { createRng, rollD20 } from "@/lib/rules/dice";
+import { EFFECT_ROUND_SECONDS } from "@/lib/rules/effect-duration";
+import {
+  DEFAULT_INTERACTIVE_ROLL_TIMEOUT_MS,
+  formatFallbackNoticePt,
+} from "@/lib/rules/interactive-rolls";
+import { canonicalizeSpellId } from "@/lib/rules/spells/runtime-contract";
+import {
+  R1_UTILITY_SPELLS,
+  buildR1IdempotencyKey,
+  createAuthoritativeRollOutcome,
+  createAuthoritativeSlotDebitLedger,
+  createHostConfirmedCastOrigin,
+  createServerAuthorizedDetectMagicSlice,
+  createServerAuthorizedInscription,
+  dispatchR1UtilityProposal,
+  type DetectMagicAuthorizedCandidate,
+  type DetectMagicResult,
+  type PurifyFoodResult,
+  type PurifyFoodTargetInput,
+  type R1AuthoritativeClock,
+  type R1CasterContext,
+  type R1HostConfirmedMetamagicFeat,
+  type R1RollRequest,
+  type R1ViewerRole,
+  type ReadMagicActiveState,
+  type ReadMagicEvaluateResult,
+  type ReadMagicPlayerView,
+  type ReadMagicStartResult,
+} from "@/lib/rules/spells/r1-utility";
+import type { CharacterBuild, CombatPreparedSpellEntry, HeroVitals, Position3D } from "@/lib/rules/types";
+import {
+  JOURNEY_RESOURCES_VERSION,
+  RECENT_CASTING_WINDOW_SECONDS,
+  advanceJourneyClock,
+  appendLedgerEntry,
+  applyStoryHeroVitalsToCombatant,
+  canHeroActConsciously,
+  clearAuthoritativePrepWindows,
+  createInitialJourneyResources,
+} from "../journey-resources";
+import { canPreparePartyOutOfCombat } from "../out-of-combat";
+import type { CampaignSaveV1 } from "../types";
+import { deriveCampaignSeed, getCurrentExplorationLocation, hashExplorationSeed } from "./resolve";
+import { EXPLORATION_VERSION, type CampaignExplorationState } from "./types";
+import {
+  getExplorationUtilitySceneProfile,
+  heroHasReadMagicPrismFocus,
+  listHeroOwnedPurifySupplies,
+  listHeroOwnedScrollInscriptions,
+  makeExplorationLocationKey,
+} from "./utility-spells-catalog";
+import {
+  EXPLORATION_UTILITY_VERSION,
+  type ExplorationSceneInscriptionSpec,
+  type ExplorationSceneSupplySpec,
+  type ExplorationUtilityJournalEntry,
+  type ExplorationUtilityManualAdjudicationRecord,
+  type ExplorationUtilityPendingRoll,
+  type ExplorationUtilityPreparedOption,
+  type ExplorationUtilitySceneProfile,
+  type ExplorationUtilitySpellId,
+  type ExplorationUtilityState,
+  type PersistedDetectMagicSession,
+  type PersistedPurifyLedger,
+  type ProjectedExplorationUtilityView,
+} from "./utility-spells-types";
+
+const MAX_SETTLED_UTILITY_KEYS = 160;
+const MAX_UTILITY_JOURNAL_ENTRIES = 60;
+const MAX_UTILITY_RESOLVED_ROLLS = 32;
+const MAX_MANUAL_ADJUDICATIONS = 24;
+
+const HOST_METAMAGIC_FEATS = new Set<R1HostConfirmedMetamagicFeat>([
+  "silent-spell",
+  "still-spell",
+  "extend-spell",
+  "heighten-spell",
+  "widen-spell",
+]);
+
+function nowIso(timestamp?: string): string {
+  return timestamp ?? new Date().toISOString();
+}
+
+export function createInitialExplorationUtilityState(): ExplorationUtilityState {
+  return {
+    version: EXPLORATION_UTILITY_VERSION,
+    actionSeq: 0,
+    settledCommandKeys: [],
+    activeDetectMagicByHero: {},
+    activeReadMagicByHero: {},
+    knownInscriptionsByHero: {},
+    purifyLedgersByCastId: {},
+    purifiedTargetsByKey: {},
+    pendingRolls: [],
+    resolvedRolls: [],
+    manualAdjudications: [],
+    journal: [],
+    lastReadMagicAuditByHero: {},
+    lastReadMagicViewByHero: {},
+  };
+}
+
+function ensureExplorationWithUtility(save: CampaignSaveV1): {
+  exploration: CampaignExplorationState;
+  utility: ExplorationUtilityState;
+} {
+  const exploration: CampaignExplorationState = save.exploration
+    ? structuredClone(save.exploration)
+    : {
+        version: EXPLORATION_VERSION,
+        campaignSeed: deriveCampaignSeed(save),
+        targets: {},
+      };
+  const utility: ExplorationUtilityState = exploration.utilitySpells
+    ? structuredClone(exploration.utilitySpells)
+    : createInitialExplorationUtilityState();
+  exploration.utilitySpells = utility;
+  return { exploration, utility };
+}
+
+function getJourneyEventsForLocation(save: CampaignSaveV1, chapterId: string): ReadonlySet<string> {
+  return new Set(save.journeys?.[chapterId]?.events ?? []);
+}
+
+function resolveCurrentSceneProfile(save: CampaignSaveV1): {
+  locationKey: string | null;
+  profile: ExplorationUtilitySceneProfile | null;
+  events: ReadonlySet<string>;
+} {
+  const loc = getCurrentExplorationLocation(save);
+  if (!loc) return { locationKey: null, profile: null, events: new Set() };
+  const locationKey = makeExplorationLocationKey(loc.chapterId, loc.stageId);
+  return {
+    locationKey,
+    profile: getExplorationUtilitySceneProfile(loc.chapterId, loc.stageId),
+    events: getJourneyEventsForLocation(save, loc.chapterId),
+  };
+}
+
+function readOfficialAuthoritativeClock(save: CampaignSaveV1): R1AuthoritativeClock | null {
+  if (!save.journeyClock) return null;
+  return {
+    gameSeconds: save.journeyClock.elapsedSeconds,
+    clockSource: "journey-clock",
+    clockRevision: save.revision,
+  };
+}
+
+export interface ExplorationUtilityGateResult {
+  allowed: boolean;
+  code?: "phase-blocked" | "missing-journey-clock" | "hero-not-found" | "hero-incapacitated";
+  reasonPt?: string;
+}
+
+/**
+ * Gate autoritativo OOC / Acampamento / Exploração:
+ * exige fora de combate ativo, sem ameaça noturna/armadilha pendente, relógio oficial da Jornada
+ * presente (jamais simula cronômetro) e herói consciente/capaz de agir.
+ */
+export function canUseExplorationUtilitySpells(
+  save: CampaignSaveV1,
+  heroId: string,
+): ExplorationUtilityGateResult {
+  if (!canPreparePartyOutOfCombat(save)) {
+    return {
+      allowed: false,
+      code: "phase-blocked",
+      reasonPt:
+        "Magias utilitárias de exploração só podem ser usadas fora de combate ativo e sem rolagens de armadilha/ameaça pendentes.",
+    };
+  }
+  if (!save.journeyClock) {
+    return {
+      allowed: false,
+      code: "missing-journey-clock",
+      reasonPt:
+        "Relógio oficial da Jornada ausente neste save; a resolução automática exige relógio autoritativo (use fluxo manual/GM).",
+    };
+  }
+  const hero = save.party.find((member) => member.id === heroId);
+  if (!hero) {
+    return {
+      allowed: false,
+      code: "hero-not-found",
+      reasonPt: "Herói não encontrado no grupo.",
+    };
+  }
+  const vitals = save.partyVitals?.[hero.id];
+  if (!canHeroActConsciously(hero, vitals)) {
+    return {
+      allowed: false,
+      code: "hero-incapacitated",
+      reasonPt: `${hero.name} está incapacitado ou inconsciente e não pode conjurar agora.`,
+    };
+  }
+  return { allowed: true };
+}
+
+interface ResolvedStorySpellSlotSource {
+  casterContext: R1CasterContext;
+  debit:
+    | { kind: "prepared"; entryId: string; progressionId: string; circle: number; tradition: "arcane" | "divine" }
+    | { kind: "spontaneous"; progressionId: string; circle: number; tradition: "arcane" | "divine" };
+}
+
+function buildStoryCasterContext(params: {
+  save: CampaignSaveV1;
+  hero: CharacterBuild;
+  spellId: ExplorationUtilitySpellId;
+  hostRevision: number;
+  preparedEntryId?: string;
+  position?: Position3D;
+  allowContinuationWithoutSlot?: {
+    preparedOccurrenceId: string;
+    casterClassList: string;
+    preparedCircle: number;
+  };
+}): { ok: true; resolved: ResolvedStorySpellSlotSource } | { ok: false; reasonPt: string } {
+  const { save, hero, spellId, hostRevision } = params;
+  const spec = R1_UTILITY_SPELLS[spellId];
+  const vitals = save.partyVitals?.[hero.id];
+  const unit = combatantFromBuild(hero, { x: 2, y: 2 });
+  applyStoryHeroVitalsToCombatant(unit, vitals, {
+    journeyResourcesVersion: save.journeyResourcesVersion ?? JOURNEY_RESOURCES_VERSION,
+  });
+  unit.flatFooted = false;
+  unit.conditions = unit.conditions.filter((c) => c !== "flat-footed");
+
+  const summary = summarizeBuild(hero);
+  const spellcraftLine = findSkillLine(summary.skills, "spellcraft");
+  const spellcraftRanks = Math.max(0, Math.floor(spellcraftLine?.ranks ?? hero.skillRanks?.spellcraft ?? 0));
+  const spellcraftBonus = spellcraftLine?.total ?? abilityModifier(summary.scores.int);
+  const spellcraftModifiers =
+    spellcraftLine?.parts && spellcraftLine.parts.length > 0
+      ? spellcraftLine.parts.map((p) => ({ ...p }))
+      : [{ label: "Identificar Magia", value: spellcraftBonus }];
+
+  const inWildShape = unit.activeTransformation?.sourceKind === "wild-shape";
+  const hasNaturalSpell = hero.feats.includes("natural-spell");
+  const isIncapacitated = !canAct(unit) || hasCondition(unit, "sleeping") || unit.hp <= 0;
+  const inAntimagicField = Boolean(
+    unit.activeEffects?.some((e) => (e.antimagicFieldRadiusFeet ?? 0) > 0),
+  );
+  const canSpeak = !(
+    unit.activeEffects?.some((e) => e.effectSpecId === "spell:silence") ||
+    hasCondition(unit, "paralyzed") ||
+    hasCondition(unit, "petrified") ||
+    hasCondition(unit, "helpless")
+  );
+  const canGesture =
+    !hasCondition(unit, "paralyzed") &&
+    !hasCondition(unit, "petrified") &&
+    !hasCondition(unit, "helpless");
+  const knownInscriptionIds = save.exploration?.utilitySpells?.knownInscriptionsByHero[hero.id] ?? [];
+  const hasPrismFocus = heroHasReadMagicPrismFocus(hero);
+
+  const pickProgression = (listId: string) =>
+    unit.casterProgressions?.find((p) => p.listId === listId);
+
+  const abilityModForList = (listId: string): number => {
+    const prog = pickProgression(listId);
+    const ab =
+      prog?.spellAbility ??
+      (listId === "wizard" || listId === "assassin"
+        ? "int"
+        : listId === "sorcerer" || listId === "bard"
+          ? "cha"
+          : "wis");
+    return abilityModifier(summary.scores[ab]);
+  };
+  const wisdomCheckBonus = abilityModifier(summary.scores.wis);
+
+  // Caso de continuação autoritativa (ledger já debitado)
+  if (params.allowContinuationWithoutSlot) {
+    const cont = params.allowContinuationWithoutSlot;
+    const prog = pickProgression(cont.casterClassList);
+    const cl = Math.max(1, prog?.casterLevel ?? unit.casterLevel ?? hero.level);
+    const castingOrigin = prog?.casting === "spontaneous" ? "spontaneous" : "prepared";
+    const requiredCircle = spec.levelsByList[cont.casterClassList];
+    const hostConfirmedOrigin =
+      requiredCircle !== undefined && cont.preparedCircle > requiredCircle
+        ? createHostConfirmedCastOrigin({
+            casterId: hero.id,
+            preparedOccurrenceId: cont.preparedOccurrenceId,
+            spellId,
+            casterClassList: cont.casterClassList,
+            castingOrigin,
+            slotKind: "normal",
+            effectiveCircle: cont.preparedCircle,
+            higherSlotConfirmed: true,
+            hostRevision,
+          })
+        : undefined;
+    return {
+      ok: true,
+      resolved: {
+        casterContext: {
+          casterId: hero.id,
+          casterName: hero.name,
+          casterClassList: cont.casterClassList,
+          castingOrigin,
+          casterLevel: cl,
+          spellcastingAbilityMod: abilityModForList(cont.casterClassList),
+          preparedOccurrenceId: cont.preparedOccurrenceId,
+          preparedSpellId: spellId,
+          preparedCircle: cont.preparedCircle,
+          isDomainSlot: false,
+          ...(hostConfirmedOrigin ? { hostConfirmedOrigin } : {}),
+          hasSpellSlotAvailable: false,
+          isIncapacitated,
+          inAntimagicField,
+          components: {
+            canSpeak,
+            canGesture,
+            hasCrystalOrMineralPrismFocus: hasPrismFocus,
+            inWildShape,
+            hasNaturalSpell,
+          },
+          skills: {
+            spellcraftRanks,
+            spellcraftBonus,
+            spellcraftModifiers,
+            wisdomCheckBonus,
+          },
+          knownInscriptionIds,
+          position: params.position,
+        },
+        debit: {
+          kind: castingOrigin === "prepared" ? "prepared" : "spontaneous",
+          entryId: cont.preparedOccurrenceId,
+          progressionId: cont.casterClassList,
+          circle: cont.preparedCircle,
+          tradition: prog?.caster ?? "divine",
+        },
+      },
+    };
+  }
+
+  // 1) Conjuradores preparados: inspecionar ocorrências reais não gastas (`unit.preparedEntries`)
+  const allEntries = unit.preparedEntries ?? [];
+  const matchingEntries = allEntries.filter(
+    (entry) => canonicalizeSpellId(entry.spellId) === spellId && !entry.spent,
+  );
+
+  let selectedEntry: CombatPreparedSpellEntry | undefined;
+  if (params.preparedEntryId) {
+    selectedEntry = matchingEntries.find((e) => e.entryId === params.preparedEntryId);
+    if (!selectedEntry) {
+      const spentMatch = allEntries.find(
+        (e) => e.entryId === params.preparedEntryId && canonicalizeSpellId(e.spellId) === spellId,
+      );
+      return {
+        ok: false,
+        reasonPt: spentMatch?.spent
+          ? `A ocorrência preparada "${params.preparedEntryId}" já foi gasta desde o último descanso.`
+          : `Ocorrência preparada "${params.preparedEntryId}" não encontrada para ${spec.namePt}.`,
+      };
+    }
+  } else {
+    selectedEntry = matchingEntries[0];
+  }
+
+  if (selectedEntry) {
+    const listId = selectedEntry.progressionId;
+    const prog = pickProgression(listId);
+    const cl = Math.max(1, prog?.casterLevel ?? unit.casterLevel ?? hero.level);
+    const requiredCircle = spec.levelsByList[listId];
+    const metamagicFeats: R1HostConfirmedMetamagicFeat[] = [];
+    if (
+      selectedEntry.preparedMetamagic &&
+      HOST_METAMAGIC_FEATS.has(selectedEntry.preparedMetamagic.featId as R1HostConfirmedMetamagicFeat)
+    ) {
+      metamagicFeats.push(selectedEntry.preparedMetamagic.featId as R1HostConfirmedMetamagicFeat);
+    }
+
+    let hostConfirmedOrigin = undefined;
+    if (requiredCircle !== undefined && selectedEntry.circle > requiredCircle && !selectedEntry.domainRestricted) {
+      hostConfirmedOrigin = createHostConfirmedCastOrigin({
+        casterId: hero.id,
+        preparedOccurrenceId: selectedEntry.entryId,
+        spellId,
+        casterClassList: listId,
+        castingOrigin: "prepared",
+        slotKind: "normal",
+        effectiveCircle: selectedEntry.circle,
+        ...(metamagicFeats.length > 0
+          ? {
+              metamagicFeats,
+              metamagicLevelAdjustment: selectedEntry.circle - requiredCircle,
+            }
+          : { higherSlotConfirmed: true }),
+        hostRevision,
+      });
+    }
+
+    return {
+      ok: true,
+      resolved: {
+        casterContext: {
+          casterId: hero.id,
+          casterName: hero.name,
+          casterClassList: listId,
+          castingOrigin: "prepared",
+          casterLevel: cl,
+          spellcastingAbilityMod: abilityModForList(listId),
+          preparedOccurrenceId: selectedEntry.entryId,
+          preparedSpellId: spellId,
+          preparedCircle: selectedEntry.circle,
+          isDomainSlot: Boolean(selectedEntry.domainRestricted),
+          ...(metamagicFeats.length > 0 ? { metamagicFeats } : {}),
+          ...(hostConfirmedOrigin ? { hostConfirmedOrigin } : {}),
+          hasSpellSlotAvailable: !selectedEntry.spent,
+          isIncapacitated,
+          inAntimagicField,
+          components: {
+            canSpeak,
+            canGesture,
+            hasCrystalOrMineralPrismFocus: hasPrismFocus,
+            inWildShape,
+            hasNaturalSpell,
+          },
+          skills: {
+            spellcraftRanks,
+            spellcraftBonus,
+            spellcraftModifiers,
+            wisdomCheckBonus,
+          },
+          knownInscriptionIds,
+          position: params.position,
+        },
+        debit: {
+          kind: "prepared",
+          entryId: selectedEntry.entryId,
+          progressionId: listId,
+          circle: selectedEntry.circle,
+          tradition: prog?.caster ?? "divine",
+        },
+      },
+    };
+  }
+
+  // 2) Conjuradores espontâneos: exige magia realmente conhecida na ficha + slot livre do círculo exato
+  const spontProg = (unit.casterProgressions ?? []).find(
+    (p) =>
+      p.casting === "spontaneous" &&
+      Object.prototype.hasOwnProperty.call(spec.levelsByList, p.listId),
+  );
+  if (spontProg) {
+    const requiredCircle = spec.levelsByList[spontProg.listId]!;
+    const knownList = [
+      ...(hero.grimoire?.knownSpells ?? []),
+      ...(hero.spells ?? []),
+    ].map(canonicalizeSpellId);
+    if (!knownList.includes(spellId)) {
+      return {
+        ok: false,
+        reasonPt: `${hero.name} não conhece ${spec.namePt} na lista ${spontProg.listId}.`,
+      };
+    }
+    const slotState = unit.spellSlots?.find((s) => s.level === requiredCircle);
+    if (!slotState || slotState.remaining <= 0) {
+      return {
+        ok: false,
+        reasonPt: `Sem espaços livres de ${requiredCircle}º círculo para conjurar ${spec.namePt}.`,
+      };
+    }
+    const occId = `spont:${hero.id}:${spontProg.listId}:${requiredCircle}:${spellId}:${save.revision}`;
+    return {
+      ok: true,
+      resolved: {
+        casterContext: {
+          casterId: hero.id,
+          casterName: hero.name,
+          casterClassList: spontProg.listId,
+          castingOrigin: "spontaneous",
+          casterLevel: Math.max(1, spontProg.casterLevel),
+          spellcastingAbilityMod: abilityModForList(spontProg.listId),
+          preparedOccurrenceId: occId,
+          preparedSpellId: spellId,
+          preparedCircle: requiredCircle,
+          isDomainSlot: false,
+          hasSpellSlotAvailable: true,
+          isIncapacitated,
+          inAntimagicField,
+          components: {
+            canSpeak,
+            canGesture,
+            hasCrystalOrMineralPrismFocus: hasPrismFocus,
+            inWildShape,
+            hasNaturalSpell,
+          },
+          skills: {
+            spellcraftRanks,
+            spellcraftBonus,
+            spellcraftModifiers,
+            wisdomCheckBonus,
+          },
+          knownInscriptionIds,
+          position: params.position,
+        },
+        debit: {
+          kind: "spontaneous",
+          progressionId: spontProg.listId,
+          circle: requiredCircle,
+          tradition: spontProg.caster,
+        },
+      },
+    };
+  }
+
+  return {
+    ok: false,
+    reasonPt: `${hero.name} não tem ${spec.namePt} preparada nem disponível para conjuração.`,
+  };
+}
+
+function buildSealedDetectMagicSliceFromScene(params: {
+  profile: ExplorationUtilitySceneProfile | null;
+  events: ReadonlySet<string>;
+  contextVersion: number;
+  hostRevision: number;
+}): ReturnType<typeof createServerAuthorizedDetectMagicSlice> {
+  const candidates: DetectMagicAuthorizedCandidate[] = (params.profile?.auras ?? []).map((aura) => {
+    const unlocked = !aura.unlockEventId || params.events.has(aura.unlockEventId);
+    const accessScope = unlocked ? aura.accessScope : "gm-secret-concealed";
+    return {
+      candidateId: aura.candidateId,
+      accessScope,
+      position: aura.position,
+      hasLineOfEffect: aura.hasLineOfEffect,
+      inLineOfSight: aura.inLineOfSight,
+      suppressedByAntimagic: aura.suppressedByAntimagic,
+      barriers: aura.barriers,
+      authorizedLocationLabelPt: aura.authorizedLocationLabelPt,
+      source: aura.source,
+    };
+  });
+
+  return createServerAuthorizedDetectMagicSlice({
+    contextVersion: params.contextVersion,
+    hostRevision: params.hostRevision,
+    spatialMode: "grid-cone",
+    areaHasMagicDistortion: params.profile?.areaHasMagicDistortion,
+    distortionNotePt: params.profile?.distortionNotePt,
+    candidates,
+  });
+}
+
+function commitAtomicUtilityTransition(params: {
+  save: CampaignSaveV1;
+  exploration: CampaignExplorationState;
+  hero: CharacterBuild;
+  spellId: ExplorationUtilitySpellId;
+  debit?: ResolvedStorySpellSlotSource["debit"];
+  slotCostDelta: 0 | 1;
+  elapsedDeltaSeconds: number;
+  ledgerSummaryPt: string;
+  commandKey: string;
+  timestamp: string;
+}): CampaignSaveV1 {
+  const { save, exploration, hero, spellId, debit, slotCostDelta, elapsedDeltaSeconds, timestamp } = params;
+  const baseClock = save.journeyClock!;
+  const nextClock =
+    elapsedDeltaSeconds > 0 ? advanceJourneyClock(baseClock, elapsedDeltaSeconds) : baseClock;
+  const baseResources = save.journeyResources ?? createInitialJourneyResources();
+
+  const nextVitalsMap: Record<string, HeroVitals> = save.partyVitals
+    ? structuredClone(save.partyVitals)
+    : {};
+
+  // Avança efeitos ativos existentes de todo o grupo no relógio narrativo real
+  if (elapsedDeltaSeconds > 0) {
+    for (const member of save.party) {
+      const prev = nextVitalsMap[member.id];
+      if (prev && prev.activeEffects && prev.activeEffects.length > 0) {
+        nextVitalsMap[member.id] = advanceHeroVitalsGameTime(prev, elapsedDeltaSeconds, timestamp, {
+          heroLevel: member.level,
+        });
+      }
+    }
+  }
+
+  let nextPrepByHero = baseResources.prepByHero;
+  const nextRecentCasts = [...baseResources.recentCasts];
+
+  if (slotCostDelta === 1 && debit) {
+    const prevHeroVitals = nextVitalsMap[hero.id]
+      ? structuredClone(nextVitalsMap[hero.id]!)
+      : initialHeroVitals(hero, timestamp);
+
+    if (debit.kind === "prepared") {
+      const spent = new Set(prevHeroVitals.spentPreparedEntryIds ?? []);
+      spent.add(debit.entryId);
+      prevHeroVitals.spentPreparedEntryIds = [...spent];
+    } else {
+      const spentSpont = { ...(prevHeroVitals.spentSpontaneousSlots ?? {}) };
+      const key = String(debit.circle);
+      spentSpont[key] = (spentSpont[key] ?? 0) + 1;
+      prevHeroVitals.spentSpontaneousSlots = spentSpont;
+    }
+    prevHeroVitals.updatedAt = timestamp;
+    nextVitalsMap[hero.id] = prevHeroVitals;
+
+    nextPrepByHero = clearAuthoritativePrepWindows(nextPrepByHero, {
+      heroId: hero.id,
+      tradition: debit.tradition,
+    });
+    nextRecentCasts.push({
+      heroId: hero.id,
+      castAtSeconds: nextClock.elapsedSeconds,
+      circle: debit.circle,
+      progressionId: debit.progressionId,
+      ...(debit.kind === "prepared" ? { entryId: debit.entryId } : {}),
+      spellId,
+    });
+  }
+
+  const cutoff = Math.max(0, nextClock.elapsedSeconds - RECENT_CASTING_WINDOW_SECONDS * 2);
+  const runKey = `r1-util:${params.commandKey}:${baseResources.actionSeq + 1}`;
+  const nextResources = appendLedgerEntry(
+    {
+      ...baseResources,
+      prepByHero: nextPrepByHero,
+      recentCasts: nextRecentCasts.filter((c) => c.castAtSeconds >= cutoff),
+    },
+    {
+      key: runKey,
+      atSeconds: nextClock.elapsedSeconds,
+      kind: "out-of-combat",
+      summaryPt: params.ledgerSummaryPt,
+    },
+  );
+
+  const utility = exploration.utilitySpells!;
+  utility.actionSeq += 1;
+  utility.settledCommandKeys = [...utility.settledCommandKeys, params.commandKey].slice(
+    -MAX_SETTLED_UTILITY_KEYS,
+  );
+
+  return {
+    ...save,
+    journeyResourcesVersion: save.journeyResourcesVersion ?? JOURNEY_RESOURCES_VERSION,
+    journeyClock: nextClock,
+    journeyResources: nextResources,
+    partyVitals: nextVitalsMap,
+    exploration,
+    revision: save.revision + 1,
+    updatedAt: timestamp,
+  };
+}
+
+function enqueueUtilityPendingRolls(params: {
+  utility: ExplorationUtilityState;
+  campaignSeed: number;
+  locationKey: string;
+  ownerUserId?: string;
+  rollRequests: readonly R1RollRequest[];
+  nowMs: number;
+  frozenRound3SnapshotId?: string;
+}): ExplorationUtilityPendingRoll[] {
+  const created: ExplorationUtilityPendingRoll[] = [];
+  for (const req of params.rollRequests) {
+    const alreadyExists =
+      params.utility.pendingRolls.some((r) => r.binding?.r1RequestId === req.requestId) ||
+      params.utility.resolvedRolls.some((r) => r.binding?.r1RequestId === req.requestId);
+    if (alreadyExists) continue;
+
+    const rollId = `roll:r1:${req.spellId}:${req.castId}:${params.utility.actionSeq + created.length + 1}`;
+    const seed = hashExplorationSeed(
+      params.campaignSeed,
+      "r1-utility-roll",
+      req.castId,
+      req.requestId,
+      String(req.expectedContextVersion),
+      String(req.hostRevision),
+    );
+    const subkind =
+      req.kind === "spell-resistance"
+        ? "spell-resistance-object"
+        : req.kind === "save"
+          ? "will-object"
+          : "spellcraft";
+    const pending: ExplorationUtilityPendingRoll = {
+      id: rollId,
+      version: 1,
+      kind: req.kind,
+      subkind,
+      actorId: req.actorId,
+      actorName: req.actorName,
+      ...(params.ownerUserId ? { authorizedOwnerUserId: params.ownerUserId } : {}),
+      authorizedController: "player",
+      dieSides: 20,
+      dieCount: 1,
+      bonus: req.bonus,
+      modifiers: req.modifiers.map((m) => ({ ...m })),
+      dc: req.dc,
+      dcVisibility: req.dcVisibility,
+      ...(req.saveType ? { saveType: req.saveType } : {}),
+      ...(req.skillId === "spellcraft" ? { skillId: "spellcraft" } : {}),
+      title:
+        req.kind === "spell-resistance"
+          ? "Resistência à Magia (objeto)"
+          : req.kind === "save"
+            ? "Teste de Vontade (objeto)"
+            : "Identificar Magia (Spellcraft)",
+      narrative: req.purposePt,
+      createdAtMs: params.nowMs,
+      availableAtMs: params.nowMs,
+      deadlineAtMs: params.nowMs + DEFAULT_INTERACTIVE_ROLL_TIMEOUT_MS,
+      timeoutMs: DEFAULT_INTERACTIVE_ROLL_TIMEOUT_MS,
+      visibility: req.spellId === "detect-magic" ? "owner-and-gm" : "public",
+      status: "pending",
+      binding: {
+        castId: req.castId,
+        spellId: req.spellId as ExplorationUtilitySpellId,
+        r1RequestId: req.requestId,
+        targetRefId: req.targetRefId,
+        contextVersion: req.expectedContextVersion,
+        hostRevision: req.hostRevision,
+        seed,
+        locationKey: params.locationKey,
+        ...(params.frozenRound3SnapshotId
+          ? { frozenRound3SnapshotId: params.frozenRound3SnapshotId }
+          : {}),
+      },
+    };
+    params.utility.pendingRolls.push(pending);
+    created.push(pending);
+  }
+  return created;
+}
+
+function cancelPendingRollsForCast(
+  utility: ExplorationUtilityState,
+  castId: string,
+  reason: string,
+  nowMs: number,
+): void {
+  const remaining: ExplorationUtilityPendingRoll[] = [];
+  for (const roll of utility.pendingRolls) {
+    if (roll.binding?.castId === castId && roll.status === "pending") {
+      utility.resolvedRolls = [
+        ...utility.resolvedRolls,
+        {
+          ...roll,
+          status: "cancelled" as const,
+          cancelReason: reason,
+          resolvedAtMs: nowMs,
+          version: roll.version + 1,
+        },
+      ].slice(-MAX_UTILITY_RESOLVED_ROLLS);
+    } else {
+      remaining.push(roll);
+    }
+  }
+  utility.pendingRolls = remaining;
+}
+
+function appendUtilityJournal(
+  utility: ExplorationUtilityState,
+  entries: readonly ExplorationUtilityJournalEntry[],
+): void {
+  utility.journal = [...utility.journal, ...entries].slice(-MAX_UTILITY_JOURNAL_ENTRIES);
+}
+
+function appendManualAdjudication(
+  utility: ExplorationUtilityState,
+  record: ExplorationUtilityManualAdjudicationRecord,
+): void {
+  utility.manualAdjudications = [...utility.manualAdjudications, record].slice(
+    -MAX_MANUAL_ADJUDICATIONS,
+  );
+}
+
+/**
+ * Lista as opções reais de conjuração utilitária R1 para `heroId` respeitando
+ * preparos não gastos, slots espontâneos livres, lista/círculo (ex.: Paladino Ler Magias = 1)
+ * e foco obrigatório.
+ */
+export function listExplorationUtilitySpellOptions(
+  save: CampaignSaveV1,
+  heroId: string,
+): ExplorationUtilityPreparedOption[] {
+  const hero = save.party.find((m) => m.id === heroId);
+  if (!hero) return [];
+  const gate = canUseExplorationUtilitySpells(save, heroId);
+  const out: ExplorationUtilityPreparedOption[] = [];
+
+  for (const spellId of ["detect-magic", "read-magic", "purify-food-and-drink"] as const) {
+    const spec = R1_UTILITY_SPELLS[spellId];
+    const ctx = buildStoryCasterContext({
+      save,
+      hero,
+      spellId,
+      hostRevision: save.revision,
+    });
+    if (!ctx.ok) continue;
+    const cc = ctx.resolved.casterContext;
+    let eligible = gate.allowed;
+    let blockedReasonPt = gate.allowed ? undefined : gate.reasonPt;
+
+    if (eligible && spellId === "read-magic" && !cc.components.hasCrystalOrMineralPrismFocus) {
+      eligible = false;
+      blockedReasonPt =
+        "Ler Magias exige foco obrigatório (F): prisma de cristal límpido/mineral ou bolsa de componentes.";
+    }
+    if (eligible && cc.components.inWildShape && !cc.components.hasNaturalSpell) {
+      eligible = false;
+      blockedReasonPt = "Em Forma Selvagem, conjurar exige o talento Magia Natural (Natural Spell).";
+    }
+    out.push({
+      spellId,
+      namePt: spec.namePt,
+      casterClassList: cc.casterClassList,
+      castingOrigin: cc.castingOrigin ?? "prepared",
+      circle: cc.preparedCircle,
+      preparedEntryId: cc.preparedOccurrenceId,
+      costLabelPt:
+        cc.castingOrigin === "spontaneous"
+          ? `1 espaço de ${cc.preparedCircle}º círculo`
+          : `1 preparo de ${cc.preparedCircle}º círculo`,
+      eligible,
+      ...(blockedReasonPt ? { blockedReasonPt } : {}),
+    });
+  }
+  return out;
+}
+
+/**
+ * Inicia Detectar Magia no runtime real de exploração (1ª rodada, cone 60 pés,
+ * débito atômico de 1 slot/preparo e +6s no relógio oficial da Jornada).
+ */
+export function startExplorationDetectMagic(
+  save: CampaignSaveV1,
+  cmd: {
+    heroId: string;
+    commandKey?: string;
+    preparedEntryId?: string;
+    coneFacingDeg: number;
+    position?: Position3D;
+    nowMs?: number;
+  },
+  timestamp?: string,
+): { save: CampaignSaveV1; result: DetectMagicResult } {
+  const ts = nowIso(timestamp);
+  const nowMs = cmd.nowMs ?? (Date.parse(ts) || 0);
+  const gate = canUseExplorationUtilitySpells(save, cmd.heroId);
+  if (!gate.allowed) {
+    throw new Error(gate.reasonPt ?? "Detectar Magia indisponível neste momento.");
+  }
+
+  const hero = save.party.find((m) => m.id === cmd.heroId)!;
+  const { locationKey, profile, events } = resolveCurrentSceneProfile(save);
+  const effectiveLocationKey = locationKey ?? `${save.activeChapterId}:scene`;
+  const effectivePos = cmd.position ?? profile?.defaultCasterPosition ?? { x: 2, y: 2, elevationFeet: 0 };
+
+  const { exploration, utility } = ensureExplorationWithUtility(save);
+  const commandKey =
+    cmd.commandKey ??
+    buildR1IdempotencyKey(["dm-start", hero.id, effectiveLocationKey, save.revision, cmd.coneFacingDeg]);
+
+  // Idempotência explícita por commandKey
+  if (utility.settledCommandKeys.includes(commandKey)) {
+    const existing = utility.activeDetectMagicByHero[hero.id];
+    if (existing) {
+      return {
+        save,
+        result: {
+          contractVersion: "r1-utility-pure-v2",
+          spellId: "detect-magic",
+          castId: existing.castId,
+          status: "resolved",
+          commandId: commandKey,
+          idempotencyKey: commandKey,
+          replaySafe: true,
+          contextVersion: existing.contextVersion,
+          hostRevision: existing.hostRevision,
+          slotCostDelta: 0,
+          newlyConsumedOutcomeIds: [],
+          castFinalized: false,
+          playerView: existing.lastPlayerView,
+          gmPrivateAudit: existing.lastGmAudit ?? {
+            castId: existing.castId,
+            scanId: existing.scanId,
+            stateVersion: existing.state.stateVersion,
+            contextVersion: existing.contextVersion,
+            hostRevision: existing.hostRevision,
+            studyRound: existing.state.consecutiveStudyRounds,
+            casterLevel: existing.state.casterLevel,
+            maxDurationSeconds: existing.state.casterLevel * 60,
+            areaHasMagicDistortion: false,
+            candidateDispositions: [],
+            rejectedRollReasons: [],
+          },
+          rollRequests: [],
+          adjudications: [],
+          proposedEvents: [],
+          nextState: existing.state,
+        },
+      };
+    }
+  }
+
+  const hostRevision = save.revision;
+  const casterBuilt = buildStoryCasterContext({
+    save,
+    hero,
+    spellId: "detect-magic",
+    hostRevision,
+    preparedEntryId: cmd.preparedEntryId,
+    position: effectivePos,
+  });
+  if (!casterBuilt.ok) {
+    throw new Error(casterBuilt.reasonPt);
+  }
+
+  const clock = readOfficialAuthoritativeClock(save)!;
+  const castId = `cast:dm:${hero.id}:${utility.actionSeq + 1}`;
+  const scanId = `scan:dm:${hero.id}:${utility.actionSeq + 1}`;
+  const contextVersion = 1;
+  const sealedSlice = buildSealedDetectMagicSliceFromScene({
+    profile,
+    events,
+    contextVersion,
+    hostRevision,
+  });
+
+  const proposal = dispatchR1UtilityProposal({
+    kind: "detect-magic:start",
+    input: {
+      commandId: commandKey,
+      castId,
+      scanId,
+      hostRevision,
+      caster: casterBuilt.resolved.casterContext,
+      clock,
+      coneFacingDeg: cmd.coneFacingDeg,
+      authorizedSlice: sealedSlice,
+    },
+  }) as DetectMagicResult;
+
+  if (proposal.status === "rejected" || !proposal.nextState) {
+    throw new Error(proposal.rejectionReasonPt ?? "Conjuração de Detectar Magia recusada.");
+  }
+
+  // Se já havia concentração anterior deste herói, cancela pedidos pendentes da instância antiga
+  const prior = utility.activeDetectMagicByHero[hero.id];
+  if (prior) {
+    cancelPendingRollsForCast(utility, prior.castId, "replaced-by-new-cast", nowMs);
+  }
+
+  utility.activeDetectMagicByHero[hero.id] = {
+    castId,
+    scanId,
+    heroId: hero.id,
+    ...(hero.ownerId ? { ownerUserId: hero.ownerId } : {}),
+    locationKey: effectiveLocationKey,
+    contextVersion,
+    hostRevision,
+    state: structuredClone(proposal.nextState),
+    lastPlayerView: structuredClone(proposal.playerView),
+    lastGmAudit: structuredClone(proposal.gmPrivateAudit),
+    updatedAt: ts,
+  };
+
+  if (proposal.adjudications.length > 0) {
+    appendManualAdjudication(utility, {
+      id: `adj:${castId}:1`,
+      castId,
+      spellId: "detect-magic",
+      actorHeroId: hero.id,
+      ...(hero.ownerId ? { ownerUserId: hero.ownerId } : {}),
+      locationKey: effectiveLocationKey,
+      atGameSeconds: clock.gameSeconds,
+      createdAt: ts,
+      adjudications: [...proposal.adjudications],
+      playerNoticePt: proposal.playerView.summaryPt,
+    });
+  }
+
+  appendUtilityJournal(utility, [
+    {
+      id: `jrn:${castId}:r1`,
+      castId,
+      spellId: "detect-magic",
+      actorHeroId: hero.id,
+      actorName: hero.name,
+      ...(hero.ownerId ? { ownerUserId: hero.ownerId } : {}),
+      audience: "player",
+      kind: "detect-magic-round-1",
+      summaryPt: proposal.playerView.summaryPt,
+      atGameSeconds: clock.gameSeconds + EFFECT_ROUND_SECONDS,
+      createdAt: ts,
+    },
+    {
+      id: `jrn:${castId}:r1:gm`,
+      castId,
+      spellId: "detect-magic",
+      actorHeroId: hero.id,
+      actorName: hero.name,
+      ...(hero.ownerId ? { ownerUserId: hero.ownerId } : {}),
+      audience: "gm-only",
+      kind: "detect-magic-gm-audit",
+      summaryPt: `Auditoria GM Detectar Magia (${hero.name}, rodada 1, ${proposal.gmPrivateAudit.candidateDispositions.length} candidato(s)).`,
+      atGameSeconds: clock.gameSeconds + EFFECT_ROUND_SECONDS,
+      createdAt: ts,
+    },
+  ]);
+
+  const nextSave = commitAtomicUtilityTransition({
+    save,
+    exploration,
+    hero,
+    spellId: "detect-magic",
+    debit: casterBuilt.resolved.debit,
+    slotCostDelta: proposal.slotCostDelta,
+    elapsedDeltaSeconds: EFFECT_ROUND_SECONDS,
+    ledgerSummaryPt: `${hero.name} conjurou Detectar Magia (1ª rodada).`,
+    commandKey,
+    timestamp: ts,
+  });
+
+  return { save: nextSave, result: proposal };
+}
+
+/**
+ * Avança concentração de Detectar Magia (rodadas 1 → 2 → 3) no relógio oficial da Jornada.
+ * Invalida snapshot se cena/posição/giro/tempo mudarem; na 3ª rodada, enfileira pedidos de
+ * Identificar Magia sem pré-rolar RNG.
+ */
+export function advanceExplorationDetectMagic(
+  save: CampaignSaveV1,
+  cmd: {
+    heroId: string;
+    commandKey?: string;
+    expectedStateVersion: number;
+    coneFacingDeg: number;
+    position?: Position3D;
+    nowMs?: number;
+  },
+  timestamp?: string,
+): { save: CampaignSaveV1; result: DetectMagicResult } {
+  const ts = nowIso(timestamp);
+  const nowMs = cmd.nowMs ?? (Date.parse(ts) || 0);
+  const gate = canUseExplorationUtilitySpells(save, cmd.heroId);
+  if (!gate.allowed) {
+    throw new Error(gate.reasonPt ?? "Concentração indisponível neste momento.");
+  }
+
+  const hero = save.party.find((m) => m.id === cmd.heroId)!;
+  const { exploration, utility } = ensureExplorationWithUtility(save);
+  const session = utility.activeDetectMagicByHero[hero.id];
+  if (!session || !session.state.active) {
+    throw new Error("Nenhuma concentração ativa de Detectar Magia para este herói.");
+  }
+  if (session.state.stateVersion !== cmd.expectedStateVersion) {
+    throw new Error("Estado de concentração de Detectar Magia desatualizado (CAS).");
+  }
+
+  const { locationKey, profile, events } = resolveCurrentSceneProfile(save);
+  const effectiveLocationKey = locationKey ?? `${save.activeChapterId}:scene`;
+
+  // Mudança de capítulo/estágio invalida o snapshot da cena anterior sem custo extra
+  if (effectiveLocationKey !== session.locationKey) {
+    cancelPendingRollsForCast(utility, session.castId, "location-changed", nowMs);
+    const cancelled = dispatchR1UtilityProposal({
+      kind: "detect-magic:cancel",
+      state: session.state,
+      input: {
+        commandId: cmd.commandKey ?? `dm-loc-invalid:${session.castId}:${save.revision}`,
+        expectedStateVersion: session.state.stateVersion,
+        expectedHostRevision: session.state.hostRevision,
+        casterId: hero.id,
+        clock: readOfficialAuthoritativeClock(save)!,
+        reason: "concentration-broken",
+      },
+    }) as DetectMagicResult;
+
+    utility.activeDetectMagicByHero[hero.id] = {
+      ...session,
+      state: cancelled.nextState!,
+      lastPlayerView: cancelled.playerView,
+      lastGmAudit: cancelled.gmPrivateAudit,
+      invalidatedReasonPt:
+        "A cena de exploração mudou; a concentração anterior de Detectar Magia foi encerrada sem custo adicional.",
+      updatedAt: ts,
+    };
+
+    const nextSave = commitAtomicUtilityTransition({
+      save,
+      exploration,
+      hero,
+      spellId: "detect-magic",
+      slotCostDelta: 0,
+      elapsedDeltaSeconds: 0,
+      ledgerSummaryPt: `${hero.name}: Detectar Magia invalidada por mudança de cena.`,
+      commandKey: cmd.commandKey ?? `dm-loc-invalid:${session.castId}:${save.revision}`,
+      timestamp: ts,
+    });
+    return { save: nextSave, result: cancelled };
+  }
+
+  const effectivePos =
+    cmd.position ??
+    (session.state.casterPosition ? { x: session.state.casterPosition.x, y: session.state.casterPosition.y, elevationFeet: "elevationFeet" in session.state.casterPosition ? session.state.casterPosition.elevationFeet : 0 } : profile?.defaultCasterPosition ?? { x: 2, y: 2, elevationFeet: 0 });
+
+  const turnedOrMoved =
+    Math.round(((cmd.coneFacingDeg % 360) + 360) % 360 * 100) / 100 !== session.state.coneFacingDeg ||
+    effectivePos.x !== session.state.casterPosition?.x ||
+    effectivePos.y !== session.state.casterPosition?.y;
+
+  const nextContextVersion = turnedOrMoved ? session.contextVersion + 1 : session.contextVersion;
+  const nextHostRevision = save.revision;
+
+  // Avança o relógio oficial da Jornada em +6s (1 rodada de concentração), exceto se já expirou
+  const currentClock = save.journeyClock!;
+  const alreadyExpired = currentClock.elapsedSeconds >= session.state.expiresAtGameSeconds;
+  const elapsedForRound = alreadyExpired
+    ? 0
+    : Math.max(
+        EFFECT_ROUND_SECONDS,
+        session.state.lastEvaluatedAtGameSeconds + EFFECT_ROUND_SECONDS - currentClock.elapsedSeconds,
+      );
+  const projectedNextSeconds = currentClock.elapsedSeconds + elapsedForRound;
+  const nextClockObj: R1AuthoritativeClock = {
+    gameSeconds: projectedNextSeconds,
+    clockSource: "journey-clock",
+    clockRevision: save.revision + 1,
+  };
+
+  const casterBuilt = buildStoryCasterContext({
+    save,
+    hero,
+    spellId: "detect-magic",
+    hostRevision: nextHostRevision,
+    position: effectivePos,
+    allowContinuationWithoutSlot: {
+      preparedOccurrenceId: session.state.preparedOccurrenceId,
+      casterClassList: session.state.casterClassList,
+      preparedCircle: session.state.preparedCircle,
+    },
+  });
+  if (!casterBuilt.ok) {
+    throw new Error(casterBuilt.reasonPt);
+  }
+
+  const sealedSlice = buildSealedDetectMagicSliceFromScene({
+    profile,
+    events,
+    contextVersion: nextContextVersion,
+    hostRevision: nextHostRevision,
+  });
+
+  const commandKey =
+    cmd.commandKey ??
+    buildR1IdempotencyKey([
+      "dm-advance",
+      session.castId,
+      session.state.stateVersion,
+      nextContextVersion,
+      projectedNextSeconds,
+      cmd.coneFacingDeg,
+    ]);
+
+  const proposal = dispatchR1UtilityProposal({
+    kind: "detect-magic:advance",
+    state: session.state,
+    input: {
+      commandId: commandKey,
+      action: "concentrate-next-round",
+      expectedStateVersion: session.state.stateVersion,
+      expectedHostRevision: session.state.hostRevision,
+      caster: casterBuilt.resolved.casterContext,
+      clock: nextClockObj,
+      coneFacingDeg: cmd.coneFacingDeg,
+      authorizedSlice: sealedSlice,
+    },
+  }) as DetectMagicResult;
+
+  if (proposal.status === "rejected" || !proposal.nextState) {
+    throw new Error(proposal.rejectionReasonPt ?? "Não foi possível avançar Detectar Magia.");
+  }
+
+  // Se girou/moveu/expirou ou entrou em nova rodada 3, cancela pedidos pendentes antigos do cast
+  cancelPendingRollsForCast(utility, session.castId, "superseded-by-next-round", nowMs);
+
+  utility.activeDetectMagicByHero[hero.id] = {
+    ...session,
+    contextVersion: nextContextVersion,
+    hostRevision: proposal.nextState.hostRevision,
+    state: structuredClone(proposal.nextState),
+    lastPlayerView: structuredClone(proposal.playerView),
+    lastGmAudit: structuredClone(proposal.gmPrivateAudit),
+    invalidatedReasonPt: turnedOrMoved
+      ? "Cone reposicionado/rotacionado: contagem de estudo reiniciada na 1ª rodada."
+      : proposal.status === "cancelled"
+        ? proposal.playerView.summaryPt
+        : undefined,
+    updatedAt: ts,
+  };
+
+  if (proposal.rollRequests.length > 0 && proposal.nextState.frozenRound3) {
+    enqueueUtilityPendingRolls({
+      utility,
+      campaignSeed: exploration.campaignSeed,
+      locationKey: effectiveLocationKey,
+      ownerUserId: hero.ownerId,
+      rollRequests: proposal.rollRequests,
+      nowMs,
+      frozenRound3SnapshotId: proposal.nextState.frozenRound3.snapshotId,
+    });
+  }
+
+  appendUtilityJournal(utility, [
+    {
+      id: `jrn:${session.castId}:v${proposal.nextState.stateVersion}`,
+      castId: session.castId,
+      spellId: "detect-magic",
+      actorHeroId: hero.id,
+      actorName: hero.name,
+      ...(hero.ownerId ? { ownerUserId: hero.ownerId } : {}),
+      audience: "player",
+      kind: `detect-magic-round-${proposal.nextState.consecutiveStudyRounds}`,
+      summaryPt: proposal.playerView.summaryPt,
+      atGameSeconds: projectedNextSeconds,
+      createdAt: ts,
+    },
+  ]);
+
+  const nextSave = commitAtomicUtilityTransition({
+    save,
+    exploration,
+    hero,
+    spellId: "detect-magic",
+    slotCostDelta: 0,
+    elapsedDeltaSeconds: elapsedForRound,
+    ledgerSummaryPt: `${hero.name} manteve concentração em Detectar Magia (rodada ${proposal.nextState.consecutiveStudyRounds}).`,
+    commandKey,
+    timestamp: ts,
+  });
+
+  return { save: nextSave, result: proposal };
+}
+
+/** Encerra/dissipa (D) Detectar Magia sem custo extra de espaço. */
+export function cancelExplorationDetectMagic(
+  save: CampaignSaveV1,
+  cmd: {
+    heroId: string;
+    commandKey?: string;
+    expectedStateVersion: number;
+    nowMs?: number;
+  },
+  timestamp?: string,
+): { save: CampaignSaveV1; result: DetectMagicResult } {
+  const ts = nowIso(timestamp);
+  const nowMs = cmd.nowMs ?? (Date.parse(ts) || 0);
+  const clock = readOfficialAuthoritativeClock(save);
+  if (!clock) {
+    throw new Error("Relógio oficial da Jornada ausente.");
+  }
+  const hero = save.party.find((m) => m.id === cmd.heroId);
+  if (!hero) throw new Error("Herói não encontrado.");
+
+  const { exploration, utility } = ensureExplorationWithUtility(save);
+  const session = utility.activeDetectMagicByHero[hero.id];
+  if (!session) {
+    throw new Error("Nenhuma sessão de Detectar Magia encontrada para este herói.");
+  }
+
+  const commandKey =
+    cmd.commandKey ?? buildR1IdempotencyKey(["dm-cancel", session.castId, cmd.expectedStateVersion]);
+  const proposal = dispatchR1UtilityProposal({
+    kind: "detect-magic:cancel",
+    state: session.state,
+    input: {
+      commandId: commandKey,
+      expectedStateVersion: cmd.expectedStateVersion,
+      expectedHostRevision: session.state.hostRevision,
+      casterId: hero.id,
+      clock,
+      reason: "dismissed",
+    },
+  }) as DetectMagicResult;
+
+  if (proposal.status === "rejected" || !proposal.nextState) {
+    throw new Error(proposal.rejectionReasonPt ?? "Não foi possível encerrar Detectar Magia.");
+  }
+
+  cancelPendingRollsForCast(utility, session.castId, "dismissed", nowMs);
+
+  utility.activeDetectMagicByHero[hero.id] = {
+    ...session,
+    state: structuredClone(proposal.nextState),
+    lastPlayerView: structuredClone(proposal.playerView),
+    lastGmAudit: structuredClone(proposal.gmPrivateAudit),
+    updatedAt: ts,
+  };
+
+  const nextSave = commitAtomicUtilityTransition({
+    save,
+    exploration,
+    hero,
+    spellId: "detect-magic",
+    slotCostDelta: 0,
+    elapsedDeltaSeconds: 0,
+    ledgerSummaryPt: `${hero.name} dissipou Detectar Magia (D) sem custo extra.`,
+    commandKey,
+    timestamp: ts,
+  });
+
+  return { save: nextSave, result: proposal };
+}
+
+/**
+ * Conjura Ler Magias no runtime real de exploração (foco prisma obrigatório,
+ * classe/lista/círculo exatos — ex.: Paladino círculo 1, Clérigo/Druida círculo 0 —
+ * débito atômico de 1 slot e +6s no relógio oficial da Jornada).
+ */
+export function startExplorationReadMagic(
+  save: CampaignSaveV1,
+  cmd: {
+    heroId: string;
+    commandKey?: string;
+    preparedEntryId?: string;
+  },
+  timestamp?: string,
+): { save: CampaignSaveV1; result: ReadMagicStartResult } {
+  const ts = nowIso(timestamp);
+  const gate = canUseExplorationUtilitySpells(save, cmd.heroId);
+  if (!gate.allowed) {
+    throw new Error(gate.reasonPt ?? "Ler Magias indisponível neste momento.");
+  }
+
+  const hero = save.party.find((m) => m.id === cmd.heroId)!;
+  const { exploration, utility } = ensureExplorationWithUtility(save);
+  const hostRevision = save.revision;
+  const casterBuilt = buildStoryCasterContext({
+    save,
+    hero,
+    spellId: "read-magic",
+    hostRevision,
+    preparedEntryId: cmd.preparedEntryId,
+  });
+  if (!casterBuilt.ok) {
+    throw new Error(casterBuilt.reasonPt);
+  }
+
+  const clock = readOfficialAuthoritativeClock(save)!;
+  const castId = `cast:rm:${hero.id}:${utility.actionSeq + 1}`;
+  const effectId = `eff:rm:${hero.id}:${utility.actionSeq + 1}`;
+  const commandKey =
+    cmd.commandKey ?? buildR1IdempotencyKey(["rm-start", hero.id, save.revision, effectId]);
+
+  const proposal = dispatchR1UtilityProposal({
+    kind: "read-magic:start",
+    input: {
+      commandId: commandKey,
+      castId,
+      effectId,
+      contextVersion: 1,
+      hostRevision,
+      caster: casterBuilt.resolved.casterContext,
+      clock,
+    },
+  }) as ReadMagicStartResult;
+
+  if (proposal.status === "rejected" || !proposal.nextState) {
+    throw new Error(proposal.rejectionReasonPt ?? "Conjuração de Ler Magias recusada.");
+  }
+
+  utility.activeReadMagicByHero[hero.id] = structuredClone(proposal.nextState);
+  utility.lastReadMagicViewByHero = {
+    ...(utility.lastReadMagicViewByHero ?? {}),
+    [hero.id]: structuredClone(proposal.playerView),
+  };
+  utility.lastReadMagicAuditByHero = {
+    ...(utility.lastReadMagicAuditByHero ?? {}),
+    [hero.id]: structuredClone(proposal.gmPrivateAudit),
+  };
+
+  appendUtilityJournal(utility, [
+    {
+      id: `jrn:${castId}:start`,
+      castId,
+      spellId: "read-magic",
+      actorHeroId: hero.id,
+      actorName: hero.name,
+      ...(hero.ownerId ? { ownerUserId: hero.ownerId } : {}),
+      audience: "player",
+      kind: "read-magic-started",
+      summaryPt: proposal.playerView.summaryPt,
+      atGameSeconds: clock.gameSeconds + EFFECT_ROUND_SECONDS,
+      createdAt: ts,
+    },
+  ]);
+
+  const nextSave = commitAtomicUtilityTransition({
+    save,
+    exploration,
+    hero,
+    spellId: "read-magic",
+    debit: casterBuilt.resolved.debit,
+    slotCostDelta: proposal.slotCostDelta,
+    elapsedDeltaSeconds: EFFECT_ROUND_SECONDS,
+    ledgerSummaryPt: `${hero.name} conjurou Ler Magias (10 min./NC).`,
+    commandKey,
+    timestamp: ts,
+  });
+
+  return { save: nextSave, result: proposal };
+}
+
+function resolveHeroReadMagicContinuationList(hero: CharacterBuild): {
+  casterClassList: string;
+  preparedCircle: number;
+} {
+  const unit = combatantFromBuild(hero, { x: 2, y: 2 });
+  const levelsByList = R1_UTILITY_SPELLS["read-magic"].levelsByList;
+  const prog = (unit.casterProgressions ?? []).find((p) =>
+    Object.prototype.hasOwnProperty.call(levelsByList, p.listId),
+  );
+  if (prog) {
+    return {
+      casterClassList: prog.listId,
+      preparedCircle: levelsByList[prog.listId]!,
+    };
+  }
+  const fallbackList = Object.prototype.hasOwnProperty.call(levelsByList, hero.classId)
+    ? hero.classId
+    : "cleric";
+  return {
+    casterClassList: fallbackList,
+    preparedCircle: levelsByList[fallbackList] ?? 0,
+  };
+}
+
+function findAuthorizedInscriptionForHero(
+  save: CampaignSaveV1,
+  hero: CharacterBuild,
+  inscriptionId: string | undefined,
+): { found: boolean; spec: ExplorationSceneInscriptionSpec | null; explicitIdUnauthorized: boolean } {
+  if (!inscriptionId) return { found: false, spec: null, explicitIdUnauthorized: false };
+  const { profile, events } = resolveCurrentSceneProfile(save);
+  const sceneMatch = profile?.inscriptions.find((i) => i.inscriptionId === inscriptionId);
+  if (sceneMatch) {
+    const unlocked = !sceneMatch.unlockEventId || events.has(sceneMatch.unlockEventId);
+    return {
+      found: true,
+      spec: {
+        ...sceneMatch,
+        accessAuthorized: sceneMatch.unlockEventId ? unlocked : sceneMatch.accessAuthorized,
+      },
+      explicitIdUnauthorized: false,
+    };
+  }
+  const ownScrolls = listHeroOwnedScrollInscriptions(hero);
+  const ownMatch = ownScrolls.find((s) => s.inscriptionId === inscriptionId);
+  if (ownMatch) {
+    return { found: true, spec: ownMatch, explicitIdUnauthorized: false };
+  }
+  return { found: false, spec: null, explicitIdUnauthorized: true };
+}
+
+/**
+ * Avalia/decifra uma inscrição mágica acessível (cena ou pergaminho próprio do conjurador)
+ * sob Ler Magias ativa ou familiaridade pessoal prévia. Nunca aprende magia nem libera Anyspell.
+ */
+export function evaluateExplorationReadMagic(
+  save: CampaignSaveV1,
+  cmd: {
+    heroId: string;
+    commandKey?: string;
+    inscriptionId?: string;
+    explicitInteractionConfirmed?: boolean;
+    nowMs?: number;
+  },
+  timestamp?: string,
+): { save: CampaignSaveV1; result: ReadMagicEvaluateResult } {
+  const ts = nowIso(timestamp);
+  const nowMs = cmd.nowMs ?? (Date.parse(ts) || 0);
+  const gate = canUseExplorationUtilitySpells(save, cmd.heroId);
+  if (!gate.allowed) {
+    throw new Error(gate.reasonPt ?? "Leitura indisponível neste momento.");
+  }
+
+  const hero = save.party.find((m) => m.id === cmd.heroId)!;
+  const { exploration, utility } = ensureExplorationWithUtility(save);
+  const activeState = utility.activeReadMagicByHero[hero.id] ?? null;
+  const clock = readOfficialAuthoritativeClock(save)!;
+  const { locationKey } = resolveCurrentSceneProfile(save);
+  const effectiveLocationKey = locationKey ?? `${save.activeChapterId}:scene`;
+
+  const castId = activeState?.castId ?? `cast:rm-fam:${hero.id}:${utility.actionSeq + 1}`;
+  const hostRevision = save.revision;
+  const rmList = resolveHeroReadMagicContinuationList(hero);
+  const casterBuilt = buildStoryCasterContext({
+    save,
+    hero,
+    spellId: "read-magic",
+    hostRevision,
+    allowContinuationWithoutSlot: {
+      preparedOccurrenceId: activeState?.preparedOccurrenceId ?? `fam:${hero.id}`,
+      casterClassList: rmList.casterClassList,
+      preparedCircle: rmList.preparedCircle,
+    },
+  });
+  if (!casterBuilt.ok) {
+    throw new Error(casterBuilt.reasonPt);
+  }
+
+  const lookup = findAuthorizedInscriptionForHero(save, hero, cmd.inscriptionId);
+  if (lookup.explicitIdUnauthorized) {
+    throw new Error("Inscrição mágica inacessível ou inexistente nesta cena.");
+  }
+  const rawInsc = lookup.spec;
+  const sealedInscription = rawInsc ? createServerAuthorizedInscription(rawInsc) : null;
+  const commandKey =
+    cmd.commandKey ??
+    buildR1IdempotencyKey(["rm-eval", castId, cmd.inscriptionId ?? "none", save.revision]);
+
+  const proposal = dispatchR1UtilityProposal({
+    kind: "read-magic:evaluate",
+    input: {
+      commandId: commandKey,
+      castId,
+      contextVersion: save.revision,
+      hostRevision,
+      ...(activeState ? { expectedStateVersion: activeState.stateVersion } : {}),
+      caster: casterBuilt.resolved.casterContext,
+      clock,
+      activeState,
+      inscription: sealedInscription,
+      explicitInteractionConfirmed: cmd.explicitInteractionConfirmed,
+    },
+  }) as ReadMagicEvaluateResult;
+
+  if (proposal.status === "rejected") {
+    throw new Error(proposal.rejectionReasonPt ?? "Leitura de inscrição recusada.");
+  }
+
+  if (proposal.nextState) {
+    utility.activeReadMagicByHero[hero.id] = structuredClone(proposal.nextState);
+  }
+  utility.lastReadMagicViewByHero = {
+    ...(utility.lastReadMagicViewByHero ?? {}),
+    [hero.id]: structuredClone(proposal.playerView),
+  };
+  utility.lastReadMagicAuditByHero = {
+    ...(utility.lastReadMagicAuditByHero ?? {}),
+    [hero.id]: structuredClone(proposal.gmPrivateAudit),
+  };
+
+  if (proposal.status === "awaiting-rolls" && proposal.rollRequests.length > 0) {
+    enqueueUtilityPendingRolls({
+      utility,
+      campaignSeed: exploration.campaignSeed,
+      locationKey: effectiveLocationKey,
+      ownerUserId: hero.ownerId,
+      rollRequests: proposal.rollRequests,
+      nowMs,
+    });
+  }
+
+  if (proposal.status === "gm-adjudication-required" && proposal.adjudications.length > 0) {
+    appendManualAdjudication(utility, {
+      id: `adj:${castId}:${utility.actionSeq + 1}`,
+      castId,
+      spellId: "read-magic",
+      actorHeroId: hero.id,
+      ...(hero.ownerId ? { ownerUserId: hero.ownerId } : {}),
+      locationKey: effectiveLocationKey,
+      atGameSeconds: clock.gameSeconds,
+      createdAt: ts,
+      adjudications: [...proposal.adjudications],
+      playerNoticePt: proposal.playerView.summaryPt,
+    });
+  }
+
+  let readingSeconds = 0;
+  if (proposal.status === "resolved" && proposal.playerView.deciphered && rawInsc) {
+    const known = new Set(utility.knownInscriptionsByHero[hero.id] ?? []);
+    if (!proposal.playerView.usedPriorFamiliarity) {
+      known.add(rawInsc.inscriptionId);
+      utility.knownInscriptionsByHero[hero.id] = [...known];
+      readingSeconds = Math.max(1, proposal.playerView.requiredReadingMinutes ?? 1) * 60;
+    } else {
+      readingSeconds = EFFECT_ROUND_SECONDS;
+    }
+    appendUtilityJournal(utility, [
+      {
+        id: `jrn:${castId}:${rawInsc.inscriptionId}`,
+        castId,
+        spellId: "read-magic",
+        actorHeroId: hero.id,
+        actorName: hero.name,
+        ...(hero.ownerId ? { ownerUserId: hero.ownerId } : {}),
+        audience: "player",
+        kind: "read-magic-deciphered",
+        summaryPt: proposal.playerView.decipheredSummaryPt ?? proposal.playerView.summaryPt,
+        atGameSeconds: clock.gameSeconds + readingSeconds,
+        createdAt: ts,
+      },
+    ]);
+  }
+
+  const nextSave = commitAtomicUtilityTransition({
+    save,
+    exploration,
+    hero,
+    spellId: "read-magic",
+    slotCostDelta: 0,
+    elapsedDeltaSeconds: readingSeconds,
+    ledgerSummaryPt: `${hero.name}: ${proposal.playerView.summaryPt}`,
+    commandKey,
+    timestamp: ts,
+  });
+
+  return { save: nextSave, result: proposal };
+}
+
+function findAuthorizedPurifySupplyForHero(
+  save: CampaignSaveV1,
+  hero: CharacterBuild,
+  targetId: string | undefined,
+): ExplorationSceneSupplySpec | null {
+  if (!targetId) return null;
+  const { profile } = resolveCurrentSceneProfile(save);
+  const sceneMatch = profile?.supplies.find((s) => s.targetId === targetId);
+  if (sceneMatch) return sceneMatch;
+  return listHeroOwnedPurifySupplies(hero).find((s) => s.targetId === targetId) ?? null;
+}
+
+/**
+ * Executa Purificar Alimentos e Bebidas sobre suprimentos reais da cena ou inventário próprio.
+ * Jamais cria/simula inventário, jamais cura criaturas/poções; ausência de modelo/volume/relógio
+ * resulta em fluxo manual/adjudicação honesta sem gastar espaço de magia.
+ */
+export function castExplorationPurifyFood(
+  save: CampaignSaveV1,
+  cmd: {
+    heroId: string;
+    commandKey?: string;
+    preparedEntryId?: string;
+    targetId?: string;
+    allowPartialVolume?: boolean;
+    nowMs?: number;
+  },
+  timestamp?: string,
+): { save: CampaignSaveV1; result: PurifyFoodResult } {
+  const ts = nowIso(timestamp);
+  const nowMs = cmd.nowMs ?? (Date.parse(ts) || 0);
+  const gate = canUseExplorationUtilitySpells(save, cmd.heroId);
+  if (!gate.allowed) {
+    throw new Error(gate.reasonPt ?? "Purificar Alimentos e Bebidas indisponível neste momento.");
+  }
+
+  const hero = save.party.find((m) => m.id === cmd.heroId)!;
+  const { exploration, utility } = ensureExplorationWithUtility(save);
+  const { locationKey } = resolveCurrentSceneProfile(save);
+  const effectiveLocationKey = locationKey ?? `${save.activeChapterId}:scene`;
+  const hostRevision = save.revision;
+  const clock = readOfficialAuthoritativeClock(save)!;
+
+  const casterBuilt = buildStoryCasterContext({
+    save,
+    hero,
+    spellId: "purify-food-and-drink",
+    hostRevision,
+    preparedEntryId: cmd.preparedEntryId,
+  });
+  if (!casterBuilt.ok) {
+    throw new Error(casterBuilt.reasonPt);
+  }
+
+  const supply = findAuthorizedPurifySupplyForHero(save, hero, cmd.targetId);
+  const supplyKey = supply ? `${effectiveLocationKey}::${supply.targetId}` : null;
+  if (supplyKey && utility.purifiedTargetsByKey[supplyKey]) {
+    throw new Error("Este suprimento já foi purificado/tratado nesta cena.");
+  }
+
+  const castId = `cast:pf:${hero.id}:${utility.actionSeq + 1}`;
+  const commandKey =
+    cmd.commandKey ?? buildR1IdempotencyKey(["pf-cast", castId, cmd.targetId ?? "none", save.revision]);
+
+  const targetInput: PurifyFoodTargetInput | null = supply
+    ? {
+        targetId: supply.targetId,
+        labelPt: supply.labelPt,
+        modelPresent: supply.modelPresent,
+        category: supply.category,
+        contaminations: supply.contaminations,
+        volumeCubicFeet: supply.volumeCubicFeet,
+        volumeGallons: supply.volumeGallons,
+        divisible: supply.divisible,
+        position: supply.position,
+        distanceFeet: supply.distanceFeet,
+        hasLineOfEffect: supply.hasLineOfEffect,
+        attendance: supply.attendance,
+        bearerActorId: supply.bearerActorId,
+        bearerActorName: supply.bearerActorName,
+        objectWillSaveBonus: supply.objectWillSaveBonus,
+        spellResistance: supply.spellResistance,
+      }
+    : null;
+
+  const proposal = dispatchR1UtilityProposal({
+    kind: "purify-food-and-drink:resolve",
+    input: {
+      commandId: commandKey,
+      castId,
+      contextVersion: save.revision,
+      hostRevision,
+      caster: casterBuilt.resolved.casterContext,
+      clock,
+      target: targetInput,
+      allowPartialVolume: cmd.allowPartialVolume,
+    },
+  }) as PurifyFoodResult;
+
+  if (proposal.status === "rejected") {
+    throw new Error(proposal.rejectionReasonPt ?? "Conjuração de Purificar Alimentos recusada.");
+  }
+
+  if (proposal.status === "gm-adjudication-required") {
+    appendManualAdjudication(utility, {
+      id: `adj:${castId}`,
+      castId,
+      spellId: "purify-food-and-drink",
+      actorHeroId: hero.id,
+      ...(hero.ownerId ? { ownerUserId: hero.ownerId } : {}),
+      locationKey: effectiveLocationKey,
+      atGameSeconds: clock.gameSeconds,
+      createdAt: ts,
+      adjudications: [...proposal.adjudications],
+      playerNoticePt: proposal.playerView.summaryPt,
+    });
+    const nextSave = commitAtomicUtilityTransition({
+      save,
+      exploration,
+      hero,
+      spellId: "purify-food-and-drink",
+      slotCostDelta: 0,
+      elapsedDeltaSeconds: 0,
+      ledgerSummaryPt: `${hero.name}: Purificar Alimentos encaminhada para fluxo manual (sem gasto de espaço).`,
+      commandKey,
+      timestamp: ts,
+    });
+    return { save: nextSave, result: proposal };
+  }
+
+  if (proposal.status === "awaiting-rolls" && supply) {
+    const ledgerId = `ledger:pf:${castId}`;
+    const cc = casterBuilt.resolved.casterContext;
+    utility.purifyLedgersByCastId = {
+      ...(utility.purifyLedgersByCastId ?? {}),
+      [castId]: {
+        ledgerId,
+        castId,
+        heroId: hero.id,
+        ...(hero.ownerId ? { ownerUserId: hero.ownerId } : {}),
+        locationKey: effectiveLocationKey,
+        preparedOccurrenceId: cc.preparedOccurrenceId,
+        casterClassList: cc.casterClassList,
+        preparedCircle: cc.preparedCircle,
+        targetId: supply.targetId,
+        debitedAtGameSeconds: clock.gameSeconds,
+        contextVersion: save.revision,
+        hostRevision,
+        pendingRequestIds: proposal.rollRequests.map((r) => r.requestId),
+        consumedOutcomeIds: [],
+        spellResistanceAlreadyPassed: false,
+        finalized: false,
+        lastPlayerView: structuredClone(proposal.playerView),
+        lastGmAudit: structuredClone(proposal.gmPrivateAudit),
+        updatedAt: ts,
+      },
+    };
+    enqueueUtilityPendingRolls({
+      utility,
+      campaignSeed: exploration.campaignSeed,
+      locationKey: effectiveLocationKey,
+      ownerUserId: hero.ownerId,
+      rollRequests: proposal.rollRequests,
+      nowMs,
+    });
+  }
+
+  if (proposal.status === "resolved" && supply && supplyKey) {
+    if (
+      proposal.playerView.outcomeKind === "purified" ||
+      proposal.playerView.outcomeKind === "spoiled-unholy-or-significant"
+    ) {
+      utility.purifiedTargetsByKey[supplyKey] = {
+        targetId: supply.targetId,
+        locationKey: effectiveLocationKey,
+        purifiedAtGameSeconds: clock.gameSeconds + EFFECT_ROUND_SECONDS,
+        outcomeKind: proposal.playerView.outcomeKind,
+        purifiedVolumeCubicFeet: proposal.playerView.purifiedVolumeCubicFeet ?? 0,
+        remainingUntreatedCubicFeet: proposal.playerView.remainingUntreatedCubicFeet ?? 0,
+        actorHeroId: hero.id,
+        updatedAt: ts,
+      };
+    }
+    appendUtilityJournal(utility, [
+      {
+        id: `jrn:${castId}`,
+        castId,
+        spellId: "purify-food-and-drink",
+        actorHeroId: hero.id,
+        actorName: hero.name,
+        ...(hero.ownerId ? { ownerUserId: hero.ownerId } : {}),
+        audience: "table-public",
+        kind: `purify-food-${proposal.playerView.outcomeKind}`,
+        summaryPt: proposal.playerView.summaryPt,
+        atGameSeconds: clock.gameSeconds + EFFECT_ROUND_SECONDS,
+        createdAt: ts,
+      },
+    ]);
+  }
+
+  const nextSave = commitAtomicUtilityTransition({
+    save,
+    exploration,
+    hero,
+    spellId: "purify-food-and-drink",
+    debit: casterBuilt.resolved.debit,
+    slotCostDelta: proposal.slotCostDelta,
+    elapsedDeltaSeconds: EFFECT_ROUND_SECONDS,
+    ledgerSummaryPt: `${hero.name}: ${proposal.playerView.summaryPt}`,
+    commandKey,
+    timestamp: ts,
+  });
+
+  return { save: nextSave, result: proposal };
+}
+
+/**
+ * Resolve de forma canônica, idempotente e sem re-rolagem um pedido de rolagem pendente
+ * de R1 em exploração (Spellcraft da 3ª rodada de Detectar Magia, Glifo/Símbolo de Ler Magias,
+ * ou RM/Vontade (objeto) de Purificar Alimentos).
+ */
+export function resolveExplorationUtilityRoll(
+  save: CampaignSaveV1,
+  cmd: {
+    rollRequestId: string;
+    requesterUserId?: string;
+    requesterRole?: R1ViewerRole;
+    expectedRollVersion?: number;
+    source?: "manual" | "timeout";
+    nowMs?: number;
+    /** Exclusivo para testes determinísticos de borda (ex.: testar nat 20/nat 1 em save). Jamais exposto em API pública! */
+    testNaturalD20Override?: number;
+  },
+  timestamp?: string,
+): CampaignSaveV1 {
+  const ts = nowIso(timestamp);
+  const nowMs = cmd.nowMs ?? (Date.parse(ts) || 0);
+  const utilityRef = save.exploration?.utilitySpells;
+  if (!utilityRef) return save;
+
+  const pendingReq = utilityRef.pendingRolls.find((r) => r.id === cmd.rollRequestId);
+  if (!pendingReq) {
+    // Idempotência: se já foi resolvido/expirado/cancelado, nunca re-rola!
+    if (utilityRef.resolvedRolls.some((r) => r.id === cmd.rollRequestId)) {
+      return save;
+    }
+    throw new Error("Pedido de rolagem utilitária não encontrado.");
+  }
+
+  if (pendingReq.status !== "pending" || !pendingReq.binding) {
+    return save;
+  }
+
+  if (
+    cmd.expectedRollVersion !== undefined &&
+    pendingReq.version !== cmd.expectedRollVersion
+  ) {
+    throw new Error("Versão do pedido de rolagem utilitária desatualizada (CAS).");
+  }
+
+  const source = cmd.source ?? "manual";
+  if (
+    source !== "timeout" &&
+    cmd.requesterRole !== "gm" &&
+    cmd.requesterUserId &&
+    pendingReq.authorizedOwnerUserId &&
+    pendingReq.authorizedOwnerUserId !== cmd.requesterUserId
+  ) {
+    throw new Error("Apenas o dono autorizado pode resolver esta rolagem.");
+  }
+
+  if (source !== "timeout" && nowMs < pendingReq.availableAtMs) {
+    throw new Error("A janela de rolagem ainda não está disponível.");
+  }
+
+  const effectiveSource: "manual" | "timeout" =
+    pendingReq.deadlineAtMs !== null && nowMs >= pendingReq.deadlineAtMs ? "timeout" : source;
+
+  const { exploration, utility } = ensureExplorationWithUtility(save);
+  const binding = pendingReq.binding;
+  const clock = readOfficialAuthoritativeClock(save);
+  if (!clock) {
+    throw new Error("Relógio oficial da Jornada ausente.");
+  }
+
+  // RNG canônico consumido SOMENTE na resolução (nunca pré-rolado, nunca re-rolado)
+  const rng = createRng(binding.seed);
+  const naturalD20 =
+    cmd.testNaturalD20Override !== undefined
+      ? cmd.testNaturalD20Override
+      : rollD20(rng);
+  const total = naturalD20 + pendingReq.bonus;
+  const outcomeId = `srv-roll:${pendingReq.id}:v${pendingReq.version}`;
+  const sealedOutcome = createAuthoritativeRollOutcome({
+    outcomeId,
+    castId: binding.castId,
+    requestId: binding.r1RequestId,
+    actorId: pendingReq.actorId,
+    naturalD20,
+    bonus: pendingReq.bonus,
+    total,
+    expectedContextVersion: binding.contextVersion,
+    expectedHostRevision: binding.hostRevision,
+    resolutionSource: effectiveSource,
+    resolvedAtGameSeconds: clock.gameSeconds,
+  });
+
+  const finalizePending = (
+    passed: boolean | undefined,
+    summaryPt: string,
+    cancelReason?: string,
+  ): void => {
+    const fallbackLabelPt =
+      effectiveSource === "timeout" ? formatFallbackNoticePt(pendingReq.timeoutMs) : undefined;
+    const archived: ExplorationUtilityPendingRoll = {
+      ...pendingReq,
+      status: cancelReason ? "cancelled" : effectiveSource === "timeout" ? "expired" : "resolved",
+      ...(cancelReason ? { cancelReason } : { resolutionSource: effectiveSource }),
+      resolvedAtMs: nowMs,
+      ...(effectiveSource !== "timeout" && cmd.requesterUserId
+        ? { resolvedByUserId: cmd.requesterUserId }
+        : {}),
+      version: pendingReq.version + 1,
+      ...(!cancelReason
+        ? {
+            result: {
+              naturalRolls: [naturalD20],
+              natural: naturalD20,
+              bonus: pendingReq.bonus,
+              total,
+              ...(pendingReq.dc !== undefined && pendingReq.dcVisibility === "public"
+                ? { dc: pendingReq.dc }
+                : {}),
+              natural20: naturalD20 === 20,
+              natural1: naturalD20 === 1,
+              passed,
+              summaryPt: `${summaryPt}${fallbackLabelPt ? ` [${fallbackLabelPt}]` : ""}`,
+              ...(fallbackLabelPt ? { fallbackLabelPt } : {}),
+            },
+          }
+        : {}),
+    };
+    utility.pendingRolls = utility.pendingRolls.filter((r) => r.id !== pendingReq.id);
+    utility.resolvedRolls = [...utility.resolvedRolls, archived].slice(-MAX_UTILITY_RESOLVED_ROLLS);
+  };
+
+  if (binding.spellId === "detect-magic") {
+    const session = Object.values(utility.activeDetectMagicByHero).find(
+      (s) => s.castId === binding.castId,
+    );
+    const { locationKey, profile, events } = resolveCurrentSceneProfile(save);
+    const currentLocationKey = locationKey ?? `${save.activeChapterId}:scene`;
+
+    if (
+      !session ||
+      !session.state.active ||
+      !session.state.frozenRound3 ||
+      session.state.frozenRound3.snapshotId !== binding.frozenRound3SnapshotId ||
+      session.locationKey !== currentLocationKey ||
+      clock.gameSeconds !== session.state.frozenRound3.frozenAtGameSeconds
+    ) {
+      finalizePending(undefined, "Snapshot da 3ª rodada invalidado.", "snapshot-invalidated");
+      return {
+        ...save,
+        exploration,
+        revision: save.revision + 1,
+        updatedAt: ts,
+      };
+    }
+
+    const hero = save.party.find((m) => m.id === session.heroId)!;
+    const casterBuilt = buildStoryCasterContext({
+      save,
+      hero,
+      spellId: "detect-magic",
+      hostRevision: session.state.hostRevision,
+      position: session.state.frozenRound3.frozenCasterPosition
+        ? {
+            x: session.state.frozenRound3.frozenCasterPosition.x,
+            y: session.state.frozenRound3.frozenCasterPosition.y,
+            elevationFeet:
+              "elevationFeet" in session.state.frozenRound3.frozenCasterPosition
+                ? session.state.frozenRound3.frozenCasterPosition.elevationFeet
+                : 0,
+          }
+        : undefined,
+      allowContinuationWithoutSlot: {
+        preparedOccurrenceId: session.state.preparedOccurrenceId,
+        casterClassList: session.state.casterClassList,
+        preparedCircle: session.state.preparedCircle,
+      },
+    });
+    if (!casterBuilt.ok) {
+      finalizePending(undefined, casterBuilt.reasonPt, "caster-unavailable");
+      return { ...save, exploration, revision: save.revision + 1, updatedAt: ts };
+    }
+
+    const sealedSlice = buildSealedDetectMagicSliceFromScene({
+      profile,
+      events,
+      contextVersion: session.state.frozenRound3.frozenContextVersion,
+      hostRevision: session.state.frozenRound3.frozenHostRevision,
+    });
+
+    const proposal = dispatchR1UtilityProposal({
+      kind: "detect-magic:advance",
+      state: session.state,
+      input: {
+        commandId: `dm-roll:${pendingReq.id}`,
+        action: "resolve-round3-rolls",
+        expectedStateVersion: session.state.stateVersion,
+        expectedHostRevision: session.state.hostRevision,
+        caster: casterBuilt.resolved.casterContext,
+        clock: {
+          gameSeconds: session.state.frozenRound3.frozenAtGameSeconds,
+          clockSource: "journey-clock",
+          clockRevision: save.revision,
+        },
+        coneFacingDeg: session.state.frozenRound3.frozenConeFacingDeg,
+        authorizedSlice: sealedSlice,
+        authoritativeRollOutcomes: [sealedOutcome],
+      },
+    }) as DetectMagicResult;
+
+    if (proposal.status === "rejected" || !proposal.nextState) {
+      finalizePending(
+        undefined,
+        proposal.rejectionReasonPt ?? "Snapshot da 3ª rodada invalidado.",
+        proposal.rejectionCode ?? "invalidated",
+      );
+      return { ...save, exploration, revision: save.revision + 1, updatedAt: ts };
+    }
+
+    const resolvedEntry = proposal.nextState.frozenRound3?.entries.find(
+      (e) => e.rollRequest?.requestId === binding.r1RequestId,
+    );
+    const passed = Boolean(resolvedEntry?.resolvedOutcome?.passed);
+
+    utility.activeDetectMagicByHero[hero.id] = {
+      ...session,
+      state: structuredClone(proposal.nextState),
+      lastPlayerView: structuredClone(proposal.playerView),
+      lastGmAudit: structuredClone(proposal.gmPrivateAudit),
+      updatedAt: ts,
+    };
+
+    finalizePending(
+      passed,
+      `${pendingReq.actorName}: Identificar Magia d20 ${naturalD20} ${pendingReq.bonus >= 0 ? `+ ${pendingReq.bonus}` : `− ${Math.abs(pendingReq.bonus)}`} = ${total} (${passed && resolvedEntry?.identifiedSchool ? `escola ${resolvedEntry.identifiedSchool}` : "escola não identificada"})`,
+    );
+
+    appendUtilityJournal(utility, [
+      {
+        id: `jrn:${binding.castId}:roll:${pendingReq.id}`,
+        castId: binding.castId,
+        spellId: "detect-magic",
+        actorHeroId: hero.id,
+        actorName: hero.name,
+        ...(hero.ownerId ? { ownerUserId: hero.ownerId } : {}),
+        audience: "player",
+        kind: "detect-magic-school-roll",
+        summaryPt:
+          passed && resolvedEntry?.identifiedSchool
+            ? `${hero.name} identificou a escola da ${resolvedEntry.auraHandle}: ${resolvedEntry.identifiedSchool}.`
+            : `${hero.name} não conseguiu identificar a escola da aura.`,
+        atGameSeconds: clock.gameSeconds,
+        createdAt: ts,
+      },
+    ]);
+
+    return { ...save, exploration, revision: save.revision + 1, updatedAt: ts };
+  }
+
+  if (binding.spellId === "read-magic") {
+    const hero = save.party.find((m) => m.id === pendingReq.actorId);
+    if (!hero) {
+      finalizePending(undefined, "Conjurador indisponível.", "caster-missing");
+      return { ...save, exploration, revision: save.revision + 1, updatedAt: ts };
+    }
+    const activeState = utility.activeReadMagicByHero[hero.id] ?? null;
+    const rawInsc = findAuthorizedInscriptionForHero(save, hero, binding.targetRefId).spec;
+    if (!rawInsc) {
+      finalizePending(undefined, "Inscrição indisponível nesta cena.", "inscription-missing");
+      return { ...save, exploration, revision: save.revision + 1, updatedAt: ts };
+    }
+
+    const rmList = resolveHeroReadMagicContinuationList(hero);
+    const casterBuilt = buildStoryCasterContext({
+      save,
+      hero,
+      spellId: "read-magic",
+      hostRevision: binding.hostRevision,
+      allowContinuationWithoutSlot: {
+        preparedOccurrenceId: activeState?.preparedOccurrenceId ?? `fam:${hero.id}`,
+        casterClassList: rmList.casterClassList,
+        preparedCircle: rmList.preparedCircle,
+      },
+    });
+    if (!casterBuilt.ok) {
+      finalizePending(undefined, casterBuilt.reasonPt, "caster-unavailable");
+      return { ...save, exploration, revision: save.revision + 1, updatedAt: ts };
+    }
+
+    const proposal = dispatchR1UtilityProposal({
+      kind: "read-magic:evaluate",
+      input: {
+        commandId: `rm-roll:${pendingReq.id}`,
+        castId: binding.castId,
+        contextVersion: binding.contextVersion,
+        hostRevision: binding.hostRevision,
+        ...(activeState ? { expectedStateVersion: activeState.stateVersion } : {}),
+        caster: casterBuilt.resolved.casterContext,
+        clock,
+        activeState,
+        inscription: createServerAuthorizedInscription(rawInsc),
+        authoritativeRollOutcome: sealedOutcome,
+      },
+    }) as ReadMagicEvaluateResult;
+
+    if (proposal.status === "rejected") {
+      finalizePending(undefined, proposal.rejectionReasonPt ?? "Rolagem recusada.", proposal.rejectionCode ?? "rejected");
+      return { ...save, exploration, revision: save.revision + 1, updatedAt: ts };
+    }
+
+    if (proposal.nextState) {
+      utility.activeReadMagicByHero[hero.id] = structuredClone(proposal.nextState);
+    }
+    utility.lastReadMagicViewByHero = {
+      ...(utility.lastReadMagicViewByHero ?? {}),
+      [hero.id]: structuredClone(proposal.playerView),
+    };
+    utility.lastReadMagicAuditByHero = {
+      ...(utility.lastReadMagicAuditByHero ?? {}),
+      [hero.id]: structuredClone(proposal.gmPrivateAudit),
+    };
+
+    const passed = proposal.playerView.deciphered;
+    finalizePending(
+      passed,
+      `${hero.name}: Identificar Magia d20 ${naturalD20} + ${pendingReq.bonus} = ${total} (${passed ? "identificado" : "falha"})`,
+    );
+
+    appendUtilityJournal(utility, [
+      {
+        id: `jrn:${binding.castId}:roll:${pendingReq.id}`,
+        castId: binding.castId,
+        spellId: "read-magic",
+        actorHeroId: hero.id,
+        actorName: hero.name,
+        ...(hero.ownerId ? { ownerUserId: hero.ownerId } : {}),
+        audience: "player",
+        kind: "read-magic-glyph-roll",
+        summaryPt: proposal.playerView.summaryPt,
+        atGameSeconds: clock.gameSeconds,
+        createdAt: ts,
+      },
+    ]);
+
+    return { ...save, exploration, revision: save.revision + 1, updatedAt: ts };
+  }
+
+  // Purify Food and Drink: reconstroi ledger autoritativo selado do servidor (zero slot extra!)
+  const persistedLedger: PersistedPurifyLedger | undefined =
+    utility.purifyLedgersByCastId?.[binding.castId];
+  if (!persistedLedger || persistedLedger.finalized) {
+    finalizePending(undefined, "Cast de Purificar Alimentos já finalizado.", "already-finalized");
+    return { ...save, exploration, revision: save.revision + 1, updatedAt: ts };
+  }
+
+  const casterHero = save.party.find((m) => m.id === persistedLedger.heroId);
+  const supply = casterHero
+    ? findAuthorizedPurifySupplyForHero(save, casterHero, persistedLedger.targetId)
+    : null;
+  if (!casterHero || !supply) {
+    finalizePending(undefined, "Alvo de Purificar Alimentos indisponível.", "target-missing");
+    return { ...save, exploration, revision: save.revision + 1, updatedAt: ts };
+  }
+
+  const casterBuilt = buildStoryCasterContext({
+    save,
+    hero: casterHero,
+    spellId: "purify-food-and-drink",
+    hostRevision: persistedLedger.hostRevision,
+    allowContinuationWithoutSlot: {
+      preparedOccurrenceId: persistedLedger.preparedOccurrenceId,
+      casterClassList: persistedLedger.casterClassList,
+      preparedCircle: persistedLedger.preparedCircle,
+    },
+  });
+  if (!casterBuilt.ok) {
+    finalizePending(undefined, casterBuilt.reasonPt, "caster-unavailable");
+    return { ...save, exploration, revision: save.revision + 1, updatedAt: ts };
+  }
+
+  const sealedLedger = createAuthoritativeSlotDebitLedger({
+    ledgerId: persistedLedger.ledgerId,
+    castId: persistedLedger.castId,
+    spellId: "purify-food-and-drink",
+    casterId: casterHero.id,
+    preparedOccurrenceId: persistedLedger.preparedOccurrenceId,
+    casterClassList: persistedLedger.casterClassList,
+    preparedCircle: persistedLedger.preparedCircle,
+    targetRefId: persistedLedger.targetId,
+    debitedAtGameSeconds: persistedLedger.debitedAtGameSeconds,
+    contextVersion: persistedLedger.contextVersion,
+    hostRevision: persistedLedger.hostRevision,
+    pendingRequestIds: persistedLedger.pendingRequestIds,
+    consumedOutcomeIds: persistedLedger.consumedOutcomeIds,
+    spellResistanceAlreadyPassed: persistedLedger.spellResistanceAlreadyPassed,
+    finalized: persistedLedger.finalized,
+  });
+
+  const proposal = dispatchR1UtilityProposal({
+    kind: "purify-food-and-drink:resolve",
+    input: {
+      commandId: `pf-roll:${pendingReq.id}`,
+      castId: persistedLedger.castId,
+      contextVersion: persistedLedger.contextVersion,
+      hostRevision: persistedLedger.hostRevision,
+      caster: casterBuilt.resolved.casterContext,
+      clock,
+      target: {
+        targetId: supply.targetId,
+        labelPt: supply.labelPt,
+        modelPresent: supply.modelPresent,
+        category: supply.category,
+        contaminations: supply.contaminations,
+        volumeCubicFeet: supply.volumeCubicFeet,
+        volumeGallons: supply.volumeGallons,
+        divisible: supply.divisible,
+        position: supply.position,
+        distanceFeet: supply.distanceFeet,
+        hasLineOfEffect: supply.hasLineOfEffect,
+        attendance: supply.attendance,
+        bearerActorId: supply.bearerActorId,
+        bearerActorName: supply.bearerActorName,
+        objectWillSaveBonus: supply.objectWillSaveBonus,
+        spellResistance: supply.spellResistance,
+      },
+      continuationLedger: sealedLedger,
+      authoritativeRollOutcomes: [sealedOutcome],
+    },
+  }) as PurifyFoodResult;
+
+  if (proposal.status === "rejected") {
+    finalizePending(undefined, proposal.rejectionReasonPt ?? "Rolagem recusada.", proposal.rejectionCode ?? "rejected");
+    return { ...save, exploration, revision: save.revision + 1, updatedAt: ts };
+  }
+
+  const srPassed =
+    proposal.resolvedSubsteps?.spellResistancePassed ?? persistedLedger.spellResistanceAlreadyPassed;
+  const passedRoll =
+    pendingReq.kind === "spell-resistance"
+      ? Boolean(srPassed)
+      : proposal.playerView.outcomeKind === "negated-by-will-save";
+
+  const updatedLedger: PersistedPurifyLedger = {
+    ...persistedLedger,
+    pendingRequestIds: proposal.rollRequests.map((r) => r.requestId),
+    consumedOutcomeIds: [...persistedLedger.consumedOutcomeIds, ...proposal.newlyConsumedOutcomeIds],
+    spellResistanceAlreadyPassed: Boolean(srPassed),
+    finalized: proposal.castFinalized,
+    lastPlayerView: structuredClone(proposal.playerView),
+    lastGmAudit: structuredClone(proposal.gmPrivateAudit),
+    updatedAt: ts,
+  };
+  utility.purifyLedgersByCastId = {
+    ...(utility.purifyLedgersByCastId ?? {}),
+    [persistedLedger.castId]: updatedLedger,
+  };
+
+  finalizePending(
+    passedRoll,
+    pendingReq.kind === "spell-resistance"
+      ? `${casterHero.name}: Resistência à Magia d20 ${naturalD20} + ${pendingReq.bonus} = ${total} (${passedRoll ? "superou RM" : "resistido por RM"})`
+      : `${pendingReq.actorName}: Vontade (objeto) d20 ${naturalD20} + ${pendingReq.bonus} = ${total} (${passedRoll ? "resistiu" : "falhou"})`,
+  );
+
+  if (proposal.status === "awaiting-rolls" && proposal.rollRequests.length > 0) {
+    enqueueUtilityPendingRolls({
+      utility,
+      campaignSeed: exploration.campaignSeed,
+      locationKey: persistedLedger.locationKey,
+      ownerUserId: casterHero.ownerId,
+      rollRequests: proposal.rollRequests,
+      nowMs,
+    });
+  }
+
+  if (proposal.status === "resolved") {
+    const supplyKey = `${persistedLedger.locationKey}::${supply.targetId}`;
+    if (
+      proposal.playerView.outcomeKind === "purified" ||
+      proposal.playerView.outcomeKind === "spoiled-unholy-or-significant"
+    ) {
+      utility.purifiedTargetsByKey[supplyKey] = {
+        targetId: supply.targetId,
+        locationKey: persistedLedger.locationKey,
+        purifiedAtGameSeconds: clock.gameSeconds,
+        outcomeKind: proposal.playerView.outcomeKind,
+        purifiedVolumeCubicFeet: proposal.playerView.purifiedVolumeCubicFeet ?? 0,
+        remainingUntreatedCubicFeet: proposal.playerView.remainingUntreatedCubicFeet ?? 0,
+        actorHeroId: casterHero.id,
+        updatedAt: ts,
+      };
+    }
+    appendUtilityJournal(utility, [
+      {
+        id: `jrn:${persistedLedger.castId}:final`,
+        castId: persistedLedger.castId,
+        spellId: "purify-food-and-drink",
+        actorHeroId: casterHero.id,
+        actorName: casterHero.name,
+        ...(casterHero.ownerId ? { ownerUserId: casterHero.ownerId } : {}),
+        audience: "table-public",
+        kind: `purify-food-${proposal.playerView.outcomeKind}`,
+        summaryPt: proposal.playerView.summaryPt,
+        atGameSeconds: clock.gameSeconds,
+        createdAt: ts,
+      },
+    ]);
+  }
+
+  return { ...save, exploration, revision: save.revision + 1, updatedAt: ts };
+}
+
+/** Expira automaticamente rolagens utilitárias vencidas após o deadline de 10s. */
+export function expireExplorationUtilityRolls(
+  save: CampaignSaveV1,
+  nowMs: number,
+  timestamp?: string,
+): { save: CampaignSaveV1; changed: boolean } {
+  const pending = save.exploration?.utilitySpells?.pendingRolls ?? [];
+  const due = pending.filter(
+    (r) => r.status === "pending" && r.deadlineAtMs !== null && nowMs >= r.deadlineAtMs,
+  );
+  if (due.length === 0) return { save, changed: false };
+
+  let current = save;
+  for (const roll of due) {
+    current = resolveExplorationUtilityRoll(
+      current,
+      {
+        rollRequestId: roll.id,
+        source: "timeout",
+        nowMs,
+      },
+      timestamp,
+    );
+  }
+  return { save: current, changed: current !== save };
+}
+
+function sanitizeUtilityRollForViewer(
+  roll: ExplorationUtilityPendingRoll,
+  viewerRole: R1ViewerRole,
+  viewerUserId?: string | null,
+  viewerHeroId?: string | null,
+): ExplorationUtilityPendingRoll | null {
+  if (viewerRole === "gm") {
+    return structuredClone(roll);
+  }
+  const isOwner =
+    (viewerHeroId && roll.actorId === viewerHeroId) ||
+    (viewerUserId && roll.authorizedOwnerUserId === viewerUserId);
+  if (roll.visibility === "gm-only") return null;
+  if (roll.visibility === "owner-and-gm" && !isOwner) return null;
+
+  const { binding: _serverBinding, ...safe } = structuredClone(roll);
+  void _serverBinding;
+  if (safe.dcVisibility !== "public") {
+    delete safe.dc;
+    if (safe.result) {
+      delete safe.result.dc;
+    }
+  }
+  return safe;
+}
+
+/**
+ * Sanitiza `ExplorationUtilityState` para persistência/transporte em `projectCoopStateForPlayer`,
+ * garantindo allowlist rigorosa por viewer: sem auditorias GM, sem `purifyLedgersByCastId`,
+ * sem `binding`/`seed`, sem CDs secretas e sem vazamento de percepções privadas entre jogadores.
+ */
+export function sanitizeExplorationUtilityStateForViewer(
+  utility: ExplorationUtilityState | undefined,
+  opts: {
+    viewerRole: R1ViewerRole;
+    viewerUserId?: string | null;
+    viewerHeroId?: string | null;
+  },
+): ExplorationUtilityState | undefined {
+  if (!utility) return undefined;
+  if (opts.viewerRole === "gm") return structuredClone(utility);
+
+  const safeDetect: Record<string, PersistedDetectMagicSession> = {};
+  for (const [heroId, session] of Object.entries(utility.activeDetectMagicByHero)) {
+    const isOwner =
+      heroId === opts.viewerHeroId ||
+      (opts.viewerUserId && session.ownerUserId === opts.viewerUserId);
+    if (!isOwner) continue;
+    const { lastGmAudit: _gmAudit, ...safeSession } = structuredClone(session);
+    void _gmAudit;
+    // Remove fingerprints do slice (contêm metadados internos de candidatos filtrados) e detalhes GM do snapshot
+    safeSession.state = {
+      ...safeSession.state,
+      lastSliceFingerprint: "",
+      ...(safeSession.state.frozenRound3
+        ? {
+            frozenRound3: {
+              ...safeSession.state.frozenRound3,
+              snapshotId: "",
+              frozenSliceFingerprint: "",
+              dispositions: [],
+              entries: safeSession.state.frozenRound3.entries.map((e) => ({
+                ...e,
+                candidateId: e.auraHandle,
+                gmLabelPt: "",
+                trueSchool: undefined,
+                spellcraftDc: undefined,
+                rollRequest: undefined,
+              })),
+            },
+          }
+        : {}),
+    };
+    safeDetect[heroId] = safeSession;
+  }
+
+  const safeRead: Record<string, ReadMagicActiveState> = {};
+  for (const [heroId, st] of Object.entries(utility.activeReadMagicByHero)) {
+    if (heroId === opts.viewerHeroId) {
+      safeRead[heroId] = structuredClone(st);
+    }
+  }
+
+  const safeKnown: Record<string, string[]> = {};
+  if (opts.viewerHeroId && utility.knownInscriptionsByHero[opts.viewerHeroId]) {
+    safeKnown[opts.viewerHeroId] = [...utility.knownInscriptionsByHero[opts.viewerHeroId]!];
+  }
+
+  const safeLastReadView: Record<string, ReadMagicPlayerView> = {};
+  if (opts.viewerHeroId && utility.lastReadMagicViewByHero?.[opts.viewerHeroId]) {
+    safeLastReadView[opts.viewerHeroId] = structuredClone(
+      utility.lastReadMagicViewByHero[opts.viewerHeroId]!,
+    );
+  }
+
+  const safePending = utility.pendingRolls
+    .map((r) => sanitizeUtilityRollForViewer(r, "player", opts.viewerUserId, opts.viewerHeroId))
+    .filter((r): r is ExplorationUtilityPendingRoll => r !== null);
+
+  const safeResolved = utility.resolvedRolls
+    .map((r) => sanitizeUtilityRollForViewer(r, "player", opts.viewerUserId, opts.viewerHeroId))
+    .filter((r): r is ExplorationUtilityPendingRoll => r !== null);
+
+  const safeJournal = utility.journal.filter((entry) => {
+    if (entry.audience === "gm-only") return false;
+    if (entry.audience === "table-public") return true;
+    return (
+      entry.actorHeroId === opts.viewerHeroId ||
+      (opts.viewerUserId && entry.ownerUserId === opts.viewerUserId)
+    );
+  });
+
+  const safeAdjudications = utility.manualAdjudications
+    .filter(
+      (adj) =>
+        adj.actorHeroId === opts.viewerHeroId ||
+        (opts.viewerUserId && adj.ownerUserId === opts.viewerUserId),
+    )
+    .map((adj) => ({
+      ...adj,
+      // Para jogador, remove códigos/dicas internas GM (ex.: cursed-scroll-trigger-risk, barreiras/armadilhas ocultas)
+      adjudications: [],
+    }));
+
+  return {
+    version: utility.version,
+    actionSeq: utility.actionSeq,
+    settledCommandKeys: [],
+    activeDetectMagicByHero: safeDetect,
+    activeReadMagicByHero: safeRead,
+    knownInscriptionsByHero: safeKnown,
+    purifiedTargetsByKey: structuredClone(utility.purifiedTargetsByKey),
+    pendingRolls: safePending,
+    resolvedRolls: safeResolved,
+    manualAdjudications: safeAdjudications,
+    journal: safeJournal,
+    lastReadMagicViewByHero: safeLastReadView,
+  };
+}
+
+/** Constrói o DTO tipado pronto para renderização/consumo por papel (`player` vs `gm`). */
+export function projectExplorationUtilityForViewer(
+  save: CampaignSaveV1,
+  opts: {
+    viewerRole: R1ViewerRole;
+    viewerUserId?: string | null;
+    viewerHeroId?: string | null;
+  },
+): ProjectedExplorationUtilityView {
+  const { locationKey, profile, events } = resolveCurrentSceneProfile(save);
+  const effectiveLocationKey = locationKey ?? `${save.activeChapterId}:scene`;
+  const rawUtility = save.exploration?.utilitySpells;
+  const sanitized = sanitizeExplorationUtilityStateForViewer(rawUtility, opts);
+  const viewerHero = opts.viewerHeroId
+    ? save.party.find((h) => h.id === opts.viewerHeroId) ?? null
+    : null;
+  const elapsed = save.journeyClock?.elapsedSeconds ?? 0;
+
+  const dmSession =
+    opts.viewerHeroId && sanitized?.activeDetectMagicByHero[opts.viewerHeroId]
+      ? sanitized.activeDetectMagicByHero[opts.viewerHeroId]!
+      : null;
+  const rmState =
+    opts.viewerHeroId && sanitized?.activeReadMagicByHero[opts.viewerHeroId]
+      ? sanitized.activeReadMagicByHero[opts.viewerHeroId]!
+      : null;
+  const knownIds =
+    opts.viewerHeroId && sanitized?.knownInscriptionsByHero[opts.viewerHeroId]
+      ? [...sanitized.knownInscriptionsByHero[opts.viewerHeroId]!]
+      : [];
+
+  const readableInscriptions: ProjectedExplorationUtilityView["readableInscriptions"] = [];
+  for (const insc of profile?.inscriptions ?? []) {
+    const unlocked = !insc.unlockEventId || events.has(insc.unlockEventId);
+    const accessible = insc.unlockEventId ? unlocked : insc.accessAuthorized;
+    if (opts.viewerRole === "player" && !accessible) continue;
+    readableInscriptions.push({
+      inscriptionId: insc.inscriptionId,
+      objectLabelPt: insc.objectLabelPt,
+      source: "scene",
+      requiresExplicitInteraction: Boolean(insc.requiresExplicitInteraction || insc.kind === "unknown-rune"),
+      alreadyFamiliar: knownIds.includes(insc.inscriptionId),
+    });
+  }
+  if (viewerHero) {
+    for (const ownScroll of listHeroOwnedScrollInscriptions(viewerHero)) {
+      readableInscriptions.push({
+        inscriptionId: ownScroll.inscriptionId,
+        objectLabelPt: ownScroll.objectLabelPt,
+        source: "own-inventory",
+        requiresExplicitInteraction: false,
+        alreadyFamiliar: knownIds.includes(ownScroll.inscriptionId),
+      });
+    }
+  }
+
+  const purifyTargets: ProjectedExplorationUtilityView["purifyTargets"] = [];
+  for (const sup of profile?.supplies ?? []) {
+    const rec = sanitized?.purifiedTargetsByKey[`${effectiveLocationKey}::${sup.targetId}`];
+    purifyTargets.push({
+      targetId: sup.targetId,
+      labelPt: sup.labelPt,
+      source: "scene",
+      category: sup.category,
+      ...(sup.volumeCubicFeet !== undefined ? { volumeCubicFeet: sup.volumeCubicFeet } : {}),
+      purified: rec?.outcomeKind === "purified",
+      spoiled: rec?.outcomeKind === "spoiled-unholy-or-significant",
+    });
+  }
+  if (viewerHero) {
+    for (const ownSup of listHeroOwnedPurifySupplies(viewerHero)) {
+      const rec = sanitized?.purifiedTargetsByKey[`${effectiveLocationKey}::${ownSup.targetId}`];
+      purifyTargets.push({
+        targetId: ownSup.targetId,
+        labelPt: ownSup.labelPt,
+        source: "own-inventory",
+        category: ownSup.category,
+        ...(ownSup.volumeCubicFeet !== undefined ? { volumeCubicFeet: ownSup.volumeCubicFeet } : {}),
+        purified: rec?.outcomeKind === "purified",
+        spoiled: rec?.outcomeKind === "spoiled-unholy-or-significant",
+      });
+    }
+  }
+
+  const gmPrivate =
+    opts.viewerRole === "gm" && rawUtility
+      ? {
+          detectMagicAudit: opts.viewerHeroId
+            ? rawUtility.activeDetectMagicByHero[opts.viewerHeroId]?.lastGmAudit
+            : undefined,
+          readMagicAudit: opts.viewerHeroId
+            ? rawUtility.lastReadMagicAuditByHero?.[opts.viewerHeroId]
+            : undefined,
+          purifyAudits: Object.fromEntries(
+            Object.entries(rawUtility.purifyLedgersByCastId ?? {})
+              .filter(([, l]) => Boolean(l.lastGmAudit))
+              .map(([castId, l]) => [castId, l.lastGmAudit!]),
+          ),
+        }
+      : undefined;
+
+  return {
+    viewerRole: opts.viewerRole,
+    locationKey,
+    activeDetectMagic: dmSession
+      ? {
+          castId: dmSession.castId,
+          scanId: dmSession.scanId,
+          stateVersion: dmSession.state.stateVersion,
+          hostRevision: dmSession.state.hostRevision,
+          active: dmSession.state.active && elapsed < dmSession.state.expiresAtGameSeconds,
+          studyRound: dmSession.state.active ? dmSession.state.consecutiveStudyRounds : 0,
+          coneFacingDeg: dmSession.state.coneFacingDeg,
+          remainingSeconds: Math.max(0, dmSession.state.expiresAtGameSeconds - elapsed),
+          playerView: dmSession.lastPlayerView,
+          ...(dmSession.invalidatedReasonPt
+            ? { invalidatedReasonPt: dmSession.invalidatedReasonPt }
+            : {}),
+        }
+      : null,
+    activeReadMagic: rmState
+      ? {
+          castId: rmState.castId,
+          effectId: rmState.effectId,
+          stateVersion: rmState.stateVersion,
+          active: rmState.active && elapsed < rmState.expiresAtGameSeconds,
+          remainingSeconds: Math.max(0, rmState.expiresAtGameSeconds - elapsed),
+          lastPlayerView: opts.viewerHeroId
+            ? sanitized?.lastReadMagicViewByHero?.[opts.viewerHeroId]
+            : undefined,
+        }
+      : null,
+    knownInscriptionIds: knownIds,
+    readableInscriptions,
+    purifyTargets,
+    pendingRolls: sanitized?.pendingRolls ?? [],
+    resolvedRolls: sanitized?.resolvedRolls ?? [],
+    manualAdjudications: (sanitized?.manualAdjudications ?? []).map((a) => ({
+      id: a.id,
+      spellId: a.spellId,
+      atGameSeconds: a.atGameSeconds,
+      playerNoticePt: a.playerNoticePt,
+      codes:
+        opts.viewerRole === "gm"
+          ? a.adjudications.map((item) => item.code)
+          : [],
+    })),
+    journal: sanitized?.journal ?? [],
+    ...(gmPrivate ? { gmPrivate } : {}),
+  };
+}

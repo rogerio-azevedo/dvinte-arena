@@ -2,6 +2,10 @@ import { DIFFICULTIES } from "../adaptive";
 import type { CampaignDifficulty } from "../types";
 import { getExplorationTarget, getPerceptionSignal } from "./catalog";
 import {
+  EXPLORATION_UTILITY_VERSION,
+  type ExplorationUtilityState,
+} from "./utility-spells-types";
+import {
   EXPLORATION_SKILLS,
   EXPLORATION_VERSION,
   type CampaignExplorationState,
@@ -411,6 +415,39 @@ export function parseExplorationState(raw: unknown): CampaignExplorationState | 
   const pendingTrapRolls = parseTrapRollList(raw.pendingTrapRolls);
   const resolvedTrapRolls = parseTrapRollList(raw.resolvedTrapRolls);
 
+  const parseUtilitySpells = (uRaw: unknown): ExplorationUtilityState | undefined => {
+    if (!isRecord(uRaw)) return undefined;
+    if (uRaw.version !== EXPLORATION_UTILITY_VERSION) return undefined;
+    if (!isSafeInt(uRaw.actionSeq, 0, 10_000_000)) return undefined;
+    if (
+      !Array.isArray(uRaw.settledCommandKeys) ||
+      !isRecord(uRaw.activeDetectMagicByHero) ||
+      !isRecord(uRaw.activeReadMagicByHero) ||
+      !isRecord(uRaw.knownInscriptionsByHero) ||
+      !isRecord(uRaw.purifiedTargetsByKey) ||
+      !Array.isArray(uRaw.pendingRolls) ||
+      !Array.isArray(uRaw.resolvedRolls) ||
+      !Array.isArray(uRaw.manualAdjudications) ||
+      !Array.isArray(uRaw.journal)
+    ) {
+      return undefined;
+    }
+    const checkSafeKeys = (rec: Record<string, unknown>): boolean =>
+      Object.keys(rec).every((k) => isSafeKey(k));
+    if (
+      !checkSafeKeys(uRaw.activeDetectMagicByHero) ||
+      !checkSafeKeys(uRaw.activeReadMagicByHero) ||
+      !checkSafeKeys(uRaw.knownInscriptionsByHero) ||
+      !checkSafeKeys(uRaw.purifiedTargetsByKey) ||
+      (uRaw.purifyLedgersByCastId !== undefined &&
+        (!isRecord(uRaw.purifyLedgersByCastId) || !checkSafeKeys(uRaw.purifyLedgersByCastId)))
+    ) {
+      return undefined;
+    }
+    return structuredClone(uRaw as unknown as ExplorationUtilityState);
+  };
+  const utilitySpells = parseUtilitySpells(raw.utilitySpells);
+
   return {
     version: EXPLORATION_VERSION,
     campaignSeed: raw.campaignSeed,
@@ -420,5 +457,6 @@ export function parseExplorationState(raw: unknown): CampaignExplorationState | 
     ...(resolvedRolls ? { resolvedRolls } : {}),
     ...(pendingTrapRolls ? { pendingTrapRolls } : {}),
     ...(resolvedTrapRolls ? { resolvedTrapRolls } : {}),
+    ...(utilitySpells ? { utilitySpells } : {}),
   };
 }
