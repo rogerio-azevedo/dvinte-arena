@@ -69,6 +69,7 @@ import {
   syncStalePcLeaseStatusTx,
 } from "@/lib/server/gm-campaign/pc-control-store";
 import { loadSessionPresenceMapTx } from "@/lib/server/gm-campaign/presence-store";
+import { findActivePeerDelegationLeaseForHeroTx } from "@/lib/server/gm-campaign/peer-delegation-store";
 import {
   appendGmSessionEventTx,
   syncCombatHeroVitalsTx,
@@ -903,6 +904,22 @@ export async function createAbsentPcCopilotLeaseAsGm(params: {
         }
       }
 
+      const activePeerLease = await findActivePeerDelegationLeaseForHeroTx(tx, {
+        campaignId: params.campaignId,
+        sessionId: sess.id,
+        gmHeroId: heroRow.id,
+        combatantId: target.id,
+        activeRunId: runRow.id,
+        nowMs,
+      });
+      if (activePeerLease) {
+        throw new GmCampaignError(
+          `${heroRow.name} está sob delegação voluntária ativa para ${activePeerLease.recipientAlias}. Encerre a delegação antes de conceder turno ao Copiloto.`,
+          409,
+          sess.revision,
+        );
+      }
+
       const leaseId = randomUUID();
       const expiresAt = new Date(nowMs + input.ttlMinutes * 60 * 1000);
       const startRound = runRow.data.combat.round;
@@ -954,6 +971,9 @@ export async function createAbsentPcCopilotLeaseAsGm(params: {
           combatantId: target.id,
           ownerUserId: heroRow.ownerId,
           grantedByGmUserId: params.gmUserId,
+          grantedByUserId: params.gmUserId,
+          delegateUserId: null,
+          grantOrigin: "absent_copilot",
           controller: "copilot",
           authorizedClientId: input.authorizedClientId,
           authorizedGrantId: grantRow.id,
@@ -2344,4 +2364,104 @@ export async function resolveAbsentPcPendingRollForMcp(
       };
     },
   });
+}
+
+export interface AuthorizedAbsentPcCopilotClientView {
+  clientId: string;
+  clientName: string;
+  grantId: string;
+  expiresAt: string;
+}
+
+/**
+ * Lista apenas os clientes OAuth ativos do Mestre nesta campanha que possuem
+ * consentimento + grant ativo com o escopo independente `session:combat:delegate:absent-player`.
+ */
+export async function listAuthorizedAbsentPcCopilotClientsForCampaign(
+  gmUserId: string,
+  campaignId: string,
+): Promise<AuthorizedAbsentPcCopilotClientView[]> {
+  if (!isMcpAbsentPlayerCopilotEnabled()) return [];
+  const now = new Date();
+  const resource = getMcpResourceUrl();
+  try {
+    const [member] = await db
+      .select({ role: gmMember.role, status: gmMember.status })
+      .from(gmMember)
+      .where(
+        and(
+          eq(gmMember.campaignId, campaignId),
+          eq(gmMember.userId, gmUserId),
+          eq(gmMember.status, "active"),
+        ),
+      )
+      .limit(1);
+    if (!member || member.role !== "gm") return [];
+
+    const grants = await db
+      .select({
+        grantId: gmCopilotGrant.id,
+        clientId: gmCopilotGrant.clientId,
+        scopes: gmCopilotGrant.scopes,
+        expiresAt: gmCopilotGrant.expiresAt,
+      })
+      .from(gmCopilotGrant)
+      .where(
+        and(
+          eq(gmCopilotGrant.userId, gmUserId),
+          eq(gmCopilotGrant.campaignId, campaignId),
+          eq(gmCopilotGrant.resource, resource),
+          isNull(gmCopilotGrant.revokedAt),
+          gt(gmCopilotGrant.expiresAt, now),
+        ),
+      )
+      .orderBy(desc(gmCopilotGrant.createdAt));
+
+    const eligibleGrants = grants.filter((g) =>
+      (g.scopes as readonly string[]).includes(ABSENT_PLAYER_DELEGATE_SCOPE),
+    );
+    if (eligibleGrants.length === 0) return [];
+
+    const results: AuthorizedAbsentPcCopilotClientView[] = [];
+    const seenClientIds = new Set<string>();
+    for (const grant of eligibleGrants) {
+      if (seenClientIds.has(grant.clientId)) continue;
+      const [clientRow] = await db
+        .select({
+          clientId: oauthClient.clientId,
+          name: oauthClient.name,
+          disabled: oauthClient.disabled,
+        })
+        .from(oauthClient)
+        .where(eq(oauthClient.clientId, grant.clientId))
+        .limit(1);
+      if (!clientRow || clientRow.disabled) continue;
+
+      const [consentRow] = await db
+        .select({ scopes: oauthConsent.scopes })
+        .from(oauthConsent)
+        .where(
+          and(
+            eq(oauthConsent.userId, gmUserId),
+            eq(oauthConsent.clientId, grant.clientId),
+          ),
+        )
+        .limit(1);
+      if (!consentRow || !(consentRow.scopes ?? []).includes(ABSENT_PLAYER_DELEGATE_SCOPE)) {
+        continue;
+      }
+
+      seenClientIds.add(grant.clientId);
+      results.push({
+        clientId: clientRow.clientId,
+        clientName: clientRow.name ?? clientRow.clientId,
+        grantId: grant.grantId,
+        expiresAt: grant.expiresAt.toISOString(),
+      });
+    }
+    return results;
+  } catch (err) {
+    if (isMissingRelationError(err)) return [];
+    throw err;
+  }
 }

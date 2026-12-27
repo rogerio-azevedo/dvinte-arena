@@ -44,6 +44,10 @@ import type {
   GmSceneTrap,
 } from "./prep";
 import type {
+  PublicPeerDelegationInviteView,
+  PublicPeerDelegationLeaseView,
+} from "./peer-delegation";
+import type {
   GmCampaignAbsencePolicy,
   GmMemberAbsencePreference,
   PublicPcControlLeaseView,
@@ -503,6 +507,11 @@ export interface GmSessionSnapshotBase {
   pcTemporaryControlEnabled?: boolean;
   activePcControlLeases?: PublicPcControlLeaseView[];
   recentlyReclaimedNotices?: ReclaimedPcControlNotice[];
+  peerDelegation?: {
+    featureEnabled: boolean;
+    pendingInvites: PublicPeerDelegationInviteView[];
+    activeLeases: PublicPeerDelegationLeaseView[];
+  };
   sessionParticipation?: PublicSessionParticipationView[];
   /** Apenas GM: avisos de chegada tardia aguardando revisão/reinclusão. */
   lateArrivalNotices?: GmLateArrivalNotice[];

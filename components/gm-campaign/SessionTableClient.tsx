@@ -108,7 +108,15 @@ import {
 import { ArtifactPowerModal } from "./ArtifactPowerModal";
 import { GmSessionControlPanel, type GmVisionBoardTool } from "./GmSessionControlPanel";
 import { SceneBuffPanel } from "./SceneBuffPanel";
-import { PcTemporaryControlModal } from "./PcTemporaryControlModal";
+import {
+  PcTemporaryControlModal,
+  type AuthorizedAbsentPcCopilotClientOption,
+} from "./PcTemporaryControlModal";
+import { PeerDelegationActorSelector } from "./PeerDelegationActorSelector";
+import { PeerDelegationBanner } from "./PeerDelegationBanner";
+import { PeerDelegationInviteModal } from "./PeerDelegationInviteModal";
+import type { PeerDelegationScopeKind } from "@/lib/game/gm-campaign/peer-delegation";
+import { resolveControllableActorsForPlayer } from "@/lib/game/gm-campaign/peer-delegation-projection";
 import {
   participationBadgeClasses,
   participationShortLabel,
@@ -452,6 +460,8 @@ export function SessionTableClient({
               pcTemporaryControlEnabled: data.pcTemporaryControlEnabled,
               activePcControlLeases: data.activePcControlLeases,
               recentlyReclaimedNotices: data.recentlyReclaimedNotices,
+              peerDelegation: data.peerDelegation,
+              sessionParticipation: data.sessionParticipation,
             };
           });
         }
@@ -698,7 +708,8 @@ export function SessionTableClient({
   const handleGrantPcLease = useCallback(
     async (payload: {
       combatantId: string;
-      controller: "gm_manual" | "game_ai";
+      controller: "gm_manual" | "game_ai" | "copilot";
+      authorizedClientId?: string;
       reason: string;
       scopeKind: GmPcLeaseScopeKind;
       maxRoundsCount?: number;
@@ -860,7 +871,8 @@ function SessionTableLive({
   ) => Promise<CharacterBuild>;
   onGrantPcLease: (payload: {
     combatantId: string;
-    controller: "gm_manual" | "game_ai";
+    controller: "gm_manual" | "game_ai" | "copilot";
+    authorizedClientId?: string;
     reason: string;
     scopeKind: GmPcLeaseScopeKind;
     maxRoundsCount?: number;
@@ -911,6 +923,13 @@ function SessionTableLive({
     ownerAlias: string;
     isPendingAoo?: boolean;
   } | null>(null);
+  const [absentPcCopilotMeta, setAbsentPcCopilotMeta] = useState<{
+    enabled: boolean;
+    clients: AuthorizedAbsentPcCopilotClientOption[];
+  }>({ enabled: false, clients: [] });
+  const [showPeerInviteModal, setShowPeerInviteModal] = useState(false);
+  const [peerBusy, setPeerBusy] = useState(false);
+  const [selectedPeerActorId, setSelectedPeerActorId] = useState<string | null>(null);
   const [dismissedReclaimIds, setDismissedReclaimIds] = useState<Record<string, boolean>>({});
   const [gmInspectedId, setGmInspectedId] = useState<string | null>(null);
   const [gmInspectedInitialTab, setGmInspectedInitialTab] = useState<SheetTab>("bag");
@@ -950,7 +969,8 @@ function SessionTableLive({
   const handleGrantPcLease = useCallback(
     async (payload: {
       combatantId: string;
-      controller: "gm_manual" | "game_ai";
+      controller: "gm_manual" | "game_ai" | "copilot";
+      authorizedClientId?: string;
       reason: string;
       scopeKind: GmPcLeaseScopeKind;
       maxRoundsCount?: number;
@@ -1055,6 +1075,22 @@ function SessionTableLive({
   const activeActorLease = activeActor
     ? (activeLeaseByCombatantId.get(activeActor.id) ?? null)
     : null;
+  const peerDelegation = snapshot.peerDelegation;
+  const peerActiveLeases = useMemo(
+    () => peerDelegation?.activeLeases ?? [],
+    [peerDelegation?.activeLeases],
+  );
+  const peerPendingInvites = useMemo(
+    () => peerDelegation?.pendingInvites ?? [],
+    [peerDelegation?.pendingInvites],
+  );
+  const peerLeaseByCombatantId = useMemo(
+    () => new Map(peerActiveLeases.map((l) => [l.combatantId, l])),
+    [peerActiveLeases],
+  );
+  const activeActorPeerLease = activeActor
+    ? (peerLeaseByCombatantId.get(activeActor.id) ?? null)
+    : null;
   const ownCombatTurn = Boolean(
     encounter &&
       !paused &&
@@ -1064,8 +1100,117 @@ function SessionTableLive({
       !pendingHellfireShield &&
       (isGmUi
         ? isActorNonPlayer || activeActorLease?.controller === "gm_manual"
-        : activeActor.ownerId === snapshot.you) &&
+        : activeActorPeerLease
+          ? activeActorPeerLease.recipientUserId === snapshot.you
+          : activeActor.ownerId === snapshot.you) &&
       legalActions.length > 0,
+  );
+
+  useEffect(() => {
+    if (!leaseModalTarget || !isGmUi) return;
+    let cancelled = false;
+    void gmFetch<{
+      absentPcCopilotEnabled?: boolean;
+      authorizedAbsentPcClients?: AuthorizedAbsentPcCopilotClientOption[];
+    }>(`/api/mesa/${campaignId}/sessoes/${sessionId}/pc-control`)
+      .then((res) => {
+        if (cancelled) return;
+        setAbsentPcCopilotMeta({
+          enabled: Boolean(res.absentPcCopilotEnabled),
+          clients: res.authorizedAbsentPcClients ?? [],
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setAbsentPcCopilotMeta({ enabled: false, clients: [] });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [leaseModalTarget, isGmUi, campaignId, sessionId]);
+
+  const peerIncomingInvites = useMemo(
+    () => peerPendingInvites.filter((i) => i.recipientUserId === snapshot.you),
+    [peerPendingInvites, snapshot.you],
+  );
+  const peerOutgoingInvites = useMemo(
+    () => peerPendingInvites.filter((i) => i.ownerUserId === snapshot.you),
+    [peerPendingInvites, snapshot.you],
+  );
+
+  const handlePeerOfferSubmit = useCallback(
+    async (payload: {
+      gmHeroId: string;
+      recipientUserId: string;
+      scopeKind: PeerDelegationScopeKind;
+      maxRoundsCount?: number;
+      ttlMinutes: number;
+      inviteTtlMinutes: number;
+      allowedResources: GmPcResourcePermissions;
+      note?: string;
+    }) => {
+      setPeerBusy(true);
+      try {
+        await gmFetch(`/api/mesa/${campaignId}/sessoes/${sessionId}/peer-delegation`, {
+          method: "POST",
+          json: {
+            ...payload,
+            expectedRevision: snapshot.revision,
+            idempotencyKey: newIdempotencyKey("peeroffer"),
+          },
+        });
+        setShowPeerInviteModal(false);
+        onReload();
+      } finally {
+        setPeerBusy(false);
+      }
+    },
+    [campaignId, sessionId, snapshot.revision, onReload],
+  );
+
+  const handleRespondPeerInvite = useCallback(
+    async (inviteId: string, action: "accept" | "decline" | "cancel") => {
+      setPeerBusy(true);
+      try {
+        await gmFetch(
+          `/api/mesa/${campaignId}/sessoes/${sessionId}/peer-delegation/invites/${inviteId}`,
+          {
+            method: "POST",
+            json: {
+              action,
+              expectedRevision: snapshot.revision,
+              idempotencyKey: newIdempotencyKey(`peerinv_${action}`),
+            },
+          },
+        );
+        onReload();
+      } finally {
+        setPeerBusy(false);
+      }
+    },
+    [campaignId, sessionId, snapshot.revision, onReload],
+  );
+
+  const handleTerminatePeerLease = useCallback(
+    async (leaseId: string, action: "reclaim" | "return" | "revoke") => {
+      setPeerBusy(true);
+      try {
+        await gmFetch(
+          `/api/mesa/${campaignId}/sessoes/${sessionId}/peer-delegation/leases/${leaseId}`,
+          {
+            method: "POST",
+            json: {
+              action,
+              expectedRevision: snapshot.revision,
+              idempotencyKey: newIdempotencyKey(`peerterm_${action}`),
+            },
+          },
+        );
+        onReload();
+      } finally {
+        setPeerBusy(false);
+      }
+    },
+    [campaignId, sessionId, snapshot.revision, onReload],
   );
   const canResolveCombatRoll = useCallback(
     (req: PendingRollRequest): boolean => {
@@ -1674,10 +1819,13 @@ function SessionTableLive({
     }
     const manualOk = Boolean(campaignAbsencePolicy.allowGmManual && ownerPref?.allowGmManual);
     const aiOk = Boolean(campaignAbsencePolicy.allowLocalAi && ownerPref?.allowLocalAi);
-    if (!manualOk && !aiOk) {
+    const copilotOk = Boolean(
+      campaignAbsencePolicy.allowExternalCopilot && ownerPref?.allowExternalCopilot,
+    );
+    if (!manualOk && !aiOk && !copilotOk) {
       return {
         allowed: false,
-        reason: "Jogador não autorizou Manual nem IA local durante ausência. Use Aguardar, Pular turno ou Ensaio.",
+        reason: "Jogador não autorizou Manual, IA local nem Copiloto durante ausência. Use Aguardar, Pular turno ou Ensaio.",
       };
     }
     return { allowed: true, reason: null };
@@ -1705,7 +1853,7 @@ function SessionTableLive({
   const actionBarExtraSlot =
     (ownCombatTurn && activeActor?.companionMeta && encounter) ||
     (ownCombatTurn && eligibleArtifactPowers.length > 0 && activeActor) ||
-    (isGmUi && activeActorLease && ownCombatTurn) ||
+    (isGmUi && activeActorLease && (ownCombatTurn || activeActorLease.controller === "copilot")) ||
     (!isGmUi && myActiveLease) ? (
       <>
         {ownCombatTurn && activeActor?.companionMeta && encounter && (
@@ -1731,7 +1879,7 @@ function SessionTableLive({
             )
           </button>
         )}
-        {isGmUi && activeActorLease && ownCombatTurn && (
+        {isGmUi && activeActorLease && (ownCombatTurn || activeActorLease.controller === "copilot") && (
           <button
             type="button"
             disabled={busy}
@@ -1740,7 +1888,9 @@ function SessionTableLive({
               phone ? "h-10 text-xs" : "py-1.5 text-xs shadow-lg"
             }`}
           >
-            {PC_LEASE_CONTROLLER_LABELS[activeActorLease.controller]} · Devolver
+            {activeActorLease.controller === "copilot"
+              ? "Copiloto MCP · Revogar / Assumir Manual"
+              : `${PC_LEASE_CONTROLLER_LABELS[activeActorLease.controller]} · Devolver`}
           </button>
         )}
         {!isGmUi && myActiveLease && (
@@ -1752,7 +1902,9 @@ function SessionTableLive({
               phone ? "h-10 text-xs" : "py-1.5 text-xs shadow-lg"
             }`}
           >
-            Retomar controle
+            {myActiveLease.controller === "copilot"
+              ? "Retomar controle agora"
+              : "Retomar controle"}
           </button>
         )}
         {ownCombatTurn &&
@@ -3093,7 +3245,11 @@ function SessionTableLive({
                       return {
                         leaseId: lease.id,
                         controllerLabel:
-                          lease.controller === "game_ai" ? "IA local" : "Mestre",
+                          lease.controller === "game_ai"
+                            ? "IA local"
+                            : lease.controller === "copilot"
+                              ? "Copiloto MCP"
+                              : "Mestre",
                       };
                     }
                   : undefined
@@ -3879,6 +4035,118 @@ function SessionTableLive({
                   <SceneBuffPanel build={myHeroBuild} vitals={myMemberVitals}
                     targets={snapshot.scene.party.map(h=>({id:h.id,name:h.name}))}
                     busy={busy || paused} onSend={sendCommand} />
+                )}
+
+                {/* Delegação voluntária entre colegas (convites, seletor e retomada) */}
+                {(peerDelegation?.featureEnabled ||
+                  peerIncomingInvites.length > 0 ||
+                  peerOutgoingInvites.length > 0 ||
+                  peerActiveLeases.length > 0) && (
+                  <div className="space-y-2">
+                    <PeerDelegationBanner
+                      viewerUserId={snapshot.you}
+                      viewerRole={isGmUi ? "gm" : "player"}
+                      pendingIncomingInvites={peerIncomingInvites}
+                      pendingOutgoingInvites={peerOutgoingInvites}
+                      activePeerLeases={peerActiveLeases}
+                      busy={busy || peerBusy}
+                      onAcceptInvite={(id) => void handleRespondPeerInvite(id, "accept")}
+                      onDeclineInvite={(id) => void handleRespondPeerInvite(id, "decline")}
+                      onCancelInvite={(id) => void handleRespondPeerInvite(id, "cancel")}
+                      onReclaimDelegation={(id) => void handleTerminatePeerLease(id, "reclaim")}
+                      onReturnDelegation={(id) => void handleTerminatePeerLease(id, "return")}
+                      onRevokeDelegation={(id) => void handleTerminatePeerLease(id, "revoke")}
+                    />
+                    {!isGmUi &&
+                      encounter &&
+                      peerActiveLeases.some((l) => l.recipientUserId === snapshot.you) &&
+                      (() => {
+                        const myMember = snapshot.members.find((m) => m.userId === snapshot.you);
+                        const resolution = resolveControllableActorsForPlayer({
+                          viewerUserId: snapshot.you,
+                          viewerAlias: myMember?.alias ?? "Jogador",
+                          paused,
+                          ownHero:
+                            myHeroId && myMember?.heroName
+                              ? { heroId: myHeroId, heroName: myMember.heroName }
+                              : null,
+                          combat: encounter.combat,
+                          activePeerLeases: peerActiveLeases.map((l) => ({
+                            id: l.id,
+                            inviteId: l.inviteId,
+                            campaignId,
+                            sessionId,
+                            encounterRunId: l.encounterRunId,
+                            gmHeroId: l.gmHeroId,
+                            combatantId: l.combatantId,
+                            heroName: l.heroName,
+                            grantedByUserId: l.ownerUserId,
+                            ownerUserId: l.ownerUserId,
+                            ownerAlias: l.ownerAlias,
+                            recipientUserId: l.recipientUserId,
+                            recipientAlias: l.recipientAlias,
+                            controller: "peer_player",
+                            grantOrigin: "voluntary_peer",
+                            scopeKind: l.scopeKind,
+                            allowedResources: l.allowedResources,
+                            allowedActionKinds: [],
+                            allowedResourceKinds: l.allowedResourceKinds,
+                            note: l.note,
+                            startRound: l.startRound,
+                            startTurnIndex: null,
+                            maxRound: l.maxRound,
+                            status: "active",
+                            terminationReason: null,
+                            terminatedByUserId: null,
+                            revision: l.revision,
+                            createdAtMs: 0,
+                            expiresAtMs: Date.parse(l.expiresAt),
+                            revokedAtMs: null,
+                            completedAtMs: null,
+                          })),
+                          featureEnabled: Boolean(peerDelegation?.featureEnabled),
+                          nowMs: snapshot.serverNowMs ?? aooNowMs,
+                          encounterRunId: encounter.runId ?? null,
+                          preferredSelectedActorId: selectedPeerActorId,
+                        });
+                        return (
+                          <PeerDelegationActorSelector
+                            options={resolution.options}
+                            selectedActorId={resolution.selectedActorId}
+                            shouldShowSelector={resolution.shouldShowSelector}
+                            otherActorUrgency={resolution.otherActorUrgency}
+                            fellBackToOwnHero={resolution.fellBackToOwnHero}
+                            disabled={busy || peerBusy}
+                            onSelectActor={setSelectedPeerActorId}
+                            onJumpToUrgentActor={
+                              resolution.otherActorUrgency
+                                ? () =>
+                                    setSelectedPeerActorId(
+                                      resolution.otherActorUrgency!.actorId,
+                                    )
+                                : undefined
+                            }
+                          />
+                        );
+                      })()}
+                    {!isGmUi &&
+                      peerDelegation?.featureEnabled &&
+                      myHeroId &&
+                      snapshot.phase !== "closed" &&
+                      snapshot.members.some(
+                        (m) => m.role === "player" && m.userId !== snapshot.you,
+                      ) &&
+                      !peerActiveLeases.some((l) => l.ownerUserId === snapshot.you) && (
+                        <button
+                          type="button"
+                          disabled={busy || peerBusy}
+                          onClick={() => setShowPeerInviteModal(true)}
+                          className="w-full rounded-xl border border-sky-700/60 bg-sky-950/35 px-3 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-950/55 disabled:opacity-50"
+                        >
+                          Delegar personagem a colega
+                        </button>
+                      )}
+                  </div>
                 )}
 
                 {/* Perícias & Resistências da ficha do jogador (dado 3D autoritativo) */}
@@ -4685,10 +4953,133 @@ function SessionTableLive({
                 onProposalApproved={onReload}
                 onSend={sendCommand}
               />
+              {peerActiveLeases.length > 0 && (
+                <PeerDelegationBanner
+                  viewerUserId={snapshot.you}
+                  viewerRole="gm"
+                  pendingIncomingInvites={[]}
+                  pendingOutgoingInvites={[]}
+                  activePeerLeases={peerActiveLeases}
+                  busy={busy || peerBusy}
+                  onRevokeDelegation={(id) => void handleTerminatePeerLease(id, "revoke")}
+                />
+              )}
             </div>
           )}
           {mobileSheet === "table" && !isGmUi && (
             <div className="space-y-3 text-xs">
+              {(peerDelegation?.featureEnabled ||
+                peerIncomingInvites.length > 0 ||
+                peerOutgoingInvites.length > 0 ||
+                peerActiveLeases.length > 0) && (
+                <div className="space-y-2">
+                  <PeerDelegationBanner
+                    viewerUserId={snapshot.you}
+                    viewerRole="player"
+                    pendingIncomingInvites={peerIncomingInvites}
+                    pendingOutgoingInvites={peerOutgoingInvites}
+                    activePeerLeases={peerActiveLeases}
+                    busy={busy || peerBusy}
+                    onAcceptInvite={(id) => void handleRespondPeerInvite(id, "accept")}
+                    onDeclineInvite={(id) => void handleRespondPeerInvite(id, "decline")}
+                    onCancelInvite={(id) => void handleRespondPeerInvite(id, "cancel")}
+                    onReclaimDelegation={(id) => void handleTerminatePeerLease(id, "reclaim")}
+                    onReturnDelegation={(id) => void handleTerminatePeerLease(id, "return")}
+                    onRevokeDelegation={(id) => void handleTerminatePeerLease(id, "revoke")}
+                  />
+                  {encounter &&
+                    peerActiveLeases.some((l) => l.recipientUserId === snapshot.you) &&
+                    (() => {
+                      const myMember = snapshot.members.find((m) => m.userId === snapshot.you);
+                      const resolution = resolveControllableActorsForPlayer({
+                        viewerUserId: snapshot.you,
+                        viewerAlias: myMember?.alias ?? "Jogador",
+                        paused,
+                        ownHero:
+                          myHeroId && myMember?.heroName
+                            ? { heroId: myHeroId, heroName: myMember.heroName }
+                            : null,
+                        combat: encounter.combat,
+                        activePeerLeases: peerActiveLeases.map((l) => ({
+                          id: l.id,
+                          inviteId: l.inviteId,
+                          campaignId,
+                          sessionId,
+                          encounterRunId: l.encounterRunId,
+                          gmHeroId: l.gmHeroId,
+                          combatantId: l.combatantId,
+                          heroName: l.heroName,
+                          grantedByUserId: l.ownerUserId,
+                          ownerUserId: l.ownerUserId,
+                          ownerAlias: l.ownerAlias,
+                          recipientUserId: l.recipientUserId,
+                          recipientAlias: l.recipientAlias,
+                          controller: "peer_player",
+                          grantOrigin: "voluntary_peer",
+                          scopeKind: l.scopeKind,
+                          allowedResources: l.allowedResources,
+                          allowedActionKinds: [],
+                          allowedResourceKinds: l.allowedResourceKinds,
+                          note: l.note,
+                          startRound: l.startRound,
+                          startTurnIndex: null,
+                          maxRound: l.maxRound,
+                          status: "active",
+                          terminationReason: null,
+                          terminatedByUserId: null,
+                          revision: l.revision,
+                          createdAtMs: 0,
+                          expiresAtMs: Date.parse(l.expiresAt),
+                          revokedAtMs: null,
+                          completedAtMs: null,
+                        })),
+                        featureEnabled: Boolean(peerDelegation?.featureEnabled),
+                        nowMs: snapshot.serverNowMs ?? aooNowMs,
+                        encounterRunId: encounter.runId ?? null,
+                        preferredSelectedActorId: selectedPeerActorId,
+                      });
+                      return (
+                        <PeerDelegationActorSelector
+                          options={resolution.options}
+                          selectedActorId={resolution.selectedActorId}
+                          shouldShowSelector={resolution.shouldShowSelector}
+                          otherActorUrgency={resolution.otherActorUrgency}
+                          fellBackToOwnHero={resolution.fellBackToOwnHero}
+                          phone
+                          disabled={busy || peerBusy}
+                          onSelectActor={setSelectedPeerActorId}
+                          onJumpToUrgentActor={
+                            resolution.otherActorUrgency
+                              ? () =>
+                                  setSelectedPeerActorId(
+                                    resolution.otherActorUrgency!.actorId,
+                                  )
+                              : undefined
+                          }
+                        />
+                      );
+                    })()}
+                  {peerDelegation?.featureEnabled &&
+                    myHeroId &&
+                    snapshot.phase !== "closed" &&
+                    snapshot.members.some(
+                      (m) => m.role === "player" && m.userId !== snapshot.you,
+                    ) &&
+                    !peerActiveLeases.some((l) => l.ownerUserId === snapshot.you) && (
+                      <button
+                        type="button"
+                        disabled={busy || peerBusy}
+                        onClick={() => {
+                          setMobileSheet(null);
+                          setShowPeerInviteModal(true);
+                        }}
+                        className="w-full rounded-xl border border-sky-700/60 bg-sky-950/35 px-3 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-950/55 disabled:opacity-50"
+                      >
+                        Delegar personagem a colega
+                      </button>
+                    )}
+                </div>
+              )}
               {snapshot.viewerRole==="player"&&snapshot.r4Pilot&&<R4OwnerPilotPanel view={snapshot.r4Pilot} busy={busy||paused} onSend={sendCommand} onStarted={()=>setMobileSheet(null)}/>}
               {snapshot.phase === "scene" && !isTheaterMode && myHeroBuild && myMemberVitals && (
                   <SceneBuffPanel build={myHeroBuild} vitals={myMemberVitals}
@@ -5066,10 +5457,32 @@ function SessionTableLive({
             snapshot.members.find((m) => m.userId === leaseModalTarget.ownerUserId)
               ?.absencePreference,
           )}
+          absentPcCopilotEnabled={absentPcCopilotMeta.enabled}
+          authorizedAbsentPcClients={absentPcCopilotMeta.clients}
           isPendingAoo={leaseModalTarget.isPendingAoo}
           busy={busy}
           onConfirm={handleGrantPcLease}
           onClose={() => setLeaseModalTarget(null)}
+        />
+      )}
+      {showPeerInviteModal && !isGmUi && myHeroId && (
+        <PeerDelegationInviteModal
+          heroId={myHeroId}
+          heroName={
+            snapshot.members.find((m) => m.userId === snapshot.you)?.heroName ?? "Meu personagem"
+          }
+          ownerUserId={snapshot.you}
+          members={snapshot.members.map((m) => ({
+            userId: m.userId,
+            alias: m.alias,
+            role: m.role,
+            heroName: m.heroName,
+            online: m.online,
+          }))}
+          inActiveCombat={Boolean(encounter && encounter.combat.status === "active")}
+          busy={busy || peerBusy}
+          onSubmit={handlePeerOfferSubmit}
+          onClose={() => setShowPeerInviteModal(false)}
         />
       )}
       {/* Modal de Inspeção de Ficha pelo Mestre (Herói da campanha ou Statblock de criatura) */}

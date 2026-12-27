@@ -33,6 +33,7 @@ import {
   gmMap,
   gmMember,
   gmNpc,
+  gmPeerDelegationLease,
   gmScene,
   gmSession,
   gmSessionCopilotConfig,
@@ -236,6 +237,23 @@ import {
   loadSessionParticipationMapTx,
   type InitialSessionParticipationEntry,
 } from "./participation-store";
+import {
+  assertPeerDelegatedCombatActionAuthorized,
+  authorizePeerDelegatedRollResolution,
+  buildPeerDelegationAttribution,
+  evaluatePostActionPeerDelegationCompletion,
+  formatPeerDelegatedEventSummary,
+  type PeerDelegationLeaseRecord,
+} from "@/lib/game/gm-campaign/peer-delegation";
+import { isGmPeerDelegationEnabled } from "./peer-delegation-service";
+import { isMcpAbsentPlayerCopilotEnabled } from "@/lib/server/gm-copilot/config";
+import {
+  closePeerDelegationsOnEncounterEndTx,
+  closePeerDelegationsOnSessionCloseTx,
+  loadActivePeerLeasesForSessionTx,
+  loadPendingPeerInvitesForSessionTx,
+  revokePeerDelegationsForScopeTx,
+} from "./peer-delegation-store";
 import {
   listCampaignPrestigeAlignmentExceptionsInTx,
   resolveVerifiedExceptionsForCampaignHero,
@@ -768,6 +786,8 @@ export async function getGmCampaignDetail(userId: string, campaignId: string) {
         artifactsEnabled: isGmArtifactsEnabled(),
         heroBindingEnabled: isGmHeroBindingEnabledForCampaign(camp.id),
         pcTemporaryControlEnabled: isGmPcTemporaryControlEnabled(),
+        absentPcCopilotEnabled: isMcpAbsentPlayerCopilotEnabled(),
+        peerDelegationEnabled: isGmPeerDelegationEnabled(),
         myAbsencePreference: normalizeMemberAbsencePreference(member.absencePreference),
         role: member.role,
         you: userId,
@@ -980,6 +1000,14 @@ export async function revokeGmMember(
       revokedByUserId: gmUserId,
       reason: "member_revoked",
       publicSummaryPrefix: `Acesso de ${updated[0]!.alias} foi revogado`,
+      now: new Date(),
+    });
+    await revokePeerDelegationsForScopeTx(tx, {
+      campaignId,
+      userId: targetUserId,
+      reason: "member_revoked",
+      inviteReason: "owner_lost_control",
+      actorUserId: gmUserId,
       now: new Date(),
     });
     return { ok: true };
@@ -2883,6 +2911,21 @@ export async function readGmSessionSnapshot(
         }
       }
 
+      const peerDelegationEnabled = isGmPeerDelegationEnabled();
+      const [activePeerDelegationLeases, pendingPeerDelegationInvites] = await Promise.all([
+        loadActivePeerLeasesForSessionTx(tx, {
+          campaignId,
+          sessionId: sess.id,
+          activeRunId: sess.activeRunId,
+          nowMs,
+        }),
+        loadPendingPeerInvitesForSessionTx(tx, {
+          campaignId,
+          sessionId: sess.id,
+          nowMs,
+        }),
+      ]);
+
       return projectSessionSnapshot({
         campaignId: camp.id,
         campaignTitle: camp.title,
@@ -2902,6 +2945,9 @@ export async function readGmSessionSnapshot(
         activeRunId: sess.activeRunId,
         activePcControlLeases: activePcLeases,
         recentlyReclaimedNotices,
+        peerDelegationEnabled,
+        activePeerDelegationLeases,
+        pendingPeerDelegationInvites,
         sessionParticipation: sessionParticipationList,
         ...(lateArrivalNotices.length > 0 ? { lateArrivalNotices } : {}),
         ...(ownedArtifacts ? { ownedArtifacts } : {}),
@@ -4226,6 +4272,11 @@ export async function executeGmSessionCommand(
             { campaignId, sessionId: sess.id, encounterRunId: activeRunRow.id },
             { forUpdate: true },
           );
+          const peerLeasesForRolls = await loadActivePeerLeasesForSessionTx(
+            tx,
+            { campaignId, sessionId: sess.id, activeRunId: activeRunRow.id, nowMs },
+            { forUpdate: true },
+          );
           let resolvedSource: "manual" | "delegated" = "manual";
           let anyPending = false;
           for (const reqId of reqIds) {
@@ -4241,21 +4292,47 @@ export async function executeGmSessionCommand(
                 l.expiresAtMs > nowMs &&
                 (!actorUnit?.ownerId || l.ownerUserId === actorUnit.ownerId),
             );
-            const auth = authorizeRollResolution({
-              request: lookup.request,
-              actorCombatant: actorUnit,
-              requesterRole: isGm ? "gm" : "player",
-              requesterUserId: userId,
-              activeLeaseController:
-                activeLease?.controller === "gm_manual" || activeLease?.controller === "game_ai"
-                  ? activeLease.controller
-                  : null,
-              liveUnitControl: run.unitControl[lookup.request.actorId] ?? "auto",
-            });
-            if (!auth.ok) {
-              throw new GmCampaignError(auth.error, auth.status);
+            const activePeerRollLease = peerLeasesForRolls.find(
+              (l) => l.combatantId === lookup.request.actorId,
+            );
+            if (!isGm && activePeerRollLease) {
+              const peerRollAuth = authorizePeerDelegatedRollResolution({
+                featureEnabled: isGmPeerDelegationEnabled(),
+                encounterRunId: activeRunRow.id,
+                nowMs,
+                request: lookup.request,
+                actorCombatant: actorUnit,
+                requesterUserId: userId,
+                requesterRole: member.role,
+                activePeerLease: activePeerRollLease,
+                hasOtherActiveTemporaryController: Boolean(activeLease),
+              });
+              if (!peerRollAuth.ok) {
+                throw new GmCampaignError(
+                  peerRollAuth.error,
+                  peerRollAuth.status,
+                  peerRollAuth.status === 409 ? sess.revision : undefined,
+                );
+              }
+              if (peerRollAuth.source === "delegated") resolvedSource = "delegated";
+            } else {
+              const auth = authorizeRollResolution({
+                request: lookup.request,
+                actorCombatant: actorUnit,
+                requesterRole: isGm ? "gm" : "player",
+                requesterUserId: userId,
+                activeLeaseController:
+                  activeLease?.controller === "gm_manual" ||
+                  activeLease?.controller === "game_ai"
+                    ? activeLease.controller
+                    : null,
+                liveUnitControl: run.unitControl[lookup.request.actorId] ?? "auto",
+              });
+              if (!auth.ok) {
+                throw new GmCampaignError(auth.error, auth.status);
+              }
+              if (auth.source === "delegated") resolvedSource = "delegated";
             }
-            if (auth.source === "delegated") resolvedSource = "delegated";
             if (lookup.isPending) {
               if (
                 action.expectedRollVersion !== undefined &&
@@ -4338,6 +4415,7 @@ export async function executeGmSessionCommand(
         }
 
         let activePcLease: Awaited<ReturnType<typeof loadActivePcLeasesForRunTx>>[number] | null = null;
+        let usedPeerLease: PeerDelegationLeaseRecord | null = null;
         let authz: ReturnType<typeof assertCombatActionAuthorized> | null = null;
         let targetCombatantForAuthz: (typeof run.combat.combatants)[number] | undefined;
 
@@ -4424,54 +4502,108 @@ export async function executeGmSessionCommand(
               runLeases.find((l) => l.combatantId === targetCombatantForAuthz!.id) ?? null;
           }
 
-          authz = assertCombatActionAuthorized({
-            featureEnabled: isGmPcTemporaryControlEnabled(),
-            campaignId,
-            sessionId: sess.id,
-            sessionPhase: sess.phase,
-            encounterRunId: activeRunRow.id,
-            combat: run.combat,
-            nowMs,
-            requesterUserId: userId,
-            requesterRole: member.role,
-            campaignAbsencePolicy: normalizeCampaignAbsencePolicy(
-              camp.settings?.absenceControlPolicy,
-            ),
-            ownerMember: ownerMemberCtx,
-            activeLease: activePcLease,
-            action,
-          });
+          const sessionPeerLeases =
+            targetCombatantForAuthz?.team === "party" && targetCombatantForAuthz.ownerId
+              ? await loadActivePeerLeasesForSessionTx(
+                  tx,
+                  {
+                    campaignId,
+                    sessionId: sess.id,
+                    activeRunId: activeRunRow.id,
+                    nowMs,
+                  },
+                  { forUpdate: true },
+                )
+              : [];
+          const activePeerLease = targetCombatantForAuthz
+            ? (sessionPeerLeases.find((l) => l.combatantId === targetCombatantForAuthz!.id) ??
+              null)
+            : null;
 
-          if (!authz.authorized) {
-            throw new GmCampaignError(
-              authz.message,
-              authz.status,
-              authz.status === 409 ? sess.revision : undefined,
-            );
-          }
-
-          // Se o dono agiu diretamente enquanto uma lease ainda constava ativa, revoga atomicamente.
-          if (authz.mode === "owner" && authz.shouldAutoRevokeLeaseId) {
-            await syncStalePcLeaseStatusTx(tx, {
-              leaseId: authz.shouldAutoRevokeLeaseId,
-              nextStatus: "revoked",
-              reason: "owner_returned",
-              revokedByUserId: userId,
-              now,
-            });
-            await appendEvent(tx, {
+          if (!isGm && activePeerLease) {
+            const peerAuthz = assertPeerDelegatedCombatActionAuthorized({
+              featureEnabled: isGmPeerDelegationEnabled(),
               campaignId,
-              sessionId,
-              visibility: "public",
-              kind: "system",
-              actorUserId: userId,
-              summary: `${member.alias} retomou o controle de ${targetCombatantForAuthz?.name ?? "seu herói"} ao agir no turno.`,
-              payload: {
-                source: "pc_control_lease",
-                event: "owner_returned_on_action",
-                leaseId: authz.shouldAutoRevokeLeaseId,
+              sessionId: sess.id,
+              sessionPhase: sess.phase,
+              encounterRunId: activeRunRow.id,
+              combat: run.combat,
+              nowMs,
+              requesterUserId: userId,
+              requesterRole: member.role,
+              ownerMember: ownerMemberCtx
+                ? { userId: ownerMemberCtx.userId, status: ownerMemberCtx.status }
+                : null,
+              requesterMember: {
+                userId,
+                role: member.role,
+                status: member.status,
               },
+              activePeerLease,
+              hasOtherActiveTemporaryController: Boolean(activePcLease),
+              actingAsCombatantId: targetCombatantForAuthz!.id,
+              action,
             });
+            if (!peerAuthz.authorized) {
+              throw new GmCampaignError(
+                peerAuthz.message,
+                peerAuthz.status,
+                peerAuthz.status === 409 ? sess.revision : undefined,
+              );
+            }
+            if (peerAuthz.mode === "peer_delegate") {
+              usedPeerLease = peerAuthz.lease ?? null;
+            }
+          } else {
+            authz = assertCombatActionAuthorized({
+              featureEnabled: isGmPcTemporaryControlEnabled(),
+              campaignId,
+              sessionId: sess.id,
+              sessionPhase: sess.phase,
+              encounterRunId: activeRunRow.id,
+              combat: run.combat,
+              nowMs,
+              requesterUserId: userId,
+              requesterRole: member.role,
+              campaignAbsencePolicy: normalizeCampaignAbsencePolicy(
+                camp.settings?.absenceControlPolicy,
+              ),
+              ownerMember: ownerMemberCtx,
+              activeLease: activePcLease,
+              action,
+            });
+
+            if (!authz.authorized) {
+              throw new GmCampaignError(
+                authz.message,
+                authz.status,
+                authz.status === 409 ? sess.revision : undefined,
+              );
+            }
+
+            // Se o dono agiu diretamente enquanto uma lease ainda constava ativa, revoga atomicamente.
+            if (authz.mode === "owner" && authz.shouldAutoRevokeLeaseId) {
+              await syncStalePcLeaseStatusTx(tx, {
+                leaseId: authz.shouldAutoRevokeLeaseId,
+                nextStatus: "revoked",
+                reason: "owner_returned",
+                revokedByUserId: userId,
+                now,
+              });
+              await appendEvent(tx, {
+                campaignId,
+                sessionId,
+                visibility: "public",
+                kind: "system",
+                actorUserId: userId,
+                summary: `${member.alias} retomou o controle de ${targetCombatantForAuthz?.name ?? "seu herói"} ao agir no turno.`,
+                payload: {
+                  source: "pc_control_lease",
+                  event: "owner_returned_on_action",
+                  leaseId: authz.shouldAutoRevokeLeaseId,
+                },
+              });
+            }
           }
         }
 
@@ -4531,6 +4663,46 @@ export async function executeGmSessionCommand(
             reason: "encounter_ended",
             now,
           });
+          await closePeerDelegationsOnEncounterEndTx(tx, {
+            campaignId,
+            sessionId,
+            encounterRunId: activeRunRow.id,
+            now,
+          });
+        } else if (usedPeerLease) {
+          const postPeer = evaluatePostActionPeerDelegationCompletion({
+            lease: usedPeerLease,
+            prevRound,
+            prevTurnIndex,
+            wasPendingAoo,
+            nextCombat: syncedRun.combat,
+          });
+          if (postPeer.shouldComplete) {
+            await tx
+              .update(gmPeerDelegationLease)
+              .set({
+                status: "completed",
+                terminationReason: postPeer.reason ?? "turn_ended",
+                completedAt: now,
+                revision: usedPeerLease.revision + 1,
+                updatedAt: now,
+              })
+              .where(eq(gmPeerDelegationLease.id, usedPeerLease.id));
+            await appendEvent(tx, {
+              campaignId,
+              sessionId,
+              visibility: "public",
+              kind: "system",
+              actorUserId: userId,
+              summary: `Delegação voluntária de ${usedPeerLease.heroName} para ${usedPeerLease.recipientAlias} encerrada automaticamente (${postPeer.reason === "aoo_resolved" ? "reação resolvida" : postPeer.reason === "round_limit_reached" ? "limite de rodadas" : "fim do turno"}).`,
+              payload: {
+                source: "peer_delegation",
+                event: "completed",
+                leaseId: usedPeerLease.id,
+                reason: postPeer.reason ?? "turn_ended",
+              },
+            });
+          }
         } else if (authz?.authorized && authz.mode === "pc_lease_gm_manual" && authz.lease) {
           const post = evaluatePostActionLeaseCompletion({
             lease: authz.lease,
@@ -4573,6 +4745,9 @@ export async function executeGmSessionCommand(
             ...(lastLog?.actorId ? { actorId: lastLog.actorId } : {}),
             ...(lastLog?.targetId ? { targetId: lastLog.targetId } : {}),
           };
+          const peerAttribution = usedPeerLease
+            ? buildPeerDelegationAttribution(usedPeerLease)
+            : null;
           const mergedPayload = tempGmLease
             ? {
                 ...baseActorPayload,
@@ -4585,9 +4760,17 @@ export async function executeGmSessionCommand(
                   actionType: action.type,
                 },
               }
-            : Object.keys(baseActorPayload).length > 0
-              ? baseActorPayload
-              : undefined;
+            : peerAttribution
+              ? {
+                  ...baseActorPayload,
+                  controlAttribution: {
+                    ...peerAttribution,
+                    actionType: action.type,
+                  },
+                }
+              : Object.keys(baseActorPayload).length > 0
+                ? baseActorPayload
+                : undefined;
           await appendEvent(tx, {
             campaignId,
             sessionId,
@@ -4596,7 +4779,13 @@ export async function executeGmSessionCommand(
             actorUserId: userId,
             summary: tempGmLease
               ? `[${PC_LEASE_CONTROLLER_LABELS[tempGmLease.controller]} · ${targetCombatantForAuthz?.name ?? "Herói"}] ${summaryLine}`
-              : summaryLine,
+              : usedPeerLease
+                ? formatPeerDelegatedEventSummary({
+                    heroName: usedPeerLease.heroName,
+                    actingUserAlias: usedPeerLease.recipientAlias,
+                    summaryLine,
+                  })
+                : summaryLine,
             ...(mergedPayload ? { payload: mergedPayload } : {}),
           });
         }
@@ -5576,6 +5765,23 @@ export async function executeGmSessionCommand(
           status: "completed",
           reason: "encounter_ended",
           actorUserId: userId,
+          now,
+        });
+        const prePartMap = await loadSessionParticipationMapTx(tx, {
+          campaignId,
+          sessionId,
+        });
+        const excludedAfterRun = Array.from(prePartMap.values())
+          .filter(
+            (p) =>
+              p.mode === "absent_excluded" && p.deferredAfterRunId === activeRunRow.id,
+          )
+          .map((p) => p.gmHeroId);
+        await closePeerDelegationsOnEncounterEndTx(tx, {
+          campaignId,
+          sessionId,
+          encounterRunId: activeRunRow.id,
+          excludedHeroIdsAfterRun: excludedAfterRun,
           now,
         });
         await clearDeferredExclusionsForRunTx(tx, {
@@ -7514,6 +7720,11 @@ export async function executeGmSessionCommand(
           status: "revoked",
           reason: "session_closed",
           actorUserId: userId,
+          now,
+        });
+        await closePeerDelegationsOnSessionCloseTx(tx, {
+          campaignId,
+          sessionId,
           now,
         });
         await appendEvent(tx, {

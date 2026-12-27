@@ -48,6 +48,10 @@ import {
   reclaimOwnerLeasesOnPresenceTx,
   revokeSessionCoverageLeasesForHeroTx,
 } from "./pc-control-store";
+import {
+  findActivePeerDelegationLeaseForHeroTx,
+  revokePeerDelegationsForScopeTx,
+} from "./peer-delegation-store";
 import { loadSessionPresenceMapTx } from "./presence-store";
 import { resolveVerifiedExceptionsForCampaignHero } from "./prestige-alignment-exception";
 import {
@@ -1028,6 +1032,17 @@ export async function mutateSessionParticipationAsGm(params: {
             reason: "gm_switched_to_excluded",
             now,
           });
+          if (!nextDeferredAfterRunId) {
+            await revokePeerDelegationsForScopeTx(tx, {
+              campaignId: params.campaignId,
+              sessionId: sess.id,
+              gmHeroId: targetHero.heroId,
+              reason: "gm_revoked",
+              inviteReason: "gm_cancelled",
+              actorUserId: params.gmUserId,
+              now,
+            });
+          }
 
           publicSummary = nextDeferredAfterRunId
             ? `${targetHero.build.name} marcado como fora da sessão (seguir sem o personagem). Ele permanece no combate atual (iniciativa preservada) e ficará fora a partir do próximo encontro.`
@@ -1067,6 +1082,22 @@ export async function mutateSessionParticipationAsGm(params: {
           if (presenceMap.get(targetHero.userId) === "online") {
             throw new GmCampaignError(
               `${ownerMemberRow.alias} está Online na mesa — jogadores presentes não podem receber cobertura de ausência total.`,
+              409,
+              sess.revision,
+            );
+          }
+
+          const existingPeerLease = await findActivePeerDelegationLeaseForHeroTx(tx, {
+            campaignId: params.campaignId,
+            sessionId: sess.id,
+            gmHeroId: targetHero.heroId,
+            combatantId: targetHero.heroId,
+            activeRunId: sess.activeRunId,
+            nowMs,
+          });
+          if (existingPeerLease) {
+            throw new GmCampaignError(
+              `${targetHero.build.name} está sob delegação voluntária ativa para ${existingPeerLease.recipientAlias}. Encerre a delegação antes de ativar cobertura por ausência.`,
               409,
               sess.revision,
             );

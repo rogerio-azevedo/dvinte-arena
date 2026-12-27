@@ -56,6 +56,14 @@ import {
   type GmSessionParticipationRecord,
   type PublicSessionParticipationView,
 } from "./session-participation";
+import {
+  filterLegalActionsForPeerDelegation,
+  isPeerDelegationLeaseCurrentlyValid,
+  toPublicPeerDelegationInviteView,
+  toPublicPeerDelegationLeaseView,
+  type PeerDelegationInviteRecord,
+  type PeerDelegationLeaseRecord,
+} from "./peer-delegation";
 import type {
   GmCampaignSettings,
   GmEncounterRunData,
@@ -589,6 +597,7 @@ function computeLegalActionsForViewer(
   hiddenIds: ReadonlySet<string> = new Set(),
   controllableActorIds?: ReadonlySet<string>,
   pcControl?: PcControlProjectionContext,
+  peerLeasesByCombatantId?: ReadonlyMap<string, PeerDelegationLeaseRecord>,
 ): CombatAction[] {
   if (paused || combat.status !== "active") return [];
   if (hasBlockingPendingRolls(combat)) return [];
@@ -650,6 +659,17 @@ function computeLegalActionsForViewer(
         resolution.lease,
       );
     }
+    const activePeer = viewerRole === "player" ? peerLeasesByCombatantId?.get(reactor.id) : undefined;
+    if (activePeer) {
+      if (activePeer.recipientUserId === viewerUserId) {
+        return filterLegalActionsForPeerDelegation(
+          getLegalActions(effectiveCombat, reactor.id),
+          reactor,
+          activePeer,
+        );
+      }
+      return [];
+    }
     const allowed =
       viewerRole === "gm"
         ? !reactor.ownerId || reactor.team === "monsters"
@@ -700,6 +720,17 @@ function computeLegalActionsForViewer(
     // GM pode operar unidades sem dono jogador (monstros/vilões/NPCs)
     return getLegalActions(combat, actor.id);
   }
+  const activePeer = peerLeasesByCombatantId?.get(actor.id);
+  if (activePeer) {
+    if (activePeer.recipientUserId === viewerUserId) {
+      return filterLegalActionsForPeerDelegation(
+        getLegalActions(effectiveCombat, actor.id),
+        actor,
+        activePeer,
+      );
+    }
+    return [];
+  }
   if (actor.ownerId !== viewerUserId) return [];
   return getLegalActions(effectiveCombat, actor.id);
 }
@@ -714,6 +745,7 @@ export interface ProjectEncounterRunForPlayerInput {
   paused: boolean;
   yourHeroId: string | null;
   controllableActorIds?: ReadonlySet<string>;
+  peerLeasesByCombatantId?: ReadonlyMap<string, PeerDelegationLeaseRecord>;
 }
 
 export interface ProjectedPlayerEncounterResult {
@@ -907,11 +939,22 @@ export function projectEncounterRunForPlayer(
     }
   }
 
+  const interactiveHeroIds = Array.from(
+    new Set([
+      ...expandedViewerHeroIds.filter(
+        (id) => !input.peerLeasesByCombatantId?.has(id),
+      ),
+      ...Array.from(input.peerLeasesByCombatantId?.values() ?? [])
+        .filter((lease) => lease.recipientUserId === input.viewerUserId)
+        .map((lease) => lease.combatantId),
+    ]),
+  );
+
   const { combat, enemyVitality, currentActorHidden } = projectCombatForPlayer(
     input.run.combat,
     input.settings,
     hiddenIds,
-    expandedViewerHeroIds,
+    interactiveHeroIds,
     input.viewerUserId,
   );
   const legalActions = computeLegalActionsForViewer(
@@ -921,6 +964,8 @@ export function projectEncounterRunForPlayer(
     input.paused,
     hiddenIds,
     input.controllableActorIds,
+    undefined,
+    input.peerLeasesByCombatantId,
   ).filter(action => (action.type !== "turn-undead" && action.type !== "greater-turn-undead") ||
     !input.run.vision?.enabled || input.run.vision.mode === "off");
 
@@ -1599,6 +1644,9 @@ export function projectSessionSnapshot(input: {
   pcTemporaryControlEnabled?: boolean;
   activePcControlLeases?: readonly GmPcControlLeaseRecord[];
   recentlyReclaimedNotices?: readonly ReclaimedPcControlNotice[];
+  peerDelegationEnabled?: boolean;
+  activePeerDelegationLeases?: readonly PeerDelegationLeaseRecord[];
+  pendingPeerDelegationInvites?: readonly PeerDelegationInviteRecord[];
   sessionParticipation?: readonly GmSessionParticipationRecord[];
   lateArrivalNotices?: readonly GmLateArrivalNotice[];
   publishedEncounters: GmSessionSnapshot["publishedEncounters"];
@@ -1667,6 +1715,42 @@ export function projectSessionSnapshot(input: {
   );
 
   const resolvedRunId = input.runId ?? input.activeRunId ?? undefined;
+  const validPeerLeases = (input.activePeerDelegationLeases ?? []).filter((lease) =>
+    isPeerDelegationLeaseCurrentlyValid(lease, input.nowMs, resolvedRunId ?? null),
+  );
+  const validPeerInvites = (input.pendingPeerDelegationInvites ?? []).filter(
+    (inv) => inv.status === "pending" && inv.expiresAtMs > input.nowMs,
+  );
+  const peerLeasesByCombatantId =
+    input.peerDelegationEnabled && validPeerLeases.length > 0
+      ? new Map(validPeerLeases.map((lease) => [lease.combatantId, lease]))
+      : undefined;
+
+  const peerDelegationView =
+    input.peerDelegationEnabled !== undefined ||
+    validPeerLeases.length > 0 ||
+    validPeerInvites.length > 0
+      ? {
+          featureEnabled: Boolean(input.peerDelegationEnabled),
+          pendingInvites: (effectiveRole === "gm"
+            ? validPeerInvites
+            : validPeerInvites.filter(
+                (i) =>
+                  i.ownerUserId === input.viewerUserId ||
+                  i.recipientUserId === input.viewerUserId,
+              )
+          ).map(toPublicPeerDelegationInviteView),
+          activeLeases: (effectiveRole === "gm"
+            ? validPeerLeases
+            : validPeerLeases.filter(
+                (l) =>
+                  l.ownerUserId === input.viewerUserId ||
+                  l.recipientUserId === input.viewerUserId,
+              )
+          ).map(toPublicPeerDelegationLeaseView),
+        }
+      : undefined;
+
   const playerEncounterResult =
     effectiveRole === "player" && input.run
       ? projectEncounterRunForPlayer({
@@ -1678,6 +1762,7 @@ export function projectSessionSnapshot(input: {
           settings: input.settings,
           paused,
           yourHeroId: effectiveInspectHeroId ?? yourMember?.heroId ?? null,
+          ...(peerLeasesByCombatantId ? { peerLeasesByCombatantId } : {}),
         })
       : null;
 
@@ -1797,6 +1882,7 @@ export function projectSessionSnapshot(input: {
         ? { pcTemporaryControlEnabled: input.pcTemporaryControlEnabled }
         : {}),
       activePcControlLeases: publicActiveLeases,
+      ...(peerDelegationView ? { peerDelegation: peerDelegationView } : {}),
       ...(projectedParticipation.length > 0
         ? { sessionParticipation: projectedParticipation }
         : {}),

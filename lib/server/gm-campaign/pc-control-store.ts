@@ -36,6 +36,7 @@ import {
 import { GmCampaignError } from "./errors";
 import { isGmPcTemporaryControlEnabled } from "./flag";
 import { loadSessionPresenceMapTx } from "./presence-store";
+import { findActivePeerDelegationLeaseForHeroTx } from "./peer-delegation-store";
 import { appendGmSessionEventTx } from "./store";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -531,17 +532,19 @@ export async function reclaimOwnerLeasesOnPresenceTx(
     .for("update");
   if (!sess) return [];
 
-  const lockedLeases = await tx
-    .select()
-    .from(gmPcControlLease)
-    .where(
-      and(
-        eq(gmPcControlLease.sessionId, ctx.sessionId),
-        eq(gmPcControlLease.ownerUserId, ctx.userId),
-        eq(gmPcControlLease.status, "active"),
-      ),
-    )
-    .for("update");
+  const lockedLeases = (
+    await tx
+      .select()
+      .from(gmPcControlLease)
+      .where(
+        and(
+          eq(gmPcControlLease.sessionId, ctx.sessionId),
+          eq(gmPcControlLease.ownerUserId, ctx.userId),
+          eq(gmPcControlLease.status, "active"),
+        ),
+      )
+      .for("update")
+  ).filter((row) => row.grantOrigin !== "voluntary_peer");
   if (lockedLeases.length === 0) return [];
 
   // Preserva liveness de rolagens pendentes quando o dono retorna (renova janela em timed-10s)
@@ -978,6 +981,22 @@ export async function createPcControlLeaseAsGm(params: {
             sess.revision,
           );
         }
+      }
+
+      const activePeerLease = await findActivePeerDelegationLeaseForHeroTx(tx, {
+        campaignId: params.campaignId,
+        sessionId: sess.id,
+        gmHeroId: heroRow.id,
+        combatantId: target.id,
+        activeRunId: runRow.id,
+        nowMs,
+      });
+      if (activePeerLease) {
+        throw new GmCampaignError(
+          `${heroRow.name} está sob delegação voluntária ativa para ${activePeerLease.recipientAlias}. Encerre a delegação antes de assumir controle temporário por ausência.`,
+          409,
+          sess.revision,
+        );
       }
 
       const leaseId = randomUUID();
@@ -1424,6 +1443,22 @@ export async function createSessionTotalAbsenceLeaseTx(
           message: `${params.heroName} já possui concessão temporária ativa neste encontro.`,
         };
       }
+    }
+
+    const activePeerLease = await findActivePeerDelegationLeaseForHeroTx(tx, {
+      campaignId: params.campaignId,
+      sessionId: params.sessionId,
+      gmHeroId: params.heroId,
+      combatantId: params.heroId,
+      activeRunId: params.encounterRunId,
+      nowMs,
+    });
+    if (activePeerLease) {
+      return {
+        ok: false,
+        code: "LEASE_ALREADY_ACTIVE",
+        message: `${params.heroName} está sob delegação voluntária ativa para ${activePeerLease.recipientAlias}.`,
+      };
     }
 
     const leaseId = randomUUID();

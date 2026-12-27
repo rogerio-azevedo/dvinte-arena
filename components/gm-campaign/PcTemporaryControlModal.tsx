@@ -13,17 +13,27 @@ import {
   type GmPcTacticalPosture,
 } from "@/lib/game/gm-campaign/pc-control";
 
+export interface AuthorizedAbsentPcCopilotClientOption {
+  clientId: string;
+  clientName: string;
+  grantId: string;
+  expiresAt: string;
+}
+
 export interface PcTemporaryControlModalProps {
   heroId: string;
   heroName: string;
   ownerAlias: string;
   campaignPolicy: GmCampaignAbsencePolicy;
   ownerPreference: GmMemberAbsencePreference;
+  absentPcCopilotEnabled?: boolean;
+  authorizedAbsentPcClients?: readonly AuthorizedAbsentPcCopilotClientOption[];
   isPendingAoo?: boolean;
   busy?: boolean;
   onConfirm: (payload: {
     combatantId: string;
-    controller: "gm_manual" | "game_ai";
+    controller: "gm_manual" | "game_ai" | "copilot";
+    authorizedClientId?: string;
     reason: string;
     scopeKind: GmPcLeaseScopeKind;
     maxRoundsCount?: number;
@@ -39,6 +49,8 @@ export function PcTemporaryControlModal({
   ownerAlias,
   campaignPolicy,
   ownerPreference,
+  absentPcCopilotEnabled = false,
+  authorizedAbsentPcClients = [],
   isPendingAoo = false,
   busy = false,
   onConfirm,
@@ -46,9 +58,17 @@ export function PcTemporaryControlModal({
 }: PcTemporaryControlModalProps) {
   const canManual = campaignPolicy.allowGmManual && ownerPreference.allowGmManual;
   const canAi = campaignPolicy.allowLocalAi && ownerPreference.allowLocalAi;
+  const canCopilot =
+    absentPcCopilotEnabled &&
+    campaignPolicy.allowExternalCopilot &&
+    ownerPreference.allowExternalCopilot &&
+    authorizedAbsentPcClients.length > 0;
 
-  const [controller, setController] = useState<"gm_manual" | "game_ai">(
-    canManual ? "gm_manual" : "game_ai",
+  const [controller, setController] = useState<"gm_manual" | "game_ai" | "copilot">(
+    canManual ? "gm_manual" : canAi ? "game_ai" : canCopilot ? "copilot" : "gm_manual",
+  );
+  const [authorizedClientId, setAuthorizedClientId] = useState(
+    authorizedAbsentPcClients[0]?.clientId ?? "",
   );
   const [reason, setReason] = useState(
     isPendingAoo
@@ -79,14 +99,29 @@ export function PcTemporaryControlModal({
       setLocalError("Modo Automático — IA local não está autorizado para este jogador.");
       return;
     }
+    if (controller === "copilot") {
+      if (!canCopilot) {
+        setLocalError(
+          "Copiloto MCP (1 turno) exige recurso habilitado, política da campanha, consentimento prévio do dono e cliente OAuth autorizado.",
+        );
+        return;
+      }
+      if (!authorizedClientId) {
+        setLocalError("Selecione explicitamente o cliente OAuth autorizado do Copiloto.");
+        return;
+      }
+    }
     setLocalError(null);
     try {
+      const effectiveScope: GmPcLeaseScopeKind =
+        controller === "copilot" ? "single_turn" : scopeKind;
       await onConfirm({
         combatantId: heroId,
         controller,
+        ...(controller === "copilot" ? { authorizedClientId } : {}),
         reason: reason.trim(),
-        scopeKind,
-        ...(scopeKind === "max_rounds" ? { maxRoundsCount } : {}),
+        scopeKind: effectiveScope,
+        ...(effectiveScope === "max_rounds" ? { maxRoundsCount } : {}),
         aiTactic,
         allowedResources: resources,
       });
@@ -168,8 +203,50 @@ export function PcTemporaryControlModal({
                     : "Não autorizado pela política ou pelo jogador."}
                 </p>
               </button>
+              {absentPcCopilotEnabled && (
+                <button
+                  type="button"
+                  disabled={!canCopilot}
+                  onClick={() => {
+                    setController("copilot");
+                    setScopeKind("single_turn");
+                  }}
+                  className={`col-span-2 rounded-xl border p-2.5 text-left transition disabled:cursor-not-allowed disabled:opacity-45 ${
+                    controller === "copilot"
+                      ? "border-violet-400 bg-violet-950/45 text-[#f3e6d0]"
+                      : "border-[#3a2a1c] bg-[#140f0c] text-[#b9a48a]"
+                  }`}
+                >
+                  <p className="font-semibold text-violet-300">Copiloto MCP (1 turno)</p>
+                  <p className="mt-0.5 text-[10px]">
+                    {canCopilot
+                      ? "Concede exatamente 1 turno ao cliente OAuth autorizado (percepção estrita do personagem)."
+                      : "Requer política da campanha, consentimento prévio do dono e cliente OAuth com escopo session:combat:delegate:absent-player."}
+                  </p>
+                </button>
+              )}
             </div>
           </div>
+
+          {/* Cliente OAuth quando Copiloto MCP */}
+          {controller === "copilot" && (
+            <label className="flex flex-col gap-1">
+              <span className="font-semibold text-violet-300">
+                Cliente OAuth autorizado (obrigatório) *
+              </span>
+              <select
+                value={authorizedClientId}
+                onChange={(e) => setAuthorizedClientId(e.target.value)}
+                className="rounded-lg border border-violet-700/60 bg-[#140f0c] px-2.5 py-2 text-xs text-[#f3e6d0]"
+              >
+                {authorizedAbsentPcClients.map((client) => (
+                  <option key={client.clientId} value={client.clientId}>
+                    {client.clientName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
 
           {/* Tática da IA quando game_ai */}
           {controller === "game_ai" && (
@@ -194,9 +271,10 @@ export function PcTemporaryControlModal({
             <label className="flex flex-col gap-1">
               <span className="font-semibold text-[#d4a054]">Duração / Escopo</span>
               <select
-                value={scopeKind}
+                disabled={controller === "copilot"}
+                value={controller === "copilot" ? "single_turn" : scopeKind}
                 onChange={(e) => setScopeKind(e.target.value as GmPcLeaseScopeKind)}
-                className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-2 text-xs text-[#f3e6d0]"
+                className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-2 text-xs text-[#f3e6d0] disabled:opacity-70"
               >
                 {(Object.keys(PC_LEASE_SCOPE_LABELS) as GmPcLeaseScopeKind[]).map((sk) => (
                   <option key={sk} value={sk}>

@@ -5,6 +5,8 @@ import {
   gmCopilotProposal,
   gmMember,
   gmPcControlLease,
+  gmPeerDelegationInvite,
+  gmPeerDelegationLease,
   gmSession,
   gmSessionPresence,
   session,
@@ -132,7 +134,7 @@ export function gmSessionStream(
 
     async function readPresenceFingerprint(sessionOpenedAt: Date): Promise<string> {
       try {
-        const [members, rows, activeLeaseRow] = await Promise.all([
+        const [members, rows, activeLeaseRow, peerLeaseRow, peerInviteRow] = await Promise.all([
           db
             .select({ userId: gmMember.userId })
             .from(gmMember)
@@ -163,6 +165,34 @@ export function gmSessionStream(
                 eq(gmPcControlLease.sessionId, sid),
                 eq(gmPcControlLease.campaignId, cid),
                 eq(gmPcControlLease.status, "active"),
+              ),
+            )
+            .catch(() => [{ count: 0, maxEpoch: "0" }]),
+          db
+            .select({
+              count: sql<number>`count(*)::int`,
+              maxEpoch: sql<string>`coalesce(max(extract(epoch from ${gmPeerDelegationLease.updatedAt})), 0)::text`,
+            })
+            .from(gmPeerDelegationLease)
+            .where(
+              and(
+                eq(gmPeerDelegationLease.sessionId, sid),
+                eq(gmPeerDelegationLease.campaignId, cid),
+                eq(gmPeerDelegationLease.status, "active"),
+              ),
+            )
+            .catch(() => [{ count: 0, maxEpoch: "0" }]),
+          db
+            .select({
+              count: sql<number>`count(*)::int`,
+              maxEpoch: sql<string>`coalesce(max(extract(epoch from ${gmPeerDelegationInvite.updatedAt})), 0)::text`,
+            })
+            .from(gmPeerDelegationInvite)
+            .where(
+              and(
+                eq(gmPeerDelegationInvite.sessionId, sid),
+                eq(gmPeerDelegationInvite.campaignId, cid),
+                eq(gmPeerDelegationInvite.status, "pending"),
               ),
             )
             .catch(() => [{ count: 0, maxEpoch: "0" }]),
@@ -201,7 +231,8 @@ export function gmSessionStream(
         const leaseFp = activeLeaseRow?.[0]
           ? `${activeLeaseRow[0].count}:${activeLeaseRow[0].maxEpoch}`
           : "0:0";
-        return `${onlineCount}:${absentCount}:${indeterminateCount}:${states.join("")}:${leaseFp}`;
+        const peerFp = `${peerLeaseRow?.[0]?.count ?? 0}:${peerLeaseRow?.[0]?.maxEpoch ?? "0"}:${peerInviteRow?.[0]?.count ?? 0}:${peerInviteRow?.[0]?.maxEpoch ?? "0"}`;
+        return `${onlineCount}:${absentCount}:${indeterminateCount}:${states.join("")}:${leaseFp}:${peerFp}`;
       } catch (err) {
         if (isMissingRelationError(err)) return "0:0:0:";
         throw err;

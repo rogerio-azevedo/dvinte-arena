@@ -68,6 +68,8 @@ interface CampaignDetail {
   artifactsEnabled?: boolean;
   heroBindingEnabled?: boolean;
   pcTemporaryControlEnabled?: boolean;
+  absentPcCopilotEnabled?: boolean;
+  peerDelegationEnabled?: boolean;
   myAbsencePreference?: GmMemberAbsencePreference;
   role: "gm" | "player";
   you: string;
@@ -1272,7 +1274,7 @@ export function CampaignHubClient({
                     json: {
                       allowGmManual: nextPref.allowGmManual,
                       allowLocalAi: nextPref.allowLocalAi,
-                      allowExternalCopilot: false,
+                      allowExternalCopilot: Boolean(nextPref.allowExternalCopilot),
                       resources: nextPref.resources,
                       preferredAiTactic: nextPref.preferredAiTactic,
                     },
@@ -1362,6 +1364,23 @@ export function CampaignHubClient({
                           />
                           Permitir Automático — IA local
                         </label>
+                        {detail.absentPcCopilotEnabled && (
+                          <label className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              disabled={busy || !absPolicy.allowTemporaryControl}
+                              checked={absPolicy.allowExternalCopilot}
+                              onChange={(e) =>
+                                void saveCampaignAbsencePolicy({
+                                  ...absPolicy,
+                                  allowExternalCopilot: e.target.checked,
+                                })
+                              }
+                              className="accent-[#c45c26]"
+                            />
+                            Permitir Copiloto MCP (1 turno por concessão)
+                          </label>
+                        )}
                       </div>
                       <p className="text-[11px] text-[#8f7b65]">
                         Para testar encontros sozinho, use{" "}
@@ -1379,6 +1398,9 @@ export function CampaignHubClient({
                                   <strong className="text-[#f3e6d0]">{m.alias}:</strong>{" "}
                                   {p.allowGmManual ? "Manual OK" : "Manual bloqueado"} ·{" "}
                                   {p.allowLocalAi ? "IA local OK" : "IA bloqueada"}
+                                  {detail.absentPcCopilotEnabled
+                                    ? ` · ${p.allowExternalCopilot ? "Copiloto MCP OK" : "Copiloto MCP bloqueado"}`
+                                    : ""}
                                 </p>
                               );
                             })}
@@ -1513,6 +1535,23 @@ export function CampaignHubClient({
                           />
                           Autorizar IA local conservadora do DVinte
                         </label>
+                        {detail.absentPcCopilotEnabled && (
+                          <label className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              disabled={busy}
+                              checked={myPref.allowExternalCopilot}
+                              onChange={(e) =>
+                                void saveMyAbsencePref({
+                                  ...myPref,
+                                  allowExternalCopilot: e.target.checked,
+                                })
+                              }
+                              className="accent-[#c45c26]"
+                            />
+                            Autorizar Copiloto MCP (1 turno quando ausente confirmado)
+                          </label>
+                        )}
                       </div>
 
                       <div className="space-y-1.5 border-t border-[#2c2017] pt-2.5">

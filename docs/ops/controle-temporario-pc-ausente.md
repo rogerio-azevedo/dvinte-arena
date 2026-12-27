@@ -144,3 +144,21 @@ Pedido: botão na própria Mesa, por exemplo “IA assume meu personagem”, par
 ### Rollback seguro
 - Desligar `GM_PC_TEMPORARY_CONTROL_ENABLED=false` bloqueia imediatamente novas coberturas (`absent_covered` e `/pc-control`) e impede execução de ações por leases ativas (`resolveActorControl`), mantendo **Seguir sem o personagem**, chegada tardia, reinclusão segura e política de recompensas funcionais sem nenhuma alteração destrutiva de banco.
 
+## 8. Integração Serial Mesa A + B + C (`qa/mesa-abc-2712` sobre `b743dd6f`)
+
+### Ordem final de migrations monotônicas (`0033+`) e coordenação com Anyspell/Grimório
+
+Com a decisão de integrar **Mesa A → B → C** antes da frente Anyspell/Grimório (`feat/mcp-grimoire-hold-guard-b2b-2612`), a cadeia oficial de migrations sobre `0032_mcp_character_grimoire` (`id: 436a3adc-58f8-4f6d-a2e8-9ece45e2b12b`, `when: 1798329343679`) fica:
+
+| Índice | Arquivo | `when` (journal) | `prevId` -> `id` | Conteúdo |
+| --- | --- | --- | --- | --- |
+| `0033` | `drizzle/0033_gm_session_participation_absence.sql` | `1798383648346` | `436a3adc...` -> `84d2d7e1-7985-4721-ab54-df7b30fbd8d3` | Mesa A: `gm_session_participation`, colunas aditivas em `gm_pc_control_lease` (`granted_by_user_id`, `delegate_user_id`, `grant_origin`) e `gm_settlement.distribution`. |
+| `0034` | `drizzle/0034_gm_peer_delegation.sql` | `1798397812436` | `84d2d7e1...` -> `49eb1410-e19e-4916-80f0-20b2b3c9f960` | Mesa B: 3 tabelas 100% aditivas (`gm_peer_delegation_invite`, `gm_peer_delegation_lease` com índice único parcial ativo por `(session_id, gm_hero_id)`, e `gm_peer_delegation_idempotency`). |
+| *(sem DDL)* | Mesa C (`session:combat:delegate:absent-player`) | — | — | Reutiliza `gm_pc_control_lease` (`controller = 'copilot'`, `grant_origin = 'absent_copilot'`, `authorized_client_id`, `authorized_grant_id`), `gm_member.absence_preference`, `gm_copilot_grant` e `oauth_consent`. |
+| **Futura (`0035`–`0039`)** | **Anyspell / Grimório (`006a459f`)** | `> 1798397812436` | `49eb1410...` -> (novos snapshots) | Ao fazer rebase sobre a `main` após A+B+C, renumerar `0033_mcp_grimoire_anyspell_mesa`..`0037_gm_wizard_inscription` para **`0035`..`0039`** encadeando `prevId` a partir de `0034_snapshot.json` (`49eb1410-e19e-4916-80f0-20b2b3c9f960`) com `when` estritamente monotônicos. |
+
+### Feature Flags independentes (todas Fail-Closed por padrão)
+- `GM_PC_TEMPORARY_CONTROL_ENABLED=false` — controla cobertura por ausência (A e base de C).
+- `GM_PEER_DELEGATION_ENABLED=false` — controla delegação voluntária entre colegas (B). Desligar bloqueia novas ofertas/aceites e execução delegada via `/peer-delegation` e `/commands`, mantendo retomada pelo dono (`reclaim`), devolução (`return`) e revogação pelo Mestre (`revoke`).
+- `MCP_ABSENT_PLAYER_COPILOT_ENABLED=false` — kill-switch independente para Copiloto MCP em PC ausente (C), exigindo cumulativamente `MCP_ENABLED=true`, `MCP_LIVE_SESSION_ENABLED=true`, `GM_PC_TEMPORARY_CONTROL_ENABLED=true`, política da campanha (`allowExternalCopilot`), opt-in prévio do dono (`allowExternalCopilot`), ausência confirmada e cliente OAuth com consentimento explícito em `session:combat:delegate:absent-player`. Desligar interrompe imediatamente as 3 tools MCP de PC ausente sem afetar `session:combat:delegate` (NPCs).
+

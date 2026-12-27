@@ -63,6 +63,31 @@ export function isMcpDelegatedCombatAllowedForUser(
 }
 
 /**
+ * Condução de PC ausente pelo Copiloto MCP (Fatia C — escopo session:combat:delegate:absent-player).
+ * Kill-switch independente e fail-closed em TODOS os ambientes.
+ * Exige MCP_ENABLED=true, MCP_LIVE_SESSION_ENABLED=true, GM_PC_TEMPORARY_CONTROL_ENABLED=true
+ * E MCP_ABSENT_PLAYER_COPILOT_ENABLED=true.
+ */
+export function isMcpAbsentPlayerCopilotEnabled(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (!isMcpLiveSessionEnabled(env)) return false;
+  const pcRaw = env.GM_PC_TEMPORARY_CONTROL_ENABLED?.trim().toLowerCase();
+  if (!(pcRaw === "true" || pcRaw === "1" || pcRaw === "on")) return false;
+  const raw = env.MCP_ABSENT_PLAYER_COPILOT_ENABLED?.trim().toLowerCase();
+  return raw === "true" || raw === "1" || raw === "on";
+}
+
+export function isMcpAbsentPlayerCopilotAllowedForUser(
+  userId: string,
+  email?: string | null,
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (!isMcpAbsentPlayerCopilotEnabled(env)) return false;
+  return isMcpAllowedForUser(userId, email, env);
+}
+
+/**
  * Allowlist do piloto MCP:
  * - Exige MCP_ENABLED=true e acesso ao Modo Campanha com Mestre.
  * - Em produção (NODE_ENV === "production"), MCP_PILOT_ALLOWLIST vazia é FAIL-CLOSED (ninguém autorizado).
