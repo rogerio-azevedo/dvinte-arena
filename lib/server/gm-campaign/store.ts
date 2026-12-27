@@ -1,3 +1,5 @@
+import {isR4PublicScene,startR4PilotFromRun} from "./r4-host-runtime-store";
+import {cancelR4Runtime} from "@/lib/rules/spells/r4-host-runtime";
 import {authorR4HostFacts,captureR4Origins} from "./r4-host-facts";
 import { resolveSafeMusicSessionPreset } from "@/lib/audio/music-catalog";
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
@@ -2106,6 +2108,7 @@ export async function expireGmSessionPendingRollsIfDue(
           const run = structuredClone(runRow.data);
           const prevLogLen = run.combat.log.length;
           const exp = expirePendingRolls(run.combat, nowMs, {
+            ...(run.combat.interactiveRolls?.pendingR4Cast&&isR4PublicScene(run)?{r4HostContext:{sessionId,runId:runRow.id,currentRevision:sess.revision,nextRevision:sess.revision+1}}:{}),
             aooMode: "prompt",
             shouldPromptAoo: (reactor) =>
               (reactor.team === "party" && Boolean(reactor.ownerId)) ||
@@ -3102,6 +3105,10 @@ export async function executeGmSessionCommand(
       }
     }
 
+    if(activeRunRow?.data.combat.interactiveRolls?.pendingR4Cast&&cmd.type!=="r4_cancel_cast"&&
+      !(cmd.type==="combat_action"&&(cmd.action.type==="resolve-roll"||cmd.action.type==="resolve-rolls-batch")))
+      throw new GmCampaignError("Há uma conjuração pendente aguardando resolução.",409,sess.revision);
+
     let extraReceipt: Record<string, unknown> = {};
 
     const combatApplyOpts = (
@@ -3925,6 +3932,7 @@ export async function executeGmSessionCommand(
             try {
               run.combat = applyAction(run.combat, action, {
                 ...combatApplyOpts(run),
+                ...(run.combat.interactiveRolls?.pendingR4Cast&&isR4PublicScene(run)?{r4HostContext:{sessionId,runId:activeRunRow.id,currentRevision:sess.revision,nextRevision:sess.revision+1}}:{}),
                 rollResolutionSource: resolvedSource,
                 rollResolvedByUserId: userId,
                 nowMs,
@@ -4891,6 +4899,36 @@ export async function executeGmSessionCommand(
           actorUserId: userId,
           summary: `${target.name} agora está em modo ${cmd.control === "manual" ? "Manual (Mestre)" : "Automático (IA)"}.`,
         });
+        break;
+      }
+
+      case "r4_cast_prepared": {
+        const unavailable=()=>new GmCampaignError("Conjuração indisponível para execução automática; consulte o Mestre.",400);
+        if(sess.phase!=="combat"||!activeRunRow||activeRunRow.status!=="active"||sess.scene.pendingCheckRequests?.length||
+          !ownHero||ownHero.heroId!==cmd.actorId||activeDelegation)throw unavailable();
+        const leases=await loadActivePcLeasesForRunTx(tx,{campaignId,sessionId:sess.id,encounterRunId:activeRunRow.id},{forUpdate:true});
+        if(leases.some(l=>l.combatantId===cmd.actorId&&l.status==="active"&&l.expiresAtMs>nowMs))throw unavailable();
+        const run=structuredClone(activeRunRow.data);
+        const prevLogLen=run.combat.log.length;
+        const combat=startR4PilotFromRun({run,campaignId,context:{sessionId,runId:activeRunRow.id,currentRevision:sess.revision,nextRevision:sess.revision+1},
+          hero:ownHero,actorId:cmd.actorId,requesterUserId:userId,preparedEntryId:cmd.preparedEntryId,spellId:cmd.spellId,
+          actionId:stableHash({sessionId,runId:activeRunRow.id,userId,key:envelope.idempotencyKey}),nowMs});
+        if(!combat)throw unavailable();
+        run.combat=combat;
+        const syncedRun=syncRunVisionMemory(run);
+        await tx.update(gmEncounterRun).set({data:syncedRun,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
+        await syncCombatHeroVitals(tx,campaignId,syncedRun,nowIso);
+        for(const ev of syncedRun.combat.log.slice(prevLogLen))await appendEvent(tx,{campaignId,sessionId,visibility:"public",kind:"combat",actorUserId:userId,summary:ev.message,payload:buildCombatRollEventPayload(ev,syncedRun.combat)});
+        break;
+      }
+      case "r4_cancel_cast": {
+        if(!activeRunRow||sess.phase!=="combat")throw new GmCampaignError("Não há conjuração pendente.",409);
+        const run=structuredClone(activeRunRow.data),pending=run.combat.interactiveRolls?.pendingR4Cast;
+        if(!pending||!isGm&&ownHero?.heroId!==pending.intent.actorId)throw new GmCampaignError("Conjuração indisponível.",403);
+        cancelR4Runtime(run.combat,{sessionId,runId:activeRunRow.id,currentRevision:sess.revision,nextRevision:sess.revision+1},nowMs,(s,ev)=>s.log.push(ev));
+        await tx.update(gmEncounterRun).set({data:run,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
+        await syncCombatHeroVitals(tx,campaignId,run,nowIso);
+        await appendEvent(tx,{campaignId,sessionId,visibility:"public",kind:"combat",actorUserId:userId,summary:"A conjuração foi interrompida."});
         break;
       }
 

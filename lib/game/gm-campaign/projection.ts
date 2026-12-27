@@ -989,6 +989,7 @@ export function projectEncounterRunForGm(input: {
     });
   }
   const gmCombat = structuredClone(input.run.combat);
+  if(gmCombat.interactiveRolls){delete gmCombat.interactiveRolls.pendingR4Cast;delete gmCombat.interactiveRolls.settledR4Casts;}
   gmCombat.log = gmCombat.log.map((event, index) => ({
     ...event,
     seq: event.seq ?? index,

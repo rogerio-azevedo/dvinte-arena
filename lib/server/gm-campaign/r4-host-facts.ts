@@ -90,7 +90,7 @@ export function authorR4HostFacts(run:GmEncounterRunData,identity:HostIdentity,g
  }
  const record:R4SceneFactsRecord={version:"r4-scene-facts-v1",encounterId:identity.runId,sceneSourceKey:sceneKey(run,identity),currentRevision:identity.revision,
    currentPlaneId:facts.currentPlaneId,currentPlaneIsTransitive:facts.currentPlaneIsTransitive,planeProvenance:provenance(identity),actors};
- const body={version:"r4-host-facts-v1" as const,campaignId:identity.campaignId,sessionId:identity.sessionId,runId:identity.runId,authoredByGmUserId:gmUserId,combatHash:stableDigest(run.combat),record};
+ const body={version:"r4-host-facts-v1" as const,campaignId:identity.campaignId,sessionId:identity.sessionId,runId:identity.runId,authoredByGmUserId:gmUserId,combatHash:stableDigest(run.combat),record,...(facts.allowWordPilot===true?{allowWordPilot:true as const}:{})};
  const stored:R4PersistedHostFacts={...body,factsHash:stableDigest(body)};
  // At least one caster actor required for validation; using any actor only
  // checks entire record, no runtime eligibility or effects.

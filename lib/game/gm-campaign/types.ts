@@ -745,6 +745,8 @@ export type GmSessionCommand =
   | { type: "set_unit_control"; combatantId: string; control: GmUnitControl }
   | { type: "gm_intervene"; intervention: GmIntervention }
   | { type: "gm_set_r4_scene_facts"; facts:R4GmFactsInput }
+  | { type:"r4_cast_prepared";actorId:string;preparedEntryId:string;spellId:"dictum"|"holy-word"|"blasphemy"|"word-of-chaos" }
+  | { type:"r4_cancel_cast" }
   | { type: "roll_check"; check: GmAdHocCheckInput }
   | { type: "pause_session"; reason?: string }
   | { type: "resume_session" }

@@ -1,3 +1,5 @@
+import {startR4RuntimeAfterDebit,type R4RuntimeHostContext} from "../spells/r4-host-runtime";
+import {isApprovedR4PreflightForState,type R4Preflight} from "../spells/r4-host-preflight";
 import {activateCarriedConditionClocks,advanceConditionClocks,hasAnchoredCondition} from "../condition-clock";
 import { effectiveSpellCasterLevel } from "./spell-cast-metrics";
 import {
@@ -439,6 +441,8 @@ import type {
 } from "../types";
 
 export interface ApplyActionOptions {
+  /** Internal GM transaction proof for R4 continuation, never a client action field. */
+  r4HostContext?:R4RuntimeHostContext;
   aooMode?: AooMode;
   /** Predicado explícito de quais combatentes pausam para escolha de AoO quando aooMode === "prompt". */
   shouldPromptAoo?: (reactor: Combatant) => boolean;
@@ -13882,6 +13886,29 @@ function applyPendingReaction(
   resumeAfterAoo(state, rng, aooMode);
 }
 
+/** Host-only Mesa pilot start. No global cast route/availability or badge. */
+export function beginVerifiedR4HostCast(state:CombatState,preflight:R4Preflight,ctx:R4RuntimeHostContext,nowMs:number):CombatState{
+  if(!isApprovedR4PreflightForState(preflight,state)||preflight.intent.sessionId!==ctx.sessionId||preflight.intent.expectedRevision!==ctx.currentRevision||
+    ctx.nextRevision!==ctx.currentRevision+1||!state.interactiveRolls?.enabled||state.interactiveRolls.phase!=="combat"||
+    hasPendingCombatResolution(state)||hasBlockingPendingRolls(state)||state.interactiveRolls.settledR4Casts?.some(r=>r.actionId===preflight.intent.actionId))
+    throw Error("Conjuração indisponível para execução automática.");
+  const next=cloneState(state),actor=currentActor(next);
+  const entry=actor.preparedEntries?.find(e=>e.entryId===preflight.intent.preparedEntryId);
+  if(actor.id!==preflight.intent.actorId||!actor.ownerId||!canAct(actor)||!hasStandardAction(actor)||!canCastSpellInCurrentForm(actor).allowed||
+    threatenedByEnemy(next,actor)||!entry||entry.spent||entry.spellId!==preflight.intent.spellId||entry.circle!==7||entry.viaAnyspell||entry.preparedMetamagic)
+    throw Error("Conjuração indisponível para execução automática.");
+  // Exact reference preparation debit only on this sealed internal host path.
+  entry.spent=true;
+  const legacy=actor.spells.find(e=>e.id===entry.spellId&&e.remaining>0);if(legacy)legacy.remaining-=1;
+  spendStandardAction(actor);
+  const rng=restoreRng(next.rngState);
+  startR4RuntimeAfterDebit(next,preflight,ctx,rng,nowMs,log);
+  checkEnd(next);
+  if(next.status==="active"&&!hasPendingCombatResolution(next)&&!canAct(currentActor(next)))advanceTurn(next,rng,false);
+  next.rngState=rng.state();
+  return next;
+}
+
 export function applyAction(
   state: CombatState,
   action: CombatAction,
@@ -15843,6 +15870,7 @@ function resolveEffectiveSpellForSrBatch(
 
 function interactiveHooks(): InteractiveCombatHooks {
   return {
+    r4HostContext:()=>activeActionOptions?.r4HostContext,
     log,
     hurt: (state, target, amount, opts) => hurt(state, target, amount, opts as DamageOptions),
     hurtFlameStrikeSplit: (state, target, postSaveAmount) =>

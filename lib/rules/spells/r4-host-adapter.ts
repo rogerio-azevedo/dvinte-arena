@@ -145,7 +145,7 @@ export function planConfirmedR4HostCast(state: CombatState, ctx: Readonly<R4Veri
     !prog||prog.listId!=="cleric"||prog.caster!=="divine"||prog.casting!=="prepared"||prog.maxUnlockedCircle<7||
     (ctx.source.kind!=="cleric-list"&&ctx.source.kind!=="cleric-domain")||
     (entry.domainRestricted!==(ctx.source.kind==="cleric-domain"))||
-    (entry.domainRestricted&&entry.nativeDomainCircle!==7)||
+    (entry.domainRestricted&&entry.nativeDomainCircle!==7&&!(entry.nativeDomainCircle===undefined&&ctx.source.domainGrantVerifiedByHost===true))||
     (ctx.source.kind==="cleric-list"&&ctx.source.listOrDomainId!=="cleric")) return manual("unverified-prepared-source");
   // reference entries remain non-executable; host preview does not promote them.
   if(!Number.isFinite(ctx.casterLevel)||ctx.casterLevel<=0||!Number.isFinite(ctx.spellSaveDc)||

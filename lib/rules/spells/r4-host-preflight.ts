@@ -44,6 +44,7 @@ export interface R4Preflight {
   executable:false;
   intent:Readonly<R4HostIntent>;
   stateFingerprint:string;
+  combatFingerprint:string;
   proposal:DivineWordProposal;
   /** The hypothetical successful verbal branch was fully validated first. */
   verbalGate: "none"|"d100-failure-1-to-20";
@@ -113,9 +114,13 @@ export function preflightR4Host(intent:R4HostIntent,deps:R4CanonicalDependencies
   if(plan.kind!=="proposal")return manual("host-preflight-unavailable");
   const failure=unsupportedPackage(state,plan.proposal,deps);
   if(failure)return manual(failure);
-  const preflight:R4Preflight=deepFreeze({kind:"preflight",executable:false,intent:structuredClone(intent),stateFingerprint:fingerprint(record),
+  const preflight:R4Preflight=deepFreeze({kind:"preflight",executable:false,intent:structuredClone(intent),stateFingerprint:fingerprint(record),combatFingerprint:computeDeterministicFingerprint(state),
     proposal:plan.proposal,verbalGate:deaf?"d100-failure-1-to-20":"none",public:neutral});
   approved.add(preflight);return preflight;
+}
+/** Internal engine entry guard; a client/serialized DTO cannot mint this seal. */
+export function isApprovedR4PreflightForState(preflight:R4Preflight,state:CombatState):boolean{
+ return approved.has(preflight)&&preflight.combatFingerprint===computeDeterministicFingerprint(state);
 }
 export function projectR4PreflightForPlayer(result:R4Preflight|Manual){void result;return neutral;}
 export interface R4PreparedSettlement { kind:"prepared-settlement";executable:false;effects:readonly {targetActorId:string;effect:ActiveEffect;durationAnchor:{casterActorId:string;expiresAfterCasterRounds:number}}[];public:typeof neutral }
@@ -143,7 +148,12 @@ export function prepareR4Settlement(preflight:R4Preflight,record:R4CanonicalHost
       return {kind:"verbal-failed",executable:false,public:neutral};
     }
   }else if(outcome.verbalD100!==undefined)return manual("unexpected-verbal-outcome");
-  const resolved=resolveDivineWordProposal(preflight.proposal,outcome.rolls);
+  return prepareR4ResolvedEffectProposals(preflight.intent,preflight.proposal,record.state.round,outcome.rolls);
+}
+/** Pure settlement conversion. No authority by itself; callers must validate
+ * the immutable host proposal and exact canonical P3 ledger before invoking. */
+export function prepareR4ResolvedEffectProposals(intent:Readonly<R4HostIntent>,proposal:DivineWordProposal,round:number,rolls:DivineWordResolutionInput):R4PreparedSettlement|Manual{
+  const resolved=resolveDivineWordProposal(proposal,rolls);
   if(resolved.status!=="resolved-proposal")return manual("unresolved-settlement-phase");
   const effects:{targetActorId:string;effect:ActiveEffect;durationAnchor:{casterActorId:string;expiresAfterCasterRounds:number}}[]=[];
   for(const target of resolved.targets){
@@ -153,10 +163,10 @@ export function prepareR4Settlement(preflight:R4Preflight,record:R4CanonicalHost
       const d=e.duration;
       if(e.status!=="applied-in-proposal"||!conditions||!d||!Number.isSafeInteger(d.roundsEquivalent)||d.roundsEquivalent!<=0||
          !Number.isSafeInteger(d.secondsEquivalent)||d.secondsEquivalent!==d.roundsEquivalent!*6)return manual("unresolved-settlement-phase");
-      effects.push({targetActorId:target.actorId,durationAnchor:{casterActorId:preflight.intent.actorId,expiresAfterCasterRounds:d.roundsEquivalent!},effect:{id:"r4:"+preflight.intent.actionId+":"+target.actorId+":"+e.kind,
-        effectSpecId:"spell:"+preflight.intent.spellId+":"+e.kind,sourceActorId:preflight.intent.actorId,appliedRound:record.state.round,
+      effects.push({targetActorId:target.actorId,durationAnchor:{casterActorId:intent.actorId,expiresAfterCasterRounds:d.roundsEquivalent!},effect:{id:"r4:"+intent.actionId+":"+target.actorId+":"+e.kind,
+        effectSpecId:"spell:"+intent.spellId+":"+e.kind,sourceActorId:intent.actorId,appliedRound:round,
         durationKind:"rounds",durationRounds:d.roundsEquivalent,remainingRounds:d.roundsEquivalent,durationSeconds:d.secondsEquivalent,remainingSeconds:d.secondsEquivalent,
-        conditions:[...conditions],casterLevel:preflight.proposal.effectiveCasterLevel??undefined,dispellable:false,school:"evocation"}});
+        conditions:[...conditions],casterLevel:proposal.effectiveCasterLevel??undefined,dispellable:false,school:"evocation"}});
     }
   }
   return deepFreeze({kind:"prepared-settlement",executable:false,effects,public:neutral});

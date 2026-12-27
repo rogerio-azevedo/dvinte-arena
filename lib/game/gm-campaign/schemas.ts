@@ -396,6 +396,8 @@ const lightSourceSchema = z.object({
 
 export const gmSessionCommandSchema = z.discriminatedUnion("type", [
   z.object({type:z.literal("gm_set_r4_scene_facts"),facts:R4GmFactsInputSchema}).strict(),
+  z.object({type:z.literal("r4_cast_prepared"),actorId:z.string().min(1).max(180),preparedEntryId:z.string().min(1).max(180),spellId:z.enum(["dictum","holy-word","blasphemy","word-of-chaos"])}).strict(),
+  z.object({type:z.literal("r4_cancel_cast")}).strict(),
   z.object({
     type: z.literal("scene_cast_buff"),
     heroId: z.string().min(1).max(100),
