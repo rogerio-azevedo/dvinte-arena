@@ -198,6 +198,8 @@ function validWindow(w:DowntimeWindow):boolean{
  }
  return w.status!=="closed"||w.tasks.every(t=>!active(t));
 }
+/** Structural validation only; does not prove persisted authority. */
+export function isStructurallyValidDowntimeWindow(w:DowntimeWindow):boolean{try{return validWindow(w);}catch{return false;}}
 function matchQuote(input:WizardVolumeInscriptionInput,quote:WizardVolumeInscriptionQuote|null):quote is WizardVolumeInscriptionQuote{
  return !!quote&&isConfirmedWizardVolumeQuote(quote)&&quote.kind==="volume-inscription-preview"&&quote.executable===false&&
  quote.context.contextType==="gm_hero"&&stable(quote.context)===stable(input.context)&&

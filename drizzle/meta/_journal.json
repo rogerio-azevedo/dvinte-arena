@@ -253,6 +253,13 @@
       "when": 1798354174745,
       "tag": "0035_gm_wizard_spellbook",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798354778785,
+      "tag": "0036_gm_wizard_resource_hold_guard",
+      "breakpoints": true
     }
   ]
 }
