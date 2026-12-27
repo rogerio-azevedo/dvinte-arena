@@ -1,6 +1,10 @@
 # R1 — utilidade, percepção e exploração
 
-**Fatia independente agora (motor puro, não publicação).** Worktree `dvinte-spells-r1-utility-2612`, branch `feat/spells-r1-utility-2612`. Consulte [plano prioridade](./prioridade-magias-ramza-summit.md), [orquestrador](./magias-execucao-paralela.md) e fonte SRD local fixada.
+**Arquivado em 27/12/2026.** Módulos puros e contrato de integração concluídos. Detectar Magia, Ler Magias e Purificar Alimentos e Bebidas têm interface em História Solo e Co-op. A integração com a Mesa continua no [plano ativo](../magias-execucao-paralela.md).
+
+## Especificação original
+
+**Fatia independente agora (motor puro, não publicação).** Worktree `dvinte-spells-r1-utility-2612`, branch `feat/spells-r1-utility-2612`. Consulte [plano prioridade](../prioridade-magias-ramza-summit.md), [orquestrador](../magias-execucao-paralela.md) e fonte SRD local fixada.
 
 ## Contrato e arquivos
 - Criar exclusivamente módulos novos sob `lib/rules/spells/r1-utility/` (specs, tipos locais, funções, fixtures/testes, README adapter); documentos desta fatia. Pode importar tipos/helpers existentes como read-only. Não editar `lib/campaign/exploration/*` existente, journey, store/session, engine, projection/vision, tipo comum, catálogos/generated, runtime/effects/coverage, ActionBar, MCP, APIs. Jornada/P3 definem integração temporal e rolagens: criar adapter puro que recebe contexto sanitizado/autorizado e devolve proposta tipada, sem estado real, sem RNG paralelo; consumidor futuro legitima e aplica eventos. Não executar regra na UI ou improvisar persistência.

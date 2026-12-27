@@ -1,5 +1,8 @@
 # Valdória Cap. 5 — O Cofre que Respira
-**26/12/2026 · plano solicitado por Rogério · base 7743c514 · implementação pendente.**
+
+**Arquivado em 27/12/2026.** Encontro do Mímico e exploração automática concluídos em História Solo e Co-op. O teste de navegador confirmou a iniciativa após a abertura e o prêmio único de 75 PO. Em Co-op, duas contas acompanharam a revelação e o teste simulou os resultados do combate.
+
+## Especificação original
 
 ## Escopo
 Somente `valdoria-ch05-captain` (Arquivo do Capitão — Casa de Pedágio), interactable `ch05-toll-strongbox`, coordenada (14,5). Não é o Cap. 6 nem o cofre de correntes da galeria. Outros baús permanecem exatamente como antes. O cofre aparenta ferro comum; uma pista ambiental opcional e ambígua (marcas estranhas no chão, dobradiças sem ferrugem) não identifica a criatura. Não usar tooltip com recompensa ou nome Mímico antes de abrir. Não revelar token, barra de iniciativa, estado secreto ou log prévio; o catálogo público apresenta apenas o objeto físico. A revelação é efeito da tentativa válida de inspecionar/abrir (herói vivo, consciente, autorizado, visível e adjacente conforme interação existente).

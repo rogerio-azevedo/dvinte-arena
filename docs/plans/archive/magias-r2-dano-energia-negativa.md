@@ -1,6 +1,10 @@
 # R2 — dano, energia negativa em massa e Coluna de Chamas
 
-**Fatia independente agora (resolvers/event plan puros).** Worktree `dvinte-spells-r2-damage-2612`, branch `feat/spells-r2-damage-2612`. Leia [plano prioridade](./prioridade-magias-ramza-summit.md) e [orquestrador](./magias-execucao-paralela.md).
+**Arquivado em 27/12/2026.** Cálculos e planos de resolução concluídos. Coluna de Chamas e Infligir Ferimentos em Massa foram integrados ao combate. A execução de Despedaçar continua no [plano ativo](../magias-execucao-paralela.md).
+
+## Especificação original
+
+**Fatia independente agora (resolvers/event plan puros).** Worktree `dvinte-spells-r2-damage-2612`, branch `feat/spells-r2-damage-2612`. Leia [plano prioridade](../prioridade-magias-ramza-summit.md) e [orquestrador](../magias-execucao-paralela.md).
 
 ## Contrato e arquivos
 - Criar exclusivamente módulos novos sob `lib/rules/spells/r2-damage/` (specs, types locais, funções puras, tests/fixtures e README adapter). Pode importar helpers/tipos P1B existentes sem alterá-los. Proibidos engine/dispatcher/applyAction/getLegalActions, effects.ts/catalog/runtime/coverage/canonical-id, p1b-combat/p2, tipos comuns, ActionBar, saves/rolagens, APIs/stores e assets. Não criar engine alternativa: funções retornam plano de resolução e validação; integrador único chama primitivas canônicas depois dos gates. Não usar Math.random nem rolar pelo usuário no módulo; receber resultados/dados injetados e IDs das fontes de rolagem, validação de CD/NC/RM em contrato, sem evento antes da resolução.
