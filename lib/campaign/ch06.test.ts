@@ -1,4 +1,5 @@
-import { existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { chooseMonsterAction } from "@/lib/ai/tactics";
@@ -12,6 +13,7 @@ import { initialSave, newHero, projectCoopStateForPlayer, restore, snapshot, tra
 import type { CharacterBuild } from "@/lib/rules/types";
 import { DIFFICULTIES, adaptiveMonster } from "./adaptive";
 import {
+  CHAPTER06_DECISION_MEDIA,
   CHAPTER06_JOURNEY,
   CHAPTER06_MEDIA_CONTRACT,
   FOREST_PREDATOR_ENCOUNTER,
@@ -56,6 +58,43 @@ const CH5 = "ch05-ponte-dos-exilados";
 const CH6 = "ch06-floresta-esquecida";
 const CH7 = "ch07-desfiladeiro";
 const ch6 = getCampaignChapter(CH6)!;
+
+function readRealWebpInfo(publicRelativeUrl: string) {
+  const filePath = path.join(process.cwd(), "public", publicRelativeUrl);
+  const buf = readFileSync(filePath);
+  if (buf.length < 30 || buf.toString("ascii", 0, 4) !== "RIFF" || buf.toString("ascii", 8, 12) !== "WEBP") {
+    throw new Error(`Invalid WebP header for ${publicRelativeUrl}`);
+  }
+  const chunk = buf.toString("ascii", 12, 16);
+  let width = 0;
+  let height = 0;
+  if (chunk === "VP8 ") {
+    // Lossy VP8 bitstream frame tag + 0x9d 0x01 0x2a start code
+    if (buf[23] !== 0x9d || buf[24] !== 0x01 || buf[25] !== 0x2a) {
+      throw new Error(`Invalid VP8 keyframe signature for ${publicRelativeUrl}`);
+    }
+    width = buf.readUInt16LE(26) & 0x3fff;
+    height = buf.readUInt16LE(28) & 0x3fff;
+  } else if (chunk === "VP8L") {
+    if (buf[20] !== 0x2f) {
+      throw new Error(`Invalid VP8L signature for ${publicRelativeUrl}`);
+    }
+    const bits = buf.readUInt32LE(21);
+    width = (bits & 0x3fff) + 1;
+    height = ((bits >> 14) & 0x3fff) + 1;
+  } else if (chunk === "VP8X") {
+    width = 1 + (buf[24]! | (buf[25]! << 8) | (buf[26]! << 16));
+    height = 1 + (buf[27]! | (buf[28]! << 8) | (buf[29]! << 16));
+  } else {
+    throw new Error(`Unsupported WebP chunk "${chunk}" for ${publicRelativeUrl}`);
+  }
+  return {
+    width,
+    height,
+    bytes: buf.length,
+    sha256: createHash("sha256").update(buf).digest("hex"),
+  };
+}
 
 const reload = (s: CampaignSaveV1) => parseCampaignSave(JSON.stringify(s)).save;
 
@@ -123,6 +162,100 @@ describe("Chapter 06 — Floresta Esquecida", () => {
         }
       }
     }
+  });
+
+  test("verifies all 9 Chapter 06 decision illustrations are real 16:9 WebP assets, distinct per choice, and never use ground/map fallbacks or generic intro poster", () => {
+    const expectedChoices = [
+      {
+        stageId: "forest-approach",
+        posterUrl: CHAPTER06_DECISION_MEDIA.approachRoots,
+        options: [
+          { id: "flank-roots", imageUrl: CHAPTER06_DECISION_MEDIA.routeNorthRidge, nextStageId: "forest-scouts", event: "forest-scouts-flank" },
+          { id: "safe-trail", imageUrl: CHAPTER06_DECISION_MEDIA.routeWestTrail, nextStageId: "forest-scouts", event: "forest-scouts-safe" },
+        ],
+      },
+      {
+        stageId: "forest-choice",
+        posterUrl: CHAPTER06_DECISION_MEDIA.daraCrossroads,
+        options: [
+          { id: "rescue-healer", imageUrl: CHAPTER06_DECISION_MEDIA.routeNiloShelter, nextStageId: "forest-rescue", event: "forest-rescue-accepted" },
+          { id: "follow-trail", imageUrl: CHAPTER06_DECISION_MEDIA.routeStoneGorge, nextStageId: "forest-nest-clue", event: "forest-rescue-declined" },
+        ],
+      },
+      {
+        stageId: "forest-nest-clue",
+        posterUrl: CHAPTER06_DECISION_MEDIA.nestClue,
+        options: [
+          { id: "approach-high-roots", imageUrl: CHAPTER06_DECISION_MEDIA.routeNestRidge, nextStageId: "forest-predator", event: "forest-boss-approach-ridge" },
+          { id: "approach-firm-flank", imageUrl: CHAPTER06_DECISION_MEDIA.routeNestCorridor, nextStageId: "forest-predator", event: "forest-boss-approach-flank" },
+        ],
+      },
+    ] as const;
+
+    const introPosterInfo = readRealWebpInfo(CHAPTER06_MEDIA_CONTRACT.poster);
+    expect(introPosterInfo.width).toBe(1280);
+    expect(introPosterInfo.height).toBe(720);
+
+    const allUrls = new Set<string>();
+    const allHashes = new Set<string>();
+
+    const choiceStages = CHAPTER06_JOURNEY.stages.filter((stage) => stage.kind === "choice");
+    expect(choiceStages.map((s) => s.id)).toEqual(expectedChoices.map((e) => e.stageId));
+
+    for (const spec of expectedChoices) {
+      const stage = choiceStages.find((s) => s.id === spec.stageId);
+      expect(stage).toBeDefined();
+      if (!stage || stage.kind !== "choice") continue;
+
+      expect(stage.posterUrl).toBe(spec.posterUrl);
+      expect(stage.posterUrl).toMatch(/^\/campaign\/valedoria\/scenes\/ch06-[a-z0-9-]+\.webp$/);
+      expect(stage.posterUrl).not.toBe(CHAPTER06_MEDIA_CONTRACT.poster);
+      expect(stage.posterUrl).not.toContain("/ground/");
+      expect(stage.posterUrl).not.toContain("/maps/");
+
+      const bannerInfo = readRealWebpInfo(stage.posterUrl!);
+      expect(bannerInfo.width).toBe(1280);
+      expect(bannerInfo.height).toBe(720);
+      expect(bannerInfo.bytes).toBeGreaterThan(30_000);
+      expect(bannerInfo.sha256).not.toBe(introPosterInfo.sha256);
+
+      const stageUrls = new Set<string>([stage.posterUrl!]);
+      const stageHashes = new Set<string>([bannerInfo.sha256]);
+      allUrls.add(stage.posterUrl!);
+      allHashes.add(bannerInfo.sha256);
+
+      expect(stage.options).toHaveLength(2);
+      for (const expectedOpt of spec.options) {
+        const opt = stage.options.find((entry) => entry.id === expectedOpt.id);
+        expect(opt).toBeDefined();
+        expect(opt?.imageUrl).toBe(expectedOpt.imageUrl);
+        expect(opt?.nextStageId).toBe(expectedOpt.nextStageId);
+        expect(opt?.event).toBe(expectedOpt.event);
+        expect(opt?.imageUrl).toMatch(/^\/campaign\/valedoria\/scenes\/ch06-[a-z0-9-]+\.webp$/);
+        expect(opt?.imageUrl).not.toBe(CHAPTER06_MEDIA_CONTRACT.poster);
+        expect(opt?.imageUrl).not.toContain("/ground/");
+        expect(opt?.imageUrl).not.toContain("/maps/");
+
+        const cardInfo = readRealWebpInfo(opt!.imageUrl!);
+        expect(cardInfo.width).toBe(960);
+        expect(cardInfo.height).toBe(540);
+        expect(cardInfo.bytes).toBeGreaterThan(30_000);
+        expect(cardInfo.sha256).not.toBe(introPosterInfo.sha256);
+
+        stageUrls.add(opt!.imageUrl!);
+        stageHashes.add(cardInfo.sha256);
+        allUrls.add(opt!.imageUrl!);
+        allHashes.add(cardInfo.sha256);
+      }
+
+      // 3 distinct images (banner + 2 options) per narrative decision
+      expect(stageUrls.size).toBe(3);
+      expect(stageHashes.size).toBe(3);
+    }
+
+    // All 9 Chapter 06 decision illustrations are unique files with unique binary content
+    expect(allUrls.size).toBe(9);
+    expect(allHashes.size).toBe(9);
   });
 
   test("validates all 3 Ch06 maps, vertical terrain layouts, web difficult-terrain zones, 3D scenery presets, and post-combat clues", () => {
