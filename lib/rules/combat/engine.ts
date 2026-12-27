@@ -2856,6 +2856,34 @@ function provokeAoo(
   return "ok";
 }
 
+/** Canonical ally check shared by the attack bonus and the visual preview. */
+function qualifyingFlankingAlly(
+  state: CombatState,
+  actor: Combatant,
+  from: Position,
+  target: Combatant,
+  ally: Combatant,
+  fromElevationFeet?: number,
+): boolean {
+  if (isGloballyGrappled(state, actor.id)) return false;
+  if (isSwarmCreature(actor)) return false;
+  if (isImmuneToFlanking(target, actor).immune) return false;
+  return ally.team === actor.team &&
+    ally.id !== actor.id &&
+    canAct(ally) &&
+    canThreaten(ally, state) &&
+    isCombatFlanking(
+      state, from, actor.size, effectiveThreatReachFeet(actor),
+      ally.position, ally.size, effectiveThreatReachFeet(ally),
+      target.position, target.size,
+      {
+        attackerElevationFeet: fromElevationFeet ?? combatantElevationFeet(state.map, actor),
+        allyElevationFeet: combatantElevationFeet(state.map, ally),
+        targetElevationFeet: combatantElevationFeet(state.map, target),
+      },
+    );
+}
+
 export function wouldFlank(
   state: CombatState,
   actor: Combatant,
@@ -2863,34 +2891,35 @@ export function wouldFlank(
   target: Combatant,
   fromElevationFeet?: number,
 ): boolean {
-  if (isGloballyGrappled(state, actor.id)) return false;
-  if (isSwarmCreature(actor)) return false;
-  if (isImmuneToFlanking(target, actor).immune) return false;
-  const actorElev = fromElevationFeet ?? combatantElevationFeet(state.map, actor);
-  const targetElev = combatantElevationFeet(state.map, target);
-  return state.combatants.some(
-    (ally) =>
-      ally.team === actor.team &&
-      ally.id !== actor.id &&
-      canAct(ally) &&
-      canThreaten(ally, state) &&
-      isCombatFlanking(
-        state,
-        from,
-        actor.size,
-        effectiveThreatReachFeet(actor),
-        ally.position,
-        ally.size,
-        effectiveThreatReachFeet(ally),
-        target.position,
-        target.size,
-        {
-          attackerElevationFeet: actorElev,
-          allyElevationFeet: combatantElevationFeet(state.map, ally),
-          targetElevationFeet: targetElev,
-        },
-      ),
-  );
+  return state.combatants.some(ally =>
+    qualifyingFlankingAlly(state, actor, from, target, ally, fromElevationFeet));
+}
+
+/** Preview at rest: demonstrate an actually eligible melee attacker and its
+ * visible threatening ally. Do not use action economy (whose turn it is).
+ * Every witness must be in the viewer's allowlist before evaluating geometry. */
+export function getVisibleFlankingHints(
+  state: CombatState,
+  visibleIds?: ReadonlySet<string>,
+): import("../types").FlankingHint[] {
+  if (state.status !== "active") return [];
+  const visible = state.combatants.filter(c =>
+    (!visibleIds || visibleIds.has(c.id)) && !hasCondition(c, "dead") && c.hp > -10);
+  const threats = visible.filter(c => canAct(c) && canThreaten(c, state));
+  const hints: import("../types").FlankingHint[] = [];
+  for (const target of visible) {
+    if (target.kind === "monster" && target.hp <= 0) continue;
+    for (const attacker of threats) {
+      if (attacker.team === target.team || attacker.id === target.id) continue;
+      for (const ally of threats) {
+        if (qualifyingFlankingAlly(state, attacker, attacker.position, target, ally)) {
+          // Either attacker could qualify differently (e.g. improved uncanny dodge).
+          hints.push({ targetId: target.id, attackerId: attacker.id, allyId: ally.id });
+        }
+      }
+    }
+  }
+  return hints;
 }
 
 function flankingBonus(state: CombatState, attacker: Combatant, target: Combatant): number {

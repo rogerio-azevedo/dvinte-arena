@@ -5,7 +5,7 @@ import { combatantVisionObserver } from "@/lib/rules/combat-vision";
 import { abilityModifier } from "@/lib/rules/character";
 import { effectiveAbilityScore } from "@/lib/rules/combat/maneuvers";
 import { sanitizeActiveEffectsForViewer } from "@/lib/rules/effective-sheet";
-import { applyAction, currentActor, type ApplyActionOptions } from "@/lib/rules/combat/engine";
+import { applyAction, currentActor, getVisibleFlankingHints, type ApplyActionOptions } from "@/lib/rules/combat/engine";
 import { remapProjectedAttackSequence } from "@/lib/rules/combat/attack-sequence-projection";
 import { projectInteractiveRollsForViewer } from "@/lib/rules/interactive-rolls";
 import { hasCondition, isOutOfFight } from "@/lib/rules/conditions";
@@ -447,7 +447,7 @@ export function projectCampaignCombatForViewer(input: {
     });
     if (!stripSecrets) {
       return {
-        combat: { ...combat, combatants: visible },
+        combat: { ...combat, combatants: visible, flankingHints: getVisibleFlankingHints(combat) },
         vision: null,
         hiddenEnemyIds: [],
         currentActorHidden: false,
@@ -464,6 +464,7 @@ export function projectCampaignCombatForViewer(input: {
       combat: {
         ...combat,
         combatants: visible,
+        flankingHints: getVisibleFlankingHints(combat),
         seed: 0,
         rngState: 0,
         actionLog: [],
@@ -596,6 +597,7 @@ export function projectCampaignCombatForViewer(input: {
     turnIndex: projectedTurnIndex,
     initiative,
     combatants: visibleCombatants,
+    flankingHints: getVisibleFlankingHints(combat, visibleIdSet),
     map: structuredClone(combat.map),
     log: safeLog,
     // Nunca vaza histórico de ações de monstros ocultos em replay/payload

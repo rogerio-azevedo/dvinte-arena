@@ -5,7 +5,7 @@ import { redactAnyspellPreparationFromBuild } from "@/lib/rules/anyspell";
 import type { VerifiedPrestigeAlignmentException } from "@/lib/game/alignment";
 import { summarizeBuild } from "@/lib/game/build-character";
 import type { DiceCustomization } from "@/lib/dice3d/styles";
-import { currentActor, getLegalActions } from "@/lib/rules/combat/engine";
+import { currentActor, getLegalActions, getVisibleFlankingHints } from "@/lib/rules/combat/engine";
 import { remapProjectedAttackSequence } from "@/lib/rules/combat/attack-sequence-projection";
 import { hasBlockingPendingRolls, projectInteractiveRollsForViewer } from "@/lib/rules/interactive-rolls";
 import { isOutOfFight } from "@/lib/rules/conditions";
@@ -502,6 +502,7 @@ export function projectCombatForPlayer(
       turnIndex: projectedTurnIndex,
       initiative,
       combatants: visibleCombatants,
+      flankingHints: getVisibleFlankingHints(combat, visibleIds),
       map: structuredClone(combat.map),
       log: safeLog,
       status: combat.status,
