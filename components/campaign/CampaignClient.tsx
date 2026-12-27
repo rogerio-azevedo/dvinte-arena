@@ -947,7 +947,7 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
                 </button>
               </div>
             ) : (
-              <div className="max-w-full break-words rounded-xl border border-[#d4a054]/45 bg-[#1a120e]/95 px-3 py-1.5 text-center text-[12px] leading-snug text-[#f3e6d0] shadow-lg backdrop-blur-sm sm:max-w-[36rem] sm:px-4 sm:text-sm sm:leading-5">
+              <div className="max-w-full break-words rounded-xl border border-[#d4a054]/45 bg-[#1a120e]/95 px-3 py-1.5 text-center text-[12px] leading-snug text-[#f3e6d0] shadow-lg backdrop-blur-sm sm:max-w-[min(100%,36rem)] sm:px-4 sm:text-sm sm:leading-5">
                 <span className="font-semibold text-[#d4a054]">Objetivo:</span> {activeEncounterStage ? activeEncounterStage.encounter.objective : "Derrote os lobos e resgate o sobrevivente"} ·{" "}
                 <span className="text-[#e6d7be]">
                   {fogActive

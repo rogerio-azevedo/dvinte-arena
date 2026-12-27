@@ -1549,7 +1549,7 @@ export function ArenaClient({
                 {vision?.enabled && (
                   <div
                     data-testid="vision-hud"
-                    className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-xl border border-[#d4a054]/45 bg-[#140f0c]/95 px-3 py-1.5 text-center text-[12px] leading-snug text-[#f3e6d0] shadow-lg backdrop-blur-sm sm:max-w-[36rem] sm:text-sm sm:leading-5"
+                    className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-xl border border-[#d4a054]/45 bg-[#140f0c]/95 px-3 py-1.5 text-center text-[12px] leading-snug text-[#f3e6d0] shadow-lg backdrop-blur-sm sm:max-w-[min(100%,36rem)] sm:text-sm sm:leading-5"
                   >
                     <span
                       title={
