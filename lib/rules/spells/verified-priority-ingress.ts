@@ -1,4 +1,4 @@
-/** Scoped browser evidence from the three 27/12/2026 priority cohorts. No authorization or engine rule. */
+/** Scoped browser evidence from the four 27/12/2026 priority cohorts. No authorization or engine rule. */
 export const PRIORITY_VERIFIED_SPELL_IDS = [
   "magic-fang-greater", "longstrider", "resist-energy", "protection-from-energy",
   "righteous-might", "invisibility-greater",
@@ -6,9 +6,11 @@ export const PRIORITY_VERIFIED_SPELL_IDS = [
   "spell-resistance", "mirror-image", "cure-light-wounds-mass",
   "cure-moderate-wounds-mass", "cure-serious-wounds-mass", "cure-critical-wounds-mass",
   "dispel-magic-greater", "spell-immunity", "restoration-lesser", "remove-paralysis", "remove-disease",
+  "magic-weapon", "protection-from-evil", "remove-blindness-deafness", "heal-mass",
+  "blink", "blur", "displacement", "invisibility",
 ] as const;
 export type PriorityVerifiedSpellId = typeof PRIORITY_VERIFIED_SPELL_IDS[number];
-export type VerifiedPrioritySurface = "arenaOnline" | "arenaLocal" | "storySolo" | "storyCoop";
+export type VerifiedPrioritySurface = "arenaOnline" | "arenaPvp" | "arenaLocal" | "storySolo" | "storyCoop";
 export const PRIORITY_VERIFIED_INGRESS: Readonly<Record<PriorityVerifiedSpellId, readonly VerifiedPrioritySurface[]>> = {
   "magic-fang-greater": ["arenaOnline", "arenaLocal"],
   longstrider: ["arenaOnline", "arenaLocal", "storySolo", "storyCoop"],
@@ -31,6 +33,14 @@ export const PRIORITY_VERIFIED_INGRESS: Readonly<Record<PriorityVerifiedSpellId,
   "restoration-lesser": ["arenaOnline"],
   "remove-paralysis": ["arenaOnline"],
   "remove-disease": ["arenaOnline"],
+  "magic-weapon": ["arenaOnline"],
+  "protection-from-evil": ["arenaOnline"],
+  "remove-blindness-deafness": ["arenaOnline"],
+  "heal-mass": ["arenaOnline"],
+  "blink": ["arenaOnline"],
+  "blur": ["arenaOnline"],
+  "displacement": ["arenaOnline"],
+  "invisibility": ["arenaPvp"],
 };
 export function getPriorityVerifiedIngress(spellId: string): readonly VerifiedPrioritySurface[] | null {
   if (!(PRIORITY_VERIFIED_SPELL_IDS as readonly string[]).includes(spellId)) return null;
@@ -41,7 +51,7 @@ export function priorityVerifiedLimitationsPt(spellId: string): string | null {
   if (!surfaces) return null;
   const local = surfaces.includes("arenaLocal") ? ", Arena Local" : "";
   const story = surfaces.includes("storySolo") ? ", História Solo/Co-op (mobile)" : "";
-  const instantaneous = ["cure-light-wounds-mass", "cure-moderate-wounds-mass", "cure-serious-wounds-mass", "cure-critical-wounds-mass", "dispel-magic-greater", "remove-paralysis", "remove-disease"].includes(spellId);
+  const instantaneous = ["cure-light-wounds-mass", "cure-moderate-wounds-mass", "cure-serious-wounds-mass", "cure-critical-wounds-mass", "dispel-magic-greater", "remove-paralysis", "remove-disease", "remove-blindness-deafness", "heal-mass"].includes(spellId);
   const note = spellId === "dispel-magic-greater"
     ? " Modos direcionado/área validados com testes de dissipação automáticos autoritativos; rolagem manual individual P3 ainda não homologada."
     : spellId === "restoration-lesser"
@@ -52,6 +62,12 @@ export function priorityVerifiedLimitationsPt(spellId: string): string | null {
           ? " Um alvo paralisado/lento verificado; novos TRs de 2–4 alvos ainda exigem homologação."
           : spellId === "spell-immunity"
             ? " Seleção de Imobilizar Pessoa verificada; múltiplas imunidades e interação com outras magias ainda exigem homologação."
-            : "";
-  return `Suporte parcial: conjuração, espaço e ${instantaneous ? "efeito instantâneo" : "efeito/duração"} verificados em Arena Online (desktop/mobile)${local}${story}. Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.${note}`;
+            : spellId === "invisibility"
+              ? " Projeção PvP verificada para oponente sem detecção: sem ID, ficha, posição ou turno revelado; encerrar invisibilidade por ataque hostil ainda não homologado neste fluxo real."
+              : spellId === "heal-mass"
+                ? " C9 NC20 verificado, cura viva e morto-vivo limitado a 1 PV, preserva dreno/níveis negativos. Demais superfícies/variantes pendentes."
+                : spellId === "remove-blindness-deafness"
+                  ? " Seleção de cegueira verificada preservando surdez; regeneração de órgãos não abrangida."
+                  : "";
+  return `Suporte parcial: conjuração, espaço e ${instantaneous ? "efeito instantâneo" : "efeito/duração"} verificados em Arena Online${surfaces.includes("arenaPvp") ? " PvP" : ""} (desktop/mobile)${local}${story}. Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.${note}`;
 }

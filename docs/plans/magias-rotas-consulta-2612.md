@@ -84,3 +84,20 @@ Base de execução `aa2095f0`, nova branch de QA. Oito de Consulta para **Parcia
 | Remover Doença | C3 segundo, remove Febre do Lodo normal e preserva dano CON2; doença especial e teste de NC não homologados neste smoke |
 
 Todos os efeitos e o slot exato foram conferidos no estado persistido. Testes de cura usaram mortos-vivos NPC (save automático correto); não alegar validação de prompt em alvo PC. Nunca promover Automático com estes limites, nem desbloquear custos obrigatórios. Sem dados reais ou deploy. Evidências locais `dvinte-priority-cohort3-2612-evidencias`.
+
+## Quarta coorte — oito IDs; defesa, cura e privacidade PvP
+
+Base real de navegador `fc4b2803`. Oito Consulta → **Parcial**, sem alteração de rotas, motor ou permissão. 615 magias = 61 Automático + 38 Parcial + 516 Consulta; 124 rotas únicas, 119 executáveis, 20 Consulta executáveis ainda não promovidas e cinco bloqueadas. 16 conjurações reais, desktop/mobile em dois usuários sintéticos (mais duas verificações de projeção PvP), PostgreSQL UTC descartável; reload/retry e débito exato. Nenhuma História, Local, Mesa, Sandbox ou MCP nesta coorte. Invisibilidade normal tem mapa explicitamente PvP (não afirmar PvE real homologado nesta fatia).
+
+| Magia | Entrada real e efeito principal comprovado |
+|---|---|
+| Arma Mágica | Arena Online 1280/390; Clérigo C1 segundo; arma manufaturada +1/+1, mágica, duração 120 rodadas NC12 |
+| Proteção contra o Mal | Arena Online 1280/390; C1 segundo; aliado selecionado +2 CA contra Maligno vs Neutro, não aura em conjurador adjacente; 120 rodadas |
+| Remover Cegueira/Surdez | Arena Online 1280/390; C3 segundo; escolha Cegueira remove apenas isso, preserva Surdez; não regenera órgão |
+| Cura Completa em Massa | Arena Online 1280/390; C9 segundo, NC20 (200 PV teóricos), três alvos; vivos curados ao máx., morto-vivo permanece com mínimo 1 PV (Vontade CD24), limpa condições/dano de atributo, preserva dreno FOR2/nível negativo1 |
+| Piscar | Arena Online 1280/390; Mago C3 único, 12 rodadas; 30→20 pés efetivos, 50% de falha defensiva, 20% se ataque ethereal; outros casos não homologados em UI real |
+| Nublar | Arena Online 1280/390; Mago C2 segundo, 120 rodadas, camuflagem ilusória 20% efetiva |
+| Deslocamento | Arena Online 1280/390; Mago C3 segundo, 12 rodadas, camuflagem efetiva 50% não soma com Nublar já ativo (não 70%) |
+| Invisibilidade | Arena Online **PvP** 1280/390; Mago C2 segundo, 120 rodadas; alvo próprio, 50% camuflagem; GET real do oponente não autorizado oculta ID/ficha/combatente/turno/posição, dono ainda vê a própria unidade. Encerrar por ataque hostil comprovado em testes de motor anteriores, não neste smoke do navegador. |
+
+Nenhuma promoção global. Cinco recursos obrigatórios continuam fail-closed; detalhes SRD, stacks e cenários não listados mantidos como limites. Evidências locais `dvinte-priority-cohort4-2612-evidencias`. A fixture de Cura Completa em Massa usou rótulo real `Conjurar (3)` (sem denominador), diferentemente das demais em massa por não ter limite de número de alvos; sem mudança de produto. Sem fichas reais e sem deploy.

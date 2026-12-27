@@ -44,7 +44,7 @@ export const P2_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description:
       "Pessoal ou Toque · 1 min/NC (D): torna a criatura invisível (mesmo contra Visão no Escuro; 50% de falha, +2 ataque e nega DES se não detectada). Encerra imediatamente se o alvo realizar um ataque direto ou conjuração hostil.",
     classes: ["wizard", "sorcerer"],
@@ -280,7 +280,7 @@ export const P2_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description:
       "Toque · Componente apenas Verbal · 1 min/NC (D): concede camuflagem ilusória (20% de falha em ataques). Anulada por Visão da Verdade ou Visão às Cegas, mas não por Ver o Invisível.",
     classes: ["wizard", "sorcerer"],
@@ -299,7 +299,7 @@ export const P2_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description:
       "Toque · 1 rodada/NC (D): concede 50% de falha em ataques sem impedir seleção de alvo. Anulada por Visão da Verdade ou Visão às Cegas, mas não por Ver o Invisível.",
     classes: ["wizard", "sorcerer"],
@@ -318,7 +318,7 @@ export const P2_SPELLS: SpellDef[] = [
     target: "self",
     rangeFeet: 0,
     rangeSpec: { kind: "personal", baseFeet: 0 },
-    support: "reference",
+    support: "partial",
     description:
       "Pessoal · 1 rodada/NC (D): alterna entre Material e Etéreo — 50% de falha recebida (20% contra Ver o Invisível/Visão da Verdade/energia; 0% ambos), 50% falha em magias direcionadas (exceto energia/abjuração), metade dano de área/queda, +2 ataque negando DES, 20% falha própria e 3/4 de velocidade.",
     classes: ["wizard", "sorcerer"],

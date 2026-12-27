@@ -117,7 +117,7 @@ export const P1B_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 25,
     rangeSpec: { kind: "close", baseFeet: 25, perLevelFeet: 5, stepLevels: 2 },
-    support: "reference",
+    support: "partial",
     description:
       "Cura 10 PV/NC (máx. 250) em uma ou mais criaturas em alcance Curto (máx. 9 m entre quaisquer duas) e encerra dano de atributo, cegueira, surdez, doença, confusão, pasmo, atordoamento, fadiga, exaustão e veneno; contra mortos-vivos causa dano (RM, Vontade metade, nunca abaixo de 1 PV).",
     classes: ["cleric"],
@@ -210,7 +210,7 @@ export const P1B_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description:
       "Toque: cura cegueira OU surdez (à escolha do conjurador, nunca ambos em uma conjuração), natural ou mágica, inclusive permanente. Não regenera olhos ou ouvidos perdidos.",
     classes: ["cleric"],

@@ -43,9 +43,9 @@ describe("spellCapability — regra das sete categorias e contrato honesto (R0)"
     // 1. Consulta com rota de combate registrada (P0 visão / P1A / P1B / R2-B / transform)
     for (const id of [
       "light",
-      "magic-weapon",
-      "heal-mass",
-      "remove-blindness-deafness",
+      "break-enchantment",
+      "hold-monster",
+      "fog-cloud",
       "polymorph",
     ]) {
       const info = resolveSpellCapability({ spellId: id, surface: "grimoire" });
@@ -75,6 +75,9 @@ describe("spellCapability — regra das sete categorias e contrato honesto (R0)"
 
     // 2. Parciais declarados de Ramza e mass inflict (Arena Online validada)
     for (const id of [
+      "magic-weapon",
+      "heal-mass",
+      "remove-blindness-deafness",
       "spell-immunity",
       "dispel-magic-greater",
       "magic-fang",

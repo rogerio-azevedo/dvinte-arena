@@ -37,7 +37,7 @@ export const P1A_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description:
       "Concede +1 de melhoria no ataque e dano a uma arma manufaturada (ou golpe desarmado de Monge) e a torna mágica contra RD/mágico (1 min/NC). Não acumula com melhoria nem obra-prima.",
     classes: ["wizard", "sorcerer", "cleric"],
@@ -133,7 +133,7 @@ export const P1A_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description:
       "Concede +2 deflexão na CA e +2 resistência em TRs contra criaturas Malignas (não acumula com Círculo Mágico/Anel/Manto) e suprime controle mental contínuo (1 min/NC).",
     classes: ["wizard", "sorcerer", "cleric"],

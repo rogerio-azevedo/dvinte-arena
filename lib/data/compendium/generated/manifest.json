@@ -29,7 +29,7 @@
     "pinnedCommit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
     "license": "OGL-1.0a"
   },
-  "contentSha256": "42616d4e7d8977fccfccc1fd041ac4b4000e997f2b1f7902cfb7d42168fa642b",
+  "contentSha256": "ed4ac55fec079d46a8d05a87169bbad87ec7b014f929ef25c480fccf5d47dc2a",
   "countsByKind": {
     "monster": 684,
     "equipment-ability": 75,
@@ -51,9 +51,9 @@
   },
   "countsBySupport": {
     "automated": 422,
-    "partial": 161,
+    "partial": 169,
     "manual": 59,
-    "reference": 1970
+    "reference": 1962
   },
   "countsByTranslation": {
     "reviewed-pt": 1254,
