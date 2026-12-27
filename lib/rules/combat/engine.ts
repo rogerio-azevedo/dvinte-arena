@@ -8404,8 +8404,8 @@ function resolveSpellEffect(
       return { dice, total };
     };
 
-    if (effect.damageType === "fire") {
-      const burnedCells = new Set(collectBurstCells(state, focus.position, spell.radiusFeet ?? 20));
+    if (effect.damageType === "fire" && focusPos) {
+      const burnedCells = new Set(collectBurstCells(state, focusPos, spell.radiusFeet ?? 20));
       burnObscuringMistCells(state, burnedCells, spell.name, (ev) => log(state, ev));
     }
 
