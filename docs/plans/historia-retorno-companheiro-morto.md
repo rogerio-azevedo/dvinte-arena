@@ -320,3 +320,33 @@ Todos os testes e validações devem usar **exclusivamente dados e contas sinté
   - companheiro substituído por Ritual 24h entra como a nova criatura enquanto o falecido permanece `dead` fora do combate;
   - ficha global (`character`) e outros saves locais permanecem 100% intactos (hash/revisão idênticos).
 - [ ] **Regressão de fronteiras:** descanso (`rest.ts`) continua sem ressuscitar mortos; Arena permanece isolada (sem morte permanente nem ressurreição em combate); `docs/plans/README.md` atualizado somente no checkpoint de integração comprovado.
+
+---
+
+## 10. Decisões Aprovadas (D1–D5) e Checkpoint da Fatia Isolada P5-A0 + UI Isolada (27/12/2026)
+
+Executado na worktree isolada `dvinte-historia-retorno-companheiro-p5a-2712` (`feat/historia-retorno-companheiro-p5a-2712`, base `origin/main` `cc23cc42` + plano `ee79d8e4`), sem alterar arquivos compartilhados de engine/projection/store/out-of-combat e sem build concorrente.
+
+### Decisões ratificadas por Rogério
+
+| ID | Decisão ratificada | Implementação nesta fatia isolada |
+|---|---|---|
+| **D1** | **Diamantes físicos obrigatórios** | `lib/rules/spells/p5-resurrection/components.ts` valida exclusivamente gemas físicas `diamond-*` somáveis (rejeita pó de diamante, bolsa de componentes e ouro solto fora de templo) ou pergaminho divino com validação de custo material; `executeSanctuaryDiamondPurchase` permite compra explícita de diamantes em santuários elegíveis com viagem no relógio. |
+| **D2** | **Serviço narrativo em templos elegíveis na história** | `lib/campaign/companion-return/temple-services.ts` implementa `STORY_TEMPLE_ACCESS_BY_CHAPTER` para os 12 capítulos de Valdória (Cap. 1–8 com viagem ida e volta somada ao `journeyClock` antes de testar `1 dia/NC`, CL 9 *Reviver os Mortos* `5.450 PO` ou `450 PO + diamantes`, Cap. 4 Irmã Celina *Repouso Tranquilo* `60 PO`; Cap. 9–12 bloqueados sem teleporte). |
+| **D3** | **Ritual de 24h do Druida separado do descanso** | `lib/campaign/companion-return/druid-ritual.ts` cria novo `AnimalCompanionRecord` com `id` distinto, preserva o falecido arquivado (`status: "dead"` + `replacedByCompanionId`), avança `+86.400s` (expirando buffs/transformações) sem chamar `rest.ts` nem resetar PV/slots, e modela interrupção de cerimônia sem criar animal. |
+| **D4** | **NÃO atribuir causa/tempo a mortos legados silenciosamente** | Revisão aplicada sobre o rascunho anterior: `assessDeathMetadata` bloqueia fail-closed (`legacy-death-metadata-unverified`) ressurreição por Clérigo e serviço de templo quando `deathAtElapsedSeconds`, `deathCause` ou `bodyState` faltam; `validateLegacyDeathMetadata` e `applyStoryLegacyDeathValidation` exigem `explicitUserConfirmed: true` via UI explícita (`CompanionReturnModal`), mantendo saves reais intactos até confirmação. |
+| **D5** | **Perdas mecânicas reais previstas (companheiros e heróis)** | `lib/rules/spells/p5-resurrection/penalties.ts` calcula e aplica `deathLostHd`/`deathLostCon` (PV máx., BBA, TRs, CD do veneno de Fleshraker `10 + floor(DV/2) + CON`, bloqueio `CON ≤ 2` em 1 DV) e `deathLostLevels`/`deathLostCon` de heróis (incluindo perda determinística de 50% de magias em *Reviver os Mortos* e imunidade à *Restauração*). |
+
+### Entregáveis desta fatia (zero arquivos compartilhados tocados)
+
+- **Camada pura P5-A:** `lib/rules/spells/p5-resurrection/{types,specs,components,penalties,resurrection,index}.ts`, `README.md`, `p5-resurrection.test.ts`.
+- **Camada pura História:** `lib/campaign/companion-return/{types,temple-services,druid-ritual,evaluator,fixtures,index}.ts`, `companion-return.test.ts`.
+- **UI isolada (Preparar grupo):** `components/campaign/DeadCompanionCard.tsx`, `components/campaign/CompanionReturnModal.tsx`, `components/campaign/CompanionReturnUi.test.tsx`.
+
+### Riscos e pontos de integração mapeados para a próxima fatia (pós-convergência Veneno / Mesa)
+
+1. **`composeScroll` (`lib/data/compendium/compose.ts` L567) vs `spells.json`:** `raise-dead`, `resurrection` e `true-resurrection` ainda não têm `materialCostCp` preenchido em `lib/data/compendium/generated/spells.json`; hoje `scroll-buy` subprecificaria o pergaminho de *Reviver os Mortos* (`1.125 PO` em vez de `6.125 PO`). O validador puro já protege contra isso (`strictScrollMaterialIntegrity: true`), mas o importador/catálogo precisa preencher `materialCostCp` antes de liberar compra de pergaminhos de ressurreição na loja.
+2. **Conflito evitado com veneno/Dino (`fix/dino-poison-fort-p0-2712`):** `lib/rules/companions.ts` não foi alterado nesta fatia; no acoplamento P5-A1, conectar `computeCompanionStatsWithDeathPenalties` a `computeAnimalCompanionSheet` garantindo que a fórmula de CD do veneno (`10 + floor(totalHd/2) + conMod`) permaneça única com a correção do veneno.
+3. **Unicidade em `parseStoryCompanions` (`lib/campaign/companions.ts` L374):** atualmente rejeita 2 registros do mesmo `(ownerEntityId, kind)` mesmo se um estiver `dead`; alinhar na fatia P5-A1 ao contrato validado por `validateHistoricalStoryCompanions` (igual ao índice SQL `WHERE status IN ('active', 'bonding')`).
+4. **Persistência em `CampaignSaveV1` / `CompanionVitals` / Co-op Store:** adicionar o campo aditivo opcional `deathMetadata` (ou campos diretos em `CompanionVitals`) + comandos CAS/idempotentes em `lib/server/campaign/{input,rules,store}.ts` e montar `DeadCompanionCard` + `CompanionReturnModal` em `components/campaign/PartyResourcesPanel.tsx`.
+
