@@ -671,6 +671,8 @@ export interface TransformationBaseSnapshot {
  * Nunca muta a ficha canônica nem substitui a identidade do combatente.
  */
 export interface ActiveTransformation {
+  /** Absent snapshots conserve pre-Fase-A derivation and trigger calculations. */
+  extraordinaryAbilityVersion?: "srd-ex-trigger-v1";
   /** ID monotônico único da ativação (usado para FX 3D sem replay em F5/reconexão). */
   activationId: string;
   /** Versão da forma dentro da mesma ativação (incrementa no Multiforme sem novo uso nem cura extra). */
@@ -2019,6 +2021,8 @@ export interface CombatState {
   catalogRevision?: string;
   /** Versão da alocação de Sono: ausente mantém o algoritmo de snapshots antigos. */
   sleepAllocationVersion?: "srd-hd-v1" | "srd-hd-wake-v2";
+  /** Only new battles opt in; absence preserves historical replay. */
+  transformationAbilityVersion?: "srd-ex-trigger-v1";
   /** Dificuldade tática opcional para modulação da IA (sem alterar dados). */
   aiDifficulty?: AiDifficulty;
   /** Relações ativas de agarrar/adesão. Fonte única da verdade para condição grappled. */

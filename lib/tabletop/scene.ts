@@ -972,6 +972,7 @@ export function transitionSceneToCombat(
 
   const combat = startCombat({
     sleepAllocationVersion: "srd-hd-wake-v2",
+    transformationAbilityVersion: "srd-ex-trigger-v1",
     seed: combatSeed,
     party: partyCombatants,
     monsters,

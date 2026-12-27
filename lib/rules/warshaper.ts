@@ -1,5 +1,6 @@
 import { MONSTERS } from "@/lib/data/srd/monsters";
 import { hasCondition } from "./conditions";
+import { deriveLegacyTransformedAttacks } from "./transformation-legacy";
 import { composeTransformedCombatantAttacks, deriveTransformedAttacks } from "./transformation";
 import type {
   AttackProfile,
@@ -309,9 +310,9 @@ export function selectMorphicWeaponOnCombatant(
     return { ok: false, error: "Forma ativa não encontrada no catálogo." };
   }
 
-  const baseDerived = deriveTransformedAttacks(monster, {
+  const baseDerived = active.extraordinaryAbilityVersion ? deriveTransformedAttacks(monster, {
     hasMultiattack: actor.feats.includes("multiattack"),
-  });
+  }) : deriveLegacyTransformedAttacks(monster);
   const existing = baseDerived.attacks.find((a) => attackMatchesMorphicKind(a, weaponKind));
   const previousSlots = active.morphicWeapons ?? [];
   const replacedPrevious = previousSlots.length > 0;
@@ -346,7 +347,7 @@ export function selectMorphicWeaponOnCombatant(
     naturalReachFeet,
     active.morphicWeapons,
   );
-  const composed = composeTransformedCombatantAttacks(
+  const composed = active.extraordinaryAbilityVersion ? composeTransformedCombatantAttacks(
     active.baseSnapshot,
     overlaid.attacks,
     overlaid.naturalSlots,
@@ -354,7 +355,7 @@ export function selectMorphicWeaponOnCombatant(
       equipmentMelds: active.equipmentMelds,
       formReachFeet: monster.reachFeet,
     },
-  );
+  ) : overlaid;
   actor.attacks = composed.attacks;
   actor.naturalSlots = composed.naturalSlots;
 

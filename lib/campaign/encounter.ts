@@ -941,6 +941,7 @@ export function buildCampaignChapterCombat(input: {
 
   const combat = startCombat({
     sleepAllocationVersion: "srd-hd-wake-v2",
+    transformationAbilityVersion: "srd-ex-trigger-v1",
     seed: plan.seed,
     party: fullParty,
     monsters,

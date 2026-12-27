@@ -16,6 +16,7 @@ import {
   type TransformedActorTriggerMetrics,
   type TransformedTriggerActorInput,
 } from "@/lib/data/srd/transformation-abilities";
+import { deriveLegacyTransformedAttacks, deriveLegacyTransformedSpecialAbilities } from "./transformation-legacy";
 import { tokenStatus } from "@/lib/data/srd/catalog";
 import { druidWildShapeLimits } from "@/lib/game/multiclass";
 import { effectiveAbilityScoreFast } from "./ability-breakdown";
@@ -1110,6 +1111,7 @@ function applyActiveFormDerivedStats(
     equipmentMelds: boolean;
     sourceKind: TransformationSourceKind;
     morphicWeapons?: ActiveTransformation["morphicWeapons"];
+    extraordinaryAbilityVersion?: ActiveTransformation["extraordinaryAbilityVersion"];
   },
 ): void {
   // Atributos físicos vêm da forma; atributos mentais preservados da base (descontando gear mesclado se melds)
@@ -1214,6 +1216,17 @@ function applyActiveFormDerivedStats(
     actor.weaponItemId = baseSnapshot.weaponItemId;
     actor.weaponTwoHanded = baseSnapshot.weaponTwoHanded;
     actor.shieldItemId = baseSnapshot.shieldItemId;
+  }
+
+  // Snapshots from before Fase A use the historical parser and curated specs.
+  if (!opts.extraordinaryAbilityVersion) {
+    const legacy = deriveLegacyTransformedAttacks(monster);
+    const overlaid = applyMorphicWeaponOverlay(legacy.attacks, legacy.naturalSlots, monster.size, effectiveReachFeet, opts.morphicWeapons);
+    actor.attacks = overlaid.attacks;
+    actor.naturalSlots = overlaid.naturalSlots;
+    actor.abilitiesSpec = deriveLegacyTransformedSpecialAbilities(monster, opts.sourceKind);
+    actor.miniId = monster.id;
+    return;
   }
 
   // Ataques naturais (+ overlay de Armas Mórficas + Alcance Mórfico) separados de equipamentos reais preservados
@@ -1354,7 +1367,11 @@ export function applyTransformationToCombatant(
     }
   }
 
+  const extraordinaryAbilityVersion = isSameActivationSwap
+    ? previous?.extraordinaryAbilityVersion
+    : state.transformationAbilityVersion;
   applyActiveFormDerivedStats(actor, monster, baseSnapshot, {
+    extraordinaryAbilityVersion,
     equipmentMelds: validated.equipmentMelds,
     sourceKind: input.sourceKind,
   });
@@ -1366,6 +1383,7 @@ export function applyTransformationToCombatant(
   const formRevision = isSameActivationSwap ? previous!.formRevision + 1 : 1;
 
   const transformation: ActiveTransformation = {
+    ...(extraordinaryAbilityVersion ? { extraordinaryAbilityVersion } : {}),
     activationId,
     formRevision,
     sourceKind: input.sourceKind,
@@ -1426,6 +1444,7 @@ export function hydrateActiveTransformationOnCombatant(
   }
   const baseSnapshot = captureBaseSnapshot(actor);
   applyActiveFormDerivedStats(actor, monster, baseSnapshot, {
+    extraordinaryAbilityVersion: transformation.extraordinaryAbilityVersion,
     equipmentMelds: transformation.equipmentMelds,
     sourceKind: transformation.sourceKind,
     morphicWeapons: transformation.morphicWeapons,

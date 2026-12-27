@@ -328,6 +328,7 @@ export function startTacticalScenarioCombat(input: {
   ]);
   let combat = startCombat({
     sleepAllocationVersion: "srd-hd-wake-v2",
+    transformationAbilityVersion: "srd-ex-trigger-v1",
     seed: input.seed,
     party: fullParty,
     monsters,
@@ -410,6 +411,7 @@ export function startArenaCombat(input: {
   ]);
   let combat = startCombat({
     sleepAllocationVersion: "srd-hd-wake-v2",
+    transformationAbilityVersion: "srd-ex-trigger-v1",
     seed: input.seed,
     party: fullParty,
     monsters: encounter.monsters,

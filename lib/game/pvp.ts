@@ -99,6 +99,7 @@ export function startPvpCombatWithCompanions(
       monsters,
       map,
       sleepAllocationVersion: "srd-hd-wake-v2",
+      transformationAbilityVersion: "srd-ex-trigger-v1",
       ...(interactiveRolls ? { interactiveRolls } : {}),
     }),
     warnings: [...blueCompanions.warnings, ...redCompanions.warnings],

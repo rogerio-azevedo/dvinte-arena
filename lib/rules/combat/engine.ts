@@ -271,6 +271,7 @@ import {
   formatTransformationDurationPt,
   listEligibleTransformationForms,
   revertTransformationOnCombatant,
+  resolveTransformedAbilitySpecAtTrigger,
   tickTransformationGameTime,
   validateTransformationRequest,
 } from "../transformation";
@@ -1171,6 +1172,7 @@ export function startCombat(input: {
   map: ArenaMap;
   rulesVersion?: CombatRuleVersion;
   sleepAllocationVersion?: CombatState["sleepAllocationVersion"];
+  transformationAbilityVersion?: CombatState["transformationAbilityVersion"];
   catalogRevision?: string;
   aiDifficulty?: AiDifficulty;
   endPolicy?: "auto" | "manual-gm";
@@ -1209,6 +1211,7 @@ export function startCombat(input: {
     lastMove: undefined,
     rulesVersion,
     ...(input.sleepAllocationVersion ? { sleepAllocationVersion: input.sleepAllocationVersion } : {}),
+    ...(input.transformationAbilityVersion ? { transformationAbilityVersion: input.transformationAbilityVersion } : {}),
     catalogRevision: input.catalogRevision ?? MONSTER_CATALOG_REVISION,
     ...(input.aiDifficulty ? { aiDifficulty: input.aiDifficulty } : {}),
     ...(input.endPolicy ? { endPolicy: input.endPolicy } : {}),
@@ -2855,6 +2858,13 @@ function nextHoldId(state: CombatState): string {
   return `hold-${seq}`;
 }
 
+function effectiveTransformedTriggerSpec(state: CombatState, actor: Combatant, spec: AbilitySpec): AbilitySpec {
+  if (state.transformationAbilityVersion !== "srd-ex-trigger-v1" ||
+      actor.activeTransformation?.extraordinaryAbilityVersion !== "srd-ex-trigger-v1" ||
+      actor.companionMeta) return spec;
+  return resolveTransformedAbilitySpecAtTrigger(spec, actor).resolvedSpec;
+}
+
 function applyConstrictDamage(
   state: CombatState,
   grappler: Combatant,
@@ -2862,6 +2872,7 @@ function applyConstrictDamage(
   constrict: AbilitySpec,
   rng: Rng,
 ): void {
+  constrict = effectiveTransformedTriggerSpec(state, grappler, constrict);
   const expr = constrict.effect.damage;
   if (!expr || target.hp <= 0 || hasCondition(target, "dead")) return;
   const parsed = parseDice(expr);
@@ -3343,8 +3354,9 @@ function tryPostHitPoison(
 ): void {
   if (target.hp <= 0 || isOutOfFight(target) || isOutOfFight(attacker)) return;
   const specs = findPoisonAbilities(attacker, attack.id);
-  for (const spec of specs) {
+  for (const storedSpec of specs) {
     if (target.hp <= 0 || isOutOfFight(target)) break;
+    const spec = effectiveTransformedTriggerSpec(state, attacker, storedSpec);
     const dc = spec.effect.saveDc;
     const ability = spec.effect.ability;
     const dmgDice = spec.effect.abilityDamageDice;
@@ -4507,8 +4519,9 @@ function resolveNaturalFullAttack(
       if (hitCount < minHits) continue;
       const victim = state.combatants.find((c) => c.id === targetId);
       if (!victim || hasCondition(victim, "dead") || victim.hp <= -10) continue;
-      const parsed = parseDice(rendSpec.effect.damage);
-      const rolled = rollDice(rng, rendSpec.effect.damage);
+      const triggerDamage = effectiveTransformedTriggerSpec(state, actor, rendSpec).effect.damage ?? rendSpec.effect.damage;
+      const parsed = parseDice(triggerDamage);
+      const rolled = rollDice(rng, triggerDamage);
       const dice = diceFromRolls(parsed.sides, rolled.rolls);
       const amt = Math.max(1, rolled.total);
       const dealt = hurt(state, victim, amt, rendSpec.effect.damageType ?? "slashing");
@@ -4618,8 +4631,9 @@ function recordNaturalRendProgress(
     target.hp > -10
   ) {
     seq.rendTriggeredTargets = [...triggered, target.id];
-    const parsed = parseDice(rendSpec.effect.damage);
-    const rolled = rollDice(rng, rendSpec.effect.damage);
+    const triggerDamage = effectiveTransformedTriggerSpec(state, actor, rendSpec).effect.damage ?? rendSpec.effect.damage;
+    const parsed = parseDice(triggerDamage);
+    const rolled = rollDice(rng, triggerDamage);
     const dice = diceFromRolls(parsed.sides, rolled.rolls);
     const amt = Math.max(1, rolled.total);
     const dealt = hurt(state, target, amt, rendSpec.effect.damageType ?? "slashing");
@@ -16295,6 +16309,7 @@ export function replayCombat(input: {
   actions: CombatAction[];
   rulesVersion?: CombatRuleVersion;
   sleepAllocationVersion?: CombatState["sleepAllocationVersion"];
+  transformationAbilityVersion?: CombatState["transformationAbilityVersion"];
   catalogRevision?: string;
   aiDifficulty?: AiDifficulty;
   fallImpactEnabled?: boolean;

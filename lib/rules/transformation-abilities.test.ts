@@ -477,7 +477,7 @@ describe("Fase A — Contratos por família (Lobo, Ursos, Felinos, Troll, Cave T
     hero.bab = 25;
     hero.initiativeBonus = 30;
     const victim = makeTargetEnemy({ id: "victim", position: { x: 3, y: 4 }, str: 4, dex: 4 });
-    let state = startCombat({ seed: 11, party: [hero], monsters: [victim], map: openMap() });
+    let state = startCombat({ transformationAbilityVersion: "srd-ex-trigger-v1", seed: 11, party: [hero], monsters: [victim], map: openMap() });
     state = applyAction(state, {
       type: "transform",
       actorId: hero.id,
@@ -503,7 +503,7 @@ describe("Fase A — Contratos por família (Lobo, Ursos, Felinos, Troll, Cave T
     missHero.initiativeBonus = 30;
     const highAcTarget = makeTargetEnemy({ id: "evasive", position: { x: 5, y: 4 } });
     highAcTarget.armorBonus = 40;
-    let missState = startCombat({ seed: 12, party: [missHero], monsters: [highAcTarget], map: openMap() });
+    let missState = startCombat({ transformationAbilityVersion: "srd-ex-trigger-v1", seed: 12, party: [missHero], monsters: [highAcTarget], map: openMap() });
     missState = applyAction(missState, {
       type: "transform",
       actorId: "h-miss",
@@ -533,7 +533,7 @@ describe("Fase A — Contratos por família (Lobo, Ursos, Felinos, Troll, Cave T
       });
       h.bab = 25;
       h.initiativeBonus = 30;
-      let s = startCombat({ seed: 13, party: [h], monsters: [blockedTarget], map: openMap() });
+      let s = startCombat({ transformationAbilityVersion: "srd-ex-trigger-v1", seed: 13, party: [h], monsters: [blockedTarget], map: openMap() });
       s = applyAction(s, {
         type: "transform",
         actorId: h.id,
@@ -557,7 +557,7 @@ describe("Fase A — Contratos por família (Lobo, Ursos, Felinos, Troll, Cave T
     // Negativo 3: Alvo fora de alcance (15 pés vs alcance 5 pés do Lobo) é rejeitado
     const farHero = combatantFromBuild(makeDruidBuild({ id: "h-far", druidLevel: 8 }), { x: 1, y: 1 });
     farHero.initiativeBonus = 30;
-    let farState = startCombat({
+    let farState = startCombat({ transformationAbilityVersion: "srd-ex-trigger-v1",
       seed: 14,
       party: [farHero],
       monsters: [makeTargetEnemy({ id: "far-foe", position: { x: 6, y: 1 } })],
@@ -617,7 +617,7 @@ describe("Fase A — Contratos por família (Lobo, Ursos, Felinos, Troll, Cave T
     hero.bab = 20;
     hero.initiativeBonus = 30;
     const medEnemy = makeTargetEnemy({ id: "med", position: { x: 3, y: 4 }, size: "medium", str: 6 });
-    let state = startCombat({ seed: 21, party: [hero], monsters: [medEnemy], map: openMap() });
+    let state = startCombat({ transformationAbilityVersion: "srd-ex-trigger-v1", seed: 21, party: [hero], monsters: [medEnemy], map: openMap() });
     state = applyAction(state, {
       type: "transform",
       actorId: hero.id,
@@ -655,7 +655,7 @@ describe("Fase A — Contratos por família (Lobo, Ursos, Felinos, Troll, Cave T
     );
     hero2.bab = 20;
     hero2.initiativeBonus = 30;
-    let largeState = startCombat({ seed: 22, party: [hero2], monsters: [largeEnemy], map: openMap() });
+    let largeState = startCombat({ transformationAbilityVersion: "srd-ex-trigger-v1", seed: 22, party: [hero2], monsters: [largeEnemy], map: openMap() });
     largeState = applyAction(largeState, {
       type: "transform",
       actorId: hero2.id,
@@ -680,7 +680,7 @@ describe("Fase A — Contratos por família (Lobo, Ursos, Felinos, Troll, Cave T
     const heroFom = combatantFromBuild(makeDruidBuild({ id: "hero-bear-fom", druidLevel: 8 }), { x: 4, y: 4 });
     heroFom.bab = 20;
     heroFom.initiativeBonus = 30;
-    let fomState = startCombat({ seed: 23, party: [heroFom], monsters: [fomEnemy], map: openMap() });
+    let fomState = startCombat({ transformationAbilityVersion: "srd-ex-trigger-v1", seed: 23, party: [heroFom], monsters: [fomEnemy], map: openMap() });
     fomState = applyAction(fomState, {
       type: "transform",
       actorId: heroFom.id,
@@ -730,7 +730,7 @@ describe("Fase A — Contratos por família (Lobo, Ursos, Felinos, Troll, Cave T
     hero.bab = 20;
     hero.initiativeBonus = 30;
     const foe = makeTargetEnemy({ id: "foe", position: { x: 4, y: 5 }, size: "medium", str: 6 });
-    let state = startCombat({ seed: 31, party: [hero], monsters: [foe], map: openMap() });
+    let state = startCombat({ transformationAbilityVersion: "srd-ex-trigger-v1", seed: 31, party: [hero], monsters: [foe], map: openMap() });
     state = applyAction(state, {
       type: "transform",
       actorId: hero.id,
@@ -755,7 +755,7 @@ describe("Fase A — Contratos por família (Lobo, Ursos, Felinos, Troll, Cave T
     const heroAdj = combatantFromBuild(makeDruidBuild({ id: "lion-adj", druidLevel: 8 }), { x: 5, y: 5 });
     heroAdj.bab = 20;
     heroAdj.initiativeBonus = 30;
-    let adjState = startCombat({
+    let adjState = startCombat({ transformationAbilityVersion: "srd-ex-trigger-v1",
       seed: 32,
       party: [heroAdj],
       monsters: [makeTargetEnemy({ id: "foe-adj", position: { x: 4, y: 5 }, size: "medium" })],
@@ -788,7 +788,7 @@ describe("Fase A — Contratos por família (Lobo, Ursos, Felinos, Troll, Cave T
     caster.hp = 50; // ferido para provar que NÃO regenera
     const foeA = makeTargetEnemy({ id: "foe-a", position: { x: 6, y: 4 }, hp: 200 });
     const foeB = makeTargetEnemy({ id: "foe-b", position: { x: 6, y: 5 }, hp: 200 });
-    let state = startCombat({ seed: 41, party: [caster], monsters: [foeA, foeB], map: openMap() });
+    let state = startCombat({ transformationAbilityVersion: "srd-ex-trigger-v1", seed: 41, party: [caster], monsters: [foeA, foeB], map: openMap() });
     state = applyAction(state, {
       type: "transform",
       actorId: caster.id,
@@ -911,7 +911,7 @@ describe("Fase A — Contratos por família (Lobo, Ursos, Felinos, Troll, Cave T
     const druid8 = combatantFromBuild(makeDruidBuild({ id: "d8-fr", druidLevel: 8 }), { x: 4, y: 4 });
     druid8.bab = 20;
     druid8.initiativeBonus = 30;
-    let state8 = startCombat({
+    let state8 = startCombat({ transformationAbilityVersion: "srd-ex-trigger-v1",
       seed: 51,
       party: [druid8],
       monsters: [makeTargetEnemy({ id: "e1", position: { x: 5, y: 4 }, fort: -10 })],
@@ -938,7 +938,7 @@ describe("Fase A — Contratos por família (Lobo, Ursos, Felinos, Troll, Cave T
     );
     ws13.bab = 20;
     ws13.initiativeBonus = 30;
-    let state13 = startCombat({
+    let state13 = startCombat({ transformationAbilityVersion: "srd-ex-trigger-v1",
       seed: 52,
       party: [ws13],
       monsters: [makeTargetEnemy({ id: "e2", position: { x: 5, y: 4 }, fort: -10 })],
@@ -1014,7 +1014,7 @@ describe("Fase A — Matemática do herói, Arma Mórfica (1 slot, sem herança)
     const highBabDruid = combatantFromBuild(makeDruidBuild({ id: "bab16", druidLevel: 8 }), { x: 4, y: 4 });
     highBabDruid.bab = 16;
     highBabDruid.initiativeBonus = 30;
-    let state = startCombat({
+    let state = startCombat({ transformationAbilityVersion: "srd-ex-trigger-v1",
       seed: 61,
       party: [highBabDruid],
       monsters: [makeTargetEnemy({ id: "dummy", position: { x: 6, y: 4 } })],
@@ -1043,7 +1043,7 @@ describe("Fase A — Matemática do herói, Arma Mórfica (1 slot, sem herança)
     );
     hero.bab = 20;
     hero.initiativeBonus = 30;
-    let state = startCombat({
+    let state = startCombat({ transformationAbilityVersion: "srd-ex-trigger-v1",
       seed: 71,
       party: [hero],
       monsters: [makeTargetEnemy({ id: "foe", position: { x: 5, y: 4 }, fort: -10 })],
@@ -1084,7 +1084,7 @@ describe("Fase A — Matemática do herói, Arma Mórfica (1 slot, sem herança)
       makeDruidBuild({ id: "ws-wolf", druidLevel: 8, warshaperLevel: 5 }),
       { x: 4, y: 4 },
     );
-    const dummyState = startCombat({
+    const dummyState = startCombat({ transformationAbilityVersion: "srd-ex-trigger-v1",
       seed: 72,
       party: [wolfWs],
       monsters: [makeTargetEnemy({ id: "foe2", position: { x: 5, y: 4 } })],
@@ -1164,7 +1164,7 @@ describe("Fase A — Matemática do herói, Arma Mórfica (1 slot, sem herança)
     const dino = combatantFromAnimalCompanion(dinoSheet, dinoRecord, hero, { x: 7, y: 4 });
     dino.initiativeBonus = 15;
 
-    const state = startCombat({
+    const state = startCombat({ transformationAbilityVersion: "srd-ex-trigger-v1",
       seed: 81,
       party: [hero, dino],
       monsters: [makeTargetEnemy({ id: "foe", position: { x: 10, y: 10 } })],
@@ -1225,7 +1225,7 @@ describe("Fase A — Correção (1): atributos efetivos dinâmicos no gatilho, p
     const baseHd = hero.hitDiceCount ?? hero.level;
     expect(baseHd).toBe(8);
 
-    const state = startCombat({
+    const state = startCombat({ transformationAbilityVersion: "srd-ex-trigger-v1",
       seed: 81,
       party: [hero],
       monsters: [makeTargetEnemy({ id: "target", position: { x: 10, y: 10 } })],
@@ -1289,7 +1289,7 @@ describe("Fase A — Correção (1): atributos efetivos dinâmicos no gatilho, p
     //    melhoria duplicada (+2 CON) não empilha -> tamanho (+2 CON) empilha (CD 19) -> dano CON (-4 -> CD 17) -> expira (volta CD 16)
     const druid8 = combatantFromBuild(makeDruidBuild({ id: "d8-midbuff", druidLevel: 8 }), { x: 4, y: 4 });
     const baseMaxHp = druid8.maxHp;
-    const state = startCombat({
+    const state = startCombat({ transformationAbilityVersion: "srd-ex-trigger-v1",
       seed: 91,
       party: [druid8],
       monsters: [makeTargetEnemy({ id: "foe", position: { x: 10, y: 10 } })],
@@ -1367,7 +1367,7 @@ describe("Fase A — Correção (1): atributos efetivos dinâmicos no gatilho, p
       makeDruidBuild({ id: "ws-midbuff", druidLevel: 8, warshaperLevel: 5 }),
       { x: 4, y: 4 },
     );
-    const wsState = startCombat({
+    const wsState = startCombat({ transformationAbilityVersion: "srd-ex-trigger-v1",
       seed: 92,
       party: [ws],
       monsters: [makeTargetEnemy({ id: "foe-ws", position: { x: 10, y: 10 } })],
@@ -1399,7 +1399,7 @@ describe("Fase A — Correção (1): atributos efetivos dinâmicos no gatilho, p
     const caster = makePolymorphCaster({ id: "troll-midbuff", level: 12, casterLevel: 12 });
     caster.abilities.str = 16; // 12 base + 4 cinto
     caster.equipmentAbilityBonuses = { str: 4 };
-    const trollState = startCombat({
+    const trollState = startCombat({ transformationAbilityVersion: "srd-ex-trigger-v1",
       seed: 93,
       party: [caster],
       monsters: [makeTargetEnemy({ id: "foe-t", position: { x: 10, y: 10 } })],
@@ -1450,7 +1450,7 @@ describe("Fase A — Correção (1): atributos efetivos dinâmicos no gatilho, p
 
     // 3) Cobra Constritora (Forma Selvagem): Constrição escala dinamicamente com Força do Touro aplicada/expirada após entrada
     const snakeDruid = combatantFromBuild(makeDruidBuild({ id: "snake-midbuff", druidLevel: 8 }), { x: 4, y: 4 });
-    const snakeState = startCombat({
+    const snakeState = startCombat({ transformationAbilityVersion: "srd-ex-trigger-v1",
       seed: 94,
       party: [snakeDruid],
       monsters: [makeTargetEnemy({ id: "foe-s", position: { x: 10, y: 10 } })],
@@ -1524,7 +1524,7 @@ describe("Fase A — Correção (1): atributos efetivos dinâmicos no gatilho, p
     // Mesmo que alguém injetasse erroneamente warshaperLevel no companheiro, o contrato o isola!
     dino.warshaperLevel = 5;
 
-    const state = startCombat({
+    const state = startCombat({ transformationAbilityVersion: "srd-ex-trigger-v1",
       seed: 95,
       party: [owner, dino],
       monsters: [makeTargetEnemy({ id: "foe-comp", position: { x: 10, y: 10 } })],
@@ -1753,7 +1753,7 @@ describe("Fase A — Correção (2): separação de armas manufaturadas vs natur
       },
     ];
 
-    const state = startCombat({
+    const state = startCombat({ transformationAbilityVersion: "srd-ex-trigger-v1",
       seed: 96,
       party: [caster],
       monsters: [makeTargetEnemy({ id: "foe-gear", position: { x: 10, y: 10 } })],
@@ -1852,5 +1852,51 @@ describe("Fase A — Correção (2): separação de armas manufaturadas vs natur
     expect(revertTransformationOnCombatant(state, actor).reverted).toBe(true);
     expect(actor.weaponItemId).toBe("longsword-plus-1");
     expect(actor.attacks.map((a) => a.id)).toEqual(["longsword-plus-1", "longbow"]);
+  });
+});
+
+describe("Fase B1 — stats efetivos em gatilho real e versionamento", () => {
+  test("veneno da forma toma CON atual; P3 congela CD no pedido, sem recálculo no reload; legado permanece estático", async () => {
+    const {createInteractiveRollsState} = await import("./interactive-rolls");
+    function trial(versioned: boolean, buff: boolean) {
+      const hero = combatantFromBuild(makeDruidBuild({ id: "qa-trigger", druidLevel: 8 }), { x: 4, y: 4 });
+      hero.bab = 30; hero.initiativeBonus = 50;
+      const foe = makeTargetEnemy({ id: "qa-human", position: { x: 5, y: 4 }, fort: -10 });
+      foe.kind = "pc"; foe.ownerId = "qa-owner";
+      const base = startCombat({ seed: 71, party: [hero], monsters: [foe], map: openMap(), rulesVersion: "checks-v3", ...(versioned ? {transformationAbilityVersion: "srd-ex-trigger-v1" as const} : {}) });
+      const actor = base.combatants.find(c => c.id === hero.id)!;
+      expect(applyTransformationToCombatant(base, actor, { sourceKind: "wild-shape", formId: "fleshraker" }).ok).toBe(true);
+      const stored = actor.abilitiesSpec!.find(s => s.id === "fleshraker-poison")!.effect.saveDc;
+      if (buff) applyActiveEffect(actor, { id: "qa-buff-con", effectSpecId: "spell:bears-endurance", appliedRound: 1, durationRounds: 80, remainingRounds: 80, conditions: [], abilityBonus: {con:4}, label: "Vigor do Urso" });
+      base.turnIndex = base.initiative.findIndex(x => x.id === actor.id);
+      base.interactiveRolls = createInteractiveRollsState({enabled:true, defaultTimeoutMs:10000, nowMs:1000}, "combat");
+      const after = applyAction(base, { type: "attack", actorId: actor.id, targetId: foe.id, attackId: "claw-left" }, {nowMs:1000});
+      const roll = after.interactiveRolls!.pending.find(x => x.continuation.kind === "monster-poison-save");
+      expect(roll).toBeDefined();
+      expect(roll!.result).toBeUndefined();
+      const reloaded = JSON.parse(JSON.stringify(after)) as typeof after;
+      // Change actor stats after enqueuing to prove already committed DC is stable.
+      reloaded.combatants.find(c => c.id === actor.id)!.activeEffects = [];
+      const resolved = applyAction(reloaded,{ type:"resolve-roll", actorId:foe.id, rollRequestId:roll!.id, expectedRollVersion:roll!.version }, {nowMs:2000, rollResolutionSource:"manual", rollResolvedByUserId:"qa-owner"});
+      const event = resolved.log.find(e => e.rollRequestId === roll!.id && e.type === "save");
+      expect(event?.dc).toBe(roll!.dc);
+      expect(resolved.log.filter(e => e.rollRequestId === roll!.id && e.type === "save")).toHaveLength(1);
+      return {dc:roll!.dc, stored, version:after.combatants.find(c => c.id===hero.id)!.activeTransformation!.extraordinaryAbilityVersion};
+    }
+    expect(trial(true,false)).toMatchObject({dc:16,stored:16,version:"srd-ex-trigger-v1"});
+    expect(trial(true,true)).toMatchObject({dc:18,stored:16,version:"srd-ex-trigger-v1"});
+    const legacy = trial(false,true);
+    expect(legacy.dc).toBe(legacy.stored);
+    expect(legacy.version).toBeUndefined();
+  });
+  test("nova derivação não reescreve ativação legada hidratada — arma fabricada antiga e ataques novos separados por versão", () => {
+    for (const versioned of [false, true]) {
+      const hero = makePolymorphCaster({ id: "qa-legacy", level: 13, casterLevel: 13 });
+      const state = startCombat({seed:2,party:[hero],monsters:[makeTargetEnemy({position:{x:10,y:10}})],map:openMap(),...(versioned?{transformationAbilityVersion:"srd-ex-trigger-v1" as const}:{})});
+      const actor=state.combatants.find(c=>c.id===hero.id)!;
+      expect(applyTransformationToCombatant(state,actor,{sourceKind:"polymorph",formId:"hill-giant",casterLevel:13,casterActorId:actor.id}).ok).toBe(true);
+      expect(actor.attacks.some(a=>a.id==="greatclub" && a.kind==="natural")).toBe(!versioned);
+      if(versioned) expect(actor.attacks.filter(a=>a.id.startsWith("slam"))).toHaveLength(2);
+    }
   });
 });
