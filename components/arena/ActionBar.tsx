@@ -22,6 +22,7 @@ import { getCatalogItem } from "@/lib/data/srd";
 import { canPayAbilityDamageCost, combatantHasNoConScore, effectiveAbilityScoreDetailed } from "@/lib/rules/ability-damage";
 import { getVestige } from "@/lib/rules/binder";
 import { getSpell, type SpellTarget } from "@/lib/rules/spells/catalog";
+import { SPELL_LIST_PT } from "@/lib/data/compendium/glossary";
 import {
   ENERGY_PROTECTION_LABEL_PT,
   ENERGY_PROTECTION_TYPES,
@@ -149,6 +150,8 @@ export interface ReadySpellEntry {
   /** Chave única da entrada (para Anyspell, usa `entryId` exato do slot de domínio). */
   entryKey?: string;
   preparedEntryId?: string;
+  /** Ordinary self-cast requires choosing an occurrence before auto-casting. */
+  explicitSelfSlot?: boolean;
   viaAnyspell?: AnyspellPreparationMeta;
   name: string;
   level: number;
@@ -222,6 +225,22 @@ export function readySpells(actor: Combatant | null): ReadySpellEntry[] {
         const matchingNormalEntries = preparedEntries.filter(
           (e) => e.spellId === id && !e.spent && e.executable && !e.viaAnyspell && !e.preparedMetamagic,
         );
+        // Personal spells cast immediately on selection. A grouped row would
+        // silently spend the normal slot before the player can choose Domain.
+        // Keep targeted spells grouped and special preparations separate as before.
+        if (def.target === "self" && matchingNormalEntries.length > 1) {
+          for (const [idx, entry] of matchingNormalEntries.entries()) {
+            const source = entry.domainRestricted ? "Domínio" : "Normal";
+            const list = SPELL_LIST_PT[entry.progressionId] ?? entry.progressionId;
+            entries.push({
+              id, entryKey: entry.entryId, preparedEntryId: entry.entryId,
+              explicitSelfSlot: true,
+              name: `${def.name} · ${source} ${entry.circle}º · ${list} (#${idx + 1})`,
+              level: entry.circle, target: def.target, remaining: 1, spontaneous: false,
+            });
+          }
+          continue;
+        }
         const circles = Array.from(new Set(matchingNormalEntries.map((e) => e.circle)));
         const displayLevel = circles.length === 1 ? circles[0]! : def.level;
         entries.push({
@@ -1852,7 +1871,7 @@ export function ActionBar({
             const selected =
               spellId === spell.id &&
               (spell.preparedEntryId
-                ? spellEntryId === spell.preparedEntryId || !spellEntryId
+                ? spellEntryId === spell.preparedEntryId || (!spell.explicitSelfSlot && !spellEntryId)
                 : !spellEntryId || Boolean(actor?.preparedEntries?.some((entry) =>
                     entry.entryId === spellEntryId && entry.spellId === spell.id &&
                     !entry.viaAnyspell && !entry.preparedMetamagic,
@@ -1869,7 +1888,9 @@ export function ActionBar({
                 act.type === "cast" &&
                 act.spellId === spell.id &&
                 (spell.preparedEntryId
-                  ? act.preparedEntryId === spell.preparedEntryId
+                  ? spell.explicitSelfSlot
+                    ? matchesReadyPreparedSlot(actor, spell.preparedEntryId, act)
+                    : act.preparedEntryId === spell.preparedEntryId
                   : !act.preparedEntryId),
             );
             const unavailableReason = legalForSpell
