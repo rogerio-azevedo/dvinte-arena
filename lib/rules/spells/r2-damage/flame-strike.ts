@@ -15,14 +15,18 @@ import type { Combatant } from "../../types";
 import { computeSpellRangeFeet } from "../runtime-contract";
 import { getR2SpellSpec } from "./specs";
 import {
-  checkR2Idempotency,
+  assertDirectCombatantPerceived,
+  buildR2FrozenRollPlan,
   evaluateAuthoritativeSave,
   evaluateAuthoritativeSrCheck,
   hasIdInCollection,
   previewPureEnergyMitigation,
   r2Failure,
   validateAuthoritativeDiceRoll,
+  validateAuthoritativePerception,
   validateR2CastOrigin,
+  validateR2ExecutionContext,
+  verifyFrozenPlanAndRollSources,
 } from "./shared";
 import type {
   FlameStrikeCylinderGeometry,
@@ -31,8 +35,9 @@ import type {
   FlameStrikeRequest,
   FlameStrikeResolutionResult,
   FlameStrikeTargetOutcome,
-  R2PlannedEvent,
-  R2RollRequirement,
+  R2AuthoritativePerceptionContext,
+  R2HostPrivatePlannedEvent,
+  R2HostPrivateRollRequirement,
   R2ValidationFailure,
 } from "./types";
 
@@ -44,8 +49,8 @@ export function computeFlameStrikeDiceCount(casterLevel: number): number {
 /**
  * Divide o dano pós-Reflexos/Evasão de Coluna de Chamas a partir de UM ÚNICO roll autoritativo
  * sem duplicação de RNG e sem perda de pontos por arredondamento duplo:
- * - `divineDamage = Math.floor(total / 2)` (imune a resistência/imunidade a fogo; respeita SRD "sempre arredonde para baixo" em alvos imunes a fogo).
- * - `fireDamage = total - divineDamage` (conservação exata: `fireDamage + divineDamage === total`).
+ * - `divineDamage = Math.floor(total / 2)`
+ * - `fireDamage = total - divineDamage` (`fireDamage + divineDamage === total`)
  */
 export function splitFlameStrikeDamage(postSaveTotal: number): FlameStrikeDamageSplit {
   const total = Math.max(0, Math.floor(postSaveTotal));
@@ -61,9 +66,8 @@ export function splitFlameStrikeDamage(postSaveTotal: number): FlameStrikeDamage
 
 /**
  * Avalia mitigação elemental de Coluna de Chamas de forma estritamente separada:
- * - Imunidade a fogo, Proteção contra Energia (fogo), Resistir a Energia/resistência inata a fogo
- *   e vulnerabilidade a fogo aplicam-se EXCLUSIVAMENTE à parcela `fireDamage`.
- * - A parcela `divineDamage` permanece 100% intacta contra resistência/imunidade/vulnerabilidade a fogo.
+ * - Imunidade/Proteção/Resistência/Vulnerabilidade a fogo aplicam-se EXCLUSIVAMENTE à parcela `fireDamage`.
+ * - A parcela `divineDamage` permanece 100% intacta.
  */
 export function evaluateFlameStrikeEnergyBreakdown(
   target: Pick<
@@ -93,18 +97,22 @@ export function evaluateFlameStrikeEnergyBreakdown(
 }
 
 /**
- * Coleta alvos no cilindro 3D SRD 3.5 de Coluna de Chamas (raio 10 pés, altura 40 pés,
- * respeitando teto do mapa/terreno, LoE a partir da origem, aliados e status de percepção).
+ * Coleta TODAS as criaturas vivas/mortas-vivas/constructos no cilindro 3D SRD 3.5 de Coluna de Chamas
+ * (raio 10 pés, altura 40 pés, respeitando teto do mapa/terreno e LoE a partir da origem).
+ *
+ * REGRA SRD 3.5 INVIOLÁVEL:
+ * - Jamais poupa aliados nem o próprio conjurador quando dentro do cilindro.
+ * - Exige `perception` autoritativa: foco direto (`focusTargetId`) falha fechado com erro genérico se oculto;
+ *   alvos ocultos dentro da área ainda sofrem dano no host e são marcados com `perceivedByCaster: false`.
  */
 export function collectFlameStrikeCylinderTargets(input: {
   state: FlameStrikeRequest["state"];
   actor: Combatant;
+  perception: R2AuthoritativePerceptionContext;
   focusTargetId?: string;
   originPosition?: FlameStrikeRequest["originPosition"];
   originElevationFeet?: number;
   rangeFeet: number;
-  includeAllies?: boolean;
-  perceivedTargetIds?: ReadonlySet<string> | readonly string[];
 }):
   | {
       ok: true;
@@ -117,33 +125,25 @@ export function collectFlameStrikeCylinderTargets(input: {
       }>;
     }
   | R2ValidationFailure {
-  const {
-    state,
-    actor,
-    focusTargetId,
-    originPosition,
-    originElevationFeet,
-    rangeFeet,
-    includeAllies = true,
-    perceivedTargetIds,
-  } = input;
+  const { state, actor, perception, focusTargetId, originPosition, originElevationFeet, rangeFeet } = input;
+
+  const permCheck = validateAuthoritativePerception(perception, actor);
+  if (!permCheck.ok) return permCheck;
 
   let originPos = originPosition;
   let baseElev = originElevationFeet;
 
   if (focusTargetId) {
+    // Gate de percepção ANTES de consultar `state.combatants` (erro genérico, zero vazamento de oculto).
+    const focusPermErr = assertDirectCombatantPerceived(perception, focusTargetId);
+    if (focusPermErr) return focusPermErr;
+
     const focus = state.combatants.find((c) => c.id === focusTargetId);
     if (!focus) {
-      return r2Failure("TARGET_NOT_FOUND", `Foco ${focusTargetId} não encontrado para Coluna de Chamas.`);
+      return r2Failure("TARGET_NOT_FOUND", "Alvo selecionado indisponível.");
     }
     if (!originPosition && (hasCondition(focus, "dead") || focus.hp <= -10)) {
       return r2Failure("TARGET_DEAD", `${focus.name} já está morto e não é foco de entidade válido.`);
-    }
-    if (perceivedTargetIds && !hasIdInCollection(perceivedTargetIds, focus.id)) {
-      return r2Failure(
-        "TARGET_NOT_PERCEIVED",
-        `${focus.name} não está percebido por ${actor.name} e não pode ser usado como foco direto de Coluna de Chamas.`,
-      );
     }
     originPos = originPos ?? focus.position;
     baseElev = baseElev ?? combatantElevationFeet(state.map, focus);
@@ -211,36 +211,33 @@ export function collectFlameStrikeCylinderTargets(input: {
     perceivedByCaster: boolean;
   }> = [];
 
+  // SRD 3.5: TODAS as criaturas no cilindro (inimigos, aliados e o próprio conjurador) são afetadas.
   for (const unit of state.combatants) {
     if (hasCondition(unit, "dead") || unit.hp <= -10) continue;
     if ((unit.undead || unit.construct) && unit.hp <= 0) continue;
-    const isAlly = unit.team === actor.team;
-    if (!includeAllies && isAlly) continue;
 
-    // Interseção horizontal 10 pés (regra D&D 5/10 sobre qualquer quadrado ocupado pela criatura).
     const cells = footprintCells(unit.position, unit.size);
     const inRadius = cells.some(
       (cell) => dnd3dGridFeet(Math.abs(cell.x - originPos.x), Math.abs(cell.y - originPos.y), 0) <= 10,
     );
     if (!inRadius) continue;
 
-    // Interseção vertical com o cilindro [baseZ, min(baseZ + 40, teto da célula)].
     const unitBottomZ = combatantElevationFeet(state.map, unit);
     const unitTopZ = unitBottomZ + verticalSpaceFeet(unit.size);
     const localTopZ = Math.min(unclippedTop, ceilingAt(state.map, unit.position));
     const verticallyInside = unitBottomZ < localTopZ && unitTopZ > resolvedBaseElev;
     if (!verticallyInside) continue;
 
-    // Linha de efeito da origem do cilindro até o alvo (paredes sólidas bloqueiam).
     if (!hasCombatLineOfEffect(state, originPos, unit.position, "medium", unit.size, resolvedBaseElev, unitBottomZ)) {
       continue;
     }
 
+    const isSelf = unit.id === actor.id;
     targets.push({
       combatant: unit,
-      isAlly,
-      isSelf: unit.id === actor.id,
-      perceivedByCaster: perceivedTargetIds ? hasIdInCollection(perceivedTargetIds, unit.id) : true,
+      isAlly: unit.team === actor.team,
+      isSelf,
+      perceivedByCaster: isSelf || hasIdInCollection(perception.perceivedCombatantIds, unit.id),
     });
   }
 
@@ -248,17 +245,75 @@ export function collectFlameStrikeCylinderTargets(input: {
 }
 
 /**
- * Resolver puro de **Coluna de Chamas (`flame-strike`, Evocação [Fogo], Clérigo 5 / Druida 4 / Sol 5 / Guerra 5)**.
+ * Preview estritamente visual/tático para UI (ActionBar/aviso de fogo amigo).
+ * Separa visualmente apenas entidades PERCEBIDAS pelo conjurador (jamais revela ocultos e jamais filtra dano real).
+ */
+export function previewFlameStrikeCylinderForUi(input: {
+  state: FlameStrikeRequest["state"];
+  actor: Combatant;
+  perception: R2AuthoritativePerceptionContext;
+  focusTargetId?: string;
+  originPosition?: FlameStrikeRequest["originPosition"];
+  originElevationFeet?: number;
+  rangeFeet: number;
+}):
+  | {
+      ok: true;
+      visibility: "viewer-redacted";
+      cylinder: FlameStrikeCylinderGeometry;
+      perceivedEnemyIds: readonly string[];
+      perceivedAllyIds: readonly string[];
+      selfIncluded: boolean;
+      hasFriendlyFireWarning: boolean;
+    }
+  | R2ValidationFailure {
+  const collected = collectFlameStrikeCylinderTargets(input);
+  if (!collected.ok) return collected;
+
+  const perceivedEnemyIds: string[] = [];
+  const perceivedAllyIds: string[] = [];
+  let selfIncluded = false;
+
+  for (const t of collected.targets) {
+    if (!t.perceivedByCaster) continue;
+    if (t.isSelf) {
+      selfIncluded = true;
+      perceivedAllyIds.push(t.combatant.id);
+    } else if (t.isAlly) {
+      perceivedAllyIds.push(t.combatant.id);
+    } else {
+      perceivedEnemyIds.push(t.combatant.id);
+    }
+  }
+
+  return {
+    ok: true,
+    visibility: "viewer-redacted",
+    cylinder: collected.cylinder,
+    perceivedEnemyIds,
+    perceivedAllyIds,
+    selfIncluded,
+    hasFriendlyFireWarning: perceivedAllyIds.length > 0,
+  };
+}
+
+/**
+ * Resolver puro (PRIVADO DO HOST) de **Coluna de Chamas (`flame-strike`)**.
  *
+ * - Jamais permite poupar aliados ou o próprio conjurador dentro do cilindro.
+ * - Exige `execution` (trava `actionId`/`stateRevision`/`frozenPlan`) e `perception` autoritativa.
  * - Um único roll autoritativo `min(15, NC)d6`, zero duplicação RNG, zero crítico em dano.
- * - Ordem SRD 3.5 coerente: Campo Antimagia -> RM (incl. Imunidade à Magia, já que Druida 4 <= 4º) ->
- *   Reflexos metade + Evasão / Evasão Aprimorada -> divisão 50% fogo / 50% divino ->
- *   mitigação de fogo SOMENTE sobre a metade fogo (Imunidade -> Proteção contra Energia -> Resistir a Energia -> Vulnerabilidade) ->
- *   metade divina intacta -> 1 evento canônico de dano por alvo.
+ * - Retorno privado do host deve ser projetado via `projectR2ResolutionForViewer` antes de enviar a jogadores.
  */
 export function resolveFlameStrikePlan(request: FlameStrikeRequest): FlameStrikeResolutionResult {
-  const dup = checkR2Idempotency(request.actionId, request.processedActionIds);
-  if (dup) return dup;
+  const execCheck = validateR2ExecutionContext(request.execution);
+  if (!execCheck.ok) return execCheck;
+
+  const perceptionCheck = validateAuthoritativePerception(request.perception, request.actor);
+  if (!perceptionCheck.ok) return perceptionCheck;
+
+  const { execution } = execCheck;
+  const { perception } = perceptionCheck;
 
   const spec = getR2SpellSpec("flame-strike");
   const originCheck = validateR2CastOrigin(
@@ -267,6 +322,7 @@ export function resolveFlameStrikePlan(request: FlameStrikeRequest): FlameStrike
     "flame-strike",
     request.origin,
     Boolean(request.defensive),
+    request.hostOrigin,
   );
   if (!originCheck.ok) return originCheck;
 
@@ -278,17 +334,17 @@ export function resolveFlameStrikePlan(request: FlameStrikeRequest): FlameStrike
   const areaCheck = collectFlameStrikeCylinderTargets({
     state: request.state,
     actor: request.actor,
+    perception,
     focusTargetId: request.focusTargetId,
     originPosition: request.originPosition,
     originElevationFeet: request.originElevationFeet,
     rangeFeet,
-    includeAllies: request.includeAllies ?? true,
-    perceivedTargetIds: request.perceivedTargetIds,
   });
   if (!areaCheck.ok) return areaCheck;
 
   const { state, actor } = request;
-  const requiredRolls: R2RollRequirement[] = [];
+  const requiredRolls: R2HostPrivateRollRequirement[] = [];
+  const usedRollSourcesByKey: Record<string, string> = {};
   const srResults = new Map<
     string,
     Exclude<ReturnType<typeof evaluateAuthoritativeSrCheck>, { status: "needs-roll" } | R2ValidationFailure>
@@ -299,28 +355,36 @@ export function resolveFlameStrikePlan(request: FlameStrikeRequest): FlameStrike
   >();
 
   let needsDamageRoll = false;
+  const targetSnapshotIds = areaCheck.targets.map((t) => t.combatant.id);
+  const dmgKey = "damage:flame-strike";
+  const areaTag = `flame-strike:${areaCheck.cylinder.originPosition.x},${areaCheck.cylinder.originPosition.y},${areaCheck.cylinder.baseElevationFeet}`;
 
   for (const entry of areaCheck.targets) {
     const target = entry.combatant;
     if (hasAntimagicSuppressionAt(state, target)) continue;
 
+    const srKey = `sr:${target.id}`;
     const srEval = evaluateAuthoritativeSrCheck({
       state,
       actor,
       target,
       spec,
       effectiveCl: cl,
+      perceivedByCaster: entry.perceivedByCaster,
       loweredVoluntarily: hasIdInCollection(request.loweredSrTargetIds, target.id),
       injectedRoll: request.rolls?.srChecks?.find((r) => r.targetId === target.id),
     });
     if ("ok" in srEval) return srEval;
     if (srEval.status === "needs-roll") {
       requiredRolls.push({
+        visibility: "host-private",
+        rollKey: srKey,
         kind: "spell-resistance",
         spellId: "flame-strike",
         casterId: actor.id,
         targetId: target.id,
         targetName: target.name,
+        perceivedByCaster: entry.perceivedByCaster,
         casterLevel: cl,
         penetrationBonus: srEval.penetration,
         effectiveSr: srEval.effectiveSr,
@@ -330,9 +394,13 @@ export function resolveFlameStrikePlan(request: FlameStrikeRequest): FlameStrike
       continue;
     }
     srResults.set(target.id, srEval);
+    if (srEval.status === "resolved" && srEval.record.rollSourceId) {
+      usedRollSourcesByKey[srKey] = srEval.record.rollSourceId;
+    }
     if (srEval.record.resisted) continue;
 
     needsDamageRoll = true;
+    const saveKey = `save:ref:${target.id}`;
     const saveEval = evaluateAuthoritativeSave({
       state,
       actor,
@@ -346,16 +414,20 @@ export function resolveFlameStrikePlan(request: FlameStrikeRequest): FlameStrike
         halfOnSave: true,
         evasionEligible: true,
       },
+      perceivedByCaster: entry.perceivedByCaster,
       injectedRoll: request.rolls?.saves?.find((r) => r.targetId === target.id),
     });
     if ("ok" in saveEval) return saveEval;
     if (saveEval.status === "needs-roll") {
       requiredRolls.push({
+        visibility: "host-private",
+        rollKey: saveKey,
         kind: "save",
         spellId: "flame-strike",
         casterId: actor.id,
         targetId: target.id,
         targetName: target.name,
+        perceivedByCaster: entry.perceivedByCaster,
         saveType: "ref",
         dc: origin.saveDc,
         bonus: saveEval.bonus,
@@ -368,10 +440,13 @@ export function resolveFlameStrikePlan(request: FlameStrikeRequest): FlameStrike
       continue;
     }
     saveResults.set(target.id, saveEval);
+    if (saveEval.record.rollSourceId) usedRollSourcesByKey[saveKey] = saveEval.record.rollSourceId;
   }
 
   if (needsDamageRoll && !request.rolls?.damageRoll) {
     requiredRolls.unshift({
+      visibility: "host-private",
+      rollKey: dmgKey,
       kind: "damage",
       spellId: "flame-strike",
       diceCount,
@@ -385,12 +460,22 @@ export function resolveFlameStrikePlan(request: FlameStrikeRequest): FlameStrike
   }
 
   if (requiredRolls.length > 0) {
+    const frozenPlan = buildR2FrozenRollPlan({
+      execution,
+      origin,
+      casterId: actor.id,
+      targetSnapshotIds,
+      requiredRollKeys: requiredRolls.map((r) => r.rollKey),
+      contextTag: areaTag,
+    });
     return {
       ok: true,
+      visibility: "host-private",
       status: "needs-rolls",
       spellId: "flame-strike",
       origin,
       aooContract,
+      frozenPlan,
       requiredRolls,
       events: [],
       shouldSpendSlot: false,
@@ -414,12 +499,29 @@ export function resolveFlameStrikePlan(request: FlameStrikeRequest): FlameStrike
     rolledDice = validRoll.dice;
     rawTotal = validRoll.total;
     rollSourceId = request.rolls.damageRoll.rollSourceId;
+    usedRollSourcesByKey[dmgKey] = rollSourceId;
   } else if (needsDamageRoll) {
     return r2Failure("INVALID_ROLL_PAYLOAD", "Rolagem autoritativa de dano obrigatória para Coluna de Chamas.");
   }
 
+  const currentPlan = buildR2FrozenRollPlan({
+    execution,
+    origin,
+    casterId: actor.id,
+    targetSnapshotIds,
+    requiredRollKeys: Object.keys(usedRollSourcesByKey),
+    contextTag: areaTag,
+  });
+  const lockCheck = verifyFrozenPlanAndRollSources({
+    execution,
+    currentPlan,
+    rolls: request.rolls,
+    usedRollSourcesByKey,
+  });
+  if (!lockCheck.ok) return lockCheck;
+
   const outcomes: FlameStrikeTargetOutcome[] = [];
-  const events: R2PlannedEvent[] = [];
+  const events: R2HostPrivatePlannedEvent[] = [];
   const rulesV3 = (state.rulesVersion ?? "checks-v3") === "checks-v3";
 
   for (const entry of areaCheck.targets) {
@@ -444,7 +546,14 @@ export function resolveFlameStrikePlan(request: FlameStrikeRequest): FlameStrike
         ignoreDr: true,
         summaryPt: msg,
       });
-      events.push({ type: "info", actorId: actor.id, targetId: target.id, message: msg });
+      events.push({
+        visibility: "host-private",
+        hiddenFromPlayers: !entry.perceivedByCaster,
+        type: "info",
+        actorId: actor.id,
+        targetId: target.id,
+        message: msg,
+      });
       continue;
     }
 
@@ -522,6 +631,8 @@ export function resolveFlameStrikePlan(request: FlameStrikeRequest): FlameStrike
     });
 
     events.push({
+      visibility: "host-private",
+      hiddenFromPlayers: !entry.perceivedByCaster,
       type: "damage",
       actorId: actor.id,
       targetId: target.id,
@@ -543,6 +654,7 @@ export function resolveFlameStrikePlan(request: FlameStrikeRequest): FlameStrike
         totalFinal: energyBreakdown.totalFinal,
         suppressesFireRegeneration: energyBreakdown.suppressesFireRegeneration,
         isAlly: entry.isAlly,
+        isSelf: entry.isSelf,
         perceivedByCaster: entry.perceivedByCaster,
         criticalHitAllowed: false,
       },
@@ -551,10 +663,12 @@ export function resolveFlameStrikePlan(request: FlameStrikeRequest): FlameStrike
 
   return {
     ok: true,
+    visibility: "host-private",
     status: "resolved",
     spellId: "flame-strike",
     origin,
     aooContract,
+    executionReceipt: lockCheck.receipt,
     rangeFeet,
     cylinder: areaCheck.cylinder,
     shouldSpendSlot: true,

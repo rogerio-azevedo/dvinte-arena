@@ -11,22 +11,27 @@ import { validateMultiTargetPairwiseSpread } from "../p1b-rules";
 import { computeSpellRangeFeet } from "../runtime-contract";
 import { canonicalizeR2SpellId, getR2SpellSpec, isR2InflictMassSpellId } from "./specs";
 import {
-  checkR2Idempotency,
+  assertDirectCombatantPerceived,
+  buildR2FrozenRollPlan,
   evaluateAuthoritativeSave,
   evaluateAuthoritativeSrCheck,
   hasIdInCollection,
   r2Failure,
   validateAuthoritativeDiceRoll,
+  validateAuthoritativePerception,
   validateR2CastOrigin,
+  validateR2ExecutionContext,
+  verifyFrozenPlanAndRollSources,
 } from "./shared";
 import type {
   InflictMassRequest,
   InflictMassResolutionResult,
   InflictMassTargetClassification,
   InflictMassTargetOutcome,
+  R2AuthoritativePerceptionContext,
+  R2HostPrivatePlannedEvent,
+  R2HostPrivateRollRequirement,
   R2InflictMassSpellId,
-  R2PlannedEvent,
-  R2RollRequirement,
   R2ValidationFailure,
 } from "./types";
 
@@ -83,8 +88,9 @@ export function getInflictMassTargetMenuEligibility(
 }
 
 /**
- * Valida seleção multi-alvo de `inflict-*-wounds-mass` reusando diretamente
- * `validateMultiTargetPairwiseSpread` (30 pés / 9 m) de P1B e `computeSpellRangeFeet` (Curto).
+ * Valida seleção multi-alvo de `inflict-*-wounds-mass` exigindo contexto autoritativo de percepção
+ * e reusando diretamente `validateMultiTargetPairwiseSpread` (30 pés / 9 m) de P1B.
+ * Gate de percepção roda ANTES de inspecionar o estado de cada alvo (erros genéricos sem vazamento).
  */
 export function validateInflictMassTargets(input: {
   state: InflictMassRequest["state"];
@@ -92,7 +98,7 @@ export function validateInflictMassTargets(input: {
   spellId: R2InflictMassSpellId;
   targetIds: readonly string[];
   effectiveCl: number;
-  perceivedTargetIds?: ReadonlySet<string> | readonly string[];
+  perception: R2AuthoritativePerceptionContext;
 }):
   | {
       ok: true;
@@ -101,7 +107,7 @@ export function validateInflictMassTargets(input: {
       maxTargets: number;
     }
   | R2ValidationFailure {
-  const { state, actor, spellId, targetIds, effectiveCl, perceivedTargetIds } = input;
+  const { state, actor, spellId, targetIds, effectiveCl, perception } = input;
   const spec = getR2SpellSpec(spellId);
   const meta = spec.inflictMass!;
   const cl = Math.max(1, Math.floor(effectiveCl));
@@ -115,7 +121,7 @@ export function validateInflictMassTargets(input: {
   const seen = new Set<string>();
   for (const id of targetIds) {
     if (seen.has(id)) {
-      return r2Failure("DUPLICATE_TARGET", `${spec.namePt} não permite selecionar o mesmo alvo duas vezes (${id}).`);
+      return r2Failure("DUPLICATE_TARGET", `${spec.namePt} não permite selecionar o mesmo alvo duas vezes.`);
     }
     seen.add(id);
   }
@@ -129,9 +135,13 @@ export function validateInflictMassTargets(input: {
 
   const resolved: Array<{ combatant: Combatant; classification: "living" | "undead" | "construct" }> = [];
   for (const id of targetIds) {
+    // Gate fail-closed de percepção ANTES de consultar `state.combatants` (zero vazamento de entidade oculta).
+    const permErr = assertDirectCombatantPerceived(perception, id);
+    if (permErr) return permErr;
+
     const target = state.combatants.find((c) => c.id === id);
     if (!target) {
-      return r2Failure("TARGET_NOT_FOUND", `Alvo ${id} não encontrado na cena.`);
+      return r2Failure("TARGET_NOT_FOUND", "Alvo selecionado indisponível.");
     }
     const classification = classifyInflictMassTarget(target);
     if (classification === "dead") {
@@ -141,12 +151,6 @@ export function validateInflictMassTargets(input: {
       return r2Failure(
         "AMBIGUOUS_CREATURE_CLASSIFICATION",
         `${target.name} possui classificação inválida/contraditória (morto-vivo e construto); falha fechada para impedir cura arbitrária.`,
-      );
-    }
-    if (perceivedTargetIds && !hasIdInCollection(perceivedTargetIds, target.id)) {
-      return r2Failure(
-        "TARGET_NOT_PERCEIVED",
-        `${target.name} não está percebido por ${actor.name} e não pode ser selecionado.`,
       );
     }
     if (combatDistanceFeet(state, actor, target) > rangeFeet) {
@@ -178,17 +182,21 @@ export function validateInflictMassTargets(input: {
 }
 
 /**
- * Resolver puro para a família **Inflict Light/Moderate/Serious/Critical Wounds, Mass** (4 IDs).
+ * Resolver puro (PRIVADO DO HOST) para a família **Inflict Light/Moderate/Serious/Critical Wounds, Mass** (4 IDs).
  *
- * - Destaque: `inflict-serious-wounds-mass` (Clérigo 7º círculo, 3d8 + 1/NC máx. +35).
- * - Energia negativa: cura mortos-vivos (limitada a `maxHp`, sem sobrecura), causa dano em vivos (RM e Vontade metade),
- *   construtos e Proteção contra a Morte / Soulfire imunes, Campo Antimagia suprime por alvo.
- * - Um único roll autoritativo `Nd8 + min(cap, NC)` compartilhado pelos alvos, preservando RM e TR individuais,
- *   emitindo exatamente 1 evento de dano/cura por alvo afetado (jamais agregando dois eventos nem duplicando RNG).
+ * - Exige `execution` (trava `actionId`/`stateRevision`/`frozenPlan`) e `perception` autoritativa.
+ * - Origem canônica estrita (zero fallback legado; conversão espontânea/domínio verificados via `hostOrigin`).
+ * - Um único roll autoritativo `Nd8 + min(cap, NC)`, preservando RM e TR individuais, 1 evento por alvo.
  */
 export function resolveInflictMassPlan(request: InflictMassRequest): InflictMassResolutionResult {
-  const dup = checkR2Idempotency(request.actionId, request.processedActionIds);
-  if (dup) return dup;
+  const execCheck = validateR2ExecutionContext(request.execution);
+  if (!execCheck.ok) return execCheck;
+
+  const perceptionCheck = validateAuthoritativePerception(request.perception, request.actor);
+  if (!perceptionCheck.ok) return perceptionCheck;
+
+  const { execution } = execCheck;
+  const { perception } = perceptionCheck;
 
   const canonical = canonicalizeR2SpellId(request.spellId);
   if (!isR2InflictMassSpellId(canonical)) {
@@ -206,6 +214,7 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
     canonical,
     request.origin,
     Boolean(request.defensive),
+    request.hostOrigin,
   );
   if (!originCheck.ok) return originCheck;
 
@@ -219,12 +228,13 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
     spellId: canonical,
     targetIds: request.targetIds,
     effectiveCl: cl,
-    perceivedTargetIds: request.perceivedTargetIds,
+    perception,
   });
   if (!targetsCheck.ok) return targetsCheck;
 
   const { state, actor } = request;
-  const requiredRolls: R2RollRequirement[] = [];
+  const requiredRolls: R2HostPrivateRollRequirement[] = [];
+  const usedRollSourcesByKey: Record<string, string> = {};
   const srResults = new Map<
     string,
     Exclude<ReturnType<typeof evaluateAuthoritativeSrCheck>, { status: "needs-roll" } | R2ValidationFailure>
@@ -235,6 +245,8 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
   >();
 
   let needsSharedEnergyRoll = false;
+  const targetSnapshotIds = targetsCheck.targets.map((t) => t.combatant.id);
+  const dmgKey = `damage:${canonical}`;
 
   // Fase 1: Avaliar imunidades, antimágia, RM e TR de todos os alvos sem emitir nenhum evento ainda.
   for (const { combatant: target, classification } of targetsCheck.targets) {
@@ -242,23 +254,28 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
     if (classification === "construct") continue;
     if (classification === "living" && hasDeathWardProtection(target).active) continue;
 
+    const srKey = `sr:${target.id}`;
     const srEval = evaluateAuthoritativeSrCheck({
       state,
       actor,
       target,
       spec,
       effectiveCl: cl,
+      perceivedByCaster: true,
       loweredVoluntarily: hasIdInCollection(request.loweredSrTargetIds, target.id),
       injectedRoll: request.rolls?.srChecks?.find((r) => r.targetId === target.id),
     });
     if ("ok" in srEval) return srEval;
     if (srEval.status === "needs-roll") {
       requiredRolls.push({
+        visibility: "host-private",
+        rollKey: srKey,
         kind: "spell-resistance",
         spellId: canonical,
         casterId: actor.id,
         targetId: target.id,
         targetName: target.name,
+        perceivedByCaster: true,
         casterLevel: cl,
         penetrationBonus: srEval.penetration,
         effectiveSr: srEval.effectiveSr,
@@ -268,11 +285,15 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
       continue;
     }
     srResults.set(target.id, srEval);
+    if (srEval.status === "resolved" && srEval.record.rollSourceId) {
+      usedRollSourcesByKey[srKey] = srEval.record.rollSourceId;
+    }
     if (srEval.record.resisted) continue;
 
     if (classification === "undead") {
       const unwilling = hasIdInCollection(request.unwillingUndeadTargetIds, target.id);
       if (unwilling) {
+        const saveKey = `save:will:${target.id}`;
         const saveEval = evaluateAuthoritativeSave({
           state,
           actor,
@@ -286,16 +307,20 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
             halfOnSave: false,
             evasionEligible: false,
           },
+          perceivedByCaster: true,
           injectedRoll: request.rolls?.saves?.find((r) => r.targetId === target.id),
         });
         if ("ok" in saveEval) return saveEval;
         if (saveEval.status === "needs-roll") {
           requiredRolls.push({
+            visibility: "host-private",
+            rollKey: saveKey,
             kind: "save",
             spellId: canonical,
             casterId: actor.id,
             targetId: target.id,
             targetName: target.name,
+            perceivedByCaster: true,
             saveType: "will",
             dc: origin.saveDc,
             bonus: saveEval.bonus,
@@ -308,6 +333,7 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
           continue;
         }
         saveResults.set(target.id, saveEval);
+        if (saveEval.record.rollSourceId) usedRollSourcesByKey[saveKey] = saveEval.record.rollSourceId;
         if (!saveEval.record.passed) {
           needsSharedEnergyRoll = true;
         }
@@ -317,8 +343,8 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
       continue;
     }
 
-    // Alvo vivo não imune e não resistiu à RM: exige Vontade metade e roll de dano.
     needsSharedEnergyRoll = true;
+    const saveKey = `save:will:${target.id}`;
     const saveEval = evaluateAuthoritativeSave({
       state,
       actor,
@@ -332,16 +358,20 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
         halfOnSave: true,
         evasionEligible: false,
       },
+      perceivedByCaster: true,
       injectedRoll: request.rolls?.saves?.find((r) => r.targetId === target.id),
     });
     if ("ok" in saveEval) return saveEval;
     if (saveEval.status === "needs-roll") {
       requiredRolls.push({
+        visibility: "host-private",
+        rollKey: saveKey,
         kind: "save",
         spellId: canonical,
         casterId: actor.id,
         targetId: target.id,
         targetName: target.name,
+        perceivedByCaster: true,
         saveType: "will",
         dc: origin.saveDc,
         bonus: saveEval.bonus,
@@ -354,10 +384,13 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
       continue;
     }
     saveResults.set(target.id, saveEval);
+    if (saveEval.record.rollSourceId) usedRollSourcesByKey[saveKey] = saveEval.record.rollSourceId;
   }
 
   if (needsSharedEnergyRoll && !request.rolls?.damageRoll) {
     requiredRolls.unshift({
+      visibility: "host-private",
+      rollKey: dmgKey,
       kind: "damage",
       spellId: canonical,
       diceCount: meta.diceCount,
@@ -371,12 +404,22 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
   }
 
   if (requiredRolls.length > 0) {
+    const frozenPlan = buildR2FrozenRollPlan({
+      execution,
+      origin,
+      casterId: actor.id,
+      targetSnapshotIds,
+      requiredRollKeys: requiredRolls.map((r) => r.rollKey),
+      contextTag: `inflict-mass:${canonical}`,
+    });
     return {
       ok: true,
+      visibility: "host-private",
       status: "needs-rolls",
       spellId: canonical,
       origin,
       aooContract,
+      frozenPlan,
       requiredRolls,
       events: [],
       shouldSpendSlot: false,
@@ -386,7 +429,6 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
     };
   }
 
-  // Valida a rolagem única se necessária ou se fornecida.
   let rolledDice: { sides: number; value: number }[] = [];
   let diceTotal = 0;
   let rollSourceId = "not-rolled-all-immune-or-resisted";
@@ -401,6 +443,7 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
     rolledDice = validRoll.dice;
     diceTotal = validRoll.total;
     rollSourceId = request.rolls.damageRoll.rollSourceId;
+    usedRollSourcesByKey[dmgKey] = rollSourceId;
   } else if (needsSharedEnergyRoll) {
     return r2Failure(
       "INVALID_ROLL_PAYLOAD",
@@ -408,17 +451,33 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
     );
   }
 
+  const currentPlan = buildR2FrozenRollPlan({
+    execution,
+    origin,
+    casterId: actor.id,
+    targetSnapshotIds,
+    requiredRollKeys: Object.keys(usedRollSourcesByKey),
+    contextTag: `inflict-mass:${canonical}`,
+  });
+  const lockCheck = verifyFrozenPlanAndRollSources({
+    execution,
+    currentPlan,
+    rolls: request.rolls,
+    usedRollSourcesByKey,
+  });
+  if (!lockCheck.ok) return lockCheck;
+
   const baseAmount = needsSharedEnergyRoll || request.rolls?.damageRoll ? diceTotal + clBonus : 0;
   const outcomes: InflictMassTargetOutcome[] = [];
-  const events: R2PlannedEvent[] = [];
+  const events: R2HostPrivatePlannedEvent[] = [];
 
-  // Fase 2: Montar resultados finais e eventos individuais (1 evento de dano/cura por alvo afetado).
   for (const { combatant: target, classification } of targetsCheck.targets) {
     if (hasAntimagicSuppressionAt(state, target)) {
       const msg = `${target.name} está dentro de um Campo Antimagia; ${spec.namePt} é suprimida.`;
       outcomes.push({
         targetId: target.id,
         targetName: target.name,
+        perceivedByCaster: true,
         classification,
         verdict: "suppressed-antimagic",
         baseAmount: 0,
@@ -432,7 +491,14 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
         immuneReason: "Campo Antimagia",
         summaryPt: msg,
       });
-      events.push({ type: "info", actorId: actor.id, targetId: target.id, message: msg });
+      events.push({
+        visibility: "host-private",
+        hiddenFromPlayers: false,
+        type: "info",
+        actorId: actor.id,
+        targetId: target.id,
+        message: msg,
+      });
       continue;
     }
 
@@ -441,6 +507,7 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
       outcomes.push({
         targetId: target.id,
         targetName: target.name,
+        perceivedByCaster: true,
         classification,
         verdict: "immune-construct",
         baseAmount: 0,
@@ -454,7 +521,14 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
         immuneReason: "constructo imune a energia negativa",
         summaryPt: msg,
       });
-      events.push({ type: "info", actorId: actor.id, targetId: target.id, message: msg });
+      events.push({
+        visibility: "host-private",
+        hiddenFromPlayers: false,
+        type: "info",
+        actorId: actor.id,
+        targetId: target.id,
+        message: msg,
+      });
       continue;
     }
 
@@ -468,6 +542,7 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
         outcomes.push({
           targetId: target.id,
           targetName: target.name,
+          perceivedByCaster: true,
           classification,
           verdict: "immune-death-ward",
           baseAmount: 0,
@@ -481,7 +556,14 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
           immuneReason: reason,
           summaryPt: msg,
         });
-        events.push({ type: "info", actorId: actor.id, targetId: target.id, message: msg });
+        events.push({
+          visibility: "host-private",
+          hiddenFromPlayers: false,
+          type: "info",
+          actorId: actor.id,
+          targetId: target.id,
+          message: msg,
+        });
         continue;
       }
     }
@@ -493,6 +575,7 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
       outcomes.push({
         targetId: target.id,
         targetName: target.name,
+        perceivedByCaster: true,
         classification,
         verdict: "resisted-sr",
         baseAmount: 0,
@@ -518,6 +601,7 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
           outcomes.push({
             targetId: target.id,
             targetName: target.name,
+            perceivedByCaster: true,
             classification,
             verdict: "undead-refused-save",
             baseAmount,
@@ -541,6 +625,7 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
       outcomes.push({
         targetId: target.id,
         targetName: target.name,
+        perceivedByCaster: true,
         classification,
         verdict: "healed-undead",
         baseAmount,
@@ -556,6 +641,8 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
         summaryPt: msg,
       });
       events.push({
+        visibility: "host-private",
+        hiddenFromPlayers: false,
         type: "heal",
         actorId: actor.id,
         targetId: target.id,
@@ -576,7 +663,6 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
       continue;
     }
 
-    // Criatura viva: dano de energia negativa (Vontade reduz à metade).
     const saveEval = saveResults.get(target.id)!;
     events.push(saveEval.event);
     const postSaveAmount = saveEval.record.passed ? Math.floor(baseAmount / 2) : baseAmount;
@@ -585,6 +671,7 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
     outcomes.push({
       targetId: target.id,
       targetName: target.name,
+      perceivedByCaster: true,
       classification,
       verdict: "damaged-living",
       baseAmount,
@@ -600,6 +687,8 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
       summaryPt: msg,
     });
     events.push({
+      visibility: "host-private",
+      hiddenFromPlayers: false,
       type: "damage",
       actorId: actor.id,
       targetId: target.id,
@@ -624,10 +713,12 @@ export function resolveInflictMassPlan(request: InflictMassRequest): InflictMass
 
   return {
     ok: true,
+    visibility: "host-private",
     status: "resolved",
     spellId: canonical,
     origin,
     aooContract,
+    executionReceipt: lockCheck.receipt,
     rangeFeet: targetsCheck.rangeFeet,
     maxTargets: targetsCheck.maxTargets,
     maxSpreadFeet: 30,

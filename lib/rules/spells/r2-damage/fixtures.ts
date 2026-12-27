@@ -1,6 +1,11 @@
 import { makeCombatant } from "../../combat/factory";
 import type { ArenaMap, CombatState, Combatant, Position } from "../../types";
-import type { ShatterObjectDescriptor } from "./types";
+import type {
+  R2ActionExecutionContext,
+  R2AuthoritativePerceptionContext,
+  R2HostVerifiedOriginContext,
+  ShatterObjectDescriptor,
+} from "./types";
 
 /**
  * Fixtures 100% sintéticas para validação pura de R2 (Clérigo NC 13, Clérigo Repreensão NC 13/18,
@@ -438,6 +443,44 @@ export function makeShatterObject(
   overrides: Partial<ShatterObjectDescriptor> & Pick<ShatterObjectDescriptor, "objectId" | "name" | "position">,
 ): ShatterObjectDescriptor {
   return {
+    ...overrides,
+  };
+}
+
+let syntheticActionSeq = 0;
+
+export function makeHostExecution(
+  overrides: Partial<R2ActionExecutionContext> = {},
+): R2ActionExecutionContext {
+  syntheticActionSeq += 1;
+  return {
+    actionId: overrides.actionId ?? `syn-act-${syntheticActionSeq}`,
+    stateRevision: overrides.stateRevision ?? "syn-rev-1",
+    ...(overrides.appliedActionIds ? { appliedActionIds: overrides.appliedActionIds } : {}),
+    ...(overrides.consumedRollSourceIds ? { consumedRollSourceIds: overrides.consumedRollSourceIds } : {}),
+    ...(overrides.frozenPlan ? { frozenPlan: overrides.frozenPlan } : {}),
+  };
+}
+
+export function makeHostPerception(
+  actor: Pick<Combatant, "id">,
+  perceivedCombatantIds: readonly string[] | ReadonlySet<string>,
+  opts: { visionRevision?: string; perceivedObjectIds?: readonly string[] | ReadonlySet<string> } = {},
+): R2AuthoritativePerceptionContext {
+  return {
+    verifiedByHost: true,
+    viewerActorId: actor.id,
+    visionRevision: opts.visionRevision ?? "syn-vis-1",
+    perceivedCombatantIds,
+    ...(opts.perceivedObjectIds ? { perceivedObjectIds: opts.perceivedObjectIds } : {}),
+  };
+}
+
+export function makeHostOrigin(
+  overrides: Omit<R2HostVerifiedOriginContext, "verifiedByHost"> = {},
+): R2HostVerifiedOriginContext {
+  return {
+    verifiedByHost: true,
     ...overrides,
   };
 }

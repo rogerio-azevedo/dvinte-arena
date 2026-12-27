@@ -29,13 +29,19 @@ import {
 import { activeNegativeLevels, effectiveSpellResistance } from "../p1b-rules";
 import { canonicalizeR2SpellId, getR2SpellSpec, isR2InflictMassSpellId, isR2SpellId } from "./specs";
 import type {
+  R2ActionExecutionContext,
   R2AooAndAntimagicContract,
   R2AuthoritativeD20Roll,
   R2AuthoritativeDiceRoll,
+  R2AuthoritativePerceptionContext,
   R2AuthoritativeSaveRoll,
   R2CastOriginRequest,
   R2EnergyAbsorptionDelta,
-  R2PlannedEvent,
+  R2ExecutionReceipt,
+  R2FrozenRollPlan,
+  R2HostPrivatePlannedEvent,
+  R2HostVerifiedOriginContext,
+  R2ProvidedRolls,
   R2SaveResolutionRecord,
   R2SpellSpec,
   R2SrResolutionRecord,
@@ -44,6 +50,13 @@ import type {
   R2ValidationFailure,
 } from "./types";
 
+/** Mensagem estritamente genérica para alvo não percebido/inexistente (zero vazamento de nome, ID ou existência). */
+export const GENERIC_UNPERCEIVED_TARGET_ERROR =
+  "Alvo selecionado indisponível ou fora da percepção atual." as const;
+
+export const GENERIC_UNPERCEIVED_OBJECT_ERROR =
+  "Objeto selecionado indisponível ou fora da percepção atual." as const;
+
 export function r2Failure(
   code: R2ValidationErrorCode,
   error: string,
@@ -51,6 +64,7 @@ export function r2Failure(
 ): R2ValidationFailure {
   return {
     ok: false,
+    visibility: "host-private",
     status: code === "CASTER_IN_ANTIMAGIC" || code === "FORM_BLOCKS_CASTING" ? "blocked" : "invalid",
     code,
     error,
@@ -71,20 +85,248 @@ export function hasIdInCollection(
 }
 
 /**
- * Proteção pura de idempotência contra duplo clique/retry antes de qualquer efeito ou gasto de slot.
+ * Valida obrigatoriamente o contexto de execução/CAS (`actionId`, `stateRevision`, bloqueio de aplicação dupla).
  */
-export function checkR2Idempotency(
-  actionId: string | undefined,
-  processedActionIds: ReadonlySet<string> | readonly string[] | undefined,
-): R2ValidationFailure | null {
-  if (!actionId || !processedActionIds) return null;
-  if (hasIdInCollection(processedActionIds, actionId)) {
+export function validateR2ExecutionContext(
+  execution: R2ActionExecutionContext | undefined,
+): { ok: true; execution: R2ActionExecutionContext } | R2ValidationFailure {
+  if (!execution || typeof execution !== "object") {
     return r2Failure(
-      "DUPLICATE_ACTION",
-      `Ação ${actionId} já foi processada; tentativa repetida ignorada sem duplicar dano ou gastar espaço novamente.`,
+      "EXECUTION_CONTEXT_REQUIRED",
+      "Contexto autoritativo de execução (actionId e stateRevision) é obrigatório.",
     );
   }
+  if (typeof execution.actionId !== "string" || execution.actionId.trim().length === 0) {
+    return r2Failure("EXECUTION_CONTEXT_REQUIRED", "actionId não vazio é obrigatório.");
+  }
+  if (typeof execution.stateRevision !== "string" || execution.stateRevision.trim().length === 0) {
+    return r2Failure("EXECUTION_CONTEXT_REQUIRED", "stateRevision não vazio é obrigatório.");
+  }
+  if (hasIdInCollection(execution.appliedActionIds, execution.actionId)) {
+    return r2Failure(
+      "DUPLICATE_ACTION",
+      "Ação já foi processada neste encontro; aplicação dupla bloqueada.",
+    );
+  }
+  return { ok: true, execution };
+}
+
+/**
+ * Valida obrigatoriamente o contexto autoritativo de percepção computado pelo host.
+ * Falha fechado se ausente, não verificado pelo host ou pertencente a outro ator.
+ */
+export function validateAuthoritativePerception(
+  perception: R2AuthoritativePerceptionContext | undefined,
+  actor: Pick<Combatant, "id">,
+): { ok: true; perception: R2AuthoritativePerceptionContext } | R2ValidationFailure {
+  if (!perception || typeof perception !== "object" || perception.verifiedByHost !== true) {
+    return r2Failure(
+      "PERCEPTION_CONTEXT_REQUIRED",
+      "Contexto autoritativo de percepção verificado pelo host é obrigatório.",
+    );
+  }
+  if (perception.viewerActorId !== actor.id) {
+    return r2Failure(
+      "PERCEPTION_CONTEXT_REQUIRED",
+      "Contexto de percepção não corresponde ao conjurador da ação.",
+    );
+  }
+  if (typeof perception.visionRevision !== "string" || perception.visionRevision.trim().length === 0) {
+    return r2Failure(
+      "PERCEPTION_CONTEXT_REQUIRED",
+      "Revisão de visão autoritativa ausente no contexto de percepção.",
+    );
+  }
+  const validCollection =
+    perception.perceivedCombatantIds instanceof Set || Array.isArray(perception.perceivedCombatantIds);
+  if (!validCollection) {
+    return r2Failure(
+      "PERCEPTION_CONTEXT_REQUIRED",
+      "Lista autoritativa de entidades percebidas inválida.",
+    );
+  }
+  return { ok: true, perception };
+}
+
+/**
+ * Gate fail-closed para seleção direta de combatente.
+ * Avaliado ANTES de consultar propriedades do combatente no estado; em falha nunca revela nome, ID ou existência.
+ */
+export function assertDirectCombatantPerceived(
+  perception: R2AuthoritativePerceptionContext,
+  targetId: string,
+): R2ValidationFailure | null {
+  if (!hasIdInCollection(perception.perceivedCombatantIds, targetId)) {
+    return r2Failure("TARGET_NOT_PERCEIVED", GENERIC_UNPERCEIVED_TARGET_ERROR);
+  }
   return null;
+}
+
+/**
+ * Gate fail-closed para seleção direta de objeto não atendido.
+ * Exige `perceivedObjectIds` explícito do host; em falha nunca revela nome, ID ou existência.
+ */
+export function assertDirectObjectPerceived(
+  perception: R2AuthoritativePerceptionContext,
+  objectId: string,
+): R2ValidationFailure | null {
+  if (
+    !perception.perceivedObjectIds ||
+    !hasIdInCollection(perception.perceivedObjectIds, objectId)
+  ) {
+    return r2Failure("TARGET_NOT_PERCEIVED", GENERIC_UNPERCEIVED_OBJECT_ERROR);
+  }
+  return null;
+}
+
+/**
+ * Hash determinístico FNV-1a 32-bit em hex (puro, sem crypto assíncrono nem RNG)
+ * para assinatura de plano congelado por ação e revisão.
+ */
+function deterministicFingerprint(parts: readonly string[]): string {
+  const payload = parts.join("|");
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < payload.length; i += 1) {
+    hash ^= payload.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return `r2fp:${hash.toString(16).padStart(8, "0")}`;
+}
+
+export function buildR2FrozenRollPlan(input: {
+  execution: R2ActionExecutionContext;
+  origin: R2ValidatedOrigin;
+  casterId: string;
+  targetSnapshotIds: readonly string[];
+  requiredRollKeys: readonly string[];
+  contextTag: string;
+  boundRollSourceIds?: Readonly<Record<string, string>>;
+}): R2FrozenRollPlan {
+  const sortedTargets = [...input.targetSnapshotIds];
+  const sortedRollKeys = [...input.requiredRollKeys];
+  // Assinatura imutável do plano congelado (estável entre fase RM -> fase dano/TR -> resolução final).
+  const fingerprint = deterministicFingerprint([
+    input.execution.actionId,
+    input.execution.stateRevision,
+    input.origin.spellId,
+    input.casterId,
+    input.origin.preparedEntryId ?? "spontaneous",
+    String(input.origin.effectiveCasterLevel),
+    String(input.origin.saveDc),
+    input.contextTag,
+    sortedTargets.join(","),
+  ]);
+  return {
+    visibility: "host-private",
+    planId: `r2plan:${input.execution.actionId}:${input.execution.stateRevision}:${input.origin.spellId}`,
+    actionId: input.execution.actionId,
+    stateRevision: input.execution.stateRevision,
+    spellId: input.origin.spellId,
+    casterId: input.casterId,
+    ...(input.origin.preparedEntryId ? { preparedEntryId: input.origin.preparedEntryId } : {}),
+    effectiveCasterLevel: input.origin.effectiveCasterLevel,
+    saveDc: input.origin.saveDc,
+    targetSnapshotIds: sortedTargets,
+    requiredRollKeys: sortedRollKeys,
+    ...(input.boundRollSourceIds ? { boundRollSourceIds: { ...input.boundRollSourceIds } } : {}),
+    fingerprint,
+  };
+}
+
+/**
+ * Verifica integridade do plano congelado (`actionId`, `stateRevision`, `fingerprint` e bindings de `rollSourceId`)
+ * e impede reuso/duplicação de fontes de rolagem tanto dentro da mesma ação quanto entre ações anteriores.
+ */
+export function verifyFrozenPlanAndRollSources(input: {
+  execution: R2ActionExecutionContext;
+  currentPlan: R2FrozenRollPlan;
+  rolls: R2ProvidedRolls | undefined;
+  /** Mapa `rollKey -> rollSourceId` efetivamente utilizados nesta resolução. */
+  usedRollSourcesByKey: Readonly<Record<string, string>>;
+}): { ok: true; receipt: R2ExecutionReceipt } | R2ValidationFailure {
+  const { execution, currentPlan, usedRollSourcesByKey } = input;
+  const frozen = execution.frozenPlan;
+
+  if (frozen) {
+    if (frozen.actionId !== execution.actionId) {
+      return r2Failure(
+        "FROZEN_PLAN_MISMATCH",
+        "Plano congelado pertence a outro actionId; resolução rejeitada.",
+      );
+    }
+    if (frozen.stateRevision !== execution.stateRevision) {
+      return r2Failure(
+        "PLAN_REVISION_MISMATCH",
+        "Revisão do estado divergiu do plano congelado; revalide a ação antes de aplicar.",
+      );
+    }
+    if (
+      frozen.spellId !== currentPlan.spellId ||
+      frozen.casterId !== currentPlan.casterId ||
+      frozen.effectiveCasterLevel !== currentPlan.effectiveCasterLevel ||
+      frozen.saveDc !== currentPlan.saveDc ||
+      frozen.preparedEntryId !== currentPlan.preparedEntryId ||
+      frozen.targetSnapshotIds.join(",") !== currentPlan.targetSnapshotIds.join(",") ||
+      frozen.fingerprint !== currentPlan.fingerprint
+    ) {
+      return r2Failure(
+        "FROZEN_PLAN_MISMATCH",
+        "Parâmetros efetivos (origem, NC, CD, geometria ou alvos) divergiram do plano congelado.",
+      );
+    }
+    if (frozen.boundRollSourceIds) {
+      for (const [rollKey, providedSourceId] of Object.entries(usedRollSourcesByKey)) {
+        const expectedSourceId = frozen.boundRollSourceIds[rollKey];
+        if (!expectedSourceId || providedSourceId !== expectedSourceId) {
+          return r2Failure(
+            "FROZEN_PLAN_MISMATCH",
+            "Fonte de rolagem não corresponde ao pedido congelado para esta ação.",
+          );
+        }
+      }
+    }
+  }
+
+  // Verifica unicidade e não-reuso de todos os `rollSourceId` efetivamente fornecidos na requisição.
+  const allProvidedSourceIds: string[] = [];
+  if (input.rolls?.damageRoll?.rollSourceId) {
+    allProvidedSourceIds.push(input.rolls.damageRoll.rollSourceId);
+  }
+  for (const r of input.rolls?.srChecks ?? []) {
+    if (r.rollSourceId) allProvidedSourceIds.push(r.rollSourceId);
+  }
+  for (const r of input.rolls?.saves ?? []) {
+    if (r.rollSourceId) allProvidedSourceIds.push(r.rollSourceId);
+  }
+
+  const seenInAction = new Set<string>();
+  for (const srcId of allProvidedSourceIds) {
+    if (seenInAction.has(srcId)) {
+      return r2Failure(
+        "DUPLICATE_ROLL_SOURCE",
+        "Fonte de rolagem duplicada na mesma ação; cada rolagem autoritativa exige rollSourceId único.",
+      );
+    }
+    seenInAction.add(srcId);
+    if (hasIdInCollection(execution.consumedRollSourceIds, srcId)) {
+      return r2Failure(
+        "ROLL_SOURCE_ALREADY_CONSUMED",
+        "Fonte de rolagem já foi consumida por uma ação anterior; replay bloqueado.",
+      );
+    }
+  }
+
+  const consumedRollSourceIds = Object.values(usedRollSourcesByKey);
+  return {
+    ok: true,
+    receipt: {
+      actionId: execution.actionId,
+      stateRevision: execution.stateRevision,
+      planFingerprint: frozen?.fingerprint ?? currentPlan.fingerprint,
+      consumedRollSourceIds,
+      idempotencyKey: `${execution.actionId}@${execution.stateRevision}`,
+    },
+  };
 }
 
 export function isCasterAbleToCast(actor: Combatant): string | null {
@@ -164,9 +406,34 @@ export function evaluateR2AooAndAntimagicContract(
   };
 }
 
+function resolveCanonicalRawCasterLevel(
+  baseCl: number,
+  hostOrigin: R2HostVerifiedOriginContext | undefined,
+): { ok: true; rawCl: number } | R2ValidationFailure {
+  if (hostOrigin?.canonicalCasterLevelOverride !== undefined) {
+    if (hostOrigin.verifiedByHost !== true) {
+      return r2Failure(
+        "HOST_ORIGIN_CONTEXT_REQUIRED",
+        "Override de nível de conjurador exige contexto verificado pelo host.",
+      );
+    }
+    const ov = hostOrigin.canonicalCasterLevelOverride;
+    if (!Number.isInteger(ov) || ov < 1) {
+      return r2Failure("INVALID_ORIGIN", "Override canônico de NC inválido.");
+    }
+    return { ok: true, rawCl: ov };
+  }
+  if (!Number.isFinite(baseCl) || baseCl < 1) {
+    return r2Failure("INVALID_ORIGIN", "Nível de conjurador canônico ausente ou inválido.");
+  }
+  return { ok: true, rawCl: Math.floor(baseCl) };
+}
+
 /**
- * Valida origem completa da conjuração (lista, círculo, slot exato, domínio, Anyspell,
- * conversão espontânea de Inflict somente quando autorizada, atributo mínimo, forma e NC efetivo).
+ * Valida origem canônica estrita da conjuração:
+ * - Zero promoção de fallback legado (`actor.spells` nunca substitui `preparedEntries` em conjuração preparada).
+ * - Exige `preparedEntryId` explícito, não gasto (`spent === false`), executável (`executable === true`) e progressão canônica.
+ * - Domínios, autorização de conversão espontânea de Inflict e overrides de NC vêm EXCLUSIVAMENTE de `hostOrigin` (`verifiedByHost: true`).
  */
 export function validateR2CastOrigin(
   state: Pick<CombatState, "map" | "combatants">,
@@ -174,12 +441,21 @@ export function validateR2CastOrigin(
   rawSpellId: string,
   originReq: R2CastOriginRequest = {},
   defensive = false,
+  hostOrigin?: R2HostVerifiedOriginContext,
 ): { ok: true; origin: R2ValidatedOrigin; aooContract: R2AooAndAntimagicContract } | R2ValidationFailure {
   const canonical = canonicalizeR2SpellId(rawSpellId);
   if (!isR2SpellId(canonical)) {
     return r2Failure("UNKNOWN_R2_SPELL", `Magia não pertence ao lote R2: ${rawSpellId}.`);
   }
   const spec = getR2SpellSpec(canonical);
+
+  // Rejeita `hostOrigin` fornecido sem marca de verificação do servidor.
+  if (hostOrigin !== undefined && hostOrigin.verifiedByHost !== true) {
+    return r2Failure(
+      "HOST_ORIGIN_CONTEXT_REQUIRED",
+      "Contexto de origem do servidor inválido (verifiedByHost obrigatório).",
+    );
+  }
 
   const incapacitationErr = isCasterAbleToCast(actor);
   if (incapacitationErr) {
@@ -208,12 +484,16 @@ export function validateR2CastOrigin(
         `${spec.namePt} não é elegível para conversão espontânea de Infligir Ferimentos.`,
       );
     }
-    const channelsNegative =
-      actor.turnUndeadMode === "rebuke" && originReq.allowSpontaneousInflictConversion !== false;
-    if (!channelsNegative) {
+    if (!hostOrigin || hostOrigin.verifiedByHost !== true || hostOrigin.spontaneousInflictAuthorized !== true) {
       return r2Failure(
         "SPONTANEOUS_CONVERSION_FORBIDDEN",
-        `${actor.name} não canaliza energia negativa (repreensão de mortos-vivos) e não pode converter magias espontaneamente em ${spec.namePt}.`,
+        "Conversão espontânea de Infligir Ferimentos exige autorização canônica verificada pelo host.",
+      );
+    }
+    if (actor.turnUndeadMode !== "rebuke") {
+      return r2Failure(
+        "SPONTANEOUS_CONVERSION_FORBIDDEN",
+        `${actor.name} não canaliza energia negativa (repreensão de mortos-vivos).`,
       );
     }
     if (actor.alignment?.endsWith("B")) {
@@ -228,7 +508,7 @@ export function validateR2CastOrigin(
     if (!clericProg) {
       return r2Failure(
         "INVALID_ORIGIN",
-        `${actor.name} não possui progressão divina preparada de Clérigo para conversão espontânea de ${spec.namePt}.`,
+        `${actor.name} não possui progressão divina preparada de Clérigo para conversão espontânea.`,
       );
     }
     if (!originReq.preparedEntryId) {
@@ -238,10 +518,10 @@ export function validateR2CastOrigin(
       );
     }
     const sacrificed = actor.preparedEntries?.find((e) => e.entryId === originReq.preparedEntryId);
-    if (!sacrificed || sacrificed.spent) {
+    if (!sacrificed || sacrificed.spent || !sacrificed.executable) {
       return r2Failure(
         "PREPARED_ENTRY_UNAVAILABLE",
-        `Espaço preparado ${originReq.preparedEntryId} indisponível ou já gasto.`,
+        `Espaço preparado ${originReq.preparedEntryId} indisponível, não executável ou já gasto.`,
       );
     }
     if (sacrificed.progressionId !== "cleric") {
@@ -260,7 +540,7 @@ export function validateR2CastOrigin(
     if (nativeCircle === undefined || sacrificed.circle < nativeCircle) {
       return r2Failure(
         "INVALID_ORIGIN",
-        `${spec.namePt} requer sacrificar um espaço normal de Clérigo de ${nativeCircle}º círculo ou superior (recebido: ${sacrificed.circle}º).`,
+        `${spec.namePt} requer sacrificar espaço normal de Clérigo de ${nativeCircle}º círculo ou superior (recebido: ${sacrificed.circle}º).`,
       );
     }
     if (sacrificed.circle > clericProg.maxUnlockedCircle || nativeCircle > clericProg.maxUnlockedCircle) {
@@ -273,12 +553,13 @@ export function validateR2CastOrigin(
     if (abilityScore < 10 + nativeCircle) {
       return r2Failure(
         "ABILITY_TOO_LOW",
-        `Atributo de conjuração insuficiente (${clericProg.spellAbility.toUpperCase()} ${abilityScore} < ${10 + nativeCircle}) para ${spec.namePt}.`,
+        `Atributo de conjuração insuficiente (${clericProg.spellAbility.toUpperCase()} ${abilityScore} < ${10 + nativeCircle}).`,
       );
     }
-    const rawCl = originReq.casterLevelOverride ?? clericProg.casterLevel;
+    const clCheck = resolveCanonicalRawCasterLevel(clericProg.casterLevel, hostOrigin);
+    if (!clCheck.ok) return clCheck;
     const neg = activeNegativeLevels(actor);
-    const effectiveCl = Math.max(1, Math.floor(rawCl) - neg);
+    const effectiveCl = Math.max(1, clCheck.rawCl - neg);
     const aooContract = evaluateR2AooAndAntimagicContract(state, actor, nativeCircle, defensive);
     if (aooContract.casterInAntimagic) {
       return r2Failure(
@@ -298,7 +579,7 @@ export function validateR2CastOrigin(
         effectiveCircle: nativeCircle,
         slotCircleSpent: sacrificed.circle,
         spellAbility: clericProg.spellAbility,
-        rawCasterLevel: Math.floor(rawCl),
+        rawCasterLevel: clCheck.rawCl,
         negativeLevelPenalty: neg,
         effectiveCasterLevel: effectiveCl,
         saveDc: 10 + nativeCircle + abMod + focus,
@@ -319,22 +600,23 @@ export function validateR2CastOrigin(
     };
   }
 
-  // --- Caso 2: Conjurador Espontâneo (Feiticeiro / Bardo) ---
+  // --- Caso 2: Conjurador Espontâneo (Feiticeiro / Bardo) — exige progressão canônica ---
   if (castMode === "spontaneous-slot") {
-    const prog =
-      (originReq.progressionListId
-        ? actor.casterProgressions?.find((p) => p.listId === originReq.progressionListId)
-        : actor.casterProgressions?.find((p) => p.casting === "spontaneous")) ?? undefined;
-    const listId = originReq.progressionListId ?? prog?.listId ?? actor.classId;
-    if (!listId) {
-      return r2Failure("INVALID_ORIGIN", `Progressão espontânea não informada para ${spec.namePt}.`);
-    }
-    const nativeCircle = spec.levelsByList[listId];
-    if (nativeCircle === undefined) {
+    const spontaneousProgs = (actor.casterProgressions ?? []).filter((p) => p.casting === "spontaneous");
+    const prog = hostOrigin?.canonicalProgressionListId
+      ? spontaneousProgs.find((p) => p.listId === hostOrigin.canonicalProgressionListId)
+      : spontaneousProgs.length === 1
+        ? spontaneousProgs[0]
+        : undefined;
+    if (!prog) {
       return r2Failure(
         "INVALID_ORIGIN",
-        `${spec.namePt} não pertence à lista conjuradora ${listId}.`,
+        `Progressão espontânea canônica ausente ou ambígua para ${actor.name}.`,
       );
+    }
+    const nativeCircle = spec.levelsByList[prog.listId];
+    if (nativeCircle === undefined) {
+      return r2Failure("INVALID_ORIGIN", `${spec.namePt} não pertence à lista conjuradora ${prog.listId}.`);
     }
     const knowsSpell = actor.spells.some((s) => canonicalizeR2SpellId(s.id) === spec.id);
     if (!knowsSpell) {
@@ -344,10 +626,16 @@ export function validateR2CastOrigin(
       );
     }
     const slotCircle = originReq.spontaneousSlotCircle ?? nativeCircle;
-    if (slotCircle < nativeCircle) {
+    if (!Number.isInteger(slotCircle) || slotCircle < nativeCircle) {
       return r2Failure(
         "INVALID_ORIGIN",
-        `Espaço de ${slotCircle}º círculo é inferior ao círculo mínimo (${nativeCircle}º) de ${spec.namePt} para ${listId}.`,
+        `Espaço de ${slotCircle}º círculo é inferior ao círculo mínimo (${nativeCircle}º) de ${spec.namePt} para ${prog.listId}.`,
+      );
+    }
+    if (slotCircle > prog.maxUnlockedCircle) {
+      return r2Failure(
+        "CIRCLE_NOT_UNLOCKED",
+        `Círculo ${slotCircle}º acima do máximo desbloqueado (${prog.maxUnlockedCircle}º) em ${prog.listId}.`,
       );
     }
     const slot = actor.spellSlots.find((s) => s.level === slotCircle && s.remaining > 0);
@@ -357,23 +645,18 @@ export function validateR2CastOrigin(
         `${actor.name} não possui espaço livre de ${slotCircle}º círculo para ${spec.namePt}.`,
       );
     }
-    if (prog && slotCircle > prog.maxUnlockedCircle) {
-      return r2Failure(
-        "CIRCLE_NOT_UNLOCKED",
-        `Círculo ${slotCircle}º acima do máximo desbloqueado (${prog.maxUnlockedCircle}º) para ${listId}.`,
-      );
-    }
-    const spellAbility: Ability = prog?.spellAbility ?? actor.spellAbility;
+    const spellAbility: Ability = prog.spellAbility;
     const abilityScore = effectiveAbilityScore(actor, spellAbility);
     if (abilityScore < 10 + nativeCircle) {
       return r2Failure(
         "ABILITY_TOO_LOW",
-        `Atributo de conjuração insuficiente (${spellAbility.toUpperCase()} ${abilityScore} < ${10 + nativeCircle}) para ${spec.namePt}.`,
+        `Atributo de conjuração insuficiente (${spellAbility.toUpperCase()} ${abilityScore} < ${10 + nativeCircle}).`,
       );
     }
-    const rawCl = originReq.casterLevelOverride ?? prog?.casterLevel ?? actor.casterLevel;
+    const clCheck = resolveCanonicalRawCasterLevel(prog.casterLevel, hostOrigin);
+    if (!clCheck.ok) return clCheck;
     const neg = activeNegativeLevels(actor);
-    const effectiveCl = Math.max(1, Math.floor(rawCl) - neg);
+    const effectiveCl = Math.max(1, clCheck.rawCl - neg);
     const aooContract = evaluateR2AooAndAntimagicContract(state, actor, nativeCircle, defensive);
     if (aooContract.casterInAntimagic) {
       return r2Failure(
@@ -389,11 +672,11 @@ export function validateR2CastOrigin(
       origin: {
         spellId: spec.id,
         castMode: "spontaneous-slot",
-        listId,
+        listId: prog.listId,
         effectiveCircle: nativeCircle,
         slotCircleSpent: slotCircle,
         spellAbility,
-        rawCasterLevel: Math.floor(rawCl),
+        rawCasterLevel: clCheck.rawCl,
         negativeLevelPenalty: neg,
         effectiveCasterLevel: effectiveCl,
         saveDc: 10 + nativeCircle + abMod + focus,
@@ -412,192 +695,92 @@ export function validateR2CastOrigin(
     };
   }
 
-  // --- Caso 3: Conjurador Preparado (Clérigo, Druida, Mago, Algoz, Anyspell) ---
-  const hasAuthEntries = Array.isArray(actor.preparedEntries) && actor.preparedEntries.length > 0;
-  const entry = originReq.preparedEntryId
-    ? actor.preparedEntries?.find((e) => e.entryId === originReq.preparedEntryId)
-    : hasAuthEntries
-      ? actor.preparedEntries?.find(
-          (e) =>
-            canonicalizeR2SpellId(e.spellId) === spec.id &&
-            !e.spent &&
-            !e.viaAnyspell &&
-            !e.preparedMetamagic &&
-            !e.domainRestricted,
-        ) ??
-        actor.preparedEntries?.find(
-          (e) =>
-            canonicalizeR2SpellId(e.spellId) === spec.id &&
-            !e.spent &&
-            !e.viaAnyspell &&
-            !e.preparedMetamagic,
-        )
-      : undefined;
-
-  if (originReq.preparedEntryId && !entry) {
+  // --- Caso 3: Conjurador Preparado — SOMENTE ocorrência canônica exata (ZERO fallback legado) ---
+  if (!Array.isArray(actor.preparedEntries) || actor.preparedEntries.length === 0) {
     return r2Failure(
       "PREPARED_ENTRY_UNAVAILABLE",
-      `Preparação ${originReq.preparedEntryId} não encontrada para ${actor.name}.`,
+      `${actor.name} não possui ocorrências preparadas canônicas (fallback legado desabilitado).`,
     );
   }
-  if ((hasAuthEntries || originReq.requireExactPreparedEntry) && !entry) {
+  if (!originReq.preparedEntryId || originReq.preparedEntryId.trim().length === 0) {
     return r2Failure(
       "PREPARED_ENTRY_UNAVAILABLE",
-      `${actor.name} não possui preparação disponível de ${spec.namePt}.`,
+      `Conjuração preparada de ${spec.namePt} exige preparedEntryId canônico exato.`,
     );
   }
 
-  if (entry) {
-    if (entry.spent) {
-      return r2Failure(
-        "PREPARED_ENTRY_UNAVAILABLE",
-        `Preparação ${entry.entryId} de ${spec.namePt} já foi gasta.`,
-      );
-    }
-    const entryCanonical = canonicalizeR2SpellId(entry.spellId);
-    if (entryCanonical !== spec.id) {
-      return r2Failure(
-        "INVALID_ORIGIN",
-        `Preparação ${entry.entryId} contém ${entry.spellId}, não ${spec.id}.`,
-      );
-    }
+  const entry = actor.preparedEntries.find((e) => e.entryId === originReq.preparedEntryId);
+  if (!entry) {
+    return r2Failure(
+      "PREPARED_ENTRY_UNAVAILABLE",
+      `Preparação ${originReq.preparedEntryId} não encontrada no snapshot do encontro.`,
+    );
+  }
+  if (entry.spent) {
+    return r2Failure(
+      "PREPARED_ENTRY_UNAVAILABLE",
+      `Preparação ${entry.entryId} de ${spec.namePt} já foi gasta.`,
+    );
+  }
+  if (!entry.executable) {
+    return r2Failure(
+      "PREPARED_ENTRY_UNAVAILABLE",
+      `Preparação ${entry.entryId} não está marcada como executável na origem canônica.`,
+    );
+  }
+  if (canonicalizeR2SpellId(entry.spellId) !== spec.id) {
+    return r2Failure(
+      "INVALID_ORIGIN",
+      `Preparação ${entry.entryId} não corresponde à magia solicitada.`,
+    );
+  }
 
-    if (entry.viaAnyspell) {
-      const anyMeta = entry.viaAnyspell;
-      const arcaneCircle = spec.levelsByList[anyMeta.arcaneListId];
-      if (arcaneCircle === undefined) {
-        return r2Failure(
-          "INVALID_ORIGIN",
-          `${spec.namePt} não pertence à lista arcana ${anyMeta.arcaneListId} (Anyspell).`,
-        );
-      }
-      if (anyMeta.arcaneCircle !== arcaneCircle) {
-        return r2Failure(
-          "INVALID_ORIGIN",
-          `Círculo arcano incompatível em Anyspell (${anyMeta.arcaneCircle}º vs ${arcaneCircle}º esperado).`,
-        );
-      }
-      const spellAbility: Ability = anyMeta.spellAbility;
-      const abilityScore = effectiveAbilityScore(actor, spellAbility);
-      if (abilityScore < 10 + arcaneCircle) {
-        return r2Failure(
-          "ABILITY_TOO_LOW",
-          `Atributo insuficiente (${spellAbility.toUpperCase()} ${abilityScore} < ${10 + arcaneCircle}) para conjurar ${spec.namePt} via Anyspell.`,
-        );
-      }
-      const rawCl = originReq.casterLevelOverride ?? anyMeta.casterLevel;
-      const neg = activeNegativeLevels(actor);
-      const effectiveCl = Math.max(1, Math.floor(rawCl) - neg);
-      const aooContract = evaluateR2AooAndAntimagicContract(state, actor, arcaneCircle, defensive);
-      if (aooContract.casterInAntimagic) {
-        return r2Failure(
-          "CASTER_IN_ANTIMAGIC",
-          `${actor.name} está dentro de um Campo Antimagia e não pode conjurar ${spec.namePt}.`,
-          aooContract,
-        );
-      }
-      const abMod = abilityModifier(abilityScore);
-      const focus = spellFocusBonus(actor, spec.school);
-      return {
-        ok: true,
-        origin: {
-          spellId: spec.id,
-          castMode: "prepared",
-          listId: anyMeta.arcaneListId,
-          effectiveCircle: arcaneCircle,
-          slotCircleSpent: entry.circle,
-          spellAbility,
-          rawCasterLevel: Math.floor(rawCl),
-          negativeLevelPenalty: neg,
-          effectiveCasterLevel: effectiveCl,
-          saveDc: 10 + arcaneCircle + abMod + focus,
-          dcBreakdown: {
-            base: 10,
-            spellCircle: arcaneCircle,
-            abilityModifier: abMod,
-            spellFocusBonus: focus,
-          },
-          preparedEntryId: entry.entryId,
-          domainRestricted: true,
-          viaAnyspell: true,
-          anyspellArcaneSpellFailurePercent: anyMeta.hasSomaticComponent
-            ? (actor.arcaneSpellFailurePercent ?? 0)
-            : 0,
-          dmmEligible: false,
-          snapshotPolicy: "encounter-frozen-snapshot",
-        },
-        aooContract,
-      };
-    }
+  const prog = actor.casterProgressions?.find((p) => p.listId === entry.progressionId);
+  if (!prog) {
+    return r2Failure(
+      "INVALID_ORIGIN",
+      `Progressão canônica ${entry.progressionId} ausente na ficha de ${actor.name}.`,
+    );
+  }
 
-    const prog = actor.casterProgressions?.find((p) => p.listId === entry!.progressionId);
-    if (actor.casterProgressions?.length && !prog) {
+  // Subcaso 3A: Anyspell (espaço de domínio substituído por magia arcana)
+  if (entry.viaAnyspell) {
+    const anyMeta = entry.viaAnyspell;
+    if (anyMeta.entryId !== entry.entryId || anyMeta.progressionId !== entry.progressionId) {
+      return r2Failure("INVALID_ORIGIN", "Metadado Anyspell inconsistente com a entrada preparada.");
+    }
+    const arcaneCircle = spec.levelsByList[anyMeta.arcaneListId];
+    if (arcaneCircle === undefined) {
       return r2Failure(
         "INVALID_ORIGIN",
-        `Progressão ${entry.progressionId} não existe na ficha de ${actor.name}.`,
+        `${spec.namePt} não pertence à lista arcana ${anyMeta.arcaneListId} (Anyspell).`,
       );
     }
-
-    let nativeCircle: number | undefined;
-    let resolvedListId = entry.progressionId;
-    if (entry.domainRestricted) {
-      const explicitDomain = originReq.domainId;
-      if (explicitDomain) {
-        nativeCircle = spec.levelsByList[explicitDomain];
-        resolvedListId = explicitDomain;
-      } else {
-        // Verifica se existe ao menos um domínio no SRD onde esta magia existe no círculo nativo/slot.
-        const domainMatches = Object.entries(spec.levelsByList).filter(([k, lvl]) =>
-          k.startsWith("domain:") &&
-          (entry!.nativeDomainCircle !== undefined ? lvl === entry!.nativeDomainCircle : lvl <= entry!.circle),
-        );
-        if (domainMatches.length > 0) {
-          resolvedListId = domainMatches[0]![0];
-          nativeCircle = domainMatches[0]![1];
-        }
-      }
-      if (nativeCircle === undefined) {
-        return r2Failure(
-          "INVALID_ORIGIN",
-          `${spec.namePt} não é elegível para espaço de domínio${originReq.domainId ? ` (${originReq.domainId})` : ""}.`,
-        );
-      }
-    } else {
-      nativeCircle = spec.levelsByList[entry.progressionId];
-      if (nativeCircle === undefined) {
-        return r2Failure(
-          "INVALID_ORIGIN",
-          `${spec.namePt} não pertence à lista ${entry.progressionId}.`,
-        );
-      }
-    }
-
-    if (entry.circle < nativeCircle) {
+    if (anyMeta.arcaneCircle !== arcaneCircle) {
       return r2Failure(
         "INVALID_ORIGIN",
-        `${spec.namePt} exige espaço de ${nativeCircle}º círculo ou superior em ${resolvedListId} (preparo em ${entry.circle}º).`,
+        `Círculo arcano incompatível em Anyspell (${anyMeta.arcaneCircle}º vs ${arcaneCircle}º esperado).`,
       );
     }
-    if (prog && entry.circle > prog.maxUnlockedCircle) {
+    if (entry.circle > prog.maxUnlockedCircle) {
       return r2Failure(
         "CIRCLE_NOT_UNLOCKED",
-        `Espaço de ${entry.circle}º círculo excede o máximo desbloqueado (${prog.maxUnlockedCircle}º) em ${prog.listId}.`,
+        `Espaço de domínio ${entry.circle}º excede o máximo desbloqueado (${prog.maxUnlockedCircle}º).`,
       );
     }
-
-    const spellAbility: Ability = prog?.spellAbility ?? actor.spellAbility;
+    const spellAbility: Ability = anyMeta.spellAbility;
     const abilityScore = effectiveAbilityScore(actor, spellAbility);
-    if (abilityScore < 10 + nativeCircle) {
+    if (abilityScore < 10 + arcaneCircle) {
       return r2Failure(
         "ABILITY_TOO_LOW",
-        `Atributo insuficiente (${spellAbility.toUpperCase()} ${abilityScore} < ${10 + nativeCircle}) para conjurar ${spec.namePt}.`,
+        `Atributo insuficiente (${spellAbility.toUpperCase()} ${abilityScore} < ${10 + arcaneCircle}) para Anyspell.`,
       );
     }
-
-    const rawCl = originReq.casterLevelOverride ?? prog?.casterLevel ?? actor.casterLevel;
+    const clCheck = resolveCanonicalRawCasterLevel(anyMeta.casterLevel, hostOrigin);
+    if (!clCheck.ok) return clCheck;
     const neg = activeNegativeLevels(actor);
-    const effectiveCl = Math.max(1, Math.floor(rawCl) - neg);
-    const aooContract = evaluateR2AooAndAntimagicContract(state, actor, nativeCircle, defensive);
+    const effectiveCl = Math.max(1, clCheck.rawCl - neg);
+    const aooContract = evaluateR2AooAndAntimagicContract(state, actor, arcaneCircle, defensive);
     if (aooContract.casterInAntimagic) {
       return r2Failure(
         "CASTER_IN_ANTIMAGIC",
@@ -612,23 +795,26 @@ export function validateR2CastOrigin(
       origin: {
         spellId: spec.id,
         castMode: "prepared",
-        listId: resolvedListId,
-        effectiveCircle: nativeCircle,
+        listId: anyMeta.arcaneListId,
+        effectiveCircle: arcaneCircle,
         slotCircleSpent: entry.circle,
         spellAbility,
-        rawCasterLevel: Math.floor(rawCl),
+        rawCasterLevel: clCheck.rawCl,
         negativeLevelPenalty: neg,
         effectiveCasterLevel: effectiveCl,
-        saveDc: 10 + nativeCircle + abMod + focus,
+        saveDc: 10 + arcaneCircle + abMod + focus,
         dcBreakdown: {
           base: 10,
-          spellCircle: nativeCircle,
+          spellCircle: arcaneCircle,
           abilityModifier: abMod,
           spellFocusBonus: focus,
         },
         preparedEntryId: entry.entryId,
-        domainRestricted: entry.domainRestricted,
-        viaAnyspell: false,
+        domainRestricted: true,
+        viaAnyspell: true,
+        anyspellArcaneSpellFailurePercent: anyMeta.hasSomaticComponent
+          ? (actor.arcaneSpellFailurePercent ?? 0)
+          : 0,
         dmmEligible: false,
         snapshotPolicy: "encounter-frozen-snapshot",
       },
@@ -636,33 +822,55 @@ export function validateR2CastOrigin(
     };
   }
 
-  // Fallback somente para combatentes legados/sintéticos sem `preparedEntries`
-  const listId = originReq.progressionListId ?? actor.casterProgressions?.[0]?.listId ?? actor.classId;
-  if (!listId) {
-    return r2Failure("INVALID_ORIGIN", `Lista conjuradora não identificada para ${actor.name}.`);
+  // Subcaso 3B: Espaço de domínio (exige domínios canônicos verificados pelo host!)
+  let nativeCircle: number | undefined;
+  let resolvedListId = entry.progressionId;
+  if (entry.domainRestricted) {
+    if (!hostOrigin || hostOrigin.verifiedByHost !== true || !hostOrigin.grantedDomainIds?.length) {
+      return r2Failure(
+        "HOST_ORIGIN_CONTEXT_REQUIRED",
+        "Espaço de domínio exige lista canônica de domínios concedidos verificada pelo host.",
+      );
+    }
+    const matchingDomain = hostOrigin.grantedDomainIds.find((domId) => {
+      if (!domId.startsWith("domain:")) return false;
+      const domCircle = spec.levelsByList[domId];
+      if (domCircle === undefined) return false;
+      if (entry.nativeDomainCircle !== undefined) return domCircle === entry.nativeDomainCircle;
+      return domCircle <= entry.circle;
+    });
+    if (!matchingDomain) {
+      return r2Failure(
+        "INVALID_ORIGIN",
+        `${spec.namePt} não pertence a nenhum domínio concedido à ficha para o espaço ${entry.circle}º.`,
+      );
+    }
+    resolvedListId = matchingDomain;
+    nativeCircle = spec.levelsByList[matchingDomain];
+  } else {
+    nativeCircle = spec.levelsByList[entry.progressionId];
+    if (nativeCircle === undefined) {
+      return r2Failure(
+        "INVALID_ORIGIN",
+        `${spec.namePt} não pertence à lista canônica ${entry.progressionId}.`,
+      );
+    }
   }
-  const nativeCircle = spec.levelsByList[listId];
-  if (nativeCircle === undefined) {
+
+  if (nativeCircle === undefined || entry.circle < nativeCircle) {
     return r2Failure(
       "INVALID_ORIGIN",
-      `${spec.namePt} não pertence à lista ${listId}.`,
+      `${spec.namePt} exige espaço de ${nativeCircle}º círculo ou superior em ${resolvedListId} (preparo em ${entry.circle}º).`,
     );
   }
-  const legacySpell = actor.spells.find((s) => canonicalizeR2SpellId(s.id) === spec.id && s.remaining > 0);
-  if (!legacySpell) {
-    return r2Failure(
-      "PREPARED_ENTRY_UNAVAILABLE",
-      `${actor.name} não possui usos disponíveis de ${spec.namePt}.`,
-    );
-  }
-  const prog = actor.casterProgressions?.find((p) => p.listId === listId);
-  if (prog && nativeCircle > prog.maxUnlockedCircle) {
+  if (entry.circle > prog.maxUnlockedCircle) {
     return r2Failure(
       "CIRCLE_NOT_UNLOCKED",
-      `Círculo ${nativeCircle}º não desbloqueado (${prog.maxUnlockedCircle}º máx.) em ${listId}.`,
+      `Espaço de ${entry.circle}º círculo excede o máximo desbloqueado (${prog.maxUnlockedCircle}º) em ${prog.listId}.`,
     );
   }
-  const spellAbility: Ability = prog?.spellAbility ?? actor.spellAbility;
+
+  const spellAbility: Ability = prog.spellAbility;
   const abilityScore = effectiveAbilityScore(actor, spellAbility);
   if (abilityScore < 10 + nativeCircle) {
     return r2Failure(
@@ -670,9 +878,11 @@ export function validateR2CastOrigin(
       `Atributo insuficiente (${spellAbility.toUpperCase()} ${abilityScore} < ${10 + nativeCircle}) para conjurar ${spec.namePt}.`,
     );
   }
-  const rawCl = originReq.casterLevelOverride ?? prog?.casterLevel ?? actor.casterLevel;
+
+  const clCheck = resolveCanonicalRawCasterLevel(prog.casterLevel, hostOrigin);
+  if (!clCheck.ok) return clCheck;
   const neg = activeNegativeLevels(actor);
-  const effectiveCl = Math.max(1, Math.floor(rawCl) - neg);
+  const effectiveCl = Math.max(1, clCheck.rawCl - neg);
   const aooContract = evaluateR2AooAndAntimagicContract(state, actor, nativeCircle, defensive);
   if (aooContract.casterInAntimagic) {
     return r2Failure(
@@ -688,11 +898,11 @@ export function validateR2CastOrigin(
     origin: {
       spellId: spec.id,
       castMode: "prepared",
-      listId,
+      listId: resolvedListId,
       effectiveCircle: nativeCircle,
-      slotCircleSpent: nativeCircle,
+      slotCircleSpent: entry.circle,
       spellAbility,
-      rawCasterLevel: Math.floor(rawCl),
+      rawCasterLevel: clCheck.rawCl,
       negativeLevelPenalty: neg,
       effectiveCasterLevel: effectiveCl,
       saveDc: 10 + nativeCircle + abMod + focus,
@@ -702,7 +912,8 @@ export function validateR2CastOrigin(
         abilityModifier: abMod,
         spellFocusBonus: focus,
       },
-      domainRestricted: false,
+      preparedEntryId: entry.entryId,
+      domainRestricted: entry.domainRestricted,
       viaAnyspell: false,
       dmmEligible: false,
       snapshotPolicy: "encounter-frozen-snapshot",
@@ -779,14 +990,15 @@ export function evaluateAuthoritativeSrCheck(input: {
   target: Combatant;
   spec: R2SpellSpec;
   effectiveCl: number;
+  perceivedByCaster: boolean;
   loweredVoluntarily?: boolean;
   injectedRoll?: R2AuthoritativeD20Roll;
 }):
   | { status: "skipped"; record: R2SrResolutionRecord }
   | { status: "needs-roll"; effectiveSr: number; penetration: number }
-  | { status: "resolved"; record: R2SrResolutionRecord; event: R2PlannedEvent }
+  | { status: "resolved"; record: R2SrResolutionRecord; event: R2HostPrivatePlannedEvent }
   | R2ValidationFailure {
-  const { state, actor, target, spec, effectiveCl, loweredVoluntarily, injectedRoll } = input;
+  const { state, actor, target, spec, effectiveCl, perceivedByCaster, loweredVoluntarily, injectedRoll } = input;
   const rulesVersion: CombatRuleVersion = state.rulesVersion ?? "checks-v3";
 
   if (!spec.spellResistance.applies || target.id === actor.id || loweredVoluntarily) {
@@ -809,7 +1021,10 @@ export function evaluateAuthoritativeSrCheck(input: {
       effectiveSr: Number.POSITIVE_INFINITY,
       resisted: true,
     };
-    const event: R2PlannedEvent = {
+    const event: R2HostPrivatePlannedEvent = {
+      visibility: "host-private",
+      hiddenFromPlayers: !perceivedByCaster,
+      containsSecretDcOrSr: true,
       type: "spell-resistance",
       actorId: actor.id,
       targetId: target.id,
@@ -851,12 +1066,11 @@ export function evaluateAuthoritativeSrCheck(input: {
     return { status: "needs-roll", effectiveSr: sr, penetration: pen };
   }
 
-  const valid = validateAuthoritativeD20(injectedRoll, `teste de RM contra ${target.name}`);
+  const valid = validateAuthoritativeD20(injectedRoll, "teste de RM");
   if (!valid.ok) return valid;
 
   const bonus = Math.max(1, effectiveCl) + pen;
   const total = valid.naturalRoll + bonus;
-  // SRD 3.5: teste de NC contra RM compara estritamente `total >= sr` (sem auto-pass/auto-fail em 20/1).
   const penetrated = total >= sr;
   const modifiers: RollModifier[] = [{ label: "nível de conjurador", value: Math.max(1, effectiveCl) }];
   if (pen !== 0) modifiers.push({ label: "penetração", value: pen });
@@ -871,7 +1085,10 @@ export function evaluateAuthoritativeSrCheck(input: {
     total,
     resisted: !penetrated,
   };
-  const event: R2PlannedEvent = {
+  const event: R2HostPrivatePlannedEvent = {
+    visibility: "host-private",
+    hiddenFromPlayers: !perceivedByCaster,
+    containsSecretDcOrSr: true,
     type: "spell-resistance",
     actorId: actor.id,
     targetId: target.id,
@@ -916,14 +1133,14 @@ export function evaluateAuthoritativeSave(input: {
   saveType: SaveType;
   dc: number;
   saveCtx: SaveContext;
+  perceivedByCaster: boolean;
   injectedRoll?: R2AuthoritativeSaveRoll;
-  /** Quando `true` (ex.: Despedaçar em criatura cristalina), efeitos que afetam objetos não são ignorados por constructos/mortos-vivos em Fortitude. */
   affectsObjects?: boolean;
 }):
   | { status: "needs-roll"; bonus: number; modifiers: readonly RollModifier[]; naturalAuto: boolean }
-  | { status: "resolved"; record: R2SaveResolutionRecord; event: R2PlannedEvent }
+  | { status: "resolved"; record: R2SaveResolutionRecord; event: R2HostPrivatePlannedEvent }
   | R2ValidationFailure {
-  const { state, actor, target, saveType, dc, saveCtx, injectedRoll, affectsObjects } = input;
+  const { state, actor, target, saveType, dc, saveCtx, perceivedByCaster, injectedRoll, affectsObjects } = input;
   const rulesVersion: CombatRuleVersion = state.rulesVersion ?? "checks-v3";
   const naturalAuto = rulesVersion === "checks-v3";
   const label = SAVE_LABEL[saveType];
@@ -937,7 +1154,10 @@ export function evaluateAuthoritativeSave(input: {
       passed: true,
       immuneReason,
     };
-    const event: R2PlannedEvent = {
+    const event: R2HostPrivatePlannedEvent = {
+      visibility: "host-private",
+      hiddenFromPlayers: !perceivedByCaster,
+      containsSecretDcOrSr: true,
       type: "save",
       actorId: actor.id,
       targetId: target.id,
@@ -973,10 +1193,10 @@ export function evaluateAuthoritativeSave(input: {
   if (injectedRoll.saveType !== saveType) {
     return r2Failure(
       "INVALID_ROLL_PAYLOAD",
-      `Tipo de TR inválido para ${target.name}: esperado ${saveType}, recebido ${injectedRoll.saveType}.`,
+      `Tipo de TR inválido: esperado ${saveType}, recebido ${injectedRoll.saveType}.`,
     );
   }
-  const valid = validateAuthoritativeD20(injectedRoll, `TR de ${label} de ${target.name}`);
+  const valid = validateAuthoritativeD20(injectedRoll, `TR de ${label}`);
   if (!valid.ok) return valid;
 
   const roll = valid.naturalRoll;
@@ -997,7 +1217,10 @@ export function evaluateAuthoritativeSave(input: {
     passed,
     modifiers,
   };
-  const event: R2PlannedEvent = {
+  const event: R2HostPrivatePlannedEvent = {
+    visibility: "host-private",
+    hiddenFromPlayers: !perceivedByCaster,
+    containsSecretDcOrSr: true,
     type: "save",
     actorId: actor.id,
     targetId: target.id,
@@ -1035,11 +1258,7 @@ export function evaluateAuthoritativeSave(input: {
 }
 
 /**
- * Prévia PURA (zero mutação de `target.activeEffects`) da mitigação de dano elemental SRD 3.5:
- * 1. Imunidade elemental -> 0
- * 2. Proteção contra Energia (`energyAbsorption`) absorve PRIMEIRO (produz `absorptionDeltas`)
- * 3. Resistir a Energia + resistência inata (`Math.max`, nunca somam)
- * 4. Vulnerabilidade (+50% `Math.floor(rem / 2)`) somente se restar dano > 0.
+ * Prévia PURA (zero mutação de `target.activeEffects`) da mitigação de dano elemental SRD 3.5.
  */
 export function previewPureEnergyMitigation(
   target: Pick<Combatant, "id" | "damageImmunities" | "damageResistances" | "damageVulnerabilities" | "activeEffects">,

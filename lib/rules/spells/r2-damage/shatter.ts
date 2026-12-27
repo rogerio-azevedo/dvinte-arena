@@ -14,20 +14,25 @@ import type { Combatant } from "../../types";
 import { computeSpellRangeFeet } from "../runtime-contract";
 import { getR2SpellSpec } from "./specs";
 import {
-  checkR2Idempotency,
+  assertDirectCombatantPerceived,
+  assertDirectObjectPerceived,
+  buildR2FrozenRollPlan,
   evaluateAuthoritativeSave,
   evaluateAuthoritativeSrCheck,
   hasIdInCollection,
   previewPureEnergyMitigation,
   r2Failure,
   validateAuthoritativeDiceRoll,
+  validateAuthoritativePerception,
   validateR2CastOrigin,
+  validateR2ExecutionContext,
+  verifyFrozenPlanAndRollSources,
 } from "./shared";
 import type {
   R2AuthoritativeD20Roll,
   R2AuthoritativeSaveRoll,
-  R2PlannedEvent,
-  R2RollRequirement,
+  R2HostPrivatePlannedEvent,
+  R2HostPrivateRollRequirement,
   ShatterBrittleMaterial,
   ShatterCrystallineOutcome,
   ShatterMaterialKind,
@@ -108,21 +113,21 @@ function isObjectInAntimagic(
 }
 
 /**
- * Resolver puro de **Despedaçar (`shatter`, Evocação [Sônico], Clérigo 2 / Bardo 2 / Feit/Mago 2 / Caos 2 / Destruição 2)**.
+ * Resolver puro (PRIVADO DO HOST) de **Despedaçar (`shatter`)**.
  *
- * Implementa rigorosamente os 3 casos SRD 3.5:
- * 1. `area-brittle-objects`: explosão 5 pés contra objetos não-mágicos de cristal/vidro/cerâmica/porcelana <= 1 lb/NC.
- * 2. `single-solid-object`: 1 objeto sólido não-mágico (qualquer composição) <= 10 lb/NC (RM e Vontade anula se atendido).
- * 3. `crystalline-creature`: 1 criatura explicitamente cristalina (qualquer peso), 1d6/NC (máx. 10d6) sônico, Fortitude metade, RM.
- *
- * Regras de segurança:
- * - Zero `Math.random`, zero eventos antes da resolução completa.
- * - Jamais infere material ou natureza cristalina por nome ou token.
- * - Jamais quebra item não-modelado; escala para adjudicação GM quando faltam metadados ou suporte a durabilidade.
+ * - Exige `execution` (trava `actionId`/`stateRevision`/`frozenPlan`) e `perception` autoritativa.
+ * - Seleção direta (`crystalline-creature` e `single-solid-object`) falha fechado com erro genérico se alvo não percebido.
+ * - Zero `Math.random`, zero eventos em `needs-rolls`, zero inferência por nome/token.
  */
 export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionResult {
-  const dup = checkR2Idempotency(request.actionId, request.processedActionIds);
-  if (dup) return dup;
+  const execCheck = validateR2ExecutionContext(request.execution);
+  if (!execCheck.ok) return execCheck;
+
+  const perceptionCheck = validateAuthoritativePerception(request.perception, request.actor);
+  if (!perceptionCheck.ok) return perceptionCheck;
+
+  const { execution } = execCheck;
+  const { perception } = perceptionCheck;
 
   const spec = getR2SpellSpec("shatter");
   const originCheck = validateR2CastOrigin(
@@ -131,6 +136,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
     "shatter",
     request.origin,
     Boolean(request.defensive),
+    request.hostOrigin,
   );
   if (!originCheck.ok) return originCheck;
 
@@ -152,11 +158,15 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
   // ==========================================================================
   if (request.mode === "crystalline-creature") {
     if (!request.targetCreatureId) {
-      return r2Failure("TARGET_NOT_FOUND", "Selecione uma criatura cristalina alvo para Despedaçar.");
+      return r2Failure("TARGET_NOT_FOUND", "Selecione uma criatura alvo para Despedaçar.");
     }
+    // Gate de percepção ANTES de consultar o estado do alvo (zero vazamento de nome/ID/existência).
+    const directPermErr = assertDirectCombatantPerceived(perception, request.targetCreatureId);
+    if (directPermErr) return directPermErr;
+
     const target = state.combatants.find((c) => c.id === request.targetCreatureId);
     if (!target) {
-      return r2Failure("TARGET_NOT_FOUND", `Criatura alvo ${request.targetCreatureId} não encontrada.`);
+      return r2Failure("TARGET_NOT_FOUND", "Alvo selecionado indisponível.");
     }
     if (
       hasCondition(target, "dead") ||
@@ -164,12 +174,6 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
       ((target.undead || target.construct) && target.hp <= 0)
     ) {
       return r2Failure("TARGET_DEAD", `${target.name} já está destruído/morto e não é alvo válido.`);
-    }
-    if (request.perceivedTargetIds && !hasIdInCollection(request.perceivedTargetIds, target.id)) {
-      return r2Failure(
-        "TARGET_NOT_PERCEIVED",
-        `${target.name} não está percebido por ${actor.name} e não pode ser selecionado diretamente.`,
-      );
     }
     if (combatDistanceFeet(state, actor, target) > rangeFeet) {
       return r2Failure(
@@ -184,13 +188,31 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
       return r2Failure("NO_LINE_OF_EFFECT", `Sem linha de efeito até ${target.name}.`);
     }
 
+    const currentPlanBase = buildR2FrozenRollPlan({
+      execution,
+      origin,
+      casterId: actor.id,
+      targetSnapshotIds: [target.id],
+      requiredRollKeys: [],
+      contextTag: `shatter:crystalline:${target.id}`,
+    });
+
     // Metadado explícito obrigatório — NUNCA inferir por `target.name` ou `templateId`.
     const crystalMeta = request.crystallineByCombatantId?.[target.id];
     if (!crystalMeta) {
+      const lockCheck = verifyFrozenPlanAndRollSources({
+        execution,
+        currentPlan: currentPlanBase,
+        rolls: request.rolls,
+        usedRollSourcesByKey: {},
+      });
+      if (!lockCheck.ok) return lockCheck;
+
       const reason = `${target.name} não possui metadado estruturado de composição cristalina (nunca inferido por nome/token); adjudicação do Mestre necessária sem aplicar dano automático.`;
       const outcome: ShatterCrystallineOutcome = {
         targetId: target.id,
         targetName: target.name,
+        perceivedByCaster: true,
         verdict: "gm-adjudication-missing-metadata",
         diceCount: computeShatterCrystallineDiceCount(cl),
         dieSides: 6,
@@ -206,11 +228,13 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
       };
       return {
         ok: true,
+        visibility: "host-private",
         status: "gm-adjudication",
         spellId: "shatter",
         mode: "crystalline-creature",
         origin,
         aooContract,
+        executionReceipt: lockCheck.receipt,
         rangeFeet,
         shouldSpendSlot: false,
         shouldSpendAction: false,
@@ -219,6 +243,8 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         gmAdjudicationReasonsPt: [reason],
         events: [
           {
+            visibility: "host-private",
+            hiddenFromPlayers: false,
             type: "info",
             actorId: actor.id,
             targetId: target.id,
@@ -244,20 +270,31 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
     const diceCount = computeShatterCrystallineDiceCount(cl);
 
     if (hasAntimagicSuppressionAt(state, target)) {
+      const lockCheck = verifyFrozenPlanAndRollSources({
+        execution,
+        currentPlan: currentPlanBase,
+        rolls: request.rolls,
+        usedRollSourcesByKey: {},
+      });
+      if (!lockCheck.ok) return lockCheck;
+
       const msg = `${target.name} está dentro de um Campo Antimagia; Despedaçar é suprimido (0 de dano).`;
       return {
         ok: true,
+        visibility: "host-private",
         status: "resolved",
         spellId: "shatter",
         mode: "crystalline-creature",
         origin,
         aooContract,
+        executionReceipt: lockCheck.receipt,
         rangeFeet,
         shouldSpendSlot: true,
         shouldSpendAction: true,
         crystallineOutcome: {
           targetId: target.id,
           targetName: target.name,
+          perceivedByCaster: true,
           verdict: "suppressed-antimagic",
           diceCount,
           dieSides: 6,
@@ -273,25 +310,38 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         },
         gmAdjudicationRequired: false,
         gmAdjudicationReasonsPt: [],
-        events: [{ type: "info", actorId: actor.id, targetId: target.id, message: msg }],
+        events: [
+          { visibility: "host-private", hiddenFromPlayers: false, type: "info", actorId: actor.id, targetId: target.id, message: msg },
+        ],
       };
     }
 
     if (hasIdInCollection(request.silencedCombatantIds, target.id)) {
+      const lockCheck = verifyFrozenPlanAndRollSources({
+        execution,
+        currentPlan: currentPlanBase,
+        rolls: request.rolls,
+        usedRollSourcesByKey: {},
+      });
+      if (!lockCheck.ok) return lockCheck;
+
       const msg = `${target.name} está sob Silêncio mágico e é imune ao dano sônico de Despedaçar (0 de dano).`;
       return {
         ok: true,
+        visibility: "host-private",
         status: "resolved",
         spellId: "shatter",
         mode: "crystalline-creature",
         origin,
         aooContract,
+        executionReceipt: lockCheck.receipt,
         rangeFeet,
         shouldSpendSlot: true,
         shouldSpendAction: true,
         crystallineOutcome: {
           targetId: target.id,
           targetName: target.name,
+          perceivedByCaster: true,
           verdict: "immune-silence",
           diceCount,
           dieSides: 6,
@@ -307,42 +357,62 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         },
         gmAdjudicationRequired: false,
         gmAdjudicationReasonsPt: [],
-        events: [{ type: "info", actorId: actor.id, targetId: target.id, message: msg }],
+        events: [
+          { visibility: "host-private", hiddenFromPlayers: false, type: "info", actorId: actor.id, targetId: target.id, message: msg },
+        ],
       };
     }
 
+    const usedRollSourcesByKey: Record<string, string> = {};
+    const srKey = `sr:${target.id}`;
+    const srRoll = findSrRoll(request.rolls?.srChecks, target.id);
     const srEval = evaluateAuthoritativeSrCheck({
       state,
       actor,
       target,
       spec,
       effectiveCl: cl,
+      perceivedByCaster: true,
       loweredVoluntarily: hasIdInCollection(request.loweredSrTargetIds, target.id),
-      injectedRoll: findSrRoll(request.rolls?.srChecks, target.id),
+      injectedRoll: srRoll,
     });
     if ("ok" in srEval) return srEval;
 
     if (srEval.status === "needs-roll") {
+      const reqs: R2HostPrivateRollRequirement[] = [
+        {
+          visibility: "host-private",
+          rollKey: srKey,
+          kind: "spell-resistance",
+          spellId: "shatter",
+          casterId: actor.id,
+          targetId: target.id,
+          targetName: target.name,
+          perceivedByCaster: true,
+          casterLevel: cl,
+          penetrationBonus: srEval.penetration,
+          effectiveSr: srEval.effectiveSr,
+          naturalAutoApplies: false,
+          reasonPt: `Teste de nível de conjurador contra RM ${srEval.effectiveSr} de ${target.name} para Despedaçar.`,
+        },
+      ];
+      const frozenPlan = buildR2FrozenRollPlan({
+        execution,
+        origin,
+        casterId: actor.id,
+        targetSnapshotIds: [target.id],
+        requiredRollKeys: [srKey],
+        contextTag: `shatter:crystalline:${target.id}`,
+      });
       return {
         ok: true,
+        visibility: "host-private",
         status: "needs-rolls",
         spellId: "shatter",
         origin,
         aooContract,
-        requiredRolls: [
-          {
-            kind: "spell-resistance",
-            spellId: "shatter",
-            casterId: actor.id,
-            targetId: target.id,
-            targetName: target.name,
-            casterLevel: cl,
-            penetrationBonus: srEval.penetration,
-            effectiveSr: srEval.effectiveSr,
-            naturalAutoApplies: false,
-            reasonPt: `Teste de nível de conjurador contra RM ${srEval.effectiveSr} de ${target.name} para Despedaçar.`,
-          },
-        ],
+        frozenPlan,
+        requiredRolls: reqs,
         events: [],
         shouldSpendSlot: false,
         shouldSpendAction: false,
@@ -350,21 +420,36 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
       };
     }
 
+    if (srEval.status === "resolved" && srEval.record.rollSourceId) {
+      usedRollSourcesByKey[srKey] = srEval.record.rollSourceId;
+    }
+
     if (srEval.record.resisted) {
+      const lockCheck = verifyFrozenPlanAndRollSources({
+        execution,
+        currentPlan: currentPlanBase,
+        rolls: request.rolls,
+        usedRollSourcesByKey,
+      });
+      if (!lockCheck.ok) return lockCheck;
+
       const msg = `${target.name} resiste a Despedaçar via RM (0 de dano).`;
       return {
         ok: true,
+        visibility: "host-private",
         status: "resolved",
         spellId: "shatter",
         mode: "crystalline-creature",
         origin,
         aooContract,
+        executionReceipt: lockCheck.receipt,
         rangeFeet,
         shouldSpendSlot: true,
         shouldSpendAction: true,
         crystallineOutcome: {
           targetId: target.id,
           targetName: target.name,
+          perceivedByCaster: true,
           verdict: "resisted-sr",
           diceCount,
           dieSides: 6,
@@ -385,9 +470,13 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
       };
     }
 
-    const requiredRolls: R2RollRequirement[] = [];
+    const dmgKey = "damage:shatter";
+    const saveKey = `save:fort:${target.id}`;
+    const requiredRolls: R2HostPrivateRollRequirement[] = [];
     if (!request.rolls?.damageRoll) {
       requiredRolls.push({
+        visibility: "host-private",
+        rollKey: dmgKey,
         kind: "damage",
         spellId: "shatter",
         diceCount,
@@ -413,18 +502,21 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         halfOnSave: true,
         evasionEligible: false,
       },
+      perceivedByCaster: true,
       injectedRoll: findSaveRoll(request.rolls?.saves, target.id),
-      // SRD 3.5: Despedaçar também afeta objetos, portanto constructos/mortos-vivos cristalinos fazem Fortitude normalmente.
       affectsObjects: true,
     });
     if ("ok" in saveEval) return saveEval;
     if (saveEval.status === "needs-roll") {
       requiredRolls.push({
+        visibility: "host-private",
+        rollKey: saveKey,
         kind: "save",
         spellId: "shatter",
         casterId: actor.id,
         targetId: target.id,
         targetName: target.name,
+        perceivedByCaster: true,
         saveType: "fort",
         dc: origin.saveDc,
         bonus: saveEval.bonus,
@@ -437,12 +529,22 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
     }
 
     if (requiredRolls.length > 0) {
+      const frozenPlan = buildR2FrozenRollPlan({
+        execution,
+        origin,
+        casterId: actor.id,
+        targetSnapshotIds: [target.id],
+        requiredRollKeys: requiredRolls.map((r) => r.rollKey),
+        contextTag: `shatter:crystalline:${target.id}`,
+      });
       return {
         ok: true,
+        visibility: "host-private",
         status: "needs-rolls",
         spellId: "shatter",
         origin,
         aooContract,
+        frozenPlan,
         requiredRolls,
         events: [],
         shouldSpendSlot: false,
@@ -460,11 +562,24 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
     if (!validDamage.ok) return validDamage;
 
     const saveResolved = saveEval as Extract<typeof saveEval, { status: "resolved" }>;
+    usedRollSourcesByKey[dmgKey] = request.rolls!.damageRoll!.rollSourceId;
+    if (saveResolved.record.rollSourceId) {
+      usedRollSourcesByKey[saveKey] = saveResolved.record.rollSourceId;
+    }
+
+    const lockCheck = verifyFrozenPlanAndRollSources({
+      execution,
+      currentPlan: currentPlanBase,
+      rolls: request.rolls,
+      usedRollSourcesByKey,
+    });
+    if (!lockCheck.ok) return lockCheck;
+
     const rawDamage = validDamage.total;
     const postSaveDamage = saveResolved.record.passed ? Math.floor(rawDamage / 2) : rawDamage;
     const sonicMit = previewPureEnergyMitigation(target, postSaveDamage, "sonic");
 
-    const events: R2PlannedEvent[] = [];
+    const events: R2HostPrivatePlannedEvent[] = [];
     if (srEval.status === "resolved") events.push(srEval.event);
     events.push(saveResolved.event);
 
@@ -475,6 +590,8 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
       : `${target.name} sofre ${sonicMit.finalAmount} de dano sônico (${spec.namePt}${saveResolved.record.passed ? ", Fortitude reduziu à metade" : ""}${mitSuffix}).`;
 
     events.push({
+      visibility: "host-private",
+      hiddenFromPlayers: false,
       type: sonicMit.immune ? "info" : "damage",
       actorId: actor.id,
       targetId: target.id,
@@ -498,17 +615,20 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
 
     return {
       ok: true,
+      visibility: "host-private",
       status: "resolved",
       spellId: "shatter",
       mode: "crystalline-creature",
       origin,
       aooContract,
+      executionReceipt: lockCheck.receipt,
       rangeFeet,
       shouldSpendSlot: true,
       shouldSpendAction: true,
       crystallineOutcome: {
         targetId: target.id,
         targetName: target.name,
+        perceivedByCaster: true,
         verdict,
         diceCount,
         dieSides: 6,
@@ -541,15 +661,33 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
       : undefined;
 
     if (!obj) {
+      const currentPlan = buildR2FrozenRollPlan({
+        execution,
+        origin,
+        casterId: actor.id,
+        targetSnapshotIds: [],
+        requiredRollKeys: [],
+        contextTag: "shatter:single:unmodeled",
+      });
+      const lockCheck = verifyFrozenPlanAndRollSources({
+        execution,
+        currentPlan,
+        rolls: request.rolls,
+        usedRollSourcesByKey: {},
+      });
+      if (!lockCheck.ok) return lockCheck;
+
       const reason =
         "Objeto alvo não está modelado estruturalmente no estado de combate; adjudicação do Mestre necessária sem quebrar itens ou armas automaticamente.";
       return {
         ok: true,
+        visibility: "host-private",
         status: "gm-adjudication",
         spellId: "shatter",
         mode: "single-solid-object",
         origin,
         aooContract,
+        executionReceipt: lockCheck.receipt,
         rangeFeet,
         shouldSpendSlot: false,
         shouldSpendAction: false,
@@ -558,6 +696,8 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         gmAdjudicationReasonsPt: [reason],
         events: [
           {
+            visibility: "host-private",
+            hiddenFromPlayers: false,
             type: "info",
             actorId: actor.id,
             manualAdjudication: true,
@@ -577,15 +717,19 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
       ? state.combatants.find((c) => c.id === obj.holderCombatantId && !hasCondition(c, "dead") && c.hp > -10)
       : undefined;
 
-    if (holder && request.perceivedTargetIds && !hasIdInCollection(request.perceivedTargetIds, holder.id)) {
-      return r2Failure(
-        "TARGET_NOT_PERCEIVED",
-        `Portador ${holder.name} do objeto ${obj.name} não está percebido por ${actor.name}.`,
-      );
+    // Gate obrigatório de percepção ANTES de checar alcance/metadados (erro genérico sem nome/ID).
+    if (holder) {
+      const holderPermErr = assertDirectCombatantPerceived(perception, holder.id);
+      if (holderPermErr) return holderPermErr;
+    } else {
+      const objPermErr = assertDirectObjectPerceived(perception, obj.objectId);
+      if (objPermErr) return objPermErr;
     }
 
     const objPos = holder ? holder.position : obj.position;
-    const objElev = holder ? combatantElevationFeet(state.map, holder) : (obj.elevationFeet ?? elevationAt(state.map, obj.position));
+    const objElev = holder
+      ? combatantElevationFeet(state.map, holder)
+      : (obj.elevationFeet ?? elevationAt(state.map, obj.position));
     const actorElev = combatantElevationFeet(state.map, actor);
     const dist = holder
       ? combatDistanceFeet(state, actor, holder)
@@ -609,17 +753,35 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
       return r2Failure("NO_LINE_OF_EFFECT", `Sem linha de efeito até ${obj.name}.`);
     }
 
+    const currentPlan = buildR2FrozenRollPlan({
+      execution,
+      origin,
+      casterId: actor.id,
+      targetSnapshotIds: [obj.objectId],
+      requiredRollKeys: [],
+      contextTag: `shatter:single:${obj.objectId}`,
+    });
+
     const missingFields: string[] = [];
     if (obj.isSolid === undefined) missingFields.push("isSolid");
     if (obj.weightLb === undefined) missingFields.push("weightLb");
     if (obj.isMagical === undefined) missingFields.push("isMagical");
     if (missingFields.length > 0) {
+      const lockCheck = verifyFrozenPlanAndRollSources({
+        execution,
+        currentPlan,
+        rolls: request.rolls,
+        usedRollSourcesByKey: {},
+      });
+      if (!lockCheck.ok) return lockCheck;
+
       const reason = `Objeto "${obj.name}" sem metadado estruturado (${missingFields.join(", ")}); jamais inferido por nome — adjudicação do Mestre obrigatória.`;
       const outcome: ShatterObjectOutcome = {
         objectId: obj.objectId,
         name: obj.name,
         attended: Boolean(holder),
         ...(holder ? { holderCombatantId: holder.id } : {}),
+        perceivedByCaster: true,
         verdict: "gm-adjudication-missing-metadata",
         weightLimitLb,
         weightLb: obj.weightLb,
@@ -631,11 +793,13 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
       };
       return {
         ok: true,
+        visibility: "host-private",
         status: "gm-adjudication",
         spellId: "shatter",
         mode: "single-solid-object",
         origin,
         aooContract,
+        executionReceipt: lockCheck.receipt,
         rangeFeet,
         shouldSpendSlot: false,
         shouldSpendAction: false,
@@ -644,6 +808,8 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         gmAdjudicationReasonsPt: [reason],
         events: [
           {
+            visibility: "host-private",
+            hiddenFromPlayers: false,
             type: "info",
             actorId: actor.id,
             ...(holder ? { targetId: holder.id } : {}),
@@ -656,14 +822,23 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
     }
 
     if (isObjectInAntimagic(state, obj, holder)) {
+      const lockCheck = verifyFrozenPlanAndRollSources({
+        execution,
+        currentPlan,
+        rolls: request.rolls,
+        usedRollSourcesByKey: {},
+      });
+      if (!lockCheck.ok) return lockCheck;
       const msg = `${obj.name} está sob Campo Antimagia; Despedaçar é suprimido.`;
       return {
         ok: true,
+        visibility: "host-private",
         status: "resolved",
         spellId: "shatter",
         mode: "single-solid-object",
         origin,
         aooContract,
+        executionReceipt: lockCheck.receipt,
         rangeFeet,
         shouldSpendSlot: true,
         shouldSpendAction: true,
@@ -673,6 +848,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
             name: obj.name,
             attended: Boolean(holder),
             ...(holder ? { holderCombatantId: holder.id } : {}),
+            perceivedByCaster: true,
             verdict: "suppressed-antimagic",
             weightLimitLb,
             weightLb: obj.weightLb,
@@ -684,19 +860,47 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         ],
         gmAdjudicationRequired: false,
         gmAdjudicationReasonsPt: [],
-        events: [{ type: "info", actorId: actor.id, ...(holder ? { targetId: holder.id } : {}), message: msg }],
+        events: [
+          {
+            visibility: "host-private",
+            hiddenFromPlayers: false,
+            type: "info",
+            actorId: actor.id,
+            ...(holder ? { targetId: holder.id } : {}),
+            message: msg,
+          },
+        ],
       };
     }
 
-    if (!obj.isSolid) {
-      const msg = `${obj.name} não é um objeto sólido e não é afetado por Despedaçar.`;
+    if (!obj.isSolid || obj.isMagical || obj.weightLb! > weightLimitLb) {
+      const lockCheck = verifyFrozenPlanAndRollSources({
+        execution,
+        currentPlan,
+        rolls: request.rolls,
+        usedRollSourcesByKey: {},
+      });
+      if (!lockCheck.ok) return lockCheck;
+      const verdict = !obj.isSolid
+        ? "unaffected-non-solid"
+        : obj.isMagical
+          ? "unaffected-magical"
+          : "unaffected-overweight";
+      const msg =
+        verdict === "unaffected-non-solid"
+          ? `${obj.name} não é um objeto sólido e não é afetado por Despedaçar.`
+          : verdict === "unaffected-magical"
+            ? `${obj.name} é um objeto mágico e é imune a Despedaçar.`
+            : `${obj.name} pesa ${obj.weightLb} lb, excedendo o limite de ${weightLimitLb} lb (10 lb/NC no NC ${cl}) de Despedaçar.`;
       return {
         ok: true,
+        visibility: "host-private",
         status: "resolved",
         spellId: "shatter",
         mode: "single-solid-object",
         origin,
         aooContract,
+        executionReceipt: lockCheck.receipt,
         rangeFeet,
         shouldSpendSlot: true,
         shouldSpendAction: true,
@@ -706,7 +910,8 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
             name: obj.name,
             attended: Boolean(holder),
             ...(holder ? { holderCombatantId: holder.id } : {}),
-            verdict: "unaffected-non-solid",
+            perceivedByCaster: true,
+            verdict,
             weightLimitLb,
             weightLb: obj.weightLb,
             material: obj.material,
@@ -717,105 +922,64 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         ],
         gmAdjudicationRequired: false,
         gmAdjudicationReasonsPt: [],
-        events: [{ type: "info", actorId: actor.id, ...(holder ? { targetId: holder.id } : {}), message: msg }],
-      };
-    }
-
-    if (obj.isMagical) {
-      const msg = `${obj.name} é um objeto mágico e é imune a Despedaçar.`;
-      return {
-        ok: true,
-        status: "resolved",
-        spellId: "shatter",
-        mode: "single-solid-object",
-        origin,
-        aooContract,
-        rangeFeet,
-        shouldSpendSlot: true,
-        shouldSpendAction: true,
-        objectOutcomes: [
+        events: [
           {
-            objectId: obj.objectId,
-            name: obj.name,
-            attended: Boolean(holder),
-            ...(holder ? { holderCombatantId: holder.id } : {}),
-            verdict: "unaffected-magical",
-            weightLimitLb,
-            weightLb: obj.weightLb,
-            material: obj.material,
-            applyDestroyMutation: false,
-            gmAdjudicationRequired: false,
-            summaryPt: msg,
+            visibility: "host-private",
+            hiddenFromPlayers: false,
+            type: "info",
+            actorId: actor.id,
+            ...(holder ? { targetId: holder.id } : {}),
+            message: msg,
           },
         ],
-        gmAdjudicationRequired: false,
-        gmAdjudicationReasonsPt: [],
-        events: [{ type: "info", actorId: actor.id, ...(holder ? { targetId: holder.id } : {}), message: msg }],
       };
     }
 
-    if (obj.weightLb! > weightLimitLb) {
-      const msg = `${obj.name} pesa ${obj.weightLb} lb, excedendo o limite de ${weightLimitLb} lb (10 lb/NC no NC ${cl}) de Despedaçar.`;
-      return {
-        ok: true,
-        status: "resolved",
-        spellId: "shatter",
-        mode: "single-solid-object",
-        origin,
-        aooContract,
-        rangeFeet,
-        shouldSpendSlot: true,
-        shouldSpendAction: true,
-        objectOutcomes: [
-          {
-            objectId: obj.objectId,
-            name: obj.name,
-            attended: Boolean(holder),
-            ...(holder ? { holderCombatantId: holder.id } : {}),
-            verdict: "unaffected-overweight",
-            weightLimitLb,
-            weightLb: obj.weightLb,
-            material: obj.material,
-            applyDestroyMutation: false,
-            gmAdjudicationRequired: false,
-            summaryPt: msg,
-          },
-        ],
-        gmAdjudicationRequired: false,
-        gmAdjudicationReasonsPt: [],
-        events: [{ type: "info", actorId: actor.id, ...(holder ? { targetId: holder.id } : {}), message: msg }],
-      };
-    }
-
-    const events: R2PlannedEvent[] = [];
+    const events: R2HostPrivatePlannedEvent[] = [];
+    const usedRollSourcesByKey: Record<string, string> = {};
     let srRecord: ShatterObjectOutcome["sr"];
     let saveRecord: ShatterObjectOutcome["save"];
 
     if (holder) {
+      const srKey = `sr:${holder.id}:${obj.objectId}`;
       const srEval = evaluateAuthoritativeSrCheck({
         state,
         actor,
         target: holder,
         spec,
         effectiveCl: cl,
+        perceivedByCaster: true,
         loweredVoluntarily: hasIdInCollection(request.loweredSrTargetIds, holder.id),
         injectedRoll: findSrRoll(request.rolls?.srChecks, `${holder.id}:${obj.objectId}`, holder.id),
       });
       if ("ok" in srEval) return srEval;
       if (srEval.status === "needs-roll") {
+        const frozenPlan = buildR2FrozenRollPlan({
+          execution,
+          origin,
+          casterId: actor.id,
+          targetSnapshotIds: [obj.objectId],
+          requiredRollKeys: [srKey],
+          contextTag: `shatter:single:${obj.objectId}`,
+        });
         return {
           ok: true,
+          visibility: "host-private",
           status: "needs-rolls",
           spellId: "shatter",
           origin,
           aooContract,
+          frozenPlan,
           requiredRolls: [
             {
+              visibility: "host-private",
+              rollKey: srKey,
               kind: "spell-resistance",
               spellId: "shatter",
               casterId: actor.id,
               targetId: holder.id,
               targetName: holder.name,
+              perceivedByCaster: true,
               casterLevel: cl,
               penetrationBonus: srEval.penetration,
               effectiveSr: srEval.effectiveSr,
@@ -830,16 +994,28 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         };
       }
       srRecord = srEval.record;
-      if (srEval.status === "resolved") events.push(srEval.event);
+      if (srEval.status === "resolved") {
+        events.push(srEval.event);
+        if (srEval.record.rollSourceId) usedRollSourcesByKey[srKey] = srEval.record.rollSourceId;
+      }
       if (srEval.record.resisted) {
+        const lockCheck = verifyFrozenPlanAndRollSources({
+          execution,
+          currentPlan,
+          rolls: request.rolls,
+          usedRollSourcesByKey,
+        });
+        if (!lockCheck.ok) return lockCheck;
         const msg = `${holder.name} protege ${obj.name} com RM contra Despedaçar.`;
         return {
           ok: true,
+          visibility: "host-private",
           status: "resolved",
           spellId: "shatter",
           mode: "single-solid-object",
           origin,
           aooContract,
+          executionReceipt: lockCheck.receipt,
           rangeFeet,
           shouldSpendSlot: true,
           shouldSpendAction: true,
@@ -849,6 +1025,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
               name: obj.name,
               attended: true,
               holderCombatantId: holder.id,
+              perceivedByCaster: true,
               verdict: "resisted-sr",
               weightLimitLb,
               weightLb: obj.weightLb,
@@ -865,6 +1042,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         };
       }
 
+      const saveKey = `save:will:${holder.id}:${obj.objectId}`;
       const saveEval = evaluateAuthoritativeSave({
         state,
         actor,
@@ -878,24 +1056,38 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
           halfOnSave: false,
           evasionEligible: false,
         },
+        perceivedByCaster: true,
         injectedRoll: findSaveRoll(request.rolls?.saves, `${holder.id}:${obj.objectId}`, holder.id),
         affectsObjects: true,
       });
       if ("ok" in saveEval) return saveEval;
       if (saveEval.status === "needs-roll") {
+        const frozenPlan = buildR2FrozenRollPlan({
+          execution,
+          origin,
+          casterId: actor.id,
+          targetSnapshotIds: [obj.objectId],
+          requiredRollKeys: [saveKey],
+          contextTag: `shatter:single:${obj.objectId}`,
+        });
         return {
           ok: true,
+          visibility: "host-private",
           status: "needs-rolls",
           spellId: "shatter",
           origin,
           aooContract,
+          frozenPlan,
           requiredRolls: [
             {
+              visibility: "host-private",
+              rollKey: saveKey,
               kind: "save",
               spellId: "shatter",
               casterId: actor.id,
               targetId: holder.id,
               targetName: holder.name,
+              perceivedByCaster: true,
               saveType: "will",
               dc: origin.saveDc,
               bonus: saveEval.bonus,
@@ -915,15 +1107,25 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
       }
       saveRecord = saveEval.record;
       events.push(saveEval.event);
+      if (saveEval.record.rollSourceId) usedRollSourcesByKey[saveKey] = saveEval.record.rollSourceId;
       if (saveEval.record.passed) {
+        const lockCheck = verifyFrozenPlanAndRollSources({
+          execution,
+          currentPlan,
+          rolls: request.rolls,
+          usedRollSourcesByKey,
+        });
+        if (!lockCheck.ok) return lockCheck;
         const msg = `${holder.name} passa em Vontade e protege ${obj.name} de Despedaçar.`;
         return {
           ok: true,
+          visibility: "host-private",
           status: "resolved",
           spellId: "shatter",
           mode: "single-solid-object",
           origin,
           aooContract,
+          executionReceipt: lockCheck.receipt,
           rangeFeet,
           shouldSpendSlot: true,
           shouldSpendAction: true,
@@ -933,6 +1135,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
               name: obj.name,
               attended: true,
               holderCombatantId: holder.id,
+              perceivedByCaster: true,
               verdict: "saved",
               weightLimitLb,
               weightLb: obj.weightLb,
@@ -951,10 +1154,20 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
       }
     }
 
+    const lockCheck = verifyFrozenPlanAndRollSources({
+      execution,
+      currentPlan,
+      rolls: request.rolls,
+      usedRollSourcesByKey,
+    });
+    if (!lockCheck.ok) return lockCheck;
+
     const canMutate = Boolean(obj.durabilityModeled ?? request.objectDurabilitySupported);
     if (canMutate) {
       const msg = `${obj.name} (${obj.weightLb} lb ≤ ${weightLimitLb} lb) é despedaçado em fragmentos por Despedaçar.`;
       events.push({
+        visibility: "host-private",
+        hiddenFromPlayers: false,
         type: "info",
         actorId: actor.id,
         ...(holder ? { targetId: holder.id } : {}),
@@ -969,11 +1182,13 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
       });
       return {
         ok: true,
+        visibility: "host-private",
         status: "resolved",
         spellId: "shatter",
         mode: "single-solid-object",
         origin,
         aooContract,
+        executionReceipt: lockCheck.receipt,
         rangeFeet,
         shouldSpendSlot: true,
         shouldSpendAction: true,
@@ -983,6 +1198,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
             name: obj.name,
             attended: Boolean(holder),
             ...(holder ? { holderCombatantId: holder.id } : {}),
+            perceivedByCaster: true,
             verdict: "shattered",
             weightLimitLb,
             weightLb: obj.weightLb,
@@ -1002,6 +1218,8 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
 
     const partialReason = `Resolução parcial: "${obj.name}" (${obj.weightLb} lb ≤ ${weightLimitLb} lb) seria despedaçado pela regra SRD 3.5, mas a durabilidade/quebra do item não está modelada no motor — Mestre deve aplicar/adjudicar a destruição sem mutação silenciosa.`;
     events.push({
+      visibility: "host-private",
+      hiddenFromPlayers: false,
       type: "info",
       actorId: actor.id,
       ...(holder ? { targetId: holder.id } : {}),
@@ -1018,11 +1236,13 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
     });
     return {
       ok: true,
+      visibility: "host-private",
       status: "partial",
       spellId: "shatter",
       mode: "single-solid-object",
       origin,
       aooContract,
+      executionReceipt: lockCheck.receipt,
       rangeFeet,
       shouldSpendSlot: true,
       shouldSpendAction: true,
@@ -1032,6 +1252,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
           name: obj.name,
           attended: Boolean(holder),
           ...(holder ? { holderCombatantId: holder.id } : {}),
+          perceivedByCaster: true,
           verdict: "partial-gm-adjudication",
           weightLimitLb,
           weightLb: obj.weightLb,
@@ -1093,15 +1314,35 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
 
   const areaWeightLimitLb = computeShatterAreaWeightLimitLb(cl);
   const objects = request.objects ?? [];
+  const areaContextTag = `shatter:area:${areaOrigin.x},${areaOrigin.y},${areaElev}`;
+
   if (objects.length === 0) {
+    const currentPlan = buildR2FrozenRollPlan({
+      execution,
+      origin,
+      casterId: actor.id,
+      targetSnapshotIds: [],
+      requiredRollKeys: [],
+      contextTag: areaContextTag,
+    });
+    const lockCheck = verifyFrozenPlanAndRollSources({
+      execution,
+      currentPlan,
+      rolls: request.rolls,
+      usedRollSourcesByKey: {},
+    });
+    if (!lockCheck.ok) return lockCheck;
+
     const reason = `Nenhum objeto frágil de cena/inventário modelado na explosão de 5 pés em (${areaOrigin.x},${areaOrigin.y}); adjudicação do Mestre necessária (limite ${areaWeightLimitLb} lb/objeto, materiais cristal/vidro/cerâmica/porcelana; não causa dano a criaturas neste modo).`;
     return {
       ok: true,
+      visibility: "host-private",
       status: "gm-adjudication",
       spellId: "shatter",
       mode: "area-brittle-objects",
       origin,
       aooContract,
+      executionReceipt: lockCheck.receipt,
       rangeFeet,
       shouldSpendSlot: false,
       shouldSpendAction: false,
@@ -1110,6 +1351,8 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
       gmAdjudicationReasonsPt: [reason],
       events: [
         {
+          visibility: "host-private",
+          hiddenFromPlayers: false,
           type: "info",
           actorId: actor.id,
           manualAdjudication: true,
@@ -1125,16 +1368,23 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
     };
   }
 
-  const requiredRolls: R2RollRequirement[] = [];
+  const requiredRolls: R2HostPrivateRollRequirement[] = [];
   const outcomes: ShatterObjectOutcome[] = [];
-  const events: R2PlannedEvent[] = [];
+  const events: R2HostPrivatePlannedEvent[] = [];
   const gmReasons: string[] = [];
+  const usedRollSourcesByKey: Record<string, string> = {};
+  const snapshotIds = objects.map((o) => o.objectId);
   let anyAutomatedResolution = false;
 
   for (const obj of objects) {
     const holder = obj.holderCombatantId
       ? state.combatants.find((c) => c.id === obj.holderCombatantId && !hasCondition(c, "dead") && c.hp > -10)
       : undefined;
+    const perceivedObj = holder
+      ? hasIdInCollection(perception.perceivedCombatantIds, holder.id)
+      : perception.perceivedObjectIds
+        ? hasIdInCollection(perception.perceivedObjectIds, obj.objectId)
+        : false;
     const objPos = holder ? holder.position : obj.position;
     const objElev = holder
       ? combatantElevationFeet(state.map, holder)
@@ -1163,6 +1413,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         name: obj.name,
         attended: Boolean(holder),
         ...(holder ? { holderCombatantId: holder.id } : {}),
+        perceivedByCaster: perceivedObj,
         verdict: "unaffected-outside-area",
         weightLimitLb: areaWeightLimitLb,
         weightLb: obj.weightLb,
@@ -1186,6 +1437,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         name: obj.name,
         attended: Boolean(holder),
         ...(holder ? { holderCombatantId: holder.id } : {}),
+        perceivedByCaster: perceivedObj,
         verdict: "gm-adjudication-missing-metadata",
         weightLimitLb: areaWeightLimitLb,
         weightLb: obj.weightLb,
@@ -1196,6 +1448,8 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         summaryPt: reason,
       });
       events.push({
+        visibility: "host-private",
+        hiddenFromPlayers: !perceivedObj,
         type: "info",
         actorId: actor.id,
         ...(holder ? { targetId: holder.id } : {}),
@@ -1213,6 +1467,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         name: obj.name,
         attended: Boolean(holder),
         ...(holder ? { holderCombatantId: holder.id } : {}),
+        perceivedByCaster: perceivedObj,
         verdict: "suppressed-antimagic",
         weightLimitLb: areaWeightLimitLb,
         weightLb: obj.weightLb,
@@ -1221,57 +1476,37 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         gmAdjudicationRequired: false,
         summaryPt: msg,
       });
-      events.push({ type: "info", actorId: actor.id, ...(holder ? { targetId: holder.id } : {}), message: msg });
-      continue;
-    }
-
-    if (obj.isMagical) {
-      anyAutomatedResolution = true;
-      const msg = `${obj.name} é mágico e imune à área de Despedaçar.`;
-      outcomes.push({
-        objectId: obj.objectId,
-        name: obj.name,
-        attended: Boolean(holder),
-        ...(holder ? { holderCombatantId: holder.id } : {}),
-        verdict: "unaffected-magical",
-        weightLimitLb: areaWeightLimitLb,
-        weightLb: obj.weightLb,
-        material: obj.material,
-        applyDestroyMutation: false,
-        gmAdjudicationRequired: false,
-        summaryPt: msg,
+      events.push({
+        visibility: "host-private",
+        hiddenFromPlayers: !perceivedObj,
+        type: "info",
+        actorId: actor.id,
+        ...(holder ? { targetId: holder.id } : {}),
+        message: msg,
       });
       continue;
     }
 
-    if (!isShatterBrittleMaterial(obj.material)) {
+    if (obj.isMagical || !isShatterBrittleMaterial(obj.material) || obj.weightLb! > areaWeightLimitLb) {
       anyAutomatedResolution = true;
-      const msg = `${obj.name} (material ${obj.material}) não é frágil (cristal/vidro/cerâmica/porcelana) e não é afetado na área de Despedaçar.`;
+      const verdict = obj.isMagical
+        ? "unaffected-magical"
+        : !isShatterBrittleMaterial(obj.material)
+          ? "unaffected-non-brittle"
+          : "unaffected-overweight";
+      const msg =
+        verdict === "unaffected-magical"
+          ? `${obj.name} é mágico e imune à área de Despedaçar.`
+          : verdict === "unaffected-non-brittle"
+            ? `${obj.name} (material ${obj.material}) não é frágil e não é afetado na área de Despedaçar.`
+            : `${obj.name} (${obj.weightLb} lb) excede o limite de área de ${areaWeightLimitLb} lb (1 lb/NC no NC ${cl}).`;
       outcomes.push({
         objectId: obj.objectId,
         name: obj.name,
         attended: Boolean(holder),
         ...(holder ? { holderCombatantId: holder.id } : {}),
-        verdict: "unaffected-non-brittle",
-        weightLimitLb: areaWeightLimitLb,
-        weightLb: obj.weightLb,
-        material: obj.material,
-        applyDestroyMutation: false,
-        gmAdjudicationRequired: false,
-        summaryPt: msg,
-      });
-      continue;
-    }
-
-    if (obj.weightLb! > areaWeightLimitLb) {
-      anyAutomatedResolution = true;
-      const msg = `${obj.name} (${obj.weightLb} lb) excede o limite de área de ${areaWeightLimitLb} lb (1 lb/NC no NC ${cl}).`;
-      outcomes.push({
-        objectId: obj.objectId,
-        name: obj.name,
-        attended: Boolean(holder),
-        ...(holder ? { holderCombatantId: holder.id } : {}),
-        verdict: "unaffected-overweight",
+        perceivedByCaster: perceivedObj,
+        verdict,
         weightLimitLb: areaWeightLimitLb,
         weightLb: obj.weightLb,
         material: obj.material,
@@ -1286,23 +1521,28 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
     let saveRecord: ShatterObjectOutcome["save"];
 
     if (holder) {
+      const srKey = `sr:${holder.id}:${obj.objectId}`;
       const srEval = evaluateAuthoritativeSrCheck({
         state,
         actor,
         target: holder,
         spec,
         effectiveCl: cl,
+        perceivedByCaster: perceivedObj,
         loweredVoluntarily: hasIdInCollection(request.loweredSrTargetIds, holder.id),
         injectedRoll: findSrRoll(request.rolls?.srChecks, `${holder.id}:${obj.objectId}`, holder.id),
       });
       if ("ok" in srEval) return srEval;
       if (srEval.status === "needs-roll") {
         requiredRolls.push({
+          visibility: "host-private",
+          rollKey: srKey,
           kind: "spell-resistance",
           spellId: "shatter",
           casterId: actor.id,
           targetId: holder.id,
           targetName: holder.name,
+          perceivedByCaster: perceivedObj,
           casterLevel: cl,
           penetrationBonus: srEval.penetration,
           effectiveSr: srEval.effectiveSr,
@@ -1312,7 +1552,10 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         continue;
       }
       srRecord = srEval.record;
-      if (srEval.status === "resolved") events.push(srEval.event);
+      if (srEval.status === "resolved") {
+        events.push(srEval.event);
+        if (srEval.record.rollSourceId) usedRollSourcesByKey[srKey] = srEval.record.rollSourceId;
+      }
       if (srEval.record.resisted) {
         anyAutomatedResolution = true;
         outcomes.push({
@@ -1320,6 +1563,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
           name: obj.name,
           attended: true,
           holderCombatantId: holder.id,
+          perceivedByCaster: perceivedObj,
           verdict: "resisted-sr",
           weightLimitLb: areaWeightLimitLb,
           weightLb: obj.weightLb,
@@ -1332,6 +1576,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         continue;
       }
 
+      const saveKey = `save:will:${holder.id}:${obj.objectId}`;
       const saveEval = evaluateAuthoritativeSave({
         state,
         actor,
@@ -1345,17 +1590,21 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
           halfOnSave: false,
           evasionEligible: false,
         },
+        perceivedByCaster: perceivedObj,
         injectedRoll: findSaveRoll(request.rolls?.saves, `${holder.id}:${obj.objectId}`, holder.id),
         affectsObjects: true,
       });
       if ("ok" in saveEval) return saveEval;
       if (saveEval.status === "needs-roll") {
         requiredRolls.push({
+          visibility: "host-private",
+          rollKey: saveKey,
           kind: "save",
           spellId: "shatter",
           casterId: actor.id,
           targetId: holder.id,
           targetName: holder.name,
+          perceivedByCaster: perceivedObj,
           saveType: "will",
           dc: origin.saveDc,
           bonus: saveEval.bonus,
@@ -1370,6 +1619,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
       }
       saveRecord = saveEval.record;
       events.push(saveEval.event);
+      if (saveEval.record.rollSourceId) usedRollSourcesByKey[saveKey] = saveEval.record.rollSourceId;
       if (saveEval.record.passed) {
         anyAutomatedResolution = true;
         outcomes.push({
@@ -1377,6 +1627,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
           name: obj.name,
           attended: true,
           holderCombatantId: holder.id,
+          perceivedByCaster: perceivedObj,
           verdict: "saved",
           weightLimitLb: areaWeightLimitLb,
           weightLb: obj.weightLb,
@@ -1400,6 +1651,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         name: obj.name,
         attended: Boolean(holder),
         ...(holder ? { holderCombatantId: holder.id } : {}),
+        perceivedByCaster: perceivedObj,
         verdict: "shattered",
         weightLimitLb: areaWeightLimitLb,
         weightLb: obj.weightLb,
@@ -1411,6 +1663,8 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         summaryPt: msg,
       });
       events.push({
+        visibility: "host-private",
+        hiddenFromPlayers: !perceivedObj,
         type: "info",
         actorId: actor.id,
         ...(holder ? { targetId: holder.id } : {}),
@@ -1426,6 +1680,7 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         name: obj.name,
         attended: Boolean(holder),
         ...(holder ? { holderCombatantId: holder.id } : {}),
+        perceivedByCaster: perceivedObj,
         verdict: "partial-gm-adjudication",
         weightLimitLb: areaWeightLimitLb,
         weightLb: obj.weightLb,
@@ -1437,6 +1692,8 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
         summaryPt: reason,
       });
       events.push({
+        visibility: "host-private",
+        hiddenFromPlayers: !perceivedObj,
         type: "info",
         actorId: actor.id,
         ...(holder ? { targetId: holder.id } : {}),
@@ -1448,12 +1705,22 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
   }
 
   if (requiredRolls.length > 0) {
+    const frozenPlan = buildR2FrozenRollPlan({
+      execution,
+      origin,
+      casterId: actor.id,
+      targetSnapshotIds: snapshotIds,
+      requiredRollKeys: requiredRolls.map((r) => r.rollKey),
+      contextTag: areaContextTag,
+    });
     return {
       ok: true,
+      visibility: "host-private",
       status: "needs-rolls",
       spellId: "shatter",
       origin,
       aooContract,
+      frozenPlan,
       requiredRolls,
       events: [],
       shouldSpendSlot: false,
@@ -1462,15 +1729,33 @@ export function resolveShatterPlan(request: ShatterRequest): ShatterResolutionRe
     };
   }
 
+  const currentPlan = buildR2FrozenRollPlan({
+    execution,
+    origin,
+    casterId: actor.id,
+    targetSnapshotIds: snapshotIds,
+    requiredRollKeys: [],
+    contextTag: areaContextTag,
+  });
+  const lockCheck = verifyFrozenPlanAndRollSources({
+    execution,
+    currentPlan,
+    rolls: request.rolls,
+    usedRollSourcesByKey,
+  });
+  if (!lockCheck.ok) return lockCheck;
+
   const gmRequired = gmReasons.length > 0;
   const status = !gmRequired ? "resolved" : anyAutomatedResolution ? "partial" : "gm-adjudication";
   return {
     ok: true,
+    visibility: "host-private",
     status,
     spellId: "shatter",
     mode: "area-brittle-objects",
     origin,
     aooContract,
+    executionReceipt: lockCheck.receipt,
     rangeFeet,
     shouldSpendSlot: status !== "gm-adjudication",
     shouldSpendAction: status !== "gm-adjudication",

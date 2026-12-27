@@ -29,6 +29,12 @@ export type R2SpellId = (typeof R2_SPELL_IDS)[number];
 
 export type R2SpellFamily = "shatter" | "inflict-mass" | "flame-strike";
 
+/**
+ * Marca explícita de visibilidade para impedir vazamento acidental de estruturas privadas do host
+ * (nomes/IDs de ocultos, CDs, RM, posições exatas) em payloads enviados a clientes de jogadores.
+ */
+export type R2PayloadVisibility = "host-private" | "viewer-redacted";
+
 export interface R2ParserDiscrepancyNote {
   shardFieldsMalformed: readonly string[];
   srdInheritedFrom: string;
@@ -82,7 +88,6 @@ export interface R2SpellSpec {
   };
   /** Divergência verificada no parser do shard local (`spells.json`) corrigida pela spec SRD. */
   parserDiscrepancy?: R2ParserDiscrepancyNote;
-  /** Metadados específicos da família Inflict Mass. */
   inflictMass?: {
     diceCount: 1 | 2 | 3 | 4;
     dieSides: 8;
@@ -91,7 +96,6 @@ export interface R2SpellSpec {
     maxSpreadFeet: 30;
     spontaneousInflictEligible: true;
   };
-  /** Metadados específicos de Shatter. */
   shatter?: {
     areaRadiusFeet: 5;
     areaMaxWeightLbPerCl: 1;
@@ -100,7 +104,6 @@ export interface R2SpellSpec {
     crystallineMaxDice: 10;
     brittleMaterials: readonly ShatterBrittleMaterial[];
   };
-  /** Metadados específicos de Flame Strike. */
   flameStrike?: {
     dieSides: 6;
     maxDice: 15;
@@ -109,6 +112,86 @@ export interface R2SpellSpec {
     fireFraction: 0.5;
     divineFraction: 0.5;
   };
+}
+
+// ============================================================================
+// PERCEPÇÃO AUTORITATIVA, ORIGEM VERIFICADA PELO HOST E TRAVA DE PLANO/REVISÃO
+// ============================================================================
+
+/**
+ * Snapshot autoritativo de percepção computado EXCLUSIVAMENTE pelo host/servidor
+ * (projeção de visão, Fog of War, invisibilidade e furtividade).
+ * Obrigatório para seleção direta de alvo e para marcar `perceivedByCaster` em área.
+ */
+export interface R2AuthoritativePerceptionContext {
+  verifiedByHost: true;
+  /** Deve coincidir exatamente com `actor.id`. */
+  viewerActorId: string;
+  /** Revisão/época de visão vinculada ao estado atual do encontro. */
+  visionRevision: string;
+  /** IDs de combatentes efetivamente percebidos pelo conjurador neste instante. */
+  perceivedCombatantIds: ReadonlySet<string> | readonly string[];
+  /** IDs de objetos explicitamente percebidos (obrigatório para seleção direta de objeto não atendido). */
+  perceivedObjectIds?: ReadonlySet<string> | readonly string[];
+}
+
+/**
+ * Autoridade verificada exclusivamente pelo servidor/host (nunca oriunda de payload do cliente).
+ * Impede forjar domínio, NC arbitrário ou autorização de conversão espontânea.
+ */
+export interface R2HostVerifiedOriginContext {
+  verifiedByHost: true;
+  /** Domínios efetivamente concedidos à ficha canônica (ex.: `["domain:sun", "domain:strength"]`). */
+  grantedDomainIds?: readonly string[];
+  /** Autorização canônica verificada pelo servidor para conversão espontânea de Infligir Ferimentos. */
+  spontaneousInflictAuthorized?: boolean;
+  /** Lista espontânea canônica resolvida pelo servidor quando o ator possui múltiplas progressões espontâneas. */
+  canonicalProgressionListId?: string;
+  /** Override de NC verificado pelo servidor (ex.: poder de domínio/item mágico canônico). */
+  canonicalCasterLevelOverride?: number;
+}
+
+/**
+ * Contrato de trava de ação, revisão CAS e congelamento de plano/fontes de rolagem
+ * compatível com P2 (saves interativos) e P3 (rolagens complementares).
+ */
+export interface R2FrozenRollPlan {
+  readonly visibility: "host-private";
+  readonly planId: string;
+  readonly actionId: string;
+  readonly stateRevision: string;
+  readonly spellId: R2SpellId;
+  readonly casterId: string;
+  readonly preparedEntryId?: string;
+  readonly effectiveCasterLevel: number;
+  readonly saveDc: number;
+  readonly targetSnapshotIds: readonly string[];
+  readonly requiredRollKeys: readonly string[];
+  /** Mapa opcional `rollKey -> rollSourceId` congelado pelo host ao enfileirar P2 `PendingRollRequest`. */
+  readonly boundRollSourceIds?: Readonly<Record<string, string>>;
+  /** Assinatura determinística canônica dos parâmetros congelados (detecta qualquer deriva entre `needs-rolls` e `resolved`). */
+  readonly fingerprint: string;
+}
+
+export interface R2ExecutionReceipt {
+  readonly actionId: string;
+  readonly stateRevision: string;
+  readonly planFingerprint: string;
+  readonly consumedRollSourceIds: readonly string[];
+  readonly idempotencyKey: string;
+}
+
+export interface R2ActionExecutionContext {
+  /** ID único da tentativa/ação de conjuração (obrigatório para idempotência). */
+  actionId: string;
+  /** Revisão autoritativa do estado do encontro (CAS / P2 / P3). */
+  stateRevision: string;
+  /** Ações já aplicadas/confirmadas no encontro (bloqueia aplicação dupla). */
+  appliedActionIds?: ReadonlySet<string> | readonly string[];
+  /** `rollSourceId`s já consumidos por ações anteriores (bloqueia replay de rolagem). */
+  consumedRollSourceIds?: ReadonlySet<string> | readonly string[];
+  /** Plano congelado na fase `needs-rolls` e revalidado na retomada pós-P2. */
+  frozenPlan?: R2FrozenRollPlan;
 }
 
 export type R2RollResolutionSource =
@@ -135,20 +218,25 @@ export interface R2AuthoritativeD20Roll {
 
 export interface R2AuthoritativeSaveRoll extends R2AuthoritativeD20Roll {
   saveType: SaveType;
-  /** Sobrescrita opcional de bônus (ex.: objeto atendido ou teste determinístico); se omitida usa `effectiveSaveBreakdownDetailed`. */
+  /** Sobrescrita opcional de bônus apenas pelo host; se omitida usa `effectiveSaveBreakdownDetailed`. */
   bonusOverride?: number;
   modifiersOverride?: readonly RollModifier[];
 }
 
 export interface R2ProvidedRolls {
   damageRoll?: R2AuthoritativeDiceRoll;
-  /** Mapa ou lista por `targetId` (ou `holderCombatantId` em Shatter objeto atendido). */
   srChecks?: readonly R2AuthoritativeD20Roll[];
   saves?: readonly R2AuthoritativeSaveRoll[];
 }
 
-export type R2RollRequirement =
+/**
+ * Requisito de rolagem PRIVADO DO HOST — contém nomes, alvos ocultos, CD, RM e modificadores.
+ * Nunca enviar diretamente a jogadores; projetar sempre via `projectR2RollRequirementsForViewer`.
+ */
+export type R2HostPrivateRollRequirement =
   | {
+      visibility: "host-private";
+      rollKey: string;
       kind: "damage";
       spellId: R2SpellId;
       diceCount: number;
@@ -160,11 +248,14 @@ export type R2RollRequirement =
       reasonPt: string;
     }
   | {
+      visibility: "host-private";
+      rollKey: string;
       kind: "spell-resistance";
       spellId: R2SpellId;
       casterId: string;
       targetId: string;
       targetName: string;
+      perceivedByCaster: boolean;
       casterLevel: number;
       penetrationBonus: number;
       effectiveSr: number;
@@ -173,11 +264,14 @@ export type R2RollRequirement =
       reasonPt: string;
     }
   | {
+      visibility: "host-private";
+      rollKey: string;
       kind: "save";
       spellId: R2SpellId;
       casterId: string;
       targetId: string;
       targetName: string;
+      perceivedByCaster: boolean;
       saveType: SaveType;
       dc: number;
       bonus: number;
@@ -189,23 +283,21 @@ export type R2RollRequirement =
       reasonPt: string;
     };
 
+/** Alias de compatibilidade interna explicitamente marcado como privado do host. */
+export type R2RollRequirement = R2HostPrivateRollRequirement;
+
+/**
+ * Campos de seleção de origem oriundos da intenção de conjuração (sem overrides privilegiados).
+ * Overrides canônicos (domínios concedidos, autorização espontânea de Inflict, NC especial)
+ * DEVEM vir exclusivamente via `hostOrigin: R2HostVerifiedOriginContext`.
+ */
 export interface R2CastOriginRequest {
-  /** ID exato da preparação consumida (ou sacrificada na conversão espontânea de Inflict). */
+  /** ID exato da preparação canônica consumida (obrigatório em conjuração preparada e conversão espontânea). */
   preparedEntryId?: string;
   /** Modo de conjuração explícito. */
   castMode?: "prepared" | "spontaneous-slot" | "spontaneous-inflict-conversion";
-  /** Lista conjuradora quando não inferível de `preparedEntryId` (ex.: conjurador espontâneo). */
-  progressionListId?: string;
   /** Círculo do espaço usado em conjuração espontânea (deve ser >= círculo nativo da magia). */
   spontaneousSlotCircle?: number;
-  /** ID do domínio quando `domainRestricted` em `preparedEntry` exige verificação explícita. */
-  domainId?: string;
-  /** Sobrescrita explícita apenas para fixtures de teste sem progressão na ficha (nunca bypass de lista inválida). */
-  casterLevelOverride?: number;
-  /** Flag explícita para habilitar conversão espontânea de Inflict em Clérigo que repreende mortos-vivos. */
-  allowSpontaneousInflictConversion?: boolean;
-  /** Evita usar slot legado quando o ator já possui `preparedEntries` autoritativas. */
-  requireExactPreparedEntry?: boolean;
 }
 
 export interface R2ValidatedOrigin {
@@ -257,16 +349,32 @@ export interface R2EnergyAbsorptionDelta {
   label: string;
 }
 
-/** Rascunho puro de evento canônico (`CombatEvent` sem `seq`) pronto para emissão pelo integrador pós-resolução. */
-export interface R2PlannedEvent extends Omit<CombatEvent, "seq"> {
-  /** Referência auditável à fonte de rolagem autoritativa usada neste evento. */
+/**
+ * Rascunho PRIVADO DO HOST de evento canônico (`CombatEvent` sem `seq`).
+ * Pode conter CD, RM, nomes de alvos ocultos em área e metadados de auditoria;
+ * deve ser projetado via `projectR2ResolutionForViewer` antes de chegar a jogadores.
+ */
+export interface R2HostPrivatePlannedEvent extends Omit<CombatEvent, "seq"> {
+  visibility: "host-private";
   rollSourceId?: string;
-  /** Rastreamento estruturado para replay e auditoria (não muta `CombatEvent` comum). */
+  /** Quando true, o evento diz respeito a entidade não percebida pelo conjurador e deve ser omitido para jogadores. */
+  hiddenFromPlayers?: boolean;
+  /** Rótulo de visibilidade do CD contido na mensagem/check para redação determinística. */
+  containsSecretDcOrSr?: boolean;
   r2Meta?: Readonly<Record<string, unknown>>;
 }
 
+export type R2PlannedEvent = R2HostPrivatePlannedEvent;
+
 export type R2ValidationErrorCode =
+  | "EXECUTION_CONTEXT_REQUIRED"
   | "DUPLICATE_ACTION"
+  | "PLAN_REVISION_MISMATCH"
+  | "FROZEN_PLAN_MISMATCH"
+  | "DUPLICATE_ROLL_SOURCE"
+  | "ROLL_SOURCE_ALREADY_CONSUMED"
+  | "PERCEPTION_CONTEXT_REQUIRED"
+  | "HOST_ORIGIN_CONTEXT_REQUIRED"
   | "UNKNOWN_R2_SPELL"
   | "CASTER_INCAPACITATED"
   | "CASTER_IN_ANTIMAGIC"
@@ -293,8 +401,10 @@ export type R2ValidationErrorCode =
 
 export interface R2ValidationFailure {
   ok: false;
+  visibility: "host-private";
   status: "invalid" | "blocked";
   code: R2ValidationErrorCode;
+  /** Mensagem segura (em falhas de percepção/seleção direta nunca inclui nome, ID ou existência de entidade oculta). */
   error: string;
   shouldSpendSlot: false;
   shouldSpendAction: false;
@@ -305,11 +415,14 @@ export interface R2ValidationFailure {
 
 export interface R2NeedsRollsResult {
   ok: true;
+  visibility: "host-private";
   status: "needs-rolls";
   spellId: R2SpellId;
   origin: R2ValidatedOrigin;
   aooContract: R2AooAndAntimagicContract;
-  requiredRolls: readonly R2RollRequirement[];
+  /** Plano congelado por `actionId` + `stateRevision` para retomada segura pós-P2 sem deriva nem duplicação. */
+  frozenPlan: R2FrozenRollPlan;
+  requiredRolls: readonly R2HostPrivateRollRequirement[];
   /** Invariante crítica: nenhum evento de dano/cura/save é emitido antes da resolução autoritativa. */
   events: readonly [];
   shouldSpendSlot: false;
@@ -374,17 +487,11 @@ export interface ShatterObjectDescriptor {
   name: string;
   position: Position;
   elevationFeet?: number;
-  /** Material explícito modelado; `undefined` exige adjudicação GM (zero inferência por nome). */
   material?: ShatterMaterialKind;
-  /** Peso real em libras (SRD 3.5: 1 lb/NC área, 10 lb/NC objeto único); `undefined` exige adjudicação GM. */
   weightLb?: number;
-  /** Indica se é sólido (`false` para líquidos/gases/estruturas não sólidas); `undefined` exige adjudicação GM no caso objeto único. */
   isSolid?: boolean;
-  /** Objetos mágicos são imunes a Despedaçar; `undefined` exige adjudicação GM. */
   isMagical?: boolean;
-  /** ID do combatente que porta/empunha/veste o objeto (objeto atendido recebe RM e Vontade anula do portador). */
   holderCombatantId?: string;
-  /** Se o motor atual suporta mutação de durabilidade/quebra neste objeto (false = resolução parcial + adjudicação GM). */
   durabilityModeled?: boolean;
 }
 
@@ -398,28 +505,22 @@ export interface ShatterRequest {
   state: Pick<import("../../types").CombatState, "map" | "combatants" | "round" | "rulesVersion">;
   actor: Combatant;
   mode: ShatterMode;
+  /** Contexto obrigatório de ação, revisão e congelamento de plano/rolagens. */
+  execution: R2ActionExecutionContext;
+  /** Contexto autoritativo obrigatório de percepção (falha fechado se ausente). */
+  perception: R2AuthoritativePerceptionContext;
   origin?: R2CastOriginRequest;
-  actionId?: string;
-  processedActionIds?: ReadonlySet<string> | readonly string[];
+  /** Autoridade verificada pelo servidor (domínios concedidos / override canônico de NC). */
+  hostOrigin?: R2HostVerifiedOriginContext;
   defensive?: boolean;
-  /** Ponto de origem para modo área (explosão 5 pés). */
   originPosition?: Position;
   originElevationFeet?: number;
-  /** Objetos explicitamente modelados na cena/inventário (para modos área e objeto único). */
   objects?: readonly ShatterObjectDescriptor[];
-  /** ID do objeto alvo no modo `single-solid-object`. */
   targetObjectId?: string;
-  /** ID da criatura alvo no modo `crystalline-creature`. */
   targetCreatureId?: string;
-  /** Metadados cristalinos explícitos por `combatantId` (ausente => adjudicação GM, nunca dano cego). */
   crystallineByCombatantId?: Readonly<Record<string, ShatterCrystallineMetadata | undefined>>;
-  /** IDs de combatentes atualmente dentro de zona mágica de Silêncio (imunidade a efeitos sônicos). */
   silencedCombatantIds?: ReadonlySet<string> | readonly string[];
-  /** IDs percebidos pelo conjurador (quando aplicável à seleção direta de alvo). */
-  perceivedTargetIds?: ReadonlySet<string> | readonly string[];
-  /** IDs de alvos que baixaram voluntariamente sua RM. */
   loweredSrTargetIds?: ReadonlySet<string> | readonly string[];
-  /** Indica se a cena/motor suporta quebra de objetos (default false -> preserva itens e aciona GM). */
   objectDurabilitySupported?: boolean;
   rolls?: R2ProvidedRolls;
 }
@@ -442,6 +543,7 @@ export interface ShatterObjectOutcome {
   name: string;
   attended: boolean;
   holderCombatantId?: string;
+  perceivedByCaster: boolean;
   verdict: ShatterObjectVerdict;
   weightLimitLb: number;
   weightLb?: number;
@@ -449,7 +551,6 @@ export interface ShatterObjectOutcome {
   missingMetadataFields?: readonly string[];
   sr?: R2SrResolutionRecord;
   save?: R2SaveResolutionRecord;
-  /** True somente quando o objeto está modelado para quebra automática E falhou/não tinha save. */
   applyDestroyMutation: boolean;
   gmAdjudicationRequired: boolean;
   summaryPt: string;
@@ -466,6 +567,7 @@ export type ShatterCrystallineVerdict =
 export interface ShatterCrystallineOutcome {
   targetId: string;
   targetName: string;
+  perceivedByCaster: boolean;
   verdict: ShatterCrystallineVerdict;
   diceCount: number;
   dieSides: 6;
@@ -485,11 +587,13 @@ export interface ShatterCrystallineOutcome {
 
 export interface ShatterResolvedResult {
   ok: true;
+  visibility: "host-private";
   status: "resolved" | "partial" | "gm-adjudication";
   spellId: "shatter";
   mode: ShatterMode;
   origin: R2ValidatedOrigin;
   aooContract: R2AooAndAntimagicContract;
+  executionReceipt: R2ExecutionReceipt;
   rangeFeet: number;
   shouldSpendSlot: boolean;
   shouldSpendAction: boolean;
@@ -497,7 +601,7 @@ export interface ShatterResolvedResult {
   crystallineOutcome?: ShatterCrystallineOutcome;
   gmAdjudicationRequired: boolean;
   gmAdjudicationReasonsPt: readonly string[];
-  events: readonly R2PlannedEvent[];
+  events: readonly R2HostPrivatePlannedEvent[];
 }
 
 export type ShatterResolutionResult =
@@ -521,13 +625,15 @@ export interface InflictMassRequest {
   actor: Combatant;
   spellId: string;
   targetIds: readonly string[];
+  /** Contexto obrigatório de ação, revisão e congelamento de plano/rolagens. */
+  execution: R2ActionExecutionContext;
+  /** Contexto autoritativo obrigatório de percepção (falha fechado se ausente). */
+  perception: R2AuthoritativePerceptionContext;
   origin?: R2CastOriginRequest;
-  actionId?: string;
-  processedActionIds?: ReadonlySet<string> | readonly string[];
+  /** Autoridade verificada pelo servidor (domínios concedidos / conversão espontânea Inflict). */
+  hostOrigin?: R2HostVerifiedOriginContext;
   defensive?: boolean;
-  perceivedTargetIds?: ReadonlySet<string> | readonly string[];
   loweredSrTargetIds?: ReadonlySet<string> | readonly string[];
-  /** Mortos-vivos involuntários que recusam cura por energia negativa (Vontade anula inofensivo). */
   unwillingUndeadTargetIds?: ReadonlySet<string> | readonly string[];
   rolls?: R2ProvidedRolls;
 }
@@ -544,15 +650,14 @@ export type InflictMassTargetVerdict =
 export interface InflictMassTargetOutcome {
   targetId: string;
   targetName: string;
+  perceivedByCaster: boolean;
   classification: "living" | "undead" | "construct";
   verdict: InflictMassTargetVerdict;
   baseAmount: number;
   postSaveAmount: number;
   finalDamage: number;
   finalHealing: number;
-  /** PV efetivamente recuperados considerando teto `maxHp` (zero sobrecura). */
   effectiveHpRestored: number;
-  /** Dano no motor usa `magic` + `ignoreDr: true` (energia negativa ignora RD e resistências elementais). */
   engineDamageType: "magic";
   energyKind: "negative-energy";
   ignoreDr: true;
@@ -564,10 +669,12 @@ export interface InflictMassTargetOutcome {
 
 export interface InflictMassResolvedResult {
   ok: true;
+  visibility: "host-private";
   status: "resolved";
   spellId: R2InflictMassSpellId;
   origin: R2ValidatedOrigin;
   aooContract: R2AooAndAntimagicContract;
+  executionReceipt: R2ExecutionReceipt;
   rangeFeet: number;
   maxTargets: number;
   maxSpreadFeet: 30;
@@ -584,7 +691,7 @@ export interface InflictMassResolvedResult {
     baseAmount: number;
   };
   outcomes: readonly InflictMassTargetOutcome[];
-  events: readonly R2PlannedEvent[];
+  events: readonly R2HostPrivatePlannedEvent[];
 }
 
 export type InflictMassResolutionResult =
@@ -611,7 +718,6 @@ export interface FlameStrikeEnergyBreakdown {
   fireResistanceApplied: number;
   fireVulnerabilityAdded: number;
   fireFinal: number;
-  /** Parte divina nunca é reduzida por imunidade/proteção/resistência a fogo nem aumentada por vulnerabilidade a fogo. */
   divineRaw: number;
   divineFinal: number;
   totalFinal: number;
@@ -630,21 +736,27 @@ export interface FlameStrikeCylinderGeometry {
   heightFeet: 40;
 }
 
+/**
+ * Requisição de Coluna de Chamas.
+ * REGRA SRD 3.5 ESTRITA: NÃO existe flag para poupar aliados ou o próprio conjurador;
+ * todas as criaturas dentro do cilindro 3 m × 12 m são afetadas.
+ */
 export interface FlameStrikeRequest {
   state: Pick<import("../../types").CombatState, "map" | "combatants" | "round" | "rulesVersion">;
   actor: Combatant;
-  /** Foco opcional por entidade (exige que a entidade esteja percebida). */
+  /** Contexto obrigatório de ação, revisão e congelamento de plano/rolagens. */
+  execution: R2ActionExecutionContext;
+  /** Contexto autoritativo obrigatório de percepção (falha fechado se ausente). */
+  perception: R2AuthoritativePerceptionContext;
+  /** Foco opcional por entidade (exige que a entidade esteja percebida no contexto autoritativo). */
   focusTargetId?: string;
   /** Ponto de origem opcional no grid (se omitido, usa a posição do `focusTargetId`). */
   originPosition?: Position;
   originElevationFeet?: number;
-  /** SRD 3.5 padrão: true (área afeta aliados e o próprio conjurador se dentro do cilindro). */
-  includeAllies?: boolean;
   origin?: R2CastOriginRequest;
-  actionId?: string;
-  processedActionIds?: ReadonlySet<string> | readonly string[];
+  /** Autoridade verificada pelo servidor (domínios concedidos / override canônico de NC). */
+  hostOrigin?: R2HostVerifiedOriginContext;
   defensive?: boolean;
-  perceivedTargetIds?: ReadonlySet<string> | readonly string[];
   loweredSrTargetIds?: ReadonlySet<string> | readonly string[];
   rolls?: R2ProvidedRolls;
 }
@@ -676,10 +788,12 @@ export interface FlameStrikeTargetOutcome {
 
 export interface FlameStrikeResolvedResult {
   ok: true;
+  visibility: "host-private";
   status: "resolved";
   spellId: "flame-strike";
   origin: R2ValidatedOrigin;
   aooContract: R2AooAndAntimagicContract;
+  executionReceipt: R2ExecutionReceipt;
   rangeFeet: number;
   cylinder: FlameStrikeCylinderGeometry;
   shouldSpendSlot: true;
@@ -693,10 +807,149 @@ export interface FlameStrikeResolvedResult {
     rawTotal: number;
   };
   outcomes: readonly FlameStrikeTargetOutcome[];
-  events: readonly R2PlannedEvent[];
+  events: readonly R2HostPrivatePlannedEvent[];
 }
 
 export type FlameStrikeResolutionResult =
   | R2ValidationFailure
   | R2NeedsRollsResult
   | FlameStrikeResolvedResult;
+
+export type R2HostPrivateResolutionResult =
+  | ShatterResolutionResult
+  | InflictMassResolutionResult
+  | FlameStrikeResolutionResult;
+
+// ============================================================================
+// DTOs REDIGIDOS PARA CLIENTES / VIEWERS (PROJEÇÃO SEGURA)
+// ============================================================================
+
+export type R2ViewerRole = "gm" | "player";
+
+export interface R2ProjectionPolicy {
+  viewerRole: R2ViewerRole;
+  viewerActorId?: string;
+  /** Obrigatório para `viewerRole === "player"`: IDs efetivamente percebidos por este cliente. */
+  viewerPerceivedCombatantIds?: ReadonlySet<string> | readonly string[];
+  /** Opcional: IDs de objetos percebidos por este cliente. */
+  viewerPerceivedObjectIds?: ReadonlySet<string> | readonly string[];
+  /** Quando true (ex.: Mesa GM), omite CD de TRs e RM efetiva dos DTOs enviados a jogadores. */
+  hideDcFromPlayers?: boolean;
+}
+
+export type R2PublicRollRequirementDto =
+  | {
+      visibility: "viewer-redacted";
+      rollKey: string;
+      kind: "damage";
+      spellId: R2SpellId;
+      diceCount: number;
+      dieSides: number;
+      flatBonus: number;
+      formula: string;
+      damageCategory: "sonic" | "negative-energy" | "fire-divine-split";
+      allowsCritical: false;
+    }
+  | {
+      visibility: "viewer-redacted";
+      rollKey: string;
+      kind: "spell-resistance";
+      spellId: R2SpellId;
+      casterId: string;
+      targetId: string;
+      targetName: string;
+      dcVisibility: "public" | "hidden";
+      effectiveSr?: number;
+      naturalAutoApplies: false;
+    }
+  | {
+      visibility: "viewer-redacted";
+      rollKey: string;
+      kind: "save";
+      spellId: R2SpellId;
+      casterId: string;
+      targetId: string;
+      targetName: string;
+      saveType: SaveType;
+      dcVisibility: "public" | "hidden";
+      dc?: number;
+      /** Exposto apenas ao GM ou ao próprio ator dono do TR. */
+      bonus?: number;
+      effect: "half" | "negates";
+      evasionEligible: boolean;
+      naturalAutoApplies: boolean;
+      subjectObjectId?: string;
+    };
+
+export interface R2RedactedEventDto {
+  visibility: "viewer-redacted";
+  type: string;
+  actorId?: string;
+  targetId?: string;
+  saveType?: SaveType;
+  dice?: DieRoll[];
+  total?: number;
+  dealt?: number;
+  hpHealed?: number;
+  natural?: 1 | 20;
+  dc?: number;
+  rollSourceId?: string;
+  manualAdjudication?: boolean;
+  message: string;
+}
+
+export interface R2RedactedTargetOutcomeDto {
+  targetId: string;
+  targetName: string;
+  verdict: string;
+  finalDamage?: number;
+  finalHealing?: number;
+  effectiveHpRestored?: number;
+  evasionApplied?: "evasion" | "improved-evasion";
+  fireFinal?: number;
+  divineFinal?: number;
+  isAlly?: boolean;
+  isSelf?: boolean;
+  savePassed?: boolean;
+  saveTotal?: number;
+  saveDc?: number;
+  srResisted?: boolean;
+  srTotal?: number;
+  effectiveSr?: number;
+  summaryPt: string;
+}
+
+export interface R2RedactedObjectOutcomeDto {
+  objectId: string;
+  name: string;
+  attended: boolean;
+  holderCombatantId?: string;
+  verdict: ShatterObjectVerdict;
+  applyDestroyMutation: boolean;
+  gmAdjudicationRequired: boolean;
+  summaryPt: string;
+}
+
+export interface R2RedactedResolutionDto {
+  visibility: "viewer-redacted";
+  viewerRole: R2ViewerRole;
+  ok: boolean;
+  status: "invalid" | "blocked" | "needs-rolls" | "resolved" | "partial" | "gm-adjudication";
+  spellId?: R2SpellId;
+  code?: R2ValidationErrorCode;
+  error?: string;
+  actionId?: string;
+  stateRevision?: string;
+  planId?: string;
+  dcVisibility: "public" | "hidden";
+  saveDc?: number;
+  shouldSpendSlot: boolean;
+  shouldSpendAction: boolean;
+  gmAdjudicationRequired?: boolean;
+  requiredRolls?: readonly R2PublicRollRequirementDto[];
+  outcomes?: readonly R2RedactedTargetOutcomeDto[];
+  objectOutcomes?: readonly R2RedactedObjectOutcomeDto[];
+  events: readonly R2RedactedEventDto[];
+  /** Exposto EXCLUSIVAMENTE ao GM (nunca a jogadores, para não vazar presença de alvos ocultos). */
+  gmHiddenOutcomeCount?: number;
+}
