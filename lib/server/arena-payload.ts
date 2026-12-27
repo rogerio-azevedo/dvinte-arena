@@ -395,7 +395,7 @@ function projectPvpCombatForViewer(
       // Jamais expõe actionLog/replay completo em PvP ativo (previne vazamento de ações/posições secretas)
       actionLog: [],
       turnIndex: hiddenEnemyIds.size > 0 ? projectedTurnIndex : combat.turnIndex,
-      initiative: (hiddenEnemyIds.size > 0 ? projectedInitiative : combat.initiative).map(entry=>enemyIds.has(entry.id)?{id:entry.id,total:entry.total,dex:10}:{...entry}),
+      initiative: (hiddenEnemyIds.size > 0 ? projectedInitiative : (combat.initiative ?? [])).map(entry=>enemyIds.has(entry.id)?{id:entry.id,total:entry.total,dex:10}:{...entry}),
       combatants: projectedCombatants,
       lastMove:
         combat.lastMove && hiddenEnemyIds.has(combat.lastMove.actorId)
