@@ -726,20 +726,20 @@ describe("CampaignClient vertical slice flow", () => {
 
     render(<CampaignClient />);
     const arena = screen.getByTestId("mock-campaign-arena");
-    // Antes de clicar: nenhum spoiler de Mímico; título ainda é Arquivo do capitão e marcador é Cofre do Pedágio
+    // Antes de clicar: nenhum spoiler de Mímico; título ainda é Arquivo do capitão e o marcador tem o mesmo nome dos outros baús
     expect(arena.getAttribute("data-title")).toBe("Arquivo do capitão");
     expect(arena.textContent).not.toMatch(/m[ií]mico/i);
-    expect(screen.getByRole("button", { name: "Marker: Cofre do Pedágio" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Marker: Baú de recompensa" })).toBeTruthy();
 
     // Clicar no marcador adjacente dispara o Mímico: título revelado, marcador some, banner de emboscada aparece
-    fireEvent.click(screen.getByRole("button", { name: "Marker: Cofre do Pedágio" }));
+    fireEvent.click(screen.getByRole("button", { name: "Marker: Baú de recompensa" }));
     expect(screen.getByTestId("mock-campaign-arena").getAttribute("data-title")).toBe(
       "Mímico do Cofre do Pedágio",
     );
     expect(screen.getByTestId("mock-campaign-arena").getAttribute("data-post-combat-active")).toBe(
       "false",
     );
-    expect(screen.queryByRole("button", { name: "Marker: Cofre do Pedágio" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Marker: Baú de recompensa" })).toBeNull();
     expect(screen.getByText(/Emboscada!/i)).toBeTruthy();
 
     // Derrota diante do Mímico mostra CTA exclusivo de retry do Mímico

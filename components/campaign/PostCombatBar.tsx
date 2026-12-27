@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   getPostCombatQuizForViewer,
   getPostCombatSpec,
+  postCombatInteractableAppearance,
+  postCombatInteractableLabel,
   type PostCombatInteractableSpec,
   type PostCombatSense,
   type PostCombatState,
@@ -137,7 +139,7 @@ export function PostCombatBar({
   }
 
   function iconFor(item: PostCombatInteractableSpec): string {
-    if (item.kind === "chest") return "🧰";
+    if (postCombatInteractableAppearance(item) === "chest") return "🧰";
     if (item.kind === "secret") return "🗝";
     if (item.kind === "mechanism") return "⚙";
     return "📜";
@@ -314,7 +316,7 @@ export function PostCombatBar({
               onClick={() => activeHero && onInteract(activeHero.id, item.id)}
               className="rounded-xl border border-[#f0c36a] bg-[#4a2e12] px-3 py-1.5 text-xs font-semibold text-[#fff1d9] shadow transition hover:bg-[#5e3a17] disabled:opacity-50"
             >
-              {iconFor(item)} {item.label}
+              {iconFor(item)} {postCombatInteractableLabel(item)}
               {item.unlockCheck ? ` (${item.unlockCheck.label})` : ""}
             </button>
           ))}

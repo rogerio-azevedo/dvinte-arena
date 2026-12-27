@@ -1450,30 +1450,39 @@ export class BoardScene {
       holder.add(ring);
 
       if (isChest) {
-        const chestBody = new THREE.Mesh(
-          new THREE.BoxGeometry(0.46, 0.28, 0.34),
-          new THREE.MeshStandardMaterial({
-            color: marker.looted ? 0x3b2d22 : 0x6e411d,
-            roughness: 0.7,
-            metalness: 0.18,
-          }),
-        );
-        chestBody.position.y = 0.16;
-        chestBody.castShadow = true;
-        chestBody.userData.markerId = marker.id;
-        const trim = new THREE.Mesh(
-          new THREE.BoxGeometry(0.48, 0.06, 0.36),
-          new THREE.MeshStandardMaterial({
-            color: accent,
-            emissive: marker.looted ? 0x000000 : accent,
-            emissiveIntensity: marker.looted ? 0 : 0.45,
-            roughness: 0.35,
-            metalness: 0.65,
-          }),
-        );
-        trim.position.y = 0.26;
-        trim.userData.markerId = marker.id;
-        holder.add(chestBody, trim);
+        const wood = new THREE.MeshStandardMaterial({
+          color: marker.looted ? 0x3b2d22 : 0x6e411d,
+          roughness: 0.7,
+        });
+        const brass = new THREE.MeshStandardMaterial({
+          color: accent,
+          emissive: accent,
+          emissiveIntensity: marker.looted ? 0 : 0.2,
+          roughness: 0.35,
+          metalness: 0.65,
+        });
+        const addChestPart = (
+          size: [number, number, number],
+          position: [number, number, number],
+          material: THREE.Material,
+        ) => {
+          const part = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
+          part.position.set(...position);
+          part.userData.markerId = marker.id;
+          part.castShadow = true;
+          holder.add(part);
+        };
+
+        addChestPart([0.54, 0.24, 0.38], [0, 0.14, 0], wood);
+        addChestPart([0.58, 0.05, 0.42], [0, 0.275, 0], brass);
+        addChestPart([0.52, 0.09, 0.36], [0, 0.335, 0], wood);
+        addChestPart([0.38, 0.035, 0.3], [0, 0.39, 0], wood);
+        for (const x of [-0.19, 0.19]) {
+          addChestPart([0.045, 0.24, 0.4], [x, 0.14, 0], brass);
+          addChestPart([0.045, 0.095, 0.37], [x, 0.34, 0], brass);
+        }
+        addChestPart([0.11, 0.11, 0.035], [0, 0.255, 0.211], brass);
+        addChestPart([0.025, 0.04, 0.012], [0, 0.25, 0.232], wood);
       } else {
         const crystal = new THREE.Mesh(
           new THREE.OctahedronGeometry(0.16, 0),
