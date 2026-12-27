@@ -142,6 +142,7 @@ import { DynamicCampPanel } from "./DynamicCampPanel";
 import { CampaignExploration } from "./CampaignExploration";
 import { CampaignInventory } from "./CampaignInventory";
 import { CampaignEndOverlay, CampaignVictoryNotice } from "./CampaignEndOverlay";
+import { CombatGrimoireNoticeBanner } from "./CombatGrimoireNoticeBanner";
 import { CampaignJourneyPanel, CampaignJourneySummary } from "./CampaignJourneyPanel";
 import { ChapterRoadmap } from "./ChapterRoadmap";
 import { PartyResourcesPanel, type PartyCompanionReturnActions } from "./PartyResourcesPanel";
@@ -1300,14 +1301,6 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
 
     return (
       <>
-        {activeCombatGrimoireNotices.length > 0 && activeCombat.status === "active" && (
-          <div
-            role="status"
-            className="fixed left-1/2 top-14 z-[60] max-w-xl -translate-x-1/2 rounded-full border border-sky-500/45 bg-[#121922]/95 px-4 py-1.5 text-center text-[11px] text-sky-100 shadow-xl backdrop-blur-sm"
-          >
-            📖 {activeCombatGrimoireNotices[0]}
-          </div>
-        )}
         {error && (
           <div className="fixed bottom-28 left-1/2 z-[60] -translate-x-1/2 rounded-full border border-[#e08a7a]/50 bg-[#2a1210]/95 px-4 py-1.5 text-xs text-[#f3d4ce] shadow-xl">
             {error}
@@ -1440,6 +1433,7 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
               />
             ) : isMimicActive ? (
               <div
+                data-testid="combat-objective-banner"
                 role="status"
                 aria-live="polite"
                 className="max-w-full break-words rounded-xl border border-[#e08a7a]/60 bg-[#26120e]/95 px-3 py-1.5 text-center text-[12px] leading-snug text-[#ffe8df] shadow-lg backdrop-blur-sm sm:max-w-[min(100%,36rem)] sm:px-4 sm:text-sm sm:leading-5"
@@ -1456,7 +1450,10 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
                 </span>
               </div>
             ) : (
-              <div className="max-w-full break-words rounded-xl border border-[#d4a054]/45 bg-[#1a120e]/95 px-3 py-1.5 text-center text-[12px] leading-snug text-[#f3e6d0] shadow-lg backdrop-blur-sm sm:max-w-[min(100%,36rem)] sm:px-4 sm:text-sm sm:leading-5">
+              <div
+                data-testid="combat-objective-banner"
+                className="max-w-full break-words rounded-xl border border-[#d4a054]/45 bg-[#1a120e]/95 px-3 py-1.5 text-center text-[12px] leading-snug text-[#f3e6d0] shadow-lg backdrop-blur-sm sm:max-w-[min(100%,36rem)] sm:px-4 sm:text-sm sm:leading-5"
+              >
                 <span className="font-semibold text-[#d4a054]">Objetivo:</span> {activeEncounterStage ? activeEncounterStage.encounter.objective : "Derrote os lobos e resgate o sobrevivente"} ·{" "}
                 <span className="text-[#e6d7be]">
                   {fogActive
@@ -1467,6 +1464,14 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
                 </span>
               </div>
             )
+          }
+          topNotice={
+            activeCombat.status === "active" && activeCombatGrimoireNotices.length > 0 ? (
+              <CombatGrimoireNoticeBanner
+                notices={activeCombatGrimoireNotices}
+                scopeKey={activeCombatScopeKey}
+              />
+            ) : undefined
           }
           renderEndOverlay={({ combat, presenting: isPresenting, currentDamage, accumulatedDamage }) =>
             combat.status === "party_won" ? null : (
