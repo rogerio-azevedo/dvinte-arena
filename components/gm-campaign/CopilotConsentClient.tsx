@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import {
-  isCampaignHeroShopScope,
+  isCampaignHeroScope,
   isCampaignTableScope,
   isCharacterGlobalScope,
   type GmCopilotScope,
@@ -162,7 +162,7 @@ export function CopilotConsentClient() {
 
   const wantsCampaignTable = selectedScopes.some(isCampaignTableScope);
   const wantsGlobalCharacters = selectedScopes.some(isCharacterGlobalScope);
-  const wantsCampaignHeroes = selectedScopes.some(isCampaignHeroShopScope);
+  const wantsCampaignHeroes = selectedScopes.some(isCampaignHeroScope);
   const totalSelectedTargets =
     selectedCampaignIds.length +
     selectedGlobalCharIds.length +
@@ -487,8 +487,9 @@ export function CopilotConsentClient() {
             )}
 
             <p className="text-[11px] text-[#8f7c66]">
-              Compras/equipamento via MCP sempre exigem sua aprovação verificável da cesta no
-              DVinte; nunca alteram XP, atributos base, grimório ou fichas de terceiros.
+              Compras/equipamento e alterações de grimório via MCP sempre exigem sua aprovação
+              verificável no DVinte; nunca alteram XP, atributos base, domínios, descanso, combates
+              ativos ou fichas de terceiros.
             </p>
           </section>
 
@@ -635,11 +636,11 @@ export function CopilotConsentClient() {
             {wantsCampaignHeroes && (
               <div className="space-y-2 border-t border-[#3a2a1c] pt-4">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-purple-300">
-                  Heróis de campanha — gm_hero (escopos campaign:shop:*)
+                  Heróis de campanha — gm_hero (escopos campaign:shop:* / campaign:grimoire:*)
                 </h3>
                 <p className="text-[11px] text-[#b9a48a]">
                   Inclui seu próprio herói em cada campanha e heróis de jogadores que concederam
-                  permissão explícita de loja ao Mestre.
+                  permissão explícita de loja ou grimório ao Mestre (separadas entre si).
                 </p>
                 {campaignHeroes.length === 0 ? (
                   <p className="text-xs text-amber-200">

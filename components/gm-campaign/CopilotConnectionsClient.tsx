@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  isCampaignHeroShopScope,
+  isCampaignHeroScope,
   isCampaignTableScope,
   isCharacterGlobalScope,
-  type CampaignHeroShopScope,
+  type CampaignHeroScope,
   type CharacterGlobalScope,
   type GmCopilotScope,
   type GmCopilotScopeDescriptor,
@@ -50,7 +50,7 @@ interface CampaignHeroGrantView {
   heroId: string;
   heroName: string;
   accessMode: "owner" | "gm_authorized";
-  scopes: CampaignHeroShopScope[];
+  scopes: CampaignHeroScope[];
   expiresAt: string;
   revokedAt: string | null;
   lastUsedAt: string | null;
@@ -134,6 +134,38 @@ interface PendingShopQuoteView {
   createdAt: string;
 }
 
+interface HeroGrimoirePermissionView {
+  id: string;
+  campaignId: string;
+  campaignTitle: string;
+  heroId: string;
+  heroName: string;
+  allowRead: boolean;
+  allowWrite: boolean;
+  expiresAt: string;
+  revokedAt: string | null;
+  active: boolean;
+  createdAt: string;
+}
+
+interface PendingGrimoireQuoteView {
+  quoteId: string;
+  clientName: string;
+  contextType: "global" | "gm_hero";
+  characterId: string;
+  characterName: string;
+  campaignId: string | null;
+  actorRole: "owner" | "gm";
+  status: string;
+  summary: {
+    operations?: Array<{ labelPt?: string }>;
+    totalCostCp?: number;
+  };
+  approvalUrl: string;
+  expiresAt: string;
+  createdAt: string;
+}
+
 interface ConnectionsResponse {
   mcpEnabled: boolean;
   mcpAllowed: boolean;
@@ -143,7 +175,9 @@ interface ConnectionsResponse {
   globalCharacters?: GlobalCharacterChoice[];
   campaignHeroes?: CampaignHeroChoice[];
   heroShopPermissions?: HeroShopPermissionView[];
+  heroGrimoirePermissions?: HeroGrimoirePermissionView[];
   pendingShopQuotes?: PendingShopQuoteView[];
+  pendingGrimoireQuotes?: PendingGrimoireQuoteView[];
   availableScopes: GmCopilotScopeDescriptor[];
 }
 
@@ -185,6 +219,10 @@ export function CopilotConnectionsClient() {
   const [permHeroKey, setPermHeroKey] = useState<string>("");
   const [permAllowWrite, setPermAllowWrite] = useState<boolean>(false);
   const [permMaxCartGp, setPermMaxCartGp] = useState<string>("");
+
+  // Permissão de grimório ao Mestre em um gm_hero próprio (independente de loja)
+  const [grimoirePermHeroKey, setGrimoirePermHeroKey] = useState<string>("");
+  const [grimoirePermAllowWrite, setGrimoirePermAllowWrite] = useState<boolean>(false);
 
   const load = useCallback(async () => {
     try {
@@ -288,7 +326,7 @@ export function CopilotConnectionsClient() {
           ? isCampaignTableScope(s)
           : kind === "global_character"
             ? isCharacterGlobalScope(s)
-            : isCampaignHeroShopScope(s),
+            : isCampaignHeroScope(s),
       );
     setAddMode({ clientId: conn.clientId, kind });
     setSelectedCampaignIds([]);
@@ -402,13 +440,69 @@ export function CopilotConnectionsClient() {
     try {
       await gmFetch("/api/mesa/conexoes-ia/hero-permissions", {
         method: "POST",
-        json: { action: "revoke", permissionId },
+        json: { action: "revoke", domain: "shop", permissionId },
       });
       setNotice(`Permissão de loja ao Mestre revogada para "${heroName}".`);
       await load();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Falha ao revogar permissão ao Mestre.",
+      );
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function grantGmHeroGrimoirePerm() {
+    const [campaignId, heroId] = grimoirePermHeroKey.split("::");
+    if (!campaignId || !heroId) return;
+    setBusyKey("grimoire-perm:grant");
+    setError(null);
+    setNotice(null);
+    try {
+      await gmFetch("/api/mesa/conexoes-ia/hero-permissions", {
+        method: "POST",
+        json: {
+          action: "grant",
+          domain: "grimoire",
+          campaignId,
+          heroId,
+          allowRead: true,
+          allowWrite: grimoirePermAllowWrite,
+          ttlDays: 30,
+        },
+      });
+      setGrimoirePermHeroKey("");
+      setGrimoirePermAllowWrite(false);
+      setNotice("Permissão de grimório ao Mestre registrada para seu herói.");
+      await load();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Falha ao conceder permissão de grimório ao Mestre.",
+      );
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function revokeHeroGrimoirePerm(permissionId: string, heroName: string) {
+    setBusyKey(`grimoire-perm:revoke:${permissionId}`);
+    setError(null);
+    setNotice(null);
+    try {
+      await gmFetch("/api/mesa/conexoes-ia/hero-permissions", {
+        method: "POST",
+        json: { action: "revoke", domain: "grimoire", permissionId },
+      });
+      setNotice(`Permissão de grimório ao Mestre revogada para "${heroName}".`);
+      await load();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Falha ao revogar permissão de grimório ao Mestre.",
       );
     } finally {
       setBusyKey(null);
@@ -427,7 +521,9 @@ export function CopilotConnectionsClient() {
   const campaignHeroes = data?.campaignHeroes ?? [];
   const ownCampaignHeroes = campaignHeroes.filter((h) => h.accessMode === "owner");
   const heroShopPermissions = data?.heroShopPermissions ?? [];
+  const heroGrimoirePermissions = data?.heroGrimoirePermissions ?? [];
   const pendingShopQuotes = data?.pendingShopQuotes ?? [];
+  const pendingGrimoireQuotes = data?.pendingGrimoireQuotes ?? [];
 
   return (
     <main className="mx-auto flex max-w-4xl flex-col gap-6 px-4 py-8 sm:px-6 sm:py-12">
@@ -512,6 +608,43 @@ export function CopilotConnectionsClient() {
         </section>
       )}
 
+      {/* Propostas de grimório aguardando confirmação */}
+      {pendingGrimoireQuotes.length > 0 && (
+        <section className="rounded-2xl border border-indigo-700/60 bg-indigo-950/30 p-5 space-y-3">
+          <h2 className="text-base font-semibold text-indigo-200">
+            Propostas de Grimório aguardando sua confirmação ({pendingGrimoireQuotes.length})
+          </h2>
+          <div className="divide-y divide-[#3a2a1c] rounded-xl border border-[#3a2a1c] bg-[#140f0c]">
+            {pendingGrimoireQuotes.map((q) => (
+              <div
+                key={q.quoteId}
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
+              >
+                <div className="space-y-0.5">
+                  <p className="font-semibold text-[#f3e6d0]">
+                    {q.characterName}{" "}
+                    <span className="font-normal text-[#b9a48a]">
+                      ({q.contextType === "global" ? "Global" : "Herói de Campanha"} ·{" "}
+                      {q.clientName})
+                    </span>
+                  </p>
+                  <p className="text-[#b9a48a]">
+                    Operações: {q.summary.operations?.length ?? 0} · Expira:{" "}
+                    {formatDateTime(q.expiresAt)}
+                  </p>
+                </div>
+                <Link
+                  href={q.approvalUrl}
+                  className="rounded-lg bg-[#c45c26] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#d9692f]"
+                >
+                  Revisar grimório →
+                </Link>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Garantias de segurança */}
       <section className="rounded-2xl border border-[#3a2a1c] bg-[#1a130e] p-5 space-y-3">
         <h2 className="text-base font-semibold text-[#f0c36a]">
@@ -576,7 +709,7 @@ export function CopilotConnectionsClient() {
               );
               const consentedHeroShopScopes = data.availableScopes.filter(
                 (s) =>
-                  isCampaignHeroShopScope(s.scope) && conn.oauthConsentScopes.includes(s.scope),
+                  isCampaignHeroScope(s.scope) && conn.oauthConsentScopes.includes(s.scope),
               );
               const unconsentedCopilotScopes = data.availableScopes.filter(
                 (s) => !conn.oauthConsentScopes.includes(s.scope),
@@ -963,7 +1096,7 @@ export function CopilotConnectionsClient() {
                     </p>
                     {activeHeroGrants.length === 0 ? (
                       <p className="text-xs text-[#8f7c66]">
-                        Nenhum herói de campanha autorizado para loja MCP.
+                        Nenhum herói de campanha autorizado para loja ou grimório MCP.
                       </p>
                     ) : (
                       <div className="divide-y divide-[#3a2a1c] rounded-xl border border-[#3a2a1c] bg-[#140f0c]">
@@ -1114,6 +1247,97 @@ export function CopilotConnectionsClient() {
                       type="button"
                       disabled={busyKey === `perm:revoke:${p.id}`}
                       onClick={() => void revokeHeroShopPerm(p.id, p.heroName)}
+                      className="rounded-lg border border-red-700/60 px-3 py-1 text-xs text-red-200 hover:bg-red-950/50 disabled:opacity-50"
+                    >
+                      Revogar permissão
+                    </button>
+                  </div>
+                ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Permissão explícita do jogador dono de gm_hero para o Mestre operar GRIMÓRIO via MCP */}
+      {ownCampaignHeroes.length > 0 && (
+        <section className="min-w-0 overflow-hidden rounded-2xl border border-[#3a2a1c] bg-[#1a130e] p-5 space-y-4">
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold text-indigo-200">
+              Permissão de Grimório ao Mestre nos seus Heróis de Campanha
+            </h2>
+            <p className="text-xs text-[#b9a48a]">
+              Totalmente independente da permissão de loja e de combate. Permite ao Mestre consultar
+              e/ou propor organização do grimório do seu <code>gm_hero</code> via MCP (nunca afeta
+              ficha global, nunca concede descanso nem edita durante sessão ao vivo).
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <select
+              name="gmHeroGrimoirePermissionHero"
+              aria-label="Herói de campanha para grimório"
+              value={grimoirePermHeroKey}
+              onChange={(e) => setGrimoirePermHeroKey(e.target.value)}
+              className="w-full min-w-0 max-w-full rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-xs text-[#f3e6d0] sm:col-span-2"
+            >
+              <option value="">Selecione seu herói de campanha...</option>
+              {ownCampaignHeroes.map((h) => (
+                <option
+                  key={`${h.campaignId}::${h.heroId}`}
+                  value={`${h.campaignId}::${h.heroId}`}
+                >
+                  {h.heroName} — {h.campaignTitle}
+                </option>
+              ))}
+            </select>
+            <label className="flex w-full min-w-0 items-center gap-2 rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-xs text-[#f3e6d0]">
+              <input
+                name="gmHeroGrimoirePermissionAllowWrite"
+                type="checkbox"
+                checked={grimoirePermAllowWrite}
+                onChange={(e) => setGrimoirePermAllowWrite(e.target.checked)}
+              />
+              <span>Permitir organizar grimório</span>
+            </label>
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="button"
+              disabled={!grimoirePermHeroKey || busyKey === "grimoire-perm:grant"}
+              onClick={() => void grantGmHeroGrimoirePerm()}
+              className="rounded-lg bg-indigo-700 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-600 disabled:opacity-40"
+            >
+              {busyKey === "grimoire-perm:grant"
+                ? "Salvando..."
+                : "Conceder permissão de grimório ao Mestre"}
+            </button>
+          </div>
+
+          {heroGrimoirePermissions.filter((p) => p.active).length > 0 && (
+            <div className="divide-y divide-[#3a2a1c] rounded-xl border border-[#3a2a1c] bg-[#140f0c]">
+              {heroGrimoirePermissions
+                .filter((p) => p.active)
+                .map((p) => (
+                  <div
+                    key={p.id}
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
+                  >
+                    <div className="space-y-0.5">
+                      <p className="font-semibold text-[#f3e6d0]">
+                        {p.heroName}{" "}
+                        <span className="font-normal text-[#b9a48a]">· {p.campaignTitle}</span>
+                      </p>
+                      <p className="text-[#b9a48a]">
+                        Permissão de grimório:{" "}
+                        {p.allowWrite ? "Leitura + Organizar Grimório" : "Somente leitura"}
+                        {" · "}Expira: {formatDateTime(p.expiresAt)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busyKey === `grimoire-perm:revoke:${p.id}`}
+                      onClick={() => void revokeHeroGrimoirePerm(p.id, p.heroName)}
                       className="rounded-lg border border-red-700/60 px-3 py-1 text-xs text-red-200 hover:bg-red-950/50 disabled:opacity-50"
                     >
                       Revogar permissão

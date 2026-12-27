@@ -383,4 +383,135 @@ describe("CopilotConsentClient", () => {
       "campaign:shop:read",
     ]);
   });
+
+  it("exibe escopos de grimório como opcionais DESMARCADOS em reautorização de economia e exige seleção explícita de alvos", async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            client: {
+              clientId: "https://chatgpt.com/oauth/client.json",
+              name: "ChatGPT Grimório",
+              uri: "https://chatgpt.com",
+            },
+            resource: "https://www.dvinte.app.br/api/mcp",
+            rawRequestedScopes: [
+              "openid",
+              "character:read",
+              "character:shop:write",
+              "character:grimoire:read",
+              "character:grimoire:write",
+              "campaign:grimoire:read",
+              "campaign:grimoire:write",
+            ],
+            requestedCopilotScopes: ["character:read", "character:shop:write"],
+            previouslyConsentedScopes: ["character:read", "character:shop:write"],
+            optionalAdditionalScopes: [
+              "character:grimoire:read",
+              "character:grimoire:write",
+              "campaign:grimoire:read",
+              "campaign:grimoire:write",
+            ],
+            existingOAuthConsentScopes: ["character:read", "character:shop:write"],
+            hasExistingOAuthConsent: true,
+            availableScopes: GM_COPILOT_SCOPE_DESCRIPTORS,
+            gmCampaigns: [],
+            globalCharacters: [
+              {
+                id: "char-alaric-global",
+                name: "Alaric Solari",
+                level: 17,
+                classSummary: "Clérigo 17",
+                goldCp: 10_000_000,
+                alreadyAuthorized: true,
+                existingScopes: ["character:read", "character:shop:write"],
+                existingExpiresAt: "2027-01-20T00:00:00.000Z",
+              },
+            ],
+            campaignHeroes: [
+              {
+                campaignId: "11111111-1111-4111-8111-111111111111",
+                campaignTitle: "Crônicas da Alvorada",
+                campaignStatus: "active",
+                heroId: "hero-alaric-camp",
+                heroName: "Alaric Solari",
+                level: 17,
+                classSummary: "Clérigo 17",
+                goldCp: 10_000_000,
+                accessMode: "owner",
+                canGrantWrite: true,
+                maxCartGp: null,
+                alreadyAuthorized: false,
+                existingScopes: [],
+                existingExpiresAt: null,
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            ok: true,
+            acceptedScopeString:
+              "openid character:read character:shop:write character:grimoire:read character:grimoire:write campaign:grimoire:read",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
+
+    oauthConsentMock.mockResolvedValueOnce({ data: {}, error: null });
+
+    render(<CopilotConsentClient />);
+
+    await waitFor(() => expect(screen.getByText("ChatGPT Grimório")).toBeTruthy());
+
+    // Todos os 4 escopos de grimório nascem DESMARCADOS
+    const charGrimRead = screen.getByLabelText(/character:grimoire:read/i) as HTMLInputElement;
+    const charGrimWrite = screen.getByLabelText(/character:grimoire:write/i) as HTMLInputElement;
+    const campGrimRead = screen.getByLabelText(/campaign:grimoire:read/i) as HTMLInputElement;
+    const campGrimWrite = screen.getByLabelText(/campaign:grimoire:write/i) as HTMLInputElement;
+    expect(charGrimRead.checked).toBe(false);
+    expect(charGrimWrite.checked).toBe(false);
+    expect(campGrimRead.checked).toBe(false);
+    expect(campGrimWrite.checked).toBe(false);
+
+    // Usuário opta por leitura/escrita global + apenas leitura de campanha
+    fireEvent.click(charGrimRead);
+    fireEvent.click(charGrimWrite);
+    fireEvent.click(campGrimRead);
+
+    // Seção de heróis de campanha aparece e ambos os alvos Alaric nascem desmarcados
+    const alaricTargets = screen.getAllByLabelText(/Alaric Solari/i) as HTMLInputElement[];
+    expect(alaricTargets).toHaveLength(2);
+    expect(alaricTargets[0]!.checked).toBe(false);
+    expect(alaricTargets[1]!.checked).toBe(false);
+
+    fireEvent.click(alaricTargets[0]!);
+    fireEvent.click(alaricTargets[1]!);
+
+    fireEvent.click(screen.getByRole("button", { name: /Autorizar \(2 alvos\)/i }));
+
+    await waitFor(() => expect(oauthConsentMock).toHaveBeenCalledTimes(1));
+    const consentBody = JSON.parse(String(fetchMock.mock.calls[1]![1]?.body)) as {
+      globalCharacterIds: string[];
+      campaignHeroTargets: Array<{ campaignId: string; heroId: string }>;
+      scopes: string[];
+    };
+    expect(consentBody.globalCharacterIds).toEqual(["char-alaric-global"]);
+    expect(consentBody.campaignHeroTargets).toEqual([
+      {
+        campaignId: "11111111-1111-4111-8111-111111111111",
+        heroId: "hero-alaric-camp",
+      },
+    ]);
+    expect(consentBody.scopes).toEqual([
+      "character:read",
+      "character:shop:write",
+      "character:grimoire:read",
+      "character:grimoire:write",
+      "campaign:grimoire:read",
+    ]);
+  });
 });

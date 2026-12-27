@@ -366,6 +366,23 @@ export function GrimoireQuoteApprovalClient({ quoteId }: { quoteId: string }) {
           <strong>Checkpoint seguro necessário:</strong> {quote.activeState.blockedReason}
         </div>
       )}
+      {quote.status === "executed" && quote.executionReceipt && (
+        <section className="rounded-2xl border border-emerald-700/60 bg-emerald-950/30 p-4 text-xs text-emerald-100 space-y-1.5">
+          <p className="font-semibold text-emerald-200">
+            Recibo de aplicação atômica
+          </p>
+          <p className="font-mono text-[11px] text-emerald-100/90">
+            Revisão da ficha: {String(quote.executionReceipt.previousRevision ?? quote.expectedRevision)}{" "}
+            → {String(quote.executionReceipt.newRevision ?? "?")}
+            {" · "}
+            Grimório: {String(quote.executionReceipt.grimoireRevisionBefore ?? quote.expectedGrimoireRevision)}{" "}
+            → {String(quote.executionReceipt.grimoireRevisionAfter ?? "?")}
+          </p>
+          <p className="text-[11px] text-emerald-200/80">
+            Aplicado em {formatDateTime(quote.executedAt)}
+          </p>
+        </section>
+      )}
 
       {/* Identificação do alvo e contexto */}
       <section className="rounded-2xl border border-[#3a2a1c] bg-[#1a130e] p-4 sm:p-5 space-y-2.5">
