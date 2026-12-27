@@ -1544,7 +1544,7 @@ export function ArenaClient({
             )}
             {!phone && (postCombatMode ? postCombatMode.bar : actionBar)}
             {(topBanner || vision?.enabled) && (
-              <div className="pointer-events-none absolute inset-x-0 top-2 z-30 flex flex-col items-center gap-1.5 px-2 sm:top-3 sm:px-4">
+              <div className="pointer-events-none absolute inset-x-0 top-2 z-30 flex flex-col items-center gap-1.5 px-2 sm:top-3 sm:px-4 lg:left-[272px] lg:right-[416px]">
                 {topBanner}
                 {vision?.enabled && (
                   <div
