@@ -29,5 +29,9 @@ export interface TemporarySummonStateV1 {
   /** Presence alone is not an engine feature flag. The B2 reducer is non-executable. */
   readonly requiresRuntimeIntegration: true;
   readonly scheduler?: TemporarySummonSubturnCursorV1;
+  /** Installed only by the sealed engine pilot start, never by C3a preview. */
+  readonly enginePilot?: {readonly schemaVersion:1;readonly occurrenceId:string;readonly startRevision:number;
+    readonly pendingBoundary?: {readonly round:number;readonly turnIndex:number;readonly kind:"pre-turn"|"mid-turn"};
+  };
   readonly occurrences: Readonly<Record<string,TemporarySummonOccurrence>>;
 }

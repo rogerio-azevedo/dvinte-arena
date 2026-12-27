@@ -17,6 +17,7 @@ export function stripPrivateSummonFields(state:CombatState):CombatState{
   if(!state.temporarySummonsHost&&!state.combatants?.some(c=>c.temporarySummon))return state;
   const copy=structuredClone(state);delete copy.temporarySummonsHost;
   for(const c of copy.combatants ?? []) {
+    if(c.pendingSpellCast?.summonHostPilot)delete c.pendingSpellCast;
     if (c.temporarySummon) {
       delete c.temporarySummon;
       delete c.ownerId;

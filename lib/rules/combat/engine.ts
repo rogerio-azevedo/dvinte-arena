@@ -1,3 +1,10 @@
+import {combatantVisionObserver} from "../combat-vision";
+import {isTargetPreciselyDetected,isCombatantInvisible} from "../vision";
+import {prepareSummonSubturn,currentSummonSubturnActorId,isConfirmedSummonSchedulerDecision} from "../spells/p3b-summoning/subturn-scheduler";
+import {C3A_SPELL_ID,prepareSnaOneWolfStart,prepareSnaOneWolfCompletion,prepareSnaOneWolfSystemTransition,type SummonCastHost,type SummonCastCanonicalBridge,type LockedSummonCastRecord} from "../spells/p3b-summoning/cast-transaction";
+import {summonHostStateFingerprint,type SummonHostLocator,type SummonHostRecord} from "../spells/p3b-summoning/host-lifecycle";
+import {summonOccurrenceId} from "../spells/p3b-summoning/state-reducer";
+import {isCombatantSilenced,isCellSuppressedByAntimagic} from "../spells/p2-rules";
 import {startR4RuntimeAfterDebit,type R4RuntimeHostContext} from "../spells/r4-host-runtime";
 import {isApprovedR4PreflightForState,type R4Preflight} from "../spells/r4-host-preflight";
 import {activateCarriedConditionClocks,advanceConditionClocks,hasAnchoredCondition} from "../condition-clock";
@@ -440,7 +447,11 @@ import type {
   RollModifier,
 } from "../types";
 
+interface SnaEnginePilotToken {revision:number}
+const snaEnginePilotTokens=new WeakSet<object>();
 export interface ApplyActionOptions {
+  /** Host-pilot token only from the sealed engine wrapper, never a DTO. */
+  snaEnginePilotToken?:SnaEnginePilotToken;
   /** Internal GM transaction proof for R4 continuation, never a client action field. */
   r4HostContext?:R4RuntimeHostContext;
   aooMode?: AooMode;
@@ -549,6 +560,11 @@ function sumDice(dice: DieRoll[]): number {
 }
 
 export function currentActor(state: CombatState): Combatant {
+  const summonId=state.temporarySummonsHost?.enginePilot?currentSummonSubturnActorId(state):undefined;
+  if(summonId){
+    const summon=state.combatants.find(c=>c.id===summonId);
+    if(summon)return summon;
+  }
   const entry = state.initiative[state.turnIndex];
   if (!entry) {
     if (state.interactiveRolls?.phase === "initiative" && state.combatants.length > 0) {
@@ -1295,8 +1311,35 @@ function endRage(state: CombatState, actor: Combatant): void {
   log(state, { type: "buff", actorId: actor.id, message: `${actor.name} fica fatigado.` });
 }
 
+function markSnaPilotBoundary(state:CombatState,kind:"pre-turn"|"mid-turn"):void{
+  const ledger=state.temporarySummonsHost,pilot=ledger?.enginePilot;
+  if(ledger&&pilot)state.temporarySummonsHost={...ledger,enginePilot:{...pilot,pendingBoundary:{round:state.round,turnIndex:state.turnIndex,kind}}};
+}
+function clearSnaPilotBoundary(state:CombatState):void{
+  const ledger=state.temporarySummonsHost,pilot=ledger?.enginePilot;
+  if(!ledger||!pilot)return;
+  const {pendingBoundary,...base}=pilot;void pendingBoundary;
+  state.temporarySummonsHost={...ledger,enginePilot:base};
+}
+function hasSnaPilotBoundary(state:CombatState):boolean{
+  const b=state.temporarySummonsHost?.enginePilot?.pendingBoundary;
+  return !!b&&b.round===state.round&&b.turnIndex===state.turnIndex;
+}
 function stepTurnIndex(state: CombatState): void {
-  if (state.status !== "active") return;
+  if (state.status !== "active"||hasSnaPilotBoundary(state)) return;
+  const pilot=state.temporarySummonsHost?.enginePilot,token=activeActionOptions?.snaEnginePilotToken;
+  if(pilot&&state.temporarySummonsHost?.scheduler?.phase==="acting"){
+    if(!token||!snaEnginePilotTokens.has(token))throw Error("Subturno reservado ao host.");
+    const d=prepareSummonSubturn(token.revision,{readCurrent:()=>({state,revision:token.revision,boundary:"after-subturn-finalized"})});
+    if(d.kind==="cursor"&&d.operation==="finish"&&isConfirmedSummonSchedulerDecision(d)){
+      state.temporarySummonsHost=structuredClone(d.state.temporarySummonsHost);
+      return; // same initiative slot; skipInactive initializes caster once.
+    }
+    // Slain/expired or pending resolutions require verified host transition
+    // before the canonical scheduler may advance; never skip the anchor.
+    if(d.kind==="lifecycle"||d.kind==="blocked"){markSnaPilotBoundary(state,"pre-turn");return;}
+    throw Error("Subturno inválido.");
+  }
   state.turnIndex += 1;
   if (state.turnIndex >= state.initiative.length) {
     state.turnIndex = 0;
@@ -1381,7 +1424,16 @@ function skipInactive(state: CombatState, rng: Rng): void {
   if (!anyonePending) return;
   let guard = 0;
   while (state.status === "active" && guard < 50) {
-    const actor=state.combatants.find(c=>c.id===state.initiative[state.turnIndex]?.id);
+    const pilot=state.temporarySummonsHost?.enginePilot,token=activeActionOptions?.snaEnginePilotToken;
+    if(pilot){
+      if(!token||!snaEnginePilotTokens.has(token))throw Error("Relógio da invocação reservado ao host.");
+      const d=prepareSummonSubturn(token.revision,{readCurrent:()=>({state,revision:token.revision,boundary:"before-anchor"})});
+      // The actual host must settle lifecycle/cursor with its own CAS before
+      // reset/ticks; this runs BEFORE skipping an absent/dead caster anchor.
+      if(d.kind==="lifecycle"||d.kind==="cursor"||d.kind==="blocked"){markSnaPilotBoundary(state,"pre-turn");return;}
+      if(hasSnaPilotBoundary(state))clearSnaPilotBoundary(state);
+    }
+    const actor=state.combatants.find(c=>c.id===((pilot?currentSummonSubturnActorId(state):undefined)??state.initiative[state.turnIndex]?.id));
     if(!actor){stepTurnIndex(state);guard+=1;continue;}
     if (hasCondition(actor, "dead") || actor.hp <= -10 || (actor.kind === "monster" && actor.hp <= 0)) {
       revertTransformationIfDead(state, actor);
@@ -2012,7 +2064,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
       continue;
     }
     resolvePendingSpellDamageChecks(state, rng);
-    if (actor.pendingSpellCast && actor.pendingSpellCast.roundsCompleted >= actor.pendingSpellCast.roundsTotal) {
+    if (actor.pendingSpellCast && !actor.pendingSpellCast.summonHostPilot && actor.pendingSpellCast.roundsCompleted >= actor.pendingSpellCast.roundsTotal) {
       completePendingMultiRoundSpell(state, actor, rng);
       checkEnd(state);
       if (state.status !== "active") return;
@@ -2127,7 +2179,7 @@ function flightHooks(): FlightRuntimeHooks {
 }
 
 function advanceTurn(state: CombatState, rng: Rng, fromAction: boolean): void {
-  if (state.status !== "active"||hasPendingCombatResolution(state)) return;
+  if (state.status !== "active"||hasPendingCombatResolution(state)||hasSnaPilotBoundary(state)) return;
   const actor = currentActor(state);
   if (
     actor.pendingSpellCast &&
@@ -5891,6 +5943,12 @@ function canStartFullRoundCast(actor: Combatant): boolean {
   );
 }
 
+/** Shared full-round spend used by usual multi-round casts and sealed host pilots. */
+function spendFullRoundCastAction(actor: Combatant): void {
+  actor.usedFullRound = true;
+  actor.usedStandard = true;
+  actor.usedMove = true;
+}
 function spendCastActionForSpell(actor: Combatant, spellId: string | undefined): void {
   let multiRound = false;
   if (spellId) {
@@ -5902,9 +5960,7 @@ function spendCastActionForSpell(actor: Combatant, spellId: string | undefined):
     }
   }
   if (multiRound) {
-    actor.usedFullRound = true;
-    actor.usedStandard = true;
-    actor.usedMove = true;
+    spendFullRoundCastAction(actor);
   } else {
     spendStandardAction(actor);
   }
@@ -5935,7 +5991,7 @@ function resolvePendingSpellDamageChecks(state: CombatState, rng: Rng): void {
       continue;
     }
     try {
-      if (isSpellBlockedBySilence(state, unit, getSpell(pending.spellId))) {
+      if (pending.summonHostPilot ? isCombatantSilenced(state,unit) : isSpellBlockedBySilence(state, unit, getSpell(pending.spellId))) {
         cancelPendingSpellCast(state, unit, "silenciado durante conjuração verbal");
         continue;
       }
@@ -6248,6 +6304,22 @@ function spendPolymorphSpell(actor: Combatant, preparedEntryId?: string): boolea
   return true;
 }
 
+/** Exact prepared occurrence lookup. Reference entries are accepted ONLY by
+ * dedicated host pilots with separate sealed authorization. Ordinary cast
+ * resolution still requires runtime registration + executable preparation. */
+function resolveExactPreparedEntry(
+  actor: Combatant, canonicalId: string, entryId: string, requireExecutable: boolean,
+): CombatPreparedSpellEntry | undefined {
+  const matches=actor.preparedEntries?.filter(e=>e.entryId===entryId)??[];
+  const entry=matches[0];
+  return matches.length===1&&entry&&canonicalizeSpellId(entry.spellId)===canonicalId&&!entry.spent&&
+    (!requireExecutable||entry.executable)?entry:undefined;
+}
+function debitExactPreparedEntry(actor:Combatant,entry:CombatPreparedSpellEntry):void{
+  entry.spent=true;
+  const prepared=actor.spells.find(e=>canonicalizeSpellId(e.id)===canonicalizeSpellId(entry.spellId)&&e.remaining>0);
+  if(prepared)prepared.remaining-=1;
+}
 function resolvePreparedEntryForCast(
   actor: Combatant,
   spellId: string,
@@ -6257,13 +6329,7 @@ function resolvePreparedEntryForCast(
   if (!isSpellRuntimeExecutable(canonicalId)) return undefined;
   if (!actor.preparedEntries || actor.preparedEntries.length === 0) return undefined;
   if (preparedEntryId) {
-    return actor.preparedEntries.find(
-      (e) =>
-        e.entryId === preparedEntryId &&
-        canonicalizeSpellId(e.spellId) === canonicalId &&
-        e.executable &&
-        !e.spent,
-    );
+    return resolveExactPreparedEntry(actor,canonicalId,preparedEntryId,true);
   }
   return (
     actor.preparedEntries.find(
@@ -6335,17 +6401,13 @@ function spendSpell(actor: Combatant, spellId: string, preparedEntryId?: string)
   if (preparedEntryId) {
     const exactEntry = resolvePreparedEntryForCast(actor, canonicalId, preparedEntryId);
     if (!exactEntry) return false;
-    exactEntry.spent = true;
-    const prepared = actor.spells.find((entry) => canonicalizeSpellId(entry.id) === canonicalId && entry.remaining > 0);
-    if (prepared) prepared.remaining -= 1;
+    debitExactPreparedEntry(actor,exactEntry);
     return true;
   }
   if (hasAuthoritativePreparedEntries(actor)) {
     const resolvedEntry = resolvePreparedEntryForCast(actor, canonicalId);
     if (!resolvedEntry) return false;
-    resolvedEntry.spent = true;
-    const prepared = actor.spells.find((entry) => canonicalizeSpellId(entry.id) === canonicalId && entry.remaining > 0);
-    if (prepared) prepared.remaining -= 1;
+    debitExactPreparedEntry(actor,resolvedEntry);
     return true;
   }
   const prepared = actor.spells.find((entry) => canonicalizeSpellId(entry.id) === canonicalId && entry.remaining > 0);
@@ -13886,25 +13948,205 @@ function applyPendingReaction(
   resumeAfterAoo(state, rng, aooMode);
 }
 
+/**
+ * Internal single-wolf pilot bridge. Host-only full disclosure, no route or
+ * registry. A real host must load and lock actual state, focus/inventory,
+ * deity and scene geometry. Test-only callers are not production ingress.
+ */
+export interface SnaCanonicalEngineHost extends Pick<SummonCastHost,"readLocked"> {
+  verifyDruidFocusAndOrigin(record:Readonly<SummonHostRecord>,actor:Readonly<Combatant>): {
+    divineFocusVerified:true;divineNoDeity?:boolean;deityAlignment?:Combatant["alignment"];
+  }|null;
+  inspectGeometry(record:Readonly<SummonHostRecord>): (NonNullable<ReturnType<SummonCastCanonicalBridge["inspectGeometry"]>>&{brightLightingVerified:true})|null;
+}
+type SnaEnginePilotProposal={kind:"engine-pilot-proposal";executable:false;expectedRevision:number;nextRevision:number;state:CombatState;noOpReplay:boolean};
+const snaEnginePilotProposals=new WeakSet<object>();
+export function isConfirmedSnaEnginePilotProposal(v:object):boolean{return snaEnginePilotProposals.has(v);}
+function confirmSnaEnginePilotProposal(state:CombatState,revision:number,noOp=false):SnaEnginePilotProposal{
+  const freeze=(x:unknown):void=>{if(x&&typeof x==="object"&&!Object.isFrozen(x)){Object.freeze(x);Object.values(x).forEach(freeze);}};
+  const p={kind:"engine-pilot-proposal",executable:false,expectedRevision:revision,nextRevision:noOp?revision:revision+1,state:cloneState(state),noOpReplay:noOp} as const;
+  freeze(p);snaEnginePilotProposals.add(p);return p;
+}
+function verifySnaEngineLocked(state:CombatState,loc:SummonHostLocator,host:SnaCanonicalEngineHost,system=false):LockedSummonCastRecord|null{
+  const lock=host.readLocked(loc),r=lock?.record;
+  if(!lock?.authorityValid||!r||r.sessionId!==loc.sessionId||r.encounterId!==loc.encounterId||r.casterTurn!==state.round||
+    !Number.isSafeInteger(r.revision)||r.revision<0||r.revision>=Number.MAX_SAFE_INTEGER||
+    (!system&&lock.visibilityPolicy!=="host-full-disclosure")||
+    (system?!r.systemTransitionAuthorized:(!r.actorAuthorized||!r.lease.active||r.lease.actorId!==loc.actorId))||
+    summonHostStateFingerprint(r.state)!==summonHostStateFingerprint(state))return null;
+  const pilot=state.temporarySummonsHost?.enginePilot;
+  if(pilot&&(!r.row||r.row.actionId!==loc.actionId||r.row.casterActorId!==loc.actorId||pilot.occurrenceId!==summonOccurrenceId(r.row)||
+    pilot.pendingBoundary&&!hasSnaPilotBoundary(state)))return null;
+  return lock;
+}
+function canonicalSnaHost(state:CombatState,loc:SummonHostLocator,host:SnaCanonicalEngineHost,system=false):SummonCastHost|null{
+  const locked=verifySnaEngineLocked(state,loc,host,system);
+  if(!locked)return null;
+  const bridge:SummonCastCanonicalBridge={
+    inspectStart:(r,actor,entryId)=>{
+      const a=actor as Combatant,entry=resolveExactPreparedEntry(a,C3A_SPELL_ID,entryId,false);
+      const progression=a.casterProgressions?.find(p=>p.listId==="druid");
+      const focus=host.verifyDruidFocusAndOrigin(r,a);
+      if(!entry||entry.progressionId!=="druid"||entry.circle!==1||entry.domainRestricted||entry.preparedMetamagic||entry.viaAnyspell||
+        !progression||progression.caster!=="divine"||progression.casting!=="prepared"||progression.maxUnlockedCircle<1||
+        !focus?.divineFocusVerified||!locked.reservedActorNamespace||!canAct(a)||!canStartFullRoundCast(a)||!canCastSpellInCurrentForm(a).allowed||
+        effectiveAbilityScore(a,progression.spellAbility)<11||a.restraint||isGloballyGrappled(r.state,a.id)||isCombatantSilenced(r.state,a)||
+        isCellSuppressedByAntimagic(r.state,a.position)||hasCondition(a,"deafened")||hasActiveBlink(a,visionMagicSuppressedAt(r.state,a)))return null;
+      return {facts:{actionAndSlotAuthorized:true,componentsAvailable:true,canConcentrate:true,startEnvironmentVerified:true,
+        actorIdNamespace:locked.reservedActorNamespace,casterLevelBeforeNegativeLevels:progression.casterLevel,
+        effectiveCasterLevel:effectiveCasterLevelForSpell(a,entry),divineNoDeity:focus.divineNoDeity,deityAlignment:focus.deityAlignment},
+        threat:threatenedByEnemy(r.state,a)?"threatened":"clear",exactSlotAuthorized:true,fullRoundAvailable:true,divineFocusVerified:true};
+    },
+    inspectGeometry:r=>{const g=host.inspectGeometry(r);return g?.brightLightingVerified?g:null;},
+    inspectCompletion:r=>{
+      const row=r.row,pilot=r.state.temporarySummonsHost?.enginePilot;
+      if(!row||!pilot||pilot.occurrenceId!==summonOccurrenceId(row)||pilot.startRevision!==row.start.expectedRevision+1)return null;
+      const actor=r.state.combatants.find(c=>c.id===row.casterActorId),pending=actor?.pendingSpellCast;
+      // The marker was installed at canonical debit. Its absence after
+      // actual engine actions is a recorded interruption (damage/silence/
+      // incapacity). No Count die; pending checks cannot be silently passed.
+      if(!actor||!pending)return {uninterrupted:false,concentrationSucceeded:false,countLedgerVerified:true};
+      if(!pending.summonHostPilot||pending.spellId!==C3A_SPELL_ID||pending.preparedEntryId!==row.preparedEntryId||
+        pending.startedRound!==row.start.casterTurn||pending.spellLevel!==1||pending.casterLevel!==row.start.casterLevel||
+        pending.pendingDamageChecks?.length)return null;
+      // Unsupported component/focus/form changes mid-cast need adjudication,
+      // not a falsely successful or automatically failed deafness check.
+      if(hasCondition(actor,"deafened")||hasActiveBlink(actor,visionMagicSuppressedAt(r.state,actor))||
+        isCellSuppressedByAntimagic(r.state,actor.position)||!canCastSpellInCurrentForm(actor).allowed||
+        isGloballyGrappled(r.state,actor.id)||!host.verifyDruidFocusAndOrigin(r,actor)?.divineFocusVerified)return null;
+      const maintained=canAct(actor)&&!isCombatantSilenced(r.state,actor);
+      return {uninterrupted:maintained,concentrationSucceeded:maintained,countLedgerVerified:true};
+    },
+    prepareCanonicalDebit:(before,spend)=>{
+      if(!("entryId" in spend)||spend.progressListId!=="druid")return null;
+      const actor=structuredClone(before) as Combatant,entry=resolveExactPreparedEntry(actor,C3A_SPELL_ID,spend.entryId,false);
+      if(!entry||entry.progressionId!=="druid"||entry.circle!==1||entry.domainRestricted||entry.viaAnyspell||entry.preparedMetamagic||!canStartFullRoundCast(actor))return null;
+      debitExactPreparedEntry(actor,entry);spendFullRoundCastAction(actor);return actor;
+    },
+  };
+  return {readLocked:l=>verifySnaEngineLocked(state,l,host,system),canonical:bridge};
+}
+export function prepareVerifiedSnaEngineStart(state:CombatState,input:SummonHostLocator&{preparedEntryId:string},host:SnaCanonicalEngineHost):SnaEnginePilotProposal|null{
+  const canonical=canonicalSnaHost(state,input,host);if(!canonical)return null;
+  const p=prepareSnaOneWolfStart(input,canonical);if(p.kind!=="prepared-transaction")return null;
+  if(p.noOpReplay)return p.state.temporarySummonsHost?.enginePilot?confirmSnaEnginePilotProposal(p.state,p.expectedRevision,true):null;
+  const next=cloneState(p.state),row=Object.values(next.temporarySummonsHost!.occurrences).find(o=>o.row.actionId===input.actionId&&o.row.casterActorId===input.actorId)?.row;
+  const actor=next.combatants.find(c=>c.id===input.actorId);
+  if(!row||!actor||actor.pendingSpellCast)return null;
+  next.temporarySummonsHost={...next.temporarySummonsHost!,enginePilot:{schemaVersion:1,occurrenceId:summonOccurrenceId(row),startRevision:p.nextRevision}};
+  actor.pendingSpellCast={summonHostPilot:true,spellId:C3A_SPELL_ID,preparedEntryId:row.preparedEntryId,casterLevel:row.start.casterLevel,spellAbility:"wis",spellLevel:1,
+    startedRound:next.round,lastChanneledRound:next.round,roundsTotal:1,roundsCompleted:1};
+  log(next,{type:"cast",actorId:actor.id,tag:"sna-host-pilot",message:`${actor.name} inicia Invocar Aliado da Natureza I (1 rodada).`});
+  return confirmSnaEnginePilotProposal(next,p.expectedRevision);
+}
+function settleSnaMarker(p:ReturnType<typeof prepareSnaOneWolfCompletion>,input:SummonHostLocator):SnaEnginePilotProposal|null{
+  if(p.kind!=="prepared-transaction")return null;
+  if(p.noOpReplay)return confirmSnaEnginePilotProposal(p.state,p.expectedRevision,true);
+  const next=cloneState(p.state),actor=next.combatants.find(c=>c.id===input.actorId);
+  if(actor?.pendingSpellCast?.summonHostPilot)delete actor.pendingSpellCast;
+  return confirmSnaEnginePilotProposal(next,p.expectedRevision);
+}
+export function prepareVerifiedSnaEngineCompletion(state:CombatState,input:SummonHostLocator&{position:Position},host:SnaCanonicalEngineHost):SnaEnginePilotProposal|null{
+  if(!state.temporarySummonsHost?.enginePilot)return null;
+  const canonical=canonicalSnaHost(state,input,host);if(!canonical)return null;
+  const result=prepareSnaOneWolfCompletion(input,canonical);
+  if(!hasSnaPilotBoundary(state)&&(result.kind!=="prepared-transaction"||!result.noOpReplay))return null;
+  return settleSnaMarker(result,input);
+}
+export function prepareVerifiedSnaEngineSystemTransition(state:CombatState,input:SummonHostLocator,host:SnaCanonicalEngineHost):SnaEnginePilotProposal|null{
+  if(!state.temporarySummonsHost?.enginePilot)return null;
+  const canonical=canonicalSnaHost(state,input,host,true);if(!canonical)return null;
+  const result=prepareSnaOneWolfSystemTransition(input,canonical);
+  if(state.status==="active"&&!hasSnaPilotBoundary(state)&&(result.kind!=="prepared-transaction"||!result.noOpReplay))return null;
+  return settleSnaMarker(result,input);
+}
+function withSnaPilotToken<T>(revision:number,run:(token:SnaEnginePilotToken)=>T):T{
+  const old=activeActionOptions,token={revision};snaEnginePilotTokens.add(token);
+  activeActionOptions={...old,snaEnginePilotToken:token};
+  try{return run(token);}finally{activeActionOptions=old;snaEnginePilotTokens.delete(token);}
+}
+/** Exact detection from the temporary actor's OWN profile, never caster
+ * shared vision or GM override. Bright lighting is an explicit pilot scope.
+ * No precise scent/blindsense target inferred. */
+export function getVerifiedSnaPilotPerceivedEnemyIds(state:CombatState,loc:SummonHostLocator,host:SnaCanonicalEngineHost):Set<string>|null{
+  const lock=verifySnaEngineLocked(state,loc,host,true);
+  if(!lock||lock.visibilityPolicy!=="host-full-disclosure"||lock.record.revision!==loc.expectedRevision||
+    !host.inspectGeometry(lock.record)?.brightLightingVerified||!state.temporarySummonsHost?.enginePilot)return null;
+  const actorId=currentSummonSubturnActorId(state),actor=state.combatants.find(c=>c.id===actorId);
+  if(!actor)return null;
+  const observer=combatantVisionObserver(state.map,actor,undefined,state);
+  const visual={enabled:false,width:state.map.width,height:state.map.height,cells:new Uint8Array(state.map.width*state.map.height).fill(4)};
+  return new Set(state.combatants.filter(target=>target.team!==actor.team&&target.hp>0&&hasCombatantLineOfSight(state,actor,target)&&
+    isTargetPreciselyDetected({map:state.map,observer,visualProjection:visual,combat:state,gmOverride:{forcedVisible:[],forcedHidden:[]},
+      target:{position:target.position,size:target.size,elevationFeet:combatantElevationFeet(state.map,target),invisible:isCombatantInvisible(target,visionMagicSuppressedAt(state,target))}})).map(c=>c.id));
+}
+/** Host advances actual canonical actions, only after boundary settlements.
+ * No public action can drive a state with enginePilot marker. */
+export function applyVerifiedSnaEngineHostAction(state:CombatState,loc:SummonHostLocator,host:SnaCanonicalEngineHost,action:CombatAction,options:Omit<ApplyActionOptions,"snaEnginePilotToken">={}):SnaEnginePilotProposal|null{
+  const lock=verifySnaEngineLocked(state,loc,host,true);
+  if(!lock||lock.visibilityPolicy!=="host-full-disclosure"||!state.temporarySummonsHost?.enginePilot||lock.record.revision!==loc.expectedRevision||state.status!=="active")return null;
+  const decision=prepareSummonSubturn(loc.expectedRevision,{readCurrent:()=>({state,revision:loc.expectedRevision,boundary:"before-anchor"})});
+  const pending=hasBlockingPendingRolls(state)||hasPendingCombatResolution(state);
+  if((hasSnaPilotBoundary(state)||decision.kind==="blocked")&&!pending)return null;
+  if(state.temporarySummonsHost.scheduler?.phase==="acting"&&(decision.kind==="lifecycle"||decision.kind==="blocked")&&!pending)return null;
+  // Existing P3/AoO legality is still enforced by applyAction. Do not allow
+  // an ordinary action to bypass paused mandatory resolution.
+  if(pending&&!["resolve-roll","resolve-rolls-batch","aoo","decline-aoo","hellfire-shield-react","decline-hellfire-shield"].includes(action.type))return null;
+  const current=pending?undefined:currentActor(state),casting=current?.pendingSpellCast;
+  if(!pending&&casting?.summonHostPilot&&action.type!=="end-turn")return null;
+  if(!pending&&current?.temporarySummon){
+    const visible=getVerifiedSnaPilotPerceivedEnemyIds(state,loc,host);
+    if(!visible||!["attack","full-attack","move","five-foot-step","charge","total-defense","end-turn"].includes(action.type)||
+      action.targetId&&!visible.has(action.targetId)||action.targetIds?.some(id=>!visible.has(id))||
+      action.sequence?.some(step=>!visible.has(step.targetId))||
+      !visible.size&&["attack","full-attack","charge","move","five-foot-step"].includes(action.type))return null;
+  }
+  const next=withSnaPilotToken(loc.expectedRevision,token=>applyAction(state,action,{...options,snaEnginePilotToken:token}));
+  // If the wolf was slain mid-turn, stop the host before another action.
+  // Canonical lifecycle cleanup then resumes the same normal turn without
+  // repeating its initial ticks.
+  if(next.status==="active"&&!hasSnaPilotBoundary(next)&&!hasBlockingPendingRolls(next)&&!hasPendingCombatResolution(next)){
+    const d=prepareSummonSubturn(loc.expectedRevision,{readCurrent:()=>({state:next,revision:loc.expectedRevision,boundary:"within-subturn"})});
+    if(d.kind==="lifecycle"&&d.operation==="slain")markSnaPilotBoundary(next,"mid-turn");
+  }
+  return confirmSnaEnginePilotProposal(next,loc.expectedRevision);
+}
+/** Host boundary tick: C2 cursor CAS and the actual canonical skipInactive
+ * pre-turn path. The anchor remains in initiative and ticks only after the
+ * summoned actor's finalized subturn; no extra initiative or round. */
+export function prepareVerifiedSnaEngineBoundary(state:CombatState,loc:SummonHostLocator,host:SnaCanonicalEngineHost):SnaEnginePilotProposal|null{
+  const lock=verifySnaEngineLocked(state,loc,host,true);
+  if(!lock||lock.visibilityPolicy!=="host-full-disclosure"||!state.temporarySummonsHost?.enginePilot||!hasSnaPilotBoundary(state)||lock.record.revision!==loc.expectedRevision||lock.boundary!=="before-anchor")return null;
+  const d=prepareSummonSubturn(loc.expectedRevision,{readCurrent:()=>({state,revision:loc.expectedRevision,boundary:"before-anchor"})});
+  if(d.kind!=="cursor"&&!["anchor-ready"].includes(d.kind))return null;
+  if(d.kind==="cursor"&&!isConfirmedSummonSchedulerDecision(d))return null;
+  const next=cloneState(d.kind==="cursor"?d.state:state),rng=restoreRng(next.rngState),boundaryKind=state.temporarySummonsHost.enginePilot.pendingBoundary?.kind;
+  clearSnaPilotBoundary(next);
+  if(boundaryKind!=="mid-turn"||d.kind==="cursor"){
+    withSnaPilotToken(loc.expectedRevision,()=>skipInactive(next,rng));next.rngState=rng.state();
+  }
+  checkEnd(next);
+  return confirmSnaEnginePilotProposal(next,loc.expectedRevision);
+}
+
 /** Pure eligibility shared by the private Mesa pilot projection and execution. */
 export function canBeginVerifiedR4HostCast(state:CombatState,preflight:R4Preflight,ctx:R4RuntimeHostContext):boolean{
-  if(!isApprovedR4PreflightForState(preflight,state)||preflight.intent.sessionId!==ctx.sessionId||preflight.intent.expectedRevision!==ctx.currentRevision||
+  if(state.temporarySummonsHost?.enginePilot||!isApprovedR4PreflightForState(preflight,state)||preflight.intent.sessionId!==ctx.sessionId||preflight.intent.expectedRevision!==ctx.currentRevision||
     ctx.nextRevision!==ctx.currentRevision+1||state.status!=="active"||!state.interactiveRolls?.enabled||state.interactiveRolls.phase!=="combat"||
     hasPendingCombatResolution(state)||hasBlockingPendingRolls(state)||state.interactiveRolls.settledR4Casts?.some(r=>r.actionId===preflight.intent.actionId))return false;
   const actor=state.combatants.find(c=>c.id===state.initiative[state.turnIndex]?.id);
   if(!actor||actor.id!==preflight.intent.actorId||!actor.ownerId||!canAct(actor)||!hasStandardAction(actor)||!canCastSpellInCurrentForm(actor).allowed||
     threatenedByEnemy(state,actor))return false;
-  const entry=actor.preparedEntries?.find(e=>e.entryId===preflight.intent.preparedEntryId);
+  const entry=resolveExactPreparedEntry(actor,preflight.intent.spellId,preflight.intent.preparedEntryId,false);
   return Boolean(entry&&!entry.spent&&entry.spellId===preflight.intent.spellId&&entry.circle===7&&!entry.viaAnyspell&&!entry.preparedMetamagic);
 }
 /** Host-only Mesa pilot start. No global cast route/availability or badge. */
 export function beginVerifiedR4HostCast(state:CombatState,preflight:R4Preflight,ctx:R4RuntimeHostContext,nowMs:number):CombatState{
   if(!canBeginVerifiedR4HostCast(state,preflight,ctx))throw Error("Conjuração indisponível para execução automática.");
   const next=cloneState(state),actor=currentActor(next);
-  const entry=actor.preparedEntries!.find(e=>e.entryId===preflight.intent.preparedEntryId)!;
+  const entry=resolveExactPreparedEntry(actor,preflight.intent.spellId,preflight.intent.preparedEntryId,false)!;
   // Exact reference preparation debit only on this sealed internal host path.
-  entry.spent=true;
-  const legacy=actor.spells.find(e=>e.id===entry.spellId&&e.remaining>0);if(legacy)legacy.remaining-=1;
+  debitExactPreparedEntry(actor,entry);
   spendStandardAction(actor);
   const rng=restoreRng(next.rngState);
   startR4RuntimeAfterDebit(next,preflight,ctx,rng,nowMs,log);
@@ -13934,6 +14176,8 @@ function applyActionImpl(
   options: ApplyActionOptions = {},
 ): CombatState {
   const aooMode = options.aooMode ?? "auto";
+  if(state.temporarySummonsHost?.enginePilot&&(!options.snaEnginePilotToken||!snaEnginePilotTokens.has(options.snaEnginePilotToken)))
+    throw Error("Invocação piloto indisponível fora do host autorizado.");
   const next = cloneState(state);
   if (next.status !== "active") throw new Error("O combate já terminou");
   const tamperedAction = detectTamperedCombatActionPayload(action);
@@ -13992,7 +14236,7 @@ function applyActionImpl(
     }
     next.rngState = rng.state();
     checkEnd(next);
-    if (next.status === "active" && !next.pendingAoo && !next.pendingHellfireShield) {
+    if (next.status === "active" && !hasSnaPilotBoundary(next) && !next.pendingAoo && !next.pendingHellfireShield) {
       const active = currentActor(next);
       if (active.attackSequence && !getActiveAttackSequence(next, active)) {
         clearAttackSequence(active);
@@ -14010,7 +14254,7 @@ function applyActionImpl(
     applyPendingReaction(next, action, rng, aooMode);
     next.rngState = rng.state();
     checkEnd(next);
-    if (next.status === "active" && !next.pendingAoo && !next.pendingHellfireShield) {
+    if (next.status === "active" && !hasSnaPilotBoundary(next) && !next.pendingAoo && !next.pendingHellfireShield) {
       const active = currentActor(next);
       if (active.attackSequence && !getActiveAttackSequence(next, active)) {
         clearAttackSequence(active);
@@ -14044,7 +14288,7 @@ function applyActionImpl(
     next.actionLog.push(action);
     next.rngState = rng.state();
     checkEnd(next);
-    if (next.status === "active" && !next.pendingAoo && !next.pendingHellfireShield && !canAct(currentActor(next))) {
+    if (next.status === "active" && !hasSnaPilotBoundary(next) && !next.pendingAoo && !next.pendingHellfireShield && !canAct(currentActor(next))) {
       advanceTurn(next, rng, false);
       next.rngState = rng.state();
     }
@@ -14183,7 +14427,7 @@ function applyActionImpl(
     next.actionLog.push(action);
     next.rngState = rng.state();
     checkEnd(next);
-    if (next.status === "active" && !next.pendingAoo && !next.pendingHellfireShield && !canAct(currentActor(next))) {
+    if (next.status === "active" && !hasSnaPilotBoundary(next) && !next.pendingAoo && !next.pendingHellfireShield && !canAct(currentActor(next))) {
       advanceTurn(next, rng, false);
       next.rngState = rng.state();
     }
@@ -15341,6 +15585,7 @@ function applyActionImpl(
     !next.pendingAoo &&
     !next.pendingHellfireShield &&
     !hasBlockingPendingRolls(next) &&
+    !hasSnaPilotBoundary(next) &&
     !canAct(currentActor(next))
   ) {
     advanceTurn(next, rng, false);

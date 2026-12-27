@@ -1590,6 +1590,8 @@ export interface CombatantCompanionMeta {
 }
 
 export interface PendingSpellCast {
+  /** Private host-only reference spell pilot, never ordinary cast registration. */
+  summonHostPilot?: true;
   spellId: string;
   preparedEntryId?: string;
   targetId?: string;
