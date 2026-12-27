@@ -1544,12 +1544,12 @@ export function ArenaClient({
             )}
             {!phone && (postCombatMode ? postCombatMode.bar : actionBar)}
             {(topBanner || vision?.enabled) && (
-              <div className="pointer-events-none absolute inset-x-0 top-3 z-30 flex flex-col items-center gap-1.5 px-4">
+              <div className="pointer-events-none absolute inset-x-0 top-2 z-30 flex flex-col items-center gap-1.5 px-2 sm:top-3 sm:px-4">
                 {topBanner}
                 {vision?.enabled && (
                   <div
                     data-testid="vision-hud"
-                    className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-full border border-[#d4a054]/30 bg-[#140f0c]/90 px-3 py-1 text-[11px] text-[#e6d7be] shadow-lg backdrop-blur-sm"
+                    className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-xl border border-[#d4a054]/45 bg-[#140f0c]/95 px-3 py-1.5 text-center text-[12px] leading-snug text-[#f3e6d0] shadow-lg backdrop-blur-sm sm:max-w-[36rem] sm:text-sm sm:leading-5"
                   >
                     <span
                       title={
@@ -1557,7 +1557,7 @@ export function ArenaClient({
                           ? "Iluminação ambiente do local; fontes de luz ativas e sentidos continuam iluminando ao redor."
                           : undefined
                       }
-                      className="font-medium text-[#f0c36a]"
+                      className="font-semibold text-[#f0c36a]"
                     >
                       {vision.ambientLight === "darkness"
                         ? "Ambiente: Escuridão total"
@@ -1565,12 +1565,12 @@ export function ArenaClient({
                           ? "Ambiente: Penumbra"
                           : "Ambiente: Luz clara"}
                     </span>
-                    <span className="text-[#b9a48a]">
+                    <span className="min-w-0 break-words text-[#e6d7be]">
                       {vision.observerSummary.badges.join(" · ")}
                     </span>
                     <UnseenPresenceBadge vision={vision} />
                     {lightStatusText && (
-                      <span className="rounded-full border border-[#d4a054]/25 bg-[#221812] px-2 py-0.5 text-[10px] text-[#f0c36a]">
+                      <span className="max-w-full break-words rounded-lg border border-[#d4a054]/40 bg-[#221812] px-2 py-0.5 font-medium text-[#f0c36a]">
                         {lightStatusText}
                       </span>
                     )}
@@ -1587,7 +1587,7 @@ export function ArenaClient({
                             (combat.status !== "active" && !postCombatMode)
                           }
                           onClick={() => void onToggleLight(item.id, !item.active)}
-                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition disabled:opacity-50 ${
+                          className={`min-h-8 rounded-lg border px-3 py-1 text-[12px] font-semibold transition focus-visible:outline-2 focus-visible:outline-[#f0c36a] disabled:opacity-50 sm:min-h-7 sm:text-sm ${
                             item.active
                               ? "border-[#d97736] bg-[#3b1f10] text-[#ffd8b0] hover:bg-[#4d2814]"
                               : "border-[#5a432d] bg-[#241912] text-[#f0c36a] hover:border-[#d4a054]"

@@ -305,6 +305,13 @@ describe("useCombatPresentation & ArenaClient under Fog of War", () => {
     // HUD esclarece iluminação ambiente + portador da luz
     expect(screen.getByTestId("vision-hud").textContent).toContain("Ambiente: Escuridão total");
     expect(screen.getByTestId("vision-hud").textContent).toContain("Tocha ativa com Legolas");
+    // HUD mantém a hierarquia legível (inclusive a fonte herdada do status de luz).
+    const visionHud = screen.getByTestId("vision-hud");
+    expect(visionHud.className).toContain("text-[12px]");
+    expect(visionHud.className).toContain("sm:text-sm");
+    expect(visionHud.className).toContain("flex-wrap");
+    expect(screen.getByText("Tocha ativa com Legolas", { exact: false }).className).not.toContain("text-[10px]");
+    expect(screen.getByRole("button", { name: "Apagar Tocha" }).className).toContain("sm:text-sm");
 
     // Aplica movimento: durante playback com Legolas ainda em (7,3), projectLocalDisplayVision projeta em (7,3)!
     rerender(
