@@ -417,15 +417,22 @@ export function SessionWrapUpModal({
                   Destino das recompensas para ausentes ainda não configurado na campanha
                 </p>
                 <p>
-                  Antes de encerrar a sessão, revise na aba{" "}
-                  <button
-                    type="button"
-                    onClick={() => setTab("settlement")}
-                    className="font-semibold underline hover:text-white"
-                  >
-                    Recompensas / XP / Ouro
-                  </button>{" "}
-                  quem receberá XP e espólio ({rewardPreview.distribution.entries
+                  {tab === "settlement" ? (
+                    <>Revise e confirme abaixo quem receberá XP e espólio </>
+                  ) : (
+                    <>
+                      Antes de encerrar a sessão, revise na aba{" "}
+                      <button
+                        type="button"
+                        onClick={() => setTab("settlement")}
+                        className="font-semibold underline hover:text-white"
+                      >
+                        Recompensas / XP / Ouro
+                      </button>{" "}
+                      quem receberá XP e espólio{" "}
+                    </>
+                  )}
+                  ({rewardPreview.distribution.entries
                     .map(
                       (e) =>
                         `${e.heroName}: ${SETTLEMENT_BUCKET_LABELS[e.bucket]}${

@@ -1005,7 +1005,12 @@ function SessionTableLive({
   const isGmUi = snapshot.viewerRole === "gm";
   const myMember = snapshot.members.find((m) => m.userId === snapshot.you);
   const myHeroId = myMember?.heroId ?? null;
-  const effectiveSceneHeroId = isGmUi ? (selectedHeroId ?? snapshot.scene.party[0]?.id ?? null) : myHeroId;
+  const myHeroExcludedFromScene = !isGmUi && myMember?.participation?.mode === "absent_excluded";
+  const effectiveSceneHeroId = isGmUi
+    ? (selectedHeroId ?? snapshot.scene.party[0]?.id ?? null)
+    : myHeroExcludedFromScene
+      ? null
+      : myHeroId;
   const encounter = snapshot.encounter;
   const gmEncounter = snapshot.viewerRole === "gm" ? snapshot.encounter : null;
   const playerEncounter = snapshot.viewerRole === "player" ? snapshot.encounter : null;
@@ -2458,8 +2463,12 @@ function SessionTableLive({
             <button
               type="button"
               onClick={() => {
-                setSideTab("party");
-                setMobilePanelOpen(true);
+                if (isMobileCombat) {
+                  setMobileSheet("party");
+                } else {
+                  setSideTab("party");
+                  setMobilePanelOpen(true);
+                }
               }}
               className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-[#140f0c] hover:bg-amber-500"
             >
@@ -2485,7 +2494,7 @@ function SessionTableLive({
 
       {/* Corpo principal: Tabuleiro 3D (ou Espaço Livre) + Painel lateral (desktop) / Dock Arena (mobile combate) */}
       <div className="relative flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           {isMobileCombat && (
             <InitiativeStrip
               combat={boardDisplayCombat}
@@ -2499,7 +2508,7 @@ function SessionTableLive({
           {/* Tabuleiro 3D ou Espaço Livre (Teatro da Mente) */}
           <div
             ref={stageRef}
-            className="relative min-h-[38dvh] flex-1 overflow-clip"
+            className="relative min-h-0 flex-1 overflow-clip lg:min-h-[38dvh]"
             onScroll={(event) => {
               event.currentTarget.scrollLeft = 0;
               event.currentTarget.scrollTop = 0;
@@ -3363,9 +3372,11 @@ function SessionTableLive({
                           : "Formação & Postura na Cena 3D"}
                       </p>
                       <p className="text-[11px] text-[#b9a48a]">
-                        {isTheaterMode
-                          ? "Defina a postura do personagem durante a interpretação ou vigília."
-                          : "Clique em qualquer célula caminhável ou arraste seu token livremente no mapa 3D."}
+                        {myHeroExcludedFromScene
+                          ? "Seu herói está fora da formação atual desta sessão (ficha, PV e recursos preservados)."
+                          : isTheaterMode
+                            ? "Defina a postura do personagem durante a interpretação ou vigília."
+                            : "Clique em qualquer célula caminhável ou arraste seu token livremente no mapa 3D."}
                       </p>
                       {effectiveSceneHeroId && (
                         <div className="flex gap-1.5 pt-1">
@@ -4471,6 +4482,13 @@ function SessionTableLive({
                     accumulated={currentDamage}
                   />
                 </div>
+              )}
+              {isGmUi && snapshot.viewerRole === "gm" && (
+                <SessionParticipationPanel
+                  snapshot={snapshot}
+                  busy={busy}
+                  onUpdated={onReload}
+                />
               )}
             </div>
           )}

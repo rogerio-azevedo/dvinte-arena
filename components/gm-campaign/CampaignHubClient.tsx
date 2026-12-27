@@ -964,7 +964,7 @@ export function CampaignHubClient({
       {effectiveSection === "sessions" && (
         <div className="grid gap-6 lg:grid-cols-2">
           {/* Sessões */}
-          <section className="space-y-4 rounded-2xl border border-[#3a2a1c] bg-[#221812] p-5">
+          <section className="min-w-0 space-y-4 rounded-2xl border border-[#3a2a1c] bg-[#221812] p-5">
             <h2 className="text-lg font-semibold text-[#f0c36a]">Sessões da Mesa</h2>
             {isGm && detail.status !== "archived" && (
               <form
@@ -1032,7 +1032,7 @@ export function CampaignHubClient({
                                     | "absent_covered_ai",
                                 }))
                               }
-                              className="rounded border border-[#3a2a1c] bg-[#1d140f] px-2 py-1 text-[11px] text-[#f3e6d0]"
+                              className="w-full min-w-0 max-w-full rounded border border-[#3a2a1c] bg-[#1d140f] px-2 py-1 text-[11px] text-[#f3e6d0] sm:w-auto"
                             >
                               <option value="available">Disponível na sessão</option>
                               <option value="absent_excluded">
@@ -1090,7 +1090,7 @@ export function CampaignHubClient({
           </section>
 
           {/* Grupo e Convites */}
-          <section className="space-y-4 rounded-2xl border border-[#3a2a1c] bg-[#221812] p-5">
+          <section className="min-w-0 space-y-4 rounded-2xl border border-[#3a2a1c] bg-[#221812] p-5">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-lg font-semibold text-[#f0c36a]">
                 Grupo ({detail.members.length})
@@ -1201,7 +1201,7 @@ export function CampaignHubClient({
           </section>
 
           {/* Política de Participação e Ausência (Mestre + Opt-in individual do Jogador) */}
-          <section className="space-y-3 rounded-2xl border border-[#3a2a1c] bg-[#221812] p-5 lg:col-span-2">
+          <section className="min-w-0 space-y-3 rounded-2xl border border-[#3a2a1c] bg-[#221812] p-5 lg:col-span-2">
             {(() => {
               const absPolicy = normalizeCampaignAbsencePolicy(
                 detail.settings.absenceControlPolicy,
