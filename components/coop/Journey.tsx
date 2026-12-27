@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { ArenaClient } from "@/components/ArenaClient";
 import type { DiceCustomization } from "@/lib/dice3d/styles";
 import { CampaignVictoryNotice } from "@/components/campaign/CampaignEndOverlay";
+import { CombatGrimoireNoticeBanner } from "@/components/campaign/CombatGrimoireNoticeBanner";
 import { CampaignExploration } from "@/components/campaign/CampaignExploration";
 import { CampaignWorldMap } from "@/components/campaign/CampaignWorldMap";
 import { ChapterPathGraph } from "@/components/campaign/ChapterPathGraph";
@@ -681,8 +682,8 @@ export function Battle({
             aria-live={isMimicActive ? "polite" : undefined}
             className={
               isMimicActive
-                ? "rounded-xl border border-[#e08a7a]/60 bg-[#26120e]/92 px-4 py-1 text-sm text-[#ffe8df]"
-                : "rounded-xl bg-black/80 px-4 py-1 text-sm text-amber-100"
+                ? "max-w-full break-words rounded-xl border border-[#e08a7a]/60 bg-[#26120e]/92 px-4 py-1 text-center text-sm text-[#ffe8df] sm:max-w-[min(100%,36rem)]"
+                : "max-w-full break-words rounded-xl bg-black/80 px-4 py-1 text-center text-sm text-amber-100 sm:max-w-[min(100%,36rem)]"
             }
           >
             {isMimicActive ? "Emboscada · Mímico do Cofre · " : ""}
@@ -698,6 +699,14 @@ export function Battle({
             · rev. {state.revision}
           </div>
         )
+      }
+      topNotice={
+        combat.status === "active" && state.grimoireSyncPreview?.combatNoticePt ? (
+          <CombatGrimoireNoticeBanner
+            notices={[state.grimoireSyncPreview.combatNoticePt]}
+            scopeKey={`${state.session?.id ?? "coop"}:${state.progress.checkpoint?.encounterId ?? "ch1"}:${state.progress.checkpoint?.attempt ?? 1}:${combat.seed}`}
+          />
+        ) : undefined
       }
       renderEndOverlay={({ presenting: overlayPresenting }) =>
         overlayPresenting || combat.status === "active" || won ? null : (
