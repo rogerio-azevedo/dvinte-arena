@@ -826,9 +826,9 @@ describe("P0 — MCP Grimório: Escopos, Leitura Canônica, Opções e Preview P
     const polyScroll = withPolyScroll.build.inventoryInstances!.at(-1)!;
     const clericWithScrolls = withPolyScroll.build;
 
-    // 1. Global: Anyspell 3º (shield 1º arcano <= 2º) + Anyspell Maior 6º (polymorph 4º arcano <= 5º)
-    // Sem relógio confiável de 15 min no global -> preview/fluxo dedicado (executableViaMcp = false, sem gravação)
-    const simGlobal = simulateCharacterGrimoireChanges(
+    // 1. Global: Anyspell 3º (shield 1º arcano <= 2º) e Anyspell Maior 6º (polymorph 4º arcano <= 5º)
+    // isoladamente — sem relógio confiável de 15 min no global -> preview/fluxo dedicado (executableViaMcp = false, sem gravação)
+    const simGlobal3 = simulateCharacterGrimoireChanges(
       clericWithScrolls,
       [
         {
@@ -838,6 +838,23 @@ describe("P0 — MCP Grimório: Escopos, Leitura Canônica, Opções e Preview P
           sourceKind: "scroll",
           sourceInstanceId: shieldScroll.instanceId,
         },
+      ],
+      { contextType: "global" },
+    );
+    expect(simGlobal3.valid).toBe(true);
+    expect(simGlobal3.executableViaMcp).toBe(false);
+    expect(simGlobal3.anyspellDiffs).toHaveLength(1);
+    expect(simGlobal3.anyspellDiffs[0]?.executableViaMcp).toBe(false);
+    expect(simGlobal3.finalBuild.grimoire?.anyspellPreparations).toBeUndefined();
+    expect(
+      simGlobal3.finalBuild.inventoryInstances?.some((i) => i.instanceId === shieldScroll.instanceId),
+    ).toBe(true);
+    // ASF avisado (chain-shirt + heavy-steel tem ASF > 0)
+    expect(simGlobal3.warnings.some((w) => /Falha Arcana/i.test(w))).toBe(true);
+
+    const simGlobal6 = simulateCharacterGrimoireChanges(
+      clericWithScrolls,
+      [
         {
           action: "prepare-anyspell",
           domainSlotCircle: 6,
@@ -848,20 +865,39 @@ describe("P0 — MCP Grimório: Escopos, Leitura Canônica, Opções e Preview P
       ],
       { contextType: "global" },
     );
-    expect(simGlobal.valid).toBe(true);
-    expect(simGlobal.executableViaMcp).toBe(false);
-    expect(simGlobal.anyspellDiffs).toHaveLength(2);
-    expect(simGlobal.anyspellDiffs.every((d) => d.executableViaMcp === false)).toBe(true);
-    expect(simGlobal.finalBuild.grimoire?.anyspellPreparations).toBeUndefined();
-    // Fontes escritas NÃO são consumidas por Anyspell!
+    expect(simGlobal6.valid).toBe(true);
+    expect(simGlobal6.executableViaMcp).toBe(false);
+    expect(simGlobal6.anyspellDiffs).toHaveLength(1);
+    expect(simGlobal6.anyspellDiffs[0]?.executableViaMcp).toBe(false);
+    expect(simGlobal6.finalBuild.grimoire?.anyspellPreparations).toBeUndefined();
     expect(
-      simGlobal.finalBuild.inventoryInstances?.some((i) => i.instanceId === shieldScroll.instanceId),
+      simGlobal6.finalBuild.inventoryInstances?.some((i) => i.instanceId === polyScroll.instanceId),
     ).toBe(true);
-    expect(
-      simGlobal.finalBuild.inventoryInstances?.some((i) => i.instanceId === polyScroll.instanceId),
-    ).toBe(true);
-    // ASF avisado (chain-shirt + heavy-steel tem ASF > 0)
-    expect(simGlobal.warnings.some((w) => /Falha Arcana/i.test(w))).toBe(true);
+
+    // Misturar prepare-anyspell com outra operação (ou 2 prepare-anyspell juntos) falha fechado (A2)!
+    const simMixed = simulateCharacterGrimoireChanges(
+      clericWithScrolls,
+      [
+        {
+          action: "prepare-anyspell",
+          domainSlotCircle: 3,
+          spellId: "shield",
+          sourceKind: "scroll",
+          sourceInstanceId: shieldScroll.instanceId,
+        },
+        {
+          action: "prepare",
+          spellId: "bless",
+          slotCircle: 1,
+          slotKind: "normal",
+          quantity: 1,
+        },
+      ],
+      { contextType: "gm_hero" },
+    );
+    expect(simMixed.valid).toBe(false);
+    expect(simMixed.executableViaMcp).toBe(false);
+    expect(simMixed.errors[0]?.code).toBe("ANYSPELL_MUST_BE_EXCLUSIVE");
 
     // 2. Scroll com ID errado (tentar usar scroll de shield para polymorph) falha fechado!
     const simWrongScroll = simulateCharacterGrimoireChanges(
@@ -1180,5 +1216,132 @@ describe("P0 — MCP Grimório: Escopos, Leitura Canônica, Opções e Preview P
     if (dom4Options.ok) {
       expect(dom4Options.items.some((i) => i.spellId === "searing-light")).toBe(false);
     }
+  });
+
+  it("A2 — Anyspell na Mesa GM: executável somente com sessão elegível, sem mutar build/grimoireRevision, preservando manual/auto honestos e global bloqueado", () => {
+    const clericBase = makeSyntheticClericRamza();
+    const withShield = applyEconomyCommand(clericBase, {
+      action: "scroll-buy",
+      spellId: "shield",
+      tradition: "arcane",
+    });
+    expect(withShield.ok).toBe(true);
+    if (!withShield.ok) return;
+    const shieldScrollId = withShield.build.inventoryInstances!.at(-1)!.instanceId;
+
+    const withRopeTrick = applyEconomyCommand(withShield.build, {
+      action: "scroll-buy",
+      spellId: "rope-trick",
+      tradition: "arcane",
+    });
+    expect(withRopeTrick.ok).toBe(true);
+    if (!withRopeTrick.ok) return;
+    const ropeTrickScrollId = withRopeTrick.build.inventoryInstances!.at(-1)!.instanceId;
+    const build = withRopeTrick.build;
+
+    const fakeImpact = {
+      elapsedSeconds: 900,
+      elapsedMinutes: 15,
+      clockBeforeSeconds: 600,
+      clockAfterSeconds: 1500,
+      activePartyHeroCount: 2,
+      otherHeroesCount: 1,
+      casterExpiringEffectLabels: ["Escudo da Fé"],
+      casterTransformationExpires: false,
+      otherHeroesAffectedCount: 1,
+      otherHeroesExpiringEffectsTotal: 1,
+      otherHeroesExpiringTransformationsTotal: 0,
+    };
+
+    // 1. gm_hero + sessão Mesa elegível + magia automatizada (shield)
+    const simMesaAuto = simulateCharacterGrimoireChanges(
+      build,
+      [
+        {
+          action: "prepare-anyspell",
+          domainSlotCircle: 3,
+          spellId: "shield",
+          sourceKind: "scroll",
+          sourceInstanceId: shieldScrollId,
+        },
+      ],
+      {
+        contextType: "gm_hero",
+        mesaAnyspellSession: {
+          enabled: true,
+          sessionId: "11111111-1111-4111-8111-111111111111",
+          sessionRevision: 4,
+          clockBeforeSeconds: 600,
+          partyImpact: fakeImpact,
+        },
+      },
+    );
+    expect(simMesaAuto.valid).toBe(true);
+    expect(simMesaAuto.executableViaMcp).toBe(true);
+    expect(simMesaAuto.grimoireRevisionAfter).toBe(simMesaAuto.grimoireRevisionBefore);
+    expect(simMesaAuto.finalBuild.grimoire?.anyspellPreparations).toBeUndefined();
+    expect(simMesaAuto.anyspellDiffs[0]?.executableViaMcp).toBe(true);
+    expect(simMesaAuto.anyspellDiffs[0]?.requiresGmTimeApproval).toBe(true);
+    expect(simMesaAuto.anyspellDiffs[0]?.clockBeforeSeconds).toBe(600);
+    expect(simMesaAuto.anyspellDiffs[0]?.clockAfterSeconds).toBe(1500);
+    expect(simMesaAuto.anyspellDiffs[0]?.runtimeExecutable).toBe(true);
+    expect(simMesaAuto.anyspellDiffs[0]?.partyImpact?.casterExpiringEffectLabels).toEqual([
+      "Escudo da Fé",
+    ]);
+
+    // 2. gm_hero + sessão Mesa elegível + magia manual (rope-trick): executável o preparo, mas runtimeExecutable=false e aviso honesto!
+    const simMesaManual = simulateCharacterGrimoireChanges(
+      build,
+      [
+        {
+          action: "prepare-anyspell",
+          domainSlotCircle: 3,
+          spellId: "rope-trick",
+          sourceKind: "scroll",
+          sourceInstanceId: ropeTrickScrollId,
+        },
+      ],
+      {
+        contextType: "gm_hero",
+        mesaAnyspellSession: {
+          enabled: true,
+          sessionId: "11111111-1111-4111-8111-111111111111",
+          sessionRevision: 4,
+          clockBeforeSeconds: 600,
+          partyImpact: fakeImpact,
+        },
+      },
+    );
+    expect(simMesaManual.valid).toBe(true);
+    expect(simMesaManual.executableViaMcp).toBe(true);
+    expect(simMesaManual.anyspellDiffs[0]?.runtimeExecutable).toBe(false);
+    expect(simMesaManual.operations[0]?.runtimeExecutable).toBe(false);
+    expect(simMesaManual.warnings.some((w) => /adjudicação manual/i.test(w))).toBe(true);
+
+    // 3. Mesmo passando mesaAnyspellSession em contextType="global", global JAMAIS fica executável!
+    const simGlobalStillBlocked = simulateCharacterGrimoireChanges(
+      build,
+      [
+        {
+          action: "prepare-anyspell",
+          domainSlotCircle: 3,
+          spellId: "shield",
+          sourceKind: "scroll",
+          sourceInstanceId: shieldScrollId,
+        },
+      ],
+      {
+        contextType: "global",
+        mesaAnyspellSession: {
+          enabled: true,
+          sessionId: "11111111-1111-4111-8111-111111111111",
+          sessionRevision: 4,
+          clockBeforeSeconds: 600,
+          partyImpact: fakeImpact,
+        },
+      },
+    );
+    expect(simGlobalStillBlocked.valid).toBe(true);
+    expect(simGlobalStillBlocked.executableViaMcp).toBe(false);
   });
 });

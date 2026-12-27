@@ -1876,7 +1876,7 @@ export function buildDvinteMcpServer(): McpServer {
     {
       title: "Pré-visualizar alterações no grimório sem efeitos",
       description:
-        "Simula em clone puro uma sequência determinística de comandos permitidos de grimório (sem persistir ficha, itens, vitals, relógio, descanso ou combate). Retorna diff antes/depois por círculo e slot, metamagia, avisos de suporte catálogo/runtime, ambiguidades e erros precisos. Inscrição no grimório (24h/páginas) e Anyspell (15 min) retornam apenas prévia/fluxo dedicado, sem cotação executável.",
+        "Simula em clone puro uma sequência determinística de comandos permitidos de grimório (sem persistir ficha, itens, vitals, relógio, descanso ou combate). Retorna diff antes/depois por círculo e slot, metamagia, avisos de suporte catálogo/runtime, ambiguidades e erros precisos. Operação isolada prepare-anyspell em gm_hero com sessão ativa em exploração na Mesa (quando habilitado) gera proposta com dupla aprovação (ficha + relógio +15 min pelo Mestre) e impacto agregado do grupo sem vazar segredos. Inscrição no grimório (24h/páginas) e Anyspell em ficha global permanecem apenas prévia informativa.",
       inputSchema: previewCharacterGrimoireChangesInputSchema,
       annotations: {
         readOnlyHint: true,
@@ -1905,7 +1905,7 @@ export function buildDvinteMcpServer(): McpServer {
     {
       title: "Executar alterações de grimório aprovadas (atômica e idempotente)",
       description:
-        "Aplica em transação única tudo-ou-nada um lote de grimório previamente cotado (quoteId + previewHash + expectedRevision + idempotencyKey) SOMENTE após aprovação humana verificável no DVinte. Revalida escopos, grants, dono/papel/permissão, revisão + fingerprint integral do estado, espaços gastos e ausência de combate/sessão/arena/lobby ativo; nunca concede descanso, nunca altera ouro/itens/atributos/XP/domínios nem executa inscrição/Anyspell sem relógio dedicado.",
+        "Aplica em transação única tudo-ou-nada um lote de grimório previamente cotado (quoteId + previewHash + expectedRevision + idempotencyKey) SOMENTE após aprovação humana verificável no DVinte. Para Anyspell isolado na Mesa (gm_hero em sessão de exploração ativa, quando habilitado), exige dupla aprovação (ficha + autorização explícita do Mestre para +15 min/+900s) e aplica o helper canônico de sessão (relógio +900s, tick dos vitais do grupo, evento e recibo sem alterar build/scroll). Revalida escopos, grants, dono/papel/permissão, revisão + fingerprint integral do estado e espaços gastos; nunca concede descanso, nunca altera ouro/itens/atributos/XP/domínios nem executa inscrição ou Anyspell global.",
       inputSchema: executeCharacterGrimoireChangesInputSchema,
       annotations: {
         readOnlyHint: false,

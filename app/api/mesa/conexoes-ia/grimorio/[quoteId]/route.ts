@@ -7,7 +7,17 @@ import {
 
 const resolveGrimoireQuoteSchema = z
   .object({
-    action: z.enum(["approve", "approve_and_execute", "reject"]),
+    action: z.enum([
+      "approve",
+      "approve_and_execute",
+      "approve_gm_time",
+      "approve_gm_time_and_execute",
+      "approve_dual",
+      "approve_dual_and_execute",
+      "reject",
+    ]),
+    confirmSheetApproval: z.boolean().optional(),
+    confirmGmTimeApproval: z.boolean().optional(),
   })
   .strict();
 
@@ -32,6 +42,8 @@ export async function POST(request: Request, ctx: Context) {
       email: identity.email,
       quoteId: assertEntityUuid(quoteId, "Proposta de grimório"),
       action: body.action,
+      confirmSheetApproval: body.confirmSheetApproval,
+      confirmGmTimeApproval: body.confirmGmTimeApproval,
       origin: request.headers.get("origin"),
     });
   });

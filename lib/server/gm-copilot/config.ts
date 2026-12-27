@@ -63,6 +63,19 @@ export function isMcpDelegatedCombatAllowedForUser(
 }
 
 /**
+ * Execução MCP do ritual Anyspell / Anyspell Maior na Mesa GM (+900s com dupla aprovação) —
+ * fail-closed em TODOS os ambientes até habilitação explícita por flag (`MCP_ANYSPELL_MESA_ENABLED=true`).
+ * Nunca libera ficha global, inscrição de mago, gm-granted ou edição comum durante sessão aberta.
+ */
+export function isMcpAnyspellMesaEnabled(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (!isMcpEnabled(env)) return false;
+  const raw = env.MCP_ANYSPELL_MESA_ENABLED?.trim().toLowerCase();
+  return raw === "true" || raw === "1" || raw === "on";
+}
+
+/**
  * Allowlist do piloto MCP:
  * - Exige MCP_ENABLED=true e acesso ao Modo Campanha com Mestre.
  * - Em produção (NODE_ENV === "production"), MCP_PILOT_ALLOWLIST vazia é FAIL-CLOSED (ninguém autorizado).

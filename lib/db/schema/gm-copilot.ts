@@ -799,6 +799,17 @@ export const mcpGrimoireQuote = pgTable(
     campaignId: text("campaign_id").references(() => gmCampaign.id, {
       onDelete: "cascade",
     }),
+    /** Preenchidos exclusivamente em cotações do ritual Anyspell na Mesa GM (A2, +900s). */
+    sessionId: text("session_id").references(() => gmSession.id, {
+      onDelete: "cascade",
+    }),
+    expectedSessionRevision: integer("expected_session_revision"),
+    expectedClockSeconds: integer("expected_clock_seconds"),
+    requiresGmTimeApproval: boolean("requires_gm_time_approval").notNull().default(false),
+    gmTimeApprovedByUserId: text("gm_time_approved_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    gmTimeApprovedAt: time("gm_time_approved_at"),
     targetOwnerUserId: text("target_owner_user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
@@ -835,6 +846,12 @@ export const mcpGrimoireQuote = pgTable(
     index("mcp_grimoire_quote_user_status_idx").on(t.userId, t.status, t.expiresAt),
     index("mcp_grimoire_quote_target_idx").on(t.contextType, t.characterId, t.status),
     index("mcp_grimoire_quote_expires_idx").on(t.expiresAt),
+    index("mcp_grimoire_quote_gm_time_idx").on(
+      t.campaignId,
+      t.status,
+      t.requiresGmTimeApproval,
+      t.expiresAt,
+    ),
   ],
 );
 

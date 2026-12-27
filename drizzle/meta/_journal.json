@@ -232,6 +232,13 @@
       "when": 1798329343679,
       "tag": "0032_mcp_character_grimoire",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798342179244,
+      "tag": "0033_mcp_grimoire_anyspell_mesa",
+      "breakpoints": true
     }
   ]
 }

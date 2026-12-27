@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db/client";
-import { mcpGrimoireQuote, oauthClient } from "@/lib/db/schema";
+import { gmMember, mcpGrimoireQuote, oauthClient } from "@/lib/db/schema";
 import { formatClassSummaryPt } from "@/lib/game/multiclass";
 import type { CharacterBuild, HeroVitals } from "@/lib/rules/types";
 import {
@@ -11,15 +11,19 @@ import {
   computeCharacterGrimoireStateHash,
   GRIMOIRE_QUOTE_TTL_MS,
   GrimoireMcpOperationsListSchema,
+  inspectMesaAnyspellSessionEligibilityTx,
+  isSingleAnyspellMesaOperation,
   listCharacterSpellOptions,
   listSpellOptionsFilterSchema,
   simulateCharacterGrimoireChanges,
+  type MesaAnyspellSessionEligibilityResult,
 } from "@/lib/server/grimoire-mcp";
 import {
   computeGrimoirePreviewHash,
   executeMcpApprovedGrimoireChanges,
   grimoireApprovalUrls,
 } from "@/lib/server/grimoire-quote-exec";
+import { isMcpAnyspellMesaEnabled } from "./config";
 import {
   requireAuthorizedCampaignHeroGrimoireGrantTx,
   requireAuthorizedGlobalGrimoireGrantTx,
@@ -143,10 +147,22 @@ export const previewCharacterGrimoireChangesInputSchema = z
     heroId: z.string().trim().min(1).max(120).optional(),
     campaignId: z.uuid("campaignId deve ser um UUID válido.").optional(),
     expectedRevision: z.number().int().min(0),
+    sessionId: z.uuid("sessionId deve ser um UUID válido.").optional(),
+    expectedSessionRevision: z.number().int().min(0).optional(),
     operations: GrimoireMcpOperationsListSchema,
   })
   .strict()
-  .superRefine(refineTargetIdentity);
+  .superRefine((v, ctx) => {
+    refineTargetIdentity(v, ctx);
+    const norm = normalizeContextType(v.contextType);
+    if (norm === "global" && (v.sessionId || v.expectedSessionRevision !== undefined)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["sessionId"],
+        message: "sessionId e expectedSessionRevision só se aplicam a herói de campanha (gm_hero).",
+      });
+    }
+  });
 
 /**
  * Schema estrito (.strict()): rejeita explicitamente qualquer boolean arbitrário como
@@ -164,9 +180,21 @@ export const executeCharacterGrimoireChangesInputSchema = z
     heroId: z.string().trim().min(1).max(120).optional(),
     campaignId: z.uuid("campaignId deve ser um UUID válido.").optional(),
     expectedRevision: z.number().int().min(0),
+    sessionId: z.uuid("sessionId deve ser um UUID válido.").optional(),
+    expectedSessionRevision: z.number().int().min(0).optional(),
   })
   .strict()
-  .superRefine(refineTargetIdentity);
+  .superRefine((v, ctx) => {
+    refineTargetIdentity(v, ctx);
+    const norm = normalizeContextType(v.contextType);
+    if (norm === "global" && (v.sessionId || v.expectedSessionRevision !== undefined)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["sessionId"],
+        message: "sessionId e expectedSessionRevision só se aplicam a herói de campanha (gm_hero).",
+      });
+    }
+  });
 
 // =========================================================================
 // Helper interno de carga autorizada (somente leitura)
@@ -574,10 +602,113 @@ export async function runPreviewCharacterGrimoireChanges(
         );
       }
 
+      const isSingleAnyspellMesa =
+        contextType === "gm_hero" && isSingleAnyspellMesaOperation(input.operations);
+      let mesaEligibility: MesaAnyspellSessionEligibilityResult | null = null;
+      let mesaAnyspellSessionOpt:
+        | {
+            enabled: true;
+            sessionId: string;
+            sessionRevision: number;
+            clockBeforeSeconds: number;
+            partyImpact: Extract<MesaAnyspellSessionEligibilityResult, { eligible: true }>["partyImpact"];
+          }
+        | { enabled: false; blockedCode?: string; blockedReason?: string }
+        | undefined;
+      let effectiveStateFingerprint = loaded.stateFingerprint;
+      let principalIsActiveGm = false;
+
+      if (isSingleAnyspellMesa) {
+        if (!isMcpAnyspellMesaEnabled()) {
+          mesaAnyspellSessionOpt = {
+            enabled: false,
+            blockedCode: "FEATURE_DISABLED",
+            blockedReason:
+              "Anyspell na Mesa via MCP está desabilitado neste ambiente (MCP_ANYSPELL_MESA_ENABLED). Use o comando dedicado diretamente na sessão da Mesa.",
+          };
+        } else {
+          mesaEligibility = await inspectMesaAnyspellSessionEligibilityTx(tx, {
+            campaignId: loaded.contextObj.campaignId!,
+            heroId: loaded.contextObj.characterId,
+            requestedSessionId: input.sessionId,
+            requestedSessionRevision: input.expectedSessionRevision,
+          });
+          if (!mesaEligibility.eligible) {
+            if (mesaEligibility.code === "SESSION_REVISION_CONFLICT") {
+              throw new McpDomainValidationError(
+                "SESSION_REVISION_CONFLICT",
+                mesaEligibility.reason,
+                {
+                  currentSessionRevision: mesaEligibility.currentSessionRevision,
+                  expectedSessionRevision: input.expectedSessionRevision,
+                  sessionId: mesaEligibility.currentSessionId,
+                  context: loaded.contextObj,
+                },
+              );
+            }
+            if (mesaEligibility.code === "SESSION_ID_MISMATCH") {
+              throw new McpDomainValidationError(
+                "SESSION_ID_MISMATCH",
+                mesaEligibility.reason,
+                {
+                  currentSessionId: mesaEligibility.currentSessionId,
+                  requestedSessionId: input.sessionId,
+                  context: loaded.contextObj,
+                },
+              );
+            }
+            mesaAnyspellSessionOpt = {
+              enabled: false,
+              blockedCode: mesaEligibility.code,
+              blockedReason: mesaEligibility.reason,
+            };
+          } else {
+            mesaAnyspellSessionOpt = {
+              enabled: true,
+              sessionId: mesaEligibility.sessionId,
+              sessionRevision: mesaEligibility.sessionRevision,
+              clockBeforeSeconds: mesaEligibility.clockBeforeSeconds,
+              partyImpact: mesaEligibility.partyImpact,
+            };
+            effectiveStateFingerprint = computeCharacterGrimoireStateHash({
+              build: loaded.build,
+              contextType: "gm_hero",
+              heroRevision: loaded.heroRevision,
+              vitals: loaded.vitals,
+              sessionSnapshot: loaded.activeState.sessionSnapshot,
+              policySnapshotHash: loaded.policySnapshotHash,
+              mesaAnyspellPartySnapshot: mesaEligibility.partyStateSnapshot,
+            });
+            const [memberRow] = await tx
+              .select({ role: gmMember.role, status: gmMember.status })
+              .from(gmMember)
+              .where(
+                and(
+                  eq(gmMember.campaignId, loaded.contextObj.campaignId!),
+                  eq(gmMember.userId, principal.userId),
+                ),
+              )
+              .limit(1);
+            principalIsActiveGm = Boolean(
+              memberRow && memberRow.status === "active" && memberRow.role === "gm",
+            );
+          }
+        }
+      }
+
       const sim = simulateCharacterGrimoireChanges(loaded.build, input.operations, {
         contextType,
         vitals: loaded.vitals,
+        ...(mesaAnyspellSessionOpt ? { mesaAnyspellSession: mesaAnyspellSessionOpt } : {}),
       });
+
+      const isEligibleMesaAnyspell = Boolean(
+        isSingleAnyspellMesa && mesaEligibility && mesaEligibility.eligible,
+      );
+      const eligMesa =
+        isSingleAnyspellMesa && mesaEligibility && mesaEligibility.eligible
+          ? mesaEligibility
+          : null;
 
       const previewHash = computeGrimoirePreviewHash({
         userId: principal.userId,
@@ -588,22 +719,40 @@ export async function runPreviewCharacterGrimoireChanges(
         targetOwnerUserId: loaded.contextObj.ownerUserId,
         expectedRevision: loaded.expectedRevision,
         expectedGrimoireRevision: loaded.grimoireRevision,
-        stateFingerprint: loaded.stateFingerprint,
+        stateFingerprint: effectiveStateFingerprint,
         policySnapshotHash: loaded.policySnapshotHash,
         operations: input.operations,
+        ...(eligMesa
+          ? {
+              sessionId: eligMesa.sessionId,
+              expectedSessionRevision: eligMesa.sessionRevision,
+              expectedClockSeconds: eligMesa.clockBeforeSeconds,
+            }
+          : {}),
       });
 
       const now = new Date();
       const expiresAt = new Date(now.getTime() + GRIMOIRE_QUOTE_TTL_MS);
 
-      const canIssueQuote =
-        sim.valid &&
-        sim.executableViaMcp &&
-        loaded.hasWriteAccess &&
-        loaded.activeState.canModifyNow;
+      // Edições normais de grimório continuam EXIGINDO `loaded.activeState.canModifyNow` (fora de sessão/combate).
+      // Somente `prepare-anyspell` isolado em `gm_hero` com sessão Mesa elegível (A2) emite cotação com dupla aprovação.
+      const canIssueQuote = isEligibleMesaAnyspell
+        ? sim.valid && sim.executableViaMcp && loaded.hasWriteAccess
+        : sim.valid && sim.executableViaMcp && loaded.hasWriteAccess && loaded.activeState.canModifyNow;
 
       let quoteId: string | null = null;
       let approvalUrls: { approvalUrl: string; absoluteApprovalUrl: string } | null = null;
+
+      const sessionContextObj = eligMesa
+        ? {
+            sessionId: eligMesa.sessionId,
+            sessionTitle: eligMesa.sessionTitle,
+            sessionRevision: eligMesa.sessionRevision,
+            clockBeforeSeconds: eligMesa.clockBeforeSeconds,
+            clockAfterSeconds: eligMesa.clockAfterSeconds,
+            partyImpact: eligMesa.partyImpact,
+          }
+        : null;
 
       if (canIssueQuote) {
         const [clientRow] = await tx
@@ -627,7 +776,10 @@ export async function runPreviewCharacterGrimoireChanges(
           grimoireRevisionAfter: sim.grimoireRevisionAfter,
           ambiguities: sim.ambiguities,
           warnings: sim.warnings,
-          isolationNote: loaded.contextObj.isolationNote,
+          isolationNote: eligMesa
+            ? "Ritual Anyspell na Mesa aplica +15 min (+900s) no relógio compartilhado e nos vitais ativos do grupo; gm_hero.build, ficha global e outras campanhas permanecem intocados."
+            : loaded.contextObj.isolationNote,
+          ...(sessionContextObj ? { sessionAnyspellContext: sessionContextObj } : {}),
         };
 
         await tx.insert(mcpGrimoireQuote).values({
@@ -643,7 +795,11 @@ export async function runPreviewCharacterGrimoireChanges(
           actorRole: loaded.contextObj.actorRole,
           expectedRevision: loaded.expectedRevision,
           expectedGrimoireRevision: loaded.grimoireRevision,
-          stateFingerprint: loaded.stateFingerprint,
+          sessionId: eligMesa ? eligMesa.sessionId : null,
+          expectedSessionRevision: eligMesa ? eligMesa.sessionRevision : null,
+          expectedClockSeconds: eligMesa ? eligMesa.clockBeforeSeconds : null,
+          requiresGmTimeApproval: Boolean(eligMesa),
+          stateFingerprint: effectiveStateFingerprint,
           previewHash,
           policySnapshotHash: loaded.policySnapshotHash,
           operationsJson: input.operations as unknown as Array<Record<string, unknown>>,
@@ -664,8 +820,9 @@ export async function runPreviewCharacterGrimoireChanges(
           grimoireRevisionBefore: sim.grimoireRevisionBefore,
           grimoireRevisionAfter: sim.grimoireRevisionAfter,
           ...(loaded.heroRevision !== null ? { heroRevision: loaded.heroRevision } : {}),
+          ...(eligMesa ? { sessionRevision: eligMesa.sessionRevision } : {}),
         },
-        stateFingerprint: loaded.stateFingerprint,
+        stateFingerprint: effectiveStateFingerprint,
         previewHash,
         quoteId,
         expiresAt: canIssueQuote ? expiresAt.toISOString() : null,
@@ -675,10 +832,21 @@ export async function runPreviewCharacterGrimoireChanges(
             ? "invalid_batch"
             : !sim.executableViaMcp
               ? "manual_or_dedicated_flow_required"
-              : !loaded.activeState.canModifyNow
+              : !isEligibleMesaAnyspell && !loaded.activeState.canModifyNow
                 ? "blocked_active_state"
                 : "read_only_preview",
         ...(approvalUrls ?? {}),
+        ...(sessionContextObj ? { sessionContext: sessionContextObj } : {}),
+        ...(eligMesa
+          ? {
+              approvalRequirements: {
+                requiresSheetApproval: true,
+                requiresGmTimeApproval: true,
+                principalIsActiveGm,
+                requiresSeparateGmApproval: !principalIsActiveGm,
+              },
+            }
+          : {}),
         canExecuteAfterApproval: canIssueQuote,
         ...(!loaded.hasWriteAccess ? { requiredWriteScope: loaded.requiredWriteScope } : {}),
         executableViaMcp: sim.executableViaMcp,
@@ -694,12 +862,18 @@ export async function runPreviewCharacterGrimoireChanges(
         warnings: sim.warnings,
         errors: sim.errors,
         nextStepInstruction: canIssueQuote
-          ? `Apresente o diff exato ao usuário e envie o link de aprovação (1 clique para o lote inteiro): ${approvalUrls!.absoluteApprovalUrl}. Após aprovação no DVinte, chame execute_character_grimoire_changes com quoteId, previewHash, expectedRevision e idempotencyKey (ou o usuário pode clicar em "Aprovar e executar agora" direto no DVinte).`
+          ? eligMesa
+            ? principalIsActiveGm
+              ? `Ritual Anyspell na Mesa (+15 min / +900s): envie o link de dupla confirmação explícita no DVinte (${approvalUrls!.absoluteApprovalUrl}). Como Mestre autorizado para a ficha, confirme explicitamente AMBAS as caixas (alteração na ficha + avanço de +15 min no relógio compartilhado do grupo) e então execute (ou clique em "Confirmar ambos e aplicar agora").`
+              : `Ritual Anyspell na Mesa (+15 min / +900s): exige DUPLA APROVAÇÃO no DVinte no mesmo link (${approvalUrls!.absoluteApprovalUrl}) — (1) o jogador dono aprova a ficha e (2) o Mestre ativo da campanha autoriza o avanço de +15 min (+900s) no relógio compartilhado do grupo. Somente após ambas as aprovações chame execute_character_grimoire_changes com quoteId, previewHash, expectedRevision, sessionId, expectedSessionRevision e idempotencyKey.`
+            : `Apresente o diff exato ao usuário e envie o link de aprovação (1 clique para o lote inteiro): ${approvalUrls!.absoluteApprovalUrl}. Após aprovação no DVinte, chame execute_character_grimoire_changes com quoteId, previewHash, expectedRevision e idempotencyKey (ou o usuário pode clicar em "Aprovar e executar agora" direto no DVinte).`
           : !sim.valid
             ? `Corrija os erros do lote antes de pedir aprovação: ${sim.errors.map((e) => e.message).join(" | ")}`
             : !sim.executableViaMcp
-              ? "Este lote inclui operação que exige fluxo dedicado/manual no DVinte (sem execução automática via MCP)."
-              : !loaded.activeState.canModifyNow
+              ? isSingleAnyspellMesa && mesaAnyspellSessionOpt && !mesaAnyspellSessionOpt.enabled && mesaAnyspellSessionOpt.blockedReason
+                ? mesaAnyspellSessionOpt.blockedReason
+                : "Este lote inclui operação que exige fluxo dedicado/manual no DVinte (sem execução automática via MCP)."
+              : !isEligibleMesaAnyspell && !loaded.activeState.canModifyNow
                 ? loaded.activeState.blockedReason ?? "Aguarde checkpoint seguro fora de combate/sessão."
                 : `Esta conexão possui apenas leitura. Para aplicar mudanças no grimório, reautorize com o escopo "${loaded.requiredWriteScope}".`,
       };
@@ -773,6 +947,8 @@ export async function runExecuteCharacterGrimoireChanges(
       characterId: targetId,
       campaignId: input.campaignId,
       expectedRevision: input.expectedRevision,
+      sessionId: input.sessionId,
+      expectedSessionRevision: input.expectedSessionRevision,
     });
 
     const p = result.payload;
@@ -783,12 +959,19 @@ export async function runExecuteCharacterGrimoireChanges(
     };
     const newRev = Number(p.newRevision ?? 0);
     const opsCount = Array.isArray(p.operations) ? p.operations.length : 0;
+    const isMesaAnyspell = p.executionMode === "mesa_anyspell";
+    const newSessRev = p.newSessionRevision !== undefined ? Number(p.newSessionRevision) : null;
+    const nextClockSec = p.nextClockSeconds !== undefined ? Number(p.nextClockSeconds) : null;
 
     return {
-      text:
-        `Alterações de grimório ${result.replay ? "(replay idempotente) " : ""}aplicadas com sucesso para ` +
-        `[${ctx.contextType === "global" ? "GLOBAL" : `GM_HERO · ${ctx.campaignTitle}`}] ${ctx.characterName}!\n` +
-        `Operações aplicadas: ${opsCount} · Nova revisão: ${newRev}.`,
+      text: isMesaAnyspell
+        ? `Ritual Anyspell na Mesa ${result.replay ? "(replay idempotente) " : ""}aplicado com sucesso para ` +
+          `[GM_HERO · ${ctx.campaignTitle}] ${ctx.characterName}!\n` +
+          `Relógio compartilhado avançado em +15 min (+900s${nextClockSec !== null ? ` → ${nextClockSec / 60} min` : ""})` +
+          `${newSessRev !== null ? ` · Revisão da sessão: ${newSessRev}` : ""} · Revisão do build preservada (${newRev}).`
+        : `Alterações de grimório ${result.replay ? "(replay idempotente) " : ""}aplicadas com sucesso para ` +
+          `[${ctx.contextType === "global" ? "GLOBAL" : `GM_HERO · ${ctx.campaignTitle}`}] ${ctx.characterName}!\n` +
+          `Operações aplicadas: ${opsCount} · Nova revisão: ${newRev}.`,
       structuredContent: p,
     };
   } catch (err) {
