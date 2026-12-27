@@ -49,6 +49,8 @@ export interface AuthorizedCampaignHeroGrimoireGrant {
   expiresAt: string;
   lastUsedAt: string | null;
   policySnapshotHash: string;
+  /** Exact locked grant/owner permission deadline used only by transactional writers. */
+  writeAuthorizationExpiresAtMs?: number;
 }
 
 export async function listAuthorizedGlobalGrimoireCharactersForPrincipal(
@@ -421,6 +423,7 @@ export async function requireAuthorizedCampaignHeroGrimoireGrantTx(
   let actorRole: "owner" | "gm";
   let gmPermissionId: string | null = null;
   let allowWritePerm = false;
+  let writeAuthorizationExpiresAtMs = grantRow.expiresAt.getTime();
 
   if (grantRow.accessMode === "owner") {
     expectedOwnerUserId = principal.userId;
@@ -459,6 +462,7 @@ export async function requireAuthorizedCampaignHeroGrimoireGrantTx(
     actorRole = permRow.ownerUserId === principal.userId ? "owner" : "gm";
     gmPermissionId = permRow.id;
     allowWritePerm = permRow.allowWrite;
+    writeAuthorizationExpiresAtMs = Math.min(writeAuthorizationExpiresAtMs, permRow.expiresAt.getTime());
   }
 
   await enforceServerlessRateLimitTx(tx, principal.userId, principal.clientId, kind);
@@ -515,6 +519,7 @@ export async function requireAuthorizedCampaignHeroGrimoireGrantTx(
     expiresAt: grantRow.expiresAt.toISOString(),
     lastUsedAt: now.toISOString(),
     policySnapshotHash,
+    writeAuthorizationExpiresAtMs,
   };
 }
 

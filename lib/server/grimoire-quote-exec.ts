@@ -473,6 +473,7 @@ async function executeApprovedGrimoireCoreTx(
     correlationId: string;
     origin: string | null;
     livePolicySnapshotHash: string;
+    writeAuthorizationExpiresAtMs?: number;
     target:
       | {
           contextType: "global";
@@ -762,6 +763,17 @@ async function executeApprovedGrimoireCoreTx(
     // - Avança relógio em +900s, aplica tick 1× em TODOS os heróis ativos, grava vitals.anyspellPreparations,
     //   incrementa gm_session.revision, insere gm_event público e gm_command idempotente.
     // - NÃO altera `gm_hero.build`, NÃO consome pergaminho, NÃO aprende magia, NÃO concede descanso.
+    const requireFreshMesaAuthorization = () => {
+      const liveNowMs = Date.now();
+      if (quoteRow.expiresAt.getTime() <= liveNowMs) {
+        throw new GmCampaignError("Esta proposta de Anyspell expirou. Gere e aprove uma nova prévia.", 409);
+      }
+      if (params.writeAuthorizationExpiresAtMs === undefined ||
+          params.writeAuthorizationExpiresAtMs <= liveNowMs) {
+        throw new GmCampaignError("A autorização de escrita no grimório expirou. Renove a conexão e gere nova prévia.", 403);
+      }
+    };
+    requireFreshMesaAuthorization();
     const cmdIdempotencyKey = `mcp-anyspell-${quoteRow.id}`;
     const cmdRes = await executeCampaignSessionAnyspellCommandInTx(tx, {
       campaignId: campRow.id,
@@ -788,6 +800,9 @@ async function executeApprovedGrimoireCoreTx(
       gmTimeApprovedByUserId: quoteRow.gmTimeApprovedByUserId,
     });
 
+    // The helper may have waited on session/run/party row locks. Throwing here
+    // rolls back its clock, vitals, event and command before the quote is settled.
+    requireFreshMesaAuthorization();
     const { sim } = check;
     const receipt: Record<string, unknown> = {
       ok: true,
@@ -1311,6 +1326,7 @@ export async function executeMcpApprovedGrimoireChanges(input: {
         input.contextType === "global"
           ? globalGrant!.policySnapshotHash
           : heroGrant!.policySnapshotHash,
+      writeAuthorizationExpiresAtMs: heroGrant?.writeAuthorizationExpiresAtMs,
       target:
         input.contextType === "global"
           ? { contextType: "global", charRow: globalGrant!.characterRow }
@@ -2142,6 +2158,7 @@ export async function resolveGrimoireQuoteAsWebUser(input: {
     let targetCamp: typeof gmCampaign.$inferSelect | null = null;
     let livePolicySnapshotHash = "";
     let actingUserIsActiveGm = false;
+    let writeAuthorizationExpiresAtMs: number | undefined;
 
     // Tier 4 (+ Tier 5)
     if (peek.contextType === "global") {
@@ -2206,6 +2223,7 @@ export async function resolveGrimoireQuoteAsWebUser(input: {
           403,
         );
       }
+      writeAuthorizationExpiresAtMs = g.expiresAt.getTime();
       const [camp] = await tx
         .select()
         .from(gmCampaign)
@@ -2263,6 +2281,7 @@ export async function resolveGrimoireQuoteAsWebUser(input: {
         }
         gmPermissionId = perm.id;
         allowWritePerm = perm.allowWrite;
+        writeAuthorizationExpiresAtMs = Math.min(writeAuthorizationExpiresAtMs!, perm.expiresAt.getTime());
       }
 
       targetCamp = camp;
@@ -2447,6 +2466,18 @@ export async function resolveGrimoireQuoteAsWebUser(input: {
       throw driftCheck.domainError ?? new GmCampaignError(driftCheck.reason, 400);
     }
 
+    // A2 approvals are time-limited even if this request started before expiry.
+    // All policy and target rows used above are locked; use the actual current wall time.
+    if (quoteRow.requiresGmTimeApproval) {
+      const liveNowMs = Date.now();
+      if (quoteRow.expiresAt.getTime() <= liveNowMs) {
+        throw new GmCampaignError("Esta proposta de Anyspell expirou. Gere e aprove uma nova prévia.", 409);
+      }
+      if (writeAuthorizationExpiresAtMs === undefined || writeAuthorizationExpiresAtMs <= liveNowMs) {
+        throw new GmCampaignError("A autorização de escrita no grimório expirou. Renove a conexão e gere nova prévia.", 403);
+      }
+    }
+
     const setsSheetApproval =
       input.action === "approve" ||
       input.action === "approve_and_execute" ||
@@ -2552,6 +2583,7 @@ export async function resolveGrimoireQuoteAsWebUser(input: {
       correlationId,
       origin: input.origin ?? null,
       livePolicySnapshotHash,
+      writeAuthorizationExpiresAtMs,
       target:
         quoteRow.contextType === "global"
           ? { contextType: "global", charRow: lockedChar! }

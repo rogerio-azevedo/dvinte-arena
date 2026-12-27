@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   GM_COPILOT_OAUTH_SCOPES,
@@ -1385,6 +1385,38 @@ describe.skipIf(!HAS_QA_DB)(
       });
       expect(missingCheckbox.status).toBe(400);
 
+      // Permission expires after the exact owner grant has been locked, while the
+      // session remains locked. The dual approval AND command must roll back together.
+      const [permission] = await db.select().from(schema.gmHeroGrimoirePermission).where(eq(schema.gmHeroGrimoirePermission.id, permId));
+      expect(permission).toBeDefined();
+      const [beforePermissionRace] = await db.select().from(schema.gmSession).where(eq(schema.gmSession.id, sessionId));
+      await db.update(schema.gmHeroGrimoirePermission).set({ expiresAt: new Date(Date.now() + 1200) }).where(eq(schema.gmHeroGrimoirePermission.id, permId));
+      try {
+        let release!: () => void;
+        let locked!: () => void;
+        const held = new Promise<void>((resolve) => { locked = resolve; });
+        const releaseGate = new Promise<void>((resolve) => { release = resolve; });
+        const holder = db.transaction(async (tx) => {
+          await tx.select().from(schema.gmSession).where(eq(schema.gmSession.id, sessionId)).for("update");
+          locked();
+          await releaseGate;
+        });
+        await held;
+        const pending = webPostQuote(gmCookie, quoteId, { action: "approve_dual_and_execute", confirmSheetApproval: true, confirmGmTimeApproval: true });
+        try { await new Promise((resolve) => setTimeout(resolve, 1500)); } finally { release(); }
+        await holder;
+        expect((await pending).status).toBe(403);
+        const [afterPermissionRace] = await db.select().from(schema.gmSession).where(eq(schema.gmSession.id, sessionId));
+        const [afterQuote] = await db.select().from(schema.mcpGrimoireQuote).where(eq(schema.mcpGrimoireQuote.id, quoteId));
+        expect(afterPermissionRace!.revision).toBe(beforePermissionRace!.revision);
+        expect(afterPermissionRace!.scene.explorationClock).toEqual(beforePermissionRace!.scene.explorationClock);
+        expect(afterQuote!.status).toBe("pending_approval");
+        expect(afterQuote!.approvedAt).toBeNull();
+        expect(afterQuote!.gmTimeApprovedAt).toBeNull();
+      } finally {
+        await db.update(schema.gmHeroGrimoirePermission).set({ expiresAt: permission!.expiresAt }).where(eq(schema.gmHeroGrimoirePermission.id, permId));
+      }
+
       // Com AMBOS checkboxes marcados -> executa atomicamente (+900s: 1200s -> 2100s)!
       const dualExec = await webPostQuote(gmCookie, quoteId, {
         action: "approve_dual_and_execute",
@@ -1838,6 +1870,88 @@ describe.skipIf(!HAS_QA_DB)(
         .from(schema.gmSession)
         .where(eq(schema.gmSession.id, sessionId));
       expect(sessEnd!.scene.explorationClock?.elapsedSeconds).toBe(clockStart);
+    });
+
+    it("TTL A2: autorização de tempo expirada enquanto aguarda locks não altera a Mesa", async () => {
+      const { lockGmCampaignEconomyTx } = await import("@/lib/server/economy-locks");
+      const [before] = await db.select().from(schema.gmSession).where(eq(schema.gmSession.id, sessionId));
+      const [heroBefore] = await db.select().from(schema.gmHero).where(eq(schema.gmHero.id, ramzaHeroId));
+      const eventsBefore = await db.select().from(schema.gmEvent).where(eq(schema.gmEvent.sessionId, sessionId));
+      const preview = await callMcpTool(playerGrimoireToken, "preview_character_grimoire_changes", {
+        contextType: "gm_hero", campaignId, heroId: ramzaHeroId, expectedRevision: 0,
+        operations: [{ action: "prepare-anyspell", domainSlotCircle: 3, spellId: "shield", sourceKind: "scroll", sourceInstanceId: shieldScrollId }],
+      });
+      expect(preview.isError).toBe(false);
+      const quoteId = String(preview.data.quoteId);
+      expect((await webPostQuote(playerCookie, quoteId, { action: "approve" })).status).toBe(200);
+      await db.update(schema.mcpGrimoireQuote).set({ expiresAt: new Date(Date.now() + 800) }).where(eq(schema.mcpGrimoireQuote.id, quoteId));
+      let release!: () => void;
+      let locked!: () => void;
+      const held = new Promise<void>((resolve) => { locked = resolve; });
+      const releaseGate = new Promise<void>((resolve) => { release = resolve; });
+      const holder = db.transaction(async (tx) => {
+        await lockGmCampaignEconomyTx(tx, campaignId);
+        locked();
+        await releaseGate;
+      });
+      await held;
+      const pending = webPostQuote(gmCookie, quoteId, { action: "approve_gm_time_and_execute" });
+      try { await new Promise((resolve) => setTimeout(resolve, 1100)); } finally { release(); }
+      await holder;
+      expect((await pending).status).toBe(409);
+      const [after] = await db.select().from(schema.gmSession).where(eq(schema.gmSession.id, sessionId));
+      const [heroAfter] = await db.select().from(schema.gmHero).where(eq(schema.gmHero.id, ramzaHeroId));
+      const [quoteAfter] = await db.select().from(schema.mcpGrimoireQuote).where(eq(schema.mcpGrimoireQuote.id, quoteId));
+      expect(after!.revision).toBe(before!.revision);
+      expect(after!.scene.explorationClock).toEqual(before!.scene.explorationClock);
+      expect(heroAfter!.vitals).toEqual(heroBefore!.vitals);
+      expect(quoteAfter!.status).not.toBe("executed");
+      expect(await db.select().from(schema.gmEvent).where(eq(schema.gmEvent.sessionId, sessionId))).toEqual(eventsBefore);
+    });
+
+    it("TTL A2: grant expira aguardando sessão e ritual inteiro sofre rollback", async () => {
+      const [before] = await db.select().from(schema.gmSession).where(eq(schema.gmSession.id, sessionId));
+      const [heroBefore] = await db.select().from(schema.gmHero).where(eq(schema.gmHero.id, ramzaHeroId));
+      const eventsBefore = await db.select().from(schema.gmEvent).where(eq(schema.gmEvent.sessionId, sessionId));
+      const cmdBefore = await db.select().from(schema.gmCommand).where(eq(schema.gmCommand.sessionId, sessionId));
+      const preview = await callMcpTool(playerGrimoireToken, "preview_character_grimoire_changes", {
+        contextType: "gm_hero", campaignId, heroId: ramzaHeroId, expectedRevision: 0,
+        operations: [{ action: "prepare-anyspell", domainSlotCircle: 3, spellId: "shield", sourceKind: "scroll", sourceInstanceId: shieldScrollId }],
+      });
+      expect(preview.isError).toBe(false);
+      const quoteId = String(preview.data.quoteId);
+      expect((await webPostQuote(playerCookie, quoteId, { action: "approve" })).status).toBe(200);
+      expect((await webPostQuote(gmCookie, quoteId, { action: "approve_gm_time" })).status).toBe(200);
+      const [grantRow] = await db.select().from(schema.mcpCampaignHeroGrant).where(and(eq(schema.mcpCampaignHeroGrant.userId, playerUserId), eq(schema.mcpCampaignHeroGrant.clientId, CLIENT_PLAYER), eq(schema.mcpCampaignHeroGrant.heroId, ramzaHeroId), isNull(schema.mcpCampaignHeroGrant.revokedAt)));
+      expect(grantRow).toBeDefined();
+      await db.update(schema.mcpCampaignHeroGrant).set({ expiresAt: new Date(Date.now() + 1200) }).where(eq(schema.mcpCampaignHeroGrant.id, grantRow!.id));
+      try {
+        let release!: () => void;
+        let locked!: () => void;
+        const held = new Promise<void>((resolve) => { locked = resolve; });
+        const releaseGate = new Promise<void>((resolve) => { release = resolve; });
+        const holder = db.transaction(async (tx) => {
+          await tx.select().from(schema.gmSession).where(eq(schema.gmSession.id, sessionId)).for("update");
+          locked();
+          await releaseGate;
+        });
+        await held;
+        const pending = callMcpTool(playerGrimoireToken, "execute_character_grimoire_changes", {
+          quoteId, previewHash: String(preview.data.previewHash), idempotencyKey: "a2-ttl-grant", contextType: "gm_hero", campaignId, heroId: ramzaHeroId, expectedRevision: 0,
+        });
+        try { await new Promise((resolve) => setTimeout(resolve, 1500)); } finally { release(); }
+        await holder;
+        expect((await pending).isError).toBe(true);
+        const [after] = await db.select().from(schema.gmSession).where(eq(schema.gmSession.id, sessionId));
+        const [heroAfter] = await db.select().from(schema.gmHero).where(eq(schema.gmHero.id, ramzaHeroId));
+        expect(after!.revision).toBe(before!.revision);
+        expect(after!.scene.explorationClock).toEqual(before!.scene.explorationClock);
+        expect(heroAfter!.vitals).toEqual(heroBefore!.vitals);
+        expect(await db.select().from(schema.gmEvent).where(eq(schema.gmEvent.sessionId, sessionId))).toEqual(eventsBefore);
+        expect(await db.select().from(schema.gmCommand).where(eq(schema.gmCommand.sessionId, sessionId))).toEqual(cmdBefore);
+      } finally {
+        await db.update(schema.mcpCampaignHeroGrant).set({ expiresAt: grantRow!.expiresAt }).where(eq(schema.mcpCampaignHeroGrant.id, grantRow!.id));
+      }
     });
 
     it("5. Concorrência real em PG: 2× execute simultâneos (aplica +900s 1×) e race execute vs start_encounter (zero deadlock)", async () => {
