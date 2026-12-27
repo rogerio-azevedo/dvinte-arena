@@ -19,6 +19,7 @@ import {
   type GmShopPolicySettings,
 } from "@/lib/game/gm-campaign/types";
 import {
+  DEFAULT_GM_PC_RESOURCE_PERMISSIONS,
   normalizeCampaignAbsencePolicy,
   normalizeMemberAbsencePreference,
   PC_AI_TACTIC_LABELS,
@@ -27,6 +28,15 @@ import {
   type GmMemberAbsencePreference,
   type GmPcTacticalPosture,
 } from "@/lib/game/gm-campaign/pc-control";
+import {
+  ABSENCE_LOOT_POLICY_LABELS,
+  ABSENCE_XP_POLICY_LABELS,
+  DEFAULT_SUGGESTED_ABSENCE_REWARD_POLICY,
+  normalizeCampaignAbsenceRewardPolicy,
+  type GmAbsenceLootPolicy,
+  type GmAbsenceXpPolicy,
+  type GmCampaignAbsenceRewardPolicy,
+} from "@/lib/game/gm-campaign/session-participation";
 import { summarizeBuild } from "@/lib/game/build-character";
 import { formatClassSummaryPt } from "@/lib/game/multiclass";
 import { isInstantaneousOrExpiredEffect } from "@/lib/rules/effect-duration";
@@ -290,6 +300,9 @@ export function CampaignHubClient({
   const [copied, setCopied] = useState(false);
   const [sessionTitle, setSessionTitle] = useState("");
   const [sessionMapRef, setSessionMapRef] = useState<GmMapRef>(DEFAULT_THEATER_MAP_REF);
+  const [openingParticipation, setOpeningParticipation] = useState<
+    Record<string, "available" | "absent_excluded" | "absent_covered_gm" | "absent_covered_ai">
+  >({});
   const [busy, setBusy] = useState(false);
   const [shopNotice, setShopNotice] = useState<string | null>(null);
   const [combatSettingsNotice, setCombatSettingsNotice] = useState<string | null>(null);
@@ -507,11 +520,44 @@ export function CampaignHubClient({
     setBusy(true);
     setError(null);
     try {
+      const initialParticipation = (detail?.members ?? [])
+        .filter((m) => m.role === "player" && m.hero)
+        .map((m) => {
+          const heroId = m.hero!.id;
+          const choice = openingParticipation[heroId] ?? "available";
+          if (choice === "absent_excluded") {
+            return {
+              heroId,
+              mode: "absent_excluded" as const,
+              reason: "Ausência total registrada na abertura da sessão",
+            };
+          }
+          if (choice === "absent_covered_gm" || choice === "absent_covered_ai") {
+            const pref = normalizeMemberAbsencePreference(m.absencePreference);
+            return {
+              heroId,
+              mode: "absent_covered" as const,
+              coverage: {
+                controller:
+                  choice === "absent_covered_gm"
+                    ? ("gm_manual" as const)
+                    : ("game_ai" as const),
+                aiTactic: pref.preferredAiTactic,
+                allowedResources: { ...DEFAULT_GM_PC_RESOURCE_PERMISSIONS },
+              },
+              reason: "Ausência total com cobertura autorizada na abertura da sessão",
+            };
+          }
+          return { heroId, mode: "available" as const, reason: "" };
+        });
       const res = await gmFetch<{ sessionId: string }>(`/api/mesa/${campaignId}/sessoes`, {
         method: "POST",
         json: {
           title: sessionTitle.trim() || undefined,
           mapRef: sessionMapRef,
+          ...(initialParticipation.some((p) => p.mode !== "available")
+            ? { initialParticipation }
+            : {}),
         },
       });
       router.push(`/mesa/${campaignId}/sessao/${res.sessionId}`);
@@ -941,6 +987,71 @@ export function CampaignHubClient({
                   compact={true}
                   label="Espaço inicial (opcional — pode trocar a qualquer momento na mesa)"
                 />
+                {detail.members.some((m) => m.role === "player" && m.hero) && (
+                  <div className="space-y-1.5 rounded-lg border border-[#3a2a1c] bg-[#140f0c] p-3 text-[11px]">
+                    <p className="font-semibold text-[#d4a054]">
+                      Participação inicial do grupo (preserva o roster da campanha)
+                    </p>
+                    {detail.members
+                      .filter((m) => m.role === "player" && m.hero)
+                      .map((m) => {
+                        const heroId = m.hero!.id;
+                        const absPolicy = normalizeCampaignAbsencePolicy(
+                          detail.settings.absenceControlPolicy,
+                        );
+                        const pref = normalizeMemberAbsencePreference(m.absencePreference);
+                        const canManual =
+                          detail.pcTemporaryControlEnabled === true &&
+                          absPolicy.allowTemporaryControl &&
+                          absPolicy.allowGmManual &&
+                          pref.allowGmManual;
+                        const canAi =
+                          detail.pcTemporaryControlEnabled === true &&
+                          absPolicy.allowTemporaryControl &&
+                          absPolicy.allowLocalAi &&
+                          pref.allowLocalAi;
+                        return (
+                          <div
+                            key={heroId}
+                            className="flex flex-wrap items-center justify-between gap-2"
+                          >
+                            <span className="text-[#e6d7be]">
+                              <strong>{m.hero!.name}</strong>{" "}
+                              <span className="text-[#8f7b65]">({m.alias})</span>
+                            </span>
+                            <select
+                              aria-label={`Participação inicial de ${m.hero!.name}`}
+                              value={openingParticipation[heroId] ?? "available"}
+                              onChange={(e) =>
+                                setOpeningParticipation((prev) => ({
+                                  ...prev,
+                                  [heroId]: e.target.value as
+                                    | "available"
+                                    | "absent_excluded"
+                                    | "absent_covered_gm"
+                                    | "absent_covered_ai",
+                                }))
+                              }
+                              className="rounded border border-[#3a2a1c] bg-[#1d140f] px-2 py-1 text-[11px] text-[#f3e6d0]"
+                            >
+                              <option value="available">Disponível na sessão</option>
+                              <option value="absent_excluded">
+                                Fora da sessão (seguir sem)
+                              </option>
+                              <option value="absent_covered_gm" disabled={!canManual}>
+                                Cobertura autorizada · Mestre
+                                {!canManual ? " (sem opt-in)" : ""}
+                              </option>
+                              <option value="absent_covered_ai" disabled={!canAi}>
+                                Cobertura autorizada · IA local
+                                {!canAi ? " (sem opt-in)" : ""}
+                              </option>
+                            </select>
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
                 <button
                   type="submit"
                   disabled={busy}
@@ -1095,7 +1206,39 @@ export function CampaignHubClient({
               const absPolicy = normalizeCampaignAbsencePolicy(
                 detail.settings.absenceControlPolicy,
               );
+              const rewardPolicy = normalizeCampaignAbsenceRewardPolicy(
+                detail.settings.absenceRewardPolicy,
+              );
               const myPref = normalizeMemberAbsencePreference(detail.myAbsencePreference);
+
+              async function saveCampaignRewardPolicy(
+                nextRewardPolicy: GmCampaignAbsenceRewardPolicy,
+              ) {
+                if (!detail) return;
+                setBusy(true);
+                setError(null);
+                try {
+                  await gmFetch(`/api/mesa/${detail.id}`, {
+                    method: "PATCH",
+                    json: {
+                      settings: {
+                        ...detail.settings,
+                        absenceRewardPolicy: nextRewardPolicy,
+                      },
+                      expectedRevision: detail.revision,
+                    },
+                  });
+                  await load();
+                } catch (err) {
+                  setError(
+                    err instanceof Error
+                      ? err.message
+                      : "Falha ao salvar política de recompensas para ausentes.",
+                  );
+                } finally {
+                  setBusy(false);
+                }
+              }
 
               async function saveCampaignAbsencePolicy(nextPolicy: GmCampaignAbsencePolicy) {
                 if (!detail) return;
@@ -1241,6 +1384,96 @@ export function CampaignHubClient({
                             })}
                         </div>
                       )}
+
+                      <div className="space-y-2 border-t border-[#2c2017] pt-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="font-semibold text-[#d4a054]">
+                            Política de Recompensas para Ausentes (XP &amp; Espólio)
+                          </p>
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-[10px] ${
+                              rewardPolicy
+                                ? "border-emerald-700/60 bg-emerald-950/35 text-emerald-200"
+                                : "border-amber-700/60 bg-amber-950/35 text-amber-200"
+                            }`}
+                          >
+                            {rewardPolicy
+                              ? "Configurada"
+                              : "Não configurada (pedirá confirmação ao encerrar)"}
+                          </span>
+                        </div>
+                        {!rewardPolicy ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void saveCampaignRewardPolicy({
+                                ...DEFAULT_SUGGESTED_ABSENCE_REWARD_POLICY,
+                              })
+                            }
+                            className="rounded-lg border border-[#d4a054]/60 px-3 py-1.5 text-[11px] font-medium text-[#f0c36a] hover:bg-[#d4a054]/10 disabled:opacity-50"
+                          >
+                            Configurar regra de XP e espólio da campanha
+                          </button>
+                        ) : (
+                          <div className="grid gap-2.5 sm:grid-cols-3 text-[11px]">
+                            {(
+                              [
+                                ["Fora da sessão", "excludedXp", "excludedLoot"],
+                                ["Cobertura autorizada", "coveredXp", "coveredLoot"],
+                                ["Chegada tardia", "lateJoinXp", "lateJoinLoot"],
+                              ] as const
+                            ).map(([label, xpField, lootField]) => (
+                              <div
+                                key={xpField}
+                                className="space-y-1.5 rounded-lg border border-[#2c2017] bg-[#140f0c] p-2.5"
+                              >
+                                <p className="font-medium text-[#f0c36a]">{label}</p>
+                                <select
+                                  disabled={busy}
+                                  value={rewardPolicy[xpField]}
+                                  onChange={(e) =>
+                                    void saveCampaignRewardPolicy({
+                                      ...rewardPolicy,
+                                      [xpField]: e.target.value as GmAbsenceXpPolicy,
+                                    })
+                                  }
+                                  className="w-full rounded border border-[#3a2a1c] bg-[#1d140f] px-1.5 py-1 text-[11px] text-[#f3e6d0]"
+                                >
+                                  {(
+                                    Object.keys(ABSENCE_XP_POLICY_LABELS) as GmAbsenceXpPolicy[]
+                                  ).map((k) => (
+                                    <option key={k} value={k}>
+                                      {ABSENCE_XP_POLICY_LABELS[k]}
+                                    </option>
+                                  ))}
+                                </select>
+                                <select
+                                  disabled={busy}
+                                  value={rewardPolicy[lootField]}
+                                  onChange={(e) =>
+                                    void saveCampaignRewardPolicy({
+                                      ...rewardPolicy,
+                                      [lootField]: e.target.value as GmAbsenceLootPolicy,
+                                    })
+                                  }
+                                  className="w-full rounded border border-[#3a2a1c] bg-[#1d140f] px-1.5 py-1 text-[11px] text-[#f3e6d0]"
+                                >
+                                  {(
+                                    Object.keys(
+                                      ABSENCE_LOOT_POLICY_LABELS,
+                                    ) as GmAbsenceLootPolicy[]
+                                  ).map((k) => (
+                                    <option key={k} value={k}>
+                                      {ABSENCE_LOOT_POLICY_LABELS[k]}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )}
 

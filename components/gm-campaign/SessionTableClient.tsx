@@ -109,6 +109,11 @@ import { ArtifactPowerModal } from "./ArtifactPowerModal";
 import { GmSessionControlPanel, type GmVisionBoardTool } from "./GmSessionControlPanel";
 import { SceneBuffPanel } from "./SceneBuffPanel";
 import { PcTemporaryControlModal } from "./PcTemporaryControlModal";
+import {
+  participationBadgeClasses,
+  participationShortLabel,
+  SessionParticipationPanel,
+} from "./SessionParticipationPanel";
 import { SessionWrapUpModal } from "./SessionWrapUpModal";
 import { GmApiClientError, gmFetch, newIdempotencyKey } from "./client-api";
 import { useSceneDicePresentation } from "./useSceneDicePresentation";
@@ -2437,6 +2442,47 @@ function SessionTableLive({
         </div>
       </header>
 
+      {/* Alertas de chegada tardia (GM) ou aviso de exclusão (jogador ausente que entrou tarde) */}
+      {isGmUi &&
+        snapshot.viewerRole === "gm" &&
+        snapshot.lateArrivalNotices &&
+        snapshot.lateArrivalNotices.length > 0 && (
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-700/60 bg-amber-950/60 px-3 py-2 text-xs text-amber-100">
+            <div className="min-w-0">
+              <strong className="text-amber-200">Chegada tardia:</strong>{" "}
+              {snapshot.lateArrivalNotices
+                .map((n) => `${n.ownerAlias} (${n.heroName})`)
+                .join(", ")}{" "}
+              conectou-se à sessão.
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSideTab("party");
+                setMobilePanelOpen(true);
+              }}
+              className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-[#140f0c] hover:bg-amber-500"
+            >
+              Revisar participação
+            </button>
+          </div>
+        )}
+      {!isGmUi &&
+        (() => {
+          const ownMember = snapshot.members.find((m) => m.userId === snapshot.you);
+          const ownPart = ownMember?.participation;
+          if (!ownPart || ownPart.mode !== "absent_excluded") return null;
+          return (
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-sky-800/60 bg-sky-950/50 px-3 py-2 text-xs text-sky-100">
+              <p>
+                {ownPart.deferredExclusionActive
+                  ? `${ownMember?.heroName ?? "Seu herói"} está no combate atual (você segue no controle), marcado como fora a partir do próximo encontro. O Mestre foi avisado do seu retorno.`
+                  : `${ownMember?.heroName ?? "Seu herói"} está fora da formação atual desta sessão (ficha, PV e recursos preservados). O Mestre foi avisado da sua chegada para reinclusão segura.`}
+              </p>
+            </div>
+          );
+        })()}
+
       {/* Corpo principal: Tabuleiro 3D (ou Espaço Livre) + Painel lateral (desktop) / Dock Arena (mobile combate) */}
       <div className="relative flex min-h-0 flex-1 flex-col lg:flex-row">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -2556,17 +2602,29 @@ function SessionTableLive({
                                 <p className="font-semibold text-emerald-300">
                                   {m.vitals?.currentHp ?? "?"}/{m.vitals?.maxHpSnapshot ?? "?"} PV
                                 </p>
-                                {(() => {
-                                  const pState = resolveMemberPresenceState(m);
-                                  return (
+                                <div className="mt-1 flex flex-wrap justify-end gap-1">
+                                  {m.participation && m.participation.mode !== "available" && (
                                     <span
-                                      className={`mt-1 inline-block rounded-full border px-2 py-0.5 text-[10px] font-medium ${presenceBadgeClasses(pState)}`}
+                                      className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-medium ${participationBadgeClasses(
+                                        m.participation.mode,
+                                        m.participation.deferredExclusionActive,
+                                      )}`}
                                     >
-                                      {pState === "online" ? "● " : ""}
-                                      {SESSION_PRESENCE_LABELS[pState]}
+                                      {participationShortLabel(m.participation)}
                                     </span>
-                                  );
-                                })()}
+                                  )}
+                                  {(() => {
+                                    const pState = resolveMemberPresenceState(m);
+                                    return (
+                                      <span
+                                        className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-medium ${presenceBadgeClasses(pState)}`}
+                                      >
+                                        {pState === "online" ? "● " : ""}
+                                        {SESSION_PRESENCE_LABELS[pState]}
+                                      </span>
+                                    );
+                                  })()}
+                                </div>
                               </div>
                             </div>
                           );
@@ -4038,57 +4096,83 @@ function SessionTableLive({
                         />
                       </div>
                     )}
+                    {isGmUi && snapshot.viewerRole === "gm" && (
+                      <SessionParticipationPanel
+                        snapshot={snapshot}
+                        busy={busy}
+                        onUpdated={onReload}
+                      />
+                    )}
                   </>
                 ) : (
-                  snapshot.members.map((m) => {
-                    const pState = resolveMemberPresenceState(m);
-                    return (
-                      <div
-                        key={m.userId}
-                        className="rounded-xl border border-[#3a2a1c] bg-[#17110d] p-2.5"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-[#f3e6d0]">{m.alias}</span>
-                          <div className="flex items-center gap-1.5">
-                            {m.role === "gm" && (
-                              <span className="text-[10px] text-[#d4a054]">Mestre</span>
-                            )}
-                            <span
-                              className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${presenceBadgeClasses(pState)}`}
-                            >
-                              {pState === "online" ? "● " : ""}
-                              {SESSION_PRESENCE_LABELS[pState]}
-                            </span>
-                          </div>
-                        </div>
-                        {m.heroName && (
-                          <div className="mt-1 flex items-center justify-between gap-2">
-                            <p className="text-[11px] text-[#b9a48a]">
-                              {m.heroName} · Nv {m.heroLevel} · PV{" "}
-                              <strong>
-                                {m.vitals?.currentHp ?? "?"}/{m.vitals?.maxHpSnapshot ?? "?"}
-                              </strong>
-                              {(m.vitals?.nonlethalDamage ?? 0) > 0 && (
-                                <span className="text-sky-300">
-                                  {" "}
-                                  · Contusão {m.vitals?.nonlethalDamage}
+                  <>
+                    {isGmUi && snapshot.viewerRole === "gm" && (
+                      <SessionParticipationPanel
+                        snapshot={snapshot}
+                        busy={busy}
+                        onUpdated={onReload}
+                      />
+                    )}
+                    {snapshot.members.map((m) => {
+                      const pState = resolveMemberPresenceState(m);
+                      return (
+                        <div
+                          key={m.userId}
+                          className="rounded-xl border border-[#3a2a1c] bg-[#17110d] p-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-[#f3e6d0]">{m.alias}</span>
+                            <div className="flex flex-wrap items-center justify-end gap-1.5">
+                              {m.role === "gm" && (
+                                <span className="text-[10px] text-[#d4a054]">Mestre</span>
+                              )}
+                              {m.participation && m.participation.mode !== "available" && (
+                                <span
+                                  className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${participationBadgeClasses(
+                                    m.participation.mode,
+                                    m.participation.deferredExclusionActive,
+                                  )}`}
+                                >
+                                  {participationShortLabel(m.participation)}
                                 </span>
                               )}
-                            </p>
-                            {isGmUi && m.heroId && (
-                              <button
-                                type="button"
-                                onClick={() => setGmInspectedId(m.heroId!)}
-                                className="shrink-0 rounded border border-[#3a2a1c] bg-[#221812] px-2 py-0.5 text-[10px] font-medium text-[#f0c36a] hover:border-[#d4a054]"
+                              <span
+                                className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${presenceBadgeClasses(pState)}`}
                               >
-                                Ficha
-                              </button>
-                            )}
+                                {pState === "online" ? "● " : ""}
+                                {SESSION_PRESENCE_LABELS[pState]}
+                              </span>
+                            </div>
                           </div>
-                        )}
-                      </div>
-                    );
-                  })
+                          {m.heroName && (
+                            <div className="mt-1 flex items-center justify-between gap-2">
+                              <p className="text-[11px] text-[#b9a48a]">
+                                {m.heroName} · Nv {m.heroLevel} · PV{" "}
+                                <strong>
+                                  {m.vitals?.currentHp ?? "?"}/{m.vitals?.maxHpSnapshot ?? "?"}
+                                </strong>
+                                {(m.vitals?.nonlethalDamage ?? 0) > 0 && (
+                                  <span className="text-sky-300">
+                                    {" "}
+                                    · Contusão {m.vitals?.nonlethalDamage}
+                                  </span>
+                                )}
+                              </p>
+                              {isGmUi && m.heroId && (
+                                <button
+                                  type="button"
+                                  onClick={() => setGmInspectedId(m.heroId!)}
+                                  className="shrink-0 rounded border border-[#3a2a1c] bg-[#221812] px-2 py-0.5 text-[10px] font-medium text-[#f0c36a] hover:border-[#d4a054]"
+                                >
+                                  Ficha
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </>
                 )}
               </div>
             )}
@@ -4821,6 +4905,8 @@ function SessionTableLive({
           proposedRewards={
             snapshot.viewerRole === "gm" ? snapshot.planSnapshot?.proposedRewards : undefined
           }
+          members={snapshot.members}
+          absenceRewardPolicy={snapshot.settings.absenceRewardPolicy ?? null}
           onCloseSession={async () => {
             await sendCommand({ type: "close_session" });
           }}

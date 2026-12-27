@@ -1,12 +1,25 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type {
   GmProposedRewards,
   GmSessionRecap,
   GmSessionRecapPlayerView,
   GmSettlement,
 } from "@/lib/game/gm-campaign/prep";
+import {
+  ABSENCE_LOOT_POLICY_LABELS,
+  ABSENCE_XP_POLICY_LABELS,
+  computeSessionSettlementPreview,
+  DEFAULT_SUGGESTED_ABSENCE_REWARD_POLICY,
+  normalizeCampaignAbsenceRewardPolicy,
+  SETTLEMENT_BUCKET_LABELS,
+  type GmAbsenceLootPolicy,
+  type GmAbsenceXpPolicy,
+  type GmCampaignAbsenceRewardPolicy,
+  type GmSessionParticipationRecord,
+  type PublicSessionParticipationView,
+} from "@/lib/game/gm-campaign/session-participation";
 import type { McpSessionRecapDraftPayload } from "@/lib/game/gm-copilot/proposals";
 import { gmFetch } from "./client-api";
 
@@ -27,6 +40,15 @@ interface SessionWrapUpModalProps {
   sessionClosed: boolean;
   chapters?: Array<{ id: string; chapterNumber: number; title: string; status: string }>;
   proposedRewards?: GmProposedRewards;
+  members?: Array<{
+    userId: string;
+    role: string;
+    alias: string;
+    heroId: string | null;
+    heroName: string | null;
+    participation?: PublicSessionParticipationView | null;
+  }>;
+  absenceRewardPolicy?: GmCampaignAbsenceRewardPolicy | null;
   onCloseSession?: () => Promise<void>;
   onDismiss: () => void;
 }
@@ -38,6 +60,8 @@ export function SessionWrapUpModal({
   sessionClosed,
   chapters = [],
   proposedRewards,
+  members = [],
+  absenceRewardPolicy = null,
   onCloseSession,
   onDismiss,
 }: SessionWrapUpModalProps) {
@@ -65,6 +89,68 @@ export function SessionWrapUpModal({
   const [itemsText, setItemsText] = useState((proposedRewards?.items ?? []).join(", "));
   const [canonicalItemsText, setCanonicalItemsText] = useState("");
   const [settlementNotes, setSettlementNotes] = useState(proposedRewards?.notes ?? "");
+  const normalizedCampaignPolicy = normalizeCampaignAbsenceRewardPolicy(absenceRewardPolicy);
+  const [overridePolicy, setOverridePolicy] = useState<GmCampaignAbsenceRewardPolicy>(
+    () => normalizedCampaignPolicy ?? { ...DEFAULT_SUGGESTED_ABSENCE_REWARD_POLICY },
+  );
+  const [confirmedUnconfiguredPolicy, setConfirmedUnconfiguredPolicy] = useState(false);
+
+  const rewardPreview = useMemo(() => {
+    const heroEntries = members
+      .filter((m) => m.heroId && m.heroName)
+      .map((m) => ({
+        heroId: m.heroId!,
+        heroName: m.heroName!,
+        ownerUserId: m.userId,
+        ownerAlias: m.alias,
+      }));
+    const partMap = new Map<string, GmSessionParticipationRecord>();
+    for (const m of members) {
+      if (!m.heroId || !m.participation) continue;
+      const p = m.participation;
+      partMap.set(m.heroId, {
+        sessionId,
+        campaignId,
+        gmHeroId: p.gmHeroId,
+        ownerUserId: p.ownerUserId,
+        mode: p.mode,
+        deferredAfterRunId: p.deferredExclusionActive ? "active" : null,
+        coverageController: p.coverageController,
+        coverageAiTactic: p.coverageAiTactic,
+        coverageAllowedResources: p.coverageAllowedResources ?? null,
+        coveragePolicyVersion: null,
+        wasEverExcluded: p.wasEverExcluded,
+        wasEverCovered: p.wasEverCovered,
+        reason: p.reason,
+        decidedByUserId: "",
+        decidedAtMs: 0,
+        lateArrivalDetectedAtMs: p.lateArrivalDetectedAt
+          ? Date.parse(p.lateArrivalDetectedAt)
+          : null,
+        lateArrivalAcknowledgedAtMs: null,
+        rejoinedAtMs: p.rejoinedAt ? Date.parse(p.rejoinedAt) : null,
+        revision: p.revision,
+      });
+    }
+    return computeSessionSettlementPreview({
+      heroes: heroEntries,
+      participationByHeroId: partMap,
+      xpEach: Math.max(0, Math.round(xpEach)),
+      goldGpEach: Math.max(0, Math.round(goldGpEach)),
+      campaignPolicy: normalizedCampaignPolicy,
+      policyOverride: normalizedCampaignPolicy ? null : overridePolicy,
+    });
+  }, [
+    members,
+    sessionId,
+    campaignId,
+    xpEach,
+    goldGpEach,
+    normalizedCampaignPolicy,
+    overridePolicy,
+  ]);
+  const needsExplicitRewardPolicyConfirm =
+    rewardPreview.hasNonStandardParticipants && normalizedCampaignPolicy === null;
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -232,6 +318,7 @@ export function SessionWrapUpModal({
             goldGpEach: Math.max(0, Math.round(goldGpEach)),
             items,
             ...(canonicalItemIds.length > 0 ? { canonicalItemIds } : {}),
+            ...(needsExplicitRewardPolicyConfirm ? { policyOverride: overridePolicy } : {}),
             notes: settlementNotes.trim(),
           },
         },
@@ -320,6 +407,36 @@ export function SessionWrapUpModal({
               {feedback}
             </div>
           )}
+
+          {isGm &&
+            !sessionClosed &&
+            needsExplicitRewardPolicyConfirm &&
+            settlements.length === 0 && (
+              <div className="space-y-1.5 rounded-xl border border-amber-700/60 bg-amber-950/35 px-3 py-2.5 text-[11px] text-amber-100">
+                <p className="font-semibold text-amber-200">
+                  Destino das recompensas para ausentes ainda não configurado na campanha
+                </p>
+                <p>
+                  Antes de encerrar a sessão, revise na aba{" "}
+                  <button
+                    type="button"
+                    onClick={() => setTab("settlement")}
+                    className="font-semibold underline hover:text-white"
+                  >
+                    Recompensas / XP / Ouro
+                  </button>{" "}
+                  quem receberá XP e espólio ({rewardPreview.distribution.entries
+                    .map(
+                      (e) =>
+                        `${e.heroName}: ${SETTLEMENT_BUCKET_LABELS[e.bucket]}${
+                          e.excluded ? " (sem recompensa)" : ""
+                        }`,
+                    )
+                    .join(" · ")}
+                  ). Registros já liquidados permanecem preservados.
+                </p>
+              </div>
+            )}
 
           {loading ? (
             <p className="text-[#8f7b65]">Carregando registros...</p>
@@ -576,9 +693,121 @@ export function SessionWrapUpModal({
                       className="rounded border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5 text-[#f3e6d0]"
                     />
                   </label>
+                  {rewardPreview.distribution.entries.length > 0 && (
+                    <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="font-semibold text-[#f0c36a]">
+                          Destino das recompensas por integrante
+                        </p>
+                        <span className="text-[10px] text-[#b9a48a]">
+                          {normalizedCampaignPolicy
+                            ? "Política da campanha aplicada"
+                            : rewardPreview.hasNonStandardParticipants
+                              ? "Sem regra salva na campanha — confirme abaixo"
+                              : "Todos presentes"}
+                        </span>
+                      </div>
+
+                      {needsExplicitRewardPolicyConfirm && (
+                        <div className="grid gap-2 border-b border-[#2c2017] pb-2.5 sm:grid-cols-3 text-[11px]">
+                          {(
+                            [
+                              ["Fora da sessão", "excludedXp", "excludedLoot"],
+                              ["Cobertura autorizada", "coveredXp", "coveredLoot"],
+                              ["Chegada tardia", "lateJoinXp", "lateJoinLoot"],
+                            ] as const
+                          ).map(([label, xpField, lootField]) => (
+                            <div key={xpField} className="space-y-1">
+                              <p className="font-medium text-amber-200">{label}</p>
+                              <select
+                                value={overridePolicy[xpField]}
+                                onChange={(e) =>
+                                  setOverridePolicy((prev) => ({
+                                    ...prev,
+                                    [xpField]: e.target.value as GmAbsenceXpPolicy,
+                                  }))
+                                }
+                                className="w-full rounded border border-[#3a2a1c] bg-[#1d140f] px-1.5 py-1 text-[11px] text-[#f3e6d0]"
+                              >
+                                {(
+                                  Object.keys(ABSENCE_XP_POLICY_LABELS) as GmAbsenceXpPolicy[]
+                                ).map((k) => (
+                                  <option key={k} value={k}>
+                                    {ABSENCE_XP_POLICY_LABELS[k]}
+                                  </option>
+                                ))}
+                              </select>
+                              <select
+                                value={overridePolicy[lootField]}
+                                onChange={(e) =>
+                                  setOverridePolicy((prev) => ({
+                                    ...prev,
+                                    [lootField]: e.target.value as GmAbsenceLootPolicy,
+                                  }))
+                                }
+                                className="w-full rounded border border-[#3a2a1c] bg-[#1d140f] px-1.5 py-1 text-[11px] text-[#f3e6d0]"
+                              >
+                                {(
+                                  Object.keys(
+                                    ABSENCE_LOOT_POLICY_LABELS,
+                                  ) as GmAbsenceLootPolicy[]
+                                ).map((k) => (
+                                  <option key={k} value={k}>
+                                    {ABSENCE_LOOT_POLICY_LABELS[k]}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="space-y-1 text-[11px]">
+                        {rewardPreview.distribution.entries.map((entry) => (
+                          <div
+                            key={entry.heroId}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#2a1f16] bg-[#1a120e] px-2.5 py-1.5"
+                          >
+                            <span>
+                              <strong className="text-[#f3e6d0]">{entry.heroName}</strong>{" "}
+                              <span className="text-[#8f7b65]">
+                                ({SETTLEMENT_BUCKET_LABELS[entry.bucket]})
+                              </span>
+                            </span>
+                            <span
+                              className={
+                                entry.excluded ? "text-zinc-400" : "font-medium text-emerald-300"
+                              }
+                            >
+                              {entry.excluded
+                                ? "Sem recompensa nesta sessão"
+                                : `+${entry.xpAwarded} XP · +${entry.goldGpAwarded} PO${
+                                    entry.receivesItems ? " · itens" : " · sem itens"
+                                  }`}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+
+                      {needsExplicitRewardPolicyConfirm && (
+                        <label className="flex items-center gap-2 pt-1 text-[11px] text-amber-200">
+                          <input
+                            type="checkbox"
+                            checked={confirmedUnconfiguredPolicy}
+                            onChange={(e) => setConfirmedUnconfiguredPolicy(e.target.checked)}
+                            className="accent-[#c45c26]"
+                          />
+                          Confirmo o destino das recompensas acima para esta sessão.
+                        </label>
+                      )}
+                    </div>
+                  )}
                   <button
                     type="submit"
-                    disabled={busy}
+                    disabled={
+                      busy ||
+                      (needsExplicitRewardPolicyConfirm && !confirmedUnconfiguredPolicy)
+                    }
                     className="rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white hover:bg-emerald-600 disabled:opacity-50"
                   >
                     {busy ? "Aplicando..." : "Confirmar recompensas aos heróis"}
@@ -606,6 +835,21 @@ export function SessionWrapUpModal({
                       </div>
                       {s.items.length > 0 && (
                         <p className="mt-1 text-[#d6c3a9]">Tesouros: {s.items.join(", ")}</p>
+                      )}
+                      {s.distribution && s.distribution.entries.length > 0 && (
+                        <div className="mt-1.5 space-y-0.5 border-t border-[#2a1f16] pt-1.5 text-[10px] text-[#b9a48a]">
+                          {s.distribution.entries.map((e) => (
+                            <p key={e.heroId}>
+                              <strong className="text-[#e6d7be]">{e.heroName}</strong> (
+                              {SETTLEMENT_BUCKET_LABELS[e.bucket]}):{" "}
+                              {e.excluded
+                                ? "excluído"
+                                : `+${e.xpAwarded} XP, +${e.goldGpAwarded} PO${
+                                    e.receivesItems ? ", itens" : ""
+                                  }`}
+                            </p>
+                          ))}
+                        </div>
                       )}
                       {s.notes && <p className="mt-0.5 text-[11px] text-[#8f7b65]">{s.notes}</p>}
                     </div>
