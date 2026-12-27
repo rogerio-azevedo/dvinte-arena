@@ -44,6 +44,8 @@ Estes checkpoints não possuem plano ativo independente a arquivar; são checkpo
 
 ## Checkpoints recentes — 26/12/2026
 
+- [Prévia de equipamento](archive/equipamento-comparacao-previa.md): publicada em fd86110, comparação canônica com ganhos/perdas legíveis, CA normal/toque/surpresa, dano, movimento, DES, penalidades e falha arcana. Plano encerrado somente neste escopo; não altera regra de Forma Selvagem.
+
 - [Rolagens interativas / agência do jogador](rolagens-interativas-agencia-jogador.md): P3 complementar e HUD publicados em `22d9a191`, RM, opostos e exploração interativos com sigilo; invocações do Bruxo, famílias P2 de RM não adaptadas e piloto humano ainda abertos.
 - [Jornada contínua / recursos e acampamento](historia-jornada-recursos-acampamento.md): checkpoint integrado `b0fc873`, autorizado para publicação. PV, consumíveis, companheiros, slots gastos e relógio persistem entre encontros; repouso SRD, 12 eventos noturnos, preparo explícito e importação inicial Anyspell validada, com testes de integração descartável e Chrome Solo/Co-op 1280/390. Piloto humano e limites avançados permanecem ativos.
 
