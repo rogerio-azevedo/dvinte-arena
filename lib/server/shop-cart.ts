@@ -6,7 +6,6 @@ import { COMPENDIUM_RULES_VERSION } from "@/lib/data/compendium/legal";
 import { findCompendiumEntry } from "@/lib/data/compendium/query";
 import {
   SpecialMaterialIdSchema,
-  type ArmorEntry,
   type EconomyLedgerEntry,
   type InventoryItemInstance,
   type SupportLevel,
@@ -50,6 +49,10 @@ import {
 import { totalCharacterLevel } from "@/lib/game/multiclass";
 import { formatCp } from "@/lib/game/shop";
 import type { CharacterBuild, EquipSlot, GearKey } from "@/lib/rules/types";
+import {
+  druidMetalEquipmentError,
+  WILD_PROPERTY_ID,
+} from "@/lib/rules/wild-shape-equipment";
 import {
   applyEconomyCommand,
   DEFAULT_SHOP_POLICY,
@@ -348,25 +351,12 @@ function slotValue(build: CharacterBuild, slot: EquipSlot): string | null {
   return build.gear?.[slot as GearKey] ?? null;
 }
 
-function isDruidBuild(build: CharacterBuild): boolean {
-  if (build.classId === "druid") return true;
-  return Boolean(build.classes?.some((c) => c.classId === "druid" && c.level > 0));
-}
-
 function checkDruidMetalArmorRestriction(
   build: CharacterBuild,
   itemId: string,
   instance?: InventoryItemInstance,
 ): string | null {
-  if (!isDruidBuild(build)) return null;
-  const materialId = instance?.composition?.materialId;
-  if (materialId === "dragonhide" || materialId === "darkwood") return null;
-  const baseId = instance?.composition?.baseId ?? instance?.resolved?.baseId ?? itemId;
-  const armorEntry = findCompendiumEntry(baseId, "armor") as ArmorEntry | null;
-  if (armorEntry && armorEntry.materialBase === "metal") {
-    return `Druidas não podem vestir armadura metálica (${armorEntry.namePt}). Use armadura não metálica ou forjada em couro de dragão (dragonhide).`;
-  }
-  return null;
+  return druidMetalEquipmentError(build, itemId, instance);
 }
 
 function lookupCatalogMeta(itemId: string): {
@@ -567,8 +557,8 @@ export function simulateCharacterShopCart(
       const firstInst = newInstances[0];
       const meta = lookupCatalogMeta(entry.itemId);
       const effectiveSupport: SupportLevel =
-        op.action === "compose-buy" && op.specialAbilityIds.includes("ability-prot-wild")
-          ? "reference"
+        op.action === "compose-buy" && op.specialAbilityIds.includes(WILD_PROPERTY_ID)
+          ? "automated"
           : (firstInst?.resolved?.support ?? meta.support);
 
       if (effectiveSupport === "reference" || effectiveSupport === "manual") {
@@ -580,9 +570,9 @@ export function simulateCharacterShopCart(
           `${entry.labelPt} possui suporte parcial ("partial"): ${meta.limitationsPt ?? SHOP_SUPPORT_DESCRIPTIONS.partial}`,
         );
       }
-      if (op.action === "compose-buy" && op.specialAbilityIds.includes("ability-prot-wild")) {
+      if (op.action === "compose-buy" && op.specialAbilityIds.includes(WILD_PROPERTY_ID)) {
         warnings.push(
-          "A propriedade Wild (+3) é 'reference' no motor atual: durante Forma Selvagem, a preservação de CA da armadura/escudo exige arbitragem do Mestre.",
+          "Propriedade Wild (+3 equiv., SRD 3.5) automatizada na Forma Selvagem: preserva apenas o bônus de armadura/escudo e aprimoramento (sem penalidade de armadura nem limite de DES); demais propriedades e itens permanecem fundidos.",
         );
       }
 

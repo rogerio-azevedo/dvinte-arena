@@ -1,3 +1,7 @@
+import {
+  isDragonhideEligibleBase,
+  WILD_PROPERTY_ID,
+} from "@/lib/rules/wild-shape-equipment";
 import type {
   ArmorEntry,
   EquipmentAbilityEntry,
@@ -172,12 +176,18 @@ export function composeWeapon(
     throw new Error("Propriedades mágicas especiais exigem ao menos +1 de aprimoramento.");
   }
 
+  const weaponTarget = base.attackKind === "ranged" ? "ranged-weapon" : "melee-weapon";
   let abilityEquivalent = 0;
   let abilityFlatCp = 0;
   const resolvedAbilities: ReturnType<typeof abilityPricingFromEntry>[] = [];
   for (const abilityId of specialAbilityIds) {
     const rawSpec = specialAbilityCatalog.get(abilityId);
     if (!rawSpec) throw new Error(`Propriedade especial desconhecida: ${abilityId}`);
+    if ("appliesTo" in rawSpec && !rawSpec.appliesTo.includes(weaponTarget)) {
+      throw new Error(
+        `A propriedade ${rawSpec.namePt} não se aplica a armas ${base.attackKind === "ranged" ? "à distância" : "corpo a corpo"}.`,
+      );
+    }
     const spec = abilityPricingFromEntry(rawSpec);
     abilityEquivalent += spec.bonusEquivalent;
     abilityFlatCp += spec.flatCp;
@@ -371,6 +381,14 @@ export function composeProtection(
   for (const abilityId of specialAbilityIds) {
     const rawSpec = specialAbilityCatalog.get(abilityId);
     if (!rawSpec) throw new Error(`Propriedade especial desconhecida: ${abilityId}`);
+    if (
+      "appliesTo" in rawSpec &&
+      !rawSpec.appliesTo.includes(isArmor ? "armor" : "shield")
+    ) {
+      throw new Error(
+        `A propriedade ${rawSpec.namePt} não se aplica a ${isArmor ? "armaduras" : "escudos"}.`,
+      );
+    }
     const spec = abilityPricingFromEntry(rawSpec);
     abilityEquivalent += spec.bonusEquivalent;
     abilityFlatCp += spec.flatCp;
@@ -402,6 +420,11 @@ export function composeProtection(
   const bonuses: TypedBonus[] = [...base.bonuses];
 
   if (materialId === "dragonhide") {
+    if (!isDragonhideEligibleBase(base.id)) {
+      throw new Error(
+        `Couro de dragão (SRD 3.5) aplica-se apenas a gibão de peles, peitoral, loriga segmentada, meia-armadura, armadura completa e escudos leves/pesados (não a ${base.namePt}).`,
+      );
+    }
     const dragonhideTotalCp = (base.price.amountCp + MASTERWORK_ARMOR_CP) * 2;
     breakdown.push({
       labelPt: `${base.namePt} de couro de dragão (2× obra-prima)`,
@@ -483,6 +506,12 @@ export function composeProtection(
   }
   if (abilityFlatCp > 0) {
     breakdown.push({ labelPt: "Propriedades especiais (valor fixo)", amountCp: abilityFlatCp });
+  }
+
+  if (specialAbilityIds.includes(WILD_PROPERTY_ID)) {
+    notesPt.push(
+      `Selvagem (Wild, SRD 3.5): preserva o bônus de ${isArmor ? "armadura" : "escudo"} e aprimoramento durante Forma Selvagem (sem penalidade de armadura nem limite de DES).`,
+    );
   }
 
   const totalPriceCp = breakdown.reduce((sum, line) => sum + line.amountCp, 0);

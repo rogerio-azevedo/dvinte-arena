@@ -36,6 +36,10 @@ import {
   powerAttackDamageBonus,
   powerAttackValue,
 } from "./combat/feats";
+import {
+  getCombatantNaturalAttackEnhancement,
+  getWildShapeEquipmentState,
+} from "./wild-shape-equipment";
 import type {
   ActiveEffect,
   AttackKind,
@@ -240,11 +244,14 @@ export interface AcBreakdownResult {
 
 /**
  * Resolve o valor base de armadura vestida sem poluição de `mage-armor` legado.
- * Só recorre a `wornArmorBonus` quando existe `spell:mage-armor` ativo espelhado em `armorBonus`,
- * preservando compatibilidade com testes/saves que ajustam `target.armorBonus` diretamente.
+ * Na Forma Selvagem com máscara por instância (`WildShapeEquipmentState`), respeita
+ * armadura com propriedade `Wild` ou item preservado por Fecho Selvagem; em saves legados
+ * sem máscara mantém bloqueio conservador (`0` quando `meldedEquipment`).
  */
 export function resolveWornArmorBonus(target: Combatant): number {
-  if (target.meldedEquipment) return 0;
+  if (target.meldedEquipment) {
+    return getWildShapeEquipmentState(target)?.preservedArmorBonus ?? 0;
+  }
   const hasMageArmor = (target.activeEffects ?? []).some(
     (e) => e.effectSpecId === "spell:mage-armor",
   );
@@ -254,10 +261,45 @@ export function resolveWornArmorBonus(target: Combatant): number {
   return target.armorBonus;
 }
 
+export function resolveWornArmorEnhancement(target: Combatant): number {
+  if (target.meldedEquipment) {
+    return getWildShapeEquipmentState(target)?.preservedArmorEnhancement ?? 0;
+  }
+  return target.wornArmorEnhancement ?? 0;
+}
+
+export function resolveWornShieldBonus(target: Combatant): number {
+  if (target.weaponTwoHanded) return 0;
+  if (target.meldedEquipment) {
+    return getWildShapeEquipmentState(target)?.preservedShieldBonus ?? 0;
+  }
+  return target.wornShieldBonus ?? 0;
+}
+
+export function resolveWornShieldEnhancement(target: Combatant): number {
+  if (target.weaponTwoHanded) return 0;
+  if (target.meldedEquipment) {
+    return getWildShapeEquipmentState(target)?.preservedShieldEnhancement ?? 0;
+  }
+  return target.wornShieldEnhancement ?? 0;
+}
+
+export function resolveWornNaturalArmorEnhancement(target: Combatant): number {
+  if (target.meldedEquipment) {
+    return getWildShapeEquipmentState(target)?.preservedNaturalArmorEnhancement ?? 0;
+  }
+  return target.naturalArmorEnhancement ?? 0;
+}
+
 /**
  * Resolve o valor base de deflexão de equipamento sem poluição de `shield-of-faith` legado.
+ * Respeita a máscara por instância na Forma Selvagem (suspensa quando fundida/indisponível; ativa se preservada).
  */
 export function resolveWornDeflection(target: Combatant): number {
+  if (target.meldedEquipment) {
+    const wsEq = getWildShapeEquipmentState(target);
+    if (wsEq) return wsEq.preservedDeflection;
+  }
   const maxSpellDefl = (target.activeEffects ?? []).reduce(
     (best, e) => Math.max(best, e.deflectionBonus ?? 0),
     0,
@@ -302,7 +344,7 @@ export function combatantAcFast(
       : -4
     : 0;
   const circleDeflection = magicCircleEvilBonusForCombatant(opts.state, target, attacker);
-  const effDeflection = Math.max(target.deflection, circleDeflection);
+  const effDeflection = Math.max(resolveWornDeflection(target), circleDeflection);
   const effDex = denyDex ? Math.min(0, dexMod) : Math.min(dexMod, target.maxDex ?? dexMod);
   const effDodge = denyDex ? 0 : dodge;
   const effCover = cover >= 99 ? 0 : cover;
@@ -322,10 +364,14 @@ export function combatantAcFast(
       effCover
     );
   }
-  const wornArmor = target.meldedEquipment ? 0 : target.armorBonus;
-  const wornShield = target.meldedEquipment || target.weaponTwoHanded ? 0 : (target.wornShieldBonus ?? 0);
-  const finalShield = Math.max(target.shieldBonus, wornShield, target.spellShieldBonus ?? 0);
-  const finalNatural = target.naturalArmor + (target.meldedEquipment ? 0 : (target.naturalArmorEnhancement ?? 0));
+  const wornArmor = resolveWornArmorBonus(target);
+  const wornShield = resolveWornShieldBonus(target);
+  const finalShield = Math.max(
+    target.meldedEquipment ? 0 : target.shieldBonus,
+    wornShield,
+    target.spellShieldBonus ?? 0,
+  );
+  const finalNatural = target.naturalArmor + resolveWornNaturalArmorEnhancement(target);
   return (
     armorClass({
       dexMod: denyDex ? Math.min(0, dexMod) : dexMod,
@@ -370,21 +416,24 @@ export function combatantAcBreakdown(
   const mobility = opts.movementAoo && hasFeat(target, "mobility") ? 4 : 0;
 
   // 1. Armadura (excluída em CA de Toque)
+  const wsEq = getWildShapeEquipmentState(target);
   const wornArmor = resolveWornArmorBonus(target);
-  const wornArmorEnh = target.meldedEquipment ? 0 : (target.wornArmorEnhancement ?? 0);
+  const wornArmorEnh = resolveWornArmorEnhancement(target);
+  const wornArmorLabel = wsEq?.preservedArmorLabelPt ?? "Armadura equipada";
   const armorEnhEffects = (target.activeEffects ?? []).filter((e) => (e.armorEnhancementBonus ?? 0) > 0);
   const maxArmorEnhEffect = armorEnhEffects.reduce(
     (best, e) => Math.max(best, e.armorEnhancementBonus ?? 0),
     0,
   );
-  const netArmorEnh = Math.max(0, maxArmorEnhEffect - wornArmorEnh);
+  const meldedArmorWithoutWild = Boolean(target.meldedEquipment && wornArmor <= 0);
+  const netArmorEnh = meldedArmorWithoutWild ? 0 : Math.max(0, maxArmorEnhEffect - wornArmorEnh);
   const enhancedWornArmor = wornArmor + netArmorEnh;
   const spellArmorEffects = (target.activeEffects ?? []).filter((e) => (e.armorBonus ?? 0) > 0);
   const maxSpellArmor = effDelta.armorBonus;
   const finalArmorBonus = kind === "touch" ? 0 : Math.max(enhancedWornArmor, maxSpellArmor);
 
   if (kind !== "touch") {
-    if (enhancedWornArmor > 0 || maxSpellArmor > 0) {
+    if (enhancedWornArmor > 0 || maxSpellArmor > 0 || armorEnhEffects.length > 0) {
       const spellWins = maxSpellArmor > enhancedWornArmor;
       if (spellWins) {
         const winner = spellArmorEffects.reduce((best, cur) =>
@@ -398,14 +447,14 @@ export function combatantAcBreakdown(
           sourceEffectId: winner.id,
           ...(wornArmor > 0
             ? {
-                reasonPt: `Substitui armadura equipada (+${wornArmor}); ganho líquido +${winner.armorBonus! - wornArmor}.`,
+                reasonPt: `Substitui ${wornArmorLabel} (+${wornArmor}); ganho líquido +${winner.armorBonus! - wornArmor}.`,
                 ruleNotePt: "SRD 3.5: bônus de armadura não acumulam.",
               }
             : {}),
         });
         if (wornArmor > 0) {
           contributions.push({
-            label: "Armadura equipada",
+            label: wornArmorLabel,
             value: wornArmor,
             bonusType: "armor",
             status: "suppressed",
@@ -441,10 +490,16 @@ export function combatantAcBreakdown(
       } else {
         if (wornArmor > 0) {
           contributions.push({
-            label: "Armadura equipada",
+            label: wornArmorLabel,
             value: wornArmor,
             bonusType: "armor",
             status: "applied",
+            ...(wsEq?.preservedArmorIsWild
+              ? {
+                  ruleNotePt:
+                    "SRD 3.5 Wild: preserva bônus de armadura e aprimoramento na Forma Selvagem sem penalidade de armadura nem limite de DES.",
+                }
+              : {}),
           });
         }
         if (armorEnhEffects.length > 0) {
@@ -474,8 +529,12 @@ export function combatantAcBreakdown(
               status: "suppressed",
               effectiveValue: 0,
               sourceEffectId: winnerEnh.id,
-              reasonPt: `Suprimido por melhoria já presente na armadura (+${wornArmorEnh}).`,
-              ruleNotePt: "SRD 3.5: melhorias de armadura não acumulam.",
+              reasonPt: meldedArmorWithoutWild
+                ? "Vestimenta/armadura fundida na Forma Selvagem (sem propriedade Wild)."
+                : `Suprimido por melhoria já presente na armadura (+${wornArmorEnh}).`,
+              ruleNotePt: meldedArmorWithoutWild
+                ? "SRD 3.5: equipamento fundido na Forma Selvagem cessa de funcionar sem propriedade Wild."
+                : "SRD 3.5: melhorias de armadura não acumulam.",
             });
           }
           for (const other of armorEnhEffects) {
@@ -508,8 +567,9 @@ export function combatantAcBreakdown(
   }
 
   // 2. Escudo (excluído em CA de Toque)
-  const wornShield = target.meldedEquipment || target.weaponTwoHanded ? 0 : (target.wornShieldBonus ?? 0);
-  const wornShieldEnh = target.meldedEquipment || target.weaponTwoHanded ? 0 : (target.wornShieldEnhancement ?? 0);
+  const wornShield = resolveWornShieldBonus(target);
+  const wornShieldEnh = resolveWornShieldEnhancement(target);
+  const wornShieldLabel = wsEq?.preservedShieldLabelPt ?? "Escudo equipado";
   const shieldEnhEffects = (target.activeEffects ?? []).filter((e) => (e.shieldEnhancementBonus ?? 0) > 0);
   const maxShieldEnhEffect = shieldEnhEffects.reduce(
     (best, e) => Math.max(best, e.shieldEnhancementBonus ?? 0),
@@ -521,11 +581,17 @@ export function combatantAcBreakdown(
     (e) => (e.shieldBonus ?? 0) > 0 || e.effectSpecId === "spell:shield",
   );
   const spellShieldVal = Math.max(target.spellShieldBonus ?? 0, effDelta.shieldBonus);
-  const effectiveBaseShield = Math.max(target.shieldBonus, enhancedWornShield, spellShieldVal);
+  const effectiveBaseShield = Math.max(
+    target.meldedEquipment ? 0 : target.shieldBonus,
+    enhancedWornShield,
+    spellShieldVal,
+  );
   const finalShieldBonus = kind === "touch" ? 0 : effectiveBaseShield;
 
   if (kind !== "touch" && (finalShieldBonus > 0 || shieldEnhEffects.length > 0 || spellShieldVal > 0)) {
-    const spellShieldWins = spellShieldVal > enhancedWornShield && spellShieldVal >= target.shieldBonus;
+    const spellShieldWins =
+      spellShieldVal > enhancedWornShield &&
+      spellShieldVal >= (target.meldedEquipment ? 0 : target.shieldBonus);
     if (spellShieldWins) {
       const winner = spellShieldEffects[0];
       contributions.push({
@@ -536,14 +602,14 @@ export function combatantAcBreakdown(
         ...(winner ? { sourceEffectId: winner.id } : {}),
         ...(enhancedWornShield > 0
           ? {
-              reasonPt: `Substitui escudo equipado (+${enhancedWornShield}); ganho líquido +${spellShieldVal - enhancedWornShield}.`,
+              reasonPt: `Substitui ${wornShieldLabel} (+${enhancedWornShield}); ganho líquido +${spellShieldVal - enhancedWornShield}.`,
               ruleNotePt: "SRD 3.5: bônus de escudo não acumulam.",
             }
           : {}),
       });
       if (enhancedWornShield > 0) {
         contributions.push({
-          label: "Escudo equipado",
+          label: wornShieldLabel,
           value: enhancedWornShield,
           bonusType: "shield",
           status: "suppressed",
@@ -553,13 +619,19 @@ export function combatantAcBreakdown(
         });
       }
     } else {
-      const baseShieldShown = wornShield > 0 ? wornShield : target.shieldBonus;
+      const baseShieldShown = wornShield > 0 ? wornShield : (target.meldedEquipment ? 0 : target.shieldBonus);
       if (baseShieldShown > 0) {
         contributions.push({
-          label: "Escudo equipado",
+          label: wornShieldLabel,
           value: baseShieldShown,
           bonusType: "shield",
           status: "applied",
+          ...(wsEq?.preservedShieldIsWild
+            ? {
+                ruleNotePt:
+                  "SRD 3.5 Wild: preserva bônus de escudo e aprimoramento na Forma Selvagem sem penalidade de armadura.",
+              }
+            : {}),
         });
       }
       if (shieldEnhEffects.length > 0) {
@@ -590,7 +662,9 @@ export function combatantAcBreakdown(
             sourceEffectId: winnerEnh.id,
             reasonPt:
               wornShield <= 0
-                ? "Sem escudo equipado ativo."
+                ? target.meldedEquipment
+                  ? "Escudo fundido na Forma Selvagem (sem propriedade Wild)."
+                  : "Sem escudo equipado ativo."
                 : `Suprimido por melhoria já presente no escudo (+${wornShieldEnh}).`,
           });
         }
@@ -648,7 +722,8 @@ export function combatantAcBreakdown(
 
   // 5. Armadura Natural: Base/Inata vs Melhoria (Pele de Árvore vs Amuleto — NUNCA acumulam melhorias!)
   const baseNaturalArmor = Math.max(target.naturalArmor, effDelta.naturalArmorBaseOverride);
-  const wornNaEnh = target.meldedEquipment ? 0 : (target.naturalArmorEnhancement ?? 0);
+  const wornNaEnh = resolveWornNaturalArmorEnhancement(target);
+  const wornNaEnhLabel = wsEq?.preservedNaturalArmorLabelPt ?? "Amuleto de Armadura Natural";
   const naEnhEffects = (target.activeEffects ?? []).filter(
     (e) => (e.naturalArmorBonus ?? 0) > 0 && e.naturalArmorBonusType !== "base",
   );
@@ -684,7 +759,7 @@ export function combatantAcBreakdown(
           sourceEffectId: bestSpellNa.id,
           ...(wornNaEnh > 0
             ? {
-                reasonPt: `Substitui melhoria de Amuleto (+${wornNaEnh}); ganho líquido +${spellVal - wornNaEnh}.`,
+                reasonPt: `Substitui ${wornNaEnhLabel} (+${wornNaEnh}); ganho líquido +${spellVal - wornNaEnh}.`,
                 ruleNotePt: "SRD 3.5: melhoria em armadura natural soma com AN base, mas não acumula com Amuleto.",
               }
             : {
@@ -693,7 +768,7 @@ export function combatantAcBreakdown(
         });
         if (wornNaEnh > 0) {
           contributions.push({
-            label: "Amuleto de Armadura Natural",
+            label: wornNaEnhLabel,
             value: wornNaEnh,
             bonusType: "natural-armor-enhancement",
             status: "suppressed",
@@ -717,7 +792,7 @@ export function combatantAcBreakdown(
       } else {
         if (wornNaEnh > 0) {
           contributions.push({
-            label: "Amuleto de Armadura Natural",
+            label: wornNaEnhLabel,
             value: wornNaEnh,
             bonusType: "natural-armor-enhancement",
             status: "applied",
@@ -731,7 +806,7 @@ export function combatantAcBreakdown(
             status: "suppressed",
             effectiveValue: 0,
             sourceEffectId: eff.id,
-            reasonPt: `Suprimido por Amuleto de Armadura Natural (+${wornNaEnh}).`,
+            reasonPt: `Suprimido por ${wornNaEnhLabel} (+${wornNaEnh}).`,
             ruleNotePt: "SRD 3.5: bônus de melhoria em armadura natural não acumulam.",
           });
         }
@@ -741,16 +816,18 @@ export function combatantAcBreakdown(
 
   // 6. Deflexão (equipamento vs Escudo da Fé vs Círculo Mágico contra o Mal)
   const wornDefl = resolveWornDeflection(target);
+  const wornDeflLabel = wsEq?.preservedDeflectionLabelPt ?? "Deflexão (equipamento)";
   const circleDeflection = magicCircleEvilBonusForCombatant(opts.state, target, attacker);
   const deflEffects = (target.activeEffects ?? []).filter((e) => (e.deflectionBonus ?? 0) > 0);
-  const effDeflection = Math.max(target.deflection, wornDefl, effDelta.deflectionBonus, circleDeflection);
+  const rawTargetDefl = target.meldedEquipment && wsEq ? wsEq.preservedDeflection : target.deflection;
+  const effDeflection = Math.max(rawTargetDefl, wornDefl, effDelta.deflectionBonus, circleDeflection);
   const unconditionalDefl = Math.max(wornDefl, effDelta.deflectionBonus);
 
   if (effDeflection > 0 || deflEffects.length > 0) {
     type DeflCandidate = { label: string; value: number; sourceEffectId?: string; isGear?: boolean };
     const candidates: DeflCandidate[] = [];
     if (wornDefl > 0) {
-      candidates.push({ label: "Deflexão (equipamento)", value: wornDefl, isGear: true });
+      candidates.push({ label: wornDeflLabel, value: wornDefl, isGear: true });
     }
     for (const eff of deflEffects) {
       candidates.push({
@@ -1040,16 +1117,28 @@ export function activeEffectAttackBreakdown(
 ): ActiveEffectAttackBreakdown {
   const isMelee =
     !attack || attack.kind === "melee" || attack.kind === "natural" || attack.kind === "touch";
+  const isNaturalOrUnarmed = Boolean(attack && (attack.kind === "natural" || attack.unarmed));
+  const amuletNaturalEnh = isNaturalOrUnarmed ? getCombatantNaturalAttackEnhancement(actor) : 0;
+  const amuletNaturalLabel =
+    getWildShapeEquipmentState(actor)?.preservedNaturalAttackLabelPt ??
+    `Amuleto dos Punhos Poderosos +${amuletNaturalEnh}`;
   const weaponEnh = attack?.enhancementBonus ?? 0;
   const masterworkAtkBase = isMasterworkAttack(attack) ? 1 : 0;
   const atkEnhBase = Math.max(weaponEnh, masterworkAtkBase);
   const fom = hasFreedomOfMovement(actor);
   const contributions: ModifierContribution[] = [];
 
-  type Candidate = { label: string; value: number; sourceEffectId?: string };
+  type Candidate = { label: string; value: number; sourceEffectId?: string; isGear?: boolean };
   const morale: Candidate[] = [];
   const luck: Candidate[] = [];
   const enhancement: Candidate[] = [];
+  if (amuletNaturalEnh > 0) {
+    enhancement.push({
+      label: amuletNaturalLabel,
+      value: amuletNaturalEnh,
+      isGear: true,
+    });
+  }
   const extraAttackSources: string[] = [];
   let untypedAndPenalties = 0;
   let hasBlessEffect = false;
@@ -1220,12 +1309,24 @@ export function activeEffectMeleeDamageBreakdown(
 ): ActiveEffectDamageBreakdown {
   const isMelee = attack.kind === "melee" || attack.kind === "natural";
   if (!isMelee && attack.kind !== "ranged") return { total: 0, contributions: [] };
+  const isNaturalOrUnarmed = attack.kind === "natural" || Boolean(attack.unarmed);
+  const amuletNaturalEnh = isNaturalOrUnarmed ? getCombatantNaturalAttackEnhancement(actor) : 0;
+  const amuletNaturalLabel =
+    getWildShapeEquipmentState(actor)?.preservedNaturalAttackLabelPt ??
+    `Amuleto dos Punhos Poderosos +${amuletNaturalEnh}`;
   const weaponEnh = attack.enhancementBonus ?? 0;
   const contributions: ModifierContribution[] = [];
-  type Candidate = { label: string; value: number; sourceEffectId?: string };
+  type Candidate = { label: string; value: number; sourceEffectId?: string; isGear?: boolean };
   const morale: Candidate[] = [];
   const luck: Candidate[] = [];
   const enhancement: Candidate[] = [];
+  if (amuletNaturalEnh > 0) {
+    enhancement.push({
+      label: amuletNaturalLabel,
+      value: amuletNaturalEnh,
+      isGear: true,
+    });
+  }
   let untypedAndPenalties = 0;
 
   for (const eff of actor.activeEffects ?? []) {
@@ -1670,7 +1771,10 @@ export function effectiveSpeedBreakdown(actor: Combatant): SpeedBreakdownResult 
   }
 
   const speedEffects = (actor.activeEffects ?? []).filter((e) => (e.speedBonus ?? 0) > 0);
-  const equipEnhSpeed = actor.meldedEquipment ? 0 : Math.max(0, actor.equipmentSpeedBonus ?? 0);
+  const wsEqSpeed = getWildShapeEquipmentState(actor);
+  const equipEnhSpeed = actor.meldedEquipment
+    ? (wsEqSpeed?.preservedSpeedBonus ?? 0)
+    : Math.max(0, actor.equipmentSpeedBonus ?? 0);
   let bonus = 0;
   if (speedEffects.length > 0) {
     const winner = speedEffects.reduce((best, cur) =>
@@ -1863,12 +1967,14 @@ export function syncLegacyCombatantBuffFields(target: Combatant): void {
     return Math.max(best, v);
   }, 0);
   target.spellShieldBonus = maxSpellShield;
-  const wornShield = target.meldedEquipment || target.weaponTwoHanded ? 0 : (target.wornShieldBonus ?? 0);
+  const wornShield = resolveWornShieldBonus(target);
   target.shieldBonus = Math.max(wornShield, maxSpellShield);
 
   // 3. armorBonus (somente se wornArmorBonus foi capturado)
   if (typeof target.wornArmorBonus === "number") {
-    const wornArmor = target.meldedEquipment ? 0 : target.wornArmorBonus;
+    const wornArmor = target.meldedEquipment
+      ? (getWildShapeEquipmentState(target)?.preservedArmorBonus ?? 0)
+      : target.wornArmorBonus;
     const mageArmorVal = effects.reduce(
       (best, e) => (e.effectSpecId === "spell:mage-armor" ? Math.max(best, e.armorBonus ?? 4) : best),
       0,
@@ -1878,8 +1984,10 @@ export function syncLegacyCombatantBuffFields(target: Combatant): void {
 
   // 4. deflection (somente se wornDeflection foi capturado)
   if (typeof target.wornDeflection === "number") {
+    const wsEq = getWildShapeEquipmentState(target);
+    const baseDefl = target.meldedEquipment && wsEq ? wsEq.preservedDeflection : target.wornDeflection;
     const maxSpellDefl = effects.reduce((best, e) => Math.max(best, e.deflectionBonus ?? 0), 0);
-    target.deflection = Math.max(target.wornDeflection, maxSpellDefl);
+    target.deflection = Math.max(baseDefl, maxSpellDefl);
   }
 
   // 5. legacy feats ("blessed", "resistance")

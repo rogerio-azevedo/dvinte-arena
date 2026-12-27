@@ -1,5 +1,6 @@
 import { abilityModifier } from "./character";
 import { hasFreedomOfMovement } from "./spells/p1a-rules";
+import { getWildShapeEquipmentState } from "./wild-shape-equipment";
 import type { Ability, ActiveEffect, Combatant } from "./types";
 
 export type BonusTypeTag =
@@ -194,9 +195,15 @@ export function effectiveAbilityBreakdown(
   const effects = combatant.activeEffects ?? [];
   const tr = combatant.activeTransformation;
   const melded = Boolean(combatant.meldedEquipment || tr?.equipmentMelds);
+  const wsEq = getWildShapeEquipmentState(combatant);
   const gearAll = combatant.equipmentAbilityBonuses ?? tr?.baseSnapshot.equipmentAbilityBonuses;
   const gearBonusRaw = Math.max(0, gearAll?.[ability] ?? 0);
-  const activeGearEnh = melded ? 0 : gearBonusRaw;
+  const activeGearEnh = wsEq
+    ? Math.max(0, wsEq.preservedAbilities[ability] ?? 0)
+    : melded
+      ? 0
+      : gearBonusRaw;
+  const preservedGearLabel = wsEq?.preservedAbilityLabels?.[ability];
 
   const isPhysical = ability === "str" || ability === "dex" || ability === "con";
   const warshaperMorphic =
@@ -240,22 +247,44 @@ export function effectiveAbilityBreakdown(
   };
   const enhCandidates: EnhCandidate[] = [];
 
-  if (gearBonusRaw > 0) {
-    if (melded) {
+  if (gearBonusRaw > 0 || activeGearEnh > 0) {
+    if (activeGearEnh > 0) {
+      enhCandidates.push({
+        label: preservedGearLabel ?? `Equipamento (${ABILITY_NAME_PT[ability]})`,
+        value: activeGearEnh,
+        isGear: true,
+      });
+      if (gearBonusRaw > activeGearEnh) {
+        contributions.push({
+          label: `Equipamento mesclado (${ABILITY_NAME_PT[ability]})`,
+          value: gearBonusRaw,
+          bonusType: "enhancement",
+          status: "suppressed",
+          effectiveValue: 0,
+          reasonPt: "Item não preservado fundiu-se à forma temporária.",
+          ruleNotePt: "SRD 3.5 Forma Alternativa: itens fundidos ficam inativos.",
+        });
+      }
+    } else if (melded) {
+      const unavailableMatch = wsEq?.items.find(
+        (item) =>
+          item.status === "unavailable" &&
+          item.suppressedEffectsPt.some((text) =>
+            text.toLowerCase().includes(ABILITY_NAME_PT[ability].slice(0, 3).toLowerCase()),
+          ),
+      );
       contributions.push({
-        label: `Equipamento (${ABILITY_NAME_PT[ability]})`,
+        label: unavailableMatch
+          ? `${unavailableMatch.namePt} (${ABILITY_NAME_PT[ability]})`
+          : `Equipamento (${ABILITY_NAME_PT[ability]})`,
         value: gearBonusRaw,
         bonusType: "enhancement",
         status: "suppressed",
         effectiveValue: 0,
-        reasonPt: "Equipamento mesclado à forma temporária (não funciona enquanto transformado).",
-        ruleNotePt: "SRD 3.5 Forma Alternativa: itens mesclados ficam inativos.",
-      });
-    } else {
-      enhCandidates.push({
-        label: `Equipamento (${ABILITY_NAME_PT[ability]})`,
-        value: gearBonusRaw,
-        isGear: true,
+        reasonPt:
+          unavailableMatch?.reasonPt ??
+          "Equipamento mesclado à forma temporária (não funciona enquanto transformado).",
+        ruleNotePt: "SRD 3.5 Forma Alternativa: itens mesclados ficam inativos salvo exceção legal (Fecho Selvagem).",
       });
     }
   }

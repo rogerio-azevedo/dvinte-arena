@@ -5,7 +5,26 @@ export type EquipmentCommand =
   | { action: "equip"; itemId: string; slot?: EquipSlot }
   | { action: "unequip"; slot: EquipSlot };
 
-export async function changeEquipment(id: string, command: EquipmentCommand): Promise<CharacterBuild> {
+export type WildingClaspEquipmentCommand =
+  | {
+      action: "attach-clasp";
+      claspInstanceId?: string;
+      targetInstanceId?: string;
+      targetSlot?: EquipSlot;
+    }
+  | {
+      action: "detach-clasp";
+      claspInstanceId?: string;
+      targetInstanceId?: string;
+      targetSlot?: EquipSlot;
+    };
+
+export type ExtendedEquipmentCommand = EquipmentCommand | WildingClaspEquipmentCommand;
+
+export async function changeEquipment(
+  id: string,
+  command: ExtendedEquipmentCommand,
+): Promise<CharacterBuild> {
   const res = await fetch(`/api/characters/${id}/equipment`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

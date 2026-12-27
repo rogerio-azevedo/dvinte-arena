@@ -1,6 +1,13 @@
 import { resolveBuildItem, resolveLoadout, type CatalogItem, type ItemSlot } from "@/lib/data/srd";
 import type { InventoryItemInstance } from "@/lib/data/compendium/schema";
 import type { CharacterBuild, EquipSlot, GearKey } from "@/lib/rules/types";
+import {
+  attachWildingClasp,
+  detachWildingClasp,
+  reconcileWildingClaspBindings,
+  WILDING_CLASP_ITEM_ID,
+  type WildingClaspCommandResult,
+} from "@/lib/rules/wild-shape-equipment";
 import { focusedWeaponId, summarizeBuild } from "./build-character";
 import { effectiveCasterProgressions, multiclassProficiencies } from "./multiclass";
 
@@ -143,6 +150,12 @@ export function equipItem(
   if (!bag.includes(itemId)) return { ok: false, error: "O item não está na mochila." };
   const item = resolveBuildItem(build, itemId);
   if (!item) return { ok: false, error: "Item desconhecido." };
+  if (item.id === WILDING_CLASP_ITEM_ID) {
+    return {
+      ok: false,
+      error: "O Fecho Selvagem não ocupa espaço próprio; prenda-o diretamente a um item vestido equipado.",
+    };
+  }
   if (item.slot === "goods") return { ok: false, error: "Esse item fica na mochila." };
   if (item.slot === "slotless") {
     const blocked = proficiencyError(build, item);
@@ -213,7 +226,7 @@ export function equipItem(
       displacedShield,
     );
   }
-  return { ok: true, build: next };
+  return { ok: true, build: reconcileWildingClaspBindings(next) };
 }
 
 function defaultSlot(build: CharacterBuild, item: CatalogItem): EquipSlot | null {
@@ -244,7 +257,7 @@ export function unequipItem(build: CharacterBuild, slot: EquipSlot): EquipResult
   const nextInstances = syncInstanceSlotsOnUnequip(build.inventoryInstances, slot);
   return {
     ok: true,
-    build: {
+    build: reconcileWildingClaspBindings({
       ...build,
       bag: [...(build.bag ?? []), current],
       armorId: slot === "armor" ? null : build.armorId,
@@ -252,7 +265,7 @@ export function unequipItem(build: CharacterBuild, slot: EquipSlot): EquipResult
       secondaryWeaponId: slot === "weapon2" ? null : build.secondaryWeaponId,
       gear,
       ...(nextInstances ? { inventoryInstances: nextInstances } : {}),
-    },
+    }),
   };
 }
 
@@ -431,6 +444,13 @@ export function equipItemByInstance(
   const blocked = proficiencyError(build, item);
   if (blocked) return { ok: false, error: blocked };
 
+  if (item.id === WILDING_CLASP_ITEM_ID) {
+    return {
+      ok: false,
+      error: "O Fecho Selvagem não ocupa espaço próprio; prenda-o diretamente a um item vestido equipado.",
+    };
+  }
+
   if (item.slot === "goods") {
     return { ok: false, error: "Esse item fica na mochila." };
   }
@@ -552,7 +572,7 @@ export function equipItemByInstance(
           displacedShieldInstanceId: displacedShieldInst?.instanceId ?? null,
         }
       : {}),
-    build: next,
+    build: reconcileWildingClaspBindings(next),
   };
 }
 
@@ -686,6 +706,30 @@ export function unequipItemByInstance(
   }
 
   return { ok: false, error: "Informe slot, instanceId ou itemId para desequipar." };
+}
+
+export function attachWildingClaspOnBuild(
+  build: CharacterBuild,
+  input: {
+    claspInstanceId?: string;
+    targetInstanceId?: string;
+    targetSlot?: EquipSlot;
+    isTransformed?: boolean;
+  },
+): WildingClaspCommandResult {
+  return attachWildingClasp(build, input);
+}
+
+export function detachWildingClaspOnBuild(
+  build: CharacterBuild,
+  input: {
+    claspInstanceId?: string;
+    targetInstanceId?: string;
+    targetSlot?: EquipSlot;
+    isTransformed?: boolean;
+  },
+): WildingClaspCommandResult {
+  return detachWildingClasp(build, input);
 }
 
 export const BAG_DRAG_TYPE = "text/plain";
