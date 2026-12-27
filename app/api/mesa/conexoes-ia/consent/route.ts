@@ -11,7 +11,7 @@ import {
 } from "@/lib/db/schema";
 import {
   GM_COPILOT_SCOPES,
-  normalizeCampaignHeroShopScopes,
+  normalizeCampaignHeroScopes,
   normalizeCampaignTableScopes,
   normalizeCharacterGlobalScopes,
   normalizeGmCopilotScopes,
@@ -127,7 +127,7 @@ export async function POST(request: Request) {
 
     const campaignTableScopes = normalizeCampaignTableScopes(acceptedCopilot);
     const globalCharacterScopes = normalizeCharacterGlobalScopes(acceptedCopilot);
-    const campaignHeroShopScopes = normalizeCampaignHeroShopScopes(acceptedCopilot);
+    const campaignHeroScopes = normalizeCampaignHeroScopes(acceptedCopilot);
 
     // Fail-closed: exige seleção explícita de alvos para cada categoria com escopo novo ou sem grant ativo
     if (campaignTableScopes.length > 0 && body.campaignIds.length === 0) {
@@ -178,8 +178,8 @@ export async function POST(request: Request) {
         );
       }
     }
-    if (campaignHeroShopScopes.length > 0 && body.campaignHeroTargets.length === 0) {
-      const hasNewHeroScope = campaignHeroShopScopes.some((s) => !existingConsentSet.has(s));
+    if (campaignHeroScopes.length > 0 && body.campaignHeroTargets.length === 0) {
+      const hasNewHeroScope = campaignHeroScopes.some((s) => !existingConsentSet.has(s));
       const [existingHeroGrant] = hasNewHeroScope
         ? []
         : await db
@@ -197,7 +197,7 @@ export async function POST(request: Request) {
             .limit(1);
       if (hasNewHeroScope || !existingHeroGrant) {
         throw new GmCampaignError(
-          "Selecione ao menos um herói de campanha (gm_hero) para autorizar escopos campaign:shop:*.",
+          "Selecione ao menos um herói de campanha (gm_hero) para autorizar escopos de loja ou grimório de campanha.",
           400,
         );
       }
@@ -243,13 +243,13 @@ export async function POST(request: Request) {
         : { grants: [] };
 
     const campaignHeroResult =
-      campaignHeroShopScopes.length > 0 && body.campaignHeroTargets.length > 0
+      campaignHeroScopes.length > 0 && body.campaignHeroTargets.length > 0
         ? await saveUserCampaignHeroGrants({
             userId: identity.userId,
             email: identity.email,
             clientId,
             targets: body.campaignHeroTargets,
-            scopes: campaignHeroShopScopes,
+            scopes: campaignHeroScopes,
             ttlDays: body.ttlDays,
             origin,
           })

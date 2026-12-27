@@ -10,7 +10,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { GmSessionPhase } from "@/lib/game/gm-campaign/types";
 import type {
-  CampaignHeroShopScope,
+  CampaignHeroScope,
   CharacterGlobalScope,
   GmCopilotScope,
 } from "@/lib/game/gm-copilot/scopes";
@@ -609,7 +609,7 @@ export const mcpCampaignHeroGrant = pgTable(
       .references(() => gmHero.id, { onDelete: "cascade" }),
     accessMode: text("access_mode").$type<McpCampaignHeroAccessMode>().notNull(),
     resource: text("resource").notNull(),
-    scopes: text("scopes").array().$type<CampaignHeroShopScope[]>().notNull(),
+    scopes: text("scopes").array().$type<CampaignHeroScope[]>().notNull(),
     expiresAt: time("expires_at").notNull(),
     revokedAt: time("revoked_at"),
     lastUsedAt: time("last_used_at"),
@@ -727,5 +727,149 @@ export const mcpShopIdempotency = pgTable(
       t.idempotencyKey,
     ),
     index("mcp_shop_idempotency_expires_idx").on(t.expiresAt),
+  ],
+);
+
+// =========================================================================
+// Grimório & Preparação de Magias via MCP — Permissão GM, Cotações e Idempotência
+// =========================================================================
+
+export type McpGrimoireQuoteStatus =
+  | "pending_approval"
+  | "approved"
+  | "executed"
+  | "rejected"
+  | "expired"
+  | "stale";
+
+/**
+ * Permissão explícita e revogável concedida pelo DONO de um `gm_hero` ao Mestre ativo da campanha
+ * para consultar e/ou organizar o grimório daquela ficha específica via MCP.
+ * 100% separada de permissão de loja (`gm_hero_shop_permission`) e de combate (`gm_pc_control_lease`).
+ */
+export const gmHeroGrimoirePermission = pgTable(
+  "gm_hero_grimoire_permission",
+  {
+    id: text("id").primaryKey(),
+    campaignId: text("campaign_id")
+      .notNull()
+      .references(() => gmCampaign.id, { onDelete: "cascade" }),
+    heroId: text("hero_id")
+      .notNull()
+      .references(() => gmHero.id, { onDelete: "cascade" }),
+    ownerUserId: text("owner_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    allowRead: boolean("allow_read").notNull().default(true),
+    allowWrite: boolean("allow_write").notNull().default(false),
+    expiresAt: time("expires_at").notNull(),
+    revokedAt: time("revoked_at"),
+    createdAt: time("created_at").defaultNow().notNull(),
+    updatedAt: time("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("gm_hero_grimoire_perm_campaign_hero_idx").on(
+      t.campaignId,
+      t.heroId,
+      t.revokedAt,
+    ),
+    index("gm_hero_grimoire_perm_owner_idx").on(t.ownerUserId, t.revokedAt),
+  ],
+);
+
+/**
+ * Cotação/prévia de lote de grimório + aprovação verificável pelo usuário autenticado no DVinte.
+ * Criar uma prévia NUNCA altera a ficha, itens, vitals, relógio ou combate; execução exige
+ * `status = 'approved'` gravado via sessão web autenticada (nunca boolean arbitrário do modelo).
+ */
+export const mcpGrimoireQuote = pgTable(
+  "mcp_grimoire_quote",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => oauthClient.clientId, { onDelete: "cascade" }),
+    clientName: text("client_name").notNull(),
+    contextType: text("context_type").$type<McpCharacterContextType>().notNull(),
+    characterId: text("character_id").notNull(),
+    characterName: text("character_name").notNull(),
+    campaignId: text("campaign_id").references(() => gmCampaign.id, {
+      onDelete: "cascade",
+    }),
+    targetOwnerUserId: text("target_owner_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    actorRole: text("actor_role").$type<"owner" | "gm">().notNull(),
+    expectedRevision: integer("expected_revision").notNull(),
+    expectedGrimoireRevision: integer("expected_grimoire_revision").notNull(),
+    stateFingerprint: text("state_fingerprint").notNull(),
+    previewHash: text("preview_hash").notNull(),
+    policySnapshotHash: text("policy_snapshot_hash").notNull(),
+    operationsJson: jsonb("operations_json")
+      .$type<Array<Record<string, unknown>>>()
+      .notNull(),
+    summaryJson: jsonb("summary_json").$type<Record<string, unknown>>().notNull(),
+    status: text("status")
+      .$type<McpGrimoireQuoteStatus>()
+      .notNull()
+      .default("pending_approval"),
+    approvedByUserId: text("approved_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    approvedAt: time("approved_at"),
+    rejectedAt: time("rejected_at"),
+    executedAt: time("executed_at"),
+    executedByIdempotencyKey: text("executed_by_idempotency_key"),
+    executionReceiptJson: jsonb("execution_receipt_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    expiresAt: time("expires_at").notNull(),
+    createdAt: time("created_at").defaultNow().notNull(),
+    updatedAt: time("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("mcp_grimoire_quote_user_status_idx").on(t.userId, t.status, t.expiresAt),
+    index("mcp_grimoire_quote_target_idx").on(t.contextType, t.characterId, t.status),
+    index("mcp_grimoire_quote_expires_idx").on(t.expiresAt),
+  ],
+);
+
+/**
+ * Recibos de idempotência para operações de grimório MCP (suporta `global` e `gm_hero`).
+ */
+export const mcpGrimoireIdempotency = pgTable(
+  "mcp_grimoire_idempotency",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    clientId: text("client_id").notNull(),
+    contextType: text("context_type").$type<McpCharacterContextType>().notNull(),
+    characterId: text("character_id").notNull(),
+    campaignKey: text("campaign_key").notNull(),
+    operation: text("operation").notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+    quoteId: text("quote_id"),
+    responseJson: jsonb("response_json").$type<Record<string, unknown>>().notNull(),
+    createdAt: time("created_at").defaultNow().notNull(),
+    expiresAt: time("expires_at").notNull(),
+  },
+  (t) => [
+    unique("mcp_grimoire_idempotency_unique").on(
+      t.userId,
+      t.clientId,
+      t.contextType,
+      t.characterId,
+      t.campaignKey,
+      t.operation,
+      t.idempotencyKey,
+    ),
+    index("mcp_grimoire_idempotency_expires_idx").on(t.expiresAt),
   ],
 );

@@ -16,9 +16,23 @@ export const GM_CAMPAIGN_TABLE_SCOPES = [
 
 export type GmCampaignTableScope = (typeof GM_CAMPAIGN_TABLE_SCOPES)[number];
 
-export const CHARACTER_GLOBAL_SCOPES = [
+export const CHARACTER_ECONOMY_SCOPES = [
   "character:read",
   "character:shop:write",
+] as const;
+
+export type CharacterEconomyScope = (typeof CHARACTER_ECONOMY_SCOPES)[number];
+
+export const CHARACTER_GRIMOIRE_SCOPES = [
+  "character:grimoire:read",
+  "character:grimoire:write",
+] as const;
+
+export type CharacterGrimoireScope = (typeof CHARACTER_GRIMOIRE_SCOPES)[number];
+
+export const CHARACTER_GLOBAL_SCOPES = [
+  ...CHARACTER_ECONOMY_SCOPES,
+  ...CHARACTER_GRIMOIRE_SCOPES,
 ] as const;
 
 export type CharacterGlobalScope = (typeof CHARACTER_GLOBAL_SCOPES)[number];
@@ -30,16 +44,38 @@ export const CAMPAIGN_HERO_SHOP_SCOPES = [
 
 export type CampaignHeroShopScope = (typeof CAMPAIGN_HERO_SHOP_SCOPES)[number];
 
+export const CAMPAIGN_HERO_GRIMOIRE_SCOPES = [
+  "campaign:grimoire:read",
+  "campaign:grimoire:write",
+] as const;
+
+export type CampaignHeroGrimoireScope = (typeof CAMPAIGN_HERO_GRIMOIRE_SCOPES)[number];
+
+export const CAMPAIGN_HERO_SCOPES = [
+  ...CAMPAIGN_HERO_SHOP_SCOPES,
+  ...CAMPAIGN_HERO_GRIMOIRE_SCOPES,
+] as const;
+
+export type CampaignHeroScope = (typeof CAMPAIGN_HERO_SCOPES)[number];
+
 export const MCP_ECONOMY_SCOPES = [
-  ...CHARACTER_GLOBAL_SCOPES,
+  ...CHARACTER_ECONOMY_SCOPES,
   ...CAMPAIGN_HERO_SHOP_SCOPES,
 ] as const;
 
 export type McpEconomyScope = (typeof MCP_ECONOMY_SCOPES)[number];
 
+export const MCP_GRIMOIRE_SCOPES = [
+  ...CHARACTER_GRIMOIRE_SCOPES,
+  ...CAMPAIGN_HERO_GRIMOIRE_SCOPES,
+] as const;
+
+export type McpGrimoireScope = (typeof MCP_GRIMOIRE_SCOPES)[number];
+
 export const GM_COPILOT_SCOPES = [
   ...GM_CAMPAIGN_TABLE_SCOPES,
   ...MCP_ECONOMY_SCOPES,
+  ...MCP_GRIMOIRE_SCOPES,
 ] as const;
 
 export type GmCopilotScope = (typeof GM_COPILOT_SCOPES)[number];
@@ -202,12 +238,48 @@ export const GM_COPILOT_SCOPE_DESCRIPTORS: readonly GmCopilotScopeDescriptor[] =
     readOnly: false,
     context: "campaign_hero",
   },
+  {
+    scope: "character:grimoire:read",
+    label: "Consultar grimório e opções de magia dos seus personagens globais",
+    description:
+      "Permite ler o grimório completo (listas, círculos, espaços normais/domínio, preparadas, conhecidas, inscritas, metamagia e fontes escritas), consultar opções elegíveis do compêndio e simular prévias de preparo sem alterar nenhuma ficha. Exclusivamente para seus personagens globais autorizados.",
+    readOnly: true,
+    context: "global_character",
+  },
+  {
+    scope: "character:grimoire:write",
+    label: "Organizar grimório e preparo de magias dos seus personagens globais (com aprovação)",
+    description:
+      "Permite gerar propostas e aplicar alterações legais de preparo/seleção/inscrição no grimório exclusivamente nos seus próprios personagens globais autorizados, sempre após sua aprovação verificável da lista exata no DVinte. Nunca altera combate/arena ativa, atributos, domínios, descanso ou fichas de terceiros.",
+    readOnly: false,
+    context: "global_character",
+  },
+  {
+    scope: "campaign:grimoire:read",
+    label: "Consultar grimório e opções de magia de heróis de campanha autorizados",
+    description:
+      "Permite ler o grimório (incluindo espaços gastos no dia e preparos ativos), listar opções elegíveis e simular prévias sem efeitos exclusivamente para o seu próprio herói de campanha (gm_hero) ou heróis com permissão explícita de grimório do dono ao Mestre. Somente leitura.",
+    readOnly: true,
+    context: "campaign_hero",
+  },
+  {
+    scope: "campaign:grimoire:write",
+    label: "Organizar grimório e preparo de heróis de campanha autorizados (com aprovação)",
+    description:
+      "Permite gerar propostas e executar alterações legais aprovadas pelo usuário no grimório exclusivamente de heróis de campanha (gm_hero) autorizados (próprio ou com permissão explícita de grimório do dono ao Mestre), respeitando espaços gastos, regras de preparo e ausência de sessão/combate ativo. Nunca altera fichas globais nem concede descanso.",
+    readOnly: false,
+    context: "campaign_hero",
+  },
 ];
 
 const COPILOT_SCOPE_SET = new Set<string>(GM_COPILOT_SCOPES);
 const CAMPAIGN_TABLE_SCOPE_SET = new Set<string>(GM_CAMPAIGN_TABLE_SCOPES);
+const CHARACTER_ECONOMY_SCOPE_SET = new Set<string>(CHARACTER_ECONOMY_SCOPES);
+const CHARACTER_GRIMOIRE_SCOPE_SET = new Set<string>(CHARACTER_GRIMOIRE_SCOPES);
 const CHARACTER_GLOBAL_SCOPE_SET = new Set<string>(CHARACTER_GLOBAL_SCOPES);
 const CAMPAIGN_HERO_SHOP_SCOPE_SET = new Set<string>(CAMPAIGN_HERO_SHOP_SCOPES);
+const CAMPAIGN_HERO_GRIMOIRE_SCOPE_SET = new Set<string>(CAMPAIGN_HERO_GRIMOIRE_SCOPES);
+const CAMPAIGN_HERO_SCOPE_SET = new Set<string>(CAMPAIGN_HERO_SCOPES);
 
 export function isGmCopilotScope(value: string): value is GmCopilotScope {
   return COPILOT_SCOPE_SET.has(value);
@@ -217,12 +289,30 @@ export function isCampaignTableScope(value: string): value is GmCampaignTableSco
   return CAMPAIGN_TABLE_SCOPE_SET.has(value);
 }
 
+export function isCharacterEconomyScope(value: string): value is CharacterEconomyScope {
+  return CHARACTER_ECONOMY_SCOPE_SET.has(value);
+}
+
+export function isCharacterGrimoireScope(value: string): value is CharacterGrimoireScope {
+  return CHARACTER_GRIMOIRE_SCOPE_SET.has(value);
+}
+
 export function isCharacterGlobalScope(value: string): value is CharacterGlobalScope {
   return CHARACTER_GLOBAL_SCOPE_SET.has(value);
 }
 
 export function isCampaignHeroShopScope(value: string): value is CampaignHeroShopScope {
   return CAMPAIGN_HERO_SHOP_SCOPE_SET.has(value);
+}
+
+export function isCampaignHeroGrimoireScope(
+  value: string,
+): value is CampaignHeroGrimoireScope {
+  return CAMPAIGN_HERO_GRIMOIRE_SCOPE_SET.has(value);
+}
+
+export function isCampaignHeroScope(value: string): value is CampaignHeroScope {
+  return CAMPAIGN_HERO_SCOPE_SET.has(value);
 }
 
 export function normalizeGmCopilotScopes(raw: readonly string[]): GmCopilotScope[] {
@@ -262,6 +352,19 @@ export function normalizeCharacterGlobalScopes(
   return CHARACTER_GLOBAL_SCOPES.filter((scope) => unique.has(scope));
 }
 
+export function normalizeCharacterGrimoireScopes(
+  raw: readonly string[],
+): CharacterGrimoireScope[] {
+  const unique = new Set<CharacterGrimoireScope>();
+  for (const item of raw) {
+    const trimmed = item.trim();
+    if (isCharacterGrimoireScope(trimmed)) {
+      unique.add(trimmed);
+    }
+  }
+  return CHARACTER_GRIMOIRE_SCOPES.filter((scope) => unique.has(scope));
+}
+
 export function normalizeCampaignHeroShopScopes(
   raw: readonly string[],
 ): CampaignHeroShopScope[] {
@@ -273,6 +376,32 @@ export function normalizeCampaignHeroShopScopes(
     }
   }
   return CAMPAIGN_HERO_SHOP_SCOPES.filter((scope) => unique.has(scope));
+}
+
+export function normalizeCampaignHeroGrimoireScopes(
+  raw: readonly string[],
+): CampaignHeroGrimoireScope[] {
+  const unique = new Set<CampaignHeroGrimoireScope>();
+  for (const item of raw) {
+    const trimmed = item.trim();
+    if (isCampaignHeroGrimoireScope(trimmed)) {
+      unique.add(trimmed);
+    }
+  }
+  return CAMPAIGN_HERO_GRIMOIRE_SCOPES.filter((scope) => unique.has(scope));
+}
+
+export function normalizeCampaignHeroScopes(
+  raw: readonly string[],
+): CampaignHeroScope[] {
+  const unique = new Set<CampaignHeroScope>();
+  for (const item of raw) {
+    const trimmed = item.trim();
+    if (isCampaignHeroScope(trimmed)) {
+      unique.add(trimmed);
+    }
+  }
+  return CAMPAIGN_HERO_SCOPES.filter((scope) => unique.has(scope));
 }
 
 export function parseSpaceDelimitedScopes(scopeString: string | null | undefined): string[] {

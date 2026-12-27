@@ -116,6 +116,14 @@ import {
   searchShopInputSchema,
 } from "./economy-tools";
 import {
+  getCharacterGrimoireInputSchema,
+  listCharacterSpellOptionsInputSchema,
+  previewCharacterGrimoireChangesInputSchema,
+  runGetCharacterGrimoire,
+  runListCharacterSpellOptions,
+  runPreviewCharacterGrimoireChanges,
+} from "./grimoire-tools";
+import {
   createEncounterDraftInputSchema,
   dryRunEncounterInputSchema,
   listCampaignEncountersInputSchema,
@@ -1711,7 +1719,12 @@ export function buildDvinteMcpServer(): McpServer {
         openWorldHint: false,
       },
       scopeChallenge: requireAnyCumulativeScope(
-        ["character:read", "campaign:shop:read"],
+        [
+          "character:read",
+          "campaign:shop:read",
+          "character:grimoire:read",
+          "campaign:grimoire:read",
+        ],
         ["character:read", "campaign:shop:read"],
       ),
     },
@@ -1735,7 +1748,12 @@ export function buildDvinteMcpServer(): McpServer {
         openWorldHint: false,
       },
       scopeChallenge: requireAnyCumulativeScope(
-        ["character:read", "campaign:shop:read"],
+        [
+          "character:read",
+          "campaign:shop:read",
+          "character:grimoire:read",
+          "campaign:grimoire:read",
+        ],
         ["character:read", "campaign:shop:read"],
       ),
     },
@@ -1795,6 +1813,87 @@ export function buildDvinteMcpServer(): McpServer {
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
       return toMcpToolResult(await runExecuteCharacterShopCart(principal, args));
+    },
+  );
+
+  // =========================================================================
+  // Grimório e Preparação de Magias de Personagens (Global e Campanha)
+  // =========================================================================
+
+  server.registerTool(
+    "get_character_grimoire",
+    {
+      title: "Consultar grimório completo do personagem",
+      description:
+        "Retorna listas conjuradoras efetivas, atributo, círculos, capacidade normal/domínio separada, ocorrências preparadas com storageKey/occurrenceIndex/entryId exatos, conhecidas/grimório inscrito, Anyspell ativo, metamagia, fontes escritas, ambiguidades legadas, revisão e estado runtime (sem inventar consumo diário em ficha global). Exige contextType + characterId/heroId (+ campaignId para gm_hero).",
+      inputSchema: getCharacterGrimoireInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireAnyCumulativeScope(
+        ["character:grimoire:read", "campaign:grimoire:read"],
+        ["character:grimoire:read", "campaign:grimoire:read"],
+      ),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runGetCharacterGrimoire(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "list_character_spell_options",
+    {
+      title: "Listar opções elegíveis de magias do personagem",
+      description:
+        "Consulta as magias canônicas do Compêndio para uma progressão conjuradora do personagem (exige listId/progressionId quando há múltiplas progressões), com filtros por círculo, nome PT/EN/id/acentos, escola, suporte (automated/partial/manual/reference), slot normal/domínio/Anyspell e paginação. Distingue suporte de catálogo de executabilidade em combate e nunca seleciona automaticamente.",
+      inputSchema: listCharacterSpellOptionsInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireAnyCumulativeScope(
+        ["character:grimoire:read", "campaign:grimoire:read"],
+        ["character:grimoire:read", "campaign:grimoire:read"],
+      ),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runListCharacterSpellOptions(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "preview_character_grimoire_changes",
+    {
+      title: "Pré-visualizar alterações no grimório sem efeitos",
+      description:
+        "Simula em clone puro uma sequência determinística de comandos permitidos de grimório (sem persistir ficha, itens, vitals, relógio, descanso ou combate). Retorna diff antes/depois por círculo e slot, metamagia, avisos de suporte catálogo/runtime, ambiguidades e erros precisos.",
+      inputSchema: previewCharacterGrimoireChangesInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireAnyCumulativeScope(
+        [
+          "character:grimoire:read",
+          "character:grimoire:write",
+          "campaign:grimoire:read",
+          "campaign:grimoire:write",
+        ],
+        ["character:grimoire:read", "campaign:grimoire:read"],
+      ),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runPreviewCharacterGrimoireChanges(principal, args));
     },
   );
 

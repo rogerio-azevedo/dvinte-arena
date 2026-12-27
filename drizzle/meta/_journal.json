@@ -225,6 +225,13 @@
       "when": 1798320877459,
       "tag": "0031_mcp_character_economy",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798329343679,
+      "tag": "0032_mcp_character_grimoire",
+      "breakpoints": true
     }
   ]
 }

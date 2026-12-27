@@ -2148,6 +2148,10 @@ export interface CharacterBuild {
   weaponFocusId?: string;
   /** Escola escolhida para Foco em Magia. */
   spellFocusSchool?: string;
+  /** Escola especialista de Mago (opcional, aditivo). */
+  wizardSpecialtySchool?: string;
+  /** Escolas proibidas de Mago especialista (opcional, aditivo — bloqueia preparo/inscrição nessas escolas). */
+  wizardProhibitedSchools?: string[];
   /** Perícia escolhida para Foco em Perícia. */
   skillFocusId?: string;
   /** Talento metamágico escolhido para Metamagia Divina. */

@@ -12,10 +12,13 @@ import {
   gmCopilotIdempotency,
   gmCopilotProposal,
   gmHero,
+  gmHeroGrimoirePermission,
   gmHeroShopPermission,
   gmMember,
   mcpCampaignHeroGrant,
   mcpCharacterGrant,
+  mcpGrimoireIdempotency,
+  mcpGrimoireQuote,
   mcpShopCartQuote,
   mcpShopIdempotency,
   oauthAccessToken,
@@ -27,12 +30,12 @@ import {
   type McpCampaignHeroAccessMode,
 } from "@/lib/db/schema";
 import {
-  normalizeCampaignHeroShopScopes,
+  normalizeCampaignHeroScopes,
   normalizeCampaignTableScopes,
   normalizeCharacterGlobalScopes,
   normalizeGmCopilotScopes,
   parseSpaceDelimitedScopes,
-  type CampaignHeroShopScope,
+  type CampaignHeroScope,
   type CharacterGlobalScope,
   type GmCopilotScope,
 } from "@/lib/game/gm-copilot/scopes";
@@ -784,7 +787,7 @@ export interface CopilotCampaignHeroGrantView {
   heroId: string;
   heroName: string;
   accessMode: McpCampaignHeroAccessMode;
-  scopes: CampaignHeroShopScope[];
+  scopes: CampaignHeroScope[];
   expiresAt: string;
   revokedAt: string | null;
   lastUsedAt: string | null;
@@ -934,6 +937,73 @@ export async function listUserCopilotOverview(userId: string, email?: string | n
     .orderBy(desc(gmHeroShopPermission.createdAt))
     .catch(() => []);
 
+  const gmPermittedGrimoireHeroRows = await db
+    .select({
+      permissionId: gmHeroGrimoirePermission.id,
+      heroId: gmHero.id,
+      heroName: gmHero.name,
+      level: gmHero.level,
+      build: gmHero.build,
+      campaignId: gmCampaign.id,
+      campaignTitle: gmCampaign.title,
+      campaignStatus: gmCampaign.status,
+      ownerId: gmHero.ownerId,
+      allowRead: gmHeroGrimoirePermission.allowRead,
+      allowWrite: gmHeroGrimoirePermission.allowWrite,
+      expiresAt: gmHeroGrimoirePermission.expiresAt,
+    })
+    .from(gmHeroGrimoirePermission)
+    .innerJoin(gmHero, eq(gmHero.id, gmHeroGrimoirePermission.heroId))
+    .innerJoin(gmCampaign, eq(gmCampaign.id, gmHeroGrimoirePermission.campaignId))
+    .innerJoin(
+      gmMember,
+      and(
+        eq(gmMember.campaignId, gmHeroGrimoirePermission.campaignId),
+        eq(gmMember.userId, userId),
+        eq(gmMember.role, "gm"),
+        eq(gmMember.status, "active"),
+      ),
+    )
+    .where(
+      and(
+        isNull(gmHeroGrimoirePermission.revokedAt),
+        gt(gmHeroGrimoirePermission.expiresAt, now),
+        eq(gmHero.status, "active"),
+        isNull(gmHero.archivedAt),
+        eq(gmHero.ownerId, gmHeroGrimoirePermission.ownerUserId),
+        eq(gmHeroGrimoirePermission.allowRead, true),
+        sql`EXISTS (SELECT 1 FROM ${gmMember} AS target_member WHERE target_member.campaign_id = ${gmHero.campaignId} AND target_member.user_id = ${gmHero.ownerId} AND target_member.status = 'active')`,
+      ),
+    )
+    .orderBy(desc(gmHeroGrimoirePermission.updatedAt))
+    .catch(() => []);
+
+  const ownerGrimoirePermissionRows = await db
+    .select({
+      id: gmHeroGrimoirePermission.id,
+      campaignId: gmHeroGrimoirePermission.campaignId,
+      campaignTitle: gmCampaign.title,
+      heroId: gmHeroGrimoirePermission.heroId,
+      heroName: gmHero.name,
+      allowRead: gmHeroGrimoirePermission.allowRead,
+      allowWrite: gmHeroGrimoirePermission.allowWrite,
+      expiresAt: gmHeroGrimoirePermission.expiresAt,
+      revokedAt: gmHeroGrimoirePermission.revokedAt,
+      createdAt: gmHeroGrimoirePermission.createdAt,
+    })
+    .from(gmHeroGrimoirePermission)
+    .innerJoin(gmHero, eq(gmHero.id, gmHeroGrimoirePermission.heroId))
+    .innerJoin(gmCampaign, eq(gmCampaign.id, gmHeroGrimoirePermission.campaignId))
+    .where(
+      and(
+        eq(gmHeroGrimoirePermission.ownerUserId, userId),
+        eq(gmHero.ownerId, userId),
+        sql`EXISTS (SELECT 1 FROM ${gmMember} AS target_member WHERE target_member.campaign_id = ${gmHero.campaignId} AND target_member.user_id = ${gmHero.ownerId} AND target_member.status = 'active')`,
+      ),
+    )
+    .orderBy(desc(gmHeroGrimoirePermission.createdAt))
+    .catch(() => []);
+
   const grantRows = await db
     .select({
       id: gmCopilotGrant.id,
@@ -1035,6 +1105,32 @@ export async function listUserCopilotOverview(userId: string, email?: string | n
     .limit(20)
     .catch(() => []);
 
+  const pendingGrimoireQuoteRows = await db
+    .select({
+      id: mcpGrimoireQuote.id,
+      clientName: mcpGrimoireQuote.clientName,
+      contextType: mcpGrimoireQuote.contextType,
+      characterId: mcpGrimoireQuote.characterId,
+      characterName: mcpGrimoireQuote.characterName,
+      campaignId: mcpGrimoireQuote.campaignId,
+      actorRole: mcpGrimoireQuote.actorRole,
+      status: mcpGrimoireQuote.status,
+      summaryJson: mcpGrimoireQuote.summaryJson,
+      expiresAt: mcpGrimoireQuote.expiresAt,
+      createdAt: mcpGrimoireQuote.createdAt,
+    })
+    .from(mcpGrimoireQuote)
+    .where(
+      and(
+        eq(mcpGrimoireQuote.userId, userId),
+        inArray(mcpGrimoireQuote.status, ["pending_approval", "approved"]),
+        gt(mcpGrimoireQuote.expiresAt, now),
+      ),
+    )
+    .orderBy(desc(mcpGrimoireQuote.createdAt))
+    .limit(20)
+    .catch(() => []);
+
   const consentRows = await db
     .select({
       clientId: oauthConsent.clientId,
@@ -1082,9 +1178,16 @@ export async function listUserCopilotOverview(userId: string, email?: string | n
   // atuais ou saldos de personagens/campanhas fora do vínculo vigente.
   const visibleCampaignIds = new Set(gmCampaignRows.map((c) => c.id));
   const visibleGlobalIds = new Set(globalCharRows.map((c) => c.id));
-  const visibleHeroKeys = new Set([...ownCampaignHeroRows, ...gmPermittedHeroRows]
-    .filter((h) => h.campaignStatus !== "archived")
-    .map((h) => `${h.campaignId}:${h.heroId}`));
+  const visibleHeroKeys = new Set(
+    [...ownCampaignHeroRows, ...gmPermittedHeroRows, ...gmPermittedGrimoireHeroRows]
+      .filter((h) => h.campaignStatus !== "archived")
+      .map((h) => `${h.campaignId}:${h.heroId}`),
+  );
+  const visibleGrimoireHeroKeys = new Set(
+    [...ownCampaignHeroRows, ...gmPermittedGrimoireHeroRows]
+      .filter((h) => h.campaignStatus !== "archived")
+      .map((h) => `${h.campaignId}:${h.heroId}`),
+  );
 
   for (const g of grantRows) {
     const conn = ensureConn(g.clientId, g.clientName);
@@ -1159,6 +1262,10 @@ export async function listUserCopilotOverview(userId: string, email?: string | n
       goldCp: number;
       accessMode: McpCampaignHeroAccessMode;
       canGrantWrite: boolean;
+      canGrantShopRead: boolean;
+      canGrantShopWrite: boolean;
+      canGrantGrimoireRead: boolean;
+      canGrantGrimoireWrite: boolean;
       maxCartGp: number | null;
     }
   >();
@@ -1176,6 +1283,10 @@ export async function listUserCopilotOverview(userId: string, email?: string | n
       goldCp: h.build.goldCp ?? 0,
       accessMode: "owner",
       canGrantWrite: h.campaignStatus === "active",
+      canGrantShopRead: true,
+      canGrantShopWrite: h.campaignStatus === "active",
+      canGrantGrimoireRead: true,
+      canGrantGrimoireWrite: h.campaignStatus === "active",
       maxCartGp: null,
     });
   }
@@ -1195,7 +1306,41 @@ export async function listUserCopilotOverview(userId: string, email?: string | n
       goldCp: h.build.goldCp ?? 0,
       accessMode: "gm_authorized",
       canGrantWrite: Boolean(h.allowWrite && h.campaignStatus === "active"),
+      canGrantShopRead: true,
+      canGrantShopWrite: Boolean(h.allowWrite && h.campaignStatus === "active"),
+      canGrantGrimoireRead: false,
+      canGrantGrimoireWrite: false,
       maxCartGp: h.maxCartGp ?? null,
+    });
+  }
+
+  for (const h of gmPermittedGrimoireHeroRows) {
+    if (h.campaignStatus === "archived") continue;
+    const key = `${h.campaignId}:${h.heroId}`;
+    const existing = campaignHeroChoicesMap.get(key);
+    if (existing) {
+      if (existing.accessMode === "gm_authorized") {
+        existing.canGrantGrimoireRead = true;
+        existing.canGrantGrimoireWrite = Boolean(h.allowWrite && h.campaignStatus === "active");
+      }
+      continue;
+    }
+    campaignHeroChoicesMap.set(key, {
+      campaignId: h.campaignId,
+      campaignTitle: h.campaignTitle,
+      campaignStatus: h.campaignStatus,
+      heroId: h.heroId,
+      heroName: h.heroName,
+      classSummary: formatClassSummaryPt(h.build),
+      level: h.level,
+      goldCp: h.build.goldCp ?? 0,
+      accessMode: "gm_authorized",
+      canGrantWrite: Boolean(h.allowWrite && h.campaignStatus === "active"),
+      canGrantShopRead: false,
+      canGrantShopWrite: false,
+      canGrantGrimoireRead: true,
+      canGrantGrimoireWrite: Boolean(h.allowWrite && h.campaignStatus === "active"),
+      maxCartGp: null,
     });
   }
 
@@ -1234,6 +1379,19 @@ export async function listUserCopilotOverview(userId: string, email?: string | n
       active: p.revokedAt === null && p.expiresAt.getTime() > now.getTime(),
       createdAt: p.createdAt.toISOString(),
     })),
+    heroGrimoirePermissions: ownerGrimoirePermissionRows.map((p) => ({
+      id: p.id,
+      campaignId: p.campaignId,
+      campaignTitle: p.campaignTitle,
+      heroId: p.heroId,
+      heroName: p.heroName,
+      allowRead: p.allowRead,
+      allowWrite: p.allowWrite,
+      expiresAt: p.expiresAt.toISOString(),
+      revokedAt: p.revokedAt ? p.revokedAt.toISOString() : null,
+      active: p.revokedAt === null && p.expiresAt.getTime() > now.getTime(),
+      createdAt: p.createdAt.toISOString(),
+    })),
     pendingShopQuotes: pendingQuoteRows.filter((q) => q.contextType === "global"
       ? visibleGlobalIds.has(q.characterId)
       : visibleHeroKeys.has(`${q.campaignId}:${q.characterId}`)).map((q) => ({
@@ -1250,6 +1408,26 @@ export async function listUserCopilotOverview(userId: string, email?: string | n
       expiresAt: q.expiresAt.toISOString(),
       createdAt: q.createdAt.toISOString(),
     })),
+    pendingGrimoireQuotes: pendingGrimoireQuoteRows
+      .filter((q) =>
+        q.contextType === "global"
+          ? visibleGlobalIds.has(q.characterId)
+          : visibleGrimoireHeroKeys.has(`${q.campaignId}:${q.characterId}`),
+      )
+      .map((q) => ({
+        quoteId: q.id,
+        clientName: q.clientName,
+        contextType: q.contextType,
+        characterId: q.characterId,
+        characterName: q.characterName,
+        campaignId: q.campaignId,
+        actorRole: q.actorRole,
+        status: q.status,
+        summary: q.summaryJson,
+        approvalUrl: `/mesa/conexoes-ia/grimorio/${q.id}`,
+        expiresAt: q.expiresAt.toISOString(),
+        createdAt: q.createdAt.toISOString(),
+      })),
   };
 }
 
@@ -1540,7 +1718,7 @@ export async function syncUserConsentScopesAndGrants(input: {
       .orderBy(mcpCampaignHeroGrant.id)
       .for("update");
     for (const g of activeHeroGrants) {
-      const narrowed = normalizeCampaignHeroShopScopes(
+      const narrowed = normalizeCampaignHeroScopes(
         g.scopes.filter((s) => acceptedSet.has(s)),
       );
       if (narrowed.length === 0) {
@@ -1580,6 +1758,32 @@ export async function syncUserConsentScopesAndGrants(input: {
             eq(mcpShopCartQuote.clientId, input.clientId),
             eq(mcpShopCartQuote.contextType, "gm_hero"),
             inArray(mcpShopCartQuote.status, ["pending_approval", "approved"]),
+          ),
+        );
+    }
+    if (!acceptedSet.has("character:grimoire:write")) {
+      await tx
+        .update(mcpGrimoireQuote)
+        .set({ status: "rejected", rejectedAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(mcpGrimoireQuote.userId, input.userId),
+            eq(mcpGrimoireQuote.clientId, input.clientId),
+            eq(mcpGrimoireQuote.contextType, "global"),
+            inArray(mcpGrimoireQuote.status, ["pending_approval", "approved"]),
+          ),
+        );
+    }
+    if (!acceptedSet.has("campaign:grimoire:write")) {
+      await tx
+        .update(mcpGrimoireQuote)
+        .set({ status: "rejected", rejectedAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(mcpGrimoireQuote.userId, input.userId),
+            eq(mcpGrimoireQuote.clientId, input.clientId),
+            eq(mcpGrimoireQuote.contextType, "gm_hero"),
+            inArray(mcpGrimoireQuote.status, ["pending_approval", "approved"]),
           ),
         );
     }
@@ -1719,7 +1923,7 @@ export async function revokeEntireCopilotClient(
       )
       .catch(() => {});
 
-    // Tier 6: rejeita todas as cotações abertas
+    // Tier 6: rejeita todas as cotações abertas (loja e grimório)
     await tx
       .update(mcpShopCartQuote)
       .set({ status: "rejected", rejectedAt: now, updatedAt: now })
@@ -1728,6 +1932,18 @@ export async function revokeEntireCopilotClient(
           eq(mcpShopCartQuote.userId, userId),
           eq(mcpShopCartQuote.clientId, clientId),
           inArray(mcpShopCartQuote.status, ["pending_approval", "approved"]),
+        ),
+      )
+      .catch(() => {});
+
+    await tx
+      .update(mcpGrimoireQuote)
+      .set({ status: "rejected", rejectedAt: now, updatedAt: now })
+      .where(
+        and(
+          eq(mcpGrimoireQuote.userId, userId),
+          eq(mcpGrimoireQuote.clientId, clientId),
+          inArray(mcpGrimoireQuote.status, ["pending_approval", "approved"]),
         ),
       )
       .catch(() => {});
@@ -1862,6 +2078,22 @@ export async function cleanupCopilotOperationalRows(): Promise<{
   await db
     .delete(mcpShopIdempotency)
     .where(lt(mcpShopIdempotency.expiresAt, now))
+    .catch(() => {});
+
+  await db
+    .update(mcpGrimoireQuote)
+    .set({ status: "expired", updatedAt: now })
+    .where(
+      and(
+        inArray(mcpGrimoireQuote.status, ["pending_approval", "approved"]),
+        lt(mcpGrimoireQuote.expiresAt, now),
+      ),
+    )
+    .catch(() => {});
+
+  await db
+    .delete(mcpGrimoireIdempotency)
+    .where(lt(mcpGrimoireIdempotency.expiresAt, now))
     .catch(() => {});
 
   return {

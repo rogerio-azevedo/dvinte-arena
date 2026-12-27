@@ -13,7 +13,7 @@ import { db } from "@/lib/db/client";
 import { mcpShopCartQuote, oauthClient } from "@/lib/db/schema";
 import { resolveBuildItem } from "@/lib/data/srd";
 import { itemSlotLabel } from "@/lib/game/inventory";
-import { formatClassSummaryPt } from "@/lib/game/multiclass";
+import { effectiveCasterProgressions, formatClassSummaryPt } from "@/lib/game/multiclass";
 import { formatCp } from "@/lib/game/shop";
 import type { CharacterBuild, EquipSlot } from "@/lib/rules/types";
 import {
@@ -42,6 +42,7 @@ import {
   requireAuthorizedCampaignHeroGrantTx,
   requireAuthorizedGlobalCharacterGrantTx,
 } from "./economy-grants";
+import { listAuthorizedCampaignHeroGrimoiresForPrincipal } from "./grimoire-grants";
 import {
   enforceServerlessRateLimit,
   McpAuthzError,
@@ -452,14 +453,24 @@ export async function runListMyCharacters(
 
     const wantsGlobal = input.contextType === "all" || input.contextType === "global";
     const wantsCampaign = input.contextType === "all" || input.contextType === "gm_hero";
-    const hasGlobalScope =
+    const hasGlobalEconomyScope =
       principal.tokenScopes.has("character:read") && consentedScopes.has("character:read");
-    const hasCampaignScope =
-      principal.tokenScopes.has("campaign:shop:read") && consentedScopes.has("campaign:shop:read");
+    const hasGlobalGrimoireScope =
+      principal.tokenScopes.has("character:grimoire:read") &&
+      consentedScopes.has("character:grimoire:read");
+    const hasGlobalScope = hasGlobalEconomyScope || hasGlobalGrimoireScope;
+
+    const hasCampaignShopScope =
+      principal.tokenScopes.has("campaign:shop:read") &&
+      consentedScopes.has("campaign:shop:read");
+    const hasCampaignGrimoireScope =
+      principal.tokenScopes.has("campaign:grimoire:read") &&
+      consentedScopes.has("campaign:grimoire:read");
+    const hasCampaignScope = hasCampaignShopScope || hasCampaignGrimoireScope;
 
     if (input.contextType === "global" && !hasGlobalScope) {
       throw new McpAuthzError(
-        'Escopo insuficiente no token ou consentimento OAuth: requer "character:read".',
+        'Escopo insuficiente no token ou consentimento OAuth: requer "character:read" ou "character:grimoire:read".',
         "INSUFFICIENT_SCOPE",
         403,
         ["character:read"],
@@ -467,7 +478,7 @@ export async function runListMyCharacters(
     }
     if (input.contextType === "gm_hero" && !hasCampaignScope) {
       throw new McpAuthzError(
-        'Escopo insuficiente no token ou consentimento OAuth: requer "campaign:shop:read".',
+        'Escopo insuficiente no token ou consentimento OAuth: requer "campaign:shop:read" ou "campaign:grimoire:read".',
         "INSUFFICIENT_SCOPE",
         403,
         ["campaign:shop:read"],
@@ -475,7 +486,7 @@ export async function runListMyCharacters(
     }
     if (input.contextType === "all" && !hasGlobalScope && !hasCampaignScope) {
       throw new McpAuthzError(
-        'Escopo insuficiente no token ou consentimento OAuth: requer "character:read" e/ou "campaign:shop:read".',
+        'Escopo insuficiente no token ou consentimento OAuth: requer "character:read", "character:grimoire:read", "campaign:shop:read" e/ou "campaign:grimoire:read".',
         "INSUFFICIENT_SCOPE",
         403,
         ["character:read", "campaign:shop:read"],
@@ -484,18 +495,108 @@ export async function runListMyCharacters(
 
     const searchFolded = input.search ? foldSearchText(input.search) : "";
 
-    const globalGrants =
-      wantsGlobal && hasGlobalScope
+    const globalEconomyGrants =
+      wantsGlobal && hasGlobalEconomyScope
         ? await listAuthorizedGlobalCharactersForPrincipal(principal, "character:read")
         : [];
+    const globalGrimoireGrants =
+      wantsGlobal && hasGlobalGrimoireScope
+        ? await listAuthorizedGlobalCharactersForPrincipal(principal, "character:grimoire:read")
+        : [];
 
-    const campaignHeroGrants =
-      wantsCampaign && hasCampaignScope
+    const mergedGlobalMap = new Map<
+      string,
+      (typeof globalEconomyGrants)[number]
+    >();
+    for (const g of [...globalEconomyGrants, ...globalGrimoireGrants]) {
+      const prev = mergedGlobalMap.get(g.characterRow.id);
+      if (!prev) {
+        mergedGlobalMap.set(g.characterRow.id, { ...g, scopes: [...g.scopes] });
+      } else {
+        const union = Array.from(new Set([...prev.scopes, ...g.scopes]));
+        prev.scopes = union;
+      }
+    }
+    const globalGrants = Array.from(mergedGlobalMap.values());
+
+    const campaignShopHeroGrants =
+      wantsCampaign && hasCampaignShopScope
         ? await listAuthorizedCampaignHeroesForPrincipal(principal, {
             campaignId: input.campaignId,
             requiredScope: "campaign:shop:read",
           })
         : [];
+    const campaignGrimoireHeroGrants =
+      wantsCampaign && hasCampaignGrimoireScope
+        ? await listAuthorizedCampaignHeroGrimoiresForPrincipal(principal, {
+            campaignId: input.campaignId,
+            requiredScope: "campaign:grimoire:read",
+          })
+        : [];
+
+    const mergedCampaignMap = new Map<
+      string,
+      {
+        grantId: string;
+        campaignRow: (typeof campaignShopHeroGrants)[number]["campaignRow"];
+        heroRow: (typeof campaignShopHeroGrants)[number]["heroRow"];
+        actorRole: "owner" | "gm";
+        accessMode: "owner" | "gm_authorized";
+        scopes: string[];
+        ownerMaxCartCp: number | null;
+        expiresAt: string;
+        canWrite: boolean;
+        canReadGrimoire: boolean;
+        canWriteGrimoire: boolean;
+        hasActiveSession: boolean;
+        hasActiveCombat: boolean;
+      }
+    >();
+
+    for (const g of campaignShopHeroGrants) {
+      const key = `${g.campaignRow.id}:${g.heroRow.id}`;
+      mergedCampaignMap.set(key, {
+        grantId: g.grantId,
+        campaignRow: g.campaignRow,
+        heroRow: g.heroRow,
+        actorRole: g.actorRole,
+        accessMode: g.accessMode,
+        scopes: [...g.scopes],
+        ownerMaxCartCp: g.ownerMaxCartCp,
+        expiresAt: g.expiresAt,
+        canWrite: g.canWrite,
+        canReadGrimoire: false,
+        canWriteGrimoire: false,
+        hasActiveSession: g.hasActiveSession,
+        hasActiveCombat: g.hasActiveCombat,
+      });
+    }
+    for (const g of campaignGrimoireHeroGrants) {
+      const key = `${g.campaignRow.id}:${g.heroRow.id}`;
+      const existing = mergedCampaignMap.get(key);
+      if (existing) {
+        existing.scopes = Array.from(new Set([...existing.scopes, ...g.scopes]));
+        existing.canReadGrimoire = true;
+        existing.canWriteGrimoire = g.canWriteGrimoire;
+      } else {
+        mergedCampaignMap.set(key, {
+          grantId: g.grantId,
+          campaignRow: g.campaignRow,
+          heroRow: g.heroRow,
+          actorRole: g.actorRole,
+          accessMode: g.accessMode,
+          scopes: [...g.scopes],
+          ownerMaxCartCp: null,
+          expiresAt: g.expiresAt,
+          canWrite: false,
+          canReadGrimoire: true,
+          canWriteGrimoire: g.canWriteGrimoire,
+          hasActiveSession: g.hasActiveSession,
+          hasActiveCombat: g.hasActiveCombat,
+        });
+      }
+    }
+    const campaignHeroGrants = Array.from(mergedCampaignMap.values());
 
     const globalCharacters = globalGrants
       .filter((g) => {
@@ -507,6 +608,8 @@ export async function runListMyCharacters(
       .map((g) => {
         const b = g.characterRow.build;
         const goldCp = b.goldCp ?? 0;
+        const isCaster = effectiveCasterProgressions(b).length > 0;
+        const grimoireRevision = b.grimoire?.revision ?? 0;
         return {
           contextType: "global" as const,
           characterId: g.characterRow.id,
@@ -520,13 +623,17 @@ export async function runListMyCharacters(
           classId: g.characterRow.classId,
           classSummary: formatClassSummaryPt(b),
           level: g.characterRow.level,
+          isCaster,
           goldCp,
           goldGp: goldCp / 100,
           goldFormatted: formatCp(goldCp),
           expectedRevision: b.shopRevision ?? 0,
           shopRevision: b.shopRevision ?? 0,
+          grimoireRevision,
           grantedScopes: g.scopes,
           canWrite: g.scopes.includes("character:shop:write"),
+          canReadGrimoire: g.scopes.includes("character:grimoire:read"),
+          canWriteGrimoire: g.scopes.includes("character:grimoire:write"),
           grantExpiresAt: g.expiresAt,
           isolationNote:
             "Ficha global própria (Arena/História). Isolada de campanhas da Mesa e de outras contas.",
@@ -544,6 +651,7 @@ export async function runListMyCharacters(
         const b = g.heroRow.build;
         const goldCp = b.goldCp ?? 0;
         const policy = shopPolicyFromCampaignSettings(g.campaignRow.settings);
+        const isCaster = effectiveCasterProgressions(b).length > 0;
         return {
           contextType: "gm_hero" as const,
           characterId: g.heroRow.id,
@@ -559,14 +667,18 @@ export async function runListMyCharacters(
           classId: g.heroRow.classId,
           classSummary: formatClassSummaryPt(b),
           level: g.heroRow.level,
+          isCaster,
           goldCp,
           goldGp: goldCp / 100,
           goldFormatted: formatCp(goldCp),
           expectedRevision: g.heroRow.revision,
           heroRevision: g.heroRow.revision,
           shopRevision: b.shopRevision ?? 0,
+          grimoireRevision: b.grimoire?.revision ?? 0,
           grantedScopes: g.scopes,
           canWrite: g.canWrite,
+          canReadGrimoire: g.canReadGrimoire,
+          canWriteGrimoire: g.canWriteGrimoire,
           ownerMaxCartGp: g.ownerMaxCartCp !== null ? g.ownerMaxCartCp / 100 : null,
           hasActiveSession: g.hasActiveSession,
           hasActiveCombat: g.hasActiveCombat,
@@ -616,14 +728,22 @@ export async function runListMyCharacters(
           gmHero: campaignHeroes.length,
         },
         scopeAccess: {
-          globalReadEnabled: hasGlobalScope,
+          globalReadEnabled: hasGlobalEconomyScope,
           globalWriteEnabled:
             principal.tokenScopes.has("character:shop:write") &&
             consentedScopes.has("character:shop:write"),
-          campaignHeroReadEnabled: hasCampaignScope,
+          globalGrimoireReadEnabled: hasGlobalGrimoireScope,
+          globalGrimoireWriteEnabled:
+            principal.tokenScopes.has("character:grimoire:write") &&
+            consentedScopes.has("character:grimoire:write"),
+          campaignHeroReadEnabled: hasCampaignShopScope,
           campaignHeroWriteEnabled:
             principal.tokenScopes.has("campaign:shop:write") &&
             consentedScopes.has("campaign:shop:write"),
+          campaignGrimoireReadEnabled: hasCampaignGrimoireScope,
+          campaignGrimoireWriteEnabled:
+            principal.tokenScopes.has("campaign:grimoire:write") &&
+            consentedScopes.has("campaign:grimoire:write"),
         },
         notice:
           "Contextos global e gm_hero são sempre separados e nunca inferidos apenas pelo nome. Informe contextType + characterId (+ campaignId para gm_hero) nas próximas chamadas.",

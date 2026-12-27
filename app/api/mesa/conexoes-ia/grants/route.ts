@@ -3,10 +3,10 @@ import { z } from "zod";
 import { db } from "@/lib/db/client";
 import { oauthConsent } from "@/lib/db/schema";
 import {
-  CAMPAIGN_HERO_SHOP_SCOPES,
+  CAMPAIGN_HERO_SCOPES,
   CHARACTER_GLOBAL_SCOPES,
   GM_COPILOT_SCOPES,
-  normalizeCampaignHeroShopScopes,
+  normalizeCampaignHeroScopes,
   normalizeCampaignTableScopes,
   normalizeCharacterGlobalScopes,
   normalizeGmCopilotScopes,
@@ -35,7 +35,7 @@ const updateGrantsSchema = z.union([
       .array(z.object({ campaignId: z.uuid(), heroId: z.uuid() }))
       .min(1)
       .max(30),
-    scopes: z.array(z.enum(CAMPAIGN_HERO_SHOP_SCOPES)).min(1),
+    scopes: z.array(z.enum(CAMPAIGN_HERO_SCOPES)).min(1),
     ttlDays: z.number().int().min(1).max(90).default(30),
   }),
   z.object({
@@ -108,7 +108,7 @@ export async function POST(request: Request) {
         email: identity.email,
         clientId: body.clientId,
         targets: body.targets,
-        scopes: normalizeCampaignHeroShopScopes(body.scopes),
+        scopes: normalizeCampaignHeroScopes(body.scopes),
         ttlDays: body.ttlDays,
         origin,
         requireActiveConsentScopes: true,

@@ -6,11 +6,13 @@ import {
   gmCampaign,
   gmCopilotAuditLog,
   gmHero,
+  gmHeroGrimoirePermission,
   gmHeroShopPermission,
   gmMember,
   gmSession,
   mcpCampaignHeroGrant,
   mcpCharacterGrant,
+  mcpGrimoireQuote,
   mcpShopCartQuote,
   oauthClient,
   oauthConsent,
@@ -18,8 +20,11 @@ import {
 } from "@/lib/db/schema";
 import { isSandboxInstanceId } from "@/lib/game/arena-sandbox";
 import {
-  normalizeCampaignHeroShopScopes,
+  isCampaignHeroGrimoireScope,
+  isCampaignHeroShopScope,
+  normalizeCampaignHeroScopes,
   normalizeCharacterGlobalScopes,
+  type CampaignHeroScope,
   type CampaignHeroShopScope,
   type CharacterGlobalScope,
 } from "@/lib/game/gm-copilot/scopes";
@@ -387,7 +392,10 @@ export async function listAuthorizedCampaignHeroesForPrincipal(
   for (const row of rows) {
     if (row.camp.status === "archived") continue;
     const effectiveScopes = row.scopes.filter(
-      (s) => principal.tokenScopes.has(s) && consentedScopes.has(s),
+      (s): s is CampaignHeroShopScope =>
+        isCampaignHeroShopScope(s) &&
+        principal.tokenScopes.has(s) &&
+        consentedScopes.has(s),
     );
     if (!effectiveScopes.includes(requiredScope)) continue;
 
@@ -511,7 +519,10 @@ export async function requireAuthorizedCampaignHeroGrantTx(
   }
 
   const effectiveScopes = grantRow.scopes.filter(
-    (s) => principal.tokenScopes.has(s) && consentedScopes.has(s),
+    (s): s is CampaignHeroShopScope =>
+      isCampaignHeroShopScope(s) &&
+      principal.tokenScopes.has(s) &&
+      consentedScopes.has(s),
   );
   if (!effectiveScopes.includes(requiredScope)) {
     throw new McpAuthzError(
@@ -789,7 +800,7 @@ export async function saveUserGlobalCharacterGrants(input: {
         updatedAt: now,
       });
 
-      // Tier 6: se o novo grant removeu escrita, cancela cotações abertas deste personagem
+      // Tier 6: se o novo grant removeu escrita de loja ou grimório, cancela cotações abertas correspondentes
       if (!normalizedScopes.includes("character:shop:write")) {
         await tx
           .update(mcpShopCartQuote)
@@ -801,6 +812,20 @@ export async function saveUserGlobalCharacterGrants(input: {
               eq(mcpShopCartQuote.contextType, "global"),
               eq(mcpShopCartQuote.characterId, characterId),
               inArray(mcpShopCartQuote.status, ["pending_approval", "approved"]),
+            ),
+          );
+      }
+      if (!normalizedScopes.includes("character:grimoire:write")) {
+        await tx
+          .update(mcpGrimoireQuote)
+          .set({ status: "rejected", rejectedAt: now, updatedAt: now })
+          .where(
+            and(
+              eq(mcpGrimoireQuote.userId, input.userId),
+              eq(mcpGrimoireQuote.clientId, input.clientId),
+              eq(mcpGrimoireQuote.contextType, "global"),
+              eq(mcpGrimoireQuote.characterId, characterId),
+              inArray(mcpGrimoireQuote.status, ["pending_approval", "approved"]),
             ),
           );
       }
@@ -845,7 +870,7 @@ export async function saveUserCampaignHeroGrants(input: {
     campaignId: string;
     heroId: string;
     accessMode: McpCampaignHeroAccessMode;
-    scopes: CampaignHeroShopScope[];
+    scopes: CampaignHeroScope[];
     expiresAt: string;
   }>;
 }> {
@@ -856,13 +881,15 @@ export async function saveUserCampaignHeroGrants(input: {
     throw new GmCampaignError("Copiloto MCP indisponível para esta conta.", 403);
   }
 
-  const normalizedScopes = normalizeCampaignHeroShopScopes(input.scopes);
+  const normalizedScopes = normalizeCampaignHeroScopes(input.scopes);
   if (normalizedScopes.length === 0) {
     throw new GmCampaignError(
-      "Selecione ao menos um escopo válido de loja de herói de campanha.",
+      "Selecione ao menos um escopo válido de herói de campanha.",
       400,
     );
   }
+  const wantsShopScope = normalizedScopes.some(isCampaignHeroShopScope);
+  const wantsGrimoireScope = normalizedScopes.some(isCampaignHeroGrimoireScope);
 
   const deduped = new Map<string, { campaignId: string; heroId: string }>();
   for (const t of input.targets) {
@@ -936,7 +963,7 @@ export async function saveUserCampaignHeroGrants(input: {
       campaignId: string;
       heroId: string;
       accessMode: McpCampaignHeroAccessMode;
-      scopes: CampaignHeroShopScope[];
+      scopes: CampaignHeroScope[];
       expiresAt: string;
     }> = [];
 
@@ -988,24 +1015,57 @@ export async function saveUserCampaignHeroGrants(input: {
         if (member.role !== "gm") {
           throw new GmCampaignError(uniformSaveDenied, 403);
         }
-        const [perm] = await tx
-          .select()
-          .from(gmHeroShopPermission)
-          .where(
-            and(
-              eq(gmHeroShopPermission.campaignId, target.campaignId),
-              eq(gmHeroShopPermission.heroId, target.heroId),
-              isNull(gmHeroShopPermission.revokedAt),
-              gt(gmHeroShopPermission.expiresAt, now),
-            ),
-          )
-          .orderBy(gmHeroShopPermission.id)
-          .limit(1);
+        let expectedPermOwnerId: string | null = null;
+        if (wantsShopScope) {
+          const [shopPerm] = await tx
+            .select()
+            .from(gmHeroShopPermission)
+            .where(
+              and(
+                eq(gmHeroShopPermission.campaignId, target.campaignId),
+                eq(gmHeroShopPermission.heroId, target.heroId),
+                isNull(gmHeroShopPermission.revokedAt),
+                gt(gmHeroShopPermission.expiresAt, now),
+              ),
+            )
+            .orderBy(gmHeroShopPermission.id)
+            .limit(1);
 
-        if (!perm || !perm.allowRead) {
-          throw new GmCampaignError(uniformSaveDenied, 403);
+          if (!shopPerm || !shopPerm.allowRead) {
+            throw new GmCampaignError(uniformSaveDenied, 403);
+          }
+          if (normalizedScopes.includes("campaign:shop:write") && !shopPerm.allowWrite) {
+            throw new GmCampaignError(uniformSaveDenied, 403);
+          }
+          expectedPermOwnerId = shopPerm.ownerUserId;
         }
-        if (normalizedScopes.includes("campaign:shop:write") && !perm.allowWrite) {
+        if (wantsGrimoireScope) {
+          const [grimoirePerm] = await tx
+            .select()
+            .from(gmHeroGrimoirePermission)
+            .where(
+              and(
+                eq(gmHeroGrimoirePermission.campaignId, target.campaignId),
+                eq(gmHeroGrimoirePermission.heroId, target.heroId),
+                isNull(gmHeroGrimoirePermission.revokedAt),
+                gt(gmHeroGrimoirePermission.expiresAt, now),
+              ),
+            )
+            .orderBy(gmHeroGrimoirePermission.id)
+            .limit(1);
+
+          if (!grimoirePerm || !grimoirePerm.allowRead) {
+            throw new GmCampaignError(uniformSaveDenied, 403);
+          }
+          if (normalizedScopes.includes("campaign:grimoire:write") && !grimoirePerm.allowWrite) {
+            throw new GmCampaignError(uniformSaveDenied, 403);
+          }
+          if (expectedPermOwnerId && expectedPermOwnerId !== grimoirePerm.ownerUserId) {
+            throw new GmCampaignError(uniformSaveDenied, 403);
+          }
+          expectedPermOwnerId = grimoirePerm.ownerUserId;
+        }
+        if (!expectedPermOwnerId) {
           throw new GmCampaignError(uniformSaveDenied, 403);
         }
         const [permittedHero] = await tx
@@ -1015,7 +1075,7 @@ export async function saveUserCampaignHeroGrants(input: {
             and(
               eq(gmHero.id, target.heroId),
               eq(gmHero.campaignId, target.campaignId),
-              eq(gmHero.ownerId, perm.ownerUserId),
+              eq(gmHero.ownerId, expectedPermOwnerId),
               eq(gmHero.status, "active"),
               isNull(gmHero.archivedAt),
               sql`EXISTS (SELECT 1 FROM ${gmMember} AS target_member WHERE target_member.campaign_id = ${gmHero.campaignId} AND target_member.user_id = ${gmHero.ownerId} AND target_member.status = 'active')`,
@@ -1060,7 +1120,7 @@ export async function saveUserCampaignHeroGrants(input: {
         updatedAt: now,
       });
 
-      // Tier 6: se o novo grant removeu escrita, cancela cotações abertas deste herói
+      // Tier 6: se o novo grant removeu escrita de loja ou grimório, cancela cotações abertas deste herói
       if (!normalizedScopes.includes("campaign:shop:write")) {
         await tx
           .update(mcpShopCartQuote)
@@ -1073,6 +1133,21 @@ export async function saveUserCampaignHeroGrants(input: {
               eq(mcpShopCartQuote.campaignId, target.campaignId),
               eq(mcpShopCartQuote.characterId, target.heroId),
               inArray(mcpShopCartQuote.status, ["pending_approval", "approved"]),
+            ),
+          );
+      }
+      if (!normalizedScopes.includes("campaign:grimoire:write")) {
+        await tx
+          .update(mcpGrimoireQuote)
+          .set({ status: "rejected", rejectedAt: now, updatedAt: now })
+          .where(
+            and(
+              eq(mcpGrimoireQuote.userId, input.userId),
+              eq(mcpGrimoireQuote.clientId, input.clientId),
+              eq(mcpGrimoireQuote.contextType, "gm_hero"),
+              eq(mcpGrimoireQuote.campaignId, target.campaignId),
+              eq(mcpGrimoireQuote.characterId, target.heroId),
+              inArray(mcpGrimoireQuote.status, ["pending_approval", "approved"]),
             ),
           );
       }
@@ -1157,6 +1232,19 @@ export async function revokeSingleCharacterGrant(
           ),
         );
 
+      await tx
+        .update(mcpGrimoireQuote)
+        .set({ status: "rejected", rejectedAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(mcpGrimoireQuote.userId, userId),
+            eq(mcpGrimoireQuote.clientId, existing.clientId),
+            eq(mcpGrimoireQuote.contextType, "global"),
+            eq(mcpGrimoireQuote.characterId, existing.characterId),
+            inArray(mcpGrimoireQuote.status, ["pending_approval", "approved"]),
+          ),
+        );
+
       await tx.insert(gmCopilotAuditLog).values({
         id: randomUUID(),
         correlationId,
@@ -1233,6 +1321,20 @@ export async function revokeSingleCampaignHeroGrant(
             eq(mcpShopCartQuote.characterId, existing.heroId),
             eq(mcpShopCartQuote.campaignId, existing.campaignId),
             inArray(mcpShopCartQuote.status, ["pending_approval", "approved"]),
+          ),
+        );
+
+      await tx
+        .update(mcpGrimoireQuote)
+        .set({ status: "rejected", rejectedAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(mcpGrimoireQuote.userId, userId),
+            eq(mcpGrimoireQuote.clientId, existing.clientId),
+            eq(mcpGrimoireQuote.contextType, "gm_hero"),
+            eq(mcpGrimoireQuote.characterId, existing.heroId),
+            eq(mcpGrimoireQuote.campaignId, existing.campaignId),
+            inArray(mcpGrimoireQuote.status, ["pending_approval", "approved"]),
           ),
         );
 
@@ -1352,7 +1454,7 @@ export async function upsertGmHeroShopPermission(input: {
       for (const g of gmGrants) {
         const nextScopes = effectiveRead
           ? g.scopes.filter((s) => s !== "campaign:shop:write")
-          : [];
+          : g.scopes.filter((s) => !isCampaignHeroShopScope(s));
         if (nextScopes.length === 0) {
           await tx
             .update(mcpCampaignHeroGrant)
@@ -1492,9 +1594,9 @@ export async function revokeGmHeroShopPermission(input: {
     // Ordem unificada: Tier 2 -> Tier 4 (grants) -> Tier 5 (permission) -> Tier 6 (quotes)
     await lockGmCampaignEconomyTx(tx, peek.campaignId);
 
-    // Tier 4: revoga grants gm_authorized antes de Tier 5/6
-    const gmGrantIds = await tx
-      .select({ id: mcpCampaignHeroGrant.id })
+    // Tier 4: remove escopos de loja dos grants gm_authorized antes de Tier 5/6 (preservando grimório se houver)
+    const gmGrants = await tx
+      .select({ id: mcpCampaignHeroGrant.id, scopes: mcpCampaignHeroGrant.scopes })
       .from(mcpCampaignHeroGrant)
       .where(
         and(
@@ -1523,16 +1625,19 @@ export async function revokeGmHeroShopPermission(input: {
     }
 
     if (!existing.revokedAt) {
-      if (gmGrantIds.length > 0) {
-        await tx
-          .update(mcpCampaignHeroGrant)
-          .set({ revokedAt: now, updatedAt: now })
-          .where(
-            inArray(
-              mcpCampaignHeroGrant.id,
-              gmGrantIds.map((r) => r.id),
-            ),
-          );
+      for (const g of gmGrants) {
+        const remaining = g.scopes.filter((s) => !isCampaignHeroShopScope(s));
+        if (remaining.length === 0) {
+          await tx
+            .update(mcpCampaignHeroGrant)
+            .set({ revokedAt: now, updatedAt: now })
+            .where(eq(mcpCampaignHeroGrant.id, g.id));
+        } else if (remaining.length !== g.scopes.length) {
+          await tx
+            .update(mcpCampaignHeroGrant)
+            .set({ scopes: remaining, updatedAt: now })
+            .where(eq(mcpCampaignHeroGrant.id, g.id));
+        }
       }
 
       await tx

@@ -24,6 +24,7 @@ import {
 import {
   clericDomainDeityError,
   domainAlignmentError,
+  getDeity,
   isPrestigeClassId,
 } from "@/lib/data/srd";
 import {
@@ -188,7 +189,7 @@ export function dailyGrimoireSlots(build: CharacterBuild, listId?: string): numb
 
 const findLowestDomainCircle = findDomainSpellCircle;
 
-function resolveSpellForProgression(
+export function resolveSpellForProgression(
   spell: SpellEntry,
   prog: ActiveCasterProgression,
   build: CharacterBuild,
@@ -273,6 +274,76 @@ function validateSanctified(current: CharacterBuild, spellEntry: SpellEntry): Gr
       error: `${spellEntry.namePt} é uma magia Santificada e exige personagem de tendência Bondosa (LB, NB ou CB).`,
       status: 400,
     };
+  }
+  return null;
+}
+
+/**
+ * Valida descritores de tendência (SRD 3.5) para Clérigos (tendência própria e da divindade)
+ * e Druidas (tendência própria), além de magias Santificadas.
+ */
+export function validateSpellAlignmentRestrictions(
+  current: CharacterBuild,
+  spellEntry: SpellEntry,
+  prog: ActiveCasterProgression,
+): string | null {
+  const sanctErr = validateSanctified(current, spellEntry);
+  if (sanctErr && !sanctErr.ok) return sanctErr.error;
+
+  if (prog.listId !== "cleric" && prog.listId !== "druid") return null;
+  const descriptors = new Set(spellEntry.descriptors.map((d) => d.toLowerCase()));
+  if (
+    !descriptors.has("evil") &&
+    !descriptors.has("good") &&
+    !descriptors.has("chaotic") &&
+    !descriptors.has("lawful")
+  ) {
+    return null;
+  }
+
+  const checkAxis = (align: string, sourceLabel: string): string | null => {
+    if (descriptors.has("evil") && align.endsWith("B")) {
+      return `${spellEntry.namePt} possui descritor [Mau] e é proibida pela tendência Bondosa (${sourceLabel}).`;
+    }
+    if (descriptors.has("good") && align.endsWith("M")) {
+      return `${spellEntry.namePt} possui descritor [Bem] e é proibida pela tendência Maligna (${sourceLabel}).`;
+    }
+    if (descriptors.has("chaotic") && align.startsWith("L")) {
+      return `${spellEntry.namePt} possui descritor [Caótico] e é proibida pela tendência Leal (${sourceLabel}).`;
+    }
+    if (descriptors.has("lawful") && align.startsWith("C")) {
+      return `${spellEntry.namePt} possui descritor [Ordeiro] e é proibida pela tendência Caótica (${sourceLabel}).`;
+    }
+    return null;
+  };
+
+  const ownErr = checkAxis(current.alignment, `personagem ${current.alignment}`);
+  if (ownErr) return ownErr;
+
+  if (prog.listId === "cleric" && current.deityId && current.deityId !== "cause") {
+    const deity = getDeity(current.deityId);
+    if (deity) {
+      const deityErr = checkAxis(deity.alignment, `divindade ${deity.name} (${deity.alignment})`);
+      if (deityErr) return deityErr;
+    }
+  }
+  return null;
+}
+
+/**
+ * Valida escolas proibidas de Mago especialista (SRD 3.5).
+ */
+export function validateWizardProhibitedSchool(
+  current: CharacterBuild,
+  spellEntry: SpellEntry,
+  prog: ActiveCasterProgression,
+): string | null {
+  if (prog.listId !== "wizard") return null;
+  const prohibited = current.wizardProhibitedSchools;
+  if (!prohibited || prohibited.length === 0) return null;
+  const spellSchool = spellEntry.school.toLowerCase();
+  if (prohibited.some((s) => s.trim().toLowerCase() === spellSchool)) {
+    return `${spellEntry.namePt} pertence à escola proibida (${spellEntry.school}) deste Mago especialista.`;
   }
   return null;
 }
@@ -561,6 +632,10 @@ export function applyGrimoireCommand(
     if (!prog) {
       return { ok: false, error: "Nenhuma lista conjuradora compatível encontrada.", status: 400 };
     }
+    const alignErr = validateSpellAlignmentRestrictions(current, spellEntry, prog);
+    if (alignErr) return { ok: false, error: alignErr, status: 400 };
+    const schoolErr = validateWizardProhibitedSchool(current, spellEntry, prog);
+    if (schoolErr) return { ok: false, error: schoolErr, status: 400 };
     const circleHit = resolveSpellForProgression(spellEntry, prog, current);
     if (!circleHit) {
       return {
@@ -675,6 +750,10 @@ export function applyGrimoireCommand(
         status: 400,
       };
     }
+    const alignErr = validateSpellAlignmentRestrictions(current, spellEntry, prog);
+    if (alignErr) return { ok: false, error: alignErr, status: 400 };
+    const schoolErr = validateWizardProhibitedSchool(current, spellEntry, prog);
+    if (schoolErr) return { ok: false, error: schoolErr, status: 400 };
 
     const hasDomainSlot = hasDomainSlotForProgression(current, prog);
     const circleHit = resolveSpellForProgression(spellEntry, prog, current, {

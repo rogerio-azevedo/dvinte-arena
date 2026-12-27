@@ -4,10 +4,15 @@ import {
   revokeGmHeroShopPermission,
   upsertGmHeroShopPermission,
 } from "@/lib/server/gm-copilot/economy-grants";
+import {
+  revokeGmHeroGrimoirePermission,
+  upsertGmHeroGrimoirePermission,
+} from "@/lib/server/gm-copilot/grimoire-grants";
 
 const heroPermissionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("grant"),
+    domain: z.enum(["shop", "grimoire"]).default("shop"),
     campaignId: z.uuid(),
     heroId: z.uuid(),
     allowRead: z.boolean().default(true),
@@ -17,6 +22,7 @@ const heroPermissionSchema = z.discriminatedUnion("action", [
   }),
   z.object({
     action: z.literal("revoke"),
+    domain: z.enum(["shop", "grimoire"]).default("shop"),
     permissionId: z.uuid(),
   }),
 ]);
@@ -27,9 +33,28 @@ export async function POST(request: Request) {
     const origin = request.headers.get("origin");
 
     if (body.action === "revoke") {
+      if (body.domain === "grimoire") {
+        return revokeGmHeroGrimoirePermission({
+          ownerUserId: identity.userId,
+          permissionId: body.permissionId,
+          origin,
+        });
+      }
       return revokeGmHeroShopPermission({
         ownerUserId: identity.userId,
         permissionId: body.permissionId,
+        origin,
+      });
+    }
+
+    if (body.domain === "grimoire") {
+      return upsertGmHeroGrimoirePermission({
+        ownerUserId: identity.userId,
+        campaignId: body.campaignId,
+        heroId: body.heroId,
+        allowRead: body.allowRead,
+        allowWrite: body.allowWrite,
+        ttlDays: body.ttlDays,
         origin,
       });
     }

@@ -8,6 +8,7 @@ import {
   gmCampaign,
   gmCopilotGrant,
   gmHero,
+  gmHeroGrimoirePermission,
   gmHeroShopPermission,
   gmMember,
   mcpCampaignHeroGrant,
@@ -17,7 +18,7 @@ import {
 } from "@/lib/db/schema";
 import {
   GM_COPILOT_SCOPE_DESCRIPTORS,
-  normalizeCampaignHeroShopScopes,
+  normalizeCampaignHeroScopes,
   normalizeCampaignTableScopes,
   normalizeCharacterGlobalScopes,
   normalizeGmCopilotScopes,
@@ -264,6 +265,42 @@ export async function POST(request: Request) {
       )
       .catch(() => []);
 
+    const gmPermittedGrimoireHeroes = await db
+      .select({
+        campaignId: gmCampaign.id,
+        campaignTitle: gmCampaign.title,
+        campaignStatus: gmCampaign.status,
+        heroId: gmHero.id,
+        heroName: gmHero.name,
+        level: gmHero.level,
+        build: gmHero.build,
+        allowWrite: gmHeroGrimoirePermission.allowWrite,
+      })
+      .from(gmHeroGrimoirePermission)
+      .innerJoin(gmHero, eq(gmHero.id, gmHeroGrimoirePermission.heroId))
+      .innerJoin(gmCampaign, eq(gmCampaign.id, gmHeroGrimoirePermission.campaignId))
+      .innerJoin(
+        gmMember,
+        and(
+          eq(gmMember.campaignId, gmHeroGrimoirePermission.campaignId),
+          eq(gmMember.userId, identity.userId),
+          eq(gmMember.role, "gm"),
+          eq(gmMember.status, "active"),
+        ),
+      )
+      .where(
+        and(
+          isNull(gmHeroGrimoirePermission.revokedAt),
+          gt(gmHeroGrimoirePermission.expiresAt, now),
+          eq(gmHero.status, "active"),
+          isNull(gmHero.archivedAt),
+          eq(gmHero.ownerId, gmHeroGrimoirePermission.ownerUserId),
+          eq(gmHeroGrimoirePermission.allowRead, true),
+          sql`EXISTS (SELECT 1 FROM ${gmMember} AS target_member WHERE target_member.campaign_id = ${gmHero.campaignId} AND target_member.user_id = ${gmHero.ownerId} AND target_member.status = 'active')`,
+        ),
+      )
+      .catch(() => []);
+
     const existingActiveHeroGrants = await db
       .select({
         campaignId: mcpCampaignHeroGrant.campaignId,
@@ -300,6 +337,10 @@ export async function POST(request: Request) {
         goldCp: number;
         accessMode: "owner" | "gm_authorized";
         canGrantWrite: boolean;
+        canGrantShopRead: boolean;
+        canGrantShopWrite: boolean;
+        canGrantGrimoireRead: boolean;
+        canGrantGrimoireWrite: boolean;
         maxCartGp: number | null;
         alreadyAuthorized: boolean;
         existingScopes: GmCopilotScope[];
@@ -324,10 +365,14 @@ export async function POST(request: Request) {
         goldCp: h.build.goldCp ?? 0,
         accessMode: "owner",
         canGrantWrite: h.campaignStatus === "active",
+        canGrantShopRead: true,
+        canGrantShopWrite: h.campaignStatus === "active",
+        canGrantGrimoireRead: true,
+        canGrantGrimoireWrite: h.campaignStatus === "active",
         maxCartGp: null,
         alreadyAuthorized: Boolean(existing),
         existingScopes: existing
-          ? normalizeCampaignHeroShopScopes(existing.scopes).filter((s) =>
+          ? normalizeCampaignHeroScopes(existing.scopes).filter((s) =>
               consentedScopeSet.has(s),
             )
           : [],
@@ -351,10 +396,54 @@ export async function POST(request: Request) {
         goldCp: h.build.goldCp ?? 0,
         accessMode: "gm_authorized",
         canGrantWrite: Boolean(h.allowWrite && h.campaignStatus === "active"),
+        canGrantShopRead: true,
+        canGrantShopWrite: Boolean(h.allowWrite && h.campaignStatus === "active"),
+        canGrantGrimoireRead: false,
+        canGrantGrimoireWrite: false,
         maxCartGp: h.maxCartGp ?? null,
         alreadyAuthorized: Boolean(existing),
         existingScopes: existing
-          ? normalizeCampaignHeroShopScopes(existing.scopes).filter((s) =>
+          ? normalizeCampaignHeroScopes(existing.scopes).filter((s) =>
+              consentedScopeSet.has(s),
+            )
+          : [],
+        existingExpiresAt: existing ? existing.expiresAt.toISOString() : null,
+      });
+    }
+
+    for (const h of gmPermittedGrimoireHeroes) {
+      if (h.campaignStatus === "archived") continue;
+      const key = `${h.campaignId}:${h.heroId}`;
+      const existingEntry = campaignHeroesMap.get(key);
+      if (existingEntry) {
+        if (existingEntry.accessMode === "gm_authorized") {
+          existingEntry.canGrantGrimoireRead = true;
+          existingEntry.canGrantGrimoireWrite = Boolean(
+            h.allowWrite && h.campaignStatus === "active",
+          );
+        }
+        continue;
+      }
+      const existing = existingByHero.get(key);
+      campaignHeroesMap.set(key, {
+        campaignId: h.campaignId,
+        campaignTitle: h.campaignTitle,
+        campaignStatus: h.campaignStatus,
+        heroId: h.heroId,
+        heroName: h.heroName,
+        level: h.level,
+        classSummary: formatClassSummaryPt(h.build),
+        goldCp: h.build.goldCp ?? 0,
+        accessMode: "gm_authorized",
+        canGrantWrite: Boolean(h.allowWrite && h.campaignStatus === "active"),
+        canGrantShopRead: false,
+        canGrantShopWrite: false,
+        canGrantGrimoireRead: true,
+        canGrantGrimoireWrite: Boolean(h.allowWrite && h.campaignStatus === "active"),
+        maxCartGp: null,
+        alreadyAuthorized: Boolean(existing),
+        existingScopes: existing
+          ? normalizeCampaignHeroScopes(existing.scopes).filter((s) =>
               consentedScopeSet.has(s),
             )
           : [],
