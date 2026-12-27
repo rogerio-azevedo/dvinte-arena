@@ -105,6 +105,7 @@ export function vitalityBandOf(
 function redactEnemyCombatant(
   c: Combatant,
   showExactHp: boolean,
+  hideEnemySr = false,
 ): { combatant: Combatant; vitality: PublicEnemyVitality } {
   const band = vitalityBandOf(c.hp, c.maxHp, c.conditions, c.restraint);
   const label = c.restraint
@@ -122,6 +123,7 @@ function redactEnemyCombatant(
     return {
       combatant: {
         ...structuredClone(c),
+        ...(hideEnemySr ? { spellResistance: 0 } : {}),
         hitDiceCount: undefined,
         turnResistance: undefined,
         turnUndeadLevel: undefined,
@@ -334,7 +336,11 @@ export function projectCombatForPlayer(
       }
       visibleCombatants.push(cloned);
     } else {
-      const { combatant, vitality } = redactEnemyCombatant(c, settings.showEnemyHpToPlayers);
+      const { combatant, vitality } = redactEnemyCombatant(
+        c,
+        settings.showEnemyHpToPlayers,
+        Boolean(settings.hideSaveDcFromPlayers),
+      );
       visibleCombatants.push(combatant);
       enemyVitality[c.id] = vitality;
     }
@@ -353,6 +359,15 @@ export function projectCombatForPlayer(
     ? -1
     : Math.max(0, initiative.findIndex((entry) => entry.id === currentId));
 
+  const hiddenNames = combat.combatants
+    .filter((c) => hiddenUnitIds.has(c.id))
+    .map((c) => c.name);
+  const findRollReqById = (rollId?: string) =>
+    rollId
+      ? (combat.interactiveRolls?.recentResolved.find((r) => r.id === rollId) ??
+        combat.interactiveRolls?.pending.find((r) => r.id === rollId))
+      : undefined;
+
   const safeLog = combat.log
     .map((event, index) => ({ event, seq: event.seq ?? index }))
     .filter(({ event }) => {
@@ -361,26 +376,56 @@ export function projectCombatForPlayer(
       if (event.presentationGroup && hiddenUnitIds.has(event.presentationGroup.actorId)) return false;
       if (event.type === "end-advisory") return false;
       if (hiddenUnitIds.size > 0 && referencesHidden(JSON.stringify(event))) return false;
+      const req = findRollReqById(event.rollRequestId);
+      if (req?.visibility === "gm-only") return false;
+      if (
+        req?.visibility === "owner-and-gm" &&
+        (!viewerUserId || req.authorizedOwnerUserId !== viewerUserId)
+      ) {
+        return false;
+      }
       return true;
     })
     .map(({ event, seq }) => {
       const cloned = structuredClone(event);
       cloned.seq = seq;
-      const request = combat.interactiveRolls?.recentResolved.find(r => r.id === cloned.rollRequestId);
-      const hiddenSource = Boolean(request?.sourceHiddenFromPlayers || (request?.sourceActorId && hiddenUnitIds.has(request.sourceActorId)));
-      const secretDc = Boolean((request?.kind === "save" && request.dcVisibility !== "public") ||
-        (settings.hideSaveDcFromPlayers && (cloned.type === "save" || cloned.saveType || cloned.check?.kind === "save")));
+      const request = findRollReqById(cloned.rollRequestId);
+      const hiddenSource = Boolean(
+        request?.sourceHiddenFromPlayers ||
+          (request?.sourceActorId && hiddenUnitIds.has(request.sourceActorId)),
+      );
+      const isSecretDcEvent = Boolean(
+        settings.hideSaveDcFromPlayers &&
+          (cloned.type === "save" ||
+            cloned.type === "spell-resistance" ||
+            Boolean(cloned.saveType) ||
+            cloned.check?.kind === "save" ||
+            cloned.check?.subkind === "spell-resistance" ||
+            /\b(?:CD|Resistência(?:\s+à\s+Magia)?|RM)\s*\d+/i.test(cloned.message)),
+      );
+      const secretDc = Boolean(
+        (request && request.kind !== "initiative" && request.dcVisibility !== "public") ||
+          isSecretDcEvent,
+      );
       if (hiddenSource || secretDc) {
-        const actorName = visibleCombatants.find(c => c.id === (request?.actorId ?? cloned.actorId))?.name ?? "Personagem";
+        const actorName =
+          visibleCombatants.find((c) => c.id === (request?.actorId ?? cloned.actorId))?.name ??
+          "Personagem";
         cloned.message = `${actorName}: teste resolvido.${cloned.fallbackNoticePt ? ` [${cloned.fallbackNoticePt}]` : ""}`;
         delete cloned.dc;
         delete cloned.check;
         delete cloned.opposed;
         if (hiddenSource) {
+          cloned.type = "info";
           delete cloned.sourceAbilityId;
           delete cloned.tag;
           delete cloned.modifiers;
+          delete cloned.saveType;
+          delete cloned.rollRequestId;
         }
+      }
+      if (hiddenUnitIds.size > 0 || hiddenNames.length > 0) {
+        cloned.message = scrubTextAgainstHidden(cloned.message, hiddenUnitIds, hiddenNames);
       }
       if (!settings.showEnemyHpToPlayers) {
         cloned.message = cloned.message
@@ -418,9 +463,6 @@ export function projectCombatForPlayer(
       ? structuredClone(combat.pendingHellfireShield)
       : undefined;
 
-  const hiddenNames = combat.combatants
-    .filter((c) => hiddenUnitIds.has(c.id))
-    .map((c) => c.name);
   const safeInteractiveRolls = combat.interactiveRolls
     ? projectInteractiveRollsForViewer(combat.interactiveRolls, {
         viewerRole: "player",
@@ -1244,7 +1286,68 @@ const REDACTED_PLAYER_EVENT_PAYLOAD_KEYS = new Set([
   "rollRequestId",
   "rollSourceSensitive",
   "rollSave",
+  "rollSecretDc",
+  "rollVisibility",
+  "rollKind",
+  "rollOwnerUserId",
 ]);
+
+/**
+ * Helper canônico compartilhado por store.ts (resolve-roll, expire, game_ai) e MCP
+ * (`session-delegation.ts`) para carimbar metadados de redação em eventos de rolagem.
+ * O log do Mestre preserva 100% do conteúdo original; `projectEventsForViewer` usa estes
+ * metadados por viewer para ocultar CD/RM secreta, fonte oculta, visibilidade gm-only e Fog.
+ */
+export function buildCombatRollEventPayload(
+  ev: CombatState["log"][number],
+  combat: CombatState,
+  extra?: Record<string, unknown>,
+): Record<string, unknown> {
+  const req = ev.rollRequestId
+    ? (combat.interactiveRolls?.recentResolved.find((r) => r.id === ev.rollRequestId) ??
+      combat.interactiveRolls?.pending.find((r) => r.id === ev.rollRequestId))
+    : undefined;
+  const isSaveOrSr = Boolean(
+    ev.type === "save" ||
+      ev.type === "spell-resistance" ||
+      ev.saveType ||
+      ev.check?.kind === "save" ||
+      ev.check?.subkind === "spell-resistance" ||
+      req?.kind === "save" ||
+      req?.kind === "spell-resistance",
+  );
+  const isSecretDc = Boolean(
+    (req && req.kind !== "initiative" && req.dcVisibility !== "public") ||
+      (combat.interactiveRolls?.hideSaveDcFromPlayers &&
+        (isSaveOrSr || /\b(?:CD|Resistência(?:\s+à\s+Magia)?|RM)\s*\d+/i.test(ev.message))),
+  );
+  const isSourceSensitive = Boolean(
+    req?.sourceHiddenFromPlayers ||
+      req?.visibility === "gm-only" ||
+      isSecretDc,
+  );
+  return {
+    ...(ev.actorId ? { actorId: ev.actorId } : {}),
+    ...(ev.targetId ? { targetId: ev.targetId } : {}),
+    ...(req?.sourceActorId ? { sourceActorId: req.sourceActorId } : {}),
+    ...(ev.rollRequestId
+      ? {
+          rollRequestId: ev.rollRequestId,
+          ...(req?.kind ? { rollKind: req.kind } : {}),
+          ...(req?.visibility && req.visibility !== "public"
+            ? { rollVisibility: req.visibility }
+            : {}),
+          ...(req?.authorizedOwnerUserId ? { rollOwnerUserId: req.authorizedOwnerUserId } : {}),
+        }
+      : {}),
+    ...(isSaveOrSr ? { rollSave: true } : {}),
+    ...(isSecretDc ? { rollSecretDc: true } : {}),
+    ...(isSourceSensitive ? { rollSourceSensitive: true } : {}),
+    ...(ev.resolutionSource ? { resolutionSource: ev.resolutionSource } : {}),
+    ...(ev.fallbackNoticePt ? { fallbackNoticePt: ev.fallbackNoticePt } : {}),
+    ...(extra ?? {}),
+  };
+}
 
 function scrubTextAgainstHidden(
   text: string,
@@ -1367,17 +1470,30 @@ export function projectEventsForViewer(
         ? (event.payload as Record<string, unknown>)
         : undefined;
 
-    if (event.kind === "combat" && (hiddenIds.size > 0 || hiddenNames.length > 0)) {
-      const actorId = typeof payloadObj?.actorId === "string" ? payloadObj.actorId : undefined;
-      const targetId = typeof payloadObj?.targetId === "string" ? payloadObj.targetId : undefined;
-      const combatantId =
-        typeof payloadObj?.combatantId === "string" ? payloadObj.combatantId : undefined;
-      const actorHidden = Boolean(actorId && hiddenIds.has(actorId));
-      const targetHidden = Boolean(targetId && hiddenIds.has(targetId));
-      const combatantHidden = Boolean(combatantId && hiddenIds.has(combatantId));
+    if (payloadObj?.rollVisibility === "gm-only") continue;
+    if (
+      payloadObj?.rollVisibility === "owner-and-gm" &&
+      typeof payloadObj.rollOwnerUserId === "string" &&
+      payloadObj.rollOwnerUserId !== viewerUserId
+    ) {
+      continue;
+    }
 
+    const actorId = typeof payloadObj?.actorId === "string" ? payloadObj.actorId : undefined;
+    const targetId = typeof payloadObj?.targetId === "string" ? payloadObj.targetId : undefined;
+    const sourceActorId =
+      typeof payloadObj?.sourceActorId === "string" ? payloadObj.sourceActorId : undefined;
+    const combatantId =
+      typeof payloadObj?.combatantId === "string" ? payloadObj.combatantId : undefined;
+    const actorHidden = Boolean(actorId && hiddenIds.has(actorId));
+    const targetHidden = Boolean(targetId && hiddenIds.has(targetId));
+    const sourceHidden = Boolean(sourceActorId && hiddenIds.has(sourceActorId));
+    const combatantHidden = Boolean(combatantId && hiddenIds.has(combatantId));
+
+    if (event.kind === "combat" && (hiddenIds.size > 0 || hiddenNames.length > 0)) {
       if (actorHidden && (!targetId || targetHidden)) continue;
-      if (targetHidden && (!actorId || actorHidden)) continue;
+      // Alvo oculto do viewer nunca deve aparecer como evento separado (impede vazar identidade, tipo e contagem de alvos secretos)
+      if (targetHidden) continue;
       if (combatantHidden && !targetId) continue;
       if (eventRollIdsAllHidden(payloadObj, hiddenIds)) continue;
 
@@ -1385,12 +1501,24 @@ export function projectEventsForViewer(
         !actorId &&
         !targetId &&
         !combatantId &&
+        !sourceActorId &&
         eventSummaryMentionsHidden(event.summary, hiddenIds, hiddenNames) &&
         !visibleNamesList.some((name) => event.summary.includes(name))
       ) {
         continue;
       }
     }
+
+    const isSecretDcSummary = Boolean(
+      payloadObj?.rollSecretDc ||
+        (fogContext?.hideSaveDcFromPlayers &&
+          event.kind === "combat" &&
+          (payloadObj?.rollSave ||
+            /\b(?:CD|Resistência(?:\s+à\s+Magia)?|RM)\s*\d+/i.test(event.summary))),
+    );
+    const isSensitiveSource = Boolean(
+      payloadObj?.rollSourceSensitive || sourceHidden || actorHidden,
+    );
 
     const sanitizedPayload = payloadObj
       ? (sanitizeEventPayloadValueForPlayer(
@@ -1399,6 +1527,11 @@ export function projectEventsForViewer(
           hiddenNames,
         ) as Record<string, unknown>)
       : undefined;
+    if (sanitizedPayload && isSensitiveSource) {
+      delete sanitizedPayload.controlAttribution;
+      delete sanitizedPayload.sourceActorId;
+      if (actorHidden) delete sanitizedPayload.actorId;
+    }
     const hasPayloadKeys = sanitizedPayload && Object.keys(sanitizedPayload).length > 0;
 
     visible.push({
@@ -1406,9 +1539,10 @@ export function projectEventsForViewer(
       seq: visible.length + 1,
       visibility: event.visibility,
       kind: event.kind,
-      summary: payloadObj?.rollSourceSensitive || (fogContext?.hideSaveDcFromPlayers && (payloadObj?.rollSave || /\bCD\s*\d+/i.test(event.summary)) && event.kind === "combat")
-        ? `Teste resolvido.${typeof payloadObj?.fallbackNoticePt === "string" ? ` [${payloadObj.fallbackNoticePt}]` : ""}`
-        : scrubTextAgainstHidden(event.summary, hiddenIds, hiddenNames),
+      summary:
+        isSensitiveSource || isSecretDcSummary
+          ? `Teste resolvido.${typeof payloadObj?.fallbackNoticePt === "string" ? ` [${payloadObj.fallbackNoticePt}]` : ""}`
+          : scrubTextAgainstHidden(event.summary, hiddenIds, hiddenNames),
       ...(hasPayloadKeys ? { payload: sanitizedPayload } : {}),
       createdAt: event.createdAt,
     });

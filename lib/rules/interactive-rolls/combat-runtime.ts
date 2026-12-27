@@ -17,7 +17,7 @@ import {
   syncVitalConditions,
   type DamageOptions,
 } from "@/lib/rules/conditions";
-import { parseDice, rollD20, rollDice, type Rng } from "@/lib/rules/dice";
+import { parseDice, restoreRng, rollD20, rollDice, type Rng } from "@/lib/rules/dice";
 import { clearTemporaryHp } from "@/lib/rules/temporary-hp";
 import { syncLegacyCombatantBuffFields } from "@/lib/rules/stat-breakdowns";
 import {
@@ -346,26 +346,79 @@ export function finalizeInitiativePhase(
   hooks.skipInactive(state, rng);
 }
 
+let defaultCombatHooksProvider: (() => InteractiveCombatHooks) | null = null;
+
+/**
+ * Registra o construtor canônico de hooks de combate do motor (`engine.ts`) para permitir
+ * que `reconcilePendingRollsOnState` conclua lotes de RM prontos (ex.: quando o último alvo
+ * com RM morre sob adjudicação do Mestre, mantendo a magia válida nos alvos vivos sem RM).
+ */
+export function registerDefaultInteractiveCombatHooks(
+  provider: () => InteractiveCombatHooks,
+): void {
+  defaultCombatHooksProvider = provider;
+}
+
+export function hasReadyPendingSpellSrBatches(state: CombatState): boolean {
+  const batches = state.interactiveRolls?.pendingSpellSrBatches;
+  if (!batches) return false;
+  return Object.values(batches).some((batch) => batch.pendingTargetIds.length === 0);
+}
+
+/**
+ * Conclui de forma idempotente (exatamente uma vez) quaisquer lotes de RM que não possuem mais
+ * `pendingTargetIds`, executando a magia nos alvos válidos restantes (incluindo alvos sem RM).
+ */
+export function settleReadyPendingSpellSrBatches(
+  state: CombatState,
+  rng: Rng,
+  hooks: InteractiveCombatHooks,
+): number {
+  const ir = state.interactiveRolls;
+  const batches = ir?.pendingSpellSrBatches;
+  if (!ir?.enabled || !batches) return 0;
+
+  let settled = 0;
+  for (const [groupId, batch] of Object.entries(batches)) {
+    if (batch.pendingTargetIds.length > 0) continue;
+    // Remove ANTES de executar para garantir idempotência estrita (nunca duplica dano/slot/save)
+    delete batches[groupId];
+    const caster = state.combatants.find((c) => c.id === batch.casterId);
+    if (!caster || hasCondition(caster, "dead") || caster.hp <= -10) continue;
+    hooks.executeSpellAfterSrSuccess(state, caster, batch, rng);
+    settled += 1;
+  }
+  return settled;
+}
+
 /**
  * Reconcilia pedidos pendentes de forma atômica antes de qualquer resolução ou após mutação de estado:
  * - Se personagem morrendo foi curado, estabilizado, ganhou cura acelerada ou morreu, cancela pedido de d% sem rolar!
- * - Se alvo de save/oposto já morreu, cancela atomicamente.
+ * - Se alvo de save/oposto/RM já morreu, cancela apenas o pedido inválido atomicamente.
+ * - Se apenas um alvo de RM morreu mas há alvos válidos restantes (com ou sem RM), NÃO descarta o lote:
+ *   conclui o lote de RM canonicamente exatamente uma vez quando `pendingTargetIds` zera.
+ * - Se o conjurador morreu durante a espera de RM, cancela todos os pedidos do lote e descarta o lote.
  */
 export function reconcilePendingRollsOnState(
   state: CombatState,
   nowMs?: number,
+  settleCtx?: { rng: Rng; hooks: InteractiveCombatHooks },
 ): number {
   const ir = state.interactiveRolls;
-  if (!ir?.enabled || ir.pending.length === 0) return 0;
+  if (!ir?.enabled) return 0;
 
   let cancelled = 0;
   const toCancel: { req: PendingRollRequest; reason: string }[] = [];
+  const deadCasterGroups = new Set<string>();
 
   for (const req of ir.pending) {
     if (req.status !== "pending") continue;
     const actor = state.combatants.find((c) => c.id === req.actorId);
     if (!actor) {
       toCancel.push({ req, reason: "actor-missing" });
+      if (req.continuation.kind === "spell-resistance-check") {
+        deadCasterGroups.add(req.continuation.groupId);
+      }
       continue;
     }
 
@@ -414,6 +467,9 @@ export function reconcilePendingRollsOnState(
     if (req.kind !== "initiative") {
       if (hasCondition(actor, "dead") || actor.hp <= -10) {
         toCancel.push({ req, reason: "actor-dead" });
+        if (req.continuation.kind === "spell-resistance-check") {
+          deadCasterGroups.add(req.continuation.groupId);
+        }
         continue;
       }
       if (req.continuation.kind === "spell-resistance-check") {
@@ -444,6 +500,31 @@ export function reconcilePendingRollsOnState(
     }
   }
 
+  // Se o conjurador de um lote de RM morreu, garante cancelamento atômico de TODOS os pedidos restantes do mesmo lote
+  if (deadCasterGroups.size > 0) {
+    const alreadyQueuedIds = new Set(toCancel.map((i) => i.req.id));
+    for (const req of ir.pending) {
+      if (
+        req.status === "pending" &&
+        !alreadyQueuedIds.has(req.id) &&
+        req.continuation.kind === "spell-resistance-check" &&
+        deadCasterGroups.has(req.continuation.groupId)
+      ) {
+        toCancel.push({ req, reason: "caster-dead" });
+      }
+    }
+  }
+
+  // Também limpa lotes órfãos cujo conjurador morreu
+  if (ir.pendingSpellSrBatches) {
+    for (const [groupId, batch] of Object.entries(ir.pendingSpellSrBatches)) {
+      const caster = state.combatants.find((c) => c.id === batch.casterId);
+      if (!caster || hasCondition(caster, "dead") || caster.hp <= -10) {
+        delete ir.pendingSpellSrBatches[groupId];
+      }
+    }
+  }
+
   for (const item of toCancel) {
     const updated: PendingRollRequest = {
       ...item.req,
@@ -459,19 +540,32 @@ export function reconcilePendingRollsOnState(
     ) {
       const srCont = item.req.continuation;
       const batch = ir.pendingSpellSrBatches[srCont.groupId]!;
-      if (item.reason === "actor-dead" || item.reason === "actor-missing") {
+      if (
+        item.reason === "actor-dead" ||
+        item.reason === "actor-missing" ||
+        item.reason === "caster-dead"
+      ) {
         delete ir.pendingSpellSrBatches[srCont.groupId];
       } else {
+        // Cancela apenas o alvo inválido/morto; NÃO apaga o lote — conclui para os demais alvos válidos!
         batch.srOutcomes[srCont.targetId] = "resisted";
         batch.pendingTargetIds = batch.pendingTargetIds.filter(
           (id) => id !== srCont.targetId,
         );
-        if (batch.pendingTargetIds.length === 0) {
-          delete ir.pendingSpellSrBatches[srCont.groupId];
-        }
       }
     }
     cancelled += 1;
+  }
+
+  // Conclui canonicamente qualquer lote de RM cujo último alvo pendente foi cancelado (ex.: foco morreu, outros alvos vivos/sem RM continuam válidos!)
+  if (hasReadyPendingSpellSrBatches(state)) {
+    if (settleCtx) {
+      settleReadyPendingSpellSrBatches(state, settleCtx.rng, settleCtx.hooks);
+    } else if (defaultCombatHooksProvider) {
+      const localRng = restoreRng(state.rngState);
+      settleReadyPendingSpellSrBatches(state, localRng, defaultCombatHooksProvider());
+      state.rngState = localRng.state();
+    }
   }
 
   return cancelled;
@@ -3169,7 +3263,7 @@ export function resolveInteractiveRollAction(
 
   const nowMs = options.nowMs ?? Date.now();
   const source: RollResolutionSource = options.resolutionSource ?? "manual";
-  reconcilePendingRollsOnState(state, nowMs);
+  reconcilePendingRollsOnState(state, nowMs, { rng, hooks });
 
   const ids: string[] =
     action.type === "resolve-rolls-batch"

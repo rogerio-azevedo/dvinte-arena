@@ -108,6 +108,12 @@ export interface PendingSpellSrBatch {
   hostileCast: boolean;
   /** Quando true (ex.: Cure vs morto-vivo), o toque já foi resolvido e acertou antes da RM. */
   touchAlreadyHit?: boolean;
+  /** Posição do foco no instante da conjuração (preserva área/encadeamento se o foco morrer durante a espera). */
+  focusPosition?: { x: number; y: number };
+  /** Elevação (em pés) do foco no instante da conjuração. */
+  focusElevationFeet?: number;
+  /** Snapshot ordenado de todos os alvos legais selecionados no instante da conjuração (com ou sem RM). */
+  snapshotTargetIds?: string[];
   /** Resultados canônicos de RM já resolvidos por targetId. */
   srOutcomes: Record<string, "passed" | "resisted">;
   /** Alvos que ainda aguardam rolagem de RM neste lote. */
@@ -466,6 +472,8 @@ export type RollContinuation =
       actorKey: string;
       skillId: string;
       checkKind: "dc" | "opposed";
+      /** Bônus congelado no momento da solicitação (impede variação entre pedido e resolução). */
+      bonus?: number;
       dc?: number;
       opponentBonus?: number;
       opponentLabel?: string;

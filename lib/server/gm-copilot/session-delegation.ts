@@ -20,6 +20,7 @@ import {
   syncRunAooClock,
   syncRunVisionMemory,
 } from "@/lib/game/gm-campaign/engine";
+import { buildCombatRollEventPayload } from "@/lib/game/gm-campaign/projection";
 import type { GmEncounterRunData, GmSessionPhase } from "@/lib/game/gm-campaign/types";
 import {
   buildDelegatedPerceptionProjection,
@@ -2106,18 +2107,9 @@ export async function resolvePendingRollForMcp(
           kind: "combat",
           actorUserId: principal.userId,
           summary: ev.message,
-          payload: {
-            ...(ev.actorId ? { actorId: ev.actorId } : {}),
-            ...(ev.targetId ? { targetId: ev.targetId } : {}),
-                  ...(ev.rollRequestId ? {
-                    rollRequestId: ev.rollRequestId,
-                    rollSave: ev.type === "save" || Boolean(ev.saveType),
-                    rollSourceSensitive: Boolean(syncedRun.combat.interactiveRolls?.recentResolved.find(r =>
-                      r.id === ev.rollRequestId && (r.sourceHiddenFromPlayers || (r.kind === "save" && r.dcVisibility !== "public")))),
-                  } : {}),
+          payload: buildCombatRollEventPayload(ev, syncedRun.combat, {
             resolutionSource: ev.resolutionSource ?? "delegated",
-            ...(ev.fallbackNoticePt ? { fallbackNoticePt: ev.fallbackNoticePt } : {}),
-          },
+          }),
         });
       }
 

@@ -1,15 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, expirePendingRolls, startCombat } from "@/lib/rules/combat/engine";
+import {
+  applyAction,
+  collectAreaDamageSpellVictims,
+  expirePendingRolls,
+  reconcileCombatPendingRolls,
+  startCombat,
+} from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
-import { hasCondition } from "@/lib/rules/conditions";
+import { addCondition, hasCondition } from "@/lib/rules/conditions";
 import { getSpell } from "@/lib/rules/spells/catalog";
 import type { ArenaMap, Combatant } from "@/lib/rules/types";
 import {
   authorizeRollResolution,
+  enqueuePendingRoll,
   projectInteractiveRollsForViewer,
+  reconcilePendingRollsOnState,
 } from "./index";
 import { arenaPayload } from "@/lib/server/arena-payload";
 import type { ArenaRecord } from "@/lib/server/models";
+import {
+  buildCombatRollEventPayload,
+  projectCombatForPlayer,
+  projectEventsForViewer,
+} from "@/lib/game/gm-campaign/projection";
+import {
+  DEFAULT_GM_CAMPAIGN_SETTINGS,
+  type GmEventEntry,
+} from "@/lib/game/gm-campaign/types";
 import {
   createInitialCampaignSave,
   finishChapterScreen,
@@ -24,7 +41,10 @@ import {
   chooseJourneyOption,
 } from "@/lib/campaign/journey";
 import {
+  applyExplorationOutcome,
   expireExplorationPendingRolls,
+  getEligibleActions,
+  hasPendingExplorationTrapRolls,
   parseExplorationState,
   requestExplorationCheck,
   resolveExplorationPendingRoll,
@@ -788,5 +808,790 @@ describe("P3 Complementar — RM interativa, Opostos PvP 2 humanos, Exploração
     });
     expect(ownerBlocked.ok).toBe(false);
     if (!ownerBlocked.ok) expect(ownerBlocked.status).toBe(409);
+  });
+
+  it("Regressão 1 (PvP RM 37): arenaPayload redige spellResistance, builds, efeitos e logs novos/legados sem vazar 37 no JSON completo, preservando dado/bônus/total/resultado do conjurador", () => {
+    const caster = makeCaster({
+      id: "qa-caster-cl10",
+      name: "QaCaster",
+      ownerId: "u-caster",
+      casterLevel: 10,
+      position: { x: 2, y: 2 },
+    });
+    const enemy = makeMeleeHuman({
+      id: "qa-enemy",
+      name: "QaEnemy",
+      team: "monsters",
+      ownerId: "u-enemy",
+      position: { x: 6, y: 2 },
+      hp: 80,
+      spellResistance: 37,
+    });
+    enemy.activeEffects = [
+      {
+        id: "eff-sr-high",
+        effectSpecId: "spell:spell-resistance",
+        appliedRound: 1,
+        conditions: [],
+        label: "Resistência à Magia (37)",
+        spellResistanceValue: 37,
+        dispellable: true,
+      },
+    ];
+
+    let combat = startCombat({
+      seed: 7071,
+      party: [caster],
+      monsters: [enemy],
+      map: MAP,
+      interactiveRolls: { enabled: true, defaultTimeoutMs: 10_000, nowMs: 10_000 },
+    });
+    combat = resolveAllInitiative(combat, 10_000);
+    setActiveTurn(combat, caster.id);
+
+    const afterCast = applyAction(
+      combat,
+      { type: "cast", actorId: caster.id, spellId: "magic-missile", targetId: enemy.id },
+      { nowMs: 11_000 },
+    );
+    const srReq = afterCast.interactiveRolls!.pending.find((r) => r.kind === "spell-resistance")!;
+    expect(srReq).toBeDefined();
+    expect(srReq.dc).toBe(37);
+
+    const afterSr = applyAction(
+      afterCast,
+      { type: "resolve-roll", actorId: caster.id, rollRequestId: srReq.id },
+      { rollResolutionSource: "manual", rollResolvedByUserId: "u-caster", nowMs: 11_500 },
+    );
+
+    // Adiciona também um log legado de RM (sem rollRequestId) para provar redação de dados antigos!
+    afterSr.log.push({
+      type: "spell-resistance",
+      actorId: caster.id,
+      targetId: enemy.id,
+      dice: [{ sides: 20, value: 3 }],
+      bonus: 10,
+      dc: 37,
+      total: 13,
+      check: {
+        kind: "special",
+        subkind: "spell-resistance",
+        actorId: caster.id,
+        targetId: enemy.id,
+        sourceLabel: "Resistência à Magia",
+        dice: [{ sides: 20, value: 3 }],
+        bonus: 10,
+        modifiers: [{ label: "nível de conjurador", value: 10 }],
+        total: 13,
+        dc: 37,
+        status: "fail",
+        appliedSummary: "Magia resistida",
+        rulesVersion: "checks-v3",
+      },
+      message: "QaEnemy resiste à magia (13 contra Resistência 37).",
+    });
+
+    const record = {
+      id: "arena-pvp-sr-test",
+      mode: "pvp",
+      stage: 1,
+      seed: 7071,
+      title: "PvP RM Oculta",
+      builds: [
+        { id: enemy.id, name: "QaEnemy", spellResistance: 37 } as unknown as ArenaRecord["builds"][number],
+      ],
+      combat: afterSr,
+      log: [],
+      version: 5,
+      damageHistory: {},
+      trades: [],
+      updatedAt: new Date(),
+    } as unknown as ArenaRecord;
+
+    const payload = arenaPayload(record, "u-caster");
+    const foeProjected = payload.combat.combatants.find((c) => c.id === enemy.id)!;
+    expect(foeProjected.spellResistance).toBe(0);
+    expect(foeProjected.activeEffects).toEqual([]);
+
+    const srLogs = payload.combat.log.filter((l) => l.type === "spell-resistance");
+    expect(srLogs).toHaveLength(2);
+    for (const logEntry of srLogs) {
+      expect(logEntry.dc).toBeUndefined();
+      expect(logEntry.check).toBeUndefined();
+      // Preserva próprio dado, bônus, total e resultado do conjurador
+      expect(logEntry.dice?.[0]?.value).toBeGreaterThanOrEqual(1);
+      expect(logEntry.bonus).toBe(10);
+      expect(logEntry.total).toBeGreaterThanOrEqual(11);
+      expect(logEntry.message).not.toMatch(/37|Resistência\s*37|CD\s*37/i);
+      expect(logEntry.message).toMatch(/resiste à magia|vence a Resistência à Magia/i);
+    }
+
+    // Auditoria completa do JSON serializado enviado ao cliente do conjurador: ZERO ocorrência de RM 37!
+    const { serverNowMs: _ignoredTs, ...stablePayload } = payload;
+    void _ignoredTs;
+    const fullJson = JSON.stringify(stablePayload);
+    expect(fullJson).not.toContain("Resistência 37");
+    expect(fullJson).not.toContain('"dc":37');
+    expect(fullJson).not.toContain('"spellResistance":37');
+    expect(fullJson).not.toContain('"spellResistanceValue":37');
+    expect(fullJson).not.toContain("37");
+  });
+
+  it("Regressão 2 (Mesa GM hideSaveDcFromPlayers + gm-only + game_ai + Fog 2 viewers + reaparecimento): zero vazamento de dc=37, fonte oculta, sidecars ou contagem de alvos secretos; log do Mestre preservado", () => {
+    const caster = makeCaster({
+      id: "gm-hero-a",
+      name: "Elara",
+      ownerId: "u-viewer-a",
+      casterLevel: 10,
+      position: { x: 2, y: 2 },
+    });
+    const viewerBHero = makeMeleeHuman({
+      id: "gm-hero-b",
+      name: "Bram",
+      ownerId: "u-viewer-b",
+      position: { x: 10, y: 10 },
+    });
+    const qaEnemy = makeCombatant({
+      id: "npc-qa-enemy",
+      name: "QaEnemy",
+      team: "monsters",
+      kind: "monster",
+      position: { x: 6, y: 2 },
+      abilities: { str: 12, dex: 12, con: 12, int: 10, wis: 10, cha: 10 },
+      hp: 80,
+      bab: 4,
+      speed: 30,
+      attacks: [],
+      spellResistance: 37,
+    });
+    const hiddenExtra = makeCombatant({
+      id: "npc-secret-shadow",
+      name: "Vulto Secreto",
+      team: "monsters",
+      kind: "monster",
+      position: { x: 7, y: 2 },
+      abilities: { str: 12, dex: 12, con: 12, int: 10, wis: 10, cha: 10 },
+      hp: 80,
+      bab: 4,
+      speed: 30,
+      attacks: [],
+      spellResistance: 37,
+    });
+
+    let combat = startCombat({
+      seed: 8081,
+      party: [caster, viewerBHero],
+      monsters: [qaEnemy, hiddenExtra],
+      map: MAP,
+      interactiveRolls: {
+        enabled: true,
+        defaultTimeoutMs: 10_000,
+        nowMs: 10_000,
+        hideSaveDcFromPlayers: true,
+      },
+    });
+    combat = resolveAllInitiative(combat, 10_000);
+    setActiveTurn(combat, caster.id);
+
+    const afterCast = applyAction(
+      combat,
+      { type: "cast", actorId: caster.id, spellId: "magic-missile", targetId: qaEnemy.id },
+      { nowMs: 11_000 },
+    );
+    const srReq = afterCast.interactiveRolls!.pending.find((r) => r.kind === "spell-resistance")!;
+    expect(srReq.dcVisibility).toBe("gm-only");
+
+    const prevLogLen = afterCast.log.length;
+    const afterSr = applyAction(
+      afterCast,
+      { type: "resolve-roll", actorId: caster.id, rollRequestId: srReq.id },
+      { rollResolutionSource: "delegated", rollResolvedByUserId: "u-gm", nowMs: 11_500 },
+    );
+
+    // Adiciona um pedido/log estritamente `gm-only` (visibilidade do Mestre) + um save contra fonte oculta!
+    const gmOnlyReq = enqueuePendingRoll(afterSr.interactiveRolls!, {
+      kind: "spell-resistance",
+      actor: caster,
+      dieSides: 20,
+      bonus: 10,
+      modifiers: [{ label: "NC", value: 10 }],
+      dc: 37,
+      dcVisibility: "gm-only",
+      visibility: "gm-only",
+      sourceActorId: hiddenExtra.id,
+      sourceActorName: hiddenExtra.name,
+      title: "RM Secreta GM",
+      narrative: "Segredo do Mestre",
+      nowMs: 11_600,
+      continuation: {
+        kind: "spell-resistance-check",
+        groupId: "sr:gm-only",
+        casterId: caster.id,
+        targetId: hiddenExtra.id,
+        targetName: hiddenExtra.name,
+        spellId: "magic-missile",
+        spellName: "Mísseis Mágicos",
+        sr: 37,
+        effectiveCl: 10,
+        action: { type: "cast", actorId: caster.id, spellId: "magic-missile", targetId: hiddenExtra.id },
+      },
+    });
+    afterSr.log.push({
+      type: "spell-resistance",
+      actorId: caster.id,
+      targetId: qaEnemy.id,
+      dc: 37,
+      total: 13,
+      rollRequestId: gmOnlyReq.id,
+      message: "QaEnemy resiste à magia (13 contra Resistência 37).",
+    });
+
+    // 1) Log do Mestre permanece intacto com dc=37 e mensagem completa
+    const rawSrLog = afterSr.log.find((l) => l.rollRequestId === srReq.id)!;
+    expect(rawSrLog.dc).toBe(37);
+    expect(rawSrLog.check?.dc).toBe(37);
+    expect(rawSrLog.message).toContain("37");
+
+    const settingsHideDc = {
+      ...DEFAULT_GM_CAMPAIGN_SETTINGS,
+      hideSaveDcFromPlayers: true,
+      showEnemyHpToPlayers: true,
+    };
+
+    // 2) Viewer A vê QaEnemy mas NÃO vê hiddenExtra -> ZERO vazamento de dc=37, check.dc=37, Resistência 37, spellResistance=37 ou gm-only!
+    const projA = projectCombatForPlayer(
+      afterSr,
+      settingsHideDc,
+      new Set([hiddenExtra.id]),
+      [caster.id],
+      "u-viewer-a",
+    );
+    const jsonA = JSON.stringify(projA.combat);
+    expect(jsonA).not.toContain("Resistência 37");
+    expect(jsonA).not.toContain('"dc":37');
+    expect(jsonA).not.toContain('"spellResistance":37');
+    expect(jsonA).not.toContain("Vulto Secreto");
+    expect(jsonA).not.toContain(hiddenExtra.id);
+    expect(projA.combat.log.some((l) => l.rollRequestId === gmOnlyReq.id)).toBe(false);
+    expect(projA.combat.interactiveRolls!.pending.some((r) => r.id === gmOnlyReq.id)).toBe(false);
+
+    // 3) Eventos delegados (`game_ai`) usando buildCombatRollEventPayload:
+    const newLogs = afterSr.log.slice(prevLogLen);
+    const gmEvents: GmEventEntry[] = newLogs.map((ev, idx) => ({
+      id: `ev-${idx + 1}`,
+      seq: idx + 1,
+      visibility: "public",
+      kind: "combat",
+      summary: `[IA local · Elara] ${ev.message}`,
+      payload: buildCombatRollEventPayload(ev, afterSr, {
+        resolutionSource: "delegated",
+        controlAttribution: {
+          mode: "game_ai",
+          leaseId: "lease-1",
+          combatantId: caster.id,
+          ownerUserId: "u-viewer-a",
+          actingUserId: "u-gm",
+          actionType: "resolve-roll",
+        },
+      }),
+      createdAt: "2026-12-26T20:00:00.000Z",
+    }));
+    // Evento adicional onde alvo é o inimigo oculto `hiddenExtra` (não pode vazar presença/contagem para Viewer B!)
+    gmEvents.push({
+      id: "ev-hidden-target-1",
+      seq: gmEvents.length + 1,
+      visibility: "public",
+      kind: "combat",
+      summary: "[IA local · Elara] Vulto Secreto resiste à magia (12 contra Resistência 37).",
+      payload: buildCombatRollEventPayload(
+        {
+          type: "spell-resistance",
+          actorId: caster.id,
+          targetId: hiddenExtra.id,
+          dc: 37,
+          total: 12,
+          message: "Vulto Secreto resiste à magia (12 contra Resistência 37).",
+        },
+        afterSr,
+      ),
+      createdAt: "2026-12-26T20:00:01.000Z",
+    });
+
+    // Mestre vê TODOS os eventos completos com 37 e Vulto Secreto
+    const gmViewEvents = projectEventsForViewer(gmEvents, "gm", "u-gm");
+    expect(gmViewEvents).toHaveLength(gmEvents.length);
+    expect(gmViewEvents[0]!.summary).toContain("37");
+
+    // Viewer A vê QaEnemy (sem 37 e sem gm-only), NÃO vê evento de hiddenExtra!
+    const eventsA = projectEventsForViewer(gmEvents, "player", "u-viewer-a", {
+      hiddenCombatantIds: new Set([hiddenExtra.id]),
+      hiddenCombatantNames: [hiddenExtra.name],
+      visibleCombatantNames: new Set([caster.name, viewerBHero.name, qaEnemy.name]),
+      hideSaveDcFromPlayers: true,
+    });
+    const eventsAJson = JSON.stringify(eventsA);
+    expect(eventsAJson).not.toContain("37");
+    expect(eventsAJson).not.toContain("Vulto Secreto");
+    expect(eventsAJson).not.toContain(hiddenExtra.id);
+    expect(eventsAJson).not.toContain(gmOnlyReq.id);
+
+    // Viewer B NÃO vê nem QaEnemy nem hiddenExtra -> ZERO eventos de alvos ocultos (não vaza contagem!)
+    const eventsBHidden = projectEventsForViewer(gmEvents, "player", "u-viewer-b", {
+      hiddenCombatantIds: new Set([qaEnemy.id, hiddenExtra.id]),
+      hiddenCombatantNames: [qaEnemy.name, hiddenExtra.name],
+      visibleCombatantNames: new Set([caster.name, viewerBHero.name]),
+      hideSaveDcFromPlayers: true,
+    });
+    expect(eventsBHidden).toHaveLength(0);
+
+    // Reaparecimento: QaEnemy sai do Fog para Viewer B -> novo evento visível (sem DC secreta) aparece normalmente, enquanto evento de hiddenExtra continua oculto!
+    gmEvents.push({
+      id: "ev-reappeared",
+      seq: gmEvents.length + 1,
+      visibility: "public",
+      kind: "combat",
+      summary: "QaEnemy avança 15 pés.",
+      payload: { actorId: qaEnemy.id },
+      createdAt: "2026-12-26T20:01:00.000Z",
+    });
+    const eventsBReappear = projectEventsForViewer(gmEvents, "player", "u-viewer-b", {
+      hiddenCombatantIds: new Set([hiddenExtra.id]),
+      hiddenCombatantNames: [hiddenExtra.name],
+      visibleCombatantNames: new Set([caster.name, viewerBHero.name, qaEnemy.name]),
+      hideSaveDcFromPlayers: true,
+    });
+    expect(eventsBReappear.some((e) => e.summary.includes("QaEnemy avança"))).toBe(true);
+    expect(JSON.stringify(eventsBReappear)).not.toContain("37");
+    expect(JSON.stringify(eventsBReappear)).not.toContain("Vulto Secreto");
+  });
+
+  it("Regressão 3 (Corrente de Relâmpagos NC15 shape undefined): seleção canônica compartilhada chainSecondaryRadiusFeet (ordem/limite/LoE), zero RM para não-alvo e zero RM síncrona sem rollRequestId", () => {
+    const bigMap: ArenaMap = { width: 24, height: 14, walls: [] };
+    const caster = makeCaster({
+      id: "cl-caster",
+      name: "Arquimaga",
+      ownerId: "u-cl",
+      casterLevel: 15,
+      position: { x: 2, y: 2 },
+      spells: [{ ...getSpell("chain-lightning"), remaining: 2 }],
+      spellSlots: [{ level: 6, max: 2, remaining: 2 }],
+    });
+    const makeSrTarget = (id: string, name: string, pos: { x: number; y: number }) =>
+      makeCombatant({
+        id,
+        name,
+        team: "monsters",
+        kind: "monster",
+        position: pos,
+        abilities: { str: 10, dex: 10, con: 14, int: 10, wis: 10, cha: 10 },
+        hp: 120,
+        bab: 4,
+        speed: 30,
+        attacks: [],
+        spellResistance: 1,
+      });
+
+    const focus = makeSrTarget("focus", "Alvo Foco", { x: 6, y: 2 });
+    const secondaryBehind = makeSrTarget("secondary-behind", "Secundário Atrás", { x: 6, y: 7 }); // 25ft <= 30ft
+    const farInCone = makeSrTarget("far-in-cone", "Longe no Cone", { x: 17, y: 2 }); // 55ft > 30ft
+    const secondaryNearCaster = makeSrTarget("secondary-near-caster", "Secundário Perto", { x: 4, y: 2 }); // 10ft <= 30ft
+
+    let combat = startCombat({
+      seed: 9191,
+      party: [caster],
+      monsters: [focus, secondaryBehind, farInCone, secondaryNearCaster],
+      map: bigMap,
+      interactiveRolls: { enabled: true, defaultTimeoutMs: 10_000, nowMs: 10_000 },
+    });
+    combat = resolveAllInitiative(combat, 10_000);
+    setActiveTurn(combat, caster.id);
+
+    const usesBefore = combat.combatants
+      .find((c) => c.id === caster.id)!
+      .spells.find((s) => s.id === "chain-lightning")!.remaining;
+
+    const afterCast = applyAction(
+      combat,
+      { type: "cast", actorId: caster.id, spellId: "chain-lightning", targetId: focus.id },
+      { nowMs: 11_000 },
+    );
+
+    // Slot gasto 1x; ZERO pre-RNG de RM antes dos cliques!
+    expect(
+      afterCast.combatants.find((c) => c.id === caster.id)!.spells.find((s) => s.id === "chain-lightning")!.remaining,
+    ).toBe(usesBefore - 1);
+    expect(afterCast.log.some((e) => e.type === "spell-resistance")).toBe(false);
+
+    // Exatamente 3 pedidos de RM na ordem canônica: focus, secondary-near-caster (10ft), secondary-behind (25ft); ZERO para far-in-cone!
+    const srReqs = afterCast.interactiveRolls!.pending;
+    expect(srReqs).toHaveLength(3);
+    const srTargets = srReqs.map((r) =>
+      r.continuation.kind === "spell-resistance-check" ? r.continuation.targetId : "",
+    );
+    expect(srTargets).toEqual(["focus", "secondary-near-caster", "secondary-behind"]);
+    expect(srTargets).not.toContain("far-in-cone");
+
+    let cur = afterCast;
+    for (const r of srReqs) {
+      cur = applyAction(
+        cur,
+        { type: "resolve-roll", actorId: caster.id, rollRequestId: r.id },
+        { rollResolutionSource: "manual", rollResolvedByUserId: "u-cl", nowMs: 11_500 },
+      );
+    }
+
+    // Todos os 3 alvos legais levaram dano; far-in-cone ficou intacto (HP 120); TODA entrada de RM tem rollRequestId!
+    expect(cur.combatants.find((c) => c.id === "focus")!.hp).toBeLessThan(120);
+    expect(cur.combatants.find((c) => c.id === "secondary-near-caster")!.hp).toBeLessThan(120);
+    expect(cur.combatants.find((c) => c.id === "secondary-behind")!.hp).toBeLessThan(120);
+    expect(cur.combatants.find((c) => c.id === "far-in-cone")!.hp).toBe(120);
+    expect(
+      cur.combatants.find((c) => c.id === caster.id)!.spells.find((s) => s.id === "chain-lightning")!.remaining,
+    ).toBe(usesBefore - 1);
+
+    const srLogs = cur.log.filter((e) => e.type === "spell-resistance");
+    expect(srLogs).toHaveLength(3);
+    expect(srLogs.every((e) => Boolean(e.rollRequestId))).toBe(true);
+
+    // LoE: parede entre focus (6,2) e secondary-behind (6,7) bloqueia o arco secundário em AMBOS (helper e efeito)!
+    const walledMap: ArenaMap = {
+      width: 24,
+      height: 14,
+      walls: ["5,4", "6,4", "7,4"],
+    };
+    const walledCombat = startCombat({
+      seed: 9192,
+      party: [caster],
+      monsters: [focus, secondaryBehind, secondaryNearCaster],
+      map: walledMap,
+    });
+    const walledVictims = collectAreaDamageSpellVictims(
+      walledCombat,
+      walledCombat.combatants.find((c) => c.id === caster.id)!,
+      walledCombat.combatants.find((c) => c.id === focus.id)!,
+      getSpell("chain-lightning"),
+      15,
+    );
+    expect(walledVictims.map((v) => v.id)).toEqual(["focus", "secondary-near-caster"]);
+
+    // IA automática (`aiAuto: true`) resolve sem criar pedidos pendentes
+    let aiCombat = startCombat({
+      seed: 9193,
+      party: [caster],
+      monsters: [focus, secondaryBehind, farInCone],
+      map: bigMap,
+      interactiveRolls: { enabled: true, defaultTimeoutMs: 10_000, nowMs: 10_000 },
+    });
+    aiCombat = resolveAllInitiative(aiCombat, 10_000);
+    setActiveTurn(aiCombat, caster.id);
+    const afterAi = applyAction(
+      aiCombat,
+      { type: "cast", actorId: caster.id, spellId: "chain-lightning", targetId: focus.id },
+      { aiAuto: true, nowMs: 11_000 },
+    );
+    expect(afterAi.interactiveRolls!.pending).toHaveLength(0);
+    expect(afterAi.combatants.find((c) => c.id === "secondary-behind")!.hp).toBeLessThan(120);
+    expect(afterAi.combatants.find((c) => c.id === "far-in-cone")!.hp).toBe(120);
+  });
+
+  it("Regressão 4 (Exploração ensureExplorationState + exclusividade + 2 heróis + snapshot congelado + anti-bypass de armadilha)", () => {
+    const win = (s: ReturnType<typeof createInitialCampaignSave>) =>
+      updateActiveCombat(s, {
+        ...s.activeCombat!,
+        status: "party_won",
+        combatants: s.activeCombat!.combatants.map((c) =>
+          c.team === "monsters" ? { ...c, hp: 0, conditions: ["dead"] } : c,
+        ),
+      });
+    const cap1Done = finishChapterScreen(win(startChapterCombat(createInitialCampaignSave(), FIRST_CHAPTER_ID)));
+    const heroA = cap1Done.party[0]!;
+    const heroB = cap1Done.party[1]!;
+
+    // 1) Repro exata: Aldric solicita `inspect-caravan-seal` em t0 e tenta `spot-wagon-tracks` em t0+4000 antes de resolver
+    const t0 = 100_000;
+    const req1 = requestExplorationCheck(
+      cap1Done,
+      {
+        targetId: "caravan-wagon-marks",
+        actionId: "inspect-caravan-seal",
+        characterId: heroA.id,
+        interactiveTraps: true,
+        nowMs: t0,
+      },
+      new Date(t0).toISOString(),
+    );
+    expect(req1.exploration?.pendingRolls).toHaveLength(1);
+    const firstPending = req1.exploration!.pendingRolls![0]!;
+    expect(firstPending.id).toBe(`roll:explore:caravan-wagon-marks:${heroA.id}:inspect-caravan-seal`);
+    expect(firstPending.deadlineAtMs).toBe(t0 + 10_000);
+
+    // Tentativa concorrente no mesmo (targetId, actorKey) NÃO apaga o 1º pedido nem renova o prazo!
+    const afterConcurrent = requestExplorationCheck(
+      req1,
+      {
+        targetId: "caravan-wagon-marks",
+        actionId: "spot-wagon-tracks",
+        characterId: heroA.id,
+        interactiveTraps: true,
+        nowMs: t0 + 4_000,
+      },
+      new Date(t0 + 4_000).toISOString(),
+    );
+    expect(afterConcurrent.exploration?.pendingRolls).toHaveLength(1);
+    expect(afterConcurrent.exploration!.pendingRolls![0]!.id).toBe(firstPending.id);
+    expect(afterConcurrent.exploration!.pendingRolls![0]!.deadlineAtMs).toBe(t0 + 10_000);
+
+    // Projeção sanitizada do cliente Coop (continuation reduzida a `{ kind }`): getEligibleActions bloqueia opção concorrente na UI!
+    const sanitizedForClient = structuredClone(req1);
+    sanitizedForClient.exploration!.pendingRolls = sanitizedForClient.exploration!.pendingRolls!.map((r) => ({
+      ...r,
+      continuation: { kind: r.continuation.kind } as typeof r.continuation,
+    }));
+    const clientElig = getEligibleActions(sanitizedForClient, "caravan-wagon-marks", heroA.id);
+    expect(clientElig.every((e) => !e.allowed && e.reason === "Já há uma rolagem pendente neste alvo.")).toBe(true);
+
+    // 2) Dois heróis simultâneos em alvo `once-per-hero` coexistem; armadilha pendente também sobrevive!
+    const withBoth = requestExplorationCheck(
+      afterConcurrent,
+      {
+        targetId: "caravan-wagon-marks",
+        actionId: "spot-wagon-tracks",
+        characterId: heroB.id,
+        interactiveTraps: true,
+        nowMs: t0 + 4_500,
+      },
+      new Date(t0 + 4_500).toISOString(),
+    );
+    expect(withBoth.exploration?.pendingRolls).toHaveLength(2);
+
+    // Injeta uma armadilha pendente + histórico prévio para provar que `resolveExplorationPendingRoll` preserva TODAS as filas/históricos
+    const withTrap = structuredClone(withBoth);
+    withTrap.exploration!.pendingTrapRolls = [
+      {
+        id: `roll:trap:caravan-wagon-marks:${heroB.id}:needle:${heroB.id}`,
+        groupId: `trap:caravan-wagon-marks:needle`,
+        version: 1,
+        schemaVersion: 1,
+        kind: "save",
+        subkind: "trap-save",
+        actorId: heroB.id,
+        actorName: heroB.name,
+        authorizedController: "player",
+        dieSides: 20,
+        dieCount: 1,
+        bonus: 2,
+        modifiers: [{ label: "Reflexos", value: 2 }],
+        dc: 15,
+        dcVisibility: "public",
+        saveType: "ref",
+        title: "Reflexos — Armadilha!",
+        narrative: "Role Reflexos!",
+        createdAtMs: t0 + 5_000,
+        availableAtMs: t0 + 5_000,
+        deadlineAtMs: t0 + 15_000,
+        timeoutMs: 10_000,
+        visibility: "public",
+        blocksTurnProgression: true,
+        status: "pending",
+        continuation: {
+          kind: "exploration-trap-save",
+          targetId: "caravan-wagon-marks",
+          actorKey: heroB.id,
+          trapId: "needle",
+          trapName: "Agulha",
+          characterId: heroB.id,
+          saveType: "ref",
+          dc: 15,
+          halfOnSave: true,
+          evasionEligible: true,
+          damageDice: "1d6",
+          groupKey: "trap:caravan-wagon-marks:needle",
+          seed: 5555,
+        },
+      },
+    ];
+
+    // 3) Anti-bypass: avançar capítulo/combate/desfecho com armadilha pendente é BLOQUEADO!
+    expect(hasPendingExplorationTrapRolls(withTrap)).toBe(true);
+    expect(openChapterIntro(withTrap, "ch02-moinho-abandonado")).toBe(withTrap);
+    expect(() => startChapterCombat(withTrap, FIRST_CHAPTER_ID)).toThrow(/armadilha/i);
+    expect(applyExplorationOutcome(withTrap, { targetId: "caravan-wagon-marks" })).toBe(withTrap);
+
+    // 4) Snapshot congelado + preservação de fila: resolve pedido de Hero A e confirma que
+    //    `pendingTrapRolls` permanece intacta e pedido de Hero B continua pendente (ou cancelado explicitamente com histórico se alvo foi resolvido)!
+    const afterResolveA = resolveExplorationPendingRoll(
+      withTrap,
+      { rollRequestId: firstPending.id, nowMs: t0 + 6_000 },
+      new Date(t0 + 6_000).toISOString(),
+    );
+    expect(afterResolveA.exploration?.pendingTrapRolls).toHaveLength(1);
+    const totalAccountedB =
+      (afterResolveA.exploration?.pendingRolls ?? []).filter((r) => r.actorId === heroB.id).length +
+      (afterResolveA.exploration?.resolvedRolls ?? []).filter(
+        (r) => r.actorId === heroB.id && r.status === "cancelled",
+      ).length;
+    expect(totalAccountedB).toBe(1);
+    expect(
+      afterResolveA.exploration?.resolvedRolls?.some((r) => r.id === firstPending.id && r.status === "resolved"),
+    ).toBe(true);
+
+    // Reload preserva armadilha e histórico
+    const reloaded = parseExplorationState(structuredClone(afterResolveA.exploration));
+    expect(reloaded?.pendingTrapRolls).toHaveLength(1);
+    expect(reloaded?.resolvedRolls?.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("Regressão 5 (Bola de Fogo: foco RM15 morre durante espera -> alvo sem RM HP120 ainda sofre a magia 1x; morte do conjurador cancela lote; múltiplos alvos e timeout idempotente)", () => {
+    const caster = makeCaster({
+      id: "fb-caster",
+      name: "Ignis",
+      ownerId: "u-ignis",
+      casterLevel: 10,
+      position: { x: 1, y: 5 },
+      spells: [{ ...getSpell("fireball"), remaining: 2 }],
+      spellSlots: [{ level: 3, max: 2, remaining: 2 }],
+    });
+    const focusSr15 = makeCombatant({
+      id: "fb-focus-sr15",
+      name: "Foco RM15",
+      team: "monsters",
+      kind: "monster",
+      position: { x: 6, y: 5 },
+      abilities: { str: 12, dex: 10, con: 14, int: 10, wis: 10, cha: 10 },
+      hp: 80,
+      bab: 3,
+      speed: 30,
+      attacks: [],
+      spellResistance: 15,
+    });
+    const otherNoSr = makeCombatant({
+      id: "fb-other-nosr",
+      name: "Ogro Sem RM",
+      team: "monsters",
+      kind: "monster",
+      position: { x: 7, y: 5 },
+      abilities: { str: 16, dex: 10, con: 14, int: 8, wis: 10, cha: 8 },
+      hp: 120,
+      bab: 4,
+      speed: 30,
+      attacks: [],
+      spellResistance: 0,
+    });
+
+    // Cenário A: Último alvo com RM (o foco!) morre durante a espera -> lote conclui 1x e Ogro Sem RM leva dano!
+    let combat = startCombat({
+      seed: 6161,
+      party: [caster],
+      monsters: [focusSr15, otherNoSr],
+      map: MAP,
+      interactiveRolls: { enabled: true, defaultTimeoutMs: 10_000, nowMs: 10_000 },
+    });
+    combat = resolveAllInitiative(combat, 10_000);
+    setActiveTurn(combat, caster.id);
+
+    const afterCast = applyAction(
+      combat,
+      { type: "cast", actorId: caster.id, spellId: "fireball", targetId: focusSr15.id },
+      { nowMs: 11_000 },
+    );
+    expect(
+      afterCast.combatants.find((c) => c.id === caster.id)!.spells.find((s) => s.id === "fireball")!.remaining,
+    ).toBe(1);
+    expect(afterCast.interactiveRolls!.pending).toHaveLength(1);
+    expect(afterCast.combatants.find((c) => c.id === otherNoSr.id)!.hp).toBe(120);
+
+    // Simula adjudicação do Mestre matando o foco durante a espera de RM
+    const mutated = structuredClone(afterCast);
+    const mutFocus = mutated.combatants.find((c) => c.id === focusSr15.id)!;
+    mutFocus.hp = -10;
+    addCondition(mutFocus, "dead");
+
+    const cancelledCount = reconcilePendingRollsOnState(mutated, 12_000);
+    expect(cancelledCount).toBe(1);
+    expect(mutated.interactiveRolls!.pending).toHaveLength(0);
+    expect(
+      mutated.interactiveRolls!.recentResolved.some(
+        (r) => r.status === "cancelled" && r.cancelReason === "target-dead",
+      ),
+    ).toBe(true);
+    expect(mutated.interactiveRolls!.pendingSpellSrBatches ?? {}).toEqual({});
+    // Ogro Sem RM sofreu a Bola de Fogo exatamente 1x e o slot continuou em 1!
+    const hpAfterSettle = mutated.combatants.find((c) => c.id === otherNoSr.id)!.hp;
+    expect(hpAfterSettle).toBeLessThan(120);
+    expect(
+      mutated.combatants.find((c) => c.id === caster.id)!.spells.find((s) => s.id === "fireball")!.remaining,
+    ).toBe(1);
+
+    // Re-chamar reconcile / expirePendingRolls após reload é 100% idempotente (zero dano/gasto duplicado!)
+    expect(reconcilePendingRollsOnState(mutated, 12_500)).toBe(0);
+    const afterExp = expirePendingRolls(mutated, 25_000);
+    expect(afterExp.changed).toBe(false);
+    expect(afterExp.combat.combatants.find((c) => c.id === otherNoSr.id)!.hp).toBe(hpAfterSettle);
+
+    // Cenário B: 2 alvos com RM + 1 sem RM -> 1º alvo RM morre (cancela só ele); 2º alvo RM expira por timeout 10s -> conclui 1x nos dois sobreviventes!
+    const secondSr = makeCombatant({
+      id: "fb-second-sr12",
+      name: "Drow RM12",
+      team: "monsters",
+      kind: "monster",
+      position: { x: 6, y: 6 },
+      abilities: { str: 10, dex: 12, con: 12, int: 12, wis: 10, cha: 10 },
+      hp: 120,
+      bab: 3,
+      speed: 30,
+      attacks: [],
+      spellResistance: 12,
+    });
+    let combatB = startCombat({
+      seed: 6162,
+      party: [caster],
+      monsters: [focusSr15, secondSr, otherNoSr],
+      map: MAP,
+      interactiveRolls: { enabled: true, defaultTimeoutMs: 10_000, nowMs: 10_000 },
+    });
+    combatB = resolveAllInitiative(combatB, 10_000);
+    setActiveTurn(combatB, caster.id);
+    const afterCastB = applyAction(
+      combatB,
+      { type: "cast", actorId: caster.id, spellId: "fireball", targetId: focusSr15.id },
+      { nowMs: 11_000 },
+    );
+    expect(afterCastB.interactiveRolls!.pending).toHaveLength(2);
+    const fB = afterCastB.combatants.find((c) => c.id === focusSr15.id)!;
+    fB.hp = -10;
+    addCondition(fB, "dead");
+    const recB = reconcileCombatPendingRolls(afterCastB, 12_000);
+    expect(recB.changed).toBe(true);
+    // Ainda aguarda o 2º alvo com RM; Ogro ainda em HP 120!
+    expect(recB.combat.interactiveRolls!.pending).toHaveLength(1);
+    expect(recB.combat.combatants.find((c) => c.id === otherNoSr.id)!.hp).toBe(120);
+    // Timeout de 10s no 2º alvo -> conclui o lote exatamente 1x!
+    const expB = expirePendingRolls(recB.combat, 22_000);
+    expect(expB.changed).toBe(true);
+    expect(expB.combat.interactiveRolls!.pending).toHaveLength(0);
+    expect(expB.combat.combatants.find((c) => c.id === otherNoSr.id)!.hp).toBeLessThan(120);
+
+    // Cenário C: Conjurador morre durante a espera de RM -> cancela TODOS os pedidos e descarta o lote sem causar dano!
+    let combatC = startCombat({
+      seed: 6163,
+      party: [caster],
+      monsters: [focusSr15, otherNoSr],
+      map: MAP,
+      interactiveRolls: { enabled: true, defaultTimeoutMs: 10_000, nowMs: 10_000 },
+    });
+    combatC = resolveAllInitiative(combatC, 10_000);
+    setActiveTurn(combatC, caster.id);
+    const afterCastC = applyAction(
+      combatC,
+      { type: "cast", actorId: caster.id, spellId: "fireball", targetId: focusSr15.id },
+      { nowMs: 11_000 },
+    );
+    const deadCaster = afterCastC.combatants.find((c) => c.id === caster.id)!;
+    deadCaster.hp = -10;
+    addCondition(deadCaster, "dead");
+    reconcilePendingRollsOnState(afterCastC, 12_000);
+    expect(afterCastC.interactiveRolls!.pending).toHaveLength(0);
+    expect(afterCastC.interactiveRolls!.pendingSpellSrBatches ?? {}).toEqual({});
+    expect(afterCastC.combatants.find((c) => c.id === otherNoSr.id)!.hp).toBe(120);
   });
 });

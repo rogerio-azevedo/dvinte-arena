@@ -11,6 +11,7 @@ import { effectiveSpellResistance } from "@/lib/rules/spells/p1b-rules";
 import { resolveAndValidateP1bTargets } from "@/lib/rules/spells/p1b-combat";
 import { penetrationBonus } from "@/lib/rules/combat/feats";
 import { hasCondition } from "@/lib/rules/conditions";
+import { combatantElevationFeet } from "@/lib/rules/terrain";
 import {
   enqueuePendingRoll,
   shouldPromptInteractiveRollForCombatant,
@@ -54,6 +55,13 @@ export interface SpellSrAdapterContext {
   isConstructCombatant: (target: Combatant) => boolean;
   isLivingCureTarget: (target: Combatant) => boolean;
   isTargetableEnemy: (target: Combatant) => boolean;
+  collectAreaDamageVictims: (
+    state: CombatState,
+    actor: Combatant,
+    focus: Combatant,
+    spell: SpellDef,
+    cl: number,
+  ) => Combatant[];
   collectAreaVictims: (state: CombatState, actor: Combatant, focus: Combatant, spell: SpellDef) => Combatant[];
   collectSleepVictims: (state: CombatState, actor: Combatant, focus: Combatant, spell: SpellDef, hdBudget: number, maxTargetHd?: number) => Combatant[];
   collectEnemyPenaltyFoes: (state: CombatState, actor: Combatant, radiusFeet: number) => Combatant[];
@@ -80,20 +88,35 @@ function isTargetEligibleForSrRoll(
   return { target, sr };
 }
 
+export interface InteractiveSpellSrPlan {
+  eligible: EligibleSrTarget[];
+  /** Todos os alvos legais selecionados no instante da conjuração (com ou sem RM), na ordem canônica. */
+  snapshotTargetIds: string[];
+  focusPosition?: { x: number; y: number };
+  focusElevationFeet?: number;
+}
+
 /**
- * Coleta os alvos que realmente exigem rolagem interativa de RM para a conjuração atual.
- * Ignora imunidades determinísticas (Imunidade à Magia, Escudo Arcano vs Mísseis Mágicos,
- * Proteção contra a Morte, tipo de criatura incompatível) e alvos com RM <= 0.
+ * Coleta os alvos legais da conjuração e filtra quais realmente exigem rolagem interativa de RM.
+ * Reutiliza a seleção canônica do motor (incluindo `chainSecondaryRadiusFeet`, AoE, multi-alvo P1B,
+ * `hdBudget`, etc.) para que NUNCA haja divergência entre pedidos de RM e execução da magia.
  */
-export function collectInteractiveSpellSrTargets(
+export function collectInteractiveSpellSrPlan(
   ctx: SpellSrAdapterContext,
-): EligibleSrTarget[] {
+): InteractiveSpellSrPlan {
   const { state, actor, spell, action, effectiveCl } = ctx;
   const seen = new Set<string>();
   const out: EligibleSrTarget[] = [];
+  const snapshotTargetIds: string[] = [];
+  const seenSnapshot = new Set<string>();
 
-  const pushIfEligible = (target: Combatant | undefined, includeAlly: boolean) => {
-    if (!target || seen.has(target.id)) return;
+  const recordTarget = (target: Combatant | undefined, includeAlly: boolean) => {
+    if (!target) return;
+    if (!seenSnapshot.has(target.id)) {
+      seenSnapshot.add(target.id);
+      snapshotTargetIds.push(target.id);
+    }
+    if (seen.has(target.id)) return;
     const item = isTargetEligibleForSrRoll(ctx, target, includeAlly);
     if (item) {
       seen.add(target.id);
@@ -102,18 +125,31 @@ export function collectInteractiveSpellSrTargets(
   };
 
   if (ctx.singleTargetAfterTouch) {
-    pushIfEligible(ctx.singleTargetAfterTouch, false);
-    return out;
+    recordTarget(ctx.singleTargetAfterTouch, false);
+    return {
+      eligible: out,
+      snapshotTargetIds,
+      focusPosition: { ...ctx.singleTargetAfterTouch.position },
+      focusElevationFeet: combatantElevationFeet(state.map, ctx.singleTargetAfterTouch),
+    };
   }
 
   const effect = getSpellEffect(spell.id);
-  if (!effect) return out;
+  if (!effect) return { eligible: out, snapshotTargetIds };
+
+  const focusFromAction = action.targetId
+    ? state.combatants.find((c) => c.id === action.targetId)
+    : undefined;
+  const focusPosition = focusFromAction ? { ...focusFromAction.position } : undefined;
+  const focusElevationFeet = focusFromAction
+    ? combatantElevationFeet(state.map, focusFromAction)
+    : undefined;
 
   switch (effect.kind) {
     case "magic-missile": {
-      const target = state.combatants.find((c) => c.id === action.targetId);
+      const target = focusFromAction;
       if (target && !ctx.hasMagicMissileShield(target)) {
-        pushIfEligible(target, false);
+        recordTarget(target, false);
       }
       break;
     }
@@ -126,37 +162,37 @@ export function collectInteractiveSpellSrTargets(
         if (validated.ok) {
           for (const t of validated.targets) {
             if (ctx.isUndeadCombatant(t)) {
-              if (t.team !== actor.team) pushIfEligible(t, false);
+              if (t.team !== actor.team) recordTarget(t, false);
             } else if (ctx.isLivingCureTarget(t)) {
-              pushIfEligible(t, true);
+              recordTarget(t, true);
             }
           }
         }
       } else {
-        const target = state.combatants.find((c) => c.id === action.targetId) ?? actor;
+        const target = focusFromAction ?? actor;
         // Contra morto-vivo em alvo único, o ataque de toque corre antes da RM (tratado pós-toque!)
         if (!ctx.isUndeadCombatant(target) && ctx.isLivingCureTarget(target)) {
-          pushIfEligible(target, true);
+          recordTarget(target, true);
         }
       }
       break;
     }
 
     case "buff": {
-      const primaryTarget = state.combatants.find((c) => c.id === action.targetId) ?? actor;
+      const primaryTarget = focusFromAction ?? actor;
       if (effect.p1bMechanic === "spell-resistance") {
-        pushIfEligible(primaryTarget, true);
+        recordTarget(primaryTarget, true);
       }
       if (effect.enemyPenalty && effect.alliesInRadiusFeet) {
         for (const foe of ctx.collectEnemyPenaltyFoes(state, actor, effect.alliesInRadiusFeet)) {
-          pushIfEligible(foe, false);
+          recordTarget(foe, false);
         }
       }
       break;
     }
 
     case "ray-or-touch": {
-      const target = state.combatants.find((c) => c.id === action.targetId);
+      const target = focusFromAction;
       if (!target) break;
       if (effect.undeadOnly && !ctx.isUndeadCombatant(target)) break;
       if (effect.negativeEnergy && ctx.isConstructCombatant(target)) break;
@@ -167,22 +203,22 @@ export function collectInteractiveSpellSrTargets(
       ) {
         break;
       }
-      pushIfEligible(target, false);
+      recordTarget(target, false);
       break;
     }
 
     case "area-damage": {
-      const focus = state.combatants.find((c) => c.id === action.targetId);
+      const focus = focusFromAction;
       if (!focus) break;
-      const victims = ctx.collectAreaVictims(state, actor, focus, spell);
+      const victims = ctx.collectAreaDamageVictims(state, actor, focus, spell, effectiveCl);
       for (const enemy of victims) {
-        pushIfEligible(enemy, false);
+        recordTarget(enemy, false);
       }
       break;
     }
 
     case "control": {
-      const focus = state.combatants.find((c) => c.id === action.targetId);
+      const focus = focusFromAction;
       if (!focus) break;
       if (effect.hdBudget) {
         const victims = ctx.collectSleepVictims(
@@ -194,7 +230,7 @@ export function collectInteractiveSpellSrTargets(
           effect.maxTargetHd,
         );
         for (const victim of victims) {
-          pushIfEligible(victim, true);
+          recordTarget(victim, true);
         }
       } else {
         const targets =
@@ -205,7 +241,7 @@ export function collectInteractiveSpellSrTargets(
           const hd = Math.max(1, Math.round(target.maxHp / (effect.colorSpray ? 5 : 4)));
           if (effect.humanoidOnly && !creatureType.includes("humanoid")) continue;
           if (effect.maxTargetHd && hd > effect.maxTargetHd) continue;
-          pushIfEligible(target, false);
+          recordTarget(target, false);
         }
       }
       break;
@@ -216,12 +252,12 @@ export function collectInteractiveSpellSrTargets(
         const validated = resolveAndValidateP1bTargets(state, actor, spell, action, effectiveCl);
         if (validated.ok) {
           for (const t of validated.targets) {
-            pushIfEligible(t, true);
+            recordTarget(t, true);
           }
         }
       } else if (effect.p1bMechanic) {
-        const target = state.combatants.find((c) => c.id === action.targetId) ?? actor;
-        pushIfEligible(target, true);
+        const target = focusFromAction ?? actor;
+        recordTarget(target, true);
       }
       break;
     }
@@ -230,7 +266,18 @@ export function collectInteractiveSpellSrTargets(
       break;
   }
 
-  return out;
+  return {
+    eligible: out,
+    snapshotTargetIds,
+    ...(focusPosition ? { focusPosition } : {}),
+    ...(focusElevationFeet !== undefined ? { focusElevationFeet } : {}),
+  };
+}
+
+export function collectInteractiveSpellSrTargets(
+  ctx: SpellSrAdapterContext,
+): EligibleSrTarget[] {
+  return collectInteractiveSpellSrPlan(ctx).eligible;
 }
 
 /**
@@ -246,7 +293,8 @@ export function tryEnqueueInteractiveSpellSr(
   if (!shouldPromptInteractiveRollForCombatant(state, actor)) return null;
   if (hasCondition(actor, "dead") || actor.hp <= -10) return null;
 
-  const eligible = collectInteractiveSpellSrTargets(ctx);
+  const plan = collectInteractiveSpellSrPlan(ctx);
+  const eligible = plan.eligible;
   if (eligible.length === 0) return null;
 
   const groupId = `sr:${spell.id}:${actor.id}:r${state.round}:${ir.nextSeq}`;
@@ -266,6 +314,11 @@ export function tryEnqueueInteractiveSpellSr(
     action: structuredClone(action),
     hostileCast,
     ...(ctx.singleTargetAfterTouch ? { touchAlreadyHit: true } : {}),
+    ...(plan.focusPosition ? { focusPosition: plan.focusPosition } : {}),
+    ...(plan.focusElevationFeet !== undefined
+      ? { focusElevationFeet: plan.focusElevationFeet }
+      : {}),
+    ...(plan.snapshotTargetIds.length > 0 ? { snapshotTargetIds: plan.snapshotTargetIds } : {}),
     srOutcomes: {},
     pendingTargetIds: eligible.map((e) => e.target.id),
   };

@@ -60,6 +60,8 @@ import {
 import {
   applyExplorationOutcome,
   expireExplorationPendingRolls,
+  getExplorationTarget,
+  hasPendingExplorationTrapRolls,
   parseExplorationState,
   requestExplorationCheck,
   resolveExplorationPendingRoll,
@@ -703,6 +705,26 @@ export function transition(
     const hero = save.party.find((h) => h.ownerId === actor);
     requireRule(hero, "denied");
     requireRule(save.phase !== "combat", "conflict");
+    const targetSpec = getExplorationTarget(cmd.targetId);
+    requireRule(targetSpec, "invalid");
+    const actorKey = targetSpec.attemptPolicy === "once-per-party" ? "party" : hero.id;
+    const existingPendingForSlot = (save.exploration?.pendingRolls ?? []).find(
+      (r) =>
+        r.status === "pending" &&
+        r.continuation.kind === "exploration-skill-check" &&
+        r.continuation.targetId === targetSpec.id &&
+        r.continuation.actorKey === actorKey,
+    );
+    if (existingPendingForSlot && existingPendingForSlot.continuation.kind === "exploration-skill-check") {
+      // Mesmo (target, actorKey, actionId, herói): idempotente sem renovar prazo; outra opção/herói concorrente -> conflito 409!
+      if (
+        existingPendingForSlot.continuation.actionId === cmd.actionId &&
+        existingPendingForSlot.continuation.characterId === hero.id
+      ) {
+        return save;
+      }
+      throw new CampaignError("conflict");
+    }
     next = requestExplorationCheck(
       save,
       {
@@ -778,6 +800,7 @@ export function transition(
   } else if (cmd.type === "explore-apply-outcome") {
     requireRule(host, "denied");
     requireRule(save.phase === "chapter_scene", "conflict");
+    requireRule(!hasPendingExplorationTrapRolls(save), "conflict");
     next = applyExplorationOutcome(save, { targetId: cmd.targetId }, now);
   } else if (cmd.type === "camp-move") {
     const hero = save.party.find((h) => h.ownerId === actor);
@@ -835,6 +858,7 @@ export function transition(
     requireRule(host, "denied");
     switch (cmd.type) {
       case "start":
+        requireRule(!hasPendingExplorationTrapRolls(save), "conflict");
         requireRule(
           save.phase === "chapter_intro" || save.phase === "chapter_scene",
         );
@@ -849,6 +873,7 @@ export function transition(
         next = restartChapterFromCheckpoint(save, now, options?.interactiveRolls);
         break;
       case "chapter":
+        requireRule(!hasPendingExplorationTrapRolls(save), "conflict");
         requireRule(
           save.phase === "chapter_complete" &&
             !save.completedChapterIds.includes(cmd.chapterId),
@@ -856,12 +881,15 @@ export function transition(
         next = openChapterIntro(save, cmd.chapterId, now);
         break;
       case "advance":
+        requireRule(!hasPendingExplorationTrapRolls(save), "conflict");
         next = advance(save, now);
         break;
       case "choice":
+        requireRule(!hasPendingExplorationTrapRolls(save), "conflict");
         next = chooseJourneyOption(save, cmd.optionId, now);
         break;
       case "skip":
+        requireRule(!hasPendingExplorationTrapRolls(save), "conflict");
         next = skipOptionalEncounter(save, now);
         break;
       case "explore-start":

@@ -46,9 +46,11 @@ import {
   enqueueDyingStabilizeRoll,
   enqueuePendingRoll,
   hasBlockingPendingRolls,
+  hasReadyPendingSpellSrBatches,
   initializeInteractiveInitiative,
   listExpiredRollActions,
   reconcilePendingRollsOnState,
+  registerDefaultInteractiveCombatHooks,
   resolveInteractiveRollAction,
   saveBannerText,
   shouldPromptInteractiveRollForCombatant,
@@ -447,6 +449,12 @@ export interface ApplyActionOptions {
   srPreResolvedOutcomes?: Record<string, "passed" | "resisted">;
   /** Quando true, o ataque de toque (ex.: Cure vs morto-vivo) já acertou antes da RM. */
   srTouchAlreadyHit?: boolean;
+  /** Posição congelada do foco no momento da conjuração (sobrevive se o foco morrer durante a espera de RM). */
+  srBatchFocusPosition?: { x: number; y: number };
+  /** Elevação congelada do foco no momento da conjuração. */
+  srBatchFocusElevationFeet?: number;
+  /** Snapshot ordenado de alvos legais escolhidos na conjuração (impede divergência pós-RM). */
+  srBatchSnapshotTargetIds?: string[];
 }
 
 let activeActionOptions: ApplyActionOptions | undefined;
@@ -6569,6 +6577,99 @@ export function areaVictims(state: CombatState, actor: Combatant, focus: Combata
   });
 }
 
+/**
+ * Seleção canônica única de vítimas para magias `effect.kind === "area-damage"` (incluindo
+ * `chainSecondaryRadiusFeet` como Corrente de Relâmpagos com ordem determinística, limite `cl`
+ * e linha de efeito, além de explosões/linhas/cones via `areaVictims`).
+ * Compartilhada entre `tryEnqueueInteractiveSpellSr` e `resolveSpellEffect` para garantir
+ * paridade exata (zero dados para não-alvo e exatamente 1 RM por alvo legal).
+ */
+export function collectAreaDamageSpellVictims(
+  state: CombatState,
+  actor: Combatant,
+  focus: Combatant | null,
+  spell: ReturnType<typeof getSpell>,
+  cl: number,
+  opts?: {
+    focusPosition?: { x: number; y: number };
+    focusElevationFeet?: number;
+    snapshotTargetIds?: readonly string[];
+  },
+): Combatant[] {
+  const effect = getSpellEffect(spell.id);
+  if (!effect || effect.kind !== "area-damage") return [];
+
+  if (opts?.snapshotTargetIds && opts.snapshotTargetIds.length > 0) {
+    const out: Combatant[] = [];
+    for (const id of opts.snapshotTargetIds) {
+      const unit = state.combatants.find((c) => c.id === id);
+      if (!unit) continue;
+      if (unit.team === actor.team || !isTargetableEnemy(unit)) continue;
+      out.push(unit);
+    }
+    return out;
+  }
+
+  const anchorPos = opts?.focusPosition ?? focus?.position;
+  if (!anchorPos) return [];
+  const anchorFlight: Combatant["flight"] =
+    opts?.focusElevationFeet !== undefined
+      ? focus?.flight
+        ? { ...focus.flight, elevationFeet: opts.focusElevationFeet }
+        : opts.focusElevationFeet > elevationAt(state.map, anchorPos)
+          ? {
+              schemaVersion: 1,
+              mode: "flying",
+              elevationFeet: opts.focusElevationFeet,
+              headingDeg: 0,
+              forwardMovedThisTurnFeet: 0,
+              levelFeetSinceDescent: 0,
+              straightFeetSinceTurn: 0,
+            }
+          : undefined
+      : focus?.flight;
+  const focusAnchor: Combatant = focus
+    ? {
+        ...focus,
+        position: { ...anchorPos },
+        ...(anchorFlight ? { flight: anchorFlight } : {}),
+      }
+    : {
+        ...actor,
+        id: "__sr_focus_anchor__",
+        position: { ...anchorPos },
+        ...(anchorFlight ? { flight: anchorFlight } : {}),
+      };
+
+  if (effect.chainSecondaryRadiusFeet) {
+    const out: Combatant[] = [];
+    if (focus && focus.team !== actor.team && isTargetableEnemy(focus)) {
+      out.push(focus);
+    }
+    const secondaries = state.combatants
+      .filter(
+        (enemy) =>
+          enemy.id !== focus?.id &&
+          enemy.team !== actor.team &&
+          isTargetableEnemy(enemy) &&
+          combatDistanceFeet(state, focusAnchor, enemy) <= effect.chainSecondaryRadiusFeet! &&
+          hasCombatantLineOfEffect(state, focusAnchor, enemy),
+      )
+      .sort((a, b) => {
+        const distDiff =
+          combatDistanceFeet(state, focusAnchor, a) -
+          combatDistanceFeet(state, focusAnchor, b);
+        if (distDiff !== 0) return distDiff;
+        return a.id.localeCompare(b.id);
+      })
+      .slice(0, Math.max(1, cl));
+    out.push(...secondaries);
+    return out;
+  }
+
+  return areaVictims(state, actor, focusAnchor, spell);
+}
+
 /** Fatia estrita: destruição positiva e repreensão negativa; fuga, comando
  * e repreensão de unidade aérea exigem contrato adicional. */
 function supportedTurningCandidates(state: CombatState, actor: Combatant, greater = false): TurningCandidate[] | null {
@@ -6961,6 +7062,8 @@ function resolveSpell(
           (spell.target === "area" &&
             (spell.id === "silence"
               ? spellTarget.team !== actor.team
+              : getSpellEffect(spell.id)?.kind === "area-damage"
+              ? collectAreaDamageSpellVictims(state, actor, spellTarget, spell, effectiveCl).length > 0
               : areaVictims(state, actor, spellTarget, spell).length > 0))),
     ) ||
       Boolean(
@@ -7005,6 +7108,8 @@ function resolveSpell(
       isConstructCombatant,
       isLivingCureTarget,
       isTargetableEnemy,
+      collectAreaDamageVictims: (st, act, foc, sp, clVal) =>
+        collectAreaDamageSpellVictims(st, act, foc, sp, clVal),
       collectAreaVictims: areaVictims,
       collectSleepVictims: (st, act, focus, sp, hdBudget, maxTargetHd) => {
         const strict = usesSrdSleepAllocation(st);
@@ -7421,6 +7526,8 @@ function resolveSpellEffect(
             isConstructCombatant,
             isLivingCureTarget,
             isTargetableEnemy,
+            collectAreaDamageVictims: (st, act, foc, sp, clVal) =>
+              collectAreaDamageSpellVictims(st, act, foc, sp, clVal),
             collectAreaVictims: areaVictims,
             collectSleepVictims: () => [],
             collectEnemyPenaltyFoes: () => [],
@@ -8242,11 +8349,12 @@ function resolveSpellEffect(
   }
 
   if (effect.kind === "area-damage") {
-    const focus = state.combatants.find((c) => c.id === action.targetId);
-    if (!focus) throw new Error("Alvo inválido");
+    const focus = state.combatants.find((c) => c.id === action.targetId) ?? null;
+    const focusPos = activeActionOptions?.srBatchFocusPosition ?? focus?.position;
+    if (!focus && !focusPos) throw new Error("Alvo inválido");
 
-    if (effect.createsDifficultTerrain) {
-      const cells = collectBurstCells(state, focus.position, spell.radiusFeet ?? 20);
+    if (effect.createsDifficultTerrain && focusPos) {
+      const cells = collectBurstCells(state, focusPos, spell.radiusFeet ?? 20);
       state.zones = [
         ...(state.zones ?? []),
         {
@@ -8265,21 +8373,11 @@ function resolveSpellEffect(
       });
     }
 
-    const victims = effect.chainSecondaryRadiusFeet
-      ? [
-          focus,
-          ...state.combatants
-            .filter(
-              (enemy) =>
-                enemy.id !== focus.id &&
-                enemy.team !== actor.team &&
-                isTargetableEnemy(enemy) &&
-                combatDistanceFeet(state, focus, enemy) <= effect.chainSecondaryRadiusFeet!,
-            )
-            .sort((a, b) => combatDistanceFeet(state, focus, a) - combatDistanceFeet(state, focus, b))
-            .slice(0, cl),
-        ]
-      : areaVictims(state, actor, focus, spell);
+    const victims = collectAreaDamageSpellVictims(state, actor, focus, spell, cl, {
+      focusPosition: activeActionOptions?.srBatchFocusPosition,
+      focusElevationFeet: activeActionOptions?.srBatchFocusElevationFeet,
+      snapshotTargetIds: activeActionOptions?.srBatchSnapshotTargetIds,
+    });
 
     const rollBaseDamage = (): { dice: DieRoll[]; total: number; secondaryTotal?: number } => {
       const dice: DieRoll[] = [];
@@ -8328,7 +8426,9 @@ function resolveSpellEffect(
       }
       if (spellResisted(state, castActor, enemy, rng, false, spell.id)) continue;
       const rolled = shared ?? rollBaseDamage();
-      const isChainSecondary = Boolean(effect.chainSecondaryRadiusFeet && enemy.id !== focus.id);
+      const isChainSecondary = Boolean(
+        effect.chainSecondaryRadiusFeet && enemy.id !== (focus?.id ?? action.targetId),
+      );
       let primaryDmg = isChainSecondary ? Math.floor(rolled.total / 2) : rolled.total;
       let secondaryDmg = rolled.secondaryTotal ?? 0;
       const blinkMult = blinkAreaDamageMultiplier(state, enemy, effect.damageType);
@@ -13302,7 +13402,7 @@ function applyActionImpl(
     return next;
   }
 
-  reconcilePendingRollsOnState(next, options.nowMs);
+  reconcilePendingRollsOnState(next, options.nowMs, { rng, hooks: interactiveHooks() });
   if (hasBlockingPendingRolls(next)) {
     throw new Error("Há uma rolagem pendente aguardando resolução antes de continuar.");
   }
@@ -14637,7 +14737,7 @@ function applyActionImpl(
     }
   }
 
-  reconcilePendingRollsOnState(next, options.nowMs);
+  reconcilePendingRollsOnState(next, options.nowMs, { rng, hooks: interactiveHooks() });
   next.rngState = rng.state();
   checkEnd(next);
   if (
@@ -15191,6 +15291,11 @@ function interactiveHooks(): InteractiveCombatHooks {
         bypassInteractivePrompt: false,
         srPreResolvedOutcomes: batch.srOutcomes,
         ...(batch.touchAlreadyHit ? { srTouchAlreadyHit: true } : {}),
+        ...(batch.focusPosition ? { srBatchFocusPosition: batch.focusPosition } : {}),
+        ...(batch.focusElevationFeet !== undefined
+          ? { srBatchFocusElevationFeet: batch.focusElevationFeet }
+          : {}),
+        ...(batch.snapshotTargetIds ? { srBatchSnapshotTargetIds: batch.snapshotTargetIds } : {}),
       };
       try {
         resolveSpellEffect(
@@ -15369,7 +15474,10 @@ function interactiveHooks(): InteractiveCombatHooks {
       finishParalyzedTurn(state, actor, broken, rng);
     },
     reconcileAfterStateChange: (state, rng) => {
-      reconcilePendingRollsOnState(state, activeActionOptions?.nowMs);
+      reconcilePendingRollsOnState(state, activeActionOptions?.nowMs, {
+        rng,
+        hooks: interactiveHooks(),
+      });
       if (state.status === "active") {
         reconcileShieldOtherLinks(state, (ev) => log(state, ev));
         reconcileAntimagicFlightSuppression(state, rng, flightHooks());
@@ -15387,6 +15495,44 @@ function interactiveHooks(): InteractiveCombatHooks {
  * Expira pedidos de rolagem pendentes cujo prazo (10s) venceu, usando EXATAMENTE o mesmo
  * caminho canônico (`applyAction` com `rollResolutionSource: "timeout"`). Idempotente.
  */
+registerDefaultInteractiveCombatHooks(interactiveHooks);
+
+/**
+ * Reconcilia pedidos pendentes e liquida lotes de RM prontos após mutações externas (ex.: adjudicação do Mestre
+ * que abate um alvo enquanto outros alvos da magia permanecem vivos), preservando RNG e idempotência.
+ */
+export function reconcileCombatPendingRolls(
+  state: CombatState,
+  nowMs?: number,
+  options: Omit<ApplyActionOptions, "rollResolutionSource" | "nowMs"> = {},
+): { combat: CombatState; changed: boolean } {
+  if (state.status !== "active" || !state.interactiveRolls?.enabled) {
+    return { combat: state, changed: false };
+  }
+  const hadPending = state.interactiveRolls.pending.length;
+  const hadReady = hasReadyPendingSpellSrBatches(state);
+  if (hadPending === 0 && !hadReady) {
+    return { combat: state, changed: false };
+  }
+  const next = cloneState(state);
+  const rng = restoreRng(next.rngState);
+  const prevOpts = activeActionOptions;
+  activeActionOptions = { ...options, nowMs };
+  try {
+    const cancelled = reconcilePendingRollsOnState(next, nowMs, {
+      rng,
+      hooks: interactiveHooks(),
+    });
+    const changed = cancelled > 0 || hadReady;
+    if (!changed) return { combat: state, changed: false };
+    next.rngState = rng.state();
+    checkEnd(next);
+    return { combat: next, changed: true };
+  } finally {
+    activeActionOptions = prevOpts;
+  }
+}
+
 export function expirePendingRolls(
   state: CombatState,
   nowMs: number,
@@ -15395,11 +15541,14 @@ export function expirePendingRolls(
   if (state.status !== "active" || !state.interactiveRolls?.enabled) {
     return { combat: state, changed: false, resolvedIds: [] };
   }
-  const actions = listExpiredRollActions(state, nowMs);
+  const reconciled = reconcileCombatPendingRolls(state, nowMs, options);
+  let cur = reconciled.combat;
+  let changed = reconciled.changed;
+
+  const actions = listExpiredRollActions(cur, nowMs);
   if (actions.length === 0) {
-    return { combat: state, changed: false, resolvedIds: [] };
+    return { combat: cur, changed, resolvedIds: [] };
   }
-  let cur = state;
   const resolvedIds: string[] = [];
   for (const act of actions) {
     if (cur.status !== "active") break;
@@ -15413,8 +15562,9 @@ export function expirePendingRolls(
       nowMs,
     });
     if (act.rollRequestId) resolvedIds.push(act.rollRequestId);
+    changed = true;
   }
-  return { combat: cur, changed: resolvedIds.length > 0, resolvedIds };
+  return { combat: cur, changed, resolvedIds };
 }
 
 function sequenceEqual(a?: FullAttackSequenceStep[], b?: FullAttackSequenceStep[]): boolean {

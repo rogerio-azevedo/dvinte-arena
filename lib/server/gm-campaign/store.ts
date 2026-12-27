@@ -100,7 +100,10 @@ import {
   PC_LEASE_CONTROLLER_LABELS,
   resolveActorControl,
 } from "@/lib/game/gm-campaign/pc-control";
-import { projectSessionSnapshot } from "@/lib/game/gm-campaign/projection";
+import {
+  buildCombatRollEventPayload,
+  projectSessionSnapshot,
+} from "@/lib/game/gm-campaign/projection";
 import { npcPortraitUrls } from "@/lib/game/gm-campaign/organizer";
 import {
   DEFAULT_GM_CAMPAIGN_SETTINGS,
@@ -124,7 +127,14 @@ import {
   type GmSessionSnapshot,
   type PlayerSessionSnapshot,
 } from "@/lib/game/gm-campaign/types";
-import { applyAction, currentActor, expirePendingRolls, resolvePreparedSceneBuff, type ApplyActionOptions } from "@/lib/rules/combat/engine";
+import {
+  applyAction,
+  currentActor,
+  expirePendingRolls,
+  reconcileCombatPendingRolls,
+  resolvePreparedSceneBuff,
+  type ApplyActionOptions,
+} from "@/lib/rules/combat/engine";
 import {
   DEFAULT_INTERACTIVE_ROLL_TIMEOUT_MS,
   applyGmRollTimerControl,
@@ -2123,18 +2133,9 @@ export async function expireGmSessionPendingRollsIfDue(
                 visibility: "public",
                 kind: "combat",
                 summary: ev.message,
-                payload: {
-                  ...(ev.actorId ? { actorId: ev.actorId } : {}),
-                  ...(ev.targetId ? { targetId: ev.targetId } : {}),
-                  ...(ev.rollRequestId ? {
-                    rollRequestId: ev.rollRequestId,
-                    rollSave: ev.type === "save" || Boolean(ev.saveType),
-                    rollSourceSensitive: Boolean(syncedRun.combat.interactiveRolls?.recentResolved.find(r =>
-                      r.id === ev.rollRequestId && (r.sourceHiddenFromPlayers || (r.kind === "save" && r.dcVisibility !== "public")))),
-                  } : {}),
+                payload: buildCombatRollEventPayload(ev, syncedRun.combat, {
                   resolutionSource: "timeout",
-                  ...(ev.fallbackNoticePt ? { fallbackNoticePt: ev.fallbackNoticePt } : {}),
-                },
+                }),
               });
             }
             await appendEvent(tx, {
@@ -3939,18 +3940,9 @@ export async function executeGmSessionCommand(
                 kind: "combat",
                 actorUserId: userId,
                 summary: ev.message,
-                payload: {
-                  ...(ev.actorId ? { actorId: ev.actorId } : {}),
-                  ...(ev.targetId ? { targetId: ev.targetId } : {}),
-                  ...(ev.rollRequestId ? {
-                    rollRequestId: ev.rollRequestId,
-                    rollSave: ev.type === "save" || Boolean(ev.saveType),
-                    rollSourceSensitive: Boolean(syncedRun.combat.interactiveRolls?.recentResolved.find(r =>
-                      r.id === ev.rollRequestId && (r.sourceHiddenFromPlayers || (r.kind === "save" && r.dcVisibility !== "public")))),
-                  } : {}),
+                payload: buildCombatRollEventPayload(ev, syncedRun.combat, {
                   resolutionSource: ev.resolutionSource ?? resolvedSource,
-                  ...(ev.fallbackNoticePt ? { fallbackNoticePt: ev.fallbackNoticePt } : {}),
-                },
+                }),
               });
             }
           }
@@ -4466,11 +4458,8 @@ export async function executeGmSessionCommand(
               summary: leaseEntry
                 ? `[${PC_LEASE_CONTROLLER_LABELS[leaseEntry.lease.controller]} · ${leaseEntry.unitName}] ${ev.message}`
                 : ev.message,
-              payload: {
-                ...(ev.actorId ? { actorId: ev.actorId } : {}),
-                ...(ev.targetId ? { targetId: ev.targetId } : {}),
+              payload: buildCombatRollEventPayload(ev, syncedRun.combat, {
                 resolutionSource: ev.resolutionSource ?? "delegated",
-                ...(ev.fallbackNoticePt ? { fallbackNoticePt: ev.fallbackNoticePt } : {}),
                 ...(leaseEntry
                   ? {
                       controlAttribution: {
@@ -4483,7 +4472,7 @@ export async function executeGmSessionCommand(
                       },
                     }
                   : {}),
-              },
+              }),
             });
           }
           break;
@@ -4906,6 +4895,15 @@ export async function executeGmSessionCommand(
             400,
           );
         }
+        const preReconcileLogLen = result.run.combat.log.length;
+        const reconciled = reconcileCombatPendingRolls(
+          result.run.combat,
+          nowMs,
+          combatApplyOpts(result.run),
+        );
+        if (reconciled.changed) {
+          result.run = { ...result.run, combat: reconciled.combat };
+        }
         const syncedRun = syncRunAooClock(syncRunVisionMemory(result.run), camp.settings, now);
         await tx
           .update(gmEncounterRun)
@@ -4925,6 +4923,18 @@ export async function executeGmSessionCommand(
             reason: cmd.intervention.reason,
           },
         });
+        const settledEvents = syncedRun.combat.log.slice(preReconcileLogLen);
+        for (const ev of settledEvents) {
+          await appendEvent(tx, {
+            campaignId,
+            sessionId,
+            visibility: "public",
+            kind: "combat",
+            actorUserId: userId,
+            summary: ev.message,
+            payload: buildCombatRollEventPayload(ev, syncedRun.combat),
+          });
+        }
         break;
       }
 

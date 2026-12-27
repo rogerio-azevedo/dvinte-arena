@@ -39,6 +39,13 @@ function sanitizeTextAgainstHidden(
   return out;
 }
 
+function scrubSecretDcFromText(text: string): string {
+  return text
+    .replace(/\bCD\s*\d+/gi, "CD oculta")
+    .replace(/\b(?:Resistência(?:\s+à\s+Magia)?|RM)\s*\d+/gi, "RM oculta")
+    .replace(/\(\s*\d+\s+contra\s+(?:Resistência\s+)?\d+\s*\)/gi, "");
+}
+
 function isRequestOwnerViewer(
   req: PendingRollRequest,
   opts: RollProjectionOptions,
@@ -80,13 +87,25 @@ function projectSingleRequest(
     return null;
   }
 
+  // Em Fog, pedidos de RM cujo alvo (`sourceActorId`) está oculto não devem vazar contagem/presença para terceiros
+  if (
+    opts.viewerRole === "player" &&
+    !isOwner &&
+    req.kind === "spell-resistance" &&
+    req.sourceActorId &&
+    hiddenIds.has(req.sourceActorId)
+  ) {
+    return null;
+  }
+
   // Allowlist pública: não serializar dados internos, mesmo se novos campos forem adicionados.
   const sourceHidden = Boolean(req.sourceHiddenFromPlayers) ||
     Boolean(req.sourceActorId && hiddenIds.has(req.sourceActorId));
   const privateDc = req.kind !== "initiative" && req.dcVisibility !== "public";
   const cloned: PendingRollRequest = {
     id: req.id, version: req.version, schemaVersion: req.schemaVersion,
-    kind: req.kind, subkind: req.subkind,
+    kind: req.kind,
+    ...(sourceHidden ? {} : { subkind: req.subkind }),
     actorId: req.actorId, actorName: req.actorName,
     actorTokenId: req.actorTokenId, actorPortrait: structuredClone(req.actorPortrait),
     isCompanion: req.isCompanion,
@@ -95,13 +114,15 @@ function projectSingleRequest(
     dieSides: req.dieSides, dieCount: req.dieCount, bonus: req.bonus,
     modifiers: req.modifiers.map(m => ({ label: sourceHidden ? "Modificador" : m.label, value: m.value })),
     ...(!privateDc ? { dc: req.dc } : {}),
-    dcVisibility: req.dcVisibility, saveType: req.saveType, chancePercent: req.chancePercent,
+    dcVisibility: req.dcVisibility,
+    ...(sourceHidden && req.kind !== "save" ? {} : { saveType: req.saveType }),
+    chancePercent: req.chancePercent,
     ...(!sourceHidden ? { sourceActorId: req.sourceActorId, sourceActorName: req.sourceActorName } : {
       sourceHiddenFromPlayers: true, sourceActorName: "Origem oculta",
     }),
-    title: sourceHidden ? "Role seu teste" : privateDc ? req.title.replace(/CD\s*\d+/gi, "CD oculta") : req.title,
+    title: sourceHidden ? "Role seu teste" : privateDc ? scrubSecretDcFromText(req.title) : req.title,
     narrative: sourceHidden ? "Origem oculta — role para resolver o teste." :
-      privateDc ? req.narrative.replace(/CD\s*\d+/gi, "CD oculta") : req.narrative,
+      privateDc ? scrubSecretDcFromText(req.narrative) : req.narrative,
     ...(!sourceHidden && !privateDc ? { tooltip: req.tooltip } : {}),
     createdAtMs: req.createdAtMs, availableAtMs: req.availableAtMs,
     deadlineAtMs: req.deadlineAtMs, remainingMsWhenPaused: req.remainingMsWhenPaused,
@@ -112,13 +133,19 @@ function projectSingleRequest(
   };
   if (req.result) {
     const r = req.result;
+    const bonusTxt = r.bonus >= 0 ? `+ ${r.bonus}` : `− ${Math.abs(r.bonus)}`;
+    const safeSummaryPt = sourceHidden
+      ? `${req.actorName}: teste ${r.passed === undefined ? "resolvido" : r.passed ? "bem-sucedido" : "falhou"}.`
+      : privateDc
+        ? req.kind === "spell-resistance" && isOwner
+          ? `${req.actorName}: ${r.passed ? "superou" : "não superou"} a Resistência à Magia (d20 ${r.natural} ${bonusTxt} = ${r.total}).`
+          : `${req.actorName}: teste ${r.passed === undefined ? "resolvido" : r.passed ? "bem-sucedido" : "falhou"}.`
+        : sanitizeTextAgainstHidden(r.summaryPt, hiddenIds, hiddenNames);
     cloned.result = {
       naturalRolls: [...r.naturalRolls], natural: r.natural, bonus: r.bonus, total: r.total,
       ...(!privateDc ? { dc: r.dc } : {}),
       natural20: r.natural20, natural1: r.natural1, passed: r.passed,
-      summaryPt: sourceHidden || privateDc ?
-        `${req.actorName}: teste ${r.passed === undefined ? "resolvido" : r.passed ? "bem-sucedido" : "falhou"}.` :
-        sanitizeTextAgainstHidden(r.summaryPt, hiddenIds, hiddenNames),
+      summaryPt: safeSummaryPt,
       ...(!sourceHidden && !privateDc ? { opponentRoll: r.opponentRoll, opponentBonus: r.opponentBonus, opponentTotal: r.opponentTotal, rerolls: r.rerolls } : {}),
       tieBreakerRoll: r.tieBreakerRoll, fallbackLabelPt: r.fallbackLabelPt,
     };
@@ -152,6 +179,8 @@ function projectSingleRequest(
     } else if (isPvpEnemySource && req.kind === "spell-resistance") {
       // Em PvP, não expõe o valor exato de RM do oponente nem na solicitação nem no resultado
       delete cloned.dc;
+      cloned.title = scrubSecretDcFromText(cloned.title);
+      cloned.narrative = scrubSecretDcFromText(cloned.narrative);
       if (cloned.result) {
         delete cloned.result.dc;
         const bonusTxt =

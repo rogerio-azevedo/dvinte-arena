@@ -104,12 +104,18 @@ function transition(save: CampaignSaveV1, progress: CampaignJourneyProgress, sta
   }, timestamp);
 }
 
+function hasPendingTrapRoll(save: CampaignSaveV1): boolean {
+  return Boolean(save.exploration?.pendingTrapRolls?.some((r) => r.status === "pending"));
+}
+
 export function advanceJourneyScene(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
+  if (hasPendingTrapRoll(save)) return save;
   const progress = journeyProgress(save), stage = journeyStage(save);
   if (save.phase !== "chapter_scene" || !progress || progress.completed || stage?.kind !== "scene") return save;
   return transition(save, progress, stage, stage.nextStageId, stage.event, timestamp);
 }
 export function chooseJourneyOption(save: CampaignSaveV1, optionId: string, timestamp?: string): CampaignSaveV1 {
+  if (hasPendingTrapRoll(save)) return save;
   const progress = journeyProgress(save), stage = journeyStage(save);
   if (save.phase !== "chapter_scene" || !progress || progress.completed || stage?.kind !== "choice" || progress.choices[stage.id]) return save;
   const option = stage.options.find((item) => item.id === optionId);
@@ -134,6 +140,7 @@ function hasPendingStageRoute(save: CampaignSaveV1, chapterId: string, stageId: 
 }
 
 export function skipOptionalEncounter(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
+  if (hasPendingTrapRoll(save)) return save;
   const progress = journeyProgress(save), stage = journeyStage(save);
   if (!progress || progress.completed || stage?.kind !== "encounter" || !stage.optional || progress.rewards[stage.encounter.id]) return save;
   if (save.phase !== "chapter_scene" && !(save.phase === "combat" && save.activeCombat?.status === "party_lost")) return save;
@@ -148,6 +155,9 @@ function buildJourneyEncounter(
   timestamp?: string,
   interactiveRolls?: InteractiveRollConfig,
 ): CampaignSaveV1 {
+  if (!retry && hasPendingTrapRoll(save)) {
+    throw new Error("Resolva as rolagens pendentes de armadilha antes de iniciar o combate.");
+  }
   const progress = journeyProgress(save), chapter = getCampaignChapter(save.activeChapterId);
   if (!progress || !chapter || progress.completed || !canAccessChapter(chapter, save.completedChapterIds)) throw new Error("Capítulo bloqueado.");
   if (progress.rewards[stage.encounter.id]) return save;
@@ -361,11 +371,13 @@ export function updateJourneyCombat(save: CampaignSaveV1, combat: CombatState, t
 }
 
 export function advanceJourneyEncounter(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
+  if (hasPendingTrapRoll(save)) return save;
   const progress = journeyProgress(save), stage = journeyStage(save);
   if (!progress || (stage?.kind !== "encounter" && stage?.kind !== "camp") || save.phase !== "combat" || save.activeCombat?.status !== "party_won" || !progress.rewards[stage.encounter.id]) return save;
   return transition(save, progress, stage, stage.nextStageId, undefined, timestamp);
 }
 export function finishJourney(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
+  if (hasPendingTrapRoll(save)) return save;
   const progress = journeyProgress(save), stage = journeyStage(save), chapter = getCampaignChapter(save.activeChapterId);
   if (!progress || progress.completed || stage?.kind !== "ending" || !chapter?.journey || save.phase !== "chapter_scene" ||
       !chapter.journey.requiredEncounterIds.every((id) => progress.rewards[id])) return save;

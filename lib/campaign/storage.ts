@@ -531,11 +531,16 @@ export function completePrologue(save: CampaignSaveV1, timestamp?: string): Camp
   );
 }
 
+function hasPendingTrapRoll(save: CampaignSaveV1): boolean {
+  return Boolean(save.exploration?.pendingTrapRolls?.some((r) => r.status === "pending"));
+}
+
 export function openChapterIntro(
   save: CampaignSaveV1,
   chapterId = FIRST_CHAPTER_ID,
   timestamp?: string,
 ): CampaignSaveV1 {
+  if (hasPendingTrapRoll(save)) return save;
   const chapter = getCampaignChapter(chapterId);
   if (!chapter || !canAccessChapter(chapter, save.completedChapterIds)) return save;
   if (chapter.journey) return openJourneyChapter(save, chapter, timestamp);
@@ -558,6 +563,9 @@ export function startChapterCombat(
   timestamp?: string,
   interactiveRolls?: InteractiveRollConfig,
 ): CampaignSaveV1 {
+  if (hasPendingTrapRoll(save)) {
+    throw new Error("Resolva as rolagens pendentes de armadilha antes de iniciar o combate.");
+  }
   const chapter = getCampaignChapter(chapterId);
   if (!chapter || !canAccessChapter(chapter, save.completedChapterIds)) {
     throw new Error(`Capítulo ${chapterId} está bloqueado neste piloto.`);
@@ -717,6 +725,7 @@ export function updateActiveCombat(
 }
 
 export function finishChapterScreen(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
+  if (hasPendingTrapRoll(save)) return save;
   if (journeyProgress(save)) return finishJourney(save, timestamp);
   if (!save.completedChapterIds.includes(save.activeChapterId)) {
     return save;

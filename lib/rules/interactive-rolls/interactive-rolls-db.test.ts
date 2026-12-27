@@ -2526,5 +2526,655 @@ describe.skipIf(!HAS_QA_DB)(
       });
       expect(ownerResolve2.status).toBe(200);
     });
+
+    it("Regressões 1, 2 & 5 em PG (2 contas + Mestre): PvP RM37 JSON limpo, Mesa GM hideSaveDc + Fog 2 viewers + game_ai redaction, e gm_intervene matando foco de Fireball conclui dano no alvo sem RM", async () => {
+      process.env.GM_PC_TEMPORARY_CONTROL_ENABLED = "true";
+
+      // --- Parte A: Regressão 1 em PvP real (/api/arena/[id]) ---
+      const p1Wiz = {
+        ...generateCharacter({ classId: "wizard", raceId: "dwarf", level: 10, seed: 971, name: "QaCaster" }),
+        id: randomUUID(),
+        ownerId: p1UserId,
+      };
+      const p2Foe = {
+        ...generateCharacter({ classId: "fighter", raceId: "human", level: 10, seed: 972, name: "QaEnemy" }),
+        id: randomUUID(),
+        ownerId: p2UserId,
+      };
+      await upsertCharacter(p1UserId, p1Wiz);
+      await upsertCharacter(p2UserId, p2Foe);
+
+      const lobbyId = randomUUID();
+      await db.insert(schema.lobby).values({
+        id: lobbyId,
+        code: `R1${suffix.slice(0, 4).toUpperCase()}`,
+        hostId: p1UserId,
+        status: "running",
+      });
+      const u1 = combatantFromBuild(p1Wiz, { x: 2, y: 2 });
+      u1.casterLevel = 10;
+      u1.spells = [{ ...getSpell("magic-missile"), remaining: 3 }];
+      u1.preparedEntries = undefined;
+      u1.spellSlots = [{ level: 1, max: 3, remaining: 3 }];
+      const u2 = combatantFromBuild(p2Foe, { x: 6, y: 2 });
+      u2.team = "monsters";
+      u2.spellResistance = 37;
+      u2.hp = 90;
+      u2.maxHp = 90;
+
+      const combatPvp = startCombat({
+        seed: 9701,
+        party: [u1],
+        monsters: [u2],
+        map: { width: 10, height: 10, walls: [] },
+        interactiveRolls: { enabled: true, defaultTimeoutMs: 10_000, nowMs: Date.now() },
+      });
+      const arenaId = randomUUID();
+      await arenaStore.createArena(
+        {
+          id: arenaId,
+          lobbyId,
+          mode: "pvp",
+          stage: 1,
+          seed: 9701,
+          title: "PvP Regressao 1",
+          builds: [p1Wiz, p2Foe],
+          combat: combatPvp,
+        },
+        db,
+      );
+
+      for (const reqInit of combatPvp.interactiveRolls!.pending) {
+        const cookie = reqInit.authorizedOwnerUserId === p1UserId ? p1Cookie : p2Cookie;
+        expect(
+          (
+            await arenaActionRoute.POST(
+              nextReq(`/api/arena/${arenaId}/action`, {
+                method: "POST",
+                cookie,
+                json: { type: "resolve-roll", actorId: reqInit.actorId, rollRequestId: reqInit.id },
+              }),
+              { params: Promise.resolve({ id: arenaId }) },
+            )
+          ).status,
+        ).toBe(200);
+      }
+      const loadedPvp = (await arenaStore.loadArena(arenaId))!;
+      loadedPvp.combat.turnIndex = loadedPvp.combat.initiative.findIndex((i) => i.id === u1.id);
+      await arenaStore.saveArena(loadedPvp);
+
+      const castPvp = await arenaActionRoute.POST(
+        nextReq(`/api/arena/${arenaId}/action`, {
+          method: "POST",
+          cookie: p1Cookie,
+          json: { type: "cast", actorId: u1.id, spellId: "magic-missile", targetId: u2.id },
+        }),
+        { params: Promise.resolve({ id: arenaId }) },
+      );
+      expect(castPvp.status).toBe(200);
+      const castView = (await castPvp.json()) as { combat: CombatState };
+      const srPvp = castView.combat.interactiveRolls!.pending.find((r) => r.kind === "spell-resistance")!;
+      expect(srPvp).toBeDefined();
+
+      const resolvePvpSr = await arenaActionRoute.POST(
+        nextReq(`/api/arena/${arenaId}/action`, {
+          method: "POST",
+          cookie: p1Cookie,
+          json: { type: "resolve-roll", actorId: u1.id, rollRequestId: srPvp.id },
+        }),
+        { params: Promise.resolve({ id: arenaId }) },
+      );
+      expect(resolvePvpSr.status).toBe(200);
+
+      const getP1 = await arenaGetRoute.GET(
+        nextReq(`/api/arena/${arenaId}`, { cookie: p1Cookie }),
+        { params: Promise.resolve({ id: arenaId }) },
+      );
+      expect(getP1.status).toBe(200);
+      const p1Payload = (await getP1.json()) as {
+        serverNowMs?: number;
+        combat: CombatState;
+      };
+      expect(p1Payload.combat.combatants.find((c) => c.id === u2.id)!.spellResistance).toBe(0);
+      const srLog = p1Payload.combat.log.find((l) => l.type === "spell-resistance")!;
+      expect(srLog.dc).toBeUndefined();
+      expect(srLog.check).toBeUndefined();
+      expect(srLog.bonus).toBe(srPvp.bonus);
+      const { serverNowMs: _ts, ...p1PayloadNoTs } = p1Payload;
+      void _ts;
+      const pvpJson = JSON.stringify(p1PayloadNoTs);
+      expect(pvpJson).not.toContain("Resistência 37");
+      expect(pvpJson).not.toContain('"dc":37');
+      expect(pvpJson).not.toContain('"spellResistance":37');
+
+      // --- Parte B: Regressões 2 & 5 na Mesa GM real (2 jogadores + Mestre) ---
+      const camp = await gmStore.createGmCampaign(gmUserId, {
+        title: "Mesa Regressoes 2 e 5",
+        description: "Testa hideSaveDc, Fog 2 viewers, game_ai redaction e gm_intervene foco morto",
+        alias: "Mestre",
+        settings: {
+          version: 1,
+          showEnemyHpToPlayers: true,
+          hideSaveDcFromPlayers: true,
+          allowPlayerFreeRoll: true,
+          defaultAiDifficulty: "adventurer",
+          rollTimerMode: "narrative-no-deadline",
+          absenceControlPolicy: {
+            allowTemporaryControl: true,
+            allowGmManual: true,
+            allowLocalAi: true,
+            allowExternalCopilot: false,
+            defaultResources: {
+              allowConsumables: false,
+              allowSpellSlots: false,
+              allowDailyAbilities: false,
+              allowArtifactPowers: false,
+            },
+            returnBehavior: "auto_return",
+          },
+        },
+      });
+      const inv = await gmStore.createGmInvite(gmUserId, camp.id, { expiresInHours: 24, maxUses: 5 });
+      const acc1 = await gmStore.acceptGmInvite(p1UserId, "P1", inv.token, {
+        alias: "P1",
+        characterId: p1Wiz.id,
+      });
+      const acc2 = await gmStore.acceptGmInvite(p2UserId, "P2", inv.token, {
+        alias: "P2",
+        characterId: p2Foe.id,
+      });
+      const hero1Id = acc1.heroId!;
+      const hero2Id = acc2.heroId!;
+
+      await db
+        .update(schema.gmMember)
+        .set({
+          absencePreference: {
+            policyVersion: 2,
+            allowGmManual: true,
+            allowLocalAi: true,
+            allowExternalCopilot: false,
+            preferredAiTactic: "balanced",
+            resources: {
+              allowConsumables: false,
+              allowSpellSlots: false,
+              allowDailyAbilities: false,
+              allowArtifactPowers: false,
+            },
+          },
+        })
+        .where(eq(schema.gmMember.userId, p1UserId));
+
+      const draft: GmEncounterDraft = {
+        schemaVersion: 1,
+        title: "Câmara de RM e Fogo",
+        objective: "Validar Regressões 2 e 5",
+        publicDescription: "Arena sintética",
+        mapRef: { kind: "blank", mode: "grid", width: 12, height: 12 },
+        mapPresetId: "blank:grid:12x12",
+        aiDifficulty: "adventurer",
+        units: [
+          {
+            unitId: "npc-focus-sr",
+            label: "QaEnemy",
+            source: { kind: "srd", templateId: "orc" },
+            team: "monsters",
+            position: { x: 6, y: 2 },
+            control: "manual",
+          },
+          {
+            unitId: "npc-other-nosr",
+            label: "Ogro Sem RM",
+            source: { kind: "srd", templateId: "orc" },
+            team: "monsters",
+            position: { x: 7, y: 2 },
+            control: "manual",
+          },
+        ],
+      };
+      const enc = await gmStore.saveGmEncounterDraft(gmUserId, camp.id, draft);
+      const pub = await gmStore.publishGmEncounter(gmUserId, camp.id, enc.id);
+      const sessSnap = await gmStore.openGmSession(gmUserId, camp.id, { title: "Sessão Regressões 2 e 5" });
+      const sessId = sessSnap.sessionId;
+
+      const getSnap = async <T,>(cookie: string): Promise<T> => {
+        const res = await snapshotRoute.GET(
+          req(`/api/mesa/${camp.id}/sessoes/${sessId}/snapshot`, { cookie }),
+          { params: Promise.resolve({ campaignId: camp.id, sessionId: sessId }) },
+        );
+        expect(res.status).toBe(200);
+        return (await res.json()) as T;
+      };
+      const sendCmd = async (cookie: string, rev: number, command: Record<string, unknown>) =>
+        commandsRoute.POST(
+          req(`/api/mesa/${camp.id}/sessoes/${sessId}/commands`, {
+            method: "POST",
+            cookie,
+            json: {
+              expectedRevision: rev,
+              idempotencyKey: `r25-${randomUUID().slice(0, 12)}`,
+              command,
+            },
+          }),
+          { params: Promise.resolve({ campaignId: camp.id, sessionId: sessId }) },
+        );
+
+      let gmSnap = await getSnap<GmSessionSnapshot>(gmCookie);
+      expect(
+        (await sendCmd(gmCookie, gmSnap.revision, { type: "start_encounter", revisionId: pub.revisionId })).status,
+      ).toBe(200);
+
+      // Configura run: resolve iniciativa manualmente, posiciona P1 com luz vendo os inimigos e P2 no escuro (Fog individual!)
+      const [sessRow] = await db
+        .select({ activeRunId: schema.gmSession.activeRunId })
+        .from(schema.gmSession)
+        .where(eq(schema.gmSession.id, sessId));
+      const [runRow] = await db
+        .select()
+        .from(schema.gmEncounterRun)
+        .where(eq(schema.gmEncounterRun.id, sessRow!.activeRunId!));
+      const runData = structuredClone(runRow!.data);
+      const h1 = runData.combat.combatants.find((c) => c.id === hero1Id)!;
+      const h2 = runData.combat.combatants.find((c) => c.id === hero2Id)!;
+      const fSr = runData.combat.combatants.find((c) => c.id === "npc-focus-sr")!;
+      const fNoSr = runData.combat.combatants.find((c) => c.id === "npc-other-nosr")!;
+      h1.position = { x: 2, y: 2 };
+      h1.casterLevel = 10;
+      h1.spells = [
+        { ...getSpell("magic-missile"), remaining: 2 },
+        { ...getSpell("fireball"), remaining: 2 },
+      ];
+      h1.preparedEntries = undefined;
+      h1.spellSlots = [
+        { level: 1, max: 2, remaining: 2 },
+        { level: 3, max: 2, remaining: 2 },
+      ];
+      h2.position = { x: 11, y: 11 };
+      fSr.spellResistance = 37;
+      fSr.hp = 90;
+      fSr.maxHp = 90;
+      fNoSr.spellResistance = 0;
+      fNoSr.hp = 120;
+      fNoSr.maxHp = 120;
+      runData.combat.interactiveRolls!.phase = "combat";
+      runData.combat.interactiveRolls!.pending = [];
+      runData.combat.initiative = [
+        { id: h1.id, total: 20, dex: 14 },
+        { id: h2.id, total: 15, dex: 12 },
+        { id: fSr.id, total: 10, dex: 10 },
+        { id: fNoSr.id, total: 8, dex: 10 },
+      ];
+      runData.combat.turnIndex = 0;
+      runData.vision = {
+        schemaVersion: 1,
+        enabled: true,
+        mode: "individual",
+        ambientLight: "darkness",
+        lightSources: [],
+        exploredByKey: {},
+        gmOverride: { forcedVisible: [], forcedHidden: [] },
+        enforceConcealment: false,
+      };
+      await db
+        .update(schema.gmEncounterRun)
+        .set({ data: runData, updatedAt: new Date() })
+        .where(eq(schema.gmEncounterRun.id, runRow!.id));
+
+      // 1) P1 conjura Mísseis Mágicos no QaEnemy (RM 37) -> simula ausência + lease game_ai para resolver via ai_step_action!
+      gmSnap = await getSnap<GmSessionSnapshot>(gmCookie);
+      expect(
+        (
+          await sendCmd(p1Cookie, gmSnap.revision, {
+            type: "combat_action",
+            action: { type: "cast", actorId: hero1Id, spellId: "magic-missile", targetId: "npc-focus-sr" },
+          })
+        ).status,
+      ).toBe(200);
+
+      const oldDate = new Date(Date.now() - 180_000);
+      await db.update(schema.gmSession).set({ openedAt: oldDate }).where(eq(schema.gmSession.id, sessId));
+      gmSnap = await getSnap<GmSessionSnapshot>(gmCookie);
+      const leaseRes = await createPcControlLeaseAsGm({
+        gmUserId,
+        campaignId: camp.id,
+        sessionId: sessId,
+        rawInput: {
+          combatantId: hero1Id,
+          controller: "game_ai",
+          reason: "Teste redaction game_ai",
+          scopeKind: "until_return",
+          ttlMinutes: 15,
+          aiTactic: "balanced",
+          allowedResources: {
+            allowConsumables: false,
+            allowSpellSlots: false,
+            allowDailyAbilities: false,
+            allowArtifactPowers: false,
+          },
+          expectedRevision: gmSnap.revision,
+          idempotencyKey: `lease-r2-${randomUUID().slice(0, 10)}`,
+        },
+      });
+      expect(leaseRes.ok).toBe(true);
+
+      gmSnap = await getSnap<GmSessionSnapshot>(gmCookie);
+      expect(
+        (await sendCmd(gmCookie, gmSnap.revision, { type: "ai_step_action", actorId: hero1Id })).status,
+      ).toBe(200);
+
+      // Mestre vê dc=37 e "Resistência 37"; P1 (vê inimigo) NÃO vê 37; P2 (Fog) NÃO vê QaEnemy nem o evento delegado!
+      gmSnap = await getSnap<GmSessionSnapshot>(gmCookie);
+      const p1Snap = await getSnap<PlayerSessionSnapshot>(p1Cookie);
+      const p2Snap = await getSnap<PlayerSessionSnapshot>(p2Cookie);
+
+      expect(p1Snap.encounter!.combat.combatants.some((c) => c.id === "npc-focus-sr")).toBe(true);
+      expect(p2Snap.encounter!.combat.combatants.some((c) => c.id === "npc-focus-sr")).toBe(false);
+      expect(JSON.stringify(gmSnap.encounter!.combat.log)).toContain("Resistência 37");
+      expect(JSON.stringify(p1Snap.encounter!.combat)).not.toContain("Resistência 37");
+      expect(JSON.stringify(p1Snap.encounter!.combat)).not.toContain('"dc":37');
+      expect(JSON.stringify(p1Snap.encounter!.combat)).not.toContain('"spellResistance":37');
+      expect(JSON.stringify(p1Snap.events)).not.toContain("Resistência 37");
+      expect(JSON.stringify(p1Snap.events)).not.toContain('"dc":37');
+      expect(p1Snap.events.map((e) => e.summary).join(" | ")).not.toMatch(/\b37\b/);
+      expect(JSON.stringify(p2Snap.events)).not.toContain("QaEnemy");
+      expect(JSON.stringify(p2Snap.events)).not.toContain("npc-focus-sr");
+
+      // 2) Regressão 5 em PG: P1 retoma controle, conjura Bola de Fogo em QaEnemy (RM37) + Ogro Sem RM (HP120),
+      //    e GM mata QaEnemy via `gm_intervene` (`adjust_hp`, setHp: -10) durante a espera -> Ogro Sem RM sofre dano 1x!
+      await revokeOrReclaimPcControlLease({
+        userId: p1UserId,
+        campaignId: camp.id,
+        sessionId: sessId,
+        leaseId: leaseRes.lease.id,
+        action: "reclaim",
+      });
+      const [runRowPreFb] = await db
+        .select()
+        .from(schema.gmEncounterRun)
+        .where(eq(schema.gmEncounterRun.id, sessRow!.activeRunId!));
+      const runPreFb = structuredClone(runRowPreFb!.data);
+      runPreFb.combat.combatants.find((c) => c.id === hero1Id)!.usedStandard = false;
+      await db
+        .update(schema.gmEncounterRun)
+        .set({ data: runPreFb, updatedAt: new Date() })
+        .where(eq(schema.gmEncounterRun.id, runRowPreFb!.id));
+
+      gmSnap = await getSnap<GmSessionSnapshot>(gmCookie);
+      expect(
+        (
+          await sendCmd(p1Cookie, gmSnap.revision, {
+            type: "combat_action",
+            action: { type: "cast", actorId: hero1Id, spellId: "fireball", targetId: "npc-focus-sr" },
+          })
+        ).status,
+      ).toBe(200);
+
+      gmSnap = await getSnap<GmSessionSnapshot>(gmCookie);
+      expect(gmSnap.encounter!.combat.interactiveRolls!.pending).toHaveLength(1);
+      expect(gmSnap.encounter!.combat.combatants.find((c) => c.id === "npc-other-nosr")!.hp).toBe(120);
+
+      // GM abate foco durante espera de RM -> reconciliação canônica liquida Bola de Fogo 1x no Ogro Sem RM!
+      const interveneRes = await sendCmd(gmCookie, gmSnap.revision, {
+        type: "gm_intervene",
+        intervention: {
+          kind: "adjust_hp",
+          combatantId: "npc-focus-sr",
+          setHp: -10,
+          reason: "Foco abatido durante espera de RM",
+        },
+      });
+      expect(interveneRes.status).toBe(200);
+
+      gmSnap = await getSnap<GmSessionSnapshot>(gmCookie);
+      expect(gmSnap.encounter!.combat.interactiveRolls!.pending).toHaveLength(0);
+      expect(gmSnap.encounter!.combat.combatants.find((c) => c.id === "npc-other-nosr")!.hp).toBeLessThan(120);
+      expect(
+        gmSnap.encounter!.combat.combatants
+          .find((c) => c.id === hero1Id)!
+          .spells.find((s) => s.id === "fireball")!.remaining,
+      ).toBe(1);
+    });
+
+    it("Regressão 4 em PG (2 contas Coop): exclusividade por target+actorKey (409 em opção concorrente sem renovar prazo), 2 jogadores simultâneos preservam filas e armadilha bloqueia avanço (409)", async () => {
+      const createRes = await coopRootRoute.POST(
+        nextReq("/api/coop", {
+          method: "POST",
+          cookie: p1Cookie,
+          json: {
+            key: randomUUID(),
+            title: "Coop Regressao 4",
+            alias: "LiderR4",
+            classId: "rogue",
+            settings: { version: 1, difficulty: "adventurer", startingLevel: 3 },
+          },
+        }),
+      );
+      expect(createRes.status).toBe(200);
+      const { id: coopId } = (await createRes.json()) as { id: string };
+
+      const joinReq = await coopIdRoute.POST(
+        nextReq(`/api/coop/${coopId}`, {
+          method: "POST",
+          cookie: p2Cookie,
+          json: { type: "request", alias: "AliadoR4" },
+        }),
+        { params: Promise.resolve({ id: coopId }) },
+      );
+      const { requestId } = (await joinReq.json()) as { requestId: string };
+
+      const readState = async (cookie: string) => {
+        const r = await coopIdRoute.GET(
+          nextReq(`/api/coop/${coopId}`, { cookie }),
+          { params: Promise.resolve({ id: coopId }) },
+        );
+        expect(r.status).toBe(200);
+        return (await r.json()) as {
+          revision: number;
+          session: { id: string } | null;
+          party: Array<{ id: string; ownerId?: string }>;
+          progress: {
+            exploration?: {
+              pendingRolls?: Array<{ id: string; actorId: string; deadlineAtMs: number | null; version: number }>;
+              resolvedRolls?: Array<{ id: string; actorId: string; status: string }>;
+              pendingTrapRolls?: Array<{ id: string }>;
+            };
+          };
+        };
+      };
+      const postCoop = async (cookie: string, command: Record<string, unknown>) => {
+        const st = await readState(cookie);
+        return coopIdRoute.POST(
+          nextReq(`/api/coop/${coopId}`, {
+            method: "POST",
+            cookie,
+            json: {
+              command,
+              key: randomUUID(),
+              sessionId: st.session?.id ?? null,
+              expectedRevision: st.revision,
+            },
+          }),
+          { params: Promise.resolve({ id: coopId }) },
+        );
+      };
+
+      expect((await postCoop(p1Cookie, { type: "invite", userId: p2UserId, requestId })).status).toBe(200);
+      const listP2 = (await (await coopRootRoute.GET(nextReq("/api/coop", { cookie: p2Cookie }))).json()) as Array<{
+        id: string;
+        inviteId?: string;
+        revision: number;
+      }>;
+      const invRow = listP2.find((x) => x.id === coopId)!;
+      expect(
+        (
+          await coopIdRoute.POST(
+            nextReq(`/api/coop/${coopId}`, {
+              method: "POST",
+              cookie: p2Cookie,
+              json: {
+                command: { type: "accept", inviteId: invRow.inviteId, classId: "fighter" },
+                key: randomUUID(),
+                sessionId: null,
+                expectedRevision: invRow.revision,
+              },
+            }),
+            { params: Promise.resolve({ id: coopId }) },
+          )
+        ).status,
+      ).toBe(200);
+      expect((await postCoop(p1Cookie, { type: "open" })).status).toBe(200);
+      const stOpen = await readState(p1Cookie);
+      expect(
+        (
+          await coopIdRoute.POST(
+            nextReq(`/api/coop/${coopId}`, {
+              method: "POST",
+              cookie: p2Cookie,
+              json: {
+                command: { type: "join" },
+                key: randomUUID(),
+                sessionId: stOpen.session!.id,
+                expectedRevision: stOpen.revision,
+              },
+            }),
+            { params: Promise.resolve({ id: coopId }) },
+          )
+        ).status,
+      ).toBe(200);
+      expect((await postCoop(p1Cookie, { type: "roster", userIds: [p1UserId, p2UserId] })).status).toBe(200);
+
+      const [rawRow] = await db.select().from(schema.campaign).where(eq(schema.campaign.id, coopId));
+      const snap = structuredClone(rawRow!.snapshot) as { progress: Record<string, unknown> };
+      snap.progress.phase = "chapter_complete";
+      snap.progress.activeChapterId = FIRST_CHAPTER_ID;
+      snap.progress.completedChapterIds = [FIRST_CHAPTER_ID];
+      snap.progress.claimedRewards = {
+        [FIRST_CHAPTER_ID]: {
+          chapterId: FIRST_CHAPTER_ID,
+          storyXpEach: 300,
+          goldEach: 50,
+          items: [],
+          grantedAt: new Date().toISOString(),
+        },
+      };
+      snap.progress.activeCombat = null;
+      snap.progress.checkpoint = null;
+      snap.progress.activeCombatVision = null;
+      await db
+        .update(schema.campaign)
+        .set({ snapshot: snap as typeof rawRow.snapshot })
+        .where(eq(schema.campaign.id, coopId));
+
+      // 1) P1 solicita `inspect-caravan-seal`
+      expect(
+        (await postCoop(p1Cookie, { type: "explore-check", targetId: "caravan-wagon-marks", actionId: "inspect-caravan-seal" }))
+          .status,
+      ).toBe(200);
+      const afterP1Req = await readState(p1Cookie);
+      const p1Pending = afterP1Req.progress.exploration?.pendingRolls?.[0];
+      expect(p1Pending).toBeDefined();
+      const origDeadline = p1Pending!.deadlineAtMs;
+
+      // 2) P1 tenta segunda opção concorrente `spot-wagon-tracks` no mesmo alvo -> rejeitado (409), 1º pedido e prazo intactos!
+      const competing = await postCoop(p1Cookie, {
+        type: "explore-check",
+        targetId: "caravan-wagon-marks",
+        actionId: "spot-wagon-tracks",
+      });
+      expect(competing.status).toBe(409);
+      const afterCompeting = await readState(p1Cookie);
+      expect(afterCompeting.progress.exploration?.pendingRolls).toHaveLength(1);
+      expect(afterCompeting.progress.exploration!.pendingRolls![0]!.id).toBe(p1Pending!.id);
+      expect(afterCompeting.progress.exploration!.pendingRolls![0]!.deadlineAtMs).toBe(origDeadline);
+
+      // 3) P2 solicita sua própria perícia no mesmo alvo `once-per-hero` -> ambos coexistem (`pendingRolls.length === 2`)!
+      expect(
+        (await postCoop(p2Cookie, { type: "explore-check", targetId: "caravan-wagon-marks", actionId: "spot-wagon-tracks" }))
+          .status,
+      ).toBe(200);
+      const withTwo = await readState(p1Cookie);
+      expect(withTwo.progress.exploration?.pendingRolls).toHaveLength(2);
+
+      // 4) Injeta armadilha pendente -> tentar avançar capítulo é bloqueado (409) e resolver P1 preserva armadilha + contabiliza P2!
+      const [rawRow2] = await db.select().from(schema.campaign).where(eq(schema.campaign.id, coopId));
+      const snapTrap = structuredClone(rawRow2!.snapshot) as unknown as {
+        format: 1;
+        roster: string[];
+        progress: { exploration: Record<string, unknown> };
+      };
+      const p2HeroId = withTwo.party.find((h) => h.ownerId === p2UserId)!.id;
+      snapTrap.progress.exploration.pendingTrapRolls = [
+        {
+          id: `roll:trap:caravan-wagon-marks:${p2HeroId}:needle:${p2HeroId}`,
+          groupId: "trap:caravan-wagon-marks:needle",
+          version: 1,
+          schemaVersion: 1,
+          kind: "save",
+          subkind: "trap-save",
+          actorId: p2HeroId,
+          actorName: "AliadoR4",
+          authorizedOwnerUserId: p2UserId,
+          authorizedController: "player",
+          dieSides: 20,
+          dieCount: 1,
+          bonus: 2,
+          modifiers: [{ label: "Reflexos", value: 2 }],
+          dc: 15,
+          dcVisibility: "public",
+          saveType: "ref",
+          title: "Reflexos — Armadilha!",
+          narrative: "Role Reflexos!",
+          createdAtMs: Date.now(),
+          availableAtMs: Date.now(),
+          deadlineAtMs: Date.now() + 60_000,
+          timeoutMs: 60_000,
+          visibility: "public",
+          blocksTurnProgression: true,
+          status: "pending",
+          continuation: {
+            kind: "exploration-trap-save",
+            targetId: "caravan-wagon-marks",
+            actorKey: p2HeroId,
+            trapId: "needle",
+            trapName: "Agulha",
+            characterId: p2HeroId,
+            saveType: "ref",
+            dc: 15,
+            halfOnSave: true,
+            evasionEligible: true,
+            damageDice: "1d6",
+            groupKey: "trap:caravan-wagon-marks:needle",
+            seed: 8888,
+          },
+        },
+      ];
+      await db
+        .update(schema.campaign)
+        .set({ snapshot: snapTrap as unknown as typeof rawRow2.snapshot })
+        .where(eq(schema.campaign.id, coopId));
+
+      // Avançar capítulo com armadilha pendente -> 409!
+      const bypassTry = await postCoop(p1Cookie, { type: "chapter", chapterId: "ch02-moinho-abandonado" });
+      expect(bypassTry.status).toBe(409);
+
+      // Resolver pedido de P1 preserva armadilha pendente e contabiliza P2 (pendente ou cancelado explicitamente, nunca sumido!)
+      expect(
+        (
+          await postCoop(p1Cookie, {
+            type: "explore-resolve-roll",
+            rollRequestId: p1Pending!.id,
+            expectedRollVersion: p1Pending!.version,
+          })
+        ).status,
+      ).toBe(200);
+      const afterP1Resolve = await readState(p1Cookie);
+      expect(afterP1Resolve.progress.exploration?.pendingTrapRolls).toHaveLength(1);
+      const p2Accounted =
+        (afterP1Resolve.progress.exploration?.pendingRolls ?? []).filter((r) => r.actorId === p2HeroId).length +
+        (afterP1Resolve.progress.exploration?.resolvedRolls ?? []).filter(
+          (r) => r.actorId === p2HeroId && r.status === "cancelled",
+        ).length;
+      expect(p2Accounted).toBe(1);
+    });
   },
 );

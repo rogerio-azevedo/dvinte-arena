@@ -187,6 +187,51 @@ function sanitizeOnlineCombatBase(
   };
 }
 
+function redactPvpSpellResistanceLogForCaster(
+  entry: CombatState["log"][number],
+  nameById: ReadonlyMap<string, string>,
+): CombatState["log"][number] {
+  const nextEntry = structuredClone(entry);
+  const isSpellImmunity =
+    entry.check?.sourceLabel === "Imunidade à Magia" ||
+    /Imunidade à Magia/i.test(entry.message);
+  const actorName = (entry.actorId ? nameById.get(entry.actorId) : undefined) ?? "Conjurador";
+  const targetName = (entry.targetId ? nameById.get(entry.targetId) : undefined) ?? "Oponente";
+  const fallbackSuffix = entry.fallbackNoticePt ? ` [${entry.fallbackNoticePt}]` : "";
+
+  if (isSpellImmunity) {
+    nextEntry.message = `${targetName} é imune à magia.${fallbackSuffix}`;
+  } else {
+    const passed =
+      entry.check?.status === "success" ||
+      (entry.total !== undefined && entry.dc !== undefined
+        ? entry.total >= entry.dc
+        : !/resiste à magia/i.test(entry.message));
+    const d20 = entry.dice?.[0]?.value;
+    const bonusStr =
+      entry.bonus !== undefined
+        ? entry.bonus >= 0
+          ? `+ ${entry.bonus}`
+          : `− ${Math.abs(entry.bonus)}`
+        : "";
+    const rollPart =
+      d20 !== undefined && entry.total !== undefined
+        ? ` (d20 ${d20} ${bonusStr} = ${entry.total})`
+        : entry.total !== undefined
+          ? ` (total ${entry.total})`
+          : "";
+    nextEntry.message = passed
+      ? `${actorName} vence a Resistência à Magia de ${targetName}${rollPart}.${fallbackSuffix}`
+      : `${targetName} resiste à magia de ${actorName}${rollPart}.${fallbackSuffix}`;
+  }
+
+  delete nextEntry.dc;
+  delete nextEntry.check;
+  delete nextEntry.opposed;
+  delete nextEntry.nonlethalTotal;
+  delete nextEntry.hpHealed;
+  return nextEntry;
+}
 
 function projectPvpCombatForViewer(
   combat: CombatState,
@@ -316,6 +361,7 @@ function projectPvpCombatForViewer(
         maxHp: 1,
         tempHp: 0,
         tempHpSources: undefined,
+        spellResistance: 0,
         turnResistance: undefined,
         turnUndeadLevel: undefined,
         turnUndeadMode: undefined,
@@ -470,10 +516,16 @@ function projectPvpCombatForViewer(
         return nextEntry;
       }
 
-      // Em PvP, rolagens interativas/iniciativa/saves de inimigos não vazam bônus/modificadores/totais privados
+      const isSpellResistanceLog =
+        entry.type === "spell-resistance" || entry.check?.subkind === "spell-resistance";
+
+      // Em PvP, rolagens interativas/iniciativa/saves/RM de inimigos não vazam bônus/modificadores/totais privados
       if (
         (enemyRequest || enemyActor) &&
-        (entry.rollRequestId || entry.type === "initiative" || entry.type === "save")
+        (entry.rollRequestId ||
+          entry.type === "initiative" ||
+          entry.type === "save" ||
+          isSpellResistanceLog)
       ) {
         const actorName = nameById.get(request?.actorId ?? entry.actorId ?? "") ?? "Oponente";
         const nextEntry = {
@@ -487,6 +539,7 @@ function projectPvpCombatForViewer(
         delete nextEntry.bonus;
         delete nextEntry.total;
         delete nextEntry.natural;
+        delete nextEntry.dc;
         delete nextEntry.modifiers;
         delete nextEntry.check;
         delete nextEntry.opposed;
@@ -496,12 +549,20 @@ function projectPvpCombatForViewer(
         return nextEntry;
       }
 
+      // Em PvP, conjurador mantém seu próprio dado/bônus/total e desfecho de RM, mas NUNCA vê o valor de RM do oponente (inclusive logs legados)
+      if (!enemyActor && enemyTarget && isSpellResistanceLog) {
+        return redactPvpSpellResistanceLogForCaster(entry, nameById);
+      }
+
       // Em teste onde o alvo é inimigo PvP e há rollRequestId/check, oculta detalhes privados do oponente
       if (!enemyActor && enemyTarget && entry.rollRequestId && entry.check) {
         const nextEntry = {
           ...entry,
-          message: entry.message.replace(/\s*\(\d+\s*×\s*\d+\)|\s*×\s*[^.]+/g, ""),
+          message: entry.message
+            .replace(/\s*\(\d+\s*×\s*\d+\)|\s*×\s*[^.]+/g, "")
+            .replace(/\s*contra\s+(?:Resistência(?:\s+à\s+Magia)?\s+|RM\s*|CD\s*)?\d+/gi, ""),
         };
+        delete nextEntry.dc;
         delete nextEntry.check;
         return nextEntry;
       }
