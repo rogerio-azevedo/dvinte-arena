@@ -14,6 +14,7 @@ import {
 import {
   getChapterCampContext,
   getDynamicCampEventById,
+  resolveDynamicCampSceneImageUrl,
 } from "@/lib/campaign/dynamic-camp-catalog";
 import type { GrimoireSyncPreview } from "@/lib/campaign/grimoire-sync";
 import {
@@ -272,7 +273,7 @@ export function DynamicCampPanel({
         <div className="relative aspect-[21/9] w-full bg-[#120d0a]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={revealedEvent?.sceneImageUrl ?? camp.sceneImageUrl}
+            src={resolveDynamicCampSceneImageUrl(camp, revealedEvent)}
             alt={revealedEvent?.titlePt ?? camp.locationLabelPt}
             className="h-full w-full object-cover"
           />
