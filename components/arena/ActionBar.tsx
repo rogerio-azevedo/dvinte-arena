@@ -516,6 +516,7 @@ export function ActionBar({
   naturalManeuver,
   attackSequence = null,
   fullAttackBlockedReason = null,
+  emptyAttackTargetsMessage,
   damageMode = "lethal",
   defensiveCast = false,
   climbLabel,
@@ -561,6 +562,7 @@ export function ActionBar({
   naturalManeuver?: ReturnType<typeof useNaturalManeuverControls>;
   attackSequence?: AttackSequenceSummary | null;
   fullAttackBlockedReason?: string | null;
+  emptyAttackTargetsMessage?: string;
   damageMode?: "lethal" | "nonlethal";
   defensiveCast?: boolean;
   climbLabel?: string;
@@ -3736,7 +3738,12 @@ export function ActionBar({
       (mode === "attack" || (mode === "cast" && !isMultiTargetCastActive)) &&
       targets.length > 0;
     const showPhoneEmptyAttackTargets =
-      !disabled && mode === "attack" && targets.length === 0 && Boolean(attackSequence?.active);
+      !disabled &&
+      mode === "attack" &&
+      targets.length === 0 &&
+      Boolean(actor) &&
+      (Boolean(attackSequence?.active) ||
+        Boolean(emptyAttackTargetsMessage && emptyAttackTargetsMessage !== "Nenhum inimigo ao alcance"));
     const hasContextualRow = Boolean(
       urgentItems.length > 0 ||
         pendingCastBanner ||
@@ -3811,7 +3818,7 @@ export function ActionBar({
                   role="status"
                   className="flex h-9 shrink-0 items-center rounded-xl border border-[#d4a054]/20 bg-[#1a120e]/85 px-3 text-xs text-[#b9a48a]"
                 >
-                  Nenhum inimigo ao alcance
+                  {emptyAttackTargetsMessage ?? "Nenhum inimigo ao alcance"}
                 </span>
               )}
               {styleButtons}
@@ -4036,7 +4043,7 @@ export function ActionBar({
               role="status"
               className="rounded-full border border-[#d4a054]/20 bg-[#1a120e]/85 px-3 py-1 text-xs text-[#b9a48a]"
             >
-              Nenhum inimigo ao alcance
+              {emptyAttackTargetsMessage ?? "Nenhum inimigo ao alcance"}
             </div>
           )}
         </div>

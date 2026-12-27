@@ -904,7 +904,7 @@ export function getActiveAttackSequence(
   if (state.status !== "active") return null;
   const seq = actor.attackSequence;
   if (!seq) return null;
-  if (seq.round !== state.round || seq.turnIndex !== state.turnIndex) return null;
+  if (state.turnIndex < 0 || seq.round !== state.round || seq.turnIndex !== state.turnIndex) return null;
   if (seq.cursor < 0 || seq.cursor >= seq.slots.length) return null;
   if (
     !canAct(actor) ||
@@ -12458,7 +12458,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
             continue;
           }
         } else {
-          if (!canCombatantMeleeReach(state, actor, enemy, attack.reachFeet)) continue;
+          if (!canCombatantMeleeReach(state, actor, enemy, effectiveAttackReachFeet(actor, attack))) continue;
         }
         if (tacticsV2 && !canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed) {
           continue;
@@ -12601,7 +12601,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
           const steps: FullAttackSequenceStep[] = [];
           let hasMemberGrab = false;
           for (const { slot, attack } of slotAttacks) {
-            if (!canCombatantMeleeReach(state, actor, enemy, attack.reachFeet)) continue;
+            if (!canCombatantMeleeReach(state, actor, enemy, effectiveAttackReachFeet(actor, attack))) continue;
             if (!canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed) continue;
             if (!globallyGrappled && findImprovedGrabAbility(actor, attack.id, enemy)?.effect.memberHoldAllowed) {
               hasMemberGrab = true;
@@ -12702,7 +12702,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
             continue;
           }
         } else {
-          if (!canCombatantMeleeReach(state, actor, enemy, attack.reachFeet)) continue;
+          if (!canCombatantMeleeReach(state, actor, enemy, effectiveAttackReachFeet(actor, attack))) continue;
         }
         if (tacticsV2 && !canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed) {
           continue;
@@ -12988,7 +12988,7 @@ export function getAttackOverlay(
     if (!canUseAttackWhileProne(actor, attack)) continue;
     if (globallyGrappled && !(attack.kind === "natural" || attack.light || attack.unarmed)) continue;
     const rangedAttack = isRangedAttack(attack);
-    const reach = rangedAttack ? rangedReachFeet(attack) : attack.reachFeet;
+    const reach = rangedAttack ? rangedReachFeet(attack) : effectiveAttackReachFeet(actor, attack);
     const actorElev = combatantElevationFeet(state.map, actor);
     for (const pos of squaresWithin(state, actor.position, reach, rangedAttack, actor.size, !rangedAttack, actorElev)) {
       const key = keyOf(pos);
