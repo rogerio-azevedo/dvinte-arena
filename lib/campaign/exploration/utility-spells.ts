@@ -50,12 +50,14 @@ import { EXPLORATION_VERSION, type CampaignExplorationState } from "./types";
 import {
   getExplorationUtilitySceneProfile,
   heroHasReadMagicPrismFocus,
+  isAuthorizedSceneSupplyTarget,
   listHeroOwnedPurifySupplies,
   listHeroOwnedScrollInscriptions,
   makeExplorationLocationKey,
 } from "./utility-spells-catalog";
 import {
   EXPLORATION_UTILITY_VERSION,
+  type ContaminatedOwnSupplyRecord,
   type ExplorationSceneInscriptionSpec,
   type ExplorationSceneSupplySpec,
   type ExplorationUtilityJournalEntry,
@@ -68,6 +70,8 @@ import {
   type PersistedDetectMagicSession,
   type PersistedPurifyLedger,
   type ProjectedExplorationUtilityView,
+  type PurifiedSupplyRecord,
+  type PurifiedSupplyScope,
 } from "./utility-spells-types";
 
 const MAX_SETTLED_UTILITY_KEYS = 160;
@@ -150,6 +154,82 @@ function readOfficialAuthoritativeClock(save: CampaignSaveV1): R1AuthoritativeCl
     clockSource: "journey-clock",
     clockRevision: save.revision,
   };
+}
+
+/**
+ * Resolve a origem espacial EXCLUSIVAMENTE a partir de fontes autoritativas do host:
+ * 1. Posição canônica do herói no acampamento jogável (`activeCamp.placements[heroId]`),
+ * 2. Posição canônica do herói na exploração pós-combate (`postCombat.active` + `activeCombat.combatants`),
+ * 3. Default espacial explícito do perfil server-side da cena (`profile.defaultCasterPosition`).
+ * Sem modelo espacial nem posição canônica de ator, retorna `null` (exige fluxo manual/adjudicação).
+ * Jamais aceita coordenadas enviadas pelo cliente.
+ */
+function resolveHostAuthoritativeCasterOrigin(
+  save: CampaignSaveV1,
+  heroId: string,
+  profile: ExplorationUtilitySceneProfile | null,
+): { origin: Position3D; source: "camp-placement" | "post-combat-actor" | "scene-default" } | null {
+  const campPos = save.activeCamp?.placements[heroId]?.position;
+  if (campPos) {
+    return {
+      origin: { x: campPos.x, y: campPos.y, elevationFeet: 0 },
+      source: "camp-placement",
+    };
+  }
+  if (save.postCombat?.active && save.activeCombat) {
+    const unit = save.activeCombat.combatants.find((c) => c.id === heroId);
+    if (unit) {
+      return {
+        origin: {
+          x: unit.position.x,
+          y: unit.position.y,
+          elevationFeet: unit.flight?.elevationFeet ?? 0,
+        },
+        source: "post-combat-actor",
+      };
+    }
+  }
+  if (profile?.defaultCasterPosition) {
+    return {
+      origin: { ...profile.defaultCasterPosition },
+      source: "scene-default",
+    };
+  }
+  return null;
+}
+
+function rejectForgedClientCoordinates(cmd: Record<string, unknown>): void {
+  for (const forbidden of ["position", "origin", "casterPosition", "x", "y", "elevationFeet"]) {
+    if (Object.prototype.hasOwnProperty.call(cmd, forbidden) && cmd[forbidden] !== undefined) {
+      throw new Error(
+        "Origem espacial controlada exclusivamente pelo host; coordenadas enviadas pelo cliente foram recusadas.",
+      );
+    }
+  }
+}
+
+function isPrivateSupplyKeyOrRecord(
+  key: string,
+  rec: Pick<PurifiedSupplyRecord, "targetId" | "scope">,
+): boolean {
+  if (rec.scope === "private-own-inventory") return true;
+  if (rec.targetId.startsWith("own-supply:") || rec.targetId.startsWith("own-bag-supply:")) {
+    return true;
+  }
+  return key.includes("::own-supply:") || key.includes("::own-bag-supply:");
+}
+
+function getHeroContaminatedOwnSuppliesMap(
+  utility: ExplorationUtilityState | undefined,
+  heroId: string,
+): Record<string, ContaminatedOwnSupplyRecord> {
+  const out: Record<string, ContaminatedOwnSupplyRecord> = {};
+  for (const rec of Object.values(utility?.contaminatedOwnSuppliesByKey ?? {})) {
+    if (rec.ownerHeroId === heroId && rec.contaminations.length > 0) {
+      out[rec.targetId] = rec;
+    }
+  }
+  return out;
 }
 
 export interface ExplorationUtilityGateResult {
@@ -663,6 +743,7 @@ function enqueueUtilityPendingRolls(params: {
   rollRequests: readonly R1RollRequest[];
   nowMs: number;
   frozenRound3SnapshotId?: string;
+  forcePrivateVisibility?: boolean;
 }): ExplorationUtilityPendingRoll[] {
   const created: ExplorationUtilityPendingRoll[] = [];
   for (const req of params.rollRequests) {
@@ -714,7 +795,12 @@ function enqueueUtilityPendingRolls(params: {
       availableAtMs: params.nowMs,
       deadlineAtMs: params.nowMs + DEFAULT_INTERACTIVE_ROLL_TIMEOUT_MS,
       timeoutMs: DEFAULT_INTERACTIVE_ROLL_TIMEOUT_MS,
-      visibility: req.spellId === "detect-magic" ? "owner-and-gm" : "public",
+      visibility:
+        params.forcePrivateVisibility ||
+        req.spellId === "detect-magic" ||
+        req.spellId === "read-magic"
+          ? "owner-and-gm"
+          : "public",
       status: "pending",
       binding: {
         castId: req.castId,
@@ -835,6 +921,10 @@ export function listExplorationUtilitySpellOptions(
 /**
  * Inicia Detectar Magia no runtime real de exploração (1ª rodada, cone 60 pés,
  * débito atômico de 1 slot/preparo e +6s no relógio oficial da Jornada).
+ *
+ * A origem espacial é SEMPRE resolvida pelo host (posição canônica do ator ou default
+ * explícito da cena); coordenadas enviadas pelo cliente são rejeitadas antes de debitar
+ * slots ou avançar o relógio. O ângulo (`coneFacingDeg`) representa apenas intenção direcional.
  */
 export function startExplorationDetectMagic(
   save: CampaignSaveV1,
@@ -843,11 +933,14 @@ export function startExplorationDetectMagic(
     commandKey?: string;
     preparedEntryId?: string;
     coneFacingDeg: number;
-    position?: Position3D;
     nowMs?: number;
   },
   timestamp?: string,
 ): { save: CampaignSaveV1; result: DetectMagicResult } {
+  rejectForgedClientCoordinates(cmd as unknown as Record<string, unknown>);
+  if (!Number.isFinite(cmd.coneFacingDeg) || cmd.coneFacingDeg < -360 || cmd.coneFacingDeg > 360) {
+    throw new Error("Direção do cone inválida.");
+  }
   const ts = nowIso(timestamp);
   const nowMs = cmd.nowMs ?? (Date.parse(ts) || 0);
   const gate = canUseExplorationUtilitySpells(save, cmd.heroId);
@@ -858,7 +951,7 @@ export function startExplorationDetectMagic(
   const hero = save.party.find((m) => m.id === cmd.heroId)!;
   const { locationKey, profile, events } = resolveCurrentSceneProfile(save);
   const effectiveLocationKey = locationKey ?? `${save.activeChapterId}:scene`;
-  const effectivePos = cmd.position ?? profile?.defaultCasterPosition ?? { x: 2, y: 2, elevationFeet: 0 };
+  const hostOrigin = resolveHostAuthoritativeCasterOrigin(save, hero.id, profile);
 
   const { exploration, utility } = ensureExplorationWithUtility(save);
   const commandKey =
@@ -906,6 +999,93 @@ export function startExplorationDetectMagic(
       };
     }
   }
+
+  // Sem modelo espacial na cena e sem posição canônica de ator -> fluxo manual honesto sem gastar slot/clock!
+  if (!hostOrigin) {
+    const clock = readOfficialAuthoritativeClock(save)!;
+    const castId = `cast:dm-manual:${hero.id}:${utility.actionSeq + 1}`;
+    const scanId = `scan:dm-manual:${hero.id}:${utility.actionSeq + 1}`;
+    const manualAdjudication = {
+      code: "missing-target-model" as const,
+      spellId: "detect-magic" as const,
+      reasonPt:
+        "Esta cena narrativa não possui modelo espacial nem posição canônica de ator; use fluxo manual/adjudicação do Mestre sem gastar espaço automaticamente.",
+      missingFields: ["scene.defaultCasterPosition", "actor.canonicalPosition"],
+      recommendedGmGuidancePt:
+        "Descrever manualmente a presença/número/força das auras mágicas em cone de 60 pés (1ª–3ª rodadas) conforme a cena.",
+      blocksAutomaticResolution: true,
+    };
+    const manualNoticePt =
+      "Cena sem modelo espacial para cone de 60 pés; Detectar Magia encaminhada para fluxo manual do Mestre (nenhum espaço gasto).";
+    appendManualAdjudication(utility, {
+      id: `adj:${castId}`,
+      castId,
+      spellId: "detect-magic",
+      actorHeroId: hero.id,
+      ...(hero.ownerId ? { ownerUserId: hero.ownerId } : {}),
+      locationKey: effectiveLocationKey,
+      atGameSeconds: clock.gameSeconds,
+      createdAt: ts,
+      adjudications: [manualAdjudication],
+      playerNoticePt: manualNoticePt,
+    });
+    const nextSave = commitAtomicUtilityTransition({
+      save,
+      exploration,
+      hero,
+      spellId: "detect-magic",
+      slotCostDelta: 0,
+      elapsedDeltaSeconds: 0,
+      ledgerSummaryPt: `${hero.name}: Detectar Magia encaminhada para fluxo manual (cena sem modelo espacial; sem gasto de espaço).`,
+      commandKey,
+      timestamp: ts,
+    });
+    return {
+      save: nextSave,
+      result: {
+        contractVersion: "r1-utility-pure-v2",
+        spellId: "detect-magic",
+        castId,
+        status: "gm-adjudication-required",
+        commandId: commandKey,
+        idempotencyKey: commandKey,
+        replaySafe: true,
+        contextVersion: 0,
+        hostRevision: save.revision,
+        slotCostDelta: 0,
+        newlyConsumedOutcomeIds: [],
+        castFinalized: false,
+        playerView: {
+          active: false,
+          studyRound: 0,
+          rangeFeet: 60,
+          remainingSeconds: 0,
+          coneFacingDeg: ((cmd.coneFacingDeg % 360) + 360) % 360,
+          suppressedByAntimagic: false,
+          summaryPt: manualNoticePt,
+        },
+        gmPrivateAudit: {
+          castId,
+          scanId,
+          stateVersion: 0,
+          contextVersion: 0,
+          hostRevision: save.revision,
+          studyRound: 0,
+          casterLevel: hero.level,
+          maxDurationSeconds: hero.level * 60,
+          areaHasMagicDistortion: false,
+          candidateDispositions: [],
+          rejectedRollReasons: [],
+        },
+        rollRequests: [],
+        adjudications: [manualAdjudication],
+        proposedEvents: [],
+        nextState: null,
+      },
+    };
+  }
+
+  const effectivePos = hostOrigin.origin;
 
   const hostRevision = save.revision;
   const casterBuilt = buildStoryCasterContext({
@@ -1031,8 +1211,9 @@ export function startExplorationDetectMagic(
 
 /**
  * Avança concentração de Detectar Magia (rodadas 1 → 2 → 3) no relógio oficial da Jornada.
- * Invalida snapshot se cena/posição/giro/tempo mudarem; na 3ª rodada, enfileira pedidos de
- * Identificar Magia sem pré-rolar RNG.
+ * Deriva a origem espacial EXCLUSIVAMENTE do host (posição canônica do ator ou default da cena);
+ * coordenadas client-side são recusadas antes de alterar estado/relógio. Movimento canônico,
+ * rotação, mudança de cena ou avanço externo de tempo invalidam o snapshot congelado.
  */
 export function advanceExplorationDetectMagic(
   save: CampaignSaveV1,
@@ -1041,11 +1222,14 @@ export function advanceExplorationDetectMagic(
     commandKey?: string;
     expectedStateVersion: number;
     coneFacingDeg: number;
-    position?: Position3D;
     nowMs?: number;
   },
   timestamp?: string,
 ): { save: CampaignSaveV1; result: DetectMagicResult } {
+  rejectForgedClientCoordinates(cmd as unknown as Record<string, unknown>);
+  if (!Number.isFinite(cmd.coneFacingDeg) || cmd.coneFacingDeg < -360 || cmd.coneFacingDeg > 360) {
+    throw new Error("Direção do cone inválida.");
+  }
   const ts = nowIso(timestamp);
   const nowMs = cmd.nowMs ?? (Date.parse(ts) || 0);
   const gate = canUseExplorationUtilitySpells(save, cmd.heroId);
@@ -1065,9 +1249,10 @@ export function advanceExplorationDetectMagic(
 
   const { locationKey, profile, events } = resolveCurrentSceneProfile(save);
   const effectiveLocationKey = locationKey ?? `${save.activeChapterId}:scene`;
+  const hostOrigin = resolveHostAuthoritativeCasterOrigin(save, hero.id, profile);
 
-  // Mudança de capítulo/estágio invalida o snapshot da cena anterior sem custo extra
-  if (effectiveLocationKey !== session.locationKey) {
+  // Mudança de capítulo/estágio ou perda do modelo espacial invalida o snapshot anterior sem custo extra
+  if (effectiveLocationKey !== session.locationKey || !hostOrigin) {
     cancelPendingRollsForCast(utility, session.castId, "location-changed", nowMs);
     const cancelled = dispatchR1UtilityProposal({
       kind: "detect-magic:cancel",
@@ -1106,14 +1291,16 @@ export function advanceExplorationDetectMagic(
     return { save: nextSave, result: cancelled };
   }
 
-  const effectivePos =
-    cmd.position ??
-    (session.state.casterPosition ? { x: session.state.casterPosition.x, y: session.state.casterPosition.y, elevationFeet: "elevationFeet" in session.state.casterPosition ? session.state.casterPosition.elevationFeet : 0 } : profile?.defaultCasterPosition ?? { x: 2, y: 2, elevationFeet: 0 });
-
+  const effectivePos = hostOrigin.origin;
+  const prevElevation =
+    session.state.casterPosition && "elevationFeet" in session.state.casterPosition
+      ? session.state.casterPosition.elevationFeet
+      : 0;
   const turnedOrMoved =
     Math.round(((cmd.coneFacingDeg % 360) + 360) % 360 * 100) / 100 !== session.state.coneFacingDeg ||
     effectivePos.x !== session.state.casterPosition?.x ||
-    effectivePos.y !== session.state.casterPosition?.y;
+    effectivePos.y !== session.state.casterPosition?.y ||
+    effectivePos.elevationFeet !== prevElevation;
 
   const nextContextVersion = turnedOrMoved ? session.contextVersion + 1 : session.contextVersion;
   const nextHostRevision = save.revision;
@@ -1633,14 +1820,76 @@ function findAuthorizedPurifySupplyForHero(
   if (!targetId) return null;
   const { profile } = resolveCurrentSceneProfile(save);
   const sceneMatch = profile?.supplies.find((s) => s.targetId === targetId);
-  if (sceneMatch) return sceneMatch;
-  return listHeroOwnedPurifySupplies(hero).find((s) => s.targetId === targetId) ?? null;
+  if (sceneMatch) {
+    return {
+      ...sceneMatch,
+      sourceKind: "scene-authorized",
+      contaminationState:
+        sceneMatch.contaminations && sceneMatch.contaminations.length > 0
+          ? "contaminated"
+          : sceneMatch.category === "unholy-water" ||
+              sceneMatch.category === "significant-sacred-or-ritual-substance"
+            ? "contaminated"
+            : "clean-or-unknown",
+    };
+  }
+  const ownContams = getHeroContaminatedOwnSuppliesMap(save.exploration?.utilitySpells, hero.id);
+  return listHeroOwnedPurifySupplies(hero, ownContams).find((s) => s.targetId === targetId) ?? null;
+}
+
+/**
+ * Registra de forma autoritativa (host/servidor/GM) a contaminação real de um suprimento
+ * pertencente ao inventário de um herói — jamais altera `bag`/`inventoryInstances` nem cria
+ * itens fictícios. Só suprimentos marcados aqui ou na cena têm estado de contaminação modelado.
+ */
+export function recordAuthoritativeOwnSupplyContamination(
+  save: CampaignSaveV1,
+  params: {
+    heroId: string;
+    targetId: string;
+    contaminations: readonly ("spoiled" | "rotten" | "poisoned" | "contaminated")[];
+    volumeCubicFeet?: number;
+    sourceReasonPt?: string;
+  },
+  timestamp?: string,
+): CampaignSaveV1 {
+  const hero = save.party.find((m) => m.id === params.heroId);
+  if (!hero) throw new Error("Herói não encontrado no grupo.");
+  const owned = listHeroOwnedPurifySupplies(hero).find((s) => s.targetId === params.targetId);
+  if (!owned) {
+    throw new Error("Suprimento próprio não encontrado no inventário real deste herói.");
+  }
+  const ts = nowIso(timestamp);
+  const { exploration, utility } = ensureExplorationWithUtility(save);
+  const clockSeconds = save.journeyClock?.elapsedSeconds ?? 0;
+  const key = `${hero.id}::${params.targetId}`;
+  utility.contaminatedOwnSuppliesByKey = {
+    ...(utility.contaminatedOwnSuppliesByKey ?? {}),
+    [key]: {
+      targetId: params.targetId,
+      ownerHeroId: hero.id,
+      ...(hero.ownerId ? { ownerUserId: hero.ownerId } : {}),
+      contaminations: [...params.contaminations],
+      ...(params.volumeCubicFeet !== undefined ? { volumeCubicFeet: params.volumeCubicFeet } : {}),
+      ...(params.sourceReasonPt ? { sourceReasonPt: params.sourceReasonPt } : {}),
+      markedAtGameSeconds: clockSeconds,
+      updatedAt: ts,
+    },
+  };
+  return {
+    ...save,
+    exploration,
+    revision: save.revision + 1,
+    updatedAt: ts,
+  };
 }
 
 /**
  * Executa Purificar Alimentos e Bebidas sobre suprimentos reais da cena ou inventário próprio.
- * Jamais cria/simula inventário, jamais cura criaturas/poções; ausência de modelo/volume/relógio
- * resulta em fluxo manual/adjudicação honesta sem gastar espaço de magia.
+ * Jamais cria/simula inventário, jamais inventa contaminação para água/comida limpa ou desconhecida,
+ * jamais cura criaturas/poções; ausência de modelo/estado/volume/relógio resulta em fluxo manual
+ * honesto sem gastar espaço de magia. Suporta continuação legal sobre o volume restante após
+ * purificação parcial (`remainingUntreatedCubicFeet > 0`).
  */
 export function castExplorationPurifyFood(
   save: CampaignSaveV1,
@@ -1680,10 +1929,34 @@ export function castExplorationPurifyFood(
   }
 
   const supply = findAuthorizedPurifySupplyForHero(save, hero, cmd.targetId);
-  const supplyKey = supply ? `${effectiveLocationKey}::${supply.targetId}` : null;
-  if (supplyKey && utility.purifiedTargetsByKey[supplyKey]) {
-    throw new Error("Este suprimento já foi purificado/tratado nesta cena.");
+  const supplyScope: PurifiedSupplyScope =
+    supply?.sourceKind ??
+    (supply && (supply.targetId.startsWith("own-supply:") || supply.targetId.startsWith("own-bag-supply:"))
+      ? "private-own-inventory"
+      : "scene-authorized");
+  const isPrivateSupply = supplyScope === "private-own-inventory";
+  const supplyKey = supply
+    ? isPrivateSupply
+      ? `${hero.id}::${supply.targetId}`
+      : `${effectiveLocationKey}::${supply.targetId}`
+    : null;
+
+  const existingRecord = supplyKey ? utility.purifiedTargetsByKey[supplyKey] : undefined;
+  if (
+    existingRecord &&
+    (existingRecord.outcomeKind === "spoiled-unholy-or-significant" ||
+      existingRecord.remainingUntreatedCubicFeet <= 0)
+  ) {
+    throw new Error("Este suprimento já foi completamente purificado/tratado nesta cena.");
   }
+
+  // Se houve purificação parcial anterior, calcula exclusivamente o volume restante ainda não tratado!
+  const remainingVolumeOverride =
+    existingRecord &&
+    existingRecord.outcomeKind === "purified" &&
+    existingRecord.remainingUntreatedCubicFeet > 0
+      ? existingRecord.remainingUntreatedCubicFeet
+      : undefined;
 
   const castId = `cast:pf:${hero.id}:${utility.actionSeq + 1}`;
   const commandKey =
@@ -1696,8 +1969,11 @@ export function castExplorationPurifyFood(
         modelPresent: supply.modelPresent,
         category: supply.category,
         contaminations: supply.contaminations,
-        volumeCubicFeet: supply.volumeCubicFeet,
-        volumeGallons: supply.volumeGallons,
+        volumeCubicFeet:
+          remainingVolumeOverride !== undefined
+            ? remainingVolumeOverride
+            : supply.volumeCubicFeet,
+        volumeGallons: remainingVolumeOverride !== undefined ? undefined : supply.volumeGallons,
         divisible: supply.divisible,
         position: supply.position,
         distanceFeet: supply.distanceFeet,
@@ -1789,6 +2065,7 @@ export function castExplorationPurifyFood(
       ownerUserId: hero.ownerId,
       rollRequests: proposal.rollRequests,
       nowMs,
+      forcePrivateVisibility: isPrivateSupply,
     });
   }
 
@@ -1797,16 +2074,35 @@ export function castExplorationPurifyFood(
       proposal.playerView.outcomeKind === "purified" ||
       proposal.playerView.outcomeKind === "spoiled-unholy-or-significant"
     ) {
+      const priorPurified =
+        existingRecord?.outcomeKind === "purified" ? existingRecord.purifiedVolumeCubicFeet : 0;
+      const newlyPurified = proposal.playerView.purifiedVolumeCubicFeet ?? 0;
+      const cumulativePurified = Math.round((priorPurified + newlyPurified) * 1000) / 1000;
+      const nextRemaining = Math.max(
+        0,
+        Math.round((proposal.playerView.remainingUntreatedCubicFeet ?? 0) * 1000) / 1000,
+      );
       utility.purifiedTargetsByKey[supplyKey] = {
         targetId: supply.targetId,
         locationKey: effectiveLocationKey,
+        scope: supplyScope,
+        ...(isPrivateSupply && hero.ownerId ? { ownerUserId: hero.ownerId } : {}),
         purifiedAtGameSeconds: clock.gameSeconds + EFFECT_ROUND_SECONDS,
         outcomeKind: proposal.playerView.outcomeKind,
-        purifiedVolumeCubicFeet: proposal.playerView.purifiedVolumeCubicFeet ?? 0,
-        remainingUntreatedCubicFeet: proposal.playerView.remainingUntreatedCubicFeet ?? 0,
+        purifiedVolumeCubicFeet: cumulativePurified,
+        remainingUntreatedCubicFeet: nextRemaining,
         actorHeroId: hero.id,
         updatedAt: ts,
       };
+      if (
+        isPrivateSupply &&
+        nextRemaining <= 0 &&
+        utility.contaminatedOwnSuppliesByKey?.[supplyKey]
+      ) {
+        const nextContams = { ...utility.contaminatedOwnSuppliesByKey };
+        delete nextContams[supplyKey];
+        utility.contaminatedOwnSuppliesByKey = nextContams;
+      }
     }
     appendUtilityJournal(utility, [
       {
@@ -1816,7 +2112,7 @@ export function castExplorationPurifyFood(
         actorHeroId: hero.id,
         actorName: hero.name,
         ...(hero.ownerId ? { ownerUserId: hero.ownerId } : {}),
-        audience: "table-public",
+        audience: isPrivateSupply ? "player" : "table-public",
         kind: `purify-food-${proposal.playerView.outcomeKind}`,
         summaryPt: proposal.playerView.summaryPt,
         atGameSeconds: clock.gameSeconds + EFFECT_ROUND_SECONDS,
@@ -1833,7 +2129,9 @@ export function castExplorationPurifyFood(
     debit: casterBuilt.resolved.debit,
     slotCostDelta: proposal.slotCostDelta,
     elapsedDeltaSeconds: EFFECT_ROUND_SECONDS,
-    ledgerSummaryPt: `${hero.name}: ${proposal.playerView.summaryPt}`,
+    ledgerSummaryPt: isPrivateSupply
+      ? `${hero.name} conjurou Purificar Alimentos e Bebidas (suprimento pessoal).`
+      : `${hero.name}: ${proposal.playerView.summaryPt}`,
     commandKey,
     timestamp: ts,
   });
@@ -1977,6 +2275,18 @@ export function resolveExplorationUtilityRoll(
     );
     const { locationKey, profile, events } = resolveCurrentSceneProfile(save);
     const currentLocationKey = locationKey ?? `${save.activeChapterId}:scene`;
+    const currentHostOrigin = session
+      ? resolveHostAuthoritativeCasterOrigin(save, session.heroId, profile)
+      : null;
+    const frozenPos = session?.state.frozenRound3?.frozenCasterPosition;
+    const originMovedSinceFreeze = Boolean(
+      !currentHostOrigin ||
+        !frozenPos ||
+        currentHostOrigin.origin.x !== frozenPos.x ||
+        currentHostOrigin.origin.y !== frozenPos.y ||
+        currentHostOrigin.origin.elevationFeet !==
+          ("elevationFeet" in frozenPos ? frozenPos.elevationFeet : 0),
+    );
 
     if (
       !session ||
@@ -1984,6 +2294,7 @@ export function resolveExplorationUtilityRoll(
       !session.state.frozenRound3 ||
       session.state.frozenRound3.snapshotId !== binding.frozenRound3SnapshotId ||
       session.locationKey !== currentLocationKey ||
+      originMovedSinceFreeze ||
       clock.gameSeconds !== session.state.frozenRound3.frozenAtGameSeconds
     ) {
       finalizePending(undefined, "Snapshot da 3ª rodada invalidado.", "snapshot-invalidated");
@@ -2303,6 +2614,11 @@ export function resolveExplorationUtilityRoll(
       : `${pendingReq.actorName}: Vontade (objeto) d20 ${naturalD20} + ${pendingReq.bonus} = ${total} (${passedRoll ? "resistiu" : "falhou"})`,
   );
 
+  const isPrivateSupply =
+    supply.sourceKind === "private-own-inventory" ||
+    supply.targetId.startsWith("own-supply:") ||
+    supply.targetId.startsWith("own-bag-supply:");
+
   if (proposal.status === "awaiting-rolls" && proposal.rollRequests.length > 0) {
     enqueueUtilityPendingRolls({
       utility,
@@ -2311,25 +2627,48 @@ export function resolveExplorationUtilityRoll(
       ownerUserId: casterHero.ownerId,
       rollRequests: proposal.rollRequests,
       nowMs,
+      forcePrivateVisibility: isPrivateSupply,
     });
   }
 
   if (proposal.status === "resolved") {
-    const supplyKey = `${persistedLedger.locationKey}::${supply.targetId}`;
+    const supplyKey = isPrivateSupply
+      ? `${casterHero.id}::${supply.targetId}`
+      : `${persistedLedger.locationKey}::${supply.targetId}`;
+    const existingRecord = utility.purifiedTargetsByKey[supplyKey];
     if (
       proposal.playerView.outcomeKind === "purified" ||
       proposal.playerView.outcomeKind === "spoiled-unholy-or-significant"
     ) {
+      const priorPurified =
+        existingRecord?.outcomeKind === "purified" ? existingRecord.purifiedVolumeCubicFeet : 0;
+      const newlyPurified = proposal.playerView.purifiedVolumeCubicFeet ?? 0;
+      const cumulativePurified = Math.round((priorPurified + newlyPurified) * 1000) / 1000;
+      const nextRemaining = Math.max(
+        0,
+        Math.round((proposal.playerView.remainingUntreatedCubicFeet ?? 0) * 1000) / 1000,
+      );
       utility.purifiedTargetsByKey[supplyKey] = {
         targetId: supply.targetId,
         locationKey: persistedLedger.locationKey,
+        scope: isPrivateSupply ? "private-own-inventory" : "scene-authorized",
+        ...(isPrivateSupply && casterHero.ownerId ? { ownerUserId: casterHero.ownerId } : {}),
         purifiedAtGameSeconds: clock.gameSeconds,
         outcomeKind: proposal.playerView.outcomeKind,
-        purifiedVolumeCubicFeet: proposal.playerView.purifiedVolumeCubicFeet ?? 0,
-        remainingUntreatedCubicFeet: proposal.playerView.remainingUntreatedCubicFeet ?? 0,
+        purifiedVolumeCubicFeet: cumulativePurified,
+        remainingUntreatedCubicFeet: nextRemaining,
         actorHeroId: casterHero.id,
         updatedAt: ts,
       };
+      if (
+        isPrivateSupply &&
+        nextRemaining <= 0 &&
+        utility.contaminatedOwnSuppliesByKey?.[supplyKey]
+      ) {
+        const nextContams = { ...utility.contaminatedOwnSuppliesByKey };
+        delete nextContams[supplyKey];
+        utility.contaminatedOwnSuppliesByKey = nextContams;
+      }
     }
     appendUtilityJournal(utility, [
       {
@@ -2339,7 +2678,7 @@ export function resolveExplorationUtilityRoll(
         actorHeroId: casterHero.id,
         actorName: casterHero.name,
         ...(casterHero.ownerId ? { ownerUserId: casterHero.ownerId } : {}),
-        audience: "table-public",
+        audience: isPrivateSupply ? "player" : "table-public",
         kind: `purify-food-${proposal.playerView.outcomeKind}`,
         summaryPt: proposal.playerView.summaryPt,
         atGameSeconds: clock.gameSeconds,
@@ -2502,14 +2841,42 @@ export function sanitizeExplorationUtilityStateForViewer(
       adjudications: [],
     }));
 
+  // Permite apenas suprimentos privados do PRÓPRIO viewer e suprimentos de cena explicitamente autorizados.
+  const safePurifiedTargets: Record<string, PurifiedSupplyRecord> = {};
+  for (const [key, rec] of Object.entries(utility.purifiedTargetsByKey)) {
+    if (isPrivateSupplyKeyOrRecord(key, rec)) {
+      const isOwner =
+        rec.actorHeroId === opts.viewerHeroId ||
+        Boolean(opts.viewerUserId && rec.ownerUserId === opts.viewerUserId);
+      if (!isOwner) continue;
+      safePurifiedTargets[key] = structuredClone(rec);
+    } else if (isAuthorizedSceneSupplyTarget(rec.locationKey, rec.targetId)) {
+      safePurifiedTargets[key] = structuredClone(rec);
+    }
+  }
+
+  const safeContaminatedOwn: Record<string, ContaminatedOwnSupplyRecord> = {};
+  for (const [key, rec] of Object.entries(utility.contaminatedOwnSuppliesByKey ?? {})) {
+    const isOwner =
+      rec.ownerHeroId === opts.viewerHeroId ||
+      Boolean(opts.viewerUserId && rec.ownerUserId === opts.viewerUserId);
+    if (!isOwner) continue;
+    safeContaminatedOwn[key] = structuredClone(rec);
+  }
+
   return {
     version: utility.version,
-    actionSeq: utility.actionSeq,
+    // Contador monotônico interno do servidor zerado na visão de jogador para impedir
+    // inferência lateral de ações privadas executadas por outro jogador.
+    actionSeq: 0,
     settledCommandKeys: [],
     activeDetectMagicByHero: safeDetect,
     activeReadMagicByHero: safeRead,
     knownInscriptionsByHero: safeKnown,
-    purifiedTargetsByKey: structuredClone(utility.purifiedTargetsByKey),
+    ...(Object.keys(safeContaminatedOwn).length > 0
+      ? { contaminatedOwnSuppliesByKey: safeContaminatedOwn }
+      : {}),
+    purifiedTargetsByKey: safePurifiedTargets,
     pendingRolls: safePending,
     resolvedRolls: safeResolved,
     manualAdjudications: safeAdjudications,
@@ -2577,26 +2944,61 @@ export function projectExplorationUtilityForViewer(
   const purifyTargets: ProjectedExplorationUtilityView["purifyTargets"] = [];
   for (const sup of profile?.supplies ?? []) {
     const rec = sanitized?.purifiedTargetsByKey[`${effectiveLocationKey}::${sup.targetId}`];
+    const hasContam = Boolean(
+      (sup.contaminations && sup.contaminations.length > 0) ||
+        sup.category === "unholy-water" ||
+        sup.category === "significant-sacred-or-ritual-substance",
+    );
+    const remaining =
+      rec?.outcomeKind === "purified"
+        ? rec.remainingUntreatedCubicFeet
+        : sup.volumeCubicFeet;
+    const fullyPurified = Boolean(
+      rec?.outcomeKind === "purified" && rec.remainingUntreatedCubicFeet <= 0,
+    );
+    const partiallyPurified = Boolean(
+      rec?.outcomeKind === "purified" && rec.remainingUntreatedCubicFeet > 0,
+    );
     purifyTargets.push({
       targetId: sup.targetId,
       labelPt: sup.labelPt,
       source: "scene",
       category: sup.category,
+      contaminationState: hasContam ? "contaminated" : "clean-or-unknown",
+      modelPresent: sup.modelPresent && sup.volumeCubicFeet !== undefined,
       ...(sup.volumeCubicFeet !== undefined ? { volumeCubicFeet: sup.volumeCubicFeet } : {}),
-      purified: rec?.outcomeKind === "purified",
+      purified: fullyPurified,
+      partiallyPurified,
+      ...(remaining !== undefined ? { remainingUntreatedCubicFeet: remaining } : {}),
       spoiled: rec?.outcomeKind === "spoiled-unholy-or-significant",
     });
   }
   if (viewerHero) {
-    for (const ownSup of listHeroOwnedPurifySupplies(viewerHero)) {
-      const rec = sanitized?.purifiedTargetsByKey[`${effectiveLocationKey}::${ownSup.targetId}`];
+    const ownContams = getHeroContaminatedOwnSuppliesMap(sanitized, viewerHero.id);
+    for (const ownSup of listHeroOwnedPurifySupplies(viewerHero, ownContams)) {
+      const rec = sanitized?.purifiedTargetsByKey[`${viewerHero.id}::${ownSup.targetId}`];
+      const remaining =
+        rec?.outcomeKind === "purified"
+          ? rec.remainingUntreatedCubicFeet
+          : ownSup.volumeCubicFeet;
+      const fullyPurified = Boolean(
+        rec?.outcomeKind === "purified" && rec.remainingUntreatedCubicFeet <= 0,
+      );
+      const partiallyPurified = Boolean(
+        rec?.outcomeKind === "purified" && rec.remainingUntreatedCubicFeet > 0,
+      );
       purifyTargets.push({
         targetId: ownSup.targetId,
         labelPt: ownSup.labelPt,
         source: "own-inventory",
         category: ownSup.category,
+        contaminationState: ownSup.contaminationState ?? "clean-or-unknown",
+        modelPresent: ownSup.modelPresent,
+        ...(ownSup.quantity !== undefined ? { quantity: ownSup.quantity } : {}),
         ...(ownSup.volumeCubicFeet !== undefined ? { volumeCubicFeet: ownSup.volumeCubicFeet } : {}),
-        purified: rec?.outcomeKind === "purified",
+        purified: fullyPurified,
+        partiallyPurified,
+        ...(remaining !== undefined ? { remainingUntreatedCubicFeet: remaining } : {}),
         spoiled: rec?.outcomeKind === "spoiled-unholy-or-significant",
       });
     }

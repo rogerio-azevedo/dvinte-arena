@@ -21,6 +21,11 @@ import {
   type ExplorationRoll,
   type ExplorationTargetSpec,
 } from "@/lib/campaign/exploration";
+import {
+  ExplorationUtilitySpellsPanel,
+  hasExplorationUtilityPanelContent,
+  type UtilityCoopCommand,
+} from "./ExplorationUtilitySpellsPanel";
 import type { CampaignSaveV1 } from "@/lib/campaign/types";
 import type { CharacterBuild } from "@/lib/rules/types";
 
@@ -177,6 +182,7 @@ export interface CoopExplorationCallbacks {
   busy?: boolean;
   onRequestCheck: (targetId: string, actionId: string) => void | Promise<unknown>;
   onResolveRoll: (rollRequestId: string, expectedRollVersion?: number) => void | Promise<unknown>;
+  onUtilityCommand?: (command: UtilityCoopCommand) => void | Promise<unknown>;
   onTimeoutCheck?: () => void | Promise<unknown>;
 }
 
@@ -199,21 +205,48 @@ export function CampaignExploration({
   const hasPendingRolls =
     (save.exploration?.pendingRolls?.length ?? 0) > 0 ||
     (save.exploration?.pendingTrapRolls?.length ?? 0) > 0;
+  const hasUtilityPanel = hasExplorationUtilityPanelContent(save, coop?.viewerUserId);
+  const hasSceneExploration = Boolean(
+    (context.location && context.targets.length > 0) || hasPendingRolls,
+  );
 
-  if ((!context.location || context.targets.length === 0) && !hasPendingRolls) return null;
+  if (!hasSceneExploration && !hasUtilityPanel) return null;
   const locationKey = context.location
     ? `${context.location.chapterId}:${context.location.stageId}`
-    : "exploration-pending";
+    : `${save.activeChapterId}:exploration-pending`;
+
+  const utilityCoop =
+    coop && coop.onUtilityCommand
+      ? {
+          viewerUserId: coop.viewerUserId,
+          serverNowMs: coop.serverNowMs,
+          busy: coop.busy,
+          onUtilityCommand: coop.onUtilityCommand,
+          onTimeoutCheck: coop.onTimeoutCheck,
+        }
+      : undefined;
 
   return (
-    <CampaignExplorationScene
-      key={locationKey}
-      save={save}
-      context={context}
-      onCommit={onCommit}
-      onApplyOutcome={onApplyOutcome}
-      coop={coop}
-    />
+    <div className="space-y-3">
+      {hasSceneExploration && (
+        <CampaignExplorationScene
+          key={locationKey}
+          save={save}
+          context={context}
+          onCommit={onCommit}
+          onApplyOutcome={onApplyOutcome}
+          coop={coop}
+        />
+      )}
+      {hasUtilityPanel && (
+        <ExplorationUtilitySpellsPanel
+          key={`util:${locationKey}`}
+          save={save}
+          onCommit={onCommit}
+          coop={utilityCoop}
+        />
+      )}
+    </div>
   );
 }
 

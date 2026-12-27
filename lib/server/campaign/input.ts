@@ -300,13 +300,11 @@ const command = z.discriminatedUnion("type", [
     type: z.literal("utility-detect-magic-start"),
     preparedEntryId: revisionToken.optional(),
     coneFacingDeg: z.number().finite().min(-360).max(360),
-    position: pos3d.optional(),
   }),
   z.strictObject({
     type: z.literal("utility-detect-magic-advance"),
     expectedStateVersion: z.int().min(1).max(100_000),
     coneFacingDeg: z.number().finite().min(-360).max(360),
-    position: pos3d.optional(),
   }),
   z.strictObject({
     type: z.literal("utility-detect-magic-cancel"),

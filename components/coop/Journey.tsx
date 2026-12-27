@@ -300,6 +300,7 @@ export function Journey({ state, admin, play, busy, onRefresh }: Props) {
               rollRequestId,
               ...(expectedRollVersion !== undefined ? { expectedRollVersion } : {}),
             }),
+          onUtilityCommand: (command) => play(command),
           onTimeoutCheck: onRefresh,
         }}
       />

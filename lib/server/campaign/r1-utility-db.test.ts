@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { describe, expect, test, beforeAll } from "vitest";
 import { generateCharacter } from "@/lib/game/generate-character";
 import { VALDORIA_CHAPTERS } from "@/lib/campaign/valdoria";
+import { recordAuthoritativeOwnSupplyContamination } from "@/lib/campaign/exploration";
 import { R1_INTEGRATION_STATUS } from "@/lib/rules/spells/r1-utility";
 import type { CharacterBuild } from "@/lib/rules/types";
 import { onlineInput } from "./input";
@@ -62,6 +63,29 @@ describe("R1 Utilitárias · validação estrita de payload online (anti-adulter
           coneFacingDeg: 0,
           projectionOrigin: "server-authorized-slice",
           slotCostDelta: 0,
+        },
+      }).success,
+    ).toBe(false);
+
+    // Regressão 1: coordenadas client-side rejeitadas tanto em start quanto em advance
+    expect(
+      onlineInput.safeParse({
+        ...base,
+        command: {
+          type: "utility-detect-magic-start",
+          coneFacingDeg: 0,
+          position: { x: 10, y: 2, elevationFeet: 0 },
+        },
+      }).success,
+    ).toBe(false);
+    expect(
+      onlineInput.safeParse({
+        ...base,
+        command: {
+          type: "utility-detect-magic-advance",
+          expectedStateVersion: 1,
+          coneFacingDeg: 0,
+          position: { x: 10, y: 2, elevationFeet: 0 },
         },
       }).success,
     ).toBe(false);
@@ -281,6 +305,19 @@ describe.skipIf(!HAS_QA_DB)(
         }),
       ).rejects.toMatchObject({ code: "conflict" });
 
+      // 1b) Regressão 1 (defesa em profundidade no servidor): posição forjada em executeCampaign rejeita genericamente
+      //     antes de debitar slot ou alterar relógio oficial
+      await expect(
+        exec(userA, {
+          type: "utility-detect-magic-start",
+          coneFacingDeg: 0,
+          position: { x: 10, y: 2, elevationFeet: 0 },
+        } as unknown as Parameters<typeof store.executeCampaign>[1]["command"]),
+      ).rejects.toMatchObject({ code: "invalid" });
+      const afterForgedPosA = await store.readCampaign(userA, campaignId);
+      expect(afterForgedPosA.progress.journeyClock?.elapsedSeconds).toBe(0);
+      expect(afterForgedPosA.progress.partyVitals?.[heroA.id]?.spentPreparedEntryIds ?? []).toHaveLength(0);
+
       // 2) Detect Magic 1ª rodada + replay idempotente com mesma requestKey (sem gastar 2º slot!)
       const dmStartKey = randomUUID();
       const dmR1Receipt = await exec(
@@ -435,7 +472,17 @@ describe.skipIf(!HAS_QA_DB)(
       expect(afterManualB.progress.journeyClock?.elapsedSeconds).toBe(clockBeforePurify);
       expect(afterManualB.progress.partyVitals?.[heroB.id]?.spentPreparedEntryIds ?? []).toHaveLength(0);
 
-      // 6b) Reservatório 10 cu. ft. com allowPartialVolume -> Druida NC 8 purifica 8 cu. ft., gasta 1 slot, +6s
+      // 6b) Água limpa/desconhecida na mochila própria -> fluxo manual honesto sem gastar slot nem avançar relógio!
+      await exec(userB, {
+        type: "utility-purify-food",
+        targetId: `own-bag-supply:${heroB.id}:rations`,
+      });
+      const afterCleanOwnB = await store.readCampaign(userB, campaignId);
+      expect(afterCleanOwnB.progress.journeyClock?.elapsedSeconds).toBe(clockBeforePurify);
+      expect(afterCleanOwnB.progress.partyVitals?.[heroB.id]?.spentPreparedEntryIds ?? []).toHaveLength(0);
+
+      // 6c) Reservatório 10 cu. ft. com allowPartialVolume -> Druida NC 8 purifica 8 cu. ft., gasta 1 slot, +6s,
+      //     e em seguida trata legalmente os 2 cu. ft. restantes sem bloqueio indevido!
       await exec(userB, {
         type: "utility-purify-food",
         targetId: "aqueduct-contaminated-basin",
@@ -449,8 +496,80 @@ describe.skipIf(!HAS_QA_DB)(
           "ch09-passagem-inundada:aqueduct-arrival::aqueduct-contaminated-basin"
         ]?.purifiedVolumeCubicFeet,
       ).toBe(8);
+      expect(
+        afterPartialB.progress.exploration?.utilitySpells?.purifiedTargetsByKey[
+          "ch09-passagem-inundada:aqueduct-arrival::aqueduct-contaminated-basin"
+        ]?.remainingUntreatedCubicFeet,
+      ).toBe(2);
 
-      // 6c) Água profana retida (RM + Vontade): userA gasta exatamente 1 slot; ledger privado jamais vaza
+      // Segunda conjuração legal trata os 2 cu. ft. restantes -> total 10, restante 0
+      await exec(userB, {
+        type: "utility-purify-food",
+        targetId: "aqueduct-contaminated-basin",
+      });
+      const afterRemainingB = await store.readCampaign(userB, campaignId);
+      expect(afterRemainingB.progress.journeyClock?.elapsedSeconds).toBe(clockBeforePurify + 12);
+      expect(afterRemainingB.progress.partyVitals?.[heroB.id]?.spentPreparedEntryIds).toHaveLength(2);
+      expect(
+        afterRemainingB.progress.exploration?.utilitySpells?.purifiedTargetsByKey[
+          "ch09-passagem-inundada:aqueduct-arrival::aqueduct-contaminated-basin"
+        ]?.purifiedVolumeCubicFeet,
+      ).toBe(10);
+      expect(
+        afterRemainingB.progress.exploration?.utilitySpells?.purifiedTargetsByKey[
+          "ch09-passagem-inundada:aqueduct-arrival::aqueduct-contaminated-basin"
+        ]?.remainingUntreatedCubicFeet,
+      ).toBe(0);
+
+      // 6d) Regressão 3 em Postgres: purificação de suprimento privado de userA mantém DTO utilitySpells de userB IDÊNTICO!
+      const viewBBeforePrivate = await store.readCampaign(userB, campaignId);
+      const [rowPrePriv] = await db
+        .select()
+        .from(schema.campaign)
+        .where(eq(schema.campaign.id, campaignId));
+      const membersPrePriv = await db
+        .select()
+        .from(schema.campaignMember)
+        .where(eq(schema.campaignMember.campaignId, campaignId));
+      const fullPrePriv = rules.restore(rowPrePriv!.snapshot, rowPrePriv!.revision, membersPrePriv);
+      const ownWaterskinId = `own-bag-supply:${heroA.id}:waterskin`;
+      const withContamA = recordAuthoritativeOwnSupplyContamination(
+        fullPrePriv,
+        {
+          heroId: heroA.id,
+          targetId: ownWaterskinId,
+          contaminations: ["contaminated"],
+          sourceReasonPt: "Contaminação de teste sintético",
+        },
+        "2026-12-26T20:10:00.000Z",
+      );
+      await db
+        .update(schema.campaign)
+        .set({ snapshot: rules.snapshot(withContamA), revision: withContamA.revision })
+        .where(eq(schema.campaign.id, campaignId));
+
+      await exec(userA, {
+        type: "utility-purify-food",
+        targetId: ownWaterskinId,
+      });
+
+      const viewBAfterPrivate = await store.readCampaign(userB, campaignId);
+      expect(viewBAfterPrivate.progress.exploration?.utilitySpells).toEqual(
+        viewBBeforePrivate.progress.exploration?.utilitySpells,
+      );
+      expect(JSON.stringify(viewBAfterPrivate.progress.exploration?.utilitySpells)).not.toContain(
+        ownWaterskinId,
+      );
+
+      // userA enxerga seu próprio odre purificado
+      const viewAAfterPrivate = await store.readCampaign(userA, campaignId);
+      expect(
+        Object.values(
+          viewAAfterPrivate.progress.exploration?.utilitySpells?.purifiedTargetsByKey ?? {},
+        ).some((r) => r.targetId === ownWaterskinId),
+      ).toBe(true);
+
+      // 6e) Água profana retida (RM + Vontade): userA gasta exatamente 1 slot; ledger privado jamais vaza
       const spentBeforeUnholy =
         (await store.readCampaign(userA, campaignId)).progress.partyVitals?.[heroA.id]
           ?.spentPreparedEntryIds?.length ?? 0;
@@ -496,7 +615,7 @@ describe.skipIf(!HAS_QA_DB)(
       expect(restored.partyVitals?.[heroA.id]?.spentPreparedEntryIds?.length).toBe(
         spentBeforeUnholy + 1,
       );
-      expect(restored.partyVitals?.[heroB.id]?.spentPreparedEntryIds).toHaveLength(1);
+      expect(restored.partyVitals?.[heroB.id]?.spentPreparedEntryIds).toHaveLength(2);
       expect(restored.exploration?.utilitySpells?.knownInscriptionsByHero[heroA.id]).toContain(
         "crypt-rite-slab-inscription",
       );

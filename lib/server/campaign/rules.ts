@@ -135,7 +135,7 @@ import {
 } from "@/lib/rules/interactive-rolls";
 import type { AnimalCompanionRecord } from "@/lib/rules/companions";
 import { validateTerrainLayout } from "@/lib/rules/terrain";
-import type { CharacterBuild, CombatAction, HeroVitals, Position, Position3D } from "@/lib/rules/types";
+import type { CharacterBuild, CombatAction, HeroVitals, Position } from "@/lib/rules/types";
 
 export class CampaignError extends Error {
   constructor(
@@ -583,13 +583,11 @@ export type GameCommand =
       type: "utility-detect-magic-start";
       preparedEntryId?: string;
       coneFacingDeg: number;
-      position?: Position3D;
     }
   | {
       type: "utility-detect-magic-advance";
       expectedStateVersion: number;
       coneFacingDeg: number;
-      position?: Position3D;
     }
   | { type: "utility-detect-magic-cancel"; expectedStateVersion: number }
   | { type: "utility-read-magic-start"; preparedEntryId?: string }
@@ -989,6 +987,8 @@ export function transition(
     requireRule(!hasPendingExplorationTrapRolls(save), "conflict");
     next = applyExplorationOutcome(save, { targetId: cmd.targetId }, now);
   } else if (cmd.type === "utility-detect-magic-start") {
+    // Rejeição genérica antes de debitar slot ou avançar relógio caso o cliente envie coordenadas.
+    requireRule(!("position" in cmd && (cmd as { position?: unknown }).position !== undefined), "invalid");
     const hero = save.party.find((h) => h.ownerId === actor);
     requireRule(hero, "denied");
     const gate = canUseExplorationUtilitySpells(save, hero.id);
@@ -1000,7 +1000,6 @@ export function transition(
           heroId: hero.id,
           preparedEntryId: cmd.preparedEntryId,
           coneFacingDeg: cmd.coneFacingDeg,
-          position: cmd.position,
           nowMs: Date.parse(now) || Date.now(),
         },
         now,
@@ -1009,6 +1008,7 @@ export function transition(
       throw new CampaignError("invalid");
     }
   } else if (cmd.type === "utility-detect-magic-advance") {
+    requireRule(!("position" in cmd && (cmd as { position?: unknown }).position !== undefined), "invalid");
     const hero = save.party.find((h) => h.ownerId === actor);
     requireRule(hero, "denied");
     const gate = canUseExplorationUtilitySpells(save, hero.id);
@@ -1023,7 +1023,6 @@ export function transition(
           heroId: hero.id,
           expectedStateVersion: cmd.expectedStateVersion,
           coneFacingDeg: cmd.coneFacingDeg,
-          position: cmd.position,
           nowMs: Date.parse(now) || Date.now(),
         },
         now,

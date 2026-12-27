@@ -124,14 +124,35 @@ export interface PersistedPurifyLedger {
   updatedAt: string;
 }
 
+export type PurifiedSupplyScope = "scene-authorized" | "private-own-inventory";
+
 export interface PurifiedSupplyRecord {
   targetId: string;
   locationKey: string;
+  /** Escopo autoritativo para projeção por viewer: apenas recursos de cena autorizados são públicos. */
+  scope: PurifiedSupplyScope;
+  ownerUserId?: string;
   purifiedAtGameSeconds: number;
   outcomeKind: "purified" | "spoiled-unholy-or-significant";
   purifiedVolumeCubicFeet: number;
   remainingUntreatedCubicFeet: number;
   actorHeroId: string;
+  updatedAt: string;
+}
+
+/**
+ * Estado autoritativo server-side de contaminação real em suprimento próprio de um herói.
+ * Jamais inferido de `bag` ou `inventoryInstances`; criado apenas por evento/efeito real do host/GM.
+ */
+export interface ContaminatedOwnSupplyRecord {
+  targetId: string;
+  ownerHeroId: string;
+  ownerUserId?: string;
+  contaminations: readonly PurifyContaminationKind[];
+  /** Volume explícito em pés cúbicos quando distinto/sobrescrito; se ausente, usa volume reconciliado do item real. */
+  volumeCubicFeet?: number;
+  sourceReasonPt?: string;
+  markedAtGameSeconds: number;
   updatedAt: string;
 }
 
@@ -172,6 +193,8 @@ export interface ExplorationUtilityState {
   knownInscriptionsByHero: Record<string, string[]>;
   /** Server-only: ledgers de continuação de Purificar Alimentos (removido do DTO de jogador). */
   purifyLedgersByCastId?: Record<string, PersistedPurifyLedger>;
+  /** Contaminações reais registradas autoritativamente em suprimentos próprios (isoladas por dono na projeção). */
+  contaminatedOwnSuppliesByKey?: Record<string, ContaminatedOwnSupplyRecord>;
   purifiedTargetsByKey: Record<string, PurifiedSupplyRecord>;
   pendingRolls: ExplorationUtilityPendingRoll[];
   resolvedRolls: ExplorationUtilityPendingRoll[];
@@ -222,11 +245,18 @@ export interface ExplorationSceneInscriptionSpec {
   gmNotesPt?: string;
 }
 
-/** Especificação autoritativa server-side de alimento/água real presente na cena. */
+/** Especificação autoritativa server-side de alimento/água real presente na cena ou inventário próprio. */
 export interface ExplorationSceneSupplySpec {
   targetId: string;
   labelPt: string;
   modelPresent: boolean;
+  /** Origem autoritativa para projeção e audiência. */
+  sourceKind?: PurifiedSupplyScope;
+  ownerHeroId?: string;
+  /** Quantidade real reconciliada (quando proveniente do inventário próprio). */
+  quantity?: number;
+  /** Estado real de contaminação: itens limpos/desconhecidos jamais são marcados como contaminados. */
+  contaminationState?: "contaminated" | "clean-or-unknown";
   category: PurifyTargetCategory;
   contaminations?: readonly PurifyContaminationKind[];
   volumeCubicFeet?: number;
@@ -305,8 +335,13 @@ export interface ProjectedExplorationUtilityView {
     labelPt: string;
     source: "scene" | "own-inventory";
     category: PurifyTargetCategory;
+    contaminationState: "contaminated" | "clean-or-unknown";
+    modelPresent: boolean;
+    quantity?: number;
     volumeCubicFeet?: number;
     purified: boolean;
+    partiallyPurified: boolean;
+    remainingUntreatedCubicFeet?: number;
     spoiled: boolean;
   }>;
   pendingRolls: ExplorationUtilityPendingRoll[];

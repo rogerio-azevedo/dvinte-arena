@@ -2,6 +2,7 @@ import { parseScrollItemId } from "@/lib/rules/anyspell";
 import type { CharacterBuild } from "@/lib/rules/types";
 import { CH01_COMPLETE_STAGE_ID } from "./catalog";
 import type {
+  ContaminatedOwnSupplyRecord,
   ExplorationSceneInscriptionSpec,
   ExplorationSceneSupplySpec,
   ExplorationUtilitySceneProfile,
@@ -350,7 +351,8 @@ export function heroHasReadMagicPrismFocus(hero: Pick<CharacterBuild, "bag" | "i
 }
 
 /**
- * Lista inscrições de pergaminhos reais pertencentes EXCLUSIVAMENTE ao próprio conjurador.
+ * Lista inscrições de pergaminhos reais pertencentes EXCLUSIVAMENTE ao próprio conjurador,
+ * reconciliando `inventoryInstances` com `bag` sem duplicar itens já representados por instâncias.
  * Jamais consulta mochilas de outros heróis, jamais cria pergaminho fictício e jamais concede Anyspell/grimório.
  */
 export function listHeroOwnedScrollInscriptions(
@@ -358,13 +360,18 @@ export function listHeroOwnedScrollInscriptions(
 ): ExplorationSceneInscriptionSpec[] {
   const out: ExplorationSceneInscriptionSpec[] = [];
   const seen = new Set<string>();
+  const instantiatedQtyByItemId = new Map<string, number>();
 
   for (const inst of hero.inventoryInstances ?? []) {
-    const qty = typeof inst.quantity === "number" ? inst.quantity : 1;
+    const qty = typeof inst.quantity === "number" ? Math.floor(inst.quantity) : 1;
     const charges = typeof inst.charges === "number" ? inst.charges : 1;
     if (qty <= 0 || charges <= 0) continue;
     const parsed = parseScrollItemId(inst.itemId);
     if (!parsed) continue;
+    instantiatedQtyByItemId.set(
+      inst.itemId,
+      (instantiatedQtyByItemId.get(inst.itemId) ?? 0) + qty,
+    );
     const inscriptionId = `own-scroll:${hero.id}:${inst.instanceId}`;
     if (seen.has(inscriptionId)) continue;
     seen.add(inscriptionId);
@@ -383,7 +390,16 @@ export function listHeroOwnedScrollInscriptions(
     });
   }
 
+  const bagCountByItemId = new Map<string, number>();
   for (const bagItemId of hero.bag ?? []) {
+    if (!parseScrollItemId(bagItemId)) continue;
+    bagCountByItemId.set(bagItemId, (bagCountByItemId.get(bagItemId) ?? 0) + 1);
+  }
+
+  for (const [bagItemId, bagQty] of bagCountByItemId.entries()) {
+    const instantiatedQty = instantiatedQtyByItemId.get(bagItemId) ?? 0;
+    const unmatchedLegacyQty = Math.max(0, bagQty - instantiatedQty);
+    if (unmatchedLegacyQty <= 0) continue;
     const parsed = parseScrollItemId(bagItemId);
     if (!parsed) continue;
     const inscriptionId = `own-bag-scroll:${hero.id}:${bagItemId}`;
@@ -405,31 +421,71 @@ export function listHeroOwnedScrollInscriptions(
 }
 
 /**
- * Lista suprimentos reais de comida/água presentes no inventário do PRÓPRIO conjurador
- * que possuam metadado real ou identificador de item alimentar conhecido.
- * Itens não contaminados ou sem volume explícito não sofrem purificação fictícia.
+ * Verifica se um `targetId` pertence explicitamente à lista de suprimentos autorizados
+ * de uma cena real do catálogo server-side (nunca inventário privado).
+ */
+export function isAuthorizedSceneSupplyTarget(locationKey: string, targetId: string): boolean {
+  const profile = EXPLORATION_UTILITY_SCENE_PROFILES[locationKey];
+  if (!profile) return false;
+  return profile.supplies.some((s) => s.targetId === targetId);
+}
+
+/**
+ * Lista suprimentos reais de comida/água presentes no inventário do PRÓPRIO conjurador,
+ * reconciliando `inventoryInstances` (instâncias canônicas) com entradas legadas excedentes de `bag`
+ * sem jamais duplicar itens nem inventar contaminação.
+ *
+ * Política SRD 3.5 honesta:
+ * - Água/alimento comum em `bag` ou `inventoryInstances` sem registro autoritativo explícito de
+ *   contaminação permanece com `contaminationState: "clean-or-unknown"`, `contaminations: undefined`
+ *   e `modelPresent: false`, exigindo fluxo manual/referência sem debitar slot nem simular recurso.
+ * - Somente quando existe registro autoritativo explícito (`contaminatedOwnSuppliesByTargetId`)
+ *   o suprimento próprio fica modelado para purificação automática.
  */
 export function listHeroOwnedPurifySupplies(
   hero: Pick<CharacterBuild, "id" | "bag" | "inventoryInstances">,
+  contaminatedOwnSuppliesByTargetId?: Readonly<Record<string, ContaminatedOwnSupplyRecord>>,
 ): ExplorationSceneSupplySpec[] {
   const out: ExplorationSceneSupplySpec[] = [];
   const seen = new Set<string>();
+  const instantiatedQtyByItemId = new Map<string, number>();
 
   for (const inst of hero.inventoryInstances ?? []) {
-    const qty = typeof inst.quantity === "number" ? inst.quantity : 1;
+    if (inst.boundSlot) continue;
+    const qty = typeof inst.quantity === "number" ? Math.floor(inst.quantity) : 1;
     if (qty <= 0) continue;
     const base = REAL_FOOD_OR_WATER_CATALOG_IDS[inst.itemId];
     if (!base) continue;
+    instantiatedQtyByItemId.set(
+      inst.itemId,
+      (instantiatedQtyByItemId.get(inst.itemId) ?? 0) + qty,
+    );
     const targetId = `own-supply:${hero.id}:${inst.instanceId}`;
     if (seen.has(targetId)) continue;
     seen.add(targetId);
+
+    const contam = contaminatedOwnSuppliesByTargetId?.[targetId];
+    const hasExplicitContamination = Boolean(
+      contam && contam.ownerHeroId === hero.id && contam.contaminations.length > 0,
+    );
+    const reconciledVolume =
+      contam?.volumeCubicFeet !== undefined &&
+      Number.isFinite(contam.volumeCubicFeet) &&
+      contam.volumeCubicFeet > 0
+        ? Math.round(contam.volumeCubicFeet * 1000) / 1000
+        : Math.round(base.volumeCubicFeet * qty * 1000) / 1000;
+
     out.push({
       targetId,
-      labelPt: `${inst.resolved?.namePt ?? base.labelPt} (seu inventário)`,
-      modelPresent: true,
+      labelPt: `${inst.resolved?.namePt ?? base.labelPt}${qty > 1 ? ` ×${qty}` : ""} (seu inventário)`,
+      modelPresent: hasExplicitContamination,
+      sourceKind: "private-own-inventory",
+      ownerHeroId: hero.id,
+      quantity: qty,
+      contaminationState: hasExplicitContamination ? "contaminated" : "clean-or-unknown",
       category: base.category,
-      contaminations: ["contaminated"],
-      volumeCubicFeet: Math.round(base.volumeCubicFeet * qty * 1000) / 1000,
+      ...(hasExplicitContamination ? { contaminations: [...contam!.contaminations] } : {}),
+      volumeCubicFeet: reconciledVolume,
       divisible: true,
       distanceFeet: 0,
       hasLineOfEffect: true,
@@ -437,19 +493,44 @@ export function listHeroOwnedPurifySupplies(
     });
   }
 
+  // Reconcilia `bag` contando apenas quantidades legadas excedentes às já cobertas em `inventoryInstances`
+  const bagCountByItemId = new Map<string, number>();
   for (const itemId of hero.bag ?? []) {
-    const base = REAL_FOOD_OR_WATER_CATALOG_IDS[itemId];
-    if (!base) continue;
+    if (!REAL_FOOD_OR_WATER_CATALOG_IDS[itemId]) continue;
+    bagCountByItemId.set(itemId, (bagCountByItemId.get(itemId) ?? 0) + 1);
+  }
+
+  for (const [itemId, bagQty] of bagCountByItemId.entries()) {
+    const instantiatedQty = instantiatedQtyByItemId.get(itemId) ?? 0;
+    const unmatchedLegacyQty = Math.max(0, bagQty - instantiatedQty);
+    if (unmatchedLegacyQty <= 0) continue;
+    const base = REAL_FOOD_OR_WATER_CATALOG_IDS[itemId]!;
     const targetId = `own-bag-supply:${hero.id}:${itemId}`;
     if (seen.has(targetId)) continue;
     seen.add(targetId);
+
+    const contam = contaminatedOwnSuppliesByTargetId?.[targetId];
+    const hasExplicitContamination = Boolean(
+      contam && contam.ownerHeroId === hero.id && contam.contaminations.length > 0,
+    );
+    const reconciledVolume =
+      contam?.volumeCubicFeet !== undefined &&
+      Number.isFinite(contam.volumeCubicFeet) &&
+      contam.volumeCubicFeet > 0
+        ? Math.round(contam.volumeCubicFeet * 1000) / 1000
+        : Math.round(base.volumeCubicFeet * unmatchedLegacyQty * 1000) / 1000;
+
     out.push({
       targetId,
-      labelPt: `${base.labelPt} (sua mochila)`,
-      modelPresent: true,
+      labelPt: `${base.labelPt}${unmatchedLegacyQty > 1 ? ` ×${unmatchedLegacyQty}` : ""} (sua mochila)`,
+      modelPresent: hasExplicitContamination,
+      sourceKind: "private-own-inventory",
+      ownerHeroId: hero.id,
+      quantity: unmatchedLegacyQty,
+      contaminationState: hasExplicitContamination ? "contaminated" : "clean-or-unknown",
       category: base.category,
-      contaminations: ["contaminated"],
-      volumeCubicFeet: base.volumeCubicFeet,
+      ...(hasExplicitContamination ? { contaminations: [...contam!.contaminations] } : {}),
+      volumeCubicFeet: reconciledVolume,
       divisible: true,
       distanceFeet: 0,
       hasLineOfEffect: true,

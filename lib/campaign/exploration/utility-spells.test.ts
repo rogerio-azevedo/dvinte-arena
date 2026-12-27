@@ -8,6 +8,10 @@ import { initialHeroVitals } from "@/lib/game/gm-campaign/engine";
 import { R1_INTEGRATION_STATUS } from "@/lib/rules/spells/r1-utility";
 import type { CharacterBuild } from "@/lib/rules/types";
 import {
+  listHeroOwnedPurifySupplies,
+  listHeroOwnedScrollInscriptions,
+} from "./utility-spells-catalog";
+import {
   advanceExplorationDetectMagic,
   canUseExplorationUtilitySpells,
   cancelExplorationDetectMagic,
@@ -15,7 +19,9 @@ import {
   evaluateExplorationReadMagic,
   listExplorationUtilitySpellOptions,
   projectExplorationUtilityForViewer,
+  recordAuthoritativeOwnSupplyContamination,
   resolveExplorationUtilityRoll,
+  sanitizeExplorationUtilityStateForViewer,
   startExplorationDetectMagic,
   startExplorationReadMagic,
 } from "./utility-spells";
@@ -701,5 +707,351 @@ describe("Runtime real de exploração · utilitárias R1 (Detectar Magia, Ler M
         "ch09-passagem-inundada:aqueduct-arrival::aqueduct-unholy-vial-cultist"
       ]?.outcomeKind,
     ).toBe("spoiled-unholy-or-significant");
+  });
+
+  test("Regressão 1 (origem espacial do host): recusa posição enviada pelo cliente antes de debitar/clock, cai para manual sem modelo espacial e invalida por movimento canônico", () => {
+    const cleric = makeSyntheticCleric13();
+    const saveCrypt = makeStorySave({
+      party: [cleric],
+      chapterId: "ch04-cripta-sem-descanso",
+      stageId: "crypt-riddle",
+    });
+
+    // Cliente tentando injetar position em start -> recusado antes de debitar slot ou avançar relógio!
+    expect(() =>
+      startExplorationDetectMagic(
+        saveCrypt,
+        {
+          heroId: cleric.id,
+          coneFacingDeg: 0,
+          position: { x: 10, y: 2, elevationFeet: 0 },
+        } as Parameters<typeof startExplorationDetectMagic>[1],
+        NOW,
+      ),
+    ).toThrow(/origem espacial|host/i);
+    expect(saveCrypt.journeyClock?.elapsedSeconds).toBe(0);
+    expect(saveCrypt.partyVitals?.[cleric.id]?.spentPreparedEntryIds ?? []).toHaveLength(0);
+
+    // Start válido usa posição oficial da cena (2, 2, 0), nunca arbitrária
+    const r1 = startExplorationDetectMagic(
+      saveCrypt,
+      { heroId: cleric.id, coneFacingDeg: 0, nowMs: NOW_MS },
+      NOW,
+    );
+    expect(r1.result.nextState?.casterPosition).toEqual({ x: 2, y: 2, elevationFeet: 0 });
+
+    // Cliente tentando injetar position em advance -> recusado antes de alterar clock/estado!
+    expect(() =>
+      advanceExplorationDetectMagic(
+        r1.save,
+        {
+          heroId: cleric.id,
+          expectedStateVersion: r1.result.nextState!.stateVersion,
+          coneFacingDeg: 0,
+          position: { x: 10, y: 2, elevationFeet: 0 },
+        } as Parameters<typeof advanceExplorationDetectMagic>[1],
+        NOW,
+      ),
+    ).toThrow(/origem espacial|host/i);
+    expect(r1.save.journeyClock?.elapsedSeconds).toBe(6);
+
+    // Cena sem perfil/modelo espacial e sem posição canônica de ator -> fluxo manual honesto (slotCostDelta 0, clock 0)
+    const unmodeledScene = makeStorySave({
+      party: [cleric],
+      chapterId: "ch02-moinho-abandonado",
+      stageId: "mill-unmodeled-stage",
+    });
+    const manualRes = startExplorationDetectMagic(
+      unmodeledScene,
+      { heroId: cleric.id, coneFacingDeg: 0, nowMs: NOW_MS },
+      NOW,
+    );
+    expect(manualRes.result.status).toBe("gm-adjudication-required");
+    expect(manualRes.result.slotCostDelta).toBe(0);
+    expect(manualRes.save.journeyClock?.elapsedSeconds).toBe(0);
+    expect(manualRes.save.partyVitals?.[cleric.id]?.spentPreparedEntryIds ?? []).toHaveLength(0);
+
+    // Movimento canônico via posicionamento de acampamento reinicia contagem para 1ª rodada sem gasto extra
+    const withCampPos: CampaignSaveV1 = {
+      ...r1.save,
+      activeCamp: {
+        stageId: "camp-test",
+        phase: "watch",
+        placements: {
+          [cleric.id]: {
+            heroId: cleric.id,
+            position: { x: 4, y: 2 },
+            facing: 0,
+            stance: "watch",
+          },
+        },
+        partyAlerted: false,
+        vision: {
+          enabled: false,
+          mode: "off",
+          ambientLight: "dim",
+          lightSources: [],
+          exploredByHero: {},
+          gmOverride: { forcedVisible: [], forcedHidden: [] },
+        },
+        log: [],
+        triggeredCueIds: [],
+        resolvedCueIds: [],
+        updatedAt: NOW,
+      } as unknown as NonNullable<CampaignSaveV1["activeCamp"]>,
+    };
+    const afterMove = advanceExplorationDetectMagic(
+      withCampPos,
+      {
+        heroId: cleric.id,
+        expectedStateVersion: r1.result.nextState!.stateVersion,
+        coneFacingDeg: 0,
+        nowMs: NOW_MS + 6000,
+      },
+      NOW,
+    );
+    expect(afterMove.result.slotCostDelta).toBe(0);
+    expect(afterMove.result.nextState?.casterPosition).toEqual({ x: 4, y: 2, elevationFeet: 0 });
+    expect(afterMove.result.playerView.studyRound).toBe(1);
+  });
+
+  test("Regressão 2 (inventário real reconciliado, zero contaminação inventada e continuação de volume parcial)", () => {
+    const cleric = makeSyntheticCleric13({
+      bag: ["spell-component-pouch", "waterskin", "scroll-arcane-fireball-cl5"],
+      inventoryInstances: [
+        {
+          instanceId: "qa-waterskin-1",
+          itemId: "waterskin",
+          quantity: 1,
+          identified: true,
+          origin: "starting",
+          rulesVersion: "srd-3.5-v1",
+        },
+        {
+          instanceId: "qa-scroll-1",
+          itemId: "scroll-arcane-fireball-cl5",
+          quantity: 1,
+          charges: 1,
+          identified: true,
+          origin: "starting",
+          rulesVersion: "srd-3.5-v1",
+        },
+      ],
+    });
+
+    // 1) bag + inventoryInstances NÃO duplica waterskin nem scroll
+    const supplies = listHeroOwnedPurifySupplies(cleric);
+    expect(supplies).toHaveLength(1);
+    expect(supplies[0]!.targetId).toBe(`own-supply:${cleric.id}:qa-waterskin-1`);
+    expect(supplies[0]!.contaminationState).toBe("clean-or-unknown");
+    expect(supplies[0]!.contaminations).toBeUndefined();
+    expect(supplies[0]!.modelPresent).toBe(false);
+
+    const scrolls = listHeroOwnedScrollInscriptions(cleric);
+    expect(scrolls).toHaveLength(1);
+    expect(scrolls[0]!.inscriptionId).toBe(`own-scroll:${cleric.id}:qa-scroll-1`);
+
+    // Excedente real na bag (2 waterskins na bag, 1 instância) reconcilia para 1 instância + 1 legado
+    const extraBagCleric = makeSyntheticCleric13({
+      bag: ["waterskin", "waterskin"],
+      inventoryInstances: [
+        {
+          instanceId: "qa-waterskin-1",
+          itemId: "waterskin",
+          quantity: 1,
+          identified: true,
+          origin: "starting",
+          rulesVersion: "srd-3.5-v1",
+        },
+      ],
+    });
+    const reconciledExtra = listHeroOwnedPurifySupplies(extraBagCleric);
+    expect(reconciledExtra).toHaveLength(2);
+    expect(reconciledExtra.reduce((acc, s) => acc + (s.quantity ?? 1), 0)).toBe(2);
+
+    // 2) Água limpa/desconhecida na mochila -> fluxo manual honesto sem debitar slot nem consumir/criar item!
+    const save0 = makeStorySave({
+      party: [cleric],
+      chapterId: "ch09-passagem-inundada",
+      stageId: "aqueduct-arrival",
+    });
+    const cleanCast = castExplorationPurifyFood(
+      save0,
+      { heroId: cleric.id, targetId: `own-supply:${cleric.id}:qa-waterskin-1`, nowMs: NOW_MS },
+      NOW,
+    );
+    expect(cleanCast.result.status).toBe("gm-adjudication-required");
+    expect(cleanCast.result.slotCostDelta).toBe(0);
+    expect(cleanCast.save.journeyClock?.elapsedSeconds).toBe(0);
+    expect(cleanCast.save.partyVitals?.[cleric.id]?.spentPreparedEntryIds ?? []).toHaveLength(0);
+    expect(cleanCast.save.party[0]!.bag).toEqual(cleric.bag);
+    expect(cleanCast.save.party[0]!.inventoryInstances).toEqual(cleric.inventoryInstances);
+
+    // 3) Volume parcial (Druida NC 8 no reservatório 10 cu. ft.) permite tratar legalmente os 2 cu. ft. restantes!
+    const druidBase = makeSyntheticDruid8();
+    const druid = makeSyntheticDruid8({
+      grimoire: {
+        ...(druidBase.grimoire ?? {}),
+        preparedSpells: {
+          "0": [
+            "detect-magic",
+            "read-magic",
+            "purify-food-and-drink",
+            "purify-food-and-drink",
+            "purify-food-and-drink",
+          ],
+          "1": ["entangle"],
+        },
+      },
+    });
+    const saveAqueduct = makeStorySave({
+      party: [druid],
+      chapterId: "ch09-passagem-inundada",
+      stageId: "aqueduct-arrival",
+    });
+    const firstPart = castExplorationPurifyFood(
+      saveAqueduct,
+      {
+        heroId: druid.id,
+        targetId: "aqueduct-contaminated-basin",
+        allowPartialVolume: true,
+        nowMs: NOW_MS,
+      },
+      NOW,
+    );
+    expect(firstPart.result.playerView.purifiedVolumeCubicFeet).toBe(8);
+    expect(firstPart.result.playerView.remainingUntreatedCubicFeet).toBe(2);
+    expect(firstPart.save.partyVitals?.[druid.id]?.spentPreparedEntryIds).toHaveLength(1);
+
+    const secondPart = castExplorationPurifyFood(
+      firstPart.save,
+      {
+        heroId: druid.id,
+        targetId: "aqueduct-contaminated-basin",
+        nowMs: NOW_MS + 6000,
+      },
+      NOW,
+    );
+    expect(secondPart.result.status).toBe("resolved");
+    expect(secondPart.result.playerView.purifiedVolumeCubicFeet).toBe(2);
+    expect(secondPart.result.playerView.remainingUntreatedCubicFeet).toBe(0);
+    expect(secondPart.save.partyVitals?.[druid.id]?.spentPreparedEntryIds).toHaveLength(2);
+    const basinRec =
+      secondPart.save.exploration!.utilitySpells!.purifiedTargetsByKey[
+        "ch09-passagem-inundada:aqueduct-arrival::aqueduct-contaminated-basin"
+      ]!;
+    expect(basinRec.purifiedVolumeCubicFeet).toBe(10);
+    expect(basinRec.remainingUntreatedCubicFeet).toBe(0);
+
+    // 3ª tentativa após volume restante == 0 é recusada sem gastar novo espaço
+    expect(() =>
+      castExplorationPurifyFood(
+        secondPart.save,
+        { heroId: druid.id, targetId: "aqueduct-contaminated-basin", nowMs: NOW_MS + 12_000 },
+        NOW,
+      ),
+    ).toThrow(/completamente purificado/i);
+  });
+
+  test("Regressão 3 (privacidade purifiedTargetsByKey + igualdade estrita de DTO para outro jogador)", () => {
+    const cleric = makeSyntheticCleric13({
+      bag: ["waterskin"],
+      inventoryInstances: [
+        {
+          instanceId: "qa-private-waterskin",
+          itemId: "waterskin",
+          quantity: 1,
+          identified: true,
+          origin: "starting",
+          rulesVersion: "srd-3.5-v1",
+        },
+      ],
+    });
+    const druid = makeSyntheticDruid8();
+    const baseSave = makeStorySave({
+      party: [cleric, druid],
+      chapterId: "ch09-passagem-inundada",
+      stageId: "aqueduct-arrival",
+    });
+
+    // Primeiro, purifica um suprimento público da cena (visível a ambos)
+    const scenePurified = castExplorationPurifyFood(
+      baseSave,
+      {
+        heroId: druid.id,
+        targetId: "aqueduct-contaminated-basin",
+        allowPartialVolume: true,
+        nowMs: NOW_MS,
+      },
+      NOW,
+    ).save;
+
+    const viewerBOpts = {
+      viewerRole: "player" as const,
+      viewerUserId: druid.ownerId,
+      viewerHeroId: druid.id,
+    };
+    const sanitizedBBefore = sanitizeExplorationUtilityStateForViewer(
+      scenePurified.exploration?.utilitySpells,
+      viewerBOpts,
+    );
+    const dtoBBefore = projectExplorationUtilityForViewer(scenePurified, viewerBOpts);
+
+    // Agora o host marca contaminação real no odre privado de Cleric e Cleric o purifica
+    const ownTargetId = `own-supply:${cleric.id}:qa-private-waterskin`;
+    const contaminatedSave = recordAuthoritativeOwnSupplyContamination(
+      scenePurified,
+      {
+        heroId: cleric.id,
+        targetId: ownTargetId,
+        contaminations: ["poisoned"],
+        sourceReasonPt: "Poço envenenado",
+      },
+      NOW,
+    );
+    const afterPrivatePurify = castExplorationPurifyFood(
+      contaminatedSave,
+      { heroId: cleric.id, targetId: ownTargetId, nowMs: NOW_MS + 6000 },
+      NOW,
+    ).save;
+
+    // Igualdade estrita de DTO para outro jogador (Druida) independentemente do recurso privado do Clérigo!
+    const sanitizedBAfter = sanitizeExplorationUtilityStateForViewer(
+      afterPrivatePurify.exploration?.utilitySpells,
+      viewerBOpts,
+    );
+    const dtoBAfter = projectExplorationUtilityForViewer(afterPrivatePurify, viewerBOpts);
+    expect(sanitizedBAfter).toEqual(sanitizedBBefore);
+    expect(dtoBAfter).toEqual(dtoBBefore);
+    expect(JSON.stringify(sanitizedBAfter)).not.toContain("qa-private-waterskin");
+    expect(JSON.stringify(sanitizedBAfter)).not.toContain(cleric.id);
+
+    // Dono (Clérigo) vê seu próprio odre purificado + cena autorizada
+    const sanitizedOwnerA = sanitizeExplorationUtilityStateForViewer(
+      afterPrivatePurify.exploration?.utilitySpells,
+      { viewerRole: "player", viewerUserId: cleric.ownerId, viewerHeroId: cleric.id },
+    );
+    expect(
+      Object.values(sanitizedOwnerA!.purifiedTargetsByKey).some((r) => r.targetId === ownTargetId),
+    ).toBe(true);
+    expect(
+      Object.values(sanitizedOwnerA!.purifiedTargetsByKey).some(
+        (r) => r.targetId === "aqueduct-contaminated-basin",
+      ),
+    ).toBe(true);
+
+    // GM recebe vista integral
+    const sanitizedGm = sanitizeExplorationUtilityStateForViewer(
+      afterPrivatePurify.exploration?.utilitySpells,
+      { viewerRole: "gm" },
+    );
+    expect(
+      Object.values(sanitizedGm!.purifiedTargetsByKey).some((r) => r.targetId === ownTargetId),
+    ).toBe(true);
+    expect(
+      Object.values(sanitizedGm!.purifiedTargetsByKey).some(
+        (r) => r.targetId === "aqueduct-contaminated-basin",
+      ),
+    ).toBe(true);
   });
 });

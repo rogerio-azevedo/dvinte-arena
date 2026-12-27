@@ -439,6 +439,9 @@ export function parseExplorationState(raw: unknown): CampaignExplorationState | 
       !checkSafeKeys(uRaw.activeReadMagicByHero) ||
       !checkSafeKeys(uRaw.knownInscriptionsByHero) ||
       !checkSafeKeys(uRaw.purifiedTargetsByKey) ||
+      (uRaw.contaminatedOwnSuppliesByKey !== undefined &&
+        (!isRecord(uRaw.contaminatedOwnSuppliesByKey) ||
+          !checkSafeKeys(uRaw.contaminatedOwnSuppliesByKey))) ||
       (uRaw.purifyLedgersByCastId !== undefined &&
         (!isRecord(uRaw.purifyLedgersByCastId) || !checkSafeKeys(uRaw.purifyLedgersByCastId)))
     ) {
