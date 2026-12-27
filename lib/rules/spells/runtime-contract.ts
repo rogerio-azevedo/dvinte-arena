@@ -10,6 +10,7 @@ import { SPELL_EFFECTS } from "./effects";
 import { P1A_SPELL_IDS } from "./p1a-catalog";
 import { P1B_SPELL_IDS } from "./p1b-catalog";
 import { P2_SPELL_IDS } from "./p2-catalog";
+import { R2_INFLICT_MASS_IDS } from "./r2-damage/types";
 
 export const SPELL_RUNTIME_CONTRACT_VERSION = "spell-runtime-p2-v1" as const;
 
@@ -52,6 +53,7 @@ export const RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
   ...P1A_SPELL_IDS,
   ...P1B_SPELL_IDS,
   ...P2_SPELL_IDS,
+  ...R2_INFLICT_MASS_IDS,
 ] as const;
 
 export const PARTIAL_CATALOG_SPELL_IDS = [
@@ -195,15 +197,18 @@ export function computeSpellRangeFeet(
 const P1A_SET = new Set<string>(P1A_SPELL_IDS);
 const P1B_SET = new Set<string>(P1B_SPELL_IDS);
 const P2_SET = new Set<string>(P2_SPELL_IDS);
+const R2_INFLICT_MASS_SET = new Set<string>(R2_INFLICT_MASS_IDS);
 
 /** Os 75 registros runtime da linha de base P0 (imutável para regressão). */
 export const P0_ALL_RUNTIME_SPELL_IDS: readonly string[] = [
-  ...Object.keys(SPELL_EFFECTS).filter((id) => !P1A_SET.has(id) && !P1B_SET.has(id) && !P2_SET.has(id)),
+  ...Object.keys(SPELL_EFFECTS).filter(
+    (id) => !P1A_SET.has(id) && !P1B_SET.has(id) && !P2_SET.has(id) && !R2_INFLICT_MASS_SET.has(id),
+  ),
   ...VISION_RUNTIME_SPELL_IDS,
   ...TRANSFORM_RUNTIME_SPELL_IDS,
 ];
 
-/** Registros runtime com handler (120 = 75 P0 + 14 P1A + 14 P1B + 17 P2), incluindo 5 bloqueados por componentes/XP obrigatórios. */
+/** Registros runtime com handler (124 = 75 P0 + 14 P1A + 14 P1B + 17 P2 + 4 R2-B), incluindo 5 bloqueados por componentes/XP obrigatórios. */
 export const ALL_RUNTIME_SPELL_IDS: readonly string[] = [
   ...Object.keys(SPELL_EFFECTS),
   ...VISION_RUNTIME_SPELL_IDS,
@@ -216,7 +221,7 @@ export const P0_ALL_AUDITED_SPELL_IDS: readonly string[] = [
   ...NON_PLAYABLE_SPELL_GLOSSARY_IDS,
 ];
 
-/** Todos os registros auditados nas ondas P0 + P1A + P1B + P2 (80 P0 + 14 P1A + 14 P1B + 17 P2 = 125). */
+/** Todos os registros auditados nas ondas P0 + P1A + P1B + P2 + R2-B (80 P0 + 14 P1A + 14 P1B + 17 P2 + 4 R2-B = 129). */
 export const ALL_AUDITED_SPELL_IDS: readonly string[] = [
   ...ALL_RUNTIME_SPELL_IDS,
   ...ANYSPELL_PREPARATION_SPELL_IDS,
@@ -229,6 +234,7 @@ export {
   P1A_SPELL_IDS,
   P1B_SPELL_IDS,
   P2_SPELL_IDS,
+  R2_INFLICT_MASS_IDS,
   canonicalizeSpellId,
   isAnyspellPreparationSpellId,
   isNonPlayableSpellGlossaryId,

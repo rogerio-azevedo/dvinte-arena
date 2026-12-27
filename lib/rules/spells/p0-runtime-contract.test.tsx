@@ -131,8 +131,8 @@ describe("P0 — Contrato único de execução, identidade canônica e cobertura
     expect(P0_ALL_RUNTIME_SPELL_IDS).toHaveLength(75);
     expect(P0_ALL_AUDITED_SPELL_IDS).toHaveLength(80);
     expect(new Set(P0_ALL_AUDITED_SPELL_IDS).size).toBe(80);
-    expect(SPELLS).toHaveLength(120);
-    expect(Object.keys(SPELL_EFFECTS)).toHaveLength(114);
+    expect(SPELLS).toHaveLength(124);
+    expect(Object.keys(SPELL_EFFECTS)).toHaveLength(118);
 
     const summary = summarizeP0SpellCoverage();
     expect(summary.totalAuditedP0).toBe(80);
@@ -210,7 +210,7 @@ describe("P0 — Contrato único de execução, identidade canônica e cobertura
     expect(byId.get("polymorph")?.support).toBe("reference");
     expect(byId.get("fireball")?.support).toBe("partial");
 
-    // Catálogo MCP vê 115 executáveis (75 P0 + 12 P1A + 12 P1B + 16 P2; 5 bloqueadas fail-closed) e mantém compendiumSupport honesto
+    // Catálogo MCP vê 119 executáveis (75 P0 + 12 P1A + 12 P1B + 16 P2 + 4 R2-B; 5 bloqueadas fail-closed) e mantém compendiumSupport honesto
     const mcpOverview = queryCharacterCatalog({
       category: "overview",
       onlyExecutable: false,
@@ -218,7 +218,7 @@ describe("P0 — Contrato único de execução, identidade canônica e cobertura
     }) as {
       counts?: { spellsExecutable?: number };
     };
-    expect(mcpOverview.counts?.spellsExecutable).toBe(115);
+    expect(mcpOverview.counts?.spellsExecutable).toBe(119);
     const mcpSpells = queryCharacterCatalog({
       category: "spells",
       onlyExecutable: true,

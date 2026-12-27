@@ -2,6 +2,7 @@ import { applyPlayerAction } from "@/lib/game/arena-session";
 import { currentActor } from "@/lib/rules/combat/engine";
 import {
   authorizeRollResolution,
+  detectTamperedCombatActionPayload,
   detectTamperedRollPayload,
   findRollRequest,
   hasBlockingPendingRolls,
@@ -75,6 +76,8 @@ export async function POST(
   const action = (await request.json().catch(() => null)) as CombatAction | null;
   if (!action || typeof action.actorId !== "string" || typeof action.type !== "string")
     return Response.json({ error: "Ação inválida" }, { status: 400 });
+  const tamperedAction = detectTamperedCombatActionPayload(action);
+  if (tamperedAction) return Response.json({ error: tamperedAction }, { status: 400 });
   if (action.type === "resolve-roll" || action.type === "resolve-rolls-batch") {
     const tampered = detectTamperedRollPayload(action);
     if (tampered) return Response.json({ error: tampered }, { status: 400 });
@@ -290,6 +293,19 @@ export async function POST(
     if (action.actorId !== actor.id) {
       return Response.json({ error: "Ação de outro token" }, { status: 400 });
     }
+  }
+  if (
+    action.actionId !== undefined &&
+    (typeof action.actionId !== "string" || action.actionId.length === 0 || action.actionId.length > 128)
+  ) {
+    return Response.json({ error: "Identificador de ação inválido" }, { status: 400 });
+  }
+  if (
+    action.actionId &&
+    found.combat.actionLog.some((prev) => prev.actionId === action.actionId)
+  ) {
+    // Idempotência estrita por actionId: impede débito ou dano duplicado em retry de rede.
+    return Response.json(arenaPayload(found, user.id));
   }
   if (action.gmAuthorizePcMentalControl) {
     return Response.json(

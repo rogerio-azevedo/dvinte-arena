@@ -51,6 +51,7 @@ const action = z.strictObject({
     "withdraw",
     "cast",
     "convert-cleric-cure",
+    "convert-cleric-inflict",
     "rage",
     "smite",
     "lay-on-hands",

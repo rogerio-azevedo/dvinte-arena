@@ -9,9 +9,11 @@ import type { SpellDef } from "@/lib/rules/spells/catalog";
 import { getSpellEffect } from "@/lib/rules/spells/effects";
 import { effectiveSpellResistance } from "@/lib/rules/spells/p1b-rules";
 import { resolveAndValidateP1bTargets } from "@/lib/rules/spells/p1b-combat";
+import { resolveAndValidateInflictMassTargets } from "@/lib/rules/spells/r2-damage/runtime-adapter";
+import { hasAntimagicSuppressionAt } from "@/lib/rules/flight";
 import { penetrationBonus } from "@/lib/rules/combat/feats";
 import { hasCondition } from "@/lib/rules/conditions";
-import { combatantElevationFeet } from "@/lib/rules/terrain";
+import { combatantElevationFeet, elevationAt } from "@/lib/rules/terrain";
 import {
   enqueuePendingRoll,
   shouldPromptInteractiveRollForCombatant,
@@ -47,6 +49,8 @@ export interface SpellSrAdapterContext {
   nowMs?: number;
   /** Quando true (ex.: Cure vs morto-vivo após toque acertar), só avalia o targetId específico. */
   singleTargetAfterTouch?: Combatant;
+  /** Predicado opcional de percepção do conjurador; alvos ocultos em AoE resolvem RM privadamente no host sem espera observável. */
+  isTargetPerceivedByCaster?: (target: Combatant) => boolean;
   hasSpellImmunityAgainst: (target: Combatant, spellId: string) => boolean;
   hasAntimagicSuppressionAt: (state: CombatState, target: Combatant) => boolean;
   hasMagicMissileShield: (target: Combatant) => boolean;
@@ -58,9 +62,10 @@ export interface SpellSrAdapterContext {
   collectAreaDamageVictims: (
     state: CombatState,
     actor: Combatant,
-    focus: Combatant,
+    focus: Combatant | null,
     spell: SpellDef,
     cl: number,
+    opts?: { focusPosition?: { x: number; y: number }; focusElevationFeet?: number },
   ) => Combatant[];
   collectAreaVictims: (state: CombatState, actor: Combatant, focus: Combatant, spell: SpellDef) => Combatant[];
   collectSleepVictims: (state: CombatState, actor: Combatant, focus: Combatant, spell: SpellDef, hdBudget: number, maxTargetHd?: number) => Combatant[];
@@ -92,6 +97,8 @@ export interface InteractiveSpellSrPlan {
   eligible: EligibleSrTarget[];
   /** Todos os alvos legais selecionados no instante da conjuração (com ou sem RM), na ordem canônica. */
   snapshotTargetIds: string[];
+  /** Alvos ocultos do conjurador no instante da conjuração (resolvidos privadamente no host sem prompt/espera). */
+  hiddenTargetIds: string[];
   focusPosition?: { x: number; y: number };
   focusElevationFeet?: number;
 }
@@ -109,12 +116,26 @@ export function collectInteractiveSpellSrPlan(
   const out: EligibleSrTarget[] = [];
   const snapshotTargetIds: string[] = [];
   const seenSnapshot = new Set<string>();
+  const hiddenTargetIds: string[] = [];
+  const seenHidden = new Set<string>();
 
   const recordTarget = (target: Combatant | undefined, includeAlly: boolean) => {
     if (!target) return;
     if (!seenSnapshot.has(target.id)) {
       seenSnapshot.add(target.id);
       snapshotTargetIds.push(target.id);
+    }
+    const perceived =
+      target.id === actor.id ||
+      !ctx.isTargetPerceivedByCaster ||
+      ctx.isTargetPerceivedByCaster(target);
+    if (!perceived) {
+      if (!seenHidden.has(target.id)) {
+        seenHidden.add(target.id);
+        hiddenTargetIds.push(target.id);
+      }
+      // Alvos ocultos NUNCA enfileiram prompt interativo de RM para o conjurador (zero espera/sinal observável).
+      return;
     }
     if (seen.has(target.id)) return;
     const item = isTargetEligibleForSrRoll(ctx, target, includeAlly);
@@ -129,26 +150,33 @@ export function collectInteractiveSpellSrPlan(
     return {
       eligible: out,
       snapshotTargetIds,
+      hiddenTargetIds,
       focusPosition: { ...ctx.singleTargetAfterTouch.position },
       focusElevationFeet: combatantElevationFeet(state.map, ctx.singleTargetAfterTouch),
     };
   }
 
   const effect = getSpellEffect(spell.id);
-  if (!effect) return { eligible: out, snapshotTargetIds };
+  if (!effect) return { eligible: out, snapshotTargetIds, hiddenTargetIds };
   // P2 possui seleção, imunidades e ordem de resolução próprias. Preserva o contrato
   // publicado até que cada família tenha adapter RM + save específico homologado.
   if ((effect.kind === "control" || effect.kind === "buff") && effect.p2Mechanic) {
-    return { eligible: out, snapshotTargetIds };
+    return { eligible: out, snapshotTargetIds, hiddenTargetIds };
   }
 
   const focusFromAction = action.targetId
     ? state.combatants.find((c) => c.id === action.targetId)
     : undefined;
-  const focusPosition = focusFromAction ? { ...focusFromAction.position } : undefined;
+  const focusPosition = focusFromAction
+    ? { ...focusFromAction.position }
+    : action.destination
+      ? { ...action.destination }
+      : undefined;
   const focusElevationFeet = focusFromAction
     ? combatantElevationFeet(state.map, focusFromAction)
-    : undefined;
+    : action.destination
+      ? (action.destinationElevationFeet ?? elevationAt(state.map, action.destination))
+      : undefined;
 
   switch (effect.kind) {
     case "magic-missile": {
@@ -213,11 +241,35 @@ export function collectInteractiveSpellSrPlan(
     }
 
     case "area-damage": {
-      const focus = focusFromAction;
-      if (!focus) break;
-      const victims = ctx.collectAreaDamageVictims(state, actor, focus, spell, effectiveCl);
-      for (const enemy of victims) {
-        recordTarget(enemy, false);
+      const focus = focusFromAction ?? null;
+      if (!focus && !focusPosition) break;
+      const victims = ctx.collectAreaDamageVictims(state, actor, focus, spell, effectiveCl, {
+        focusPosition,
+        focusElevationFeet,
+      });
+      const includeAllies = Boolean(effect.affectsAlliesAndSelf);
+      for (const victim of victims) {
+        recordTarget(victim, includeAllies);
+      }
+      break;
+    }
+
+    case "mass-negative-energy": {
+      const validated = resolveAndValidateInflictMassTargets(
+        state,
+        actor,
+        spell,
+        action,
+        effectiveCl,
+        { inflictConversion: action.type === "convert-cleric-inflict" },
+      );
+      if (validated.ok) {
+        for (const t of validated.targets) {
+          if (hasAntimagicSuppressionAt(state, t)) continue;
+          if (ctx.isConstructCombatant(t)) continue;
+          if (!ctx.isUndeadCombatant(t) && ctx.hasDeathWardProtection(t)) continue;
+          recordTarget(t, true);
+        }
       }
       break;
     }
@@ -274,6 +326,7 @@ export function collectInteractiveSpellSrPlan(
   return {
     eligible: out,
     snapshotTargetIds,
+    hiddenTargetIds,
     ...(focusPosition ? { focusPosition } : {}),
     ...(focusElevationFeet !== undefined ? { focusElevationFeet } : {}),
   };
@@ -324,6 +377,9 @@ export function tryEnqueueInteractiveSpellSr(
       ? { focusElevationFeet: plan.focusElevationFeet }
       : {}),
     ...(plan.snapshotTargetIds.length > 0 ? { snapshotTargetIds: plan.snapshotTargetIds } : {}),
+    ...(plan.hiddenTargetIds.length > 0 ? { hiddenTargetIds: plan.hiddenTargetIds } : {}),
+    ...(action.actionId ? { actionId: action.actionId } : {}),
+    stateRevision: ir.revision,
     srOutcomes: {},
     pendingTargetIds: eligible.map((e) => e.target.id),
   };

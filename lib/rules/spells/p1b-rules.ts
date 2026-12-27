@@ -120,7 +120,7 @@ export const HEAL_MASS_CLEARED_CONDITIONS: readonly Condition[] = [
   "stunned",
 ] as const;
 
-/** Verifica se a magia P1B suporta seleção explícita multi-alvo (`targetIds`). */
+/** Verifica se a magia P1B/R2-B suporta seleção explícita multi-alvo (`targetIds`). */
 export function isP1bMultiTargetSpell(spellId: string): boolean {
   const id = canonicalizeSpellId(spellId);
   return (
@@ -130,7 +130,11 @@ export function isP1bMultiTargetSpell(spellId: string): boolean {
     id === "cure-critical-wounds-mass" ||
     id === "heal-mass" ||
     id === "remove-paralysis" ||
-    id === "break-enchantment"
+    id === "break-enchantment" ||
+    id === "inflict-light-wounds-mass" ||
+    id === "inflict-moderate-wounds-mass" ||
+    id === "inflict-serious-wounds-mass" ||
+    id === "inflict-critical-wounds-mass"
   );
 }
 
@@ -142,6 +146,10 @@ export function getP1bMaxTargets(spellId: string, casterLevel: number): number |
     case "cure-moderate-wounds-mass":
     case "cure-serious-wounds-mass":
     case "cure-critical-wounds-mass":
+    case "inflict-light-wounds-mass":
+    case "inflict-moderate-wounds-mass":
+    case "inflict-serious-wounds-mass":
+    case "inflict-critical-wounds-mass":
     case "break-enchantment":
       return cl;
     case "remove-paralysis":

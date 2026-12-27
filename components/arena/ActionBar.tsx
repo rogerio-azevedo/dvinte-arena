@@ -51,6 +51,7 @@ import {
   isP1bMultiTargetSpell,
 } from "@/lib/rules/spells/p1b-rules";
 import { P2_POINT_CAST_SPELL_IDS } from "@/lib/rules/spells/p2-rules";
+import { isR2InflictMassSpellId } from "@/lib/rules/spells/r2-damage/specs";
 import { spellMandatoryResourceBlockReason } from "@/lib/rules/spells/runtime-contract";
 import type { Ability, AnyspellPreparationMeta, AttackSequenceSummary, ArenaMap, CombatAction, Combatant, EnergyProtectionType, Size } from "@/lib/rules/types";
 import { BottomSheet } from "./BottomSheet";
@@ -217,11 +218,16 @@ export function readySpells(actor: Combatant | null): ReadySpellEntry[] {
     } else {
       const nonAnyspellRemaining = Math.max(0, preparedRemaining - (anyspellCountById.get(id) ?? 0));
       if (nonAnyspellRemaining > 0) {
+        const matchingNormalEntries = preparedEntries.filter(
+          (e) => e.spellId === id && !e.spent && e.executable && !e.viaAnyspell && !e.preparedMetamagic,
+        );
+        const circles = Array.from(new Set(matchingNormalEntries.map((e) => e.circle)));
+        const displayLevel = circles.length === 1 ? circles[0]! : def.level;
         entries.push({
           id,
           entryKey: id,
           name: def.name,
-          level: def.level,
+          level: displayLevel,
           target: def.target,
           remaining: nonAnyspellRemaining,
           spontaneous: false,
@@ -472,6 +478,7 @@ export function ActionBar({
   fallImpactMap,
   onFallImpactPreview,
   flightStallWarning = null,
+  flameStrikePreviewNote = null,
   extraContextSlot,
 }: {
   actor: Combatant | null;
@@ -517,6 +524,8 @@ export function ActionBar({
   /** Preview geometry only; never a combat command or predicted victim list. */
   onFallImpactPreview?: (preview: FallImpactFootprint | null) => void;
   flightStallWarning?: FlightStallWarning | null;
+  /** Preview estritamente visual de fogo amigo percebido em Coluna de Chamas (nunca filtra nem poupa aliados). */
+  flameStrikePreviewNote?: string | null;
   /** Botões contextuais opcionais (ex.: poderes de artefato da campanha). */
   extraContextSlot?: ReactNode;
 }) {
@@ -526,6 +535,7 @@ export function ActionBar({
   const [stallConfirmKey, setStallConfirmKey] = useState<string | null>(null);
   const [transformSearch, setTransformSearch] = useState("");
   const [cureConversionChoice, setCureConversionChoice] = useState<{ actorId: string; entryId: string; spellId: string } | null>(null);
+  const [inflictConversionChoice, setInflictConversionChoice] = useState<{ actorId: string; entryId: string; spellId: string; targetIds: string[] } | null>(null);
   const [impactChoice, setImpactChoice] = useState<{ actorId: string; formId: string } | null>(null);
   const [hellfireArmed, setHellfireArmed] = useState(false);
   const [selectedEssenceId, setSelectedEssenceId] = useState<string | null>(null);
@@ -709,7 +719,9 @@ export function ActionBar({
   const isActorProne = Boolean(actor?.conditions.includes("prone"));
   const canWalkLegal = legal.some((a) => a.type === "move" || a.type === "climb" || a.type === "hop-up" || a.type === "jump-down" || a.type === "long-jump");
   const canStepLegal = legal.some((a) => a.type === "five-foot-step");
-  const canCastLegal = legal.some((a) => a.type === "cast" || a.type === "convert-cleric-cure");
+  const canCastLegal = legal.some(
+    (a) => a.type === "cast" || a.type === "convert-cleric-cure" || a.type === "convert-cleric-inflict",
+  );
   const cureConversions = legal.filter(a => a.type === "convert-cleric-cure" && a.preparedEntryId && a.spellId);
   const conversionSourceIds = new Set(cureConversions.map(a=>a.preparedEntryId));
   const conversionSources = (actor?.preparedEntries ?? []).filter(e=>conversionSourceIds.has(e.entryId));
@@ -721,6 +733,22 @@ export function ActionBar({
   const conversionSpellIds = [...new Set(conversionChoices.map(a=>a.spellId!))];
   const selectedConversionActions = cureChoice
     ? conversionChoices.filter(a=>a.spellId===cureChoice.spellId)
+    : [];
+  const inflictConversions = legal.filter(a => a.type === "convert-cleric-inflict" && a.preparedEntryId && a.spellId);
+  const inflictSourceIds = new Set(inflictConversions.map(a => a.preparedEntryId));
+  const inflictSources = (actor?.preparedEntries ?? []).filter(e => inflictSourceIds.has(e.entryId));
+  const inflictChoice =
+    inflictConversionChoice &&
+    inflictConversionChoice.actorId === actorId &&
+    inflictSourceIds.has(inflictConversionChoice.entryId)
+      ? inflictConversionChoice
+      : null;
+  const inflictChoicesForEntry = inflictChoice
+    ? inflictConversions.filter(a => a.preparedEntryId === inflictChoice.entryId)
+    : [];
+  const inflictConversionSpellIds = [...new Set(inflictChoicesForEntry.map(a => a.spellId!))];
+  const selectedInflictConversionActions = inflictChoice
+    ? inflictChoicesForEntry.filter(a => a.spellId === inflictChoice.spellId)
     : [];
   const canAttackLegal = legal.some(
     (a) => a.type === "attack" || a.type === "charge" || a.type === "full-attack",
@@ -2035,6 +2063,164 @@ export function ActionBar({
           )}
         </section>
       )}
+      {actor?.clericInflictConversionEnabled && (
+        <section className="space-y-2 rounded-xl border border-rose-600/40 bg-rose-950/30 p-3 text-xs text-rose-100">
+          <p className="text-sm font-medium">Conversão espontânea de infligir</p>
+          <p>Perder uma magia preparada normal para canalizar energia negativa (Clérigo que repreende mortos-vivos).</p>
+          {inflictSources.length === 0 ? (
+            <p>Sem preparo normal e alvo elegíveis neste turno. Domínio, Anyspell e preparos metamágicos não entram nesta conversão.</p>
+          ) : (
+            <>
+              <label className="block">
+                Preparação a perder (Infligir)
+                <select
+                  aria-label="Preparação a perder (Infligir)"
+                  className="mt-1 w-full rounded border border-rose-500/50 bg-[#1e1214] p-2"
+                  value={inflictChoice?.entryId ?? ""}
+                  onChange={(event) =>
+                    setInflictConversionChoice({
+                      actorId: actor.id,
+                      entryId: event.target.value,
+                      spellId: "",
+                      targetIds: [],
+                    })
+                  }
+                >
+                  <option value="">Escolher explicitamente</option>
+                  {inflictSources.map((entry, i) => (
+                    <option key={entry.entryId} value={entry.entryId}>
+                      {getSpell(entry.spellId).name} · {entry.circle}º círculo · preparo {i + 1}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {inflictChoice && (
+                <label className="block">
+                  Infligir a conjurar
+                  <select
+                    aria-label="Infligir a conjurar"
+                    className="mt-1 w-full rounded border border-rose-500/50 bg-[#1e1214] p-2"
+                    value={inflictConversionSpellIds.includes(inflictChoice.spellId) ? inflictChoice.spellId : ""}
+                    onChange={(event) =>
+                      setInflictConversionChoice({
+                        ...inflictChoice,
+                        spellId: event.target.value,
+                        targetIds: [],
+                      })
+                    }
+                  >
+                    <option value="">Selecionar magia de infligir</option>
+                    {inflictConversionSpellIds.map((id) => (
+                      <option key={id} value={id}>
+                        {getSpell(id).name} · {getSpell(id).levelsByList?.cleric}º círculo
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {selectedInflictConversionActions.length > 0 && inflictChoice && (
+                <div className="space-y-1.5">
+                  {selectedInflictConversionActions.some((a) => a.defensive) && (
+                    <p>Conjuração na defensiva (teste de Concentração).</p>
+                  )}
+                  {isR2InflictMassSpellId(inflictChoice.spellId) ? (
+                    (() => {
+                      const eligibleIds = Array.from(
+                        new Set(selectedInflictConversionActions.map((a) => a.targetId!).filter(Boolean)),
+                      );
+                      const maxT = getP1bMaxTargets(inflictChoice.spellId, actor.casterLevel) ?? eligibleIds.length;
+                      const chosenIds = inflictChoice.targetIds.filter((id) => eligibleIds.includes(id));
+                      const firstAction = selectedInflictConversionActions.find(
+                        (a) => a.targetId === chosenIds[0],
+                      );
+                      return (
+                        <div className="space-y-1.5">
+                          <div className="flex flex-wrap gap-1.5">
+                            {eligibleIds.map((tid) => {
+                              const picked = chosenIds.includes(tid);
+                              const label =
+                                combatantNames?.[tid] ??
+                                targets.find((t) => t.id === tid)?.name ??
+                                tid;
+                              return (
+                                <button
+                                  key={tid}
+                                  type="button"
+                                  disabled={disabled}
+                                  onClick={() => {
+                                    const nextIds = picked
+                                      ? chosenIds.filter((x) => x !== tid)
+                                      : chosenIds.length < maxT
+                                        ? [...chosenIds, tid]
+                                        : chosenIds;
+                                    setInflictConversionChoice({ ...inflictChoice, targetIds: nextIds });
+                                  }}
+                                  className={`min-h-9 rounded border px-2.5 py-1 text-xs ${
+                                    picked
+                                      ? "border-rose-400 bg-rose-700 text-white"
+                                      : "border-rose-500/50 bg-[#1e1214] text-rose-100"
+                                  }`}
+                                >
+                                  {picked ? "✓ " : ""}
+                                  {label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {chosenIds.length > 0 && firstAction && (
+                            <button
+                              type="button"
+                              disabled={disabled}
+                              className="min-h-10 rounded border border-rose-400 bg-rose-600 px-3 py-2 font-semibold text-white"
+                              onClick={() => {
+                                onAction({
+                                  ...firstAction,
+                                  targetId: chosenIds[0],
+                                  targetIds: chosenIds,
+                                });
+                                setInflictConversionChoice(null);
+                                setDrawer(null);
+                              }}
+                            >
+                              Converter em {getSpell(inflictChoice.spellId).name} ({chosenIds.length}/{maxT} · máx. 9 m)
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {selectedInflictConversionActions.map((action) => {
+                        const name =
+                          action.targetId === actor.id
+                            ? actor.name
+                            : (combatantNames?.[action.targetId ?? ""] ??
+                              targets.find((t) => t.id === action.targetId)?.name);
+                        if (!name) return null;
+                        return (
+                          <button
+                            key={action.targetId}
+                            type="button"
+                            disabled={disabled}
+                            className="min-h-10 rounded border border-rose-500/60 px-3 py-2"
+                            onClick={() => {
+                              onAction(action);
+                              setInflictConversionChoice(null);
+                              setDrawer(null);
+                            }}
+                          >
+                            Infligir em {name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      )}
       {actor?.feats.includes("divine-metamagic") &&
         (actor.divineMetamagicFeatId === "persistent-spell" || actor.divineMetamagicFeatId === "extend-spell") && (
         <div className="space-y-2 border-t border-[#3a2a1c] pt-2">
@@ -2995,6 +3181,45 @@ export function ActionBar({
         >
           {selectedSpellDef.name} ▾
         </button>
+        {(() => {
+          const matchingEntries = (actor?.preparedEntries ?? []).filter(
+            (e) =>
+              e.spellId === selectedSpellDef.id &&
+              e.executable &&
+              !e.spent &&
+              !e.viaAnyspell &&
+              !e.preparedMetamagic,
+          );
+          if (matchingEntries.length <= 1) return null;
+          return (
+            <select
+              aria-label="Espaço preparado da magia"
+              disabled={disabled}
+              value={spellEntryId ?? matchingEntries[0]!.entryId}
+              onChange={(event) => onSpell(selectedSpellDef.id, event.target.value || undefined)}
+              className={`shrink-0 rounded-full border border-[#d4a054]/45 bg-[#221812]/95 px-2.5 text-xs font-medium text-[#f3e6d0] shadow-lg ${
+                phone ? "h-9" : "py-1.5"
+              }`}
+            >
+              {matchingEntries.map((entry, idx) => (
+                <option key={entry.entryId} value={entry.entryId}>
+                  {entry.domainRestricted
+                    ? `Domínio · ${entry.circle}º círc. (#${idx + 1})`
+                    : `Normal · ${entry.circle}º círc. (#${idx + 1})`}
+                </option>
+              ))}
+            </select>
+          );
+        })()}
+        {selectedSpellDef.id === "flame-strike" && (
+          <span
+            role="status"
+            className="shrink-0 rounded-full border border-amber-500/50 bg-amber-950/90 px-2.5 py-1 text-[11px] font-medium text-amber-200 shadow-lg"
+          >
+            Cilindro 3 m × 12 m · 50% fogo + 50% divino · Afeta TODOS na área (incl. aliados e você)
+            {flameStrikePreviewNote ? ` · ${flameStrikePreviewNote}` : ""}
+          </span>
+        )}
         {canDefensive && (
           <button
             type="button"
@@ -3279,9 +3504,11 @@ export function ActionBar({
                   <button
                     type="button"
                     disabled={disabled}
+                    title="Distância máxima de 9 m (30 pés) entre quaisquer dois alvos"
                     onClick={() => {
                       onAction({
                         ...firstCast,
+                        ...(spellEntryId ? { preparedEntryId: spellEntryId } : {}),
                         targetId: selectedIds[0],
                         targetIds: selectedIds,
                       });

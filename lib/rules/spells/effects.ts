@@ -172,6 +172,18 @@ export type SpellEffectFamily =
       };
       /** Corrente de Relâmpagos: acerta alvos secundários a até 9 m com metade do dano. */
       chainSecondaryRadiusFeet?: number;
+      /** Coluna de Chamas (SRD 3.5): divide dano pós-TR/Evasão em 50% fogo e 50% divino (mitigação de fogo só na parcela fogo). */
+      splitFireDivine?: boolean;
+      /** Cilindro vertical 3D em pés (ex.: Coluna de Chamas 10 pés raio × 40 pés altura, respeitando teto e LoE). */
+      cylinderHeightFeet?: number;
+      /** Área SRD 3.5 que atinge todas as criaturas no volume (inimigos, aliados e o próprio conjurador), nunca filtrando aliados. */
+      affectsAlliesAndSelf?: boolean;
+    }
+  | {
+      kind: "mass-negative-energy";
+      dice: string;
+      maxCasterBonus: number;
+      spreadFeet: number;
     }
   | {
       kind: "control";
@@ -420,6 +432,9 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     save: "ref",
     onSave: "half",
     evasionEligible: true,
+    splitFireDivine: true,
+    cylinderHeightFeet: 40,
+    affectsAlliesAndSelf: true,
     sourceLabelPt: "fogo divino",
   },
 
@@ -1167,6 +1182,32 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     descriptor: "mind-affecting",
     humanoidOnly: true,
     p2Mechanic: "dominate-person",
+  },
+
+  // === Lote R2-B (Energia Negativa em Massa — 4 IDs SRD 3.5; Despedaçar permanece Consulta/não registrado) ===
+  "inflict-light-wounds-mass": {
+    kind: "mass-negative-energy",
+    dice: "1d8",
+    maxCasterBonus: 25,
+    spreadFeet: 30,
+  },
+  "inflict-moderate-wounds-mass": {
+    kind: "mass-negative-energy",
+    dice: "2d8",
+    maxCasterBonus: 30,
+    spreadFeet: 30,
+  },
+  "inflict-serious-wounds-mass": {
+    kind: "mass-negative-energy",
+    dice: "3d8",
+    maxCasterBonus: 35,
+    spreadFeet: 30,
+  },
+  "inflict-critical-wounds-mass": {
+    kind: "mass-negative-energy",
+    dice: "4d8",
+    maxCasterBonus: 40,
+    spreadFeet: 30,
   },
 };
 

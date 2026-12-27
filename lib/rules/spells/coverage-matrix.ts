@@ -9,6 +9,7 @@ import {
   P1A_SPELL_IDS,
   P1B_SPELL_IDS,
   P2_SPELL_IDS,
+  R2_INFLICT_MASS_IDS,
   RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS,
   SPELL_RUNTIME_CONTRACT_VERSION,
   canonicalizeSpellId,
@@ -96,6 +97,7 @@ const SCENE_EXPLORATION_BUFF_IDS = new Set([
 const P1A_SPELL_SET = new Set<string>(P1A_SPELL_IDS);
 const P1B_SPELL_SET = new Set<string>(P1B_SPELL_IDS);
 const P2_SPELL_SET = new Set<string>(P2_SPELL_IDS);
+const R2_INFLICT_MASS_SET = new Set<string>(R2_INFLICT_MASS_IDS);
 
 const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
   // 9 Consulta com rota runtime (NÃO promovidos a automated/partial por mero handler)
@@ -134,7 +136,7 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
   "magic-missile":
     "Acerto automático, 1–5 mísseis de 1d4+1 força (ignora RD), bloqueio por Escudo Arcano, RM e alcance Médio escalável por NC; divisão de projéteis entre múltiplos alvos numa mesma ação pendente.",
   "flame-strike":
-    "Cilindro de 3 m, 1d6/NC (máx. 15d6), Reflexos metade, Evasão, RM e alcance Médio escalável por NC; separação 50% dano divino não-fogo vs resistência a fogo pendente.",
+    "R2-A runtime: cilindro 3D de 3 m de raio × 12 m de altura (respeitando teto e LoE; afeta todas as criaturas no volume incluindo aliados e o próprio conjurador), 1d6/NC (máx. 15d6) em roll autoritativo único, Reflexos metade + Evasão/Evasão Aprimorada, divisão 50% fogo / 50% divino pós-TR (mitigação de fogo só na parcela fogo; passe único de dano para Escudo no Outro e supressão de regeneração apenas se fogo final > 0), RM manual P3, saves interativos P2 e resolução privada de alvos ocultos sem sinal observável.",
   "cure-minor-wounds":
     "Cura viva imediata (1 PV), bloqueio de construto/morto-vivo aliado e dano de energia positiva em morto-vivo inimigo (toque/RM/Vontade metade) verificados.",
   "cure-light-wounds":
@@ -263,6 +265,16 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
     "P2 runtime: alcance Curto, humanoide, 1 hora/NC, Vontade anula (+5 se ameaçado/atacado pelo conjurador/aliados), RM Sim, [Afeta a Mente]; torna NPC amigável ao conjurador sem transferir turno nem sequestrar PC, quebra imediatamente sob ameaça/ataque do grupo, suprimido por Proteção contra o Mal e inclui helper de disputa oposta de Carisma.",
   "dominate-person":
     "P2 runtime: 1 rodada completa (conclui no início do próximo turno via `pendingSpellCast` sanitizado), alcance Curto, humanoide, 1 dia/NC, Vontade anula, RM Sim, [Afeta a Mente]; controle limitado por diretivas em humanoide NPC (ação de movimento; bloqueia ordens autodestrutivas; novo Vontade +2 contra ordens contrárias à natureza; suprimido por Proteção contra o Mal). Bloqueada fail-closed sobre PC real fora de arbitragem do Mestre — jamais sequestra PC ou cria permissão cruzada.",
+
+  // === Lote R2-B (Energia Negativa em Massa — 4 IDs SRD 3.5; mantidas honestamente em `reference` até QA serial completo; Despedaçar permanece Consulta/não registrado) ===
+  "inflict-light-wounds-mass":
+    "R2-B runtime: alcance Curto por NC, até 1 criatura/NC com distância <= 9 m entre quaisquer duas (P1B), 1d8+NC (máx. +25) em roll único compartilhado; energia negativa fere vivos (RM, Vontade metade, ignora RD/resistências elementais, Proteção contra a Morte imune), cura mortos-vivos (limitado a maxHp), construtos imunes e Campo Antimagia por alvo; conversão espontânea clerical apenas para Clérigo que repreende mortos-vivos (não Bondoso). Badge permanece Consulta até QA browser serial.",
+  "inflict-moderate-wounds-mass":
+    "R2-B runtime: corrige herança SRD do parser (Curto por NC, até 1/NC, <= 9 m entre quaisquer duas, Vontade metade, RM Sim), 2d8+NC (máx. +30) em roll único compartilhado; energia negativa em vivos/mortos-vivos, imunidade de construtos e Proteção contra a Morte; conversão espontânea apenas para Clérigo que repreende mortos-vivos. Badge permanece Consulta até QA browser serial.",
+  "inflict-serious-wounds-mass":
+    "R2-B runtime (prioridade Clérigo 7º círculo): corrige herança SRD do parser (Curto por NC, até 1/NC, <= 9 m entre quaisquer duas, Vontade metade, RM Sim), 3d8+NC (máx. +35) em roll único compartilhado; energia negativa em vivos/mortos-vivos, imunidade de construtos e Proteção contra a Morte; conversão espontânea apenas para Clérigo que repreende mortos-vivos (Clérigo de expulsão exige preparo exato). Badge permanece Consulta até QA browser serial.",
+  "inflict-critical-wounds-mass":
+    "R2-B runtime: corrige herança SRD do parser (Curto por NC, até 1/NC, <= 9 m entre quaisquer duas, Vontade metade, RM Sim), 4d8+NC (máx. +40) em roll único compartilhado; energia negativa em vivos/mortos-vivos, imunidade de construtos e Proteção contra a Morte; conversão espontânea apenas para Clérigo que repreende mortos-vivos. Badge permanece Consulta até QA browser serial.",
 };
 
 function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
@@ -343,7 +355,12 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
     : "reference";
 
   const evidenceTests = new Set<string>(
-    P2_SPELL_SET.has(canonical)
+    R2_INFLICT_MASS_SET.has(canonical)
+      ? [
+          "lib/rules/spells/r2-damage/r2-damage.test.ts",
+          "lib/rules/spells/r2-damage/r2-runtime-integration.test.tsx",
+        ]
+      : P2_SPELL_SET.has(canonical)
       ? [
           "lib/rules/spells/p2-cloud-ai-spells.test.tsx",
           "lib/server/gm-campaign/p2-spells-db.test.ts",
@@ -360,6 +377,10 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
             ]
           : ["lib/rules/spells/p0-runtime-contract.test.tsx"],
   );
+  if (canonical === "flame-strike") {
+    evidenceTests.add("lib/rules/spells/r2-damage/r2-damage.test.ts");
+    evidenceTests.add("lib/rules/spells/r2-damage/r2-runtime-integration.test.tsx");
+  }
   if (route === "vision") {
     evidenceTests.add("lib/rules/vision.test.ts");
     evidenceTests.add("lib/rules/combat-vision.test.ts");
@@ -442,6 +463,13 @@ export const P2_SPELL_COVERAGE_MATRIX: Readonly<Record<string, SpellCoverageReco
     ),
   );
 
+export const R2_INFLICT_MASS_SPELL_COVERAGE_MATRIX: Readonly<Record<string, SpellCoverageRecord>> =
+  Object.freeze(
+    Object.fromEntries(
+      R2_INFLICT_MASS_IDS.map((id) => [id, buildP0CoverageRecord(id)]),
+    ),
+  );
+
 export const ALL_SPELL_COVERAGE_MATRIX: Readonly<Record<string, SpellCoverageRecord>> =
   Object.freeze(
     Object.fromEntries(
@@ -514,6 +542,7 @@ export function summarizeAllSpellCoverage(): P0CoverageSummary & {
   p1aCount: number;
   p1bCount: number;
   p2Count: number;
+  r2InflictMassCount: number;
 } {
   const base = summarizeRecords(Object.values(ALL_SPELL_COVERAGE_MATRIX));
   return {
@@ -522,5 +551,6 @@ export function summarizeAllSpellCoverage(): P0CoverageSummary & {
     p1aCount: P1A_SPELL_IDS.length,
     p1bCount: P1B_SPELL_IDS.length,
     p2Count: P2_SPELL_IDS.length,
+    r2InflictMassCount: R2_INFLICT_MASS_IDS.length,
   };
 }

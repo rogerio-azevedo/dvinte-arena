@@ -1173,6 +1173,7 @@ export type CombatActionType =
   | "withdraw"
   | "cast"
   | "convert-cleric-cure"
+  | "convert-cleric-inflict"
   | "artifact-cast"
   | "rage"
   | "smite"
@@ -1798,6 +1799,8 @@ export interface Combatant {
   turnUndeadMode?: import("./turn-undead").TurningMode;
   /** Conversão clerical explícita de cura (não usa domínio/Anyspell); somente superfícies homologadas. */
   clericCureConversionEnabled?: boolean;
+  /** Conversão clerical explícita de infligir (exclusiva de Clérigo que repreende mortos-vivos, não Bondoso). */
+  clericInflictConversionEnabled?: boolean;
   turnUndeadReligionBonus?: number;
   turnUndeadGlory?: boolean;
   turnUndeadHasHolySymbol?: boolean;

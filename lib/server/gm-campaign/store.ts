@@ -139,6 +139,7 @@ import {
   DEFAULT_INTERACTIVE_ROLL_TIMEOUT_MS,
   applyGmRollTimerControl,
   authorizeRollResolution,
+  detectTamperedCombatActionPayload,
   detectTamperedRollPayload,
   findExpiredPendingRollIds,
   findRollRequest,
@@ -3834,6 +3835,10 @@ export async function executeGmSessionCommand(
         if (!action || typeof action !== "object" || typeof action.type !== "string") {
           throw new GmCampaignError("Ação de combate inválida.", 400);
         }
+        const tamperedAction = detectTamperedCombatActionPayload(action);
+        if (tamperedAction) {
+          throw new GmCampaignError(tamperedAction, 400);
+        }
 
         // Resolução de rolagens interativas pendentes (P0/P1/P2/P3/P4)
         if (action.type === "resolve-roll" || action.type === "resolve-rolls-batch") {
@@ -4127,6 +4132,7 @@ export async function executeGmSessionCommand(
               action.type === "charge" ||
               action.type === "cast" ||
               action.type === "convert-cleric-cure" ||
+              action.type === "convert-cleric-inflict" ||
               action.type === "eldritch-blast" ||
               action.type === "eldritch-glaive" ||
               action.type === "grapple-start" ||

@@ -13,6 +13,7 @@ import {
   applyActiveEffect,
   canAct,
   hasCondition,
+  heal,
   removeCondition,
   syncVitalConditions,
   type DamageOptions,
@@ -89,6 +90,11 @@ import type {
 export interface InteractiveCombatHooks {
   log: (state: CombatState, event: CombatEvent) => void;
   hurt: (state: CombatState, target: Combatant, amount: number, opts?: DamageOptions | CombatEvent["type"]) => number;
+  hurtFlameStrikeSplit: (
+    state: CombatState,
+    target: Combatant,
+    postSaveAmount: number,
+  ) => { dealt: number; fireFinal: number; divineFinal: number };
   listedHp: (c: Combatant) => number | undefined;
   checkEnd: (state: CombatState) => void;
   stepTurnIndex: (state: CombatState) => void;
@@ -381,8 +387,10 @@ export function settleReadyPendingSpellSrBatches(
   let settled = 0;
   for (const [groupId, batch] of Object.entries(batches)) {
     if (batch.pendingTargetIds.length > 0) continue;
-    // Remove ANTES de executar para garantir idempotência estrita (nunca duplica dano/slot/save)
+    // Remove e registra no ledger ANTES de executar para garantir idempotência estrita (nunca duplica dano/slot/save)
     delete batches[groupId];
+    if (ir.settledSpellSrBatchIds?.includes(groupId)) continue;
+    ir.settledSpellSrBatchIds = [...(ir.settledSpellSrBatchIds ?? []).slice(-63), groupId];
     const caster = state.combatants.find((c) => c.id === batch.casterId);
     if (!caster || hasCondition(caster, "dead") || caster.hp <= -10) continue;
     hooks.executeSpellAfterSrSuccess(state, caster, batch, rng);
@@ -846,34 +854,60 @@ function resolveSinglePendingRoll(
         secondaryDmg = cont.onSave === "negates" ? 0 : Math.floor(secondaryDmg / 2);
       }
 
-      const dealtPrimary =
-        primaryDmg > 0
-          ? hooks.hurt(state, target, primaryDmg, { damageType: cont.damageType, ignoreDr: true })
-          : 0;
-      const dealtSecondary =
-        secondaryDmg > 0 && cont.secondaryDamageType
-          ? hooks.hurt(state, target, secondaryDmg, {
-              damageType: cont.secondaryDamageType,
-              ignoreDr: true,
-            })
-          : 0;
-      const dealtTotal = dealtPrimary + dealtSecondary;
-      const rawTotal = primaryDmg + secondaryDmg;
+      if (cont.splitFireDivine) {
+        const splitRes =
+          primaryDmg > 0
+            ? hooks.hurtFlameStrikeSplit(state, target, primaryDmg)
+            : { dealt: 0, fireFinal: 0, divineFinal: 0 };
+        hooks.log(state, {
+          type: "damage",
+          actorId: cont.casterId,
+          targetId: target.id,
+          attackKind: "ranged-touch",
+          dice: cont.rolledDice.map((d) => ({ ...d })),
+          bonus: primaryDmg - sumDice(cont.rolledDice),
+          total: primaryDmg,
+          dealt: splitRes.dealt,
+          message:
+            primaryDmg === 0 && evasionNote
+              ? `${target.name} esquiva totalmente de ${cont.spellName}${evasionNote} (0 de dano).`
+              : `${damageText({
+                  name: target.name,
+                  amount: splitRes.dealt,
+                  source: `${cont.sourceLabelPt} (fogo ${splitRes.fireFinal} + divino ${splitRes.divineFinal})`,
+                  hp: hooks.listedHp(target),
+                })}${evasionNote}`,
+        });
+      } else {
+        const dealtPrimary =
+          primaryDmg > 0
+            ? hooks.hurt(state, target, primaryDmg, { damageType: cont.damageType, ignoreDr: true })
+            : 0;
+        const dealtSecondary =
+          secondaryDmg > 0 && cont.secondaryDamageType
+            ? hooks.hurt(state, target, secondaryDmg, {
+                damageType: cont.secondaryDamageType,
+                ignoreDr: true,
+              })
+            : 0;
+        const dealtTotal = dealtPrimary + dealtSecondary;
+        const rawTotal = primaryDmg + secondaryDmg;
 
-      hooks.log(state, {
-        type: "damage",
-        actorId: cont.casterId,
-        targetId: target.id,
-        attackKind: "ranged-touch",
-        dice: cont.rolledDice.map((d) => ({ ...d })),
-        bonus: rawTotal - sumDice(cont.rolledDice),
-        total: rawTotal,
-        dealt: dealtTotal,
-        message:
-          rawTotal === 0 && evasionNote
-            ? `${target.name} esquiva totalmente de ${cont.spellName}${evasionNote} (0 de dano).`
-            : `${damageText({ name: target.name, amount: dealtTotal, source: cont.sourceLabelPt, hp: hooks.listedHp(target) })}${evasionNote}`,
-      });
+        hooks.log(state, {
+          type: "damage",
+          actorId: cont.casterId,
+          targetId: target.id,
+          attackKind: "ranged-touch",
+          dice: cont.rolledDice.map((d) => ({ ...d })),
+          bonus: rawTotal - sumDice(cont.rolledDice),
+          total: rawTotal,
+          dealt: dealtTotal,
+          message:
+            rawTotal === 0 && evasionNote
+              ? `${target.name} esquiva totalmente de ${cont.spellName}${evasionNote} (0 de dano).`
+              : `${damageText({ name: target.name, amount: dealtTotal, source: cont.sourceLabelPt, hp: hooks.listedHp(target) })}${evasionNote}`,
+        });
+      }
 
       if (cont.secondarySaveCondition && !hasCondition(target, "dead") && target.hp > 0) {
         const sec = cont.secondarySaveCondition;
@@ -1048,7 +1082,24 @@ function resolveSinglePendingRoll(
         ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
         message: `${saveMsg}${fallbackSuffix}`,
       });
-      if (cont.baseDamage > 0) {
+      if (cont.negativeEnergyHealUndead) {
+        if (!res.passed && cont.baseDamage > 0) {
+          const beforeHp = target.hp;
+          heal(target, cont.baseDamage);
+          const hpHealed = Math.max(0, target.hp - beforeHp);
+          const hpLabel = hooks.listedHp(target);
+          hooks.log(state, {
+            type: "heal",
+            actorId: cont.casterId,
+            targetId: target.id,
+            dice: cont.rolledDice.map((d) => ({ ...d })),
+            bonus: cont.baseDamage - sumDice(cont.rolledDice),
+            total: cont.baseDamage,
+            hpHealed,
+            message: `${target.name} (morto-vivo) recupera ${hpHealed} PV com energia negativa (${cont.spellName})${hpLabel !== undefined ? ` (PV: ${hpLabel})` : ""}.`,
+          });
+        }
+      } else if (cont.baseDamage > 0) {
         const applied = res.passed
           ? cont.onSave === "negates"
             ? 0
@@ -1060,7 +1111,7 @@ function resolveSinglePendingRoll(
           type: "damage",
           actorId: cont.casterId,
           targetId: target.id,
-          attackKind: "touch",
+          ...(cont.targetedNoTouch ? {} : { attackKind: "touch" as const }),
           dice: cont.rolledDice.map((d) => ({ ...d })),
           bonus: cont.baseDamage - sumDice(cont.rolledDice),
           total: cont.baseDamage,
@@ -2587,10 +2638,14 @@ function resolveSinglePendingRoll(
         batch.pendingTargetIds = batch.pendingTargetIds.filter((id) => id !== target.id);
         if (batch.pendingTargetIds.length === 0) {
           delete ir.pendingSpellSrBatches![cont.groupId];
-          hooks.executeSpellAfterSrSuccess(state, caster, batch, rng);
+          if (!ir.settledSpellSrBatchIds?.includes(cont.groupId)) {
+            ir.settledSpellSrBatchIds = [...(ir.settledSpellSrBatchIds ?? []).slice(-63), cont.groupId];
+            hooks.executeSpellAfterSrSuccess(state, caster, batch, rng);
+          }
         }
-      } else if (ok) {
+      } else if (ok && !ir.settledSpellSrBatchIds?.includes(cont.groupId)) {
         // Fallback para continuações legadas sem batch explícito
+        ir.settledSpellSrBatchIds = [...(ir.settledSpellSrBatchIds ?? []).slice(-63), cont.groupId];
         hooks.executeSpellAfterSrSuccess(
           state,
           caster,

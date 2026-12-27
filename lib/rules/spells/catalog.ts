@@ -8,8 +8,15 @@ import {
 import { P1A_SPELLS, P1A_SPELL_IDS } from "./p1a-catalog";
 import { P1B_SPELLS, P1B_SPELL_IDS } from "./p1b-catalog";
 import { P2_SPELLS, P2_SPELL_IDS } from "./p2-catalog";
+import { R2_CATALOG_SPELL_DEFS } from "./r2-damage/specs";
+import { R2_INFLICT_MASS_IDS } from "./r2-damage/types";
 
-export { P1A_SPELL_IDS, P1B_SPELL_IDS, P2_SPELL_IDS };
+export { P1A_SPELL_IDS, P1B_SPELL_IDS, P2_SPELL_IDS, R2_INFLICT_MASS_IDS };
+
+/** Lote R2-B (4 IDs de Infligir Ferimentos em Massa; `shatter` permanece explicitamente fora do runtime). */
+export const R2_INFLICT_MASS_SPELLS: SpellDef[] = R2_CATALOG_SPELL_DEFS.filter((def) =>
+  (R2_INFLICT_MASS_IDS as readonly string[]).includes(def.id),
+);
 
 export type SpellTarget = "enemy" | "ally" | "self" | "area";
 
@@ -299,6 +306,7 @@ export const SPELLS: SpellDef[] = [
   ...P1A_SPELLS,
   ...P1B_SPELLS,
   ...P2_SPELLS,
+  ...R2_INFLICT_MASS_SPELLS,
 ];
 
 export function effectiveSpellRangeFeet(spell: SpellDef, casterLevel: number): number {

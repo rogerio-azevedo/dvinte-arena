@@ -104,6 +104,16 @@ export const SPELL_DOMAIN_ALIASES: Readonly<Record<string, string>> = {
   "imobilizar-monstro": "hold-monster",
   "enfeiticar-pessoa": "charm-person",
   "dominar-pessoa": "dominate-person",
+  // Lote R2-A / R2-B (Coluna de Chamas + Infligir Ferimentos em Massa; Despedaçar permanece Consulta/não registrado)
+  "coluna-de-chamas": "flame-strike",
+  "mass-inflict-light-wounds": "inflict-light-wounds-mass",
+  "infligir-ferimentos-leves-em-massa": "inflict-light-wounds-mass",
+  "mass-inflict-moderate-wounds": "inflict-moderate-wounds-mass",
+  "infligir-ferimentos-moderados-em-massa": "inflict-moderate-wounds-mass",
+  "mass-inflict-serious-wounds": "inflict-serious-wounds-mass",
+  "infligir-ferimentos-graves-em-massa": "inflict-serious-wounds-mass",
+  "mass-inflict-critical-wounds": "inflict-critical-wounds-mass",
+  "infligir-ferimentos-criticos-em-massa": "inflict-critical-wounds-mass",
 };
 
 /**

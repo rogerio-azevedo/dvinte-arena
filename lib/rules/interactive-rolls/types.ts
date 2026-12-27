@@ -114,6 +114,12 @@ export interface PendingSpellSrBatch {
   focusElevationFeet?: number;
   /** Snapshot ordenado de todos os alvos legais selecionados no instante da conjuração (com ou sem RM). */
   snapshotTargetIds?: string[];
+  /** Alvos ocultos (não percebidos pelo conjurador) congelados no host para resolução privada sem espera observável. */
+  hiddenTargetIds?: string[];
+  /** Identificador de ação congelado no host para idempotência/auditoria. */
+  actionId?: string;
+  /** Revisão do estado interativo congelada no instante da conjuração. */
+  stateRevision?: number;
   /** Resultados canônicos de RM já resolvidos por targetId. */
   srOutcomes: Record<string, "passed" | "resisted">;
   /** Alvos que ainda aguardam rolagem de RM neste lote. */
@@ -154,6 +160,8 @@ export type RollContinuation =
       sourceLabelPt: string;
       cl: number;
       rulesVersion: CombatRuleVersion;
+      /** Coluna de Chamas: aplica split 50% fogo / 50% divino em passe único de dano após Reflexos/Evasão. */
+      splitFireDivine?: boolean;
       secondarySaveCondition?: {
         save: SaveType;
         condition: Condition;
@@ -195,6 +203,10 @@ export type RollContinuation =
       applyCondition?: Condition;
       conditionRounds?: number;
       rulesVersion: CombatRuleVersion;
+      /** Energia negativa sobre morto-vivo involuntário: falha no Vontade aplica cura limitada a maxHp. */
+      negativeEnergyHealUndead?: boolean;
+      /** Magia direcionada à distância sem ataque de toque (ex.: Infligir Ferimentos em Massa). */
+      targetedNoTouch?: boolean;
     }
   | {
       kind: "spell-control-save";
@@ -686,6 +698,8 @@ export interface InteractiveRollsState {
    * Permite encadear RM multi-alvo / AoE -> resolveSpellEffect -> saves de alvos sem gasto nem dano duplicado.
    */
   pendingSpellSrBatches?: Record<string, PendingSpellSrBatch>;
+  /** Ledger server-only de lotes de RM já concluídos (impede execução dupla em replay/corrida). */
+  settledSpellSrBatchIds?: string[];
 }
 
 /**

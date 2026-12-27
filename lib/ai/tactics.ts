@@ -17,6 +17,7 @@ import { parseDice } from "@/lib/rules/dice";
 import {
   applyAction,
   areaVictims,
+  collectAreaDamageSpellVictims,
   currentActor,
   getLegalActions,
   publicAc,
@@ -24,6 +25,7 @@ import {
   wouldFlank,
   type ApplyActionOptions,
 } from "@/lib/rules/combat/engine";
+import { hasDeathWardProtection } from "@/lib/rules/spells/p1a-rules";
 import { hasFeat, penetrationBonus, spellFocusBonus } from "@/lib/rules/combat/feats";
 import { applyReflexDamageWithEvasion, estimateSavingThrowFailureProbability, immunityReasonForSave } from "@/lib/rules/checks";
 import {
@@ -1368,12 +1370,45 @@ function scoreAction(
     return { action, score: 25, reasons: [`habilidade:${spec.id}`] };
   }
 
-  if (action.type === "cast" && action.spellId) {
+  if ((action.type === "cast" || action.type === "convert-cleric-inflict") && action.spellId) {
     let spell;
     try {
       spell = getSpell(action.spellId);
     } catch {
       return { action, score: 0, reasons: ["magiaInvalida"] };
+    }
+    const effect = getSpellEffect(spell.id);
+    if (effect?.kind === "mass-negative-energy") {
+      const targetEnemy = enemies.find((e) => e.id === action.targetId);
+      if (targetEnemy) {
+        if (
+          targetEnemy.construct ||
+          /\bconstruct\b/i.test(targetEnemy.creatureType ?? "") ||
+          targetEnemy.undead ||
+          /\bundead\b/i.test(targetEnemy.creatureType ?? "") ||
+          hasDeathWardProtection(targetEnemy).active
+        ) {
+          return { action, score: 0, reasons: [`imuneEnergiaNegativa:${spell.id}`] };
+        }
+        return {
+          action,
+          score: 28 + (focus && targetEnemy.id === focus.id ? 6 * weights.focus : 0),
+          reasons: [`energiaNegativaMassa:${spell.id}`],
+        };
+      }
+      const undeadAlly = state.combatants.find(
+        (c) =>
+          c.id === action.targetId &&
+          c.team === actor.team &&
+          !hasCondition(c, "dead") &&
+          c.hp > 0 &&
+          c.hp < c.maxHp &&
+          (c.undead || /\bundead\b/i.test(c.creatureType ?? "")),
+      );
+      if (undeadAlly) {
+        return { action, score: 26, reasons: [`curaMortoVivo:${spell.id}`] };
+      }
+      return { action, score: 0, reasons: ["semAlvoEnergiaNegativa"] };
     }
     if (spell.target === "enemy" || spell.target === "area") {
       const target = enemies.find((e) => e.id === action.targetId);
@@ -1385,7 +1420,18 @@ function scoreAction(
           reasons: ["misseisMagicos"],
         };
       }
-      const effect = getSpellEffect(spell.id);
+      if (effect?.kind === "area-damage" && effect.affectsAlliesAndSelf) {
+        const perceivedEnemyIds = new Set(enemies.map((e) => e.id));
+        const victims = collectAreaDamageSpellVictims(state, actor, target, spell, actor.casterLevel);
+        const enemiesHit = victims.filter((v) => perceivedEnemyIds.has(v.id)).length;
+        const alliesHit = victims.filter((v) => v.team === actor.team).length;
+        const score = Math.max(0, enemiesHit * 24 - alliesHit * 36);
+        return {
+          action,
+          score,
+          reasons: [`areaFogoDivino(${spell.id}) inimigos=${enemiesHit} aliados=${alliesHit}`],
+        };
+      }
       if (effect?.kind === "control") {
         const value = estimateControlSpell(state, actor, target, spell, action, effect, enemies);
         return { action, score: value * weights.control, reasons: [`controle(${spell.id}) valor=${value.toFixed(2)}`] };

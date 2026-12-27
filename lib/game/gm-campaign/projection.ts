@@ -129,6 +129,7 @@ function redactEnemyCombatant(
         turnUndeadLevel: undefined,
         turnUndeadMode: undefined,
         clericCureConversionEnabled: undefined,
+        clericInflictConversionEnabled: undefined,
         turnUndeadReligionBonus: undefined,
         turnUndeadGlory: undefined,
         turnUndeadHasHolySymbol: undefined,

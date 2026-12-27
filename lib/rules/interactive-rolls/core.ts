@@ -35,6 +35,52 @@ const FORBIDDEN_CLIENT_ROLL_FIELDS = new Set([
   "rngState",
 ]);
 
+const FORBIDDEN_CLIENT_HOST_ACTION_FIELDS = new Set([
+  "hostOrigin",
+  "perception",
+  "perceivedCombatantIds",
+  "perceivedObjectIds",
+  "outcome",
+  "outcomes",
+  "rolls",
+  "damageRoll",
+  "srChecks",
+  "srOutcomes",
+  "srPreResolvedOutcomes",
+  "srBatchFocusPosition",
+  "srBatchFocusElevationFeet",
+  "srBatchSnapshotTargetIds",
+  "srBatchHiddenTargetIds",
+  "frozenPlan",
+  "execution",
+  "executionReceipt",
+  "casterLevelOverride",
+  "saveDc",
+  "spontaneousInflictAuthorized",
+  "allowGmArbitrationOnPc",
+  "bypassInteractivePrompt",
+  "aiAuto",
+  "rollResolutionSource",
+  "rollResolvedByUserId",
+  "dieValue",
+  "rollValue",
+  "natural",
+  "naturalRoll",
+  "naturalRolls",
+  "dice",
+  "roll",
+  "total",
+  "bonus",
+  "dc",
+  "formula",
+  "passed",
+  "result",
+  "modifiers",
+  "forcedRoll",
+  "seed",
+  "rngState",
+]);
+
 /**
  * Rejeita payloads adulterados enviados por clientes tentando injetar valor de dado,
  * fórmula, CD, modificador ou resultado.
@@ -44,6 +90,20 @@ export function detectTamperedRollPayload(payload: unknown): string | null {
   for (const key of Object.keys(payload as Record<string, unknown>)) {
     if (FORBIDDEN_CLIENT_ROLL_FIELDS.has(key)) {
       return `Campo proibido no payload de rolagem: "${key}". O dado é rolado exclusivamente pelo motor canônico.`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Rejeita payloads de `CombatAction` enviados por clientes contendo metadados exclusivos do host
+ * (origem canônica, percepção, outcomes, rolagens pré-resolvidas ou plano congelado).
+ */
+export function detectTamperedCombatActionPayload(payload: unknown): string | null {
+  if (!payload || typeof payload !== "object") return "Ação de combate inválida.";
+  for (const key of Object.keys(payload as Record<string, unknown>)) {
+    if (FORBIDDEN_CLIENT_HOST_ACTION_FIELDS.has(key)) {
+      return `Campo proibido no payload da ação: "${key}". Origem, percepção e resultados pertencem exclusivamente ao servidor.`;
     }
   }
   return null;

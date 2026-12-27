@@ -517,6 +517,7 @@ export function classifyCombatAction(
         labelPt: "Consumível / poção / carga de item",
       };
     case "convert-cleric-cure":
+    case "convert-cleric-inflict":
     case "cast":
       return {
         actionKind: "spells",

@@ -1,22 +1,22 @@
-# R2 — Módulo Puro de Dano, Energia Negativa em Massa e Coluna de Chamas
+# R2 — Dano, Energia Negativa em Massa e Coluna de Chamas (Integração Runtime R2-A + R2-B)
 
-> **ESTADO ATUAL — NÃO INTEGRADO EM PRODUÇÃO:**  
-> Esta pasta (`lib/rules/spells/r2-damage/`) contém **exclusivamente especificações SRD 3.5, tipos locais (privados do host vs. DTO redigido), resolvers puros, projeção de segurança, fixtures sintéticas e testes determinísticos**.  
-> Nenhum arquivo compartilhado (`engine.ts`, `effects.ts`, `catalog.ts`, `runtime-contract.ts`, `coverage-matrix.ts`, `canonical-id.ts`, `types.ts`, `p1b-*`, `ActionBar`, stores, APIs ou fichas reais) foi alterado.  
-> **Plano de integração:** **R2-A (`flame-strike` e `inflict-*-wounds-mass`)** poderão ser integrados serialmente após **P3**; **`shatter`** permanece em **Consulta (`reference`)** até homologação completa — **não registrar** nem anunciar disponibilidade agora.
+> **ESTADO ATUAL (`feat/spells-r2-runtime-2612`, base P3+HUD `22d9a191`):**  
+> - **R2-A (`flame-strike`) e R2-B (`inflict-light/moderate/serious/critical-wounds-mass`)** estão **integrados no runtime real** (motor, efeitos, catálogo, P2/P3 rolagens interativas e RM manual, ingress/projeção, IA e `ActionBar`), com **badges honestos preservados** (`inflict-*-wounds-mass` permanecem `"reference"` até QA browser serial; `flame-strike` permanece `"automated"` com remediação completa SRD 3.5).  
+> - **`shatter` (Despedaçar) permanece estritamente em Consulta (`reference-only`, NÃO registrado em `SPELLS`/`SPELL_EFFECTS`)** até a modelagem autoritativa de durabilidade/quebra de objetos no host.  
+> - **R1** segue aguardando Jornada (intocado).
 
 ---
 
-## 1. Escopo entregue nesta fatia (6 IDs canônicos)
+## 1. Escopo do lote (5 IDs no runtime + 1 em módulo puro não registrado)
 
-| ID canônico | `namePt` (shard fixado) | Escola / Descritores | Círculos SRD 3.5 | Selo honesto | Módulo puro |
+| ID canônico | `namePt` (shard fixado) | Escola / Descritores | Círculos SRD 3.5 | Selo honesto | Estado runtime |
 |---|---|---|---|---|---|
-| `shatter` | `Despedaçar` | Evocação `[sonic]` | Brd 2, Blk 2, Clr 2, Caos 2, Destruição 2, Feit/Mago 2 | `reference` | `shatter.ts` |
-| `inflict-light-wounds-mass` | `Inflict Light Wounds, Mass` | Necromancia | Clr 5, Destruição 5 | `reference` | `inflict-mass.ts` |
-| `inflict-moderate-wounds-mass` | `Inflict Moderate Wounds, Mass` | Necromancia | Clr 6 | `reference` | `inflict-mass.ts` |
-| `inflict-serious-wounds-mass` | `Inflict Serious Wounds, Mass` | Necromancia | **Clr 7** *(destaque preparado)* | `reference` | `inflict-mass.ts` |
-| `inflict-critical-wounds-mass` | `Inflict Critical Wounds, Mass` | Necromancia | Clr 8 | `reference` | `inflict-mass.ts` |
-| `flame-strike` | `Coluna de Chamas` | Evocação `[fire]` | Clr 5, **Drd 4**, Sol 5, Guerra 5 | `automated` *(remediação pendente)* | `flame-strike.ts` |
+| `flame-strike` | `Coluna de Chamas` | Evocação `[fire]` | Clr 5, **Drd 4**, Sol 5, Guerra 5 | `automated` | **Integrado (R2-A)** |
+| `inflict-light-wounds-mass` | `Inflict Light Wounds, Mass` | Necromancia | Clr 5, Destruição 5 | `reference` | **Integrado (R2-B)** |
+| `inflict-moderate-wounds-mass` | `Inflict Moderate Wounds, Mass` | Necromancia | Clr 6 | `reference` | **Integrado (R2-B)** |
+| `inflict-serious-wounds-mass` | `Inflict Serious Wounds, Mass` | Necromancia | **Clr 7** *(destaque preparado)* | `reference` | **Integrado (R2-B)** |
+| `inflict-critical-wounds-mass` | `Inflict Critical Wounds, Mass` | Necromancia | Clr 8 | `reference` | **Integrado (R2-B)** |
+| `shatter` | `Despedaçar` | Evocação `[sonic]` | Brd 2, Blk 2, Clr 2, Caos 2, Destruição 2, Feit/Mago 2 | `reference` | **NÃO registrado (Consulta / módulo puro)** |
 
 ### Auditoria de discrepância do parser (`spells.json`, commit `c7f30a0ce11a579f75456746f278a4c75f67b4c1`)
 No shard atual, `inflict-moderate-wounds-mass`, `inflict-serious-wounds-mass` e `inflict-critical-wounds-mass` remetem erroneamente ao `baseSpellId` de toque (`inflict-*-wounds`) e aparecem com `range: special`, `savingThrow: none` e `spellResistance: false`.  
@@ -50,38 +50,47 @@ As especificações em `specs.ts` seguem o texto literal do SRD 3.5 (*"This spel
 
 ---
 
-## 3. Tabela exata de integração no dispatcher (pós-P2, integrador único)
+## 3. Delta exato de arquivos compartilhados integrados (R2-A + R2-B)
 
-Ordem recomendada de acoplamento serial após o gate de **rolagens interativas de saves (P2)** estar publicado em `main`:
-
-| # | Arquivo alvo | Ponto exato / símbolo | O que o integrador deve acoplar a partir de `r2-damage/` |
-|---|---|---|---|
-| 1 | `lib/rules/spells/canonical-id.ts` | `SPELL_DOMAIN_ALIASES` | Registrar `R2_SPELL_ALIASES`, preservando ausência de colisão com perícias. |
-| 2 | `lib/rules/spells/catalog.ts` | `SPELLS`, exports | Adicionar `R2_SPELL_IDS` / `R2_CATALOG_SPELL_DEFS` (`shatter` + 4 `inflict-*-wounds-mass`, todos `support: "reference"`). |
-| 3 | `lib/rules/spells/effects.ts` | `SpellEffectFamily`, `SPELL_EFFECTS` | (a) Flag `splitFireDivine?: true` + cilindro 10×40 pés em `flame-strike`; (b) registrar famílias `shatter` e `mass-negative-energy`. |
-| 4 | `lib/rules/spells/runtime-contract.ts` | `RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS`, `SPELL_RUNTIME_CONTRACT_VERSION` | Incluir `shatter` e `R2_INFLICT_MASS_IDS` mantendo selo honesto `"reference"` até homologação integral. |
-| 5 | `lib/rules/spells/coverage-matrix.ts` | `ALL_SPELL_COVERAGE_MATRIX` | Registrar `R2_PLANNED_COVERAGE_NOTES` e atualizar a nota de `flame-strike` somente após QA comprovado. |
-| 6 | `lib/rules/spells/cleric-cure-conversion.ts` *(ou irmão)* | `resolveClericInflictConversion` | Conversão espontânea clerical para `R2_INFLICT_MASS_IDS` **somente** quando servidor confirmar `spontaneousInflictAuthorized`, `turnUndeadMode === "rebuke"` e preparo normal não-domínio/não-Anyspell/não-metamágico `>= círculo`. |
-| 7 | `lib/rules/combat/engine.ts` | `getLegalActions` (~L10832–10955) | Montar `perception` autoritativa do host, oferecer `inflict-*-wounds-mass` via P1B + `getInflictMassTargetMenuEligibility`, `shatter` (cristalina + ação GM de objeto) e `flame-strike` com `previewFlameStrikeCylinderForUi` para aviso visual de fogo amigo (sem jamais poupar aliados). |
-| 8 | `lib/rules/combat/engine.ts` | `applyAction` (~L13544) e `resolveSpell` (~L6320, ~L7639) | Executar antes dos gates canônicos (CAS `stateRevision`, `actionId`, snapshot congelado do encontro, forma, agarrar/Concentração, AoO ou defensiva `15 + circle`, Antimagia, débito exato de preparo/ação), montar `hostOrigin` e `perception` verificados no servidor, persistir `frozenPlan` no `RollContinuation` do P2/P3 e commitar `executionReceipt` atomicamente no CAS. |
-| 9 | `lib/rules/combat/engine.ts` | `hurt()` (~L2107) e commit de `flame-strike` | Consumir `absorptionDeltas` apenas da parcela de fogo, aplicar `energyBreakdown.totalFinal` em **uma única chamada** de dano (`applyDamage` / `Shield Other`) para evitar arredondamento duplo ou dois eventos de transferência de `Escudo no Outro`, e chamar `noteRegenSuppression(..., "fire", fireFinal)` apenas quando `suppressesFireRegeneration === true`. |
-| 10 | `lib/rules/interactive-rolls/types.ts`, `combat-runtime.ts` & `projection.ts` | `RollContinuation` e projeção por viewer | Guardar `frozenPlan` + `boundRollSourceIds` + roll único autoritativo no `RollContinuation` (preservando P2 saves e P3 rolagens complementares) e projetar saídas com `projectR2RollRequirementsForViewer` / `projectR2ResolutionForViewer` antes de responder ao cliente. |
-| 11 | `components/arena/ActionBar.tsx` | Seletor multi-alvo / aviso AoE | Reusar seletor multi-alvo de P1B para `inflict-*-wounds-mass`, exibir alerta de fogo amigo de `previewFlameStrikeCylinderForUi` em `flame-strike` (sem opção de excluir aliados) e rótulo honesto parcial/GM em `shatter`. |
+| # | Arquivo | Alteração exata |
+|---|---|---|
+| 1 | `lib/rules/spells/r2-damage/runtime-adapter.ts` *(novo)* | Helper modular de runtime: `collectFlameStrikeRuntimeCylinderVictims` (cilindro 3D 10×40 pés, teto + LoE, sem filtro de aliados/self), `inflictMassSingleTargetEligibilityError`, `resolveAndValidateInflictMassTargets` (reusando `validateMultiTargetPairwiseSpread` de P1B) e `resolveR2MassInflictEffect` (1 roll único, vivos/mortos-vivos/construtos/Death Ward/AMF, P2/P3 saves). |
+| 2 | `lib/rules/spells/canonical-id.ts` | Aliases `coluna-de-chamas` e os 4 `inflict-*-wounds-mass` (`shatter` permanece fora). |
+| 3 | `lib/rules/spells/catalog.ts` | Registra apenas `R2_INFLICT_MASS_SPELLS` (4 IDs com `support: "reference"`); `shatter` explicitamente excluído. |
+| 4 | `lib/rules/spells/effects.ts` | Flags `splitFireDivine`, `cylinderHeightFeet: 40`, `affectsAlliesAndSelf: true` em `flame-strike`; nova família `mass-negative-energy` para os 4 IDs de Infligir em Massa. |
+| 5 | `lib/rules/spells/runtime-contract.ts` & `coverage-matrix.ts` | Inclui `R2_INFLICT_MASS_IDS` em `RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS` (selo honesto `"reference"`), preserva baseline P0 (75/80), atualiza notas de `flame-strike` e registra `R2_INFLICT_MASS_SPELL_COVERAGE_MATRIX`. |
+| 6 | `lib/rules/spells/p1b-rules.ts` | Estende `isP1bMultiTargetSpell` / `getP1bMaxTargets` para incluir os 4 IDs de Infligir em Massa (1 alvo/NC, dispersão 30 pés). |
+| 7 | `lib/rules/spells/cleric-cure-conversion.ts`, `lib/rules/types.ts`, `lib/game/build-character.ts` | Ação canônica `convert-cleric-inflict`, flag server-derived `clericInflictConversionEnabled` (`turnUndeadMode === "rebuke"` e não Bondoso) e `resolveClericInflictConversion` (somente preparo normal não-domínio/não-Anyspell/não-metamágico `>= círculo`). |
+| 8 | `lib/rules/interactive-rolls/types.ts`, `core.ts`, `spell-resistance-adapter.ts`, `combat-runtime.ts` | `splitFireDivine` em `spell-area-save`, `negativeEnergyHealUndead`/`targetedNoTouch` em `spell-damage-save`, `hiddenTargetIds`/`actionId`/`stateRevision` em `PendingSpellSrBatch`, ledger host-only `settledSpellSrBatchIds`, `detectTamperedCombatActionPayload`, RM manual P3 para `flame-strike` (incl. aliados e ponto) e `mass-negative-energy`, sem enfileirar prompt observável para alvos ocultos. |
+| 9 | `lib/rules/combat/engine.ts` | `hurtFlameStrikeSplit` (passe único de dano/Escudo no Outro + supressão de regeneração apenas se `fireFinal > 0`), 1 roll único em `flame-strike` + cilindro 3D sem exclusão de aliados/self + conjuração em ponto `destination`, `resolveR2MassInflictEffect`, `convert-cleric-inflict`, guarda `detectTamperedCombatActionPayload` e idempotência por `actionId`. |
+| 10 | `app/api/arena/[id]/action/route.ts`, `lib/server/gm-campaign/store.ts`, `lib/server/campaign/input.ts`, `lib/server/arena-payload.ts`, `lib/game/gm-campaign/projection.ts`, `lib/game/gm-campaign/pc-control.ts`, `lib/game/gm-copilot/delegation.ts` | Bloqueio fail-closed de campos forjados de host/percepção/outcome, idempotência por `actionId` na Arena, suporte a `convert-cleric-inflict` no schema estrito/PC-control/stealth/delegation e redação de `clericInflictConversionEnabled` em projeções. |
+| 11 | `lib/ai/tactics.ts` | Pontuação de `flame-strike` consciente de fogo amigo (apenas inimigos percebidos) e `mass-negative-energy` (vivos inimigos sem Death Ward/construto ou mortos-vivos aliados feridos). |
+| 12 | `components/arena/ActionBar.tsx` | Exibição de círculo real por preparo (ex.: Druida Nv 4), seletor de espaço preparado exato (Normal vs Domínio), aviso visual de fogo amigo em `flame-strike` sem nenhum controle para poupar aliados, envio de `preparedEntryId` no seletor multi-alvo P1B e painel de `Conversão espontânea de infligir` exclusivo para Clérigo de Repreensão. |
 
 ---
 
-## 4. Provas entregues agora vs. limites e provas ainda obrigatórias no QA serial
+## 4. Provas entregues agora vs. QA browser serial e limitações honestas
 
-### Já comprovado nesta fatia pura (`r2-damage.test.ts`, Vitest focal `--maxWorkers=2`)
-- Conferência dos 6 IDs contra `spells.json` + auditoria das discrepâncias do parser em `inflict-moderate/serious/critical-wounds-mass`.
-- Origem canônica estrita: rejeição de fallback legado `actor.spells`, exigência de `preparedEntryId` executável não gasto, domínios/conversão espontânea/override NC exclusivos via `hostOrigin` (`verifiedByHost: true`), Clérigo NC13 (5º/7º), Druida NC8 (4º em `flame-strike`, bloqueio de `shatter`/Inflict/5º+, Forma Selvagem com/sem Magia Natural), Clérigo Repreensão NC13/15/45 (caps +25/+30/+35/+40), níveis negativos e Anyspell.
-- `flame-strike`: impossibilidade de poupar aliados ou o próprio conjurador (mesmo com injeção runtime de `includeAllies: false`), `previewFlameStrikeCylinderForUi` sem revelar ocultos, 1 roll autoritativo sem duplicação RNG, divisão exata fogo/divino, mitigação/imunidade/Proteção/Resistir/vulnerabilidade apenas sobre fogo, Evasão/Aprimorada/armadura pesada/indefeso, RM sem auto-20/1 + Imunidade à Magia, cilindro 3D com teto.
-- Percepção obrigatória, indistinguibilidade de área & redação (`projection.ts`): falha fechada sem percepção verificada, erro genérico idêntico para alvo/objeto oculto vs inexistente, privacidade estrita de objetos em `shatter` (portador visível não implica item visível), indistinguibilidade bit-a-bit no DTO de jogador entre área vazia (`objects: []`), objeto oculto sem metadado, objeto oculto modelado completo (resolvido no host antes de publicar via contrato interno `pending-host`/`hasOnlyHiddenPendingRolls`), objeto oculto fora da área e área com objeto realmente percebido (com ou sem oculto acompanhante), incluindo custos uniformes (`shouldSpendSlot: true`) e projeção `"player"` vs `"gm"`.
-- Congelamento de plano & anti-replay: fluxo 2 fases com `frozenPlan` + `boundRollSourceIds`, bloqueio de `PLAN_REVISION_MISMATCH`, `FROZEN_PLAN_MISMATCH`, `DUPLICATE_ROLL_SOURCE`, `ROLL_SOURCE_ALREADY_CONSUMED` e `DUPLICATE_ACTION` com `executionReceipt`.
-- `shatter` (3 casos + adjudicação GM) e `inflict-*-wounds-mass` (4 IDs, reuso P1B 30 pés 2D/3D, grupo misto, anti-cura arbitrária, 1 evento/alvo, zero `Math.random`, imutabilidade profunda).
+### Comprovado em testes determinísticos focais (`--maxWorkers=2`)
+- **Módulo puro (`r2-damage.test.ts`):** 19/19 testes cobrindo os 6 IDs, privacidade de objetos em `shatter`, indistinguibilidade de área vazia vs oculta, plano congelado e projeções `host-private` vs `viewer-redacted`.
+- **Integração runtime real (`r2-runtime-integration.test.tsx`):** 14/14 testes cobrindo:
+  - Contrato honesto (`inflict-*-wounds-mass` mantidos `"reference"`; `shatter` estritamente `"reference-only"`/não registrado).
+  - **R2-A `flame-strike`:** 1 roll autoritativo, split 50% fogo / 50% divino pós-Reflexos + Evasão + Evasão Aprimorada, imunidade/Proteção/Resistir/vulnerabilidade aplicados só à parcela fogo, passe único de `hurt` para Escudo no Outro (sem duplo arredondamento nem log duplo) e supressão de regeneração só quando `fireFinal > 0`, cilindro 3D 10×40 pés com recorte de teto/LoE, aliados e self jamais poupados, Clérigo NC 13 (normal vs domínio C5) e Druida NC 8 (círculo 4), `Spell Immunity`, P3 RM manual + P2 save humano + timeout 10s + ACL + replay determinístico, e resolução privada de inimigo oculto no cilindro sem espera observável nem vazamento nos DTOs de Campanha, Arena PvP e Mesa GM.
+  - **R2-B `inflict-*-wounds-mass`:** todos os 4 IDs (`1d8+25` a `4d8+40`), multi-alvo P1B com dispersão 30 pés, grupo misto (vivos dano Will metade / morto-vivo aliado cura limitada a `maxHp` / construto / Death Ward / Campo Antimagia), P3 RM manual + P2 Vontade humana com 1 roll único compartilhado, conversão espontânea de infligir restrita exclusivamente a Clérigo de Repreensão (bloqueada em Clérigo de Expulsão, Druida, domínio, círculo inferior e aliado vivo).
+  - Segurança/Ingress/IA/UI: rejeição de campos forjados (`hostOrigin`, `perception`, `outcome`, `srPreResolvedOutcomes`), idempotência por `actionId`, schema estrito `onlineInput`, `resolveCombatActionWithFogBump`, IA consciente de fogo amigo e `ActionBar` (Ramza Clérigo 13, Summit Druida 8 e Clérigo de Repreensão).
+- **Regressão focal verde:** `p0-runtime-contract`, `p1a-ramza-summit`, `p1b-healing-dispel`, `p2-cloud-ai-spells`, `p2-interactive-rolls`, `p2-manual-rolls-ingress`, `p3-complementar`, `cleric-cure-conversion`, `catalog`, `ActionBar`, `ClericCureConversionUi` e `compendium`.
 
-### Limites atuais e provas que ainda FALTAM (obrigatórias no QA serial pós-P2)
-1. **R2 não está registrado no motor nem na UI:** `catalog.ts`, `effects.ts`, `runtime-contract.ts`, `coverage-matrix.ts`, `engine.ts` e `ActionBar.tsx` seguem inalterados; nada do R2 é conjurável pelo jogador hoje.
-2. **Durabilidade/quebra de itens e taxonomia cristalina:** o motor DVinte ainda não modela PV/dureza/quebra de itens equipados nem flag booleana `crystalline` no bestiário completo; `shatter` em objetos ou criaturas sem metadado explícito segue em resolução parcial/adjudicação GM.
-3. **Integridade de integração no servidor (a provar no QA):** construção real de `perception` e `hostOrigin` no servidor (nunca aceitos do payload HTTP), débito atômico de ação/slot no snapshot do encontro (`getLegalActions` + `applyAction`), persistência real de `frozenPlan`/`consumedRollSourceIds`/`appliedActionIds` no estado + PostgreSQL descartável com CAS/2 contas/retry, fluxo interativo humano P2/P3 (timeout 10s + replay) e E2E em navegador real (1280–1440px e 390px).
-4. **Fora de escopo:** `Bull's Strength, Mass` e família de buffs de atributo em massa continuam adiados para após a integração principal de R2 e coordenação do pipeline de bônus.
+### QA em navegador real a executar na integração serial (após merge de P3)
+1. **Desktop (1280–1440px) & Mobile (390px) — Ramza sintético (Clérigo 13):**
+   - Selecionar `Coluna de Chamas`: validar seletor de slot exato (`Normal · 5º círc.` vs `Domínio · 5º círc.`), aviso visual âmbar de fogo amigo sem qualquer checkbox/botão para excluir aliados, e débito apenas da entrada escolhida.
+   - Selecionar `Inflict Serious Wounds, Mass` (7º círculo): marcar 2+ alvos no seletor multi-alvo P1B (`Conjurar (2/13)`), validar feedback visual e ausência total do painel de conversão espontânea de infligir (Clérigo de Expulsão).
+2. **Desktop & Mobile — Summit sintético (Druida 8):**
+   - Abrir gaveta de magias e confirmar `Coluna de Chamas` listada em `Nv 4` (círculo Druida), conjuração com CD de 4º círculo e bloqueio em Forma Selvagem sem Magia Natural.
+3. **Desktop & Mobile — 2 contas (PvP / Mesa GM com PG descartável):**
+   - Testar `Coluna de Chamas` com aliado humano + inimigo com RM + inimigo invisível no cilindro: confirmar banner de RM manual (P3) apenas para o alvo visível, banner de Reflexos humano (P2) com timer 10s e ACL, reload sem perda de estado, retry duplicado com mesmo `actionId` sem duplo débito e zero vazamento/espera para o inimigo invisível.
+   - Testar Clérigo de Repreensão convertendo slot normal de 7º círculo em `Inflict Serious Wounds, Mass` multi-alvo via gaveta de magias.
+
+### Limitações honestas mantidas
+1. **`shatter` continua Consulta (`reference-only`) e NÃO registrado:** aguarda modelagem autoritativa de durabilidade/PV/quebra de itens equipados e objetos no host.
+2. **Selos de `inflict-*-wounds-mass` seguem `"reference"`** até o fechamento do QA browser serial e validação em PG descartável com 2 contas.
+3. **Sem promoção de `Bull's Strength, Mass` ou R1:** permanecem fora de escopo nesta integração.
