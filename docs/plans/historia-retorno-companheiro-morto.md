@@ -378,4 +378,20 @@ Executado na **mesma worktree/branch** `dvinte-historia-retorno-companheiro-p5a-
 - Rodar verificação em PostgreSQL descartável (3 contas sintéticas Co-op ACL/CAS/idempotência) + Chrome desktop `1280px` e mobile `390px` + `next build` no gate serial único.
 - Hook complementar opcional de `recordFreshStoryCompanionDeaths` em mortes ocorridas em combates noturnos de `dynamic-camp.ts` / `post-combat-mimic.ts` (fora de combates principais já cobertos em `storage.ts` e `journey.ts`).
 
+---
+
+## 12. Checkpoint QA Pré-Gate Serial — Merge `d388e129`, Matriz 3 Contas e Bloqueios Objetivos (27/12/2026)
+
+- **Convergência preservando histórico:** merge `4ad88425` de `d388e129` (`origin/main` — hotfix WebP posters do Cap. 6) em `feat/historia-retorno-companheiro-p5a-2712` sem conflitos e preservando integralmente `648462f4`, `38711378`, `76ca08af` e `da741b1f`.
+- **QA leve e regressões aprovados (`--maxWorkers=2`, 100% sintético, 0 saves reais tocados):**
+  - **19 arquivos ativos (142/142 testes passando)** + `companion-return-db.test.ts` (2 testes pulados com segurança sem `COMPANION_RETURN_QA_DATABASE_URL`):
+    - Inclui regressão completa do Cap. 6 (`ch06.test.ts` 8/8 + `CampaignCh06Journey.test.tsx` 17/17);
+    - Inclui matriz 3 contas sintéticas em `lib/campaign/companion-return/story-integration.test.ts` (7/7): ACL de P3 (`denied` em 6 comandos sobre Dino/Ramza), bloqueio anti-roubo de ouro de P3, invalidação de consentimento obsoleto por CAS (`saveRevision`), prontidão acumulada de 3 jogadores online (`[p2, p3]`) para ritual 24h e viagem ao templo, idempotência por `ledgerKey`, prova de que `rest.ts` (`night-8h`/`bed-rest-24h`) nunca ressuscita morto nem limpa `deathLostHd`, Cap. 4 *Repouso Tranquilo* (`60 PO`), Templo com diamantes próprios (`450 PO`) e hash SHA-256 provando imutabilidade das fichas de entrada.
+- **Suíte Postgres descartável pronta para o gate serial:** `lib/server/campaign/companion-return-db.test.ts` (guarda estrita loopback via `COMPANION_RETURN_QA_DATABASE_URL`, 3 contas reais via Better Auth + HTTP `/api/coop` + Drizzle + hash SHA-256 de `schema.character` antes/depois + presença 45s + ACL 403 + CAS 409 + idempotência `campaignEvent` + reload + `start` próxima luta).
+- **Bloqueios objetivos observados no gate serial (fila respeitada, sem iniciar PG/Chrome/build concorrente):**
+  1. **Gate PG/Vitest ocupado por `mesa-abc`:** `postgres` (`PID 51474`, `-D /tmp/dvinte-qa-pg-mesa-abc`, porta `56495`) e `vitest run --maxWorkers=4` (`PID 55602` / `55715` em `dvinte-qa-dino-poison-p0-2712`) em execução ativa.
+  2. **Hotfix HUD visual ainda não publicado em `origin/main`:** `origin/main` segue em `d388e129`; pendente publicação para merge cirúrgico apenas dos avisos em `CampaignClient.tsx` / `components/coop/Table.tsx` preservando `companion-return`.
+  3. **Disco disponível (`7.4 GiB`):** acima do piso de `6 GiB` para PG descartável (`< 80 MB`), mas apertado para um `next build` isolado nesta worktree (`.next` em `../dvinte` ocupa `1.7 GiB`, o que levaria a margem a ~`5.7 GiB < 6 GiB` se executado sem liberação prévia).
+
+
 

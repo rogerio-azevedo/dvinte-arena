@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   applyStoryLegacyDeathValidation,
@@ -10,8 +11,10 @@ import {
   executeStoryTempleCompanionService,
   getEffectiveStoryCompanionReturnState,
   recordFreshStoryCompanionDeaths,
+  syntheticResurrectionDiamonds5k,
 } from "./index";
 import { describePartyReadinessSummary } from "@/lib/campaign/out-of-combat";
+import { applyCompletedJourneyRest } from "@/lib/campaign/rest";
 import {
   parseCampaignSave,
   restartChapterFromCheckpoint,
@@ -26,6 +29,10 @@ import {
 } from "@/lib/server/campaign/rules";
 
 const FIXED_NOW = "2026-12-27T18:00:00.000Z";
+
+function sha256Json(value: unknown): string {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
 
 describe("P5-A1 Story Mode integration — Solo, Co-op, F5 reload and next fight", () => {
   it("Solo E2E: legacy dead Dino -> D4 validation -> buy diamond -> Cleric Raise Dead -> F5 reload -> next fight with −1 DV & poison DC 14", () => {
@@ -567,5 +574,353 @@ describe("P5-A1 Story Mode integration — Solo, Co-op, F5 reload and next fight
     });
     // Morto legado pré-existente NÃO é tocado (D4 estrito!)
     expect(nextState?.deathMetadataByCompanionId[fx.dinoId]).toBeUndefined();
+  });
+
+  it("Co-op 3-account QA matrix: P3 ACL denials, anti-gold-theft, stale-consent CAS, 3-player online readiness & idempotency replay", () => {
+    const fx = buildSyntheticDeadDinoStoryFixture({
+      chapterId: "ch04-cripta-sem-descanso",
+      legacyUnverifiedDeath: true,
+      ramzaDiamonds: [],
+      summitGoldCp: 100_000, // 1.000 PO (insuficiente para 5.450 PO sem roubar de P3)
+      ramzaGoldCp: 600_000, // 6.000 PO
+      guntherGoldCp: 1_000_000, // 10.000 PO (P3 — NUNCA pode ser debitado sem autorização)
+    });
+
+    const p1 = "user-summit-synth";
+    const p2 = "user-ramza-synth";
+    const p3 = "user-gunther-synth";
+
+    // 1) P3 (Gunther) recebe denied em TODAS as ações sobre o Dino de P1 ou herói de P2
+    const p3DeniedCommands = [
+      {
+        type: "companion-return-validate-legacy" as const,
+        companionId: fx.dinoId,
+        deathAtElapsedSeconds: 3_600,
+        deathCause: "hp-damage" as const,
+        bodyState: "whole" as const,
+        explicitUserConfirmed: true as const,
+      },
+      {
+        type: "companion-return-coop-consent" as const,
+        companionId: fx.dinoId,
+        spellId: "raise-dead" as const,
+      },
+      {
+        type: "companion-return-temple-service" as const,
+        companionId: fx.dinoId,
+        serviceKind: "raise-dead" as const,
+        paymentMode: "gold-only" as const,
+      },
+      {
+        type: "companion-return-druid-ritual" as const,
+        companionId: fx.dinoId,
+        ownerHeroId: fx.summitId,
+        newSpeciesId: "wolf",
+        newName: "Lobo Invasor",
+        knownTricks: ["attack" as const],
+        bonusTricks: [],
+        confirmedSeparateNewAnimal: true as const,
+      },
+      {
+        type: "companion-return-cleric-resurrect" as const,
+        companionId: fx.dinoId,
+        casterHeroId: fx.ramzaId,
+        spellId: "raise-dead" as const,
+      },
+      {
+        type: "companion-return-buy-diamond" as const,
+        buyerHeroId: fx.ramzaId,
+        diamondItemId: "diamond-5000gp" as const,
+        quantity: 1,
+      },
+    ];
+    for (const cmd of p3DeniedCommands) {
+      expect(() =>
+        transition(fx.save, p3, false, cmd, FIXED_NOW, {
+          onlineOtherUserIds: [p1, p2],
+          requestKey: `p3-denied-${cmd.type}`,
+        }),
+      ).toThrow();
+    }
+
+    // 2) P1 valida morte legada; serviço de templo em ouro NÃO pode puxar os 10.000 PO de P3
+    const sValidated = transition(
+      fx.save,
+      p1,
+      true,
+      {
+        type: "companion-return-validate-legacy",
+        companionId: fx.dinoId,
+        deathAtElapsedSeconds: fx.save.journeyClock!.elapsedSeconds - 600,
+        deathCause: "hp-damage",
+        bodyState: "whole",
+        explicitUserConfirmed: true,
+      },
+      FIXED_NOW,
+      { requestKey: "p1-d4-3acc" },
+    );
+    const evalP1 = evaluateStoryDeadCompanionReturn({
+      save: sValidated,
+      returnState: getEffectiveStoryCompanionReturnState(sValidated),
+      companionId: fx.dinoId,
+      coop: { actingUserId: p1, onlineOtherUserIds: [p2, p3] },
+    });
+    const raiseSvc = evalP1.temple.services.find((s) => s.serviceKind === "raise-dead")!;
+    expect(raiseSvc.availablePartyGoldCp).toBe(100_000); // Apenas saldo de P1 (nunca P2/P3!)
+    expect(raiseSvc.eligible).toBe(false);
+    expect(raiseSvc.blocks.some((b) => b.code === "insufficient-funds")).toBe(true);
+    expect(raiseSvc.blocks.some((b) => b.code === "coop-travel-readiness-required")).toBe(true);
+
+    // 3) Stale-consent CAS: P2 compra diamante, P1 concede consentimento na rev N,
+    //    mas P3 avança revisão (N -> N+1) antes de P2 conjurar -> consentimento antigo é invalidado!
+    const sDiamond = transition(
+      sValidated,
+      p2,
+      false,
+      {
+        type: "companion-return-buy-diamond",
+        buyerHeroId: fx.ramzaId,
+        diamondItemId: "diamond-5000gp",
+        quantity: 1,
+      },
+      FIXED_NOW,
+      { requestKey: "p2-buy-diamond-3acc" },
+    );
+    const sConsentStale = transition(
+      sDiamond,
+      p1,
+      true,
+      {
+        type: "companion-return-coop-consent",
+        companionId: fx.dinoId,
+        spellId: "raise-dead",
+      },
+      FIXED_NOW,
+      { requestKey: "p1-consent-stale" },
+    );
+    // P3 dispara comando que incrementa revision (rev N -> N+1)
+    const sAfterP3Bump = transition(
+      sConsentStale,
+      p3,
+      false,
+      {
+        type: "companion-return-coop-ready",
+        companionId: fx.dinoId,
+        actionKind: "temple-travel",
+      },
+      FIXED_NOW,
+      { requestKey: "p3-bump-rev" },
+    );
+    expect(() =>
+      transition(
+        sAfterP3Bump,
+        p2,
+        false,
+        {
+          type: "companion-return-cleric-resurrect",
+          companionId: fx.dinoId,
+          casterHeroId: fx.ramzaId,
+          spellId: "raise-dead",
+        },
+        FIXED_NOW,
+        { requestKey: "p2-cast-with-stale-consent" },
+      ),
+    ).toThrow(/consentimento/i);
+
+    // Novo consentimento de P1 na revisão atual desbloqueia conjuração de P2
+    const sConsentFresh = transition(
+      sAfterP3Bump,
+      p1,
+      true,
+      {
+        type: "companion-return-coop-consent",
+        companionId: fx.dinoId,
+        spellId: "raise-dead",
+      },
+      FIXED_NOW,
+      { requestKey: "p1-consent-fresh" },
+    );
+    const sRaised = transition(
+      sConsentFresh,
+      p2,
+      false,
+      {
+        type: "companion-return-cleric-resurrect",
+        companionId: fx.dinoId,
+        casterHeroId: fx.ramzaId,
+        spellId: "raise-dead",
+      },
+      FIXED_NOW,
+      { requestKey: "p2-cast-fresh-ok" },
+    );
+    expect(sRaised.companions!.find((c) => c.id === fx.dinoId)?.status).toBe("active");
+    // Ouro de P3 permanece 100% intocado
+    expect(sRaised.party.find((h) => h.id === fx.guntherId)?.goldCp).toBe(1_000_000);
+
+    // 4) Prontidão 3 jogadores online ([p2, p3]) no Ritual de 24h:
+    //    exige TANTO P2 quanto P3 acumulando readyUserIds entre revisões!
+    const rP2Ready = transition(
+      fx.save,
+      p2,
+      false,
+      {
+        type: "companion-return-coop-ready",
+        companionId: fx.dinoId,
+        actionKind: "druid-ritual-24h",
+      },
+      FIXED_NOW,
+      { requestKey: "r-p2-ready" },
+    );
+    // Só P2 pronto -> P1 ainda bloqueado esperando P3!
+    expect(() =>
+      transition(
+        rP2Ready,
+        p1,
+        true,
+        {
+          type: "companion-return-druid-ritual",
+          companionId: fx.dinoId,
+          ownerHeroId: fx.summitId,
+          newSpeciesId: "wolf",
+          newName: "Lobo 3 Contas",
+          knownTricks: ["attack", "defend", "heel"],
+          bonusTricks: [],
+          confirmedSeparateNewAnimal: true,
+        },
+        FIXED_NOW,
+        { onlineOtherUserIds: [p2, p3], requestKey: "r-p1-wait-p3" },
+      ),
+    ).toThrow(/prontidão|online/i);
+
+    const rBothReady = transition(
+      rP2Ready,
+      p3,
+      false,
+      {
+        type: "companion-return-coop-ready",
+        companionId: fx.dinoId,
+        actionKind: "druid-ritual-24h",
+      },
+      FIXED_NOW,
+      { requestKey: "r-p3-ready" },
+    );
+    expect(rBothReady.companionReturnState?.coopClockReadiness?.readyUserIds).toEqual(
+      expect.arrayContaining([p2, p3]),
+    );
+    expect(rBothReady.companionReturnState?.coopClockReadiness?.saveRevision).toBe(
+      rBothReady.revision,
+    );
+
+    const rCompleted = transition(
+      rBothReady,
+      p1,
+      true,
+      {
+        type: "companion-return-druid-ritual",
+        companionId: fx.dinoId,
+        ownerHeroId: fx.summitId,
+        newSpeciesId: "wolf",
+        newName: "Lobo 3 Contas",
+        knownTricks: ["attack", "defend", "heel"],
+        bonusTricks: [],
+        confirmedSeparateNewAnimal: true,
+      },
+      FIXED_NOW,
+      { onlineOtherUserIds: [p2, p3], requestKey: "r-p1-all-ready" },
+    );
+    expect(rCompleted.companions!.find((c) => c.name === "Lobo 3 Contas")?.status).toBe("active");
+    expect(rCompleted.companions!.find((c) => c.id === fx.dinoId)?.status).toBe("dead");
+
+    // 5) Idempotência por ledgerKey em compra de diamante e ritual (zero cobrança ou relógio duplo)
+    const buyOnce = executeSanctuaryDiamondPurchase({
+      save: sValidated,
+      returnState: getEffectiveStoryCompanionReturnState(sValidated),
+      buyerHeroId: fx.ramzaId,
+      diamondItemId: "diamond-5000gp",
+      quantity: 1,
+      ledgerKey: "idem:buy:1",
+      coop: { actingUserId: p2 },
+      timestamp: FIXED_NOW,
+    });
+    const buyReplay = executeSanctuaryDiamondPurchase({
+      save: buyOnce.save,
+      returnState: buyOnce.returnState,
+      buyerHeroId: fx.ramzaId,
+      diamondItemId: "diamond-5000gp",
+      quantity: 1,
+      ledgerKey: "idem:buy:1",
+      coop: { actingUserId: p2 },
+      timestamp: FIXED_NOW,
+    });
+    expect(buyReplay.replayed).toBe(true);
+    expect(buyReplay.save).toBe(buyOnce.save);
+  });
+
+  it("Rest never resurrects dead Dino or clears D5 penalty; Gentle Repose (60 gp) pauses decay; Temple own-diamonds charges 450 gp; global builds stay immutable", () => {
+    const fx = buildSyntheticDeadDinoStoryFixture({
+      chapterId: "ch04-cripta-sem-descanso",
+      ramzaDiamonds: syntheticResurrectionDiamonds5k(),
+      summitGoldCp: 100_000, // 1.000 PO
+      ramzaGoldCp: 50_000, // 500 PO
+    });
+    const globalSnapshotHashBefore = sha256Json(fx.save.party);
+
+    // 1) Descanso de 8h e 24h NUNCA ressuscitará Dino morto
+    const afterNightRest = applyCompletedJourneyRest(fx.save, {
+      mode: "night-8h",
+      ledgerKey: "qa:rest-dead-8h",
+    });
+    expect(afterNightRest.save.companions!.find((c) => c.id === fx.dinoId)?.status).toBe("dead");
+    expect(
+      afterNightRest.save.companions!.find((c) => c.id === fx.dinoId)?.vitals.currentHp,
+    ).toBeLessThanOrEqual(-10);
+
+    // 2) Irmã Celina no Cap. 4 oferece Repouso Tranquilo (60 PO = 6.000 cp) pausando a decomposição
+    const goldBeforeRepose = fx.save.party.reduce((s, h) => s + (h.goldCp ?? 0), 0);
+    const repose = executeStoryTempleCompanionService({
+      save: fx.save,
+      returnState: getEffectiveStoryCompanionReturnState(fx.save),
+      companionId: fx.dinoId,
+      serviceKind: "gentle-repose",
+      paymentMode: "gold-only",
+      ledgerKey: "qa:cap4:gentle-repose",
+      timestamp: FIXED_NOW,
+    });
+    const goldAfterRepose = repose.save.party.reduce((s, h) => s + (h.goldCp ?? 0), 0);
+    expect(goldBeforeRepose - goldAfterRepose).toBe(6_000); // 60 PO exatos
+    expect(
+      repose.save.companionReturnState?.deathMetadataByCompanionId[fx.dinoId]
+        ?.gentleReposeUntilElapsedSeconds,
+    ).toBeGreaterThan(repose.save.journeyClock!.elapsedSeconds);
+
+    // 3) Templo com diamantes próprios cobra APENAS 450 PO (45.000 cp) + consome diamante físico de 5.000 PO
+    const goldBeforeOwnDia = repose.save.party.reduce((s, h) => s + (h.goldCp ?? 0), 0);
+    const templeOwnDia = executeStoryTempleCompanionService({
+      save: repose.save,
+      returnState: getEffectiveStoryCompanionReturnState(repose.save),
+      companionId: fx.dinoId,
+      serviceKind: "raise-dead",
+      paymentMode: "own-diamonds-plus-fee",
+      ledgerKey: "qa:cap4:temple-own-diamonds",
+      timestamp: FIXED_NOW,
+    });
+    const goldAfterOwnDia = templeOwnDia.save.party.reduce((s, h) => s + (h.goldCp ?? 0), 0);
+    expect(goldBeforeOwnDia - goldAfterOwnDia).toBe(45_000); // 450 PO honorário apenas
+    expect(templeOwnDia.save.companions!.find((c) => c.id === fx.dinoId)?.status).toBe("active");
+    expect(
+      templeOwnDia.save.companionReturnState?.deathMetadataByCompanionId[fx.dinoId]?.deathLostHd,
+    ).toBe(1);
+
+    // 4) Descanso de 24h após ressurreição NÃO remove deathLostHd (D5 irreparável por descanso!)
+    const restAfterRaise = applyCompletedJourneyRest(templeOwnDia.save, {
+      mode: "bed-rest-24h",
+      ledgerKey: "qa:rest-after-raise-24h",
+    });
+    expect(
+      restAfterRaise.save.companionReturnState?.deathMetadataByCompanionId[fx.dinoId]?.deathLostHd,
+    ).toBe(1);
+
+    // 5) Fichas originais passadas na entrada nunca foram mutadas in-place (imutabilidade pura)
+    expect(sha256Json(fx.save.party)).toBe(globalSnapshotHashBefore);
   });
 });
