@@ -182,6 +182,7 @@ export const STORY_PERSISTENT_OUT_OF_COMBAT_CONDITIONS: ReadonlySet<Condition> =
   "exhausted",
   "shaken",
   "paralyzed",
+  "laughing",
   "petrified",
   "entangled",
 ]);
@@ -485,7 +486,8 @@ export function parseCanonicalPartyVitals(
             candidate.conditions.filter(
               (cond): cond is Condition =>
                 typeof cond === "string" &&
-                STORY_PERSISTENT_OUT_OF_COMBAT_CONDITIONS.has(cond as Condition),
+                STORY_PERSISTENT_OUT_OF_COMBAT_CONDITIONS.has(cond as Condition) &&
+                (cond !== "laughing" || Boolean(activeEffects?.some(e => e.effectSpecId === "spell:hideous-laughter" && e.conditions.includes("laughing")))),
             ),
           ),
         ]

@@ -241,7 +241,8 @@ export function extractHeroVitals(
     ...(activeTempHp > 0 ? { tempHp: activeTempHp } : {}),
     ...(combatant.tempHpSources ? {tempHpSources:structuredClone(combatant.tempHpSources)} : {}),
     nonlethalDamage: Math.max(0, Math.floor(combatant.nonlethalDamage ?? 0)),
-    conditions: combatant.conditions.filter((c) => PERSISTENT_OUT_OF_COMBAT_CONDITIONS.has(c)||anchoredCarriedConditions.has(c)),
+    conditions: combatant.conditions.filter((c) => PERSISTENT_OUT_OF_COMBAT_CONDITIONS.has(c)||anchoredCarriedConditions.has(c) ||
+      (c === "laughing" && cleanEffects.some(e => e.effectSpecId === "spell:hideous-laughter" && e.conditions.includes("laughing")))),
     activeEffects: cleanEffects,
     spentPreparedEntryIds: mergedSpent,
     ...(hasAnyspellPreps ? { anyspellPreparations } : {}),
@@ -563,6 +564,7 @@ export function applyHeroVitalsToCombatant(combatant: Combatant, vitals?: HeroVi
   combatant.tempHpSources = vitals.tempHpSources ? structuredClone(vitals.tempHpSources) : undefined;
   combatant.nonlethalDamage = Math.max(0, Math.floor(vitals.nonlethalDamage ?? 0));
   for (const cond of vitals.conditions) {
+    if (cond === "laughing" && !restoredEffects.some(e => e.effectSpecId === "spell:hideous-laughter" && e.conditions.includes("laughing"))) continue;
     addCondition(combatant, cond);
   }
   if (restoredEffects.length > 0) {

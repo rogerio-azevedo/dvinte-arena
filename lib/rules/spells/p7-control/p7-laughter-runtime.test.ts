@@ -3,6 +3,8 @@ import { generateCharacter } from "@/lib/game/generate-character";
 import { combatantFromBuild } from "@/lib/game/build-character";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import { applyAction, startCombat, getLegalActions } from "@/lib/rules/combat/engine";
+import { extractHeroVitals, applyHeroVitalsToCombatant, advanceHeroVitalsGameTime } from "@/lib/game/gm-campaign/engine";
+import { extractCanonicalStoryHeroVitals } from "@/lib/campaign/journey-resources";
 import { canAct, isHelpless } from "@/lib/rules/conditions";
 import { createInteractiveRollsState } from "@/lib/rules/interactive-rolls/core";
 import { isSpellRuntimeExecutable, getHonestCatalogSupportForSpell } from "../runtime-contract";
@@ -77,4 +79,26 @@ describe("P7B — Gargalhada Histérica", () => {
     expect(after.combatants.find(c => c.id === "laugh-target")!.conditions).toContain("laughing");
     expect(after.combatants.find(c => c.id === "laugh-target")!.ownerId).toBe("target-qa");
   });
+  test("Mesa e Story preservam a gargalhada com duração real e removem ao avançar 24s", () => {
+    const { state, action, target } = fixture();
+    const next = applyAction(state, action);
+    const laughed = next.combatants.find(c => c.id === target.id)!;
+    const now = "2026-12-27T10:00:00.000Z";
+    const gm = extractHeroVitals(laughed, now);
+    expect(gm.conditions).toContain("laughing");
+    expect(gm.activeEffects?.find(e => e.effectSpecId === "spell:hideous-laughter")?.remainingSeconds).toBe(24);
+    const restored = structuredClone(target);
+    applyHeroVitalsToCombatant(restored, gm);
+    expect(canAct(restored)).toBe(false);
+    const advanced = advanceHeroVitalsGameTime(gm, 24, "2026-12-27T10:00:24.000Z");
+    expect(advanced.conditions).not.toContain("laughing");
+    expect(advanced.activeEffects?.some(e => e.effectSpecId === "spell:hideous-laughter")).toBeFalsy();
+    expect(advanced.conditions).toContain("prone");
+    const story = extractCanonicalStoryHeroVitals(laughed, {
+      ...generateCharacter({ classId: "fighter", level: 4, seed: 703 }), id: target.id,
+    }, now);
+    expect(story.conditions).toContain("laughing");
+    expect(story.activeEffects?.find(e => e.effectSpecId === "spell:hideous-laughter")?.remainingSeconds).toBe(24);
+  });
+
 });
