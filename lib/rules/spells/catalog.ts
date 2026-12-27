@@ -245,7 +245,7 @@ const VISION_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description: "Irradia penumbra/escuridão mágica em 6 m de raio (10 min/nível).",
     classes: ["wizard", "sorcerer", "cleric"],
     levelsByList: { assassin: 2, bard: 2, blackguard: 2, cleric: 2, sorcerer: 2, wizard: 2 },

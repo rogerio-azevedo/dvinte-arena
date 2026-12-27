@@ -3899,10 +3899,11 @@
     "summaryPt": "Necromancia · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Fortitude anula.",
     "descriptionPt": "Cegueira/Surdez (Necromancia). Tempo: 1 ação padrão. Alcance: Médio (30 m + 3 m/nível). Duração: Permanente (D). Teste de resistência: Fortitude anula. RM: Sim.",
     "descriptionEn": "You call upon the powers of unlife to render the subject blinded or deafened, as you choose.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "relatedIds": [],
@@ -3948,7 +3949,8 @@
     "spellResistance": {
       "applies": true,
       "textPt": "Sim"
-    }
+    },
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (PvE/PvP) (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Escolha Surdez permanente verificada com Fortitude automática de NPC e rolagem manual P3 pelo dono PC; Cegueira e outras variantes não homologadas neste smoke."
   },
   {
     "id": "blink",
@@ -9627,10 +9629,11 @@
     "summaryPt": "Evocação [Escuridão] · 1 ação padrão · Alcance: Toque · Resistência: Nenhum.",
     "descriptionPt": "Escuridão (Evocação [Escuridão]). Tempo: 1 ação padrão. Alcance: Toque. Duração: 10 min./level (D). Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "This spell causes an object to radiate shadowy illumination out to a 20-foot radius. All creatures in the area gain concealment (20% miss chance). Even creatures that can normally see in such conditions (such as with darkvision or low-light vision) have the miss chance in an area shrouded in magical darkness. Normal lights (torches, candles, lanterns, and so forth) are incapable of brightening the area, as are light spells of lower level. Higher level light spells are not affected by darkness. If darkness is cast on a small object that is then placed inside or under a lightproof covering, the spell’s effect is blocked until the covering is removed. Darkness counters or dispels any light spell of equal or lower spell level. Arcane Material Component: A bit of bat fur and either a drop of pitch or a piece of coal.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "relatedIds": [],
@@ -9679,7 +9682,8 @@
     "spellResistance": {
       "applies": false,
       "textPt": "Não"
-    }
+    },
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Fonte mágica de penumbra de 6 m em aliado portador; contramágica/dissipação e objetos soltos não homologados."
   },
   {
     "id": "darkvision",
@@ -19127,10 +19131,11 @@
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Vontade anula.",
     "descriptionPt": "Poeira Ofuscante (Conjuração). Tempo: 1 ação padrão. Alcance: Médio (30 m + 3 m/nível). Duração: 1 round/level. Teste de resistência: Vontade anula. RM: Não.",
     "descriptionEn": "A cloud of golden particles covers everyone and everything in the area, causing creatures to become blinded and visibly outlining invisible things for the duration of the spell. All within the area are covered by the dust, which cannot be removed and continues to sparkle until it fades. Any creature covered by the dust takes a –40 penalty on Hide checks. Material Component: Ground mica.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "relatedIds": [],
@@ -19179,7 +19184,8 @@
     "spellResistance": {
       "applies": false,
       "textPt": "Não"
-    }
+    },
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (PvE/PvP) (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Delineação e −40 Esconder-se mesmo se Vontade de NPC passa; rolagem manual P3 pelo dono PC homologada; alvo inicialmente invisível não exercitado neste smoke."
   },
   {
     "id": "globe-of-invulnerability",
@@ -21486,10 +21492,11 @@
     "summaryPt": "Encantamento [Afeta a Mente] · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Vontade anula.",
     "descriptionPt": "Imobilizar Monstro (Encantamento [Afeta a Mente]). Tempo: 1 ação padrão. Alcance: Médio (30 m + 3 m/nível). Duração: 1 round/level (D); see text. Teste de resistência: Vontade anula. RM: Sim.",
     "descriptionEn": "This spell functions like hold person, except that it affects any living creature that fails its Will save. Arcane Material Component: One hard metal bar or rod, which can be as small as a three-penny nail.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "relatedIds": [
@@ -21542,7 +21549,8 @@
     "spellResistance": {
       "applies": true,
       "textPt": "Sim"
-    }
+    },
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (PvE/PvP) (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. NPC e PC PvP: paralisia, TR Vontade P3 manual pelo dono e resistência repetida no turno do alvo confirmados; imunidades e outras superfícies exigem homologação."
   },
   {
     "id": "hold-monster-mass",
@@ -40067,10 +40075,11 @@
     "summaryPt": "Ilusão · 1 ação padrão · Alcance: Longo (120 m + 12 m/nível) · Resistência: Vontade anula.",
     "descriptionPt": "Silêncio (Ilusão). Tempo: 1 ação padrão. Alcance: Longo (120 m + 12 m/nível). Duração: 1 min./level (D). Teste de resistência: Vontade anula. RM: Sim.",
     "descriptionEn": "Upon the casting of this spell, complete silence prevails in the affected area. All sound is stopped: Conversation is impossible, spells with verbal components cannot be cast, and no noise whatsoever issues from, enters, or passes through the area. The spell can be cast on a point in space, but the effect is stationary unless cast on a mobile object. The spell can be centered on a creature, and the effect then radiates from the creature and moves as it moves. An unwilling creature can attempt a Will save to negate the spell and can use spell resistance, if any. Items in a creature’s possession or magic items that emit sound receive the benefits of saves and spell resistance, but unattended objects and points in space do not. This spell provides a defense against sonic or language-based attacks.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "relatedIds": [],
@@ -40119,7 +40128,8 @@
     "spellResistance": {
       "applies": true,
       "textPt": "Sim"
-    }
+    },
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Zona em ponto estacionário na posição atual, 6 m/1 min por NC, silêncio efetivo; criatura alvo, resistência e variantes não homologadas."
   },
   {
     "id": "silent-image",
@@ -40489,10 +40499,11 @@
     "summaryPt": "Conjuração [Frio] · 1 ação padrão · Alcance: Longo (120 m + 12 m/nível) · Resistência: Nenhum.",
     "descriptionPt": "Sleet Storm (Conjuração [Frio]). Tempo: 1 ação padrão. Alcance: Longo (120 m + 12 m/nível). Duração: 1 round/level. Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "Driving sleet blocks all sight (even darkvision) within it and causes the ground in the area to be icy. A creature can walk within or through the area of sleet at half normal speed with a DC 10 Balance check. Failure means it can’t move in that round, while failure by 5 or more means it falls (see the Balance skill for details). The sleet extinguishes torches and small fires. Arcane Material Component: A pinch of dust and a few drops of water.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "relatedIds": [],
@@ -40542,7 +40553,8 @@
     "spellResistance": {
       "applies": false,
       "textPt": "Não"
-    }
+    },
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Zona de 12 m, bloqueio de visão/camuflagem 50% mesmo adjacente; deslocamento/Equilíbrio, chamas e ponto remoto não homologados."
   },
   {
     "id": "slow",

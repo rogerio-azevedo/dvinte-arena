@@ -8970,10 +8970,11 @@
       "circulo-2"
     ],
     "summaryPt": "Necromancia · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Fortitude anula.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -19560,10 +19561,11 @@
       "circulo-2"
     ],
     "summaryPt": "Evocação [Escuridão] · 1 ação padrão · Alcance: Toque · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -30140,10 +30142,11 @@
       "circulo-2"
     ],
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Vontade anula.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -35117,10 +35120,11 @@
       "circulo-4"
     ],
     "summaryPt": "Encantamento [Afeta a Mente] · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Vontade anula.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -63586,10 +63590,11 @@
       "circulo-2"
     ],
     "summaryPt": "Ilusão · 1 ação padrão · Alcance: Longo (120 m + 12 m/nível) · Resistência: Vontade anula.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -64440,10 +64445,11 @@
       "circulo-3"
     ],
     "summaryPt": "Conjuração [Frio] · 1 ação padrão · Alcance: Longo (120 m + 12 m/nível) · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,

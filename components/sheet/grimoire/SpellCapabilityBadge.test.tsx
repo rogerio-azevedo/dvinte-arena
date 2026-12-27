@@ -60,9 +60,9 @@ describe("spellCapability — regra das oito categorias e contrato honesto (R0)"
   test("exemplos sintéticos Ramza/Summit sem autorização contextual nunca afirmam 'Conjurável neste modo'", () => {
     // 1. Consulta com rota de combate registrada (P0 visão / P1A / P1B / R2-B / transform)
     for (const id of [
-      "darkness",
+      "antimagic-field",
       "break-enchantment",
-      "hold-monster",
+      "charm-person",
       "feather-fall",
       "polymorph",
     ]) {
@@ -82,7 +82,7 @@ describe("spellCapability — regra das oito categorias e contrato honesto (R0)"
     ]) {
       const info = resolveSpellCapability({ spellId: id, surface: "grimoire" });
       expect(info.route, id).toBe("vision");
-      expect(info.catalogSupport, id).toBe(id === "darkness" ? "reference" : "partial");
+      expect(info.catalogSupport, id).toBe("partial");
       expect(info.category, id).toBe("combat-route-partial");
       // Texto neutro geral para rota vision — não inventa ancoragem em combatente/objeto para Darkvision/See Invisibility
       expect(info.detailPt, id).toMatch(/visão\/iluminação registrada no motor/i);
@@ -93,6 +93,12 @@ describe("spellCapability — regra das oito categorias e contrato honesto (R0)"
 
     // 2. Parciais declarados de Ramza e mass inflict (Arena Online validada)
     for (const id of [
+      "darkness",
+      "blindness-deafness",
+      "glitterdust",
+      "silence",
+      "sleet-storm",
+      "hold-monster",
       "light",
       "fly",
       "fog-cloud",

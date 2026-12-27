@@ -197,9 +197,9 @@ describe("P1B — Contrato, honestidade de badges e fail-closed de recursos obri
     expect(summary.playableRuntimeCount).toBe(119);
     expect(summary.byCatalogSupport).toEqual({
       automated: 61,
-      partial: 46,
+      partial: 52,
       manual: 0,
-      reference: 22,
+      reference: 16,
     });
 
     const shardById = new Map(getSpellShard().map((s) => [s.id, s]));

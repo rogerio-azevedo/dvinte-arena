@@ -110,7 +110,7 @@ export const P2_SPELLS: SpellDef[] = [
     shape: "burst",
     radiusFeet: 10,
     save: "will",
-    support: "reference",
+    support: "partial",
     description:
       "Alcance Médio · Dispersão 3 m (10 pés) · 1 rodada/NC · Sem RM: cobre criaturas com poeira brilhante (delineia invisíveis sem teste e impõe −40 em Esconder-se) e cega quem falhar em Vontade.",
     classes: ["wizard", "sorcerer"],
@@ -130,7 +130,7 @@ export const P2_SPELLS: SpellDef[] = [
     rangeFeet: 100,
     rangeSpec: { kind: "medium", baseFeet: 100, perLevelFeet: 10, stepLevels: 1 },
     save: "fort",
-    support: "reference",
+    support: "partial",
     description:
       "Alcance Médio · Componente apenas Verbal · Permanente (D) · Fortitude anula · RM: Sim: deixa uma criatura viva permanentemente cega OU surda (à escolha).",
     classes: ["wizard", "sorcerer", "cleric"],
@@ -153,7 +153,7 @@ export const P2_SPELLS: SpellDef[] = [
     shape: "burst",
     radiusFeet: 20,
     save: "will",
-    support: "reference",
+    support: "partial",
     description:
       "Alcance Longo · Emanação 6 m (20 pés) em ponto (sem TR/RM) ou criatura (Vontade anula / RM se hostil; móvel) · 1 min/NC (D): impede todo som, bloqueia magias com componente verbal e anula ataques sônicos.",
     classes: ["cleric"],
@@ -242,7 +242,7 @@ export const P2_SPELLS: SpellDef[] = [
     shape: "burst",
     radiusFeet: 40,
     descriptors: ["cold"],
-    support: "reference",
+    support: "partial",
     description:
       "Alcance Longo · Cilindro 12 m de raio · 1 rodada/NC · Sem RM: bloqueia toda visão (50% mesmo adjacente), apaga tochas/chamas comuns e torna o solo gelado (metade do deslocamento com Equilíbrio CD 10; falha trava movimento; falha por 5+ derruba).",
     classes: ["wizard", "sorcerer"],
@@ -339,7 +339,7 @@ export const P2_SPELLS: SpellDef[] = [
     rangeSpec: { kind: "medium", baseFeet: 100, perLevelFeet: 10, stepLevels: 1 },
     save: "will",
     descriptors: ["mind-affecting"],
-    support: "reference",
+    support: "partial",
     description:
       "Alcance Médio · 1 rodada/NC (D) · Vontade anula (novo teste de Vontade toda rodada no turno do alvo) · RM: Sim: paralisa qualquer criatura viva vulnerável a efeitos mentais.",
     classes: ["wizard", "sorcerer"],

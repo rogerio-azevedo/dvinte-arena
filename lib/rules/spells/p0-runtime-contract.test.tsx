@@ -143,9 +143,9 @@ describe("P0 — Contrato único de execução, identidade canônica e cobertura
     expect(summary.variableRangeScalingCount).toBe(23);
     expect(summary.byCatalogSupport).toEqual({
       automated: 61,
-      partial: 10,
+      partial: 11,
       manual: 0,
-      reference: 9, // 4 runtime não promovidos + 2 Anyspell + 3 verbetes
+      reference: 8, // 3 runtime não promovidos + 2 Anyspell + 3 verbetes
     });
     expect(summary.byRoute).toEqual({
       "spell-effects": 69,
