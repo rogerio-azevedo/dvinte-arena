@@ -8761,12 +8761,14 @@
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Veja o texto · Resistência: Nenhum.",
     "descriptionPt": "Cure Critical Wounds, Mass (Conjuração). Tempo: 1 ação padrão. Alcance: Veja o texto. Duração: Veja o texto. Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "This spell functions like mass cure light wounds, except that it cures 4d8 points of damage +1 point per caster level (maximum +40).",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito instantâneo verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [
       "cure-critical-wounds"
     ],
@@ -9199,12 +9201,14 @@
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Veja o texto · Resistência: Nenhum.",
     "descriptionPt": "Cure Moderate Wounds, Mass (Conjuração). Tempo: 1 ação padrão. Alcance: Veja o texto. Duração: Veja o texto. Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "This spell functions like mass cure light wounds, except that it cures 2d8 points of damage +1 point per caster level (maximum +30).",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito instantâneo verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [
       "cure-moderate-wounds"
     ],
@@ -9373,12 +9377,14 @@
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Veja o texto · Resistência: Nenhum.",
     "descriptionPt": "Cure Serious Wounds, Mass (Conjuração). Tempo: 1 ação padrão. Alcance: Veja o texto. Duração: Veja o texto. Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "This spell functions like mass cure light wounds, except that it cures 3d8 points of damage +1 point per caster level (maximum +35).",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito instantâneo verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [
       "cure-serious-wounds"
     ],
@@ -13105,12 +13111,14 @@
     "summaryPt": "Abjuração · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Nenhum.",
     "descriptionPt": "Dissipar Magia Maior (Abjuração). Tempo: 1 ação padrão. Alcance: Médio (30 m + 3 m/nível). Duração: Instantânea. Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "This spell functions like dispel magic, except that the maximum caster level on your dispel check is +20 instead of +10. Additionally, greater dispel magic has a chance to dispel any effect that remove curse can remove, even if dispel magic can’t dispel that effect.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito instantâneo verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Modos direcionado/área validados com testes de dissipação automáticos autoritativos; rolagem manual individual P3 ainda não homologada.",
     "relatedIds": [
       "dispel-magic"
     ],
@@ -35590,12 +35598,14 @@
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Toque · Resistência: Fortitude anula (inofensivo).",
     "descriptionPt": "Remover Doença (Conjuração). Tempo: 1 ação padrão. Alcance: Toque. Duração: Instantânea. Teste de resistência: Fortitude anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "Remove disease cures all diseases that the subject is suffering from. The spell also kills parasites, including green slime and others. Certain special diseases may not be countered by this spell or may be countered only by a caster of a certain level or higher. Note: Since the spell’s duration is instantaneous, it does not prevent reinfection after a new exposure to the same disease at a later date.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito instantâneo verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Doença normal verificada; doenças especiais e testes de NC ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "conjuration",
@@ -35758,12 +35768,14 @@
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Remove Paralysis (Conjuração). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: Instantânea. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "You can free one or more creatures from the effects of any temporary paralysis or related magic, including a ghoul’s touch or a slow spell. If the spell is cast on one creature, the paralysis is negated. If cast on two creatures, each receives another save with a +4 resistance bonus against the effect that afflicts it. If cast on three or four creatures, each receives another save with a +2 resistance bonus. The spell does not restore ability scores reduced by penalties, damage, or drain.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito instantâneo verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Um alvo paralisado/lento verificado; novos TRs de 2–4 alvos ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "conjuration",
@@ -36579,12 +36591,14 @@
     "summaryPt": "Conjuração · 3 rounds · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Restauração Menor (Conjuração). Tempo: 3 rounds. Alcance: Toque. Duração: Instantânea. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "Lesser restoration dispels any magical effects reducing one of the subject’s ability scores or cures 1d4 points of temporary ability damage to one of the subject’s ability scores. It also eliminates any fatigue suffered by the character, and improves an exhausted condition to fatigued. It does not restore permanent ability drain.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Três rodadas completas consecutivas verificadas, efeito no início da quarta e débito único.",
     "relatedIds": [],
     "kind": "spell",
     "school": "conjuration",
@@ -41531,12 +41545,14 @@
     "summaryPt": "Abjuração · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Spell Immunity (Abjuração). Tempo: 1 ação padrão. Alcance: Toque. Duração: 10 min./level. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "The warded creature is immune to the effects of one specified spell for every four levels you have. The spells must be of 4th level or lower. The warded creature effectively has unbeatable spell resistance regarding the specified spell or spells. Naturally, that immunity doesn’t protect a creature from spells for which spell resistance doesn’t apply. Spell immunity protects against spells, spell-like effects of magic items, and innate spell-like abilities of creatures. It does not protect against supernatural or extraordinary abilities, such as breath weapons or gaze attacks. Only a particular spell can be protected against, not a certain domain or school of spells or a group of spells that are similar in effect. A creature can have only one spell immunity or greater spell immunity spell in effect on it at a time.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Seleção de Imobilizar Pessoa verificada; múltiplas imunidades e interação com outras magias ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "abjuration",

@@ -61,7 +61,7 @@ export const P1B_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 25,
     rangeSpec: { kind: "close", baseFeet: 25, perLevelFeet: 5, stepLevels: 2 },
-    support: "reference",
+    support: "partial",
     description:
       "Canaliza energia positiva em alcance Curto para curar 2d8 + 1/NC (máx. +30) PV em até 1 criatura/NC (máx. 9 m entre quaisquer dois alvos); causa dano em mortos-vivos (RM e Vontade metade) e não afeta construtos.",
     classes: ["cleric"],
@@ -80,7 +80,7 @@ export const P1B_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 25,
     rangeSpec: { kind: "close", baseFeet: 25, perLevelFeet: 5, stepLevels: 2 },
-    support: "reference",
+    support: "partial",
     description:
       "Canaliza energia positiva em alcance Curto para curar 3d8 + 1/NC (máx. +35) PV em até 1 criatura/NC (máx. 9 m entre quaisquer dois alvos); causa dano em mortos-vivos (RM e Vontade metade) e não afeta construtos.",
     classes: ["cleric"],
@@ -98,7 +98,7 @@ export const P1B_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 25,
     rangeSpec: { kind: "close", baseFeet: 25, perLevelFeet: 5, stepLevels: 2 },
-    support: "reference",
+    support: "partial",
     description:
       "Canaliza energia positiva em alcance Curto para curar 4d8 + 1/NC (máx. +40) PV em até 1 criatura/NC (máx. 9 m entre quaisquer dois alvos); causa dano em mortos-vivos (RM e Vontade metade) e não afeta construtos.",
     classes: ["cleric"],
@@ -136,7 +136,7 @@ export const P1B_SPELLS: SpellDef[] = [
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
     castingTimeRounds: 3,
-    support: "reference",
+    support: "partial",
     description:
       "3 rodadas (ações completas consecutivas) · Toque: dissipa penalidades mágicas em um atributo OU cura 1d4 de dano temporário em um atributo; remove fadiga e reduz exaustão para fadiga. Não restaura dreno permanente nem níveis negativos.",
     classes: ["cleric"],
@@ -192,7 +192,7 @@ export const P1B_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 25,
     rangeSpec: { kind: "close", baseFeet: 25, perLevelFeet: 5, stepLevels: 2 },
-    support: "reference",
+    support: "partial",
     description:
       "Alcance Curto · Até 4 criaturas (máx. 9 m entre quaisquer duas): 1 alvo anula paralisia/lentidão automaticamente; 2 alvos concedem novo TR com +4 resistência; 3–4 alvos concedem novo TR com +2 resistência. Não restaura atributos zerados.",
     classes: ["cleric"],
@@ -228,7 +228,7 @@ export const P1B_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description:
       "Toque: cura todas as doenças ativas e elimina parasitas da criatura viva tocada (doenças mágicas especiais podem exigir teste de NC). Instantânea: não impede reinfecção futura nem cura dano de atributo prévio.",
     classes: ["cleric"],
@@ -273,7 +273,7 @@ export const P1B_SPELLS: SpellDef[] = [
     rangeSpec: { kind: "medium", baseFeet: 100, perLevelFeet: 10, stepLevels: 1 },
     shape: "burst",
     radiusFeet: 20,
-    support: "reference",
+    support: "partial",
     description:
       "Alcance Médio · Dissipação direcionada (1 criatura aliada ou inimiga, todos efeitos) ou em área (explosão 6 m, 1 efeito de maior NC por criatura): 1d20 + NC (máx. +20) vs CD 11 + NC do efeito; também dissipa maldições removíveis por Remover Maldição. Sem RM.",
     classes: ["wizard", "sorcerer", "cleric"],

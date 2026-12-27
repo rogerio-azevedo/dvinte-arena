@@ -18276,10 +18276,11 @@
       "circulo-8"
     ],
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Veja o texto · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -18449,10 +18450,11 @@
       "circulo-6"
     ],
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Veja o texto · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -18518,10 +18520,11 @@
       "circulo-7"
     ],
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Veja o texto · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -22080,10 +22083,11 @@
       "circulo-5"
     ],
     "summaryPt": "Abjuração · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -55533,10 +55537,11 @@
       "circulo-3"
     ],
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Toque · Resistência: Fortitude anula (inofensivo).",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -55597,10 +55602,11 @@
       "circulo-2"
     ],
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Vontade anula (inofensivo).",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -55917,10 +55923,11 @@
       "circulo-1"
     ],
     "summaryPt": "Conjuração · 3 rounds · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -67374,10 +67381,11 @@
       "circulo-4"
     ],
     "summaryPt": "Abjuração · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,

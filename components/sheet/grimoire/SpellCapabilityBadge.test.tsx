@@ -44,8 +44,8 @@ describe("spellCapability — regra das sete categorias e contrato honesto (R0)"
     for (const id of [
       "light",
       "magic-weapon",
-      "spell-immunity",
-      "dispel-magic-greater",
+      "heal-mass",
+      "remove-blindness-deafness",
       "polymorph",
     ]) {
       const info = resolveSpellCapability({ spellId: id, surface: "grimoire" });
@@ -75,6 +75,8 @@ describe("spellCapability — regra das sete categorias e contrato honesto (R0)"
 
     // 2. Parciais declarados de Ramza e mass inflict (Arena Online validada)
     for (const id of [
+      "spell-immunity",
+      "dispel-magic-greater",
       "magic-fang",
       "magic-weapon-greater",
       "cure-light-wounds-mass",

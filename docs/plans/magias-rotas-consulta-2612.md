@@ -67,3 +67,20 @@ Segunda coorte: **sete novas de Consulta para Parcial**, nenhuma Automático e n
 | `cure-light-wounds-mass` | Online 1280/390 | Clérigo C5 segundo; seleção três alvos (conjurador, aliado vivo, morto-vivo inimigo), 1d8=6 mais NC12; ambos vivos +18 PV, inimigo −18 PV (Vontade CD20), mesmo dado, cura/dano instantâneos |
 
 Estes testes comprovam a conjuração, efeito principal e espaço nas entradas indicadas. Permanência, munições, combate subaquático, resistência à magia e imunidades em todos os cenários, dissolução, relógio de exploração e superfícies não homologadas continuam limitações. Evidências locais em `dvinte-priority-cohort2-2612-evidencias`; zero fichas de usuários reais, nenhum deploy. A regra dos cinco custos obrigatórios não mudou.
+
+## Terceira coorte — oito IDs com lutas reais online
+
+Base de execução `aa2095f0`, nova branch de QA. Oito de Consulta para **Parcial** (nenhuma nova rota nem Automático); 615 = 61 Automático + 30 Parcial + 524 Consulta; 124 rotas/119 executáveis, 28 Consulta que executam e cinco bloqueadas. 18 provas reais online (nove cenários × 1280/390, dois jogadores sintéticos, PG UTC, segundo slot, reload e retry). A entrada Local/Story/GM/MCP não foi homologada nesta coorte e não recebe selo adicional. O modo `mesa` já existia como consulta. Seleção de domínio Normal/Domínio de magia pessoal continua validada no checkpoint anterior.
+
+| Magia | Efeito observado e limite |
+|---|---|
+| Curar Ferimentos Moderados em Massa | C6 segundo, NC16, 2d8 compartilhados, vivos +24 PV e morto-vivo −24; Vontade CD21 |
+| Curar Ferimentos Graves em Massa | C7 segundo, NC16, 3d8 compartilhados, vivos +29 PV e morto-vivo −29; Vontade CD22 |
+| Curar Ferimentos Críticos em Massa | C8 segundo, NC16, 4d8 compartilhados, vivos +31 PV, morto-vivo passa CD23 e sofre −15 (metade) |
+| Dissipar Magia Maior | C6 segundo, NC20, direcionado elimina maldição e efeito próprio, RM40 ignorada; área 6 m remove primeiro maior NC do outro alvo, preserva efeito menor; checks de dissipação automáticos autoritativos, sem prompt manual P3 (limite explícito) |
+| Imunidade à Magia | C4 segundo, NC12, seleção de Imobilizar Pessoa efetiva e duração 1200 rodadas; lista de múltiplas imunidades e bypass seguem pendentes de QA real |
+| Restauração Menor | C2 segundo, três rodadas completas consecutivas verificadas em UI com turnos reais dos dois usuários e IA, efeito somente início da quarta; cura 3 FOR, preserva dreno DES2, exaustão→fadiga, um único débito |
+| Remover Paralisia | C2 segundo, um alvo; remove efeito de Imobilizar Pessoa e Lentidão; casos de 2–4 alvos com novos TRs ainda exigem homologação real |
+| Remover Doença | C3 segundo, remove Febre do Lodo normal e preserva dano CON2; doença especial e teste de NC não homologados neste smoke |
+
+Todos os efeitos e o slot exato foram conferidos no estado persistido. Testes de cura usaram mortos-vivos NPC (save automático correto); não alegar validação de prompt em alvo PC. Nunca promover Automático com estes limites, nem desbloquear custos obrigatórios. Sem dados reais ou deploy. Evidências locais `dvinte-priority-cohort3-2612-evidencias`.

@@ -201,7 +201,7 @@ function nextTurnOf(state: CombatState, actorId: string): CombatState {
 }
 
 describe("P1A — Contrato, honestidade de badges e débito canônico dos 14 IDs", () => {
-  test("registra exatamente os 14 IDs P1A, só nove promovidos por prova real, preservando badges no compêndio, Grimório ou MCP", () => {
+  test("registra exatamente os 14 IDs P1A, só dez promovidos por prova real, preservando badges no compêndio, Grimório ou MCP", () => {
     expect(P1A_SPELL_IDS).toHaveLength(14);
     expect(SPELLS).toHaveLength(124);
     expect(ALL_RUNTIME_SPELL_IDS).toHaveLength(124);
@@ -213,9 +213,9 @@ describe("P1A — Contrato, honestidade de badges e débito canônico dos 14 IDs
     expect(summary.playableRuntimeCount).toBe(119);
     expect(summary.byCatalogSupport).toEqual({
       automated: 61,
-      partial: 22,
+      partial: 30,
       manual: 0,
-      reference: 46, // 59 anteriores menos 13 rotas com prova real
+      reference: 38, // 59 anteriores menos 21 rotas com prova real
     });
 
     const shardById = new Map(getSpellShard().map((s) => [s.id, s]));
@@ -223,7 +223,7 @@ describe("P1A — Contrato, honestidade de badges e débito canônico dos 14 IDs
       const allowed = id !== "stoneskin" && id !== "shield-other";
       expect(isSpellRuntimeExecutable(id)).toBe(allowed);
       expect(isSpellCastActionExecutable(id)).toBe(allowed);
-      const expectedSupport = (["magic-fang-greater", "longstrider", "resist-energy", "protection-from-energy", "righteous-might", "magic-weapon-greater", "magic-fang", "death-ward", "freedom-of-movement"] as string[]).includes(id) ? "partial" : "reference";
+      const expectedSupport = (["magic-fang-greater", "longstrider", "resist-energy", "protection-from-energy", "righteous-might", "magic-weapon-greater", "magic-fang", "death-ward", "freedom-of-movement", "spell-immunity"] as string[]).includes(id) ? "partial" : "reference";
       expect(getHonestCatalogSupportForSpell(id)).toBe(expectedSupport);
       expect(resolveCompendiumEntry(id, "spell").support).toBe(expectedSupport);
       expect(getSpell(id).support).toBe(expectedSupport);
@@ -261,7 +261,7 @@ describe("P1A — Contrato, honestidade de badges e débito canônico dos 14 IDs
     expect(byId.get("righteous-might")?.support).toBe("partial");
     expect(byId.get("shield-other")?.support).toBe("reference");
     expect(byId.get("freedom-of-movement")?.support).toBe("partial");
-    expect(byId.get("spell-immunity")?.support).toBe("reference");
+    expect(byId.get("spell-immunity")?.support).toBe("partial");
 
     // Catálogo MCP expõe executabilidade com compendiumSupport honesto ("reference")
     const mcpRes = queryCharacterCatalog({

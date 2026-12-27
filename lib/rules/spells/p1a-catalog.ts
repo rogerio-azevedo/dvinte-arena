@@ -303,7 +303,7 @@ export const P1A_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description:
       "Concede RM imbatível contra até 1 magia especificada por 4 NC (máx. 4º círculo e com RM: Sim) por 10 min/NC. Apenas uma Imunidade à Magia ativa por criatura.",
     classes: ["cleric"],
