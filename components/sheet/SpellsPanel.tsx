@@ -13,7 +13,6 @@ import {
 } from "@/lib/client/grimoire";
 import {
   SPELL_ROLE_PT,
-  SUPPORT_BADGE_STYLE,
   formatSpellListPt,
   type CompendiumCharacterContext,
   type CompendiumSearchItem,
@@ -25,7 +24,6 @@ import {
   SCHOOL_PT,
   SPELL_COMPENDIUM_GM_DOMAINS,
   SPELL_DOMAIN_GM_APPROVAL_ID,
-  SUPPORT_LEVEL_PT,
 } from "@/lib/data/compendium/glossary";
 import {
   SPELLS,
@@ -53,6 +51,7 @@ import { CircleTabs, type SelectedCircleFilter } from "./grimoire/CircleTabs";
 import { GrimoireOverview, type GrimoireViewMode } from "./grimoire/GrimoireOverview";
 import { PreparedCircleCard, type SlotPickerRequest } from "./grimoire/PreparedCircleCard";
 import { SlotPicker } from "./grimoire/SlotPicker";
+import { SpellCapabilityBadge, SpellCapabilityLegend } from "./grimoire/SpellCapabilityBadge";
 
 const CATALOG_PAGE_SIZE = 24;
 
@@ -234,6 +233,7 @@ export function SpellsPanel({
   const [selectedCircle, setSelectedCircle] = useState<SelectedCircleFilter>("all");
   const [showLockedCircles, setShowLockedCircles] = useState(false);
   const [expandedCircles, setExpandedCircles] = useState<Record<number, boolean> | null>(null);
+  const [capabilityLegendOpen, setCapabilityLegendOpen] = useState(false);
 
   // Active slot picker state
   const [pickerRequest, setPickerRequest] = useState<SlotPickerRequest | null>(null);
@@ -446,8 +446,14 @@ export function SpellsPanel({
           return (
             <li key={id} className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-3">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm text-[#f0e2c0]">{label}</p>
+                  <SpellCapabilityBadge
+                    spellId={id}
+                    surface={remaining ? "grimoire-combat" : "grimoire"}
+                    slotSpent={uses ? uses.remaining <= 0 : false}
+                    compact
+                  />
                   <button
                     type="button"
                     aria-label={`Consultar magia ${label} no compêndio`}
@@ -907,33 +913,47 @@ export function SpellsPanel({
                 onToggleLockedCircles={() => setShowLockedCircles((v) => !v)}
               />
 
-              {selectedCircle === "all" && displayedCircles.length > 1 && (
-                <div className="flex justify-end gap-2 text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setExpandedCircles(
-                        Object.fromEntries(displayedCircles.map((c) => [c.circle, true])),
-                      )
-                    }
-                    className="text-[#d4a054] hover:underline"
-                  >
-                    Expandir todos
-                  </button>
-                  <span className="text-[#4a3522]">·</span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setExpandedCircles(
-                        Object.fromEntries(displayedCircles.map((c) => [c.circle, false])),
-                      )
-                    }
-                    className="text-[#9b866e] hover:text-[#f3e6d0]"
-                  >
-                    Recolher todos
-                  </button>
-                </div>
-              )}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <button
+                  type="button"
+                  aria-expanded={capabilityLegendOpen}
+                  onClick={() => setCapabilityLegendOpen((v) => !v)}
+                  className="text-[#b9a48a] hover:text-[#f0c36a]"
+                >
+                  {capabilityLegendOpen
+                    ? "Ocultar legenda de suporte"
+                    : "Legenda: selo do catálogo vs execução"}
+                </button>
+                {selectedCircle === "all" && displayedCircles.length > 1 && (
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedCircles(
+                          Object.fromEntries(displayedCircles.map((c) => [c.circle, true])),
+                        )
+                      }
+                      className="text-[#d4a054] hover:underline"
+                    >
+                      Expandir todos
+                    </button>
+                    <span className="text-[#4a3522]">·</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedCircles(
+                          Object.fromEntries(displayedCircles.map((c) => [c.circle, false])),
+                        )
+                      }
+                      className="text-[#9b866e] hover:text-[#f3e6d0]"
+                    >
+                      Recolher todos
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {capabilityLegendOpen && <SpellCapabilityLegend />}
 
               <div className="grid gap-2.5">
                 {displayedCircles.map((cv) => (
@@ -1079,12 +1099,21 @@ export function SpellsPanel({
                           className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#2a1f16] bg-[#18110c] px-2.5 py-1.5 text-xs"
                         >
                           <div className="min-w-0 flex-1">
-                            <span className="font-medium text-[#f3e6d0]">{spell.namePt}</span>
-                            {spell.school && (
-                              <span className="ml-2 text-[10px] text-[#9b866e]">
-                                {SCHOOL_PT[spell.school] ?? spell.school}
-                              </span>
-                            )}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-medium text-[#f3e6d0]">{spell.namePt}</span>
+                              {spell.school && (
+                                <span className="text-[10px] text-[#9b866e]">
+                                  {SCHOOL_PT[spell.school] ?? spell.school}
+                                </span>
+                              )}
+                              <SpellCapabilityBadge
+                                spellId={spell.spellId}
+                                snapshotSupport={spell.support}
+                                surface="grimoire"
+                                compact
+                                showReason
+                              />
+                            </div>
                           </div>
                           <div className="flex items-center gap-1.5">
                             <button
@@ -1282,11 +1311,13 @@ export function SpellsPanel({
                       <span className="rounded bg-[#2a1d12] px-1.5 py-0 text-[10px] text-[#d4a054]">
                         {circle}º
                       </span>
-                      <span
-                        className={`rounded-full border px-1.5 py-0 text-[9px] ${SUPPORT_BADGE_STYLE[item.support]}`}
-                      >
-                        {SUPPORT_LEVEL_PT[item.support]?.label ?? item.support}
-                      </span>
+                      <SpellCapabilityBadge
+                        spellId={item.id}
+                        snapshotSupport={item.support}
+                        surface="grimoire"
+                        compact
+                        showReason
+                      />
                       {!unlocked && (
                         <span className="text-[10px] text-amber-300/80">
                           (consulta · nível/atributo insuficiente)

@@ -44,6 +44,10 @@ import type {
   SupportLevel,
 } from "@/lib/data/compendium/schema";
 import type { Size } from "@/lib/rules/types";
+import {
+  SpellCapabilityBadge,
+  SpellCapabilityLegend,
+} from "@/components/sheet/grimoire/SpellCapabilityBadge";
 import { CompendiumEntryView } from "./CompendiumEntryView";
 
 const PAGE_SIZE = 24;
@@ -333,6 +337,7 @@ export function CompendiumExplorer({
   });
   const [quickShelf, setQuickShelf] = useState<"none" | "favorites" | "recents">("none");
   const [legendOpen, setLegendOpen] = useState(false);
+  const [spellLegendOpen, setSpellLegendOpen] = useState(false);
   const [mobileDetailState, setMobileDetailState] = useState<{
     entryId: string | null;
     open: boolean;
@@ -1185,7 +1190,19 @@ export function CompendiumExplorer({
                 </button>
               ))}
             </div>
+            <button
+              type="button"
+              aria-expanded={spellLegendOpen}
+              onClick={() => setSpellLegendOpen((open) => !open)}
+              className="rounded-lg border border-[#3a2a1c] bg-[#1a120d] px-2.5 py-1 text-[11px] text-[#b9a48a] hover:border-[#d4a054] hover:text-[#f3e6d0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054] sm:ml-auto"
+            >
+              {spellLegendOpen ? "Ocultar legenda de suporte" : "Legenda de suporte"}
+            </button>
           </div>
+        )}
+
+        {spellLegendOpen && tab === "spells" && (
+          <SpellCapabilityLegend className="mt-2" />
         )}
 
         {tab === "equipment" && (
@@ -1475,12 +1492,24 @@ export function CompendiumExplorer({
                                 )}
                               </div>
                             </div>
-                            <span
-                              className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${SUPPORT_BADGE_STYLE[item.support]}`}
-                            >
-                              {supportMeta?.label ?? item.support}
-                            </span>
+                            {item.kind !== "spell" && (
+                              <span
+                                className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${SUPPORT_BADGE_STYLE[item.support]}`}
+                              >
+                                {supportMeta?.label ?? item.support}
+                              </span>
+                            )}
                           </div>
+                          {item.kind === "spell" && (
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                              <SpellCapabilityBadge
+                                spellId={item.id}
+                                snapshotSupport={item.support}
+                                surface="compendium"
+                                compact
+                              />
+                            </div>
+                          )}
                           <p className="mt-1 line-clamp-2 text-xs text-[#b9a48a]">
                             {item.summaryPt}
                           </p>

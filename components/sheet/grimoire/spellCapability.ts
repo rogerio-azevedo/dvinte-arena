@@ -1,0 +1,361 @@
+import { SUPPORT_BADGE_STYLE } from "@/lib/data/compendium/display";
+import { SUPPORT_LEVEL_PT } from "@/lib/data/compendium/glossary";
+import type { SupportLevel } from "@/lib/data/compendium/schema";
+import {
+  canonicalizeSpellId,
+  getHonestCatalogSupportForSpell,
+  getSpellExecutionRoute,
+  isSpellCastActionExecutable,
+  isSpellRuntimeExecutable,
+  spellMandatoryResourceBlockReason,
+  type SpellExecutionRoute,
+} from "@/lib/rules/spells/runtime-contract";
+
+/**
+ * As seis categorias honestas de capacidade de execução de magia na UI (R0).
+ *
+ * Mantêm o selo oficial do catálogo (`automated` | `partial` | `manual` | `reference`)
+ * estritamente separado da capacidade efetiva no modo atual:
+ * 1. `castable-now` — somente quando há ação legal confirmada (`getLegalActions`), espaço livre e estado válido.
+ * 2. `combat-route-unavailable` — rota de combate existe, mas bloqueada no turno/estado/espaço atual.
+ * 3. `combat-route-partial` — rota de runtime registrada, vista sem autorização contextual de turno (ou com limitações parciais/não promovida).
+ * 4. `ritual-preparation` — preparo ritual especial fora de combate (Anyspell / Anyspell Maior).
+ * 5. `component-blocked` — rota bloqueada fail-closed por componente material, foco caro ou custo em XP obrigatório.
+ * 6. `reference-only` — ausência real de rota no motor (ou verbete de glossário SRD não jogável).
+ */
+export type SpellCapabilityCategory =
+  | "castable-now"
+  | "combat-route-unavailable"
+  | "combat-route-partial"
+  | "ritual-preparation"
+  | "component-blocked"
+  | "reference-only";
+
+export const SPELL_CAPABILITY_CATEGORIES: readonly SpellCapabilityCategory[] = [
+  "castable-now",
+  "combat-route-unavailable",
+  "combat-route-partial",
+  "ritual-preparation",
+  "component-blocked",
+  "reference-only",
+] as const;
+
+export type SpellCapabilitySurface =
+  | "grimoire"
+  | "grimoire-combat"
+  | "slot-picker"
+  | "anyspell"
+  | "compendium"
+  | "action-bar";
+
+export interface SpellCapabilityInput {
+  spellId: string;
+  /**
+   * Selo vindo de snapshot antigo (`spellSnapshots`) ou payload de busca.
+   * Nunca é promovido nem usado para inferir rota: o selo oficial e a rota
+   * são sempre derivados do contrato atual (`lib/rules/spells/runtime-contract.ts`).
+   */
+  snapshotSupport?: SupportLevel;
+  /** Superfície de UI (apenas para redação contextual; nunca concede autorização). */
+  surface?: SpellCapabilitySurface;
+  /**
+   * Autorização efetiva vinda exclusivamente de `getLegalActions` + estado/slot no modo ativo.
+   * - `true`: ação legal confirmada neste turno/modo (ainda passa por fail-closed para bloqueios/rituais/ausência de rota).
+   * - `false`: modo ativo avaliou ações legais e a magia está indisponível neste turno/estado.
+   * - `undefined`: superfície sem avaliação de ações legais (Grimório, Compêndio, SlotPicker, ficha read-only).
+   */
+  legalActionAuthorized?: boolean;
+  /** True quando o espaço/ocorrência preparada já foi gasto no combate ou sessão atual. */
+  slotSpent?: boolean;
+  /** Motivo explícito de indisponibilidade contextual (ex.: "Exige Magia Natural", "Ação padrão gasta"). */
+  contextBlockedReason?: string | null;
+  /** Limitações textuais do catálogo (`entry.limitationsPt`), quando disponíveis. */
+  catalogLimitationsPt?: string | null;
+}
+
+export interface SpellCapabilityPresentation {
+  canonicalSpellId: string;
+  route: SpellExecutionRoute;
+  /** Selo original/honesto do catálogo — nunca promovido por mera existência de handler. */
+  catalogSupport: SupportLevel;
+  catalogLabelPt: string;
+  catalogDescriptionPt: string;
+  catalogBadgeStyle: string;
+  /** True quando `snapshotSupport` divergia do selo honesto atual (somente leitura; não altera dados). */
+  staleSnapshotDetected: boolean;
+  /** True somente quando o runtime executa a magia sem bloqueio obrigatório de componente/XP. */
+  runtimeExecutable: boolean;
+  /** True somente quando a ação genérica `cast` executa (`polymorph` exige rota `transform`). */
+  castActionExecutable: boolean;
+  /** Uma das seis categorias honestas. */
+  category: SpellCapabilityCategory;
+  /** Rótulo principal em PT-BR do badge de capacidade. */
+  labelPt: string;
+  /** Rótulo compacto para listas densas / mobile 390px / botões da ActionBar. */
+  shortLabelPt: string;
+  /** Símbolo visual auxiliar (`aria-hidden`) para não depender apenas de cor. */
+  glyph: string;
+  /** Explicação completa em PT-BR (tooltip, acessibilidade e painel do Compêndio). */
+  detailPt: string;
+  /** Motivo específico de bloqueio (componente obrigatório, ritual ou estado/turno), quando houver. */
+  blockReasonPt: string | null;
+  /** Classes Tailwind de alto contraste para o badge de capacidade. */
+  badgeStyle: string;
+  /** True somente quando `category === "castable-now"`. */
+  canCastNow: boolean;
+}
+
+const CAPABILITY_BADGE_STYLES: Readonly<Record<SpellCapabilityCategory, string>> = {
+  "castable-now": "border-emerald-500/70 bg-emerald-950/75 text-emerald-100",
+  "combat-route-unavailable": "border-amber-600/65 bg-amber-950/55 text-amber-200",
+  "combat-route-partial": "border-sky-600/65 bg-sky-950/60 text-sky-200",
+  "ritual-preparation": "border-violet-500/65 bg-violet-950/65 text-violet-200",
+  "component-blocked": "border-rose-600/70 bg-rose-950/65 text-rose-200",
+  "reference-only": "border-[#4a3a2a] bg-[#1e1610] text-[#c7b398]",
+};
+
+function describeRuntimeRouteNote(route: SpellExecutionRoute, catalogSupport: SupportLevel): string {
+  if (route === "vision") {
+    return "Rota de visão/luz registrada em combate (atualmente ancorada no combatente, não em objeto tocado).";
+  }
+  if (route === "transform") {
+    return "Rota especializada de transformação registrada em combate (exige seleção de forma válida, não botão cast genérico).";
+  }
+  if (catalogSupport === "partial") {
+    return "Rota de combate registrada com limitações parciais declaradas no catálogo.";
+  }
+  if (catalogSupport === "reference") {
+    return "Rota de combate registrada no motor sem promoção do selo do catálogo (permanece Consulta até homologação integral).";
+  }
+  return "Rota de combate registrada no motor.";
+}
+
+/**
+ * Deriva a apresentação honesta de suporte e capacidade de execução de qualquer magia
+ * diretamente do contrato único (`lib/rules/spells/runtime-contract.ts`), sem listas paralelas
+ * de IDs e sem nunca promover o selo do catálogo ou afirmar conjuração sem ação legal.
+ */
+export function resolveSpellCapability(input: SpellCapabilityInput): SpellCapabilityPresentation {
+  const canonicalSpellId = canonicalizeSpellId(input.spellId);
+  const route = getSpellExecutionRoute(canonicalSpellId);
+  const catalogSupport = getHonestCatalogSupportForSpell(canonicalSpellId);
+  const catalogMeta = SUPPORT_LEVEL_PT[catalogSupport];
+  const catalogLabelPt = catalogMeta?.label ?? catalogSupport;
+  const catalogDescriptionPt =
+    catalogMeta?.description ?? "Verbete de magia do catálogo SRD 3.5.";
+  const catalogBadgeStyle = SUPPORT_BADGE_STYLE[catalogSupport];
+  const staleSnapshotDetected = Boolean(
+    input.snapshotSupport && input.snapshotSupport !== catalogSupport,
+  );
+
+  const mandatoryBlockReason = spellMandatoryResourceBlockReason(canonicalSpellId);
+  const runtimeExecutable = isSpellRuntimeExecutable(canonicalSpellId);
+  const castActionExecutable = isSpellCastActionExecutable(canonicalSpellId);
+  const trimmedContextReason = input.contextBlockedReason?.trim() || null;
+
+  // 1. Fail-closed: bloqueio obrigatório por componente material, foco caro ou custo de XP
+  if (mandatoryBlockReason) {
+    return {
+      canonicalSpellId,
+      route,
+      catalogSupport,
+      catalogLabelPt,
+      catalogDescriptionPt,
+      catalogBadgeStyle,
+      staleSnapshotDetected,
+      runtimeExecutable: false,
+      castActionExecutable: false,
+      category: "component-blocked",
+      labelPt: "Bloqueada — componente obrigatório",
+      shortLabelPt: "Bloqueada (componente)",
+      glyph: "⊘",
+      detailPt: mandatoryBlockReason,
+      blockReasonPt: mandatoryBlockReason,
+      badgeStyle: CAPABILITY_BADGE_STYLES["component-blocked"],
+      canCastNow: false,
+    };
+  }
+
+  // 2. Fail-closed: fluxo ritual especial fora de combate (Anyspell / Anyspell Maior)
+  if (route === "anyspell-preparation") {
+    const ritualReason =
+      "Exige preparo ritual de 15 minutos fora de combate com fonte escrita arcana verificada (pergaminho identificado, grimório inscrito ou concessão GM); nunca é botão de conjuração direta em combate.";
+    return {
+      canonicalSpellId,
+      route,
+      catalogSupport,
+      catalogLabelPt,
+      catalogDescriptionPt,
+      catalogBadgeStyle,
+      staleSnapshotDetected,
+      runtimeExecutable: false,
+      castActionExecutable: false,
+      category: "ritual-preparation",
+      labelPt: "Requer preparação ritual",
+      shortLabelPt: "Preparação ritual",
+      glyph: "✦",
+      detailPt: ritualReason,
+      blockReasonPt: "Preparo ritual de 15 min fora de combate com fonte escrita arcana.",
+      badgeStyle: CAPABILITY_BADGE_STYLES["ritual-preparation"],
+      canCastNow: false,
+    };
+  }
+
+  // 3. Fail-closed: ausência real de rota de execução ou verbete de glossário SRD
+  if (route === "glossary-entry" || route === "reference-only" || !runtimeExecutable) {
+    const isGlossary = route === "glossary-entry";
+    const detailPt = isGlossary
+      ? "Verbete de glossário SRD 3.5 (não é uma magia jogável); preservado apenas para consulta."
+      : "Sem rota automatizada de execução no motor atualmente; verbete completo para consulta e arbitragem na mesa.";
+    return {
+      canonicalSpellId,
+      route,
+      catalogSupport,
+      catalogLabelPt,
+      catalogDescriptionPt,
+      catalogBadgeStyle,
+      staleSnapshotDetected,
+      runtimeExecutable: false,
+      castActionExecutable: false,
+      category: "reference-only",
+      labelPt: "Apenas consulta",
+      shortLabelPt: "Apenas consulta",
+      glyph: "ⓘ",
+      detailPt,
+      blockReasonPt: isGlossary ? "Verbete de glossário SRD 3.5 (não jogável)." : null,
+      badgeStyle: CAPABILITY_BADGE_STYLES["reference-only"],
+      canCastNow: false,
+    };
+  }
+
+  const routeNote = describeRuntimeRouteNote(route, catalogSupport);
+
+  // 4. Rota existe, mas o espaço está gasto ou o contexto/turno atual bloqueou a ação legal
+  if (input.slotSpent || Boolean(trimmedContextReason) || input.legalActionAuthorized === false) {
+    const blockReasonPt =
+      trimmedContextReason ??
+      (input.slotSpent
+        ? "Espaço preparado já gasto neste modo."
+        : "Sem ação legal disponível neste turno ou estado.");
+    return {
+      canonicalSpellId,
+      route,
+      catalogSupport,
+      catalogLabelPt,
+      catalogDescriptionPt,
+      catalogBadgeStyle,
+      staleSnapshotDetected,
+      runtimeExecutable: true,
+      castActionExecutable,
+      category: "combat-route-unavailable",
+      labelPt: "Indisponível neste modo",
+      shortLabelPt: input.slotSpent ? "Espaço gasto" : "Indisponível",
+      glyph: "○",
+      detailPt: `${routeNote} Indisponível agora: ${blockReasonPt}`,
+      blockReasonPt,
+      badgeStyle: CAPABILITY_BADGE_STYLES["combat-route-unavailable"],
+      canCastNow: false,
+    };
+  }
+
+  // 5. Autorização contextual explícita confirmada (`getLegalActions` + espaço/estado válidos)
+  if (input.legalActionAuthorized === true) {
+    const isPartialScope = catalogSupport !== "automated";
+    const labelPt = isPartialScope
+      ? "Conjurável neste modo (parcial)"
+      : "Conjurável neste modo";
+    const shortLabelPt = isPartialScope ? "Conjurável (parcial)" : "Conjurável neste modo";
+    const detailPt = isPartialScope
+      ? `Ação legal confirmada neste turno. ${routeNote}`
+      : "Ação legal confirmada neste turno, com espaço e estado válidos para conjuração.";
+    return {
+      canonicalSpellId,
+      route,
+      catalogSupport,
+      catalogLabelPt,
+      catalogDescriptionPt,
+      catalogBadgeStyle,
+      staleSnapshotDetected,
+      runtimeExecutable: true,
+      castActionExecutable,
+      category: "castable-now",
+      labelPt,
+      shortLabelPt,
+      glyph: "✓",
+      detailPt,
+      blockReasonPt: null,
+      badgeStyle: CAPABILITY_BADGE_STYLES["castable-now"],
+      canCastNow: true,
+    };
+  }
+
+  // 6. Rota de combate registrada, vista sem autorização contextual (Grimório, Compêndio, Picker, ficha read-only)
+  const isAutomatedCatalog = catalogSupport === "automated";
+  const surfaceSuffix =
+    input.surface === "grimoire-combat"
+      ? "Visualização somente leitura: confirme a ação legal na Barra de Ações para conjurar."
+      : "Conjuração efetiva depende de turno, espaço disponível, alvo e ação legal em combate.";
+  return {
+    canonicalSpellId,
+    route,
+    catalogSupport,
+    catalogLabelPt,
+    catalogDescriptionPt,
+    catalogBadgeStyle,
+    staleSnapshotDetected,
+    runtimeExecutable: true,
+    castActionExecutable,
+    category: "combat-route-partial",
+    labelPt: isAutomatedCatalog ? "Rota de combate" : "Rota de combate (parcial)",
+    shortLabelPt: isAutomatedCatalog ? "Rota de combate" : "Rota de combate (parcial)",
+    glyph: isAutomatedCatalog ? "◆" : "◐",
+    detailPt: `${routeNote} ${surfaceSuffix}`,
+    blockReasonPt: null,
+    badgeStyle: CAPABILITY_BADGE_STYLES["combat-route-partial"],
+    canCastNow: false,
+  };
+}
+
+export const SPELL_CAPABILITY_LEGEND_ITEMS: ReadonlyArray<{
+  category: SpellCapabilityCategory;
+  labelPt: string;
+  summaryPt: string;
+  badgeStyle: string;
+}> = [
+  {
+    category: "castable-now",
+    labelPt: "Conjurável neste modo",
+    summaryPt: "Somente quando a ação legal, o espaço e o estado do personagem autorizam conjuração agora.",
+    badgeStyle: CAPABILITY_BADGE_STYLES["castable-now"],
+  },
+  {
+    category: "combat-route-unavailable",
+    labelPt: "Indisponível neste modo",
+    summaryPt: "Possui rota de combate, mas está bloqueada no estado/turno atual (espaço gasto, sem alvo, forma sem Magia Natural etc.).",
+    badgeStyle: CAPABILITY_BADGE_STYLES["combat-route-unavailable"],
+  },
+  {
+    category: "combat-route-partial",
+    labelPt: "Rota de combate (parcial)",
+    summaryPt: "Existe rota de runtime em combate, sem autorização contextual ativa ou com limitações parciais; o selo do catálogo permanece separado.",
+    badgeStyle: CAPABILITY_BADGE_STYLES["combat-route-partial"],
+  },
+  {
+    category: "ritual-preparation",
+    labelPt: "Requer preparação ritual",
+    summaryPt: "Fluxo especial fora de combate (Anyspell / Anyspell Maior, 15 min com fonte escrita arcana).",
+    badgeStyle: CAPABILITY_BADGE_STYLES["ritual-preparation"],
+  },
+  {
+    category: "component-blocked",
+    labelPt: "Bloqueada — componente obrigatório",
+    summaryPt: "Aguarda suporte a componente material caro, foco obrigatório ou custo em XP (ex.: Pele Rochosa, Restauração).",
+    badgeStyle: CAPABILITY_BADGE_STYLES["component-blocked"],
+  },
+  {
+    category: "reference-only",
+    labelPt: "Apenas consulta",
+    summaryPt: "Sem rota automatizada no motor atualmente; verbete completo para referência e arbitragem na mesa.",
+    badgeStyle: CAPABILITY_BADGE_STYLES["reference-only"],
+  },
+];

@@ -69,6 +69,8 @@ import type {
 import { ABILITIES, formatSigned } from "@/lib/game/labels";
 import { abilityModifier } from "@/lib/rules/character";
 import { formatDrLabel } from "@/lib/rules/conditions";
+import { getHonestCatalogSupportForSpell } from "@/lib/rules/spells/runtime-contract";
+import { SpellCapabilityBadge } from "@/components/sheet/grimoire/SpellCapabilityBadge";
 
 const MonsterTokenPreview = dynamic(
   () => import("@/components/MonsterTokenPreview").then((mod) => mod.MonsterTokenPreview),
@@ -1356,7 +1358,9 @@ export function CompendiumEntryView({
   };
 
   const isMonster = entry.kind === "monster";
-  const supportMeta = SUPPORT_LEVEL_PT[entry.support];
+  const effectiveSupport =
+    entry.kind === "spell" ? getHonestCatalogSupportForSpell(entry.id) : entry.support;
+  const supportMeta = SUPPORT_LEVEL_PT[effectiveSupport];
   const scopeMeta = EDITION_SCOPE_PT[entry.editionScope];
   const monsterTokenStatus: MonsterTokenStatus | null = isMonster
     ? (monsterDetail?.tokenStatus ?? entry.tokenStatus)
@@ -1385,13 +1389,23 @@ export function CompendiumEntryView({
                 {MONSTER_COMBAT_SUPPORT_PT[monsterCombatStatus].shortLabel}
               </span>
             ) : (
-              <span
-                data-testid="compendium-support-badge"
-                title={supportMeta?.description}
-                className={`rounded-full border px-2.5 py-0.5 font-medium ${SUPPORT_BADGE_STYLE[entry.support]}`}
-              >
-                {supportMeta?.label ?? entry.support}
-              </span>
+              <>
+                <span
+                  data-testid="compendium-support-badge"
+                  title={supportMeta?.description}
+                  className={`rounded-full border px-2.5 py-0.5 font-medium ${SUPPORT_BADGE_STYLE[effectiveSupport]}`}
+                >
+                  {supportMeta?.label ?? effectiveSupport}
+                </span>
+                {entry.kind === "spell" && (
+                  <SpellCapabilityBadge
+                    spellId={entry.id}
+                    snapshotSupport={entry.support}
+                    surface="compendium"
+                    showCatalogBadge={false}
+                  />
+                )}
+              </>
             )}
             {isMonster && monsterTokenStatus && (
               <span
@@ -1483,6 +1497,16 @@ export function CompendiumEntryView({
             ))}
           </ul>
         </div>
+      )}
+
+      {entry.kind === "spell" && (
+        <SpellCapabilityBadge
+          spellId={entry.id}
+          snapshotSupport={entry.support}
+          surface="compendium"
+          catalogLimitationsPt={entry.limitationsPt}
+          variant="panel"
+        />
       )}
 
       {!isMonster && entry.limitationsPt && (

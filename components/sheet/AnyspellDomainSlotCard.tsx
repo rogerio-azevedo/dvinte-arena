@@ -2,8 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { fetchCompendiumEntry, fetchCompendiumSearch } from "@/lib/client/compendium";
-import { SUPPORT_BADGE_STYLE } from "@/lib/data/compendium/display";
-import { SUPPORT_LEVEL_PT } from "@/lib/data/compendium/glossary";
 import type { CompendiumIndexEntry, SpellEntry } from "@/lib/data/compendium/schema";
 import { resolveLoadout } from "@/lib/data/srd";
 import {
@@ -13,7 +11,6 @@ import {
   anyspellDomainEntryId,
   formatAnyspellSlotStatusPt,
   inspectCharacterArcaneWrittenSources,
-  isAnyspellArcaneSpellExecutable,
   listArcaneLevelsForSpell,
   type VerifiedArcaneWrittenSource,
 } from "@/lib/rules/anyspell";
@@ -26,6 +23,7 @@ import type {
   ArcaneSpellListId,
   CharacterBuild,
 } from "@/lib/rules/types";
+import { SpellCapabilityBadge } from "./grimoire/SpellCapabilityBadge";
 
 export interface AnyspellPreparePayload {
   domainSlotCircle: 3 | 6;
@@ -48,7 +46,6 @@ interface ResolvedWrittenCandidate {
   support: SpellEntry["support"];
   arcaneLevels: Array<{ listId: ArcaneSpellListId; circle: number }>;
   hasSomatic: boolean;
-  executable: boolean;
   eligible: boolean;
   ineligibleReason?: string;
 }
@@ -231,7 +228,6 @@ export function AnyspellDomainSlotCard({
         : engineDef
           ? engineDef.components?.somatic !== false
           : true;
-      const executable = isAnyspellArcaneSpellExecutable(src.spellId, support);
 
       let ineligibleReason: string | undefined;
       if (allArcaneLevels.length === 0) {
@@ -254,7 +250,6 @@ export function AnyspellDomainSlotCard({
         support,
         arcaneLevels: eligibleLevels.length > 0 ? eligibleLevels : allArcaneLevels,
         hasSomatic,
-        executable,
         eligible: !ineligibleReason,
         ineligibleReason,
       };
@@ -330,21 +325,23 @@ export function AnyspellDomainSlotCard({
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-semibold text-[#f3e6d0]">{statusLine}</span>
-              <span
-                className={`rounded-full border px-1.5 py-0 text-[10px] font-medium ${
-                  spent
-                    ? "border-stone-600 bg-stone-900/70 text-stone-300"
-                    : preparation.requiresManualAdjudication
-                      ? "border-amber-500/60 bg-amber-950/60 text-amber-200"
-                      : "border-emerald-500/60 bg-emerald-950/60 text-emerald-200"
-                }`}
-              >
-                {spent
-                  ? "Gasto hoje"
-                  : preparation.requiresManualAdjudication
-                    ? "Manual (arbitragem GM)"
-                    : "Pronta na ActionBar"}
-              </span>
+              {spent && (
+                <span className="rounded-full border border-stone-600 bg-stone-900/70 px-1.5 py-0 text-[10px] font-medium text-stone-300">
+                  Gasto hoje
+                </span>
+              )}
+              {!spent && preparation.requiresManualAdjudication && (
+                <span className="rounded-full border border-amber-500/60 bg-amber-950/60 px-1.5 py-0 text-[10px] font-medium text-amber-200">
+                  Manual (arbitragem GM)
+                </span>
+              )}
+              <SpellCapabilityBadge
+                spellId={preparation.arcaneSpellId}
+                surface={inCombat ? "grimoire-combat" : "anyspell"}
+                slotSpent={spent}
+                compact
+                showReason
+              />
             </div>
             <p className="text-[11px] text-[#c8b6d4]">
               Arcana ({ARCANE_LIST_LABEL_PT[preparation.arcaneListId]} {preparation.arcaneCircle}º) · NC{" "}
@@ -428,6 +425,12 @@ export function AnyspellDomainSlotCard({
             <span className="rounded-full border border-[#d4a054]/45 bg-[#2a1d12] px-2 py-0 text-[10px] text-[#f0c36a]">
               Domínio · {spec.domainSlotCircle}º (até {spec.maxArcaneCircle}º arcano)
             </span>
+            <SpellCapabilityBadge
+              spellId={spec.id}
+              surface="anyspell"
+              showCatalogBadge={false}
+              compact
+            />
             {spent && (
               <span className="rounded-full border border-stone-600 bg-stone-900/70 px-1.5 py-0 text-[10px] text-stone-300">
                 Gasto hoje
@@ -577,21 +580,13 @@ export function AnyspellDomainSlotCard({
                                 {ARCANE_LIST_LABEL_PT[activeLv.listId]} {activeLv.circle}º
                               </span>
                             )}
-                            <span
-                              className={`rounded-full border px-1.5 py-0 text-[9px] ${
-                                cand.executable
-                                  ? SUPPORT_BADGE_STYLE[cand.support]
-                                  : SUPPORT_BADGE_STYLE.manual
-                              }`}
-                            >
-                              {cand.executable
-                                ? cand.support === "automated"
-                                  ? "Executável"
-                                  : cand.support === "partial"
-                                    ? "Executável (Parcial)"
-                                    : "Rota runtime (Consulta)"
-                                : "Manual (GM)"}
-                            </span>
+                            <SpellCapabilityBadge
+                              spellId={cand.source.spellId}
+                              snapshotSupport={cand.support}
+                              surface="anyspell"
+                              compact
+                              showReason
+                            />
                           </div>
                           <p className="text-[10px] text-[#9b866e]">
                             {cand.source.sourceLabel} (não consumida)
@@ -712,7 +707,6 @@ export function AnyspellDomainSlotCard({
                 ) : (
                   gmCatalog.items.map((item) => {
                     const circle = item.spellLevels?.[gmArcaneList] ?? 0;
-                    const executable = isAnyspellArcaneSpellExecutable(item.id, item.support);
                     const canSubmit = gmAuditNote.trim().length >= 3 && !effectiveBusy;
                     return (
                       <li
@@ -725,19 +719,13 @@ export function AnyspellDomainSlotCard({
                             <span className="rounded bg-[#2a1d12] px-1.5 py-0 text-[10px] text-[#d4a054]">
                               {ARCANE_LIST_LABEL_PT[gmArcaneList]} {circle}º
                             </span>
-                            <span
-                              className={`rounded-full border px-1.5 py-0 text-[9px] ${
-                                SUPPORT_BADGE_STYLE[item.support]
-                              }`}
-                            >
-                              {executable
-                                ? item.support === "automated"
-                                  ? "Executável"
-                                  : item.support === "partial"
-                                    ? "Executável (Parcial)"
-                                    : "Rota runtime (Consulta)"
-                                : SUPPORT_LEVEL_PT[item.support]?.label ?? "Manual"}
-                            </span>
+                            <SpellCapabilityBadge
+                              spellId={item.id}
+                              snapshotSupport={item.support}
+                              surface="anyspell"
+                              compact
+                              showReason
+                            />
                           </div>
                           <p className="line-clamp-1 text-[10px] text-[#9b866e]">{item.summaryPt}</p>
                         </div>

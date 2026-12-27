@@ -12,16 +12,17 @@ import {
 } from "@/lib/client/compendium";
 import {
   SPELL_ROLE_PT,
-  SUPPORT_BADGE_STYLE,
   formatSpellListPt,
   type CompendiumSearchItem,
   type CompendiumSpellRole,
 } from "@/lib/data/compendium/display";
-import { SCHOOL_PT, SUPPORT_LEVEL_PT } from "@/lib/data/compendium/glossary";
+import { SCHOOL_PT } from "@/lib/data/compendium/glossary";
 import type { SupportLevel } from "@/lib/data/compendium/schema";
 import type { GrimoireCircleView, GrimoireProgressionView } from "@/lib/game/grimoire-view";
 import type { CharacterBuild } from "@/lib/rules/types";
 import type { SlotPickerRequest } from "./PreparedCircleCard";
+import { SpellCapabilityBadge } from "./SpellCapabilityBadge";
+import { resolveSpellCapability } from "./spellCapability";
 
 const PAGE_SIZE = 24;
 
@@ -69,6 +70,7 @@ export function SlotPicker({
   const [supportFilter, setSupportFilter] = useState<"all" | "engine" | "manual">("all");
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [onlyAlreadyPrepared, setOnlyAlreadyPrepared] = useState(false);
+  const [onlyCombatRoute, setOnlyCombatRoute] = useState(false);
   const [includeLowerCircles, setIncludeLowerCircles] = useState(false);
   const [page, setPage] = useState(1);
   const [qtyBySpell, setQtyBySpell] = useState<Record<string, number>>({});
@@ -136,7 +138,7 @@ export function SlotPicker({
     [supportFilter],
   );
 
-  const needsClientSubset = onlyFavorites || onlyAlreadyPrepared;
+  const needsClientSubset = onlyFavorites || onlyAlreadyPrepared || onlyCombatRoute;
   const fetchPage = needsClientSubset ? 1 : page;
   const fetchPageSize = needsClientSubset ? 100 : PAGE_SIZE;
 
@@ -305,12 +307,22 @@ export function SlotPicker({
     if (onlyAlreadyPrepared) {
       list = list.filter((item) => (preparedCountBySpell.get(item.id) ?? 0) > 0);
     }
+    if (onlyCombatRoute) {
+      list = list.filter(
+        (item) =>
+          resolveSpellCapability({
+            spellId: item.id,
+            snapshotSupport: item.support,
+            surface: "slot-picker",
+          }).runtimeExecutable,
+      );
+    }
     return [...list].sort((a, b) => {
       const ea = evaluateItem(a).eligible ? 0 : 1;
       const eb = evaluateItem(b).eligible ? 0 : 1;
       return ea - eb;
     });
-  }, [resultState.items, onlyFavorites, onlyAlreadyPrepared, favoriteSpellIds, preparedCountBySpell, evaluateItem]);
+  }, [resultState.items, onlyFavorites, onlyAlreadyPrepared, onlyCombatRoute, favoriteSpellIds, preparedCountBySpell, evaluateItem]);
 
   const totalPages = needsClientSubset ? 1 : Math.max(1, Math.ceil(resultState.total / PAGE_SIZE));
   const maxSelectableQty = isDomain || isReplace || isLearn || isScribe ? 1 : Math.max(1, circleView.normalFree);
@@ -480,6 +492,22 @@ export function SlotPicker({
               </button>
             )}
 
+            <button
+              type="button"
+              aria-pressed={onlyCombatRoute}
+              onClick={() => {
+                setOnlyCombatRoute((v) => !v);
+                setPage(1);
+              }}
+              className={`min-h-[32px] rounded-full border px-2.5 transition ${
+                onlyCombatRoute
+                  ? "border-sky-500/70 bg-sky-950/50 text-sky-200"
+                  : "border-[#3a2a1c] bg-[#140f0c] text-[#b9a48a] hover:border-[#d4a054]"
+              }`}
+            >
+              Com rota de combate
+            </button>
+
             {canUpcast && (
               <button
                 type="button"
@@ -579,11 +607,13 @@ export function SlotPicker({
                               {nativeCircle}º
                             </span>
                           )}
-                          <span
-                            className={`rounded-full border px-1.5 py-0 text-[9px] ${SUPPORT_BADGE_STYLE[item.support]}`}
-                          >
-                            {SUPPORT_LEVEL_PT[item.support]?.label ?? item.support}
-                          </span>
+                          <SpellCapabilityBadge
+                            spellId={item.id}
+                            snapshotSupport={item.support}
+                            surface="slot-picker"
+                            compact
+                            showReason
+                          />
                           {item.spellMeta?.role && (
                             <span className="rounded-full border border-[#3a2a1c] bg-[#1d140e] px-1.5 py-0 text-[9px] text-[#c7b398]">
                               {SPELL_ROLE_PT[item.spellMeta.role]}

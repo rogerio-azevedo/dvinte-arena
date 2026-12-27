@@ -2,18 +2,17 @@
 
 import { useState, type ReactNode } from "react";
 import {
-  SUPPORT_BADGE_STYLE,
   formatSpellListPt,
   type CompendiumCharacterContext,
 } from "@/lib/data/compendium/display";
-import { spellMandatoryResourceBlockReason } from "@/lib/rules/spells/runtime-contract";
-import { SCHOOL_PT, SUPPORT_LEVEL_PT } from "@/lib/data/compendium/glossary";
+import { SCHOOL_PT } from "@/lib/data/compendium/glossary";
 import type {
   GrimoireCircleView,
   GrimoirePreparedGroup,
   GrimoirePreparedOccurrence,
   GrimoireProgressionView,
 } from "@/lib/game/grimoire-view";
+import { SpellCapabilityBadge } from "./SpellCapabilityBadge";
 
 export interface SlotPickerRequest {
   listId: string;
@@ -277,17 +276,19 @@ export function PreparedCircleCard({
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-medium text-[#f3e6d0]">{spell.namePt}</span>
-                            {spellMandatoryResourceBlockReason(spell.spellId) && <span className="text-amber-200 text-[11px]">{spellMandatoryResourceBlockReason(spell.spellId)}</span>}
                             {spell.school && (
                               <span className="text-[10px] text-[#9b866e]">
                                 {SCHOOL_PT[spell.school] ?? spell.school}
                               </span>
                             )}
-                            <span
-                              className={`rounded-full border px-1.5 py-0 text-[9px] ${SUPPORT_BADGE_STYLE[spell.support]}`}
-                            >
-                              {SUPPORT_LEVEL_PT[spell.support]?.label ?? spell.support}
-                            </span>
+                            <SpellCapabilityBadge
+                              spellId={spell.spellId}
+                              snapshotSupport={spell.support}
+                              surface={combatMode ? "grimoire-combat" : "grimoire"}
+                              slotSpent={combatMode && circleView.spontaneousRuntimeRemaining === 0}
+                              compact
+                              showReason
+                            />
                           </div>
                           {spell.summaryPt && (
                             <p className="mt-0.5 line-clamp-1 text-[11px] text-[#9b866e]">
@@ -524,7 +525,6 @@ export function PreparedCircleCard({
                             <span className="font-semibold text-[#f3e6d0]">
                               {circleView.domainOccurrence.namePt}
                             </span>
-                            {spellMandatoryResourceBlockReason(circleView.domainOccurrence.spellId) && <span className="text-amber-200 text-[11px]">{spellMandatoryResourceBlockReason(circleView.domainOccurrence.spellId)}</span>}
                           </div>
                           <div className="mt-1 flex flex-wrap items-center gap-1.5">
                             {circleView.domainOccurrence.metamagic && (
@@ -537,14 +537,14 @@ export function PreparedCircleCard({
                                 {circleView.domainOccurrence.nativeCircle}º → espaço {circle}º
                               </span>
                             )}
-                            <span
-                              className={`rounded-full border px-1.5 py-0 text-[9px] ${
-                                SUPPORT_BADGE_STYLE[circleView.domainOccurrence.support]
-                              }`}
-                            >
-                              {SUPPORT_LEVEL_PT[circleView.domainOccurrence.support]?.label ??
-                                circleView.domainOccurrence.support}
-                            </span>
+                            <SpellCapabilityBadge
+                              spellId={circleView.domainOccurrence.spellId}
+                              snapshotSupport={circleView.domainOccurrence.support}
+                              surface={combatMode ? "grimoire-combat" : "grimoire"}
+                              slotSpent={combatMode && circleView.domainOccurrence.spent === true}
+                              compact
+                              showReason={!domainSlotDetails}
+                            />
                             {combatMode && circleView.domainOccurrence.spent !== null && (
                               <span
                                 className={`rounded-full border px-1.5 py-0 text-[9px] font-semibold ${
@@ -681,7 +681,6 @@ function PreparedGroupRow({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-medium text-[#f3e6d0]">{group.namePt}</span>
-            {spellMandatoryResourceBlockReason(group.spellId) && <span className="text-amber-200 text-[11px]">{spellMandatoryResourceBlockReason(group.spellId)}</span>}
             <span className="rounded-md bg-[#2a1d12] px-1.5 py-0.5 text-[11px] font-bold text-[#f0c36a]">
               ×{group.count}
             </span>
@@ -690,11 +689,14 @@ function PreparedGroupRow({
                 {group.nativeCircle}º → espaço {group.slotCircle}º
               </span>
             )}
-            <span
-              className={`rounded-full border px-1.5 py-0 text-[9px] ${SUPPORT_BADGE_STYLE[group.support]}`}
-            >
-              {SUPPORT_LEVEL_PT[group.support]?.label ?? group.support}
-            </span>
+            <SpellCapabilityBadge
+              spellId={group.spellId}
+              snapshotSupport={group.support}
+              surface={combatMode ? "grimoire-combat" : "grimoire"}
+              slotSpent={combatMode && group.availableCount === 0}
+              compact
+              showReason
+            />
             {(["persistent-spell", "extend-spell"] as const).map(feat => {
               const count = group.occurrences.filter(occ => occ.metamagic?.kind === feat).length;
               return count > 0 ? <span key={feat} className="rounded border border-amber-700/70 px-1.5 text-[9px] text-amber-200">
