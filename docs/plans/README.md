@@ -70,6 +70,7 @@ Os números da auditoria histórica no cabeçalho não incluem todos os subplano
 | **2.** [Lobby multiplayer/coop](neon-lobby-multiplayer.md) | Base e gates locais 3×3, coop e retomada aprovados; piloto real pendente. |
 | **3.** [Cloud of War e visão dinâmica](cloud-of-war-visao-dinamica.md) | Parcial publicado; visão, luz, sigilo e homologação. |
 | **4.** [IA tática e agarrar](ia-tatica-monstros-agarrar.md) | Parcial publicado; ampliar táticas válidas por habilidade. |
+| **4.** [Habilidades extraordinárias da Forma Selvagem e Metamorfose](habilidades-extraordinarias-forma-selvagem.md) | Novo plano autorizado: catálogo puro (A) em paralelo; runtime (B) coordenado com R1/R2. |
 | **4.** [Testes, resistências e opostos](testes-resistencias-e-opostos.md) | Parcial publicado; P2/P3 e efeitos restantes. |
 | **4.** [Exploração/perícias/interação](exploracao-pericias-interacao.md) | Parcial publicado; experiência sensorial e desafios. |
 | **4.** [Valdória 04–12](valedoria-capitulos-04-12.md) | 12 capítulos e intros VI–XII narradas publicadas; §15 ainda aberto (perícias, charadas, armadilhas). |
