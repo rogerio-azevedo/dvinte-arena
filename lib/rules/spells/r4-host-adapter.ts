@@ -10,7 +10,7 @@ import { hasBlockingPendingRolls } from "../interactive-rolls/core";
 import { inBounds, keyOf, neighbors } from "../grid";
 import { footprintCells, hasCombatLineOfEffect } from "../terrain";
 import { effectiveSpellResistance } from "./p1b-rules";
-import { hasFreedomOfMovement } from "./p1a-rules";
+import { hasFreedomOfMovement, hasSpellImmunityAgainst } from "./p1a-rules";
 import { isCellSuppressedByAntimagic, isCombatantSilenced } from "./p2-rules";
 import {
   deepFreeze, planDivineWordCast, projectDivineWordProposalForAudience,
@@ -113,7 +113,7 @@ function immune(c: Combatant, facts: R4HostCreatureFacts): TargetImmunitiesInput
     ...(c.incorporeal?{hasStrengthScore:false}:{}),
   };
 }
-function targetInput(state:CombatState,c:Combatant,caster:Combatant,facts:R4HostCreatureFacts,distance:number): DivineWordTargetInput {
+function targetInput(state:CombatState,c:Combatant,caster:Combatant,facts:R4HostCreatureFacts,distance:number,spellId:DivineWordSpellId): DivineWordTargetInput {
   const sr=effectiveSpellResistance(c);
   return {
     actorId:c.id,labelPt:c.name,team:c.team,isAllyOfCaster:c.team===caster.team,isCasterSelf:c.id===caster.id,
@@ -123,7 +123,7 @@ function targetInput(state:CombatState,c:Combatant,caster:Combatant,facts:R4Host
     homePlaneId:facts.homePlaneId,isExtraplanar:facts.isExtraplanar,
     canHear:hasCondition(c,"deafened")?false:facts.canHearNaturally??"unknown",
     isDeafened:hasCondition(c,"deafened"),inSilenceZone:isCombatantSilenced(state,c),
-    spellResistance:sr>0?{kind:"value",value:sr}:{kind:"none"},
+    spellResistance:hasSpellImmunityAgainst(c,spellId)?{kind:"spell-immunity",reasonPt:"Imunidade à magia ativa"}:sr>0?{kind:"value",value:sr}:{kind:"none"},
     willSaveBonus:facts.willSaveBonus, immunities:immune(c,facts),
     perception:facts.perception??{knownToCaster:false},
   };
@@ -132,7 +132,7 @@ function targetInput(state:CombatState,c:Combatant,caster:Combatant,facts:R4Host
  * Prepare no effects and enqueue no rolls. This is not cast execution;
  * unsupported cases return manual, and neither resource nor state is mutated.
  */
-export function planConfirmedR4HostCast(state: CombatState, ctx: Readonly<R4VerifiedHostContext>): R4HostPlan {
+export function planConfirmedR4HostCast(state: CombatState, ctx: Readonly<R4VerifiedHostContext>, options?: {hypotheticalVerbalSuccess:true}): R4HostPlan {
   if(!sealed.has(ctx)) return manual("unconfirmed-host-context");
   const actor=state.combatants.find(c=>c.id===ctx.actorId);
   if(!actor||state.status!=="active"||state.initiative[state.turnIndex]?.id!==actor.id||!canAct(actor)||
@@ -163,7 +163,7 @@ export function planConfirmedR4HostCast(state: CombatState, ctx: Readonly<R4Veri
     if(facts.creatureType&&actualCreatureType(c)&&facts.creatureType!==actualCreatureType(c)) return manual("creature-type-mismatch");
     if(c.id===actor.id&&facts.homePlaneId!==ctx.plane.casterHomePlaneId) return manual("caster-plane-mismatch");
     if(footprintCells(c.position,c.size).some(p=>isCellSuppressedByAntimagic(state,p))) return manual("antimagic-target-not-modeled");
-    targets.push(targetInput(state,c,actor,facts,distance));
+    targets.push(targetInput(state,c,actor,facts,distance,ctx.spellId));
   }
   const own=targets.find(t=>t.actorId===actor.id);
   if(!own) return manual("missing-caster-facts");
@@ -171,18 +171,18 @@ export function planConfirmedR4HostCast(state: CombatState, ctx: Readonly<R4Veri
     actorId:actor.id,labelPt:actor.name,team:actor.team,alignment:actor.alignment,deity:ctx.deity,
     effectiveCasterLevel:ctx.casterLevel,effectiveSpellLevel:7,spellSaveDc:ctx.spellSaveDc,
     srPenetrationBonus:ctx.srPenetrationBonus, canSpeak:ctx.creatureFacts[actor.id]?.canSpeakNaturally??"unknown",inSilenceZone:false,
-    hitDice:own.hitDice,creatureType:own.creatureType,subtypes:own.subtypes,canHear:own.canHear,isDeafened:own.isDeafened,
+    hitDice:own.hitDice,creatureType:own.creatureType,subtypes:own.subtypes,canHear:own.canHear,isDeafened:options?.hypotheticalVerbalSuccess?false:own.isDeafened,
     spellResistance:own.spellResistance,immunities:own.immunities,willSaveBonus:own.willSaveBonus,
   };
   const proposal=planDivineWordCast({authority:"host-authoritative",proposalId:ctx.proposalId,spellId:ctx.spellId,
     castingSource:{...ctx.source,casterMaxSpellCircle:prog.maxUnlockedCircle},caster,planarContext:ctx.plane,targets});
-  if(hasCondition(actor,"deafened")&&proposal.issues.some(i=>i.code==="verbal-deafness-check-pending")&&proposal.issues.every(i=>i.severity==="info"||i.code==="verbal-deafness-check-pending")) return {kind:"verbal-gate",percentFailure:20,dice:"d100",noPreRoll:true,public:neutral};
+  if(!options?.hypotheticalVerbalSuccess&&hasCondition(actor,"deafened")&&proposal.issues.some(i=>i.code==="verbal-deafness-check-pending")&&proposal.issues.every(i=>i.severity==="info"||i.code==="verbal-deafness-check-pending")) return {kind:"verbal-gate",percentFailure:20,dice:"d100",noPreRoll:true,public:neutral};
   return {kind:"proposal",proposal,stateRevision:ctx.stateRevision,preparedEntryId:entry.entryId,public:neutral};
 }
 /** Neutral pre-commit status deliberately identical for hidden target/manual/empty.
  * The player must never receive the raw proposal, phase counts or issue reasons.
  */
-export function projectR4HostPlanForPlayer(plan:R4HostPlan){return plan.public;}
+export function projectR4HostPlanForPlayer(plan:R4HostPlan){void plan;return neutral;}
 
 /** Exact existing condition IDs for future canonical settlement; no synthetic
  * death, weakened/slow or confusion runtime, and no unsupported banishment.
