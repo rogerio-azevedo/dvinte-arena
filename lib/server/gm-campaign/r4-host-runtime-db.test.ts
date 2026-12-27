@@ -66,7 +66,7 @@ describe.skipIf(!url)("R4 host-only pilot — actual GM store/P3, disposable Pos
   expect((await snap()).r4Pilot).toMatchObject({status:"manual"});
   // Host must refuse public authorization on a private scene, before any write.
   const hiddenFixture=structuredClone((await load()).data);
-  hiddenFixture.hiddenUnits=[giant.id];
+  hiddenFixture.hiddenUnits=[{unitId:"qa-secret",label:"QA secret",source:{kind:"srd",templateId:"wolf"},team:"monsters",position:{x:15,y:15},control:"manual"}];
   await db.update(schema.gmEncounterRun).set({data:hiddenFixture}).where(eq(schema.gmEncounterRun.id,runId));
   const hiddenRev=(await snap()).revision;
   await expect(command(gm.id,{type:"gm_set_r4_scene_facts",facts},hiddenRev)).rejects.toThrow(/cena pública/);
