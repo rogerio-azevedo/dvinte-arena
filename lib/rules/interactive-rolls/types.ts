@@ -448,6 +448,8 @@ export type RollContinuation =
     }
   | {
       kind: "opposed-dual-human-initiator";
+      /** Versioned natural maneuver: player initiator clicks first; AI defender resolves in same host transaction. */
+      autoResolveDefender?: true;
       maneuverKind: DualHumanOpposedManeuverKind;
       opposedCheckKind: "grapple" | "escape-artist" | "trip" | "pin" | "hog-tie";
       attackerId: string;

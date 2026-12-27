@@ -651,6 +651,7 @@ function resolveSinglePendingRoll(
   hooks: InteractiveCombatHooks,
 ): void {
   const ir = state.interactiveRolls!;
+  let autoDefenderFollowup: PendingRollRequest | undefined;
   const fallbackNoticePt =
     source === "timeout" ? formatFallbackNoticePt(req.timeoutMs) : undefined;
   const fallbackSuffix = fallbackNoticePt ? ` [${fallbackNoticePt}]` : "";
@@ -2480,7 +2481,7 @@ function resolveSinglePendingRoll(
         "improved-grab": `${attacker.name} tenta prender ${defender.name} com ${cont.attackName ?? "ataque"}! Role ${cont.defenderSkillLabel}.`,
       };
 
-      enqueuePendingRoll(ir, {
+      const defenderRequest = enqueuePendingRoll(ir, {
         groupId: req.groupId,
         kind: "opposed",
         subkind: cont.opposedCheckKind,
@@ -2522,6 +2523,10 @@ function resolveSinglePendingRoll(
           ...(cont.restraintKind ? { restraintKind: cont.restraintKind } : {}),
         },
       });
+
+      if (cont.autoResolveDefender && resolveRollControllerForCombatant(defender, ir) === "ai") {
+        autoDefenderFollowup = defenderRequest;
+      }
 
       result = {
         naturalRolls: [attackerRoll],
@@ -3311,6 +3316,9 @@ function resolveSinglePendingRoll(
     version: req.version + 1,
   };
   archiveResolvedRoll(ir, archived);
+  if (autoDefenderFollowup) {
+    resolveSinglePendingRoll(state, autoDefenderFollowup, rng, "auto-ai", undefined, nowMs, hooks);
+  }
 }
 
 /**

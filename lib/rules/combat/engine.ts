@@ -60,6 +60,7 @@ import {
   reconcilePendingRollsOnState,
   registerDefaultInteractiveCombatHooks,
   resolveInteractiveRollAction,
+  resolveRollControllerForCombatant,
   saveBannerText,
   shouldPromptInteractiveRollForCombatant,
   tryEnqueueInteractiveSpellSr,
@@ -2864,6 +2865,14 @@ function usesVersionedTransformedAbilities(state: CombatState, actor: Combatant)
     !actor.companionMeta;
 }
 
+function shouldPromptVersionedNaturalOpposedInitiator(state: CombatState, attacker: Combatant, defender: Combatant): boolean {
+  return usesVersionedTransformedAbilities(state, attacker) &&
+    Boolean(state.interactiveRolls?.enabled) &&
+    !activeActionOptions?.aiAuto &&
+    shouldPromptInteractiveRollForCombatant(state, attacker) &&
+    resolveRollControllerForCombatant(defender, state.interactiveRolls!) === "ai";
+}
+
 function effectiveTransformedTriggerSpec(state: CombatState, actor: Combatant, spec: AbilitySpec): AbilitySpec {
   if (!usesVersionedTransformedAbilities(state, actor)) return spec;
   return resolveTransformedAbilitySpecAtTrigger(spec, actor).resolvedSpec;
@@ -3011,6 +3020,25 @@ function tryPostHitGrabOrAdhesive(
     !isGloballyGrappled(state, attacker.id);
   const mode: Hold["mode"] = wantsMember ? "member" : "normal";
 
+  // New natural-maneuver continuations reserve target/member while unresolved.
+  // A full attack may hit multiple times before P3 settles; never queue two holds
+  // for the same victim or a second whole-body grapple for the same initiator.
+  if (usesVersionedTransformedAbilities(state, attacker) && state.interactiveRolls?.enabled &&
+      state.interactiveRolls.pending.some(req => {
+        if (req.status !== "pending") return false;
+        const cont = req.continuation;
+        if (cont.kind === "opposed-improved-grab-defend") {
+          return cont.targetId === target.id ||
+            (cont.attackerId === attacker.id && (cont.mode === "normal" || mode === "normal" || cont.slotKey === slotKey));
+        }
+        if ((cont.kind === "opposed-dual-human-initiator" || cont.kind === "opposed-dual-human-responder") &&
+            cont.maneuverKind === "improved-grab") {
+          return cont.defenderId === target.id ||
+            (cont.attackerId === attacker.id && (cont.mode === "normal" || mode === "normal" || cont.slotKey === slotKey));
+        }
+        return false;
+      })) return;
+
   if (mode === "normal" && (isGloballyGrappled(state, attacker.id) || holdsByGrappler(state, attacker.id).length > 0)) {
     return;
   }
@@ -3023,7 +3051,7 @@ function tryPostHitGrabOrAdhesive(
     state.interactiveRolls?.enabled &&
     !hasFreedomOfMovement(target) &&
     !activeActionOptions?.bypassInteractivePrompt &&
-    isDualHumanOpposed(state, attacker, target)
+    (isDualHumanOpposed(state, attacker, target) || shouldPromptVersionedNaturalOpposedInitiator(state, attacker, target))
   ) {
     enqueuePendingRoll(state.interactiveRolls, {
       kind: "opposed",
@@ -3038,11 +3066,14 @@ function tryPostHitGrabOrAdhesive(
       sourceRef: grabSpec.id,
       title: `Agarrar Melhorado — Prender ${target.name}!`,
       narrative: `${attacker.name} acertou ${attack.name}! Role seu teste oposto de Agarrar contra ${target.name}.`,
-      tooltip: "Teste oposto de Agarrar (SRD 3.5): ambos os jogadores rolam seus dados separadamente.",
+      tooltip: shouldPromptVersionedNaturalOpposedInitiator(state, attacker, target)
+        ? "Agarrar: você rola; o defensor automático rola depois, na mesma resolução."
+        : "Teste oposto de Agarrar (SRD 3.5): ambos os jogadores rolam seus dados separadamente.",
       nowMs: activeActionOptions?.nowMs,
       continuation: {
         kind: "opposed-dual-human-initiator",
         maneuverKind: "improved-grab",
+        ...(shouldPromptVersionedNaturalOpposedInitiator(state, attacker, target) ? {autoResolveDefender:true as const} : {}),
         opposedCheckKind: "grapple",
         attackerId: attacker.id,
         defenderId: target.id,
@@ -4203,13 +4234,15 @@ function resolveAttack(
         ),
     );
 
-  if (hasTripAbility) {
+  // On new transformed forms, the explicit "off" choice declines optional
+  // extraordinary maneuvers, including trip; poison/damage are unaffected.
+  if (hasTripAbility && !(usesVersionedTransformedAbilities(state, attacker) && opts.grabIntent === "off")) {
     if (isTacticsV2(state)) {
       if (canTripTarget(attacker, target)) {
         if (
           state.interactiveRolls?.enabled &&
           !activeActionOptions?.bypassInteractivePrompt &&
-          isDualHumanOpposed(state, attacker, target)
+          (isDualHumanOpposed(state, attacker, target) || shouldPromptVersionedNaturalOpposedInitiator(state, attacker, target))
         ) {
           const tripAtkSize =
             attacker.size === "fine" ? -16 : attacker.size === "diminutive" ? -12 : attacker.size === "tiny" ? -8 : attacker.size === "small" ? -4 : attacker.size === "large" ? 4 : attacker.size === "huge" ? 8 : attacker.size === "gargantuan" ? 12 : attacker.size === "colossal" ? 16 : 0;
@@ -4242,11 +4275,14 @@ function resolveAttack(
             sourceActorName: target.name,
             title: `Derrubar — ${target.name}!`,
             narrative: `${attacker.name} tenta derrubar ${target.name}! Role Força (sem BBA).`,
-            tooltip: "Derrubar (SRD 3.5): ambos os jogadores rolam seus dados separadamente.",
+            tooltip: shouldPromptVersionedNaturalOpposedInitiator(state, attacker, target)
+              ? "Derrubar: você rola Força; o defensor automático rola depois, na mesma resolução."
+              : "Derrubar (SRD 3.5): ambos os jogadores rolam seus dados separadamente.",
             nowMs: activeActionOptions?.nowMs,
             continuation: {
               kind: "opposed-dual-human-initiator",
               maneuverKind: "trip",
+              ...(shouldPromptVersionedNaturalOpposedInitiator(state, attacker, target) ? {autoResolveDefender:true as const} : {}),
               opposedCheckKind: "trip",
               attackerId: attacker.id,
               defenderId: target.id,
@@ -12763,6 +12799,34 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       threatened: threatenedByEnemy(state, actor),
     }),
   );
+
+  // Expose explicit pre-attack choices only for verified natural maneuvers
+  // on versioned transformed forms. The host still checks target and hit.
+  // Default action remains the historical automatic maneuver for AI.
+  if (usesVersionedTransformedAbilities(state, actor)) {
+    const optional = actions.filter((action) => {
+      if (action.grabIntent || !["attack","full-attack","charge"].includes(action.type)) return false;
+      const steps = action.sequence?.length
+        ? action.sequence
+        : action.type === "charge" && findPounceAbility(actor)
+          ? (actor.naturalSlots ?? []).map(slot => ({attackId:slot.attackId,targetId:action.targetId}))
+          : [{attackId: action.attackId, targetId: action.targetId}];
+      return steps.some((step) => {
+        const target = state.combatants.find(c => c.id === step.targetId);
+        const attack = actor.attacks.find(a => a.id === step.attackId);
+        if (!target || !attack || attack.kind !== "natural") return false;
+        const trip = actor.abilitiesSpec?.some(spec => spec.effect.kind === "trip" &&
+          spec.attackIds?.includes(attack.id)) && canTripTarget(actor, target);
+        return trip || Boolean(findImprovedGrabAbility(actor, attack.id, target));
+      });
+    });
+    for (const action of optional) {
+      actions.push({
+        ...action, grabIntent: "off",
+        ...(action.sequence ? {sequence: action.sequence.map(step => ({...step, grabIntent:"off" as const}))} : {}),
+      });
+    }
+  }
 
   return actions;
 }

@@ -1965,3 +1965,76 @@ test("B2 ledger Rend de alvo que se tornou oculto não vaza na Arena PvE nem PvP
     expect(dto.combat.combatants.find(c=>c.id===actor.id)!.attackSequence?.rendHitAttackIdsByTarget).toEqual({[visible.id]:["claw-left"]});
   }
 });
+
+describe("B3a — opções explícitas e P3 das manobras naturais",()=>{
+  test("lobo pode declinar derrubar sem rolar oposição; mordida normal abre P3 humano vs humano", async()=>{
+    const {createInteractiveRollsState}=await import("./interactive-rolls");
+    const hero=combatantFromBuild(makeDruidBuild({id:"b3-wolf",druidLevel:8}),{x:4,y:4});
+    hero.bab=30;hero.initiativeBonus=60;hero.ownerId="owner-wolf";
+    const foe=makeTargetEnemy({id:"b3-pc",position:{x:5,y:4},hp:500});
+    foe.kind="pc";foe.ownerId="owner-target";
+    const state=startCombat({transformationAbilityVersion:"srd-ex-trigger-v1",seed:41,party:[hero],monsters:[foe],map:openMap(),rulesVersion:"checks-v3"});
+    const actor=state.combatants.find(c=>c.id===hero.id)!;
+    expect(applyTransformationToCombatant(state,actor,{sourceKind:"wild-shape",formId:"wolf"}).ok).toBe(true);
+    state.turnIndex=state.initiative.findIndex(x=>x.id===hero.id);
+    state.interactiveRolls=createInteractiveRollsState({enabled:true,defaultTimeoutMs:10000,nowMs:1000},"combat");
+    const choices=getLegalActions(state).filter(a=>a.type==="attack"&&a.attackId==="bite"&&a.targetId===foe.id&&a.damageMode!=="nonlethal");
+    const skip=choices.find(a=>a.grabIntent==="off");expect(skip).toBeDefined();
+    const declined=applyAction(state,skip!,{nowMs:1000});
+    expect(declined.log.some(e=>e.type==="hit"&&e.targetId===foe.id)).toBe(true);
+    expect(declined.interactiveRolls!.pending.some(r=>r.subkind==="trip")).toBe(false);
+    expect(declined.log.some(e=>e.type==="trip"||e.type==="trip-fail")).toBe(false);
+    const normal=applyAction(state,choices.find(a=>!a.grabIntent)!,{nowMs:1000});
+    const req=normal.interactiveRolls!.pending.find(r=>r.subkind==="trip");expect(req?.actorId).toBe(hero.id);expect(req?.result).toBeUndefined();
+    const one=applyAction(normal,{type:"resolve-roll",actorId:hero.id,rollRequestId:req!.id,expectedRollVersion:req!.version},{nowMs:1500,rollResolutionSource:"manual",rollResolvedByUserId:hero.ownerId});
+    const responder=one.interactiveRolls!.pending.find(r=>r.subkind==="trip");expect(responder?.actorId).toBe(foe.id);expect(responder?.result).toBeUndefined();
+    const done=applyAction(one,{type:"resolve-roll",actorId:foe.id,rollRequestId:responder!.id,expectedRollVersion:responder!.version},{nowMs:2000,rollResolutionSource:"manual",rollResolvedByUserId:foe.ownerId});
+    expect(done.log.filter(e=>e.rollRequestId===responder!.id&&(e.type==="trip"||e.type==="trip-fail"))).toHaveLength(1);
+    expect(done.log.filter(e=>e.actorId===foe.id&&e.targetId===hero.id&&e.type==="trip")).toHaveLength(0);
+  });
+  test("urso só oferece normal/membro -20/declinar após ataque de garra legal; P3 aceita escolha membro", async()=>{
+    const {createInteractiveRollsState}=await import("./interactive-rolls");
+    const hero=combatantFromBuild(makeDruidBuild({id:"b3-bear",druidLevel:8}),{x:4,y:4});hero.bab=30;hero.initiativeBonus=60;hero.ownerId="bear-owner";
+    const foe=makeTargetEnemy({id:"b3-small",position:{x:3,y:4},size:"small",hp:500});foe.kind="pc";foe.ownerId="small-owner";
+    const state=startCombat({transformationAbilityVersion:"srd-ex-trigger-v1",seed:41,party:[hero],monsters:[foe],map:openMap(),rulesVersion:"checks-v3"});
+    const actor=state.combatants.find(c=>c.id===hero.id)!;
+    expect(applyTransformationToCombatant(state,actor,{sourceKind:"wild-shape",formId:"bear-brown"}).ok).toBe(true);
+    state.turnIndex=state.initiative.findIndex(x=>x.id===hero.id);
+    state.interactiveRolls=createInteractiveRollsState({enabled:true,defaultTimeoutMs:10000,nowMs:1000},"combat");
+    const choices=getLegalActions(state).filter(a=>a.type==="attack"&&a.attackId==="claw-left"&&a.targetId===foe.id&&a.damageMode!=="nonlethal");
+    const member=choices.find(a=>a.grabIntent==="member"); const off=choices.find(a=>a.grabIntent==="off");
+    expect(member).toBeDefined();expect(off).toBeDefined();
+    expect(getLegalActions(state).some(a=>a.type==="attack"&&a.attackId==="bite"&&a.grabIntent==="off")).toBe(false);
+    const skip=applyAction(state,off!,{nowMs:1000});
+    expect(skip.interactiveRolls!.pending.some(r=>r.subkind==="grapple")).toBe(false);
+    const result=applyAction(state,member!,{nowMs:1000});
+    const roll=result.interactiveRolls!.pending.find(r=>r.subkind==="grapple");expect(roll?.actorId).toBe(hero.id);
+    expect(roll?.continuation).toMatchObject({kind:"opposed-dual-human-initiator",maneuverKind:"improved-grab",mode:"member",memberPenalty:-20});
+    const batch=applyAction(state,{type:"full-attack",actorId:hero.id,targetId:foe.id,sequence:[
+      {slotId:"claw-left",attackId:"claw-left",targetId:foe.id},
+      {slotId:"claw-right",attackId:"claw-right",targetId:foe.id},
+    ]},{nowMs:1000});
+    expect(batch.log.filter(e=>e.type==="hit"&&e.targetId===foe.id)).toHaveLength(2);
+    expect(batch.interactiveRolls!.pending.filter(r=>r.subkind==="grapple")).toHaveLength(1);
+
+  });
+});
+
+test("B3a jogador lobo contra NPC rola seu Derrubar e NPC resolve automaticamente na mesma continuação",async()=>{
+  const {createInteractiveRollsState}=await import("./interactive-rolls");
+  const hero=combatantFromBuild(makeDruidBuild({id:"b3-wolf-npc",druidLevel:8}),{x:4,y:4});hero.bab=30;hero.initiativeBonus=60;hero.ownerId="wolf-owner";
+  const foe=makeTargetEnemy({id:"b3-monster",position:{x:5,y:4},hp:500});
+  const state=startCombat({transformationAbilityVersion:"srd-ex-trigger-v1",seed:41,party:[hero],monsters:[foe],map:openMap(),rulesVersion:"checks-v3"});
+  const actor=state.combatants.find(c=>c.id===hero.id)!;
+  expect(applyTransformationToCombatant(state,actor,{sourceKind:"wild-shape",formId:"wolf"}).ok).toBe(true);
+  state.turnIndex=state.initiative.findIndex(x=>x.id===hero.id);
+  state.interactiveRolls=createInteractiveRollsState({enabled:true,defaultTimeoutMs:10000,nowMs:1000},"combat");
+  const waiting=applyAction(state,{type:"attack",actorId:hero.id,targetId:foe.id,attackId:"bite"},{nowMs:1000});
+  const req=waiting.interactiveRolls!.pending.find(r=>r.subkind==="trip");expect(req?.actorId).toBe(hero.id);
+  expect(req?.continuation).toMatchObject({autoResolveDefender:true});expect(req?.result).toBeUndefined();
+  expect(waiting.log.some(e=>e.type==="trip"||e.type==="trip-fail")).toBe(false);
+  const done=applyAction(waiting,{type:"resolve-roll",actorId:hero.id,rollRequestId:req!.id,expectedRollVersion:req!.version},{nowMs:1500,rollResolutionSource:"manual",rollResolvedByUserId:hero.ownerId});
+  expect(done.interactiveRolls!.pending.some(r=>r.subkind==="trip")).toBe(false);
+  expect(done.log.filter(e=>e.type==="trip"||e.type==="trip-fail")).toHaveLength(1);
+  expect(done.log.find(e=>e.type==="trip"||e.type==="trip-fail")!.resolutionSource).toBe("auto-ai");
+});
