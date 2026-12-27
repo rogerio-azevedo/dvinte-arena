@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 interface PanelPersist {
   open: boolean;
@@ -111,6 +111,7 @@ export function FloatingPanel({
   children: ReactNode;
   onRect?: (rect: { x: number; y: number; w: number; h: number } | null) => void;
 }) {
+  const contentId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   const resizing = useRef<{ startX: number; startY: number; startW: number; startH: number } | null>(
@@ -266,6 +267,9 @@ export function FloatingPanel({
               className="rounded-full bg-[#3a2a1c] px-2 py-0.5 text-xs text-[#f3e6d0]"
               onClick={() => setPanel((current) => ({ ...current, open: !current.open }))}
               aria-label={open ? "Recolher" : "Expandir"}
+              aria-expanded={open}
+              aria-controls={open ? contentId : undefined}
+              title={`${open ? "Recolher" : "Expandir"} ${title}`}
             >
               {open ? "–" : "+"}
             </button>
@@ -273,6 +277,7 @@ export function FloatingPanel({
         </div>
         {open && (
           <div
+            id={contentId}
             className={`panel-fade px-3 pb-3 ${resizable ? "flex min-h-0 flex-1 flex-col overflow-hidden" : ""}`}
           >
             {children}
@@ -282,8 +287,28 @@ export function FloatingPanel({
           <div
             role="separator"
             aria-label="Redimensionar painel"
-            title="Arraste para redimensionar · Duplo clique para restaurar"
-            className="absolute bottom-0 right-0 z-10 flex h-4 w-4 cursor-nwse-resize items-end justify-end p-1 text-[#d4a054]/65 hover:text-[#f0c36a]"
+            title="Arraste ou use as setas para redimensionar · Duplo clique ou Home para restaurar"
+            tabIndex={0}
+            className="absolute bottom-0 right-0 z-10 flex h-5 w-5 cursor-nwse-resize touch-none items-end justify-end p-1 text-[#d4a054]/80 hover:text-[#f0c36a] focus-visible:outline-2 focus-visible:outline-[#f0c36a]"
+            onKeyDown={(event) => {
+              if (event.key === "Home") {
+                event.preventDefault();
+                resetSize();
+                return;
+              }
+              if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+              event.preventDefault();
+              event.stopPropagation();
+              const parent = panelRef.current?.offsetParent as HTMLElement | null;
+              const maxW = parent ? parent.clientWidth - 16 : window.innerWidth - 16;
+              const maxH = parent ? parent.clientHeight - 32 : window.innerHeight - 32;
+              const step = event.shiftKey ? 40 : 16;
+              setPanel((current) => ({
+                ...current,
+                w: clampSize((current.w ?? resizable.defaultW) + (event.key === "ArrowRight" ? step : event.key === "ArrowLeft" ? -step : 0), resizable.minW, resizable.maxW, maxW),
+                h: clampSize((current.h ?? resizable.defaultH) + (event.key === "ArrowDown" ? step : event.key === "ArrowUp" ? -step : 0), resizable.minH, resizable.maxH, maxH),
+              }));
+            }}
             onDoubleClick={resetSize}
             onPointerDown={(event) => {
               event.stopPropagation();

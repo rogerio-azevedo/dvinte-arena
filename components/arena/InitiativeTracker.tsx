@@ -75,9 +75,17 @@ export function InitiativeTracker({
       title={`Iniciativa · Rodada ${combat.round}`}
       defaultX={16}
       defaultY={16}
+      resizable={{
+        defaultW: 248,
+        defaultH: 248,
+        minW: 220,
+        maxW: 480,
+        minH: 120,
+        maxH: 620,
+      }}
       onRect={onRect}
       collapsed={
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2" aria-label={`Iniciativa · Rodada ${combat.round}${current ? ` · Turno de ${current.name}` : ""}`}>
           <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1d4560] text-[10px]">
             {current ? initials(current.name) : "—"}
           </span>
@@ -85,7 +93,7 @@ export function InitiativeTracker({
         </div>
       }
     >
-      <ol className="max-h-[min(420px,50vh)] w-56 space-y-1 overflow-auto">
+      <ol aria-label="Ordem de iniciativa" className="min-h-0 w-full min-w-0 flex-1 space-y-1 overflow-y-auto overscroll-contain pr-1">
         {combat.initiative.map((entry) => {
           const unit = combat.combatants.find((c) => c.id === entry.id);
           if (!unit) return null;
