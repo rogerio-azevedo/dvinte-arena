@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { act, render, renderHook, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { useRef } from "react";
 import { BRIDGE_GALLERY_ENCOUNTER } from "@/lib/campaign/ch05";
@@ -11,6 +11,8 @@ import {
   syncCampaignCombatVision,
   toggleCampaignHeroLight,
 } from "@/lib/campaign/vision";
+import { combatantFromBuild } from "@/lib/game/build-character";
+import { applyAction } from "@/lib/rules/combat/engine";
 import { generateCharacter } from "@/lib/game/generate-character";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import type { BoardSceneProps } from "@/lib/minis/board-scene";
@@ -69,6 +71,26 @@ describe("useCombatPresentation & ArenaClient under Fog of War", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  test("real Power Attack + keeps defeated marker from canonical combat on board rerender", () => {
+    const build = { ...makeHeroBuild("power-fighter", "Guerreiro QA", "human"), feats: ["power-attack"], weaponId: "greatsword", shieldId: null };
+    const actor = combatantFromBuild(build, {x: 3, y: 3});
+    const monster = makeCombatant({id:"dead-monster", name:"Orc derrotado", team:"monsters", kind:"monster", position:{x:5,y:3}, hp:8,bab:1,attacks:[], abilities:{str:10,dex:10,con:10,int:10,wis:10,cha:10}});
+    const living = {...monster,id:"living-monster",name:"Orc ativo",position:{x:6,y:4}};
+    monster.hp = 0;
+    monster.conditions = ["dead"];
+    let combat: CombatState = {seed:23,rngState:23,round:1,turnIndex:0,initiative:[{id:actor.id,total:20,dex:10},{id:living.id,total:10,dex:10}],combatants:[actor,monster,living],map:{width:12,height:10,walls:[]},log:[],status:"active",actionLog:[]};
+    const onAction = vi.fn((action: Parameters<typeof applyAction>[1]) => { combat=applyAction(combat,action); });
+    const view = () => <ArenaClient title="QA" combat={combat} builds={[build]} stage={1} canControl={()=>true} onAction={onAction} skipInitialPlayback />;
+    const {rerender}=render(view());
+    expect(capturedBoardProps?.defeatedVisualIds).toEqual([monster.id]);
+    fireEvent.click(screen.getByRole("button",{name:/Táticas/i}));
+    fireEvent.click(within(screen.getByRole("dialog",{name:/Talentos e táticas/i})).getByRole("button",{name:/Aumentar Ataque Poderoso/i}));
+    expect(onAction).toHaveBeenCalledWith({type:"power-attack",actorId:actor.id,amount:1});
+    rerender(view());
+    expect(capturedBoardProps?.defeatedVisualIds).toEqual([monster.id]);
+    expect(capturedBoardProps?.combat.combatants.find(c=>c.id===actor.id)?.powerAttack).toBe(1);
   });
 
   test("explicit-seq Fog log revealing older enemy entries never rewinds Legolas to Move 1 start position", async () => {

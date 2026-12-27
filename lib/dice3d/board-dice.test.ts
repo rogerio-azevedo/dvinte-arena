@@ -476,6 +476,52 @@ describe("BoardScene integrated 3D dice geometry", () => {
     expect(mini(downAlly.id).status.visible).toBe(true);
   });
 
+  it("keeps a corpse's chrome hidden through stance re-render, stale HP presentation and fog refresh, but not on revival", () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      fillStyle: "", strokeStyle: "", font: "", textAlign: "", textBaseline: "",
+      lineWidth: 1, fillRect: () => {}, strokeText: () => {}, fillText: () => {},
+      measureText: () => ({ width: 80 }),
+    } as unknown as CanvasRenderingContext2D);
+    const actor = makeCombatant({ id: "hero", name: "Hero", team: "party", kind: "pc", position: { x: 4, y: 5 }, hp: 20, bab: 3, attacks: [], abilities: {str: 15,dex: 12,con: 14,int: 10,wis: 10,cha: 10} });
+    const enemy = makeCombatant({ id: "dead-orc", name: "Orc", team: "monsters", kind: "monster", position: { x: 6,y: 5 }, hp: 8, bab: 1, attacks: [], abilities: {str: 10,dex: 10,con: 10,int: 10,wis: 10,cha: 10} });
+    // The visible HP layer may still hold the earlier 8 PV while the canonical viewer state marks the enemy dead.
+    const update = (powerAttack: number, ids: string[]) => board.update({ ...baseProps, holdFalls: true, defeatedVisualIds: ids, combat: { ...baseProps.combat, combatants: [{ ...actor, powerAttack }, {...enemy}] } as CombatState });
+    const minis = (board as unknown as {minis: Map<string, {root: THREE.Group; figure: THREE.Group; status: THREE.Sprite; ring: THREE.Mesh}>}).minis;
+    update(0, [enemy.id]);
+    expect(minis.get(enemy.id)?.status.visible).toBe(false);
+    expect(minis.get(enemy.id)?.root.visible).toBe(true);
+    update(1, [enemy.id]); // + de Ataque Poderoso, nova identidade do combat + sync visual/fog
+    expect(minis.get(enemy.id)?.status.visible).toBe(false);
+    expect(minis.get(enemy.id)?.ring.visible).toBe(false);
+    expect(minis.get(enemy.id)?.figure.visible).toBe(true);
+    update(1, []); // authoritative revival, not stale sticky mask
+    expect(minis.get(enemy.id)?.status.visible).toBe(true);
+  });
+
+  it.each(["mouse", "touch"])("decorative floating label lets %s hit the cell behind, but token body is still selectable", kind => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      fillStyle: "", strokeStyle: "", font: "", textAlign: "", textBaseline: "",
+      lineWidth: 1, fillRect: () => {}, strokeText: () => {}, fillText: () => {},
+      measureText: () => ({ width: 80 }),
+    } as unknown as CanvasRenderingContext2D);
+    const hero = makeCombatant({ id: "hero-label", name: "Ramza Beoulve QA", team: "party", kind: "pc", position: { x: 7, y: 6 }, hp: 20, bab: 3, attacks: [], abilities: {str: 15,dex: 12,con: 14,int: 10,wis: 10,cha: 10} });
+    const onSquare = vi.fn<(pos: Position) => void>(), onToken = vi.fn<(id: string) => void>();
+    board.update({ ...baseProps, onSquare, onToken, canDragCurrent: false, combat: {...baseProps.combat, combatants:[hero]} as CombatState });
+    const minis = (board as unknown as {minis: Map<string, {root: THREE.Group; status: THREE.Sprite}>}).minis;
+    const mini = minis.get(hero.id)!;
+    inspect.scene.updateMatrixWorld(true);
+    const label = mini.status.getWorldPosition(new THREE.Vector3());
+    const screenPt = projectToScreen(label, inspect.camera);
+    pointer("pointerdown", screenPt.x, screenPt.y, {kind});
+    pointer("pointerup", screenPt.x, screenPt.y, {kind, buttons:0});
+    expect(onToken).not.toHaveBeenCalled();
+    expect(onSquare).toHaveBeenCalled();
+    const tokenPt = projectToScreen(mini.root.position, inspect.camera);
+    pointer("pointerdown", tokenPt.x, tokenPt.y, {kind});
+    pointer("pointerup", tokenPt.x, tokenPt.y, {kind, buttons:0});
+    expect(onToken).toHaveBeenCalledWith(hero.id);
+  });
+
   it("paints custom finishes and per-die overrides across d20 and damage dice, and updates when customization changes", () => {
     const customization = {
       all: {

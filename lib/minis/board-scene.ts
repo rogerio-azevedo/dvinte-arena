@@ -18,7 +18,7 @@ import {
 import { getCatalogItem } from "@/lib/data/srd";
 import { publicAc } from "@/lib/rules/combat/engine";
 import { formatMeters } from "@/lib/rules/combat/log-text";
-import { hasCondition, isOutOfFight } from "@/lib/rules/conditions";
+import { isOutOfFight } from "@/lib/rules/conditions";
 import {
   combatantElevationFeet,
   elevationAt,
@@ -122,6 +122,7 @@ import type { BoardObstacle } from "@/lib/dice3d/throw";
 
 export type { BoardDiceState };
 
+import { isDefeatedForDisplay } from "@/lib/game/hp-display";
 import type { FallImpactFootprint } from "@/lib/rules/combat/fall-impact";
 
 export interface BoardPathPreview {
@@ -141,6 +142,8 @@ export interface BoardExplorationMarker {
 
 export interface BoardSceneProps {
   combat: CombatState;
+  /** IDs from current viewer-projected combat, before presentation HP delay. Never an unprojected enemy list. */
+  defeatedVisualIds?: readonly string[];
   /** Visual only: never persisted and never determines collision or legality. */
   scenePreset?: BoardScenePreset;
   /** Custom campaign map visual layers (walls, interactive doors, KayKit props, R2 background). */
@@ -331,7 +334,7 @@ function isGone(c: Combatant): boolean {
 }
 
 export function isPermanentlyDead(c: Combatant): boolean {
-  return hasCondition(c, "dead") || c.hp <= -10 || (c.kind === "monster" && c.hp <= 0);
+  return isDefeatedForDisplay(c);
 }
 
 export class BoardScene {
@@ -632,7 +635,7 @@ export class BoardScene {
     for (const mini of this.minis.values()) {
       if (!mini.root.visible) continue;
       const combatant = this.props.combat.combatants.find((c) => c.id === mini.id);
-      if (combatant && isPermanentlyDead(combatant)) continue;
+      if (combatant && this.isVisualDefeated(combatant)) continue;
       const world = mini.root.position.clone();
       world.y += mini.height * 0.45;
       const projected = world.project(this.camera);
@@ -1761,6 +1764,8 @@ export class BoardScene {
     );
     status.position.y = BASE_HEIGHT + elevation + visualHeight + 0.3;
     status.renderOrder = 5;
+    // Floating name/PV is decorative, never an occluding hit target.
+    status.raycast = () => {};
 
     root.add(base, ring, turnRing, facingMark, figure, status);
     root.traverse((child) => {
@@ -2009,18 +2014,16 @@ export class BoardScene {
     });
   }
 
+  private isVisualDefeated(combatant: Combatant): boolean {
+    return this.props.defeatedVisualIds
+      ? this.props.defeatedVisualIds.includes(combatant.id)
+      : isPermanentlyDead(combatant);
+  }
+
   /** Presentation only. A corpse stays in the scene; its chrome is not tied
    * to an animation promise or holdFalls, and our own fallen units keep PV/name. */
   private syncCorpseChrome(mini: Mini, combatant: Combatant): boolean {
-    // Mesa GM may mask a living, sleeping/petrified enemy's HP as zero.
-    // The explicit dead condition still wins; an ambiguous visual proxy is
-    // not enough to hide a living incapacitated enemy's name or condition.
-    const livingDown = Boolean(combatant.restraint) ||
-      combatant.conditions.some((condition) =>
-        ["sleeping", "unconscious", "dying", "stable", "petrified", "paralyzed", "prone", "grappled", "disabled"].includes(condition));
-    const definitelyDefeated = hasCondition(combatant, "dead") || combatant.hp <= -10 ||
-      (combatant.kind === "monster" && combatant.hp <= 0 && !livingDown);
-    const hide = combatant.team !== (this.props.viewerTeam ?? "party") && definitelyDefeated;
+    const hide = combatant.team !== (this.props.viewerTeam ?? "party") && this.isVisualDefeated(combatant);
     mini.base.visible = !hide;
     mini.ring.visible = !hide;
     mini.facingMark.visible = !hide;
@@ -2111,8 +2114,9 @@ export class BoardScene {
     }
 
     const holdFalls = Boolean(this.props.holdFalls) || pendingAttack;
-    const dead = isPermanentlyDead(combatant);
-    if (isGone(combatant) && !holdFalls && !mini.fallen) {
+    const dead = this.isVisualDefeated(combatant);
+    const gone = isGone(combatant) || dead;
+    if (gone && !holdFalls && !mini.fallen) {
       if (!this.primed) {
         mini.fallen = true;
         mini.posedDeath = true;
@@ -2122,7 +2126,7 @@ export class BoardScene {
       } else if (!this.fxRunning) {
         void this.fall(mini, dead);
       }
-    } else if (!isGone(combatant) && mini.fallen && !holdFalls) {
+    } else if (!gone && mini.fallen && !holdFalls) {
       this.standUp(mini);
     }
     const hideCorpseChrome = this.syncCorpseChrome(mini, combatant);
@@ -2392,6 +2396,7 @@ export class BoardScene {
         overridePos,
       );
       mini.root.visible = display.visible;
+      this.syncCorpseChrome(mini, combatant);
 
       if (display.darkvisionTinted !== mini.darkvisionTinted) {
         mini.darkvisionTinted = display.darkvisionTinted;
@@ -3660,7 +3665,7 @@ export class BoardScene {
       .filter((mini) => {
         if (!mini.root.visible) return false;
         const unit = byId.get(mini.id);
-        return !(unit && isPermanentlyDead(unit));
+        return !(unit && this.isVisualDefeated(unit));
       })
       .map((mini) => mini.root);
     if (roots.length === 0) return null;

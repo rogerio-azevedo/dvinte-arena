@@ -386,6 +386,7 @@ export function ArenaClient({
   const {
     view,
     displayCombat,
+    defeatedVisualIds,
     boardDice,
     zone,
     muted,
@@ -1455,6 +1456,7 @@ export function ArenaClient({
             <ArenaBoard3D
               onReady={bindBoard}
               combat={displayCombat}
+              defeatedVisualIds={defeatedVisualIds}
               scenePreset={scenePreset}
               sceneMode={postCombatMode ? "exploration" : "combat"}
               vision={effectiveVision}

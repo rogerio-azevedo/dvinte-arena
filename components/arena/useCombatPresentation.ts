@@ -21,7 +21,7 @@ import {
   positionsBeforePlayback,
   unseenEventsForPlayback,
 } from "@/lib/game/dice-feed";
-import { withDisplayedHp, withDisplayedPositions } from "@/lib/game/hp-display";
+import { isDefeatedForDisplay, withDisplayedHp, withDisplayedPositions } from "@/lib/game/hp-display";
 import type { CombatState } from "@/lib/rules/types";
 import { useDiceFeed } from "./useDiceFeed";
 
@@ -100,6 +100,13 @@ export function useCombatPresentation({
   const unseenEvents = useMemo(
     () => unseenEventsForPlayback(combat.log, view.logSeen, view.seqSeen),
     [combat.log, view.logSeen, view.seqSeen],
+  );
+
+  // The playback HP layer may temporarily hold an earlier positive value.
+  // Chrome/labels must use the current viewer-projected authoritative state.
+  const defeatedVisualIds = useMemo(
+    () => combat.combatants.filter(isDefeatedForDisplay).map(c => c.id),
+    [combat.combatants],
   );
 
   const displayCombat = useMemo(() => {
@@ -239,6 +246,7 @@ export function useCombatPresentation({
   return {
     view,
     displayCombat,
+    defeatedVisualIds,
     boardDice,
     zone,
     muted,

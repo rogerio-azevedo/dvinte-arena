@@ -1,8 +1,16 @@
 import { elevationAt } from "@/lib/rules/terrain";
-import type { CombatState, LastMove, Position, Team } from "@/lib/rules/types";
+import type { Combatant, CombatState, LastMove, Position, Team } from "@/lib/rules/types";
 
 export function showsHpBar(team: Team, viewerTeam: Team = "party"): boolean {
   return team === viewerTeam;
+}
+
+/** Presentation-only: a masked incapacitated enemy is not a confirmed corpse. */
+export function isDefeatedForDisplay(combatant: Combatant): boolean {
+  if (combatant.conditions.includes("dead") || combatant.hp <= -10) return true;
+  const livingDown = Boolean(combatant.restraint) || combatant.conditions.some((condition) =>
+    ["sleeping", "unconscious", "dying", "stable", "petrified", "paralyzed", "prone", "grappled", "disabled"].includes(condition));
+  return combatant.kind === "monster" && combatant.hp <= 0 && !livingDown;
 }
 
 export function withDisplayedHp(

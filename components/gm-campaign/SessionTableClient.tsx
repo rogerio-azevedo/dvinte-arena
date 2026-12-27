@@ -2578,6 +2578,7 @@ function SessionTableLive({
             <ArenaBoard3D
               ref={boardRef}
               combat={boardDisplayCombat}
+              defeatedVisualIds={encounter ? presentation.defeatedVisualIds : undefined}
               scenePreset={
                 encounter ? encounter.scenePreset : snapshot.scene.scenePreset
               }
