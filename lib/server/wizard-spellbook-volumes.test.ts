@@ -3,7 +3,7 @@ import {findCompendiumEntry,listCompendiumEntries} from "@/lib/data/compendium/q
 import type {InventoryItemInstance} from "@/lib/data/compendium/schema";
 import type {CharacterBuild} from "@/lib/rules/types";
 import {
- SPELLBOOK_VOLUME_RULE_VERSION,wizardSpellPages,quoteWizardVolumeInscription,revalidateWizardVolumeQuote,isConfirmedWizardVolumeQuote,publicWizardVolumeQuote,
+ SPELLBOOK_VOLUME_RULE_VERSION,wizardSpellPages,quoteWizardVolumeInscription,revalidateWizardVolumeQuote,isConfirmedWizardVolumeQuote,publicWizardVolumeQuote,deriveLegacyVolumeLayout,previewUnreservedVolumeHold,
  type AuthorizedSpellbookSnapshot,type SpellbookQuoteHost,type WizardVolumeInscriptionInput,type PhysicalSpellbookEntry,type SpellbookVolumesV1,type VerifiedWrittenScrollCircle,
 } from "./wizard-spellbook-volumes";
 function item(instanceId:string,itemId:string,extra:Partial<InventoryItemInstance>={}):InventoryItemInstance{
@@ -141,5 +141,28 @@ describe("C1 physical wizard spellbook volume quote — no inscription",()=>{
   expect(revalidateWizardVolumeQuote(q.input,r,q.host).kind).toBe("manual");
   expect(JSON.stringify(publicWizardVolumeQuote(r))).not.toContain(r.stateFingerprint);
   expect(JSON.stringify(publicWizardVolumeQuote(r))).not.toContain(r.source.instanceId);
+ });
+});
+
+describe("C1B physical metadata, strictly existing repertoire and no reservation",()=>{
+ it("derives existing layout only; explicit normal/empty Blessed, one copy each, no build mutation",()=>{
+  const q=fixture(),before=structuredClone(q.s);
+  const layout={books:[{bookInstanceId:"book-normal",entries:[{spellId:"magic-missile",firstPage:2}]},{bookInstanceId:"book-blessed",entries:[]}]};
+  const p=deriveLegacyVolumeLayout(q.b,q.input.context,layout,"actual-receipt");
+  expect(p).toMatchObject({executable:false,ledger:{revision:1,volumes:[{bookInstanceId:"book-blessed",entries:[]},{bookInstanceId:"book-normal",entries:[{spellId:"magic-missile",firstPage:2,pageCount:1,provenance:{kind:"legacy-import",receiptId:"actual-receipt"}}]}]}});
+  expect(q.s).toEqual(before);
+  expect(deriveLegacyVolumeLayout(q.b,q.input.context,{books:[{bookInstanceId:"invented",entries:layout.books[0]!.entries}]},"receipt")).toBeNull();
+  expect(deriveLegacyVolumeLayout(q.b,q.input.context,{books:[{bookInstanceId:"book-normal",entries:[]}]},"receipt")).toBeNull();
+  expect(deriveLegacyVolumeLayout(q.b,q.input.context,{books:[{bookInstanceId:"book-normal",entries:[{spellId:"fireball",firstPage:1}]}]},"receipt")).toBeNull();
+  expect(deriveLegacyVolumeLayout(q.b,q.input.context,{books:layout.books.map(b=>({...b,entries:layout.books[0]!.entries}))},"receipt")).toBeNull();
+  expect(deriveLegacyVolumeLayout(q.b,q.input.context,{books:[{bookInstanceId:"book-normal",entries:[{spellId:"magic-missile",firstPage:101}]}]},"receipt")).toBeNull();
+  q.b.goldCp!+=1;expect(deriveLegacyVolumeLayout(q.b,q.input.context,layout,"actual-receipt")).toEqual(p);
+  q.b.inventoryInstances![0]!.identified=false;expect(deriveLegacyVolumeLayout(q.b,q.input.context,layout,"actual-receipt")).toBeNull();
+ });
+ it("unreserved hold is derived only from sealed C1 quote; no consumption or reservation",()=>{
+  const q=fixture(),before=structuredClone(q.s),r=q.quote();
+  if(r.kind!=="volume-inscription-preview")throw Error(r.reason);
+  expect(previewUnreservedVolumeHold(r)).toMatchObject({executable:false,reservationActive:false,sourceInstanceId:"scroll-source",destinationBookInstanceId:"book-normal",firstPage:2,lastPage:4,inkCostCp:30000});
+  expect(previewUnreservedVolumeHold(JSON.parse(JSON.stringify(r)))).toBeNull();expect(q.s).toEqual(before);
  });
 });

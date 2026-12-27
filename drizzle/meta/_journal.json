@@ -246,6 +246,13 @@
       "when": 1798353671748,
       "tag": "0034_gm_wizard_downtime",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798354174745,
+      "tag": "0035_gm_wizard_spellbook",
+      "breakpoints": true
     }
   ]
 }

@@ -16,3 +16,4 @@ export * from "./companions";
 export * from "./dice-styles";
 
 export * from "./gm-wizard-downtime";
+export * from "./gm-wizard-spellbook";

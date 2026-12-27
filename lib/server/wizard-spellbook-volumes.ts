@@ -311,3 +311,56 @@ export function publicWizardVolumeQuote(result:Result){
     source:{sourceCircle:result.source.sourceCircle,school:result.source.school,casterLevel:result.source.casterLevel,consumesAt:result.source.consumesAt},
     prerequisites:result.prerequisites};
 }
+
+/** C1B explicit legacy reconciliation. No origin/capacity inference, no item or
+ * repertoire mutation. The host must persist and verify the distinct owner/GM
+ * attestation receipt before this mapping becomes provenance. First slice
+ * maps one copy of each already-known spell only; backups remain manual. */
+export interface LegacyVolumeLayoutInput {
+ books:readonly {bookInstanceId:string;entries:readonly {spellId:string;firstPage:number}[]}[];
+}
+export interface LegacyVolumeLayoutPreview {
+ executable:false;ledger:SpellbookVolumesV1;bookFingerprint:string;ledgerFingerprint:string;
+}
+export function deriveLegacyVolumeLayout(build:CharacterBuild,context:SpellbookContext,layout:LegacyVolumeLayoutInput,receiptId:string):LegacyVolumeLayoutPreview|null{
+ try{
+  if(context.contextType!=="gm_hero"||!context.campaignId||build.id!==context.entityId||build.ownerId!==context.ownerUserId||Object.keys(layout).some(k=>k!=="books")||
+    !receiptId||!Array.isArray(layout.books)||layout.books.length<1||layout.books.length>100||
+    effectiveCasterProgressions(build).filter(p=>p.listId==="wizard"&&p.sourceClassId==="wizard"&&p.caster==="arcane"&&p.casting==="prepared").length!==1||
+    !Array.isArray(build.grimoire?.spellbook))return null;
+  const known=build.grimoire.spellbook.map(canonicalizeSpellId);
+  if(new Set(known).size!==known.length||known.some(id=>{const spell=canonicalWizardSpell(id);return !spell||build.wizardProhibitedSchools?.some(s=>s.trim().toLowerCase()===spell.school.toLowerCase());}))return null;
+  const seenBooks=new Set<string>(),seenSpells=new Set<string>(),books:InventoryItemInstance[]=[],volumes:PhysicalSpellbookVolume[]=[];
+  for(const b of layout.books){
+   if(!b.bookInstanceId||Object.keys(b).some(k=>k!=="bookInstanceId"&&k!=="entries")||seenBooks.has(b.bookInstanceId)||!Array.isArray(b.entries)||b.entries.length>1000)return null;
+   const item=exactInventory(build,b.bookInstanceId,context);
+   if(!item||!bookRule(item.itemId))return null;
+   seenBooks.add(b.bookInstanceId);books.push(structuredClone(item));const entries:PhysicalSpellbookEntry[]=[];
+   for(const e of b.entries){
+    const spell=canonicalWizardSpell(e.spellId);
+    if(Object.keys(e).some(k=>k!=="spellId"&&k!=="firstPage")||!spell||spell.id!==e.spellId||!known.includes(spell.id)||seenSpells.has(spell.id)||!Number.isSafeInteger(e.firstPage)||e.firstPage<1)return null;
+    const circle=spell.levelsByList.wizard!,pageCount=wizardSpellPages(circle)!;
+    seenSpells.add(spell.id);
+    entries.push({spellId:spell.id,progressionId:"wizard",circle,firstPage:e.firstPage,pageCount,provenance:{kind:"legacy-import",receiptId}});
+   }
+   volumes.push({bookInstanceId:b.bookInstanceId,bookItemId:item.itemId as BookItemId,reconciliationReceiptId:receiptId,entries:entries.sort((a,b)=>a.firstPage-b.firstPage)});
+  }
+  if(seenSpells.size!==known.length)return null;
+  const ledger:SpellbookVolumesV1={schemaVersion:1,ruleVersion:SPELLBOOK_VOLUME_RULE_VERSION,context:structuredClone(context),revision:1,unresolvedLegacySpellIds:[],volumes:volumes.sort((a,b)=>a.bookInstanceId.localeCompare(b.bookInstanceId))};
+  if(!inspectLedger({context,build,volumes:ledger,authorized:true,provenanceVerified:false}))return null;
+  return freeze({executable:false,ledger,ledgerFingerprint:hash(ledger),bookFingerprint:hash({context,books:books.sort((a,b)=>a.instanceId.localeCompare(b.instanceId))})});
+ }catch{return null;}
+}
+
+/** Logical hold intent, explicitly NOT a reservation; cannot consume, block,
+ * claim pages, learn or start time. B2b must enforce all writers before any
+ * actual hold exists. A fake/serialized quote cannot mint even this intent. */
+export function previewUnreservedVolumeHold(quote:WizardVolumeInscriptionQuote){
+ if(!isConfirmedWizardVolumeQuote(quote))return null;
+ return freeze({kind:"unreserved-hold-preview" as const,executable:false,reservationActive:false,
+  context:structuredClone(quote.context),quoteFingerprint:quote.quoteFingerprint,stateFingerprint:quote.stateFingerprint,
+  sourceInstanceId:quote.source.instanceId,destinationBookInstanceId:quote.destination.bookInstanceId,
+  firstPage:quote.destination.firstPage,lastPage:quote.destination.lastPage,inkCostCp:quote.destination.inkCostCp,
+  inventoryRevision:quote.expectedInventoryRevision,grimoireRevision:quote.expectedGrimoireRevision,volumeRevision:quote.expectedVolumeRevision,
+ });
+}
