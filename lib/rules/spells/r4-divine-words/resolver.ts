@@ -128,6 +128,20 @@ export function resolveDivineWordProposal(
     });
   };
 
+  const { replayFingerprint, ...proposalBody } = proposal;
+  if (computeDeterministicFingerprint(proposalBody) !== replayFingerprint) {
+    const reason = "Proposta não corresponde ao fingerprint planejado; resolução rejeitada.";
+    const body = {
+      contractVersion: R4_DIVINE_WORDS_CONTRACT_VERSION,
+      proposalId: proposal.proposalId, spellId: proposal.spellId,
+      proposalFingerprint: replayFingerprint,
+      status: "invalid-resolution-input" as const,
+      mutatesEngineState: false as const, spendsResourcesNow: false as const,
+      targets: [], events: [], validationErrors: [reason],
+    };
+    return deepFreeze({ ...body, replayFingerprint: computeDeterministicFingerprint(body) });
+  }
+
   if (proposal.status === "blocked" || proposal.status === "requires-adjudication") {
     pushEvent(
       proposal.status === "blocked" ? "cast-blocked" : "cast-requires-adjudication",
@@ -574,8 +588,9 @@ export function resolveDivineWordProposal(
           reasonPt: `Aguardando teste de Vontade (-4) '${savePlan.rollId}' contra CD ${savePlan.spellSaveDc}.`,
         };
       } else {
-        const willBonus = saveIn.willBonusOverride ?? savePlan.targetWillBonus;
+        const willBonus = savePlan.targetWillBonus;
         if (
+          "willBonusOverride" in saveIn ||
           !Number.isInteger(saveIn.naturalD20) ||
           saveIn.naturalD20 < 1 ||
           saveIn.naturalD20 > 20 ||

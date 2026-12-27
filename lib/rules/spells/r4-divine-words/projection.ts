@@ -9,20 +9,22 @@ import {
   type ProjectedResolvedTarget,
   type ProjectedTargetPlan,
   type ProjectionAudience,
+  type ViewerPerceptionByActorId,
 } from "./types";
 
 /**
  * Projeção segura por audiência para propostas R4-A (Fog of War / alvo desconhecido sem vazamento):
  * - `"gm-host"`: recebe visão autoritativa completa.
- * - `"caster-player"` / `"observer-player"`:
+ * - `"caster-player"` / `"observer-player"`: observer requires a host viewer-local perception map; absent means no targets.
  *   1. Omite completamente alvos não percebidos (`knownToCaster === false`), sem expor ID,
  *      nome, contagem ou existência na área de dispersão.
  *   2. Para alvos percebidos com ficha/atributos desconhecidos, redige DV, tendência, RM,
- *      faixa de DV e plano natal, expondo apenas campos explicitamente divulgados.
+ *      faixa de DV e plano natal, expondo apenas campos explicitamente divulgados. Status agregado é host-managed; resultados puros não são observações confirmadas.
  */
 export function projectDivineWordProposalForAudience(
   proposal: DivineWordProposal,
   audience: ProjectionAudience,
+  viewerPerception?: ViewerPerceptionByActorId,
 ): ProjectedDivineWordProposal {
   if (audience === "gm-host") {
     const targets: ProjectedTargetPlan[] = proposal.targets.map((t) => ({
@@ -54,12 +56,15 @@ export function projectDivineWordProposalForAudience(
   const visibleTargets: ProjectedTargetPlan[] = [];
   for (const t of proposal.targets) {
     const isSelfForCaster = audience === "caster-player" && t.isCasterSelf;
-    if (!isSelfForCaster && !t.perception.knownToCaster) {
+    const perception = audience === "observer-player"
+      ? viewerPerception?.[t.actorId]
+      : t.perception;
+    if (!isSelfForCaster && !perception?.knownToCaster) {
       // Nunca vazar existência, ID, nome ou contagem de alvos ocultos na dispersão
       continue;
     }
 
-    const disclosed = t.perception.disclosedToPlayers ?? {};
+    const disclosed = perception?.disclosedToPlayers ?? {};
     const revealAlignment = isSelfForCaster || disclosed.alignment === true;
     const revealHd = isSelfForCaster || disclosed.hitDice === true;
     const revealSr = isSelfForCaster || disclosed.spellResistance === true;
@@ -71,18 +76,13 @@ export function projectDivineWordProposalForAudience(
       disclosed.spellResistance === true ||
       disclosed.planarOrigin === true;
 
-    const statusSummaryPt =
-      proposal.status === "blocked"
-        ? "Conjuração bloqueada antes da resolução."
-        : proposal.status === "requires-adjudication"
-          ? "Aguardando adjudicação do Mestre."
-          : "Alvo percebido aguardando resolução autoritativa.";
+    const statusSummaryPt = "Aguardando resolução autoritativa.";
 
     visibleTargets.push({
       actorId: t.actorId,
       publicLabelPt: isSelfForCaster
         ? t.labelPt
-        : t.perception.publicLabelPt ?? "Criatura desconhecida",
+        : perception?.publicLabelPt ?? "Criatura desconhecida",
       isCasterSelf: t.isCasterSelf,
       knowledgeState: hasAnyDisclosed ? "known-partial" : "unknown-stats",
       alignment: revealAlignment ? t.effectiveTargetAlignment : undefined,
@@ -98,14 +98,10 @@ export function projectDivineWordProposalForAudience(
     proposalId: proposal.proposalId,
     spellId: proposal.spellId,
     audience,
-    status: proposal.status,
+    // Do not expose an aggregate status dependent on hidden target adjudication.
+    status: "host-managed",
     targets: visibleTargets,
-    publicSummaryPt:
-      proposal.status === "blocked"
-        ? `Proposta bloqueada para ${proposal.spellSpec.nameEn}.`
-        : proposal.status === "requires-adjudication"
-          ? `Proposta para ${proposal.spellSpec.nameEn} aguarda adjudicação do Mestre.`
-          : `Proposta preparada para ${proposal.spellSpec.nameEn} (sem execução nem gasto de recurso).`,
+    publicSummaryPt: "Proposta gerenciada pelo Mestre; nenhum efeito ainda aplicado.",
   });
 }
 
@@ -113,27 +109,23 @@ export function projectDivineWordResolutionForAudience(
   resolution: DivineWordResolution,
   audience: ProjectionAudience,
 ): ProjectedDivineWordResolution {
+  // Pure resolution is a host proposal, not a committed combat observation.
+  // A hidden target can stall all phases; even visible result/count differences
+  // would reveal it. Only the future authoritative state may expose observations.
+  if (audience !== "gm-host") {
+    return deepFreeze({
+      contractVersion: R4_DIVINE_WORDS_CONTRACT_VERSION,
+      proposalId: resolution.proposalId,
+      spellId: resolution.spellId,
+      audience,
+      status: "host-managed",
+      targets: [],
+      publicSummaryPt: "Resolução gerenciada pelo Mestre; resultado depende do estado confirmado.",
+    });
+  }
   const projectedTargets: ProjectedResolvedTarget[] = [];
 
   for (const t of resolution.targets) {
-    const isHost = audience === "gm-host";
-    const isSelfForCaster = audience === "caster-player" && t.isCasterSelf;
-
-    if (!isHost && !isSelfForCaster && !t.perception.knownToCaster) {
-      // Alvo oculto na dispersão: zero vazamento na projeção de jogador
-      continue;
-    }
-
-    const disclosed = t.perception.disclosedToPlayers ?? {};
-    const hasAnyDisclosed =
-      isHost ||
-      isSelfForCaster ||
-      disclosed.alignment === true ||
-      disclosed.hitDice === true ||
-      disclosed.creatureType === true ||
-      disclosed.spellResistance === true ||
-      disclosed.planarOrigin === true;
-
     const observableEffectKinds: DivineWordEffectKind[] = t.mainEffects
       .filter((e) => e.status === "applied-in-proposal")
       .map((e) => e.kind);
@@ -165,16 +157,9 @@ export function projectDivineWordResolutionForAudience(
 
     projectedTargets.push({
       actorId: t.actorId,
-      publicLabelPt:
-        isHost || isSelfForCaster
-          ? t.labelPt
-          : t.perception.publicLabelPt ?? "Criatura desconhecida",
+      publicLabelPt: t.labelPt,
       isCasterSelf: t.isCasterSelf,
-      knowledgeState: isHost
-        ? "full-host"
-        : hasAnyDisclosed
-          ? "known-partial"
-          : "unknown-stats",
+      knowledgeState: "full-host",
       observedStatus,
       observableEffectKinds,
       observedBanishment,
@@ -188,9 +173,6 @@ export function projectDivineWordResolutionForAudience(
     audience,
     status: resolution.status,
     targets: projectedTargets,
-    publicSummaryPt:
-      audience === "gm-host"
-        ? `Resolução de proposta (${resolution.spellId}): status '${resolution.status}', ${projectedTargets.length} alvo(s).`
-        : `Resultado projetado (${resolution.spellId}): status '${resolution.status}'.`,
+    publicSummaryPt: `Resolução de proposta (${resolution.spellId}): status '${resolution.status}', ${projectedTargets.length} alvo(s).`,
   });
 }

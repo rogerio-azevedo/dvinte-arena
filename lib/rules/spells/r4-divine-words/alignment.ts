@@ -274,6 +274,18 @@ export function evaluateCastEligibility(
     });
   }
 
+  // SRD Deafened: verbal components have 20% spell failure; no pre-roll/slot debit
+  // in this pure phase. Only a future host settlement may authorize that check.
+  if (caster.isDeafened === true || caster.isDeafened === "unknown" || caster.isDeafened === undefined) {
+    issues.push({
+      code: "verbal-deafness-check-pending",
+      severity: "adjudication",
+      scope: "cast",
+      messagePt: "Surdez do conjurador exige verificar falha verbal de 20% (ou esclarecer estado auditivo); resolução autoritativa futura, sem rolagem ou débito nesta fase.",
+      srdReference: "SRD 3.5 Deafened / Verbal Components",
+    });
+  }
+
   // 4. Origem (Lista Clérigo / Domínio) e Alinhamento Clerical + Divindade
   const isClericSource =
     castingSource.kind === "cleric-list" || castingSource.kind === "cleric-domain";

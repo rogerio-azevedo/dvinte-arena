@@ -1463,3 +1463,68 @@ describe("R4-A — Dados ausentes adjudicados e projeção sem vazamento (alvo d
     }
   });
 });
+
+describe("R4 independent review — self SR, hidden multiview and deaf verbal", () => {
+  it("does not check the caster's own SR or trust redundant self target snapshot", () => {
+    const caster = makeSyntheticCaster({
+      alignment: "NB",
+      deity: { status: "worships-deity", deityId: "good-synth", alignment: "NB", grantedDomains: ["domain:good"] },
+      spellResistance: { kind: "value", value: 30 },
+    });
+    const req = makeSyntheticRequest({ caster, targets: [makeSyntheticTarget({ actorId: caster.actorId, alignment: "LB", distanceFeet: 500, hitDice: 100 })] });
+    const plan = planDivineWordCast(req);
+    const self = plan.targets.find(t => t.actorId === caster.actorId)!;
+    expect(self.effectiveTargetAlignment).toBe("NB");
+    expect(self.effectiveTargetHd).toBe(caster.hitDice);
+    expect(self.spellResistance.status).toBe("not-needed");
+    expect(plan.phasePlan.phase1SpellResistance.some(x => x.targetActorId === caster.actorId)).toBe(false);
+    expect(self.mainEffects.map(e => e.kind)).toEqual(["deafened"]);
+  });
+
+  it("projects identical proposals and uncommitted outcomes when unknown hidden actor stalls host", () => {
+    const visible = makeSyntheticTarget({ actorId: "visible", perception: { knownToCaster: true, publicLabelPt: "Visible" } });
+    const hidden = makeSyntheticTarget({ actorId: "hidden", hitDice: undefined, perception: { knownToCaster: false } });
+    const clean = planDivineWordCast(makeSyntheticRequest({ targets: [visible] }));
+    const obscured = planDivineWordCast(makeSyntheticRequest({ targets: [visible, hidden] }));
+    expect(clean.status).toBe("ready-for-resolution");
+    expect(obscured.status).toBe("requires-adjudication");
+    for (const audience of ["caster-player", "observer-player"] as const) {
+      expect(projectDivineWordProposalForAudience(clean, audience)).toEqual(projectDivineWordProposalForAudience(obscured, audience));
+      expect(projectDivineWordResolutionForAudience(resolveDivineWordProposal(clean), audience)).toEqual(projectDivineWordResolutionForAudience(resolveDivineWordProposal(obscured), audience));
+    }
+    expect(projectDivineWordProposalForAudience(clean, "observer-player").targets).toEqual([]);
+    const independentViewer = projectDivineWordProposalForAudience(clean, "observer-player", {
+      visible: { knownToCaster: true, publicLabelPt: "Observer view" },
+    });
+    expect(independentViewer.targets.map(t => t.publicLabelPt)).toEqual(["Observer view"]);
+    expect(independentViewer.targets[0]!.alignment).toBeUndefined();
+    expect(projectDivineWordProposalForAudience(clean, "gm-host").status).toBe("ready-for-resolution");
+  });
+
+  it("deaf or unverified verbal caster requires host 20 percent failure gate pre-resource", () => {
+    for (const isDeafened of [true, "unknown", undefined] as const) {
+      const plan = planDivineWordCast(makeSyntheticRequest({ caster: makeSyntheticCaster({ isDeafened }) }));
+      expect(plan.status).toBe("requires-adjudication");
+      expect(plan.issues.some(x => x.code === "verbal-deafness-check-pending")).toBe(true);
+      expect(plan.resourceCommitment.mustNotSpendResources).toBe(true);
+      expect(plan.phasePlan.phase1SpellResistance).toEqual([]);
+    }
+  });
+});
+
+it("R4 independent review: frozen Will bonus, missing host snapshot and tampered plan cannot settle", () => {
+  const target = makeSyntheticTarget({ actorId: "extra", homePlaneId: "abyss", willSaveBonus: 6 });
+  const req = makeSyntheticRequest({ targets: [target] });
+  const plan = planDivineWordCast(req);
+  expect(plan.status).toBe("ready-for-resolution");
+  expect(plan.phasePlan.phase2BanishmentWillSaves[0]?.targetWillBonus).toBe(6);
+  const missing = planDivineWordCast({ ...req, targets: [{ ...target, willSaveBonus: undefined }] });
+  expect(missing.status).toBe("requires-adjudication");
+  expect(missing.phasePlan.phase2BanishmentWillSaves).toEqual([]);
+  const tampered = { ...plan, effectiveCasterLevel: 100 };
+  expect(resolveDivineWordProposal(tampered).status).toBe("invalid-resolution-input");
+  const result = resolveDivineWordProposal(plan, {
+    banishmentWillSaves: { "will-banish:extra": { naturalD20: 2, willBonusOverride: 100 } as {naturalD20: number} },
+  });
+  expect(result.status).toBe("invalid-resolution-input");
+});

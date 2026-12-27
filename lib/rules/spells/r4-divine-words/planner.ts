@@ -105,8 +105,7 @@ export function classifyDivineWordHdBand(
 function defaultPerception(target: DivineWordTargetInput): TargetPerceptionInput {
   if (target.perception) return target.perception;
   return {
-    knownToCaster: true,
-    publicLabelPt: target.labelPt,
+    knownToCaster: false,
   };
 }
 
@@ -404,6 +403,16 @@ function evaluateBanishmentForTarget(params: {
     };
   }
 
+  if (!Number.isInteger(target.willSaveBonus)) {
+    issues.push({
+      code: "missing-will-save-bonus-for-banishment",
+      severity: "adjudication", scope: "banishment", targetActorId: target.actorId,
+      messagePt: "Bônus de Vontade real precisa ser congelado pelo host antes da resolução.",
+      srdReference: "SRD 3.5 Divine Words / Will Save",
+    });
+    return { ...base, status: "requires-adjudication", reasonCode: "missing-will-save-bonus", reasonPt: "Bônus de Vontade ausente; exige adjudicação.", srdReference: "SRD 3.5 Divine Words / Will Save" };
+  }
+
   return {
     ...base,
     status: "applicable",
@@ -425,7 +434,7 @@ function evaluateSingleTarget(params: {
   const { target, autoIncludedCasterSelf, request, spec, effectiveCasterLevel } = params;
   const perception = defaultPerception(target);
   const issues: RuleIssue[] = [];
-  const isCasterSelf = Boolean(target.isCasterSelf || target.actorId === request.caster.actorId);
+  const isCasterSelf = target.actorId === request.caster.actorId;
 
   const notApplicableBanishment = (reasonCode: string, reasonPt: string): TargetBanishmentPlan => ({
     status: "not-applicable",
@@ -829,7 +838,10 @@ function evaluateSingleTarget(params: {
   }
 
   const srInput = target.spellResistance;
-  if (!srInput || srInput.kind === "unknown") {
+  if (isCasterSelf) {
+    // SRD Spell Resistance: a creature’s RM never interferes with its own spells.
+    spellResistancePlan = { status: "not-needed", targetSr: 0, reasonPt: "RM própria não interfere na própria magia." };
+  } else if (!srInput || srInput.kind === "unknown") {
     issues.push({
       code: "missing-spell-resistance",
       severity: "adjudication",
@@ -954,7 +966,7 @@ export function planDivineWordCast(request: DivineWordCastRequest): DivineWordPr
     // Garante inclusão do próprio conjurador na área (0 pés, sem autoexcluir)
     const hasExplicitSelf = request.targets.some((t) => t.actorId === request.caster.actorId);
     const orderedInputs: Array<{ input: DivineWordTargetInput; autoSelf: boolean }> =
-      request.targets.map((input) => ({ input, autoSelf: false }));
+      request.targets.map((input) => ({ input: input.actorId === request.caster.actorId ? buildAutoIncludedCasterTarget(request) : input, autoSelf: false }));
     if (!hasExplicitSelf) {
       orderedInputs.unshift({
         input: buildAutoIncludedCasterTarget(request),

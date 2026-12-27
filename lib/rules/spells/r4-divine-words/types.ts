@@ -557,7 +557,6 @@ export interface SrRollOutcomeInput {
 
 export interface WillSaveRollOutcomeInput {
   readonly naturalD20: number;
-  readonly willBonusOverride?: number;
 }
 
 export interface VariableRollOutcomeInput {
@@ -691,6 +690,9 @@ export interface DivineWordResolution {
 }
 
 export type ProjectionAudience = "gm-host" | "caster-player" | "observer-player";
+/** Host-provided viewer-local knowledge. Missing observer context is fail-closed. */
+export type ViewerPerceptionByActorId = Readonly<Record<string, TargetPerceptionInput>>;
+
 
 export interface ProjectedTargetPlan {
   readonly actorId: string;
@@ -709,7 +711,7 @@ export interface ProjectedDivineWordProposal {
   readonly proposalId: string;
   readonly spellId: DivineWordSpellId;
   readonly audience: ProjectionAudience;
-  readonly status: ProposalStatus;
+  readonly status: ProposalStatus | "host-managed";
   readonly targets: readonly ProjectedTargetPlan[];
   readonly publicSummaryPt: string;
 }
@@ -734,7 +736,7 @@ export interface ProjectedDivineWordResolution {
   readonly proposalId: string;
   readonly spellId: DivineWordSpellId;
   readonly audience: ProjectionAudience;
-  readonly status: ResolutionStatus;
+  readonly status: ResolutionStatus | "host-managed";
   readonly targets: readonly ProjectedResolvedTarget[];
   readonly publicSummaryPt: string;
 }
