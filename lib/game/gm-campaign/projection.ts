@@ -325,6 +325,9 @@ export function projectCombatForPlayer(
           Object.entries(cloned.attackSequence.rendHitsByTarget).filter(([id]) => !hiddenUnitIds.has(id)),
         );
       }
+      if (cloned.attackSequence?.rendHitAttackIdsByTarget) {
+        cloned.attackSequence.rendHitAttackIdsByTarget = Object.fromEntries(Object.entries(cloned.attackSequence.rendHitAttackIdsByTarget).filter(([id]) => !hiddenUnitIds.has(id)));
+      }
       if (cloned.attackSequence?.rendTriggeredTargets) {
         cloned.attackSequence.rendTriggeredTargets = cloned.attackSequence.rendTriggeredTargets.filter(
           (id) => !hiddenUnitIds.has(id),

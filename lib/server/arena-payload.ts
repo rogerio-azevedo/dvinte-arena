@@ -344,6 +344,11 @@ function projectPvpCombatForViewer(
             ),
           );
         }
+        if (cloned.attackSequence?.rendHitAttackIdsByTarget) {
+          cloned.attackSequence.rendHitAttackIdsByTarget = Object.fromEntries(
+            Object.entries(cloned.attackSequence.rendHitAttackIdsByTarget).filter(([id]) => !hiddenEnemyIds.has(id)),
+          );
+        }
         if (cloned.attackSequence?.rendTriggeredTargets) {
           cloned.attackSequence.rendTriggeredTargets =
             cloned.attackSequence.rendTriggeredTargets.filter((id) => !hiddenEnemyIds.has(id));
@@ -606,7 +611,16 @@ function projectPveCombatForViewer(
         value.includes(u.id) ||
         (u.name.length >= 3 && !visibleNames.has(u.name) && value.includes(u.name)),
     );
-  const projectedCombatants = combatants.filter((c) => !hiddenEnemyIds.has(c.id));
+  const projectedCombatants = combatants.filter((c) => !hiddenEnemyIds.has(c.id)).map((c) => {
+    const cloned = structuredClone(c);
+    if (cloned.attackSequence?.rendHitsByTarget) cloned.attackSequence.rendHitsByTarget = Object.fromEntries(
+      Object.entries(cloned.attackSequence.rendHitsByTarget).filter(([id]) => !hiddenEnemyIds.has(id)));
+    if (cloned.attackSequence?.rendHitAttackIdsByTarget) cloned.attackSequence.rendHitAttackIdsByTarget = Object.fromEntries(
+      Object.entries(cloned.attackSequence.rendHitAttackIdsByTarget).filter(([id]) => !hiddenEnemyIds.has(id)));
+    if (cloned.attackSequence?.rendTriggeredTargets) cloned.attackSequence.rendTriggeredTargets =
+      cloned.attackSequence.rendTriggeredTargets.filter((id) => !hiddenEnemyIds.has(id));
+    return cloned;
+  });
   const visibleIds = new Set(projectedCombatants.map((c) => c.id));
   const projectedInitiative = (combat.initiative ?? []).filter((entry) => visibleIds.has(entry.id));
   const currentId = combat.initiative?.[combat.turnIndex]?.id;

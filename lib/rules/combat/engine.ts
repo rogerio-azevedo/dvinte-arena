@@ -2858,10 +2858,14 @@ function nextHoldId(state: CombatState): string {
   return `hold-${seq}`;
 }
 
+function usesVersionedTransformedAbilities(state: CombatState, actor: Combatant): boolean {
+  return state.transformationAbilityVersion === "srd-ex-trigger-v1" &&
+    actor.activeTransformation?.extraordinaryAbilityVersion === "srd-ex-trigger-v1" &&
+    !actor.companionMeta;
+}
+
 function effectiveTransformedTriggerSpec(state: CombatState, actor: Combatant, spec: AbilitySpec): AbilitySpec {
-  if (state.transformationAbilityVersion !== "srd-ex-trigger-v1" ||
-      actor.activeTransformation?.extraordinaryAbilityVersion !== "srd-ex-trigger-v1" ||
-      actor.companionMeta) return spec;
+  if (!usesVersionedTransformedAbilities(state, actor)) return spec;
   return resolveTransformedAbilitySpecAtTrigger(spec, actor).resolvedSpec;
 }
 
@@ -4461,6 +4465,8 @@ function resolveNaturalFullAttack(
 
   const rendSpec = findRendAbility(actor);
   const rendHitsByTarget = new Map<string, number>();
+  const distinctRendHitsByTarget = new Map<string, Set<string>>();
+  const distinctRend = usesVersionedTransformedAbilities(state, actor);
 
   const usedSlots = new Set<string>();
   for (const step of steps) {
@@ -4508,7 +4514,16 @@ function resolveNaturalFullAttack(
       (!rendSpec.attackIds || rendSpec.attackIds.includes(attack.id)) &&
       state.log.slice(mark).some((e) => e.type === "hit" && e.actorId === actor.id && e.targetId === target!.id)
     ) {
-      rendHitsByTarget.set(target.id, (rendHitsByTarget.get(target.id) ?? 0) + 1);
+      if (distinctRend) {
+        // An extra slot/haste/duplicate profile never counts as a second claw.
+        if (!rendSpec.attackIds?.includes(attack.id) || attack.id.startsWith("morphic-")) continue;
+        const ids = distinctRendHitsByTarget.get(target.id) ?? new Set<string>();
+        ids.add(attack.id);
+        distinctRendHitsByTarget.set(target.id, ids);
+        rendHitsByTarget.set(target.id, ids.size);
+      } else {
+        rendHitsByTarget.set(target.id, (rendHitsByTarget.get(target.id) ?? 0) + 1);
+      }
     }
   }
 
@@ -4618,7 +4633,16 @@ function recordNaturalRendProgress(
     .some((e) => e.type === "hit" && e.actorId === actor.id && e.targetId === target.id);
   if (!hitTarget) return;
   const hits = { ...(seq.rendHitsByTarget ?? {}) };
-  const nextCount = (hits[target.id] ?? 0) + 1;
+  let nextCount = (hits[target.id] ?? 0) + 1;
+  if (usesVersionedTransformedAbilities(state, actor)) {
+    if (!rendSpec.attackIds?.includes(attack.id) || attack.id.startsWith("morphic-")) return;
+    const byTarget = { ...(seq.rendHitAttackIdsByTarget ?? {}) };
+    const ids = new Set(byTarget[target.id] ?? []);
+    ids.add(attack.id);
+    byTarget[target.id] = [...ids];
+    seq.rendHitAttackIdsByTarget = byTarget;
+    nextCount = ids.size;
+  }
   hits[target.id] = nextCount;
   seq.rendHitsByTarget = hits;
   const triggered = seq.rendTriggeredTargets ?? [];

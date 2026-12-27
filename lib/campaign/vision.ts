@@ -509,6 +509,9 @@ export function projectCampaignCombatForViewer(input: {
       if (cloned.restraint && hiddenIds.has(cloned.restraint.binderId)) cloned.restraint.binderId = "origem-oculta";
       if (cloned.attackSequence?.rendHitsByTarget) cloned.attackSequence.rendHitsByTarget = Object.fromEntries(
         Object.entries(cloned.attackSequence.rendHitsByTarget).filter(([id])=>!hiddenIds.has(id)));
+      if (cloned.attackSequence?.rendHitAttackIdsByTarget) {
+        cloned.attackSequence.rendHitAttackIdsByTarget = Object.fromEntries(Object.entries(cloned.attackSequence.rendHitAttackIdsByTarget).filter(([id]) => !hiddenIds.has(id)));
+      }
       if (cloned.attackSequence?.rendTriggeredTargets) cloned.attackSequence.rendTriggeredTargets = cloned.attackSequence.rendTriggeredTargets.filter(id=>!hiddenIds.has(id));
       if (cloned.tempHpSources) cloned.tempHpSources = cloned.tempHpSources.filter(source=>!referencesHidden(JSON.stringify(source)));
       return cloned;

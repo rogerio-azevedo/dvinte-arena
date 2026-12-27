@@ -1900,3 +1900,68 @@ describe("Fase B1 — stats efetivos em gatilho real e versionamento", () => {
     }
   });
 });
+
+describe("Fase B2 — Rend por membros distintos e Bote verificado", () => {
+  test("duplicated attack profile in distinct slots cannot trigger Rend, manual and batch", () => {
+    const hero = makePolymorphCaster({ id: "b2-troll", level: 13, casterLevel: 13, bab: 30 });
+    const base = startCombat({ transformationAbilityVersion:"srd-ex-trigger-v1", seed:41, party:[hero], monsters:[makeTargetEnemy({id:"b2-foe",position:{x:6,y:4},hp:500})], map:openMap() });
+    const actor=base.combatants.find(c=>c.id===hero.id)!;
+    expect(applyTransformationToCombatant(base,actor,{sourceKind:"polymorph",formId:"troll",casterLevel:13,casterActorId:actor.id}).ok).toBe(true);
+    // Synthetic repeated-member slot (e.g. future extra attack). IDs of slots differ,
+    // but the left claw itself is the same. Rend requires left and right.
+    actor.naturalSlots!.push({...actor.naturalSlots!.find(s=>s.attackId==="claw-left")!,id:"extra-left"});
+    base.turnIndex=base.initiative.findIndex(x=>x.id===actor.id);
+    const batch=applyAction(base,{type:"full-attack",actorId:actor.id,targetId:"b2-foe",sequence:[
+      {slotId:"claw-left",attackId:"claw-left",targetId:"b2-foe"},
+      {slotId:"extra-left",attackId:"claw-left",targetId:"b2-foe"},
+    ]});
+    expect(batch.log.filter(e=>e.type==="hit"&&e.targetId==="b2-foe")).toHaveLength(2);
+    expect(batch.log.filter(e=>e.sourceAbilityId==="troll-rend")).toHaveLength(0);
+    const first=applyAction(base,{type:"attack",actorId:actor.id,targetId:"b2-foe",attackId:"claw-left"});
+    const second=applyAction(first,{type:"attack",actorId:actor.id,targetId:"b2-foe",attackId:"claw-left"});
+    expect(second.log.filter(e=>e.sourceAbilityId==="troll-rend")).toHaveLength(0);
+    const third=applyAction(second,{type:"attack",actorId:actor.id,targetId:"b2-foe",attackId:"claw-right"});
+    expect(third.log.filter(e=>e.sourceAbilityId==="troll-rend")).toHaveLength(1);
+  });
+  test("Bote of verified Deinonychus only grants full attack after legal charge", () => {
+    const hero=combatantFromBuild(makeDruidBuild({id:"b2-deino",druidLevel:8}),{x:2,y:4});
+    hero.bab=30;hero.initiativeBonus=50;
+    const foe=makeTargetEnemy({id:"b2-far",position:{x:8,y:4},hp:500});
+    const state=startCombat({transformationAbilityVersion:"srd-ex-trigger-v1", seed:41,party:[hero],monsters:[foe],map:openMap()});
+    const actor=state.combatants.find(c=>c.id===hero.id)!;
+    expect(applyTransformationToCombatant(state,actor,{sourceKind:"wild-shape",formId:"deinonychus"}).ok).toBe(true);
+    state.turnIndex=state.initiative.findIndex(x=>x.id===actor.id);
+    const charge=getLegalActions(state).find(a=>a.type==="charge" && a.targetId===foe.id);
+    expect(charge).toBeDefined();
+    const result=applyAction(state,charge!);
+    expect(result.log.filter(e=>e.sourceAbilityId==="deinonychus-pounce")).toHaveLength(1);
+    expect(result.log.filter(e=>(e.type==="hit"||e.type==="miss")&&e.actorId===actor.id)).toHaveLength(actor.naturalSlots!.length);
+    const near=structuredClone(state);
+    near.combatants.find(c=>c.id===foe.id)!.position={x:3,y:4};
+    const normal=applyAction(near,{type:"attack",actorId:actor.id,targetId:foe.id,attackId:actor.attacks[0]!.id});
+    expect(normal.log.some(e=>e.sourceAbilityId==="deinonychus-pounce")).toBe(false);
+    expect(normal.log.filter(e=>(e.type==="hit"||e.type==="miss")&&e.actorId===actor.id)).toHaveLength(1);
+  });
+});
+
+test("B2 ledger Rend de alvo que se tornou oculto não vaza na Arena PvE nem PvP", async()=>{
+  const {arenaPayload,computeHiddenEnemyIdsForArenaViewer}=await import("@/lib/server/arena-payload");
+  const hero=makePolymorphCaster({id:"qa-fog-troll",level:13,casterLevel:13,bab:30});hero.ownerId="qa-viewer";
+  const visible=makeTargetEnemy({id:"qa-visible",position:{x:6,y:4},hp:500});
+  const hidden=makeTargetEnemy({id:"qa-hidden-rend",position:{x:8,y:4},hp:500});
+  hidden.activeEffects=[{id:"qa-hidden-effect",effectSpecId:"spell:invisibility",appliedRound:1,durationRounds:10,remainingRounds:10,conditions:[],label:"Invisibilidade"}];
+  const base=startCombat({transformationAbilityVersion:"srd-ex-trigger-v1",seed:41,party:[hero],monsters:[visible,hidden],map:openMap()});
+  const actor=base.combatants.find(c=>c.id===hero.id)!;
+  expect(applyTransformationToCombatant(base,actor,{sourceKind:"polymorph",formId:"troll",casterLevel:13,casterActorId:actor.id}).ok).toBe(true);
+  base.turnIndex=base.initiative.findIndex(x=>x.id===actor.id);
+  const state=applyAction(base,{type:"attack",actorId:actor.id,targetId:visible.id,attackId:"claw-left"});
+  const seq=state.combatants.find(c=>c.id===actor.id)!.attackSequence!;
+  expect(seq).toBeDefined();
+  seq.rendHitAttackIdsByTarget={ [visible.id]:["claw-left"],[hidden.id]:["claw-left","claw-right"] };
+  expect(computeHiddenEnemyIdsForArenaViewer(state,hero.ownerId!).has(hidden.id)).toBe(true);
+  for(const mode of ["multiplayer","pvp"] as const){
+    const dto=arenaPayload({id:"qa-arena",title:"QA",mode,stage:1,seed:41,builds:[],combat:state,log:[],version:1,settledStage:null,reward:null,damageHistory:{},trades:[],updatedAt:new Date(0)},hero.ownerId!);
+    expect(JSON.stringify(dto)).not.toContain(hidden.id);
+    expect(dto.combat.combatants.find(c=>c.id===actor.id)!.attackSequence?.rendHitAttackIdsByTarget).toEqual({[visible.id]:["claw-left"]});
+  }
+});

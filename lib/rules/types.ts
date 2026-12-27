@@ -973,6 +973,8 @@ export interface CombatAttackSequence {
   usedNaturalSlotIds?: string[];
   /** Acertos acumulados por alvo para disparar Dilacerar (Rend) na sequência manual natural. */
   rendHitsByTarget?: Record<string, number>;
+  /** Versioned transformed Rend: distinct canonical attack IDs per target, never count duplicated claw. */
+  rendHitAttackIdsByTarget?: Record<string, string[]>;
   /** Alvos que já receberam dano de Dilacerar (Rend) nesta sequência. */
   rendTriggeredTargets?: string[];
   /** Verdadeiro quando um lote automático parou após derrubar o alvo deixando golpes remanescentes para escolha. */
