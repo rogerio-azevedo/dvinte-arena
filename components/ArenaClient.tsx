@@ -51,6 +51,8 @@ import {
   attackChoiceAvailable,
   matchesAttackChoice,
   readySpells,
+  resolveReadyPreparedEntryId,
+  matchesReadyPreparedSlot,
   type ActionMode,
   type AttackChoice,
   type SpellCastOptions,
@@ -335,16 +337,12 @@ export function ArenaClient({
           : mode === "move" && moveBlocked && canAttack
             ? "attack"
             : mode;
+  const resolvedSpellEntryId = resolveReadyPreparedEntryId(actor, spellId, spellEntryId);
+  // A stale explicit occurrence must not silently spend a different prepared slot.
   const effectiveSpellId =
-    spellId && actorReadySpells.some((entry) => entry.id === spellId) ? spellId : null;
-  const effectiveSpellEntryId =
-    effectiveSpellId &&
-    spellEntryId &&
-    actorReadySpells.some(
-      (entry) => entry.id === effectiveSpellId && entry.preparedEntryId === spellEntryId,
-    )
-      ? spellEntryId
-      : null;
+    spellId && actorReadySpells.some((entry) => entry.id === spellId) &&
+    (!spellEntryId || resolvedSpellEntryId) ? spellId : null;
+  const effectiveSpellEntryId = effectiveSpellId ? resolvedSpellEntryId : null;
   const activeAttackChoice = attackChoiceAvailable(legal, attackChoice) ? attackChoice : "normal";
   const activeDamageMode: "lethal" | "nonlethal" =
     damageMode === "nonlethal" && legal.some((action) => action.damageMode === "nonlethal")
@@ -981,7 +979,7 @@ export function ArenaClient({
     }
     if (effectiveMode === "cast" && effectiveSpellId) {
       const matchesSlot = (a: CombatAction) =>
-        effectiveSpellEntryId ? a.preparedEntryId === effectiveSpellEntryId : !a.preparedEntryId;
+        matchesReadyPreparedSlot(actor, effectiveSpellEntryId, a);
       const defensive =
         legal.find(
           (a) =>
@@ -992,7 +990,7 @@ export function ArenaClient({
             matchesSlot(a),
         ) ??
         legal.find(
-          (a) => a.type === "cast" && a.spellId === effectiveSpellId && a.targetId === id && a.defensive,
+          (a) => a.type === "cast" && a.spellId === effectiveSpellId && a.targetId === id && a.defensive && (!effectiveSpellEntryId || matchesSlot(a)),
         );
       const plain =
         legal.find(
@@ -1004,7 +1002,7 @@ export function ArenaClient({
             matchesSlot(a),
         ) ??
         legal.find(
-          (a) => a.type === "cast" && a.spellId === effectiveSpellId && a.targetId === id && !a.defensive,
+          (a) => a.type === "cast" && a.spellId === effectiveSpellId && a.targetId === id && !a.defensive && (!effectiveSpellEntryId || matchesSlot(a)),
         );
       const cast = activeDefensiveCast ? (defensive ?? plain) : plain;
       if (cast) {
@@ -1386,7 +1384,7 @@ export function ArenaClient({
         setSpellId(id);
         setSpellEntryId(preparedEntryId ?? null);
         const matchesSlot = (a: CombatAction) =>
-          preparedEntryId ? a.preparedEntryId === preparedEntryId : !a.preparedEntryId;
+          matchesReadyPreparedSlot(actor, preparedEntryId ?? null, a);
         const selfDef =
           legal.find(
             (a) =>
@@ -1397,7 +1395,7 @@ export function ArenaClient({
               matchesSlot(a),
           ) ??
           legal.find(
-            (a) => a.type === "cast" && a.spellId === id && a.targetId === actor?.id && a.defensive,
+            (a) => a.type === "cast" && a.spellId === id && a.targetId === actor?.id && a.defensive && (!preparedEntryId || matchesSlot(a)),
           );
         const self =
           legal.find(
@@ -1409,10 +1407,10 @@ export function ArenaClient({
               matchesSlot(a),
           ) ??
           legal.find(
-            (a) => a.type === "cast" && a.spellId === id && a.targetId === actor?.id && !a.defensive,
+            (a) => a.type === "cast" && a.spellId === id && a.targetId === actor?.id && !a.defensive && (!preparedEntryId || matchesSlot(a)),
           );
         const chosen = activeDefensiveCast ? (selfDef ?? self) : self;
-        if (chosen && getSpell(id).target === "self") onAction(chosen);
+        if (chosen && getSpell(id).target === "self") onAction(preparedEntryId ? { ...chosen, preparedEntryId } : chosen);
       }}
       onAction={onAction}
       onPreviewFacing={setPreviewFacing}

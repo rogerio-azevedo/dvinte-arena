@@ -243,6 +243,45 @@ export function readySpells(actor: Combatant | null): ReadySpellEntry[] {
   );
 }
 
+/** The picker groups ordinary copies for readability; an explicitly selected
+ * occurrence still belongs to the actor's authoritative prepared entries. For
+ * Mass Inflict we also bind the default occurrence (normal before domain), so
+ * the multi-target action always carries the slot shown by the selector.
+ * Spontaneous casts and legacy builds without entries keep the engine fallback.
+ */
+export function resolveReadyPreparedEntryId(
+  actor: Combatant | null,
+  spellId: string | null,
+  requestedEntryId: string | null,
+): string | null {
+  if (!actor || !spellId || actor.spellcasting === "spontaneous") return null;
+  const entries = (actor.preparedEntries ?? []).filter(
+    (entry) => entry.spellId === spellId && entry.executable && !entry.spent,
+  );
+  if (requestedEntryId) {
+    return entries.find((entry) => entry.entryId === requestedEntryId)?.entryId ?? null;
+  }
+  if (!isR2InflictMassSpellId(spellId)) return null;
+  const normal = entries.filter((entry) => !entry.viaAnyspell && !entry.preparedMetamagic);
+  return (normal.find((entry) => !entry.domainRestricted) ?? normal[0])?.entryId ?? null;
+}
+
+/** Ordinary prepared spells share a generic legal action; special preparations
+ * (Anyspell/metamagia) have individual legal actions and must match exactly. */
+export function matchesReadyPreparedSlot(
+  actor: Combatant | null,
+  selectedEntryId: string | null,
+  action: CombatAction,
+): boolean {
+  if (!selectedEntryId) return !action.preparedEntryId;
+  if (action.preparedEntryId) return action.preparedEntryId === selectedEntryId;
+  const entry = actor?.preparedEntries?.find((candidate) =>
+    candidate.entryId === selectedEntryId && candidate.executable && !candidate.spent &&
+    candidate.spellId === action.spellId,
+  );
+  return Boolean(entry && !entry.viaAnyspell && !entry.preparedMetamagic);
+}
+
 function normalizeSpellSearch(value: string): string {
   return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR").trim();
 }
@@ -1811,7 +1850,10 @@ export function ActionBar({
               spellId === spell.id &&
               (spell.preparedEntryId
                 ? spellEntryId === spell.preparedEntryId || !spellEntryId
-                : !spellEntryId);
+                : !spellEntryId || Boolean(actor?.preparedEntries?.some((entry) =>
+                    entry.entryId === spellEntryId && entry.spellId === spell.id &&
+                    !entry.viaAnyspell && !entry.preparedMetamagic,
+                  )));
             const legalForSpell = spell.id === "polymorph"
               ? polymorphActions.some((action) =>
                   spell.preparedEntryId

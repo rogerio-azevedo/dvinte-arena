@@ -32,6 +32,8 @@ import {
   attackChoiceAvailable,
   matchesAttackChoice,
   readySpells,
+  resolveReadyPreparedEntryId,
+  matchesReadyPreparedSlot,
   type ActionMode,
   type AttackChoice,
   type SpellCastOptions,
@@ -163,16 +165,12 @@ export function useTacticalControls({
             ? "attack"
             : mode;
 
+  const resolvedSpellEntryId = resolveReadyPreparedEntryId(actor, spellId, spellEntryId);
+  // A stale explicit occurrence must not silently spend a different prepared slot.
   const effectiveSpellId =
-    spellId && actorReadySpells.some((entry) => entry.id === spellId) ? spellId : null;
-  const effectiveSpellEntryId =
-    effectiveSpellId &&
-    spellEntryId &&
-    actorReadySpells.some(
-      (entry) => entry.id === effectiveSpellId && entry.preparedEntryId === spellEntryId,
-    )
-      ? spellEntryId
-      : null;
+    spellId && actorReadySpells.some((entry) => entry.id === spellId) &&
+    (!spellEntryId || resolvedSpellEntryId) ? spellId : null;
+  const effectiveSpellEntryId = effectiveSpellId ? resolvedSpellEntryId : null;
   const activeAttackChoice = attackChoiceAvailable(legal, attackChoice) ? attackChoice : "normal";
   const activeDamageMode: "lethal" | "nonlethal" =
     damageMode === "nonlethal" && legal.some((action) => action.damageMode === "nonlethal")
@@ -338,7 +336,7 @@ export function useTacticalControls({
               a.type === "cast" &&
               a.spellId === effectiveSpellId &&
               (effectiveSpellEntryId
-                ? a.preparedEntryId === effectiveSpellEntryId
+                ? matchesReadyPreparedSlot(actor, effectiveSpellEntryId, a)
                 : !a.preparedEntryId ||
                   !legal.some(
                     (other) =>
@@ -485,9 +483,7 @@ export function useTacticalControls({
     }
     if (effectiveMode === "cast" && effectiveSpellId) {
       const matchesSlot = (a: CombatAction) =>
-        effectiveSpellEntryId
-          ? a.preparedEntryId === effectiveSpellEntryId
-          : !a.preparedEntryId;
+        matchesReadyPreparedSlot(actor, effectiveSpellEntryId, a);
       const defensive =
         legal.find(
           (a) =>
@@ -502,7 +498,7 @@ export function useTacticalControls({
             a.type === "cast" &&
             a.spellId === effectiveSpellId &&
             a.targetId === id &&
-            a.defensive,
+            a.defensive && (!effectiveSpellEntryId || matchesSlot(a)),
         );
       const plain =
         legal.find(
@@ -518,7 +514,7 @@ export function useTacticalControls({
             a.type === "cast" &&
             a.spellId === effectiveSpellId &&
             a.targetId === id &&
-            !a.defensive,
+            !a.defensive && (!effectiveSpellEntryId || matchesSlot(a)),
         );
       const cast = activeDefensiveCast ? (defensive ?? plain) : plain;
       if (cast) {
@@ -634,7 +630,7 @@ export function useTacticalControls({
     setSpellEntryId(preparedEntryId ?? null);
     if (!actor) return;
     const matchesSlot = (a: CombatAction) =>
-      preparedEntryId ? a.preparedEntryId === preparedEntryId : !a.preparedEntryId;
+      matchesReadyPreparedSlot(actor, preparedEntryId ?? null, a);
     const selfDef =
       legal.find(
         (a) =>
@@ -645,7 +641,7 @@ export function useTacticalControls({
           matchesSlot(a),
       ) ??
       legal.find(
-        (a) => a.type === "cast" && a.spellId === id && a.targetId === actor.id && a.defensive,
+        (a) => a.type === "cast" && a.spellId === id && a.targetId === actor.id && a.defensive && (!preparedEntryId || matchesSlot(a)),
       );
     const self =
       legal.find(
@@ -657,12 +653,12 @@ export function useTacticalControls({
           matchesSlot(a),
       ) ??
       legal.find(
-        (a) => a.type === "cast" && a.spellId === id && a.targetId === actor.id && !a.defensive,
+        (a) => a.type === "cast" && a.spellId === id && a.targetId === actor.id && !a.defensive && (!preparedEntryId || matchesSlot(a)),
       );
     const chosen = activeDefensiveCast ? (selfDef ?? self) : self;
     try {
       if (chosen && getSpell(id).target === "self") {
-        void onAction(chosen);
+        void onAction(preparedEntryId ? { ...chosen, preparedEntryId } : chosen);
       }
     } catch {
       // Magia desconhecida no catálogo local

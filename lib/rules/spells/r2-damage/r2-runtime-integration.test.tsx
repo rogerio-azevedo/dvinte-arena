@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, test, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { ActionBar, readySpells } from "@/components/arena/ActionBar";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { ActionBar, readySpells, resolveReadyPreparedEntryId, matchesReadyPreparedSlot } from "@/components/arena/ActionBar";
+import { useTacticalControls } from "@/components/arena/useTacticalControls";
 import { resolveCompendiumEntry } from "@/lib/data/compendium/query";
 import { combatantFromBuild } from "@/lib/game/build-character";
 import { chooseMonsterAction } from "@/lib/ai/tactics";
@@ -1473,6 +1474,66 @@ describe("R2 Segurança, Idempotência, IA e ActionBar UI", () => {
     if (chosen.type === "cast" && chosen.spellId === "flame-strike") {
       expect(chosen.targetId).toBe(heroIsolated.id);
     }
+  });
+
+  test("seleção de ocorrência preparada preserva normal, duplicata, domínio, stale e ações especiais no controle tático", () => {
+    const spellId = "inflict-light-wounds-mass";
+    const caster = combatantFromBuild(makeSyntheticCleric13Build({
+      level: 15, alignment: "LM", deityId: "hextor", domains: ["domain:destruction", "domain:war"],
+      grimoire: { preparedSpells: { "cleric:5": [spellId, spellId] }, domainPreparedSpells: { "cleric:5": spellId }, revision: 1 },
+    }), { x: 4, y: 4 });
+    const foe = makeUnit({ id: "slot-foe", name: "Alvo QA", team: "monsters", position: { x: 6, y: 4 }, hp: 150 });
+    const st = forceTurn(startCombat({ seed: 71, party: [caster], monsters: [foe], map: OPEN_MAP }), caster.id);
+    const actor = st.combatants.find((c) => c.id === caster.id)!;
+    const entries = actor.preparedEntries!.filter((e) => e.spellId === spellId && e.executable);
+    const normals = entries.filter((e) => !e.domainRestricted);
+    const domain = entries.find((e) => e.domainRestricted)!;
+    expect(normals).toHaveLength(2);
+    expect(domain.circle).toBe(5);
+    expect(readySpells(actor).find((e) => e.id === spellId)?.remaining).toBe(3);
+    expect(resolveReadyPreparedEntryId(actor, spellId, null)).toBe(normals[0]!.entryId);
+    expect(resolveReadyPreparedEntryId(actor, spellId, normals[1]!.entryId)).toBe(normals[1]!.entryId);
+    expect(resolveReadyPreparedEntryId(actor, spellId, domain.entryId)).toBe(domain.entryId);
+    const singleton = { ...actor, preparedEntries: [normals[1]!] };
+    expect(resolveReadyPreparedEntryId(singleton, spellId, null)).toBe(normals[1]!.entryId);
+    const legal = getLegalActions(st, actor.id);
+    const genericCast = legal.find((a) => a.type === "cast" && a.spellId === spellId && a.targetId === foe.id && !a.preparedEntryId)!;
+    expect(matchesReadyPreparedSlot(actor, domain.entryId, genericCast)).toBe(true);
+    const onAction = vi.fn();
+    const hook = renderHook(({ live, combat }) => useTacticalControls({
+      actor: live, combat, legal, ownTurn: true, canActNow: true, busy: false, presenting: false,
+      phone: false, hasPendingAoo: false, canReactAoo: false, onAction,
+    }), { initialProps: { live: actor, combat: st } });
+    act(() => { hook.result.current.setMode("cast"); hook.result.current.handleSpellSelect(spellId); });
+    expect(hook.result.current.effectiveSpellEntryId).toBe(normals[0]!.entryId);
+    act(() => hook.result.current.handleSpellSelect(spellId, normals[1]!.entryId));
+    expect(hook.result.current.effectiveSpellEntryId).toBe(normals[1]!.entryId);
+    expect(hook.result.current.targets.map((t) => t.id)).toContain(foe.id);
+    act(() => hook.result.current.handleSpellSelect(spellId, domain.entryId));
+    expect(hook.result.current.effectiveSpellEntryId).toBe(domain.entryId);
+    act(() => { hook.result.current.handleToken(foe.id); });
+    expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ type: "cast", spellId, preparedEntryId: domain.entryId, targetId: foe.id }));
+    const stale = { ...actor, preparedEntries: actor.preparedEntries!.map((e) => e.entryId === domain.entryId ? { ...e, spent: true } : e) };
+    hook.rerender({ live: stale, combat: { ...st, combatants: st.combatants.map((c) => c.id === actor.id ? stale : c) } });
+    expect(hook.result.current.effectiveSpellId).toBeNull();
+    expect(hook.result.current.effectiveSpellEntryId).toBeNull();
+    expect(hook.result.current.targets).toEqual([]);
+    hook.unmount();
+    const special = { ...actor, preparedEntries: [
+      ...actor.preparedEntries!,
+      { ...normals[0]!, entryId: "meta-bless", spellId: "bless", circle: 2, preparedMetamagic: { spellId: "bless", featId: "extend-spell" as const, nativeCircle: 1 } },
+      { ...domain, entryId: "any-fireball", spellId: "fireball", circle: 6, viaAnyspell: {
+        entryId: "any-fireball", progressionId: "cleric", anyspellSpellId: "anyspell-greater" as const, domainSlotCircle: 6 as const, arcaneSpellId: "fireball", arcaneSpellNamePt: "Bola de Fogo", arcaneListId: "wizard" as const, arcaneCircle: 3, school: "evocation", casterLevel: 15, spellAbility: "wis" as const, hasSomaticComponent: true, componentsLabelPt: "V,G,M", sourceKind: "gm-granted" as const, sourceLabel: "synthetic", preparationMinutes: 15 as const, preparedAt: "2026-12-27T00:00:00Z", isArcane: true as const, dmmEligible: false as const, requiresManualAdjudication: false,
+      } },
+    ] };
+    expect(resolveReadyPreparedEntryId(special, "bless", "meta-bless")).toBe("meta-bless");
+    expect(resolveReadyPreparedEntryId(special, "fireball", "any-fireball")).toBe("any-fireball");
+    for (const [id, selected] of [["bless", "meta-bless"], ["fireball", "any-fireball"]] as const) {
+      const generic = { type: "cast" as const, actorId: actor.id, spellId: id };
+      expect(matchesReadyPreparedSlot(special, selected, generic)).toBe(false);
+      expect(matchesReadyPreparedSlot(special, selected, { ...generic, preparedEntryId: selected })).toBe(true);
+    }
+    expect(resolveReadyPreparedEntryId({ ...actor, spellcasting: "spontaneous" }, spellId, null)).toBeNull();
   });
 
   test("ActionBar: Druida exibe Nv 4, Flame Strike mostra aviso de fogo amigo sem toggle de exclusão, Infligir em Massa envia targetIds + slot exato e conversão só aparece para Repreensão", () => {
