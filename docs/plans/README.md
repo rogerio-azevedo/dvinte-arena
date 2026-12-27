@@ -44,7 +44,7 @@ Estes checkpoints não possuem plano ativo independente a arquivar; são checkpo
 
 ## Plano ativo transversal — automação integral das magias
 
-[Automação integral das magias SRD 3.5](automacao-integral-magias-srd35.md) e [inventário nominal das 615 entradas](automacao-integral-magias-srd35-inventario.csv): `61` automáticas, `5` parciais e `549` de consulta; o denominador futuro de entradas jogáveis é `612`. Auditoria e plano macro por famílias/contratos, **não implementação**. Complementa Metamagia, Compêndio e as demais frentes sem duplicar motores. Execução e gates de cada lote ainda pendentes de priorização.
+[Automação integral das magias SRD 3.5](automacao-integral-magias-srd35.md) e [inventário nominal das 615 entradas](automacao-integral-magias-srd35-inventario.csv): `61` automáticas, `5` parciais e `549` de consulta; o denominador futuro de entradas jogáveis é `612`. Baseline histórica dos selos do catálogo. Plano macro ativo por famílias/contratos, sem duplicar motores. [P0](automacao-integral-magias-srd35-p0-matriz.md), [P1A](automacao-integral-magias-srd35-p1a-matriz.md) e [P1B](automacao-integral-magias-srd35-p1b-matriz.md) entregues; [P2](automacao-integral-magias-srd35-p2-matriz.md) homologado para integração/publicação (17 magias, 16 conjuráveis e 1 bloqueada por componente obrigatório; TRs humanos, sigilo e consentimento). Os selos não foram promovidos automaticamente. P3, P3B, P4, P5, P6 e lacunas declaradas nas matrizes permanecem ativos. R0/R1/R2 de rolagens complementares seguem revisão independente.
 
 ## Planos ativos por frente
 

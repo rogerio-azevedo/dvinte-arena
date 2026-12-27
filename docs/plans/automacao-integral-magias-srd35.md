@@ -1,6 +1,6 @@
 # Automação integral das magias D&D 3.5 — auditoria e plano macro
 
-**Estado:** proposta para aprovação, não implementação. Baseline: `375344b3b393a1c424e075aa7c974552f943bd26` (26/12/2026), conferido com MCP produção às 14h20 Cuiabá. Escopo: catálogo de magias, conjuração e resolução no motor único. Nenhuma ficha real, banco de produção, asset ou regra executável foi modificada.
+**Estado:** plano macro ativo; P0, P1A, P1B entregues e P2 homologado para integração/publicação. P3–P6 pendentes. Baseline histórica da auditoria: `375344b3b393a1c424e075aa7c974552f943bd26` (26/12/2026), conferido com MCP produção às 14h20 Cuiabá. Escopo: catálogo de magias, conjuração e resolução no motor único. Nenhuma ficha real, banco de produção, asset ou regra executável foi modificada.
 
 ## 1. Diagnóstico: Rogério está certo
 
@@ -139,14 +139,14 @@ Hoje existe rota compartilhada, não comprovação de cada ID por superfície. P
 
 ## 4. Ordem de entrega: famílias, não 600 implementações isoladas
 
-O CSV aloca **cada um dos 615** num lote macro, sem duplicar IDs. O tamanho final de cada release é 10–20 magias (ou menor se dependência complexa), de preferência família completa; todos os lotes têm gates. Não iniciar implementação agora sem autorização do plano. Proposta de priorização baseada nas classes conhecidas e mecânicas solicitadas, não afirmação de que jogadores selecionaram estas magias.
+O CSV aloca **cada um dos 615** num lote macro, sem duplicar IDs. O tamanho final de cada release é 10–20 magias (ou menor se dependência complexa), de preferência família completa; todos os lotes têm gates. Prioridade baseada nas classes conhecidas e mecânicas solicitadas, não afirmação de que jogadores selecionaram estas magias. O CSV permanece como fotografia histórica da auditoria; a evolução executável é documentada nas matrizes de cada lote.
 
 | Onda | Nº registros | Objetivo |
 |---|---:|---|
-| P0 | 80 | 75 runtime + 2 preparo especial + 3 verbetes; reconciliar status/execução e tratar regressões |
-| P1A | 14 | armas, buffs e proteções |
-| P1B | 14 | cura, restauração, dissipação e resistência |
-| P2 | 17 | percepção, ocultação, controle e defesa ilusória |
+| [P0](automacao-integral-magias-srd35-p0-matriz.md) | 80 | Entregue; 75 runtime + 2 preparo especial + 3 verbetes; regressões |
+| [P1A](automacao-integral-magias-srd35-p1a-matriz.md) | 14 | Entregue; armas, buffs e proteções |
+| [P1B](automacao-integral-magias-srd35-p1b-matriz.md) | 14 | Entregue; cura, restauração, dissipação e resistência |
+| [P2](automacao-integral-magias-srd35-p2-matriz.md) | 17 | Homologado; 16 conjuráveis, 1 custo bloqueado; percepção, ocultação, controle e defesa ilusória |
 | P3 | 13 | formas, terreno e mobilidade do druida |
 | P3B | 18 | famílias de invocação |
 | P4 | 17 | magia avançada de Valandil/controle arcano |
@@ -206,4 +206,4 @@ print(collections.Counter(s["school"] for s in spells))
 
 Cruzamento runtime: importar SPELLS e SPELL_EFFECTS no ambiente Node/tsx do projeto, comparar conjuntos de ID e não textos; classificar seis paths especiais e dois rituais de preparo separadamente. Executar fixture da seção 1.1, com alvo correto por magia e persistir provas/falhas. A presente auditoria executou somente smoke do reducer, **não uma nova certificação das superfícies que utilizam o motor**. CSV inclui o SHA base em cada linha e marcadores auditáveis; pode ser carregado numa planilha para priorizar pela lista/círculo, família, suporte e falha. Nas próximas ondas, versionar o gerador da matriz e testes de cobertura como fonte de regressão.
 
-**Próximo passo proposto:** aprovar P0, iniciar pelos 9 consulta com caminho runtime, corrigir as quatro indisponíveis e duas com saldo legado, conferir Spikes e contratos de cura/alcance; depois publicar lotes aprovados e seguir P1A/P1B para Ramza e Summit. Não começar pelos centenas de textos nem criar um segundo motor de magia.
+**Próximo passo:** priorizar P3 e seus gates para Summit, mantendo P3B–P6 ativos. P2 passou revisão independente (2.777 testes ativos, 16 PostgreSQL descartáveis, TypeScript, lint, build e Chrome desktop/mobile de duas contas). Não promover selos em razão apenas da existência de handlers; componentes caros e lacunas restantes continuam declarados nas matrizes. As fases R0/R1/R2 da frente de rolagens complementares são revisão separada e não foram encerradas por P2. Não criar um segundo motor de magia.
