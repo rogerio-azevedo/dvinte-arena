@@ -23222,12 +23222,14 @@
     "summaryPt": "Necromancia · 1 ação padrão · Alcance: Veja o texto · Resistência: Nenhum.",
     "descriptionPt": "Inflict Critical Wounds, Mass (Necromancia). Tempo: 1 ação padrão. Alcance: Veja o texto. Duração: Veja o texto. Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "This spell functions like mass inflict light wounds, except that it deals 4d8 points of damage +1 point per caster level (maximum +40).",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Arena Online validada (desktop e mobile): seleção de alvos e espaço preparado exato, RM e Vontade, dano/cura e persistência. Arena Local, História e Mesa/MCP têm integração de motor, mas ainda aguardam homologação completa nessas superfícies; fora de combate permanece sujeito à Mesa.",
     "relatedIds": [
       "inflict-critical-wounds"
     ],
@@ -23384,12 +23386,14 @@
     "summaryPt": "Necromancia · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Vontade reduz à metade.",
     "descriptionPt": "Inflict Light Wounds, Mass (Necromancia). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: Instantânea. Teste de resistência: Vontade reduz à metade. RM: Sim.",
     "descriptionEn": "Negative energy spreads out in all directions from the point of origin, dealing 1d8 points of damage +1 point per caster level (maximum +25) to nearby living enemies. Like other inflict spells, mass inflict light wounds cures undead in its area rather than damaging them. A cleric capable of spontaneously casting inflict spells can also spontaneously cast mass inflict spells.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Arena Online validada (desktop e mobile): seleção de alvos e espaço preparado exato, RM e Vontade, dano/cura e persistência. Arena Local, História e Mesa/MCP têm integração de motor, mas ainda aguardam homologação completa nessas superfícies; fora de combate permanece sujeito à Mesa.",
     "relatedIds": [],
     "kind": "spell",
     "school": "necromancy",
@@ -23627,12 +23631,14 @@
     "summaryPt": "Necromancia · 1 ação padrão · Alcance: Veja o texto · Resistência: Nenhum.",
     "descriptionPt": "Inflict Moderate Wounds, Mass (Necromancia). Tempo: 1 ação padrão. Alcance: Veja o texto. Duração: Veja o texto. Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "This spell functions like mass inflict light wounds, except that it deals 2d8 points of damage +1 point per caster level (maximum +30).",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Arena Online validada (desktop e mobile): seleção de alvos e espaço preparado exato, RM e Vontade, dano/cura e persistência. Arena Local, História e Mesa/MCP têm integração de motor, mas ainda aguardam homologação completa nessas superfícies; fora de combate permanece sujeito à Mesa.",
     "relatedIds": [
       "inflict-moderate-wounds"
     ],
@@ -23791,12 +23797,14 @@
     "summaryPt": "Necromancia · 1 ação padrão · Alcance: Veja o texto · Resistência: Nenhum.",
     "descriptionPt": "Inflict Serious Wounds, Mass (Necromancia). Tempo: 1 ação padrão. Alcance: Veja o texto. Duração: Veja o texto. Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "This spell functions like mass inflict light wounds, except that it deals 3d8 points of damage +1 point per caster level (maximum +35).",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Arena Online validada (desktop e mobile): seleção de alvos e espaço preparado exato, RM e Vontade, dano/cura e persistência. Arena Local, História e Mesa/MCP têm integração de motor, mas ainda aguardam homologação completa nessas superfícies; fora de combate permanece sujeito à Mesa.",
     "relatedIds": [
       "inflict-serious-wounds"
     ],

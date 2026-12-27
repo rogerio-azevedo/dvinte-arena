@@ -281,7 +281,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       "hold-monster",
       "charm-person",
       "dominate-person",
-      // Lote R2-B (4 magias Infligir Ferimentos em Massa; Despedaçar permanece fora do runtime): mantidas honestamente como `reference`.
+      // Lote R2-B (4 magias Infligir Ferimentos em Massa: parciais após QA Arena Online; Despedaçar permanece fora do runtime).
       "inflict-light-wounds-mass",
       "inflict-moderate-wounds-mass",
       "inflict-serious-wounds-mass",
@@ -345,9 +345,9 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       expect(hit.total).toBeGreaterThanOrEqual(9);
     }
 
-    // Apenas as 66 magias do motor recebem selo automated/partial; as 549 demais são honestamente reference
+    // 70 magias recebem selo automated/partial, incluindo 4 parciais homologadas na Arena Online; 545 permanecem reference
     const supportedSpells = spells.filter((s) => s.support === "automated" || s.support === "partial");
-    expect(supportedSpells).toHaveLength(66);
+    expect(supportedSpells).toHaveLength(70);
     expect(resolveCompendiumEntry("divine-favor", "spell").support).toBe("automated");
     expect(resolveCompendiumEntry("divine-power", "spell").support).toBe("automated");
     expect(resolveCompendiumEntry("touch-of-fatigue", "spell").support).toBe("automated");

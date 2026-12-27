@@ -37260,10 +37260,11 @@
       "circulo-8"
     ],
     "summaryPt": "Necromancia · 1 ação padrão · Alcance: Veja o texto · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -37323,10 +37324,11 @@
       "circulo-5"
     ],
     "summaryPt": "Necromancia · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Vontade reduz à metade.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -37415,10 +37417,11 @@
       "circulo-6"
     ],
     "summaryPt": "Necromancia · 1 ação padrão · Alcance: Veja o texto · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -37477,10 +37480,11 @@
       "circulo-7"
     ],
     "summaryPt": "Necromancia · 1 ação padrão · Alcance: Veja o texto · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,

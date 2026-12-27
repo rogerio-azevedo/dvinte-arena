@@ -53,7 +53,6 @@ export const RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
   ...P1A_SPELL_IDS,
   ...P1B_SPELL_IDS,
   ...P2_SPELL_IDS,
-  ...R2_INFLICT_MASS_IDS,
 ] as const;
 
 export const PARTIAL_CATALOG_SPELL_IDS = [
@@ -62,6 +61,8 @@ export const PARTIAL_CATALOG_SPELL_IDS = [
   "magic-circle-against-evil",
   "magic-vestment",
   "spikes",
+  // Arena Online verified; full multi-surface QA remains open.
+  ...R2_INFLICT_MASS_IDS,
 ] as const;
 
 const VISION_RUNTIME_SET = new Set<string>(VISION_RUNTIME_SPELL_IDS);

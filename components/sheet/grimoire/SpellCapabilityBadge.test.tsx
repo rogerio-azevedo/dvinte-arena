@@ -45,7 +45,6 @@ describe("spellCapability — regra das seis categorias e contrato honesto (R0)"
       "magic-fang",
       "magic-weapon-greater",
       "cure-light-wounds-mass",
-      "inflict-serious-wounds-mass",
       "polymorph",
     ]) {
       const info = resolveSpellCapability({ spellId: id, surface: "grimoire" });
@@ -73,12 +72,16 @@ describe("spellCapability — regra das seis categorias e contrato honesto (R0)"
     expect(resolveSpellCapability({ spellId: "polymorph" }).castActionExecutable).toBe(false);
     expect(resolveSpellCapability({ spellId: "polymorph" }).runtimeExecutable).toBe(true);
 
-    // 2. Parciais declarados (4 de Ramza)
+    // 2. Parciais declarados de Ramza e mass inflict (Arena Online validada)
     for (const id of [
       "magic-circle-against-evil",
       "magic-vestment",
       "spikes",
       "luminous-armor-greater",
+      "inflict-light-wounds-mass",
+      "inflict-moderate-wounds-mass",
+      "inflict-serious-wounds-mass",
+      "inflict-critical-wounds-mass",
     ]) {
       const info = resolveSpellCapability({ spellId: id, surface: "grimoire" });
       expect(info.catalogSupport, id).toBe("partial");

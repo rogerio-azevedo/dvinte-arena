@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, test, vi } from "vitest";
-import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { ActionBar, readySpells, resolveReadyPreparedEntryId, matchesReadyPreparedSlot } from "@/components/arena/ActionBar";
 import { useTacticalControls } from "@/components/arena/useTacticalControls";
 import { resolveCompendiumEntry } from "@/lib/data/compendium/query";
@@ -235,7 +235,7 @@ function makeUnit(input: {
 }
 
 describe("R2 Contrato e Honestidade — R2-A + R2-B ativos, Shatter permanece Consulta não registrado", () => {
-  test("registra os 4 IDs de Infligir em Massa com selo honesto reference e mantém Shatter fora do runtime", () => {
+  test("registra os 4 IDs de Infligir em Massa com selo parcial (Arena Online validada) e mantém Shatter fora do runtime", () => {
     expect(canonicalizeSpellId("coluna-de-chamas")).toBe("flame-strike");
     expect(canonicalizeSpellId("infligir-ferimentos-leves-em-massa")).toBe("inflict-light-wounds-mass");
     expect(canonicalizeSpellId("mass-inflict-moderate-wounds")).toBe("inflict-moderate-wounds-mass");
@@ -245,11 +245,15 @@ describe("R2 Contrato e Honestidade — R2-A + R2-B ativos, Shatter permanece Co
     for (const id of R2_INFLICT_MASS_IDS) {
       expect(isSpellRuntimeExecutable(id)).toBe(true);
       expect(isSpellCastActionExecutable(id)).toBe(true);
-      expect(getHonestCatalogSupportForSpell(id)).toBe("reference");
-      expect(getSpell(id).support).toBe("reference");
-      expect(resolveCompendiumEntry(id, "spell").support).toBe("reference");
+      expect(getHonestCatalogSupportForSpell(id)).toBe("partial");
+      expect(getSpell(id).support).toBe("partial");
+      expect(resolveCompendiumEntry(id, "spell").support).toBe("partial");
       expect(R2_INFLICT_MASS_SPELL_COVERAGE_MATRIX[id]?.limitationsPt).toBeTruthy();
-      expect(getSpellCoverage(id)?.catalogSupport).toBe("reference");
+      expect(getSpellCoverage(id)?.catalogSupport).toBe("partial");
+      expect(getSpellCoverage(id)?.surfaces.arenaOnline).toBe("automated");
+      expect(getSpellCoverage(id)?.surfaces.gmMesaCombat).toBe("partial");
+      expect(getSpellCoverage(id)?.surfaces.story).toBe("partial");
+      expect(getSpellCoverage(id)?.limitationsPt).toContain("Arena Online validada");
     }
 
     // Shatter DEVE permanecer estritamente Consulta / não registrado até host de objetos
@@ -1534,6 +1538,25 @@ describe("R2 Segurança, Idempotência, IA e ActionBar UI", () => {
       expect(matchesReadyPreparedSlot(special, selected, { ...generic, preparedEntryId: selected })).toBe(true);
     }
     expect(resolveReadyPreparedEntryId({ ...actor, spellcasting: "spontaneous" }, spellId, null)).toBeNull();
+  });
+
+  test("Mass Inflict mobile uses a separately labelled, bounded multi-target picker and visible cast button", () => {
+    const cleric = combatantFromBuild(makeSyntheticCleric13Build(), { x: 4, y: 4 });
+    const foes = [makeUnit({ id: "mob-a", name: "Inimigo A", team: "monsters", position: { x: 6, y: 4 }, hp: 100 }), makeUnit({ id: "mob-b", name: "Inimigo B", team: "monsters", position: { x: 7, y: 4 }, hp: 100 })];
+    const state = forceTurn(startCombat({ seed: 7, party: [cleric], monsters: foes, map: OPEN_MAP }), cleric.id);
+    const actor = state.combatants.find((c) => c.id === cleric.id)!;
+    const spellId = "inflict-serious-wounds-mass";
+    const entryId = resolveReadyPreparedEntryId(actor, spellId, null)!;
+    const onAction = vi.fn();
+    const view = render(<ActionBar phone actor={actor} mode="cast" spellId={spellId} spellEntryId={entryId}
+      legal={getLegalActions(state, actor.id)} hint="" disabled={false} targets={foes.map((c) => ({ id: c.id, name: c.name }))}
+      onMode={() => {}} onSpell={() => {}} onAction={onAction} spellCastOptions={{ targetIds: foes.map((c) => c.id) }} onSpellCastOptions={() => {}} />);
+    const group = screen.getByRole("group", { name: "Alvos múltiplos da magia" });
+    expect(group.closest('[aria-label="Conjuração em massa"]')).toBeTruthy();
+    expect(within(group).getAllByRole("button", { pressed: true })).toHaveLength(2);
+    fireEvent.click(within(group).getByRole("button", { name: /Conjurar \(2\/13/i }));
+    expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ spellId, preparedEntryId: entryId, targetIds: foes.map((c) => c.id) }));
+    view.unmount();
   });
 
   test("ActionBar: Druida exibe Nv 4, Flame Strike mostra aviso de fogo amigo sem toggle de exclusão, Infligir em Massa envia targetIds + slot exato e conversão só aparece para Repreensão", () => {

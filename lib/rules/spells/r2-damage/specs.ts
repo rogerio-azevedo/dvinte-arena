@@ -154,7 +154,7 @@ export const R2_SPELL_SPECS: Readonly<Record<R2SpellId, R2SpellSpec>> = {
     },
     requiresAttackRoll: false,
     allowsCriticalDamage: false,
-    honestCatalogSupport: "reference",
+    honestCatalogSupport: "partial",
     srdSource: {
       collection: "Revised System Reference Document v3.5",
       file: "spells/spells-h-l.md",
@@ -205,7 +205,7 @@ export const R2_SPELL_SPECS: Readonly<Record<R2SpellId, R2SpellSpec>> = {
     },
     requiresAttackRoll: false,
     allowsCriticalDamage: false,
-    honestCatalogSupport: "reference",
+    honestCatalogSupport: "partial",
     srdSource: {
       collection: "Revised System Reference Document v3.5",
       file: "spells/spells-h-l.md",
@@ -262,7 +262,7 @@ export const R2_SPELL_SPECS: Readonly<Record<R2SpellId, R2SpellSpec>> = {
     },
     requiresAttackRoll: false,
     allowsCriticalDamage: false,
-    honestCatalogSupport: "reference",
+    honestCatalogSupport: "partial",
     srdSource: {
       collection: "Revised System Reference Document v3.5",
       file: "spells/spells-h-l.md",
@@ -319,7 +319,7 @@ export const R2_SPELL_SPECS: Readonly<Record<R2SpellId, R2SpellSpec>> = {
     },
     requiresAttackRoll: false,
     allowsCriticalDamage: false,
-    honestCatalogSupport: "reference",
+    honestCatalogSupport: "partial",
     srdSource: {
       collection: "Revised System Reference Document v3.5",
       file: "spells/spells-h-l.md",
@@ -438,7 +438,7 @@ export const R2_CATALOG_SPELL_DEFS: readonly SpellDef[] = [
     target: "enemy",
     rangeFeet: 25,
     rangeSpec: { kind: "close", baseFeet: 25, perLevelFeet: 5, stepLevels: 2 },
-    support: "reference",
+    support: "partial",
     description:
       "Alcance Curto · Até 1 criatura/NC (máx. 9 m entre quaisquer duas): energia negativa causa 1d8 + 1/NC (máx. +25) em vivos (RM e Vontade metade), cura mortos-vivos e não afeta construtos.",
     classes: ["cleric"],
@@ -454,7 +454,7 @@ export const R2_CATALOG_SPELL_DEFS: readonly SpellDef[] = [
     target: "enemy",
     rangeFeet: 25,
     rangeSpec: { kind: "close", baseFeet: 25, perLevelFeet: 5, stepLevels: 2 },
-    support: "reference",
+    support: "partial",
     description:
       "Alcance Curto · Até 1 criatura/NC (máx. 9 m entre quaisquer duas): energia negativa causa 2d8 + 1/NC (máx. +30) em vivos (RM e Vontade metade), cura mortos-vivos e não afeta construtos.",
     classes: ["cleric"],
@@ -470,7 +470,7 @@ export const R2_CATALOG_SPELL_DEFS: readonly SpellDef[] = [
     target: "enemy",
     rangeFeet: 25,
     rangeSpec: { kind: "close", baseFeet: 25, perLevelFeet: 5, stepLevels: 2 },
-    support: "reference",
+    support: "partial",
     description:
       "Alcance Curto · Até 1 criatura/NC (máx. 9 m entre quaisquer duas): energia negativa causa 3d8 + 1/NC (máx. +35) em vivos (RM e Vontade metade), cura mortos-vivos e não afeta construtos.",
     classes: ["cleric"],
@@ -486,7 +486,7 @@ export const R2_CATALOG_SPELL_DEFS: readonly SpellDef[] = [
     target: "enemy",
     rangeFeet: 25,
     rangeSpec: { kind: "close", baseFeet: 25, perLevelFeet: 5, stepLevels: 2 },
-    support: "reference",
+    support: "partial",
     description:
       "Alcance Curto · Até 1 criatura/NC (máx. 9 m entre quaisquer duas): energia negativa causa 4d8 + 1/NC (máx. +40) em vivos (RM e Vontade metade), cura mortos-vivos e não afeta construtos.",
     classes: ["cleric"],

@@ -19,6 +19,10 @@ export const R2_INFLICT_MASS_IDS = [
 
 export type R2InflictMassSpellId = (typeof R2_INFLICT_MASS_IDS)[number];
 
+/** Verified on Arena Online, C5–C8, Chrome desktop and mobile; not a global automation claim. */
+export const R2_MASS_ARENA_ONLINE_QA_LIMITATION_PT =
+  "Arena Online validada (desktop e mobile): seleção de alvos e espaço preparado exato, RM e Vontade, dano/cura e persistência. Arena Local, História e Mesa/MCP têm integração de motor, mas ainda aguardam homologação completa nessas superfícies; fora de combate permanece sujeito à Mesa.";
+
 export const R2_SPELL_IDS = [
   "shatter",
   ...R2_INFLICT_MASS_IDS,

@@ -1,6 +1,7 @@
 import type { SupportLevel } from "@/lib/data/compendium/schema";
 import { SPELLS } from "./catalog";
 import { SPELL_EFFECTS } from "./effects";
+import { R2_MASS_ARENA_ONLINE_QA_LIMITATION_PT } from "./r2-damage/types";
 import {
   ALL_AUDITED_SPELL_IDS,
   ANYSPELL_PREPARATION_SPELL_IDS,
@@ -266,15 +267,15 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
   "dominate-person":
     "P2 runtime: 1 rodada completa (conclui no início do próximo turno via `pendingSpellCast` sanitizado), alcance Curto, humanoide, 1 dia/NC, Vontade anula, RM Sim, [Afeta a Mente]; controle limitado por diretivas em humanoide NPC (ação de movimento; bloqueia ordens autodestrutivas; novo Vontade +2 contra ordens contrárias à natureza; suprimido por Proteção contra o Mal). Bloqueada fail-closed sobre PC real fora de arbitragem do Mestre — jamais sequestra PC ou cria permissão cruzada.",
 
-  // === Lote R2-B (Energia Negativa em Massa — 4 IDs SRD 3.5; mantidas honestamente em `reference` até QA serial completo; Despedaçar permanece Consulta/não registrado) ===
+  // === Lote R2-B (Energia Negativa em Massa — 4 IDs SRD 3.5; parcial: Arena Online homologada; demais superfícies aguardam; Despedaçar permanece Consulta/não registrado) ===
   "inflict-light-wounds-mass":
-    "R2-B runtime: alcance Curto por NC, até 1 criatura/NC com distância <= 9 m entre quaisquer duas (P1B), 1d8+NC (máx. +25) em roll único compartilhado; energia negativa fere vivos (RM, Vontade metade, ignora RD/resistências elementais, Proteção contra a Morte imune), cura mortos-vivos (limitado a maxHp), construtos imunes e Campo Antimagia por alvo; conversão espontânea clerical apenas para Clérigo que repreende mortos-vivos (não Bondoso). Badge permanece Consulta até QA browser serial.",
+    "R2-B runtime: alcance Curto por NC, até 1 criatura/NC com distância <= 9 m entre quaisquer duas (P1B), 1d8+NC (máx. +25) em roll único compartilhado; energia negativa fere vivos (RM, Vontade metade, ignora RD/resistências elementais, Proteção contra a Morte imune), cura mortos-vivos (limitado a maxHp), construtos imunes e Campo Antimagia por alvo; conversão espontânea clerical apenas para Clérigo que repreende mortos-vivos (não Bondoso). " + R2_MASS_ARENA_ONLINE_QA_LIMITATION_PT,
   "inflict-moderate-wounds-mass":
-    "R2-B runtime: corrige herança SRD do parser (Curto por NC, até 1/NC, <= 9 m entre quaisquer duas, Vontade metade, RM Sim), 2d8+NC (máx. +30) em roll único compartilhado; energia negativa em vivos/mortos-vivos, imunidade de construtos e Proteção contra a Morte; conversão espontânea apenas para Clérigo que repreende mortos-vivos. Badge permanece Consulta até QA browser serial.",
+    "R2-B runtime: corrige herança SRD do parser (Curto por NC, até 1/NC, <= 9 m entre quaisquer duas, Vontade metade, RM Sim), 2d8+NC (máx. +30) em roll único compartilhado; energia negativa em vivos/mortos-vivos, imunidade de construtos e Proteção contra a Morte; conversão espontânea apenas para Clérigo que repreende mortos-vivos. " + R2_MASS_ARENA_ONLINE_QA_LIMITATION_PT,
   "inflict-serious-wounds-mass":
-    "R2-B runtime (prioridade Clérigo 7º círculo): corrige herança SRD do parser (Curto por NC, até 1/NC, <= 9 m entre quaisquer duas, Vontade metade, RM Sim), 3d8+NC (máx. +35) em roll único compartilhado; energia negativa em vivos/mortos-vivos, imunidade de construtos e Proteção contra a Morte; conversão espontânea apenas para Clérigo que repreende mortos-vivos (Clérigo de expulsão exige preparo exato). Badge permanece Consulta até QA browser serial.",
+    "R2-B runtime (prioridade Clérigo 7º círculo): corrige herança SRD do parser (Curto por NC, até 1/NC, <= 9 m entre quaisquer duas, Vontade metade, RM Sim), 3d8+NC (máx. +35) em roll único compartilhado; energia negativa em vivos/mortos-vivos, imunidade de construtos e Proteção contra a Morte; conversão espontânea apenas para Clérigo que repreende mortos-vivos (Clérigo de expulsão exige preparo exato). " + R2_MASS_ARENA_ONLINE_QA_LIMITATION_PT,
   "inflict-critical-wounds-mass":
-    "R2-B runtime: corrige herança SRD do parser (Curto por NC, até 1/NC, <= 9 m entre quaisquer duas, Vontade metade, RM Sim), 4d8+NC (máx. +40) em roll único compartilhado; energia negativa em vivos/mortos-vivos, imunidade de construtos e Proteção contra a Morte; conversão espontânea apenas para Clérigo que repreende mortos-vivos. Badge permanece Consulta até QA browser serial.",
+    "R2-B runtime: corrige herança SRD do parser (Curto por NC, até 1/NC, <= 9 m entre quaisquer duas, Vontade metade, RM Sim), 4d8+NC (máx. +40) em roll único compartilhado; energia negativa em vivos/mortos-vivos, imunidade de construtos e Proteção contra a Morte; conversão espontânea apenas para Clérigo que repreende mortos-vivos. " + R2_MASS_ARENA_ONLINE_QA_LIMITATION_PT,
 };
 
 function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
@@ -423,7 +424,7 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
     rulesReviewed: true,
     surfaces: {
       arenaLocal: combatSurfaceStatus,
-      arenaOnline: combatSurfaceStatus,
+      arenaOnline: R2_INFLICT_MASS_SET.has(canonical) && executable && catalogSupport === "partial" ? "automated" : combatSurfaceStatus,
       story: combatSurfaceStatus,
       gmMesaCombat: combatSurfaceStatus,
       gmMesaExploration: explorationStatus,

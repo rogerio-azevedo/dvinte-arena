@@ -3217,20 +3217,23 @@ export function ActionBar({
         ).size
       : 0;
   const isMultiTargetCastActive = multiTargetEligibleCount > 1;
+  const phoneMassTargetPicker = Boolean(phone && isMultiTargetCastActive && selectedSpellDef && isR2InflictMassSpellId(selectedSpellDef.id));
 
   const activeSpellChip =
     mode === "cast" && hasMagic && selectedSpellDef && activeDrawer !== "spells" ? (
       <div
         className={
-          phone
-            ? "flex shrink-0 items-center gap-1.5"
-            : "flex max-w-full flex-wrap items-center justify-center gap-1.5"
+          phoneMassTargetPicker
+            ? "flex w-full min-w-0 flex-wrap items-center gap-1.5"
+            : phone
+              ? "flex shrink-0 items-center gap-1.5"
+              : "flex max-w-full flex-wrap items-center justify-center gap-1.5"
         }
       >
         <button
           type="button"
           disabled={disabled}
-          className={`shrink-0 rounded-full border border-[#d4a054]/50 bg-[#2a1d14]/95 px-3 text-xs font-medium text-[#f0c36a] shadow-lg hover:bg-[#3a2a1c] ${
+          className={`shrink-0 rounded-full border border-[#d4a054]/50 bg-[#2a1d14]/95 px-3 text-xs font-medium text-[#f0c36a] shadow-lg hover:bg-[#3a2a1c] ${phoneMassTargetPicker ? "max-w-full" : ""} ${
             phone ? "h-9" : "py-1.5"
           }`}
           onClick={() => setDrawer("spells")}
@@ -3253,7 +3256,7 @@ export function ActionBar({
               disabled={disabled}
               value={spellEntryId ?? matchingEntries[0]!.entryId}
               onChange={(event) => onSpell(selectedSpellDef.id, event.target.value || undefined)}
-              className={`shrink-0 rounded-full border border-[#d4a054]/45 bg-[#221812]/95 px-2.5 text-xs font-medium text-[#f3e6d0] shadow-lg ${
+              className={`shrink-0 ${phoneMassTargetPicker ? "max-w-full" : ""} rounded-full border border-[#d4a054]/45 bg-[#221812]/95 px-2.5 text-xs font-medium text-[#f3e6d0] shadow-lg ${
                 phone ? "h-9" : "py-1.5"
               }`}
             >
@@ -3530,7 +3533,8 @@ export function ActionBar({
                 (a) => a.targetId === selectedIds[0] && Boolean(a.defensive) === Boolean(defensiveCast),
               ) ?? matchingCastActions.find((a) => a.targetId === selectedIds[0]);
             return (
-              <div className="flex flex-wrap items-center gap-1">
+              <div role="group" aria-label="Alvos múltiplos da magia" className={phoneMassTargetPicker ? "flex w-full min-w-0 items-start gap-1.5" : "flex flex-wrap items-center gap-1"}>
+                <div className={phoneMassTargetPicker ? "flex min-w-0 flex-1 flex-wrap gap-1 overflow-y-auto max-h-24 [scrollbar-width:thin]" : "flex flex-wrap items-center gap-1"}>
                 {eligibleTargetIds.map((tid) => {
                   const chosen = selectedIds.includes(tid);
                   const label =
@@ -3542,9 +3546,10 @@ export function ActionBar({
                       key={tid}
                       type="button"
                       disabled={disabled}
+                      aria-pressed={chosen}
                       onClick={() => toggleId(tid)}
                       className={`shrink-0 rounded-full border px-2 text-[11px] font-medium ${
-                        phone ? "h-8" : "py-1"
+                        phoneMassTargetPicker ? "min-h-10 max-w-full whitespace-normal break-words" : phone ? "h-8" : "py-1"
                       } ${
                         chosen
                           ? "border-emerald-400 bg-emerald-800/80 text-white"
@@ -3556,6 +3561,7 @@ export function ActionBar({
                     </button>
                   );
                 })}
+                </div>
                 {selectedIds.length > 0 && firstCast && (
                   <button
                     type="button"
@@ -3571,7 +3577,7 @@ export function ActionBar({
                       onSpellCastOptions({ ...spellCastOptions, targetIds: [] });
                     }}
                     className={`shrink-0 rounded-full border border-emerald-400 bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 ${
-                      phone ? "h-8" : "py-1"
+                      phoneMassTargetPicker ? "min-h-11 self-start" : phone ? "h-8" : "py-1"
                     }`}
                   >
                     Conjurar ({selectedIds.length}
@@ -3711,7 +3717,7 @@ export function ActionBar({
         companionCommandStrip ||
         showPhoneTargets ||
         showPhoneEmptyAttackTargets ||
-        activeSpellChip ||
+        (!phoneMassTargetPicker && activeSpellChip) ||
         damageModeToggle ||
         styleButtons ||
         extraContextSlot,
@@ -3752,7 +3758,7 @@ export function ActionBar({
               {companionCommandStrip}
               {extraContextSlot}
               {warlockStatusBadges}
-              {activeSpellChip}
+              {!phoneMassTargetPicker && activeSpellChip}
               {damageModeToggle}
               {showPhoneTargets &&
                 targets.map((target) => (
@@ -3780,6 +3786,10 @@ export function ActionBar({
               )}
               {styleButtons}
             </div>
+          )}
+
+          {phoneMassTargetPicker && activeSpellChip && (
+            <div className="w-full min-w-0 overflow-x-hidden" aria-label="Conjuração em massa">{activeSpellChip}</div>
           )}
 
           {hasUtilityRow && (

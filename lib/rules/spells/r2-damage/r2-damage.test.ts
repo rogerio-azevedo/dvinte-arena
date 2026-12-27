@@ -77,9 +77,9 @@ describe("R2 Specs & Compendium Cross-Check", () => {
 
     expect(R2_SPELL_SPECS.shatter.honestCatalogSupport).toBe("reference");
     for (const id of R2_INFLICT_MASS_IDS) {
-      expect(R2_SPELL_SPECS[id].honestCatalogSupport).toBe("reference");
+      expect(R2_SPELL_SPECS[id].honestCatalogSupport).toBe("partial");
     }
-    expect(R2_CATALOG_SPELL_DEFS.every((d) => d.support === "reference")).toBe(true);
+    expect(R2_CATALOG_SPELL_DEFS.every((d) => d.support === (d.id === "shatter" ? "reference" : "partial"))).toBe(true);
 
     for (const id of [
       "inflict-moderate-wounds-mass",
