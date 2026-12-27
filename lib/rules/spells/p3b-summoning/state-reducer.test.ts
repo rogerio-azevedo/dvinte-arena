@@ -1,3 +1,11 @@
+import {arenaPayload} from "@/lib/server/arena-payload";
+import {projectCampaignCombatForViewer,buildPartyCombatVisionObservers} from "@/lib/campaign/vision";
+import {projectEncounterRunForGm,projectEncounterRunForPlayer} from "@/lib/game/gm-campaign/projection";
+import {buildCombatVisionObservers} from "@/lib/game/gm-campaign/engine";
+import {DEFAULT_GM_CAMPAIGN_SETTINGS,type GmEncounterRunData} from "@/lib/game/gm-campaign/types";
+import {settleVictory} from "@/lib/game/arena-session";
+import {persistentRewardMonsters,persistentRewardRecipients,isTemporarySummonIdentity} from "./state-projection";
+import type {CharacterBuild} from "@/lib/rules/types";
 import {describe,it,expect,vi} from "vitest";
 import {makeCombatant} from "@/lib/rules/combat/factory";
 import type {Combatant,CombatState} from "@/lib/rules/types";
@@ -148,5 +156,68 @@ describe("P3B B2 persisted temporary actor state reducer (not engine execution)"
   const d=dvalue(prepareSummonHostStart(nextIntent,f.host));
   expect(prepareTemporarySummonStateCommit(nextIntent,d,f.commit)).toMatchObject({kind:"manual",reason:"duplicate-opaque-namespace"});
   expect(f.pc().preparedEntries![1]!.spent).toBe(false);
+ });
+});
+
+describe("P3B C1 real DTO and reward entry points",()=>{
+ function viewFixture(){
+  const {f,d}=completed();
+  const state=structuredClone(f.record.state),[visible,hidden]=d.actorsToCreate.map(a=>a.combatant.id);
+  const h=state.combatants.find(c=>c.id===hidden)!;
+  h.activeEffects=[{id:"invisibility-test",effectSpecId:"spell:invisibility",appliedRound:2,remainingRounds:10,conditions:[]}];
+  state.log=[{type:"damage",message:"Evento privado "+hidden,actorId:hidden,targetId:"enemy"}];
+  const run:GmEncounterRunData={schemaVersion:1,encounterId:"e",revisionId:"rev",revisionNumber:1,title:"Synthetic",mapPresetId:"blank",combat:state,unitControl:{},hiddenUnits:[],creatureSnapshots:{}};
+  return {state,visible:visible!,hidden:hidden!,run};
+ }
+ function assertViewer(c:CombatState,visible:string,hidden:string){
+  expect(c.combatants.find(x=>x.id===visible)).toMatchObject({hp:expect.any(Number),attacks:expect.any(Array),miniId:expect.any(String)});
+  expect(c.combatants.some(x=>x.id===hidden)).toBe(false);
+  const serialized=JSON.stringify(c);
+  expect(serialized).not.toContain(hidden);
+  expect(serialized).not.toContain("temporarySummon");
+  expect(serialized).not.toContain('"leaseId"');
+ }
+ it("Arena PvE and PvP, Story solo and Coop, Mesa player: visible stat/token survives, hidden actor and host ledger never leave",()=>{
+  const {state,visible,hidden,run}=viewFixture(), before=structuredClone(state);
+  for(const mode of ["pvp","multiplayer"] as const){
+   const payload=arenaPayload({id:"id",title:"Synthetic",mode,stage:1,seed:1,combat:state,settledStage:0,builds:[],version:1,updatedAt:new Date(),trades:[],damageHistory:{[hidden]:100}} as unknown as Parameters<typeof arenaPayload>[0],"owner");
+   assertViewer(payload.combat,visible,hidden);
+   expect(JSON.stringify(payload)).not.toContain(hidden);
+  }
+  assertViewer(projectCampaignCombatForViewer({combat:state,vision:null}).combat,visible,hidden);
+  assertViewer(projectCampaignCombatForViewer({combat:state,vision:null,viewerHeroIds:["pc"],viewerUserId:"owner",stripSecrets:true}).combat,visible,hidden);
+  const gmPlayer=projectEncounterRunForPlayer({run,viewerUserId:"owner",viewerHeroIds:["pc"],partyBuilds:[],settings:DEFAULT_GM_CAMPAIGN_SETTINGS,paused:true,yourHeroId:"pc"});
+  assertViewer(gmPlayer.encounter.combat,visible,hidden);
+  expect(JSON.stringify(gmPlayer.encounter)).not.toContain(hidden);
+  const gm=projectEncounterRunForGm({run,viewerUserId:"gm",paused:true});
+  expect(gm.combat.combatants.some(c=>c.id===hidden)).toBe(true);
+  expect(JSON.stringify(gm.combat)).not.toContain("temporarySummon");
+  expect(buildPartyCombatVisionObservers(state).map(o=>o.id)).toEqual(["pc"]);
+  expect(buildCombatVisionObservers(state).map(o=>o.id)).toEqual(["pc"]);
+  expect(state).toEqual(before);
+ });
+ it("Arena PvE hides secondary references to an invisible temporary actor without changing host effect state",()=>{
+  const {state,visible,hidden}=viewFixture();
+  const pc=state.combatants.find(c=>c.id==="pc")!;
+  pc.activeEffects=[{id:"poison:"+hidden,effectSpecId:"poison",sourceActorId:hidden,appliedRound:2,remainingRounds:3,conditions:[],label:"Veneno"}];
+  pc.aooMovementFrom=[hidden];
+  const payload=arenaPayload({id:"id",title:"Synthetic",mode:"multiplayer",stage:1,seed:1,combat:state,settledStage:0,builds:[],version:1,updatedAt:new Date(),trades:[]} as unknown as Parameters<typeof arenaPayload>[0],"owner");
+  assertViewer(payload.combat,visible,hidden);
+  expect(payload.combat.combatants.find(c=>c.id==="pc")!.activeEffects?.[0]?.remainingRounds).toBe(3);
+  expect(pc.activeEffects[0]!.sourceActorId).toBe(hidden);
+ });
+ it("XP calculation and actual local settlement ignore summoned recipients and defeated summons, including tombstoned identity",()=>{
+  const {state,visible,hidden}=viewFixture(), before=structuredClone(state);
+  const build:CharacterBuild={id:"pc",name:"QA",raceId:"elf",classId:"wizard",level:1,alignment:"N",baseScores:{str:8,dex:14,con:13,int:15,wis:12,cha:10},skillRanks:{},feats:["combat-casting"],weaponId:"quarterstaff",armorId:null,shieldId:null,spells:["magic-missile"],xp:0};
+  state.status="party_won";
+  for(const c of state.combatants)if(c.temporarySummon){c.team="monsters";c.cr=20;c.conditions=["dead"];c.usedItems=["torch"];}
+  expect(persistentRewardMonsters(state).map(c=>c.id)).toEqual(["enemy"]);
+  expect(persistentRewardRecipients(state,[build,{...build,id:visible},{...build,id:hidden}])).toEqual([build]);
+  const reference={...state,combatants:state.combatants.filter(c=>!c.temporarySummon)};
+  expect(settleVictory([build,{...build,id:hidden}],state)).toEqual(settleVictory([build],reference));
+  const tombstone=Object.values(state.temporarySummonsHost!.occurrences)[0]!;
+  const removed={...state,combatants:state.combatants.filter(c=>c.id!==hidden),temporarySummonsHost:{...state.temporarySummonsHost!,occurrences:{[tombstone.occurrenceId]:{...tombstone,activeActorIds:[],removedActorIds:[hidden]}}}};
+  expect(isTemporarySummonIdentity(removed,hidden)).toBe(true);
+  expect(before.combatants.find(c=>c.id===hidden)?.temporarySummon).toBeDefined();
  });
 });

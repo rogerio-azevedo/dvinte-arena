@@ -1,3 +1,4 @@
+import { stripPrivateSummonFields, isTemporarySummon } from "@/lib/rules/spells/p3b-summoning/state-projection";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
 import { getEffectiveZoneCells, glitterdustHidePenalty } from "@/lib/rules/spells/p2-rules";
 import { resolveAiVisibleEnemyIds } from "@/lib/ai/tactics";
@@ -103,7 +104,7 @@ export function partyHasAnyLightItem(party: readonly CharacterBuild[]): boolean 
 
 export function buildPartyCombatVisionObservers(combat: CombatState): VisionObserver[] {
   return combat.combatants
-    .filter((c) => c.team === "party")
+    .filter((c) => c.team === "party" && !isTemporarySummon(c))
     .map((c) => combatantVisionObserver(combat.map, c, undefined, combat));
 }
 
@@ -274,7 +275,7 @@ function projectStoryPerception(combat: CombatState, vision: SessionVisionState,
   let unseenPresence = false;
   const spotBonus = new Map(combat.combatants.map(c=>[c.id,abilityModifier(effectiveAbilityScore(c,"wis"))]));
   for (const c of combat.combatants) {
-    if (c.team === "party") continue;
+    if (c.team === "party" && !isTemporarySummon(c)) continue;
     const suppressed = visionMagicSuppressedAt(combat, c);
     const target = { position: c.position, size: c.size, elevationFeet: actorElevations.get(c.id),
       invisible: isCombatantInvisible(c, suppressed) };
@@ -307,7 +308,7 @@ export function computeStoryMagicalHiddenIds(
   );
   const hasInvisibleEnemy = combat.combatants.some(
     (c) =>
-      c.team !== "party" &&
+      (c.team !== "party" || isTemporarySummon(c)) &&
       isCombatantInvisible(c, visionMagicSuppressedAt(combat, c)),
   );
   if (!hasFogZones && !hasInvisibleEnemy) return hiddenIds;
@@ -333,7 +334,7 @@ export function computeStoryMagicalHiddenIds(
   };
   const emptyOverride = { forcedVisible: [], forcedHidden: [] };
   for (const c of combat.combatants) {
-    if (c.team === "party") continue;
+    if (c.team === "party" && !isTemporarySummon(c)) continue;
     const suppressed = visionMagicSuppressedAt(combat, c);
     const inv = isCombatantInvisible(c, suppressed);
     if (!inv && !hasFogZones) continue;
@@ -446,7 +447,7 @@ export function projectCampaignCombatForViewer(input: {
     });
     if (!stripSecrets) {
       return {
-        combat: { ...combat, combatants: visible },
+        combat: stripPrivateSummonFields({ ...combat, combatants: visible }),
         vision: null,
         hiddenEnemyIds: [],
         currentActorHidden: false,
@@ -460,7 +461,7 @@ export function projectCampaignCombatForViewer(input: {
         })
       : undefined;
     return {
-      combat: {
+      combat: stripPrivateSummonFields({
         ...combat,
         combatants: visible,
         seed: 0,
@@ -469,7 +470,7 @@ export function projectCampaignCombatForViewer(input: {
         ...(safeInteractiveRolls
           ? { interactiveRolls: safeInteractiveRolls }
           : { interactiveRolls: undefined }),
-      },
+      }),
       vision: null,
       hiddenEnemyIds: [],
       currentActorHidden: false,
@@ -611,7 +612,7 @@ export function projectCampaignCombatForViewer(input: {
   };
 
   return {
-    combat: projectedCombat,
+    combat: stripPrivateSummonFields(projectedCombat),
     vision: projection,
     hiddenEnemyIds: [...hiddenIds],
     currentActorHidden,

@@ -3,6 +3,7 @@
  * actual transaction, no endTurn hook. Future server MUST use current record
  * and CAS atomically with resource/scheduler/reward/projection integration.
  */
+import { isTemporarySummon } from "./state-projection";
 import type { CombatState, Combatant } from "@/lib/rules/types";
 import { hasPendingCombatResolution, hasBlockingPendingRolls } from "@/lib/rules/interactive-rolls/core";
 import { releaseHold } from "@/lib/rules/combat/maneuvers";
@@ -26,11 +27,7 @@ export function readSummonOccurrence(state:CombatState,loc:SummonHostLocator):Te
 export function getSummonHostRow(state:CombatState,loc:SummonHostLocator):SummonLifecycleRow|null{
   const value=readSummonOccurrence(state,loc)?.row;return value?structuredClone(value):null;
 }
-/** XP/loot/persistent sheet filters future host consumers must adopt.
- * A raw proposed monster must NEVER enter an existing rewards pipeline until
- * the metadata-aware engine invariants are actually wired and tested. */
-export function isTemporarySummon(c:Pick<Combatant,"temporarySummon">):boolean{return c.temporarySummon?.schemaVersion===1&&c.temporarySummon.kind==="temporary-summon";}
-export function permitsPersistentRewardOrProgression(c:Pick<Combatant,"temporarySummon">):boolean{return !c.temporarySummon;}
+export { isTemporarySummon, permitsPersistentRewardOrProgression, projectVisibleSummonMetadata, stripPrivateSummonFields } from "./state-projection";
 export interface TemporarySummonStateCommitDependencies {
   readCurrent(locator:Readonly<SummonHostLocator>):SummonHostRecord|null;
   /** Existing canonical engine debit/action functions will be extracted in C.
@@ -156,19 +153,5 @@ export function prepareTemporarySummonStateCommit(locator:SummonHostLocator,d:Su
   state.temporarySummonsHost=ledger;
   if(!validLedger(state)||!same(state.initiative,r.state.initiative)||state.turnIndex!==r.state.turnIndex||state.round!==r.state.round||state.rngState!==r.state.rngState)return manual("state-contract-violation");
   return prepared(state,r.revision,false);
-}
-/** Viewer projection MUST use server-derived sight IDs, never IDs provided by
- * a viewer. No raw occurrence, owner/controller, slot, coordinates or counts
- * for hidden summon actors. This metadata is not an authorization to command. */
-export function projectVisibleSummonMetadata(state:CombatState,viewerId:string,visibleActorIds:ReadonlySet<string>):readonly {actorId:string;temporary:true;controllerIsViewer:boolean}[]{
-  return state.combatants.filter(c=>isTemporarySummon(c)&&visibleActorIds.has(c.id)).map(c=>({actorId:c.id,temporary:true as const,controllerIsViewer:c.temporarySummon!.controllerId===viewerId}));
-}
-/** Must be used before existing per-audience combat projection. Those
- * projectors still determine combatant visibility, logs, action/roll IDs, etc. */
-export function stripPrivateSummonFields(state:CombatState):CombatState{
-  if(!state.temporarySummonsHost&&!state.combatants.some(c=>c.temporarySummon))return state;
-  const copy=structuredClone(state);delete copy.temporarySummonsHost;
-  for(const c of copy.combatants)delete c.temporarySummon;
-  return copy;
 }
 export function projectSummonStateProposal(result:TemporarySummonStateProposal|Manual){void result;return neutral;}

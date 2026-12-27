@@ -1,3 +1,4 @@
+import { stripPrivateSummonFields, isTemporarySummon } from "@/lib/rules/spells/p3b-summoning/state-projection";
 import { resolveSafeMusicSessionPreset } from "@/lib/audio/music-catalog";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
 import { getEffectiveZoneCells, glitterdustHidePenalty, isFogVisionZoneKind } from "@/lib/rules/spells/p2-rules";
@@ -239,6 +240,7 @@ export function projectCombatForPlayer(
   enemyVitality: Record<string, PublicEnemyVitality>;
   currentActorHidden: boolean;
 } {
+  combat = stripPrivateSummonFields(combat);
   const enemyVitality: Record<string, PublicEnemyVitality> = {};
   const visibleCombatants: Combatant[] = [];
   const viewerHeroSet = viewerHeroIds ? new Set(viewerHeroIds) : null;
@@ -801,7 +803,7 @@ export function projectEncounterRunForPlayer(
       let unseenPresence = false;
       for (const c of input.run.combat.combatants) {
         // Unidades secretas ainda não reveladas pelo Mestre nunca são sinalizadas.
-        if (c.team === "party" || hiddenIds.has(c.id)) continue;
+        if ((c.team === "party" && !isTemporarySummon(c)) || hiddenIds.has(c.id)) continue;
         const suppressed = visionMagicSuppressedAt(input.run.combat, c);
         const target = { position: c.position, size: c.size, elevationFeet: actorElevations.get(c.id), invisible: isCombatantInvisible(c, suppressed) };
         const detectable = observers.some(obs => isTargetPreciselyDetected({
@@ -848,7 +850,7 @@ export function projectEncounterRunForPlayer(
     );
     const hasInvisibleEnemy = input.run.combat.combatants.some(
       (c) =>
-        c.team !== "party" &&
+        (c.team !== "party" || isTemporarySummon(c)) &&
         !hiddenIds.has(c.id) &&
         isCombatantInvisible(c, visionMagicSuppressedAt(input.run.combat, c)),
     );
@@ -872,7 +874,7 @@ export function projectEncounterRunForPlayer(
         forcedHidden: [],
       };
       for (const c of input.run.combat.combatants) {
-        if (c.team === "party" || hiddenIds.has(c.id)) continue;
+        if ((c.team === "party" && !isTemporarySummon(c)) || hiddenIds.has(c.id)) continue;
         const suppressed = visionMagicSuppressedAt(input.run.combat, c);
         const inv = isCombatantInvisible(c, suppressed);
         if (!inv && !hasFogZones) continue;
@@ -988,7 +990,7 @@ export function projectEncounterRunForGm(input: {
       gmTranslucentOverlay: true,
     });
   }
-  const gmCombat = structuredClone(input.run.combat);
+  const gmCombat = structuredClone(stripPrivateSummonFields(input.run.combat));
   if(gmCombat.interactiveRolls){delete gmCombat.interactiveRolls.pendingR4Cast;delete gmCombat.interactiveRolls.settledR4Casts;}
   gmCombat.log = gmCombat.log.map((event, index) => ({
     ...event,

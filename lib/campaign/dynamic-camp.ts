@@ -1,3 +1,4 @@
+import { persistentRewardMonsters } from "@/lib/rules/spells/p3b-summoning/state-projection";
 import { findSkillLine, summarizeBuild } from "@/lib/game/build-character";
 import { mergeProgress, partyXpGain } from "@/lib/game/progression";
 import { expirePendingRolls } from "@/lib/rules/combat/engine";
@@ -1691,7 +1692,7 @@ export function updateDynamicCampCombat(
   }
 
   // Vitória no combate noturno: XP proporcional no máximo 1x por estágio (anti-farm!)
-  const monsters = combat.combatants.filter((c) => c.team === "monsters");
+  const monsters = persistentRewardMonsters(combat);
   const baseRes = save.journeyResources ?? createInitialJourneyResources();
   const stageRewardCapKey = `camp-night-xp:${camp.chapterId}:${camp.stageId ?? "main"}`;
   const eligibleForXp =

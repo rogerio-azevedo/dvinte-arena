@@ -1,3 +1,4 @@
+import { persistentRewardMonsters, persistentRewardRecipients } from "@/lib/rules/spells/p3b-summoning/state-projection";
 import { inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { gmHero } from "@/lib/db/schema";
@@ -77,14 +78,17 @@ export async function POST(request: Request) {
     return Response.json({ error: "A etapa ainda não foi vencida" }, { status: 400 });
   }
   const roster: { requested: CharacterBuild; stored: CharacterBuild }[] = [];
-  for (const requested of body.builds) {
+  for (const requested of persistentRewardRecipients(body.combat, body.builds)) {
     const stored = await getCharacter(requested.id, user.id);
     if (stored) roster.push({ requested, stored });
   }
   if (roster.length === 0) {
     return Response.json({ error: "Nenhum personagem desta conta" }, { status: 400 });
   }
-  const monsters = body.combat.combatants.filter((combatant) => combatant.team === "monsters");
+  const monsters = persistentRewardMonsters(body.combat);
+  if (body.combat.temporarySummonsHost && monsters.length === 0) {
+    return Response.json({ error: "Nenhum adversário elegível para recompensa." }, { status: 409 });
+  }
   const xpEach = partyXpGain(
     roster.map((entry) => entry.requested.level),
     monsters.map((monster) => monster.cr),

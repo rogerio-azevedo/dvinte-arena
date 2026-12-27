@@ -1,3 +1,4 @@
+import { stripPrivateSummonFields, isTemporarySummon } from "@/lib/rules/spells/p3b-summoning/state-projection";
 import { projectInteractiveRollsForViewer } from "@/lib/rules/interactive-rolls";
 import { redactAnyspellPreparationFromBuild } from "@/lib/rules/anyspell";
 import { combatantVisionObserver } from "@/lib/rules/combat-vision";
@@ -67,7 +68,7 @@ export function computeHiddenEnemyIdsForArenaViewer(
     combatants.find((c) => c.ownerId === you)?.team ?? null;
   if (!viewerTeam) return hiddenEnemyIds;
 
-  const viewerAllies = combatants.filter((c) => c.team === viewerTeam);
+  const viewerAllies = combatants.filter((c) => c.team === viewerTeam && !isTemporarySummon(c));
   const hasSpatialMap = Boolean(
     combat.map &&
       typeof combat.map.width === "number" &&
@@ -83,7 +84,7 @@ export function computeHiddenEnemyIdsForArenaViewer(
     hasFogZones ||
     combatants.some(
       (enemy) =>
-        enemy.team !== viewerTeam &&
+        (enemy.team !== viewerTeam || isTemporarySummon(enemy)) &&
         Boolean(enemy.activeEffects?.length) &&
         isCombatantInvisible(enemy, false),
     );
@@ -101,7 +102,7 @@ export function computeHiddenEnemyIdsForArenaViewer(
   const emptyOverride = { forcedVisible: [], forcedHidden: [] };
 
   for (const enemy of combatants) {
-    if (enemy.team === viewerTeam || !enemy.position) continue;
+    if ((enemy.team === viewerTeam && !isTemporarySummon(enemy)) || !enemy.position) continue;
     const suppressed = visionMagicSuppressedAt(combat, enemy);
     const inv = isCombatantInvisible(enemy, suppressed);
     if (!inv && !hasFogZones) continue;
@@ -251,7 +252,7 @@ function projectPvpCombatForViewer(
   const enemyIds = new Set(
     combatants.filter((c) => c.team !== viewerTeam).map((c) => c.id),
   );
-  if (enemyIds.size === 0) {
+  if (enemyIds.size === 0 && !combatants.some(isTemporarySummon)) {
     return { combat: sanitizeOnlineCombatBase(combat,you), currentActorHidden: false, hiddenEnemyIds: emptyHidden };
   }
 
@@ -611,8 +612,30 @@ function projectPveCombatForViewer(
         value.includes(u.id) ||
         (u.name.length >= 3 && !visibleNames.has(u.name) && value.includes(u.name)),
     );
+  const hiddenSummonIds = new Set(hiddenUnits.filter(isTemporarySummon).map(c => c.id));
+  const referencesHiddenSummon = (v: unknown) => {
+    const json = JSON.stringify(v) ?? "";
+    return [...hiddenSummonIds].some(id => json.includes(id));
+  };
   const projectedCombatants = combatants.filter((c) => !hiddenEnemyIds.has(c.id)).map((c) => {
     const cloned = structuredClone(c);
+    if (hiddenSummonIds.size) {
+      cloned.activeEffects = sanitizeActiveEffectsForViewer(cloned.activeEffects, {
+        viewerRole: "player", isOwner: cloned.ownerId === you, hiddenActorIds: hiddenSummonIds,
+      }).map((effect, index) => referencesHiddenSummon(effect) ? {
+        ...effect, id: `effect-oculto:${c.id}:${index}`, sourceActorId: undefined,
+        sourceLabel: "Origem oculta", label: "Efeito de origem oculta", description: undefined,
+      } : effect);
+      if (referencesHiddenSummon(cloned.pendingSpellCast)) delete cloned.pendingSpellCast;
+      if (referencesHiddenSummon(cloned.activeTransformation)) delete cloned.activeTransformation;
+      if (referencesHiddenSummon(cloned.attackSequence)) delete cloned.attackSequence;
+      if (referencesHiddenSummon(cloned.activeCompanionCommand)) delete cloned.activeCompanionCommand;
+      if (referencesHiddenSummon(cloned.restraint)) delete cloned.restraint;
+      if (referencesHiddenSummon(cloned.engulfedById)) delete cloned.engulfedById;
+      if (referencesHiddenSummon(cloned.springTargetId)) delete cloned.springTargetId;
+      cloned.aooMovementFrom = cloned.aooMovementFrom?.filter(id=>!hiddenSummonIds.has(id));
+      cloned.tempHpSources = cloned.tempHpSources?.filter(source=>!referencesHiddenSummon(source));
+    }
     if (cloned.attackSequence?.rendHitsByTarget) cloned.attackSequence.rendHitsByTarget = Object.fromEntries(
       Object.entries(cloned.attackSequence.rendHitsByTarget).filter(([id]) => !hiddenEnemyIds.has(id)));
     if (cloned.attackSequence?.rendHitAttackIdsByTarget) cloned.attackSequence.rendHitAttackIdsByTarget = Object.fromEntries(
@@ -636,6 +659,11 @@ function projectPveCombatForViewer(
       turnIndex: projectedTurnIndex,
       initiative: projectedInitiative,
       combatants: projectedCombatants,
+      ...(hiddenSummonIds.size ? {
+        pendingAoo: referencesHiddenSummon(combat.pendingAoo) ? undefined : combat.pendingAoo,
+        pendingHellfireShield: referencesHiddenSummon(combat.pendingHellfireShield) ? undefined : combat.pendingHellfireShield,
+        zones: combat.zones?.filter(z=>!referencesHiddenSummon(z)),
+      } : {}),
       lastMove:
         combat.lastMove && hiddenEnemyIds.has(combat.lastMove.actorId)
           ? undefined
@@ -667,7 +695,7 @@ export function arenaPayload(
     record.mode === "pvp"
       ? projectPvpCombatForViewer(record.combat, you)
       : projectPveCombatForViewer(record.combat, you);
-  const combat = projected.combat;
+  const combat = stripPrivateSummonFields(projected.combat);
   const hiddenEnemyIds = projected.hiddenEnemyIds;
   const viewerTeam = record.mode === "pvp" && record.combat.status === "active" && you
     ? record.combat.combatants.find((unit) => unit.ownerId === you)?.team

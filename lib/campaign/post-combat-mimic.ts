@@ -1,3 +1,4 @@
+import { persistentRewardMonsters } from "@/lib/rules/spells/p3b-summoning/state-projection";
 import { getMonster } from "@/lib/data/srd";
 import { combatantFromBuild } from "@/lib/game/build-character";
 import { startCombat } from "@/lib/rules/combat/engine";
@@ -150,7 +151,7 @@ export function isKnownPostCombatSecondaryEncounter(
 
 function combatHasOnlyMimicMonsters(combat: CombatState | null | undefined): boolean {
   if (!combat) return false;
-  const monsters = combat.combatants.filter((u) => u.team === "monsters");
+  const monsters = persistentRewardMonsters(combat);
   return (
     monsters.length === 1 &&
     monsters[0]!.id === CH05_STRONGBOX_MIMIC_ENEMY_ID &&
