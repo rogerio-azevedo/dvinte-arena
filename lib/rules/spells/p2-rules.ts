@@ -860,6 +860,7 @@ const HOLD_REPEATED_SAVE_BLOCKING_CONDITIONS = new Set([
   "cowering",
   "fascinated",
   "rebuked",
+  "laughing",
   "confused",
 ]);
 

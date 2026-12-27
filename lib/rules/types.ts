@@ -286,6 +286,7 @@ export type Condition =
   | "dazed"
   | "stunned"
   | "rebuked"
+  | "laughing"
   | "paralyzed"
   | "petrified"
   | "engulfed"

@@ -430,6 +430,13 @@ const CONDITION_META_PT: Record<
     descPt: "−2 na CA, perde bônus de Destreza na CA e não pode agir.",
     fields: ["CA", "Ações"],
   },
+  laughing: {
+    namePt: "Gargalhando",
+    icon: "☺",
+    polarity: "negative",
+    descPt: "Gargalhada Histérica: não pode agir; fica prostrado, mas não indefeso.",
+    fields: ["Ações"],
+  },
   rebuked: {
     namePt: "Repreendido",
     icon: "✦",

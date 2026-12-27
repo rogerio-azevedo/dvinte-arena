@@ -288,6 +288,8 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
     "P2 runtime: Toque, 1 rodada/NC, RM/Vontade inofensivo; concede 50% de falha ilusória sem ocultar posição/alvo, anulada por Visão da Verdade/Visão às Cegas (não por Ver o Invisível), suprimida por Campo Antimagia e dissipável.",
   blink:
     "P2 runtime: Pessoal, 1 rodada/NC; 50% falha defensiva (20% contra Ver o Invisível/Visão da Verdade ou energia/force; 0% ambos), 50% falha em magias direcionadas (exceto energia/abjuração), metade dano de área/queda, +2 ataque negando DES, 20% falha em ataques/magias próprios e 3/4 de velocidade; atravessar paredes sólidas e combate no Plano Etéreo ficam ao Mestre.",
+  "hideous-laughter":
+    "P7 runtime: alvo terrestre, INT > 2, Vontade +4 se tipo distinto, RM e imunidades mentais. Cai prostrado e perde ações sem ficar indefeso; prostração permanece após expirar. PvP exige autorização do Mestre; Consulta até QA real.",
   "hold-animal":
     "P7 runtime: animal estrito (não humanoide em Forma Selvagem), Vontade/RM, Movimentação Livre e imunidade mental, novo TR como ação completa. Controle PvP exige autorização explícita do Mestre; dispensa voluntária ainda depende do Mestre. Consulta até homologação real.",
   "hold-monster":
@@ -455,7 +457,7 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
 
   const evidenceTests = new Set<string>(
     P7_CONTROL_SPELL_SET.has(canonical)
-      ? ["lib/rules/spells/p7-control/p7-control-runtime-integration.test.ts"]
+      ? ["lib/rules/spells/p7-control/p7-control-runtime-integration.test.ts", "lib/rules/spells/p7-control/p7-laughter-runtime.test.ts"]
       : P6_DEFENSE_SPELL_SET.has(canonical)
       ? [
           "lib/rules/spells/p6-defenses/p6-defenses.test.ts",

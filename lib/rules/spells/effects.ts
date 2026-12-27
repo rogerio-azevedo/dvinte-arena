@@ -253,6 +253,7 @@ export type SpellEffectFamily =
         | "sleet-storm"
         | "hold-monster"
         | "hold-animal"
+        | "hideous-laughter"
         | "charm-person"
         | "dominate-person";
       /** Lote P6-BUFFS: cone debuff `crushing-despair` resolvido via `p6-mass-buffs/engine-adapter.ts`. */
@@ -1190,6 +1191,16 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     label: "Sleet Storm",
     save: "ref",
     p2Mechanic: "sleet-storm",
+  },
+  "hideous-laughter": {
+    kind: "control",
+    effectId: "spell:hideous-laughter",
+    label: "Gargalhada Histérica",
+    save: "will",
+    descriptor: "mind-affecting",
+    onFailCondition: "laughing",
+    onFailRoundsPerCl: 1,
+    p2Mechanic: "hideous-laughter",
   },
   "hold-animal": {
     kind: "control",

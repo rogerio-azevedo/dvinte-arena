@@ -577,6 +577,17 @@ export type RollContinuation =
       secretDc?: boolean;
     }
   | {
+      kind: "p7-laughter-save";
+      casterId: string;
+      targetId: string;
+      dc: number;
+      cl: number;
+      spellLevel: number;
+      differentType: boolean;
+      metamagic?: CombatAction["metamagic"];
+      rulesVersion: CombatRuleVersion;
+    }
+  | {
       kind: "p2-hold-monster-save";
       spellId?: "hold-animal" | "hold-monster";
       metamagic?: CombatAction["metamagic"];

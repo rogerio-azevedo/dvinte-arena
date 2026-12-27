@@ -37,7 +37,7 @@ import type {
   SaveType,
 } from "../types";
 import { effectiveSpellRangeFeet, type SpellDef } from "./catalog";
-import { evaluateP7PcControlPolicy } from "./p7-control/immunities-and-consent";
+import { evaluateP7PcControlPolicy, primaryCreatureTypeKey } from "./p7-control/immunities-and-consent";
 import { P7_CONTROL_SPECS } from "./p7-control/specs";
 import { metamagicDuration } from "./metamagic";
 import { hasFreedomOfMovement } from "./p1a-rules";
@@ -381,6 +381,36 @@ export function applyP2BlindnessDeafnessEffect(input: {
   });
 }
 
+export function applyP7LaughterEffect(input: {
+  state: CombatState;
+  casterId: string;
+  target: Combatant;
+  dc: number;
+  cl: number;
+  spellLevel: number;
+  metamagic?: CombatAction["metamagic"];
+  rulesVersion: CombatRuleVersion;
+  applyActiveEffectFn: P2ResolutionHooks["applyActiveEffectFn"];
+  logFn: P2ResolutionHooks["logFn"];
+}): void {
+  const { state, casterId, target, dc, cl, spellLevel, metamagic, rulesVersion, applyActiveEffectFn, logFn } = input;
+  const duration = metamagicDuration(Math.max(1, cl), "rounds", metamagic);
+  // Falling prone is an instantaneous posture change; expiry/dispel must not
+  // stand the creature up, and laughter never makes it helpless.
+  addCondition(target, "prone");
+  applyActiveEffectFn(target, {
+    id: `eff-hideous-laughter-${target.id}-${state.round}-${state.log.length}`,
+    effectSpecId: "spell:hideous-laughter",
+    sourceActorId: casterId, rulesVersion, appliedRound: state.round,
+    ...duration, durationSeconds: duration.durationRounds! * 6, remainingSeconds: duration.remainingRounds! * 6,
+    conditions: ["laughing"], dc, casterLevel: cl, spellLevel, school: "enchantment",
+    saveType: "will", dispellable: true, label: "Gargalhada Histérica", sourceLabel: "Magia",
+    description: "Prostrado, não pode agir; não fica indefeso pela gargalhada.",
+  });
+  logFn({ type: "condition", actorId: casterId, targetId: target.id, tag: "laughing",
+    message: `${target.name} cai prostrado e não pode agir de tanto rir (${duration.durationRounds} rodadas).` });
+}
+
 export function applyP2HoldMonsterEffect(input: {
   state: CombatState;
   casterId: string;
@@ -605,6 +635,15 @@ export function p2SingleTargetEligibilityError(
     case "blindness-deafness": {
       if (!isLiving(target)) return `${spell.name} afeta apenas criaturas vivas.`;
       return null;
+    }
+    case "hideous-laughter": {
+      if (!actor.creatureType || !target.creatureType) return "Gargalhada Histérica exige tipos de criatura conhecidos.";
+      if (target.flight && target.flight.mode !== "grounded") return "Gargalhada Histérica sobre alvo em voo aguarda arbitragem da queda.";
+      const policy = evaluateP7PcControlPolicy({
+        actor, target, spec: P7_CONTROL_SPECS["hideous-laughter"],
+        consent: { gmAuthorizedPvpControl: opts.allowGmArbitrationOnPc === true },
+      });
+      return policy.allowed ? null : (policy.rejectionReasonPt ?? "Controle exige autorização do Mestre.");
     }
     case "hold-animal": {
       if (!isLiving(target) || !/^animal(?:\s|$)/i.test(target.creatureType?.trim() ?? "")) {
@@ -1289,6 +1328,33 @@ export function resolveP2ControlEffect(input: {
       applyActiveEffectFn: hooks.applyActiveEffectFn,
       logFn: hooks.logFn,
     });
+    return;
+  }
+
+  if (spell.id === "hideous-laughter") {
+    const mindImm = isImmuneToMindAffecting(target);
+    if (mindImm || effectiveAbilityScore(target, "int") <= 2) {
+      hooks.logFn({ type: "info", actorId: actor.id, targetId: target.id,
+        message: `${target.name} é imune a Gargalhada Histérica (${mindImm ?? "INT 2 ou inferior"}).` });
+      return;
+    }
+    if (hooks.spellResistedFn(state, castActor, target, rng, false, spell.id)) return;
+    const dc = hooks.spellDcFn(castActor, spell.level, spell.school);
+    const differentType = primaryCreatureTypeKey(actor) !== primaryCreatureTypeKey(target);
+    const extraBonus = differentType ? { label: "tipo de criatura diferente", value: 4 } : undefined;
+    const queued = tryEnqueueP2SpellSave({
+      state, actor, target, spellId: spell.id, spellName: spell.name, saveType: "will", dc,
+      school: spell.school, descriptor: "mind-affecting", extraBonus,
+      continuation: { kind: "p7-laughter-save", casterId: actor.id, targetId: target.id, dc, cl,
+        spellLevel: spell.level, differentType, metamagic: action.metamagic, rulesVersion },
+      hooks,
+    });
+    if (queued === "queued" || queued === "immune") return;
+    if (hooks.spellSaveFn(state, castActor, target, spell.level, "will", rng, spell.school, {
+      sourceLabel: spell.name, descriptor: "mind-affecting", ...(extraBonus ? {extraBonus} : {}),
+    })) return;
+    applyP7LaughterEffect({ state, casterId: actor.id, target, dc, cl, spellLevel: spell.level,
+      metamagic: action.metamagic, rulesVersion, applyActiveEffectFn: hooks.applyActiveEffectFn, logFn: hooks.logFn });
     return;
   }
 

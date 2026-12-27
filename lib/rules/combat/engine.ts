@@ -1086,9 +1086,14 @@ function isCombatantActiveInFight(c: Combatant): boolean {
 function syncRebukeSuppression(state: CombatState): void {
   for (const unit of state.combatants) {
     const active = (unit.activeEffects ?? []).some(e => e.effectSpecId === "divine:rebuke-undead" && (e.remainingRounds ?? 0) > 0);
-    if (!active) continue;
-    if (hasAntimagicSuppressionAt(state, unit)) removeCondition(unit, "rebuked");
-    else addCondition(unit, "rebuked");
+    if (active) {
+      if (hasAntimagicSuppressionAt(state, unit)) removeCondition(unit, "rebuked");
+      else addCondition(unit, "rebuked");
+    }
+    if ((unit.activeEffects ?? []).some(e => e.effectSpecId === "spell:hideous-laughter" && (e.remainingRounds ?? 0) > 0)) {
+      if (hasAntimagicSuppressionAt(state, unit)) removeCondition(unit, "laughing");
+      else if (!hasCondition(unit, "laughing")) addCondition(unit, "laughing", true);
+    }
   }
 }
 
@@ -1397,7 +1402,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
   const anyonePending = state.combatants.some(
     (c) =>
       (!hasCondition(c, "dead") && c.hp > -10 && !(c.kind === "monster" && c.hp <= 0)) &&
-      (canAct(c) || hasCondition(c, "dying") || hasCondition(c, "disabled") || hasCondition(c, "dazed") || hasCondition(c, "stunned") || hasCondition(c, "rebuked") || hasCondition(c, "paralyzed")),
+      (canAct(c) || hasCondition(c, "dying") || hasCondition(c, "disabled") || hasCondition(c, "dazed") || hasCondition(c, "stunned") || hasCondition(c, "rebuked") || hasCondition(c, "laughing") || hasCondition(c, "paralyzed")),
   );
   if (!anyonePending) return;
   let guard = 0;
@@ -1837,7 +1842,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
       continue;
     }
     if (!canAct(actor)) {
-      if (!(hasCondition(actor, "paralyzed") && !hasFreedomOfMovement(actor)) && !hasCondition(actor, "dazed") && !hasCondition(actor, "stunned") && !hasCondition(actor, "rebuked")) {
+      if (!(hasCondition(actor, "paralyzed") && !hasFreedomOfMovement(actor)) && !hasCondition(actor, "dazed") && !hasCondition(actor, "stunned") && !hasCondition(actor, "rebuked") && !hasCondition(actor, "laughing")) {
         stepTurnIndex(state);
         guard += 1;
         continue;
@@ -1932,8 +1937,9 @@ function skipInactive(state: CombatState, rng: Rng): void {
       continue;
     }
     if (hasCondition(actor, "dazed")) {
-      if(!hasAnchoredCondition(actor,"dazed"))removeCondition(actor,"dazed");
-      else {
+      const anchoredDaze = hasAnchoredCondition(actor,"dazed");
+      if(!anchoredDaze)removeCondition(actor,"dazed");
+      if (anchoredDaze || hasCondition(actor, "laughing")) {
         // Target-turn clock still ticks independent ordinary effects.
         const expired=tickActiveEffects(actor);
         if(expired.length){
@@ -1972,6 +1978,22 @@ function skipInactive(state: CombatState, rng: Rng): void {
         targetId: actor.id,
         message: `${actor.name} está atordoado (stunned) e perde o turno.`,
       });
+      stepTurnIndex(state);
+      guard += 1;
+      continue;
+    }
+    if (hasCondition(actor, "laughing")) {
+      const expired = tickActiveEffects(actor);
+      if (expired.length) {
+        revertSizeGrowthEffectsOnCombatant(state, actor, expired, (ev) => log(state, ev));
+        syncLegacyCombatantBuffFields(actor);
+      }
+      resolveEndOfEffectSacrifices(state, actor, expired, rng);
+      handleFlightEffectsRemoved(state, actor, expired, rng, flightHooks(), "expired");
+      log(state, { type: "condition", actorId: actor.id, targetId: actor.id, tag: "laughing",
+        message: `${actor.name} perde o turno por Gargalhada Histérica.` });
+      for (const eff of expired) log(state, { type: "condition-end", actorId: actor.id, targetId: actor.id,
+        message: `Efeito encerrado em ${actor.name}: ${eff.label ?? eff.effectSpecId}.` });
       stepTurnIndex(state);
       guard += 1;
       continue;

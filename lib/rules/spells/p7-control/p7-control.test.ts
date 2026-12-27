@@ -180,9 +180,9 @@ describe("P7-CONTROLE/DEBUFFS — Auditoria SRD local, zero duplicação e gover
     const shardById = new Map(shardList.map((item) => [String(item.id), item]));
 
     for (const id of P7_CONTROL_SPELL_IDS) {
-      expect(existingCatalogIds.has(id)).toBe(id === "hold-animal");
-      expect(existingRuntimeIds.has(id)).toBe(id === "hold-animal");
-      expect(existingEffectIds.has(id)).toBe(id === "hold-animal");
+      expect(existingCatalogIds.has(id)).toBe(["hold-animal","hideous-laughter"].includes(id));
+      expect(existingRuntimeIds.has(id)).toBe(["hold-animal","hideous-laughter"].includes(id));
+      expect(existingEffectIds.has(id)).toBe(["hold-animal","hideous-laughter"].includes(id));
       expect(P6_INTEGRATED_SPELL_IDS.has(id)).toBe(false);
 
       const shard = shardById.get(id);
