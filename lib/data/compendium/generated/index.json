@@ -4766,10 +4766,11 @@
       "circulo-6"
     ],
     "summaryPt": "Abjuração · 1 ação padrão · Alcance: 3 m (10 pés) · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -11054,10 +11055,11 @@
       "circulo-4"
     ],
     "summaryPt": "Abjuração · 1 minuto · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: See text.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -13281,10 +13283,11 @@
       "circulo-1"
     ],
     "summaryPt": "Encantamento [Afeta a Mente] · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Vontade anula.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,
@@ -50216,10 +50219,11 @@
       "circulo-4"
     ],
     "summaryPt": "Transmutação · 1 ação padrão · Alcance: Toque · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,

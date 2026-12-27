@@ -143,9 +143,9 @@ describe("P0 — Contrato único de execução, identidade canônica e cobertura
     expect(summary.variableRangeScalingCount).toBe(23);
     expect(summary.byCatalogSupport).toEqual({
       automated: 61,
-      partial: 11,
+      partial: 13,
       manual: 0,
-      reference: 8, // 3 runtime não promovidos + 2 Anyspell + 3 verbetes
+      reference: 6, // 1 runtime não promovido + 2 Anyspell + 3 verbetes
     });
     expect(summary.byRoute).toEqual({
       "spell-effects": 69,
@@ -207,7 +207,7 @@ describe("P0 — Contrato único de execução, identidade canônica e cobertura
     expect(byId.get("darkvision")?.support).toBe("partial");
     expect(byId.get("see-invisibility")?.support).toBe("partial");
     expect(byId.get("fly")?.support).toBe("partial");
-    expect(byId.get("polymorph")?.support).toBe("reference");
+    expect(byId.get("polymorph")?.support).toBe("partial");
     expect(byId.get("fireball")?.support).toBe("partial");
 
     // Catálogo MCP vê 119 executáveis (75 P0 + 12 P1A + 12 P1B + 16 P2 + 4 R2-B; 5 bloqueadas fail-closed) e mantém compendiumSupport honesto

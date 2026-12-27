@@ -774,8 +774,10 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
     const slot6 = screen.getByTestId("anyspell-slot-6");
     expect(within(slot6).getByText(/Anyspell Maior → Metamorfose/i)).toBeTruthy();
     expect(within(slot6).getByTestId("spell-catalog-support-badge").textContent).toBe(
-      "Selo do catálogo: Consulta",
+      "Selo do catálogo: Parcial",
     );
+    expect(within(slot6).getByTestId("spell-capability-badge").dataset.canCastNow).toBe("false");
+    expect(within(slot6).getByTestId("spell-capability-badge").getAttribute("title")).toMatch(/variantes Anyspell\/alvo tocado não homologadas/);
     expect(within(slot6).getByTestId("spell-capability-badge").textContent).toContain(
       "Rota de combate (parcial)",
     );

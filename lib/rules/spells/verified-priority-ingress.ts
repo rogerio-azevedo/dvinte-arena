@@ -1,4 +1,4 @@
-/** Scoped browser evidence from the six 27/12/2026 priority cohorts. No authorization or engine rule. */
+/** Scoped browser evidence from the seven 27/12/2026 priority cohorts. No authorization or engine rule. */
 export const PRIORITY_VERIFIED_SPELL_IDS = [
   "magic-fang-greater", "longstrider", "resist-energy", "protection-from-energy",
   "righteous-might", "invisibility-greater",
@@ -10,6 +10,7 @@ export const PRIORITY_VERIFIED_SPELL_IDS = [
   "blink", "blur", "displacement", "invisibility",
   "light", "daylight", "darkvision", "see-invisibility", "fly", "obscuring-mist", "fog-cloud", "solid-fog",
   "darkness", "blindness-deafness", "glitterdust", "silence", "sleet-storm", "hold-monster",
+  "antimagic-field", "polymorph", "break-enchantment", "charm-person",
 ] as const;
 export type PriorityVerifiedSpellId = typeof PRIORITY_VERIFIED_SPELL_IDS[number];
 export type VerifiedPrioritySurface = "arenaOnline" | "arenaPvp" | "arenaLocal" | "storySolo" | "storyCoop";
@@ -57,6 +58,10 @@ export const PRIORITY_VERIFIED_INGRESS: Readonly<Record<PriorityVerifiedSpellId,
   "silence": ["arenaOnline"],
   "sleet-storm": ["arenaOnline"],
   "hold-monster": ["arenaOnline", "arenaPvp"],
+  "antimagic-field": ["arenaOnline"],
+  "polymorph": ["arenaOnline"],
+  "break-enchantment": ["arenaOnline"],
+  "charm-person": ["arenaOnline"],
 };
 export function getPriorityVerifiedIngress(spellId: string): readonly VerifiedPrioritySurface[] | null {
   if (!(PRIORITY_VERIFIED_SPELL_IDS as readonly string[]).includes(spellId)) return null;
@@ -106,6 +111,14 @@ export function priorityVerifiedLimitationsPt(spellId: string): string | null {
                                       ? " Zona de 12 m, bloqueio de visão/camuflagem 50% mesmo adjacente; deslocamento/Equilíbrio, chamas e ponto remoto não homologados."
                                       : spellId === "hold-monster"
                                         ? " NPC e PC PvP: paralisia, TR Vontade P3 manual pelo dono e resistência repetida no turno do alvo confirmados; imunidades e outras superfícies exigem homologação."
-                                        : "";
+                                        : spellId === "antimagic-field"
+                                          ? " Campo pessoal de 3 m verificado: aliado com Voo sofre queda, fonte mágica continua armazenada e disponibilidade volta ao sair do campo por movimento normal. Não equivale à supressão integral de todos os efeitos/itens."
+                                          : spellId === "polymorph"
+                                            ? " Rota especializada de transformação pessoal (Mago C4, não cast genérico): Troll das Cavernas, atributos, ataques naturais, duração e retorno à forma natural homologados; variantes Anyspell/alvo tocado não homologadas nesta coorte."
+                                            : spellId === "break-enchantment"
+                                              ? " Dez rodadas completas consecutivas e único slot, efeito no início da 11ª: remove encantamento e maldição elegíveis, preserva 6º não dissipável, abjuração e buff próprio, teste NC com teto +15. Interrupção e múltiplos alvos não homologados nesta prova."
+                                              : spellId === "charm-person"
+                                                ? " Somente humanoide NPC em Arena Online: Vontade automática e efeito de amizade/decisão tática verificados; não autoriza controle de PC, que permanece sujeito a consentimento/adjudicação."
+                                                : "";
   return `Suporte parcial: conjuração, espaço e ${instantaneous ? "efeito instantâneo" : "efeito/duração"} verificados em Arena Online${surfaces.includes("arenaPvp") ? surfaces.includes("arenaOnline") ? " (PvE/PvP)" : " PvP" : ""} (desktop/mobile)${local}${story}. Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.${note}`;
 }

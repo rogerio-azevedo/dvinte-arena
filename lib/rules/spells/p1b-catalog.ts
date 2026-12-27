@@ -248,7 +248,7 @@ export const P1B_SPELLS: SpellDef[] = [
     rangeFeet: 25,
     rangeSpec: { kind: "close", baseFeet: 25, perLevelFeet: 5, stepLevels: 2 },
     castingTimeRounds: 10,
-    support: "reference",
+    support: "partial",
     description:
       "1 minuto (10 rodadas completas) · Alcance Curto · Até 1 criatura/NC (máx. 9 m entre si): teste de NC (1d20 + NC máx. +15 vs CD 11 + NC do efeito, ou CD 25 para item amaldiçoado) para remover encantamentos, transmutações e maldições (efeitos não dissipáveis apenas ≤ 5º círculo). Sem RM.",
     classes: ["wizard", "sorcerer", "cleric"],

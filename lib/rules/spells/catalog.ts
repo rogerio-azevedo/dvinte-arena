@@ -191,7 +191,7 @@ const FLIGHT_SPELLS: SpellDef[] = [
     target: "self",
     rangeFeet: 10,
     rangeSpec: { kind: "fixed", baseFeet: 10 },
-    support: "reference",
+    support: "partial",
     description:
       "Emanação de 3 m (10 pés) que suprime magias e voo mágico/sobrenatural sem descenso suave (10 min/NC; imune a Dissipar Magia).",
     classes: ["wizard", "sorcerer", "cleric"],
@@ -297,7 +297,7 @@ export const SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description: "Transforma uma criatura viva voluntária (1 min/NC).",
     classes: ["wizard", "sorcerer"],
     levelsByList: { wizard: 4, sorcerer: 4 },

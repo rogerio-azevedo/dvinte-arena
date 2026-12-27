@@ -33,10 +33,10 @@ export const TRANSFORM_RUNTIME_SPELL_IDS = ["polymorph"] as const;
 
 /**
  * Registros com rota no motor atualmente mantidos honestamente como `reference` no compêndio:
- * - Três P0 ainda Consulta (seis com QA real já Parcial)
+ * - Um P0 ainda Consulta (oito com QA real já Parcial)
  * - Dois P1A ainda Consulta (12 com QA real já Parcial)
- * - Três P1B ainda Consulta (11 com QA real já Parcial)
- * - Três P2 ainda Consulta (14 com QA real já Parcial)
+ * - Dois P1B ainda Consulta (12 com QA real já Parcial)
+ * - Dois P2 ainda Consulta (15 com QA real já Parcial)
  */
 export const P0_RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
   "antimagic-field",

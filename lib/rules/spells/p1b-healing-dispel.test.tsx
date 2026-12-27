@@ -183,7 +183,7 @@ function advanceUntilActorTurn(state: CombatState, actorId: string): CombatState
 }
 
 describe("P1B — Contrato, honestidade de badges e fail-closed de recursos obrigatórios", () => {
-  test("registra os 14 IDs P1B, preserva badges honestos (onze parciais com prova real) e bloqueia restauração/maior sem gasto", () => {
+  test("registra os 14 IDs P1B, preserva badges honestos (doze parciais com prova real) e bloqueia restauração/maior sem gasto", () => {
     expect(P1B_SPELL_IDS).toHaveLength(14);
     expect(SPELLS).toHaveLength(124);
     expect(Object.keys(SPELL_EFFECTS)).toHaveLength(118);
@@ -197,9 +197,9 @@ describe("P1B — Contrato, honestidade de badges e fail-closed de recursos obri
     expect(summary.playableRuntimeCount).toBe(119);
     expect(summary.byCatalogSupport).toEqual({
       automated: 61,
-      partial: 52,
+      partial: 56,
       manual: 0,
-      reference: 16,
+      reference: 12,
     });
 
     const shardById = new Map(getSpellShard().map((s) => [s.id, s]));
@@ -207,7 +207,7 @@ describe("P1B — Contrato, honestidade de badges e fail-closed de recursos obri
       const blocked = id === "restoration" || id === "restoration-greater";
       expect(isSpellRuntimeExecutable(id)).toBe(!blocked);
       expect(isSpellCastActionExecutable(id)).toBe(!blocked);
-      const expectedSupport = (["spell-resistance", "cure-light-wounds-mass", "cure-moderate-wounds-mass", "cure-serious-wounds-mass", "cure-critical-wounds-mass", "dispel-magic-greater", "restoration-lesser", "remove-paralysis", "remove-disease", "remove-blindness-deafness", "heal-mass"] as string[]).includes(id) ? "partial" : "reference";
+      const expectedSupport = (["spell-resistance", "cure-light-wounds-mass", "cure-moderate-wounds-mass", "cure-serious-wounds-mass", "cure-critical-wounds-mass", "dispel-magic-greater", "restoration-lesser", "remove-paralysis", "remove-disease", "remove-blindness-deafness", "heal-mass", "break-enchantment"] as string[]).includes(id) ? "partial" : "reference";
       expect(getHonestCatalogSupportForSpell(id)).toBe(expectedSupport);
       expect(resolveCompendiumEntry(id, "spell").support).toBe(expectedSupport);
       expect(getSpell(id).support).toBe(expectedSupport);

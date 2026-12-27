@@ -60,11 +60,8 @@ describe("spellCapability — regra das oito categorias e contrato honesto (R0)"
   test("exemplos sintéticos Ramza/Summit sem autorização contextual nunca afirmam 'Conjurável neste modo'", () => {
     // 1. Consulta com rota de combate registrada (P0 visão / P1A / P1B / R2-B / transform)
     for (const id of [
-      "antimagic-field",
-      "break-enchantment",
-      "charm-person",
+      "dominate-person",
       "feather-fall",
-      "polymorph",
     ]) {
       const info = resolveSpellCapability({ spellId: id, surface: "grimoire" });
       expect(info.catalogSupport, id).toBe("reference");
@@ -93,6 +90,10 @@ describe("spellCapability — regra das oito categorias e contrato honesto (R0)"
 
     // 2. Parciais declarados de Ramza e mass inflict (Arena Online validada)
     for (const id of [
+      "antimagic-field",
+      "polymorph",
+      "break-enchantment",
+      "charm-person",
       "darkness",
       "blindness-deafness",
       "glitterdust",

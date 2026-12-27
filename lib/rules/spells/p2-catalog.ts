@@ -361,7 +361,7 @@ export const P2_SPELLS: SpellDef[] = [
     rangeSpec: { kind: "close", baseFeet: 25, perLevelFeet: 5, stepLevels: 2 },
     save: "will",
     descriptors: ["mind-affecting"],
-    support: "reference",
+    support: "partial",
     description:
       "Alcance Curto · 1 hora/NC · Vontade anula (+5 se ameaçado ou atacado pelo conjurador/aliados) · RM: Sim: humanoide passa a considerar o conjurador amigo confiável (não transfere turno nem sequestra PC); quebra se ameaçado/atacado.",
     classes: ["wizard", "sorcerer"],
