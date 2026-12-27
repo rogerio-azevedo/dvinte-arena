@@ -1,0 +1,115 @@
+# DVinte — P7-CONTROLE/DEBUFFS: Módulos Puros, Blueprint de Adaptador e Manifesto de Integração (27/12/2026)
+
+- **Data:** 2026-12-27
+- **Base publicada:** `origin/main` (`b7802819f0415168ca993e0f58ecf3b36e432cf1`)
+- **Branch / worktree reutilizada:** `feat/p7-control-2712` na worktree existente limpa `/Users/rogerio/Projetos/dvinte/dvinte-p6-buffs-2712` (ref fonte `feat/p6-buffs-2712` `d685bca2` preservada intacta; zero worktrees adicionais criadas)
+- **Escopo estrito desta fatia:** exclusivamente `lib/rules/spells/p7-control/` e `docs/plans/p7-control-2712.md`.
+- **Isolamento preservado:** zero alterações em `engine.ts`, `types.ts`, `effects.ts`, `catalog.ts`, `runtime-contract.ts`, `coverage-matrix.ts`, `canonical-id.ts`, `ActionBar`, `CSV`, stores, banco, turn skip P0/P5/P6 ou badges em `lib/data/compendium/generated/spells.json` (todos preservados em `reference` até integração serial e QA real).
+
+---
+
+## 1. Auditoria contra SRD Local, Catálogo Atual e P6 (`ad539f3c`)
+
+Fontes primárias auditadas:
+- **SRD 3.5 local fixado:** `lib/data/compendium/generated/spells.json`, `conditions.json` e `rules.json` (`Revised System Reference Document v3.5`, commit `c7f30a0ce11a579f75456746f278a4c75f67b4c1`, OGL 1.0a).
+- **Inventário global:** `docs/plans/automacao-integral-magias-srd35-inventario.csv`.
+- **Runtime atual (`origin/main` `b7802819`):** `lib/rules/spells/catalog.ts` (`124` rotas), `effects.ts` (`118`), `runtime-contract.ts`, `coverage-matrix.ts`.
+- **Integração serial P6 (`qa/p6-integracao-2712` `ad539f3c`):** os **31 IDs** integrados (`11 DANO + 10 BUFFS + 10 DEFESA`), os 9 `reference`-only e os 4 excluídos.
+
+**Resultado da auditoria das 15 candidatas de referência:**
+- **0/15** colidem com `origin/main` (`b7802819`) ou com os 31 IDs de `qa/p6-integracao-2712` (`ad539f3c`). Todas estão em `support: "reference"` no compêndio local.
+- **12/15** foram entregues como módulos puros determinísticos testáveis (`P7_CONTROL_SPELL_IDS`), cobrindo compulsão/sono/paralisia, medo/maldição, fadiga/exaustão, penalidade mental vs dano real de atributo e níveis negativos temporários.
+- **3/15** (`ghoul-touch`, `eyebite`, `symbol-of-pain`) foram explicitamente classificadas como **bloqueadas/adiadas** em `blocked-specials.ts` por exigirem subsistemas ou custos obrigatórios ainda ausentes — sem inventar automação artificial nem contornar custos de 1.000 PO.
+
+---
+
+## 2. Matriz dos 12 IDs Inéditos Entregues (`P7_CONTROL_SPELL_IDS`)
+
+| # | ID canônico | Nome PT / EN | Escola / Descritores | Listas SRD 3.5 | Alcance / Área / Alvo 3D | TR (humano) / RM | Duração / Recuperação | Regras-chave & Contraste Dano vs Penalidade | Selo |
+|---:|---|---|---|---|---|---|---|---|---|
+| 1 | `deep-slumber` | Sono Profundo / *Deep Slumber* | Encantamento (Compulsão) `[Afeta a Mente]` | Asn 3, Brd 3, Feit 3, Mago 3 | Curto · Explosão 3D 3 m (10 DV) | Vontade anula / RM Sim | 1 min/NC · Dano ou ação padrão Ajuda desperta | 1 rodada completa (`completesNextTurn`); menor DV → mais próximo 3D; elfos/dragões/`mind-blank` consomem orçamento de 10 DV sem realocar; aviso fogo amigo. | `reference` |
+| 2 | `hold-animal` | Imobilizar Animal / *Hold Animal* | Encantamento (Compulsão) `[Afeta a Mente]` | Drd 2, Rgr 2, Dom:Animal 2 | Médio · 1 Animal estrito | Vontade anula + TR repetido rodada completa/turno / RM Sim | 1 rod/NC `(D)` · Dissipar / Remover Paralisia / dispensa | Rejeita não-animal antes do slot (inclusive Druida humanoide em Forma Selvagem); aplica `paralyzed`; respeita Movimentação Livre. | `reference` |
+| 3 | `hideous-laughter` | Gargalhada Histérica / *Hideous Laughter* | Encantamento (Compulsão) `[Afeta a Mente]` | Brd 1, Feit 2, Mago 2 | Curto · 1 criatura (INT ≥ 3) | Vontade anula (**+4 se tipo diferente do conjurador**) / RM Sim | 1 rod/NC · Dissipar / Quebrar Encantamento | Imune se INT ≤ 2; cai `prone` e perde ações **sem ficar `helpless` nem usar `dazed`**. | `reference` |
+| 4 | `halt-undead` | Imobilizar Mortos-Vivos / *Halt Undead* | Necromancia | Feit 3, Mago 3 | Médio · Até 3 mortos-vivos (≤ 9 m 3D entre si) | **Sem mente: sem TR** · Inteligente: Vontade anula / RM Sim | 1 rod/NC · **Quebra imediata ao ser atacado ou sofrer dano** | Atravessa imunidade genérica de morto-vivo a paralisia; sem TR repetido por turno; respeita Movimentação Livre. | `reference` |
+| 5 | `scare` | Assustar / *Scare* | Necromancia `[Medo, Afeta a Mente]` | Brd 2, Feit 2, Mago 2 | Médio · 1 vivo/3 NC (≤ 9 m 3D entre si; `< 6 DV`) | Vontade parcial / RM Sim | Falha: `frightened` 1 rod/NC · Sucesso: `shaken` 1 rod | Escalada de medo SRD (`shaken→frightened→panicked`, penalidade permanece −2); `>= 6 DV` imune; respeita `heroism-greater`/Paladino/Olho da Tempestade. | `reference` |
+| 6 | `bestow-curse` | Rogar Maldição / *Bestow Curse* | Necromancia | Clr 3, Feit 4, Mago 4 | Toque (ataque toque CaC) · 1 criatura | Vontade anula / RM Sim | **Permanente** (`dispellable: false`, `isCurse: true`) | 3 modos canônicos: **−6 atributo (penalidade piso 1, não dano)**; −4 ataques/TRs/perícias/testes; 50% sem ação/turno (d100 injetado). Modos distintos coexistem; maldição customizada exige GM. | `reference` |
+| 7 | `ray-of-exhaustion` | Raio da Exaustão / *Ray of Exhaustion* | Necromancia | Feit 3, Mago 3 | Curto · Raio (toque distância, `canCrit: false`) | Fortitude parcial / RM Sim | 1 min/NC (encerra ao expirar, preservando fadiga prévia) | Falha → `exhausted`; sucesso → `fatigued`; **já `fatigued` vira `exhausted` mesmo passando no TR**; já `exhausted` → sem efeito. | `reference` |
+| 8 | `waves-of-fatigue` | Ondas de Fadiga / *Waves of Fatigue* | Necromancia *(energia negativa)* | Feit 5, Mago 5 | Fixo · Cone 3D 9 m (atinge aliados, exclui conjurador) | **Nenhum**\* / RM Sim | **Instantânea** (não dissipável; 8 h descanso ou Restauração/Cura) | **Energia negativa → bloqueada por Proteção contra a Morte / Soulfire**; aplica `fatigued` em vivos; **não** escala `fatigued → exhausted`. | `reference` |
+| 9 | `waves-of-exhaustion` | Ondas de Exaustão / *Waves of Exhaustion* | Necromancia *(energia negativa)* | Feit 7, Mago 7 | Fixo · Cone 3D 18 m (atinge aliados, exclui conjurador) | **Nenhum**\* / RM Sim | **Instantânea** (não dissipável; 1 h descanso ou Restauração Menor → `fatigued`; Restauração/Cura limpa) | **Energia negativa → bloqueada por Proteção contra a Morte / Soulfire**; promove `fatigued → exhausted` sem acumular −2 com −6; sem efeito em já `exhausted`. | `reference` |
+| 10 | `touch-of-idiocy` | Toque da Idiotice / *Touch of Idiocy* | Encantamento (Compulsão) `[Afeta a Mente]` | Feit 2, Mago 2 | Toque (toque CaC, `canCrit: false`) · 1 criatura viva | **Nenhum**\* / RM Sim | 10 min/NC · Dissipar ou Restauração Menor/Normal/Maior | **PENALIDADE 1d6 em INT, SAB e CAR (piso estrito 1 — NÃO é dano de atributo)**; não empilha consigo mesma; calcula círculos de conjuração bloqueados (`stat < 10 + círculo`). | `reference` |
+| 11 | `chill-touch` | Toque Macabro / *Chill Touch* | Necromancia *(energia negativa)* | Feit 1, Mago 1 | Toque (toque CaC, crítico ×2; até 1 toque/NC) | Vivos: Fort anula só FOR · Mortos-vivos: Vontade anula fuga / RM Sim | Instantânea (fuga de morto-vivo: `1d4 + NC` rodadas) | **Vivos:** `1d6` energia negativa (sem TR) + **1 DANO REAL DE FOR** (pode zerar FOR → `paralyzed` + `helpless`; persiste pós-combate!). **Mortos-vivos:** 0 dano, foge `panicked`. Bloqueada por Proteção contra a Morte. | `reference` |
+| 12 | `enervation` | Drenar Temporário / *Enervation* | Necromancia *(energia negativa)* | Feit 4, Mago 4 | Curto · Raio (toque distância, crítico ×2 em vivos) | Nenhum / RM Sim | Instantânea · Níveis negativos duram `min(15, NC)` h (sem dreno permanente); morto-vivo +PV temp 1 h | **Vivos:** `1d4` níveis negativos acumuláveis (`2d4` crítico), −1 testes/TRs/NC, −5 PV/nível, morte imediata se `>= DV`, sinaliza escolha de slot se ambíguo. **Mortos-vivos:** `1d4 × 5` PV temp por 1 h (não dobra em crítico). Bloqueada por Proteção contra a Morte. | `reference` |
+
+### 2.1 Discrepâncias do parser local SRD (`spells.json`) identificadas (\*)
+Em `lib/data/compendium/generated/spells.json`, as 3 magias com `"Saving Throw: No"` (`touch-of-idiocy`, `waves-of-fatigue`, `waves-of-exhaustion`) foram parseadas como `savingThrow: { save: "special", effect: "special", textPt: "No" }`. A camada pura (`P7_CONTROL_SPECS`) trata corretamente `save.kind = "none"` e documenta cada discrepância em `parserDiscrepancy` para futura correção do parser global.
+
+### 2.2 As 3 Candidatas Explicitamente Bloqueadas/Adiadas (`blocked-specials.ts`)
+1. **`ghoul-touch` (*Toque do Carniçal*):** exige condição compartilhada `sickened` (inexistente em `Condition` / `checks.ts` / `stat-breakdowns.ts` / `effective-sheet.ts`), aura móvel de fedor 3 m ancorada na vítima com TR de Fortitude na entrada/permanência e remoção cruzada por `neutralize-poison`.
+2. **`eyebite` (*Olhar Macabro*):** exige `sickened` + `comatose` (coma catatônico distinto de sono, sem imunidade élfica e indespertável sem dissipação) + ação de movimento sustentada de retargeting (`1 rod/3 NC`) + re-escalada visual `shaken → panicked` por `10 min/NC`.
+3. **`symbol-of-pain` (*Símbolo da Dor*):** exige **componente material caro de 1.000 PO** (bloqueio obrigatório fail-closed), conjuração ritual de **10 minutos**, entidade persistente de armadilha mágica com gatilhos configuráveis, Buscar/Operar Mecanismo CD 30 exclusivo de Ladino e temporizador pós-saída de 1 hora.
+
+---
+
+## 3. Arquitetura Entregue em `lib/rules/spells/p7-control/`
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `types.ts` | Contratos puros, 12 IDs canônicos + 3 bloqueados, specs, requests, plano congelado, propostas de penalidade vs dano vs níveis negativos, pool de cargas e DTOs de projeção. |
+| `specs.ts` | Especificações SRD 3.5 verificadas (`P7_CONTROL_SPECS`), bloqueadas (`P7_BLOCKED_SPECIAL_SPECS`), aliases PT/EN (`P7_CONTROL_ALIASES`) e rascunho pronto de `SpellDef[]` (`P7_CATALOG_SPELL_DEFS`, todos `reference`). |
+| `blocked-specials.ts` | Rejeição fail-closed explícita para `ghoul-touch`, `eyebite` e `symbol-of-pain` sem gastar slot/ação. |
+| `immunities-and-consent.ts` | Avaliador completo de imunidades negativas SRD 3.5 (tipo de criatura, `[Afeta a Mente]`, `mind-blank`, sono élfico/dragão, medo, paralisia/`freedom-of-movement`, fadiga/exaustão, energia negativa/`death-ward`, dano de atributo, INT ≤ 2, `< 6 DV`, RM imbatível, AMF) e guarda fail-closed de consentimento PvP/arbitragem GM para controle sobre PCs (`evaluateP7PcControlPolicy`). |
+| `targeting-and-slots.ts` | Validação exata de slot (`preparedEntryId` sem fallback legado, espontâneo + aumento para rodada completa com metamagia, Anyspell / Anyspell Maior bloqueando DMM, consumíveis), impedimentos (Silêncio, AMF, Fúria, Forma Selvagem sem Magia Natural, Surdez 20%), alcance 3D, LoE 3D, cones 3D (±45° vertical, aviso de fogo amigo), explosão 3D 10 DV (`deep-slumber`), dispersão par-a-par 3D ≤ 30 pés e erro genérico anti-oráculo (`P7_GENERIC_UNPERCEIVED_TARGET_ERROR`). |
+| `effects-and-recovery.ts` | Agenda de duração, contraste explícito Penalidade (piso 1 + círculos de conjuração bloqueados) vs Dano de Atributo (zera FOR → `paralyzed` + `helpless`), motor de transição Fadiga/Exaustão, escalada de Medo SRD 3.5, níveis negativos de `enervation` + PV temp em mortos-vivos, pool de toques de `chill-touch`, d100 determinístico de `bestow-curse` (50% sem ação), quebra de `halt-undead`, TR repetido de `hold-animal`, despertar de `deep-slumber` e matriz unificada de recuperação (`evaluateP7RecoveryAction`). |
+| `projection.ts` | Projeções `gm` vs `player` com redação total de inimigos ocultos (IDs, nomes, rolagens, desfechos, eventos, `hasOnlyHiddenPendingRolls` e omissão do orçamento de 10 DV de `deep-slumber` quando houver alvo oculto) e redação opcional de CD/RM/CA de toque. |
+| `runtime-adapter.ts` | Governança (`P7_CONTROL_INTEGRATION_STATUS`), manifesto serial (`P7_SERIAL_INTEGRATION_MANIFEST`), `preflightP7ControlCast`, `planP7ControlCast` (zero `Math.random()`, `replayFingerprint`), `resolveP7ControlCast` (rolagens autoritativas injetadas) e simulador imutável `applyP7ControlResolutionToCombatState`. |
+| `index.ts` | Barrel público do módulo `p7-control`. |
+| `p7-control.test.ts` | Suíte Vitest focal determinística cobrindo paridade SRD, zero duplicação, todas as 12 magias + 3 bloqueadas, dano vs penalidade, sobreposição, recuperação, consentimento PvP/PC, TR humano e anti-vazamento. |
+
+---
+
+## 4. Garantias Críticas de Regras, Consentimento e Privacidade
+
+1. **Controle mental de outros jogadores e recusa a automação inventada:**
+   - Qualquer magia de compulsão/medo/maldição lançada por um PC contra o PC de outro jogador (PvP) falha fechada com `PC_MENTAL_CONTROL_CONSENT_REQUIRED` salvo `consentedTargetPcIds` explícito do jogador alvo ou `gmAuthorizedPvpControl: true`.
+   - Em qualquer conjuração sobre PC real (`ownerId` ou `kind === "pc"`), `ownerId` é **sempre preservado intacto**, o TR emite `requiresHumanPlayerRoll: true` (nunca pré-rolado silenciosamente) e efeitos comportamentais (`frightened`/`panicked`) emitem `behavioralNoticePt` sem sequestrar movimentação por IA.
+   - Modos não suportados (maldição customizada em `bestow-curse`, contramágica reativa contra `remove-curse`, escolha ambígua de magia preparada removida por `enervation`) são explicitamente sinalizados como `requiresGmArbitration` / escolha do jogador.
+2. **Dano de atributo vs Penalidade:**
+   - **Penalidade (`touch-of-idiocy`, `bestow-curse` −6):** `isAbilityDamage: false`, `minimumScoreFloor: 1` (jamais reduz a 0, jamais causa paralisia/inconsciência por atributo zerado; não empilha com a mesma magia; removível por Dissipar [exceto maldição] ou Restauração Menor).
+   - **Dano de atributo (`chill-touch` 1 FOR, 2 em crítico):** `isAbilityDamage: true`, `canReduceToZero: true` (pode zerar FOR → `paralyzed` + `helpless`; duração Instantânea não dissipável; persiste após combate até descanso/Restauração; respeita `immuneToAbilityDamage` e `death-ward`).
+3. **Zero vazamento de inimigo oculto:**
+   - Seleção direta de alvo não percebido retorna `P7_GENERIC_UNPERCEIVED_TARGET_ERROR` (idêntico byte-a-byte a ID inexistente).
+   - Áreas (`deep-slumber`, `waves-of-fatigue`, `waves-of-exhaustion`) resolvem inimigos ocultos no host sem vazar presença, RM, TR, eventos ou orçamento restante de 10 DV ao jogador (`hasOnlyHiddenPendingRolls: true`).
+
+---
+
+## 5. Manifesto Cirúrgico para Integração Serial Futura
+
+Exportado executavelmente em `P7_SERIAL_INTEGRATION_MANIFEST` (`runtime-adapter.ts`):
+1. `lib/rules/spells/canonical-id.ts`: registrar `P7_CONTROL_ALIASES` (12 IDs).
+2. `lib/rules/spells/catalog.ts` & `effects.ts`: adicionar `P7_CATALOG_SPELL_DEFS` (`support: "reference"`) e discriminante `p7ControlMechanic`.
+3. `lib/rules/types.ts` & `conditions.ts`: checar `spell:hideous-laughter` em `canAct()` (sem `helpless`/`dazed`), adicionar `chillTouchCharges` opcional em `Combatant` e hook de quebra de `spell:halt-undead` ao sofrer ataque ou dano.
+4. `lib/rules/ability-breakdown.ts` & `checks.ts` & `stat-breakdowns.ts`: piso estrito 1 para `spell:touch-of-idiocy` e `spell:bestow-curse:ability-*`, não-empilhamento de `touch-of-idiocy` e aplicação de −4 de `spell:bestow-curse:rolls-penalty` em perícias/testes de atributo.
+5. `lib/rules/sleep-allocation.ts`: incluir `spell:deep-slumber` em `hasMagicalSleep` e `awakenMagicalSleep`.
+6. `lib/rules/effective-sheet.ts`: refletir penalidade/bloqueio de círculos de `touch-of-idiocy`, modos de `bestow-curse` (não dissipável), `hideous-laughter`, `halt-undead`, `ray-of-exhaustion` e níveis negativos temporários de `enervation`.
+7. `lib/rules/spells/metamagic.ts` & `runtime-contract.ts` & `coverage-matrix.ts`: habilitar `extend-spell` nas 7 elegíveis, manter `persistent-spell` fail-closed nas 12 e manter todos os 12 IDs em `reference` até QA real (Arena/Mesa/PG/Chrome).
+8. `lib/rules/combat/engine.ts` & `lib/rules/interactive-rolls/combat-runtime.ts` & `ActionBar`: ligar `planP7ControlCast` / `resolveP7ControlCast` / `projectP7PlanForViewer`, seletor dos 3 modos de `bestow-curse`, chip de fogo amigo em `waves-*`/`deep-slumber`, gate de consentimento PvP e rolagem d100 por turno da maldição de 50%.
+
+---
+
+## 6. Limitações Honestas Mantidas
+
+- **Não integrado ao runtime compartilhado nesta fatia paralela** (`runtimeRegistered: false`, `catalogPromoted: false`, selo `reference` preservado).
+- **`chill-touch` cargas 2..NC:** o pool puro está implementado e testado (`P7ChillTouchChargePool`), mas o disparo de toques subsequentes em turnos futuros depende do campo opcional no `Combatant` durante a integração serial.
+- **Maldição customizada (`bestow-curse`), contramágica reativa (`bestow-curse` ↔ `remove-curse`), fuga manual de PC assustado/apavorado e seleção de slot preparado perdido em `enervation`:** mantidos sob arbitragem do Mestre / escolha explícita do jogador, sem automação artificial.
+- **Bloqueadas mantidas fora do lote:** `ghoul-touch`, `eyebite` e `symbol-of-pain`.
+
+---
+
+## 7. Gates Executados nesta Fatia (sem build/PG/Chrome concorrentes)
+
+- **Vitest focal (`--maxWorkers=2`):** `npx vitest run --maxWorkers=2 lib/rules/spells/p7-control/p7-control.test.ts` — **17/17 testes aprovados**.
+- **Regressão focal vizinha (`--maxWorkers=2`):** `lib/rules/spells/catalog.test.ts`, `lib/rules/sleep-allocation.test.ts`, `lib/rules/conditions.test.ts` — **16/16 testes aprovados** (total **33/33**).
+- **ESLint focal (`--max-warnings 0`):** `npx eslint --max-warnings 0 lib/rules/spells/p7-control/` — **0 erros, 0 avisos**.
+- **TypeScript (`npx tsc --noEmit`):** **0 erros** em `lib/rules/spells/p7-control/` (restam exclusivamente os 5 erros transitórios pré-existentes de `RouteContext`/`LayoutProps` ausentes sem `.next/types`, idênticos ao baseline sem `next build`).
+- **Não executados por diretriz paralela:** `next build`, PostgreSQL, Chrome/E2E, push e deploy.
+
