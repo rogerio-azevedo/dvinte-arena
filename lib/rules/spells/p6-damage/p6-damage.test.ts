@@ -6,6 +6,7 @@ import type { ArenaMap, CombatState, Combatant, Position } from "../../types";
 import { SPELL_EFFECTS } from "../effects";
 import {
   ALL_RUNTIME_SPELL_IDS,
+  P6_DAMAGE_RUNTIME_SPELL_IDS,
   getHonestCatalogSupportForSpell,
   getSpellExecutionRoute,
 } from "../runtime-contract";
@@ -307,9 +308,10 @@ describe("P6-DANO — auditoria de inventário, fonte SRD local e fronteiras", (
       waveById.set(cols[idIdx]!, cols[waveIdx]!);
     }
 
+    const p6DamageRuntimeSet = new Set<string>(P6_DAMAGE_RUNTIME_SPELL_IDS);
     const activeReservedIds = new Set<string>([
-      ...ALL_RUNTIME_SPELL_IDS,
-      ...Object.keys(SPELL_EFFECTS),
+      ...ALL_RUNTIME_SPELL_IDS.filter((id) => !p6DamageRuntimeSet.has(id)),
+      ...Object.keys(SPELL_EFFECTS).filter((id) => !p6DamageRuntimeSet.has(id)),
       // R1
       "detect-magic",
       "read-magic",
@@ -334,6 +336,7 @@ describe("P6-DANO — auditoria de inventário, fonte SRD local e fronteiras", (
     ]);
 
     expect(P6_EXECUTABLE_DAMAGE_SPELL_IDS).toHaveLength(12);
+    expect(P6_DAMAGE_RUNTIME_SPELL_IDS).toHaveLength(11);
     expect(P6_BLOCKED_SPECIAL_SPELL_IDS).toHaveLength(5);
     expect(new Set(P6_ALL_AUDITED_SPELL_IDS).size).toBe(17);
 
@@ -344,7 +347,10 @@ describe("P6-DANO — auditoria de inventário, fonte SRD local e fronteiras", (
       expect(entry!.source.commit).toBe("c7f30a0ce11a579f75456746f278a4c75f67b4c1");
       expect(waveById.get(id)).toBe("P6-triagem-por-familia");
       expect(activeReservedIds.has(id)).toBe(false);
-      expect(getSpellExecutionRoute(id)).toBe("reference-only");
+      // 11 IDs compatíveis com o motor atual integrados via `spell-effects`; `meteor-swarm` e 5 especiais permanecem `reference-only`
+      expect(getSpellExecutionRoute(id)).toBe(
+        p6DamageRuntimeSet.has(id) ? "spell-effects" : "reference-only",
+      );
       expect(getHonestCatalogSupportForSpell(id)).toBe("reference");
     }
 

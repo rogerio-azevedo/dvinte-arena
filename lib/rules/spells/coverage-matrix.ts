@@ -12,6 +12,7 @@ import {
   P1B_SPELL_IDS,
   P2_SPELL_IDS,
   R2_INFLICT_MASS_IDS,
+  P6_DAMAGE_RUNTIME_SPELL_IDS,
   RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS,
   SPELL_RUNTIME_CONTRACT_VERSION,
   canonicalizeSpellId,
@@ -102,6 +103,7 @@ const P1A_SPELL_SET = new Set<string>(P1A_SPELL_IDS);
 const P1B_SPELL_SET = new Set<string>(P1B_SPELL_IDS);
 const P2_SPELL_SET = new Set<string>(P2_SPELL_IDS);
 const R2_INFLICT_MASS_SET = new Set<string>(R2_INFLICT_MASS_IDS);
+const P6_DAMAGE_SPELL_SET = new Set<string>(P6_DAMAGE_RUNTIME_SPELL_IDS);
 
 const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
   // 9 Consulta com rota runtime (NÃO promovidos a automated/partial por mero handler)
@@ -279,6 +281,30 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
     "R2-B runtime (prioridade Clérigo 7º círculo): corrige herança SRD do parser (Curto por NC, até 1/NC, <= 9 m entre quaisquer duas, Vontade metade, RM Sim), 3d8+NC (máx. +35) em roll único compartilhado; energia negativa em vivos/mortos-vivos, imunidade de construtos e Proteção contra a Morte; conversão espontânea apenas para Clérigo que repreende mortos-vivos (Clérigo de expulsão exige preparo exato). " + R2_MASS_ARENA_ONLINE_QA_LIMITATION_PT,
   "inflict-critical-wounds-mass":
     "R2-B runtime: corrige herança SRD do parser (Curto por NC, até 1/NC, <= 9 m entre quaisquer duas, Vontade metade, RM Sim), 4d8+NC (máx. +40) em roll único compartilhado; energia negativa em vivos/mortos-vivos, imunidade de construtos e Proteção contra a Morte; conversão espontânea apenas para Clérigo que repreende mortos-vivos. " + R2_MASS_ARENA_ONLINE_QA_LIMITATION_PT,
+
+  // === Lote P6-DANO (11 magias executáveis mantidas honestamente em `reference` até QA real em navegador/PG) ===
+  "polar-ray":
+    "P6-DANO runtime: toque à distância em alcance Curto por NC, 1d6/NC de frio (máx. 25d6), crítico 20/×2 (respeita imunidade a críticos e Fortificação), RM Sim, sem TR, mitigação/vulnerabilidade a frio, Piscar 50% e Campo Antimagia. Selo permanece em Consulta até QA serial real.",
+  "searing-light":
+    "P6-DANO runtime: toque à distância em alcance Médio por NC, RM Sim, sem TR, dano mágico não-elemental (ignora RD e resistência a fogo): 1d8/2 NC (máx. 5d8) vivos, 1d6/NC (máx. 10d6) mortos-vivos, 1d8/NC (máx. 10d8) mortos-vivos vulneráveis à luz e 1d6/2 NC (máx. 5d6) construtos; crítico 20/×2 apenas em vivos. Dano a objetos inanimados fica ao Mestre; selo permanece em Consulta até QA serial real.",
+  shout:
+    "P6-DANO runtime: cone 3D de 9 m (atinge aliados no cone, exclui conjurador), 5d6 sônico (1d6/NC máx. 15d6 cristalinas), Fortitude parcial (sem Evasão; funciona em objetos, logo mortos-vivos e construtos rolam Fort), surdez 2d6 rodadas (anulada em sucesso), RM Sim e bloqueio por Silêncio na origem/trajeto/alvo. Objetos frágeis inanimados ficam ao Mestre; selo permanece em Consulta até QA serial real.",
+  "shout-greater":
+    "P6-DANO runtime: cone 3D de 18 m (atinge aliados no cone, exclui conjurador), 10d6 sônico (1d6/NC máx. 20d6 cristalinas), Fortitude parcial (sem Evasão; funciona em objetos), atordoado 1 rodada (respeita imunidade a atordoamento; anulado em sucesso) + surdez 4d6 rodadas (metade em sucesso), RM Sim e bloqueio por Silêncio na origem/trajeto/alvo. Objetos frágeis inanimados ficam ao Mestre; selo permanece em Consulta até QA serial real.",
+  sunburst:
+    "P6-DANO runtime: explosão 3D de 24 m em alcance Longo (atinge aliados e o próprio conjurador), dissipa escuridão < 9º círculo na área, 6d6 luz solar (×2 criaturas prejudicadas pela luz) ou 1d6/NC máx. 25d6 mortos-vivos/limos/fungos, Reflexos parcial + Evasão, cegueira permanente não dissipável em falha e destruição instantânea de mortos-vivos vulneráveis à luz solar em falha (não bloqueada por Proteção contra a Morte). Selo permanece em Consulta até QA serial real.",
+  "delayed-blast-fireball":
+    "P6-DANO runtime (detonação imediata `delayRounds = 0`): dispersão 3D de 6 m em alcance Longo (atinge aliados e o próprio conjurador), 1d6/NC fogo (máx. 20d6), Reflexos metade + Evasão, RM Sim e queima Névoa Obscurecente. Retardo temporizado de 1–5 rodadas aguarda entidade de conta temporizada no motor; selo permanece em Consulta até QA serial real.",
+  "horrid-wilting":
+    "P6-DANO runtime: multi-alvo em alcance Longo sem limite de contagem (distância par-a-par <= 18 m, permite poupar aliados), criaturas vivas apenas (mortos-vivos/construtos imunes; Proteção contra a Morte não bloqueia), 1d6/NC desidratação mágica (máx. 20d6; 1d8/NC máx. 20d8 em elementais da água e plantas), Fortitude metade (sem Evasão) e RM Sim. Selo permanece em Consulta até QA serial real.",
+  harm:
+    "P6-DANO runtime: toque corpo a corpo (energia negativa), 10×NC (máx. 150) em vivos com Vontade metade (sem Evasão) e piso estrito mínimo de 1 PV (jamais mata criatura viva); cura mortos-vivos até 150 PV limpando condições e dano de atributo; construtos e Proteção contra a Morte/Soulfire imunes; RM Sim. Selo permanece em Consulta até QA serial real.",
+  "inflict-minor-wounds":
+    "P6-DANO runtime: toque corpo a corpo (energia negativa), 1 ponto de dano em vivos com Vontade anula, cura 1 PV em mortos-vivos (aliado voluntário sem toque/TR), construtos e Proteção contra a Morte/Soulfire imunes, RM Sim. Selo permanece em Consulta até QA serial real.",
+  "freezing-sphere":
+    "P6-DANO runtime (modo explosão imediata `immediate-burst`): explosão 3D de 3 m em alcance Longo (atinge aliados e o próprio conjurador), 1d6/NC frio (máx. 15d6; 1d8/NC máx. 15d8 em elementais da água), Reflexos metade + Evasão e RM Sim. Modos congelar água e reter esfera (`freeze-water`/`hold-charge`) aguardam subsistemas próprios; selo permanece em Consulta até QA serial real.",
+  blight:
+    "P6-DANO runtime: toque corpo a corpo estritamente em criaturas do tipo Planta (rejeita não-plantas antes de gastar espaço), 1d6/NC dessecamento mágico (máx. 15d6), Fortitude metade (sem Evasão) e RM Sim. Plantas inanimadas comuns ficam ao Mestre; selo permanece em Consulta até QA serial real.",
 };
 
 function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
@@ -359,7 +385,12 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
     : "reference";
 
   const evidenceTests = new Set<string>(
-    R2_INFLICT_MASS_SET.has(canonical)
+    P6_DAMAGE_SPELL_SET.has(canonical)
+      ? [
+          "lib/rules/spells/p6-damage/p6-damage.test.ts",
+          "lib/rules/spells/p6-damage/p6-runtime-integration.test.tsx",
+        ]
+      : R2_INFLICT_MASS_SET.has(canonical)
       ? [
           "lib/rules/spells/r2-damage/r2-damage.test.ts",
           "lib/rules/spells/r2-damage/r2-runtime-integration.test.tsx",
@@ -477,6 +508,13 @@ export const R2_INFLICT_MASS_SPELL_COVERAGE_MATRIX: Readonly<Record<string, Spel
     ),
   );
 
+export const P6_DAMAGE_SPELL_COVERAGE_MATRIX: Readonly<Record<string, SpellCoverageRecord>> =
+  Object.freeze(
+    Object.fromEntries(
+      P6_DAMAGE_RUNTIME_SPELL_IDS.map((id) => [id, buildP0CoverageRecord(id)]),
+    ),
+  );
+
 export const ALL_SPELL_COVERAGE_MATRIX: Readonly<Record<string, SpellCoverageRecord>> =
   Object.freeze(
     Object.fromEntries(
@@ -550,6 +588,7 @@ export function summarizeAllSpellCoverage(): P0CoverageSummary & {
   p1bCount: number;
   p2Count: number;
   r2InflictMassCount: number;
+  p6DamageCount: number;
 } {
   const base = summarizeRecords(Object.values(ALL_SPELL_COVERAGE_MATRIX));
   return {
@@ -559,5 +598,6 @@ export function summarizeAllSpellCoverage(): P0CoverageSummary & {
     p1bCount: P1B_SPELL_IDS.length,
     p2Count: P2_SPELL_IDS.length,
     r2InflictMassCount: R2_INFLICT_MASS_IDS.length,
+    p6DamageCount: P6_DAMAGE_RUNTIME_SPELL_IDS.length,
   };
 }

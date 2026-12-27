@@ -52,6 +52,12 @@ import {
   applyP2HoldMonsterEffect,
   createP2SilenceZone,
 } from "@/lib/rules/spells/p2-combat";
+import {
+  applyHarmLivingClampedDamage,
+  applyHarmUndeadHealAndCleanse,
+  applyP6ShoutOutcomeToTarget,
+  applyP6SunburstOutcomeToTarget,
+} from "@/lib/rules/spells/p6-damage/runtime-adapter";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
 import type {
   ActiveEffect,
@@ -858,7 +864,40 @@ function resolveSinglePendingRoll(
         secondaryDmg = cont.onSave === "negates" ? 0 : Math.floor(secondaryDmg / 2);
       }
 
-      if (cont.splitFireDivine) {
+      if (cont.p6AreaMechanic === "shout" || cont.p6AreaMechanic === "shout-greater") {
+        applyP6ShoutOutcomeToTarget({
+          state,
+          casterId: cont.casterId,
+          target,
+          spellId: cont.p6AreaMechanic,
+          spellName: cont.spellName,
+          cl: cont.cl,
+          rulesVersion: cont.rulesVersion,
+          saved: res.passed,
+          baseDamage: cont.primaryDamage,
+          rolledDice: cont.rolledDice,
+          deafenedRounds: cont.p6DeafenedRounds ?? 2,
+          logFn: (ev) => hooks.log(state, ev),
+          hurtFn: (st, tgt, amt, opts) => hooks.hurt(st, tgt, amt, opts),
+          listedHpFn: (tgt) => hooks.listedHp(tgt),
+        });
+      } else if (cont.p6AreaMechanic === "sunburst") {
+        applyP6SunburstOutcomeToTarget({
+          state,
+          casterId: cont.casterId,
+          target,
+          spellName: cont.spellName,
+          cl: cont.cl,
+          rulesVersion: cont.rulesVersion,
+          saved: res.passed,
+          baseDamage: cont.primaryDamage,
+          rolledDice: cont.rolledDice,
+          destroySunlightUndead: Boolean(cont.p6DestroySunlightUndead),
+          logFn: (ev) => hooks.log(state, ev),
+          hurtFn: (st, tgt, amt, opts) => hooks.hurt(st, tgt, amt, opts),
+          listedHpFn: (tgt) => hooks.listedHp(tgt),
+        });
+      } else if (cont.splitFireDivine) {
         const splitRes =
           primaryDmg > 0
             ? hooks.hurtFlameStrikeSplit(state, target, primaryDmg)
@@ -1088,20 +1127,31 @@ function resolveSinglePendingRoll(
       });
       if (cont.negativeEnergyHealUndead) {
         if (!res.passed && cont.baseDamage > 0) {
-          const beforeHp = target.hp;
-          heal(target, cont.baseDamage);
-          const hpHealed = Math.max(0, target.hp - beforeHp);
-          const hpLabel = hooks.listedHp(target);
-          hooks.log(state, {
-            type: "heal",
-            actorId: cont.casterId,
-            targetId: target.id,
-            dice: cont.rolledDice.map((d) => ({ ...d })),
-            bonus: cont.baseDamage - sumDice(cont.rolledDice),
-            total: cont.baseDamage,
-            hpHealed,
-            message: `${target.name} (morto-vivo) recupera ${hpHealed} PV com energia negativa (${cont.spellName})${hpLabel !== undefined ? ` (PV: ${hpLabel})` : ""}.`,
-          });
+          if (cont.harmUndeadCleanse) {
+            applyHarmUndeadHealAndCleanse({
+              casterId: cont.casterId,
+              target,
+              amount: cont.baseDamage,
+              spellName: cont.spellName,
+              logFn: (ev) => hooks.log(state, ev),
+              listedHpFn: (tgt) => hooks.listedHp(tgt),
+            });
+          } else {
+            const beforeHp = target.hp;
+            heal(target, cont.baseDamage);
+            const hpHealed = Math.max(0, target.hp - beforeHp);
+            const hpLabel = hooks.listedHp(target);
+            hooks.log(state, {
+              type: "heal",
+              actorId: cont.casterId,
+              targetId: target.id,
+              dice: cont.rolledDice.map((d) => ({ ...d })),
+              bonus: cont.baseDamage - sumDice(cont.rolledDice),
+              total: cont.baseDamage,
+              hpHealed,
+              message: `${target.name} (morto-vivo) recupera ${hpHealed} PV com energia negativa (${cont.spellName})${hpLabel !== undefined ? ` (PV: ${hpLabel})` : ""}.`,
+            });
+          }
         }
       } else if (cont.baseDamage > 0) {
         const applied = res.passed
@@ -1110,7 +1160,14 @@ function resolveSinglePendingRoll(
             : Math.floor(cont.baseDamage / 2)
           : cont.baseDamage;
         const dealt =
-          applied > 0 ? hooks.hurt(state, target, applied, cont.damageType) : 0;
+          cont.minHpFloor !== undefined && cont.minHpFloor >= 1
+            ? applyHarmLivingClampedDamage(state, target, applied, (st, tgt, amt, opts) =>
+                hooks.hurt(st, tgt, amt, opts),
+              )
+            : applied > 0
+              ? hooks.hurt(state, target, applied, cont.damageType)
+              : 0;
+        const hpLabel = hooks.listedHp(target);
         hooks.log(state, {
           type: "damage",
           actorId: cont.casterId,
@@ -1120,12 +1177,15 @@ function resolveSinglePendingRoll(
           bonus: cont.baseDamage - sumDice(cont.rolledDice),
           total: cont.baseDamage,
           dealt,
-          message: damageText({
-            name: target.name,
-            amount: dealt,
-            source: cont.sourceLabelPt,
-            hp: hooks.listedHp(target),
-          }),
+          message:
+            cont.minHpFloor !== undefined && applied > 0 && dealt < applied
+              ? `${target.name} sofre ${dealt} de dano de ${cont.sourceLabelPt} (${cont.spellName}, piso mínimo de ${cont.minHpFloor} PV)${hpLabel !== undefined ? ` (PV: ${hpLabel})` : ""}.`
+              : damageText({
+                  name: target.name,
+                  amount: dealt,
+                  source: cont.sourceLabelPt,
+                  hp: hpLabel,
+                }),
         });
       }
       if (!res.passed && !res.immune && cont.applyCondition && !hasCondition(target, "dead")) {

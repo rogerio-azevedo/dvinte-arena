@@ -40,6 +40,26 @@ export const P6_EXECUTABLE_DAMAGE_SPELL_IDS = [
 export type P6ExecutableDamageSpellId = (typeof P6_EXECUTABLE_DAMAGE_SPELL_IDS)[number];
 
 /**
+ * 11 IDs P6-DANO integrados ao runtime compartilhado (compatíveis com o motor atual sem
+ * novo payload de ação; `meteor-swarm` aguarda seletor de 4 esferas e `CombatAction.meteorSpheres`).
+ */
+export const P6_DAMAGE_RUNTIME_SPELL_IDS = [
+  "polar-ray",
+  "searing-light",
+  "shout",
+  "shout-greater",
+  "sunburst",
+  "delayed-blast-fireball",
+  "horrid-wilting",
+  "harm",
+  "inflict-minor-wounds",
+  "freezing-sphere",
+  "blight",
+] as const;
+
+export type P6DamageRuntimeSpellId = (typeof P6_DAMAGE_RUNTIME_SPELL_IDS)[number];
+
+/**
  * 5 candidatas da triagem P6-DANO mantidas explicitamente como ESPECIAIS / BLOQUEADAS
  * por dependerem de primitivas de runtime ainda ausentes (arma conjurada persistente,
  * cargas que consomem duração, cubos moldáveis 1 rodada, raios recorrentes em turnos

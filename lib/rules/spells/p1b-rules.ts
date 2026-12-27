@@ -134,7 +134,8 @@ export function isP1bMultiTargetSpell(spellId: string): boolean {
     id === "inflict-light-wounds-mass" ||
     id === "inflict-moderate-wounds-mass" ||
     id === "inflict-serious-wounds-mass" ||
-    id === "inflict-critical-wounds-mass"
+    id === "inflict-critical-wounds-mass" ||
+    id === "horrid-wilting"
   );
 }
 
@@ -155,15 +156,18 @@ export function getP1bMaxTargets(spellId: string, casterLevel: number): number |
     case "remove-paralysis":
       return 4;
     case "heal-mass":
+    case "horrid-wilting":
       return null;
     default:
       return 1;
   }
 }
 
-/** Distância máxima entre quaisquer dois alvos selecionados em magias multi-alvo P1B (SRD 3.5: 30 pés / 9 m). */
+/** Distância máxima entre quaisquer dois alvos selecionados em magias multi-alvo (SRD 3.5: 30 pés / 9 m; 60 pés / 18 m em Murchar Horrendo). */
 export function getP1bMaxSpreadFeet(spellId: string): number {
-  return isP1bMultiTargetSpell(spellId) ? 30 : 0;
+  const id = canonicalizeSpellId(spellId);
+  if (id === "horrid-wilting") return 60;
+  return isP1bMultiTargetSpell(id) ? 30 : 0;
 }
 
 /** Valida distância par-a-par <= maxSpreadFeet entre TODOS os pares de alvos selecionados (SRD 3.5). */

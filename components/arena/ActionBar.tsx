@@ -49,10 +49,12 @@ import { abilityModifier } from "@/lib/rules/character";
 import {
   ABILITY_LABEL_PT,
   ALL_ABILITY_KEYS,
+  getP1bMaxSpreadFeet,
   getP1bMaxTargets,
   isP1bMultiTargetSpell,
 } from "@/lib/rules/spells/p1b-rules";
 import { P2_POINT_CAST_SPELL_IDS } from "@/lib/rules/spells/p2-rules";
+import { P6_DAMAGE_FRIENDLY_FIRE_AREA_SPELL_IDS } from "@/lib/rules/spells/p6-damage/runtime-adapter";
 import { isR2InflictMassSpellId } from "@/lib/rules/spells/r2-damage/specs";
 import { spellMandatoryResourceBlockReason } from "@/lib/rules/spells/runtime-contract";
 import type { Ability, AnyspellPreparationMeta, AttackSequenceSummary, ArenaMap, CombatAction, Combatant, EnergyProtectionType, Size } from "@/lib/rules/types";
@@ -3309,6 +3311,22 @@ export function ActionBar({
             {flameStrikePreviewNote ? ` · ${flameStrikePreviewNote}` : ""}
           </span>
         )}
+        {P6_DAMAGE_FRIENDLY_FIRE_AREA_SPELL_IDS.has(selectedSpellDef.id) && (
+          <span
+            role="status"
+            className="shrink-0 rounded-full border border-amber-500/50 bg-amber-950/90 px-2.5 py-1 text-[11px] font-medium text-amber-200 shadow-lg"
+          >
+            {selectedSpellDef.id === "shout"
+              ? "Cone 9 m · Sônico · Fortitude parcial · Atinge aliados no cone (exclui você)"
+              : selectedSpellDef.id === "shout-greater"
+                ? "Cone 18 m · Sônico · Fortitude parcial · Atinge aliados no cone (exclui você)"
+                : selectedSpellDef.id === "sunburst"
+                  ? "Explosão 24 m · Luz solar · Reflexos parcial · Afeta TODOS na área (incl. aliados e você)"
+                  : selectedSpellDef.id === "delayed-blast-fireball"
+                    ? "Dispersão 6 m · Fogo (detonação imediata) · Reflexos metade · Afeta TODOS (incl. aliados e você)"
+                    : "Explosão 3 m · Frio (explosão imediata) · Reflexos metade · Afeta TODOS (incl. aliados e você)"}
+          </span>
+        )}
         {canDefensive && (
           <button
             type="button"
@@ -3592,28 +3610,32 @@ export function ActionBar({
                   );
                 })}
                 </div>
-                {selectedIds.length > 0 && firstCast && (
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    title="Distância máxima de 9 m (30 pés) entre quaisquer dois alvos"
-                    onClick={() => {
-                      onAction({
-                        ...firstCast,
-                        ...(spellEntryId ? { preparedEntryId: spellEntryId } : {}),
-                        targetId: selectedIds[0],
-                        targetIds: selectedIds,
-                      });
-                      onSpellCastOptions({ ...spellCastOptions, targetIds: [] });
-                    }}
-                    className={`shrink-0 rounded-full border border-emerald-400 bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 ${
-                      phoneMassTargetPicker ? "min-h-11 self-start" : phone ? "h-8" : "py-1"
-                    }`}
-                  >
-                    Conjurar ({selectedIds.length}
-                    {maxT !== null ? `/${maxT}` : ""})
-                  </button>
-                )}
+                {selectedIds.length > 0 && firstCast && (() => {
+                  const spreadFt = getP1bMaxSpreadFeet(selectedSpellDef.id) || 30;
+                  const spreadMeters = Math.round(spreadFt * 0.3);
+                  return (
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      title={`Distância máxima de ${spreadMeters} m (${spreadFt} pés) entre quaisquer dois alvos`}
+                      onClick={() => {
+                        onAction({
+                          ...firstCast,
+                          ...(spellEntryId ? { preparedEntryId: spellEntryId } : {}),
+                          targetId: selectedIds[0],
+                          targetIds: selectedIds,
+                        });
+                        onSpellCastOptions({ ...spellCastOptions, targetIds: [] });
+                      }}
+                      className={`shrink-0 rounded-full border border-emerald-400 bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 ${
+                        phoneMassTargetPicker ? "min-h-11 self-start" : phone ? "h-8" : "py-1"
+                      }`}
+                    >
+                      Conjurar ({selectedIds.length}
+                      {maxT !== null ? `/${maxT}` : ""})
+                    </button>
+                  );
+                })()}
               </div>
             );
           })()}

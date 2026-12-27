@@ -114,6 +114,19 @@ export const SPELL_DOMAIN_ALIASES: Readonly<Record<string, string>> = {
   "infligir-ferimentos-graves-em-massa": "inflict-serious-wounds-mass",
   "mass-inflict-critical-wounds": "inflict-critical-wounds-mass",
   "infligir-ferimentos-criticos-em-massa": "inflict-critical-wounds-mass",
+  // Lote P6-DANO (11 magias de dano direto e de área integradas ao runtime; meteor-swarm e 5 bloqueadas permanecem fora)
+  "raio-polar": "polar-ray",
+  "luz-abrasadora": "searing-light",
+  grito: "shout",
+  "greater-shout": "shout-greater",
+  "grito-maior": "shout-greater",
+  "explosao-solar": "sunburst",
+  "bola-de-fogo-controlavel": "delayed-blast-fireball",
+  "murchar-horrendo": "horrid-wilting",
+  "doenca-plena": "harm",
+  "infligir-ferimentos-minimos": "inflict-minor-wounds",
+  "esfera-congelante": "freezing-sphere",
+  praga: "blight",
 };
 
 /**

@@ -10,6 +10,9 @@ import { getSpellEffect } from "@/lib/rules/spells/effects";
 import { effectiveSpellResistance } from "@/lib/rules/spells/p1b-rules";
 import { resolveAndValidateP1bTargets } from "@/lib/rules/spells/p1b-combat";
 import { resolveAndValidateInflictMassTargets } from "@/lib/rules/spells/r2-damage/runtime-adapter";
+import { resolveAndValidateHorridWiltingTargets } from "@/lib/rules/spells/p6-damage/runtime-adapter";
+import { doesLinePenetrateSilenceZone, isPlantUnit } from "@/lib/rules/spells/p6-damage/shared";
+import { isSonicDamageBlockedBySilence } from "@/lib/rules/spells/p2-rules";
 import { hasAntimagicSuppressionAt } from "@/lib/rules/flight";
 import { penetrationBonus } from "@/lib/rules/combat/feats";
 import { hasCondition } from "@/lib/rules/conditions";
@@ -229,16 +232,23 @@ export function collectInteractiveSpellSrPlan(
     case "ray-or-touch": {
       const target = focusFromAction;
       if (!target) break;
+      if (hasAntimagicSuppressionAt(state, target)) break;
       if (effect.undeadOnly && !ctx.isUndeadCombatant(target)) break;
+      if (effect.p6DamageMechanic === "blight" && !isPlantUnit(target)) break;
       if (effect.negativeEnergy && ctx.isConstructCombatant(target)) break;
-      if (effect.negativeEnergy && ctx.isUndeadCombatant(target)) break;
+      if (effect.negativeEnergy && ctx.isUndeadCombatant(target)) {
+        if (effect.p6DamageMechanic === "harm" || effect.p6DamageMechanic === "inflict-minor-wounds") {
+          recordTarget(target, true);
+        }
+        break;
+      }
       if (
         (effect.negativeEnergy || spell.descriptors?.includes("death")) &&
         ctx.hasDeathWardProtection(target)
       ) {
         break;
       }
-      recordTarget(target, false);
+      recordTarget(target, effect.p6DamageMechanic === "searing-light" || effect.p6DamageMechanic === "blight");
       break;
     }
 
@@ -251,7 +261,39 @@ export function collectInteractiveSpellSrPlan(
       });
       const includeAllies = Boolean(effect.affectsAlliesAndSelf);
       for (const victim of victims) {
+        if (
+          (effect.splitFireDivine || effect.affectsAlliesAndSelf || effect.p6DamageMechanic) &&
+          hasAntimagicSuppressionAt(state, victim)
+        ) {
+          continue;
+        }
+        if (
+          effect.damageType === "sonic" &&
+          (isSonicDamageBlockedBySilence(state, victim) ||
+            ((effect.p6DamageMechanic === "shout" || effect.p6DamageMechanic === "shout-greater") &&
+              doesLinePenetrateSilenceZone(state, actor.position, victim.position)))
+        ) {
+          continue;
+        }
         recordTarget(victim, includeAllies);
+      }
+      break;
+    }
+
+    case "p6-multi-damage": {
+      const validated = resolveAndValidateHorridWiltingTargets(
+        state,
+        actor,
+        spell,
+        action,
+        effectiveCl,
+      );
+      if (validated.ok) {
+        for (const t of validated.targets) {
+          if (hasAntimagicSuppressionAt(state, t)) continue;
+          if (ctx.isConstructCombatant(t) || ctx.isUndeadCombatant(t)) continue;
+          recordTarget(t, true);
+        }
       }
       break;
     }

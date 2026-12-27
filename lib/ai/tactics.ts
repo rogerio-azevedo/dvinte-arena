@@ -1378,6 +1378,23 @@ function scoreAction(
       return { action, score: 0, reasons: ["magiaInvalida"] };
     }
     const effect = getSpellEffect(spell.id);
+    if (effect?.kind === "p6-multi-damage") {
+      const targetEnemy = enemies.find((e) => e.id === action.targetId);
+      if (
+        !targetEnemy ||
+        targetEnemy.construct ||
+        /\bconstruct\b/i.test(targetEnemy.creatureType ?? "") ||
+        targetEnemy.undead ||
+        /\bundead\b/i.test(targetEnemy.creatureType ?? "")
+      ) {
+        return { action, score: 0, reasons: [`imuneDesidratacao:${spell.id}`] };
+      }
+      return {
+        action,
+        score: 32 + (focus && targetEnemy.id === focus.id ? 6 * weights.focus : 0),
+        reasons: [`desidratacaoMultiAlvo:${spell.id}`],
+      };
+    }
     if (effect?.kind === "mass-negative-energy") {
       const targetEnemy = enemies.find((e) => e.id === action.targetId);
       if (targetEnemy) {

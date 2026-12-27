@@ -12,6 +12,7 @@ import { P1A_SPELL_IDS } from "./p1a-catalog";
 import { P1B_SPELL_IDS } from "./p1b-catalog";
 import { P2_SPELL_IDS } from "./p2-catalog";
 import { R2_INFLICT_MASS_IDS } from "./r2-damage/types";
+import { P6_DAMAGE_RUNTIME_SPELL_IDS } from "./p6-damage/types";
 
 export const SPELL_RUNTIME_CONTRACT_VERSION = "spell-runtime-p2-v1" as const;
 
@@ -55,6 +56,7 @@ export const RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
   ...P1A_SPELL_IDS.filter(id => !getPriorityVerifiedIngress(id)),
   ...P1B_SPELL_IDS.filter(id => !getPriorityVerifiedIngress(id)),
   ...P2_SPELL_IDS.filter(id => !getPriorityVerifiedIngress(id)),
+  ...P6_DAMAGE_RUNTIME_SPELL_IDS,
 ] as const;
 
 export const PARTIAL_CATALOG_SPELL_IDS = [
@@ -201,11 +203,17 @@ const P1A_SET = new Set<string>(P1A_SPELL_IDS);
 const P1B_SET = new Set<string>(P1B_SPELL_IDS);
 const P2_SET = new Set<string>(P2_SPELL_IDS);
 const R2_INFLICT_MASS_SET = new Set<string>(R2_INFLICT_MASS_IDS);
+const P6_DAMAGE_SET = new Set<string>(P6_DAMAGE_RUNTIME_SPELL_IDS);
 
 /** Os 75 registros runtime da linha de base P0 (imutável para regressão). */
 export const P0_ALL_RUNTIME_SPELL_IDS: readonly string[] = [
   ...Object.keys(SPELL_EFFECTS).filter(
-    (id) => !P1A_SET.has(id) && !P1B_SET.has(id) && !P2_SET.has(id) && !R2_INFLICT_MASS_SET.has(id),
+    (id) =>
+      !P1A_SET.has(id) &&
+      !P1B_SET.has(id) &&
+      !P2_SET.has(id) &&
+      !R2_INFLICT_MASS_SET.has(id) &&
+      !P6_DAMAGE_SET.has(id),
   ),
   ...VISION_RUNTIME_SPELL_IDS,
   ...TRANSFORM_RUNTIME_SPELL_IDS,
@@ -238,6 +246,7 @@ export {
   P1B_SPELL_IDS,
   P2_SPELL_IDS,
   R2_INFLICT_MASS_IDS,
+  P6_DAMAGE_RUNTIME_SPELL_IDS,
   canonicalizeSpellId,
   isAnyspellPreparationSpellId,
   isNonPlayableSpellGlossaryId,

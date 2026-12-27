@@ -193,6 +193,10 @@ export type RollContinuation =
       rulesVersion: CombatRuleVersion;
       /** Coluna de Chamas: aplica split 50% fogo / 50% divino em passe único de dano após Reflexos/Evasão. */
       splitFireDivine?: boolean;
+      /** Lote P6-DANO: resolução parcial específica para Grito / Grito Maior / Explosão Solar. */
+      p6AreaMechanic?: "shout" | "shout-greater" | "sunburst";
+      p6DeafenedRounds?: number;
+      p6DestroySunlightUndead?: boolean;
       secondarySaveCondition?: {
         save: SaveType;
         condition: Condition;
@@ -236,6 +240,10 @@ export type RollContinuation =
       rulesVersion: CombatRuleVersion;
       /** Energia negativa sobre morto-vivo involuntário: falha no Vontade aplica cura limitada a maxHp. */
       negativeEnergyHealUndead?: boolean;
+      /** Doença Plena (`harm`) em morto-vivo involuntário: além de curar, limpa condições e dano de atributo. */
+      harmUndeadCleanse?: boolean;
+      /** Piso mínimo de PV preservado após dano (ex.: Doença Plena `harm` jamais reduz vivo abaixo de 1 PV). */
+      minHpFloor?: number;
       /** Magia direcionada à distância sem ataque de toque (ex.: Infligir Ferimentos em Massa). */
       targetedNoTouch?: boolean;
     }

@@ -10,8 +10,21 @@ import { P1B_SPELLS, P1B_SPELL_IDS } from "./p1b-catalog";
 import { P2_SPELLS, P2_SPELL_IDS } from "./p2-catalog";
 import { R2_CATALOG_SPELL_DEFS } from "./r2-damage/specs";
 import { R2_INFLICT_MASS_IDS } from "./r2-damage/types";
+import { P6_DAMAGE_CATALOG_SPELL_DEFS } from "./p6-damage/integrator-adapter";
+import { P6_DAMAGE_RUNTIME_SPELL_IDS } from "./p6-damage/types";
 
-export { P1A_SPELL_IDS, P1B_SPELL_IDS, P2_SPELL_IDS, R2_INFLICT_MASS_IDS };
+export {
+  P1A_SPELL_IDS,
+  P1B_SPELL_IDS,
+  P2_SPELL_IDS,
+  R2_INFLICT_MASS_IDS,
+  P6_DAMAGE_RUNTIME_SPELL_IDS,
+};
+
+/** Lote P6-DANO integrado ao runtime (11 IDs compatíveis com o motor atual; selo `reference` preservado). */
+export const P6_DAMAGE_RUNTIME_SPELLS: SpellDef[] = P6_DAMAGE_CATALOG_SPELL_DEFS.filter((def) =>
+  (P6_DAMAGE_RUNTIME_SPELL_IDS as readonly string[]).includes(def.id),
+);
 
 /** Lote R2-B (4 IDs de Infligir Ferimentos em Massa; `shatter` permanece explicitamente fora do runtime). */
 export const R2_INFLICT_MASS_SPELLS: SpellDef[] = R2_CATALOG_SPELL_DEFS.filter((def) =>
@@ -307,6 +320,7 @@ export const SPELLS: SpellDef[] = [
   ...P1B_SPELLS,
   ...P2_SPELLS,
   ...R2_INFLICT_MASS_SPELLS,
+  ...P6_DAMAGE_RUNTIME_SPELLS,
 ];
 
 export function effectiveSpellRangeFeet(spell: SpellDef, casterLevel: number): number {
