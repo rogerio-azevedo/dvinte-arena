@@ -65,7 +65,7 @@ function validLedgerUnchecked(state:CombatState):boolean{
   }
   return state.combatants.every(c=>!c.temporarySummon||actors.has(c.id));
 }
-function validLedger(state:CombatState):boolean{try{return validLedgerUnchecked(state);}catch{return false;}}
+export function validateTemporarySummonLedgerForHost(state:CombatState):boolean{try{return validLedgerUnchecked(state);}catch{return false;}}
 function samePrefix(previous:SummonLifecycleRow,next:SummonLifecycleRow):boolean{
   const {history:a,lastCommittedRevision:ar,lifecycleFingerprint:af,...restA}=previous;
   const {history:b,lastCommittedRevision:br,lifecycleFingerprint:bf,...restB}=next;
@@ -96,7 +96,7 @@ export function prepareTemporarySummonStateCommit(locator:SummonHostLocator,d:Su
      !Number.isSafeInteger(locator.expectedRevision)||locator.expectedRevision<0||locator.expectedRevision>=Number.MAX_SAFE_INTEGER)return manual("unconfirmed-delta");
   const r=deps.readCurrent(freeze(structuredClone(locator)));
   if(!r||(!r.actorAuthorized&&!r.systemTransitionAuthorized)||r.sessionId!==locator.sessionId||r.encounterId!==locator.encounterId||r.revision!==locator.expectedRevision||
-     summonHostStateFingerprint(r.state)!==d.stateFingerprint||!validLedger(r.state))return manual("stale-or-unverified-host-state");
+     summonHostStateFingerprint(r.state)!==d.stateFingerprint||!validateTemporarySummonLedgerForHost(r.state))return manual("stale-or-unverified-host-state");
   const old=readSummonOccurrence(r.state,locator);
   if(!same(old?.row??null,r.row))return manual("host-row-drift");
   if(d.noOpReplay){
@@ -149,9 +149,9 @@ export function prepareTemporarySummonStateCommit(locator:SummonHostLocator,d:Su
     for(const actorId of remove){active.delete(actorId);removed.add(actorId);}
   }
   const o:TemporarySummonOccurrence={occurrenceId:id,row:structuredClone(d.row),activeActorIds:[...active],removedActorIds:[...removed]};
-  const ledger:TemporarySummonStateV1={schemaVersion:1,requiresRuntimeIntegration:true,occurrences:{...state.temporarySummonsHost?.occurrences,[id]:o}};
+  const ledger:TemporarySummonStateV1={...state.temporarySummonsHost,schemaVersion:1,requiresRuntimeIntegration:true,occurrences:{...state.temporarySummonsHost?.occurrences,[id]:o}};
   state.temporarySummonsHost=ledger;
-  if(!validLedger(state)||!same(state.initiative,r.state.initiative)||state.turnIndex!==r.state.turnIndex||state.round!==r.state.round||state.rngState!==r.state.rngState)return manual("state-contract-violation");
+  if(!validateTemporarySummonLedgerForHost(state)||!same(state.initiative,r.state.initiative)||state.turnIndex!==r.state.turnIndex||state.round!==r.state.round||state.rngState!==r.state.rngState)return manual("state-contract-violation");
   return prepared(state,r.revision,false);
 }
 export function projectSummonStateProposal(result:TemporarySummonStateProposal|Manual){void result;return neutral;}

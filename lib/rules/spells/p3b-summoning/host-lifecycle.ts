@@ -163,6 +163,11 @@ function reconstruct(row:SummonLifecycleRow):SummonLifecycle|null {
   }
   return committed===row.lastCommittedRevision&&summonLifecycleFingerprint(currentPlan)===row.lifecycleFingerprint?currentPlan:null;
 }
+/** Host-only persisted replay for scheduler. Does not authenticate inputs;
+ * callers must have loaded the authoritative row under the encounter lock. */
+export function replayAuthoritativeSummonLifecycle(row: SummonLifecycleRow): SummonLifecycle | null {
+  try { return reconstruct(row); } catch { return null; }
+}
 function sealedRow(r:SummonHostRecord,loc:SummonHostLocator,system=false):{row:SummonLifecycleRow;plan:SummonLifecycle}|null {
   const row=r.row;
   if(!row||!Array.isArray(row.history))return null;

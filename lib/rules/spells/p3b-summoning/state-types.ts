@@ -13,9 +13,21 @@ export interface TemporarySummonOccurrence {
   /** Once removed, an actor ID cannot reappear even after reload/retry. */
   readonly removedActorIds: readonly string[];
 }
+/** Host-only subturn cursor. The initiative entry still names the caster.
+ * This marker never authorizes a PC or a second initiative roll. */
+export interface TemporarySummonSubturnCursorV1 {
+  readonly schemaVersion: 1;
+  readonly round: number;
+  readonly anchorActorId: string;
+  readonly anchorInitiativeIndex: number;
+  readonly occurrenceId: string;
+  readonly actorId: string;
+  readonly phase: "acting" | "completed";
+}
 export interface TemporarySummonStateV1 {
   readonly schemaVersion: 1;
   /** Presence alone is not an engine feature flag. The B2 reducer is non-executable. */
   readonly requiresRuntimeIntegration: true;
+  readonly scheduler?: TemporarySummonSubturnCursorV1;
   readonly occurrences: Readonly<Record<string,TemporarySummonOccurrence>>;
 }

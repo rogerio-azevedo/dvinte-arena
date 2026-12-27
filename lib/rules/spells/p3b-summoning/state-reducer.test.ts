@@ -1,3 +1,4 @@
+import {prepareSummonSubturn,currentSummonSubturnActorId,isConfirmedSummonSchedulerDecision,publicSummonSchedulerResult,type SummonSchedulerHost} from "./subturn-scheduler";
 import {arenaPayload} from "@/lib/server/arena-payload";
 import {projectCampaignCombatForViewer,buildPartyCombatVisionObservers} from "@/lib/campaign/vision";
 import {projectEncounterRunForGm,projectEncounterRunForPlayer} from "@/lib/game/gm-campaign/projection";
@@ -219,5 +220,93 @@ describe("P3B C1 real DTO and reward entry points",()=>{
   const removed={...state,combatants:state.combatants.filter(c=>c.id!==hidden),temporarySummonsHost:{...state.temporarySummonsHost!,occurrences:{[tombstone.occurrenceId]:{...tombstone,activeActorIds:[],removedActorIds:[hidden]}}}};
   expect(isTemporarySummonIdentity(removed,hidden)).toBe(true);
   expect(before.combatants.find(c=>c.id===hidden)?.temporarySummon).toBeDefined();
+ });
+});
+
+describe("P3B C2 pure caster-anchored subturn scheduler (not runtime)",()=>{
+ function one(){
+  const f=fixture();
+  f.record.casterTurn=1;
+  f.intent.spellId="summon-natures-ally-i";f.intent.count="one";f.intent.optionTier=1;
+  for(const p of f.pc().preparedEntries!){p.spellId=f.intent.spellId;p.circle=1;}
+  f.pc().spells=[{id:f.intent.spellId,remaining:2}];
+  f.host.deriveCompletionFacts=()=>({uninterrupted:true,concentrationSucceeded:true,countLedgerVerified:true,knownCells:cells,aquaticCells:[],environmentVerified:true,placementSupported:true});
+  const start=dvalue(prepareSummonHostStart(f.intent,f.host));f.persist(svalue(prepareTemporarySummonStateCommit(f.loc(),start,f.commit)));
+  let boundary:NonNullable<ReturnType<SummonSchedulerHost["readCurrent"]>>["boundary"]="before-anchor";
+  const scheduler:SummonSchedulerHost={readCurrent:()=>({state:f.record.state,revision:f.record.revision,boundary})};
+  const run=(r=f.record.revision)=>prepareSummonSubturn(r,scheduler);
+  const setBoundary=(v:typeof boundary)=>{boundary=v;};
+  const nextRound=()=>{f.record.state.round++;f.record.casterTurn=f.record.state.round;f.record.revision++;f.record.state.turnIndex=0;f.pc().usedStandard=false;f.pc().usedMove=false;f.pc().usedFullRound=false;};
+  const complete=()=>{
+    expect(run()).toMatchObject({kind:"lifecycle",operation:"complete",casterTurn:f.record.state.round});
+    const d=dvalue(prepareSummonHostCompletion(f.loc(),[positions[0]!],f.host));f.persist(svalue(prepareTemporarySummonStateCommit(f.loc(),d,f.commit)));
+    return d.actorsToCreate[0]!.combatant.id;
+  };
+  const cursorCommit=(d:ReturnType<typeof run>)=>{expect(d.kind).toBe("cursor");if(d.kind!=="cursor")throw Error("cursor expected");expect(isConfirmedSummonSchedulerDecision(d)).toBe(true);expect(d.expectedRevision).toBe(f.record.revision);f.record.state=JSON.parse(JSON.stringify(d.state));f.record.revision=d.nextRevision;f.record.row=getSummonHostRow(f.record.state,f.loc());};
+  return{f,run,setBoundary,nextRound,complete,cursorCommit};
+ }
+ it("one full round, begin one subturn and preserve exact caster initiative, RNG, actions, slot; reload resumes without reset and finish is idempotent",()=>{
+  const q=one();expect(q.run()).toMatchObject({kind:"anchor-ready"});
+  q.nextRound();const actorId=q.complete();const previous=structuredClone(q.f.record.state),start=q.run();
+  expect(start).toMatchObject({kind:"cursor",operation:"begin",initializeCanonicalTurn:true,autoOnly:true,actorId,anchorActorId:"pc",executable:false});
+  q.cursorCommit(start);
+  expect(q.f.record.state.initiative).toEqual(previous.initiative);expect(q.f.record.state.turnIndex).toBe(previous.turnIndex);
+  expect(q.f.record.state.rngState).toBe(previous.rngState);expect(q.f.record.state.combatants).toEqual(previous.combatants);
+  expect(currentSummonSubturnActorId(q.f.record.state)).toBe(actorId);expect(q.run(start.kind==="cursor"?start.expectedRevision:0)).toMatchObject({kind:"blocked",reason:"stale-host-revision"});
+  q.f.record.state.combatants.find(c=>c.id===actorId)!.usedStandard=true;
+  q.setBoundary("within-subturn");expect(q.run()).toMatchObject({kind:"resume-subturn",actorId});
+  expect(q.f.record.state.combatants.find(c=>c.id===actorId)!.usedStandard).toBe(true);
+  q.setBoundary("after-subturn-finalized");const end=q.run();expect(end).toMatchObject({kind:"cursor",operation:"finish",initializeCanonicalTurn:false});
+  q.cursorCommit(end);expect(currentSummonSubturnActorId(q.f.record.state)).toBeUndefined();expect(q.run()).toMatchObject({kind:"anchor-ready"});
+  q.nextRound();q.setBoundary("before-anchor");expect(q.run()).toMatchObject({kind:"cursor",operation:"begin",actorId});
+  expect(q.f.pc().preparedEntries?.filter(e=>e.spent)).toHaveLength(1);
+  expect(JSON.stringify(publicSummonSchedulerResult(start))).not.toContain(actorId);
+  expect(JSON.stringify(stripPrivateSummonFields(q.f.record.state))).not.toContain("scheduler");
+ });
+ it("cast interruption on absent or incapacitated caster, no spontaneous refund or RNG, pending reaction blocks boundary",()=>{
+  const q=one();q.nextRound();q.f.pc().conditions.push("unconscious");
+  expect(q.run()).toMatchObject({kind:"lifecycle",operation:"interrupt"});
+  expect(q.f.pc().preparedEntries?.[0]?.spent).toBe(true);
+  q.f.pc().conditions=[];q.f.record.state.pendingAoo={} as CombatState["pendingAoo"];
+  expect(q.run()).toMatchObject({kind:"blocked",reason:"pending-canonical-resolution"});
+  delete q.f.record.state.pendingAoo;
+  q.f.record.state.interactiveRolls={enabled:true,phase:"combat",pending:[],pendingSpellSrBatches:{batch:{}}} as unknown as CombatState["interactiveRolls"];
+  expect(q.run()).toMatchObject({kind:"blocked",reason:"pending-canonical-resolution"});
+  delete q.f.record.state.interactiveRolls;
+  q.f.record.state.turnIndex=1;expect(q.run()).toMatchObject({kind:"lifecycle",operation:"interrupt"});q.f.record.state.turnIndex=0;
+  q.f.record.state.combatants=q.f.record.state.combatants.filter(c=>c.id!=="pc");
+  expect(q.run()).toMatchObject({kind:"lifecycle",operation:"interrupt"});
+ });
+ it("active summon continues automatic subturn with dead/absent caster body, expires exactly before retained initiative boundary, never additional roll",()=>{
+  const q=one();q.nextRound();const actorId=q.complete();
+  q.f.pc().hp=-10;q.f.pc().conditions=["dead"];expect(q.run()).toMatchObject({kind:"cursor",operation:"begin",autoOnly:true});
+  q.f.record.state.combatants=q.f.record.state.combatants.filter(c=>c.id!=="pc");
+  expect(q.run()).toMatchObject({kind:"cursor",operation:"begin",actorId});
+  q.f.record.state.round=7;q.f.record.casterTurn=7;
+  expect(q.run()).toMatchObject({kind:"lifecycle",operation:"expire",casterTurn:7});
+  q.f.record.state.round=8;q.f.record.state.initiative=q.f.record.state.initiative.filter(i=>i.id!=="pc");
+  expect(q.run()).toMatchObject({kind:"lifecycle",operation:"expire",casterTurn:8});
+ });
+ it("slain temporary actor despawns before turn and terminal cursor never resurrects actor; P3 pending wins over any scheduler request",()=>{
+  const q=one();q.nextRound();const actorId=q.complete();q.cursorCommit(q.run());
+  q.f.record.state.combatants.find(c=>c.id===actorId)!.hp=0;
+  q.f.record.state.pendingHellfireShield={} as CombatState["pendingHellfireShield"];expect(q.run()).toMatchObject({kind:"blocked",reason:"pending-canonical-resolution"});delete q.f.record.state.pendingHellfireShield;
+  expect(q.run()).toMatchObject({kind:"lifecycle",operation:"slain",temporaryActorId:actorId});
+  q.f.host.deriveTransitionFacts=()=>({kind:"despawn",despawnReason:"slain",temporaryActorId:actorId,verified:true});
+  q.f.record.systemTransitionAuthorized=true;
+  const delta=dvalue(prepareSummonHostTransition(q.f.loc(),q.f.host));
+  q.f.persist(svalue(prepareTemporarySummonStateCommit(q.f.loc(),delta,q.f.commit)));
+  expect(currentSummonSubturnActorId(q.f.record.state)).toBeUndefined();expect(q.run()).toMatchObject({kind:"cursor",operation:"finish"});
+  q.cursorCommit(q.run());expect(q.run()).toMatchObject({kind:"anchor-ready"});
+  expect(q.f.record.state.combatants.some(c=>c.id===actorId)).toBe(false);
+ });
+ it("refuses unsupported count, corrupt persisted row and absent canonical anchor while effect active; legacy remains unchanged",()=>{
+  const f=fixture();expect(prepareSummonSubturn(f.record.revision,{readCurrent:()=>({state:f.record.state,revision:f.record.revision,boundary:"before-anchor"})})).toMatchObject({kind:"legacy"});
+  const multi=completed();multi.f.record.state.round=5;expect(prepareSummonSubturn(multi.f.record.revision,{readCurrent:()=>({state:multi.f.record.state,revision:multi.f.record.revision,boundary:"before-anchor"})})).toMatchObject({kind:"blocked",reason:"unsupported-multiple-summons"});
+  const q=one();q.nextRound();q.complete();
+  q.f.record.state.initiative=q.f.record.state.initiative.filter(i=>i.id!=="pc");
+  expect(q.run()).toMatchObject({kind:"blocked",reason:"missing-caster-anchor"});
+  Object.values(q.f.record.state.temporarySummonsHost!.occurrences)[0]!.row.lifecycleFingerprint="tampered";
+  expect(q.run()).toMatchObject({kind:"blocked",reason:"unverified-lifecycle"});
  });
 });
