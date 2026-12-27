@@ -21,6 +21,26 @@ export const P6_DEFENSE_SPELL_IDS = [
 
 export type P6DefenseSpellId = (typeof P6_DEFENSE_SPELL_IDS)[number];
 
+/**
+ * 10 IDs P6-DEFESA integrados ao runtime compartilhado (compatíveis com o motor atual).
+ * `globe-of-invulnerability-lesser` e `globe-of-invulnerability` permanecem em `reference`
+ * até existir `castSequence` monotônico global, controle de nível por Elevar Magia e correção do parser do shard.
+ */
+export const P6_DEFENSE_RUNTIME_SPELL_IDS = [
+  "protection-from-arrows",
+  "entropic-shield",
+  "protection-from-chaos",
+  "protection-from-good",
+  "protection-from-law",
+  "magic-circle-against-chaos",
+  "magic-circle-against-good",
+  "magic-circle-against-law",
+  "spell-immunity-greater",
+  "mind-blank",
+] as const;
+
+export type P6DefenseRuntimeSpellId = (typeof P6_DEFENSE_RUNTIME_SPELL_IDS)[number];
+
 export type P6DefenseFamily =
   | "ranged-dr"
   | "ranged-miss-chance"

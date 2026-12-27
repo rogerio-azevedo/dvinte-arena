@@ -16,6 +16,8 @@ const PERSISTENT_RANGES = new Set([
   "righteous-might", "longstrider",
   // P2: apenas alcance estritamente Pessoal (Pessoal-ou-Toque como Invisibilidade falha fechado; Piscar é Pessoal 1 rod/NC).
   "blink",
+  // P6-DEFESA: Escudo Entrópico é estritamente alcance Pessoal (1 min/NC).
+  "entropic-shield",
 ]);
 
 export function metamagicCost(feat: DurationMetamagicFeat): number {
@@ -88,6 +90,10 @@ const SCENE_BUFFS = new Set([
   // Lote P6-BUFFS: 6 buffs divinos seguros (arcanas puras, cone ofensivo e concentração ficam fora).
   "bears-endurance-mass", "bulls-strength-mass", "cats-grace-mass",
   "eagles-splendor-mass", "owls-wisdom-mass", "virtue",
+  // Lote P6-DEFESA: 9 abjurações divinas seguras para exploração (modo outward; sem custo em PO).
+  "entropic-shield", "protection-from-chaos", "protection-from-good", "protection-from-law",
+  "magic-circle-against-chaos", "magic-circle-against-good", "magic-circle-against-law",
+  "spell-immunity-greater", "mind-blank",
 ]);
 
 export function validateSceneBuffEntry(actor: Combatant, entry: CombatPreparedSpellEntry | undefined): string | null {

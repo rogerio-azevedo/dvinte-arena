@@ -85,6 +85,9 @@ export function immunityReasonForSave(
   }
 
   if (ctx.descriptor === "sleep") {
+    if ((target.activeEffects ?? []).some((e) => Boolean(e.grantsMindBlank))) {
+      return "Mente em Branco (imune a efeitos mentais)";
+    }
     if (target.undead) return "morto-vivo imune a sono";
     if (target.construct) return "constructo imune a sono";
     if (raceId === "elf" || raceId === "half-elf") {
@@ -92,6 +95,9 @@ export function immunityReasonForSave(
     }
   }
   if (ctx.descriptor === "mind-affecting" || ctx.descriptor === "fear") {
+    if ((target.activeEffects ?? []).some((e) => Boolean(e.grantsMindBlank))) {
+      return "Mente em Branco (imune a efeitos mentais)";
+    }
     if (target.undead) return "morto-vivo imune a efeitos mentais";
     if (target.construct) return "constructo imune a efeitos mentais";
   }
@@ -538,23 +544,30 @@ export function effectiveSaveBreakdownDetailed(
     includeContextual &&
     (opts.magicCircleAuraActive ||
       (target.activeEffects ?? []).some(
-        (e) => (e.magicCircleAgainstEvilRadiusFeet ?? 0) > 0 || Boolean(e.protectionFromEvil),
+        (e) =>
+          (e.magicCircleAgainstEvilRadiusFeet ?? 0) > 0 ||
+          Boolean(e.protectionFromEvil) ||
+          Boolean(e.alignmentWard),
       ))
   ) {
     const netVsEvil = Math.max(0, 2 - effectiveResSoFar);
-    const hasProtectionOnly =
-      !opts.magicCircleAuraActive &&
-      !(target.activeEffects ?? []).some((e) => (e.magicCircleAgainstEvilRadiusFeet ?? 0) > 0);
+    const wardEff = (target.activeEffects ?? []).find((e) => Boolean(e.alignmentWard));
+    const wardLabel = wardEff
+      ? (wardEff.label ?? "Proteção/Círculo de Tendência")
+      : !opts.magicCircleAuraActive &&
+          !(target.activeEffects ?? []).some((e) => (e.magicCircleAgainstEvilRadiusFeet ?? 0) > 0)
+        ? "Proteção contra o Mal"
+        : "Círculo Mágico contra o Mal";
     contextual.push({
-      label: hasProtectionOnly ? "Proteção contra o Mal" : "Círculo Mágico contra o Mal",
+      label: wardLabel,
       value: 2,
       effectiveValue: netVsEvil,
       bonusType: "resistance",
       status: "contextual",
       reasonPt:
         netVsEvil > 0
-          ? `+${netVsEvil} líquido contra efeitos de criaturas Malignas (+2 resistência).`
-          : `Resistência +2 vs Mal suprimida por resistência ativa (+${effectiveResSoFar}).`,
+          ? `+${netVsEvil} líquido contra efeitos de criaturas do polo oposto (+2 resistência).`
+          : `Resistência +2 suprimida por resistência ativa (+${effectiveResSoFar}).`,
     });
   }
 

@@ -3,7 +3,7 @@ import { abilityModifier } from "./character";
 import { effectiveAbilityBreakdown, effectiveAbilityScoreFast, hasNoConScore } from "./ability-breakdown";
 import { addCondition, hasCondition, removeCondition, syncVitalConditions } from "./conditions";
 import { collectActiveEffectDamageReductions } from "./spells/p1a-rules";
-import type { Ability, AbilityScores, Combatant, DamageReductionEntry, DamageType, WeaponMaterial } from "./types";
+import type { Ability, AbilityScores, AttackKind, Combatant, DamageReductionEntry, DamageType, WeaponMaterial } from "./types";
 
 const ALL_ABILITIES: readonly Ability[] = ["str", "dex", "con", "int", "wis", "cha"];
 
@@ -365,6 +365,7 @@ export interface MultiDrBypassContext {
   magical?: boolean;
   damageType?: DamageType;
   material?: WeaponMaterial;
+  attackKind?: AttackKind;
 }
 
 export function bypassesDrClause(
@@ -418,6 +419,9 @@ export function resolveHighestApplicableDr(
     if (entry.amount > 0) entries.push(entry);
   }
   for (const effDr of collectActiveEffectDamageReductions(c)) {
+    if (effDr.scope === "ranged-weapons-only" && options?.attackKind !== "ranged") {
+      continue;
+    }
     if (effDr.amount > 0) {
       entries.push({ amount: effDr.amount, bypass: effDr.bypass, effectId: effDr.effectId });
     }

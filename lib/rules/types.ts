@@ -498,6 +498,15 @@ export interface ActiveEffect {
   speedBonusLandOnly?: boolean;
   /** Proteção contra o Mal em alvo único (+2 deflexão e +2 resistência vs Malignos + suprime controle mental). */
   protectionFromEvil?: boolean;
+  /** Proteção/Círculo Mágico generalizado nos 4 polos de tendência (Caos/Mal/Bem/Ordem); modo inward bloqueado. */
+  alignmentWard?: {
+    pole: "chaos" | "evil" | "good" | "law";
+    radiusFeet: 0 | 10;
+  };
+  /** Escudo Entrópico: 20% de chance de falha (Abjuração, não Ilusão) contra ataques à distância com jogada de ataque. */
+  rangedAttackRollMissChancePercent?: 20;
+  /** Mente em Branco: imunidade real (ignora RM) a efeitos [mind-affecting] e coleta de informação/vidência (P5). */
+  grantsMindBlank?: boolean;
   /** Resistência elemental concedida pelo efeito (ex.: Resistir a Energia 10/20/30 — sobrepõe, nunca soma). */
   energyResistance?: { type: EnergyProtectionType; amount: number };
   /** Absorção elemental com descarga (ex.: Proteção contra Energia 12/NC máx. 120 — absorve antes de Resistir a Energia). */
@@ -508,6 +517,8 @@ export interface ActiveEffect {
     bypass?: string;
     remainingAbsorption?: number;
     maxAbsorption?: number;
+    /** Escopo da RD: 'all' (padrão, ex.: Pele Rochosa) ou 'ranged-weapons-only' (Proteção contra Flechas). */
+    scope?: "all" | "ranged-weapons-only";
   };
   /** Escudo no Outro: vínculo místico que transfere metade do dano de PV ao conjurador enquanto vivo e no alcance Curto. */
   shieldOtherLink?: {

@@ -5,7 +5,9 @@ import {
   P1A_SPELL_IDS,
   P1B_SPELL_IDS,
   P2_SPELL_IDS,
+  getSpellExecutionRoute,
 } from "../runtime-contract";
+import { P6_DEFENSE_RUNTIME_SPELL_IDS } from "./types";
 import { DIVINE_WORD_SPELL_IDS } from "../r4-divine-words";
 import { R1_ALL_SPELL_IDS } from "../r1-utility";
 import { R2_SPELL_IDS } from "../r2-damage";
@@ -67,8 +69,9 @@ describe("P6-DEFESA — Auditoria SRD local, governança e ausência de duplica�
     expect(P6_DEFENSE_SPELL_IDS).toHaveLength(12);
     expect(new Set(P6_DEFENSE_SPELL_IDS).size).toBe(12);
 
+    const p6DefenseRuntimeSet = new Set<string>(P6_DEFENSE_RUNTIME_SPELL_IDS);
     const existingForbidden = new Set<string>([
-      ...ALL_RUNTIME_SPELL_IDS,
+      ...ALL_RUNTIME_SPELL_IDS.filter((id) => !p6DefenseRuntimeSet.has(id)),
       ...P1A_SPELL_IDS,
       ...P1B_SPELL_IDS,
       ...P2_SPELL_IDS,
@@ -83,6 +86,13 @@ describe("P6-DEFESA — Auditoria SRD local, governança e ausência de duplica�
     for (const id of P6_DEFENSE_SPELL_IDS) {
       expect(existingForbidden.has(id)).toBe(false);
     }
+
+    // 10 IDs integrados em runtime via `spell-effects`; 2 Globes permanecem em `reference-only` até ledger `castSequence`/Heighten.
+    for (const id of P6_DEFENSE_RUNTIME_SPELL_IDS) {
+      expect(getSpellExecutionRoute(id)).toBe("spell-effects");
+    }
+    expect(getSpellExecutionRoute("globe-of-invulnerability-lesser")).toBe("reference-only");
+    expect(getSpellExecutionRoute("globe-of-invulnerability")).toBe("reference-only");
   });
 
   it("confirma governança pura sem registro no motor nem promoção de badges e raccord completo", () => {

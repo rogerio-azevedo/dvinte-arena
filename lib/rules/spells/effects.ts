@@ -140,6 +140,18 @@ export type SpellEffectFamily =
         | "good-hope"
         | "heroism-greater"
         | "virtue";
+      /** Lote P6-DEFESA: proteção/imunidade/resistência resolvida via `p6-defenses/engine-adapter.ts`. */
+      p6DefenseMechanic?:
+        | "protection-from-arrows"
+        | "entropic-shield"
+        | "protection-from-chaos"
+        | "protection-from-good"
+        | "protection-from-law"
+        | "magic-circle-against-chaos"
+        | "magic-circle-against-good"
+        | "magic-circle-against-law"
+        | "spell-immunity-greater"
+        | "mind-blank";
     }
   | {
       kind: "ray-or-touch";
@@ -1429,6 +1441,78 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     fixedRounds: 10,
     tempHpFlat: 1,
     p6MassBuffMechanic: "virtue",
+  },
+
+  // === Lote P6-DEFESA (10 magias de proteção, imunidade e resistência; 2 Globos aguardam castSequence/parser; selo `reference` preservado) ===
+  "protection-from-arrows": {
+    kind: "buff",
+    effectId: "spell:protection-from-arrows",
+    label: "Proteção contra Flechas",
+    roundsPerCl: 600,
+    p6DefenseMechanic: "protection-from-arrows",
+  },
+  "entropic-shield": {
+    kind: "buff",
+    effectId: "spell:entropic-shield",
+    label: "Escudo Entrópico",
+    roundsPerCl: 10,
+    p6DefenseMechanic: "entropic-shield",
+  },
+  "protection-from-chaos": {
+    kind: "buff",
+    effectId: "spell:protection-from-chaos",
+    label: "Proteção contra o Caos",
+    roundsPerCl: 10,
+    p6DefenseMechanic: "protection-from-chaos",
+  },
+  "protection-from-good": {
+    kind: "buff",
+    effectId: "spell:protection-from-good",
+    label: "Proteção contra o Bem",
+    roundsPerCl: 10,
+    p6DefenseMechanic: "protection-from-good",
+  },
+  "protection-from-law": {
+    kind: "buff",
+    effectId: "spell:protection-from-law",
+    label: "Proteção contra a Ordem",
+    roundsPerCl: 10,
+    p6DefenseMechanic: "protection-from-law",
+  },
+  "magic-circle-against-chaos": {
+    kind: "buff",
+    effectId: "spell:magic-circle-against-chaos",
+    label: "Círculo Mágico contra o Caos",
+    roundsPerCl: 100,
+    p6DefenseMechanic: "magic-circle-against-chaos",
+  },
+  "magic-circle-against-good": {
+    kind: "buff",
+    effectId: "spell:magic-circle-against-good",
+    label: "Círculo Mágico contra o Bem",
+    roundsPerCl: 100,
+    p6DefenseMechanic: "magic-circle-against-good",
+  },
+  "magic-circle-against-law": {
+    kind: "buff",
+    effectId: "spell:magic-circle-against-law",
+    label: "Círculo Mágico contra a Ordem",
+    roundsPerCl: 100,
+    p6DefenseMechanic: "magic-circle-against-law",
+  },
+  "spell-immunity-greater": {
+    kind: "buff",
+    effectId: "spell:spell-immunity-greater",
+    label: "Imunidade à Magia Maior",
+    roundsPerCl: 100,
+    p6DefenseMechanic: "spell-immunity-greater",
+  },
+  "mind-blank": {
+    kind: "buff",
+    effectId: "spell:mind-blank",
+    label: "Mente em Branco",
+    fixedRounds: 14400,
+    p6DefenseMechanic: "mind-blank",
   },
 };
 

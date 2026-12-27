@@ -84,6 +84,19 @@ const QUICK_IMMUNITY_SPELLS: readonly { id: string; label: string }[] = [
   { id: "sound-burst", label: "Explosão Sonora" },
 ];
 
+const QUICK_GREATER_IMMUNITY_SPELLS: readonly { id: string; label: string }[] = [
+  { id: "horrid-wilting", label: "Murchar Horrendo (8º)" },
+  { id: "polar-ray", label: "Raio Polar (8º)" },
+  { id: "sunburst", label: "Explosão Solar (8º)" },
+  { id: "harm", label: "Doença Plena (6º)" },
+  { id: "chain-lightning", label: "Relâmpago em Cadeia (6º)" },
+  { id: "cone-of-cold", label: "Cone Glacial (5º)" },
+  { id: "flame-strike", label: "Coluna de Chamas (5º)" },
+  { id: "hold-monster", label: "Imobilizar Monstro (5º)" },
+  { id: "fireball", label: "Bola de Fogo (3º)" },
+  { id: "magic-missile", label: "Mísseis Mágicos (1º)" },
+];
+
 function formatSignedBonus(value: number): string {
   return value >= 0 ? `+${value}` : `−${Math.abs(value)}`;
 }
@@ -1921,7 +1934,7 @@ export function ActionBar({
                                     ? "Exige outro aliado voluntário no alcance Curto"
                                     : spell.id === "death-ward"
                                       ? "Exige criatura viva no toque"
-                                      : spell.id === "spell-immunity"
+                                      : spell.id === "spell-immunity" || spell.id === "spell-immunity-greater"
                                         ? "Exige NC 4+ e alvo no toque"
                                         : spell.id === "restoration-lesser"
                                           ? "Exige ação de rodada completa (3 rodadas) e aliado vivo no toque"
@@ -3395,9 +3408,15 @@ export function ActionBar({
             <option value="all">Todas naturais (+1)</option>
           </select>
         )}
-        {onSpellCastOptions && selectedSpellDef.id === "spell-immunity" && (
+        {onSpellCastOptions &&
+          (selectedSpellDef.id === "spell-immunity" ||
+            selectedSpellDef.id === "spell-immunity-greater") && (
           <select
-            aria-label="Magia protegida em Imunidade à Magia"
+            aria-label={
+              selectedSpellDef.id === "spell-immunity-greater"
+                ? "Magia protegida em Imunidade à Magia Maior"
+                : "Magia protegida em Imunidade à Magia"
+            }
             disabled={disabled}
             value={spellCastOptions?.spellImmunityIds?.[0] ?? "magic-missile"}
             onChange={(event) =>
@@ -3413,7 +3432,10 @@ export function ActionBar({
               phone ? "h-9" : "py-1.5"
             }`}
           >
-            {QUICK_IMMUNITY_SPELLS.map((opt) => (
+            {(selectedSpellDef.id === "spell-immunity-greater"
+              ? QUICK_GREATER_IMMUNITY_SPELLS
+              : QUICK_IMMUNITY_SPELLS
+            ).map((opt) => (
               <option key={opt.id} value={opt.id}>
                 Imune: {opt.label}
               </option>

@@ -963,6 +963,8 @@ function resolveEffectAffectedFields(eff: ActiveEffect): string[] {
     eff.slowed ||
     eff.magicCircleAgainstEvilRadiusFeet ||
     eff.protectionFromEvil ||
+    eff.alignmentWard ||
+    eff.rangedAttackRollMissChancePercent ||
     eff.meleeAttackerPenalty
   ) {
     fields.push("CA");
@@ -979,13 +981,27 @@ function resolveEffectAffectedFields(eff: ActiveEffect): string[] {
   if (eff.meleeDamageBonus || eff.weaponDamageBonus || eff.doublesWeaponCritRange || eff.makesWeaponMagical) {
     fields.push("Dano/Crítico");
   }
-  if (eff.saveBonus || eff.fearSaveBonus || eff.refBonus || eff.slowed || eff.magicCircleAgainstEvilRadiusFeet || eff.protectionFromEvil) {
+  if (
+    eff.saveBonus ||
+    eff.fearSaveBonus ||
+    eff.refBonus ||
+    eff.slowed ||
+    eff.magicCircleAgainstEvilRadiusFeet ||
+    eff.protectionFromEvil ||
+    eff.alignmentWard
+  ) {
     fields.push("TRs");
   }
   if (eff.damageReductionEffect) fields.push("RD");
   if (eff.energyResistance || eff.energyAbsorption) fields.push("Resistência Elemental");
   if (eff.shieldOtherLink) fields.push("PV/Vínculo");
-  if (eff.grantsDeathWard || eff.grantsFreedomOfMovement || eff.grantsFearImmunity || eff.spellImmunitySpellIds?.length) {
+  if (
+    eff.grantsDeathWard ||
+    eff.grantsFreedomOfMovement ||
+    eff.grantsFearImmunity ||
+    eff.grantsMindBlank ||
+    eff.spellImmunitySpellIds?.length
+  ) {
     fields.push("Imunidades");
   }
   if (eff.skillBonus) fields.push("Perícias");
@@ -1061,6 +1077,9 @@ function inferEffectPolarity(eff: ActiveEffect): "positive" | "negative" | "neut
     Boolean(eff.doublesWeaponCritRange) ||
     Boolean(eff.magicCircleAgainstEvilRadiusFeet) ||
     Boolean(eff.protectionFromEvil) ||
+    Boolean(eff.alignmentWard) ||
+    Boolean(eff.rangedAttackRollMissChancePercent) ||
+    Boolean(eff.grantsMindBlank) ||
     Boolean(eff.energyResistance) ||
     Boolean(eff.energyAbsorption) ||
     Boolean(eff.damageReductionEffect) ||
@@ -1123,6 +1142,27 @@ function buildEffectDescriptionPt(eff: ActiveEffect): string {
   }
   if (eff.makesWeaponMagical) parts.push("arma mágica (supera RD/mágico)");
   if (eff.protectionFromEvil) parts.push("+2 deflexão e +2 resistência vs Mal; suprime controle mental");
+  if (eff.alignmentWard) {
+    const polePt =
+      eff.alignmentWard.pole === "chaos"
+        ? "Caos"
+        : eff.alignmentWard.pole === "good"
+          ? "Bem"
+          : eff.alignmentWard.pole === "law"
+            ? "Ordem"
+            : "Mal";
+    parts.push(
+      eff.alignmentWard.radiusFeet > 0
+        ? `aura ${Math.round(eff.alignmentWard.radiusFeet * 0.3)} m: +2 deflexão e +2 resistência vs ${polePt}; suprime controle mental`
+        : `+2 deflexão e +2 resistência vs ${polePt}; suprime controle mental`,
+    );
+  }
+  if (eff.rangedAttackRollMissChancePercent) {
+    parts.push(`${eff.rangedAttackRollMissChancePercent}% falha à distância (abjuração)`);
+  }
+  if (eff.grantsMindBlank) {
+    parts.push("imune a efeitos mentais e adivinhação/vidência (Mente em Branco)");
+  }
   if (eff.energyResistance) {
     parts.push(
       `resistência ${eff.energyResistance.amount} a ${ENERGY_PROTECTION_LABEL_PT[eff.energyResistance.type].toLowerCase()}`,
@@ -1135,10 +1175,14 @@ function buildEffectDescriptionPt(eff: ActiveEffect): string {
   }
   if (eff.damageReductionEffect) {
     const drBase = formatDrLabel(eff.damageReductionEffect.amount, eff.damageReductionEffect.bypass);
+    const scopeSuffix =
+      eff.damageReductionEffect.scope === "ranged-weapons-only"
+        ? " [apenas armas à distância não-mágicas]"
+        : "";
     parts.push(
       eff.damageReductionEffect.remainingAbsorption !== undefined
-        ? `${drBase} (restam ${eff.damageReductionEffect.remainingAbsorption}/${eff.damageReductionEffect.maxAbsorption ?? eff.damageReductionEffect.remainingAbsorption} PV)`
-        : drBase,
+        ? `${drBase}${scopeSuffix} (restam ${eff.damageReductionEffect.remainingAbsorption}/${eff.damageReductionEffect.maxAbsorption ?? eff.damageReductionEffect.remainingAbsorption} PV)`
+        : `${drBase}${scopeSuffix}`,
     );
   }
   if (eff.shieldOtherLink) {
@@ -2338,6 +2382,9 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
     if (deathWard.fromSpell) immunitiesPt.push("Proteção contra a Morte (morte/energia negativa)");
     if ((evalCombatant.activeEffects ?? []).some((e) => e.grantsFearImmunity)) {
       immunitiesPt.push("Imune a medo (Heroísmo Maior)");
+    }
+    if ((evalCombatant.activeEffects ?? []).some((e) => e.grantsMindBlank)) {
+      immunitiesPt.push("Mente em Branco (imune a efeitos mentais e adivinhação/vidência)");
     }
     for (const eff of evalCombatant.activeEffects ?? []) {
       if (eff.spellImmunitySpellIds?.length) {

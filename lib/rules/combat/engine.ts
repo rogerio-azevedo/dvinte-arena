@@ -269,6 +269,11 @@ import {
   resolveP6CrushingDespairEffect,
   resolveP6MassBuffEffect,
 } from "../spells/p6-mass-buffs/engine-adapter";
+import {
+  isP6DefenseRuntimeSpellId,
+  p6DefenseTargetEligibilityError,
+  resolveP6DefenseBuffEffect,
+} from "../spells/p6-defenses/engine-adapter";
 import { hasBlindsightOnTarget } from "../combat-vision";
 import { healCombatantAbilityDamage } from "../ability-damage";
 import { combatantAcFast, syncLegacyCombatantBuffFields } from "../stat-breakdowns";
@@ -3867,6 +3872,7 @@ function resolveAttack(
     attackerHasBlindsight,
     strikesEthereal: attack.damageType === "force",
     enforceInvisibility: activeActionOptions?.enforceAdjudicatedInvisibility !== false,
+    isRangedAttackRoll: attack.kind === "ranged" || attack.kind === "ranged-touch",
   });
   const concealment = Math.max(externalConcealment, p2Concealment.percent);
   if (concealment > 0) {
@@ -4135,6 +4141,7 @@ function resolveAttack(
 
   const attackDamageOpts: DamageOptions = {
     damageType: attack.damageType,
+    attackKind: attack.kind,
     magical:
       Boolean(attack.magical) ||
       isAttackMagicalFromEffects(attacker, attack) ||
@@ -6149,6 +6156,9 @@ function spellTargetEligibilityError(
   if (isP6BuffsRuntimeSpellId(spell.id)) {
     return p6BuffSingleTargetEligibilityError(actor, target, spell);
   }
+  if (isP6DefenseRuntimeSpellId(spell.id)) {
+    return p6DefenseTargetEligibilityError(actor, target, spell, casterLevel, opts.action);
+  }
   if (
     (effect.kind === "buff" && effect.p2Mechanic) ||
     (effect.kind === "control" && effect.p2Mechanic)
@@ -7624,7 +7634,7 @@ export function resolvePreparedSceneBuff(input: {
   if (input.magicFangMode && spell.id !== "magic-fang-greater") {
     throw new Error("Modo de Presa Mágica Maior inválido para esta magia");
   }
-  if (input.spellImmunityIds && spell.id !== "spell-immunity") {
+  if (input.spellImmunityIds && spell.id !== "spell-immunity" && spell.id !== "spell-immunity-greater") {
     throw new Error("Lista de Imunidade à Magia inválida para esta magia");
   }
   const progression = actor.casterProgressions?.find(p => p.listId === entry.progressionId);
@@ -8122,6 +8132,21 @@ function resolveSpellEffect(
             : {}),
           isTargetDetectable: activeActionOptions?.isTargetDetectable,
         },
+      });
+      return;
+    }
+
+    if (effect.p6DefenseMechanic) {
+      resolveP6DefenseBuffEffect({
+        state,
+        actor,
+        primaryTarget,
+        spell,
+        mechanic: effect.p6DefenseMechanic,
+        action,
+        cl,
+        rulesVersion,
+        logFn: (ev) => log(state, ev),
       });
       return;
     }

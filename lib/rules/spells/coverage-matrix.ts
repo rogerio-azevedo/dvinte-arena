@@ -14,6 +14,7 @@ import {
   R2_INFLICT_MASS_IDS,
   P6_DAMAGE_RUNTIME_SPELL_IDS,
   P6_BUFFS_RUNTIME_SPELL_IDS,
+  P6_DEFENSE_RUNTIME_SPELL_IDS,
   RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS,
   SPELL_RUNTIME_CONTRACT_VERSION,
   canonicalizeSpellId,
@@ -105,6 +106,16 @@ const SCENE_EXPLORATION_BUFF_IDS = new Set([
   "eagles-splendor-mass",
   "owls-wisdom-mass",
   "virtue",
+  // Lote P6-DEFESA: 9 abjurações divinas seguras para exploração (`scene_cast_buff`).
+  "entropic-shield",
+  "protection-from-chaos",
+  "protection-from-good",
+  "protection-from-law",
+  "magic-circle-against-chaos",
+  "magic-circle-against-good",
+  "magic-circle-against-law",
+  "spell-immunity-greater",
+  "mind-blank",
 ]);
 
 const P1A_SPELL_SET = new Set<string>(P1A_SPELL_IDS);
@@ -113,6 +124,7 @@ const P2_SPELL_SET = new Set<string>(P2_SPELL_IDS);
 const R2_INFLICT_MASS_SET = new Set<string>(R2_INFLICT_MASS_IDS);
 const P6_DAMAGE_SPELL_SET = new Set<string>(P6_DAMAGE_RUNTIME_SPELL_IDS);
 const P6_BUFFS_SPELL_SET = new Set<string>(P6_BUFFS_RUNTIME_SPELL_IDS);
+const P6_DEFENSE_SPELL_SET = new Set<string>(P6_DEFENSE_RUNTIME_SPELL_IDS);
 
 const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
   // 9 Consulta com rota runtime (NÃO promovidos a automated/partial por mero handler)
@@ -336,6 +348,28 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
     "P6-BUFFS runtime: Toque, 1 min/NC, [Afeta a Mente], +4 moral em ataques, TRs e perícias (sobrepõe Heroísmo/Esperança Renovada sem somar), imunidade real a medo e PV temporários = min(20, NC) sem dobrar com Estender. Selo permanece em Consulta até QA serial real.",
   virtue:
     "P6-BUFFS runtime: Toque, 1 min fixo (10 rodadas), +1 PV temporário determinístico (não escala por NC nem dobra com Estender), Estender/DMM e pré-buff em exploração. Selo permanece em Consulta até QA serial real.",
+
+  // === Lote P6-DEFESA (10 magias executáveis; 2 Globos aguardam castSequence/parser; selo `reference` preservado até QA real) ===
+  "protection-from-arrows":
+    "P6-DEFESA runtime: Toque, 1 h/NC ou descarga, RD 10/mágico estritamente contra armas à distância não-mágicas (reserva 10/NC, máx. 100 PV); corpo a corpo, raios, magias e flechas mágicas nunca reduzem dano nem drenam a reserva; outra RD >= 10 prevalece preservando a reserva. Selo permanece em Consulta até QA serial real.",
+  "entropic-shield":
+    "P6-DEFESA runtime: Pessoal, 1 min/NC (D), 20% chance de falha por Abjuração contra ataques à distância com jogada de ataque (flechas, raios, toque à distância); não anulado por Visão da Verdade/Ver o Invisível/Visão às Cegas, sobrepõe sem somar com Nublar/Deslocamento, elegível a Estender/Persistente e exploração. Selo permanece em Consulta até QA serial real.",
+  "protection-from-chaos":
+    "P6-DEFESA runtime: Toque, 1 min/NC (D), [Ordem] (bloqueia Clérigo Caótico), +2 deflexão CA e +2 resistência TR vs Caóticos (sem acumular) e suprime controle mental contínuo. Barreira física contra criaturas invocadas aguarda P3B; selo permanece em Consulta até QA serial real.",
+  "protection-from-good":
+    "P6-DEFESA runtime: Toque, 1 min/NC (D), [Mal] (bloqueia Clérigo Bondoso), +2 deflexão CA e +2 resistência TR vs Bondosos (sem acumular) e suprime controle mental contínuo. Barreira física contra criaturas invocadas aguarda P3B; selo permanece em Consulta até QA serial real.",
+  "protection-from-law":
+    "P6-DEFESA runtime: Toque, 1 min/NC (D), [Caos] (bloqueia Clérigo Ordeiro), +2 deflexão CA e +2 resistência TR vs Ordeiros (sem acumular) e suprime controle mental contínuo. Barreira física contra criaturas invocadas aguarda P3B; selo permanece em Consulta até QA serial real.",
+  "magic-circle-against-chaos":
+    "P6-DEFESA runtime: Toque / emanação externa 3 m com LoE e AMF, 10 min/NC, [Ordem] (bloqueia Clérigo Caótico), +2 deflexão CA / +2 resistência TR vs Caóticos e suprime controle mental contínuo. Modo invertido (inward) e barreira de invocadas aguardam Planar Binding/P3B; selo permanece em Consulta até QA serial real.",
+  "magic-circle-against-good":
+    "P6-DEFESA runtime: Toque / emanação externa 3 m com LoE e AMF, 10 min/NC, [Mal] (bloqueia Clérigo Bondoso), +2 deflexão CA / +2 resistência TR vs Bondosos e suprime controle mental contínuo. Modo invertido (inward) e barreira de invocadas aguardam Planar Binding/P3B; selo permanece em Consulta até QA serial real.",
+  "magic-circle-against-law":
+    "P6-DEFESA runtime: Toque / emanação externa 3 m com LoE e AMF, 10 min/NC, [Caos] (bloqueia Clérigo Ordeiro), +2 deflexão CA / +2 resistência TR vs Ordeiros e suprime controle mental contínuo. Modo invertido (inward) e barreira de invocadas aguardam Planar Binding/P3B; selo permanece em Consulta até QA serial real.",
+  "spell-immunity-greater":
+    "P6-DEFESA runtime: Toque, 10 min/NC, RM imbatível contra floor(NC/4) magias nomeadas <= 8º círculo com RM: Sim e exclusão mútua estrita com Imunidade à Magia no mesmo alvo. Distinção fina entre SLA de item vs Su/Ex em habilidades externas aguarda metadado de proveniência; selo permanece em Consulta até QA serial real.",
+  "mind-blank":
+    "P6-DEFESA runtime: Curto, 24 h fixas, imunidade real (ignora RM) contra todos os efeitos [Afeta a Mente] e medo em combate/Ficha Viva. Bloqueio de vidência/adivinhação (P5) e política de mesa para Ver o Invisível/Visão da Verdade aguardam P5; selo permanece em Consulta até QA serial real.",
 };
 
 function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
@@ -416,7 +450,12 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
     : "reference";
 
   const evidenceTests = new Set<string>(
-    P6_BUFFS_SPELL_SET.has(canonical)
+    P6_DEFENSE_SPELL_SET.has(canonical)
+      ? [
+          "lib/rules/spells/p6-defenses/p6-defenses.test.ts",
+          "lib/rules/spells/p6-defenses/p6-defenses-runtime-integration.test.tsx",
+        ]
+      : P6_BUFFS_SPELL_SET.has(canonical)
       ? [
           "lib/rules/spells/p6-mass-buffs/p6-mass-buffs.test.ts",
           "lib/rules/spells/p6-mass-buffs/p6-buffs-runtime-integration.test.tsx",
@@ -558,6 +597,13 @@ export const P6_BUFFS_SPELL_COVERAGE_MATRIX: Readonly<Record<string, SpellCovera
     ),
   );
 
+export const P6_DEFENSE_SPELL_COVERAGE_MATRIX: Readonly<Record<string, SpellCoverageRecord>> =
+  Object.freeze(
+    Object.fromEntries(
+      P6_DEFENSE_RUNTIME_SPELL_IDS.map((id) => [id, buildP0CoverageRecord(id)]),
+    ),
+  );
+
 export const ALL_SPELL_COVERAGE_MATRIX: Readonly<Record<string, SpellCoverageRecord>> =
   Object.freeze(
     Object.fromEntries(
@@ -633,6 +679,7 @@ export function summarizeAllSpellCoverage(): P0CoverageSummary & {
   r2InflictMassCount: number;
   p6DamageCount: number;
   p6BuffsCount: number;
+  p6DefenseCount: number;
 } {
   const base = summarizeRecords(Object.values(ALL_SPELL_COVERAGE_MATRIX));
   return {
@@ -644,5 +691,6 @@ export function summarizeAllSpellCoverage(): P0CoverageSummary & {
     r2InflictMassCount: R2_INFLICT_MASS_IDS.length,
     p6DamageCount: P6_DAMAGE_RUNTIME_SPELL_IDS.length,
     p6BuffsCount: P6_BUFFS_RUNTIME_SPELL_IDS.length,
+    p6DefenseCount: P6_DEFENSE_RUNTIME_SPELL_IDS.length,
   };
 }

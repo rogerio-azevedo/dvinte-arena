@@ -146,6 +146,20 @@ export const SPELL_DOMAIN_ALIASES: Readonly<Record<string, string>> = {
   "greater-heroism": "heroism-greater",
   "heroismo-maior": "heroism-greater",
   virtude: "virtue",
+  // Lote P6-DEFESA (10 magias de proteção, imunidade e resistência; 2 Globos aguardam castSequence/parser)
+  "protecao-contra-flechas": "protection-from-arrows",
+  "escudo-entropico": "entropic-shield",
+  "protecao-contra-o-caos": "protection-from-chaos",
+  "protecao-contra-o-bem": "protection-from-good",
+  "protecao-contra-a-ordem": "protection-from-law",
+  "protecao-contra-a-lei": "protection-from-law",
+  "circulo-magico-contra-o-caos": "magic-circle-against-chaos",
+  "circulo-magico-contra-o-bem": "magic-circle-against-good",
+  "circulo-magico-contra-a-ordem": "magic-circle-against-law",
+  "circulo-magico-contra-a-lei": "magic-circle-against-law",
+  "greater-spell-immunity": "spell-immunity-greater",
+  "imunidade-a-magia-maior": "spell-immunity-greater",
+  "mente-em-branco": "mind-blank",
 };
 
 /**
