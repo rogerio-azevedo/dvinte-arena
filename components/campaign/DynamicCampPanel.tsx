@@ -29,6 +29,7 @@ import type { CampaignSaveV1 } from "@/lib/campaign/types";
 import { currentActor } from "@/lib/rules/combat/engine";
 import {
   hasBlockingPendingRolls,
+  isInitiativePending,
   type PendingRollRequest,
 } from "@/lib/rules/interactive-rolls";
 import type { CombatAction, CombatState } from "@/lib/rules/types";
@@ -50,6 +51,7 @@ export interface DynamicCampPanelProps {
   /** Em Solo, projeção local da visão de combate noturno. */
   localCombatVision?: ViewerVisionProjection | null;
   localDisplayedNightCombat?: CombatState | null;
+  currentActorHidden?: boolean;
   onUpdatePlan: (patch: Partial<DynamicCampPlanConfig>) => void;
   onToggleReady?: (ready: boolean) => void;
   onConfirmNight: () => void;
@@ -81,6 +83,7 @@ export function DynamicCampPanel({
   externalCombatVision = null,
   localCombatVision = null,
   localDisplayedNightCombat = null,
+  currentActorHidden = false,
   onUpdatePlan,
   onToggleReady,
   onConfirmNight,
@@ -151,10 +154,13 @@ export function DynamicCampPanel({
     const displayed = localDisplayedNightCombat ?? camp.nightCombat;
     const vision = mode === "coop" ? externalCombatVision : localCombatVision;
     const lost = camp.nightCombat.status === "party_lost";
-    const unit = camp.nightCombat.pendingAoo
-      ? camp.nightCombat.combatants.find((c) => c.id === camp.nightCombat!.pendingAoo!.reactorId)
-      : camp.nightCombat.status === "active"
-        ? currentActor(camp.nightCombat)
+    const initiativePending = isInitiativePending(displayed);
+    const hiddenTurn = currentActorHidden || (displayed.status === "active" &&
+      (displayed.turnIndex < 0 || displayed.turnIndex >= displayed.initiative.length));
+    const unit = displayed.pendingAoo
+      ? displayed.combatants.find((c) => c.id === displayed.pendingAoo!.reactorId)
+      : displayed.status === "active" && displayed.initiative.length > 0 && !initiativePending && !hiddenTurn
+        ? currentActor(displayed)
         : undefined;
 
     return (
@@ -170,6 +176,7 @@ export function DynamicCampPanel({
           title={revealedEvent?.titlePt ?? "Emboscada noturna"}
           combat={displayed}
           vision={vision}
+          currentActorHidden={hiddenTurn}
           builds={save.party}
           stage={1}
           scenePreset="camp-night"
@@ -201,7 +208,7 @@ export function DynamicCampPanel({
               </span>{" "}
               ·{" "}
               <span>
-                {unit ? `Vez de ${unit.name}` : lost ? "Grupo derrotado" : "Concluído"}
+                {hiddenTurn ? "Turno não visível" : initiativePending ? "Rolando iniciativa" : unit ? `Vez de ${unit.name}` : lost ? "Grupo derrotado" : "Concluído"}
               </span>
             </div>
           }

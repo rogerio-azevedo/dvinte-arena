@@ -324,4 +324,3 @@ preservando intactas `main` e a worktree fonte `9c55e5bc`.
 - **Combate noturno Co-op sob ausência (`45s`)**: a expiração automática de rolagens interativas (`10s`) e o fallback de prontidão (`45s`) estão cobertos em servidor e testes PG/unitários; não foi executada sessão Chrome simultânea com duas abas autenticadas em Co-op (cobertura multi-conta feita em PostgreSQL descartável + testes de componente `Journey.test.tsx`).
 - **Sobreposições cosméticas pré-existentes no HUD 3D da Arena (`1280×800`)**: o painel flutuante `DANO`, o badge de turno e a dica de câmera têm sobreposições menores em telas `1280×800` vindas do componente `ArenaClient` pré-existente e não foram alteradas fora de escopo.
 - **DMM e componentes materiais caros**: permanecem bloqueados deliberadamente no Modo História até homologação final dos lotes P2 Magias/Economia.
-

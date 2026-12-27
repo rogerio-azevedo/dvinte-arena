@@ -325,6 +325,7 @@ export function Table({ id }: { id: string }) {
         busy={busy || offline}
         error={message || null}
         externalCombatVision={state.combatVision ?? null}
+        currentActorHidden={Boolean(state.currentActorHidden)}
         onUpdatePlan={(patch) => void play({ type: "dcamp-plan", patch })}
         onToggleReady={(ready) => void play({ type: "dcamp-ready", ready })}
         onConfirmNight={() => void play({ type: "dcamp-confirm" })}

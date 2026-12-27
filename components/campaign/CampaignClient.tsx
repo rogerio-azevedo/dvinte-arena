@@ -762,6 +762,7 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
         prepFeedback={prepFeedback}
         localCombatVision={nightCampProjection?.vision ?? null}
         localDisplayedNightCombat={nightCampProjection?.combat ?? nightCampCombat}
+        currentActorHidden={Boolean(nightCampProjection?.currentActorHidden)}
         onUpdatePlan={(patch) =>
           handleJourneyAction((current) => updateDynamicCampPlan(current, patch))
         }

@@ -1561,6 +1561,7 @@ export function projectCoopStateForPlayer(
         },
       },
       combatVision: projectedNight.vision,
+      currentActorHidden: projectedNight.currentActorHidden,
       activeLightIds: myHero && save.dynamicCamp.nightCombatVision?.enabled
         ? getHeroActiveLightIds(save.dynamicCamp.nightCombatVision, myHero.id)
         : [],
