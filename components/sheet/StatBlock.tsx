@@ -5,7 +5,34 @@ import type { BuildSummary } from "@/lib/game/build-character";
 import { ABILITIES, formatSigned, formatSpeed } from "@/lib/game/labels";
 import { BONUS_TYPE_LABEL_PT, type ModifierContribution } from "@/lib/rules/ability-breakdown";
 import type { EffectiveSheetView } from "@/lib/rules/effective-sheet";
+import type { WildShapeEquipmentMaskEntry } from "@/lib/rules/wild-shape-equipment";
 import type { Ability, RollModifier } from "@/lib/rules/types";
+
+const GEAR_STATUS_BADGE: Record<
+  WildShapeEquipmentMaskEntry["status"],
+  { label: string; cls: string }
+> = {
+  "preserved-wild": {
+    label: "Preservado (Wild)",
+    cls: "border-emerald-500/50 bg-emerald-950/60 text-emerald-200",
+  },
+  "preserved-clasp": {
+    label: "Preservado (Fecho)",
+    cls: "border-amber-400/55 bg-amber-950/65 text-amber-200",
+  },
+  compatible: {
+    label: "Compatível",
+    cls: "border-teal-500/45 bg-teal-950/55 text-teal-200",
+  },
+  melded: {
+    label: "Fundido",
+    cls: "border-[#4b3826] bg-[#1b130d] text-[#9b866e]",
+  },
+  unavailable: {
+    label: "Indisponível",
+    cls: "border-rose-500/45 bg-rose-950/55 text-rose-200",
+  },
+};
 
 const ABILITY_SHORT: Record<Ability, string> = {
   str: "FOR",
@@ -496,6 +523,71 @@ export function StatBlock({
             })}
           </div>
         )}
+
+        {/* Máscara por instância de equipamento na forma atual */}
+        {sheet.capabilities.isTransformed &&
+          sheet.equipmentStatus &&
+          sheet.equipmentStatus.items.length > 0 && (
+            <section
+              aria-label="Equipamento na forma atual"
+              data-testid="wild-shape-equipment-panel"
+              className="grid min-w-0 gap-1.5 rounded-lg border border-[#3a2a1c] bg-[#140f0c] p-2.5 text-[11px]"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#d4a054]">
+                  Equipamento em {sheet.equipmentStatus.formNamePt}
+                </span>
+                <span className="text-[10px] text-[#9b866e]">
+                  {
+                    sheet.equipmentStatus.items.filter(
+                      (i) =>
+                        i.status === "preserved-wild" ||
+                        i.status === "preserved-clasp" ||
+                        i.status === "compatible",
+                    ).length
+                  }{" "}
+                  ativo(s) / {sheet.equipmentStatus.items.length} equipado(s)
+                </span>
+              </div>
+              <ul className="grid min-w-0 gap-1">
+                {sheet.equipmentStatus.items.map((entry) => {
+                  const badge = GEAR_STATUS_BADGE[entry.status];
+                  return (
+                    <li
+                      key={`${entry.slot}:${entry.instanceId ?? entry.itemId}`}
+                      data-testid={`ws-gear-item-${entry.slot}`}
+                      className="min-w-0 rounded-md border border-[#2a1f16] bg-[#18110c] px-2 py-1.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-1">
+                        <span className="truncate font-medium text-[#f3e6d0]">
+                          {entry.namePt}{" "}
+                          <span className="text-[10px] font-normal text-[#9b866e]">
+                            ({entry.slotLabelPt})
+                          </span>
+                        </span>
+                        <span
+                          className={`shrink-0 rounded-full border px-1.5 py-0 text-[9px] font-semibold ${badge.cls}`}
+                        >
+                          {badge.label}
+                        </span>
+                      </div>
+                      {entry.activeEffectsPt.length > 0 && (
+                        <p className="mt-0.5 text-[10px] text-emerald-300">
+                          Ativo: {entry.activeEffectsPt.join(" · ")}
+                        </p>
+                      )}
+                      {entry.suppressedEffectsPt.length > 0 && (
+                        <p className="mt-0.5 text-[10px] text-[#9b866e]">
+                          Suspenso: {entry.suppressedEffectsPt.join(" · ")}
+                        </p>
+                      )}
+                      <p className="mt-0.5 text-[10px] text-[#b9a48a]">{entry.reasonPt}</p>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
 
         {/* Defesas especiais, Imunidades e Limitações */}
         {(sheet.capabilities.immunitiesPt.length > 0 ||

@@ -4,7 +4,11 @@ import { useMemo, useRef, useState } from "react";
 import { CharacterAvatar } from "@/components/CharacterAvatar";
 import { changeAlignment } from "@/lib/client/alignment";
 import { runCharacterClassCommand, type ClassLevelCommandInput } from "@/lib/client/classes";
-import { changeEquipment, type EquipmentCommand } from "@/lib/client/equipment";
+import {
+  changeEquipment,
+  type EquipmentCommand,
+  type WildingClaspEquipmentCommand,
+} from "@/lib/client/equipment";
 import { changeFeats } from "@/lib/client/feats";
 import { runCharacterGrimoireCommand, type GrimoireCommandInput } from "@/lib/client/grimoire";
 import { changeProfile } from "@/lib/client/profile";
@@ -48,6 +52,14 @@ import {
   type EffectiveSheetView,
   type EffectiveSheetViewerRole,
 } from "@/lib/rules/effective-sheet";
+import {
+  canAttachWildingClaspToSlot,
+  findEquippedInstanceForSlot,
+  findWildingClaspBindingForSlotOrInstance,
+  itemHasWildProperty,
+  listUnboundWildingClaspInstances,
+  WILDING_CLASP_ITEM_ID,
+} from "@/lib/rules/wild-shape-equipment";
 import { SIZE_LABEL_PT, ageCategoryPt } from "@/lib/rules/physical";
 import type {
   Alignment,
@@ -132,6 +144,7 @@ export function CharacterSheet({
   onSelectHero,
   onChanged,
   perform = changeEquipment,
+  performClasp = changeEquipment,
   performShop = runCharacterShopCommand,
   performClass = runCharacterClassCommand,
   performGrimoire = runCharacterGrimoireCommand,
@@ -178,6 +191,7 @@ export function CharacterSheet({
   onSelectHero?: (id: string) => void;
   onChanged?: (build: CharacterBuild) => void;
   perform?: (id: string, command: EquipmentCommand) => Promise<CharacterBuild>;
+  performClasp?: (id: string, command: WildingClaspEquipmentCommand) => Promise<CharacterBuild>;
   performShop?: (id: string, command: ShopCommandInput) => Promise<ShopTransactionResponse>;
   performClass?: (id: string, command: ClassLevelCommandInput) => Promise<CharacterBuild>;
   performGrimoire?: (id: string, command: GrimoireCommandInput) => Promise<CharacterBuild>;
@@ -270,6 +284,31 @@ export function CharacterSheet({
     ...(build.spellFocusSchool ? { spellFocusSchool: build.spellFocusSchool } : {}),
   };
   const comparison = selectedView(build, selectedSlot, selectedBagId);
+  const selectedEquippedInst = selectedSlot
+    ? findEquippedInstanceForSlot(build, selectedSlot)
+    : undefined;
+  const selectedClaspBinding = selectedSlot
+    ? findWildingClaspBindingForSlotOrInstance(build, {
+        targetSlot: selectedSlot,
+        ...(selectedEquippedInst ? { targetInstanceId: selectedEquippedInst.instanceId } : {}),
+      })
+    : undefined;
+  const availableClaspCount = useMemo(
+    () => listUnboundWildingClaspInstances(build).length,
+    [build],
+  );
+  const selectedItemHasWild = Boolean(
+    comparison &&
+      (comparison.item.slot === "armor" || comparison.item.slot === "shield") &&
+      itemHasWildProperty(
+        comparison.item.id,
+        selectedEquippedInst ??
+          build.inventoryInstances?.find(
+            (i) => !i.boundSlot && i.itemId === comparison.item.id,
+          ),
+        comparison.item.slot,
+      ),
+  );
   const savedTokenId = build.tokenId ?? defaultTokenForClass(build.classId);
   const pendingTokenId =
     draftToken && draftToken.heroId === build.id && draftToken.tokenId !== savedTokenId
@@ -294,6 +333,14 @@ export function CharacterSheet({
 
   async function run(command: EquipmentCommand) {
     const saved = await save(perform(build.id, command), "Não foi possível mudar o equipamento.");
+    if (saved) setSelectedBagId(null);
+  }
+
+  async function runClasp(command: WildingClaspEquipmentCommand) {
+    const saved = await save(
+      performClasp(build.id, command),
+      "Não foi possível atualizar o Fecho Selvagem.",
+    );
     if (saved) setSelectedBagId(null);
   }
 
@@ -433,7 +480,15 @@ export function CharacterSheet({
                 {effectiveSheet.liveStateLabelPt} · valores atuais somente leitura (toque em qualquer
                 atributo para ver a composição).
                 {effectiveSheet.capabilities.equipmentMelded
-                  ? " Equipamento mesclado na forma atual."
+                  ? (() => {
+                      const preserved = (effectiveSheet.equipmentStatus?.items ?? []).filter(
+                        (i) =>
+                          i.status === "preserved-wild" || i.status === "preserved-clasp",
+                      );
+                      return preserved.length > 0
+                        ? ` Equipamento mesclado na forma atual (${preserved.length} preservado(s): ${preserved.map((p) => p.namePt).join(", ")}).`
+                        : " Equipamento mesclado na forma atual.";
+                    })()
                   : ""}
               </span>
               {editable && (
@@ -780,6 +835,7 @@ export function CharacterSheet({
           tokenId={previewTokenId}
           choosing={tab === "token"}
           previewing={Boolean(tab === "token" && pendingTokenId)}
+          equipmentStatus={showingLive ? effectiveSheet?.equipmentStatus : undefined}
           onSelect={(slot) => {
             setSelectedSlot(slot);
             setSelectedBagId(null);
@@ -982,6 +1038,16 @@ export function CharacterSheet({
             editable={editable}
             busy={busy}
             equippedSlot={Boolean(selectedSlot && equippedItem(build, selectedSlot))}
+            hasWildProperty={selectedItemHasWild}
+            isWildingClaspItem={comparison?.item.id === WILDING_CLASP_ITEM_ID}
+            claspAttached={Boolean(selectedClaspBinding)}
+            canAttachClasp={Boolean(
+              selectedSlot &&
+                canAttachWildingClaspToSlot(selectedSlot) &&
+                equippedItem(build, selectedSlot) &&
+                !showingLive,
+            )}
+            availableClaspCount={availableClaspCount}
             onEquip={(slot) => {
               if (!selectedBagId) return;
               void run({ action: "equip", itemId: selectedBagId, slot: slot ?? comparison?.slot ?? undefined });
@@ -989,6 +1055,22 @@ export function CharacterSheet({
             onUnequip={() => {
               if (!selectedSlot || selectedSlot === "weapon") return;
               void run({ action: "unequip", slot: selectedSlot });
+            }}
+            onAttachClasp={() => {
+              if (!selectedSlot) return;
+              void runClasp({
+                action: "attach-clasp",
+                targetSlot: selectedSlot,
+                ...(selectedEquippedInst ? { targetInstanceId: selectedEquippedInst.instanceId } : {}),
+              });
+            }}
+            onDetachClasp={() => {
+              if (!selectedSlot) return;
+              void runClasp({
+                action: "detach-clasp",
+                targetSlot: selectedSlot,
+                ...(selectedEquippedInst ? { targetInstanceId: selectedEquippedInst.instanceId } : {}),
+              });
             }}
           />
         )}

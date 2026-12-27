@@ -32,6 +32,14 @@ import type {
 import { getClass, resolveBuildItem } from "@/lib/data/srd";
 import { formatCp } from "@/lib/game/shop";
 import type { CharacterBuild } from "@/lib/rules/types";
+import {
+  druidMetalEquipmentError,
+  findWildingClaspBindingByClasp,
+  getWildShapeCatalogSupportOverride,
+  WILD_PROPERTY_ID,
+  WILDING_CLASP_INDEX_ENTRY,
+  WILDING_CLASP_ITEM_ID,
+} from "@/lib/rules/wild-shape-equipment";
 
 type ShopTabId =
   | "weapons"
@@ -340,9 +348,47 @@ export function UniversalShopPanel({
   }
 
   const visibleItems = useMemo(() => {
-    if (!compatibleOnly) return catalogState.items;
-    return catalogState.items.filter((item) => isCompatibleWithClass(item, build.classId));
-  }, [catalogState.items, compatibleOnly, build.classId]);
+    const baseItems: CompendiumIndexEntry[] = catalogState.items.map((item) => {
+      const override = getWildShapeCatalogSupportOverride(item.id);
+      return override ? { ...item, support: override.support } : item;
+    });
+    if (tab === "wondrous") {
+      const qNorm = debouncedQuery
+        .trim()
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+      const claspMatchesQuery =
+        !qNorm ||
+        "wilding clasp fecho selvagem wilding-clasp forma selvagem druida mic".includes(qNorm) ||
+        qNorm.split(/\s+/).every((tok) =>
+          "wilding clasp fecho selvagem wilding-clasp forma selvagem druida mic".includes(tok),
+        );
+      const claspUnderMax =
+        maxPriceCp === undefined || (WILDING_CLASP_INDEX_ENTRY.priceCp ?? 0) <= maxPriceCp;
+      if (
+        claspMatchesQuery &&
+        claspUnderMax &&
+        !baseItems.some((item) => item.id === WILDING_CLASP_ITEM_ID)
+      ) {
+        if (qNorm) {
+          baseItems.unshift(WILDING_CLASP_INDEX_ENTRY);
+        } else if (page === 1) {
+          baseItems.push(WILDING_CLASP_INDEX_ENTRY);
+        }
+      }
+    }
+    if (!compatibleOnly) return baseItems;
+    return baseItems.filter((item) => isCompatibleWithClass(item, build.classId));
+  }, [catalogState.items, compatibleOnly, build.classId, tab, debouncedQuery, maxPriceCp, page]);
+
+  const forgeDruidMetalWarning = useMemo(() => {
+    if (forgeCategory !== "armor" && forgeCategory !== "shield") return null;
+    const syntheticId = forgeMaterialId
+      ? `${forgeBaseId}--mat-${forgeMaterialId}`
+      : forgeBaseId;
+    return druidMetalEquipmentError(build, syntheticId);
+  }, [build, forgeCategory, forgeBaseId, forgeMaterialId]);
 
   const loadingCatalog = tab !== "forge" && catalogState.key !== filterKey;
   const totalPages = Math.max(1, Math.ceil(catalogState.total / PAGE_SIZE));
@@ -536,10 +582,16 @@ export function UniversalShopPanel({
                     ab.pricing.kind === "bonus-equivalent"
                       ? `+${ab.pricing.bonusEquivalent}`
                       : `+${formatPriceCpPt(ab.pricing.amountCp)}`;
+                  const isWildAb = ab.id === WILD_PROPERTY_ID;
                   return (
                     <button
                       key={ab.id}
                       type="button"
+                      title={
+                        isWildAb
+                          ? "Automatizado na Forma Selvagem (SRD 3.5): preserva apenas CA de armadura/escudo e aprimoramento (sem ACP nem limite de DES)."
+                          : undefined
+                      }
                       onClick={() =>
                         setForgeAbilityIds((cur) =>
                           selected ? cur.filter((id) => id !== ab.id) : [...cur, ab.id],
@@ -551,7 +603,7 @@ export function UniversalShopPanel({
                           : "border-[#3a2a1c] text-[#b9a48a] hover:border-[#d4a054]"
                       }`}
                     >
-                      {ab.namePt} ({costTag})
+                      {ab.namePt} ({costTag}){isWildAb ? " · Auto" : ""}
                     </button>
                   );
                 })}
@@ -581,6 +633,24 @@ export function UniversalShopPanel({
                   </li>
                 ))}
               </ul>
+              {forgeAbilityIds.includes(WILD_PROPERTY_ID) && (
+                <p
+                  data-testid="forge-wild-support-note"
+                  className="mt-2 rounded-lg border border-emerald-500/40 bg-emerald-950/35 px-2.5 py-1.5 text-[11px] text-emerald-200"
+                >
+                  Propriedade Wild (+3 equiv., SRD 3.5) automatizada na Forma Selvagem: preserva
+                  apenas o bônus de armadura/escudo e aprimoramento (sem penalidade de armadura nem
+                  limite de DES).
+                </p>
+              )}
+              {forgeDruidMetalWarning && (
+                <p
+                  data-testid="forge-druid-metal-warning"
+                  className="mt-2 rounded-lg border border-amber-500/50 bg-amber-950/40 px-2.5 py-1.5 text-[11px] text-amber-200"
+                >
+                  ⚠ {forgeDruidMetalWarning}
+                </p>
+              )}
               <div className="mt-3 flex justify-end">
                 <button
                   type="button"
@@ -896,7 +966,11 @@ export function UniversalShopPanel({
             {unequippedInstances.map((inst) => {
               const cat = resolveBuildItem(build, inst.instanceId) ?? resolveBuildItem(build, inst.itemId);
               const label = inst.resolved?.namePt ?? cat?.name ?? inst.itemId;
-              const isEquipable = cat ? cat.slot !== "goods" : false;
+              const isClasp = inst.itemId === WILDING_CLASP_ITEM_ID;
+              const attachedClaspBinding = isClasp
+                ? findWildingClaspBindingByClasp(build, inst.instanceId)
+                : undefined;
+              const isEquipable = cat ? cat.slot !== "goods" && !isClasp : false;
               const isConsumable =
                 Boolean(inst.resolved?.consumable) ||
                 inst.maxCharges !== undefined ||
@@ -911,6 +985,11 @@ export function UniversalShopPanel({
                   <div className="min-w-0">
                     <div className="truncate font-medium text-[#f3e6d0]">
                       {label}
+                      {attachedClaspBinding && (
+                        <span className="ml-1.5 rounded-full border border-amber-400/55 bg-amber-950/65 px-2 py-0.5 text-[10px] text-amber-200">
+                          Preso ({attachedClaspBinding.targetSlot})
+                        </span>
+                      )}
                       {inst.maxCharges !== undefined && (
                         <span className="ml-1.5 rounded-full bg-[#2a1d12] px-2 py-0.5 text-[10px] text-[#f0c36a]">
                           {inst.charges ?? inst.maxCharges}/{inst.maxCharges} cargas
@@ -919,14 +998,16 @@ export function UniversalShopPanel({
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      aria-label={`Consultar ${label} no compêndio`}
-                      onClick={() => openEntry(inst.itemId)}
-                      className="rounded-full border border-[#3a2a1c] px-1.5 py-0 text-[10px] text-[#b9a48a] hover:text-[#d4a054]"
-                    >
-                      ⓘ
-                    </button>
+                    {!isClasp && (
+                      <button
+                        type="button"
+                        aria-label={`Consultar ${label} no compêndio`}
+                        onClick={() => openEntry(inst.itemId)}
+                        className="rounded-full border border-[#3a2a1c] px-1.5 py-0 text-[10px] text-[#b9a48a] hover:text-[#d4a054]"
+                      >
+                        ⓘ
+                      </button>
+                    )}
                     {editable && isEquipable && onEquipItem && (
                       <button
                         type="button"
@@ -955,7 +1036,12 @@ export function UniversalShopPanel({
                     {editable && (
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={busy || Boolean(attachedClaspBinding)}
+                        title={
+                          attachedClaspBinding
+                            ? "Solte o Fecho Selvagem do item equipado antes de vendê-lo."
+                            : undefined
+                        }
                         onClick={() =>
                           void executeShop(
                             { action: "sell", instanceId: inst.instanceId },
