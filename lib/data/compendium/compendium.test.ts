@@ -221,7 +221,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       }
     }
 
-    expect(SPELLS).toHaveLength(155);
+    expect(SPELLS).toHaveLength(159);
     const runtimeExtendedSpellIds = new Set([
       "light",
       "darkvision",
@@ -320,6 +320,10 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       "magic-circle-against-law",
       "spell-immunity-greater",
       "mind-blank",
+      "hold-animal",
+      "hideous-laughter",
+      "waves-of-fatigue",
+      "waves-of-exhaustion",
     ]);
     for (const spell of SPELLS) {
       const comp = resolveCompendiumEntry(spell.id, "spell");
@@ -815,7 +819,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
   test("auditoria automatizada reflete os saneamentos da Fase 1C", () => {
     const audit = runPhase0Audit(SRD_CACHE_DIR);
     expect(audit.currentInventory.weapons).toBe(11);
-    expect(audit.currentInventory.spells).toBe(155);
+    expect(audit.currentInventory.spells).toBe(159);
     expect(audit.monsters.rawJsonCount).toBe(681);
     expect(audit.monsters.parsedCount).toBe(680);
     expect(audit.monsters.droppedCount).toBe(1);

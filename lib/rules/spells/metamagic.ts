@@ -32,7 +32,7 @@ export function validateDurationMetamagic(feats: readonly string[], spellId: str
   if (!["extend-spell", "persistent-spell"].includes(featId) || !feats.includes(featId)) return "Talento metamágico não possuído";
   if (featId === "persistent-spell" && !feats.includes("extend-spell")) return "Exige Estender Magia";
   const effect = getSpellEffect(spellId);
-  const extendableControl = effect?.kind === "control" && effect.p6ControlMechanic === "crushing-despair";
+  const extendableControl = effect?.kind === "control" && (effect.p6ControlMechanic === "crushing-despair" || spellId === "hold-animal" || spellId === "hideous-laughter");
   if (
     !extendableControl &&
     (effect?.kind !== "buff" || (!effect.fixedRounds && !effect.roundsPerCl && !effect.baseRoundsPlusPerCl))

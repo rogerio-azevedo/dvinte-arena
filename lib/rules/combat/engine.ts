@@ -172,6 +172,8 @@ import {
   spellMandatoryResourceBlockReason,
   isSpellRuntimeExecutable,
 } from "../spells/runtime-contract";
+import { isP7WavesSpellId } from "../spells/p7-control/runtime-ids";
+import { applyP7WavesCondition, collectP7WavesVictims, p7WavesDirection, p7WavesImmunity } from "../spells/p7-control/waves-host";
 import { allocateSleepTargets, awakenMagicalSleep, hasMagicalSleep, srdSleepImmunity, usesSrdSleepAllocation, usesSrdSleepWake } from "../sleep-allocation";
 import { metamagicCost, metamagicDuration, metamagicSlotAdjustment, validateDivineMetamagic, validateDurationMetamagic, validateSceneBuffEntry } from "../spells/metamagic";
 import {
@@ -1086,9 +1088,14 @@ function isCombatantActiveInFight(c: Combatant): boolean {
 function syncRebukeSuppression(state: CombatState): void {
   for (const unit of state.combatants) {
     const active = (unit.activeEffects ?? []).some(e => e.effectSpecId === "divine:rebuke-undead" && (e.remainingRounds ?? 0) > 0);
-    if (!active) continue;
-    if (hasAntimagicSuppressionAt(state, unit)) removeCondition(unit, "rebuked");
-    else addCondition(unit, "rebuked");
+    if (active) {
+      if (hasAntimagicSuppressionAt(state, unit)) removeCondition(unit, "rebuked");
+      else addCondition(unit, "rebuked");
+    }
+    if ((unit.activeEffects ?? []).some(e => e.effectSpecId === "spell:hideous-laughter" && (e.remainingRounds ?? 0) > 0)) {
+      if (hasAntimagicSuppressionAt(state, unit)) removeCondition(unit, "laughing");
+      else if (!hasCondition(unit, "laughing")) addCondition(unit, "laughing", true);
+    }
   }
 }
 
@@ -1397,7 +1404,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
   const anyonePending = state.combatants.some(
     (c) =>
       (!hasCondition(c, "dead") && c.hp > -10 && !(c.kind === "monster" && c.hp <= 0)) &&
-      (canAct(c) || hasCondition(c, "dying") || hasCondition(c, "disabled") || hasCondition(c, "dazed") || hasCondition(c, "stunned") || hasCondition(c, "rebuked") || hasCondition(c, "paralyzed")),
+      (canAct(c) || hasCondition(c, "dying") || hasCondition(c, "disabled") || hasCondition(c, "dazed") || hasCondition(c, "stunned") || hasCondition(c, "rebuked") || hasCondition(c, "laughing") || hasCondition(c, "paralyzed")),
   );
   if (!anyonePending) return;
   let guard = 0;
@@ -1837,7 +1844,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
       continue;
     }
     if (!canAct(actor)) {
-      if (!(hasCondition(actor, "paralyzed") && !hasFreedomOfMovement(actor)) && !hasCondition(actor, "dazed") && !hasCondition(actor, "stunned") && !hasCondition(actor, "rebuked")) {
+      if (!(hasCondition(actor, "paralyzed") && !hasFreedomOfMovement(actor)) && !hasCondition(actor, "dazed") && !hasCondition(actor, "stunned") && !hasCondition(actor, "rebuked") && !hasCondition(actor, "laughing")) {
         stepTurnIndex(state);
         guard += 1;
         continue;
@@ -1932,8 +1939,9 @@ function skipInactive(state: CombatState, rng: Rng): void {
       continue;
     }
     if (hasCondition(actor, "dazed")) {
-      if(!hasAnchoredCondition(actor,"dazed"))removeCondition(actor,"dazed");
-      else {
+      const anchoredDaze = hasAnchoredCondition(actor,"dazed");
+      if(!anchoredDaze)removeCondition(actor,"dazed");
+      if (anchoredDaze || hasCondition(actor, "laughing")) {
         // Target-turn clock still ticks independent ordinary effects.
         const expired=tickActiveEffects(actor);
         if(expired.length){
@@ -1972,6 +1980,22 @@ function skipInactive(state: CombatState, rng: Rng): void {
         targetId: actor.id,
         message: `${actor.name} está atordoado (stunned) e perde o turno.`,
       });
+      stepTurnIndex(state);
+      guard += 1;
+      continue;
+    }
+    if (hasCondition(actor, "laughing")) {
+      const expired = tickActiveEffects(actor);
+      if (expired.length) {
+        revertSizeGrowthEffectsOnCombatant(state, actor, expired, (ev) => log(state, ev));
+        syncLegacyCombatantBuffFields(actor);
+      }
+      resolveEndOfEffectSacrifices(state, actor, expired, rng);
+      handleFlightEffectsRemoved(state, actor, expired, rng, flightHooks(), "expired");
+      log(state, { type: "condition", actorId: actor.id, targetId: actor.id, tag: "laughing",
+        message: `${actor.name} perde o turno por Gargalhada Histérica.` });
+      for (const eff of expired) log(state, { type: "condition-end", actorId: actor.id, targetId: actor.id,
+        message: `Efeito encerrado em ${actor.name}: ${eff.label ?? eff.effectSpecId}.` });
       stepTurnIndex(state);
       guard += 1;
       continue;
@@ -7284,6 +7308,7 @@ function resolveSpell(
     }
   }
   const spellTarget = state.combatants.find((c) => c.id === action.targetId);
+  if (isP7WavesSpellId(spell.id) && !p7WavesDirection(state, actor, action)) throw new Error("Escolha uma direção válida para o cone.");
   const rawEffectiveCl = viaAnyspell?.casterLevel ?? divineProgression?.casterLevel ?? opts.casterLevelOverride ?? actor.casterLevel;
   const effectiveCl = Math.max(1, rawEffectiveCl - activeNegativeLevels(actor));
   if (((spell.castingTimeRounds ?? 1) >= 2 || spell.completesNextTurn) && !opts.skipSpend && !canStartFullRoundCast(actor)) {
@@ -7452,7 +7477,7 @@ function resolveSpell(
   });
 
   const nonHostileZoneIds = new Set(["obscuring-mist", "fog-cloud", "solid-fog", "sleet-storm"]);
-  const hostileCast =
+  const hostileCast = isP7WavesSpellId(spell.id) ||
     !nonHostileZoneIds.has(spell.id) &&
     (Boolean(
       spellTarget &&
@@ -9322,6 +9347,24 @@ function resolveSpellEffect(
     return;
   }
 
+  if (effect.kind === "p7-waves" && isP7WavesSpellId(spell.id)) {
+      const victims = collectP7WavesVictims(state, actor, spell, action, activeActionOptions?.srBatchSnapshotTargetIds);
+      for (const victim of victims) {
+        if (victim.team !== actor.team) breakCharmOnHostileAct(state, actor, victim, ev => log(state, ev));
+        const immune = p7WavesImmunity(state, actor, victim, spell.id);
+        if (immune) {
+          log(state, {type: "info", actorId: actor.id, targetId: victim.id, message: `${victim.name}: ${immune}.`});
+          continue;
+        }
+        if (spellResisted(state, castActor, victim, rng, true, spell.id)) continue;
+        if (applyP7WavesCondition(victim, spell.id)) {
+          log(state, {type: "condition", actorId: actor.id, targetId: victim.id,
+            tag: spell.id === "waves-of-fatigue" ? "fatigued" : "exhausted",
+            message: `${victim.name} recebe ${spell.id === "waves-of-fatigue" ? "fadiga" : "exaustão"} por ${spell.name}.`});
+        }
+      }
+      return;
+  }
   if (effect.kind === "control") {
     if (effect.p2Mechanic) {
       resolveP2ControlEffect({
@@ -12460,7 +12503,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         if (
           !cureConversion &&
           !inflictConversion &&
-          (P2_POINT_CAST_SPELL_IDS.has(def.id) || P6_DAMAGE_POINT_CAST_SPELL_IDS.has(def.id))
+          (P2_POINT_CAST_SPELL_IDS.has(def.id) || P6_DAMAGE_POINT_CAST_SPELL_IDS.has(def.id) || isP7WavesSpellId(def.id))
         ) {
           // Permite conjurar zonas/poeira e explosões P6 diretamente em um ponto (ex.: quadrado suspeito sem alvo visível)
           actions.push({ ...baseFields, destination: { ...actor.position } });
@@ -14745,7 +14788,7 @@ function applyActionImpl(
     normalizedAction.spellId &&
     (P2_POINT_CAST_SPELL_IDS.has(normalizedAction.spellId) ||
       normalizedAction.spellId === "flame-strike" ||
-      P6_DAMAGE_POINT_CAST_SPELL_IDS.has(normalizedAction.spellId)) &&
+      P6_DAMAGE_POINT_CAST_SPELL_IDS.has(normalizedAction.spellId) || isP7WavesSpellId(normalizedAction.spellId)) &&
     isValidSpellDestination(next.map, normalizedAction.destination) &&
     hasStandardAction(actor) &&
     canCastSpellInCurrentForm(actor).allowed &&

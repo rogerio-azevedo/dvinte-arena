@@ -303,6 +303,7 @@ export function canAct(c: Combatant): boolean {
     !hasCondition(c, "dazed") &&
     !hasCondition(c, "stunned") &&
     !hasCondition(c, "rebuked") &&
+    !hasCondition(c, "laughing") &&
     !(hasCondition(c, "paralyzed") && !hasFreedomOfMovement(c)) &&
     !hasCondition(c, "petrified")
   );

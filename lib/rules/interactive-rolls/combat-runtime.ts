@@ -50,6 +50,7 @@ import {
   applyP2DominatePersonEffect,
   applyP2GlitterdustBlindnessOnEffect,
   applyP2HoldMonsterEffect,
+  applyP7LaughterEffect,
   createP2SilenceZone,
 } from "@/lib/rules/spells/p2-combat";
 import {
@@ -2789,6 +2790,78 @@ function resolveSinglePendingRoll(
       break;
     }
 
+    case "p7-laughter-save": {
+      const caster = state.combatants.find((c) => c.id === cont.casterId);
+      const target = state.combatants.find((c) => c.id === cont.targetId);
+      if (!target) throw new Error("Alvo de Gargalhada Histérica não encontrado");
+      const res = resolveSavingThrow(
+        rng,
+        target,
+        "will",
+        cont.dc,
+        {
+          source: "spell",
+          school: "enchantment",
+          descriptor: "mind-affecting",
+          sourceLabel: "Gargalhada Histérica",
+          ...(cont.differentType ? {extraBonus: {label: "tipo de criatura diferente", value: 4}} : {}),
+          ...(caster ? { magicCircleEvilBonus: magicCircleEvilBonus(state, target, caster) } : {}),
+        },
+        { actorId: cont.casterId, naturalAuto: true, dynamic: true, rulesVersion: cont.rulesVersion },
+      );
+      const natNote =
+        res.natural === 20 ? " (20 natural)" : res.natural === 1 ? " (1 natural)" : "";
+      const summaryPt = res.immune
+        ? `${target.name} é imune (${res.immuneReason}).`
+        : res.passed
+          ? `${target.name} resiste (Vontade ${res.total} contra CD ${cont.dc})${natNote}.`
+          : `${target.name} falha em Vontade (${res.total} contra CD ${cont.dc})${natNote}.`;
+      hooks.log(state, {
+        type: "save",
+        actorId: cont.casterId,
+        targetId: target.id,
+        saveType: "will",
+        dice: res.outcome.dice,
+        bonus: res.bonus,
+        dc: cont.dc,
+        total: res.total,
+        modifiers: res.modifiers,
+        natural: res.natural,
+        check: res.outcome,
+        rollRequestId: req.id,
+        resolutionSource: source,
+        ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
+        message: `${summaryPt}${fallbackSuffix}`,
+      });
+      if (!res.immune && !res.passed && !hasCondition(target, "dead") && target.hp > -10) {
+        applyP7LaughterEffect({
+          state,
+          casterId: cont.casterId,
+          target,
+          dc: cont.dc,
+          cl: cont.cl,
+          spellLevel: cont.spellLevel,
+          metamagic: cont.metamagic,
+          rulesVersion: cont.rulesVersion,
+          applyActiveEffectFn: (tgt, eff) => applyActiveEffect(tgt, eff),
+          logFn: (ev) => hooks.log(state, ev),
+        });
+      }
+      const natRoll = res.roll ?? 0;
+      result = {
+        naturalRolls: [natRoll],
+        natural: natRoll,
+        bonus: res.bonus,
+        total: res.total,
+        dc: cont.dc,
+        passed: res.passed,
+        ...(res.natural === 20 ? { natural20: true } : res.natural === 1 ? { natural1: true } : {}),
+        summaryPt,
+        ...(fallbackNoticePt ? { fallbackLabelPt: fallbackNoticePt } : {}),
+      };
+      break;
+    }
+
     case "p2-hold-monster-save": {
       const caster = state.combatants.find((c) => c.id === cont.casterId);
       const target = state.combatants.find((c) => c.id === cont.targetId);
@@ -2802,7 +2875,7 @@ function resolveSinglePendingRoll(
           source: "spell",
           school: "enchantment",
           descriptor: "mind-affecting",
-          sourceLabel: "Imobilizar Monstro",
+          sourceLabel: cont.spellId === "hold-animal" ? "Imobilizar Animal" : "Imobilizar Monstro",
           ...(caster ? { magicCircleEvilBonus: magicCircleEvilBonus(state, target, caster) } : {}),
         },
         { actorId: cont.casterId, naturalAuto: true, dynamic: true, rulesVersion: cont.rulesVersion },
@@ -2839,6 +2912,8 @@ function resolveSinglePendingRoll(
           dc: cont.dc,
           cl: cont.cl,
           spellLevel: cont.spellLevel,
+          spellId: cont.spellId,
+          metamagic: cont.metamagic,
           durationRounds: cont.durationRounds,
           rulesVersion: cont.rulesVersion,
           applyActiveEffectFn: (tgt, eff) => applyActiveEffect(tgt, eff),

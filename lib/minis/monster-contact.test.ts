@@ -29,6 +29,7 @@ const contacts: [string, string, number, number, number][] = [
   ["tarrasque", "Head", 0, -0.138, 0.519],
   ["werewolf-hybrid-form", "HandR", 0, -0.287, 0.096],
   ["werewolf-lord-hybrid-form", "HandR", 0, -0.287, 0.096],
+  ["athach", "StarChest", 0, 0.265, 0],
 ];
 
 test.each(contacts)("%s atinge o alcance máximo na marca de contato", async (id, bone, x, y, z) => {

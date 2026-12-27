@@ -219,6 +219,7 @@ export type SpellEffectFamily =
       maxCasterBonus: number;
       spreadFeet: number;
     }
+  | { kind: "p7-waves"; effectId: string; label: string }
   | {
       kind: "control";
       effectId: string;
@@ -252,6 +253,8 @@ export type SpellEffectFamily =
         | "solid-fog"
         | "sleet-storm"
         | "hold-monster"
+        | "hold-animal"
+        | "hideous-laughter"
         | "charm-person"
         | "dominate-person";
       /** Lote P6-BUFFS: cone debuff `crushing-despair` resolvido via `p6-mass-buffs/engine-adapter.ts`. */
@@ -1189,6 +1192,33 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     label: "Sleet Storm",
     save: "ref",
     p2Mechanic: "sleet-storm",
+  },
+  "waves-of-fatigue": {
+    kind: "p7-waves", effectId: "spell:waves-of-fatigue", label: "Ondas de Fadiga",
+  },
+  "waves-of-exhaustion": {
+    kind: "p7-waves", effectId: "spell:waves-of-exhaustion", label: "Ondas de Exaustão",
+  },
+  "hideous-laughter": {
+    kind: "control",
+    effectId: "spell:hideous-laughter",
+    label: "Gargalhada Histérica",
+    save: "will",
+    descriptor: "mind-affecting",
+    onFailCondition: "laughing",
+    onFailRoundsPerCl: 1,
+    p2Mechanic: "hideous-laughter",
+  },
+  "hold-animal": {
+    kind: "control",
+    effectId: "spell:hold-animal",
+    label: "Imobilizar Animal",
+    save: "will",
+    descriptor: "mind-affecting",
+    livingOnly: true,
+    onFailCondition: "paralyzed",
+    onFailRoundsPerCl: 1,
+    p2Mechanic: "hold-animal",
   },
   "hold-monster": {
     kind: "control",
