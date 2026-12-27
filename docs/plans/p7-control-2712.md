@@ -118,7 +118,7 @@ Exportado executavelmente em `P7_SERIAL_INTEGRATION_MANIFEST` (`runtime-adapter.
 
 Base P6 homologada `ea4a4346`; fonte pura P7 preservada em `e5e4d2ed`. Registrada somente `hold-animal`, com efeito, alias, débito e identificadores próprios. Reúso da continuação P2 de Imobilizar Monstro: animal estrito (tipo, não aparência), resistência à magia, Vontade inicial e repetição como ação de rodada completa, imunidade mental, Movimentação Livre, duração 1 rod/NC, Estender dobra rodadas e segundos (ocorrência exata). Autorização de Mestre para controle de PC de outro jogador; sem transferência de titularidade. A ausência de opção para dispensar voluntariamente (D) segue explicitamente pendente. Magia Persistente não elegível. Não alteradas as regras das magias P0/P6.
 
-Gates desta fatia: 93 focais (8 suítes P0/P1A/P1B/P2/P7), 5/5 específicos após inclusão do teste de Estender e repetição; TS/lint focais aprovados. Sem browser/PG/build, selo Consulta mantido. Total após esta fatia: 156 rotas registradas, 151 executáveis, 5 bloqueios históricos; demais 11 P7 ainda não registrados. A publicação exige QA real separada. 
+Gates desta fatia: 93 focais (8 suítes P0/P1A/P1B/P2/P7), 5/5 específicos após inclusão do teste de Estender e repetição; TS/lint focais aprovados. Sem browser/PG/build, selo Consulta mantido. Total após esta fatia: 156 rotas registradas, 151 executáveis, 5 bloqueios históricos; demais 11 P7 ainda não registrados. A publicação exige QA real separada.
 
 ## 9. Integração serial B — Gargalhada Histérica
 
@@ -134,3 +134,13 @@ Roundtrip Mesa e História preserva `laughing` somente com efeito cronometrado v
 Efeito novo discriminado sem campo de TR fictício. Cone host 3D 30/60 pés, alcance tridimensional e linha de efeito, direção por ponto ou alvo percebido, excluindo somente conjurador. Não aceita direção nula (conjuração estritamente vertical sem deslocamento horizontal ainda não suportada). Afeta aliados, com aviso visível; imunidades e Proteção contra a Morte/Soulfire, mortos-vivos, construtos e ausência de CON. RM manual P3 para alvos percebidos, sem expor identidade oculta; snapshot congelado e idempotência, sem TR. Condições são instantâneas, não ActiveEffects: fadiga não escala por repetição, exaustão substitui fadiga. Companheiro exausto agora preservado no reload e recuperação natural de 8h passa a fatigado, segundo descanso elimina fadiga; não muda PV/XP ou morte. Magias P7A/B seguem RM síncrona herdada de P2 (TR humano), sem promessa de RM manual até homologação própria.
 
 Gates: 95/95 8 suites focais, incluindo projeção, P7 puro, P0/P1/P2 e companion/rest; TSC focal PASS, lint 0 erros/1 aviso anterior (`living`). 159 registros / 154 executáveis; quatro P7 permanecem Consulta. Sem build/PG/Chrome e nenhuma publicação.
+
+## 11. Gate de integração serial P7 A/B/C
+
+Integrado sobre main `d81c2aad` (MCP e golpe manual) sem conflitos. Nomes de apresentação do catálogo seguem exclusivamente fonte do compêndio; aliases PT registradas e rótulos de efeito mantidos. Auditoria atualizada para 159 rotas / 154 executáveis. Novos registros continuam com selo Consulta, sem promessa global: esta homologação provou as superfícies abaixo, não Arena Online/PvP ou História Cooperativa em navegador, nem RM interativa dos dois controles P2, dispensa voluntária ou quedas não suportadas.
+
+- Vitest completo depois de estabilizar dependências locais e reconciliar auditoria: 421 suítes PASS, **3284 testes PASS**, 113 skips exclusivos de DB.
+- PostgreSQL loopback UTC descartável: 6/6 regressões reais P0/P1A/P1B/P2/P6/P7. Novo teste P7 usa Mesa, quatro casts, débitos exatos, CAS/idempotência, imunidade/visibilidade e global intocada.
+- TypeScript standalone, Next 16.5.3 Turbopack production build, lint 0 erros / 28 avisos anteriores.
+- Chrome real Next: **24/24** (4 magias × 3 superfícies × desktop 1280 / mobile 390): Arena Local, História Solo e Mesa GM combate. Seleção explícita de segundo slot; condição real; recarga; cone sem TR, RM jogador visível e aviso de aliados. Mesa: inimigo oculto não aparece na projeção antes/depois. Fixture sintética isolada, nada em contas reais. Evidência mantida na pasta de QA `dvinte-p7-final-2712-evidencias` (scripts, logs e screenshots).
+- Primeiro full interrompido pela troca de symlink de dependências para clone APFS durante testes (React/WebGL duplicados); todos os checks foram reexecutados no ambiente estável, sem ignorar falhas.

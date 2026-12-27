@@ -349,7 +349,7 @@ export const SPELLS: SpellDef[] = [
   ...P6_DAMAGE_RUNTIME_SPELLS,
   ...P6_BUFFS_RUNTIME_SPELLS,
   ...P6_DEFENSE_RUNTIME_SPELLS,
-  ...P7_CATALOG_SPELL_DEFS.filter((def) => (P7_CONTROL_RUNTIME_SPELL_IDS as readonly string[]).includes(def.id)),
+  ...P7_CATALOG_SPELL_DEFS.filter((def) => (P7_CONTROL_RUNTIME_SPELL_IDS as readonly string[]).includes(def.id)).map((def) => ({...def, name: resolveCompendiumEntry(def.id, "spell").namePt})),
 ];
 
 export function effectiveSpellRangeFeet(spell: SpellDef, casterLevel: number): number {
