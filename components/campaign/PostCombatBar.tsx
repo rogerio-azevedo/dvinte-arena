@@ -15,7 +15,7 @@ import type { CampaignSaveV1 } from "@/lib/campaign/types";
 import { summarizeBuild } from "@/lib/game/build-character";
 import { chebyshevSquares } from "@/lib/rules/grid";
 import type { CharacterBuild, CombatState } from "@/lib/rules/types";
-import { PartyResourcesPanel } from "./PartyResourcesPanel";
+import { PartyResourcesPanel, type PartyCompanionReturnActions } from "./PartyResourcesPanel";
 
 function formatMod(n: number): string {
   return n >= 0 ? `+${n}` : `−${Math.abs(n)}`;
@@ -35,6 +35,7 @@ export function PostCombatBar({
   onSearch,
   onInteract,
   onPrepareAction,
+  companionReturnActions,
   controlledHeroId = null,
   prepFeedback = null,
   prepError = null,
@@ -53,6 +54,7 @@ export function PostCombatBar({
   onSearch: (heroId: string) => void;
   onInteract: (heroId: string, interactableId: string) => void;
   onPrepareAction?: (action: OutOfCombatActionInput) => void;
+  companionReturnActions?: PartyCompanionReturnActions;
   controlledHeroId?: string | null;
   prepFeedback?: string | null;
   prepError?: string | null;
@@ -214,6 +216,7 @@ export function PostCombatBar({
             lastFeedback={prepFeedback}
             error={prepError}
             onPrepareAction={onPrepareAction}
+            companionReturnActions={companionReturnActions}
             onOpenCamp={onOpenCamp}
           />
         </div>

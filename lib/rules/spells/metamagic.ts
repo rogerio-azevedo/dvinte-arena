@@ -16,6 +16,8 @@ const PERSISTENT_RANGES = new Set([
   "righteous-might", "longstrider",
   // P2: apenas alcance estritamente Pessoal (Pessoal-ou-Toque como Invisibilidade falha fechado; Piscar é Pessoal 1 rod/NC).
   "blink",
+  // P6-DEFESA: Escudo Entrópico é estritamente alcance Pessoal (1 min/NC).
+  "entropic-shield",
 ]);
 
 export function metamagicCost(feat: DurationMetamagicFeat): number {
@@ -30,8 +32,16 @@ export function validateDurationMetamagic(feats: readonly string[], spellId: str
   if (!["extend-spell", "persistent-spell"].includes(featId) || !feats.includes(featId)) return "Talento metamágico não possuído";
   if (featId === "persistent-spell" && !feats.includes("extend-spell")) return "Exige Estender Magia";
   const effect = getSpellEffect(spellId);
-  if (effect?.kind !== "buff" || (!effect.fixedRounds && !effect.roundsPerCl && !effect.baseRoundsPlusPerCl)) return "A duração dessa magia não está homologada";
-  if (effect.featherFall || effect.p2Mechanic === "obscuring-mist") return "A duração ou natureza dessa magia não está homologada para metamagia";
+  const extendableControl = effect?.kind === "control" && effect.p6ControlMechanic === "crushing-despair";
+  if (
+    !extendableControl &&
+    (effect?.kind !== "buff" || (!effect.fixedRounds && !effect.roundsPerCl && !effect.baseRoundsPlusPerCl))
+  ) {
+    return "A duração dessa magia não está homologada";
+  }
+  if (effect.kind === "buff" && (effect.featherFall || effect.p2Mechanic === "obscuring-mist")) {
+    return "A duração ou natureza dessa magia não está homologada para metamagia";
+  }
   if (featId === "persistent-spell" && !PERSISTENT_RANGES.has(spellId)) return "Magia Persistente exige alcance pessoal ou fixo";
   return null;
 }
@@ -77,6 +87,13 @@ const SCENE_BUFFS = new Set([
   "longstrider", "death-ward", "freedom-of-movement", "spell-immunity",
   // Lote P1B: Resistência à Magia (1 ação padrão, 1 min/NC, toque, buff divino puro).
   "spell-resistance",
+  // Lote P6-BUFFS: 6 buffs divinos seguros (arcanas puras, cone ofensivo e concentração ficam fora).
+  "bears-endurance-mass", "bulls-strength-mass", "cats-grace-mass",
+  "eagles-splendor-mass", "owls-wisdom-mass", "virtue",
+  // Lote P6-DEFESA: 9 abjurações divinas seguras para exploração (modo outward; sem custo em PO).
+  "entropic-shield", "protection-from-chaos", "protection-from-good", "protection-from-law",
+  "magic-circle-against-chaos", "magic-circle-against-good", "magic-circle-against-law",
+  "spell-immunity-greater", "mind-blank",
 ]);
 
 export function validateSceneBuffEntry(actor: Combatant, entry: CombatPreparedSpellEntry | undefined): string | null {

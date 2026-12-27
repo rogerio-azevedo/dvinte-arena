@@ -1032,7 +1032,9 @@ export function ArenaClient({
           spellCastOptions.targetWeaponId
             ? { targetWeaponId: spellCastOptions.targetWeaponId }
             : {}),
-          ...(effectiveSpellId === "spell-immunity" && spellCastOptions.spellImmunityIds?.length
+          ...((effectiveSpellId === "spell-immunity" ||
+            effectiveSpellId === "spell-immunity-greater") &&
+          spellCastOptions.spellImmunityIds?.length
             ? { spellImmunityIds: spellCastOptions.spellImmunityIds }
             : {}),
           ...(effectiveSpellId === "restoration-lesser" && spellCastOptions.restorationAbility

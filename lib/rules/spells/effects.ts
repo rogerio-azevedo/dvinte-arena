@@ -80,9 +80,11 @@ export type SpellEffectFamily =
       doublesWeaponCritRange?: boolean;
       requiresWoodenMeleeWeapon?: boolean;
       tempHpDice?: string;
+      tempHpFlat?: number;
       tempHpPerCasterLevel?: number;
       baseAttackBonusEqualsLevel?: boolean;
       tempHpMaxCl?: number;
+      grantsFearImmunity?: boolean;
       legacyFeat?: "blessed" | "resistance";
       clearsConditions?: Condition[];
       /** Efeito adverso simétrico em inimigos no mesmo raio (ex.: Oração). */
@@ -127,6 +129,29 @@ export type SpellEffectFamily =
         | "displacement"
         | "blink"
         | "obscuring-mist";
+      /** Lote P6-BUFFS: buff de grupo/moral/PV temp resolvido via `p6-mass-buffs/engine-adapter.ts`. */
+      p6MassBuffMechanic?:
+        | "bears-endurance-mass"
+        | "bulls-strength-mass"
+        | "cats-grace-mass"
+        | "eagles-splendor-mass"
+        | "foxs-cunning-mass"
+        | "owls-wisdom-mass"
+        | "good-hope"
+        | "heroism-greater"
+        | "virtue";
+      /** Lote P6-DEFESA: proteção/imunidade/resistência resolvida via `p6-defenses/engine-adapter.ts`. */
+      p6DefenseMechanic?:
+        | "protection-from-arrows"
+        | "entropic-shield"
+        | "protection-from-chaos"
+        | "protection-from-good"
+        | "protection-from-law"
+        | "magic-circle-against-chaos"
+        | "magic-circle-against-good"
+        | "magic-circle-against-law"
+        | "spell-immunity-greater"
+        | "mind-blank";
     }
   | {
       kind: "ray-or-touch";
@@ -151,6 +176,8 @@ export type SpellEffectFamily =
       grantTempHpFromDamage?: boolean;
       /** Penalidade temporária de atributo (Raio do Enfraquecimento): não reduz abaixo de 1. */
       abilityPenalty?: { ability: Ability; dice: string; bonusDivisor: number; maxBonus: number; roundsPerCl: number };
+      /** Lote P6-DANO: mecânica de toque/raio especializada resolvida via `p6-damage/runtime-adapter.ts`. */
+      p6DamageMechanic?: "searing-light" | "harm" | "inflict-minor-wounds" | "blight";
     }
   | {
       kind: "area-damage";
@@ -178,6 +205,13 @@ export type SpellEffectFamily =
       cylinderHeightFeet?: number;
       /** Área SRD 3.5 que atinge todas as criaturas no volume (inimigos, aliados e o próprio conjurador), nunca filtrando aliados. */
       affectsAlliesAndSelf?: boolean;
+      /** Lote P6-DANO: mecânica de área especializada resolvida via `p6-damage/runtime-adapter.ts`. */
+      p6DamageMechanic?: "shout" | "shout-greater" | "sunburst" | "freezing-sphere";
+    }
+  | {
+      kind: "p6-multi-damage";
+      mechanic: "horrid-wilting";
+      spreadFeet: 60;
     }
   | {
       kind: "mass-negative-energy";
@@ -220,6 +254,8 @@ export type SpellEffectFamily =
         | "hold-monster"
         | "charm-person"
         | "dominate-person";
+      /** Lote P6-BUFFS: cone debuff `crushing-despair` resolvido via `p6-mass-buffs/engine-adapter.ts`. */
+      p6ControlMechanic?: "crushing-despair";
     }
   | {
       kind: "dispel";
@@ -1208,6 +1244,275 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     dice: "4d8",
     maxCasterBonus: 40,
     spreadFeet: 30,
+  },
+
+  // === Lote P6-DANO (11 magias de dano direto e de área compatíveis com o motor atual; selo `reference` preservado) ===
+  "polar-ray": {
+    kind: "ray-or-touch",
+    touch: false,
+    dicePerCl: { die: 6, stepCl: 1, maxDice: 25 },
+    damageType: "cold",
+  },
+  "searing-light": {
+    kind: "ray-or-touch",
+    touch: false,
+    damageType: "magic",
+    p6DamageMechanic: "searing-light",
+  },
+  shout: {
+    kind: "area-damage",
+    damageType: "sonic",
+    dice: "5d6",
+    save: "fort",
+    onSave: "half",
+    evasionEligible: false,
+    affectsAlliesAndSelf: true,
+    sourceLabelPt: "sônico",
+    p6DamageMechanic: "shout",
+  },
+  "shout-greater": {
+    kind: "area-damage",
+    damageType: "sonic",
+    dice: "10d6",
+    save: "fort",
+    onSave: "half",
+    evasionEligible: false,
+    affectsAlliesAndSelf: true,
+    sourceLabelPt: "sônico",
+    p6DamageMechanic: "shout-greater",
+  },
+  sunburst: {
+    kind: "area-damage",
+    damageType: "magic",
+    dice: "6d6",
+    save: "ref",
+    onSave: "half",
+    evasionEligible: true,
+    affectsAlliesAndSelf: true,
+    sourceLabelPt: "luz solar",
+    p6DamageMechanic: "sunburst",
+  },
+  "delayed-blast-fireball": {
+    kind: "area-damage",
+    damageType: "fire",
+    dicePerCl: { die: 6, maxDice: 20 },
+    save: "ref",
+    onSave: "half",
+    evasionEligible: true,
+    affectsAlliesAndSelf: true,
+    sourceLabelPt: "fogo",
+  },
+  "horrid-wilting": {
+    kind: "p6-multi-damage",
+    mechanic: "horrid-wilting",
+    spreadFeet: 60,
+  },
+  harm: {
+    kind: "ray-or-touch",
+    touch: true,
+    negativeEnergy: true,
+    damageType: "magic",
+    save: "will",
+    onSave: "half",
+    p6DamageMechanic: "harm",
+  },
+  "inflict-minor-wounds": {
+    kind: "ray-or-touch",
+    touch: true,
+    negativeEnergy: true,
+    damageDice: "1d1",
+    damageBonusMaxCl: 0,
+    damageType: "magic",
+    save: "will",
+    onSave: "negates",
+    p6DamageMechanic: "inflict-minor-wounds",
+  },
+  "freezing-sphere": {
+    kind: "area-damage",
+    damageType: "cold",
+    dicePerCl: { die: 6, maxDice: 15 },
+    save: "ref",
+    onSave: "half",
+    evasionEligible: true,
+    affectsAlliesAndSelf: true,
+    sourceLabelPt: "frio",
+    p6DamageMechanic: "freezing-sphere",
+  },
+  blight: {
+    kind: "ray-or-touch",
+    touch: true,
+    damageType: "magic",
+    save: "fort",
+    onSave: "half",
+    p6DamageMechanic: "blight",
+  },
+
+  // === Lote P6-BUFFS (10 magias de buffs/debuffs numéricos de grupo; `rage` aguarda concentração; selo `reference` preservado) ===
+  "bears-endurance-mass": {
+    kind: "buff",
+    effectId: "spell:bears-endurance-mass",
+    label: "Vigor do Urso em Massa",
+    roundsPerCl: 10,
+    bonusType: "enhancement",
+    abilityBonus: { con: 4 },
+    p6MassBuffMechanic: "bears-endurance-mass",
+  },
+  "bulls-strength-mass": {
+    kind: "buff",
+    effectId: "spell:bulls-strength-mass",
+    label: "Força do Touro em Massa",
+    roundsPerCl: 10,
+    bonusType: "enhancement",
+    abilityBonus: { str: 4 },
+    p6MassBuffMechanic: "bulls-strength-mass",
+  },
+  "cats-grace-mass": {
+    kind: "buff",
+    effectId: "spell:cats-grace-mass",
+    label: "Agilidade do Gato em Massa",
+    roundsPerCl: 10,
+    bonusType: "enhancement",
+    abilityBonus: { dex: 4 },
+    p6MassBuffMechanic: "cats-grace-mass",
+  },
+  "eagles-splendor-mass": {
+    kind: "buff",
+    effectId: "spell:eagles-splendor-mass",
+    label: "Esplendor da Águia em Massa",
+    roundsPerCl: 10,
+    bonusType: "enhancement",
+    abilityBonus: { cha: 4 },
+    p6MassBuffMechanic: "eagles-splendor-mass",
+  },
+  "foxs-cunning-mass": {
+    kind: "buff",
+    effectId: "spell:foxs-cunning-mass",
+    label: "Astúcia da Raposa em Massa",
+    roundsPerCl: 10,
+    bonusType: "enhancement",
+    abilityBonus: { int: 4 },
+    p6MassBuffMechanic: "foxs-cunning-mass",
+  },
+  "owls-wisdom-mass": {
+    kind: "buff",
+    effectId: "spell:owls-wisdom-mass",
+    label: "Sabedoria da Coruja em Massa",
+    roundsPerCl: 10,
+    bonusType: "enhancement",
+    abilityBonus: { wis: 4 },
+    p6MassBuffMechanic: "owls-wisdom-mass",
+  },
+  "good-hope": {
+    kind: "buff",
+    effectId: "spell:good-hope",
+    label: "Esperança Renovada",
+    roundsPerCl: 10,
+    bonusType: "morale",
+    attackBonus: 2,
+    saveBonus: 2,
+    p6MassBuffMechanic: "good-hope",
+  },
+  "crushing-despair": {
+    kind: "control",
+    effectId: "spell:crushing-despair",
+    label: "Desespero Esmagador",
+    save: "will",
+    descriptor: "mind-affecting",
+    onFailRoundsPerCl: 10,
+    p6ControlMechanic: "crushing-despair",
+  },
+  "heroism-greater": {
+    kind: "buff",
+    effectId: "spell:heroism-greater",
+    label: "Heroísmo Maior",
+    roundsPerCl: 10,
+    bonusType: "morale",
+    attackBonus: 4,
+    saveBonus: 4,
+    tempHpPerCasterLevel: 1,
+    tempHpMaxCl: 20,
+    grantsFearImmunity: true,
+    p6MassBuffMechanic: "heroism-greater",
+  },
+  virtue: {
+    kind: "buff",
+    effectId: "spell:virtue",
+    label: "Virtude",
+    fixedRounds: 10,
+    tempHpFlat: 1,
+    p6MassBuffMechanic: "virtue",
+  },
+
+  // === Lote P6-DEFESA (10 magias de proteção, imunidade e resistência; 2 Globos aguardam castSequence/parser; selo `reference` preservado) ===
+  "protection-from-arrows": {
+    kind: "buff",
+    effectId: "spell:protection-from-arrows",
+    label: "Proteção contra Flechas",
+    roundsPerCl: 600,
+    p6DefenseMechanic: "protection-from-arrows",
+  },
+  "entropic-shield": {
+    kind: "buff",
+    effectId: "spell:entropic-shield",
+    label: "Escudo Entrópico",
+    roundsPerCl: 10,
+    p6DefenseMechanic: "entropic-shield",
+  },
+  "protection-from-chaos": {
+    kind: "buff",
+    effectId: "spell:protection-from-chaos",
+    label: "Proteção contra o Caos",
+    roundsPerCl: 10,
+    p6DefenseMechanic: "protection-from-chaos",
+  },
+  "protection-from-good": {
+    kind: "buff",
+    effectId: "spell:protection-from-good",
+    label: "Proteção contra o Bem",
+    roundsPerCl: 10,
+    p6DefenseMechanic: "protection-from-good",
+  },
+  "protection-from-law": {
+    kind: "buff",
+    effectId: "spell:protection-from-law",
+    label: "Proteção contra a Ordem",
+    roundsPerCl: 10,
+    p6DefenseMechanic: "protection-from-law",
+  },
+  "magic-circle-against-chaos": {
+    kind: "buff",
+    effectId: "spell:magic-circle-against-chaos",
+    label: "Círculo Mágico contra o Caos",
+    roundsPerCl: 100,
+    p6DefenseMechanic: "magic-circle-against-chaos",
+  },
+  "magic-circle-against-good": {
+    kind: "buff",
+    effectId: "spell:magic-circle-against-good",
+    label: "Círculo Mágico contra o Bem",
+    roundsPerCl: 100,
+    p6DefenseMechanic: "magic-circle-against-good",
+  },
+  "magic-circle-against-law": {
+    kind: "buff",
+    effectId: "spell:magic-circle-against-law",
+    label: "Círculo Mágico contra a Ordem",
+    roundsPerCl: 100,
+    p6DefenseMechanic: "magic-circle-against-law",
+  },
+  "spell-immunity-greater": {
+    kind: "buff",
+    effectId: "spell:spell-immunity-greater",
+    label: "Imunidade à Magia Maior",
+    roundsPerCl: 100,
+    p6DefenseMechanic: "spell-immunity-greater",
+  },
+  "mind-blank": {
+    kind: "buff",
+    effectId: "spell:mind-blank",
+    label: "Mente em Branco",
+    fixedRounds: 14400,
+    p6DefenseMechanic: "mind-blank",
   },
 };
 

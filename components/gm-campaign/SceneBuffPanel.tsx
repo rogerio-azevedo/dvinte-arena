@@ -31,6 +31,18 @@ const COMMON_IMMUNITY_SPELLS: readonly { id: string; label: string }[] = [
   { id: "inflict-critical-wounds", label: "Infligir Ferimentos Críticos (4º)" },
 ];
 
+const COMMON_GREATER_IMMUNITY_SPELLS: readonly { id: string; label: string }[] = [
+  ...COMMON_IMMUNITY_SPELLS,
+  { id: "flame-strike", label: "Coluna de Chamas (5º)" },
+  { id: "cone-of-cold", label: "Cone Glacial (5º)" },
+  { id: "hold-monster", label: "Imobilizar Monstro (5º)" },
+  { id: "harm", label: "Doença Plena (6º)" },
+  { id: "chain-lightning", label: "Relâmpago em Cadeia (6º)" },
+  { id: "polar-ray", label: "Raio Polar (8º)" },
+  { id: "horrid-wilting", label: "Murchar Horrendo (8º)" },
+  { id: "sunburst", label: "Explosão Solar (8º)" },
+];
+
 export function SceneBuffPanel({build,vitals,targets,busy,onSend}:{
   build:CharacterBuild;
   vitals:HeroVitals;
@@ -76,7 +88,8 @@ export function SceneBuffPanel({build,vitals,targets,busy,onSend}:{
   const isEnergySpell = spell.id==="resist-energy" || spell.id==="protection-from-energy";
   const isMagicWeaponSpell = spell.id==="magic-weapon" || spell.id==="magic-weapon-greater";
   const isMagicFangSpell = spell.id==="magic-fang" || spell.id==="magic-fang-greater";
-  const isSpellImmunity = spell.id==="spell-immunity";
+  const isSpellImmunity = spell.id==="spell-immunity" || spell.id==="spell-immunity-greater";
+  const isGreaterSpellImmunity = spell.id==="spell-immunity-greater";
   const maxImmunity = Math.max(1, spellImmunityMaxCount(cl));
   const selfWeapons =
     target===build.id
@@ -152,9 +165,9 @@ export function SceneBuffPanel({build,vitals,targets,busy,onSend}:{
     )}
     {isSpellImmunity&&(
       <div className="space-y-1">
-        <p className="text-[11px] text-[#d6c3a9]">Magias protegidas (até {maxImmunity}, ≤ 4º círculo, RM: Sim):</p>
+        <p className="text-[11px] text-[#d6c3a9]">Magias protegidas (até {maxImmunity}, ≤ {isGreaterSpellImmunity ? 8 : 4}º círculo, RM: Sim):</p>
         <div className="flex flex-wrap gap-1">
-          {COMMON_IMMUNITY_SPELLS.map(item => {
+          {(isGreaterSpellImmunity ? COMMON_GREATER_IMMUNITY_SPELLS : COMMON_IMMUNITY_SPELLS).map(item => {
             const active = spellImmunityIds.includes(item.id);
             return (
               <button

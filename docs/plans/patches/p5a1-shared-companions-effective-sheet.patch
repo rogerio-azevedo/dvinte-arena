@@ -1,0 +1,161 @@
+diff --git a/lib/rules/companions.ts b/lib/rules/companions.ts
+--- a/lib/rules/companions.ts
++++ b/lib/rules/companions.ts
+@@ -182,6 +182,10 @@ export interface CompanionVitals {
+   abilityDamage?: Partial<AbilityScores>;
+   /** Preenchido quando o companheiro morre — impede ressuscitação/reposição grátis. */
+   deathRecordedAt?: string;
++  /** Perda permanente de DV sofrida por Reviver os Mortos / Ressurreição (SRD 3.5; irreparável por Restauração). */
++  deathLostHd?: number;
++  /** Perda permanente de Constituição sofrida ao ressuscitar com 1 DV (SRD 3.5; irreparável por Restauração). */
++  deathLostCon?: number;
+   /** Horas restantes do ritual de 24h para vincular um novo companheiro após morte ou liberação. */
+   bondingHoursRemaining?: number;
+   updatedAt: string;
+@@ -424,8 +428,10 @@ export function computeAnimalCompanionSheet(
+   ownerBuild: Pick<CharacterBuild, "classId" | "level" | "classes" | "feats">,
+   record: Pick<
+     AnimalCompanionRecord,
+     "speciesId" | "knownTricks" | "bonusTricks" | "feats" | "skillRanks" | "bardingArmorId" | "legacyAudit"
+-  >,
++  > & {
++    vitals?: Pick<CompanionVitals, "deathLostHd" | "deathLostCon">;
++  },
+ ): ComputedAnimalCompanionSheet {
+   const levelSummary = computeEffectiveDruidCompanionLevel(ownerBuild, record.speciesId);
+   const species = getAnimalCompanionSpecies(record.speciesId);
+@@ -442,13 +448,15 @@ export function computeAnimalCompanionSheet(
+   const tier = progressionTierForEffectiveDruidLevel(levelSummary.effectiveDruidLevel);
+   const baseHd = Math.max(1, Math.floor(parseMonsterHitDiceCount(baseMonster.hitDice, baseMonster.hp)));
+   const bonusHd = tier.bonusHd;
+-  const totalHd = baseHd + bonusHd;
++  const deathLostHd = Math.max(0, Math.floor(record.vitals?.deathLostHd ?? 0));
++  const deathLostCon = Math.max(0, Math.floor(record.vitals?.deathLostCon ?? 0));
++  const totalHd = Math.max(1, baseHd + bonusHd - deathLostHd);
+ 
+   // Atributos do companheiro: base da espécie + bônus de FOR/DES da tabela (sem bônus de Warshaper do dono!)
+   const abilities: AbilityScores = {
+     str: baseMonster.abilities.str + tier.strDexBonus,
+     dex: baseMonster.abilities.dex + tier.strDexBonus,
+-    con: baseMonster.abilities.con,
++    con: Math.max(1, baseMonster.abilities.con - deathLostCon),
+     int: baseMonster.abilities.int,
+     wis: baseMonster.abilities.wis,
+     cha: baseMonster.abilities.cha,
+@@ -488,11 +496,12 @@ export function computeAnimalCompanionSheet(
+   };
+   const devotionEnchantmentSaveBonus = tier.specialAbilities.includes("devotion") ? 4 : 0;
+ 
+-  // PV canônico: PV base da criatura + DV bônus × (4,5 + mod CON), arredondado para baixo (SRD d8)
+-  const canonicalMaxHp = Math.max(
+-    1,
+-    Math.floor(baseMonster.hp + bonusHd * (4.5 + conMod)),
+-  );
++  // PV canônico: ajusta para DV efetivos após eventuais perdas permanentes de ressurreição (SRD d8).
++  const effectiveBonusHd = totalHd - baseHd;
++  const baseConMod = abilityModifier(baseMonster.abilities.con);
++  const baseAdjustedHp =
++    baseMonster.hp + (conMod - baseConMod) * baseHd + effectiveBonusHd * (4.5 + conMod);
++  const canonicalMaxHp = Math.max(totalHd, Math.floor(baseAdjustedHp));
+   const hasGmHpOverride =
+     record.legacyAudit?.historicalMaxHp !== undefined &&
+     Boolean(record.legacyAudit.authorizedByUserId);
+@@ -567,6 +576,12 @@ export function computeAnimalCompanionSheet(
+ 
+   const abilitiesSpec = scaleCompanionAbilitiesSpec(baseMonster, totalHd, abilities.con);
+ 
++  if (deathLostHd > 0 || deathLostCon > 0) {
++    warningsPt.push(
++      `Penalidade permanente de ressurreição ativa (${[deathLostHd > 0 ? `−${deathLostHd} DV` : null, deathLostCon > 0 ? `−${deathLostCon} Con` : null].filter(Boolean).join(", ")}) — irreparável por Restauração/descanso.`,
++    );
++  }
++
+   if (species.manualNotesPt?.length) {
+     warningsPt.push(...species.manualNotesPt);
+   }
+@@ -686,6 +701,12 @@ export function extractCompanionVitals(
+     ...(isDead
+       ? { deathRecordedAt: previous?.deathRecordedAt ?? nowIso }
+       : {}),
++    ...(previous?.deathLostHd && previous.deathLostHd > 0
++      ? { deathLostHd: Math.floor(previous.deathLostHd) }
++      : {}),
++    ...(previous?.deathLostCon && previous.deathLostCon > 0
++      ? { deathLostCon: Math.floor(previous.deathLostCon) }
++      : {}),
+     ...(previous?.bondingHoursRemaining !== undefined
+       ? { bondingHoursRemaining: previous.bondingHoursRemaining }
+       : {}),
+diff --git a/lib/rules/effective-sheet.ts b/lib/rules/effective-sheet.ts
+--- a/lib/rules/effective-sheet.ts
++++ b/lib/rules/effective-sheet.ts
+@@ -888,8 +888,17 @@ export function hydrateReadOnlyCombatantFromVitals(
+       combatant.drainedLevelAgeDays = vitals.drainedLevelAgeDays;
+     }
+   }
+-  if ((vitals.deathLostLevels ?? 0) > 0) combatant.deathLostLevels = vitals.deathLostLevels;
+-  if ((vitals.deathLostCon ?? 0) > 0) combatant.deathLostCon = vitals.deathLostCon;
++  if ((vitals.deathLostLevels ?? 0) > 0) {
++    combatant.deathLostLevels = Math.max(0, Math.floor(vitals.deathLostLevels!));
++  }
++  if ((vitals.deathLostCon ?? 0) > 0) {
++    const lostCon = Math.max(0, Math.floor(vitals.deathLostCon!));
++    combatant.deathLostCon = lostCon;
++    const prevMod = abilityModifier(combatant.abilities.con);
++    combatant.abilities.con = Math.max(1, combatant.abilities.con - lostCon);
++    const nextMod = abilityModifier(combatant.abilities.con);
++    combatant.maxHp = Math.max(1, combatant.maxHp + (nextMod - prevMod) * Math.max(1, combatant.hitDiceCount ?? combatant.level));
++  }
+   if (vitals.activeTransformation) {
+     hydrateActiveTransformationOnCombatant(combatant, vitals.activeTransformation);
+   }
+@@ -2203,6 +2212,49 @@ export function buildEffectiveSheetFromCombatant(
+       });
+     }
+ 
++    const deathLostLevels = Math.max(0, Math.floor(liveCombatant.deathLostLevels ?? 0));
++    const deathLostCon = Math.max(0, Math.floor(liveCombatant.deathLostCon ?? 0));
++    if (deathLostLevels > 0 || deathLostCon > 0) {
++      const parts = [
++        deathLostLevels > 0 ? `−${deathLostLevels} nível(is)` : null,
++        deathLostCon > 0 ? `−${deathLostCon} Con` : null,
++      ].filter(Boolean);
++      activeEffects.push({
++        id: "resource:death-resurrection-loss",
++        effectSpecId: "resource:death-resurrection-loss",
++        name: "Perda Permanente por Ressurreição",
++        icon: "⚰",
++        category: "debuff",
++        polarity: "negative",
++        originLabelPt: "Ressurreição (SRD 3.5)",
++        duration: {
++          kind: "permanent",
++          remainingRounds: null,
++          totalRounds: null,
++          remainingSeconds: null,
++          totalSeconds: null,
++          labelPt: "Permanente (irreparável por Restauração)",
++          initialLabelPt: null,
++          sortOrderSeconds: Number.MAX_SAFE_INTEGER - 1,
++          expiringSoon: false,
++          expiresNextRound: false,
++          isLongDuration: true,
++          isPermanent: true,
++          isPersistent24h: false,
++          isExtended: false,
++        },
++        dispellable: false,
++        descriptionPt: `${parts.join(" · ")} — irreparável por Restauração, Restauração Maior ou descanso (Decisão D5).`,
++        affectedFields: [
++          ...(deathLostLevels > 0 ? ["Nível", "PV", "BBA", "TRs"] : []),
++          ...(deathLostCon > 0 ? ["Constituição", "PV", "Fortitude"] : []),
++        ],
++        effectiveState: "applied",
++        stackingNotesPt: [],
++        manualNotesPt: [],
++      });
++    }
++
+     if ((liveCombatant.fiendishResilienceRounds ?? 0) > 0) {
+       const r = liveCombatant.fiendishResilienceRounds!;
+       activeEffects.push({

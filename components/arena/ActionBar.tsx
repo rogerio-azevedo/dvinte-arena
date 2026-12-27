@@ -49,10 +49,12 @@ import { abilityModifier } from "@/lib/rules/character";
 import {
   ABILITY_LABEL_PT,
   ALL_ABILITY_KEYS,
+  getP1bMaxSpreadFeet,
   getP1bMaxTargets,
   isP1bMultiTargetSpell,
 } from "@/lib/rules/spells/p1b-rules";
 import { P2_POINT_CAST_SPELL_IDS } from "@/lib/rules/spells/p2-rules";
+import { P6_DAMAGE_FRIENDLY_FIRE_AREA_SPELL_IDS } from "@/lib/rules/spells/p6-damage/runtime-adapter";
 import { isR2InflictMassSpellId } from "@/lib/rules/spells/r2-damage/specs";
 import { spellMandatoryResourceBlockReason } from "@/lib/rules/spells/runtime-contract";
 import type { Ability, AnyspellPreparationMeta, AttackSequenceSummary, ArenaMap, CombatAction, Combatant, EnergyProtectionType, Size } from "@/lib/rules/types";
@@ -80,6 +82,19 @@ const QUICK_IMMUNITY_SPELLS: readonly { id: string; label: string }[] = [
   { id: "slow", label: "Lentidão" },
   { id: "inflict-light-wounds", label: "Infligir Leves" },
   { id: "sound-burst", label: "Explosão Sonora" },
+];
+
+const QUICK_GREATER_IMMUNITY_SPELLS: readonly { id: string; label: string }[] = [
+  { id: "horrid-wilting", label: "Murchar Horrendo (8º)" },
+  { id: "polar-ray", label: "Raio Polar (8º)" },
+  { id: "sunburst", label: "Explosão Solar (8º)" },
+  { id: "harm", label: "Doença Plena (6º)" },
+  { id: "chain-lightning", label: "Relâmpago em Cadeia (6º)" },
+  { id: "cone-of-cold", label: "Cone Glacial (5º)" },
+  { id: "flame-strike", label: "Coluna de Chamas (5º)" },
+  { id: "hold-monster", label: "Imobilizar Monstro (5º)" },
+  { id: "fireball", label: "Bola de Fogo (3º)" },
+  { id: "magic-missile", label: "Mísseis Mágicos (1º)" },
 ];
 
 function formatSignedBonus(value: number): string {
@@ -1921,7 +1936,7 @@ export function ActionBar({
                                     ? "Exige outro aliado voluntário no alcance Curto"
                                     : spell.id === "death-ward"
                                       ? "Exige criatura viva no toque"
-                                      : spell.id === "spell-immunity"
+                                      : spell.id === "spell-immunity" || spell.id === "spell-immunity-greater"
                                         ? "Exige NC 4+ e alvo no toque"
                                         : spell.id === "restoration-lesser"
                                           ? "Exige ação de rodada completa (3 rodadas) e aliado vivo no toque"
@@ -3311,6 +3326,30 @@ export function ActionBar({
             {flameStrikePreviewNote ? ` · ${flameStrikePreviewNote}` : ""}
           </span>
         )}
+        {selectedSpellDef.id === "crushing-despair" && (
+          <span
+            role="status"
+            className="shrink-0 rounded-full border border-amber-500/50 bg-amber-950/90 px-2.5 py-1 text-[11px] font-medium text-amber-200 shadow-lg"
+          >
+            Cone 9 m · −2 ataques/TRs/dano/perícias · Vontade anula · Atinge aliados no cone (exclui você)
+          </span>
+        )}
+        {P6_DAMAGE_FRIENDLY_FIRE_AREA_SPELL_IDS.has(selectedSpellDef.id) && (
+          <span
+            role="status"
+            className="shrink-0 rounded-full border border-amber-500/50 bg-amber-950/90 px-2.5 py-1 text-[11px] font-medium text-amber-200 shadow-lg"
+          >
+            {selectedSpellDef.id === "shout"
+              ? "Cone 9 m · Sônico · Fortitude parcial · Atinge aliados no cone (exclui você)"
+              : selectedSpellDef.id === "shout-greater"
+                ? "Cone 18 m · Sônico · Fortitude parcial · Atinge aliados no cone (exclui você)"
+                : selectedSpellDef.id === "sunburst"
+                  ? "Explosão 24 m · Luz solar · Reflexos parcial · Afeta TODOS na área (incl. aliados e você)"
+                  : selectedSpellDef.id === "delayed-blast-fireball"
+                    ? "Dispersão 6 m · Fogo (detonação imediata) · Reflexos metade · Afeta TODOS (incl. aliados e você)"
+                    : "Explosão 3 m · Frio (explosão imediata) · Reflexos metade · Afeta TODOS (incl. aliados e você)"}
+          </span>
+        )}
         {canDefensive && (
           <button
             type="button"
@@ -3371,9 +3410,15 @@ export function ActionBar({
             <option value="all">Todas naturais (+1)</option>
           </select>
         )}
-        {onSpellCastOptions && selectedSpellDef.id === "spell-immunity" && (
+        {onSpellCastOptions &&
+          (selectedSpellDef.id === "spell-immunity" ||
+            selectedSpellDef.id === "spell-immunity-greater") && (
           <select
-            aria-label="Magia protegida em Imunidade à Magia"
+            aria-label={
+              selectedSpellDef.id === "spell-immunity-greater"
+                ? "Magia protegida em Imunidade à Magia Maior"
+                : "Magia protegida em Imunidade à Magia"
+            }
             disabled={disabled}
             value={spellCastOptions?.spellImmunityIds?.[0] ?? "magic-missile"}
             onChange={(event) =>
@@ -3389,7 +3434,10 @@ export function ActionBar({
               phone ? "h-9" : "py-1.5"
             }`}
           >
-            {QUICK_IMMUNITY_SPELLS.map((opt) => (
+            {(selectedSpellDef.id === "spell-immunity-greater"
+              ? QUICK_GREATER_IMMUNITY_SPELLS
+              : QUICK_IMMUNITY_SPELLS
+            ).map((opt) => (
               <option key={opt.id} value={opt.id}>
                 Imune: {opt.label}
               </option>
@@ -3594,28 +3642,32 @@ export function ActionBar({
                   );
                 })}
                 </div>
-                {selectedIds.length > 0 && firstCast && (
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    title="Distância máxima de 9 m (30 pés) entre quaisquer dois alvos"
-                    onClick={() => {
-                      onAction({
-                        ...firstCast,
-                        ...(spellEntryId ? { preparedEntryId: spellEntryId } : {}),
-                        targetId: selectedIds[0],
-                        targetIds: selectedIds,
-                      });
-                      onSpellCastOptions({ ...spellCastOptions, targetIds: [] });
-                    }}
-                    className={`shrink-0 rounded-full border border-emerald-400 bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 ${
-                      phoneMassTargetPicker ? "min-h-11 self-start" : phone ? "h-8" : "py-1"
-                    }`}
-                  >
-                    Conjurar ({selectedIds.length}
-                    {maxT !== null ? `/${maxT}` : ""})
-                  </button>
-                )}
+                {selectedIds.length > 0 && firstCast && (() => {
+                  const spreadFt = getP1bMaxSpreadFeet(selectedSpellDef.id) || 30;
+                  const spreadMeters = Math.round(spreadFt * 0.3);
+                  return (
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      title={`Distância máxima de ${spreadMeters} m (${spreadFt} pés) entre quaisquer dois alvos`}
+                      onClick={() => {
+                        onAction({
+                          ...firstCast,
+                          ...(spellEntryId ? { preparedEntryId: spellEntryId } : {}),
+                          targetId: selectedIds[0],
+                          targetIds: selectedIds,
+                        });
+                        onSpellCastOptions({ ...spellCastOptions, targetIds: [] });
+                      }}
+                      className={`shrink-0 rounded-full border border-emerald-400 bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 ${
+                        phoneMassTargetPicker ? "min-h-11 self-start" : phone ? "h-8" : "py-1"
+                      }`}
+                    >
+                      Conjurar ({selectedIds.length}
+                      {maxT !== null ? `/${maxT}` : ""})
+                    </button>
+                  );
+                })()}
               </div>
             );
           })()}

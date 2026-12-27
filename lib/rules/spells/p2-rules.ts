@@ -473,6 +473,7 @@ export interface P2ConcealmentResult {
   fromIllusion: boolean;
   fromBlink: boolean;
   fromFog: boolean;
+  fromAbjuration?: boolean;
 }
 
 /**
@@ -491,6 +492,7 @@ export function computeP2SpellConcealment(
     attackerHasBlindsight?: boolean;
     strikesEthereal?: boolean;
     enforceInvisibility?: boolean;
+    isRangedAttackRoll?: boolean;
   } = {},
 ): P2ConcealmentResult {
   let best: P2ConcealmentResult = {
@@ -609,6 +611,26 @@ export function computeP2SpellConcealment(
     }
   }
 
+  // 6. Escudo Entrópico (Abjuração, NÃO Ilusão): 20% contra ataques à distância com jogada de ataque;
+  //    não é anulado por Visão da Verdade, Ver o Invisível ou Visão às Cegas, e sobrepõe sem somar.
+  if (opts.isRangedAttackRoll && !targetSuppressed) {
+    const hasEntropic = (target.activeEffects ?? []).some(
+      (e) =>
+        isVisionEffectActive(e) &&
+        (e.effectSpecId === "spell:entropic-shield" || (e.rangedAttackRollMissChancePercent ?? 0) > 0),
+    );
+    if (hasEntropic) {
+      take({
+        percent: 20,
+        sourceLabelPt: "Escudo Entrópico (abjuração 20%)",
+        fromIllusion: false,
+        fromBlink: false,
+        fromFog: false,
+        fromAbjuration: true,
+      });
+    }
+  }
+
   return best;
 }
 
@@ -645,10 +667,15 @@ export function applyBlinkSpeedReduction(speedFeet: number): number {
   return Math.max(5, Math.floor(((speedFeet * 3) / 4) / 5) * 5);
 }
 
-/** SRD 3.5: tipos imunes a efeitos mentais ([Mind-Affecting]). */
+/** SRD 3.5: tipos e proteções imunes a efeitos mentais ([Mind-Affecting], incluindo Mente em Branco). */
 export function isImmuneToMindAffecting(
-  target: Pick<Combatant, "undead" | "construct" | "creatureType" | "intelligence">,
+  target: Pick<Combatant, "undead" | "construct" | "creatureType" | "intelligence"> & {
+    activeEffects?: Combatant["activeEffects"];
+  },
 ): string | null {
+  if ((target.activeEffects ?? []).some((e) => isVisionEffectActive(e) && Boolean(e.grantsMindBlank))) {
+    return "Mente em Branco (imune a efeitos mentais)";
+  }
   if (target.undead || /\bundead\b/i.test(target.creatureType ?? "")) {
     return "morto-vivo (imune a efeitos mentais)";
   }
@@ -676,7 +703,7 @@ export function isHumanoidCreature(
 }
 
 /**
- * SRD 3.5 Proteção contra o Mal / Círculo Mágico contra o Mal:
+ * SRD 3.5 Proteção contra o Mal/Caos/Bem/Ordem e Círculo Mágico contra o Mal/Caos/Bem/Ordem:
  * suprime controle mental contínuo (Enfeitiçar / Dominar) enquanto o efeito protetor estiver ativo,
  * sem dissipar o encantamento original.
  */
@@ -684,21 +711,26 @@ export function hasProtectionFromEvilMentalSuppression(
   state: Pick<CombatState, "map" | "combatants">,
   target: Combatant,
 ): boolean {
-  // 1. Proteção contra o Mal individual no próprio alvo
-  const hasSelfPfe = (target.activeEffects ?? []).some(
+  // 1. Proteção individual ou Círculo próprio (qualquer um dos 4 polos) no próprio alvo
+  const hasSelfWard = (target.activeEffects ?? []).some(
     (e) =>
       isVisionEffectActive(e) &&
-      (Boolean(e.protectionFromEvil) || e.effectSpecId === "spell:protection-from-evil"),
+      (Boolean(e.protectionFromEvil) ||
+        e.effectSpecId === "spell:protection-from-evil" ||
+        (e.magicCircleAgainstEvilRadiusFeet ?? 0) > 0 ||
+        Boolean(e.alignmentWard)),
   );
-  if (hasSelfPfe) return !visionMagicSuppressedAt(state, target);
+  if (hasSelfWard) return !visionMagicSuppressedAt(state, target);
 
-  // 2. Dentro de aura ativa de Círculo Mágico contra o Mal (10 pés)
+  // 2. Dentro de aura ativa de Círculo Mágico (10 pés, qualquer um dos 4 polos)
   const hasAnyCircle = state.combatants.some(
     (holder) =>
       !holder.conditions.includes("dead") &&
       holder.hp > -10 &&
       (holder.activeEffects ?? []).some(
-        (e) => isVisionEffectActive(e) && (e.magicCircleAgainstEvilRadiusFeet ?? 0) > 0,
+        (e) =>
+          isVisionEffectActive(e) &&
+          ((e.magicCircleAgainstEvilRadiusFeet ?? 0) > 0 || (e.alignmentWard?.radiusFeet ?? 0) > 0),
       ),
   );
   if (!hasAnyCircle) return false;
@@ -710,7 +742,7 @@ export function hasProtectionFromEvilMentalSuppression(
       0,
       ...(holder.activeEffects ?? [])
         .filter((e) => isVisionEffectActive(e))
-        .map((e) => e.magicCircleAgainstEvilRadiusFeet ?? 0),
+        .map((e) => Math.max(e.magicCircleAgainstEvilRadiusFeet ?? 0, e.alignmentWard?.radiusFeet ?? 0)),
     );
     if (circleRadius <= 0) return false;
     if (visionMagicSuppressedAt(state, holder)) return false;
