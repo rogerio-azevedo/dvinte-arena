@@ -1,6 +1,13 @@
+import {
+  effectiveAbilityBreakdown,
+  type AbilityBreakdownCombatant,
+  type AbilityBreakdownResult,
+  type ModifierContribution,
+} from "@/lib/rules/ability-breakdown";
 import type {
   AbilitySpec,
   AttackProfile,
+  Combatant,
   NaturalSlot,
   Size,
   TransformationSourceKind,
@@ -368,18 +375,94 @@ const NATURAL_SLUG_NORMALIZATION: ReadonlyArray<[RegExp, string]> = [
   [/^foreclaws?$/, "foreclaw"],
   [/^claws?$/, "claw"],
   [/^talons?$/, "talon"],
+  [/^tentacle-rakes?$/, "tentacle-rake"],
   [/^tentacles?$/, "tentacle"],
+  [/^tendrils?$/, "tendril"],
   [/^hoof$|^hooves$/, "hoof"],
   [/^stamps?$/, "stamp"],
   [/^pincers?$/, "pincer"],
   [/^wings?$/, "wing"],
   [/^arms?$/, "arm"],
+  [/^forelimbs?$/, "forelimb"],
+  [/^tail-blades?$/, "tail-blade"],
   [/^tail(?:-slap)?$/, "tail"],
   [/^slams?$/, "slam"],
   [/^bites?$/, "bite"],
   [/^gores?$/, "gore"],
+  [/^horns?$/, "horn"],
+  [/^tusks?$/, "tusk"],
   [/^stings?$/, "sting"],
+  [/^mandibles?$/, "mandible"],
+  [/^beaks?$/, "beak"],
+  [/^pseudopods?$/, "pseudopod"],
+  [/^vines?$/, "vine"],
+  [/^quills?$/, "quill"],
+  [/^spikes?$/, "spike"],
+  [/^head-?butt$/, "head-butt"],
+  [/^coil-?whips?$/, "coil-whip"],
+  [/^antennae(?:-touch)?$/, "antennae"],
+  [/^snakes?$/, "snakes"],
 ];
+
+export type SrdAttackOrigin = "natural" | "manufactured" | "non-natural-ranged" | "unknown";
+
+/**
+ * Palavras-chave que identificam armas manufaturadas, arremessáveis ou equipamentos
+ * no texto `fullAttackText` / `attacks` do SRD 3.5 (jamais devem virar `kind: "natural"`).
+ */
+const MANUFACTURED_WEAPON_NAME_PATTERN =
+  /\b(?:greatclub|club|greatsword|longsword|short\s+sword|bastard\s+sword|sword|swords|rapier|falchion|scimitar|dagger|daggers|kukri|greataxe|battleaxe|waraxe|throwing\s+axe|handaxe|axe|axes|glaive|halberd|guisarme|ranseur|longspear|shortspear|spear|trident|lance|quarterstaff|staff|morningstar|morningstars|mace|flail|warhammer|hammer|pick|javelin|javelins|rock|rocks|sling|shortbow|longbow|crossbow|bow|dart|shuriken|net|bola|sap|sickle|scythe|spiked\s+chain|gauntlet|shield|whip|espada|machado|adaga|clava|bord[aã]o|lan[cç]a|arco|besta|azagaia|martelo|ma[cç]a|mangual|picareta|foice|tridente|rapiera|cimitarra|chicote)\b/i;
+
+/**
+ * Allowlist positiva de armas naturais anatômicas legítimas do SRD 3.5 (inglês e PT-BR).
+ * Somente segmentos corpo a corpo que não sejam armas manufaturadas e casem com esta lista
+ * podem ser derivados como ataques naturais de uma forma transformada.
+ */
+const LEGITIMATE_NATURAL_ATTACK_PATTERN =
+  /^(?:bite|bites|claw|claws|foreclaw|foreclaws|talon|talons|slam|slams|gore|horn|horns|tusk|tusks|sting|stings|tentacle|tentacles|tentacle[- ]rakes?|tendril|tendrils|vine|vines|pseudopod|pseudopods|arm|arms|forelimb|forelimbs|hoof|hooves|stamp|stamps|wing|wings|buffet|tail|tail[- ]slap|tail[- ]blades?|tail[- ]sweep|pincer|pincers|mandible|mandibles|beak|quill|quills|spike|spikes|head[- ]?butt|ram|snout|tongue|snakes|antennae(?:\s+touch)?|coil[- ]whips?|mordida|garra|garras|garra\s+dianteira|garras\s+dianteiras|garra\s+dos\s+p[eé]s|garras\s+dos\s+p[eé]s|pancada|chifrada|chifre|presa|cauda|l[aâ]minas?\s+da\s+cauda|ferr[aã]o|casco|pisotear|asa|tent[aá]culo|pin[cç]a|bico|mand[ií]bula|cabe[cç]ada|serpentes|gavinha|espinho|ar[ií]ete|pseud[oó]pode|vinha|membro\s+dianteiro|antenas|l[ií]ngua|chicote\s+corporal)(?:\s+(?:esquerda|direita|left|right|#?\d+))?$/i;
+
+/**
+ * Classifica um nome de ataque oriundo do SRD / ficha de monstro em:
+ * - `"natural"`: arma natural anatômica legítima (ex.: `2 slams`, `claws`, `bite`, `gore`, `2 hooves`, `snakes`).
+ * - `"manufactured"`: arma manufaturada/mágica/obra-prima (ex.: `Greatclub`, `+2 frost greataxe`, `Longsword`, `Dagger`).
+ * - `"non-natural-ranged"`: ataque à distância / arremesso (ex.: `rock ranged`, `javelin ranged`, `6 spikes ranged`).
+ * - `"unknown"`: placeholder genérico (`Attack`, `Unarmed strike`) ou toque especial sem dado de arma natural.
+ */
+export function classifySrdAttackOrigin(
+  rawName: string,
+  attackMode: "melee" | "ranged" | "touch" | "ranged-touch" = "melee",
+): SrdAttackOrigin {
+  if (attackMode === "ranged" || attackMode === "ranged-touch") {
+    return "non-natural-ranged";
+  }
+  const clean = rawName
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+  if (!clean || clean === "attack" || clean === "ataque" || /^unarmed(?:\s+strike)?$/.test(clean)) {
+    return "unknown";
+  }
+  // Armas mágicas/obra-prima (ex.: "+1 greatclub", "+2 bastard sword", "masterwork longbow") são sempre manufaturadas.
+  if (/^[+-]\d+\b|\bmasterwork\b|\bobra[- ]prima\b/i.test(clean)) {
+    return "manufactured";
+  }
+  // Exceção anatômica SRD: "coil whip" (Ha-Naga) é ataque natural de cauda/corpo, não chicote manufaturado.
+  if (/^coil\s+whips?$|^chicote\s+corporal$/i.test(clean)) {
+    return "natural";
+  }
+  if (MANUFACTURED_WEAPON_NAME_PATTERN.test(clean)) {
+    return "manufactured";
+  }
+  if (LEGITIMATE_NATURAL_ATTACK_PATTERN.test(clean)) {
+    return "natural";
+  }
+  return "unknown";
+}
+
+/** Retorna verdadeiro somente para nomes de ataques naturais anatômicos legítimos (jamais armas manufaturadas). */
+export function isLegitimateNaturalAttackName(rawName: string): boolean {
+  return classifySrdAttackOrigin(rawName, "melee") === "natural";
+}
 
 /**
  * Converte um nome cru de arma natural do texto SRD em slug singular canônico,
@@ -537,10 +620,30 @@ const CONSTRICT_SCALING_BY_MONSTER: Readonly<Record<string, { baseDice: string; 
   chuul: { baseDice: "3d6", strMultiplier: 1 },
 };
 
+const CONSTRICT_SCALING_BY_SPEC_ID: Readonly<Record<string, { baseDice: string; strMultiplier: number }>> = {
+  "constrictor-constrict": { baseDice: "1d3", strMultiplier: 1.5 },
+  "giant-constrictor-constrict": { baseDice: "1d8", strMultiplier: 1.5 },
+  "ochre-jelly-constrict": { baseDice: "2d4", strMultiplier: 1.5 },
+  "mimic-constrict": { baseDice: "1d8", strMultiplier: 1 },
+  "choker-constrict": { baseDice: "1d3", strMultiplier: 1 },
+  "otyugh-constrict": { baseDice: "1d6", strMultiplier: 0 },
+  "chuul-constrict": { baseDice: "3d6", strMultiplier: 1 },
+};
+
 const REND_SCALING_BY_MONSTER: Readonly<Record<string, { baseDice: string; strMultiplier: number }>> = {
   troll: { baseDice: "2d6", strMultiplier: 1.5 },
   "dire-ape": { baseDice: "2d6", strMultiplier: 1.5 },
 };
+
+const REND_SCALING_BY_SPEC_ID: Readonly<Record<string, { baseDice: string; strMultiplier: number }>> = {
+  "troll-rend": { baseDice: "2d6", strMultiplier: 1.5 },
+  "dire-ape-rend": { baseDice: "2d6", strMultiplier: 1.5 },
+};
+
+export function extractBaseDiceExpression(damageExpr: string): string {
+  const match = damageExpr.trim().match(/^(\d+d\d+)/i);
+  return match ? match[1]! : damageExpr.trim();
+}
 
 export interface HeroAbilityScalingContext {
   actorHd: number;
@@ -561,12 +664,18 @@ export function scaleTransformedAbilitySpecForHero(
   if (cloned.effect.kind === "poison") {
     cloned.effect.saveDc = computeHeroPoisonSaveDc(ctx.actorHd, ctx.effectiveCon);
   } else if (cloned.effect.kind === "rend") {
-    const rule = REND_SCALING_BY_MONSTER[monsterId];
+    const rule = REND_SCALING_BY_MONSTER[monsterId] ?? REND_SCALING_BY_SPEC_ID[cloned.id];
     if (rule) {
       cloned.effect.damage = computeHeroRendDamage(rule.baseDice, ctx.effectiveStr, rule.strMultiplier);
+    } else if (cloned.effect.damage) {
+      cloned.effect.damage = computeHeroRendDamage(
+        extractBaseDiceExpression(cloned.effect.damage),
+        ctx.effectiveStr,
+        1.5,
+      );
     }
   } else if (cloned.effect.kind === "constrict") {
-    const rule = CONSTRICT_SCALING_BY_MONSTER[monsterId];
+    const rule = CONSTRICT_SCALING_BY_MONSTER[monsterId] ?? CONSTRICT_SCALING_BY_SPEC_ID[cloned.id];
     if (rule) {
       cloned.effect.damage = computeHeroConstrictDamage(rule.baseDice, ctx.effectiveStr, rule.strMultiplier);
     }
@@ -574,6 +683,361 @@ export function scaleTransformedAbilitySpecForHero(
     cloned.effect.saveDc = computeHeroStrBasedSaveDc(ctx.actorHd, ctx.effectiveStr);
   }
   return cloned;
+}
+
+// ==================== CONTRATO PURO DE CÁLCULO NO GATILHO (FOR/CON EFETIVOS DINÂMICOS) ====================
+
+export type TriggerActorIdentityKind =
+  | "transformed-hero"
+  | "animal-companion"
+  | "base-actor";
+
+export type HitDiceProvenanceKind =
+  | "hero-real-hd"
+  | "companion-animal-hd"
+  | "actor-base-hd";
+
+export type TransformedTriggerActorInput = AbilityBreakdownCombatant &
+  Pick<
+    Combatant,
+    | "id"
+    | "name"
+    | "level"
+    | "hitDiceCount"
+    | "bab"
+    | "size"
+    | "hp"
+    | "maxHp"
+    | "tempHp"
+    | "feats"
+    | "companionMeta"
+    | "abilitiesSpec"
+  >;
+
+export interface TransformedAbilityProvenance {
+  identityKind: TriggerActorIdentityKind;
+  formId: string | null;
+  formNamePt: string | null;
+  hd: number;
+  hdProvenance: HitDiceProvenanceKind;
+  formulaKey: HeroAbilityScalingFormula;
+  formulaTextPt: string;
+  keyAbility?: "str" | "con";
+  keyAbilityBaseScore?: number | null;
+  keyAbilityEffectiveScore?: number | null;
+  keyAbilityModifier?: number;
+  /** Contribuições canônicas de `effectiveAbilityBreakdown` (forma, Corpo Mórfico, buffs, penalidades, dano/dreno). */
+  abilityContributions: ModifierContribution[];
+  /** PV reais e DV reais preservados no instante do gatilho (nunca substituídos pelos da forma animal). */
+  preservedRealHp: { hp: number; maxHp: number; tempHp: number };
+  preservedRealHd: number;
+}
+
+export interface TransformedActorTriggerMetrics {
+  identityKind: TriggerActorIdentityKind;
+  formId: string | null;
+  formNamePt: string | null;
+  hd: number;
+  hdProvenance: HitDiceProvenanceKind;
+  bab: number;
+  size: Size;
+  /** Força efetiva no instante do gatilho (inclui buffs aplicados ou expirados durante a forma). */
+  effectiveStr: number;
+  strModifier: number;
+  strBreakdown: AbilityBreakdownResult;
+  /** Constituição efetiva no instante do gatilho (`null` em constructos/mortos-vivos). */
+  effectiveCon: number | null;
+  conModifier: number;
+  conBreakdown: AbilityBreakdownResult;
+  /** Destreza efetiva no instante do gatilho. */
+  effectiveDex: number;
+  dexModifier: number;
+  dexBreakdown: AbilityBreakdownResult;
+  hasImprovedTrip: boolean;
+  hasImprovedGrapple: boolean;
+  tripCheckBonus: number;
+  grappleCheckBonus: number;
+  preservedRealHp: { hp: number; maxHp: number; tempHp: number };
+  preservedRealHd: number;
+}
+
+export interface TransformedAbilityTriggerResolution {
+  /** Cópia pura e imutável do `AbilitySpec` com CD e/ou dano recalculados para o instante atual do gatilho. */
+  resolvedSpec: AbilitySpec;
+  /** Verdadeiro se CD ou fórmula de dano mudou em relação ao `spec` armazenado no ator na entrada da forma. */
+  changedFromStoredSpec: boolean;
+  saveDc?: number;
+  damageExpr?: string;
+  checkBonus?: number;
+  provenance: TransformedAbilityProvenance;
+}
+
+function formatSignedMod(mod: number): string {
+  return mod >= 0 ? `+${mod}` : `${mod}`;
+}
+
+/**
+ * Resolve as métricas efetivas de um combatente no instante exato de disparo de uma habilidade especial.
+ * - Usa exclusivamente `effectiveAbilityBreakdown` (fonte única de verdade D&D 3.5 para buffs de melhoria,
+ *   bônus de tamanho, Corpo Mórfico, equipamento mesclado vs ativo, condições, penalidades, dano e dreno).
+ * - Preserva DV reais e PV reais do herói (errata Alternate Form / Polymorph).
+ * - Isola estritamente Companheiros Animais (`companionMeta`): usa seus próprios DV animais e buffs próprios,
+ *   jamais herdando Metamorfo de Guerra ou estatísticas do dono.
+ */
+export function resolveTransformedActorTriggerMetrics(
+  actor: TransformedTriggerActorInput,
+): TransformedActorTriggerMetrics {
+  const isCompanion = Boolean(actor.companionMeta);
+  // Isolamento estrito de companheiro animal: jamais recebe Corpo Mórfico de Warshaper do dono.
+  const breakdownInput: AbilityBreakdownCombatant = isCompanion
+    ? { ...actor, warshaperLevel: undefined }
+    : actor;
+
+  const strBreakdown = effectiveAbilityBreakdown(breakdownInput, "str");
+  const conBreakdown = effectiveAbilityBreakdown(breakdownInput, "con");
+  const dexBreakdown = effectiveAbilityBreakdown(breakdownInput, "dex");
+
+  const effectiveStr = strBreakdown.score ?? actor.abilities.str;
+  const effectiveCon = conBreakdown.score;
+  const effectiveDex = dexBreakdown.score ?? actor.abilities.dex;
+
+  const hd = Math.max(1, Math.floor(actor.hitDiceCount ?? actor.level ?? 1));
+  const tr = actor.activeTransformation;
+  const identityKind: TriggerActorIdentityKind = isCompanion
+    ? "animal-companion"
+    : tr
+      ? "transformed-hero"
+      : "base-actor";
+  const hdProvenance: HitDiceProvenanceKind = isCompanion
+    ? "companion-animal-hd"
+    : tr
+      ? "hero-real-hd"
+      : "actor-base-hd";
+
+  const feats = actor.feats ?? [];
+  const hasImprovedTrip = feats.includes("improved-trip");
+  const hasImprovedGrapple = feats.includes("improved-grapple");
+
+  return {
+    identityKind,
+    formId: tr?.formId ?? actor.companionMeta?.speciesId ?? null,
+    formNamePt: tr?.formNamePt ?? (isCompanion ? actor.name : null),
+    hd,
+    hdProvenance,
+    bab: actor.bab,
+    size: actor.size,
+    effectiveStr,
+    strModifier: strBreakdown.modifier,
+    strBreakdown,
+    effectiveCon,
+    conModifier: conBreakdown.modifier,
+    conBreakdown,
+    effectiveDex,
+    dexModifier: dexBreakdown.modifier,
+    dexBreakdown,
+    hasImprovedTrip,
+    hasImprovedGrapple,
+    tripCheckBonus: computeHeroTripCheckBonus(effectiveStr, actor.size, hasImprovedTrip),
+    grappleCheckBonus: computeHeroGrappleCheckBonus(actor.bab, effectiveStr, actor.size, hasImprovedGrapple),
+    preservedRealHp: {
+      hp: actor.hp,
+      maxHp: actor.maxHp,
+      tempHp: actor.tempHp ?? 0,
+    },
+    preservedRealHd: hd,
+  };
+}
+
+/**
+ * Contrato puro de avaliação no gatilho (trigger-time) para a Fase B e testes de regressão:
+ * recalcula CD de veneno/atropelar e dano de Dilacerar/Constrição a partir de FOR/CON efetivos
+ * do **instante atual** (inclusive após buffs aplicados ou expirados durante a forma), sem jamais
+ * mutar o ator nem congelar os valores na entrada da transformação.
+ */
+export function resolveTransformedAbilitySpecAtTrigger(
+  spec: AbilitySpec,
+  actor: TransformedTriggerActorInput,
+  opts?: { monsterId?: string },
+): TransformedAbilityTriggerResolution {
+  const metrics = resolveTransformedActorTriggerMetrics(actor);
+  const monsterId = opts?.monsterId ?? metrics.formId ?? "";
+  const resolvedSpec = structuredClone(spec);
+
+  const baseProvenance = {
+    identityKind: metrics.identityKind,
+    formId: metrics.formId,
+    formNamePt: metrics.formNamePt,
+    hd: metrics.hd,
+    hdProvenance: metrics.hdProvenance,
+    preservedRealHp: metrics.preservedRealHp,
+    preservedRealHd: metrics.preservedRealHd,
+  };
+
+  if (resolvedSpec.effect.kind === "poison") {
+    const hdHalf = Math.floor(metrics.hd / 2);
+    const saveDc = 10 + hdHalf + metrics.conModifier;
+    const prevDc = spec.effect.saveDc;
+    resolvedSpec.effect.saveDc = saveDc;
+    const conText =
+      metrics.effectiveCon === null
+        ? "sem CON (+0)"
+        : `CON efetiva ${metrics.effectiveCon}, mod ${formatSignedMod(metrics.conModifier)}`;
+    return {
+      resolvedSpec,
+      changedFromStoredSpec: prevDc !== saveDc,
+      saveDc,
+      provenance: {
+        ...baseProvenance,
+        formulaKey: "poison-fort-hd-con",
+        formulaTextPt: `Fort CD ${saveDc} = 10 + floor(${metrics.hd} DV / 2) [${hdHalf}] + ${conText}`,
+        keyAbility: "con",
+        keyAbilityBaseScore: metrics.conBreakdown.baseScore,
+        keyAbilityEffectiveScore: metrics.effectiveCon,
+        keyAbilityModifier: metrics.conModifier,
+        abilityContributions: metrics.conBreakdown.contributions,
+      },
+    };
+  }
+
+  if (resolvedSpec.effect.kind === "rend") {
+    const rule = REND_SCALING_BY_MONSTER[monsterId] ?? REND_SCALING_BY_SPEC_ID[resolvedSpec.id];
+    const baseDice = rule?.baseDice ?? extractBaseDiceExpression(resolvedSpec.effect.damage ?? "2d6");
+    const mult = rule?.strMultiplier ?? 1.5;
+    const damageExpr = computeHeroRendDamage(baseDice, metrics.effectiveStr, mult);
+    const prevDamage = spec.effect.damage;
+    resolvedSpec.effect.damage = damageExpr;
+    return {
+      resolvedSpec,
+      changedFromStoredSpec: prevDamage !== damageExpr,
+      damageExpr,
+      provenance: {
+        ...baseProvenance,
+        formulaKey: "rend-str-1.5x",
+        formulaTextPt: `${damageExpr} = ${baseDice} + floor(${mult} × mod FOR ${formatSignedMod(metrics.strModifier)}, FOR efetiva ${metrics.effectiveStr})`,
+        keyAbility: "str",
+        keyAbilityBaseScore: metrics.strBreakdown.baseScore,
+        keyAbilityEffectiveScore: metrics.effectiveStr,
+        keyAbilityModifier: metrics.strModifier,
+        abilityContributions: metrics.strBreakdown.contributions,
+      },
+    };
+  }
+
+  if (resolvedSpec.effect.kind === "constrict") {
+    const rule = CONSTRICT_SCALING_BY_MONSTER[monsterId] ?? CONSTRICT_SCALING_BY_SPEC_ID[resolvedSpec.id];
+    if (rule) {
+      const damageExpr = computeHeroConstrictDamage(rule.baseDice, metrics.effectiveStr, rule.strMultiplier);
+      const prevDamage = spec.effect.damage;
+      resolvedSpec.effect.damage = damageExpr;
+      const formulaKey: HeroAbilityScalingFormula =
+        rule.strMultiplier === 0
+          ? "constrict-flat"
+          : rule.strMultiplier === 1
+            ? "constrict-str-1x"
+            : "constrict-str-1.5x";
+      return {
+        resolvedSpec,
+        changedFromStoredSpec: prevDamage !== damageExpr,
+        damageExpr,
+        provenance: {
+          ...baseProvenance,
+          formulaKey,
+          formulaTextPt:
+            rule.strMultiplier === 0
+              ? `${damageExpr} = ${rule.baseDice} (fixo pela ficha SRD)`
+              : `${damageExpr} = ${rule.baseDice} + floor(${rule.strMultiplier} × mod FOR ${formatSignedMod(metrics.strModifier)}, FOR efetiva ${metrics.effectiveStr})`,
+          keyAbility: "str",
+          keyAbilityBaseScore: metrics.strBreakdown.baseScore,
+          keyAbilityEffectiveScore: metrics.effectiveStr,
+          keyAbilityModifier: metrics.strModifier,
+          abilityContributions: metrics.strBreakdown.contributions,
+        },
+      };
+    }
+  }
+
+  if (resolvedSpec.effect.kind === "trample") {
+    const hdHalf = Math.floor(metrics.hd / 2);
+    const saveDc = 10 + hdHalf + metrics.strModifier;
+    const prevDc = spec.effect.saveDc;
+    resolvedSpec.effect.saveDc = saveDc;
+    return {
+      resolvedSpec,
+      changedFromStoredSpec: prevDc !== saveDc,
+      saveDc,
+      provenance: {
+        ...baseProvenance,
+        formulaKey: "trample-ref-hd-str",
+        formulaTextPt: `Ref CD ${saveDc} = 10 + floor(${metrics.hd} DV / 2) [${hdHalf}] + mod FOR (${formatSignedMod(metrics.strModifier)}, FOR efetiva ${metrics.effectiveStr})`,
+        keyAbility: "str",
+        keyAbilityBaseScore: metrics.strBreakdown.baseScore,
+        keyAbilityEffectiveScore: metrics.effectiveStr,
+        keyAbilityModifier: metrics.strModifier,
+        abilityContributions: metrics.strBreakdown.contributions,
+      },
+    };
+  }
+
+  if (resolvedSpec.effect.kind === "trip") {
+    const sizeMod = TRIP_SIZE_MOD[metrics.size];
+    return {
+      resolvedSpec,
+      changedFromStoredSpec: false,
+      checkBonus: metrics.tripCheckBonus,
+      provenance: {
+        ...baseProvenance,
+        formulaKey: "str-size-opposed-trip",
+        formulaTextPt: `Derrubar ${formatSignedMod(metrics.tripCheckBonus)} = mod FOR ${formatSignedMod(metrics.strModifier)} (FOR ${metrics.effectiveStr}) + tam ${formatSignedMod(sizeMod)}${metrics.hasImprovedTrip ? " + 4 (Derrubar Aprim.)" : ""} (sem BBA)`,
+        keyAbility: "str",
+        keyAbilityBaseScore: metrics.strBreakdown.baseScore,
+        keyAbilityEffectiveScore: metrics.effectiveStr,
+        keyAbilityModifier: metrics.strModifier,
+        abilityContributions: metrics.strBreakdown.contributions,
+      },
+    };
+  }
+
+  if (resolvedSpec.effect.kind === "improved-grab") {
+    const sizeMod = TRIP_SIZE_MOD[metrics.size];
+    return {
+      resolvedSpec,
+      changedFromStoredSpec: false,
+      checkBonus: metrics.grappleCheckBonus,
+      provenance: {
+        ...baseProvenance,
+        formulaKey: "bab-str-size-grapple",
+        formulaTextPt: `Agarrar ${formatSignedMod(metrics.grappleCheckBonus)} = BBA ${formatSignedMod(metrics.bab)} + mod FOR ${formatSignedMod(metrics.strModifier)} (FOR ${metrics.effectiveStr}) + tam ${formatSignedMod(sizeMod)}${metrics.hasImprovedGrapple ? " + 4 (Agarrar Aprim.)" : ""}`,
+        keyAbility: "str",
+        keyAbilityBaseScore: metrics.strBreakdown.baseScore,
+        keyAbilityEffectiveScore: metrics.effectiveStr,
+        keyAbilityModifier: metrics.strModifier,
+        abilityContributions: metrics.strBreakdown.contributions,
+      },
+    };
+  }
+
+  return {
+    resolvedSpec,
+    changedFromStoredSpec: false,
+    provenance: {
+      ...baseProvenance,
+      formulaKey: "none",
+      formulaTextPt: "Sem CD ou dano escalável dinâmico.",
+      abilityContributions: [],
+    },
+  };
+}
+
+/**
+ * Avalia todas as `abilitiesSpec` presentes no ator no instante exato atual,
+ * retornando specs recalculados + proveniência completa para consumo da Fase B e tooltips.
+ */
+export function resolveTransformedAbilitiesAtTrigger(
+  actor: TransformedTriggerActorInput,
+  opts?: { monsterId?: string },
+): TransformedAbilityTriggerResolution[] {
+  const specs = actor.abilitiesSpec ?? [];
+  return specs.map((spec) => resolveTransformedAbilitySpecAtTrigger(spec, actor, opts));
 }
 
 // ==================== PERFIS CURADOS DE TRANSFORMAÇÃO (FORMAS SEM OVERLAY MULTI-SLOT EM MONSTERS) ====================
@@ -1923,6 +2387,34 @@ export const TRANSFORMATION_FORM_INVENTORY: readonly TransformationFormInventory
       },
     ],
   },
+  {
+    canonicalId: "hill-giant",
+    family: "giant",
+    formNamePt: "Gigante da Colina",
+    creatureType: "Giant",
+    size: "large",
+    hd: 12,
+    wildShapeMinDruidLevel: null,
+    polymorphMinCasterLevel: 12,
+    canonicalAttackIds: ["slam-left", "slam-right"],
+    sourceRef: "MM 3.5 p. 124 / SRD 3.5",
+    sourceAvailableLocally: true,
+    abilities: [],
+  },
+  {
+    canonicalId: "ogre",
+    family: "giant",
+    formNamePt: "Ogro",
+    creatureType: "Giant",
+    size: "large",
+    hd: 4,
+    wildShapeMinDruidLevel: null,
+    polymorphMinCasterLevel: 7,
+    canonicalAttackIds: [],
+    sourceRef: "MM 3.5 p. 200 / SRD 3.5",
+    sourceAvailableLocally: true,
+    abilities: [],
+  },
 
   // ==================== SERPENTES & RÉPTEIS ====================
   {
@@ -2778,7 +3270,7 @@ export const TRANSFORMATION_FORM_INVENTORY: readonly TransformationFormInventory
     hd: 3,
     wildShapeMinDruidLevel: null,
     polymorphMinCasterLevel: null,
-    canonicalAttackIds: ["attack"],
+    canonicalAttackIds: [],
     sourceRef: "MM 3.5 / SRD 3.5",
     sourceAvailableLocally: true,
     abilities: [

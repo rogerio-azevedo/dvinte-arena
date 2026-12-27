@@ -11,12 +11,17 @@ import {
   TRANSFORMATION_FORM_INVENTORY,
   canonicalizeNaturalAttackSlug,
   classifyMonsterAbilitySpec,
+  classifySrdAttackOrigin,
   computeHeroConstrictDamage,
   computeHeroGrappleCheckBonus,
   computeHeroPoisonSaveDc,
   computeHeroRendDamage,
   computeHeroTripCheckBonus,
   getTransformationFormInventoryEntry,
+  isLegitimateNaturalAttackName,
+  resolveTransformedAbilitiesAtTrigger,
+  resolveTransformedAbilitySpecAtTrigger,
+  resolveTransformedActorTriggerMetrics,
   validateTransformationAbilityCatalog,
 } from "@/lib/data/srd/transformation-abilities";
 import { combatantFromBuild } from "@/lib/game/build-character";
@@ -27,7 +32,8 @@ import {
   startCombat,
 } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
-import { hasCondition } from "@/lib/rules/conditions";
+import { effectiveAbilityScore } from "@/lib/rules/combat/maneuvers";
+import { applyActiveEffect, hasCondition } from "@/lib/rules/conditions";
 import {
   combatantFromAnimalCompanion,
   computeAnimalCompanionSheet,
@@ -40,6 +46,7 @@ import {
   isEligiblePolymorphForm,
   isEligibleWildShapeForm,
   listEligibleTransformationForms,
+  refreshTransformedAbilitiesForActor,
   revertTransformationOnCombatant,
 } from "@/lib/rules/transformation";
 import {
@@ -1207,5 +1214,643 @@ describe("Fase A — Matemática do herói, Arma Mórfica (1 slot, sem herança)
     expect(activeDino.abilities.str).toBe(18);
     expect(activeDino.hp).toBe(39);
     expect(activeDino.activeTransformation).toBeUndefined();
+  });
+});
+
+describe("Fase A — Correção (1): atributos efetivos dinâmicos no gatilho, proveniência e buffs durante a forma", () => {
+  test("repro Vigor do Urso (+4 CON) antes da Forma Selvagem em Fleshraker: CON base 15, efetiva 19, veneno CD 18 com PV e DV reais preservados", () => {
+    const build = makeDruidBuild({ id: "synthetic-druid-8", druidLevel: 8 });
+    const hero = combatantFromBuild(build, { x: 4, y: 4 });
+    const baseMaxHp = hero.maxHp;
+    const baseHd = hero.hitDiceCount ?? hero.level;
+    expect(baseHd).toBe(8);
+
+    const state = startCombat({
+      seed: 81,
+      party: [hero],
+      monsters: [makeTargetEnemy({ id: "target", position: { x: 10, y: 10 } })],
+      map: openMap(),
+    });
+    const a = state.combatants.find((x) => x.id === hero.id)!;
+
+    applyActiveEffect(a, {
+      id: "bear-endurance-qa",
+      effectSpecId: "spell:bears-endurance",
+      appliedRound: 1,
+      durationRounds: 80,
+      remainingRounds: 80,
+      conditions: [],
+      abilityBonus: { con: 4 },
+      label: "Vigor do Urso",
+    });
+
+    const res = applyTransformationToCombatant(state, a, {
+      sourceKind: "wild-shape",
+      formId: "fleshraker",
+    });
+    expect(res.ok).toBe(true);
+    expect(a.abilities.con).toBe(15);
+    expect(effectiveAbilityScore(a, "con")).toBe(19);
+    expect(a.hitDiceCount).toBe(8);
+    expect(a.maxHp).toBe(baseMaxHp);
+
+    const poisonSpec = a.abilitiesSpec?.find((s) => s.effect.kind === "poison");
+    expect(poisonSpec).toBeDefined();
+    // 10 + floor(8/2) + floor((19-10)/2) = 10 + 4 + 4 = 18 (NÃO 16 congelado pela CON base!)
+    expect(poisonSpec!.effect.saveDc).toBe(18);
+
+    // Contrato puro no gatilho confirma exatamente CD 18 e proveniência completa
+    const triggerRes = resolveTransformedAbilitySpecAtTrigger(poisonSpec!, a);
+    expect(triggerRes.saveDc).toBe(18);
+    expect(triggerRes.resolvedSpec.effect.saveDc).toBe(18);
+    expect(triggerRes.changedFromStoredSpec).toBe(false);
+    expect(triggerRes.provenance).toMatchObject({
+      identityKind: "transformed-hero",
+      formId: "fleshraker",
+      hd: 8,
+      hdProvenance: "hero-real-hd",
+      formulaKey: "poison-fort-hd-con",
+      keyAbility: "con",
+      keyAbilityEffectiveScore: 19,
+      keyAbilityModifier: 4,
+      preservedRealHd: 8,
+    });
+    expect(triggerRes.provenance.preservedRealHp.maxHp).toBe(baseMaxHp);
+    expect(triggerRes.provenance.abilityContributions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ bonusType: "transformation", value: 15, status: "applied" }),
+        expect.objectContaining({ label: "Vigor do Urso", bonusType: "enhancement", value: 4, status: "applied" }),
+      ]),
+    );
+  });
+
+  test("buff aplicado e expirado APÓS entrada na forma recalcula veneno, dilacerar, constrição, derrubar e agarrar no gatilho sem congelamento", () => {
+    // 1) Fleshraker (Druida 8): entra SEM buff (CD 16) -> aplica Vigor do Urso (+4 CON -> CD 18) ->
+    //    melhoria duplicada (+2 CON) não empilha -> tamanho (+2 CON) empilha (CD 19) -> dano CON (-4 -> CD 17) -> expira (volta CD 16)
+    const druid8 = combatantFromBuild(makeDruidBuild({ id: "d8-midbuff", druidLevel: 8 }), { x: 4, y: 4 });
+    const baseMaxHp = druid8.maxHp;
+    const state = startCombat({
+      seed: 91,
+      party: [druid8],
+      monsters: [makeTargetEnemy({ id: "foe", position: { x: 10, y: 10 } })],
+      map: openMap(),
+    });
+    const actor = state.combatants.find((c) => c.id === druid8.id)!;
+    expect(applyTransformationToCombatant(state, actor, { sourceKind: "wild-shape", formId: "fleshraker" }).ok).toBe(true);
+    const storedPoison = actor.abilitiesSpec!.find((s) => s.id === "fleshraker-poison")!;
+    expect(storedPoison.effect.saveDc).toBe(16);
+
+    // Buff aplicado APÓS entrada na forma
+    applyActiveEffect(actor, {
+      id: "eff-bears-post",
+      effectSpecId: "spell:bears-endurance",
+      appliedRound: 2,
+      durationRounds: 80,
+      remainingRounds: 80,
+      conditions: [],
+      abilityBonus: { con: 4 },
+      label: "Vigor do Urso",
+    });
+    const afterBear = resolveTransformedAbilitySpecAtTrigger(storedPoison, actor);
+    expect(afterBear.saveDc).toBe(18);
+    expect(afterBear.changedFromStoredSpec).toBe(true);
+    // Spec original armazenado não foi mutado pelo avaliador puro
+    expect(storedPoison.effect.saveDc).toBe(16);
+
+    // Segundo bônus de melhoria menor (+2 CON) NÃO empilha (suprimido)
+    applyActiveEffect(actor, {
+      id: "eff-minor-con",
+      effectSpecId: "custom:minor-con",
+      appliedRound: 2,
+      durationRounds: 10,
+      remainingRounds: 10,
+      conditions: [],
+      abilityBonus: { con: 2 },
+      label: "Melhoria Menor CON",
+    });
+    const afterMinor = resolveTransformedAbilitySpecAtTrigger(storedPoison, actor);
+    expect(afterMinor.saveDc).toBe(18);
+    expect(afterMinor.provenance.abilityContributions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: "Melhoria Menor CON", status: "suppressed" }),
+      ]),
+    );
+
+    // Bônus de tamanho (+2 CON, Força dos Justos) EMPILHA com melhoria -> CON 21 (+5) -> CD 19
+    applyActiveEffect(actor, {
+      id: "eff-righteous-con",
+      effectSpecId: "spell:righteous-might",
+      appliedRound: 2,
+      durationRounds: 8,
+      remainingRounds: 8,
+      conditions: [],
+      abilitySizeBonus: { con: 2, str: 4 },
+      label: "Força dos Justos",
+    });
+    expect(resolveTransformedAbilitySpecAtTrigger(storedPoison, actor).saveDc).toBe(19);
+
+    // Dano de atributo (-4 CON) reduz CON efetiva para 17 (+3) -> CD 17
+    actor.abilityDamage = { con: 4 };
+    expect(resolveTransformedAbilitySpecAtTrigger(storedPoison, actor).saveDc).toBe(17);
+
+    // Expiração dos buffs e limpeza do dano -> retorna exatamente para CD 16, mantendo PV/DV reais intactos
+    actor.activeEffects = [];
+    actor.abilityDamage = undefined;
+    const afterExpire = resolveTransformedAbilitySpecAtTrigger(storedPoison, actor);
+    expect(afterExpire.saveDc).toBe(16);
+    expect(afterExpire.changedFromStoredSpec).toBe(false);
+    expect(actor.maxHp).toBe(baseMaxHp);
+    expect(actor.hitDiceCount).toBe(8);
+
+    // Warshaper Nv 5 (13 DV, CON 15 + 4 Corpo Mórfico = 19) + Vigor do Urso (+4 melhoria) => CON 23 (+6) => CD 22
+    const ws = combatantFromBuild(
+      makeDruidBuild({ id: "ws-midbuff", druidLevel: 8, warshaperLevel: 5 }),
+      { x: 4, y: 4 },
+    );
+    const wsState = startCombat({
+      seed: 92,
+      party: [ws],
+      monsters: [makeTargetEnemy({ id: "foe-ws", position: { x: 10, y: 10 } })],
+      map: openMap(),
+    });
+    const wsActor = wsState.combatants.find((c) => c.id === ws.id)!;
+    expect(applyTransformationToCombatant(wsState, wsActor, { sourceKind: "wild-shape", formId: "fleshraker" }).ok).toBe(true);
+    expect(wsActor.abilitiesSpec!.find((s) => s.id === "fleshraker-poison")!.effect.saveDc).toBe(20);
+    applyActiveEffect(wsActor, {
+      id: "eff-ws-bear",
+      effectSpecId: "spell:bears-endurance",
+      appliedRound: 2,
+      durationRounds: 80,
+      remainingRounds: 80,
+      conditions: [],
+      abilityBonus: { con: 4 },
+      label: "Vigor do Urso",
+    });
+    expect(resolveTransformedAbilitiesAtTrigger(wsActor)[0]!.saveDc).toBe(22);
+    // Helper de sincronização explícito para Fase B atualiza `actor.abilitiesSpec` sem alterar PV/DV
+    const synced = refreshTransformedAbilitiesForActor(wsActor);
+    expect(synced.find((s) => s.id === "fleshraker-poison")!.effect.saveDc).toBe(22);
+    wsActor.activeEffects = [];
+    expect(resolveTransformedAbilitiesAtTrigger(wsActor)[0]!.saveDc).toBe(20);
+    expect(refreshTransformedAbilitiesForActor(wsActor).find((s) => s.id === "fleshraker-poison")!.effect.saveDc).toBe(20);
+
+    // 2) Troll (Metamorfose, equipamento não mesclado com Cinto +4 FOR):
+    //    Base 23 + Cinto 4 = 27 (+8 -> Rend 2d6+12); Força do Touro +4 NÃO empilha; Força dos Justos +4 tamanho EMPILHA -> 31 (+10 -> 2d6+15)
+    const caster = makePolymorphCaster({ id: "troll-midbuff", level: 12, casterLevel: 12 });
+    caster.abilities.str = 16; // 12 base + 4 cinto
+    caster.equipmentAbilityBonuses = { str: 4 };
+    const trollState = startCombat({
+      seed: 93,
+      party: [caster],
+      monsters: [makeTargetEnemy({ id: "foe-t", position: { x: 10, y: 10 } })],
+      map: openMap(),
+    });
+    const trollActor = trollState.combatants.find((c) => c.id === caster.id)!;
+    expect(
+      applyTransformationToCombatant(trollState, trollActor, {
+        sourceKind: "polymorph",
+        formId: "troll",
+        verifiedSpellSource: true,
+      }).ok,
+    ).toBe(true);
+    const storedRend = trollActor.abilitiesSpec!.find((s) => s.id === "troll-rend")!;
+    expect(storedRend.effect.damage).toBe("2d6+12");
+
+    // Força do Touro (+4 melhoria) não empilha com Cinto +4 ativo
+    applyActiveEffect(trollActor, {
+      id: "eff-bull-troll",
+      effectSpecId: "spell:bulls-strength",
+      appliedRound: 2,
+      durationRounds: 120,
+      remainingRounds: 120,
+      conditions: [],
+      abilityBonus: { str: 4 },
+      label: "Força do Touro",
+    });
+    expect(resolveTransformedAbilitySpecAtTrigger(storedRend, trollActor).damageExpr).toBe("2d6+12");
+
+    // Força dos Justos (+4 tamanho) empilha -> FOR 31 (+10) -> Rend 2d6+15!
+    applyActiveEffect(trollActor, {
+      id: "eff-rm-troll",
+      effectSpecId: "spell:righteous-might",
+      appliedRound: 2,
+      durationRounds: 12,
+      remainingRounds: 12,
+      conditions: [],
+      abilitySizeBonus: { str: 4, con: 2 },
+      label: "Força dos Justos",
+    });
+    const rendBoosted = resolveTransformedAbilitySpecAtTrigger(storedRend, trollActor);
+    expect(rendBoosted.damageExpr).toBe("2d6+15");
+    expect(rendBoosted.changedFromStoredSpec).toBe(true);
+
+    // Expiração volta para 2d6+12
+    trollActor.activeEffects = [];
+    expect(resolveTransformedAbilitySpecAtTrigger(storedRend, trollActor).damageExpr).toBe("2d6+12");
+
+    // 3) Cobra Constritora (Forma Selvagem): Constrição escala dinamicamente com Força do Touro aplicada/expirada após entrada
+    const snakeDruid = combatantFromBuild(makeDruidBuild({ id: "snake-midbuff", druidLevel: 8 }), { x: 4, y: 4 });
+    const snakeState = startCombat({
+      seed: 94,
+      party: [snakeDruid],
+      monsters: [makeTargetEnemy({ id: "foe-s", position: { x: 10, y: 10 } })],
+      map: openMap(),
+    });
+    const snakeActor = snakeState.combatants.find((c) => c.id === snakeDruid.id)!;
+    expect(
+      applyTransformationToCombatant(snakeState, snakeActor, {
+        sourceKind: "wild-shape",
+        formId: "constrictor-snake",
+      }).ok,
+    ).toBe(true);
+    const storedConstrict = snakeActor.abilitiesSpec!.find((s) => s.effect.kind === "constrict")!;
+    const storedGrab = snakeActor.abilitiesSpec!.find((s) => s.effect.kind === "improved-grab")!;
+    // Cobra Constritora FOR 17 (+3) -> Constrição 1d3+4; Agarrar = BBA 6 + FOR 3 + Médio 0 = +9
+    expect(storedConstrict.effect.damage).toBe("1d3+4");
+    expect(resolveTransformedAbilitySpecAtTrigger(storedGrab, snakeActor).checkBonus).toBe(9);
+
+    applyActiveEffect(snakeActor, {
+      id: "eff-bull-snake",
+      effectSpecId: "spell:bulls-strength",
+      appliedRound: 2,
+      durationRounds: 80,
+      remainingRounds: 80,
+      conditions: [],
+      abilityBonus: { str: 4 },
+      label: "Força do Touro",
+    });
+    // FOR 21 (+5) -> Constrição 1d3+7; Agarrar = 6 + 5 + 0 = +11
+    expect(resolveTransformedAbilitySpecAtTrigger(storedConstrict, snakeActor)).toMatchObject({
+      damageExpr: "1d3+7",
+      changedFromStoredSpec: true,
+    });
+    expect(resolveTransformedAbilitySpecAtTrigger(storedGrab, snakeActor).checkBonus).toBe(11);
+
+    snakeActor.activeEffects = [];
+    expect(resolveTransformedAbilitySpecAtTrigger(storedConstrict, snakeActor).damageExpr).toBe("1d3+4");
+    expect(resolveTransformedAbilitySpecAtTrigger(storedGrab, snakeActor).checkBonus).toBe(9);
+  });
+
+  test("Companheiro Animal Dino Sauro mantém estatísticas próprias, DV animais (6) e isolamento total frente aos buffs e Warshaper do dono", () => {
+    const ownerBuild = makeDruidBuild({ id: "owner-ws-13", druidLevel: 8, warshaperLevel: 5 });
+    const owner = combatantFromBuild(ownerBuild, { x: 4, y: 4 });
+    const dinoRecord: AnimalCompanionRecord = {
+      id: "comp-dino-trigger",
+      ownerContext: "gm_hero",
+      ownerEntityId: ownerBuild.id,
+      ownerUserId: "player-test",
+      kind: "animal-companion",
+      name: "Dino Sauro",
+      speciesId: "fleshraker",
+      miniId: "fleshraker-dino",
+      status: "active",
+      knownTricks: ["attack", "heel", "defend"],
+      bonusTricks: ["guard", "track"],
+      feats: ["improved-initiative"],
+      skillRanks: {},
+      vitals: {
+        currentHp: 45,
+        maxHp: 45,
+        nonlethalDamage: 0,
+        conditions: [],
+        updatedAt: "2026-12-26T00:00:00.000Z",
+      },
+      revision: 1,
+      createdAt: "2026-12-26T00:00:00.000Z",
+      updatedAt: "2026-12-26T00:00:00.000Z",
+    };
+    const dinoSheet = computeAnimalCompanionSheet(ownerBuild, dinoRecord);
+    const dino = combatantFromAnimalCompanion(dinoSheet, dinoRecord, owner, { x: 7, y: 4 });
+    // Mesmo que alguém injetasse erroneamente warshaperLevel no companheiro, o contrato o isola!
+    dino.warshaperLevel = 5;
+
+    const state = startCombat({
+      seed: 95,
+      party: [owner, dino],
+      monsters: [makeTargetEnemy({ id: "foe-comp", position: { x: 10, y: 10 } })],
+      map: openMap(),
+    });
+    const activeOwner = state.combatants.find((c) => c.id === owner.id)!;
+    const activeDino = state.combatants.find((c) => c.id === dino.id)!;
+
+    // Dono entra em Fleshraker com Vigor do Urso -> 13 DV, CON 23 (+6) -> CD 22
+    applyActiveEffect(activeOwner, {
+      id: "owner-bear",
+      effectSpecId: "spell:bears-endurance",
+      appliedRound: 1,
+      durationRounds: 80,
+      remainingRounds: 80,
+      conditions: [],
+      abilityBonus: { con: 4 },
+      label: "Vigor do Urso",
+    });
+    expect(
+      applyTransformationToCombatant(state, activeOwner, {
+        sourceKind: "wild-shape",
+        formId: "fleshraker",
+      }).ok,
+    ).toBe(true);
+    expect(resolveTransformedAbilitiesAtTrigger(activeOwner)[0]!.saveDc).toBe(22);
+
+    // Dino Sauro permanece 100% independente: 6 DV animais, CON 15 (+2) -> CD 15
+    const dinoMetrics = resolveTransformedActorTriggerMetrics(activeDino);
+    expect(dinoMetrics).toMatchObject({
+      identityKind: "animal-companion",
+      hd: 6,
+      hdProvenance: "companion-animal-hd",
+      effectiveCon: 15,
+      effectiveStr: 18,
+    });
+    const dinoPoisonSpec = activeDino.abilitiesSpec!.find((s) => s.id === "fleshraker-poison")!;
+    expect(resolveTransformedAbilitySpecAtTrigger(dinoPoisonSpec, activeDino).saveDc).toBe(15);
+
+    // Buff próprio (ex.: Share Spells Vigor do Urso no Dino) eleva APENAS o Dino para CD 17 (6 DV, CON 19)
+    applyActiveEffect(activeDino, {
+      id: "dino-shared-bear",
+      effectSpecId: "spell:bears-endurance",
+      appliedRound: 1,
+      durationRounds: 80,
+      remainingRounds: 80,
+      conditions: [],
+      abilityBonus: { con: 4 },
+      label: "Vigor do Urso (Compartilhar Magias)",
+    });
+    expect(resolveTransformedAbilitySpecAtTrigger(dinoPoisonSpec, activeDino).saveDc).toBe(17);
+    expect(resolveTransformedAbilitiesAtTrigger(activeOwner)[0]!.saveDc).toBe(22);
+
+    // Expiração no Dino volta exatamente para CD 15; PV originais preservados
+    activeDino.activeEffects = [];
+    expect(resolveTransformedAbilitySpecAtTrigger(dinoPoisonSpec, activeDino).saveDc).toBe(15);
+    expect(activeDino.hp).toBe(dinoSheet.maxHp);
+    expect(activeDino.maxHp).toBe(dinoSheet.maxHp);
+  });
+});
+
+describe("Fase A — Correção (2): separação de armas manufaturadas vs naturais e preservação de equipamento real", () => {
+  test("classificador e deriveTransformedAttacks separam armas manufaturadas de naturais em todo o catálogo sem fabricar arma grátis nem perder ataques naturais legítimos", () => {
+    expect(classifySrdAttackOrigin("Greatclub", "melee")).toBe("manufactured");
+    expect(classifySrdAttackOrigin("+2 frost greataxe", "melee")).toBe("manufactured");
+    expect(classifySrdAttackOrigin("Longsword", "melee")).toBe("manufactured");
+    expect(classifySrdAttackOrigin("Masterwork longbow", "melee")).toBe("manufactured");
+    expect(classifySrdAttackOrigin("Rock", "ranged")).toBe("non-natural-ranged");
+    expect(classifySrdAttackOrigin("Attack", "melee")).toBe("unknown");
+    expect(classifySrdAttackOrigin("slams", "melee")).toBe("natural");
+    expect(classifySrdAttackOrigin("claws", "melee")).toBe("natural");
+    expect(classifySrdAttackOrigin("hooves", "melee")).toBe("natural");
+    expect(classifySrdAttackOrigin("snakes", "melee")).toBe("natural");
+    expect(classifySrdAttackOrigin("head butt", "melee")).toBe("natural");
+    expect(classifySrdAttackOrigin("coil whip", "melee")).toBe("natural");
+
+    // Gigantes com pancadas legítimas: preservam 2 slams (NUNCA greatclub/greatsword/greataxe/morningstar!)
+    for (const [giantId, expectedDice] of [
+      ["hill-giant", "1d4"],
+      ["fire-giant", "1d4"],
+      ["frost-giant", "1d4"],
+      ["stone-giant", "1d4"],
+      ["cloud-giant", "1d6"],
+      ["storm-giant", "1d6"],
+    ] as const) {
+      const derived = deriveTransformedAttacks(getMonster(giantId));
+      expect(derived.attacks.map((a) => a.id), `${giantId} deve derivar 2 slams`).toEqual([
+        "slam-left",
+        "slam-right",
+      ]);
+      expect(derived.attacks.every((a) => a.kind === "natural" && a.damage === expectedDice)).toBe(true);
+      expect(derived.naturalSlots.map((s) => s.attackId)).toEqual(["slam-left", "slam-right"]);
+    }
+
+    // Formas sem armas naturais no SRD retornam lista vazia (NUNCA fabricam clava/espada/machado/adaga/attack!)
+    for (const noNaturalId of [
+      "ogre",
+      "ogre-mage",
+      "orc-1st-level-warrior",
+      "bugbear",
+      "gnoll",
+      "goblin-1st-level-warrior",
+      "hobgoblin-1st-level-warrior",
+      "elf-1st-level-warrior",
+      "dwarf-1st-level-warrior",
+      "ettin",
+      "dryad",
+      "nymph",
+      "pixie",
+      "human-warrior",
+      "bat",
+      "toad",
+    ]) {
+      const derived = deriveTransformedAttacks(getMonster(noNaturalId));
+      expect(derived.attacks, `${noNaturalId} não deve fabricar arma natural`).toEqual([]);
+      expect(derived.naturalSlots, `${noNaturalId} não deve fabricar slots naturais`).toEqual([]);
+    }
+
+    // Formas mistas (arma manufaturada + ataque natural): preservam SOMENTE os ataques naturais legítimos
+    expect(deriveTransformedAttacks(getMonster("minotaur")).attacks).toMatchObject([
+      { id: "gore", kind: "natural", damage: "1d8", naturalRole: "primary", strMultiplier: 1.5 },
+    ]);
+    expect(deriveTransformedAttacks(getMonster("centaur")).attacks).toMatchObject([
+      { id: "hoof-left", kind: "natural", damage: "1d6", naturalRole: "primary", strMultiplier: 1 },
+      { id: "hoof-right", kind: "natural", damage: "1d6", naturalRole: "primary", strMultiplier: 1 },
+    ]);
+    expect(deriveTransformedAttacks(getMonster("lizardfolk")).attacks.map((a) => a.id)).toEqual([
+      "claw-left",
+      "claw-right",
+      "bite",
+    ]);
+    expect(deriveTransformedAttacks(getMonster("troglodyte")).attacks.map((a) => a.id)).toEqual([
+      "claw-left",
+      "claw-right",
+      "bite",
+    ]);
+    expect(deriveTransformedAttacks(getMonster("sahuagin")).attacks.map((a) => a.id)).toEqual([
+      "talon-left",
+      "talon-right",
+      "bite",
+    ]);
+    expect(deriveTransformedAttacks(getMonster("werebear-hybrid-form")).attacks.map((a) => a.id)).toEqual([
+      "claw-left",
+      "claw-right",
+      "bite",
+    ]);
+    expect(deriveTransformedAttacks(getMonster("athach")).attacks.map((a) => a.id)).toEqual(["bite"]);
+    expect(deriveTransformedAttacks(getMonster("drider")).attacks.map((a) => a.id)).toEqual(["bite"]);
+    expect(deriveTransformedAttacks(getMonster("medusa")).attacks.map((a) => a.id)).toEqual(["snakes"]);
+    expect(deriveTransformedAttacks(getMonster("satyr")).attacks.map((a) => a.id)).toEqual(["head-butt"]);
+    expect(deriveTransformedAttacks(getMonster("harpy")).attacks.map((a) => a.id)).toEqual([
+      "claw-left",
+      "claw-right",
+    ]);
+    expect(deriveTransformedAttacks(getMonster("gray-render")).attacks.map((a) => a.id)).toEqual([
+      "bite",
+      "claw-left",
+      "claw-right",
+    ]);
+    expect(deriveTransformedAttacks(getMonster("lamia")).attacks.map((a) => a.id)).toEqual([
+      "claw-left",
+      "claw-right",
+    ]);
+
+    // Auditoria exaustiva de TODAS as formas elegíveis para Metamorfose: nenhuma arma manufaturada vira `natural`
+    const polyTypes = new Set([
+      "aberration",
+      "animal",
+      "dragon",
+      "fey",
+      "giant",
+      "humanoid",
+      "magical beast",
+      "monstrous humanoid",
+      "ooze",
+      "plant",
+      "vermin",
+    ]);
+    for (const m of MONSTERS) {
+      if (m.undead || m.construct || m.incorporeal || m.swarm) continue;
+      const baseType = m.type.replace(/\([^)]*\)/g, "").trim().toLowerCase();
+      if (!polyTypes.has(baseType)) continue;
+      const derived = deriveTransformedAttacks(m);
+      const ids = derived.attacks.map((a) => a.id);
+      expect(new Set(ids).size, `IDs duplicados em ${m.id}`).toBe(ids.length);
+      for (const atk of derived.attacks) {
+        expect(atk.kind, `${m.id}/${atk.id} precisa ser natural`).toBe("natural");
+        const stem = atk.id.replace(/-(?:left|right|\d+)$/, "");
+        expect(
+          isLegitimateNaturalAttackName(atk.name) || isLegitimateNaturalAttackName(stem),
+          `${m.id} gerou arma não natural: ${atk.id} (${atk.name})`,
+        ).toBe(true);
+      }
+    }
+  });
+
+  test("Metamorfose não-mesclada (Hill Giant / Ogre) preserva armas reais do herói sem fabricar clava e isola Arma Mórfica; Forma Selvagem mescla equipamento", () => {
+    const caster = makePolymorphCaster({ id: "poly-gear-hero", level: 12, casterLevel: 12, warshaperLevel: 3 });
+    caster.weaponItemId = "longsword-plus-1";
+    caster.attacks = [
+      {
+        id: "longsword-plus-1",
+        name: "Espada Longa +1",
+        kind: "melee",
+        damage: "1d8",
+        damageType: "slashing",
+        critRange: 19,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 5,
+        attackBonus: 1,
+        damageBonus: 1,
+      },
+      {
+        id: "longbow",
+        name: "Arco Longo",
+        kind: "ranged",
+        damage: "1d8",
+        damageType: "piercing",
+        critRange: 20,
+        critMultiplier: 3,
+        rangeIncrement: 100,
+        reachFeet: 0,
+        attackBonus: 0,
+        damageBonus: 0,
+      },
+    ];
+
+    const state = startCombat({
+      seed: 96,
+      party: [caster],
+      monsters: [makeTargetEnemy({ id: "foe-gear", position: { x: 10, y: 10 } })],
+      map: openMap(),
+    });
+    const actor = state.combatants.find((c) => c.id === caster.id)!;
+
+    // 1) Metamorfose em Hill Giant (equipmentMelds: false): 2 slams naturais (15 pés com Alcance Mórfico) + armas reais preservadas (alcance 10 pés, SEM greatclub!)
+    const hgRes = applyTransformationToCombatant(state, actor, {
+      sourceKind: "polymorph",
+      formId: "hill-giant",
+      verifiedSpellSource: true,
+    });
+    expect(hgRes.ok).toBe(true);
+    expect(actor.meldedEquipment).toBe(false);
+    expect(actor.weaponItemId).toBe("longsword-plus-1");
+    expect(actor.attacks.map((a) => a.id)).toEqual([
+      "slam-left",
+      "slam-right",
+      "longsword-plus-1",
+      "longbow",
+    ]);
+    expect(actor.attacks.some((a) => /greatclub|clava/i.test(a.id) || /greatclub|clava/i.test(a.name))).toBe(false);
+    expect(actor.attacks.find((a) => a.id === "slam-left")).toMatchObject({ kind: "natural", reachFeet: 15, damage: "1d4" });
+    // Alcance Mórfico (+5 pés) aplica-se SOMENTE a armas naturais; espada longa usa alcance da forma (10 pés), arco mantém 0!
+    expect(actor.attacks.find((a) => a.id === "longsword-plus-1")).toMatchObject({
+      kind: "melee",
+      reachFeet: 10,
+      attackBonus: 1,
+      damageBonus: 1,
+    });
+    expect(actor.attacks.find((a) => a.id === "longbow")).toMatchObject({ kind: "ranged", reachFeet: 0 });
+    expect(actor.naturalSlots?.map((s) => s.attackId)).toEqual(["slam-left", "slam-right"]);
+    // baseSnapshot não foi mutado
+    expect(actor.activeTransformation!.baseSnapshot.attacks.find((a) => a.id === "longsword-plus-1")!.reachFeet).toBe(5);
+
+    // Arma Mórfica em Hill Giant mantém 1 único slot mórfico isolado E preserva equipamento real autorizado
+    const mw1 = selectMorphicWeaponOnCombatant(actor, "bite");
+    expect(mw1.ok).toBe(true);
+    expect(actor.activeTransformation!.morphicWeapons).toHaveLength(1);
+    expect(actor.attacks.map((a) => a.id)).toEqual([
+      "slam-left",
+      "slam-right",
+      "morphic-bite",
+      "longsword-plus-1",
+      "longbow",
+    ]);
+    expect(actor.naturalSlots?.map((s) => s.attackId)).toEqual(["slam-left", "slam-right", "morphic-bite"]);
+
+    // Substituir por outro tipo mórfico mantém teto de 1 slot e preserva equipamento real
+    const mw2 = selectMorphicWeaponOnCombatant(actor, "gore");
+    expect(mw2.ok).toBe(true);
+    expect(actor.activeTransformation!.morphicWeapons).toHaveLength(1);
+    expect(actor.attacks.map((a) => a.id)).toEqual([
+      "slam-left",
+      "slam-right",
+      "morphic-gore",
+      "longsword-plus-1",
+      "longbow",
+    ]);
+
+    // Reverte e restaura alcance original da arma
+    expect(revertTransformationOnCombatant(state, actor).reverted).toBe(true);
+    expect(actor.attacks.map((a) => a.id)).toEqual(["longsword-plus-1", "longbow"]);
+    expect(actor.attacks.find((a) => a.id === "longsword-plus-1")!.reachFeet).toBe(5);
+
+    // 2) Metamorfose em Ogre (equipmentMelds: false, 0 armas naturais): preserva armas reais, ZERO greatclub grátis!
+    const ogreRes = applyTransformationToCombatant(state, actor, {
+      sourceKind: "polymorph",
+      formId: "ogre",
+      verifiedSpellSource: true,
+    });
+    expect(ogreRes.ok).toBe(true);
+    expect(actor.meldedEquipment).toBe(false);
+    expect(actor.attacks.map((a) => a.id)).toEqual(["longsword-plus-1", "longbow"]);
+    expect(actor.naturalSlots).toEqual([]);
+    expect(actor.attacks.some((a) => a.kind === "natural")).toBe(false);
+
+    // Arma Mórfica em Ogre cria 1 único slot natural sem fabricar greatclub e sem perder espada equipada
+    expect(selectMorphicWeaponOnCombatant(actor, "claw").ok).toBe(true);
+    expect(actor.attacks.map((a) => a.id)).toEqual(["morphic-claw", "longsword-plus-1", "longbow"]);
+    expect(actor.naturalSlots?.map((s) => s.attackId)).toEqual(["morphic-claw"]);
+
+    // Reverte e assume forma Animal (equipmentMelds: true -> Wolf via Metamorfose): armas reais SÃO fundidas!
+    expect(revertTransformationOnCombatant(state, actor).reverted).toBe(true);
+    const wolfPolyRes = applyTransformationToCombatant(state, actor, {
+      sourceKind: "polymorph",
+      formId: "wolf",
+      verifiedSpellSource: true,
+    });
+    expect(wolfPolyRes.ok).toBe(true);
+    expect(actor.meldedEquipment).toBe(true);
+    expect(actor.weaponItemId).toBeUndefined();
+    expect(actor.attacks.map((a) => a.id)).toEqual(["bite"]);
+    expect(actor.attacks.some((a) => a.id === "longsword-plus-1" || a.id === "longbow")).toBe(false);
+    expect(revertTransformationOnCombatant(state, actor).reverted).toBe(true);
+    expect(actor.weaponItemId).toBe("longsword-plus-1");
+    expect(actor.attacks.map((a) => a.id)).toEqual(["longsword-plus-1", "longbow"]);
   });
 });

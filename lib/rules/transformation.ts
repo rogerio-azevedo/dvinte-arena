@@ -3,12 +3,22 @@ import { MONSTERS, type MonsterDef } from "@/lib/data/srd/monsters";
 import {
   canonicalizeNaturalAttackSlug,
   classifyMonsterAbilitySpec,
+  classifySrdAttackOrigin,
   getCuratedTransformationFormProfile,
+  isLegitimateNaturalAttackName,
   normalizeTransformedNaturalAttack,
+  resolveTransformedAbilitiesAtTrigger,
+  resolveTransformedAbilitySpecAtTrigger,
+  resolveTransformedActorTriggerMetrics,
   scaleTransformedAbilitySpecForHero,
+  type TransformedAbilityProvenance,
+  type TransformedAbilityTriggerResolution,
+  type TransformedActorTriggerMetrics,
+  type TransformedTriggerActorInput,
 } from "@/lib/data/srd/transformation-abilities";
 import { tokenStatus } from "@/lib/data/srd/catalog";
 import { druidWildShapeLimits } from "@/lib/game/multiclass";
+import { effectiveAbilityScoreFast } from "./ability-breakdown";
 import { abilityModifier } from "./character";
 import { hasCondition, heal, syncVitalConditions } from "./conditions";
 import { combatantElevationFeet, footprintCells, footprintSupported, isCombatantAirborne } from "./terrain";
@@ -76,9 +86,10 @@ const POLYMORPH_ALLOWED_TYPES = new Set([
 const SPELLCASTING_CAPABLE_TYPES = new Set(["humanoid", "giant", "fey", "monstrous humanoid"]);
 
 const NATURAL_DAMAGE_TYPE_BY_NAME: ReadonlyArray<[RegExp, DamageType]> = [
-  [/bite|sting|gore|horn|beak|tusk|quill|spike/i, "piercing"],
+  [/tail\s+blades?/i, "slashing"],
+  [/bite|sting|gore|horn|beak|tusk|quill|spike|mandible|snakes/i, "piercing"],
   [/claw|talon|rake|foreclaw|pincer/i, "slashing"],
-  [/slam|tail|hoof|hooves|wing|tentacle|buffet|stamp|trample/i, "bludgeoning"],
+  [/slam|tail|hoof|hooves|wing|tentacle|tendril|vine|pseudopod|buffet|stamp|trample|head\s*butt|ram|arm|forelimb|coil\s+whip/i, "bludgeoning"],
 ];
 
 export interface TransformationFormOption {
@@ -245,20 +256,32 @@ function inferNaturalDamageType(name: string): DamageType {
 }
 
 function localizeNaturalNamePt(raw: string, index: number, count: number): string {
-  const clean = raw.trim().toLowerCase();
+  const clean = raw.trim().toLowerCase().replace(/\s+/g, " ");
   const side = count === 2 ? (index === 0 ? " esquerda" : " direita") : count > 2 ? ` #${index + 1}` : "";
   if (/^foreclaws?$/.test(clean)) return `Garra dianteira${side}`;
   if (/^claws?$/.test(clean)) return `Garra${side}`;
   if (/^talons?$/.test(clean)) return count > 1 ? `Garra dos pés${side}` : "Garras dos pés";
-  if (/^bite$/.test(clean)) return "Mordida";
-  if (/^tail(\s+slap)?$/.test(clean)) return "Cauda";
-  if (/^gore$/.test(clean)) return "Chifrada";
-  if (/^slam$/.test(clean)) return `Pancada${side}`;
-  if (/^hoof|hooves$/.test(clean)) return `Casco${side}`;
-  if (/^sting$/.test(clean)) return "Ferrão";
-  if (/^wing$/.test(clean)) return `Asa${side}`;
+  if (/^bites?$/.test(clean)) return count > 1 ? `Mordida${side}` : "Mordida";
+  if (/^tail\s+blades?$/.test(clean)) return count > 1 ? `Lâmina da cauda${side}` : "Lâminas da cauda";
+  if (/^tail(\s+slap)?$/.test(clean)) return count > 1 ? `Cauda${side}` : "Cauda";
+  if (/^gores?$/.test(clean)) return "Chifrada";
+  if (/^horns?$/.test(clean)) return count > 1 ? `Chifre${side}` : "Chifre";
+  if (/^tusks?$/.test(clean)) return count > 1 ? `Presa${side}` : "Presa";
+  if (/^slams?$/.test(clean)) return `Pancada${side}`;
+  if (/^hoof$|^hooves$/.test(clean)) return `Casco${side}`;
+  if (/^stamps?$/.test(clean)) return `Pisotear${side}`;
+  if (/^stings?$/.test(clean)) return "Ferrão";
+  if (/^wings?$/.test(clean)) return `Asa${side}`;
+  if (/^tentacle\s+rakes?$/.test(clean)) return `Tentáculo${side}`;
   if (/^tentacles?$/.test(clean)) return `Tentáculo${side}`;
+  if (/^tendrils?$/.test(clean)) return `Gavinha${side}`;
   if (/^pincers?$/.test(clean)) return `Pinça${side}`;
+  if (/^head\s*butt$/.test(clean)) return "Cabeçada";
+  if (/^snakes?$/.test(clean)) return "Serpentes";
+  if (/^ram$/.test(clean)) return "Aríete";
+  if (/^beaks?$/.test(clean)) return "Bico";
+  if (/^mandibles?$/.test(clean)) return count > 1 ? `Mandíbula${side}` : "Mandíbula";
+  if (/^coil\s+whips?$/.test(clean)) return "Chicote corporal";
   return count > 1 ? `${raw.trim()}${side}` : raw.trim();
 }
 
@@ -333,97 +356,185 @@ function computeDerivedTransformedAttacks(monster: MonsterDef): {
   if (monster.naturalSlots && monster.naturalSlots.length > 0 && monster.attacks.length > 0) {
     const slotAttackIds = new Set(monster.naturalSlots.map((slot) => slot.attackId));
     const naturalOnly = monster.attacks.filter(
-      (atk) => atk.kind === "natural" || slotAttackIds.has(atk.id),
+      (atk) => atk.kind === "natural" && slotAttackIds.has(atk.id),
     );
-    const sourceAttacks = naturalOnly.length > 0 ? naturalOnly : monster.attacks;
-    const sole = sourceAttacks.length === 1;
-    const attacks = sourceAttacks.map((atk) =>
-      normalizeTransformedNaturalAttack(atk, {
-        reachFeet: atk.reachFeet || monster.reachFeet,
-        isSoleNaturalAttack: sole,
-      }),
-    );
-    const attackIds = new Set(attacks.map((a) => a.id));
-    const naturalSlots = monster.naturalSlots
-      .filter((slot) => attackIds.has(slot.attackId))
-      .map((slot) => ({ ...slot }));
-    return { attacks, naturalSlots };
+    const sourceAttacks =
+      naturalOnly.length > 0
+        ? naturalOnly
+        : monster.attacks.filter((atk) => atk.kind === "natural");
+    if (sourceAttacks.length > 0) {
+      const sole = sourceAttacks.length === 1;
+      const attacks = sourceAttacks.map((atk) =>
+        normalizeTransformedNaturalAttack(atk, {
+          reachFeet: atk.reachFeet || monster.reachFeet,
+          isSoleNaturalAttack: sole,
+        }),
+      );
+      const attackIds = new Set(attacks.map((a) => a.id));
+      const naturalSlots = monster.naturalSlots
+        .filter((slot) => attackIds.has(slot.attackId))
+        .map((slot) => ({ ...slot }));
+      return { attacks, naturalSlots };
+    }
   }
 
-  // 3) Parseia rotina completa SRD (ex.: "2 claws +11 melee (1d8+8) and bite +6 melee (2d6+4)")
+  // 3) Parseia todas as alternativas de `fullAttackText` SRD separando armas manufaturadas/à distância
+  //    de armas naturais anatômicas legítimas (ex.: Hill Giant ignora Greatclub e Rock e preserva `2 slams`;
+  //    Ogre/Orc/Bugbear retornam zero armas naturais sem fabricar clava/espada grátis).
   const fullText = monster.fullAttackText?.trim();
-  if (fullText && fullText !== "—" && fullText !== "-") {
-    const option = fullText.split(/\s+or\s+/i)[0] ?? fullText;
-    const segments = option.split(/\s+and\s+/i).map((s) => s.trim()).filter(Boolean);
-    const parsedAttacks: AttackProfile[] = [];
-    const parsedSlots: NaturalSlot[] = [];
-    const usedIds = new Set<string>();
+  if (fullText === "—" || fullText === "-") {
+    return { attacks: [], naturalSlots: [] };
+  }
+  if (fullText) {
+    interface ParsedAlternativeCandidate {
+      altIdx: number;
+      hasManufactured: boolean;
+      attacks: AttackProfile[];
+      naturalSlots: NaturalSlot[];
+    }
 
-    segments.forEach((seg, segIdx) => {
-      const m = seg.match(
-        /^(?:(\d+)\s+)?([A-Za-z][A-Za-z' -]*?)\s+[+-]\d+\s+melee\s*\((\d+d\d+)/i,
-      );
-      if (!m) return;
-      const count = m[1] ? Math.min(6, Math.max(1, Number(m[1]))) : 1;
-      const rawName = m[2]!.trim();
-      const dice = m[3]!;
-      const role: "primary" | "secondary" = segIdx === 0 ? "primary" : "secondary";
-      const isSingleTotalAttack = segments.length === 1 && count === 1;
-      const strMultiplier = isSingleTotalAttack ? 1.5 : role === "primary" ? 1 : 0.5;
-      const attackBonus = role === "secondary" ? -5 : 0;
-      const baseSlug = canonicalizeNaturalAttackSlug(rawName);
-      const dmgType = inferNaturalDamageType(rawName);
-      const canTrip = Boolean(monster.attacks[0]?.trip) && role === "primary";
+    const alternatives = fullText
+      .split(/(?:\s*;\s*or\s+|\s+or\s+)/i)
+      .map((alt) => alt.trim())
+      .filter(Boolean);
+    const candidates: ParsedAlternativeCandidate[] = [];
 
-      for (let i = 0; i < count; i += 1) {
-        const suffix =
-          count === 2 ? (i === 0 ? "-left" : "-right") : count > 2 ? `-${i + 1}` : "";
-        const id = uniqueAttackId(`${baseSlug}${suffix}`, usedIds);
-        const label = localizeNaturalNamePt(rawName, i, count);
-        parsedAttacks.push({
-          id,
-          name: label,
-          kind: "natural",
-          damage: dice,
-          damageType: dmgType,
-          critRange: 20,
-          critMultiplier: 2,
-          rangeIncrement: 0,
-          reachFeet: monster.reachFeet,
-          attackBonus,
-          damageBonus: 0,
-          slotId: id,
-          naturalRole: role,
-          strMultiplier,
-          unarmed: true,
-          ...(canTrip ? { trip: true } : {}),
-        });
-        parsedSlots.push({
-          id,
-          attackId: id,
-          role,
-          label,
-        });
+    alternatives.forEach((alt, altIdx) => {
+      const segments = alt
+        .split(/(?:,?\s+and\s+|\s*;\s*|\s*,\s*(?=\d*\s*[A-Za-z]))/i)
+        .map((s) => s.replace(/^or\s+/i, "").trim())
+        .filter(Boolean);
+
+      let hasManufactured = false;
+      const naturalSegments: Array<{ count: number; rawName: string; dice: string }> = [];
+
+      for (const seg of segments) {
+        if (/\branged\b/i.test(seg)) {
+          continue;
+        }
+        if (/\bmelee\s+touch\b/i.test(seg)) {
+          continue;
+        }
+        const stdMatch = seg.match(
+          /^(?:(\d+)\s+)?([A-Za-z][A-Za-z' -]*?)\s+[+-]\d+(?:\/[+-]\d+)*\s+melee\*?\s*\((\d+d\d+|1(?=\)|\s))/i,
+        );
+        const epicOrderMatch = !stdMatch
+          ? seg.match(
+              /^(?:(\d+)\s+)?([A-Za-z][A-Za-z' -]*?)\s+[+-]\d+(?:\/[+-]\d+)*\s*\((\d+d\d+)(?:[^()]|\([^()]*\))*\)\s+melee\*?/i,
+            )
+          : null;
+        const m = stdMatch ?? epicOrderMatch;
+        if (!m) {
+          // Detecta armas mágicas/manufaturadas com prefixo +N (ex.: "+2 frost greataxe", "2 +10 keen bastard swords")
+          if (/^(?:\d+\s+)?[+-]\d+\b.*\bmelee\b/i.test(seg)) {
+            hasManufactured = true;
+          }
+          continue;
+        }
+        const count = m[1] ? Math.min(12, Math.max(1, Number(m[1]))) : 1;
+        const rawName = m[2]!.trim();
+        const dice = m[3]! === "1" ? "1d1" : m[3]!;
+        const origin = classifySrdAttackOrigin(rawName, "melee");
+        if (origin === "manufactured") {
+          hasManufactured = true;
+          continue;
+        }
+        if (origin !== "natural") {
+          continue;
+        }
+        naturalSegments.push({ count, rawName, dice });
       }
+
+      if (naturalSegments.length === 0) return;
+
+      const parsedAttacks: AttackProfile[] = [];
+      const parsedSlots: NaturalSlot[] = [];
+      const usedIds = new Set<string>();
+      const totalNaturalCount = naturalSegments.reduce((sum, s) => sum + s.count, 0);
+
+      naturalSegments.forEach((seg, segIdx) => {
+        const role: "primary" | "secondary" = segIdx === 0 ? "primary" : "secondary";
+        const isSingleTotalAttack = totalNaturalCount === 1;
+        const strMultiplier = isSingleTotalAttack ? 1.5 : role === "primary" ? 1 : 0.5;
+        const attackBonus = role === "secondary" ? -5 : 0;
+        const baseSlug = canonicalizeNaturalAttackSlug(seg.rawName);
+        const dmgType = inferNaturalDamageType(seg.rawName);
+        const canTrip = Boolean(monster.attacks[0]?.trip) && role === "primary";
+
+        for (let i = 0; i < seg.count; i += 1) {
+          const suffix =
+            seg.count === 2 ? (i === 0 ? "-left" : "-right") : seg.count > 2 ? `-${i + 1}` : "";
+          const id = uniqueAttackId(`${baseSlug}${suffix}`, usedIds);
+          const label = localizeNaturalNamePt(seg.rawName, i, seg.count);
+          parsedAttacks.push({
+            id,
+            name: label,
+            kind: "natural",
+            damage: seg.dice,
+            damageType: dmgType,
+            critRange: 20,
+            critMultiplier: 2,
+            rangeIncrement: 0,
+            reachFeet: monster.reachFeet,
+            attackBonus,
+            damageBonus: 0,
+            slotId: id,
+            naturalRole: role,
+            strMultiplier,
+            unarmed: true,
+            ...(canTrip ? { trip: true } : {}),
+          });
+          parsedSlots.push({
+            id,
+            attackId: id,
+            role,
+            label,
+          });
+        }
+      });
+
+      if (parsedAttacks.length === 1) {
+        const soleAtk = parsedAttacks[0]!;
+        soleAtk.naturalRole = "primary";
+        soleAtk.attackBonus = 0;
+        soleAtk.strMultiplier = 1.5;
+        parsedSlots[0]!.role = "primary";
+      }
+
+      candidates.push({
+        altIdx,
+        hasManufactured,
+        attacks: parsedAttacks,
+        naturalSlots: parsedSlots,
+      });
     });
 
-    if (parsedAttacks.length === 1) {
-      const soleAtk = parsedAttacks[0]!;
-      soleAtk.naturalRole = "primary";
-      soleAtk.attackBonus = 0;
-      soleAtk.strMultiplier = 1.5;
-      parsedSlots[0]!.role = "primary";
+    if (candidates.length > 0) {
+      candidates.sort((a, b) => {
+        if (a.hasManufactured !== b.hasManufactured) return a.hasManufactured ? 1 : -1;
+        if (b.attacks.length !== a.attacks.length) return b.attacks.length - a.attacks.length;
+        return a.altIdx - b.altIdx;
+      });
+      const winner = candidates[0]!;
+      return { attacks: winner.attacks, naturalSlots: winner.naturalSlots };
     }
 
-    if (parsedAttacks.length > 0) {
-      return { attacks: parsedAttacks, naturalSlots: parsedSlots };
-    }
+    // `fullAttackText` existe mas só continha armas manufaturadas/à distância (ex.: Ogro, Orc, Bugbear):
+    // JAMAIS fabricar clava/espada como arma natural!
+    return { attacks: [], naturalSlots: [] };
   }
 
-  // 4) Fallback seguro usando os ataques do MonsterDef normalizados para o herói
+  // 4) Fallback seguro apenas quando não há `fullAttackText`: aceita estritamente armas naturais legítimas
+  //    (jamais promove `longsword`/`dagger` manufaturados para `kind: "natural"`).
+  const legitimateNaturalFallback = monster.attacks.filter(
+    (atk) => atk.kind === "natural" && isLegitimateNaturalAttackName(atk.name || atk.id),
+  );
+  if (legitimateNaturalFallback.length === 0) {
+    return { attacks: [], naturalSlots: [] };
+  }
   const usedIds = new Set<string>();
-  const sole = monster.attacks.length === 1;
-  const fallbackAttacks = monster.attacks.map((atk, idx) => {
+  const sole = legitimateNaturalFallback.length === 1;
+  const fallbackAttacks = legitimateNaturalFallback.map((atk, idx) => {
     const id = uniqueAttackId(atk.id || `natural-${idx + 1}`, usedIds);
     const role: "primary" | "secondary" =
       atk.naturalRole ?? (idx === 0 ? "primary" : "secondary");
@@ -439,6 +550,47 @@ function computeDerivedTransformedAttacks(monster: MonsterDef): {
     label: atk.name,
   }));
   return { attacks: fallbackAttacks, naturalSlots: fallbackSlots };
+}
+
+/**
+ * Compõe a lista final de ataques de um combatente transformado separando estritamente:
+ * - Armas naturais derivadas da forma (+ eventual único slot de Arma Mórfica), registradas em `naturalSlots`.
+ * - Equipamentos reais autorizados do próprio herói (`baseSnapshot.attacks` com `kind !== "natural"`),
+ *   preservados SOMENTE quando `equipmentMelds === false` (ex.: Metamorfose em Gigante/Humanoide/Fada/Humanoide Monstruoso),
+ *   sem jamais fabricar armas da ficha do monstro e sem misturá-los em `naturalSlots` ou gatilhos de ataques naturais.
+ */
+export function composeTransformedCombatantAttacks(
+  baseSnapshot: Pick<TransformationBaseSnapshot, "attacks" | "reachFeet">,
+  naturalAttacks: readonly AttackProfile[],
+  naturalSlots: readonly NaturalSlot[],
+  opts: { equipmentMelds: boolean; formReachFeet: number },
+): { attacks: AttackProfile[]; naturalSlots: NaturalSlot[] } {
+  const attacks: AttackProfile[] = naturalAttacks.map((atk) => structuredClone(atk));
+  const slots: NaturalSlot[] = naturalSlots.map((slot) => ({ ...slot }));
+  if (opts.equipmentMelds) {
+    return { attacks, naturalSlots: slots };
+  }
+
+  const usedIds = new Set(attacks.map((a) => a.id));
+  for (const baseAtk of baseSnapshot.attacks) {
+    // Armas naturais do corpo original são substituídas pela nova forma; apenas armas reais equipadas permanecem.
+    if (baseAtk.kind === "natural") continue;
+    const cloned = structuredClone(baseAtk);
+    const id = uniqueAttackId(cloned.id || "equipped-weapon", usedIds);
+    const isMelee = cloned.kind === "melee" || cloned.kind === "touch";
+    const isReachWeapon = isMelee && cloned.reachFeet > baseSnapshot.reachFeet;
+    const reachFeet = isMelee
+      ? isReachWeapon
+        ? Math.max(cloned.reachFeet, opts.formReachFeet * 2)
+        : opts.formReachFeet
+      : cloned.reachFeet;
+    attacks.push({
+      ...cloned,
+      id,
+      reachFeet,
+    });
+  }
+  return { attacks, naturalSlots: slots };
 }
 
 export interface DeriveTransformedAbilitiesOptions {
@@ -976,8 +1128,8 @@ function applyActiveFormDerivedStats(
   const physGearDex = opts.equipmentMelds ? 0 : (baseSnapshot.equipmentAbilityBonuses?.dex ?? 0);
   const physGearCon = opts.equipmentMelds ? 0 : (baseSnapshot.equipmentAbilityBonuses?.con ?? 0);
 
-  // Metamorfo de Guerra Nv 2 (Corpo Mórfico): +4 FOR e +4 CON somente enquanto transformado
-  const warshaperLevel = actor.warshaperLevel ?? 0;
+  // Metamorfo de Guerra Nv 2 (Corpo Mórfico): +4 FOR e +4 CON somente enquanto transformado (nunca em companheiro)
+  const warshaperLevel = actor.companionMeta ? 0 : (actor.warshaperLevel ?? 0);
   const morphicStrBonus = warshaperLevel >= 2 ? 4 : 0;
   const morphicConBonus = warshaperLevel >= 2 ? 4 : 0;
 
@@ -1045,6 +1197,9 @@ function applyActiveFormDerivedStats(
     // Armadura natural vem da forma (melhoria de amuleto mesclado é suspensa; Pele de Árvore em activeEffects continua somando)
     actor.naturalArmor = monster.naturalArmor;
     actor.naturalArmorEnhancement = 0;
+    actor.weaponItemId = undefined;
+    actor.weaponTwoHanded = false;
+    actor.shieldItemId = undefined;
   } else {
     // Equipamento não mesclado (ex.: forma Gigante compatível): AN base da forma + melhoria do amuleto preservada
     actor.armorBonus = baseSnapshot.armorBonus;
@@ -1056,9 +1211,12 @@ function applyActiveFormDerivedStats(
     actor.armorCheckPenalty = baseSnapshot.armorCheckPenalty;
     actor.naturalArmor = monster.naturalArmor;
     actor.naturalArmorEnhancement = baseSnapshot.naturalArmorEnhancement ?? 0;
+    actor.weaponItemId = baseSnapshot.weaponItemId;
+    actor.weaponTwoHanded = baseSnapshot.weaponTwoHanded;
+    actor.shieldItemId = baseSnapshot.shieldItemId;
   }
 
-  // Ataques naturais (+ overlay de Armas Mórficas + Alcance Mórfico) e habilidades extraordinárias da forma
+  // Ataques naturais (+ overlay de Armas Mórficas + Alcance Mórfico) separados de equipamentos reais preservados
   const derivedAttacks = deriveTransformedAttacks(monster, {
     hasMultiattack: actor.feats.includes("multiattack"),
   });
@@ -1069,18 +1227,70 @@ function applyActiveFormDerivedStats(
     effectiveReachFeet,
     opts.morphicWeapons,
   );
-  actor.attacks = overlaid.attacks;
-  actor.naturalSlots = overlaid.naturalSlots;
+  const composed = composeTransformedCombatantAttacks(
+    baseSnapshot,
+    overlaid.attacks,
+    overlaid.naturalSlots,
+    {
+      equipmentMelds: opts.equipmentMelds,
+      formReachFeet: monster.reachFeet,
+    },
+  );
+  actor.attacks = composed.attacks;
+  actor.naturalSlots = composed.naturalSlots;
+
+  // Calcula FOR/CON efetivos do instante atual (honrando buffs já ativos como Vigor do Urso / Força do Touro,
+  // bônus de tamanho, equipamento não mesclado, penalidades e dano/dreno de atributo).
+  const breakdownView = actor.companionMeta ? { ...actor, warshaperLevel: undefined } : actor;
+  const liveEffectiveStr = effectiveAbilityScoreFast(breakdownView, "str") ?? actor.abilities.str;
+  const liveEffectiveCon = effectiveAbilityScoreFast(breakdownView, "con") ?? actor.abilities.con;
   actor.abilitiesSpec = deriveTransformedSpecialAbilities(monster, opts.sourceKind, {
     actorHd: actor.hitDiceCount ?? actor.level,
-    effectiveStr: actor.abilities.str,
-    effectiveCon: actor.abilities.con,
+    effectiveStr: liveEffectiveStr,
+    effectiveCon: liveEffectiveCon,
     allowedAttackIds: derivedAttacks.attacks.map((a) => a.id),
   });
 
   // Representação visual 3D (NUNCA altera actor.id, actor.team, actor.ownerId ou actor.name!)
   actor.miniId = monster.id;
 }
+
+/**
+ * Recalcula `actor.abilitiesSpec` de um combatente já transformado com base nos atributos efetivos
+ * do instante atual (ex.: após aplicar ou expirar Vigor do Urso / Força do Touro durante a forma).
+ * Helper puro de sincronização para a Fase B; na Fase A não altera `engine.ts`.
+ */
+export function refreshTransformedAbilitiesForActor(
+  actor: Combatant,
+  monster?: MonsterDef,
+): AbilitySpec[] {
+  const active = actor.activeTransformation;
+  if (!active) return actor.abilitiesSpec ?? [];
+  const formMonster = monster ?? MONSTERS.find((m) => m.id === active.formId);
+  if (!formMonster) return actor.abilitiesSpec ?? [];
+  const metrics = resolveTransformedActorTriggerMetrics(actor);
+  const derivedAttacks = deriveTransformedAttacks(formMonster, {
+    hasMultiattack: actor.feats.includes("multiattack"),
+  });
+  const refreshed = deriveTransformedSpecialAbilities(formMonster, active.sourceKind, {
+    actorHd: metrics.hd,
+    effectiveStr: metrics.effectiveStr,
+    effectiveCon: metrics.effectiveCon ?? actor.abilities.con,
+    allowedAttackIds: derivedAttacks.attacks.map((a) => a.id),
+  });
+  actor.abilitiesSpec = refreshed;
+  return refreshed;
+}
+
+export {
+  resolveTransformedAbilitiesAtTrigger,
+  resolveTransformedAbilitySpecAtTrigger,
+  resolveTransformedActorTriggerMetrics,
+  type TransformedAbilityProvenance,
+  type TransformedAbilityTriggerResolution,
+  type TransformedActorTriggerMetrics,
+  type TransformedTriggerActorInput,
+};
 
 /**
  * Aplica uma transformação validada sobre `actor` preservando identidade, dono, time,
