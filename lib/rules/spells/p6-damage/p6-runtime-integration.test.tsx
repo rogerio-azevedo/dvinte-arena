@@ -55,9 +55,9 @@ function makeUnit(input: {
     hp: input.maxHp,
     armorBonus: Math.max(0, (input.ac ?? 12) - 10),
     abilities: BASE_UNIT_ABILITIES,
-    saves: input.saves ?? { fort: 2, ref: 2, will: 2 },
+    bab: 5,
     attacks: [],
-    speedFeet: 30,
+    speed: 30,
     ...(input.undead !== undefined ? { undead: input.undead } : {}),
     ...(input.construct !== undefined ? { construct: input.construct } : {}),
     ...(input.creatureType !== undefined ? { creatureType: input.creatureType } : {}),
@@ -66,6 +66,7 @@ function makeUnit(input: {
     ...(input.spellResistance !== undefined ? { spellResistance: input.spellResistance } : {}),
     ...(input.ownerId ? { ownerId: input.ownerId } : {}),
   });
+  unit.saves = input.saves ?? { fort: 2, ref: 2, will: 2 };
   if (input.hp !== undefined) unit.hp = input.hp;
   if (input.conditions) unit.conditions = [...input.conditions];
   if (input.activeEffects) unit.activeEffects = [...input.activeEffects];

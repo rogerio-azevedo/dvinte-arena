@@ -226,7 +226,7 @@ export function collectCrushingDespairConeVictims(
     perception: {
       verifiedByHost: true,
       viewerActorId: actor.id,
-      visionRevision: 1,
+      visionRevision: "1",
       perceivedCombatantIds: allPerceived,
     },
   });

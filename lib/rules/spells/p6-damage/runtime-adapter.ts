@@ -335,7 +335,7 @@ export function collectP6AreaDamageVictims(
       perception: {
         verifiedByHost: true,
         viewerActorId: actor.id,
-        visionRevision: 1,
+        visionRevision: "1",
         perceivedCombatantIds: allPerceived,
       },
     });
@@ -351,7 +351,7 @@ export function collectP6AreaDamageVictims(
     perception: {
       verifiedByHost: true,
       viewerActorId: actor.id,
-      visionRevision: 1,
+      visionRevision: "1",
       perceivedCombatantIds: allPerceived,
     },
   });

@@ -57,9 +57,9 @@ function makeUnit(input: {
     position: input.position,
     hp: input.hp,
     abilities: BASE_UNIT_ABILITIES,
-    saves: input.saves ?? { fort: 2, ref: 2, will: 2 },
+    bab: 5,
     attacks: [],
-    speedFeet: 30,
+    speed: 30,
     ...(input.level !== undefined ? { level: input.level, hitDiceCount: input.level } : { level: 10, hitDiceCount: 10 }),
     ...(input.undead !== undefined ? { undead: input.undead } : {}),
     ...(input.construct !== undefined ? { construct: input.construct } : {}),
@@ -67,6 +67,7 @@ function makeUnit(input: {
     ...(input.spellResistance !== undefined ? { spellResistance: input.spellResistance } : {}),
     ...(input.ownerId ? { ownerId: input.ownerId } : {}),
   });
+  unit.saves = input.saves ?? { fort: 2, ref: 2, will: 2 };
   if (input.abilityBonus) unit.abilityBonus = { ...input.abilityBonus };
   if (input.activeEffects) unit.activeEffects = [...input.activeEffects];
   return unit;
@@ -434,6 +435,7 @@ describe("P6-BUFFS — Integração serial runtime (10 IDs reais + Ficha Viva + 
         progressionId: "bard",
         circle: 3,
         spellId: "good-hope",
+        domainRestricted: false,
         executable: true,
         spent: false,
       },
@@ -446,7 +448,9 @@ describe("P6-BUFFS — Integração serial runtime (10 IDs reais + Ficha Viva + 
         casting: "prepared",
         casterLevel: 10,
         spellAbility: "cha",
-        effectiveCircleMax: 4,
+        effectiveTableLevel: 10,
+        maxUnlockedCircle: 4,
+        baseSlotsPerDay: [3, 3, 3, 2, 1],
       },
     ];
     const allyClean = makeUnit({ id: "ally-clean", name: "Aliado Limpo", team: "party", position: { x: 4, y: 6 }, hp: 80 });
@@ -551,7 +555,12 @@ describe("P6-BUFFS — Integração serial runtime (10 IDs reais + Ficha Viva + 
         },
       ],
     };
-    const sheet = projectEffectiveSheetView({ build: heroBuild, combatant: heroWithBoth, viewerRole: "player" });
+    const sheet = projectEffectiveSheetView({
+      build: heroBuild,
+      combatant: heroWithBoth,
+      context: "arena-local",
+      viewerRole: "owner",
+    });
     expect(sheet.capabilities.immunitiesPt.some((t) => /Heroísmo Maior/i.test(t))).toBe(true);
     const diplo = sheet.skills.find((s) => s.id === "diplomacy")!;
     const moraleSkillNotes = diplo.contextual.filter((c) => c.bonusType === "morale");

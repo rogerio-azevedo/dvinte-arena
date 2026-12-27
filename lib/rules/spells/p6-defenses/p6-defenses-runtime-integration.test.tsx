@@ -287,7 +287,9 @@ describe("P6-DEFESA — Protection From Arrows (RD 10/mágico apenas armas à di
     const sheet = projectEffectiveSheetView({
       build: makeCasterBuild({ id: ally.id, name: ally.name, classId: "fighter", level: 10 }),
       combatant: allyAfter,
-      combatState: state,
+      combat: state,
+      context: "arena-local",
+      viewerRole: "owner",
     });
     expect(
       sheet.activeEffects.some((ef) => ef.descriptionPt.includes("apenas armas à distância não-mágicas")),
@@ -510,6 +512,8 @@ describe("P6-DEFESA — Entropic Shield (20% abjuração em ataques à distânci
     const res = resolvePreparedSceneBuff({
       party: [sceneCleric],
       map: OPEN_MAP,
+      seed: 1,
+      elapsedRounds: 0,
       actorId: sceneCleric.id,
       targetId: sceneCleric.id,
       preparedEntryId: sceneEntry.entryId,
@@ -854,7 +858,7 @@ describe("P6-DEFESA — Imunidade à Magia Maior (<= 8º círculo, RM: Sim, excl
     );
     render(
       <ActionBar
-        actor={uiState.combatants.find((c) => c.id === uiCleric.id)}
+        actor={uiState.combatants.find((c) => c.id === uiCleric.id) ?? null}
         legal={getLegalActions(uiState, uiCleric.id)}
         mode="cast"
         spellId="spell-immunity-greater"
@@ -863,7 +867,7 @@ describe("P6-DEFESA — Imunidade à Magia Maior (<= 8º círculo, RM: Sim, excl
         onSpellCastOptions={onSpellCastOptions}
         onMode={() => {}}
         onSpell={() => {}}
-        onEndTurn={() => {}}
+        onAction={() => {}}
         disabled={false}
       />,
     );
@@ -876,13 +880,12 @@ describe("P6-DEFESA — Imunidade à Magia Maior (<= 8º círculo, RM: Sim, excl
     // UI: SceneBuffPanel exibe opções <= 8º círculo para pré-buff em exploração
     const vitals: HeroVitals = {
       currentHp: 100,
-      maxHp: 100,
+      maxHpSnapshot: 100,
       tempHp: 0,
       nonlethalDamage: 0,
       conditions: [],
       activeEffects: [],
-      spellSlotsUsed: {},
-      preparedEntriesSpent: [],
+      spentPreparedEntryIds: [],
       updatedAt: "2026-12-27T00:00:00Z",
     };
     render(
@@ -1037,7 +1040,9 @@ describe("P6-DEFESA — Mente em Branco (imunidade real a [mind-affecting], medo
     const sheet = projectEffectiveSheetView({
       build: makeCasterBuild({ id: ally.id, name: ally.name, classId: "fighter", level: 12 }),
       combatant: allyNow,
-      combatState: state,
+      combat: state,
+      context: "arena-local",
+      viewerRole: "owner",
     });
     expect(sheet.capabilities.immunitiesPt.some((s) => /Mente em Branco/i.test(s))).toBe(true);
     expect(sheet.activeEffects.some((e) => /Mente em Branco/i.test(e.descriptionPt))).toBe(true);
@@ -1059,6 +1064,8 @@ describe("P6-DEFESA — Mente em Branco (imunidade real a [mind-affecting], medo
     const sceneOut = resolvePreparedSceneBuff({
       party: [protCleric],
       map: OPEN_MAP,
+      seed: 2,
+      elapsedRounds: 0,
       actorId: protCleric.id,
       targetId: protCleric.id,
       preparedEntryId: mbSceneEntry.entryId,
