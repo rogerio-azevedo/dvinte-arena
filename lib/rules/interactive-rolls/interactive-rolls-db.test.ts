@@ -1603,6 +1603,23 @@ describe.skipIf(!HAS_QA_DB)(
         ).status,
       ).toBe(200);
 
+      // A iniciativa pode colocar o lobo primeiro. Seu ataque pode abrir uma
+      // defesa de Derrubar legitima que deve ser resolvida antes de criar a
+      // fixture de um unico save expirado. Nao apagar a continuacao pendente:
+      // o settlement canonico deve aguardar todas as rolagens obrigatorias.
+      const afterInitiative = await readState(p1Cookie);
+      const tripDefense = afterInitiative.progress.activeCombat!.interactiveRolls!.pending.find(
+        (r) => r.subkind === "trip" && r.actorId === initReq.actorId,
+      );
+      if (tripDefense) {
+        expect((await postCoop(p1Cookie, {
+          type: "act",
+          action: { type: "resolve-roll", actorId: tripDefense.actorId, rollRequestId: tripDefense.id },
+        })).status).toBe(200);
+      }
+      const readyForExpiredSave = await readState(p1Cookie);
+      expect(readyForExpiredSave.progress.activeCombat!.interactiveRolls!.pending).toEqual([]);
+
       // Deixa 1 único monstro vivo com 1 PV e enfileira save de área já expirado que garante morte (>= 10 dano mesmo se passar)
       const [rawRow2] = await db
         .select()
