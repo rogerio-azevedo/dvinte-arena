@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   GM_COPILOT_OAUTH_SCOPES,
@@ -2460,15 +2460,19 @@ describe.skipIf(!HAS_QA_DB)(
         .where(eq(schema.character.id, bramGlobalId));
 
       // 5E. Revogação do grant individual da Conta B bloqueia imediatamente o token ainda ativo
-      const [charBGrant] = await db
+      const activeGrants = await db
         .select({ id: schema.mcpCharacterGrant.id })
         .from(schema.mcpCharacterGrant)
         .where(
           and(
             eq(schema.mcpCharacterGrant.userId, userBId),
+            eq(schema.mcpCharacterGrant.clientId, CLIENT_B),
             eq(schema.mcpCharacterGrant.characterId, bramGlobalId),
+            isNull(schema.mcpCharacterGrant.revokedAt),
           ),
         );
+      expect(activeGrants).toHaveLength(1);
+      const [charBGrant] = activeGrants;
       expect(charBGrant).toBeTruthy();
 
       const revRes = await revokeRoute.POST(
