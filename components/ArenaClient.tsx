@@ -1,4 +1,5 @@
 "use client";
+import { useNaturalManeuverControls } from "@/components/arena/NaturalManeuverControls";
 import { UnseenPresenceBadge } from "@/components/arena/UnseenPresenceBadge";
 
 import dynamic from "next/dynamic";
@@ -344,6 +345,8 @@ export function ArenaClient({
     (!spellEntryId || resolvedSpellEntryId) ? spellId : null;
   const effectiveSpellEntryId = effectiveSpellId ? resolvedSpellEntryId : null;
   const activeAttackChoice = attackChoiceAvailable(legal, attackChoice) ? attackChoice : "normal";
+  const naturalManeuver = useNaturalManeuverControls(actor, legal);
+  const maneuverLegal = naturalManeuver.filteredLegal;
   const activeDamageMode: "lethal" | "nonlethal" =
     damageMode === "nonlethal" && legal.some((action) => action.damageMode === "nonlethal")
       ? "nonlethal"
@@ -1050,25 +1053,25 @@ export function ArenaClient({
       return;
     }
     const chosen =
-      legal.find((action) => matchesAttackChoice(action, activeAttackChoice, id, activeDamageMode)) ??
-      legal.find((action) => matchesAttackChoice(action, activeAttackChoice, id));
+      maneuverLegal.find((action) => matchesAttackChoice(action, activeAttackChoice, id, activeDamageMode)) ??
+      maneuverLegal.find((action) => matchesAttackChoice(action, activeAttackChoice, id));
     const fallback =
       activeAttackChoice === "normal"
-        ? legal.find(
+        ? maneuverLegal.find(
             (a) =>
               a.type === "attack" &&
               a.targetId === id &&
               !a.style &&
               (a.damageMode ?? "lethal") === activeDamageMode,
           ) ??
-          legal.find(
+          maneuverLegal.find(
             (a) =>
               a.type === "charge" &&
               a.targetId === id &&
               (a.damageMode ?? "lethal") === activeDamageMode,
           ) ??
-          legal.find((a) => a.type === "attack" && a.targetId === id && !a.style) ??
-          legal.find((a) => a.type === "charge" && a.targetId === id)
+          maneuverLegal.find((a) => a.type === "attack" && a.targetId === id && !a.style) ??
+          maneuverLegal.find((a) => a.type === "charge" && a.targetId === id)
         : null;
     const selected = chosen ?? fallback;
     if (selected) {
@@ -1096,7 +1099,7 @@ export function ArenaClient({
   }
 
   const targetIds = new Set(
-    legal
+    maneuverLegal
       .filter((a) =>
         effectiveMode === "attack"
           ? matchesAttackChoice(a, activeAttackChoice) ||
@@ -1359,6 +1362,7 @@ export function ArenaClient({
       accessibleTargets={accessibleTargets && !presenting}
       combatantNames={combatantNames}
       attackChoice={activeAttackChoice}
+      naturalManeuver={naturalManeuver}
       attackSequence={attackSequence}
       fullAttackBlockedReason={fullAttackBlockedReason}
       damageMode={activeDamageMode}

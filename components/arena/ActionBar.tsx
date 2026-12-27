@@ -1,4 +1,5 @@
 "use client";
+import { NaturalManeuverControls, type useNaturalManeuverControls } from "./NaturalManeuverControls";
 import { effectiveBab } from "@/lib/rules/base-attack";
 
 import { metamagicCost, validateDivineMetamagic, type DurationMetamagic } from "@/lib/rules/spells/metamagic";
@@ -493,6 +494,7 @@ export function ActionBar({
   accessibleTargets = false,
   combatantNames,
   attackChoice = "normal",
+  naturalManeuver,
   attackSequence = null,
   fullAttackBlockedReason = null,
   damageMode = "lethal",
@@ -537,6 +539,7 @@ export function ActionBar({
   /** Mapa opcional id -> nome para rotular alvos de Agarrar/Itens fora dos modos de ataque/magia. */
   combatantNames?: Record<string, string>;
   attackChoice?: AttackChoice;
+  naturalManeuver?: ReturnType<typeof useNaturalManeuverControls>;
   attackSequence?: AttackSequenceSummary | null;
   fullAttackBlockedReason?: string | null;
   damageMode?: "lethal" | "nonlethal";
@@ -3162,6 +3165,12 @@ export function ActionBar({
       </div>
     ) : null;
 
+  const naturalManeuverSlot = mode === "attack" && naturalManeuver?.show ? (
+    <NaturalManeuverControls choice={naturalManeuver.choice} hasOff={naturalManeuver.hasOff}
+      hasMember={naturalManeuver.hasMember} onChange={naturalManeuver.setChoice}
+      disabled={disabled} phone={phone} />
+  ) : null;
+
   const styleButtons =
     mode === "attack" && attackChoices.length > 1
       ? attackChoices.map((choice) => {
@@ -3719,7 +3728,7 @@ export function ActionBar({
         showPhoneEmptyAttackTargets ||
         (!phoneMassTargetPicker && activeSpellChip) ||
         damageModeToggle ||
-        styleButtons ||
+        styleButtons || naturalManeuverSlot ||
         extraContextSlot,
     );
     const hasUtilityRow = Boolean(actor);
@@ -3785,6 +3794,7 @@ export function ActionBar({
                 </span>
               )}
               {styleButtons}
+              {naturalManeuverSlot}
             </div>
           )}
 
@@ -3919,7 +3929,7 @@ export function ActionBar({
       companionCommandStrip ||
       activeSpellChip ||
       damageModeToggle ||
-      styleButtons ||
+      styleButtons || naturalManeuverSlot ||
       showDesktopTargets ||
       showDesktopEmptyAttackTargets ||
       extraContextSlot,
@@ -3976,6 +3986,7 @@ export function ActionBar({
           {activeSpellChip}
           {damageModeToggle}
           {styleButtons}
+          {naturalManeuverSlot}
           {showDesktopTargets && (
             <div
               aria-label="Alvos ao alcance"

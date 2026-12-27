@@ -39,6 +39,7 @@ import {
   type SpellCastOptions,
 } from "./ActionBar";
 import { groupClimbActions } from "./ClimbPrompt";
+import { useNaturalManeuverControls } from "./NaturalManeuverControls";
 
 export interface UseTacticalControlsOptions {
   combat: CombatState | null;
@@ -172,6 +173,8 @@ export function useTacticalControls({
     (!spellEntryId || resolvedSpellEntryId) ? spellId : null;
   const effectiveSpellEntryId = effectiveSpellId ? resolvedSpellEntryId : null;
   const activeAttackChoice = attackChoiceAvailable(legal, attackChoice) ? attackChoice : "normal";
+  const naturalManeuver = useNaturalManeuverControls(actor, legal);
+  const maneuverLegal = naturalManeuver.filteredLegal;
   const activeDamageMode: "lethal" | "nonlethal" =
     damageMode === "nonlethal" && legal.some((action) => action.damageMode === "nonlethal")
       ? "nonlethal"
@@ -325,7 +328,7 @@ export function useTacticalControls({
   const targets = useMemo(() => {
     if (!combat || !ownTurn) return [];
     const targetIds = new Set(
-      legal
+      maneuverLegal
         .filter((a) =>
           effectiveMode === "attack"
             ? matchesAttackChoice(a, activeAttackChoice) ||
@@ -372,7 +375,7 @@ export function useTacticalControls({
           altitudeLabel: rel > 0 ? `+${formatMeters(rel)}` : undefined,
         };
       });
-  }, [combat, ownTurn, actor, legal, effectiveMode, activeAttackChoice, effectiveSpellId, effectiveSpellEntryId, activeDefensiveCast]);
+  }, [combat, ownTurn, actor, legal, maneuverLegal, effectiveMode, activeAttackChoice, effectiveSpellId, effectiveSpellEntryId, activeDefensiveCast]);
 
   const stackedColumnEntries = useMemo(() => {
     if (!combat || !stackedColumnPos) return [];
@@ -562,26 +565,26 @@ export function useTacticalControls({
       return false;
     }
     const chosen =
-      legal.find((action) =>
+      maneuverLegal.find((action) =>
         matchesAttackChoice(action, activeAttackChoice, id, activeDamageMode),
-      ) ?? legal.find((action) => matchesAttackChoice(action, activeAttackChoice, id));
+      ) ?? maneuverLegal.find((action) => matchesAttackChoice(action, activeAttackChoice, id));
     const fallback =
       activeAttackChoice === "normal"
-        ? (legal.find(
+        ? (maneuverLegal.find(
             (a) =>
               a.type === "attack" &&
               a.targetId === id &&
               !a.style &&
               (a.damageMode ?? "lethal") === activeDamageMode,
           ) ??
-          legal.find(
+          maneuverLegal.find(
             (a) =>
               a.type === "charge" &&
               a.targetId === id &&
               (a.damageMode ?? "lethal") === activeDamageMode,
           ) ??
-          legal.find((a) => a.type === "attack" && a.targetId === id && !a.style) ??
-          legal.find((a) => a.type === "charge" && a.targetId === id))
+          maneuverLegal.find((a) => a.type === "attack" && a.targetId === id && !a.style) ??
+          maneuverLegal.find((a) => a.type === "charge" && a.targetId === id))
         : null;
     const selected = chosen ?? fallback;
     if (selected) {
@@ -790,6 +793,7 @@ export function useTacticalControls({
     effectiveSpellId,
     effectiveSpellEntryId,
     activeAttackChoice,
+    naturalManeuver,
     attackSequence,
     fullAttackBlockedReason,
     activeDamageMode,

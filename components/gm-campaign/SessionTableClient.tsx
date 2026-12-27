@@ -1852,6 +1852,7 @@ function SessionTableLive({
       accessibleTargets={!phone && !presentation.presenting}
       combatantNames={tactical.combatantNames}
       attackChoice={tactical.activeAttackChoice}
+      naturalManeuver={tactical.naturalManeuver}
       attackSequence={tactical.attackSequence}
       fullAttackBlockedReason={tactical.fullAttackBlockedReason}
       damageMode={tactical.activeDamageMode}
