@@ -6471,7 +6471,7 @@ function spellTargetEligibilityError(
     }
     return null;
   }
-  if (spell.id === "vigorous-circle" || spell.id === "vigor-lesser") return p1bSingleTargetEligibilityError(actor,target,spell);
+  if (spell.id === "vigorous-circle" || spell.id === "vigor-mass-lesser" || spell.id === "vigor-lesser") return p1bSingleTargetEligibilityError(actor,target,spell);
   if (effect.kind === "p8-regenerate") {
     return target.team === actor.team && !target.hasNoConScore && isLivingCureTarget(target)
       ? null : "Regeneração exige um aliado vivo no toque.";
@@ -8709,7 +8709,7 @@ function resolveSpellEffect(
     }
 
     let recipients: Combatant[];
-    if (spell.id === "vigorous-circle") {
+    if (spell.id === "vigorous-circle" || spell.id === "vigor-mass-lesser") {
       const checked=resolveAndValidateP1bTargets(state,actor,spell,action,cl);
       if(!checked.ok) return;
       recipients=checked.targets.filter(t=>!hasAntimagicSuppressionAt(state,actor)&&

@@ -231,7 +231,7 @@ export function collectInteractiveSpellSrPlan(
       break;
     }
     case "buff": {
-      if(spell.id==="vigorous-circle"){
+      if(spell.id==="vigorous-circle"||spell.id==="vigor-mass-lesser"){
         const checked=resolveAndValidateP1bTargets(state,actor,spell,action,effectiveCl);
         if(checked.ok) for(const target of checked.targets)
           if(!hasAntimagicSuppressionAt(state,target)) recordTarget(target,true);

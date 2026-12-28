@@ -349,6 +349,7 @@ describe("Magias suplementares prioritárias (Spell Compendium / BoED) e buffs S
       actorId: "ramza",
       spellId: "vigor-mass-lesser",
       targetId: "a1",
+      targetIds: ["ramza", "a1", "a2"],
     });
 
     const buffed = state.combatants.filter((c) =>
