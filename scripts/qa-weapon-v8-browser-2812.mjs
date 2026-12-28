@@ -99,6 +99,26 @@ try{
     assert.equal(end.encounter.combat.log.filter(ev=>ev.tag==="equipment-v8-vicious-self").length,1);
     assert.equal(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
     console.log("PASS Mesa UI "+f.width+": ataque, Vicious 2d6+1d6, Disruption CD14, reload, roll privado.");
+    await owner.goto(origin+"/characters/"+f.forgeBuildId,{waitUntil:"domcontentloaded",timeout:120000});
+    await owner.getByRole("button",{name:"Loja",exact:true}).click();
+    await owner.getByRole("tab",{name:"Forja & Materiais"}).click();
+    const chooseBase=async(query,name)=>{
+      const input=owner.getByRole("combobox",{name:"Item Base"});
+      await input.click();await input.fill(query);
+      await owner.getByRole("option",{name}).first().click();
+    };
+    await chooseBase("longsword",/^Espada longa/i);
+    await owner.getByRole("button",{name:"Vicious (+1)",exact:true}).waitFor();
+    assert.equal(await owner.getByRole("button",{name:"Disruption (+2)",exact:true}).count(),0);
+    await chooseBase("club",/^Clava\s/);
+    await owner.getByRole("button",{name:"Disruption (+2)",exact:true}).click();
+    await owner.getByRole("button",{name:"Vicious (+1)",exact:true}).click();
+    const shopResponse=owner.waitForResponse(r=>r.url()===origin+"/api/characters/"+f.forgeBuildId+"/shop"&&r.request().method()==="POST");
+    await owner.getByRole("button",{name:/Comprar por/}).click();
+    const receipt=await shopResponse;assert.equal(receipt.status(),200,await receipt.text());
+    const purchased=await receipt.json();
+    assert(purchased.ledgerEntry.itemId.includes("--ab-ability-weap-disruption")&&purchased.ledgerEntry.itemId.includes("--ab-ability-weap-vicious"));
+    console.log("PASS Forja UI "+f.width+": Disruption oculto em espada, compra autêntica de clava com Vicious e Disruption.");
     await Promise.all([owner.context().close(),ally.context().close(),gm.context().close()]);
   }
   assert.equal(errors.length,0,errors.join("\n"));
