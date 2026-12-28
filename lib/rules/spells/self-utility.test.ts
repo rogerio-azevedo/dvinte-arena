@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { queryCharacterCatalog } from "@/lib/server/gm-copilot/character-catalog";
 import { generateCharacter } from "@/lib/game/generate-character";
 import { combatantFromBuild } from "@/lib/game/build-character";
 import { VERTICAL_HOP_ARENA_MAP } from "@/lib/game/arena-vertical-map";
@@ -93,4 +94,14 @@ test("sem consentimento implícito: target alheio, preparação ambígua e snaps
   expect(()=>applyAction(state,{type:"cast",actorId:id,targetId:id,spellId:"spell-jump"})).toThrow();
   delete c.equipmentJumpBonuses;expect(getLegalActions(state,id).some(a=>a.spellId==="spell-jump")).toBe(false);
   expect(()=>applyAction(state,{type:"cast",actorId:id,targetId:id,spellId:"spell-jump",preparedEntryId:c.preparedEntries!.find(e=>e.spellId==="spell-jump")!.entryId})).toThrow();
+});
+
+
+test("Utilitários pessoais permanecem referência no MCP global até homologação",()=>{
+  for(const id of ["spell-jump","remove-curse"]){
+    const all=queryCharacterCatalog({category:"spells",search:id,onlyExecutable:false,limit:20}) as {items:Array<{id:string;supportStatus:string;inCombatList:boolean;compendiumSupport:string}>};
+    expect(all.items.find(x=>x.id===id)).toMatchObject({supportStatus:"sheet-only",inCombatList:false,compendiumSupport:"reference"});
+    const playable=queryCharacterCatalog({category:"spells",search:id,onlyExecutable:true,limit:20}) as {items:Array<{id:string}>};
+    expect(playable.items.some(x=>x.id===id)).toBe(false);
+  }
 });

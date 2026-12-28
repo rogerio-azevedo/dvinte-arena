@@ -7558,8 +7558,8 @@ function resolveSpell(
   const spellTarget = state.combatants.find((c) => c.id === action.targetId);
   if(isInstantDeathSpellId(spell.id)&&(!spellTarget||!canTargetInstantDeathSpell(state,actor,spellTarget)||
     !hasCombatantLineOfEffect(state,actor,spellTarget)||!hasCombatantLineOfSight(state,actor,spellTarget)))throw new Error("Alvo indisponível para a magia.");
-  if(spell.id==="ray-of-exhaustion"&&(!spellTarget||spellTarget.team===actor.team||!isTargetableEnemy(spellTarget)||
-    (activeActionOptions?.isTargetDetectable&&!activeActionOptions.isTargetDetectable(actor,spellTarget,state))))throw new Error("Alvo indisponível para a magia.");
+  if(spell.id==="ray-of-exhaustion"&&(!spellTarget||spellTarget.team===actor.team||!isTargetableEnemy(spellTarget)||!canTargetInstantDeathSpell(state,actor,spellTarget)||
+    !hasCombatantLineOfEffect(state,actor,spellTarget)||!hasCombatantLineOfSight(state,actor,spellTarget)))throw new Error("Alvo indisponível para a magia.");
   if (isP7WavesSpellId(spell.id) && !p7WavesDirection(state, actor, action)) throw new Error("Escolha uma direção válida para o cone.");
   const rawEffectiveCl = viaAnyspell?.casterLevel ?? divineProgression?.casterLevel ?? opts.casterLevelOverride ?? actor.casterLevel;
   const effectiveCl = Math.max(1, rawEffectiveCl - activeNegativeLevels(actor));
@@ -9688,7 +9688,16 @@ function resolveSpellEffect(
     if(!hit)return;
     if(hasSpellImmunityAgainst(target,spell.id)||hasAntimagicSuppressionAt(state,target))return;
     const sr=effectiveSpellResistance(target,{inAntimagic:false});
-    const continuation=prepareRayExhaustionContinuation(state,{casterId:actor.id,targetId:target.id,castActionId:`ray:${state.interactiveRolls.nextSeq}:${state.round}:${state.rngState}:${state.log.length}`,occurrenceId:entry.entryId,cl,
+    // A defensive-cast receipt remains pending until its own resolver returns.
+    // Ignore only this exact paid cast in the read-only duration anchor snapshot.
+    // All unrelated blocking rolls/reactions and the actual queue remain intact.
+    const matchingDefense=state.interactiveRolls.pending.filter(req=>req.status==="pending"&&req.actorId===actor.id&&
+      req.continuation.kind==="combat-action-check"&&req.continuation.checkType==="defensive-cast"&&
+      req.continuation.action.spellId===spell.id&&req.continuation.action.targetId===target.id&&
+      (req.continuation.preparedEntryId??req.continuation.action.preparedEntryId)===entry.entryId);
+    const anchorState=matchingDefense.length===1?{...state,interactiveRolls:{...state.interactiveRolls,
+      pending:state.interactiveRolls.pending.filter(req=>req.id!==matchingDefense[0].id)}}:state;
+    const continuation=prepareRayExhaustionContinuation(anchorState,{casterId:actor.id,targetId:target.id,castActionId:`ray:${state.interactiveRolls.nextSeq}:${state.round}:${state.rngState}:${state.log.length}`,occurrenceId:entry.entryId,cl,
       dc:spellDc(castActor,3,spell.school),effectiveSpellLevel:3,slotCircle:entry.circle===4?4:3,extended:entry.circle===4,needsSr:sr>0});
     if(!continuation)return;
     const step=advanceRayExhaustionContinuation(continuation,{kind:"touch",passed:true});
@@ -12876,6 +12885,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         for (const enemy of enemies) {
           // Precise target only; never use the secret HP/DV threshold to decide which legal actions exist.
           if (isSingleConditionSpellId(def.id) && !canTargetSingleConditionSpell(state,actor,enemy)) continue;
+          if (def.id==="ray-of-exhaustion" && !canTargetInstantDeathSpell(state,actor,enemy)) continue;
           if (spellTargetEligibilityError(actor, enemy, def, cl, { cureConversion, inflictConversion, menuOnly: true })) continue;
           if (
             combatDistanceFeet(state, actor, enemy) <= rangeFeet &&

@@ -250,3 +250,31 @@ describe("P7 piloto Mesa GM — Raio da Exaustão",()=>{
     expect(result.combatants.find(c=>c.id===action.actorId)!.preparedEntries!.filter(e=>e.spellId===action.spellId&&e.spent).map(e=>e.entryId)).toEqual([entry.entryId]);
   });
 });
+
+it("Concentração defensiva legítima continua o Raio por RM/Fortitude sem perder a magia nem duplicar gasto",()=>{
+  const {state,entry,action}=fixture(5,100);
+  const caster=state.combatants.find(c=>c.id===action.actorId)!;
+  caster.concentration=26;
+  const enemy=target(state);enemy.position={x:3,y:2};
+  enemy.attacks=[{id:"bite",name:"Bite",kind:"melee",damage:"1d6",damageType:"piercing",critRange:20,critMultiplier:2,rangeIncrement:0,reachFeet:5,attackBonus:0,damageBonus:0}];
+  for(let seed=1;seed<10000;seed++){const r=restoreRng(seed);rollD20(r);if(rollD20(r)>=15&&rollD20(r)>1&&rollD20(r)>1){state.rngState=seed;break;}}
+  const defensive={...action,defensive:true as const};
+  expect(getLegalActions(state,action.actorId)).toContainEqual(defensive);
+  const pending=applyAction(state,defensive,opts);
+  const check=pending.interactiveRolls!.pending.find(r=>r.kind==="concentration")!;
+  expect(check).toBeDefined();
+  expect(pending.combatants.find(c=>c.id===action.actorId)!.preparedEntries!.find(e=>e.entryId===entry.entryId)?.spent).toBe(false);
+  const after=applyAction(pending,{type:"resolve-roll",actorId:action.actorId,rollRequestId:check.id},{nowMs:2000});
+  expect(after.combatants.find(c=>c.id===action.actorId)!.preparedEntries!.filter(e=>e.spent).map(e=>e.entryId)).toEqual([entry.entryId]);
+  const sr=after.interactiveRolls!.pending.find(r=>r.kind==="spell-resistance")!;
+  expect(sr).toBeDefined();
+  const fort=applyAction(after,{type:"resolve-roll",actorId:action.actorId,rollRequestId:sr.id},{nowMs:3000});
+  const save=fort.interactiveRolls!.pending.find(r=>r.kind==="save")!;
+  expect(save).toBeDefined();
+  const done=applyAction(fort,{type:"resolve-roll",actorId:action.targetId,rollRequestId:save.id},{nowMs:4000});
+  expect(target(done).conditions).toContain("fatigued");
+  expect(target(done).hp).toBe(100);
+  const retry=applyAction(done,{type:"resolve-roll",actorId:action.targetId,rollRequestId:save.id},{nowMs:4100});
+  expect(retry.rngState).toBe(done.rngState);
+  expect(target(retry).activeEffects).toEqual(target(done).activeEffects);
+});

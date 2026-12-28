@@ -146,7 +146,8 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
   const searchFolded = filter.search ? foldSearchText(filter.search) : "";
   const allSpells = getSpellShard();
   // Scoped Mesa-only pilot is not a generally executable MCP spell.
-  const executableSpellsCount = allSpells.filter((s) => s.id !== "ray-of-exhaustion" && isSpellRuntimeExecutable(s.id)).length;
+  const scopedUtilityOrRay = (id:string) => ["ray-of-exhaustion","spell-jump","remove-curse"].includes(id);
+  const executableSpellsCount = allSpells.filter((s) => !scopedUtilityOrRay(s.id) && isSpellRuntimeExecutable(s.id)).length;
   const canonicalShopItems = getCanonicalShopCatalog().filter((item) => item.purchasable);
 
   const header = {
@@ -483,8 +484,8 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
     const filtered = allSpells
       .map((s) => {
         const scopedRayPilot = s.id === "ray-of-exhaustion";
-        const executable = !scopedRayPilot && isSpellRuntimeExecutable(s.id);
-        const inArenaList = !scopedRayPilot && ARENA_SPELL_IDS.has(s.id);
+        const executable = !scopedUtilityOrRay(s.id) && isSpellRuntimeExecutable(s.id);
+        const inArenaList = !scopedUtilityOrRay(s.id) && ARENA_SPELL_IDS.has(s.id);
         const levelForClass = classListId ? s.levelsByList[classListId] : undefined;
         return {
           id: s.id,
@@ -496,7 +497,7 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
           ...(levelForClass !== undefined ? { circleForClass: levelForClass } : {}),
           supportStatus: (executable ? "executable" : "sheet-only") as EngineSupportTier,
           inCombatList: inArenaList,
-          ...(scopedRayPilot ? { executionScopePt: "Somente piloto Mesa GM: preparo de Mago C3 ou Estender C4, P3 habilitado; ainda em homologação." } : {}),
+          ...(scopedRayPilot ? { executionScopePt: "Somente piloto Mesa GM: preparo de Mago C3 ou Estender C4, P3 habilitado; ainda em homologação." } : scopedUtilityOrRay(s.id) ? {executionScopePt: "Piloto pessoal de combate; outros alvos e MCP aguardam homologação."} : {}),
           compendiumSupport: s.support,
           castingTimePt: s.castingTimePt,
           rangeTextPt: s.range.textPt,

@@ -12,3 +12,5 @@ Base integrada `6f40b6b5` (7 magias anteriores + Draconic Polymorph). Candidato 
 - Compêndio mantém os **617 verbetes e 122 selos automated/partial** sem alteração de artefatos gerados; os dois novos IDs permanecem Consulta, 172 registros de combate / 177 auditados / 167 executáveis (5 bloqueios obrigatórios), conforme contagem esperada e testes atualizados, não nova homologação.
 
 No Mac não foram executados tests, TS, build ou PG, conforme coordenação. Apenas revisão estática e diff-check.
+
+Integração combinada com Raio: contagens esperadas 173 rotas / 178 auditadas / 168 executáveis no motor; os três pilotos ficam fora dos executáveis do MCP global (165). Catálogo permanece com 617 verbetes, selos inalterados. As competências de equipamento mantêm a regra masterwork/aprimoramento anterior; nenhuma promoção de selo. QA Cloud pendente.
