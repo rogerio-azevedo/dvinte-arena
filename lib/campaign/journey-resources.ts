@@ -28,6 +28,7 @@ import type {
   TemporaryHpSource,
 } from "@/lib/rules/types";
 import type { CampaignSaveV1 } from "./types";
+import { settleStoryJourneySacrifice } from "./sanctified-clock/story-host";
 
 export const JOURNEY_RESOURCES_VERSION = 1 as const;
 export type JourneyResourcesVersion = typeof JOURNEY_RESOURCES_VERSION;
@@ -1396,6 +1397,8 @@ export function advanceJourneyGameTime(
   if (delta <= 0) return save;
 
   const nextClock = advanceJourneyClock(save.journeyClock, delta);
+  const sacrificeCommandId = options?.ledgerKey ?? `journey-clock:${save.revision}:${save.journeyClock?.elapsedSeconds ?? 0}:${delta}`;
+  const sacrifice = settleStoryJourneySacrifice(save, delta, timestamp, sacrificeCommandId);
   const nextVitals: Record<string, HeroVitals> = save.partyVitals
     ? structuredClone(save.partyVitals)
     : {};
@@ -1403,7 +1406,7 @@ export function advanceJourneyGameTime(
   for (const hero of save.party) {
     const existing = nextVitals[hero.id];
     if (!existing) continue;
-    nextVitals[hero.id] = advanceHeroVitalsGameTime(existing, delta, timestamp, {
+    nextVitals[hero.id] = sacrifice?.vitals[hero.id] ?? advanceHeroVitalsGameTime(existing, delta, timestamp, {
       heroLevel: hero.level,
     });
     nextVitals[hero.id]!.maxHpSnapshot = computeUnbuffedBaseMaxHp(hero);
@@ -1417,14 +1420,18 @@ export function advanceJourneyGameTime(
         prepByHero: clearAuthoritativePrepWindows(baseResources.prepByHero),
       }
     : baseResources;
-  const nextResources = options?.ledgerKey
-    ? appendLedgerEntry(adjustedResources, {
-        key: options.ledgerKey,
+  const resourcesWithSacrifice = (sacrifice?.events ?? []).reduce(
+    (state, event) => appendLedgerEntry(state, { ...event, kind: "out-of-combat" }),
+    adjustedResources,
+  );
+  const nextResources = options?.ledgerKey || sacrifice
+    ? appendLedgerEntry(resourcesWithSacrifice, {
+        key: sacrificeCommandId,
         atSeconds: nextClock.elapsedSeconds,
-        kind: options.ledgerKind ?? "travel",
-        summaryPt: options.summaryPt ?? `Tempo avançado em ${Math.floor(delta / 60)} min.`,
+        kind: options?.ledgerKind ?? "travel",
+        summaryPt: options?.summaryPt ?? `Tempo avançado em ${Math.floor(delta / 60)} min.`,
       })
-    : adjustedResources;
+    : resourcesWithSacrifice;
 
   return {
     ...save,

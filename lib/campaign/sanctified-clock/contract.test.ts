@@ -59,3 +59,42 @@ test("self expiry and STR zero uses canonical paralysis/helpless; dead caster no
  expect(dead.events).toEqual([]);
  expect(dead.vitals.caster.abilityDamage).toEqual({str:9});
 });
+
+test("Story shared advanceJourneyGameTime persists real deterministic d3, clock and receipt together, replay/reload keeps once", async()=>{
+ const {advanceJourneyGameTime}=await import("../journey-resources");
+ const {createInitialCampaignSave,parseCampaignSave}=await import("../storage");
+ const f=fixture();
+ const party=f.members.map(m=>({...generateCharacter({classId:m.build.classId,level:13,seed:m.build.id==="caster"?1302:1301}),id:m.build.id}));
+ const save={...createInitialCampaignSave(party,timestamp),partyVitals:Object.fromEntries(f.members.map(m=>[m.build.id,m.vitals]))};
+ const before=structuredClone(save);
+ const input={ledgerKey:"travel:luminous",summaryPt:"Marcha"};
+ const first=advanceJourneyGameTime(save,120,timestamp,input);
+ expect(first.journeyClock?.elapsedSeconds).toBe(120);
+ const damage=first.partyVitals?.caster?.abilityDamage?.str??0;
+ expect(damage).toBeGreaterThanOrEqual(2);expect(damage).toBeLessThanOrEqual(4);
+ expect(first.partyVitals?.target?.activeEffects).toEqual([]);
+ expect(first.partyVitals?.target?.currentHp).toBe(17);
+ expect(first.partyVitals?.caster?.spentPreparedEntryIds).toEqual(["exact-spent"]);
+ const logs=first.journeyResources?.ledger.filter(e=>e.key.startsWith("sanctified:"))??[];
+ expect(logs).toHaveLength(1);expect(logs[0]).toMatchObject({atSeconds:60});
+ expect(logs[0].summaryPt).toContain(`1d3 = ${damage-1}`);
+ expect(advanceJourneyGameTime(save,120,"2026-12-28T10:00:00Z",input).partyVitals?.caster?.abilityDamage?.str).toBe(damage);
+ const reloaded=parseCampaignSave(JSON.stringify(first)).save;
+ expect(reloaded.partyVitals?.caster?.abilityDamage?.str).toBe(damage);
+ expect(advanceJourneyGameTime(reloaded,120,timestamp,input)).toBe(reloaded);
+ expect(save).toEqual(before);
+ // Hidden authority metadata must not be logged through public Story ledger.
+ f.effect.sourceHiddenFromPlayers=true;
+ expect(()=>advanceJourneyGameTime(save,120,timestamp,input)).toThrow(/revisão do Mestre/);
+});
+
+test("Story clock preserves whole-hour nonlethal recovery even splitting at spell expiry",async()=>{
+ const {advanceJourneyGameTime}=await import("../journey-resources");
+ const {createInitialCampaignSave}=await import("../storage");
+ const f=fixture();f.casterVitals.nonlethalDamage=20;
+ const party=f.members.map(m=>({...generateCharacter({classId:m.build.classId,level:13,seed:m.build.id==="caster"?1302:1301}),id:m.build.id}));
+ const save={...createInitialCampaignSave(party,timestamp),partyVitals:Object.fromEntries(f.members.map(m=>[m.build.id,m.vitals]))};
+ const result=advanceJourneyGameTime(save,3600,timestamp,{ledgerKey:"travel:hour"});
+ expect(result.partyVitals?.caster?.nonlethalDamage).toBe(7);
+ expect(result.partyVitals?.caster?.currentHp).toBe(19);
+});
