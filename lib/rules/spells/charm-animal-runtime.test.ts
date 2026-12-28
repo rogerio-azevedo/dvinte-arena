@@ -1,6 +1,6 @@
 import {expect,test} from "vitest";
 import {generateCharacter} from "@/lib/game/generate-character";
-import {combatantFromBuild} from "@/lib/game/build-character";
+import {combatantFromBuild,hasArenaSpellList,validateBuild} from "@/lib/game/build-character";
 import {makeCombatant} from "../combat/factory";
 import {applyAction,getLegalActions,startCombat} from "../combat/engine";
 import {createInteractiveRollsState} from "../interactive-rolls/core";
@@ -54,4 +54,8 @@ test("RM failure stops before Will and no friendship, exact slot only",()=>{
 
 test("successful Will prevents charm after the exact preparation is spent",()=>{
  const f=fixture(0);f.state.rngState=seedFor([20]);let s=applyAction(f.state,f.action,{nowMs:1000});const will=s.interactiveRolls!.pending[0]!;expect(will.kind).toBe("save");s=applyAction(s,{type:"resolve-roll",actorId:animalId,rollRequestId:will.id},{nowMs:1200});expect(getActiveMentalInfluenceEffect(s,get(s,animalId))).toBeNull();expect(get(s,casterId).preparedEntries!.filter(e=>e.spellId===id&&e.spent).map(e=>e.entryId)).toEqual([f.entries[1]!.entryId]);
+});
+
+test("Charm Animal divine list does not activate incomplete legacy Arena suggestions",()=>{
+ for(const classId of ["druid","ranger"]){expect(hasArenaSpellList(classId)).toBe(false);for(let level=1;level<=20;level++){const b=generateCharacter({classId,level,seed:17*level});expect(b.spells).toEqual([]);expect(validateBuild(b)).toEqual([]);}}
 });

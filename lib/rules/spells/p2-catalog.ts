@@ -385,7 +385,9 @@ export const P2_SPELLS: SpellDef[] = [
     descriptors: ["mind-affecting"],
     support: "reference",
     description: "Alcance Curto · 1 hora/NC · Vontade anula (+5 se ameaçado/atacado) · RM: Sim. Animal NPC sem dono torna-se amistoso sem transferir controle; quebra sob ameaça/ataque. Consulta até QA real.",
-    classes: ["druid", "ranger"],
+    // Legacy Arena lists cover only wizard/sorcerer/cleric; real divine
+    // preparation uses levelsByList, never activates a one-spell legacy list.
+    classes: [],
     levelsByList: { druid: 1, ranger: 1 },
     components: { verbal: true, somatic: true, material: false },
   },
