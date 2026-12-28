@@ -129,6 +129,8 @@ const P6_BUFFS_SPELL_SET = new Set<string>(P6_BUFFS_RUNTIME_SPELL_IDS);
 const P6_DEFENSE_SPELL_SET = new Set<string>(P6_DEFENSE_RUNTIME_SPELL_IDS);
 
 const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
+  "spell-jump": "Motor de combate: autoaplicação em forma natural e ficha atualizada, melhoria +10/+20/+30 em Saltar, 1 min/NC. Consulta até QA de hosts; toque alheio, RM/consentimento de terceiros, itens, exploração e formas especiais pendentes.",
+  "remove-curse": "Motor de combate: autoaplicação, só efeito explícito isCurse/removableByRemoveCurse de criatura; não afeta itens, maldições especiais ou contramágica. Consulta até QA de hosts; toque alheio, RM/consentimento de terceiros, exploração e MCP pendentes.",
   "daze-monster": "Combate: alvo único vivo até 6 DV estruturados, Vontade/RM, pasmo de uma rodada ancorada. Sem efeito em alvos imunes; exploração, browser/PG e AMF contínua pendentes.",
   "power-word-blind": "Combate: alvo único; cegueira por PV atuais (≤50 permanente; 51–100 1d4+1 min; 101–200 1d4+1 rodadas), RM, sem TR. Browser/PG e AMF contínua pendentes.",
   "power-word-stun": "Combate: alvo único; atordoamento por PV atuais (≤50 4d4; 51–100 2d4; 101–150 1d4 rodadas), RM, sem TR. Browser/PG e AMF contínua pendentes.",
@@ -523,6 +525,7 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
           : ["lib/rules/spells/p0-runtime-contract.test.tsx"],
   );
   if(canonical==="finger-of-death"||canonical==="power-word-kill")evidenceTests.add("lib/rules/spells/instant-death.test.ts");
+  if(canonical==="spell-jump"||canonical==="remove-curse")evidenceTests.add("lib/rules/spells/self-utility.test.ts");
   if (canonical === "flame-strike") {
     evidenceTests.add("lib/rules/spells/r2-damage/r2-damage.test.ts");
     evidenceTests.add("lib/rules/spells/r2-damage/r2-runtime-integration.test.tsx");
@@ -575,7 +578,7 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
       story: canonical === "ray-of-exhaustion" ? "reference" : combatSurfaceStatus,
       gmMesaCombat: canonical === "find-traps" ? "reference" : combatSurfaceStatus,
       gmMesaExploration: explorationStatus,
-      mcpCopilot: ["ray-of-exhaustion", "find-traps", "expeditious-retreat", "false-life", "daze-monster", "power-word-blind", "power-word-stun"].includes(canonical) ? "reference" : combatSurfaceStatus,
+      mcpCopilot: ["ray-of-exhaustion", "find-traps", "expeditious-retreat", "false-life", "daze-monster", "power-word-blind", "power-word-stun", "spell-jump", "remove-curse"].includes(canonical) ? "reference" : combatSurfaceStatus,
       grimoire: "automated",
     },
     ...(priorityIngress ? { verifiedPriorityIngress: priorityIngress } : {}),

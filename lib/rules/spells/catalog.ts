@@ -1,3 +1,4 @@
+import { SELF_UTILITY_SPELLS } from "./self-utility-catalog";
 import { getLegacySpellFromCompendium } from "@/lib/data/compendium/adapters";
 import { resolveCompendiumEntry } from "@/lib/data/compendium/query";
 import {INSTANT_DEATH_SPELLS} from "./instant-death-catalog";
@@ -326,6 +327,7 @@ const VISION_SPELLS: SpellDef[] = [
 /** Todas as magias executadas pelo motor derivam do compêndio SRD 3.5 + magias de visão/iluminação, voo e lotes P1A+. */
 export const SPELLS: SpellDef[] = [
   ...ENGINE_SPELL_IDS.map((id) => getLegacySpellFromCompendium(id)),
+  ...SELF_UTILITY_SPELLS,
   ...["expeditious-retreat", "false-life", "daze-monster", "power-word-blind", "power-word-stun"].map((id) => getLegacySpellFromCompendium(id)),
   ...VISION_SPELLS,
   ...FLIGHT_SPELLS,

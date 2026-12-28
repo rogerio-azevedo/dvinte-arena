@@ -1670,6 +1670,7 @@ export function combatantFromBuild(
     }
   }
   if (loadout.speedBonus > 0) combatant.equipmentSpeedBonus = loadout.speedBonus;
+  combatant.equipmentJumpBonuses = { ...loadout.jumpItemBonuses };
   if (loadout.naturalAttackEnhancement > 0) {
     setCombatantNaturalAttackEnhancement(combatant, loadout.naturalAttackEnhancement);
   }

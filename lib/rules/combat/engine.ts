@@ -1,3 +1,5 @@
+import { isSelfUtilitySpellId } from "../spells/self-utility-catalog";
+import { jumpEnhancementAtCasterLevel, isVerifiedCreatureCurseRemovable, hasVerifiedJumpItemBreakdown } from "../spells/self-utility";
 import { applySingleConditionSpell, singleConditionSpellCanAffect, powerWordDuration, isSingleConditionSpellId } from "../spells/single-condition-spells";
 import {isInstantDeathSpellId} from "../spells/instant-death-catalog";
 import {canTargetInstantDeath,instantDeathImmunity,instantDeathSaveContext,resolveInstantDeathSave,type InstantDeathSaveContinuation} from "../spells/instant-death";
@@ -6357,6 +6359,11 @@ function spellTargetEligibilityError(
 ): string | null {
   const effect = getSpellEffect(spell.id);
   if (!effect) return null;
+  if(isSelfUtilitySpellId(spell.id)){
+    if(actor.id!==target.id)return "Este piloto aceita apenas autoaplicação.";
+    if(spell.id==="spell-jump"&&(!hasVerifiedJumpItemBreakdown(actor)||actor.activeTransformation||actor.meldedEquipment))
+      return "Salto requer a ficha de equipamento atualizada e a forma natural neste piloto.";
+  }
   if (isR2InflictMassSpellId(spell.id)) {
     return inflictMassSingleTargetEligibilityError(actor, target, spell, {
       inflictConversion: opts.inflictConversion,
@@ -7403,6 +7410,17 @@ function resolveSpell(
 ): void {
   if (!action.spellId) throw new Error("Magia não informada");
   const baseSpell = getSpell(action.spellId);
+  if(isSelfUtilitySpellId(baseSpell.id)){
+    if((action.targetId&&action.targetId!==actor.id)||action.targetIds?.length||hasAntimagicSuppressionAt(state,actor))throw Error("Conjuração pessoal indisponível.");
+    if(baseSpell.id==="spell-jump"&&(!hasVerifiedJumpItemBreakdown(actor)||actor.activeTransformation||actor.meldedEquipment))throw Error("Salto exige forma natural e ficha atualizada.");
+    if(action.preparedEntryId){
+      const source=actor.preparedEntries?.find(e=>e.entryId===action.preparedEntryId);
+      if(!source||source.viaAnyspell||source.preparedMetamagic)throw Error("Fonte especial de magia não homologada neste piloto.");
+    }
+    if(!opts.skipSpend&&hasAuthoritativePreparedEntries(actor)&&!action.preparedEntryId&&
+       (actor.preparedEntries??[]).filter(e=>e.executable&&!e.spent&&canonicalizeSpellId(e.spellId)===baseSpell.id).length!==1)
+      throw Error("Selecione a preparação exata da magia.");
+  }
   if (action.continueCast) {
     const pending = actor.pendingSpellCast;
     if (
@@ -8745,6 +8763,7 @@ function resolveSpellEffect(
         ...(effect.refBonus ? { refBonus: effect.refBonus } : {}),
         ...(effect.speedBonus ? { speedBonus: effect.speedBonus } : {}),
         ...(effect.speedBonusLandOnly ? { speedBonusLandOnly: true } : {}),
+        ...(spell.id==="spell-jump" ? {jumpEnhancementBonus:jumpEnhancementAtCasterLevel(cl)} : {}),
         ...(effect.extraAttack ? { extraAttack: true } : {}),
         ...(effect.extraMeleeAttack ? { extraMeleeAttack: true } : {}),
         ...(effect.fastHealing ? { fastHealing: effect.fastHealing } : {}),
@@ -10264,6 +10283,16 @@ function resolveSpellEffect(
   }
 
   if (effect.kind === "cleanse") {
+    if(spell.id==="remove-curse"){
+      if((action.targetId&&action.targetId!==actor.id)||hasAntimagicSuppressionAt(state,actor))return;
+      const removed=(actor.activeEffects??[]).filter(isVerifiedCreatureCurseRemovable);
+      if(removed.length){
+        const ids=new Set(removed.map(e=>e.id));actor.activeEffects=(actor.activeEffects??[]).filter(e=>!ids.has(e.id));
+        buildP1bHooks().onEffectsRemovedFn(state,actor,removed,rng);
+      }
+      log(state,{type:"info",actorId:actor.id,targetId:actor.id,message:removed.length?`${actor.name} remove maldição elegível.`:`${spell.name} não produz efeito adicional.`});
+      return;
+    }
     if (effect.p1bMechanic) {
       const target = state.combatants.find((c) => c.id === action.targetId) ?? actor;
       // Remove Paralysis has multiple targets and checks SR individually inside its resolver.
@@ -10599,7 +10628,7 @@ function resolveHopUp(state: CombatState, actor: Combatant, action: CombatAction
   if (!edge || !canPerformHop(state, actor, edge)) throw new Error("Salto curto indisponível");
   const from = { ...actor.position };
   const to = parseCellKey(edge.to, state.map)!;
-  const bonus = jumpModifier(actor);
+  const bonus = jumpModifier(actor,{inAntimagic:hasAntimagicSuppressionAt(state,actor)});
   const roll = rollD20(rng);
   const total = roll + bonus;
   const success = total >= HOP_UP_DC;
@@ -10653,7 +10682,7 @@ function resolveJumpDown(state: CombatState, actor: Combatant, action: CombatAct
   const to = parseCellKey(edge.to, state.map)!;
   const height = elevationAt(state.map, from) - elevationAt(state.map, to);
   const protectedFall = jumpDownFeatherFall(state, actor, edge);
-  const bonus = jumpModifier(actor);
+  const bonus = jumpModifier(actor,{inAntimagic:hasAntimagicSuppressionAt(state,actor)});
   const roll = protectedFall ? undefined : rollD20(rng);
   const total = roll === undefined ? undefined : roll + bonus;
   const success = protectedFall || (total ?? 0) >= JUMP_DOWN_DC;
@@ -10728,7 +10757,7 @@ function resolveLongJump(state: CombatState, actor: Combatant, action: CombatAct
       !edge || !canPerformLongJump(state, actor, edge)) throw new Error("Salto horizontal indisponível");
   const lane = longJumpLane(state.map, actor, edge)!;
   const dc = longJumpDc(state, actor, edge);
-  const bonus = jumpModifier(actor), roll = rollD20(rng), total = roll + bonus;
+  const bonus = jumpModifier(actor,{inAntimagic:hasAntimagicSuppressionAt(state,actor)}), roll = rollD20(rng), total = roll + bonus;
   const success = total >= dc;
   // A distância possível em falha usa a metade do total sem corrida. A faixa
   // apoiada permite pouso curto, sem simular agarrar borda ou queda em abismo.
@@ -11333,7 +11362,7 @@ function resolveItem(state: CombatState, actor: Combatant, action: CombatAction,
   if (item.kind === "potion" || item.kind === "scroll" || item.kind === "wand") {
     if (!item.spellId) throw new Error("Consumível mágico sem efeito executável");
     const spell = getSpell(item.spellId);
-    if(isInstantDeathSpellId(spell.id))throw Error("Esta magia por item aguarda homologação.");
+    if(isInstantDeathSpellId(spell.id)||isSelfUtilitySpellId(spell.id))throw Error("Esta magia por item aguarda homologação.");
     if(isSingleConditionSpellId(spell.id)&&!canTargetSingleConditionSpell(state,actor,state.combatants.find(c=>c.id===action.targetId)))
       throw Error("Ação ilegal para o estado atual ou bloqueada pelas regras de visão/terreno.");
     if (item.kind === "potion") {
@@ -12598,7 +12627,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       const seenItemKeys = new Set<string>();
       const pushConsumableActions = (item: CombatConsumable) => {
         const key = `${item.instanceId ?? ""}:${item.itemId}`;
-        if (seenItemKeys.has(key) || item.charges <= 0 || (item.spellId&&isInstantDeathSpellId(canonicalizeSpellId(item.spellId)))) return;
+        if (seenItemKeys.has(key) || item.charges <= 0 || (item.spellId&&(isInstantDeathSpellId(canonicalizeSpellId(item.spellId))||isSelfUtilitySpellId(canonicalizeSpellId(item.spellId))))) return;
         seenItemKeys.add(key);
         const base = {
           type: "use-item" as const,
@@ -12785,6 +12814,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       inflictConversion = false,
     ) => {
       const spellId = canonicalizeSpellId(rawSpellId);
+      if(isSelfUtilitySpellId(spellId)&&hasAntimagicSuppressionAt(state,actor))return;
       if (!isSpellCastActionExecutable(spellId)) return; // polymorph usa rota transform; Anyspell/glossário/consulta não são cast
       let def;
       try {
@@ -12912,7 +12942,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         for (const entry of actor.preparedEntries!) {
           if (!entry.executable || entry.spent || entry.viaAnyspell || entry.preparedMetamagic) continue;
           const spellId = canonicalizeSpellId(entry.spellId);
-          if(isInstantDeathSpellId(spellId)){pushCastActionsForSpell(spellId,defensive,entry.entryId);continue;}
+          if(isInstantDeathSpellId(spellId)||isSelfUtilitySpellId(spellId)){pushCastActionsForSpell(spellId,defensive,entry.entryId);continue;}
           if(spellId==="ray-of-exhaustion") {pushCastActionsForSpell(spellId,defensive,entry.entryId);continue;}
           if (seenNormal.has(spellId) || !isSpellCastActionExecutable(spellId)) continue;
           seenNormal.add(spellId);
@@ -12928,7 +12958,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       }
       if (hasPreparedEntries) {
         for (const entry of actor.preparedEntries!) {
-          if ((!entry.viaAnyspell && !entry.preparedMetamagic) || entry.spent || !entry.executable) continue;
+          if ((!entry.viaAnyspell && !entry.preparedMetamagic) || entry.spent || !entry.executable || isSelfUtilitySpellId(canonicalizeSpellId(entry.spellId))) continue;
           pushCastActionsForSpell(entry.spellId, defensive, entry.entryId);
         }
         // Threatened conversion is intentionally defensive only until the engine's
@@ -14772,6 +14802,9 @@ function applyActionImpl(
 
   const actor = currentActor(next);
   if (action.actorId !== actor.id) throw new Error("Não é o turno deste combatente");
+  if(action.spellId&&isSelfUtilitySpellId(canonicalizeSpellId(action.spellId))&&
+    (action.type==="artifact-cast"||(action.type==="cast"&&((action.targetId&&action.targetId!==actor.id)||action.targetIds?.length||hasAntimagicSuppressionAt(next,actor)))))
+    throw Error("Conjuração pessoal indisponível.");
   if(action.spellId&&isInstantDeathSpellId(canonicalizeSpellId(action.spellId))&&
      (action.type==="artifact-cast"||(action.type==="cast"&&!canTargetInstantDeathSpell(next,actor,next.combatants.find(c=>c.id===action.targetId)))))
     throw Error("Ação ilegal para o estado atual ou bloqueada pelas regras de visão/terreno.");
@@ -15278,7 +15311,8 @@ function applyActionImpl(
     const blocked = spellMandatoryResourceBlockReason(normalizedAction.spellId);
     if (blocked) throw new Error(blocked);
   }
-  if(normalizedAction.type==="cast"&&normalizedAction.spellId&&isInstantDeathSpellId(normalizedAction.spellId)&&hasAuthoritativePreparedEntries(actor)&&!normalizedAction.preparedEntryId){
+  if(normalizedAction.type==="cast"&&normalizedAction.spellId&&isSelfUtilitySpellId(normalizedAction.spellId)&&!normalizedAction.targetId)normalizedAction.targetId=actor.id;
+  if(normalizedAction.type==="cast"&&normalizedAction.spellId&&(isInstantDeathSpellId(normalizedAction.spellId)||isSelfUtilitySpellId(normalizedAction.spellId))&&hasAuthoritativePreparedEntries(actor)&&!normalizedAction.preparedEntryId){
     const matching=actor.preparedEntries!.filter(e=>!e.spent&&e.executable&&!e.viaAnyspell&&!e.preparedMetamagic&&canonicalizeSpellId(e.spellId)===normalizedAction.spellId);
     if(matching.length!==1)throw new Error("Escolha o espaço de magia preparada exato.");
     normalizedAction.preparedEntryId=matching[0].entryId;
@@ -16559,7 +16593,7 @@ function tryEnqueueActivePlayerCheck(
     if (!edge) return false;
     // Queda Suave em descida voluntária não requer rolagem (determinístico)!
     if (action.type === "jump-down" && jumpDownFeatherFall(state, actor, edge)) return false;
-    const bonus = jumpModifier(actor);
+    const bonus = jumpModifier(actor,{inAntimagic:hasAntimagicSuppressionAt(state,actor)});
     const dc =
       action.type === "hop-up"
         ? HOP_UP_DC

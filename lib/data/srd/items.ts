@@ -5,7 +5,7 @@ import {
   typedBonusesToLegacyItemBonuses,
 } from "@/lib/data/compendium/adapters";
 import { parseLegacyComposedId } from "@/lib/data/compendium/aliases";
-import type { InventoryItemInstance } from "@/lib/data/compendium/schema";
+import type { BonusType, InventoryItemInstance } from "@/lib/data/compendium/schema";
 import type { Ability, GearKey } from "@/lib/rules/types";
 import {
   ARMOR_DRAGONSHAPE_BASE_ARMOR_BONUS,
@@ -45,7 +45,7 @@ export type ItemSlot =
 export type ItemBonus =
   | { kind: "armor" | "shield" | "natural" | "deflection" | "resistance" | "speed" | "enhancement" | "masterwork"; amount: number }
   | { kind: "ability"; ability: Ability; amount: number }
-  | { kind: "skill"; skillId: string; amount: number };
+  | { kind: "skill"; skillId: string; amount: number; bonusType?: BonusType };
 
 export interface CatalogItemSpecialProperties {
   freedomOfMovement?: boolean;
@@ -334,6 +334,7 @@ export interface Loadout {
   resistance: number;
   speedBonus: number;
   skills: Record<string, number>;
+  jumpItemBonuses: import("@/lib/rules/spells/self-utility").JumpItemBonusBreakdown;
   weaponAttack: number;
   weaponDamage: number;
   /** Bônus de aprimoramento em ataques naturais e golpes desarmados (ex.: Amuleto dos Punhos Poderosos +1..+5). */
@@ -381,6 +382,7 @@ export function resolveLoadout(build: {
 
   const abilities: Partial<Record<Ability, number>> = {};
   const skills: Record<string, number> = {};
+  let jumpItemEnhancement = 0, jumpItemOther = 0;
   let natural = 0;
   let deflection = 0;
   let resistance = 0;
@@ -406,6 +408,10 @@ export function resolveLoadout(build: {
         abilities[bonus.ability] = Math.max(abilities[bonus.ability] ?? 0, bonus.amount);
       } else if (bonus.kind === "skill") {
         skills[bonus.skillId] = Math.max(skills[bonus.skillId] ?? 0, bonus.amount);
+        if(bonus.skillId==="jump") {
+          if(bonus.bonusType===undefined||bonus.bonusType==="enhancement")jumpItemEnhancement=Math.max(jumpItemEnhancement,bonus.amount);
+          else jumpItemOther=Math.max(jumpItemOther,bonus.amount);
+        }
       } else if (bonus.kind === "natural") natural = Math.max(natural, bonus.amount);
       else if (bonus.kind === "deflection") deflection = Math.max(deflection, bonus.amount);
       else if (bonus.kind === "resistance") resistance = Math.max(resistance, bonus.amount);
@@ -506,6 +512,7 @@ export function resolveLoadout(build: {
     resistance,
     speedBonus,
     skills,
+    jumpItemBonuses:{enhancement:jumpItemEnhancement,other:jumpItemOther,included:skills.jump??0},
     weaponAttack: Math.max(bonusAmount(weaponItem, "enhancement"), bonusAmount(weaponItem, "masterwork")),
     weaponDamage: bonusAmount(weaponItem, "enhancement"),
     naturalAttackEnhancement,

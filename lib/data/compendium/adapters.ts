@@ -84,7 +84,7 @@ export function typedBonusesToLegacyItemBonuses(bonuses: readonly TypedBonus[]):
     if (bonus.target === "ability" && bonus.ability) {
       result.push({ kind: "ability", ability: bonus.ability, amount: bonus.amount });
     } else if (bonus.target === "skill" && bonus.skillId) {
-      result.push({ kind: "skill", skillId: bonus.skillId, amount: bonus.amount });
+      result.push({ kind: "skill", skillId: bonus.skillId, amount: bonus.amount, ...(bonus.skillId==="jump"?{bonusType:bonus.bonusType}:{}) });
     } else if (bonus.target === "speed") {
       result.push({ kind: "speed", amount: bonus.amount });
     } else if (bonus.target === "save" && bonus.bonusType === "resistance") {

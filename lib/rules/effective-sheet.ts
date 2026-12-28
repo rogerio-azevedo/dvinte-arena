@@ -1024,6 +1024,7 @@ function resolveEffectAffectedFields(eff: ActiveEffect): string[] {
     fields.push("Imunidades");
   }
   if (eff.skillBonus) fields.push("Perícias");
+  if (eff.jumpEnhancementBonus) fields.push("Saltar");
   if (eff.abilityCheckBonus) fields.push("Testes de Atributo");
   if (eff.speedBonus || eff.slowed || eff.grantsFlight) {
     fields.push("Deslocamento");
@@ -1107,6 +1108,7 @@ function inferEffectPolarity(eff: ActiveEffect): "positive" | "negative" | "neut
     Boolean(eff.grantsFearImmunity) ||
     Boolean(eff.grantsFreedomOfMovement) ||
     (eff.skillBonus ?? 0) > 0 ||
+    (eff.jumpEnhancementBonus ?? 0) > 0 ||
     (eff.abilityCheckBonus ?? 0) > 0 ||
     Boolean(eff.spellImmunitySpellIds?.length) ||
     Boolean(eff.makesWeaponMagical) ||
@@ -1210,6 +1212,7 @@ function buildEffectDescriptionPt(eff: ActiveEffect): string {
   if (eff.grantsDeathWard) parts.push("imune a efeitos de morte, dreno e energia negativa");
   if (eff.grantsFearImmunity) parts.push("imune a efeitos de medo");
   if (eff.skillBonus) parts.push(`perícias ${formatSigned(eff.skillBonus)}`);
+  if (eff.jumpEnhancementBonus) parts.push(`Saltar ${formatSigned(eff.jumpEnhancementBonus)} (melhoria; não acumula)`);
   if (eff.abilityCheckBonus) parts.push(`testes de atributo ${formatSigned(eff.abilityCheckBonus)}`);
   if (eff.conBonusHpGranted) parts.push(`+${eff.conBonusHpGranted} PV reais por CON (reversíveis)`);
   if (eff.grantsFreedomOfMovement) parts.push("movimentação livre (imune a paralisia, teia, lentidão e agarrar)");

@@ -967,6 +967,8 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     roundsPerCl: 100,
     p1aMechanic: "stoneskin",
   },
+  "spell-jump": { kind:"buff",effectId:"spell:spell-jump",label:"Salto",roundsPerCl:10,bonusType:"enhancement" },
+  "remove-curse": {kind:"cleanse",label:"Remover Maldição",clearsConditions:[]},
   "expeditious-retreat": {
     kind: "buff", effectId: "spell:expeditious-retreat", label: "Recuo Acelerado",
     roundsPerCl: 10, bonusType: "enhancement", speedBonus: 30, speedBonusLandOnly: true,

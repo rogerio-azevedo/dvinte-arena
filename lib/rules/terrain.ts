@@ -15,6 +15,7 @@ import {
 import { effectiveAbilityBreakdown } from "./ability-breakdown";
 import { effectiveSpeedBreakdown } from "./stat-breakdowns";
 import { hasFeat } from "./combat/feats";
+import { jumpSpellNetBonus } from "./spells/self-utility";
 import type {
   ArenaMap,
   AttackKind,
@@ -1668,14 +1669,14 @@ export const HOP_UP_COST_FEET = 10;
 export const HOP_UP_DC = 10;
 
 /** Ficha já contém FOR/ranks/penalidade de armadura/raça/itens/talentos; ajuste somente FOR dinâmica e velocidade. */
-export function jumpModifier(actor: Combatant): number {
+export function jumpModifier(actor: Combatant, opts?:{inAntimagic?:boolean}): number {
   const effectiveStrMod = abilityModifier(effectiveStrScore(actor));
   const base = typeof actor.jump === "number" && Number.isFinite(actor.jump)
     ? actor.jump + effectiveStrMod - abilityModifier(actor.abilities.str)
     : effectiveStrMod + (actor.armorCheckPenalty ?? 0) + (hasFeat(actor, "acrobatic") ? 2 : 0);
   const speed = effectiveSpeedBreakdown(actor).totalFeet;
   const speedMod = speed < 30 ? -6 * Math.floor((30 - speed) / 10) : 4 * Math.floor((speed - 30) / 10);
-  return base + speedMod;
+  return base + speedMod + jumpSpellNetBonus(actor,opts?.inAntimagic);
 }
 
 /**

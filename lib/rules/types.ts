@@ -538,6 +538,8 @@ export interface ActiveEffect {
   grantsFearImmunity?: boolean;
   /** Bônus/penalidade em testes de perícia (ex.: Esperança Renovada +2, Heroísmo Maior +4, Desespero Esmagador −2). */
   skillBonus?: number;
+  /** Melhoria apenas em testes de Saltar, nunca todas as perícias. */
+  jumpEnhancementBonus?: number;
   /** Bônus/penalidade em testes de atributo genéricos (ex.: Esperança Renovada +2, Desespero Esmagador −2). */
   abilityCheckBonus?: number;
   /** PV reais reversíveis concedidos por aumento temporário de CON (ex.: Vigor do Urso em Massa; não são PV temporários). */
@@ -1745,6 +1747,8 @@ export interface Combatant {
   speed: number;
   /** Bônus de melhoria terrestre vindo de equipamento (ex.: Botas de Passos Largos +10 pés — não acumula com Passos Longos). */
   equipmentSpeedBonus?: number;
+  /** Decomposição do bônus de itens já incluído em jump; ausente em snapshot legado. */
+  equipmentJumpBonuses?: import("./spells/self-utility").JumpItemBonusBreakdown;
   attacks: AttackProfile[];
   weaponItemId?: string;
   weaponTwoHanded?: boolean;

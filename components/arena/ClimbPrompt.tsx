@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAntimagicSuppressionAt } from "@/lib/rules/flight";
 import { useEffect } from "react";
 import { isOutOfFight } from "@/lib/rules/conditions";
 import { formatMeters } from "@/lib/rules/combat/log-text";
@@ -107,7 +108,7 @@ export function ClimbPrompt({
   const protectedFall = drop && jumpDownFeatherFall(combat, actor, edge);
   const protectedClimbFall = supportedClimb && active.fromElev > active.toElev && jumpDownFeatherFall(combat, actor, edge);
   const skillName = jump ? "Saltar" : "Escalar";
-  const baseMod = jump ? jumpModifier(actor) : climbModifier(actor);
+  const baseMod = jump ? jumpModifier(actor,{inAntimagic:hasAntimagicSuppressionAt(combat,actor)}) : climbModifier(actor);
   const dc = long ? longJumpDc(combat, actor, edge) : drop ? JUMP_DOWN_DC : hop ? HOP_UP_DC : edge.dc ?? 5;
   const acp = actor.armorCheckPenalty ?? 0;
   const threatened = combat.combatants.some(

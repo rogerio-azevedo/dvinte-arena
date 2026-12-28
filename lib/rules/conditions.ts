@@ -318,7 +318,7 @@ export function applyActiveEffect(c: Combatant, effect: ActiveEffect): void {
   const existing = c.activeEffects ?? [];
   // Anchored casts are independent occurrences, never collapse into an ordinary
   // effect of the same spec/source. Same id is an idempotent receipt/replay.
-  if(hasConditionClock(effect)&&existing.some(e=>e.id===effect.id))return;
+  if((hasConditionClock(effect)||effect.effectSpecId==="spell:spell-jump")&&existing.some(e=>e.id===effect.id))return;
   const rawClaims=existing.flatMap(e=>e.untrackedConditionClaims??[]).filter(c=>effect.conditions.includes(c));
   if(rawClaims.length)effect={...effect,untrackedConditionClaims:[...new Set([...(effect.untrackedConditionClaims??[]),...rawClaims])]};
   // Atualiza efeito equivalente (mesmo specId + origem) mantendo a maior duração restante.
