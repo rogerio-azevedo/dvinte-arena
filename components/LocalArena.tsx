@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { ArenaClient } from "./ArenaClient";
-import { createLocalRoundContext,continueLocalRoundContext,commitLocalRoundContext,restoreLocalRoundContext,stripLocalRoundContext,LOCAL_ROUND_ITEM_JOURNAL } from "@/lib/game/local-round-items";
+import { createLocalRoundContext,continueLocalRoundContext,restoreLocalRoundContext,stripLocalRoundContext,LOCAL_ROUND_ITEM_JOURNAL } from "@/lib/game/local-round-items";
+import { startLocalAlignWeaponPilot,restoreLocalAlignWeaponPilot,commitLocalEquipmentPilots,stripLocalAlignWeaponPilot,LOCAL_ALIGN_WEAPON_JOURNAL } from "@/lib/game/local-align-weapon";
 import { CharacterAvatar } from "./CharacterAvatar";
 import {
   AnyspellDomainSlotCard,
@@ -150,9 +151,13 @@ function trainingRoundContext(mode:LocalRoundMode,party:CharacterBuild[],previou
   } catch {return undefined;}
 }
 function commitLocalCombat(previous:CombatState,next:CombatState):CombatState{
-  if(!previous.roundItemContext&&!next.roundItemContext)return next;
-  try{return commitLocalRoundContext(previous,next,window.sessionStorage);}
-  catch{return stripLocalRoundContext(previous);}
+  try {
+    return commitLocalEquipmentPilots(previous,next,window.sessionStorage);
+  } catch {return stripLocalAlignWeaponPilot(stripLocalRoundContext(previous));}
+}
+function startIsolatedAlignPilot(state:CombatState,builds:CharacterBuild[],newRun:boolean){
+  if(!newRun)return state;
+  try{return startLocalAlignWeaponPilot(state,builds,window.sessionStorage,window.crypto.randomUUID());}catch{return state;}
 }
 
 function nextCombatSeed(): number {
@@ -231,7 +236,7 @@ export function LocalArena() {
         if (raw) {
           const parsed = JSON.parse(raw) as PersistedLocalArenaRun;
           if (parsed?.combat && parsed.combat.status === "active" && Array.isArray(parsed.builds)) {
-            const restored=restoreLocalRoundContext(parsed.combat,window.sessionStorage,Boolean(parsed.runIsSandbox||parsed.tacticalMode));
+            const restored=restoreLocalAlignWeaponPilot(restoreLocalRoundContext(parsed.combat,window.sessionStorage,Boolean(parsed.runIsSandbox||parsed.tacticalMode)),window.sessionStorage,Boolean(parsed.runIsSandbox||parsed.tacticalMode));
             const exp = expireArenaPendingRolls(restored, currentTimestampMs());
             setBuilds(parsed.builds);
             setCompanions(parsed.companions ?? []);
@@ -401,6 +406,7 @@ export function LocalArena() {
       try {
         window.sessionStorage.removeItem(LOCAL_ARENA_SESSION_KEY);
         window.sessionStorage.removeItem(LOCAL_ROUND_ITEM_JOURNAL);
+        window.sessionStorage.removeItem(LOCAL_ALIGN_WEAPON_JOURNAL);
       } catch {
         // ignore
       }
@@ -466,7 +472,7 @@ export function LocalArena() {
     setScenarioId(null);
     claimed.current = null;
     resetPresentation();
-    setCombat(started.combat);
+    setCombat(startIsolatedAlignPilot(started.combat,preparedParty,roundMode==="new-isolated"));
   }
 
   async function begin() {
@@ -637,7 +643,7 @@ export function LocalArena() {
       setScenarioId(targetScenarioId);
       claimed.current = null;
       resetPresentation();
-      setCombat(started.combat);
+      setCombat(startIsolatedAlignPilot(started.combat,preparedParty,!retryParty));
     } catch (err) {
       setError(
         err instanceof Error
