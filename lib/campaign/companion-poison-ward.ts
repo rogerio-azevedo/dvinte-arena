@@ -27,6 +27,8 @@ export interface StoryCompanionWardProof {
   requestKey: string;
   entryId: string;
   eventRevision: number;
+  /** Original committed debit time; present when settlement shortens the ward. */
+  castAtSeconds?: number;
 }
 
 export interface StoryCompanionRecord extends AnimalCompanionRecord {
@@ -58,11 +60,12 @@ export function parseStoryCompanionPoisonWard(
     !safeInt(raw.anchorElapsedSeconds)||!safeInt(raw.expiresElapsedSeconds)||raw.expiresElapsedSeconds<=raw.anchorElapsedSeconds||
     raw.expiresElapsedSeconds-raw.anchorElapsedSeconds>raw.casterLevel*600)return;
   const proof=raw.proof;
-  if(proof!==undefined&&(!proof||typeof proof!=="object"||Array.isArray(proof)||Object.keys(proof).length!==5||
+  if(proof!==undefined&&(!proof||typeof proof!=="object"||Array.isArray(proof)||Object.keys(proof).filter(k=>k!=="castAtSeconds").length!==5||
     !["campaignId","actorUserId","requestKey","entryId"].every(key=>typeof proof[key as "campaignId"]==="string"&&token.test(proof[key as "campaignId"]))||
-    Object.keys(proof).some(k=>!["campaignId","actorUserId","requestKey","entryId","eventRevision"].includes(k))||!safeInt(proof.eventRevision)||proof.eventRevision<1))return;
+    Object.keys(proof).some(k=>!["campaignId","actorUserId","requestKey","entryId","eventRevision","castAtSeconds"].includes(k))||!safeInt(proof.eventRevision)||proof.eventRevision<1||
+    (proof.castAtSeconds!==undefined&&(!safeInt(proof.castAtSeconds)||proof.castAtSeconds>raw.anchorElapsedSeconds||raw.expiresElapsedSeconds-proof.castAtSeconds>raw.casterLevel*600))))return;
   return {version:1,spellId:"neutralize-poison",effectId:raw.effectId,sourceHeroId:raw.sourceHeroId,targetCompanionId:raw.targetCompanionId,
-    ownerHeroId:raw.ownerHeroId,casterLevel:raw.casterLevel,anchorElapsedSeconds:raw.anchorElapsedSeconds,expiresElapsedSeconds:raw.expiresElapsedSeconds,...(proof?{proof:{campaignId:proof.campaignId,actorUserId:proof.actorUserId,requestKey:proof.requestKey,entryId:proof.entryId,eventRevision:proof.eventRevision}}:{})};
+    ownerHeroId:raw.ownerHeroId,casterLevel:raw.casterLevel,anchorElapsedSeconds:raw.anchorElapsedSeconds,expiresElapsedSeconds:raw.expiresElapsedSeconds,...(proof?{proof:{campaignId:proof.campaignId,actorUserId:proof.actorUserId,requestKey:proof.requestKey,entryId:proof.entryId,eventRevision:proof.eventRevision,...(proof.castAtSeconds!==undefined?{castAtSeconds:proof.castAtSeconds}:{})}}:{})};
 }
 
 /** Detached timing preview for future hydration. Missing/rewound clock fails closed.
@@ -111,4 +114,18 @@ export function sanitizeStoryCompanionWardTree(save:CampaignSaveV1,allHeroes:rea
     ...(night&&nightCompanions!==night.companionsSnapshot&&save.dynamicCamp?{dynamicCamp:{...save.dynamicCamp,nightCheckpoint:{...night,companionsSnapshot:nightCompanions}}}:{}),
     ...(mimic&&mimicCompanions!==mimic.companions&&save.postCombat?.secondaryEncounter?{postCombat:{...save.postCombat,secondaryEncounter:{...save.postCombat.secondaryEncounter,retrySnapshot:{...mimic,companions:mimicCompanions}}}}:{}),
   };
+}
+
+/** An existing active encounter is never a fresh hydration surface: in
+ * particular a reload, initiative resolution, a timeout/turn, or dispel must
+ * never recreate a removed ward. The caller owns the transition ordering. */
+export function freshStoryCombatKind(before:CampaignSaveV1,after:CampaignSaveV1):"main"|"night"|undefined {
+  const main=before.activeCombat?.status!=="active"&&after.activeCombat?.status==="active";
+  const night=before.dynamicCamp?.nightCombat?.status!=="active"&&after.dynamicCamp?.nightCombat?.status==="active";
+  if(main===night)return;
+  return main?"main":"night";
+}
+export type StoryFreshCombatHook=(before:CampaignSaveV1,after:CampaignSaveV1)=>CampaignSaveV1;
+export function applyFreshStoryCombatHook(before:CampaignSaveV1,after:CampaignSaveV1,hook?:StoryFreshCombatHook):CampaignSaveV1 {
+  return hook&&freshStoryCombatKind(before,after)?hook(before,after):after;
 }

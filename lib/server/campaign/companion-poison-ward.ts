@@ -4,7 +4,8 @@ import {applyAction} from "@/lib/rules/combat/engine";
 import {companionCombatantId} from "@/lib/rules/companions";
 import type {CharacterBuild,CombatState,Combatant,HeroVitals} from "@/lib/rules/types";
 import type {JourneyResourceLedgerEntry,JourneyResourcesState} from "@/lib/campaign/journey-resources";
-import {resolveStoryCompanionWardTiming,type StoryCompanionPoisonWard,type StoryCompanionRecord,type StoryWardReceiptVerifier} from "@/lib/campaign/companion-poison-ward";
+import type {CampaignSaveV1} from "@/lib/campaign/types";
+import {freshStoryCombatKind,resolveStoryCompanionWardTiming,type StoryCompanionPoisonWard,type StoryCompanionRecord,type StoryWardReceiptVerifier} from "@/lib/campaign/companion-poison-ward";
 
 export interface CommittedWardCastEvent {
   campaignId:string;
@@ -35,7 +36,7 @@ export function storyWardLedgerKey(ward:StoryCompanionPoisonWard):string {
   const p=ward.proof;
   return "companion-ward:"+createHash("sha256").update(JSON.stringify([
     ward.version,ward.spellId,ward.effectId,ward.sourceHeroId,ward.targetCompanionId,ward.ownerHeroId,ward.casterLevel,
-    ward.anchorElapsedSeconds,ward.expiresElapsedSeconds,p?.campaignId,p?.actorUserId,p?.requestKey,p?.entryId,p?.eventRevision,
+    ward.anchorElapsedSeconds,ward.expiresElapsedSeconds,p?.campaignId,p?.actorUserId,p?.requestKey,p?.entryId,p?.eventRevision,...(p?.castAtSeconds!==undefined?[p.castAtSeconds]:[]),
   ])).digest("hex");
 }
 
@@ -59,7 +60,7 @@ export function verifyStoryCompanionWard(input:VerifiedInput) {
   const key=storyWardLedgerKey(ward);
   if(!Array.isArray(resources?.settledKeys)||!resources.settledKeys.includes(key)||
     !Array.isArray(resources.ledger)||!resources.ledger.some(e=>e.key===key&&e.kind==="combat-settle"&&e.atSeconds===ward.anchorElapsedSeconds)||
-    !Array.isArray(resources.recentCasts)||!resources.recentCasts.some(c=>c.heroId===ward.sourceHeroId&&c.spellId===spellId&&c.entryId===p.entryId&&c.castAtSeconds===ward.anchorElapsedSeconds)||
+    !Array.isArray(resources.recentCasts)||!resources.recentCasts.some(c=>c.heroId===ward.sourceHeroId&&c.spellId===spellId&&c.entryId===p.entryId&&c.castAtSeconds===(p.castAtSeconds??ward.anchorElapsedSeconds))||
     !Array.isArray(spent)||!spent.includes(p.entryId))return;
   return resolved;
 }
@@ -167,4 +168,55 @@ export function referencedStoryWardEventRevisions(raw:unknown,campaignId:string,
     }
   }
   return [...results];
+}
+
+/** Detached stage hook: only for new combat after any checkpoint restoration.
+ * Call BEFORE the first automatic NPC action/initiative timeout, never on a
+ * live encounter. Evidence is supplied by the selected DB transaction.
+ * No production store caller yet.
+ */
+export function hydrateFreshProvenStoryWard(before:CampaignSaveV1,after:CampaignSaveV1,evidence:Evidence):CampaignSaveV1 {
+  const kind=freshStoryCombatKind(before,after);
+  if(!kind)return after;
+  const combat=kind==="main"?after.activeCombat:after.dynamicCamp?.nightCombat;
+  if(!combat)return after;
+  let changed=false;
+  const combatants=combat.combatants.map(target=>{
+    const record=after.companions?.find(c=>c.id===target.companionMeta?.companionId);
+    if(!record?.storyPoisonWard)return target;
+    const next=materializeProvenCompanionWard({record,heroes:after.party,clock:after.journeyClock,resources:after.journeyResources,vitals:after.partyVitals,evidence},target);
+    if(next!==target)changed=true;
+    return next;
+  });
+  if(!changed)return after;
+  const updated={...combat,combatants};
+  return kind==="main"?{...after,activeCombat:updated}:after.dynamicCamp?{...after,dynamicCamp:{...after.dynamicCamp,nightCombat:updated}}:after;
+}
+
+/** Settle against the actual remaining combat effect and the final, already
+ * advanced Story clock. Never subtract elapsed seconds from observed seconds
+ * a second time. A shorter effect gets a new opaque ledger claim bound to the
+ * ORIGINAL cast event/slot/time. Removed, dead or expired effects get no receipt.
+ * A production caller must append the returned ledger and persist the returned
+ * ward atomically. This function never creates a ward solely from a snapshot.
+ */
+export function settleProvenStoryWard(input:VerifiedInput,target:Combatant,settledClockSeconds:number):
+  {ward?:StoryCompanionPoisonWard;ledger?:JourneyResourceLedgerEntry} {
+  const verified=verifyStoryCompanionWard(input);
+  const oldClock=(input.clock as {elapsedSeconds?:number}|undefined)?.elapsedSeconds;
+  if(!verified||!Number.isSafeInteger(oldClock)||!Number.isSafeInteger(settledClockSeconds)||settledClockSeconds<oldClock!||
+    target.id!==companionCombatantId(input.record.id)||target.team!=="party"||target.ownerId!==input.record.ownerUserId||
+    target.companionMeta?.companionId!==input.record.id||target.companionMeta.ownerCombatantId!==input.record.ownerEntityId||
+    target.hp<=-10||target.conditions.includes("dead"))return {};
+  const {ward}=verified,p=ward.proof!;
+  const observed=target.activeEffects?.find(e=>e.id===ward.effectId&&e.effectSpecId===effectSpecId&&e.sourceActorId===ward.sourceHeroId);
+  if(!observed||observed.casterLevel!==ward.casterLevel||observed.durationKind!=="minutes"||observed.dispellable!==true||
+    observed.conditions.length!==0||observed.metamagic||observed.hiddenFromPlayers||observed.visibility==="gm-only"||
+    typeof observed.remainingSeconds!=="number"||!Number.isSafeInteger(observed.remainingSeconds)||observed.remainingSeconds<=0||
+    observed.remainingRounds!==Math.ceil(observed.remainingSeconds/6))return {};
+  const expiresElapsedSeconds=Math.min(ward.expiresElapsedSeconds,settledClockSeconds+observed.remainingSeconds);
+  if(expiresElapsedSeconds<=settledClockSeconds)return {};
+  if(expiresElapsedSeconds===ward.expiresElapsedSeconds)return {ward}; // same absolute expiry, no new claim
+  const shortened={...ward,anchorElapsedSeconds:settledClockSeconds,expiresElapsedSeconds,proof:{...p,castAtSeconds:p.castAtSeconds??ward.anchorElapsedSeconds}};
+  return {ward:shortened,ledger:{key:storyWardLedgerKey(shortened),atSeconds:settledClockSeconds,kind:"combat-settle",summaryPt:"Proteção temporária do companheiro conciliada."}};
 }

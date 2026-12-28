@@ -29,6 +29,7 @@ import {
   type DynamicCampChoiceSpec,
   type DynamicCampEventKind,
 } from "./dynamic-camp-catalog";
+import {applyFreshStoryCombatHook,type StoryFreshCombatHook} from "./companion-poison-ward";
 import { buildCampaignChapterCombat, type CampaignEncounterPlan } from "./encounter";
 import { journeyStage } from "./journey";
 import { hasBlockingPostCombatSecondaryEncounter } from "./post-combat-mimic";
@@ -1592,7 +1593,7 @@ export function expireDynamicCampPendingRolls(
   save: CampaignSaveV1,
   nowMs: number,
   timestamp?: string,
-  options?: { interactiveRolls?: InteractiveRollConfig },
+  options?: { interactiveRolls?: InteractiveRollConfig; prepareFreshStoryCombat?: StoryFreshCombatHook },
 ): { save: CampaignSaveV1; changed: boolean; resolvedIds: string[] } {
   const camp = save.dynamicCamp;
   if (!camp) return { save, changed: false, resolvedIds: [] };
@@ -1635,6 +1636,9 @@ export function expireDynamicCampPendingRolls(
     }
   }
 
+  // A standalone timeout can create a fight; prepare its fresh state BEFORE
+  // expiring that fight's initiative/rolls. Never run this hook on an active fight.
+  cur=applyFreshStoryCombatHook(save,cur,options?.prepareFreshStoryCombat);
   const nightCombat = cur.dynamicCamp?.nightCombat;
   if (cur.dynamicCamp?.phase === "event_combat" && nightCombat?.status === "active") {
     const exp = expirePendingRolls(nightCombat, nowMs, { aooMode: "prompt" });

@@ -7,8 +7,8 @@ import {computeAnimalCompanionSheet,type AnimalCompanionRecord} from "@/lib/rule
 import {immunityReasonForSave} from "@/lib/rules/checks";
 import {FIRST_CHAPTER_ID} from "@/lib/campaign/valdoria";
 import type {CharacterBuild,HeroVitals} from "@/lib/rules/types";
-import {restore,snapshot} from "./rules";
-import {createStoryWardReceiptVerifier,executeProvenCompanionWardCast,materializeProvenCompanionWard,retainProvenWardAfterCombat,verifyStoryCompanionWard,referencedStoryWardEventRevisions,type CommittedWardCastEvent} from "./companion-poison-ward";
+import {restore,snapshot,transition} from "./rules";
+import {createStoryWardReceiptVerifier,executeProvenCompanionWardCast,materializeProvenCompanionWard,retainProvenWardAfterCombat,verifyStoryCompanionWard,referencedStoryWardEventRevisions,hydrateFreshProvenStoryWard,settleProvenStoryWard,type CommittedWardCastEvent} from "./companion-poison-ward";
 const now="2026-12-28T00:00:00Z";
 function fixture() {
   const caster:CharacterBuild={...generateCharacter({level:13,classId:"cleric",seed:1302}),id:"qa-ward-cleric",ownerId:"qa-ward-user-a",name:"Clérigo QA",alignment:"NB",deityId:"pelor",domains:["domain:sun","domain:good"],grimoire:{revision:1,preparedSpells:{"cleric:4":["neutralize-poison","neutralize-poison"]}}};
@@ -68,6 +68,39 @@ describe("Story Companion Ward Phase B: internal committed-event + ledger proof"
   expect(restore(snapshot(save),save.revision,members).companions?.[0]?.storyPoisonWard).toBeUndefined();
   expect(restore(snapshot(save),save.revision,members,createStoryWardReceiptVerifier(verified.evidence)).companions?.[0]?.storyPoisonWard).toEqual(ward);
   expect(parseCampaignSave(JSON.stringify(save)).save.companions?.[0]?.storyPoisonWard?.proof).toBeUndefined();
+  // New chapter combat and retry: receipt is materialized BEFORE initiative
+  // resolves/AI, via the internal staged hook. The real store does not pass it yet.
+  let hooks=0;
+  const prepareFreshStoryCombat=(before:import("@/lib/campaign/types").CampaignSaveV1,after:import("@/lib/campaign/types").CampaignSaveV1)=>{
+    hooks++;expect(after.activeCombat?.interactiveRolls?.phase).toBe("initiative");
+    return hydrateFreshProvenStoryWard(before,after,verified.evidence);
+  };
+  const options={interactiveRolls:{enabled:true as const,defaultTimeoutMs:10000,nowMs:Date.parse(now)},prepareFreshStoryCombat};
+  const entering=transition(save,f.caster.ownerId!,true,{type:"start"},now,options);
+  expect(hooks).toBe(1);
+  const unit=entering.activeCombat!.combatants.find(c=>c.id===f.target.id)!;
+  expect(immunityReasonForSave(unit,{source:"poison",descriptor:"poison"})).toContain("Neutralizar Veneno");
+  const dispelled={...entering,activeCombat:{...entering.activeCombat!,combatants:entering.activeCombat!.combatants.map(c=>c.id===unit.id?{...c,activeEffects:[]}:c)}};
+  expect(hydrateFreshProvenStoryWard(entering,dispelled,verified.evidence)).toBe(dispelled);
+  const lost={...entering,activeCombat:{...entering.activeCombat!,status:"party_lost" as const}};
+  const retry=transition(lost,f.caster.ownerId!,true,{type:"retry"},now,options);
+  expect(hooks).toBe(2);
+  expect(retry.journeyClock).toEqual(entering.checkpoint?.journeyClockSnapshot);
+  expect(immunityReasonForSave(retry.activeCombat!.combatants.find(c=>c.id===unit.id)!,{source:"poison",descriptor:"poison"})).toContain("Neutralizar Veneno");
+  // Settlement min(absolute expiry, consolidated clock + observed seconds).
+  // Do not subtract 6s AGAIN from an effect that the engine already ticked.
+  const observed={...hydrated,activeEffects:hydrated.activeEffects!.map(e=>e.id===ward.effectId?{...e,remainingSeconds:7788,remainingRounds:1298}:e)};
+  expect(settleProvenStoryWard(verified,observed,72)).toEqual({ward});
+  const shorter={...observed,activeEffects:observed.activeEffects!.map(e=>e.id===ward.effectId?{...e,remainingSeconds:7782,remainingRounds:1297}:e)};
+  const renewed=settleProvenStoryWard(verified,shorter,72);
+  expect(renewed.ward).toMatchObject({anchorElapsedSeconds:72,expiresElapsedSeconds:7854,proof:{castAtSeconds:60}});
+  const subsequent={...verified,record:{...record,storyPoisonWard:renewed.ward},clock:buildClockFromElapsed(78),resources:appendLedgerEntry(resources,renewed.ledger!)};
+  expect(verifyStoryCompanionWard(subsequent)?.remainingSeconds).toBe(7776);
+  expect(settleProvenStoryWard(verified,{...hydrated,activeEffects:[]},72)).toEqual({});
+  expect(settleProvenStoryWard(verified,{...hydrated,hp:-10,conditions:["dead"]},72)).toEqual({});
+  expect(settleProvenStoryWard(verified,hydrated,7860)).toEqual({});
+  expect(settleProvenStoryWard(verified,hydrated,59)).toEqual({});
+
  });
  test("wrong event owner/slot and actual poison provenance refuse before cast; no fabricated cleanup",()=>{
   const f=fixture(),args={before:f.before,record:f.record,heroes:f.heroes,event:f.event,sourceHeroId:f.caster.id,preparedEntryId:f.preparedEntryId,settledClockSeconds:60};

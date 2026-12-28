@@ -38,6 +38,7 @@ import type { CampaignSaveV1 } from "@/lib/campaign/types";
 import { generateCharacter } from "@/lib/game/generate-character";
 import type { CharacterBuild } from "@/lib/rules/types";
 import {
+  expireCoopPendingRolls,
   initialSave,
   projectCoopStateForPlayer,
   restore,
@@ -829,7 +830,6 @@ describe("Contratos evoluídos — guarda central, derrota real, dano canônico,
   test("integração de rolagens humanas: vigília, escolha, cuidados e combate noturno com ACL, sigilo de CD e timeout", async () => {
     const {
       resolveDynamicCampPendingRoll,
-      expireDynamicCampPendingRolls,
       orderDynamicCampChoices,
     } = await import("@/lib/campaign/dynamic-camp");
     const { getDynamicCampEventById } = await import("@/lib/campaign/dynamic-camp-catalog");
@@ -891,15 +891,20 @@ describe("Contratos evoluídos — guarda central, derrota real, dano canônico,
     expect(projectCoopStateForPlayer(afterWatch, "u1").progress.dynamicCamp?.watchCheck?.dc).toBeUndefined();
 
     // 2) Escolha de combate inicia nightCombat em fase de iniciativa interativa (monstros não jogam antes!)
+    let freshHookCalls=0;
+    const prepareFreshStoryCombat=(_before:CampaignSaveV1,after:CampaignSaveV1)=>{
+      freshHookCalls++;expect(after.dynamicCamp?.nightCombat?.interactiveRolls?.phase).toBe("initiative");return after;
+    };
     const inNightCombat = transition(
       afterWatch,
       "u1",
       true,
       { type: "dcamp-choice", choiceId: "defend-camp" },
       T1,
-      { interactiveRolls: interactive },
+      { interactiveRolls: interactive,prepareFreshStoryCombat },
     );
     expect(inNightCombat.dynamicCamp?.nightCombat?.interactiveRolls?.phase).toBe("initiative");
+    expect(freshHookCalls).toBe(1);
     const initPending = inNightCombat.dynamicCamp!.nightCombat!.interactiveRolls!.pending;
     expect(initPending.length).toBeGreaterThanOrEqual(2);
 
@@ -915,11 +920,33 @@ describe("Contratos evoluídos — guarda central, derrota real, dano canônico,
     ).toThrow();
 
     // Timeout de 10s resolve rolagens vencidas do combate noturno com transparência
-    const expired = expireDynamicCampPendingRolls(inNightCombat, nowMs + 11_000, T1, {
-      interactiveRolls: interactive,
+    const expired = expireCoopPendingRolls(inNightCombat, nowMs + 11_000, T1, {
+      interactiveRolls: interactive,prepareFreshStoryCombat,
     });
     expect(expired.changed).toBe(true);
     expect(expired.save.dynamicCamp?.nightCombat?.interactiveRolls?.phase).toBe("combat");
+    expect(freshHookCalls).toBe(1); // existing initiative timeout must never rehydrate
+    const defeated=updateDynamicCampCombat(inNightCombat,{...inNightCombat.dynamicCamp!.nightCombat!,status:"party_lost"},T1);
+    const retry=transition(defeated,"u1",true,{type:"dcamp-retry"},T1,{interactiveRolls:interactive,prepareFreshStoryCombat});
+    expect(retry.dynamicCamp?.nightCombat?.status).toBe("active");
+    expect(freshHookCalls).toBe(2);
+
+    // Skill-failure path: choose a deterministic seed producing failure using
+    // the real host roll, not a supplied result. Both manual and timeout launch
+    // a fresh fight; the hook runs before AI and night initiative expiry.
+    const choicePending=transition(afterWatch,"u1",true,{type:"dcamp-choice",choiceId:"douse-and-withdraw"},T1,{interactiveRolls:interactive});
+    const choiceReq=choicePending.dynamicCamp!.pendingRoll!;
+    let failing:CampaignSaveV1|undefined;
+    for(let seed=1;seed<=128;seed++){
+      const candidate={...choicePending,dynamicCamp:{...choicePending.dynamicCamp!,seed}};
+      const trial=resolveDynamicCampPendingRoll(candidate,{rollRequestId:choiceReq.id,source:"manual",actorUserId:"u1",nowMs,interactiveRolls:interactive},T1);
+      if(trial.dynamicCamp?.phase==="event_combat"){failing=candidate;break;}
+    }
+    expect(failing).toBeDefined();
+    const manual=transition(failing!,"u1",true,{type:"dcamp-resolve-roll",rollRequestId:choiceReq.id,expectedRollVersion:choiceReq.version},T1,{interactiveRolls:interactive,prepareFreshStoryCombat});
+    expect(manual.dynamicCamp?.nightCombat?.status).toBe("active");expect(freshHookCalls).toBe(3);
+    const timed=expireCoopPendingRolls(failing!,choiceReq.deadlineAtMs!+1,T1,{interactiveRolls:interactive,prepareFreshStoryCombat});
+    expect(timed.changed).toBe(true);expect(timed.save.dynamicCamp?.nightCombat?.status).toBe("active");expect(freshHookCalls).toBe(4);
 
     // 3) Alternativas embaralhadas deterministicamente por campInstanceId
     const wolfSpec = getDynamicCampEventById("camp-wolf-ring")!;

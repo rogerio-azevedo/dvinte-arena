@@ -25,7 +25,7 @@ import {
   parseStoryCompanions,
   sanitizeStoryCompanionProjection,
 } from "@/lib/campaign/companions";
-import {sanitizeStoryCompanionWardTree,type StoryWardReceiptVerifier} from "@/lib/campaign/companion-poison-ward";
+import {applyFreshStoryCombatHook,freshStoryCombatKind,sanitizeStoryCompanionWardTree,type StoryFreshCombatHook,type StoryWardReceiptVerifier} from "@/lib/campaign/companion-poison-ward";
 import {
   applyStoryLegacyDeathValidation,
   executeDruidReplacementRitual,
@@ -782,6 +782,8 @@ export function transition(
     interactiveRolls?: InteractiveRollConfig;
     onlineOtherUserIds?: readonly string[];
     requestKey?: string;
+    /** Internal hook only, no client DTO or production caller in C1b. */
+    prepareFreshStoryCombat?: StoryFreshCombatHook;
   },
 ): CampaignSaveV1 {
   // Guarda central da máquina de estados do acampamento dinâmico:
@@ -790,6 +792,12 @@ export function transition(
     requireRule(DYNAMIC_CAMP_ALLOWED_COMMANDS.has(cmd.type), "conflict");
   }
   let next: CampaignSaveV1;
+  let freshPrepared=false;
+  const prepareFresh=(candidate:CampaignSaveV1)=>{
+    if(!options?.prepareFreshStoryCombat||freshPrepared||!freshStoryCombatKind(save,candidate))return candidate;
+    freshPrepared=true;
+    return applyFreshStoryCombatHook(save,candidate,options.prepareFreshStoryCombat);
+  };
   if (cmd.type === "act") {
     const combat = save.activeCombat;
     requireRule(save.phase === "combat" && combat?.status === "active");
@@ -998,6 +1006,7 @@ export function transition(
     next = interactInPostCombat(save, hero.id, cmd.targetId, now, {
       interactiveRolls: options?.interactiveRolls,
     });
+    next=prepareFresh(next);
     if (
       next.activeCombat?.status === "active" &&
       !next.activeCombat.pendingAoo &&
@@ -1475,6 +1484,7 @@ export function transition(
       },
       now,
     );
+    next=prepareFresh(next);
     if (
       next.dynamicCamp?.phase === "event_combat" &&
       next.dynamicCamp.nightCombat &&
@@ -1522,6 +1532,7 @@ export function transition(
       },
       now,
     );
+    next=prepareFresh(next);
     if (
       next.dynamicCamp?.phase === "event_combat" &&
       next.dynamicCamp.nightCombat?.status === "active" &&
@@ -1807,6 +1818,7 @@ export function transition(
         next = retryDynamicCampCombat(save, now, {
           ...(options?.interactiveRolls ? { interactiveRolls: options.interactiveRolls } : {}),
         });
+        next=prepareFresh(next);
         if (
           next.dynamicCamp?.nightCombat?.status === "active" &&
           !hasBlockingPendingRolls(next.dynamicCamp.nightCombat)
@@ -1841,6 +1853,7 @@ export function transition(
       default:
         throw new CampaignError("invalid");
     }
+    next=prepareFresh(next);
     if (
       (cmd.type === "start" || cmd.type === "retry") &&
       next !== save &&
@@ -1863,6 +1876,7 @@ export function transition(
       }
     }
   }
+  next=prepareFresh(next);
   requireRule(next !== save);
   return next;
 }
@@ -1871,7 +1885,7 @@ export function expireCoopPendingRolls(
   save: CampaignSaveV1,
   nowMs: number,
   nowIso: string,
-  options?: { interactiveRolls?: InteractiveRollConfig },
+  options?: { interactiveRolls?: InteractiveRollConfig; prepareFreshStoryCombat?: StoryFreshCombatHook },
 ): { save: CampaignSaveV1; changed: boolean } {
   if (save.dynamicCamp) {
     const expCamp = expireDynamicCampPendingRolls(save, nowMs, nowIso, options);

@@ -634,6 +634,10 @@ describe("Valdória Cap. 5 — O Cofre que Respira (Mímico surpresa)", () => {
     expect(JSON.stringify(preP2.progress)).not.toMatch(/m[ií]mic|retrySnapshot|strongbox-mimic/i);
 
     // User-1 abre o cofre -> revela Mímico com iniciativa interativa
+    let freshHookCalls=0;
+    const prepareFreshStoryCombat=(_before:CampaignSaveV1,after:CampaignSaveV1)=>{
+      freshHookCalls++;expect(after.activeCombat?.interactiveRolls?.phase).toBe("initiative");return after;
+    };
     const revealed = roundtrip(
       transition(
         save,
@@ -641,11 +645,12 @@ describe("Valdória Cap. 5 — O Cofre que Respira (Mímico surpresa)", () => {
         true,
         { type: "explore-interact", targetId: CH05_STRONGBOX_INTERACTABLE_ID },
         T2,
-        { interactiveRolls: { enabled: true, defaultTimeoutMs: 10_000, nowMs: Date.parse(T2) } },
+        { interactiveRolls: { enabled: true, defaultTimeoutMs: 10_000, nowMs: Date.parse(T2) },prepareFreshStoryCombat },
       ),
       save.revision + 2,
     );
     expect(isActivePostCombatSecondaryEncounter(revealed)).toBe(true);
+    expect(freshHookCalls).toBe(1);
     expect(settlements(save, revealed)).toEqual([]);
 
     // Projeção pós-revelação: omite retrySnapshot e zera seeds
@@ -680,11 +685,12 @@ describe("Valdória Cap. 5 — O Cofre que Respira (Mímico surpresa)", () => {
     ).toThrow("denied");
     const retried = roundtrip(
       transition(defeated, "user-1", true, { type: "retry" }, T3, {
-        interactiveRolls: { enabled: true, defaultTimeoutMs: 10_000, nowMs: Date.parse(T3) },
+        interactiveRolls: { enabled: true, defaultTimeoutMs: 10_000, nowMs: Date.parse(T3) },prepareFreshStoryCombat,
       }),
       defeated.revision + 1,
     );
     expect(retried.postCombat?.secondaryEncounter?.attempt).toBe(2);
+    expect(freshHookCalls).toBe(2);
 
     // Vitória sobre o Mímico: settlements() === [] (não duplica campaign_reward do Capitão!) e concede 75 PO + 1 poção ao iniciador
     const goldBefore = retried.party[0]!.goldCp ?? 0;

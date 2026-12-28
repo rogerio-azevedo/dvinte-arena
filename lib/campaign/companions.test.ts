@@ -502,6 +502,13 @@ describe("Modo História · Companheiro Animal (Fleshraker Dino, Solo + Coop, Jo
     // Capítulo 2 (Jornada multi-encontros: ambush -> tome -> capataz)
     save = openChapterIntro(save, CH2, NOW);
     save = advanceJourneyScene(save, NOW); // -> mill-ambush
+    let journeyHookCalls=0;
+    const probeHook=(_before:CampaignSaveV1,after:CampaignSaveV1)=>{
+      journeyHookCalls++;expect(after.activeCombat?.interactiveRolls?.phase).toBe("initiative");return after;
+    };
+    const probeOptions={interactiveRolls:{enabled:true as const,defaultTimeoutMs:10000,nowMs:Date.parse(NOW)},prepareFreshStoryCombat:probeHook};
+    const probed=transition(structuredClone(save),save.party[0]!.ownerId!,true,{type:"start"},NOW,probeOptions);
+    expect(probed.activeCombat?.status).toBe("active");expect(journeyHookCalls).toBe(1);
     save = startJourneyEncounter(save, NOW);
     const enc1Dino = save.activeCombat!.combatants.find((c) => c.id === dinoCid)!;
     expect(enc1Dino).toBeDefined();
@@ -539,6 +546,8 @@ describe("Modo História · Companheiro Animal (Fleshraker Dino, Solo + Coop, Jo
       ),
     };
     save = updateJourneyCombat(save, enc2LostWithDeadDino, NOW);
+    const probedRetry=transition(structuredClone(save),save.party[0]!.ownerId!,true,{type:"retry"},NOW,probeOptions);
+    expect(probedRetry.activeCombat?.status).toBe("active");expect(journeyHookCalls).toBe(2);
     save = retryJourneyEncounter(save, NOW);
     const enc2RetryDino = save.activeCombat!.combatants.find((c) => c.id === dinoCid)!;
     expect(enc2RetryDino).toBeDefined();
@@ -668,6 +677,12 @@ describe("Modo História · Companheiro Animal (Fleshraker Dino, Solo + Coop, Jo
       save = ignoreCampCueToAmbush(save, NOW);
     }
     expect(save.activeCamp!.phase).toBe("ambush_ready");
+    let campHookCalls=0;
+    const campProbe=transition(structuredClone(save),save.party[0]!.ownerId!,true,{type:"start"},NOW,{
+      interactiveRolls:{enabled:true,defaultTimeoutMs:10000,nowMs:Date.parse(NOW)},
+      prepareFreshStoryCombat:(_before,after)=>{campHookCalls++;expect(after.activeCombat?.interactiveRolls?.phase).toBe("initiative");return after;},
+    });
+    expect(campProbe.activeCombat?.status).toBe("active");expect(campHookCalls).toBe(1);
     save = startJourneyEncounter(save, NOW);
 
     const combat = save.activeCombat!;
