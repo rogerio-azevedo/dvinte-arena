@@ -21,7 +21,7 @@ function fixtureBuild(){
   if(!equipped.ok)throw new Error(equipped.error);
   return {build:equipped.build,instanceId:bought.ledgerEntry.instanceId};
 }
-function fixture(seed:number,build:CharacterBuild,overrides:Partial<Combatant>={},transformed=false){
+function fixture(seed:number,build:CharacterBuild,overrides:Partial<Combatant>={},transformed:false|true|"war-troll"=false){
   const hero=combatantFromBuild(build,{x:2,y:2});
   const target=makeCombatant({id:"evil-fixture",name:"Alvo",team:"monsters",position:{x:3,y:2},
     hp:1000,bab:1,abilities:{str:10,dex:10,con:10,int:10,wis:10,cha:10},attacks:[]});
@@ -33,7 +33,7 @@ function fixture(seed:number,build:CharacterBuild,overrides:Partial<Combatant>={
   state.turnIndex=state.initiative.findIndex(i=>i.id===actor.id);
   if(transformed){
     enemy.position={x:4,y:2};
-    const r=applyTransformationToCombatant(state,actor,{sourceKind:"polymorph",formId:"cave-troll",casterLevel:13,verifiedSpellSource:true});
+    const r=applyTransformationToCombatant(state,actor,{sourceKind:"polymorph",formId:transformed==="war-troll"?"war-troll":"cave-troll",casterLevel:13,verifiedSpellSource:true});
     if(!r.ok)throw new Error(r.error);
   }
   return {state,actor,enemy};
@@ -50,6 +50,7 @@ describe("runtime V2 clava equipada de Ramza",()=>{
     const {build,instanceId}=fixtureBuild();
     const {state,actor,enemy}=fixture(7001,build,{damageResistances:{fire:10},damageImmunities:["cold"]});
     expect(actor.attacks[0]?.equipmentWeaponV2?.instanceId).toBe(instanceId);
+    expect(actor.attacks[0]?.equipmentWeaponV2?.enhancement).toBe(1);
     expect(validWeaponV2Certificate(actor,actor.attacks[0]!)).toBeTruthy();
     const result=attack(state,actor,enemy);
     const damage=packets(result);
@@ -63,14 +64,19 @@ describe("runtime V2 clava equipada de Ramza",()=>{
   });
   it("Ataque Total aplica quatro pacotes por acerto, crítico sem multiplicar extras",()=>{
     const {build}=fixtureBuild();
-    const f=fixture(7001,build);
-    const full=attack(f.state,f.actor,f.enemy,"full-attack");
-    const hits=full.log.filter(e=>e.type==="hit"&&e.actorId===f.actor.id).length;
-    expect(hits).toBe(1);expect(full.log.filter(e=>e.type==="miss")).toHaveLength(1);expect(packets(full)).toHaveLength(hits*4);
-    const second=fixture(7002,build);
-    const all=attack(second.state,second.actor,second.enemy,"full-attack");
-    expect(all.log.filter(e=>e.type==="hit")).toHaveLength(2);
-    expect(packets(all)).toHaveLength(8);
+    // V0 fixes the +1 typed-pair inflation, so exact seed hit counts from V2
+    // alone can differ. Require both mixed and all-hit outcomes within seeded runs.
+    const outcomes=new Set<number>();
+    for(let seed=1;seed<=100;seed++){
+      const f=fixture(seed,build);
+      const full=attack(f.state,f.actor,f.enemy,"full-attack");
+      const hits=full.log.filter(e=>e.type==="hit"&&e.actorId===f.actor.id).length;
+      expect(packets(full)).toHaveLength(hits*4);
+      if(hits===1)expect(full.log.filter(e=>e.type==="miss")).toHaveLength(1);
+      outcomes.add(hits);
+      if(outcomes.has(1)&&outcomes.has(2))break;
+    }
+    expect(outcomes.has(1)).toBe(true);expect(outcomes.has(2)).toBe(true);
     // Search a bounded set of deterministic seeds for a natural-20 confirmation.
     let critical:CombatState|undefined;
     for(let seed=1;seed<=100;seed++){
@@ -113,9 +119,9 @@ describe("runtime V2 clava equipada de Ramza",()=>{
     expect(resolveWeaponV2Hit(evil.actor,evil.actor.attacks[0]!,evil.enemy)?.alignmentBypass).toEqual([]);
     expect(packets(attack(evil.state,evil.actor,evil.enemy)).map(e=>e.tag)).toEqual(["equipment-v2-flaming","equipment-v2-frost","equipment-v2-shock"]);
   });
-  it("Cave Troll após transformação conserva certificado e aplica três elementos + Holy uma vez",()=>{
+  it.each([true,"war-troll"] as const)("Forma %s após transformação conserva certificado e aplica três elementos + Holy uma vez",(form)=>{
     const {build}=fixtureBuild();
-    const f=fixture(7001,build,{},true);
+    const f=fixture(7001,build,{},form);
     expect(validWeaponV2Certificate(f.actor,f.actor.attacks[0]!)).toBeTruthy();
     const r=attack(f.state,f.actor,f.enemy);
     expect(packets(r).map(e=>e.tag)).toEqual(["equipment-v2-flaming","equipment-v2-frost","equipment-v2-shock","equipment-v2-holy"]);
