@@ -14,6 +14,6 @@ SRD 3.5, Magic Items II: Armor and Weapons (mesma origem OGL versionada do catá
 Certificado independente V7 exige prova do slot primário, estatísticas de arma e lista de propriedades coerentes com composição; AMF suprime na resolução e forma selvagem não autoriza arma incorporada. V2/V5/V6 não alterados deliberadamente. Range padrão legado preservado quando a propriedade Distância não está certificada. Catálogo de 75 propriedades mantém rótulos prudentes até homologação serial.
 
 ## Validação
-Focais: 71/71 (V7 9 testes, V2, V5, lifecycle, feedback de alvos), incluindo forja/equipamento, limite de incremento, penalidade no relato, javelin, certificado inválido, DV real, imunidade a crítico/dano atributo, x2/x3, resistência sônica, surdez permanente e prompt Fortitude manual após JSON reload. 
+Focais: 71/71 (V7 9 testes, V2, V5, lifecycle, feedback de alvos), incluindo forja/equipamento, limite de incremento, penalidade no relato, javelin, certificado inválido, DV real, imunidade a crítico/dano atributo, x2/x3, resistência sônica, surdez permanente e prompt Fortitude manual após JSON reload.
 Mesa Chrome real + PostgreSQL descartável: 4/4 (1280px e 390px x Sanguinária/Trovejante+Distância); autenticação de GM, dono e aliado, ataque pela UI e commit no servidor, certificado, ledger de CON/dano sônico e penalidade de distância, reload e nenhuma duplicação de evento. Zero erro de página ou overflow horizontal. Script reproduzível: scripts/qa-weapon-v7-browser-2812.mjs.
-Gate restante: revisão serial, regressão completa e homologação combinada V8 pelo coordenador; sem deploy. 
+Gate restante: revisão serial, regressão completa e homologação combinada V8 pelo coordenador; sem deploy.
