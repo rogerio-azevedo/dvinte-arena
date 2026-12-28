@@ -409,6 +409,8 @@ export type ActiveEffectConditionClock =
 export interface ActiveEffect {
   id: string;
   effectSpecId: string;
+  /** Host-only ward receipt and observer saves, stripped from player projections. */
+  hideWardPrivate?: import("./spells/hide-from-undead/runtime").HideWardPrivate;
   rulesVersion?: CombatRuleVersion;
   sourceActorId?: string;
   appliedRound: number;

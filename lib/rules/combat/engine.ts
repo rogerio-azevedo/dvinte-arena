@@ -3,6 +3,9 @@ import { jumpEnhancementAtCasterLevel, isVerifiedCreatureCurseRemovable, hasVeri
 import { applySingleConditionSpell, singleConditionSpellCanAffect, powerWordDuration, isSingleConditionSpellId } from "../spells/single-condition-spells";
 import {isInstantDeathSpellId} from "../spells/instant-death-catalog";
 import {canTargetInstantDeath,instantDeathImmunity,instantDeathSaveContext,resolveInstantDeathSave,type InstantDeathSaveContinuation} from "../spells/instant-death";
+import { actionTargetsHiddenWard, breakHideWardForActor, enqueueHideWardObserverSaves, HIDE_WARD_EFFECT, hideWardBlocksObserver } from "../spells/hide-from-undead/runtime";
+import { prepareHideWard, settleHideWard } from "../spells/hide-from-undead/contract";
+import { isCombatantSilenced } from "../spells/p2-rules";
 import {isFleshrakerMm3Actor,canUseFleshrakerSecondary,recordFleshrakerSecondaryAttempt,selectFleshrakerSteps,hasFleshrakerLeapingPounce,fleshrakerChargeRake,hasFleshrakerPostChargeTripWitness,FLESHRAKER_POUNCE_ID} from "./fleshraker";
 import {startR4RuntimeAfterDebit,type R4RuntimeHostContext} from "../spells/r4-host-runtime";
 import {isApprovedR4PreflightForState,type R4Preflight} from "../spells/r4-host-preflight";
@@ -626,6 +629,7 @@ function attackingWhileUnseen(state: CombatState, attacker: Combatant, target: C
       !hasActiveTrueSeeing(state, target, attacker)
     );
   }
+  if (hideWardBlocksObserver(state, target.id, attacker.id)) return true;
   if (!hasEffectiveInvisibility(state, attacker)) return false;
   return (
     !hasActiveSeeInvisibility(state, target, attacker) &&
@@ -654,6 +658,7 @@ function canTargetInstantDeathSpell(state:CombatState,actor:Combatant,target:Com
 /** Invisibility comum termina após qualquer tentativa ofensiva válida.
  * Maior não é removida; outros efeitos de origem não são reescritos. */
 function endOrdinaryInvisibility(state: CombatState, actor: Combatant): void {
+  breakHideWardForActor(state, actor);
   if (activeActionOptions?.enforceAdjudicatedInvisibility === false || visionMagicSuppressedAt(state, actor)) return;
   const ordinary = (actor.activeEffects ?? []).filter(e => e.effectSpecId === "spell:invisibility" &&
     e.remainingRounds !== 0 && e.remainingSeconds !== 0);
@@ -2908,7 +2913,7 @@ function provokeAoo(
 
   for (let i = 0; i < reactors.length; i++) {
     const reactor = reactors[i];
-    if (!canMakeAoo(reactor, state)) continue;
+    if (!canMakeAoo(reactor, state) || hideWardBlocksObserver(state, reactor.id, mover.id)) continue;
     if (movement && alreadyTookMovementAoo(reactor, mover.id)) continue;
     const promptParty =
       opts.aooMode === "prompt" &&
@@ -12451,7 +12456,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
   }
 
   const enemies = state.combatants.filter(
-    (c) => c.team !== actor.team && isTargetableEnemy(c),
+    (c) => c.team !== actor.team && isTargetableEnemy(c) && !hideWardBlocksObserver(state, actor.id, c.id),
   );
   const allies = state.combatants.filter(
     (c) => c.team === actor.team && !hasCondition(c, "dead") && c.hp > -10,
@@ -13742,7 +13747,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       return different?[first,{...action,attackId:"bite",sequence:alternate}]:[first];
     });
   }
-  return actions;
+  return actions.filter(a=>!actionTargetsHiddenWard(state,a));
 }
 
 function chargeAction(
@@ -14782,6 +14787,7 @@ function applyPendingReaction(
       throw new Error("Alvo inválido");
     }
     if (!canMakeAoo(reactor, state)) throw new Error("Ataque de oportunidade indisponível");
+    breakHideWardForActor(state, reactor);
     resolveOneAoo(state, reactor, mover, rng, pending.reason);
   } else {
     log(state, {
@@ -14793,6 +14799,43 @@ function applyPendingReaction(
   }
 
   resumeAfterAoo(state, rng, aooMode);
+}
+
+/** Scoped Mesa self-only pilot; the host proves ownership, revision and source. */
+export function beginVerifiedHideWardSelfCast(
+  state: CombatState, input: { actorId: string; entryId: string; castId: string; authorizedHost: boolean; nowMs: number },
+): CombatState {
+  const actor = state.combatants.find(c => c.id === input.actorId);
+  if (!input.authorizedHost || !actor?.ownerId || actor.team !== "party" || actor.pendingSpellCast ||
+      !canAct(actor) || !hasStandardAction(actor) || !canCastSpellInCurrentForm(actor).allowed ||
+      !actor.turnUndeadHasHolySymbol || hasCondition(actor, "deafened") || isCombatantSilenced(state, actor) ||
+      isGloballyGrappled(state, actor.id) || threatenedByEnemy(state, actor) ||
+      state.combatants.some(c=>c.ownerId && c.id!==actor.id && (c.undead || /\bundead\b/i.test(c.creatureType??""))) ||
+      actor.activeEffects?.some(e => e.effectSpecId === HIDE_WARD_EFFECT)) throw Error("Conjuração indisponível.");
+  const plan = prepareHideWard(state, { casterId: actor.id, entryId: input.entryId, castId: input.castId,
+    authorizedSourceAndAction: true, targets: [{ id: actor.id, willingVerified: true }] });
+  if (!plan) throw Error("Conjuração indisponível.");
+  const next = cloneState(state);
+  const caster = next.combatants.find(c => c.id === actor.id)!;
+  const entry = caster.preparedEntries!.find(e => e.entryId === input.entryId)!;
+  entry.spent = true;
+  const legacy = caster.spells.find(e => e.id === entry.spellId && e.remaining > 0);
+  if (legacy) legacy.remaining -= 1;
+  spendStandardAction(caster);
+  // SRD: a creature's own spell resistance never interferes with its own magic.
+  const ward = settleHideWard(plan, 0, { castId: plan.castId, entryId: plan.entryId, paidOnce: true, completed: true,
+    recipients: [{ id: caster.id, harmlessWillSatisfied: true, srSatisfied: true }] });
+  if (!ward) throw Error("Conjuração indisponível.");
+  applyActiveEffect(caster, { id: "hide-ward:" + plan.castId, effectSpecId: HIDE_WARD_EFFECT,
+    sourceActorId: caster.id, appliedRound: next.round, conditions: [], durationKind: "minutes",
+    durationSeconds: plan.durationSeconds, remainingSeconds: plan.durationSeconds,
+    durationRounds: plan.durationSeconds / 6, remainingRounds: plan.durationSeconds / 6,
+    casterLevel: plan.casterLevel, dispellable: true, school: "abjuration", sourceLabel: "Magia",
+    label: "Esconder-se dos Mortos-Vivos", hideWardPrivate: { ward },
+  });
+  enqueueHideWardObserverSaves(next, input.nowMs);
+  log(next, { type: "cast", actorId: caster.id, message: caster.name + " conjura Esconder-se dos Mortos-Vivos (em si)." });
+  return next;
 }
 
 /** Pure eligibility shared by the private Mesa pilot projection and execution. */
@@ -14845,6 +14888,7 @@ function applyActionImpl(
   const aooMode = options.aooMode ?? "auto";
   const next = cloneState(state);
   if (next.status !== "active") throw new Error("O combate já terminou");
+  if (actionTargetsHiddenWard(next, action)) throw new Error("Ação ilegal para o estado atual ou bloqueada pelas regras de visão/terreno.");
   const tamperedAction = detectTamperedCombatActionPayload(action);
   if (tamperedAction) throw new Error(tamperedAction);
   if (action.actionId && next.actionLog.some((prev) => prev.actionId === action.actionId)) {
@@ -14872,6 +14916,7 @@ function applyActionImpl(
     return next;
   }
 
+  enqueueHideWardObserverSaves(next, options.nowMs);
   reconcilePendingRollsOnState(next, options.nowMs, { rng, hooks: interactiveHooks() });
   if (hasBlockingPendingRolls(next)||(action.type==="end-turn"&&hasPendingCombatResolution(next)&&!next.pendingAoo&&!next.pendingHellfireShield)) {
     throw new Error("Há uma rolagem pendente aguardando resolução antes de continuar.");
@@ -15645,6 +15690,23 @@ function applyActionImpl(
         }
       : (match ?? normalizedAction);
   let paused = false;
+  if (["attack","full-attack","charge","grapple-start","grapple-damage","grapple-pin","grapple-hog-tie",
+    "turn-undead","greater-turn-undead","eldritch-blast","eldritch-glaive","hellfire-shield-react"].includes(chosen.type)) {
+    breakHideWardForActor(next, actor);
+  }
+  if (["artifact-cast","use-item","monster-ability","lay-on-hands"].includes(chosen.type) &&
+    [chosen.targetId,...(chosen.targetIds??[])].some(id=>{
+      const t=next.combatants.find(c=>c.id===id);
+      return t && (t.team!==actor.team || (chosen.type==="lay-on-hands" && (t.undead || /\bundead\b/i.test(t.creatureType??""))));
+    })) breakHideWardForActor(next,actor);
+  // Touching a known undead ally also ends the ward, even when a beneficial spell would not end ordinary invisibility.
+  if (["cast","convert-cleric-cure","convert-cleric-inflict"].includes(chosen.type) && chosen.spellId) {
+    const spell = getSpell(chosen.spellId);
+    if (spell.rangeSpec?.kind === "touch" && [chosen.targetId,...(chosen.targetIds??[])].some(id=>{
+      const t=next.combatants.find(c=>c.id===id);
+      return t && (t.undead || /\bundead\b/i.test(t.creatureType??""));
+    })) breakHideWardForActor(next,actor);
+  }
 
   // Qualquer ação que abandona a sequência manual (movimento, magia, manobra, defesa etc.) descarta ataques restantes
   if (

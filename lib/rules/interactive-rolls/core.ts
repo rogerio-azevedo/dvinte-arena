@@ -276,8 +276,10 @@ export function enqueuePendingRoll(
   },
 ): PendingRollRequest {
   const seq = ir.nextSeq;
-  ir.nextSeq += 1;
-  ir.revision += 1;
+  if (input.continuation.kind !== "hide-ward-will") {
+    ir.nextSeq += 1;
+    ir.revision += 1;
+  }
 
   const createdAtMs = input.nowMs ?? Date.now();
   const availableAtMs = Math.max(createdAtMs, input.availableAtMs ?? createdAtMs);
@@ -347,6 +349,10 @@ export function archiveResolvedRoll(
   req: PendingRollRequest,
 ): void {
   ir.pending = ir.pending.filter((item) => item.id !== req.id);
+  if (req.continuation.kind === "hide-ward-will") {
+    ir.hideWardPrivateResolved = [...(ir.hideWardPrivateResolved ?? []).filter(r => r.id !== req.id), req].slice(-MAX_RECENT_RESOLVED_ROLLS);
+    return;
+  }
   const existingIdx = ir.recentResolved.findIndex((item) => item.id === req.id);
   if (existingIdx >= 0) {
     ir.recentResolved[existingIdx] = req;
@@ -366,7 +372,8 @@ export function findRollRequest(
   if (!ir) return null;
   const pending = ir.pending.find((item) => item.id === rollRequestId);
   if (pending) return { request: pending, isPending: true };
-  const resolved = ir.recentResolved.find((item) => item.id === rollRequestId);
+  const resolved = ir.recentResolved.find((item) => item.id === rollRequestId) ??
+    ir.hideWardPrivateResolved?.find(item => item.id === rollRequestId);
   if (resolved) return { request: resolved, isPending: false };
   return null;
 }

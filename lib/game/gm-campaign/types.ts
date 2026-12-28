@@ -553,6 +553,8 @@ export interface R4GmPilotView {
 export interface PlayerSessionSnapshot extends GmSessionSnapshotBase {
   viewerRole: "player";
   r4Pilot?:R4PlayerPilotView;
+  /** Owner-only attempt options; never lists observers or results. */
+  hideWardPilot?: { entries: { actorId:string; preparedEntryId:string }[] };
   ownedArtifacts?: PlayerOwnedArtifactView[];
   artifactRevelations?: PlayerArtifactRevelationView[];
   /** Somente pares mínimos `{ prestigeClassId, allowedAlignment }` ativos para o herói do próprio jogador. */
@@ -787,6 +789,7 @@ export type GmSessionCommand =
   | { type: "set_unit_control"; combatantId: string; control: GmUnitControl }
   | { type: "gm_intervene"; intervention: GmIntervention }
   | { type: "gm_set_r4_scene_facts"; facts:R4GmFactsInput }
+  | { type:"hide_from_undead_cast_self";actorId:string;preparedEntryId:string }
   | { type:"r4_cast_prepared";actorId:string;preparedEntryId:string;spellId:"dictum" }
   | { type:"r4_cancel_cast" }
   | { type:"gm_disable_r4_pilot" }

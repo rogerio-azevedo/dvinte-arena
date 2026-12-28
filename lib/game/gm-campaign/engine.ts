@@ -1,3 +1,4 @@
+import { hideWardBlocksObserver, hasPotentialHideWardTarget } from "@/lib/rules/spells/hide-from-undead/runtime";
 import { sanitizeDragonshapeChargeLedger } from "@/lib/rules/armor-dragonshape";
 import {detachConditionClocks} from "@/lib/rules/condition-clock";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
@@ -2297,7 +2298,7 @@ export function resolveCombatActionWithFogBump(input: {
   const actorForPerception = combat.combatants.find((c) => c.id === action.actorId);
   const fogEnabled = Boolean(vision?.enabled && vision.mode !== "off");
   const hasMagicalOcclusion =
-    Boolean(
+    Boolean(actorForPerception && hasPotentialHideWardTarget(combat,actorForPerception.id)) || Boolean(
       combat.zones?.some((z) => z.expiresRound >= combat.round && z.obscuresVision),
     ) ||
     combat.combatants.some(
@@ -2357,6 +2358,7 @@ export function resolveCombatActionWithFogBump(input: {
     );
     const gmOverride = vision?.gmOverride ?? { forcedVisible: [], forcedHidden: [] };
     const isTargetPerceived = (target: Combatant, state: CombatState = combat): boolean => {
+      if (hideWardBlocksObserver(state, actorForPerception.id,target.id)) return false;
       if (target.team === actorForPerception.team) return true;
       const suppressed = visionMagicSuppressedAt(state, target);
       return observers.some((obs) =>
@@ -2365,7 +2367,7 @@ export function resolveCombatActionWithFogBump(input: {
           observer: obs,
           visualProjection: observerVision?.get(obs.id) ?? allOpen,
           target: {
-            position: target.position,
+            id: target.id, position: target.position,
             size: target.size,
             elevationFeet: combatantElevationFeet(state.map, target),
             invisible: isCombatantInvisible(target, suppressed),

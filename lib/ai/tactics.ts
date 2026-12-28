@@ -1,3 +1,4 @@
+import { hasPotentialHideWardTarget, hideWardBlocksObserver } from "@/lib/rules/spells/hide-from-undead/runtime";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
 import {
   computeZoneSightObstruction,
@@ -257,7 +258,7 @@ export function resolveAiVisibleEnemyIds(
   vision: SessionVisionState | null | undefined,
 ): Set<string> | null {
   const hasInvisibleOrFog =
-    Boolean(
+    hasPotentialHideWardTarget(state, actor.id) || Boolean(
       state.zones?.some(
         (z) => z.expiresRound >= state.round && isFogVisionZoneKind(z.kind),
       ),
@@ -290,7 +291,7 @@ export function resolveAiVisibleEnemyIds(
           observer,
           visualProjection: allOpen,
           target: {
-            position: target.position,
+            id: target.id, position: target.position,
             size: target.size,
             elevationFeet: combatantElevationFeet(state.map, target),
             invisible: isCombatantInvisible(target, targetSuppressed),
@@ -344,7 +345,7 @@ export function resolveAiVisibleEnemyIds(
     if (target.team === actor.team) continue;
     const targetSuppressed = visionMagicSuppressedAt(state, target);
     if (isTargetPreciselyDetected({ map: state.map, observer, visualProjection,
-      target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(state.map, target), invisible: isCombatantInvisible(target, targetSuppressed) },
+      target: { id: target.id, position: target.position, size: target.size, elevationFeet: combatantElevationFeet(state.map, target), invisible: isCombatantInvisible(target, targetSuppressed) },
       gmOverride, stealth: vision.stealthedUnits?.[target.id],
       spotBonus: abilityModifier(effectiveAbilityScore(actor, "wis")),
       combat: state,
@@ -359,7 +360,7 @@ function livingEnemies(
   actor: Combatant,
   visibleEnemyIds?: ReadonlySet<string> | null,
 ): Combatant[] {
-  const canSee = (c: Combatant) => !visibleEnemyIds || visibleEnemyIds.has(c.id);
+  const canSee = (c: Combatant) => !hideWardBlocksObserver(state, actor.id, c.id) && (!visibleEnemyIds || visibleEnemyIds.has(c.id));
   const fighting = state.combatants.filter(
     (c) => c.team !== actor.team && canSee(c) && !isOutOfFight(c) && !c.restraint && c.hp >= 0,
   );
@@ -1862,10 +1863,13 @@ export function evaluateMonsterActions(
   options: TacticalOptions = {},
 ): { chosen: CombatAction; candidates: ScoredAction[] } {
   const actor = currentActor(state);
-  const visibleEnemyIds =
-    options.visibleEnemyIds !== undefined
-      ? options.visibleEnemyIds
-      : resolveAiVisibleEnemyIds(state, actor, options.vision);
+  const suppliedVisibility = options.visibleEnemyIds !== undefined
+    ? options.visibleEnemyIds : resolveAiVisibleEnemyIds(state, actor, options.vision);
+  const visibleEnemyIds = hasPotentialHideWardTarget(state, actor.id)
+    ? new Set(state.combatants.filter(c => c.team !== actor.team &&
+        !hideWardBlocksObserver(state, actor.id, c.id) &&
+        (!suppliedVisibility || suppliedVisibility.has(c.id))).map(c => c.id))
+    : suppliedVisibility;
   // Descer por salto com risco de dano exige escolha consciente, nunca delegação automática.
   const allLegal = getLegalActions(state, actor.id).filter(action => action.type !== "jump-down" && action.type !== "long-jump" && action.type !== "dominate-command" && !(action.type === "climb" && action.edgeId && findEdge(state.map, action.edgeId)?.requiresFreeHands));
 
@@ -1900,7 +1904,7 @@ export function evaluateMonsterActions(
       // Diretiva limitada: ataca inimigos do controlador que este NPC realmente enxerga (sem onisciência IA).
       const ctrlTeam = activeInfluence.mentalInfluence.controllerTeam;
       const foesOfController = state.combatants.filter((c) => {
-        if (c.id === actor.id || c.team === ctrlTeam || isOutOfFight(c) || c.hp <= 0) return false;
+        if (c.id === actor.id || c.team === ctrlTeam || isOutOfFight(c) || c.hp <= 0 || hideWardBlocksObserver(state, actor.id, c.id)) return false;
         const suppressed = visionMagicSuppressedAt(state, c);
         if (hasBlindsightOnTarget(state, actor, c)) return true;
         if (

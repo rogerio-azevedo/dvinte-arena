@@ -1,3 +1,4 @@
+import { hideWardBlocksObserver } from "./spells/hide-from-undead/runtime";
 import { RACES } from "@/lib/data/srd/races";
 import { distanceFeet, inBounds } from "./grid";
 import { footprintCells, hasCombatLineOfEffect, terrainDistanceFeet, traceTerrainRay } from "./terrain";
@@ -566,7 +567,7 @@ export function isCombatantInvisible(c: Pick<Combatant, "activeEffects">, magicS
     ["spell:invisibility", "spell:invisibility-greater", "spell:invisibility-mass", "spell:invisibility-sphere"].includes(e.effectSpecId));
 }
 
-type PerceptionTarget = { position: Position; size: Size; elevationFeet?: number; invisible?: boolean };
+type PerceptionTarget = { id?: string; position: Position; size: Size; elevationFeet?: number; invisible?: boolean };
 
 function targetVisualLos(map: ArenaMap, observer: VisionObserver, target: PerceptionTarget): boolean {
   return footprintCells(target.position, target.size).some(cell => inBounds(cell, map) &&
@@ -601,6 +602,7 @@ export function isTargetPreciselyDetected(input: {
   hidePenalty?: number;
 }): boolean {
   const { map, observer, target, visualProjection, gmOverride, stealth } = input;
+  if (input.combat && target.id && hideWardBlocksObserver(input.combat, observer.id, target.id)) return false;
   const specialAllowed = specialSenseAllowedByOverride(target, gmOverride);
   if (specialAllowed && hasSpecialSenseToTarget(map, observer, target, "blindsight")) return true;
   // SRD 3.5: Névoa Obscurecente / Fog Cloud / Névoa Sólida (> 5 pés) e Sleet Storm (qualquer distância)

@@ -1,3 +1,4 @@
+import { hideWardBlocksObserver, hasPotentialHideWardTarget } from "@/lib/rules/spells/hide-from-undead/runtime";
 import { resolveSafeMusicSessionPreset } from "@/lib/audio/music-catalog";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
 import { getEffectiveZoneCells, glitterdustHidePenalty, isFogVisionZoneKind } from "@/lib/rules/spells/p2-rules";
@@ -870,7 +871,7 @@ export function projectEncounterRunForPlayer(
         // Unidades secretas ainda não reveladas pelo Mestre nunca são sinalizadas.
         if (c.team === "party" || hiddenIds.has(c.id)) continue;
         const suppressed = visionMagicSuppressedAt(input.run.combat, c);
-        const target = { position: c.position, size: c.size, elevationFeet: actorElevations.get(c.id), invisible: isCombatantInvisible(c, suppressed) };
+        const target = { id: c.id, position: c.position, size: c.size, elevationFeet: actorElevations.get(c.id), invisible: isCombatantInvisible(c, suppressed) };
         const detectable = observers.some(obs => isTargetPreciselyDetected({
           map: input.run.combat.map, observer: obs,
           visualProjection: observerVision?.get(obs.id) ?? encounterVision!,
@@ -882,7 +883,7 @@ export function projectEncounterRunForPlayer(
         if (!detectable) {
           hiddenIds.add(c.id);
           if (!c.conditions.includes("dead") && specialSenseAllowedByOverride(target, input.run.vision!.gmOverride) &&
-              observers.some(obs => hasSpecialSenseToTarget(input.run.combat.map, obs, target, "blindsense"))) {
+              observers.some(obs => !hideWardBlocksObserver(input.run.combat, obs.id, c.id) && hasSpecialSenseToTarget(input.run.combat.map, obs, target, "blindsense"))) {
             // Único booleano, sem distinguir quantidade, identidade ou posição.
             unseenPresence = true;
           }
@@ -919,7 +920,8 @@ export function projectEncounterRunForPlayer(
         !hiddenIds.has(c.id) &&
         isCombatantInvisible(c, visionMagicSuppressedAt(input.run.combat, c)),
     );
-    if (hasFogZones || hasInvisibleEnemy) {
+    const hasWard = input.run.combat.combatants.some(c => hasPotentialHideWardTarget(input.run.combat,c.id));
+    if (hasFogZones || hasInvisibleEnemy || hasWard) {
       const allObservers = buildCombatVisionObservers(input.run.combat);
       const heroSet = new Set(expandedViewerHeroIds);
       const observers =
@@ -942,9 +944,9 @@ export function projectEncounterRunForPlayer(
         if (c.team === "party" || hiddenIds.has(c.id)) continue;
         const suppressed = visionMagicSuppressedAt(input.run.combat, c);
         const inv = isCombatantInvisible(c, suppressed);
-        if (!inv && !hasFogZones) continue;
+        if (!inv && !hasFogZones && !observers.some(o => hideWardBlocksObserver(input.run.combat,o.id,c.id))) continue;
         const target = {
-          position: c.position,
+          id: c.id, position: c.position,
           size: c.size,
           elevationFeet: combatantElevationFeet(input.run.combat.map, c),
           invisible: inv,
@@ -1644,6 +1646,7 @@ export function projectSessionSnapshot(input: {
   revision: number;
   viewerRole: GmMemberRole;
   r4PlayerPilot?:import("./types").R4PlayerPilotView;
+  hideWardPilot?:import("./types").PlayerSessionSnapshot["hideWardPilot"];
   r4GmPilot?:import("./types").R4GmPilotView;
   viewingAsPlayer?: boolean;
   /** Apenas GM + viewingAsPlayer: simula a visão exata pelos olhos de um herói específico. */
@@ -1900,6 +1903,7 @@ export function projectSessionSnapshot(input: {
       revision: input.revision,
       viewerRole: "player",
       ...(input.viewerRole==="player"&&input.r4PlayerPilot?{r4Pilot:input.r4PlayerPilot}:{}),
+      ...(input.viewerRole==="player"&&input.hideWardPilot?{hideWardPilot:input.hideWardPilot}:{}),
       viewingAsPlayer: Boolean(input.viewingAsPlayer),
       ...(input.viewingAsPlayer ? { viewingAsHeroId: effectiveInspectHeroId } : {}),
       you: input.viewerUserId,
