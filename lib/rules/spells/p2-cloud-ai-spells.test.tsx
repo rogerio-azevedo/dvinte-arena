@@ -676,8 +676,11 @@ describe("P2 — Cegueira/Surdez e Silêncio (bloqueio verbal, sônico, móvel e
       spellId: "dispel-magic",
       preparedEntryId: dispelPrep.entryId,
     });
-    // Verifica que Dissipar Magia rodou o teste contra Silêncio (pode remover ou falhar dependendo da rolagem; valida via loop determinístico se necessário)
-    expect(state.log.some((e) => e.type === "dispel")).toBe(true);
+    // Próprio conjurador dissipa o Silêncio automaticamente, sem rolagem fictícia.
+    expect(state.zones?.some(z=>z.id===anchoredZone?.id)).toBeFalsy();
+    const ownDispel=state.log.filter(e=>e.type==="dispel").at(-1);
+    expect(ownDispel?.message).toContain("sucesso automático");
+    expect(ownDispel?.dice).toBeUndefined();
   });
 });
 

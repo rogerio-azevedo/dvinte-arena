@@ -6819,9 +6819,9 @@ function validateExecutableSubstitutionTarget(
     target.team === actor.team &&
     isUndeadCombatant(target);
   const allowAnyLivingDispel =
-    spell.id === "dispel-magic-greater" && !hasCondition(target, "dead") && target.hp > -10;
+    (spell.id === "dispel-magic" || spell.id === "dispel-magic-greater") && !hasCondition(target, "dead") && target.hp > -10;
   if (allowAnyLivingDispel) {
-    // Dissipar Magia Maior pode mirar aliados ou inimigos
+    // Dissipar Magia (normal e Maior) pode mirar aliados ou inimigos
   } else if (spell.target === "ally" && !allowOffensiveUndeadCure) {
     if (target.team !== actor.team || hasCondition(target, "dead") || target.hp <= -10) {
       throw new Error("O alvo precisa ser um aliado válido.");
@@ -10335,19 +10335,19 @@ function resolveSpellEffect(
       const removedZoneIds = new Set<string>();
       for (const z of anchoredZones) {
         const dc = 11 + Math.max(1, z.casterLevel ?? 1);
-        const roll = rollD20(rng);
-        const total = roll + bonus;
-        const ok = z.sourceActorId === actor.id || total >= dc;
+        const autoOwn = z.sourceActorId === actor.id;
+        const roll = autoOwn ? 20 : rollD20(rng);
+        const total = autoOwn ? dc : roll + bonus;
+        const ok = autoOwn || total >= dc;
         log(state, {
           type: "dispel",
           actorId: actor.id,
           targetId: target.id,
-          dice: [{ sides: 20, value: roll }],
-          bonus,
+          ...(autoOwn ? {} : { dice: [{ sides: 20, value: roll }], bonus }),
           dc,
           total,
           message: ok
-            ? `${actor.name} dissipa ${z.label ?? z.spellId} ancorado em ${target.name} (${total} vs CD ${dc}).`
+            ? `${actor.name} dissipa ${z.label ?? z.spellId} ancorado em ${target.name} (${autoOwn ? "sucesso automático — magia própria" : `${total} vs CD ${dc}`}).`
             : `${actor.name} falha ao dissipar ${z.label ?? z.spellId} em ${target.name} (${total} vs CD ${dc}).`,
         });
         if (ok) removedZoneIds.add(z.id);
@@ -10359,19 +10359,19 @@ function resolveSpellEffect(
     const removedIds = new Set<string>();
     for (const eff of dispellable) {
       const dc = 11 + (eff.casterLevel ?? 1);
-      const roll = rollD20(rng);
-      const total = roll + bonus;
-      const ok = total >= dc;
+      const autoOwn = eff.sourceActorId === actor.id;
+      const roll = autoOwn ? 20 : rollD20(rng);
+      const total = autoOwn ? dc : roll + bonus;
+      const ok = autoOwn || total >= dc;
       log(state, {
         type: "dispel",
         actorId: actor.id,
         targetId: target.id,
-        dice: [{ sides: 20, value: roll }],
-        bonus,
+        ...(autoOwn ? {} : { dice: [{ sides: 20, value: roll }], bonus }),
         dc,
         total,
         message: ok
-          ? `${actor.name} dissipa ${eff.label ?? eff.effectSpecId} em ${target.name} (${total} vs CD ${dc}).`
+          ? `${actor.name} dissipa ${eff.label ?? eff.effectSpecId} em ${target.name} (${autoOwn ? "sucesso automático — magia própria" : `${total} vs CD ${dc}`}).`
           : `${actor.name} falha ao dissipar ${eff.label ?? eff.effectSpecId} em ${target.name} (${total} vs CD ${dc}).`,
       });
       if (ok) {
@@ -10387,19 +10387,19 @@ function resolveSpellEffect(
     }
     if (dispellableForm) {
       const dc = 11 + Math.max(1, dispellableForm.sourceLevel);
-      const roll = rollD20(rng);
-      const total = roll + bonus;
-      const ok = total >= dc;
+      const autoOwn = dispellableForm.casterActorId === actor.id;
+      const roll = autoOwn ? 20 : rollD20(rng);
+      const total = autoOwn ? dc : roll + bonus;
+      const ok = autoOwn || total >= dc;
       log(state, {
         type: "dispel",
         actorId: actor.id,
         targetId: target.id,
-        dice: [{ sides: 20, value: roll }],
-        bonus,
+        ...(autoOwn ? {} : { dice: [{ sides: 20, value: roll }], bonus }),
         dc,
         total,
         message: ok
-          ? `${actor.name} dissipa ${dispellableForm.sourceLabelPt} (${dispellableForm.formNamePt}) em ${target.name} (${total} vs CD ${dc}).`
+          ? `${actor.name} dissipa ${dispellableForm.sourceLabelPt} (${dispellableForm.formNamePt}) em ${target.name} (${autoOwn ? "sucesso automático — magia própria" : `${total} vs CD ${dc}`}).`
           : `${actor.name} falha ao dissipar ${dispellableForm.sourceLabelPt} (${dispellableForm.formNamePt}) em ${target.name} (${total} vs CD ${dc}).`,
       });
       if (ok) {
@@ -13142,7 +13142,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
             }
           }
         }
-        if (!cureConversion && !inflictConversion && def.id === "dispel-magic-greater") {
+        if (!cureConversion && !inflictConversion && (def.id === "dispel-magic" || def.id === "dispel-magic-greater")) {
           for (const ally of allies) {
             if (hasCondition(ally, "dead") || ally.hp <= -10) continue;
             if (
