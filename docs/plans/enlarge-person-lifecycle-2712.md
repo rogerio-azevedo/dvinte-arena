@@ -299,3 +299,17 @@ pretendida; ajustado o emissor sintético e adicionada pré-condição fora do
 AMF, não retestado no Mac por disco <6 GiB. Cloud deve rerodar e corrigir
 qualquer falha sem publicar. Nenhuma nova flag, rota HTTP/MCP ou promoção de
 Consulta nesta fatia.
+
+### C2-C2 revisão de débito e fixture PG
+
+A falha `usedMove=false` não era reembolso: `remainingMoveFeet` inclui a ação
+padrão ainda convertível e `syncMoveFlag` só marca `usedMove` quando ambas as
+faixas de movimento acabaram. Agora a interrupção geométrica debita a faixa da
+velocidade **efetiva** (não base), inclusive quando a ação padrão já está sendo
+convertida em segundo movimento, sem gastar a padrão se ainda livre. Teste
+executa entrada e saída do AMF no mesmo turno, comprovando primeira faixa zero,
+padrão ainda livre e depois padrão + movimento esgotados, geometria e D1.
+**28 focais PASS, 1 PG skip Mac.** O PG da transição também recebeu posições
+explicitamente atribuídas aos heróis pela cena do Mestre (`fromCurrentScene`),
+pois a ordem das linhas dos heróis podia trocar os índices de spawn padrão.
+Não há alteração em dados reais, sem nova flag ou CTA.

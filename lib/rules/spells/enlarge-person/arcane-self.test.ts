@@ -2,7 +2,7 @@ import {describe,expect,it} from "vitest";
 import {generateCharacter} from "@/lib/game/generate-character";
 import {combatantFromBuild} from "@/lib/game/build-character";
 import {makeCombatant} from "../../combat/factory";
-import {applyAction,beginVerifiedArcaneEnlargeSelfCast,cancelVerifiedEnlargeSelfCast,dismissVerifiedEnlargeSelf,getLegalActions,startCombat,currentActor} from "../../combat/engine";
+import {applyAction,beginVerifiedArcaneEnlargeSelfCast,cancelVerifiedEnlargeSelfCast,dismissVerifiedEnlargeSelf,getLegalActions,moveActionRemainingFeet,remainingMoveFeet,startCombat,currentActor} from "../../combat/engine";
 import {createInteractiveRollsState} from "../../interactive-rolls/core";
 import {getSpellExecutionRoute} from "../runtime-contract";
 import type {AttackProfile,CharacterBuild} from "../../types";
@@ -251,11 +251,14 @@ describe("private host arcane self Enlarge Person",()=>{
     const move=getLegalActions(state,"caster").find(a=>a.type==="move"&&a.path?.at(-1)?.x===6&&a.path.at(-1)?.y===2);
     expect(move).toBeDefined();if(!move)throw Error("Missing move path");
     state=applyAction(state,move);const suppressed=self(state);expect(suppressed.size).toBe("medium");expect(suppressed.position.x).toBeLessThan(6);
-    expect(suppressed.usedMove).toBe(true);expect(suppressed.activeEffects?.find(e=>e.effectSpecId==="spell:enlarge-person")?.enlargePersonSuppressed).toBe(true);
-    state=end(state);state=end(state);
+    // `usedMove` denotes both movement bands exhausted, not the first move action.
+    expect(moveActionRemainingFeet(suppressed)).toBe(0);expect(suppressed.usedStandard).toBe(false);expect(remainingMoveFeet(suppressed)).toBeGreaterThan(0);
+    expect(suppressed.activeEffects?.find(e=>e.effectSpecId==="spell:enlarge-person")?.enlargePersonSuppressed).toBe(true);
+    // Spend the still-available standard action as a second move in the SAME turn.
     const exit=getLegalActions(state,"caster").find(a=>a.type==="move"&&a.path?.at(-1)?.x===1&&a.path.at(-1)?.y===2);
     expect(exit).toBeDefined();if(!exit)throw Error("Missing exit path");
-    state=applyAction(state,exit);expect(self(state).size).toBe("large");expect(self(state).reachFeet).toBe(10);expect(self(state).usedMove).toBe(true);
+    state=applyAction(state,exit);expect(self(state).size).toBe("large");expect(self(state).reachFeet).toBe(10);
+    expect(self(state).usedMove).toBe(true);expect(self(state).usedStandard).toBe(true);expect(remainingMoveFeet(self(state))).toBe(0);
     expect(self(state).preparedEntries?.find(e=>e.entryId===f.intent.preparedEntryId)?.spent).toBe(true);
   });
   it("failed concentration genuinely interrupts without refund; AMF start blocked",()=>{

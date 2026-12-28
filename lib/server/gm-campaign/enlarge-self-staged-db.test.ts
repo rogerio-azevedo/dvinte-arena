@@ -111,7 +111,12 @@ describe.skipIf(!QA_DB)("Enlarge Person — staged direct Mesa store, disposable
     await cmd(gm.id,{type:"finish_encounter",outcome:"party_won",returnToScene:true});
     const nextDraft=await store.saveGmEncounterDraft(gm.id,camp.id,{schemaVersion:1,title:"QA Enlarge Next",objective:"QA",publicDescription:"QA",mapPresetId:"blank:grid",mapRef:{kind:"blank",mode:"grid",width:16,height:12},aiDifficulty:"adventurer",partySpawns:[{x:8,y:2},{x:4,y:7}],units});
     const nextPublished=await store.publishGmEncounter(gm.id,camp.id,nextDraft.id);
-    await cmd(gm.id,{type:"start_encounter",revisionId:nextPublished.revisionId,seed:222});
+    // Explicit campaign hero placements are authoritative and independent of
+    // row/party ordering; verify the actual new scene, not a random spawn index.
+    await cmd(gm.id,{type:"scene_set_map",mapRef:{kind:"blank",mode:"grid",width:16,height:12}});
+    await cmd(gm.id,{type:"scene_move_hero",heroId:w,position:{x:8,y:2}});
+    await cmd(gm.id,{type:"scene_move_hero",heroId:f,position:{x:4,y:7}});
+    await cmd(gm.id,{type:"start_encounter",revisionId:nextPublished.revisionId,seed:222,fromCurrentScene:true});
     const nextRow=await row();expect(nextRow.id).not.toBe(sourceRow.id);
     const nextActor=await actor();expect(nextActor.size).toBe("large");expect(nextActor.reachFeet).toBe(10);expect(nextActor.position).toEqual({x:8,y:2});
     expect(nextActor.preparedEntries?.filter(e=>e.spent).map(e=>e.entryId)).toEqual([entryId]);

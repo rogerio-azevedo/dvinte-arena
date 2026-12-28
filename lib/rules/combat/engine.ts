@@ -14195,6 +14195,8 @@ function executeMove(
       });
     }
   }
+  const geometryStartedInConvertedStandard=Boolean(actor.standardSpentByMove)||
+    (!actor.usedStandard&&(actor.movedFeet??0)>=effectiveSpeedFeet(actor));
   const startIndex = context.startIndex ?? 1;
   const traversed: Position[] = path.slice(0, startIndex).map((p) => ({ ...p }));
   let skipLeaveCheck = Boolean(context.resume);
@@ -14205,7 +14207,7 @@ function executeMove(
     const stagedGrowth=state.combatants.some(c=>c.activeEffects?.some(e=>e.enlargeSelfCarryReceipt));
     if(stagedGrowth&&(actor.position.x!==from.x||actor.position.y!==from.y)){
       logWalkedPath(state,actor,[{...actor.position}],opts);
-      spendInterruptedMove(state,actor,context.interrupted,[{...actor.position}]);
+      spendGeometryInterruptedMove(state,actor,context.interrupted,[{...actor.position}],geometryStartedInConvertedStandard);
       return "geometry-settled";
     }
     if (!opts.step && !firstWithdrawSquare && !skipLeaveCheck) {
@@ -14265,7 +14267,7 @@ function executeMove(
     // Reconcile AMF at each actual grounded step; do not continue stale path.
     if(stagedGrowth&&reconcileEnlargePersonSuppression(state,ev=>log(state,ev)).size>0){
       logWalkedPath(state,actor,traversed,opts);
-      spendInterruptedMove(state,actor,context.interrupted,traversed);
+      spendGeometryInterruptedMove(state,actor,context.interrupted,traversed,geometryStartedInConvertedStandard);
       log(state,{type:"info",actorId:actor.id,message:"Movimento interrompido pela alteração de tamanho; recalcule o próximo deslocamento."});
       return "geometry-settled";
     }
@@ -14568,6 +14570,21 @@ function threatenedByEnemy(state: CombatState, actor: Combatant): boolean {
       canThreaten(enemy, state) &&
       isCombatantThreatenedBy(state, actor, enemy, effectiveThreatReachFeet(enemy)),
   );
+}
+
+/** Ground geometry invalidated a selected route. Debit the actual current
+ * move-action band (not both bands, and not raw base speed). In this engine
+ * usedMove indicates exhaustion of ALL movement, including a standard action
+ * converted to movement; the first band may be spent while it stays false. */
+function spendGeometryInterruptedMove(state:CombatState,actor:Combatant,action:CombatAction,traversed:Position[],startedInConvertedStandard:boolean):void{
+  spendInterruptedMove(state,actor,action,traversed);
+  if(action.type!=="move")return;
+  const speed=effectiveSpeedFeet(actor);
+  if(startedInConvertedStandard||actor.standardSpentByMove){
+    actor.usedStandard=true;actor.standardSpentByMove=true;
+    actor.movedFeet=Math.max(actor.movedFeet??0,speed*2);
+  }else actor.movedFeet=Math.max(actor.movedFeet??0,speed);
+  syncMoveFlag(actor);
 }
 
 function finishInterruptedAction(
