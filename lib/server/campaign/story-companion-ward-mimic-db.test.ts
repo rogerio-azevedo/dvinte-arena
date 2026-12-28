@@ -19,8 +19,8 @@ describe.skipIf(!url)("Story companion ward private Mímico — real disposable 
   const parsed=new URL(url!);if(parsed.hostname!=="127.0.0.1"||parsed.pathname!=="/dvinte_story_ward_mimic_qa")throw Error("Only disposable dvinte_story_ward_mimic_qa");
   process.env.DATABASE_URL=url!;process.env.ANIMAL_COMPANIONS_ENABLED="true";process.env.BETTER_AUTH_SECRET="story-ward-mimic-local-disposable-synthetic";
   const {db}=await import("@/lib/db/client"),schema=await import("@/lib/db/schema"),store=await import("./store"),rules=await import("./rules"),companionStore=await import("../companions/store");
-  const a=randomUUID(),b=randomUUID(),emailA=a+"@example.invalid";
-  await db.insert(schema.user).values([{id:a,name:"Druida Ward Mímico QA",email:emailA},{id:b,name:"Peer QA",email:b+"@example.invalid"}]);
+  const a=randomUUID(),b=randomUUID(),c=randomUUID(),emailA=a+"@example.invalid";
+  await db.insert(schema.user).values([{id:a,name:"Druida Ward Mímico QA",email:emailA},{id:b,name:"Peer QA",email:b+"@example.invalid"},{id:c,name:"Peer 2 QA",email:c+"@example.invalid"}]);
   const {applyEconomyCommand}=await import("../economy");
   // Real catalog-priced, legal starting loadouts within level-13 wealth.
   // The pure economy/forging/equip path builds these synthetic characters
@@ -47,9 +47,10 @@ describe.skipIf(!url)("Story companion ward private Mímico — real disposable 
   }
   const caster=outfit({...generateCharacter({classId:"druid",level:13,seed:1303,raceId:"human",pointBuyBudget:32,weaponId:"shortspear",armorId:"leather",shieldId:"light-wooden"}),id:randomUUID(),ownerId:a,name:"Druida Ward Mímico QA",alignment:"NB",classes:[{classId:"druid",level:13}],feats:["natural-spell","toughness","iron-will","combat-casting","dodge"],grimoire:{revision:1,preparedSpells:{"druid:1":["cure-light-wounds","cure-light-wounds"],"druid:2":["barkskin","barkskin"],"druid:3":["neutralize-poison","neutralize-poison","cure-moderate-wounds"],"druid:4":["cure-serious-wounds","cure-serious-wounds"],"druid:5":["cure-critical-wounds","cure-critical-wounds"],"druid:7":["heal"]}}},[["shortspear",2],["leather",3],["light-wooden",3]],["belt-giant-strength-4","periapt-wisdom-4","cloak-resistance-3","ring-protection-2","boots-striding"],12);
   const ally=outfit({...generateCharacter({classId:"fighter",level:13,seed:1301,raceId:"human",pointBuyBudget:32,weaponId:"greatsword",armorId:"full-plate",shieldId:null}),id:randomUUID(),ownerId:b,name:"Observador QA",feats:["weapon-focus","weapon-specialization","greater-weapon-focus","greater-weapon-specialization","improved-critical","power-attack","cleave","great-cleave","improved-initiative","iron-will","great-fortitude","toughness"],weaponFocusId:"greatsword"},[["greatsword",3],["full-plate",3]],["belt-giant-strength-6","amulet-health-4","cloak-resistance-3","ring-protection-2"],10);
-  await db.insert(schema.character).values([caster,ally].map(c=>({id:c.id,ownerId:c.ownerId!,name:c.name,raceId:c.raceId,classId:c.classId,level:c.level,xp:c.xp,build:c})));
+  const ally2={...structuredClone(ally),id:randomUUID(),ownerId:c,name:"Segundo Guerreiro QA"};
+  await db.insert(schema.character).values([caster,ally,ally2].map(c=>({id:c.id,ownerId:c.ownerId!,name:c.name,raceId:c.raceId,classId:c.classId,level:c.level,xp:c.xp,build:c})));
   const source=await companionStore.createCompanionForOwner({actor:{userId:a,email:emailA,role:"player"},ownerContext:"character",ownerEntityId:caster.id,ownerUserId:a,ownerBuild:caster,name:"Dino Ward Mímico QA",speciesId:"fleshraker",knownTricks:["attack","attack-all","defend","flank","heel","stay"],bonusTricks:["come","down"],feats:["improved-initiative"]});
-  const global=async()=>Promise.all([db.select().from(schema.character).where(eq(schema.character.id,caster.id)),db.select().from(schema.heroCompanion).where(eq(schema.heroCompanion.id,source.record.id))]);const original=await global();
+  const global=async()=>Promise.all([db.select().from(schema.character).where(eq(schema.character.id,caster.id)),db.select().from(schema.character).where(eq(schema.character.id,ally.id)),db.select().from(schema.character).where(eq(schema.character.id,ally2.id)),db.select().from(schema.heroCompanion).where(eq(schema.heroCompanion.id,source.record.id))]);const original=await global();
   const cid=await store.createCampaign(a,randomUUID(),{characterId:caster.id},{version:1,difficulty:"explorer",startingLevel:13},{title:"Ward Mímico QA",alias:"Druida"});
   type Cmd=Parameters<typeof store.executeCampaign>[1]["command"];
   const row=async(uid:string)=>(await store.myCampaigns(uid)).find(r=>r.id===cid)!;
@@ -59,7 +60,9 @@ describe.skipIf(!url)("Story companion ward private Mímico — real disposable 
   const raw=async()=>(await db.select().from(schema.campaign).where(eq(schema.campaign.id,cid)))[0]!;
   await exec(a,{type:"invite",userId:b});const invitation=await row(b);
   await store.executeCampaign(b,{campaignId:cid,sessionId:null,expectedRevision:invitation.revision,key:randomUUID(),command:{type:"accept",inviteId:invitation.inviteId!,characterId:ally.id}},pilot);
-  await exec(a,{type:"open"});await exec(b,{type:"join"});await exec(a,{type:"roster",userIds:[a,b]});await exec(a,{type:"advance"});await exec(a,{type:"advance"});
+  await exec(a,{type:"invite",userId:c});const invite2=await row(c);
+  await store.executeCampaign(c,{campaignId:cid,sessionId:null,expectedRevision:invite2.revision,key:randomUUID(),command:{type:"accept",inviteId:invite2.inviteId!,characterId:ally2.id}},pilot);
+  await exec(a,{type:"open"});await exec(b,{type:"join"});await exec(c,{type:"join"});await exec(a,{type:"roster",userIds:[a,b,c]});await exec(a,{type:"advance"});await exec(a,{type:"advance"});
   const members=async()=>db.select().from(schema.campaignMember).where(eq(schema.campaignMember.campaignId,cid));
   const full=async()=>{const r=await raw();return rules.restore(r.snapshot,r.revision,await members());};
   const initial=await full(),owner=initial.party.find(h=>h.ownerId===a)!,record=initial.companions!.find(c=>c.ownerEntityId===owner.id)!;
@@ -77,12 +80,12 @@ describe.skipIf(!url)("Story companion ward private Mímico — real disposable 
         if(req.availableAtMs>Date.now())await new Promise(r=>setTimeout(r,Math.min(11000,req.availableAtMs-Date.now()+30)));
         const unit=current.combatants.find(c=>c.id===req.actorId)!;
         const uid=req.authorizedOwnerUserId??unit.ownerId;
-        expect([a,b],label+": roll owner").toContain(uid);
+        expect([a,b,c],label+": roll owner").toContain(uid);
         await exec(uid!,{type:"act",action:{type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id}});
         continue;
       }
       const unit=current.pendingAoo?current.combatants.find(c=>c.id===current.pendingAoo!.reactorId)!:currentActor(current);
-      expect([a,b],label+": current owner").toContain(unit.ownerId);
+      expect([a,b,c],label+": current owner").toContain(unit.ownerId);
       const legal=getLegalActions(current,unit.id).filter(action=>campaignActionTargetsVisible(current,action,progress.activeCombatVision,[unit.companionMeta?.ownerCombatantId??unit.id]));
       const enemies=current.combatants.filter(c=>c.team==="monsters"&&c.hp>0);
       const nearest=enemies.sort((x,y)=>Math.hypot(x.position.x-unit.position.x,x.position.y-unit.position.y)-Math.hypot(y.position.x-unit.position.x,y.position.y-unit.position.y))[0];
@@ -91,7 +94,7 @@ describe.skipIf(!url)("Story companion ward private Mímico — real disposable 
       const injured=current.combatants.filter(c=>c.team==="party"&&c.hp>0&&c.hp/c.maxHp<0.45).sort((x,y)=>x.hp/x.maxHp-y.hp/y.maxHp);
       const heal=legal.find(x=>(x.type==="cast"||x.type==="use-item")&&x.targetId&&injured.some(c=>c.id===x.targetId)&&(["heal","cure-critical-wounds","cure-serious-wounds","cure-moderate-wounds"].includes(x.spellId??"")||x.itemId==="potion-cure-serious"));
       const action=heal??(unit.companionMeta
-        ? legal.find(x=>x.type==="decline-aoo")??legal.find(x=>x.type==="grapple-escape")??legal.find(x=>x.type==="end-turn")
+        ? legal.find(x=>x.type==="aoo")??legal.find(x=>x.type==="decline-aoo")??legal.find(x=>x.type==="grapple-escape")??legal.find(x=>x.type==="full-attack")??legal.find(x=>x.type==="attack"&&x.damageMode!=="nonlethal")??legal.find(x=>x.type==="end-turn")
         : legal.find(x=>x.type==="aoo")??legal.find(x=>x.type==="decline-aoo")??legal.find(x=>x.type==="full-attack")??legal.find(x=>x.type==="attack"&&x.damageMode!=="nonlethal")??legal.find(x=>x.type==="charge")??legal.find(x=>x.type==="grapple-escape")??toward??legal.find(x=>x.type==="end-turn"));
       expect(action,label+": legal action").toBeDefined();
       await exec(unit.ownerId!,{type:"act",action:action!});
@@ -99,21 +102,27 @@ describe.skipIf(!url)("Story companion ward private Mímico — real disposable 
     throw Error(label+": exceeded 300 legal turns");
   }
   async function healParty(){
-    for(let i=0;i<24;i++){
-      const save=await full(),options=listHeroOutOfCombatOptions(save,owner.id);
-      if(!options?.canActNow)break;
-      const injured=options.targets.filter(t=>!t.dead&&t.maxHp-t.hp>=12).sort((x,y)=>(y.maxHp-y.hp)-(x.maxHp-x.hp));
-      if(!injured.length)break;
-      const spell=options.spells.filter(x=>x.category==="cure"&&x.preparedEntryId).find(x=>injured.some(t=>x.eligibleTargetIds.includes(t.id)));
-      if(spell){
-        const target=injured.find(t=>spell.eligibleTargetIds.includes(t.id))!;
-        await exec(a,{type:"prepare-action",action:{kind:"cast",actorId:owner.id,targetId:target.id,spellId:spell.spellId,preparedEntryId:spell.preparedEntryId}});
-        continue;
+    for(let i=0;i<36;i++){
+      const save=await full();
+      let healed=false;
+      // Let any conscious real owner use their own legal spell or consumable
+      // on an injured ally. The druid must not cast while unconscious.
+      for(const hero of save.party){
+        const options=listHeroOutOfCombatOptions(save,hero.id);
+        if(!options?.canActNow||!hero.ownerId)continue;
+        const injured=options.targets.filter(t=>!t.dead&&(t.hp<=0||t.maxHp-t.hp>=12)).sort((x,y)=>x.hp/x.maxHp-y.hp/y.maxHp);
+        if(!injured.length)continue;
+        const spell=options.spells.filter(x=>x.category==="cure"&&x.preparedEntryId).find(x=>injured.some(t=>x.eligibleTargetIds.includes(t.id)));
+        if(spell){
+          const target=injured.find(t=>spell.eligibleTargetIds.includes(t.id))!;
+          await exec(hero.ownerId,{type:"prepare-action",action:{kind:"cast",actorId:hero.id,targetId:target.id,spellId:spell.spellId,preparedEntryId:spell.preparedEntryId}});healed=true;break;
+        }
+        const potion=options.consumables.find(x=>x.itemId==="potion-cure-serious"&&injured.some(t=>x.eligibleTargetIds.includes(t.id)));
+        if(!potion)continue;
+        const target=injured.find(t=>potion.eligibleTargetIds.includes(t.id))!;
+        await exec(hero.ownerId,{type:"prepare-action",action:{kind:"use-item",actorId:hero.id,targetId:target.id,itemId:potion.itemId,consumableInstanceId:potion.consumableInstanceId}});healed=true;break;
       }
-      const potion=options.consumables.find(x=>x.itemId==="potion-cure-serious"&&injured.some(t=>x.eligibleTargetIds.includes(t.id)));
-      if(!potion)break;
-      const target=injured.find(t=>potion.eligibleTargetIds.includes(t.id))!;
-      await exec(a,{type:"prepare-action",action:{kind:"use-item",actorId:owner.id,targetId:target.id,itemId:potion.itemId,consumableInstanceId:potion.consumableInstanceId}});
+      if(!healed)break;
     }
   }
   async function rest(){
@@ -134,6 +143,7 @@ describe.skipIf(!url)("Story companion ward private Mímico — real disposable 
     try{await exec(a,{type:"dcamp-open"});}finally{mocked.mockRestore();}
     await exec(a,{type:"dcamp-plan",patch});
     await exec(b,{type:"dcamp-ready",ready:true});
+    await exec(c,{type:"dcamp-ready",ready:true});
     await exec(a,{type:"dcamp-confirm"});
     expect((await raw()).snapshot.progress.dynamicCamp?.phase).toBe("quiet_resolved");
     await exec(a,{type:"dcamp-close"});
@@ -158,6 +168,7 @@ describe.skipIf(!url)("Story companion ward private Mímico — real disposable 
     }
     if(save.phase==="chapter_intro"||stage?.kind==="encounter"){
       if(stage?.id==="bridge-captain"){
+        await healParty();
         // After the preceding legal rest, this is the supported preparation
         // scene (adjacent synthetic group). The post-victory board instead
         // enforces the actual positions and may legitimately deny touch range.
