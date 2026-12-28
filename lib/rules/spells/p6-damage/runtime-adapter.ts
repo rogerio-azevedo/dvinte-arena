@@ -1,3 +1,4 @@
+import { getMonster, isArenaMonsterId } from "@/lib/data/srd/monsters";
 import { abilityModifier, SIZE_ATTACK_MOD } from "../../character";
 import { effectiveBab } from "../../base-attack";
 import {
@@ -139,6 +140,19 @@ export function isSunlightVulnerableUndeadCombatant(
   return /\b(?:vampir\w*|wraith|spectre|specter|shadow|bodak|sunlight-vulnerable|bright-light-vulnerable|sunlight-powerlessness)\b/.test(
     hay,
   );
+}
+
+/** Searing Light alone: canonical monster origin outranks display labels.
+ * Preserve legacy untyped snapshots' existing resolver; their source cannot
+ * be reconstructed. SRD template special qualities are independent of rename.
+ * Vampire spawn's explicit sunlight weakness is a template-specific legacy
+ * rule; shadow has no such quality. Do not change Sunburst in this patch. */
+export function isSearingLightVulnerableUndeadCombatant(target: Combatant): boolean {
+  if (!isUndeadUnit(target)) return false;
+  const id=target.templateId;
+  if (!id||!isArenaMonsterId(id)) return isSunlightVulnerableUndeadCombatant(target);
+  const template=getMonster(id);
+  return id==="vampire-spawn"||/\b(?:vulnerability to sunlight|sunlight powerlessness|daylight powerlessness|vulnerability to bright light)\b/i.test(template.specialQualitiesText??"");
 }
 
 export function isSunlightHarmedCombatant(
@@ -806,7 +820,7 @@ export function resolveP6DamageEffect(input: {
       return;
     }
     const spec = computeSearingLightDiceSpec(cl, target, {
-      brightLightVulnerable: isSunlightVulnerableUndeadCombatant(target),
+      brightLightVulnerable: isSearingLightVulnerableUndeadCombatant(target),
     });
     const effectiveRange = effectiveSpellRangeFeet(spell, cl);
     const fakeAttack: AttackProfile = {

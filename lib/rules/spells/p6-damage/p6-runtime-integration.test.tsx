@@ -10,6 +10,7 @@ import {
   getLegalActions,
   startCombat,
 } from "@/lib/rules/combat/engine";
+import { restoreRng, rollD20 } from "@/lib/rules/dice";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import { grantTemporaryHp } from "@/lib/rules/temporary-hp";
 import type { ArenaMap, CharacterBuild, CombatState, Combatant } from "@/lib/rules/types";
@@ -275,6 +276,29 @@ describe("P6-DANO — Integração serial runtime (11 IDs reais + limites honest
       { nowMs: 3200 },
     );
     expect(st.interactiveRolls?.pending.filter((r) => r.status === "pending")).toHaveLength(0);
+  });
+
+  test.each([
+    ["shadow","Vampiro Sombrio",true,false,10,6],
+    ["bodak","QA Renomeado",true,false,10,8],
+    ["orc","QA Vivo",false,false,5,8],
+    ["iron-golem","QA Constructo",false,true,5,6],
+  ] as const)("Searing Light real engine: origem %s e nome %s não mudam os dados",(templateId,name,undead,construct,count,sides)=>{
+    const caster=combatantFromBuild(makePreparedCasterBuild({id:"qa-cleric",name:"QA Cleric",classId:"cleric",level:13,domains:["domain:sun","domain:protection"],preparedSpells:{"cleric:3":["searing-light"]},domainPreparedSpells:{"cleric:3":"searing-light"}}),{x:2,y:2});
+    const foe=makeUnit({id:"qa-foe",name,team:"monsters",position:{x:5,y:2},maxHp:300,ac:30,undead,construct,creatureType:undead?"Undead":construct?"Construct":"Humanoid",damageResistances:{fire:100}});
+    foe.templateId=templateId;
+    let state=forceTurn(finishInteractiveInitiative(startCombat({seed:701,party:[caster],monsters:[foe],map:OPEN_MAP,interactiveRolls:{enabled:true,nowMs:1000}})),caster.id);
+    // Reproducible real d20 from canonical PRNG, non-critical. High armor
+    // does not block touch AC; no real target data or result injection.
+    let seed=1;while(seed<250000&&rollD20(restoreRng(seed))!==14)seed++;
+    expect(seed).toBeLessThan(250000);state.rngState=seed;
+    const entry=state.combatants.find(c=>c.id===caster.id)!.preparedEntries!.find(e=>e.domainRestricted&&e.spellId==="searing-light")!;
+    state=applyAction(state,{type:"cast",actorId:caster.id,targetId:foe.id,spellId:"searing-light",preparedEntryId:entry.entryId},{nowMs:2000});
+    const damage=state.log.filter(e=>e.type==="damage"&&e.targetId===foe.id).at(-1);
+    expect(damage?.dice).toHaveLength(count);expect(damage?.dice?.every(d=>d.sides===sides)).toBe(true);
+    expect(state.combatants.find(c=>c.id===foe.id)!.hp).toBeLessThan(300);
+    expect(state.log.filter(e=>e.type==="hit"&&e.targetId===foe.id).at(-1)?.attackKind).toBe("ranged-touch");
+    expect(state.combatants.find(c=>c.id===caster.id)!.preparedEntries!.filter(e=>e.spellId==="searing-light"&&e.spent).map(e=>e.entryId)).toEqual([entry.entryId]);
   });
 
   test("shout e shout-greater: cone 3D atinge aliados, bloqueado por Silêncio no trajeto, mortos-vivos/construtos rolam Fortitude e TR humano aplica surdez/atordoamento", () => {
