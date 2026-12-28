@@ -11,7 +11,7 @@ export interface DurationMetamagic {
 /** Curated fixed/personal ranges; unreviewed spells fail closed for Persistent Spell. */
 const PERSISTENT_RANGES = new Set([
   "divine-favor", "divine-power", "shield", "bless", "prayer", "recitation", "righteous-wrath-of-the-faithful",
-  "vigor-mass-lesser", "antimagic-field",
+  "vigor-mass-lesser", "vigorous-circle", "antimagic-field",
   // P1A: apenas alcance estritamente Pessoal (Toque/Curto/Pessoal-ou-Toque falham fechados).
   "righteous-might", "longstrider",
   // P2: apenas alcance estritamente Pessoal (Pessoal-ou-Toque como Invisibilidade falha fechado; Piscar é Pessoal 1 rod/NC).

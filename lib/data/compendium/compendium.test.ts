@@ -81,7 +81,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(manifest.crossRefErrors).toEqual([]);
     expect(manifest.shards).toHaveLength(17);
 
-    expect(entries.length).toBe(2612);
+    expect(entries.length).toBe(2613);
     expect(index).toHaveLength(entries.length);
     expect(new Set(entries.map((e) => e.id)).size).toBe(entries.length);
 
@@ -93,7 +93,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(getPotionShard()).toHaveLength(85);
     expect(getMagicItemShard()).toHaveLength(589);
     expect(getEquipmentAbilityShard()).toHaveLength(75);
-    expect(getSpellShard()).toHaveLength(615);
+    expect(getSpellShard()).toHaveLength(616);
     expect(getFeatShard()).toHaveLength(112);
     expect(getSkillShard()).toHaveLength(36);
     expect(getClassShard()).toHaveLength(13);
@@ -123,6 +123,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       "righteous-wrath-of-the-faithful",
       "recitation",
       "vigor-mass-lesser",
+      "vigorous-circle",
       "spikes",
       "luminous-armor-greater",
       "anyspell",
@@ -221,7 +222,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       }
     }
 
-    expect(SPELLS).toHaveLength(159);
+    expect(SPELLS).toHaveLength(160);
     const runtimeExtendedSpellIds = new Set([
       "light",
       "darkvision",
@@ -323,6 +324,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       "hold-animal",
       "hideous-laughter",
       "waves-of-fatigue",
+      "vigorous-circle",
       "waves-of-exhaustion",
     ]);
     for (const spell of SPELLS) {
@@ -355,9 +357,9 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(getCatalogItem("rope")?.price).toBe(1);
   });
 
-  test("615 magias cobrem SRD 0–9, 7 listas base, assassino/algoz, domínios core/variantes e suplementares", () => {
+  test("616 magias cobrem SRD 0–9, 7 listas base, assassino/algoz, domínios core/variantes e suplementares", () => {
     const spells = getSpellShard();
-    expect(spells).toHaveLength(615);
+    expect(spells).toHaveLength(616);
 
     // Todos os círculos 0..9 presentes
     for (let circle = 0; circle <= 9; circle += 1) {
@@ -383,7 +385,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       expect(hit.total).toBeGreaterThanOrEqual(9);
     }
 
-    // 117 magias recebem selo automated/partial; 56 parciais (inclui 47 das sete coortes prioritárias); 498 permanecem reference
+    // 117 magias recebem selo automated/partial; 56 parciais (inclui 47 das sete coortes prioritárias); 499 permanecem reference
     const supportedSpells = spells.filter((s) => s.support === "automated" || s.support === "partial");
     expect(supportedSpells).toHaveLength(117);
     expect(resolveCompendiumEntry("divine-favor", "spell").support).toBe("automated");
@@ -819,7 +821,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
   test("auditoria automatizada reflete os saneamentos da Fase 1C", () => {
     const audit = runPhase0Audit(SRD_CACHE_DIR);
     expect(audit.currentInventory.weapons).toBe(11);
-    expect(audit.currentInventory.spells).toBe(159);
+    expect(audit.currentInventory.spells).toBe(160);
     expect(audit.monsters.rawJsonCount).toBe(681);
     expect(audit.monsters.parsedCount).toBe(680);
     expect(audit.monsters.droppedCount).toBe(1);

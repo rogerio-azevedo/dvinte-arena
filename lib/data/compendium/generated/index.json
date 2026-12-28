@@ -75117,6 +75117,39 @@
     "rulesVersion": "srd-3.5-v1"
   },
   {
+    "id": "vigorous-circle",
+    "kind": "spell",
+    "editionScope": "dvinte-variant",
+    "namePt": "Círculo Vigoroso",
+    "nameEn": "Vigorous Circle",
+    "aliases": [
+      "vigorous circle",
+      "círculo vigoroso",
+      "circulo vigoroso"
+    ],
+    "tags": [
+      "magia",
+      "conjuration",
+      "circulo-6",
+      "spell-compendium",
+      "dvinte-variant"
+    ],
+    "summaryPt": "Cura Acelerada 3 para até uma criatura viva a cada 2 níveis, durante 10 + NC rodadas (máx. 40).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "sheet"
+    ],
+    "priceCp": null,
+    "priced": false,
+    "spellLevels": {
+      "cleric": 6,
+      "druid": 6
+    },
+    "translationStatus": "reviewed-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
     "id": "violet-fungus",
     "kind": "monster",
     "category": "Plant",

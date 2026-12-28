@@ -1438,7 +1438,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
     }
     if (hasCondition(actor, "dying")) {
       const dyingSpellFh =
-        !actor.construct && !actor.undead && actor.hp > -10 ? activeEffectFastHealing(actor) : 0;
+        !actor.construct && !actor.undead && actor.hp > -10 ? activeEffectFastHealing(actor, hasAntimagicSuppressionAt(state, actor)) : 0;
       if (dyingSpellFh > 0) {
         const before = actor.hp;
         const beforeNl = actor.nonlethalDamage ?? 0;
@@ -1572,7 +1572,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
         !actor.undead &&
         actor.hp > -10 &&
         (actor.hp < actor.maxHp || (actor.nonlethalDamage ?? 0) > 0)
-          ? activeEffectFastHealing(actor)
+          ? activeEffectFastHealing(actor, hasAntimagicSuppressionAt(state, actor))
           : 0;
       if (inactiveSpellFh > 0) {
         const before = actor.hp;
@@ -1619,7 +1619,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
       const fastHeal = actor.hp > 0 ? findFastHealingAbility(actor) : null;
       const regen = actor.hp > 0 ? findRegenerationAbility(actor) : null;
       const morphicFh = actor.hp > 0 ? morphicFastHealingAmount(actor) : 0;
-      const spellFh = !actor.construct && !actor.undead ? activeEffectFastHealing(actor) : 0;
+      const spellFh = !actor.construct && !actor.undead ? activeEffectFastHealing(actor, hasAntimagicSuppressionAt(state, actor)) : 0;
       const monsterFh = fastHeal?.effect.healAmount ?? 0;
 
       if (monsterFh > 0 && monsterFh >= morphicFh && monsterFh >= spellFh && fastHeal) {
@@ -6269,6 +6269,7 @@ function spellTargetEligibilityError(
     }
     return null;
   }
+  if (spell.id === "vigorous-circle") return p1bSingleTargetEligibilityError(actor,target,spell);
   if (effect.kind === "cure") {
     if (opts.cureConversion) {
       if (target.team !== actor.team || !isLivingCureTarget(target)) {
@@ -8307,7 +8308,13 @@ function resolveSpellEffect(
     }
 
     let recipients: Combatant[];
-    if (effect.maxAlliesDivisor) {
+    if (spell.id === "vigorous-circle") {
+      const checked=resolveAndValidateP1bTargets(state,actor,spell,action,cl);
+      if(!checked.ok) return;
+      recipients=checked.targets.filter(t=>!hasAntimagicSuppressionAt(state,actor)&&
+        !hasAntimagicSuppressionAt(state,t)&&!spellResisted(state,castActor,t,rng,true,spell.id));
+      if(!recipients.length) return;
+    } else if (effect.maxAlliesDivisor) {
       const maxTargets = Math.max(1, Math.floor(cl / effect.maxAlliesDivisor));
       const spreadFeet = effect.allySpreadFeet ?? 30;
       const spellRange = effectiveSpellRangeFeet(spell, cl);

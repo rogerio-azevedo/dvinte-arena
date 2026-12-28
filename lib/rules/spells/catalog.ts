@@ -349,6 +349,12 @@ export const SPELLS: SpellDef[] = [
   ...P6_DAMAGE_RUNTIME_SPELLS,
   ...P6_BUFFS_RUNTIME_SPELLS,
   ...P6_DEFENSE_RUNTIME_SPELLS,
+  {
+    id:"vigorous-circle", name:"Círculo Vigoroso", level:6, school:"conjuration", target:"ally",
+    rangeFeet:20, rangeSpec:{kind:"fixed",baseFeet:20}, support:"reference",
+    description:"Cura Acelerada 3, 10 + NC rodadas (máx. 40), 1 criatura viva a cada 2 NC.",
+    classes:["cleric"],levelsByList:{cleric:6,druid:6},components:{verbal:true,somatic:true,material:false},
+  },
   ...P7_CATALOG_SPELL_DEFS.filter((def) => (P7_CONTROL_RUNTIME_SPELL_IDS as readonly string[]).includes(def.id)).map((def) => ({...def, name: resolveCompendiumEntry(def.id, "spell").namePt})),
 ];
 

@@ -307,7 +307,7 @@ export function resolveReadyPreparedEntryId(
   if (requestedEntryId) {
     return entries.find((entry) => entry.entryId === requestedEntryId)?.entryId ?? null;
   }
-  if (!isR2InflictMassSpellId(spellId)) return null;
+  if (!isR2InflictMassSpellId(spellId) && spellId!=="vigorous-circle") return null;
   const normal = entries.filter((entry) => !entry.viaAnyspell && !entry.preparedMetamagic);
   return (normal.find((entry) => !entry.domainRestricted) ?? normal[0])?.entryId ?? null;
 }
@@ -3432,7 +3432,7 @@ export function ActionBar({
         ).size
       : 0;
   const isMultiTargetCastActive = multiTargetEligibleCount > 1;
-  const phoneMassTargetPicker = Boolean(phone && isMultiTargetCastActive && selectedSpellDef && isR2InflictMassSpellId(selectedSpellDef.id));
+  const phoneMassTargetPicker = Boolean(phone && isMultiTargetCastActive && selectedSpellDef && (isR2InflictMassSpellId(selectedSpellDef.id)||selectedSpellDef.id==="vigorous-circle"));
 
   const activeSpellChip =
     mode === "cast" && hasMagic && selectedSpellDef && activeDrawer !== "spells" ? (

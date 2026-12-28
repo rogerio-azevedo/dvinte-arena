@@ -819,6 +819,10 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
       saveBonus: 3,
     },
   },
+  "vigorous-circle": {
+    kind:"buff",effectId:"spell:vigorous-circle",label:"Círculo Vigoroso",
+    baseRoundsPlusPerCl:{base:10,maxRounds:40},maxAlliesDivisor:2,allySpreadFeet:30,fastHealing:3,
+  },
   "vigor-mass-lesser": {
     kind: "buff",
     effectId: "spell:vigor-mass-lesser",

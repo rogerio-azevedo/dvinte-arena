@@ -176,7 +176,8 @@ export function activeEffectMeleeAttackerPenalty(target: Combatant): number {
   return worst;
 }
 
-export function activeEffectFastHealing(actor: Combatant): number {
+export function activeEffectFastHealing(actor: Combatant, inAntimagic = false): number {
+  if (inAntimagic) return 0;
   let maxHeal = 0;
   for (const eff of actor.activeEffects ?? []) {
     if (eff.fastHealing && eff.fastHealing > maxHeal) {

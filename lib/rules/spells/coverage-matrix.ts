@@ -290,6 +290,7 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
     "P2 runtime: Pessoal, 1 rodada/NC; 50% falha defensiva (20% contra Ver o Invisível/Visão da Verdade ou energia/force; 0% ambos), 50% falha em magias direcionadas (exceto energia/abjuração), metade dano de área/queda, +2 ataque negando DES, 20% falha em ataques/magias próprios e 3/4 de velocidade; atravessar paredes sólidas e combate no Plano Etéreo ficam ao Mestre.",
   "waves-of-fatigue":
     "P7 runtime: cone 9 m, energia negativa, RM sem TR, afeta todos exceto conjurador, vivos vulneráveis; aplica fadiga instantânea não dissipável sem elevar fadigado a exausto. Recuperação por descanso/cura. Consulta até QA real.",
+  "vigorous-circle": "Suplemento SpC p.229: escolha explícita de vivos aliados, RM inofensiva, cura acelerada por turno, sem acumular; natureza de fome/sede/asfixia e construto vivo exige arbitragem. Consulta até QA real.",
   "waves-of-exhaustion":
     "P7 runtime: cone 18 m, energia negativa, RM sem TR, afeta todos exceto conjurador, exaustão instantânea não dissipável; sem acumular fadiga e exaustão. Recuperação por descanso/cura. Consulta até QA real.",
   "hideous-laughter":
@@ -460,7 +461,9 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
     : "reference";
 
   const evidenceTests = new Set<string>(
-    P7_CONTROL_SPELL_SET.has(canonical)
+    canonical === "vigorous-circle"
+      ? ["lib/rules/spells/vigorous-circle/runtime.test.ts"]
+      : P7_CONTROL_SPELL_SET.has(canonical)
       ? ["lib/rules/spells/p7-control/p7-control-runtime-integration.test.ts", "lib/rules/spells/p7-control/p7-laughter-runtime.test.ts", "lib/rules/spells/p7-control/p7-waves-runtime.test.ts"]
       : P6_DEFENSE_SPELL_SET.has(canonical)
       ? [

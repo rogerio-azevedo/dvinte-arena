@@ -1,4 +1,5 @@
 import {reconcileR4Runtime,resolveR4RuntimePhase,afterR4RuntimePhase,type R4RuntimeHostContext} from "@/lib/rules/spells/r4-host-runtime";
+import { hasAntimagicSuppressionAt } from "@/lib/rules/flight";
 import { abilityModifier } from "@/lib/rules/character";
 import {
   SAVE_LABEL,
@@ -442,7 +443,7 @@ export function reconcilePendingRollsOnState(
 
     if (req.continuation.kind === "dying-stabilize") {
       const hasFastHeal =
-        !actor.construct && !actor.undead && actor.hp > -10 && activeEffectFastHealing(actor) > 0;
+        !actor.construct && !actor.undead && actor.hp > -10 && activeEffectFastHealing(actor,hasAntimagicSuppressionAt(state,actor)) > 0;
       if (
         !hasCondition(actor, "dying") ||
         hasCondition(actor, "stable") ||
@@ -610,7 +611,7 @@ export function enqueueDyingStabilizeRoll(
   ) {
     return null;
   }
-  const hasFastHeal = !actor.construct && !actor.undead && activeEffectFastHealing(actor) > 0;
+  const hasFastHeal = !actor.construct && !actor.undead && activeEffectFastHealing(actor,hasAntimagicSuppressionAt(state,actor)) > 0;
   if (hasFastHeal) return null;
 
   const stableId = `roll:dying:${actor.id}:r${state.round}:t${state.turnIndex}`;

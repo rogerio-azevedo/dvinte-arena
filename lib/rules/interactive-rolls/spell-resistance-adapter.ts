@@ -220,6 +220,12 @@ export function collectInteractiveSpellSrPlan(
     }
 
     case "buff": {
+      if(spell.id==="vigorous-circle"){
+        const checked=resolveAndValidateP1bTargets(state,actor,spell,action,effectiveCl);
+        if(checked.ok) for(const target of checked.targets)
+          if(!hasAntimagicSuppressionAt(state,target)) recordTarget(target,true);
+        break;
+      }
       const primaryTarget = focusFromAction ?? actor;
       if (effect.p1bMechanic === "spell-resistance") {
         recordTarget(primaryTarget, true);
