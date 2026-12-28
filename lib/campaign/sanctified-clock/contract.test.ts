@@ -107,7 +107,16 @@ test("interrupted rest resolves exact sacrifice once, no rest healing/recharge; 
  const plan={mode:"night-8h" as const,ledgerKey:"rest:night",includeSpellPreparation:false};
  const before=structuredClone(save);
  expect(previewJourneyRest(save,plan).warnings.join(" ")).toMatch(/sacrifício de FOR/i);
- expect(()=>applyCompletedJourneyRest(save,plan,timestamp)).toThrow(/recursos preservados/);
+ expect(()=>applyCompletedJourneyRest(save,{...plan,watchShiftCount:2},timestamp)).toThrow(/recursos preservados/);
+ const rested=applyCompletedJourneyRest(save,plan,timestamp).save;
+ const restDamage=rested.partyVitals?.caster?.abilityDamage?.str??0;
+ expect(restDamage).toBeGreaterThanOrEqual(1);expect(restDamage).toBeLessThanOrEqual(3);
+ expect(rested.partyVitals?.target?.activeEffects).toEqual([]);
+ const restLog=rested.journeyResources?.ledger.filter(e=>e.key.startsWith("sanctified:"))??[];
+ expect(restLog).toHaveLength(1);
+ // Exactly the newly accrued damage remains; the one preexisting point heals.
+ expect(restLog[0].summaryPt).toContain(`1d3 = ${restDamage}`);
+ expect(applyCompletedJourneyRest(parseCampaignSave(JSON.stringify(rested)).save,plan,timestamp).save.partyVitals?.caster?.abilityDamage?.str).toBe(restDamage);
  expect(save).toEqual(before);
  const after=applyInterruptedRestElapsedTime(save,1,"rest:interrupt",timestamp);
  expect(after.journeyClock?.elapsedSeconds).toBe(60);

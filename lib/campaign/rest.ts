@@ -27,7 +27,7 @@ import {
   type JourneyResourcesState,
 } from "./journey-resources";
 import type { CampaignSaveV1 } from "./types";
-import {settleStoryJourneySacrifice,requireNoUnsettledSanctifiedExpiry} from "./sanctified-clock/story-host";
+import {settleStoryJourneySacrifice,planStorySanctifiedExpiry,SANCTIFIED_CHRONOLOGY_ERROR} from "./sanctified-clock/story-host";
 
 export type JourneyRestMode = "night-8h" | "bed-rest-24h";
 
@@ -450,8 +450,9 @@ export function previewJourneyRest(
   const windowClockBefore = plan.restStartClock ?? clockBefore;
 
   const warnings: string[] = [];
-  try {requireNoUnsettledSanctifiedExpiry(save,totalMinutes*SECONDS_PER_MINUTE);}
-  catch {warnings.push("Armadura Luminosa Maior termina durante este descanso. O sacrifício de FOR precisa de revisão do Mestre antes de concluir.");}
+  const sacrificePlan=planStorySanctifiedExpiry(save,totalMinutes*SECONDS_PER_MINUTE);
+  if(!sacrificePlan.ok||sacrificePlan.due.length)warnings.push("Armadura Luminosa Maior pode terminar durante este descanso. O sacrifício de FOR será aplicado sem recuperação retroativa; cronologias especiais requerem revisão.");
+
   const heroes: HeroRestPreview[] = save.party.map((hero) => {
     const baseMax = computeUnbuffedBaseMaxHp(hero);
     const vitals = save.partyVitals?.[hero.id] ?? initialHeroVitals(hero, save.updatedAt);
@@ -678,10 +679,25 @@ export function applyCompletedJourneyRest(
 
   const { totalMinutes, sleepMinutesPerHero, prepMinutes } = computeRestDurationMinutes(plan);
   const deltaSeconds = totalMinutes * SECONDS_PER_MINUTE;
-  // A long rest must not heal freshly incurred sacrifice before a lawful
-  // recovery interval. Until sleep/watch/prep timing is settled, fail closed.
-  requireNoUnsettledSanctifiedExpiry(save,deltaSeconds);
   const clockBefore = save.journeyClock ?? createInitialJourneyClock();
+  const sacrificePlan=planStorySanctifiedExpiry(save,deltaSeconds);
+  if(!sacrificePlan.ok)throw new Error(SANCTIFIED_CHRONOLOGY_ERROR);
+  // Simple uninterrupted 8h sleep only. A new injury sustained *during* sleep
+  // has not had a whole night of recovery; only old ability damage can heal.
+  // Watch schedules, care, 24h bed rest, resumed sleep and expiry during prayer
+  // still require an explicit timeline; do not approximate them.
+  const hasSacrifice=sacrificePlan.due.length>0;
+  if(hasSacrifice&&(plan.mode!=="night-8h"||plan.longTermCareHealerId||
+    (plan.watchShiftCount??0)>0||plan.watchHeroIds?.length||
+    (plan.alreadyElapsedRestMinutes??0)>0||plan.restStartClock||
+    sacrificePlan.due.some(d=>d.dueAfterSeconds<=0||d.dueAfterSeconds>8*3600)))throw new Error(SANCTIFIED_CHRONOLOGY_ERROR);
+  const sacrificeCommandId=plan.ledgerKey??`rest:${clockBefore.elapsedSeconds}:${totalMinutes}:${clockBefore.restEpoch+1}`;
+  const sacrifice=hasSacrifice?settleStoryJourneySacrifice(save,deltaSeconds,ts,sacrificeCommandId):null;
+  if(hasSacrifice&&!sacrifice)throw new Error(SANCTIFIED_CHRONOLOGY_ERROR);
+  // Concentration / sustained state is ended by sleep on a separate clock.
+  // Until it has precise provenance, don't settle overlapping sacrifice timelines.
+  if(hasSacrifice&&save.party.some(h=>save.partyVitals?.[h.id]?.activeEffects?.some(e=>
+    e.durationKind==="concentration"||e.durationKind==="sustained")))throw new Error(SANCTIFIED_CHRONOLOGY_ERROR);
   const windowClockBefore = plan.restStartClock ?? clockBefore;
   const clockAfter = advanceJourneyClock(clockBefore, deltaSeconds, {
     bumpRestEpoch: true,
@@ -728,6 +744,14 @@ export function applyCompletedJourneyRest(
       clearTemporaryConditions: false,
       heroLevel: hero.level,
     });
+    const settled=sacrifice?.vitals[hero.id];
+    const newSacrificeDamage=settled?Math.max(0,(settled.abilityDamage?.str??0)-(current.abilityDamage?.str??0)):0;
+    // The current normal rest tick owns fatigue/recharge/healing. Verify the
+    // elapsed-only timeline agreed on HP/death; zero-strength condition recovery
+    // with competing origins must be adjudicated rather than guessed.
+    if(settled&&(settled.currentHp!==afterTime.currentHp||
+       (settled.conditions.includes("dead")!==afterTime.conditions.includes("dead"))||
+       (newSacrificeDamage>0&&settled.conditions.includes("paralyzed"))))throw new Error(SANCTIFIED_CHRONOLOGY_ERROR);
     // Recheca morte após expiração de efeitos (ex.: Força dos Justos +13 expirando fatalmente durante o descanso)
     const dead = deadBefore || afterTime.currentHp <= -10 || afterTime.conditions.includes("dead");
 
@@ -751,6 +775,10 @@ export function applyCompletedJourneyRest(
       if (Object.keys(rem).length > 0) nextAbilityDamage = rem;
     } else {
       nextAbilityDamage = afterTime.abilityDamage;
+    }
+
+    if(newSacrificeDamage>0){
+      nextAbilityDamage={...nextAbilityDamage,str:(nextAbilityDamage?.str??0)+newSacrificeDamage};
     }
 
     // Condições vitais atualizadas se voltou acima de 0 PV (nunca limpa cegueira/doença/maldição/morte)
@@ -926,11 +954,12 @@ export function applyCompletedJourneyRest(
     : "";
   const summaryPt = `Descanso ${plan.mode === "bed-rest-24h" ? "completo de 24h" : `de ${Math.round(totalMinutes / 60)}h`} concluído (${formatJourneyClockPt(clockAfter)}): ${heroSummaries.join(", ")}.${careText}`;
 
-  const ledgerKey =
-    plan.ledgerKey ?? `rest:${clockBefore.elapsedSeconds}:${totalMinutes}:${clockAfter.restEpoch}`;
+  const ledgerKey = sacrificeCommandId;
+  const resourcesWithSacrifice=(sacrifice?.events??[]).reduce(
+    (state,event)=>appendLedgerEntry(state,{...event,kind:"out-of-combat"}),baseResources);
   const nextResources = appendLedgerEntry(
     {
-      ...baseResources,
+      ...resourcesWithSacrifice,
       recentCasts: baseResources.recentCasts.filter((c) => c.castAtSeconds >= cutoff),
       prepByHero: nextPrepByHero,
     },

@@ -68,7 +68,7 @@ import {
 } from "./journey-resources";
 import { hasBlockingPostCombatSecondaryEncounter } from "./post-combat-mimic";
 import type { CampaignSaveV1 } from "./types";
-import {requireNoUnsettledSanctifiedExpiry} from "./sanctified-clock/story-host";
+import {planStorySanctifiedExpiry,settleStoryJourneySacrifice,SANCTIFIED_CHRONOLOGY_ERROR} from "./sanctified-clock/story-host";
 
 /**
  * Magias seguras e não hostis homologadas para preparação e recuperação fora de combate
@@ -1116,10 +1116,12 @@ export function executeOutOfCombatAction(
     input.kind === "cast"
       ? spellDurationSecondsForCast(input.spellId)
       : EFFECT_ROUND_SECONDS;
-  // Old effects age while fresh effects begin only after the cast. Until the
-  // canonical post-action board and cross-hero settlement share this chronology,
-  // reject an expiring sacrifice before the synthetic action and slot debit.
-  requireNoUnsettledSanctifiedExpiry(save,elapsedDeltaSeconds);
+  const sacrificePlan=planStorySanctifiedExpiry(save,elapsedDeltaSeconds);
+  if(!sacrificePlan.ok)throw new Error(SANCTIFIED_CHRONOLOGY_ERROR);
+  const needsSacrifice=sacrificePlan.due.length>0;
+  // The post-combat 3D board is a second snapshot. Until its projection/log
+  // reconciliation is verified, preserve the original board and all resources.
+  if(needsSacrifice&&save.phase==="combat")throw new Error(SANCTIFIED_CHRONOLOGY_ERROR);
   const combatAction = toCombatAction(input, actor);
   const afterState = applyAction(state, combatAction);
   const ts = timestamp ?? new Date().toISOString();
@@ -1133,6 +1135,8 @@ export function executeOutOfCombatAction(
     ? structuredClone(save.partyVitals)
     : {};
 
+  const freshByHero=new Map<string,NonNullable<HeroVitals["activeEffects"]>>();
+  const tickMemberIds:string[]=[];
   // Concilia consumíveis e vitais de cada herói a partir do estado pós-ação do motor canônico
   const nextParty: CharacterBuild[] = save.party.map((member) => {
     const unitBefore = state.combatants.find((c) => c.id === member.id && !c.companionMeta);
@@ -1160,7 +1164,16 @@ export function executeOutOfCombatAction(
     if (extracted.activeEffects && extracted.activeEffects.length > 0) {
       const existingEffects = extracted.activeEffects.filter((e) => priorEffectIds.has(e.id));
       const freshEffects = extracted.activeEffects.filter((e) => !priorEffectIds.has(e.id));
-      if (existingEffects.length > 0) {
+      if(needsSacrifice){
+        // Only stack-independent, condition-free simple buffs can be installed
+        // after expiration. Other fresh forms/ability/HP changes require the
+        // full chronological cast continuation. Never tick a newly cast buff.
+        if(freshEffects.some(e=>!["spell:bless","spell:shield-of-faith","spell:divine-favor"].includes(e.effectSpecId)||e.conditions.length||e.sacrificeOnEnd))
+          throw new Error(SANCTIFIED_CHRONOLOGY_ERROR);
+        if(existingEffects.length)tickMemberIds.push(member.id);
+        freshByHero.set(member.id,freshEffects);
+        extracted={...extracted,activeEffects:existingEffects};
+      } else if (existingEffects.length > 0) {
         const ticked = advanceHeroVitalsGameTime(
           { ...extracted, activeEffects: existingEffects },
           elapsedDeltaSeconds,
@@ -1178,6 +1191,17 @@ export function executeOutOfCombatAction(
     return reconciled.build;
   });
 
+  // If combat already removed the old effect, it may have settled sacrifice
+  // itself. Without exact per-effect receipts, don't infer a second debit.
+  if(needsSacrifice&&sacrificePlan.due.some(d=>!nextVitals[d.targetId]?.activeEffects?.some(e=>e.id===d.effectId&&e.sourceActorId===d.casterId&&e.remainingSeconds===d.dueAfterSeconds)))
+    throw new Error(SANCTIFIED_CHRONOLOGY_ERROR);
+  const sacrifice=needsSacrifice?settleStoryJourneySacrifice(
+    {...save,party:nextParty,partyVitals:nextVitals},elapsedDeltaSeconds,ts,runKey,tickMemberIds):null;
+  if(needsSacrifice&&!sacrifice)throw new Error(SANCTIFIED_CHRONOLOGY_ERROR);
+  if(sacrifice){
+    Object.assign(nextVitals,sacrifice.vitals);
+    for(const [id,fresh] of freshByHero)nextVitals[id]={...nextVitals[id],activeEffects:[...(nextVitals[id].activeEffects??[]),...fresh]};
+  }
   const nextCompanions = syncStoryCompanionsFromCombat(
     save.companions,
     nextParty,
@@ -1216,14 +1240,15 @@ export function executeOutOfCombatAction(
       !e.message?.includes("encerrar o encontro ou revelar reforços"),
   );
   const summaryPt =
-    filteredEvents
-      .map((e) => e.message)
+    [...filteredEvents.map(e=>e.message),...(sacrifice?.events.map(e=>e.summaryPt)??[])]
       .filter(Boolean)
       .join(" ") || `${actorHero.name} concluiu preparação fora de combate.`;
 
+  const resourcesWithSacrifice=(sacrifice?.events??[]).reduce(
+    (resources,event)=>appendLedgerEntry(resources,{...event,kind:"out-of-combat"}),baseResources);
   const nextResources = appendLedgerEntry(
     {
-      ...baseResources,
+      ...resourcesWithSacrifice,
       prepByHero: nextPrepByHero,
       recentCasts: addedCasts.filter((c) => c.castAtSeconds >= cutoff),
     },

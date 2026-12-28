@@ -57,11 +57,15 @@ export function settleStoryJourneySacrifice(save:CampaignSaveV1,delta:number,tim
 
 /** Stop incomplete chronology hosts before any mutation or resource/clock debit.
  * Legacy/unknown source likewise requires GM review, not silent expiry. */
-export function requireNoUnsettledSanctifiedExpiry(save:CampaignSaveV1,delta:number){
- if(delta<=0)return;
+export function planStorySanctifiedExpiry(save:CampaignSaveV1,delta:number){
+ if(delta<=0)return {ok:true as const,due:[]};
  const members:ClockMember[]=save.party.flatMap(build=>{
    const vitals=save.partyVitals?.[build.id];return vitals?[{build,vitals}]:[];
  });
- const plan=planSanctifiedClock({scopeId:save.campaignId,revision:save.revision,elapsedSeconds:delta,commandId:"preflight-only"},members);
- if(!plan.ok||plan.due.length)throw new Error("Armadura Luminosa Maior termina durante esta ação. A resolução do sacrifício de FOR neste fluxo requer revisão do Mestre; tempo e recursos preservados.");
+ return planSanctifiedClock({scopeId:save.campaignId,revision:save.revision,elapsedSeconds:delta,commandId:"preflight-only"},members);
+}
+export const SANCTIFIED_CHRONOLOGY_ERROR="Armadura Luminosa Maior termina durante esta ação. A resolução do sacrifício de FOR neste fluxo requer revisão do Mestre; tempo e recursos preservados.";
+export function requireNoUnsettledSanctifiedExpiry(save:CampaignSaveV1,delta:number){
+ const plan=planStorySanctifiedExpiry(save,delta);
+ if(!plan.ok||plan.due.length)throw new Error(SANCTIFIED_CHRONOLOGY_ERROR);
 }

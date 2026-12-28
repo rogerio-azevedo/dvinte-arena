@@ -460,7 +460,7 @@ test("Preparar Grupo: DMM Persistente real de Ramza, custo exato, reload, descan
   expect(twice).toEqual(rest);
 });
 
-test("Story preparação fora de combate não gasta slot nem apaga sacrifício se expiração requer cronologia",()=>{
+test("Story cura fora de combate liquida sacrifício no mesmo tick e gasta slot uma vez",()=>{
  const {gunther,ramza}=makeParty();
  const save={...createInitialCampaignSave([gunther,ramza],T0),phase:"chapter_intro" as const,partyVitals:{
    [gunther.id]:{currentHp:2,maxHpSnapshot:computeUnbuffedBaseMaxHp(gunther),conditions:[],updatedAt:T0,activeEffects:[]},
@@ -472,11 +472,34 @@ test("Story preparação fora de combate não gasta slot nem apaga sacrifício s
  const option=listHeroOutOfCombatOptions(save,ramza.id)?.cureConversions.find(c=>c.cureSpellId==="cure-light-wounds");
  if(!option)throw Error("fixture cure");
  const before=structuredClone(save);
- expect(()=>executeOutOfCombatAction(save,{kind:"convert-cleric-cure",actorId:ramza.id,spellId:option.cureSpellId,preparedEntryId:option.sacrificedEntryId,targetId:gunther.id},T1)).toThrow(/recursos preservados/);
+ const healed=executeOutOfCombatAction(save,{kind:"convert-cleric-cure",actorId:ramza.id,spellId:option.cureSpellId,preparedEntryId:option.sacrificedEntryId,targetId:gunther.id},T1).save;
  expect(save).toEqual(before);
- const aged=advanceJourneyGameTime(save,6,T1,{ledgerKey:"age:luminous"});
- const healed=executeOutOfCombatAction(aged,{kind:"convert-cleric-cure",actorId:ramza.id,spellId:option.cureSpellId,preparedEntryId:option.sacrificedEntryId,targetId:gunther.id},T1).save;
  expect(healed.partyVitals?.[gunther.id]?.currentHp).toBeGreaterThan(2);
  expect(healed.partyVitals?.[ramza.id]?.spentPreparedEntryIds).toContain(option.sacrificedEntryId);
- expect(healed.partyVitals?.[ramza.id]?.abilityDamage?.str).toBe(aged.partyVitals?.[ramza.id]?.abilityDamage?.str);
+ expect(healed.partyVitals?.[ramza.id]?.abilityDamage?.str).toBeGreaterThanOrEqual(1);
+ expect(healed.partyVitals?.[gunther.id]?.activeEffects).toEqual([]);
+ expect(healed.journeyResources?.ledger.filter(e=>e.key.startsWith("sanctified:"))).toHaveLength(1);
+});
+
+test("Story Coop pré-buff simples preserva duração fresca e liquida sacrifício existente com dono/slot exatos",()=>{
+ const {gunther,ramza}=makeParty();
+ const save={...createInitialCampaignSave([gunther,ramza],T0),phase:"chapter_intro" as const,partyVitals:{
+   [gunther.id]:{currentHp:2,maxHpSnapshot:computeUnbuffedBaseMaxHp(gunther),conditions:[],updatedAt:T0,activeEffects:[]},
+   [ramza.id]:{currentHp:computeUnbuffedBaseMaxHp(ramza),maxHpSnapshot:computeUnbuffedBaseMaxHp(ramza),conditions:[],updatedAt:T0,activeEffects:[]},
+ } as Record<string,import("@/lib/rules/types").HeroVitals>};
+ save.partyVitals[gunther.id].activeEffects=[{id:"luminous-last-round",sourceActorId:ramza.id,effectSpecId:"spell:luminous-armor-greater",appliedRound:1,conditions:[],durationKind:"hours",remainingSeconds:6,sacrificeOnEnd:{ability:"str",dice:"1d3"}}];
+ const option=listHeroOutOfCombatOptions(save,ramza.id)?.spells.find(c=>c.spellId==="shield-of-faith");
+ if(!option)throw Error("fixture buff");
+ const action={kind:"cast" as const,actorId:ramza.id,spellId:option.spellId,preparedEntryId:option.preparedEntryId,targetId:gunther.id};
+ const before=structuredClone(save);
+ expect(()=>transition(save,"unauthorized",false,{type:"prepare-action",action},T1)).toThrow("denied");
+ const result=transition(save,ramza.ownerId!,true,{type:"prepare-action",action},T1);
+ expect(save).toEqual(before);
+ expect(result.partyVitals?.[ramza.id]?.spentPreparedEntryIds).toContain(option.preparedEntryId);
+ expect(result.partyVitals?.[gunther.id]?.activeEffects?.find(e=>e.effectSpecId==="spell:shield-of-faith")).toMatchObject({durationRounds:130,remainingSeconds:780});
+ expect(result.partyVitals?.[gunther.id]?.activeEffects?.some(e=>e.id==="luminous-last-round")).toBe(false);
+ expect(result.journeyResources?.ledger.filter(e=>e.key.startsWith("sanctified:"))).toHaveLength(1);
+ const restored=parseCampaignSave(JSON.stringify(result)).save;
+ expect(restored.partyVitals?.[ramza.id]?.abilityDamage?.str).toBe(result.partyVitals?.[ramza.id]?.abilityDamage?.str);
+ expect(()=>transition(restored,ramza.ownerId!,true,{type:"prepare-action",action},T1)).toThrow();
 });
