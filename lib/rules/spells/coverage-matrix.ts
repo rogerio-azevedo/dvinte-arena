@@ -129,6 +129,9 @@ const P6_BUFFS_SPELL_SET = new Set<string>(P6_BUFFS_RUNTIME_SPELL_IDS);
 const P6_DEFENSE_SPELL_SET = new Set<string>(P6_DEFENSE_RUNTIME_SPELL_IDS);
 
 const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
+  "daze-monster": "Combate: alvo único vivo até 6 DV estruturados, Vontade/RM, pasmo de uma rodada ancorada. Sem efeito em alvos imunes; exploração, browser/PG e AMF contínua pendentes.",
+  "power-word-blind": "Combate: alvo único; cegueira por PV atuais (≤50 permanente; 51–100 1d4+1 min; 101–200 1d4+1 rodadas), RM, sem TR. Browser/PG e AMF contínua pendentes.",
+  "power-word-stun": "Combate: alvo único; atordoamento por PV atuais (≤50 4d4; 51–100 2d4; 101–150 1d4 rodadas), RM, sem TR. Browser/PG e AMF contínua pendentes.",
   "expeditious-retreat": "Combate: melhoria +30 pés no deslocamento terrestre (não acumula, não muda voo), 1 min/NC e salto. Exploração/Jornada, supressão por antimagia e homologação browser/PG entre modos pendentes.",
   "false-life": "Combate: 1d10 + NC (máx. +10) PV temporários por fonte, 1h/NC ou até consumo; não cura PV reais. Recarga da mesma fonte não soma. Pré-buff arcano em exploração, supressão por antimagia e homologação browser/PG pendentes.",
   // 9 Consulta com rota runtime (NÃO promovidos a automated/partial por mero handler)
@@ -469,6 +472,8 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
   const evidenceTests = new Set<string>(
     (canonical === "expeditious-retreat" || canonical === "false-life")
       ? ["lib/rules/spells/self-buffs-runtime.test.ts"]
+      : ["daze-monster", "power-word-blind", "power-word-stun"].includes(canonical)
+      ? ["lib/rules/spells/single-condition-spells.test.ts"]
       : canonical === "vigorous-circle"
       ? ["lib/rules/spells/vigorous-circle/runtime.test.ts"]
       : canonical === "find-traps"
@@ -566,7 +571,7 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
       story: combatSurfaceStatus,
       gmMesaCombat: canonical === "find-traps" ? "reference" : combatSurfaceStatus,
       gmMesaExploration: explorationStatus,
-      mcpCopilot: ["find-traps", "expeditious-retreat", "false-life"].includes(canonical) ? "reference" : combatSurfaceStatus,
+      mcpCopilot: ["find-traps", "expeditious-retreat", "false-life", "daze-monster", "power-word-blind", "power-word-stun"].includes(canonical) ? "reference" : combatSurfaceStatus,
       grimoire: "automated",
     },
     ...(priorityIngress ? { verifiedPriorityIngress: priorityIngress } : {}),

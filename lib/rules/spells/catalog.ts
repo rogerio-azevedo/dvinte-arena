@@ -325,7 +325,7 @@ const VISION_SPELLS: SpellDef[] = [
 /** Todas as magias executadas pelo motor derivam do compêndio SRD 3.5 + magias de visão/iluminação, voo e lotes P1A+. */
 export const SPELLS: SpellDef[] = [
   ...ENGINE_SPELL_IDS.map((id) => getLegacySpellFromCompendium(id)),
-  ...["expeditious-retreat", "false-life"].map((id) => getLegacySpellFromCompendium(id)),
+  ...["expeditious-retreat", "false-life", "daze-monster", "power-word-blind", "power-word-stun"].map((id) => getLegacySpellFromCompendium(id)),
   ...VISION_SPELLS,
   ...FLIGHT_SPELLS,
   // Metamorfose e Metamorfose Dracônica usam rota especializada (transform), não um cast genérico.

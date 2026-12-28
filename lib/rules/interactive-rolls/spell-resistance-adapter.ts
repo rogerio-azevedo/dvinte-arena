@@ -340,6 +340,11 @@ export function collectInteractiveSpellSrPlan(
       }
       break;
     }
+    case "power-word": {
+      const target=focusFromAction;
+      if(target&&!hasAntimagicSuppressionAt(state,target)) recordTarget(target,false);
+      break;
+    }
     case "control": {
       const focus = focusFromAction;
       if (effect.p6ControlMechanic === "crushing-despair") {

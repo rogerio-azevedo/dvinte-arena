@@ -1,3 +1,4 @@
+import { applySingleConditionSpell, singleConditionSpellCanAffect, powerWordDuration, isSingleConditionSpellId } from "../spells/single-condition-spells";
 import {isFleshrakerMm3Actor,canUseFleshrakerSecondary,recordFleshrakerSecondaryAttempt,selectFleshrakerSteps,hasFleshrakerLeapingPounce,fleshrakerChargeRake,hasFleshrakerPostChargeTripWitness,FLESHRAKER_POUNCE_ID} from "./fleshraker";
 import {startR4RuntimeAfterDebit,type R4RuntimeHostContext} from "../spells/r4-host-runtime";
 import {isApprovedR4PreflightForState,type R4Preflight} from "../spells/r4-host-preflight";
@@ -618,6 +619,14 @@ function attackingWhileUnseen(state: CombatState, attacker: Combatant, target: C
     !hasActiveTrueSeeing(state, target, attacker) &&
     !hasBlindsightOnTarget(state, target, attacker)
   );
+}
+
+/** No target-count/HP/DV inference. Host perception takes precedence over a copied action. */
+function canTargetSingleConditionSpell(state:CombatState,actor:Combatant,target:Combatant|undefined):boolean {
+  return Boolean(target && target.team!==actor.team && isTargetableEnemy(target) &&
+    !(hasEffectiveInvisibility(state,target) && !hasActiveSeeInvisibility(state,actor,target) &&
+      !hasActiveTrueSeeing(state,actor,target) && !hasBlindsightOnTarget(state,actor,target)) &&
+    (activeActionOptions?.isTargetDetectable?.(actor,target,state) ?? true));
 }
 
 /** Invisibility comum termina após qualquer tentativa ofensiva válida.
@@ -7949,7 +7958,7 @@ function resolveSpellEffect(
     }
     // Imagem Espelhada contra magias direcionadas individuais (sem jogada de ataque: Mísseis Mágicos destrói imagem; controle/debuff erra o real)
     if (
-      (effect.kind === "magic-missile" || effect.kind === "control") &&
+      (effect.kind === "magic-missile" || effect.kind === "control" || effect.kind === "power-word") &&
       getActiveMirrorImageEffect(singleDirectTarget, visionMagicSuppressedAt(state, singleDirectTarget))
     ) {
       const mirrorRes = resolveP2MirrorImageInterception({
@@ -7963,6 +7972,23 @@ function resolveSpellEffect(
       });
       if (mirrorRes.intercepted) return;
     }
+  }
+
+  if (effect.kind === "power-word" && (spell.id === "power-word-blind" || spell.id === "power-word-stun")) {
+    const target = singleDirectTarget;
+    if (!target) throw Error("Alvo inválido");
+    if (spellResisted(state, castActor, target, rng, false, spell.id)) return;
+    if (!singleConditionSpellCanAffect(state, target, spell.id)) {
+      log(state,{type:"miss",actorId:actor.id,targetId:target.id,message:`${spell.name} não produz efeito.`}); return;
+    }
+    const rounds=powerWordDuration(spell.id,target.hp,rng);
+    const settlingRequestId=state.interactiveRolls?.pending.find(r=>r.continuation.kind==="spell-resistance-check"&&
+      r.continuation.spellId===spell.id&&r.continuation.casterId===actor.id&&r.continuation.targetId===target.id&&
+      state.interactiveRolls?.settledSpellSrBatchIds?.includes(r.continuation.groupId))?.id;
+    if(rounds!==undefined&&applySingleConditionSpell({state,casterId:actor.id,target,id:spell.id,label:spell.name,rounds,cl,rulesVersion,settlingRequestId,actionId:action.actionId})) {
+      log(state,{type:"condition",actorId:actor.id,targetId:target.id,tag:spell.id==="power-word-blind"?"blinded":"stunned",message:`${target.name} é afetado por ${spell.name}.`});
+    } else log(state,{type:"miss",actorId:actor.id,targetId:target.id,message:`${spell.name} não produz efeito.`});
+    return;
   }
 
   if (effect.kind === "magic-missile") {
@@ -9767,6 +9793,9 @@ function resolveSpellEffect(
         continue;
       }
       if (spellResisted(state, castActor, target, rng, false, spell.id)) continue;
+      if (spell.id === "daze-monster" && !singleConditionSpellCanAffect(state,target,spell.id)) {
+        log(state,{type:"miss",actorId:actor.id,targetId:target.id,message:`${spell.name} não produz efeito.`}); continue;
+      }
 
       if (
         state.interactiveRolls?.enabled &&
@@ -9827,7 +9856,7 @@ function resolveSpellEffect(
             cl,
             rulesVersion,
             colorSpray: effect.colorSpray,
-            targetHd: hd,
+            ...(spell.id === "daze-monster" ? {} : { targetHd: hd }),
             onSaveCondition: effect.onSaveCondition,
             onSaveRounds: effect.onSaveRounds,
             onFailCondition: effect.onFailCondition,
@@ -9894,6 +9923,14 @@ function resolveSpellEffect(
           ? Math.max(1, effect.onFailRoundsPerCl * cl)
           : (effect.onFailFixedRounds ?? 1);
 
+      if (spell.id === "daze-monster") {
+        const settlingRequestId=state.interactiveRolls?.pending.find(r=>r.continuation.kind==="spell-resistance-check"&&
+          r.continuation.spellId===spell.id&&r.continuation.casterId===actor.id&&r.continuation.targetId===target.id&&
+          state.interactiveRolls?.settledSpellSrBatchIds?.includes(r.continuation.groupId))?.id;
+        if(applySingleConditionSpell({state,casterId:actor.id,target,id:spell.id,label:spell.name,rounds:1,cl,rulesVersion,settlingRequestId,actionId:action.actionId}))
+          log(state,{type:"condition",actorId:actor.id,targetId:target.id,tag:"dazed",message:`${target.name} fica pasmo.`});
+        continue;
+      }
       if (spell.id === "daze") {
         addCondition(target, "dazed");
         log(state, { type: "daze", actorId: actor.id, targetId: target.id, message: `${target.name} fica pasmo.` });
@@ -11170,6 +11207,8 @@ function resolveItem(state: CombatState, actor: Combatant, action: CombatAction,
   if (item.kind === "potion" || item.kind === "scroll" || item.kind === "wand") {
     if (!item.spellId) throw new Error("Consumível mágico sem efeito executável");
     const spell = getSpell(item.spellId);
+    if(isSingleConditionSpellId(spell.id)&&!canTargetSingleConditionSpell(state,actor,state.combatants.find(c=>c.id===action.targetId)))
+      throw Error("Ação ilegal para o estado atual ou bloqueada pelas regras de visão/terreno.");
     if (item.kind === "potion") {
       const target = state.combatants.find((c) => c.id === action.targetId) ?? actor;
       if (target.id !== actor.id) {
@@ -12672,6 +12711,8 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         }
       } else {
         for (const enemy of enemies) {
+          // Precise target only; never use the secret HP/DV threshold to decide which legal actions exist.
+          if (isSingleConditionSpellId(def.id) && !canTargetSingleConditionSpell(state,actor,enemy)) continue;
           if (spellTargetEligibilityError(actor, enemy, def, cl, { cureConversion, inflictConversion, menuOnly: true })) continue;
           if (
             combatDistanceFeet(state, actor, enemy) <= rangeFeet &&
@@ -14596,6 +14637,11 @@ function applyActionImpl(
 
   const actor = currentActor(next);
   if (action.actorId !== actor.id) throw new Error("Não é o turno deste combatente");
+  if ((action.type === "cast" || action.type === "artifact-cast") && action.spellId &&
+      isSingleConditionSpellId(canonicalizeSpellId(action.spellId)) &&
+      !canTargetSingleConditionSpell(next,actor,next.combatants.find(c=>c.id===action.targetId))) {
+    throw Error("Ação ilegal para o estado atual ou bloqueada pelas regras de visão/terreno.");
+  }
   if (action.type === "face") {
     if (typeof action.facing !== "number" || !Number.isFinite(action.facing)) {
       throw new Error("Direção inválida");

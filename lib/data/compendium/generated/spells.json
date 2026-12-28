@@ -9960,10 +9960,11 @@
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",
     "editionScope": "core",
-    "namePt": "Daze Monster",
+    "namePt": "Pasmar Monstro",
     "nameEn": "Daze Monster",
     "aliases": [
-      "daze monster"
+      "daze monster",
+      "pasmar monstro"
     ],
     "tags": [
       "magia",
@@ -9980,18 +9981,22 @@
       "oglStatus": "open-game-content"
     },
     "translation": {
-      "status": "structured-pt",
-      "wave": 2
+      "status": "reviewed-pt",
+      "wave": 1
     },
-    "summaryPt": "Encantamento [Afeta a Mente] · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Vontade anula.",
-    "descriptionPt": "Daze Monster (Encantamento [Afeta a Mente]). Tempo: 1 ação padrão. Alcance: Médio (30 m + 3 m/nível). Duração: 1 round. Teste de resistência: Vontade anula. RM: Sim.",
+    "summaryPt": "Criatura viva de até 6 DV fica pasma por 1 rodada. Vontade anula, RM Sim.",
+    "descriptionPt": "Pasmar Monstro (Encantamento [Afeta a Mente]). Tempo: 1 ação padrão. Alcance: Médio (30 m + 3 m/nível). Duração: 1 round. Teste de resistência: Vontade anula. RM: Sim. Criatura viva de até 6 DV fica pasma por 1 rodada. Vontade anula, RM Sim.",
     "descriptionEn": "This spell functions like daze, but daze monster can affect any one living creature of any type. Creatures of 7 or more HD are not affected.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
+    "limitationsPt": "Combate testado no motor; browser/PG, exploração e antimagia contínua pendentes.",
+    "effectRef": "spell.enchantment.daze-monster",
     "relatedIds": [
       "daze"
     ],
@@ -10041,6 +10046,10 @@
     "spellResistance": {
       "applies": true,
       "textPt": "Sim"
+    },
+    "legacyCombat": {
+      "target": "enemy",
+      "rangeFeet": 100
     }
   },
   {
@@ -32518,15 +32527,19 @@
       "status": "reviewed-pt",
       "wave": 1
     },
-    "summaryPt": "Encantamento [Afeta a Mente] · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Nenhum.",
-    "descriptionPt": "Palavra de Poder: Cegar (Encantamento [Afeta a Mente]). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: See text. Teste de resistência: Nenhum. RM: Sim.",
+    "summaryPt": "Cegueira: até 50 PV permanente, 51–100 por 1d4+1 minutos, 101–200 por 1d4+1 rodadas. RM Sim, sem TR.",
+    "descriptionPt": "Palavra de Poder: Cegar (Encantamento [Afeta a Mente]). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: See text. Teste de resistência: Nenhum. RM: Sim. Cegueira: até 50 PV permanente, 51–100 por 1d4+1 minutos, 101–200 por 1d4+1 rodadas. RM Sim, sem TR.",
     "descriptionEn": "You utter a single word of power that causes one creature of your choice to become blinded, whether the creature can hear the word or not. The duration of the spell depends on the target’s current hit point total. Any creature that currently has 201 or more hit points is unaffected by power word blind.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
+    "limitationsPt": "Combate testado no motor; browser/PG, exploração e antimagia contínua pendentes.",
+    "effectRef": "spell.enchantment.power-word-blind",
     "relatedIds": [],
     "kind": "spell",
     "school": "enchantment",
@@ -32573,6 +32586,10 @@
     "spellResistance": {
       "applies": true,
       "textPt": "Sim"
+    },
+    "legacyCombat": {
+      "target": "enemy",
+      "rangeFeet": 25
     }
   },
   {
@@ -32690,15 +32707,19 @@
       "status": "reviewed-pt",
       "wave": 1
     },
-    "summaryPt": "Encantamento [Afeta a Mente] · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Nenhum.",
-    "descriptionPt": "Palavra de Poder: Atordoar (Encantamento [Afeta a Mente]). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: See text. Teste de resistência: Nenhum. RM: Sim.",
+    "summaryPt": "Atordoamento: até 50 PV 4d4 rodadas, 51–100 2d4, 101–150 1d4. RM Sim, sem TR.",
+    "descriptionPt": "Palavra de Poder: Atordoar (Encantamento [Afeta a Mente]). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: See text. Teste de resistência: Nenhum. RM: Sim. Atordoamento: até 50 PV 4d4 rodadas, 51–100 2d4, 101–150 1d4. RM Sim, sem TR.",
     "descriptionEn": "You utter a single word of power that instantly causes one creature of your choice to become stunned, whether the creature can hear the word or not. The duration of the spell depends on the target’s current hit point total. Any creature that currently has 151 or more hit points is unaffected by power word stun.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
+    "limitationsPt": "Combate testado no motor; browser/PG, exploração e antimagia contínua pendentes.",
+    "effectRef": "spell.enchantment.power-word-stun",
     "relatedIds": [],
     "kind": "spell",
     "school": "enchantment",
@@ -32745,6 +32766,10 @@
     "spellResistance": {
       "applies": true,
       "textPt": "Sim"
+    },
+    "legacyCombat": {
+      "target": "enemy",
+      "rangeFeet": 25
     }
   },
   {

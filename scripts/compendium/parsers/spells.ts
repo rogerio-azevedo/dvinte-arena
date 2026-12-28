@@ -35,6 +35,21 @@ interface LegacySpellMeta {
  * Nenhuma outra magia recebe selo `automated` ou `partial` sem implementação + teste no motor.
  */
 const LEGACY_ENGINE_SPELLS: Readonly<Record<string, LegacySpellMeta>> = {
+  "daze-monster": {
+    namePt: "Pasmar Monstro", summaryPt: "Criatura viva de até 6 DV fica pasma por 1 rodada. Vontade anula, RM Sim.",
+    support: "partial", effectRef: "spell.enchantment.daze-monster", legacyCombat: {target:"enemy",rangeFeet:100},
+    limitationsPt: "Combate testado no motor; browser/PG, exploração e antimagia contínua pendentes.",
+  },
+  "power-word-blind": {
+    namePt: "Palavra de Poder: Cegar", summaryPt: "Cegueira: até 50 PV permanente, 51–100 por 1d4+1 minutos, 101–200 por 1d4+1 rodadas. RM Sim, sem TR.",
+    support: "partial", effectRef: "spell.enchantment.power-word-blind", legacyCombat: {target:"enemy",rangeFeet:25},
+    limitationsPt: "Combate testado no motor; browser/PG, exploração e antimagia contínua pendentes.",
+  },
+  "power-word-stun": {
+    namePt: "Palavra de Poder: Atordoar", summaryPt: "Atordoamento: até 50 PV 4d4 rodadas, 51–100 2d4, 101–150 1d4. RM Sim, sem TR.",
+    support: "partial", effectRef: "spell.enchantment.power-word-stun", legacyCombat: {target:"enemy",rangeFeet:25},
+    limitationsPt: "Combate testado no motor; browser/PG, exploração e antimagia contínua pendentes.",
+  },
   "expeditious-retreat": {
     namePt: "Recuo Acelerado", summaryPt: "+30 pés de melhoria ao deslocamento terrestre, 1 min/NC. Não altera voo ou outros deslocamentos.",
     support: "partial", effectRef: "spell.transmutation.expeditious-retreat", legacyCombat: {target:"self",rangeFeet:0},

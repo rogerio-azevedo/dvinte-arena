@@ -203,17 +203,17 @@ function nextTurnOf(state: CombatState, actorId: string): CombatState {
 describe("P1A — Contrato, honestidade de badges e débito canônico dos 14 IDs", () => {
   test("registra exatamente os 14 IDs P1A, só doze promovidos por prova real, preservando badges no compêndio, Grimório ou MCP", () => {
     expect(P1A_SPELL_IDS).toHaveLength(14);
-    expect(SPELLS).toHaveLength(165);
-    expect(ALL_RUNTIME_SPELL_IDS).toHaveLength(165);
-    expect(ALL_AUDITED_SPELL_IDS).toHaveLength(170);
+    expect(SPELLS).toHaveLength(168);
+    expect(ALL_RUNTIME_SPELL_IDS).toHaveLength(168);
+    expect(ALL_AUDITED_SPELL_IDS).toHaveLength(173);
 
     const summary = summarizeAllSpellCoverage();
-    expect(summary.totalAudited).toBe(170);
+    expect(summary.totalAudited).toBe(173);
     expect(summary.p1aCount).toBe(14);
-    expect(summary.playableRuntimeCount).toBe(160);
+    expect(summary.playableRuntimeCount).toBe(163);
     expect(summary.byCatalogSupport).toEqual({
       automated: 61,
-      partial: 58,
+      partial: 61,
       manual: 0,
       reference: 51, // +1 Metamorfose Dracônica mantida honestamente em Consulta
     });

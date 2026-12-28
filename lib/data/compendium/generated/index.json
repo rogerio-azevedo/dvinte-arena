@@ -19754,10 +19754,11 @@
     "id": "daze-monster",
     "kind": "spell",
     "editionScope": "core",
-    "namePt": "Daze Monster",
+    "namePt": "Pasmar Monstro",
     "nameEn": "Daze Monster",
     "aliases": [
-      "daze monster"
+      "daze monster",
+      "pasmar monstro"
     ],
     "tags": [
       "magia",
@@ -19765,11 +19766,13 @@
       "mind-affecting",
       "circulo-2"
     ],
-    "summaryPt": "Encantamento [Afeta a Mente] · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Vontade anula.",
-    "support": "reference",
+    "summaryPt": "Criatura viva de até 6 DV fica pasma por 1 rodada. Vontade anula, RM Sim.",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -19779,7 +19782,7 @@
       "sorcerer": 2,
       "wizard": 2
     },
-    "translationStatus": "structured-pt",
+    "translationStatus": "reviewed-pt",
     "rulesVersion": "srd-3.5-v1"
   },
   {
@@ -52720,11 +52723,13 @@
       "mind-affecting",
       "circulo-7"
     ],
-    "summaryPt": "Encantamento [Afeta a Mente] · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Nenhum.",
-    "support": "reference",
+    "summaryPt": "Cegueira: até 50 PV permanente, 51–100 por 1d4+1 minutos, 101–200 por 1d4+1 rodadas. RM Sim, sem TR.",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -52787,11 +52792,13 @@
       "mind-affecting",
       "circulo-8"
     ],
-    "summaryPt": "Encantamento [Afeta a Mente] · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Nenhum.",
-    "support": "reference",
+    "summaryPt": "Atordoamento: até 50 PV 4d4 rodadas, 51–100 2d4, 101–150 1d4. RM Sim, sem TR.",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,

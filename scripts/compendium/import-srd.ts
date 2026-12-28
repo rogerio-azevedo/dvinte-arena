@@ -324,6 +324,7 @@ export function buildCompendiumFromSrd(options: ImportOptions = {}): ShardedComp
 }
 
 const LEGACY_RUNTIME_SUBSET_IDS = new Set([
+  "daze-monster", "power-word-blind", "power-word-stun",
   "expeditious-retreat",
   "false-life",
   // 11 armas legadas

@@ -1,3 +1,4 @@
+import { applySingleConditionSpell } from "../spells/single-condition-spells";
 import {reconcileR4Runtime,resolveR4RuntimePhase,afterR4RuntimePhase,type R4RuntimeHostContext} from "@/lib/rules/spells/r4-host-runtime";
 import { hasAntimagicSuppressionAt } from "@/lib/rules/flight";
 import { makeCasterAnchoredConditionEffect } from "@/lib/rules/condition-clock";
@@ -1352,7 +1353,10 @@ function resolveSinglePendingRoll(
             : cont.onFailRoundsPerCl
               ? Math.max(1, cont.onFailRoundsPerCl * cont.cl)
               : (cont.onFailFixedRounds ?? 1);
-          if (cont.spellId === "daze") {
+          if (cont.spellId === "daze-monster") {
+            if(applySingleConditionSpell({state,casterId:cont.casterId,target,id:"daze-monster",label:cont.label,rounds:1,cl:cont.cl,rulesVersion:cont.rulesVersion??effectiveRulesVersion(state),settlingRequestId:req.id}))
+              hooks.log(state,{type:"condition",actorId:cont.casterId,targetId:target.id,tag:"dazed",message:`${target.name} fica pasmo.`});
+          } else if (cont.spellId === "daze") {
             addCondition(target, "dazed");
             hooks.log(state, { type: "daze", actorId: cont.casterId, targetId: target.id, message: `${target.name} fica pasmo.` });
           } else {

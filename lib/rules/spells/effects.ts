@@ -3,6 +3,7 @@ import { canonicalizeSpellId } from "./canonical-id";
 
 export type SpellEffectFamily =
   | { kind: "magic-missile" }
+  | { kind: "power-word" }
   | { kind: "p8-regenerate" }
   | {
       kind: "cure";
@@ -401,6 +402,10 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     save: "will",
     onSave: "half",
   },
+  "power-word-blind": { kind: "power-word" },
+  "power-word-stun": { kind: "power-word" },
+  "daze-monster": { kind: "control", effectId: "spell:daze-monster", label: "Pasmar Monstro",
+    save: "will", descriptor: "mind-affecting", onFailCondition: "dazed", onFailFixedRounds: 1 },
   daze: {
     kind: "control",
     effectId: "spell:daze",
