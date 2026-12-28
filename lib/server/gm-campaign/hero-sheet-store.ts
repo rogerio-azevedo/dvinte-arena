@@ -1,3 +1,5 @@
+import { isPersonal } from "@/lib/minis/personal";
+import { canEquip } from "@/lib/server/personal-tokens";
 import { getWildingClaspBindings, reconcileWildingClaspBindings } from "@/lib/rules/wild-shape-equipment";
 import {validateSpentPreparationMutation} from "./spent-preparations";
 import { and, eq, inArray, isNull } from "drizzle-orm";
@@ -395,6 +397,9 @@ export async function runCampaignHeroToken(
   tokenId: string,
   heroId?: string,
 ): Promise<{ character: CharacterBuild }> {
+  if (isPersonal(tokenId) && !await canEquip(userId, tokenId)) {
+    throw new GmCampaignError("Esse token não pertence à sua biblioteca.", 403);
+  }
   const { character } = await mutateCampaignHero(userId, campaignId, heroId, ({ hero }) => {
     const result = replaceToken(hero.build, tokenId);
     if (!result.ok) throw new GmCampaignError(result.error, 400);

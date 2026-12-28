@@ -1,5 +1,6 @@
 "use client";
 
+import { tokenLabel } from "@/lib/minis/personal";
 import { HeroPicker } from "@/components/HeroPicker";
 import { getCatalogItem } from "@/lib/data/srd";
 import { defaultTokenForClass, heroToken } from "@/lib/minis/kaykit";
@@ -35,11 +36,11 @@ export function TokenPanel({
           {dirty ? "Prévia do token" : "Token atual"}
         </p>
         <p className="mt-1 text-sm font-medium text-[#f0e2c0]">
-          {previewToken?.label ?? selectedTokenId}
+          {previewToken?.label ?? tokenLabel(selectedTokenId)}
         </p>
         {dirty && (
           <p className="mt-1 text-xs text-[#d4a054]">
-            Atual: {savedToken?.label ?? savedTokenId} · alteração ainda não salva.
+            Atual: {savedToken?.label ?? tokenLabel(savedTokenId)} · alteração ainda não salva.
           </p>
         )}
         <p className="mt-1 text-xs text-[#b9a48a]">

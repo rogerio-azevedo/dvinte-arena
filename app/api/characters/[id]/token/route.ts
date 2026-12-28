@@ -1,3 +1,5 @@
+import { isPersonal } from "@/lib/minis/personal";
+import { canEquip } from "@/lib/server/personal-tokens";
 import { replaceToken } from "@/lib/game/token";
 import { updateOwnedBuild } from "@/lib/server/owned-build";
 import { getSessionUser } from "@/lib/server/session";
@@ -14,6 +16,9 @@ export async function PUT(
     return Response.json({ error: "Pedido incompleto" }, { status: 400 });
   }
   const tokenId = body.tokenId;
+  if (isPersonal(tokenId) && !await canEquip(user.id, tokenId)) {
+    return Response.json({ error: "Esse token não pertence à sua biblioteca." }, { status: 403 });
+  }
   const result = await updateOwnedBuild(user.id, id, (current) =>
     replaceToken(current, tokenId),
   );

@@ -1,3 +1,4 @@
+import { isPersonal } from "@/lib/minis/personal";
 import { domainSpellCircle, findDomainSpellCircle } from "./domain-spells";
 import { metamagicSlotAdjustment, validateDurationMetamagic } from "@/lib/rules/spells/metamagic";
 import {
@@ -298,7 +299,7 @@ export function validateBuild(
     errors.push(error instanceof Error ? error.message : "Escolha inválida");
   }
   if (build.level < 1 || build.level > 20) errors.push("O nível deve ficar entre 1 e 20.");
-  if (build.tokenId && !isHeroTokenId(build.tokenId)) {
+  if (build.tokenId && !isPersonal(build.tokenId) && !isHeroTokenId(build.tokenId)) {
     errors.push("Escolha um token válido.");
   }
   try {

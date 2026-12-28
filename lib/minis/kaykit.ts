@@ -1,3 +1,4 @@
+import { isPersonal } from "@/lib/minis/personal";
 import { ELANDOR, elandor } from "./elandor";
 import { SOLAR_ROLES } from "./solar-roles";
 import { isArenaMonsterId } from "@/lib/data/srd/monsters";
@@ -410,7 +411,7 @@ export function isEmbeddedHero(miniId: string | undefined): boolean {
 }
 
 export function isEmbeddedFigure(miniId: string | undefined): boolean {
-  return isEmbeddedHero(miniId) || isEmbeddedMonster(miniId);
+  return isPersonal(miniId) || isEmbeddedHero(miniId) || isEmbeddedMonster(miniId);
 }
 
 export function isKaykitMonster(miniId: string | undefined): boolean {
@@ -449,6 +450,11 @@ export function kaykitAttackClip(
   attackKind: AttackKind | undefined,
   weaponId: string | undefined,
 ): string | null {
+  if (isPersonal(miniId)) {
+    if (attackKind === "touch" || attackKind === "ranged-touch") return "Ranged_Magic_Shoot";
+    if (attackKind === "ranged") return "Ranged_Bow_Release";
+    return "Attack";
+  }
   const customMonster = resolveMonsterToken(miniId);
   if (customMonster) {
     const clips = customMonster.attackClips;

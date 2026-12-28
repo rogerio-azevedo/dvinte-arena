@@ -1,3 +1,4 @@
+import { isPersonal, personalUrl } from "./personal";
 import { elandor } from "./elandor";
 import { solarRole } from "./solar-roles";
 import * as THREE from "three";
@@ -41,13 +42,31 @@ const loader = new GLTFLoader();
 const cache = new Map<string, Promise<{ scene: THREE.Object3D; animations: THREE.AnimationClip[] } | null>>();
 let clipCache: Promise<Map<string, THREE.AnimationClip>> | null = null;
 
+export function invalidatePersonal(id: string) {
+  cache.delete(personalUrl(id));
+}
+
+async function loadPersonal(url: string) {
+  const response = await fetch(url, { cache: "no-store" });
+  if (!response.ok || !response.body) throw new Error("Modelo indisponível");
+  const bytes = await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  const manager = new THREE.LoadingManager();
+  manager.setURLModifier((path) => {
+    if (!path.startsWith("blob:")) throw new Error("Recurso externo");
+    return path;
+  });
+  const gltf = await new GLTFLoader(manager).parseAsync(bytes, "");
+  gltf.scene.userData.personalScale = Number(response.headers.get("X-Token-Scale")) || 1;
+  gltf.scene.userData.personalYaw = Number(response.headers.get("X-Token-Yaw")) || 0;
+  return gltf;
+}
+
 function loadGltf(url: string): Promise<{ scene: THREE.Object3D; animations: THREE.AnimationClip[] } | null> {
   let pending = cache.get(url);
   if (!pending) {
-    pending = loader
-      .loadAsync(url)
+    pending = (url.startsWith("/api/personal-tokens?") ? loadPersonal(url) : loader.loadAsync(url))
       .then((gltf) => ({ scene: gltf.scene, animations: gltf.animations }))
-      .catch(() => null);
+      .catch(() => { cache.delete(url); return null; });
     cache.set(url, pending);
   }
   return pending;
@@ -270,6 +289,38 @@ export async function loadFigure(
     const template = await loadGltf(spec.url);
     if (template) {
       const model = SkeletonUtils.clone(template.scene);
+      if (isPersonal(miniId)) {
+        const figure = new THREE.Group();
+        const clips = new Map(template.animations.map(c => [c.name, c]));
+        const strike = template.animations.find(c => /^(Melee_.*Attack|Attack|Slash)/i.test(c.name));
+        if (strike && !clips.has("Attack")) clips.set("Attack", strike);
+        if (clips.size) {
+          attachMotion(figure, model, clips);
+          // Measure the fully weighted idle pose, never the rig's unposed bind frame.
+          const motion = figure.userData.motion as FigureMotion;
+          motion.playFirst(["Idle_A", "Idle", motion.clips[0]], { immediate: true, restart: true });
+        }
+        model.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(model, true);
+        const h = box.max.y - box.min.y;
+        if (!Number.isFinite(h) || h <= 0) return createPawn(team, initials);
+        // Preserve the authored pivot between the feet for asymmetric weapons.
+        const center = box.getCenter(new THREE.Vector3());
+        model.position.y -= box.min.y;
+        if (Math.abs(center.x) > h * .35) model.position.x -= center.x;
+        if (Math.abs(center.z) > h * .35) model.position.z -= center.z;
+        model.traverse(node => {
+          if (node instanceof THREE.Mesh) node.castShadow = node.receiveShadow = true;
+        });
+        const pivot = new THREE.Group();
+        pivot.scale.setScalar(height * model.userData.personalScale / h);
+        pivot.rotation.y = THREE.MathUtils.degToRad(model.userData.personalYaw);
+        pivot.add(model);
+        figure.add(pivot);
+        figure.userData.placeholder = false;
+        figure.userData.url = spec.url;
+        return figure;
+      }
       const hero = elandor(miniId);
       // Elandor's authored pivot is between the boots. A long blade must not shift it.
       const figure = hero ? new THREE.Group() : normalizeModel(model, height * spec.scale, spec.facingOffsetRad ?? 0, spec.alphaLayers);

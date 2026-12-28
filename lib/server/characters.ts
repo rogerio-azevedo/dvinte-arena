@@ -1,3 +1,5 @@
+import { isPersonal } from "@/lib/minis/personal";
+import { canEquip } from "@/lib/server/personal-tokens";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { character, gmHero, user as userTable } from "@/lib/db/schema";
@@ -63,6 +65,9 @@ export async function upsertCharacter(
   build: CharacterBuild,
   options: { legacy?: boolean; ownerName?: string } = {},
 ): Promise<{ ok: true; character: CharacterBuild } | { ok: false; error: string; status: number }> {
+  if (build && isPersonal(build.tokenId) && !await canEquip(userId, build.tokenId!)) {
+    return { ok: false, error: "Token pessoal indisponível nesta conta.", status: 403 };
+  }
   if (isSandboxInstanceId(build.id) || buildContainsSandboxArtifacts(build)) {
     logArenaSandboxEvent({
       event: "cross_context_write_blocked",

@@ -1,5 +1,6 @@
 "use client";
 
+import { tokenLabel } from "@/lib/minis/personal";
 import { useState } from "react";
 import { HeroPicker } from "@/components/HeroPicker";
 import { TokenPreview, type StageLighting } from "@/components/TokenPreview";
@@ -155,7 +156,7 @@ export function AppearanceStep({
         <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
           <div className="min-w-0 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-medium text-[#efc383]">{selectedToken?.label}</p>
+              <p className="text-sm font-medium text-[#efc383]">{selectedToken?.label ?? tokenLabel(tokenId)}</p>
               <div className="flex gap-1" role="group" aria-label="Iluminação da miniatura">
                 {LIGHTING_OPTIONS.map((opt) => (
                   <button
