@@ -1,4 +1,9 @@
 import {
+  cloneCompanionEquipmentState,
+  validateCompanionInventoryIsolation,
+  type CompanionEquipmentState,
+} from "@/lib/rules/companion-equipment";
+import {
   ANIMAL_COMPANION_TRICKS,
   computeAnimalCompanionSheet,
   extractCompanionVitals,
@@ -211,6 +216,22 @@ export function createStoryCompanionSnapshot(input: {
     ...(sourceCompanion.bardingArmorId !== undefined
       ? { bardingArmorId: sourceCompanion.bardingArmorId }
       : {}),
+    ...(sourceCompanion.equipment
+      ? {
+          equipment: (() => {
+            const snapId = storyCompanionSnapshotId(ownerHero.id, sourceCompanion.id);
+            const cloned = cloneCompanionEquipmentState(sourceCompanion.equipment);
+            cloned.instances = cloned.instances.map((inst) => ({
+              ...inst,
+              companionId: snapId,
+              ownerContext: "character",
+            }));
+            cloned.ledger = [];
+            cloned.processedIdempotencyKeys = [];
+            return cloned;
+          })(),
+        }
+      : {}),
     ...(audit ? { legacyAudit: audit } : {}),
     // Esta é uma cópia persistente de História, não uma nova Arena com PV cheios.
     vitals: {
@@ -405,6 +426,25 @@ export function parseStoryCompanions(
       }
     }
 
+    let parsedEquipment: CompanionEquipmentState | undefined;
+    if (rec.equipment !== undefined) {
+      if (!rec.equipment || typeof rec.equipment !== "object" || Array.isArray(rec.equipment)) {
+        if (strict) return null;
+      } else {
+        const clonedEq = cloneCompanionEquipmentState(rec.equipment as CompanionEquipmentState);
+        const iso = validateCompanionInventoryIsolation({
+          companionId: rec.id,
+          state: clonedEq,
+          allowSandboxIds: false,
+        });
+        if (!iso.ok) {
+          if (strict) return null;
+        } else {
+          parsedEquipment = clonedEq;
+        }
+      }
+    }
+
     const candidateForSheet = {
       speciesId: rec.speciesId,
       knownTricks,
@@ -412,6 +452,7 @@ export function parseStoryCompanions(
       feats,
       skillRanks,
       ...(rec.bardingArmorId !== undefined ? { bardingArmorId: rec.bardingArmorId } : {}),
+      ...(parsedEquipment ? { equipment: parsedEquipment } : {}),
       ...(storyMechanicalLegacyAudit(rec.legacyAudit) ? { legacyAudit: storyMechanicalLegacyAudit(rec.legacyAudit) } : {}),
     };
 
@@ -465,6 +506,7 @@ export function parseStoryCompanions(
       feats,
       skillRanks,
       ...(rec.bardingArmorId !== undefined ? { bardingArmorId: rec.bardingArmorId } : {}),
+      ...(parsedEquipment ? { equipment: parsedEquipment } : {}),
       ...(storyMechanicalLegacyAudit(rec.legacyAudit) ? { legacyAudit: storyMechanicalLegacyAudit(rec.legacyAudit) } : {}),
       vitals,
       revision:

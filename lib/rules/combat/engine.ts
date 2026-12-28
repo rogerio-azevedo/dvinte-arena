@@ -981,6 +981,7 @@ function previewSlotAttackBonus(
   const power = !ranged && attack.kind !== "touch" ? powerAttackValue(actor) : 0;
   const expertise = !ranged && attack.kind !== "touch" ? expertiseValue(actor) : 0;
   const pronePenalty = !ranged && hasCondition(actor, "prone") ? -4 : 0;
+  const nonproficientArmorPenalty = Math.min(0, actor.nonproficientArmorAttackPenalty ?? 0);
   return (
     effectiveBab(actor) +
     chosen.value +
@@ -990,6 +991,7 @@ function previewSlotAttackBonus(
     power -
     expertise +
     pronePenalty +
+    nonproficientArmorPenalty +
     stylePenalty +
     slot.penalty
   );
@@ -3764,6 +3766,7 @@ function resolveAttack(
   const iterativePenalty = opts.iterativePenalty ?? 0;
   const grapplePenalty = grappleCheck.penalty;
   const solidFogMeleePenalty = !ranged && isCombatantInSolidFog(state, attacker) ? -2 : 0;
+  const nonproficientArmorPenalty = Math.min(0, attacker.nonproficientArmorAttackPenalty ?? 0);
   const invisibleAttacker = attackingWhileUnseen(state, attacker, target);
   const invisibleAttackBonus = invisibleAttacker ? 2 : 0;
   const attackBonus =
@@ -3783,6 +3786,7 @@ function resolveAttack(
     expertise +
     intoMelee +
     pronePenalty +
+    nonproficientArmorPenalty +
     stylePenalty +
     iterativePenalty +
     grapplePenalty +
@@ -3808,6 +3812,7 @@ function resolveAttack(
   if (expertise) modifiers.push({ label: "Especialização em Combate", value: -expertise });
   if (intoMelee) modifiers.push({ label: "corpo a corpo", value: intoMelee });
   if (pronePenalty) modifiers.push({ label: "caído", value: pronePenalty });
+  if (nonproficientArmorPenalty) modifiers.push({ label: "barda sem proficiência", value: nonproficientArmorPenalty });
   if (stylePenalty) modifiers.push({ label: "estilo", value: stylePenalty });
   if (iterativePenalty) modifiers.push({ label: "iterativo", value: iterativePenalty });
   if (grapplePenalty) modifiers.push({ label: "agarrado", value: grapplePenalty });

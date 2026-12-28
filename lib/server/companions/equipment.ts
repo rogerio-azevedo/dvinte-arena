@@ -525,9 +525,10 @@ export function executeCompanionEquipmentOperationPure(input: {
   }
 
   if (input.command.action === "sell") {
+    const sellInstanceId = input.command.instanceId;
     const res = applyCompanionItemSale({
       companion: input.companion,
-      instanceId: input.command.instanceId,
+      instanceId: sellInstanceId,
       ownerCopper,
       inCombat: input.inCombat,
       policy: input.policy,
@@ -561,15 +562,15 @@ export function executeCompanionEquipmentOperationPure(input: {
     }
 
     const soldItem = input.companion.equipment?.instances.find(
-      (i) => i.instanceId === input.command.instanceId,
+      (i) => i.instanceId === sellInstanceId,
     );
     const ownerLedgerEntry: EconomyLedgerEntry = {
       txId: ledgerEntryId,
       at: nowIso,
       kind: "sell",
-      itemId: soldItem?.itemId ?? input.command.instanceId,
-      instanceId: input.command.instanceId,
-      labelPt: `${soldItem?.resolved.namePt ?? input.command.instanceId} (companheiro ${input.companion.name})`,
+      itemId: soldItem?.itemId ?? sellInstanceId,
+      instanceId: sellInstanceId,
+      labelPt: `${soldItem?.resolved.namePt ?? sellInstanceId} (companheiro ${input.companion.name})`,
       quantity: 1,
       deltaCp: res.refundCp,
       balanceAfterCp: res.ownerCopperAfter,
@@ -837,10 +838,12 @@ export async function getCompanionEquipmentBundle(input: {
       };
     }
     const ownerBuild: CharacterBuild = { ...charRow.build, id: charRow.id, ownerId: charRow.ownerId };
-    const activeState = await checkMcpCharacterActiveStateTx(db, {
-      contextType: "global",
-      characterId: charRow.id,
-    });
+    const activeState = await db.transaction((tx) =>
+      checkMcpCharacterActiveStateTx(tx, {
+        contextType: "global",
+        characterId: charRow.id,
+      }),
+    );
     return {
       ok: true,
       bundle: buildBundleView({

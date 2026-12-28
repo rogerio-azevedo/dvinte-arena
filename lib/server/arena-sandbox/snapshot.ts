@@ -12,6 +12,11 @@ import { isCampaignArtifactInstance } from "@/lib/game/gm-campaign/artifacts";
 import { getWildingClaspBindings, reconcileWildingClaspBindings, withWildingClaspBindings } from "@/lib/rules/wild-shape-equipment";
 import type { CharacterBuild, GearKey, HeroVitals } from "@/lib/rules/types";
 import {
+  SANDBOX_COMPANION_ITEM_PREFIX,
+  cloneCompanionEquipmentForSandbox,
+  cloneCompanionEquipmentState,
+} from "@/lib/rules/companion-equipment";
+import {
   SANDBOX_COMPANION_PREFIX,
   computeAnimalCompanionSheet,
   type AnimalCompanionRecord,
@@ -382,6 +387,15 @@ export function buildSandboxCompanionSnapshot(input: {
     ...(input.sourceCompanion.bardingArmorId !== undefined
       ? { bardingArmorId: input.sourceCompanion.bardingArmorId }
       : {}),
+    ...(input.sourceCompanion.equipment
+      ? {
+          equipment: cloneCompanionEquipmentForSandbox({
+            sourceState: input.sourceCompanion.equipment,
+            sandboxCompanionId: companionId,
+            ownerContext: input.sourceCompanion.ownerContext,
+          }).state,
+        }
+      : {}),
     ...(input.sourceCompanion.allowedGearNotes
       ? { allowedGearNotes: [...input.sourceCompanion.allowedGearNotes] }
       : {}),
@@ -440,6 +454,9 @@ export function sanitizeCompanionForArena(
     ...(sourceCompanion.bardingArmorId !== undefined
       ? { bardingArmorId: sourceCompanion.bardingArmorId }
       : {}),
+    ...(sourceCompanion.equipment
+      ? { equipment: cloneCompanionEquipmentState(sourceCompanion.equipment) }
+      : {}),
     ...(sourceCompanion.allowedGearNotes
       ? { allowedGearNotes: [...sourceCompanion.allowedGearNotes] }
       : {}),
@@ -466,9 +483,22 @@ export function sanitizeCompanionForArena(
 }
 
 export function companionContainsSandboxArtifacts(
-  record: Pick<AnimalCompanionRecord, "id" | "ownerEntityId">,
+  record: Pick<AnimalCompanionRecord, "id" | "ownerEntityId" | "equipment">,
 ): boolean {
-  return isSandboxCompanionId(record.id) || isSandboxInstanceId(record.ownerEntityId);
+  if (isSandboxCompanionId(record.id) || isSandboxInstanceId(record.ownerEntityId)) {
+    return true;
+  }
+  if (
+    record.equipment?.instances.some(
+      (inst) =>
+        inst.instanceId.startsWith(SANDBOX_COMPANION_ITEM_PREFIX) ||
+        inst.instanceId.startsWith("sandbox:") ||
+        inst.origin === "sandbox-clone",
+    )
+  ) {
+    return true;
+  }
+  return false;
 }
 
 export { remapItemId };

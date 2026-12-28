@@ -42,6 +42,7 @@ function makeSummitBuild(overrides?: Partial<CharacterBuild>): CharacterBuild {
         itemId: "quarterstaff",
         quantity: 1,
         identified: true,
+        origin: "starting",
         boundSlot: "weapon",
         rulesVersion: "srd-3.5-v1",
       },

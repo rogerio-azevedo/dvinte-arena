@@ -1,8 +1,13 @@
 import { MONSTERS, type MonsterDef } from "@/lib/data/srd/monsters";
-import { getArmor } from "@/lib/data/srd/equipment";
 import { classLevelOf, totalCharacterLevel } from "@/lib/game/multiclass";
-import { abilityModifier, armorClass } from "./character";
-import type { CompanionEquipmentState } from "./companion-equipment";
+import { abilityModifier } from "./character";
+import {
+  computeCompanionEquipmentEffects,
+  resolveEffectiveCompanionBarding,
+  type CompanionArmorCategory,
+  type CompanionEquipmentEffects,
+  type CompanionEquipmentState,
+} from "./companion-equipment";
 import { hasCondition, syncVitalConditions } from "./conditions";
 import { inBounds, keyOf } from "./grid";
 import { combatDistanceFeet, footprintCells, footprintSupported } from "./terrain";
@@ -245,12 +250,18 @@ export interface ComputedAnimalCompanionSheet {
   totalHd: number;
   size: Size;
   speed: number;
+  effectiveFlySpeed: number;
   reachFeet: number;
   abilities: AbilityScores;
   naturalArmor: number;
   bardingArmorBonus: number;
   bardingMaxDex: number | null;
   bardingArmorCheckPenalty: number;
+  bardingEffectiveCategory: CompanionArmorCategory | null;
+  bardingAttackPenalty: number;
+  bardingInitiativePenalty: number;
+  evasionActive: boolean;
+  equipmentEffects: CompanionEquipmentEffects;
   ac: number;
   touchAc: number;
   flatFootedAc: number;
@@ -427,8 +438,8 @@ export function computeAnimalCompanionSheet(
   ownerBuild: Pick<CharacterBuild, "classId" | "level" | "classes" | "feats">,
   record: Pick<
     AnimalCompanionRecord,
-    "speciesId" | "knownTricks" | "bonusTricks" | "feats" | "skillRanks" | "bardingArmorId" | "legacyAudit"
-  >,
+    "speciesId" | "knownTricks" | "bonusTricks" | "feats" | "skillRanks" | "bardingArmorId" | "equipment" | "legacyAudit"
+  > & Partial<Pick<AnimalCompanionRecord, "id" | "ownerContext" | "ownerEntityId" | "status">>,
 ): ComputedAnimalCompanionSheet {
   const levelSummary = computeEffectiveDruidCompanionLevel(ownerBuild, record.speciesId);
   const species = getAnimalCompanionSpecies(record.speciesId);
@@ -460,23 +471,7 @@ export function computeAnimalCompanionSheet(
   };
 
   const naturalArmor = baseMonster.naturalArmor + tier.naturalArmorBonus;
-
-  // Armadura de animal (barding) opcional
-  let bardingArmorBonus = 0;
-  let bardingMaxDex: number | null = null;
-  let bardingArmorCheckPenalty = 0;
   const warningsPt: string[] = [];
-
-  if (record.bardingArmorId) {
-    const barding = getArmor(record.bardingArmorId);
-    if (barding) {
-      bardingArmorBonus = barding.armorBonus;
-      bardingMaxDex = barding.maxDex;
-      bardingArmorCheckPenalty = barding.checkPenalty;
-    } else {
-      warningsPt.push(`Armadura de animal "${record.bardingArmorId}" não encontrada no catálogo; ignorada no cálculo de CA.`);
-    }
-  }
 
   const dexMod = abilityModifier(abilities.dex);
   const conMod = abilityModifier(abilities.con);
@@ -503,37 +498,6 @@ export function computeAnimalCompanionSheet(
     ? Math.max(1, Math.floor(record.legacyAudit!.historicalMaxHp!))
     : canonicalMaxHp;
   const hpDivergence = maxHp - canonicalMaxHp;
-
-  const ac = armorClass({
-    dexMod,
-    size: baseMonster.size,
-    armorBonus: bardingArmorBonus,
-    shieldBonus: 0,
-    naturalArmor,
-    deflection: 0,
-    dodge: 0,
-    maxDex: bardingMaxDex,
-  });
-  const touchAc = armorClass({
-    dexMod,
-    size: baseMonster.size,
-    armorBonus: 0,
-    shieldBonus: 0,
-    naturalArmor: 0,
-    deflection: 0,
-    dodge: 0,
-    maxDex: bardingMaxDex,
-  });
-  const flatFootedAc = armorClass({
-    dexMod: Math.min(0, dexMod),
-    size: baseMonster.size,
-    armorBonus: bardingArmorBonus,
-    shieldBonus: 0,
-    naturalArmor,
-    deflection: 0,
-    dodge: 0,
-    maxDex: null,
-  });
 
   // Talentos e perícias estritamente pelos DV animais (nunca níveis de classe do personagem!)
   const maxFeats = 1 + Math.floor(totalHd / 3);
@@ -569,6 +533,48 @@ export function computeAnimalCompanionSheet(
         : atk.attackBonus,
   }));
 
+  // Fonte única canônica de barda/carga/proficiência/CA/deslocamento/Evasão (Fatia A/D)
+  const resolvedBarding = resolveEffectiveCompanionBarding({
+    id: record.id ?? "companion-sheet",
+    ownerContext: record.ownerContext ?? "character",
+    speciesId: record.speciesId,
+    bardingArmorId: record.bardingArmorId,
+    equipment: record.equipment,
+  });
+  const equipmentEffects = computeCompanionEquipmentEffects(
+    {
+      speciesId: species.id,
+      size: baseMonster.size,
+      totalHd,
+      abilities,
+      naturalArmor,
+      bab,
+      speed: baseMonster.speed,
+      ...(baseMonster.flySpeed !== undefined ? { flySpeed: baseMonster.flySpeed } : {}),
+      feats: record.feats,
+      specialAbilities: tier.specialAbilities,
+      attacks,
+    },
+    resolvedBarding.barding,
+    resolvedBarding.source,
+  );
+  const bardingArmorBonus = equipmentEffects.ac.armorBonus;
+  const bardingMaxDex = equipmentEffects.effectiveMaxDex;
+  const bardingArmorCheckPenalty = equipmentEffects.effectiveArmorCheckPenalty;
+  const bardingEffectiveCategory = equipmentEffects.barding?.effectiveCategory ?? null;
+  const bardingAttackPenalty = equipmentEffects.attackRollPenalty;
+  const bardingInitiativePenalty = equipmentEffects.initiativePenalty;
+  const ac = equipmentEffects.ac.totalAc;
+  const touchAc = equipmentEffects.ac.touchAc;
+  const flatFootedAc = equipmentEffects.ac.flatFootedAc;
+
+  if (resolvedBarding.warningsPt.length > 0) {
+    warningsPt.push(...resolvedBarding.warningsPt);
+  }
+  if (equipmentEffects.warningsPt.length > 0) {
+    warningsPt.push(...equipmentEffects.warningsPt);
+  }
+
   const abilitiesSpec = scaleCompanionAbilitiesSpec(baseMonster, totalHd, abilities.con);
 
   if (species.manualNotesPt?.length) {
@@ -587,13 +593,19 @@ export function computeAnimalCompanionSheet(
     bonusHd,
     totalHd,
     size: baseMonster.size,
-    speed: baseMonster.speed,
+    speed: equipmentEffects.effectiveSpeed,
+    effectiveFlySpeed: equipmentEffects.effectiveFlySpeed,
     reachFeet: baseMonster.reachFeet,
     abilities,
     naturalArmor,
     bardingArmorBonus,
     bardingMaxDex,
     bardingArmorCheckPenalty,
+    bardingEffectiveCategory,
+    bardingAttackPenalty,
+    bardingInitiativePenalty,
+    evasionActive: equipmentEffects.evasionActive,
+    equipmentEffects,
     ac,
     touchAc,
     flatFootedAc,
@@ -638,8 +650,9 @@ export function combatantFromAnimalCompanion(
     size: sheet.size,
     reachFeet: sheet.reachFeet,
     speed: sheet.speed,
-    flySpeed: sheet.baseMonster.flySpeed,
-    flyManeuverability: sheet.baseMonster.flyManeuverability,
+    flySpeed: sheet.effectiveFlySpeed > 0 ? sheet.effectiveFlySpeed : undefined,
+    flyManeuverability:
+      sheet.effectiveFlySpeed > 0 ? sheet.baseMonster.flyManeuverability : undefined,
     level: sheet.totalHd,
     hitDiceCount: sheet.totalHd,
     bab: sheet.bab,
@@ -647,6 +660,10 @@ export function combatantFromAnimalCompanion(
     armorBonus: sheet.bardingArmorBonus,
     maxDex: sheet.bardingMaxDex,
     armorCheckPenalty: sheet.bardingArmorCheckPenalty,
+    armorCategory: sheet.bardingEffectiveCategory ?? "none",
+    ...(sheet.bardingAttackPenalty < 0
+      ? { nonproficientArmorAttackPenalty: sheet.bardingAttackPenalty }
+      : {}),
     naturalArmor: sheet.naturalArmor,
     abilities: { ...sheet.abilities },
     attacks: sheet.attacks.map((a) => ({ ...a })),
@@ -665,6 +682,9 @@ export function combatantFromAnimalCompanion(
   });
 
   combatant.saves = { ...sheet.saves };
+  if (sheet.bardingInitiativePenalty < 0) {
+    combatant.initiativeBonus += sheet.bardingInitiativePenalty;
+  }
   combatant.knownTricks = Array.from(new Set([...record.knownTricks, ...record.bonusTricks]));
   combatant.hasCompanionLink = sheet.specialAbilities.includes("link");
   combatant.hasShareSpells = sheet.specialAbilities.includes("share-spells");

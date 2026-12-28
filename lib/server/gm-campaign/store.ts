@@ -1,4 +1,5 @@
 import { resetArmorDailyChargesOnLegitimateRest } from "@/lib/rules/armor-dragonshape";
+import { cloneCompanionEquipmentState } from "@/lib/rules/companion-equipment";
 import {isR4PublicScene,startR4PilotFromRun,offerR4OwnerAttempt,hasR4PublicPilotPolicy} from "./r4-host-runtime-store";
 import {cancelR4Runtime} from "@/lib/rules/spells/r4-host-runtime";
 import {authorR4HostFacts,captureR4Origins,verifyR4FactsEnvelope} from "./r4-host-facts";
@@ -404,6 +405,7 @@ async function loadCampaignHeroCompanionsInTx(
       feats: [...(cfg.feats ?? [])],
       skillRanks: { ...(cfg.skillRanks ?? {}) },
       ...(cfg.bardingArmorId !== undefined ? { bardingArmorId: cfg.bardingArmorId } : {}),
+      ...(cfg.equipment ? { equipment: cloneCompanionEquipmentState(cfg.equipment) } : {}),
       ...(cfg.allowedGearNotes ? { allowedGearNotes: [...cfg.allowedGearNotes] } : {}),
       // Nunca projeta `cfg.notes` (segredo do Mestre) no estado de combate
       ...(cfg.legacyAudit ? { legacyAudit: structuredClone(cfg.legacyAudit) } : {}),

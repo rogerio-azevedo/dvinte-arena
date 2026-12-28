@@ -4,7 +4,6 @@ import { db } from "@/lib/db/client";
 import { heroCompanion, type HeroCompanionConfigJson } from "@/lib/db/schema";
 import {
   cloneCompanionEquipmentState,
-  computeCompanionEquipmentEffectsForSheet,
   type CompanionEquipmentEffects,
   type CompanionEquipmentState,
 } from "@/lib/rules/companion-equipment";
@@ -183,11 +182,9 @@ export function projectCompanionForViewer(
   sheet: ComputedAnimalCompanionSheet,
   viewerRole: "gm" | "player",
 ): ProjectedCompanionView {
-  const equipmentEffects = computeCompanionEquipmentEffectsForSheet(sheet, record);
+  const equipmentEffects = sheet.equipmentEffects;
   const attackById = new Map(equipmentEffects.attacks.map((a) => [a.id, a]));
-  const combinedWarnings = Array.from(
-    new Set([...sheet.warningsPt, ...equipmentEffects.warningsPt]),
-  );
+  const combinedWarnings = Array.from(new Set(sheet.warningsPt));
 
   return {
     id: record.id,

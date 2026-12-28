@@ -1060,33 +1060,46 @@ describe("Fatia A — Projeção de Comparação, Inventário Isolado, Compra/Ve
     expect(replacementState.instances).toEqual([]);
     expect(replacementState.equippedSlots).toEqual({});
 
-    // Todos os hosts falham fechado na Fatia A até integração explícita nas Fatias B–D
-    for (const host of Object.keys(COMPANION_EQUIPMENT_HOST_SUPPORT) as CompanionEquipmentHostId[]) {
-      const readGate = evaluateCompanionEquipmentHostGate(host, "read");
-      const mutateGate = evaluateCompanionEquipmentHostGate(host, "mutate");
-      expect(readGate.ok).toBe(false);
-      expect(mutateGate.ok).toBe(false);
+    // Matriz honesta de hosts (Fatias B–D):
+    // - global-sheet e gm-mesa: partial (leitura + mutação ligadas ao motor; aguarda QA PG/browser/full)
+    // - sandbox/story/arena-online: leitura ativa, mutação fail-closed
+    // - mcp: fail-closed total
+    expect(COMPANION_EQUIPMENT_HOST_SUPPORT["global-sheet"].status).toBe("partial");
+    expect(COMPANION_EQUIPMENT_HOST_SUPPORT["gm-mesa"].status).toBe("partial");
+    expect(evaluateCompanionEquipmentHostGate("global-sheet", "mutate").ok).toBe(true);
+    expect(evaluateCompanionEquipmentHostGate("gm-mesa", "mutate").ok).toBe(true);
+    for (const readOnlyHost of [
+      "arena-local-sandbox",
+      "story-solo",
+      "story-coop",
+      "arena-online",
+    ] as const satisfies readonly CompanionEquipmentHostId[]) {
+      expect(evaluateCompanionEquipmentHostGate(readOnlyHost, "read").ok).toBe(true);
+      expect(evaluateCompanionEquipmentHostGate(readOnlyHost, "mutate").ok).toBe(false);
     }
+    expect(evaluateCompanionEquipmentHostGate("mcp", "read").ok).toBe(false);
+    expect(evaluateCompanionEquipmentHostGate("mcp", "mutate").ok).toBe(false);
 
-    // Host explicitamente habilitado em tabela injetada (futuras Fatias B–D) passa no gate
-    const enabledTable: Record<CompanionEquipmentHostId, CompanionEquipmentHostSupportEntry> = {
+    // Host explicitamente bloqueado em tabela injetada falha fechado na cotação
+    const lockedTable: Record<CompanionEquipmentHostId, CompanionEquipmentHostSupportEntry> = {
       ...COMPANION_EQUIPMENT_HOST_SUPPORT,
       "global-sheet": {
         ...COMPANION_EQUIPMENT_HOST_SUPPORT["global-sheet"],
-        readSupported: true,
-        mutationSupported: true,
-        status: "partial",
+        readSupported: false,
+        mutationSupported: false,
+        status: "planned-not-integrated",
       },
     };
-    const hostAllowedQuote = quoteCompanionBardingPurchase({
+    const hostBlockedQuote = quoteCompanionBardingPurchase({
       companion: record,
       sheetInput,
       bardingRequest: { baseArmorId: "leather" },
       ownerCopper: 10_000,
       host: "global-sheet",
-      hostSupportTable: enabledTable,
+      hostSupportTable: lockedTable,
     });
-    expect(hostAllowedQuote.ok).toBe(true);
+    expect(hostBlockedQuote.ok).toBe(false);
+    if (!hostBlockedQuote.ok) expect(hostBlockedQuote.blocker.code).toBe("UNSUPPORTED_HOST");
   });
 
   test("15. Clone de Arena Local / Sandbox remapeia instanceIds sem vazar nem alterar o estado global", () => {

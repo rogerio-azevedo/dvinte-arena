@@ -38,8 +38,12 @@ const MAX_COMPANION_LEDGER_ENTRIES = 80;
 export const DEFAULT_COMPANION_RESALE_RATIO = 0.5;
 
 /**
- * Matriz honesta de suporte por host (Fatia A: todos ainda aguardando integração nas Fatias B–D).
- * Falha fechado para qualquer host não habilitado explicitamente na tabela de capacidades.
+ * Matriz honesta de suporte por host (Fatias B–D):
+ * - `global-sheet` e `gm-mesa`: leitura e compra/venda/equipar/desequipar ligados ao motor,
+ *   persistência JSONB sem DDL, locks ordenados e CAS dupla revisão — `partial` até QA serial (PG/browser/full).
+ * - `arena-local-sandbox`, `story-solo`, `story-coop`, `arena-online`: leitura e efeitos de combate via snapshot
+ *   isolado (`readSupported: true`, `mutationSupported: false`, `partial`); mutação segue fail-closed.
+ * - `mcp`: fail-closed em leitura e escrita até contrato dedicado com quote/ACL/CAS/consentimento.
  */
 export const COMPANION_EQUIPMENT_HOST_SUPPORT: Readonly<
   Record<CompanionEquipmentHostId, CompanionEquipmentHostSupportEntry>
@@ -47,56 +51,62 @@ export const COMPANION_EQUIPMENT_HOST_SUPPORT: Readonly<
   "global-sheet": {
     host: "global-sheet",
     labelPt: "Ficha Global do Herói",
-    readSupported: false,
-    mutationSupported: false,
+    readSupported: true,
+    mutationSupported: true,
     persistenceMode: "db-companion-jsonb",
-    status: "planned-not-integrated",
-    notesPt: "Aguardando Fatias B–C (hero_companion.config JSONB + API + Drawer do Dino).",
+    status: "partial",
+    notesPt:
+      "Motor, persistência JSONB sem DDL, locks/CAS/idempotência e drawer UI ligados; badge parcial até QA PG/browser/full (Fatia E).",
   },
   "gm-mesa": {
     host: "gm-mesa",
     labelPt: "Mesa GM (gm_hero)",
-    readSupported: false,
-    mutationSupported: false,
+    readSupported: true,
+    mutationSupported: true,
     persistenceMode: "db-companion-jsonb",
-    status: "planned-not-integrated",
-    notesPt: "Aguardando Fatias B–D (lock GM + revisão dupla + ACL de campanha).",
+    status: "partial",
+    notesPt:
+      "Motor, lock de campanha, revisão dupla, ACL owner/GM e leitura no encontro ligados; badge parcial até QA PG/browser/full (Fatia E).",
   },
   "story-solo": {
     host: "story-solo",
     labelPt: "Modo História Solo",
-    readSupported: false,
+    readSupported: true,
     mutationSupported: false,
     persistenceMode: "campaign-save-snapshot",
-    status: "planned-not-integrated",
-    notesPt: "Aguardando Fatias B–D (snapshot isolado entre encontros, bloqueado em combate ativo).",
+    status: "partial",
+    notesPt:
+      "Snapshot isolado preserva barda e efeitos no combate; compra/venda em aventura permanece fail-closed até economia de save dedicada.",
   },
   "story-coop": {
     host: "story-coop",
     labelPt: "Modo História Co-op",
-    readSupported: false,
+    readSupported: true,
     mutationSupported: false,
     persistenceMode: "campaign-save-snapshot",
-    status: "planned-not-integrated",
-    notesPt: "Aguardando Fatias B–D (ACL do dono na sala + CAS).",
+    status: "partial",
+    notesPt:
+      "Snapshot co-op valida e aplica barda no combate sem vazar sandbox; mutação em sala segue fail-closed.",
   },
   "arena-online": {
     host: "arena-online",
     labelPt: "Arena Online Persistente",
-    readSupported: false,
+    readSupported: true,
     mutationSupported: false,
     persistenceMode: "db-companion-jsonb",
-    status: "planned-not-integrated",
-    notesPt: "Aguardando Fatias B–D (leitura no combate e proibição de mutação durante luta).",
+    status: "partial",
+    notesPt:
+      "Lê barda persistida do companheiro e aplica no combate; mutação durante/na Arena segue fail-closed.",
   },
   "arena-local-sandbox": {
     host: "arena-local-sandbox",
     labelPt: "Arena Local / Sandbox",
-    readSupported: false,
+    readSupported: true,
     mutationSupported: false,
     persistenceMode: "ephemeral-sandbox",
-    status: "planned-not-integrated",
-    notesPt: "Aguardando Fatia D (clone com remapeamento de instanceId, sem escrita global).",
+    status: "partial",
+    notesPt:
+      "Clone isolado remapeia instanceIds para sbx_comp_item_* e aplica todos os efeitos no treino sem persistir no global.",
   },
   mcp: {
     host: "mcp",
@@ -105,7 +115,8 @@ export const COMPANION_EQUIPMENT_HOST_SUPPORT: Readonly<
     mutationSupported: false,
     persistenceMode: "none",
     status: "planned-not-integrated",
-    notesPt: "Somente após quote, ACL, CAS e consentimento explícito; nunca expor atalho de escrita.",
+    notesPt:
+      "Fail-closed: somente após quote, ACL, CAS e consentimento explícito; nunca expor atalho de escrita.",
   },
 };
 

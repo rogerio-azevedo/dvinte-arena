@@ -106,6 +106,7 @@ export function makeCombatant(input: {
   flightCapabilities?: Combatant["flightCapabilities"];
   flight?: Combatant["flight"];
   armorCheckPenalty?: number;
+  nonproficientArmorAttackPenalty?: number;
   incorporeal?: boolean;
   extraStandardPerRound?: number;
   raceId?: string;
@@ -274,6 +275,9 @@ export function makeCombatant(input: {
       : {}),
     ...(input.flight ? { flight: { ...input.flight } } : {}),
     armorCheckPenalty: input.armorCheckPenalty ?? 0,
+    ...(input.nonproficientArmorAttackPenalty && input.nonproficientArmorAttackPenalty < 0
+      ? { nonproficientArmorAttackPenalty: input.nonproficientArmorAttackPenalty }
+      : {}),
     incorporeal: input.incorporeal ?? false,
     extraStandardPerRound: input.extraStandardPerRound ?? 0,
     extraStandardRemaining: input.extraStandardPerRound ?? 0,

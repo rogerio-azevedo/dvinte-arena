@@ -1985,6 +1985,8 @@ export interface Combatant {
   flight?: CombatantFlightState;
   /** Penalidade de armadura e escudo ativa. */
   armorCheckPenalty?: number;
+  /** Penalidade de falta de proficiência com armadura/barda aplicada às jogadas de ataque (<= 0). */
+  nonproficientArmorAttackPenalty?: number;
   /** Criatura incorpórea: imune a agarrar/derrubar físicos comuns. */
   incorporeal?: boolean;
   /** Estado de usos/recarga por habilidade. */
