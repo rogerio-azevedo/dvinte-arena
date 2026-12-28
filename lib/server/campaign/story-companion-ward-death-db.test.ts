@@ -4,6 +4,7 @@ import {describe,expect,test} from "vitest";
 import {generateCharacter} from "@/lib/game/generate-character";
 import {companionCombatantId} from "@/lib/rules/companions";
 import type {CharacterBuild} from "@/lib/rules/types";
+import {equipItem} from "@/lib/game/inventory";
 import {currentActor,getLegalActions} from "@/lib/rules/combat/engine";
 import {immunityReasonForSave} from "@/lib/rules/checks";
 
@@ -15,8 +16,32 @@ describe.skipIf(!url)("Story companion ward private Death — real disposable PG
   const {db}=await import("@/lib/db/client"),schema=await import("@/lib/db/schema"),store=await import("./store"),rules=await import("./rules"),companionStore=await import("../companions/store");
   const a=randomUUID(),b=randomUUID(),emailA=a+"@example.invalid";
   await db.insert(schema.user).values([{id:a,name:"Druida Ward Death QA",email:emailA},{id:b,name:"Peer QA",email:b+"@example.invalid"}]);
-  const caster:CharacterBuild={...generateCharacter({classId:"druid",level:13,seed:1303}),id:randomUUID(),ownerId:a,name:"Druida Ward Death QA",alignment:"NB",classes:[{classId:"druid",level:5},{classId:"fighter",level:8}],feats:["natural-spell","toughness","iron-will","combat-casting","dodge"],grimoire:{revision:1,preparedSpells:{"druid:3":["neutralize-poison","neutralize-poison"]}}};
-  const ally:CharacterBuild={...generateCharacter({classId:"fighter",level:13,seed:1301}),id:randomUUID(),ownerId:b,name:"Observador QA"};
+  const {applyEconomyCommand}=await import("../economy");
+  // Real catalog-priced, legal starting loadouts within level-13 wealth.
+  // The pure economy/forging/equip path builds these synthetic characters
+  // before inserting them. No mid-campaign resource grants.
+  function outfit(build:CharacterBuild,forges:Array<[string,number]>,gear:string[],potions:number){
+    let current={...build,goldCp:10_900_000};
+    for(const [baseId,enhancement] of forges){
+      const bought=applyEconomyCommand(current,{action:"compose-buy",baseId,enhancement,masterwork:true,specialAbilityIds:[]});
+      if(!bought.ok)throw Error("QA forge "+baseId+": "+bought.error);
+      const equipped=equipItem(bought.build,bought.ledgerEntry!.itemId);
+      if(!equipped.ok)throw Error("QA equip "+baseId+": "+equipped.error);
+      current={...equipped.build,goldCp:equipped.build.goldCp!};
+    }
+    for(const itemId of gear){
+      const bought=applyEconomyCommand(current,{action:"buy",itemId,quantity:1});
+      if(!bought.ok)throw Error("QA buy "+itemId+": "+bought.error);
+      const equipped=equipItem(bought.build,itemId);
+      if(!equipped.ok)throw Error("QA equip "+itemId+": "+equipped.error);
+      current={...equipped.build,goldCp:equipped.build.goldCp!};
+    }
+    const bought=applyEconomyCommand(current,{action:"buy",itemId:"potion-cure-serious",quantity:potions});
+    if(!bought.ok)throw Error("QA potions: "+bought.error);
+    expect(bought.build.goldCp).toBeGreaterThanOrEqual(0);return bought.build;
+  }
+  const caster=outfit({...generateCharacter({classId:"druid",level:13,seed:1303,raceId:"human",pointBuyBudget:32,weaponId:"scimitar",armorId:"armor-hide",shieldId:"shield-heavy-wooden"}),id:randomUUID(),ownerId:a,name:"Druida Ward Death QA",alignment:"NB",classes:[{classId:"druid",level:5},{classId:"fighter",level:8}],feats:["natural-spell","toughness","iron-will","combat-casting","dodge"],grimoire:{revision:1,preparedSpells:{"druid:1":["cure-light-wounds","cure-light-wounds"],"druid:2":["barkskin","barkskin"],"druid:3":["neutralize-poison","neutralize-poison"]}}},[["scimitar",3],["armor-hide",3],["shield-heavy-wooden",3]],["belt-giant-strength-4","periapt-wisdom-4","cloak-resistance-3","ring-protection-2","boots-striding"],10);
+  const ally=outfit({...generateCharacter({classId:"fighter",level:13,seed:1301,raceId:"human",pointBuyBudget:32,weaponId:"greatsword",armorId:"full-plate",shieldId:null}),id:randomUUID(),ownerId:b,name:"Observador QA",feats:["weapon-focus","weapon-specialization","greater-weapon-focus","greater-weapon-specialization","improved-critical","power-attack","cleave","great-cleave","improved-initiative","iron-will","great-fortitude","toughness"],weaponFocusId:"greatsword"},[["greatsword",3],["full-plate",3]],["belt-giant-strength-6","amulet-health-4","cloak-resistance-3","ring-protection-2"],10);
   await db.insert(schema.character).values([caster,ally].map(c=>({id:c.id,ownerId:c.ownerId!,name:c.name,raceId:c.raceId,classId:c.classId,level:c.level,xp:c.xp,build:c})));
   const source=await companionStore.createCompanionForOwner({actor:{userId:a,email:emailA,role:"player"},ownerContext:"character",ownerEntityId:caster.id,ownerUserId:a,ownerBuild:caster,name:"Dino Ward Death QA",speciesId:"fleshraker",knownTricks:["attack","attack-all","defend","flank","heel","stay"],bonusTricks:["come"],feats:["improved-initiative"]});
   const global=async()=>Promise.all([db.select().from(schema.character).where(eq(schema.character.id,caster.id)),db.select().from(schema.heroCompanion).where(eq(schema.heroCompanion.id,source.record.id))]);const original=await global();
@@ -67,8 +92,10 @@ describe.skipIf(!url)("Story companion ward private Death — real disposable PG
     const distance=(p:{x:number;y:number})=>nearest?Math.hypot(p.x-nearest.position.x,p.y-nearest.position.y):0;
     const toward=legal.filter(x=>x.type==="move"&&x.destination&&distance(x.destination)<distance(unit.position)).sort((x,y)=>distance(x.destination!)-distance(y.destination!))[0];
     const end=legal.find(x=>x.type==="end-turn");
-    const action=!casualty?(unit.id===targetId?(toward??end):legal.find(x=>x.type==="decline-aoo")??end):
-      legal.find(x=>x.type==="aoo")??legal.find(x=>x.type==="full-attack")??legal.find(x=>x.type==="attack"&&x.damageMode!=="nonlethal")??legal.find(x=>x.type==="charge")??legal.find(x=>x.type==="grapple-escape")??toward??end;
+    const injured=current.combatants.filter(c=>c.team==="party"&&!c.companionMeta&&c.hp>0&&c.hp/c.maxHp<0.55);
+    const heal=legal.find(x=>(x.type==="cast"||x.type==="use-item")&&x.targetId&&injured.some(c=>c.id===x.targetId)&&(["cure-light-wounds","cure-moderate-wounds","cure-serious-wounds"].includes(x.spellId??"")||x.itemId==="potion-cure-serious"));
+    const action=heal??(!casualty?(unit.id===targetId?(toward??end):legal.find(x=>x.type==="decline-aoo")??end):
+      legal.find(x=>x.type==="aoo")??legal.find(x=>x.type==="full-attack")??legal.find(x=>x.type==="attack"&&x.damageMode!=="nonlethal")??legal.find(x=>x.type==="charge")??legal.find(x=>x.type==="grapple-escape")??toward??end);
     expect(action).toBeDefined();
     await exec(unit.ownerId!,{type:"act",action:action!});
   }
