@@ -27,7 +27,7 @@ import {
   type EconomyLockTarget,
 } from "../economy-locks";
 import { loadUserDiceStyles } from "../dice-styles";
-import {createStoryWardReceiptVerifier,hasStoryWardReceipt,referencedStoryWardEventRevisions} from "./companion-poison-ward";
+import {createStoryWardReceiptVerifier,executePrivateStoryWardPreparation,hasStoryWardReceipt,hydrateFreshProvenStoryWard,referencedStoryWardEventRevisions,settlePrivateStoryWardChapter,type CommittedWardCastEvent} from "./companion-poison-ward";
 import {
   hydrateLegacyCoopCompanionsTx,
   resolveAuthorizedCompanionForStoryHeroTx,
@@ -131,12 +131,18 @@ async function activeSession(tx: Tx, id: string) {
 
 /** Only the DB transaction can supply proof events to restore. No input DTO
  * contains this argument. Ordinary saves perform no extra query. */
-async function restoreWithStoryWardEvidence(tx:Tx,id:string,raw:unknown,revision:number,members:HeroOwner[]) {
+async function readStoryWardEvidence(tx:Tx,id:string,raw:unknown,revision:number,pending?:CommittedWardCastEvent) {
   const revisions=referencedStoryWardEventRevisions(raw,id,revision);
-  if(!revisions.length)return restore(raw,revision,members);
-  const events=await tx.select({campaignId:campaignEvent.campaignId,actorId:campaignEvent.actorId,requestKey:campaignEvent.requestKey,revision:campaignEvent.revision,command:campaignEvent.command})
-    .from(campaignEvent).where(and(eq(campaignEvent.campaignId,id),inArray(campaignEvent.revision,revisions)));
-  return restore(raw,revision,members,createStoryWardReceiptVerifier({campaignId:id,events}));
+  const events:CommittedWardCastEvent[]=revisions.length?await tx.select({campaignId:campaignEvent.campaignId,actorId:campaignEvent.actorId,requestKey:campaignEvent.requestKey,revision:campaignEvent.revision,command:campaignEvent.command})
+    .from(campaignEvent).where(and(eq(campaignEvent.campaignId,id),inArray(campaignEvent.revision,revisions))):[];
+  // Only this same transaction's verified pending event: the command event
+  // is inserted before the transaction commits, alongside its new snapshot.
+  if(pending&&pending.campaignId===id&&pending.revision===revision&&revisions.includes(revision)&&!events.some(e=>e.revision===revision))events.push(pending);
+  return {campaignId:id,events};
+}
+async function restoreWithStoryWardEvidence(tx:Tx,id:string,raw:unknown,revision:number,members:HeroOwner[],pending?:CommittedWardCastEvent) {
+  const evidence=await readStoryWardEvidence(tx,id,raw,revision,pending);
+  return restore(raw,revision,members,createStoryWardReceiptVerifier(evidence));
 }
 
 async function previous(
@@ -492,6 +498,8 @@ export async function expireCoopCampaignRollsIfDue(
 export async function executeCampaign(
   actorId: string,
   request: CampaignRequest,
+  /** Internal QA-only option: no API route passes it. Do not expose to input DTO. */
+  privateOptions?: {storyCompanionWardPilot:true},
 ) {
   const {
     campaignId: id,
@@ -539,6 +547,8 @@ export async function executeCampaign(
     requireRule((session?.id ?? null) === sessionId, "conflict");
     const members = await accepted(tx, id);
     const before = await restoreWithStoryWardEvidence(tx,id,row.snapshot,row.revision,members);
+    const pilotEvidence=privateOptions?.storyCompanionWardPilot?await readStoryWardEvidence(tx,id,row.snapshot,row.revision):undefined;
+    const pendingWardEvent:CommittedWardCastEvent|undefined=pilotEvidence?{campaignId:id,actorId,requestKey:key,revision:row.revision+1,command}:undefined;
     if (
       cmd.type === "open" ||
       cmd.type === "start" ||
@@ -892,6 +902,10 @@ export async function executeCampaign(
               interactiveRolls: interactiveRollsConfig,
               onlineOtherUserIds,
               requestKey: key,
+              ...(pilotEvidence&&pendingWardEvent?{
+                prepareFreshStoryCombat:(prior,fresh)=>hydrateFreshProvenStoryWard(prior,fresh,pilotEvidence),
+                executeStoryPreparation:(s,action,ts)=>executePrivateStoryWardPreparation(s,action,ts,pendingWardEvent),
+              }:{}),
             },
           );
           if (cmd.type === "explore-start" && next === baseForCmd) {
@@ -963,6 +977,7 @@ export async function executeCampaign(
         .update(campaignMember)
         .set({ lastSeenAt: now })
         .where(memberKey(id, actorId));
+    if(pilotEvidence)next=settlePrivateStoryWardChapter(before,next,pilotEvidence);
     const revision = row.revision + 1;
     if (next !== before) {
       for (const entry of settlements(before, next))
@@ -985,7 +1000,15 @@ export async function executeCampaign(
         ? before
         : { ...next, updatedAt: now.toISOString(), revision },
     );
-    const validated = await restoreWithStoryWardEvidence(tx,id,candidate,revision,await accepted(tx,id));
+    const validated = await restoreWithStoryWardEvidence(tx,id,candidate,revision,await accepted(tx,id),pendingWardEvent);
+    // A newly issued private ward must survive proof validation in this same
+    // transaction, or abort instead of consuming a slot with a lost effect.
+    if(pendingWardEvent){
+      for(const record of candidate.progress.companions??[]){
+        const ward=record.storyPoisonWard;
+        if(ward?.proof?.eventRevision===revision)requireRule(isDeepStrictEqual(ward,validated.companions?.find(c=>c.id===record.id)?.storyPoisonWard),"incompatible");
+      }
+    }
     const state = hasStoryWardReceipt(candidate) ? snapshot(validated) : candidate;
     await tx
       .update(campaign)

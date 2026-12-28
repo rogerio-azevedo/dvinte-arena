@@ -3,8 +3,10 @@ import {createHash} from "node:crypto";
 import {applyAction} from "@/lib/rules/combat/engine";
 import {companionCombatantId} from "@/lib/rules/companions";
 import type {CharacterBuild,CombatState,Combatant,HeroVitals} from "@/lib/rules/types";
-import type {JourneyResourceLedgerEntry,JourneyResourcesState} from "@/lib/campaign/journey-resources";
+import {appendLedgerEntry,type JourneyResourceLedgerEntry,type JourneyResourcesState} from "@/lib/campaign/journey-resources";
 import type {CampaignSaveV1} from "@/lib/campaign/types";
+import {FIRST_CHAPTER_ID} from "@/lib/campaign/valdoria";
+import {executeOutOfCombatAction,type OutOfCombatActionInput} from "@/lib/campaign/out-of-combat";
 import {freshStoryCombatKind,resolveStoryCompanionWardTiming,type StoryCompanionPoisonWard,type StoryCompanionRecord,type StoryWardReceiptVerifier} from "@/lib/campaign/companion-poison-ward";
 
 export interface CommittedWardCastEvent {
@@ -23,7 +25,7 @@ function eventMatches(ward:StoryCompanionPoisonWard,event:CommittedWardCastEvent
   if(!p||event.campaignId!==p.campaignId||event.actorId!==p.actorUserId||event.requestKey!==p.requestKey||event.revision!==p.eventRevision)return false;
   const envelope=event.command as {expectedRevision?:unknown;action?:{type?:unknown;action?:Record<string,unknown>}}|undefined;
   const cmd=envelope?.action,act=cmd?.action;
-  return envelope?.expectedRevision===event.revision-1&&cmd?.type==="act"&&act?.type==="cast"&&act.spellId===spellId&&
+  return envelope?.expectedRevision===event.revision-1&&((cmd?.type==="act"&&act?.type==="cast")||(cmd?.type==="prepare-action"&&act?.kind==="cast"))&&act.spellId===spellId&&
     act.actorId===ward.sourceHeroId&&act.targetId===companionCombatantId(ward.targetCompanionId)&&act.preparedEntryId===p.entryId&&
     act.metamagic===undefined&&act.defensive!==true&&act.targetIds===undefined;
 }
@@ -59,7 +61,7 @@ export function verifyStoryCompanionWard(input:VerifiedInput) {
   const spent=vitals?.[hero.id]?.spentPreparedEntryIds;
   const key=storyWardLedgerKey(ward);
   if(!Array.isArray(resources?.settledKeys)||!resources.settledKeys.includes(key)||
-    !Array.isArray(resources.ledger)||!resources.ledger.some(e=>e.key===key&&e.kind==="combat-settle"&&e.atSeconds===ward.anchorElapsedSeconds)||
+    !Array.isArray(resources.ledger)||!resources.ledger.some(e=>e.key===key&&(e.kind==="combat-settle"||e.kind==="out-of-combat")&&e.atSeconds===ward.anchorElapsedSeconds)||
     !Array.isArray(resources.recentCasts)||!resources.recentCasts.some(c=>c.heroId===ward.sourceHeroId&&c.spellId===spellId&&c.entryId===p.entryId&&c.castAtSeconds===(p.castAtSeconds??ward.anchorElapsedSeconds))||
     !Array.isArray(spent)||!spent.includes(p.entryId))return;
   return resolved;
@@ -96,6 +98,9 @@ export function executeProvenCompanionWardCast(input:{
   if(!caster||!target||!entry||!progression||!heroes.some(h=>h.id===caster.id&&h.ownerId===event.actorId)||
     !Number.isSafeInteger(settledClockSeconds)||settledClockSeconds<0||!Number.isSafeInteger(progression.casterLevel)||progression.casterLevel<1||
     record.status!=="active"||target.hp<=-10||target.conditions.includes("dead"))throw Error("Unproven companion ward cast");
+  const prep=(event.command as {action?:{type?:string}})?.action?.type==="prepare-action";
+  if(prep&&(record.ownerEntityId!==sourceHeroId||record.ownerUserId!==event.actorId||
+    entry.progressionId!=="druid"||entry.circle!==3))throw Error("Companion ward preparation requires own druid native slot");
   // Preserve existing poison provenance: this pilot does not claim cleanup
   // of legacy raw poison conditions or persist arbitrary effects.
   if(target.activeEffects?.some(e=>e.effectSpecId.startsWith("poison:")))throw Error("Poison cleanup needs provenance bridge");
@@ -111,7 +116,7 @@ export function executeProvenCompanionWardCast(input:{
     effect.conditions.length!==0||effect.dispellable!==true||effect.metamagic||effect.hiddenFromPlayers||effect.visibility==="gm-only")return {state};
   const ward={...prototype,effectId:effect.id};
   if(!resolveStoryCompanionWardTiming({...record,storyPoisonWard:ward},heroes,{elapsedSeconds:settledClockSeconds}))return {state};
-  return {state,ward,ledger:{key:storyWardLedgerKey(ward),atSeconds:settledClockSeconds,kind:"combat-settle",summaryPt:"Proteção temporária do companheiro registrada."}};
+  return {state,ward,ledger:{key:storyWardLedgerKey(ward),atSeconds:settledClockSeconds,kind:prep?"out-of-combat":"combat-settle",summaryPt:"Proteção temporária do companheiro registrada."}};
 }
 
 /** Hydration produces ONLY the allowlisted ward on the correct living combatant.
@@ -219,4 +224,55 @@ export function settleProvenStoryWard(input:VerifiedInput,target:Combatant,settl
   if(expiresElapsedSeconds===ward.expiresElapsedSeconds)return {ward}; // same absolute expiry, no new claim
   const shortened={...ward,anchorElapsedSeconds:settledClockSeconds,expiresElapsedSeconds,proof:{...p,castAtSeconds:p.castAtSeconds??ward.anchorElapsedSeconds}};
   return {ward:shortened,ledger:{key:storyWardLedgerKey(shortened),atSeconds:settledClockSeconds,kind:"combat-settle",summaryPt:"Proteção temporária do companheiro conciliada."}};
+}
+
+/** QA-only internal preparation adapter for chapter 1. No API/CTA caller.
+ * Uses the canonical OOC action path and its existing single slot + clock
+ * settlement; the callback replaces (not repeats) its single applyAction.
+ */
+export function executePrivateStoryWardPreparation(save:CampaignSaveV1,action:OutOfCombatActionInput,now:string,event:CommittedWardCastEvent):CampaignSaveV1 {
+  const record=action.kind==="cast"&&action.spellId===spellId?save.companions?.find(c=>companionCombatantId(c.id)===action.targetId):undefined;
+  if(!record)return executeOutOfCombatAction(save,action,now).save;
+  if(action.kind!=="cast"||save.activeChapterId!==FIRST_CHAPTER_ID||save.phase!=="chapter_intro"||save.activeCombat||save.dynamicCamp||
+    record.ownerUserId!==event.actorId||record.ownerEntityId!==action.actorId||record.storyPoisonWard||!action.preparedEntryId||
+    action.metamagic||action.targetIds?.length||!save.journeyClock||!save.journeyResources||
+    record.status!=="active"||record.vitals.conditions.length)throw Error("Private ward preparation is limited to own healthy companion and native slot before first encounter");
+  const preparedEntryId=action.preparedEntryId,expectedClock=save.journeyClock.elapsedSeconds+6;
+  let candidate:ReturnType<typeof executeProvenCompanionWardCast>|undefined;
+  const result=executeOutOfCombatAction(save,action,now,{targetId:action.targetId,execute:(state,normalized)=>{
+    if(candidate||normalized.preparedEntryId!==preparedEntryId)throw Error("Companion ward cast must execute exactly once");
+    candidate=executeProvenCompanionWardCast({before:state,record,heroes:save.party,event,sourceHeroId:action.actorId,preparedEntryId,settledClockSeconds:expectedClock});
+    return candidate.state;
+  }}).save;
+  const issued=candidate as ReturnType<typeof executeProvenCompanionWardCast>|undefined;
+  if(!issued||result.journeyClock?.elapsedSeconds!==expectedClock||
+    !result.partyVitals?.[action.actorId]?.spentPreparedEntryIds?.includes(preparedEntryId)||
+    !result.journeyResources?.recentCasts.some(c=>c.heroId===action.actorId&&c.entryId===preparedEntryId&&c.spellId===spellId&&c.castAtSeconds===expectedClock))throw Error("Companion cast settlement did not commit the exact debit and clock");
+  if(!issued.ward||!issued.ledger){
+    if(issued.state.combatants.find(c=>c.id===action.targetId)?.activeEffects?.some(e=>e.effectSpecId===effectSpecId))
+      throw Error("Companion ward effect was not provably captured");
+    return result; // legitimate failed cast still costs its slot
+  }
+  return {...result,companions:result.companions?.map(c=>c.id===record.id?{...c,storyPoisonWard:issued.ward}:c),
+    journeyResources:appendLedgerEntry(result.journeyResources,issued.ledger)};
+}
+
+/** QA-only ordinary chapter settlement, after the canonical host advanced the
+ * clock and synchronized companion vitals. No dynamic/mimic/board claim here. */
+export function settlePrivateStoryWardChapter(before:CampaignSaveV1,after:CampaignSaveV1,evidence:Evidence):CampaignSaveV1 {
+  if(before.activeChapterId!==FIRST_CHAPTER_ID||before.activeCombat?.status!=="active"||
+    after.activeCombat?.status!=="party_won"||!after.journeyClock||!after.journeyResources)return after;
+  let resources=after.journeyResources,changed=false;
+  const companions=after.companions?.map(record=>{
+    const prior=before.companions?.find(c=>c.id===record.id&&c.storyPoisonWard);
+    if(!prior)return record;
+    const {storyPoisonWard:_old,...base}=record;void _old;
+    changed=true;
+    const unit=after.activeCombat!.combatants.find(c=>c.companionMeta?.companionId===record.id);
+    if(!unit||record.status!=="active")return base;
+    const result=settleProvenStoryWard({record:prior,heroes:before.party,clock:before.journeyClock,resources:before.journeyResources,vitals:before.partyVitals,evidence},unit,after.journeyClock!.elapsedSeconds);
+    if(result.ledger)resources=appendLedgerEntry(resources,result.ledger);
+    return result.ward?{...base,storyPoisonWard:result.ward}:base;
+  });
+  return changed?{...after,companions,journeyResources:resources}:after;
 }

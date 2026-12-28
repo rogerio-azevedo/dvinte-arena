@@ -784,6 +784,7 @@ export function transition(
     requestKey?: string;
     /** Internal hook only, no client DTO or production caller in C1b. */
     prepareFreshStoryCombat?: StoryFreshCombatHook;
+    executeStoryPreparation?: (save:CampaignSaveV1,action:OutOfCombatActionInput,now:string)=>CampaignSaveV1;
   },
 ): CampaignSaveV1 {
   // Guarda central da máquina de estados do acampamento dinâmico:
@@ -1301,7 +1302,7 @@ export function transition(
     const hero = save.party.find((h) => h.id === cmd.action.actorId);
     requireRule(hero && hero.ownerId === actor, "denied");
     requireRule(canPreparePartyOutOfCombat(save), "conflict");
-    next = executeOutOfCombatAction(save, cmd.action, now).save;
+    next = options?.executeStoryPreparation ? options.executeStoryPreparation(save,cmd.action,now) : executeOutOfCombatAction(save, cmd.action, now).save;
   } else if (cmd.type === "companion-return-validate-legacy") {
     const comp = (save.companions ?? []).find((c) => c.id === cmd.companionId);
     requireRule(comp, "invalid");

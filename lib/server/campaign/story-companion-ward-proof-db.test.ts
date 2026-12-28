@@ -41,7 +41,10 @@ describe.skipIf(!url)("Story Co-op ward proof C1a — disposable PostgreSQL",()=
     const pending=active.activeCombat?.interactiveRolls?.pending??[];
     if(!pending.length)break;
     const req=pending[0]!;
-    expect(req.kind).toBe("initiative");
+    // Once initiative completes, automatic NPC play may legitimately open
+    // another prompt (e.g. opposed maneuver). Resolve it under its owner,
+    // rather than changing engine state or assuming every prompt is initiative.
+    if(req.authorizedOwnerUserId)expect([a,b]).toContain(req.authorizedOwnerUserId);
     if(req.availableAtMs>Date.now())await new Promise(r=>setTimeout(r,Math.min(11000,req.availableAtMs-Date.now()+30)));
     await exec(req.authorizedOwnerUserId??a,{type:"act",action:{type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id}});
     active=await restore();
