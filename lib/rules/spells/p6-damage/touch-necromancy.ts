@@ -4,7 +4,7 @@ import {
   hasCombatantLineOfEffect,
   hasCombatantLineOfSight,
 } from "../../terrain";
-import type { Condition } from "../../types";
+import type { Combatant,Condition } from "../../types";
 import { hasDeathWardProtection } from "../p1a-rules";
 import { validateMultiTargetPairwiseSpread } from "../p1b-rules";
 import { computeSpellRangeFeet } from "../runtime-contract";
@@ -60,6 +60,21 @@ const HARM_UNDEAD_HEAL_CLEARED_CONDITIONS: readonly Condition[] = [
 /** SRD 3.5 Doença Plena (Harm): 10 pontos por NC, máximo 150 (NC 15). */
 export function computeHarmAmount(casterLevel: number): number {
   return Math.min(150, Math.max(1, Math.floor(casterLevel)) * 10);
+}
+
+/** PHB 3.5 p145: temporary hit points absorb damage before real HP.
+ * FAQ 30/06/2008 p83 confirms Harm cannot lower real HP below one on
+ * either save outcome. Use only the absorbable pool matching applyDamage;
+ * never invent temp HP from a missing or inconsistent ledger. */
+export function harmLivingDamageCeiling(target:Pick<Combatant,"hp"|"tempHp"|"tempHpSources">):number{
+  const real=Number.isFinite(target.hp)?Math.max(0,target.hp-1):0;
+  const displayed=typeof target.tempHp==="number"&&Number.isSafeInteger(target.tempHp)&&target.tempHp>0?target.tempHp:0;
+  if(!displayed)return real;
+  if(!target.tempHpSources)return real+displayed; // legacy pool, normal applyDamage hydration
+  const valid=target.tempHpSources.every(p=>Number.isSafeInteger(p.remaining)&&p.remaining>=0);
+  if(!valid)return real;
+  const ledger=target.tempHpSources.reduce((sum,p)=>sum+p.remaining,0);
+  return real+Math.min(displayed,ledger);
 }
 
 /** SRD 3.5 Blight: 1d6/NC (máximo 15d6) em uma criatura do tipo Planta tocada. */
@@ -552,7 +567,7 @@ export function resolveTouchNegativeEnergyPlan(
 
   if (request.spellId === "harm") {
     // SRD 3.5 literal: "it cannot reduce the target's hit points to less than 1."
-    const maxAllowable = Math.max(0, target.hp - 1);
+    const maxAllowable = harmLivingDamageCeiling(target);
     if (postSave > maxAllowable) {
       finalDamage = maxAllowable;
       clampedToMinOneHp = true;

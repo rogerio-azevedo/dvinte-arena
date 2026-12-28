@@ -11,6 +11,7 @@ import {
   startCombat,
 } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
+import { grantTemporaryHp } from "@/lib/rules/temporary-hp";
 import type { ArenaMap, CharacterBuild, CombatState, Combatant } from "@/lib/rules/types";
 import { getSpell } from "../catalog";
 import { P6_DAMAGE_SPELL_COVERAGE_MATRIX, getSpellCoverage } from "../coverage-matrix";
@@ -613,6 +614,48 @@ describe("P6-DANO — Integração serial runtime (11 IDs reais + limites honest
     expect(livingDmg?.dice).toHaveLength(16);
     expect(livingDmg?.dice?.every((d) => d.sides === 6)).toBe(true);
     expect(st1.combatants.find((c) => c.id === wardedLiving.id)!.hp).toBeLessThan(260);
+  });
+
+  test("Harm NC13: real 17→1 with or without save; temp pools absorb before real floor, high HP takes 130/65",()=>{
+    function castCase(hp:number,temp:boolean,will:number,manual:boolean,expectPass:boolean,domain:boolean){
+      for(let seed=1;seed<=100;seed++){
+        const cleric=combatantFromBuild(makePreparedCasterBuild({id:"harm-cleric",name:"Clérigo QA",classId:"cleric",level:13,
+          domains:["domain:destruction","domain:sun"],preparedSpells:{"cleric:6":["harm"]},domainPreparedSpells:{"cleric:6":"harm"}}),{x:4,y:4});
+        const foe=makeUnit({id:"harm-foe",name:"Alvo QA",team:"monsters",position:{x:5,y:4},maxHp:300,hp,ac:10,saves:{fort:0,ref:0,will},...(manual?{ownerId:"qa-target"}:{})});
+        let st=forceTurn(finishInteractiveInitiative(startCombat({seed,party:[cleric],monsters:[foe],map:OPEN_MAP,interactiveRolls:{enabled:true,nowMs:1000}})),cleric.id);
+        const actor=st.combatants.find(c=>c.id===cleric.id)!;const target=st.combatants.find(c=>c.id===foe.id)!;
+        if(temp){grantTemporaryHp(target,"spell:aid",8,"qa-aid");grantTemporaryHp(target,"spell:false-life",12,"qa-false-life");}
+        const exact=actor.preparedEntries!.find(e=>e.spellId==="harm"&&Boolean(e.domainRestricted)===domain)!;
+        expect(exact.circle).toBe(6);
+        const cast=getLegalActions(st,actor.id).find(a=>a.type==="cast"&&a.spellId==="harm"&&a.targetId===target.id&&(!a.preparedEntryId||a.preparedEntryId===exact.entryId)&&!a.defensive);
+        if(!cast)throw Error("Missing exact legal Harm C6");
+        const logStart=st.log.length;st=applyAction(st,{...cast,preparedEntryId:exact.entryId},{nowMs:2000});
+        // Fixture picks deterministic natural rolls; genuine engine chooses the
+        // touch result and save. Never bypass missed touch or nat 1/20 rules.
+        const req=st.interactiveRolls?.pending.find(r=>r.actorId===target.id&&r.kind==="save"&&r.saveType==="will");
+        if(manual){if(!req)continue;expect(req.continuation).toMatchObject({kind:"spell-damage-save",spellId:"harm",cl:13,baseDamage:130,minHpFloor:1});
+          st=applyAction(st,{type:"resolve-roll",actorId:target.id,rollRequestId:req.id},{nowMs:2100});}
+        const events=st.log.slice(logStart),save=events.find(e=>e.type==="save"&&e.targetId===target.id&&e.saveType==="will");
+        if(!save||save.check?.status!==(expectPass?"success":"fail"))continue;
+        const after=st.combatants.find(c=>c.id===target.id)!;
+        const spent=st.combatants.find(c=>c.id===actor.id)!.preparedEntries?.filter(e=>e.spent).map(e=>e.entryId);
+        expect(spent).toEqual([exact.entryId]);
+        const raw=expectPass?65:130,cap=Math.max(0,hp-1)+(temp?20:0),dealt=Math.min(raw,cap);
+        expect(after.hp).toBe(hp-Math.max(0,dealt-(temp?20:0)));expect(after.tempHp??0).toBe(Math.max(0,(temp?20:0)-dealt));
+        if(temp&&dealt>=20)expect(after.tempHpSources??[]).toEqual([]);
+        const damage=events.find(e=>e.type==="damage"&&e.targetId===target.id);
+        expect(damage).toMatchObject({dealt,total:manual?130:raw});expect(after.hp).toBeGreaterThanOrEqual(1);
+        return;
+      }
+      throw Error("No fixed synthetic seed produced the requested touch+Will outcome");
+    }
+    castCase(17,false,-100,true,false,false);
+    castCase(17,false,100,true,true,true);
+    castCase(17,true,-100,true,false,true);
+    castCase(17,true,100,false,true,false);
+    castCase(200,false,-100,true,false,false);
+    castCase(200,false,100,false,true,true);
+    castCase(1,true,-100,false,false,false);
   });
 
   test("harm, inflict-minor-wounds e blight: piso 1 PV em Harm (inclusive TR humano), cura+limpeza em morto-vivo aliado, Vontade anula em Inflict Minor e bloqueio não-planta em Blight", () => {

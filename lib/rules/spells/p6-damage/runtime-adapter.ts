@@ -66,7 +66,7 @@ import {
   isWaterElementalUnit,
   previewDispelledDarknessInBurst,
 } from "./shared";
-import { computeBlightDiceCount, computeHarmAmount, computeHorridWiltingDiceCount } from "./touch-necromancy";
+import { computeBlightDiceCount, computeHarmAmount, computeHorridWiltingDiceCount, harmLivingDamageCeiling } from "./touch-necromancy";
 import { P6_DAMAGE_RUNTIME_SPELL_IDS, type P6DamageRuntimeSpellId } from "./types";
 
 export { P6_DAMAGE_RUNTIME_SPELL_IDS, type P6DamageRuntimeSpellId };
@@ -370,7 +370,7 @@ export function applyHarmLivingClampedDamage(
     options: { damageType: DamageType; ignoreDr: true },
   ) => number,
 ): number {
-  const maxAllowed = Math.max(0, target.hp - 1);
+  const maxAllowed = harmLivingDamageCeiling(target);
   const clamped = Math.max(0, Math.min(rawDamage, maxAllowed));
   if (clamped <= 0) return 0;
   return hurtFn(state, target, clamped, { damageType: "magic", ignoreDr: true });
