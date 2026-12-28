@@ -313,3 +313,35 @@ padrão ainda livre e depois padrão + movimento esgotados, geometria e D1.
 explicitamente atribuídas aos heróis pela cena do Mestre (`fromCurrentScene`),
 pois a ordem das linhas dos heróis podia trocar os índices de spawn padrão.
 Não há alteração em dados reais, sem nova flag ou CTA.
+
+### C2-D — fronteira de ações compostas e reforço PG (staged)
+
+Enquanto o efeito staged de Aumentar Pessoa tiver recibo vivo, voo, escalada,
+salto, queda voluntária e passo aéreo do próprio corpo ampliado exigem
+arbitragem explícita do Mestre; também o deslocamento composto do emissor de
+Campo Antimagia que pode alterar volumes de crescimento. Caminhada no chão
+continua com o settlement por célula, e todos os demais atores/combates sem
+este recibo mantêm comportamento anterior. O filtro atua tanto nas opções
+legais como antes da validação de ação de voo customizada, com mensagem de
+arbitragem, sem mutação em ação recusada. Teste unitário isolado 12/12 PASS.
+
+O PG staged foi estendido para o fluxo oficial de participação: encerra luta
+com efeito restante, Mestre marca herói ausente, inicia encontro com a
+confirmação explícita do herói excluído, resolve iniciativa, reintegra como
+reforço tardio pelo `mutateSessionParticipationAsGm` em célula nova 10,8. Prova
+a origem real, tempo restante lido dos vitais, D1 gasto, tamanho/alcance e
+preservação do ator ativo; em seguida dispensa o efeito sem novo opt-in. O
+PG e TS do checkpoint são reservados ao Cloud; não executados no Mac.
+
+**Ainda NO-GO para rota/CTA, portanto sem browser público.** A restrição acima
+cobre deslocamentos voluntários compostos, mas a engine realiza reposicionamentos
+e superposição de corpos em Agarrar/Mordida Engolfante e resoluções correlatas
+(ex.: `combat/engine.ts` trechos de `target.position={...attacker.position}`,
+`actor.position={...target.position}` e `victim.position={...dest}`). É preciso
+atestação de geometria e reancoragem de crescimento ao encerrar/soltar o vínculo,
+inclusive supressão AMF e redução sem sobreposição inválida, sem desabilitar
+habilidades normais dos demais combatentes. Também a origem/recibo de carry atual
+atesta somente Domínio Força D1; Mago C1 normal e Feiticeiro conhecido ainda têm
+contrato privado, mas não carry durável homologado. Conjuração defensiva/AoO,
+resistência de terceiro alvo e UI autêntica permanecem pré-requisitos de expansão.
+Não se promove selo nem se apresenta botão que não conclua o ciclo correto.

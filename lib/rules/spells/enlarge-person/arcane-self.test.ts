@@ -13,7 +13,7 @@ import type {GmEncounterRunData,GmHeroMemberView} from "@/lib/game/gm-campaign/t
 import type {ArcaneEnlargeSelfHostIntent} from "./arcane-self";
 import {advanceHeroVitalsGameTime,extractHeroVitals,startEncounterFromRevision,buildPublishedRevision,reinforceHeroIntoCombat} from "@/lib/game/gm-campaign/engine";
 import {DEFAULT_GM_CAMPAIGN_SETTINGS} from "@/lib/game/gm-campaign/types";
-import {restoreEnlargeCarryAtNewEncounter,enlargeCarryInitiativeStats} from "./carry";
+import {restoreEnlargeCarryAtNewEncounter,enlargeCarryInitiativeStats,requiresEnlargeCompoundArbitration} from "./carry";
 import {effectiveAbilityScoreFast} from "../../ability-breakdown";
 import {hasAntimagicSuppressionAt} from "../../flight";
 import {reconcileEnlargePersonSuppression} from "./lifecycle";
@@ -260,6 +260,27 @@ describe("private host arcane self Enlarge Person",()=>{
     state=applyAction(state,exit);expect(self(state).size).toBe("large");expect(self(state).reachFeet).toBe(10);
     expect(self(state).usedMove).toBe(true);expect(self(state).usedStandard).toBe(true);expect(remainingMoveFeet(self(state))).toBe(0);
     expect(self(state).preparedEntries?.find(e=>e.entryId===f.intent.preparedEntryId)?.spent).toBe(true);
+  });
+  it("private staged compound movement is explicitly arbitrated only for enlarged actor or moving AMF emitter",()=>{
+    const f=fixture("cleric");let state=beginVerifiedArcaneEnlargeSelfCast(f.state,f.intent,{...f.ctx,sourceRunId:"test-run"});
+    state=end(state);state=end(state);const actor=self(state),enemy=state.combatants.find(c=>c.id==="enemy")!;
+    actor.flySpeed=60;actor.flyManeuverability="good";
+    const flight={type:"fly" as const,actorId:actor.id,destination:{x:4,y:2},destinationElevationFeet:10};
+    const before=structuredClone(state);
+    expect(()=>applyAction(state,flight)).toThrow(/arbitragem do Mestre/);expect(state).toEqual(before);
+    for(const type of ["climb","long-jump","hop-up","jump-down"] as const){
+      expect(requiresEnlargeCompoundArbitration(state,actor,{type})).toBe(true);
+      expect(()=>applyAction(state,{type,actorId:actor.id,edgeId:"synthetic"})).toThrow(/arbitragem do Mestre/);
+    }
+    expect(requiresEnlargeCompoundArbitration(state,actor,{type:"move"})).toBe(false);
+    expect(requiresEnlargeCompoundArbitration(state,actor,{type:"five-foot-step"})).toBe(false);
+    expect(requiresEnlargeCompoundArbitration(state,enemy,{type:"fly"})).toBe(false);
+    enemy.activeEffects=[{id:"amf",effectSpecId:"spell:antimagic-field",appliedRound:2,conditions:[],antimagicFieldRadiusFeet:10}];
+    expect(requiresEnlargeCompoundArbitration(state,enemy,{type:"fly"})).toBe(true);
+    expect(requiresEnlargeCompoundArbitration(state,enemy,{type:"move"})).toBe(false);
+    const unaffected=structuredClone(state);self(unaffected).activeEffects=[];
+    expect(requiresEnlargeCompoundArbitration(unaffected,self(unaffected),{type:"fly"})).toBe(false);
+    expect(requiresEnlargeCompoundArbitration(unaffected,unaffected.combatants.find(c=>c.id==="enemy")!,{type:"fly"})).toBe(false);
   });
   it("failed concentration genuinely interrupts without refund; AMF start blocked",()=>{
     const f=fixture();let state=attackDuringCast(f,-100);

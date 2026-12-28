@@ -8,7 +8,7 @@ import { prepareHideWard, settleHideWard } from "../spells/hide-from-undead/cont
 import { isCombatantSilenced } from "../spells/p2-rules";
 import {verifyArcaneEnlargeSelfSource,enqueueNextEnlargeSelfConcentration,completeArcaneEnlargeSelf,type ArcaneEnlargeSelfHostIntent,type ArcaneEnlargeSelfHostContext} from "../spells/enlarge-person/arcane-self";
 import { reconcileEnlargePersonSuppression,currentFootprintShrinkAnchor } from "../spells/enlarge-person/lifecycle";
-import { ENLARGE_SELF_D1,validCarryStructure,enlargeCarryInitiativeStats } from "../spells/enlarge-person/carry";
+import { ENLARGE_SELF_D1,validCarryStructure,enlargeCarryInitiativeStats,requiresEnlargeCompoundArbitration } from "../spells/enlarge-person/carry";
 import { archiveResolvedRoll } from "../interactive-rolls/core";
 import { ALIGN_WEAPON_LABELS, ALIGN_WEAPON_POLES, alignWeaponInstance, alignWeaponError, alignedWeaponDrTags, alignedWeaponEffect } from "../spells/align-weapon-runtime";
 import {isFleshrakerMm3Actor,canUseFleshrakerSecondary,recordFleshrakerSecondaryAttempt,selectFleshrakerSteps,hasFleshrakerLeapingPounce,fleshrakerChargeRake,hasFleshrakerPostChargeTripWitness,FLESHRAKER_POUNCE_ID} from "./fleshraker";
@@ -13849,7 +13849,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
   }
 
   if(isFleshrakerMm3Actor(state,actor)){
-    return actions.flatMap(action=>{
+    return actions.filter(action=>!requiresEnlargeCompoundArbitration(state,actor,action)).flatMap(action=>{
       if(action.targetId&&action.attackId&&["attack","charge","full-attack"].includes(action.type)&&
         !canUseFleshrakerSecondary(state,actor,action.attackId,action.targetId))return [];
       if(action.type!=="full-attack"||!action.sequence?.length)return [action];
@@ -13861,7 +13861,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       return different?[first,{...action,attackId:"bite",sequence:alternate}]:[first];
     });
   }
-  return actions.filter(a=>!actionTargetsHiddenWard(state,a));
+  return actions.filter(a=>!actionTargetsHiddenWard(state,a)&&!requiresEnlargeCompoundArbitration(state,actor,a));
 }
 
 function chargeAction(
@@ -15635,6 +15635,7 @@ function applyActionImpl(
     checkEnd(next);
     return next;
   }
+  if(requiresEnlargeCompoundArbitration(next,actor,action))throw new Error("Movimento composto requer arbitragem do Mestre durante Aumentar Pessoa.");
   const validatedFly =
     action.type === "fly"
       ? validateFlightActionRequest(next, actor, action, flightHooks())

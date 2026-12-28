@@ -1,6 +1,6 @@
 /** Geometry-only restoration of a staged Mesa self Enlarge. No receipt is
  * minted here; caller must have verified source run and current paid slot. */
-import type {ActiveEffect,Combatant,CombatState} from "../../types";
+import type {ActiveEffect,Combatant,CombatState,CombatAction} from "../../types";
 import {hasAntimagicSuppressionAt,canOccupySpace3D} from "../../flight";
 import {combatantElevationFeet,isCombatantAirborne} from "../../terrain";
 import {naturalReachForTallSize,nextLargerSize} from "../p1a-rules";
@@ -74,4 +74,14 @@ export function enlargeCarryInitiativeStats(actor:Combatant):{bonus:number;dex:n
   const current=effectiveAbilityScoreFast(actor,"dex")??actor.abilities.dex;
   const without=effectiveAbilityScoreFast({...actor,activeEffects:actor.activeEffects.filter(e=>e.effectSpecId!==ENLARGE_PERSON_EFFECT)},"dex")??actor.abilities.dex;
   return {bonus:actor.initiativeBonus+abilityModifier(current)-abilityModifier(without),dex:actor.abilities.dex+current-without};
+}
+
+/** Conservative private-pilot boundary. Ground walking has step settlement;
+ * flight/vertical transitions do not yet have a safe resize continuation.
+ * Restrict only an affected body, or a moving AMF emitter with staged growth
+ * present. Unrelated actors and all encounters without this receipt are intact. */
+export function requiresEnlargeCompoundArbitration(state:Pick<CombatState,"combatants">,actor:Combatant,action:Pick<CombatAction,"type"|"flightPath">):boolean{
+  if(!["fly","climb","hop-up","jump-down","long-jump"].includes(action.type)&&!(action.type==="five-foot-step"&&action.flightPath?.length))return false;
+  const live=(c:Combatant)=>c.activeEffects?.some(e=>e.effectSpecId===ENLARGE_PERSON_EFFECT&&Boolean(e.enlargeSelfCarryReceipt)&&finiteCarryDuration(e)&&!e.enlargePersonCarryBlocked)??false;
+  return live(actor)||(actor.activeEffects?.some(e=>(e.antimagicFieldRadiusFeet??0)>0)&&state.combatants.some(live))===true;
 }

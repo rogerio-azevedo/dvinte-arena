@@ -124,14 +124,32 @@ describe.skipIf(!QA_DB)("Enlarge Person — staged direct Mesa store, disposable
     expect(nextActor.hp).toBe((await db.select().from(schema.gmHero).where(eq(schema.gmHero.id,w)))[0]!.vitals.currentHp);
     expect(nextRow.data.enlargeSelfPilotOptIn).toBeUndefined();
     for(const uid of [p.id,q.id,gm.id])expect(JSON.stringify(await snap(uid))).not.toContain("enlargeSelfCarryReceipt");
-    // Dismiss the carried effect after new initiative. No re-enable needed.
+    // Real GM late reinforcement in another encounter: mark hero absent in
+    // scene, start with only other hero, then reinsert at explicit free cell.
     for(const r of (await combat()).interactiveRolls?.pending??[]){const uid=owners.get(r.actorId);if(!uid)throw Error("Unmapped actor");await cmd(uid,{type:"combat_action",action:{type:"resolve-roll",actorId:r.actorId,rollRequestId:r.id}});}
+    await cmd(gm.id,{type:"finish_encounter",outcome:"party_won",returnToScene:true});
+    const [beforeLateHero]=await db.select().from(schema.gmHero).where(eq(schema.gmHero.id,w));
+    const beforeLateEffect=beforeLateHero?.vitals.activeEffects?.find(e=>e.id===sourceEffect.id);if(!beforeLateEffect)throw Error("Missing carried effect before reinforcement");
+    const participation=await import("./participation-store");
+    const part=async(raw:Record<string,unknown>)=>participation.mutateSessionParticipationAsGm({gmUserId:gm.id,campaignId:camp.id,sessionId:sess.sessionId,rawInput:{...raw,expectedRevision:(await snap()).revision,idempotencyKey:randomUUID()}});
+    await part({action:"set_mode",heroId:w,mode:"absent_excluded",reason:"QA late arrival"});
+    await cmd(gm.id,{type:"start_encounter",revisionId:nextPublished.revisionId,seed:224,confirmExcludedHeroIds:[w]});
+    for(const r of (await combat()).interactiveRolls?.pending??[]){const uid=owners.get(r.actorId);if(!uid)throw Error("Unmapped actor");await cmd(uid,{type:"combat_action",action:{type:"resolve-roll",actorId:r.actorId,rollRequestId:r.id}});}
+    const beforeReinforce=await combat();expect(beforeReinforce.combatants.some(c=>c.id===w)).toBe(false);
+    const activeBefore=beforeReinforce.initiative[beforeReinforce.turnIndex]?.id;
+    await part({action:"reinforce_combat",heroId:w,position:{x:10,y:8},reason:"QA late reinforcement"});
+    const reinforced=await combat(),late=reinforced.combatants.find(c=>c.id===w);if(!late)throw Error("Missing reinforced hero");
+    expect(reinforced.initiative[reinforced.turnIndex]?.id).toBe(activeBefore);
+    expect(late.size).toBe("large");expect(late.reachFeet).toBe(10);expect(late.position).toEqual({x:10,y:8});
+    expect(late.preparedEntries?.find(e=>e.entryId===entryId)?.spent).toBe(true);
+    expect(late.activeEffects?.find(e=>e.id===sourceEffect.id)).toMatchObject({remainingRounds:beforeLateEffect.remainingRounds,remainingSeconds:beforeLateEffect.remainingSeconds});
+    // Dismiss the carried effect in the reinforcement run, opt-in still OFF.
     const startedRow=await row(),started=structuredClone(startedRow.data);started.combat.turnIndex=started.combat.initiative.findIndex(i=>i.id===w);
     await db.update(schema.gmEncounterRun).set({data:started}).where(eq(schema.gmEncounterRun.id,startedRow.id));
     const dismiss=await envelope({type:"enlarge_self_dismiss",actorId:w,effectId:sourceEffect.id});
     await expect(send(q.id,dismiss)).rejects.toThrow();await expect(send(gm.id,dismiss)).rejects.toThrow();
     const dismissed=await send(p.id,dismiss);expect(await send(p.id,dismiss)).toEqual(dismissed);
-    const normal=await actor();expect(normal.size).toBe("medium");expect(normal.reachFeet).toBe(5);expect(normal.position).toEqual({x:8,y:2});
+    const normal=await actor();expect(normal.size).toBe("medium");expect(normal.reachFeet).toBe(5);expect(normal.position).toEqual({x:10,y:8});
     expect(normal.preparedEntries?.filter(e=>e.spent).map(e=>e.entryId)).toEqual([entryId]);expect(normal.usedStandard).toBe(true);
     expect(normal.activeEffects?.some(e=>e.id===sourceEffect.id)).toBeFalsy();
     await cmd(gm.id,{type:"finish_encounter",outcome:"party_won",returnToScene:true});
