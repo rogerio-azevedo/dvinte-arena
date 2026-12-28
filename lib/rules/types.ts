@@ -576,6 +576,7 @@ export interface ActiveEffect {
   /** Aflição mental (confusão, insanidade, enfraquecimento mental — removível por Restauração Maior / Cura Completa em Massa). */
   isMentalAffliction?: boolean;
   /** Snapshot reversível de crescimento mágico de tamanho (ex.: Força dos Justos). */
+  enlargePersonSuppressed?: boolean;
   sizeGrowthSnapshot?: {
     previousSize: Size;
     newSize: Size;
@@ -1729,6 +1730,8 @@ export interface Combatant {
   equipmentAbilityBonuses?: Partial<AbilityScores>;
   /** Estado autoritativo da transformação ativa (Forma Selvagem, Metamorfose, etc.). */
   activeTransformation?: ActiveTransformation;
+  /** Imported invalid growth geometry; lock actions until GM repair, never teleport. */
+  sizeGrowthRepairRequired?: {previousSize:Size;previousReachFeet:number};
   /** Campos de companheiro animal / Elo / Compartilhar Magias. */
   knownTricks?: string[];
   hasCompanionLink?: boolean;
@@ -2149,6 +2152,8 @@ export interface CombatState {
   alignWeaponPilot?: true;
   alignWeaponLocalRunId?: string;
   alignWeaponLocalEligibleEntries?: Record<string,string[]>;
+  /** Settlement replay guard for host-only Enlarge Person lifecycle. */
+  enlargePersonSettlementReceipts?: string[];
 }
 
 export type GearKey =

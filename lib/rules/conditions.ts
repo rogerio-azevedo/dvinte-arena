@@ -303,6 +303,7 @@ export function isOutOfFight(c: Combatant): boolean {
 }
 
 export function canAct(c: Combatant): boolean {
+  if(c.sizeGrowthRepairRequired)return false;
   return (
     !isOutOfFight(c) &&
     !hasCondition(c, "dazed") &&

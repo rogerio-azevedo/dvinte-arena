@@ -6,6 +6,7 @@ import {canTargetInstantDeath,instantDeathImmunity,instantDeathSaveContext,resol
 import { actionTargetsHiddenWard, breakHideWardForActor, enqueueHideWardObserverSaves, HIDE_WARD_EFFECT, hideWardBlocksObserver } from "../spells/hide-from-undead/runtime";
 import { prepareHideWard, settleHideWard } from "../spells/hide-from-undead/contract";
 import { isCombatantSilenced } from "../spells/p2-rules";
+import { reconcileEnlargePersonSuppression } from "../spells/enlarge-person/lifecycle";
 import { ALIGN_WEAPON_LABELS, ALIGN_WEAPON_POLES, alignWeaponInstance, alignWeaponError, alignedWeaponDrTags, alignedWeaponEffect } from "../spells/align-weapon-runtime";
 import {isFleshrakerMm3Actor,canUseFleshrakerSecondary,recordFleshrakerSecondaryAttempt,selectFleshrakerSteps,hasFleshrakerLeapingPounce,fleshrakerChargeRake,hasFleshrakerPostChargeTripWitness,FLESHRAKER_POUNCE_ID} from "./fleshraker";
 import {startR4RuntimeAfterDebit,type R4RuntimeHostContext} from "../spells/r4-host-runtime";
@@ -2283,14 +2284,14 @@ function effectiveThreatReachFeet(c: Combatant): number {
 }
 
 function canThreaten(c: Combatant, state?: CombatState): boolean {
-  if (isSwarmCreature(c)) return false;
+  if (c.sizeGrowthRepairRequired || isSwarmCreature(c)) return false;
   if (state && isGloballyGrappled(state, c.id)) return false;
   if (c.restraint || hasCondition(c, "pinned") || hasCondition(c, "rebuked") || isHelpless(c)) return false;
   return Boolean(meleeAttack(c, state) || c.eldritchGlaiveActive) && !isOutOfFight(c);
 }
 
 function canMakeAoo(c: Combatant, state?: CombatState): boolean {
-  if (isSwarmCreature(c)) return false;
+  if (c.sizeGrowthRepairRequired || isSwarmCreature(c)) return false;
   if (state && isGloballyGrappled(state, c.id)) return false;
   if (c.restraint || hasCondition(c, "pinned") || isHelpless(c)) return false;
   if (!canAct(c) || c.aooRemaining <= 0 || (!meleeAttack(c, state) && !c.eldritchGlaiveActive)) {
@@ -12480,6 +12481,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     ? state.combatants.find((c) => c.id === actorId)
     : currentActor(state);
   if (!actor || actor.id !== currentActor(state).id) return [];
+  if(actor.sizeGrowthRepairRequired)return [{type:"end-turn",actorId:actor.id}];
   if (!canAct(actor) && !hasCondition(actor, "disabled")) {
     return [{ type: "end-turn", actorId: actor.id }];
   }
@@ -14965,7 +14967,9 @@ export function applyAction(
   const previousOptions = activeActionOptions;
   activeActionOptions = options;
   try {
-    return applyActionImpl(state, action, options);
+    const result=applyActionImpl(state, action, options);
+    reconcileEnlargePersonSuppression(result,ev=>log(result,ev));
+    return result;
   } finally {
     activeActionOptions = previousOptions;
   }
@@ -14985,6 +14989,7 @@ function applyActionImpl(
   if (action.actionId && next.actionLog.some((prev) => prev.actionId === action.actionId)) {
     throw new Error("Ação duplicada já aplicada (actionId).");
   }
+  reconcileEnlargePersonSuppression(next,ev=>log(next,ev));
   syncRebukeSuppression(next);
   const rng = restoreRng(next.rngState);
 
