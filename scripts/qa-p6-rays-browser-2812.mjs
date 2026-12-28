@@ -21,6 +21,7 @@ assert.ok(fixturePath.startsWith('/tmp/')&&fixturePath.endsWith('.json')&&!fixtu
 const mode=process.argv[2];assert.ok(['seed','pg','browser'].includes(mode));
 if(mode==='seed'){
  const {generateCharacter}=require('../lib/game/generate-character.ts');
+ const {getSpell}=require('../lib/rules/spells/catalog.ts');
  const {DEFAULT_GM_CAMPAIGN_SETTINGS}=require('../lib/game/gm-campaign/types.ts');
  const {auth}=require('../lib/auth.ts');const {db}=require('../lib/db/client.ts');
  const schema=require('../lib/db/schema/index.ts');const store=require('../lib/server/gm-campaign/store.ts');const {eq}=require('drizzle-orm');
@@ -29,7 +30,7 @@ if(mode==='seed'){
  for(const spellId of ["searing-light","polar-ray"])for(const width of [1280,390]){
   const solar=spellId==="searing-light",classId=solar?"cleric":"wizard",circle=solar?3:8;
   const gm=await create('GM LV QA'),owner=await create('Cleric LV QA'),other=await create('Target LV QA');
-  const cleric={...generateCharacter({classId,level:17,seed:802,raceId:'human'}),id:randomUUID(),ownerId:owner.id,name:'QA Rays Caster',baseScores:{str:14,dex:18,con:14,int:24,wis:24,cha:12},spells:[],feats:[],...(solar?{deityId:'pelor',domains:['domain:sun','domain:protection']}:{}),grimoire:{revision:1,preparedSpells:{[classId+':'+circle]:solar?[spellId]:[spellId,spellId]},domainPreparedSpells:solar?{'cleric:3':spellId}:{}}};
+  const cleric={...generateCharacter({classId,level:17,seed:802,raceId:'human'}),id:randomUUID(),ownerId:owner.id,name:'QA Rays Caster',baseScores:{str:14,dex:18,con:14,int:24,wis:24,cha:12},spells:[],feats:[],...(solar?{alignment:'NB',deityId:'pelor',domains:['domain:sun','domain:protection']}:{}),grimoire:{revision:1,preparedSpells:{[classId+':'+circle]:solar?[spellId]:[spellId,spellId]},domainPreparedSpells:solar?{'cleric:3':spellId}:{}}};
   const fighter={...generateCharacter({classId:'fighter',level:13,seed:803,raceId:'human'}),id:randomUUID(),ownerId:other.id,name:'QA Peer'};
   await db.insert(schema.character).values([cleric,fighter].map(b=>({id:b.id,ownerId:b.ownerId,name:b.name,raceId:b.raceId,classId:b.classId,level:b.level,xp:b.xp,build:b})));
   const globalBefore=await db.select().from(schema.character).where(eq(schema.character.id,cleric.id));
@@ -68,7 +69,7 @@ if(mode==='seed'){
   const entries=caster.preparedEntries.filter(e=>e.spellId===spellId&&!e.spent);assert.equal(entries.length,2);assert(entries.every(e=>e.circle===circle&&e.progressionId===classId));
   const selected=solar?entries.find(e=>e.domainRestricted=== (width===390)):entries[1];assert(selected);
   assert.deepEqual(await db.select().from(schema.character).where(eq(schema.character.id,cleric.id)),globalBefore);
-  fixtures.push({width,campaignId:camp.id,sessionId:sess.sessionId,gm,owner,other,targetId:target.id,targetName:target.name,initialHp:target.hp,spellId,spellName:solar?'Searing Light':'Raio Polar',diceCount:solar?10:17,dieSides:solar?8:6,selectedId:selected.entryId,entryIds:entries.map(e=>e.entryId)});
+  fixtures.push({width,campaignId:camp.id,sessionId:sess.sessionId,gm,owner,other,targetId:target.id,targetName:target.name,initialHp:target.hp,spellId,spellName:getSpell(spellId).name,diceCount:solar?10:17,dieSides:solar?8:6,selectedId:selected.entryId,entryIds:entries.map(e=>e.entryId)});
  }
  writeFileSync(fixturePath,JSON.stringify(fixtures),{mode:0o600,flag:'wx'});
  console.log('Four synthetic Mesa fixtures seeded. No credentials printed.');process.exit(0);
