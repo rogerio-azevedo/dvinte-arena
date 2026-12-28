@@ -22,3 +22,26 @@
 - 1) unit/focal (cálculos, preço/anatomia, ACP/proficiência, status, tamanho, comparação, slot/instância e arma do dono intacta); 2) PG descartável com duas contas: dono versus outro, GM permitido/não, compra/debito exato, retry, corrida, inventário/ledger isolados, morte, reload, sandbox e campanha, sem DDL em produção; 3) browser real 1280/390: druida sintético 8+5 e Fleshraker, compra, equip, CA e ataques/penalidade, iniciativa e turnos independentes, combate e próxima luta; 4) full Vitest, tsc, lint, build, inspeção da diferença e smoke. Badge parcial até cada host comprovado. Não publicar sem coordenação, commit limpo e rollback; nenhum débito/ajuste em fichas reais. Gate pesado serial, disco >6GiB, não iniciar Next/PG/full enquanto Armadura Dracônica roda. Sem duplicar worktrees grandes ou alterar `main` local dirty.
 
 **Ordem:** A agora em paralelo; B–D integrações após armadura validada/mesclada; E em janela serial. Entregar primeiro equipamento de barda do companheiro e ficha funcional, depois outros slots/mecânicas. Não bloquear a entrega por familiar/montaria nem inventar compatibilidades.
+
+---
+
+## Status Fatia A — Núcleo puro e auditoria D&D 3.5 (concluída, sem arquivos compartilhados)
+
+### Fontes D&D 3.5 locais auditadas (registradas em `lib/rules/companion-equipment/references.ts`)
+- **SRD 3.5 local (OGL 1.0a, commit `c7f30a0ce11a579f75456746f278a4c75f67b4c1`)**: `lib/data/compendium/generated/armors.json` (12 armaduras corporais base, excluindo `armor-spikes` e `gauntlet-locked`, corrigindo `armor-hide` como não metálica), `materials.json` (Mithral e Couro de Dragão), `feats.json` (`armor-proficiency-light/medium/heavy`), `rules.json` (`rule-bonus-stacking`).
+- **PHB 3.5 local (`livros/.index/dnd35.sqlite`, slug `phb`)**:
+  - Cap. 7, Tabela 7-6 e quadro *Armaduras para Criaturas Incomuns* (livro p. 103 / PDF p. 107; EN p. 123): multiplicadores não humanoides (Miúdo ou menor ×1 custo / ×1/10 peso / CA÷2; Pequeno ×2 / ×1/2; Médio ×2 / ×1; Grande ×4 / ×2; Enorme ×8 / ×5; Imenso ×16 / ×8; Colossal ×32 / ×12).
+  - Cap. 7, *Armadura de Montaria / Barda* (livro p. 111 / PDF p. 115; EN p. 131): redução de deslocamento em barda média/pesada (40→30, 50→35, 60→40 pés), corrida pesada ×3, aves incapazes de voar em barda média/pesada, vestir/retirar 5× Tabela 7-7.
+  - Cap. 7, *Usar Armaduras sem o Talento Adequado* (livro p. 104 / PDF p. 108; EN p. 122): sem proficiência aplica ACP da armadura a todas as jogadas de ataque (inclusive naturais) e a todos os testes de habilidade e perícias baseados em FOR/DES (incluindo Iniciativa); se ACP = 0, penalidade resultante é 0.
+  - Cap. 9, Tabelas 9-1 e 9-2 *Capacidade de Carga / Cargas* (livro pp. 139–140 / PDF pp. 143–144; EN pp. 161–162): multiplicadores bípede vs quadrúpede, Força excepcional (+10 → ×4), reconciliação carga vs armadura sem acumular (pior valor por categoria).
+  - Cap. 3, *Companheiro Animal do Druida* e *Evasão* (livro p. 31 / PDF pp. 33, 41): Evasão/Evasão Aprimorada desativadas em armadura média ou pesada efetiva.
+- **DMG 3.5 local (`livros/.index/dnd35.sqlite`, slug `dmg`)**:
+  - Cap. 7, *Armaduras para Criaturas Incomuns* (livro p. 217 / PDF p. 221; EN p. 216): acréscimo de obra-prima (+150 PO) e custos de materiais especiais não sofrem o multiplicador de criatura incomum.
+  - Cap. 7, *Espaços de Itens Mágicos no Corpo* (livro p. 214 / PDF p. 218): política conservadora de slots sem extrapolar vestimenta humana/armas/escudos.
+- **MM 3.5 local (`livros/.index/dnd35.sqlite`, slug `mm`) & MM III**:
+  - *Animal, Tipo* (PDF pp. 307–308), *Talentos* (PDF p. 303) e *Vôo* (PDF p. 309): animais não possuem proficiência inata em armadura (salvo treinamento de guerra explícito ou talentos adquiridos por `1 + floor(DV/3)` respeitando pré-requisitos); voo bloqueado acima de carga leve.
+  - *Fleshraker* (*Monster Manual III* pp. 40–41, já registrado em `docs/plans/fleshraker-mm3-p0.md` e `lib/data/srd/monsters.ts`): Médio, Animal não humanoide, terópode bípede, desl. 50 pés, AN +6 base (+8 em Druida 8 / Metamorfo 5 → 6 DV, FOR 18, DES 20).
+
+### Entregues na Fatia A (`lib/rules/companion-equipment/` apenas)
+- `types.ts`, `references.ts`, `anatomy.ts` (29/29 espécies homologadas + política de 16 slots com `armor` ativo, `neck` avaliado/bloqueado em A e 14 humanoides proibidos), `barding-catalog.ts` (12 bases SRD, obra-prima, Mithral, Couro de Dragão, bloqueio fail-closed de mágicas/escudos/armas/acessórios/adamantina), `encumbrance.ts`, `proficiency.ts`, `calculator.ts`, `inventory.ts` (contratos JSONB retrocompatíveis, compra/revenda 50% com saldo do dono, idempotência, isolamento dono↔companion, legado `bardingArmorId` somente leitura, clone sandbox com remapeamento `sbx_comp_item_*` e gate fail-closed por host), `index.ts` e `companion-equipment.test.ts`.
+- **Limites mantidos até coordenação serial B–D**: nenhum arquivo compartilhado alterado (`lib/rules/companions.ts`, `lib/db/schema/companions.ts`, `lib/server/companions/store.ts`, `app/api/*`, `components/*`); bardas mágicas (+1..+5/propriedades), adamantina (RD) e slot `neck` permanecem fail-closed; todos os hosts permanecem em `planned-not-integrated` até integração nas Fatias B–D.
