@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { describe, expect, test, beforeAll } from "vitest";
 import { generateCharacter } from "@/lib/game/generate-character";
 import { VALDORIA_CHAPTERS } from "@/lib/campaign/valdoria";
-import { recordAuthoritativeOwnSupplyContamination } from "@/lib/campaign/exploration";
+import { listExplorationUtilitySpellOptions, recordAuthoritativeOwnSupplyContamination } from "@/lib/campaign/exploration";
 import { R1_INTEGRATION_STATUS } from "@/lib/rules/spells/r1-utility";
 import type { CharacterBuild } from "@/lib/rules/types";
 import { onlineInput } from "./input";
@@ -39,6 +39,12 @@ describe("R1 Utilitárias · validação estrita de payload online (anti-adulter
         },
       }).success,
     ).toBe(true);
+
+    const poisonCommand={type:"utility-detect-poison",preparedEntryId:"prep:cleric:0:detect-poison:1",targetId:"own-supply:qa:water"};
+    expect(onlineInput.safeParse({...base,command:poisonCommand}).success).toBe(true);
+    for(const forged of [{poisonDetected:true},{isPoisonedOrPoisonous:true},{slotCostDelta:0},{heroId:"other"},{position:{x:2,y:2}},{distanceFeet:0},{identifyPreference:"wisdom-first"}])
+      expect(onlineInput.safeParse({...base,command:{...poisonCommand,...forged}}).success).toBe(false);
+    expect(onlineInput.safeParse({...base,command:{type:poisonCommand.type,targetId:poisonCommand.targetId}}).success).toBe(false);
 
     // Payload adulterado com naturalD20 / total / dc rejeitado pelo z.strictObject
     expect(
@@ -639,6 +645,82 @@ describe.skipIf(!HAS_QA_DB)(
         "rations",
         "scroll-divine-cure-light-wounds-cl1",
       ]);
+    });
+
+    test("Detectar Veneno Story Co-op PG: fato privado autoritativo, positivo/negativo, ACL, CAS, recibo e reload", async()=>{
+      // Distinct synthetic global builds: this test does not depend on the preceding campaign.
+      const poisonInstance="qa-poison-private-water",cleanInstance="qa-clean-private-water";
+      const buildA:CharacterBuild={...generateCharacter({level:13,classId:"cleric",seed:5281}),id:randomUUID(),ownerId:userA,name:"Clérigo QA veneno",
+        alignment:"NB",deityId:"pelor",domains:["domain:sun","domain:good"],bag:["waterskin","waterskin"],
+        inventoryInstances:[poisonInstance,cleanInstance].map(instanceId=>({instanceId,itemId:"waterskin",quantity:1,identified:true,origin:"starting" as const,rulesVersion:"srd-3.5-v1" as const})),
+        grimoire:{preparedSpells:{"0":["detect-poison","detect-poison"]}}};
+      const buildB:CharacterBuild={...generateCharacter({level:8,classId:"druid",seed:5282}),id:randomUUID(),ownerId:userB,name:"Druida QA veneno",
+        grimoire:{preparedSpells:{"0":["detect-poison"]}}};
+      await db.insert(schema.character).values([buildA,buildB].map(build=>({id:build.id,ownerId:build.ownerId!,name:build.name,raceId:build.raceId,classId:build.classId,level:build.level,xp:build.xp,build})));
+      const campaignId=await store.createCampaign(userA,randomUUID(),{characterId:buildA.id},{version:1,difficulty:"adventurer",startingLevel:13},{title:"Valdória QA Detectar Veneno",alias:"ClerigoVenenoQA"});
+      const exec=async(actor:string,command:Parameters<typeof store.executeCampaign>[1]["command"],key=randomUUID())=>{
+        const row=(await store.myCampaigns(actor)).find(r=>r.id===campaignId)!;
+        return store.executeCampaign(actor,{campaignId,sessionId:row.sessionId,expectedRevision:row.revision,key,command});
+      };
+      await exec(userA,{type:"invite",userId:userB});
+      const inv=(await store.myCampaigns(userB)).find(r=>r.id===campaignId)!;
+      await store.executeCampaign(userB,{campaignId,sessionId:null,expectedRevision:inv.revision,key:randomUUID(),command:{type:"accept",inviteId:inv.inviteId!,characterId:buildB.id}});
+      await exec(userA,{type:"open"});await exec(userB,{type:"join"});await exec(userA,{type:"roster",userIds:[userA,userB]});
+      await exec(userA,{type:"advance"});await exec(userA,{type:"advance"});
+      const restore=async()=>{
+        const [row]=await db.select().from(schema.campaign).where(eq(schema.campaign.id,campaignId));
+        const members=await db.select().from(schema.campaignMember).where(eq(schema.campaignMember.campaignId,campaignId));
+        return rules.restore(row!.snapshot,row!.revision,members);
+      };
+      const initial=await restore(),heroA=initial.party.find(h=>h.ownerId===userA)!,heroB=initial.party.find(h=>h.ownerId===userB)!;
+      const positive=`own-supply:${heroA.id}:${poisonInstance}`,negative=`own-supply:${heroA.id}:${cleanInstance}`;
+      const chapterId="ch09-passagem-inundada",stageId="aqueduct-arrival";
+      const priorIds=VALDORIA_CHAPTERS.slice(0,VALDORIA_CHAPTERS.findIndex(c=>c.id===chapterId)).map(c=>c.id);
+      const claimAt="2026-12-28T01:00:00.000Z";
+      const scene={...initial,phase:"chapter_scene" as const,activeChapterId:chapterId,activeCombat:null,activeCombatVision:null,checkpoint:null,
+        completedChapterIds:priorIds,claimedRewards:Object.fromEntries(priorIds.map(id=>[id,{chapterId:id,grantedAt:claimAt,storyXpEach:0,milestoneTitle:"QA sintético",clueItems:[]}])),
+        journeys:{...(initial.journeys??{}),[chapterId]:{chapterId,stageId,completed:false,completedStageIds:[],choices:{},events:[],encounterAttempts:{},rewards:{}}},revision:initial.revision+1};
+      // GM-authorized fixture facts only; all actual casts and receipts use executeCampaign.
+      const marked=recordAuthoritativeOwnSupplyContamination(recordAuthoritativeOwnSupplyContamination(scene,{heroId:heroA.id,targetId:positive,contaminations:["poisoned"]},claimAt),{heroId:heroA.id,targetId:negative,contaminations:[]},claimAt);
+      await db.update(schema.campaign).set({snapshot:rules.snapshot(marked),revision:marked.revision}).where(eq(schema.campaign.id,campaignId));
+      const option=(current:Awaited<ReturnType<typeof restore>>,heroId:string)=>listExplorationUtilitySpellOptions(current,heroId).find(o=>o.spellId==="detect-poison")!.preparedEntryId;
+      const before=await restore(),firstId=option(before,heroA.id),peerId=option(before,heroB.id),clock=before.journeyClock!.elapsedSeconds;
+      expect(firstId).not.toBe(peerId);
+      const cast=(preparedEntryId:string,targetId:string)=>({type:"utility-detect-poison" as const,preparedEntryId,targetId});
+      await expect(exec(userB,cast(firstId,positive))).rejects.toMatchObject({code:"invalid"});
+      await expect(exec(userB,cast(peerId,positive))).rejects.toMatchObject({code:"invalid"});
+      const denied=await restore();expect(denied.revision).toBe(before.revision);expect(denied.journeyClock?.elapsedSeconds).toBe(clock);
+      expect(denied.partyVitals?.[heroB.id]?.spentPreparedEntryIds??[]).toHaveLength(0);
+      const row=(await store.myCampaigns(userA)).find(r=>r.id===campaignId)!;
+      const key=randomUUID(),command=cast(firstId,positive);
+      const request={campaignId,sessionId:row.sessionId,expectedRevision:row.revision,key,command};
+      const receipt=await store.executeCampaign(userA,request);
+      expect(await store.executeCampaign(userA,request)).toEqual(receipt);
+      const first=await restore();expect(first.partyVitals?.[heroA.id]?.spentPreparedEntryIds).toEqual([firstId]);
+      expect(first.journeyClock?.elapsedSeconds).toBe(clock+6);
+      const ownerPositive=await store.readCampaign(userA,campaignId),peerPositive=await store.readCampaign(userB,campaignId);
+      expect(ownerPositive.progress.exploration?.utilitySpells?.journal.filter(j=>j.spellId==="detect-poison")).toHaveLength(1);
+      expect(JSON.stringify(ownerPositive.progress.exploration?.utilitySpells?.journal)).toContain("Presença de veneno");
+      expect(JSON.stringify(peerPositive)).not.toContain(positive);expect(JSON.stringify(peerPositive)).not.toContain(negative);
+      expect(JSON.stringify(peerPositive)).not.toContain("Presença de veneno");
+      expect(JSON.stringify(peerPositive.progress.journeyResources)).not.toContain("r1v2[");
+      await expect(exec(userA,command)).rejects.toMatchObject({code:"invalid"});
+      const secondId=option(first,heroA.id);expect(secondId).not.toBe(firstId);
+      await expect(store.executeCampaign(userA,{...request,key:randomUUID(),command:cast(secondId,negative)})).rejects.toMatchObject({code:"conflict"});
+      await exec(userA,cast(secondId,negative));
+      const reloaded=await restore();expect(reloaded.partyVitals?.[heroA.id]?.spentPreparedEntryIds).toEqual([firstId,secondId]);
+      expect(reloaded.partyVitals?.[heroB.id]?.spentPreparedEntryIds??[]).toHaveLength(0);
+      expect(reloaded.journeyClock?.elapsedSeconds).toBe(clock+12);
+      expect(reloaded.exploration?.utilitySpells?.journal.filter(j=>j.spellId==="detect-poison")).toHaveLength(2);
+      expect(reloaded.journeyResources?.ledger.filter(e=>e.key.startsWith("r1-util:dp-cast:"))).toHaveLength(2);
+      const ownerNegative=await store.readCampaign(userA,campaignId),peerNegative=await store.readCampaign(userB,campaignId);
+      expect(JSON.stringify(ownerNegative.progress.exploration?.utilitySpells?.journal)).toContain("Nenhum veneno detectado");
+      expect(JSON.stringify(peerNegative)).not.toContain(positive);expect(JSON.stringify(peerNegative)).not.toContain(negative);
+      expect(JSON.stringify(peerNegative)).not.toContain("Nenhum veneno detectado");
+      expect(JSON.stringify(peerNegative)).not.toContain("Presença de veneno");
+      const [globalA]=await db.select().from(schema.character).where(eq(schema.character.id,buildA.id));
+      expect(globalA!.build.inventoryInstances).toEqual(buildA.inventoryInstances);
+      expect(globalA!.build.grimoire).toEqual(buildA.grimoire);
     });
   },
 );

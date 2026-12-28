@@ -59,7 +59,7 @@ describe.skipIf(!QA_DB)("P7 Raio — authoritative Mesa PostgreSQL",()=>{
   // Authority belongs to the live campaign membership, not to the projected
   // roll's optional owner field or global character id. Only these known fixture
   // NPCs may be controlled by the GM; an unexpected actor fails the fixture.
-  const actorOwners=new Map([[w,p.id],[f,q.id]]);
+  const actorOwners=new Map<string,string>([[w,p.id],[f,q.id]]);
   const manualNpcIds=new Set(["qa-orc-1","qa-orc-2","qa-ray-npc","qa-ray-hidden","qa-ray-healer"]);
   const authorizedActorUser=(actorId:string):string=>{
     const owner=actorOwners.get(actorId);
