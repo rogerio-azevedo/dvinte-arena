@@ -66,6 +66,7 @@ if(mode==='seed'){
 const fixtures=JSON.parse(readFileSync(fixturePath,'utf8'));assert.deepEqual(fixtures.map(f=>f.width),[1280,390]);assert(fixtures.every(f=>[f.gm,f.owner,f.other].every(a=>a.email.endsWith('@example.invalid'))));
 const {remainingFlyFeet,previewFlightTo}=require('../lib/rules/combat/engine.ts');
 const {effectiveFlySpeedFeet,hasAntimagicSuppressionAt}=require('../lib/rules/flight.ts');
+const {combatantElevationFeet,isCombatantAirborne}=require('../lib/rules/terrain.ts');
 const get=(s,id)=>s.encounter.combat.combatants.find(c=>c.id===id);
 const effect=(c,id)=>c.activeEffects?.find(e=>e.effectSpecId==='spell:'+id);
 const spent=(c,id)=>c.preparedEntries.filter(e=>e.spellId===id&&e.spent).map(e=>e.entryId);
@@ -84,7 +85,7 @@ async function scenario(f,snap,execute,cast,fly){
  const amfReceipt=await cast(f.other.id,s,{type:'cast',actorId:f.other.heroId,spellId:'antimagic-field',targetId:f.other.heroId,preparedEntryId:f.amfEntry});
  s=await snap();b=assertHaste(s,f,true);assert.deepEqual(effect(b,'haste'),beforeHaste);assert.equal(b.flight.elevationFeet,5);assert(effect(get(s,f.other.heroId),'antimagic-field'));assert.deepEqual(spent(get(s,f.other.heroId),'antimagic-field'),[f.amfEntry]);assert.deepEqual(await execute(f.other.id,amfReceipt.wire),amfReceipt.receipt);assert.deepEqual((await snap()).encounter.combat,s.encounter.combat);
  s=await advanceTo(f,snap,execute,f.batId);b=assertHaste(s,f,true);assert.equal(remainingFlyFeet(s.encounter.combat,b),80);
- const landed=await fly(s,flyAction(s,f,0,'land'),'Pousar');s=await snap();b=assertHaste(s,f,true);assert.equal(b.flight.elevationFeet,0);assert(remainingFlyFeet(s.encounter.combat,b)<80);assert.deepEqual(await execute(f.gm.id,landed.wire),landed.receipt);assert.deepEqual((await snap()).encounter.combat,s.encounter.combat);await verifyGlobals(f);
+ const landed=await fly(s,flyAction(s,f,0,'land'),'Pousar');s=await snap();b=assertHaste(s,f,true);assert.equal(b.flight,undefined);assert.equal(combatantElevationFeet(s.encounter.combat.map,b),0);assert.equal(isCombatantAirborne(s.encounter.combat.map,b),false);assert(b.movedFeet>0);assert(remainingFlyFeet(s.encounter.combat,b)<80);assert.deepEqual(await execute(f.gm.id,landed.wire),landed.receipt);assert.deepEqual((await snap()).encounter.combat,s.encounter.combat);await verifyGlobals(f);
  console.log('PASS natural flight',f.width,'real C3 Haste/C6 AMF, 140→80 ft total flight budget, takeoff/landing, exact slots and replays');return s;
 }
 if(mode==='pg'){
