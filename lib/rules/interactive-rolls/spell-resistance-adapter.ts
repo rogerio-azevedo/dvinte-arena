@@ -237,6 +237,11 @@ export function collectInteractiveSpellSrPlan(
           if(!hasAntimagicSuppressionAt(state,target)) recordTarget(target,true);
         break;
       }
+      if(spell.id==="vigor-lesser"){
+        const target=focusFromAction??actor;
+        if(target.team===actor.team&&!target.hasNoConScore&&ctx.isLivingCureTarget(target)&&!hasAntimagicSuppressionAt(state,target))recordTarget(target,true);
+        break;
+      }
       const primaryTarget = focusFromAction ?? actor;
       if (effect.p1bMechanic === "spell-resistance") {
         recordTarget(primaryTarget, true);

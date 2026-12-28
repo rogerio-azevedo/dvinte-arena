@@ -114,8 +114,9 @@ export function p1bSingleTargetEligibilityError(
 ): string | null {
   switch (spell.id) {
     case "vigorous-circle":
+    case "vigor-lesser":
       return target.team === actor.team && !target.hasNoConScore && !hasCondition(target,"petrified") && isLivingCureTarget(target)
-        ? null : "Círculo Vigoroso exige criatura viva aliada elegível.";
+        ? null : `${spell.name} exige criatura viva aliada elegível.`;
     case "cure-light-wounds-mass":
     case "cure-moderate-wounds-mass":
     case "cure-serious-wounds-mass":

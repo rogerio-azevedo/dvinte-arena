@@ -831,6 +831,10 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
   },
   "finger-of-death":{kind:"instant-death",mechanic:"finger-of-death"},
   "power-word-kill":{kind:"instant-death",mechanic:"power-word-kill"},
+  "vigor-lesser": {
+    kind:"buff",effectId:"spell:vigor-lesser",label:"Vigor Menor",
+    baseRoundsPlusPerCl:{base:10,maxRounds:15},fastHealing:1,
+  },
   "vigorous-circle": {
     kind:"buff",effectId:"spell:vigorous-circle",label:"Círculo Vigoroso",
     baseRoundsPlusPerCl:{base:10,maxRounds:40},maxAlliesDivisor:2,allySpreadFeet:30,fastHealing:3,

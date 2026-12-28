@@ -32,6 +32,8 @@ export const SPELL_DOMAIN_ALIASES: Readonly<Record<string, string>> = {
   "cura-completa": "spell-heal",
   "greater-anyspell": "anyspell-greater",
   "greater-luminous-armor": "luminous-armor-greater",
+  "vigor-menor": "vigor-lesser",
+  "lesser-vigor": "vigor-lesser",
   "circulo-vigoroso": "vigorous-circle",
   "mass-lesser-vigor": "vigor-mass-lesser",
   espinhos: "spikes",

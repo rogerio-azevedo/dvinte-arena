@@ -304,6 +304,7 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
     "P7 runtime: cone 9 m, energia negativa, RM sem TR, afeta todos exceto conjurador, vivos vulneráveis; aplica fadiga instantânea não dissipável sem elevar fadigado a exausto. Recuperação por descanso/cura. Consulta até QA real.",
   "finger-of-death":"Morte instantânea ou 3d6+NC (máx. +25) em Fortitude bem-sucedida, RM e proteção contra morte. Motor comum com P3.",
   "power-word-kill":"Limiar de PV atuais validado somente na resolução após RM, sem TR; proteção contra morte e mental. Motor comum.",
+  "vigor-lesser": "SpC p.229: um vivo aliado no toque, Cura Acelerada 1 por 10+NC até 15 rodadas; RM, estabilização, não acumula. Consulta até QA real; fome/sede/asfixia e recusa voluntária exigem arbitragem.",
   "vigorous-circle": "Suplemento SpC p.229: escolha explícita de vivos aliados, RM inofensiva, cura acelerada por turno, sem acumular; natureza de fome/sede/asfixia e construto vivo exige arbitragem. Consulta até QA real.",
   "find-traps": "P8: bônus de intuição em Procurar armadilha marcada no catálogo Story; piloto Mesa GM com pré-buff pessoal e pedido individual de Procurar confirmado pelo Mestre na cena tática (CD/resultado secretos). Sem detecção automática, desarme ou Procurar genérico; Consulta até QA real da nova superfície.",
   regenerate: "P8 runtime: 3 rodadas completas consecutivas, cura 4d8+NC (máx. +35), contusão, fadiga e exaustão de aliado vivo. Anatomia depende de arbitragem; Consulta até QA real.",
@@ -481,7 +482,7 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
       ? ["lib/rules/spells/self-buffs-runtime.test.ts"]
       : ["daze-monster", "power-word-blind", "power-word-stun"].includes(canonical)
       ? ["lib/rules/spells/single-condition-spells.test.ts"]
-      : canonical === "vigorous-circle"
+      : canonical === "vigorous-circle" || canonical === "vigor-lesser"
       ? ["lib/rules/spells/vigorous-circle/runtime.test.ts"]
       : canonical === "find-traps"
       ? ["lib/campaign/exploration/exploration.test.ts"]

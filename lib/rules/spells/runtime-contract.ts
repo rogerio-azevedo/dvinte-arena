@@ -68,6 +68,7 @@ export const RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
   ...INSTANT_DEATH_SPELL_IDS.filter(id => !getPriorityVerifiedIngress(id)),
   ...SELF_UTILITY_SPELL_IDS,
   "vigorous-circle",
+  "vigor-lesser",
   "regenerate",
   "find-traps",
 ] as const;
@@ -235,7 +236,7 @@ export const P0_ALL_RUNTIME_SPELL_IDS: readonly string[] = [
       !P6_DAMAGE_SET.has(id) &&
       !P6_BUFFS_SET.has(id) &&
       !P6_DEFENSE_SET.has(id) &&
-      !P7_CONTROL_SET.has(id) && !isInstantDeathSpellId(id) && !isSelfUtilitySpellId(id) && id !== "vigorous-circle" && id !== "regenerate" && id !== "find-traps" && id !== "expeditious-retreat" && id !== "false-life" && id !== "daze-monster" && id !== "power-word-blind" && id !== "power-word-stun",
+      !P7_CONTROL_SET.has(id) && !isInstantDeathSpellId(id) && !isSelfUtilitySpellId(id) && id !== "vigorous-circle" && id !== "vigor-lesser" && id !== "regenerate" && id !== "find-traps" && id !== "expeditious-retreat" && id !== "false-life" && id !== "daze-monster" && id !== "power-word-blind" && id !== "power-word-stun",
   ),
   ...VISION_RUNTIME_SPELL_IDS,
   "polymorph",

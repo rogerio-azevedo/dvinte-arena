@@ -369,6 +369,12 @@ export const SPELLS: SpellDef[] = [
   ...P6_BUFFS_RUNTIME_SPELLS,
   ...P6_DEFENSE_RUNTIME_SPELLS,
   {
+    id:"vigor-lesser", name:"Vigor Menor", level:1, school:"conjuration", target:"ally",
+    rangeFeet:5, rangeSpec:{kind:"touch",baseFeet:5}, support:"reference",
+    description:"Cura Acelerada 1 por 10 + NC rodadas (máx. 15), uma criatura viva aliada no toque.",
+    classes:["cleric"],levelsByList:{cleric:1,druid:1},components:{verbal:true,somatic:true,material:false},
+  },
+  {
     id:"vigorous-circle", name:"Círculo Vigoroso", level:6, school:"conjuration", target:"ally",
     rangeFeet:20, rangeSpec:{kind:"fixed",baseFeet:20}, support:"reference",
     description:"Cura Acelerada 3, 10 + NC rodadas (máx. 40), 1 criatura viva a cada 2 NC.",

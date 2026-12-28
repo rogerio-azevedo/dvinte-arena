@@ -210,3 +210,67 @@ test("runtime rejects pairs beyond 30 ft even when each is within fixed 20 ft; o
  expect(get(a.id).activeEffects?.some(e=>e.effectSpecId==="spell:vigorous-circle")).toBe(true);
  expect(get(b.id).activeEffects?.some(e=>e.effectSpecId==="spell:vigorous-circle")).toBeFalsy();
 });
+
+test.each(["cleric","druid"] as const)("Vigor Menor %s: exact C1 to one dying ally, healing on their turn only, capped and no stack",classId=>{
+ const caster=combatantFromBuild(makeCasterBuild({id:"vl",classId,level:13,preparedSpells:{[classId+":1"]:["vigor-lesser","vigor-lesser"]}}),{x:4,y:4});
+ const a=makeAlly("a","Moribundo",{x:5,y:4},{hp:-6,conditions:["dying","unconscious"]});
+ const b=makeAlly("b","Outro",{x:4,y:5},{hp:30});
+ const undead=makeAlly("undead","Undead",{x:3,y:4},{hp:20,undead:true});
+ const distant=makeAlly("distant","Distante",{x:8,y:4},{hp:20});
+ let st=forceTurn(startCombat({seed:303,party:[caster,a,b,undead,distant],monsters:[makeEnemy("enemy","Enemy",{x:20,y:20})],map:OPEN_MAP}),caster.id);
+ const get=(id:string)=>st.combatants.find(x=>x.id===id)!;
+ const slots=get(caster.id).preparedEntries!.filter(e=>e.spellId==="vigor-lesser");
+ expect(slots).toHaveLength(2);expect(slots[0]).toMatchObject({circle:1,progressionId:classId,executable:true});
+ expect(getHonestCatalogSupportForSpell("vigor-lesser")).toBe("reference");
+ expect(isSpellRuntimeExecutable("vigor-lesser")).toBe(true);
+ expect(validateSceneBuffEntry(get(caster.id),slots[0])).not.toBeNull();
+ const legal=getLegalActions(st,caster.id).filter(x=>x.spellId==="vigor-lesser");
+ expect(legal.some(x=>x.targetId===a.id)).toBe(true);
+ expect(legal.some(x=>x.targetId===undead.id||x.targetId===distant.id)).toBe(false);
+ expect(()=>applyAction(st,{type:"cast",actorId:caster.id,spellId:"vigor-lesser",targetId:undead.id,preparedEntryId:slots[0].entryId})).toThrow();
+ expect(get(caster.id).preparedEntries!.some(e=>e.spent)).toBe(false);
+ st=applyAction(st,{type:"cast",actorId:caster.id,spellId:"vigor-lesser",targetId:a.id,preparedEntryId:slots[1].entryId});
+ expect(get(caster.id).preparedEntries!.filter(e=>e.spent).map(e=>e.entryId)).toEqual([slots[1].entryId]);
+ expect(get(a.id).activeEffects!.find(e=>e.effectSpecId==="spell:vigor-lesser")).toMatchObject({fastHealing:1,durationRounds:15,remainingRounds:15,casterLevel:13,sourceActorId:caster.id,dispellable:true});
+ expect(get(a.id).hp).toBe(-6);expect(get(b.id).activeEffects?.some(e=>e.effectSpecId==="spell:vigor-lesser")).toBeFalsy();
+ expect(activeEffectFastHealing(get(a.id),true)).toBe(0);
+ st=advanceUntilActorTurn(st,caster.id);
+ expect(get(a.id).hp).toBe(-5);expect(get(a.id).conditions).not.toContain("dying");expect(get(a.id).conditions).toContain("stable");
+ expect(get(b.id).hp).toBe(30);
+ get(a.id).activeEffects!.push({id:"strong",effectSpecId:"spell:vigorous-circle",appliedRound:st.round,remainingRounds:1,conditions:[],fastHealing:3});
+ expect(activeEffectFastHealing(get(a.id))).toBe(3);
+ for(let i=0;i<15;i++) st=advanceUntilActorTurn(st,caster.id);
+ expect(get(a.id).activeEffects?.some(e=>e.effectSpecId==="spell:vigor-lesser")).toBeFalsy();
+ const expiredHp=get(a.id).hp;
+ st=advanceUntilActorTurn(st,caster.id);expect(get(a.id).hp).toBe(expiredHp);
+});
+
+test("Vigor Menor C1 duration before cap, Extend allowed but Persistent touch blocked; exact P3 RM fail",()=>{
+ const caster=combatantFromBuild(makeCasterBuild({id:"vl",classId:"cleric",level:3,preparedSpells:{"cleric:1":["vigor-lesser","vigor-lesser"]}}),{x:4,y:4});
+ caster.ownerId="synthetic-owner";
+ const a=makeAlly("a","Resiste",{x:5,y:4},{hp:30,spellResistance:100});
+ let st=startCombat({seed:303,party:[caster,a],monsters:[makeEnemy("enemy","Enemy",{x:20,y:20})],map:OPEN_MAP,interactiveRolls:{enabled:true,nowMs:10000,defaultTimeoutMs:10000}});
+ while(st.interactiveRolls?.phase==="initiative"){
+   const req=st.interactiveRolls.pending.find(r=>r.status==="pending")!;
+   st=applyAction(st,{type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id},{rollResolutionSource:"manual",nowMs:10000});
+ }
+ st=forceTurn(st,caster.id);
+ const get=(id:string)=>st.combatants.find(x=>x.id===id)!;
+ const slots=get(caster.id).preparedEntries!.filter(x=>x.spellId==="vigor-lesser");
+ st=applyAction(st,{type:"cast",actorId:caster.id,spellId:"vigor-lesser",targetId:a.id,preparedEntryId:slots[0].entryId},{nowMs:11000});
+ expect(st.log.filter(e=>e.type==="spell-resistance")).toHaveLength(0);
+ const req=st.interactiveRolls!.pending.find(r=>r.kind==="spell-resistance")!;
+ expect(req).toBeTruthy();
+ st=applyAction(st,{type:"resolve-roll",actorId:caster.id,rollRequestId:req.id},{rollResolutionSource:"manual",rollResolvedByUserId:"synthetic-owner",nowMs:12000});
+ expect(st.log.filter(e=>e.type==="spell-resistance")).toHaveLength(1);
+ expect(get(caster.id).preparedEntries!.filter(x=>x.spent).map(x=>x.entryId)).toEqual([slots[0].entryId]);
+ expect(get(a.id).activeEffects?.some(e=>e.effectSpecId==="spell:vigor-lesser")).toBeFalsy();
+ const feats=["extend-spell","persistent-spell"];
+ expect(validateDurationMetamagic(feats,"vigor-lesser","extend-spell")).toBeNull();
+ expect(validateDurationMetamagic(feats,"vigor-lesser","persistent-spell")).not.toBeNull();
+ const other=combatantFromBuild(makeCasterBuild({id:"vl3",classId:"cleric",level:3,preparedSpells:{"cleric:1":["vigor-lesser"]}}),{x:4,y:4});
+ let local=forceTurn(startCombat({seed:303,party:[other],monsters:[makeEnemy("enemy","Enemy",{x:20,y:20})],map:OPEN_MAP}),other.id);
+ const entry=local.combatants.find(x=>x.id===other.id)!.preparedEntries!.find(x=>x.spellId==="vigor-lesser")!;
+ local=applyAction(local,{type:"cast",actorId:other.id,spellId:"vigor-lesser",targetId:other.id,preparedEntryId:entry.entryId});
+ expect(local.combatants.find(x=>x.id===other.id)!.activeEffects!.find(e=>e.effectSpecId==="spell:vigor-lesser")?.durationRounds).toBe(13);
+});

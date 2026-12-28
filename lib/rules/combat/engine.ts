@@ -6471,7 +6471,7 @@ function spellTargetEligibilityError(
     }
     return null;
   }
-  if (spell.id === "vigorous-circle") return p1bSingleTargetEligibilityError(actor,target,spell);
+  if (spell.id === "vigorous-circle" || spell.id === "vigor-lesser") return p1bSingleTargetEligibilityError(actor,target,spell);
   if (effect.kind === "p8-regenerate") {
     return target.team === actor.team && !target.hasNoConScore && isLivingCureTarget(target)
       ? null : "Regeneração exige um aliado vivo no toque.";
@@ -8715,6 +8715,11 @@ function resolveSpellEffect(
       recipients=checked.targets.filter(t=>!hasAntimagicSuppressionAt(state,actor)&&
         !hasAntimagicSuppressionAt(state,t)&&!spellResisted(state,castActor,t,rng,true,spell.id));
       if(!recipients.length) return;
+    } else if (spell.id === "vigor-lesser") {
+      if (p1bSingleTargetEligibilityError(actor,primaryTarget,spell) ||
+          hasAntimagicSuppressionAt(state,actor) || hasAntimagicSuppressionAt(state,primaryTarget) ||
+          spellResisted(state,castActor,primaryTarget,rng,true,spell.id)) return;
+      recipients=[primaryTarget];
     } else if (effect.maxAlliesDivisor) {
       const maxTargets = Math.max(1, Math.floor(cl / effect.maxAlliesDivisor));
       const spreadFeet = effect.allySpreadFeet ?? 30;
