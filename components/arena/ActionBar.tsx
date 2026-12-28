@@ -174,11 +174,16 @@ export function actorHasMagic(actor: Combatant | null): boolean {
   return actor.spellcasting !== "none" && spellSlots.some((slot) => slot.max > 0);
 }
 
+// These host-verified routes require an exact occurrence, even for targeting.
+const EXACT_PREPARED_TARGET_SPELLS = new Set(["ray-of-exhaustion", "touch-of-idiocy", "enervation"]);
+
 export interface ReadySpellEntry {
   id: string;
   /** Chave única da entrada (para Anyspell, usa `entryId` exato do slot de domínio). */
   entryKey?: string;
   preparedEntryId?: string;
+  /** Equivalent ordinary occurrences for an exact-target host route. */
+  exactPreparedGroupIds?: readonly string[];
   /** Ordinary self-cast requires choosing an occurrence before auto-casting. */
   explicitSelfSlot?: boolean;
   viaAnyspell?: AnyspellPreparationMeta;
@@ -267,6 +272,26 @@ export function readySpells(actor: Combatant | null): ReadySpellEntry[] {
               name: `${def.name} · ${source} ${entry.circle}º · ${list} (#${idx + 1})`,
               level: entry.circle, target: def.target, remaining: 1, spontaneous: false,
             });
+          }
+          continue;
+        }
+        if (EXACT_PREPARED_TARGET_SPELLS.has(id) && matchingNormalEntries.length > 0) {
+          // Group only equivalent ordinary occurrences; distinct list/circle or
+          // domain source must remain explicit. Anyspell/metamagic already have
+          // their own rows and never join this group.
+          const groups = new Map<string, typeof matchingNormalEntries>();
+          for (const entry of matchingNormalEntries) {
+            const key = JSON.stringify([entry.progressionId, entry.circle, entry.domainRestricted, entry.nativeDomainCircle ?? null]);
+            groups.set(key, [...(groups.get(key) ?? []), entry]);
+          }
+          for (const group of groups.values()) {
+            const first = group[0]!;
+            const source = first.domainRestricted ? "Domínio" : "Normal";
+            const list = SPELL_LIST_PT[first.progressionId] ?? first.progressionId;
+            entries.push({ id, entryKey: first.entryId,
+              exactPreparedGroupIds: group.map((e) => e.entryId),
+              name: groups.size > 1 ? `${def.name} · ${source} ${first.circle}º · ${list}` : def.name,
+              level: first.circle, target: def.target, remaining: group.length, spontaneous: false });
           }
           continue;
         }
@@ -1964,16 +1989,25 @@ export function ActionBar({
       ) : (
         <div className={phone ? "grid grid-cols-1 gap-2" : "grid grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] gap-2"}>
           {filteredSpells.map((spell) => {
+            const exactRoute = EXACT_PREPARED_TARGET_SPELLS.has(spell.id);
+            // An exact candidate must come from the host-provided legal list,
+            // not be synthesized from the grimoire or an unavailable action.
+            const exactIds = spell.exactPreparedGroupIds ?? (spell.preparedEntryId ? [spell.preparedEntryId] : []);
+            const exactLegal = exactRoute ? exactIds.find((entryId) => legal.some((action) =>
+              action.type === "cast" && !action.continueCast && action.actorId === actor?.id &&
+              action.spellId === spell.id && action.preparedEntryId === entryId &&
+              actor?.preparedEntries?.some((entry) => entry.entryId === entryId && entry.spellId === spell.id && entry.executable && !entry.spent),
+            )) : undefined;
             const selected =
               spellId === spell.id &&
-              (spell.preparedEntryId
+              (spell.exactPreparedGroupIds ? Boolean(spellEntryId && spell.exactPreparedGroupIds.includes(spellEntryId)) : spell.preparedEntryId
                 ? spellEntryId === spell.preparedEntryId || (!spell.explicitSelfSlot && !spellEntryId)
                 : !spellEntryId || Boolean(actor?.preparedEntries?.some((entry) =>
                     entry.entryId === spellEntryId && entry.spellId === spell.id &&
                     !entry.viaAnyspell && !entry.preparedMetamagic,
                   )));
             const isTransformSpell = spell.id === "polymorph" || spell.id === "draconic-polymorph";
-            const legalForSpell = isTransformSpell
+            const legalForSpell = exactRoute ? Boolean(exactLegal) : isTransformSpell
               ? polymorphActions.some((action) =>
                   action.transformationSource === spell.id &&
                   (spell.preparedEntryId
@@ -2040,7 +2074,7 @@ export function ActionBar({
               <button
                 key={spell.entryKey ?? spell.id}
                 type="button"
-                disabled={disabled}
+                disabled={disabled || (exactRoute && !legalForSpell)}
                 title={
                   unavailableReason
                     ? `${spell.name} — indisponível agora (${unavailableReason})`
@@ -2068,7 +2102,10 @@ export function ActionBar({
                     if (legalForSpell) setDrawer("transform");
                     return;
                   }
-                  if (spell.preparedEntryId) onSpell(spell.id, spell.preparedEntryId);
+                  if (exactRoute) {
+                    if (!exactLegal) return;
+                    onSpell(spell.id, exactLegal);
+                  } else if (spell.preparedEntryId) onSpell(spell.id, spell.preparedEntryId);
                   else onSpell(spell.id);
                   setDrawer(null);
                 }}
