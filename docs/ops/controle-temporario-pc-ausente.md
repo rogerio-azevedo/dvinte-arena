@@ -107,3 +107,64 @@ Pedido: botão na própria Mesa, por exemplo “IA assume meu personagem”, par
 - Não equivale à desconexão. Distinguir presença online de intenção voluntária; a lease não pode ser automaticamente revogada pelo heartbeat de uma aba que permanece aberta. Definir término explícito, timeout, pausa, retorno e regra de múltiplas abas. Reusar o motor/leases/opt-in/ACL existentes, sem conferir controle de outro personagem ou autorização MCP implícita.
 - A política conservadora de recursos segue ativa; autorização consciente, idempotência e auditoria. Reassumir de modo atômico sem turno duplicado, gasto repetido, rollback de ação já resolvida ou conflito com GM/AoO; garantir que o Mestre possa intervir conforme política.
 - Validar em Postgres descartável: opt-in, clique do dono, tentativa alheia negada, IA executando turno real, retorno sem duplo comando/revisão, SSE/reload/múltiplas abas, pausas, expiração, revogação e mobile. Esta extensão é proposta de UX não implementada; não altera o contrato atual ou permissões do Copiloto.
+
+## 7. Implementação A — Participação na Sessão, Ausência Total e Ordem de Integração (`feat/mesa-ausencia-total-2712`)
+
+**Escopo implementado nesta branch (sobre base `936b3629`):**
+- Separação entre decisão explícita de participação na sessão (`gm_session_participation`), presença instantânea (`gm_session_presence`) e concessão de controle por encontro (`gm_pc_control_lease`).
+- Abertura de sessão e gestão entre encontros/durante combate com os modos `available`, `absent_excluded` (**Seguir sem o personagem**, padrão para ausência total) e `absent_covered` (**Ausente com cobertura autorizada**, reutilizando `gm_manual` e `game_ai`).
+- Formação efetiva alimentando cena, criação de encontros, descanso, testes coletivos e cálculo comparativo de dificuldade (`effectiveDifficulty` vs `fullRosterDifficulty`), exigindo confirmação explícita de exclusão (`confirmExcludedHeroIds`) antes da próxima luta.
+- Exclusão adiada durante combate ativo (`deferred_after_run_id`): preserva iniciativa, alvos, efeitos e histórico da luta em curso; exclusão vale a partir do próximo encontro.
+- Chegada tardia (`late_arrival_detected_at`): notifica o Mestre no snapshot/SSE, encerra cobertura ativa (`absent_covered -> available` + `owner_returned`), oferece reinclusão segura fora de combate / próxima transição segura e reforço explícito auditado em combate (`reinforce_combat`).
+- Política de recompensas para ausentes (`settings.absenceRewardPolicy`) com distribuição auditada e imutável em `gm_settlement.distribution`, bloqueando liquidação não confirmada quando a campanha ainda não configurou regra (`409 ABSENCE_REWARD_POLICY_UNCONFIGURED`) e preservando registros já liquidados.
+
+### Migração exclusiva, colisão de `0033` (Anyspell/Grimório) e ordem de integração (expand-first)
+
+> **Atenção — Colisão de índice `0033` com a frente Anyspell/Grimório:** o arquivo original `drizzle/0033_gm_session_participation_absence.sql`, o snapshot `drizzle/meta/0033_snapshot.json` e a entrada `idx: 33` de `drizzle/meta/_journal.json` são mantidos **intactos nesta branch por enquanto**, aguardando a definição da coordenação sobre qual frente pousa primeiro na `main`.
+
+**Proposta de numeração e ordem de integração:**
+- **Caminho A (recomendado caso Anyspell/Grimório pouse primeiro na `main` como `0033`):**
+  1. `0033` — Anyspell/Grimório pousa primeiro na `main`.
+  2. `0034` — No rebase de `feat/mesa-ausencia-total-2712` sobre `main`, renumerar a migração de A para `drizzle/0034_gm_session_participation_absence.sql`, preservando integralmente o mesmo DDL estritamente aditivo (`gm_session_participation`, colunas `grant_origin`/`delegate_user_id`/`granted_by_user_id` em `gm_pc_control_lease` e `distribution` em `gm_settlement`), gerar `drizzle/meta/0034_snapshot.json` com `prevId` apontando para o `id` do `0033_snapshot.json` de Anyspell/Grimório e `when` estritamente monotônico (`0034.when > 0033.when`), e remover o antigo `0033_gm_session_participation_absence.sql`.
+  3. `0035` — Branch B (`feat/mesa-delegacao-colega-2712`), se demandar tabela própria de convites voluntários, encadeada sobre `0034_snapshot.json`.
+  4. Branch C (`feat/mcp-pc-ausente-2712`) sobre A+B (sem nova migração obrigatória, ou `0036` se demandar).
+- **Caminho B (alternativo caso Branch A pouse primeiro na `main` como `0033`):**
+  1. `0033` — `drizzle/0033_gm_session_participation_absence.sql` pousa sem renomeação.
+  2. `0034` — Frente Anyspell/Grimório faz rebase encadeando sobre `0033_snapshot.json`.
+  3. `0035` — Branch B encadeada sobre `0034_snapshot.json` (se precisar de DDL); Branch C sobre A+B.
+- **Portão obrigatório pós-renumeração (antes de merge/deploy):** validar upgrade incremental `0000..0032 -> 0033 -> 0034` em PostgreSQL descartável + suíte E2E de Anyspell/Grimório e de Participação/Ausência Total; aplicar sempre **expand-first** antes do deploy do código.
+
+| Ordem (base atual) | Artefato | Conteúdo | Compatibilidade |
+| --- | --- | --- | --- |
+| 1 | `drizzle/0033_gm_session_participation_absence.sql` (`when: 1798383648346`, `prevId: 436a3adc-58f8-4f6d-a2e8-9ece45e2b12b`; candidato a `0034_*` no Caminho A) | Cria `gm_session_participation`; adiciona colunas aditivas `grant_origin` (`DEFAULT 'punctual_absence' NOT NULL`), `delegate_user_id`, `granted_by_user_id` em `gm_pc_control_lease`; adiciona `distribution` (`jsonb`) anulável em `gm_settlement`. | 100% aditiva e compatível com `936b3629`. Aplicar **antes** do deploy do código de A (expand-first). Leituras toleram `42P01`/`42703` falhando fechado. |
+| 2 | Branch A (`feat/mesa-ausencia-total-2712`) | Integra antes de B e C (detém os arquivos compartilhados da Mesa: `gm-campaigns.ts`, `gm-campaign-prep.ts`, `pc-control.ts`, `types.ts`, `schemas.ts`, `projection.ts`, `store.ts`, `prep-store.ts`, `SessionTableClient.tsx`, `CampaignHubClient.tsx`, `GmSessionControlPanel.tsx`, `SessionWrapUpModal.tsx`, `MapRefPicker.tsx`). | Preserva 100% de `/pc-control`, `/presence`, `set_unit_control`, `gm_intervene` e todos os arquivos de delegação MCP de NPCs (`lib/game/gm-copilot/`, `lib/server/gm-copilot/`). |
+| 3 | Branch B (`feat/mesa-delegacao-colega-2712`) | Rebase sobre A após integração de A. Reusar `gm_pc_control_lease.grant_origin = 'voluntary_peer'`, `delegate_user_id` e `granted_by_user_id`, substituindo o guard `VOLUNTARY_PEER_NOT_INTEGRATED` em `resolveActorControl` (`lib/game/gm-campaign/pc-control.ts`) e montando o seletor de ator efetivo em `SessionTableClient.tsx` + projeção. Se B precisar de tabela própria de convites voluntários, gerar após o último índice da `main` (`0034_*` ou `0035_*`). | Zero conflito de diário quando serializado após A. |
+| 4 | Branch C (`feat/mcp-pc-ausente-2712`) | Rebase sobre A+B. Reusar `gm_pc_control_lease.grant_origin = 'absent_copilot'` + `authorized_client_id`/`authorized_grant_id`, substituindo o guard `COPILOT_PC_NOT_ENABLED` em `resolveActorControl` e conectando o novo escopo `session:combat:delegate:absent-player` sem alterar a delegação de NPCs (`PLAYER_HERO_DELEGATION_FORBIDDEN`). | Mantém `lib/server/gm-copilot/` isolado até homologação da fatia C. |
+
+### Rollback seguro
+- Desligar `GM_PC_TEMPORARY_CONTROL_ENABLED=false` bloqueia imediatamente novas coberturas (`absent_covered` e `/pc-control`) e impede execução de ações por leases ativas (`resolveActorControl`), mantendo **Seguir sem o personagem**, chegada tardia, reinclusão segura e política de recompensas funcionais sem nenhuma alteração destrutiva de banco.
+
+## 8. Integração Serial Mesa A + B + C (`qa/mesa-abc-2712` sobre `b743dd6f`)
+
+### Ordem final de migrations monotônicas (`0033+`) e coordenação com Anyspell/Grimório
+
+Com a decisão de integrar **Mesa A → B → C** antes da frente Anyspell/Grimório (`feat/mcp-grimoire-hold-guard-b2b-2612`), a cadeia oficial de migrations sobre `0032_mcp_character_grimoire` (`id: 436a3adc-58f8-4f6d-a2e8-9ece45e2b12b`, `when: 1798329343679`) fica:
+
+| Índice | Arquivo | `when` (journal) | `prevId` -> `id` | Conteúdo |
+| --- | --- | --- | --- | --- |
+| `0033` | `drizzle/0033_gm_session_participation_absence.sql` | `1798383648346` | `436a3adc...` -> `84d2d7e1-7985-4721-ab54-df7b30fbd8d3` | Mesa A: `gm_session_participation`, colunas aditivas em `gm_pc_control_lease` (`granted_by_user_id`, `delegate_user_id`, `grant_origin`) e `gm_settlement.distribution`. |
+| `0034` | `drizzle/0034_gm_peer_delegation.sql` | `1798397812436` | `84d2d7e1...` -> `49eb1410-e19e-4916-80f0-20b2b3c9f960` | Mesa B: 3 tabelas 100% aditivas (`gm_peer_delegation_invite`, `gm_peer_delegation_lease` com índice único parcial ativo por `(session_id, gm_hero_id)`, e `gm_peer_delegation_idempotency`). |
+| *(sem DDL)* | Mesa C (`session:combat:delegate:absent-player`) | — | — | Reutiliza `gm_pc_control_lease` (`controller = 'copilot'`, `grant_origin = 'absent_copilot'`, `authorized_client_id`, `authorized_grant_id`), `gm_member.absence_preference`, `gm_copilot_grant` e `oauth_consent`. |
+| **Futura (`0035`–`0039`)** | **Anyspell / Grimório (`006a459f`)** | `> 1798397812436` | `49eb1410...` -> (novos snapshots) | Ao fazer rebase sobre a `main` após A+B+C, renumerar `0033_mcp_grimoire_anyspell_mesa`..`0037_gm_wizard_inscription` para **`0035`..`0039`** encadeando `prevId` a partir de `0034_snapshot.json` (`49eb1410-e19e-4916-80f0-20b2b3c9f960`) com `when` estritamente monotônicos. |
+
+### Feature Flags independentes (todas Fail-Closed por padrão)
+- `GM_PC_TEMPORARY_CONTROL_ENABLED=false` — controla cobertura por ausência (A e base de C).
+- `GM_PEER_DELEGATION_ENABLED=false` — controla delegação voluntária entre colegas (B). Desligar bloqueia novas ofertas/aceites e execução delegada via `/peer-delegation` e `/commands`, mantendo retomada pelo dono (`reclaim`), devolução (`return`) e revogação pelo Mestre (`revoke`).
+- `MCP_ABSENT_PLAYER_COPILOT_ENABLED=false` — kill-switch independente para Copiloto MCP em PC ausente (C), exigindo cumulativamente `MCP_ENABLED=true`, `MCP_LIVE_SESSION_ENABLED=true`, `GM_PC_TEMPORARY_CONTROL_ENABLED=true`, política da campanha (`allowExternalCopilot`), opt-in prévio do dono (`allowExternalCopilot`), ausência confirmada e cliente OAuth com consentimento explícito em `session:combat:delegate:absent-player`. Desligar interrompe imediatamente as 3 tools MCP de PC ausente sem afetar `session:combat:delegate` (NPCs).
+
+
+### Homologação integrada — 27/12/2026, base main `5742a846`
+- Banco PostgreSQL local descartável: upgrade via journal 0000–0032 (33 entradas) → 0033/0034 (35 entradas) e instalação fresh 0000–0034 (35 entradas); `drizzle-kit check` aprovado. Não aplicar em produção sem aprovação específica das migrations. Anyspell/Grimório 0033–0037 continua separado; após Mesa, precisa renumerar 0035–0039 e validar cadeia.
+- Suíte geral 3.327 testes aprovados, 124 skips ambientais. PostgreSQL 25/25 nos suites Mesa ABC, participação, PC-control, MCP, grimório, P6/P7.
+- Chrome real quatro contextos 1280/390 via `scripts/mesa-abc-browser-e2e.mjs`, com presença, SSE, abertura e iniciativa, excluído fora do encontro, convite autenticado, clique no aceite mobile no painel Mesa, observador sem convite/lease, retomada pelo dono em desktop, reload sem lease e sem overflow. Ações delegadas, retorno tardio, distribuição de recompensas e escopo MCP foram exercitados em PG, não no browser por clique.
+- Toggle voluntário simples de IA pelo próprio jogador para pausa curta não integra o escopo A/B/C: fica como backlog separado. Piloto humano em produção ainda não realizado.

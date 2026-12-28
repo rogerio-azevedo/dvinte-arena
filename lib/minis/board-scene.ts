@@ -103,6 +103,7 @@ import {
 } from "./cloud-of-war";
 import { spawnPerceptionCueFx, type ActivePerceptionCueFx } from "./fx/perception-cues";
 import { CELL_VISION_CODE, type ViewerVisionProjection } from "@/lib/rules/vision";
+import { resolveBoardFlankedIds } from "./flanking-highlight";
 import type { EphemeralCueBroadcast, HeroSceneStance } from "@/lib/tabletop/scene";
 import {
   buildTerrainGeometry,
@@ -166,6 +167,8 @@ export interface BoardSceneProps {
   showEnemyHpNumbers?: boolean;
   /** Time do espectador atual (usado para exibir barra/números de PV de aliados e ocultar de adversários no PvP). */
   viewerTeam?: Team;
+  /** GM board receives authoritative combat, including hidden actors when authorized. */
+  flankingGmView?: boolean;
   /** Incrementado quando há snap de sincronização online (cancela walk em curso sem desmontar o WebGL). */
   resetEpoch?: number;
   selectedId?: string;
@@ -236,6 +239,7 @@ interface Mini {
   base: THREE.Mesh;
   ring: THREE.Mesh;
   turnRing: THREE.Mesh;
+  flankRing: THREE.Mesh;
   facingMark: THREE.Mesh;
   status: THREE.Sprite;
   radius: number;
@@ -270,6 +274,7 @@ const CONDITION_LABELS: Partial<Record<Condition, string>> = {
   sleeping: "DORMINDO",
   blinded: "CEGO",
   dazed: "ATURDIDO",
+  laughing: "GARGALHANDO",
   stunned: "ATORDOADO",
   rebuked: "REPREENDIDO",
   fatigued: "FATIGADO",
@@ -294,6 +299,7 @@ const CONDITION_PRIORITY: Condition[] = [
   "blinded",
   "stunned",
   "rebuked",
+  "laughing",
   "dazed",
   "grappled",
   "raging",
@@ -811,6 +817,7 @@ export class BoardScene {
     this.hemiLight.intensity = rig.hemiIntensity;
     this.keyLight.color.setHex(rig.keyColor);
     this.keyLight.intensity = rig.keyIntensity;
+    this.boardDice.setSceneKeyIntensity(rig.keyIntensity);
     if (scenery) {
       const group = new THREE.Group();
       this.boardGroup.add(group);
@@ -1450,30 +1457,39 @@ export class BoardScene {
       holder.add(ring);
 
       if (isChest) {
-        const chestBody = new THREE.Mesh(
-          new THREE.BoxGeometry(0.46, 0.28, 0.34),
-          new THREE.MeshStandardMaterial({
-            color: marker.looted ? 0x3b2d22 : 0x6e411d,
-            roughness: 0.7,
-            metalness: 0.18,
-          }),
-        );
-        chestBody.position.y = 0.16;
-        chestBody.castShadow = true;
-        chestBody.userData.markerId = marker.id;
-        const trim = new THREE.Mesh(
-          new THREE.BoxGeometry(0.48, 0.06, 0.36),
-          new THREE.MeshStandardMaterial({
-            color: accent,
-            emissive: marker.looted ? 0x000000 : accent,
-            emissiveIntensity: marker.looted ? 0 : 0.45,
-            roughness: 0.35,
-            metalness: 0.65,
-          }),
-        );
-        trim.position.y = 0.26;
-        trim.userData.markerId = marker.id;
-        holder.add(chestBody, trim);
+        const wood = new THREE.MeshStandardMaterial({
+          color: marker.looted ? 0x3b2d22 : 0x6e411d,
+          roughness: 0.7,
+        });
+        const brass = new THREE.MeshStandardMaterial({
+          color: accent,
+          emissive: accent,
+          emissiveIntensity: marker.looted ? 0 : 0.2,
+          roughness: 0.35,
+          metalness: 0.65,
+        });
+        const addChestPart = (
+          size: [number, number, number],
+          position: [number, number, number],
+          material: THREE.Material,
+        ) => {
+          const part = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
+          part.position.set(...position);
+          part.userData.markerId = marker.id;
+          part.castShadow = true;
+          holder.add(part);
+        };
+
+        addChestPart([0.54, 0.24, 0.38], [0, 0.14, 0], wood);
+        addChestPart([0.58, 0.05, 0.42], [0, 0.275, 0], brass);
+        addChestPart([0.52, 0.09, 0.36], [0, 0.335, 0], wood);
+        addChestPart([0.38, 0.035, 0.3], [0, 0.39, 0], wood);
+        for (const x of [-0.19, 0.19]) {
+          addChestPart([0.045, 0.24, 0.4], [x, 0.14, 0], brass);
+          addChestPart([0.045, 0.095, 0.37], [x, 0.34, 0], brass);
+        }
+        addChestPart([0.11, 0.11, 0.035], [0, 0.255, 0.211], brass);
+        addChestPart([0.025, 0.04, 0.012], [0, 0.25, 0.232], wood);
       } else {
         const crystal = new THREE.Mesh(
           new THREE.OctahedronGeometry(0.16, 0),
@@ -1732,6 +1748,17 @@ export class BoardScene {
     turnRing.position.y = 0.02;
     turnRing.visible = false;
 
+    // Independent, higher-radius orange halo: no replacement of team base,
+    // selected/turn/AoO ring or changes to hit testing.
+    const flankRing = new THREE.Mesh(
+      new THREE.TorusGeometry(radius * 1.38, 0.052, 8, 48),
+      new THREE.MeshBasicMaterial({ color: 0xff851b }),
+    );
+    flankRing.rotation.x = Math.PI / 2;
+    flankRing.position.y = 0.045;
+    flankRing.visible = false;
+    flankRing.raycast = () => {};
+
     const facingMark = new THREE.Mesh(
       new THREE.ConeGeometry(radius * 0.2, radius * 0.38, 3),
       new THREE.MeshStandardMaterial({
@@ -1767,7 +1794,7 @@ export class BoardScene {
     // Floating name/PV is decorative, never an occluding hit target.
     status.raycast = () => {};
 
-    root.add(base, ring, turnRing, facingMark, figure, status);
+    root.add(base, ring, turnRing, flankRing, facingMark, figure, status);
     root.traverse((child) => {
       child.userData.combatantId = combatant.id;
     });
@@ -1781,6 +1808,7 @@ export class BoardScene {
       base,
       ring,
       turnRing,
+      flankRing,
       facingMark,
       status,
       radius,
@@ -1842,6 +1870,10 @@ export class BoardScene {
     const oldTurnGeo = mini.turnRing.geometry;
     mini.turnRing.geometry = new THREE.TorusGeometry(radius * 1.15, 0.035, 10, 48);
     oldTurnGeo.dispose();
+
+    const oldFlankGeo = mini.flankRing.geometry;
+    mini.flankRing.geometry = new THREE.TorusGeometry(radius * 1.38, 0.052, 8, 48);
+    oldFlankGeo.dispose();
 
     const oldFacingGeo = mini.facingMark.geometry;
     mini.facingMark.geometry = new THREE.ConeGeometry(radius * 0.2, radius * 0.38, 3);
@@ -2034,7 +2066,7 @@ export class BoardScene {
         if (child.userData.fallbackTokenCaption) child.visible = !hide;
       });
     }
-    if (hide) mini.turnRing.visible = false;
+    if (hide) { mini.turnRing.visible = false; mini.flankRing.visible = false; }
     return hide;
   }
 
@@ -2301,6 +2333,7 @@ export class BoardScene {
     this.hemiLight.intensity = rig.hemiIntensity;
     this.keyLight.color.setHex(rig.keyColor);
     this.keyLight.intensity = rig.keyIntensity;
+    this.boardDice.setSceneKeyIntensity(rig.keyIntensity);
     if (this.gridMaterial) {
       this.gridMaterial.opacity = rig.gridOpacity;
     }
@@ -2414,6 +2447,18 @@ export class BoardScene {
           }
         }
       }
+    }
+    const flankedIds = this.props.sceneMode === "exploration"
+      ? new Set<string>()
+      : resolveBoardFlankedIds({
+          combat: this.props.combat, vision, viewerTeam,
+          gm: this.props.flankingGmView,
+          defeatedIds: this.props.defeatedVisualIds,
+          movingId: moving?.id,
+          renderedVisibleIds: new Set([...this.minis.values()].filter(mini => mini.root.visible).map(mini => mini.id)),
+        });
+    for (const mini of this.minis.values()) {
+      mini.flankRing.visible = flankedIds.has(mini.id) && mini.root.visible && !mini.fallen;
     }
     this.syncFlightOverlays();
   }
@@ -3617,6 +3662,7 @@ export class BoardScene {
     mini.legacyRigidLie = false;
     mini.postureToken += 1;
     mini.turnRing.visible = false;
+    mini.flankRing.visible = false;
     const refreshChrome = () => {
       // Fall may finish after a new state, perspective or a revival. Use the
       // current visual snapshot, not the captured permanentDeath flag.

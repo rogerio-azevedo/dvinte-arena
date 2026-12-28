@@ -3308,6 +3308,57 @@
     "specialPt": "A fighter may select Mounted Combat as one of his fighter bonus feats."
   },
   {
+    "id": "natural-bond",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "dvinte-variant",
+    "namePt": "Vínculo Natural",
+    "nameEn": "Natural Bond",
+    "aliases": [
+      "natural bond",
+      "vínculo natural"
+    ],
+    "tags": [
+      "talento",
+      "general",
+      "companheiro-animal",
+      "complete-adventurer",
+      "dvinte-variant"
+    ],
+    "source": {
+      "collection": "Suplemento D&D 3.5 — Complete Adventurer, p. 111 (regras mecânicas em texto próprio)",
+      "file": "lib/data/srd/feats.ts",
+      "anchor": "natural-bond",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "non-ogl-supplement-mechanics",
+      "oglStatus": "mechanics-only-non-ogl"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+3 no nível efetivo de Druida para o companheiro animal (limitado ao nível total do personagem).",
+    "descriptionPt": "Vínculo Natural (Complete Adventurer, p. 111). Soma +3 ao nível efetivo de Druida exclusivamente para determinar Dados de Vida bônus, armadura natural, bônus de Força/Destreza, truques bônus e habilidades especiais do companheiro animal, sem jamais ultrapassar o nível total de personagem (DV). Pré-requisito: habilidade de classe Companheiro Animal (Druida 1º nível ou Ranger 4º nível).",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "feat.natural-bond",
+    "relatedIds": [],
+    "kind": "feat",
+    "featType": "general",
+    "fighterBonus": false,
+    "repeatable": false,
+    "prerequisitesTextPt": "Habilidade de classe Companheiro Animal (Druida 1º nível ou Ranger 4º nível).",
+    "prerequisitesTextEn": "Animal companion class feature.",
+    "benefitPt": "Adicione +3 ao seu nível efetivo de Druida para calcular os benefícios de progressão do companheiro animal (DV bônus, armadura natural, FOR/DES, truques bônus e habilidades especiais), limitado ao seu nível total de personagem.",
+    "specialPt": "Aplicado após o ajuste de nível da espécie escolhida (ex.: Fleshraker −3 com Druida 8 / Metamorfo 5 sobe de nível efetivo 5 para 8, limitado ao total de 13 níveis). Não pode ser escolhido mais de uma vez e não é concedido gratuitamente."
+  },
+  {
     "id": "natural-spell",
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",

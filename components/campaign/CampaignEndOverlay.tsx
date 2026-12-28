@@ -14,7 +14,7 @@ import {
 } from "@/lib/campaign/post-combat-mimic";
 import type { DamageTally } from "@/lib/game/damage-meter";
 import type { CharacterBuild, CombatState } from "@/lib/rules/types";
-import { PartyResourcesPanel } from "./PartyResourcesPanel";
+import { PartyResourcesPanel, type PartyCompanionReturnActions } from "./PartyResourcesPanel";
 
 export interface CampaignVictoryNoticeProps {
   chapter: CampaignChapter;
@@ -36,6 +36,7 @@ export interface CampaignVictoryNoticeProps {
   onReturnOverview?: () => void;
   returnLabel?: string;
   onPrepareAction?: (action: OutOfCombatActionInput) => void;
+  companionReturnActions?: PartyCompanionReturnActions;
   controlledHeroId?: string | null;
   onOpenCamp?: () => void;
   prepFeedback?: string | null;
@@ -62,6 +63,7 @@ export function CampaignVictoryNotice({
   onReturnOverview,
   returnLabel = "Voltar à campanha",
   onPrepareAction,
+  companionReturnActions,
   controlledHeroId = null,
   onOpenCamp,
   prepFeedback,
@@ -362,6 +364,7 @@ export function CampaignVictoryNotice({
               lastFeedback={prepFeedback}
               error={prepError}
               onPrepareAction={onPrepareAction}
+              companionReturnActions={companionReturnActions}
               onOpenCamp={onOpenCamp}
             />
           )}
@@ -406,6 +409,7 @@ export function CampaignEndOverlay({
   onRestartCheckpoint,
   onReturnOverview,
   onPrepareAction,
+  companionReturnActions,
   onOpenCamp,
   prepFeedback,
   prepError,
@@ -424,6 +428,7 @@ export function CampaignEndOverlay({
   onRestartCheckpoint: () => void;
   onReturnOverview: () => void;
   onPrepareAction?: (action: OutOfCombatActionInput) => void;
+  companionReturnActions?: PartyCompanionReturnActions;
   onOpenCamp?: () => void;
   prepFeedback?: string | null;
   prepError?: string | null;
@@ -448,6 +453,7 @@ export function CampaignEndOverlay({
           onCompleteChapter={onCompleteChapter}
           onReturnOverview={onReturnOverview}
           onPrepareAction={onPrepareAction}
+          companionReturnActions={companionReturnActions}
           onOpenCamp={onOpenCamp}
           prepFeedback={prepFeedback}
           prepError={prepError}

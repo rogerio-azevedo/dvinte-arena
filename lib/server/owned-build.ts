@@ -6,7 +6,9 @@ import type { CharacterBuild } from "@/lib/rules/types";
 import { buildContainsSandboxArtifacts } from "./arena-sandbox/snapshot";
 import { logArenaSandboxEvent } from "./arena-sandbox/telemetry";
 import { ownsCharacter } from "./character-owner";
+import { reconcileActiveCompanionsVitalsInTx } from "./companions/store";
 import { lockGlobalCharacterTx } from "./economy-locks";
+import { checkMcpCharacterActiveStateTx } from "./mcp-character-active-state";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -73,6 +75,7 @@ export async function updateOwnedBuild(
   change: (
     current: CharacterBuild,
   ) => { ok: true; build: CharacterBuild } | { ok: false; error: string; status?: number },
+  options?: { globalCheckpointOnly?: boolean },
 ): Promise<OwnedBuildResult> {
   if (isSandboxInstanceId(id)) {
     logArenaSandboxEvent({
@@ -116,6 +119,12 @@ export async function updateOwnedBuild(
     if (!ownsCharacter(row.ownerId, userId)) {
       return { ok: false, error: "Este personagem pertence a outra conta", status: 403 };
     }
+    if (options?.globalCheckpointOnly) {
+      const activeState = await checkMcpCharacterActiveStateTx(tx, { contextType: "global", characterId: id });
+      if (!activeState.canModifyNow) {
+        return { ok: false, error: activeState.blockedReason ?? "Aguarde checkpoint seguro.", status: 409 };
+      }
+    }
     const result = change({ ...row.build, id: row.id, ownerId: row.ownerId });
     if (!result.ok) return { ok: false, error: result.error, status: result.status ?? 400 };
     const next: CharacterBuild = { ...result.build, id: row.id, ownerId: userId };
@@ -131,7 +140,16 @@ export async function updateOwnedBuild(
         status: 403,
       };
     }
-    await writeBuildAndSnapshot(tx, next);
+    if (options?.globalCheckpointOnly) {
+      await tx.update(character).set({ build: next, updatedAt: new Date() }).where(eq(character.id, id));
+    } else {
+      await writeBuildAndSnapshot(tx, next);
+    }
+    await reconcileActiveCompanionsVitalsInTx(tx, {
+      ownerContext: "character",
+      ownerEntityId: next.id,
+      ownerBuild: next,
+    });
     return { ok: true, character: next };
   });
 }

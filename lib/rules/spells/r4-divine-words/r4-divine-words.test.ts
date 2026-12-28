@@ -1528,3 +1528,206 @@ it("R4 independent review: frozen Will bonus, missing host snapshot and tampered
   });
   expect(result.status).toBe("invalid-resolution-input");
 });
+
+describe("R4-A — Família completa: surdez natural, oposições 4 descritores, subtipos MM 3.5 e projeção", () => {
+  it("surdez natural do conjurador exige gate verbal 20%; verbalDeafnessGateResolved preserva audição real do autoalvo", () => {
+    const naturalDeafPending = planDivineWordCast(
+      makeSyntheticRequest({
+        spellId: "holy-word",
+        caster: makeSyntheticCaster({
+          alignment: "N",
+          deity: { status: "no-deity" },
+          canHear: false,
+          isDeafened: false,
+        }),
+      }),
+    );
+    expect(naturalDeafPending.status).toBe("requires-adjudication");
+    expect(naturalDeafPending.issues.some((i) => i.code === "verbal-deafness-check-pending")).toBe(true);
+
+    // Estado auditivo desconhecido nunca pode ser pulado mesmo com verbalDeafnessGateResolved: true
+    const unknownStillPending = planDivineWordCast(
+      makeSyntheticRequest({
+        spellId: "holy-word",
+        caster: makeSyntheticCaster({
+          isDeafened: "unknown",
+          verbalDeafnessGateResolved: true,
+        }),
+      }),
+    );
+    expect(unknownStillPending.status).toBe("requires-adjudication");
+
+    // Com gate verbal resolvido pelo host: Holy Word/Word of Chaos isentam o próprio conjurador surdo;
+    // Blasphemy/Dictum continuam afetando o conjurador surdo não alinhado.
+    for (const [spellId, expectSelfAffected] of [
+      ["holy-word", false],
+      ["word-of-chaos", false],
+      ["blasphemy", true],
+      ["dictum", true],
+    ] as const) {
+      const plan = planDivineWordCast(
+        makeSyntheticRequest({
+          spellId,
+          caster: makeSyntheticCaster({
+            alignment: "N",
+            deity: { status: "no-deity" },
+            effectiveCasterLevel: 15,
+            hitDice: 15,
+            canHear: false,
+            isDeafened: true,
+            verbalDeafnessGateResolved: true,
+          }),
+          targets: [],
+        }),
+      );
+      expect(plan.status).toBe("ready-for-resolution");
+      const self = plan.targets.find((t) => t.isCasterSelf)!;
+      expect(self.status).toBe(expectSelfAffected ? "eligible-for-resolution" : "unaffected");
+      if (!expectSelfAffected) {
+        expect(self.mainPackageStatus).toBe("blocked-by-hearing");
+      }
+    }
+  });
+
+  it("cobre oposições de clérigo/divindade e subtipos de tendência MM 3.5 nas 4 palavras", () => {
+    const oppositions: ReadonlyArray<{
+      spellId: DivineWordSpellId;
+      neutralCleric: "NB" | "LN" | "CN";
+      opposedDeity: "CB" | "LM" | "LB";
+      matchingTargetWithOpposedSubtype: { alignment: "LB" | "LM" | "CB"; subtype: "chaotic" | "evil" | "good" | "lawful" };
+      legalCaster: "LB" | "LM" | "CB";
+    }> = [
+      { spellId: "dictum", neutralCleric: "NB", opposedDeity: "CB", legalCaster: "LB", matchingTargetWithOpposedSubtype: { alignment: "LB", subtype: "chaotic" } },
+      { spellId: "holy-word", neutralCleric: "LN", opposedDeity: "LM", legalCaster: "LB", matchingTargetWithOpposedSubtype: { alignment: "LB", subtype: "evil" } },
+      { spellId: "blasphemy", neutralCleric: "LN", opposedDeity: "LB", legalCaster: "LM", matchingTargetWithOpposedSubtype: { alignment: "LM", subtype: "good" } },
+      { spellId: "word-of-chaos", neutralCleric: "NB", opposedDeity: "LB", legalCaster: "CB", matchingTargetWithOpposedSubtype: { alignment: "CB", subtype: "lawful" } },
+    ];
+
+    for (const c of oppositions) {
+      const blocked = planDivineWordCast(
+        makeSyntheticRequest({
+          spellId: c.spellId,
+          caster: makeSyntheticCaster({
+            alignment: c.neutralCleric,
+            deity: { status: "worships-deity", alignment: c.opposedDeity },
+          }),
+        }),
+      );
+      expect(blocked.status).toBe("blocked");
+      expect(blocked.issues.some((i) => i.code === "deity-alignment-opposed-to-descriptor")).toBe(true);
+
+      const subtypeHit = planDivineWordCast(
+        makeSyntheticRequest({
+          spellId: c.spellId,
+          caster: makeSyntheticCaster({
+            alignment: c.legalCaster,
+            deity: { status: "worships-deity", alignment: c.legalCaster },
+            effectiveCasterLevel: 15,
+          }),
+          targets: [
+            makeSyntheticTarget({
+              actorId: "opposed-subtype",
+              alignment: c.matchingTargetWithOpposedSubtype.alignment,
+              subtypes: [c.matchingTargetWithOpposedSubtype.subtype],
+              hitDice: 15,
+            }),
+          ],
+        }),
+      );
+      expect(subtypeHit.status).toBe("ready-for-resolution");
+      expect(subtypeHit.targets.find((t) => t.actorId === "opposed-subtype")?.status).toBe(
+        "eligible-for-resolution",
+      );
+    }
+  });
+
+  it("alvo surdo extraplanar com RM em Holy Word e Word of Chaos: RM governa banimento sem efeitos principais", () => {
+    for (const [spellId, casterAlign, targetAlign] of [
+      ["holy-word", "LB", "CM"],
+      ["word-of-chaos", "CB", "LM"],
+    ] as const) {
+      const plan = planDivineWordCast(
+        makeSyntheticRequest({
+          spellId,
+          caster: makeSyntheticCaster({
+            alignment: casterAlign,
+            deity: { status: "worships-deity", alignment: casterAlign },
+            effectiveCasterLevel: 15,
+            spellSaveDc: 22,
+          }),
+          targets: [
+            makeSyntheticTarget({
+              actorId: "deaf-fiend",
+              alignment: targetAlign,
+              hitDice: 12,
+              creatureType: "outsider",
+              homePlaneId: "lower-plane",
+              canHear: false,
+              isDeafened: true,
+              spellResistance: { kind: "value", value: 25 },
+              willSaveBonus: 8,
+            }),
+          ],
+        }),
+      );
+      expect(plan.status).toBe("ready-for-resolution");
+      expect(plan.phasePlan.phase1SpellResistance).toHaveLength(1);
+      expect(plan.phasePlan.phase2BanishmentWillSaves).toHaveLength(1);
+      expect(plan.phasePlan.phase3VariableRolls).toHaveLength(0);
+
+      const resisted = resolveDivineWordProposal(plan, {
+        srRolls: { "sr:deaf-fiend": { naturalD20: 5 } }, // 5 + 15 = 20 < 25
+      });
+      expect(resisted.status).toBe("resolved-proposal");
+      expect(resisted.targets.find((t) => t.actorId === "deaf-fiend")?.banishment.status).toBe("resisted-by-sr");
+
+      const banished = resolveDivineWordProposal(plan, {
+        srRolls: { "sr:deaf-fiend": { naturalD20: 15 } }, // 15 + 15 = 30 >= 25
+        banishmentWillSaves: { "will-banish:deaf-fiend": { naturalD20: 10 } }, // 10 + 8 - 4 = 14 < 22
+      });
+      expect(banished.status).toBe("resolved-proposal");
+      const out = banished.targets.find((t) => t.actorId === "deaf-fiend")!;
+      expect(out.mainEffects).toHaveLength(0);
+      expect(out.banishment.status).toBe("banished-in-proposal");
+    }
+  });
+
+  it("projeção privada é idêntica com e sem alvo oculto nas 4 palavras divinas", () => {
+    for (const [spellId, casterAlign, targetAlign] of [
+      ["dictum", "LB", "CN"],
+      ["holy-word", "LB", "LM"],
+      ["blasphemy", "LM", "NB"],
+      ["word-of-chaos", "CB", "LN"],
+    ] as const) {
+      const visible = makeSyntheticTarget({
+        actorId: "visible-1",
+        alignment: targetAlign,
+        hitDice: 15,
+        perception: { knownToCaster: true, publicLabelPt: "Adversário" },
+      });
+      const hidden = makeSyntheticTarget({
+        actorId: "hidden-1",
+        alignment: targetAlign,
+        hitDice: undefined,
+        perception: { knownToCaster: false },
+      });
+      const baseCaster = makeSyntheticCaster({
+        alignment: casterAlign,
+        deity: { status: "worships-deity", alignment: casterAlign },
+        effectiveCasterLevel: 15,
+      });
+      const clean = planDivineWordCast(makeSyntheticRequest({ spellId, caster: baseCaster, targets: [visible] }));
+      const withHidden = planDivineWordCast(makeSyntheticRequest({ spellId, caster: baseCaster, targets: [visible, hidden] }));
+      expect(clean.status).toBe("ready-for-resolution");
+      expect(withHidden.status).toBe("requires-adjudication");
+      for (const audience of ["caster-player", "observer-player"] as const) {
+        expect(projectDivineWordProposalForAudience(clean, audience)).toEqual(
+          projectDivineWordProposalForAudience(withHidden, audience),
+        );
+        expect(projectDivineWordResolutionForAudience(resolveDivineWordProposal(clean), audience)).toEqual(
+          projectDivineWordResolutionForAudience(resolveDivineWordProposal(withHidden), audience),
+        );
+      }
+    }
+  });
+});

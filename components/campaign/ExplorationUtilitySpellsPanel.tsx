@@ -7,6 +7,7 @@ import {
   canUseExplorationUtilitySpells,
   cancelExplorationDetectMagic,
   castExplorationPurifyFood,
+  castExplorationDetectPoison,
   evaluateExplorationReadMagic,
   expireExplorationUtilityRolls,
   listExplorationUtilitySpellOptions,
@@ -31,6 +32,7 @@ export type UtilityCoopCommand = Extract<
   | { type: "utility-read-magic-start" }
   | { type: "utility-read-magic-evaluate" }
   | { type: "utility-purify-food" }
+  | { type: "utility-detect-poison" }
   | { type: "utility-resolve-roll" }
 >;
 
@@ -210,6 +212,7 @@ export function ExplorationUtilitySpellsPanel({
   const [selectedInscriptionId, setSelectedInscriptionId] = useState<string>("");
   const [explicitRuneConfirm, setExplicitRuneConfirm] = useState(false);
   const [selectedSupplyId, setSelectedSupplyId] = useState<string>("");
+  const [selectedPoisonTargetId,setSelectedPoisonTargetId]=useState("");
   const [allowPartialVolume, setAllowPartialVolume] = useState(true);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [localBusy, setLocalBusy] = useState(false);
@@ -244,6 +247,8 @@ export function ExplorationUtilitySpellsPanel({
   const detectOpt = spellOptions.find((o) => o.spellId === "detect-magic");
   const readOpt = spellOptions.find((o) => o.spellId === "read-magic");
   const purifyOpt = spellOptions.find((o) => o.spellId === "purify-food-and-drink");
+  const poisonOpt=spellOptions.find(o=>o.spellId==="detect-poison");
+  const poisonTarget=projection.purifyTargets.find(t=>t.targetId===selectedPoisonTargetId);
 
   const adaptedPendingRolls = useMemo(
     () => projection.pendingRolls.map(adaptUtilityRollForPrompt),
@@ -812,6 +817,25 @@ export function ExplorationUtilitySpellsPanel({
                 </button>
               </div>
             </article>
+            {poisonOpt && (
+              <article className="space-y-3 rounded-xl border border-[#3a2a1c] bg-[#120c09] p-3.5">
+                <h3 className="text-sm font-semibold text-[#f3e6d0]">Detectar Veneno</h3>
+                <p className="text-xs text-[#b9a48a]">Piloto de exploração: verifica presença de veneno em suprimento conhecido. Tipo exato, criaturas e alvos sem fatos modelados exigem o Mestre. {poisonOpt.costLabelPt}.</p>
+                <label htmlFor="r1-poison-target" className="block text-xs text-[#b9a48a]">Suprimento a examinar</label>
+                <select id="r1-poison-target" value={poisonTarget?.targetId??""} onChange={e=>setSelectedPoisonTargetId(e.target.value)}
+                  className="min-h-[40px] w-full rounded-lg border border-[#3a2a1c] bg-[#1a120e] px-2.5 py-1.5 text-xs text-[#f3e6d0]">
+                  <option value="">Escolher suprimento</option>
+                  {projection.purifyTargets.map(t=><option key={t.targetId} value={t.targetId}>{t.labelPt}</option>)}
+                </select>
+                {poisonOpt.blockedReasonPt&&<p className="text-xs text-[#e08a7a]">{poisonOpt.blockedReasonPt}</p>}
+                <button type="button" disabled={busy||!activeHero||!poisonOpt.eligible||!poisonTarget}
+                  onClick={()=>{if(!activeHero||!poisonTarget)return;const cmd={preparedEntryId:poisonOpt.preparedEntryId,targetId:poisonTarget.targetId};
+                    void runSoloOrCoop({type:"utility-detect-poison",...cmd},current=>castExplorationDetectPoison(current,{heroId:activeHero.id,...cmd}).save);}}
+                  className="min-h-[42px] w-full rounded-full bg-[#c45c26] px-4 py-2 text-xs font-semibold text-white disabled:bg-[#2a1f18] disabled:text-[#8f7b65]">
+                  Conjurar Detectar Veneno
+                </button>
+              </article>
+            )}
           </div>
 
           {projection.manualAdjudications.length > 0 && (

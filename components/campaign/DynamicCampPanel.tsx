@@ -14,6 +14,7 @@ import {
 import {
   getChapterCampContext,
   getDynamicCampEventById,
+  resolveDynamicCampSceneImageUrl,
 } from "@/lib/campaign/dynamic-camp-catalog";
 import type { GrimoireSyncPreview } from "@/lib/campaign/grimoire-sync";
 import {
@@ -34,7 +35,7 @@ import {
 } from "@/lib/rules/interactive-rolls";
 import type { CombatAction, CombatState } from "@/lib/rules/types";
 import type { ViewerVisionProjection } from "@/lib/rules/vision";
-import { PartyResourcesPanel } from "./PartyResourcesPanel";
+import { PartyResourcesPanel, type PartyCompanionReturnActions } from "./PartyResourcesPanel";
 
 export interface DynamicCampPanelProps {
   mode: "solo" | "coop";
@@ -65,6 +66,7 @@ export interface DynamicCampPanelProps {
   onResumeRest: () => void;
   onCloseCamp: () => void;
   onPrepareAction?: (action: OutOfCombatActionInput) => void;
+  companionReturnActions?: PartyCompanionReturnActions;
   grimoireSyncPreviews?: Record<string, GrimoireSyncPreview>;
   onSyncGrimoire?: (heroId: string, expectedSourceRevision: number) => void;
   onRefreshGrimoirePreview?: () => void;
@@ -97,6 +99,7 @@ export function DynamicCampPanel({
   onResumeRest,
   onCloseCamp,
   onPrepareAction,
+  companionReturnActions,
   grimoireSyncPreviews,
   onSyncGrimoire,
   onRefreshGrimoirePreview,
@@ -272,7 +275,7 @@ export function DynamicCampPanel({
         <div className="relative aspect-[21/9] w-full bg-[#120d0a]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={revealedEvent?.sceneImageUrl ?? camp.sceneImageUrl}
+            src={resolveDynamicCampSceneImageUrl(camp, revealedEvent)}
             alt={revealedEvent?.titlePt ?? camp.locationLabelPt}
             className="h-full w-full object-cover"
           />
@@ -755,7 +758,9 @@ export function DynamicCampPanel({
         controlledHeroId={mode === "coop" ? controlledHeroId : null}
         busy={busy}
         lastFeedback={prepFeedback}
+        error={error}
         onPrepareAction={canPrepareNow ? onPrepareAction : undefined}
+        companionReturnActions={canPrepareNow ? companionReturnActions : undefined}
         grimoireSyncPreviews={grimoireSyncPreviews}
         onSyncGrimoire={onSyncGrimoire}
         onRefreshGrimoirePreview={onRefreshGrimoirePreview}

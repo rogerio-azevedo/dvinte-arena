@@ -1,3 +1,4 @@
+import {isInvisibleInCombat} from "@/lib/rules/spells/invisibility-purge/runtime";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
 import { glitterdustHidePenalty } from "@/lib/rules/spells/p2-rules";
 import { createHash } from "node:crypto";
@@ -28,7 +29,6 @@ import {
   computeObserverVision,
   getVisionOpaqueWalls,
   isTargetPreciselyDetected,
-  isCombatantInvisible,
   type LightSource,
   type VisionObserver,
 } from "@/lib/rules/vision";
@@ -579,7 +579,7 @@ export function buildDelegatedPerceptionProjection(params: {
     if (visibilityPolicy === "combatant_perception") {
       visible = Boolean(observer && visualGrid && isTargetPreciselyDetected({
         map, observer, visualProjection: { enabled: true, width: map.width, height: map.height, cells: visualGrid },
-        target: { position: c.position, size: c.size, elevationFeet: combatantElevationFeet(map, c), invisible: isCombatantInvisible(c,visionMagicSuppressedAt(combat,c)) },
+        target: { position: c.position, size: c.size, elevationFeet: combatantElevationFeet(map, c), invisible: isInvisibleInCombat(combat,c) },
         gmOverride, stealth: c.team !== actor.team ? stealthedUnits[c.id] : undefined,
         spotBonus: abilityModifier(effectiveAbilityScore(actor, "wis")),
         combat,
@@ -703,14 +703,14 @@ export function filterLegalActionsByPerception(
 ): CombatAction[] {
   if (perception.visibilityPolicy === "gm_tactical") {
     return legalActions.filter(
-      (action) => action.type !== "convert-cleric-cure" && action.type !== "convert-cleric-inflict",
+      (action) => action.type !== "convert-cleric-cure" && action.type !== "convert-cleric-inflict" && action.spellId!=="enervation",
     );
   }
   return legalActions.filter((action) => {
     if (action.type === "convert-cleric-cure" || action.type === "convert-cleric-inflict") return false; // MCP ainda não aceita origem exata de preparo.
     // Destruição parcial de mortos-vivos depende da lista completa de candidatos.
     // Não permita que o botão sem targetId sinalize presença/força de criatura oculta.
-    if (action.type === "turn-undead" || action.type === "greater-turn-undead") return false;
+    if (action.type === "turn-undead" || action.type === "greater-turn-undead" || action.spellId==="enervation") return false;
     if (action.targetId && action.targetId !== actorId) {
       if (!perception.perceivedCombatantIds.has(action.targetId)) {
         return false;

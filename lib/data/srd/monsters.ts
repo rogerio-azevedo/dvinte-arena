@@ -1,5 +1,6 @@
 import rows from "./srd-monsters.json";
 import type { MonsterDef } from "./monster-def";
+import { WAR_TROLL } from "./war-troll";
 import { applyCuratedMonsterOverlay } from "./monster-abilities";
 import { monsterNamePt } from "./monster-names-pt";
 import { parseSrdMonster, slugifyMonsterName } from "./parse-srd-monster";
@@ -27,6 +28,7 @@ const ALIAS_NAMES: Record<string, string> = {
 };
 
 const CUSTOM_MONSTERS: MonsterDef[] = [
+  WAR_TROLL,
   {
     id: "human-warrior",
     hitDice: "1d8",
@@ -202,7 +204,7 @@ const CUSTOM_MONSTERS: MonsterDef[] = [
     armorClassText: "20 (+4 Dex, +6 natural), touch 14, flat-footed 16",
     reachText: "5 ft.",
     fullAttackText: "2 claws +6 melee (1d6+3 plus poison) and bite +1 melee (1d6+1) and tail +1 melee (1d6+1 plus poison)",
-    specialAttacksText: "Poison (claws and tail, Fort DC 14, 1d6 Dex), Leaping pounce, Rake (1d6+1 plus poison)",
+    specialAttacksText: "Poison (claws and tail, Fort DC 14, 1d6 Dex initial/secondary), Leaping pounce, Rake (+2 melee, 1d6+2)",
     specialQualitiesText: "Low-light vision, scent",
   },
   {

@@ -481,6 +481,16 @@ describe("Modo História · Companheiro Animal (Fleshraker Dino, Solo + Coop, Jo
     );
     expect(naturalRested[0]!.vitals.conditions).not.toContain("fatigued");
 
+    // Exaustão instantânea precisa sobreviver ao reload e not automatically heal.
+    const exhaustedSave = structuredClone(reloadedMid);
+    exhaustedSave.companions![0]!.vitals.conditions = ["exhausted"];
+    const exhaustedReload = parseCampaignSave(JSON.stringify(exhaustedSave)).save;
+    expect(exhaustedReload.companions![0]!.vitals.conditions).toContain("exhausted");
+    const exhaustedRest = restStoryCompanions(exhaustedReload.companions, exhaustedReload.party, {mode: "natural-8h"}, NOW)!;
+    expect(exhaustedRest[0]!.vitals.conditions).not.toContain("exhausted");
+    expect(exhaustedRest[0]!.vitals.conditions).toContain("fatigued");
+    expect(restStoryCompanions(exhaustedRest, exhaustedReload.party, {mode: "natural-8h"}, NOW)![0]!.vitals.conditions).not.toContain("fatigued");
+
     // Final de capítulo sozinho não concede descanso gratuito.
     save = finishChapterScreen(reloadedMid, NOW);
     expect(save.companions![0]!.vitals.currentHp).toBe(initialMaxHp - 9);

@@ -1,5 +1,6 @@
 "use client";
 
+import { tokenLabel } from "@/lib/minis/personal";
 import { CharacterAvatar } from "@/components/CharacterAvatar";
 import { TokenPreview } from "@/components/TokenPreview";
 import { DEITY_CAUSE_ID, FEATS, getCatalogItem, getClericDomain, getDeity } from "@/lib/data/srd";
@@ -267,7 +268,7 @@ export function ReviewStep({
           </p>
           <p className="text-[#b9a48a]">
             <strong className="text-[#d4a054]">Miniatura 3D:</strong>{" "}
-            {selectedToken?.label ?? tokenId}
+            {selectedToken?.label ?? tokenLabel(tokenId)}
           </p>
           <p className="text-[#9b866e]">
             {abilityMethod === "rolled-4d6"

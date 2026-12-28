@@ -2936,6 +2936,103 @@
     }
   },
   {
+    "id": "daze-monster",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Pasmar Monstro",
+    "nameEn": "Daze Monster",
+    "aliases": [
+      "daze monster",
+      "pasmar monstro"
+    ],
+    "tags": [
+      "magia",
+      "enchantment",
+      "mind-affecting",
+      "circulo-2"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-d-e.md",
+      "anchor": "daze-monster",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Criatura viva de até 6 DV fica pasma por 1 rodada. Vontade anula, RM Sim.",
+    "descriptionPt": "Pasmar Monstro (Encantamento [Afeta a Mente]). Tempo: 1 ação padrão. Alcance: Médio (30 m + 3 m/nível). Duração: 1 round. Teste de resistência: Vontade anula. RM: Sim. Criatura viva de até 6 DV fica pasma por 1 rodada. Vontade anula, RM Sim.",
+    "descriptionEn": "This spell functions like daze, but daze monster can affect any one living creature of any type. Creatures of 7 or more HD are not affected.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Combate testado no motor; browser/PG, exploração e antimagia contínua pendentes.",
+    "effectRef": "spell.enchantment.daze-monster",
+    "relatedIds": [
+      "daze"
+    ],
+    "kind": "spell",
+    "school": "enchantment",
+    "subschool": "compulsion",
+    "descriptors": [
+      "mind-affecting"
+    ],
+    "levelsByList": {
+      "bard": 2,
+      "sorcerer": 2,
+      "wizard": 2
+    },
+    "baseSpellId": "daze",
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": true,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "medium",
+      "baseFeet": 100,
+      "perLevelFeet": 10,
+      "stepLevels": 1,
+      "textPt": "Médio (30 m + 3 m/nível)"
+    },
+    "targeting": {
+      "kind": "target",
+      "textPt": "One living creature of 6 HD or less"
+    },
+    "duration": {
+      "kind": "rounds",
+      "perLevel": false,
+      "dismissible": false,
+      "textPt": "1 round"
+    },
+    "savingThrow": {
+      "save": "will",
+      "effect": "negates",
+      "textPt": "Vontade anula"
+    },
+    "spellResistance": {
+      "applies": true,
+      "textPt": "Sim"
+    },
+    "legacyCombat": {
+      "target": "enemy",
+      "rangeFeet": 100
+    }
+  },
+  {
     "id": "dispel-magic",
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",
@@ -3466,6 +3563,182 @@
       "rangeFeet": 400,
       "shape": "burst",
       "radiusFeet": 20
+    }
+  },
+  {
+    "id": "expeditious-retreat",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Recuo Acelerado",
+    "nameEn": "Expeditious Retreat",
+    "aliases": [
+      "expeditious retreat",
+      "recuo acelerado"
+    ],
+    "tags": [
+      "magia",
+      "transmutation",
+      "circulo-1"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-d-e.md",
+      "anchor": "expeditious-retreat",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+30 pés de melhoria ao deslocamento terrestre, 1 min/NC. Não altera voo ou outros deslocamentos.",
+    "descriptionPt": "Recuo Acelerado (Transmutação). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 min./level (D). Teste de resistência: Nenhum. RM: Não. +30 pés de melhoria ao deslocamento terrestre, 1 min/NC. Não altera voo ou outros deslocamentos.",
+    "descriptionEn": "This spell increases your base land speed by 30 feet. (This adjustment is treated as an enhancement bonus.) There is no effect on other modes of movement, such as burrow, climb, fly, or swim. As with any effect that increases your speed, this spell affects your jumping distance (see the Jump skill).",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Combate testado no motor; homologação browser/PG, exploração e antimagia pendentes.",
+    "effectRef": "spell.transmutation.expeditious-retreat",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "transmutation",
+    "descriptors": [],
+    "levelsByList": {
+      "bard": 1,
+      "sorcerer": 1,
+      "wizard": 1
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "personal",
+      "baseFeet": 0,
+      "textPt": "Pessoal"
+    },
+    "targeting": {
+      "kind": "self",
+      "textPt": "Você"
+    },
+    "duration": {
+      "kind": "minutes",
+      "perLevel": true,
+      "dismissible": true,
+      "textPt": "1 min./level (D)"
+    },
+    "savingThrow": {
+      "save": "none",
+      "effect": "none",
+      "textPt": "Nenhum"
+    },
+    "spellResistance": {
+      "applies": false,
+      "textPt": "Não"
+    },
+    "legacyCombat": {
+      "target": "self",
+      "rangeFeet": 0
+    }
+  },
+  {
+    "id": "false-life",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Vitalidade Ilusória",
+    "nameEn": "False Life",
+    "aliases": [
+      "false life",
+      "vitalidade ilusória"
+    ],
+    "tags": [
+      "magia",
+      "necromancy",
+      "circulo-2"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-f-g.md",
+      "anchor": "false-life",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d10 + NC (máx. +10) PV temporários, 1 hora/NC ou até consumo. Não cura PV reais.",
+    "descriptionPt": "Vitalidade Ilusória (Necromancia). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 hour/level or until discharged; see text. Teste de resistência: Nenhum. RM: Não. 1d10 + NC (máx. +10) PV temporários, 1 hora/NC ou até consumo. Não cura PV reais.",
+    "descriptionEn": "You harness the power of unlife to grant yourself a limited ability to avoid death. While this spell is in effect, you gain temporary hit points equal to 1d10 +1 per caster level (maximum +10). Material Component: A small amount of alcohol or distilled spirits, which you use to trace certain sigils on your body during casting. These sigils cannot be seen once the alcohol or spirits evaporate.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Combate testado no motor; homologação browser/PG, exploração e antimagia pendentes.",
+    "effectRef": "spell.necromancy.false-life",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "necromancy",
+    "descriptors": [],
+    "levelsByList": {
+      "sorcerer": 2,
+      "wizard": 2,
+      "assassin": 3
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": true,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "personal",
+      "baseFeet": 0,
+      "textPt": "Pessoal"
+    },
+    "targeting": {
+      "kind": "self",
+      "textPt": "Você"
+    },
+    "duration": {
+      "kind": "hours",
+      "perLevel": true,
+      "dismissible": false,
+      "textPt": "1 hour/level or until discharged; see text"
+    },
+    "savingThrow": {
+      "save": "none",
+      "effect": "none",
+      "textPt": "Nenhum"
+    },
+    "spellResistance": {
+      "applies": false,
+      "textPt": "Não"
+    },
+    "legacyCombat": {
+      "target": "self",
+      "rangeFeet": 0
     }
   },
   {
@@ -6818,6 +7091,194 @@
     "bonuses": []
   },
   {
+    "id": "power-word-blind",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Palavra de Poder: Cegar",
+    "nameEn": "Power Word Blind",
+    "aliases": [
+      "power word blind",
+      "palavra de poder: cegar"
+    ],
+    "tags": [
+      "magia",
+      "enchantment",
+      "mind-affecting",
+      "circulo-7"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-p-r.md",
+      "anchor": "power-word-blind",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Cegueira: até 50 PV permanente, 51–100 por 1d4+1 minutos, 101–200 por 1d4+1 rodadas. RM Sim, sem TR.",
+    "descriptionPt": "Palavra de Poder: Cegar (Encantamento [Afeta a Mente]). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: See text. Teste de resistência: Nenhum. RM: Sim. Cegueira: até 50 PV permanente, 51–100 por 1d4+1 minutos, 101–200 por 1d4+1 rodadas. RM Sim, sem TR.",
+    "descriptionEn": "You utter a single word of power that causes one creature of your choice to become blinded, whether the creature can hear the word or not. The duration of the spell depends on the target’s current hit point total. Any creature that currently has 201 or more hit points is unaffected by power word blind.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Combate testado no motor; browser/PG, exploração e antimagia contínua pendentes.",
+    "effectRef": "spell.enchantment.power-word-blind",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "enchantment",
+    "subschool": "compulsion",
+    "descriptors": [
+      "mind-affecting"
+    ],
+    "levelsByList": {
+      "sorcerer": 7,
+      "wizard": 7,
+      "domain:war": 7
+    },
+    "components": {
+      "verbal": true,
+      "somatic": false,
+      "material": false,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "close",
+      "baseFeet": 25,
+      "perLevelFeet": 5,
+      "stepLevels": 2,
+      "textPt": "Curto (7,5 m + 1,5 m/2 níveis)"
+    },
+    "targeting": {
+      "kind": "target",
+      "textPt": "One creature with 200 hp or less"
+    },
+    "duration": {
+      "kind": "special",
+      "perLevel": false,
+      "dismissible": false,
+      "textPt": "See text"
+    },
+    "savingThrow": {
+      "save": "none",
+      "effect": "none",
+      "textPt": "Nenhum"
+    },
+    "spellResistance": {
+      "applies": true,
+      "textPt": "Sim"
+    },
+    "legacyCombat": {
+      "target": "enemy",
+      "rangeFeet": 25
+    }
+  },
+  {
+    "id": "power-word-stun",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Palavra de Poder: Atordoar",
+    "nameEn": "Power Word Stun",
+    "aliases": [
+      "power word stun",
+      "palavra de poder: atordoar"
+    ],
+    "tags": [
+      "magia",
+      "enchantment",
+      "mind-affecting",
+      "circulo-8"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-p-r.md",
+      "anchor": "power-word-stun",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Atordoamento: até 50 PV 4d4 rodadas, 51–100 2d4, 101–150 1d4. RM Sim, sem TR.",
+    "descriptionPt": "Palavra de Poder: Atordoar (Encantamento [Afeta a Mente]). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: See text. Teste de resistência: Nenhum. RM: Sim. Atordoamento: até 50 PV 4d4 rodadas, 51–100 2d4, 101–150 1d4. RM Sim, sem TR.",
+    "descriptionEn": "You utter a single word of power that instantly causes one creature of your choice to become stunned, whether the creature can hear the word or not. The duration of the spell depends on the target’s current hit point total. Any creature that currently has 151 or more hit points is unaffected by power word stun.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Combate testado no motor; browser/PG, exploração e antimagia contínua pendentes.",
+    "effectRef": "spell.enchantment.power-word-stun",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "enchantment",
+    "subschool": "compulsion",
+    "descriptors": [
+      "mind-affecting"
+    ],
+    "levelsByList": {
+      "sorcerer": 8,
+      "wizard": 8,
+      "domain:war": 8
+    },
+    "components": {
+      "verbal": true,
+      "somatic": false,
+      "material": false,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "close",
+      "baseFeet": 25,
+      "perLevelFeet": 5,
+      "stepLevels": 2,
+      "textPt": "Curto (7,5 m + 1,5 m/2 níveis)"
+    },
+    "targeting": {
+      "kind": "target",
+      "textPt": "One creature with 150 hp or less"
+    },
+    "duration": {
+      "kind": "special",
+      "perLevel": false,
+      "dismissible": false,
+      "textPt": "See text"
+    },
+    "savingThrow": {
+      "save": "none",
+      "effect": "none",
+      "textPt": "Nenhum"
+    },
+    "spellResistance": {
+      "applies": true,
+      "textPt": "Sim"
+    },
+    "legacyCombat": {
+      "target": "enemy",
+      "rangeFeet": 25
+    }
+  },
+  {
     "id": "prayer",
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",
@@ -7865,6 +8326,89 @@
       "amountCp": 100
     },
     "weightLb": 10,
+    "bonuses": []
+  },
+  {
+    "id": "scimitar",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Cimitarra",
+    "nameEn": "Scimitar",
+    "aliases": [
+      "scimitar",
+      "cimitarra"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#scimitar",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 (corte), corpo a corpo, crítico 18–20/×2.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d6 (Pequeno 1d4), crítico 18–20/×2.",
+    "descriptionEn": "Scimitar: martial one-handed weapon. Cost 15 gp; Dmg (S) 1d4; Dmg (M) 1d6; Critical 18–20/x2; Range —; Weight 4 lb.; Type Slashing.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "one-handed",
+    "damageBySize": {
+      "tiny": "1d3",
+      "small": "1d4",
+      "medium": "1d6",
+      "large": "1d8"
+    },
+    "damageTypes": [
+      "slashing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 18,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 4,
+    "price": {
+      "kind": "priced",
+      "amountCp": 1500
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
     "bonuses": []
   },
   {

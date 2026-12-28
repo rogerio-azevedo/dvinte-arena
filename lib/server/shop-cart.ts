@@ -1,32 +1,24 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { checkMcpCharacterActiveStateTx, type McpCharacterActiveState } from "./mcp-character-active-state";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { hydrateLegacyInventory } from "@/lib/data/compendium/adapters";
 import { COMPENDIUM_RULES_VERSION } from "@/lib/data/compendium/legal";
 import { findCompendiumEntry } from "@/lib/data/compendium/query";
 import {
   SpecialMaterialIdSchema,
-  type ArmorEntry,
   type EconomyLedgerEntry,
   type InventoryItemInstance,
   type SupportLevel,
 } from "@/lib/data/compendium/schema";
 import { db } from "@/lib/db/client";
 import {
-  arena,
-  arenaParticipant,
-  campaign,
-  campaignEvent,
-  campaignMember,
-  campaignSession,
   character,
   gmArtifactInstance,
   gmCampaign,
-  gmEncounterRun,
   gmHero,
   gmHeroShopPermission,
   gmMember,
-  gmSession,
   mcpCampaignHeroGrant,
   mcpCharacterGrant,
   mcpShopCartQuote,
@@ -50,6 +42,10 @@ import {
 import { totalCharacterLevel } from "@/lib/game/multiclass";
 import { formatCp } from "@/lib/game/shop";
 import type { CharacterBuild, EquipSlot, GearKey } from "@/lib/rules/types";
+import {
+  druidMetalEquipmentError,
+  WILD_PROPERTY_ID,
+} from "@/lib/rules/wild-shape-equipment";
 import {
   applyEconomyCommand,
   DEFAULT_SHOP_POLICY,
@@ -348,25 +344,12 @@ function slotValue(build: CharacterBuild, slot: EquipSlot): string | null {
   return build.gear?.[slot as GearKey] ?? null;
 }
 
-function isDruidBuild(build: CharacterBuild): boolean {
-  if (build.classId === "druid") return true;
-  return Boolean(build.classes?.some((c) => c.classId === "druid" && c.level > 0));
-}
-
 function checkDruidMetalArmorRestriction(
   build: CharacterBuild,
   itemId: string,
   instance?: InventoryItemInstance,
 ): string | null {
-  if (!isDruidBuild(build)) return null;
-  const materialId = instance?.composition?.materialId;
-  if (materialId === "dragonhide" || materialId === "darkwood") return null;
-  const baseId = instance?.composition?.baseId ?? instance?.resolved?.baseId ?? itemId;
-  const armorEntry = findCompendiumEntry(baseId, "armor") as ArmorEntry | null;
-  if (armorEntry && armorEntry.materialBase === "metal") {
-    return `Druidas não podem vestir armadura metálica (${armorEntry.namePt}). Use armadura não metálica ou forjada em couro de dragão (dragonhide).`;
-  }
-  return null;
+  return druidMetalEquipmentError(build, itemId, instance);
 }
 
 function lookupCatalogMeta(itemId: string): {
@@ -567,8 +550,8 @@ export function simulateCharacterShopCart(
       const firstInst = newInstances[0];
       const meta = lookupCatalogMeta(entry.itemId);
       const effectiveSupport: SupportLevel =
-        op.action === "compose-buy" && op.specialAbilityIds.includes("ability-prot-wild")
-          ? "reference"
+        op.action === "compose-buy" && op.specialAbilityIds.includes(WILD_PROPERTY_ID)
+          ? "automated"
           : (firstInst?.resolved?.support ?? meta.support);
 
       if (effectiveSupport === "reference" || effectiveSupport === "manual") {
@@ -580,9 +563,9 @@ export function simulateCharacterShopCart(
           `${entry.labelPt} possui suporte parcial ("partial"): ${meta.limitationsPt ?? SHOP_SUPPORT_DESCRIPTIONS.partial}`,
         );
       }
-      if (op.action === "compose-buy" && op.specialAbilityIds.includes("ability-prot-wild")) {
+      if (op.action === "compose-buy" && op.specialAbilityIds.includes(WILD_PROPERTY_ID)) {
         warnings.push(
-          "A propriedade Wild (+3) é 'reference' no motor atual: durante Forma Selvagem, a preservação de CA da armadura/escudo exige arbitragem do Mestre.",
+          "Propriedade Wild (+3 equiv., SRD 3.5) automatizada na Forma Selvagem: preserva apenas o bônus de armadura/escudo e aprimoramento (sem penalidade de armadura nem limite de DES); demais propriedades e itens permanecem fundidos.",
         );
       }
 
@@ -1102,222 +1085,25 @@ export function assertCharacterNonEconomyInvariants(
   }
 }
 
-export interface ActiveStateCheckResult {
-  canModifyNow: boolean;
-  hasActiveCombat: boolean;
-  hasActiveSession: boolean;
-  blockedCode?: "ACTIVE_COMBAT_BLOCKED" | "ACTIVE_SESSION_BLOCKED";
-  blockedReason?: string;
-  nextEntryNotice: string;
-}
+export type ActiveStateCheckResult = Omit<McpCharacterActiveState, "sessionSnapshot">;
 
-/**
- * Verifica se a ficha alvo possui combate ou sessão ativa em andamento.
- * - NUNCA aplica `.limit()` antes de filtrar pelo personagem/contexto no SQL.
- * - Verifica TODAS as arenas persistentes ativas, TODAS as campanhas/sessões de
- *   História Coop (incluindo heróis clonados via `companionSources` / `campaign_event`)
- *   e TODAS as sessões/encontros ativos da Mesa (`gm_session` / `gm_encounter_run`).
- * - Exige checkpoint seguro antes de aplicar compras/equipamento via MCP e nunca altera
- *   snapshots de saves/sandbox/combate retroativamente.
- */
+/** Loja e grimório consultam o mesmo guard canônico, na transação da escrita. */
 export async function checkActiveStateForShopTx(
   tx: CopilotDbTx,
   params:
     | { contextType: "global"; characterId: string }
     | { contextType: "gm_hero"; campaignId: string; heroId: string },
 ): Promise<ActiveStateCheckResult> {
-  if (params.contextType === "global") {
-    // 1. Arenas persistentes ativas (filtro completo no SQL antes do limit(1))
-    const [blockingArena] = await tx
-      .select({
-        arenaId: arena.id,
-        mode: arena.mode,
-      })
-      .from(arenaParticipant)
-      .innerJoin(arena, eq(arena.id, arenaParticipant.arenaId))
-      .where(
-        and(
-          eq(arena.status, "active"),
-          ne(arena.progressionPolicy, "sandbox"),
-          or(
-            eq(arenaParticipant.characterId, params.characterId),
-            eq(arenaParticipant.sourceCharacterId, params.characterId),
-          ),
-        ),
-      )
-      .limit(1);
-
-    if (blockingArena) {
-      return {
-        canModifyNow: false,
-        hasActiveCombat: true,
-        hasActiveSession: false,
-        blockedCode: "ACTIVE_COMBAT_BLOCKED",
-        blockedReason:
-          "Este personagem global possui um combate ativo na Arena. Conclua o combate ou atinja um checkpoint seguro antes de comprar/equipar via MCP; snapshots ativos não são alterados retroativamente.",
-        nextEntryNotice:
-          "Após concluir o combate atual, compras/equipamento na ficha global entram em vigor na próxima entrada.",
-      };
-    }
-
-    // Predicado SQL que vincula o personagem global a uma campanha de História Coop:
-    // - diretamente em `campaign_member.hero->>'id'`
-    // - via mapa de origem clonada `campaign.snapshot->'companionSources'`
-    // - via histórico de entrada/aceite em `campaign_event`
-    const coopCharacterMatchSql = sql`(
-      (${campaignMember.hero}->>'id' = ${params.characterId})
-      OR EXISTS (
-        SELECT 1
-        FROM jsonb_each_text(COALESCE(${campaign.snapshot}->'companionSources', '{}'::jsonb)) AS kv(hero_id, source_char_id)
-        WHERE kv.source_char_id = ${params.characterId}
-      )
-      OR EXISTS (
-        SELECT 1
-        FROM ${campaignEvent} ce
-        WHERE ce.campaign_id = ${campaign.id}
-          AND (
-            ce.command->>'characterId' = ${params.characterId}
-            OR ce.command->'action'->>'characterId' = ${params.characterId}
-          )
-      )
-    )`;
-
-    // 2. Combate ativo em qualquer campanha de História Coop vinculada a este personagem
-    const [activeCoopCombat] = await tx
-      .select({ campaignId: campaign.id })
-      .from(campaign)
-      .leftJoin(campaignMember, eq(campaignMember.campaignId, campaign.id))
-      .where(
-        and(
-          sql`${campaign.snapshot}->>'phase' = 'combat'`,
-          sql`${campaign.snapshot}->'activeCombat'->>'status' = 'active'`,
-          coopCharacterMatchSql,
-        ),
-      )
-      .limit(1);
-
-    if (activeCoopCombat) {
-      return {
-        canModifyNow: false,
-        hasActiveCombat: true,
-        hasActiveSession: true,
-        blockedCode: "ACTIVE_COMBAT_BLOCKED",
-        blockedReason:
-          "Este personagem global está em combate ativo no Modo História Coop. Conclua o combate e feche a sessão (checkpoint seguro) antes de comprar/equipar via MCP.",
-        nextEntryNotice:
-          "Alterações na ficha global valem apenas para a próxima entrada; saves/combates em andamento permanecem intactos.",
-      };
-    }
-
-    // 3. Sessão aberta em qualquer campanha de História Coop vinculada a este personagem (sem limit prematuro)
-    const [openCoopSession] = await tx
-      .select({ sessionId: campaignSession.id })
-      .from(campaignSession)
-      .innerJoin(campaign, eq(campaign.id, campaignSession.campaignId))
-      .leftJoin(campaignMember, eq(campaignMember.campaignId, campaign.id))
-      .where(and(isNull(campaignSession.closedAt), coopCharacterMatchSql))
-      .limit(1);
-
-    if (openCoopSession) {
-      return {
-        canModifyNow: false,
-        hasActiveCombat: false,
-        hasActiveSession: true,
-        blockedCode: "ACTIVE_SESSION_BLOCKED",
-        blockedReason:
-          "Este personagem global está em uma sessão aberta do Modo História Coop. Feche a sessão (checkpoint seguro) antes de comprar/equipar via MCP; saves em andamento não recebem escrita retroativa.",
-        nextEntryNotice:
-          "Alterações na ficha global valem apenas para a próxima entrada; saves/sandbox já criados permanecem intactos.",
-      };
-    }
-
-    return {
-      canModifyNow: true,
-      hasActiveCombat: false,
-      hasActiveSession: false,
-      nextEntryNotice:
-        "Alterações atualizam exclusivamente a ficha global e valem para a próxima entrada em Arena/História; saves existentes, Arena Sandbox e campanhas da Mesa permanecem 100% isolados.",
-    };
-  }
-
-  // gm_hero: verifica TODAS as sessões abertas, encontros ativos e arenas persistentes vinculadas
-  const openSessions = await tx
-    .select({
-      id: gmSession.id,
-      phase: gmSession.phase,
-    })
-    .from(gmSession)
-    .where(
-      and(
-        eq(gmSession.campaignId, params.campaignId),
-        or(
-          isNull(gmSession.closedAt),
-          inArray(gmSession.phase, ["scene", "combat", "paused"]),
-        ),
-      ),
-    );
-
-  const [activeRun] = await tx
-    .select({ id: gmEncounterRun.id })
-    .from(gmEncounterRun)
-    .where(
-      and(
-        eq(gmEncounterRun.campaignId, params.campaignId),
-        eq(gmEncounterRun.status, "active"),
-      ),
-    )
-    .limit(1);
-
-  const [blockingHeroArena] = await tx
-    .select({ arenaId: arena.id })
-    .from(arenaParticipant)
-    .innerJoin(arena, eq(arena.id, arenaParticipant.arenaId))
-    .where(
-      and(
-        eq(arena.status, "active"),
-        ne(arena.progressionPolicy, "sandbox"),
-        eq(arenaParticipant.sourceCampaignId, params.campaignId),
-        eq(arenaParticipant.sourceGmHeroId, params.heroId),
-      ),
-    )
-    .limit(1);
-
-  const hasCombat =
-    Boolean(activeRun) ||
-    Boolean(blockingHeroArena) ||
-    openSessions.some((s) => s.phase === "combat");
-  if (hasCombat) {
-    return {
-      canModifyNow: false,
-      hasActiveCombat: true,
-      hasActiveSession: true,
-      blockedCode: "ACTIVE_COMBAT_BLOCKED",
-      blockedReason:
-        "A campanha possui combate ativo em andamento. Encerre o combate e feche a sessão (checkpoint seguro) antes de executar loja/equipamento via MCP.",
-      nextEntryNotice:
-        "Alterações em gm_hero exigem checkpoint seguro fora de combate/sessão e valem para a próxima sessão.",
-    };
-  }
-
-  if (openSessions.length > 0) {
-    return {
-      canModifyNow: false,
-      hasActiveCombat: false,
-      hasActiveSession: true,
-      blockedCode: "ACTIVE_SESSION_BLOCKED",
-      blockedReason:
-        "A campanha possui uma sessão ativa em andamento. Feche a sessão (checkpoint seguro) antes de executar compras/equipamento via MCP — as alterações entram na próxima entrada.",
-      nextEntryNotice:
-        "Alterações em gm_hero ficam isoladas desta campanha e entram em vigor na próxima sessão após o checkpoint seguro.",
-    };
-  }
-
+  const state = await checkMcpCharacterActiveStateTx(tx, params);
   return {
-    canModifyNow: true,
-    hasActiveCombat: false,
-    hasActiveSession: false,
-    nextEntryNotice:
-      "Alterações atualizam exclusivamente este gm_hero nesta campanha e valem para a próxima sessão; a ficha global e outras campanhas permanecem 100% isoladas.",
+    canModifyNow: state.canModifyNow,
+    hasActiveCombat: state.hasActiveCombat,
+    hasActiveSession: state.hasActiveSession,
+    hasActiveLobby: state.hasActiveLobby,
+    blockedCode: state.blockedCode,
+    blockedReason: state.blockedReason,
+    blockingArena: state.blockingArena,
+    nextEntryNotice: state.nextEntryNotice,
   };
 }
 

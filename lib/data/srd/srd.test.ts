@@ -9,8 +9,8 @@ describe("SRD subset", () => {
   });
 
   test("lists the Player's Handbook feats and keeps the original ids", () => {
-    expect(FEATS).toHaveLength(111);
-    expect(new Set(FEATS.map((feat) => feat.id)).size).toBe(111);
+    expect(FEATS).toHaveLength(112);
+    expect(new Set(FEATS.map((feat) => feat.id)).size).toBe(112);
     expect(FEATS.map((feat) => feat.id)).toEqual(
       expect.arrayContaining([
         "power-attack",
@@ -28,6 +28,7 @@ describe("SRD subset", () => {
         "extra-turning",
         "persistent-spell",
         "divine-metamagic",
+        "natural-bond",
       ]),
     );
     expect(FEATS.find((feat) => feat.id === "point-blank-shot")?.effect).toBe("arena");
@@ -44,7 +45,9 @@ describe("SRD subset", () => {
     expect(FEATS.find((feat) => feat.id === "improved-unarmed-strike")?.effect).toBe("arena");
     expect(FEATS.find((feat) => feat.id === "track")?.effect).toBe("sheet");
     expect(FEATS.find((feat) => feat.id === "natural-spell")?.effect).toBe("arena");
-    expect(FEATS.filter((feat) => feat.effect === "arena")).toHaveLength(37);
+    expect(FEATS.find((feat) => feat.id === "natural-bond")?.effect).toBe("arena");
+    expect(FEATS.find((feat) => feat.id === "natural-bond")?.prereq?.animalCompanion).toBe(true);
+    expect(FEATS.filter((feat) => feat.effect === "arena")).toHaveLength(38);
     expect(FEATS.filter((feat) => feat.effect === "sheet")).toHaveLength(17);
     expect(FEATS.filter((feat) => feat.effect === "none")).toHaveLength(57);
   });

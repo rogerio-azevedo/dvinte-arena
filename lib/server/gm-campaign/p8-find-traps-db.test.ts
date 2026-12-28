@@ -1,0 +1,87 @@
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { describe, expect, test } from "vitest";
+import { generateCharacter } from "@/lib/game/generate-character";
+import { combatantFromBuild } from "@/lib/game/build-character";
+import { DEFAULT_GM_CAMPAIGN_SETTINGS } from "@/lib/game/gm-campaign/types";
+import { gmSessionCommandSchema } from "@/lib/game/gm-campaign/schemas";
+import type { CharacterBuild, CheckOutcome } from "@/lib/rules/types";
+
+const QA_DB = process.env.P8_FIND_TRAPS_QA_DATABASE_URL?.trim();
+describe.skipIf(!QA_DB)("Encontrar Armadilhas — Mesa PG contextual",()=>{
+ test("pré-buff pessoal exato, Procurar contextual P3 do dono, DC secreto, sem detecção automática",async()=>{
+  const url=new URL(QA_DB!);if(url.hostname!=="127.0.0.1"||url.pathname!=="/dvinte_p8_find_traps_qa")throw Error("Banco local descartável dvinte_p8_find_traps_qa obrigatório.");
+  process.env.DATABASE_URL=QA_DB!;process.env.BETTER_AUTH_SECRET="p8-find-traps-synthetic-disposable-local-only-secret";process.env.GM_CAMPAIGN_ENABLED="true";
+  const {db}=await import("@/lib/db/client"),schema=await import("@/lib/db/schema"),{auth}=await import("@/lib/auth"),store=await import("./store");
+  const user=async(name:string)=>(await auth.api.signUpEmail({body:{name,email:randomUUID()+"@example.invalid",password:randomUUID()+"QA!"}})).user;
+  const gm=await user("GM Armadilhas QA"),p=await user("Clérigo QA"),q=await user("Observador QA");
+  const cleric:CharacterBuild={...generateCharacter({classId:"cleric",level:13,seed:803,raceId:"human"}),id:randomUUID(),ownerId:p.id,name:"Clérigo Armadilhas QA",alignment:"NB",deityId:"pelor",domains:["domain:sun","domain:good"],grimoire:{preparedSpells:{"cleric:2":["find-traps","find-traps"]},revision:1}};
+  const peer:CharacterBuild={...generateCharacter({classId:"fighter",level:9,seed:804,raceId:"human"}),id:randomUUID(),ownerId:q.id,name:"Observador Armadilhas QA"};
+  await db.insert(schema.character).values([cleric,peer].map(b=>({id:b.id,ownerId:b.ownerId!,name:b.name,raceId:b.raceId,classId:b.classId,level:b.level,xp:b.xp,build:b})));
+  const globalBefore=await db.select().from(schema.character).where(eq(schema.character.id,cleric.id));
+  const camp=await store.createGmCampaign(gm.id,{title:"QA Armadilhas",description:"Local descartável",alias:"GM",settings:{...DEFAULT_GM_CAMPAIGN_SETTINGS,rollTimerMode:"narrative-no-deadline"}});
+  await store.updateGmCampaign(gm.id,camp.id,{status:"active"});const invite=await store.createGmInvite(gm.id,camp.id,{expiresInHours:24,maxUses:2});
+  const h=(await store.acceptGmInvite(p.id,"Clérigo",invite.token,{alias:"Clérigo",characterId:cleric.id})).heroId!;
+  const other=(await store.acceptGmInvite(q.id,"Observador",invite.token,{alias:"Observador",characterId:peer.id})).heroId!;
+  const session=await store.openGmSession(gm.id,camp.id,{mapPresetId:"camp-night"});
+  const snap=(uid=gm.id)=>store.readGmSessionSnapshot(uid,camp.id,session.sessionId);
+  type Command=Parameters<typeof store.executeGmSessionCommand>[3]["command"];
+  const envelope=async(command:Command)=>({command,expectedRevision:(await snap()).revision,idempotencyKey:randomUUID()});
+  const send=(uid:string,e:Awaited<ReturnType<typeof envelope>>)=>store.executeGmSessionCommand(uid,camp.id,session.sessionId,e);
+  const cmd=async(uid:string,c:Command)=>send(uid,await envelope(c));
+  await cmd(gm.id,{type:"scene_set_map",mapRef:{kind:"blank",mode:"grid",width:12,height:10}});
+  await cmd(gm.id,{type:"scene_move_hero",heroId:h,position:{x:3,y:4}});await cmd(gm.id,{type:"scene_move_hero",heroId:other,position:{x:4,y:4}});
+  const unit=combatantFromBuild({...cleric,id:h},{x:3,y:4});const entry=unit.preparedEntries!.filter(e=>e.spellId==="find-traps").at(-1)!;
+  expect(entry.circle).toBe(2); const cast={type:"scene_cast_buff" as const,heroId:h,targetHeroId:h,preparedEntryId:entry.entryId};
+  await expect(cmd(gm.id,cast)).rejects.toThrow();await expect(cmd(q.id,cast)).rejects.toThrow();await expect(cmd(p.id,{...cast,targetHeroId:other})).rejects.toThrow();
+  const expBefore=(await snap()).scene.explorationClock?.elapsedSeconds??0,castEnvelope=await envelope(cast);
+  const receipt=await send(p.id,castEnvelope);expect(await send(p.id,castEnvelope)).toEqual(receipt);
+  const buffed=await snap(p.id);const vitals=buffed.members.find(m=>m.heroId===h)!.vitals!;
+  expect(vitals.spentPreparedEntryIds).toEqual([entry.entryId]);expect(vitals.activeEffects?.find(e=>e.effectSpecId==="spell:find-traps")).toMatchObject({casterLevel:13,remainingRounds:130,sourceActorId:h});
+  expect(buffed.scene.explorationClock?.elapsedSeconds).toBe(expBefore+6);
+  const ask={type:"gm_request_check" as const,mode:"skill" as const,skillId:"search",dc:47,label:"PRIVADO_ARMADILHA_QA",targetHeroIds:[h],trapSearch:true as const};
+  expect(gmSessionCommandSchema.safeParse(ask).success).toBe(true);
+  await expect(cmd(p.id,ask)).rejects.toThrow();await expect(cmd(gm.id,{...ask,skillId:"disable-device"})).rejects.toThrow();await expect(cmd(gm.id,{...ask,targetHeroIds:"all"})).rejects.toThrow();await expect(cmd(gm.id,{...ask,showDcToPlayers:true})).rejects.toThrow();
+  const requestAndRoll=async(context:Command)=>{
+    await cmd(gm.id,context);
+    const pending=await snap(gm.id),req=pending.scene.pendingCheckRequests!.at(-1)!;
+    const owner=await snap(p.id),observer=await snap(q.id);
+    expect(owner.scene.pendingCheckRequests?.find(r=>r.id===req.id)?.dc).toBe(context.type==="gm_request_check"&&context.showDcToPlayers?context.dc:0);
+    expect(observer.scene.pendingCheckRequests?.some(r=>r.id===req.id)).toBeFalsy();
+    await expect(cmd(q.id,{type:"player_fulfill_check",requestId:req.id})).rejects.toThrow();
+    const e=await envelope({type:"player_fulfill_check",requestId:req.id}),r=await send(p.id,e);expect(await send(p.id,e)).toEqual(r);
+    const events=(await snap(gm.id)).events.filter(v=>v.payload?.requestId===req.id&&v.kind==="check");
+    return {req,events,owner:await snap(p.id),observer:await snap(q.id)};
+  };
+  const generic=await requestAndRoll({type:"gm_request_check",mode:"skill",skillId:"search",dc:20,showDcToPlayers:true,label:"Procurar geral",targetHeroIds:[h]});
+  const normal=generic.events.find(e=>e.visibility==="public")!.payload!.check as CheckOutcome;
+  const contextual=await requestAndRoll(ask);
+  expect(contextual.req.label).toBe("Procurar armadilhas");expect(contextual.req.trapSearch).toBe(true);
+  const gmOutcome=contextual.events.find(e=>e.visibility==="gm-secret")!.payload!.check as CheckOutcome;
+  const publicOutcome=contextual.events.find(e=>e.visibility==="public")!.payload!.check as CheckOutcome;
+  expect(gmOutcome.bonus).toBe(normal.bonus!+6);expect(gmOutcome.dc).toBe(47);expect(gmOutcome.modifiers).toContainEqual({label:"Encontrar Armadilhas (intuição)",value:6});
+  expect(publicOutcome.total).toBe(gmOutcome.total);expect(publicOutcome.dc).toBeUndefined();expect(publicOutcome.status).toBe("no-check");
+  for(const viewer of [contextual.owner,contextual.observer]){
+   expect(JSON.stringify(viewer)).not.toContain("PRIVADO_ARMADILHA_QA");
+   expect(viewer.events.some(e=>e.payload?.requestId===contextual.req.id&&e.visibility==="gm-secret")).toBe(false);
+  }
+  // The same persisted context must also reach the actual timeout path, without a ghost second roll.
+  await store.updateGmCampaign(gm.id,camp.id,{settings:{...DEFAULT_GM_CAMPAIGN_SETTINGS,rollTimerMode:"timed-10s"}});
+  await cmd(gm.id,ask);
+  const [row]=await db.select().from(schema.gmSession).where(eq(schema.gmSession.id,session.sessionId));
+  const scene=structuredClone(row!.scene),timed=scene.pendingCheckRequests!.at(-1)!;
+  expect(timed.deadlineAtMs).not.toBeNull();timed.deadlineAtMs=Date.now()-1;
+  await db.update(schema.gmSession).set({scene}).where(eq(schema.gmSession.id,session.sessionId));
+  expect(await store.expireGmSessionPendingRollsIfDue(p.id,camp.id,session.sessionId)).toBe(true);
+  const afterTimeout=await snap(gm.id),timeoutEvents=afterTimeout.events.filter(e=>e.payload?.requestId===timed.id&&e.kind==="check");
+  const timeoutPrivate=timeoutEvents.find(e=>e.visibility==="gm-secret")!.payload!.check as CheckOutcome;
+  const timeoutPublic=timeoutEvents.find(e=>e.visibility==="public")!.payload!.check as CheckOutcome;
+  expect(timeoutPrivate.bonus).toBe(gmOutcome.bonus);expect(timeoutPrivate.dc).toBe(47);
+  expect(timeoutPublic.dc).toBeUndefined();expect(timeoutPublic.total).toBe(timeoutPrivate.total);expect(timeoutPublic.status).toBe("no-check");
+  expect(afterTimeout.scene.pendingCheckRequests?.some(r=>r.id===timed.id)??false).toBe(false);
+  expect((await snap(p.id)).events.some(e=>e.payload?.requestId===timed.id&&e.visibility==="gm-secret")).toBe(false);
+  expect(contextual.owner.members.find(m=>m.heroId===h)?.vitals?.spentPreparedEntryIds).toEqual([entry.entryId]);
+  expect(contextual.owner.scene.explorationClock?.elapsedSeconds).toBe(expBefore+6);
+  expect(await db.select().from(schema.character).where(eq(schema.character.id,cleric.id))).toEqual(globalBefore);
+ },60000);
+});

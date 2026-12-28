@@ -267,6 +267,7 @@ export function logTag(type: string): string | null {
   if (type === "staggered") return "Cambaleante";
   if (type === "unconscious") return "Inconsciente";
   if (type === "save") return "Resistência";
+  if (type === "poison") return "Veneno";
   if (type === "spell-resistance") return "RM";
   if (type === "concentration") return "Concentração";
   if (type === "paralyzed") return "Paralisia";

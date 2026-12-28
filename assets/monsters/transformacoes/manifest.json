@@ -142,5 +142,49 @@
       "Hit": 0.597,
       "Death": 1.53
     }
+  },
+  {
+    "id": "war-troll",
+    "label": "Troll de Guerra",
+    "kind": "embedded",
+    "artOnly": true,
+    "monsterIds": [],
+    "url": "/minis/tokens/monsters/war-troll.glb",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "targetHeight": 1.83,
+    "scale": 1.22,
+    "previewYaw": -0.56,
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attack": "melee",
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack",
+      "claw": "Attack",
+      "byId": {
+        "claw-right": "Attack",
+        "claw-left": "Claw_Left",
+        "bite": "Bite"
+      }
+    },
+    "impactCueMs": 570,
+    "notes": "Troll de Guerra original, pele oliva, ombreiras decorativas e mãos livres.",
+    "bytes": 452196,
+    "sha256": "96bdbe57ec6a17dd3fc73e05d28389c4af1ffaf14cccffe68fa50914b6f7986b",
+    "seconds": {
+      "Idle": 3.16,
+      "Walk": 1.434,
+      "Running": 0.92,
+      "Attack": 1.1400000000000001,
+      "Claw_Left": 1.1400000000000001,
+      "Bite": 1.1400000000000001,
+      "Hit": 0.597,
+      "Death": 1.53
+    }
   }
 ]

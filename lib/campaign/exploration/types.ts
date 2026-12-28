@@ -125,6 +125,8 @@ export interface ExplorationActionSpec {
   description: string;
   category: ExplorationCategory;
   skillId: ExplorationSkill;
+  /** Explicit authored Search check to locate a trap; never a generic Search or Disable Device. */
+  trapSearch?: true;
   requiresTrained?: boolean;
   requiresClue?: string;
   check: ExplorationCheckSpec;

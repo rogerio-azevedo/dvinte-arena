@@ -2,7 +2,7 @@
  * CharacterBuild snapshot, NOT the editable global ficha. Still non-executable:
  * R4 has no registered cast action or persisted scene facts yet. */
 import type { CharacterBuild, CombatState, Combatant } from "../types";
-import { DEITY_CAUSE_ID, getDeity, isClericAlignmentAllowedForDeity, domainAlignmentError } from "@/lib/data/srd/deities";
+import { DEITY_CAUSE_ID, clericDeityRaceError, getDeity, isClericAlignmentAllowedForDeity, domainAlignmentError } from "@/lib/data/srd/deities";
 import { getClericDomain } from "@/lib/data/srd/domains";
 import { effectiveCasterProgressions, effectiveDomains } from "@/lib/game/multiclass";
 import { applyAbilityBonusSlots, buildPreparedSpellEntries, hasExplicitPreparedGrimoire, summarizeBuild } from "@/lib/game/build-character";
@@ -67,7 +67,7 @@ export function deriveR4CanonicalSource(
   if(build.deityId===DEITY_CAUSE_ID)deity={status:"no-deity"};
   else {
     const def=getDeity(build.deityId);
-    if(!def||!isClericAlignmentAllowedForDeity(def,build.alignment))return manual("unverified-deity");
+    if(!def||!isClericAlignmentAllowedForDeity(def,build.alignment)||clericDeityRaceError(def,build.raceId))return manual("unverified-deity");
     // Verified actual prestige grants are not necessarily the base deity's domain
     // list; domain grants must be validated by source before this proof is minted.
     deity={status:"worships-deity",deityId:def.id,alignment:def.alignment,grantedDomains:domains};

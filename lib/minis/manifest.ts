@@ -1,3 +1,4 @@
+import { isPersonal, personalUrl } from "./personal";
 import type { Size } from "@/lib/rules/types";
 import { MONSTERS } from "@/lib/data/srd/monsters";
 import {
@@ -187,5 +188,6 @@ export const MINI_MANIFEST: Record<string, MiniSpec> = {
 
 export function miniSpec(miniId: string | undefined): MiniSpec | null {
   if (!miniId) return null;
+  if (isPersonal(miniId)) return { url: personalUrl(miniId), scale: 1, height: sizeScale("medium") };
   return MINI_MANIFEST[miniId] ?? (miniId === "dragao-codex" || miniId === "dragao-opus" ? MINI_MANIFEST["dragao-vermelho"] : null);
 }

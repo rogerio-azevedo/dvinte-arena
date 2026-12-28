@@ -1,5 +1,10 @@
 import { z } from "zod";
+import { ANIMAL_COMPANION_TRICKS, type AnimalCompanionTrickId } from "@/lib/rules/companions";
 import type { CampaignRequest } from "./store";
+
+const companionTrickId = z.enum(
+  ANIMAL_COMPANION_TRICKS.map((t) => t.id) as [AnimalCompanionTrickId, ...AnimalCompanionTrickId[]],
+);
 
 const token = z.string().regex(/^[a-zA-Z0-9_:-]{1,128}$/);
 const revisionToken = z.string().regex(/^[a-zA-Z0-9_.:-]{1,128}$/);
@@ -34,6 +39,10 @@ const sequenceStep = z.strictObject({
   attackId: token,
   targetId: token,
   grabIntent: z.enum(["normal", "member", "off"]).optional(),
+});
+const dmm = z.strictObject({
+  featId: z.enum(["persistent-spell", "extend-spell"]),
+  paidWithDmm: z.literal(true),
 });
 const action = z.strictObject({
   type: z.enum([
@@ -91,6 +100,7 @@ const action = z.strictObject({
   attackId: token.optional(),
   spellId: token.optional(),
   preparedEntryId: token.optional(),
+  metamagic: dmm.optional(),
   itemId: token.optional(),
   drop: z.boolean().optional(),
   destination: pos.optional(),
@@ -110,7 +120,7 @@ const action = z.strictObject({
   accelerated: z.boolean().optional(),
   expectedRevision: revisionToken.optional(),
   formId: token.optional(),
-  transformationSource: z.enum(["wild-shape", "polymorph"]).optional(),
+  transformationSource: z.enum(["wild-shape", "polymorph", "draconic-polymorph"]).optional(),
   transformationAnchor: pos.optional(),
   morphicWeaponKind: z.enum(["bite", "claw", "gore", "slam", "tail", "sting"]).optional(),
   trickId: token.optional(),
@@ -160,6 +170,7 @@ const outOfCombatAction = z.discriminatedUnion("kind", [
     spellId: token,
     targetId: token,
     preparedEntryId: token.optional(),
+    metamagic: dmm.optional(),
     targetIds: z.array(token).min(1).max(24).optional(),
     magicVestmentTarget: z.enum(["armor", "shield"]).optional(),
     energyType: z.enum(["acid", "cold", "electricity", "fire", "sonic"]).optional(),
@@ -326,6 +337,11 @@ const command = z.discriminatedUnion("type", [
     allowPartialVolume: z.boolean().optional(),
   }),
   z.strictObject({
+    type: z.literal("utility-detect-poison"),
+    preparedEntryId: revisionToken,
+    targetId: revisionToken,
+  }),
+  z.strictObject({
     type: z.literal("utility-resolve-roll"),
     rollRequestId: z.string().regex(/^[a-zA-Z0-9_.:-]{1,220}$/),
     expectedRollVersion: z.int().min(1).max(10_000).optional(),
@@ -333,6 +349,60 @@ const command = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("prepare-action"),
     action: outOfCombatAction,
+  }),
+  z.strictObject({
+    type: z.literal("companion-return-validate-legacy"),
+    companionId: token,
+    deathAtElapsedSeconds: z.int().min(0).max(1_000_000_000),
+    deathCause: z.enum(["hp-damage", "death-effect", "disintegrate", "turned-undead", "old-age"]),
+    bodyState: z.enum(["whole", "partial", "destroyed", "left-behind"]),
+    explicitUserConfirmed: z.literal(true),
+    notePt: z.string().trim().max(240).optional(),
+  }),
+  z.strictObject({
+    type: z.literal("companion-return-coop-consent"),
+    companionId: token,
+    spellId: z.enum(["raise-dead", "resurrection", "true-resurrection"]),
+  }),
+  z.strictObject({
+    type: z.literal("companion-return-coop-ready"),
+    companionId: token,
+    actionKind: z.enum(["druid-ritual-24h", "temple-travel"]),
+  }),
+  z.strictObject({
+    type: z.literal("companion-return-cleric-resurrect"),
+    companionId: token,
+    casterHeroId: token,
+    spellId: z.enum(["raise-dead", "resurrection", "true-resurrection"]),
+    selectedSource: z
+      .discriminatedUnion("kind", [
+        z.strictObject({ kind: z.literal("prepared"), preparedEntryId: revisionToken }),
+        z.strictObject({ kind: z.literal("scroll"), instanceId: revisionToken, ownerHeroId: token }),
+      ])
+      .optional(),
+  }),
+  z.strictObject({
+    type: z.literal("companion-return-temple-service"),
+    companionId: token,
+    serviceKind: z.enum(["raise-dead", "gentle-repose"]),
+    paymentMode: z.enum(["gold-only", "own-diamonds-plus-fee"]),
+  }),
+  z.strictObject({
+    type: z.literal("companion-return-buy-diamond"),
+    buyerHeroId: token,
+    diamondItemId: z.enum(["diamond-500gp", "diamond-1000gp", "diamond-5000gp", "diamond-10000gp"]),
+    quantity: z.int().min(1).max(20),
+  }),
+  z.strictObject({
+    type: z.literal("companion-return-druid-ritual"),
+    companionId: token,
+    ownerHeroId: token,
+    newSpeciesId: token,
+    newName: z.string().trim().min(2).max(60),
+    knownTricks: z.array(companionTrickId).max(12),
+    bonusTricks: z.array(companionTrickId).max(10),
+    confirmedSeparateNewAnimal: z.literal(true),
+    confirmedDuplicateNameIsNewAnimal: z.boolean().optional(),
   }),
   z.strictObject({
     type: z.literal("sync-grimoire"),
@@ -402,6 +472,18 @@ const command = z.discriminatedUnion("type", [
         slot: slot.optional(),
       }),
       z.strictObject({ action: z.literal("unequip"), slot }),
+      z.strictObject({
+        action: z.literal("attach-clasp"),
+        claspInstanceId: token.optional(),
+        targetInstanceId: token.optional(),
+        targetSlot: slot.optional(),
+      }).refine((cmd) => Boolean(cmd.targetInstanceId || cmd.targetSlot), "Indique o item equipado."),
+      z.strictObject({
+        action: z.literal("detach-clasp"),
+        claspInstanceId: token.optional(),
+        targetInstanceId: token.optional(),
+        targetSlot: slot.optional(),
+      }).refine((cmd) => Boolean(cmd.claspInstanceId || cmd.targetInstanceId || cmd.targetSlot), "Indique o Fecho ou item equipado."),
     ]),
   }),
   z.strictObject({

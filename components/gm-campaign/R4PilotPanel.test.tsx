@@ -54,4 +54,47 @@ describe("R4 Mesa pilot panels",()=>{
   rerender(<R4GmPilotPanel view={{status:"pending",publicScene:false,actors:[]}} revision={2} busy={false} onSend={onSend}/>);
   expect(screen.getByRole("button",{name:"Interromper conjuração"})).toBeTruthy();
  });
+ it("supports explicit per-word GM opt-in and renders all 4 divine words for the authorized owner",async()=>{
+  const onGmSend=vi.fn().mockResolvedValue({});
+  const view={status:"manual" as const,publicScene:true,preparedWordIds:["dictum","holy-word","blasphemy","word-of-chaos"] as const,actors:[{actorId:"a",name:"Clérigo",alignment:"N",hitDiceCount:15,creatureType:"humanoid"}]};
+  const {rerender}=render(<R4GmPilotPanel view={view} revision={11} busy={false} onSend={onGmSend}/>);
+  fireEvent.click(screen.getByRole("button",{name:"Adjudicar fatos da cena"}));
+  fireEvent.change(screen.getByLabelText(/Plano atual/),{target:{value:"material"}});
+  fireEvent.change(screen.getByLabelText("Plano transitivo?"),{target:{value:"no"}});
+  const a=within(screen.getByText("Clérigo").closest("details")!);
+  fireEvent.change(a.getByLabelText("Plano natal"),{target:{value:"material"}});
+  for(const [label,value] of [["Extraplanar aqui?","no"],["Ouve naturalmente?","yes"],["Fala naturalmente?","yes"],["Possui atributo Força?","yes"]])fireEvent.change(a.getByLabelText(label!),{target:{value}});
+  fireEvent.click(a.getByLabelText(/Confirmei a lista/));
+  fireEvent.click(a.getByLabelText(/Verifiquei todos/));
+  fireEvent.click(screen.getByLabelText(/Habilitar piloto/));
+  fireEvent.click(screen.getByLabelText(/Autorizo a elegibilidade pública/));
+  fireEvent.click(screen.getByLabelText(/Como Mestre/));
+  // With preparedWordIds supplied, explicit per-word opt-in starts empty so submit remains disabled until at least 1 word is checked.
+  const submit=screen.getByRole("button",{name:"Confirmar adjudicação"}) as HTMLButtonElement;
+  expect(submit.disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText("Palavra Sagrada"));
+  fireEvent.click(screen.getByLabelText("Palavra do Caos"));
+  fireEvent.click(screen.getByLabelText(/Como Mestre/));
+  expect(submit.disabled).toBe(false);
+  fireEvent.click(submit);
+  expect(onGmSend).toHaveBeenCalledWith({type:"gm_set_r4_scene_facts",facts:expect.objectContaining({allowWordPilot:true,publicPilotEligibilityConsent:true,allowedWordIds:["holy-word","word-of-chaos"]})});
+  rerender(<R4GmPilotPanel key="confirmed-family" view={{...view,status:"confirmed",allowedWordIds:["holy-word","word-of-chaos"]}} revision={12} busy={false} onSend={onGmSend}/>);
+  expect(screen.getByRole("status").textContent).toContain("Palavra Sagrada, Palavra do Caos");
+
+  cleanup();
+  const onOwnerSend=vi.fn().mockResolvedValue({ok:true}),onStarted=vi.fn();
+  render(<R4OwnerPilotPanel view={{pending:false,entries:[
+   {actorId:"own",preparedEntryId:"p-dictum",spellId:"dictum",domainRestricted:false},
+   {actorId:"own",preparedEntryId:"p-hw",spellId:"holy-word",domainRestricted:true},
+   {actorId:"own",preparedEntryId:"p-bl",spellId:"blasphemy",domainRestricted:false},
+   {actorId:"own",preparedEntryId:"p-wc",spellId:"word-of-chaos",domainRestricted:true},
+  ]}} busy={false} onSend={onOwnerSend} onStarted={onStarted}/>);
+  fireEvent.click(screen.getByRole("button",{name:"Tentar Palavra Sagrada · Domínio · preparação 1"}));
+  await waitFor(()=>expect(onStarted).toHaveBeenCalledTimes(1));
+  expect(onOwnerSend).toHaveBeenLastCalledWith({type:"r4_cast_prepared",actorId:"own",preparedEntryId:"p-hw",spellId:"holy-word"});
+  fireEvent.click(screen.getByRole("button",{name:"Tentar Blasfêmia · Normal · preparação 1"}));
+  await waitFor(()=>expect(onOwnerSend).toHaveBeenLastCalledWith({type:"r4_cast_prepared",actorId:"own",preparedEntryId:"p-bl",spellId:"blasphemy"}));
+  fireEvent.click(screen.getByRole("button",{name:"Tentar Palavra do Caos · Domínio · preparação 1"}));
+  await waitFor(()=>expect(onOwnerSend).toHaveBeenLastCalledWith({type:"r4_cast_prepared",actorId:"own",preparedEntryId:"p-wc",spellId:"word-of-chaos"}));
+ });
 });

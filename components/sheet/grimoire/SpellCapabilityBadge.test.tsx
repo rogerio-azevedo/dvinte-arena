@@ -16,9 +16,9 @@ import {
 
 afterEach(cleanup);
 
-describe("spellCapability — regra das sete categorias e contrato honesto (R0)", () => {
-  test("cobre exatamente sete categorias distintas e mutuamente exclusivas", () => {
-    expect(SPELL_CAPABILITY_CATEGORIES).toHaveLength(7);
+describe("spellCapability — regra das oito categorias e contrato honesto (R0)", () => {
+  test("cobre exatamente oito categorias distintas e mutuamente exclusivas", () => {
+    expect(SPELL_CAPABILITY_CATEGORIES).toHaveLength(8);
     expect(new Set(SPELL_CAPABILITY_LEGEND_ITEMS.map((i) => i.category))).toEqual(
       new Set(SPELL_CAPABILITY_CATEGORIES),
     );
@@ -34,19 +34,34 @@ describe("spellCapability — regra das sete categorias e contrato honesto (R0)"
       resolveSpellCapability({ spellId: "anyspell-greater" }).category,
       resolveSpellCapability({ spellId: "stoneskin" }).category,
       resolveSpellCapability({ spellId: "detect-magic" }).category,
+      resolveSpellCapability({ spellId: "dictum" }).category,
       resolveSpellCapability({ spellId: "shatter" }).category,
     ]);
     expect(observed).toEqual(new Set(SPELL_CAPABILITY_CATEGORIES));
   });
 
+  test("Dictum mostra somente piloto Mesa GM e nunca afirma conjuração genérica ou promove o catálogo", () => {
+    for (const legalActionAuthorized of [undefined, true, false]) {
+      const info = resolveSpellCapability({ spellId: "dictum", surface: "grimoire", legalActionAuthorized });
+      expect(info).toMatchObject({
+        category: "gm-pilot-partial", catalogSupport: "reference", canCastNow: false,
+        runtimeExecutable: false, castActionExecutable: false, labelPt: "Piloto Mesa GM (parcial)",
+      });
+      expect(info.detailPt).toMatch(/Mestre confirma fatos/);
+      expect(info.detailPt).toMatch(/Arena ou História/);
+    }
+    for (const id of ["holy-word", "blasphemy", "word-of-chaos"]) {
+      expect(resolveSpellCapability({ spellId: id, legalActionAuthorized: true })).toMatchObject({
+        category: "reference-only", catalogSupport: "reference", canCastNow: false,
+      });
+    }
+  });
+
   test("exemplos sintéticos Ramza/Summit sem autorização contextual nunca afirmam 'Conjurável neste modo'", () => {
     // 1. Consulta com rota de combate registrada (P0 visão / P1A / P1B / R2-B / transform)
     for (const id of [
-      "light",
-      "break-enchantment",
-      "hold-monster",
-      "fog-cloud",
-      "polymorph",
+      "dominate-person",
+      "feather-fall",
     ]) {
       const info = resolveSpellCapability({ spellId: id, surface: "grimoire" });
       expect(info.catalogSupport, id).toBe("reference");
@@ -64,7 +79,7 @@ describe("spellCapability — regra das sete categorias e contrato honesto (R0)"
     ]) {
       const info = resolveSpellCapability({ spellId: id, surface: "grimoire" });
       expect(info.route, id).toBe("vision");
-      expect(info.catalogSupport, id).toBe("reference");
+      expect(info.catalogSupport, id).toBe("partial");
       expect(info.category, id).toBe("combat-route-partial");
       // Texto neutro geral para rota vision — não inventa ancoragem em combatente/objeto para Darkvision/See Invisibility
       expect(info.detailPt, id).toMatch(/visão\/iluminação registrada no motor/i);
@@ -75,6 +90,21 @@ describe("spellCapability — regra das sete categorias e contrato honesto (R0)"
 
     // 2. Parciais declarados de Ramza e mass inflict (Arena Online validada)
     for (const id of [
+      "antimagic-field",
+      "polymorph",
+      "break-enchantment",
+      "charm-person",
+      "darkness",
+      "blindness-deafness",
+      "glitterdust",
+      "silence",
+      "sleet-storm",
+      "hold-monster",
+      "light",
+      "fly",
+      "fog-cloud",
+      "solid-fog",
+      "obscuring-mist",
       "magic-weapon",
       "heal-mass",
       "remove-blindness-deafness",
@@ -148,7 +178,7 @@ describe("spellCapability — regra das sete categorias e contrato honesto (R0)"
       "detect-poison",
       "create-water",
       "shatter",
-      "dictum",
+      "holy-word",
       "enlarge-person",
       "summon-monster-i",
       "summon-monster-vii",
@@ -214,14 +244,14 @@ describe("spellCapability — regra das sete categorias e contrato honesto (R0)"
       spellId: "light",
       snapshotSupport: "automated",
     });
-    expect(staleLight.catalogSupport).toBe("reference");
+    expect(staleLight.catalogSupport).toBe("partial");
     expect(staleLight.category).toBe("combat-route-partial");
     expect(staleLight.staleSnapshotDetected).toBe(true);
   });
 
-  test("auditoria integral sobre os 615 verbetes de magias: zero promoção indevida e zero falsa conjuração", () => {
+  test("auditoria integral sobre os 618 verbetes de magias: zero promoção indevida e zero falsa conjuração", () => {
     const shard = getSpellShard();
-    expect(shard).toHaveLength(615);
+    expect(shard).toHaveLength(618);
 
     for (const entry of shard) {
       const info = resolveSpellCapability({

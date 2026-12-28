@@ -1,3 +1,4 @@
+import { trapSearchInsight } from "@/lib/rules/spells/p8-utility";
 import { getSkillLabel } from "@/lib/data/srd";
 import { combatantFromBuild, findSkillLine, summarizeBuild } from "@/lib/game/build-character";
 import {
@@ -563,16 +564,23 @@ export function getEligibleActions(
       reason = "Requer indício prévio.";
     }
 
+    const insight = action.trapSearch && action.skillId === "search"
+      ? Math.max(0,...(save.partyVitals?.[hero.id]?.activeEffects??[])
+          .filter(e=>e.effectSpecId==="spell:find-traps" && e.sourceActorId===hero.id &&
+            typeof e.casterLevel==="number" && Number.isInteger(e.casterLevel) && e.casterLevel>0 &&
+            (e.remainingSeconds !== undefined ? (e.remainingSeconds??0)>0 : (e.remainingRounds??0)>0))
+          .map(e=>trapSearchInsight(e.casterLevel!)??0))
+      : 0;
     return {
       actionId: action.id,
       skillId: action.skillId,
       skillName,
       allowed: !reason,
       ...(reason ? { reason } : {}),
-      skillTotal: skillLine.total,
+      skillTotal: skillLine.total + insight,
       ranks: skillLine.ranks,
       classSkill: skillLine.classSkill,
-      skillParts: skillLine.parts,
+      skillParts: insight > 0 ? [...skillLine.parts,{label:"Encontrar Armadilhas (intuição)",value:insight}] : skillLine.parts,
       dc,
       revealDc,
     };

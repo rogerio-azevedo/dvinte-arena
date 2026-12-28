@@ -1,3 +1,4 @@
+import { findStagedGrowthExit,strictGrowthExit } from "./maneuvers";
 import { applyCombatantAbilityDamage } from "../ability-damage";
 import { sizeDifference } from "../character";
 import { hasCondition, isOutOfFight, removeCondition } from "../conditions";
@@ -176,7 +177,8 @@ export function activeEffectMeleeAttackerPenalty(target: Combatant): number {
   return worst;
 }
 
-export function activeEffectFastHealing(actor: Combatant): number {
+export function activeEffectFastHealing(actor: Combatant, inAntimagic = false): number {
+  if (inAntimagic) return 0;
   let maxHeal = 0;
   for (const eff of actor.activeEffects ?? []) {
     if (eff.fastHealing && eff.fastHealing > maxHeal) {
@@ -519,6 +521,7 @@ export function findFreeAdjacentSquare(
   around: Position,
   unit: Combatant,
 ): Position | null {
+  if(strictGrowthExit(state,unit.id,around))return findStagedGrowthExit(state,unit,around);
   const occupied = occupiedTerrainKeys(state, unit.id);
   const walls = new Set(state.map.walls);
   const grid = { width: state.map.width, height: state.map.height };

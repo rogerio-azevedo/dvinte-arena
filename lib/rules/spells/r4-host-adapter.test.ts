@@ -111,4 +111,55 @@ describe("R4-B1 host-only non-executable adapter",()=>{
   expect(missing.kind).toBe("manual");
   expect(projectR4HostPlanForPlayer(plan)).toEqual(projectR4HostPlanForPlayer(missing));
  });
+ it("handles natural deafness verbal gate, parenthesized creature types, canonical active effects and full 4-word gap analysis",()=>{
+  const {state,ctx,actor,ally,hidden}=fixture();
+  // Natural deafness (without deafened condition) also requires 20% verbal gate.
+  const natDeafCtx={...ctx,creatureFacts:{...ctx.creatureFacts,caster:{...ctx.creatureFacts.caster!,canHearNaturally:false}}};
+  expect(planConfirmedR4HostCast(state,confirmR4HostContext(natDeafCtx))).toMatchObject({kind:"verbal-gate",percentFailure:20,dice:"d100",noPreRoll:true});
+
+  // Parenthesized creatureType mismatch fails closed (e.g. "Humanoid (Elf)" vs facts "outsider").
+  ally.creatureType="Humanoid (Elf)";
+  const badTypeCtx={...ctx,creatureFacts:{...ctx.creatureFacts,ally:{...ctx.creatureFacts.ally!,creatureType:"outsider" as const}}};
+  expect(planConfirmedR4HostCast(state,confirmR4HostContext(badTypeCtx))).toMatchObject({kind:"manual",reason:"creature-type-mismatch"});
+  ally.creatureType="Humanoid";
+
+  // Active Death Ward does NOT block killed; active Haste annotates Dictum slowed; Spell Immunity target does NOT report false runtime gaps.
+  hidden.hitDiceCount=5;
+  hidden.activeEffects=[{id:"dw",effectSpecId:"spell:death-ward",appliedRound:1,conditions:[],grantsDeathWard:true},{id:"haste",effectSpecId:"spell:haste",appliedRound:1,conditions:[]}];
+  const dwPlan=planConfirmedR4HostCast(state,confirmR4HostContext(ctx));
+  if(dwPlan.kind!=="proposal")throw Error("expected proposal");
+  const hiddenPlan=dwPlan.proposal.targets.find(t=>t.actorId==="hidden")!;
+  expect(hiddenPlan.mainEffects.find(e=>e.kind==="killed")?.status).toBe("applicable");
+  expect(hiddenPlan.mainEffects.find(e=>e.kind==="slowed")?.notesPt.some(n=>n.includes("Haste"))).toBe(true);
+  hidden.activeEffects=[{id:"si",effectSpecId:"spell:spell-immunity-greater",appliedRound:1,conditions:[],spellImmunitySpellIds:["dictum"]}];
+  ally.hitDiceCount=15;
+  const immunePlan=planConfirmedR4HostCast(state,confirmR4HostContext(ctx));
+  expect(r4HostRuntimeGaps(immunePlan)).toEqual([]);
+
+  // Holy Word (<= CL-5): paralyzed + blinded + deafened are all supported (0 gaps).
+  actor.alignment="LB";actor.preparedEntries![0]!.spellId="holy-word";
+  hidden.activeEffects=[];hidden.hitDiceCount=10;ally.hitDiceCount=10;
+  const hwPlan=planConfirmedR4HostCast(state,confirmR4HostContext({...ctx,spellId:"holy-word"}));
+  expect(r4HostRuntimeGaps(hwPlan)).toEqual([]);
+
+  // Blasphemy (= CL -> dazed 1r): 0 gaps; <= CL-1 corporeal living reports effect:weakened; incorporeal undead at <= CL-1 has 0 gaps.
+  actor.alignment="LM";actor.preparedEntries![0]!.spellId="blasphemy";
+  for(const u of state.combatants)u.hitDiceCount=15;
+  const blPlan=planConfirmedR4HostCast(state,confirmR4HostContext({...ctx,spellId:"blasphemy"}));
+  expect(r4HostRuntimeGaps(blPlan)).toEqual([]);
+  ally.hitDiceCount=14;
+  expect(r4HostRuntimeGaps(planConfirmedR4HostCast(state,confirmR4HostContext({...ctx,spellId:"blasphemy"})))).toContain("effect:weakened");
+  ally.undead=true;ally.incorporeal=true;
+  expect(r4HostRuntimeGaps(planConfirmedR4HostCast(state,confirmR4HostContext({...ctx,spellId:"blasphemy"})))).toEqual([]);
+  ally.undead=false;ally.incorporeal=false;
+
+  // Word of Chaos (<= CL-1 -> stunned + deafened): 0 gaps; <= CL-5 humanoid reports effect:confused; mindless/0-INT immune to confused -> 0 gaps.
+  actor.alignment="CB";actor.preparedEntries![0]!.spellId="word-of-chaos";
+  ally.alignment="LN";ally.hitDiceCount=14;hidden.alignment="LB";hidden.hitDiceCount=14;
+  expect(r4HostRuntimeGaps(planConfirmedR4HostCast(state,confirmR4HostContext({...ctx,spellId:"word-of-chaos"})))).toEqual([]);
+  ally.hitDiceCount=10;
+  expect(r4HostRuntimeGaps(planConfirmedR4HostCast(state,confirmR4HostContext({...ctx,spellId:"word-of-chaos"})))).toContain("effect:confused");
+  ally.intelligence=0;
+  expect(r4HostRuntimeGaps(planConfirmedR4HostCast(state,confirmR4HostContext({...ctx,spellId:"word-of-chaos"})))).toEqual([]);
+ });
 });

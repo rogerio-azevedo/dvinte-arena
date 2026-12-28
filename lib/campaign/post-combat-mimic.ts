@@ -630,6 +630,7 @@ function buildMimicCombatState(input: {
 
   const combat = startCombat({
     sleepAllocationVersion: "srd-hd-wake-v2",
+    transformationAbilityVersion: "srd-ex-trigger-v1",
     seed: input.seed,
     party: fullParty,
     monsters: [mimic],

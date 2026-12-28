@@ -12,6 +12,7 @@ import {
   type StoryAuthorizedCompanionSource,
 } from "@/lib/campaign/companions";
 import type { CampaignSaveV1 } from "@/lib/campaign/types";
+import { cloneCompanionEquipmentState } from "@/lib/rules/companion-equipment";
 import {
   computeAnimalCompanionSheet,
   getAnimalCompanionSpecies,
@@ -44,6 +45,7 @@ function rowToCharacterCompanionRecord(
     feats: [...(cfg.feats ?? [])],
     skillRanks: { ...(cfg.skillRanks ?? {}) },
     ...(cfg.bardingArmorId !== undefined ? { bardingArmorId: cfg.bardingArmorId } : {}),
+    ...(cfg.equipment ? { equipment: cloneCompanionEquipmentState(cfg.equipment) } : {}),
     ...(storyMechanicalLegacyAudit(cfg.legacyAudit) ? { legacyAudit: storyMechanicalLegacyAudit(cfg.legacyAudit) } : {}),
     vitals: structuredClone(row.vitals),
     revision: row.revision,

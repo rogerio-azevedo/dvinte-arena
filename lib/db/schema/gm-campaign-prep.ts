@@ -15,6 +15,7 @@ import type {
   GmSessionPlanData,
   GmSessionPlanStatus,
 } from "@/lib/game/gm-campaign/prep";
+import type { GmSettlementDistributionSnapshot } from "@/lib/game/gm-campaign/session-participation";
 import type { GmMapRef } from "@/lib/game/gm-campaign/types";
 import { user } from "./auth";
 import { gmCampaign, gmEncounter, gmSession } from "./gm-campaigns";
@@ -115,6 +116,7 @@ export const gmSettlement = pgTable(
     items: jsonb("items").$type<string[]>().notNull().default([]),
     notes: text("notes").notNull().default(""),
     appliedToHeroIds: jsonb("applied_to_hero_ids").$type<string[]>().notNull().default([]),
+    distribution: jsonb("distribution").$type<GmSettlementDistributionSnapshot | null>(),
     confirmedBy: text("confirmed_by")
       .notNull()
       .references(() => user.id),

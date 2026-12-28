@@ -1,4 +1,11 @@
 # DVinte — fila de planos e checkpoints
+## Entregas integradas em 27/12/2026
+
+- [O Cofre que Respira](archive/historia-cap5-cofre-mimico.md) encerra o encontro do capítulo 5 e a entrada automática na exploração após a vitória.
+- [R1](archive/magias-r1-utilidade-exploracao.md) e [R2](archive/magias-r2-dano-energia-negativa.md) encerram os módulos de regras. As [integrações pendentes](magias-execucao-paralela.md) continuam ativas.
+- Dados inclinados preservam o resultado e as etiquetas de inimigos derrotados ficam ocultas. A seleção de magia usa a ocorrência preparada escolhida. As quatro primeiras rodadas de validação do compêndio distinguem uso parcial de automação completa.
+
+## Auditoria anterior
 
 **Auditoria de 26/12/2026 · rodada 6, mais checkpoints de UX integrados sobre `375344b`.**
 
@@ -70,7 +77,7 @@ Os números da auditoria histórica no cabeçalho não incluem todos os subplano
 | **2.** [Lobby multiplayer/coop](neon-lobby-multiplayer.md) | Base e gates locais 3×3, coop e retomada aprovados; piloto real pendente. |
 | **3.** [Cloud of War e visão dinâmica](cloud-of-war-visao-dinamica.md) | Parcial publicado; visão, luz, sigilo e homologação. |
 | **4.** [IA tática e agarrar](ia-tatica-monstros-agarrar.md) | Parcial publicado; ampliar táticas válidas por habilidade. |
-| **4.** [Habilidades extraordinárias da Forma Selvagem e Metamorfose](habilidades-extraordinarias-forma-selvagem.md) | Novo plano autorizado: catálogo puro (A) em paralelo; runtime (B) coordenado com R1/R2. |
+| **4.** [Habilidades extraordinárias da Forma Selvagem e Metamorfose](habilidades-extraordinarias-forma-selvagem.md) | Catálogo e manobras até B3b integrados. Permanecem em aberto os ataques sem fonte confirmada e os efeitos secundários de veneno. |
 | **4.** [Testes, resistências e opostos](testes-resistencias-e-opostos.md) | Parcial publicado; P2/P3 e efeitos restantes. |
 | **4.** [Exploração/perícias/interação](exploracao-pericias-interacao.md) | Parcial publicado; experiência sensorial e desafios. |
 | **4.** [Valdória 04–12](valedoria-capitulos-04-12.md) | 12 capítulos e intros VI–XII narradas publicadas; §15 ainda aberto (perícias, charadas, armadilhas). |

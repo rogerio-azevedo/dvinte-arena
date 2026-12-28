@@ -14,7 +14,7 @@ import { CampaignExploration, ExplorationJournalSummary } from "./CampaignExplor
 import { CampaignInventory, type CampaignEquipmentHandler, type CampaignTokenHandler } from "./CampaignInventory";
 import { CampaignWorldMap } from "./CampaignWorldMap";
 import { ChapterPathGraph } from "./ChapterPathGraph";
-import { PartyResourcesPanel } from "./PartyResourcesPanel";
+import { PartyResourcesPanel, type PartyCompanionReturnActions } from "./PartyResourcesPanel";
 import { StoryVideoPlayer } from "./StoryVideoPlayer";
 
 const primary = "rounded-full bg-[#c45c26] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#d46b2c]";
@@ -155,13 +155,14 @@ function InlineStageMedia({
   );
 }
 
-export function CampaignJourneyPanel({ chapter, stage, progress, save, error, onAdvance, onChoice, onCombat, onSkip, onOverview, onEquipment, onToken, onExploreCommit, onApplyExplorationOutcome, onPrepareAction, prepFeedback, grimoireSyncPreviews, onSyncGrimoire, onRefreshGrimoirePreview, onOpenCamp, campDisabledReason }: {
+export function CampaignJourneyPanel({ chapter, stage, progress, save, error, onAdvance, onChoice, onCombat, onSkip, onOverview, onEquipment, onToken, onExploreCommit, onApplyExplorationOutcome, onPrepareAction, companionReturnActions, prepFeedback, grimoireSyncPreviews, onSyncGrimoire, onRefreshGrimoirePreview, onOpenCamp, campDisabledReason }: {
   chapter: CampaignChapter; stage: CampaignStage; progress: CampaignJourneyProgress; save: CampaignSaveV1;
   error: string | null; onAdvance: () => void; onChoice: (id: string) => void; onCombat: () => void;
   onSkip: () => void; onOverview: () => void; onEquipment: CampaignEquipmentHandler; onToken?: CampaignTokenHandler;
   onExploreCommit?: (transform: (current: CampaignSaveV1) => CampaignSaveV1) => void;
   onApplyExplorationOutcome?: (targetId: string) => void;
   onPrepareAction?: (action: OutOfCombatActionInput) => void;
+  companionReturnActions?: PartyCompanionReturnActions;
   prepFeedback?: string | null;
   grimoireSyncPreviews?: Record<string, GrimoireSyncPreview>;
   onSyncGrimoire?: (heroId: string, expectedSourceRevision: number) => void;
@@ -190,7 +191,9 @@ export function CampaignJourneyPanel({ chapter, stage, progress, save, error, on
           <PartyResourcesPanel
             save={save}
             lastFeedback={prepFeedback}
+            error={error}
             onPrepareAction={onPrepareAction}
+            companionReturnActions={companionReturnActions}
             grimoireSyncPreviews={grimoireSyncPreviews}
             onSyncGrimoire={onSyncGrimoire}
             onRefreshGrimoirePreview={onRefreshGrimoirePreview}
@@ -320,7 +323,9 @@ export function CampaignJourneyPanel({ chapter, stage, progress, save, error, on
       <PartyResourcesPanel
         save={save}
         lastFeedback={prepFeedback}
+        error={error}
         onPrepareAction={onPrepareAction}
+        companionReturnActions={companionReturnActions}
         grimoireSyncPreviews={grimoireSyncPreviews}
         onSyncGrimoire={onSyncGrimoire}
         onRefreshGrimoirePreview={onRefreshGrimoirePreview}

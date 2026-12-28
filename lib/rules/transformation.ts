@@ -1,3 +1,18 @@
+import {
+  ARMOR_DRAGONSHAPE_MAX_DURATION_SECONDS,
+  ARMOR_DRAGONSHAPE_SOURCE_KIND,
+  ARMOR_DRAGONSHAPE_SOURCE_LABEL_PT,
+  DEFAULT_DRAGONSHAPE_ADJUDICATION_POLICY,
+  DRAGONSHAPE_CANDIDATE_FORMS,
+  canPersistDragonshapeActivationInContext,
+  consumeArmorDailyCharge,
+  evaluateDragonshapeFormEligibility,
+  filterDragonshapeFormAbilities,
+  getDragonshapeCandidateForm,
+  planArmorDragonshapeActivation,
+  type ArmorDragonshapeActiveTransformationContract,
+  type DragonshapeColor,
+} from "./armor-dragonshape";
 import { MONSTER_CATALOG_REVISION } from "@/lib/data/srd/monster-abilities";
 import { MONSTERS, type MonsterDef } from "@/lib/data/srd/monsters";
 import {
@@ -25,6 +40,20 @@ import { hasCondition, heal, syncVitalConditions } from "./conditions";
 import { combatantElevationFeet, footprintCells, footprintSupported, isCombatantAirborne } from "./terrain";
 import { canOccupySpace3D } from "./flight";
 import { applyMorphicWeaponOverlay, morphicBodyHpBonusForActor } from "./warshaper";
+import { projectPolymorphWeapon } from "./equipment-property-runtime/polymorph-equipment";
+import {
+  evaluateWildShapeEquipmentForForm,
+  getCombatantEquipmentProfile,
+  getCombatantNaturalAttackEnhancement,
+  getSnapshotEquipmentState,
+  getWildShapeEquipmentState,
+  isLegacyTransformationSnapshot,
+  setCombatantNaturalAttackEnhancement,
+  setSnapshotEquipmentState,
+  setWildShapeEquipmentStateOnCombatant,
+  setWildShapeEquipmentStateOnTransformation,
+  type WildShapeEquipmentState,
+} from "./wild-shape-equipment";
 import type {
   Ability,
   AbilityScores,
@@ -61,6 +90,7 @@ const PRIORITY_WILD_SHAPE_IDS = [
 ];
 
 const PRIORITY_POLYMORPH_IDS = [
+  "war-troll",
   "cave-troll",
   "troll",
   "fleshraker",
@@ -244,6 +274,53 @@ export function isEligiblePolymorphForm(
       eligible: false,
       hd,
       reasonPt: `${monster.name} possui ${hd} DV, acima do teto de ${cap} DV (mín. entre 15, NC ${casterLevel} e DV ${targetHd}).`,
+    };
+  }
+  return { eligible: true, hd };
+}
+
+/**
+ * Valida se uma forma do bestiário é elegível para Metamorfose Dracônica (Draconomicon p. 79).
+ * Mesmos tipos vivos de Metamorfose (não restringe a dragão), porém teto de DV = min(20, NC, DV próprios).
+ */
+export function isEligibleDraconicPolymorphForm(
+  monster: MonsterDef,
+  casterLevel: number,
+  targetHd: number,
+): TransformationEligibility {
+  const hd = parseMonsterHitDiceCount(monster.hitDice, monster.hp);
+  if (casterLevel < 1 || targetHd < 1) {
+    return { eligible: false, hd, reasonPt: "Nível de conjurador ou DV próprio inválido para Metamorfose Dracônica." };
+  }
+  if (monster.undead || monster.construct || monster.incorporeal) {
+    return {
+      eligible: false,
+      hd,
+      reasonPt: `${monster.name} possui tipo/subtipo não permitido por Metamorfose Dracônica.`,
+    };
+  }
+  const typeLower = monster.type.toLowerCase();
+  if (monster.swarm || /\b(?:swarm|incorporeal)\b/i.test(typeLower)) {
+    return {
+      eligible: false,
+      hd,
+      reasonPt: `${monster.name} não pode ser assumido por Metamorfose Dracônica.`,
+    };
+  }
+  const baseType = normalizedCreatureTypeBase(monster.type);
+  if (!POLYMORPH_ALLOWED_TYPES.has(baseType)) {
+    return {
+      eligible: false,
+      hd,
+      reasonPt: `${monster.name} (${monster.type}) não é um tipo elegível para Metamorfose Dracônica.`,
+    };
+  }
+  const cap = Math.min(20, casterLevel, targetHd);
+  if (hd > cap) {
+    return {
+      eligible: false,
+      hd,
+      reasonPt: `${monster.name} possui ${hd} DV, acima do teto de ${cap} DV (mín. entre 20, NC ${casterLevel} e DV ${targetHd}).`,
     };
   }
   return { eligible: true, hd };
@@ -603,6 +680,8 @@ export interface DeriveTransformedAbilitiesOptions {
   effectiveCon?: number;
   /** IDs canônicos de ataque da forma base (excluindo armas mórficas recém-criadas). */
   allowedAttackIds?: readonly string[];
+  /** IDs de armas corpo a corpo manufaturadas do próprio herói retidas na forma (ex.: clava em Golpe Pasmante do Troll de Guerra). */
+  heldMeleeWeaponAttackIds?: readonly string[];
 }
 
 /**
@@ -618,6 +697,10 @@ export function deriveTransformedSpecialAbilities(
   sourceKind: TransformationSourceKind,
   options?: DeriveTransformedAbilitiesOptions,
 ): AbilitySpec[] {
+  if (sourceKind === ARMOR_DRAGONSHAPE_SOURCE_KIND) {
+    // Allowlist estrita da Armadura da Forma Dracônica: zero sopro (Sob), zero talento Dragon Wild Shape, zero Su/Sp/Ex SQ.
+    return [...filterDragonshapeFormAbilities(monster).grantedSpecs];
+  }
   const curatedProfile = getCuratedTransformationFormProfile(monster.id);
   const canonicalAttackIds = (
     options?.allowedAttackIds ?? deriveTransformedAttacks(monster).attacks.map((a) => a.id)
@@ -664,9 +747,17 @@ export function deriveTransformedSpecialAbilities(
       : structuredClone(rawSpec);
 
     if (spec.attackIds && spec.attackIds.length > 0) {
-      const mapped = spec.attackIds.filter((id) => allowedAttackSet.has(id));
-      if (mapped.length === 0) continue;
-      spec = { ...spec, attackIds: mapped };
+      const extraWeaponIds =
+        spec.id === "war-troll-dazing-blow"
+          ? (options?.heldMeleeWeaponAttackIds ?? []).filter((id) => !id.startsWith("morphic-"))
+          : [];
+      const mapped = [
+        ...spec.attackIds.filter((id) => allowedAttackSet.has(id)),
+        ...extraWeaponIds,
+      ];
+      const uniqueMapped = Array.from(new Set(mapped));
+      if (uniqueMapped.length === 0) continue;
+      spec = { ...spec, attackIds: uniqueMapped };
     } else if (spec.trigger === "on-hit" && canonicalAttackIds.length > 0) {
       // Garante que gatilhos pós-acerto nunca se vinculem inadvertidamente a novas armas mórficas (`morphic-*`).
       spec = { ...spec, attackIds: [...canonicalAttackIds] };
@@ -710,15 +801,79 @@ function getAnimalMonsters(): MonsterDef[] {
 }
 
 export function listEligibleTransformationForms(
-  actor: Pick<Combatant, "druidLevel" | "level" | "casterLevel" | "familiarWildShapeFormIds">,
+  actor: Pick<
+    Combatant,
+    | "druidLevel"
+    | "level"
+    | "casterLevel"
+    | "familiarWildShapeFormIds"
+    | "familiarDragonFormIds"
+    | "familiarDragonColors"
+    | "armorDragonshapeInstance"
+    | "dragonshapePolicy"
+    | "companionMeta"
+  >,
   sourceKind: TransformationSourceKind,
   options?: { casterLevel?: number; search?: string; limit?: number },
 ): TransformationFormOption[] {
   const druidLevel = actor.druidLevel ?? 0;
   const casterLevel = options?.casterLevel ?? actor.casterLevel ?? 0;
   const priorityOrder =
-    sourceKind === "polymorph" ? PRIORITY_POLYMORPH_IDS : PRIORITY_WILD_SHAPE_IDS;
+    sourceKind === "polymorph" || sourceKind === "draconic-polymorph"
+      ? PRIORITY_POLYMORPH_IDS
+      : PRIORITY_WILD_SHAPE_IDS;
   const searchLower = options?.search?.trim().toLowerCase() ?? "";
+
+  if (sourceKind === ARMOR_DRAGONSHAPE_SOURCE_KIND) {
+    if (!actor.armorDragonshapeInstance) return [];
+    const monsterById = new Map(getCanonicalMonsters().map((m) => [m.id, m]));
+    const dragonForms: TransformationFormOption[] = [];
+    for (const candidate of DRAGONSHAPE_CANDIDATE_FORMS) {
+      const monster = monsterById.get(candidate.formId);
+      if (!monster) continue;
+      const elig = evaluateDragonshapeFormEligibility({
+        actor: {
+          druidLevel,
+          characterLevel: actor.level,
+          isCompanion: Boolean(actor.companionMeta),
+          familiarDragonFormIds: actor.familiarDragonFormIds,
+          familiarDragonColors: actor.familiarDragonColors,
+        },
+        equippedArmorInstance: actor.armorDragonshapeInstance,
+        formId: candidate.formId,
+        monster,
+        policy: actor.dragonshapePolicy ?? DEFAULT_DRAGONSHAPE_ADJUDICATION_POLICY,
+      });
+      if (!elig.eligible || elig.hd === null) continue;
+      if (
+        searchLower &&
+        !monster.id.toLowerCase().includes(searchLower) &&
+        !monster.name.toLowerCase().includes(searchLower)
+      ) {
+        continue;
+      }
+      const derived = deriveTransformedAttacks(monster);
+      dragonForms.push({
+        id: monster.id,
+        name: monster.name,
+        size: monster.size,
+        type: monster.type,
+        hd: elig.hd,
+        speed: monster.speed,
+        ...(monster.flySpeed && monster.flyManeuverability
+          ? { flySpeed: monster.flySpeed, flyManeuverability: monster.flyManeuverability }
+          : {}),
+        reachFeet: monster.reachFeet,
+        naturalArmor: monster.naturalArmor,
+        abilities: { ...monster.abilities },
+        attacks: derived.attacks,
+        visualAssetStatus: hasFormUniqueVisualAsset(monster.id) ? "unique" : "fallback",
+        isPriority: true,
+      });
+    }
+    dragonForms.sort((a, b) => b.hd - a.hd || a.name.localeCompare(b.name));
+    return options?.limit ? dragonForms.slice(0, options.limit) : dragonForms;
+  }
 
   const candidates =
     sourceKind === "wild-shape" ? getAnimalMonsters() : getCanonicalMonsters();
@@ -731,6 +886,8 @@ export function listEligibleTransformationForms(
       elig = isEligibleWildShapeForm(monster, druidLevel, actor.familiarWildShapeFormIds);
     } else if (sourceKind === "polymorph") {
       elig = isEligiblePolymorphForm(monster, casterLevel, actor.level);
+    } else if (sourceKind === "draconic-polymorph") {
+      elig = isEligibleDraconicPolymorphForm(monster, casterLevel, actor.level);
     } else {
       elig = {
         eligible: !monster.incorporeal && !monster.swarm && !/\bswarm\b/i.test(monster.type),
@@ -749,6 +906,10 @@ export function listEligibleTransformationForms(
 
     const derived = deriveTransformedAttacks(monster);
     const priorityIndex = priorityOrder.indexOf(monster.id);
+    const effectiveAbilities =
+      sourceKind === "draconic-polymorph"
+        ? { ...monster.abilities, str: monster.abilities.str + 8, con: monster.abilities.con + 2 }
+        : { ...monster.abilities };
     forms.push({
       id: monster.id,
       name: monster.name,
@@ -761,7 +922,7 @@ export function listEligibleTransformationForms(
         : {}),
       reachFeet: monster.reachFeet,
       naturalArmor: monster.naturalArmor,
-      abilities: { ...monster.abilities },
+      abilities: effectiveAbilities,
       attacks: derived.attacks,
       visualAssetStatus: hasFormUniqueVisualAsset(monster.id) ? "unique" : "fallback",
       isPriority: priorityIndex >= 0,
@@ -888,6 +1049,8 @@ export interface TransformationRequestInput {
   isMultimorphSwap?: boolean;
   /** Duração customizada em segundos (apenas para gm-adjudicated). */
   durationSecondsOverride?: number;
+  /** Chave idempotente opcional para consumo atômico da carga diária da Armadura da Forma Dracônica. */
+  dragonshapeIdempotencyKey?: string;
   preferredAnchor?: Position;
 }
 
@@ -904,6 +1067,12 @@ export type TransformationValidationResult =
       dispellable: boolean;
       canVoluntarilyRevert: boolean;
       consumesWildShapeUse: boolean;
+      consumesArmorDailyCharge?: boolean;
+      applyInitialHealOverride?: boolean;
+      armorInstanceId?: string;
+      armorItemId?: string;
+      dragonshapeColor?: DragonshapeColor;
+      armorResistanceActiveWhileMelded?: boolean;
     }
   | {
       ok: false;
@@ -922,6 +1091,7 @@ export function validateTransformationRequest(
   actor: Combatant,
   input: TransformationRequestInput,
 ): TransformationValidationResult {
+  if(actor.sizeGrowthRepairRequired||actor.activeEffects?.some(e=>e.effectSpecId==="spell:enlarge-person")) return {ok:false,code:"invalid-source",error:"Resolva Aumentar Pessoa antes de mudar de forma."};
   const monster = MONSTERS.find((m) => m.id === input.formId);
   if (!monster) {
     return {
@@ -931,7 +1101,11 @@ export function validateTransformationRequest(
     };
   }
 
-  if (actor.activeTransformation?.formId === monster.id && !input.isMultimorphSwap) {
+  if (
+    actor.activeTransformation?.formId === monster.id &&
+    actor.activeTransformation?.sourceKind === input.sourceKind &&
+    !input.isMultimorphSwap
+  ) {
     return {
       ok: false,
       code: "already-in-same-form",
@@ -945,6 +1119,177 @@ export function validateTransformationRequest(
   let consumesWildShapeUse = false;
   let dispellable = false;
   let canVoluntarilyRevert = true;
+
+  if (input.sourceKind === ARMOR_DRAGONSHAPE_SOURCE_KIND) {
+    if (!state.dragonshapePersistence) {
+      return {
+        ok: false,
+        code: "invalid-source",
+        error:
+          "Esta rota não declarou persistência segura de carga diária por instância para a Armadura da Forma Dracônica (bloqueio fail-closed).",
+      };
+    }
+    const persistCheck = canPersistDragonshapeActivationInContext(state.dragonshapePersistence);
+    if (!persistCheck.allowed) {
+      return {
+        ok: false,
+        code: "invalid-source",
+        error: persistCheck.reasonPt,
+      };
+    }
+
+    const anchor = findValidTransformationAnchor(state, actor, monster.size, input.preferredAnchor);
+    const policy = actor.dragonshapePolicy ?? DEFAULT_DRAGONSHAPE_ADJUDICATION_POLICY;
+    const clock = state.dragonshapeClock ?? {
+      restEpoch: 1,
+      day: 1,
+      elapsedSeconds: Math.max(0, (state.round - 1) * COMBAT_ROUND_SECONDS),
+    };
+    const prevActive = actor.activeTransformation;
+    const prevDragonCandidate = prevActive ? getDragonshapeCandidateForm(prevActive.formId) : null;
+    const activeDragonshape: ArmorDragonshapeActiveTransformationContract | null =
+      prevActive &&
+      prevActive.sourceKind === ARMOR_DRAGONSHAPE_SOURCE_KIND &&
+      prevActive.armorInstanceId &&
+      prevActive.armorItemId &&
+      prevActive.dragonshapeColor &&
+      prevDragonCandidate
+        ? {
+            contractVersion: "armor-dragonshape-v1",
+            activationId: prevActive.activationId,
+            formRevision: prevActive.formRevision,
+            sourceKind: ARMOR_DRAGONSHAPE_SOURCE_KIND,
+            sourceLabelPt: ARMOR_DRAGONSHAPE_SOURCE_LABEL_PT,
+            armorInstanceId: prevActive.armorInstanceId,
+            armorItemId: prevActive.armorItemId as `armor-dragonshape-${DragonshapeColor}`,
+            color: prevActive.dragonshapeColor,
+            energyType:
+              prevActive.dragonshapeColor === "black" ||
+              prevActive.dragonshapeColor === "copper" ||
+              prevActive.dragonshapeColor === "green"
+                ? "acid"
+                : prevActive.dragonshapeColor === "silver" || prevActive.dragonshapeColor === "white"
+                  ? "cold"
+                  : prevActive.dragonshapeColor === "blue" || prevActive.dragonshapeColor === "bronze"
+                    ? "electricity"
+                    : "fire",
+            formId: prevActive.formId,
+            formNamePt: prevActive.formNamePt,
+            formSize: prevDragonCandidate.size,
+            formHd: prevActive.formHd,
+            tokenId: prevDragonCandidate.tokenId,
+            tokenUrl: prevDragonCandidate.tokenUrl,
+            totalDurationSeconds: ARMOR_DRAGONSHAPE_MAX_DURATION_SECONDS,
+            remainingDurationSeconds: prevActive.remainingDurationSeconds,
+            activationAction: policy.activationAction,
+            revertAction: policy.revertAction,
+            consumesWildShapeUse: false,
+            consumesArmorDailyCharge: true,
+            initialHealApplied: prevActive.initialHealApplied,
+            equipmentMelds: true,
+            armorItselfInheritsWild: false,
+            armorResistanceActiveWhileMelded: Boolean(prevActive.armorResistanceActiveWhileMelded),
+            allowsNormalSpellcasting: false,
+            canVoluntarilyRevert: true,
+            dispellable: prevActive.dispellable,
+            suppressedInAntimagicField: true,
+            isSuppressedByAntimagic: false,
+            allowedAnimationClips: prevDragonCandidate.allowedAnimationClips,
+            forbiddenAnimationClips: prevDragonCandidate.forbiddenAnimationClips,
+            grantedAbilities: [],
+            speedFeet: actor.speed,
+            ...(actor.flySpeed !== undefined ? { flySpeedFeet: actor.flySpeed } : {}),
+            ...(actor.flyManeuverability ? { flyManeuverability: actor.flyManeuverability } : {}),
+            reachFeet: actor.reachFeet,
+            naturalArmor: actor.naturalArmor,
+            morphicBodyHpBonusApplied: prevActive.morphicBodyHpBonus ?? 0,
+            policySnapshot: policy,
+          }
+        : null;
+
+    const idempotencyKey =
+      input.dragonshapeIdempotencyKey?.trim() ||
+      `adragon:${actor.id}:${state.round}:${state.actionLog.length}:${monster.id}`;
+    const activationId = `tr:${actor.id}:${state.round}:${(state.log.length + 1).toString(36)}`;
+
+    const plan = planArmorDragonshapeActivation({
+      actor: {
+        actorId: actor.id,
+        actorName: actor.name,
+        druidLevel: actor.druidLevel ?? 0,
+        characterLevel: actor.level,
+        warshaperLevel: actor.warshaperLevel ?? 0,
+        wildShapeUsesRemaining: actor.wildShapeUsesRemaining ?? 0,
+        isCompanion: Boolean(actor.companionMeta),
+        hp: actor.hp,
+        isDead: hasCondition(actor, "dead") || actor.hp <= -10,
+        isIncapacitated: hasCondition(actor, "unconscious") || hasCondition(actor, "paralyzed"),
+        familiarDragonFormIds: actor.familiarDragonFormIds,
+        familiarDragonColors: actor.familiarDragonColors,
+        activeDragonshape,
+      },
+      equippedArmorInstance: actor.armorDragonshapeInstance,
+      formId: monster.id,
+      monster,
+      ledger: actor.armorDragonshapeCharges,
+      clock,
+      persistence: state.dragonshapePersistence,
+      hasValidSpace: Boolean(anchor),
+      activationId,
+      idempotencyKey,
+      isMultimorphSwap: Boolean(input.isMultimorphSwap),
+      policy,
+    });
+
+    if (!plan.ok) {
+      const blockerCode = plan.primaryBlocker.code;
+      const mappedCode:
+        | "unknown-form"
+        | "no-uses-remaining"
+        | "ineligible-form"
+        | "no-space-for-size"
+        | "already-in-same-form"
+        | "invalid-source" =
+        blockerCode === "no-space-for-size"
+          ? "no-space-for-size"
+          : blockerCode === "daily-charge-exhausted" || blockerCode === "duplicate-idempotency-key"
+            ? "no-uses-remaining"
+            : blockerCode === "already-in-same-form"
+              ? "already-in-same-form"
+              : blockerCode === "unknown-or-disallowed-form" ||
+                  blockerCode === "color-mismatch" ||
+                  blockerCode === "size-not-allowed" ||
+                  blockerCode === "hit-dice-exceeded" ||
+                  blockerCode === "unfamiliar-dragon-form"
+                ? "ineligible-form"
+                : "invalid-source";
+      return {
+        ok: false,
+        code: mappedCode,
+        error: plan.primaryBlocker.reasonPt,
+      };
+    }
+
+    return {
+      ok: true,
+      monster,
+      hd: plan.activeState.formHd,
+      anchor: anchor!,
+      durationSeconds: plan.activeState.remainingDurationSeconds,
+      sourceLevel: actor.druidLevel ?? 0,
+      equipmentMelds: true,
+      allowsNormalSpellcasting: false,
+      dispellable: plan.activeState.dispellable,
+      canVoluntarilyRevert: true,
+      consumesWildShapeUse: false,
+      consumesArmorDailyCharge: plan.consumesArmorDailyCharge,
+      applyInitialHealOverride: plan.applyInitialHeal,
+      armorInstanceId: plan.activeState.armorInstanceId,
+      armorItemId: plan.activeState.armorItemId,
+      dragonshapeColor: plan.activeState.color,
+      armorResistanceActiveWhileMelded: plan.activeState.armorResistanceActiveWhileMelded,
+    };
+  }
 
   if (input.sourceKind === "wild-shape") {
     if (actor.companionMeta) {
@@ -1005,6 +1350,38 @@ export function validateTransformationRequest(
     dispellable = true; // Spell
     // Em Metamorfose, o próprio conjurador pode encerrar se for o alvo ou conjurador (política explícita)
     canVoluntarilyRevert = !input.casterActorId || input.casterActorId === actor.id;
+  } else if (input.sourceKind === "draconic-polymorph") {
+    if (input.casterActorId && input.casterActorId !== actor.id) {
+      return {
+        ok: false,
+        code: "invalid-source",
+        error: "Metamorfose Dracônica tem alvo Pessoal (somente o próprio conjurador).",
+      };
+    }
+    const hasOwnDraconicSpell = actor.spells.some(
+      (s) => s.id === "draconic-polymorph" && s.remaining > 0,
+    );
+    if (!input.verifiedSpellSource && !hasOwnDraconicSpell) {
+      return {
+        ok: false,
+        code: "invalid-source",
+        error: "Metamorfose Dracônica exige a magia disponível em fonte legítima.",
+      };
+    }
+    const cl = input.casterLevel ?? actor.casterLevel;
+    if (cl < 9) {
+      return {
+        ok: false,
+        code: "invalid-source",
+        error: "Metamorfose Dracônica (5º círculo) exige fonte de conjuração legítima (NC 9+).",
+      };
+    }
+    elig = isEligibleDraconicPolymorphForm(monster, cl, actor.hitDiceCount ?? actor.level);
+    sourceLevel = cl;
+    durationSeconds = cl * 60; // 1 minuto/NC = 10 rodadas/NC = 60s/NC (NC 13 -> 780s / 130 rodadas)
+    consumesWildShapeUse = false;
+    dispellable = true;
+    canVoluntarilyRevert = true; // Pessoal e dispensável
   } else {
     elig = {
       eligible: !monster.incorporeal && !monster.swarm && !/\bswarm\b/i.test(monster.type),
@@ -1060,8 +1437,19 @@ export function validateTransformationRequest(
   };
 }
 
+function extractBaseResistanceFromCombatant(actor: Combatant): number {
+  const fromProfile = getCombatantEquipmentProfile(actor)?.baseResistance;
+  if (fromProfile !== undefined) return fromProfile;
+  const parts = actor.saveParts?.fort ?? actor.saveParts?.ref ?? actor.saveParts?.will ?? [];
+  return parts.reduce(
+    (maxVal, part) =>
+      part.label.toLowerCase().includes("resist") ? Math.max(maxVal, part.value) : maxVal,
+    0,
+  );
+}
+
 function captureBaseSnapshot(actor: Combatant): TransformationBaseSnapshot {
-  return {
+  const snapshot: TransformationBaseSnapshot = {
     miniId: actor.miniId,
     size: actor.size,
     reachFeet: actor.reachFeet,
@@ -1092,6 +1480,22 @@ function captureBaseSnapshot(actor: Combatant): TransformationBaseSnapshot {
     shieldItemId: actor.shieldItemId,
     meldedEquipment: actor.meldedEquipment,
   };
+  setSnapshotEquipmentState(snapshot, {
+    ...(actor.arcaneSpellFailurePercent !== undefined ? {arcaneSpellFailurePercent:actor.arcaneSpellFailurePercent} : {}),
+    wornArmorEnhancement: actor.wornArmorEnhancement ?? 0,
+    wornShieldEnhancement: actor.wornShieldEnhancement ?? 0,
+    deflection: actor.deflection,
+    wornDeflection: actor.wornDeflection ?? actor.deflection,
+    baseResistance: extractBaseResistanceFromCombatant(actor),
+    equipmentSpeedBonus: actor.equipmentSpeedBonus ?? 0,
+    naturalAttackEnhancement: getCombatantNaturalAttackEnhancement(actor),
+    freedomOfMovement: Boolean(actor.freedomOfMovement),
+    deathAndNegativeEnergyImmune: Boolean(actor.deathAndNegativeEnergyImmune),
+    blindnessImmune: Boolean(actor.blindnessImmune),
+    fearAuraSuppressRadiusFeet: actor.fearAuraSuppressRadiusFeet ?? 0,
+    ...(actor.saveParts ? { saveParts: structuredClone(actor.saveParts) } : {}),
+  });
+  return snapshot;
 }
 
 function stripMeldedEquipmentAbilityBonus(
@@ -1112,102 +1516,227 @@ function applyActiveFormDerivedStats(
     sourceKind: TransformationSourceKind;
     morphicWeapons?: ActiveTransformation["morphicWeapons"];
     extraordinaryAbilityVersion?: ActiveTransformation["extraordinaryAbilityVersion"];
+    existingEquipmentState?: WildShapeEquipmentState;
+    useLegacyMeldedFallback?: boolean;
+    allowNewPolymorphFit?: boolean;
   },
-): void {
-  // Atributos físicos vêm da forma; atributos mentais preservados da base (descontando gear mesclado se melds)
-  const mentalInt = opts.equipmentMelds
-    ? stripMeldedEquipmentAbilityBonus(baseSnapshot.abilities, baseSnapshot.equipmentAbilityBonuses, "int")
+): WildShapeEquipmentState | undefined {
+  const baseEqSnap = getSnapshotEquipmentState(baseSnapshot);
+  const profile = getCombatantEquipmentProfile(actor);
+  const isPolymorphLike = opts.sourceKind === "polymorph" || opts.sourceKind === "draconic-polymorph";
+  const isCuratedLargeTroll = monster.id === "cave-troll" || monster.id === "war-troll";
+  // Only new authoritative snapshots with an exact equipped instance and supported
+  // Medium melee profile enter the curated Large Troll fit (Cave Troll / War Troll).
+  // War Troll always melds Medium armor & suspends shield on new snapshots even when unarmed.
+  let caveTrollFit: WildShapeEquipmentState["polymorphCaveTrollFit"];
+  let trollGearMask: WildShapeEquipmentState["polymorphTrollGearMask"];
+  if (opts.allowNewPolymorphFit && !opts.existingEquipmentState && opts.extraordinaryAbilityVersion && isPolymorphLike &&
+      isCuratedLargeTroll && baseSnapshot.size === "medium" && profile && !actor.companionMeta && !actor.armorDragonshapeInstance) {
+    const equipped = profile.items.filter(item => item.slot === "weapon" && item.itemId === baseSnapshot.weaponItemId);
+    const attacks = baseSnapshot.attacks.filter(atk => atk.id === baseSnapshot.weaponItemId && atk.kind === "melee" && !atk.unarmed);
+    if (equipped.length === 1 && equipped[0]?.instanceId && attacks.length === 1) {
+      const attack = attacks[0]!;
+      const retained = projectPolymorphWeapon({source:"polymorph",wearerId:actor.id,formSize:"large",handSlots:["left","right"]}, {
+        instanceId:equipped[0].instanceId, wearerId:actor.id, originalSize:"medium",
+        originalEffort:attack.twoHanded ? "two-handed" : attack.light ? "light" : "one-handed",
+        activeEquipped:true, manufactured:true, melee:true, verifiedAttackProfileId:attack.id,
+        heldHands:["right"], damageDice:attack.damage, propertyIds:[],
+      });
+      if (retained.kind === "retained" && retained.effort !== "two-handed") caveTrollFit = {
+        weaponInstanceId:retained.instanceId,weaponAttackId:attack.id,occupiedHands:[...retained.heldHands],
+        effort:retained.effort,sizeAttackPenalty:retained.sizeAttackPenalty,
+      };
+    }
+    if (monster.id === "war-troll" || caveTrollFit) {
+      trollGearMask = {
+        formId: monster.id as "cave-troll" | "war-troll",
+        armorMelded: true,
+        shieldUnavailable: true,
+      };
+    }
+  }
+  const equipmentState: WildShapeEquipmentState | undefined = opts.existingEquipmentState
+    ? structuredClone(opts.existingEquipmentState)
+    : !opts.useLegacyMeldedFallback && profile
+      ? evaluateWildShapeEquipmentForForm(profile, monster, opts.sourceKind, opts.equipmentMelds, caveTrollFit, trollGearMask)
+      : undefined;
+
+  setWildShapeEquipmentStateOnCombatant(actor, equipmentState);
+
+  // Atributos físicos vêm da forma; atributos mentais preservados da base (descontando gear mesclado se melds,
+  // e reaplicando apenas o que permanece ativo por instância via Fecho Selvagem ou forma compatível).
+  const preservedAbilities = equipmentState?.preservedAbilities;
+  const partialFit = equipmentState?.polymorphCaveTrollFit;
+  const activeTrollMask = equipmentState?.polymorphTrollGearMask;
+  const useMaskedGear = opts.equipmentMelds || Boolean(partialFit) || Boolean(activeTrollMask);
+  const mentalInt = useMaskedGear
+    ? stripMeldedEquipmentAbilityBonus(baseSnapshot.abilities, baseSnapshot.equipmentAbilityBonuses, "int") +
+      (preservedAbilities?.int ?? 0)
     : baseSnapshot.abilities.int;
-  const mentalWis = opts.equipmentMelds
-    ? stripMeldedEquipmentAbilityBonus(baseSnapshot.abilities, baseSnapshot.equipmentAbilityBonuses, "wis")
+  const mentalWis = useMaskedGear
+    ? stripMeldedEquipmentAbilityBonus(baseSnapshot.abilities, baseSnapshot.equipmentAbilityBonuses, "wis") +
+      (preservedAbilities?.wis ?? 0)
     : baseSnapshot.abilities.wis;
-  const mentalCha = opts.equipmentMelds
-    ? stripMeldedEquipmentAbilityBonus(baseSnapshot.abilities, baseSnapshot.equipmentAbilityBonuses, "cha")
+  const mentalCha = useMaskedGear
+    ? stripMeldedEquipmentAbilityBonus(baseSnapshot.abilities, baseSnapshot.equipmentAbilityBonuses, "cha") +
+      (preservedAbilities?.cha ?? 0)
     : baseSnapshot.abilities.cha;
 
-  // Se o equipamento NÃO mescla (ex.: Polymorph em Gigante/Cave Troll), mantém bônus físicos de gear ativo
-  const physGearStr = opts.equipmentMelds ? 0 : (baseSnapshot.equipmentAbilityBonuses?.str ?? 0);
-  const physGearDex = opts.equipmentMelds ? 0 : (baseSnapshot.equipmentAbilityBonuses?.dex ?? 0);
-  const physGearCon = opts.equipmentMelds ? 0 : (baseSnapshot.equipmentAbilityBonuses?.con ?? 0);
+  // Se o equipamento NÃO mescla (ex.: Polymorph em Gigante/Cave Troll), mantém bônus físicos de gear ativo;
+  // se mescla mas há Fecho Selvagem preservando item de atributo físico, aplica exclusivamente esse bônus.
+  const physGearStr = useMaskedGear
+    ? (preservedAbilities?.str ?? 0)
+    : (baseSnapshot.equipmentAbilityBonuses?.str ?? 0);
+  const physGearDex = useMaskedGear
+    ? (preservedAbilities?.dex ?? 0)
+    : (baseSnapshot.equipmentAbilityBonuses?.dex ?? 0);
+  const physGearCon = useMaskedGear
+    ? (preservedAbilities?.con ?? 0)
+    : (baseSnapshot.equipmentAbilityBonuses?.con ?? 0);
 
   // Metamorfo de Guerra Nv 2 (Corpo Mórfico): +4 FOR e +4 CON somente enquanto transformado (nunca em companheiro)
   const warshaperLevel = actor.companionMeta ? 0 : (actor.warshaperLevel ?? 0);
   const morphicStrBonus = warshaperLevel >= 2 ? 4 : 0;
   const morphicConBonus = warshaperLevel >= 2 ? 4 : 0;
+  // Metamorfose Dracônica (Draconomicon p. 79): +8 FOR e +2 CON somados uma única vez sobre os atributos médios da forma.
+  const draconicStrBonus = opts.sourceKind === "draconic-polymorph" ? 8 : 0;
+  const draconicConBonus = opts.sourceKind === "draconic-polymorph" ? 2 : 0;
 
   actor.abilities = {
-    str: monster.abilities.str + physGearStr + morphicStrBonus,
+    str: monster.abilities.str + draconicStrBonus + physGearStr + morphicStrBonus,
     dex: monster.abilities.dex + physGearDex,
-    con: monster.abilities.con + physGearCon + morphicConBonus,
+    con: monster.abilities.con + draconicConBonus + physGearCon + morphicConBonus,
     int: mentalInt,
     wis: mentalWis,
     cha: mentalCha,
   };
 
   // Recalcula saves mantendo bases originais da ficha + novos modificadores de atributo
+  // e aplicando resistência efetiva do equipamento (suspensa se mesclada; mantida se preservada por Fecho ou forma compatível).
   const oldConMod = abilityModifier(baseSnapshot.abilities.con);
   const oldDexMod = abilityModifier(baseSnapshot.abilities.dex);
   const oldWisMod = abilityModifier(baseSnapshot.abilities.wis);
   const newConMod = abilityModifier(actor.abilities.con);
   const newDexMod = abilityModifier(actor.abilities.dex);
   const newWisMod = abilityModifier(actor.abilities.wis);
+  const baseResistance = baseEqSnap?.baseResistance ?? 0;
+  const effectiveResistance = equipmentState
+    ? equipmentState.preservedResistance
+    : opts.equipmentMelds
+      ? 0
+      : baseResistance;
+
   if (actor.saveParts) {
-    const updateAbilityPart = (
+    const updatePart = (
       parts: { label: string; value: number }[],
-      abilityLabel: string,
+      predicate: (label: string) => boolean,
       newVal: number,
     ) => {
-      const hit = parts.find((p) => p.label === abilityLabel);
+      const hit = parts.find((p) => predicate(p.label));
       if (hit) hit.value = newVal;
     };
-    updateAbilityPart(actor.saveParts.fort, "Constituição", newConMod);
-    updateAbilityPart(actor.saveParts.ref, "Destreza", newDexMod);
-    updateAbilityPart(actor.saveParts.will, "Sabedoria", newWisMod);
+    updatePart(actor.saveParts.fort, (l) => l === "Constituição", newConMod);
+    updatePart(actor.saveParts.ref, (l) => l === "Destreza", newDexMod);
+    updatePart(actor.saveParts.will, (l) => l === "Sabedoria", newWisMod);
+    if (baseResistance > 0 || effectiveResistance > 0) {
+      updatePart(actor.saveParts.fort, (l) => l.toLowerCase().includes("resist"), effectiveResistance);
+      updatePart(actor.saveParts.ref, (l) => l.toLowerCase().includes("resist"), effectiveResistance);
+      updatePart(actor.saveParts.will, (l) => l.toLowerCase().includes("resist"), effectiveResistance);
+    }
     actor.saves = {
       fort: actor.saveParts.fort.reduce((s, p) => s + p.value, 0),
       ref: actor.saveParts.ref.reduce((s, p) => s + p.value, 0),
       will: actor.saveParts.will.reduce((s, p) => s + p.value, 0),
     };
   } else {
+    const resDelta = effectiveResistance - baseResistance;
     actor.saves = {
-      fort: baseSnapshot.saves.fort - oldConMod + newConMod,
-      ref: baseSnapshot.saves.ref - oldDexMod + newDexMod,
-      will: baseSnapshot.saves.will - oldWisMod + newWisMod,
+      fort: baseSnapshot.saves.fort - oldConMod + newConMod + resDelta,
+      ref: baseSnapshot.saves.ref - oldDexMod + newDexMod + resDelta,
+      will: baseSnapshot.saves.will - oldWisMod + newWisMod + resDelta,
     };
   }
 
   // Tamanho, alcance (+5 pés do Alcance Mórfico Nv 3 sem alterar tamanho/footprint!), deslocamento e tipo
   const morphicReachBonus = warshaperLevel >= 3 ? 5 : 0;
   const effectiveReachFeet = monster.reachFeet + morphicReachBonus;
+  const preservedSpeedBonus = useMaskedGear ? (equipmentState?.preservedSpeedBonus ?? 0) : 0;
   actor.size = monster.size;
   actor.reachFeet = effectiveReachFeet;
-  actor.speed = monster.speed;
+  actor.speed = monster.speed + preservedSpeedBonus;
+  actor.equipmentSpeedBonus = useMaskedGear
+    ? preservedSpeedBonus > 0
+      ? preservedSpeedBonus
+      : undefined
+    : baseEqSnap?.equipmentSpeedBonus || undefined;
   actor.flySpeed = monster.flySpeed;
   actor.flyManeuverability = monster.flyManeuverability;
   actor.creatureType = monster.type;
 
-  // Defesas: se equipamento mescla, armadura/escudo vestidos vão a 0 (preservando spellShieldBonus!)
+  const maxSpellArmor = (actor.activeEffects ?? []).reduce(
+    (best, e) => (e.effectSpecId === "spell:mage-armor" ? Math.max(best, e.armorBonus ?? 4) : best),
+    0,
+  );
+  const maxSpellDefl = (actor.activeEffects ?? []).reduce(
+    (best, e) => Math.max(best, e.deflectionBonus ?? 0),
+    0,
+  );
+
+  // Defesas: se equipamento mescla, suspende itens fundidos mas respeita exceções por instância
+  // (propriedade SRD Wild em armadura/escudo e Fecho Selvagem em itens vestidos compatíveis).
   actor.meldedEquipment = opts.equipmentMelds;
-  if (opts.equipmentMelds) {
-    actor.armorBonus = 0;
-    actor.wornArmorBonus = 0;
-    actor.wornShieldBonus = 0;
-    actor.shieldBonus = actor.spellShieldBonus ?? 0;
+  if (partialFit || activeTrollMask) actor.arcaneSpellFailurePercent = 0; // Medium armor melded & shield unavailable in curated Large Troll mask
+  if (useMaskedGear) {
+    const preservedArmor = equipmentState?.preservedArmorBonus ?? 0;
+    const preservedArmorEnh = equipmentState?.preservedArmorEnhancement ?? 0;
+    const preservedShield = equipmentState?.preservedShieldBonus ?? 0;
+    const preservedShieldEnh = equipmentState?.preservedShieldEnhancement ?? 0;
+    const preservedDefl = equipmentState?.preservedDeflection ?? 0;
+    const preservedNaEnh = equipmentState?.preservedNaturalArmorEnhancement ?? 0;
+    const preservedNatAtkEnh = equipmentState?.preservedNaturalAttackEnhancement ?? 0;
+
+    actor.wornArmorBonus = preservedArmor;
+    actor.armorBonus = Math.max(preservedArmor, maxSpellArmor);
+    actor.wornArmorEnhancement = preservedArmorEnh;
+    actor.wornShieldBonus = preservedShield;
+    actor.wornShieldEnhancement = preservedShieldEnh;
+    actor.shieldBonus = Math.max(preservedShield, actor.spellShieldBonus ?? 0);
+    actor.wornDeflection = preservedDefl;
+    actor.deflection = Math.max(preservedDefl, maxSpellDefl);
+    // SRD 3.5 Wild: armadura/escudo fundido nunca aplica penalidade de armadura nem limite de DES na Forma Selvagem.
     actor.maxDex = null;
     actor.armorCategory = "none";
     actor.armorCheckPenalty = 0;
-    // Armadura natural vem da forma (melhoria de amuleto mesclado é suspensa; Pele de Árvore em activeEffects continua somando)
+    // Armadura natural vem da forma (melhoria de amuleto mesclado é suspensa salvo se preso por Fecho Selvagem;
+    // Pele de Árvore em activeEffects compete por Math.max sem nunca somar com o Amuleto).
     actor.naturalArmor = monster.naturalArmor;
-    actor.naturalArmorEnhancement = 0;
-    actor.weaponItemId = undefined;
+    actor.naturalArmorEnhancement = preservedNaEnh;
+    actor.weaponItemId = partialFit ? baseSnapshot.weaponItemId : undefined;
     actor.weaponTwoHanded = false;
     actor.shieldItemId = undefined;
+    actor.freedomOfMovement = equipmentState ? equipmentState.preservedFreedomOfMovement : false;
+    actor.deathAndNegativeEnergyImmune = equipmentState
+      ? equipmentState.preservedDeathAndNegativeEnergyImmune
+      : false;
+    actor.blindnessImmune = equipmentState ? equipmentState.preservedBlindnessImmune : false;
+    actor.fearAuraSuppressRadiusFeet =
+      equipmentState && equipmentState.preservedFearAuraSuppressRadiusFeet > 0
+        ? equipmentState.preservedFearAuraSuppressRadiusFeet
+        : undefined;
+    setCombatantNaturalAttackEnhancement(actor, preservedNatAtkEnh);
   } else {
-    // Equipamento não mesclado (ex.: forma Gigante compatível): AN base da forma + melhoria do amuleto preservada
-    actor.armorBonus = baseSnapshot.armorBonus;
-    actor.wornArmorBonus = baseSnapshot.wornArmorBonus ?? baseSnapshot.armorBonus;
-    actor.wornShieldBonus = baseSnapshot.wornShieldBonus ?? baseSnapshot.shieldBonus;
-    actor.shieldBonus = Math.max(actor.wornShieldBonus, actor.spellShieldBonus ?? 0);
+    // Equipamento não mesclado (ex.: forma Gigante compatível): AN base da forma + equipamento compatível preservado
+    const baseArmor = baseSnapshot.wornArmorBonus ?? baseSnapshot.armorBonus;
+    const baseShield = baseSnapshot.wornShieldBonus ?? baseSnapshot.shieldBonus;
+    const baseDefl = baseEqSnap?.wornDeflection ?? baseSnapshot.wornDeflection ?? 0;
+    actor.wornArmorBonus = baseArmor;
+    actor.armorBonus = Math.max(baseArmor, maxSpellArmor);
+    actor.wornArmorEnhancement = baseEqSnap?.wornArmorEnhancement ?? actor.wornArmorEnhancement ?? 0;
+    actor.wornShieldBonus = baseShield;
+    actor.wornShieldEnhancement = baseEqSnap?.wornShieldEnhancement ?? actor.wornShieldEnhancement ?? 0;
+    actor.shieldBonus = Math.max(baseShield, actor.spellShieldBonus ?? 0);
+    actor.wornDeflection = baseDefl;
+    actor.deflection = Math.max(baseDefl, maxSpellDefl);
     actor.maxDex = baseSnapshot.maxDex;
     actor.armorCategory = baseSnapshot.armorCategory;
     actor.armorCheckPenalty = baseSnapshot.armorCheckPenalty;
@@ -1216,17 +1745,35 @@ function applyActiveFormDerivedStats(
     actor.weaponItemId = baseSnapshot.weaponItemId;
     actor.weaponTwoHanded = baseSnapshot.weaponTwoHanded;
     actor.shieldItemId = baseSnapshot.shieldItemId;
+    if (baseEqSnap) {
+      actor.freedomOfMovement = baseEqSnap.freedomOfMovement;
+      actor.deathAndNegativeEnergyImmune = baseEqSnap.deathAndNegativeEnergyImmune;
+      actor.blindnessImmune = baseEqSnap.blindnessImmune;
+      actor.fearAuraSuppressRadiusFeet =
+        baseEqSnap.fearAuraSuppressRadiusFeet > 0
+          ? baseEqSnap.fearAuraSuppressRadiusFeet
+          : undefined;
+      setCombatantNaturalAttackEnhancement(actor, baseEqSnap.naturalAttackEnhancement);
+    }
   }
+
+  const naturalEnhForMagical = getCombatantNaturalAttackEnhancement(actor);
+  const markNaturalMagical = (attacks: AttackProfile[]): AttackProfile[] =>
+    naturalEnhForMagical > 0
+      ? attacks.map((atk) =>
+          atk.kind === "natural" || atk.unarmed ? { ...atk, magical: true } : atk,
+        )
+      : attacks;
 
   // Snapshots from before Fase A use the historical parser and curated specs.
   if (!opts.extraordinaryAbilityVersion) {
     const legacy = deriveLegacyTransformedAttacks(monster);
     const overlaid = applyMorphicWeaponOverlay(legacy.attacks, legacy.naturalSlots, monster.size, effectiveReachFeet, opts.morphicWeapons);
-    actor.attacks = overlaid.attacks;
+    actor.attacks = markNaturalMagical(overlaid.attacks);
     actor.naturalSlots = overlaid.naturalSlots;
     actor.abilitiesSpec = deriveLegacyTransformedSpecialAbilities(monster, opts.sourceKind);
     actor.miniId = monster.id;
-    return;
+    return equipmentState;
   }
 
   // Ataques naturais (+ overlay de Armas Mórficas + Alcance Mórfico) separados de equipamentos reais preservados
@@ -1249,23 +1796,55 @@ function applyActiveFormDerivedStats(
       formReachFeet: monster.reachFeet,
     },
   );
-  actor.attacks = composed.attacks;
-  actor.naturalSlots = composed.naturalSlots;
+  if (partialFit) {
+    // Preserve original weapon dice/bonuses/elemental profile; only alter effort
+    // and inappropriate-size penalty. Put the exact weapon first for action UI.
+    // No other manufactured profile or occupied right claw is offered by this pilot.
+    const primary = composed.attacks.find(a => a.id === partialFit.weaponAttackId);
+    if (primary) {
+      const adjusted = {...primary, attackBonus:primary.attackBonus + partialFit.sizeAttackPenalty,
+        light:partialFit.effort === "light", twoHanded:false,
+        ...(partialFit.effort === "light" ? {finesse:true} : {}), strMultiplier:1};
+      const blockedSlots = new Set(partialFit.occupiedHands.map(hand => "claw-"+hand));
+      actor.attacks = markNaturalMagical([adjusted,...composed.attacks.filter(a=>a.kind==="natural"&&!blockedSlots.has(a.slotId??a.id))]);
+      actor.naturalSlots = composed.naturalSlots.filter(s=>!blockedSlots.has(s.id)&&!blockedSlots.has(s.attackId));
+    } else {
+      actor.attacks = markNaturalMagical(composed.attacks.filter(a=>a.kind==="natural"));
+      actor.naturalSlots = composed.naturalSlots;
+      actor.weaponItemId = undefined;
+    }
+  } else if (activeTrollMask) {
+    // Curated Large Troll without a size-compatible wielded weapon: use only form's natural attacks (never unwieldable/monster weapons).
+    actor.attacks = markNaturalMagical(composed.attacks.filter(a => a.kind === "natural"));
+    actor.naturalSlots = composed.naturalSlots;
+    actor.weaponItemId = undefined;
+  } else {
+    actor.attacks = markNaturalMagical(composed.attacks);
+    actor.naturalSlots = composed.naturalSlots;
+  }
 
   // Calcula FOR/CON efetivos do instante atual (honrando buffs já ativos como Vigor do Urso / Força do Touro,
-  // bônus de tamanho, equipamento não mesclado, penalidades e dano/dreno de atributo).
+  // bônus de tamanho, equipamento não mesclado/preservado, penalidades e dano/dreno de atributo).
   const breakdownView = actor.companionMeta ? { ...actor, warshaperLevel: undefined } : actor;
   const liveEffectiveStr = effectiveAbilityScoreFast(breakdownView, "str") ?? actor.abilities.str;
   const liveEffectiveCon = effectiveAbilityScoreFast(breakdownView, "con") ?? actor.abilities.con;
+  const activeNaturalAttackIds = actor.attacks
+    .filter((a) => a.kind === "natural" && !a.id.startsWith("morphic-"))
+    .map((a) => a.id);
+  const heldMeleeWeaponAttackIds = actor.attacks
+    .filter((a) => a.kind === "melee" && !a.unarmed && !a.id.startsWith("morphic-"))
+    .map((a) => a.id);
   actor.abilitiesSpec = deriveTransformedSpecialAbilities(monster, opts.sourceKind, {
     actorHd: actor.hitDiceCount ?? actor.level,
     effectiveStr: liveEffectiveStr,
     effectiveCon: liveEffectiveCon,
-    allowedAttackIds: derivedAttacks.attacks.map((a) => a.id),
+    allowedAttackIds: activeNaturalAttackIds.length > 0 ? activeNaturalAttackIds : derivedAttacks.attacks.map((a) => a.id),
+    heldMeleeWeaponAttackIds,
   });
 
   // Representação visual 3D (NUNCA altera actor.id, actor.team, actor.ownerId ou actor.name!)
   actor.miniId = monster.id;
+  return equipmentState;
 }
 
 /**
@@ -1285,11 +1864,18 @@ export function refreshTransformedAbilitiesForActor(
   const derivedAttacks = deriveTransformedAttacks(formMonster, {
     hasMultiattack: actor.feats.includes("multiattack"),
   });
+  const activeNaturalAttackIds = actor.attacks
+    .filter((a) => a.kind === "natural" && !a.id.startsWith("morphic-"))
+    .map((a) => a.id);
+  const heldMeleeWeaponAttackIds = actor.attacks
+    .filter((a) => a.kind === "melee" && !a.unarmed && !a.id.startsWith("morphic-"))
+    .map((a) => a.id);
   const refreshed = deriveTransformedSpecialAbilities(formMonster, active.sourceKind, {
     actorHd: metrics.hd,
     effectiveStr: metrics.effectiveStr,
     effectiveCon: metrics.effectiveCon ?? actor.abilities.con,
-    allowedAttackIds: derivedAttacks.attacks.map((a) => a.id),
+    allowedAttackIds: activeNaturalAttackIds.length > 0 ? activeNaturalAttackIds : derivedAttacks.attacks.map((a) => a.id),
+    heldMeleeWeaponAttackIds,
   });
   actor.abilitiesSpec = refreshed;
   return refreshed;
@@ -1334,18 +1920,59 @@ export function applyTransformationToCombatant(
   // Preserva o snapshot original da forma natural (jamais sobrescreve com a forma intermediária!)
   const baseSnapshot = previous ? previous.baseSnapshot : captureBaseSnapshot(actor);
 
-  // Consome uso diário de Forma Selvagem apenas em nova ativação (nunca em Multiforme)
+  const activationId = isSameActivationSwap
+    ? previous!.activationId
+    : `tr:${actor.id}:${state.round}:${(state.log.length + 1).toString(36)}`;
+
+  // Consome carga diária por instância da Armadura da Forma Dracônica (nunca toca wildShapeUsesRemaining!)
+  if (input.sourceKind === ARMOR_DRAGONSHAPE_SOURCE_KIND && validated.consumesArmorDailyCharge) {
+    const clock = state.dragonshapeClock ?? {
+      restEpoch: 1,
+      day: 1,
+      elapsedSeconds: Math.max(0, (state.round - 1) * COMBAT_ROUND_SECONDS),
+    };
+    const idempotencyKey =
+      input.dragonshapeIdempotencyKey?.trim() ||
+      `adragon:${actor.id}:${state.round}:${state.actionLog.length}:${monster.id}`;
+    const consumed = consumeArmorDailyCharge(actor.armorDragonshapeCharges, {
+      instance: actor.armorDragonshapeInstance,
+      clock,
+      context: state.dragonshapePersistence?.context ?? "local-unpersisted",
+      activationId,
+      idempotencyKey,
+    });
+    if (!consumed.ok) {
+      return {
+        ok: false,
+        code: consumed.code === "daily-charge-exhausted" || consumed.code === "duplicate-idempotency-key"
+          ? "no-uses-remaining"
+          : "invalid-source",
+        error: consumed.errorPt,
+      };
+    }
+    actor.armorDragonshapeCharges = consumed.ledger;
+  }
+
+  // Consome uso diário de Forma Selvagem apenas em nova ativação (nunca em Multiforme nem em Armor of Dragonshape)
   if (validated.consumesWildShapeUse) {
     actor.wildShapeUsesRemaining = Math.max(0, (actor.wildShapeUsesRemaining ?? 0) - 1);
   }
 
   // Cura natural de 1ª entrada (equivalente a 1 noite de descanso = 1 PV/nível em D&D 3.5).
-  // Jamais se repete em trocas Multiforme dentro da mesma ativação!
+  // Jamais se repete em trocas Multiforme dentro da mesma ativação nem ao substituir uma Metamorfose já ativa
+  // (impede farm de PV artificiais trocando Metamorfose normal -> Metamorfose Dracônica).
   let healedHp = 0;
   let healedNonlethal = 0;
+  const isPolymorphLikeSource = (s: TransformationSourceKind) =>
+    s === "polymorph" || s === "draconic-polymorph";
+  const isReplacingActivePolymorph =
+    Boolean(previous) && isPolymorphLikeSource(previous!.sourceKind) && isPolymorphLikeSource(input.sourceKind);
   const shouldApplyInitialHeal =
     !isSameActivationSwap &&
-    (input.sourceKind === "wild-shape" || input.sourceKind === "polymorph");
+    !isReplacingActivePolymorph &&
+    (validated.applyInitialHealOverride !== undefined
+      ? validated.applyInitialHealOverride
+      : input.sourceKind === "wild-shape" || isPolymorphLikeSource(input.sourceKind));
   if (shouldApplyInitialHeal && !hasCondition(actor, "dead") && actor.hp > 0) {
     const beforeHp = actor.hp;
     const beforeNl = actor.nonlethalDamage ?? 0;
@@ -1367,19 +1994,18 @@ export function applyTransformationToCombatant(
     }
   }
 
+  // War Troll and Draconic Polymorph have no legacy replay history; always use current natural/equipment split.
   const extraordinaryAbilityVersion = isSameActivationSwap
     ? previous?.extraordinaryAbilityVersion
-    : state.transformationAbilityVersion;
-  applyActiveFormDerivedStats(actor, monster, baseSnapshot, {
+    : (monster.id === "war-troll" || input.sourceKind === "draconic-polymorph" ? "srd-ex-trigger-v1" : state.transformationAbilityVersion);
+  const equipmentState = applyActiveFormDerivedStats(actor, monster, baseSnapshot, {
     extraordinaryAbilityVersion,
     equipmentMelds: validated.equipmentMelds,
     sourceKind: input.sourceKind,
+    allowNewPolymorphFit: !isSameActivationSwap,
   });
   actor.position = { ...anchor };
 
-  const activationId = isSameActivationSwap
-    ? previous!.activationId
-    : `tr:${actor.id}:${state.round}:${(state.log.length + 1).toString(36)}`;
   const formRevision = isSameActivationSwap ? previous!.formRevision + 1 : 1;
 
   const transformation: ActiveTransformation = {
@@ -1390,9 +2016,19 @@ export function applyTransformationToCombatant(
     sourceLabelPt:
       input.sourceKind === "wild-shape"
         ? "Forma Selvagem"
-        : input.sourceKind === "polymorph"
-          ? "Metamorfose"
-          : "Transformação adjudicada",
+        : input.sourceKind === ARMOR_DRAGONSHAPE_SOURCE_KIND
+          ? ARMOR_DRAGONSHAPE_SOURCE_LABEL_PT
+          : input.sourceKind === "draconic-polymorph"
+            ? "Metamorfose Dracônica"
+            : input.sourceKind === "polymorph"
+              ? "Metamorfose"
+              : "Transformação adjudicada",
+    ...(validated.armorInstanceId ? { armorInstanceId: validated.armorInstanceId } : {}),
+    ...(validated.armorItemId ? { armorItemId: validated.armorItemId } : {}),
+    ...(validated.dragonshapeColor ? { dragonshapeColor: validated.dragonshapeColor } : {}),
+    ...(validated.armorResistanceActiveWhileMelded !== undefined
+      ? { armorResistanceActiveWhileMelded: validated.armorResistanceActiveWhileMelded }
+      : {}),
     formId: monster.id,
     formNamePt: monster.name,
     formType: monster.type,
@@ -1419,6 +2055,9 @@ export function applyTransformationToCombatant(
     ...(morphicBodyHpBonus > 0 ? { morphicBodyHpBonus } : {}),
     baseSnapshot,
   };
+  if (equipmentState) {
+    setWildShapeEquipmentStateOnTransformation(transformation, equipmentState);
+  }
 
   actor.activeTransformation = transformation;
   return { ok: true, transformation, healedHp, healedNonlethal };
@@ -1435,30 +2074,41 @@ export function hydrateActiveTransformationOnCombatant(
 ): void {
   if (!transformation || transformation.remainingDurationSeconds <= 0) {
     actor.activeTransformation = undefined;
+    setWildShapeEquipmentStateOnCombatant(actor, undefined);
     return;
   }
   const monster = MONSTERS.find((m) => m.id === transformation.formId);
   if (!monster) {
     actor.activeTransformation = undefined;
+    setWildShapeEquipmentStateOnCombatant(actor, undefined);
     return;
   }
   const baseSnapshot = captureBaseSnapshot(actor);
-  applyActiveFormDerivedStats(actor, monster, baseSnapshot, {
+  const persistedEqState = getWildShapeEquipmentState(transformation);
+  const isLegacySnap = isLegacyTransformationSnapshot(transformation);
+  const equipmentState = applyActiveFormDerivedStats(actor, monster, baseSnapshot, {
     extraordinaryAbilityVersion: transformation.extraordinaryAbilityVersion,
     equipmentMelds: transformation.equipmentMelds,
     sourceKind: transformation.sourceKind,
     morphicWeapons: transformation.morphicWeapons,
+    existingEquipmentState: persistedEqState,
+    // Saves legados anteriores à máscara por instância mantêm comportamento conservador (tudo fundido).
+    useLegacyMeldedFallback: isLegacySnap && transformation.equipmentMelds,
   });
   if (transformation.morphicBodyHpBonus && transformation.morphicBodyHpBonus > 0) {
     actor.maxHp += transformation.morphicBodyHpBonus;
   }
-  actor.activeTransformation = {
+  const hydrated: ActiveTransformation = {
     ...structuredClone(transformation),
     startedRound: 1,
     lastTickedRound: undefined,
     visualAssetStatus: hasFormUniqueVisualAsset(monster.id) ? "unique" : "fallback",
     baseSnapshot,
   };
+  if (equipmentState) {
+    setWildShapeEquipmentStateOnTransformation(hydrated, equipmentState);
+  }
+  actor.activeTransformation = hydrated;
 }
 
 /**
@@ -1473,8 +2123,18 @@ export function revertTransformationOnCombatant(
   if (!active) return { reverted: false };
 
   const snap = active.baseSnapshot;
+  const baseEqSnap = getSnapshotEquipmentState(snap);
   const targetAnchor =
     findValidTransformationAnchor(state, actor, snap.size, actor.position) ?? actor.position;
+
+  const maxSpellArmor = (actor.activeEffects ?? []).reduce(
+    (best, e) => (e.effectSpecId === "spell:mage-armor" ? Math.max(best, e.armorBonus ?? 4) : best),
+    0,
+  );
+  const maxSpellDefl = (actor.activeEffects ?? []).reduce(
+    (best, e) => Math.max(best, e.deflectionBonus ?? 0),
+    0,
+  );
 
   actor.miniId = snap.miniId;
   actor.size = snap.size;
@@ -1485,13 +2145,17 @@ export function revertTransformationOnCombatant(
   actor.flyManeuverability = snap.flyManeuverability;
   actor.creatureType = snap.creatureType;
   actor.abilities = { ...snap.abilities };
-  actor.armorBonus = snap.armorBonus;
-  actor.wornArmorBonus = snap.wornArmorBonus ?? snap.armorBonus;
-  actor.wornShieldBonus = snap.wornShieldBonus ?? snap.shieldBonus;
-  actor.shieldBonus = Math.max(actor.wornShieldBonus, actor.spellShieldBonus ?? 0);
-  if (snap.wornDeflection !== undefined) {
-    actor.wornDeflection = snap.wornDeflection;
-  }
+  const restoredWornArmor = snap.wornArmorBonus ?? snap.armorBonus;
+  const restoredWornShield = snap.wornShieldBonus ?? snap.shieldBonus;
+  const restoredWornDefl = baseEqSnap?.wornDeflection ?? snap.wornDeflection ?? actor.deflection;
+  actor.wornArmorBonus = restoredWornArmor;
+  actor.armorBonus = Math.max(restoredWornArmor, maxSpellArmor);
+  actor.wornArmorEnhancement = baseEqSnap?.wornArmorEnhancement ?? actor.wornArmorEnhancement ?? 0;
+  actor.wornShieldBonus = restoredWornShield;
+  actor.wornShieldEnhancement = baseEqSnap?.wornShieldEnhancement ?? actor.wornShieldEnhancement ?? 0;
+  actor.shieldBonus = Math.max(restoredWornShield, actor.spellShieldBonus ?? 0);
+  actor.wornDeflection = restoredWornDefl;
+  actor.deflection = Math.max(restoredWornDefl, maxSpellDefl);
   actor.naturalArmor = snap.naturalArmor;
   actor.naturalArmorEnhancement = snap.naturalArmorEnhancement ?? 0;
   actor.maxDex = snap.maxDex;
@@ -1505,8 +2169,32 @@ export function revertTransformationOnCombatant(
   actor.shieldItemId = snap.shieldItemId;
   actor.meldedEquipment = Boolean(snap.meldedEquipment);
 
-  // Restaura saves a partir de saveParts ou deltas da base
-  if (actor.saveParts) {
+  if (baseEqSnap) {
+    const activeEq = getWildShapeEquipmentState(active);
+    if ((activeEq?.polymorphCaveTrollFit || activeEq?.polymorphTrollGearMask) && baseEqSnap.arcaneSpellFailurePercent !== undefined) {
+      actor.arcaneSpellFailurePercent = baseEqSnap.arcaneSpellFailurePercent;
+    }
+    actor.equipmentSpeedBonus =
+      baseEqSnap.equipmentSpeedBonus > 0 ? baseEqSnap.equipmentSpeedBonus : undefined;
+    actor.freedomOfMovement = baseEqSnap.freedomOfMovement;
+    actor.deathAndNegativeEnergyImmune = baseEqSnap.deathAndNegativeEnergyImmune;
+    actor.blindnessImmune = baseEqSnap.blindnessImmune;
+    actor.fearAuraSuppressRadiusFeet =
+      baseEqSnap.fearAuraSuppressRadiusFeet > 0
+        ? baseEqSnap.fearAuraSuppressRadiusFeet
+        : undefined;
+    setCombatantNaturalAttackEnhancement(actor, baseEqSnap.naturalAttackEnhancement);
+  }
+
+  // Restaura saves exatamente a partir do snapshot base (incluindo resistência de equipamento original)
+  if (baseEqSnap?.saveParts) {
+    actor.saveParts = structuredClone(baseEqSnap.saveParts);
+    actor.saves = {
+      fort: actor.saveParts.fort.reduce((s, p) => s + p.value, 0),
+      ref: actor.saveParts.ref.reduce((s, p) => s + p.value, 0),
+      will: actor.saveParts.will.reduce((s, p) => s + p.value, 0),
+    };
+  } else if (actor.saveParts) {
     const restoreAbilityPart = (
       parts: { label: string; value: number }[],
       abilityLabel: string,
@@ -1534,6 +2222,7 @@ export function revertTransformationOnCombatant(
     syncVitalConditions(actor);
   }
 
+  setWildShapeEquipmentStateOnCombatant(actor, undefined);
   actor.activeTransformation = undefined;
   return { reverted: true, previousFormNamePt: active.formNamePt, previous: active };
 }

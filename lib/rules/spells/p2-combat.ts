@@ -37,11 +37,14 @@ import type {
   SaveType,
 } from "../types";
 import { effectiveSpellRangeFeet, type SpellDef } from "./catalog";
+import { evaluateP7PcControlPolicy, primaryCreatureTypeKey } from "./p7-control/immunities-and-consent";
+import { P7_CONTROL_SPECS } from "./p7-control/specs";
 import { metamagicDuration } from "./metamagic";
 import { hasFreedomOfMovement } from "./p1a-rules";
 import {
   buildRepeatedSaveCheckSpec,
   canAttemptHoldRepeatedSave,
+  charmAnimalTargetError,
   computeMirrorImageAc,
   dominateTargetControlError,
   getActiveMentalInfluenceEffect,
@@ -151,7 +154,8 @@ function tryEnqueueP2SpellSave(input: {
   hooks: Pick<P2ResolutionHooks, "logFn" | "nowMs" | "magicCircleEvilBonusFn">;
 }): "queued" | "immune" | "sync" {
   const { state, actor, target, spellId, spellName, saveType, dc, school, descriptor, extraBonus, groupId, continuation, hooks } = input;
-  if (!shouldPromptP2InteractiveSave(state, target)) {
+  const prompt=spellId==="charm-animal" ? shouldPromptInteractiveRollForCombatant(state,target,{allowGmNpcPrompt:true}) : shouldPromptP2InteractiveSave(state,target);
+  if (!prompt) {
     return "sync";
   }
   const saveCtx: SaveContext = {
@@ -379,6 +383,36 @@ export function applyP2BlindnessDeafnessEffect(input: {
   });
 }
 
+export function applyP7LaughterEffect(input: {
+  state: CombatState;
+  casterId: string;
+  target: Combatant;
+  dc: number;
+  cl: number;
+  spellLevel: number;
+  metamagic?: CombatAction["metamagic"];
+  rulesVersion: CombatRuleVersion;
+  applyActiveEffectFn: P2ResolutionHooks["applyActiveEffectFn"];
+  logFn: P2ResolutionHooks["logFn"];
+}): void {
+  const { state, casterId, target, dc, cl, spellLevel, metamagic, rulesVersion, applyActiveEffectFn, logFn } = input;
+  const duration = metamagicDuration(Math.max(1, cl), "rounds", metamagic);
+  // Falling prone is an instantaneous posture change; expiry/dispel must not
+  // stand the creature up, and laughter never makes it helpless.
+  addCondition(target, "prone");
+  applyActiveEffectFn(target, {
+    id: `eff-hideous-laughter-${target.id}-${state.round}-${state.log.length}`,
+    effectSpecId: "spell:hideous-laughter",
+    sourceActorId: casterId, rulesVersion, appliedRound: state.round,
+    ...duration, durationSeconds: duration.durationRounds! * 6, remainingSeconds: duration.remainingRounds! * 6,
+    conditions: ["laughing"], dc, casterLevel: cl, spellLevel, school: "enchantment",
+    saveType: "will", dispellable: true, label: "Gargalhada Histérica", sourceLabel: "Magia",
+    description: "Prostrado, não pode agir; não fica indefeso pela gargalhada.",
+  });
+  logFn({ type: "condition", actorId: casterId, targetId: target.id, tag: "laughing",
+    message: `${target.name} cai prostrado e não pode agir de tanto rir (${duration.durationRounds} rodadas).` });
+}
+
 export function applyP2HoldMonsterEffect(input: {
   state: CombatState;
   casterId: string;
@@ -388,35 +422,38 @@ export function applyP2HoldMonsterEffect(input: {
   spellLevel: number;
   durationRounds: number;
   rulesVersion: CombatRuleVersion;
+  spellId?: "hold-animal" | "hold-monster";
+  metamagic?: CombatAction["metamagic"];
   applyActiveEffectFn: P2ResolutionHooks["applyActiveEffectFn"];
   logFn: P2ResolutionHooks["logFn"];
 }): void {
   const { state, casterId, target, dc, cl, spellLevel, durationRounds, rulesVersion, applyActiveEffectFn, logFn } = input;
+  const spellId = input.spellId ?? "hold-monster";
+  const label = spellId === "hold-animal" ? "Imobilizar Animal" : "Imobilizar Monstro";
+  const effectiveDuration = metamagicDuration(durationRounds, "rounds", input.metamagic).durationRounds!;
   if (hasFreedomOfMovement(target)) {
     logFn({
       type: "info",
       actorId: casterId,
       targetId: target.id,
-      message: `Movimentação Livre protege ${target.name} contra a paralisia de Imobilizar Monstro.`,
+      message: `Movimentação Livre protege ${target.name} contra a paralisia de ${label}.`,
     });
     return;
   }
   applyActiveEffectFn(target, {
-    id: `eff-hold-monster-${target.id}-${state.round}-${state.log.length}`,
-    effectSpecId: "spell:hold-monster",
+    id: `eff-${spellId}-${target.id}-${state.round}-${state.log.length}`,
+    effectSpecId: `spell:${spellId}`,
     rulesVersion,
     sourceActorId: casterId,
     appliedRound: state.round,
-    durationKind: "rounds",
-    durationRounds,
-    remainingRounds: durationRounds,
-    durationSeconds: durationRounds * 6,
-    remainingSeconds: durationRounds * 6,
+    ...metamagicDuration(durationRounds, "rounds", input.metamagic),
+    durationSeconds: effectiveDuration * 6,
+    remainingSeconds: effectiveDuration * 6,
     conditions: ["paralyzed"],
     dc,
-    label: "Imobilizar Monstro",
+    label,
     sourceLabel: "Magia",
-    description: `Paralisado (${durationRounds} rodadas; novo teste de Vontade CD ${dc} como ação completa a cada turno).`,
+    description: `Paralisado (${effectiveDuration} rodadas; novo teste de Vontade CD ${dc} como ação completa a cada turno).`,
     casterLevel: cl,
     spellLevel,
     dispellable: true,
@@ -428,7 +465,7 @@ export function applyP2HoldMonsterEffect(input: {
       timing: "on-turn-full-round",
       descriptor: "mind-affecting",
       school: "enchantment",
-      sourceLabel: "Imobilizar Monstro (novo TR)",
+      sourceLabel: `${label} (novo TR)`,
     },
   });
   logFn({
@@ -436,11 +473,12 @@ export function applyP2HoldMonsterEffect(input: {
     actorId: casterId,
     targetId: target.id,
     tag: "paralyzed",
-    message: `${target.name} fica paralisado por Imobilizar Monstro (${durationRounds} rodadas · novo TR de Vontade CD ${dc} por turno).`,
+    message: `${target.name} fica paralisado por ${label} (${effectiveDuration} rodadas · novo TR de Vontade CD ${dc} por turno).`,
   });
 }
 
 export function applyP2CharmPersonEffect(input: {
+  spellId?: "charm-person" | "charm-animal";
   state: CombatState;
   casterId: string;
   casterName: string;
@@ -455,11 +493,14 @@ export function applyP2CharmPersonEffect(input: {
   logFn: P2ResolutionHooks["logFn"];
 }): void {
   const { state, casterId, casterName, casterTeam, target, dc, cl, spellLevel, durationRounds, rulesVersion, applyActiveEffectFn, logFn } = input;
+  const spellId=input.spellId??"charm-person";
+  if(spellId==="charm-animal"&&(charmAnimalTargetError(target)||visionMagicSuppressedAt(state,target)))return;
+  const label=spellId==="charm-animal"?"Enfeitiçar Animal":"Enfeitiçar Pessoa";
   const isRealPc = Boolean(target.ownerId) || target.kind === "pc";
   const suppressedNow = hasProtectionFromEvilMentalSuppression(state, target);
   applyActiveEffectFn(target, {
-    id: `eff-charm-person-${target.id}-${state.round}-${state.log.length}`,
-    effectSpecId: "spell:charm-person",
+    id: `eff-${spellId}-${target.id}-${state.round}-${state.log.length}`,
+    effectSpecId: `spell:${spellId}`,
     rulesVersion,
     sourceActorId: casterId,
     appliedRound: state.round,
@@ -470,7 +511,7 @@ export function applyP2CharmPersonEffect(input: {
     remainingSeconds: durationRounds * 6,
     conditions: [],
     dc,
-    label: "Enfeitiçar Pessoa",
+    label,
     sourceLabel: "Magia",
     description: isRealPc
       ? `Atitude amistosa com ${casterName} (arbitragem de cena/GM; nunca transfere controle do PC; quebra se ameaçado/atacado).`
@@ -601,10 +642,30 @@ export function p2SingleTargetEligibilityError(
       if (!isLiving(target)) return `${spell.name} afeta apenas criaturas vivas.`;
       return null;
     }
+    case "hideous-laughter": {
+      if (!actor.creatureType || !target.creatureType) return "Gargalhada Histérica exige tipos de criatura conhecidos.";
+      if (target.flight && target.flight.mode !== "grounded") return "Gargalhada Histérica sobre alvo em voo aguarda arbitragem da queda.";
+      const policy = evaluateP7PcControlPolicy({
+        actor, target, spec: P7_CONTROL_SPECS["hideous-laughter"],
+        consent: { gmAuthorizedPvpControl: opts.allowGmArbitrationOnPc === true },
+      });
+      return policy.allowed ? null : (policy.rejectionReasonPt ?? "Controle exige autorização do Mestre.");
+    }
+    case "hold-animal": {
+      if (!isLiving(target) || !/^animal(?:\s|$)/i.test(target.creatureType?.trim() ?? "")) {
+        return `${spell.name} exige criatura do tipo Animal.`;
+      }
+      const policy = evaluateP7PcControlPolicy({
+        actor, target, spec: P7_CONTROL_SPECS["hold-animal"],
+        consent: { gmAuthorizedPvpControl: opts.allowGmArbitrationOnPc === true },
+      });
+      return policy.allowed ? null : (policy.rejectionReasonPt ?? "Controle exige autorização do Mestre.");
+    }
     case "hold-monster": {
       if (!isLiving(target)) return `${spell.name} afeta apenas criaturas vivas.`;
       return null;
     }
+    case "charm-animal": return charmAnimalTargetError(target);
     case "charm-person": {
       if (!isHumanoidCreature(target)) return `${spell.name} afeta apenas criaturas humanoides.`;
       const ctrlErr = mentalControlTargetError("charm-person", actor, target, {
@@ -1277,15 +1338,42 @@ export function resolveP2ControlEffect(input: {
     return;
   }
 
+  if (spell.id === "hideous-laughter") {
+    const mindImm = isImmuneToMindAffecting(target);
+    if (mindImm || effectiveAbilityScore(target, "int") <= 2) {
+      hooks.logFn({ type: "info", actorId: actor.id, targetId: target.id,
+        message: `${target.name} é imune a Gargalhada Histérica (${mindImm ?? "INT 2 ou inferior"}).` });
+      return;
+    }
+    if (hooks.spellResistedFn(state, castActor, target, rng, false, spell.id)) return;
+    const dc = hooks.spellDcFn(castActor, spell.level, spell.school);
+    const differentType = primaryCreatureTypeKey(actor) !== primaryCreatureTypeKey(target);
+    const extraBonus = differentType ? { label: "tipo de criatura diferente", value: 4 } : undefined;
+    const queued = tryEnqueueP2SpellSave({
+      state, actor, target, spellId: spell.id, spellName: spell.name, saveType: "will", dc,
+      school: spell.school, descriptor: "mind-affecting", extraBonus,
+      continuation: { kind: "p7-laughter-save", casterId: actor.id, targetId: target.id, dc, cl,
+        spellLevel: spell.level, differentType, metamagic: action.metamagic, rulesVersion },
+      hooks,
+    });
+    if (queued === "queued" || queued === "immune") return;
+    if (hooks.spellSaveFn(state, castActor, target, spell.level, "will", rng, spell.school, {
+      sourceLabel: spell.name, descriptor: "mind-affecting", ...(extraBonus ? {extraBonus} : {}),
+    })) return;
+    applyP7LaughterEffect({ state, casterId: actor.id, target, dc, cl, spellLevel: spell.level,
+      metamagic: action.metamagic, rulesVersion, applyActiveEffectFn: hooks.applyActiveEffectFn, logFn: hooks.logFn });
+    return;
+  }
+
   // 4b. Imobilizar Monstro (Encantamento [Afeta a Mente], criatura viva, 1 rod/NC, Vontade anula + novo TR toda rodada)
-  if (spell.id === "hold-monster") {
+  if (spell.id === "hold-monster" || spell.id === "hold-animal") {
     const mindImm = isImmuneToMindAffecting(target);
     if (!isLiving(target) || mindImm) {
       hooks.logFn({
         type: "info",
         actorId: actor.id,
         targetId: target.id,
-        message: `${target.name} é imune a Imobilizar Monstro (${mindImm ?? "criatura não viva"}).`,
+        message: `${target.name} é imune a ${spell.name} (${mindImm ?? "criatura não viva"}).`,
       });
       return;
     }
@@ -1294,7 +1382,7 @@ export function resolveP2ControlEffect(input: {
         type: "info",
         actorId: actor.id,
         targetId: target.id,
-        message: `Movimentação Livre protege ${target.name} contra a paralisia de Imobilizar Monstro.`,
+        message: `Movimentação Livre protege ${target.name} contra a paralisia de ${spell.name}.`,
       });
       return;
     }
@@ -1313,12 +1401,14 @@ export function resolveP2ControlEffect(input: {
       descriptor: "mind-affecting",
       continuation: {
         kind: "p2-hold-monster-save",
+        ...(spell.id === "hold-animal" ? { spellId: "hold-animal" as const } : {}),
         casterId: actor.id,
         targetId: target.id,
         spellLevel: spell.level,
         dc,
         cl,
         durationRounds: dur,
+        ...(spell.id === "hold-animal" && action.metamagic ? { metamagic: action.metamagic } : {}),
         rulesVersion,
       },
       hooks,
@@ -1333,6 +1423,8 @@ export function resolveP2ControlEffect(input: {
       state,
       casterId: actor.id,
       target,
+      spellId: spell.id,
+      ...(spell.id === "hold-animal" && action.metamagic ? { metamagic: action.metamagic } : {}),
       dc,
       cl,
       spellLevel: spell.level,
@@ -1345,19 +1437,22 @@ export function resolveP2ControlEffect(input: {
   }
 
   // 4c. Enfeitiçar Pessoa (Encantamento [Afeta a Mente], humanoide, 1 h/NC, Vontade +5 se ameaçado/atacado, sem sequestro de PC)
-  if (spell.id === "charm-person") {
+  if (spell.id === "charm-person" || spell.id === "charm-animal") {
+    const animal=spell.id==="charm-animal";
+    if(animal&&visionMagicSuppressedAt(state,target))return;
     const mindImm = isImmuneToMindAffecting(target);
-    if (!isHumanoidCreature(target) || mindImm) {
+    const targetErr=animal?charmAnimalTargetError(target):(!isHumanoidCreature(target)?"exige humanoide":null);
+    if (targetErr || mindImm) {
       hooks.logFn({
         type: "info",
         actorId: actor.id,
         targetId: target.id,
-        message: `Enfeitiçar Pessoa não afeta ${target.name} (${mindImm ?? "exige humanoide"}).`,
+        message: `${spell.name} não afeta ${target.name} (${mindImm ?? targetErr}).`,
       });
       return;
     }
     const ctrlErr = mentalControlTargetError("charm-person", actor, target, {
-      allowGmArbitrationOnPc: hooks.allowGmArbitrationOnPc,
+      allowGmArbitrationOnPc: !animal&&hooks.allowGmArbitrationOnPc,
     });
     if (ctrlErr) {
       throw new Error(ctrlErr);
@@ -1382,6 +1477,7 @@ export function resolveP2ControlEffect(input: {
       extraBonus,
       continuation: {
         kind: "p2-charm-person-save",
+        ...(animal?{spellId:"charm-animal" as const}:{}),
         casterId: actor.id,
         targetId: target.id,
         spellLevel: spell.level,
@@ -1389,7 +1485,7 @@ export function resolveP2ControlEffect(input: {
         cl,
         durationRounds: durRounds,
         threatenedBonus: threatened,
-        gmAuthorizedPcControl: Boolean(hooks.allowGmArbitrationOnPc),
+        gmAuthorizedPcControl: !animal&&Boolean(hooks.allowGmArbitrationOnPc),
         rulesVersion,
       },
       hooks,
@@ -1402,6 +1498,7 @@ export function resolveP2ControlEffect(input: {
     });
     if (saved) return;
     applyP2CharmPersonEffect({
+      ...(animal?{spellId:"charm-animal" as const}:{}),
       state,
       casterId: actor.id,
       casterName: actor.name,
@@ -1635,7 +1732,7 @@ export function tryEnqueueP2RepeatedSaveAtTurnStart(input: {
     saveType: spec.saveType,
     ...(eff.sourceActorId ? { sourceActorId: eff.sourceActorId } : {}),
     ...(caster ? { sourceActorName: caster.name } : {}),
-    sourceRef: "hold-monster",
+    sourceRef: eff.effectSpecId === "spell:hold-animal" ? "hold-animal" : "hold-monster",
     title: `${label} — Tentar quebrar ${effLabel}!`,
     narrative: `${actor.name} gasta ação de rodada completa para tentar novo TR de ${label} contra ${effLabel}.`,
     tooltip: `Teste de ${label} repetido (SRD 3.5): ação completa no turno do alvo; 20 natural passa e 1 natural falha automaticamente.`,
@@ -1944,7 +2041,7 @@ export function breakCharmOnHostileAct(
 ): boolean {
   const toBreak = (target.activeEffects ?? []).filter(
     (e) =>
-      e.effectSpecId === "spell:charm-person" &&
+      (e.effectSpecId === "spell:charm-person" || e.effectSpecId === "spell:charm-animal") &&
       e.mentalInfluence?.kind === "charm" &&
       e.mentalInfluence.brokenOnThreat !== false &&
       e.mentalInfluence.controllerTeam === aggressor.team,
@@ -1958,7 +2055,7 @@ export function breakCharmOnHostileAct(
     actorId: aggressor.id,
     targetId: target.id,
     tag: "charm-broken",
-    message: `Ação hostil de ${aggressor.name} quebra imediatamente Enfeitiçar Pessoa em ${target.name}.`,
+    message: `Ação hostil de ${aggressor.name} quebra imediatamente ${toBreak.some(e=>e.effectSpecId==="spell:charm-animal")?"Enfeitiçar Animal":"Enfeitiçar Pessoa"} em ${target.name}.`,
   });
   return true;
 }

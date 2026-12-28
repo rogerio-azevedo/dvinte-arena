@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { mapRefSchema } from "./schemas";
 import type { GmContentVisibility } from "./organizer";
+import {
+  gmCampaignAbsenceRewardPolicySchema,
+  settlementHeroOverrideSchema,
+  type GmSettlementDistributionSnapshot,
+} from "./session-participation";
 import type { GmMapRef } from "./types";
 
 // =========================================================================
@@ -184,6 +189,7 @@ export interface GmSettlement {
   items: string[];
   notes: string;
   appliedToHeroIds: string[];
+  distribution?: GmSettlementDistributionSnapshot | null;
   createdAt: string;
 }
 
@@ -308,6 +314,8 @@ export const sessionSettlementCreateSchema = z.object({
   canonicalItemIds: z.array(z.string().trim().min(1).max(120)).max(20).optional(),
   notes: z.string().max(1000).default(""),
   heroIds: z.array(z.uuid()).max(20).optional(),
+  policyOverride: gmCampaignAbsenceRewardPolicySchema.optional(),
+  heroOverrides: z.array(settlementHeroOverrideSchema).max(20).optional(),
 });
 
 // =========================================================================

@@ -29,6 +29,14 @@ import {
   searchCompendiumInputSchema,
 } from "./compendium-tools";
 import {
+  executeAbsentPcCombatActionInputSchema,
+  getAbsentPcTurnContextInputSchema,
+  resolveAbsentPcPendingRollInputSchema,
+  runExecuteAbsentPcCombatAction,
+  runGetAbsentPcTurnContext,
+  runResolveAbsentPcPendingRoll,
+} from "./absent-player-tools";
+import {
   getMcpAllowedOriginHostnames,
   getMcpIssuerUrl,
   getMcpResourceUrl,
@@ -293,6 +301,7 @@ export function buildDvinteMcpServer(): McpServer {
         "Durante uma sessão ao vivo, consulte list_active_sessions e get_session_state (views overview/combat/events/party_sheets) — somente sessões em que o Mestre ativou explicitamente o toggle 'Copiloto ao vivo' ficam acessíveis. " +
         "Quando copilotCapabilities.propose estiver ativo, você pode propor ações individuais ou pacotes correlacionados (batchTitle, até 5 itens) com propose_session_action, e salvar rascunhos privados de pós-sessão com create_session_recap_draft — nenhuma proposta é executada ou exibida aos jogadores antes de aprovação explícita do Mestre na UI web. " +
         "Quando o Mestre ativar Condução Delegada para um encontro (copilotCapabilities.delegate === true e escopo session:combat:delegate), use get_delegated_turn_context(campaignId, sessionId, encounterRunId) para ler a diretiva, percepção, rolagens pendentes delegadas e legalActions do combatente da vez; use resolve_pending_roll para resolver rolagens pendentes de combatentes delegados e execute_delegated_combat_action escolhendo EXCLUSIVAMENTE uma ação presente em legalActions. Nunca fabrique rolagens/dano, nunca controle ou role dados de heróis de jogadores e nunca aplique consequências externas ao encontro sem propor ao Mestre. " +
+        "Para turno único de personagem jogador (PC) ausente (escopo independente session:combat:delegate:absent-player, concedido explicitamente pelo Mestre após opt-in prévio do dono e ausência confirmada), use exclusivamente get_absent_pc_turn_context, execute_absent_pc_combat_action e resolve_absent_pc_pending_roll — sempre sob percepção estrita do personagem e respeitando os limites de recursos do dono; nunca tente usar as tools de NPC para PCs. " +
         "Para fichas completas de NPCs/personagens, valide antes com preview_character_build (o DVinte calcula e valida todas as regras D&D 3.5; nunca invente talentos, magias ou bônus ausentes). " +
         "No Atlas do Mundo, use coordenadas normalizadas (0..1) e nunca invente distâncias em km a partir de pixels. " +
         "Todos os mapas, NPCs, encontros, capítulos, locais, cenas, planos de sessão, notas, pontos, rotas, acampamentos e rascunhos de recap criados ficam estritamente privados do mestre (invisíveis aos jogadores até revelação/publicação manual na UI).",
@@ -1677,6 +1686,82 @@ export function buildDvinteMcpServer(): McpServer {
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
       return toMcpToolResult(await runResolvePendingRoll(principal, args));
+    },
+  );
+
+  // =========================================================================
+  // Fatia C — Copiloto MCP para PC Ausente (escopo session:combat:delegate:absent-player)
+  // =========================================================================
+
+  server.registerTool(
+    "get_absent_pc_turn_context",
+    {
+      title: "Consultar turno e percepção de PC ausente concedido ao Copiloto",
+      description:
+        "Consulta o turno ativo (ou AoO/rolagem pendente) de um personagem jogador (PC) ausente que possui concessão explícita de 1 turno para este cliente MCP, retornando exclusivamente percepção do personagem (combatant_perception), recursos permitidos pelo dono e a lista fechada de legalActions calculadas pelo motor do DVinte. Exige MCP_ABSENT_PLAYER_COPILOT_ENABLED=true e escopos session:read + session:combat:delegate:absent-player.",
+      inputSchema: getAbsentPcTurnContextInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes(
+        "session:read",
+        "session:combat:delegate:absent-player",
+      ),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runGetAbsentPcTurnContext(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "execute_absent_pc_combat_action",
+    {
+      title: "Executar ação estritamente legal de PC ausente (1 turno)",
+      description:
+        "Submete uma ação presente em legalActions (via actionKey ou objeto action exato) para um PC ausente sob concessão ativa de 1 turno vinculada a este cliente MCP. Revalida kill-switch, consentimento prévio do dono, presença real ausente, limites de recursos e percepção do personagem, encerrando automaticamente a concessão ao fim do turno. Exige expectedRevision, idempotencyKey e escopos session:read + session:combat:delegate:absent-player.",
+      inputSchema: executeAbsentPcCombatActionInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes(
+        "session:read",
+        "session:combat:delegate:absent-player",
+      ),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runExecuteAbsentPcCombatAction(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "resolve_absent_pc_pending_roll",
+    {
+      title: "Resolver rolagem interativa pendente de PC ausente concedido ao Copiloto",
+      description:
+        "Solicita ao motor canônico do DVinte a resolução de um pedido de rolagem interativa pendente exclusivamente para o PC ausente sob concessão ativa vinculada a este cliente MCP. Nunca aceita resultados fabricados e nunca gera segunda rolagem. Exige expectedRevision, idempotencyKey e escopos session:read + session:combat:delegate:absent-player.",
+      inputSchema: resolveAbsentPcPendingRollInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes(
+        "session:read",
+        "session:combat:delegate:absent-player",
+      ),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runResolveAbsentPcPendingRoll(principal, args));
     },
   );
 

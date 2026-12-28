@@ -239,6 +239,8 @@ describe("Valdória Cap. 5 — O Cofre que Respira (Mímico surpresa)", () => {
       (i) => i.id === "ch05-chain-chest",
     )!;
     expect(chainChest.reward.goldPieces).toBe(65);
+    expect(chainChest.visibility).toBe("hidden");
+    expect(chainChest.unlockCheck?.skillId).toBe("open-lock");
     const secretLedger = captainSpec.interactables.find((i) => i.id === "ch05-secret-ledger")!;
     expect(secretLedger.reward.goldPieces).toBe(45);
 
@@ -253,9 +255,22 @@ describe("Valdória Cap. 5 — O Cofre que Respira (Mímico surpresa)", () => {
         x: 14,
         y: 5,
         kind: "chest",
-        label: "Cofre do Pedágio",
+        label: "Baú de recompensa",
         looted: false,
       },
+    ]);
+
+    const gallery = buildPostCombatMarkers({
+      ...save,
+      postCombat: {
+        ...save.postCombat!,
+        encounterId: "valdoria-ch05-gallery",
+        revealedInteractableIds: ["ch05-gallery-pack", chainChest.id],
+      },
+    });
+    expect(gallery).toEqual([
+      expect.objectContaining({ id: "ch05-gallery-pack", kind: "chest", label: "Baú de recompensa" }),
+      expect.objectContaining({ id: chainChest.id, kind: "chest", label: "Baú de recompensa" }),
     ]);
   });
 

@@ -16,6 +16,10 @@ import {
   parseStoryCompanions,
   syncStoryCompanionsFromCombat,
 } from "./companions";
+import {
+  parseStoryCompanionReturnState,
+  recordFreshStoryCompanionDeaths,
+} from "./companion-return/evaluator";
 import { parseDynamicCampState } from "./dynamic-camp";
 import { buildCampaignChapterCombat, isSavedAdaptivePlan } from "./encounter";
 import { parseExplorationState } from "./exploration/parse";
@@ -29,6 +33,7 @@ import {
   parseCanonicalPartyVitals,
   parseJourneyClock,
   parseJourneyResources,
+  restoreStoryCombatDivineMetamagic,
 } from "./journey-resources";
 import { buildPilotRoster, defaultPilotParty, isValidCampaignHero } from "./party";
 import {
@@ -250,6 +255,11 @@ export function parseCampaignSave(
     ? (() => {
         const cpParty = cloneParty(data.checkpoint.partySnapshot);
         const cpCompanions = parseStoryCompanions(data.checkpoint.companionsSnapshot, cpParty);
+        const cpReturnState =
+          parseStoryCompanionReturnState(
+            data.checkpoint.companionReturnStateSnapshot,
+            new Set((cpCompanions ?? []).map((c) => c.id)),
+          ) ?? undefined;
         const cpVitals =
           parseCanonicalPartyVitals(data.checkpoint.partyVitalsSnapshot, cpParty) ?? undefined;
         const cpClock = parseJourneyClock(data.checkpoint.journeyClockSnapshot) ?? undefined;
@@ -266,6 +276,8 @@ export function parseCampaignSave(
         else delete nextCp.partyVitalsSnapshot;
         if (cpCompanions) nextCp.companionsSnapshot = cpCompanions;
         else delete nextCp.companionsSnapshot;
+        if (cpReturnState) nextCp.companionReturnStateSnapshot = cpReturnState;
+        else delete nextCp.companionReturnStateSnapshot;
         if (cpClock) nextCp.journeyClockSnapshot = cpClock;
         else delete nextCp.journeyClockSnapshot;
         if (cpResources) nextCp.journeyResourcesSnapshot = cpResources;
@@ -304,6 +316,11 @@ export function parseCampaignSave(
   const partyVitals = parseCanonicalPartyVitals(data.partyVitals, safeParty) ?? undefined;
   const dynamicCamp = parseDynamicCampState(data.dynamicCamp) ?? undefined;
   const companions = parseStoryCompanions(data.companions, safeParty) ?? undefined;
+  const companionReturnState =
+    parseStoryCompanionReturnState(
+      data.companionReturnState,
+      new Set((companions ?? []).map((c) => c.id)),
+    ) ?? undefined;
   const companionSources =
     parseCompanionSources(
       data.companionSources,
@@ -413,6 +430,10 @@ export function parseCampaignSave(
         }
       : null;
 
+  activeCombat = restoreStoryCombatDivineMetamagic(
+    activeCombat, checkpoint?.partySnapshot ?? [], journeyResourcesVersion,
+  ) ?? null;
+
   const postCombat =
     activeCombat &&
     (activeCombat.status === "party_won" ||
@@ -444,6 +465,7 @@ export function parseCampaignSave(
       ...(journeyResources ? { journeyResources } : {}),
       ...(partyVitals ? { partyVitals } : {}),
       ...(companions ? { companions } : {}),
+      ...(companionReturnState ? { companionReturnState } : {}),
       ...(companionSources ? { companionSources } : {}),
       ...(parseCampaignSettings(data.settings) ? { settings: parseCampaignSettings(data.settings) } : {}),
       ...(data.setupStarted === true ? { setupStarted: true as const } : {}),
@@ -621,6 +643,7 @@ export function startChapterCombat(
     partyVitals: save.partyVitals,
     journeyResourcesVersion: save.journeyResourcesVersion,
     companions: activeCompanions,
+    companionReturnState: save.companionReturnState,
     attempt,
     settings: save.settings,
     ...(interactiveRolls ? { interactiveRolls } : {}),
@@ -647,6 +670,9 @@ export function startChapterCombat(
         partySnapshot: cloneParty(safeParty),
         ...(save.partyVitals ? { partyVitalsSnapshot: structuredClone(save.partyVitals) } : {}),
         ...(save.companions ? { companionsSnapshot: structuredClone(save.companions) } : {}),
+        ...(save.companionReturnState
+          ? { companionReturnStateSnapshot: structuredClone(save.companionReturnState) }
+          : {}),
         ...(save.journeyClock ? { journeyClockSnapshot: structuredClone(save.journeyClock) } : {}),
         ...(clearedResources
           ? { journeyResourcesSnapshot: structuredClone(clearedResources) }
@@ -726,6 +752,12 @@ export function recordChapterVictory(
     combat,
     settledAt,
   );
+  const nextReturnState = recordFreshStoryCompanionDeaths(
+    save.companions,
+    syncedCompanions,
+    save.companionReturnState,
+    consolidated.journeyClock.elapsedSeconds,
+  );
   const autoPostCombat = createAutoPostCombatState(
     save,
     chapter.encounter.id,
@@ -749,6 +781,7 @@ export function recordChapterVictory(
           }
         : {}),
       ...(syncedCompanions !== undefined ? { companions: syncedCompanions } : {}),
+      ...(nextReturnState !== undefined ? { companionReturnState: nextReturnState } : {}),
       lastEncounterSummary: {
         chapterId,
         status: "party_won",
@@ -863,6 +896,13 @@ export function restartChapterFromCheckpoint(
       : save.companions
         ? structuredClone(save.companions)
         : undefined;
+  const restoredReturnState = isPostVictoryReplay
+    ? (save.companionReturnState ? structuredClone(save.companionReturnState) : undefined)
+    : save.checkpoint?.companionReturnStateSnapshot !== undefined
+      ? structuredClone(save.checkpoint.companionReturnStateSnapshot)
+      : save.companionReturnState
+        ? structuredClone(save.companionReturnState)
+        : undefined;
   const restoredClock = isPostVictoryReplay
     ? (save.journeyClock ? structuredClone(save.journeyClock) : undefined)
     : save.checkpoint?.journeyClockSnapshot !== undefined
@@ -890,6 +930,7 @@ export function restartChapterFromCheckpoint(
     partyVitals: restoredVitals,
     journeyResourcesVersion: save.journeyResourcesVersion,
     companions: getActiveStoryCompanionsForParty(restoredCompanions, restoredParty),
+    companionReturnState: restoredReturnState,
     attempt: nextAttempt,
     settings: save.settings,
     planOverride: save.settings ? save.checkpoint?.plan : undefined,
@@ -905,6 +946,7 @@ export function restartChapterFromCheckpoint(
       party: restoredParty,
       ...(restoredVitals ? { partyVitals: restoredVitals } : {}),
       ...(restoredCompanions !== undefined ? { companions: restoredCompanions } : {}),
+      ...(restoredReturnState !== undefined ? { companionReturnState: restoredReturnState } : {}),
       ...(restoredClock !== undefined ? { journeyClock: restoredClock } : {}),
       ...(restoredResources !== undefined ? { journeyResources: restoredResources } : {}),
       checkpoint: {
@@ -913,6 +955,9 @@ export function restartChapterFromCheckpoint(
         ...(restoredVitals ? { partyVitalsSnapshot: structuredClone(restoredVitals) } : {}),
         ...(restoredCompanions !== undefined
           ? { companionsSnapshot: structuredClone(restoredCompanions) }
+          : {}),
+        ...(restoredReturnState !== undefined
+          ? { companionReturnStateSnapshot: structuredClone(restoredReturnState) }
           : {}),
         ...(restoredClock !== undefined
           ? { journeyClockSnapshot: structuredClone(restoredClock) }

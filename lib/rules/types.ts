@@ -1,4 +1,10 @@
 import type { EconomyLedgerEntry, InventoryItemInstance } from "@/lib/data/compendium/schema";
+import type {
+  CombatantEquipmentProfile,
+  TransformationBaseEquipmentSnapshot,
+  WildingClaspBinding,
+  WildShapeEquipmentState,
+} from "@/lib/rules/wild-shape-equipment";
 
 export type Ability = "str" | "dex" | "con" | "int" | "wis" | "cha";
 
@@ -286,6 +292,7 @@ export type Condition =
   | "dazed"
   | "stunned"
   | "rebuked"
+  | "laughing"
   | "paralyzed"
   | "petrified"
   | "engulfed"
@@ -402,6 +409,8 @@ export type ActiveEffectConditionClock =
 export interface ActiveEffect {
   id: string;
   effectSpecId: string;
+  /** Host-only ward receipt and observer saves, stripped from player projections. */
+  hideWardPrivate?: import("./spells/hide-from-undead/runtime").HideWardPrivate;
   rulesVersion?: CombatRuleVersion;
   sourceActorId?: string;
   appliedRound: number;
@@ -470,6 +479,10 @@ export interface ActiveEffect {
   fastHealing?: number;
   meleeAttackerPenalty?: number;
   sacrificeOnEnd?: { ability: Ability; dice: string };
+  /** Scoped P7 mental penalty: AMF suppression does not reset duration. */
+  idiocySuppressed?: boolean;
+  /** Number of independent temporary Enervation levels from this cast. */
+  enervationLevelCount?: number;
   doublesWeaponCritRange?: boolean;
   magicCircleAgainstEvilRadiusFeet?: number;
   abilityBonus?: Partial<AbilityScores>;
@@ -490,6 +503,7 @@ export interface ActiveEffect {
   weaponEnhancementScope?: "manufactured" | "natural-single" | "natural-all";
   /** ID do perfil de ataque alvo para bônus de arma única (Arma Mágica / Presa Mágica). */
   weaponTargetAttackId?: string;
+  alignedWeapon?: {instanceId:string;alignment:import("./spells/align-weapon-runtime").WeaponAlignment};
   /** Torna o ataque afetado mágico para superar RD/mágico. */
   makesWeaponMagical?: boolean;
   /** Bônus de atributo do tipo tamanho (ex.: Força dos Justos +4 FOR / +2 CON — acumula com melhoria). */
@@ -498,6 +512,15 @@ export interface ActiveEffect {
   speedBonusLandOnly?: boolean;
   /** Proteção contra o Mal em alvo único (+2 deflexão e +2 resistência vs Malignos + suprime controle mental). */
   protectionFromEvil?: boolean;
+  /** Proteção/Círculo Mágico generalizado nos 4 polos de tendência (Caos/Mal/Bem/Ordem); modo inward bloqueado. */
+  alignmentWard?: {
+    pole: "chaos" | "evil" | "good" | "law";
+    radiusFeet: 0 | 10;
+  };
+  /** Escudo Entrópico: 20% de chance de falha (Abjuração, não Ilusão) contra ataques à distância com jogada de ataque. */
+  rangedAttackRollMissChancePercent?: 20;
+  /** Mente em Branco: imunidade real (ignora RM) a efeitos [mind-affecting] e coleta de informação/vidência (P5). */
+  grantsMindBlank?: boolean;
   /** Resistência elemental concedida pelo efeito (ex.: Resistir a Energia 10/20/30 — sobrepõe, nunca soma). */
   energyResistance?: { type: EnergyProtectionType; amount: number };
   /** Absorção elemental com descarga (ex.: Proteção contra Energia 12/NC máx. 120 — absorve antes de Resistir a Energia). */
@@ -508,6 +531,8 @@ export interface ActiveEffect {
     bypass?: string;
     remainingAbsorption?: number;
     maxAbsorption?: number;
+    /** Escopo da RD: 'all' (padrão, ex.: Pele Rochosa) ou 'ranged-weapons-only' (Proteção contra Flechas). */
+    scope?: "all" | "ranged-weapons-only";
   };
   /** Escudo no Outro: vínculo místico que transfere metade do dano de PV ao conjurador enquanto vivo e no alcance Curto. */
   shieldOtherLink?: {
@@ -516,6 +541,16 @@ export interface ActiveEffect {
   };
   /** Proteção contra a Morte: imunidade a efeitos de morte, dreno de energia e energia negativa. */
   grantsDeathWard?: boolean;
+  /** Heroísmo Maior: imunidade real a efeitos de medo. */
+  grantsFearImmunity?: boolean;
+  /** Bônus/penalidade em testes de perícia (ex.: Esperança Renovada +2, Heroísmo Maior +4, Desespero Esmagador −2). */
+  skillBonus?: number;
+  /** Melhoria apenas em testes de Saltar, nunca todas as perícias. */
+  jumpEnhancementBonus?: number;
+  /** Bônus/penalidade em testes de atributo genéricos (ex.: Esperança Renovada +2, Desespero Esmagador −2). */
+  abilityCheckBonus?: number;
+  /** PV reais reversíveis concedidos por aumento temporário de CON (ex.: Vigor do Urso em Massa; não são PV temporários). */
+  conBonusHpGranted?: number;
   /** Movimentação Livre: imunidade a paralisia, enredamento, terreno difícil, lentidão e sucesso automático contra agarrar. */
   grantsFreedomOfMovement?: boolean;
   /** Imunidade à Magia: IDs canônicos (<= 4º círculo com RM: Sim) bloqueados com RM imbatível. */
@@ -541,6 +576,11 @@ export interface ActiveEffect {
   /** Aflição mental (confusão, insanidade, enfraquecimento mental — removível por Restauração Maior / Cura Completa em Massa). */
   isMentalAffliction?: boolean;
   /** Snapshot reversível de crescimento mágico de tamanho (ex.: Força dos Justos). */
+  enlargePersonSuppressed?: boolean;
+  /** Private staged Mesa carry proof; omit in viewer projections. */
+  enlargeSelfCarryReceipt?: { sourceRunId:string; castId:string; entryId:string };
+  /** Unverified carry cannot reactivate itself at action boundaries. */
+  enlargePersonCarryBlocked?: boolean;
   sizeGrowthSnapshot?: {
     previousSize: Size;
     newSize: Size;
@@ -629,7 +669,12 @@ export interface CombatZone {
   blocksSightBeyondFeet?: number;
 }
 
-export type TransformationSourceKind = "wild-shape" | "polymorph" | "gm-adjudicated";
+export type TransformationSourceKind =
+  | "wild-shape"
+  | "polymorph"
+  | "draconic-polymorph"
+  | "gm-adjudicated"
+  | "armor-dragonshape";
 
 export type MorphicWeaponKind = "bite" | "claw" | "gore" | "slam" | "tail" | "sting";
 
@@ -676,6 +721,8 @@ export interface TransformationBaseSnapshot {
   weaponTwoHanded?: boolean;
   shieldItemId?: string | null;
   meldedEquipment?: boolean;
+  /** Equipment before temporary shape; optional for old saves. */
+  baseEquipmentSnapshot?: TransformationBaseEquipmentSnapshot;
 }
 
 /**
@@ -713,6 +760,14 @@ export interface ActiveTransformation {
   /** Sinaliza honestamente se a forma tem asset GLB próprio ("unique") ou usa fallback visual ("fallback"). */
   visualAssetStatus: "unique" | "fallback";
   baseSnapshot: TransformationBaseSnapshot;
+  /** Versioned, instance-based equipment mask (old saves remain conservative). */
+  equipmentMaskVersion?: "ws-equip-v1";
+  wildShapeEquipmentState?: WildShapeEquipmentState;
+  /** Metadados opcionais da fonte dedicada Armadura da Forma Dracônica (Draconomicon p. 118). */
+  armorInstanceId?: string;
+  armorItemId?: string;
+  dragonshapeColor?: import("./armor-dragonshape/types").DragonshapeColor;
+  armorResistanceActiveWhileMelded?: boolean;
   /** Campos extensíveis usados pela Fatia C (Metamorfo de Guerra). */
   morphicBodyHpBonus?: number;
   morphicWeapons?: MorphicWeaponSlotState[];
@@ -776,6 +831,8 @@ export interface HeroVitals {
   spellRestEpoch?: number;
   /** Usos diários de Forma Selvagem gastos desde o último descanso longo. */
   wildShapeUsesSpent?: number;
+  /** Ledger diário por instância da Armadura da Forma Dracônica (separado de FS normal e de consumíveis). */
+  armorDragonshapeCharges?: import("./armor-dragonshape/types").ArmorDragonshapeDailyChargeLedger;
   /** Transformação ativa persistida entre cenas e combates segundo tempo de jogo. */
   activeTransformation?: ActiveTransformation;
   updatedAt: string;
@@ -830,6 +887,7 @@ export interface AbilitySpec {
       | "quickness"
       | "stability"
       | "pounce"
+      | "leaping-pounce"
       | "rend"
       | "powerful-charge"
       | "trample"
@@ -951,7 +1009,7 @@ export interface AttackSequenceSlot {
   /** Penalidade iterativa canônica do slot (0, -5, -10, -15). */
   penalty: number;
   /** Origem do golpe extra no motor SRD 3.5. */
-  origin: "bab" | "haste" | "rapid-shot" | "natural";
+  origin: "bab" | "haste" | "weapon-speed" | "rapid-shot" | "natural";
   /** ID do perfil de ataque associado ao slot. */
   attackId: string;
   /** Membro natural canônico quando `source === "natural-multiattack"`. */
@@ -996,7 +1054,7 @@ export interface CombatAttackSequence {
 export interface AttackSequenceSlotPreview {
   index: number;
   penalty: number;
-  origin: "bab" | "haste" | "rapid-shot" | "natural";
+  origin: "bab" | "haste" | "weapon-speed" | "rapid-shot" | "natural";
   attackId: string;
   attackName: string;
   totalBonus: number;
@@ -1072,6 +1130,8 @@ export interface AttackProfile {
   crossbow?: boolean;
   /** Bônus de melhoria mágico pré-existente da arma (para não empilhar com Espinhos/Arma Mágica). */
   enhancementBonus?: number;
+  /** Physical instance evidence for owned wielded weapon spells. */
+  equipmentPhysicalInstanceId?: string;
   /** Arma obra-prima (+1 ataque não acumulativo com bônus de melhoria de Arma Mágica). */
   masterwork?: boolean;
   /** Margem de ameaça já dobrada por Afiada ou Sucesso Decisivo Aprimorado (não acumula com Espinhos). */
@@ -1086,6 +1146,8 @@ export interface AttackProfile {
   strMultiplier?: number;
   /** Dano elemental adicional da ficha (ex.: 1d4 ácido da Gelatina Ocre). */
   extraDamage?: ExtraDamageSpec;
+  /** Snapshot certificado de propriedades melee por instancia. */
+  equipmentWeaponV2?: import("./equipment-property-runtime/weapon-v2-runtime").EquipmentWeaponV2Certificate;
   /** Arma natural/desarmada para fins de agarrar. */
   unarmed?: boolean;
   /** Ataque mágico (+1 ou superior) que supera RD/mágico. */
@@ -1203,6 +1265,7 @@ export type CombatActionType =
   | "face"
   | "swap-weapon"
   | "use-item"
+  | "major-cloak-command"
   | "grapple-start"
   | "grapple-pin"
   | "grapple-hog-tie"
@@ -1283,6 +1346,8 @@ export interface CombatAction {
   energyType?: EnergyProtectionType;
   /** ID do perfil de ataque alvo em Arma Mágica / Presa Mágica. */
   targetWeaponId?: string;
+  targetWeaponInstanceId?: string;
+  weaponAlignment?: import("./spells/align-weapon-runtime").WeaponAlignment;
   /** Modo de Presa Mágica Maior: arma natural única (+1/4 NC, máx. +5) ou todas (+1). */
   magicFangMode?: "single" | "all";
   /** IDs canônicos escolhidos em Imunidade à Magia (até floor(NC/4), <= 4º círculo, RM: Sim). */
@@ -1323,6 +1388,8 @@ export interface CombatAction {
   hellfire?: boolean;
   /** Arma/desarma consentimento explícito para Escudo Infernal reativo (ação imediata, custa 1 dano CON). */
   armed?: boolean;
+  /** Revisão de encontro do comando de item por rodadas, enviada pelo cliente online. */
+  roundItemEncounterId?: string;
   /** Efeito metamágico escolhido na Infusão Infernal (Hellfire Warlock 2). */
   infusionMetamagic?: "empower" | "enlarge" | "widen" | "energy-substitution";
   /** Vestígio escolhido no ritual de Pacto de Alma (Pactuante). */
@@ -1330,6 +1397,8 @@ export interface CombatAction {
   /** Campos de transformação / forma temporária (`transform`). */
   formId?: string;
   transformationSource?: TransformationSourceKind;
+  /** Chave idempotente opcional para consumo atômico da carga diária da Armadura da Forma Dracônica. */
+  dragonshapeIdempotencyKey?: string;
   /** Campos de comando de companheiro animal (`command-companion`) e Compartilhar Magias (`cast`). */
   trickId?: string;
   shareWithCompanion?: boolean;
@@ -1614,6 +1683,8 @@ export interface PendingSpellCast {
   viaAnyspell?: AnyspellPreparationMeta;
   /** Danos sofridos durante a canalização pendentes de teste de Concentração (CD 10 + dano + círculo). */
   pendingDamageChecks?: number[];
+  /** Host-only one-round arcane self Enlarge Person. */
+  arcaneEnlargeSelf?: import("./spells/enlarge-person/arcane-self").ArcaneEnlargeSelfPending;
   /** Verdadeiro somente quando a conjuração foi autorizada sob arbitragem explícita de Mesa GM (nunca sequestra PC). */
   allowGmArbitrationOnPc?: boolean;
 }
@@ -1628,6 +1699,8 @@ export interface Combatant {
   /** Host-only temporary summon marker; never a global/companion identity. Absent in legacy combatants. */
   temporarySummon?: import("./spells/p3b-summoning/state-types").TemporarySummonCombatantMeta;
   kind: "pc" | "monster";
+  /** Proveniência de unidade NPC de classe construída pela Mesa GM (não altera regras de PV/kind). */
+  gmNpcClass?: true;
   miniId?: string;
   portrait?: CharacterPortrait;
   size: Size;
@@ -1656,10 +1729,21 @@ export interface Combatant {
   wildShapeUsesMax?: number;
   /** Formas familiares explícitas do personagem (quando definido, restringe seleção de Forma Selvagem). */
   familiarWildShapeFormIds?: string[];
+  /** Formas ou cores dracônicas familiares registradas para Armadura da Forma Dracônica. */
+  familiarDragonFormIds?: string[];
+  familiarDragonColors?: import("./armor-dragonshape/types").DragonshapeColor[];
+  /** Instância equipada da Armadura da Forma Dracônica (Draconomicon p. 118). */
+  armorDragonshapeInstance?: InventoryItemInstance;
+  /** Ledger diário por instância da Armadura da Forma Dracônica (separado de FS normal). */
+  armorDragonshapeCharges?: import("./armor-dragonshape/types").ArmorDragonshapeDailyChargeLedger;
+  /** Política explícita de adjudicação da Armadura da Forma Dracônica (ausente = conservadora padrão). */
+  dragonshapePolicy?: import("./armor-dragonshape/types").DragonshapeAdjudicationPolicy;
   /** Bônus de atributo vindos de itens equipados (ex.: Cinto +4 FOR), desativados quando o equipamento mescla. */
   equipmentAbilityBonuses?: Partial<AbilityScores>;
   /** Estado autoritativo da transformação ativa (Forma Selvagem, Metamorfose, etc.). */
   activeTransformation?: ActiveTransformation;
+  /** Imported invalid growth geometry; lock actions until GM repair, never teleport. */
+  sizeGrowthRepairRequired?: {previousSize:Size;previousReachFeet:number};
   /** Campos de companheiro animal / Elo / Compartilhar Magias. */
   knownTricks?: string[];
   hasCompanionLink?: boolean;
@@ -1692,6 +1776,8 @@ export interface Combatant {
   speed: number;
   /** Bônus de melhoria terrestre vindo de equipamento (ex.: Botas de Passos Largos +10 pés — não acumula com Passos Longos). */
   equipmentSpeedBonus?: number;
+  /** Decomposição do bônus de itens já incluído em jump; ausente em snapshot legado. */
+  equipmentJumpBonuses?: import("./spells/self-utility").JumpItemBonusBreakdown;
   attacks: AttackProfile[];
   weaponItemId?: string;
   weaponTwoHanded?: boolean;
@@ -1935,6 +2021,8 @@ export interface Combatant {
   flight?: CombatantFlightState;
   /** Penalidade de armadura e escudo ativa. */
   armorCheckPenalty?: number;
+  /** Penalidade de falta de proficiência com armadura/barda aplicada às jogadas de ataque (<= 0). */
+  nonproficientArmorAttackPenalty?: number;
   /** Criatura incorpórea: imune a agarrar/derrubar físicos comuns. */
   incorporeal?: boolean;
   /** Estado de usos/recarga por habilidade. */
@@ -1961,6 +2049,9 @@ export interface Combatant {
   deityId?: string;
   /** Equipamento fundido em forma alternativa (ex.: Forma Selvagem): desativa artefatos sensíveis. */
   meldedEquipment?: boolean;
+  equipmentProfile?: CombatantEquipmentProfile;
+  wildShapeEquipmentState?: WildShapeEquipmentState;
+  naturalAttackEnhancement?: number;
   /** Snapshot autoritativo de poderes de artefatos de campanha portados pelo combatente. */
   artifactPowers?: CombatantArtifactPowerSnapshot[];
 }
@@ -2017,6 +2108,14 @@ export interface PendingHellfireShield {
   conCost: 1;
 }
 
+/** Visible witnesses of a positional flanking bonus. Derived from a viewer projection;
+ * never a combat action, persisted rule, or source of attack modifiers. */
+export interface FlankingHint {
+  targetId: string;
+  attackerId: string;
+  allyId: string;
+}
+
 export interface CombatState {
   seed: number;
   rngState: number;
@@ -2024,6 +2123,8 @@ export interface CombatState {
   turnIndex: number;
   initiative: { id: string; total: number; dex: number; bonus?: number; natural?: number; tieBreakerRoll?: number }[];
   combatants: Combatant[];
+  /** Visual-only safe hints for redacted combatants. Recomputed on every projection. */
+  flankingHints?: FlankingHint[];
   map: ArenaMap;
   log: CombatEvent[];
   status: "active" | "party_won" | "party_lost";
@@ -2055,6 +2156,19 @@ export interface CombatState {
   zones?: CombatZone[];
   /** Optional host-only lifecycle ledger; absent on legacy saves. Strip before every viewer projection. */
   temporarySummonsHost?: import("./spells/p3b-summoning/state-types").TemporarySummonStateV1;
+  /** Garantias explícitas de persistência do host para Armadura da Forma Dracônica (ausente = fail-closed). */
+  dragonshapePersistence?: import("./armor-dragonshape/types").DragonshapePersistenceCapabilities;
+  /** Relógio autoritativo de jogo (`restEpoch`, `day`, `elapsedSeconds`) para o ledger da Armadura da Forma Dracônica. */
+  dragonshapeClock?: import("./armor-dragonshape/types").DragonshapeGameClockSnapshot;
+  /** Explicit host-provided durable day ledger; never initialized by combat entry. */
+  roundItemContext?: import("./equipment-property-runtime/major-cloak-runtime").RoundItemCombatContext;
+  /** Host opt-in only; no general UI/API ingress until daily/transfer QA. */
+  alignWeaponPilot?: true;
+  alignWeaponLocalRunId?: string;
+  alignWeaponLocalEligibleEntries?: Record<string,string[]>;
+  /** Settlement replay guard for host-only Enlarge Person lifecycle. */
+  enlargePersonSettlementReceipts?: string[];
+  enlargeSelfStartedIds?: string[];
 }
 
 export type GearKey =
@@ -2190,6 +2304,13 @@ export interface CharacterBuild {
   levelScores?: Partial<AbilityScores>;
   /** Instâncias individuais de inventário (cargas, composição, preço pago, snapshot resolvido). Aditivo e retrocompatível. */
   inventoryInstances?: InventoryItemInstance[];
+  /** Fecho Selvagem: vínculo 1:1 entre instâncias, validado no contexto da ficha. */
+  wildingClaspBindings?: WildingClaspBinding[];
+  /** Ledger diário por instância da Armadura da Forma Dracônica (preservado em snapshots/transfers). */
+  armorDragonshapeCharges?: import("./armor-dragonshape/types").ArmorDragonshapeDailyChargeLedger;
+  /** Formas ou cores dracônicas familiares registradas na ficha. */
+  familiarDragonFormIds?: string[];
+  familiarDragonColors?: import("./armor-dragonshape/types").DragonshapeColor[];
   /** Revisão monotônica da economia para proteção contra corrida (optimistic locking). */
   shopRevision?: number;
   /** Chaves de idempotência já aplicadas (buffer circular no servidor). */

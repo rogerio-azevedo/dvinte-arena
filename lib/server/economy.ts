@@ -35,7 +35,20 @@ import { isSandboxInstanceId } from "@/lib/game/arena-sandbox";
 import type { GmCampaignSettings } from "@/lib/game/gm-campaign/types";
 import { isCampaignArtifactInstance } from "@/lib/game/gm-campaign/artifacts";
 import { withoutOne } from "@/lib/game/inventory";
+import {
+  ARMOR_DRAGONSHAPE_INTEGRATED_SUPPORT,
+  buildArmorOfDragonshapeResolvedSnapshot,
+  parseArmorOfDragonshapeItemId,
+} from "@/lib/rules/armor-dragonshape";
+import { getCanonicalDiamondCatalogItem } from "@/lib/rules/spells/p5-resurrection";
 import type { CharacterBuild } from "@/lib/rules/types";
+import {
+  findWildingClaspBindingByClasp,
+  findWildShapeSupplementCompendiumEntry,
+  isAmuletOfMightyFistsId,
+  reconcileWildingClaspBindings,
+  WILD_PROPERTY_ID,
+} from "@/lib/rules/wild-shape-equipment";
 import { logArenaSandboxEvent } from "./arena-sandbox/telemetry";
 import { ownsCharacter } from "./character-owner";
 import { lockGlobalCharacterTx } from "./economy-locks";
@@ -214,6 +227,7 @@ function snapshotFromArmorOrShield(
     : composed && composed.effectiveCategory !== "buckler" && composed.effectiveCategory !== "tower"
       ? composed.effectiveCategory
       : entry.armorCategory;
+  const hasWild = Boolean(composed?.composedId.includes(`ab-${WILD_PROPERTY_ID}`));
   return {
     namePt: composed ? composed.namePt : entry.namePt,
     slot: isShield ? "shield" : "armor",
@@ -223,16 +237,13 @@ function snapshotFromArmorOrShield(
     magical: composed ? composed.magical : false,
     priceCp,
     weightLb: composed ? composed.weightLb : entry.weightLb,
-    support: entry.support,
+    support: hasWild ? "automated" : entry.support,
     bonuses: composed ? composed.bonuses : entry.bonuses,
     baseId: entry.id,
     armorKind,
     armorStats: {
-      armorBonus: composed
-        ? composed.armorOrShieldBonus
-        : isShield
-          ? entry.shieldBonus
-          : entry.armorBonus,
+      // Guarda apenas o bônus base da peça; o aprimoramento mágico vai em `bonuses` sem duplicar na CA.
+      armorBonus: isShield ? entry.shieldBonus : entry.armorBonus,
       maxDex: composed ? composed.maxDex : entry.maxDex,
       checkPenalty: composed ? composed.checkPenalty : entry.checkPenalty,
       spellFailure: composed ? composed.spellFailure : entry.spellFailure,
@@ -274,6 +285,12 @@ function snapshotFromCompendiumEntry(entry: CompendiumEntry): ResolvedInstanceSn
     };
   }
   if (entry.kind === "magic-item") {
+    const dragonshapeColor = parseArmorOfDragonshapeItemId(entry.id);
+    if (dragonshapeColor) {
+      return buildArmorOfDragonshapeResolvedSnapshot(dragonshapeColor, {
+        support: ARMOR_DRAGONSHAPE_INTEGRATED_SUPPORT,
+      });
+    }
     return {
       namePt: entry.namePt,
       slot: entry.slot,
@@ -281,7 +298,7 @@ function snapshotFromCompendiumEntry(entry: CompendiumEntry): ResolvedInstanceSn
       magical: true,
       priceCp: entry.price.kind === "priced" ? entry.price.amountCp : null,
       weightLb: entry.weightLb,
-      support: entry.support,
+      support: isAmuletOfMightyFistsId(entry.id) ? "automated" : entry.support,
       bonuses: entry.bonuses,
       ...(entry.baseId ? { baseId: entry.baseId } : {}),
       consumable:
@@ -305,7 +322,7 @@ function resolveCommercialItem(itemId: string):
       resolved: ResolvedInstanceSnapshot;
     }
   | { ok: false; error: string } {
-  const direct = findCompendiumEntry(itemId);
+  const direct = findCompendiumEntry(itemId) ?? findWildShapeSupplementCompendiumEntry(itemId);
   if (direct) {
     if (
       direct.kind !== "weapon" &&
@@ -346,6 +363,30 @@ function resolveCommercialItem(itemId: string):
       unitPriceCp: direct.price.amountCp,
       ...(maxCharges !== undefined ? { maxCharges } : {}),
       resolved,
+    };
+  }
+
+  // Componentes materiais físicos canônicos (diamantes e pó de diamante — Decisão D1, mercadorias de troca 100%)
+  const canonicalDiamond = getCanonicalDiamondCatalogItem(itemId);
+  if (canonicalDiamond) {
+    return {
+      ok: true,
+      canonicalId: canonicalDiamond.itemId,
+      namePt: canonicalDiamond.namePt,
+      unitPriceCp: canonicalDiamond.priceCp,
+      resolved: {
+        namePt: canonicalDiamond.namePt,
+        slot: "goods",
+        summaryPt: canonicalDiamond.summaryPt,
+        magical: false,
+        priceCp: canonicalDiamond.priceCp,
+        weightLb: 0,
+        support: "automated",
+        bonuses: [],
+        baseId: canonicalDiamond.itemId,
+        tradeGood: true,
+        consumable: true,
+      },
     };
   }
 
@@ -848,6 +889,13 @@ export function applyEconomyCommand(
     }
 
     const target = instances[targetIndex]!;
+    if (findWildingClaspBindingByClasp(current, target.instanceId)) {
+      return {
+        ok: false,
+        error: "Solte o Fecho Selvagem do item equipado antes de vendê-lo.",
+        status: 400,
+      };
+    }
     if (isCampaignArtifactInstance(target)) {
       return {
         ok: false,
@@ -913,17 +961,29 @@ export function applyEconomyCommand(
       ...(command.idempotencyKey ? { idempotencyKey: command.idempotencyKey } : {}),
     };
 
+    const nextDragonshapeCharges =
+      current.armorDragonshapeCharges && target.instanceId in current.armorDragonshapeCharges
+        ? (() => {
+            const copy = { ...current.armorDragonshapeCharges };
+            delete copy[target.instanceId];
+            return Object.keys(copy).length > 0 ? copy : undefined;
+          })()
+        : current.armorDragonshapeCharges;
+
     return {
       ok: true,
       replayed: false,
       ledgerEntry,
-      build: {
+      build: reconcileWildingClaspBindings({
         ...current,
         goldCp: nextGoldCp,
         bag: nextBag,
         inventoryInstances: nextInstances,
+        ...(nextDragonshapeCharges !== undefined
+          ? { armorDragonshapeCharges: nextDragonshapeCharges }
+          : { armorDragonshapeCharges: undefined }),
         ...appendLedger(current, ledgerEntry, command.idempotencyKey),
-      },
+      }),
     };
   }
 
@@ -941,6 +1001,13 @@ export function applyEconomyCommand(
     }
 
     const target = instances[targetIndex]!;
+    if (findWildingClaspBindingByClasp(current, target.instanceId)) {
+      return {
+        ok: false,
+        error: "Solte o Fecho Selvagem do item equipado antes de consumi-lo.",
+        status: 400,
+      };
+    }
     if (isCampaignArtifactInstance(target)) {
       return {
         ok: false,

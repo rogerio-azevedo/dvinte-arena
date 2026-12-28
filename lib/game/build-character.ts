@@ -1,3 +1,5 @@
+import { isPersonal } from "@/lib/minis/personal";
+import { buildWeaponV2Certificate, exactPrimaryWeaponInstance } from "@/lib/rules/equipment-property-runtime/weapon-v2-runtime";
 import { domainSpellCircle, findDomainSpellCircle } from "./domain-spells";
 import { metamagicSlotAdjustment, validateDurationMetamagic } from "@/lib/rules/spells/metamagic";
 import {
@@ -21,6 +23,7 @@ import {
   isKnowledgeSkillId,
   isSelectableClericDomain,
   isValidDeityId,
+  resolveBuildItem,
   resolveLoadout,
 } from "@/lib/data/srd";
 import { isGalleryPortraitId } from "@/lib/data/portraits";
@@ -71,6 +74,18 @@ import {
   effectiveMaxHpWithLegacy,
   validateLegacyImportBuild,
 } from "@/lib/rules/legacy-import";
+import {
+  ARMOR_DRAGONSHAPE_INTEGRATED_SUPPORT,
+  buildArmorOfDragonshapeInventoryInstance,
+  parseArmorOfDragonshapeItemId,
+  sanitizeDragonshapeChargeLedger,
+  validateArmorOfDragonshapeInstance,
+} from "@/lib/rules/armor-dragonshape";
+import {
+  buildCombatantEquipmentProfile,
+  setCombatantEquipmentProfile,
+  setCombatantNaturalAttackEnhancement,
+} from "@/lib/rules/wild-shape-equipment";
 import type {
   Ability,
   AbilityScores,
@@ -285,7 +300,7 @@ export function validateBuild(
     errors.push(error instanceof Error ? error.message : "Escolha inválida");
   }
   if (build.level < 1 || build.level > 20) errors.push("O nível deve ficar entre 1 e 20.");
-  if (build.tokenId && !isHeroTokenId(build.tokenId)) {
+  if (build.tokenId && !isPersonal(build.tokenId) && !isHeroTokenId(build.tokenId)) {
     errors.push("Escolha um token válido.");
   }
   try {
@@ -1026,7 +1041,7 @@ function weaponSpecialAbilitiesForItem(
   elementalCommandWord?: boolean;
   magicalFromInstance: boolean;
 } {
-  const inst = build.inventoryInstances?.find(
+  const inst = exactPrimaryWeaponInstance(build, itemId) ?? build.inventoryInstances?.find(
     (entry) => entry.itemId === itemId || entry.instanceId === itemId,
   );
   const abilities = inst?.composition?.specialAbilityIds ?? [];
@@ -1078,6 +1093,8 @@ function attackFromItem(build: CharacterBuild, itemId: string): {
   const { race, weapon } = summary;
   const damage = race.size === "small" ? weapon.damageSmall : weapon.damageMedium;
   const special = weaponSpecialAbilitiesForItem(focused, itemId);
+  const equipmentWeaponV2 = buildWeaponV2Certificate(focused, itemId, weapon.kind);
+  const physicalInstance = exactPrimaryWeaponInstance(focused, itemId);
   const improvedCrit =
     focused.feats.includes("improved-critical") && weaponMatchesFocus(focused, weapon.id);
   // SRD 3.5: Afiada (Keen) e Sucesso Decisivo Aprimorado NÃO acumulam.
@@ -1110,6 +1127,8 @@ function attackFromItem(build: CharacterBuild, itemId: string): {
         ? { woodenWeapon: isWoodenMeleeWeapon(focused, itemId, weapon.id) }
         : {}),
       ...(special.extraDamage ? { extraDamage: special.extraDamage } : {}),
+      ...(equipmentWeaponV2 ? {equipmentWeaponV2} : {}),
+      ...(physicalInstance?.composition && weapon.kind === "melee" ? {equipmentPhysicalInstanceId:physicalInstance.instanceId} : {}),
       ...(special.elementalCommandWord ? { elementalCommandWord: true } : {}),
       magical: Boolean(getCatalogItem(itemId)?.magical || special.magicalFromInstance) || undefined,
     },
@@ -1653,6 +1672,51 @@ export function combatantFromBuild(
     }
   }
   if (loadout.speedBonus > 0) combatant.equipmentSpeedBonus = loadout.speedBonus;
+  combatant.equipmentJumpBonuses = { ...loadout.jumpItemBonuses };
+  if (loadout.naturalAttackEnhancement > 0) {
+    setCombatantNaturalAttackEnhancement(combatant, loadout.naturalAttackEnhancement);
+  }
+  setCombatantEquipmentProfile(
+    combatant,
+    buildCombatantEquipmentProfile(build, loadout, (id) => resolveBuildItem(build, id)),
+  );
+  // Snapshot autoritativo da Armadura da Forma Dracônica quando vestida no slot `armor` (nunca em companheiros)
+  if (!combatant.companionMeta) {
+    const equippedArmorInst =
+      build.inventoryInstances?.find(
+        (inst) => inst.boundSlot === "armor" && (inst.itemId === build.armorId || inst.instanceId === build.armorId),
+      ) ??
+      build.inventoryInstances?.find(
+        (inst) => inst.itemId === build.armorId && (!inst.boundSlot || inst.boundSlot === "armor"),
+      );
+    if (equippedArmorInst && validateArmorOfDragonshapeInstance(equippedArmorInst).valid) {
+      combatant.armorDragonshapeInstance = structuredClone({
+        ...equippedArmorInst,
+        boundSlot: "armor",
+      });
+    } else {
+      const fallbackColor = parseArmorOfDragonshapeItemId(build.armorId);
+      if (fallbackColor) {
+        combatant.armorDragonshapeInstance = buildArmorOfDragonshapeInventoryInstance({
+          instanceId: `inst:armor:${build.id}:${build.armorId}`,
+          color: fallbackColor,
+          origin: "legacy-migration",
+          boundSlot: "armor",
+          support: ARMOR_DRAGONSHAPE_INTEGRATED_SUPPORT,
+        });
+      }
+    }
+    const sanitizedDragonCharges = sanitizeDragonshapeChargeLedger(build.armorDragonshapeCharges);
+    if (Object.keys(sanitizedDragonCharges).length > 0) {
+      combatant.armorDragonshapeCharges = sanitizedDragonCharges;
+    }
+    if (build.familiarDragonFormIds?.length) {
+      combatant.familiarDragonFormIds = [...build.familiarDragonFormIds];
+    }
+    if (build.familiarDragonColors?.length) {
+      combatant.familiarDragonColors = [...build.familiarDragonColors];
+    }
+  }
   return combatant;
 }
 

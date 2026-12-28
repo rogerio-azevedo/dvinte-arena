@@ -1,5 +1,9 @@
 import {permitsSnaMesaPublicActionType,type SnaMesaPublicTurnView,type SnaMesaOwnerPilotView,type SnaMesaGmPilotView} from "./sna-pilot-contract";
 import { stripPrivateSummonFields, isTemporarySummon } from "@/lib/rules/spells/p3b-summoning/state-projection";
+import {isInvisibleInCombat} from "@/lib/rules/spells/invisibility-purge/runtime";
+import {ENLARGE_SELF_D1,validCarryStructure} from "@/lib/rules/spells/enlarge-person/carry";
+import {projectMajorCloakContextForOwner} from "@/lib/rules/equipment-property-runtime/major-cloak-runtime";
+import { hideWardBlocksObserver, hasPotentialHideWardTarget } from "@/lib/rules/spells/hide-from-undead/runtime";
 import { resolveSafeMusicSessionPreset } from "@/lib/audio/music-catalog";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
 import { getEffectiveZoneCells, glitterdustHidePenalty, isFogVisionZoneKind } from "@/lib/rules/spells/p2-rules";
@@ -7,7 +11,8 @@ import { redactAnyspellPreparationFromBuild } from "@/lib/rules/anyspell";
 import type { VerifiedPrestigeAlignmentException } from "@/lib/game/alignment";
 import { summarizeBuild } from "@/lib/game/build-character";
 import type { DiceCustomization } from "@/lib/dice3d/styles";
-import { currentActor, getLegalActions } from "@/lib/rules/combat/engine";
+import { currentActor, getLegalActions, getVisibleFlankingHints } from "@/lib/rules/combat/engine";
+import { remapProjectedAttackSequence } from "@/lib/rules/combat/attack-sequence-projection";
 import { hasBlockingPendingRolls, projectInteractiveRollsForViewer } from "@/lib/rules/interactive-rolls";
 import { isOutOfFight } from "@/lib/rules/conditions";
 import { sanitizeActiveEffectsForViewer } from "@/lib/rules/effective-sheet";
@@ -24,7 +29,6 @@ import {
   collectCombatSpellLightSources,
   hasSpecialSenseToTarget,
   isTargetPreciselyDetected,
-  isCombatantInvisible,
   specialSenseAllowedByOverride,
   isPositionVisibleInProjection,
   type ViewerVisionProjection,
@@ -52,6 +56,20 @@ import {
   type GmPrestigeAlignmentExceptionSummary,
 } from "./prestige-alignment-exception";
 import type { GmSessionPresenceState } from "./presence";
+import {
+  toPublicSessionParticipationView,
+  type GmLateArrivalNotice,
+  type GmSessionParticipationRecord,
+  type PublicSessionParticipationView,
+} from "./session-participation";
+import {
+  filterLegalActionsForPeerDelegation,
+  isPeerDelegationLeaseCurrentlyValid,
+  toPublicPeerDelegationInviteView,
+  toPublicPeerDelegationLeaseView,
+  type PeerDelegationInviteRecord,
+  type PeerDelegationLeaseRecord,
+} from "./peer-delegation";
 import type {
   GmCampaignSettings,
   GmEncounterRunData,
@@ -294,6 +312,7 @@ export function projectCombatForPlayer(
           (p) => !p.secret && (!p.requireIdentified || p.identified),
         );
       }
+      if(cloned.pendingSpellCast?.arcaneEnlargeSelf)delete cloned.pendingSpellCast.arcaneEnlargeSelf;
       if (cloned.pendingSpellCast && (
         (cloned.pendingSpellCast.targetId && hiddenUnitIds.has(cloned.pendingSpellCast.targetId)) ||
         cloned.pendingSpellCast.targetIds?.some(id => hiddenUnitIds.has(id)) ||
@@ -366,6 +385,18 @@ export function projectCombatForPlayer(
     ? -1
     : Math.max(0, initiative.findIndex((entry) => entry.id === currentId));
 
+  for (const unit of visibleCombatants) {
+    if (!unit.attackSequence) continue;
+    unit.attackSequence = remapProjectedAttackSequence(
+      unit.attackSequence,
+      combat.initiative,
+      combat.turnIndex,
+      initiative,
+      projectedTurnIndex,
+      currentActorHidden,
+    );
+  }
+
   const hiddenNames = combat.combatants
     .filter((c) => hiddenUnitIds.has(c.id))
     .map((c) => c.name);
@@ -396,6 +427,8 @@ export function projectCombatForPlayer(
     .map(({ event, seq }) => {
       const cloned = structuredClone(event);
       cloned.seq = seq;
+      if(cloned.tag==="major-cloak-command"&&combat.combatants.find(c=>c.id===cloned.actorId)?.ownerId!==viewerUserId)
+        cloned.message=cloned.message.replace(/ \(restam \d+ rodadas de uso diario\)\./,".");
       const request = findRollReqById(cloned.rollRequestId);
       const hiddenSource = Boolean(
         request?.sourceHiddenFromPlayers ||
@@ -415,8 +448,11 @@ export function projectCombatForPlayer(
           isSecretDcEvent,
       );
       if (hiddenSource || secretDc) {
+        const rollerId =
+          request?.actorId ??
+          (cloned.type === "save" ? (cloned.targetId ?? cloned.actorId) : cloned.actorId);
         const actorName =
-          visibleCombatants.find((c) => c.id === (request?.actorId ?? cloned.actorId))?.name ??
+          visibleCombatants.find((c) => c.id === rollerId)?.name ??
           "Personagem";
         cloned.message = `${actorName}: teste resolvido.${cloned.fallbackNoticePt ? ` [${cloned.fallbackNoticePt}]` : ""}`;
         delete cloned.dc;
@@ -481,14 +517,17 @@ export function projectCombatForPlayer(
       })
     : undefined;
 
+  const majorCloakContext=projectMajorCloakContextForOwner(combat,viewerUserId??null);
   return {
     combat: {
+      ...(majorCloakContext?{roundItemContext:majorCloakContext}:{}),
       seed: 0,
       rngState: 0,
       round: combat.round,
       turnIndex: projectedTurnIndex,
       initiative,
       combatants: visibleCombatants,
+      flankingHints: getVisibleFlankingHints(combat, visibleIds),
       map: structuredClone(combat.map),
       log: safeLog,
       status: combat.status,
@@ -543,13 +582,25 @@ function stripHiddenCombatantsForLegalActions(
   const visibleIds = new Set(combatants.map((c) => c.id));
   const initiative = combat.initiative.filter((e) => visibleIds.has(e.id));
   const currentId = combat.initiative[combat.turnIndex]?.id;
-  const turnIndex = Math.max(
-    0,
-    initiative.findIndex((e) => e.id === currentId),
-  );
+  const currentActorHidden = Boolean(currentId && hiddenIds.has(currentId));
+  const turnIndex = currentActorHidden
+    ? -1
+    : Math.max(0, initiative.findIndex((e) => e.id === currentId));
+  const remappedCombatants = combatants.map((unit) => {
+    if (!unit.attackSequence) return unit;
+    const remapped = remapProjectedAttackSequence(
+      unit.attackSequence,
+      combat.initiative,
+      combat.turnIndex,
+      initiative,
+      turnIndex,
+      currentActorHidden,
+    );
+    return remapped === unit.attackSequence ? unit : { ...unit, attackSequence: remapped };
+  });
   return {
     ...combat,
-    combatants,
+    combatants: remappedCombatants,
     initiative,
     turnIndex,
   };
@@ -583,6 +634,7 @@ function computeLegalActionsForViewer(
   hiddenIds: ReadonlySet<string> = new Set(),
   controllableActorIds?: ReadonlySet<string>,
   pcControl?: PcControlProjectionContext,
+  peerLeasesByCombatantId?: ReadonlyMap<string, PeerDelegationLeaseRecord>,
 ): CombatAction[] {
   if (paused || combat.status !== "active") return [];
   if (hasBlockingPendingRolls(combat)) return [];
@@ -644,6 +696,17 @@ function computeLegalActionsForViewer(
         resolution.lease,
       );
     }
+    const activePeer = viewerRole === "player" ? peerLeasesByCombatantId?.get(reactor.id) : undefined;
+    if (activePeer) {
+      if (activePeer.recipientUserId === viewerUserId) {
+        return filterLegalActionsForPeerDelegation(
+          getLegalActions(effectiveCombat, reactor.id),
+          reactor,
+          activePeer,
+        );
+      }
+      return [];
+    }
     const allowed =
       viewerRole === "gm"
         ? !reactor.ownerId || reactor.team === "monsters"
@@ -655,7 +718,7 @@ function computeLegalActionsForViewer(
   const actor = currentActor(combat);
   if (controllableActorIds) {
     if (!controllableActorIds.has(actor.id)) return [];
-    return getLegalActions(effectiveCombat, actor.id);
+    return getLegalActions(effectiveCombat, actor.id).filter(a=>viewerRole==="gm"||a.spellId!=="enervation");
   }
   if (viewerRole === "gm") {
     if (actor.team === "party" && actor.ownerId) {
@@ -694,6 +757,17 @@ function computeLegalActionsForViewer(
     // GM pode operar unidades sem dono jogador (monstros/vilões/NPCs)
     return getLegalActions(combat, actor.id);
   }
+  const activePeer = peerLeasesByCombatantId?.get(actor.id);
+  if (activePeer) {
+    if (activePeer.recipientUserId === viewerUserId) {
+      return filterLegalActionsForPeerDelegation(
+        getLegalActions(effectiveCombat, actor.id),
+        actor,
+        activePeer,
+      );
+    }
+    return [];
+  }
   if (actor.ownerId !== viewerUserId) return [];
   return getLegalActions(effectiveCombat, actor.id);
 }
@@ -708,6 +782,7 @@ export interface ProjectEncounterRunForPlayerInput {
   paused: boolean;
   yourHeroId: string | null;
   controllableActorIds?: ReadonlySet<string>;
+  peerLeasesByCombatantId?: ReadonlyMap<string, PeerDelegationLeaseRecord>;
 }
 
 export interface ProjectedPlayerEncounterResult {
@@ -786,7 +861,7 @@ export function projectEncounterRunForPlayer(
           (z) => z.expiresRound >= input.run.combat.round && isFogVisionZoneKind(z.kind),
         ),
       );
-      const needsIndividual = hasFogZones || Object.keys(stealthedUnits).length > 0 || input.run.combat.combatants.some(c=>isCombatantInvisible(c,visionMagicSuppressedAt(input.run.combat,c))) || observers.some(obs =>
+      const needsIndividual = hasFogZones || Object.keys(stealthedUnits).length > 0 || input.run.combat.combatants.some(c=>isInvisibleInCombat(input.run.combat,c)) || observers.some(obs =>
         obs.profile.blindsightFeet > 0 || obs.profile.blinded || (obs.profile.trueSeeingFeet ?? 0) > 0);
       const observerVision = needsIndividual
         ? new Map(observers.map((observer) => [
@@ -806,7 +881,7 @@ export function projectEncounterRunForPlayer(
         // Unidades secretas ainda não reveladas pelo Mestre nunca são sinalizadas.
         if ((c.team === "party" && !isTemporarySummon(c)) || hiddenIds.has(c.id)) continue;
         const suppressed = visionMagicSuppressedAt(input.run.combat, c);
-        const target = { position: c.position, size: c.size, elevationFeet: actorElevations.get(c.id), invisible: isCombatantInvisible(c, suppressed) };
+        const target = { id: c.id, position: c.position, size: c.size, elevationFeet: actorElevations.get(c.id), invisible: isInvisibleInCombat(input.run.combat,c) };
         const detectable = observers.some(obs => isTargetPreciselyDetected({
           map: input.run.combat.map, observer: obs,
           visualProjection: observerVision?.get(obs.id) ?? encounterVision!,
@@ -818,7 +893,7 @@ export function projectEncounterRunForPlayer(
         if (!detectable) {
           hiddenIds.add(c.id);
           if (!c.conditions.includes("dead") && specialSenseAllowedByOverride(target, input.run.vision!.gmOverride) &&
-              observers.some(obs => hasSpecialSenseToTarget(input.run.combat.map, obs, target, "blindsense"))) {
+              observers.some(obs => !hideWardBlocksObserver(input.run.combat, obs.id, c.id) && hasSpecialSenseToTarget(input.run.combat.map, obs, target, "blindsense"))) {
             // Único booleano, sem distinguir quantidade, identidade ou posição.
             unseenPresence = true;
           }
@@ -853,9 +928,10 @@ export function projectEncounterRunForPlayer(
       (c) =>
         (c.team !== "party" || isTemporarySummon(c)) &&
         !hiddenIds.has(c.id) &&
-        isCombatantInvisible(c, visionMagicSuppressedAt(input.run.combat, c)),
+        isInvisibleInCombat(input.run.combat,c),
     );
-    if (hasFogZones || hasInvisibleEnemy) {
+    const hasWard = input.run.combat.combatants.some(c => hasPotentialHideWardTarget(input.run.combat,c.id));
+    if (hasFogZones || hasInvisibleEnemy || hasWard) {
       const allObservers = buildCombatVisionObservers(input.run.combat);
       const heroSet = new Set(expandedViewerHeroIds);
       const observers =
@@ -877,10 +953,10 @@ export function projectEncounterRunForPlayer(
       for (const c of input.run.combat.combatants) {
         if ((c.team === "party" && !isTemporarySummon(c)) || hiddenIds.has(c.id)) continue;
         const suppressed = visionMagicSuppressedAt(input.run.combat, c);
-        const inv = isCombatantInvisible(c, suppressed);
-        if (!inv && !hasFogZones) continue;
+        const inv = isInvisibleInCombat(input.run.combat,c);
+        if (!inv && !hasFogZones && !observers.some(o => hideWardBlocksObserver(input.run.combat,o.id,c.id))) continue;
         const target = {
-          position: c.position,
+          id: c.id, position: c.position,
           size: c.size,
           elevationFeet: combatantElevationFeet(input.run.combat.map, c),
           invisible: inv,
@@ -901,11 +977,22 @@ export function projectEncounterRunForPlayer(
     }
   }
 
+  const interactiveHeroIds = Array.from(
+    new Set([
+      ...expandedViewerHeroIds.filter(
+        (id) => !input.peerLeasesByCombatantId?.has(id),
+      ),
+      ...Array.from(input.peerLeasesByCombatantId?.values() ?? [])
+        .filter((lease) => lease.recipientUserId === input.viewerUserId)
+        .map((lease) => lease.combatantId),
+    ]),
+  );
+
   const { combat, enemyVitality, currentActorHidden } = projectCombatForPlayer(
     input.run.combat,
     input.settings,
     hiddenIds,
-    expandedViewerHeroIds,
+    interactiveHeroIds,
     input.viewerUserId,
   );
   const legalActions = computeLegalActionsForViewer(
@@ -915,8 +1002,11 @@ export function projectEncounterRunForPlayer(
     input.paused,
     hiddenIds,
     input.controllableActorIds,
+    undefined,
+    input.peerLeasesByCombatantId,
   ).filter(action => (action.type !== "turn-undead" && action.type !== "greater-turn-undead") ||
-    !input.run.vision?.enabled || input.run.vision.mode === "off");
+    !input.run.vision?.enabled || input.run.vision.mode === "off").filter(action=>action.type!=="major-cloak-command"||
+      input.run.combat.combatants.find(c=>c.id===action.actorId)?.ownerId===input.viewerUserId);
 
   return {
     hiddenIds,
@@ -966,7 +1056,7 @@ export function projectEncounterRunForGm(input: {
     input.hiddenIdsForLegalActions ?? new Set(),
     input.controllableActorIds,
     input.pcControl,
-  );
+  ).filter(action=>action.type!=="major-cloak-command");
   let gmEncounterVision: ViewerVisionProjection | undefined;
   if (input.run.vision) {
     const allObservers = buildCombatVisionObservers(input.run.combat);
@@ -992,6 +1082,11 @@ export function projectEncounterRunForGm(input: {
     });
   }
   const gmCombat = structuredClone(stripPrivateSummonFields(input.run.combat));
+  delete gmCombat.enlargeSelfStartedIds;delete gmCombat.enlargePersonSettlementReceipts;
+  for(const actor of gmCombat.combatants){
+    if(actor.pendingSpellCast?.arcaneEnlargeSelf)delete actor.pendingSpellCast.arcaneEnlargeSelf;
+    for(const effect of actor.activeEffects??[])delete effect.enlargeSelfCarryReceipt;
+  }
   if(gmCombat.interactiveRolls){delete gmCombat.interactiveRolls.pendingR4Cast;delete gmCombat.interactiveRolls.settledR4Casts;}
   gmCombat.log = gmCombat.log.map((event, index) => ({
     ...event,
@@ -1577,10 +1672,13 @@ export function projectSessionSnapshot(input: {
   revision: number;
   viewerRole: GmMemberRole;
   r4PlayerPilot?:import("./types").R4PlayerPilotView;
+  hideWardPilot?:import("./types").PlayerSessionSnapshot["hideWardPilot"];
+  enlargeSelfPilot?:import("./types").PlayerSessionSnapshot["enlargeSelfPilot"];
   r4GmPilot?:import("./types").R4GmPilotView;
   snaPublicTurn?:SnaMesaPublicTurnView;
   snaOwnerPilot?:SnaMesaOwnerPilotView;
   snaGmPilot?:SnaMesaGmPilotView;
+  majorCloakPilotAvailable?:boolean;
   viewingAsPlayer?: boolean;
   /** Apenas GM + viewingAsPlayer: simula a visão exata pelos olhos de um herói específico. */
   inspectHeroId?: string | null;
@@ -1606,6 +1704,11 @@ export function projectSessionSnapshot(input: {
   pcTemporaryControlEnabled?: boolean;
   activePcControlLeases?: readonly GmPcControlLeaseRecord[];
   recentlyReclaimedNotices?: readonly ReclaimedPcControlNotice[];
+  peerDelegationEnabled?: boolean;
+  activePeerDelegationLeases?: readonly PeerDelegationLeaseRecord[];
+  pendingPeerDelegationInvites?: readonly PeerDelegationInviteRecord[];
+  sessionParticipation?: readonly GmSessionParticipationRecord[];
+  lateArrivalNotices?: readonly GmLateArrivalNotice[];
   publishedEncounters: GmSessionSnapshot["publishedEncounters"];
   customMaps?: GmSessionSnapshot["customMaps"];
   campaignScenes?: GmSessionSnapshot["campaignScenes"];
@@ -1672,6 +1775,42 @@ export function projectSessionSnapshot(input: {
   );
 
   const resolvedRunId = input.runId ?? input.activeRunId ?? undefined;
+  const validPeerLeases = (input.activePeerDelegationLeases ?? []).filter((lease) =>
+    isPeerDelegationLeaseCurrentlyValid(lease, input.nowMs, resolvedRunId ?? null),
+  );
+  const validPeerInvites = (input.pendingPeerDelegationInvites ?? []).filter(
+    (inv) => inv.status === "pending" && inv.expiresAtMs > input.nowMs,
+  );
+  const peerLeasesByCombatantId =
+    input.peerDelegationEnabled && validPeerLeases.length > 0
+      ? new Map(validPeerLeases.map((lease) => [lease.combatantId, lease]))
+      : undefined;
+
+  const peerDelegationView =
+    input.peerDelegationEnabled !== undefined ||
+    validPeerLeases.length > 0 ||
+    validPeerInvites.length > 0
+      ? {
+          featureEnabled: Boolean(input.peerDelegationEnabled),
+          pendingInvites: (effectiveRole === "gm"
+            ? validPeerInvites
+            : validPeerInvites.filter(
+                (i) =>
+                  i.ownerUserId === input.viewerUserId ||
+                  i.recipientUserId === input.viewerUserId,
+              )
+          ).map(toPublicPeerDelegationInviteView),
+          activeLeases: (effectiveRole === "gm"
+            ? validPeerLeases
+            : validPeerLeases.filter(
+                (l) =>
+                  l.ownerUserId === input.viewerUserId ||
+                  l.recipientUserId === input.viewerUserId,
+              )
+          ).map(toPublicPeerDelegationLeaseView),
+        }
+      : undefined;
+
   const playerEncounterResult =
     effectiveRole === "player" && input.run
       ? projectEncounterRunForPlayer({
@@ -1683,6 +1822,7 @@ export function projectSessionSnapshot(input: {
           settings: input.settings,
           paused,
           yourHeroId: effectiveInspectHeroId ?? yourMember?.heroId ?? null,
+          ...(peerLeasesByCombatantId ? { peerLeasesByCombatantId } : {}),
         })
       : null;
 
@@ -1734,12 +1874,26 @@ export function projectSessionSnapshot(input: {
     .filter((lease) => lease.status === "active" && lease.expiresAtMs > input.nowMs)
     .map(toPublicPcLeaseView);
 
+  const projectedParticipation: PublicSessionParticipationView[] = (
+    input.sessionParticipation ?? []
+  ).map((record) =>
+    toPublicSessionParticipationView(record, {
+      activeRunId: resolvedRunId ?? null,
+      includePrivateResources:
+        effectiveRole === "gm" || record.ownerUserId === input.viewerUserId,
+    }),
+  );
+  const participationByHeroId = new Map(
+    projectedParticipation.map((p) => [p.gmHeroId, p]),
+  );
+
   // Keep both strict effect redaction and private prepared Anyspell/vitals.
   const hiddenUnitIdsForVitals = new Set((input.run?.hiddenUnits ?? []).map((u) => u.unitId));
   const projectedMembers = input.members.map((m) => {
     const includePref = effectiveRole === "gm" || m.userId === input.viewerUserId;
     const includePrivate = includePref || Boolean(effectiveInspectHeroId && m.heroId === effectiveInspectHeroId);
     const clonedVitals = structuredClone(m.vitals);
+    if(clonedVitals)for(const effect of clonedVitals.activeEffects??[])delete effect.enlargeSelfCarryReceipt;
     if (clonedVitals && effectiveRole !== "gm") {
       clonedVitals.activeEffects = sanitizeActiveEffectsForViewer(clonedVitals.activeEffects, {
         viewerRole: "player", isOwner: includePrivate, hiddenActorIds: hiddenUnitIdsForVitals,
@@ -1749,6 +1903,9 @@ export function projectSessionSnapshot(input: {
       delete clonedVitals.anyspellPreparations;
       delete clonedVitals.tempHpSources;
     }
+    const memberParticipation = m.heroId
+      ? (participationByHeroId.get(m.heroId) ?? null)
+      : null;
     return {
       userId: m.userId,
       role: m.role,
@@ -1759,6 +1916,7 @@ export function projectSessionSnapshot(input: {
       vitals: clonedVitals,
       online: m.online,
       ...(m.presenceState ? { presenceState: m.presenceState } : {}),
+      ...(m.heroId ? { participation: memberParticipation } : {}),
       ...(m.diceStyle !== undefined ? { diceStyle: m.diceStyle } : {}),
       ...(includePref && m.absencePreference
         ? { absencePreference: structuredClone(m.absencePreference) }
@@ -1769,6 +1927,19 @@ export function projectSessionSnapshot(input: {
   if (effectiveRole === "player") {
     const encounter = projectSnaPublicTurn(playerEncounterResult?.encounter??null,input.snaPublicTurn);
 
+    // Offer only the owner's known reference preparations; never preflight hidden threats.
+    const purgeActor=encounter?.combat.combatants.find(c=>c.id===encounter.yourHeroId&&c.ownerId===input.viewerUserId);
+    const purgeEntries=purgeActor?.preparedEntries?.filter(e=>!e.spent&&e.spellId==="invisibility-purge"&&e.circle===3&&e.progressionId==="cleric"&&!e.domainRestricted&&!e.viaAnyspell&&!e.preparedMetamagic).map(e=>({actorId:purgeActor.id,preparedEntryId:e.entryId}))??[];
+    const purgePending=input.run?.purgeRequest?.ownerUserId===input.viewerUserId&&input.run.purgeRequest.revision===input.revision;
+    // Public request options depend solely on the owner's own visible source
+    // and effect identifiers. Never inspect threats, maps or other actors.
+    const enlargeActor=input.run?.combat.combatants.find(c=>c.id===encounter?.yourHeroId&&c.ownerId===input.viewerUserId&&c.kind==="pc");
+    const enlargeCanCast=Boolean(enlargeActor?.preparedEntries?.some(e=>e.entryId===ENLARGE_SELF_D1&&!e.spent&&e.domainRestricted&&!e.viaAnyspell&&!e.preparedMetamagic));
+    const enlargeCanCancel=Boolean(enlargeActor?.pendingSpellCast?.arcaneEnlargeSelf?.ownerUserId===input.viewerUserId);
+    const enlargeDismissIds=enlargeActor?.activeEffects?.filter(e=>validCarryStructure(e,enlargeActor.id)).map(e=>e.id)??[];
+    const enlargePending=input.run?.enlargeOwnerRequest?.ownerUserId===input.viewerUserId&&input.run.enlargeOwnerRequest.revision===input.revision;
+    const enlargeOwnerPilot=enlargeActor&&(enlargeCanCast||enlargeCanCancel||enlargeDismissIds.length||enlargePending)?
+      {actorId:enlargeActor.id,canRequestCast:enlargeCanCast,canRequestCancel:enlargeCanCancel,dismissEffectIds:enlargeDismissIds,requestPending:Boolean(enlargePending)}:undefined;
     return {
       campaignId: input.campaignId,
       campaignTitle: input.campaignTitle,
@@ -1778,6 +1949,10 @@ export function projectSessionSnapshot(input: {
       viewerRole: "player",
       ...(input.viewerRole==="player"&&input.r4PlayerPilot?{r4Pilot:input.r4PlayerPilot}:{}),
       ...(input.viewerRole==="player"&&input.snaOwnerPilot?{snaPilot:input.snaOwnerPilot}:{}),
+      ...(input.viewerRole==="player"&&input.phase==="combat"&&(purgeEntries.length||purgePending)?{purgePilot:{entries:purgeEntries,pending:Boolean(purgePending)}}:{}),
+      ...(input.viewerRole==="player"&&input.hideWardPilot?{hideWardPilot:input.hideWardPilot}:{}),
+      ...(input.viewerRole==="player"&&input.phase==="combat"&&enlargeOwnerPilot?{enlargeOwnerPilot}:{}),
+      ...(input.viewerRole==="player"&&input.enlargeSelfPilot?{enlargeSelfPilot:input.enlargeSelfPilot}:{}),
       viewingAsPlayer: Boolean(input.viewingAsPlayer),
       ...(input.viewingAsPlayer ? { viewingAsHeroId: effectiveInspectHeroId } : {}),
       you: input.viewerUserId,
@@ -1786,6 +1961,10 @@ export function projectSessionSnapshot(input: {
         ? { pcTemporaryControlEnabled: input.pcTemporaryControlEnabled }
         : {}),
       activePcControlLeases: publicActiveLeases,
+      ...(peerDelegationView ? { peerDelegation: peerDelegationView } : {}),
+      ...(projectedParticipation.length > 0
+        ? { sessionParticipation: projectedParticipation }
+        : {}),
       ...(input.recentlyReclaimedNotices && input.recentlyReclaimedNotices.length > 0
         ? { recentlyReclaimedNotices: structuredClone([...input.recentlyReclaimedNotices]) }
         : {}),
@@ -1856,6 +2035,11 @@ export function projectSessionSnapshot(input: {
     viewerRole: "gm",
     ...(input.r4GmPilot?{r4Pilot:input.r4GmPilot}:{}),
     ...(input.snaGmPilot?{snaPilot:input.snaGmPilot}:{}),
+    ...(input.run?.enlargeOwnerRequest?.revision===input.revision?{enlargeOwnerRequest:{requestId:input.run.enlargeOwnerRequest.requestId,
+      actorName:input.run.combat.combatants.find(c=>c.id===input.run!.enlargeOwnerRequest!.actorId)?.name??"Herói",
+      operation:input.run.enlargeOwnerRequest.operation}}:{}),
+    ...(input.majorCloakPilotAvailable?{majorCloakPilotAvailable:true}:{}),
+    ...(input.run?.purgeRequest?.revision===input.revision ?{purgeRequest:{requestId:input.run.purgeRequest.requestId,actorName:input.run.combat.combatants.find(c=>c.id===input.run!.purgeRequest!.actorId)?.name??"Herói",preparedEntryId:input.run.purgeRequest.preparedEntryId}}:{}),
     viewingAsPlayer: false,
     you: input.viewerUserId,
     ...(input.artifactsEnabled !== undefined ? { artifactsEnabled: input.artifactsEnabled } : {}),
@@ -1863,6 +2047,13 @@ export function projectSessionSnapshot(input: {
       ? { pcTemporaryControlEnabled: input.pcTemporaryControlEnabled }
       : {}),
     activePcControlLeases: publicActiveLeases,
+    ...(peerDelegationView ? { peerDelegation: peerDelegationView } : {}),
+    ...(projectedParticipation.length > 0
+      ? { sessionParticipation: projectedParticipation }
+      : {}),
+    ...(input.lateArrivalNotices && input.lateArrivalNotices.length > 0
+      ? { lateArrivalNotices: structuredClone([...input.lateArrivalNotices]) }
+      : {}),
     settings: stripServerManagedCampaignSettings(input.settings),
     members: projectedMembers,
     scene: projectedScene,

@@ -79,4 +79,75 @@ describe("R4 B2 sealed host derivation / preflight and non-executable settlement
   expect(p.proposal.phasePlan.phase1SpellResistance).toHaveLength(0);
   expect(prepareR4Settlement(p,f.record,outcome(p))).toMatchObject({kind:"prepared-settlement",effects:[]});
  });
+ it("preflights and settles full divine word family (Holy Word, Blasphemy, Word of Chaos), deafened hearing variants, alignment blocks and extraneous rolls",()=>{
+  // 1. Extraneous roll key alongside valid rolls is strictly rejected.
+  const base=fixture(),baseReady=ready(base);
+  const validSr=baseReady.proposal.phasePlan.phase1SpellResistance[0]!;
+  const validDur=baseReady.proposal.phasePlan.phase3VariableRolls[0]!;
+  expect(prepareR4Settlement(baseReady,base.record,outcome(baseReady,{rolls:{srRolls:{[validSr.rollId]:{naturalD20:10},"sr:extra":{naturalD20:15}},variableRolls:{[validDur.rollId]:{total:3,diceBreakdown:[3]}}}}))).toMatchObject({kind:"manual",reason:"unexpected-roll-id"});
+
+  // 2. Holy Word (<= CL-5): paralyzed (1d10 min -> 10..100 rounds, no standalone helpless), blinded (2d4), deafened (1d4).
+  const hw=fixture();
+  hw.caster.alignment="LB";hw.caster.preparedEntries![0]!.spellId="holy-word";hw.hidden.hitDiceCount=10;hw.hidden.spellResistance=0;
+  const hwIntent={...hw.intent,spellId:"holy-word" as const};
+  const hwPre=preflightR4Host(hwIntent,hw.deps);
+  expect(hwPre.kind).toBe("preflight");
+  if(hwPre.kind!=="preflight")throw Error("expected holy-word preflight");
+  const hwSettled=prepareR4Settlement(hwPre,hw.record,confirmR4HostOutcome({sessionId:"s",actionId:"a",currentRevision:7,stateFingerprint:hwPre.stateFingerprint,hostLedgerVerified:true,rolls:{variableRolls:{"dur:hidden:paralyzed":{total:3,diceBreakdown:[3]},"dur:hidden:blinded":{total:5,diceBreakdown:[2,3]},"dur:hidden:deafened":{total:2,diceBreakdown:[2]}}}}));
+  expect(hwSettled).toMatchObject({kind:"prepared-settlement",executable:false});
+  if(hwSettled.kind!=="prepared-settlement")throw Error("expected settlement");
+  expect(hwSettled.effects.map(e=>({c:e.effect.conditions,r:e.effect.durationRounds,s:e.effect.durationSeconds}))).toEqual([
+   {c:["paralyzed"],r:30,s:180},
+   {c:["blinded"],r:5,s:30},
+   {c:["deafened"],r:2,s:12},
+  ]);
+
+  // 3. Blasphemy (= CL): fixed 1-round dazed (zero variable rolls); <= CL-1 corporeal fails closed; incorporeal undead at <= CL-5 settles dazed only.
+  const bl=fixture();
+  bl.caster.alignment="LM";bl.caster.preparedEntries![0]!.spellId="blasphemy";bl.hidden.alignment="NB";bl.hidden.hitDiceCount=15;bl.hidden.spellResistance=0;
+  const blIntent={...bl.intent,spellId:"blasphemy" as const};
+  const blPre=preflightR4Host(blIntent,bl.deps);
+  expect(blPre.kind).toBe("preflight");
+  if(blPre.kind!=="preflight")throw Error("expected blasphemy preflight");
+  expect(blPre.proposal.phasePlan.phase3VariableRolls).toHaveLength(0);
+  expect(prepareR4Settlement(blPre,bl.record,confirmR4HostOutcome({sessionId:"s",actionId:"a",currentRevision:7,stateFingerprint:blPre.stateFingerprint,hostLedgerVerified:true,rolls:{}}))).toMatchObject({kind:"prepared-settlement",effects:[{targetActorId:"hidden",effect:{conditions:["dazed"],durationRounds:1,durationSeconds:6}}]});
+  bl.hidden.hitDiceCount=14;
+  expect(preflightR4Host(blIntent,bl.deps)).toMatchObject({kind:"manual",reason:"unsupported-effect-mechanics"});
+  bl.hidden.hitDiceCount=10;bl.hidden.undead=true;bl.hidden.incorporeal=true;bl.hidden.creatureType="Undead";
+  const blGhostPre=preflightR4Host(blIntent,bl.deps);
+  expect(blGhostPre.kind).toBe("preflight");
+
+  // 4. Word of Chaos (<= CL-1): fixed 1-round stunned + 1d4 deafened; <= CL-5 humanoid manual; mindless/immuneToMindAffecting settles stunned+deafened.
+  const wc=fixture();
+  wc.caster.alignment="CB";wc.caster.preparedEntries![0]!.spellId="word-of-chaos";wc.hidden.alignment="LN";wc.hidden.hitDiceCount=14;wc.hidden.spellResistance=0;
+  const wcIntent={...wc.intent,spellId:"word-of-chaos" as const};
+  const wcPre=preflightR4Host(wcIntent,wc.deps);
+  expect(wcPre.kind).toBe("preflight");
+  if(wcPre.kind!=="preflight")throw Error("expected word-of-chaos preflight");
+  expect(prepareR4Settlement(wcPre,wc.record,confirmR4HostOutcome({sessionId:"s",actionId:"a",currentRevision:7,stateFingerprint:wcPre.stateFingerprint,hostLedgerVerified:true,rolls:{variableRolls:{"dur:hidden:deafened":{total:4,diceBreakdown:[4]}}}}))).toMatchObject({kind:"prepared-settlement",effects:[{effect:{conditions:["stunned"],durationRounds:1,durationSeconds:6}},{effect:{conditions:["deafened"],durationRounds:4,durationSeconds:24}}]});
+  wc.hidden.hitDiceCount=10;
+  expect(preflightR4Host(wcIntent,wc.deps)).toMatchObject({kind:"manual",reason:"unsupported-effect-mechanics"});
+  wc.record.creatureFacts={...wc.record.creatureFacts,hidden:{...wc.record.creatureFacts.hidden!,immunities:{immuneToMindAffecting:true}}};
+  expect(preflightR4Host(wcIntent,wc.deps).kind).toBe("preflight");
+
+  // 5. Deafened neutral caster: auditory words (holy-word, word-of-chaos) exempt caster from self-main-effects and succeed with verbalGate;
+  //    blasphemy (= CL) applies dazed (no overlap with deafened) -> succeeds with verbalGate;
+  //    dictum (= CL) would overlap caster's existing deafened -> fails closed to manual.
+  for(const [spellId,expectedKind] of [["holy-word","preflight"],["word-of-chaos","preflight"],["blasphemy","preflight"],["dictum","manual"]] as const){
+   const d=fixture();
+   d.caster.alignment="N";d.caster.conditions=["deafened"];d.caster.preparedEntries![0]!.spellId=spellId;
+   d.hidden.alignment=spellId==="blasphemy"?"NB":spellId==="word-of-chaos"?"LN":"CM";d.hidden.hitDiceCount=15;d.hidden.spellResistance=0;
+   const res=preflightR4Host({...d.intent,spellId},d.deps);
+   expect(res.kind).toBe(expectedKind);
+   if(res.kind==="preflight")expect(res.verbalGate).toBe("d100-failure-1-to-20");
+   expect(projectR4PreflightForPlayer(res)).toEqual({status:"host-managed",messagePt:"A conjuração será validada pelo Mestre."});
+  }
+
+  // 6. Opposed deity alignment blocks preflight without spending slot across all 4 words.
+  for(const [spellId,opposedDeityAlign] of [["dictum","CB"],["holy-word","LM"],["blasphemy","LB"],["word-of-chaos","LB"]] as const){
+   const o=fixture();o.caster.alignment="N";o.caster.preparedEntries![0]!.spellId=spellId;
+   const res=preflightR4Host({...o.intent,spellId},{...o.deps,deriveCastFacts:()=>({source:{kind:"cleric-list",listOrDomainId:"cleric"},deity:{status:"worships-deity",deityId:"opposed",alignment:opposedDeityAlign},effectiveCasterLevel:15,casterLevelBeforeNegativeLevels:15,spellSaveDc:21,srPenetrationBonus:0,actionAndSlotAuthorized:true,casterLevelModifiersVerified:true})});
+   expect(res.kind).toBe("manual");
+  }
+ });
 });

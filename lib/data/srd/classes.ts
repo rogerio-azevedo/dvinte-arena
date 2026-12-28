@@ -562,6 +562,8 @@ export const CLASSES: ClassDef[] = [
       "swim",
     ],
     weaponProficiency: "simple",
+    // SRD 3.5 Druid weapon proficiency explicitly includes the scimitar.
+    extraWeaponProficiencies: ["scimitar"],
     armorProficiency: "medium",
     shield: true,
     bonusFeatLevels: [],

@@ -12,6 +12,7 @@ const TEMP_HP_EFFECT_SPEC_IDS = new Set([
   "spell:false-life",
   "spell:vampiric-touch",
   "spell:virtue",
+  "spell:heroism-greater",
   "spell:heroes-feast",
 ]);
 
@@ -35,6 +36,22 @@ export function isInstantaneousOrExpiredEffect(eff: ActiveEffect): boolean {
   if (typeof eff.remainingRounds === "number" && eff.remainingRounds <= 0) return true;
 
   return false;
+}
+
+/** PV reais já concedidos por Vigor do Urso em Massa. O recibo é por
+ * instância (sem duplicar IDs); não confundir com PV temporários nem recalcular
+ * pela CON atual, que pode ter sido alterada depois da conjuração. */
+export function p6ConHpReceipts(effects: readonly ActiveEffect[] | undefined): number {
+  const seen = new Set<string>();
+  let bonus = 0;
+  for (const effect of effects ?? []) {
+    const amount = effect.conBonusHpGranted;
+    if (effect.effectSpecId !== "spell:bears-endurance-mass" || seen.has(effect.id) ||
+        typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) continue;
+    seen.add(effect.id);
+    bonus += Math.floor(amount);
+  }
+  return bonus;
 }
 
 /**

@@ -101,3 +101,14 @@ test("trocar item impede compra com preço da prévia anterior enquanto o servid
   await screen.findByRole("button",{name:/Comprar por/});
   expect(calls.buy).not.toHaveBeenCalled();
 });
+
+test("Forja distingue aprimoramento real +1 de equivalente +2, com preço canônico",async()=>{
+  await openForge();
+  const flame=catalog.abilities.find(a=>a.id==="ability-weap-flaming")!;
+  fireEvent.click(screen.getByRole("button",{name:`${flame.namePt} (+1)`}));
+  await waitFor(()=>expect(screen.getByTestId("forge-enhancement-vs-price").textContent).toContain("Bônus equivalente para preço: +2"));
+  expect(screen.getByTestId("forge-enhancement-vs-price").textContent).toContain("Aprimoramento real: +1 no ataque e dano");
+  const expected=await realPreview({mode:"equipment",baseId:"longsword",masterwork:true,enhancement:1,specialAbilityIds:[flame.id]});
+  await screen.findByRole("button",{name:`Comprar por ${formatPriceCpPt(expected.totalPriceCp)}`});
+  expect(calls.buy).not.toHaveBeenCalled();
+});

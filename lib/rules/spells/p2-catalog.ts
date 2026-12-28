@@ -1,7 +1,7 @@
 import type { SpellDef } from "./catalog";
 
 /**
- * Os 17 IDs oficiais do lote P2 (Cloud of War e IA — percepção, ocultação, zonas
+ * Os IDs do lote P2 (17 originais e Charm Animal posterior) (Cloud of War e IA — percepção, ocultação, zonas
  * atmosféricas/silêncio, defesas ilusórias/planares e encantamento/dominação)
  * definidos no plano mestre (`docs/plans/automacao-integral-magias-srd35.md`).
  */
@@ -22,6 +22,7 @@ export const P2_SPELL_IDS = [
   "blink",
   "hold-monster",
   "charm-person",
+  "charm-animal",
   "dominate-person",
 ] as const;
 
@@ -110,7 +111,7 @@ export const P2_SPELLS: SpellDef[] = [
     shape: "burst",
     radiusFeet: 10,
     save: "will",
-    support: "reference",
+    support: "partial",
     description:
       "Alcance Médio · Dispersão 3 m (10 pés) · 1 rodada/NC · Sem RM: cobre criaturas com poeira brilhante (delineia invisíveis sem teste e impõe −40 em Esconder-se) e cega quem falhar em Vontade.",
     classes: ["wizard", "sorcerer"],
@@ -130,7 +131,7 @@ export const P2_SPELLS: SpellDef[] = [
     rangeFeet: 100,
     rangeSpec: { kind: "medium", baseFeet: 100, perLevelFeet: 10, stepLevels: 1 },
     save: "fort",
-    support: "reference",
+    support: "partial",
     description:
       "Alcance Médio · Componente apenas Verbal · Permanente (D) · Fortitude anula · RM: Sim: deixa uma criatura viva permanentemente cega OU surda (à escolha).",
     classes: ["wizard", "sorcerer", "cleric"],
@@ -153,7 +154,7 @@ export const P2_SPELLS: SpellDef[] = [
     shape: "burst",
     radiusFeet: 20,
     save: "will",
-    support: "reference",
+    support: "partial",
     description:
       "Alcance Longo · Emanação 6 m (20 pés) em ponto (sem TR/RM) ou criatura (Vontade anula / RM se hostil; móvel) · 1 min/NC (D): impede todo som, bloqueia magias com componente verbal e anula ataques sônicos.",
     classes: ["cleric"],
@@ -174,7 +175,7 @@ export const P2_SPELLS: SpellDef[] = [
     rangeSpec: { kind: "fixed", baseFeet: 20 },
     shape: "burst",
     radiusFeet: 20,
-    support: "reference",
+    support: "partial",
     description:
       "Nuvem estacionária de 6 m de raio centrada em você · 1 min/NC · Sem RM: obscurece toda visão (incl. Visão no Escuro e Visão da Verdade): 20% camuflagem a 1,5 m e 50% além de 1,5 m; magias de fogo em área queimam a névoa.",
     classes: ["cleric", "wizard", "sorcerer"],
@@ -199,7 +200,7 @@ export const P2_SPELLS: SpellDef[] = [
     rangeSpec: { kind: "medium", baseFeet: 100, perLevelFeet: 10, stepLevels: 1 },
     shape: "burst",
     radiusFeet: 20,
-    support: "reference",
+    support: "partial",
     description:
       "Alcance Médio · Nuvem de 6 m de raio · 10 min/NC · Sem RM: obscurece toda visão (incl. Visão no Escuro e Visão da Verdade): 20% camuflagem a 1,5 m e 50% além de 1,5 m.",
     classes: ["wizard", "sorcerer"],
@@ -221,7 +222,7 @@ export const P2_SPELLS: SpellDef[] = [
     rangeSpec: { kind: "medium", baseFeet: 100, perLevelFeet: 10, stepLevels: 1 },
     shape: "burst",
     radiusFeet: 20,
-    support: "reference",
+    support: "partial",
     description:
       "Alcance Médio · Nuvem densa de 6 m · 1 min/NC · Sem RM: obscurece visão (20% a 1,5 m / 50% além), reduz movimento a 1,5 m/ação, proíbe passo de 1,5 m, impõe −2 ataque/dano corpo a corpo, impede armas à distância comuns e amortece queda.",
     classes: ["wizard", "sorcerer"],
@@ -242,7 +243,7 @@ export const P2_SPELLS: SpellDef[] = [
     shape: "burst",
     radiusFeet: 40,
     descriptors: ["cold"],
-    support: "reference",
+    support: "partial",
     description:
       "Alcance Longo · Cilindro 12 m de raio · 1 rodada/NC · Sem RM: bloqueia toda visão (50% mesmo adjacente), apaga tochas/chamas comuns e torna o solo gelado (metade do deslocamento com Equilíbrio CD 10; falha trava movimento; falha por 5+ derruba).",
     classes: ["wizard", "sorcerer"],
@@ -339,7 +340,7 @@ export const P2_SPELLS: SpellDef[] = [
     rangeSpec: { kind: "medium", baseFeet: 100, perLevelFeet: 10, stepLevels: 1 },
     save: "will",
     descriptors: ["mind-affecting"],
-    support: "reference",
+    support: "partial",
     description:
       "Alcance Médio · 1 rodada/NC (D) · Vontade anula (novo teste de Vontade toda rodada no turno do alvo) · RM: Sim: paralisa qualquer criatura viva vulnerável a efeitos mentais.",
     classes: ["wizard", "sorcerer"],
@@ -361,7 +362,7 @@ export const P2_SPELLS: SpellDef[] = [
     rangeSpec: { kind: "close", baseFeet: 25, perLevelFeet: 5, stepLevels: 2 },
     save: "will",
     descriptors: ["mind-affecting"],
-    support: "reference",
+    support: "partial",
     description:
       "Alcance Curto · 1 hora/NC · Vontade anula (+5 se ameaçado ou atacado pelo conjurador/aliados) · RM: Sim: humanoide passa a considerar o conjurador amigo confiável (não transfere turno nem sequestra PC); quebra se ameaçado/atacado.",
     classes: ["wizard", "sorcerer"],
@@ -370,6 +371,24 @@ export const P2_SPELLS: SpellDef[] = [
       sorcerer: 1,
       wizard: 1,
     },
+    components: { verbal: true, somatic: true, material: false },
+  },
+  {
+    id: "charm-animal",
+    name: "Charm Animal",
+    level: 1,
+    school: "enchantment",
+    target: "enemy",
+    rangeFeet: 25,
+    rangeSpec: { kind: "close", baseFeet: 25, perLevelFeet: 5, stepLevels: 2 },
+    save: "will",
+    descriptors: ["mind-affecting"],
+    support: "reference",
+    description: "Alcance Curto · 1 hora/NC · Vontade anula (+5 se ameaçado/atacado) · RM: Sim. Animal NPC sem dono torna-se amistoso sem transferir controle; quebra sob ameaça/ataque. Consulta até QA real.",
+    // Legacy Arena lists cover only wizard/sorcerer/cleric; real divine
+    // preparation uses levelsByList, never activates a one-spell legacy list.
+    classes: [],
+    levelsByList: { druid: 1, ranger: 1 },
     components: { verbal: true, somatic: true, material: false },
   },
   {

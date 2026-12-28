@@ -564,6 +564,7 @@ export function EncounterDryRunModal({
             <ArenaBoard3D
               ref={boardRef}
               combat={displayCombat}
+              flankingGmView={state.viewRole === "gm"}
               scenePreset={projected.scenePreset}
               customVisual={projected.customVisual}
               vision={projected.vision}
@@ -613,11 +614,14 @@ export function EncounterDryRunModal({
             {state.mode === "play" && !phone && (
               <ActionBar
                 key={projected.combat.fallImpactEnabled === true ? fallImpactScope.actionBarKey : undefined}
-                actor={ownPlayTurn ? projected.activeActor : null}
+                actor={state.mode==="play"&&projected.activeActor&&projected.controllableActorIds.has(projected.activeActor.id)?projected.activeActor:null}
                 fallImpactMap={projected.combat.fallImpactEnabled === true ? projected.combat.map : undefined}
                 onFallImpactPreview={fallImpactScope.onFallImpactPreview}
                 mode={tactical.effectiveMode}
                 spellId={tactical.effectiveSpellId}
+                spellEntryId={tactical.effectiveSpellEntryId}
+                spellCastOptions={tactical.spellCastOptions}
+                onSpellCastOptions={tactical.setSpellCastOptions}
                 legal={projected.legalActions}
                 hint={tactical.turnHint}
                 disabled={!ownPlayTurn || presentation.presenting}
@@ -630,6 +634,7 @@ export function EncounterDryRunModal({
                 naturalManeuver={tactical.naturalManeuver}
                 attackSequence={tactical.attackSequence}
                 fullAttackBlockedReason={tactical.fullAttackBlockedReason}
+                emptyAttackTargetsMessage={tactical.emptyAttackTargetsMessage}
                 damageMode={tactical.activeDamageMode}
                 defensiveCast={tactical.activeDefensiveCast}
                 climbLabel={tactical.climbButtonLabel}
@@ -641,8 +646,12 @@ export function EncounterDryRunModal({
                 onTarget={tactical.handleToken}
                 onMode={tactical.setMode}
                 onAttackChoice={tactical.setAttackChoice}
+                fleshrakerPrompt={tactical.fleshrakerPrompt}
+                onFleshrakerChoice={tactical.onFleshrakerChoice}
                 onDamageMode={tactical.setDamageMode}
                 onDefensiveCast={tactical.setDefensiveCast}
+                massCastSelection={tactical.massCastSelection}
+                massCastCombat={projected.combat}
                 onSpell={tactical.handleSpellSelect}
                 onAction={applyPlayerAction}
                 onPreviewFacing={tactical.setPreviewFacing}
@@ -1002,11 +1011,14 @@ export function EncounterDryRunModal({
                           {phone && (
                             <ActionBar
                               key={projected.combat.fallImpactEnabled === true ? fallImpactScope.actionBarKey : undefined}
-                              actor={ownPlayTurn ? projected.activeActor : null}
+                              actor={state.mode==="play"&&projected.activeActor&&projected.controllableActorIds.has(projected.activeActor.id)?projected.activeActor:null}
                               fallImpactMap={projected.combat.fallImpactEnabled === true ? projected.combat.map : undefined}
                               onFallImpactPreview={fallImpactScope.onFallImpactPreview}
                               mode={tactical.effectiveMode}
                               spellId={tactical.effectiveSpellId}
+                              spellEntryId={tactical.effectiveSpellEntryId}
+                              spellCastOptions={tactical.spellCastOptions}
+                              onSpellCastOptions={tactical.setSpellCastOptions}
                               legal={projected.legalActions}
                               hint={tactical.turnHint}
                               disabled={!ownPlayTurn || presentation.presenting}
@@ -1028,8 +1040,12 @@ export function EncounterDryRunModal({
                               onTarget={tactical.handleToken}
                               onMode={tactical.setMode}
                               onAttackChoice={tactical.setAttackChoice}
+                              fleshrakerPrompt={tactical.fleshrakerPrompt}
+                              onFleshrakerChoice={tactical.onFleshrakerChoice}
                               onDamageMode={tactical.setDamageMode}
                               onDefensiveCast={tactical.setDefensiveCast}
+                              massCastSelection={tactical.massCastSelection}
+                              massCastCombat={projected.combat}
                               onSpell={tactical.handleSpellSelect}
                               onAction={applyPlayerAction}
                               onPreviewFacing={tactical.setPreviewFacing}

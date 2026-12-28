@@ -1,5 +1,6 @@
 "use client";
 
+import { tokenLabel } from "@/lib/minis/personal";
 import { useState } from "react";
 import { CharacterAvatar } from "@/components/CharacterAvatar";
 import { TokenPreview, type StageLighting } from "@/components/TokenPreview";
@@ -130,7 +131,7 @@ export function HeroStage({
           />
           <div className="space-y-1.5">
             <p className="text-[11px] leading-snug text-[#c9af8c]">
-              {selectedToken?.label ?? tokenId}
+              {selectedToken?.label ?? tokenLabel(tokenId)}
             </p>
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Iluminação do palco">
               {LIGHTING_OPTIONS.map((opt) => (

@@ -1,3 +1,4 @@
+import { shrinkGrowthAtCurrentPosition, ENLARGE_PERSON_EFFECT } from "./enlarge-person/lifecycle";
 import { clericAlignmentDescriptorError } from "../combat/artifact-substitution";
 import { applyActiveEffect, hasCondition, syncVitalConditions } from "../conditions";
 import { syncLegacyCombatantBuffFields } from "../stat-breakdowns";
@@ -102,6 +103,7 @@ export function p1aSpellTargetEligibilityError(
       if (target.id !== actor.id) {
         return `${spell.name} tem alcance Pessoal e só afeta o próprio conjurador.`;
       }
+      if(target.activeEffects?.some(e=>e.effectSpecId===ENLARGE_PERSON_EFFECT))return "Aumentos mágicos de tamanho não se acumulam.";
       return null;
     }
 
@@ -636,19 +638,32 @@ export function revertSizeGrowthEffectsOnCombatant(
   logFn?: (event: Omit<CombatEvent, "seq">) => void,
 ): void {
   const growthEffects = removedEffects.filter((e) => Boolean(e.sizeGrowthSnapshot));
+  const standaloneConEffects = removedEffects.filter(
+    (e) => !e.sizeGrowthSnapshot && (e.conBonusHpGranted ?? 0) > 0,
+  );
+  for (const eff of standaloneConEffects) {
+    const bonusHp = eff.conBonusHpGranted ?? 0;
+    if (bonusHp <= 0) continue;
+    target.maxHp = Math.max(1, target.maxHp - bonusHp);
+    if (!hasCondition(target, "dead")) {
+      target.hp = Math.min(target.maxHp, target.hp - bonusHp);
+      syncVitalConditions(target);
+    }
+    logFn?.({
+      type: "info",
+      targetId: target.id,
+      message: `${target.name} perde ${bonusHp} PV reais concedidos por ${eff.label ?? eff.effectSpecId} ao término do aumento de Constituição.`,
+    });
+  }
   if (growthEffects.length === 0) return;
   // Se outro efeito de crescimento ainda estiver ativo, não reverte tamanho.
   const stillGrowing = Boolean(findActiveSizeGrowthEffect(target));
 
   for (const eff of growthEffects) {
     const snap = eff.sizeGrowthSnapshot!;
-    if (!stillGrowing && !snap.constrainedSpace) {
-      const revertAnchor =
-        findValidTransformationAnchor(state, target, snap.previousSize, snap.previousPosition) ??
-        target.position;
-      target.size = snap.previousSize;
-      target.reachFeet = snap.previousReachFeet;
-      target.position = { ...revertAnchor };
+    let reverted=true;
+    if (!stillGrowing && (!snap.constrainedSpace||target.sizeGrowthRepairRequired)) {
+      reverted=shrinkGrowthAtCurrentPosition(state,target,snap,logFn);
     }
     const bonusHp = snap.bonusHpGranted ?? 0;
     if (bonusHp > 0) {
@@ -662,7 +677,7 @@ export function revertSizeGrowthEffectsOnCombatant(
       type: "condition-end",
       actorId: target.id,
       targetId: target.id,
-      message: `${target.name} retorna ao tamanho normal após encerramento de ${eff.label ?? "Força dos Justos"}.`,
+      message: reverted ? `${target.name} encerra ${eff.label ?? "Força dos Justos"}.` : `${target.name}: fim de ${eff.label ?? "aumento de tamanho"}; posição requer arbitragem.`,
     });
   }
 }

@@ -1,4 +1,12 @@
 # Magias SRD 3.5 — execução paralela por contrato
+## Pendências após a integração de 27/12/2026
+
+- R0 — concluir a indicação de disponibilidade na barra de ações.
+- R1 — ligar o adaptador à Mesa do Mestre e validar permissões, relógio e dados privados. As três magias de exploração estão disponíveis em História Solo e Co-op nos contextos compatíveis. Ver [relatório de integração](r1-runtime-integracao-status.md).
+- R2 — integrar Despedaçar ao combate e validar os alvos e objetos elegíveis. Coluna de Chamas e Infligir Ferimentos em Massa já usam o motor. A classificação parcial continua válida.
+- R4 e invocações permanecem em desenvolvimento separado.
+
+## Planejamento original de 26/12/2026
 
 Complementa [plano mestre](./automacao-integral-magias-srd35.md) e [prioridade Ramza/Summit](./prioridade-magias-ramza-summit.md). **Autorizado para desenvolvimento, não publicação.** Base publicada auditada `5184a4f`, P2 candidato em revisão; confirmar origin/main antes de integrar. Unidade de entrega é família/contrato, não badge. 70 ocorrências preparadas reais nas duas cópias de teste auditadas, 11 sem rota (9 IDs). Não ler novamente fichas reais nesta execução.
 
@@ -7,8 +15,8 @@ Complementa [plano mestre](./automacao-integral-magias-srd35.md) e [prioridade R
 | Linha | Plano individual | Worktree / branch | Entregável autônomo | Arquivos compartilhados proibidos na fatia |
 |---|---|---|---|---|
 | R0 | [UI e suporte honesto](./magias-r0-ux-suporte.md) | dvinte-spells-r0-ux-2612 / feat/spells-r0-ux-2612 | UI real no grimório e compêndio + apresentação reutilizável | ActionBar, controles Arena, engine, contratos, APIs, stores |
-| R1 | [Utilidade/exploração](./magias-r1-utilidade-exploracao.md) | dvinte-spells-r1-utility-2612 / feat/spells-r1-utility-2612 | especificações validadas e resolvers puros, eventos tipados, fixtures e contrato de adapter | engine, catálogo/runtime, lib/campaign/exploration existente, stores, Jornada, resolução de rolagens |
-| R2 | [Dano e energia negativa](./magias-r2-dano-energia-negativa.md) | dvinte-spells-r2-damage-2612 / feat/spells-r2-damage-2612 | funções puras e specs de resolução Shatter, Inflict Mass e divisão Flame Strike, testes de integração planejados | engine, dispatcher, effects.ts, P1B/P2 existentes, types comuns, UI, APIs/stores |
+| R1 | [Utilidade/exploração](./archive/magias-r1-utilidade-exploracao.md) | dvinte-spells-r1-utility-2612 / feat/spells-r1-utility-2612 | especificações validadas e resolvers puros, eventos tipados, fixtures e contrato de adapter | engine, catálogo/runtime, lib/campaign/exploration existente, stores, Jornada, resolução de rolagens |
+| R2 | [Dano e energia negativa](./archive/magias-r2-dano-energia-negativa.md) | dvinte-spells-r2-damage-2612 / feat/spells-r2-damage-2612 | funções puras e specs de resolução Shatter, Inflict Mass e divisão Flame Strike, testes de integração planejados | engine, dispatcher, effects.ts, P1B/P2 existentes, types comuns, UI, APIs/stores |
 
 Cada plano tem allowlist e testes próprios. Não criar arquivo de regras concorrente com P2 só para antecipar alteração compartilhada. Tipos locais podem referenciar tipos existentes sem estendê-los. Não anunciar R1/R2 utilizáveis em produção até o adapter/dispatcher real ser integrado e homologado. R0 pode entrar antes; R1/R2 entregam fundamentos testáveis agora, não endpoints fictícios.
 

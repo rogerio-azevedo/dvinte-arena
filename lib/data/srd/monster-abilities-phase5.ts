@@ -1275,11 +1275,15 @@ export const PHASE5_MONSTER_OVERLAYS: readonly CuratedMonsterOverlay[] = [
       { id: "bite", name: "Mordida", kind: "natural", damage: "1d8", damageType: "piercing", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: 0, damageBonus: 0, slotId: "bite", naturalRole: "primary", strMultiplier: 1 },
       { id: "claw-left", name: "Garra esquerda", kind: "natural", damage: "1d6", damageType: "slashing", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: -5, damageBonus: 0, slotId: "claw-left", naturalRole: "secondary", strMultiplier: 0.5 },
       { id: "claw-right", name: "Garra direita", kind: "natural", damage: "1d6", damageType: "slashing", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: -5, damageBonus: 0, slotId: "claw-right", naturalRole: "secondary", strMultiplier: 0.5 },
+      { id: "wing-left", name: "Asa esquerda", kind: "natural", damage: "1d4", damageType: "bludgeoning", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: -5, damageBonus: 0, slotId: "wing-left", naturalRole: "secondary", strMultiplier: 0.5 },
+      { id: "wing-right", name: "Asa direita", kind: "natural", damage: "1d4", damageType: "bludgeoning", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: -5, damageBonus: 0, slotId: "wing-right", naturalRole: "secondary", strMultiplier: 0.5 },
     ],
     naturalSlots: [
       { id: "bite", attackId: "bite", role: "primary", label: "Mordida" },
       { id: "claw-left", attackId: "claw-left", role: "secondary", label: "Garra esquerda" },
       { id: "claw-right", attackId: "claw-right", role: "secondary", label: "Garra direita" },
+      { id: "wing-left", attackId: "wing-left", role: "secondary", label: "Asa esquerda" },
+      { id: "wing-right", attackId: "wing-right", role: "secondary", label: "Asa direita" },
     ],
     abilitiesSpec: [
       {
@@ -1377,11 +1381,15 @@ export const PHASE5_MONSTER_OVERLAYS: readonly CuratedMonsterOverlay[] = [
       { id: "bite", name: "Mordida", kind: "natural", damage: "1d8", damageType: "piercing", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: 0, damageBonus: 0, slotId: "bite", naturalRole: "primary", strMultiplier: 1 },
       { id: "claw-left", name: "Garra esquerda", kind: "natural", damage: "1d6", damageType: "slashing", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: -5, damageBonus: 0, slotId: "claw-left", naturalRole: "secondary", strMultiplier: 0.5 },
       { id: "claw-right", name: "Garra direita", kind: "natural", damage: "1d6", damageType: "slashing", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: -5, damageBonus: 0, slotId: "claw-right", naturalRole: "secondary", strMultiplier: 0.5 },
+      { id: "wing-left", name: "Asa esquerda", kind: "natural", damage: "1d4", damageType: "bludgeoning", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: -5, damageBonus: 0, slotId: "wing-left", naturalRole: "secondary", strMultiplier: 0.5 },
+      { id: "wing-right", name: "Asa direita", kind: "natural", damage: "1d4", damageType: "bludgeoning", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: -5, damageBonus: 0, slotId: "wing-right", naturalRole: "secondary", strMultiplier: 0.5 },
     ],
     naturalSlots: [
       { id: "bite", attackId: "bite", role: "primary", label: "Mordida" },
       { id: "claw-left", attackId: "claw-left", role: "secondary", label: "Garra esquerda" },
       { id: "claw-right", attackId: "claw-right", role: "secondary", label: "Garra direita" },
+      { id: "wing-left", attackId: "wing-left", role: "secondary", label: "Asa esquerda" },
+      { id: "wing-right", attackId: "wing-right", role: "secondary", label: "Asa direita" },
     ],
     abilitiesSpec: [
       {
@@ -1406,11 +1414,15 @@ export const PHASE5_MONSTER_OVERLAYS: readonly CuratedMonsterOverlay[] = [
       { id: "bite", name: "Mordida", kind: "natural", damage: "1d8", damageType: "piercing", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: 0, damageBonus: 0, slotId: "bite", naturalRole: "primary", strMultiplier: 1 },
       { id: "claw-left", name: "Garra esquerda", kind: "natural", damage: "1d6", damageType: "slashing", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: -5, damageBonus: 0, slotId: "claw-left", naturalRole: "secondary", strMultiplier: 0.5 },
       { id: "claw-right", name: "Garra direita", kind: "natural", damage: "1d6", damageType: "slashing", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: -5, damageBonus: 0, slotId: "claw-right", naturalRole: "secondary", strMultiplier: 0.5 },
+      { id: "wing-left", name: "Asa esquerda", kind: "natural", damage: "1d4", damageType: "bludgeoning", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: -5, damageBonus: 0, slotId: "wing-left", naturalRole: "secondary", strMultiplier: 0.5 },
+      { id: "wing-right", name: "Asa direita", kind: "natural", damage: "1d4", damageType: "bludgeoning", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: -5, damageBonus: 0, slotId: "wing-right", naturalRole: "secondary", strMultiplier: 0.5 },
     ],
     naturalSlots: [
       { id: "bite", attackId: "bite", role: "primary", label: "Mordida" },
       { id: "claw-left", attackId: "claw-left", role: "secondary", label: "Garra esquerda" },
       { id: "claw-right", attackId: "claw-right", role: "secondary", label: "Garra direita" },
+      { id: "wing-left", attackId: "wing-left", role: "secondary", label: "Asa esquerda" },
+      { id: "wing-right", attackId: "wing-right", role: "secondary", label: "Asa direita" },
     ],
     abilitiesSpec: [
       {
@@ -1434,11 +1446,15 @@ export const PHASE5_MONSTER_OVERLAYS: readonly CuratedMonsterOverlay[] = [
       { id: "bite", name: "Mordida", kind: "natural", damage: "1d8", damageType: "piercing", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: 0, damageBonus: 0, slotId: "bite", naturalRole: "primary", strMultiplier: 1 },
       { id: "claw-left", name: "Garra esquerda", kind: "natural", damage: "1d6", damageType: "slashing", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: -5, damageBonus: 0, slotId: "claw-left", naturalRole: "secondary", strMultiplier: 0.5 },
       { id: "claw-right", name: "Garra direita", kind: "natural", damage: "1d6", damageType: "slashing", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: -5, damageBonus: 0, slotId: "claw-right", naturalRole: "secondary", strMultiplier: 0.5 },
+      { id: "wing-left", name: "Asa esquerda", kind: "natural", damage: "1d4", damageType: "bludgeoning", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: -5, damageBonus: 0, slotId: "wing-left", naturalRole: "secondary", strMultiplier: 0.5 },
+      { id: "wing-right", name: "Asa direita", kind: "natural", damage: "1d4", damageType: "bludgeoning", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: -5, damageBonus: 0, slotId: "wing-right", naturalRole: "secondary", strMultiplier: 0.5 },
     ],
     naturalSlots: [
       { id: "bite", attackId: "bite", role: "primary", label: "Mordida" },
       { id: "claw-left", attackId: "claw-left", role: "secondary", label: "Garra esquerda" },
       { id: "claw-right", attackId: "claw-right", role: "secondary", label: "Garra direita" },
+      { id: "wing-left", attackId: "wing-left", role: "secondary", label: "Asa esquerda" },
+      { id: "wing-right", attackId: "wing-right", role: "secondary", label: "Asa direita" },
     ],
     abilitiesSpec: [
       {
@@ -1462,11 +1478,15 @@ export const PHASE5_MONSTER_OVERLAYS: readonly CuratedMonsterOverlay[] = [
       { id: "bite", name: "Mordida", kind: "natural", damage: "1d8", damageType: "piercing", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: 0, damageBonus: 0, slotId: "bite", naturalRole: "primary", strMultiplier: 1 },
       { id: "claw-left", name: "Garra esquerda", kind: "natural", damage: "1d6", damageType: "slashing", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: -5, damageBonus: 0, slotId: "claw-left", naturalRole: "secondary", strMultiplier: 0.5 },
       { id: "claw-right", name: "Garra direita", kind: "natural", damage: "1d6", damageType: "slashing", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: -5, damageBonus: 0, slotId: "claw-right", naturalRole: "secondary", strMultiplier: 0.5 },
+      { id: "wing-left", name: "Asa esquerda", kind: "natural", damage: "1d4", damageType: "bludgeoning", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: -5, damageBonus: 0, slotId: "wing-left", naturalRole: "secondary", strMultiplier: 0.5 },
+      { id: "wing-right", name: "Asa direita", kind: "natural", damage: "1d4", damageType: "bludgeoning", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: -5, damageBonus: 0, slotId: "wing-right", naturalRole: "secondary", strMultiplier: 0.5 },
     ],
     naturalSlots: [
       { id: "bite", attackId: "bite", role: "primary", label: "Mordida" },
       { id: "claw-left", attackId: "claw-left", role: "secondary", label: "Garra esquerda" },
       { id: "claw-right", attackId: "claw-right", role: "secondary", label: "Garra direita" },
+      { id: "wing-left", attackId: "wing-left", role: "secondary", label: "Asa esquerda" },
+      { id: "wing-right", attackId: "wing-right", role: "secondary", label: "Asa direita" },
     ],
     abilitiesSpec: [
       {

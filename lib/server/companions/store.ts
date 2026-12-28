@@ -3,12 +3,19 @@ import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { heroCompanion, type HeroCompanionConfigJson } from "@/lib/db/schema";
 import {
+  cloneCompanionEquipmentState,
+  type CompanionEquipmentEffects,
+  type CompanionEquipmentState,
+} from "@/lib/rules/companion-equipment";
+import {
   authorizeCompanionMutation,
   canStartNewCompanionBond,
   computeAnimalCompanionSheet,
   dismissAnimalCompanion,
   extractCompanionVitals,
   getAnimalCompanionSpecies,
+  isCompanionOfficiallyDead,
+  reconcileCompanionVitalsForMaxHp,
   recordAnimalCompanionDeath,
   type AnimalCompanionRecord,
   type AnimalCompanionTrickId,
@@ -18,7 +25,7 @@ import {
   type CompanionOwnerContext,
   type ComputedAnimalCompanionSheet,
 } from "@/lib/rules/companions";
-import type { CharacterBuild, Combatant } from "@/lib/rules/types";
+import type { CharacterBuild, Combatant, Size } from "@/lib/rules/types";
 import { isAnimalCompanionsAllowedForUser, isAnimalCompanionsEnabled } from "./flag";
 
 export class CompanionServiceError extends Error {
@@ -29,6 +36,8 @@ export class CompanionServiceError extends Error {
     | "CAMPAIGN_POLICY_BLOCKED"
     | "INELIGIBLE"
     | "BOND_CONFLICT"
+    | "FREE_BARDING_FORBIDDEN"
+    | "REVISION_CONFLICT"
     | "NOT_FOUND";
   readonly status: number;
 
@@ -60,8 +69,10 @@ export interface ProjectedCompanionView {
   name: string;
   speciesId: string;
   speciesLabelPt: string;
+  size: Size;
   miniId: string;
   status: CompanionLifecycleStatus;
+  revision: number;
   effectiveDruidLevel: number;
   totalHd: number;
   maxHp: number;
@@ -76,11 +87,28 @@ export interface ProjectedCompanionView {
   abilities: ComputedAnimalCompanionSheet["abilities"];
   naturalArmor: number;
   speed: number;
+  flySpeed?: number;
   reachFeet: number;
+  feats: string[];
+  maxFeats: number;
+  skillRanks: Record<string, number>;
+  skillPointsBudget: number;
   knownTricks: AnimalCompanionTrickId[];
   bonusTricks: AnimalCompanionTrickId[];
+  maxBaseTricks: number;
+  maxBonusTricks: number;
   specialAbilities: ComputedAnimalCompanionSheet["specialAbilities"];
-  attacks: Array<{ id: string; name: string; damage: string; naturalRole?: string }>;
+  attacks: Array<{
+    id: string;
+    name: string;
+    damage: string;
+    naturalRole?: string;
+    baseAttackBonus?: number;
+    effectiveAttackBonus?: number;
+  }>;
+  bardingArmorId?: string | null;
+  equipment?: CompanionEquipmentState;
+  equipmentEffects: CompanionEquipmentEffects;
   warningsPt: string[];
   /** Visível apenas para o Mestre (jamais vaza para projeção do jogador). */
   gmPrivateNotes?: string;
@@ -121,6 +149,7 @@ function rowToRecord(row: typeof heroCompanion.$inferSelect): AnimalCompanionRec
     feats: [...(cfg.feats ?? [])],
     skillRanks: { ...(cfg.skillRanks ?? {}) },
     ...(cfg.bardingArmorId !== undefined ? { bardingArmorId: cfg.bardingArmorId } : {}),
+    ...(cfg.equipment ? { equipment: cloneCompanionEquipmentState(cfg.equipment) } : {}),
     ...(cfg.allowedGearNotes ? { allowedGearNotes: [...cfg.allowedGearNotes] } : {}),
     ...(cfg.notes ? { notes: cfg.notes } : {}),
     ...(cfg.legacyAudit ? { legacyAudit: structuredClone(cfg.legacyAudit) } : {}),
@@ -138,6 +167,7 @@ function recordToConfigJson(record: AnimalCompanionRecord): HeroCompanionConfigJ
     feats: [...record.feats],
     skillRanks: { ...record.skillRanks },
     ...(record.bardingArmorId !== undefined ? { bardingArmorId: record.bardingArmorId } : {}),
+    ...(record.equipment ? { equipment: cloneCompanionEquipmentState(record.equipment) } : {}),
     ...(record.allowedGearNotes ? { allowedGearNotes: [...record.allowedGearNotes] } : {}),
     ...(record.notes ? { notes: record.notes } : {}),
     ...(record.legacyAudit ? { legacyAudit: structuredClone(record.legacyAudit) } : {}),
@@ -154,6 +184,11 @@ export function projectCompanionForViewer(
   sheet: ComputedAnimalCompanionSheet,
   viewerRole: "gm" | "player",
 ): ProjectedCompanionView {
+  const equipmentEffects = sheet.equipmentEffects;
+  const attackById = new Map(equipmentEffects.attacks.map((a) => [a.id, a]));
+  const combinedWarnings = Array.from(new Set(sheet.warningsPt));
+  const reconciledVitals = reconcileCompanionVitalsForMaxHp(record.vitals, sheet.maxHp);
+
   return {
     id: record.id,
     ownerContext: record.ownerContext,
@@ -163,33 +198,54 @@ export function projectCompanionForViewer(
     name: record.name,
     speciesId: record.speciesId,
     speciesLabelPt: sheet.species.labelPt,
+    size: sheet.size,
     miniId: record.miniId,
     status: record.status,
+    revision: record.revision,
     effectiveDruidLevel: sheet.levelSummary.effectiveDruidLevel,
     totalHd: sheet.totalHd,
     maxHp: sheet.maxHp,
     canonicalMaxHp: sheet.canonicalMaxHp,
-    currentHp: Math.min(sheet.maxHp, record.vitals.currentHp),
+    currentHp: reconciledVitals.nextCurrentHp,
     nonlethalDamage: record.vitals.nonlethalDamage,
-    ac: sheet.ac,
-    touchAc: sheet.touchAc,
-    flatFootedAc: sheet.flatFootedAc,
+    ac: equipmentEffects.ac.totalAc,
+    touchAc: equipmentEffects.ac.touchAc,
+    flatFootedAc: equipmentEffects.ac.flatFootedAc,
     bab: sheet.bab,
     saves: { ...sheet.saves },
     abilities: { ...sheet.abilities },
     naturalArmor: sheet.naturalArmor,
-    speed: sheet.speed,
+    speed: equipmentEffects.effectiveSpeed,
+    ...(equipmentEffects.baseFlySpeed > 0 ? { flySpeed: equipmentEffects.effectiveFlySpeed } : {}),
     reachFeet: sheet.reachFeet,
+    feats: [...record.feats],
+    maxFeats: sheet.maxFeats,
+    skillRanks: { ...record.skillRanks },
+    skillPointsBudget: sheet.skillPointsBudget,
     knownTricks: [...record.knownTricks],
     bonusTricks: [...record.bonusTricks],
+    maxBaseTricks: sheet.maxBaseTricks,
+    maxBonusTricks: sheet.maxBonusTricks,
     specialAbilities: [...sheet.specialAbilities],
-    attacks: sheet.attacks.map((a) => ({
-      id: a.id,
-      name: a.name,
-      damage: a.damage,
-      ...(a.naturalRole ? { naturalRole: a.naturalRole } : {}),
-    })),
-    warningsPt: [...sheet.warningsPt],
+    attacks: sheet.attacks.map((a) => {
+      const projected = attackById.get(a.id);
+      return {
+        id: a.id,
+        name: a.name,
+        damage: a.damage,
+        ...(a.naturalRole ? { naturalRole: a.naturalRole } : {}),
+        ...(projected
+          ? {
+              baseAttackBonus: projected.baseAttackBonus,
+              effectiveAttackBonus: projected.effectiveAttackBonus,
+            }
+          : {}),
+      };
+    }),
+    ...(record.bardingArmorId !== undefined ? { bardingArmorId: record.bardingArmorId } : {}),
+    ...(record.equipment ? { equipment: cloneCompanionEquipmentState(record.equipment) } : {}),
+    equipmentEffects,
+    warningsPt: combinedWarnings,
     ...(viewerRole === "gm" && record.notes ? { gmPrivateNotes: record.notes } : {}),
   };
 }
@@ -291,6 +347,18 @@ export async function createCompanionForOwner(input: {
       auth.code ?? "FORBIDDEN",
       auth.reasonPt ?? "Operação não autorizada.",
       auth.code === "FORBIDDEN" || auth.code === "GM_ONLY" ? 403 : 400,
+    );
+  }
+
+  const hasFreeBardingAttempt =
+    typeof input.bardingArmorId === "string" &&
+    input.bardingArmorId.trim().length > 0 &&
+    input.bardingArmorId.trim().toLowerCase() !== "none";
+  if (hasFreeBardingAttempt && !(input.actor.role === "gm" && Boolean(input.legacyAudit))) {
+    throw new CompanionServiceError(
+      "FREE_BARDING_FORBIDDEN",
+      "Barda não pode ser criada gratuitamente via bardingArmorId; compre pela loja do companheiro com saldo do dono.",
+      400,
     );
   }
 
@@ -454,4 +522,68 @@ export async function syncCompanionAfterCombat(input: {
     })
     .where(eq(heroCompanion.id, next.id));
   return next;
+}
+
+type CompanionTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Reconcilia os vitais persistidos dos companheiros ativos do dono dentro de uma transação
+ * quando a ficha do dono muda talentos (ex.: `natural-bond`) ou níveis de classe:
+ * - Preserva dano real sofrido (ex.: `30/39` → `43/52`; `39/52` já registrado permanece `39/52`).
+ * - Aplica o delta de progressão (`39/39` → `52/52`) sem jamais curar companheiro morto.
+ */
+export async function reconcileActiveCompanionsVitalsInTx(
+  tx: CompanionTx,
+  input: {
+    ownerContext: CompanionOwnerContext;
+    ownerEntityId: string;
+    ownerBuild: CharacterBuild;
+    now?: Date;
+  },
+): Promise<number> {
+  if (!isAnimalCompanionsEnabled()) return 0;
+  const rows = await tx
+    .select()
+    .from(heroCompanion)
+    .where(
+      and(
+        eq(heroCompanion.ownerContext, input.ownerContext),
+        eq(heroCompanion.ownerEntityId, input.ownerEntityId),
+        eq(heroCompanion.status, "active"),
+      ),
+    );
+  if (rows.length === 0) return 0;
+
+  const now = input.now ?? new Date();
+  const nowIso = now.toISOString();
+  let updatedCount = 0;
+
+  for (const row of rows) {
+    if (isCompanionOfficiallyDead(row.vitals)) continue;
+    const record = rowToRecord(row);
+    let sheet: ComputedAnimalCompanionSheet;
+    try {
+      sheet = computeAnimalCompanionSheet(input.ownerBuild, record);
+    } catch {
+      continue;
+    }
+    const reconciled = reconcileCompanionVitalsForMaxHp(row.vitals, sheet.maxHp, nowIso);
+    if (!reconciled.changed) continue;
+    await tx
+      .update(heroCompanion)
+      .set({
+        vitals: reconciled.vitals,
+        revision: row.revision + 1,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(heroCompanion.id, row.id),
+          eq(heroCompanion.status, "active"),
+        ),
+      );
+    updatedCount += 1;
+  }
+
+  return updatedCount;
 }

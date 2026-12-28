@@ -1,5 +1,6 @@
 import { MONSTERS } from "@/lib/data/srd/monsters";
 import { hasCondition } from "./conditions";
+import { isInstantaneousOrExpiredEffect } from "./effect-duration";
 import { hasFreedomOfMovement } from "./spells/p1a-rules";
 import { inBounds, keyOf } from "./grid";
 import {
@@ -358,7 +359,8 @@ export function resolveFlightCapabilities(
     });
   }
 
-  for (const eff of actor.activeEffects ?? []) {
+  const activeEffects = (actor.activeEffects ?? []).filter(e => !isInstantaneousOrExpiredEffect(e));
+  for (const eff of activeEffects) {
     if (eff.grantsFlight && eff.grantsFlight.speedFeet > 0) {
       raw.push({
         ...eff.grantsFlight,
@@ -377,15 +379,19 @@ export function resolveFlightCapabilities(
 
   const inAntimagic = Boolean(opts?.inAntimagic);
   // SRD 3.5: Passos Longos (`speedBonusLandOnly`) afeta APENAS deslocamento terrestre, nunca voo.
-  const hasHaste = (actor.activeEffects ?? []).some(
+  // SRD: AMF suprime efeitos mágicos durante sua duração sem dissipá-los.
+  // Os modificadores ativos de voo (Haste/Slow) são magias neste motor;
+  // velocidade base natural e manobrabilidade física continuam disponíveis.
+  const movementEffects = inAntimagic ? [] : activeEffects;
+  const hasHaste = movementEffects.some(
     (e) => (e.speedBonus ?? 0) > 0 && !e.speedBonusLandOnly,
   );
-  const hasteBonus = (actor.activeEffects ?? []).reduce(
+  const hasteBonus = movementEffects.reduce(
     (max, e) => (!e.speedBonusLandOnly ? Math.max(max, e.speedBonus ?? 0) : max),
     0,
   );
   const slowed =
-    !hasFreedomOfMovement(actor) && (actor.activeEffects ?? []).some((e) => e.slowed);
+    !hasFreedomOfMovement(actor) && movementEffects.some((e) => e.slowed);
   const hasHoverFeat = actor.feats.includes("hover");
   const heavyOrMediumArmor =
     actor.armorCategory === "medium" || actor.armorCategory === "heavy";

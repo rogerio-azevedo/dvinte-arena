@@ -16,6 +16,7 @@ import {
   type PlayableHeroRef,
   type SelectableCampaignHeroSummary,
 } from "@/lib/game/arena-sandbox";
+import { cloneCompanionEquipmentState } from "@/lib/rules/companion-equipment";
 import {
   computeAnimalCompanionSheet,
   getAnimalCompanionSpecies,
@@ -70,6 +71,7 @@ function companionRowToRecord(
     feats: [...(cfg.feats ?? [])],
     skillRanks: { ...(cfg.skillRanks ?? {}) },
     ...(cfg.bardingArmorId !== undefined ? { bardingArmorId: cfg.bardingArmorId } : {}),
+    ...(cfg.equipment ? { equipment: cloneCompanionEquipmentState(cfg.equipment) } : {}),
     ...(cfg.allowedGearNotes ? { allowedGearNotes: [...cfg.allowedGearNotes] } : {}),
     ...(cfg.notes ? { notes: cfg.notes } : {}),
     ...(cfg.legacyAudit ? { legacyAudit: structuredClone(cfg.legacyAudit) } : {}),
@@ -87,7 +89,7 @@ function combineHeroAndCompanionRevision(
   if (!companion) return heroRevision;
   return createHash("sha256")
     .update(
-      `${heroRevision}:comp:${companion.id}:${companion.revision}:${companion.speciesId}:${companion.status}:${companion.vitals.maxHp}`,
+      `${heroRevision}:comp:${companion.id}:${companion.revision}:${companion.speciesId}:${companion.status}:${companion.vitals.maxHp}:${companion.equipment?.equippedSlots?.armor ?? companion.bardingArmorId ?? ""}`,
     )
     .digest("hex")
     .slice(0, 24);

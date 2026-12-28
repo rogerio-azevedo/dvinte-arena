@@ -526,6 +526,7 @@ export function paintDieMaterials(
   die: DieModel,
   appearance: DieAppearance,
   anisotropy: number,
+  boardReadabilityFloor?: number,
 ): THREE.MeshStandardMaterial[] {
   const finishProps = DIE_FINISH_META[appearance.finish] ?? DIE_FINISH_META.matte;
   const makeMaterial = (map: THREE.CanvasTexture | null) =>
@@ -535,6 +536,17 @@ export function paintDieMaterials(
       metalness: finishProps.metalness,
       flatShading: true,
       map,
+      // Die-only luminance floor: the exact painted face (digits, dark/light
+      // palettes and patterns) emits softly, rather than an untextured white
+      // glow. MeshStandardMaterial retains its physical highlights/shadows;
+      // emissive materials do not light nearby scenery.
+      ...(boardReadabilityFloor !== undefined
+        ? {
+            emissive: map ? 0xffffff : appearance.diceColor,
+            emissiveMap: map,
+            emissiveIntensity: boardReadabilityFloor,
+          }
+        : {}),
     });
 
   if (die.read === "vertex") {

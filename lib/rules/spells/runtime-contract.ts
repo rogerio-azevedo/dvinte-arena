@@ -1,3 +1,4 @@
+import { SELF_UTILITY_SPELL_IDS, isSelfUtilitySpellId } from "./self-utility-catalog";
 import { PRIORITY_VERIFIED_SPELL_IDS, getPriorityVerifiedIngress } from "./verified-priority-ingress";
 import type { SupportLevel } from "@/lib/data/compendium/schema";
 import {
@@ -12,6 +13,11 @@ import { P1A_SPELL_IDS } from "./p1a-catalog";
 import { P1B_SPELL_IDS } from "./p1b-catalog";
 import { P2_SPELL_IDS } from "./p2-catalog";
 import { R2_INFLICT_MASS_IDS } from "./r2-damage/types";
+import {INSTANT_DEATH_SPELL_IDS,isInstantDeathSpellId} from "./instant-death-catalog";
+import { P7_CONTROL_RUNTIME_SPELL_IDS } from "./p7-control/runtime-ids";
+import { P6_DAMAGE_RUNTIME_SPELL_IDS } from "./p6-damage/types";
+import { P6_BUFFS_RUNTIME_SPELL_IDS } from "./p6-mass-buffs/types";
+import { P6_DEFENSE_RUNTIME_SPELL_IDS } from "./p6-defenses/types";
 
 export const SPELL_RUNTIME_CONTRACT_VERSION = "spell-runtime-p2-v1" as const;
 
@@ -29,14 +35,14 @@ export const FLIGHT_RUNTIME_SPELL_IDS = [
   "antimagic-field",
 ] as const;
 
-export const TRANSFORM_RUNTIME_SPELL_IDS = ["polymorph"] as const;
+export const TRANSFORM_RUNTIME_SPELL_IDS = ["polymorph", "draconic-polymorph"] as const;
 
 /**
  * Registros com rota no motor atualmente mantidos honestamente como `reference` no compêndio:
- * - Os 9 registros P0 não promovidos
+ * - Um P0 ainda Consulta (oito com QA real já Parcial)
  * - Dois P1A ainda Consulta (12 com QA real já Parcial)
- * - Três P1B ainda Consulta (11 com QA real já Parcial)
- * - 11 P2 ainda Consulta (seis com QA real já Parcial)
+ * - Dois P1B ainda Consulta (12 com QA real já Parcial)
+ * - Dois P2 ainda Consulta (15 com QA real já Parcial)
  */
 export const P0_RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
   "antimagic-field",
@@ -51,10 +57,20 @@ export const P0_RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
 ] as const;
 
 export const RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
-  ...P0_RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS,
+  ...P0_RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS.filter(id => !getPriorityVerifiedIngress(id)),
   ...P1A_SPELL_IDS.filter(id => !getPriorityVerifiedIngress(id)),
   ...P1B_SPELL_IDS.filter(id => !getPriorityVerifiedIngress(id)),
   ...P2_SPELL_IDS.filter(id => !getPriorityVerifiedIngress(id)),
+  ...P6_DAMAGE_RUNTIME_SPELL_IDS,
+  ...P6_BUFFS_RUNTIME_SPELL_IDS,
+  ...P6_DEFENSE_RUNTIME_SPELL_IDS,
+  ...P7_CONTROL_RUNTIME_SPELL_IDS,
+  ...INSTANT_DEATH_SPELL_IDS.filter(id => !getPriorityVerifiedIngress(id)),
+  ...SELF_UTILITY_SPELL_IDS,
+  "vigorous-circle",
+  "vigor-lesser",
+  "regenerate",
+  "find-traps",
 ] as const;
 
 export const PARTIAL_CATALOG_SPELL_IDS = [
@@ -63,6 +79,9 @@ export const PARTIAL_CATALOG_SPELL_IDS = [
   "magic-circle-against-evil",
   "magic-vestment",
   "spikes",
+  "expeditious-retreat",
+  "false-life",
+  "daze-monster", "power-word-blind", "power-word-stun",
   // Arena Online verified; full multi-surface QA remains open.
   ...R2_INFLICT_MASS_IDS,
   ...PRIORITY_VERIFIED_SPELL_IDS,
@@ -201,14 +220,26 @@ const P1A_SET = new Set<string>(P1A_SPELL_IDS);
 const P1B_SET = new Set<string>(P1B_SPELL_IDS);
 const P2_SET = new Set<string>(P2_SPELL_IDS);
 const R2_INFLICT_MASS_SET = new Set<string>(R2_INFLICT_MASS_IDS);
+const P7_CONTROL_SET = new Set<string>(P7_CONTROL_RUNTIME_SPELL_IDS);
+const P6_DAMAGE_SET = new Set<string>(P6_DAMAGE_RUNTIME_SPELL_IDS);
+const P6_BUFFS_SET = new Set<string>(P6_BUFFS_RUNTIME_SPELL_IDS);
+const P6_DEFENSE_SET = new Set<string>(P6_DEFENSE_RUNTIME_SPELL_IDS);
 
 /** Os 75 registros runtime da linha de base P0 (imutável para regressão). */
 export const P0_ALL_RUNTIME_SPELL_IDS: readonly string[] = [
   ...Object.keys(SPELL_EFFECTS).filter(
-    (id) => !P1A_SET.has(id) && !P1B_SET.has(id) && !P2_SET.has(id) && !R2_INFLICT_MASS_SET.has(id),
+    (id) =>
+      !P1A_SET.has(id) &&
+      !P1B_SET.has(id) &&
+      !P2_SET.has(id) &&
+      !R2_INFLICT_MASS_SET.has(id) &&
+      !P6_DAMAGE_SET.has(id) &&
+      !P6_BUFFS_SET.has(id) &&
+      !P6_DEFENSE_SET.has(id) &&
+      !P7_CONTROL_SET.has(id) && !isInstantDeathSpellId(id) && !isSelfUtilitySpellId(id) && id !== "vigorous-circle" && id !== "vigor-lesser" && id !== "regenerate" && id !== "find-traps" && id !== "expeditious-retreat" && id !== "false-life" && id !== "daze-monster" && id !== "power-word-blind" && id !== "power-word-stun",
   ),
   ...VISION_RUNTIME_SPELL_IDS,
-  ...TRANSFORM_RUNTIME_SPELL_IDS,
+  "polymorph",
 ];
 
 /** Registros runtime com handler (124 = 75 P0 + 14 P1A + 14 P1B + 17 P2 + 4 R2-B), incluindo 5 bloqueados por componentes/XP obrigatórios. */
@@ -238,6 +269,10 @@ export {
   P1B_SPELL_IDS,
   P2_SPELL_IDS,
   R2_INFLICT_MASS_IDS,
+  P6_DAMAGE_RUNTIME_SPELL_IDS,
+  P6_BUFFS_RUNTIME_SPELL_IDS,
+  P6_DEFENSE_RUNTIME_SPELL_IDS,
+  P7_CONTROL_RUNTIME_SPELL_IDS,
   canonicalizeSpellId,
   isAnyspellPreparationSpellId,
   isNonPlayableSpellGlossaryId,

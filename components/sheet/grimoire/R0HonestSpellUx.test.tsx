@@ -541,19 +541,19 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
     // Nenhuma magia no grimório de preparo afirma "Conjurável neste modo"
     expect(screen.queryByText(/Conjurável neste modo/i)).toBeNull();
 
-    // 0º círculo: Luz (snapshot stale "automated" -> Consulta + Rota de combate (parcial)) vs Detectar Magia (Rota de exploração parcial)
+    // 0º círculo: Luz (snapshot stale "automated" -> Parcial homologado + Rota de combate (parcial)) vs Detectar Magia (Rota de exploração parcial)
     fireEvent.click(screen.getByTestId("circle-tab-0"));
     const card0 = screen.getByTestId("circle-card-0");
     const lightRow = within(card0).getByText("Luz").closest("li")!;
     expect(within(lightRow).getByTestId("spell-catalog-support-badge").textContent).toBe(
-      "Selo do catálogo: Consulta",
+      "Selo do catálogo: Parcial",
     );
     expect(within(lightRow).getByTestId("spell-capability-badge").textContent).toContain(
       "Rota de combate (parcial)",
     );
     // Texto visível útil para touch/teclado sem depender de hover
-    expect(within(lightRow).getByTestId("spell-capability-reason").textContent).toMatch(
-      /sem promoção do selo Consulta/i,
+    expect(within(lightRow).getByTestId("spell-capability-limitations").textContent).toMatch(
+      /Arena Online.*desktop\/mobile/i,
     );
     const detectRow = within(card0).getByText("Detectar Magia").closest("li")!;
     expect(within(detectRow).getByTestId("spell-catalog-support-badge").textContent).toBe(
@@ -634,7 +634,7 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
     expect(within(card6).getAllByText(/Requer preparação ritual/i).length).toBeGreaterThan(0);
     expect(within(card6).queryByText("Criar Mortos-Vivos")).toBeNull();
 
-    // 7º círculo: Restauração Maior (500 XP bloqueada) e Dictum (Apenas consulta)
+    // 7º círculo: Restauração Maior (500 XP bloqueada) e Dictum (piloto autorizado da Mesa GM; catálogo Consulta)
     fireEvent.click(screen.getByTestId("circle-tab-7"));
     const card7 = screen.getByTestId("circle-card-7");
     const gRestRow = within(card7).getByText("Restauração Maior").closest("li")!;
@@ -643,7 +643,11 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
     );
     expect(within(gRestRow).getByTestId("spell-capability-reason").textContent).toMatch(/500 XP/i);
     expect(within(card7).getByText("Dictum")).toBeTruthy();
-    expect(within(card7).getByText(/Apenas consulta/i)).toBeTruthy();
+    const dictumBadge = within(card7).getAllByTestId("spell-capability-badge").find(b => b.dataset.spellId === "dictum")!;
+    expect(dictumBadge).toBeTruthy();
+    expect(dictumBadge.dataset.catalogSupport).toBe("reference");
+    expect(dictumBadge.textContent).toContain("Piloto Mesa GM (parcial)");
+    expect(dictumBadge.dataset.canCastNow).toBe("false");
 
     // Zero mutação de dados ou chamadas ao servidor
     expect(build).toEqual(frozenBefore);
@@ -770,8 +774,10 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
     const slot6 = screen.getByTestId("anyspell-slot-6");
     expect(within(slot6).getByText(/Anyspell Maior → Metamorfose/i)).toBeTruthy();
     expect(within(slot6).getByTestId("spell-catalog-support-badge").textContent).toBe(
-      "Selo do catálogo: Consulta",
+      "Selo do catálogo: Parcial",
     );
+    expect(within(slot6).getByTestId("spell-capability-badge").dataset.canCastNow).toBe("false");
+    expect(within(slot6).getByTestId("spell-capability-badge").getAttribute("title")).toMatch(/variantes Anyspell\/alvo tocado não homologadas/);
     expect(within(slot6).getByTestId("spell-capability-badge").textContent).toContain(
       "Rota de combate (parcial)",
     );
@@ -958,9 +964,9 @@ describe("R0 Compêndio — CompendiumEntryView e CompendiumExplorer com selo se
       capabilityLabel: string;
       capabilityCategory: string;
     }> = [
-      { id: "light", catalogLabel: "Consulta", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
-      { id: "darkvision", catalogLabel: "Consulta", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
-      { id: "see-invisibility", catalogLabel: "Consulta", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
+      { id: "light", catalogLabel: "Parcial", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
+      { id: "darkvision", catalogLabel: "Parcial", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
+      { id: "see-invisibility", catalogLabel: "Parcial", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
       { id: "magic-fang", catalogLabel: "Parcial", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
       { id: "magic-weapon-greater", catalogLabel: "Parcial", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
       { id: "cure-light-wounds-mass", catalogLabel: "Parcial", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
@@ -971,6 +977,7 @@ describe("R0 Compêndio — CompendiumEntryView e CompendiumExplorer com selo se
       { id: "restoration-greater", catalogLabel: "Consulta", capabilityLabel: "Bloqueada — componente obrigatório", capabilityCategory: "component-blocked" },
       { id: "detect-magic", catalogLabel: "Consulta", capabilityLabel: "Rota de exploração (parcial)", capabilityCategory: "exploration-route-partial" },
       { id: "shatter", catalogLabel: "Consulta", capabilityLabel: "Apenas consulta", capabilityCategory: "reference-only" },
+      { id: "dictum", catalogLabel: "Consulta", capabilityLabel: "Piloto Mesa GM (parcial)", capabilityCategory: "gm-pilot-partial" },
       { id: "bless", catalogLabel: "Automático", capabilityLabel: "Rota de combate", capabilityCategory: "combat-route-partial" },
     ];
 

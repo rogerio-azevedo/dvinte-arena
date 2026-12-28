@@ -1,0 +1,85 @@
+import {randomUUID} from "node:crypto";
+import {eq} from "drizzle-orm";
+import {describe,expect,test} from "vitest";
+import {generateCharacter} from "@/lib/game/generate-character";
+import {combatantFromBuild} from "@/lib/game/build-character";
+import {makeCombatant} from "@/lib/rules/combat/factory";
+import {startCombat} from "@/lib/rules/combat/engine";
+import {createInitialSessionVisionState} from "@/lib/rules/vision";
+import {createInteractiveRollsState} from "@/lib/rules/interactive-rolls/core";
+import {onlineInput} from "./input";
+import type {CharacterBuild,CombatAction} from "@/lib/rules/types";
+
+const url=process.env.MASS_CURE_QA_DATABASE_URL?.trim();
+const spellId="cure-serious-wounds-mass";
+describe.skipIf(!url)("Story Coop Postgres — Cura Graves em Massa seleção explícita",()=>{
+ for(const converted of [false,true])test(`${converted?"conversão com RM manual":"preparo normal"}: dois membros, targetIds, ACL/Fog, reload, replay e débito exatos`,async()=>{
+   const parsed=new URL(url!);
+   if(parsed.hostname!=="127.0.0.1"||parsed.pathname!=="/dvinte_mass_qa")throw Error("Exige exclusivamente banco descartável dvinte_mass_qa em loopback");
+   process.env.DATABASE_URL=url!;
+   const {db}=await import("@/lib/db/client"),schema=await import("@/lib/db/schema"),store=await import("./store"),rules=await import("./rules");
+   const a=randomUUID(),b=randomUUID();
+   await db.insert(schema.user).values([a,b].map(id=>({id,name:"QA Massa",email:id+"@example.invalid"})));
+   const caster:CharacterBuild={...generateCharacter({level:13,classId:"cleric",seed:281}),id:randomUUID(),ownerId:a,name:"Ramza QA",alignment:"NB",deityId:"pelor",domains:["domain:sun","domain:good"],spells:[spellId,"regenerate","cure-moderate-wounds-mass"],grimoire:{revision:1,preparedSpells:{"cleric:7":[converted?"regenerate":spellId],"cleric:6":["cure-moderate-wounds-mass"]}}};
+   const ally:CharacterBuild={...generateCharacter({level:13,classId:"fighter",seed:282}),id:randomUUID(),ownerId:b,name:"Gunther QA"};
+   await db.insert(schema.character).values([caster,ally].map(c=>({id:c.id,ownerId:c.ownerId!,name:c.name,raceId:c.raceId,classId:c.classId,level:c.level,xp:c.xp,build:c})));
+   const globalBefore=[...(await db.select().from(schema.character).where(eq(schema.character.id,caster.id))),...(await db.select().from(schema.character).where(eq(schema.character.id,ally.id)))];
+   const campaignId=await store.createCampaign(a,randomUUID(),{characterId:caster.id},{version:1,difficulty:"adventurer",startingLevel:13},{title:"Massa QA",alias:"Ramza"});
+   const envelope=async(uid:string,command:Parameters<typeof store.executeCampaign>[1]["command"])=>{
+      const row=(await store.myCampaigns(uid)).find(r=>r.id===campaignId)!;
+      return {campaignId,sessionId:row.sessionId,expectedRevision:row.revision,key:randomUUID(),command};
+   };
+   const exec=async(uid:string,command:Parameters<typeof store.executeCampaign>[1]["command"])=>store.executeCampaign(uid,await envelope(uid,command));
+   await exec(a,{type:"invite",userId:b});
+   const invite=(await store.myCampaigns(b)).find(r=>r.id===campaignId)!;
+   await store.executeCampaign(b,{campaignId,sessionId:null,expectedRevision:invite.revision,key:randomUUID(),command:{type:"accept",inviteId:invite.inviteId!,characterId:ally.id}});
+   await exec(a,{type:"open"});await exec(b,{type:"join"});await exec(a,{type:"roster",userIds:[a,b]});
+   const read=async()=>{
+     const row=(await db.select().from(schema.campaign).where(eq(schema.campaign.id,campaignId)))[0]!;
+     const members=await db.select().from(schema.campaignMember).where(eq(schema.campaignMember.campaignId,campaignId));
+     return rules.restore(row.snapshot,row.revision,members);
+   };
+   await exec(a,{type:"advance"});await exec(a,{type:"advance"});await exec(a,{type:"start"});
+   const before=await read();const ramza=before.party.find(h=>h.ownerId===a)!,gunther=before.party.find(h=>h.ownerId===b)!;
+   const c=combatantFromBuild(ramza,{x:3,y:3}),f=combatantFromBuild(gunther,{x:5,y:3});
+   if(converted)f.spellResistance=1;
+   const hidden=makeCombatant({id:"hidden-undead-qa",name:"Oculto QA",team:"monsters",position:{x:4,y:5},hp:100,bab:1,abilities:{str:10,dex:10,con:10,int:10,wis:10,cha:10},attacks:[],undead:true,creatureType:"Undead"});
+   hidden.activeEffects=[{id:"hidden-qa-invisibility",effectSpecId:"spell:invisibility",appliedRound:1,remainingRounds:20,conditions:[]}];
+   const enemy=makeCombatant({id:"visible-enemy-qa",name:"Inimigo QA",team:"monsters",position:{x:13,y:9},hp:100,bab:1,abilities:{str:10,dex:10,con:10,int:10,wis:10,cha:10},attacks:[]});
+   const combat=startCombat({seed:before.activeCombat!.seed,party:[c,f],monsters:[hidden,enemy],map:{width:16,height:12,walls:[]},rulesVersion:"checks-v3"});
+   combat.turnIndex=combat.initiative.findIndex(i=>i.id===c.id);
+   combat.interactiveRolls=createInteractiveRollsState({enabled:true,defaultTimeoutMs:10_000,nowMs:Date.now()},"combat");
+   for(const h of combat.combatants.filter(x=>x.team==="party"))h.hp=10;
+   const vision=createInitialSessionVisionState({enabled:true,mode:"individual",ambientLight:"bright"});
+   const injected={...before,phase:"combat" as const,activeCombat:combat,activeCombatVision:vision,revision:before.revision+1};
+   await db.update(schema.campaign).set({snapshot:rules.snapshot(injected),revision:injected.revision}).where(eq(schema.campaign.id,campaignId));
+   const ready=await read(),live=ready.activeCombat!.combatants.find(x=>x.id===ramza.id)!;
+   const entry=live.preparedEntries!.filter(e=>e.spellId===(converted?"regenerate":spellId)&&e.executable&&!e.spent).at(-1)!;
+   expect(entry).toBeDefined();
+   const action:CombatAction={type:converted?"convert-cleric-cure":"cast",actorId:ramza.id,targetId:ramza.id,targetIds:[ramza.id,gunther.id],spellId,preparedEntryId:entry.entryId};
+   const parsedRequest=onlineInput.parse(await envelope(a,{type:"act",action}).then(({campaignId:_campaignId,...req})=>req));
+   if(!("command" in parsedRequest)||parsedRequest.command.type!=="act")throw Error("Comando inválido");
+   expect(parsedRequest.command.action.targetIds).toEqual(action.targetIds);
+   await expect(exec(b,{type:"act",action})).rejects.toThrow();
+   await expect(exec(a,{type:"act",action:{...action,targetIds:[ramza.id,gunther.id,hidden.id]}})).rejects.toThrow();
+   const denied=await read();expect(denied.activeCombat!.combatants.find(x=>x.id===ramza.id)!.preparedEntries!.find(e=>e.entryId===entry.entryId)!.spent).toBe(false);
+   const req=await envelope(a,{type:"act",action:parsedRequest.command.action});const first=await store.executeCampaign(a,req);
+   expect(await store.executeCampaign(a,req)).toEqual(first);
+   if(converted){
+     const pending=(await read()).activeCombat!.interactiveRolls!.pending.find(r=>r.kind==="spell-resistance");
+     expect(pending?.actorId).toBe(ramza.id);
+     expect(pending?.continuation.kind).toBe("spell-resistance-check");
+     if(!pending)throw Error("RM manual esperada");
+     await expect(exec(b,{type:"act",action:{type:"resolve-roll",actorId:ramza.id,rollRequestId:pending.id}})).rejects.toThrow();
+     const roll=await envelope(a,{type:"act",action:{type:"resolve-roll",actorId:ramza.id,rollRequestId:pending.id}});
+     const settled=await store.executeCampaign(a,roll);expect(await store.executeCampaign(a,roll)).toEqual(settled);
+   }
+   const after=await read(),final=after.activeCombat!;
+   for(const id of [ramza.id,gunther.id])expect(final.combatants.find(x=>x.id===id)!.hp).toBeGreaterThan(10);
+   expect(final.log.filter(e=>e.type==="heal"&&[ramza.id,gunther.id].includes(e.targetId!)).map(e=>e.targetId).sort()).toEqual([ramza.id,gunther.id].sort());
+   expect(final.combatants.find(x=>x.id===hidden.id)!.hp).toBe(100);
+   expect(final.combatants.find(x=>x.id===ramza.id)!.preparedEntries!.filter(e=>e.spent).map(e=>e.entryId)).toEqual([entry.entryId]);
+   expect(JSON.stringify(rules.projectCoopStateForPlayer(after,a))).not.toContain(hidden.id);
+   expect([...(await db.select().from(schema.character).where(eq(schema.character.id,caster.id))),...(await db.select().from(schema.character).where(eq(schema.character.id,ally.id)))]).toEqual(globalBefore);
+ },60000);
+});

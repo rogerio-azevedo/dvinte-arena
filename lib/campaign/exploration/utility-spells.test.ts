@@ -5,6 +5,7 @@ import { parseCampaignSave } from "@/lib/campaign/storage";
 import { VALDORIA_CHAPTERS } from "@/lib/campaign/valdoria";
 import type { CampaignSaveV1 } from "@/lib/campaign/types";
 import { initialHeroVitals } from "@/lib/game/gm-campaign/engine";
+import { transition, projectCoopStateForPlayer } from "@/lib/server/campaign/rules";
 import { R1_INTEGRATION_STATUS } from "@/lib/rules/spells/r1-utility";
 import type { CharacterBuild } from "@/lib/rules/types";
 import {
@@ -16,6 +17,7 @@ import {
   canUseExplorationUtilitySpells,
   cancelExplorationDetectMagic,
   castExplorationPurifyFood,
+  castExplorationDetectPoison,
   evaluateExplorationReadMagic,
   listExplorationUtilitySpellOptions,
   projectExplorationUtilityForViewer,
@@ -1053,5 +1055,111 @@ describe("Runtime real de exploração · utilitárias R1 (Detectar Magia, Ler M
         (r) => r.targetId === "aqueduct-contaminated-basin",
       ),
     ).toBe(true);
+  });
+});
+
+test("Detectar Magia advances old Luminous Armor expiry cross-hero exactly once, with selected slot",()=>{
+ const cleric=makeSyntheticCleric13();
+ const druid=makeSyntheticDruid8();
+ const save=makeStorySave({party:[cleric,druid],chapterId:"ch04-cripta-sem-descanso",stageId:"crypt-riddle"});
+ const v=save.partyVitals![druid.id]!;
+ v.activeEffects=[{id:"luminous-expire",sourceActorId:cleric.id,effectSpecId:"spell:luminous-armor-greater",appliedRound:1,conditions:[],durationKind:"hours",durationSeconds:46800,remainingSeconds:6,armorBonus:8,meleeAttackerPenalty:-4,sacrificeOnEnd:{ability:"str",dice:"1d3"}}];
+ const oldCasterHp=save.partyVitals![cleric.id]!.currentHp;
+ const oldTargetHp=v.currentHp;
+ const r=startExplorationDetectMagic(save,{heroId:cleric.id,coneFacingDeg:0,nowMs:NOW_MS},NOW);
+ expect(r.result.slotCostDelta).toBe(1);
+ expect(r.save.journeyClock?.elapsedSeconds).toBe(6);
+ expect(r.save.partyVitals?.[cleric.id]?.spentPreparedEntryIds).toHaveLength(1);
+ const damage=r.save.partyVitals?.[cleric.id]?.abilityDamage?.str??0;
+ expect(damage).toBeGreaterThanOrEqual(1);expect(damage).toBeLessThanOrEqual(3);
+ expect(r.save.partyVitals?.[cleric.id]?.currentHp).toBe(oldCasterHp);
+ expect(r.save.partyVitals?.[druid.id]?.currentHp).toBe(oldTargetHp);
+ expect(r.save.partyVitals?.[druid.id]?.activeEffects).toEqual([]);
+ expect(r.save.journeyResources?.ledger.filter(e=>e.key.startsWith("sanctified:"))).toHaveLength(1);
+ expect(v.activeEffects).toHaveLength(1); // immutable source
+});
+
+
+describe("Detectar Veneno: piloto de suprimentos Story",()=>{
+  const basin="aqueduct-contaminated-basin";
+  const fixture=()=>{
+    const base=makeSyntheticCleric13(),cleric=makeSyntheticCleric13({grimoire:{...base.grimoire!,preparedSpells:{"0":["detect-poison","detect-poison","purify-food-and-drink"]}}});
+    const peer=makeSyntheticDruid8();
+    const save=makeStorySave({party:[cleric,peer],chapterId:"ch09-passagem-inundada",stageId:"aqueduct-arrival"});
+    return {save,cleric,peer};
+  };
+  const prepare=(save:CampaignSaveV1,heroId:string,id="detect-poison")=>listExplorationUtilitySpellOptions(save,heroId).find(o=>o.spellId===id)!.preparedEntryId;
+  test("presença positiva, purificação integral, ausência confirmada, reload e débito exato",()=>{
+    const {save,cleric,peer}=fixture(),firstId=prepare(save,cleric.id);
+    const first=castExplorationDetectPoison(save,{heroId:cleric.id,preparedEntryId:firstId,targetId:basin},NOW);
+    expect(first.result).toMatchObject({status:"resolved",slotCostDelta:1,playerView:{poisonDetected:true,poisonIdentificationStatus:"not-requested"}});
+    expect(first.save.partyVitals?.[cleric.id]?.spentPreparedEntryIds).toEqual([firstId]);
+    expect(first.save.journeyClock?.elapsedSeconds).toBe(6);
+    const own=projectExplorationUtilityForViewer(first.save,{viewerRole:"player",viewerHeroId:cleric.id,viewerUserId:cleric.ownerId});
+    const other=projectExplorationUtilityForViewer(first.save,{viewerRole:"player",viewerHeroId:peer.id,viewerUserId:peer.ownerId});
+    expect(own.journal.some(j=>j.summaryPt.includes("Presença de veneno"))).toBe(true);
+    expect(other.journal.some(j=>j.spellId==="detect-poison")).toBe(false);
+    expect(JSON.stringify(first.save.journeyResources)).not.toContain("Presença de veneno");
+    expect(()=>castExplorationDetectPoison(first.save,{heroId:cleric.id,preparedEntryId:firstId,targetId:basin},NOW)).toThrow();
+    const purifyId=prepare(first.save,cleric.id,"purify-food-and-drink");
+    const cleaned=castExplorationPurifyFood(first.save,{heroId:cleric.id,preparedEntryId:purifyId,targetId:basin},NOW).save;
+    const secondId=prepare(cleaned,cleric.id);
+    expect(secondId).not.toBe(firstId);
+    const second=castExplorationDetectPoison(cleaned,{heroId:cleric.id,preparedEntryId:secondId,targetId:basin},NOW);
+    expect(second.result).toMatchObject({status:"resolved",slotCostDelta:1,playerView:{poisonDetected:false}});
+    expect(second.save.journeyClock?.elapsedSeconds).toBe(18);
+    const reload=parseCampaignSave(JSON.stringify(second.save),[cleric,peer]).save;
+    expect(reload.partyVitals?.[cleric.id]?.spentPreparedEntryIds).toEqual([firstId,purifyId,secondId]);
+    expect(reload.exploration?.utilitySpells?.journal.filter(j=>j.spellId==="detect-poison")).toHaveLength(2);
+    expect(reload.party[0]!.bag).toEqual(save.party[0]!.bag);
+  });
+  test("co-op efetivo: somente dono do preparo, projeção de resultado privada e inventário próprio autoritativo",()=>{
+    const {save,cleric,peer}=fixture();
+    cleric.inventoryInstances=[{instanceId:"synthetic-water",itemId:"waterskin",quantity:1,identified:true,origin:"starting",rulesVersion:"srd-3.5-v1"}];
+    const water=`own-supply:${cleric.id}:synthetic-water`;
+    const marked=recordAuthoritativeOwnSupplyContamination(save,{heroId:cleric.id,targetId:water,contaminations:["poisoned"]},NOW);
+    const entry=prepare(marked,cleric.id),cmd={type:"utility-detect-poison" as const,preparedEntryId:entry,targetId:water};
+    expect(()=>transition(marked,peer.ownerId!,false,cmd,NOW)).toThrow();
+    const after=transition(marked,cleric.ownerId!,true,cmd,NOW);
+    expect(after.partyVitals?.[cleric.id]?.spentPreparedEntryIds).toEqual([entry]);
+    expect(JSON.stringify(projectCoopStateForPlayer(after,cleric.ownerId!))).toContain("Presença de veneno");
+    expect(JSON.stringify(projectCoopStateForPlayer(after,peer.ownerId!))).not.toContain("Presença de veneno");
+    expect(JSON.stringify(projectCoopStateForPlayer(after,peer.ownerId!))).not.toContain(water);
+    expect(after.party[0]!.inventoryInstances).toEqual(cleric.inventoryInstances);
+  });
+  test("co-op: escolhas privadas positiva/negativa são indistinguíveis para o outro jogador, inclusive chaves do ledger",()=>{
+    const {save,cleric,peer}=fixture();
+    cleric.inventoryInstances=["synthetic-poisoned-private","synthetic-clean-private"].map(instanceId=>({instanceId,itemId:"waterskin",quantity:1,identified:true,origin:"starting" as const,rulesVersion:"srd-3.5-v1" as const}));
+    const positive=`own-supply:${cleric.id}:synthetic-poisoned-private`,negative=`own-supply:${cleric.id}:synthetic-clean-private`;
+    const withPoison=recordAuthoritativeOwnSupplyContamination(save,{heroId:cleric.id,targetId:positive,contaminations:["poisoned"]},NOW);
+    const marked=recordAuthoritativeOwnSupplyContamination(withPoison,{heroId:cleric.id,targetId:negative,contaminations:[]},NOW);
+    const preparedEntryId=prepare(marked,cleric.id);
+    const castTarget=(targetId:string)=>transition(marked,cleric.ownerId!,true,{type:"utility-detect-poison",preparedEntryId,targetId},NOW);
+    const a=castTarget(positive),b=castTarget(negative);
+    const viewA=projectCoopStateForPlayer(a,peer.ownerId!),viewB=projectCoopStateForPlayer(b,peer.ownerId!);
+    expect(viewA).toEqual(viewB);
+    for(const after of [a,b]){
+      const ledger=JSON.stringify(after.journeyResources);
+      expect(ledger).not.toContain(positive);expect(ledger).not.toContain(negative);expect(ledger).not.toContain("r1v2[");
+      expect(after.journeyResources?.ledger.some(e=>e.key.startsWith("r1-util:dp-cast:"))).toBe(true);
+      expect(after.partyVitals?.[cleric.id]?.spentPreparedEntryIds).toEqual([preparedEntryId]);
+      expect(after.journeyClock?.elapsedSeconds).toBe(6);
+    }
+    const ownerA=JSON.stringify(projectCoopStateForPlayer(a,cleric.ownerId!)),ownerB=JSON.stringify(projectCoopStateForPlayer(b,cleric.ownerId!));
+    expect(ownerA).toContain(positive);expect(ownerA).toContain("Presença de veneno");
+    expect(ownerB).toContain(negative);expect(ownerB).toContain("Nenhum veneno detectado");
+    expect(JSON.stringify(viewA)).not.toContain(positive);expect(JSON.stringify(viewB)).not.toContain(negative);
+  });
+  test("metadado desconhecido não prova ausência, nenhum gasto; IDs alheios e preparo errado recusados",()=>{
+    const {save,cleric,peer}=fixture(),entry=prepare(save,cleric.id);
+    const manual=castExplorationDetectPoison(save,{heroId:cleric.id,preparedEntryId:entry,targetId:"aqueduct-unmodeled-barrel"},NOW);
+    expect(manual.result).toMatchObject({status:"gm-adjudication-required",slotCostDelta:0});
+    expect(manual.result.playerView.poisonDetected).toBeUndefined();
+    expect(manual.save.journeyClock?.elapsedSeconds).toBe(0);
+    expect(manual.save.partyVitals?.[cleric.id]?.spentPreparedEntryIds??[]).toHaveLength(0);
+    for(const targetId of ["not-present",`own-bag-supply:${peer.id}:rations`])expect(()=>castExplorationDetectPoison(save,{heroId:cleric.id,preparedEntryId:entry,targetId},NOW)).toThrow();
+    expect(()=>castExplorationDetectPoison(save,{heroId:cleric.id,preparedEntryId:prepare(save,cleric.id,"purify-food-and-drink"),targetId:basin},NOW)).toThrow();
+    expect(()=>castExplorationDetectPoison({...save,activeCombat:({} as CampaignSaveV1["activeCombat"]),phase:"combat" as CampaignSaveV1["phase"]},{heroId:cleric.id,preparedEntryId:entry,targetId:basin},NOW)).toThrow();
+    expect(save.journeyClock?.elapsedSeconds).toBe(0);
   });
 });

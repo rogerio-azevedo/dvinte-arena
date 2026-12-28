@@ -1,3 +1,4 @@
+import { findCompendiumEntry, searchCompendium } from "@/lib/data/compendium/query";
 import { describe, expect, it } from "vitest";
 import {
   CAMPAIGN_HERO_SHOP_SCOPES,
@@ -8,6 +9,7 @@ import {
   GM_COPILOT_SCOPE_DESCRIPTORS,
 } from "@/lib/game/gm-copilot/scopes";
 import type { CharacterBuild } from "@/lib/rules/types";
+import { withWildingClaspBindings } from "@/lib/rules/wild-shape-equipment";
 import { computeCharacterEconomicStateHash } from "@/lib/server/economy-locks";
 import {
   assertCharacterNonEconomyInvariants,
@@ -112,7 +114,7 @@ describe("P0 — Catálogo Canônico da Loja e Escopos Granulares", () => {
     expect(catRes.items.some((i) => i.id === "periapt-wisdom-6" && i.priceGp === 36_000)).toBe(true);
   });
 
-  it("retorna Manto do Carisma +6 (36.000), Nightstick (7.500 partial sem stacking), Wild (reference) e Tome of Understanding (reference) honestamente", () => {
+  it("retorna Manto do Carisma +6 (36.000), Nightstick (7.500 partial sem stacking), Wild (automated), Wilding Clasp (4.000 automated), Amulet of Mighty Fists (automated) e Tome of Understanding (reference) honestamente", () => {
     const chaRes = queryCanonicalShopCatalog({ query: "carisma", pageSize: 20 });
     const cha6 = chaRes.items.find((i) => i.id === "cloak-charisma-6");
     expect(cha6).toBeDefined();
@@ -130,10 +132,29 @@ describe("P0 — Catálogo Canônico da Loja e Escopos Granulares", () => {
     const wildRes = queryCanonicalShopCatalog({ query: "wild" });
     const wildAb = wildRes.items.find((i) => i.id === "ability-prot-wild");
     expect(wildAb).toBeDefined();
-    expect(wildAb?.support).toBe("reference");
+    expect(wildAb?.support).toBe("partial");
     expect(wildAb?.purchasable).toBe(false);
     expect(wildAb?.composableViaForge).toBe(true);
-    expect(wildAb?.wildShapeBehavior.worksWhileMeldedInEngine).toBe(false);
+    expect(wildAb?.wildShapeBehavior.worksWhileMeldedInEngine).toBe(true);
+
+    const claspRes = queryCanonicalShopCatalog({ query: "wilding clasp" });
+    const clasp = claspRes.items.find((i) => i.id === "wilding-clasp");
+    expect(clasp).toBeDefined();
+    expect(clasp?.priceGp).toBe(4_000);
+    expect(clasp?.priceCp).toBe(400_000);
+    expect(clasp?.slot).toBe("slotless");
+    expect(clasp?.support).toBe("partial");
+    expect(clasp?.purchasable).toBe(true);
+    expect(clasp?.wildShapeBehavior.worksWhileMeldedInEngine).toBe(true);
+    expect(findCompendiumEntry("wilding-clasp", "magic-item")?.support).toBe("partial");
+    expect(searchCompendium({ query: "Fecho Selvagem" }).items.some((item) => item.id === "wilding-clasp")).toBe(true);
+
+
+    const mightyRes = queryCanonicalShopCatalog({ query: "mighty fists" });
+    const mighty1 = mightyRes.items.find((i) => i.id === "amulet-of-mighty-fists-1");
+    expect(mighty1).toBeDefined();
+    expect(mighty1?.support).toBe("partial");
+    expect(mighty1?.slot).toBe("neck");
 
     const tomeRes = queryCanonicalShopCatalog({ query: "tome of understanding" });
     const tome1 = tomeRes.items.find((i) => i.id === "tome-of-understanding-1");
@@ -148,7 +169,7 @@ describe("P0 — Catálogo Canônico da Loja e Escopos Granulares", () => {
     });
     expect(tomeAuto.items).toHaveLength(0);
 
-    // Prévia de forja com Wild (+3) calcula preço SRD 3.5 e alerta que é reference
+    // Prévia de forja com Wild (+3) calcula preço SRD 3.5 (700 + 16.000 = 16.700 PO) com suporte parcial
     const forgeWild = queryCanonicalShopCatalog({
       composePreview: {
         mode: "equipment",
@@ -160,7 +181,8 @@ describe("P0 — Catálogo Canônico da Loja e Escopos Granulares", () => {
       },
     });
     expect(forgeWild.composePreview?.ok).toBe(true);
-    expect(forgeWild.composePreview?.support).toBe("reference");
+    expect(forgeWild.composePreview?.totalPriceCp).toBe(1_670_000);
+    expect(forgeWild.composePreview?.support).toBe("partial");
     expect(forgeWild.composePreview?.warningPt).toMatch(/Forma Selvagem/i);
   });
 });
@@ -267,6 +289,12 @@ describe("P1/P2 — Simulador de Cesta Determinístico (33.000/95.700 PO, slots,
     ]);
     expect(metalArmor.valid).toBe(false);
     expect(metalArmor.errors.some((e) => e.code === "DRUID_METAL_ARMOR_FORBIDDEN")).toBe(true);
+
+    const metalShield = simulateCharacterShopCart(summitDruidFixture, [
+      { action: "buy", itemId: "heavy-steel", quantity: 1, equipAfterBuy: true },
+    ]);
+    expect(metalShield.valid).toBe(false);
+    expect(metalShield.errors.some((e) => e.code === "DRUID_METAL_ARMOR_FORBIDDEN")).toBe(true);
   });
 
   it("rejeita campo arbitrário confirmed=true no schema de execute_character_shop_cart e detecta drift de preço via pricingFingerprint", () => {
@@ -331,6 +359,14 @@ describe("P1/P2 — Simulador de Cesta Determinístico (33.000/95.700 PO, slots,
         { heroRevision: null },
       ),
     ).not.toBe(base);
+
+    // O vínculo é parte do estado econômico mesmo sem mudança da revisão
+    // ou dos demais itens / slots (ex.: drift em save legado).
+    const bound = withWildingClaspBindings(summitDruidFixture, [
+      { claspInstanceId: "clasp-a", targetInstanceId: "target-a", targetSlot: "neck" },
+    ]);
+    expect(computeCharacterEconomicStateHash(bound, { heroRevision: null })).not.toBe(base);
+    expect(computeCharacterEconomicStateHash(withWildingClaspBindings(bound, []), { heroRevision: null })).toBe(base);
 
     // Mudança de revisão de herói de campanha
     expect(computeCharacterEconomicStateHash(summitDruidFixture, { heroRevision: 1 })).not.toBe(

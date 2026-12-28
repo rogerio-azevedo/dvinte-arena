@@ -72,6 +72,31 @@ function dedupeCopilotScopes(scopes: readonly GmCopilotScope[]): GmCopilotScope[
   return Array.from(new Set(scopes));
 }
 
+// Only an explicit empty eligible-target list may suppress a NEW permission.
+// Existing OAuth scopes must remain selected unless the user explicitly removes
+// them: the server narrows/revokes grants when omitted from the submitted set.
+function noEligibleTargetReason(context: ConsentContextResponse, scope: GmCopilotScope): string | null {
+  if (isCampaignHeroScope(scope) && context.campaignHeroes?.length === 0) {
+    return "Nenhum herói de campanha elegível. É necessário um gm_hero próprio ou autorizado pelo jogador.";
+  }
+  if (isCampaignTableScope(scope) && context.gmCampaigns.length === 0) {
+    return "Nenhuma campanha elegível em que você seja Mestre ativo.";
+  }
+  if (isCharacterGlobalScope(scope) && context.globalCharacters?.length === 0) {
+    return "Nenhum personagem global próprio elegível.";
+  }
+  return null;
+}
+
+function wasConsented(context: ConsentContextResponse, scope: GmCopilotScope): boolean {
+  return Boolean(context.existingOAuthConsentScopes?.includes(scope) ||
+    context.previouslyConsentedScopes?.includes(scope));
+}
+
+function unavailableNewScope(context: ConsentContextResponse, scope: GmCopilotScope): boolean {
+  return !wasConsented(context, scope) && noEligibleTargetReason(context, scope) !== null;
+}
+
 function extractSignedOAuthQuery(searchParams: URLSearchParams): string | null {
   if (!searchParams.has("sig")) return null;
   const paramNames = searchParams.getAll("ba_param");
@@ -95,6 +120,7 @@ export function CopilotConsentClient() {
   );
 
   const [context, setContext] = useState<ConsentContextResponse | null>(null);
+  const [contextQuery, setContextQuery] = useState<string | null>(null);
   const [loading, setLoading] = useState(() => Boolean(signedOAuthQuery));
   const [error, setError] = useState<string | null>(() =>
     signedOAuthQuery
@@ -121,12 +147,13 @@ export function CopilotConsentClient() {
       .then((res) => {
         if (!active) return;
         setContext(res);
+        setContextQuery(signedOAuthQuery);
         // Pré-marca apenas os escopos pedidos pelo cliente e os já consentidos anteriormente
         // (preservados em reautorizações incrementais). Escopos adicionais opcionais nascem
         // estritamente DESMARCADOS para consentimento explícito.
         setSelectedScopes(
           dedupeCopilotScopes([
-            ...res.requestedCopilotScopes,
+            ...res.requestedCopilotScopes.filter((scope) => !unavailableNewScope(res, scope)),
             ...(res.previouslyConsentedScopes ?? []),
           ]),
         );
@@ -153,6 +180,7 @@ export function CopilotConsentClient() {
   }, [signedOAuthQuery]);
 
   function toggleScope(scope: GmCopilotScope, checked: boolean) {
+    if (checked && context && unavailableNewScope(context, scope)) return;
     setSelectedScopes((prev) =>
       checked
         ? dedupeCopilotScopes([...prev, scope])
@@ -195,7 +223,7 @@ export function CopilotConsentClient() {
   }
 
   async function handleApprove() {
-    if (!signedOAuthQuery || !context || busy) return;
+    if (!signedOAuthQuery || !context || contextQuery !== signedOAuthQuery || busy) return;
     if (selectedScopes.length === 0) {
       setError("Selecione ao menos uma permissão.");
       return;
@@ -320,7 +348,7 @@ export function CopilotConsentClient() {
         </div>
       )}
 
-      {context && (
+      {context && contextQuery === signedOAuthQuery && (
         <>
           {/* Identificação do cliente */}
           <section className="rounded-2xl border border-[#3a2a1c] bg-[#1a130e] p-5 space-y-2">
@@ -346,7 +374,8 @@ export function CopilotConsentClient() {
               <p className="mt-1 text-[#cbb89e]">
                 As permissões que você já havia concedido a este assistente permanecem preservadas
                 abaixo (você pode desmarcar qualquer uma). Apenas os itens selecionados no passo 2
-                terão suas autorizações atualizadas; os demais permanecem inalterados.
+                terão suas autorizações ampliadas ou renovadas. Desmarcar uma permissão
+                anterior reduz o acesso existente.
               </p>
             </div>
           )}
@@ -359,6 +388,8 @@ export function CopilotConsentClient() {
               </h2>
               {requestedDescriptors.map((desc) => {
                 const checked = selectedScopes.includes(desc.scope);
+                const unavailable = unavailableNewScope(context, desc.scope);
+                const targetReason = noEligibleTargetReason(context, desc.scope);
                 const isNewInReauth =
                   isIncrementalReauth && !existingConsentSet.has(desc.scope);
                 return (
@@ -370,6 +401,7 @@ export function CopilotConsentClient() {
                       type="checkbox"
                       className="mt-0.5"
                       checked={checked}
+                      disabled={unavailable}
                       onChange={(e) => toggleScope(desc.scope, e.target.checked)}
                     />
                     <div className="space-y-0.5">
@@ -387,6 +419,13 @@ export function CopilotConsentClient() {
                         )}
                       </div>
                       <p className="text-[#b9a48a]">{desc.description}</p>
+                        {targetReason && (
+                          <p className="text-amber-200">
+                            {targetReason} {unavailable
+                              ? "Esta nova permissão não será concedida nesta autorização."
+                              : "Permissão anterior preservada; desmarque somente se quiser removê-la."}
+                          </p>
+                        )}
                     </div>
                   </label>
                 );
@@ -406,6 +445,8 @@ export function CopilotConsentClient() {
                 </div>
                 {previouslyConsentedDescriptors.map((desc) => {
                   const checked = selectedScopes.includes(desc.scope);
+                  const unavailable = unavailableNewScope(context, desc.scope);
+                  const targetReason = noEligibleTargetReason(context, desc.scope);
                   return (
                     <label
                       key={desc.scope}
@@ -415,6 +456,7 @@ export function CopilotConsentClient() {
                         type="checkbox"
                         className="mt-0.5"
                         checked={checked}
+                        disabled={unavailable}
                         onChange={(e) => toggleScope(desc.scope, e.target.checked)}
                       />
                       <div className="space-y-0.5">
@@ -430,6 +472,13 @@ export function CopilotConsentClient() {
                           </span>
                         </div>
                         <p className="text-[#b9a48a]">{desc.description}</p>
+                        {targetReason && (
+                          <p className="text-amber-200">
+                            {targetReason} {unavailable
+                              ? "Esta nova permissão não será concedida nesta autorização."
+                              : "Permissão anterior preservada; desmarque somente se quiser removê-la."}
+                          </p>
+                        )}
                       </div>
                     </label>
                   );
@@ -451,6 +500,8 @@ export function CopilotConsentClient() {
                 </div>
                 {optionalAdditionalDescriptors.map((desc) => {
                   const checked = selectedScopes.includes(desc.scope);
+                  const unavailable = unavailableNewScope(context, desc.scope);
+                  const targetReason = noEligibleTargetReason(context, desc.scope);
                   return (
                     <label
                       key={desc.scope}
@@ -464,6 +515,7 @@ export function CopilotConsentClient() {
                         type="checkbox"
                         className="mt-0.5"
                         checked={checked}
+                        disabled={unavailable}
                         onChange={(e) => toggleScope(desc.scope, e.target.checked)}
                       />
                       <div className="space-y-0.5">
@@ -479,6 +531,13 @@ export function CopilotConsentClient() {
                           </span>
                         </div>
                         <p className="text-[#b9a48a]">{desc.description}</p>
+                        {targetReason && (
+                          <p className="text-amber-200">
+                            {targetReason} {unavailable
+                              ? "Esta nova permissão não será concedida nesta autorização."
+                              : "Permissão anterior preservada; desmarque somente se quiser removê-la."}
+                          </p>
+                        )}
                       </div>
                     </label>
                   );

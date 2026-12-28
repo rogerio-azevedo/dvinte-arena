@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { getMonster, MONSTERS } from "@/lib/data/srd";
 import { validateCuratedMonsterOverlays } from "@/lib/data/srd/monster-abilities";
 import { chooseMonsterAction } from "@/lib/ai/tactics";
-import { applyAction, startCombat } from "./engine";
+import { applyAction, currentActor, getLegalActions, startCombat } from "./engine";
 import { makeCombatant } from "./factory";
 import { hasCondition } from "../conditions";
 import type { ArenaMap, Combatant } from "../types";
@@ -100,6 +100,31 @@ function advanceTo(state: ReturnType<typeof startCombat>, actorId: string) {
 describe("Fase 5 — Habilidades Especiais de Monstros (Ondas M2 & M3) + IA Tática", () => {
   test("todos os overlays curados (incluindo Fase 5) passam validação referencial", () => {
     expect(validateCuratedMonsterOverlays(MONSTERS)).toEqual([]);
+  });
+
+  test("MM III p.40: Fleshraker NPC — rake de investida +4 (base +2), 1d6+2, sem ataque comum extra", () => {
+    const dino = monsterFromCatalog("fleshraker", { x: 1, y: 2 });
+    const hero = makeTargetHero("hero", { x: 5, y: 2 }, { hp: 5000, abilities: {str: 12, dex: 4, con: 14, int: 10, wis: 10, cha: 10} });
+    let state = startCombat({ seed: 95, party: [hero], monsters: [dino], map: FLAT_MAP, rulesVersion: "checks-v3" });
+    if (currentActor(state).id !== dino.id) state = applyAction(state,{type:"end-turn", actorId: hero.id});
+    const legal = getLegalActions(state);
+    const charge = legal.find(a => a.type === "charge" && a.targetId === hero.id && a.attackId === "claw-left");
+    expect(charge).toBeDefined();
+    const after = applyAction(state, charge!);
+    const evs = after.log.slice(state.log.length);
+    const attacks = evs.filter(e => (e.type === "hit" || e.type === "miss") && e.actorId === dino.id);
+    expect(attacks.map(e => e.attackId)).toEqual(["claw-left","claw-right","tail","fleshraker-rake"]);
+    const rake = attacks.at(-1)!;
+    expect(rake.bonus).toBe(4);
+    expect(rake.type).toBe("hit");
+    const damage = evs.slice(evs.indexOf(rake)+1).find(e => e.type === "damage" && e.actorId === dino.id);
+    expect(damage?.dice?.map(d=>d.sides)).toEqual([6]);
+    expect(damage?.bonus).toBe(2);
+    expect(damage?.dealt).toBe((damage?.dice?.[0]?.value ?? 0)+2);
+    expect(after.combatants.find(c=>c.id===dino.id)?.usedFullRound).toBe(true);
+    // An old serialized catalog revision retains the old single-charge behavior.
+    const prior = applyAction({...state,catalogRevision:"checks-v3.0"},charge!);
+    expect(prior.log.slice(state.log.length).some(e=>e.attackId==="fleshraker-rake")).toBe(false);
   });
 
   test("Onda M2 — Leão usa Bote (Pounce): investida executa ataque total completo (2 garras + mordida) e IA escolhe investir", () => {

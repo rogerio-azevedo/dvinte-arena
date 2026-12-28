@@ -37,7 +37,7 @@ import {
   computeAnimalCompanionSheet,
   type AnimalCompanionRecord,
 } from "@/lib/rules/companions";
-import { applyAction, currentActor } from "@/lib/rules/combat/engine";
+import { applyAction, currentActor, getLegalActions } from "@/lib/rules/combat/engine";
 import { HOURS_24_ROUNDS, HOURS_24_SECONDS } from "@/lib/rules/effect-duration";
 import type { CharacterBuild } from "@/lib/rules/types";
 import {
@@ -205,9 +205,9 @@ describe("Fatia A/P0 — Canonical vitals, resources, clock, retry, legacy & Co-
     const combat1 = structuredClone(save.activeCombat!);
     combat1.round = 4; // 4 rodadas = 24 segundos exatos
 
-    // Verifica que DMM continua desabilitada em História (não habilitar efeitos não demonstrados)
+    // DMM é restaurada somente no modo contínuo com os recursos reais.
     const ramzaUnit = combat1.combatants.find((c) => c.id === ramza.id)!;
-    expect(ramzaUnit.divineMetamagicFeatId).toBeUndefined();
+    expect(ramzaUnit.divineMetamagicFeatId).toBe("persistent-spell");
     expect(ramzaUnit.turnUndeadRemaining).toBeGreaterThan(0);
 
     // Simula estado real de fim de combate:
@@ -322,7 +322,7 @@ describe("Fatia A/P0 — Canonical vitals, resources, clock, retry, legacy & Co-
     expect(ramzaInCh2.preparedEntries?.find((e) => e.entryId === blessEntry.entryId)?.spent).toBe(true);
     expect(ramzaInCh2.turnUndeadSpent).toBe(2);
     expect(ramzaInCh2.turnUndeadRemaining).toBe(Math.max(0, (ramzaInCh2.turnUndeadMax ?? 3) - 2));
-    expect(ramzaInCh2.divineMetamagicFeatId).toBeUndefined();
+    expect(ramzaInCh2.divineMetamagicFeatId).toBe("persistent-spell");
     expect(ramzaInCh2.tempHp).toBe(11);
     expect(ramzaInCh2.activeEffects?.some((e) => e.id === "eff-bless-24h")).toBe(true);
     expect(summitInCh2.wildShapeUsesRemaining).toBe(Math.max(0, initialWildShape - 1));
@@ -771,6 +771,58 @@ describe("Fatia A/P0 — Canonical vitals, resources, clock, retry, legacy & Co-
     expect(ch2Combat.activeCombat!.combatants.find((c) => c.id === summit.id)?.hp).toBe(
       summarizeBuild(summit).hp,
     );
+  });
+
+  test("continuous Story combat really casts Ramza DMM, keeps exact slot and pool, restores old active save without a reset", () => {
+    const base=makeRamza();
+    const ramza={...base,bag:[...(base.bag??[]),"nightstick"],
+      spells:["divine-favor","bless"],grimoire:{preparedSpells:{"1":["divine-favor","bless"]},revision:1}};
+    expect(isValidCampaignHero(ramza)).toBe(true);
+    let save=createInitialCampaignSave([ramza],T0);
+    save={...save,party:[ramza],settings:{...DEFAULT_CAMPAIGN_SETTINGS,startingLevel:13}};
+    save=startChapterCombat(save,FIRST_CHAPTER_ID,T0);
+    const active=structuredClone(save.activeCombat!);
+    const hero=active.combatants.find(c=>c.id===ramza.id)!;
+    const pool=hero.turnUndeadRemaining!;
+    expect(pool).toBeGreaterThanOrEqual(7);
+    const entry=hero.preparedEntries!.find(e=>e.spellId==="divine-favor")!;
+    expect(entry.executable).toBe(true);
+    // Historical continuous save omitted only DMM selection.
+    delete hero.divineMetamagicFeatId;
+    const loaded=parseCampaignSave(JSON.stringify({...save,activeCombat:active})).save;
+    const restored=loaded.activeCombat!.combatants.find(c=>c.id===ramza.id)!;
+    expect(restored.divineMetamagicFeatId).toBe("persistent-spell");
+    expect(restored.turnUndeadRemaining).toBe(pool);
+    expect(loaded.activeCombat!.rngState).toBe(active.rngState);
+    expect(loaded.activeCombat!.turnIndex).toBe(active.turnIndex);
+    const fight=structuredClone(loaded.activeCombat!);
+    // Fixture sets the already rolled initiative turn, not actor resources.
+    fight.turnIndex=fight.initiative.findIndex(i=>i.id===ramza.id);
+    const action=getLegalActions(fight,ramza.id).find(a=>a.type==="cast"&&a.spellId==="divine-favor");
+    expect(action).toBeTruthy();
+    const dmm={...action!,preparedEntryId:entry.entryId,metamagic:{featId:"persistent-spell" as const,paidWithDmm:true}};
+    const result=applyAction(fight,dmm);
+    const after=result.combatants.find(c=>c.id===ramza.id)!;
+    expect(after.turnUndeadRemaining).toBe(pool-7);
+    expect(after.turnUndeadSpent).toBe(7);
+    expect(after.preparedEntries?.find(e=>e.entryId===entry.entryId)?.spent).toBe(true);
+    expect(after.activeEffects?.find(e=>e.effectSpecId==="spell:divine-favor")).toMatchObject({durationKind:"hours-24",durationRounds:HOURS_24_ROUNDS,metamagic:{featId:"persistent-spell",paidWithDmm:true,turnUndeadSpent:7}});
+    const replayed=parseCampaignSave(JSON.stringify({...loaded,activeCombat:result})).save.activeCombat!;
+    expect(replayed.combatants.find(c=>c.id===ramza.id)?.turnUndeadSpent).toBe(7);
+    expect(replayed.combatants.find(c=>c.id===ramza.id)?.preparedEntries?.find(e=>e.entryId===entry.entryId)?.spent).toBe(true);
+    expect(()=>applyAction(replayed,dmm)).toThrow();
+    // The same active snapshot is restored through the strict online host.
+    const online=restore(JSON.parse(JSON.stringify(snapshot({...save,activeCombat:active}))),save.revision,[
+      {userId:ramza.ownerId!,classId:"cleric",hero:ramza},
+    ]);
+    const onlineFight=structuredClone(online.activeCombat!);
+    onlineFight.turnIndex=onlineFight.initiative.findIndex(i=>i.id===ramza.id);
+    const onlineReady={...online,activeCombat:onlineFight};
+    expect(()=>transition(onlineReady,"not-the-owner",false,{type:"act",action:dmm},T1)).toThrow("denied");
+    const onlineCast=transition(onlineReady,ramza.ownerId!,true,{type:"act",action:dmm},T1);
+    expect(onlineCast.activeCombat?.combatants.find(c=>c.id===ramza.id)?.turnUndeadSpent).toBe(7);
+    expect(()=>transition(onlineCast,ramza.ownerId!,true,{type:"act",action:dmm},T1)).toThrow();
+
   });
 
   test("direct buildCampaignChapterCombat without journeyResourcesVersion preserves legacy DMM guard", () => {

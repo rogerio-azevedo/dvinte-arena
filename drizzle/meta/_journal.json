@@ -232,6 +232,20 @@
       "when": 1798329343679,
       "tag": "0032_mcp_character_grimoire",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798383648346,
+      "tag": "0033_gm_session_participation_absence",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798397812436,
+      "tag": "0034_gm_peer_delegation",
+      "breakpoints": true
     }
   ]
 }

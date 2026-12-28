@@ -15,6 +15,7 @@ import {
 import { effectiveAbilityBreakdown } from "./ability-breakdown";
 import { effectiveSpeedBreakdown } from "./stat-breakdowns";
 import { hasFeat } from "./combat/feats";
+import { jumpSpellNetBonus } from "./spells/self-utility";
 import type {
   ArenaMap,
   AttackKind,
@@ -1298,11 +1299,24 @@ export function hasCombatLineOfEffect(
   }).loe;
 }
 
+/** Legacy ground maps retain the same 5/10 diagonal metric; melee
+ * distance/cover for wide creatures uses actual occupied cells. */
+function* flatMeleeFootprintPairs(
+  attackerPos:Position,attackerSize:Size,targetPos:Position,targetSize:Size,reachFeet:number,
+):Generator<{from:Position;to:Position}>{
+  const targetCells=footprintCells(targetPos,targetSize);
+  for(const from of footprintCells(attackerPos,attackerSize)){
+    for(const to of targetCells){
+      if(distanceFeet(from,to)<=reachFeet)yield {from,to};
+    }
+  }
+}
+
 export function combatCoverBonus(
   state: CombatState,
   attacker: Pick<Combatant, "id" | "position" | "size" | "conditions" | "flight">,
   target: Pick<Combatant, "id" | "position" | "size" | "conditions" | "flight">,
-  opts: { melee?: boolean } = {},
+  opts: { melee?: boolean; reachFeet?: number } = {},
 ): number {
   const intervening = state.combatants.filter(
     (c) => c.id !== attacker.id && c.id !== target.id && !hasCondition(c, "dead"),
@@ -1318,6 +1332,18 @@ export function combatCoverBonus(
     !anyInterveningAirborne &&
     state.map.ceilingFeet === undefined
   ) {
+    if(opts.melee&&(sizeFootprintSquares(attacker.size)>1||sizeFootprintSquares(target.size)>1)){
+      const walls=new Set(state.map.walls);
+      const grid={width:state.map.width,height:state.map.height};
+      const occupied=intervening.flatMap(c=>footprintCells(c.position,c.size));
+      let best=99;
+      for(const {from,to} of flatMeleeFootprintPairs(attacker.position,attacker.size,target.position,target.size,opts.reachFeet??Infinity)){
+        if(!hasLineOfSight(from,to,walls,grid))continue;
+        best=Math.min(best,coverBonus(from,to,occupied,walls));
+        if(best===0)break;
+      }
+      return best;
+    }
     return coverBonus(
       attacker.position,
       target.position,
@@ -1357,7 +1383,14 @@ export function canMeleeReach(
   const aElev = attackerElevationFeet ?? elevationAt(state.map, attackerPos);
   const tElev = targetElevationFeet ?? elevationAt(state.map, targetPos);
   if (!state.map.terrainLayout && aElev === 0 && tElev === 0) {
-    return distanceFeet(attackerPos, targetPos) <= reachFeet;
+    if(sizeFootprintSquares(attackerSize)===1&&sizeFootprintSquares(targetSize)===1)
+      return distanceFeet(attackerPos, targetPos) <= reachFeet;
+    const walls=new Set(state.map.walls);
+    const grid={width:state.map.width,height:state.map.height};
+    for(const {from,to} of flatMeleeFootprintPairs(attackerPos,attackerSize,targetPos,targetSize,reachFeet)){
+      if(hasLineOfSight(from,to,walls,grid))return true;
+    }
+    return false;
   }
   const dist = terrainDistanceFeet(
     state.map,
@@ -1668,14 +1701,14 @@ export const HOP_UP_COST_FEET = 10;
 export const HOP_UP_DC = 10;
 
 /** Ficha já contém FOR/ranks/penalidade de armadura/raça/itens/talentos; ajuste somente FOR dinâmica e velocidade. */
-export function jumpModifier(actor: Combatant): number {
+export function jumpModifier(actor: Combatant, opts?:{inAntimagic?:boolean}): number {
   const effectiveStrMod = abilityModifier(effectiveStrScore(actor));
   const base = typeof actor.jump === "number" && Number.isFinite(actor.jump)
     ? actor.jump + effectiveStrMod - abilityModifier(actor.abilities.str)
     : effectiveStrMod + (actor.armorCheckPenalty ?? 0) + (hasFeat(actor, "acrobatic") ? 2 : 0);
   const speed = effectiveSpeedBreakdown(actor).totalFeet;
   const speedMod = speed < 30 ? -6 * Math.floor((30 - speed) / 10) : 4 * Math.floor((speed - 30) / 10);
-  return base + speedMod;
+  return base + speedMod + jumpSpellNetBonus(actor,opts?.inAntimagic);
 }
 
 /**

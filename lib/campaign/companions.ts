@@ -1,9 +1,15 @@
 import {
+  cloneCompanionEquipmentState,
+  validateCompanionInventoryIsolation,
+  type CompanionEquipmentState,
+} from "@/lib/rules/companion-equipment";
+import {
   ANIMAL_COMPANION_TRICKS,
   computeAnimalCompanionSheet,
   extractCompanionVitals,
   getAnimalCompanionSpecies,
   isCompanionOfficiallyDead,
+  reconcileCompanionVitalsForMaxHp,
   recordAnimalCompanionDeath,
   type AnimalCompanionRecord,
   type AnimalCompanionTrickId,
@@ -75,6 +81,7 @@ const ALLOWED_STORED_COMPANION_CONDITIONS: ReadonlySet<Condition> = new Set([
   "frightened",
   "panicked",
   "fatigued",
+  "exhausted",
   "entangled",
 ]);
 
@@ -210,14 +217,27 @@ export function createStoryCompanionSnapshot(input: {
     ...(sourceCompanion.bardingArmorId !== undefined
       ? { bardingArmorId: sourceCompanion.bardingArmorId }
       : {}),
+    ...(sourceCompanion.equipment
+      ? {
+          equipment: (() => {
+            const snapId = storyCompanionSnapshotId(ownerHero.id, sourceCompanion.id);
+            const cloned = cloneCompanionEquipmentState(sourceCompanion.equipment);
+            cloned.instances = cloned.instances.map((inst) => ({
+              ...inst,
+              companionId: snapId,
+              ownerContext: "character",
+            }));
+            cloned.ledger = [];
+            cloned.processedIdempotencyKeys = [];
+            return cloned;
+          })(),
+        }
+      : {}),
     ...(audit ? { legacyAudit: audit } : {}),
-    // Esta é uma cópia persistente de História, não uma nova Arena com PV cheios.
-    vitals: {
-      ...sourceVitals,
-      currentHp: Math.min(sheet.maxHp, sourceVitals.currentHp),
-      maxHp: sheet.maxHp,
-      updatedAt: ts,
-    },
+    // Esta é uma cópia persistente de História, não uma nova Arena com PV cheios:
+    // reconcilia delta de progressão (ex.: Vínculo Natural 39/39 → 52/52 ou 30/39 → 43/52)
+    // preservando integralmente o dano real (39/52 permanece 39/52).
+    vitals: reconcileCompanionVitalsForMaxHp(sourceVitals, sheet.maxHp, ts).vitals,
     revision: 1,
     createdAt: ts,
     updatedAt: ts,
@@ -324,7 +344,8 @@ export function parseStoryCompanions(
 
   const heroById = new Map(allowedHeroes.map((h) => [h.id, h]));
   const seenIds = new Set<string>();
-  const seenOwnerKind = new Set<string>();
+  /** Espelha o índice parcial SQL `WHERE status IN ('active', 'bonding')`: múltiplos mortos/dispensados são preservados no histórico. */
+  const seenActiveOrBondingOwnerKind = new Set<string>();
   const output: AnimalCompanionRecord[] = [];
 
   for (const item of raw) {
@@ -366,7 +387,7 @@ export function parseStoryCompanions(
       continue;
     }
     const pairKey = `${rec.ownerEntityId}:${rec.kind}`;
-    if (seenIds.has(rec.id) || seenOwnerKind.has(pairKey)) {
+    if (seenIds.has(rec.id)) {
       if (strict) return null;
       continue;
     }
@@ -403,6 +424,25 @@ export function parseStoryCompanions(
       }
     }
 
+    let parsedEquipment: CompanionEquipmentState | undefined;
+    if (rec.equipment !== undefined) {
+      if (!rec.equipment || typeof rec.equipment !== "object" || Array.isArray(rec.equipment)) {
+        if (strict) return null;
+      } else {
+        const clonedEq = cloneCompanionEquipmentState(rec.equipment as CompanionEquipmentState);
+        const iso = validateCompanionInventoryIsolation({
+          companionId: rec.id,
+          state: clonedEq,
+          allowSandboxIds: false,
+        });
+        if (!iso.ok) {
+          if (strict) return null;
+        } else {
+          parsedEquipment = clonedEq;
+        }
+      }
+    }
+
     const candidateForSheet = {
       speciesId: rec.speciesId,
       knownTricks,
@@ -410,6 +450,7 @@ export function parseStoryCompanions(
       feats,
       skillRanks,
       ...(rec.bardingArmorId !== undefined ? { bardingArmorId: rec.bardingArmorId } : {}),
+      ...(parsedEquipment ? { equipment: parsedEquipment } : {}),
       ...(storyMechanicalLegacyAudit(rec.legacyAudit) ? { legacyAudit: storyMechanicalLegacyAudit(rec.legacyAudit) } : {}),
     };
 
@@ -438,8 +479,16 @@ export function parseStoryCompanions(
       vitals.deathRecordedAt = vitals.updatedAt;
     }
 
+    const isLiveOrBonding = status === "active" || status === "bonding";
+    if (isLiveOrBonding && seenActiveOrBondingOwnerKind.has(pairKey)) {
+      if (strict) return null;
+      continue;
+    }
+
     seenIds.add(rec.id);
-    seenOwnerKind.add(pairKey);
+    if (isLiveOrBonding) {
+      seenActiveOrBondingOwnerKind.add(pairKey);
+    }
     output.push({
       id: rec.id,
       ownerContext: "character",
@@ -455,6 +504,7 @@ export function parseStoryCompanions(
       feats,
       skillRanks,
       ...(rec.bardingArmorId !== undefined ? { bardingArmorId: rec.bardingArmorId } : {}),
+      ...(parsedEquipment ? { equipment: parsedEquipment } : {}),
       ...(storyMechanicalLegacyAudit(rec.legacyAudit) ? { legacyAudit: storyMechanicalLegacyAudit(rec.legacyAudit) } : {}),
       vitals,
       revision:
@@ -573,18 +623,14 @@ export function syncStoryCompanionsFromCombat(
       updatedAt: ts,
     };
 
-    // Se o dono subiu de nível com o XP deste encontro, reflete o novo teto de PV do companheiro vivo.
+    // Se o dono subiu de nível ou alterou progressão (ex.: Vínculo Natural), reconcilia o novo teto preservando dano real.
     const updatedOwner = heroById.get(prev.ownerEntityId);
     if (updatedOwner) {
       try {
         const sheet = computeAnimalCompanionSheet(updatedOwner, prev);
-        const hpGain = Math.max(0, sheet.maxHp - nextVitals.maxHp);
-        if (sheet.maxHp !== nextVitals.maxHp) {
-          nextVitals = {
-            ...nextVitals,
-            maxHp: sheet.maxHp,
-            currentHp: Math.min(sheet.maxHp, nextVitals.currentHp + hpGain),
-          };
+        const reconciled = reconcileCompanionVitalsForMaxHp(nextVitals, sheet.maxHp, ts);
+        if (reconciled.changed) {
+          nextVitals = reconciled.vitals;
         }
       } catch {
         // Mantém vitais extraídos caso o cálculo falhe.
@@ -647,7 +693,9 @@ export function restStoryCompanions(
       if (Object.keys(remaining).length > 0) nextAbilityDamage = remaining;
     }
 
+    const wasExhausted = prev.vitals.conditions.includes("exhausted");
     const nextConditions = prev.vitals.conditions.filter((cond) => {
+      if (wasExhausted && (cond === "exhausted" || cond === "fatigued")) return false;
       if (cond === "dead") return true;
       if (
         healedHp > 0 &&
@@ -663,6 +711,7 @@ export function restStoryCompanions(
       }
       return true;
     });
+    if (wasExhausted) nextConditions.push("fatigued");
 
     return {
       ...structuredClone(prev),

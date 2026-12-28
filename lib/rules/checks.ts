@@ -6,6 +6,7 @@ import { rollD20, rollDie, type Rng } from "./dice";
 import { greenStarAdeptUnnaturalMetabolismBonus } from "./green-star-adept";
 import { hasDeathWardProtection, hasFreedomOfMovement } from "./spells/p1a-rules";
 import { activeNegativeLevels } from "./spells/p1b-rules";
+import { getWildShapeEquipmentState } from "./wild-shape-equipment";
 import type {
   CheckOutcome,
   CombatRuleVersion,
@@ -25,6 +26,8 @@ export interface SaveContext {
   school?: string;
   descriptor?: "fear" | "sleep" | "mind-affecting" | "paralysis" | "poison" | "disease";
   sourceLabel?: string;
+  /** Host-proven suppression of magical protection at the subject. */
+  poisonWardSuppressed?: boolean;
   halfOnSave?: boolean;
   evasionEligible?: boolean;
   immuneCreatureTypes?: string[];
@@ -69,6 +72,9 @@ export function immunityReasonForSave(
   if (ctx.descriptor === "fear" && (target.fearAuraSuppressRadiusFeet ?? 0) > 0) {
     return "Estandarte do Olho da Tempestade suprime medo";
   }
+  if (ctx.descriptor === "fear" && (target.activeEffects ?? []).some((e) => e.grantsFearImmunity)) {
+    return "Heroísmo Maior (imune a efeitos de medo)";
+  }
   const deathWard = hasDeathWardProtection(target);
   if (
     deathWard.active &&
@@ -82,6 +88,9 @@ export function immunityReasonForSave(
   }
 
   if (ctx.descriptor === "sleep") {
+    if ((target.activeEffects ?? []).some((e) => Boolean(e.grantsMindBlank))) {
+      return "Mente em Branco (imune a efeitos mentais)";
+    }
     if (target.undead) return "morto-vivo imune a sono";
     if (target.construct) return "constructo imune a sono";
     if (raceId === "elf" || raceId === "half-elf") {
@@ -89,6 +98,9 @@ export function immunityReasonForSave(
     }
   }
   if (ctx.descriptor === "mind-affecting" || ctx.descriptor === "fear") {
+    if ((target.activeEffects ?? []).some((e) => Boolean(e.grantsMindBlank))) {
+      return "Mente em Branco (imune a efeitos mentais)";
+    }
     if (target.undead) return "morto-vivo imune a efeitos mentais";
     if (target.construct) return "constructo imune a efeitos mentais";
   }
@@ -101,6 +113,12 @@ export function immunityReasonForSave(
     if (target.poisonImmune) return "Corpo Divino (imune a venenos)";
     if (target.undead) return "morto-vivo imune a veneno";
     if (target.construct) return "constructo imune a veneno";
+    if (!ctx.poisonWardSuppressed && (target.activeEffects ?? []).some((effect) =>
+      effect.effectSpecId === "spell:neutralize-poison" && effect.durationKind !== "permanent" && typeof effect.remainingRounds === "number" &&
+      Number.isFinite(effect.remainingRounds) && effect.remainingRounds > 0 &&
+      (effect.remainingSeconds === undefined || (typeof effect.remainingSeconds === "number" && Number.isFinite(effect.remainingSeconds) && effect.remainingSeconds > 0)))) {
+      return "Neutralizar Veneno (imunidade temporária)";
+    }
   }
 
   if (ctx.immuneCreatureTypes?.length) {
@@ -163,19 +181,43 @@ export function effectiveSaveBreakdownDetailed(
   const parts = target.saveParts?.[save];
   const includeContextual = Boolean(opts.includeContextualWhenUnscoped);
 
+  const wsEq = getWildShapeEquipmentState(target);
   if (parts && parts.length > 0) {
     let baseSum = 0;
     for (const part of parts) {
       baseSum += part.value;
       if (part.value !== 0 || part.label === "base") {
+        const isResPart = part.label.toLowerCase().includes("resist");
+        const displayLabel =
+          isResPart && wsEq?.preservedResistanceLabelPt
+            ? wsEq.preservedResistanceLabelPt
+            : part.label;
         modifiers.push({ label: part.label, value: part.value });
         contributions.push({
-          label: part.label,
+          label: displayLabel,
           value: part.value,
           bonusType: savePartBonusType(part.label),
           status: "applied",
         });
       }
+    }
+    if (wsEq && wsEq.equipmentMelds && wsEq.baseResistance > wsEq.preservedResistance) {
+      const meldedResItem = wsEq.items.find(
+        (item) =>
+          (item.status === "melded" || item.status === "unavailable") &&
+          item.suppressedEffectsPt.some((s) => s.toLowerCase().includes("resist")),
+      );
+      contributions.push({
+        label: meldedResItem ? `${meldedResItem.namePt} (resistência)` : "Equipamento mesclado (resistência)",
+        value: wsEq.baseResistance,
+        bonusType: "resistance",
+        status: "suppressed",
+        effectiveValue: 0,
+        reasonPt:
+          meldedResItem?.reasonPt ??
+          "Equipamento de resistência mesclado na forma temporária (inativo).",
+        ruleNotePt: "SRD 3.5 Forma Alternativa: itens mesclados ficam inativos salvo com Fecho Selvagem.",
+      });
     }
     const hasResistanceSpellEffect = (target.activeEffects ?? []).some(
       (e) => e.effectSpecId === "spell:resistance",
@@ -309,6 +351,7 @@ export function effectiveSaveBreakdownDetailed(
   const resistancePool: SaveCandidate[] = [];
   const fearBonusPool: SaveCandidate[] = [];
   let untypedSaveSum = 0;
+  const seenNegativeSaveSpecs = new Set<string>();
   let activeRefBonus = 0;
   let hasSlow = false;
   let hasBlessEffect = false;
@@ -341,14 +384,28 @@ export function effectiveSaveBreakdownDetailed(
     const lbl = eff.label?.trim() || eff.effectSpecId;
     if (eff.saveBonus) {
       if (eff.saveBonus < 0) {
-        untypedSaveSum += eff.saveBonus;
-        contributions.push({
-          label: lbl,
-          value: eff.saveBonus,
-          bonusType: "penalty",
-          status: "applied",
-          sourceEffectId: eff.id,
-        });
+        const specKey = eff.effectSpecId || eff.id;
+        if (seenNegativeSaveSpecs.has(specKey)) {
+          contributions.push({
+            label: lbl,
+            value: eff.saveBonus,
+            bonusType: "penalty",
+            status: "suppressed",
+            effectiveValue: 0,
+            sourceEffectId: eff.id,
+            reasonPt: "SRD 3.5: penalidades da mesma magia não se acumulam.",
+          });
+        } else {
+          seenNegativeSaveSpecs.add(specKey);
+          untypedSaveSum += eff.saveBonus;
+          contributions.push({
+            label: lbl,
+            value: eff.saveBonus,
+            bonusType: "penalty",
+            status: "applied",
+            sourceEffectId: eff.id,
+          });
+        }
       } else if (eff.bonusType === "morale") {
         moralePool.push({ label: lbl, value: eff.saveBonus, sourceEffectId: eff.id });
       } else if (eff.bonusType === "luck") {
@@ -520,23 +577,30 @@ export function effectiveSaveBreakdownDetailed(
     includeContextual &&
     (opts.magicCircleAuraActive ||
       (target.activeEffects ?? []).some(
-        (e) => (e.magicCircleAgainstEvilRadiusFeet ?? 0) > 0 || Boolean(e.protectionFromEvil),
+        (e) =>
+          (e.magicCircleAgainstEvilRadiusFeet ?? 0) > 0 ||
+          Boolean(e.protectionFromEvil) ||
+          Boolean(e.alignmentWard),
       ))
   ) {
     const netVsEvil = Math.max(0, 2 - effectiveResSoFar);
-    const hasProtectionOnly =
-      !opts.magicCircleAuraActive &&
-      !(target.activeEffects ?? []).some((e) => (e.magicCircleAgainstEvilRadiusFeet ?? 0) > 0);
+    const wardEff = (target.activeEffects ?? []).find((e) => Boolean(e.alignmentWard));
+    const wardLabel = wardEff
+      ? (wardEff.label ?? "Proteção/Círculo de Tendência")
+      : !opts.magicCircleAuraActive &&
+          !(target.activeEffects ?? []).some((e) => (e.magicCircleAgainstEvilRadiusFeet ?? 0) > 0)
+        ? "Proteção contra o Mal"
+        : "Círculo Mágico contra o Mal";
     contextual.push({
-      label: hasProtectionOnly ? "Proteção contra o Mal" : "Círculo Mágico contra o Mal",
+      label: wardLabel,
       value: 2,
       effectiveValue: netVsEvil,
       bonusType: "resistance",
       status: "contextual",
       reasonPt:
         netVsEvil > 0
-          ? `+${netVsEvil} líquido contra efeitos de criaturas Malignas (+2 resistência).`
-          : `Resistência +2 vs Mal suprimida por resistência ativa (+${effectiveResSoFar}).`,
+          ? `+${netVsEvil} líquido contra efeitos de criaturas do polo oposto (+2 resistência).`
+          : `Resistência +2 suprimida por resistência ativa (+${effectiveResSoFar}).`,
     });
   }
 

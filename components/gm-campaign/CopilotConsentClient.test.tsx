@@ -365,9 +365,10 @@ describe("CopilotConsentClient", () => {
     expect(checkboxes[0]!.checked).toBe(false);
     expect(checkboxes[1]!.checked).toBe(false);
 
-    // Seleciona apenas o global
+    // Seleção explícita separada dos dois contextos solicitados.
     fireEvent.click(checkboxes[0]!);
-    fireEvent.click(screen.getByRole("button", { name: /Autorizar \(1 alvo\)/i }));
+    fireEvent.click(checkboxes[1]!);
+    fireEvent.click(screen.getByRole("button", { name: /Autorizar \(2 alvos\)/i }));
 
     await waitFor(() => expect(oauthConsentMock).toHaveBeenCalledTimes(1));
     const consentBody = JSON.parse(String(fetchMock.mock.calls[1]![1]?.body)) as {
@@ -376,7 +377,7 @@ describe("CopilotConsentClient", () => {
       scopes: string[];
     };
     expect(consentBody.globalCharacterIds).toEqual(["char-summit-global"]);
-    expect(consentBody.campaignHeroTargets).toEqual([]);
+    expect(consentBody.campaignHeroTargets).toEqual([{ campaignId: "11111111-1111-4111-8111-111111111111", heroId: "hero-summit-camp" }]);
     expect(consentBody.scopes).toEqual([
       "character:read",
       "character:shop:write",
@@ -514,4 +515,78 @@ describe("CopilotConsentClient", () => {
       "campaign:grimoire:read",
     ]);
   });
+  const noHeroScopes = ["campaign:shop:read", "campaign:shop:write", "campaign:grimoire:read", "campaign:grimoire:write"];
+  const globalOnlyContext = {
+    client: { clientId: "synthetic", name: "Cliente QA", uri: null },
+    resource: "https://example.invalid/api/mcp",
+    rawRequestedScopes: ["openid", "character:read", "character:shop:write", ...noHeroScopes, "campaign:read"],
+    requestedCopilotScopes: ["character:read", "character:shop:write", ...noHeroScopes.slice(0, 3), "campaign:read"],
+    optionalAdditionalScopes: [noHeroScopes[3]],
+    previouslyConsentedScopes: [],
+    existingOAuthConsentScopes: [],
+    hasExistingOAuthConsent: false,
+    availableScopes: GM_COPILOT_SCOPE_DESCRIPTORS,
+    gmCampaigns: [],
+    campaignHeroes: [],
+    globalCharacters: [{
+      id: "synthetic-global", name: "Personagem QA", level: 1, classSummary: "Clérigo 1",
+      goldCp: 0, alreadyAuthorized: false, existingScopes: [], existingExpiresAt: null,
+    }],
+  };
+  function respond(data: unknown, status = 200) {
+    return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
+  }
+
+  it("desabilita escopos NOVOS sem alvos elegíveis e autoriza somente a ficha global escolhida", async () => {
+    fetchMock.mockResolvedValueOnce(respond(globalOnlyContext)).mockResolvedValueOnce(respond({
+      ok: true, acceptedScopeString: "openid character:read character:shop:write",
+    }));
+    oauthConsentMock.mockResolvedValueOnce({ data: {}, error: null });
+    render(<CopilotConsentClient />);
+    await screen.findByText("Cliente QA");
+    for (const scope of [...noHeroScopes, "campaign:read"]) {
+      const checkbox = screen.getByLabelText(new RegExp(scope)) as HTMLInputElement;
+      expect(checkbox.disabled).toBe(true);
+      expect(checkbox.checked).toBe(false);
+      fireEvent.click(checkbox);
+      expect(checkbox.checked).toBe(false);
+    }
+    expect(screen.getAllByText(/Nenhum herói de campanha elegível/)).toHaveLength(4);
+    fireEvent.click(screen.getByLabelText(/Personagem QA/));
+    fireEvent.click(screen.getByRole("button", { name: /Autorizar \(1 alvo\)/i }));
+    await waitFor(() => expect(oauthConsentMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(String(fetchMock.mock.calls[1]![1]?.body))).toMatchObject({
+      campaignIds: [], campaignHeroTargets: [], globalCharacterIds: ["synthetic-global"],
+      scopes: ["character:read", "character:shop:write"],
+    });
+    expect(oauthConsentMock).toHaveBeenCalledWith(expect.objectContaining({
+      accept: true, scope: "openid character:read character:shop:write",
+    }));
+  });
+
+  it("preserva escopo anterior sem elegibilidade atual e deixa servidor negar contexto obsoleto", async () => {
+    fetchMock.mockResolvedValueOnce(respond({
+      ...globalOnlyContext,
+      existingOAuthConsentScopes: ["campaign:shop:read"],
+      previouslyConsentedScopes: ["campaign:grimoire:write"],
+      optionalAdditionalScopes: [],
+      hasExistingOAuthConsent: true,
+    })).mockResolvedValueOnce(respond({ error: "Alvo deixou de ser elegível. Reinicie a autorização." }, 400));
+    render(<CopilotConsentClient />);
+    await screen.findByText("Cliente QA");
+    for (const scope of ["campaign:shop:read", "campaign:grimoire:write"]) {
+      const checkbox = screen.getByLabelText(new RegExp(scope)) as HTMLInputElement;
+      expect(checkbox.checked).toBe(true);
+      expect(checkbox.disabled).toBe(false);
+    }
+    expect((screen.getByLabelText(/campaign:shop:write/) as HTMLInputElement).disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText(/Personagem QA/));
+    fireEvent.click(screen.getByRole("button", { name: /Autorizar \(1 alvo\)/i }));
+    await screen.findByText(/Alvo deixou de ser elegível/);
+    expect(oauthConsentMock).not.toHaveBeenCalled();
+    expect(JSON.parse(String(fetchMock.mock.calls[1]![1]?.body)).scopes).toEqual([
+      "character:read", "character:shop:write", "campaign:shop:read", "campaign:grimoire:write",
+    ]);
+  });
+
 });

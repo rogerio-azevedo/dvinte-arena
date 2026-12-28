@@ -181,6 +181,7 @@ export async function POST(request: NextRequest) {
       bonusTricks: parsed.data.bonusTricks,
       feats: parsed.data.feats,
       skillRanks: parsed.data.skillRanks,
+      // Repassado apenas para que `createCompanionForOwner` rejeite explicitamente criação gratuita (FREE_BARDING_FORBIDDEN).
       bardingArmorId: parsed.data.bardingArmorId,
       notes: parsed.data.notes,
       elapsedGameHoursSinceLastLoss: parsed.data.elapsedGameHoursSinceLastLoss,

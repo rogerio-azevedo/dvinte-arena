@@ -1,3 +1,4 @@
+import { hasActiveMajorCloak } from "../equipment-property-runtime/major-cloak-runtime";
 import { abilityModifier, SIZE_AC_MOD } from "../character";
 import { hasCondition } from "../conditions";
 import { distanceFeet, inBounds, keyOf } from "../grid";
@@ -9,6 +10,7 @@ import {
   hasCombatantLineOfSight,
 } from "../terrain";
 import { isVisionEffectActive, visionMagicSuppressedAt } from "../vision-magic";
+import {hasInvisibilityOutline,isInvisibleInCombat} from "./invisibility-purge/runtime";
 import { effectiveAbilityScore } from "../combat/maneuvers";
 import { hasFreedomOfMovement } from "./p1a-rules";
 import type {
@@ -361,12 +363,7 @@ export function hasGlitterdustOutline(
   c: Pick<Combatant, "activeEffects">,
   magicSuppressed = false,
 ): boolean {
-  if (magicSuppressed) return false;
-  return (c.activeEffects ?? []).some(
-    (e) =>
-      isVisionEffectActive(e) &&
-      (Boolean(e.glitterdustOutlined) || e.effectSpecId === "spell:glitterdust"),
-  );
+  return hasInvisibilityOutline(c,magicSuppressed);
 }
 
 /** Penalidade acumulada de Esconder-se por Poeira Ofuscante (−40 SRD 3.5; não acumula consigo mesma). */
@@ -454,17 +451,7 @@ export function hasEffectiveInvisibility(
   state: Pick<CombatState, "map" | "combatants">,
   target: Combatant,
 ): boolean {
-  const hasInvis = (target.activeEffects ?? []).some(
-    (e) =>
-      isVisionEffectActive(e) &&
-      (e.effectSpecId === "spell:invisibility" ||
-        e.effectSpecId === "spell:invisibility-greater" ||
-        e.effectSpecId === "spell:invisibility-mass" ||
-        e.effectSpecId === "spell:invisibility-sphere"),
-  );
-  if (!hasInvis) return false;
-  if (hasGlitterdustOutline(target, false)) return false;
-  return !visionMagicSuppressedAt(state, target);
+  return isInvisibleInCombat(state,target);
 }
 
 export interface P2ConcealmentResult {
@@ -473,6 +460,7 @@ export interface P2ConcealmentResult {
   fromIllusion: boolean;
   fromBlink: boolean;
   fromFog: boolean;
+  fromAbjuration?: boolean;
 }
 
 /**
@@ -484,13 +472,14 @@ export interface P2ConcealmentResult {
  * - Piscar / Blink (50% padrão; 20% se atacante vê invisível OU golpe de energia/etéreo; 0% se ambos!)
  */
 export function computeP2SpellConcealment(
-  state: Pick<CombatState, "map" | "combatants" | "round" | "zones">,
+  state: Pick<CombatState, "map" | "combatants" | "round" | "zones"> & Partial<Pick<CombatState,"initiative"|"turnIndex"|"roundItemContext">>,
   attacker: Combatant,
   target: Combatant,
   opts: {
     attackerHasBlindsight?: boolean;
     strikesEthereal?: boolean;
     enforceInvisibility?: boolean;
+    isRangedAttackRoll?: boolean;
   } = {},
 ): P2ConcealmentResult {
   let best: P2ConcealmentResult = {
@@ -509,14 +498,16 @@ export function computeP2SpellConcealment(
   );
   const attackerBlinded = hasCondition(attacker, "blinded");
   const targetHasEffects = Boolean(target.activeEffects?.length);
-  if (!attackerBlinded && !hasFogZone && !targetHasEffects) {
+  const targetCloak=Boolean(state.roundItemContext&&state.initiative&&typeof state.turnIndex==="number"&&
+    hasActiveMajorCloak({...state,initiative:state.initiative,turnIndex:state.turnIndex},target));
+  if (!attackerBlinded && !hasFogZone && !targetHasEffects && !targetCloak) {
     return best;
   }
 
   const attackerBlindsight = Boolean(opts.attackerHasBlindsight);
   const attackerSeesTrue = hasActiveTrueSeeing(state, attacker, target);
   const attackerSeesInvis = attackerSeesTrue || hasActiveSeeInvisibility(state, attacker, target);
-  const targetSuppressed = targetHasEffects ? visionMagicSuppressedAt(state, target) : false;
+  const targetSuppressed = (targetHasEffects || targetCloak) ? visionMagicSuppressedAt(state, target) : false;
 
   // 1. Atacante cego (50%, salvo Visão às Cegas no alcance)
   if (attackerBlinded && !attackerBlindsight) {
@@ -564,6 +555,8 @@ export function computeP2SpellConcealment(
 
   // 4. Nublar (20%) e Deslocamento (50%) — ilusões anuladas por Visão da Verdade ou Visão às Cegas, NÃO por Ver o Invisível
   if (!targetSuppressed && !attackerSeesTrue && !attackerBlindsight && !hasCondition(attacker, "blinded")) {
+    if(targetCloak) take({percent:50,sourceLabelPt:"Deslocamento (50%)",
+      fromIllusion:true,fromBlink:false,fromFog:false});
     for (const eff of target.activeEffects ?? []) {
       if (!isVisionEffectActive(eff)) continue;
       if (eff.effectSpecId === "spell:displacement" || eff.concealmentPercent === 50) {
@@ -609,6 +602,26 @@ export function computeP2SpellConcealment(
     }
   }
 
+  // 6. Escudo Entrópico (Abjuração, NÃO Ilusão): 20% contra ataques à distância com jogada de ataque;
+  //    não é anulado por Visão da Verdade, Ver o Invisível ou Visão às Cegas, e sobrepõe sem somar.
+  if (opts.isRangedAttackRoll && !targetSuppressed) {
+    const hasEntropic = (target.activeEffects ?? []).some(
+      (e) =>
+        isVisionEffectActive(e) &&
+        (e.effectSpecId === "spell:entropic-shield" || (e.rangedAttackRollMissChancePercent ?? 0) > 0),
+    );
+    if (hasEntropic) {
+      take({
+        percent: 20,
+        sourceLabelPt: "Escudo Entrópico (abjuração 20%)",
+        fromIllusion: false,
+        fromBlink: false,
+        fromFog: false,
+        fromAbjuration: true,
+      });
+    }
+  }
+
   return best;
 }
 
@@ -645,10 +658,15 @@ export function applyBlinkSpeedReduction(speedFeet: number): number {
   return Math.max(5, Math.floor(((speedFeet * 3) / 4) / 5) * 5);
 }
 
-/** SRD 3.5: tipos imunes a efeitos mentais ([Mind-Affecting]). */
+/** SRD 3.5: tipos e proteções imunes a efeitos mentais ([Mind-Affecting], incluindo Mente em Branco). */
 export function isImmuneToMindAffecting(
-  target: Pick<Combatant, "undead" | "construct" | "creatureType" | "intelligence">,
+  target: Pick<Combatant, "undead" | "construct" | "creatureType" | "intelligence"> & {
+    activeEffects?: Combatant["activeEffects"];
+  },
 ): string | null {
+  if ((target.activeEffects ?? []).some((e) => isVisionEffectActive(e) && Boolean(e.grantsMindBlank))) {
+    return "Mente em Branco (imune a efeitos mentais)";
+  }
   if (target.undead || /\bundead\b/i.test(target.creatureType ?? "")) {
     return "morto-vivo (imune a efeitos mentais)";
   }
@@ -676,7 +694,7 @@ export function isHumanoidCreature(
 }
 
 /**
- * SRD 3.5 Proteção contra o Mal / Círculo Mágico contra o Mal:
+ * SRD 3.5 Proteção contra o Mal/Caos/Bem/Ordem e Círculo Mágico contra o Mal/Caos/Bem/Ordem:
  * suprime controle mental contínuo (Enfeitiçar / Dominar) enquanto o efeito protetor estiver ativo,
  * sem dissipar o encantamento original.
  */
@@ -684,21 +702,26 @@ export function hasProtectionFromEvilMentalSuppression(
   state: Pick<CombatState, "map" | "combatants">,
   target: Combatant,
 ): boolean {
-  // 1. Proteção contra o Mal individual no próprio alvo
-  const hasSelfPfe = (target.activeEffects ?? []).some(
+  // 1. Proteção individual ou Círculo próprio (qualquer um dos 4 polos) no próprio alvo
+  const hasSelfWard = (target.activeEffects ?? []).some(
     (e) =>
       isVisionEffectActive(e) &&
-      (Boolean(e.protectionFromEvil) || e.effectSpecId === "spell:protection-from-evil"),
+      (Boolean(e.protectionFromEvil) ||
+        e.effectSpecId === "spell:protection-from-evil" ||
+        (e.magicCircleAgainstEvilRadiusFeet ?? 0) > 0 ||
+        Boolean(e.alignmentWard)),
   );
-  if (hasSelfPfe) return !visionMagicSuppressedAt(state, target);
+  if (hasSelfWard) return !visionMagicSuppressedAt(state, target);
 
-  // 2. Dentro de aura ativa de Círculo Mágico contra o Mal (10 pés)
+  // 2. Dentro de aura ativa de Círculo Mágico (10 pés, qualquer um dos 4 polos)
   const hasAnyCircle = state.combatants.some(
     (holder) =>
       !holder.conditions.includes("dead") &&
       holder.hp > -10 &&
       (holder.activeEffects ?? []).some(
-        (e) => isVisionEffectActive(e) && (e.magicCircleAgainstEvilRadiusFeet ?? 0) > 0,
+        (e) =>
+          isVisionEffectActive(e) &&
+          ((e.magicCircleAgainstEvilRadiusFeet ?? 0) > 0 || (e.alignmentWard?.radiusFeet ?? 0) > 0),
       ),
   );
   if (!hasAnyCircle) return false;
@@ -710,7 +733,7 @@ export function hasProtectionFromEvilMentalSuppression(
       0,
       ...(holder.activeEffects ?? [])
         .filter((e) => isVisionEffectActive(e))
-        .map((e) => e.magicCircleAgainstEvilRadiusFeet ?? 0),
+        .map((e) => Math.max(e.magicCircleAgainstEvilRadiusFeet ?? 0, e.alignmentWard?.radiusFeet ?? 0)),
     );
     if (circleRadius <= 0) return false;
     if (visionMagicSuppressedAt(state, holder)) return false;
@@ -809,6 +832,14 @@ export function mentalControlTargetError(
   return `${label} sobre personagem jogador (PC) exige decisão e autorização explícita do Mestre; controle direto de PC é bloqueado.`;
 }
 
+/** First Charm Animal route: source-backed Animal type only, no PC/owner/
+ * companion even with GM arbitration. Never infer Animal from appearance. */
+export function charmAnimalTargetError(target: Combatant): string | null {
+  if (target.undead || target.construct || !/^animal(?:\s|$)/i.test(target.creatureType?.trim() ?? "")) return "Enfeitiçar Animal exige criatura do tipo Animal.";
+  if (target.kind!=="monster" || target.ownerId || target.companionMeta) return "Enfeitiçar Animal neste modo exige NPC animal sem dono e não companheiro.";
+  return null;
+}
+
 export function dominateTargetControlError(
   actor: Combatant,
   target: Combatant,
@@ -828,6 +859,7 @@ const HOLD_REPEATED_SAVE_BLOCKING_CONDITIONS = new Set([
   "cowering",
   "fascinated",
   "rebuked",
+  "laughing",
   "confused",
 ]);
 

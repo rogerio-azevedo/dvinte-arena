@@ -157,7 +157,13 @@ export interface PendingSpellSrBatch extends SpellSrCastMetadata {
 }
 
 export type RollContinuation =
+  | import("../spells/instant-death").InstantDeathSaveContinuation
+  | import("../spells/p7-control/ray-exhaustion-host").RayHostContinuation
+  | import("../spells/p7-control/touch-idiocy-host").IdiocyHostContinuation
+  | import("../spells/p7-control/enervation-host").EnervationHostContinuation
   | {kind:"r4-host-phase";actionId:string;phaseId:string}
+  | {kind:"hide-ward-will";castId:string;observerId:string}
+  | {kind:"enlarge-self-concentration";castId:string}
   | {
       kind: "initiative-entry";
       combatantId: string;
@@ -193,6 +199,10 @@ export type RollContinuation =
       rulesVersion: CombatRuleVersion;
       /** Coluna de Chamas: aplica split 50% fogo / 50% divino em passe único de dano após Reflexos/Evasão. */
       splitFireDivine?: boolean;
+      /** Lote P6-DANO: resolução parcial específica para Grito / Grito Maior / Explosão Solar. */
+      p6AreaMechanic?: "shout" | "shout-greater" | "sunburst";
+      p6DeafenedRounds?: number;
+      p6DestroySunlightUndead?: boolean;
       secondarySaveCondition?: {
         save: SaveType;
         condition: Condition;
@@ -236,6 +246,10 @@ export type RollContinuation =
       rulesVersion: CombatRuleVersion;
       /** Energia negativa sobre morto-vivo involuntário: falha no Vontade aplica cura limitada a maxHp. */
       negativeEnergyHealUndead?: boolean;
+      /** Doença Plena (`harm`) em morto-vivo involuntário: além de curar, limpa condições e dano de atributo. */
+      harmUndeadCleanse?: boolean;
+      /** Piso mínimo de PV preservado após dano (ex.: Doença Plena `harm` jamais reduz vivo abaixo de 1 PV). */
+      minHpFloor?: number;
       /** Magia direcionada à distância sem ataque de toque (ex.: Infligir Ferimentos em Massa). */
       targetedNoTouch?: boolean;
     }
@@ -266,6 +280,9 @@ export type RollContinuation =
       onFailAttackPenalty?: number;
       onFailFearSavePenalty?: number;
       onFailSlowed?: boolean;
+      /** Lote P6-BUFFS: Desespero Esmagador (penalidade −2 e cancelamento mútuo com Esperança Renovada). */
+      p6CrushingDespairRounds?: number;
+      p6Metamagic?: CombatAction["metamagic"];
     }
   | {
       kind: "monster-breath-save";
@@ -566,7 +583,20 @@ export type RollContinuation =
       secretDc?: boolean;
     }
   | {
+      kind: "p7-laughter-save";
+      casterId: string;
+      targetId: string;
+      dc: number;
+      cl: number;
+      spellLevel: number;
+      differentType: boolean;
+      metamagic?: CombatAction["metamagic"];
+      rulesVersion: CombatRuleVersion;
+    }
+  | {
       kind: "p2-hold-monster-save";
+      spellId?: "hold-animal" | "hold-monster";
+      metamagic?: CombatAction["metamagic"];
       casterId: string;
       targetId: string;
       spellLevel: number;
@@ -624,6 +654,8 @@ export type RollContinuation =
     }
   | {
       kind: "p2-charm-person-save";
+      /** Optional compatible discriminant for the Animal-only NPC route. */
+      spellId?: "charm-animal";
       casterId: string;
       targetId: string;
       spellLevel: number;
@@ -735,6 +767,8 @@ export interface InteractiveRollsState {
   revision: number;
   pending: PendingRollRequest[];
   recentResolved: PendingRollRequest[];
+  /** Sealed Hide from Undead saves never consume public history/sequence counters. */
+  hideWardPrivateResolved?: PendingRollRequest[];
   initiativeRolls?: Record<string, InitiativeRollEntry>;
   resumeAfterPending?: InteractiveRollsResumeHint;
   /**

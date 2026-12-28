@@ -1,18 +1,19 @@
 import { persistentRewardMonsters } from "@/lib/rules/spells/p3b-summoning/state-projection";
 import { getCatalogItem } from "@/lib/data/srd";
-import { equipItem, unequipItem } from "@/lib/game/inventory";
+import { applyInventoryEquipmentCommand, type InventoryEquipmentCommand } from "@/lib/game/inventory";
 import { rollLoot } from "@/lib/game/loot";
 import { mergeProgress, partyXpGain } from "@/lib/game/progression";
 import { replaceToken } from "@/lib/game/token";
 import { defaultTokenForClass } from "@/lib/minis/kaykit";
 import type { InteractiveRollConfig } from "@/lib/rules/interactive-rolls";
-import type { CharacterBuild, CombatState, EquipSlot } from "@/lib/rules/types";
+import type { CharacterBuild, CombatState } from "@/lib/rules/types";
 import { DEFAULT_CAMPAIGN_SETTINGS } from "./adaptive";
 import { createCampaignCampState } from "./camp";
 import {
   getActiveStoryCompanionsForParty,
   syncStoryCompanionsFromCombat,
 } from "./companions";
+import { recordFreshStoryCompanionDeaths } from "./companion-return/evaluator";
 import { buildCampaignChapterCombat } from "./encounter";
 import { getLegalExplorationEventIds } from "./exploration/catalog";
 import {
@@ -210,6 +211,15 @@ function buildJourneyEncounter(
       : save.companions
         ? structuredClone(save.companions)
         : undefined;
+  const companionReturnState =
+    retry &&
+    save.checkpoint?.encounterId === stage.encounter.id &&
+    save.checkpoint.stageId === stage.id &&
+    save.checkpoint.companionReturnStateSnapshot !== undefined
+      ? structuredClone(save.checkpoint.companionReturnStateSnapshot)
+      : save.companionReturnState
+        ? structuredClone(save.companionReturnState)
+        : undefined;
   const journeyClock =
     retry &&
     save.checkpoint?.encounterId === stage.encounter.id &&
@@ -270,6 +280,7 @@ function buildJourneyEncounter(
     partyVitals,
     journeyResourcesVersion: save.journeyResourcesVersion,
     companions: getActiveStoryCompanionsForParty(companions, party),
+    companionReturnState,
     attempt,
     encounter: stage.encounter,
     settings,
@@ -329,6 +340,7 @@ function buildJourneyEncounter(
     party,
     ...(partyVitals ? { partyVitals } : {}),
     ...(companions !== undefined ? { companions } : {}),
+    ...(companionReturnState !== undefined ? { companionReturnState } : {}),
     ...(journeyClock !== undefined ? { journeyClock } : {}),
     ...(clearedJourneyResources !== undefined ? { journeyResources: clearedJourneyResources } : {}),
     activeCamp: null,
@@ -343,6 +355,9 @@ function buildJourneyEncounter(
       partySnapshot: cloneParty(party),
       ...(partyVitals ? { partyVitalsSnapshot: structuredClone(partyVitals) } : {}),
       ...(companions !== undefined ? { companionsSnapshot: structuredClone(companions) } : {}),
+      ...(companionReturnState !== undefined
+        ? { companionReturnStateSnapshot: structuredClone(companionReturnState) }
+        : {}),
       ...(journeyClock !== undefined ? { journeyClockSnapshot: structuredClone(journeyClock) } : {}),
       ...(clearedJourneyResources !== undefined
         ? { journeyResourcesSnapshot: structuredClone(clearedJourneyResources) }
@@ -436,6 +451,14 @@ export function updateJourneyCombat(save: CampaignSaveV1, combat: CombatState, t
   const syncedCompanions = won
     ? syncStoryCompanionsFromCombat(save.companions, party, combat, settledAt)
     : save.companions;
+  const nextReturnState = won
+    ? recordFreshStoryCompanionDeaths(
+        save.companions,
+        syncedCompanions,
+        save.companionReturnState,
+        consolidated?.journeyClock.elapsedSeconds ?? save.journeyClock?.elapsedSeconds ?? 0,
+      )
+    : save.companionReturnState;
   const autoPostCombat = won
     ? createAutoPostCombatState(save, stage.encounter.id, combat, settledAt)
     : undefined;
@@ -452,6 +475,7 @@ export function updateJourneyCombat(save: CampaignSaveV1, combat: CombatState, t
         }
       : {}),
     ...(syncedCompanions !== undefined ? { companions: syncedCompanions } : {}),
+    ...(nextReturnState !== undefined ? { companionReturnState: nextReturnState } : {}),
     journeys: storeJourney(save, updated),
     lastEncounterSummary: {
       chapterId: save.activeChapterId, encounterId: stage.encounter.id,
@@ -489,14 +513,14 @@ export function finishJourney(save: CampaignSaveV1, timestamp?: string): Campaig
   }, timestamp);
 }
 
-export type CampaignEquipmentCommand = { action: "equip"; itemId: string; slot?: EquipSlot } | { action: "unequip"; slot: EquipSlot };
+export type CampaignEquipmentCommand = InventoryEquipmentCommand;
 export function changeJourneyEquipment(save: CampaignSaveV1, heroId: string, command: CampaignEquipmentCommand, timestamp?: string): CampaignSaveV1 {
   if (save.dynamicCamp || (!hasJourneyProgress(save) && !save.settings) || save.phase === "combat" || (save.phase === "overview" && save.activeCombat && save.checkpoint)) {
     throw new Error("Edite o equipamento local apenas entre os encontros (fora de combate e acampamento ativo).");
   }
   const hero = save.party.find((item) => item.id === heroId);
   if (!hero) throw new Error("Herói não encontrado no grupo.");
-  const result = command.action === "equip" ? equipItem(hero, command.itemId, command.slot) : unequipItem(hero, command.slot);
+  const result = applyInventoryEquipmentCommand(hero, command, { isTransformed: Boolean(save.partyVitals?.[heroId]?.activeTransformation) });
   if (!result.ok) throw new Error(result.error);
   return bump(save, { party: save.party.map((item) => item.id === heroId ? result.build : item) }, timestamp);
 }
