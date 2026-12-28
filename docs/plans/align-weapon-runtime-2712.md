@@ -131,3 +131,22 @@ RD por capability de efeito já pago sem ligar o piloto de cast local.
 dispel/duração/descanso, erro sem gasto, sem writeback global. (4) Só depois
 SceneBuffPanel com escolhas de arma/tendência e navegador desktop/mobile,
 sem apresentar rota genérica. Story e outros hosts mantêm Consulta.
+
+### B2-B — staging privado e regressão transacional negativa (28/12, base c19665ce)
+
+Em 3a27b9cf, a integração da base publicada preserva V4, Manto e Aumentar
+Pessoa sem conflito. O staging privado `stageMesaAlignWeaponCast` agora
+exige a transição real de uma única ocorrência paga, arma própria exata,
+polo legal e avanço de exatamente seis segundos; vincula o novo efeito
+a uma prova distinta, sem mutar a saída do motor. Não chama writer, não
+registra rota, não autoriza conjuração e não promove selo. Testes: 5/5
+contrato (incluindo stage em cast efetivo do motor local), TS/ESLint
+focal sem erros. PG15 descartável 1/1, três contas sintéticas via BetterAuth,
+comando real de Mesa `scene_cast_buff` rejeitado para dono, mestre e
+colega, sem consumir slot, avançar relógio, alterar revisão, gerar evento
+ou mudar ficha global. Este é um gate negativo real, não homologação
+de conjuração Mesa. A ausência de um relógio cumulativo autoritativo
+que atravesse encontros e sessões ainda impede writer/carry seguro;
+a autorização de RD paga não pode habilitar a permissão de conjuração
+do piloto local. Continuar com contrato de relógio, integração CAS/ACL
+do evento e efeito, rehydration/carry e UI/Chrome somente depois.

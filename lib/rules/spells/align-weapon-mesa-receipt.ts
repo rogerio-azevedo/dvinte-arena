@@ -5,8 +5,8 @@
  * (never the client, vitals JSON alone, or an unverified MCP request).
  * No engine ingress calls this yet; no host flags or spell badges change.
  */
-import type { ActiveEffect,AttackProfile,Combatant } from "../types";
-import {ALIGN_WEAPON_POLES,alignWeaponInstance,alignedWeaponDrTags,type WeaponAlignment} from "./align-weapon-runtime";
+import type { ActiveEffect,AttackProfile,CombatAction,Combatant } from "../types";
+import {ALIGN_WEAPON_POLES,alignWeaponInstance,alignWeaponError,alignedWeaponDrTags,type WeaponAlignment} from "./align-weapon-runtime";
 
 export interface MesaAlignWeaponCastProof {
   version:1;
@@ -109,4 +109,47 @@ export function verifyMesaAlignWeaponApplication(
   const tags=alignedWeaponDrTags(actor,input.attack,false);
   if(tags.length!==1||tags[0]!==p.alignment)return deny("effect");
   return {ok:true,alignmentTags:tags,remainingSeconds:Math.min(budget,effects[0]!.remainingSeconds!),castId:p.castId};
+}
+
+/**
+ * Stage a private cast event only from an exact engine before/after transition.
+ * The caller must be inside the authorized Mesa CAS transaction: this is not
+ * a writer or proof of database persistence. No public host calls it yet.
+ */
+export function stageMesaAlignWeaponCast(input: {
+  campaignId:string;sessionId:string;ownerUserId:string;castId:string;
+  before:Combatant;after:Combatant;action:CombatAction;
+  previousSeconds:number;elapsedSeconds:number;
+}):{proof:MesaAlignWeaponCastProof;actor:Combatant}|null{
+  const {before,after,action}=input;
+  if(![input.campaignId,input.sessionId,input.ownerUserId,input.castId].every(nonEmpty)||
+      before.id!==after.id||before.ownerId!==input.ownerUserId||after.ownerId!==input.ownerUserId||
+      before.team!=="party"||after.team!=="party"||action.actorId!==before.id||
+      action.type!=="cast"||action.spellId!=="align-weapon"||alignWeaponError(before,action)||
+      !whole(input.previousSeconds)||!whole(input.elapsedSeconds)||input.elapsedSeconds!==input.previousSeconds+6)return null;
+  const spell=before.preparedEntries?.find(e=>e.entryId===action.preparedEntryId);
+  const cl=before.casterProgressions?.find(p=>p.listId==="cleric"&&p.caster==="divine"&&p.casting==="prepared")?.casterLevel;
+  if(!spell||!cl||!whole(cl)||cl<3)return null;
+  const beforeEntries=before.preparedEntries??[],afterEntries=after.preparedEntries??[];
+  // No other slot may change or disappear during this transition.
+  if(beforeEntries.length!==afterEntries.length||new Set(beforeEntries.map(e=>e.entryId)).size!==beforeEntries.length||
+      new Set(afterEntries.map(e=>e.entryId)).size!==afterEntries.length||
+      !beforeEntries.every(e=> {
+        const next=afterEntries.find(a=>a.entryId===e.entryId);
+        return next&&JSON.stringify({...e,spent:e.entryId===spell.entryId?true:e.spent})===JSON.stringify(next);
+      }))return null;
+  const actor=structuredClone(after);
+  const oldIds=new Set((before.activeEffects??[]).map(e=>e.id));
+  const effects=(actor.activeEffects??[]).filter(e=>e.alignedWeapon?.instanceId===action.targetWeaponInstanceId);
+  if(effects.length!==1||oldIds.has(effects[0]!.id)||!action.weaponAlignment||!action.targetWeaponInstanceId)return null;
+  const effect=effects[0]! as BoundAlignWeaponEffect;
+  if(effect.mesaAlignWeaponReceipt)return null;
+  const proof:MesaAlignWeaponCastProof={version:1,source:"scene-normal-cleric-c2",campaignId:input.campaignId,
+    sessionId:input.sessionId,ownerUserId:input.ownerUserId,heroId:actor.id,castId:input.castId,effectId:effect.id,
+    preparedEntryId:spell.entryId,instanceId:action.targetWeaponInstanceId,alignment:action.weaponAlignment,casterLevel:cl,
+    castAtSeconds:input.elapsedSeconds,expiresAtSeconds:input.elapsedSeconds+cl*60};
+  effect.mesaAlignWeaponReceipt={version:1,campaignId:proof.campaignId,sessionId:proof.sessionId,castId:proof.castId,preparedEntryId:proof.preparedEntryId};
+  const attack=actor.attacks.find(a=>a.id===actor.weaponItemId);
+  if(!attack||effect.remainingSeconds!==cl*60||!verifyMesaAlignWeaponApplication({...input,heroId:actor.id,actor,attack,inAntimagic:false},proof).ok)return null;
+  return {proof,actor};
 }
