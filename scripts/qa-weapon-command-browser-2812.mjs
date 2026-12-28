@@ -75,6 +75,8 @@ try{
       await page.goto(url,{waitUntil:"domcontentloaded",timeout:120000});return page;};
     const owner=await account(f.owner,f.width),ally=await account(f.ally,f.width),gm=await account(f.gm,1280);
     const button=name=>owner.getByRole("button",{name}).filter({visible:true}).first();
+    const globalBefore=await json(owner,"/api/characters");
+    assert.equal(globalBefore.authenticated,true);assert.equal(globalBefore.characters.length,1);
     const before=await json(gm,base+"/snapshot"),initial=before.encounter.combat.combatants.find(c=>c.id===f.owner.heroId);
     assert.equal(initial.weaponAlignmentSources.length,2);assert.equal(initial.weaponAlignmentHpDeltaApplied,-10);
     assert.equal(initial.hp,f.baselineHp-10);assert.equal(initial.level,13);
@@ -87,13 +89,17 @@ try{
     const mid=await json(gm,base+"/snapshot"),actor=mid.encounter.combat.combatants.find(c=>c.id===f.owner.heroId);
     assert.equal(actor.usedStandard,true);assert.equal(actor.weaponAlignmentHpDeltaApplied,-10);assert.equal(actor.weaponAlignmentSources.length,2);
     assert.deepEqual(actor.weaponElementCommands,[{instanceId:f.instanceId,propertyId:"ability-weap-flaming-burst",armed:false}]);
+    const carried=mid.members.find(m=>m.heroId===f.owner.heroId)?.vitals;
+    assert.equal(carried.weaponAlignmentHpDelta,-10);assert.deepEqual(carried.weaponAlignmentSources,actor.weaponAlignmentSources);
+    assert.deepEqual(carried.weaponElementCommands,actor.weaponElementCommands);
     await owner.reload({waitUntil:"domcontentloaded"});
     const refreshed=await json(owner,base+"/snapshot"),current=refreshed.encounter.combat.combatants.find(c=>c.id===f.owner.heroId);
     assert.deepEqual(current.weaponElementCommands,actor.weaponElementCommands);assert.equal(current.hp,actor.hp);
     const denied=await ally.request.post(origin+base+"/commands",{headers:{origin},data:{expectedRevision:mid.revision,idempotencyKey:randomUUID(),command:{type:"combat_action",action:{...wire.command.action,armed:true,actionId:randomUUID()}}}});
     assert(denied.status()>=400&&denied.status()<500,"unauthorized peer action must fail");
+    assert.deepEqual(await json(owner,"/api/characters"),globalBefore);
     assert.equal(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
-    console.log("PASS Mesa UI "+f.width+": dois níveis negativos, comando exato gastou padrão, reload e ACL.");
+    console.log("PASS Mesa UI "+f.width+": dois níveis negativos, comando exato gastou padrão, reload, receipt Vitals, ACL e ficha global intacta.");
     await Promise.all([owner.context().close(),ally.context().close(),gm.context().close()]);
   }
   assert.equal(errors.length,0,errors.join("\n"));

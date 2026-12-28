@@ -20,3 +20,13 @@ Complemento do plano [Equipment runtime](equipment-property-runtime-2712.md). Ca
 
 - Regressão integral inicial: 3.947 aprovados em 507 suítes, 190 skips condicionais; TSC aprovado. Depois do carry e ajuste de teto: 78/78 focais (motor, restauração, descanso, LocalArena), mais 11/11 lifecycle com TR/NC/iniciativa. Repetir full pós-merge.
 - Chrome Mesa GM real 1280 e 390: forja e arma equipadas de PC sintético caótico/maligno, duas fontes, −10 PV, UI Armas → Desativar Explosão Flamejante, ação padrão consumida, payload exato por instância, reload conserva comando e PV, tentativa de outro jogador rejeitada, sem overflow horizontal. 40 migrations aplicadas apenas em PostgreSQL descartável, 3 contas sintéticas em cada largura. Processo QA finalizado sem publicação.
+
+## Gate integrado final
+
+Base `b7e9c413`; integração dos commits Bane/Speed e comandos/empunhadura, reforçando Vitals com recibo por instância/propriedade para impedir devolução de PV a partir de delta órfão ou maior que a fonte. Prova de uma única arma V5 Bane + Holy + Flaming Burst + Speed: portador incompatível recebe fonte, desliga base de fogo, conserva crítico extra, qualificador de RD e 2d6 Bane sem duplicação, quatro golpes por ataque total, reload idempotente.
+
+- **3.962 testes passaram em 508 suítes** (191 skips condicionais); TypeScript e build de produção aprovados; ESLint integral 0 erros, 32 warnings legados.
+- PostgreSQL exclusivo loopback: migrações existentes em dois bancos descartáveis; cenário Bane/Speed CAS e ficha global preservada, 1/1, repetido após novo seed. Nenhuma nova DDL é necessária.
+- Chrome/Mesa e Forja em Next dev, após merge: 1280/390 Bane/Speed (Normal → reload → Total restante, 3 golpes; forja exige designação, preço e compra autenticada), e 1280/390 comandos/alinhamento (dois níveis/−10 PV; botão Armas → desativar; consome padrão; receipt Vitals confirmado na resposta persistida; reload; outro jogador negado; ficha global idêntica). **6/6**.
+- Tentativa preliminar em `next start` com origem HTTP loopback atingiu 401 no snapshot GM após ação do proprietário; autenticação real não foi alterada nem bypassada. O build permaneceu aprovado e a reprodução em Next dev, método homologado dos checkpoints, passou os seis casos. Não implica teste de sessão HTTPS em produção.
+- Os processos QA/PG foram encerrados e arquivos de credenciais sintéticas removidos. Sem publicação, alterações de banco real ou exclusão de worktrees.

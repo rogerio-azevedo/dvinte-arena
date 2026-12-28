@@ -86,3 +86,5 @@ Escopo: shard SRD 3.5 versionado (75 entradas de tabela, 30 armas e 45 proteçõ
 - Proteções: 1 parcial, 42 somente consulta e 2 pseudoentradas de sorteio.
 - O preço equivalente é calculado, mas não prova suporte mecânico. Nenhuma classificação muda automaticamente a propriedade no estado de produção.
 - Priorizar próximas fatias independentes: distância/seeking/ghost touch; Sanguinária/Disruption e Vicious; Merciful/Defending/Spell Storing; Dancing/Returning/Throwing com posse e tempo. Proteções têm dívida separada; não ampliar o escopo de armas silenciosamente.
+
+Gate integrado: 3.962 testes/508 suítes, TSC, lint 0 erros, build e PG Bane 1/1; Chrome real 6/6 desktop/mobile, abrangendo Forja, Mesa Bane/Speed e Mesa comando/alinhamento. A contagem de 14 é de propriedades com **alguma** execução parcial/efetiva, nunca de automação integral; 16 continuam Consulta. Ver [evidência e limitações do checkpoint](weapon-alignment-command-2812.md).
