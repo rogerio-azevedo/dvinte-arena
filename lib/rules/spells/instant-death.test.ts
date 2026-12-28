@@ -1,3 +1,5 @@
+import {isSpellEngineExecutable} from "../combat/artifact-substitution";
+import {resolveCombatConsumableFromLegacyId} from "./consumables";
 import {describe,expect,it} from "vitest";
 import {generateCharacter} from "@/lib/game/generate-character";
 import {combatantFromBuild} from "@/lib/game/build-character";
@@ -171,4 +173,23 @@ it("Campo Antimagia e Imunidade à Magia Maior bloqueiam Dedo da Morte sem Forti
   expect(target(done).hp).toBe(150);expect(done.interactiveRolls!.pending.some(r=>r.status==="pending")).toBe(false);
   expect(spent(done,"finger-of-death").length).toBe(1);
  }
+});
+
+it("alvo invisível sem detecção precisa não recebe legal action nem gasta preparo forjado",()=>{
+ const f=fixture("power-word-kill",80);
+ target(f.state).activeEffects=[{id:"invis",effectSpecId:"spell:invisibility",appliedRound:1,conditions:[],remainingRounds:30}];
+ expect(getLegalActions(f.state,"caster").some(a=>a.spellId==="power-word-kill"&&a.targetId==="victim")).toBe(false);
+ const frozen=structuredClone(f.state);expect(()=>applyAction(f.state,f.action,{nowMs:1000})).toThrow();expect(f.state).toEqual(frozen);
+});
+
+it("pergaminho antigo/instância e substituição de artefato ficam sem CTA até homologação",()=>{
+ const f=fixture("power-word-kill",80),caster=f.state.combatants.find(c=>c.id==="caster")!;
+ caster.consumableInstances=[{instanceId:"scroll-proof",itemId:"scroll-arcane-power-word-kill-cl17",namePt:"Pergaminho",kind:"scroll",spellId:"power-word-kill",casterLevel:17,charges:1,maxCharges:1}];
+ expect(resolveCombatConsumableFromLegacyId("scroll-arcane-power-word-kill-cl17")).toBeNull();
+ expect(isSpellEngineExecutable("power-word-kill")).toBe(false);
+ expect(isSpellEngineExecutable("finger-of-death")).toBe(false);
+ expect(getLegalActions(f.state,"caster").some(a=>a.type==="use-item"&&a.consumableInstanceId==="scroll-proof")).toBe(false);
+ const before=structuredClone(f.state);
+ expect(()=>applyAction(f.state,{type:"use-item",actorId:"caster",targetId:"victim",consumableInstanceId:"scroll-proof",itemId:"scroll-arcane-power-word-kill-cl17"})).toThrow();
+ expect(f.state).toEqual(before);
 });

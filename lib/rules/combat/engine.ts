@@ -631,6 +631,15 @@ function canTargetSingleConditionSpell(state:CombatState,actor:Combatant,target:
     (activeActionOptions?.isTargetDetectable?.(actor,target,state) ?? true));
 }
 
+/** Shared precise targeting for instant death, including explicitly selected
+ * allies and moribund living actors; no hidden HP/DV/ward eligibility. */
+function canTargetInstantDeathSpell(state:CombatState,actor:Combatant,target:Combatant|undefined):boolean{
+ return Boolean(target&&canTargetInstantDeath(target)&&(target.id===actor.id||(
+  !(hasEffectiveInvisibility(state,target)&&!hasActiveSeeInvisibility(state,actor,target)&&
+    !hasActiveTrueSeeing(state,actor,target)&&!hasBlindsightOnTarget(state,actor,target))&&
+  (activeActionOptions?.isTargetDetectable?.(actor,target,state)??true))));
+}
+
 /** Invisibility comum termina após qualquer tentativa ofensiva válida.
  * Maior não é removida; outros efeitos de origem não são reescritos. */
 function endOrdinaryInvisibility(state: CombatState, actor: Combatant): void {
@@ -7473,9 +7482,8 @@ function resolveSpell(
     }
   }
   const spellTarget = state.combatants.find((c) => c.id === action.targetId);
-  if(isInstantDeathSpellId(spell.id)&&(!spellTarget||!canTargetInstantDeath(spellTarget)||
-    !hasCombatantLineOfEffect(state,actor,spellTarget)||!hasCombatantLineOfSight(state,actor,spellTarget)||
-    (spellTarget.id!==actor.id&&activeActionOptions?.isTargetDetectable&&!activeActionOptions.isTargetDetectable(actor,spellTarget,state))))throw new Error("Alvo indisponível para a magia.");
+  if(isInstantDeathSpellId(spell.id)&&(!spellTarget||!canTargetInstantDeathSpell(state,actor,spellTarget)||
+    !hasCombatantLineOfEffect(state,actor,spellTarget)||!hasCombatantLineOfSight(state,actor,spellTarget)))throw new Error("Alvo indisponível para a magia.");
   if (isP7WavesSpellId(spell.id) && !p7WavesDirection(state, actor, action)) throw new Error("Escolha uma direção válida para o cone.");
   const rawEffectiveCl = viaAnyspell?.casterLevel ?? divineProgression?.casterLevel ?? opts.casterLevelOverride ?? actor.casterLevel;
   const effectiveCl = Math.max(1, rawEffectiveCl - activeNegativeLevels(actor));
@@ -11251,6 +11259,7 @@ function resolveItem(state: CombatState, actor: Combatant, action: CombatAction,
   if (item.kind === "potion" || item.kind === "scroll" || item.kind === "wand") {
     if (!item.spellId) throw new Error("Consumível mágico sem efeito executável");
     const spell = getSpell(item.spellId);
+    if(isInstantDeathSpellId(spell.id))throw Error("Esta magia por item aguarda homologação.");
     if(isSingleConditionSpellId(spell.id)&&!canTargetSingleConditionSpell(state,actor,state.combatants.find(c=>c.id===action.targetId)))
       throw Error("Ação ilegal para o estado atual ou bloqueada pelas regras de visão/terreno.");
     if (item.kind === "potion") {
@@ -12515,7 +12524,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       const seenItemKeys = new Set<string>();
       const pushConsumableActions = (item: CombatConsumable) => {
         const key = `${item.instanceId ?? ""}:${item.itemId}`;
-        if (seenItemKeys.has(key) || item.charges <= 0) return;
+        if (seenItemKeys.has(key) || item.charges <= 0 || (item.spellId&&isInstantDeathSpellId(canonicalizeSpellId(item.spellId)))) return;
         seenItemKeys.add(key);
         const base = {
           type: "use-item" as const,
@@ -12728,7 +12737,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       if(effect?.kind==="instant-death"){
         // Current HP, type or wards are never menu eligibility. The target can
         // also be an ally; the player's explicit choice is hostile.
-        for(const unit of state.combatants)if(canTargetInstantDeath(unit)&&combatDistanceFeet(state,actor,unit)<=rangeFeet&&
+        for(const unit of state.combatants)if(canTargetInstantDeathSpell(state,actor,unit)&&combatDistanceFeet(state,actor,unit)<=rangeFeet&&
           hasCombatantLineOfSight(state,actor,unit)&&hasCombatantLineOfEffect(state,actor,unit))actions.push({...baseFields,targetId:unit.id});
       }else if (def.target === "self") {
         if (!spellTargetEligibilityError(actor, actor, def, cl, { cureConversion, inflictConversion })) {
@@ -14687,6 +14696,9 @@ function applyActionImpl(
 
   const actor = currentActor(next);
   if (action.actorId !== actor.id) throw new Error("Não é o turno deste combatente");
+  if(action.spellId&&isInstantDeathSpellId(canonicalizeSpellId(action.spellId))&&
+     (action.type==="artifact-cast"||(action.type==="cast"&&!canTargetInstantDeathSpell(next,actor,next.combatants.find(c=>c.id===action.targetId)))))
+    throw Error("Ação ilegal para o estado atual ou bloqueada pelas regras de visão/terreno.");
   if ((action.type === "cast" || action.type === "artifact-cast") && action.spellId &&
       isSingleConditionSpellId(canonicalizeSpellId(action.spellId)) &&
       !canTargetSingleConditionSpell(next,actor,next.combatants.find(c=>c.id===action.targetId))) {
