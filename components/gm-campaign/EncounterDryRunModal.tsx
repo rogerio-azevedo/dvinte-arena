@@ -614,7 +614,7 @@ export function EncounterDryRunModal({
             {state.mode === "play" && !phone && (
               <ActionBar
                 key={projected.combat.fallImpactEnabled === true ? fallImpactScope.actionBarKey : undefined}
-                actor={ownPlayTurn ? projected.activeActor : null}
+                actor={state.mode==="play"&&projected.activeActor&&projected.controllableActorIds.has(projected.activeActor.id)?projected.activeActor:null}
                 fallImpactMap={projected.combat.fallImpactEnabled === true ? projected.combat.map : undefined}
                 onFallImpactPreview={fallImpactScope.onFallImpactPreview}
                 mode={tactical.effectiveMode}
@@ -1011,7 +1011,7 @@ export function EncounterDryRunModal({
                           {phone && (
                             <ActionBar
                               key={projected.combat.fallImpactEnabled === true ? fallImpactScope.actionBarKey : undefined}
-                              actor={ownPlayTurn ? projected.activeActor : null}
+                              actor={state.mode==="play"&&projected.activeActor&&projected.controllableActorIds.has(projected.activeActor.id)?projected.activeActor:null}
                               fallImpactMap={projected.combat.fallImpactEnabled === true ? projected.combat.map : undefined}
                               onFallImpactPreview={fallImpactScope.onFallImpactPreview}
                               mode={tactical.effectiveMode}

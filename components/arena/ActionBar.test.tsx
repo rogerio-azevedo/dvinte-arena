@@ -593,6 +593,45 @@ describe("ActionBar UX reorganization (desktop & mobile)", () => {
     expect(screen.queryByRole("dialog", { name: /Talentos e táticas/i })).toBeNull();
   });
 
+  test.each([false,true])("mantém Poderoso/Especialização com lista legal transitória vazia, autoriza somente valor exato (%s mobile)",phone=>{
+    const onAction=vi.fn<(action:CombatAction)=>void>();
+    const actor=makeCombatant({id:"stance-qa",name:"Guerreiro QA",team:"party",position:{x:3,y:3},hp:30,bab:5,abilities:{str:16,dex:12,con:14,int:14,wis:10,cha:10},feats:["power-attack","combat-expertise"],attacks:[greatsword]});
+    actor.powerAttack=2;actor.combatExpertise=2;
+    const combat=startCombat({seed:2,party:[actor],monsters:[makeGoblin()],map:openMap});
+    const live=combat.combatants.find(c=>c.id===actor.id)!;live.powerAttack=2;live.combatExpertise=2;
+    const legal=getLegalActions(combat,actor.id);
+    const view=(a:Combatant|null,actions:CombatAction[],disabled=false)=><ActionBar actor={a} legal={actions} mode="attack" spellId={null} hint="QA" disabled={disabled} phone={phone} onMode={()=>{}} onSpell={()=>{}} onAction={onAction}/>;
+    const {rerender}=render(view(live,legal));
+    fireEvent.click(screen.getByRole("button",{name:/Táticas.*P2\/E2/i}));
+    const drawer=screen.getByRole("dialog",{name:/Talentos e táticas/i});
+    fireEvent.click(within(drawer).getByRole("button",{name:/Aumentar Ataque Poderoso/i}));
+    expect(onAction).toHaveBeenLastCalledWith({type:"power-attack",actorId:actor.id,amount:3});
+    rerender(view(live,[],true));
+    expect(screen.getByRole("dialog",{name:/Talentos e táticas/i})).toBe(drawer);
+    expect(within(drawer).getByLabelText("Valor de Ataque Poderoso").textContent).toBe("2");
+    expect(within(drawer).getByLabelText("Valor de Especialização em Combate").textContent).toBe("2");
+    expect(screen.getByRole("button",{name:/Táticas.*P2\/E2/i})).toBeTruthy();
+    for(const name of ["Ataque Poderoso","Especialização em Combate"])for(const direction of ["Aumentar","Diminuir"]){
+      const button=within(drawer).getByRole("button",{name:`${direction} ${name}`});expect(button.hasAttribute("disabled")).toBe(true);fireEvent.click(button);
+    }
+    expect(onAction).toHaveBeenCalledTimes(1);
+    const confirmed={...live,powerAttack:3,combatExpertise:3};
+    // Only these two exact values are authorized (even if UI is not busy).
+    const restricted:CombatAction[]=[{type:"power-attack",actorId:actor.id,amount:2},{type:"combat-expertise",actorId:actor.id,amount:4}];
+    rerender(view(confirmed,restricted));
+    expect(screen.getByRole("dialog",{name:/Talentos e táticas/i})).toBe(drawer);
+    expect(within(drawer).getByLabelText("Valor de Ataque Poderoso").textContent).toBe("3");
+    expect(within(drawer).getByLabelText("Valor de Especialização em Combate").textContent).toBe("3");
+    expect(within(drawer).getByRole("button",{name:"Aumentar Ataque Poderoso"}).hasAttribute("disabled")).toBe(true);
+    expect(within(drawer).getByRole("button",{name:"Diminuir Especialização em Combate"}).hasAttribute("disabled")).toBe(true);
+    fireEvent.click(within(drawer).getByRole("button",{name:"Diminuir Ataque Poderoso"}));
+    fireEvent.click(within(drawer).getByRole("button",{name:"Aumentar Especialização em Combate"}));
+    expect(onAction.mock.calls.map(c=>c[0])).toEqual([{type:"power-attack",actorId:actor.id,amount:3},...restricted]);
+    rerender(view({...live,id:"other",feats:[],powerAttack:0,combatExpertise:0},[]));
+    expect(screen.queryByRole("dialog",{name:/Talentos e táticas/i})).toBeNull();
+    expect(screen.queryByRole("button",{name:/Táticas/i})).toBeNull();
+  });
+
   test("disables Mover and Passo 1,5 m when prone, keeps Atacar enabled for melee (-4) and disables Atacar for bows", () => {
     const onMode = vi.fn();
     const onAction = vi.fn<(action: CombatAction) => void>();

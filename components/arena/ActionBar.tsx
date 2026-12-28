@@ -30,7 +30,7 @@ import {
   ENERGY_PROTECTION_TYPES,
   spellImmunityMaxCount,
 } from "@/lib/rules/spells/p1a-rules";
-import { stanceCap } from "@/lib/rules/combat/feats";
+import { hasFeat, stanceCap } from "@/lib/rules/combat/feats";
 import {
   getWarlockInvocation,
   hellfireBlastExtraDice,
@@ -466,6 +466,7 @@ function StanceStepper({
   value,
   max,
   canIncrease,
+  canDecrease,
   disabled,
   phone,
   onChange,
@@ -475,6 +476,7 @@ function StanceStepper({
   value: number;
   max: number;
   canIncrease: boolean;
+  canDecrease: boolean;
   disabled: boolean;
   phone: boolean;
   onChange: (next: number) => void;
@@ -497,8 +499,8 @@ function StanceStepper({
         <button
           type="button"
           aria-label={`Diminuir ${name}`}
-          disabled={disabled || value <= 0}
-          onClick={() => onChange(Math.max(0, value - 1))}
+          disabled={disabled || !canDecrease || value <= 0}
+          onClick={() => onChange(Math.max(0,Math.min(max,value - 1)))}
           className={`${btnSize} rounded-lg bg-[#3a2a1c] font-semibold text-[#f3e6d0] hover:bg-[#4c3826] disabled:cursor-not-allowed disabled:opacity-40`}
         >
           −
@@ -915,8 +917,10 @@ export function ActionBar({
     attackSequence?.active && attackSequence.remainingCount <= 1
       ? rawAttackChoices.filter((choice) => choice.id === "normal")
       : rawAttackChoices;
-  const powerNow = actor?.powerAttack ?? 0;
-  const expertiseNow = actor?.combatExpertise ?? 0;
+  const hasPowerAttack = Boolean(actor && hasFeat(actor,"power-attack"));
+  const hasCombatExpertise = Boolean(actor && hasFeat(actor,"combat-expertise"));
+  const powerNow = hasPowerAttack ? actor?.powerAttack ?? 0 : 0;
+  const expertiseNow = hasCombatExpertise ? actor?.combatExpertise ?? 0 : 0;
   const powerMax = actor ? effectiveBab(actor) : 0;
   const expertiseMax = actor ? stanceCap(effectiveBab(actor)) : 0;
   const canDefensive = legal.some((action) => action.type === "cast" && action.defensive);
@@ -928,8 +932,9 @@ export function ActionBar({
   const powerTwoHanded = meleeAttacks.some((attack) => !attack.light && attack.twoHanded);
   const expertiseEligible = meleeAttacks.length > 0;
 
-  const hasPowerAttack = Boolean(actor && can("power-attack"));
-  const hasCombatExpertise = Boolean(actor && can("combat-expertise"));
+  // Presence follows the effective actor/feat; legal actions only authorize a change.
+  const stanceAction=(type:"power-attack"|"combat-expertise",amount:number)=>legal.find(a=>a.type===type&&a.actorId===actor?.id&&a.amount===amount);
+  const changeStance=(type:"power-attack"|"combat-expertise",amount:number)=>{const action=stanceAction(type,amount);if(!disabled&&action)onAction(action);};
   const hasClassAbilities = Boolean(
     actor &&
       (can("rage") ||
@@ -1286,52 +1291,44 @@ export function ActionBar({
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#d4a054]">
             Talentos de postura
           </p>
-          {hasPowerAttack &&
-            (powerAttackEligible || powerNow > 0 ? (
+          {hasPowerAttack && (
               <StanceStepper
                 name="Ataque Poderoso"
                 subtitle={
                   !powerAttackEligible
-                    ? "Arma atual não ganha dano · zere para remover"
+                    ? powerNow>0?"Arma atual não ganha dano · zere para remover":"Requer arma corpo a corpo não leve"
                     : powerNow > 0
                       ? `−${powerNow} ataque · +${powerNow * (powerTwoHanded ? 2 : 1)} dano${powerTwoHanded ? " (2 mãos)" : ""}`
                       : `Troca ataque por dano corpo a corpo (até ${powerMax})`
                 }
                 value={powerNow}
                 max={powerMax}
-                canIncrease={powerAttackEligible}
+                canIncrease={powerAttackEligible&&Boolean(stanceAction("power-attack",Math.min(powerMax,powerNow+1)))}
+                canDecrease={Boolean(stanceAction("power-attack",Math.max(0,Math.min(powerMax,powerNow-1))))}
                 disabled={disabled}
                 phone={phone}
-                onChange={(amount) => onAction({ type: "power-attack", actorId: actor.id, amount })}
+                onChange={(amount) => changeStance("power-attack",amount)}
               />
-            ) : (
-              <div className="rounded-xl border border-[#d4a054]/10 bg-[#1f1610] px-3 py-2 text-xs text-[#9c8870]">
-                <span className="font-medium text-[#cbb89f]">Ataque Poderoso</span> · requer arma corpo a corpo não leve
-              </div>
-            ))}
-          {hasCombatExpertise &&
-            (expertiseEligible || expertiseNow > 0 ? (
+          )}
+          {hasCombatExpertise && (
               <StanceStepper
                 name="Especialização em Combate"
                 subtitle={
                   !expertiseEligible
-                    ? "Arma atual à distância · zere para remover"
+                    ? expertiseNow>0?"Arma atual à distância · zere para remover":"Requer arma corpo a corpo"
                     : expertiseNow > 0
                       ? `−${expertiseNow} ataque · +${expertiseNow} CA`
                       : `Troca ataque corpo a corpo por CA (até ${expertiseMax})`
                 }
                 value={expertiseNow}
                 max={expertiseMax}
-                canIncrease={expertiseEligible}
+                canIncrease={expertiseEligible&&Boolean(stanceAction("combat-expertise",Math.min(expertiseMax,expertiseNow+1)))}
+                canDecrease={Boolean(stanceAction("combat-expertise",Math.max(0,Math.min(expertiseMax,expertiseNow-1))))}
                 disabled={disabled}
                 phone={phone}
-                onChange={(amount) => onAction({ type: "combat-expertise", actorId: actor.id, amount })}
+                onChange={(amount) => changeStance("combat-expertise",amount)}
               />
-            ) : (
-              <div className="rounded-xl border border-[#d4a054]/10 bg-[#1f1610] px-3 py-2 text-xs text-[#9c8870]">
-                <span className="font-medium text-[#cbb89f]">Especialização em Combate</span> · requer arma corpo a corpo
-              </div>
-            ))}
+          )}
         </section>
       )}
 

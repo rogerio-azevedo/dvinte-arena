@@ -1374,7 +1374,7 @@ export function ArenaClient({
 
   const actionBar = (
     <ActionBar
-      actor={ownTurn ? actor : null}
+      actor={actor&&canControl(actor.id)?actor:null}
       fallImpactMap={combat.fallImpactEnabled === true ? combat.map : undefined}
       onFallImpactPreview={setFallImpactPreview}
       mode={effectiveMode}

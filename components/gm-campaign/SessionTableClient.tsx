@@ -1089,20 +1089,12 @@ function SessionTableLive({
   const activeActorPeerLease = activeActor
     ? (peerLeaseByCombatantId.get(activeActor.id) ?? null)
     : null;
-  const ownCombatTurn = Boolean(
-    encounter &&
-      !paused &&
-      !blockingRolls &&
-      activeActor &&
-      !pendingAoo &&
-      !pendingHellfireShield &&
-      (isGmUi
+  const ownsCurrentActor=Boolean(encounter&&activeActor&&(isGmUi
         ? isActorNonPlayer || activeActorLease?.controller === "gm_manual"
         : activeActorPeerLease
           ? activeActorPeerLease.recipientUserId === snapshot.you
-          : activeActor.ownerId === snapshot.you) &&
-      legalActions.length > 0,
-  );
+          : activeActor.ownerId === snapshot.you));
+  const ownCombatTurn = Boolean(ownsCurrentActor&&!paused&&!blockingRolls&&!pendingAoo&&!pendingHellfireShield&&legalActions.length>0);
 
   useEffect(() => {
     if (!leaseModalTarget || !isGmUi) return;
@@ -1985,7 +1977,7 @@ function SessionTableLive({
   const combatActionBar = encounter ? (
     <ActionBar
       key={encounter.combat.fallImpactEnabled === true ? fallImpactScope.actionBarKey : undefined}
-      actor={ownCombatTurn ? activeActor : null}
+      actor={ownsCurrentActor ? activeActor : null}
       fallImpactMap={encounter.combat.fallImpactEnabled === true ? encounter.combat.map : undefined}
       onFallImpactPreview={fallImpactScope.onFallImpactPreview}
       mode={tactical.effectiveMode}
