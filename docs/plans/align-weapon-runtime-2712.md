@@ -179,8 +179,11 @@ flag OFF rejeita; opt-in; dono conjura uma vez/retry, GM/colega e
 aplicação direta sem prova rejeitam; sobra 774s após rodada legítima;
 encerramento e segundo encontro sem opt-in retêm 774s e único C2 gasto;
 ataque real supera RD Bem sem dano Sagrado; revalidação rejeita recibo
-de outro contexto e saldo restaurado; ficha global intacta. Chrome
-real ainda em validação com runner separado.
+de outro contexto e saldo restaurado; ficha global intacta. Chrome real 1280/390: 2/2, opt-in pela aba Mestre, escolhas arma/C2/Bem
+na UI real do dono, débito, retry/reload com 130 rodadas, aliado sem controle
+ou recibo; sem pageerror ou overflow. Inspeção visual desktop/mobile aprovada.
+Runner scripts/qa-align-weapon-mesa-browser-2812.mjs; evidência sintética
+/tmp/dvinte-align-browser.wq5jda/screens/; serviços descartáveis encerrados.
 
 Limites: sem conjuração na exploração (B2-A/B), transferência, munição,
 terceiros, foco individualizado, ameaça/AoO, reforço durante encontro
