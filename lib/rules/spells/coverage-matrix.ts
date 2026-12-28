@@ -305,7 +305,7 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
   "finger-of-death":"Morte instantânea ou 3d6+NC (máx. +25) em Fortitude bem-sucedida, RM e proteção contra morte. Motor comum com P3.",
   "power-word-kill":"Limiar de PV atuais validado somente na resolução após RM, sem TR; proteção contra morte e mental. Motor comum.",
   "vigorous-circle": "Suplemento SpC p.229: escolha explícita de vivos aliados, RM inofensiva, cura acelerada por turno, sem acumular; natureza de fome/sede/asfixia e construto vivo exige arbitragem. Consulta até QA real.",
-  "find-traps": "P8: bônus de intuição somente em Procurar armadilha marcada no catálogo de Story; não destreza, desarme ou detecção genérica. Mesa GM depende de contexto de perícia; Consulta até QA real.",
+  "find-traps": "P8: bônus de intuição em Procurar armadilha marcada no catálogo Story; piloto Mesa GM com pré-buff pessoal e pedido individual de Procurar confirmado pelo Mestre na cena tática (CD/resultado secretos). Sem detecção automática, desarme ou Procurar genérico; Consulta até QA real da nova superfície.",
   regenerate: "P8 runtime: 3 rodadas completas consecutivas, cura 4d8+NC (máx. +35), contusão, fadiga e exaustão de aliado vivo. Anatomia depende de arbitragem; Consulta até QA real.",
   "waves-of-exhaustion":
     "P7 runtime: cone 18 m, energia negativa, RM sem TR, afeta todos exceto conjurador, exaustão instantânea não dissipável; sem acumular fadiga e exaustão. Recuperação por descanso/cura. Consulta até QA real.",

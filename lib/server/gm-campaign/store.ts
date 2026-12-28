@@ -73,6 +73,7 @@ import {
   reconcileCombatConsumablesOnBuild,
   reconcileSessionSceneParty,
   resolveAdHocCheck,
+  publicTrapSearchCheck,
   resolveCombatActionWithFogBump,
   resumeRunClock,
   spawnImprovisedNpcsInScene,
@@ -2302,6 +2303,7 @@ export async function expireGmSessionPendingRollsIfDue(
             seed: randomInt(1, 2147483647),
             combat: activeRunRow?.data.combat ?? null,
             heroes: allHeroes,
+            trapSearchVerified:req.trapSearch===true&&sess.phase==="scene"&&!activeRunRow,
           });
           if (req.mode === "save" && resolved.appliedDamage && resolved.appliedDamage > 0) {
             const hero = allHeroes.find((h) => h.heroId === hid);
@@ -2328,14 +2330,16 @@ export async function expireGmSessionPendingRollsIfDue(
           }
           req.fulfilledHeroIds.push(hid);
           const fallbackTag = formatFallbackNoticePt(DEFAULT_INTERACTIVE_ROLL_TIMEOUT_MS);
+          const publicResult=req.trapSearch?publicTrapSearchCheck(resolved):resolved;
+          if(req.trapSearch)await appendEvent(tx,{campaignId,sessionId,visibility:"gm-secret",kind:"check",summary:`${resolved.summary} [${fallbackTag}]`,payload:{check:resolved.outcome,requestId:req.id,resolutionSource:"timeout",fallbackNoticePt:fallbackTag}});
           await appendEvent(tx, {
             campaignId,
             sessionId,
             visibility: "public",
             kind: "check",
-            summary: `${resolved.summary} [${fallbackTag}]`,
+            summary: `${publicResult.summary} [${fallbackTag}]`,
             payload: {
-              check: resolved.outcome,
+              check: publicResult.outcome,
               requestId: req.id,
               resolutionSource: "timeout",
               fallbackNoticePt: fallbackTag,
@@ -6770,6 +6774,14 @@ export async function executeGmSessionCommand(
         if (cmd.mode === "skill" && !cmd.skillId) {
           throw new GmCampaignError("Informe a perícia do teste.", 400);
         }
+        // An explicit GM context, never trap existence/identity in the player payload.
+        if(cmd.trapSearch===true){
+          if(cmd.mode!=="skill"||cmd.skillId!=="search"||cmd.showDcToPlayers||cmd.failDamage||cmd.targetHeroIds==="all"||cmd.targetHeroIds.length!==1||
+            sess.phase!=="scene"||activeRunRow||nextScene.sceneMode==="theater")throw new GmCampaignError("Procurar armadilhas exige teste individual de Procurar em exploração tática, com CD secreta.",400);
+          const targetId=cmd.targetHeroIds[0]!;
+          const placement=nextScene.sceneState.placements[targetId];
+          if(!effectiveHeroes.some(h=>h.heroId===targetId)||!placement||placement.stance==="sleeping")throw new GmCampaignError("Herói indisponível para Procurar.",400);
+        }
         const timerMode = camp.settings?.rollTimerMode ?? "timed-10s";
         const req: GmPendingCheckRequest = {
           id: `req-${randomUUID().slice(0, 8)}`,
@@ -6779,7 +6791,8 @@ export async function executeGmSessionCommand(
           dc: cmd.dc,
           ...(cmd.showDcToPlayers ? { showDcToPlayers: true } : {}),
           ...(cmd.failDamage && cmd.failDamage > 0 ? { failDamage: cmd.failDamage } : {}),
-          label: cmd.label,
+          label: cmd.trapSearch ? "Procurar armadilhas" : cmd.label,
+          ...(cmd.trapSearch ? {trapSearch:true as const} : {}),
           targetHeroIds: cmd.targetHeroIds,
           fulfilledHeroIds: [],
           createdAt: nowIso,
@@ -6809,7 +6822,7 @@ export async function executeGmSessionCommand(
           visibility: "public",
           kind: "scene",
           actorUserId: userId,
-          summary: `Mestre pediu teste de ${checkKindLabel} (${cmd.label}) para ${targetLabel}${cmd.showDcToPlayers ? ` · CD ${cmd.dc}` : ""}.`,
+          summary: `Mestre pediu teste de ${checkKindLabel} (${req.label}) para ${targetLabel}${req.showDcToPlayers ? ` · CD ${req.dc}` : ""}.`,
           payload: { requestId: req.id },
         });
         extraReceipt = { requestId: req.id };
@@ -6901,6 +6914,7 @@ export async function executeGmSessionCommand(
           seed: randomInt(1, 2147483647),
           combat: activeRunRow?.data.combat ?? null,
           heroes,
+          trapSearchVerified:req.trapSearch===true&&sess.phase==="scene"&&!activeRunRow,
         });
 
         // Aplica dano de falha se configurado
@@ -6951,7 +6965,7 @@ export async function executeGmSessionCommand(
                 );
             }
           }
-        } else if (activeRunRow) {
+        } else if (activeRunRow&&!req.trapSearch) {
           const run = structuredClone(activeRunRow.data);
           run.combat.log.push({
             type: req.mode === "save" ? "save" : "skill",
@@ -6983,16 +6997,18 @@ export async function executeGmSessionCommand(
         }
         nextScene.pendingCheckRequests = requests;
 
+        const publicResult=req.trapSearch?publicTrapSearchCheck(resolved):resolved;
+        if(req.trapSearch)await appendEvent(tx,{campaignId,sessionId,visibility:"gm-secret",kind:"check",actorUserId:userId,summary:resolved.summary,payload:{check:resolved.outcome,requestId:req.id}});
         await appendEvent(tx, {
           campaignId,
           sessionId,
           visibility: "public",
           kind: "check",
           actorUserId: userId,
-          summary: resolved.summary,
-          payload: { check: resolved.outcome, requestId: req.id },
+          summary: publicResult.summary,
+          payload: { check: publicResult.outcome, requestId: req.id },
         });
-        extraReceipt = { check: resolved.outcome, summary: resolved.summary };
+        extraReceipt = { check: publicResult.outcome, summary: publicResult.summary };
         break;
       }
 

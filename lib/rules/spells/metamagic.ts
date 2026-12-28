@@ -95,6 +95,8 @@ const SCENE_BUFFS = new Set([
   "entropic-shield", "protection-from-chaos", "protection-from-good", "protection-from-law",
   "magic-circle-against-chaos", "magic-circle-against-good", "magic-circle-against-law",
   "spell-immunity-greater", "mind-blank",
+  // P8: pessoal, bônus somente em Procurar armadilhas com contexto explícito do Mestre.
+  "find-traps",
 ]);
 
 export function validateSceneBuffEntry(actor: Combatant, entry: CombatPreparedSpellEntry | undefined, surface: "story" | "gm" = "gm"): string | null {

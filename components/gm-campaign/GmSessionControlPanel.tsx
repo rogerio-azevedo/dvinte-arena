@@ -226,6 +226,9 @@ export function GmSessionControlPanel({
   const [checkVisibility, setCheckVisibility] = useState<"public" | "gm-secret">("public");
   const [requestTargetScope, setRequestTargetScope] = useState<"all" | "single">("all");
   const [requestShowDc, setRequestShowDc] = useState(false);
+  const [requestTrapSearch,setRequestTrapSearch]=useState(false);
+  const canRequestTrapSearch=checkMode==="skill"&&skillId==="search"&&requestTargetScope==="single"&&snapshot.phase==="scene"&&!snapshot.encounter&&snapshot.scene.sceneMode!=="theater";
+  const trapSearchRequest=canRequestTrapSearch&&requestTrapSearch;
 
   // Handout / Retrato de NPC state
   const [selectedHandoutId, setSelectedHandoutId] = useState("");
@@ -1569,13 +1572,18 @@ export function GmSessionControlPanel({
                 <label className="flex items-center gap-1.5 text-[11px] text-[#b9a48a]">
                   <input
                     type="checkbox"
-                    checked={requestShowDc}
+                    checked={!trapSearchRequest&&requestShowDc}
+                    disabled={trapSearchRequest}
                     onChange={(e) => setRequestShowDc(e.target.checked)}
                     className="accent-[#c45c26]"
                   />
                   Mostrar CD
                 </label>
               </div>
+              {canRequestTrapSearch&&<label className="flex gap-2 text-[11px] text-[#b9a48a]">
+                <input type="checkbox" checked={trapSearchRequest} onChange={e=>setRequestTrapSearch(e.target.checked)} className="accent-[#c45c26]"/>
+                Procurar armadilhas (o Mestre confirma o contexto; CD e resultado ficam secretos). Aplica Encontrar Armadilhas se vigente.
+              </label>}
               <button
                 type="button"
                 disabled={
@@ -1583,19 +1591,21 @@ export function GmSessionControlPanel({
                   (requestTargetScope === "single" &&
                     !partyMembersWithHero.some((m) => m.heroId === effectiveCheckTarget))
                 }
-                onClick={() =>
+                onClick={() => {
                   void onSend({
                     type: "gm_request_check",
                     mode: checkMode,
                     ...(checkMode === "save" ? { saveType } : { skillId }),
                     dc: checkDc,
-                    showDcToPlayers: requestShowDc,
+                    showDcToPlayers: trapSearchRequest?false:requestShowDc,
+                    ...(trapSearchRequest?{trapSearch:true as const}:{}),
                     ...(checkMode === "save" && failDamage > 0 ? { failDamage } : {}),
-                    label: checkLabel.trim() || (checkMode === "save" ? "Resistência" : "Perícia"),
+                    label: trapSearchRequest?"Procurar armadilhas":checkLabel.trim() || (checkMode === "save" ? "Resistência" : "Perícia"),
                     targetHeroIds:
                       requestTargetScope === "all" ? "all" : [effectiveCheckTarget],
-                  })
-                }
+                  });
+                  setRequestTrapSearch(false);
+                }}
                 className="w-full rounded-lg border border-[#d4a054]/60 bg-[#2a1d12] px-3 py-2 text-xs font-semibold text-[#f0c36a] hover:bg-[#3a2818] disabled:opacity-50"
               >
                 Enviar pedido de teste à mesa

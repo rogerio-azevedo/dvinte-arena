@@ -653,6 +653,7 @@ export const gmSessionCommandSchema = z.discriminatedUnion("type", [
     mode: z.enum(["save", "skill"]),
     saveType: z.enum(["fort", "ref", "will"]).optional(),
     skillId: z.string().trim().min(1).max(40).optional(),
+    trapSearch: z.literal(true).optional(),
     dc: z.number().int().min(1).max(50),
     showDcToPlayers: z.boolean().default(false),
     failDamage: z.number().int().min(0).max(500).optional(),

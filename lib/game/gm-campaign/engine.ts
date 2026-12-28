@@ -1,3 +1,4 @@
+import { trapSearchInsight } from "@/lib/rules/spells/p8-utility";
 import { hideWardBlocksObserver, hasPotentialHideWardTarget } from "@/lib/rules/spells/hide-from-undead/runtime";
 import { sanitizeDragonshapeChargeLedger } from "@/lib/rules/armor-dragonshape";
 import {detachConditionClocks} from "@/lib/rules/condition-clock";
@@ -25,6 +26,7 @@ import {
 } from "@/lib/rules/companions";
 import {
   addCondition,
+  canAct,
   isOutOfFight,
   recoverVitalsNonlethalHourly,
   removeCondition,
@@ -1782,6 +1784,8 @@ export function resolveAdHocCheck(input: {
   seed: number;
   combat?: CombatState | null;
   heroes: readonly GmHeroMemberView[];
+  /** Only the authenticated GM request settlement supplies this, never a client check. */
+  trapSearchVerified?: boolean;
 }): GmAdHocCheckResult {
   const rng = createRng(input.seed);
   const { check } = input;
@@ -1877,7 +1881,15 @@ export function resolveAdHocCheck(input: {
   // Skill check
   const summary = heroTarget ? summarizeBuild(heroTarget.build) : null;
   const skill = summary ? findSkillLine(summary.skills, check.skillId) : undefined;
-  const bonus = skill?.total ?? 0;
+  // A generic Search, Disable Device or any combat check never receives this insight.
+  // An active AMF elsewhere in exploration lacks a reliable spatial aura proof here;
+  // fail closed rather than assuming the spell penetrates it.
+  const finiteActive=(e:ActiveEffect)=> e.remainingSeconds!==undefined&&e.remainingSeconds!==null ? e.remainingSeconds>0 : (e.remainingRounds??0)>0;
+  const amfUnverified=input.heroes.some(h=>h.vitals.activeEffects?.some(e=>finiteActive(e)&&(e.antimagicFieldRadiusFeet??0)>0));
+  const insight=input.trapSearchVerified===true&&check.skillId==="search"&&!input.combat&&heroTarget&&canAct(combatant)&&!amfUnverified
+    ? Math.max(0,...(combatant.activeEffects??[]).filter(e=>e.effectSpecId==="spell:find-traps"&&e.sourceActorId===combatant.id&&finiteActive(e)&&e.visibility!=="gm-only"&&!e.hiddenFromPlayers&&Number.isSafeInteger(e.casterLevel)&&e.casterLevel!>0).map(e=>trapSearchInsight(e.casterLevel!)??0)) : 0;
+  const baseBonus=skill?.total??0;
+  const bonus = baseBonus+insight;
   const skillName = skill?.name ?? check.skillId;
   const d20 = rollD20(rng);
   const total = d20 + bonus;
@@ -1891,7 +1903,7 @@ export function resolveAdHocCheck(input: {
     sourceLabel: `${check.sourceLabel} (${skillName})`,
     dice: [{ sides: 20, value: d20 }],
     bonus,
-    modifiers: [{ label: skillName, value: bonus }],
+    modifiers: [{ label: skillName, value: baseBonus },...(insight>0?[{label:"Encontrar Armadilhas (intuição)",value:insight}]:[])],
     total,
     ...(hasDc ? { dc: check.dc } : {}),
     status: passed ? "success" : "fail",
@@ -1904,6 +1916,13 @@ export function resolveAdHocCheck(input: {
       ? `${combatant.name} — ${check.sourceLabel} (${skillName}): d20 ${d20} ${bonus >= 0 ? "+" : ""}${bonus} = ${total} vs CD ${check.dc} (${passed ? "Sucesso" : "Falha"})`
       : `${combatant.name} — ${check.sourceLabel} (${skillName}): d20 ${d20} ${bonus >= 0 ? "+" : ""}${bonus} = ${total}`,
   };
+}
+
+/** A GM trap-search request never reveals a hidden DC or success/failure to the player.
+ * The GM retains the full authoritative result in a separate secret event. */
+export function publicTrapSearchCheck(result:GmAdHocCheckResult):GmAdHocCheckResult {
+  const outcome:CheckOutcome={...result.outcome,sourceLabel:"Procurar armadilhas",dc:undefined,status:"no-check",appliedSummary:"Mestre avalia o resultado"};
+  return {outcome,summary:`Procurar armadilhas: total ${outcome.total}. Mestre avalia o resultado.`};
 }
 
 // =========================================================================
