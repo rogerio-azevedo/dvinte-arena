@@ -1,6 +1,7 @@
 import { combatantFromBuild, findSkillLine, summarizeBuild } from "@/lib/game/build-character";
 import { advanceHeroVitalsGameTime, initialHeroVitals } from "@/lib/game/gm-campaign/engine";
 import { abilityModifier } from "@/lib/rules/character";
+import { effectiveSpellCasterLevel } from "@/lib/rules/combat/spell-cast-metrics";
 import { canAct, hasCondition } from "@/lib/rules/conditions";
 import { createRng, rollD20 } from "@/lib/rules/dice";
 import { EFFECT_ROUND_SECONDS } from "@/lib/rules/effect-duration";
@@ -17,6 +18,8 @@ import {
   createHostConfirmedCastOrigin,
   createServerAuthorizedDetectMagicSlice,
   createServerAuthorizedInscription,
+  createServerAuthorizedPoisonTarget,
+  type DetectPoisonResult,
   dispatchR1UtilityProposal,
   type DetectMagicAuthorizedCandidate,
   type DetectMagicResult,
@@ -886,7 +889,7 @@ export function listExplorationUtilitySpellOptions(
   const gate = canUseExplorationUtilitySpells(save, heroId);
   const out: ExplorationUtilityPreparedOption[] = [];
 
-  for (const spellId of ["detect-magic", "read-magic", "purify-food-and-drink"] as const) {
+  for (const spellId of ["detect-magic", "read-magic", "purify-food-and-drink", "detect-poison"] as const) {
     const spec = R1_UTILITY_SPELLS[spellId];
     const ctx = buildStoryCasterContext({
       save,
@@ -896,8 +899,10 @@ export function listExplorationUtilitySpellOptions(
     });
     if (!ctx.ok) continue;
     const cc = ctx.resolved.casterContext;
+    if (spellId === "detect-poison" && (cc.castingOrigin !== "prepared" || cc.isDomainSlot || cc.preparedCircle !== spec.levelsByList[cc.casterClassList])) continue;
     let eligible = gate.allowed;
     let blockedReasonPt = gate.allowed ? undefined : gate.reasonPt;
+    if (spellId === "detect-poison" && save.dynamicCamp) { eligible=false; blockedReasonPt="Piloto indisponível no acampamento dinâmico."; }
 
     if (eligible && spellId === "read-magic" && !cc.components.hasCrystalOrMineralPrismFocus) {
       eligible = false;
@@ -1892,6 +1897,78 @@ export function recordAuthoritativeOwnSupplyContamination(
   };
 }
 
+/** Piloto R1 somente com ocorrência preparada normal e fato autoritativo de suprimento.
+ * Diagnostica presença/ausência, não identifica substância ou infere veneno por falta de dados.
+ * O journal de proprietário é a única projeção do resultado; o ledger comum é genérico. */
+export function castExplorationDetectPoison(
+  save: CampaignSaveV1,
+  cmd: { heroId: string; preparedEntryId: string; targetId: string },
+  timestamp?: string,
+): { save: CampaignSaveV1; result: DetectPoisonResult } {
+  rejectForgedClientCoordinates(cmd);
+  const ts=nowIso(timestamp), gate=canUseExplorationUtilitySpells(save,cmd.heroId);
+  if(!gate.allowed||save.dynamicCamp) throw new Error(gate.reasonPt ?? "Detectar Veneno indisponível.");
+  if(!cmd.preparedEntryId || !cmd.targetId) throw new Error("Selecione preparo e suprimento.");
+  const hero=save.party.find(m=>m.id===cmd.heroId)!;
+  const {exploration,utility}=ensureExplorationWithUtility(save);
+  const {locationKey}=resolveCurrentSceneProfile(save);
+  const effectiveLocationKey=locationKey??`${save.activeChapterId}:scene`;
+  const clock=readOfficialAuthoritativeClock(save)!;
+  const hostRevision=save.revision;
+  const built=buildStoryCasterContext({save,hero,spellId:"detect-poison",hostRevision,preparedEntryId:cmd.preparedEntryId});
+  if(!built.ok) throw new Error(built.reasonPt);
+  const unit=combatantFromBuild(hero,{x:2,y:2});
+  applyStoryHeroVitalsToCombatant(unit,save.partyVitals?.[hero.id],{journeyResourcesVersion:save.journeyResourcesVersion??JOURNEY_RESOURCES_VERSION});
+  const entry=unit.preparedEntries?.find(e=>e.entryId===cmd.preparedEntryId);
+  const progression=unit.casterProgressions?.find(p=>p.listId===entry?.progressionId);
+  if(!entry||entry.viaAnyspell||entry.preparedMetamagic||!progression?.casterLevel||
+    (unit.activeTransformation&&unit.activeTransformation.sourceKind!=="wild-shape"))throw new Error("Origem do preparo ou forma não homologada.");
+  const cc={...built.resolved.casterContext,casterLevel:effectiveSpellCasterLevel(unit,progression.casterLevel)};
+  const spec=R1_UTILITY_SPELLS["detect-poison"];
+  if(cc.castingOrigin!=="prepared"||cc.isDomainSlot||cc.metamagicFeats?.length||cc.preparedCircle!==spec.levelsByList[cc.casterClassList])
+    throw new Error("Piloto exige preparo normal no círculo nativo da lista.");
+  const supply=findAuthorizedPurifySupplyForHero(save,hero,cmd.targetId);
+  // IDs alheios/inexistentes recebem a mesma recusa, sem serializar fatos internos.
+  if(!supply||!Number.isFinite(supply.distanceFeet)||supply.distanceFeet<0||!supply.hasLineOfEffect)
+    throw new Error("Suprimento inacessível ou sem alcance verificável.");
+  const own=supply.sourceKind==="private-own-inventory";
+  const key=own ? `${hero.id}::${supply.targetId}` : `${effectiveLocationKey}::${supply.targetId}`;
+  const ownFact=own ? utility.contaminatedOwnSuppliesByKey?.[key] : undefined;
+  const ownFactVerified=Boolean(ownFact&&ownFact.ownerHeroId===hero.id&&ownFact.ownerUserId===hero.ownerId&&
+    supply.targetId.startsWith(`own-supply:${hero.id}:`)&&supply.quantity===1);
+  const sceneFactVerified=!own&&supply.modelPresent&&supply.attendance==="unattended-nonmagical";
+  const purified=utility.purifiedTargetsByKey[key];
+  const knownCleanScene=sceneFactVerified&&purified?.outcomeKind==="purified"&&purified.remainingUntreatedCubicFeet===0;
+  // Uma porção explicitamente envenenada ou purificação integral da cena prova um fato;
+  // "contaminado", item limpo/desconhecido, recipiente ritual ou mochila sem identidade não provam ausência.
+  const facts=ownFactVerified?ownFact!.contaminations:sceneFactVerified?supply.contaminations:undefined;
+  const poisonPresent=knownCleanScene?false:facts?.includes("poisoned")?true:facts?.length===0?false:undefined;
+  const castId=`cast:dp:${hero.id}:${utility.actionSeq+1}`;
+  // The journey ledger and its settled keys are mirrored to every player. Use
+  // only authoritative transaction coordinates, never the private target or
+  // raw preparation/command payload. Revision + monotonic sequence distinguish
+  // accepted transitions; exact prepared-entry spending rejects a repeated cast.
+  const commandKey=`dp-cast:${save.revision}:${utility.actionSeq+1}`;
+  const proposal=dispatchR1UtilityProposal({kind:"detect-poison:resolve",input:{
+    commandId:commandKey,castId,contextVersion:save.revision,hostRevision,caster:cc,clock,
+    target:createServerAuthorizedPoisonTarget({targetId:supply.targetId,labelPt:supply.labelPt,targetKind:"object",accessScope:"authorized-target",
+      hasPoisonMetadata:poisonPresent!==undefined,isPoisonedOrPoisonous:poisonPresent,distanceFeet:supply.distanceFeet,hasLineOfEffect:supply.hasLineOfEffect}),
+    identifyPreference:"none",
+  }}) as DetectPoisonResult;
+  if(proposal.status==="rejected"||proposal.status==="awaiting-rolls")throw new Error("Conjuração de Detectar Veneno recusada.");
+  const resolved=proposal.status==="resolved"&&proposal.slotCostDelta===1&&proposal.castFinalized;
+  if(!resolved&&proposal.status!=="gm-adjudication-required")throw new Error("Resolução de Detectar Veneno não verificada.");
+  if(resolved) appendUtilityJournal(utility,[{id:`jrn:${castId}`,castId,spellId:"detect-poison",actorHeroId:hero.id,actorName:hero.name,
+    ...(hero.ownerId?{ownerUserId:hero.ownerId}:{}),audience:"player",kind:"detect-poison-resolved",summaryPt:proposal.playerView.summaryPt,
+    atGameSeconds:clock.gameSeconds+EFFECT_ROUND_SECONDS,createdAt:ts}]);
+  else appendManualAdjudication(utility,{id:`adj:${castId}`,castId,spellId:"detect-poison",actorHeroId:hero.id,
+    ...(hero.ownerId?{ownerUserId:hero.ownerId}:{}),locationKey:effectiveLocationKey,atGameSeconds:clock.gameSeconds,createdAt:ts,
+    adjudications:[...proposal.adjudications],playerNoticePt:proposal.playerView.summaryPt});
+  return {save:commitAtomicUtilityTransition({save,exploration,hero,spellId:"detect-poison",debit:built.resolved.debit,
+    slotCostDelta:resolved?1:0,elapsedDeltaSeconds:resolved?EFFECT_ROUND_SECONDS:0,
+    ledgerSummaryPt:resolved?`${hero.name} conjurou Detectar Veneno.`:`${hero.name}: Detectar Veneno aguarda adjudicação (sem gasto de espaço).`,commandKey,timestamp:ts}),result:proposal};
+}
+
 /**
  * Executa Purificar Alimentos e Bebidas sobre suprimentos reais da cena ou inventário próprio.
  * Jamais cria/simula inventário, jamais inventa contaminação para água/comida limpa ou desconhecida,
@@ -2277,6 +2354,7 @@ export function resolveExplorationUtilityRoll(
     utility.resolvedRolls = [...utility.resolvedRolls, archived].slice(-MAX_UTILITY_RESOLVED_ROLLS);
   };
 
+  if(binding.spellId==="detect-poison")throw new Error("Piloto Detectar Veneno não usa continuação de rolagem.");
   if (binding.spellId === "detect-magic") {
     const session = Object.values(utility.activeDetectMagicByHero).find(
       (s) => s.castId === binding.castId,

@@ -337,6 +337,11 @@ const command = z.discriminatedUnion("type", [
     allowPartialVolume: z.boolean().optional(),
   }),
   z.strictObject({
+    type: z.literal("utility-detect-poison"),
+    preparedEntryId: revisionToken,
+    targetId: revisionToken,
+  }),
+  z.strictObject({
     type: z.literal("utility-resolve-roll"),
     rollRequestId: z.string().regex(/^[a-zA-Z0-9_.:-]{1,220}$/),
     expectedRollVersion: z.int().min(1).max(10_000).optional(),

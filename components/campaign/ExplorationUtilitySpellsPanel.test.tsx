@@ -197,3 +197,18 @@ describe("ExplorationUtilitySpellsPanel (Story Solo e Co-op)", () => {
     expect("position" in sent[0]!).toBe(false);
   });
 });
+
+
+test("Detectar Veneno: seleção explícita e comando co-op sem fatos enviados pelo cliente",()=>{
+  const cleric=makeSyntheticCleric13();cleric.grimoire={...cleric.grimoire!,preparedSpells:{"0":["detect-poison"]}};
+  const save=makeSave("ch09-passagem-inundada","aqueduct-arrival",[cleric]);
+  const send=vi.fn();
+  render(<ExplorationUtilitySpellsPanel save={save} coop={{viewerUserId:cleric.ownerId!,onUtilityCommand:send}}/>);
+  fireEvent.click(screen.getByRole("button",{name:/Magias Utilitárias \(Exploração\)/i}));
+  const cast=screen.getByRole("button",{name:"Conjurar Detectar Veneno"}) as HTMLButtonElement;
+  expect(cast.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Suprimento a examinar"),{target:{value:"aqueduct-contaminated-basin"}});
+  expect(cast.disabled).toBe(false);fireEvent.click(cast);
+  expect(send).toHaveBeenCalledWith({type:"utility-detect-poison",preparedEntryId:expect.any(String),targetId:"aqueduct-contaminated-basin"});
+  cleanup();
+});
