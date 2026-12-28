@@ -8,6 +8,8 @@ import { projectInteractiveRollsForViewer } from "../../interactive-rolls/projec
 import { restoreRng,rollD20 } from "../../dice";
 import type { Combatant } from "../../types";
 import { extractHeroVitals,advanceHeroVitalsGameTime } from "@/lib/game/gm-campaign/engine";
+import { projectCombatForPlayer } from "@/lib/game/gm-campaign/projection";
+import { DEFAULT_GM_CAMPAIGN_SETTINGS } from "@/lib/game/gm-campaign/types";
 import { addCondition } from "../../conditions";
 import { syncRayExhaustionSuppression } from "./ray-exhaustion-host";
 import { advanceConditionClocks } from "../../condition-clock";
@@ -72,6 +74,25 @@ describe("P7 piloto Mesa GM — Raio da Exaustão",()=>{
     const other=fixture(0,0,false,false);expect(getLegalActions(other.state,other.action.actorId).some(a=>a.spellId===other.action.spellId)).toBe(false);
     expect(()=>applyAction(other.state,other.action,opts)).toThrow();expect(other.state.combatants[0]!.preparedEntries?.find(e=>e.entryId===other.entry.entryId)?.spent).toBe(false);
   });
+  it("mortos-vivos, construtos, ausência de CON, Imunidade à Magia e alvo já exausto não recebem TR/condição nova",()=>{
+    const variants:Partial<Combatant>[]=[
+      {undead:true,creatureType:"Undead"}, {construct:true,creatureType:"Construct"},
+      {hasNoConScore:true},
+      {activeEffects:[{id:"imm",effectSpecId:"spell:spell-immunity",appliedRound:1,conditions:[],spellImmunitySpellIds:["ray-of-exhaustion"],remainingRounds:20}]},
+      {conditions:["exhausted"]},
+    ];
+    for(const variant of variants){
+      const {state,entry,action}=fixture(10,100);
+      Object.assign(target(state),variant);
+      const prior=structuredClone(target(state).conditions);
+      const next=applyAction(state,action,opts);
+      expect(next.interactiveRolls!.pending.some(r=>r.kind==="save"||r.kind==="spell-resistance")).toBe(false);
+      expect(target(next).hp).toBe(100);
+      expect(target(next).conditions).toEqual(prior);
+      expect(target(next).activeEffects?.some(e=>e.effectSpecId==="spell:ray-of-exhaustion")).toBeFalsy();
+      expect(next.combatants.find(c=>c.id===action.actorId)!.preparedEntries!.filter(e=>e.spent).map(e=>e.entryId)).toEqual([entry.entryId]);
+    }
+  });
   it("alvo oculto e ocorrência ausente forjados não consomem recursos; ação pendente bloqueia nova conjuração",()=>{
     const {state,action}=fixture(5,0);const frozen=structuredClone(state);
     expect(()=>applyAction(state,action,{...opts,isTargetDetectable:()=>false})).toThrow();
@@ -86,7 +107,13 @@ describe("P7 piloto Mesa GM — Raio da Exaustão",()=>{
   });
   it("origem oculta para alvo não é revelada pelo pedido P3 nem pelo efeito",()=>{
     const {state,action}=fixture(0,100);
+    // NPC caster against a player-controlled PC, so the normal Mesa
+    // owner projection includes the affected hero, but not the caster.
+    state.combatants.find(c=>c.id===action.actorId)!.team="monsters";
+    target(state).team="party";
+    const playerView=(s:typeof state)=>projectCombatForPlayer(s,DEFAULT_GM_CAMPAIGN_SETTINGS,new Set([action.actorId]),[action.targetId],"target-user").combat;
     const pending=applyAction(state,action,{...opts,isTargetDetectable:(actor)=>actor.id===action.actorId});
+    expect(JSON.stringify(playerView(pending))).not.toContain(action.actorId);
     const req=pending.interactiveRolls!.pending.find(r=>r.kind==="save")!;
     expect(req.sourceHiddenFromPlayers).toBe(true);
     const view=projectInteractiveRollsForViewer(pending.interactiveRolls,{viewerRole:"player",viewerUserId:"target-user",viewerControlledActorIds:new Set([action.targetId]),hiddenCombatantIds:new Set([action.actorId])})!;
@@ -95,6 +122,11 @@ describe("P7 piloto Mesa GM — Raio da Exaustão",()=>{
     const visible=sanitizeActiveEffectsForViewer(target(result).activeEffects,{viewerRole:"player",isOwner:true,hiddenActorIds:new Set([action.actorId])});
     expect(JSON.stringify(visible)).not.toContain(action.actorId);
     expect(visible.find(e=>e.effectSpecId==="spell:ray-of-exhaustion")?.sourceHiddenFromPlayers).toBe(true);
+    const projected=playerView(result);
+    expect(projected.combatants.find(c=>c.id===action.targetId)?.conditions).toContain("fatigued");
+    expect(JSON.stringify(projected)).not.toContain(action.actorId);
+    expect(JSON.stringify(projected)).not.toContain("Mago QA");
+
   });
   it("persistência de Mesa, expiração no relógio de jogo e dissipação canônica preservam outra fonte",()=>{
     const {state,action}=fixture(0,100);

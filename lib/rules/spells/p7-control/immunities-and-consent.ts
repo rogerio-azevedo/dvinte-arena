@@ -160,10 +160,13 @@ export function hasActiveSpellImmunityForP7(
 
 /** Verifica se o combatente possui imunidade a fadiga/exaustão (SRD 3.5: mortos-vivos, construtos). */
 export function fatigueExhaustionImmunityReason(
-  target: Pick<Combatant, "undead" | "construct" | "creatureType">,
+  target: Pick<Combatant, "undead" | "construct" | "creatureType"> & Partial<Pick<Combatant,"hasNoConScore">>,
 ): string | null {
   if (isUndeadCreature(target)) return "morto-vivo imune a fadiga e exaustão";
   if (isConstructCreature(target)) return "constructo imune a fadiga e exaustão";
+  // Nonability: a creature without CON is immune to harmful effects requiring
+  // Fortitude unless they work on objects. P7 fatigue spells do not.
+  if (target.hasNoConScore) return "criatura sem Constituição";
   return null;
 }
 

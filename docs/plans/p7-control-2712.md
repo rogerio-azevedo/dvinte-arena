@@ -203,3 +203,7 @@ Apenas âncoras válidas de Raio recebem supressão dinâmica nos pontos canôni
 ### 12.4. Recuperação sem transformar magia temporária em fadiga indefinida
 
 O settlement canônico de Restauração Menor converte a âncora exhausted do Raio em fatigued na mesma ocorrência, com duração/NC/id/relógio originais, em vez de introduzir fadiga comum indefinida. Se havia exaustão independente, sua fadiga residual comum segue existente mesmo depois da expiração mágica; uma segunda Restauração Menor remove a fadiga e sua âncora integralmente, sem reativar ao sair da antimagia. Sem Raio, o comportamento P1B legado permanece. Teste de settlement com/sem claim independente, espelho de vitais, expiração e segundo tratamento; regressões P1B continuam passando (28/28 focais, TS focal e lint 0 erros). A prova do novo cruzamento em Mesa PostgreSQL/browser ainda é pendente; não promove o selo.
+
+### 12.5. Imunidades e projeção completa da Mesa
+
+A imunidade por ausência explícita de Constituição considera a regra de não-atributo e Fortitude danosa. Morto-vivo, construto, ausência de CON, Imunidade à Magia e alvo já exausto não ganham novo efeito nem pedidos RM/Fortitude após o acerto, embora a ocorrência seja gasta uma vez. A projeção real da Mesa (NPC conjurador oculto, PC alvo controlado) conserva a condição aplicada e não revela ID/nome do conjurador ou conteúdo privado da continuação, antes e depois do pedido. 34/34 focais P7, 12/12 finais de runtime, lint 0 erros. Sem mudança de badge ou publicação.
