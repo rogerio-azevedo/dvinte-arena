@@ -38,6 +38,13 @@ export function hasTurnUndead(
   );
 }
 
+/** Habilidade de classe Companheiro Animal (PHB 3.5: Druida 1+ ou Ranger 4+). */
+export function hasAnimalCompanion(
+  build: Pick<CharacterBuild, "classId" | "level" | "classes">,
+): boolean {
+  return classLevelOf(build, "druid") >= 1 || classLevelOf(build, "ranger") >= 4;
+}
+
 export function metamagicFeatsIn(feats: string[]): FeatDef[] {
   const seen = new Set<string>();
   const result: FeatDef[] = [];
@@ -182,6 +189,9 @@ export function featBlockReason(
   }
   if (prereq.wildShape && classLevelOf(build, "druid") < 5) {
     return "Requer Forma Selvagem (Druida 5º nível).";
+  }
+  if (prereq.animalCompanion && !hasAnimalCompanion(build)) {
+    return "Requer a habilidade de classe Companheiro Animal (Druida 1º nível ou Ranger 4º nível).";
   }
   if (prereq.anyMetamagicFeat && metamagicFeatsIn(chosen).length === 0) {
     return "Requer ao menos um talento metamágico.";

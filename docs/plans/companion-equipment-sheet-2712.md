@@ -66,7 +66,29 @@
 
 ---
 
-## Fatia E — Progressão de PV do Companheiro, Compartilhar Magias e PV por CON (Vigor do Urso)
+## Fatia E0 (P0) — Talento Canônico `natural-bond` (Vínculo Natural), Reconciliação Legada e PV Persistidos (39/52)
+
+**Diagnóstico auditado no código e catálogos (27/12 — P0 confirmado pelo Rogério: Jardel possui Vínculo Natural):**
+1. **Causa raiz do ZERO no catálogo MCP e na busca:** `natural-bond` existia apenas como string literal em `lib/rules/companions.ts:355`, ausente de `lib/data/srd/feats.ts`, `lib/data/compendium/generated/{feats,index,manifest}.json` e `scripts/compendium/parsers/rules.ts`; além disso, `lib/server/gm-copilot/character-catalog.ts` (`category: "feats"`) não pesquisava `aliases`, ocultando buscas em inglês/português.
+2. **Fonte local verificada:** `livros/.index/dnd35.sqlite` contém `phb`, `dmg`, `mm`, `cw` e `cm` (*Complete Adventurer* não está no índice local). A entrada canônica foi registrada com regras mecânicas em texto próprio (`Complete Adventurer, p. 111`, `editionScope: "dvinte-variant"`, `license: "non-ogl-supplement-mechanics"`, `oglStatus: "mechanics-only-non-ogl"`) e referência ao PHB 3.5 p. 31 / PDF p. 33 para a característica Companheiro Animal.
+3. **Contrato canônico implementado (sem inventar alias nem conceder talento grátis):**
+   - `lib/data/srd/feats.ts`: `FeatPrereq.animalCompanion` + `{ id: "natural-bond", name: "Vínculo Natural", aliases: ["Natural Bond"], effect: "arena", prereq: { animalCompanion: true } }`.
+   - `lib/game/feats.ts`: `hasAnimalCompanion` (`Druida 1+` ou `Ranger 4+`), validação de pré-requisito em `featBlockReason`, rejeição de duplicatas e de qualquer ID não canônico em `replaceFeats` e `compileAndValidateCharacterBlueprint`.
+   - `lib/server/gm-copilot/character-catalog.ts` + Compêndio (`scripts/compendium/parsers/rules.ts`, `feats.json`, `index.json`, `manifest.json` com SHA-256 determinístico): busca por `"Natural Bond"` e `"Vínculo Natural"` retorna `natural-bond` (`executable` / `automated`).
+   - Progressão verificada para Summit (Druida 8 / Metamorfo de Guerra 5) + Fleshraker (−3) + `natural-bond` explícito: nível efetivo **8**, **8 DV**, **52 PV**, **FOR 19**, **DES 21**, **AN +10**, **Devoção (+4 vs Encantamento)**, BBA +6, Veneno CD 16, **Vigor do Urso 68 PV (8 DV)**.
+4. **Reconciliação legada explícita (sem mutar fichas reais):**
+   - `auditOwnerNaturalBondStatus` + `planExplicitNaturalBondCorrection` (`lib/rules/companions.ts`): detectam menções apenas no legado (`legacyImport`, `companion.legacyAudit`, `profile`) ou strings não canônicas em `feats`, exibem divergência mecânica completa e só planejam correção mediante `confirmApply: true` ocupando slot real existente (slot aberto, normalização 1-para-1 ou troca explícita `replaceFeatId`).
+5. **Reconciliação de PV persistidos (39/39 vs 30/39 vs 39/52) sem cura grátis:**
+   - `reconcileCompanionVitalsForMaxHp` (`lib/rules/companions.ts`) ligado em `applyCompanionVitalsToCombatant` (próximo combate em Mesa/História/Arena/Camp), `projectCompanionForViewer`, `reconcileActiveCompanionsVitalsInTx` (`hero-sheet-store.ts` e `owned-build.ts`), descanso longo em `gm-campaign/store.ts`, `createStoryCompanionSnapshot` e `syncStoryCompanionsFromCombat`:
+     - `39/39` (pré-talento, 0 dano real) → `52/52` (não fica preso em `39/52` falso).
+     - `30/39` (9 dano real) → `43/52` (preserva exatamente 9 de dano real).
+     - `39/52` (`maxHp` já em 52, 13 de dano real) → permanece `39/52` (zero cura grátis).
+     - Remoção (`43/52 → 30/39`) preserva dano; companheiro morto (`<= -10` / `dead`) nunca é curado/ressuscitado.
+- **Testes focais E0:** [companions-natural-bond-e0.test.ts](file:///Users/rogerio/Projetos/dvinte/dvinte-equipamento-forma-selvagem-2612/lib/rules/companions-natural-bond-e0.test.ts), `srd.test.ts`, `compendium.test.ts`, `feats.test.ts`, `character-build.test.ts`.
+
+---
+
+## Fatia E1 — Progressão de PV do Companheiro, Compartilhar Magias e PV por CON (Vigor do Urso)
 
 **Diagnóstico auditado no código atual (27/12, sem alterar fichas reais nem motor de magias nesta branch):**
 1. **Base canônica de PV verificada (`lib/rules/companions.ts` + PHB 3.5 p. 31 / PDF p. 33):**

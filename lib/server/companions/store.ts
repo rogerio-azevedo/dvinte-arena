@@ -14,6 +14,8 @@ import {
   dismissAnimalCompanion,
   extractCompanionVitals,
   getAnimalCompanionSpecies,
+  isCompanionOfficiallyDead,
+  reconcileCompanionVitalsForMaxHp,
   recordAnimalCompanionDeath,
   type AnimalCompanionRecord,
   type AnimalCompanionTrickId,
@@ -185,6 +187,7 @@ export function projectCompanionForViewer(
   const equipmentEffects = sheet.equipmentEffects;
   const attackById = new Map(equipmentEffects.attacks.map((a) => [a.id, a]));
   const combinedWarnings = Array.from(new Set(sheet.warningsPt));
+  const reconciledVitals = reconcileCompanionVitalsForMaxHp(record.vitals, sheet.maxHp);
 
   return {
     id: record.id,
@@ -203,7 +206,7 @@ export function projectCompanionForViewer(
     totalHd: sheet.totalHd,
     maxHp: sheet.maxHp,
     canonicalMaxHp: sheet.canonicalMaxHp,
-    currentHp: Math.min(sheet.maxHp, record.vitals.currentHp),
+    currentHp: reconciledVitals.nextCurrentHp,
     nonlethalDamage: record.vitals.nonlethalDamage,
     ac: equipmentEffects.ac.totalAc,
     touchAc: equipmentEffects.ac.touchAc,
@@ -519,4 +522,68 @@ export async function syncCompanionAfterCombat(input: {
     })
     .where(eq(heroCompanion.id, next.id));
   return next;
+}
+
+type CompanionTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Reconcilia os vitais persistidos dos companheiros ativos do dono dentro de uma transação
+ * quando a ficha do dono muda talentos (ex.: `natural-bond`) ou níveis de classe:
+ * - Preserva dano real sofrido (ex.: `30/39` → `43/52`; `39/52` já registrado permanece `39/52`).
+ * - Aplica o delta de progressão (`39/39` → `52/52`) sem jamais curar companheiro morto.
+ */
+export async function reconcileActiveCompanionsVitalsInTx(
+  tx: CompanionTx,
+  input: {
+    ownerContext: CompanionOwnerContext;
+    ownerEntityId: string;
+    ownerBuild: CharacterBuild;
+    now?: Date;
+  },
+): Promise<number> {
+  if (!isAnimalCompanionsEnabled()) return 0;
+  const rows = await tx
+    .select()
+    .from(heroCompanion)
+    .where(
+      and(
+        eq(heroCompanion.ownerContext, input.ownerContext),
+        eq(heroCompanion.ownerEntityId, input.ownerEntityId),
+        eq(heroCompanion.status, "active"),
+      ),
+    );
+  if (rows.length === 0) return 0;
+
+  const now = input.now ?? new Date();
+  const nowIso = now.toISOString();
+  let updatedCount = 0;
+
+  for (const row of rows) {
+    if (isCompanionOfficiallyDead(row.vitals)) continue;
+    const record = rowToRecord(row);
+    let sheet: ComputedAnimalCompanionSheet;
+    try {
+      sheet = computeAnimalCompanionSheet(input.ownerBuild, record);
+    } catch {
+      continue;
+    }
+    const reconciled = reconcileCompanionVitalsForMaxHp(row.vitals, sheet.maxHp, nowIso);
+    if (!reconciled.changed) continue;
+    await tx
+      .update(heroCompanion)
+      .set({
+        vitals: reconciled.vitals,
+        revision: row.revision + 1,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(heroCompanion.id, row.id),
+          eq(heroCompanion.status, "active"),
+        ),
+      );
+    updatedCount += 1;
+  }
+
+  return updatedCount;
 }

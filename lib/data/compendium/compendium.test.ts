@@ -81,7 +81,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(manifest.crossRefErrors).toEqual([]);
     expect(manifest.shards).toHaveLength(17);
 
-    expect(entries.length).toBe(2613);
+    expect(entries.length).toBe(2614);
     expect(index).toHaveLength(entries.length);
     expect(new Set(entries.map((e) => e.id)).size).toBe(entries.length);
 
@@ -94,7 +94,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(getMagicItemShard()).toHaveLength(589);
     expect(getEquipmentAbilityShard()).toHaveLength(75);
     expect(getSpellShard()).toHaveLength(616);
-    expect(getFeatShard()).toHaveLength(112);
+    expect(getFeatShard()).toHaveLength(113);
     expect(getSkillShard()).toHaveLength(36);
     expect(getClassShard()).toHaveLength(13);
     expect(getPrestigeClassShard()).toHaveLength(22);
@@ -128,6 +128,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       "luminous-armor-greater",
       "anyspell",
       "anyspell-greater",
+      "natural-bond",
     ]);
 
     for (const entry of entries) {
@@ -472,6 +473,14 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(findCompendiumEntry("improved-familiar", "feat")?.kind).toBe("feat");
     expect(findCompendiumEntry("persistent-spell", "feat")?.editionScope).toBe("dvinte-variant");
     expect(findCompendiumEntry("divine-metamagic", "feat")?.editionScope).toBe("dvinte-variant");
+    expect(findCompendiumEntry("natural-bond", "feat")?.editionScope).toBe("dvinte-variant");
+    expect(findCompendiumEntry("natural-bond", "feat")?.support).toBe("automated");
+    expect(searchCompendium({ query: "Natural Bond", kinds: ["feat"] }).items[0]?.id).toBe(
+      "natural-bond",
+    );
+    expect(searchCompendium({ query: "Vínculo Natural", kinds: ["feat"] }).items[0]?.id).toBe(
+      "natural-bond",
+    );
     expect(searchCompendium({ query: "persist spell", kinds: ["feat"] }).items[0]?.id).toBe(
       "persistent-spell",
     );

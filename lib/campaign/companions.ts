@@ -9,6 +9,7 @@ import {
   extractCompanionVitals,
   getAnimalCompanionSpecies,
   isCompanionOfficiallyDead,
+  reconcileCompanionVitalsForMaxHp,
   recordAnimalCompanionDeath,
   type AnimalCompanionRecord,
   type AnimalCompanionTrickId,
@@ -233,13 +234,10 @@ export function createStoryCompanionSnapshot(input: {
         }
       : {}),
     ...(audit ? { legacyAudit: audit } : {}),
-    // Esta é uma cópia persistente de História, não uma nova Arena com PV cheios.
-    vitals: {
-      ...sourceVitals,
-      currentHp: Math.min(sheet.maxHp, sourceVitals.currentHp),
-      maxHp: sheet.maxHp,
-      updatedAt: ts,
-    },
+    // Esta é uma cópia persistente de História, não uma nova Arena com PV cheios:
+    // reconcilia delta de progressão (ex.: Vínculo Natural 39/39 → 52/52 ou 30/39 → 43/52)
+    // preservando integralmente o dano real (39/52 permanece 39/52).
+    vitals: reconcileCompanionVitalsForMaxHp(sourceVitals, sheet.maxHp, ts).vitals,
     revision: 1,
     createdAt: ts,
     updatedAt: ts,
@@ -625,18 +623,14 @@ export function syncStoryCompanionsFromCombat(
       updatedAt: ts,
     };
 
-    // Se o dono subiu de nível com o XP deste encontro, reflete o novo teto de PV do companheiro vivo.
+    // Se o dono subiu de nível ou alterou progressão (ex.: Vínculo Natural), reconcilia o novo teto preservando dano real.
     const updatedOwner = heroById.get(prev.ownerEntityId);
     if (updatedOwner) {
       try {
         const sheet = computeAnimalCompanionSheet(updatedOwner, prev);
-        const hpGain = Math.max(0, sheet.maxHp - nextVitals.maxHp);
-        if (sheet.maxHp !== nextVitals.maxHp) {
-          nextVitals = {
-            ...nextVitals,
-            maxHp: sheet.maxHp,
-            currentHp: Math.min(sheet.maxHp, nextVitals.currentHp + hpGain),
-          };
+        const reconciled = reconcileCompanionVitalsForMaxHp(nextVitals, sheet.maxHp, ts);
+        if (reconciled.changed) {
+          nextVitals = reconciled.vitals;
         }
       } catch {
         // Mantém vitais extraídos caso o cálculo falhe.

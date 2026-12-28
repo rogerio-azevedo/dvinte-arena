@@ -27,6 +27,7 @@ import {
   type EconomyCommand,
 } from "@/lib/server/economy";
 import { applyGrimoireCommand, type GrimoireCommand } from "@/lib/server/grimoire";
+import { reconcileActiveCompanionsVitalsInTx } from "@/lib/server/companions/store";
 import { GmCampaignError } from "./errors";
 import { resolveVerifiedExceptionsForCampaignHero } from "./prestige-alignment-exception";
 
@@ -234,6 +235,13 @@ async function mutateCampaignHero<TExtra = Record<string, never>>(
         updatedAt: now,
       })
       .where(eq(gmHero.id, hero.id));
+
+    await reconcileActiveCompanionsVitalsInTx(tx, {
+      ownerContext: "gm_hero",
+      ownerEntityId: hero.id,
+      ownerBuild: nextBuild,
+      now,
+    });
 
     await syncHeroesIntoOpenSessions(tx, campaignId, new Map([[hero.id, nextBuild]]), now);
 

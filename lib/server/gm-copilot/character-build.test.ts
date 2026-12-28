@@ -26,6 +26,35 @@ describe("Copiloto MCP — Catálogo e Motor de Fichas D&D 3.5", () => {
     expect(leadership).toBeDefined();
     expect(leadership?.supportStatus).toBe("unsupported");
 
+    const nbEn = queryCharacterCatalog(
+      characterCatalogFilterSchema.parse({
+        category: "feats",
+        search: "Natural Bond",
+      }),
+    ) as { items: Array<{ id: string; name: string; supportStatus: string }> };
+    expect(nbEn.items.find((f) => f.id === "natural-bond")).toMatchObject({
+      id: "natural-bond",
+      name: "Vínculo Natural",
+      supportStatus: "executable",
+    });
+
+    const nbPt = queryCharacterCatalog(
+      characterCatalogFilterSchema.parse({
+        category: "feats",
+        search: "Vínculo Natural",
+      }),
+    ) as { items: Array<{ id: string; supportStatus: string }> };
+    expect(nbPt.items.some((f) => f.id === "natural-bond")).toBe(true);
+
+    const nbFighter = queryCharacterCatalog(
+      characterCatalogFilterSchema.parse({
+        category: "feats",
+        classId: "fighter",
+        search: "Natural Bond",
+      }),
+    ) as { items: Array<{ id: string }> };
+    expect(nbFighter.items).toHaveLength(0);
+
     const prestige = queryCharacterCatalog(
       characterCatalogFilterSchema.parse({
         category: "prestige_classes",

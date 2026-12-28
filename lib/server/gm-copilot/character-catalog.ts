@@ -410,6 +410,7 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
       return {
         id: f.id,
         name: f.name,
+        ...(f.aliases && f.aliases.length > 0 ? { aliases: [...f.aliases] } : {}),
         summary: f.summary,
         supportStatus,
         effect: f.effect,
@@ -430,7 +431,13 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
       ) {
         return false;
       }
-      return matchesSearch(searchFolded, [f.id, f.name, f.summary]);
+      if (filter.classId && f.prereq?.animalCompanion) {
+        if (filter.classId !== "druid" && filter.classId !== "ranger") return false;
+        if (filter.classId === "ranger" && filter.level !== undefined && filter.level < 4) {
+          return false;
+        }
+      }
+      return matchesSearch(searchFolded, [f.id, f.name, ...(f.aliases ?? []), f.summary]);
     });
     const page = paginate(filtered, filter.cursor, filter.limit);
     return { ...header, ...page };

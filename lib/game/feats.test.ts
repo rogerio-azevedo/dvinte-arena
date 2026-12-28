@@ -6,6 +6,7 @@ import {
   featBlockReason,
   featSlotsFor,
   focusWeaponsFor,
+  hasAnimalCompanion,
   hasTurnUndead,
   matchesFeatQuery,
   replaceFeats,
@@ -214,5 +215,50 @@ describe("replaceFeats", () => {
     expect(matchesFeatQuery(dmm, "dmm")).toBe(true);
     expect(matchesFeatQuery(dmm, "Divine Metamagic")).toBe(true);
     expect(matchesFeatQuery(extend, "Extend Spell")).toBe(true);
+  });
+
+  test("validates Natural Bond prerequisite (Druid 1+ or Ranger 4+), rejects duplicates and non-canonical ids", () => {
+    expect(hasAnimalCompanion({ classId: "druid", level: 1 })).toBe(true);
+    expect(hasAnimalCompanion({ classId: "ranger", level: 3 })).toBe(false);
+    expect(hasAnimalCompanion({ classId: "ranger", level: 4 })).toBe(true);
+    expect(hasAnimalCompanion({ classId: "fighter", level: 10 })).toBe(false);
+    expect(
+      hasAnimalCompanion({
+        classId: "druid",
+        level: 13,
+        classes: [
+          { classId: "druid", level: 8 },
+          { classId: "warshaper", level: 5 },
+        ],
+      }),
+    ).toBe(true);
+
+    const druid: CharacterBuild = {
+      ...wizard,
+      name: "Summit",
+      raceId: "human",
+      classId: "druid",
+      level: 3,
+      feats: ["toughness", "dodge", "iron-will"],
+    };
+    const ranger3: CharacterBuild = { ...druid, classId: "ranger", level: 3 };
+    const ranger4: CharacterBuild = { ...druid, classId: "ranger", level: 4 };
+
+    expect(featBlockReason(wizard, "natural-bond", [])).toContain("Companheiro Animal");
+    expect(featBlockReason(ranger3, "natural-bond", [])).toContain("Companheiro Animal");
+    expect(featBlockReason(druid, "natural-bond", [])).toBeNull();
+    expect(featBlockReason(ranger4, "natural-bond", [])).toBeNull();
+
+    // Aceita somente o ID canônico `natural-bond`, sem duplicar e sem aceitar aliases inventados/texto solto
+    expect(replaceFeats(druid, { feats: ["natural-bond", "dodge", "iron-will"] }).ok).toBe(true);
+    expect(replaceFeats(druid, { feats: ["natural-bond", "natural-bond", "dodge"] }).ok).toBe(false);
+    expect(replaceFeats(druid, { feats: ["Natural Bond", "dodge", "iron-will"] }).ok).toBe(false);
+    expect(replaceFeats(druid, { feats: ["vinculo-natural", "dodge", "iron-will"] }).ok).toBe(false);
+    expect(replaceFeats(ranger3, { feats: ["natural-bond", "dodge", "iron-will"] }).ok).toBe(false);
+
+    const naturalBond = FEATS.find((f) => f.id === "natural-bond")!;
+    expect(matchesFeatQuery(naturalBond, "Vínculo Natural")).toBe(true);
+    expect(matchesFeatQuery(naturalBond, "Natural Bond")).toBe(true);
+    expect(matchesFeatQuery(naturalBond, "natural-bond")).toBe(true);
   });
 });

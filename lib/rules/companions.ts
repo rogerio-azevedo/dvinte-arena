@@ -1,4 +1,5 @@
 import { MONSTERS, type MonsterDef } from "@/lib/data/srd/monsters";
+import { featBlockReason, featSlotsForBuild, hasAnimalCompanion } from "@/lib/game/feats";
 import { classLevelOf, totalCharacterLevel } from "@/lib/game/multiclass";
 import { abilityModifier } from "./character";
 import {
@@ -716,17 +717,123 @@ export function extractCompanionVitals(
   };
 }
 
+export interface CompanionVitalsReconciliation {
+  previousMaxHp: number;
+  nextMaxHp: number;
+  progressionDelta: number;
+  preservedDamage: number;
+  previousCurrentHp: number;
+  nextCurrentHp: number;
+  changed: boolean;
+  vitals: CompanionVitals;
+}
+
+/**
+ * Reconcilia `CompanionVitals` contra um novo teto autoritativo `nextMaxHp` (ex.: subida de nível
+ * do Druida ou confirmação de `natural-bond`, 39 → 52 PV):
+ * - Companheiro morto (`<= -10`, `dead` ou `deathRecordedAt`) JAMAIS é curado ou ressuscitado.
+ * - Se `vitals.maxHp === nextMaxHp` (ex.: `39/52` já gravado com `maxHp: 52`), o delta é `0` e o
+ *   dano real (`13`) é 100% preservado (ZERO cura grátis).
+ * - Se `vitals.maxHp !== nextMaxHp` (ex.: `39/39` ou `30/39` antes da progressão para `52`),
+ *   aplica o delta de progressão (`+13`) preservando exatamente o dano real sofrido (`0` → `52/52`;
+ *   `9` → `43/52`), e na redução (`52 → 39`) preserva o dano real (`43/52` → `30/39`) sem cura grátis.
+ */
+export function reconcileCompanionVitalsForMaxHp(
+  vitals: CompanionVitals,
+  nextMaxHp: number,
+  nowIso?: string,
+): CompanionVitalsReconciliation {
+  const previousMaxHp = Math.max(1, Math.floor(vitals.maxHp));
+  const targetMaxHp = Math.max(1, Math.floor(nextMaxHp));
+  const previousCurrentHp = Math.floor(vitals.currentHp);
+  const preservedDamage = Math.max(0, previousMaxHp - previousCurrentHp);
+
+  if (isCompanionOfficiallyDead(vitals)) {
+    const changed = targetMaxHp !== previousMaxHp;
+    const nextVitals: CompanionVitals = {
+      ...structuredClone(vitals),
+      maxHp: targetMaxHp,
+      ...(changed && nowIso ? { updatedAt: nowIso } : {}),
+    };
+    return {
+      previousMaxHp,
+      nextMaxHp: targetMaxHp,
+      progressionDelta: 0,
+      preservedDamage,
+      previousCurrentHp,
+      nextCurrentHp: previousCurrentHp,
+      changed,
+      vitals: nextVitals,
+    };
+  }
+
+  if (targetMaxHp === previousMaxHp) {
+    const clamped = Math.min(targetMaxHp, previousCurrentHp);
+    const changed = clamped !== previousCurrentHp;
+    const nextVitals: CompanionVitals = {
+      ...structuredClone(vitals),
+      currentHp: clamped,
+      maxHp: targetMaxHp,
+      ...(changed && nowIso ? { updatedAt: nowIso } : {}),
+    };
+    return {
+      previousMaxHp,
+      nextMaxHp: targetMaxHp,
+      progressionDelta: 0,
+      preservedDamage,
+      previousCurrentHp,
+      nextCurrentHp: clamped,
+      changed,
+      vitals: nextVitals,
+    };
+  }
+
+  const progressionDelta = targetMaxHp - previousMaxHp;
+  const nextCurrentHp = Math.min(targetMaxHp, previousCurrentHp + progressionDelta);
+  let nextConditions = [...vitals.conditions];
+  const nonlethal = Math.max(0, Math.floor(vitals.nonlethalDamage ?? 0));
+  if (nextCurrentHp > 0 && previousCurrentHp <= 0) {
+    nextConditions = nextConditions.filter(
+      (c) =>
+        c !== "dying" &&
+        c !== "disabled" &&
+        c !== "stable" &&
+        !(c === "unconscious" && nonlethal <= nextCurrentHp && !nextConditions.includes("sleeping")),
+    );
+  }
+
+  const nextVitals: CompanionVitals = {
+    ...structuredClone(vitals),
+    currentHp: nextCurrentHp,
+    maxHp: targetMaxHp,
+    conditions: nextConditions,
+    ...(nowIso ? { updatedAt: nowIso } : {}),
+  };
+
+  return {
+    previousMaxHp,
+    nextMaxHp: targetMaxHp,
+    progressionDelta,
+    preservedDamage,
+    previousCurrentHp,
+    nextCurrentHp,
+    changed: true,
+    vitals: nextVitals,
+  };
+}
+
 export function applyCompanionVitalsToCombatant(
   combatant: Combatant,
   vitals: CompanionVitals | null | undefined,
 ): void {
   if (!vitals) return;
-  combatant.hp = Math.min(combatant.maxHp, vitals.currentHp);
-  combatant.nonlethalDamage = Math.max(0, vitals.nonlethalDamage ?? 0);
-  if (vitals.abilityDamage) {
-    combatant.abilityDamage = { ...vitals.abilityDamage };
+  const reconciled = reconcileCompanionVitalsForMaxHp(vitals, combatant.maxHp);
+  combatant.hp = reconciled.nextCurrentHp;
+  combatant.nonlethalDamage = Math.max(0, reconciled.vitals.nonlethalDamage ?? 0);
+  if (reconciled.vitals.abilityDamage) {
+    combatant.abilityDamage = { ...reconciled.vitals.abilityDamage };
   }
-  for (const cond of vitals.conditions) {
+  for (const cond of reconciled.vitals.conditions) {
     if (!combatant.conditions.includes(cond)) {
       combatant.conditions.push(cond);
     }
@@ -1241,4 +1348,390 @@ export function buildCompanionCombatantsForParty(input: {
     Boolean(c.companionMeta),
   );
   return { companions: deduped, warnings, companionPowerLevels };
+}
+
+export const NATURAL_BOND_FEAT_ID = "natural-bond" as const;
+
+const NATURAL_BOND_LEGACY_TEXT_RE = /\b(?:natural[\s_-]*bond|v[ií]nculo[\s_-]*natural)\b/i;
+
+export type NaturalBondAuditStatus =
+  | "canonical-present"
+  | "legacy-noncanonical-feat-id"
+  | "legacy-only-mention"
+  | "absent";
+
+export interface NaturalBondLegacyEvidence {
+  source:
+    | "owner-feats-noncanonical"
+    | "legacy-pending-review"
+    | "legacy-annotation"
+    | "legacy-divergence"
+    | "companion-legacy-audit"
+    | "profile-notes";
+  rawText: string;
+}
+
+export interface NaturalBondCompanionSnapshotNumbers {
+  effectiveDruidLevel: number;
+  totalHd: number;
+  canonicalMaxHp: number;
+  maxHp: number;
+  str: number;
+  dex: number;
+  naturalArmor: number;
+  hasDevotion: boolean;
+  devotionEnchantmentSaveBonus: number;
+  /** PV máximo projetado com Vigor do Urso (+4 CON melhoria, sem outro bônus de melhoria em CON). */
+  bearsEnduranceMaxHp: number;
+}
+
+export interface NaturalBondCompanionDivergence {
+  speciesId: string;
+  current: NaturalBondCompanionSnapshotNumbers;
+  withNaturalBond: NaturalBondCompanionSnapshotNumbers;
+  persistedVitals: {
+    currentHp: number;
+    maxHp: number;
+    preservedDamage: number;
+    progressionDeltaNow: number;
+    reconciledCurrentHpNow: number;
+    reconciledMaxHpNow: number;
+    progressionDeltaIfApplied: number;
+    reconciledCurrentHpIfApplied: number;
+    reconciledMaxHpIfApplied: number;
+    /** True quando os vitais persistidos refletem o teto pré-talento (ex.: 39/39) em vez do teto com Vínculo Natural (52). */
+    looksLikeStaleUnreconciledPreBondHp: boolean;
+  };
+}
+
+export interface OwnerNaturalBondAuditReport {
+  status: NaturalBondAuditStatus;
+  hasCanonicalFeat: boolean;
+  eligibleForFeat: boolean;
+  prereqBlockReason: string | null;
+  featSlots: {
+    used: number;
+    max: number;
+    freeSlots: number;
+  };
+  nonCanonicalFeatEntries: string[];
+  legacyEvidence: NaturalBondLegacyEvidence[];
+  companionDivergence: NaturalBondCompanionDivergence | null;
+  requiresExplicitConfirmation: boolean;
+  summaryPt: string;
+}
+
+function toCompanionSnapshotNumbers(
+  sheet: ComputedAnimalCompanionSheet,
+): NaturalBondCompanionSnapshotNumbers {
+  const conMod = abilityModifier(sheet.abilities.con);
+  const bearsConMod = abilityModifier(sheet.abilities.con + 4);
+  const bearsGain = Math.max(0, (bearsConMod - conMod) * sheet.totalHd);
+  return {
+    effectiveDruidLevel: sheet.levelSummary.effectiveDruidLevel,
+    totalHd: sheet.totalHd,
+    canonicalMaxHp: sheet.canonicalMaxHp,
+    maxHp: sheet.maxHp,
+    str: sheet.abilities.str,
+    dex: sheet.abilities.dex,
+    naturalArmor: sheet.naturalArmor,
+    hasDevotion: sheet.specialAbilities.includes("devotion"),
+    devotionEnchantmentSaveBonus: sheet.devotionEnchantmentSaveBonus,
+    bearsEnduranceMaxHp: sheet.maxHp + bearsGain,
+  };
+}
+
+/**
+ * Auditoria somente-leitura do talento `natural-bond` (Vínculo Natural, Complete Adventurer p. 111)
+ * na ficha do dono e no companheiro animal:
+ * - Jamais muta a ficha real, jamais inventa alias nem concede talento grátis.
+ * - Detecta quando o talento está apenas em pendências/notas legadas ou como entrada não canônica.
+ * - Mostra divergência exata de progressão (DV, PV, FOR, DES, AN, Devoção, Vigor do Urso) e de
+ *   vitais persistidos (ex.: 39/39 pré-talento vs 39/52 com 13 de dano real preservado).
+ */
+export function auditOwnerNaturalBondStatus(
+  ownerBuild: CharacterBuild,
+  companionRecord?: AnimalCompanionRecord,
+): OwnerNaturalBondAuditReport {
+  const hasCanonicalFeat = ownerBuild.feats.includes(NATURAL_BOND_FEAT_ID);
+  const eligibleForFeat = hasAnimalCompanion(ownerBuild);
+  const prereqBlockReason = featBlockReason(ownerBuild, NATURAL_BOND_FEAT_ID, ownerBuild.feats);
+  const maxSlots = featSlotsForBuild(ownerBuild);
+  const usedSlots = ownerBuild.feats.length;
+  const freeSlots = Math.max(0, maxSlots - usedSlots);
+
+  const nonCanonicalFeatEntries: string[] = [];
+  const legacyEvidence: NaturalBondLegacyEvidence[] = [];
+
+  for (const rawFeat of ownerBuild.feats) {
+    if (rawFeat !== NATURAL_BOND_FEAT_ID && NATURAL_BOND_LEGACY_TEXT_RE.test(rawFeat)) {
+      nonCanonicalFeatEntries.push(rawFeat);
+      legacyEvidence.push({ source: "owner-feats-noncanonical", rawText: rawFeat });
+    }
+  }
+  for (const item of ownerBuild.legacyImport?.pendingReviewItems ?? []) {
+    if (NATURAL_BOND_LEGACY_TEXT_RE.test(item.summary) || (item.candidateNotePt && NATURAL_BOND_LEGACY_TEXT_RE.test(item.candidateNotePt))) {
+      legacyEvidence.push({ source: "legacy-pending-review", rawText: item.summary });
+    }
+  }
+  for (const ann of ownerBuild.legacyImport?.legacyAnnotations ?? []) {
+    if (NATURAL_BOND_LEGACY_TEXT_RE.test(ann)) {
+      legacyEvidence.push({ source: "legacy-annotation", rawText: ann });
+    }
+  }
+  for (const div of ownerBuild.legacyImport?.divergences ?? []) {
+    const joined = `${div.field} ${div.observed} ${div.calculated} ${div.notePt}`;
+    if (NATURAL_BOND_LEGACY_TEXT_RE.test(joined)) {
+      legacyEvidence.push({ source: "legacy-divergence", rawText: div.notePt });
+    }
+  }
+  for (const note of companionRecord?.legacyAudit?.pendingReviewNotesPt ?? []) {
+    if (NATURAL_BOND_LEGACY_TEXT_RE.test(note)) {
+      legacyEvidence.push({ source: "companion-legacy-audit", rawText: note });
+    }
+  }
+  if (
+    ownerBuild.profile?.biography &&
+    NATURAL_BOND_LEGACY_TEXT_RE.test(ownerBuild.profile.biography)
+  ) {
+    legacyEvidence.push({ source: "profile-notes", rawText: ownerBuild.profile.biography });
+  }
+
+  const status: NaturalBondAuditStatus = hasCanonicalFeat
+    ? "canonical-present"
+    : nonCanonicalFeatEntries.length > 0
+      ? "legacy-noncanonical-feat-id"
+      : legacyEvidence.length > 0
+        ? "legacy-only-mention"
+        : "absent";
+
+  let companionDivergence: NaturalBondCompanionDivergence | null = null;
+  if (companionRecord) {
+    const currentEff = computeEffectiveDruidCompanionLevel(ownerBuild, companionRecord.speciesId);
+    if (currentEff.eligible) {
+      const currentSheet = computeAnimalCompanionSheet(ownerBuild, companionRecord);
+      const projectedOwner: CharacterBuild = hasCanonicalFeat
+        ? ownerBuild
+        : { ...ownerBuild, feats: [...ownerBuild.feats, NATURAL_BOND_FEAT_ID] };
+      const projectedSheet = computeAnimalCompanionSheet(projectedOwner, companionRecord);
+
+      const recNow = reconcileCompanionVitalsForMaxHp(companionRecord.vitals, currentSheet.maxHp);
+      const recApplied = reconcileCompanionVitalsForMaxHp(
+        companionRecord.vitals,
+        projectedSheet.maxHp,
+      );
+
+      companionDivergence = {
+        speciesId: companionRecord.speciesId,
+        current: toCompanionSnapshotNumbers(currentSheet),
+        withNaturalBond: toCompanionSnapshotNumbers(projectedSheet),
+        persistedVitals: {
+          currentHp: companionRecord.vitals.currentHp,
+          maxHp: companionRecord.vitals.maxHp,
+          preservedDamage: recNow.preservedDamage,
+          progressionDeltaNow: recNow.progressionDelta,
+          reconciledCurrentHpNow: recNow.nextCurrentHp,
+          reconciledMaxHpNow: recNow.nextMaxHp,
+          progressionDeltaIfApplied: recApplied.progressionDelta,
+          reconciledCurrentHpIfApplied: recApplied.nextCurrentHp,
+          reconciledMaxHpIfApplied: recApplied.nextMaxHp,
+          looksLikeStaleUnreconciledPreBondHp:
+            !isCompanionOfficiallyDead(companionRecord.vitals) &&
+            companionRecord.vitals.maxHp < projectedSheet.maxHp,
+        },
+      };
+    }
+  }
+
+  const summaryPt =
+    status === "canonical-present"
+      ? companionDivergence && companionDivergence.persistedVitals.progressionDeltaNow !== 0
+        ? `Talento canônico "${NATURAL_BOND_FEAT_ID}" presente na ficha; vitais persistidos do companheiro (${companionDivergence.persistedVitals.currentHp}/${companionDivergence.persistedVitals.maxHp}) divergem do teto calculado (${companionDivergence.current.maxHp}) e reconciliam para ${companionDivergence.persistedVitals.reconciledCurrentHpNow}/${companionDivergence.persistedVitals.reconciledMaxHpNow} preservando ${companionDivergence.persistedVitals.preservedDamage} de dano real.`
+        : `Talento canônico "${NATURAL_BOND_FEAT_ID}" já está ativo na ficha.`
+      : status === "legacy-noncanonical-feat-id"
+        ? `Entrada legada não canônica detectada em feats (${nonCanonicalFeatEntries.join(", ")}); requer normalização explícita 1-para-1 para "${NATURAL_BOND_FEAT_ID}" (sem adicionar espaço grátis).`
+        : status === "legacy-only-mention"
+          ? `Vínculo Natural aparece apenas em notas/pendências legadas (${legacyEvidence.length} referência(s)), ausente de ownerBuild.feats; requer confirmação explícita ocupando espaço de talento real.`
+          : `Talento "${NATURAL_BOND_FEAT_ID}" ausente da ficha e sem menções legadas.`;
+
+  return {
+    status,
+    hasCanonicalFeat,
+    eligibleForFeat,
+    prereqBlockReason,
+    featSlots: { used: usedSlots, max: maxSlots, freeSlots },
+    nonCanonicalFeatEntries,
+    legacyEvidence,
+    companionDivergence,
+    requiresExplicitConfirmation: status !== "canonical-present",
+    summaryPt,
+  };
+}
+
+export type NaturalBondCorrectionStrategy =
+  | "already-canonical"
+  | "normalize-noncanonical-entry"
+  | "use-open-slot"
+  | "swap-existing-feat";
+
+export type NaturalBondCorrectionErrorCode =
+  | "CONFIRMATION_REQUIRED"
+  | "PREREQUISITE_FAILED"
+  | "NO_FREE_FEAT_SLOT"
+  | "REPLACE_FEAT_NOT_FOUND"
+  | "SWAP_BREAKS_PREREQUISITE";
+
+export type ExplicitNaturalBondCorrectionPlan =
+  | {
+      ok: true;
+      strategy: NaturalBondCorrectionStrategy;
+      auditBefore: OwnerNaturalBondAuditReport;
+      nextOwnerBuild: CharacterBuild;
+      removedFeatId?: string;
+      nextCompanionRecord?: AnimalCompanionRecord;
+      companionVitalsReconciliation?: CompanionVitalsReconciliation;
+      resolvedPendingReviewSummaries: string[];
+      summaryPt: string;
+    }
+  | {
+      ok: false;
+      code: NaturalBondCorrectionErrorCode;
+      auditBefore: OwnerNaturalBondAuditReport;
+      errorPt: string;
+    };
+
+/**
+ * Planeja (de forma pura e imutável) a correção explícita de `natural-bond` (Vínculo Natural)
+ * sem jamais mutar as entradas, sem criar alias mágico e sem conceder espaço de talento grátis.
+ */
+export function planExplicitNaturalBondCorrection(input: {
+  ownerBuild: CharacterBuild;
+  companionRecord?: AnimalCompanionRecord;
+  confirmApply: boolean;
+  replaceFeatId?: string;
+  nowIso?: string;
+}): ExplicitNaturalBondCorrectionPlan {
+  const auditBefore = auditOwnerNaturalBondStatus(input.ownerBuild, input.companionRecord);
+
+  if (!input.confirmApply) {
+    return {
+      ok: false,
+      code: "CONFIRMATION_REQUIRED",
+      auditBefore,
+      errorPt:
+        "Correção de Vínculo Natural exige confirmação explícita (`confirmApply: true`); nenhuma ficha é alterada automaticamente.",
+    };
+  }
+
+  if (!auditBefore.eligibleForFeat || auditBefore.prereqBlockReason) {
+    return {
+      ok: false,
+      code: "PREREQUISITE_FAILED",
+      auditBefore,
+      errorPt:
+        auditBefore.prereqBlockReason ??
+        "Personagem não cumpre o pré-requisito Companheiro Animal (Druida 1º nível ou Ranger 4º nível).",
+    };
+  }
+
+  const nextOwnerBuild: CharacterBuild = structuredClone(input.ownerBuild);
+  let strategy: NaturalBondCorrectionStrategy;
+  let removedFeatId: string | undefined;
+
+  if (auditBefore.hasCanonicalFeat) {
+    strategy = "already-canonical";
+  } else if (auditBefore.nonCanonicalFeatEntries.length > 0) {
+    const firstNonCanonical = auditBefore.nonCanonicalFeatEntries[0]!;
+    const idx = nextOwnerBuild.feats.indexOf(firstNonCanonical);
+    nextOwnerBuild.feats[idx] = NATURAL_BOND_FEAT_ID;
+    removedFeatId = firstNonCanonical;
+    strategy = "normalize-noncanonical-entry";
+  } else if (auditBefore.featSlots.freeSlots > 0) {
+    nextOwnerBuild.feats.push(NATURAL_BOND_FEAT_ID);
+    strategy = "use-open-slot";
+  } else {
+    if (!input.replaceFeatId) {
+      return {
+        ok: false,
+        code: "NO_FREE_FEAT_SLOT",
+        auditBefore,
+        errorPt: `Todos os ${auditBefore.featSlots.max} espaços de talento já estão ocupados; informe \`replaceFeatId\` explicitamente para trocar um talento existente (nenhum talento é concedido gratuitamente).`,
+      };
+    }
+    const replaceIdx = nextOwnerBuild.feats.lastIndexOf(input.replaceFeatId);
+    if (replaceIdx < 0) {
+      return {
+        ok: false,
+        code: "REPLACE_FEAT_NOT_FOUND",
+        auditBefore,
+        errorPt: `Talento "${input.replaceFeatId}" não encontrado em ownerBuild.feats para substituição.`,
+      };
+    }
+    nextOwnerBuild.feats[replaceIdx] = NATURAL_BOND_FEAT_ID;
+    removedFeatId = input.replaceFeatId;
+    strategy = "swap-existing-feat";
+
+    for (const remainingId of nextOwnerBuild.feats) {
+      const reason = featBlockReason(nextOwnerBuild, remainingId, nextOwnerBuild.feats);
+      if (reason) {
+        return {
+          ok: false,
+          code: "SWAP_BREAKS_PREREQUISITE",
+          auditBefore,
+          errorPt: `Substituir "${input.replaceFeatId}" invalida o talento "${remainingId}": ${reason}`,
+        };
+      }
+    }
+  }
+
+  const resolvedPendingReviewSummaries: string[] = [];
+  if (nextOwnerBuild.legacyImport) {
+    const remainingPending = [];
+    for (const item of nextOwnerBuild.legacyImport.pendingReviewItems ?? []) {
+      const matches =
+        NATURAL_BOND_LEGACY_TEXT_RE.test(item.summary) ||
+        Boolean(item.candidateNotePt && NATURAL_BOND_LEGACY_TEXT_RE.test(item.candidateNotePt));
+      if (matches) {
+        resolvedPendingReviewSummaries.push(item.summary);
+      } else {
+        remainingPending.push(item);
+      }
+    }
+    nextOwnerBuild.legacyImport.pendingReviewItems = remainingPending;
+  }
+
+  let nextCompanionRecord: AnimalCompanionRecord | undefined;
+  let companionVitalsReconciliation: CompanionVitalsReconciliation | undefined;
+  if (input.companionRecord) {
+    nextCompanionRecord = structuredClone(input.companionRecord);
+    const nextSheet = computeAnimalCompanionSheet(nextOwnerBuild, nextCompanionRecord);
+    companionVitalsReconciliation = reconcileCompanionVitalsForMaxHp(
+      nextCompanionRecord.vitals,
+      nextSheet.maxHp,
+      input.nowIso,
+    );
+    nextCompanionRecord.vitals = companionVitalsReconciliation.vitals;
+    if (nextCompanionRecord.legacyAudit) {
+      nextCompanionRecord.legacyAudit.pendingReviewNotesPt =
+        nextCompanionRecord.legacyAudit.pendingReviewNotesPt.filter(
+          (note) => !NATURAL_BOND_LEGACY_TEXT_RE.test(note),
+        );
+    }
+  }
+
+  const summaryPt = companionVitalsReconciliation
+    ? `Vínculo Natural (${NATURAL_BOND_FEAT_ID}) preparado via ${strategy}; companheiro reconciliado para ${companionVitalsReconciliation.nextCurrentHp}/${companionVitalsReconciliation.nextMaxHp} PV (dano real preservado: ${companionVitalsReconciliation.preservedDamage}, delta de progressão: ${companionVitalsReconciliation.progressionDelta >= 0 ? "+" : ""}${companionVitalsReconciliation.progressionDelta}).`
+    : `Vínculo Natural (${NATURAL_BOND_FEAT_ID}) preparado via ${strategy}.`;
+
+  return {
+    ok: true,
+    strategy,
+    auditBefore,
+    nextOwnerBuild,
+    ...(removedFeatId ? { removedFeatId } : {}),
+    ...(nextCompanionRecord ? { nextCompanionRecord } : {}),
+    ...(companionVitalsReconciliation ? { companionVitalsReconciliation } : {}),
+    resolvedPendingReviewSummaries,
+    summaryPt,
+  };
 }

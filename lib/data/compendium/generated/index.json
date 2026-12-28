@@ -45795,6 +45795,38 @@
     "rulesVersion": "srd-3.5-v1"
   },
   {
+    "id": "natural-bond",
+    "kind": "feat",
+    "category": "general",
+    "editionScope": "dvinte-variant",
+    "namePt": "Vínculo Natural",
+    "nameEn": "Natural Bond",
+    "aliases": [
+      "natural bond",
+      "vínculo natural"
+    ],
+    "tags": [
+      "talento",
+      "general",
+      "companheiro-animal",
+      "complete-adventurer",
+      "dvinte-variant"
+    ],
+    "summaryPt": "+3 no nível efetivo de Druida para o companheiro animal (limitado ao nível total do personagem).",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "priceCp": null,
+    "priced": false,
+    "translationStatus": "reviewed-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
     "id": "natural-spell",
     "kind": "feat",
     "category": "general",

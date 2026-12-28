@@ -6,6 +6,7 @@ import type { CharacterBuild } from "@/lib/rules/types";
 import { buildContainsSandboxArtifacts } from "./arena-sandbox/snapshot";
 import { logArenaSandboxEvent } from "./arena-sandbox/telemetry";
 import { ownsCharacter } from "./character-owner";
+import { reconcileActiveCompanionsVitalsInTx } from "./companions/store";
 import { lockGlobalCharacterTx } from "./economy-locks";
 import { checkMcpCharacterActiveStateTx } from "./mcp-character-active-state";
 
@@ -144,6 +145,11 @@ export async function updateOwnedBuild(
     } else {
       await writeBuildAndSnapshot(tx, next);
     }
+    await reconcileActiveCompanionsVitalsInTx(tx, {
+      ownerContext: "character",
+      ownerEntityId: next.id,
+      ownerBuild: next,
+    });
     return { ok: true, character: next };
   });
 }

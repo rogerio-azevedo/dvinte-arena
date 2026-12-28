@@ -212,8 +212,10 @@ import {
 } from "@/lib/tabletop/scene";
 import { stripServerManagedCampaignSettings } from "@/lib/game/gm-campaign/prestige-alignment-exception";
 import {
+  computeAnimalCompanionSheet,
   extractCompanionVitals,
   isCompanionOfficiallyDead,
+  reconcileCompanionVitalsForMaxHp,
   recordAnimalCompanionDeath,
   type AnimalCompanionRecord,
 } from "@/lib/rules/companions";
@@ -5934,8 +5936,33 @@ export async function executeGmSessionCommand(
                 ),
               ),
             );
+          const effectiveHeroById = new Map(effectiveHeroes.map((h) => [h.heroId, h]));
           for (const comp of activeCompanions) {
             if (isCompanionOfficiallyDead(comp.vitals)) continue;
+            const ownerHero = effectiveHeroById.get(comp.ownerEntityId);
+            let targetMaxHp = comp.vitals.maxHp;
+            if (ownerHero) {
+              try {
+                const cfg = comp.config;
+                targetMaxHp = computeAnimalCompanionSheet(ownerHero.build, {
+                  id: comp.id,
+                  ownerContext: comp.ownerContext,
+                  ownerEntityId: comp.ownerEntityId,
+                  status: comp.status,
+                  speciesId: comp.speciesId,
+                  knownTricks: [...(cfg.knownTricks ?? [])],
+                  bonusTricks: [...(cfg.bonusTricks ?? [])],
+                  feats: [...(cfg.feats ?? [])],
+                  skillRanks: { ...(cfg.skillRanks ?? {}) },
+                  ...(cfg.bardingArmorId !== undefined ? { bardingArmorId: cfg.bardingArmorId } : {}),
+                  ...(cfg.equipment ? { equipment: cloneCompanionEquipmentState(cfg.equipment) } : {}),
+                  ...(cfg.legacyAudit ? { legacyAudit: structuredClone(cfg.legacyAudit) } : {}),
+                }).maxHp;
+              } catch {
+                targetMaxHp = comp.vitals.maxHp;
+              }
+            }
+            const reconciledBase = reconcileCompanionVitalsForMaxHp(comp.vitals, targetMaxHp, nowIso);
             let nextCompAbilityDmg:
               | Partial<Record<"str" | "dex" | "con" | "int" | "wis" | "cha", number>>
               | undefined;
@@ -5948,8 +5975,8 @@ export async function executeGmSessionCommand(
               if (Object.keys(healed).length > 0) nextCompAbilityDmg = healed;
             }
             const nextVitals = {
-              ...comp.vitals,
-              ...(cmd.fullHeal ? { currentHp: comp.vitals.maxHp, nonlethalDamage: 0 } : {}),
+              ...reconciledBase.vitals,
+              ...(cmd.fullHeal ? { currentHp: targetMaxHp, maxHp: targetMaxHp, nonlethalDamage: 0 } : {}),
               ...(cmd.clearConditions ? { conditions: [] } : {}),
               abilityDamage: nextCompAbilityDmg,
               updatedAt: nowIso,
