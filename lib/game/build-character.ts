@@ -73,6 +73,13 @@ import {
   validateLegacyImportBuild,
 } from "@/lib/rules/legacy-import";
 import {
+  ARMOR_DRAGONSHAPE_INTEGRATED_SUPPORT,
+  buildArmorOfDragonshapeInventoryInstance,
+  parseArmorOfDragonshapeItemId,
+  sanitizeDragonshapeChargeLedger,
+  validateArmorOfDragonshapeInstance,
+} from "@/lib/rules/armor-dragonshape";
+import {
   buildCombatantEquipmentProfile,
   setCombatantEquipmentProfile,
   setCombatantNaturalAttackEnhancement,
@@ -1666,6 +1673,43 @@ export function combatantFromBuild(
     combatant,
     buildCombatantEquipmentProfile(build, loadout, (id) => resolveBuildItem(build, id)),
   );
+  // Snapshot autoritativo da Armadura da Forma Dracônica quando vestida no slot `armor` (nunca em companheiros)
+  if (!combatant.companionMeta) {
+    const equippedArmorInst =
+      build.inventoryInstances?.find(
+        (inst) => inst.boundSlot === "armor" && (inst.itemId === build.armorId || inst.instanceId === build.armorId),
+      ) ??
+      build.inventoryInstances?.find(
+        (inst) => inst.itemId === build.armorId && (!inst.boundSlot || inst.boundSlot === "armor"),
+      );
+    if (equippedArmorInst && validateArmorOfDragonshapeInstance(equippedArmorInst).valid) {
+      combatant.armorDragonshapeInstance = structuredClone({
+        ...equippedArmorInst,
+        boundSlot: "armor",
+      });
+    } else {
+      const fallbackColor = parseArmorOfDragonshapeItemId(build.armorId);
+      if (fallbackColor) {
+        combatant.armorDragonshapeInstance = buildArmorOfDragonshapeInventoryInstance({
+          instanceId: `inst:armor:${build.id}:${build.armorId}`,
+          color: fallbackColor,
+          origin: "legacy-migration",
+          boundSlot: "armor",
+          support: ARMOR_DRAGONSHAPE_INTEGRATED_SUPPORT,
+        });
+      }
+    }
+    const sanitizedDragonCharges = sanitizeDragonshapeChargeLedger(build.armorDragonshapeCharges);
+    if (Object.keys(sanitizedDragonCharges).length > 0) {
+      combatant.armorDragonshapeCharges = sanitizedDragonCharges;
+    }
+    if (build.familiarDragonFormIds?.length) {
+      combatant.familiarDragonFormIds = [...build.familiarDragonFormIds];
+    }
+    if (build.familiarDragonColors?.length) {
+      combatant.familiarDragonColors = [...build.familiarDragonColors];
+    }
+  }
   return combatant;
 }
 

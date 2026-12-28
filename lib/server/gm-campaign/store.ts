@@ -1,3 +1,4 @@
+import { resetArmorDailyChargesOnLegitimateRest } from "@/lib/rules/armor-dragonshape";
 import {isR4PublicScene,startR4PilotFromRun,offerR4OwnerAttempt,hasR4PublicPilotPolicy} from "./r4-host-runtime-store";
 import {cancelR4Runtime} from "@/lib/rules/spells/r4-host-runtime";
 import {authorR4HostFacts,captureR4Origins,verifyR4FactsEnvelope} from "./r4-host-facts";
@@ -5848,6 +5849,20 @@ export async function executeGmSessionCommand(
             }
             if (Object.keys(healed).length > 0) nextAbilityDamage = healed;
           }
+          const nextRestEpoch = (hero.vitals.spellRestEpoch ?? 1) + 1;
+          const heroInstanceIds = (hero.build.inventoryInstances ?? []).map((inst) => inst.instanceId);
+          const rechargedDragon = resetArmorDailyChargesOnLegitimateRest(
+            afterRestTime.armorDragonshapeCharges,
+            {
+              trigger: "long-rest-legitimate",
+              nextClock: {
+                restEpoch: nextRestEpoch,
+                day: nextRestEpoch,
+                elapsedSeconds: LONG_REST_SECONDS,
+              },
+              ...(heroInstanceIds.length > 0 ? { eligibleInstanceIds: heroInstanceIds } : {}),
+            },
+          );
           const updated = {
             ...afterRestTime,
             ...(cmd.fullHeal
@@ -5859,8 +5874,11 @@ export async function executeGmSessionCommand(
             dailyClassResources: undefined,
             abilityDamage: nextAbilityDamage,
             wildShapeUsesSpent: 0,
+            ...(Object.keys(rechargedDragon.ledger).length > 0
+              ? { armorDragonshapeCharges: rechargedDragon.ledger }
+              : { armorDragonshapeCharges: undefined }),
             activeTransformation: undefined,
-            spellRestEpoch: (hero.vitals.spellRestEpoch ?? 1) + 1,
+            spellRestEpoch: nextRestEpoch,
             updatedAt: nowIso,
           };
           const hasBuildAnyspell = Boolean(

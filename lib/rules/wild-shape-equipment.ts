@@ -13,6 +13,13 @@ import type {
 } from "@/lib/data/compendium/schema";
 import type { CatalogItem, ItemBonus, Loadout } from "@/lib/data/srd/items";
 import type { MonsterDef } from "@/lib/data/srd/monsters";
+import {
+  ARMOR_DRAGONSHAPE_INTEGRATED_LIMITATIONS_PT,
+  ARMOR_DRAGONSHAPE_INTEGRATED_SUPPORT,
+  buildArmorOfDragonshapeCompendiumEntry,
+  isArmorOfDragonshapeItemId,
+  parseArmorOfDragonshapeItemId,
+} from "./armor-dragonshape/catalog";
 import type {
   Ability,
   AbilityScores,
@@ -273,13 +280,20 @@ export function getWildShapeSupplementCatalogItem(id: string | null | undefined)
   return null;
 }
 
-/** Resolve entrada comercial isolada para `economy.ts` (Wilding Clasp). */
+/** Resolve entrada comercial isolada para `economy.ts` (Wilding Clasp e Armadura da Forma Dracônica). */
 export function findWildShapeSupplementCompendiumEntry(
   id: string | null | undefined,
 ): MagicItemEntry | null {
   if (!id) return null;
-  if (id.trim().toLowerCase() === WILDING_CLASP_ITEM_ID) {
+  const norm = id.trim().toLowerCase();
+  if (norm === WILDING_CLASP_ITEM_ID) {
     return WILDING_CLASP_COMPENDIUM_ENTRY;
+  }
+  const dragonColor = parseArmorOfDragonshapeItemId(norm);
+  if (dragonColor) {
+    return buildArmorOfDragonshapeCompendiumEntry(dragonColor, {
+      support: ARMOR_DRAGONSHAPE_INTEGRATED_SUPPORT,
+    });
   }
   return null;
 }
@@ -289,6 +303,12 @@ export function getWildShapeCatalogSupportOverride(
   id: string,
 ): { support: SupportLevel; notePt: string } | null {
   const norm = id.trim().toLowerCase();
+  if (isArmorOfDragonshapeItemId(norm)) {
+    return {
+      support: ARMOR_DRAGONSHAPE_INTEGRATED_SUPPORT,
+      notePt: ARMOR_DRAGONSHAPE_INTEGRATED_LIMITATIONS_PT,
+    };
+  }
   if (norm === WILD_PROPERTY_ID) {
     return {
       support: "partial",
@@ -372,12 +392,15 @@ export function itemHasWildProperty(
   return true;
 }
 
-/** Indica se uma armadura ou escudo é metálico segundo o SRD 3.5 (tratando Gibão de Peles como não metálico). */
+/** Indica se uma armadura ou escudo é metálico segundo o SRD 3.5 (tratando Gibão de Peles e Armadura da Forma Dracônica como não metálicos). */
 export function isMetalArmorOrShield(
   itemId: string | null | undefined,
   instance?: InventoryItemInstance,
 ): boolean {
   if (!itemId || itemId === "none") return false;
+  if (isArmorOfDragonshapeItemId(itemId) || isArmorOfDragonshapeItemId(instance?.itemId)) {
+    return false;
+  }
   const meta = extractItemCompositionMeta(itemId, instance);
   const baseId = meta.baseId.toLowerCase();
   if (meta.materialId) {
@@ -1424,6 +1447,7 @@ export function evaluateWildShapeEquipmentForForm(
   equipmentMelds: boolean,
 ): WildShapeEquipmentState {
   const isWildShape = sourceKind === "wild-shape";
+  const isWildShapeLike = sourceKind === "wild-shape" || sourceKind === "armor-dragonshape";
   const entries: WildShapeEquipmentMaskEntry[] = [];
 
   let preservedArmorBonus = 0;
@@ -1600,9 +1624,9 @@ export function evaluateWildShapeEquipmentForForm(
       continue;
     }
 
-    // Caso 3: Item vestido preso por Fecho Selvagem (Wilding Clasp, MIC p. 190 — exclusivamente Forma Selvagem!)
+    // Caso 3: Item vestido preso por Fecho Selvagem (Wilding Clasp, MIC p. 190 — Forma Selvagem e Armadura da Forma Dracônica!)
     if (
-      isWildShape &&
+      isWildShapeLike &&
       item.wildingClaspInstanceId &&
       canAttachWildingClaspToSlot(item.slot)
     ) {
@@ -1649,10 +1673,11 @@ export function evaluateWildShapeEquipmentForForm(
     }
 
     // Caso 4: Equipamento fundido (regra padrão Alternate Form SRD 3.5)
-    const meldReason =
-      !isWildShape && item.hasWildProperty
+    const meldReason = isArmorOfDragonshapeItemId(item.itemId)
+      ? `Armadura da Forma Dracônica fundida na forma ${monster.name} (não herda Wild automaticamente; +6 CA e resistência 5 Ext ficam suspensos enquanto fundida salvo adjudicação contrária).`
+      : !isWildShape && item.hasWildProperty
         ? "Propriedade Wild atua apenas em Forma Selvagem (não em Metamorfose genérica); item fundido."
-        : !isWildShape && item.wildingClaspInstanceId
+        : !isWildShapeLike && item.wildingClaspInstanceId
           ? "Fecho Selvagem atua apenas em Forma Selvagem (não em Metamorfose genérica); item fundido."
           : `Fundido na forma ${monster.name} (inativo até retornar à forma natural).`;
 

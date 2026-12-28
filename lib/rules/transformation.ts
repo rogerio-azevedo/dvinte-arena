@@ -1,3 +1,18 @@
+import {
+  ARMOR_DRAGONSHAPE_MAX_DURATION_SECONDS,
+  ARMOR_DRAGONSHAPE_SOURCE_KIND,
+  ARMOR_DRAGONSHAPE_SOURCE_LABEL_PT,
+  DEFAULT_DRAGONSHAPE_ADJUDICATION_POLICY,
+  DRAGONSHAPE_CANDIDATE_FORMS,
+  canPersistDragonshapeActivationInContext,
+  consumeArmorDailyCharge,
+  evaluateDragonshapeFormEligibility,
+  filterDragonshapeFormAbilities,
+  getDragonshapeCandidateForm,
+  planArmorDragonshapeActivation,
+  type ArmorDragonshapeActiveTransformationContract,
+  type DragonshapeColor,
+} from "./armor-dragonshape";
 import { MONSTER_CATALOG_REVISION } from "@/lib/data/srd/monster-abilities";
 import { MONSTERS, type MonsterDef } from "@/lib/data/srd/monsters";
 import {
@@ -631,6 +646,10 @@ export function deriveTransformedSpecialAbilities(
   sourceKind: TransformationSourceKind,
   options?: DeriveTransformedAbilitiesOptions,
 ): AbilitySpec[] {
+  if (sourceKind === ARMOR_DRAGONSHAPE_SOURCE_KIND) {
+    // Allowlist estrita da Armadura da Forma Dracônica: zero sopro (Sob), zero talento Dragon Wild Shape, zero Su/Sp/Ex SQ.
+    return [...filterDragonshapeFormAbilities(monster).grantedSpecs];
+  }
   const curatedProfile = getCuratedTransformationFormProfile(monster.id);
   const canonicalAttackIds = (
     options?.allowedAttackIds ?? deriveTransformedAttacks(monster).attacks.map((a) => a.id)
@@ -723,7 +742,18 @@ function getAnimalMonsters(): MonsterDef[] {
 }
 
 export function listEligibleTransformationForms(
-  actor: Pick<Combatant, "druidLevel" | "level" | "casterLevel" | "familiarWildShapeFormIds">,
+  actor: Pick<
+    Combatant,
+    | "druidLevel"
+    | "level"
+    | "casterLevel"
+    | "familiarWildShapeFormIds"
+    | "familiarDragonFormIds"
+    | "familiarDragonColors"
+    | "armorDragonshapeInstance"
+    | "dragonshapePolicy"
+    | "companionMeta"
+  >,
   sourceKind: TransformationSourceKind,
   options?: { casterLevel?: number; search?: string; limit?: number },
 ): TransformationFormOption[] {
@@ -732,6 +762,57 @@ export function listEligibleTransformationForms(
   const priorityOrder =
     sourceKind === "polymorph" ? PRIORITY_POLYMORPH_IDS : PRIORITY_WILD_SHAPE_IDS;
   const searchLower = options?.search?.trim().toLowerCase() ?? "";
+
+  if (sourceKind === ARMOR_DRAGONSHAPE_SOURCE_KIND) {
+    if (!actor.armorDragonshapeInstance) return [];
+    const monsterById = new Map(getCanonicalMonsters().map((m) => [m.id, m]));
+    const dragonForms: TransformationFormOption[] = [];
+    for (const candidate of DRAGONSHAPE_CANDIDATE_FORMS) {
+      const monster = monsterById.get(candidate.formId);
+      if (!monster) continue;
+      const elig = evaluateDragonshapeFormEligibility({
+        actor: {
+          druidLevel,
+          characterLevel: actor.level,
+          isCompanion: Boolean(actor.companionMeta),
+          familiarDragonFormIds: actor.familiarDragonFormIds,
+          familiarDragonColors: actor.familiarDragonColors,
+        },
+        equippedArmorInstance: actor.armorDragonshapeInstance,
+        formId: candidate.formId,
+        monster,
+        policy: actor.dragonshapePolicy ?? DEFAULT_DRAGONSHAPE_ADJUDICATION_POLICY,
+      });
+      if (!elig.eligible || elig.hd === null) continue;
+      if (
+        searchLower &&
+        !monster.id.toLowerCase().includes(searchLower) &&
+        !monster.name.toLowerCase().includes(searchLower)
+      ) {
+        continue;
+      }
+      const derived = deriveTransformedAttacks(monster);
+      dragonForms.push({
+        id: monster.id,
+        name: monster.name,
+        size: monster.size,
+        type: monster.type,
+        hd: elig.hd,
+        speed: monster.speed,
+        ...(monster.flySpeed && monster.flyManeuverability
+          ? { flySpeed: monster.flySpeed, flyManeuverability: monster.flyManeuverability }
+          : {}),
+        reachFeet: monster.reachFeet,
+        naturalArmor: monster.naturalArmor,
+        abilities: { ...monster.abilities },
+        attacks: derived.attacks,
+        visualAssetStatus: hasFormUniqueVisualAsset(monster.id) ? "unique" : "fallback",
+        isPriority: true,
+      });
+    }
+    dragonForms.sort((a, b) => b.hd - a.hd || a.name.localeCompare(b.name));
+    return options?.limit ? dragonForms.slice(0, options.limit) : dragonForms;
+  }
 
   const candidates =
     sourceKind === "wild-shape" ? getAnimalMonsters() : getCanonicalMonsters();
@@ -901,6 +982,8 @@ export interface TransformationRequestInput {
   isMultimorphSwap?: boolean;
   /** Duração customizada em segundos (apenas para gm-adjudicated). */
   durationSecondsOverride?: number;
+  /** Chave idempotente opcional para consumo atômico da carga diária da Armadura da Forma Dracônica. */
+  dragonshapeIdempotencyKey?: string;
   preferredAnchor?: Position;
 }
 
@@ -917,6 +1000,12 @@ export type TransformationValidationResult =
       dispellable: boolean;
       canVoluntarilyRevert: boolean;
       consumesWildShapeUse: boolean;
+      consumesArmorDailyCharge?: boolean;
+      applyInitialHealOverride?: boolean;
+      armorInstanceId?: string;
+      armorItemId?: string;
+      dragonshapeColor?: DragonshapeColor;
+      armorResistanceActiveWhileMelded?: boolean;
     }
   | {
       ok: false;
@@ -958,6 +1047,177 @@ export function validateTransformationRequest(
   let consumesWildShapeUse = false;
   let dispellable = false;
   let canVoluntarilyRevert = true;
+
+  if (input.sourceKind === ARMOR_DRAGONSHAPE_SOURCE_KIND) {
+    if (!state.dragonshapePersistence) {
+      return {
+        ok: false,
+        code: "invalid-source",
+        error:
+          "Esta rota não declarou persistência segura de carga diária por instância para a Armadura da Forma Dracônica (bloqueio fail-closed).",
+      };
+    }
+    const persistCheck = canPersistDragonshapeActivationInContext(state.dragonshapePersistence);
+    if (!persistCheck.allowed) {
+      return {
+        ok: false,
+        code: "invalid-source",
+        error: persistCheck.reasonPt,
+      };
+    }
+
+    const anchor = findValidTransformationAnchor(state, actor, monster.size, input.preferredAnchor);
+    const policy = actor.dragonshapePolicy ?? DEFAULT_DRAGONSHAPE_ADJUDICATION_POLICY;
+    const clock = state.dragonshapeClock ?? {
+      restEpoch: 1,
+      day: 1,
+      elapsedSeconds: Math.max(0, (state.round - 1) * COMBAT_ROUND_SECONDS),
+    };
+    const prevActive = actor.activeTransformation;
+    const prevDragonCandidate = prevActive ? getDragonshapeCandidateForm(prevActive.formId) : null;
+    const activeDragonshape: ArmorDragonshapeActiveTransformationContract | null =
+      prevActive &&
+      prevActive.sourceKind === ARMOR_DRAGONSHAPE_SOURCE_KIND &&
+      prevActive.armorInstanceId &&
+      prevActive.armorItemId &&
+      prevActive.dragonshapeColor &&
+      prevDragonCandidate
+        ? {
+            contractVersion: "armor-dragonshape-v1",
+            activationId: prevActive.activationId,
+            formRevision: prevActive.formRevision,
+            sourceKind: ARMOR_DRAGONSHAPE_SOURCE_KIND,
+            sourceLabelPt: ARMOR_DRAGONSHAPE_SOURCE_LABEL_PT,
+            armorInstanceId: prevActive.armorInstanceId,
+            armorItemId: prevActive.armorItemId as `armor-dragonshape-${DragonshapeColor}`,
+            color: prevActive.dragonshapeColor,
+            energyType:
+              prevActive.dragonshapeColor === "black" ||
+              prevActive.dragonshapeColor === "copper" ||
+              prevActive.dragonshapeColor === "green"
+                ? "acid"
+                : prevActive.dragonshapeColor === "silver" || prevActive.dragonshapeColor === "white"
+                  ? "cold"
+                  : prevActive.dragonshapeColor === "blue" || prevActive.dragonshapeColor === "bronze"
+                    ? "electricity"
+                    : "fire",
+            formId: prevActive.formId,
+            formNamePt: prevActive.formNamePt,
+            formSize: prevDragonCandidate.size,
+            formHd: prevActive.formHd,
+            tokenId: prevDragonCandidate.tokenId,
+            tokenUrl: prevDragonCandidate.tokenUrl,
+            totalDurationSeconds: ARMOR_DRAGONSHAPE_MAX_DURATION_SECONDS,
+            remainingDurationSeconds: prevActive.remainingDurationSeconds,
+            activationAction: policy.activationAction,
+            revertAction: policy.revertAction,
+            consumesWildShapeUse: false,
+            consumesArmorDailyCharge: true,
+            initialHealApplied: prevActive.initialHealApplied,
+            equipmentMelds: true,
+            armorItselfInheritsWild: false,
+            armorResistanceActiveWhileMelded: Boolean(prevActive.armorResistanceActiveWhileMelded),
+            allowsNormalSpellcasting: false,
+            canVoluntarilyRevert: true,
+            dispellable: prevActive.dispellable,
+            suppressedInAntimagicField: true,
+            isSuppressedByAntimagic: false,
+            allowedAnimationClips: prevDragonCandidate.allowedAnimationClips,
+            forbiddenAnimationClips: prevDragonCandidate.forbiddenAnimationClips,
+            grantedAbilities: [],
+            speedFeet: actor.speed,
+            ...(actor.flySpeed !== undefined ? { flySpeedFeet: actor.flySpeed } : {}),
+            ...(actor.flyManeuverability ? { flyManeuverability: actor.flyManeuverability } : {}),
+            reachFeet: actor.reachFeet,
+            naturalArmor: actor.naturalArmor,
+            morphicBodyHpBonusApplied: prevActive.morphicBodyHpBonus ?? 0,
+            policySnapshot: policy,
+          }
+        : null;
+
+    const idempotencyKey =
+      input.dragonshapeIdempotencyKey?.trim() ||
+      `adragon:${actor.id}:${state.round}:${state.actionLog.length}:${monster.id}`;
+    const activationId = `tr:${actor.id}:${state.round}:${(state.log.length + 1).toString(36)}`;
+
+    const plan = planArmorDragonshapeActivation({
+      actor: {
+        actorId: actor.id,
+        actorName: actor.name,
+        druidLevel: actor.druidLevel ?? 0,
+        characterLevel: actor.level,
+        warshaperLevel: actor.warshaperLevel ?? 0,
+        wildShapeUsesRemaining: actor.wildShapeUsesRemaining ?? 0,
+        isCompanion: Boolean(actor.companionMeta),
+        hp: actor.hp,
+        isDead: hasCondition(actor, "dead") || actor.hp <= -10,
+        isIncapacitated: hasCondition(actor, "unconscious") || hasCondition(actor, "paralyzed"),
+        familiarDragonFormIds: actor.familiarDragonFormIds,
+        familiarDragonColors: actor.familiarDragonColors,
+        activeDragonshape,
+      },
+      equippedArmorInstance: actor.armorDragonshapeInstance,
+      formId: monster.id,
+      monster,
+      ledger: actor.armorDragonshapeCharges,
+      clock,
+      persistence: state.dragonshapePersistence,
+      hasValidSpace: Boolean(anchor),
+      activationId,
+      idempotencyKey,
+      isMultimorphSwap: Boolean(input.isMultimorphSwap),
+      policy,
+    });
+
+    if (!plan.ok) {
+      const blockerCode = plan.primaryBlocker.code;
+      const mappedCode:
+        | "unknown-form"
+        | "no-uses-remaining"
+        | "ineligible-form"
+        | "no-space-for-size"
+        | "already-in-same-form"
+        | "invalid-source" =
+        blockerCode === "no-space-for-size"
+          ? "no-space-for-size"
+          : blockerCode === "daily-charge-exhausted" || blockerCode === "duplicate-idempotency-key"
+            ? "no-uses-remaining"
+            : blockerCode === "already-in-same-form"
+              ? "already-in-same-form"
+              : blockerCode === "unknown-or-disallowed-form" ||
+                  blockerCode === "color-mismatch" ||
+                  blockerCode === "size-not-allowed" ||
+                  blockerCode === "hit-dice-exceeded" ||
+                  blockerCode === "unfamiliar-dragon-form"
+                ? "ineligible-form"
+                : "invalid-source";
+      return {
+        ok: false,
+        code: mappedCode,
+        error: plan.primaryBlocker.reasonPt,
+      };
+    }
+
+    return {
+      ok: true,
+      monster,
+      hd: plan.activeState.formHd,
+      anchor: anchor!,
+      durationSeconds: plan.activeState.remainingDurationSeconds,
+      sourceLevel: actor.druidLevel ?? 0,
+      equipmentMelds: true,
+      allowsNormalSpellcasting: false,
+      dispellable: plan.activeState.dispellable,
+      canVoluntarilyRevert: true,
+      consumesWildShapeUse: false,
+      consumesArmorDailyCharge: plan.consumesArmorDailyCharge,
+      applyInitialHealOverride: plan.applyInitialHeal,
+      armorInstanceId: plan.activeState.armorInstanceId,
+      armorItemId: plan.activeState.armorItemId,
+      dragonshapeColor: plan.activeState.color,
+      armorResistanceActiveWhileMelded: plan.activeState.armorResistanceActiveWhileMelded,
+    };
+  }
 
   if (input.sourceKind === "wild-shape") {
     if (actor.companionMeta) {
@@ -1477,18 +1737,53 @@ export function applyTransformationToCombatant(
   // Preserva o snapshot original da forma natural (jamais sobrescreve com a forma intermediária!)
   const baseSnapshot = previous ? previous.baseSnapshot : captureBaseSnapshot(actor);
 
-  // Consome uso diário de Forma Selvagem apenas em nova ativação (nunca em Multiforme)
+  const activationId = isSameActivationSwap
+    ? previous!.activationId
+    : `tr:${actor.id}:${state.round}:${(state.log.length + 1).toString(36)}`;
+
+  // Consome carga diária por instância da Armadura da Forma Dracônica (nunca toca wildShapeUsesRemaining!)
+  if (input.sourceKind === ARMOR_DRAGONSHAPE_SOURCE_KIND && validated.consumesArmorDailyCharge) {
+    const clock = state.dragonshapeClock ?? {
+      restEpoch: 1,
+      day: 1,
+      elapsedSeconds: Math.max(0, (state.round - 1) * COMBAT_ROUND_SECONDS),
+    };
+    const idempotencyKey =
+      input.dragonshapeIdempotencyKey?.trim() ||
+      `adragon:${actor.id}:${state.round}:${state.actionLog.length}:${monster.id}`;
+    const consumed = consumeArmorDailyCharge(actor.armorDragonshapeCharges, {
+      instance: actor.armorDragonshapeInstance,
+      clock,
+      context: state.dragonshapePersistence?.context ?? "local-unpersisted",
+      activationId,
+      idempotencyKey,
+    });
+    if (!consumed.ok) {
+      return {
+        ok: false,
+        code: consumed.code === "daily-charge-exhausted" || consumed.code === "duplicate-idempotency-key"
+          ? "no-uses-remaining"
+          : "invalid-source",
+        error: consumed.errorPt,
+      };
+    }
+    actor.armorDragonshapeCharges = consumed.ledger;
+  }
+
+  // Consome uso diário de Forma Selvagem apenas em nova ativação (nunca em Multiforme nem em Armor of Dragonshape)
   if (validated.consumesWildShapeUse) {
     actor.wildShapeUsesRemaining = Math.max(0, (actor.wildShapeUsesRemaining ?? 0) - 1);
   }
 
   // Cura natural de 1ª entrada (equivalente a 1 noite de descanso = 1 PV/nível em D&D 3.5).
-  // Jamais se repete em trocas Multiforme dentro da mesma ativação!
+  // Jamais se repete em trocas Multiforme dentro da mesma ativação; em Armor of Dragonshape segue a política (padrão: none).
   let healedHp = 0;
   let healedNonlethal = 0;
   const shouldApplyInitialHeal =
     !isSameActivationSwap &&
-    (input.sourceKind === "wild-shape" || input.sourceKind === "polymorph");
+    (validated.applyInitialHealOverride !== undefined
+      ? validated.applyInitialHealOverride
+      : input.sourceKind === "wild-shape" || input.sourceKind === "polymorph");
   if (shouldApplyInitialHeal && !hasCondition(actor, "dead") && actor.hp > 0) {
     const beforeHp = actor.hp;
     const beforeNl = actor.nonlethalDamage ?? 0;
@@ -1520,9 +1815,6 @@ export function applyTransformationToCombatant(
   });
   actor.position = { ...anchor };
 
-  const activationId = isSameActivationSwap
-    ? previous!.activationId
-    : `tr:${actor.id}:${state.round}:${(state.log.length + 1).toString(36)}`;
   const formRevision = isSameActivationSwap ? previous!.formRevision + 1 : 1;
 
   const transformation: ActiveTransformation = {
@@ -1533,9 +1825,17 @@ export function applyTransformationToCombatant(
     sourceLabelPt:
       input.sourceKind === "wild-shape"
         ? "Forma Selvagem"
-        : input.sourceKind === "polymorph"
-          ? "Metamorfose"
-          : "Transformação adjudicada",
+        : input.sourceKind === ARMOR_DRAGONSHAPE_SOURCE_KIND
+          ? ARMOR_DRAGONSHAPE_SOURCE_LABEL_PT
+          : input.sourceKind === "polymorph"
+            ? "Metamorfose"
+            : "Transformação adjudicada",
+    ...(validated.armorInstanceId ? { armorInstanceId: validated.armorInstanceId } : {}),
+    ...(validated.armorItemId ? { armorItemId: validated.armorItemId } : {}),
+    ...(validated.dragonshapeColor ? { dragonshapeColor: validated.dragonshapeColor } : {}),
+    ...(validated.armorResistanceActiveWhileMelded !== undefined
+      ? { armorResistanceActiveWhileMelded: validated.armorResistanceActiveWhileMelded }
+      : {}),
     formId: monster.id,
     formNamePt: monster.name,
     formType: monster.type,

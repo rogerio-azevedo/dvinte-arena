@@ -2,6 +2,7 @@ import { db } from "@/lib/db/client";
 import { startArenaCombat } from "@/lib/game/arena-session";
 import { mergeTally, tallyDamage } from "@/lib/game/damage-meter";
 import { MAX_STAGE } from "@/lib/game/progression";
+import { sanitizeDragonshapeChargeLedger } from "@/lib/rules/armor-dragonshape/charges";
 import { arenaPayload } from "@/lib/server/arena-payload";
 import { resolveCompanionsForArenaParticipants } from "@/lib/server/arena-sandbox/resolver";
 import { authorizeArenaParticipant, loadArena, saveArena } from "@/lib/server/arenas";
@@ -35,7 +36,21 @@ export async function POST(
     const stored = await getCharactersByIds(found.builds.map((build) => build.id));
     found.builds = found.builds.map((snapshot) => {
       const current = stored.find((build) => build.id === snapshot.id);
-      return current ? { ...current, ownerId: snapshot.ownerId } : snapshot;
+      const combatant = found.combat.combatants.find((c) => c.id === snapshot.id);
+      const carriedCharges = sanitizeDragonshapeChargeLedger({
+        ...(current?.armorDragonshapeCharges ?? {}),
+        ...(snapshot.armorDragonshapeCharges ?? {}),
+        ...(combatant?.armorDragonshapeCharges ?? {}),
+      });
+      return current
+        ? {
+            ...current,
+            ownerId: snapshot.ownerId,
+            ...(Object.keys(carriedCharges).length > 0
+              ? { armorDragonshapeCharges: carriedCharges }
+              : {}),
+          }
+        : snapshot;
     });
   }
   if (found.stage >= MAX_STAGE) {
@@ -66,6 +81,22 @@ export async function POST(
       enabled: true,
       defaultTimeoutMs: 10_000,
       nowMs: Date.now(),
+    },
+    dragonshapePersistence: found.combat.dragonshapePersistence ?? {
+      context: found.progressionPolicy === "sandbox" ? "arena-sandbox" : "arena-persistent",
+      persistsInstanceDailyLedger: true,
+      hasAuthoritativeGameClock: true,
+      hasAuthoritativeRestEpoch: true,
+      enforcesRevisionCas: found.progressionPolicy !== "sandbox",
+      writesGlobalEconomy: false,
+      isIsolatedSandbox: found.progressionPolicy === "sandbox",
+    },
+    dragonshapeClock: {
+      restEpoch: found.combat.dragonshapeClock?.restEpoch ?? 1,
+      day: found.combat.dragonshapeClock?.day ?? 1,
+      elapsedSeconds:
+        (found.combat.dragonshapeClock?.elapsedSeconds ?? 0) +
+        Math.max(1, found.combat.round) * 6,
     },
   });
   found.combat = started.combat;

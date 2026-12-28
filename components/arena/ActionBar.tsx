@@ -35,14 +35,24 @@ import {
   warlockEldritchBlastDice,
 } from "@/lib/rules/warlock";
 import {
+  ARMOR_DRAGONSHAPE_SOURCE_KIND,
+  getArmorDailyChargeState,
+  getArmorOfDragonshapeVariant,
+  listDragonshapeFormsForArmor,
+  resolveArmorDragonshapeEnergyResistance,
+} from "@/lib/rules/armor-dragonshape";
+import {
   canCastSpellInCurrentForm,
+  deriveTransformedAttacks,
   formatTransformationDurationPt,
   listEligibleTransformationForms,
 } from "@/lib/rules/transformation";
 import {
+  canUseMultimorph,
   listMorphicWeaponOptions,
   morphicHealingConcentrationDc,
 } from "@/lib/rules/warshaper";
+import { MONSTERS } from "@/lib/data/srd/monsters";
 import { ANIMAL_COMPANION_TRICKS } from "@/lib/rules/companions";
 import { ANYSPELL_RULE_SPECS, ARCANE_LIST_LABEL_PT, isAnyspellSpellId } from "@/lib/rules/anyspell";
 import { abilityModifier } from "@/lib/rules/character";
@@ -745,8 +755,49 @@ export function ActionBar({
       ? listMorphicWeaponOptions(actor)
       : [];
   const morphicHealDc = actor ? morphicHealingConcentrationDc(actor) : 0;
-  const wildShapeActions = transformActions.filter((action) => action.transformationSource !== "polymorph");
+  const dragonshapeActions = transformActions.filter(
+    (action) => action.transformationSource === ARMOR_DRAGONSHAPE_SOURCE_KIND,
+  );
+  const wildShapeActions = transformActions.filter(
+    (action) =>
+      action.transformationSource !== "polymorph" &&
+      action.transformationSource !== ARMOR_DRAGONSHAPE_SOURCE_KIND,
+  );
   const polymorphActions = transformActions.filter((action) => action.transformationSource === "polymorph");
+  const dragonshapeVariant = actor?.armorDragonshapeInstance
+    ? getArmorOfDragonshapeVariant(actor.armorDragonshapeInstance.itemId)
+    : null;
+  const dragonshapeCharge = actor?.armorDragonshapeInstance
+    ? getArmorDailyChargeState(actor.armorDragonshapeCharges, actor.armorDragonshapeInstance)
+    : null;
+  const dragonshapeResistance = actor?.armorDragonshapeInstance
+    ? resolveArmorDragonshapeEnergyResistance({
+        equippedArmorInstance: actor.armorDragonshapeInstance,
+        isArmorEquippedInArmorSlot: true,
+        isArmorMelded: Boolean(actor.meldedEquipment),
+        activeTransformationSourceKind: activeForm?.sourceKind ?? null,
+        policy: actor.dragonshapePolicy,
+      })
+    : null;
+  const dragonshapeCatalog =
+    actor && actor.armorDragonshapeInstance && dragonshapeVariant
+      ? listDragonshapeFormsForArmor({
+          actor: {
+            druidLevel: actor.druidLevel ?? 0,
+            characterLevel: actor.level,
+            isCompanion: Boolean(actor.companionMeta),
+            familiarDragonFormIds: actor.familiarDragonFormIds,
+            familiarDragonColors: actor.familiarDragonColors,
+          },
+          equippedArmorInstance: actor.armorDragonshapeInstance,
+          policy: actor.dragonshapePolicy,
+        })
+      : null;
+  const dragonshapeActionByFormId = new Map(
+    dragonshapeActions
+      .filter((action): action is typeof action & { formId: string } => Boolean(action.formId))
+      .map((action) => [action.formId, action] as const),
+  );
   const transformForms =
     actor && (wildShapeActions.length > 0 || (actor.druidLevel ?? 0) >= 5)
       ? listEligibleTransformationForms(actor, "wild-shape", { search: transformSearch })
@@ -788,6 +839,7 @@ export function ActionBar({
       (transformActions.length > 0 ||
         revertFormAction ||
         activeForm ||
+        dragonshapeVariant ||
         morphicWeaponActions.length > 0 ||
         morphicHealAction),
   );
@@ -2709,7 +2761,10 @@ export function ActionBar({
             {(actor.warshaperLevel ?? 0) >= 2 ? " · +4 FOR/+4 CON" : ""}
             {(actor.warshaperLevel ?? 0) >= 3 ? " · +1,5 m alcance" : ""}
             {(actor.warshaperLevel ?? 0) >= 4 ? " · Cura Acelerada 2" : ""}
-            {(actor.warshaperLevel ?? 0) >= 5 ? " · Multiforme" : ""}
+            {(actor.warshaperLevel ?? 0) >= 5 &&
+            (!activeForm || canUseMultimorph(actor, activeForm.sourceKind))
+              ? " · Multiforme"
+              : ""}
           </p>
           {morphicWeaponOptions.length > 0 && (
             <div className="space-y-1">
@@ -2778,6 +2833,118 @@ export function ActionBar({
           ))}
         </div>
       )}
+      {dragonshapeVariant && dragonshapeCatalog && (
+        <div
+          data-testid="actionbar-armor-dragonshape"
+          className="space-y-2 rounded-xl border border-orange-500/35 bg-orange-950/25 px-3 py-2 text-xs text-orange-100"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold uppercase tracking-[0.1em] text-orange-300">
+              {dragonshapeVariant.namePt}
+            </span>
+            <span className="shrink-0 text-[11px] font-medium text-orange-200">
+              Carga diária: {dragonshapeCharge?.remaining ?? 0}/{dragonshapeCharge?.max ?? 1} · 7h
+            </span>
+          </div>
+          <p className="text-[11px] text-orange-100/85">
+            Não consome Forma Selvagem normal · Resistência {dragonshapeVariant.energyLabelPt} 5 (Ext):{" "}
+            {dragonshapeResistance?.status === "active"
+              ? "ativa"
+              : dragonshapeResistance?.status === "suppressed"
+                ? "suprimida (fundida)"
+                : "inativa"}
+            .
+          </p>
+          <p className="text-[10px] text-orange-200/75">
+            Regras conservadoras: DV ≤ nível de Druida · familiaridade exigida · cura inicial 0 · sem sopro/Su/Sp · sem Multiforme.
+          </p>
+          {dragonshapeCatalog.eligibleForms.length > 0 && (
+            <div className="space-y-1.5">
+              {dragonshapeCatalog.eligibleForms.map((elig) => {
+                const candidate = elig.candidate!;
+                const monster = MONSTERS.find((m) => m.id === candidate.formId);
+                const derivedAttacks = monster ? deriveTransformedAttacks(monster).attacks : [];
+                const legalAction = dragonshapeActionByFormId.get(candidate.formId);
+                const isCurrent = activeForm?.formId === candidate.formId;
+                const canUseNow = Boolean(!isCurrent && !disabled && legalAction);
+                const atkSummary = derivedAttacks
+                  .map((a) => `${a.name} (${a.damage})`)
+                  .join(", ");
+                return (
+                  <button
+                    key={candidate.formId}
+                    type="button"
+                    data-testid={`dragonshape-form-${candidate.formId}`}
+                    disabled={!canUseNow}
+                    className={`flex w-full flex-col gap-0.5 rounded-lg border px-2.5 text-left transition-colors ${
+                      phone ? "min-h-12 py-2" : "py-1.5"
+                    } ${
+                      isCurrent
+                        ? "border-emerald-500/50 bg-emerald-950/40 text-emerald-100"
+                        : "border-orange-400/30 bg-[#2a1a12] text-[#f3e6d0] hover:border-orange-300/65 hover:bg-[#3a2417] disabled:opacity-45"
+                    }`}
+                    onClick={() => {
+                      if (!legalAction) return;
+                      onAction(legalAction);
+                      setDrawer(null);
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-sm">
+                      <span className="truncate font-medium">
+                        {candidate.namePt}
+                        {isCurrent ? " (ativa)" : ""}
+                      </span>
+                      <span className="shrink-0 text-[11px] text-orange-300">
+                        {SIZE_LABEL_PT[candidate.size] ?? candidate.size} · {candidate.hd} DV
+                        {monster?.flySpeed ? ` · Voo ${formatSpeed(monster.flySpeed)}` : ""}
+                      </span>
+                    </div>
+                    <span className="truncate text-[11px] text-orange-100/80">
+                      {atkSummary || "Ataques naturais dracônicos"} (sem sopro)
+                    </span>
+                    {!legalAction && !isCurrent && (
+                      <span className="text-[10px] text-amber-200/90">
+                        {!dragonshapeCharge?.available
+                          ? dragonshapeCharge?.reasonPt
+                          : "Indisponível neste momento (ação padrão já gasta, sem espaço no grid ou rota sem persistência segura)."}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {dragonshapeCatalog.blockedForms.length > 0 && (
+            <div className="space-y-1 border-t border-orange-400/20 pt-1.5">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-orange-200/75">
+                Formas bloqueadas ({dragonshapeCatalog.blockedForms.length})
+              </p>
+              {dragonshapeCatalog.blockedForms.map((elig) => (
+                <div
+                  key={elig.formId}
+                  data-testid={`dragonshape-blocked-${elig.formId}`}
+                  className="rounded-lg border border-orange-500/15 bg-black/25 px-2.5 py-1.5 text-[11px] text-orange-100/70"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-orange-100/90">
+                      {elig.candidate?.namePt ?? elig.formId}
+                    </span>
+                    {elig.candidate && (
+                      <span className="shrink-0 text-[10px] text-orange-300/75">
+                        {SIZE_LABEL_PT[elig.candidate.size] ?? elig.candidate.size} · {elig.candidate.hd} DV
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-[10px] text-orange-200/75">
+                    {elig.primaryBlocker?.reasonPt ?? "Forma bloqueada pelas regras conservadoras."}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {(actor.druidLevel ?? 0) >= 5 && (
         <div className="flex items-center justify-between px-0.5 text-[11px] text-[#b9a48a]">
           <span className="font-semibold uppercase tracking-[0.12em] text-[#d4a054]">

@@ -1,4 +1,5 @@
 import { encounterXp } from "@/lib/data/srd";
+import { isArmorOfDragonshapeItemId } from "@/lib/rules/armor-dragonshape";
 import { levelFromXp } from "@/lib/rules/character";
 import type { CharacterBuild, Combatant } from "@/lib/rules/types";
 import { normalizeSpells } from "./build-character";
@@ -39,9 +40,12 @@ export function mergeProgress(
 
   if (usedItemInstances.length > 0 && inventoryInstances) {
     for (const usage of usedItemInstances) {
+      // Item diário renovável (Armor of Dragonshape) JAMAIS é destruído como consumível
+      if (isArmorOfDragonshapeItemId(usage.itemId)) continue;
       const idx = inventoryInstances.findIndex(
         (inst) =>
           !inst.boundSlot &&
+          !isArmorOfDragonshapeItemId(inst.itemId) &&
           (usage.instanceId ? inst.instanceId === usage.instanceId : inst.itemId === usage.itemId),
       );
       if (idx < 0) continue;
@@ -60,6 +64,7 @@ export function mergeProgress(
     }
   } else {
     for (const id of usedItems) {
+      if (isArmorOfDragonshapeItemId(id)) continue;
       const index = bag.indexOf(id);
       if (index >= 0) bag.splice(index, 1);
       if (inventoryInstances) {

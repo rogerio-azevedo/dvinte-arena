@@ -1,4 +1,5 @@
 import { getSpellShard } from "@/lib/data/compendium/shards";
+import { resolveArmorDragonshapeEnergyResistance } from "../armor-dragonshape";
 import type {
   ActiveEffect,
   AttackProfile,
@@ -325,13 +326,34 @@ export function computeStoneskinPool(casterLevel: number): number {
 }
 
 /**
- * Retorna a resistência elemental efetiva (máximo entre inata e `energyResistance` dos efeitos ativos — nunca soma).
+ * Retorna a resistência elemental efetiva (máximo entre inata, Armadura da Forma Dracônica ativa
+ * e `energyResistance` dos efeitos ativos — nunca soma).
  */
 export function effectiveEnergyResistanceForType(
-  target: Pick<Combatant, "damageResistances" | "activeEffects">,
+  target: Pick<
+    Combatant,
+    | "damageResistances"
+    | "activeEffects"
+    | "armorDragonshapeInstance"
+    | "meldedEquipment"
+    | "activeTransformation"
+    | "dragonshapePolicy"
+  >,
   damageType: DamageType,
 ): number {
   let best = target.damageResistances?.[damageType] ?? 0;
+  if (target.armorDragonshapeInstance) {
+    const armorRes = resolveArmorDragonshapeEnergyResistance({
+      equippedArmorInstance: target.armorDragonshapeInstance,
+      isArmorEquippedInArmorSlot: true,
+      isArmorMelded: Boolean(target.meldedEquipment),
+      activeTransformationSourceKind: target.activeTransformation?.sourceKind ?? null,
+      policy: target.dragonshapePolicy,
+    });
+    if (armorRes.status === "active" && armorRes.energyType === damageType) {
+      best = Math.max(best, armorRes.effectiveAmount);
+    }
+  }
   for (const eff of target.activeEffects ?? []) {
     if (eff.energyResistance && eff.energyResistance.type === damageType) {
       best = Math.max(best, eff.energyResistance.amount);
@@ -344,12 +366,33 @@ export function effectiveEnergyResistanceForType(
  * Resumo de todas as resistências e absorções elementais ativas (para Ficha Viva).
  */
 export function collectEffectiveEnergyProtections(
-  target: Pick<Combatant, "damageResistances" | "activeEffects">,
+  target: Pick<
+    Combatant,
+    | "damageResistances"
+    | "activeEffects"
+    | "armorDragonshapeInstance"
+    | "meldedEquipment"
+    | "activeTransformation"
+    | "dragonshapePolicy"
+  >,
 ): {
   resistances: Partial<Record<DamageType, number>>;
   absorptions: Array<{ type: EnergyProtectionType; remaining: number; max: number; label: string }>;
 } {
   const resistances: Partial<Record<DamageType, number>> = { ...(target.damageResistances ?? {}) };
+  if (target.armorDragonshapeInstance) {
+    const armorRes = resolveArmorDragonshapeEnergyResistance({
+      equippedArmorInstance: target.armorDragonshapeInstance,
+      isArmorEquippedInArmorSlot: true,
+      isArmorMelded: Boolean(target.meldedEquipment),
+      activeTransformationSourceKind: target.activeTransformation?.sourceKind ?? null,
+      policy: target.dragonshapePolicy,
+    });
+    if (armorRes.status === "active" && armorRes.energyType && armorRes.effectiveAmount > 0) {
+      const prev = resistances[armorRes.energyType] ?? 0;
+      resistances[armorRes.energyType] = Math.max(prev, armorRes.effectiveAmount);
+    }
+  }
   const absorptions: Array<{ type: EnergyProtectionType; remaining: number; max: number; label: string }> = [];
   for (const eff of target.activeEffects ?? []) {
     if (eff.energyResistance && eff.energyResistance.amount > 0) {

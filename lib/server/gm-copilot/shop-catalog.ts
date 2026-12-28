@@ -35,6 +35,14 @@ import {
 } from "@/lib/data/compendium/shards";
 import { CLASSES, getClass, wealthForLevel } from "@/lib/data/srd";
 import {
+  ARMOR_DRAGONSHAPE_INTEGRATED_LIMITATIONS_PT,
+  ARMOR_DRAGONSHAPE_INTEGRATED_SUPPORT,
+  DRAGONSHAPE_COLORS,
+  buildArmorOfDragonshapeCompendiumEntry,
+  getArmorOfDragonshapeVariant,
+  isArmorOfDragonshapeItemId,
+} from "@/lib/rules/armor-dragonshape";
+import {
   getWildShapeCatalogSupportOverride,
   isAmuletOfMightyFistsId,
   WILD_PROPERTY_ID,
@@ -183,6 +191,8 @@ function buildLimitationsForEntry(
     notes.push(
       "Propriedade de forja (+3 equiv., requer +1 mínimo): automatizada no motor na Forma Selvagem para preservar apenas o bônus de armadura/escudo e aprimoramento (sem penalidade de armadura nem limite de DES). Não preserva outros efeitos do item nem ativa em Metamorfose genérica; Druidas precisam de armadura/escudo não metálico.",
     );
+  } else if (isArmorOfDragonshapeItemId(entry.id)) {
+    notes.push(ARMOR_DRAGONSHAPE_INTEGRATED_LIMITATIONS_PT);
   } else if (entry.id === WILDING_CLASP_ITEM_ID) {
     notes.push(
       "Fecho individual (4.000 PO, MIC p. 190): vincula-se 1:1 a um item vestido equipado na forma normal (não se aplica a armas, bens, slotless nem armaduras/escudos) e preserva somente efeitos compatíveis com a anatomia da forma animal na Forma Selvagem (sem conceder fala ou mãos).",
@@ -216,6 +226,16 @@ function buildWildShapeBehavior(
       worksWhileMeldedInEngine: true,
       notePt:
         "SRD 3.5 (Wild, +3 equiv.): automatizado no motor do DVinte durante Forma Selvagem para preservar apenas o bônus de armadura/escudo e aprimoramento (sem penalidade de armadura nem limite de DES; exige base não metálica para Druida).",
+    };
+  }
+  if (isArmorOfDragonshapeItemId(id)) {
+    const variant = getArmorOfDragonshapeVariant(id);
+    return {
+      meldsInWildShape: true,
+      worksWhileMeldedInEngine: false,
+      notePt: variant
+        ? `Draconomicon p. 118 (23.165 PO · ${variant.colorLabelPt}): gibão dragoncraft +3 não metálico (+6 CA, categoria leve, ACP −1) com resistência 5 (Ext) a ${variant.energyLabelPt.toLowerCase()} vestida e transformação 1/dia (7h, dragão Pequeno/Médio da mesma cor, sem gastar FS normal) para quem já possui Forma Selvagem. Não herda Wild automaticamente e funde na forma transformada.`
+        : ARMOR_DRAGONSHAPE_INTEGRATED_LIMITATIONS_PT,
     };
   }
   if (id === WILDING_CLASP_ITEM_ID) {
@@ -332,11 +352,17 @@ function itemFromCompendiumEntry(
     baseId = entry.baseId ?? null;
     maxCharges = entry.maxCharges ?? null;
     if (entry.slot === "armor" && entry.baseId) {
-      const baseArmor = findCompendiumEntry(entry.baseId, "armor") as ArmorEntry | null;
-      if (baseArmor) {
-        armorKind = baseArmor.armorCategory;
-        materialBase = baseArmor.materialBase;
-        nonMetallic = baseArmor.materialBase !== "metal";
+      if (isArmorOfDragonshapeItemId(entry.id)) {
+        armorKind = "light";
+        materialBase = "dragonhide";
+        nonMetallic = true;
+      } else {
+        const baseArmor = findCompendiumEntry(entry.baseId, "armor") as ArmorEntry | null;
+        if (baseArmor) {
+          armorKind = baseArmor.armorCategory;
+          materialBase = baseArmor.materialBase;
+          nonMetallic = baseArmor.materialBase !== "metal";
+        }
       }
     } else if (entry.slot === "shield") {
       armorKind = "shield";
@@ -589,6 +615,15 @@ export function getCanonicalShopCatalog(): readonly CanonicalShopItem[] {
   for (const s of getShieldShard()) pushUnique(itemFromCompendiumEntry(s));
   for (const m of getMagicItemShard()) pushUnique(itemFromCompendiumEntry(m));
   pushUnique(itemFromCompendiumEntry(WILDING_CLASP_COMPENDIUM_ENTRY));
+  for (const color of DRAGONSHAPE_COLORS) {
+    pushUnique(
+      itemFromCompendiumEntry(
+        buildArmorOfDragonshapeCompendiumEntry(color, {
+          support: ARMOR_DRAGONSHAPE_INTEGRATED_SUPPORT,
+        }),
+      ),
+    );
+  }
   for (const p of getPotionShard()) pushUnique(itemFromCompendiumEntry(p));
   for (const g of getGoodsShard()) pushUnique(itemFromCompendiumEntry(g));
   for (const dh of buildComposedDragonhideItems()) pushUnique(dh);

@@ -1,3 +1,8 @@
+import {
+  getArmorDailyChargeState,
+  getArmorOfDragonshapeVariant,
+  resolveArmorDragonshapeEnergyResistance,
+} from "./armor-dragonshape";
 import { effectiveBab } from "./base-attack";
 import { applyAnyspellPreparationsToEntries } from "./anyspell";
 import { getClass, SKILLS } from "@/lib/data/srd";
@@ -2492,10 +2497,41 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
   const effEnergy = evalCombatant
     ? collectEffectiveEnergyProtections(evalCombatant)
     : { resistances: {}, absorptions: [] };
+  const armorDragonEval = evalCombatant?.armorDragonshapeInstance
+    ? resolveArmorDragonshapeEnergyResistance({
+        equippedArmorInstance: evalCombatant.armorDragonshapeInstance,
+        isArmorEquippedInArmorSlot: true,
+        isArmorMelded: Boolean(evalCombatant.meldedEquipment),
+        activeTransformationSourceKind: evalCombatant.activeTransformation?.sourceKind ?? null,
+        policy: evalCombatant.dragonshapePolicy,
+      })
+    : null;
+  if (armorDragonEval && armorDragonEval.energyLabelPt) {
+    const dragonVariant = getArmorOfDragonshapeVariant(armorDragonEval.armorItemId);
+    const chargeState = evalCombatant?.armorDragonshapeInstance
+      ? getArmorDailyChargeState(
+          evalCombatant.armorDragonshapeCharges,
+          evalCombatant.armorDragonshapeInstance,
+        )
+      : null;
+    if (armorDragonEval.status === "suppressed") {
+      limitationsPt.push(armorDragonEval.reasonPt);
+    } else if (armorDragonEval.status === "active" && dragonVariant) {
+      limitationsPt.push(
+        `${dragonVariant.namePt}: resistência extraordinária 5 a ${armorDragonEval.energyLabelPt.toLowerCase()} ativa · uso dracônico ${chargeState ? `${chargeState.remaining}/${chargeState.max}` : "1/1"} (7h, não consome Forma Selvagem).`,
+      );
+    }
+  }
   const energyResistancesPt = [
     ...Object.entries(effEnergy.resistances)
       .filter(([, v]) => (v ?? 0) > 0)
-      .map(([k, v]) => `${DAMAGE_TYPE_LABEL[k as DamageType] ?? k} ${v}`),
+      .map(([k, v]) => {
+        const isFromDragonArmor =
+          armorDragonEval?.status === "active" &&
+          armorDragonEval.energyType === k &&
+          (v ?? 0) === armorDragonEval.effectiveAmount;
+        return `${DAMAGE_TYPE_LABEL[k as DamageType] ?? k} ${v}${isFromDragonArmor ? " (Ext · Armadura Dracônica)" : ""}`;
+      }),
     ...effEnergy.absorptions.map(
       (abs) => `Absorção ${ENERGY_PROTECTION_LABEL_PT[abs.type]} ${abs.remaining}/${abs.max}`,
     ),

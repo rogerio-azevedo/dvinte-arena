@@ -7,6 +7,16 @@ import {
 import type { InventoryItemInstance } from "@/lib/data/compendium/schema";
 import type { Ability, GearKey } from "@/lib/rules/types";
 import {
+  ARMOR_DRAGONSHAPE_BASE_ARMOR_BONUS,
+  ARMOR_DRAGONSHAPE_CHECK_PENALTY,
+  ARMOR_DRAGONSHAPE_MAX_DEX,
+  ARMOR_DRAGONSHAPE_PRICE_GP,
+  ARMOR_DRAGONSHAPE_SPELL_FAILURE,
+  buildArmorOfDragonshapeCatalogItem,
+  getArmorOfDragonshapeVariant,
+  parseArmorOfDragonshapeItemId,
+} from "@/lib/rules/armor-dragonshape/catalog";
+import {
   amuletOfMightyFistsBonus,
   getWildShapeSupplementCatalogItem,
 } from "@/lib/rules/wild-shape-equipment";
@@ -135,6 +145,8 @@ const CATALOG = [...MAGIC_ITEMS, ...MASTERWORK_ITEMS, ...MUNDANE_ITEMS, ...GOODS
 
 export function getCatalogItem(id: string | null | undefined): CatalogItem | null {
   if (!id || id === "none") return null;
+  const dragonshapeColor = parseArmorOfDragonshapeItemId(id);
+  if (dragonshapeColor) return buildArmorOfDragonshapeCatalogItem(dragonshapeColor);
   return CATALOG.find((item) => item.id === id) ?? getWildShapeSupplementCatalogItem(id);
 }
 
@@ -253,6 +265,22 @@ function armorDefFromInstance(
       spellFailure: a.spellFailure,
       price: r.priceCp !== null ? r.priceCp / 100 : 0,
     };
+  }
+  if (!asShield) {
+    const dragonVariant =
+      getArmorOfDragonshapeVariant(inst?.itemId) ?? getArmorOfDragonshapeVariant(fallbackId);
+    if (dragonVariant) {
+      return {
+        id: dragonVariant.mechanics.baseArmorId,
+        name: dragonVariant.namePt,
+        kind: dragonVariant.mechanics.effectiveArmorCategory,
+        armorBonus: ARMOR_DRAGONSHAPE_BASE_ARMOR_BONUS,
+        maxDex: ARMOR_DRAGONSHAPE_MAX_DEX,
+        checkPenalty: ARMOR_DRAGONSHAPE_CHECK_PENALTY,
+        spellFailure: ARMOR_DRAGONSHAPE_SPELL_FAILURE,
+        price: ARMOR_DRAGONSHAPE_PRICE_GP,
+      };
+    }
   }
   return asShield ? getShield(fallbackId) : getArmor(fallbackId);
 }

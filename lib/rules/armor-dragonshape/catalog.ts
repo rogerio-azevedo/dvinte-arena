@@ -8,6 +8,7 @@ import type {
   InventoryItemInstance,
   MagicItemEntry,
   ResolvedInstanceSnapshot,
+  SupportedMode,
   SupportLevel,
 } from "@/lib/data/compendium/schema";
 import type { CatalogItem } from "@/lib/data/srd/items";
@@ -50,8 +51,23 @@ export const ARMOR_DRAGONSHAPE_MAX_DURATION_SECONDS = 25_200 as const;
 export const ARMOR_DRAGONSHAPE_MAX_DURATION_ROUNDS = 4_200 as const;
 export const ARMOR_DRAGONSHAPE_CASTER_LEVEL = 7 as const;
 
-/** Suporte honesto nesta fatia isolada (nunca promover a `automated` antes de integração + QA E2E). */
+/** Suporte honesto no módulo puro isolado (base conservadora). */
 export const ARMOR_DRAGONSHAPE_DEFAULT_SUPPORT: SupportLevel = "reference";
+
+/** Suporte honesto após integração em loja/ficha/motor/hosts com persistência (nunca `automated` antes do QA final). */
+export const ARMOR_DRAGONSHAPE_INTEGRATED_SUPPORT: SupportLevel = "partial";
+
+export const ARMOR_DRAGONSHAPE_INTEGRATED_MODES: readonly SupportedMode[] = Object.freeze([
+  "compendium",
+  "shop",
+  "sheet",
+  "arena",
+  "story",
+  "mesa",
+]);
+
+export const ARMOR_DRAGONSHAPE_INTEGRATED_LIMITATIONS_PT =
+  "Suporte parcial verificado: +6 CA (3 base + 3 aprimoramento, categoria leve, ACP -1), resistência 5 (Ext) quando vestida e transformação real 1/dia (7h, sem gastar FS) em Arena Local, Mesa GM, História e Arena Persistente. Regras conservadoras padrão: DV <= nível de Druida, familiaridade dracônica exigida, cura inicial 0, resistência suprimida se fundida, Multiforme bloqueado nesta fonte e zero sopro/Su/Sp/Ex-SQ; hosts sem persistência segura ficam bloqueados. Promoção para automated aguarda QA final de navegador/PG." as const;
 
 /** ID da propriedade SRD Wild (+3) — referenciado apenas para garantir que NÃO seja herdado automaticamente. */
 const WILD_PROPERTY_ID_GUARD = "ability-prot-wild";
@@ -415,14 +431,28 @@ export function buildArmorOfDragonshapeCatalogItem(color: DragonshapeColor): Cat
   };
 }
 
-/** Entrada de compêndio compatível com `MagicItemEntrySchema` (suporte honesto `reference` até homologação). */
+/** Entrada de compêndio compatível com `MagicItemEntrySchema` (suporte honesto `reference` por padrão; `partial` nos hosts integrados). */
 export function buildArmorOfDragonshapeCompendiumEntry(
   color: DragonshapeColor,
-  options?: { support?: SupportLevel },
+  options?: {
+    support?: SupportLevel;
+    supportedModes?: readonly SupportedMode[];
+    limitationsPt?: string;
+  },
 ): MagicItemEntry {
   const v = ARMOR_DRAGONSHAPE_VARIANT_BY_COLOR[color];
   const m = v.mechanics;
   const support = options?.support ?? ARMOR_DRAGONSHAPE_DEFAULT_SUPPORT;
+  const supportedModes: SupportedMode[] = options?.supportedModes
+    ? [...options.supportedModes]
+    : support === "reference"
+      ? ["compendium"]
+      : [...ARMOR_DRAGONSHAPE_INTEGRATED_MODES];
+  const limitationsPt =
+    options?.limitationsPt ??
+    (support === "reference"
+      ? "Fatia A/B isolada: contrato puro validado; loja, compra, equipamento na ficha, runtime de transformação e persistência de carga diária entram apenas na integração serial pós-Wild/Clasp."
+      : ARMOR_DRAGONSHAPE_INTEGRATED_LIMITATIONS_PT);
   return {
     id: v.itemId,
     kind: "magic-item",
@@ -459,9 +489,8 @@ export function buildArmorOfDragonshapeCompendiumEntry(
     summaryPt: variantSummaryPt(v),
     descriptionPt: variantDescriptionPt(v),
     support,
-    supportedModes: ["compendium"],
-    limitationsPt:
-      "Fatia A/B isolada: contrato puro validado; loja, compra, equipamento na ficha, runtime de transformação e persistência de carga diária entram apenas na integração serial pós-Wild/Clasp.",
+    supportedModes,
+    limitationsPt,
     effectRef: "equipment.specific-armor.armor-dragonshape",
     relatedIds: ["armor-hide", "material-dragonhide"],
     price: { kind: "priced", amountCp: m.priceCp },
@@ -493,7 +522,7 @@ export function buildArmorOfDragonshapeCompendiumEntry(
 /** Entrada de índice compatível com `CompendiumIndexEntrySchema`. */
 export function buildArmorOfDragonshapeIndexEntry(
   color: DragonshapeColor,
-  options?: { support?: SupportLevel },
+  options?: { support?: SupportLevel; supportedModes?: readonly SupportedMode[]; limitationsPt?: string },
 ): CompendiumIndexEntry {
   const entry = buildArmorOfDragonshapeCompendiumEntry(color, options);
   return {

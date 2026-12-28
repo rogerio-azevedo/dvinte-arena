@@ -35,6 +35,11 @@ import { isSandboxInstanceId } from "@/lib/game/arena-sandbox";
 import type { GmCampaignSettings } from "@/lib/game/gm-campaign/types";
 import { isCampaignArtifactInstance } from "@/lib/game/gm-campaign/artifacts";
 import { withoutOne } from "@/lib/game/inventory";
+import {
+  ARMOR_DRAGONSHAPE_INTEGRATED_SUPPORT,
+  buildArmorOfDragonshapeResolvedSnapshot,
+  parseArmorOfDragonshapeItemId,
+} from "@/lib/rules/armor-dragonshape";
 import { getCanonicalDiamondCatalogItem } from "@/lib/rules/spells/p5-resurrection";
 import type { CharacterBuild } from "@/lib/rules/types";
 import {
@@ -280,6 +285,12 @@ function snapshotFromCompendiumEntry(entry: CompendiumEntry): ResolvedInstanceSn
     };
   }
   if (entry.kind === "magic-item") {
+    const dragonshapeColor = parseArmorOfDragonshapeItemId(entry.id);
+    if (dragonshapeColor) {
+      return buildArmorOfDragonshapeResolvedSnapshot(dragonshapeColor, {
+        support: ARMOR_DRAGONSHAPE_INTEGRATED_SUPPORT,
+      });
+    }
     return {
       namePt: entry.namePt,
       slot: entry.slot,
@@ -950,6 +961,15 @@ export function applyEconomyCommand(
       ...(command.idempotencyKey ? { idempotencyKey: command.idempotencyKey } : {}),
     };
 
+    const nextDragonshapeCharges =
+      current.armorDragonshapeCharges && target.instanceId in current.armorDragonshapeCharges
+        ? (() => {
+            const copy = { ...current.armorDragonshapeCharges };
+            delete copy[target.instanceId];
+            return Object.keys(copy).length > 0 ? copy : undefined;
+          })()
+        : current.armorDragonshapeCharges;
+
     return {
       ok: true,
       replayed: false,
@@ -959,6 +979,9 @@ export function applyEconomyCommand(
         goldCp: nextGoldCp,
         bag: nextBag,
         inventoryInstances: nextInstances,
+        ...(nextDragonshapeCharges !== undefined
+          ? { armorDragonshapeCharges: nextDragonshapeCharges }
+          : { armorDragonshapeCharges: undefined }),
         ...appendLedger(current, ledgerEntry, command.idempotencyKey),
       }),
     };

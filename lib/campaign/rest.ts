@@ -1,3 +1,4 @@
+import { resetArmorDailyChargesOnLegitimateRest } from "@/lib/rules/armor-dragonshape";
 import { combatantFromBuild, findSkillLine, summarizeBuild } from "@/lib/game/build-character";
 import { advanceHeroVitalsGameTime, initialHeroVitals } from "@/lib/game/gm-campaign/engine";
 import { createRng, rollD20 } from "@/lib/rules/dice";
@@ -827,6 +828,20 @@ export function applyCompletedJourneyRest(
             ]),
           )
         : undefined;
+    const rechargedDragon = recharge.dailyResourcesRecharge
+      ? resetArmorDailyChargesOnLegitimateRest(afterTime.armorDragonshapeCharges, {
+          trigger: "long-rest-legitimate",
+          nextClock: {
+            restEpoch: nextEpoch,
+            day: clockAfter.day,
+            elapsedSeconds: clockAfter.elapsedSeconds,
+          },
+          ...((hero.inventoryInstances?.length ?? 0) > 0
+            ? { eligibleInstanceIds: hero.inventoryInstances!.map((inst) => inst.instanceId) }
+            : {}),
+        })
+      : null;
+
     nextVitals[hero.id] = {
       ...afterTime,
       currentHp: healedHp,
@@ -843,7 +858,13 @@ export function applyCompletedJourneyRest(
           ? { anyspellPreparations: preservedAnyspellVitals }
           : {}),
       ...(recharge.dailyResourcesRecharge
-        ? { dailyClassResources: undefined, wildShapeUsesSpent: 0 }
+        ? {
+            dailyClassResources: undefined,
+            wildShapeUsesSpent: 0,
+            ...(rechargedDragon && Object.keys(rechargedDragon.ledger).length > 0
+              ? { armorDragonshapeCharges: rechargedDragon.ledger }
+              : {}),
+          }
         : {}),
       spellRestEpoch: nextEpoch,
       updatedAt: ts,

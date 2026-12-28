@@ -1,4 +1,30 @@
+import {
+  ARMOR_DRAGONSHAPE_INTEGRATED_SUPPORT,
+  DRAGONSHAPE_COLORS,
+  buildArmorOfDragonshapeCompendiumEntry,
+  buildArmorOfDragonshapeIndexEntry,
+  parseArmorOfDragonshapeItemId,
+} from "@/lib/rules/armor-dragonshape/catalog";
 import { WILDING_CLASP_COMPENDIUM_ENTRY, WILDING_CLASP_INDEX_ENTRY, WILDING_CLASP_ITEM_ID } from "@/lib/rules/wild-shape-equipment";
+
+const ARMOR_DRAGONSHAPE_COMPENDIUM_ENTRIES = new Map(
+  DRAGONSHAPE_COLORS.map((color) => {
+    const entry = buildArmorOfDragonshapeCompendiumEntry(color, {
+      support: ARMOR_DRAGONSHAPE_INTEGRATED_SUPPORT,
+    });
+    return [entry.id, entry] as const;
+  }),
+);
+
+const ARMOR_DRAGONSHAPE_INDEX_ENTRIES = DRAGONSHAPE_COLORS.map((color) =>
+  buildArmorOfDragonshapeIndexEntry(color, {
+    support: ARMOR_DRAGONSHAPE_INTEGRATED_SUPPORT,
+  }),
+);
+
+const ARMOR_DRAGONSHAPE_INDEX_BY_ID = new Map(
+  ARMOR_DRAGONSHAPE_INDEX_ENTRIES.map((entry) => [entry.id, entry] as const),
+);
 import rawIndex from "./generated/index.json";
 import rawManifest from "./generated/manifest.json";
 import { listMonsterCatalog, type MonsterCatalogEntry } from "@/lib/data/srd/catalog";
@@ -298,7 +324,12 @@ export function getCompendiumIndex(): readonly CompendiumIndexEntry[] {
 
 export function getCompendiumIndexEntry(id: string): CompendiumIndexEntry | null {
   const canonicalId = normalizeCompendiumId(id);
-  return INDEX_BY_ID.get(canonicalId) ?? (canonicalId === WILDING_CLASP_ITEM_ID ? WILDING_CLASP_INDEX_ENTRY : null);
+  return (
+    INDEX_BY_ID.get(canonicalId) ??
+    (canonicalId === WILDING_CLASP_ITEM_ID ? WILDING_CLASP_INDEX_ENTRY : null) ??
+    ARMOR_DRAGONSHAPE_INDEX_BY_ID.get(canonicalId) ??
+    null
+  );
 }
 
 export function listCompendiumEntries(): readonly CompendiumEntry[] {
@@ -316,6 +347,10 @@ export function findCompendiumEntry(
   if (!id || id === "none") return null;
   const canonicalId = normalizeCompendiumId(id);
   if (canonicalId === WILDING_CLASP_ITEM_ID && (!kind || kind === "magic-item")) return WILDING_CLASP_COMPENDIUM_ENTRY;
+  const dragonshapeColor = parseArmorOfDragonshapeItemId(canonicalId);
+  if (dragonshapeColor && (!kind || kind === "magic-item")) {
+    return ARMOR_DRAGONSHAPE_COMPENDIUM_ENTRIES.get(canonicalId) ?? null;
+  }
   if (kind) {
     const shard = mapForKind(kind);
     const direct = shard.get(canonicalId);
@@ -512,7 +547,12 @@ export function searchCompendium(options: CompendiumSearchOptions = {}): Compend
     score: number;
   }[] = [];
   // Supplement mechanics live outside the generated SRD/OGL manifest.
-  const searchableIndex = INDEX_BY_ID.has(WILDING_CLASP_ITEM_ID) ? INDEX : [...INDEX, WILDING_CLASP_INDEX_ENTRY];
+  const supplementExtras: CompendiumIndexEntry[] = [];
+  if (!INDEX_BY_ID.has(WILDING_CLASP_ITEM_ID)) supplementExtras.push(WILDING_CLASP_INDEX_ENTRY);
+  for (const entry of ARMOR_DRAGONSHAPE_INDEX_ENTRIES) {
+    if (!INDEX_BY_ID.has(entry.id)) supplementExtras.push(entry);
+  }
+  const searchableIndex = supplementExtras.length > 0 ? [...INDEX, ...supplementExtras] : INDEX;
   for (const entry of searchableIndex) {
     if (options.kinds?.length && !options.kinds.includes(entry.kind)) continue;
     if (options.categories?.length && (!entry.category || !options.categories.includes(entry.category))) {

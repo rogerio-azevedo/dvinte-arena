@@ -193,6 +193,8 @@ export function startTacticalScenarioCombat(input: {
   autoMonsters?: boolean;
   fallImpactEnabled?: boolean;
   interactiveRolls?: InteractiveRollConfig;
+  dragonshapePersistence?: CombatState["dragonshapePersistence"];
+  dragonshapeClock?: CombatState["dragonshapeClock"];
 }): { combat: CombatState; title: string; warnings: string[] } {
   const scenario =
     TACTICAL_SCENARIOS.find((s) => s.id === input.scenarioId) ?? TACTICAL_SCENARIOS[0]!;
@@ -337,6 +339,8 @@ export function startTacticalScenarioCombat(input: {
     aiDifficulty: input.difficulty ?? "heroic",
     map,
     ...(input.interactiveRolls ? { interactiveRolls: input.interactiveRolls } : {}),
+    ...(input.dragonshapePersistence ? { dragonshapePersistence: input.dragonshapePersistence } : {}),
+    ...(input.dragonshapeClock ? { dragonshapeClock: input.dragonshapeClock } : {}),
   });
   if (
     input.autoMonsters !== false &&
@@ -361,6 +365,8 @@ export function startArenaCombat(input: {
   difficulty?: AiDifficulty;
   autoMonsters?: boolean;
   interactiveRolls?: InteractiveRollConfig;
+  dragonshapePersistence?: CombatState["dragonshapePersistence"];
+  dragonshapeClock?: CombatState["dragonshapeClock"];
 }): { combat: CombatState; title: string; warnings: string[] } {
   const difficulty = input.difficulty ?? "adventurer";
   const companionPowerLevels: number[] = [];
@@ -418,6 +424,8 @@ export function startArenaCombat(input: {
     map: encounter.map,
     aiDifficulty: difficulty,
     ...(input.interactiveRolls ? { interactiveRolls: input.interactiveRolls } : {}),
+    ...(input.dragonshapePersistence ? { dragonshapePersistence: input.dragonshapePersistence } : {}),
+    ...(input.dragonshapeClock ? { dragonshapeClock: input.dragonshapeClock } : {}),
   });
   if (
     input.autoMonsters !== false &&

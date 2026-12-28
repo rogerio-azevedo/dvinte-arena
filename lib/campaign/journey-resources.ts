@@ -1,3 +1,4 @@
+import { sanitizeDragonshapeChargeLedger } from "@/lib/rules/armor-dragonshape";
 import { combatantFromBuild, summarizeBuild } from "@/lib/game/build-character";
 import {
   advanceHeroVitalsGameTime,
@@ -600,6 +601,11 @@ export function parseCanonicalPartyVitals(
         ? Math.floor(candidate.wildShapeUsesSpent)
         : undefined;
 
+    const armorDragonshapeCharges = sanitizeDragonshapeChargeLedger(
+      candidate.armorDragonshapeCharges,
+    );
+    const hasArmorDragonshapeCharges = Object.keys(armorDragonshapeCharges).length > 0;
+
     output[heroId] = {
       currentHp,
       maxHpSnapshot: baseMaxHp,
@@ -624,6 +630,7 @@ export function parseCanonicalPartyVitals(
       ...(consumableSyncCursor ? { consumableSyncCursor } : {}),
       ...(spellRestEpoch !== undefined ? { spellRestEpoch } : {}),
       ...(wildShapeUsesSpent !== undefined ? { wildShapeUsesSpent } : {}),
+      ...(hasArmorDragonshapeCharges ? { armorDragonshapeCharges } : {}),
       ...(activeTransformation ? { activeTransformation } : {}),
       updatedAt: typeof candidate.updatedAt === "string" ? candidate.updatedAt : fallbackTs,
     };

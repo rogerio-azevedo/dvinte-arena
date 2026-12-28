@@ -293,6 +293,11 @@ import {
   type AnimalCompanionTrickId,
 } from "../companions";
 import {
+  ARMOR_DRAGONSHAPE_SOURCE_KIND,
+  canPersistDragonshapeActivationInContext,
+  getArmorDailyChargeState,
+} from "../armor-dragonshape";
+import {
   COMBAT_ROUND_SECONDS,
   applyTransformationToCombatant,
   canCastSpellInCurrentForm,
@@ -1214,6 +1219,8 @@ export function startCombat(input: {
   endPolicy?: "auto" | "manual-gm";
   fallImpactEnabled?: boolean;
   interactiveRolls?: InteractiveRollConfig;
+  dragonshapePersistence?: CombatState["dragonshapePersistence"];
+  dragonshapeClock?: CombatState["dragonshapeClock"];
 }): CombatState {
   const terrainErrors = validateTerrainLayout(input.map);
   if (terrainErrors.length > 0) {
@@ -1253,6 +1260,8 @@ export function startCombat(input: {
     ...(input.aiDifficulty ? { aiDifficulty: input.aiDifficulty } : {}),
     ...(input.endPolicy ? { endPolicy: input.endPolicy } : {}),
     ...(input.fallImpactEnabled === true ? { fallImpactEnabled: true as const } : {}),
+    ...(input.dragonshapePersistence ? { dragonshapePersistence: { ...input.dragonshapePersistence } } : {}),
+    ...(input.dragonshapeClock ? { dragonshapeClock: { ...input.dragonshapeClock } } : {}),
     holds: [],
     nextHoldSeq: 1,
   };
@@ -12712,6 +12721,28 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         });
       }
     }
+    if (
+      !disabledOnly &&
+      !actor.companionMeta &&
+      (actor.druidLevel ?? 0) >= 5 &&
+      actor.armorDragonshapeInstance &&
+      state.dragonshapePersistence &&
+      canPersistDragonshapeActivationInContext(state.dragonshapePersistence).allowed &&
+      (getArmorDailyChargeState(actor.armorDragonshapeCharges, actor.armorDragonshapeInstance).available ||
+        canUseMultimorph(actor, ARMOR_DRAGONSHAPE_SOURCE_KIND))
+    ) {
+      const dragonForms = listEligibleTransformationForms(actor, ARMOR_DRAGONSHAPE_SOURCE_KIND);
+      for (const form of dragonForms) {
+        if (actor.activeTransformation?.formId === form.id) continue;
+        if (!findValidTransformationAnchor(state, actor, form.size)) continue;
+        actions.push({
+          type: "transform",
+          actorId: actor.id,
+          formId: form.id,
+          transformationSource: ARMOR_DRAGONSHAPE_SOURCE_KIND,
+        });
+      }
+    }
   }
 
   // Metamorfo de Guerra Nv 1 (Armas Mórficas) e Nv 5 (Forma Instantânea para fontes ilimitadas): ação de movimento
@@ -14431,7 +14462,8 @@ function applyActionImpl(
     if (!transformTarget) {
       throw new Error("Alvo voluntário inválido para Metamorfose.");
     }
-    const isFlashmorph = canUseFlashmorph(actor) && transformTarget.id === actor.id;
+    const isFlashmorph =
+      sourceKind === "wild-shape" && canUseFlashmorph(actor) && transformTarget.id === actor.id;
     const hasTransformAction = isFlashmorph
       ? canSpendMoveAction(actor) && !hasCondition(actor, "disabled") && canAct(actor)
       : !actor.usedStandard &&
@@ -14475,6 +14507,9 @@ function applyActionImpl(
       formId: action.formId,
       preferredAnchor: action.transformationAnchor,
       isMultimorphSwap,
+      ...(action.dragonshapeIdempotencyKey
+        ? { dragonshapeIdempotencyKey: action.dragonshapeIdempotencyKey }
+        : {}),
       ...(sourceKind === "polymorph"
         ? {
             casterLevel: isMultimorphSwap

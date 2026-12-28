@@ -791,6 +791,8 @@ export function buildCampaignChapterCombat(input: {
   enemyPositionsOverride?: Position[];
   activeEvents?: readonly string[];
   interactiveRolls?: InteractiveRollConfig;
+  storyMode?: "story-solo" | "story-coop";
+  dragonshapeClock?: CombatState["dragonshapeClock"];
 }): { combat: CombatState; plan: CampaignEncounterPlan; warnings: string[] } {
   const spec = input.encounter ?? input.chapter.encounter;
   if (!spec) {
@@ -964,6 +966,14 @@ export function buildCampaignChapterCombat(input: {
     ...penalizedCompanions,
   ]);
 
+  const maxStoryRestEpoch = Math.max(
+    1,
+    ...Object.values(input.partyVitals ?? {}).map((v) => Math.max(1, Math.floor(v.spellRestEpoch ?? 1))),
+  );
+  const storyPersistsDragonshape = Boolean(
+    input.partyVitals !== undefined || input.journeyResourcesVersion !== undefined,
+  );
+
   const combat = startCombat({
     sleepAllocationVersion: "srd-hd-wake-v2",
     transformationAbilityVersion: "srd-ex-trigger-v1",
@@ -973,6 +983,24 @@ export function buildCampaignChapterCombat(input: {
     aiDifficulty: plan.adaptive?.difficulty,
     map: arenaMap,
     ...(input.interactiveRolls ? { interactiveRolls: input.interactiveRolls } : {}),
+    ...(storyPersistsDragonshape
+      ? {
+          dragonshapePersistence: {
+            context: input.storyMode ?? "story-solo",
+            persistsInstanceDailyLedger: true,
+            hasAuthoritativeGameClock: true,
+            hasAuthoritativeRestEpoch: true,
+            enforcesRevisionCas: true,
+            writesGlobalEconomy: false,
+            isIsolatedSandbox: false,
+          },
+          dragonshapeClock: input.dragonshapeClock ?? {
+            restEpoch: maxStoryRestEpoch,
+            day: maxStoryRestEpoch,
+            elapsedSeconds: 0,
+          },
+        }
+      : {}),
   });
 
   for (const warning of companionBuilt.warnings) {

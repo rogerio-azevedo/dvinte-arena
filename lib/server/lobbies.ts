@@ -964,6 +964,16 @@ async function start(
         seed,
         difficulty: room.difficulty,
         interactiveRolls: interactiveRollConfig,
+        dragonshapePersistence: {
+          context: progressionPolicy === "sandbox" ? "arena-sandbox" : "arena-persistent",
+          persistsInstanceDailyLedger: true,
+          hasAuthoritativeGameClock: true,
+          hasAuthoritativeRestEpoch: true,
+          enforcesRevisionCas: progressionPolicy !== "sandbox",
+          writesGlobalEconomy: false,
+          isIsolatedSandbox: progressionPolicy === "sandbox",
+        },
+        dragonshapeClock: { restEpoch: 1, day: 1, elapsedSeconds: 0 },
       });
 
   const arenaId = newId("arena");

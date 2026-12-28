@@ -31,6 +31,11 @@ export function makeCombatant(input: {
   wildShapeUsesMax?: number;
   wildShapeUsesRemaining?: number;
   familiarWildShapeFormIds?: string[];
+  familiarDragonFormIds?: Combatant["familiarDragonFormIds"];
+  familiarDragonColors?: Combatant["familiarDragonColors"];
+  armorDragonshapeInstance?: Combatant["armorDragonshapeInstance"];
+  armorDragonshapeCharges?: Combatant["armorDragonshapeCharges"];
+  dragonshapePolicy?: Combatant["dragonshapePolicy"];
   equipmentAbilityBonuses?: Partial<AbilityScores>;
   useRope?: number;
   restraints?: Combatant["restraints"];
@@ -167,6 +172,19 @@ export function makeCombatant(input: {
     ...(input.familiarWildShapeFormIds?.length
       ? { familiarWildShapeFormIds: [...input.familiarWildShapeFormIds] }
       : {}),
+    ...(input.familiarDragonFormIds?.length
+      ? { familiarDragonFormIds: [...input.familiarDragonFormIds] }
+      : {}),
+    ...(input.familiarDragonColors?.length
+      ? { familiarDragonColors: [...input.familiarDragonColors] }
+      : {}),
+    ...(input.armorDragonshapeInstance
+      ? { armorDragonshapeInstance: structuredClone(input.armorDragonshapeInstance) }
+      : {}),
+    ...(input.armorDragonshapeCharges && Object.keys(input.armorDragonshapeCharges).length > 0
+      ? { armorDragonshapeCharges: structuredClone(input.armorDragonshapeCharges) }
+      : {}),
+    ...(input.dragonshapePolicy ? { dragonshapePolicy: { ...input.dragonshapePolicy } } : {}),
     ...(input.equipmentAbilityBonuses && Object.keys(input.equipmentAbilityBonuses).length > 0
       ? { equipmentAbilityBonuses: { ...input.equipmentAbilityBonuses } }
       : {}),

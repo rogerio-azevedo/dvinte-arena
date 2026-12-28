@@ -3,6 +3,7 @@ import { db } from "@/lib/db/client";
 import { arena, arenaParticipant, character } from "@/lib/db/schema";
 import { isSandboxInstanceId } from "@/lib/game/arena-sandbox";
 import { rollLoot } from "@/lib/game/loot";
+import { sanitizeDragonshapeChargeLedger } from "@/lib/rules/armor-dragonshape";
 import { mergeProgress, partyXpGain } from "@/lib/game/progression";
 import type { CharacterBuild, StageReward } from "@/lib/rules/types";
 import { isArenaCampaignSandboxEnabled } from "./arena-sandbox/flag";
@@ -135,8 +136,15 @@ export async function grantArenaReward(
         );
         const usedItems = combatant?.usedItems ?? [];
         const usedItemInstances = combatant?.usedItemInstances ?? [];
+        const carriedDragonCharges = sanitizeDragonshapeChargeLedger({
+          ...(snapshot.armorDragonshapeCharges ?? {}),
+          ...(combatant?.armorDragonshapeCharges ?? {}),
+        });
         const nextSnapshot: CharacterBuild = {
           ...mergeProgress(snapshot, xpEach, loot, usedItems, usedItemInstances),
+          ...(Object.keys(carriedDragonCharges).length > 0
+            ? { armorDragonshapeCharges: carriedDragonCharges }
+            : {}),
           id: participant.instanceId,
           ownerId: participant.userId,
         };
@@ -258,11 +266,22 @@ export async function grantArenaReward(
         ownerId: build.ownerId,
       });
       const saved = next ?? mergeProgress(build, xpEach, loot, usedItems);
-      awarded.push({ ...saved, ownerId: build.ownerId });
+      const carriedDragonCharges = sanitizeDragonshapeChargeLedger({
+        ...(build.armorDragonshapeCharges ?? {}),
+        ...(combatant?.armorDragonshapeCharges ?? {}),
+      });
+      const savedWithCharges: CharacterBuild = {
+        ...saved,
+        ...(Object.keys(carriedDragonCharges).length > 0
+          ? { armorDragonshapeCharges: carriedDragonCharges }
+          : {}),
+        ownerId: build.ownerId,
+      };
+      awarded.push(savedWithCharges);
       if (build.ownerId) {
         await tx
           .update(arenaParticipant)
-          .set({ buildSnapshot: { ...saved, ownerId: build.ownerId } })
+          .set({ buildSnapshot: savedWithCharges })
           .where(
             and(
               eq(arenaParticipant.arenaId, arenaId),

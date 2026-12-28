@@ -1,3 +1,4 @@
+import { sanitizeDragonshapeChargeLedger } from "@/lib/rules/armor-dragonshape";
 import {detachConditionClocks} from "@/lib/rules/condition-clock";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
 import { glitterdustHidePenalty } from "@/lib/rules/spells/p2-rules";
@@ -232,6 +233,11 @@ export function extractHeroVitals(
             (combatant.wildShapeUsesRemaining ?? combatant.wildShapeUsesMax),
         )
       : previousVitals?.wildShapeUsesSpent;
+  const mergedDragonshapeCharges = sanitizeDragonshapeChargeLedger({
+    ...(previousVitals?.armorDragonshapeCharges ?? {}),
+    ...(combatant.armorDragonshapeCharges ?? {}),
+  });
+  const hasDragonshapeCharges = Object.keys(mergedDragonshapeCharges).length > 0;
   const cleanEffects = sanitizePersistedActiveEffects(detachConditionClocks(combatant.activeEffects));
   const anchoredCarriedConditions=new Set(cleanEffects.filter(e=>e.conditionClock).flatMap(e=>e.conditions));
   const activeTempHp = Math.max(0, Math.floor(combatant.tempHp ?? 0));
@@ -264,6 +270,7 @@ export function extractHeroVitals(
     ...(wildShapeUsesSpent !== undefined && wildShapeUsesSpent > 0
       ? { wildShapeUsesSpent }
       : {}),
+    ...(hasDragonshapeCharges ? { armorDragonshapeCharges: mergedDragonshapeCharges } : {}),
     ...(combatant.activeTransformation
       ? { activeTransformation: structuredClone(combatant.activeTransformation) }
       : {}),
@@ -550,6 +557,10 @@ export function applyHeroVitalsToCombatant(combatant: Combatant, vitals?: HeroVi
       0,
       combatant.wildShapeUsesMax - Math.max(0, vitals.wildShapeUsesSpent),
     );
+  }
+  const restoredDragonCharges = sanitizeDragonshapeChargeLedger(vitals.armorDragonshapeCharges);
+  if (Object.keys(restoredDragonCharges).length > 0) {
+    combatant.armorDragonshapeCharges = restoredDragonCharges;
   }
   if (vitals.activeTransformation) {
     hydrateActiveTransformationOnCombatant(combatant, vitals.activeTransformation);
@@ -1369,6 +1380,10 @@ export function startEncounterFromRevision(input: {
   for (const [cid, ctrl] of Object.entries(unitControl)) {
     gmUnitControlMap[cid] = ctrl === "manual" ? "gm" : "ai";
   }
+  const maxHeroRestEpoch = Math.max(
+    1,
+    ...heroes.map((h) => Math.max(1, Math.floor(h.vitals.spellRestEpoch ?? 1))),
+  );
   const combat = startCombat({
     sleepAllocationVersion: "srd-hd-wake-v2",
     transformationAbilityVersion: "srd-ex-trigger-v1",
@@ -1380,6 +1395,20 @@ export function startEncounterFromRevision(input: {
     aiDifficulty: revision.draft.aiDifficulty,
     endPolicy: "manual-gm",
     fallImpactEnabled: input.settings?.fallImpactEnabled === true,
+    dragonshapePersistence: {
+      context: "gm-campaign",
+      persistsInstanceDailyLedger: true,
+      hasAuthoritativeGameClock: true,
+      hasAuthoritativeRestEpoch: true,
+      enforcesRevisionCas: true,
+      writesGlobalEconomy: false,
+      isIsolatedSandbox: false,
+    },
+    dragonshapeClock: {
+      restEpoch: maxHeroRestEpoch,
+      day: maxHeroRestEpoch,
+      elapsedSeconds: 0,
+    },
     ...(input.interactiveRolls?.enabled
       ? {
           interactiveRolls: {

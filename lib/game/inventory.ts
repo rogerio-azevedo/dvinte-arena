@@ -1,6 +1,7 @@
 import { resolveBuildItem, resolveLoadout, type CatalogItem, type ItemSlot } from "@/lib/data/srd";
 import type { InventoryItemInstance } from "@/lib/data/compendium/schema";
 import type { CharacterBuild, EquipSlot, GearKey } from "@/lib/rules/types";
+import { isArmorOfDragonshapeItemId } from "@/lib/rules/armor-dragonshape";
 import {
   attachWildingClasp,
   detachWildingClasp,
@@ -754,6 +755,30 @@ export function applyInventoryEquipmentCommand(
   command: InventoryEquipmentCommand,
   options?: { isTransformed?: boolean },
 ): EquipResult | EquipFailure {
+  if (options?.isTransformed) {
+    if (
+      command.action === "unequip" &&
+      command.slot === "armor" &&
+      isArmorOfDragonshapeItemId(build.armorId)
+    ) {
+      return {
+        ok: false,
+        error:
+          "Não é possível remover ou trocar a Armadura da Forma Dracônica enquanto ela está fundida na forma ativa; reverta à forma natural primeiro.",
+      };
+    }
+    if (
+      command.action === "equip" &&
+      (command.slot === "armor" || isArmorOfDragonshapeItemId(command.itemId)) &&
+      isArmorOfDragonshapeItemId(build.armorId)
+    ) {
+      return {
+        ok: false,
+        error:
+          "O slot de armadura está bloqueado enquanto a Armadura da Forma Dracônica está fundida na forma ativa; reverta à forma natural primeiro.",
+      };
+    }
+  }
   switch (command.action) {
     case "equip": return equipItem(build, command.itemId, command.slot);
     case "unequip": return unequipItem(build, command.slot);

@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { hydrateLegacyInventory } from "@/lib/data/compendium/adapters";
 import { COMPENDIUM_RULES_VERSION } from "@/lib/data/compendium/legal";
 import type { db } from "@/lib/db/client";
+import { sanitizeDragonshapeChargeLedger } from "@/lib/rules/armor-dragonshape/charges";
 import { getWildingClaspBindings } from "@/lib/rules/wild-shape-equipment";
 import type { CharacterBuild } from "@/lib/rules/types";
 
@@ -168,6 +169,13 @@ export function computeCharacterEconomicStateHash(
         }))
         .sort((a, b) => a.claspInstanceId.localeCompare(b.claspInstanceId)),
     } : {}),
+    ...(Object.keys(sanitizeDragonshapeChargeLedger(build.armorDragonshapeCharges)).length > 0
+      ? {
+          armorDragonshapeCharges: sanitizeDragonshapeChargeLedger(
+            build.armorDragonshapeCharges,
+          ),
+        }
+      : {}),
   };
 
   return createHash("sha256").update(stableJson(payload)).digest("hex");

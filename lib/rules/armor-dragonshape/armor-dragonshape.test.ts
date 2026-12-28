@@ -246,9 +246,8 @@ describe("Armor of Dragonshape — Catálogo e 10 variantes reais (Draconomicon 
     expect(acNormal.magicEnhancementBonus).toBe(3);
     expect(acNormal.totalArmorBonus).toBe(6);
 
-    // Conferência direta com resolveLoadout da main atual (pré-Clasp):
-    // base armorStats (+3), ACP (-1), DES máx (+4), ASF (20%) e categoria leve já funcionam;
-    // o encaminhamento de `{ target: "ac", bonusType: "enhancement" }` vem na integração de Wild/Clasp (f876adea).
+    // Conferência direta com resolveLoadout pós-Wild/Clasp (adapters.ts encaminha ac/enhancement):
+    // +3 base + +3 aprimoramento = +6 CA total (sem dobrar para +9!), ACP -1, DES máx +4, ASF 20%, categoria leve.
     const loadout = resolveLoadout({
       weaponId: "quarterstaff",
       armorId: inst.itemId,
@@ -257,12 +256,12 @@ describe("Armor of Dragonshape — Catálogo e 10 variantes reais (Draconomicon 
     });
 
     expect(loadout.armor.armorBonus).toBe(3);
+    expect(loadout.armorEnhancement).toBe(3);
+    expect(loadout.armorBonus).toBe(6); // 3 base + 3 enhancement (JAMAIS 9!)
     expect(loadout.armorCheck).toBe(-1); // -3 base com redução -2 dragoncraft (JAMAIS 0 nem -3!)
     expect(loadout.effectiveMaxDex).toBe(4);
     expect(loadout.arcaneSpellFailure).toBe(20);
     expect(loadout.armor.kind).toBe("light");
-    // Em main pré-Clasp, adapters.ts ainda omite enhancement com target:"ac" (0); pós-Clasp somará 3 -> 6.
-    expect(loadout.armorBonus).toBe(3 + loadout.armorEnhancement);
   });
 
   test("validateArmorOfDragonshapeInstance bloqueia item forjado, sem cor, com charges destrutivo, Wild injetado ou bônus +3 dobrado", () => {
@@ -327,14 +326,8 @@ describe("Allowlist dos 26 dragões Pequenos/Médios e alinhamento com o bestiá
     expect(audit.checkedCount).toBe(26);
     expect(audit.errors).toEqual([]);
 
-    // Confirma que a auditoria detectou honestamente a pendência dos 5 overlays phase5 sem asas (sem mutar nada)
-    expect(audit.warnings.map((w) => w.formId).sort()).toEqual([
-      "black-dragon-young",
-      "blue-dragon-young",
-      "green-dragon-young",
-      "red-dragon-wyrmling",
-      "white-dragon-young",
-    ]);
+    // Os 5 overlays Médios em monster-abilities-phase5.ts foram reconciliados com 2 Wings do SRD -> 0 avisos!
+    expect(audit.warnings).toEqual([]);
 
     for (const candidate of DRAGONSHAPE_CANDIDATE_FORMS) {
       const monster = getMonster(candidate.formId);

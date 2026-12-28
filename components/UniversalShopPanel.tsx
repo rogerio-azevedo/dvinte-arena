@@ -33,6 +33,11 @@ import { getClass, resolveBuildItem } from "@/lib/data/srd";
 import { formatCp } from "@/lib/game/shop";
 import type { CharacterBuild } from "@/lib/rules/types";
 import {
+  ARMOR_DRAGONSHAPE_INTEGRATED_SUPPORT,
+  DRAGONSHAPE_COLORS,
+  buildArmorOfDragonshapeIndexEntry,
+} from "@/lib/rules/armor-dragonshape";
+import {
   druidMetalEquipmentError,
   findWildingClaspBindingByClasp,
   getWildShapeCatalogSupportOverride,
@@ -84,6 +89,12 @@ const SHOP_TABS: {
     categories: ["minor-artifact", "major-artifact", "cursed"],
   },
 ];
+
+const DRAGONSHAPE_SHOP_INDEX_ENTRIES = DRAGONSHAPE_COLORS.map((color) =>
+  buildArmorOfDragonshapeIndexEntry(color, {
+    support: ARMOR_DRAGONSHAPE_INTEGRATED_SUPPORT,
+  }),
+);
 
 const PAGE_SIZE = 16;
 
@@ -352,29 +363,61 @@ export function UniversalShopPanel({
       const override = getWildShapeCatalogSupportOverride(item.id);
       return override ? { ...item, support: override.support } : item;
     });
-    if (tab === "wondrous") {
+    if (tab === "wondrous" || tab === "armors") {
       const qNorm = debouncedQuery
         .trim()
         .toLowerCase()
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "");
-      const claspMatchesQuery =
-        !qNorm ||
-        "wilding clasp fecho selvagem wilding-clasp forma selvagem druida mic".includes(qNorm) ||
-        qNorm.split(/\s+/).every((tok) =>
-          "wilding clasp fecho selvagem wilding-clasp forma selvagem druida mic".includes(tok),
-        );
-      const claspUnderMax =
-        maxPriceCp === undefined || (WILDING_CLASP_INDEX_ENTRY.priceCp ?? 0) <= maxPriceCp;
-      if (
-        claspMatchesQuery &&
-        claspUnderMax &&
-        !baseItems.some((item) => item.id === WILDING_CLASP_ITEM_ID)
-      ) {
-        if (qNorm) {
-          baseItems.unshift(WILDING_CLASP_INDEX_ENTRY);
-        } else if (page === 1) {
-          baseItems.push(WILDING_CLASP_INDEX_ENTRY);
+      if (tab === "wondrous") {
+        const claspMatchesQuery =
+          !qNorm ||
+          "wilding clasp fecho selvagem wilding-clasp forma selvagem druida mic".includes(qNorm) ||
+          qNorm.split(/\s+/).every((tok) =>
+            "wilding clasp fecho selvagem wilding-clasp forma selvagem druida mic".includes(tok),
+          );
+        const claspUnderMax =
+          maxPriceCp === undefined || (WILDING_CLASP_INDEX_ENTRY.priceCp ?? 0) <= maxPriceCp;
+        if (
+          claspMatchesQuery &&
+          claspUnderMax &&
+          !baseItems.some((item) => item.id === WILDING_CLASP_ITEM_ID)
+        ) {
+          if (qNorm) {
+            baseItems.unshift(WILDING_CLASP_INDEX_ENTRY);
+          } else if (page === 1) {
+            baseItems.push(WILDING_CLASP_INDEX_ENTRY);
+          }
+        }
+      }
+      for (const dragonEntry of DRAGONSHAPE_SHOP_INDEX_ENTRIES) {
+        const haystack = [
+          dragonEntry.id,
+          dragonEntry.namePt,
+          dragonEntry.nameEn,
+          ...dragonEntry.aliases,
+          ...dragonEntry.tags,
+        ]
+          .join(" ")
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "");
+        const matchesQuery =
+          !qNorm ||
+          haystack.includes(qNorm) ||
+          qNorm.split(/\s+/).every((tok) => haystack.includes(tok));
+        const underMax =
+          maxPriceCp === undefined || (dragonEntry.priceCp ?? 0) <= maxPriceCp;
+        if (
+          matchesQuery &&
+          underMax &&
+          !baseItems.some((item) => item.id === dragonEntry.id)
+        ) {
+          if (qNorm) {
+            baseItems.unshift(dragonEntry);
+          } else if (page === 1) {
+            baseItems.push(dragonEntry);
+          }
         }
       }
     }

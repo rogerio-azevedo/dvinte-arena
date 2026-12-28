@@ -655,7 +655,11 @@ export interface CombatZone {
   blocksSightBeyondFeet?: number;
 }
 
-export type TransformationSourceKind = "wild-shape" | "polymorph" | "gm-adjudicated";
+export type TransformationSourceKind =
+  | "wild-shape"
+  | "polymorph"
+  | "gm-adjudicated"
+  | "armor-dragonshape";
 
 export type MorphicWeaponKind = "bite" | "claw" | "gore" | "slam" | "tail" | "sting";
 
@@ -744,6 +748,11 @@ export interface ActiveTransformation {
   /** Versioned, instance-based equipment mask (old saves remain conservative). */
   equipmentMaskVersion?: "ws-equip-v1";
   wildShapeEquipmentState?: WildShapeEquipmentState;
+  /** Metadados opcionais da fonte dedicada Armadura da Forma Dracônica (Draconomicon p. 118). */
+  armorInstanceId?: string;
+  armorItemId?: string;
+  dragonshapeColor?: import("./armor-dragonshape/types").DragonshapeColor;
+  armorResistanceActiveWhileMelded?: boolean;
   /** Campos extensíveis usados pela Fatia C (Metamorfo de Guerra). */
   morphicBodyHpBonus?: number;
   morphicWeapons?: MorphicWeaponSlotState[];
@@ -807,6 +816,8 @@ export interface HeroVitals {
   spellRestEpoch?: number;
   /** Usos diários de Forma Selvagem gastos desde o último descanso longo. */
   wildShapeUsesSpent?: number;
+  /** Ledger diário por instância da Armadura da Forma Dracônica (separado de FS normal e de consumíveis). */
+  armorDragonshapeCharges?: import("./armor-dragonshape/types").ArmorDragonshapeDailyChargeLedger;
   /** Transformação ativa persistida entre cenas e combates segundo tempo de jogo. */
   activeTransformation?: ActiveTransformation;
   updatedAt: string;
@@ -1362,6 +1373,8 @@ export interface CombatAction {
   /** Campos de transformação / forma temporária (`transform`). */
   formId?: string;
   transformationSource?: TransformationSourceKind;
+  /** Chave idempotente opcional para consumo atômico da carga diária da Armadura da Forma Dracônica. */
+  dragonshapeIdempotencyKey?: string;
   /** Campos de comando de companheiro animal (`command-companion`) e Compartilhar Magias (`cast`). */
   trickId?: string;
   shareWithCompanion?: boolean;
@@ -1684,6 +1697,15 @@ export interface Combatant {
   wildShapeUsesMax?: number;
   /** Formas familiares explícitas do personagem (quando definido, restringe seleção de Forma Selvagem). */
   familiarWildShapeFormIds?: string[];
+  /** Formas ou cores dracônicas familiares registradas para Armadura da Forma Dracônica. */
+  familiarDragonFormIds?: string[];
+  familiarDragonColors?: import("./armor-dragonshape/types").DragonshapeColor[];
+  /** Instância equipada da Armadura da Forma Dracônica (Draconomicon p. 118). */
+  armorDragonshapeInstance?: InventoryItemInstance;
+  /** Ledger diário por instância da Armadura da Forma Dracônica (separado de FS normal). */
+  armorDragonshapeCharges?: import("./armor-dragonshape/types").ArmorDragonshapeDailyChargeLedger;
+  /** Política explícita de adjudicação da Armadura da Forma Dracônica (ausente = conservadora padrão). */
+  dragonshapePolicy?: import("./armor-dragonshape/types").DragonshapeAdjudicationPolicy;
   /** Bônus de atributo vindos de itens equipados (ex.: Cinto +4 FOR), desativados quando o equipamento mescla. */
   equipmentAbilityBonuses?: Partial<AbilityScores>;
   /** Estado autoritativo da transformação ativa (Forma Selvagem, Metamorfose, etc.). */
@@ -2094,6 +2116,10 @@ export interface CombatState {
   fallImpactEnabled?: true;
   /** Zonas ativas no grid (ex.: terreno difícil de Tempestade Glacial, zona de Teia). */
   zones?: CombatZone[];
+  /** Garantias explícitas de persistência do host para Armadura da Forma Dracônica (ausente = fail-closed). */
+  dragonshapePersistence?: import("./armor-dragonshape/types").DragonshapePersistenceCapabilities;
+  /** Relógio autoritativo de jogo (`restEpoch`, `day`, `elapsedSeconds`) para o ledger da Armadura da Forma Dracônica. */
+  dragonshapeClock?: import("./armor-dragonshape/types").DragonshapeGameClockSnapshot;
 }
 
 export type GearKey =
@@ -2231,6 +2257,11 @@ export interface CharacterBuild {
   inventoryInstances?: InventoryItemInstance[];
   /** Fecho Selvagem: vínculo 1:1 entre instâncias, validado no contexto da ficha. */
   wildingClaspBindings?: WildingClaspBinding[];
+  /** Ledger diário por instância da Armadura da Forma Dracônica (preservado em snapshots/transfers). */
+  armorDragonshapeCharges?: import("./armor-dragonshape/types").ArmorDragonshapeDailyChargeLedger;
+  /** Formas ou cores dracônicas familiares registradas na ficha. */
+  familiarDragonFormIds?: string[];
+  familiarDragonColors?: import("./armor-dragonshape/types").DragonshapeColor[];
   /** Revisão monotônica da economia para proteção contra corrida (optimistic locking). */
   shopRevision?: number;
   /** Chaves de idempotência já aplicadas (buffer circular no servidor). */
