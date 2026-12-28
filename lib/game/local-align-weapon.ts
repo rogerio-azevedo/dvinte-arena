@@ -4,7 +4,7 @@ import type { CharacterBuild, CombatState } from "../rules/types";
 import { alignWeaponInstance } from "../rules/spells/align-weapon-runtime";
 import { canonicalizeSpellId } from "../rules/spells/canonical-id";
 import { applyAbilityBonusSlots, summarizeBuild } from "./build-character";
-import type { LocalRoundStorage } from "./local-round-items";
+import {commitLocalRoundContext,stripLocalRoundContext,type LocalRoundStorage} from "./local-round-items";
 
 export const LOCAL_ALIGN_WEAPON_JOURNAL="dvinte.localArena.alignWeapon.v1";
 
@@ -83,4 +83,20 @@ export function commitLocalAlignWeaponPilot(previous:CombatState,next:CombatStat
     }
     return write(storage,next)?next:stripLocalAlignWeaponPilot(previous);
   }catch{return stripLocalAlignWeaponPilot(previous);}
+}
+
+/** Two independent journals can share one isolated combat transition. If
+ * either fails after the other wrote ahead, abandon both capabilities on the
+ * old combat state (never accept a half-paid attack or reactivate a budget).
+ * A paid-but-abandoned interval is deliberately not refunded in this run. */
+export function commitLocalEquipmentPilots(previous:CombatState,next:CombatState,storage:LocalRoundStorage):CombatState{
+  const both=Boolean(previous.roundItemContext&&previous.alignWeaponPilot);
+  const abandon=()=>stripLocalAlignWeaponPilot(stripLocalRoundContext(previous));
+  try{
+    const round=previous.roundItemContext||next.roundItemContext?commitLocalRoundContext(previous,next,storage):next;
+    if(both&&!round.roundItemContext)return abandon();
+    const result=commitLocalAlignWeaponPilot(previous,round,storage);
+    if(both&&!result.alignWeaponPilot)return abandon();
+    return result;
+  }catch{return abandon();}
 }

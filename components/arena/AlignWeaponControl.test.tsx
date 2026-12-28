@@ -4,7 +4,8 @@ import { afterEach,describe,expect,it,vi } from "vitest";
 import { AlignWeaponControl } from "./AlignWeaponControl";
 import { createLocalAlignFixture } from "@/lib/game/local-align-weapon.test-fixture";
 import { getLegalActions,applyAction } from "@/lib/rules/combat/engine";
-import { startLocalAlignWeaponPilot,restoreLocalAlignWeaponPilot,commitLocalAlignWeaponPilot } from "@/lib/game/local-align-weapon";
+import { startLocalAlignWeaponPilot,restoreLocalAlignWeaponPilot,commitLocalAlignWeaponPilot,commitLocalEquipmentPilots,LOCAL_ALIGN_WEAPON_JOURNAL } from "@/lib/game/local-align-weapon";
+import {LOCAL_ROUND_ITEM_JOURNAL} from "@/lib/game/local-round-items";
 afterEach(()=>{cleanup();window.sessionStorage.clear();});
 describe("Alinhar Arma owner control",()=>{
   it("asks explicit instance, slot and pole, never defaults or offers evil",()=>{
@@ -60,4 +61,22 @@ it("never provisions suggested slots, duplicate physical copies or invalid norma
   // WIS bonus may grant one C2 slot (WIS 17); never authorize second over-cap.
   const valid=startLocalAlignWeaponPilot(capState,[f.build],window.sessionStorage,"cap-check");
   expect(valid.alignWeaponLocalEligibleEntries?.[actor.id]?.length??0).toBeLessThan(2);
+});
+
+
+it("when both local pilots coexist, failure of second journal abandons both without partial combat action",()=>{
+  const f=createLocalAlignFixture();
+  const combat=startLocalAlignWeaponPilot(f.state,[f.build],window.sessionStorage,"combined-pilots");
+  combat.roundItemContext={contextId:"training",dayId:"day1",encounterId:"enc1",ledgers:{cloak:{itemId:"cloak-of-displacement-major",instanceId:"cloak",contextId:"training",dayId:"day1",chargedRoundIds:[],active:false,activeWearerId:null}}};
+  window.sessionStorage.setItem(LOCAL_ROUND_ITEM_JOURNAL,JSON.stringify(combat.roundItemContext));
+  const action=getLegalActions(combat,f.actor.id).find(a=>a.spellId==="align-weapon"&&a.weaponAlignment==="good")!;
+  const proposed=applyAction(combat,action);
+  // Isolate a boundary where the round journal has advanced, then the spell journal write fails.
+  proposed.roundItemContext!.ledgers.cloak={...proposed.roundItemContext!.ledgers.cloak!,chargedRoundIds:["enc1-paid"]};
+  const storage={getItem:(key:string)=>window.sessionStorage.getItem(key),setItem:(key:string,value:string)=>{if(key===LOCAL_ALIGN_WEAPON_JOURNAL)throw Error("quota");window.sessionStorage.setItem(key,value);},removeItem:(key:string)=>window.sessionStorage.removeItem(key)};
+  const rejected=commitLocalEquipmentPilots(combat,proposed,storage);
+  expect(rejected.alignWeaponPilot).toBeUndefined();expect(rejected.roundItemContext).toBeUndefined();
+  expect(rejected.actionLog).toEqual(combat.actionLog);
+  expect(rejected.combatants.find(c=>c.id===f.actor.id)?.activeEffects?.some(e=>e.alignedWeapon)).not.toBe(true);
+  expect(JSON.parse(window.sessionStorage.getItem(LOCAL_ROUND_ITEM_JOURNAL)!).ledgers.cloak.chargedRoundIds).toEqual(["enc1-paid"]);
 });

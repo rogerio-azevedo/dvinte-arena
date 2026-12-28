@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { ArenaClient } from "./ArenaClient";
-import { createLocalRoundContext,continueLocalRoundContext,commitLocalRoundContext,restoreLocalRoundContext,stripLocalRoundContext,LOCAL_ROUND_ITEM_JOURNAL } from "@/lib/game/local-round-items";
-import { startLocalAlignWeaponPilot,restoreLocalAlignWeaponPilot,commitLocalAlignWeaponPilot,stripLocalAlignWeaponPilot,LOCAL_ALIGN_WEAPON_JOURNAL } from "@/lib/game/local-align-weapon";
+import { createLocalRoundContext,continueLocalRoundContext,restoreLocalRoundContext,stripLocalRoundContext,LOCAL_ROUND_ITEM_JOURNAL } from "@/lib/game/local-round-items";
+import { startLocalAlignWeaponPilot,restoreLocalAlignWeaponPilot,commitLocalEquipmentPilots,stripLocalAlignWeaponPilot,LOCAL_ALIGN_WEAPON_JOURNAL } from "@/lib/game/local-align-weapon";
 import { CharacterAvatar } from "./CharacterAvatar";
 import {
   AnyspellDomainSlotCard,
@@ -152,8 +152,7 @@ function trainingRoundContext(mode:LocalRoundMode,party:CharacterBuild[],previou
 }
 function commitLocalCombat(previous:CombatState,next:CombatState):CombatState{
   try {
-    const round=previous.roundItemContext||next.roundItemContext?commitLocalRoundContext(previous,next,window.sessionStorage):next;
-    return commitLocalAlignWeaponPilot(previous,round,window.sessionStorage);
+    return commitLocalEquipmentPilots(previous,next,window.sessionStorage);
   } catch {return stripLocalAlignWeaponPilot(stripLocalRoundContext(previous));}
 }
 function startIsolatedAlignPilot(state:CombatState,builds:CharacterBuild[],newRun:boolean){
