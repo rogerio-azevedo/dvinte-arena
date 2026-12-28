@@ -61,7 +61,7 @@ export const WAR_TROLL: MonsterDef = {
         saveDc: 25,
         onFail: {
           condition: "dazed",
-          durationDice: "1",
+          durationDice: "1d1",
           immuneCreatureTypes: ["undead", "construct"],
         },
       },

@@ -399,7 +399,7 @@ export function effectiveAbilityBreakdown(
     }
   }
 
-  let runningScore = coreWithoutGearAndMorphic + warshaperMorphic + appliedEnhValue;
+  let runningScore = coreWithoutGearAndMorphic + draconicPolymorphBonus + warshaperMorphic + appliedEnhValue;
 
   // Bônus de tamanho em atributos (ex.: Força dos Justos +4 FOR / +2 CON — acumula com melhoria, mas não com outro bônus de tamanho).
   const sizeBonusCandidates: Array<{ label: string; value: number; sourceEffectId: string }> = [];

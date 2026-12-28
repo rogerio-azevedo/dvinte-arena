@@ -28,7 +28,7 @@ describe("Troll de Guerra — MM III p.181", () => {
       id: "war-troll-dazing-blow",
       trigger: "on-hit",
       attackIds: ["claw-left", "claw-right"],
-      effect: { kind: "save-effect", save: "fort", saveDc: 25, onFail: { condition: "dazed", durationDice: "1" } },
+      effect: { kind: "save-effect", save: "fort", saveDc: 25, onFail: { condition: "dazed", durationDice: "1d1" } },
     });
     const audit = getTransformationFormInventoryEntry("war-troll")!;
     expect(audit.abilities.find(a => a.mechanicKind === "dazing-blow")).toMatchObject({ grantedByPolymorph: true, runtimeStatus: "executable-confirmed", allowedAttackIds: ["claw-left", "claw-right"] });
