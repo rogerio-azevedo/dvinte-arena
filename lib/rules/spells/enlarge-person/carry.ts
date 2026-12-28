@@ -5,6 +5,8 @@ import {hasAntimagicSuppressionAt,canOccupySpace3D} from "../../flight";
 import {combatantElevationFeet,isCombatantAirborne} from "../../terrain";
 import {naturalReachForTallSize,nextLargerSize} from "../p1a-rules";
 import {ENLARGE_PERSON_EFFECT} from "./lifecycle";
+import {effectiveAbilityScoreFast} from "../../ability-breakdown";
+import {abilityModifier} from "../../character";
 
 export const ENLARGE_SELF_D1="prep:cleric:1:dom:enlarge-person";
 export function finiteCarryDuration(e:ActiveEffect):boolean{
@@ -63,4 +65,13 @@ export function restoreEnlargeCarryAtNewEncounter(state:Pick<CombatState,"map"|"
   if(!volume.ok||!volume.grounded||hasAntimagicSuppressionAt(state,{...actor,size:s.newSize}))return "suppressed";
   actor.size=s.newSize;actor.reachFeet=s.newReachFeet;e.enlargePersonSuppressed=false;s.constrainedSpace=false;e.abilitySizeBonus={str:2,dex:-2};
   return "restored";
+}
+
+/** A carried size effect changes the initial DEX/initiative only while active;
+ * never modify stored initiativeBonus or reorder an ongoing encounter. */
+export function enlargeCarryInitiativeStats(actor:Combatant):{bonus:number;dex:number}{
+  if(!actor.activeEffects?.some(e=>e.enlargeSelfCarryReceipt&&e.effectSpecId===ENLARGE_PERSON_EFFECT&&!e.enlargePersonSuppressed&&!e.enlargePersonCarryBlocked&&!e.sizeGrowthSnapshot?.constrainedSpace))return {bonus:actor.initiativeBonus,dex:actor.abilities.dex};
+  const current=effectiveAbilityScoreFast(actor,"dex")??actor.abilities.dex;
+  const without=effectiveAbilityScoreFast({...actor,activeEffects:actor.activeEffects.filter(e=>e.effectSpecId!==ENLARGE_PERSON_EFFECT)},"dex")??actor.abilities.dex;
+  return {bonus:actor.initiativeBonus+abilityModifier(current)-abilityModifier(without),dex:actor.abilities.dex+current-without};
 }

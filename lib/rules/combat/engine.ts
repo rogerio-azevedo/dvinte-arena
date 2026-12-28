@@ -8,7 +8,7 @@ import { prepareHideWard, settleHideWard } from "../spells/hide-from-undead/cont
 import { isCombatantSilenced } from "../spells/p2-rules";
 import {verifyArcaneEnlargeSelfSource,enqueueNextEnlargeSelfConcentration,completeArcaneEnlargeSelf,type ArcaneEnlargeSelfHostIntent,type ArcaneEnlargeSelfHostContext} from "../spells/enlarge-person/arcane-self";
 import { reconcileEnlargePersonSuppression,currentFootprintShrinkAnchor } from "../spells/enlarge-person/lifecycle";
-import { ENLARGE_SELF_D1,validCarryStructure } from "../spells/enlarge-person/carry";
+import { ENLARGE_SELF_D1,validCarryStructure,enlargeCarryInitiativeStats } from "../spells/enlarge-person/carry";
 import { archiveResolvedRoll } from "../interactive-rolls/core";
 import { ALIGN_WEAPON_LABELS, ALIGN_WEAPON_POLES, alignWeaponInstance, alignWeaponError, alignedWeaponDrTags, alignedWeaponEffect } from "../spells/align-weapon-runtime";
 import {isFleshrakerMm3Actor,canUseFleshrakerSecondary,recordFleshrakerSecondaryAttempt,selectFleshrakerSteps,hasFleshrakerLeapingPounce,fleshrakerChargeRake,hasFleshrakerPostChargeTripWitness,FLESHRAKER_POUNCE_ID} from "./fleshraker";
@@ -1238,16 +1238,17 @@ function rollInitiative(state: CombatState, rng: Rng): void {
   state.initiative = state.combatants
     .map((c) => {
       const roll = rollD20(rng);
-      const total = roll + c.initiativeBonus;
+      const stats=enlargeCarryInitiativeStats(c);
+      const total = roll + stats.bonus;
       log(state, {
         type: "initiative",
         actorId: c.id,
         dice: [{ sides: 20, value: roll }],
-        bonus: c.initiativeBonus,
+        bonus: stats.bonus,
         total,
-        message: `${c.name} iniciativa ${total} (d20 ${roll} + ${c.initiativeBonus})`,
+        message: `${c.name} iniciativa ${total} (d20 ${roll} + ${stats.bonus})`,
       });
-      return { id: c.id, total, dex: c.abilities.dex };
+      return { id: c.id, total, dex: stats.dex };
     })
     .sort((a, b) => b.total - a.total || b.dex - a.dex);
 }
@@ -14136,7 +14137,7 @@ function executeMove(
     resume?: boolean;
     startIndex?: number;
   },
-): ProvokeResult {
+): ProvokeResult | "geometry-settled" {
   if (!context.resume) {
     if (hasTerrain(state.map) && !isValidWalkPath(state, actor, path)) {
       throw new Error("Caminho inválido no terreno");
@@ -14201,6 +14202,12 @@ function executeMove(
     const from = path[i - 1];
     const to = path[i];
     const firstWithdrawSquare = opts.withdraw && i === 1;
+    const stagedGrowth=state.combatants.some(c=>c.activeEffects?.some(e=>e.enlargeSelfCarryReceipt));
+    if(stagedGrowth&&(actor.position.x!==from.x||actor.position.y!==from.y)){
+      logWalkedPath(state,actor,[{...actor.position}],opts);
+      spendInterruptedMove(state,actor,context.interrupted,[{...actor.position}]);
+      return "geometry-settled";
+    }
     if (!opts.step && !firstWithdrawSquare && !skipLeaveCheck) {
       const leavesThreat = state.combatants.some(
         (e) =>
@@ -14255,6 +14262,13 @@ function executeMove(
     actor.position = { ...to };
     syncRebukeSuppression(state);
     traversed.push({ ...to });
+    // Reconcile AMF at each actual grounded step; do not continue stale path.
+    if(stagedGrowth&&reconcileEnlargePersonSuppression(state,ev=>log(state,ev)).size>0){
+      logWalkedPath(state,actor,traversed,opts);
+      spendInterruptedMove(state,actor,context.interrupted,traversed);
+      log(state,{type:"info",actorId:actor.id,message:"Movimento interrompido pela alteração de tamanho; recalcule o próximo deslocamento."});
+      return "geometry-settled";
+    }
     if (hasCondition(actor, "rebuked")) { logWalkedPath(state, actor, traversed, opts); return "stopped"; }
     if (hasCondition(actor, "prone")) {
       logWalkedPath(state, actor, traversed, opts);

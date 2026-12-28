@@ -1,4 +1,4 @@
-import {restoreEnlargeCarryAtNewEncounter} from "@/lib/rules/spells/enlarge-person/carry";
+import {restoreEnlargeCarryAtNewEncounter,enlargeCarryInitiativeStats} from "@/lib/rules/spells/enlarge-person/carry";
 import { trapSearchInsight } from "@/lib/rules/spells/p8-utility";
 import { hideWardBlocksObserver, hasPotentialHideWardTarget } from "@/lib/rules/spells/hide-from-undead/runtime";
 import { sanitizeDragonshapeChargeLedger } from "@/lib/rules/armor-dragonshape";
@@ -1042,6 +1042,7 @@ export function reconcileSessionSceneParty(
 export function reinforceHeroIntoCombat(input: {
   run: GmEncounterRunData;
   hero: GmHeroMemberView;
+  verifiedEnlargeCarry?:string;
   companions?: readonly AnimalCompanionRecord[];
   position?: Position;
   artifactPowers?: CombatantArtifactPowerSnapshot[];
@@ -1072,9 +1073,6 @@ export function reinforceHeroIntoCombat(input: {
     throw new Error(`${input.hero.build.name} já está presente neste combate.`);
   }
 
-  // Carried Enlarge needs the original finished-run proof and full placement
-  // review; late insertion has not been staged with that authority yet.
-  if(input.hero.vitals.activeEffects?.some(e=>e.effectSpecId==="spell:enlarge-person"))throw new Error("Aumentar Pessoa neste reforço exige arbitragem do Mestre.");
   const occupied = occupiedTerrainKeys(combat);
   const buildCopy: CharacterBuild = {
     ...structuredClone(input.hero.build),
@@ -1093,6 +1091,9 @@ export function reinforceHeroIntoCombat(input: {
   const heroCombatant = combatantFromBuild(buildCopy, pos);
   heroCombatant.ownerId = input.hero.userId;
   applyHeroVitalsToCombatant(heroCombatant, input.hero.vitals);
+  const carry=restoreEnlargeCarryAtNewEncounter({map:combat.map,combatants:[...combat.combatants,heroCombatant]},heroCombatant,input.verifiedEnlargeCarry);
+  if(carry==="suppressed"||carry==="unverified")combat.log.push({type:"info",actorId:heroCombatant.id,message:`${heroCombatant.name}: Aumentar Pessoa sem crescimento neste posicionamento; consulte o Mestre.`});
+
   if (input.artifactPowers && input.artifactPowers.length > 0) {
     heroCombatant.artifactPowers = structuredClone(input.artifactPowers);
   }
@@ -1111,14 +1112,15 @@ export function reinforceHeroIntoCombat(input: {
 
   const rng = restoreRng(combat.rngState);
   const heroRoll = rollD20(rng);
-  const heroTotal = heroRoll + heroCombatant.initiativeBonus;
+  const heroInitiative=enlargeCarryInitiativeStats(heroCombatant);
+  const heroTotal = heroRoll + heroInitiative.bonus;
 
   const activeId = combat.initiative[combat.turnIndex]?.id;
   combat.combatants.push(heroCombatant);
   combat.initiative.push({
     id: heroCombatant.id,
     total: heroTotal,
-    dex: heroCombatant.abilities.dex,
+    dex: heroInitiative.dex,
   });
 
   for (const comp of companionBuilt.companions) {
@@ -1144,7 +1146,7 @@ export function reinforceHeroIntoCombat(input: {
     type: "reinforcement",
     actorId: heroCombatant.id,
     dice: [{ sides: 20, value: heroRoll }],
-    bonus: heroCombatant.initiativeBonus,
+    bonus: heroInitiative.bonus,
     total: heroTotal,
     message: summary,
   });

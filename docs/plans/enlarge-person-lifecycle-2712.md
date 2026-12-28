@@ -270,3 +270,32 @@ opt-in OFF e novo teste após descanso legítimo: conjura, cancela e conserva o
 espaço e ação de rodada completa gastos. A unidade testa cancelamento com P3
 pendente e ausência de rerrolagem, dispensa, dono incorreto e AMF. Cloud PG/TS
 pendentes. C2-C2 movimentação composta/AMF, reforço e CTA ainda não habilitados.
+
+### C2-C2 — geometria/antimagia e reforço tardio (staged, aguarda QA)
+
+Reutiliza o verificador de origem histórica D1 pelo store de participação
+(restrito à mesma campanha e às origens apontadas no herói) e reaplica tamanho
+antes de inserir reforço, ocupar espaço e posicionar companheiro. Mantém
+posição explícita atual, iniciativa/turno de quem estava em combate, relógio e
+débito. Origem não comprovada/volume insuficiente continua inerte/suprimido
+como C2-B; outros jogadores não são bloqueados. O modificador de iniciativa e
+desempate de DES já alterada pelo Enlarge existente são computados no início
+de combate/reforço (manual P3 e AI), sem alterar bônus base ou reordenar luta
+em andamento.
+
+Caminhada no chão executa a reconciliação AMF a cada passo efetivamente
+percorrido quando há efeito staged. Se houver mudança de volume/alcance,
+interrompe conservadoramente a rota obsoleta e debita a ação apropriada,
+sem ataque de investida extra, sem atravessar células seguintes com geometria
+antiga, sem refund ou reposição no mapa; usuário pode replanejar. Isso também
+vale para mover a fonte AMF. Intervenção direta do GM reconcilia antes da
+persistência. Voo/salto/escalada e demais subetapas com AMF continuam fora da
+homologação; **não há CTA ou rota pública**. Ainda precisa validar caminhada
+real e reforço end-to-end, cancel/dismiss com relógio/ACL, PG e browser 1280/390.
+
+Último Mac: 27 focais PASS (incluindo participação e restauração/reforço),
+1 fixture de caminhada falhou por AMF já suprimindo o ator antes da entrada
+pretendida; ajustado o emissor sintético e adicionada pré-condição fora do
+AMF, não retestado no Mac por disco <6 GiB. Cloud deve rerodar e corrigir
+qualquer falha sem publicar. Nenhuma nova flag, rota HTTP/MCP ou promoção de
+Consulta nesta fatia.

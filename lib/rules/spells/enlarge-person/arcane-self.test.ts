@@ -11,10 +11,11 @@ import {createInitialSessionVisionState} from "../../vision";
 import {captureArcaneEnlargeSelfOrigins,startArcaneEnlargeSelfFromRun,verifyEnlargeSelfCarriedOrigin} from "@/lib/server/gm-campaign/enlarge-self-host-store";
 import type {GmEncounterRunData,GmHeroMemberView} from "@/lib/game/gm-campaign/types";
 import type {ArcaneEnlargeSelfHostIntent} from "./arcane-self";
-import {advanceHeroVitalsGameTime,extractHeroVitals,startEncounterFromRevision,buildPublishedRevision} from "@/lib/game/gm-campaign/engine";
+import {advanceHeroVitalsGameTime,extractHeroVitals,startEncounterFromRevision,buildPublishedRevision,reinforceHeroIntoCombat} from "@/lib/game/gm-campaign/engine";
 import {DEFAULT_GM_CAMPAIGN_SETTINGS} from "@/lib/game/gm-campaign/types";
-import {restoreEnlargeCarryAtNewEncounter} from "./carry";
+import {restoreEnlargeCarryAtNewEncounter,enlargeCarryInitiativeStats} from "./carry";
 import {effectiveAbilityScoreFast} from "../../ability-breakdown";
+import {hasAntimagicSuppressionAt} from "../../flight";
 import {reconcileEnlargePersonSuppression} from "./lifecycle";
 
 const arrow:AttackProfile={id:"arrow",name:"Arco sintético",kind:"ranged",damage:"1d4",damageType:"piercing",
@@ -181,6 +182,17 @@ describe("private host arcane self Enlarge Person",()=>{
     expect(carried.preparedEntries?.find(e=>e.entryId===f.intent.preparedEntryId)?.spent).toBe(true);
     expect(carried.hp).toBe(actor.hp);expect(carried.maxHp).toBe(actor.maxHp);
     expect(effectiveAbilityScoreFast(carried,"str")).toBe(effectiveAbilityScoreFast(actor,"str"));
+    expect(enlargeCarryInitiativeStats(carried).bonus).toBe(carried.initiativeBonus-1);
+    expect(next.combat.initiative.find(e=>e.id===carried.id)?.dex).toBe(carried.abilities.dex-2);
+    const without=structuredClone(next);without.combat.combatants=without.combat.combatants.filter(c=>c.id!==hero.heroId);
+    without.combat.initiative=without.combat.initiative.filter(c=>c.id!==hero.heroId);without.combat.turnIndex=0;
+    const priorActive=without.combat.initiative[0]?.id;
+    const reinforcement=reinforceHeroIntoCombat({run:without,hero,position:{x:10,y:6},reason:"QA",nowIso:"fixture",verifiedEnlargeCarry:effect.id});
+    expect(reinforcement.combatant.size).toBe("large");expect(reinforcement.combatant.reachFeet).toBe(10);
+    expect(reinforcement.combatant.preparedEntries?.find(e=>e.entryId===f.intent.preparedEntryId)?.spent).toBe(true);
+    expect(reinforcement.run.combat.initiative[reinforcement.run.combat.turnIndex]?.id).toBe(priorActive);
+    expect(reinforcement.combatant.activeEffects?.find(e=>e.id===effect.id)?.remainingSeconds).toBe(720);
+
     const blocked=startEncounterFromRevision({revisionId:"next-rev",revision,heroes:[hero],seed:10,settings:DEFAULT_GM_CAMPAIGN_SETTINGS});
     const unverified=self(blocked.combat);expect(unverified.size).toBe("medium");expect(unverified.activeEffects?.find(e=>e.id===effect.id)?.enlargePersonCarryBlocked).toBe(true);
     reconcileEnlargePersonSuppression(blocked.combat);expect(unverified.size).toBe("medium");
@@ -229,6 +241,22 @@ describe("private host arcane self Enlarge Person",()=>{
     expect(self(state).preparedEntries?.filter(e=>e.spent)).toHaveLength(1);
     expect(self(state).activeEffects?.some(e=>e.id===effect.id)).toBeFalsy();
     expect(()=>dismissVerifiedEnlargeSelf(state,"caster","owner",effect.id)).toThrow();
+  });
+  it("staged Enlarge crossing AMF during a real ground move stops obsolete path, re-evaluates next move",()=>{
+    const f=fixture("cleric");let state=beginVerifiedArcaneEnlargeSelfCast(f.state,f.intent,{...f.ctx,sourceRunId:"test-run"});
+    state=end(state);state=end(state);
+    const grown=self(state);grown.position={x:2,y:2};const enemy=state.combatants.find(c=>c.id==="enemy")!;enemy.position={x:7,y:1};
+    enemy.activeEffects=[{id:"amf",effectSpecId:"spell:antimagic-field",appliedRound:2,conditions:[],antimagicFieldRadiusFeet:15,remainingRounds:10}];
+    expect(hasAntimagicSuppressionAt(state,grown)).toBe(false);
+    const move=getLegalActions(state,"caster").find(a=>a.type==="move"&&a.path?.at(-1)?.x===6&&a.path.at(-1)?.y===2);
+    expect(move).toBeDefined();if(!move)throw Error("Missing move path");
+    state=applyAction(state,move);const suppressed=self(state);expect(suppressed.size).toBe("medium");expect(suppressed.position.x).toBeLessThan(6);
+    expect(suppressed.usedMove).toBe(true);expect(suppressed.activeEffects?.find(e=>e.effectSpecId==="spell:enlarge-person")?.enlargePersonSuppressed).toBe(true);
+    state=end(state);state=end(state);
+    const exit=getLegalActions(state,"caster").find(a=>a.type==="move"&&a.path?.at(-1)?.x===1&&a.path.at(-1)?.y===2);
+    expect(exit).toBeDefined();if(!exit)throw Error("Missing exit path");
+    state=applyAction(state,exit);expect(self(state).size).toBe("large");expect(self(state).reachFeet).toBe(10);expect(self(state).usedMove).toBe(true);
+    expect(self(state).preparedEntries?.find(e=>e.entryId===f.intent.preparedEntryId)?.spent).toBe(true);
   });
   it("failed concentration genuinely interrupts without refund; AMF start blocked",()=>{
     const f=fixture();let state=attackDuringCast(f,-100);

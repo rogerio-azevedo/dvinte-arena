@@ -1,3 +1,4 @@
+import {enlargeCarryInitiativeStats} from "../spells/enlarge-person/carry";
 import { applySingleConditionSpell } from "../spells/single-condition-spells";
 import {canResolveInstantDeathSave,resolveInstantDeathSave} from "../spells/instant-death";
 import {liveEnervationHost,resolveEnervationHostRoll} from "../spells/p7-control/enervation-host";
@@ -180,9 +181,10 @@ function sumDice(dice: DieRoll[]): number {
 }
 
 export function buildInitiativeModifiers(c: Combatant): RollModifier[] {
-  const dexMod = abilityModifier(c.abilities.dex);
+  const stats=enlargeCarryInitiativeStats(c);
+  const dexMod = abilityModifier(stats.dex);
   const modifiers: RollModifier[] = [{ label: "Destreza", value: dexMod }];
-  const diff = c.initiativeBonus - dexMod;
+  const diff = stats.bonus - dexMod;
   if (diff !== 0) {
     if (c.feats.includes("improved-initiative") && diff === 4) {
       modifiers.push({ label: "Iniciativa Aprimorada", value: 4 });
@@ -251,17 +253,18 @@ export function initializeInteractiveInitiative(
   for (const c of state.combatants) {
     const controller = resolveRollControllerForCombatant(c, ir);
     const modifiers = buildInitiativeModifiers(c);
+    const stats=enlargeCarryInitiativeStats(c);
     if (controller === "ai") {
       const roll = rollD20(rng);
-      const total = roll + c.initiativeBonus;
+      const total = roll + stats.bonus;
       entries[c.id] = {
         combatantId: c.id,
         name: c.name,
         team: c.team,
         ...(c.ownerId ? { ownerId: c.ownerId } : {}),
         ...(c.companionMeta ? { isCompanion: true } : {}),
-        bonus: c.initiativeBonus,
-        dexScore: c.abilities.dex,
+        bonus: stats.bonus,
+        dexScore: stats.dex,
         status: "rolled",
         natural: roll,
         total,
@@ -272,11 +275,11 @@ export function initializeInteractiveInitiative(
         type: "initiative",
         actorId: c.id,
         dice: [{ sides: 20, value: roll }],
-        bonus: c.initiativeBonus,
+        bonus: stats.bonus,
         total,
         modifiers,
         resolutionSource: "auto-ai",
-        message: `${c.name} iniciativa ${total} (d20 ${roll} ${c.initiativeBonus >= 0 ? `+ ${c.initiativeBonus}` : `− ${Math.abs(c.initiativeBonus)}`})`,
+        message: `${c.name} iniciativa ${total} (d20 ${roll} ${stats.bonus >= 0 ? `+ ${stats.bonus}` : `− ${Math.abs(stats.bonus)}`})`,
       });
     } else {
       const req = enqueuePendingRoll(ir, {
@@ -288,7 +291,7 @@ export function initializeInteractiveInitiative(
         authorizedController: controller,
         dieSides: 20,
         dieCount: 1,
-        bonus: c.initiativeBonus,
+        bonus: stats.bonus,
         modifiers,
         dcVisibility: "hidden",
         title: "Role sua iniciativa",
@@ -304,8 +307,8 @@ export function initializeInteractiveInitiative(
         continuation: {
           kind: "initiative-entry",
           combatantId: c.id,
-          initiativeBonus: c.initiativeBonus,
-          dexScore: c.abilities.dex,
+          initiativeBonus: stats.bonus,
+          dexScore: stats.dex,
         },
       });
       entries[c.id] = {
@@ -314,8 +317,8 @@ export function initializeInteractiveInitiative(
         team: c.team,
         ...(c.ownerId ? { ownerId: c.ownerId } : {}),
         ...(c.companionMeta ? { isCompanion: true } : {}),
-        bonus: c.initiativeBonus,
-        dexScore: c.abilities.dex,
+        bonus: stats.bonus,
+        dexScore: stats.dex,
         status: "pending",
         rollRequestId: req.id,
       };
