@@ -1,6 +1,6 @@
 import { describe,expect,it } from "vitest";
 import { makeCombatant } from "../../combat/factory";
-import { resolveNonDamagingSpellRay,startCombat } from "../../combat/engine";
+import { resolveCriticalNonDamagingSpellRay,resolveNonDamagingSpellRay,startCombat } from "../../combat/engine";
 import type { Rng } from "../../dice";
 import type { Combatant } from "../../types";
 
@@ -58,5 +58,26 @@ describe("primitiva interna de raio sem dano (nenhuma rota registrada)",()=>{
     expect(resolveNonDamagingSpellRay(s,"caster","target",spell,5,rng)).toBe(false);
     expect(resolveNonDamagingSpellRay(s,"caster","target",spell,NaN,rng)).toBe(false);
     expect(s).toEqual(frozen);
+  });
+});
+
+describe("raio sem dano com crítico explicitamente suportado",()=>{
+  const ray={id:"enervation",name:"Enervação"};
+  it.each([[0.999,true],[0,false]])("confirma ameaça por CA toque sem dano: %s",(confirm,criticalConfirmed)=>{
+    const state=fixture(),rng=trustedRolls(0.999,confirm),result=resolveCriticalNonDamagingSpellRay(state,"caster","target",ray,35,rng);
+    expect(result).toEqual({hit:true,criticalConfirmed});
+    expect(rng.state()).toBe(2);
+    expect(state.combatants.find(c=>c.id==="target")!.hp).toBe(100);
+    expect(state.log.some(e=>e.type==="damage")).toBe(false);
+  });
+  it("imunidade a crítico não rola confirmação nem aplica dano",()=>{
+    const state=fixture({undead:true}),rng=trustedRolls(0.999);
+    expect(resolveCriticalNonDamagingSpellRay(state,"caster","target",ray,35,rng)).toEqual({hit:true,criticalConfirmed:false});
+    expect(rng.state()).toBe(1);
+  });
+  it("camuflagem impede confirmação e entrega",()=>{
+    const state=fixture({activeEffects:[{id:"blur",effectSpecId:"spell:blur",conditions:[],appliedRound:1,concealmentPercent:20}]}),rng=trustedRolls(0.999,0);
+    expect(resolveCriticalNonDamagingSpellRay(state,"caster","target",ray,35,rng)).toEqual({hit:false,criticalConfirmed:false});
+    expect(rng.state()).toBe(2);
   });
 });

@@ -1,3 +1,4 @@
+import { activeNegativeLevels } from "../negative-levels";
 import { effectiveBab } from "../base-attack";
 import {
   SIZE_MANEUVER_MOD,
@@ -171,7 +172,7 @@ export function resolveOpposedCheck(
 export function tripAttackerBonus(attacker: Combatant): number {
   const strMod = abilityModifier(effectiveAbilityScore(attacker, "str"));
   const feat = hasFeat(attacker, "improved-trip") ? 4 : 0;
-  return strMod + SIZE_MANEUVER_MOD[attacker.size] + feat;
+  return strMod + SIZE_MANEUVER_MOD[attacker.size] + feat - activeNegativeLevels(attacker);
 }
 
 /** Bônus de defesa contra Derrubar (Trip) em D&D 3.5: max(For, Des) + tamanho de manobra + estabilidade (SEM BBA). */
@@ -179,7 +180,7 @@ export function tripDefenderBonus(defender: Combatant): number {
   const strMod = abilityModifier(effectiveAbilityScore(defender, "str"));
   const dexMod = abilityModifier(effectiveAbilityScore(defender, "dex"));
   const stability = defender.tripStabilityBonus ?? 0;
-  return Math.max(strMod, dexMod) + SIZE_MANEUVER_MOD[defender.size] + stability;
+  return Math.max(strMod, dexMod) + SIZE_MANEUVER_MOD[defender.size] + stability - activeNegativeLevels(defender);
 }
 
 export function isOoze(combatant: Combatant): boolean {
@@ -221,7 +222,7 @@ export function grappleModifier(
   const feat = hasFeat(combatant, "improved-grapple") ? 4 : 0;
   const racial = combatant.grappleBonus ?? 0;
   const penalty = opts.memberPenalty ?? 0;
-  return effectiveBab(combatant) + strMod + SIZE_MANEUVER_MOD[combatant.size] + feat + racial + penalty;
+  return effectiveBab(combatant) + strMod + SIZE_MANEUVER_MOD[combatant.size] + feat + racial + penalty - activeNegativeLevels(combatant);
 }
 
 /** Retorna o modificador real de Arte da Fuga (nunca substitui por Destreza pura). */
@@ -229,7 +230,7 @@ export function escapeArtistModifier(combatant: Combatant): number | null {
   if (typeof combatant.escapeArtist !== "number" || !Number.isFinite(combatant.escapeArtist)) {
     return null;
   }
-  return combatant.escapeArtist;
+  return combatant.escapeArtist - activeNegativeLevels(combatant);
 }
 
 /** Checks contra CD não têm sucesso/falha naturais (diferente de ataques e resistências). */

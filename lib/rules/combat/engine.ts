@@ -1012,7 +1012,7 @@ function previewSlotAttackBonus(
   const pronePenalty = !ranged && hasCondition(actor, "prone") ? -4 : 0;
   const nonproficientArmorPenalty = Math.min(0, actor.nonproficientArmorAttackPenalty ?? 0);
   return (
-    effectiveBab(actor) +
+    effectiveBab(actor) - activeNegativeLevels(actor) +
     chosen.value +
     sizeMod +
     attack.attackBonus +
@@ -3748,7 +3748,8 @@ function resolveAttack(
     grabIntent?: GrappleIntent;
     damageMode?: "lethal" | "nonlethal";
     /** Internal spell host only. Ranged touch ends before weapon/damage/critical triggers. */
-    onNonDamagingRayHit?: () => void;
+    onNonDamagingRayHit?: (criticalConfirmed: boolean) => void;
+    confirmNonDamagingRayCrit?: boolean;
   } = {},
 ): void {
   const spellHitOnly = Boolean(opts.onNonDamagingRayHit);
@@ -3864,8 +3865,9 @@ function resolveAttack(
   const nonproficientArmorPenalty = Math.min(0, attacker.nonproficientArmorAttackPenalty ?? 0);
   const invisibleAttacker = attackingWhileUnseen(state, attacker, target);
   const invisibleAttackBonus = invisibleAttacker ? 2 : 0;
+  const negativeLevelPenalty = -activeNegativeLevels(attacker);
   const attackBonus =
-    effectiveBab(attacker) +
+    effectiveBab(attacker) + negativeLevelPenalty +
     ability +
     sizeMod +
     attack.attackBonus +
@@ -3898,6 +3900,7 @@ function resolveAttack(
     charge,
     bless,
   });
+  if (negativeLevelPenalty) modifiers.push({label:"níveis negativos",value:negativeLevelPenalty});
   if (targetGlarePenalty) modifiers.push({ label: "brilho (Armadura Luminosa)", value: targetGlarePenalty });
   if (higherGround) modifiers.push({ label: "terreno elevado", value: higherGround });
   if (pointBlank) modifiers.push({ label: "Tiro certeiro", value: 1 });
@@ -4085,8 +4088,8 @@ function resolveAttack(
 
   // No damage, damage-dependent riders, critical confirmations or extra attacks.
   // A "hit" event emitted before concealment alone is NOT proof of delivery.
-  if (opts.onNonDamagingRayHit) {
-    opts.onNonDamagingRayHit();
+  if (opts.onNonDamagingRayHit && !opts.confirmNonDamagingRayCrit) {
+    opts.onNonDamagingRayHit(false);
     return;
   }
 
@@ -4158,6 +4161,13 @@ function resolveAttack(
             }),
       });
     }
+  }
+
+  // Spells with an explicitly supported critical rider use the canonical
+  // threat/confirmation path, then return before any weapon damage.
+  if (opts.onNonDamagingRayHit) {
+    opts.onNonDamagingRayHit(multiplier > 1);
+    return;
   }
 
   const effectiveDamageDiceExpr = effectiveAttackDamageDice(attacker, attack);
@@ -4694,6 +4704,19 @@ export function resolveNonDamagingSpellRay(
     critRange: 20, critMultiplier: 1, rangeIncrement: rangeFeet, reachFeet: rangeFeet, attackBonus: 0, damageBonus: 0,
   }, rng, {skipProvoke:true, onNonDamagingRayHit: () => { struck = true; }});
   return struck;
+}
+
+/** Host-only ray that may confirm a critical for a non-HP spell effect. */
+export function resolveCriticalNonDamagingSpellRay(state:CombatState,casterId:string,targetId:string,spell:{id:string;name:string},rangeFeet:number,rng:Rng):{hit:boolean;criticalConfirmed:boolean}{
+ const caster=state.combatants.find(c=>c.id===casterId),target=state.combatants.find(c=>c.id===targetId);
+ let result={hit:false,criticalConfirmed:false};
+ if(!caster||!target||caster.id===target.id||!canAct(caster)||!isTargetableEnemy(target)||
+  !Number.isFinite(rangeFeet)||rangeFeet<=0||combatDistanceFeet(state,caster,target)>rangeFeet||
+  !hasCombatantLineOfEffect(state,caster,target)||combatCoverBonus(state,caster,target,{melee:false})>=99)return result;
+ resolveAttack(state,caster,target,{id:spell.id,name:spell.name,kind:"ranged-touch",damage:"1d1-1",damageType:"magic",
+  critRange:20,critMultiplier:2,rangeIncrement:rangeFeet,reachFeet:rangeFeet,attackBonus:0,damageBonus:0},rng,
+  {skipProvoke:true,confirmNonDamagingRayCrit:true,onNonDamagingRayHit:criticalConfirmed=>{result={hit:true,criticalConfirmed};}});
+ return result;
 }
 
 /** Same hit-only canonical primitive, melee touch; no damage/crit/riders. */
