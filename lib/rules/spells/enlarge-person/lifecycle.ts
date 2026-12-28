@@ -6,7 +6,7 @@ import { applyActiveEffect } from "../../conditions";
 import { combatantElevationFeet, footprintCells } from "../../terrain";
 import { canOccupySpace3D, hasAntimagicSuppressionAt } from "../../flight";
 import { findValidTransformationAnchor } from "../../transformation";
-import { settleEnlargePerson, type EnlargePersonCheckpoint, type EnlargePersonRequest } from "./contract";
+import { settleEnlargePerson, type EnlargePersonCheckpoint, type EnlargePersonRequest, type EnlargePersonPlan } from "./contract";
 
 export const ENLARGE_PERSON_EFFECT="spell:enlarge-person";
 type Log=(ev:Omit<CombatEvent,"seq">)=>void;
@@ -47,7 +47,15 @@ export function applyEnlargePersonAfterHostCompletion(state:CombatState,request:
   if(state.enlargePersonSettlementReceipts?.includes(receipt))return {ok:false,reason:"continuation"};
   const result=settleEnlargePerson(state,request,checkpoint,proof);
   if(!result.ok)return result;
-  const plan=result.value,target=state.combatants.find(c=>c.id===plan.targetId)!;
+  return applyVerifiedEnlargePersonPlan(state,result.value,receipt,checkpoint.casterLevel,checkpoint.startedRound,log);
+}
+
+/** Trusted engine caller only; no HTTP/client ingress. */
+export function applyVerifiedEnlargePersonPlan(state:CombatState,plan:EnlargePersonPlan,receipt:string,cl:number,startedRound:number,log?:Log):
+  {ok:true;effect:ActiveEffect}|{ok:false;reason:string}{
+  if(state.enlargePersonSettlementReceipts?.includes(receipt))return {ok:false,reason:"continuation"};
+  const target=state.combatants.find(c=>c.id===plan.targetId);
+  if(!target||target.size!==plan.previousSize||target.activeEffects?.some(e=>e.sizeGrowthSnapshot))return {ok:false,reason:"target"};
   if(target.sizeGrowthRepairRequired)return {ok:false,reason:"space"};
   if(hasAntimagicSuppressionAt(state,{...target,size:plan.newSize,position:plan.applyAt}))return {ok:false,reason:"magic"};
   const snapshot:NonNullable<ActiveEffect["sizeGrowthSnapshot"]>={
@@ -55,10 +63,10 @@ export function applyEnlargePersonAfterHostCompletion(state:CombatState,request:
     newReachFeet:plan.newReachFeet,previousPosition:{...target.position},constrainedSpace:false,bonusHpGranted:0,
   };
   const effect:ActiveEffect={
-    id:`eff-enlarge-person-${checkpoint.casterId}-${checkpoint.entryId}-${checkpoint.startedRound}`,
+    id:`eff-enlarge-person-${plan.casterId}-${plan.entryId}-${startedRound}`,
     effectSpecId:ENLARGE_PERSON_EFFECT,sourceActorId:plan.casterId,appliedRound:state.round,
     ...(state.rulesVersion?{rulesVersion:state.rulesVersion}:{}),sourceLabel:"Magia",label:"Aumentar Pessoa",
-    conditions:[],casterLevel:checkpoint.casterLevel,school:"transmutation",dispellable:true,
+    conditions:[],casterLevel:cl,school:"transmutation",dispellable:true,
     remainingRounds:plan.durationRounds,durationRounds:plan.durationRounds,durationKind:"minutes",
     remainingSeconds:plan.durationSeconds,durationSeconds:plan.durationSeconds,
     abilitySizeBonus:plan.abilitySizeModifiers,sizeGrowthSnapshot:snapshot,
@@ -66,7 +74,7 @@ export function applyEnlargePersonAfterHostCompletion(state:CombatState,request:
   target.size=plan.newSize;target.reachFeet=plan.newReachFeet;target.position={...plan.applyAt};
   applyActiveEffect(target,effect);
   state.enlargePersonSettlementReceipts=[...(state.enlargePersonSettlementReceipts??[]),receipt];
-  log?.({type:"buff",actorId:plan.casterId,targetId:target.id,message:`${target.name}: Aumentar Pessoa (+2 FOR, −2 DES; tamanho/alcance ajustados; ${checkpoint.casterLevel} min).`});
+  log?.({type:"buff",actorId:plan.casterId,targetId:target.id,message:`${target.name}: Aumentar Pessoa (+2 FOR, −2 DES; tamanho/alcance ajustados; ${cl} min).`});
   return {ok:true,effect};
 }
 

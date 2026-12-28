@@ -6,6 +6,7 @@ import {canTargetInstantDeath,instantDeathImmunity,instantDeathSaveContext,resol
 import { actionTargetsHiddenWard, breakHideWardForActor, enqueueHideWardObserverSaves, HIDE_WARD_EFFECT, hideWardBlocksObserver } from "../spells/hide-from-undead/runtime";
 import { prepareHideWard, settleHideWard } from "../spells/hide-from-undead/contract";
 import { isCombatantSilenced } from "../spells/p2-rules";
+import {verifyArcaneEnlargeSelfSource,enqueueNextEnlargeSelfConcentration,completeArcaneEnlargeSelf,type ArcaneEnlargeSelfHostIntent,type ArcaneEnlargeSelfHostContext} from "../spells/enlarge-person/arcane-self";
 import { reconcileEnlargePersonSuppression } from "../spells/enlarge-person/lifecycle";
 import { ALIGN_WEAPON_LABELS, ALIGN_WEAPON_POLES, alignWeaponInstance, alignWeaponError, alignedWeaponDrTags, alignedWeaponEffect } from "../spells/align-weapon-runtime";
 import {isFleshrakerMm3Actor,canUseFleshrakerSecondary,recordFleshrakerSecondaryAttempt,selectFleshrakerSteps,hasFleshrakerLeapingPounce,fleshrakerChargeRake,hasFleshrakerPostChargeTripWitness,FLESHRAKER_POUNCE_ID} from "./fleshraker";
@@ -2115,6 +2116,11 @@ function skipInactive(state: CombatState, rng: Rng): void {
       continue;
     }
     resolvePendingSpellDamageChecks(state, rng);
+    if(hasBlockingPendingRolls(state)&&actor.pendingSpellCast?.arcaneEnlargeSelf?.pendingRollId){
+      actor.flatFooted=false;
+      log(state,{type:"turn",actorId:actor.id,message:`Vez de ${actor.name}; aguarda Concentração.`});
+      return;
+    }
     if (actor.pendingSpellCast && actor.pendingSpellCast.roundsCompleted >= actor.pendingSpellCast.roundsTotal) {
       completePendingMultiRoundSpell(state, actor, rng);
       checkEnd(state);
@@ -6251,6 +6257,11 @@ function resolvePendingSpellDamageChecks(state: CombatState, rng: Rng): void {
     } catch {
       // ignora ID desconhecido
     }
+    if(pending.arcaneEnlargeSelf){
+      if(hasAntimagicSuppressionAt(state,unit)){cancelPendingSpellCast(state,unit,"Campo Antimagia durante conjuração");continue;}
+      enqueueNextEnlargeSelfConcentration(state,unit,activeActionOptions?.nowMs??Date.now(),ev=>log(state,ev));
+      continue; // Never auto-roll this pilot's concentration.
+    }
     const checks = pending.pendingDamageChecks;
     if (!checks || checks.length === 0) continue;
     pending.pendingDamageChecks = undefined;
@@ -6288,6 +6299,12 @@ function resolvePendingSpellDamageChecks(state: CombatState, rng: Rng): void {
 function completePendingMultiRoundSpell(state: CombatState, actor: Combatant, rng: Rng): void {
   const pending = actor.pendingSpellCast;
   if (!pending) return;
+  if(pending.arcaneEnlargeSelf){
+    if(pending.arcaneEnlargeSelf.pendingRollId||pending.pendingDamageChecks?.length)return;
+    actor.pendingSpellCast=undefined;
+    completeArcaneEnlargeSelf(state,actor,pending,ev=>log(state,ev));
+    return;
+  }
   actor.pendingSpellCast = undefined;
   let baseSpell;
   try {
@@ -7481,6 +7498,7 @@ function resolveSpell(
        (actor.preparedEntries??[]).filter(e=>e.executable&&!e.spent&&canonicalizeSpellId(e.spellId)===baseSpell.id).length!==1)
       throw Error("Selecione a preparação exata da magia.");
   }
+  if(baseSpell.id==="enlarge-person")throw new Error("Conjuração exclusiva do piloto de host autorizado.");
   if(baseSpell.id==="align-weapon"){
     if(!state.alignWeaponPilot || (state.alignWeaponLocalEligibleEntries && !state.alignWeaponLocalEligibleEntries[actor.id]?.includes(action.preparedEntryId??"")) || opts.skipSpend || action.continueCast || threatenedByEnemy(state,actor) || hasAntimagicSuppressionAt(state,actor)) throw new Error("Piloto Alinhar Arma indisponível.");
     const blocked=alignWeaponError(actor,action);if(blocked)throw new Error(blocked);
@@ -14959,6 +14977,31 @@ export function beginVerifiedR4HostCast(state:CombatState,preflight:R4Preflight,
   return next;
 }
 
+/** Private Mesa host start, never available via generic cast actions. The
+ * surrounding trusted transaction must authorize owner, CAS and source build. */
+export function beginVerifiedArcaneEnlargeSelfCast(state:CombatState,intent:ArcaneEnlargeSelfHostIntent,ctx:ArcaneEnlargeSelfHostContext):CombatState{
+  const next=cloneState(state);
+  const source=verifyArcaneEnlargeSelfSource(next,intent,ctx),actor=source.actor;
+  const def=getSpell("enlarge-person");
+  if(!Number.isFinite(ctx.nowMs)||!canStartFullRoundCast(actor)||!canCastSpellInCurrentForm(actor).allowed||
+    threatenedByEnemy(next,actor)||isGloballyGrappled(next,actor.id)||isSpellBlockedBySilence(next,actor,def)||
+    hasCondition(actor,"deafened")||hasActiveBlink(actor,visionMagicSuppressedAt(next,actor)))
+    throw new Error("Conjuração indisponível neste piloto (ameaça, forma ou interrupção).");
+  if(source.entry){source.entry.spent=true;const mirror=actor.spells.find(s=>s.id==="enlarge-person"&&s.remaining>0);if(mirror)mirror.remaining--;}
+  else if(source.slot)source.slot.remaining--;
+  else throw new Error("Slot indisponível.");
+  next.enlargeSelfStartedIds=[...(next.enlargeSelfStartedIds??[]),intent.actionId];
+  actor.pendingSpellCast={spellId:"enlarge-person",targetId:actor.id,
+    ...(source.entry?{preparedEntryId:source.entry.entryId}:{}),
+    casterLevel:source.cl,spellAbility:source.prog.spellAbility,spellLevel:1,startedRound:next.round,lastChanneledRound:next.round,
+    roundsTotal:1,roundsCompleted:1,arcaneEnlargeSelf:{actionId:intent.actionId,ownerUserId:intent.ownerUserId,listId:source.listId,
+      ...(source.entry?{entryId:source.entry.entryId}:{slotRemainingAfter:source.slot!.remaining}),damageSeq:0}};
+  spendCastActionForSpell(actor,"enlarge-person");
+  clearAttackSequence(actor);
+  log(next,{type:"cast",actorId:actor.id,targetId:actor.id,message:`${actor.name} inicia Aumentar Pessoa (1 rodada inteira; espaço gasto).`});
+  return next;
+}
+
 export function applyAction(
   state: CombatState,
   action: CombatAction,
@@ -17454,6 +17497,14 @@ function interactiveHooks(): InteractiveCombatHooks {
       finishParalyzedTurn(state, actor, broken, rng);
     },
     reconcileAfterStateChange: (state, rng) => {
+      // Damage may have come from an interactive save or a reaction. Give
+      // the pilot's owner a P3 request before allowing continuation.
+      for(const unit of state.combatants){
+        if(unit.pendingSpellCast?.arcaneEnlargeSelf){
+          if(!canAct(unit)||hasAntimagicSuppressionAt(state,unit)||isSpellBlockedBySilence(state,unit,getSpell("enlarge-person")))cancelPendingSpellCast(state,unit,"interrompido durante conjuração");
+          else enqueueNextEnlargeSelfConcentration(state,unit,activeActionOptions?.nowMs??Date.now(),ev=>log(state,ev));
+        }
+      }
       reconcilePendingRollsOnState(state, activeActionOptions?.nowMs, {
         rng,
         hooks: interactiveHooks(),

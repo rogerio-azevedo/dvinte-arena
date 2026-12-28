@@ -82,3 +82,56 @@ publicação ou alteração de selo: continua Consulta.
 4. QA de dois jogadores e PG descartável, UI real 1280 e 390, Arena/Story/GM
    isolamento/capacidade/badges antes de promover. Evitar overwrite de
    snapshots de combatantes já materializados.
+
+## C1 — host arcano self restrito, rodada e P3 reais (candidato)
+
+Implementado `beginVerifiedArcaneEnlargeSelfCast`, **entrada privada de
+motor**; o adaptador Mesa `lib/server/gm-campaign/enlarge-self-host-store.ts`
+oferece captura no início do encontro e validação de origem/identidade
+com digest imutável (sem clonar a ficha privada no estado de combate).
+A integração à transação real do store/UI ainda é uma tarefa serial;
+não existe rota de ação pública, registro genérico ou promoção de badge.
+
+- Somente Mago de classe única (C1 no grimório e ocorrência de preparo
+  normal explícita dentro do limite de slots) ou Feiticeiro de classe
+  única (magia conhecida e pool C1 escolhido explicitamente), progressão
+  arcana verificada, atributo suficiente, bolsa de componentes do snapshot
+  ou talento Eschew Materials. SRD exige pó de ferro de custo desprezível
+  (material, **não** foco divino/arcano adicional).
+- O jogador dono consente apenas a si próprio, humanoide, com contexto de
+  Mesa ativo, revisão exata, recibo único, opção host e controle do dono.
+  Própria resistência à magia não interfere na própria magia; Fortitude
+  pode falhar voluntariamente com consentimento explícito. Sem terceiros,
+  sem inventar RM/save de aliado. Captura sourceDigest valida a ficha
+  original do encounter; mudanças posteriores não concedem novas magias.
+  Adapter rejeita cena oculta/privada, divergência de run/campanha/revisão,
+  dono diferente ou origem observada após início.
+- Debita ocorrência/pool no início, gasta rodada cheia e cria
+  `PendingSpellCast` real, sem efeito físico antes do próximo turno.
+  Ameaça no início, silêncio, forma impeditiva, agarrado, voo, surdez,
+  Piscar, AMF, espaço ilegal ou preparação ambígua não ingressam nesta
+  fatia. A conclusão revalida fonte, débito, NC, round, alvo próprio,
+  AMF/silêncio e geometria antes de usar o ciclo B; sem efeito quando
+  interrompida e sem reembolso. Deduplicação de início e settlement.
+- Danos reais acumulados durante a canalização disparam **P3 Concentração**
+  interativa, CD 10 + dano + círculo, um teste por dano, sem rolagem
+  automática antecipada. Pedido owner-and-GM, controle e identidade do
+  dono validados; não inclui nome/ID de inimigo causador, não divulga
+  continuação privada na projeção. Bloqueia progressão até resolução,
+  timeout legítimo segue mesmo recibo, retry/reload não rerrolam.
+  Falha cancela magia e mantém débito; sucesso preserva canalização
+  até completar rodada. AMF/incapacidade/silêncio interrompem.
+- Testes de runtime privado reproduzem preparo Mago, pool Feiticeiro,
+  turno inicial/completo, dano por ataque real, prompt P3, owner errado
+  recusado, projeção sigilosa, sucesso/falha/timeout, reload/retry, AMF
+  pré/mid-cast, recibo único e adaptador de Mesa com fonte capturada e
+  recusa de alteração de ficha/cena oculta/outro usuário.
+- 54/54 em seis suítes (P3 existente, P0/P1A, F3-A/B/C) e 6/6 F3-C
+  após testes finais de interrupção e dono; TS/lint focal sem erros
+  (warning legado). Sem PG/full/build/push ou fichas reais.
+- **C2 pendente:** integrar captura/opt-in privado no store, transação
+  CAS/idempotência/leases e projeção/UI do dono com confirmação; QA
+  dois usuários PG/Chrome, fluxo defensivo sob ameaça/AoO, entrada
+  durante deslocamento composto/AMF e persistência entre cenas. Não
+  admitir outro alvo, domínio de Força ou expansão de regras neste
+  piloto arcano até respectivos fluxos comprovados.

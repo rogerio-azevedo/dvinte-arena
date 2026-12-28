@@ -163,6 +163,7 @@ export type RollContinuation =
   | import("../spells/p7-control/enervation-host").EnervationHostContinuation
   | {kind:"r4-host-phase";actionId:string;phaseId:string}
   | {kind:"hide-ward-will";castId:string;observerId:string}
+  | {kind:"enlarge-self-concentration";castId:string}
   | {
       kind: "initiative-entry";
       combatantId: string;

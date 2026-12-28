@@ -49,7 +49,7 @@ type Rejection={ok:false;reason:"host"|"source"|"slot"|"ability"|"target"|"conse
 type Ready<T>={ok:true;value:T}|Rejection;
 const deny=(reason:Rejection["reason"]):Rejection=>({ok:false,reason});
 
-function geometry(state:CombatState,request:EnlargePersonRequest):Ready<EnlargePersonPlan> {
+export function planEnlargePersonGeometry(state:CombatState,request:Pick<EnlargePersonRequest,"casterId"|"targetId"|"preparedEntryId"|"targetWillingVerifiedByHost">,cl:number):Ready<EnlargePersonPlan> {
   const caster=state.combatants.find(c=>c.id===request.casterId);
   const target=state.combatants.find(c=>c.id===request.targetId);
   if(!caster||!target||target.team!==caster.team||target.hp<=0||target.undead||target.construct||
@@ -59,9 +59,7 @@ function geometry(state:CombatState,request:EnlargePersonRequest):Ready<EnlargeP
   if(caster.id!==target.id&&!request.targetWillingVerifiedByHost)return deny("consent");
   if(target.activeTransformation||target.activeEffects?.some(e=>e.sizeGrowthSnapshot))return deny("other-growth");
   if(hasAntimagicSuppressionAt(state,caster)||hasAntimagicSuppressionAt(state,target))return deny("magic");
-  const rawCl=caster.casterProgressions?.find(p=>p.listId==="cleric")?.casterLevel;
-  if(!rawCl||!Number.isSafeInteger(rawCl)||rawCl<1)return deny("source");
-  const cl=Math.max(1,rawCl-activeNegativeLevels(caster));
+  if(!Number.isSafeInteger(cl)||cl<1)return deny("source");
   // Existing source SRD for Enlarge Person is Close, not touch.
   const range=25+5*Math.floor(cl/2);
   if(combatDistanceFeet(state,caster,target)>range||!hasCombatantLineOfEffect(state,caster,target))return deny("range");
@@ -75,6 +73,13 @@ function geometry(state:CombatState,request:EnlargePersonRequest):Ready<EnlargeP
     applyAt:{...anchor},previousSize:target.size,newSize:size,previousReachFeet:target.reachFeet,
     newReachFeet:Math.max(target.reachFeet,naturalReachForTallSize(size)),abilitySizeModifiers:{str:2,dex:-2},
     durationRounds:cl*10,durationSeconds:cl*60,bonusHpGranted:0}};
+}
+
+function geometry(state:CombatState,request:EnlargePersonRequest):Ready<EnlargePersonPlan> {
+  const caster=state.combatants.find(c=>c.id===request.casterId);
+  const rawCl=caster?.casterProgressions?.find(p=>p.listId==="cleric")?.casterLevel;
+  if(!caster||!rawCl||!Number.isSafeInteger(rawCl)||rawCl<1)return deny("source");
+  return planEnlargePersonGeometry(state,request,Math.max(1,rawCl-activeNegativeLevels(caster)));
 }
 
 function validateSource(state:CombatState,request:EnlargePersonRequest,spent:boolean):Ready<number>{

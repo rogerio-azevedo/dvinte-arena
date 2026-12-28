@@ -1675,6 +1675,8 @@ export interface PendingSpellCast {
   viaAnyspell?: AnyspellPreparationMeta;
   /** Danos sofridos durante a canalização pendentes de teste de Concentração (CD 10 + dano + círculo). */
   pendingDamageChecks?: number[];
+  /** Host-only one-round arcane self Enlarge Person. */
+  arcaneEnlargeSelf?: import("./spells/enlarge-person/arcane-self").ArcaneEnlargeSelfPending;
   /** Verdadeiro somente quando a conjuração foi autorizada sob arbitragem explícita de Mesa GM (nunca sequestra PC). */
   allowGmArbitrationOnPc?: boolean;
 }
@@ -2154,6 +2156,7 @@ export interface CombatState {
   alignWeaponLocalEligibleEntries?: Record<string,string[]>;
   /** Settlement replay guard for host-only Enlarge Person lifecycle. */
   enlargePersonSettlementReceipts?: string[];
+  enlargeSelfStartedIds?: string[];
 }
 
 export type GearKey =

@@ -4,6 +4,7 @@ import {liveEnervationHost,resolveEnervationHostRoll} from "../spells/p7-control
 import {liveIdiocyHost,resolveIdiocyHostRoll,idiocyCastAbilityAllowed} from "../spells/p7-control/touch-idiocy-host";
 import { liveRayHost,resolveRayHostRoll } from "../spells/p7-control/ray-exhaustion-host";
 import { resolveHideWardObserverRoll } from "@/lib/rules/spells/hide-from-undead/runtime";
+import { resolveEnlargeSelfConcentration,enqueueNextEnlargeSelfConcentration,completeArcaneEnlargeSelf,arcaneEnlargeSelfInterrupted } from "../spells/enlarge-person/arcane-self";
 import {reconcileR4Runtime,resolveR4RuntimePhase,afterR4RuntimePhase,type R4RuntimeHostContext} from "@/lib/rules/spells/r4-host-runtime";
 import { hasAntimagicSuppressionAt } from "@/lib/rules/flight";
 import { makeCasterAnchoredConditionEffect } from "@/lib/rules/condition-clock";
@@ -464,6 +465,14 @@ export function reconcilePendingRollsOnState(
       toCancel.push({req,reason:"ray-cast-no-longer-valid"});continue;
     }
 
+    if(req.continuation.kind==="enlarge-self-concentration"){
+      const pending=actor.pendingSpellCast, cast=pending?.arcaneEnlargeSelf;
+      if(arcaneEnlargeSelfInterrupted(state,actor)||!cast||actor.ownerId!==cast.ownerUserId||cast.actionId!==req.continuation.castId||cast.pendingRollId!==req.id){
+        toCancel.push({req,reason:"enlarge-self-interrupted"});
+        if(cast?.actionId===req.continuation.castId)actor.pendingSpellCast=undefined;
+      }
+      continue;
+    }
     if (req.continuation.kind === "dying-stabilize") {
       const hasFastHeal =
         !actor.construct && !actor.undead && actor.hp > -10 && activeEffectFastHealing(actor,hasAntimagicSuppressionAt(state,actor)) > 0;
@@ -710,6 +719,7 @@ function resolveSinglePendingRoll(
       break;
     }
     case "hide-ward-will": { result=resolveHideWardObserverRoll(state,req,rng); break; }
+    case "enlarge-self-concentration": {result=resolveEnlargeSelfConcentration(state,req,rng,ev=>hooks.log(state,ev));break;}
     case "r4-host-phase": {result=resolveR4RuntimePhase(state,req,hooks.r4HostContext?.(),rng,hooks.log);break;}
     case "initiative-entry": {
       const actor = state.combatants.find((c) => c.id === cont.combatantId);
@@ -3567,6 +3577,18 @@ function resolveSinglePendingRoll(
   };
   archiveResolvedRoll(ir, archived);
   if(cont.kind==="r4-host-phase")afterR4RuntimePhase(state,hooks.r4HostContext?.(),rng,nowMs,hooks.log);
+  if(cont.kind==="enlarge-self-concentration"){
+    const actor=state.combatants.find(c=>c.id===req.actorId);
+    const pending=actor?.pendingSpellCast;
+    if(actor&&pending?.arcaneEnlargeSelf){
+      enqueueNextEnlargeSelfConcentration(state,actor,nowMs,ev=>hooks.log(state,ev));
+      if(actor.pendingSpellCast===pending&&!pending.pendingDamageChecks?.length&&
+        state.initiative[state.turnIndex]?.id===actor.id&&state.round===pending.startedRound+1){
+        actor.pendingSpellCast=undefined;
+        completeArcaneEnlargeSelf(state,actor,pending,ev=>hooks.log(state,ev));
+      }
+    }
+  }
   if (autoDefenderFollowup) {
     resolveSinglePendingRoll(state, autoDefenderFollowup, rng, "auto-ai", undefined, nowMs, hooks);
   }
@@ -3646,6 +3668,9 @@ export function resolveInteractiveRollAction(
       req.deadlineAtMs !== null &&
       nowMs >= req.deadlineAtMs;
     const effectiveSource: RollResolutionSource = isPastDeadline ? "timeout" : source;
+    if(req.continuation.kind==="enlarge-self-concentration"&&effectiveSource==="manual"&&
+       req.authorizedController==="player"&&req.authorizedOwnerUserId!==options.resolvedByUserId)
+      throw new Error("A concentração pertence ao jogador autorizado.");
 
     resolveSinglePendingRoll(
       state,
