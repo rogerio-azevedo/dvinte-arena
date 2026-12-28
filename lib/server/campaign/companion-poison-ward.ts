@@ -1,0 +1,143 @@
+/** Internal server adapter, deliberately not wired to commands or combat starts in Phase B. */
+import {createHash} from "node:crypto";
+import {applyAction} from "@/lib/rules/combat/engine";
+import {companionCombatantId} from "@/lib/rules/companions";
+import type {CharacterBuild,CombatState,Combatant,HeroVitals} from "@/lib/rules/types";
+import type {JourneyResourceLedgerEntry,JourneyResourcesState} from "@/lib/campaign/journey-resources";
+import {resolveStoryCompanionWardTiming,type StoryCompanionPoisonWard,type StoryCompanionRecord,type StoryWardReceiptVerifier} from "@/lib/campaign/companion-poison-ward";
+
+export interface CommittedWardCastEvent {
+  campaignId:string;
+  actorId:string;
+  requestKey:string;
+  revision:number;
+  // Exactly the serialized campaign_event.command envelope from the store.
+  command:unknown;
+}
+
+const spellId="neutralize-poison";
+const effectSpecId="spell:neutralize-poison";
+function eventMatches(ward:StoryCompanionPoisonWard,event:CommittedWardCastEvent):boolean {
+  const p=ward.proof;
+  if(!p||event.campaignId!==p.campaignId||event.actorId!==p.actorUserId||event.requestKey!==p.requestKey||event.revision!==p.eventRevision)return false;
+  const envelope=event.command as {expectedRevision?:unknown;action?:{type?:unknown;action?:Record<string,unknown>}}|undefined;
+  const cmd=envelope?.action,act=cmd?.action;
+  return envelope?.expectedRevision===event.revision-1&&cmd?.type==="act"&&act?.type==="cast"&&act.spellId===spellId&&
+    act.actorId===ward.sourceHeroId&&act.targetId===companionCombatantId(ward.targetCompanionId)&&act.preparedEntryId===p.entryId&&
+    act.metamagic===undefined&&act.defensive!==true&&act.targetIds===undefined;
+}
+
+/** Opaque ledger key; binds the entire claim to the authoritative event without
+ * sending target/effect/entry IDs in journeyResources DTO. Not a signature:
+ * only the server-written ledger and committed DB event can authorize it.
+ */
+export function storyWardLedgerKey(ward:StoryCompanionPoisonWard):string {
+  const p=ward.proof;
+  return "companion-ward:"+createHash("sha256").update(JSON.stringify([
+    ward.version,ward.spellId,ward.effectId,ward.sourceHeroId,ward.targetCompanionId,ward.ownerHeroId,ward.casterLevel,
+    ward.anchorElapsedSeconds,ward.expiresElapsedSeconds,p?.campaignId,p?.actorUserId,p?.requestKey,p?.entryId,p?.eventRevision,
+  ])).digest("hex");
+}
+
+type Evidence={campaignId:string;events:readonly CommittedWardCastEvent[]};
+type VerifiedInput={record:StoryCompanionRecord;heroes:readonly CharacterBuild[];clock:unknown;resources:unknown;vitals:unknown;evidence:Evidence};
+
+/** Requires committed server event, opaque host ledger, actual spent occurrence,
+ * and matching recent cast in the corresponding save/checkpoint. No config or secret.
+ * A caller must load events from the selected authorized campaign transaction;
+ * never pass data originating from a client DTO.
+ */
+export function verifyStoryCompanionWard(input:VerifiedInput) {
+  const resolved=resolveStoryCompanionWardTiming(input.record,input.heroes,input.clock);
+  const ward=resolved?.ward,p=ward?.proof;
+  if(!resolved||!ward||!p||p.campaignId!==input.evidence.campaignId)return;
+  const hero=input.heroes.find(h=>h.id===ward.sourceHeroId&&h.ownerId===p.actorUserId);
+  if(!hero||!input.evidence.events.some(e=>eventMatches(ward,e)))return;
+  const resources=input.resources as Partial<JourneyResourcesState>|undefined;
+  const vitals=input.vitals as Record<string,HeroVitals>|undefined;
+  const spent=vitals?.[hero.id]?.spentPreparedEntryIds;
+  const key=storyWardLedgerKey(ward);
+  if(!Array.isArray(resources?.settledKeys)||!resources.settledKeys.includes(key)||
+    !Array.isArray(resources.ledger)||!resources.ledger.some(e=>e.key===key&&e.kind==="combat-settle"&&e.atSeconds===ward.anchorElapsedSeconds)||
+    !Array.isArray(resources.recentCasts)||!resources.recentCasts.some(c=>c.heroId===ward.sourceHeroId&&c.spellId===spellId&&c.entryId===p.entryId&&c.castAtSeconds===ward.anchorElapsedSeconds)||
+    !Array.isArray(spent)||!spent.includes(p.entryId))return;
+  return resolved;
+}
+
+/** Restore verifier supplied only by a server host with DB events for this campaign. */
+export function createStoryWardReceiptVerifier(evidence:Evidence):StoryWardReceiptVerifier {
+  return (record,heroes,clock,resources,vitals)=>Boolean(verifyStoryCompanionWard({record,heroes,clock,resources,vitals,evidence}));
+}
+
+/** A prospective cast must be processed by the canonical engine, under the
+ * owner's authorized action in a server transaction. This helper itself invokes
+ * applyAction exactly once; the caller must use the returned state, never cast
+ * a second time. The result is still dormant until committed with matching
+ * campaign_event + ledger + spent slot and verified on restore.
+ *
+ * This phase tests direct combat casting only. No client-facing endpoint exists.
+ */
+export function executeProvenCompanionWardCast(input:{
+  before:CombatState;
+  record:StoryCompanionRecord;
+  heroes:readonly CharacterBuild[];
+  event:CommittedWardCastEvent;
+  sourceHeroId:string;
+  preparedEntryId:string;
+  settledClockSeconds:number;
+}):{state:CombatState;ward?:StoryCompanionPoisonWard;ledger?:JourneyResourceLedgerEntry} {
+  const {before,record,heroes,event,sourceHeroId,preparedEntryId,settledClockSeconds}=input;
+  const targetId=companionCombatantId(record.id);
+  const caster=before.combatants.find(c=>c.id===sourceHeroId&&c.team==="party"&&!c.companionMeta&&c.ownerId===event.actorId);
+  const target=before.combatants.find(c=>c.id===targetId&&c.team==="party"&&c.companionMeta?.companionId===record.id&&c.companionMeta.ownerCombatantId===record.ownerEntityId&&c.ownerId===record.ownerUserId);
+  const entry=caster?.preparedEntries?.find(e=>e.entryId===preparedEntryId&&e.spellId===spellId&&e.executable&&!e.spent&&!e.domainRestricted&&!e.viaAnyspell&&!e.preparedMetamagic);
+  const progression=caster?.casterProgressions?.find(p=>p.listId===entry?.progressionId&&p.casting==="prepared");
+  if(!caster||!target||!entry||!progression||!heroes.some(h=>h.id===caster.id&&h.ownerId===event.actorId)||
+    !Number.isSafeInteger(settledClockSeconds)||settledClockSeconds<0||!Number.isSafeInteger(progression.casterLevel)||progression.casterLevel<1||
+    record.status!=="active"||target.hp<=-10||target.conditions.includes("dead"))throw Error("Unproven companion ward cast");
+  // Preserve existing poison provenance: this pilot does not claim cleanup
+  // of legacy raw poison conditions or persist arbitrary effects.
+  if(target.activeEffects?.some(e=>e.effectSpecId.startsWith("poison:")))throw Error("Poison cleanup needs provenance bridge");
+  const prototype:StoryCompanionPoisonWard={version:1,spellId,effectId:"pending",sourceHeroId,targetCompanionId:record.id,ownerHeroId:record.ownerEntityId,
+    casterLevel:progression.casterLevel,anchorElapsedSeconds:settledClockSeconds,expiresElapsedSeconds:settledClockSeconds+progression.casterLevel*600,
+    proof:{campaignId:event.campaignId,actorUserId:event.actorId,requestKey:event.requestKey,entryId:preparedEntryId,eventRevision:event.revision}};
+  if(!eventMatches(prototype,event)||!resolveStoryCompanionWardTiming({...record,storyPoisonWard:prototype},heroes,{elapsedSeconds:settledClockSeconds}))throw Error("Unproven companion ward event");
+  const state=applyAction(before,{type:"cast",actorId:sourceHeroId,targetId,spellId,preparedEntryId});
+  const afterCaster=state.combatants.find(c=>c.id===sourceHeroId),afterTarget=state.combatants.find(c=>c.id===targetId);
+  const effect=afterTarget?.activeEffects?.find(e=>e.effectSpecId===effectSpecId&&e.sourceActorId===sourceHeroId&&!target.activeEffects?.some(old=>old.id===e.id));
+  if(!afterCaster?.preparedEntries?.find(e=>e.entryId===preparedEntryId)?.spent||!effect||effect.casterLevel!==prototype.casterLevel||
+    effect.durationKind!=="minutes"||effect.remainingSeconds!==prototype.casterLevel*600||effect.remainingRounds!==prototype.casterLevel*100||
+    effect.conditions.length!==0||effect.dispellable!==true||effect.metamagic||effect.hiddenFromPlayers||effect.visibility==="gm-only")return {state};
+  const ward={...prototype,effectId:effect.id};
+  if(!resolveStoryCompanionWardTiming({...record,storyPoisonWard:ward},heroes,{elapsedSeconds:settledClockSeconds}))return {state};
+  return {state,ward,ledger:{key:storyWardLedgerKey(ward),atSeconds:settledClockSeconds,kind:"combat-settle",summaryPt:"Proteção temporária do companheiro registrada."}};
+}
+
+/** Hydration produces ONLY the allowlisted ward on the correct living combatant.
+ * Returns a new value, never mutates HP, conditions, other effects or input.
+ */
+export function materializeProvenCompanionWard(input:VerifiedInput,target:Combatant):Combatant {
+  const verified=verifyStoryCompanionWard(input);
+  if(!verified||target.id!==companionCombatantId(input.record.id)||target.team!=="party"||
+    target.companionMeta?.companionId!==input.record.id||target.companionMeta.ownerCombatantId!==input.record.ownerEntityId||target.ownerId!==input.record.ownerUserId||
+    target.hp<=-10||target.conditions.includes("dead"))return target;
+  const {ward,remainingSeconds,remainingRounds}=verified;
+  if(target.activeEffects?.some(e=>e.id===ward.effectId||e.effectSpecId===effectSpecId))return target;
+  return {...target,activeEffects:[...(target.activeEffects??[]),{id:ward.effectId,effectSpecId,sourceActorId:ward.sourceHeroId,appliedRound:0,
+    durationKind:"minutes",durationRounds:ward.casterLevel*100,durationSeconds:ward.casterLevel*600,remainingRounds,remainingSeconds,
+    casterLevel:ward.casterLevel,dispellable:true,school:"conjuration",conditions:[],label:"Neutralizar Veneno (imunidade)",sourceLabel:"Magia"}]};
+}
+
+/** Capture an already proven ward after combat; a removed/dispelled/dead/mismatched
+ * effect drops the receipt. Do not re-sign, extend or guess inconsistent time.
+ * The next phase will supply consolidated combat clock to this helper.
+ */
+export function retainProvenWardAfterCombat(input:VerifiedInput,target:Combatant):StoryCompanionPoisonWard|undefined {
+  const verified=verifyStoryCompanionWard(input);
+  if(!verified||target.id!==companionCombatantId(input.record.id)||target.companionMeta?.companionId!==input.record.id||
+    target.companionMeta.ownerCombatantId!==input.record.ownerEntityId||target.team!=="party"||target.ownerId!==input.record.ownerUserId||target.hp<=-10||target.conditions.includes("dead"))return;
+  const {ward,remainingSeconds,remainingRounds}=verified;
+  const result=target.activeEffects?.find(e=>e.id===ward.effectId&&e.effectSpecId===effectSpecId&&e.sourceActorId===ward.sourceHeroId);
+  if(!result||result.remainingSeconds!==remainingSeconds||result.remainingRounds!==remainingRounds||result.casterLevel!==ward.casterLevel||result.durationKind!=="minutes"||result.conditions.length!==0||result.dispellable!==true||result.metamagic||result.hiddenFromPlayers||result.visibility==="gm-only")return;
+  return ward;
+}

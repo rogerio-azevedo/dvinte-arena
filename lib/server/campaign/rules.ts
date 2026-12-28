@@ -25,7 +25,7 @@ import {
   parseStoryCompanions,
   sanitizeStoryCompanionProjection,
 } from "@/lib/campaign/companions";
-import {sanitizeStoryCompanionWardTree} from "@/lib/campaign/companion-poison-ward";
+import {sanitizeStoryCompanionWardTree,type StoryWardReceiptVerifier} from "@/lib/campaign/companion-poison-ward";
 import {
   applyStoryLegacyDeathValidation,
   executeDruidReplacementRitual,
@@ -198,6 +198,7 @@ export function restore(
   raw: unknown,
   revision: number,
   members: HeroOwner[],
+  verifyStoryWard: StoryWardReceiptVerifier = () => false,
 ): CampaignSaveV1 {
   const record = raw as {
     format?: number;
@@ -454,7 +455,7 @@ export function restore(
   const restoredCombat = restoreStoryCombatDivineMetamagic(
     save.activeCombat, save.checkpoint?.partySnapshot ?? [], save.journeyResourcesVersion,
   );
-  return sanitizeStoryCompanionWardTree(restoredCombat !== save.activeCombat ? {...save, activeCombat:restoredCombat ?? null}:save,allMemberHeroes);
+  return sanitizeStoryCompanionWardTree(restoredCombat !== save.activeCombat ? {...save, activeCombat:restoredCombat ?? null}:save,allMemberHeroes,verifyStoryWard);
 }
 
 export function validClass(classId: string | null): asserts classId is string {

@@ -1064,17 +1064,17 @@ describe("Story companion poison ward Phase A — dormant serialized receipt",()
     const reloaded=parseCampaignSave(JSON.stringify(save)).save;
     expect(reloaded.companions?.[0]?.storyPoisonWard).toEqual(ward);
     const online=restore(JSON.parse(JSON.stringify(snapshot(save))),save.revision,members);
-    expect(online.companions?.[0]?.storyPoisonWard).toEqual(ward);
+    expect(online.companions?.[0]?.storyPoisonWard).toBeUndefined(); // server proof absent, dormant shape alone is never authority
     expect(sanitizeStoryCompanionProjection(wounded)).not.toHaveProperty("storyPoisonWard");
     expect(JSON.stringify(projectCoopStateForPlayer(online,hero.ownerId!))).not.toContain("phase-a-ward");
     expect(online.companions?.[0]?.vitals).toEqual(wounded.vitals);
-    const combat=startChapterCombat(online,FIRST_CHAPTER_ID,NOW);
+    const combat=startChapterCombat(reloaded,FIRST_CHAPTER_ID,NOW);
     const unit=combat.activeCombat!.combatants.find(c=>c.companionMeta?.companionId===wounded.id)!;
     expect(unit.hp).toBe(17);expect(unit.abilityDamage?.dex).toBe(2);
     expect(unit.activeEffects?.some(e=>e.effectSpecId==="spell:neutralize-poison")??false).toBe(false);
     expect(combat.checkpoint?.companionsSnapshot?.[0]?.storyPoisonWard).toEqual(ward);
     expect(parseCampaignSave(JSON.stringify(combat)).save.checkpoint?.companionsSnapshot?.[0]?.storyPoisonWard).toEqual(ward);
-    expect(restore(JSON.parse(JSON.stringify(snapshot(combat))),combat.revision,members).checkpoint?.companionsSnapshot?.[0]?.storyPoisonWard).toEqual(ward);
+    expect(restore(JSON.parse(JSON.stringify(snapshot(combat))),combat.revision,members).checkpoint?.companionsSnapshot?.[0]?.storyPoisonWard).toBeUndefined();
   });
 
   test("tree hydrates each chapter, journey, camping and mimic retry receipt against its own anchor, not current clock",()=>{
