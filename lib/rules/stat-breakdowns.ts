@@ -1101,12 +1101,12 @@ export function combatantAcBreakdown(
     }
     if (eff.meleeAttackerPenalty && eff.meleeAttackerPenalty < 0) {
       contextual.push({
-        label: effectLabel(eff, "Brilho protetor"),
-        value: Math.abs(eff.meleeAttackerPenalty),
-        bonusType: "circumstance",
+        label: effectLabel(eff, "Brilho protetor") + " — ataque do inimigo",
+        value: eff.meleeAttackerPenalty,
+        bonusType: "penalty",
         status: "contextual",
         sourceEffectId: eff.id,
-        reasonPt: `Impõe ${eff.meleeAttackerPenalty} nas jogadas de ataque corpo a corpo contra você.`,
+        reasonPt: `Impõe ${eff.meleeAttackerPenalty} nas jogadas de ataque corpo a corpo contra você; não altera a CA geral nem os ataques à distância.`,
       });
     }
   }

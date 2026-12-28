@@ -100,6 +100,28 @@ afterEach(() => {
 });
 
 describe("Fatia B — CharacterSheet comparativa (Ficha base | Ficha atual) e painel Efeitos ativos", () => {
+  test("Luminosa mostra −4 no ataque inimigo como contribuição contextual, não +4 à CA",()=>{
+    const build=makeCleric13();
+    build.grimoire={preparedSpells:{"cleric:5":["luminous-armor-greater"]},preparedMetamagic:{"cleric:5":[{spellId:"luminous-armor-greater",featId:"extend-spell",nativeCircle:4}]},revision:1};
+    const hero=combatantFromBuild(build,{x:2,y:5});
+    hero.initiativeBonus=40;
+    const foe=makeCombatant({id:"qa-luminous-foe",name:"Foe QA",team:"monsters",kind:"monster",position:{x:10,y:5},hp:100,bab:1,attacks:[],abilities:{str:10,dex:10,con:10,int:10,wis:10,cha:10}});
+    let state=startCombat({party:[hero],monsters:[foe],map:OPEN_MAP,seed:31});
+    state=advanceTo(state,hero.id);
+    const id=hero.preparedEntries!.find(e=>e.spellId==="luminous-armor-greater")!.entryId;
+    state=applyAction(state,{type:"cast",actorId:hero.id,targetId:hero.id,spellId:"luminous-armor-greater",preparedEntryId:id});
+    const current=state.combatants.find(c=>c.id===hero.id)!;
+    render(<CharacterSheet build={build} editable={false} perform={vi.fn()} combat={{
+      hp:current.hp,maxHp:current.maxHp,spells:current.spells,combatant:current,combatState:state,context:"arena-local",viewerRole:"owner"
+    }}/>);
+    fireEvent.click(screen.getByRole("button",{name:/^CA:/i}));
+    const panel=screen.getByTestId("stat-breakdown-panel");
+    const row=within(panel).getByText(/Armadura Luminosa Maior — ataque do inimigo/).closest("li")!;
+    expect(within(row).getByText(/^[-−]4$/)).toBeTruthy();
+    expect(row.textContent).toContain("não altera a CA geral nem os ataques à distância");
+    expect(panel.textContent).toContain("Condicionais / contextuais (não somados no total geral)");
+  });
+
   test("sem combate/sessão ativa abre em Ficha base e exibe aviso honesto ao alternar para Ficha atual", () => {
     const build = makeCleric13();
     render(<CharacterSheet build={build} editable={false} perform={vi.fn()} />);

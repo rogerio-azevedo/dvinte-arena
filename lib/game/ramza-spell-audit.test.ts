@@ -89,7 +89,7 @@ describe("auditoria sintética Ramza — 28 IDs, 7 domínios e Estender",()=>{
     expect(actor.preparedEntries!.find(e=>e.entryId===entry.entryId)?.spent).toBe(true);
   }
   const view=projectEffectiveSheetView({build:b,combatant:actor,combat:state,context:mode==="online"?"arena-pve":mode==="local"?"arena-local":"story-combat",viewerRole:"owner"});
-  expect(view.ac.normal.contextual.some(c=>c.reasonPt?.includes("-4")&&c.reasonPt.includes("corpo a corpo"))).toBe(true);
+  expect(view.ac.normal.contextual).toContainEqual(expect.objectContaining({label:expect.stringContaining("ataque do inimigo"),value:-4,bonusType:"penalty",status:"contextual",reasonPt:expect.stringContaining("corpo a corpo")}));
   expect(view.activeEffects.find(e=>e.effectSpecId==="spell:"+buffId)).toBeTruthy();
   for(const kind of ["melee","ranged"] as const){
     const copy=structuredClone(state);const hero=own(copy,b);hero.position={x:3,y:3};
