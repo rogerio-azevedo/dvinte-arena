@@ -3,6 +3,7 @@ import {startR4RuntimeAfterDebit,type R4RuntimeHostContext} from "../spells/r4-h
 import {isApprovedR4PreflightForState,type R4Preflight} from "../spells/r4-host-preflight";
 import {activateCarriedConditionClocks,advanceConditionClocks,hasAnchoredCondition} from "../condition-clock";
 import { effectiveSpellCasterLevel } from "./spell-cast-metrics";
+import { getWildShapeEquipmentState } from "../wild-shape-equipment";
 import {
   CLERIC_SPONTANEOUS_CURES,
   CLERIC_SPONTANEOUS_INFLICTS,
@@ -10829,7 +10830,9 @@ export type SwapCost = {
 };
 
 function findSwapTarget(actor: Combatant, itemId: string | undefined, map?: ArenaMap): SwapTarget | null {
-  if (!itemId) return null;
+  // Pilot has a fixed, versioned hand/weapon fit. Legacy swap replaces attacks[0]
+  // and does not reconcile the snapshot or occupied natural slots; fail closed.
+  if (!itemId || getWildShapeEquipmentState(actor)?.polymorphCaveTrollFit) return null;
   const spare = actor.spareWeapons ?? [];
   const spareIndex = spare.findIndex((weapon) => weapon.itemId === itemId);
   if (spareIndex >= 0) {

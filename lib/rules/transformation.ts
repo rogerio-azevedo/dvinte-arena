@@ -40,6 +40,7 @@ import { hasCondition, heal, syncVitalConditions } from "./conditions";
 import { combatantElevationFeet, footprintCells, footprintSupported, isCombatantAirborne } from "./terrain";
 import { canOccupySpace3D } from "./flight";
 import { applyMorphicWeaponOverlay, morphicBodyHpBonusForActor } from "./warshaper";
+import { projectPolymorphWeapon } from "./equipment-property-runtime/polymorph-equipment";
 import {
   evaluateWildShapeEquipmentForForm,
   getCombatantEquipmentProfile,
@@ -1378,6 +1379,7 @@ function captureBaseSnapshot(actor: Combatant): TransformationBaseSnapshot {
     meldedEquipment: actor.meldedEquipment,
   };
   setSnapshotEquipmentState(snapshot, {
+    ...(actor.arcaneSpellFailurePercent !== undefined ? {arcaneSpellFailurePercent:actor.arcaneSpellFailurePercent} : {}),
     wornArmorEnhancement: actor.wornArmorEnhancement ?? 0,
     wornShieldEnhancement: actor.wornShieldEnhancement ?? 0,
     deflection: actor.deflection,
@@ -1414,14 +1416,36 @@ function applyActiveFormDerivedStats(
     extraordinaryAbilityVersion?: ActiveTransformation["extraordinaryAbilityVersion"];
     existingEquipmentState?: WildShapeEquipmentState;
     useLegacyMeldedFallback?: boolean;
+    allowNewPolymorphFit?: boolean;
   },
 ): WildShapeEquipmentState | undefined {
   const baseEqSnap = getSnapshotEquipmentState(baseSnapshot);
   const profile = getCombatantEquipmentProfile(actor);
+  // Only new authoritative snapshots with an exact equipped instance and supported
+  // Medium melee profile enter the Cave Troll pilot. Legacy persisted state stays frozen.
+  let caveTrollFit: WildShapeEquipmentState["polymorphCaveTrollFit"];
+  if (opts.allowNewPolymorphFit && !opts.existingEquipmentState && opts.extraordinaryAbilityVersion && opts.sourceKind === "polymorph" &&
+      monster.id === "cave-troll" && baseSnapshot.size === "medium" && profile && !actor.companionMeta && !actor.armorDragonshapeInstance) {
+    const equipped = profile.items.filter(item => item.slot === "weapon" && item.itemId === baseSnapshot.weaponItemId);
+    const attacks = baseSnapshot.attacks.filter(atk => atk.id === baseSnapshot.weaponItemId && atk.kind === "melee" && !atk.unarmed);
+    if (equipped.length === 1 && equipped[0]?.instanceId && attacks.length === 1) {
+      const attack = attacks[0]!;
+      const retained = projectPolymorphWeapon({source:"polymorph",wearerId:actor.id,formSize:"large",handSlots:["left","right"]}, {
+        instanceId:equipped[0].instanceId, wearerId:actor.id, originalSize:"medium",
+        originalEffort:attack.twoHanded ? "two-handed" : attack.light ? "light" : "one-handed",
+        activeEquipped:true, manufactured:true, melee:true, verifiedAttackProfileId:attack.id,
+        heldHands:["right"], damageDice:attack.damage, propertyIds:[],
+      });
+      if (retained.kind === "retained" && retained.effort !== "two-handed") caveTrollFit = {
+        weaponInstanceId:retained.instanceId,weaponAttackId:attack.id,occupiedHands:[...retained.heldHands],
+        effort:retained.effort,sizeAttackPenalty:retained.sizeAttackPenalty,
+      };
+    }
+  }
   const equipmentState: WildShapeEquipmentState | undefined = opts.existingEquipmentState
     ? structuredClone(opts.existingEquipmentState)
     : !opts.useLegacyMeldedFallback && profile
-      ? evaluateWildShapeEquipmentForForm(profile, monster, opts.sourceKind, opts.equipmentMelds)
+      ? evaluateWildShapeEquipmentForForm(profile, monster, opts.sourceKind, opts.equipmentMelds, caveTrollFit)
       : undefined;
 
   setWildShapeEquipmentStateOnCombatant(actor, equipmentState);
@@ -1429,28 +1453,30 @@ function applyActiveFormDerivedStats(
   // Atributos físicos vêm da forma; atributos mentais preservados da base (descontando gear mesclado se melds,
   // e reaplicando apenas o que permanece ativo por instância via Fecho Selvagem ou forma compatível).
   const preservedAbilities = equipmentState?.preservedAbilities;
-  const mentalInt = opts.equipmentMelds
+  const partialFit = equipmentState?.polymorphCaveTrollFit;
+  const useMaskedGear = opts.equipmentMelds || Boolean(partialFit);
+  const mentalInt = useMaskedGear
     ? stripMeldedEquipmentAbilityBonus(baseSnapshot.abilities, baseSnapshot.equipmentAbilityBonuses, "int") +
       (preservedAbilities?.int ?? 0)
     : baseSnapshot.abilities.int;
-  const mentalWis = opts.equipmentMelds
+  const mentalWis = useMaskedGear
     ? stripMeldedEquipmentAbilityBonus(baseSnapshot.abilities, baseSnapshot.equipmentAbilityBonuses, "wis") +
       (preservedAbilities?.wis ?? 0)
     : baseSnapshot.abilities.wis;
-  const mentalCha = opts.equipmentMelds
+  const mentalCha = useMaskedGear
     ? stripMeldedEquipmentAbilityBonus(baseSnapshot.abilities, baseSnapshot.equipmentAbilityBonuses, "cha") +
       (preservedAbilities?.cha ?? 0)
     : baseSnapshot.abilities.cha;
 
   // Se o equipamento NÃO mescla (ex.: Polymorph em Gigante/Cave Troll), mantém bônus físicos de gear ativo;
   // se mescla mas há Fecho Selvagem preservando item de atributo físico, aplica exclusivamente esse bônus.
-  const physGearStr = opts.equipmentMelds
+  const physGearStr = useMaskedGear
     ? (preservedAbilities?.str ?? 0)
     : (baseSnapshot.equipmentAbilityBonuses?.str ?? 0);
-  const physGearDex = opts.equipmentMelds
+  const physGearDex = useMaskedGear
     ? (preservedAbilities?.dex ?? 0)
     : (baseSnapshot.equipmentAbilityBonuses?.dex ?? 0);
-  const physGearCon = opts.equipmentMelds
+  const physGearCon = useMaskedGear
     ? (preservedAbilities?.con ?? 0)
     : (baseSnapshot.equipmentAbilityBonuses?.con ?? 0);
 
@@ -1517,11 +1543,11 @@ function applyActiveFormDerivedStats(
   // Tamanho, alcance (+5 pés do Alcance Mórfico Nv 3 sem alterar tamanho/footprint!), deslocamento e tipo
   const morphicReachBonus = warshaperLevel >= 3 ? 5 : 0;
   const effectiveReachFeet = monster.reachFeet + morphicReachBonus;
-  const preservedSpeedBonus = opts.equipmentMelds ? (equipmentState?.preservedSpeedBonus ?? 0) : 0;
+  const preservedSpeedBonus = useMaskedGear ? (equipmentState?.preservedSpeedBonus ?? 0) : 0;
   actor.size = monster.size;
   actor.reachFeet = effectiveReachFeet;
   actor.speed = monster.speed + preservedSpeedBonus;
-  actor.equipmentSpeedBonus = opts.equipmentMelds
+  actor.equipmentSpeedBonus = useMaskedGear
     ? preservedSpeedBonus > 0
       ? preservedSpeedBonus
       : undefined
@@ -1542,7 +1568,8 @@ function applyActiveFormDerivedStats(
   // Defesas: se equipamento mescla, suspende itens fundidos mas respeita exceções por instância
   // (propriedade SRD Wild em armadura/escudo e Fecho Selvagem em itens vestidos compatíveis).
   actor.meldedEquipment = opts.equipmentMelds;
-  if (opts.equipmentMelds) {
+  if(partialFit) actor.arcaneSpellFailurePercent = 0; // both armor/shield unavailable in this verified pilot
+  if (useMaskedGear) {
     const preservedArmor = equipmentState?.preservedArmorBonus ?? 0;
     const preservedArmorEnh = equipmentState?.preservedArmorEnhancement ?? 0;
     const preservedShield = equipmentState?.preservedShieldBonus ?? 0;
@@ -1567,7 +1594,7 @@ function applyActiveFormDerivedStats(
     // Pele de Árvore em activeEffects compete por Math.max sem nunca somar com o Amuleto).
     actor.naturalArmor = monster.naturalArmor;
     actor.naturalArmorEnhancement = preservedNaEnh;
-    actor.weaponItemId = undefined;
+    actor.weaponItemId = partialFit ? baseSnapshot.weaponItemId : undefined;
     actor.weaponTwoHanded = false;
     actor.shieldItemId = undefined;
     actor.freedomOfMovement = equipmentState ? equipmentState.preservedFreedomOfMovement : false;
@@ -1652,8 +1679,27 @@ function applyActiveFormDerivedStats(
       formReachFeet: monster.reachFeet,
     },
   );
-  actor.attacks = markNaturalMagical(composed.attacks);
-  actor.naturalSlots = composed.naturalSlots;
+  if (partialFit) {
+    // Preserve original weapon dice/bonuses/elemental profile; only alter effort
+    // and inappropriate-size penalty. Put the exact weapon first for action UI.
+    // No other manufactured profile or occupied right claw is offered by this pilot.
+    const primary = composed.attacks.find(a => a.id === partialFit.weaponAttackId);
+    if (primary) {
+      const adjusted = {...primary, attackBonus:primary.attackBonus + partialFit.sizeAttackPenalty,
+        light:partialFit.effort === "light", twoHanded:false,
+        ...(partialFit.effort === "light" ? {finesse:true} : {}), strMultiplier:1};
+      const blockedSlots = new Set(partialFit.occupiedHands.map(hand => "claw-"+hand));
+      actor.attacks = markNaturalMagical([adjusted,...composed.attacks.filter(a=>a.kind==="natural"&&!blockedSlots.has(a.slotId??a.id))]);
+      actor.naturalSlots = composed.naturalSlots.filter(s=>!blockedSlots.has(s.id)&&!blockedSlots.has(s.attackId));
+    } else {
+      actor.attacks = markNaturalMagical(composed.attacks.filter(a=>a.kind==="natural"));
+      actor.naturalSlots = composed.naturalSlots;
+      actor.weaponItemId = undefined;
+    }
+  } else {
+    actor.attacks = markNaturalMagical(composed.attacks);
+    actor.naturalSlots = composed.naturalSlots;
+  }
 
   // Calcula FOR/CON efetivos do instante atual (honrando buffs já ativos como Vigor do Urso / Força do Touro,
   // bônus de tamanho, equipamento não mesclado/preservado, penalidades e dano/dreno de atributo).
@@ -1814,6 +1860,7 @@ export function applyTransformationToCombatant(
     extraordinaryAbilityVersion,
     equipmentMelds: validated.equipmentMelds,
     sourceKind: input.sourceKind,
+    allowNewPolymorphFit: !isSameActivationSwap,
   });
   actor.position = { ...anchor };
 
@@ -1979,6 +2026,7 @@ export function revertTransformationOnCombatant(
   actor.meldedEquipment = Boolean(snap.meldedEquipment);
 
   if (baseEqSnap) {
+    if(getWildShapeEquipmentState(active)?.polymorphCaveTrollFit && baseEqSnap.arcaneSpellFailurePercent !== undefined) actor.arcaneSpellFailurePercent = baseEqSnap.arcaneSpellFailurePercent;
     actor.equipmentSpeedBonus =
       baseEqSnap.equipmentSpeedBonus > 0 ? baseEqSnap.equipmentSpeedBonus : undefined;
     actor.freedomOfMovement = baseEqSnap.freedomOfMovement;

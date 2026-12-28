@@ -506,6 +506,9 @@ export interface CombatantEquipmentProfile {
 
 export interface WildShapeEquipmentState {
   schemaVersion: 1;
+  /** Narrow new snapshot pilot: exact held Medium melee profile in a Large Cave Troll. */
+  polymorphCaveTrollFit?: { weaponInstanceId: string; weaponAttackId: string; occupiedHands: string[];
+    effort: "light" | "one-handed"; sizeAttackPenalty: number };
   formId: string;
   formNamePt: string;
   sourceKind: TransformationSourceKind;
@@ -541,6 +544,8 @@ export interface WildShapeEquipmentState {
 }
 
 export interface TransformationBaseEquipmentSnapshot {
+  /** Exact pre-shape armor+shield failure probability; absent legacy saves keep prior behavior. */
+  arcaneSpellFailurePercent?: number;
   wornArmorEnhancement: number;
   wornShieldEnhancement: number;
   deflection: number;
@@ -1445,6 +1450,7 @@ export function evaluateWildShapeEquipmentForForm(
   monster: Pick<MonsterDef, "id" | "name" | "type">,
   sourceKind: TransformationSourceKind,
   equipmentMelds: boolean,
+  polymorphCaveTrollFit?: WildShapeEquipmentState["polymorphCaveTrollFit"],
 ): WildShapeEquipmentState {
   const isWildShape = sourceKind === "wild-shape";
   const isWildShapeLike = sourceKind === "wild-shape" || sourceKind === "armor-dragonshape";
@@ -1551,6 +1557,20 @@ export function evaluateWildShapeEquipmentForForm(
   for (const item of profile.items) {
     const slotLabelPt = SLOT_LABEL_PT[item.slot] ?? item.slot;
 
+    // Pilot only: catalog-built Medium gear on Large Cave Troll. No automatic armor resize;
+    // shield fit has no verified size/strap metadata, so remain unavailable.
+    if (polymorphCaveTrollFit && sourceKind === "polymorph" && monster.id === "cave-troll" &&
+        (item.slot === "armor" || item.slot === "shield")) {
+      entries.push({
+        slot: item.slot, slotLabelPt, ...(item.instanceId ? {instanceId:item.instanceId} : {}),
+        itemId:item.itemId, namePt:item.namePt,
+        status:item.slot === "armor" ? "melded" : "unavailable",
+        reasonPt:item.slot === "armor" ? "Armadura Média não se redimensiona para o Troll Grande; fundida até retornar." :
+          "Compatibilidade de tamanho/empunhadura do escudo não comprovada nesta forma; proteção suspensa.",
+        activeEffectsPt:[], suppressedEffectsPt:describeActiveItemEffectsPt(item,false),
+      });
+      continue;
+    }
     // Caso 1: Forma compatível (ex.: Metamorfose em Gigante / Troll das Cavernas, equipmentMelds === false)
     if (!equipmentMelds) {
       absorbFullItemBonuses(item, "");
@@ -1697,6 +1717,7 @@ export function evaluateWildShapeEquipmentForForm(
 
   return {
     schemaVersion: 1,
+    ...(polymorphCaveTrollFit ? {polymorphCaveTrollFit} : {}),
     formId: monster.id,
     formNamePt: monster.name,
     sourceKind,

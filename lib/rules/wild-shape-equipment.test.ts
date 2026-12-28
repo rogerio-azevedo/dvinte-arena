@@ -10,7 +10,7 @@ import {
 } from "@/lib/game/inventory";
 import { effectiveAbilityBreakdown, effectiveAbilityScoreFast } from "@/lib/rules/ability-breakdown";
 import { effectiveSaveBreakdownDetailed } from "@/lib/rules/checks";
-import { applyAction, startCombat } from "@/lib/rules/combat/engine";
+import { applyAction, startCombat, getLegalActions, swapCost } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import { projectEffectiveSheetView } from "@/lib/rules/effective-sheet";
 import {
@@ -1281,5 +1281,88 @@ describe("P2 — Reversão exata, reload/F5, saves legados, companheiro independ
     const summary = summarizeBuild(merged);
     expect(summary.scores.wis).toBe(21);
     expect(summary.ac).toBe(19); // 10 + 6 (Peitoral Dragão +1 Wild) + 3 (DES cap 3)
+  });
+});
+
+
+describe("Metamorfose Cave Troll — máscara de tamanho piloto por instância real", () => {
+  test("Ramza sintético forjado conserva clava Média, suprime proteção incompatível e retorna sem drift", () => {
+    let build: CharacterBuild = {
+      id:"ramza-club-synth", name:"Ramza sintético", raceId:"human", classId:"cleric", level:13,
+      alignment:"NB",baseScores:{str:14,dex:10,con:14,int:10,wis:17,cha:16},levelScores:{wis:3},
+      skillRanks:{concentration:16},feats:["toughness"],weaponId:"mace",armorId:"full-plate",shieldId:"heavy-steel",
+      gear:{},spells:["polymorph"],xp:78000,goldCp:10000000,
+    };
+    const bought=applyEconomyCommand(build,{action:"compose-buy",baseId:"club",masterwork:true,enhancement:1,specialAbilityIds:["ability-weap-flaming"]});
+    expect(bought.ok).toBe(true);
+    if(!bought.ok||!bought.ledgerEntry?.instanceId) throw new Error("missing synthetic club");
+    const weaponInstance=bought.ledgerEntry.instanceId;
+    const equip=equipItemByInstance(bought.build,{instanceId:weaponInstance,slot:"weapon"});
+    expect(equip.ok).toBe(true);if(!equip.ok) throw new Error(equip.error);
+    build=equip.build;
+    build=buyAndEquip(build,"cloak-of-displacement-major","shoulders").build;
+    const hero=combatantFromBuild(build,{x:2,y:2});
+    const state=makeDummyState(hero);
+    state.transformationAbilityVersion="srd-ex-trigger-v1";
+    state.rulesVersion="tactics-v2";
+    const actor=state.combatants.find(c=>c.id===hero.id)!;
+    actor.spareWeapons=[{itemId:"spare-synth",attack:{...actor.attacks[0]!,id:"spare-synth"},twoHanded:false,ready:true}];
+    expect(swapCost(actor,"spare-synth").allowed).toBe(true);
+    const base=structuredClone(actor);
+    const result=applyTransformationToCombatant(state,actor,{sourceKind:"polymorph",formId:"cave-troll",casterLevel:13,verifiedSpellSource:true});
+    expect(result.ok).toBe(true);
+    const mask=getWildShapeEquipmentState(actor)!;
+    expect(mask.polymorphCaveTrollFit).toMatchObject({weaponInstanceId:weaponInstance,sizeAttackPenalty:-2,effort:"light"});
+    expect(mask.items.find(i=>i.slot==="armor")?.status).toBe("melded");
+    expect(mask.items.find(i=>i.slot==="shield")?.status).toBe("unavailable");
+    expect(mask.items.find(i=>i.slot==="shoulders")?.status).toBe("compatible");
+    expect(actor.wornArmorBonus).toBe(0);expect(actor.wornShieldBonus).toBe(0);
+    expect(actor.armorCheckPenalty).toBe(0);expect(actor.maxDex).toBeNull();
+    expect(base.arcaneSpellFailurePercent).toBeGreaterThan(0);expect(actor.arcaneSpellFailurePercent).toBe(0);
+    expect(actor.bab).toBe(base.bab);expect(actor.abilities.str).toBe(29);
+    const weapon=actor.attacks.find(a=>a.id===base.weaponItemId)!;
+    expect(weapon).toMatchObject({damage:base.attacks[0]!.damage,damageBonus:base.attacks[0]!.damageBonus,
+      attackBonus:base.attacks[0]!.attackBonus-2,light:true,twoHanded:false,reachFeet:10,
+      extraDamage:base.attacks[0]!.extraDamage});
+    expect(actor.attacks[0]?.id).toBe(weapon.id);
+    expect(actor.naturalSlots?.map(s=>s.id)).toEqual(["claw-left","bite"]);
+    expect(actor.attacks.some(a=>a.id==="claw-right")).toBe(false);
+    expect(swapCost(actor,"spare-synth").allowed).toBe(false);
+    const sheet=projectEffectiveSheetView({build,combatant:actor,combat:state,context:"arena-local",viewerRole:"owner"});
+    expect(sheet.equipmentStatus?.items.find(i=>i.slot==="armor")?.status).toBe("melded");
+    expect(sheet.attacks.find(a=>a.id===weapon.id)?.damageDice).toBe(weapon.damage);
+    const copy=JSON.parse(JSON.stringify(actor.activeTransformation)) as ActiveTransformation;
+    const reloaded=combatantFromBuild(build,{x:2,y:2});
+    hydrateActiveTransformationOnCombatant(reloaded,copy);
+    expect(reloaded.attacks.find(a=>a.id===base.weaponItemId)?.attackBonus).toBe(weapon.attackBonus);
+    expect(getWildShapeEquipmentState(reloaded)?.polymorphCaveTrollFit).toEqual(mask.polymorphCaveTrollFit);
+    const foe=state.combatants.find(c=>c.team!=="party") ?? state.combatants.find(c=>c.id!==actor.id)!;
+    foe.position={x:4,y:2};
+    const turn=advanceTo(state,actor.id);
+    expect(getLegalActions(turn,actor.id).some(a=>a.type==="attack"&&a.attackId===weapon.id)).toBe(true);
+    const resolved=applyAction(turn,{type:"attack",actorId:actor.id,attackId:weapon.id,targetId:foe.id});
+    const hit=resolved.log.find(e=>e.type==="hit"&&e.actorId===actor.id&&e.attackId===weapon.id);
+    expect(hit?.bonus).toBe(actor.bab+9-1+weapon.attackBonus);
+    expect(resolved.log.some(e=>e.type==="damage"&&e.message.includes("Flamejante"))).toBe(true);
+    const live=resolved.combatants.find(c=>c.id===actor.id)!;
+    live.turnUndeadSpent=2;live.hp-=3;
+    const hpBeforeRevert=live.hp;
+    expect(revertTransformationOnCombatant(resolved,live).reverted).toBe(true);
+    expect(live.attacks).toEqual(base.attacks);expect(live.wornArmorBonus).toBe(base.wornArmorBonus);
+    expect(live.wornShieldBonus).toBe(base.wornShieldBonus);expect(live.weaponItemId).toBe(base.weaponItemId);
+    expect(live.arcaneSpellFailurePercent).toBe(base.arcaneSpellFailurePercent);
+    expect(live.turnUndeadSpent).toBe(2);expect(live.hp).toBe(hpBeforeRevert);
+    expect(live.usedStandard).toBe(true);
+    expect(getWildShapeEquipmentState(live)).toBeUndefined();
+  });
+  test("Fleshraker Forma Selvagem não recebe máscara Polymorph",()=>{
+    const build=forgeAndEquipWildDragonhideBreastplate(makeSyntheticSummitBase());
+    const hero=combatantFromBuild(build,{x:2,y:2});const state=makeDummyState(hero);
+    state.transformationAbilityVersion="srd-ex-trigger-v1";
+    const actor=state.combatants.find(c=>c.id===hero.id)!;
+    expect(applyTransformationToCombatant(state,actor,{sourceKind:"wild-shape",formId:"fleshraker"}).ok).toBe(true);
+    expect(getWildShapeEquipmentState(actor)?.polymorphCaveTrollFit).toBeUndefined();
+    expect(actor.weaponItemId).toBeUndefined();
+    expect(getWildShapeEquipmentState(actor)?.preservedArmorIsWild).toBe(true);
   });
 });
