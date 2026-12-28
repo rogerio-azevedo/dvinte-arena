@@ -1,3 +1,4 @@
+import { isTemporarySummonIdentity, persistentRewardMonsters } from "@/lib/rules/spells/p3b-summoning/state-projection";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { arena, arenaParticipant, character } from "@/lib/db/schema";
@@ -53,6 +54,12 @@ export async function grantArenaReward(
       return { ok: false, error: "A etapa ainda não foi vencida", status: 400 };
     }
 
+    if (participants.some(p => isTemporarySummonIdentity(row.combat, p.instanceId) || (p.characterId && isTemporarySummonIdentity(row.combat, p.characterId)))) {
+      return { ok: false, error: "Composição incompatível com progressão.", status: 409 };
+    }
+    if (row.combat.temporarySummonsHost && persistentRewardMonsters(row.combat).length === 0) {
+      return { ok: false, error: "Nenhum adversário elegível para recompensa.", status: 409 };
+    }
     const snapshots: CharacterBuild[] = participants.map((item) => ({
       ...item.buildSnapshot,
       id: item.instanceId,
@@ -95,9 +102,7 @@ export async function grantArenaReward(
         };
       }
 
-      const monsters = row.combat.combatants.filter(
-        (combatant) => combatant.team === "monsters",
-      );
+      const monsters = persistentRewardMonsters(row.combat);
       const xpEach = partyXpGain(
         snapshots.map((build) => build.level),
         monsters.map((monster) => monster.cr),
@@ -240,9 +245,7 @@ export async function grantArenaReward(
         ? { ...current.build, id: current.id, ownerId: snapshot.ownerId }
         : snapshot;
     });
-    const monsters = row.combat.combatants.filter(
-      (combatant) => combatant.team === "monsters",
-    );
+    const monsters = persistentRewardMonsters(row.combat);
     const xpEach = partyXpGain(
       fresh.map((build) => build.level),
       monsters.map((monster) => monster.cr),

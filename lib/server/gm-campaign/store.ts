@@ -1,3 +1,7 @@
+import {captureSnaMesaOrigins,projectSnaMesaPilotOffers,authorSnaMesaFacts,canEnableSnaMesaPublicPolicy,prepareSnaMesaStart,prepareSnaMesaCompletion,prepareSnaMesaSystemStep,prepareSnaMesaGmAbandonCast,prepareSnaMesaTerminalRelease,isConfirmedSnaMesaRelease,prepareSnaMesaEncounterClose,prepareSnaMesaAuthorizedCombatAction,permitsSnaMesaPilotCombatAction,isSnaMesaPublicBrightFlatScene,type SnaMesaLockedSnapshot} from "./sna-host-pilot";
+import {isConfirmedP3bEngineProposal} from "@/lib/rules/spells/p3b-summoning/p3b-engine-adapter";
+import {isSnaMesaTestPilotEnabled,isSnaMesaPilotCommand} from "@/lib/game/gm-campaign/sna-pilot-contract";
+import {assertNoSnaMesaWritePolicy,assertNoSnaMesaCampaignWritePolicyTx,isSnaMesaWritePolicyLocked} from "./sna-pilot-write-guard";
 import {beginVerifiedInvisibilityPurgeSelfCast} from "@/lib/rules/combat/engine";
 import {ENLARGE_SELF_D1,validCarryStructure} from "@/lib/rules/spells/enlarge-person/carry";
 import {reconcileEnlargePersonSuppression} from "@/lib/rules/spells/enlarge-person/lifecycle";
@@ -148,6 +152,7 @@ import {
 } from "@/lib/game/gm-campaign/types";
 import {
   applyAction,
+  isConfirmedSnaEnginePilotProposal,
   currentActor,
   expirePendingRolls,
   reconcileCombatPendingRolls,
@@ -965,6 +970,7 @@ export async function updateGmCampaign(
         camp.revision,
       );
     }
+    if(input.settings!==undefined||input.status!==undefined)await assertNoSnaMesaCampaignWritePolicyTx(tx,campaignId);
     const now = new Date();
     const nextRevision = camp.revision + 1;
     const nextSettings =
@@ -2224,6 +2230,8 @@ export async function expireGmSessionPendingRollsIfDue(
         )
         .for("update");
       if (runRow) {
+        // Narrated pilot never auto-resolves an unverified timer.
+        if(isSnaMesaWritePolicyLocked(runRow.data))return false;
         const dueIds = findExpiredPendingRollIds(runRow.data.combat.interactiveRolls, nowMs);
         if (dueIds.length > 0) {
           const run = structuredClone(runRow.data);
@@ -2939,7 +2947,7 @@ export async function readGmSessionSnapshot(
       let r4PlayerPilot:import("@/lib/game/gm-campaign/types").R4PlayerPilotView|undefined;
       let r4GmPilot:import("@/lib/game/gm-campaign/types").R4GmPilotView|undefined;
       if(runData&&sess.activeRunId&&sess.phase==="combat"&&runData.combat.status==="active"){
-        r4GmPilot=buildR4GmPilotView({run:runData,campaignId,sessionId,runId:sess.activeRunId,
+        r4GmPilot=isSnaMesaWritePolicyLocked(runData)?undefined:buildR4GmPilotView({run:runData,campaignId,sessionId,runId:sess.activeRunId,
           revision:sess.revision,viewerRole:member.role,effectivePlayerView});
         if(member.role==="player"){
           const hero=heroByUser.get(userId);
@@ -2950,7 +2958,7 @@ export async function readGmSessionSnapshot(
             const [del]=await tx.select().from(gmCopilotCombatDelegation).where(and(eq(gmCopilotCombatDelegation.encounterRunId,sess.activeRunId),eq(gmCopilotCombatDelegation.status,"active"))).orderBy(desc(gmCopilotCombatDelegation.createdAt)).limit(1);
             delegationActive=!!del&&del.expiresAt.getTime()>nowMs;
           }catch(err){if(!isMissingCopilotRelationError(err))throw err;}
-          r4PlayerPilot=buildR4PlayerPilotView({run:runData,campaignId,sessionId,runId:sess.activeRunId,
+          r4PlayerPilot=isSnaMesaWritePolicyLocked(runData)?undefined:buildR4PlayerPilotView({run:runData,campaignId,sessionId,runId:sess.activeRunId,
             revision:sess.revision,viewerRole:member.role,userId,
             hero:hero?{heroId:hero.id,userId,alias:member.alias,build:hero.build,vitals:hero.vitals}:undefined,
             hasPendingCheckRequests:Boolean(sess.scene.pendingCheckRequests?.length),hasActivePcLease,delegationActive,nowMs});
@@ -2962,10 +2970,27 @@ export async function readGmSessionSnapshot(
         }
       }
 
+      let snaOffers:ReturnType<typeof projectSnaMesaPilotOffers>={};
+      if(isSnaMesaTestPilotEnabled()&&runData?.snaHost&&sess.activeRunId&&sess.phase==="combat"){
+        const hero=heroByUser.get(userId);
+        let activeDelegation=false;
+        try{
+          const [delegation]=await tx.select().from(gmCopilotCombatDelegation).where(and(eq(gmCopilotCombatDelegation.encounterRunId,sess.activeRunId),eq(gmCopilotCombatDelegation.status,"active"))).orderBy(desc(gmCopilotCombatDelegation.createdAt)).limit(1);
+          activeDelegation=!!delegation&&delegation.expiresAt.getTime()>nowMs;
+        }catch(err){if(!isMissingCopilotRelationError(err))throw err;}
+        snaOffers=projectSnaMesaPilotOffers({identity:{campaignId,sessionId,runId:sess.activeRunId,revision:sess.revision},run:runData,privateRun:runData.snaHost,
+         authority:{userId,role:member.role,activeMember:true,verifiedCampaignAccess:true,ownerGrantRevision:hero?member.joinedAt.toISOString()+":"+hero.id:undefined,
+          activeDelegation,hasActiveDelegatedLease:activePcLeases.some(l=>l.status==="active"&&l.expiresAtMs>nowMs)||activePeerDelegationLeases.some(l=>l.status==="active"&&l.expiresAtMs>nowMs)},phase:sess.phase,runActive:true,paused:false,
+         pendingSceneRequests:Boolean(sess.scene.pendingCheckRequests?.length),ownHero:hero?{heroId:hero.id,userId,alias:member.alias,build:hero.build,vitals:hero.vitals}:undefined,
+         commandKey:"sna-read-only-offer",reservedActorNamespace:randomUUID()},
+         {timerMode:camp.settings.rollTimerMode,aooTimerSeconds:camp.settings.aooTimerSeconds??null});
+      }
+
       return projectSessionSnapshot({
         campaignId: camp.id,
         campaignTitle: camp.title,
         privateNotes: member.role === "gm" ? (camp.privateNotes ?? "") : undefined,
+        snaPublicTurn:snaOffers.publicTurn,snaOwnerPilot:snaOffers.owner,snaGmPilot:effectivePlayerView?undefined:snaOffers.gm,
         r4PlayerPilot,r4GmPilot,hideWardPilot,enlargeSelfPilot,
         majorCloakPilotAvailable:isMesaMajorCloakPilotEnabled(),
         sessionId: sess.id,
@@ -3083,7 +3108,7 @@ async function syncCombatHeroVitals(
   const updatedBuilds = new Map<string, CharacterBuild>();
 
   for (const c of run.combat.combatants) {
-    if (c.team !== "party" || !c.ownerId) continue;
+    if (c.team !== "party" || !c.ownerId || c.temporarySummon) continue;
     const [existingHero] = await tx
       .select({ vitals: gmHero.vitals, build: gmHero.build })
       .from(gmHero)
@@ -3274,7 +3299,8 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
   const payloadHash = stableHash(envelope.command);
 
   return db.transaction(async (tx) => {
-    if (envelope.command.type === "start_encounter") {
+    const snaTestEnabled=isSnaMesaTestPilotEnabled();
+    if (envelope.command.type === "start_encounter"||snaTestEnabled) {
       await lockGmCampaignEconomyTx(tx, campaignId);
     }
     const [sess] = await tx
@@ -3328,6 +3354,9 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
     }
 
     const cmd = envelope.command;
+    if(isSnaMesaPilotCommand(cmd.type)&&!snaTestEnabled)throw new GmCampaignError("Piloto de invocação indisponível.",403);
+    if((cmd.type==="gm_set_sna_scene_facts"||cmd.type==="sna_host_step"||cmd.type==="sna_gm_abandon_cast")&&!isGm)
+      throw new GmCampaignError("Apenas o mestre pode adjudicar a invocação.",403);
     const now = new Date();
     const nowIso = now.toISOString();
     const nowMs = now.getTime();
@@ -3416,6 +3445,14 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
       }
     }
 
+    const snaPolicy=!!activeRunRow&&isSnaMesaWritePolicyLocked(activeRunRow.data);
+    if(snaPolicy){
+      if(!snaTestEnabled)assertNoSnaMesaWritePolicy(activeRunRow!.data,sess.revision);
+      const allowed=isSnaMesaPilotCommand(cmd.type)||cmd.type==="combat_action"&&permitsSnaMesaPilotCombatAction(cmd.action)||
+         ["pause_session","resume_session","finish_encounter","close_session"].includes(cmd.type);
+      if(!allowed)assertNoSnaMesaWritePolicy(activeRunRow!.data,sess.revision);
+    }
+
     if(activeRunRow?.data.combat.interactiveRolls?.pendingR4Cast&&cmd.type!=="r4_cancel_cast"&&
       !(cmd.type==="combat_action"&&(cmd.action.type==="resolve-roll"||cmd.action.type==="resolve-rolls-batch")))
       throw new GmCampaignError("Há uma conjuração pendente aguardando resolução.",409,sess.revision);
@@ -3448,6 +3485,52 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
       getConcealmentPercent: (attacker, target, current) =>
         combatConcealmentForAttack({ ...run, combat: current }, attacker, target, camp.settings),
     });
+
+    const snaUnavailable=()=>new GmCampaignError("Conjuração indisponível para execução automática; consulte o Mestre.",409,sess.revision);
+    const snaSnapshot=async(run:GmEncounterRunData,namespace?:string):Promise<SnaMesaLockedSnapshot>=>{
+      if(!snaTestEnabled||!activeRunRow)throw snaUnavailable();
+      // Campaign economy lock is already acquired before session/run. Lock
+      // actual hero rows in stable order before refreshing build/vitals.
+      await tx.select({id:gmHero.id}).from(gmHero).where(and(eq(gmHero.campaignId,campaignId),eq(gmHero.status,"active"))).orderBy(gmHero.id).for("update");
+      const freshHeroes=await loadHeroesWithMembers(tx,campaignId);
+      const freshOwn=freshHeroes.find(h=>h.userId===userId);
+      const peerLeases=await loadActivePeerLeasesForSessionTx(tx,{campaignId,sessionId,activeRunId:activeRunRow.id,nowMs},{forUpdate:true});
+      const leases=await loadActivePcLeasesForRunTx(tx,{campaignId,sessionId,encounterRunId:activeRunRow.id},{forUpdate:true});
+      return{identity:{campaignId,sessionId,runId:activeRunRow.id,revision:sess.revision},run,privateRun:run.snaHost,
+       authority:{userId,role:member.role,activeMember:true,verifiedCampaignAccess:true,
+        ownerGrantRevision:freshOwn?member.joinedAt.toISOString()+":"+freshOwn.heroId:undefined,
+        hasActiveDelegatedLease:leases.some(l=>l.status==="active"&&l.expiresAtMs>nowMs)||peerLeases.some(l=>l.status==="active"&&l.expiresAtMs>nowMs),activeDelegation:Boolean(activeDelegation)},
+       phase:sess.phase,runActive:activeRunRow.status!=="finished",paused:sess.phase==="paused",
+       pendingSceneRequests:Boolean(sess.scene.pendingCheckRequests?.length),ownHero:freshOwn,
+       commandKey:envelope.idempotencyKey,reservedActorNamespace:namespace};
+    };
+    const snaState=(result:ReturnType<typeof prepareSnaMesaStart>)=>{
+      if(result.kind!=="prepared-mesa-pilot"||!(isConfirmedSnaEnginePilotProposal(result.proposal)||isConfirmedP3bEngineProposal(result.proposal))||result.proposal.noOpReplay||
+       result.proposal.expectedRevision!==sess.revision||result.proposal.nextRevision!==sess.revision+1)throw snaUnavailable();
+      return structuredClone(result.proposal.state);
+    };
+    const applySnaOrNormal=async(run:GmEncounterRunData,action:CombatAction,opts:ApplyActionOptions)=>{
+      if(!run.combat.temporarySummonsHost?.enginePilot)return applyAction(run.combat,action,opts);
+      const snap=await snaSnapshot(run);
+      // Both existing callsites are AFTER canonical roll/actor/lease authorization.
+      // Bind the exact action again; no request-supplied callback exists.
+      const digest=stableHash(action);
+      return snaState(prepareSnaMesaAuthorizedCombatAction(action,{readLocked:()=>snap},{
+       authorizeLockedAction:(locked,a)=>locked.identity.revision===sess.revision&&locked.authority.userId===userId&&stableHash(a)===digest,
+      },opts));
+    };
+    const safeSnaPublicState=(run:GmEncounterRunData)=>{
+      if(snaPolicy&&run.combat.status==="active"&&!isSnaMesaPublicBrightFlatScene(run))throw snaUnavailable();
+    };
+    const closeSnaRun=async(run:GmEncounterRunData)=>{
+      if(!isSnaMesaWritePolicyLocked(run))return;
+      if(!snaTestEnabled||!isGm)throw snaUnavailable();
+      if(run.combat.temporarySummonsHost?.enginePilot){
+        const snap=await snaSnapshot(run);run.combat=snaState(prepareSnaMesaEncounterClose({readLocked:()=>snap}));
+      }
+      // Explicit encounter closure never fabricates a combat outcome.
+      delete run.snaHost?.facts;
+    };
 
     switch (cmd.type) {
       case "scene_cast_buff": {
@@ -4175,6 +4258,8 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
         }
         const r4Origins=captureR4Origins(runData,heroes,{campaignId,sessionId,runId,revision:sess.revision+1});
         if(r4Origins.length)runData.r4CapturedOrigins=r4Origins;
+        const snaOrigins=captureSnaMesaOrigins(runData,heroes,{campaignId,sessionId,runId,revision:sess.revision+1});
+        if(snaOrigins&&(snaOrigins.origins.length||snaOrigins.expandedOrigins?.length))runData.snaHost=snaOrigins;
         const enlargeOrigins=captureArcaneEnlargeSelfOrigins(runData,effectiveHeroes,{campaignId,sessionId,runId,revision:sess.revision+1});
         if(enlargeOrigins.length)runData.enlargeSelfCapturedOrigins=enlargeOrigins;
         await tx.insert(gmEncounterRun).values({
@@ -4429,7 +4514,7 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
           if (anyPending) {
             const prevLogLen = run.combat.log.length;
             try {
-              run.combat = applyAction(run.combat, action, {
+              run.combat = await applySnaOrNormal(run, action, {
                 ...combatApplyOpts(run),
                 ...(run.combat.interactiveRolls?.pendingR4Cast&&isR4PublicScene(run)?{r4HostContext:{sessionId,runId:activeRunRow.id,currentRevision:sess.revision,nextRevision:sess.revision+1}}:{}),
                 rollResolutionSource: resolvedSource,
@@ -4442,6 +4527,7 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
                 400,
               );
             }
+            safeSnaPublicState(run);
             const syncedRun = syncRunAooClock(syncRunVisionMemory(run), camp.settings, now);
             await tx
               .update(gmEncounterRun)
@@ -4688,7 +4774,9 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
         const wasPendingAoo = Boolean(run.combat.pendingAoo);
         const prevLogLen = run.combat.log.length;
         try {
-          const applied = resolveCombatActionWithFogBump({
+          const applied = run.combat.temporarySummonsHost?.enginePilot
+            ? {combat:await applySnaOrNormal(run,action,combatApplyOpts(run,{allowGmArbitrationOnPc:explicitGmPcMentalAuth})),bumped:false,bumpedEnemyName:undefined}
+            : resolveCombatActionWithFogBump({
             combat: run.combat,
             action,
             vision: run.vision,
@@ -4725,6 +4813,7 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
           );
         }
 
+        safeSnaPublicState(run);
         const syncedRun = syncRunAooClock(syncRunVisionMemory(run), camp.settings, now);
         await tx
           .update(gmEncounterRun)
@@ -5521,6 +5610,39 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
         break;
       }
 
+      case "gm_set_sna_scene_facts":
+      case "sna_cast_prepared":
+      case "sna_complete_wolf":
+      case "sna_host_step":
+      case "sna_gm_abandon_cast": {
+        if(!activeRunRow||sess.phase!=="combat"||activeRunRow.status!=="active")throw snaUnavailable();
+        const run=structuredClone(activeRunRow.data),prevLogLen=run.combat.log.length;
+        const snapshot=await snaSnapshot(run,cmd.type==="sna_cast_prepared"?randomUUID():undefined);
+        const host={readLocked:()=>snapshot};
+        if(cmd.type==="gm_set_sna_scene_facts"){
+          if(cmd.facts.allowWolfPilot&&!canEnableSnaMesaPublicPolicy({...snapshot,privateRun:snapshot.privateRun,timerMode:camp.settings.rollTimerMode,aooTimerSeconds:camp.settings.aooTimerSeconds??null}))throw snaUnavailable();
+          const facts=authorSnaMesaFacts(run,run.snaHost,{...snapshot.identity,revision:sess.revision+1},snapshot.authority,cmd.facts);
+          if(!facts)throw snaUnavailable();run.snaHost=facts;
+          await appendEvent(tx,{campaignId,sessionId,visibility:"public",kind:"system",actorUserId:userId,summary:cmd.facts.allowWolfPilot?(cmd.facts.allowExpandedSummons?"Política pública de invocações temporárias (SNA/SM) em teste habilitada pelo Mestre.":"Política pública de invocação em teste habilitada pelo Mestre."):"Novas invocações em teste desativadas pelo Mestre."});
+        }else if(cmd.type==="sna_cast_prepared")run.combat=snaState(prepareSnaMesaStart(cmd,host));
+        else if(cmd.type==="sna_complete_wolf")run.combat=snaState(prepareSnaMesaCompletion(cmd,host));
+        else if(cmd.type==="sna_gm_abandon_cast")run.combat=snaState(prepareSnaMesaGmAbandonCast(host));
+        else {
+          const release=prepareSnaMesaTerminalRelease(host);
+          if(release){
+            if(!isConfirmedSnaMesaRelease(release)||release.expectedRevision!==sess.revision||release.nextRevision!==sess.revision+1)throw snaUnavailable();
+            run.combat=structuredClone(release.state);
+          }else run.combat=snaState(prepareSnaMesaSystemStep(host,combatApplyOpts(run)));
+        }
+        // No raw host ledger, focus, owner grant, namespace or refusal reason in event/receipt.
+        if(run.combat.status==="active"&&isSnaMesaWritePolicyLocked(run)&&!isSnaMesaPublicBrightFlatScene(run))throw snaUnavailable();
+        const synced=syncRunAooClock(syncRunVisionMemory(run),camp.settings,now);
+        await tx.update(gmEncounterRun).set({data:synced,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
+        await syncCombatHeroVitals(tx,campaignId,synced,nowIso);
+        for(const ev of synced.combat.log.slice(prevLogLen))await appendEvent(tx,{campaignId,sessionId,visibility:"public",kind:"combat",actorUserId:userId,summary:ev.message,payload:buildCombatRollEventPayload(ev,synced.combat)});
+        break;
+      }
+
       case "enlarge_self_request": {
         // This is an owner intent, not a cast. Never interrogate hidden map
         // geometry or enemy threats in an owner-facing request.
@@ -6008,6 +6130,7 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
         if (!isGm) throw new GmCampaignError("Apenas o mestre pode encerrar o encontro.", 403);
         if (!activeRunRow) throw new GmCampaignError("Não há encontro ativo.", 409);
         const run = structuredClone(activeRunRow.data);
+        await closeSnaRun(run);
         run.outcome = cmd.outcome;
         if (cmd.note) run.outcomeNote = cmd.note;
         if (cmd.outcome === "party_won") run.combat.status = "party_won";
@@ -7968,6 +8091,7 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
         const closedEncounterRunIds: string[] = [];
         for (const runRow of openSessionRuns) {
           const run = structuredClone(runRow.data);
+          if(runRow.id===activeRunRow?.id)await closeSnaRun(run);else assertNoSnaMesaWritePolicy(run,sess.revision);
           run.outcome = "custom";
           run.outcomeNote =
             run.outcomeNote?.trim() ||
@@ -8214,6 +8338,7 @@ export async function repairOrphanedEncounterRunsForCampaign(
       const clearedSessionIds = new Set<string>();
 
       for (const row of orphanedRows) {
+        assertNoSnaMesaWritePolicy(row.run.data);
         const nextData = structuredClone(row.run.data);
         const previousOutcome = nextData.outcome ?? null;
         nextData.outcome = "custom";

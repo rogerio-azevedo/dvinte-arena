@@ -1,3 +1,4 @@
+import {assertNoSnaMesaWritePolicy} from "@/lib/server/gm-campaign/sna-pilot-write-guard";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 import { db } from "@/lib/db/client";
@@ -480,6 +481,8 @@ export async function createOrUpdateDelegationAsGm(params: {
         throw new GmCampaignError("O encontro já foi finalizado.", 409);
       }
 
+      assertNoSnaMesaWritePolicy(runRow.data,sess.revision);
+
       // Garante que o cliente OAuth escolhido possui grant ativo do Mestre nesta campanha
       const now = new Date();
       const [grant] = await tx
@@ -690,6 +693,7 @@ export async function controlDelegationAsGm(params: {
       .from(gmEncounterRun)
       .where(eq(gmEncounterRun.id, delRow.encounterRunId));
     if (!runRow) throw new GmCampaignError("Encontro não encontrado.", 404);
+    assertNoSnaMesaWritePolicy(runRow.data,sess.revision);
     if (runRow.data.combat.pendingAoo) {
       throw new GmCampaignError(
         "Há um Ataque de Oportunidade pendente; resolva-o ou assuma manual antes do fallback.",
@@ -773,6 +777,14 @@ export async function controlDelegationAsGm(params: {
       )
       .for("update");
     if (!sess) throw new GmCampaignError("Sessão não encontrada.", 404);
+
+    // Resume/edit can create a new active delegation while a public policy
+    // is established; revocation/pause must always remain available.
+    if((params.action==="resume"||params.action==="update_directive")&&sess.activeRunId){
+      const [activeRun]=await tx.select().from(gmEncounterRun)
+       .where(and(eq(gmEncounterRun.id,sess.activeRunId),eq(gmEncounterRun.sessionId,sess.id))).for("update");
+      if(activeRun)assertNoSnaMesaWritePolicy(activeRun.data,sess.revision);
+    }
 
     const [delRow] = await tx
       .select()
@@ -1353,6 +1365,7 @@ export async function executeDelegatedCombatActionForMcp(
       if (!runRow || runRow.status === "finished" || runRow.data.combat.status !== "active") {
         throw new GmCampaignError("Este encontro já foi encerrado.", 409, sess.revision);
       }
+      assertNoSnaMesaWritePolicy(runRow.data,sess.revision);
 
       const [delRow] = await tx
         .select()
@@ -1928,6 +1941,7 @@ export async function resolvePendingRollForMcp(
       if (!runRow || runRow.status === "finished" || runRow.data.combat.status !== "active") {
         throw new GmCampaignError("Este encontro já foi encerrado.", 409, sess.revision);
       }
+      assertNoSnaMesaWritePolicy(runRow.data,sess.revision);
 
       const [delRow] = await tx
         .select()

@@ -1,3 +1,4 @@
+import { persistentRewardMonsters } from "@/lib/rules/spells/p3b-summoning/state-projection";
 import { mergeProgress, partyXpGain, MAX_PARTY_SIZE } from "@/lib/game/progression";
 import { validateCombatHolds } from "@/lib/rules/combat/maneuvers";
 import type { AnimalCompanionRecord } from "@/lib/rules/companions";
@@ -711,7 +712,9 @@ export function recordChapterVictory(
 
   const alreadyClaimed = Boolean(save.claimedRewards[chapterId]);
   const settledAt = nowIso(timestamp);
-  const actualXp = save.settings && !alreadyClaimed ? partyXpGain(save.party.map(h=>h.level), combat.combatants.filter(c=>c.team==="monsters").map(c=>c.cr)) : undefined;
+  const rewardMonsters = persistentRewardMonsters(combat);
+  if (combat.temporarySummonsHost && rewardMonsters.length === 0) return save;
+  const actualXp = save.settings && !alreadyClaimed ? partyXpGain(save.party.map(h=>h.level), rewardMonsters.map(c=>c.cr)) : undefined;
   // Consumíveis (inclusive instâncias com cargas) são conciliados idempotentemente via consolidateCombatVictoryResources.
   const baseRewardedParty = actualXp === undefined ? save.party : save.party.map((hero,index)=>mergeProgress(hero, actualXp, rollLoot({build:hero,stage:1,seed:combat.seed,index}),[]));
   const combatKey = `${chapterId}:seed:${combat.seed}:attempt:${save.checkpoint?.attempt ?? save.chapterAttempts[chapterId] ?? 1}`;

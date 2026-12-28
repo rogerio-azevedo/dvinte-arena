@@ -1,3 +1,4 @@
+import { persistentRewardMonsters, persistentRewardRecipients } from "@/lib/rules/spells/p3b-summoning/state-projection";
 import { playMonsterTurns } from "@/lib/ai/tactics";
 import { buildEncounter, partyStartPositions } from "@/lib/ai/encounter";
 import { getMonster } from "@/lib/data/srd";
@@ -572,10 +573,11 @@ export function settleVictory(
   combat: CombatState,
 ): CharacterBuild[] {
   if (combat.status !== "party_won") return builds;
-  const monsters = combat.combatants.filter((c) => c.team === "monsters");
-  const each = awardXp(builds, monsters);
+  const monsters = persistentRewardMonsters(combat);
+  const eligibleBuilds = persistentRewardRecipients(combat, builds);
+  const each = awardXp(eligibleBuilds, monsters);
   return each.map((build, index) => {
-    const used = combat.combatants.find((combatant) => combatant.id === builds[index]?.id)?.usedItems ?? [];
+    const used = combat.combatants.find((combatant) => combatant.id === eligibleBuilds[index]?.id)?.usedItems ?? [];
     if (used.length === 0) return build;
     const bag = [...(build.bag ?? [])];
     for (const id of used) {

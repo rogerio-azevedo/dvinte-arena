@@ -1122,7 +1122,7 @@ export function consolidateCombatDefeatResources(input: {
 
   const nextParty = save.party.map((hero) => {
     const unit = combat.combatants.find(
-      (c) => c.team === "party" && !c.companionMeta && c.id === hero.id,
+      (c) => c.team === "party" && !c.companionMeta && !c.temporarySummon && c.id === hero.id,
     );
     if (!unit) return hero;
     const prevVitals = save.partyVitals?.[hero.id];
@@ -1310,7 +1310,7 @@ export function consolidateCombatVictoryResources(input: {
 
   const nextParty = rewardedParty.map((hero) => {
     const unit = combat.combatants.find(
-      (c) => c.team === "party" && !c.companionMeta && c.id === hero.id,
+      (c) => c.team === "party" && !c.companionMeta && !c.temporarySummon && c.id === hero.id,
     );
     if (!unit) {
       // Herói fora do combate atual (ex.: reserva em Co-op): preserva seus vitais intactos.
@@ -1471,7 +1471,7 @@ export function migrateLegacySaveToJourneyResources(
     source = "active-combat";
     for (const hero of save.party) {
       const unit = save.activeCombat.combatants.find(
-        (c) => c.team === "party" && !c.companionMeta && c.id === hero.id,
+        (c) => c.team === "party" && !c.companionMeta && !c.temporarySummon && c.id === hero.id,
       );
       if (unit && !nextVitals[hero.id]) {
         nextVitals[hero.id] = extractCanonicalStoryHeroVitals(unit, hero, ts, nextVitals[hero.id]);

@@ -1,3 +1,4 @@
+import { persistentRewardMonsters } from "@/lib/rules/spells/p3b-summoning/state-projection";
 import { getCatalogItem } from "@/lib/data/srd";
 import { applyInventoryEquipmentCommand, type InventoryEquipmentCommand } from "@/lib/game/inventory";
 import { rollLoot } from "@/lib/game/loot";
@@ -410,7 +411,7 @@ export function updateJourneyCombat(save: CampaignSaveV1, combat: CombatState, t
       (stage?.kind !== "encounter" && stage?.kind !== "camp") || !active ||
       save.checkpoint?.encounterId !== stage.encounter.id || save.checkpoint.stageId !== stage.id ||
       active.seed !== combat.seed || active.status !== "active") return save;
-  const monsters = combat.combatants.filter((unit) => unit.team === "monsters");
+  const monsters = persistentRewardMonsters(combat);
   if (!monsters.length || monsters.some((unit) => !unit.id.startsWith(stage.encounter.id + "-enemy-"))) return save;
   const activeCombatVision = syncCampaignCombatVision(save.activeCombatVision, combat);
   if (combat.status === "active") return bump(save, { activeCombat: combat, ...(activeCombatVision ? { activeCombatVision } : {}) }, timestamp);

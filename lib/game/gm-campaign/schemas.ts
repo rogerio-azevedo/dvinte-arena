@@ -1,3 +1,4 @@
+import {SnaMesaStartSchema,SnaMesaCompletionSchema,SnaMesaFactsCommandSchema,SnaMesaSystemStepSchema,SnaMesaAbandonSchema,isSnaMesaTestPilotEnabled,isSnaMesaPilotCommand} from "./sna-pilot-contract";
 import { z } from "zod";
 import { R4GmFactsInputSchema, R4DivineWordIdSchema } from "@/lib/rules/spells/r4-scene-facts";
 import {
@@ -403,6 +404,7 @@ const lightSourceSchema = z.object({
 });
 
 export const gmSessionCommandSchema = z.discriminatedUnion("type", [
+  SnaMesaStartSchema,SnaMesaCompletionSchema,SnaMesaFactsCommandSchema,SnaMesaSystemStepSchema,SnaMesaAbandonSchema,
   z.object({type:z.literal("enlarge_self_request"),actorId:z.string().min(1).max(180),operation:z.discriminatedUnion("kind",[
     z.object({kind:z.literal("cast"),preparedEntryId:z.literal("prep:cleric:1:dom:enlarge-person")}).strict(),
     z.object({kind:z.literal("cancel")}).strict(),
@@ -730,7 +732,7 @@ export const gmSessionCommandSchema = z.discriminatedUnion("type", [
     seed: z.number().int().min(1).max(2147483647).optional(),
   }),
   z.object({ type: z.literal("close_session") }),
-]);
+]).superRefine((cmd,ctx)=>{if(isSnaMesaPilotCommand(cmd.type)&&!isSnaMesaTestPilotEnabled())ctx.addIssue({code:"custom",message:"Piloto de invocação indisponível."});});
 
 export const sessionCommandEnvelopeSchema = z.object({
   expectedRevision: z.number().int().min(1),

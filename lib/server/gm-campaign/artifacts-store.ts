@@ -1,3 +1,4 @@
+import {assertNoSnaMesaCampaignWritePolicyTx,assertNoSnaMesaWritePolicy} from "./sna-pilot-write-guard";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { findCompendiumEntry } from "@/lib/data/compendium/query";
@@ -410,6 +411,7 @@ async function syncActiveRunsArtifactPowersForHero(
   const updatedPowers = powersByHero.get(heroId) ?? [];
 
   for (const runRow of activeRuns) {
+    assertNoSnaMesaWritePolicy(runRow.data);
     const idx = runRow.data.combat.combatants.findIndex((c) => c.id === heroId);
     if (idx < 0) continue;
     const nextData = structuredClone(runRow.data);
@@ -753,7 +755,9 @@ export async function createCampaignArtifactDefinition(
   input: ArtifactDefinitionCreateInput,
 ): Promise<{ definition: GmArtifactDefinition; instance?: GmArtifactInstance; warning?: string }> {
   return withArtifactsTx(async (tx) => {
+    await lockGmCampaignEconomyTx(tx,campaignId);
     await requireGm(tx, campaignId, userId);
+    await assertNoSnaMesaCampaignWritePolicyTx(tx,campaignId);
     validateDistinctPowerIds(input.powers);
     await validateCampaignAssetId(tx, campaignId, input.artAssetId);
 
@@ -835,7 +839,9 @@ export async function updateCampaignArtifactDefinition(
   input: ArtifactDefinitionPatchInput,
 ): Promise<{ definition: GmArtifactDefinition }> {
   return withArtifactsTx(async (tx) => {
+    await lockGmCampaignEconomyTx(tx,campaignId);
     await requireGm(tx, campaignId, userId);
+    await assertNoSnaMesaCampaignWritePolicyTx(tx,campaignId);
 
     const [row] = await tx
       .select()
@@ -1088,7 +1094,9 @@ export async function createCampaignArtifactInstance(
   input: ArtifactInstanceCreateInput,
 ): Promise<{ instance: GmArtifactInstance; warning?: string }> {
   return withArtifactsTx(async (tx) => {
+    await lockGmCampaignEconomyTx(tx,campaignId);
     await requireGm(tx, campaignId, userId);
+    await assertNoSnaMesaCampaignWritePolicyTx(tx,campaignId);
 
     const [defRow] = await tx
       .select()
@@ -1123,7 +1131,9 @@ export async function transferCampaignArtifactInstance(
   input: ArtifactTransferInput,
 ): Promise<{ instance: GmArtifactInstance; warning?: string }> {
   return withArtifactsTx(async (tx) => {
+    await lockGmCampaignEconomyTx(tx,campaignId);
     await requireGm(tx, campaignId, userId);
+    await assertNoSnaMesaCampaignWritePolicyTx(tx,campaignId);
 
     const [instRow] = await tx
       .select()
@@ -1262,7 +1272,9 @@ export async function patchCampaignArtifactInstance(
   input: ArtifactInstancePatchInput,
 ): Promise<{ instance: GmArtifactInstance; warning?: string }> {
   return withArtifactsTx(async (tx) => {
+    await lockGmCampaignEconomyTx(tx,campaignId);
     const member = await requireActiveMember(tx, campaignId, userId);
+    await assertNoSnaMesaCampaignWritePolicyTx(tx,campaignId);
     const isGm = member.role === "gm";
 
     const [instRow] = await tx

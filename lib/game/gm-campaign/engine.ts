@@ -1986,7 +1986,7 @@ export function buildSceneVisionObservers(sceneState: TableSceneState): VisionOb
 
 export function buildCombatVisionObservers(combat: CombatState): VisionObserver[] {
   return combat.combatants
-    .filter((c) => c.team === "party")
+    .filter((c) => c.team === "party" && !c.temporarySummon)
     .map((c) => combatantVisionObserver(combat.map, c, undefined, combat));
 }
 

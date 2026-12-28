@@ -1,3 +1,4 @@
+import { isTemporarySummon } from "./spells/p3b-summoning/state-projection";
 import {isInvisibleInCombat} from "@/lib/rules/spells/invisibility-purge/runtime";
 import { hasPotentialHideWardTarget, hideWardBlocksObserver } from "./spells/hide-from-undead/runtime";
 import { getMonster } from "@/lib/data/srd/monsters";
@@ -70,7 +71,7 @@ export function computeHiddenEnemyIdsForTeam(combat: CombatState, viewerTeam: Te
   const hiddenEnemyIds = new Set<string>();
   if (combat.status !== "active") return hiddenEnemyIds;
   const combatants = combat.combatants ?? [];
-  const viewerAllies = combatants.filter((c) => c.team === viewerTeam);
+  const viewerAllies = combatants.filter((c) => c.team === viewerTeam && !isTemporarySummon(c));
   const hasSpatialMap = Boolean(
     combat.map &&
       typeof combat.map.width === "number" &&
@@ -86,7 +87,7 @@ export function computeHiddenEnemyIdsForTeam(combat: CombatState, viewerTeam: Te
     hasFogZones || viewerAllies.some(a => hasPotentialHideWardTarget(combat, a.id)) ||
     combatants.some(
       (enemy) =>
-        enemy.team !== viewerTeam &&
+        (enemy.team !== viewerTeam || isTemporarySummon(enemy)) &&
         Boolean(enemy.activeEffects?.length) &&
         isCombatantInvisible(enemy, false),
     );
@@ -104,7 +105,7 @@ export function computeHiddenEnemyIdsForTeam(combat: CombatState, viewerTeam: Te
   const emptyOverride = { forcedVisible: [], forcedHidden: [] };
 
   for (const enemy of combatants) {
-    if (enemy.team === viewerTeam || !enemy.position) continue;
+    if ((enemy.team === viewerTeam && !isTemporarySummon(enemy)) || !enemy.position) continue;
     const suppressed = visionMagicSuppressedAt(combat, enemy);
     const inv = isInvisibleInCombat(combat,enemy);
     if (!inv && !hasFogZones && !viewerAllies.some(a => hideWardBlocksObserver(combat, a.id, enemy.id))) continue;

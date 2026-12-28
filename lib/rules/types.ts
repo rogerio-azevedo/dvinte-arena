@@ -1659,6 +1659,8 @@ export interface CombatantCompanionMeta {
 }
 
 export interface PendingSpellCast {
+  /** Private host-only reference spell pilot, never ordinary cast registration. */
+  summonHostPilot?: true;
   spellId: string;
   preparedEntryId?: string;
   targetId?: string;
@@ -1694,6 +1696,8 @@ export interface Combatant {
   ownerId?: string;
   /** Identidade opcional quando o combatente é um companheiro/familiar independente vinculado a outro combatente. */
   companionMeta?: CombatantCompanionMeta;
+  /** Host-only temporary summon marker; never a global/companion identity. Absent in legacy combatants. */
+  temporarySummon?: import("./spells/p3b-summoning/state-types").TemporarySummonCombatantMeta;
   kind: "pc" | "monster";
   /** Proveniência de unidade NPC de classe construída pela Mesa GM (não altera regras de PV/kind). */
   gmNpcClass?: true;
@@ -2150,6 +2154,8 @@ export interface CombatState {
   fallImpactEnabled?: true;
   /** Zonas ativas no grid (ex.: terreno difícil de Tempestade Glacial, zona de Teia). */
   zones?: CombatZone[];
+  /** Optional host-only lifecycle ledger; absent on legacy saves. Strip before every viewer projection. */
+  temporarySummonsHost?: import("./spells/p3b-summoning/state-types").TemporarySummonStateV1;
   /** Garantias explícitas de persistência do host para Armadura da Forma Dracônica (ausente = fail-closed). */
   dragonshapePersistence?: import("./armor-dragonshape/types").DragonshapePersistenceCapabilities;
   /** Relógio autoritativo de jogo (`restEpoch`, `day`, `elapsedSeconds`) para o ledger da Armadura da Forma Dracônica. */

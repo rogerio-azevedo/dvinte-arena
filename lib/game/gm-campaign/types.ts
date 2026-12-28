@@ -1,3 +1,5 @@
+import type {SnaMesaPilotCommand,SnaMesaOwnerPilotView,SnaMesaGmPilotView} from "./sna-pilot-contract";
+import type {SnaMesaPrivateRunV1} from "@/lib/server/gm-campaign/sna-host-pilot";
 import type { DivineWordSpellId } from "@/lib/rules/spells/r4-divine-words";
 import type {R4GmFactsInput,R4PersistedHostFacts,R4CapturedOrigin} from "@/lib/rules/spells/r4-scene-facts";
 import type { BoardScenePreset } from "@/lib/minis/caravan-scenery";
@@ -376,6 +378,8 @@ export interface GmEncounterRunData {
   purgeRequest?: {requestId:string;actorId:string;ownerUserId:string;preparedEntryId:string;revision:number};
   enlargeOwnerRequest?: {requestId:string;actorId:string;ownerUserId:string;operation:EnlargeOwnerOperation;revision:number};
   r4CapturedOrigins?: readonly R4CapturedOrigin[];
+  /** Host-only SNA capture; authenticated projections must never copy this. */
+  snaHost?: SnaMesaPrivateRunV1;
   /** Staged, server-only Enlarge pilot; never serialize these source receipts. */
   enlargeSelfCapturedOrigins?: readonly import("@/lib/server/gm-campaign/enlarge-self-host-store").ArcaneEnlargeSelfCapturedOrigin[];
   enlargeSelfPilotOptIn?: true;
@@ -565,6 +569,8 @@ export type EnlargeOwnerOperation={kind:"cast";preparedEntryId:"prep:cleric:1:do
 export interface PlayerSessionSnapshot extends GmSessionSnapshotBase {
   viewerRole: "player";
   r4Pilot?:R4PlayerPilotView;
+  /** Test-only SNA pilot offer, own sources only. */
+  snaPilot?:SnaMesaOwnerPilotView;
   /** Owner-only attempt options; never lists observers or results. */
   hideWardPilot?: { entries: { actorId:string; preparedEntryId:string }[] };
   purgePilot?: {entries:{actorId:string;preparedEntryId:string}[];pending:boolean};
@@ -582,6 +588,9 @@ export interface PlayerSessionSnapshot extends GmSessionSnapshotBase {
     scenePreset?: BoardScenePreset;
     customVisual?: GmMapVisualSpec;
     combat: CombatState;
+    /** Public test-only temporary subturn display, independent of initiative. */
+    displayCurrentActorId?:string;
+    summonManagedTurn?:boolean;
     enemyVitality: Record<string, PublicEnemyVitality>;
     legalActions: CombatAction[];
     yourHeroId: string | null;
@@ -598,6 +607,8 @@ export interface GmSessionSnapshot extends GmSessionSnapshotBase {
   viewerRole: "gm";
   majorCloakPilotAvailable?: boolean;
   r4Pilot?:R4GmPilotView;
+  /** Test-only GM SNA pilot panel, no raw host facts. */
+  snaPilot?:SnaMesaGmPilotView;
   purgeRequest?: {requestId:string;actorName:string;preparedEntryId:string};
   enlargeOwnerRequest?: {requestId:string;actorName:string;operation:EnlargeOwnerOperation};
   privateNotes?: string;
@@ -683,6 +694,8 @@ export interface GmSessionSnapshot extends GmSessionSnapshotBase {
     scenePreset?: BoardScenePreset;
     customVisual?: GmMapVisualSpec;
     combat: CombatState;
+    displayCurrentActorId?:string;
+    summonManagedTurn?:boolean;
     unitControl: Record<string, GmUnitControl>;
     hiddenUnits: GmEncounterUnitSpec[];
     legalActions: CombatAction[];
@@ -753,6 +766,7 @@ export type GmAdHocCheckInput =
     };
 
 export type GmSessionCommand =
+  | SnaMesaPilotCommand
   | {
       type: "scene_cast_buff";
       heroId: string;

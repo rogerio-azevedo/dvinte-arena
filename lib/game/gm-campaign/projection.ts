@@ -1,3 +1,5 @@
+import {permitsSnaMesaPublicActionType,type SnaMesaPublicTurnView,type SnaMesaOwnerPilotView,type SnaMesaGmPilotView} from "./sna-pilot-contract";
+import { stripPrivateSummonFields, isTemporarySummon } from "@/lib/rules/spells/p3b-summoning/state-projection";
 import {isInvisibleInCombat} from "@/lib/rules/spells/invisibility-purge/runtime";
 import {ENLARGE_SELF_D1,validCarryStructure} from "@/lib/rules/spells/enlarge-person/carry";
 import {projectMajorCloakContextForOwner} from "@/lib/rules/equipment-property-runtime/major-cloak-runtime";
@@ -257,6 +259,7 @@ export function projectCombatForPlayer(
   enemyVitality: Record<string, PublicEnemyVitality>;
   currentActorHidden: boolean;
 } {
+  combat = stripPrivateSummonFields(combat);
   const enemyVitality: Record<string, PublicEnemyVitality> = {};
   const visibleCombatants: Combatant[] = [];
   const viewerHeroSet = viewerHeroIds ? new Set(viewerHeroIds) : null;
@@ -876,7 +879,7 @@ export function projectEncounterRunForPlayer(
       let unseenPresence = false;
       for (const c of input.run.combat.combatants) {
         // Unidades secretas ainda não reveladas pelo Mestre nunca são sinalizadas.
-        if (c.team === "party" || hiddenIds.has(c.id)) continue;
+        if ((c.team === "party" && !isTemporarySummon(c)) || hiddenIds.has(c.id)) continue;
         const suppressed = visionMagicSuppressedAt(input.run.combat, c);
         const target = { id: c.id, position: c.position, size: c.size, elevationFeet: actorElevations.get(c.id), invisible: isInvisibleInCombat(input.run.combat,c) };
         const detectable = observers.some(obs => isTargetPreciselyDetected({
@@ -923,7 +926,7 @@ export function projectEncounterRunForPlayer(
     );
     const hasInvisibleEnemy = input.run.combat.combatants.some(
       (c) =>
-        c.team !== "party" &&
+        (c.team !== "party" || isTemporarySummon(c)) &&
         !hiddenIds.has(c.id) &&
         isInvisibleInCombat(input.run.combat,c),
     );
@@ -948,7 +951,7 @@ export function projectEncounterRunForPlayer(
         forcedHidden: [],
       };
       for (const c of input.run.combat.combatants) {
-        if (c.team === "party" || hiddenIds.has(c.id)) continue;
+        if ((c.team === "party" && !isTemporarySummon(c)) || hiddenIds.has(c.id)) continue;
         const suppressed = visionMagicSuppressedAt(input.run.combat, c);
         const inv = isInvisibleInCombat(input.run.combat,c);
         if (!inv && !hasFogZones && !observers.some(o => hideWardBlocksObserver(input.run.combat,o.id,c.id))) continue;
@@ -1078,7 +1081,7 @@ export function projectEncounterRunForGm(input: {
       gmTranslucentOverlay: true,
     });
   }
-  const gmCombat = structuredClone(input.run.combat);
+  const gmCombat = structuredClone(stripPrivateSummonFields(input.run.combat));
   delete gmCombat.enlargeSelfStartedIds;delete gmCombat.enlargePersonSettlementReceipts;
   for(const actor of gmCombat.combatants){
     if(actor.pendingSpellCast?.arcaneEnlargeSelf)delete actor.pendingSpellCast.arcaneEnlargeSelf;
@@ -1650,6 +1653,16 @@ export function projectEventsForViewer(
   return visible;
 }
 
+/** Only a fully public test-policy snapshot supplies this display hint.
+ * Filter against the viewer's ACTUAL projected combatants before serialization.
+ * Never rewrite initiative/turnIndex or expose host cursor/anchor. */
+function projectSnaPublicTurn<T extends {combat:CombatState;legalActions:CombatAction[];displayCurrentActorId?:string;summonManagedTurn?:boolean}>(encounter:T|null,view:SnaMesaPublicTurnView|undefined):T|null{
+ if(!encounter||!view)return encounter;
+ const displayId=view.displayActorId&&encounter.combat.combatants.some(c=>c.id===view.displayActorId)?view.displayActorId:undefined;
+ return {...encounter,...(displayId?{displayCurrentActorId:displayId}:{}),summonManagedTurn:view.managed,
+   legalActions:encounter.legalActions.filter(a=>permitsSnaMesaPublicActionType(a.type,view.managed))};
+}
+
 export function projectSessionSnapshot(input: {
   campaignId: string;
   campaignTitle: string;
@@ -1662,6 +1675,9 @@ export function projectSessionSnapshot(input: {
   hideWardPilot?:import("./types").PlayerSessionSnapshot["hideWardPilot"];
   enlargeSelfPilot?:import("./types").PlayerSessionSnapshot["enlargeSelfPilot"];
   r4GmPilot?:import("./types").R4GmPilotView;
+  snaPublicTurn?:SnaMesaPublicTurnView;
+  snaOwnerPilot?:SnaMesaOwnerPilotView;
+  snaGmPilot?:SnaMesaGmPilotView;
   majorCloakPilotAvailable?:boolean;
   viewingAsPlayer?: boolean;
   /** Apenas GM + viewingAsPlayer: simula a visão exata pelos olhos de um herói específico. */
@@ -1909,7 +1925,7 @@ export function projectSessionSnapshot(input: {
   });
 
   if (effectiveRole === "player") {
-    const encounter = playerEncounterResult ? playerEncounterResult.encounter : null;
+    const encounter = projectSnaPublicTurn(playerEncounterResult?.encounter??null,input.snaPublicTurn);
 
     // Offer only the owner's known reference preparations; never preflight hidden threats.
     const purgeActor=encounter?.combat.combatants.find(c=>c.id===encounter.yourHeroId&&c.ownerId===input.viewerUserId);
@@ -1932,6 +1948,7 @@ export function projectSessionSnapshot(input: {
       revision: input.revision,
       viewerRole: "player",
       ...(input.viewerRole==="player"&&input.r4PlayerPilot?{r4Pilot:input.r4PlayerPilot}:{}),
+      ...(input.viewerRole==="player"&&input.snaOwnerPilot?{snaPilot:input.snaOwnerPilot}:{}),
       ...(input.viewerRole==="player"&&input.phase==="combat"&&(purgeEntries.length||purgePending)?{purgePilot:{entries:purgeEntries,pending:Boolean(purgePending)}}:{}),
       ...(input.viewerRole==="player"&&input.hideWardPilot?{hideWardPilot:input.hideWardPilot}:{}),
       ...(input.viewerRole==="player"&&input.phase==="combat"&&enlargeOwnerPilot?{enlargeOwnerPilot}:{}),
@@ -2017,6 +2034,7 @@ export function projectSessionSnapshot(input: {
     revision: input.revision,
     viewerRole: "gm",
     ...(input.r4GmPilot?{r4Pilot:input.r4GmPilot}:{}),
+    ...(input.snaGmPilot?{snaPilot:input.snaGmPilot}:{}),
     ...(input.run?.enlargeOwnerRequest?.revision===input.revision?{enlargeOwnerRequest:{requestId:input.run.enlargeOwnerRequest.requestId,
       actorName:input.run.combat.combatants.find(c=>c.id===input.run!.enlargeOwnerRequest!.actorId)?.name??"Herói",
       operation:input.run.enlargeOwnerRequest.operation}}:{}),
@@ -2060,6 +2078,6 @@ export function projectSessionSnapshot(input: {
     ...(input.alignmentExceptions
       ? { alignmentExceptions: structuredClone(input.alignmentExceptions) }
       : {}),
-    encounter: gmEncounter,
+    encounter: projectSnaPublicTurn(gmEncounter,input.snaPublicTurn),
   };
 }

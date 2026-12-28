@@ -1,3 +1,4 @@
+import { permitsPersistentRewardOrProgression } from "@/lib/rules/spells/p3b-summoning/state-projection";
 import { encounterXp } from "@/lib/data/srd";
 import { isArmorOfDragonshapeItemId } from "@/lib/rules/armor-dragonshape";
 import { levelFromXp } from "@/lib/rules/character";
@@ -19,7 +20,7 @@ export function awardXp(
 ): CharacterBuild[] {
   const each = partyXpGain(
     builds.map((build) => build.level),
-    monsters.map((monster) => monster.cr),
+    monsters.filter(permitsPersistentRewardOrProgression).map((monster) => monster.cr),
   );
   return builds.map((build) => mergeProgress(build, each, []));
 }
