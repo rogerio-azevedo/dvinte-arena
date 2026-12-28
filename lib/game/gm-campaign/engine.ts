@@ -1,3 +1,4 @@
+import {isInvisibleInCombat} from "@/lib/rules/spells/invisibility-purge/runtime";
 import { trapSearchInsight } from "@/lib/rules/spells/p8-utility";
 import { hideWardBlocksObserver, hasPotentialHideWardTarget } from "@/lib/rules/spells/hide-from-undead/runtime";
 import { sanitizeDragonshapeChargeLedger } from "@/lib/rules/armor-dragonshape";
@@ -88,7 +89,6 @@ import {
   extinguishFlamesInSleetStorm,
   getVisionOpaqueWalls,
   isTargetPreciselyDetected,
-  isCombatantInvisible,
   specialSenseAllowedByOverride,
   mergeVisionGrids,
   resolveVisionProfile,
@@ -2240,7 +2240,7 @@ export function adjudicateObservedStealth(run: GmEncounterRunData,
       exploredKey:viewer.id,
     });
     const perceivedTarget = { position:target.position,size:target.size,elevationFeet:actorElevations.get(target.id),
-      invisible:isCombatantInvisible(target,visionMagicSuppressedAt(run.combat,target)) };
+      invisible:isInvisibleInCombat(run.combat,target) };
     // Pincel de ocultação explícita tem precedência. Não transforma uma
     // adjudicação de Esconder-se numa cura de cegueira ou X-ray.
     if (!specialSenseAllowedByOverride(perceivedTarget,vision.gmOverride) ||
@@ -2324,7 +2324,7 @@ export function resolveCombatActionWithFogBump(input: {
       (c) =>
         actorForPerception &&
         c.team !== actorForPerception.team &&
-        isCombatantInvisible(c, visionMagicSuppressedAt(combat, c)),
+        isInvisibleInCombat(combat,c),
     );
   const shouldValidatePerception =
     Boolean(actorForPerception && actorForPerception.team === "party") &&
@@ -2389,7 +2389,7 @@ export function resolveCombatActionWithFogBump(input: {
             id: target.id, position: target.position,
             size: target.size,
             elevationFeet: combatantElevationFeet(state.map, target),
-            invisible: isCombatantInvisible(target, suppressed),
+            invisible: isInvisibleInCombat(state,target),
           },
           gmOverride,
           stealth: fogEnabled ? vision?.stealthedUnits?.[target.id] : undefined,
@@ -2546,7 +2546,7 @@ export function combatConcealmentForAttack(
   return computeTargetConcealmentPercent({
     map: run.combat.map,
     attacker: attackerObserver,
-    target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(run.combat.map, target), invisible: isCombatantInvisible(target,visionMagicSuppressedAt(run.combat,target)) },
+    target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(run.combat.map, target), invisible: isInvisibleInCombat(run.combat,target) },
     ambientLight: run.vision.ambientLight,
     lightSources: allSources,
     actorPositions,

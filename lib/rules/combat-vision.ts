@@ -1,3 +1,4 @@
+import {isInvisibleInCombat} from "@/lib/rules/spells/invisibility-purge/runtime";
 import { hasPotentialHideWardTarget, hideWardBlocksObserver } from "./spells/hide-from-undead/runtime";
 import { getMonster } from "@/lib/data/srd/monsters";
 import { getAnimalCompanionSpecies } from "./companions";
@@ -105,7 +106,7 @@ export function computeHiddenEnemyIdsForTeam(combat: CombatState, viewerTeam: Te
   for (const enemy of combatants) {
     if (enemy.team === viewerTeam || !enemy.position) continue;
     const suppressed = visionMagicSuppressedAt(combat, enemy);
-    const inv = isCombatantInvisible(enemy, suppressed);
+    const inv = isInvisibleInCombat(combat,enemy);
     if (!inv && !hasFogZones && !viewerAllies.some(a => hideWardBlocksObserver(combat, a.id, enemy.id))) continue;
     const target = {
       id: enemy.id, position: enemy.position,

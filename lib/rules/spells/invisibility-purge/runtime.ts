@@ -2,11 +2,21 @@
  * consumers migrate together. This is truth, not a DTO or visibility grant. */
 import {combatDistanceFeet,combatantElevationFeet,hasCombatLineOfEffect} from "../../terrain";
 import {isVisionEffectActive,visionMagicSuppressedAt} from "../../vision-magic";
-import {hasGlitterdustOutline} from "../p2-rules";
 import type {ActiveEffect,Combatant,CombatState,CombatRuleVersion} from "../../types";
 
 export const INVISIBILITY_PURGE_ID="invisibility-purge";
 const trackedInvisibility=new Set(["spell:invisibility","spell:invisibility-greater","spell:invisibility-mass","spell:invisibility-sphere"]);
+export function hasTrackedInvisibility(target:Pick<Combatant,"activeEffects">):boolean {
+ return (target.activeEffects??[]).some(e=>trackedInvisibility.has(e.effectSpecId)&&isVisionEffectActive(e));
+}
+export function hasInvisibilityOutline(target:Pick<Combatant,"activeEffects">,magicSuppressed=false):boolean {
+ return !magicSuppressed&&(target.activeEffects??[]).some(e=>isVisionEffectActive(e)&&(Boolean(e.glitterdustOutlined)||e.effectSpecId==="spell:glitterdust"));
+}
+/** Context-free legacy query: deliberately conservative/no position; do not
+ * use it for actual target perception in a combat with available state. */
+export function isInvisibleWithoutSpatialContext(target:Pick<Combatant,"activeEffects">,magicSuppressed=false):boolean {
+ return !magicSuppressed&&!hasInvisibilityOutline(target)&&hasTrackedInvisibility(target);
+}
 export type InvisibilityTruth={raw:boolean;outline:boolean;antimagic:boolean;purge:boolean;effective:boolean};
 type SpatialCombat=Pick<CombatState,"map"|"combatants">;
 
@@ -36,9 +46,15 @@ export function isInvisibilityPurgedAt(state:SpatialCombat,target:Combatant):boo
 /** Only effects represented by the current combat model. Never infer innate
  * invisibility from name, sprite, monster appearance or projected visibility. */
 export function resolveInvisibilityTruth(state:SpatialCombat,target:Combatant):InvisibilityTruth {
- const raw=(target.activeEffects??[]).some(e=>trackedInvisibility.has(e.effectSpecId)&&isVisionEffectActive(e));
+ const raw=hasTrackedInvisibility(target);
  const antimagic=visionMagicSuppressedAt(state,target);
- const outline=hasGlitterdustOutline(target,antimagic);
+ const outline=hasInvisibilityOutline(target,antimagic);
  const purge=isInvisibilityPurgedAt(state,target);
  return {raw,outline,antimagic,purge,effective:raw&&!outline&&!antimagic&&!purge};
+}
+
+/** Only the effective boolean for authoritative perception/attack callers.
+ * Short-circuit context-free false to avoid terrain scans on ordinary actors. */
+export function isInvisibleInCombat(state:SpatialCombat,target:Combatant):boolean {
+ return isInvisibleWithoutSpatialContext(target)&&!visionMagicSuppressedAt(state,target)&&!isInvisibilityPurgedAt(state,target);
 }

@@ -1,3 +1,4 @@
+import {isInvisibleInCombat} from "@/lib/rules/spells/invisibility-purge/runtime";
 import { hasPotentialHideWardTarget, hideWardBlocksObserver } from "@/lib/rules/spells/hide-from-undead/runtime";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
 import {
@@ -268,7 +269,7 @@ export function resolveAiVisibleEnemyIds(
         c.team !== actor.team &&
         Boolean(c.activeEffects?.length) &&
         isCombatantInvisible(c, false) &&
-        isCombatantInvisible(c, visionMagicSuppressedAt(state, c)),
+        isInvisibleInCombat(state,c),
     );
   if (!vision?.enabled || vision.mode === "off") {
     if (!hasInvisibleOrFog) return null;
@@ -294,7 +295,7 @@ export function resolveAiVisibleEnemyIds(
             id: target.id, position: target.position,
             size: target.size,
             elevationFeet: combatantElevationFeet(state.map, target),
-            invisible: isCombatantInvisible(target, targetSuppressed),
+            invisible: isInvisibleInCombat(state,target),
           },
           gmOverride: emptyOverride,
           combat: state,
@@ -345,7 +346,7 @@ export function resolveAiVisibleEnemyIds(
     if (target.team === actor.team) continue;
     const targetSuppressed = visionMagicSuppressedAt(state, target);
     if (isTargetPreciselyDetected({ map: state.map, observer, visualProjection,
-      target: { id: target.id, position: target.position, size: target.size, elevationFeet: combatantElevationFeet(state.map, target), invisible: isCombatantInvisible(target, targetSuppressed) },
+      target: { id: target.id, position: target.position, size: target.size, elevationFeet: combatantElevationFeet(state.map, target), invisible: isInvisibleInCombat(state,target) },
       gmOverride, stealth: vision.stealthedUnits?.[target.id],
       spotBonus: abilityModifier(effectiveAbilityScore(actor, "wis")),
       combat: state,
@@ -1906,10 +1907,9 @@ export function evaluateMonsterActions(
       const ctrlTeam = activeInfluence.mentalInfluence.controllerTeam;
       const foesOfController = state.combatants.filter((c) => {
         if (c.id === actor.id || c.team === ctrlTeam || isOutOfFight(c) || c.hp <= 0 || hideWardBlocksObserver(state, actor.id, c.id)) return false;
-        const suppressed = visionMagicSuppressedAt(state, c);
         if (hasBlindsightOnTarget(state, actor, c)) return true;
         if (
-          isCombatantInvisible(c, suppressed) &&
+          isInvisibleInCombat(state,c) &&
           !hasActiveSeeInvisibility(state, actor, c) &&
           !hasActiveTrueSeeing(state, actor, c)
         ) {

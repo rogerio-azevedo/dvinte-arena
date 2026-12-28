@@ -1,3 +1,4 @@
+import {isInvisibleInCombat} from "@/lib/rules/spells/invisibility-purge/runtime";
 import { hideWardBlocksObserver, hasPotentialHideWardTarget } from "@/lib/rules/spells/hide-from-undead/runtime";
 import { resolveSafeMusicSessionPreset } from "@/lib/audio/music-catalog";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
@@ -24,7 +25,6 @@ import {
   collectCombatSpellLightSources,
   hasSpecialSenseToTarget,
   isTargetPreciselyDetected,
-  isCombatantInvisible,
   specialSenseAllowedByOverride,
   isPositionVisibleInProjection,
   type ViewerVisionProjection,
@@ -851,7 +851,7 @@ export function projectEncounterRunForPlayer(
           (z) => z.expiresRound >= input.run.combat.round && isFogVisionZoneKind(z.kind),
         ),
       );
-      const needsIndividual = hasFogZones || Object.keys(stealthedUnits).length > 0 || input.run.combat.combatants.some(c=>isCombatantInvisible(c,visionMagicSuppressedAt(input.run.combat,c))) || observers.some(obs =>
+      const needsIndividual = hasFogZones || Object.keys(stealthedUnits).length > 0 || input.run.combat.combatants.some(c=>isInvisibleInCombat(input.run.combat,c)) || observers.some(obs =>
         obs.profile.blindsightFeet > 0 || obs.profile.blinded || (obs.profile.trueSeeingFeet ?? 0) > 0);
       const observerVision = needsIndividual
         ? new Map(observers.map((observer) => [
@@ -871,7 +871,7 @@ export function projectEncounterRunForPlayer(
         // Unidades secretas ainda não reveladas pelo Mestre nunca são sinalizadas.
         if (c.team === "party" || hiddenIds.has(c.id)) continue;
         const suppressed = visionMagicSuppressedAt(input.run.combat, c);
-        const target = { id: c.id, position: c.position, size: c.size, elevationFeet: actorElevations.get(c.id), invisible: isCombatantInvisible(c, suppressed) };
+        const target = { id: c.id, position: c.position, size: c.size, elevationFeet: actorElevations.get(c.id), invisible: isInvisibleInCombat(input.run.combat,c) };
         const detectable = observers.some(obs => isTargetPreciselyDetected({
           map: input.run.combat.map, observer: obs,
           visualProjection: observerVision?.get(obs.id) ?? encounterVision!,
@@ -918,7 +918,7 @@ export function projectEncounterRunForPlayer(
       (c) =>
         c.team !== "party" &&
         !hiddenIds.has(c.id) &&
-        isCombatantInvisible(c, visionMagicSuppressedAt(input.run.combat, c)),
+        isInvisibleInCombat(input.run.combat,c),
     );
     const hasWard = input.run.combat.combatants.some(c => hasPotentialHideWardTarget(input.run.combat,c.id));
     if (hasFogZones || hasInvisibleEnemy || hasWard) {
@@ -943,7 +943,7 @@ export function projectEncounterRunForPlayer(
       for (const c of input.run.combat.combatants) {
         if (c.team === "party" || hiddenIds.has(c.id)) continue;
         const suppressed = visionMagicSuppressedAt(input.run.combat, c);
-        const inv = isCombatantInvisible(c, suppressed);
+        const inv = isInvisibleInCombat(input.run.combat,c);
         if (!inv && !hasFogZones && !observers.some(o => hideWardBlocksObserver(input.run.combat,o.id,c.id))) continue;
         const target = {
           id: c.id, position: c.position,

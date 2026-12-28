@@ -1,4 +1,10 @@
 import {expect,test} from "vitest";
+import {hasEffectiveInvisibility} from "../p2-rules";
+import {computeHiddenEnemyIdsForTeam} from "../../combat-vision";
+import {startCombat} from "../../combat/engine";
+import {createInitialSessionVisionState,isCombatantInvisible} from "../../vision";
+import {combatConcealmentForAttack} from "@/lib/game/gm-campaign/engine";
+import {isSpellRuntimeExecutable} from "../runtime-contract";
 import {makeCombatant} from "../../combat/factory";
 import {makeInvisibilityPurgeEffect,resolveInvisibilityTruth,isInvisibilityPurgedAt} from "./runtime";
 import type {ActiveEffect,ArenaMap,Combatant,CombatState} from "../../types";
@@ -11,3 +17,15 @@ test("physical barrier (even transparent) and actual altitude delimit emanation"
 test("AMF at source disables aura even when target outside AMF; target AMF is separate",()=>{const {carrier,target,other,state}=fixture();other.position={x:1,y:3};other.activeEffects=[e("antimagic-field",{antimagicFieldRadiusFeet:5})];expect(resolveInvisibilityTruth(state,target)).toEqual({raw:true,outline:false,antimagic:false,purge:false,effective:true});other.position={x:6,y:3};expect(resolveInvisibilityTruth(state,target)).toEqual({raw:true,outline:false,antimagic:true,purge:true,effective:false});other.activeEffects=[];expect(resolveInvisibilityTruth(state,target)).toMatchObject({purge:true,antimagic:false,effective:false});expect(resolveInvisibilityTruth(state,carrier)).toMatchObject({raw:false,antimagic:false});});
 test("overlap OR, expiration/dispelling, wrong bearer and missing receipt cannot grant reveal",()=>{const {carrier,target,other,state}=fixture();other.position={x:7,y:3};other.activeEffects=[purge(other,2)];carrier.activeEffects![0]!.remainingSeconds=0;expect(isInvisibilityPurgedAt(state,target)).toBe(true);other.activeEffects![0]!.remainingRounds=0;expect(resolveInvisibilityTruth(state,target)).toMatchObject({purge:false,effective:true});carrier.activeEffects=[purge(other,20)];expect(isInvisibilityPurgedAt(state,target)).toBe(false);carrier.activeEffects=[e("invisibility-purge",{casterLevel:20})];expect(isInvisibilityPurgedAt(state,target)).toBe(false);carrier.activeEffects=[purge(carrier,3)];carrier.conditions.push("dead");expect(isInvisibilityPurgedAt(state,target)).toBe(false);});
 test("Glitterdust outline and raw expiration remain independent; no inference from appearance",()=>{const {target,carrier,state}=fixture();carrier.activeEffects=[];target.activeEffects!.push(e("glitterdust"));expect(resolveInvisibilityTruth(state,target)).toMatchObject({raw:true,outline:true,purge:false,effective:false});target.activeEffects![1]!.remainingRounds=0;expect(resolveInvisibilityTruth(state,target)).toMatchObject({raw:true,outline:false,effective:true});target.activeEffects![0]!.remainingRounds=0;target.name="Invisible hidden creature";expect(resolveInvisibilityTruth(state,target)).toMatchObject({raw:false,effective:false});});
+
+test("private synthetic aura gives same effective truth to combat, Arena visibility and Mesa concealment; no cast registered",()=>{
+ const {carrier,target,map}=fixture();target.team="monsters";target.kind="monster";
+ const state=startCombat({party:[carrier],monsters:[target],map,seed:88,endPolicy:"manual-gm"});const a=state.combatants.find(c=>c.id===carrier.id)!,b=state.combatants.find(c=>c.id===target.id)!;
+ const vision={...createInitialSessionVisionState({enabled:true,mode:"individual",ambientLight:"bright"}),enforceConcealment:true};
+ a.activeEffects=[];b.activeEffects=[e("invisibility-greater")];
+ expect(isSpellRuntimeExecutable("invisibility-purge")).toBe(false);
+ expect(hasEffectiveInvisibility(state,b)).toBe(true);expect(computeHiddenEnemyIdsForTeam(state,"party").has(b.id)).toBe(true);expect(combatConcealmentForAttack({combat:state,vision},a,b)).toBe(50);
+ a.activeEffects=[purge(a,3)];expect(isCombatantInvisible(b)).toBe(true);expect(hasEffectiveInvisibility(state,b)).toBe(false);expect(computeHiddenEnemyIdsForTeam(state,"party").has(b.id)).toBe(false);expect(combatConcealmentForAttack({combat:state,vision},a,b)).toBe(0);
+ a.position={x:1,y:3};expect(hasEffectiveInvisibility(state,b)).toBe(true);expect(computeHiddenEnemyIdsForTeam(state,"party").has(b.id)).toBe(true);expect(combatConcealmentForAttack({combat:state,vision},a,b)).toBe(50);
+ expect(b.activeEffects).toEqual([e("invisibility-greater")]);
+});
