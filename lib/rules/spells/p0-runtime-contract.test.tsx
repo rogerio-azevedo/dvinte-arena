@@ -131,8 +131,8 @@ describe("P0 — Contrato único de execução, identidade canônica e cobertura
     expect(P0_ALL_RUNTIME_SPELL_IDS).toHaveLength(75);
     expect(P0_ALL_AUDITED_SPELL_IDS).toHaveLength(80);
     expect(new Set(P0_ALL_AUDITED_SPELL_IDS).size).toBe(80);
-    expect(SPELLS).toHaveLength(174);
-    expect(Object.keys(SPELL_EFFECTS)).toHaveLength(167);
+    expect(SPELLS).toHaveLength(175);
+    expect(Object.keys(SPELL_EFFECTS)).toHaveLength(168);
 
     const summary = summarizeP0SpellCoverage();
     expect(summary.totalAuditedP0).toBe(80);

@@ -479,6 +479,8 @@ export interface ActiveEffect {
   sacrificeOnEnd?: { ability: Ability; dice: string };
   /** Scoped P7 mental penalty: AMF suppression does not reset duration. */
   idiocySuppressed?: boolean;
+  /** Number of independent temporary Enervation levels from this cast. */
+  enervationLevelCount?: number;
   doublesWeaponCritRange?: boolean;
   magicCircleAgainstEvilRadiusFeet?: number;
   abilityBonus?: Partial<AbilityScores>;

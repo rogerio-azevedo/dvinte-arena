@@ -3,7 +3,7 @@ import type { CombatConsumable } from "../types";
 import {isInstantDeathSpellId} from "./instant-death-catalog";
 import { canonicalizeSpellId, isSpellCastActionExecutable as isGlobalCastActionExecutable } from "./runtime-contract";
 
-const isSpellCastActionExecutable=(id:string)=>!isInstantDeathSpellId(id)&&canonicalizeSpellId(id)!=="touch-of-idiocy"&&isGlobalCastActionExecutable(id);
+const isSpellCastActionExecutable=(id:string)=>!isInstantDeathSpellId(id)&&!["touch-of-idiocy","enervation"].includes(canonicalizeSpellId(id))&&isGlobalCastActionExecutable(id);
 
 const LEGACY_POTION_MAP: Readonly<Record<string, { spellId: string; casterLevel: number; namePt: string }>> = {
   "potion-cure-light": { spellId: "cure-light-wounds", casterLevel: 1, namePt: "Poção de Curar Ferimentos Leves" },

@@ -1,5 +1,6 @@
 import { applySingleConditionSpell } from "../spells/single-condition-spells";
 import {canResolveInstantDeathSave,resolveInstantDeathSave} from "../spells/instant-death";
+import {liveEnervationHost,resolveEnervationHostRoll} from "../spells/p7-control/enervation-host";
 import {liveIdiocyHost,resolveIdiocyHostRoll,idiocyCastAbilityAllowed} from "../spells/p7-control/touch-idiocy-host";
 import { liveRayHost,resolveRayHostRoll } from "../spells/p7-control/ray-exhaustion-host";
 import {reconcileR4Runtime,resolveR4RuntimePhase,afterR4RuntimePhase,type R4RuntimeHostContext} from "@/lib/rules/spells/r4-host-runtime";
@@ -454,6 +455,7 @@ export function reconcilePendingRollsOnState(
         toCancel.push({req,reason:"spell-ability-no-longer-sufficient"});continue;
       }
     }
+    if(req.continuation.kind==="p7-enervation"&&!liveEnervationHost(state,req.continuation)){toCancel.push({req,reason:"enervation-cast-no-longer-valid"});continue;}
     if(req.continuation.kind==="p7-touch-idiocy"&&!liveIdiocyHost(state,req.continuation)){
       toCancel.push({req,reason:"idiocy-cast-no-longer-valid"});continue;
     }
@@ -691,6 +693,11 @@ function resolveSinglePendingRoll(
   let result: CanonicalRollResult;
 
   switch (cont.kind) {
+    case "p7-enervation": {
+      result=resolveEnervationHostRoll(state,cont,{bonus:req.bonus,dc:req.dc!,modifiers:req.modifiers},rng,ev=>hooks.log(state,{...ev,rollRequestId:req.id,resolutionSource:source}));
+      if(fallbackNoticePt)result.fallbackLabelPt=fallbackNoticePt;
+      break;
+    }
     case "p7-touch-idiocy": {
       result=resolveIdiocyHostRoll(state,cont,{bonus:req.bonus,dc:req.dc!,modifiers:req.modifiers},rng,ev=>hooks.log(state,{...ev,rollRequestId:req.id,resolutionSource:source}));
       if(fallbackNoticePt)result.fallbackLabelPt=fallbackNoticePt;

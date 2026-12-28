@@ -73,7 +73,7 @@ import { checkMcpCharacterActiveStateTx, type McpCharacterActiveState, type Grim
 import { hashPayload } from "./gm-copilot/tools";
 
 // A scoped pilot must not advertise general runtime readiness in account-level MCP metadata.
-const isSpellRuntimeExecutable=(id:string)=>id!=="touch-of-idiocy"&&isRegisteredSpellRuntimeExecutable(id);
+const isSpellRuntimeExecutable=(id:string)=>!["touch-of-idiocy","enervation"].includes(id)&&isRegisteredSpellRuntimeExecutable(id);
 
 export const GRIMOIRE_QUOTE_TTL_MS = 15 * 60 * 1000; // 15 minutos
 

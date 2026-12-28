@@ -1,3 +1,4 @@
+import { activeNegativeLevels } from "../negative-levels";
 import { effectiveAbilityScoreDetailed, syncConHpFromAbilityShift } from "../ability-damage";
 import { hasCondition, syncVitalConditions } from "../conditions";
 import { combatDistanceFeet } from "../terrain";
@@ -60,11 +61,7 @@ export function computeSpellResistanceSpellValue(casterLevel: number): number {
 }
 
 /** Quantidade de níveis negativos temporários ativos (penalidade −1 ataques/TRs/perícias/NC e −5 PV por nível). */
-export function activeNegativeLevels(
-  c: Pick<Combatant, "negativeLevels"> | null | undefined,
-): number {
-  return Math.max(0, Math.floor(c?.negativeLevels ?? 0));
-}
+export { activeNegativeLevels } from "../negative-levels";
 
 /**
  * Sincroniza de forma determinística e idempotente a redução de PV efetivos (−5 por nível negativo, SRD 3.5)
