@@ -32,6 +32,7 @@ import {
   parseCanonicalPartyVitals,
   parseJourneyClock,
   parseJourneyResources,
+  restoreStoryCombatDivineMetamagic,
 } from "./journey-resources";
 import { buildPilotRoster, defaultPilotParty, isValidCampaignHero } from "./party";
 import {
@@ -427,6 +428,10 @@ export function parseCampaignSave(
           ),
         }
       : null;
+
+  activeCombat = restoreStoryCombatDivineMetamagic(
+    activeCombat, checkpoint?.partySnapshot ?? [], journeyResourcesVersion,
+  ) ?? null;
 
   const postCombat =
     activeCombat &&

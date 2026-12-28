@@ -40,6 +40,10 @@ const sequenceStep = z.strictObject({
   targetId: token,
   grabIntent: z.enum(["normal", "member", "off"]).optional(),
 });
+const dmm = z.strictObject({
+  featId: z.enum(["persistent-spell", "extend-spell"]),
+  paidWithDmm: z.literal(true),
+});
 const action = z.strictObject({
   type: z.enum([
     "move",
@@ -96,6 +100,7 @@ const action = z.strictObject({
   attackId: token.optional(),
   spellId: token.optional(),
   preparedEntryId: token.optional(),
+  metamagic: dmm.optional(),
   itemId: token.optional(),
   drop: z.boolean().optional(),
   destination: pos.optional(),

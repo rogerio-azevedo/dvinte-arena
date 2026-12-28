@@ -909,7 +909,8 @@ export function extractCanonicalStoryHeroVitals(
  * - Reaproveita `applyHeroVitalsToCombatant` do motor existente.
  * - Preserva PV bônus de efeitos ativos sobreviventes (ex.: `sizeGrowthSnapshot.bonusHpGranted`)
  *   sem jamais salvar `maxHp` buffado como base.
- * - Mantém DMM desabilitada em História (`divineMetamagicFeatId = undefined`) até homologação explícita.
+ * - DMM usa somente a seleção da ficha do contexto contínuo e o contador diário restaurado.
+ *   Chamadas sem versão contínua preservam o bloqueio legado.
  */
 export function applyStoryHeroVitalsToCombatant(
   combatant: Combatant,
@@ -933,10 +934,6 @@ export function applyStoryHeroVitalsToCombatant(
       }
       entry.executable = false;
     }
-  } else {
-    // Modo contínuo P0+: recursos diários reais são persistidos em `partyVitals`,
-    // mas DMM permanece desabilitada até homologação explícita (não habilitar efeitos não demonstrados).
-    combatant.divineMetamagicFeatId = undefined;
   }
 
   if (!vitals) return;
@@ -950,12 +947,51 @@ export function applyStoryHeroVitalsToCombatant(
 
   applyHeroVitalsToCombatant(combatant, vitals);
 
-  // Reforça que DMM continua desabilitada e que `dead` não seja removido se `hp <= -10`.
-  combatant.divineMetamagicFeatId = undefined;
+  // Vitals legados não podem restaurar recursos bloqueados pela política.
+  if (!continuous) {
+    combatant.turnUndeadRemaining = undefined;
+    combatant.greaterTurningRemaining = undefined;
+    combatant.divineMetamagicFeatId = undefined;
+  }
+  // Não remove a condição dead em uma hidratação de vitais.
   if (vitals.currentHp <= -10 || vitals.conditions.includes("dead")) {
     combatant.hp = Math.min(-10, vitals.currentHp);
     combatant.conditions = ["dead"];
   }
+}
+
+/**
+ * Saves contínuos anteriores a esta correção removiam apenas o identificador
+ * de DMM. Reconstitui a seleção da ficha congelada deste combate, sem
+ * reconstruir conjurador, slots, efeitos, RNG, turno ou tentativas.
+ * Se o contador antigo não for demonstrável, permanece bloqueado.
+ */
+export function restoreStoryCombatDivineMetamagic(
+  combat: CombatState | null | undefined,
+  partySnapshot: readonly CharacterBuild[],
+  version: JourneyResourcesVersion | undefined,
+): CombatState | null | undefined {
+  if (!combat || combat.status !== "active" || version !== JOURNEY_RESOURCES_VERSION) return combat;
+  let changed = false;
+  const combatants = combat.combatants.map(actor => {
+    if (actor.team !== "party" || actor.companionMeta) return actor;
+    const build = partySnapshot.find(hero => hero.id === actor.id);
+    const feat = build?.divineMetamagicFeatId;
+    if (!build || (feat !== "persistent-spell" && feat !== "extend-spell") ||
+        !build.feats.includes("divine-metamagic") || !build.feats.includes(feat) ||
+        !actor.feats.includes("divine-metamagic") || !actor.feats.includes(feat) ||
+        (feat === "persistent-spell" && (!actor.feats.includes("extend-spell") || !build.feats.includes("extend-spell"))) ||
+        (actor.ownerId !== undefined && actor.ownerId !== build.ownerId) ||
+        !actor.casterProgressions?.some(p => p.caster === "divine" && p.casting === "prepared") ||
+        !Number.isSafeInteger(actor.turnUndeadMax) || !Number.isSafeInteger(actor.turnUndeadSpent) ||
+        !Number.isSafeInteger(actor.turnUndeadRemaining) ||
+        actor.turnUndeadMax! < 0 || actor.turnUndeadSpent! < 0 ||
+        actor.turnUndeadRemaining !== Math.max(0, actor.turnUndeadMax! - actor.turnUndeadSpent!)) return actor;
+    if (actor.divineMetamagicFeatId !== undefined) return actor;
+    changed = true;
+    return {...actor, divineMetamagicFeatId: feat};
+  });
+  return changed ? {...combat, combatants} : combat;
 }
 
 const INCAPACITATING_OUT_OF_COMBAT_CONDITIONS: ReadonlySet<Condition> = new Set<Condition>([

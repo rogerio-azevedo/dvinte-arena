@@ -63,6 +63,7 @@ import {
   parseCanonicalPartyVitals,
   parseJourneyClock,
   parseJourneyResources,
+  restoreStoryCombatDivineMetamagic,
 } from "@/lib/campaign/journey-resources";
 import {
   advanceJourneyEncounter,
@@ -448,6 +449,10 @@ export function restore(
       requireRule(!p.activeCamp, "incompatible");
     }
   }
+  const restoredCombat = restoreStoryCombatDivineMetamagic(
+    save.activeCombat, save.checkpoint?.partySnapshot ?? [], save.journeyResourcesVersion,
+  );
+  if (restoredCombat !== save.activeCombat) return {...save, activeCombat:restoredCombat ?? null};
   return save;
 }
 
