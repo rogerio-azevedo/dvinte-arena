@@ -403,6 +403,12 @@ const lightSourceSchema = z.object({
 });
 
 export const gmSessionCommandSchema = z.discriminatedUnion("type", [
+  z.object({type:z.literal("enlarge_self_request"),actorId:z.string().min(1).max(180),operation:z.discriminatedUnion("kind",[
+    z.object({kind:z.literal("cast"),preparedEntryId:z.literal("prep:cleric:1:dom:enlarge-person")}).strict(),
+    z.object({kind:z.literal("cancel")}).strict(),
+    z.object({kind:z.literal("dismiss"),effectId:z.string().min(1).max(300)}).strict(),
+  ])}).strict(),
+  z.object({type:z.literal("enlarge_self_decide"),requestId:z.string().min(1).max(180),approve:z.boolean()}).strict(),
   z.object({type:z.literal("purge_request"),actorId:z.string().min(1).max(180),preparedEntryId:z.string().min(1).max(180)}).strict(),
   z.object({type:z.literal("purge_decide"),requestId:z.string().min(1).max(180),approve:z.boolean()}).strict(),
   z.object({type:z.literal("gm_set_r4_scene_facts"),facts:R4GmFactsInputSchema}).strict(),

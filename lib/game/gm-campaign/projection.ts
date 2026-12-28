@@ -1,4 +1,5 @@
 import {isInvisibleInCombat} from "@/lib/rules/spells/invisibility-purge/runtime";
+import {ENLARGE_SELF_D1,validCarryStructure} from "@/lib/rules/spells/enlarge-person/carry";
 import { hideWardBlocksObserver, hasPotentialHideWardTarget } from "@/lib/rules/spells/hide-from-undead/runtime";
 import { resolveSafeMusicSessionPreset } from "@/lib/audio/music-catalog";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
@@ -307,6 +308,7 @@ export function projectCombatForPlayer(
           (p) => !p.secret && (!p.requireIdentified || p.identified),
         );
       }
+      if(cloned.pendingSpellCast?.arcaneEnlargeSelf)delete cloned.pendingSpellCast.arcaneEnlargeSelf;
       if (cloned.pendingSpellCast && (
         (cloned.pendingSpellCast.targetId && hiddenUnitIds.has(cloned.pendingSpellCast.targetId)) ||
         cloned.pendingSpellCast.targetIds?.some(id => hiddenUnitIds.has(id)) ||
@@ -1071,6 +1073,11 @@ export function projectEncounterRunForGm(input: {
     });
   }
   const gmCombat = structuredClone(input.run.combat);
+  delete gmCombat.enlargeSelfStartedIds;delete gmCombat.enlargePersonSettlementReceipts;
+  for(const actor of gmCombat.combatants){
+    if(actor.pendingSpellCast?.arcaneEnlargeSelf)delete actor.pendingSpellCast.arcaneEnlargeSelf;
+    for(const effect of actor.activeEffects??[])delete effect.enlargeSelfCarryReceipt;
+  }
   if(gmCombat.interactiveRolls){delete gmCombat.interactiveRolls.pendingR4Cast;delete gmCombat.interactiveRolls.settledR4Casts;}
   gmCombat.log = gmCombat.log.map((event, index) => ({
     ...event,
@@ -1647,6 +1654,7 @@ export function projectSessionSnapshot(input: {
   viewerRole: GmMemberRole;
   r4PlayerPilot?:import("./types").R4PlayerPilotView;
   hideWardPilot?:import("./types").PlayerSessionSnapshot["hideWardPilot"];
+  enlargeSelfPilot?:import("./types").PlayerSessionSnapshot["enlargeSelfPilot"];
   r4GmPilot?:import("./types").R4GmPilotView;
   viewingAsPlayer?: boolean;
   /** Apenas GM + viewingAsPlayer: simula a visão exata pelos olhos de um herói específico. */
@@ -1862,6 +1870,7 @@ export function projectSessionSnapshot(input: {
     const includePref = effectiveRole === "gm" || m.userId === input.viewerUserId;
     const includePrivate = includePref || Boolean(effectiveInspectHeroId && m.heroId === effectiveInspectHeroId);
     const clonedVitals = structuredClone(m.vitals);
+    if(clonedVitals)for(const effect of clonedVitals.activeEffects??[])delete effect.enlargeSelfCarryReceipt;
     if (clonedVitals && effectiveRole !== "gm") {
       clonedVitals.activeEffects = sanitizeActiveEffectsForViewer(clonedVitals.activeEffects, {
         viewerRole: "player", isOwner: includePrivate, hiddenActorIds: hiddenUnitIdsForVitals,
@@ -1899,6 +1908,15 @@ export function projectSessionSnapshot(input: {
     const purgeActor=encounter?.combat.combatants.find(c=>c.id===encounter.yourHeroId&&c.ownerId===input.viewerUserId);
     const purgeEntries=purgeActor?.preparedEntries?.filter(e=>!e.spent&&e.spellId==="invisibility-purge"&&e.circle===3&&e.progressionId==="cleric"&&!e.domainRestricted&&!e.viaAnyspell&&!e.preparedMetamagic).map(e=>({actorId:purgeActor.id,preparedEntryId:e.entryId}))??[];
     const purgePending=input.run?.purgeRequest?.ownerUserId===input.viewerUserId&&input.run.purgeRequest.revision===input.revision;
+    // Public request options depend solely on the owner's own visible source
+    // and effect identifiers. Never inspect threats, maps or other actors.
+    const enlargeActor=input.run?.combat.combatants.find(c=>c.id===encounter?.yourHeroId&&c.ownerId===input.viewerUserId&&c.kind==="pc");
+    const enlargeCanCast=Boolean(enlargeActor?.preparedEntries?.some(e=>e.entryId===ENLARGE_SELF_D1&&!e.spent&&e.domainRestricted&&!e.viaAnyspell&&!e.preparedMetamagic));
+    const enlargeCanCancel=Boolean(enlargeActor?.pendingSpellCast?.arcaneEnlargeSelf?.ownerUserId===input.viewerUserId);
+    const enlargeDismissIds=enlargeActor?.activeEffects?.filter(e=>validCarryStructure(e,enlargeActor.id)).map(e=>e.id)??[];
+    const enlargePending=input.run?.enlargeOwnerRequest?.ownerUserId===input.viewerUserId&&input.run.enlargeOwnerRequest.revision===input.revision;
+    const enlargeOwnerPilot=enlargeActor&&(enlargeCanCast||enlargeCanCancel||enlargeDismissIds.length||enlargePending)?
+      {actorId:enlargeActor.id,canRequestCast:enlargeCanCast,canRequestCancel:enlargeCanCancel,dismissEffectIds:enlargeDismissIds,requestPending:Boolean(enlargePending)}:undefined;
     return {
       campaignId: input.campaignId,
       campaignTitle: input.campaignTitle,
@@ -1909,6 +1927,8 @@ export function projectSessionSnapshot(input: {
       ...(input.viewerRole==="player"&&input.r4PlayerPilot?{r4Pilot:input.r4PlayerPilot}:{}),
       ...(input.viewerRole==="player"&&input.phase==="combat"&&(purgeEntries.length||purgePending)?{purgePilot:{entries:purgeEntries,pending:Boolean(purgePending)}}:{}),
       ...(input.viewerRole==="player"&&input.hideWardPilot?{hideWardPilot:input.hideWardPilot}:{}),
+      ...(input.viewerRole==="player"&&input.phase==="combat"&&enlargeOwnerPilot?{enlargeOwnerPilot}:{}),
+      ...(input.viewerRole==="player"&&input.enlargeSelfPilot?{enlargeSelfPilot:input.enlargeSelfPilot}:{}),
       viewingAsPlayer: Boolean(input.viewingAsPlayer),
       ...(input.viewingAsPlayer ? { viewingAsHeroId: effectiveInspectHeroId } : {}),
       you: input.viewerUserId,
@@ -1990,6 +2010,9 @@ export function projectSessionSnapshot(input: {
     revision: input.revision,
     viewerRole: "gm",
     ...(input.r4GmPilot?{r4Pilot:input.r4GmPilot}:{}),
+    ...(input.run?.enlargeOwnerRequest?.revision===input.revision?{enlargeOwnerRequest:{requestId:input.run.enlargeOwnerRequest.requestId,
+      actorName:input.run.combat.combatants.find(c=>c.id===input.run!.enlargeOwnerRequest!.actorId)?.name??"Herói",
+      operation:input.run.enlargeOwnerRequest.operation}}:{}),
     ...(input.run?.purgeRequest?.revision===input.revision ?{purgeRequest:{requestId:input.run.purgeRequest.requestId,actorName:input.run.combat.combatants.find(c=>c.id===input.run!.purgeRequest!.actorId)?.name??"Herói",preparedEntryId:input.run.purgeRequest.preparedEntryId}}:{}),
     viewingAsPlayer: false,
     you: input.viewerUserId,

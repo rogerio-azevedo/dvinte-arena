@@ -374,7 +374,11 @@ export interface GmEncounterRunData {
   r4HostFacts?: R4PersistedHostFacts;
   /** Private owner request; only the authenticated GM may decide. */
   purgeRequest?: {requestId:string;actorId:string;ownerUserId:string;preparedEntryId:string;revision:number};
+  enlargeOwnerRequest?: {requestId:string;actorId:string;ownerUserId:string;operation:EnlargeOwnerOperation;revision:number};
   r4CapturedOrigins?: readonly R4CapturedOrigin[];
+  /** Staged, server-only Enlarge pilot; never serialize these source receipts. */
+  enlargeSelfCapturedOrigins?: readonly import("@/lib/server/gm-campaign/enlarge-self-host-store").ArcaneEnlargeSelfCapturedOrigin[];
+  enlargeSelfPilotOptIn?: true;
 }
 
 export type GmEventVisibility = "public" | "actor-private" | "gm-secret";
@@ -557,12 +561,15 @@ export interface R4GmPilotView {
   /** Only values independently canonical in combat, never inferred defaults. */
   actors:{actorId:string;name:string;alignment?:string;hitDiceCount?:number;creatureType?:string}[];
 }
+export type EnlargeOwnerOperation={kind:"cast";preparedEntryId:"prep:cleric:1:dom:enlarge-person"}|{kind:"cancel"}|{kind:"dismiss";effectId:string};
 export interface PlayerSessionSnapshot extends GmSessionSnapshotBase {
   viewerRole: "player";
   r4Pilot?:R4PlayerPilotView;
   /** Owner-only attempt options; never lists observers or results. */
   hideWardPilot?: { entries: { actorId:string; preparedEntryId:string }[] };
   purgePilot?: {entries:{actorId:string;preparedEntryId:string}[];pending:boolean};
+  enlargeSelfPilot?: { entries: { actorId:string; preparedEntryId:string }[]; pending:boolean };
+  enlargeOwnerPilot?: {actorId:string;canRequestCast:boolean;canRequestCancel:boolean;dismissEffectIds:string[];requestPending:boolean};
   ownedArtifacts?: PlayerOwnedArtifactView[];
   artifactRevelations?: PlayerArtifactRevelationView[];
   /** Somente pares mínimos `{ prestigeClassId, allowedAlignment }` ativos para o herói do próprio jogador. */
@@ -591,6 +598,7 @@ export interface GmSessionSnapshot extends GmSessionSnapshotBase {
   viewerRole: "gm";
   r4Pilot?:R4GmPilotView;
   purgeRequest?: {requestId:string;actorName:string;preparedEntryId:string};
+  enlargeOwnerRequest?: {requestId:string;actorName:string;operation:EnlargeOwnerOperation};
   privateNotes?: string;
   publishedEncounters: Array<{
     encounterId: string;
@@ -798,9 +806,16 @@ export type GmSessionCommand =
   | { type: "set_unit_control"; combatantId: string; control: GmUnitControl }
   | { type: "gm_intervene"; intervention: GmIntervention }
   | { type: "gm_set_r4_scene_facts"; facts:R4GmFactsInput }
+  | { type:"enlarge_self_request";actorId:string;operation:EnlargeOwnerOperation }
+  | { type:"enlarge_self_decide";requestId:string;approve:boolean }
   | { type:"purge_request";actorId:string;preparedEntryId:string }
   | { type:"purge_decide";requestId:string;approve:boolean }
   | { type:"hide_from_undead_cast_self";actorId:string;preparedEntryId:string }
+  /** Staged internal commands. Intentionally absent from HTTP sessionCommandEnvelopeSchema. */
+  | { type:"gm_enlarge_self_opt_in";enabled:boolean }
+  | { type:"enlarge_self_cast_prepared";actorId:string;preparedEntryId:string;selfConsent:true }
+  | { type:"enlarge_self_cancel";actorId:string }
+  | { type:"enlarge_self_dismiss";actorId:string;effectId:string }
   | { type:"r4_cast_prepared";actorId:string;preparedEntryId:string;spellId:DivineWordSpellId }
   | { type:"r4_cancel_cast" }
   | { type:"gm_disable_r4_pilot" }

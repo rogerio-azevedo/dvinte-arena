@@ -1091,6 +1091,7 @@ export function validateTransformationRequest(
   actor: Combatant,
   input: TransformationRequestInput,
 ): TransformationValidationResult {
+  if(actor.sizeGrowthRepairRequired||actor.activeEffects?.some(e=>e.effectSpecId==="spell:enlarge-person")) return {ok:false,code:"invalid-source",error:"Resolva Aumentar Pessoa antes de mudar de forma."};
   const monster = MONSTERS.find((m) => m.id === input.formId);
   if (!monster) {
     return {
