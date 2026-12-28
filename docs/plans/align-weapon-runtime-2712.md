@@ -99,3 +99,35 @@ nova sessão de simulação, não descanso real.
   warning antigo do engine). Sem Chrome real, PG, full, build, push ou ficha
   real. B2 ainda exige ameaça/P3/foco divino individualizado, continuação
   entre encontros e hosts persistentes conforme plano.
+
+### B2-A — contrato privado do recibo de aplicação na Mesa (28/12)
+
+Sem CTA, writer, nova rota, flag, alteração de tipo público, migração ou registro
+global. A partir de 29c08d35, o arquivo
+`lib/rules/spells/align-weapon-mesa-receipt.ts` propõe verificação determinística
+de efeito **já pago** e qualificador RD, independente da capacidade de conjurar.
+O eventual writer de Mesa precisa registrar na MESMA transação CAS/ACL de
+scene_cast_buff: campanha, sessão, hero/owner, castId, effectId, entryId normal C2,
+instância real empunhada, tendência legal na origem, NC e relógio absoluto de jogo
+(castAt/expiry). O efeito precisa ter binding privado de mesmo castId/session;
+não basta possuir JSON de vitais ou um ID de catálogo. O verificador não cria
+nem assina recibos, só aceita prova carregada do ledger persistido autoritativo.
+Confere slot gasto, identidade física, origem/relógio finito, prova e binding
+exatos, efeito único, não alterado por metamagia, e suprime AMF/arma mesclada ou
+trocada. Entrega apenas tag de RD, nunca dano Sagrado/Profano.
+
+A fixture usa a conjuração local existente para produzir efeito/gasto real e
+simula unicamente a futura vinculação privada. Testa 4 novos casos, além dos 4
+existentes: identidade/slot e source/cast/session, efeito duplicado, troca/AMF,
+clock real `tickActiveEffectsGameTime`, reload/expiry e não habilitação do cast
+sem gate. Ainda não existe prova de armazenamento ou consumo Mesa.
+
+Próximos gates: (1) ID de evento/receipt e binding privados persistidos
+transacionalmente no clock de campanha, sem autoridade de cliente; cobrar
+C2 exato e +6s apenas em item legal. (2) Resolver relógio global cumulativo
+entre cena, encontro e reforço. Verificar origem no start/rehydration, aplicar
+RD por capability de efeito já pago sem ligar o piloto de cast local.
+(3) PG descartável com duas contas, CAS/replay, troca/clasp/metamorfose/AMF,
+dispel/duração/descanso, erro sem gasto, sem writeback global. (4) Só depois
+SceneBuffPanel com escolhas de arma/tendência e navegador desktop/mobile,
+sem apresentar rota genérica. Story e outros hosts mantêm Consulta.
