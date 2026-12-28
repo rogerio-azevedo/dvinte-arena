@@ -144,3 +144,37 @@ Integrado sobre main `d81c2aad` (MCP e golpe manual) sem conflitos. Nomes de apr
 - TypeScript standalone, Next 16.5.3 Turbopack production build, lint 0 erros / 28 avisos anteriores.
 - Chrome real Next: **24/24** (4 magias × 3 superfícies × desktop 1280 / mobile 390): Arena Local, História Solo e Mesa GM combate. Seleção explícita de segundo slot; condição real; recarga; cone sem TR, RM jogador visível e aviso de aliados. Mesa: inimigo oculto não aparece na projeção antes/depois. Fixture sintética isolada, nada em contas reais. Evidência mantida na pasta de QA `dvinte-p7-final-2712-evidencias` (scripts, logs e screenshots).
 - Primeiro full interrompido pela troca de symlink de dependências para clone APFS durante testes (React/WebGL duplicados); todos os checks foram reexecutados no ambiente estável, sem ignorar falhas.
+
+## 12. Pós-P8 — Raio da Exaustão / Assustar: prontidão do host
+
+Base `6e140d30`; análise da branch `feat/p7-next-2712`. Os quatro P7 publicados permanecem os únicos IDs P7 ligados ao motor. Não criar entradas executáveis para simular suporte: as duas magias abaixo continuam **Consulta**, assim como os outros seis IDs P7 sem host. Compêndio 616, 162 rotas / 157 executáveis, sem alteração.
+
+### Raio da Exaustão (prioridade primeiro)
+
+A resolução pura já distingue acerto de toque à distância (inclui nat 1/20, sem multiplicador por crítico), RM, Fortitude parcial (sucesso = fadiga; falha = exaustão), condição prévia e duração 1 min/NC. Regressão adicionada: acerto/erro, RM resistente, TR parcial e falho, falta de rolagem exigida sem mutação, PV intactos, débito único da simulação, duração 50 rodadas / 300 s em NC5, expiração preserva condições independentes (teste anterior). O simulador não é o host de produção e não prova idempotência autoritativa.
+
+**Bloqueios verificados no host:**
+
+- `lib/rules/combat/engine.ts`, ramo `ray-or-touch`: o `AttackProfile` sintético passa por `resolveAttack`, cujo caminho de dano/crítico e gatilhos de golpe não é uma primitiva de acerto sem dano. `spell-damage-save` atual (ramo `applyCondition`) assume TR que **anula**, não um resultado que aplica uma de duas condições. Não basta registrar a magia com `onSave: "half"`/dano zero: produz semântica inadequada e/ou dano fictício.
+- `lib/rules/condition-clock.ts` só aceita âncoras de condições `deafened`, `blinded`, `dazed`, `stunned`, `paralyzed` e rejeita outros campos. Hoje `untrackedConditionClaims` só protege sobreposição posterior se houver âncora. Acrescentar `fatigued/exhausted` à lista sem alterar os fluxos de descanso, dissipação, remoção/restauração, P7 waves e projeção pode apagar condição independente ou torná-la permanente.
+- `lib/rules/ability-breakdown.ts` já usa a maior penalidade de FOR/DES (−6 **ou** −2); não é necessário duplicar os modificadores. A origem de cada condição, contudo, ainda precisa ser conservada em todas as transições, inclusive uma exaustão instantânea recebida durante efeito temporário, e expiração enquanto outro efeito de fadiga ainda está vigente.
+
+Fatia serial proposta, antes de disponibilizar no Grimório:
+1. Host de acerto de toque sem dano: mesmos cálculos, LoE 3D, alcance, cover, camuflagem/imagens, proibição de dano/crit/gatilhos de arma; ataque autoritativo com mesmo slot/CAS que conjuração normal. Ataque errado não gera RM/TR nem aplica condição. Validar permissões e origem do slot antes do débito. Sem modificações na execução de raios de dano legados.
+2. Continuação tipada P3 `RayExhaustion` que congela a ocorrência (NC, círculo, escola, alvo, eventual Estender), requer RM quando aplicável e então Fortitude; não antecipar RNG nem efeito. Alvo já fatigado torna-se exausto mesmo se passar; alvo já exausto não recebe novo efeito. Falha por RM não gera TR. Recarregar/repetir/timeout não debitam nem resolvem duas vezes. Nenhum ID/efeito/resultado de alvo oculto na projeção de outro jogador.
+3. Subtipo de condição temporária com relógio e provenance canônicos; teste de transições concorrentes: fadiga prévia bruta ou temporária + raio; nova fadiga/exaustão de Fúria/waves após raio; fontes temporárias diversas; expirar/dissipar apenas a fonte, restauração legítima remove ou rebaixa sem resurrectar condições; redução pelo descanso somente de fontes elegíveis. Não acumular −2/−6, nem permitir rest curar antes da expiração por eliminar o vetor errado. Persistência Mesa/História com tempo de jogo real e companion, sem cruzar ficha global; snapshots antigos continuam invariáveis.
+4. Ingress normal/domínio (se autorizado pela lista), preparado/espontâneo, metamagia Estender e Anyspell por ocorrência. Testes reais Arena Local/Online, Mesa, História Solo/Co-op com P3 e casos ocultos, validação de slot e replay. Ficha e painel exibem condição e relógio correto. Somente após gate promover o suporte por superfície, não automaticamente.
+
+### Assustar
+
+Reúso do motor P1B de seleção múltipla exige nova rota dedicada: 1 criatura viva a cada 3 NC, cada alvo a menos de 6 DV (não inferir DV de PV), todos a no máximo 30 pés entre si, alcance médio, LoE, RM e Vontade parcial independentes, duração 1 rod/NC (passou = 1 rodada). O genérico `control` em `engine.ts` foca `targetId`/área e não aceita essa seleção exata. Além disso a projeção de `evaluateFearEscalation` no simulador substitui condições anteriores ao escalar; não é seguro no host deixar expiração apagar medo de outra fonte. Necessário calcular estágio efetivo de medo a partir de fontes independentes (penalidade única), permitir fuga/encurralado do alvo conforme regra, consentimento de PC e manter IA/UI/privacidade. Não habilitar versão de alvo único limitando a regra sem acordo.
+
+### Outros seis P7 restantes
+
+- `deep-slumber` / `halt-undead`: contrato de conjuração/continuação e quebra já documentado no plano de sono/imobilização mortos-vivos (não duplicar).
+- `bestow-curse`: escolha explícita de modo, permanente e não dissipável, inação por turno autoritativa, remover maldição; sem motor de inação e escolha não é magia completa.
+- `touch-of-idiocy`: depende da mesma primitiva de toque sem dano e bloqueio de círculos/preparações pelo atributo efetivo, sem converter penalidade em dano.
+- `chill-touch`: toque múltiplo por NC e cargas em turnos subsequentes, casos mortos-vivos e dano efetivo de atributo, medo e persistência; sem conjunto completo não expor.
+- `enervation`: níveis negativos temporários, supressão de círculos/slot escolhido e escalada correta até morte por DV, críticos/RM e recuperação; não substituir por simples dano.
+
+**Próximo passo de alto retorno:** solver canônico de acerto sem dano e continuação P3 parcial, depois provenance e relógio da única condição de Raio. Separar os commits/revisões; manter Assustar e demais consulta até respectivos contratos. Sem alteração de engine/UI/registro/badges nesta revisão.

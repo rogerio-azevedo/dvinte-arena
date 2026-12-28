@@ -836,6 +836,51 @@ describe("Família C — ray-of-exhaustion, waves-of-fatigue e waves-of-exhausti
     expect(hasCondition(targetAfter, "fatigued")).toBe(true);
   });
 
+  it("ray-of-exhaustion puro: acerto de toque sem dano/crítico, RM antes de Fortitude parcial e nenhuma mutação enquanto falta rolagem", () => {
+    const wiz = makeCombatant({ id: "wiz", spellcasting: "spontaneous", casterLevel: 5 });
+    const foe = makeCombatant({ id: "foe", team: "monsters", position: { x: 5, y: 2 }, spellResistance: 15 });
+    const state = makeState([wiz, foe]);
+    const frozen = structuredClone(state);
+    const plan = assertPlan(planP7ControlCast({
+      state, actorId: wiz.id, spellId: "ray-of-exhaustion",
+      origin: { kind: "spontaneous", listId: "wizard", slotLevel: 3 }, targetId: foe.id,
+    }));
+    const touch = { rollKey: "touch:foe", value: 20 };
+    const sr = { rollKey: "sr:foe", value: 20 };
+    expect(plan.targets[0]?.requiresTouchAttack).toBe(true);
+    expect(plan.targets[0]?.requiresSrCheck).toBe(true);
+    expect(plan.targets[0]?.saveType).toBe("fort");
+    expect(resolveP7ControlCast({ plan, state, authoritativeRolls: [touch] }).ok).toBe(false);
+    expect(resolveP7ControlCast({ plan, state, authoritativeRolls: [touch, sr] }).ok).toBe(false);
+    expect(state).toEqual(frozen);
+    for (const [rolls, expectedStatus, expectedCondition] of [
+      [[{ rollKey: "touch:foe", value: 1 }], "missed-touch", undefined],
+      [[touch, { rollKey: "sr:foe", value: 1 }], "resisted-sr", undefined],
+      [[touch, sr, { rollKey: "save:foe", value: 20 }], "partial", "fatigued"],
+      [[touch, sr, { rollKey: "save:foe", value: 1 }], "affected", "exhausted"],
+    ] as const) {
+      const result = resolveP7ControlCast({ plan, state, authoritativeRolls: [...rolls] });
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error("resolução P7 inválida");
+      expect(result.outcomes[0]?.status).toBe(expectedStatus);
+      expect(result.outcomes[0]?.conditionsApplied).toEqual(expectedCondition ? [expectedCondition] : []);
+      expect(result.outcomes[0]?.hpDamageDealt ?? 0).toBe(0);
+      expect(result.events.some(event => event.type === "damage")).toBe(false);
+      const applied = applyP7ControlResolutionToCombatState(state, result);
+      const target = applied.combatants.find(unit => unit.id === foe.id)!;
+      expect(target.hp).toBe(foe.hp);
+      expect(target.conditions).toEqual(expectedCondition ? [expectedCondition] : []);
+      if (expectedCondition) {
+        expect(target.activeEffects?.[0]).toMatchObject({sourceActorId:wiz.id,dispellable:true,remainingRounds:50,remainingSeconds:300});
+        target.activeEffects![0]!.remainingRounds = 1;
+        tickActiveEffects(target);
+        expect(target.conditions).toEqual([]);
+      }
+      expect(applied.combatants.find(unit => unit.id === wiz.id)!.spellSlots.find(slot => slot.level === 3)!.remaining).toBe(3);
+      expect(state).toEqual(frozen);
+    }
+  });
+
   it("waves-of-fatigue & waves-of-exhaustion: cones 3D com aviso fogo amigo, bloqueio por Proteção contra a Morte, Instantânea e sem escalada em waves-of-fatigue", () => {
     const wiz = makeCombatant({
       id: "wiz",
