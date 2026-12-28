@@ -106,6 +106,7 @@ import {
   canUseExplorationUtilitySpells,
   cancelExplorationDetectMagic,
   castExplorationPurifyFood,
+  castExplorationDetectPoison,
   evaluateExplorationReadMagic,
   expireExplorationPendingRolls,
   expireExplorationUtilityRolls,
@@ -651,6 +652,7 @@ export type GameCommand =
       targetId?: string;
       allowPartialVolume?: boolean;
     }
+  | { type: "utility-detect-poison"; preparedEntryId: string; targetId: string }
   | { type: "utility-resolve-roll"; rollRequestId: string; expectedRollVersion?: number }
   | { type: "prepare-action"; action: OutOfCombatActionInput }
   | {
@@ -1232,6 +1234,13 @@ export function transition(
     } catch {
       throw new CampaignError("invalid");
     }
+  } else if (cmd.type === "utility-detect-poison") {
+    const hero=save.party.find(h=>h.ownerId===actor);
+    requireRule(hero,"denied");
+    const gate=canUseExplorationUtilitySpells(save,hero.id);
+    requireRule(gate.allowed,gate.code==="phase-blocked"?"conflict":"invalid");
+    try { next=castExplorationDetectPoison(save,{heroId:hero.id,preparedEntryId:cmd.preparedEntryId,targetId:cmd.targetId},now).save; }
+    catch { throw new CampaignError("invalid"); }
   } else if (cmd.type === "utility-resolve-roll") {
     requireRule(!detectTamperedRollPayload(cmd), "invalid");
     const hero = save.party.find((h) => h.ownerId === actor);

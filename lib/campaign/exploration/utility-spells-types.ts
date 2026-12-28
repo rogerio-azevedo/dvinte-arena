@@ -31,7 +31,8 @@ export const EXPLORATION_UTILITY_VERSION = 1 as const;
 export type ExplorationUtilitySpellId =
   | "detect-magic"
   | "read-magic"
-  | "purify-food-and-drink";
+  | "purify-food-and-drink"
+  | "detect-poison";
 
 /**
  * Pedido de rolagem canônico compatível com P3 (`PendingRollRequest`), mantido localmente
