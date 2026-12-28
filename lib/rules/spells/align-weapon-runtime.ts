@@ -27,7 +27,7 @@ function activeAlignmentEffects(actor:Combatant,instanceId:string) {
     e.effectSpecId===`spell:align-weapon:${instanceId}` && (e.remainingRounds??0)>0 &&
     ALIGN_WEAPON_POLES.includes(e.alignedWeapon.alignment));
 }
-export function alignWeaponError(actor:Combatant,action:Partial<CombatAction>):string|null {
+export function alignWeaponError(actor:Combatant,action:Partial<CombatAction>,expectedSpent=false):string|null {
   if(action.targetId!==actor.id)return "Piloto Alinhar Arma exige arma própria empunhada.";
   const attack=actor.attacks.find(a=>a.id===actor.weaponItemId);
   const item=alignWeaponInstance(actor,attack);
@@ -40,7 +40,7 @@ export function alignWeaponError(actor:Combatant,action:Partial<CombatAction>):s
   if(item.weaponV2Evidence!.propertyIds.some(p=>alignedPropertyIds.has(p)) ||
       activeAlignmentEffects(actor,item.instanceId).length) return "Alinhar Arma não afeta arma já alinhada.";
   const entry=actor.preparedEntries?.find(e=>e.entryId===action.preparedEntryId);
-  if(!entry || entry.spellId!=="align-weapon" || entry.spent || entry.circle!==2 ||
+  if(!entry || entry.spellId!=="align-weapon" || entry.spent!==expectedSpent || entry.circle!==2 ||
       entry.progressionId!=="cleric" || entry.domainRestricted || entry.viaAnyspell || entry.preparedMetamagic || action.metamagic)
     return "Alinhar Arma exige preparo normal explícito de Clérigo 2 (sem metamagia no piloto).";
   const progression=actor.casterProgressions?.find(p=>p.listId==="cleric"&&p.caster==="divine"&&p.casting==="prepared");

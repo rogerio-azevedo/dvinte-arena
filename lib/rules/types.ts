@@ -2145,6 +2145,8 @@ export interface CombatState {
   roundItemContext?: import("./equipment-property-runtime/major-cloak-runtime").RoundItemCombatContext;
   /** Host opt-in only; no general UI/API ingress until daily/transfer QA. */
   alignWeaponPilot?: true;
+  alignWeaponLocalRunId?: string;
+  alignWeaponLocalEligibleEntries?: Record<string,string[]>;
 }
 
 export type GearKey =

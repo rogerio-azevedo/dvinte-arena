@@ -66,3 +66,36 @@ munição em lotes de até 50 exige identidade/contagem/disparo e custódia
 individual. Gate Story/Coop/Mesa/Arena Online só após preservação cronológica
 multi-conta e snapshots, P3, rest/reset, ACL, retry e PG descartável. Não
 promover badge enquanto esses ingressos não homologados.
+
+### B1 — host local isolado e controle de escolha (candidato)
+
+Implementado somente para **primeiro encontro de um novo run explicitamente
+isolado**: Arena Sandbox (personagem/cópia de campanha) ou Treino Tático.
+Arena Local com progressão, Story, GM e Online não ativam. Nos encontros
+seguintes/revanche o piloto não é liberado novamente, pois a continuidade
+do relógio/slots do treino ainda não foi modelada para essa magia; não é
+possível renovar a magia por simples próxima etapa. Novo treino explícito é
+nova sessão de simulação, não descanso real.
+
+- `startLocalAlignWeaponPilot` verifica seleção explícita normal Clérigo C2
+  da ficha do run, índice no limite real de slots, WIS, progressão, instância
+  física única entre combatantes. Não usa sugestões, domínio, metamagia nem
+  Anyspell. O motor recebe autorização restrita (IDs de ocorrências por ator),
+  sem promover entrada global ou selo de suporte.
+- `AlignWeaponControl` no ActionBar do jogador local apresenta arma empunhada,
+  preparo Normal C2 e escolha de tendência em selects sem defaults;
+  confirmação só despacha ação legal exata; opção oposta indisponível.
+  Mostra tendência e rodadas restantes enquanto efeito ativo, sem dano Holy.
+- Journal local `sessionStorage` write-ahead precede aceite de toda transição
+  com gate ativo, vinculado ao run, IDs dos preparos, débito, round e efeitos.
+  Reload com snapshot correspondente retém duração/slot; snapshot antigo,
+  cópia não isolada, falha de quota ou perda do journal desabilitam/retiram
+  efeito e rejeitam a transição proposta, sem writeback nem reposição de uso.
+- QA: 43/43 focais em cinco suítes (host real LocalArena com ArenaClient
+  mockado, controle DOM com motor real, P0/P1A, piloto), mais teste separado
+  Arena Local com progressão desligado / Sandbox de campanha isolado aprovado
+  (44 testes distintos). Teste do host Treino conjura pela ação real, débito e
+  reload preservados, ficha original inalterada. TS/lint focal sem erros (um
+  warning antigo do engine). Sem Chrome real, PG, full, build, push ou ficha
+  real. B2 ainda exige ameaça/P3/foco divino individualizado, continuação
+  entre encontros e hosts persistentes conforme plano.

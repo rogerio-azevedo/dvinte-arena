@@ -556,3 +556,69 @@ test("Treino Tático com Manto maior conserva saldo no journal e reload, sem gra
   expect(equipped.build).toEqual(before);
   expect(refreshCharacters).not.toHaveBeenCalled();
 });
+
+test("Treino Tático Alinhar Arma exige preparo expresso, consome slot, persiste reload sem writeback",async()=>{
+  vi.useRealTimers();
+  const original={...generateCharacter({classId:"cleric",raceId:"human",level:13,seed:131,name:"Ramza Alinhar QA"}),
+    id:"ramza-align-local",alignment:"NB" as const,goldCp:10000000,
+    baseScores:{str:18,dex:18,con:14,int:10,wis:18,cha:10},feats:["improved-initiative"],
+    grimoire:{preparedSpells:{"cleric:2":["align-weapon","align-weapon"]}}};
+  const bought=applyEconomyCommand(original,{action:"compose-buy",baseId:"club",masterwork:true,enhancement:1,specialAbilityIds:["ability-weap-flaming"]});
+  if(!bought.ok||!bought.ledgerEntry?.instanceId)throw new Error("synthetic weapon missing");
+  const instanceId=bought.ledgerEntry.instanceId;
+  const equipped=equipItemByInstance(bought.build,{instanceId,slot:"weapon"});
+  if(!equipped.ok)throw new Error(equipped.error);
+  roster.push(equipped.build);
+  const before=structuredClone(equipped.build);
+  const mounted=render(<LocalArena/>);
+  await waitFor(()=>expect(screen.getByLabelText(/Ramza Alinhar QA/)).toBeTruthy());
+  fireEvent.click(screen.getByLabelText(/Ramza Alinhar QA/));openTraining(false);
+  await act(async()=>{fireEvent.click(screen.getByRole("button",{name:/Arena Vertical \(Caixotes, Patamar e Rampa\)/}));});
+  expect(last.alignWeaponPilot).toBe(true);
+  expect(last.alignWeaponLocalEligibleEntries?.[original.id]).toHaveLength(2);
+  await act(async()=>{
+    const req=last.interactiveRolls?.pending[0];
+    if(req)lastAction({type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id});
+  });
+  await waitFor(()=>expect(getLegalActions(last,original.id).some(a=>a.spellId==="align-weapon")).toBe(true),{timeout:10000});
+  const choice=getLegalActions(last,original.id).find(a=>a.spellId==="align-weapon"&&a.weaponAlignment==="good")!;
+  await act(async()=>lastAction(choice));
+  const hero=last.combatants.find(c=>c.id===original.id)!;
+  expect(hero.preparedEntries?.filter(e=>e.spellId==="align-weapon"&&e.spent)).toHaveLength(1);
+  expect(hero.activeEffects?.find(e=>e.alignedWeapon)?.alignedWeapon).toEqual({instanceId,alignment:"good"});
+  const expected=structuredClone(last);
+  mounted.unmount();render(<LocalArena/>);
+  await waitFor(()=>expect(screen.getByRole("button",{name:"Voltar à seleção"})).toBeTruthy());
+  expect(last.alignWeaponPilot).toBe(true);
+  expect(last.combatants.find(c=>c.id===original.id)?.activeEffects).toEqual(expected.combatants.find(c=>c.id===original.id)?.activeEffects);
+  expect(last.combatants.find(c=>c.id===original.id)?.preparedEntries?.filter(e=>e.spent)).toHaveLength(1);
+  expect(equipped.build).toEqual(before);
+  expect(refreshCharacters).not.toHaveBeenCalled();
+},15000);
+
+test("Arena Local de progressão não ativa piloto; Arena Sandbox de campanha ativa apenas cópia isolada",async()=>{
+  vi.useRealTimers();
+  const {createLocalAlignFixture}=await import("@/lib/game/local-align-weapon.test-fixture");
+  const fixture=createLocalAlignFixture();
+  const build={...fixture.build,name:"Clérigo avulso QA"};
+  roster.push(build);
+  const sbx={...build,id:"sbx_align_campaign",name:"Ramza campanha QA"};
+  fetchPlayableCampaignHeroes.mockResolvedValue({sandboxEnabled:true,campaignHeroes:[{
+    ref:{kind:"campaign-hero",campaignId:"camp_test",heroId:"ramza_test"},
+    name:sbx.name,raceId:"human",classId:"cleric",level:13,campaignTitle:"Campanha sintética",sourceRevision:"fixture"
+  }]});
+  requestLocalSandboxSnapshots.mockResolvedValue({progressionPolicy:"sandbox",builds:[sbx],companions:[]});
+  render(<LocalArena/>);
+  await waitFor(()=>expect(screen.getByLabelText(/Ramza campanha QA/)).toBeTruthy());
+  fireEvent.click(screen.getByLabelText(/Clérigo avulso QA/));
+  await act(async()=>fireEvent.click(screen.getByRole("button",{name:"Entrar na arena"})));
+  expect(last.alignWeaponPilot).toBeUndefined();
+  expect(lastSandbox).toBe(false);
+  fireEvent.click(screen.getByRole("button",{name:"Voltar à seleção"}));
+  fireEvent.click(screen.getByLabelText(/Ramza campanha QA/));
+  await act(async()=>fireEvent.click(screen.getByRole("button",{name:"Entrar na arena"})));
+  await waitFor(()=>expect(lastSandbox).toBe(true));
+  expect(last.alignWeaponPilot).toBe(true);
+  expect(last.alignWeaponLocalEligibleEntries?.[sbx.id]).toHaveLength(2);
+  expect(refreshCharacters).not.toHaveBeenCalled();
+});

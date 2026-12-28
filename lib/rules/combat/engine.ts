@@ -7474,7 +7474,7 @@ function resolveSpell(
       throw Error("Selecione a preparação exata da magia.");
   }
   if(baseSpell.id==="align-weapon"){
-    if(!state.alignWeaponPilot || opts.skipSpend || action.continueCast || threatenedByEnemy(state,actor) || hasAntimagicSuppressionAt(state,actor)) throw new Error("Piloto Alinhar Arma indisponível.");
+    if(!state.alignWeaponPilot || (state.alignWeaponLocalEligibleEntries && !state.alignWeaponLocalEligibleEntries[actor.id]?.includes(action.preparedEntryId??"")) || opts.skipSpend || action.continueCast || threatenedByEnemy(state,actor) || hasAntimagicSuppressionAt(state,actor)) throw new Error("Piloto Alinhar Arma indisponível.");
     const blocked=alignWeaponError(actor,action);if(blocked)throw new Error(blocked);
   } else if(action.weaponAlignment || action.targetWeaponInstanceId) throw new Error("Parâmetros de Alinhar Arma inválidos.");
   if (action.continueCast) {
@@ -8055,7 +8055,7 @@ function resolveSpellEffect(
   const rulesVersion = effectiveRulesVersion(state);
   if(spell.id==="align-weapon"){
     if(!state.alignWeaponPilot || action.type!=="cast" || action.targetId!==actor.id ||
-        actor.preparedEntries?.find(e=>e.entryId===action.preparedEntryId)?.spent!==true)
+        (state.alignWeaponLocalEligibleEntries&&!state.alignWeaponLocalEligibleEntries[actor.id]?.includes(action.preparedEntryId??""))||alignWeaponError(actor,action,true))
       throw new Error("Piloto Alinhar Arma indisponível.");
     applyActiveEffect(actor,alignedWeaponEffect(actor,action,cl,state.round,rulesVersion));
     log(state,{type:"buff",actorId:actor.id,targetId:actor.id,message:`${actor.name}: Arma alinhada ao ${ALIGN_WEAPON_LABELS[action.weaponAlignment!]} (${cl} min).`});
@@ -12993,7 +12993,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         if(!item?.instanceId)return;
         for(const prep of actor.preparedEntries??[])for(const weaponAlignment of ALIGN_WEAPON_POLES){
           const candidate:CombatAction={...baseFields,targetId:actor.id,preparedEntryId:prep.entryId,targetWeaponInstanceId:item.instanceId,weaponAlignment};
-          if(!alignWeaponError(actor,candidate))actions.push(candidate);
+          if((!state.alignWeaponLocalEligibleEntries||state.alignWeaponLocalEligibleEntries[actor.id]?.includes(prep.entryId))&&!alignWeaponError(actor,candidate))actions.push(candidate);
         }
         return;
       }
