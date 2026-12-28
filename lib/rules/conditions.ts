@@ -324,6 +324,8 @@ export function applyActiveEffect(c: Combatant, effect: ActiveEffect): void {
   // Atualiza efeito equivalente (mesmo specId + origem) mantendo a maior duração restante.
   const idx = existing.findIndex(
     (item) =>
+      // Salto conserva suas ocorrencias: apenas o maior bonus vigente se aplica.
+      effect.effectSpecId !== "spell:spell-jump" &&
       !hasConditionClock(item)&&!hasConditionClock(effect)&&
       item.effectSpecId === effect.effectSpecId &&
       (item.sourceActorId ?? "") === (effect.sourceActorId ?? ""),

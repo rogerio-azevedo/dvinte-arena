@@ -6,7 +6,7 @@ import { VERTICAL_HOP_ARENA_MAP } from "@/lib/game/arena-vertical-map";
 import { advanceHeroVitalsGameTime, applyHeroVitalsToCombatant, extractHeroVitals } from "@/lib/game/gm-campaign/engine";
 import { makeCombatant } from "../combat/factory";
 import { startCombat, getLegalActions, applyAction } from "../combat/engine";
-import { applyActiveEffect, hasCondition } from "../conditions";
+import { applyActiveEffect, hasCondition, tickActiveEffects } from "../conditions";
 import { jumpModifier } from "../terrain";
 import { hasAntimagicSuppressionAt } from "../flight";
 import { getSpellCoverage } from "./coverage-matrix";
@@ -58,9 +58,30 @@ test("Salto: item melhoria concorrente, recast NC menor não apaga maior e AMF s
   const {state}=fixture(9);const c=actor(state);c.equipmentJumpBonuses={enhancement:12,other:5,included:12};c.jump=(c.jump??0)+12;
   const next=cast(state,"spell-jump",1), a=actor(next);expect(jumpSpellNetBonus(a)).toBe(23);
   ready(next);a.negativeLevels=5;const again=cast(next,"spell-jump",0), active=actor(again);
-  expect(active.activeEffects!.filter(e=>e.effectSpecId==="spell:spell-jump")).toHaveLength(2);expect(jumpSpellNetBonus(active)).toBe(23);
+  const occurrences=active.activeEffects!.filter(e=>e.effectSpecId==="spell:spell-jump");
+  expect(occurrences).toHaveLength(2);expect(occurrences.map(e=>[e.jumpEnhancementBonus,e.remainingRounds])).toEqual([[30,90],[10,40]]);expect(jumpSpellNetBonus(active)).toBe(23);
   applyActiveEffect(active,curse("spell:antimagic-field",{durationKind:"rounds",remainingRounds:10,antimagicFieldRadiusFeet:10,dispellable:false}));
   expect(hasAntimagicSuppressionAt(again,active)).toBe(true);expect(jumpSpellNetBonus(active,true)).toBe(0);
+});
+
+test("Salto: recast menor sobrevive à expiração do maior, sem somar ou duplicar replay",()=>{
+  const {state,build}=fixture(9,true), first=cast(state,"spell-jump",1), a=actor(first);
+  for(let n=0;n<70;n++)tickActiveEffects(a);
+  ready(first);a.negativeLevels=5;
+  const second=cast(first,"spell-jump",0), active=actor(second);
+  const occurrences=active.activeEffects!.filter(e=>e.effectSpecId==="spell:spell-jump");
+  expect(occurrences.map(e=>[e.jumpEnhancementBonus,e.remainingRounds])).toEqual([[30,20],[10,40]]);
+  applyActiveEffect(active,occurrences[1]!);
+  expect(active.activeEffects!.filter(e=>e.effectSpecId==="spell:spell-jump")).toHaveLength(2);
+  expect(jumpSpellNetBonus(active)).toBe(30);
+  const vitals=JSON.parse(JSON.stringify(extractHeroVitals(active,now)));
+  const restored=combatantFromBuild(build,{x:4,y:6});applyHeroVitalsToCombatant(restored,vitals);
+  expect(jumpSpellNetBonus(restored)).toBe(30);
+  for(let n=0;n<20;n++)tickActiveEffects(restored);
+  expect(jumpSpellNetBonus(restored)).toBe(10);
+  for(let n=0;n<20;n++)tickActiveEffects(restored);
+  expect(jumpSpellNetBonus(restored)).toBe(0);
+  expect(restored.preparedEntries!.filter(e=>e.spellId==="spell-jump").every(e=>e.spent)).toBe(true);
 });
 
 test("Salto: reload via HeroVitals, duração real, expiração não devolve slot ou altera PV",()=>{
