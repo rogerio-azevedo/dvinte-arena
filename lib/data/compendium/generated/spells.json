@@ -14026,6 +14026,89 @@
     }
   },
   {
+    "id": "draconic-polymorph",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "dvinte-variant",
+    "namePt": "Metamorfose Dracônica",
+    "nameEn": "Draconic Polymorph",
+    "aliases": [
+      "draconic polymorph",
+      "metamorfose dracônica",
+      "metamorfose draconica"
+    ],
+    "tags": [
+      "magia",
+      "transmutation",
+      "circulo-5",
+      "draconomicon",
+      "dvinte-variant"
+    ],
+    "source": {
+      "collection": "Suplemento D&D 3.5 — Draconomicon, p. 79 (regras mecânicas em texto próprio)",
+      "file": "scripts/compendium/parsers/spells.ts",
+      "anchor": "draconic-polymorph",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "non-ogl-supplement-mechanics",
+      "oglStatus": "mechanics-only-non-ogl"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Metamorfose pessoal com +8 FOR e +2 CON sobre os atributos médios da forma; limite de DV próprios e 20 DV.",
+    "descriptionPt": "Usa as regras de Metamorfose, salvo: a forma não pode exceder os DV do conjurador, nem 20 DV; soma +8 FOR e +2 CON à média da espécie assumida. É pessoal, verbal e pode ser dispensada. A forma não precisa ser um dragão. Aplicação no combate depende de homologação do motor.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "sheet"
+    ],
+    "relatedIds": [
+      "polymorph"
+    ],
+    "kind": "spell",
+    "school": "transmutation",
+    "descriptors": [],
+    "levelsByList": {
+      "wizard": 5,
+      "sorcerer": 5
+    },
+    "baseSpellId": "polymorph",
+    "components": {
+      "verbal": true,
+      "somatic": false,
+      "material": false,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "personal",
+      "baseFeet": 0,
+      "textPt": "Pessoal"
+    },
+    "targeting": {
+      "kind": "self",
+      "textPt": "Você"
+    },
+    "duration": {
+      "kind": "minutes",
+      "perLevel": true,
+      "dismissible": true,
+      "textPt": "1 minuto/nível (dispensável)"
+    },
+    "savingThrow": {
+      "save": "none",
+      "effect": "none",
+      "textPt": "Nenhum"
+    },
+    "spellResistance": {
+      "applies": false,
+      "textPt": "Não"
+    }
+  },
+  {
     "id": "dream",
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",

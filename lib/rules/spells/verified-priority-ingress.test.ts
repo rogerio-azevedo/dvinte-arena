@@ -59,10 +59,10 @@ test("forty-seven real QA paths earn only partial, exact modes and no further ca
   };
   expect([...PRIORITY_VERIFIED_SPELL_IDS].sort()).toEqual(Object.keys(expected).sort());
   const spells = getSpellShard();
-  expect(spells).toHaveLength(616);
+  expect(spells).toHaveLength(617);
   expect(spells.filter(s => s.support === "automated")).toHaveLength(61);
   expect(spells.filter(s => s.support === "partial")).toHaveLength(56);
-  expect(spells.filter(s => s.support === "reference")).toHaveLength(499);
+  expect(spells.filter(s => s.support === "reference")).toHaveLength(500);
   for (const [id, scopes] of Object.entries(expected)) {
     const entry = resolveCompendiumEntry(id,"spell");
     expect(entry.support,id).toBe("partial");

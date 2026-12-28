@@ -22,8 +22,8 @@ describe("API do Compêndio SRD 3.5 (/api/compendium)", () => {
     expect(res.status).toBe(200);
     const data = (await res.json()) as CompendiumSearchApiResponse;
     expect(data.items[0]?.id).toBe("fireball");
-    expect(data.meta?.totalEntries).toBe(2614);
-    expect(data.meta?.countsByKind.spell).toBe(616);
+    expect(data.meta?.totalEntries).toBe(2615);
+    expect(data.meta?.countsByKind.spell).toBe(617);
     expect(data.meta?.countsByKind["prestige-class"]).toBe(22);
     expect(data.meta?.countsByKind.monster).toBe(684);
 
@@ -166,13 +166,13 @@ describe("API do Compêndio SRD 3.5 (/api/compendium)", () => {
     const metaRes = await searchGet(makeReq("/api/compendium?kind=monster&includeMeta=1&pageSize=10"));
     expect(metaRes.status).toBe(200);
     const metaData = (await metaRes.json()) as CompendiumSearchApiResponse;
-    expect(metaData.meta?.bestiary?.total).toBe(684);
+    expect(metaData.meta?.bestiary?.total).toBe(685);
     expect(metaData.meta?.bestiary?.creatureTypes.length).toBeGreaterThanOrEqual(15);
     expect(metaData.meta?.bestiary?.sizes).toHaveLength(9);
     const tokenCounts = metaData.meta!.bestiary!.countsByToken;
-    expect(tokenCounts.unique + tokenCounts.generic + tokenCounts.missing).toBe(684);
+    expect(tokenCounts.unique + tokenCounts.generic + tokenCounts.missing).toBe(685);
     expect(tokenCounts.unique).toBe(684);
-    expect(tokenCounts.generic).toBe(0);
+    expect(tokenCounts.generic).toBe(1);
     expect(tokenCounts.missing).toBe(0);
 
     // Filtros combinados em todo o catálogo antes da paginação

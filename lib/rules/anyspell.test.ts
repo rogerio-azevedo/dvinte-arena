@@ -1031,3 +1031,35 @@ test.each([[50, "cave-troll", 29, 11], [25, "cave-troll", 29, 11], [50, "war-tro
   expect(fail).toBe(true);
   expect(pass).toBe(true);
 });
+
+test("Metamorfose Dracônica: compra arcana C5 e ritual Maior D6 real; efeito permanece manual", async () => {
+  const {proposeDraconicPolymorph}=await import("./spells/draconic-polymorph/contract");
+  const build=makeRamzaInspiredCleric13();
+  const bought=buyArcaneScroll(build,"draconic-polymorph",5,"draconic-scroll-fixture");
+  expect(build.goldCp).toBeDefined();
+  expect(bought.build.goldCp).toBe((build.goldCp??0)-112500);
+  expect(bought.build.inventoryInstances?.find(i=>i.instanceId===bought.instanceId)?.itemId).toBe("scroll-arcane-draconic-polymorph-cl9");
+  const input={spellId:"draconic-polymorph",sourceKind:"scroll" as const,sourceInstanceId:bought.instanceId};
+  expect(prepareAnyspellOnBuild(bought.build,{...input,domainSlotCircle:3}).ok).toBe(false);
+  const prepped=prepareAnyspellOnBuild(bought.build,{...input,domainSlotCircle:6});
+  if(!prepped.ok)throw Error(prepped.error);
+  expect(prepped.executable).toBe(false);
+  expect(prepped.preparation).toMatchObject({arcaneCircle:5,domainSlotCircle:6,hasSomaticComponent:false,isArcane:true,dmmEligible:false,casterLevel:13,requiresManualAdjudication:true});
+  expect(prepped.build.inventoryInstances?.find(i=>i.instanceId===bought.instanceId)?.charges).toBe(1);
+  const hero=combatantFromBuild(prepped.build,{x:3,y:5});
+  const entry=hero.preparedEntries?.find(e=>e.entryId==="prep:cleric:6:dom:anyspell-greater");
+  if(!entry)throw Error("Domínio 6 não encontrado");
+  expect(entry).toMatchObject({circle:6,domainRestricted:true,spellId:"draconic-polymorph",spent:false,executable:false});
+  const form={speciesId:"war-troll",racialHitDice:12,averagePhysical:{str:31,dex:16,con:29},polymorphEligibilityVerified:true};
+  const proposal={casterId:hero.id,targetId:hero.id,casterHitDice:13,casterLevel:13,entry,form};
+  expect(proposeDraconicPolymorph(proposal)).toMatchObject({physicalScores:{str:39,dex:16,con:31},durationRounds:130,durationSeconds:780,replacesPolymorph:true,grantsExtraordinaryQualities:false});
+  expect(proposeDraconicPolymorph({...proposal,casterHitDice:11})).toBeNull();
+  expect(proposeDraconicPolymorph({...proposal,casterHitDice:25,form:{...form,racialHitDice:21}})).toBeNull();
+  expect(proposeDraconicPolymorph({...proposal,targetId:"other"})).toBeNull();
+  expect(proposeDraconicPolymorph({...proposal,entry:{...entry,spent:true}})).toBeNull();
+  expect(proposeDraconicPolymorph({...proposal,entry:{...entry,viaAnyspell:undefined}})).toBeNull();
+  expect(proposeDraconicPolymorph({...proposal,form:{...form,polymorphEligibilityVerified:false}})).toBeNull();
+  let state=startCombat({seed:16,party:[hero],monsters:[makeTargetEnemy("orc",12,5)],map:OPEN_MAP});
+  state=advanceTo(state,hero.id);
+  expect(getLegalActions(state,hero.id).some(a=>a.preparedEntryId===entry.entryId)).toBe(false);
+});

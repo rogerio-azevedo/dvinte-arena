@@ -81,7 +81,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(manifest.crossRefErrors).toEqual([]);
     expect(manifest.shards).toHaveLength(17);
 
-    expect(entries.length).toBe(2614);
+    expect(entries.length).toBe(2615);
     expect(index).toHaveLength(entries.length);
     expect(new Set(entries.map((e) => e.id)).size).toBe(entries.length);
 
@@ -93,7 +93,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(getPotionShard()).toHaveLength(85);
     expect(getMagicItemShard()).toHaveLength(589);
     expect(getEquipmentAbilityShard()).toHaveLength(75);
-    expect(getSpellShard()).toHaveLength(616);
+    expect(getSpellShard()).toHaveLength(617);
     expect(getFeatShard()).toHaveLength(113);
     expect(getSkillShard()).toHaveLength(36);
     expect(getClassShard()).toHaveLength(13);
@@ -124,6 +124,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       "recitation",
       "vigor-mass-lesser",
       "vigorous-circle",
+      "draconic-polymorph",
       "spikes",
       "luminous-armor-greater",
       "anyspell",
@@ -374,9 +375,9 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     }
   });
 
-  test("616 magias cobrem SRD 0–9, 7 listas base, assassino/algoz, domínios core/variantes e suplementares", () => {
+  test("617 magias cobrem SRD 0–9, 7 listas base, assassino/algoz, domínios core/variantes e suplementares", () => {
     const spells = getSpellShard();
-    expect(spells).toHaveLength(616);
+    expect(spells).toHaveLength(617);
 
     // Todos os círculos 0..9 presentes
     for (let circle = 0; circle <= 9; circle += 1) {
@@ -402,7 +403,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       expect(hit.total).toBeGreaterThanOrEqual(9);
     }
 
-    // 117 magias recebem selo automated/partial; 56 parciais (inclui 47 das sete coortes prioritárias); 499 permanecem reference
+    // 117 magias recebem selo automated/partial; 56 parciais (inclui 47 das sete coortes prioritárias); 500 permanecem reference
     const supportedSpells = spells.filter((s) => s.support === "automated" || s.support === "partial");
     expect(supportedSpells).toHaveLength(117);
     expect(resolveCompendiumEntry("divine-favor", "spell").support).toBe("automated");

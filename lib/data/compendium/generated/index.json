@@ -22712,6 +22712,39 @@
     "rulesVersion": "srd-3.5-v1"
   },
   {
+    "id": "draconic-polymorph",
+    "kind": "spell",
+    "editionScope": "dvinte-variant",
+    "namePt": "Metamorfose Dracônica",
+    "nameEn": "Draconic Polymorph",
+    "aliases": [
+      "draconic polymorph",
+      "metamorfose dracônica",
+      "metamorfose draconica"
+    ],
+    "tags": [
+      "magia",
+      "transmutation",
+      "circulo-5",
+      "draconomicon",
+      "dvinte-variant"
+    ],
+    "summaryPt": "Metamorfose pessoal com +8 FOR e +2 CON sobre os atributos médios da forma; limite de DV próprios e 20 DV.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "sheet"
+    ],
+    "priceCp": null,
+    "priced": false,
+    "spellLevels": {
+      "wizard": 5,
+      "sorcerer": 5
+    },
+    "translationStatus": "reviewed-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
     "id": "dragon-disciple",
     "kind": "prestige-class",
     "editionScope": "core",
