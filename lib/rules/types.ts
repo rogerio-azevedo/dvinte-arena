@@ -1004,7 +1004,7 @@ export interface AttackSequenceSlot {
   /** Penalidade iterativa canônica do slot (0, -5, -10, -15). */
   penalty: number;
   /** Origem do golpe extra no motor SRD 3.5. */
-  origin: "bab" | "haste" | "rapid-shot" | "natural";
+  origin: "bab" | "haste" | "weapon-speed" | "rapid-shot" | "natural";
   /** ID do perfil de ataque associado ao slot. */
   attackId: string;
   /** Membro natural canônico quando `source === "natural-multiattack"`. */
@@ -1049,7 +1049,7 @@ export interface CombatAttackSequence {
 export interface AttackSequenceSlotPreview {
   index: number;
   penalty: number;
-  origin: "bab" | "haste" | "rapid-shot" | "natural";
+  origin: "bab" | "haste" | "weapon-speed" | "rapid-shot" | "natural";
   attackId: string;
   attackName: string;
   totalBonus: number;

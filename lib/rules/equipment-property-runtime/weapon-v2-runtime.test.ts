@@ -2,7 +2,7 @@ import {describe,expect,it} from "vitest";
 import {applyEconomyCommand} from "@/lib/server/economy";
 import {equipItemByInstance} from "@/lib/game/inventory";
 import {combatantFromBuild} from "@/lib/game/build-character";
-import {startCombat,applyAction,getLegalActions} from "@/lib/rules/combat/engine";
+import {startCombat,applyAction,getLegalActions,buildCanonicalAttackSequenceSlots,getAttackSequenceSummary} from "@/lib/rules/combat/engine";
 import {makeCombatant} from "@/lib/rules/combat/factory";
 import {applyTransformationToCombatant,revertTransformationOnCombatant} from "@/lib/rules/transformation";
 import {validWeaponV2Certificate,resolveWeaponV2Hit,buildWeaponV2Certificate} from "./weapon-v2-runtime";
@@ -270,5 +270,87 @@ describe("V3 conservação da confirmação e instância",()=>{
     const r=attack(f.state,f.actor,f.enemy);
     expect(packets(r)).toHaveLength(0);
     expect(r.log.filter(e=>e.type==="damage")).toHaveLength(1);
+  });
+});
+
+describe("Velocidade em arma forjada: sequência canônica",()=>{
+  const attackRolls=(state:CombatState,actorId:string)=>state.log.filter(ev=>["hit","miss"].includes(ev.type)&&ev.actorId===actorId&&ev.dice?.[0]?.sides===20);
+  const origins=(f:ReturnType<typeof fixture>)=>buildCanonicalAttackSequenceSlots(f.state,f.actor,f.actor.attacks[0]!).slots.map(s=>[s.origin,s.penalty]);
+  it("compõe 1 slot extra a BAB cheio, lote gasta a ação completa sem reabrir outro ataque",()=>{
+    const {build}=fixtureBuild("club",["ability-weap-speed"]);
+    const f=fixture(7001,build);
+    expect(origins(f)).toEqual([["bab",0],["weapon-speed",0],["bab",-5]]);
+    const full=attack(f.state,f.actor,f.enemy,"full-attack");
+    expect(attackRolls(full,f.actor.id)).toHaveLength(3);
+    expect(full.log.filter(e=>e.tag==="equipment-v3-weapon-speed")).toHaveLength(1);
+    expect(full.combatants.find(c=>c.id===f.actor.id)?.usedFullRound).toBe(true);
+    expect(getAttackSequenceSummary(full,full.combatants.find(c=>c.id===f.actor.id)!)).toBeNull();
+    expect(getLegalActions(full,f.actor.id).filter(a=>a.type==="attack"||a.type==="full-attack")).toHaveLength(0);
+  });
+  it("BAB baixo ganha ataque total; um ataque padrão após movimento não ganha golpe extra",()=>{
+    const {build}=fixtureBuild("club",["ability-weap-speed"]);
+    const f=fixture(7001,build); f.actor.bab=1;
+    expect(origins(f)).toEqual([["bab",0],["weapon-speed",0]]);
+    const full=attack(f.state,f.actor,f.enemy,"full-attack");
+    expect(attackRolls(full,f.actor.id)).toHaveLength(2);
+    const moved=fixture(7001,build); moved.actor.bab=1;moved.actor.usedMove=true;moved.actor.movedFeet=10;moved.actor.movedThisTurn=true;
+    expect(getLegalActions(moved.state,moved.actor.id).some(a=>a.type==="full-attack")).toBe(false);
+    const r=attack(moved.state,moved.actor,moved.enemy);
+    expect(attackRolls(r,moved.actor.id)).toHaveLength(1);
+    expect(getAttackSequenceSummary(r,r.combatants.find(c=>c.id===moved.actor.id)!)).toBeNull();
+  });
+  it.each(["extraAttack","extraMeleeAttack"] as const)("não acumula com efeito equivalente %s",(field)=>{
+    const {build}=fixtureBuild("club",["ability-weap-speed"]);
+    const f=fixture(7001,build);
+    f.actor.activeEffects=[{id:"haste-fixture",effectSpecId:"spell:haste",appliedRound:1,conditions:[],[field]:true}];
+    expect(origins(f)).toEqual([["bab",0],["haste",0],["bab",-5]]);
+    expect(attackRolls(attack(f.state,f.actor,f.enemy,"full-attack"),f.actor.id)).toHaveLength(3);
+  });
+  it("manual + serialização + conclusão em lote nunca duplica o slot de Velocidade",()=>{
+    const {build}=fixtureBuild("club",["ability-weap-speed"]);
+    const f=fixture(7001,build);
+    const step=attack(f.state,f.actor,f.enemy);
+    const owner=step.combatants.find(c=>c.id===f.actor.id)!;
+    expect(getAttackSequenceSummary(step,owner)?.remainingSlots.map(s=>s.origin)).toEqual(["weapon-speed","bab"]);
+    const restored=JSON.parse(JSON.stringify(step)) as CombatState;
+    const rActor=restored.combatants.find(c=>c.id===owner.id)!;
+    const rTarget=restored.combatants.find(c=>c.id===f.enemy.id)!;
+    const second=attack(restored,rActor,rTarget);
+    const sActor=second.combatants.find(c=>c.id===owner.id)!;
+    expect(getAttackSequenceSummary(second,sActor)?.remainingSlots.map(s=>s.origin)).toEqual(["bab"]);
+    const last=attack(second,sActor,second.combatants.find(c=>c.id===f.enemy.id)!,"full-attack");
+    expect(attackRolls(last,owner.id)).toHaveLength(3);
+    expect(last.log.filter(e=>e.tag==="equipment-v3-weapon-speed")).toHaveLength(1);
+    expect(getLegalActions(last,owner.id).some(a=>a.type==="attack"||a.type==="full-attack")).toBe(false);
+  });
+  it("Campo Antimagia durante a sequência elimina só slot Speed restante, não golpes iterativos",()=>{
+    const {build}=fixtureBuild("club",["ability-weap-speed"]);
+    const f=fixture(7001,build);
+    const step=attack(f.state,f.actor,f.enemy);
+    const owner=step.combatants.find(c=>c.id===f.actor.id)!;
+    owner.activeEffects=[{id:"amf",effectSpecId:"spell:antimagic-field",appliedRound:1,conditions:[],antimagicFieldRadiusFeet:10}];
+    expect(getAttackSequenceSummary(step,owner)?.remainingSlots.map(s=>s.origin)).toEqual(["bab"]);
+    const summary=getAttackSequenceSummary(step,owner)!;
+    expect(summary.completedCount).toBe(1);expect(summary.totalCount).toBe(2);
+    const last=attack(step,owner,step.combatants.find(c=>c.id===f.enemy.id)!,"full-attack");
+    expect(attackRolls(last,owner.id)).toHaveLength(2);
+    expect(getAttackSequenceSummary(last,last.combatants.find(c=>c.id===owner.id)!)).toBeNull();
+  });
+  it("instância inconsistente/antimagia inicial não criam slot adicional",()=>{
+    const {build}=fixtureBuild("club",["ability-weap-speed"]);
+    const f=fixture(7001,build);
+    const profile=f.actor.attacks[0]!;
+    profile.equipmentWeaponV2={...profile.equipmentWeaponV2!,instanceId:"inconsistente"};
+    expect(origins(f)).toEqual([["bab",0],["bab",-5]]);
+    const suppressed=fixture(7001,build);
+    suppressed.actor.activeEffects=[{id:"amf",effectSpecId:"spell:antimagic-field",appliedRound:1,conditions:[],antimagicFieldRadiusFeet:10}];
+    expect(origins(suppressed)).toEqual([["bab",0],["bab",-5]]);
+  });
+  it.each([true,"war-troll"] as const)("forma %s preserva arma fisicamente compatível",(form)=>{
+    const {build}=fixtureBuild("club",["ability-weap-speed"]);
+    const f=fixture(7001,build,{},form);
+    const slots=origins(f);
+    expect(slots.filter(([origin])=>origin==="weapon-speed")).toHaveLength(1);
+    expect(slots.find(([origin])=>origin==="weapon-speed")?.[1]).toBe(0);
   });
 });

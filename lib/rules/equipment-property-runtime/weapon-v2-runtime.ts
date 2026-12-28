@@ -6,11 +6,11 @@
 import type { InventoryItemInstance } from "@/lib/data/compendium/schema";
 import type { Alignment,AttackProfile,CharacterBuild,Combatant } from "../types";
 import { getCombatantEquipmentProfile,getWildShapeEquipmentState } from "../wild-shape-equipment";
-import { evaluateWeaponAttack,type AlignmentTag,type WeaponProperty } from "./weapon-v2";
+import { evaluateSpeedAttack,evaluateWeaponAttack,type AlignmentTag,type WeaponProperty } from "./weapon-v2";
 
 const LEGACY_IDS=["ability-weap-flaming","ability-weap-frost","ability-weap-shock","ability-weap-holy"] as const;
 const BURSTS=["ability-weap-flaming-burst","ability-weap-icy-burst","ability-weap-shocking-burst"] as const;
-const IDS=[...LEGACY_IDS,...BURSTS,"ability-weap-vorpal"] as const;
+const IDS=[...LEGACY_IDS,...BURSTS,"ability-weap-vorpal","ability-weap-speed"] as const;
 type RuntimePropertyId=typeof IDS[number];
 const isLegacyId=(id:string)=>LEGACY_IDS.some(value=>value===id);
 const isBurst=(id:string)=>BURSTS.some(value=>value===id);
@@ -75,6 +75,19 @@ export function validWeaponV2Certificate(actor:Combatant,attack:AttackProfile):E
     if(mask.polymorphCaveTrollFit&&mask.polymorphCaveTrollFit.weaponInstanceId!==cert.instanceId)return undefined;
   }
   return cert;
+}
+/** Canonical sequence creation/continuation owns the full-attack receipt. Never
+ * add this as a free strike in resolveAttack (standard, AoO, charge, cleave,
+ * whirlwind or each iterative strike). */
+export function hasCertifiedWeaponSpeed(actor:Combatant,attack:AttackProfile,equivalent:boolean,receiptId:string):boolean{
+  const cert=validWeaponV2Certificate(actor,attack);
+  if(cert?.version!=="equipped-melee-v3-confirmed-riders")return false;
+  return evaluateSpeedAttack({
+    weapon:{instanceId:cert.instanceId,activeEquipped:true,wielded:true,manufacturedMelee:true,
+      properties:cert.propertyIds.filter(id=>id==="ability-weap-speed").map(()=>({id:"speed"}))},
+    chosenAttackInstanceId:cert.instanceId,fullAttack:true,fullAttackReceiptId:receiptId,
+    equivalentExtraAttackAlreadyGranted:equivalent,
+  }).kind==="extra";
 }
 type CriticalEvidence = "confirmed"|"failed"|"not-confirmed";
 export function hasConfirmedWeaponRider(actor:Combatant,attack:AttackProfile,natural:number):boolean{
