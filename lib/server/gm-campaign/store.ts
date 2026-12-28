@@ -5469,6 +5469,42 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
         break;
       }
 
+      case "purge_request": {
+        // No threat/perception-dependent checks here: request is not a cast.
+        const unavailable=()=>new GmCampaignError("Pedido indisponível.",400);
+        if(isGm||sess.phase!=="combat"||!activeRunRow||activeRunRow.status!=="active"||!ownHero||ownHero.heroId!==cmd.actorId)throw unavailable();
+        const run=structuredClone(activeRunRow.data),actor=run.combat.combatants.find(c=>c.id===cmd.actorId&&c.ownerId===userId);
+        const entry=actor?.preparedEntries?.find(e=>e.entryId===cmd.preparedEntryId);
+        if(!entry||entry.spent||entry.spellId!=="invisibility-purge"||entry.circle!==3||entry.progressionId!=="cleric"||entry.domainRestricted||entry.viaAnyspell||entry.preparedMetamagic)throw unavailable();
+        if(run.purgeRequest?.revision===sess.revision)throw unavailable();
+        run.purgeRequest={requestId:randomUUID(),actorId:cmd.actorId,ownerUserId:userId,preparedEntryId:cmd.preparedEntryId,revision:sess.revision+1};
+        await tx.update(gmEncounterRun).set({data:run,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
+        break;
+      }
+      case "purge_decide": {
+        // Only GM receives failed private adjudication, never a player-facing threat oracle.
+        const unavailable=()=>new GmCampaignError("Pedido expirado ou conjuração indisponível; adjudique manualmente ou recuse.",400);
+        if(!isGm||sess.phase!=="combat"||!activeRunRow||activeRunRow.status!=="active")throw unavailable();
+        const run=structuredClone(activeRunRow.data),request=run.purgeRequest;
+        if(!request||request.requestId!==cmd.requestId||request.revision!==sess.revision)throw unavailable();
+        if(cmd.approve){
+          if(sess.scene.pendingCheckRequests?.length||activeDelegation||excludedHeroIdSet.has(request.actorId)||!effectiveHeroes.some(h=>h.heroId===request.actorId&&h.userId===request.ownerUserId))throw unavailable();
+          const leases=await loadActivePcLeasesForRunTx(tx,{campaignId,sessionId:sess.id,encounterRunId:activeRunRow.id},{forUpdate:true});
+          if(leases.some(l=>l.combatantId===request.actorId&&l.status==="active"&&l.expiresAtMs>nowMs))throw unavailable();
+          const actor=run.combat.combatants.find(c=>c.id===request.actorId&&c.ownerId===request.ownerUserId);if(!actor)throw unavailable();
+          const prevLogLen=run.combat.log.length;
+          try{run.combat=beginVerifiedInvisibilityPurgeSelfCast(run.combat,{actorId:actor.id,entryId:request.preparedEntryId,castId:request.requestId,authorizedHost:true});}catch{throw unavailable();}
+          delete run.purgeRequest;
+          const syncedRun=syncRunVisionMemory(run);
+          await tx.update(gmEncounterRun).set({data:syncedRun,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
+          await syncCombatHeroVitals(tx,campaignId,syncedRun,nowIso);
+          for(const ev of syncedRun.combat.log.slice(prevLogLen))await appendEvent(tx,{campaignId,sessionId,visibility:"public",kind:"combat",actorUserId:request.ownerUserId,summary:ev.message,payload:buildCombatRollEventPayload(ev,syncedRun.combat)});
+        }else{
+          delete run.purgeRequest;
+          await tx.update(gmEncounterRun).set({data:run,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
+        }
+        break;
+      }
       case "private_invisibility_purge_cast_self": {
         const unavailable=()=>new GmCampaignError("Conjuração indisponível para execução automática; consulte o Mestre.",400);
         if(authority!==privatePurgeAuthority||isGm||sess.phase!=="combat"||!activeRunRow||activeRunRow.status!=="active"||sess.scene.pendingCheckRequests?.length||!ownHero||ownHero.heroId!==cmd.actorId||activeDelegation||excludedHeroIdSet.has(cmd.actorId)||cmd.gmApprovedByUserId===userId)throw unavailable();

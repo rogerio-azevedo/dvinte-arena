@@ -48,7 +48,18 @@ describe.skipIf(!QA_DB)("Private Purga Mesa — disposable PG",()=>{
   // Even forged command typed on server cannot use the public ingress.
   await expect(store.executeGmSessionCommand(p.id,camp.id,session.sessionId,{...envelope,command:{...envelope.command,type:"private_invisibility_purge_cast_self"} as unknown as Command})).rejects.toThrow();
   expect(await combat()).toEqual(before);
-  const result=await cast(p.id);expect(await cast(p.id)).toEqual(result);const after=await combat(),aura=get(after,w).activeEffects!.find(e=>e.effectSpecId===`spell:${id}`)!;
+  // Real public owner request/GM decision, no caller-supplied approver.
+  const requestCommand:Command={type:"purge_request",actorId:w,preparedEntryId:entries[1]!.entryId};
+  await expect(command(q.id,requestCommand)).rejects.toThrow();
+  const ownerBefore=await snap(p.id);expect(ownerBefore.viewerRole).toBe("player");if(ownerBefore.viewerRole!=="player")throw Error("owner expected");expect(ownerBefore.purgePilot?.entries.map(e=>e.preparedEntryId)).toEqual(entries.map(e=>e.entryId));
+  await command(p.id,requestCommand);expect(await combat()).toEqual(before);
+  const gmView=await snap();if(gmView.viewerRole!=="gm")throw Error("GM expected");const pending=gmView.purgeRequest!;expect(pending).toBeTruthy();
+  const owner=await snap(p.id),peerView=await snap(q.id);if(owner.viewerRole!=="player"||peerView.viewerRole!=="player")throw Error("player expected");expect(owner.purgePilot?.pending).toBe(true);expect(peerView.purgePilot).toBeUndefined();expect(JSON.stringify(peerView)).not.toContain(pending.requestId);
+  await expect(command(p.id,{type:"purge_decide",requestId:pending.requestId,approve:true})).rejects.toThrow();
+  await command(gm.id,{type:"purge_decide",requestId:pending.requestId,approve:false});expect(await combat()).toEqual(before);
+  await command(p.id,requestCommand);const gm2=await snap();if(gm2.viewerRole!=="gm"||!gm2.purgeRequest)throw Error("request expected");
+  const decide={expectedRevision:gm2.revision,idempotencyKey:randomUUID(),command:{type:"purge_decide" as const,requestId:gm2.purgeRequest.requestId,approve:true}};
+  const result=await store.executeGmSessionCommand(gm.id,camp.id,session.sessionId,decide);expect(await store.executeGmSessionCommand(gm.id,camp.id,session.sessionId,decide)).toEqual(result);const after=await combat(),aura=get(after,w).activeEffects!.find(e=>e.effectSpecId===`spell:${id}`)!;
   expect(aura).toMatchObject({casterLevel:5,remainingSeconds:300,remainingRounds:50,sourceActorId:w,dispellable:true});expect(get(after,w).preparedEntries!.filter(e=>e.spellId===id&&e.spent).map(e=>e.entryId)).toEqual([entries[1]!.entryId]);
   expect(resolveInvisibilityTruth(after,get(after,near))).toMatchObject({raw:true,purge:true,effective:false});expect(resolveInvisibilityTruth(after,get(after,far))).toMatchObject({raw:true,purge:false,effective:true});
   for(const uid of [p.id,q.id]){const v=await snap(uid);expect(v.encounter!.combat.combatants.map(c=>c.id)).toContain(near);expect(v.encounter!.combat.combatants.map(c=>c.id)).not.toContain(far);}

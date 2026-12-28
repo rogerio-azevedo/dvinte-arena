@@ -371,6 +371,8 @@ export interface GmEncounterRunData {
   vision?: SessionVisionState;
   /** Private, host-only R4 metadata; NEVER serialize through viewer projections. */
   r4HostFacts?: R4PersistedHostFacts;
+  /** Private owner request; only the authenticated GM may decide. */
+  purgeRequest?: {requestId:string;actorId:string;ownerUserId:string;preparedEntryId:string;revision:number};
   r4CapturedOrigins?: readonly R4CapturedOrigin[];
 }
 
@@ -557,6 +559,7 @@ export interface PlayerSessionSnapshot extends GmSessionSnapshotBase {
   r4Pilot?:R4PlayerPilotView;
   /** Owner-only attempt options; never lists observers or results. */
   hideWardPilot?: { entries: { actorId:string; preparedEntryId:string }[] };
+  purgePilot?: {entries:{actorId:string;preparedEntryId:string}[];pending:boolean};
   ownedArtifacts?: PlayerOwnedArtifactView[];
   artifactRevelations?: PlayerArtifactRevelationView[];
   /** Somente pares mínimos `{ prestigeClassId, allowedAlignment }` ativos para o herói do próprio jogador. */
@@ -584,6 +587,7 @@ export interface PlayerSessionSnapshot extends GmSessionSnapshotBase {
 export interface GmSessionSnapshot extends GmSessionSnapshotBase {
   viewerRole: "gm";
   r4Pilot?:R4GmPilotView;
+  purgeRequest?: {requestId:string;actorName:string;preparedEntryId:string};
   privateNotes?: string;
   publishedEncounters: Array<{
     encounterId: string;
@@ -791,6 +795,8 @@ export type GmSessionCommand =
   | { type: "set_unit_control"; combatantId: string; control: GmUnitControl }
   | { type: "gm_intervene"; intervention: GmIntervention }
   | { type: "gm_set_r4_scene_facts"; facts:R4GmFactsInput }
+  | { type:"purge_request";actorId:string;preparedEntryId:string }
+  | { type:"purge_decide";requestId:string;approve:boolean }
   | { type:"hide_from_undead_cast_self";actorId:string;preparedEntryId:string }
   | { type:"r4_cast_prepared";actorId:string;preparedEntryId:string;spellId:"dictum" }
   | { type:"r4_cancel_cast" }

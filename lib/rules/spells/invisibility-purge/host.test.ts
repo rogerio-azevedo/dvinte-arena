@@ -5,11 +5,11 @@ import {beginVerifiedInvisibilityPurgeSelfCast,applyAction,getLegalActions,start
 import {makeCombatant} from "../../combat/factory";
 import {createInteractiveRollsState} from "../../interactive-rolls/core";
 import {resolveInvisibilityTruth} from "./runtime";
-import type {CombatState} from "../../types";
+import type {CharacterBuild, CombatState} from "../../types";
 const id="invisibility-purge",casterId="cleric",targetId="wolf";
 const get=(s:CombatState,id:string)=>s.combatants.find(c=>c.id===id)!;
 function fixture(){
- const build={...generateCharacter({classId:"cleric",level:8,seed:802,raceId:"human"}),id:casterId,name:"QA Clérigo",ownerId:"qa-owner",alignment:"NB",deityId:"pelor",domains:["domain:sun","domain:protection"],baseScores:{str:12,dex:12,con:14,int:12,wis:22,cha:14},spells:[],grimoire:{revision:1,preparedSpells:{"cleric:3":[id,id,"dispel-magic"]},domainPreparedSpells:{}}};
+ const build: CharacterBuild = {...generateCharacter({classId:"cleric",level:8,seed:802,raceId:"human"}),id:casterId,name:"QA Clérigo",ownerId:"qa-owner",alignment:"NB",deityId:"pelor",domains:["domain:sun","domain:protection"],baseScores:{str:12,dex:12,con:14,int:12,wis:22,cha:14},spells:[],grimoire:{revision:1,preparedSpells:{"cleric:3":[id,id,"dispel-magic"]},domainPreparedSpells:{}}};
  const caster=combatantFromBuild(build,{x:2,y:2});const target=makeCombatant({id:targetId,name:"QA Lobo",team:"monsters",kind:"monster",creatureType:"Animal",position:{x:6,y:2},hp:40,bab:3,abilities:{str:14,dex:12,con:12,int:2,wis:10,cha:6},attacks:[]});
  target.activeEffects=[{id:"invis",effectSpecId:"spell:invisibility-greater",appliedRound:1,remainingRounds:50,conditions:[],dispellable:true}];
  const state=startCombat({seed:802,party:[caster],monsters:[target],map:{width:18,height:12,walls:[]},rulesVersion:"checks-v3",endPolicy:"manual-gm"});state.turnIndex=state.initiative.findIndex(i=>i.id===casterId);state.interactiveRolls=createInteractiveRollsState({enabled:true,nowMs:1000},"combat");
@@ -32,7 +32,7 @@ test.each(["no authorization","wrong turn","wrong slot","already spent","wrong c
  if(reason==="wrong slot")f.request.entryId="missing";
  if(reason==="already spent")e.spent=true;
  if(reason==="wrong circle")e.circle=4;
- if(reason==="anyspell")e.viaAnyspell={entryId:e.entryId,progressionId:"cleric",anyspellSpellId:"anyspell",domainSlotCircle:3,arcaneSpellId:"shield",arcaneSpellNamePt:"Escudo",arcaneListId:"wizard",arcaneCircle:1,school:"abjuration",casterLevel:8,spellAbility:"wis",hasSomaticComponent:true,componentsLabelPt:"V/G",sourceKind:"gm-granted",sourceLabel:"QA",gmAuditNote:"Fixture",preparationMinutes:15,preparedAt:"2026-12-28T00:00:00Z",isArcane:true};
+ if(reason==="anyspell")e.viaAnyspell={entryId:e.entryId,progressionId:"cleric",anyspellSpellId:"anyspell",domainSlotCircle:3,arcaneSpellId:"shield",arcaneSpellNamePt:"Escudo",arcaneListId:"wizard",arcaneCircle:1,school:"abjuration",casterLevel:8,spellAbility:"wis",hasSomaticComponent:true,componentsLabelPt:"V/G",sourceKind:"gm-granted",sourceLabel:"QA",gmAuditNote:"Fixture",preparationMinutes:15,preparedAt:"2026-12-28T00:00:00Z",isArcane:true,dmmEligible:false,requiresManualAdjudication:false};
  if(reason==="domain")e.domainRestricted=true;
  if(reason==="standard spent")a.usedStandard=true;
  if(reason==="threatened"){const wolf=get(f.state,targetId);wolf.position={x:3,y:2};wolf.attacks=[{id:"bite",name:"Mordida",kind:"natural",damage:"1d6",damageType:"piercing",critRange:20,critMultiplier:2,rangeIncrement:0,reachFeet:5,attackBonus:0,damageBonus:0}];wolf.activeEffects=[];}
