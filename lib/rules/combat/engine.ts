@@ -3734,9 +3734,13 @@ function resolveAttack(
     forbidExtraAttacks?: boolean;
     grabIntent?: GrappleIntent;
     damageMode?: "lethal" | "nonlethal";
+    /** Internal spell host only. Ranged touch ends before weapon/damage/critical triggers. */
+    onNonDamagingRayHit?: () => void;
   } = {},
 ): void {
-  if (!isTargetableEnemy(target)||!canUseFleshrakerSecondary(state,attacker,attack.id,target.id)) return;
+  const spellHitOnly = Boolean(opts.onNonDamagingRayHit);
+  if (spellHitOnly && attack.kind !== "ranged-touch") throw new Error("Ataque mágico sem dano deve ser toque à distância");
+  if (!isTargetableEnemy(target)||(!spellHitOnly && !canUseFleshrakerSecondary(state,attacker,attack.id,target.id))) return;
   const ranged = attack.kind === "ranged" || attack.kind === "ranged-touch";
   const effectiveDamageMode: "lethal" | "nonlethal" =
     opts.damageMode ?? (attack.defaultNonlethal ? "nonlethal" : "lethal");
@@ -3830,9 +3834,9 @@ function resolveAttack(
   const charge = opts.charge ? 2 : 0;
   const bless = activeEffectAttackBonus(attacker, attack);
   const targetGlarePenalty = !ranged ? activeEffectMeleeAttackerPenalty(target) : 0;
-  const pointBlank = attack.kind === "ranged" && dist <= 30 && attacker.feats.includes("point-blank-shot") ? 1 : 0;
+  const pointBlank = (attack.kind === "ranged" || spellHitOnly) && dist <= 30 && attacker.feats.includes("point-blank-shot") ? 1 : 0;
   const favored =
-    attacker.favoredEnemy && creatureTypesMatch(attacker.favoredEnemy, target.creatureType) ? 2 : 0;
+    !spellHitOnly && attacker.favoredEnemy && creatureTypesMatch(attacker.favoredEnemy, target.creatureType) ? 2 : 0;
   const smite =
     attacker.smiteArmed && !ranged && smiteTarget(target) ? Math.max(0, abilityModifier(attacker.abilities.cha)) : 0;
   const power = !ranged && attack.kind !== "touch" ? powerAttackValue(attacker) : 0;
@@ -3897,7 +3901,7 @@ function resolveAttack(
   if (nonlethalPenalty) modifiers.push({ label: "não letal", value: nonlethalPenalty });
   if (solidFogMeleePenalty) modifiers.push({ label: "Névoa Sólida", value: solidFogMeleePenalty });
   if (invisibleAttackBonus) modifiers.push({ label: "atacante invisível", value: invisibleAttackBonus });
-  recordFleshrakerSecondaryAttempt(state,attacker,attack,target);
+  if (!spellHitOnly) recordFleshrakerSecondaryAttempt(state,attacker,attack,target);
   const d20 = rollD20(rng);
   const total = d20 + attackBonus;
   const touch = attack.kind === "touch" || attack.kind === "ranged-touch";
@@ -4064,6 +4068,13 @@ function resolveAttack(
         : `${label}: d% ${pctRoll} > ${concealment}% — ${attacker.name} supera a camuflagem.`,
     });
     if (missedByConcealment) return;
+  }
+
+  // No damage, damage-dependent riders, critical confirmations or extra attacks.
+  // A "hit" event emitted before concealment alone is NOT proof of delivery.
+  if (opts.onNonDamagingRayHit) {
+    opts.onNonDamagingRayHit();
+    return;
   }
 
   let multiplier = 1;
@@ -4650,6 +4661,26 @@ function resolveAttack(
   }
 
   checkEnd(state);
+}
+
+/** Trusted host primitive for a non-damaging ranged-touch spell. Never an
+ * action ingress: no slot/turn mutation here; its caller owns cast authorization,
+ * exact occurrence, perception and the P3 continuation lifecycle. */
+export function resolveNonDamagingSpellRay(
+  state: CombatState, casterId: string, targetId: string,
+  spell: {id:string;name:string}, rangeFeet: number, rng: Rng,
+): boolean {
+  const caster = state.combatants.find(c => c.id === casterId);
+  const target = state.combatants.find(c => c.id === targetId);
+  if (!caster || !target || caster.id === target.id || !canAct(caster) || !isTargetableEnemy(target) ||
+      !Number.isFinite(rangeFeet) || rangeFeet <= 0 || combatDistanceFeet(state, caster, target) > rangeFeet ||
+      !hasCombatantLineOfEffect(state, caster, target) || combatCoverBonus(state, caster, target, {melee:false}) >= 99) return false;
+  let struck = false;
+  resolveAttack(state, caster, target, {
+    id: spell.id, name: spell.name, kind: "ranged-touch", damage: "1d1-1", damageType: "magic",
+    critRange: 20, critMultiplier: 1, rangeIncrement: rangeFeet, reachFeet: rangeFeet, attackBonus: 0, damageBonus: 0,
+  }, rng, {skipProvoke:true, onNonDamagingRayHit: () => { struck = true; }});
+  return struck;
 }
 
 function foeDown(target: Combatant): boolean {
