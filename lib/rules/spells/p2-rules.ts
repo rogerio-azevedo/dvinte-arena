@@ -1,3 +1,4 @@
+import { hasActiveMajorCloak } from "../equipment-property-runtime/major-cloak-runtime";
 import { abilityModifier, SIZE_AC_MOD } from "../character";
 import { hasCondition } from "../conditions";
 import { distanceFeet, inBounds, keyOf } from "../grid";
@@ -485,7 +486,7 @@ export interface P2ConcealmentResult {
  * - Piscar / Blink (50% padrão; 20% se atacante vê invisível OU golpe de energia/etéreo; 0% se ambos!)
  */
 export function computeP2SpellConcealment(
-  state: Pick<CombatState, "map" | "combatants" | "round" | "zones">,
+  state: Pick<CombatState, "map" | "combatants" | "round" | "zones"> & Partial<Pick<CombatState,"initiative"|"turnIndex"|"roundItemContext">>,
   attacker: Combatant,
   target: Combatant,
   opts: {
@@ -511,14 +512,16 @@ export function computeP2SpellConcealment(
   );
   const attackerBlinded = hasCondition(attacker, "blinded");
   const targetHasEffects = Boolean(target.activeEffects?.length);
-  if (!attackerBlinded && !hasFogZone && !targetHasEffects) {
+  const targetCloak=Boolean(state.roundItemContext&&state.initiative&&typeof state.turnIndex==="number"&&
+    hasActiveMajorCloak({...state,initiative:state.initiative,turnIndex:state.turnIndex},target));
+  if (!attackerBlinded && !hasFogZone && !targetHasEffects && !targetCloak) {
     return best;
   }
 
   const attackerBlindsight = Boolean(opts.attackerHasBlindsight);
   const attackerSeesTrue = hasActiveTrueSeeing(state, attacker, target);
   const attackerSeesInvis = attackerSeesTrue || hasActiveSeeInvisibility(state, attacker, target);
-  const targetSuppressed = targetHasEffects ? visionMagicSuppressedAt(state, target) : false;
+  const targetSuppressed = (targetHasEffects || targetCloak) ? visionMagicSuppressedAt(state, target) : false;
 
   // 1. Atacante cego (50%, salvo Visão às Cegas no alcance)
   if (attackerBlinded && !attackerBlindsight) {
@@ -566,6 +569,8 @@ export function computeP2SpellConcealment(
 
   // 4. Nublar (20%) e Deslocamento (50%) — ilusões anuladas por Visão da Verdade ou Visão às Cegas, NÃO por Ver o Invisível
   if (!targetSuppressed && !attackerSeesTrue && !attackerBlindsight && !hasCondition(attacker, "blinded")) {
+    if(targetCloak) take({percent:50,sourceLabelPt:"Deslocamento (50%)",
+      fromIllusion:true,fromBlink:false,fromFog:false});
     for (const eff of target.activeEffects ?? []) {
       if (!isVisionEffectActive(eff)) continue;
       if (eff.effectSpecId === "spell:displacement" || eff.concealmentPercent === 50) {

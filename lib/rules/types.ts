@@ -1251,6 +1251,7 @@ export type CombatActionType =
   | "face"
   | "swap-weapon"
   | "use-item"
+  | "major-cloak-command"
   | "grapple-start"
   | "grapple-pin"
   | "grapple-hog-tie"
@@ -2131,6 +2132,8 @@ export interface CombatState {
   dragonshapePersistence?: import("./armor-dragonshape/types").DragonshapePersistenceCapabilities;
   /** Relógio autoritativo de jogo (`restEpoch`, `day`, `elapsedSeconds`) para o ledger da Armadura da Forma Dracônica. */
   dragonshapeClock?: import("./armor-dragonshape/types").DragonshapeGameClockSnapshot;
+  /** Explicit host-provided durable day ledger; never initialized by combat entry. */
+  roundItemContext?: import("./equipment-property-runtime/major-cloak-runtime").RoundItemCombatContext;
 }
 
 export type GearKey =

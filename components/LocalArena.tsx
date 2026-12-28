@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { ArenaClient } from "./ArenaClient";
+import { createLocalRoundContext,continueLocalRoundContext,commitLocalRoundContext,restoreLocalRoundContext,stripLocalRoundContext,LOCAL_ROUND_ITEM_JOURNAL } from "@/lib/game/local-round-items";
 import { CharacterAvatar } from "./CharacterAvatar";
 import {
   AnyspellDomainSlotCard,
@@ -137,6 +138,23 @@ function monstersActing(combat: CombatState | null): boolean {
   return actor.team === "monsters" && canAct(actor);
 }
 
+type LocalRoundMode = "new-isolated" | "carry-isolated" | "disabled";
+function trainingRoundContext(mode:LocalRoundMode,party:CharacterBuild[],previous:CombatState|null){
+  if(mode==="disabled"||typeof window==="undefined")return undefined;
+  try {
+    const storage=window.sessionStorage;
+    const encounterId=window.crypto.randomUUID();
+    return mode==="new-isolated"
+      ? createLocalRoundContext(party,storage,window.crypto.randomUUID(),encounterId)
+      : continueLocalRoundContext(previous?.roundItemContext,storage,encounterId);
+  } catch {return undefined;}
+}
+function commitLocalCombat(previous:CombatState,next:CombatState):CombatState{
+  if(!previous.roundItemContext&&!next.roundItemContext)return next;
+  try{return commitLocalRoundContext(previous,next,window.sessionStorage);}
+  catch{return stripLocalRoundContext(previous);}
+}
+
 function nextCombatSeed(): number {
   return Date.now() % 100000;
 }
@@ -213,7 +231,8 @@ export function LocalArena() {
         if (raw) {
           const parsed = JSON.parse(raw) as PersistedLocalArenaRun;
           if (parsed?.combat && parsed.combat.status === "active" && Array.isArray(parsed.builds)) {
-            const exp = expireArenaPendingRolls(parsed.combat, currentTimestampMs());
+            const restored=restoreLocalRoundContext(parsed.combat,window.sessionStorage,Boolean(parsed.runIsSandbox||parsed.tacticalMode));
+            const exp = expireArenaPendingRolls(restored, currentTimestampMs());
             setBuilds(parsed.builds);
             setCompanions(parsed.companions ?? []);
             setStage(parsed.stage ?? 1);
@@ -223,7 +242,7 @@ export function LocalArena() {
             setScenarioId(parsed.scenarioId ?? null);
             setRunIsSandbox(Boolean(parsed.runIsSandbox));
             setActiveSandboxRefs(parsed.activeSandboxRefs ?? []);
-            setCombat(exp.changed ? exp.combat : parsed.combat);
+            setCombat(exp.changed ? commitLocalCombat(restored,exp.combat) : restored);
           }
         }
       } catch {
@@ -381,6 +400,7 @@ export function LocalArena() {
     if (typeof window !== "undefined") {
       try {
         window.sessionStorage.removeItem(LOCAL_ARENA_SESSION_KEY);
+        window.sessionStorage.removeItem(LOCAL_ROUND_ITEM_JOURNAL);
       } catch {
         // ignore
       }
@@ -415,6 +435,7 @@ export function LocalArena() {
     nextStage = 1,
     party = builds,
     partyCompanions: AnimalCompanionRecord[] = companions,
+    roundMode:LocalRoundMode="disabled",
   ) {
     const seed = nextCombatSeed();
     const preparedParty = applyLocalDragonshapeTrainingFamiliarity(
@@ -434,6 +455,7 @@ export function LocalArena() {
       },
       dragonshapePersistence: LOCAL_ARENA_DRAGONSHAPE_PERSISTENCE,
       dragonshapeClock: { restEpoch: 1, day: 1, elapsedSeconds: 0 },
+      roundItemContext:trainingRoundContext(roundMode,preparedParty,combat),
     });
     setStage(nextStage);
     setTitle(started.title);
@@ -456,7 +478,7 @@ export function LocalArena() {
         setBuilds(activePreloadedSandbox.builds);
         setCompanions(activePreloadedSandbox.companions);
         setDamageHistory({});
-        start(1, activePreloadedSandbox.builds, activePreloadedSandbox.companions);
+        start(1, activePreloadedSandbox.builds, activePreloadedSandbox.companions,"new-isolated");
         return;
       }
       setLoadingSandbox(true);
@@ -469,7 +491,7 @@ export function LocalArena() {
         setBuilds(snapshot.builds);
         setCompanions(snapCompanions);
         setDamageHistory({});
-        start(1, snapshot.builds, snapCompanions);
+        start(1, snapshot.builds, snapCompanions,"new-isolated");
       } catch (err) {
         setError(
           err instanceof Error
@@ -600,6 +622,7 @@ export function LocalArena() {
         },
         dragonshapePersistence: LOCAL_ARENA_DRAGONSHAPE_PERSISTENCE,
         dragonshapeClock: { restEpoch: 1, day: 1, elapsedSeconds: 0 },
+        roundItemContext:trainingRoundContext(retryParty?"carry-isolated":"new-isolated",preparedParty,combat),
       });
       setRunIsSandbox(nextSandbox);
       setBuilds(party);
@@ -638,7 +661,7 @@ export function LocalArena() {
         if (scenarioId) {
           await startTactical(scenarioId, fresh.builds, freshCompanions);
         } else {
-          start(1, fresh.builds, freshCompanions);
+          start(1, fresh.builds, freshCompanions,"carry-isolated");
         }
       } catch (err) {
         setError(
@@ -668,12 +691,12 @@ export function LocalArena() {
       action.type === "resolve-rolls-batch";
     if (busy && !reacting) return;
     try {
-      setCombat(
+      setCombat(commitLocalCombat(combat,
         applyPlayerAction(combat, action, {
           autoMonsters: false,
           rollResolutionSource: "manual",
           nowMs: Date.now(),
-        }),
+        })),
       );
       setError(null);
     } catch (err) {
@@ -685,7 +708,7 @@ export function LocalArena() {
     setCombat((current) => {
       if (!current) return current;
       const expired = expireArenaPendingRolls(current, Date.now());
-      return expired.changed ? expired.combat : current;
+      return expired.changed ? commitLocalCombat(current,expired.combat) : current;
     });
   }
 
@@ -713,7 +736,7 @@ export function LocalArena() {
     const timer = window.setTimeout(() => {
       setCombat((current) =>
         current === combat && monstersActing(current)
-          ? stepMonsterAction(current, { aooMode: "prompt" })
+          ? commitLocalCombat(current,stepMonsterAction(current, { aooMode: "prompt" }))
           : current,
       );
     }, delay);
@@ -815,7 +838,7 @@ export function LocalArena() {
         ),
       ),
     );
-    start(stage + 1, carryDragonshapeChargesToBuilds(builds, combat), companions);
+    start(stage + 1, carryDragonshapeChargesToBuilds(builds, combat), companions,runIsSandbox?"carry-isolated":"disabled");
   }
 
   if (!combat && trainingSetupOpen) {
