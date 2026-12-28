@@ -707,7 +707,7 @@ function computeLegalActionsForViewer(
   const actor = currentActor(combat);
   if (controllableActorIds) {
     if (!controllableActorIds.has(actor.id)) return [];
-    return getLegalActions(effectiveCombat, actor.id);
+    return getLegalActions(effectiveCombat, actor.id).filter(a=>viewerRole==="gm"||a.spellId!=="enervation");
   }
   if (viewerRole === "gm") {
     if (actor.team === "party" && actor.ownerId) {

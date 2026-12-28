@@ -14,7 +14,7 @@ interface Cast {
  readonly kind:"living"|"undead"|"immune";readonly hitDiceCount?:number;readonly castRound:number;readonly sourceHiddenFromTarget:boolean;
 }
 type Stage="ray"|"sr"|"amount"|"settled";
-interface Continuation {readonly version:"enervation-v1";readonly cast:Cast;readonly stage:Stage;readonly critConfirmed:boolean;readonly resolvedRollIds:readonly string[]}
+export interface EnervationContinuation {readonly version:"enervation-v1";readonly cast:Cast;readonly stage:Stage;readonly critConfirmed:boolean;readonly resolvedRollIds:readonly string[]}
 export interface TemporaryNegativeLevel {
  readonly id:string;readonly castActionId:string;readonly sourceActorId:string;readonly targetId:string;
  readonly casterLevel:number;readonly remainingSeconds:number;readonly durationSeconds:number;
@@ -22,18 +22,18 @@ export interface TemporaryNegativeLevel {
 }
 export function prepareEnervation(state:CombatState,request:{
  casterId:string;targetId:string;entryId:string;castActionId:string;sourceActionVerified:boolean;
- targetPerceived:boolean;sourceHiddenFromTarget:boolean;
-}):Continuation|null{
+ targetPerceived:boolean;sourceHiddenFromTarget:boolean;paidOccurrence?:boolean;
+}):EnervationContinuation|null{
  if(!request.castActionId||!request.sourceActionVerified||!request.targetPerceived||state.status!=="active"||
    state.endPolicy!=="manual-gm"||!state.interactiveRolls?.enabled||
    hasPendingCombatResolution(state)||hasBlockingPendingRolls(state)||state.initiative[state.turnIndex]?.id!==request.casterId)return null;
  const caster=state.combatants.find(c=>c.id===request.casterId),target=state.combatants.find(c=>c.id===request.targetId);
- if(!caster||!target||caster.id===target.id||!canAct(caster)||caster.usedStandard||
+ if(!caster||!target||caster.id===target.id||!canAct(caster)||(!request.paidOccurrence&&caster.usedStandard)||
    hasCondition(target,"dead")||target.hp<=0||hasAntimagicSuppressionAt(state,caster)||(caster.arcaneSpellFailurePercent??0)>0)return null;
  const p=caster.casterProgressions?.find(p=>p.listId==="wizard"&&p.caster==="arcane"&&p.casting==="prepared");
  const e=caster.preparedEntries?.find(e=>e.entryId===request.entryId);
  if(!p||p.maxUnlockedCircle<4||!Number.isSafeInteger(p.casterLevel)||p.casterLevel<1||
-   !e||e.spent||e.spellId!=="enervation"||e.progressionId!=="wizard"||e.circle!==4||
+   !e||Boolean(e.spent)!==Boolean(request.paidOccurrence)||e.spellId!=="enervation"||e.progressionId!=="wizard"||e.circle!==4||
    e.domainRestricted||e.viaAnyspell||e.preparedMetamagic||(effectiveAbilityScoreFast(caster,p.spellAbility)??0)<14)return null;
  const cl=Math.max(1,p.casterLevel-activeNegativeLevels(caster));
  if(combatDistanceFeet(state,caster,target)>25+5*Math.floor(cl/2)||!hasCombatantLineOfEffect(state,caster,target))return null;
@@ -51,10 +51,10 @@ type Proof={castActionId:string;rollId:string;verifiedByHost:boolean}&(
  {kind:"sr";passed:boolean}|{kind:"amount";face:number});
 /** Sealed host continuation. No HP damage, no save, only confirmed ray crit
  * doubles negative levels, not the undead special benefit. No RNG or debit. */
-export function advanceEnervation(c:Continuation,proof:Proof){
+export function advanceEnervation(c:EnervationContinuation,proof:Proof){
  if(c.version!=="enervation-v1"||c.stage==="settled"||proof.kind!==c.stage||!proof.verifiedByHost||
    proof.castActionId!==c.cast.castActionId||!proof.rollId||c.resolvedRollIds.includes(proof.rollId))return null;
- const next=(stage:Stage,crit=c.critConfirmed):Continuation=>({...structuredClone(c),stage,critConfirmed:crit,resolvedRollIds:[...c.resolvedRollIds,proof.rollId]});
+ const next=(stage:Stage,crit=c.critConfirmed):EnervationContinuation=>({...structuredClone(c),stage,critConfirmed:crit,resolvedRollIds:[...c.resolvedRollIds,proof.rollId]});
  if(proof.kind==="ray"){
    if(proof.attackKind!=="ranged-touch"||proof.hpDamage!==0||!proof.passed&&proof.critConfirmed)return null;
    if(!proof.passed)return {continuation:next("settled"),outcome:"miss" as const};

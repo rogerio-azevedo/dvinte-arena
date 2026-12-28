@@ -503,6 +503,7 @@ export function resolveP1bRestorationEffect(input: {
     const prevNeg = activeNegativeLevels(target);
     if (prevNeg > 0) {
       target.negativeLevels = 0;
+      target.activeEffects=target.activeEffects?.filter(e=>e.effectSpecId!=="spell:enervation");
       syncNegativeLevelHpShift(target);
       summaryParts.push(`dissipa ${prevNeg} nível(is) negativo(s)`);
     }
@@ -563,6 +564,7 @@ export function resolveP1bRestorationEffect(input: {
     const prevNeg = activeNegativeLevels(target);
     if (prevNeg > 0) {
       target.negativeLevels = 0;
+      target.activeEffects=target.activeEffects?.filter(e=>e.effectSpecId!=="spell:enervation");
       syncNegativeLevelHpShift(target);
       summaryParts.push(`dissipa ${prevNeg} nível(is) negativo(s)`);
     }

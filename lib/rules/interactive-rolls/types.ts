@@ -160,6 +160,7 @@ export type RollContinuation =
   | import("../spells/instant-death").InstantDeathSaveContinuation
   | import("../spells/p7-control/ray-exhaustion-host").RayHostContinuation
   | import("../spells/p7-control/touch-idiocy-host").IdiocyHostContinuation
+  | import("../spells/p7-control/enervation-host").EnervationHostContinuation
   | {kind:"r4-host-phase";actionId:string;phaseId:string}
   | {
       kind: "initiative-entry";

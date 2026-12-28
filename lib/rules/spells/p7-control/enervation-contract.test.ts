@@ -34,7 +34,7 @@ function levels():TemporaryNegativeLevel[]{
 }
 test("SRD C4 wizard/sorc, instant, close ray, RM no TR, Consulta and no legal CTA",()=>{
  expect(resolveCompendiumEntry("enervation","spell")).toMatchObject({support:"reference",levelsByList:{wizard:4,sorcerer:4},range:{kind:"close"},duration:{kind:"instantaneous"},savingThrow:{save:"none"},spellResistance:{applies:true}});
- expect(isSpellRuntimeExecutable("enervation")).toBe(false);
+ expect(isSpellRuntimeExecutable("enervation")).toBe(true); // private GM pilot only; generic owner CTA denied
  const f=fixture();expect(getLegalActions(f.state,"caster").some(a=>a.spellId==="enervation")).toBe(false);
  const before=structuredClone(f.state);
  expect(prepare(f).cast).toMatchObject({slotCircle:4,nativeCircle:4,entryId:f.entry.entryId,cl:16,hitDiceCount:9});

@@ -703,14 +703,14 @@ export function filterLegalActionsByPerception(
 ): CombatAction[] {
   if (perception.visibilityPolicy === "gm_tactical") {
     return legalActions.filter(
-      (action) => action.type !== "convert-cleric-cure" && action.type !== "convert-cleric-inflict",
+      (action) => action.type !== "convert-cleric-cure" && action.type !== "convert-cleric-inflict" && action.spellId!=="enervation",
     );
   }
   return legalActions.filter((action) => {
     if (action.type === "convert-cleric-cure" || action.type === "convert-cleric-inflict") return false; // MCP ainda não aceita origem exata de preparo.
     // Destruição parcial de mortos-vivos depende da lista completa de candidatos.
     // Não permita que o botão sem targetId sinalize presença/força de criatura oculta.
-    if (action.type === "turn-undead" || action.type === "greater-turn-undead") return false;
+    if (action.type === "turn-undead" || action.type === "greater-turn-undead" || action.spellId==="enervation") return false;
     if (action.targetId && action.targetId !== actorId) {
       if (!perception.perceivedCombatantIds.has(action.targetId)) {
         return false;
