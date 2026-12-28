@@ -780,7 +780,7 @@ describe("Metamorfose Dracônica + Troll de Guerra + Equipamento Compatível (Fa
       type: "resolve-roll",
       actorId: livingFoe.id,
       rollRequestId: pendingSave!.id,
-      expectedRollVersion: afterP3Hit!.interactiveRolls!.revision,
+      expectedRollVersion: pendingSave!.version,
     });
     expect(resolvedP3.combatants.find((c) => c.id === livingFoe.id)!.conditions).toContain("dazed");
   });
