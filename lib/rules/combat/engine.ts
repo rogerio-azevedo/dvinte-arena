@@ -29,6 +29,7 @@ import { effectiveSpellCasterLevel } from "./spell-cast-metrics";
 import { getWildShapeEquipmentState } from "../wild-shape-equipment";
 import { weaponAlignmentNegativeLevels } from "../negative-levels";
 import { executeWeaponElementCommand,reconcileWeaponAlignmentInCombat,weaponElementCommandOptions } from "../equipment-property-runtime/weapon-lifecycle";
+import { activeWeaponV7,applyWounding,applyThunderingDeafness,canThunderingDeafen,sonicBlocked,weaponMaximumRangeFeet,distanceAttackPenalty,isDistanceScoped } from "../equipment-property-runtime/weapon-v7-riders";
 import { hasCertifiedWeaponSpeed, hasConfirmedWeaponRider, resolveCertifiedWeaponBane, resolveWeaponV2Hit, validWeaponV2Certificate, vorpalOutcome } from "../equipment-property-runtime/weapon-v2-runtime";
 import { majorCloakCommandOptions,executeMajorCloakCommand,tickMajorCloakAtOwnerTurn,suspendMajorCloakIfIncompatible } from "../equipment-property-runtime/major-cloak-runtime";
 import {
@@ -3934,6 +3935,9 @@ function resolveAttack(
   }
   faceToward(attacker, target.position);
   const dist = combatDistanceFeet(state, attacker, target);
+  if (ranged && isDistanceScoped(attack) && dist > weaponMaximumRangeFeet(attacker,attack,state)) {
+    log(state,{type:"miss",actorId:attacker.id,targetId:target.id,message:`${attacker.name} está fora do alcance máximo da arma.`});return;
+  }
   if (!ranged && !canCombatantMeleeReach(state,attacker,target,attackReachFeet)) {
     log(state, {
       type: "miss",
@@ -3988,6 +3992,8 @@ function resolveAttack(
   const higherGround = combatantHigherGroundBonus(state.map, attacker, target, attack.kind);
   const charge = opts.charge ? 2 : 0;
   const suppressWeaponRiders = Boolean(attack.equipmentWeaponV2)&&(hasAntimagicSuppressionAt(state,attacker)||hasAntimagicSuppressionAt(state,target));
+  const weaponV7 = !spellHitOnly ? activeWeaponV7(attacker,attack,target,state) : undefined;
+  const distancePenalty = distanceAttackPenalty(attacker,attack,state,dist);
   const baneDelta = !spellHitOnly&&!suppressWeaponRiders&&attack.equipmentWeaponV2?.baneDesignation ? resolveCertifiedWeaponBane(attacker,attack,target) : 0;
   const baneAttack = baneDelta ? {...attack,enhancementBonus:(attack.enhancementBonus??0)+baneDelta} : attack;
   const bless = activeEffectAttackBonus(attacker, baneAttack);
@@ -4014,7 +4020,7 @@ function resolveAttack(
     effectiveBab(attacker) + negativeLevelPenalty +
     ability +
     sizeMod +
-    attack.attackBonus + baneDelta +
+    attack.attackBonus + baneDelta + distancePenalty +
     flank +
     higherGround +
     charge +
@@ -4044,6 +4050,7 @@ function resolveAttack(
     charge,
     bless,
   });
+  if(distancePenalty)modifiers.push({label:"incremento de distância",value:distancePenalty});
   if (baneDelta) modifiers.push({label:"Inimigo Predileto (arma)",value:baneDelta});
   if (negativeLevelPenalty) modifiers.push({label:"níveis negativos",value:negativeLevelPenalty});
   if (targetGlarePenalty) modifiers.push({ label: "brilho (Armadura Luminosa)", value: targetGlarePenalty });
@@ -4242,7 +4249,7 @@ function resolveAttack(
 
   let multiplier = 1;
   let weaponConfirmation: "confirmed"|"failed"|"not-confirmed" = "not-confirmed";
-  const independentWeaponConfirmation = !suppressWeaponRiders&&hasConfirmedWeaponRider(attacker,attack,d20);
+  const independentWeaponConfirmation = !!weaponV7?.propertyIds.includes("ability-weap-thundering") || (!suppressWeaponRiders&&hasConfirmedWeaponRider(attacker,attack,d20));
   if (threat) {
     const critImmunity = isImmuneToCriticalHits(target);
     if (critImmunity.immune) {
@@ -4581,6 +4588,40 @@ function resolveAttack(
       ...(drLabel ? { drLabel } : {}),
       message: damageText({ name: target.name, amount: damage, dealt, drLabel, hp: listedHp(target) }),
     });
+  }
+
+  if(weaponV7?.propertyIds.includes("ability-weap-wounding")&&!nonlethal){
+    const before=[...(target.activeEffects??[])],hpBefore=target.hp;
+    const outcome=applyWounding(target,dealt);
+    if(outcome?.applied){
+      log(state,{type:"ability-damage",tag:"equipment-v7-wounding",actorId:attacker.id,targetId:target.id,total:1,message:`Sanguinária: ${target.name} sofre 1 dano CON (CON ${outcome.remainingScore}, PV máximos ${target.maxHp}).`});
+      if(hasCondition(target,"dead")){
+        revertTransformationIfDead(state,target);
+        revertSizeGrowthEffectsOnCombatant(state,target,before);
+        target.hp=Math.min(-10,target.hp);syncVitalConditions(target);
+        reconcileShieldOtherLinks(state,ev=>log(state,ev));
+        for(const unit of releaseEngulfedBy(state,target.id))log(state,{type:"condition-end",targetId:unit.id,message:`${unit.name} se liberta após a queda de ${target.name}.`});
+        cleanupInvalidHolds(state);
+      }
+      if(target.pendingSpellCast&&!canAct(target))cancelPendingSpellCast(state,target,"incapacitado por Sanguinária");
+      noteDown(state,target,hpBefore);
+    }
+  }
+  if(weaponV7?.propertyIds.includes("ability-weap-thundering")&&weaponConfirmation==="confirmed"&&!hasCondition(target,"dead")&&!sonicBlocked(state,target)){
+    const rolled=rollDice(rng,`${weaponV7.critMultiplier-1}d8`);
+    const sonicDealt=hurt(state,target,rolled.total,{damageType:"sonic",ignoreDr:true});
+    log(state,{type:"damage",tag:"equipment-v7-thundering",actorId:attacker.id,targetId:target.id,dice:diceFromRolls(8,rolled.rolls),total:rolled.total,dealt:sonicDealt,message:damageText({name:target.name,amount:sonicDealt,source:"Trovejante (sônico)",hp:listedHp(target)})});
+    if(canThunderingDeafen(state,target)){
+      const ctx:SaveContext={source:"ability",sourceLabel:"Trovejante"};
+      if(state.interactiveRolls?.enabled&&shouldPromptInteractiveRollForCombatant(state,target)){
+        const bd=effectiveSaveBreakdown(target,"fort",ctx),banner=saveBannerText("fort","Trovejante","ability");
+        enqueuePendingRoll(state.interactiveRolls,{kind:"save",subkind:"fort",actor:target,dieSides:20,bonus:bd.total,modifiers:bd.modifiers,dc:14,saveType:"fort",visibility:"owner-and-gm",sourceActorId:attacker.id,sourceActorName:attacker.name,sourceRef:"equipment-v7-thundering",title:banner.title,narrative:banner.narrative,tooltip:banner.tooltip,nowMs:activeActionOptions?.nowMs,continuation:{kind:"equipment-v7-thundering-save",casterId:attacker.id,targetId:target.id,rulesVersion:effectiveRulesVersion(state)}});
+      }else{
+        const res=resolveSavingThrow(rng,target,"fort",14,ctx,{actorId:attacker.id,naturalAuto:true,rulesVersion:effectiveRulesVersion(state),dynamic:true});
+        log(state,{type:"save",tag:"equipment-v7-thundering-save",actorId:attacker.id,targetId:target.id,saveType:"fort",dice:res.outcome.dice,dc:14,total:res.total,check:res.outcome,message:`Trovejante: Fortitude ${res.total} contra CD 14 — ${res.passed?"resiste":"falhou"}.`});
+        if(!res.passed&&!res.immune&&applyThunderingDeafness(state,target,attacker.id))log(state,{type:"condition",tag:"deafened",targetId:target.id,message:`${target.name} sofre surdez permanente (Trovejante).`});
+      }
+    }
   }
 
   // Dano elemental adicional da ficha/encantamento (ex.: Flamejante +1d6 fogo, ácido da Gelatina Ocre):
@@ -5438,7 +5479,7 @@ function resolveBatchOrRemainingFullAttack(
       activeSeq.cursor = activeSeq.source==="weapon-iterative"?slot.index+1:activeSeq.cursor+1;
       activeSeq.revision += 1;
       if(resolvedAttack.equipmentWeaponV8&&hasCondition(actor,"disabled"))break;
-      if(state.interactiveRolls?.pending.some(r=>r.status==="pending"&&r.continuation.kind==="weapon-disruption-save"))break;
+      if(state.interactiveRolls?.pending.some(r=>r.status==="pending"&&(r.continuation.kind==="weapon-disruption-save"||r.continuation.kind==="equipment-v7-thundering-save")))break;
     }
 
     const stillRemaining =
@@ -5565,7 +5606,7 @@ function resolveBatchOrRemainingFullAttack(
     seq.cursor = seq.source==="weapon-iterative"?slot.index+1:seq.cursor+1;
     seq.revision += 1;
     if(resolvedAttack.equipmentWeaponV8&&hasCondition(actor,"disabled"))break;
-    if(state.interactiveRolls?.pending.some(r=>r.status==="pending"&&r.continuation.kind==="weapon-disruption-save"))break;
+    if(state.interactiveRolls?.pending.some(r=>r.status==="pending"&&(r.continuation.kind==="weapon-disruption-save"||r.continuation.kind==="equipment-v7-thundering-save")))break;
   }
 
   const stillRemaining =
@@ -5588,7 +5629,7 @@ function resolveBatchOrRemainingFullAttack(
     clearAttackSequence(actor);
   } else {
     // Alvo caiu antes do fim do lote: mantém golpes remanescentes sem redirecionar automaticamente!
-    const committed = seq.revision >= 2 || Boolean(seq.style) || Boolean(state.interactiveRolls?.pending.some(r=>r.status==="pending"&&r.continuation.kind==="weapon-disruption-save"));
+    const committed = seq.revision >= 2 || Boolean(seq.style) || Boolean(state.interactiveRolls?.pending.some(r=>r.status==="pending"&&(r.continuation.kind==="weapon-disruption-save"||r.continuation.kind==="equipment-v7-thundering-save")));
     seq.committed = committed;
     seq.pausedAfterTargetDown = true;
     if (committed) {
@@ -10850,9 +10891,8 @@ export function canUseAttackWhileProne(actor: Combatant, attack: AttackProfile):
   return isCrossbowAttack(attack);
 }
 
-function rangedReachFeet(attack: AttackProfile): number {
-  const maxRange = attack.rangeIncrement * 5 || 50;
-  return Math.max(maxRange, attack.rangeIncrement * 10);
+function rangedReachFeet(actor:Combatant,attack: AttackProfile,state:CombatState): number {
+  return weaponMaximumRangeFeet(actor,attack,state);
 }
 
 function sees(
@@ -13178,7 +13218,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       for (const enemy of enemies) {
         const ranged = isRangedAttack(attack);
         if (ranged) {
-          if (combatDistanceFeet(state, actor, enemy) > rangedReachFeet(attack)) continue;
+          if (combatDistanceFeet(state, actor, enemy) > rangedReachFeet(actor,attack,state)) continue;
           if (attack.kind === "ranged" && doesRangedLineCrossSolidFog(state, actor.position, enemy.position)) {
             continue;
           }
@@ -13654,7 +13694,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       const ranged = isRangedAttack(attack);
       for (const enemy of enemies) {
         if (ranged) {
-          if (combatDistanceFeet(state, actor, enemy) > rangedReachFeet(attack)) continue;
+          if (combatDistanceFeet(state, actor, enemy) > rangedReachFeet(actor,attack,state)) continue;
           if (attack.kind === "ranged" && doesRangedLineCrossSolidFog(state, actor.position, enemy.position)) {
             continue;
           }
@@ -13899,7 +13939,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         if (!canUseAttackWhileProne(actor, attack)) continue;
         const ranged = isRangedAttack(attack);
         if (ranged) {
-          if (combatDistanceFeet(state, actor, enemy) > rangedReachFeet(attack)) continue;
+          if (combatDistanceFeet(state, actor, enemy) > rangedReachFeet(actor,attack,state)) continue;
           if (attack.kind === "ranged" && doesRangedLineCrossSolidFog(state, actor.position, enemy.position)) {
             continue;
           }
@@ -14208,7 +14248,7 @@ export function getAttackOverlay(
     if (!canUseAttackWhileProne(actor, attack)) continue;
     if (globallyGrappled && !(attack.kind === "natural" || attack.light || attack.unarmed)) continue;
     const rangedAttack = isRangedAttack(attack);
-    const reach = rangedAttack ? rangedReachFeet(attack) : effectiveAttackReachFeet(actor, attack);
+    const reach = rangedAttack ? rangedReachFeet(actor,attack,state) : effectiveAttackReachFeet(actor, attack);
     const actorElev = combatantElevationFeet(state.map, actor);
     for (const pos of squaresWithin(state, actor.position, reach, rangedAttack, actor.size, !rangedAttack, actorElev)) {
       const key = keyOf(pos);

@@ -488,6 +488,7 @@ export interface EquippedItemRuntimeSnapshot {
   /** Outras propriedades não protegidas pela propriedade Wild (ex.: Soulfire em armadura). */
   nonWildSpecialLabelsPt: string[];
   /** Exact bound weapon composition, independent from legacy projected equivalent bonus. */
+  weaponV7Evidence?: {enhancement:number;propertyIds:string[];baseId:string;canonicalItemId:string;kind:"melee"|"ranged";rangeIncrement:number;critMultiplier:number;};
   weaponV2Evidence?: {enhancement:number;propertyIds:string[];baneDesignation?:BaneDesignation;baseId?:string;canonicalItemId?:string;};
   /** Actual wondrous item instance bound to its expected body slot. */
   roundItemEvidence?: "cloak-of-displacement-major";
@@ -1230,6 +1231,9 @@ export function buildCombatantEquipmentProfile(
           typeof inst.composition?.enhancement==="number"
         ? {weaponV2Evidence:{enhancement:inst.composition.enhancement,propertyIds:[...(inst.composition.specialAbilityIds??[])],...(inst.composition.baneDesignation?{baneDesignation:inst.composition.baneDesignation}:{}),baseId:inst.composition.baseId,canonicalItemId:inst.itemId}}
         : {}),
+      ...(inst?.boundSlot==="weapon" && inst.quantity===1 && inst.composition && inst.resolved?.weaponStats &&
+          (inst.itemId===reconciled.weaponId || inst.instanceId===reconciled.weaponId)
+        ? {weaponV7Evidence:{enhancement:inst.composition.enhancement,propertyIds:[...(inst.composition.specialAbilityIds??[])],baseId:inst.composition.baseId,canonicalItemId:inst.itemId,kind:inst.resolved.weaponStats.kind,rangeIncrement:inst.resolved.weaponStats.rangeIncrement,critMultiplier:inst.resolved.weaponStats.critMultiplier}} : {}),
       itemId: reconciled.weaponId,
       namePt: loadout.weaponLabel,
       hasWildProperty: false,

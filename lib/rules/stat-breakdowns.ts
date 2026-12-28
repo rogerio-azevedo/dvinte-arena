@@ -1,3 +1,4 @@
+import { weaponRangeIncrement } from "./equipment-property-runtime/weapon-v7-riders";
 import { reconcileTemporaryHpSources } from "./temporary-hp";
 import { effectiveBab } from "./base-attack";
 import {
@@ -1823,7 +1824,7 @@ export function effectiveAttackProfileBreakdown(
     critMultiplier: attack.critMultiplier,
     critContributions,
     reachFeet: effectiveAttackReachFeet(actor, attack),
-    rangeIncrement: attack.rangeIncrement,
+    rangeIncrement: weaponRangeIncrement(actor,attack),
   };
 }
 

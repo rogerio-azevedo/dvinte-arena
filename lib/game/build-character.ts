@@ -1,6 +1,7 @@
 import { buildWeaponV8Certificate } from "@/lib/rules/equipment-property-runtime/weapon-v8-riders";
 import { isPersonal } from "@/lib/minis/personal";
 import { WEAPON_PROPERTY_RUNTIME_VERSION } from "@/lib/rules/equipment-property-runtime/weapon-property-state";
+import { buildWeaponV7Certificate } from "@/lib/rules/equipment-property-runtime/weapon-v7-riders";
 import { buildWeaponV2Certificate, exactPrimaryWeaponInstance } from "@/lib/rules/equipment-property-runtime/weapon-v2-runtime";
 import { domainSpellCircle, findDomainSpellCircle } from "./domain-spells";
 import { metamagicSlotAdjustment, validateDurationMetamagic } from "@/lib/rules/spells/metamagic";
@@ -1095,6 +1096,7 @@ function attackFromItem(build: CharacterBuild, itemId: string): {
   const { race, weapon } = summary;
   const damage = race.size === "small" ? weapon.damageSmall : weapon.damageMedium;
   const special = weaponSpecialAbilitiesForItem(focused, itemId);
+  const equipmentWeaponV7 = buildWeaponV7Certificate(focused,itemId,weapon.kind);
   const equipmentWeaponV2 = buildWeaponV2Certificate(focused, itemId, weapon.kind);
   const equipmentWeaponV8 = buildWeaponV8Certificate(focused, itemId, weapon.kind, weapon.damageType);
   const physicalInstance = exactPrimaryWeaponInstance(focused, itemId);
@@ -1130,6 +1132,7 @@ function attackFromItem(build: CharacterBuild, itemId: string): {
         ? { woodenWeapon: isWoodenMeleeWeapon(focused, itemId, weapon.id) }
         : {}),
       ...(special.extraDamage ? { extraDamage: special.extraDamage } : {}),
+      ...(equipmentWeaponV7 ? {equipmentWeaponV7} : {}),
       ...(equipmentWeaponV2 ? {equipmentWeaponV2} : {}),
       ...(equipmentWeaponV8 ? {equipmentWeaponV8} : {}),
       ...(physicalInstance?.composition && weapon.kind === "melee" ? {equipmentPhysicalInstanceId:physicalInstance.instanceId} : {}),

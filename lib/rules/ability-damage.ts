@@ -107,7 +107,7 @@ export function syncConHpFromAbilityShift(target: Combatant): { hpDelta: number;
     clearTemporaryHp(target);
     return { hpDelta: 0, diedFromCon: true };
   }
-  const hd = Math.max(1, Math.floor(target.level || 1));
+  const hd = Math.max(1, Math.floor(target.hitDiceCount || target.level || 1));
   const modDelta = conDamageDrainModDelta(target);
   const desiredHpDelta = modDelta * hd;
   const prevApplied = target.conHpDeltaApplied ?? 0;

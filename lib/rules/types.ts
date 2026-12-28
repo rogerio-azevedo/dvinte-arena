@@ -1154,6 +1154,7 @@ export interface AttackProfile {
   extraDamage?: ExtraDamageSpec;
   /** Snapshot certificado de propriedades melee por instancia. */
   equipmentWeaponV2?: import("./equipment-property-runtime/weapon-v2-runtime").EquipmentWeaponV2Certificate;
+  equipmentWeaponV7?: import("./equipment-property-runtime/weapon-v7-riders").EquipmentWeaponV7Certificate;
   /** Certificado independente Vicious / Disruption. */
   equipmentWeaponV8?: import("./equipment-property-runtime/weapon-v8-riders").EquipmentWeaponV8Certificate;
   /** Arma natural/desarmada para fins de agarrar. */
