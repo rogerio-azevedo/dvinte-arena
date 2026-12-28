@@ -4,6 +4,8 @@ import {describe,expect,test,vi} from "vitest";
 import {generateCharacter} from "@/lib/game/generate-character";
 import {companionCombatantId} from "@/lib/rules/companions";
 import type {CharacterBuild} from "@/lib/rules/types";
+import {equipItem} from "@/lib/game/inventory";
+import {listHeroOutOfCombatOptions} from "@/lib/campaign/out-of-combat";
 import {currentActor,getLegalActions} from "@/lib/rules/combat/engine";
 import {immunityReasonForSave} from "@/lib/rules/checks";
 import {confirmDynamicCampNight,openDynamicCamp,updateDynamicCampPlan} from "@/lib/campaign/dynamic-camp";
@@ -18,8 +20,32 @@ describe.skipIf(!url)("Story companion ward private Mímico — real disposable 
   const {db}=await import("@/lib/db/client"),schema=await import("@/lib/db/schema"),store=await import("./store"),rules=await import("./rules"),companionStore=await import("../companions/store");
   const a=randomUUID(),b=randomUUID(),emailA=a+"@example.invalid";
   await db.insert(schema.user).values([{id:a,name:"Druida Ward Mímico QA",email:emailA},{id:b,name:"Peer QA",email:b+"@example.invalid"}]);
-  const caster:CharacterBuild={...generateCharacter({classId:"druid",level:13,seed:1303}),id:randomUUID(),ownerId:a,name:"Druida Ward Mímico QA",alignment:"NB",classes:[{classId:"druid",level:13}],feats:["natural-spell","toughness","iron-will","combat-casting","dodge"],grimoire:{revision:1,preparedSpells:{"druid:3":["neutralize-poison","neutralize-poison"]}}};
-  const ally:CharacterBuild={...generateCharacter({classId:"fighter",level:13,seed:1301}),id:randomUUID(),ownerId:b,name:"Observador QA"};
+  const {applyEconomyCommand}=await import("../economy");
+  // Real catalog-priced, legal starting loadouts within level-13 wealth.
+  // The pure economy/forging/equip path builds these synthetic characters
+  // before inserting them. No mid-campaign resource grants.
+  function outfit(build:CharacterBuild,forges:Array<[string,number]>,gear:string[],potions:number){
+    let current={...build,goldCp:10_900_000};
+    for(const [baseId,enhancement] of forges){
+      const bought=applyEconomyCommand(current,{action:"compose-buy",baseId,enhancement,masterwork:true,specialAbilityIds:[]});
+      if(!bought.ok)throw Error("QA forge "+baseId+": "+bought.error);
+      const equipped=equipItem(bought.build,bought.ledgerEntry!.itemId);
+      if(!equipped.ok)throw Error("QA equip "+baseId+": "+equipped.error);
+      current={...equipped.build,goldCp:equipped.build.goldCp!};
+    }
+    for(const itemId of gear){
+      const bought=applyEconomyCommand(current,{action:"buy",itemId,quantity:1});
+      if(!bought.ok)throw Error("QA buy "+itemId+": "+bought.error);
+      const equipped=equipItem(bought.build,itemId);
+      if(!equipped.ok)throw Error("QA equip "+itemId+": "+equipped.error);
+      current={...equipped.build,goldCp:equipped.build.goldCp!};
+    }
+    const bought=applyEconomyCommand(current,{action:"buy",itemId:"potion-cure-serious",quantity:potions});
+    if(!bought.ok)throw Error("QA potions: "+bought.error);
+    expect(bought.build.goldCp).toBeGreaterThanOrEqual(0);return bought.build;
+  }
+  const caster=outfit({...generateCharacter({classId:"druid",level:13,seed:1303,raceId:"human",pointBuyBudget:32,weaponId:"scimitar",armorId:"armor-hide",shieldId:"shield-heavy-wooden"}),id:randomUUID(),ownerId:a,name:"Druida Ward Mímico QA",alignment:"NB",classes:[{classId:"druid",level:13}],feats:["natural-spell","toughness","iron-will","combat-casting","dodge"],grimoire:{revision:1,preparedSpells:{"druid:1":["cure-light-wounds","cure-light-wounds"],"druid:2":["barkskin","barkskin"],"druid:3":["neutralize-poison","neutralize-poison","cure-moderate-wounds"],"druid:4":["cure-serious-wounds","cure-serious-wounds"],"druid:5":["cure-critical-wounds","cure-critical-wounds"],"druid:7":["heal"]}}},[["scimitar",2],["armor-hide",3],["shield-heavy-wooden",3]],["belt-giant-strength-4","periapt-wisdom-4","cloak-resistance-3","ring-protection-2","boots-striding"],12);
+  const ally=outfit({...generateCharacter({classId:"fighter",level:13,seed:1301,raceId:"human",pointBuyBudget:32,weaponId:"greatsword",armorId:"full-plate",shieldId:null}),id:randomUUID(),ownerId:b,name:"Observador QA",feats:["weapon-focus","weapon-specialization","greater-weapon-focus","greater-weapon-specialization","improved-critical","power-attack","cleave","great-cleave","improved-initiative","iron-will","great-fortitude","toughness"],weaponFocusId:"greatsword"},[["greatsword",3],["full-plate",3]],["belt-giant-strength-6","amulet-health-4","cloak-resistance-3","ring-protection-2"],10);
   await db.insert(schema.character).values([caster,ally].map(c=>({id:c.id,ownerId:c.ownerId!,name:c.name,raceId:c.raceId,classId:c.classId,level:c.level,xp:c.xp,build:c})));
   const source=await companionStore.createCompanionForOwner({actor:{userId:a,email:emailA,role:"player"},ownerContext:"character",ownerEntityId:caster.id,ownerUserId:a,ownerBuild:caster,name:"Dino Ward Mímico QA",speciesId:"fleshraker",knownTricks:["attack","attack-all","defend","flank","heel","stay"],bonusTricks:["come","down"],feats:["improved-initiative"]});
   const global=async()=>Promise.all([db.select().from(schema.character).where(eq(schema.character.id,caster.id)),db.select().from(schema.heroCompanion).where(eq(schema.heroCompanion.id,source.record.id))]);const original=await global();
@@ -60,13 +86,34 @@ describe.skipIf(!url)("Story companion ward private Mímico — real disposable 
       const nearest=enemies.sort((x,y)=>Math.hypot(x.position.x-unit.position.x,x.position.y-unit.position.y)-Math.hypot(y.position.x-unit.position.x,y.position.y-unit.position.y))[0];
       const distance=(p:{x:number;y:number})=>nearest?Math.hypot(p.x-nearest.position.x,p.y-nearest.position.y):0;
       const toward=legal.filter(x=>x.type==="move"&&x.destination&&distance(x.destination)<distance(unit.position)).sort((x,y)=>distance(x.destination!)-distance(y.destination!))[0];
-      const action=legal.find(x=>x.type==="aoo")??legal.find(x=>x.type==="full-attack")??legal.find(x=>x.type==="attack"&&x.damageMode!=="nonlethal")??legal.find(x=>x.type==="charge")??legal.find(x=>x.type==="grapple-escape")??toward??legal.find(x=>x.type==="end-turn");
+      const injured=current.combatants.filter(c=>c.team==="party"&&c.hp>0&&c.hp/c.maxHp<0.45).sort((x,y)=>x.hp/x.maxHp-y.hp/y.maxHp);
+      const heal=legal.find(x=>(x.type==="cast"||x.type==="use-item")&&x.targetId&&injured.some(c=>c.id===x.targetId)&&(["heal","cure-critical-wounds","cure-serious-wounds","cure-moderate-wounds"].includes(x.spellId??"")||x.itemId==="potion-cure-serious"));
+      const action=heal??legal.find(x=>x.type==="aoo")??legal.find(x=>x.type==="full-attack")??legal.find(x=>x.type==="attack"&&x.damageMode!=="nonlethal")??legal.find(x=>x.type==="charge")??legal.find(x=>x.type==="grapple-escape")??toward??legal.find(x=>x.type==="end-turn");
       expect(action,label+": legal action").toBeDefined();
       await exec(unit.ownerId!,{type:"act",action:action!});
     }
     throw Error(label+": exceeded 300 legal turns");
   }
+  async function healParty(){
+    for(let i=0;i<24;i++){
+      const save=await full(),options=listHeroOutOfCombatOptions(save,owner.id);
+      if(!options?.canActNow)break;
+      const injured=options.targets.filter(t=>!t.dead&&t.maxHp-t.hp>=12).sort((x,y)=>(y.maxHp-y.hp)-(x.maxHp-x.hp));
+      if(!injured.length)break;
+      const spell=options.spells.filter(x=>x.category==="cure"&&x.preparedEntryId).find(x=>injured.some(t=>x.eligibleTargetIds.includes(t.id)));
+      if(spell){
+        const target=injured.find(t=>spell.eligibleTargetIds.includes(t.id))!;
+        await exec(a,{type:"prepare-action",action:{kind:"cast",actorId:owner.id,targetId:target.id,spellId:spell.spellId,preparedEntryId:spell.preparedEntryId}});
+        continue;
+      }
+      const potion=options.consumables.find(x=>x.itemId==="potion-cure-serious"&&injured.some(t=>x.eligibleTargetIds.includes(t.id)));
+      if(!potion)break;
+      const target=injured.find(t=>potion.eligibleTargetIds.includes(t.id))!;
+      await exec(a,{type:"prepare-action",action:{kind:"use-item",actorId:owner.id,targetId:target.id,itemId:potion.itemId,consumableInstanceId:potion.consumableInstanceId}});
+    }
+  }
   async function rest(){
+    await healParty();
     const before=await full(),now=new Date().toISOString();
     const patch={retreatedToSafety:true,watchHeroIds:[],includeSpellPreparation:true};
     let seed:number|undefined;
@@ -86,6 +133,7 @@ describe.skipIf(!url)("Story companion ward private Mímico — real disposable 
     await exec(a,{type:"dcamp-confirm"});
     expect((await raw()).snapshot.progress.dynamicCamp?.phase).toBe("quiet_resolved");
     await exec(a,{type:"dcamp-close"});
+    await healParty();
   }
   const chapterIds=["ch01-estrada-da-clareira","ch02-moinho-abandonado","ch03-minas-de-cobre","ch04-cripta-sem-descanso","ch05-ponte-dos-exilados"];
   chapterIds[0]=initial.activeChapterId;
