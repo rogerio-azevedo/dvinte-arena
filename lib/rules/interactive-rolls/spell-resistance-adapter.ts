@@ -1,3 +1,4 @@
+import {instantDeathImmunity} from "../spells/instant-death";
 import type {
   Ability,
   CombatAction,
@@ -187,6 +188,11 @@ export function collectInteractiveSpellSrPlan(
       : undefined;
 
   switch (effect.kind) {
+    case "instant-death":{
+      // Never depend on secret hit-point threshold; resolve resistance first.
+      if(focusFromAction&&!instantDeathImmunity(state,focusFromAction,effect.mechanic))recordTarget(focusFromAction,true);
+      break;
+    }
     case "magic-missile": {
       const target = focusFromAction;
       if (target && !ctx.hasMagicMissileShield(target)) {

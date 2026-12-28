@@ -1,5 +1,6 @@
 import { getLegacySpellFromCompendium } from "@/lib/data/compendium/adapters";
 import { resolveCompendiumEntry } from "@/lib/data/compendium/query";
+import {INSTANT_DEATH_SPELLS} from "./instant-death-catalog";
 import type { SupportLevel } from "@/lib/data/compendium/schema";
 import {
   canonicalizeSpellId,
@@ -386,6 +387,7 @@ export const SPELLS: SpellDef[] = [
     classes: ["cleric"], levelsByList: { cleric: 7, druid: 9, "domain:healing": 7 },
     components: { verbal: true, somatic: true, material: false },
   },
+  ...INSTANT_DEATH_SPELLS,
   ...P7_CATALOG_SPELL_DEFS.filter((def) => (P7_CONTROL_RUNTIME_SPELL_IDS as readonly string[]).includes(def.id)).map((def) => ({...def, name: resolveCompendiumEntry(def.id, "spell").namePt})),
 ];
 

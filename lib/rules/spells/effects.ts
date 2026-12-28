@@ -221,6 +221,7 @@ export type SpellEffectFamily =
       maxCasterBonus: number;
       spreadFeet: number;
     }
+  | {kind:"instant-death";mechanic:"finger-of-death"|"power-word-kill"}
   | { kind: "p7-waves"; effectId: string; label: string }
   | {
       kind: "control";
@@ -825,6 +826,8 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
       saveBonus: 3,
     },
   },
+  "finger-of-death":{kind:"instant-death",mechanic:"finger-of-death"},
+  "power-word-kill":{kind:"instant-death",mechanic:"power-word-kill"},
   "vigorous-circle": {
     kind:"buff",effectId:"spell:vigorous-circle",label:"Círculo Vigoroso",
     baseRoundsPlusPerCl:{base:10,maxRounds:40},maxAlliesDivisor:2,allySpreadFeet:30,fastHealing:3,

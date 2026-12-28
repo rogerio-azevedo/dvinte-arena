@@ -12,6 +12,7 @@ import { P1A_SPELL_IDS } from "./p1a-catalog";
 import { P1B_SPELL_IDS } from "./p1b-catalog";
 import { P2_SPELL_IDS } from "./p2-catalog";
 import { R2_INFLICT_MASS_IDS } from "./r2-damage/types";
+import {INSTANT_DEATH_SPELL_IDS,isInstantDeathSpellId} from "./instant-death-catalog";
 import { P7_CONTROL_RUNTIME_SPELL_IDS } from "./p7-control/runtime-ids";
 import { P6_DAMAGE_RUNTIME_SPELL_IDS } from "./p6-damage/types";
 import { P6_BUFFS_RUNTIME_SPELL_IDS } from "./p6-mass-buffs/types";
@@ -63,6 +64,7 @@ export const RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
   ...P6_BUFFS_RUNTIME_SPELL_IDS,
   ...P6_DEFENSE_RUNTIME_SPELL_IDS,
   ...P7_CONTROL_RUNTIME_SPELL_IDS,
+  ...INSTANT_DEATH_SPELL_IDS,
   "vigorous-circle",
   "regenerate",
   "find-traps",
@@ -232,7 +234,7 @@ export const P0_ALL_RUNTIME_SPELL_IDS: readonly string[] = [
       !P6_DAMAGE_SET.has(id) &&
       !P6_BUFFS_SET.has(id) &&
       !P6_DEFENSE_SET.has(id) &&
-      !P7_CONTROL_SET.has(id) && id !== "vigorous-circle" && id !== "regenerate" && id !== "find-traps" && id !== "expeditious-retreat" && id !== "false-life" && id !== "daze-monster" && id !== "power-word-blind" && id !== "power-word-stun",
+      !P7_CONTROL_SET.has(id) && !isInstantDeathSpellId(id) && id !== "vigorous-circle" && id !== "regenerate" && id !== "find-traps" && id !== "expeditious-retreat" && id !== "false-life" && id !== "daze-monster" && id !== "power-word-blind" && id !== "power-word-stun",
   ),
   ...VISION_RUNTIME_SPELL_IDS,
   "polymorph",

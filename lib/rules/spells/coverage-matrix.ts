@@ -297,6 +297,8 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
     "P2 runtime: Pessoal, 1 rodada/NC; 50% falha defensiva (20% contra Ver o Invisível/Visão da Verdade ou energia/force; 0% ambos), 50% falha em magias direcionadas (exceto energia/abjuração), metade dano de área/queda, +2 ataque negando DES, 20% falha em ataques/magias próprios e 3/4 de velocidade; atravessar paredes sólidas e combate no Plano Etéreo ficam ao Mestre.",
   "waves-of-fatigue":
     "P7 runtime: cone 9 m, energia negativa, RM sem TR, afeta todos exceto conjurador, vivos vulneráveis; aplica fadiga instantânea não dissipável sem elevar fadigado a exausto. Recuperação por descanso/cura. Consulta até QA real.",
+  "finger-of-death":"Morte instantânea ou 3d6+NC (máx. +25) em Fortitude bem-sucedida, RM e proteção contra morte. Motor comum com P3; Consulta até QA real dos hosts.",
+  "power-word-kill":"Limiar de PV atuais validado somente na resolução após RM, sem TR; proteção contra morte e mental. Motor comum; Consulta até QA real dos hosts.",
   "vigorous-circle": "Suplemento SpC p.229: escolha explícita de vivos aliados, RM inofensiva, cura acelerada por turno, sem acumular; natureza de fome/sede/asfixia e construto vivo exige arbitragem. Consulta até QA real.",
   "find-traps": "P8: bônus de intuição somente em Procurar armadilha marcada no catálogo de Story; não destreza, desarme ou detecção genérica. Mesa GM depende de contexto de perícia; Consulta até QA real.",
   regenerate: "P8 runtime: 3 rodadas completas consecutivas, cura 4d8+NC (máx. +35), contusão, fadiga e exaustão de aliado vivo. Anatomia depende de arbitragem; Consulta até QA real.",
@@ -519,6 +521,7 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
             ]
           : ["lib/rules/spells/p0-runtime-contract.test.tsx"],
   );
+  if(canonical==="finger-of-death"||canonical==="power-word-kill")evidenceTests.add("lib/rules/spells/instant-death.test.ts");
   if (canonical === "flame-strike") {
     evidenceTests.add("lib/rules/spells/r2-damage/r2-damage.test.ts");
     evidenceTests.add("lib/rules/spells/r2-damage/r2-runtime-integration.test.tsx");

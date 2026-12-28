@@ -1,4 +1,6 @@
 import { applySingleConditionSpell, singleConditionSpellCanAffect, powerWordDuration, isSingleConditionSpellId } from "../spells/single-condition-spells";
+import {isInstantDeathSpellId} from "../spells/instant-death-catalog";
+import {canTargetInstantDeath,instantDeathImmunity,instantDeathSaveContext,resolveInstantDeathSave,type InstantDeathSaveContinuation} from "../spells/instant-death";
 import {isFleshrakerMm3Actor,canUseFleshrakerSecondary,recordFleshrakerSecondaryAttempt,selectFleshrakerSteps,hasFleshrakerLeapingPounce,fleshrakerChargeRake,hasFleshrakerPostChargeTripWitness,FLESHRAKER_POUNCE_ID} from "./fleshraker";
 import {startR4RuntimeAfterDebit,type R4RuntimeHostContext} from "../spells/r4-host-runtime";
 import {isApprovedR4PreflightForState,type R4Preflight} from "../spells/r4-host-preflight";
@@ -2361,6 +2363,24 @@ type HurtOptions = DamageOptions & {
   /** Evita recursão infinita ao transferir dano de Escudo no Outro para o conjurador. */
   skipShieldOther?: boolean;
 };
+
+/** Instant death is not HP damage: no DR, regeneration, temporary HP or Shield Other transfer. */
+function killInstantDeath(state:CombatState,target:Combatant,casterId:string,spellName:string):void{
+ if(hasCondition(target,"dead"))return;
+ const before=[...(target.activeEffects??[])],hpBefore=target.hp;
+ target.hp=Math.min(-10,target.hp);
+ syncVitalConditions(target);
+ revertTransformationIfDead(state,target);
+ revertSizeGrowthEffectsOnCombatant(state,target,before);
+ target.hp=Math.min(-10,target.hp);
+ syncVitalConditions(target);
+ reconcileShieldOtherLinks(state,ev=>log(state,ev));
+ for(const unit of releaseEngulfedBy(state,target.id))log(state,{type:"condition-end",targetId:unit.id,message:`${unit.name} se liberta após a queda de ${target.name}.`});
+ cleanupInvalidHolds(state);
+ if(target.pendingSpellCast)cancelPendingSpellCast(state,target,"incapacitado por efeito de morte");
+ log(state,{type:"dead",actorId:casterId,targetId:target.id,message:`${target.name} morre instantaneamente por ${spellName}.`});
+ noteDown(state,target,hpBefore);
+}
 
 function hurt(
   state: CombatState,
@@ -7453,9 +7473,13 @@ function resolveSpell(
     }
   }
   const spellTarget = state.combatants.find((c) => c.id === action.targetId);
+  if(isInstantDeathSpellId(spell.id)&&(!spellTarget||!canTargetInstantDeath(spellTarget)||
+    !hasCombatantLineOfEffect(state,actor,spellTarget)||!hasCombatantLineOfSight(state,actor,spellTarget)||
+    (spellTarget.id!==actor.id&&activeActionOptions?.isTargetDetectable&&!activeActionOptions.isTargetDetectable(actor,spellTarget,state))))throw new Error("Alvo indisponível para a magia.");
   if (isP7WavesSpellId(spell.id) && !p7WavesDirection(state, actor, action)) throw new Error("Escolha uma direção válida para o cone.");
   const rawEffectiveCl = viaAnyspell?.casterLevel ?? divineProgression?.casterLevel ?? opts.casterLevelOverride ?? actor.casterLevel;
   const effectiveCl = Math.max(1, rawEffectiveCl - activeNegativeLevels(actor));
+  if(isInstantDeathSpellId(spell.id)&&spellTarget&&combatDistanceFeet(state,actor,spellTarget)>effectiveSpellRangeFeet(spell,effectiveCl))throw new Error("Alvo indisponível para a magia.");
   if (((spell.castingTimeRounds ?? 1) >= 2 || spell.completesNextTurn) && !opts.skipSpend && !canStartFullRoundCast(actor)) {
     throw new Error(
       spell.completesNextTurn
@@ -7931,7 +7955,7 @@ function resolveSpellEffect(
     spell.target === "enemy" && action.targetId
       ? state.combatants.find((c) => c.id === action.targetId)
       : undefined;
-  if (singleDirectTarget && singleDirectTarget.team !== actor.team) {
+  if (singleDirectTarget && (singleDirectTarget.team !== actor.team || (effect.kind==="instant-death"&&singleDirectTarget.id!==actor.id))) {
     breakCharmOnHostileAct(state, actor, singleDirectTarget, (ev) => log(state, ev));
     const dmgType =
       effect.kind === "magic-missile"
@@ -7958,7 +7982,7 @@ function resolveSpellEffect(
     }
     // Imagem Espelhada contra magias direcionadas individuais (sem jogada de ataque: Mísseis Mágicos destrói imagem; controle/debuff erra o real)
     if (
-      (effect.kind === "magic-missile" || effect.kind === "control" || effect.kind === "power-word") &&
+      (effect.kind === "magic-missile" || effect.kind === "control" || effect.kind === "power-word" || effect.kind==="instant-death") &&
       getActiveMirrorImageEffect(singleDirectTarget, visionMagicSuppressedAt(state, singleDirectTarget))
     ) {
       const mirrorRes = resolveP2MirrorImageInterception({
@@ -7991,6 +8015,26 @@ function resolveSpellEffect(
     return;
   }
 
+  if(effect.kind==="instant-death"){
+    const target=state.combatants.find(c=>c.id===action.targetId);
+    if(!target||!canTargetInstantDeath(target))return;
+    if(instantDeathImmunity(state,target,effect.mechanic)){
+      log(state,{type:"info",actorId:actor.id,targetId:target.id,message:`${spell.name} não surte efeito.`});return;
+    }
+    if(spellResisted(state,castActor,target,rng,true,spell.id))return;
+    if(effect.mechanic==="power-word-kill"){
+      if(target.hp<=100)killInstantDeath(state,target,actor.id,spell.name);
+      else log(state,{type:"info",actorId:actor.id,targetId:target.id,message:`${spell.name} não surte efeito.`});
+      return;
+    }
+    const dc=spellDc(castActor,spell.level,spell.school),cont:InstantDeathSaveContinuation={kind:"spell-instant-death-save",casterId:actor.id,targetId:target.id,spellId:"finger-of-death",spellName:spell.name,spellLevel:spell.level,cl,dc};
+    if(state.interactiveRolls?.enabled&&shouldPromptInteractiveRollForCombatant(state,target)){
+      const bd=effectiveSaveBreakdown(target,"fort",instantDeathSaveContext(state,actor,target,spell.name)),banner=saveBannerText("fort",spell.name,"spell");
+      enqueuePendingRoll(state.interactiveRolls,{kind:"save",subkind:"fort",actor:target,dieSides:20,bonus:bd.total,modifiers:bd.modifiers,dc,saveType:"fort",sourceActorId:actor.id,sourceActorName:actor.name,sourceRef:spell.id,
+       title:banner.title,narrative:banner.narrative,tooltip:banner.tooltip,nowMs:activeActionOptions?.nowMs,continuation:cont,blocksTurnProgression:true});
+    }else resolveInstantDeathSave(state,cont,rng,{log:ev=>log(state,ev),hurt:(t,dmg)=>hurt(state,t,dmg,{damageType:"magic",ignoreDr:true}),kill:t=>killInstantDeath(state,t,actor.id,spell.name)});
+    return;
+  }
   if (effect.kind === "magic-missile") {
     const target = state.combatants.find((c) => c.id === action.targetId);
     if (!target) throw new Error("Alvo inválido");
@@ -12681,7 +12725,12 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         ...(preparedEntryId ? { preparedEntryId } : {}),
         ...(defensive ? { defensive: true } : {}),
       };
-      if (def.target === "self") {
+      if(effect?.kind==="instant-death"){
+        // Current HP, type or wards are never menu eligibility. The target can
+        // also be an ally; the player's explicit choice is hostile.
+        for(const unit of state.combatants)if(canTargetInstantDeath(unit)&&combatDistanceFeet(state,actor,unit)<=rangeFeet&&
+          hasCombatantLineOfSight(state,actor,unit)&&hasCombatantLineOfEffect(state,actor,unit))actions.push({...baseFields,targetId:unit.id});
+      }else if (def.target === "self") {
         if (!spellTargetEligibilityError(actor, actor, def, cl, { cureConversion, inflictConversion })) {
           actions.push({ ...baseFields, targetId: actor.id });
         }
@@ -12779,6 +12828,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         for (const entry of actor.preparedEntries!) {
           if (!entry.executable || entry.spent || entry.viaAnyspell || entry.preparedMetamagic) continue;
           const spellId = canonicalizeSpellId(entry.spellId);
+          if(isInstantDeathSpellId(spellId)){pushCastActionsForSpell(spellId,defensive,entry.entryId);continue;}
           if (seenNormal.has(spellId) || !isSpellCastActionExecutable(spellId)) continue;
           seenNormal.add(spellId);
           pushCastActionsForSpell(spellId, defensive);
@@ -15140,6 +15190,11 @@ function applyActionImpl(
     const blocked = spellMandatoryResourceBlockReason(normalizedAction.spellId);
     if (blocked) throw new Error(blocked);
   }
+  if(normalizedAction.type==="cast"&&normalizedAction.spellId&&isInstantDeathSpellId(normalizedAction.spellId)&&hasAuthoritativePreparedEntries(actor)&&!normalizedAction.preparedEntryId){
+    const matching=actor.preparedEntries!.filter(e=>!e.spent&&e.executable&&!e.viaAnyspell&&!e.preparedMetamagic&&canonicalizeSpellId(e.spellId)===normalizedAction.spellId);
+    if(matching.length!==1)throw new Error("Escolha o espaço de magia preparada exato.");
+    normalizedAction.preparedEntryId=matching[0].entryId;
+  }
   const legal = customFlightAction || customMove ? [] : getLegalActions(next, actor.id);
   if (normalizedAction.metamagic) {
     if (normalizedAction.type !== "cast" || !normalizedAction.preparedEntryId || !normalizedAction.spellId) throw new Error("Metamagia exige preparo explícito");
@@ -16639,6 +16694,7 @@ function interactiveHooks(): InteractiveCombatHooks {
     stepTurnIndex,
     skipInactive,
     advanceTurn,
+    killInstantDeath,
     revertTransformationIfDead,
     nextHoldId,
     applyConstrictDamage,

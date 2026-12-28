@@ -1,4 +1,5 @@
 import { applySingleConditionSpell } from "../spells/single-condition-spells";
+import {canResolveInstantDeathSave,resolveInstantDeathSave} from "../spells/instant-death";
 import {reconcileR4Runtime,resolveR4RuntimePhase,afterR4RuntimePhase,type R4RuntimeHostContext} from "@/lib/rules/spells/r4-host-runtime";
 import { hasAntimagicSuppressionAt } from "@/lib/rules/flight";
 import { makeCasterAnchoredConditionEffect } from "@/lib/rules/condition-clock";
@@ -113,6 +114,7 @@ export interface InteractiveCombatHooks {
   stepTurnIndex: (state: CombatState) => void;
   skipInactive: (state: CombatState, rng: Rng) => void;
   advanceTurn: (state: CombatState, rng: Rng, endedByPlayer: boolean) => void;
+  killInstantDeath: (state:CombatState,target:Combatant,casterId:string,spellName:string)=>void;
   revertTransformationIfDead: (state: CombatState, target: Combatant) => void;
   nextHoldId: (state: CombatState) => string;
   applyConstrictDamage: (
@@ -443,6 +445,7 @@ export function reconcilePendingRollsOnState(
       continue;
     }
 
+    if(req.continuation.kind==="spell-instant-death-save"&&!canResolveInstantDeathSave(state,req.continuation)){toCancel.push({req,reason:"spell-target-no-longer-valid"});continue;}
     if (req.continuation.kind === "dying-stabilize") {
       const hasFastHeal =
         !actor.construct && !actor.undead && actor.hp > -10 && activeEffectFastHealing(actor,hasAntimagicSuppressionAt(state,actor)) > 0;
@@ -1090,6 +1093,13 @@ function resolveSinglePendingRoll(
       break;
     }
 
+    case "spell-instant-death-save": {
+      result=resolveInstantDeathSave(state,cont,rng,{log:ev=>hooks.log(state,{...ev,rollRequestId:req.id,resolutionSource:source}),
+        hurt:(target,damage)=>hooks.hurt(state,target,damage,{damageType:"magic",ignoreDr:true}),
+        kill:target=>hooks.killInstantDeath(state,target,cont.casterId,cont.spellName)});
+      if(fallbackNoticePt)result.fallbackLabelPt=fallbackNoticePt;
+      break;
+    }
     case "spell-damage-save": {
       const caster = state.combatants.find((c) => c.id === cont.casterId);
       const target = state.combatants.find((c) => c.id === cont.targetId);
