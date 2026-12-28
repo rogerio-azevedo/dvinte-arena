@@ -89,7 +89,8 @@ export function typedBonusesToLegacyItemBonuses(bonuses: readonly TypedBonus[]):
         bonus.bonusType === "armor" ||
         bonus.bonusType === "shield" ||
         bonus.bonusType === "natural" ||
-        bonus.bonusType === "deflection"
+        bonus.bonusType === "deflection" ||
+        bonus.bonusType === "enhancement"
       ) {
         result.push({ kind: bonus.bonusType, amount: bonus.amount });
       }

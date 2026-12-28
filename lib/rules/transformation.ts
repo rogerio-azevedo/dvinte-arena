@@ -25,6 +25,19 @@ import { hasCondition, heal, syncVitalConditions } from "./conditions";
 import { combatantElevationFeet, footprintCells, footprintSupported, isCombatantAirborne } from "./terrain";
 import { canOccupySpace3D } from "./flight";
 import { applyMorphicWeaponOverlay, morphicBodyHpBonusForActor } from "./warshaper";
+import {
+  evaluateWildShapeEquipmentForForm,
+  getCombatantEquipmentProfile,
+  getCombatantNaturalAttackEnhancement,
+  getSnapshotEquipmentState,
+  getWildShapeEquipmentState,
+  isLegacyTransformationSnapshot,
+  setCombatantNaturalAttackEnhancement,
+  setSnapshotEquipmentState,
+  setWildShapeEquipmentStateOnCombatant,
+  setWildShapeEquipmentStateOnTransformation,
+  type WildShapeEquipmentState,
+} from "./wild-shape-equipment";
 import type {
   Ability,
   AbilityScores,
@@ -1060,8 +1073,19 @@ export function validateTransformationRequest(
   };
 }
 
+function extractBaseResistanceFromCombatant(actor: Combatant): number {
+  const fromProfile = getCombatantEquipmentProfile(actor)?.baseResistance;
+  if (fromProfile !== undefined) return fromProfile;
+  const parts = actor.saveParts?.fort ?? actor.saveParts?.ref ?? actor.saveParts?.will ?? [];
+  return parts.reduce(
+    (maxVal, part) =>
+      part.label.toLowerCase().includes("resist") ? Math.max(maxVal, part.value) : maxVal,
+    0,
+  );
+}
+
 function captureBaseSnapshot(actor: Combatant): TransformationBaseSnapshot {
-  return {
+  const snapshot: TransformationBaseSnapshot = {
     miniId: actor.miniId,
     size: actor.size,
     reachFeet: actor.reachFeet,
@@ -1092,6 +1116,21 @@ function captureBaseSnapshot(actor: Combatant): TransformationBaseSnapshot {
     shieldItemId: actor.shieldItemId,
     meldedEquipment: actor.meldedEquipment,
   };
+  setSnapshotEquipmentState(snapshot, {
+    wornArmorEnhancement: actor.wornArmorEnhancement ?? 0,
+    wornShieldEnhancement: actor.wornShieldEnhancement ?? 0,
+    deflection: actor.deflection,
+    wornDeflection: actor.wornDeflection ?? actor.deflection,
+    baseResistance: extractBaseResistanceFromCombatant(actor),
+    equipmentSpeedBonus: actor.equipmentSpeedBonus ?? 0,
+    naturalAttackEnhancement: getCombatantNaturalAttackEnhancement(actor),
+    freedomOfMovement: Boolean(actor.freedomOfMovement),
+    deathAndNegativeEnergyImmune: Boolean(actor.deathAndNegativeEnergyImmune),
+    blindnessImmune: Boolean(actor.blindnessImmune),
+    fearAuraSuppressRadiusFeet: actor.fearAuraSuppressRadiusFeet ?? 0,
+    ...(actor.saveParts ? { saveParts: structuredClone(actor.saveParts) } : {}),
+  });
+  return snapshot;
 }
 
 function stripMeldedEquipmentAbilityBonus(
@@ -1112,23 +1151,47 @@ function applyActiveFormDerivedStats(
     sourceKind: TransformationSourceKind;
     morphicWeapons?: ActiveTransformation["morphicWeapons"];
     extraordinaryAbilityVersion?: ActiveTransformation["extraordinaryAbilityVersion"];
+    existingEquipmentState?: WildShapeEquipmentState;
+    useLegacyMeldedFallback?: boolean;
   },
-): void {
-  // Atributos físicos vêm da forma; atributos mentais preservados da base (descontando gear mesclado se melds)
+): WildShapeEquipmentState | undefined {
+  const baseEqSnap = getSnapshotEquipmentState(baseSnapshot);
+  const profile = getCombatantEquipmentProfile(actor);
+  const equipmentState: WildShapeEquipmentState | undefined = opts.existingEquipmentState
+    ? structuredClone(opts.existingEquipmentState)
+    : !opts.useLegacyMeldedFallback && profile
+      ? evaluateWildShapeEquipmentForForm(profile, monster, opts.sourceKind, opts.equipmentMelds)
+      : undefined;
+
+  setWildShapeEquipmentStateOnCombatant(actor, equipmentState);
+
+  // Atributos físicos vêm da forma; atributos mentais preservados da base (descontando gear mesclado se melds,
+  // e reaplicando apenas o que permanece ativo por instância via Fecho Selvagem ou forma compatível).
+  const preservedAbilities = equipmentState?.preservedAbilities;
   const mentalInt = opts.equipmentMelds
-    ? stripMeldedEquipmentAbilityBonus(baseSnapshot.abilities, baseSnapshot.equipmentAbilityBonuses, "int")
+    ? stripMeldedEquipmentAbilityBonus(baseSnapshot.abilities, baseSnapshot.equipmentAbilityBonuses, "int") +
+      (preservedAbilities?.int ?? 0)
     : baseSnapshot.abilities.int;
   const mentalWis = opts.equipmentMelds
-    ? stripMeldedEquipmentAbilityBonus(baseSnapshot.abilities, baseSnapshot.equipmentAbilityBonuses, "wis")
+    ? stripMeldedEquipmentAbilityBonus(baseSnapshot.abilities, baseSnapshot.equipmentAbilityBonuses, "wis") +
+      (preservedAbilities?.wis ?? 0)
     : baseSnapshot.abilities.wis;
   const mentalCha = opts.equipmentMelds
-    ? stripMeldedEquipmentAbilityBonus(baseSnapshot.abilities, baseSnapshot.equipmentAbilityBonuses, "cha")
+    ? stripMeldedEquipmentAbilityBonus(baseSnapshot.abilities, baseSnapshot.equipmentAbilityBonuses, "cha") +
+      (preservedAbilities?.cha ?? 0)
     : baseSnapshot.abilities.cha;
 
-  // Se o equipamento NÃO mescla (ex.: Polymorph em Gigante/Cave Troll), mantém bônus físicos de gear ativo
-  const physGearStr = opts.equipmentMelds ? 0 : (baseSnapshot.equipmentAbilityBonuses?.str ?? 0);
-  const physGearDex = opts.equipmentMelds ? 0 : (baseSnapshot.equipmentAbilityBonuses?.dex ?? 0);
-  const physGearCon = opts.equipmentMelds ? 0 : (baseSnapshot.equipmentAbilityBonuses?.con ?? 0);
+  // Se o equipamento NÃO mescla (ex.: Polymorph em Gigante/Cave Troll), mantém bônus físicos de gear ativo;
+  // se mescla mas há Fecho Selvagem preservando item de atributo físico, aplica exclusivamente esse bônus.
+  const physGearStr = opts.equipmentMelds
+    ? (preservedAbilities?.str ?? 0)
+    : (baseSnapshot.equipmentAbilityBonuses?.str ?? 0);
+  const physGearDex = opts.equipmentMelds
+    ? (preservedAbilities?.dex ?? 0)
+    : (baseSnapshot.equipmentAbilityBonuses?.dex ?? 0);
+  const physGearCon = opts.equipmentMelds
+    ? (preservedAbilities?.con ?? 0)
+    : (baseSnapshot.equipmentAbilityBonuses?.con ?? 0);
 
   // Metamorfo de Guerra Nv 2 (Corpo Mórfico): +4 FOR e +4 CON somente enquanto transformado (nunca em companheiro)
   const warshaperLevel = actor.companionMeta ? 0 : (actor.warshaperLevel ?? 0);
@@ -1145,69 +1208,130 @@ function applyActiveFormDerivedStats(
   };
 
   // Recalcula saves mantendo bases originais da ficha + novos modificadores de atributo
+  // e aplicando resistência efetiva do equipamento (suspensa se mesclada; mantida se preservada por Fecho ou forma compatível).
   const oldConMod = abilityModifier(baseSnapshot.abilities.con);
   const oldDexMod = abilityModifier(baseSnapshot.abilities.dex);
   const oldWisMod = abilityModifier(baseSnapshot.abilities.wis);
   const newConMod = abilityModifier(actor.abilities.con);
   const newDexMod = abilityModifier(actor.abilities.dex);
   const newWisMod = abilityModifier(actor.abilities.wis);
+  const baseResistance = baseEqSnap?.baseResistance ?? 0;
+  const effectiveResistance = equipmentState
+    ? equipmentState.preservedResistance
+    : opts.equipmentMelds
+      ? 0
+      : baseResistance;
+
   if (actor.saveParts) {
-    const updateAbilityPart = (
+    const updatePart = (
       parts: { label: string; value: number }[],
-      abilityLabel: string,
+      predicate: (label: string) => boolean,
       newVal: number,
     ) => {
-      const hit = parts.find((p) => p.label === abilityLabel);
+      const hit = parts.find((p) => predicate(p.label));
       if (hit) hit.value = newVal;
     };
-    updateAbilityPart(actor.saveParts.fort, "Constituição", newConMod);
-    updateAbilityPart(actor.saveParts.ref, "Destreza", newDexMod);
-    updateAbilityPart(actor.saveParts.will, "Sabedoria", newWisMod);
+    updatePart(actor.saveParts.fort, (l) => l === "Constituição", newConMod);
+    updatePart(actor.saveParts.ref, (l) => l === "Destreza", newDexMod);
+    updatePart(actor.saveParts.will, (l) => l === "Sabedoria", newWisMod);
+    if (baseResistance > 0 || effectiveResistance > 0) {
+      updatePart(actor.saveParts.fort, (l) => l.toLowerCase().includes("resist"), effectiveResistance);
+      updatePart(actor.saveParts.ref, (l) => l.toLowerCase().includes("resist"), effectiveResistance);
+      updatePart(actor.saveParts.will, (l) => l.toLowerCase().includes("resist"), effectiveResistance);
+    }
     actor.saves = {
       fort: actor.saveParts.fort.reduce((s, p) => s + p.value, 0),
       ref: actor.saveParts.ref.reduce((s, p) => s + p.value, 0),
       will: actor.saveParts.will.reduce((s, p) => s + p.value, 0),
     };
   } else {
+    const resDelta = effectiveResistance - baseResistance;
     actor.saves = {
-      fort: baseSnapshot.saves.fort - oldConMod + newConMod,
-      ref: baseSnapshot.saves.ref - oldDexMod + newDexMod,
-      will: baseSnapshot.saves.will - oldWisMod + newWisMod,
+      fort: baseSnapshot.saves.fort - oldConMod + newConMod + resDelta,
+      ref: baseSnapshot.saves.ref - oldDexMod + newDexMod + resDelta,
+      will: baseSnapshot.saves.will - oldWisMod + newWisMod + resDelta,
     };
   }
 
   // Tamanho, alcance (+5 pés do Alcance Mórfico Nv 3 sem alterar tamanho/footprint!), deslocamento e tipo
   const morphicReachBonus = warshaperLevel >= 3 ? 5 : 0;
   const effectiveReachFeet = monster.reachFeet + morphicReachBonus;
+  const preservedSpeedBonus = opts.equipmentMelds ? (equipmentState?.preservedSpeedBonus ?? 0) : 0;
   actor.size = monster.size;
   actor.reachFeet = effectiveReachFeet;
-  actor.speed = monster.speed;
+  actor.speed = monster.speed + preservedSpeedBonus;
+  actor.equipmentSpeedBonus = opts.equipmentMelds
+    ? preservedSpeedBonus > 0
+      ? preservedSpeedBonus
+      : undefined
+    : baseEqSnap?.equipmentSpeedBonus || undefined;
   actor.flySpeed = monster.flySpeed;
   actor.flyManeuverability = monster.flyManeuverability;
   actor.creatureType = monster.type;
 
-  // Defesas: se equipamento mescla, armadura/escudo vestidos vão a 0 (preservando spellShieldBonus!)
+  const maxSpellArmor = (actor.activeEffects ?? []).reduce(
+    (best, e) => (e.effectSpecId === "spell:mage-armor" ? Math.max(best, e.armorBonus ?? 4) : best),
+    0,
+  );
+  const maxSpellDefl = (actor.activeEffects ?? []).reduce(
+    (best, e) => Math.max(best, e.deflectionBonus ?? 0),
+    0,
+  );
+
+  // Defesas: se equipamento mescla, suspende itens fundidos mas respeita exceções por instância
+  // (propriedade SRD Wild em armadura/escudo e Fecho Selvagem em itens vestidos compatíveis).
   actor.meldedEquipment = opts.equipmentMelds;
   if (opts.equipmentMelds) {
-    actor.armorBonus = 0;
-    actor.wornArmorBonus = 0;
-    actor.wornShieldBonus = 0;
-    actor.shieldBonus = actor.spellShieldBonus ?? 0;
+    const preservedArmor = equipmentState?.preservedArmorBonus ?? 0;
+    const preservedArmorEnh = equipmentState?.preservedArmorEnhancement ?? 0;
+    const preservedShield = equipmentState?.preservedShieldBonus ?? 0;
+    const preservedShieldEnh = equipmentState?.preservedShieldEnhancement ?? 0;
+    const preservedDefl = equipmentState?.preservedDeflection ?? 0;
+    const preservedNaEnh = equipmentState?.preservedNaturalArmorEnhancement ?? 0;
+    const preservedNatAtkEnh = equipmentState?.preservedNaturalAttackEnhancement ?? 0;
+
+    actor.wornArmorBonus = preservedArmor;
+    actor.armorBonus = Math.max(preservedArmor, maxSpellArmor);
+    actor.wornArmorEnhancement = preservedArmorEnh;
+    actor.wornShieldBonus = preservedShield;
+    actor.wornShieldEnhancement = preservedShieldEnh;
+    actor.shieldBonus = Math.max(preservedShield, actor.spellShieldBonus ?? 0);
+    actor.wornDeflection = preservedDefl;
+    actor.deflection = Math.max(preservedDefl, maxSpellDefl);
+    // SRD 3.5 Wild: armadura/escudo fundido nunca aplica penalidade de armadura nem limite de DES na Forma Selvagem.
     actor.maxDex = null;
     actor.armorCategory = "none";
     actor.armorCheckPenalty = 0;
-    // Armadura natural vem da forma (melhoria de amuleto mesclado é suspensa; Pele de Árvore em activeEffects continua somando)
+    // Armadura natural vem da forma (melhoria de amuleto mesclado é suspensa salvo se preso por Fecho Selvagem;
+    // Pele de Árvore em activeEffects compete por Math.max sem nunca somar com o Amuleto).
     actor.naturalArmor = monster.naturalArmor;
-    actor.naturalArmorEnhancement = 0;
+    actor.naturalArmorEnhancement = preservedNaEnh;
     actor.weaponItemId = undefined;
     actor.weaponTwoHanded = false;
     actor.shieldItemId = undefined;
+    actor.freedomOfMovement = equipmentState ? equipmentState.preservedFreedomOfMovement : false;
+    actor.deathAndNegativeEnergyImmune = equipmentState
+      ? equipmentState.preservedDeathAndNegativeEnergyImmune
+      : false;
+    actor.blindnessImmune = equipmentState ? equipmentState.preservedBlindnessImmune : false;
+    actor.fearAuraSuppressRadiusFeet =
+      equipmentState && equipmentState.preservedFearAuraSuppressRadiusFeet > 0
+        ? equipmentState.preservedFearAuraSuppressRadiusFeet
+        : undefined;
+    setCombatantNaturalAttackEnhancement(actor, preservedNatAtkEnh);
   } else {
-    // Equipamento não mesclado (ex.: forma Gigante compatível): AN base da forma + melhoria do amuleto preservada
-    actor.armorBonus = baseSnapshot.armorBonus;
-    actor.wornArmorBonus = baseSnapshot.wornArmorBonus ?? baseSnapshot.armorBonus;
-    actor.wornShieldBonus = baseSnapshot.wornShieldBonus ?? baseSnapshot.shieldBonus;
-    actor.shieldBonus = Math.max(actor.wornShieldBonus, actor.spellShieldBonus ?? 0);
+    // Equipamento não mesclado (ex.: forma Gigante compatível): AN base da forma + equipamento compatível preservado
+    const baseArmor = baseSnapshot.wornArmorBonus ?? baseSnapshot.armorBonus;
+    const baseShield = baseSnapshot.wornShieldBonus ?? baseSnapshot.shieldBonus;
+    const baseDefl = baseEqSnap?.wornDeflection ?? baseSnapshot.wornDeflection ?? 0;
+    actor.wornArmorBonus = baseArmor;
+    actor.armorBonus = Math.max(baseArmor, maxSpellArmor);
+    actor.wornArmorEnhancement = baseEqSnap?.wornArmorEnhancement ?? actor.wornArmorEnhancement ?? 0;
+    actor.wornShieldBonus = baseShield;
+    actor.wornShieldEnhancement = baseEqSnap?.wornShieldEnhancement ?? actor.wornShieldEnhancement ?? 0;
+    actor.shieldBonus = Math.max(baseShield, actor.spellShieldBonus ?? 0);
+    actor.wornDeflection = baseDefl;
+    actor.deflection = Math.max(baseDefl, maxSpellDefl);
     actor.maxDex = baseSnapshot.maxDex;
     actor.armorCategory = baseSnapshot.armorCategory;
     actor.armorCheckPenalty = baseSnapshot.armorCheckPenalty;
@@ -1216,17 +1340,35 @@ function applyActiveFormDerivedStats(
     actor.weaponItemId = baseSnapshot.weaponItemId;
     actor.weaponTwoHanded = baseSnapshot.weaponTwoHanded;
     actor.shieldItemId = baseSnapshot.shieldItemId;
+    if (baseEqSnap) {
+      actor.freedomOfMovement = baseEqSnap.freedomOfMovement;
+      actor.deathAndNegativeEnergyImmune = baseEqSnap.deathAndNegativeEnergyImmune;
+      actor.blindnessImmune = baseEqSnap.blindnessImmune;
+      actor.fearAuraSuppressRadiusFeet =
+        baseEqSnap.fearAuraSuppressRadiusFeet > 0
+          ? baseEqSnap.fearAuraSuppressRadiusFeet
+          : undefined;
+      setCombatantNaturalAttackEnhancement(actor, baseEqSnap.naturalAttackEnhancement);
+    }
   }
+
+  const naturalEnhForMagical = getCombatantNaturalAttackEnhancement(actor);
+  const markNaturalMagical = (attacks: AttackProfile[]): AttackProfile[] =>
+    naturalEnhForMagical > 0
+      ? attacks.map((atk) =>
+          atk.kind === "natural" || atk.unarmed ? { ...atk, magical: true } : atk,
+        )
+      : attacks;
 
   // Snapshots from before Fase A use the historical parser and curated specs.
   if (!opts.extraordinaryAbilityVersion) {
     const legacy = deriveLegacyTransformedAttacks(monster);
     const overlaid = applyMorphicWeaponOverlay(legacy.attacks, legacy.naturalSlots, monster.size, effectiveReachFeet, opts.morphicWeapons);
-    actor.attacks = overlaid.attacks;
+    actor.attacks = markNaturalMagical(overlaid.attacks);
     actor.naturalSlots = overlaid.naturalSlots;
     actor.abilitiesSpec = deriveLegacyTransformedSpecialAbilities(monster, opts.sourceKind);
     actor.miniId = monster.id;
-    return;
+    return equipmentState;
   }
 
   // Ataques naturais (+ overlay de Armas Mórficas + Alcance Mórfico) separados de equipamentos reais preservados
@@ -1249,11 +1391,11 @@ function applyActiveFormDerivedStats(
       formReachFeet: monster.reachFeet,
     },
   );
-  actor.attacks = composed.attacks;
+  actor.attacks = markNaturalMagical(composed.attacks);
   actor.naturalSlots = composed.naturalSlots;
 
   // Calcula FOR/CON efetivos do instante atual (honrando buffs já ativos como Vigor do Urso / Força do Touro,
-  // bônus de tamanho, equipamento não mesclado, penalidades e dano/dreno de atributo).
+  // bônus de tamanho, equipamento não mesclado/preservado, penalidades e dano/dreno de atributo).
   const breakdownView = actor.companionMeta ? { ...actor, warshaperLevel: undefined } : actor;
   const liveEffectiveStr = effectiveAbilityScoreFast(breakdownView, "str") ?? actor.abilities.str;
   const liveEffectiveCon = effectiveAbilityScoreFast(breakdownView, "con") ?? actor.abilities.con;
@@ -1266,6 +1408,7 @@ function applyActiveFormDerivedStats(
 
   // Representação visual 3D (NUNCA altera actor.id, actor.team, actor.ownerId ou actor.name!)
   actor.miniId = monster.id;
+  return equipmentState;
 }
 
 /**
@@ -1370,7 +1513,7 @@ export function applyTransformationToCombatant(
   const extraordinaryAbilityVersion = isSameActivationSwap
     ? previous?.extraordinaryAbilityVersion
     : state.transformationAbilityVersion;
-  applyActiveFormDerivedStats(actor, monster, baseSnapshot, {
+  const equipmentState = applyActiveFormDerivedStats(actor, monster, baseSnapshot, {
     extraordinaryAbilityVersion,
     equipmentMelds: validated.equipmentMelds,
     sourceKind: input.sourceKind,
@@ -1419,6 +1562,9 @@ export function applyTransformationToCombatant(
     ...(morphicBodyHpBonus > 0 ? { morphicBodyHpBonus } : {}),
     baseSnapshot,
   };
+  if (equipmentState) {
+    setWildShapeEquipmentStateOnTransformation(transformation, equipmentState);
+  }
 
   actor.activeTransformation = transformation;
   return { ok: true, transformation, healedHp, healedNonlethal };
@@ -1435,30 +1581,41 @@ export function hydrateActiveTransformationOnCombatant(
 ): void {
   if (!transformation || transformation.remainingDurationSeconds <= 0) {
     actor.activeTransformation = undefined;
+    setWildShapeEquipmentStateOnCombatant(actor, undefined);
     return;
   }
   const monster = MONSTERS.find((m) => m.id === transformation.formId);
   if (!monster) {
     actor.activeTransformation = undefined;
+    setWildShapeEquipmentStateOnCombatant(actor, undefined);
     return;
   }
   const baseSnapshot = captureBaseSnapshot(actor);
-  applyActiveFormDerivedStats(actor, monster, baseSnapshot, {
+  const persistedEqState = getWildShapeEquipmentState(transformation);
+  const isLegacySnap = isLegacyTransformationSnapshot(transformation);
+  const equipmentState = applyActiveFormDerivedStats(actor, monster, baseSnapshot, {
     extraordinaryAbilityVersion: transformation.extraordinaryAbilityVersion,
     equipmentMelds: transformation.equipmentMelds,
     sourceKind: transformation.sourceKind,
     morphicWeapons: transformation.morphicWeapons,
+    existingEquipmentState: persistedEqState,
+    // Saves legados anteriores à máscara por instância mantêm comportamento conservador (tudo fundido).
+    useLegacyMeldedFallback: isLegacySnap && transformation.equipmentMelds,
   });
   if (transformation.morphicBodyHpBonus && transformation.morphicBodyHpBonus > 0) {
     actor.maxHp += transformation.morphicBodyHpBonus;
   }
-  actor.activeTransformation = {
+  const hydrated: ActiveTransformation = {
     ...structuredClone(transformation),
     startedRound: 1,
     lastTickedRound: undefined,
     visualAssetStatus: hasFormUniqueVisualAsset(monster.id) ? "unique" : "fallback",
     baseSnapshot,
   };
+  if (equipmentState) {
+    setWildShapeEquipmentStateOnTransformation(hydrated, equipmentState);
+  }
+  actor.activeTransformation = hydrated;
 }
 
 /**
@@ -1473,8 +1630,18 @@ export function revertTransformationOnCombatant(
   if (!active) return { reverted: false };
 
   const snap = active.baseSnapshot;
+  const baseEqSnap = getSnapshotEquipmentState(snap);
   const targetAnchor =
     findValidTransformationAnchor(state, actor, snap.size, actor.position) ?? actor.position;
+
+  const maxSpellArmor = (actor.activeEffects ?? []).reduce(
+    (best, e) => (e.effectSpecId === "spell:mage-armor" ? Math.max(best, e.armorBonus ?? 4) : best),
+    0,
+  );
+  const maxSpellDefl = (actor.activeEffects ?? []).reduce(
+    (best, e) => Math.max(best, e.deflectionBonus ?? 0),
+    0,
+  );
 
   actor.miniId = snap.miniId;
   actor.size = snap.size;
@@ -1485,13 +1652,17 @@ export function revertTransformationOnCombatant(
   actor.flyManeuverability = snap.flyManeuverability;
   actor.creatureType = snap.creatureType;
   actor.abilities = { ...snap.abilities };
-  actor.armorBonus = snap.armorBonus;
-  actor.wornArmorBonus = snap.wornArmorBonus ?? snap.armorBonus;
-  actor.wornShieldBonus = snap.wornShieldBonus ?? snap.shieldBonus;
-  actor.shieldBonus = Math.max(actor.wornShieldBonus, actor.spellShieldBonus ?? 0);
-  if (snap.wornDeflection !== undefined) {
-    actor.wornDeflection = snap.wornDeflection;
-  }
+  const restoredWornArmor = snap.wornArmorBonus ?? snap.armorBonus;
+  const restoredWornShield = snap.wornShieldBonus ?? snap.shieldBonus;
+  const restoredWornDefl = baseEqSnap?.wornDeflection ?? snap.wornDeflection ?? actor.deflection;
+  actor.wornArmorBonus = restoredWornArmor;
+  actor.armorBonus = Math.max(restoredWornArmor, maxSpellArmor);
+  actor.wornArmorEnhancement = baseEqSnap?.wornArmorEnhancement ?? actor.wornArmorEnhancement ?? 0;
+  actor.wornShieldBonus = restoredWornShield;
+  actor.wornShieldEnhancement = baseEqSnap?.wornShieldEnhancement ?? actor.wornShieldEnhancement ?? 0;
+  actor.shieldBonus = Math.max(restoredWornShield, actor.spellShieldBonus ?? 0);
+  actor.wornDeflection = restoredWornDefl;
+  actor.deflection = Math.max(restoredWornDefl, maxSpellDefl);
   actor.naturalArmor = snap.naturalArmor;
   actor.naturalArmorEnhancement = snap.naturalArmorEnhancement ?? 0;
   actor.maxDex = snap.maxDex;
@@ -1505,8 +1676,28 @@ export function revertTransformationOnCombatant(
   actor.shieldItemId = snap.shieldItemId;
   actor.meldedEquipment = Boolean(snap.meldedEquipment);
 
-  // Restaura saves a partir de saveParts ou deltas da base
-  if (actor.saveParts) {
+  if (baseEqSnap) {
+    actor.equipmentSpeedBonus =
+      baseEqSnap.equipmentSpeedBonus > 0 ? baseEqSnap.equipmentSpeedBonus : undefined;
+    actor.freedomOfMovement = baseEqSnap.freedomOfMovement;
+    actor.deathAndNegativeEnergyImmune = baseEqSnap.deathAndNegativeEnergyImmune;
+    actor.blindnessImmune = baseEqSnap.blindnessImmune;
+    actor.fearAuraSuppressRadiusFeet =
+      baseEqSnap.fearAuraSuppressRadiusFeet > 0
+        ? baseEqSnap.fearAuraSuppressRadiusFeet
+        : undefined;
+    setCombatantNaturalAttackEnhancement(actor, baseEqSnap.naturalAttackEnhancement);
+  }
+
+  // Restaura saves exatamente a partir do snapshot base (incluindo resistência de equipamento original)
+  if (baseEqSnap?.saveParts) {
+    actor.saveParts = structuredClone(baseEqSnap.saveParts);
+    actor.saves = {
+      fort: actor.saveParts.fort.reduce((s, p) => s + p.value, 0),
+      ref: actor.saveParts.ref.reduce((s, p) => s + p.value, 0),
+      will: actor.saveParts.will.reduce((s, p) => s + p.value, 0),
+    };
+  } else if (actor.saveParts) {
     const restoreAbilityPart = (
       parts: { label: string; value: number }[],
       abilityLabel: string,
@@ -1534,6 +1725,7 @@ export function revertTransformationOnCombatant(
     syncVitalConditions(actor);
   }
 
+  setWildShapeEquipmentStateOnCombatant(actor, undefined);
   actor.activeTransformation = undefined;
   return { reverted: true, previousFormNamePt: active.formNamePt, previous: active };
 }

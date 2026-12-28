@@ -42,6 +42,10 @@ import {
   formatTransformationDurationPt,
   hydrateActiveTransformationOnCombatant,
 } from "./transformation";
+import {
+  getWildShapeEquipmentState,
+  type WildShapeEquipmentState,
+} from "./wild-shape-equipment";
 import { syncConHpFromAbilityShift } from "./ability-damage";
 import { getVestige } from "./binder";
 import type {
@@ -299,6 +303,8 @@ export interface EffectiveSheetView {
   spellcasting: EffectiveSpellProgressionView[];
   activeEffects: EffectiveActiveEffectItem[];
   capabilities: EffectiveSheetCapabilities;
+  /** Máscara autoritativa por instância de equipamento na forma ativa (Wild / Fecho Selvagem / Fundido / Compatível / Indisponível). */
+  equipmentStatus?: WildShapeEquipmentState;
   redacted?: boolean;
 }
 
@@ -1302,6 +1308,7 @@ function buildEffectiveSkills(
   }, 0);
   const currentAcp = combatant ? (combatant.armorCheckPenalty ?? 0) : baseAcp;
   const acpDelta = combatant ? currentAcp - baseAcp : 0;
+  const wsEq = combatant ? getWildShapeEquipmentState(combatant) : undefined;
   const skillDefById = new Map(SKILLS.map((s) => [s.id, s]));
 
   // Bônus/penalidades contextuais de perícias em D&D 3.5 que afetam testes de mesa (ex.: Heroísmo +2/+4 moral, Esperança Renovada +2 moral, Oração +1/-1 sorte, Desespero Esmagador -2, Medo -2)
@@ -1325,6 +1332,15 @@ function buildEffectiveSkills(
     const abDelta = noAbilityMod || !combatant ? 0 : abilities[skill.ability].modDelta;
     const armorMultiplier = def?.armorCheck ?? 0;
     const skillAcpDelta = combatant && armorMultiplier > 0 ? acpDelta * armorMultiplier : 0;
+    const baseItemSkillBonus = skill.parts.find((p) => p.label === "item")?.value ?? 0;
+    const activeItemSkillBonus = !combatant
+      ? baseItemSkillBonus
+      : wsEq
+        ? (wsEq.preservedSkills[skill.id] ?? 0)
+        : combatant.meldedEquipment
+          ? 0
+          : baseItemSkillBonus;
+    const itemSkillDelta = activeItemSkillBonus - baseItemSkillBonus;
 
     const contributions: ModifierContribution[] = skill.parts
       .filter((p) => p.value !== 0)
@@ -1362,6 +1378,15 @@ function buildEffectiveSkills(
         value: skillAcpDelta,
         bonusType: "armor",
         status: "applied",
+      });
+    }
+    if (itemSkillDelta !== 0) {
+      contributions.push({
+        label: "Item de perícia mesclado",
+        value: itemSkillDelta,
+        bonusType: "item",
+        status: "applied",
+        reasonPt: "Bônus de perícia do item suspenso enquanto fundido na forma temporária.",
       });
     }
 
@@ -1428,7 +1453,7 @@ function buildEffectiveSkills(
       });
     }
 
-    const currentTotal = skill.total + abDelta + skillAcpDelta;
+    const currentTotal = skill.total + abDelta + skillAcpDelta + itemSkillDelta;
     return {
       id: skill.id,
       name: skill.name,
@@ -1984,6 +2009,44 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
     // 11a. Transformação ativa
     if (liveCombatant.activeTransformation) {
       const tr = liveCombatant.activeTransformation;
+      const trEq = getWildShapeEquipmentState(liveCombatant);
+      const preservedItems = (trEq?.items ?? []).filter(
+        (item) => item.status === "preserved-wild" || item.status === "preserved-clasp",
+      );
+      const unavailableItems = (trEq?.items ?? []).filter((item) => item.status === "unavailable");
+      const meldedItems = (trEq?.items ?? []).filter((item) => item.status === "melded");
+      const eqSummaryNote = !tr.equipmentMelds
+        ? "Equipamento compatível preservado."
+        : preservedItems.length > 0
+          ? `Equipamento mesclado (${preservedItems.length} preservado(s): ${preservedItems.map((i) => i.namePt).join(", ")}).`
+          : "Equipamento mesclado.";
+      const eqStackingNotes: string[] = [];
+      if (tr.equipmentMelds) {
+        if (preservedItems.length > 0) {
+          eqStackingNotes.push(
+            `Ativos na forma: ${preservedItems
+              .map(
+                (i) =>
+                  `${i.namePt} (${i.status === "preserved-wild" ? "Selvagem/Wild" : "Fecho Selvagem"})`,
+              )
+              .join(" · ")}.`,
+          );
+        }
+        if (unavailableItems.length > 0) {
+          eqStackingNotes.push(
+            `Indisponíveis nesta forma: ${unavailableItems.map((i) => `${i.namePt} (${i.slotLabelPt})`).join(" · ")}.`,
+          );
+        }
+        if (meldedItems.length > 0) {
+          eqStackingNotes.push(
+            `Fundidos e inativos: ${meldedItems.map((i) => i.namePt).join(" · ")}.`,
+          );
+        } else if (preservedItems.length === 0 && unavailableItems.length === 0) {
+          eqStackingNotes.push(
+            "Equipamentos físicos (armadura, escudo, amuletos, cintos) ficam mesclados e inativos nesta forma.",
+          );
+        }
+      }
       const durInfo: EffectiveDurationInfo = {
         kind: tr.remainingDurationSeconds >= 3600 ? "hours" : tr.remainingDurationSeconds >= 60 ? "minutes" : "rounds",
         remainingRounds: Math.ceil(tr.remainingDurationSeconds / COMBAT_ROUND_SECONDS),
@@ -2014,16 +2077,14 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
         casterLevel: tr.sourceLevel,
         descriptionPt: [
           `Forma ${tr.formNamePt} (${tr.formType}, ${tr.formHd} DV).`,
-          tr.equipmentMelds ? "Equipamento mesclado." : "Equipamento compatível preservado.",
+          eqSummaryNote,
           tr.morphicBodyHpBonus ? `Corpo Mórfico: +${tr.morphicBodyHpBonus} PV máx./atuais.` : null,
         ]
           .filter(Boolean)
           .join(" "),
         affectedFields: ["FOR", "DES", "CON", "CA", "Ataques", "Deslocamento", "Tamanho"],
         effectiveState: "applied",
-        stackingNotesPt: tr.equipmentMelds
-          ? ["Equipamentos físicos (armadura, escudo, amuletos, cintos) ficam mesclados e inativos nesta forma."]
-          : [],
+        stackingNotesPt: eqStackingNotes,
         manualNotesPt: !tr.allowsNormalSpellcasting && !liveCombatant.feats.includes("natural-spell")
           ? ["Conjuração bloqueada nesta forma sem o talento Magia Natural."]
           : [],
@@ -2564,6 +2625,9 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
         : (summary?.spellResistance ?? 0),
       limitationsPt,
     },
+    ...(liveCombatant && getWildShapeEquipmentState(liveCombatant)
+      ? { equipmentStatus: getWildShapeEquipmentState(liveCombatant) }
+      : {}),
   };
 }
 

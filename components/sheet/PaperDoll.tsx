@@ -1,6 +1,7 @@
 import { resolveBuildItem } from "@/lib/data/srd";
 import { defaultTokenForClass } from "@/lib/minis/kaykit";
 import type { CharacterBuild, EquipSlot } from "@/lib/rules/types";
+import type { WildShapeEquipmentState } from "@/lib/rules/wild-shape-equipment";
 import { TokenPreview } from "@/components/TokenPreview";
 import { ItemSlot } from "./ItemSlot";
 
@@ -23,6 +24,7 @@ export function PaperDoll({
   tokenId,
   choosing,
   previewing = false,
+  equipmentStatus,
   onSelect,
   onDropItem,
   onEditToken,
@@ -33,10 +35,14 @@ export function PaperDoll({
   tokenId?: string;
   choosing?: boolean;
   previewing?: boolean;
+  equipmentStatus?: WildShapeEquipmentState;
   onSelect: (slot: EquipSlot) => void;
   onDropItem: (itemId: string, slot: EquipSlot) => void;
   onEditToken?: () => void;
 }) {
+  const statusBySlot = new Map(
+    (equipmentStatus?.items ?? []).map((entry) => [entry.slot, entry] as const),
+  );
   const slot = (id: EquipSlot) => (
     <ItemSlot
       build={build}
@@ -44,6 +50,7 @@ export function PaperDoll({
       itemId={itemOn(build, id)}
       selected={selectedSlot === id}
       editable={editable}
+      liveEquipmentEntry={statusBySlot.get(id)}
       onSelect={() => onSelect(id)}
       onDropItem={(itemId) => onDropItem(itemId, id)}
     />

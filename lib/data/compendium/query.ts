@@ -1,3 +1,4 @@
+import { WILDING_CLASP_COMPENDIUM_ENTRY, WILDING_CLASP_INDEX_ENTRY, WILDING_CLASP_ITEM_ID } from "@/lib/rules/wild-shape-equipment";
 import rawIndex from "./generated/index.json";
 import rawManifest from "./generated/manifest.json";
 import { listMonsterCatalog, type MonsterCatalogEntry } from "@/lib/data/srd/catalog";
@@ -296,7 +297,8 @@ export function getCompendiumIndex(): readonly CompendiumIndexEntry[] {
 }
 
 export function getCompendiumIndexEntry(id: string): CompendiumIndexEntry | null {
-  return INDEX_BY_ID.get(normalizeCompendiumId(id)) ?? null;
+  const canonicalId = normalizeCompendiumId(id);
+  return INDEX_BY_ID.get(canonicalId) ?? (canonicalId === WILDING_CLASP_ITEM_ID ? WILDING_CLASP_INDEX_ENTRY : null);
 }
 
 export function listCompendiumEntries(): readonly CompendiumEntry[] {
@@ -313,6 +315,7 @@ export function findCompendiumEntry(
 ): CompendiumEntry | null {
   if (!id || id === "none") return null;
   const canonicalId = normalizeCompendiumId(id);
+  if (canonicalId === WILDING_CLASP_ITEM_ID && (!kind || kind === "magic-item")) return WILDING_CLASP_COMPENDIUM_ENTRY;
   if (kind) {
     const shard = mapForKind(kind);
     const direct = shard.get(canonicalId);
@@ -508,7 +511,9 @@ export function searchCompendium(options: CompendiumSearchOptions = {}): Compend
     matchedSpellLevel?: number;
     score: number;
   }[] = [];
-  for (const entry of INDEX) {
+  // Supplement mechanics live outside the generated SRD/OGL manifest.
+  const searchableIndex = INDEX_BY_ID.has(WILDING_CLASP_ITEM_ID) ? INDEX : [...INDEX, WILDING_CLASP_INDEX_ENTRY];
+  for (const entry of searchableIndex) {
     if (options.kinds?.length && !options.kinds.includes(entry.kind)) continue;
     if (options.categories?.length && (!entry.category || !options.categories.includes(entry.category))) {
       continue;

@@ -52,7 +52,7 @@ import {
   type PlayerOwnedArtifactView,
 } from "@/lib/game/gm-campaign/artifacts";
 import { applyHeroVitalsToCombatant } from "@/lib/game/gm-campaign/engine";
-import { equipItem, unequipItem } from "@/lib/game/inventory";
+import { applyInventoryEquipmentCommand, isInventoryClaspCommand, type InventoryEquipmentCommand } from "@/lib/game/inventory";
 import { lockGmCampaignEconomyTx } from "@/lib/server/economy-locks";
 import {
   validateSpellSubstitution,
@@ -61,7 +61,6 @@ import {
 import type {
   CharacterBuild,
   CombatantArtifactPowerSnapshot,
-  EquipSlot,
 } from "@/lib/rules/types";
 import {
   listCompendiumSpellsForSubstitution,
@@ -1426,9 +1425,7 @@ export async function patchCampaignArtifactInstance(
 export async function changeCampaignHeroEquipment(
   userId: string,
   campaignId: string,
-  command:
-    | { action: "equip"; itemId: string; slot?: EquipSlot; heroId?: string }
-    | { action: "unequip"; slot: EquipSlot; heroId?: string },
+  command: InventoryEquipmentCommand & { heroId?: string },
 ): Promise<{ build: CharacterBuild; heroId: string }> {
   return db.transaction(async (tx) => {
     await lockGmCampaignEconomyTx(tx, campaignId);
@@ -1500,10 +1497,10 @@ export async function changeCampaignHeroEquipment(
       );
     }
 
-    const result =
-      command.action === "equip"
-        ? equipItem(hero.build, command.itemId, command.slot)
-        : unequipItem(hero.build, command.slot);
+    if (isInventoryClaspCommand(command) && command.heroId && command.heroId !== hero.id) {
+      throw new GmCampaignError("Herói não encontrado nesta campanha.", 404);
+    }
+    const result = applyInventoryEquipmentCommand(hero.build, command, { isTransformed: Boolean(hero.vitals?.activeTransformation) });
     if (!result.ok) {
       throw new GmCampaignError(result.error, 400);
     }

@@ -35,6 +35,13 @@ import {
 } from "@/lib/data/compendium/shards";
 import { CLASSES, getClass, wealthForLevel } from "@/lib/data/srd";
 import {
+  getWildShapeCatalogSupportOverride,
+  isAmuletOfMightyFistsId,
+  WILD_PROPERTY_ID,
+  WILDING_CLASP_COMPENDIUM_ENTRY,
+  WILDING_CLASP_ITEM_ID,
+} from "@/lib/rules/wild-shape-equipment";
+import {
   ComposePreviewInputSchema,
   previewComposedPurchase,
   type ShopPolicy,
@@ -166,23 +173,33 @@ function buildLimitationsForEntry(
   if (entry.limitationsPt) {
     notes.push(entry.limitationsPt);
   }
+  const override = getWildShapeCatalogSupportOverride(entry.id);
+  const effectiveSupport: SupportLevel = override?.support ?? entry.support;
   if (entry.id === "nightstick") {
     notes.push(
       "Concede +4 tentativas diárias de expulsar/fascinar mortos-vivos enquanto em posse (mochila ou slotless) apenas para personagens que já possuem a habilidade; múltiplas cópias NÃO acumulam automaticamente no motor (exige arbitragem do Mestre).",
     );
-  } else if (entry.id === "ability-prot-wild") {
+  } else if (entry.id === WILD_PROPERTY_ID) {
     notes.push(
-      "Propriedade de forja (+3 equiv.) somente referência no DVinte: o motor atualmente NÃO preserva automaticamente bônus de armadura/escudo Wild durante Forma Selvagem (exige arbitragem do Mestre).",
+      "Propriedade de forja (+3 equiv., requer +1 mínimo): automatizada no motor na Forma Selvagem para preservar apenas o bônus de armadura/escudo e aprimoramento (sem penalidade de armadura nem limite de DES). Não preserva outros efeitos do item nem ativa em Metamorfose genérica; Druidas precisam de armadura/escudo não metálico.",
+    );
+  } else if (entry.id === WILDING_CLASP_ITEM_ID) {
+    notes.push(
+      "Fecho individual (4.000 PO, MIC p. 190): vincula-se 1:1 a um item vestido equipado na forma normal (não se aplica a armas, bens, slotless nem armaduras/escudos) e preserva somente efeitos compatíveis com a anatomia da forma animal na Forma Selvagem (sem conceder fala ou mãos).",
+    );
+  } else if (isAmuletOfMightyFistsId(entry.id)) {
+    notes.push(
+      "Automatizado no motor para armas naturais e golpes desarmados (não acumula com Presa Mágica Maior). Ocupa o espaço Pescoço (conflita com Periapto de Sabedoria) e funde na Forma Selvagem salvo se preso com Fecho Selvagem.",
     );
   } else if (isInherentAbilityBook(entry.id)) {
     notes.push(
       "Item de referência: a loja pode registrar a posse se precificado, mas o motor NÃO aplica automaticamente bônus inerente permanente em atributos base (leitura e alteração de atributo base exigem fluxo próprio/Mestre).",
     );
-  } else if (entry.support === "reference") {
+  } else if (effectiveSupport === "reference") {
     notes.push(
       "Entrada de referência SRD 3.5: o efeito especial não é automatizado no motor tático.",
     );
-  } else if (entry.support === "manual") {
+  } else if (effectiveSupport === "manual") {
     notes.push("Efeito requer ativação/arbitragem manual do Mestre na mesa.");
   }
   return notes.length > 0 ? notes.join(" ") : null;
@@ -193,12 +210,20 @@ function buildWildShapeBehavior(
   id: string,
   slot: CanonicalShopItem["slot"],
 ): WildShapeGearBehavior {
-  if (id === "ability-prot-wild") {
+  if (id === WILD_PROPERTY_ID) {
     return {
       meldsInWildShape: true,
-      worksWhileMeldedInEngine: false,
+      worksWhileMeldedInEngine: true,
       notePt:
-        "No SRD 3.5 a propriedade Wild (+3) preserva CA de armadura/escudo na Forma Selvagem, mas no motor atual do DVinte é 'reference' (todo equipamento mescla em Forma Selvagem sem exceção automática).",
+        "SRD 3.5 (Wild, +3 equiv.): automatizado no motor do DVinte durante Forma Selvagem para preservar apenas o bônus de armadura/escudo e aprimoramento (sem penalidade de armadura nem limite de DES; exige base não metálica para Druida).",
+    };
+  }
+  if (id === WILDING_CLASP_ITEM_ID) {
+    return {
+      meldsInWildShape: false,
+      worksWhileMeldedInEngine: true,
+      notePt:
+        "MIC p. 190 (4.000 PO): automatizado no DVinte. Prende-se 1:1 a um item vestido equipado na forma normal para preservá-lo ativo durante Forma Selvagem (quando compatível com a anatomia da forma).",
     };
   }
   if (kind === "special-material" || kind === "equipment-ability") {
@@ -206,7 +231,7 @@ function buildWildShapeBehavior(
       meldsInWildShape: true,
       worksWhileMeldedInEngine: false,
       notePt:
-        "Propriedade/material aplicado na Forja; itens vestidos/portados mesclam ao entrar em Forma Selvagem (errata Alternate Form 3.5).",
+        "Propriedade/material aplicado na Forja; itens vestidos/portados mesclam ao entrar em Forma Selvagem (errata Alternate Form 3.5), exceto armadura/escudo com Wild ou item vestido com Fecho Selvagem.",
     };
   }
   if (slot === "goods" || slot === "consumable") {
@@ -221,7 +246,7 @@ function buildWildShapeBehavior(
     meldsInWildShape: true,
     worksWhileMeldedInEngine: false,
     notePt:
-      "Na Forma Selvagem (Alternate Form 3.5), este equipamento se funde à nova forma e seus bônus deixam de funcionar enquanto transformado. Em Metamorfose para formas humanoides/gigantes, equipamentos compatíveis são preservados.",
+      "Na Forma Selvagem (Alternate Form 3.5), este equipamento se funde e fica inativo, salvo se for armadura/escudo com propriedade Wild (+3) ou item vestido preso com Fecho Selvagem (Wilding Clasp, 4.000 PO, MIC p. 190). Em Metamorfose para formas humanoides/gigantes, equipamentos compatíveis são preservados.",
   };
 }
 
@@ -320,6 +345,8 @@ function itemFromCompendiumEntry(
 
   const limitationsPt = buildLimitationsForEntry(entry);
   const wildShapeBehavior = buildWildShapeBehavior(entry.kind, entry.id, entry.slot);
+  const supportOverride = getWildShapeCatalogSupportOverride(entry.id);
+  const effectiveSupport: SupportLevel = supportOverride?.support ?? entry.support;
 
   return {
     id: entry.id,
@@ -341,9 +368,9 @@ function itemFromCompendiumEntry(
       entry.kind === "weapon" || entry.kind === "armor" || entry.kind === "shield",
     magical,
     editionScope: entry.editionScope,
-    support: entry.support,
-    supportStatus: mapCompendiumSupportToEngineTier(entry.support),
-    supportDescription: SHOP_SUPPORT_DESCRIPTIONS[entry.support],
+    support: effectiveSupport,
+    supportStatus: mapCompendiumSupportToEngineTier(effectiveSupport),
+    supportDescription: SHOP_SUPPORT_DESCRIPTIONS[effectiveSupport],
     proficiency,
     twoHanded,
     armorKind,
@@ -377,6 +404,8 @@ function itemFromAbilityEntry(entry: EquipmentAbilityEntry): CanonicalShopItem {
       ? `equivalente a +${entry.pricing.bonusEquivalent}`
       : `+${(entry.pricing.amountCp / 100).toLocaleString("pt-BR")} PO fixos`;
   const limitationsPt = buildLimitationsForEntry(entry);
+  const supportOverride = getWildShapeCatalogSupportOverride(entry.id);
+  const effectiveSupport: SupportLevel = supportOverride?.support ?? entry.support;
   return {
     id: entry.id,
     kind: "equipment-ability",
@@ -396,9 +425,9 @@ function itemFromAbilityEntry(entry: EquipmentAbilityEntry): CanonicalShopItem {
     composableViaForge: true,
     magical: true,
     editionScope: entry.editionScope,
-    support: entry.support,
-    supportStatus: mapCompendiumSupportToEngineTier(entry.support),
-    supportDescription: SHOP_SUPPORT_DESCRIPTIONS[entry.support],
+    support: effectiveSupport,
+    supportStatus: mapCompendiumSupportToEngineTier(effectiveSupport),
+    supportDescription: SHOP_SUPPORT_DESCRIPTIONS[effectiveSupport],
     proficiency: null,
     twoHanded: false,
     armorKind: null,
@@ -559,6 +588,7 @@ export function getCanonicalShopCatalog(): readonly CanonicalShopItem[] {
   for (const a of getArmorShard()) pushUnique(itemFromCompendiumEntry(a));
   for (const s of getShieldShard()) pushUnique(itemFromCompendiumEntry(s));
   for (const m of getMagicItemShard()) pushUnique(itemFromCompendiumEntry(m));
+  pushUnique(itemFromCompendiumEntry(WILDING_CLASP_COMPENDIUM_ENTRY));
   for (const p of getPotionShard()) pushUnique(itemFromCompendiumEntry(p));
   for (const g of getGoodsShard()) pushUnique(itemFromCompendiumEntry(g));
   for (const dh of buildComposedDragonhideItems()) pushUnique(dh);
@@ -943,16 +973,16 @@ export function queryCanonicalShopCatalog(
         filter.composePreview.mode === "equipment"
           ? filter.composePreview.specialAbilityIds
           : [];
-      const hasWildAbility = abilityIds.includes("ability-prot-wild");
+      const hasWildAbility = abilityIds.includes(WILD_PROPERTY_ID);
       composePreviewOut = {
         ok: true,
         ...r,
         totalPriceGp: r.totalPriceCp / 100,
         ...(hasWildAbility
           ? {
-              support: "reference" as SupportLevel,
+              support: "partial" as SupportLevel,
               warningPt:
-                "A propriedade especial Wild (+3) é 'reference' no motor atual: o preço na forja segue o SRD 3.5, mas a preservação de CA durante Forma Selvagem exige arbitragem manual do Mestre.",
+                "Propriedade Wild (+3 equiv., SRD 3.5), integração parcial na Forma Selvagem: preserva apenas o bônus de armadura/escudo e aprimoramento (sem penalidade de armadura nem limite de DES); demais propriedades e itens continuam fundidos.",
             }
           : {}),
       };
@@ -1003,7 +1033,7 @@ export function queryCanonicalShopCatalog(
     })),
     ...(composePreviewOut ? { composePreview: composePreviewOut } : {}),
     wildShapeRuleSummaryPt:
-      "Forma Selvagem (SRD 3.5 / Alternate Form): no motor do DVinte, TODO equipamento vestido/carregado se funde à forma assumida e seus bônus deixam de funcionar enquanto transformado (incluindo Periapto, Manto, Anéis e Armaduras; propriedade Wild é 'reference' e não automatiza preservação de CA). Em Metamorfose para formas humanoides/gigantes, equipamentos compatíveis são mantidos.",
+      "Forma Selvagem (SRD 3.5 / Alternate Form): equipamento vestido/carregado se funde por padrão, com exceções automatizadas por instância para armadura/escudo com propriedade Wild (+3 equiv., preserva apenas CA + aprimoramento sem ACP/DES máx.) e itens vestidos presos com Fecho Selvagem (Wilding Clasp, 4.000 PO, MIC p. 190, quando compatíveis com a anatomia da forma). Em Metamorfose para formas humanoides/gigantes, equipamentos compatíveis são mantidos.",
     supportLegend: SHOP_SUPPORT_DESCRIPTIONS,
   };
 }

@@ -3,6 +3,10 @@ import { expect, test } from "vitest";
 import { currentActor } from "@/lib/rules/combat/engine";
 import { xpForLevel } from "@/lib/rules/character";
 import type { CampaignSaveV1 } from "@/lib/campaign/types";
+import { changeJourneyEquipment } from "@/lib/campaign/journey";
+import { applyEconomyCommand } from "@/lib/server/economy";
+import { getWildingClaspBindings } from "@/lib/rules/wild-shape-equipment";
+import { buildSandboxSnapshot, buildContainsSandboxArtifacts } from "@/lib/server/arena-sandbox/snapshot";
 import { generateCharacter } from "@/lib/game/generate-character";
 import { validateBuild } from "@/lib/game/build-character";
 import { isValidCampaignHero } from "@/lib/campaign/party";
@@ -266,4 +270,39 @@ test("custom characters can be cloned cleanly into coop campaigns at their real 
     ],
   );
   expect(restored.party.map((h) => h.id)).toEqual(["coop-hero-1", "coop-hero-2"]);
+});
+
+test("Wilding Clasp só altera o snapshot do herói correto no Story Solo/Coop e remapeia instâncias no Sandbox", () => {
+  const save = group();
+  const base = { ...save.party[0]!, gear: { neck: "periapt-wisdom-4" }, goldCp: 1_000_000 };
+  const bought = applyEconomyCommand(base, { action: "buy", itemId: "wilding-clasp", quantity: 1 });
+  expect(bought.ok).toBe(true);
+  if (!bought.ok) throw new Error(bought.error);
+  const source = bought.build;
+  save.party[0] = source;
+
+  const attach = { action: "attach-clasp" as const, targetSlot: "neck" as const };
+  expect(() => transition(save, "outsider", false, { type: "equipment", equipment: attach }, now)).toThrow("denied");
+  const other = structuredClone(save.party[1]);
+  const solo = changeJourneyEquipment(save, source.id, attach, now);
+  const coop = transition(save, "a", false, { type: "equipment", equipment: attach }, now);
+  expect(getWildingClaspBindings(solo.party[0])).toHaveLength(1);
+  expect(getWildingClaspBindings(coop.party[0])).toHaveLength(1);
+  expect(solo.party[1]).toEqual(other);
+  expect(coop.party[1]).toEqual(other);
+  expect(getWildingClaspBindings(source)).toHaveLength(0);
+  expect(() => changeJourneyEquipment({ ...save, phase: "combat" }, source.id, attach, now)).toThrow(/fora de combate/i);
+  const detach = { action: "detach-clasp" as const, targetSlot: "neck" as const };
+  expect(getWildingClaspBindings(transition(coop, "a", false, { type: "equipment", equipment: detach }, now).party[0])).toHaveLength(0);
+
+  const linked = solo.party[0]!;
+  const sandbox = buildSandboxSnapshot({ sourceBuild: linked, ownerId: linked.ownerId! });
+  const binding = getWildingClaspBindings(sandbox)[0]!;
+  expect(binding).toBeDefined();
+  expect(binding.claspInstanceId).not.toBe(getWildingClaspBindings(linked)[0]!.claspInstanceId);
+  expect(binding.targetInstanceId).not.toBe(getWildingClaspBindings(linked)[0]!.targetInstanceId);
+  expect(sandbox.inventoryInstances?.find((i) => i.instanceId === binding.claspInstanceId)?.itemId).toBe("wilding-clasp");
+  expect(sandbox.inventoryInstances?.find((i) => i.instanceId === binding.targetInstanceId)?.boundSlot).toBe("neck");
+  expect(buildContainsSandboxArtifacts(sandbox)).toBe(true);
+  expect(buildContainsSandboxArtifacts(linked)).toBe(false);
 });

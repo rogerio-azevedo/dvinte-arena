@@ -1,4 +1,10 @@
 import type { EconomyLedgerEntry, InventoryItemInstance } from "@/lib/data/compendium/schema";
+import type {
+  CombatantEquipmentProfile,
+  TransformationBaseEquipmentSnapshot,
+  WildingClaspBinding,
+  WildShapeEquipmentState,
+} from "@/lib/rules/wild-shape-equipment";
 
 export type Ability = "str" | "dex" | "con" | "int" | "wis" | "cha";
 
@@ -696,6 +702,8 @@ export interface TransformationBaseSnapshot {
   weaponTwoHanded?: boolean;
   shieldItemId?: string | null;
   meldedEquipment?: boolean;
+  /** Equipment before temporary shape; optional for old saves. */
+  baseEquipmentSnapshot?: TransformationBaseEquipmentSnapshot;
 }
 
 /**
@@ -733,6 +741,9 @@ export interface ActiveTransformation {
   /** Sinaliza honestamente se a forma tem asset GLB próprio ("unique") ou usa fallback visual ("fallback"). */
   visualAssetStatus: "unique" | "fallback";
   baseSnapshot: TransformationBaseSnapshot;
+  /** Versioned, instance-based equipment mask (old saves remain conservative). */
+  equipmentMaskVersion?: "ws-equip-v1";
+  wildShapeEquipmentState?: WildShapeEquipmentState;
   /** Campos extensíveis usados pela Fatia C (Metamorfo de Guerra). */
   morphicBodyHpBonus?: number;
   morphicWeapons?: MorphicWeaponSlotState[];
@@ -1978,6 +1989,9 @@ export interface Combatant {
   deityId?: string;
   /** Equipamento fundido em forma alternativa (ex.: Forma Selvagem): desativa artefatos sensíveis. */
   meldedEquipment?: boolean;
+  equipmentProfile?: CombatantEquipmentProfile;
+  wildShapeEquipmentState?: WildShapeEquipmentState;
+  naturalAttackEnhancement?: number;
   /** Snapshot autoritativo de poderes de artefatos de campanha portados pelo combatente. */
   artifactPowers?: CombatantArtifactPowerSnapshot[];
 }
@@ -2215,6 +2229,8 @@ export interface CharacterBuild {
   levelScores?: Partial<AbilityScores>;
   /** Instâncias individuais de inventário (cargas, composição, preço pago, snapshot resolvido). Aditivo e retrocompatível. */
   inventoryInstances?: InventoryItemInstance[];
+  /** Fecho Selvagem: vínculo 1:1 entre instâncias, validado no contexto da ficha. */
+  wildingClaspBindings?: WildingClaspBinding[];
   /** Revisão monotônica da economia para proteção contra corrida (optimistic locking). */
   shopRevision?: number;
   /** Chaves de idempotência já aplicadas (buffer circular no servidor). */

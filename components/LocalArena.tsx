@@ -23,7 +23,7 @@ import {
   refreshCharacters,
   subscribeCharacters,
 } from "@/lib/client/characters";
-import type { EquipmentCommand } from "@/lib/client/equipment";
+import type { ExtendedEquipmentCommand } from "@/lib/client/equipment";
 import { stepMonsterAction } from "@/lib/ai/tactics";
 import { DIFFICULTIES } from "@/lib/campaign/adaptive";
 import { defaultPilotParty } from "@/lib/campaign/party";
@@ -48,7 +48,7 @@ import {
 } from "@/lib/game/arena-session";
 import { hasBlockingPendingRolls } from "@/lib/rules/interactive-rolls";
 import { mergeTally, tallyDamage, type DamageTally } from "@/lib/game/damage-meter";
-import { equipItem, unequipItem } from "@/lib/game/inventory";
+import { applyInventoryEquipmentCommand } from "@/lib/game/inventory";
 import { rollLoot } from "@/lib/game/loot";
 import { formatClassSummaryPt } from "@/lib/game/multiclass";
 import { MAX_PARTY_SIZE, MAX_STAGE, mergeProgress, partyXpGain } from "@/lib/game/progression";
@@ -627,16 +627,16 @@ export function LocalArena() {
 
   async function handleLocalSandboxEquipment(
     buildId: string,
-    command: EquipmentCommand,
+    command: ExtendedEquipmentCommand,
   ): Promise<CharacterBuild> {
     const current = builds.find((b) => b.id === buildId);
     if (!current) {
       throw new Error("Instância não encontrada.");
     }
-    const result =
-      command.action === "equip"
-        ? equipItem(current, command.itemId, command.slot)
-        : unequipItem(current, command.slot);
+    if (combat?.status === "active") throw new Error("Ajuste de equipamento só é permitido entre etapas.");
+    const result = applyInventoryEquipmentCommand(current, command, {
+      isTransformed: Boolean(combat?.combatants.find((actor) => actor.id === buildId)?.activeTransformation),
+    });
     if (!result.ok) throw new Error(result.error);
     const next = { ...result.build, id: current.id, ownerId: current.ownerId };
     setBuilds((list) => list.map((item) => (item.id === buildId ? next : item)));

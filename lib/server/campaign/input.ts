@@ -461,6 +461,18 @@ const command = z.discriminatedUnion("type", [
         slot: slot.optional(),
       }),
       z.strictObject({ action: z.literal("unequip"), slot }),
+      z.strictObject({
+        action: z.literal("attach-clasp"),
+        claspInstanceId: token.optional(),
+        targetInstanceId: token.optional(),
+        targetSlot: slot.optional(),
+      }).refine((cmd) => Boolean(cmd.targetInstanceId || cmd.targetSlot), "Indique o item equipado."),
+      z.strictObject({
+        action: z.literal("detach-clasp"),
+        claspInstanceId: token.optional(),
+        targetInstanceId: token.optional(),
+        targetSlot: slot.optional(),
+      }).refine((cmd) => Boolean(cmd.claspInstanceId || cmd.targetInstanceId || cmd.targetSlot), "Indique o Fecho ou item equipado."),
     ]),
   }),
   z.strictObject({

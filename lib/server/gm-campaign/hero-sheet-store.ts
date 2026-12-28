@@ -1,3 +1,4 @@
+import { getWildingClaspBindings, reconcileWildingClaspBindings } from "@/lib/rules/wild-shape-equipment";
 import {validateSpentPreparationMutation} from "./spent-preparations";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { EconomyLedgerEntry } from "@/lib/data/compendium/schema";
@@ -499,6 +500,9 @@ export async function transferCampaignHeroItem(
       const idx = instances.findIndex((inst) => inst.instanceId === input.instanceId);
       if (idx < 0) throw new GmCampaignError("Item não encontrado na sua mochila.", 404);
       const moving = instances[idx]!;
+      if (getWildingClaspBindings(reconcileWildingClaspBindings(fromBuild)).some((binding) =>
+        binding.claspInstanceId === moving.instanceId || binding.targetInstanceId === moving.instanceId,
+      )) throw new GmCampaignError("Solte o Fecho Selvagem antes de transferir o item vinculado.", 409);
       if (isCampaignArtifactInstance(moving)) {
         throw new GmCampaignError(
           "Artefatos da campanha devem ser transferidos pelo Mestre na aba de custódia.",
@@ -521,6 +525,9 @@ export async function transferCampaignHeroItem(
       const matchingInst = (fromBuild.inventoryInstances ?? []).find(
         (inst) => inst.itemId === input.itemId,
       );
+      if (matchingInst && getWildingClaspBindings(reconcileWildingClaspBindings(fromBuild)).some((binding) =>
+        binding.claspInstanceId === matchingInst.instanceId || binding.targetInstanceId === matchingInst.instanceId,
+      )) throw new GmCampaignError("Solte o Fecho Selvagem antes de transferir o item vinculado.", 409);
       if (matchingInst && isCampaignArtifactInstance(matchingInst)) {
         throw new GmCampaignError(
           "Artefatos da campanha devem ser transferidos pelo Mestre na aba de custódia.",

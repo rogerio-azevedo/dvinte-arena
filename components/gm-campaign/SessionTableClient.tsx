@@ -1,4 +1,5 @@
 "use client";
+import type { ExtendedEquipmentCommand } from "@/lib/client/equipment";
 import {R4GmPilotPanel,R4OwnerPilotPanel} from "./R4PilotPanel";
 import { UnseenPresenceBadge } from "@/components/arena/UnseenPresenceBadge";
 
@@ -691,14 +692,12 @@ export function SessionTableClient({
 
   const performCampaignHeroEquipment = useCallback(
     async (
-      _id: string,
-      command:
-        | { action: "equip"; itemId: string; slot?: string }
-        | { action: "unequip"; slot: string },
+      id: string,
+      command: ExtendedEquipmentCommand,
     ) => {
       const res = await gmFetch<{ build: CharacterBuild }>(
         `/api/mesa/${campaignId}/hero/equipment`,
-        { method: "POST", json: command },
+        { method: "POST", json: command.action === "attach-clasp" || command.action === "detach-clasp" ? { ...command, heroId: id } : command },
       );
       await loadSnapshot(viewAsPlayer, viewAsHeroId);
       return res.build;
@@ -866,9 +865,7 @@ function SessionTableLive({
   onSendCommand: (command: GmSessionCommand) => Promise<CommandReceipt | undefined>;
   onPerformHeroEquipment: (
     id: string,
-    command:
-      | { action: "equip"; itemId: string; slot?: string }
-      | { action: "unequip"; slot: string },
+    command: ExtendedEquipmentCommand,
   ) => Promise<CharacterBuild>;
   onGrantPcLease: (payload: {
     combatantId: string;
@@ -5416,6 +5413,7 @@ function SessionTableLive({
                   campaignRevelations={snapshot.artifactRevelations}
                   {...playerSheetCallbacks}
                   perform={performCampaignHeroEquipment}
+                  performClasp={performCampaignHeroEquipment}
                   onActivateArtifactPower={(art, p) => {
                     setShowMySheetModal(false);
                     setActiveArtifactModal({

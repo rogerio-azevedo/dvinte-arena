@@ -32,7 +32,7 @@ import {
   type DamageTally,
 } from "@/lib/game/damage-meter";
 import { tradeForUser, type ArenaTrade } from "@/lib/game/trade";
-import type { EquipmentCommand } from "@/lib/client/equipment";
+import type { ExtendedEquipmentCommand } from "@/lib/client/equipment";
 import type { TradeCommand } from "@/lib/client/trade";
 import type { DiceCustomization } from "@/lib/dice3d/styles";
 import type { CharacterBuild, CombatAction, CombatState, HighlightSquare, Position, SquareTone, StageReward, Team } from "@/lib/rules/types";
@@ -166,7 +166,7 @@ export function ArenaClient({
   sandbox?: boolean;
   canEditBuild?: (build: CharacterBuild) => boolean;
   onBuildChange?: (build: CharacterBuild) => void;
-  onSandboxEquipment?: (buildId: string, command: EquipmentCommand) => Promise<CharacterBuild>;
+  onSandboxEquipment?: (buildId: string, command: ExtendedEquipmentCommand) => Promise<CharacterBuild>;
   trades?: ArenaTrade[];
   you?: string | null;
   diceStylesByUserId?: Record<string, DiceCustomization | null | undefined>;
@@ -1796,6 +1796,11 @@ export function ArenaClient({
                         (!sandbox || Boolean(onSandboxEquipment))
                       }
                       perform={
+                        sandbox && onSandboxEquipment
+                          ? (buildId, cmd) => onSandboxEquipment(buildId, cmd)
+                          : undefined
+                      }
+                      performClasp={
                         sandbox && onSandboxEquipment
                           ? (buildId, cmd) => onSandboxEquipment(buildId, cmd)
                           : undefined

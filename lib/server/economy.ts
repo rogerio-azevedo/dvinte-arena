@@ -37,6 +37,13 @@ import { isCampaignArtifactInstance } from "@/lib/game/gm-campaign/artifacts";
 import { withoutOne } from "@/lib/game/inventory";
 import { getCanonicalDiamondCatalogItem } from "@/lib/rules/spells/p5-resurrection";
 import type { CharacterBuild } from "@/lib/rules/types";
+import {
+  findWildingClaspBindingByClasp,
+  findWildShapeSupplementCompendiumEntry,
+  isAmuletOfMightyFistsId,
+  reconcileWildingClaspBindings,
+  WILD_PROPERTY_ID,
+} from "@/lib/rules/wild-shape-equipment";
 import { logArenaSandboxEvent } from "./arena-sandbox/telemetry";
 import { ownsCharacter } from "./character-owner";
 import { lockGlobalCharacterTx } from "./economy-locks";
@@ -215,6 +222,7 @@ function snapshotFromArmorOrShield(
     : composed && composed.effectiveCategory !== "buckler" && composed.effectiveCategory !== "tower"
       ? composed.effectiveCategory
       : entry.armorCategory;
+  const hasWild = Boolean(composed?.composedId.includes(`ab-${WILD_PROPERTY_ID}`));
   return {
     namePt: composed ? composed.namePt : entry.namePt,
     slot: isShield ? "shield" : "armor",
@@ -224,16 +232,13 @@ function snapshotFromArmorOrShield(
     magical: composed ? composed.magical : false,
     priceCp,
     weightLb: composed ? composed.weightLb : entry.weightLb,
-    support: entry.support,
+    support: hasWild ? "automated" : entry.support,
     bonuses: composed ? composed.bonuses : entry.bonuses,
     baseId: entry.id,
     armorKind,
     armorStats: {
-      armorBonus: composed
-        ? composed.armorOrShieldBonus
-        : isShield
-          ? entry.shieldBonus
-          : entry.armorBonus,
+      // Guarda apenas o bônus base da peça; o aprimoramento mágico vai em `bonuses` sem duplicar na CA.
+      armorBonus: isShield ? entry.shieldBonus : entry.armorBonus,
       maxDex: composed ? composed.maxDex : entry.maxDex,
       checkPenalty: composed ? composed.checkPenalty : entry.checkPenalty,
       spellFailure: composed ? composed.spellFailure : entry.spellFailure,
@@ -282,7 +287,7 @@ function snapshotFromCompendiumEntry(entry: CompendiumEntry): ResolvedInstanceSn
       magical: true,
       priceCp: entry.price.kind === "priced" ? entry.price.amountCp : null,
       weightLb: entry.weightLb,
-      support: entry.support,
+      support: isAmuletOfMightyFistsId(entry.id) ? "automated" : entry.support,
       bonuses: entry.bonuses,
       ...(entry.baseId ? { baseId: entry.baseId } : {}),
       consumable:
@@ -306,7 +311,7 @@ function resolveCommercialItem(itemId: string):
       resolved: ResolvedInstanceSnapshot;
     }
   | { ok: false; error: string } {
-  const direct = findCompendiumEntry(itemId);
+  const direct = findCompendiumEntry(itemId) ?? findWildShapeSupplementCompendiumEntry(itemId);
   if (direct) {
     if (
       direct.kind !== "weapon" &&
@@ -873,6 +878,13 @@ export function applyEconomyCommand(
     }
 
     const target = instances[targetIndex]!;
+    if (findWildingClaspBindingByClasp(current, target.instanceId)) {
+      return {
+        ok: false,
+        error: "Solte o Fecho Selvagem do item equipado antes de vendê-lo.",
+        status: 400,
+      };
+    }
     if (isCampaignArtifactInstance(target)) {
       return {
         ok: false,
@@ -942,13 +954,13 @@ export function applyEconomyCommand(
       ok: true,
       replayed: false,
       ledgerEntry,
-      build: {
+      build: reconcileWildingClaspBindings({
         ...current,
         goldCp: nextGoldCp,
         bag: nextBag,
         inventoryInstances: nextInstances,
         ...appendLedger(current, ledgerEntry, command.idempotencyKey),
-      },
+      }),
     };
   }
 
@@ -966,6 +978,13 @@ export function applyEconomyCommand(
     }
 
     const target = instances[targetIndex]!;
+    if (findWildingClaspBindingByClasp(current, target.instanceId)) {
+      return {
+        ok: false,
+        error: "Solte o Fecho Selvagem do item equipado antes de consumi-lo.",
+        status: 400,
+      };
+    }
     if (isCampaignArtifactInstance(target)) {
       return {
         ok: false,

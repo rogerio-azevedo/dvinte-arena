@@ -1,11 +1,11 @@
 import { getCatalogItem } from "@/lib/data/srd";
-import { equipItem, unequipItem } from "@/lib/game/inventory";
+import { applyInventoryEquipmentCommand, type InventoryEquipmentCommand } from "@/lib/game/inventory";
 import { rollLoot } from "@/lib/game/loot";
 import { mergeProgress, partyXpGain } from "@/lib/game/progression";
 import { replaceToken } from "@/lib/game/token";
 import { defaultTokenForClass } from "@/lib/minis/kaykit";
 import type { InteractiveRollConfig } from "@/lib/rules/interactive-rolls";
-import type { CharacterBuild, CombatState, EquipSlot } from "@/lib/rules/types";
+import type { CharacterBuild, CombatState } from "@/lib/rules/types";
 import { DEFAULT_CAMPAIGN_SETTINGS } from "./adaptive";
 import { createCampaignCampState } from "./camp";
 import {
@@ -512,14 +512,14 @@ export function finishJourney(save: CampaignSaveV1, timestamp?: string): Campaig
   }, timestamp);
 }
 
-export type CampaignEquipmentCommand = { action: "equip"; itemId: string; slot?: EquipSlot } | { action: "unequip"; slot: EquipSlot };
+export type CampaignEquipmentCommand = InventoryEquipmentCommand;
 export function changeJourneyEquipment(save: CampaignSaveV1, heroId: string, command: CampaignEquipmentCommand, timestamp?: string): CampaignSaveV1 {
   if (save.dynamicCamp || (!hasJourneyProgress(save) && !save.settings) || save.phase === "combat" || (save.phase === "overview" && save.activeCombat && save.checkpoint)) {
     throw new Error("Edite o equipamento local apenas entre os encontros (fora de combate e acampamento ativo).");
   }
   const hero = save.party.find((item) => item.id === heroId);
   if (!hero) throw new Error("Herói não encontrado no grupo.");
-  const result = command.action === "equip" ? equipItem(hero, command.itemId, command.slot) : unequipItem(hero, command.slot);
+  const result = applyInventoryEquipmentCommand(hero, command, { isTransformed: Boolean(save.partyVitals?.[heroId]?.activeTransformation) });
   if (!result.ok) throw new Error(result.error);
   return bump(save, { party: save.party.map((item) => item.id === heroId ? result.build : item) }, timestamp);
 }

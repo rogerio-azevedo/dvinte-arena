@@ -1,5 +1,6 @@
 import { getCatalogItem } from "@/lib/data/srd";
 import { isCampaignArtifactItemId } from "@/lib/game/gm-campaign/artifacts";
+import { WILDING_CLASP_ITEM_ID } from "@/lib/rules/wild-shape-equipment";
 import type { CharacterBuild } from "@/lib/rules/types";
 import { withoutOne } from "./inventory";
 
@@ -63,6 +64,9 @@ export function setOffer(
   if (!found.ok) return found;
   if (!itemsFit(bag, items)) {
     return { ok: false, error: "O item não está na mochila." };
+  }
+  if (items.includes(WILDING_CLASP_ITEM_ID)) {
+    return { ok: false, error: "Fechos Selvagens não podem ser trocados por identificador genérico; exigem transferência por instância." };
   }
   if (items.some((id) => isCampaignArtifactItemId(id))) {
     return { ok: false, error: "Artefatos únicos de campanha não podem ser trocados na arena." };
@@ -130,6 +134,9 @@ export function settleTrade(
   builds: CharacterBuild[],
 ): TradeChange<CharacterBuild[]> {
   const [left, right] = trade.sides;
+  if ([...left.items, ...right.items].includes(WILDING_CLASP_ITEM_ID)) {
+    return { ok: false, error: "Fechos Selvagens exigem transferência por instância." };
+  }
   const first = builds.find((build) => build.id === left.characterId);
   const second = builds.find((build) => build.id === right.characterId);
   if (!first || !second) return { ok: false, error: "Personagem não encontrado" };

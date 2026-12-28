@@ -6,6 +6,10 @@ import {
 } from "@/lib/data/compendium/adapters";
 import type { InventoryItemInstance } from "@/lib/data/compendium/schema";
 import type { Ability, GearKey } from "@/lib/rules/types";
+import {
+  amuletOfMightyFistsBonus,
+  getWildShapeSupplementCatalogItem,
+} from "@/lib/rules/wild-shape-equipment";
 import { ARMORS, SHIELDS, WEAPONS, getArmor, getShield, getWeapon, type ArmorDef, type WeaponDef } from "./equipment";
 import { MAGIC_ITEMS, MASTERWORK_ITEMS } from "./magic-items";
 
@@ -131,7 +135,7 @@ const CATALOG = [...MAGIC_ITEMS, ...MASTERWORK_ITEMS, ...MUNDANE_ITEMS, ...GOODS
 
 export function getCatalogItem(id: string | null | undefined): CatalogItem | null {
   if (!id || id === "none") return null;
-  return CATALOG.find((item) => item.id === id) ?? null;
+  return CATALOG.find((item) => item.id === id) ?? getWildShapeSupplementCatalogItem(id);
 }
 
 export function listCatalogItems(): CatalogItem[] {
@@ -219,6 +223,22 @@ function armorDefFromInstance(
   if (inst?.resolved?.armorStats) {
     const r = inst.resolved;
     const a = r.armorStats!;
+    const enhFromBonuses = r.bonuses
+      .filter((b) => b.bonusType === "enhancement")
+      .reduce((sum, b) => sum + b.amount, 0);
+    const enh = Math.max(inst.composition?.enhancement ?? 0, enhFromBonuses);
+    // Snapshots compostos antigos gravavam `armorStats.armorBonus` já somado com `enhancement`;
+    // evita contagem dupla quando `resolveLoadout` soma `bonusAmount(item, "enhancement")`.
+    let baseArmorBonus = a.armorBonus;
+    if (enh > 0) {
+      const refId = r.baseId ?? fallbackId;
+      const refBase = asShield
+        ? SHIELDS.find((item) => item.id === refId)
+        : ARMORS.find((item) => item.id === refId);
+      if (refBase && refBase.id !== "none" && a.armorBonus === refBase.armorBonus + enh) {
+        baseArmorBonus = refBase.armorBonus;
+      }
+    }
     return {
       id: r.baseId ?? inst.itemId,
       name: r.namePt,
@@ -227,7 +247,7 @@ function armorDefFromInstance(
         : r.armorKind && r.armorKind !== "extra" && r.armorKind !== "shield"
           ? r.armorKind
           : "light",
-      armorBonus: a.armorBonus,
+      armorBonus: baseArmorBonus,
       maxDex: a.maxDex,
       checkPenalty: a.checkPenalty,
       spellFailure: a.spellFailure,
@@ -266,6 +286,8 @@ export interface Loadout {
   skills: Record<string, number>;
   weaponAttack: number;
   weaponDamage: number;
+  /** Bônus de aprimoramento em ataques naturais e golpes desarmados (ex.: Amuleto dos Punhos Poderosos +1..+5). */
+  naturalAttackEnhancement: number;
   armorCheck: number;
   /** DES máximo efetivo combinando armadura vestida e itens slotless (ex.: Pele Ectoplásmica máx. +2). */
   effectiveMaxDex: number | null;
@@ -319,6 +341,7 @@ export function resolveLoadout(build: {
   let deathAndNegativeEnergyImmune = false;
   let blindnessImmune = false;
   let fearAuraSuppressRadiusFeet = 0;
+  let naturalAttackEnhancement = 0;
   let effectiveMaxDex: number | null = armor.maxDex;
   let slotlessCheckPenalty = 0;
   let slotlessAsf = 0;
@@ -379,6 +402,10 @@ export function resolveLoadout(build: {
     const gearInst = resolveInstanceForSlotOrId(build.inventoryInstances, slotKey, id);
     const item = gearInst?.resolved ? instanceToCatalogItem(gearInst) : getCatalogItem(id);
     applyItemBonusesAndSpecials(item);
+    const mighty = amuletOfMightyFistsBonus(gearInst?.itemId ?? id);
+    if (mighty > naturalAttackEnhancement) {
+      naturalAttackEnhancement = mighty;
+    }
   }
 
   const slotlessItems: CatalogItem[] = [];
@@ -391,8 +418,13 @@ export function resolveLoadout(build: {
     applyItemBonusesAndSpecials(item);
   }
 
-  const wornArmorCheck = easeCheck(armor.checkPenalty, bonusAmount(armorItem, "masterwork"));
-  const wornShieldCheck = easeCheck(shield.checkPenalty, bonusAmount(shieldItem, "masterwork"));
+  // Snapshots compostos (`armorStats`) já embutem o ajuste de obra-prima/material na penalidade de armadura.
+  const wornArmorCheck = armorInst?.resolved?.armorStats
+    ? armor.checkPenalty
+    : easeCheck(armor.checkPenalty, bonusAmount(armorItem, "masterwork"));
+  const wornShieldCheck = shieldInst?.resolved?.armorStats
+    ? shield.checkPenalty
+    : easeCheck(shield.checkPenalty, bonusAmount(shieldItem, "masterwork"));
   // Pele Ectoplásmica substitui/impõe a pior penalidade de armadura (não soma com armadura base leve sem penalidade)
   const effectiveArmorCheck = Math.min(wornArmorCheck, slotlessCheckPenalty) + wornShieldCheck;
 
@@ -426,6 +458,7 @@ export function resolveLoadout(build: {
     skills,
     weaponAttack: bonusAmount(weaponItem, "enhancement") + bonusAmount(weaponItem, "masterwork"),
     weaponDamage: bonusAmount(weaponItem, "enhancement"),
+    naturalAttackEnhancement,
     armorCheck: effectiveArmorCheck,
     effectiveMaxDex,
     arcaneSpellFailure,

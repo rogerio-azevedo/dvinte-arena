@@ -8,6 +8,7 @@ import {
   loadCharacters,
   subscribeCharacters,
 } from "@/lib/client/characters";
+import { changeEquipment } from "@/lib/client/equipment";
 import { CharacterSheet } from "./CharacterSheet";
 
 export function CharacterSheetPage({ id }: { id: string }) {
@@ -29,7 +30,7 @@ export function CharacterSheetPage({ id }: { id: string }) {
         <p className="mt-6 text-[#b9a48a]">Personagem não encontrado.</p>
       ) : (
         <div className="mt-4 rounded-2xl border border-[#3a2a1c] bg-[#221812] p-4 sm:p-6">
-          <CharacterSheet build={build} editable />
+          <CharacterSheet build={build} editable performClasp={changeEquipment} />
         </div>
       )}
     </main>

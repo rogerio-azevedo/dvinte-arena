@@ -1,8 +1,19 @@
-import { equipItem, unequipItem } from "@/lib/game/inventory";
-import type { EquipSlot } from "@/lib/rules/types";
+import { z } from "zod";
+import { applyInventoryEquipmentCommand } from "@/lib/game/inventory";
 import { arenaPayload } from "@/lib/server/arena-payload";
 import { authorizeArenaParticipant, loadArena, saveArena } from "@/lib/server/arenas";
 import { getSessionUser } from "@/lib/server/session";
+
+const slot = z.enum(["weapon", "weapon2", "armor", "shield", "head", "eyes", "neck", "shoulders", "body", "torso", "arms", "hands", "ring1", "ring2", "waist", "feet"]);
+const token = z.string().trim().min(1).max(160);
+const input = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("equip"), itemId: token, slot: slot.optional() }),
+  z.strictObject({ action: z.literal("unequip"), slot }),
+  z.strictObject({ action: z.literal("attach-clasp"), targetSlot: slot.optional(), targetInstanceId: token.optional(), claspInstanceId: token.optional() })
+    .refine((cmd) => Boolean(cmd.targetSlot || cmd.targetInstanceId)),
+  z.strictObject({ action: z.literal("detach-clasp"), targetSlot: slot.optional(), targetInstanceId: token.optional(), claspInstanceId: token.optional() })
+    .refine((cmd) => Boolean(cmd.targetSlot || cmd.targetInstanceId || cmd.claspInstanceId)),
+]);
 
 export async function POST(
   request: Request,
@@ -12,15 +23,11 @@ export async function POST(
   if (!user) return Response.json({ error: "Não autenticado" }, { status: 401 });
   const { id } = await context.params;
 
-  const body = (await request.json().catch(() => null)) as {
-    action?: "equip" | "unequip";
-    itemId?: string;
-    slot?: EquipSlot;
-  } | null;
-
-  if (!body || (body.action !== "equip" && body.action !== "unequip")) {
+  const parsed = input.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
     return Response.json({ error: "Pedido incompleto" }, { status: 400 });
   }
+  const body = parsed.data;
 
   const found = await loadArena(id);
   const access = await authorizeArenaParticipant(found, user.id, {
@@ -53,12 +60,9 @@ export async function POST(
   }
 
   const current = access.participant.buildSnapshot;
-  const result =
-    body.action === "equip" && body.itemId
-      ? equipItem(current, body.itemId, body.slot)
-      : body.action === "unequip" && body.slot
-        ? unequipItem(current, body.slot)
-        : { ok: false as const, error: "Pedido incompleto" };
+  const result = applyInventoryEquipmentCommand(current, body, {
+    isTransformed: Boolean(found.combat.combatants.find((actor) => actor.id === access.participant.instanceId)?.activeTransformation),
+  });
 
   if (!result.ok) {
     return Response.json({ error: result.error }, { status: 400 });

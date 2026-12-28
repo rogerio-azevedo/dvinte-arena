@@ -6,6 +6,7 @@ import { rollD20, rollDie, type Rng } from "./dice";
 import { greenStarAdeptUnnaturalMetabolismBonus } from "./green-star-adept";
 import { hasDeathWardProtection, hasFreedomOfMovement } from "./spells/p1a-rules";
 import { activeNegativeLevels } from "./spells/p1b-rules";
+import { getWildShapeEquipmentState } from "./wild-shape-equipment";
 import type {
   CheckOutcome,
   CombatRuleVersion,
@@ -172,19 +173,43 @@ export function effectiveSaveBreakdownDetailed(
   const parts = target.saveParts?.[save];
   const includeContextual = Boolean(opts.includeContextualWhenUnscoped);
 
+  const wsEq = getWildShapeEquipmentState(target);
   if (parts && parts.length > 0) {
     let baseSum = 0;
     for (const part of parts) {
       baseSum += part.value;
       if (part.value !== 0 || part.label === "base") {
+        const isResPart = part.label.toLowerCase().includes("resist");
+        const displayLabel =
+          isResPart && wsEq?.preservedResistanceLabelPt
+            ? wsEq.preservedResistanceLabelPt
+            : part.label;
         modifiers.push({ label: part.label, value: part.value });
         contributions.push({
-          label: part.label,
+          label: displayLabel,
           value: part.value,
           bonusType: savePartBonusType(part.label),
           status: "applied",
         });
       }
+    }
+    if (wsEq && wsEq.equipmentMelds && wsEq.baseResistance > wsEq.preservedResistance) {
+      const meldedResItem = wsEq.items.find(
+        (item) =>
+          (item.status === "melded" || item.status === "unavailable") &&
+          item.suppressedEffectsPt.some((s) => s.toLowerCase().includes("resist")),
+      );
+      contributions.push({
+        label: meldedResItem ? `${meldedResItem.namePt} (resistência)` : "Equipamento mesclado (resistência)",
+        value: wsEq.baseResistance,
+        bonusType: "resistance",
+        status: "suppressed",
+        effectiveValue: 0,
+        reasonPt:
+          meldedResItem?.reasonPt ??
+          "Equipamento de resistência mesclado na forma temporária (inativo).",
+        ruleNotePt: "SRD 3.5 Forma Alternativa: itens mesclados ficam inativos salvo com Fecho Selvagem.",
+      });
     }
     const hasResistanceSpellEffect = (target.activeEffects ?? []).some(
       (e) => e.effectSpecId === "spell:resistance",

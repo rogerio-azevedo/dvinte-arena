@@ -1,5 +1,5 @@
 import type { ClassLevelCommandInput } from "@/lib/client/classes";
-import type { EquipmentCommand } from "@/lib/client/equipment";
+import type { EquipmentCommand, WildingClaspEquipmentCommand } from "@/lib/client/equipment";
 import type { GrimoireCommandInput } from "@/lib/client/grimoire";
 import type { ShopCommandInput, ShopTransactionResponse } from "@/lib/client/shop";
 import type { FeatSelection } from "@/lib/game/feats";
@@ -9,6 +9,7 @@ import { gmFetch } from "@/components/gm-campaign/client-api";
 
 export interface CampaignHeroSheetCallbacks {
   perform: (id: string, command: EquipmentCommand) => Promise<CharacterBuild>;
+  performClasp: (id: string, command: WildingClaspEquipmentCommand) => Promise<CharacterBuild>;
   performShop: (id: string, command: ShopCommandInput) => Promise<ShopTransactionResponse>;
   performClass: (id: string, command: ClassLevelCommandInput) => Promise<CharacterBuild>;
   performGrimoire: (id: string, command: GrimoireCommandInput) => Promise<CharacterBuild>;
@@ -39,6 +40,14 @@ export function createCampaignHeroSheetCallbacks(
       const res = await gmFetch<{ build: CharacterBuild }>(
         `/api/mesa/${campaignId}/hero/equipment`,
         { method: "POST", json: { ...command, ...heroField } },
+      );
+      await notify();
+      return res.build;
+    },
+    performClasp: async (id, command) => {
+      const res = await gmFetch<{ build: CharacterBuild }>(
+        `/api/mesa/${campaignId}/hero/equipment`,
+        { method: "POST", json: { ...command, heroId: options?.heroId ?? id } },
       );
       await notify();
       return res.build;

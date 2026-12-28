@@ -97,6 +97,10 @@ export function CampaignInventory({
             const updated = await onChange(heroId, command);
             return updated ?? hero;
           }}
+          performClasp={async (heroId, command) => {
+            const updated = await onChange(heroId, command);
+            return updated ?? hero;
+          }}
           performToken={
             onChangeToken
               ? async (heroId, tokenId) => {

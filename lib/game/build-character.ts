@@ -21,6 +21,7 @@ import {
   isKnowledgeSkillId,
   isSelectableClericDomain,
   isValidDeityId,
+  resolveBuildItem,
   resolveLoadout,
 } from "@/lib/data/srd";
 import { isGalleryPortraitId } from "@/lib/data/portraits";
@@ -71,6 +72,11 @@ import {
   effectiveMaxHpWithLegacy,
   validateLegacyImportBuild,
 } from "@/lib/rules/legacy-import";
+import {
+  buildCombatantEquipmentProfile,
+  setCombatantEquipmentProfile,
+  setCombatantNaturalAttackEnhancement,
+} from "@/lib/rules/wild-shape-equipment";
 import type {
   Ability,
   AbilityScores,
@@ -1653,6 +1659,13 @@ export function combatantFromBuild(
     }
   }
   if (loadout.speedBonus > 0) combatant.equipmentSpeedBonus = loadout.speedBonus;
+  if (loadout.naturalAttackEnhancement > 0) {
+    setCombatantNaturalAttackEnhancement(combatant, loadout.naturalAttackEnhancement);
+  }
+  setCombatantEquipmentProfile(
+    combatant,
+    buildCombatantEquipmentProfile(build, loadout, (id) => resolveBuildItem(build, id)),
+  );
   return combatant;
 }
 

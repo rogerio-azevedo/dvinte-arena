@@ -37,6 +37,20 @@ const campaignHeroEquipmentSchema = z.discriminatedUnion("action", [
     slot: EQUIP_SLOT_ENUM,
     heroId: z.uuid().optional(),
   }),
+  z.object({
+    action: z.literal("attach-clasp"),
+    claspInstanceId: z.string().trim().min(1).max(160).optional(),
+    targetInstanceId: z.string().trim().min(1).max(160).optional(),
+    targetSlot: EQUIP_SLOT_ENUM.optional(),
+    heroId: z.uuid().optional(),
+  }).refine((cmd) => Boolean(cmd.targetInstanceId || cmd.targetSlot), "Indique o item equipado."),
+  z.object({
+    action: z.literal("detach-clasp"),
+    claspInstanceId: z.string().trim().min(1).max(160).optional(),
+    targetInstanceId: z.string().trim().min(1).max(160).optional(),
+    targetSlot: EQUIP_SLOT_ENUM.optional(),
+    heroId: z.uuid().optional(),
+  }).refine((cmd) => Boolean(cmd.claspInstanceId || cmd.targetInstanceId || cmd.targetSlot), "Indique o Fecho ou item equipado."),
 ]);
 
 type Context = { params: Promise<{ campaignId: string }> };
