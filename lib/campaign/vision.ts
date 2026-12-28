@@ -1,3 +1,4 @@
+import {isInvisibleInCombat} from "@/lib/rules/spells/invisibility-purge/runtime";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
 import { getEffectiveZoneCells, glitterdustHidePenalty } from "@/lib/rules/spells/p2-rules";
 import { resolveAiVisibleEnemyIds } from "@/lib/ai/tactics";
@@ -33,7 +34,6 @@ import {
   extinguishFlamesInSleetStorm,
   getVisionOpaqueWalls,
   hasSpecialSenseToTarget,
-  isCombatantInvisible,
   isTargetPreciselyDetected,
   specialSenseAllowedByOverride,
   mergeVisionGrids,
@@ -278,7 +278,7 @@ function projectStoryPerception(combat: CombatState, vision: SessionVisionState,
     if (c.team === "party") continue;
     const suppressed = visionMagicSuppressedAt(combat, c);
     const target = { position: c.position, size: c.size, elevationFeet: actorElevations.get(c.id),
-      invisible: isCombatantInvisible(c, suppressed) };
+      invisible: isInvisibleInCombat(combat,c) };
     if (!observers.some(observer=>isTargetPreciselyDetected({
       map: combat.map, observer, visualProjection: observerGrids.get(observer.id)!,
       target, gmOverride: vision.gmOverride, stealth: vision.stealthedUnits?.[c.id], spotBonus: spotBonus.get(observer.id),
@@ -309,7 +309,7 @@ export function computeStoryMagicalHiddenIds(
   const hasInvisibleEnemy = combat.combatants.some(
     (c) =>
       c.team !== "party" &&
-      isCombatantInvisible(c, visionMagicSuppressedAt(combat, c)),
+      isInvisibleInCombat(combat,c),
   );
   if (!hasFogZones && !hasInvisibleEnemy) return hiddenIds;
 
@@ -336,7 +336,7 @@ export function computeStoryMagicalHiddenIds(
   for (const c of combat.combatants) {
     if (c.team === "party") continue;
     const suppressed = visionMagicSuppressedAt(combat, c);
-    const inv = isCombatantInvisible(c, suppressed);
+    const inv = isInvisibleInCombat(combat,c);
     if (!inv && !hasFogZones) continue;
     const target = {
       position: c.position,

@@ -403,6 +403,8 @@ const lightSourceSchema = z.object({
 });
 
 export const gmSessionCommandSchema = z.discriminatedUnion("type", [
+  z.object({type:z.literal("purge_request"),actorId:z.string().min(1).max(180),preparedEntryId:z.string().min(1).max(180)}).strict(),
+  z.object({type:z.literal("purge_decide"),requestId:z.string().min(1).max(180),approve:z.boolean()}).strict(),
   z.object({type:z.literal("gm_set_r4_scene_facts"),facts:R4GmFactsInputSchema}).strict(),
   z.object({type:z.literal("hide_from_undead_cast_self"),actorId:z.string().min(1).max(180),preparedEntryId:z.string().min(1).max(180)}).strict(),
   z.object({type:z.literal("r4_cast_prepared"),actorId:z.string().min(1).max(180),preparedEntryId:z.string().min(1).max(180),spellId:R4DivineWordIdSchema}).strict(),

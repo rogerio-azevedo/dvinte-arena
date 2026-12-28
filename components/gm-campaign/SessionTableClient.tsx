@@ -1,4 +1,5 @@
 "use client";
+import { PurgeGmPanel, PurgeOwnerPanel } from "./PurgePilotPanel";
 import { HideWardOwnerPanel } from "./HideWardOwnerPanel";
 import type { ExtendedEquipmentCommand } from "@/lib/client/equipment";
 import {R4GmPilotPanel,R4OwnerPilotPanel} from "./R4PilotPanel";
@@ -3516,6 +3517,12 @@ function SessionTableLive({
               <div className="space-y-3 text-xs">
                 {snapshot.viewerRole==="player"&&snapshot.r4Pilot&&<R4OwnerPilotPanel view={snapshot.r4Pilot} busy={busy||paused} onSend={sendCommand}/>}
                 {snapshot.viewerRole==="player"&&snapshot.hideWardPilot&&<HideWardOwnerPanel view={snapshot.hideWardPilot} busy={busy||paused} onSend={sendCommand}/>}
+                {snapshot.viewerRole === "player" && snapshot.purgePilot && (
+                  <PurgeOwnerPanel view={snapshot.purgePilot} busy={busy || paused} onSend={sendCommand} />
+                )}
+                {snapshot.viewerRole === "gm" && snapshot.purgeRequest && (
+                  <PurgeGmPanel request={snapshot.purgeRequest} busy={busy || paused} onSend={sendCommand} />
+                )}
                 {snapshot.viewerRole==="gm"&&snapshot.r4Pilot&&<R4GmPilotPanel key={snapshot.revision} revision={snapshot.revision} view={snapshot.r4Pilot} busy={busy||paused} onSend={sendCommand}/>}
                 {!snapshot.encounter ? (
                   <>
@@ -4780,6 +4787,9 @@ function SessionTableLive({
           )}
           {mobileSheet === "gm" && isGmUi && snapshot.viewerRole === "gm" && (
             <div className="space-y-3">
+              {snapshot.purgeRequest && (
+                <PurgeGmPanel request={snapshot.purgeRequest} busy={busy || paused} onSend={sendCommand} />
+              )}
               {snapshot.r4Pilot&&<R4GmPilotPanel key={snapshot.revision} revision={snapshot.revision} view={snapshot.r4Pilot} busy={busy||paused} onSend={sendCommand}/>}
               {activeActor && !isActorNonPlayer && (
                 <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#221812] p-2.5 text-xs">
@@ -5080,6 +5090,9 @@ function SessionTableLive({
               )}
               {snapshot.viewerRole==="player"&&snapshot.r4Pilot&&<R4OwnerPilotPanel view={snapshot.r4Pilot} busy={busy||paused} onSend={sendCommand} onStarted={()=>setMobileSheet(null)}/>}
               {snapshot.viewerRole==="player"&&snapshot.hideWardPilot&&<HideWardOwnerPanel view={snapshot.hideWardPilot} busy={busy||paused} onSend={sendCommand}/>}
+              {snapshot.viewerRole === "player" && snapshot.purgePilot && (
+                <PurgeOwnerPanel view={snapshot.purgePilot} busy={busy || paused} onSend={sendCommand} />
+              )}
               {snapshot.phase === "scene" && !isTheaterMode && myHeroBuild && myMemberVitals && (
                   <SceneBuffPanel build={myHeroBuild} vitals={myMemberVitals}
                     targets={snapshot.scene.party.map(h=>({id:h.id,name:h.name}))}

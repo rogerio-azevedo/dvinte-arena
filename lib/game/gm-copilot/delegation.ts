@@ -1,3 +1,4 @@
+import {isInvisibleInCombat} from "@/lib/rules/spells/invisibility-purge/runtime";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
 import { glitterdustHidePenalty } from "@/lib/rules/spells/p2-rules";
 import { createHash } from "node:crypto";
@@ -28,7 +29,6 @@ import {
   computeObserverVision,
   getVisionOpaqueWalls,
   isTargetPreciselyDetected,
-  isCombatantInvisible,
   type LightSource,
   type VisionObserver,
 } from "@/lib/rules/vision";
@@ -579,7 +579,7 @@ export function buildDelegatedPerceptionProjection(params: {
     if (visibilityPolicy === "combatant_perception") {
       visible = Boolean(observer && visualGrid && isTargetPreciselyDetected({
         map, observer, visualProjection: { enabled: true, width: map.width, height: map.height, cells: visualGrid },
-        target: { position: c.position, size: c.size, elevationFeet: combatantElevationFeet(map, c), invisible: isCombatantInvisible(c,visionMagicSuppressedAt(combat,c)) },
+        target: { position: c.position, size: c.size, elevationFeet: combatantElevationFeet(map, c), invisible: isInvisibleInCombat(combat,c) },
         gmOverride, stealth: c.team !== actor.team ? stealthedUnits[c.id] : undefined,
         spotBonus: abilityModifier(effectiveAbilityScore(actor, "wis")),
         combat,
