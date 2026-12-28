@@ -12,15 +12,16 @@ import manifest from "../../assets/monsters/transformacoes/manifest.json";
 const bytes = (url: string) => readFileSync("public" + url);
 const parse = (url: string) =>
   new GLTFLoader().parseAsync(new Uint8Array(bytes(url)).buffer, "");
-test("keeps the SRD troll and the three visual selectors separate", () => {
+test("keeps the SRD troll and the four visual selectors separate", () => {
   expect(resolveMonsterToken("troll")?.id).toBe("troll-das-ruinas");
   expect(TRANSFORMATION_TOKENS.map((t) => t.id)).toEqual([
     "fleshraker",
     "fleshraker-dino",
     "cave-troll",
+    "war-troll",
   ]);
   for (const token of TRANSFORMATION_TOKENS) {
-    const troll = token.id === "cave-troll";
+    const troll = token.id.endsWith("troll");
     expect(resolveMonsterToken(token.id)).toBe(token);
     expect(token.artOnly).toBe(true);
     expect(token.monsterIds).toEqual([]);
@@ -29,7 +30,7 @@ test("keeps the SRD troll and the three visual selectors separate", () => {
     expect(spec.url).toBe(token.url);
     expect(spec.height).toBe(sizeScale(token.size));
     expect(spec.height * spec.scale).toBeCloseTo(token.targetHeight);
-    if (troll) expect(token.targetHeight).toBe(1.69);
+    if (troll) expect(token.targetHeight).toBe(token.id === "war-troll" ? 1.83 : 1.69);
     for (const [key, clip] of Object.entries(token.attackClips.byId!)) {
       expect(kaykitAttackClip(token.id, "natural", key)).toBe(clip);
     }
@@ -39,7 +40,7 @@ test.each(TRANSFORMATION_TOKENS)(
   "$id stands on the floor and reaches contact on cue",
   async (token) => {
     const { scene, animations, parser } = await parse(token.url);
-    const troll = token.id === "cave-troll";
+    const troll = token.id.endsWith("troll");
     const data = bytes(token.url);
     expect(manifest.find((m) => m.id === token.id)).toMatchObject({
       ...token,
@@ -53,8 +54,8 @@ test.each(TRANSFORMATION_TOKENS)(
       Claw_Left: ["Claw_Contact1"],
       Bite: ["Bite_Contact"],
     };
-    if (troll) contacts.Rend = ["Claw_Contact0", "Claw_Contact1"];
-    else {
+    if (token.id === "cave-troll") contacts.Rend = ["Claw_Contact0", "Claw_Contact1"];
+    else if (!troll) {
       contacts.Tail = ["Tail_Contact"];
       contacts.Rake = ["Rake_Contact0"];
     }
@@ -177,4 +178,20 @@ test("Summit and Dino share the same rig and motion, with independent playback a
   } finally {
     mock.mockRestore();
   }
+});
+
+test("War Troll uses an exclusive original body with no borrowed Cave Troll model or Rend cue", async () => {
+  const cave = TRANSFORMATION_TOKENS.find(t => t.id === "cave-troll")!;
+  const war = TRANSFORMATION_TOKENS.find(t => t.id === "war-troll")!;
+  expect(war.url).not.toBe(cave.url);
+  expect(war.attackClips.byId?.rend).toBeUndefined();
+  const [a, b] = await Promise.all([parse(cave.url), parse(war.url)]);
+  const vertices = (scene: T.Object3D, joint: string) =>
+    (scene.getObjectByName(joint)!.children.find(n => n.type === "Mesh") as T.Mesh)
+      .geometry.getAttribute("position").array;
+  // Different face and torso meshes, not merely different materials over the same geometry.
+  expect(vertices(a.scene, "Skull")).not.toEqual(vertices(b.scene, "Skull"));
+  expect(vertices(a.scene, "Spine")).not.toEqual(vertices(b.scene, "Spine"));
+  expect(war.size).toBe("large");
+  expect(b.animations.some(c => c.name === "Rend")).toBe(false);
 });

@@ -140,6 +140,9 @@ export function buildCombatantFromUnit(
     const combatant = combatantFromBuild(buildCopy, position);
     combatant.team = unit.team;
     combatant.kind = unit.team === "monsters" ? "monster" : "pc";
+    // Keep allied class NPC's existing PC-style vitality semantics, but
+    // distinguish its trusted encounter-unit origin from a player character.
+    combatant.gmNpcClass = true;
     combatant.cr = Math.max(0.5, creature.build.level);
     combatant.ownerId = undefined;
     return combatant;

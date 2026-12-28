@@ -9,7 +9,7 @@ import {and,asc,desc,eq,gt,inArray,isNull,or,sql} from "drizzle-orm";
 import {z} from "zod";
 import {db} from "@/lib/db/client";
 import {
- arena,arenaParticipant,gmCampaign,gmCommand,gmCopilotCombatDelegation,gmEncounterRun,gmEvent,gmHero,gmMember,gmPcControlLease,gmSession,
+ arena,arenaParticipant,gmCampaign,gmCommand,gmCopilotCombatDelegation,gmEncounterRun,gmEvent,gmHero,gmMember,gmPcControlLease,gmPeerDelegationLease,gmSession,
  gmWizardCampaignClock,gmWizardDowntimeApproval,gmWizardDowntimeQuote,gmWizardDowntimeTickLog,gmWizardDowntimeWindow,gmWizardResourceHold,
  gmWizardStudyEvidence,lobby,lobbyPlayer,type DowntimeExecutionReceipt,type DowntimeRebindRequest,
 } from "@/lib/db/schema";
@@ -128,8 +128,9 @@ async function assertNoConflictingActivities(tx:Tx,campaignId:string){
  const [activeArena]=await tx.select({id:arena.id}).from(arenaParticipant).innerJoin(arena,eq(arena.id,arenaParticipant.arenaId)).where(and(eq(arenaParticipant.sourceCampaignId,campaignId),eq(arena.status,"active"))).limit(1);
  const [activeLobby]=await tx.select({id:lobby.id}).from(lobbyPlayer).innerJoin(lobby,eq(lobby.id,lobbyPlayer.lobbyId)).where(and(eq(lobbyPlayer.gmCampaignId,campaignId),inArray(lobby.status,["open","running"]))).limit(1);
  const [activeLease]=await tx.select({id:gmPcControlLease.id}).from(gmPcControlLease).where(and(eq(gmPcControlLease.campaignId,campaignId),eq(gmPcControlLease.status,"active"),isNull(gmPcControlLease.revokedAt),gt(gmPcControlLease.expiresAt,now))).limit(1);
+ const [peerLease]=await tx.select({id:gmPeerDelegationLease.id}).from(gmPeerDelegationLease).where(and(eq(gmPeerDelegationLease.campaignId,campaignId),eq(gmPeerDelegationLease.status,"active"),isNull(gmPeerDelegationLease.revokedAt),gt(gmPeerDelegationLease.expiresAt,now))).limit(1);
  const [activeDelegation]=await tx.select({id:gmCopilotCombatDelegation.id}).from(gmCopilotCombatDelegation).where(and(eq(gmCopilotCombatDelegation.campaignId,campaignId),inArray(gmCopilotCombatDelegation.status,["active","paused_for_gm"]),gt(gmCopilotCombatDelegation.expiresAt,now))).limit(1);
- if(activeArena||activeLobby||activeLease||activeDelegation)return deny();
+ if(activeArena||activeLobby||activeLease||peerLease||activeDelegation)return deny();
 }
 
 async function lockedPartyHeroes(tx:Tx,m:Membership){

@@ -1,4 +1,6 @@
 "use client";
+import { MassCastPicker } from "./MassCastPicker";
+import { useMassCastSelection,type MassCastSelection } from "./useMassCastSelection";
 import { NaturalManeuverControls, type useNaturalManeuverControls } from "./NaturalManeuverControls";
 import { effectiveBab } from "@/lib/rules/base-attack";
 
@@ -22,40 +24,71 @@ import { getCatalogItem } from "@/lib/data/srd";
 import { canPayAbilityDamageCost, combatantHasNoConScore, effectiveAbilityScoreDetailed } from "@/lib/rules/ability-damage";
 import { getVestige } from "@/lib/rules/binder";
 import { getSpell, type SpellTarget } from "@/lib/rules/spells/catalog";
+import { SPELL_LIST_PT } from "@/lib/data/compendium/glossary";
 import {
   ENERGY_PROTECTION_LABEL_PT,
   ENERGY_PROTECTION_TYPES,
   spellImmunityMaxCount,
 } from "@/lib/rules/spells/p1a-rules";
-import { stanceCap } from "@/lib/rules/combat/feats";
+import { hasFeat, stanceCap } from "@/lib/rules/combat/feats";
 import {
   getWarlockInvocation,
   hellfireBlastExtraDice,
   warlockEldritchBlastDice,
 } from "@/lib/rules/warlock";
 import {
+  ARMOR_DRAGONSHAPE_SOURCE_KIND,
+  getArmorDailyChargeState,
+  getArmorOfDragonshapeVariant,
+  listDragonshapeFormsForArmor,
+  resolveArmorDragonshapeEnergyResistance,
+} from "@/lib/rules/armor-dragonshape";
+import {
   canCastSpellInCurrentForm,
+  deriveTransformedAttacks,
   formatTransformationDurationPt,
   listEligibleTransformationForms,
 } from "@/lib/rules/transformation";
 import {
+  canUseMultimorph,
   listMorphicWeaponOptions,
   morphicHealingConcentrationDc,
 } from "@/lib/rules/warshaper";
+import { MONSTERS } from "@/lib/data/srd/monsters";
 import { ANIMAL_COMPANION_TRICKS } from "@/lib/rules/companions";
 import { ANYSPELL_RULE_SPECS, ARCANE_LIST_LABEL_PT, isAnyspellSpellId } from "@/lib/rules/anyspell";
 import { abilityModifier } from "@/lib/rules/character";
 import {
   ABILITY_LABEL_PT,
   ALL_ABILITY_KEYS,
+  getP1bMaxSpreadFeet,
   getP1bMaxTargets,
   isP1bMultiTargetSpell,
 } from "@/lib/rules/spells/p1b-rules";
+import { isP7WavesSpellId } from "@/lib/rules/spells/p7-control/runtime-ids";
 import { P2_POINT_CAST_SPELL_IDS } from "@/lib/rules/spells/p2-rules";
+import { P6_DAMAGE_FRIENDLY_FIRE_AREA_SPELL_IDS } from "@/lib/rules/spells/p6-damage/runtime-adapter";
+import {FleshrakerAttackPrompt,type FleshrakerPrompt,type FleshrakerRequest} from "./FleshrakerAttackChoice";
 import { isR2InflictMassSpellId } from "@/lib/rules/spells/r2-damage/specs";
 import { spellMandatoryResourceBlockReason } from "@/lib/rules/spells/runtime-contract";
-import type { Ability, AnyspellPreparationMeta, AttackSequenceSummary, ArenaMap, CombatAction, Combatant, EnergyProtectionType, Size } from "@/lib/rules/types";
+import type { Ability, AnyspellPreparationMeta, AttackSequenceSummary, ArenaMap, CombatAction, CombatState, Combatant, EnergyProtectionType, Size } from "@/lib/rules/types";
 import { BottomSheet } from "./BottomSheet";
+
+/** Each DMM preparation owns its own explicit multi-target selection. No cast
+ * is dispatched by a target chip: the confirmation carries the exact slot,
+ * chosen targetIds and DMM cost in one canonical action. */
+function DivineMetamagicMassTargets({combat,actor,casts,entryId,spellId,meta,phone,disabled,defensive,onAction}: {
+  combat:CombatState|null; actor:Combatant; casts:CombatAction[]; entryId:string;
+  spellId:string; meta:DurationMetamagic; phone:boolean; disabled:boolean;
+  defensive:boolean; onAction:(action:CombatAction)=>void;
+}) {
+  const {selection}=useMassCastSelection({combat,actor,legal:casts,
+    visibleTargets:(combat?.combatants??[]).filter(c=>casts.some(a=>a.targetId===c.id)),
+    enabled:!disabled,spellId,preparedEntryId:entryId,defensive});
+  if(!selection)return <p className="text-[#b9a48a]">Seleção múltipla indisponível neste contexto.</p>;
+  return <MassCastPicker selection={selection} phone={phone} disabled={disabled}
+    onAction={action=>onAction({...action,preparedEntryId:entryId,metamagic:meta})}/>;
+}
 
 export interface SpellCastOptions {
   energyType?: EnergyProtectionType;
@@ -79,6 +112,19 @@ const QUICK_IMMUNITY_SPELLS: readonly { id: string; label: string }[] = [
   { id: "slow", label: "Lentidão" },
   { id: "inflict-light-wounds", label: "Infligir Leves" },
   { id: "sound-burst", label: "Explosão Sonora" },
+];
+
+const QUICK_GREATER_IMMUNITY_SPELLS: readonly { id: string; label: string }[] = [
+  { id: "horrid-wilting", label: "Murchar Horrendo (8º)" },
+  { id: "polar-ray", label: "Raio Polar (8º)" },
+  { id: "sunburst", label: "Explosão Solar (8º)" },
+  { id: "harm", label: "Doença Plena (6º)" },
+  { id: "chain-lightning", label: "Relâmpago em Cadeia (6º)" },
+  { id: "cone-of-cold", label: "Cone Glacial (5º)" },
+  { id: "flame-strike", label: "Coluna de Chamas (5º)" },
+  { id: "hold-monster", label: "Imobilizar Monstro (5º)" },
+  { id: "fireball", label: "Bola de Fogo (3º)" },
+  { id: "magic-missile", label: "Mísseis Mágicos (1º)" },
 ];
 
 function formatSignedBonus(value: number): string {
@@ -144,11 +190,18 @@ export function actorHasMagic(actor: Combatant | null): boolean {
   return actor.spellcasting !== "none" && spellSlots.some((slot) => slot.max > 0);
 }
 
+// These host-verified routes require an exact occurrence, even for targeting.
+const EXACT_PREPARED_TARGET_SPELLS = new Set(["ray-of-exhaustion", "touch-of-idiocy", "enervation"]);
+
 export interface ReadySpellEntry {
   id: string;
   /** Chave única da entrada (para Anyspell, usa `entryId` exato do slot de domínio). */
   entryKey?: string;
   preparedEntryId?: string;
+  /** Equivalent ordinary occurrences for an exact-target host route. */
+  exactPreparedGroupIds?: readonly string[];
+  /** Ordinary self-cast requires choosing an occurrence before auto-casting. */
+  explicitSelfSlot?: boolean;
   viaAnyspell?: AnyspellPreparationMeta;
   name: string;
   level: number;
@@ -222,6 +275,42 @@ export function readySpells(actor: Combatant | null): ReadySpellEntry[] {
         const matchingNormalEntries = preparedEntries.filter(
           (e) => e.spellId === id && !e.spent && e.executable && !e.viaAnyspell && !e.preparedMetamagic,
         );
+        // Personal spells cast immediately on selection. A grouped row would
+        // silently spend the normal slot before the player can choose Domain.
+        // Keep targeted spells grouped and special preparations separate as before.
+        if (def.target === "self" && matchingNormalEntries.length > 1) {
+          for (const [idx, entry] of matchingNormalEntries.entries()) {
+            const source = entry.domainRestricted ? "Domínio" : "Normal";
+            const list = SPELL_LIST_PT[entry.progressionId] ?? entry.progressionId;
+            entries.push({
+              id, entryKey: entry.entryId, preparedEntryId: entry.entryId,
+              explicitSelfSlot: true,
+              name: `${def.name} · ${source} ${entry.circle}º · ${list} (#${idx + 1})`,
+              level: entry.circle, target: def.target, remaining: 1, spontaneous: false,
+            });
+          }
+          continue;
+        }
+        if (EXACT_PREPARED_TARGET_SPELLS.has(id) && matchingNormalEntries.length > 0) {
+          // Group only equivalent ordinary occurrences; distinct list/circle or
+          // domain source must remain explicit. Anyspell/metamagic already have
+          // their own rows and never join this group.
+          const groups = new Map<string, typeof matchingNormalEntries>();
+          for (const entry of matchingNormalEntries) {
+            const key = JSON.stringify([entry.progressionId, entry.circle, entry.domainRestricted, entry.nativeDomainCircle ?? null]);
+            groups.set(key, [...(groups.get(key) ?? []), entry]);
+          }
+          for (const group of groups.values()) {
+            const first = group[0]!;
+            const source = first.domainRestricted ? "Domínio" : "Normal";
+            const list = SPELL_LIST_PT[first.progressionId] ?? first.progressionId;
+            entries.push({ id, entryKey: first.entryId,
+              exactPreparedGroupIds: group.map((e) => e.entryId),
+              name: groups.size > 1 ? `${def.name} · ${source} ${first.circle}º · ${list}` : def.name,
+              level: first.circle, target: def.target, remaining: group.length, spontaneous: false });
+          }
+          continue;
+        }
         const circles = Array.from(new Set(matchingNormalEntries.map((e) => e.circle)));
         const displayLevel = circles.length === 1 ? circles[0]! : def.level;
         entries.push({
@@ -262,7 +351,7 @@ export function resolveReadyPreparedEntryId(
   if (requestedEntryId) {
     return entries.find((entry) => entry.entryId === requestedEntryId)?.entryId ?? null;
   }
-  if (!isR2InflictMassSpellId(spellId)) return null;
+  if (!isP1bMultiTargetSpell(spellId)) return null;
   const normal = entries.filter((entry) => !entry.viaAnyspell && !entry.preparedMetamagic);
   return (normal.find((entry) => !entry.domainRestricted) ?? normal[0])?.entryId ?? null;
 }
@@ -418,6 +507,7 @@ function StanceStepper({
   value,
   max,
   canIncrease,
+  canDecrease,
   disabled,
   phone,
   onChange,
@@ -427,6 +517,7 @@ function StanceStepper({
   value: number;
   max: number;
   canIncrease: boolean;
+  canDecrease: boolean;
   disabled: boolean;
   phone: boolean;
   onChange: (next: number) => void;
@@ -449,8 +540,8 @@ function StanceStepper({
         <button
           type="button"
           aria-label={`Diminuir ${name}`}
-          disabled={disabled || value <= 0}
-          onClick={() => onChange(Math.max(0, value - 1))}
+          disabled={disabled || !canDecrease || value <= 0}
+          onClick={() => onChange(Math.max(0,Math.min(max,value - 1)))}
           className={`${btnSize} rounded-lg bg-[#3a2a1c] font-semibold text-[#f3e6d0] hover:bg-[#4c3826] disabled:cursor-not-allowed disabled:opacity-40`}
         >
           −
@@ -494,9 +585,12 @@ export function ActionBar({
   accessibleTargets = false,
   combatantNames,
   attackChoice = "normal",
+  fleshrakerPrompt,
+  onFleshrakerChoice,
   naturalManeuver,
   attackSequence = null,
   fullAttackBlockedReason = null,
+  emptyAttackTargetsMessage,
   damageMode = "lethal",
   defensiveCast = false,
   climbLabel,
@@ -512,6 +606,8 @@ export function ActionBar({
   onDefensiveCast,
   spellCastOptions,
   onSpellCastOptions,
+  massCastSelection,
+  massCastCombat,
   movePreview = null,
   flightPreview = null,
   canFlyMode = false,
@@ -539,9 +635,12 @@ export function ActionBar({
   /** Mapa opcional id -> nome para rotular alvos de Agarrar/Itens fora dos modos de ataque/magia. */
   combatantNames?: Record<string, string>;
   attackChoice?: AttackChoice;
+  fleshrakerPrompt?: FleshrakerPrompt;
+  onFleshrakerChoice?: (request:FleshrakerRequest)=>void;
   naturalManeuver?: ReturnType<typeof useNaturalManeuverControls>;
   attackSequence?: AttackSequenceSummary | null;
   fullAttackBlockedReason?: string | null;
+  emptyAttackTargetsMessage?: string;
   damageMode?: "lethal" | "nonlethal";
   defensiveCast?: boolean;
   climbLabel?: string;
@@ -557,6 +656,8 @@ export function ActionBar({
   onDefensiveCast?: (value: boolean) => void;
   spellCastOptions?: SpellCastOptions;
   onSpellCastOptions?: (next: SpellCastOptions) => void;
+  massCastSelection?: MassCastSelection|null;
+  massCastCombat?: CombatState|null;
   movePreview?: MoveSquarePreview | null;
   flightPreview?: FlightSquarePreview | null;
   canFlyMode?: boolean;
@@ -708,8 +809,54 @@ export function ActionBar({
       ? listMorphicWeaponOptions(actor)
       : [];
   const morphicHealDc = actor ? morphicHealingConcentrationDc(actor) : 0;
-  const wildShapeActions = transformActions.filter((action) => action.transformationSource !== "polymorph");
-  const polymorphActions = transformActions.filter((action) => action.transformationSource === "polymorph");
+  const dragonshapeActions = transformActions.filter(
+    (action) => action.transformationSource === ARMOR_DRAGONSHAPE_SOURCE_KIND,
+  );
+  const wildShapeActions = transformActions.filter(
+    (action) =>
+      action.transformationSource !== "polymorph" &&
+      action.transformationSource !== "draconic-polymorph" &&
+      action.transformationSource !== ARMOR_DRAGONSHAPE_SOURCE_KIND,
+  );
+  const polymorphActions = transformActions.filter(
+    (action) =>
+      action.transformationSource === "polymorph" ||
+      action.transformationSource === "draconic-polymorph",
+  );
+  const dragonshapeVariant = actor?.armorDragonshapeInstance
+    ? getArmorOfDragonshapeVariant(actor.armorDragonshapeInstance.itemId)
+    : null;
+  const dragonshapeCharge = actor?.armorDragonshapeInstance
+    ? getArmorDailyChargeState(actor.armorDragonshapeCharges, actor.armorDragonshapeInstance)
+    : null;
+  const dragonshapeResistance = actor?.armorDragonshapeInstance
+    ? resolveArmorDragonshapeEnergyResistance({
+        equippedArmorInstance: actor.armorDragonshapeInstance,
+        isArmorEquippedInArmorSlot: true,
+        isArmorMelded: Boolean(actor.meldedEquipment),
+        activeTransformationSourceKind: activeForm?.sourceKind ?? null,
+        policy: actor.dragonshapePolicy,
+      })
+    : null;
+  const dragonshapeCatalog =
+    actor && actor.armorDragonshapeInstance && dragonshapeVariant
+      ? listDragonshapeFormsForArmor({
+          actor: {
+            druidLevel: actor.druidLevel ?? 0,
+            characterLevel: actor.level,
+            isCompanion: Boolean(actor.companionMeta),
+            familiarDragonFormIds: actor.familiarDragonFormIds,
+            familiarDragonColors: actor.familiarDragonColors,
+          },
+          equippedArmorInstance: actor.armorDragonshapeInstance,
+          policy: actor.dragonshapePolicy,
+        })
+      : null;
+  const dragonshapeActionByFormId = new Map(
+    dragonshapeActions
+      .filter((action): action is typeof action & { formId: string } => Boolean(action.formId))
+      .map((action) => [action.formId, action] as const),
+  );
   const transformForms =
     actor && (wildShapeActions.length > 0 || (actor.druidLevel ?? 0) >= 5)
       ? listEligibleTransformationForms(actor, "wild-shape", { search: transformSearch })
@@ -732,25 +879,35 @@ export function ActionBar({
     onFallImpactPreview(impactPreviewKey ? JSON.parse(impactPreviewKey) as FallImpactFootprint : null);
     return () => onFallImpactPreview(null);
   }, [impactPreviewKey, onFallImpactPreview]);
-  const polymorphFormsByLevel = new Map<number, ReturnType<typeof listEligibleTransformationForms>>();
+  const polymorphFormsByKey = new Map<string, ReturnType<typeof listEligibleTransformationForms>>();
   const polymorphOptions = actor ? polymorphActions.flatMap((action) => {
+    const sourceKind = action.transformationSource === "draconic-polymorph" ? "draconic-polymorph" : "polymorph";
     const entry = actor.preparedEntries?.find((entry) => entry.entryId === action.preparedEntryId);
     const casterLevel = entry?.viaAnyspell?.casterLevel ?? actor.casterLevel;
-    let forms = polymorphFormsByLevel.get(casterLevel);
+    const cacheKey = `${sourceKind}:${casterLevel}`;
+    let forms = polymorphFormsByKey.get(cacheKey);
     if (!forms) {
-      forms = listEligibleTransformationForms(actor, "polymorph", { casterLevel, limit: 24 });
-      polymorphFormsByLevel.set(casterLevel, forms);
+      forms = listEligibleTransformationForms(actor, sourceKind, { casterLevel, limit: 24 });
+      polymorphFormsByKey.set(cacheKey, forms);
     }
     const form = forms.find((candidate) => candidate.id === action.formId);
-    return form ? [{ form, action, sourceLabel: entry?.viaAnyspell
-      ? `Anyspell Maior · domínio ${entry.viaAnyspell.domainSlotCircle}º`
-      : "Metamorfose · 4º círculo" }] : [];
+    if (!form) return [];
+    const baseSourceLabel = sourceKind === "draconic-polymorph"
+      ? entry?.viaAnyspell
+        ? `Metamorfose Dracônica · Anyspell Maior · domínio ${entry.viaAnyspell.domainSlotCircle}º · V apenas (sem ASF)`
+        : "Metamorfose Dracônica · 5º círculo · V apenas (sem ASF)"
+      : entry?.viaAnyspell
+        ? `Anyspell Maior · domínio ${entry.viaAnyspell.domainSlotCircle}º`
+        : "Metamorfose · 4º círculo";
+    const sourceLabel = action.defensive ? `${baseSourceLabel} · Defensiva` : baseSourceLabel;
+    return [{ form, action, sourceKind, sourceLabel }];
   }) : [];
   const hasTransformDrawer = Boolean(
     actor &&
       (transformActions.length > 0 ||
         revertFormAction ||
         activeForm ||
+        dragonshapeVariant ||
         morphicWeaponActions.length > 0 ||
         morphicHealAction),
   );
@@ -776,6 +933,10 @@ export function ActionBar({
   const selectedConversionActions = cureChoice
     ? conversionChoices.filter(a=>a.spellId===cureChoice.spellId)
     : [];
+  const conversionMass=useMassCastSelection({combat:massCastCombat??null,actor,legal:selectedConversionActions,
+    visibleTargets:(massCastCombat?.combatants??[]).filter(c=>c.team===actor?.team&&selectedConversionActions.some(a=>a.targetId===c.id)),
+    enabled:!disabled&&activeDrawer==="spells",spellId:cureChoice?.spellId??null,preparedEntryId:cureChoice?.entryId??null,
+    defensive:defensiveCast&&selectedConversionActions.some(a=>a.defensive),actionType:"convert-cleric-cure"});
   const inflictConversions = legal.filter(a => a.type === "convert-cleric-inflict" && a.preparedEntryId && a.spellId);
   const inflictSourceIds = new Set(inflictConversions.map(a => a.preparedEntryId));
   const inflictSources = (actor?.preparedEntries ?? []).filter(e => inflictSourceIds.has(e.entryId));
@@ -811,8 +972,10 @@ export function ActionBar({
     attackSequence?.active && attackSequence.remainingCount <= 1
       ? rawAttackChoices.filter((choice) => choice.id === "normal")
       : rawAttackChoices;
-  const powerNow = actor?.powerAttack ?? 0;
-  const expertiseNow = actor?.combatExpertise ?? 0;
+  const hasPowerAttack = Boolean(actor && hasFeat(actor,"power-attack"));
+  const hasCombatExpertise = Boolean(actor && hasFeat(actor,"combat-expertise"));
+  const powerNow = hasPowerAttack ? actor?.powerAttack ?? 0 : 0;
+  const expertiseNow = hasCombatExpertise ? actor?.combatExpertise ?? 0 : 0;
   const powerMax = actor ? effectiveBab(actor) : 0;
   const expertiseMax = actor ? stanceCap(effectiveBab(actor)) : 0;
   const canDefensive = legal.some((action) => action.type === "cast" && action.defensive);
@@ -824,8 +987,9 @@ export function ActionBar({
   const powerTwoHanded = meleeAttacks.some((attack) => !attack.light && attack.twoHanded);
   const expertiseEligible = meleeAttacks.length > 0;
 
-  const hasPowerAttack = Boolean(actor && can("power-attack"));
-  const hasCombatExpertise = Boolean(actor && can("combat-expertise"));
+  // Presence follows the effective actor/feat; legal actions only authorize a change.
+  const stanceAction=(type:"power-attack"|"combat-expertise",amount:number)=>legal.find(a=>a.type===type&&a.actorId===actor?.id&&a.amount===amount);
+  const changeStance=(type:"power-attack"|"combat-expertise",amount:number)=>{const action=stanceAction(type,amount);if(!disabled&&action)onAction(action);};
   const hasClassAbilities = Boolean(
     actor &&
       (can("rage") ||
@@ -1182,52 +1346,44 @@ export function ActionBar({
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#d4a054]">
             Talentos de postura
           </p>
-          {hasPowerAttack &&
-            (powerAttackEligible || powerNow > 0 ? (
+          {hasPowerAttack && (
               <StanceStepper
                 name="Ataque Poderoso"
                 subtitle={
                   !powerAttackEligible
-                    ? "Arma atual não ganha dano · zere para remover"
+                    ? powerNow>0?"Arma atual não ganha dano · zere para remover":"Requer arma corpo a corpo não leve"
                     : powerNow > 0
                       ? `−${powerNow} ataque · +${powerNow * (powerTwoHanded ? 2 : 1)} dano${powerTwoHanded ? " (2 mãos)" : ""}`
                       : `Troca ataque por dano corpo a corpo (até ${powerMax})`
                 }
                 value={powerNow}
                 max={powerMax}
-                canIncrease={powerAttackEligible}
+                canIncrease={powerAttackEligible&&Boolean(stanceAction("power-attack",Math.min(powerMax,powerNow+1)))}
+                canDecrease={Boolean(stanceAction("power-attack",Math.max(0,Math.min(powerMax,powerNow-1))))}
                 disabled={disabled}
                 phone={phone}
-                onChange={(amount) => onAction({ type: "power-attack", actorId: actor.id, amount })}
+                onChange={(amount) => changeStance("power-attack",amount)}
               />
-            ) : (
-              <div className="rounded-xl border border-[#d4a054]/10 bg-[#1f1610] px-3 py-2 text-xs text-[#9c8870]">
-                <span className="font-medium text-[#cbb89f]">Ataque Poderoso</span> · requer arma corpo a corpo não leve
-              </div>
-            ))}
-          {hasCombatExpertise &&
-            (expertiseEligible || expertiseNow > 0 ? (
+          )}
+          {hasCombatExpertise && (
               <StanceStepper
                 name="Especialização em Combate"
                 subtitle={
                   !expertiseEligible
-                    ? "Arma atual à distância · zere para remover"
+                    ? expertiseNow>0?"Arma atual à distância · zere para remover":"Requer arma corpo a corpo"
                     : expertiseNow > 0
                       ? `−${expertiseNow} ataque · +${expertiseNow} CA`
                       : `Troca ataque corpo a corpo por CA (até ${expertiseMax})`
                 }
                 value={expertiseNow}
                 max={expertiseMax}
-                canIncrease={expertiseEligible}
+                canIncrease={expertiseEligible&&Boolean(stanceAction("combat-expertise",Math.min(expertiseMax,expertiseNow+1)))}
+                canDecrease={Boolean(stanceAction("combat-expertise",Math.max(0,Math.min(expertiseMax,expertiseNow-1))))}
                 disabled={disabled}
                 phone={phone}
-                onChange={(amount) => onAction({ type: "combat-expertise", actorId: actor.id, amount })}
+                onChange={(amount) => changeStance("combat-expertise",amount)}
               />
-            ) : (
-              <div className="rounded-xl border border-[#d4a054]/10 bg-[#1f1610] px-3 py-2 text-xs text-[#9c8870]">
-                <span className="font-medium text-[#cbb89f]">Especialização em Combate</span> · requer arma corpo a corpo
-              </div>
-            ))}
+          )}
         </section>
       )}
 
@@ -1849,27 +2005,40 @@ export function ActionBar({
       ) : (
         <div className={phone ? "grid grid-cols-1 gap-2" : "grid grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] gap-2"}>
           {filteredSpells.map((spell) => {
+            const exactRoute = EXACT_PREPARED_TARGET_SPELLS.has(spell.id);
+            // An exact candidate must come from the host-provided legal list,
+            // not be synthesized from the grimoire or an unavailable action.
+            const exactIds = spell.exactPreparedGroupIds ?? (spell.preparedEntryId ? [spell.preparedEntryId] : []);
+            const exactLegal = exactRoute ? exactIds.find((entryId) => legal.some((action) =>
+              action.type === "cast" && !action.continueCast && action.actorId === actor?.id &&
+              action.spellId === spell.id && action.preparedEntryId === entryId &&
+              actor?.preparedEntries?.some((entry) => entry.entryId === entryId && entry.spellId === spell.id && entry.executable && !entry.spent),
+            )) : undefined;
             const selected =
               spellId === spell.id &&
-              (spell.preparedEntryId
-                ? spellEntryId === spell.preparedEntryId || !spellEntryId
+              (spell.exactPreparedGroupIds ? Boolean(spellEntryId && spell.exactPreparedGroupIds.includes(spellEntryId)) : spell.preparedEntryId
+                ? spellEntryId === spell.preparedEntryId || (!spell.explicitSelfSlot && !spellEntryId)
                 : !spellEntryId || Boolean(actor?.preparedEntries?.some((entry) =>
                     entry.entryId === spellEntryId && entry.spellId === spell.id &&
                     !entry.viaAnyspell && !entry.preparedMetamagic,
                   )));
-            const legalForSpell = spell.id === "polymorph"
+            const isTransformSpell = spell.id === "polymorph" || spell.id === "draconic-polymorph";
+            const legalForSpell = exactRoute ? Boolean(exactLegal) : isTransformSpell
               ? polymorphActions.some((action) =>
-                  spell.preparedEntryId
+                  action.transformationSource === spell.id &&
+                  (spell.preparedEntryId
                     ? action.preparedEntryId === spell.preparedEntryId
                     : !action.preparedEntryId ||
-                      !actor?.preparedEntries?.find((entry) => entry.entryId === action.preparedEntryId)?.viaAnyspell,
+                      !actor?.preparedEntries?.find((entry) => entry.entryId === action.preparedEntryId)?.viaAnyspell),
                 )
               : legal.some(
               (act) =>
                 act.type === "cast" &&
                 act.spellId === spell.id &&
                 (spell.preparedEntryId
-                  ? act.preparedEntryId === spell.preparedEntryId
+                  ? spell.explicitSelfSlot
+                    ? matchesReadyPreparedSlot(actor, spell.preparedEntryId, act)
+                    : act.preparedEntryId === spell.preparedEntryId
                   : !act.preparedEntryId),
             );
             const unavailableReason = legalForSpell
@@ -1880,7 +2049,7 @@ export function ActionBar({
                   ? "Ação padrão gasta"
                   : isActorGrappled
                     ? "Bloqueada agarrado"
-                    : spell.id === "polymorph"
+                    : spell.id === "polymorph" || spell.id === "draconic-polymorph"
                       ? "Requer conjuração livre e espaço para forma"
                       : spell.id === "spikes"
                         ? "Exige arma de madeira equipada no toque"
@@ -1898,7 +2067,7 @@ export function ActionBar({
                                     ? "Exige outro aliado voluntário no alcance Curto"
                                     : spell.id === "death-ward"
                                       ? "Exige criatura viva no toque"
-                                      : spell.id === "spell-immunity"
+                                      : spell.id === "spell-immunity" || spell.id === "spell-immunity-greater"
                                         ? "Exige NC 4+ e alvo no toque"
                                         : spell.id === "restoration-lesser"
                                           ? "Exige ação de rodada completa (3 rodadas) e aliado vivo no toque"
@@ -1921,13 +2090,15 @@ export function ActionBar({
               <button
                 key={spell.entryKey ?? spell.id}
                 type="button"
-                disabled={disabled}
+                disabled={disabled || (exactRoute && !legalForSpell)}
                 title={
                   unavailableReason
                     ? `${spell.name} — indisponível agora (${unavailableReason})`
                     : anyspell
                       ? `${spell.name} via ${ANYSPELL_RULE_SPECS[anyspell.anyspellSpellId].namePt} (Domínio ${anyspell.domainSlotCircle}º · ${ARCANE_LIST_LABEL_PT[anyspell.arcaneListId]} ${anyspell.arcaneCircle}º · NC ${anyspell.casterLevel} · CD ${anyspellDc} SAB · ${anyspell.hasSomaticComponent && actorAsfPercent > 0 ? `Falha arcana ${actorAsfPercent}%` : "Sem ASF"})`
-                      : spell.target === "ally"
+                      : isP1bMultiTargetSpell(spell.id)
+                        ? `${spell.name} — selecione os alvos e confirme em Conjurar`
+                        : spell.target === "ally"
                         ? `${spell.name} — clique no próprio token ou aliado ao alcance`
                         : undefined
                 }
@@ -1943,11 +2114,14 @@ export function ActionBar({
                         : "bg-[#3a2a1c] text-[#f3e6d0] hover:bg-[#4c3826]"
                 }`}
                 onClick={() => {
-                  if (spell.id === "polymorph") {
+                  if (spell.id === "polymorph" || spell.id === "draconic-polymorph") {
                     if (legalForSpell) setDrawer("transform");
                     return;
                   }
-                  if (spell.preparedEntryId) onSpell(spell.id, spell.preparedEntryId);
+                  if (exactRoute) {
+                    if (!exactLegal) return;
+                    onSpell(spell.id, exactLegal);
+                  } else if (spell.preparedEntryId) onSpell(spell.id, spell.preparedEntryId);
                   else onSpell(spell.id);
                   setDrawer(null);
                 }}
@@ -2071,7 +2245,7 @@ export function ActionBar({
             <>
               <label className="block">Preparação a perder
                 <select aria-label="Preparação a perder" className="mt-1 w-full rounded border border-emerald-500/50 bg-[#141e15] p-2"
-                  value={cureChoice?.entryId ?? ""} onChange={event=>setCureConversionChoice({actorId:actor.id,entryId:event.target.value,spellId:""})}>
+                  value={cureChoice?.entryId ?? ""} onChange={event=>{conversionMass.clear();setCureConversionChoice({actorId:actor.id,entryId:event.target.value,spellId:""});}}>
                   <option value="">Escolher explicitamente</option>
                   {conversionSources.map((entry,i)=><option key={entry.entryId} value={entry.entryId}>
                     {getSpell(entry.spellId).name} · {entry.circle}º círculo · preparo {i+1}
@@ -2082,13 +2256,16 @@ export function ActionBar({
                 <label className="block">Cura a conjurar
                   <select aria-label="Cura a conjurar" className="mt-1 w-full rounded border border-emerald-500/50 bg-[#141e15] p-2"
                     value={conversionSpellIds.includes(cureChoice.spellId) ? cureChoice.spellId : ""}
-                    onChange={event=>setCureConversionChoice({...cureChoice,spellId:event.target.value})}>
+                    onChange={event=>{conversionMass.clear();setCureConversionChoice({...cureChoice,spellId:event.target.value});}}>
                     <option value="">Selecionar magia de cura</option>
                     {conversionSpellIds.map(id=><option key={id} value={id}>{getSpell(id).name} · {getSpell(id).levelsByList?.cleric}º círculo</option>)}
                   </select>
                 </label>
               )}
-              {selectedConversionActions.length > 0 && (
+              {cureChoice?.spellId && isP1bMultiTargetSpell(cureChoice.spellId) && (
+                conversionMass.selection ? <MassCastPicker selection={conversionMass.selection} phone={phone} disabled={disabled} onAction={action=>{onAction(action);setCureConversionChoice(null);setDrawer(null);}}/> : <p>Seleção múltipla indisponível neste contexto.</p>
+              )}
+              {selectedConversionActions.length > 0 && !isP1bMultiTargetSpell(cureChoice?.spellId??"") && (
                 <div className="space-y-1">
                   {selectedConversionActions.some(a=>a.defensive) && <p>Conjuração na defensiva (teste de Concentração).</p>}
                   <div className="flex flex-wrap gap-2">
@@ -2285,7 +2462,12 @@ export function ActionBar({
                 {" · "}{metamagicCost(meta.featId)} expulsões</p>
               {reason ? <p className="text-[#b9a48a]">{reason}</p> : casts.length === 0
                 ? <p className="text-[#b9a48a]">Sem alvo legal neste turno</p>
-                : <div className="mt-1 flex flex-wrap gap-1">
+                : isP1bMultiTargetSpell(entry.spellId)
+                  ? <DivineMetamagicMassTargets combat={massCastCombat??null} actor={actor} casts={casts}
+                      entryId={entry.entryId} spellId={entry.spellId} meta={meta}
+                      phone={phone} disabled={disabled} defensive={defensiveCast}
+                      onAction={action=>{onAction(action);setDrawer(null);}}/>
+                  : <div className="mt-1 flex flex-wrap gap-1">
                   {casts.map(act => {
                     const label = act.targetId === actor.id ? actor.name : combatantNames?.[act.targetId ?? ""] ??
                       targets.find(target => target.id === act.targetId)?.name;
@@ -2670,7 +2852,10 @@ export function ActionBar({
             {(actor.warshaperLevel ?? 0) >= 2 ? " · +4 FOR/+4 CON" : ""}
             {(actor.warshaperLevel ?? 0) >= 3 ? " · +1,5 m alcance" : ""}
             {(actor.warshaperLevel ?? 0) >= 4 ? " · Cura Acelerada 2" : ""}
-            {(actor.warshaperLevel ?? 0) >= 5 ? " · Multiforme" : ""}
+            {(actor.warshaperLevel ?? 0) >= 5 &&
+            (!activeForm || canUseMultimorph(actor, activeForm.sourceKind))
+              ? " · Multiforme"
+              : ""}
           </p>
           {morphicWeaponOptions.length > 0 && (
             <div className="space-y-1">
@@ -2727,18 +2912,144 @@ export function ActionBar({
       )}
 
       {polymorphOptions.length > 0 && (
-        <div className="space-y-1.5">
-          <div className="px-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#d4a054]">Metamorfose</div>
-          {polymorphOptions.map(({ form, action, sourceLabel }) => (
-            <button key={`${form.id}:${action.preparedEntryId ?? "normal"}`} type="button" disabled={disabled}
+        <div className="space-y-1.5" data-testid="actionbar-polymorph-options">
+          <div className="px-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#d4a054]">
+            {polymorphOptions.some((o) => o.sourceKind === "draconic-polymorph") &&
+            !polymorphOptions.some((o) => o.sourceKind === "polymorph")
+              ? "Metamorfose Dracônica"
+              : "Metamorfose"}
+          </div>
+          {polymorphOptions.map(({ form, action, sourceKind, sourceLabel }) => (
+            <button
+              key={`${sourceKind}:${form.id}:${action.preparedEntryId ?? "normal"}:${action.defensive ? "def" : "std"}`}
+              type="button"
+              data-testid={`transform-option-${sourceKind}-${form.id}`}
+              disabled={disabled}
               className="flex w-full flex-col gap-0.5 rounded-xl border border-[#d4a054]/20 bg-[#231912] px-3 py-2 text-left text-[#f3e6d0] disabled:opacity-45"
-              onClick={() => { onAction(action); setDrawer(null); }}>
-              <span className="font-medium text-sm">{form.name} · {form.hd} DV</span>
-              <span className="text-xs text-[#b9a48a]">{sourceLabel} · ação padrão · dissipável</span>
+              onClick={() => { onAction(action); setDrawer(null); }}
+            >
+              <span className="font-medium text-sm">
+                {form.name} · {form.hd} DV · FOR {form.abilities.str} / DES {form.abilities.dex} / CON {form.abilities.con}
+              </span>
+              <span className="text-xs text-[#b9a48a]">
+                {sourceLabel} · ação padrão · {sourceKind === "draconic-polymorph" ? "pessoal · " : ""}dissipável
+              </span>
             </button>
           ))}
         </div>
       )}
+      {dragonshapeVariant && dragonshapeCatalog && (
+        <div
+          data-testid="actionbar-armor-dragonshape"
+          className="space-y-2 rounded-xl border border-orange-500/35 bg-orange-950/25 px-3 py-2 text-xs text-orange-100"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold uppercase tracking-[0.1em] text-orange-300">
+              {dragonshapeVariant.namePt}
+            </span>
+            <span className="shrink-0 text-[11px] font-medium text-orange-200">
+              Carga diária: {dragonshapeCharge?.remaining ?? 0}/{dragonshapeCharge?.max ?? 1} · 7h
+            </span>
+          </div>
+          <p className="text-[11px] text-orange-100/85">
+            Não consome Forma Selvagem normal · Resistência {dragonshapeVariant.energyLabelPt} 5 (Ext):{" "}
+            {dragonshapeResistance?.status === "active"
+              ? "ativa"
+              : dragonshapeResistance?.status === "suppressed"
+                ? "suprimida (fundida)"
+                : "inativa"}
+            .
+          </p>
+          <p className="text-[10px] text-orange-200/75">
+            Regras conservadoras: DV ≤ nível de Druida · familiaridade exigida · cura inicial 0 · sem sopro/Su/Sp · sem Multiforme.
+          </p>
+          {dragonshapeCatalog.eligibleForms.length > 0 && (
+            <div className="space-y-1.5">
+              {dragonshapeCatalog.eligibleForms.map((elig) => {
+                const candidate = elig.candidate!;
+                const monster = MONSTERS.find((m) => m.id === candidate.formId);
+                const derivedAttacks = monster ? deriveTransformedAttacks(monster).attacks : [];
+                const legalAction = dragonshapeActionByFormId.get(candidate.formId);
+                const isCurrent = activeForm?.formId === candidate.formId;
+                const canUseNow = Boolean(!isCurrent && !disabled && legalAction);
+                const atkSummary = derivedAttacks
+                  .map((a) => `${a.name} (${a.damage})`)
+                  .join(", ");
+                return (
+                  <button
+                    key={candidate.formId}
+                    type="button"
+                    data-testid={`dragonshape-form-${candidate.formId}`}
+                    disabled={!canUseNow}
+                    className={`flex w-full flex-col gap-0.5 rounded-lg border px-2.5 text-left transition-colors ${
+                      phone ? "min-h-12 py-2" : "py-1.5"
+                    } ${
+                      isCurrent
+                        ? "border-emerald-500/50 bg-emerald-950/40 text-emerald-100"
+                        : "border-orange-400/30 bg-[#2a1a12] text-[#f3e6d0] hover:border-orange-300/65 hover:bg-[#3a2417] disabled:opacity-45"
+                    }`}
+                    onClick={() => {
+                      if (!legalAction) return;
+                      onAction(legalAction);
+                      setDrawer(null);
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-sm">
+                      <span className="truncate font-medium">
+                        {candidate.namePt}
+                        {isCurrent ? " (ativa)" : ""}
+                      </span>
+                      <span className="shrink-0 text-[11px] text-orange-300">
+                        {SIZE_LABEL_PT[candidate.size] ?? candidate.size} · {candidate.hd} DV
+                        {monster?.flySpeed ? ` · Voo ${formatSpeed(monster.flySpeed)}` : ""}
+                      </span>
+                    </div>
+                    <span className="truncate text-[11px] text-orange-100/80">
+                      {atkSummary || "Ataques naturais dracônicos"} (sem sopro)
+                    </span>
+                    {!legalAction && !isCurrent && (
+                      <span className="text-[10px] text-amber-200/90">
+                        {!dragonshapeCharge?.available
+                          ? dragonshapeCharge?.reasonPt
+                          : "Indisponível neste momento (ação padrão já gasta, sem espaço no grid ou rota sem persistência segura)."}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {dragonshapeCatalog.blockedForms.length > 0 && (
+            <div className="space-y-1 border-t border-orange-400/20 pt-1.5">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-orange-200/75">
+                Formas bloqueadas ({dragonshapeCatalog.blockedForms.length})
+              </p>
+              {dragonshapeCatalog.blockedForms.map((elig) => (
+                <div
+                  key={elig.formId}
+                  data-testid={`dragonshape-blocked-${elig.formId}`}
+                  className="rounded-lg border border-orange-500/15 bg-black/25 px-2.5 py-1.5 text-[11px] text-orange-100/70"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-orange-100/90">
+                      {elig.candidate?.namePt ?? elig.formId}
+                    </span>
+                    {elig.candidate && (
+                      <span className="shrink-0 text-[10px] text-orange-300/75">
+                        {SIZE_LABEL_PT[elig.candidate.size] ?? elig.candidate.size} · {elig.candidate.hd} DV
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-[10px] text-orange-200/75">
+                    {elig.primaryBlocker?.reasonPt ?? "Forma bloqueada pelas regras conservadoras."}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {(actor.druidLevel ?? 0) >= 5 && (
         <div className="flex items-center justify-between px-0.5 text-[11px] text-[#b9a48a]">
           <span className="font-semibold uppercase tracking-[0.12em] text-[#d4a054]">
@@ -3209,24 +3520,8 @@ export function ActionBar({
         })
       : null;
 
-  const multiTargetEligibleCount =
-    mode === "cast" && selectedSpellDef && isP1bMultiTargetSpell(selectedSpellDef.id) && onSpellCastOptions
-      ? new Set(
-          legal
-            .filter(
-              (act) =>
-                act.type === "cast" &&
-                !act.continueCast &&
-                act.spellId === selectedSpellDef.id &&
-                Boolean(act.targetId) &&
-                (spellEntryId ? act.preparedEntryId === spellEntryId || !act.preparedEntryId : true),
-            )
-            .map((a) => a.targetId!)
-            .filter(Boolean),
-        ).size
-      : 0;
-  const isMultiTargetCastActive = multiTargetEligibleCount > 1;
-  const phoneMassTargetPicker = Boolean(phone && isMultiTargetCastActive && selectedSpellDef && isR2InflictMassSpellId(selectedSpellDef.id));
+  const isMultiTargetCastActive = Boolean(mode === "cast" && selectedSpellDef && isP1bMultiTargetSpell(selectedSpellDef.id));
+  const phoneMassTargetPicker = phone && isMultiTargetCastActive;
 
   const activeSpellChip =
     mode === "cast" && hasMagic && selectedSpellDef && activeDrawer !== "spells" ? (
@@ -3286,6 +3581,35 @@ export function ActionBar({
           >
             Cilindro 3 m × 12 m · 50% fogo + 50% divino · Afeta TODOS na área (incl. aliados e você)
             {flameStrikePreviewNote ? ` · ${flameStrikePreviewNote}` : ""}
+          </span>
+        )}
+        {isP7WavesSpellId(selectedSpellDef.id) && (
+          <span role="status" className="shrink-0 rounded-full border border-amber-500/50 bg-amber-950/90 px-2.5 py-1 text-[11px] font-medium text-amber-200 shadow-lg">
+            {selectedSpellDef.id === "waves-of-fatigue" ? "Cone 9 m · Fadiga" : "Cone 18 m · Exaustão"} · Sem TR · RM · Atinge aliados no cone (exclui você)
+          </span>
+        )}
+        {selectedSpellDef.id === "crushing-despair" && (
+          <span
+            role="status"
+            className="shrink-0 rounded-full border border-amber-500/50 bg-amber-950/90 px-2.5 py-1 text-[11px] font-medium text-amber-200 shadow-lg"
+          >
+            Cone 9 m · −2 ataques/TRs/dano/perícias · Vontade anula · Atinge aliados no cone (exclui você)
+          </span>
+        )}
+        {P6_DAMAGE_FRIENDLY_FIRE_AREA_SPELL_IDS.has(selectedSpellDef.id) && (
+          <span
+            role="status"
+            className="shrink-0 rounded-full border border-amber-500/50 bg-amber-950/90 px-2.5 py-1 text-[11px] font-medium text-amber-200 shadow-lg"
+          >
+            {selectedSpellDef.id === "shout"
+              ? "Cone 9 m · Sônico · Fortitude parcial · Atinge aliados no cone (exclui você)"
+              : selectedSpellDef.id === "shout-greater"
+                ? "Cone 18 m · Sônico · Fortitude parcial · Atinge aliados no cone (exclui você)"
+                : selectedSpellDef.id === "sunburst"
+                  ? "Explosão 24 m · Luz solar · Reflexos parcial · Afeta TODOS na área (incl. aliados e você)"
+                  : selectedSpellDef.id === "delayed-blast-fireball"
+                    ? "Dispersão 6 m · Fogo (detonação imediata) · Reflexos metade · Afeta TODOS (incl. aliados e você)"
+                    : "Explosão 3 m · Frio (explosão imediata) · Reflexos metade · Afeta TODOS (incl. aliados e você)"}
           </span>
         )}
         {canDefensive && (
@@ -3348,9 +3672,15 @@ export function ActionBar({
             <option value="all">Todas naturais (+1)</option>
           </select>
         )}
-        {onSpellCastOptions && selectedSpellDef.id === "spell-immunity" && (
+        {onSpellCastOptions &&
+          (selectedSpellDef.id === "spell-immunity" ||
+            selectedSpellDef.id === "spell-immunity-greater") && (
           <select
-            aria-label="Magia protegida em Imunidade à Magia"
+            aria-label={
+              selectedSpellDef.id === "spell-immunity-greater"
+                ? "Magia protegida em Imunidade à Magia Maior"
+                : "Magia protegida em Imunidade à Magia"
+            }
             disabled={disabled}
             value={spellCastOptions?.spellImmunityIds?.[0] ?? "magic-missile"}
             onChange={(event) =>
@@ -3366,7 +3696,10 @@ export function ActionBar({
               phone ? "h-9" : "py-1.5"
             }`}
           >
-            {QUICK_IMMUNITY_SPELLS.map((opt) => (
+            {(selectedSpellDef.id === "spell-immunity-greater"
+              ? QUICK_GREATER_IMMUNITY_SPELLS
+              : QUICK_IMMUNITY_SPELLS
+            ).map((opt) => (
               <option key={opt.id} value={opt.id}>
                 Imune: {opt.label}
               </option>
@@ -3510,7 +3843,8 @@ export function ActionBar({
             <option value="area">Área 6 m (1/criatura)</option>
           </select>
         )}
-        {onSpellCastOptions &&
+        {massCastSelection && isMultiTargetCastActive && <MassCastPicker selection={massCastSelection} phone={phone} disabled={disabled} onAction={onAction}/>}
+        {massCastSelection === undefined && onSpellCastOptions &&
           isP1bMultiTargetSpell(selectedSpellDef.id) &&
           (() => {
             const matchingCastActions = legal.filter(
@@ -3518,13 +3852,13 @@ export function ActionBar({
                 act.type === "cast" &&
                 !act.continueCast &&
                 act.spellId === selectedSpellDef.id &&
-                Boolean(act.targetId) &&
-                (spellEntryId ? act.preparedEntryId === spellEntryId || !act.preparedEntryId : true),
+                Boolean(act.targetId) && Boolean(act.defensive) === Boolean(defensiveCast) &&
+                matchesReadyPreparedSlot(actor, spellEntryId ?? null, act),
             );
             const eligibleTargetIds = Array.from(
               new Set(matchingCastActions.map((a) => a.targetId!).filter(Boolean)),
             );
-            if (eligibleTargetIds.length <= 1) return null;
+            if (eligibleTargetIds.length === 0) return null;
             const maxT = getP1bMaxTargets(selectedSpellDef.id, actor?.casterLevel ?? 1);
             const selectedIds = (spellCastOptions?.targetIds ?? []).filter((id) =>
               eligibleTargetIds.includes(id),
@@ -3571,28 +3905,32 @@ export function ActionBar({
                   );
                 })}
                 </div>
-                {selectedIds.length > 0 && firstCast && (
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    title="Distância máxima de 9 m (30 pés) entre quaisquer dois alvos"
-                    onClick={() => {
-                      onAction({
-                        ...firstCast,
-                        ...(spellEntryId ? { preparedEntryId: spellEntryId } : {}),
-                        targetId: selectedIds[0],
-                        targetIds: selectedIds,
-                      });
-                      onSpellCastOptions({ ...spellCastOptions, targetIds: [] });
-                    }}
-                    className={`shrink-0 rounded-full border border-emerald-400 bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 ${
-                      phoneMassTargetPicker ? "min-h-11 self-start" : phone ? "h-8" : "py-1"
-                    }`}
-                  >
-                    Conjurar ({selectedIds.length}
-                    {maxT !== null ? `/${maxT}` : ""})
-                  </button>
-                )}
+                {selectedIds.length > 0 && firstCast && (() => {
+                  const spreadFt = getP1bMaxSpreadFeet(selectedSpellDef.id) || 30;
+                  const spreadMeters = Math.round(spreadFt * 0.3);
+                  return (
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      title={`Distância máxima de ${spreadMeters} m (${spreadFt} pés) entre quaisquer dois alvos`}
+                      onClick={() => {
+                        onAction({
+                          ...firstCast,
+                          ...(spellEntryId ? { preparedEntryId: spellEntryId } : {}),
+                          targetId: selectedIds[0],
+                          targetIds: selectedIds,
+                        });
+                        onSpellCastOptions({ ...spellCastOptions, targetIds: [] });
+                      }}
+                      className={`shrink-0 rounded-full border border-emerald-400 bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 ${
+                        phoneMassTargetPicker ? "min-h-11 self-start" : phone ? "h-8" : "py-1"
+                      }`}
+                    >
+                      Conjurar ({selectedIds.length}
+                      {maxT !== null ? `/${maxT}` : ""})
+                    </button>
+                  );
+                })()}
               </div>
             );
           })()}
@@ -3715,7 +4053,12 @@ export function ActionBar({
       (mode === "attack" || (mode === "cast" && !isMultiTargetCastActive)) &&
       targets.length > 0;
     const showPhoneEmptyAttackTargets =
-      !disabled && mode === "attack" && targets.length === 0 && Boolean(attackSequence?.active);
+      !disabled &&
+      mode === "attack" &&
+      targets.length === 0 &&
+      Boolean(actor) &&
+      (Boolean(attackSequence?.active) ||
+        Boolean(emptyAttackTargetsMessage && emptyAttackTargetsMessage !== "Nenhum inimigo ao alcance"));
     const hasContextualRow = Boolean(
       urgentItems.length > 0 ||
         pendingCastBanner ||
@@ -3741,6 +4084,7 @@ export function ActionBar({
           </div>
         )}
         {stallConfirmBanner}
+        {mode==="attack"&&fleshrakerPrompt&&<FleshrakerAttackPrompt prompt={fleshrakerPrompt} onChoose={onFleshrakerChoice} disabled={disabled}/>}
         {flightSlot && !disabled && (
           <div className="mb-1.5 w-full max-w-full">{flightSlot}</div>
         )}
@@ -3790,7 +4134,7 @@ export function ActionBar({
                   role="status"
                   className="flex h-9 shrink-0 items-center rounded-xl border border-[#d4a054]/20 bg-[#1a120e]/85 px-3 text-xs text-[#b9a48a]"
                 >
-                  Nenhum inimigo ao alcance
+                  {emptyAttackTargetsMessage ?? "Nenhum inimigo ao alcance"}
                 </span>
               )}
               {styleButtons}
@@ -3944,6 +4288,7 @@ export function ActionBar({
         <MovePreviewHud preview={movePreview} flightPreview={flightPreview} />
       )}
       {stallConfirmBanner}
+      {mode==="attack"&&fleshrakerPrompt&&<FleshrakerAttackPrompt prompt={fleshrakerPrompt} onChoose={onFleshrakerChoice} disabled={disabled}/>}
       {flightSlot && !disabled && !desktopPopoverBody && flightSlot}
 
       {desktopPopoverBody && desktopPopoverTitle && (
@@ -4015,7 +4360,7 @@ export function ActionBar({
               role="status"
               className="rounded-full border border-[#d4a054]/20 bg-[#1a120e]/85 px-3 py-1 text-xs text-[#b9a48a]"
             >
-              Nenhum inimigo ao alcance
+              {emptyAttackTargetsMessage ?? "Nenhum inimigo ao alcance"}
             </div>
           )}
         </div>

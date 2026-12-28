@@ -1,5 +1,7 @@
 import type {Metadata} from "next";
 import {Suspense} from "react";
+import {notFound} from "next/navigation";
+import {isWizardInscriptionEnabled} from "@/lib/server/gm-campaign/wizard-pilot-config";
 import {WizardGrimoireStudiesClient} from "@/components/gm-campaign/WizardGrimoireStudiesClient";
 
 export const metadata:Metadata={
@@ -13,6 +15,7 @@ async function WizardGrimoireStudiesContent({
  params:Promise<{campaignId:string}>;
 }){
  const {campaignId}=await params;
+ if(!isWizardInscriptionEnabled())notFound();
  return <WizardGrimoireStudiesClient campaignId={campaignId} />;
 }
 

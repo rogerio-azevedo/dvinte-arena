@@ -1,3 +1,4 @@
+import { activeNegativeLevels } from "../negative-levels";
 import { effectiveAbilityScoreDetailed, syncConHpFromAbilityShift } from "../ability-damage";
 import { hasCondition, syncVitalConditions } from "../conditions";
 import { combatDistanceFeet } from "../terrain";
@@ -60,11 +61,7 @@ export function computeSpellResistanceSpellValue(casterLevel: number): number {
 }
 
 /** Quantidade de níveis negativos temporários ativos (penalidade −1 ataques/TRs/perícias/NC e −5 PV por nível). */
-export function activeNegativeLevels(
-  c: Pick<Combatant, "negativeLevels"> | null | undefined,
-): number {
-  return Math.max(0, Math.floor(c?.negativeLevels ?? 0));
-}
+export { activeNegativeLevels } from "../negative-levels";
 
 /**
  * Sincroniza de forma determinística e idempotente a redução de PV efetivos (−5 por nível negativo, SRD 3.5)
@@ -134,7 +131,17 @@ export function isP1bMultiTargetSpell(spellId: string): boolean {
     id === "inflict-light-wounds-mass" ||
     id === "inflict-moderate-wounds-mass" ||
     id === "inflict-serious-wounds-mass" ||
-    id === "inflict-critical-wounds-mass"
+    id === "inflict-critical-wounds-mass" ||
+    id === "horrid-wilting" ||
+    id === "bears-endurance-mass" ||
+    id === "bulls-strength-mass" ||
+    id === "cats-grace-mass" ||
+    id === "eagles-splendor-mass" ||
+    id === "foxs-cunning-mass" ||
+    id === "owls-wisdom-mass" ||
+    id === "vigorous-circle" ||
+    id === "vigor-mass-lesser" ||
+    id === "good-hope"
   );
 }
 
@@ -151,19 +158,32 @@ export function getP1bMaxTargets(spellId: string, casterLevel: number): number |
     case "inflict-serious-wounds-mass":
     case "inflict-critical-wounds-mass":
     case "break-enchantment":
+    case "bears-endurance-mass":
+    case "bulls-strength-mass":
+    case "cats-grace-mass":
+    case "eagles-splendor-mass":
+    case "foxs-cunning-mass":
+    case "owls-wisdom-mass":
+    case "good-hope":
       return cl;
+    case "vigorous-circle":
+    case "vigor-mass-lesser":
+      return Math.floor(cl/2);
     case "remove-paralysis":
       return 4;
     case "heal-mass":
+    case "horrid-wilting":
       return null;
     default:
       return 1;
   }
 }
 
-/** Distância máxima entre quaisquer dois alvos selecionados em magias multi-alvo P1B (SRD 3.5: 30 pés / 9 m). */
+/** Distância máxima entre quaisquer dois alvos selecionados em magias multi-alvo (SRD 3.5: 30 pés / 9 m; 60 pés / 18 m em Murchar Horrendo). */
 export function getP1bMaxSpreadFeet(spellId: string): number {
-  return isP1bMultiTargetSpell(spellId) ? 30 : 0;
+  const id = canonicalizeSpellId(spellId);
+  if (id === "horrid-wilting") return 60;
+  return isP1bMultiTargetSpell(id) ? 30 : 0;
 }
 
 /** Valida distância par-a-par <= maxSpreadFeet entre TODOS os pares de alvos selecionados (SRD 3.5). */

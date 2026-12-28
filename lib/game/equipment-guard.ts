@@ -1,5 +1,9 @@
 import { getCatalogItem, isMagicItemId } from "@/lib/data/srd";
 import type { CharacterBuild } from "@/lib/rules/types";
+import {
+  getWildingClaspBindings,
+  withWildingClaspBindings,
+} from "@/lib/rules/wild-shape-equipment";
 import { validatePurchase } from "./shop";
 
 function isPremiumGear(id: string | null | undefined): boolean {
@@ -79,37 +83,40 @@ export function equipmentForSave(
         return { ok: false, error: "Item inválido." };
       }
     }
-    return { ok: true, build: paid };
+    return { ok: true, build: withWildingClaspBindings(paid, []) };
   }
   return {
     ok: true,
-    build: {
-      ...incoming,
-      pointBuyBudget: existing.pointBuyBudget,
-      abilityMethod: existing.abilityMethod,
-      rolledAbilityPool: existing.rolledAbilityPool,
-      legacyImport: existing.legacyImport,
-      gmApprovedRituals: existing.gmApprovedRituals,
-      bag: existing.bag,
-      gear: existing.gear,
-      weaponId: existing.weaponId,
-      secondaryWeaponId: existing.secondaryWeaponId,
-      armorId: existing.armorId,
-      shieldId: existing.shieldId,
-      weaponFocusId: existing.weaponFocusId,
-      spellFocusSchool: existing.spellFocusSchool,
-      skillFocusId: existing.skillFocusId,
-      divineMetamagicFeatId: existing.divineMetamagicFeatId,
-      goldCp: existing.goldCp,
-      inventoryInstances: existing.inventoryInstances,
-      shopRevision: existing.shopRevision,
-      processedEconomyKeys: existing.processedEconomyKeys,
-      economyLog: existing.economyLog,
-      rulesVersion: existing.rulesVersion,
-      grimoire: existing.grimoire,
-      deityId: existing.deityId ?? incoming.deityId,
-      domains: existing.domains ?? incoming.domains,
-      classes: existing.classes ?? incoming.classes,
-    },
+    build: withWildingClaspBindings(
+      {
+        ...incoming,
+        pointBuyBudget: existing.pointBuyBudget,
+        abilityMethod: existing.abilityMethod,
+        rolledAbilityPool: existing.rolledAbilityPool,
+        legacyImport: existing.legacyImport,
+        gmApprovedRituals: existing.gmApprovedRituals,
+        bag: existing.bag,
+        gear: existing.gear,
+        weaponId: existing.weaponId,
+        secondaryWeaponId: existing.secondaryWeaponId,
+        armorId: existing.armorId,
+        shieldId: existing.shieldId,
+        weaponFocusId: existing.weaponFocusId,
+        spellFocusSchool: existing.spellFocusSchool,
+        skillFocusId: existing.skillFocusId,
+        divineMetamagicFeatId: existing.divineMetamagicFeatId,
+        goldCp: existing.goldCp,
+        inventoryInstances: existing.inventoryInstances,
+        shopRevision: existing.shopRevision,
+        processedEconomyKeys: existing.processedEconomyKeys,
+        economyLog: existing.economyLog,
+        rulesVersion: existing.rulesVersion,
+        grimoire: existing.grimoire,
+        deityId: existing.deityId ?? incoming.deityId,
+        domains: existing.domains ?? incoming.domains,
+        classes: existing.classes ?? incoming.classes,
+      },
+      getWildingClaspBindings(existing),
+    ),
   };
 }

@@ -318,6 +318,7 @@ describe("Fase A — Classificação Ex ataque vs Ex qualidade / Su / Sp e allow
     expect([...TRANSFORMATION_ALLOWLISTED_EFFECT_KINDS].sort()).toEqual([
       "constrict",
       "improved-grab",
+      "leaping-pounce",
       "poison",
       "pounce",
       "rend",
@@ -906,7 +907,7 @@ describe("Fase A — Contratos por família (Lobo, Ursos, Felinos, Troll, Cave T
     );
   });
 
-  test("Fleshraker: veneno SOMENTE nas garras e cauda (NUNCA mordida), CD escalada por DV+CON do herói, miss não envenena e Leaping Pounce/Rake pendente de fonte MM III", () => {
+  test("Fleshraker: veneno SOMENTE nas garras e cauda (NUNCA mordida), CD escalada por DV+CON do herói, miss não envenena e Leaping Pounce/Rake com fonte MM III e cadeia oposta pendente", () => {
     // Druida 8 puro em Fleshraker (8 DV, CON 15 -> mod +2) => Fort CD = 10 + 4 + 2 = 16
     const druid8 = combatantFromBuild(makeDruidBuild({ id: "d8-fr", druidLevel: 8 }), { x: 4, y: 4 });
     druid8.bab = 20;
@@ -928,8 +929,9 @@ describe("Fase A — Contratos por família (Lobo, Ursos, Felinos, Troll, Cave T
     expect(poison8.attackIds).toEqual(["claw-left", "claw-right", "tail"]);
     expect(poison8.attackIds).not.toContain("bite");
     expect(poison8.effect.saveDc).toBe(16); // 10 + floor(8/2) + 2 (NÃO 14 fixo do monstro!)
-    // Não fabrica Pounce genérico para Leaping Pounce sem MM III
+    // Bote Saltador é explícito, nunca Pounce genérico
     expect(fr8.abilitiesSpec!.some((s) => s.effect.kind === "pounce")).toBe(false);
+    expect(fr8.abilitiesSpec!.some((s) => s.effect.kind === "leaping-pounce")).toBe(true);
 
     // Druida 8 / Metamorfo de Guerra 5 (13 DV, CON 15 + 4 Corpo Mórfico = 19 -> mod +4) => Fort CD = 10 + 6 + 4 = 20
     const ws13 = combatantFromBuild(
@@ -986,12 +988,12 @@ describe("Fase A — Contratos por família (Lobo, Ursos, Felinos, Troll, Cave T
     expect(afterMiss.log.some((e) => e.type === "miss")).toBe(true);
     expect(afterMiss.log.some((e) => e.sourceAbilityId === "fleshraker-poison")).toBe(false);
 
-    // Inventário marca Leaping Pounce e Rake como pending-source (MM III ausente em livros/)
+    // Fonte MM III pp.40–41 verificada; cadeia oposta ainda pendente.
     const inv = getTransformationFormInventoryEntry("fleshraker")!;
     expect(inv.abilities.find((a) => a.id === "fleshraker-leaping-pounce")?.runtimeStatus).toBe(
-      "pending-source",
+      "data-supported-pending-phase-b",
     );
-    expect(inv.abilities.find((a) => a.id === "fleshraker-rake")?.runtimeStatus).toBe("pending-source");
+    expect(inv.abilities.find((a) => a.id === "fleshraker-rake")?.runtimeStatus).toBe("data-supported-pending-phase-b");
   });
 });
 
@@ -1386,12 +1388,12 @@ describe("Fase A — Correção (1): atributos efetivos dinâmicos no gatilho, p
       abilityBonus: { con: 4 },
       label: "Vigor do Urso",
     });
-    expect(resolveTransformedAbilitiesAtTrigger(wsActor)[0]!.saveDc).toBe(22);
+    expect(resolveTransformedAbilitiesAtTrigger(wsActor).find(s => s.resolvedSpec.id === "fleshraker-poison")!.saveDc).toBe(22);
     // Helper de sincronização explícito para Fase B atualiza `actor.abilitiesSpec` sem alterar PV/DV
     const synced = refreshTransformedAbilitiesForActor(wsActor);
     expect(synced.find((s) => s.id === "fleshraker-poison")!.effect.saveDc).toBe(22);
     wsActor.activeEffects = [];
-    expect(resolveTransformedAbilitiesAtTrigger(wsActor)[0]!.saveDc).toBe(20);
+    expect(resolveTransformedAbilitiesAtTrigger(wsActor).find(s => s.resolvedSpec.id === "fleshraker-poison")!.saveDc).toBe(20);
     expect(refreshTransformedAbilitiesForActor(wsActor).find((s) => s.id === "fleshraker-poison")!.effect.saveDc).toBe(20);
 
     // 2) Troll (Metamorfose, equipamento não mesclado com Cinto +4 FOR):
@@ -1550,7 +1552,7 @@ describe("Fase A — Correção (1): atributos efetivos dinâmicos no gatilho, p
         formId: "fleshraker",
       }).ok,
     ).toBe(true);
-    expect(resolveTransformedAbilitiesAtTrigger(activeOwner)[0]!.saveDc).toBe(22);
+    expect(resolveTransformedAbilitiesAtTrigger(activeOwner).find(s => s.resolvedSpec.id === "fleshraker-poison")!.saveDc).toBe(22);
 
     // Dino Sauro permanece 100% independente: 6 DV animais, CON 15 (+2) -> CD 15
     const dinoMetrics = resolveTransformedActorTriggerMetrics(activeDino);
@@ -1576,7 +1578,7 @@ describe("Fase A — Correção (1): atributos efetivos dinâmicos no gatilho, p
       label: "Vigor do Urso (Compartilhar Magias)",
     });
     expect(resolveTransformedAbilitySpecAtTrigger(dinoPoisonSpec, activeDino).saveDc).toBe(17);
-    expect(resolveTransformedAbilitiesAtTrigger(activeOwner)[0]!.saveDc).toBe(22);
+    expect(resolveTransformedAbilitiesAtTrigger(activeOwner).find(s => s.resolvedSpec.id === "fleshraker-poison")!.saveDc).toBe(22);
 
     // Expiração no Dino volta exatamente para CD 15; PV originais preservados
     activeDino.activeEffects = [];

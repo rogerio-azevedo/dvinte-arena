@@ -1,3 +1,5 @@
+import {isInvisibleWithoutSpatialContext} from "./spells/invisibility-purge/runtime";
+import { hideWardBlocksObserver } from "./spells/hide-from-undead/runtime";
 import { RACES } from "@/lib/data/srd/races";
 import { distanceFeet, inBounds } from "./grid";
 import { footprintCells, hasCombatLineOfEffect, terrainDistanceFeet, traceTerrainRay } from "./terrain";
@@ -5,7 +7,6 @@ import { isVisionEffectActive, visionMagicSuppressedAt } from "./vision-magic";
 import {
   computeZoneSightObstruction,
   getEffectiveZoneCells,
-  hasGlitterdustOutline,
 } from "./spells/p2-rules";
 import type { ActiveEffect, ArenaMap, Combatant, CombatState, Condition, Position, Size } from "./types";
 
@@ -561,12 +562,10 @@ export function specialSenseAllowedByOverride(target: { position: Position; size
 /** Efeitos existentes/adjudicados; não infere invisibilidade pelo token nem pelo nome.
  * Poeira Ofuscante delineia visivelmente o alvo e anula a ocultação da invisibilidade (SRD 3.5). */
 export function isCombatantInvisible(c: Pick<Combatant, "activeEffects">, magicSuppressed = false): boolean {
-  if (magicSuppressed || hasGlitterdustOutline(c, false)) return false;
-  return (c.activeEffects ?? []).some(e => isVisionEffectActive(e) &&
-    ["spell:invisibility", "spell:invisibility-greater", "spell:invisibility-mass", "spell:invisibility-sphere"].includes(e.effectSpecId));
+  return isInvisibleWithoutSpatialContext(c,magicSuppressed);
 }
 
-type PerceptionTarget = { position: Position; size: Size; elevationFeet?: number; invisible?: boolean };
+type PerceptionTarget = { id?: string; position: Position; size: Size; elevationFeet?: number; invisible?: boolean };
 
 function targetVisualLos(map: ArenaMap, observer: VisionObserver, target: PerceptionTarget): boolean {
   return footprintCells(target.position, target.size).some(cell => inBounds(cell, map) &&
@@ -601,6 +600,7 @@ export function isTargetPreciselyDetected(input: {
   hidePenalty?: number;
 }): boolean {
   const { map, observer, target, visualProjection, gmOverride, stealth } = input;
+  if (input.combat && target.id && hideWardBlocksObserver(input.combat, observer.id, target.id)) return false;
   const specialAllowed = specialSenseAllowedByOverride(target, gmOverride);
   if (specialAllowed && hasSpecialSenseToTarget(map, observer, target, "blindsight")) return true;
   // SRD 3.5: Névoa Obscurecente / Fog Cloud / Névoa Sólida (> 5 pés) e Sleet Storm (qualquer distância)

@@ -4,9 +4,24 @@ import {
   toLegacySlot,
   typedBonusesToLegacyItemBonuses,
 } from "@/lib/data/compendium/adapters";
-import type { InventoryItemInstance } from "@/lib/data/compendium/schema";
+import { parseLegacyComposedId } from "@/lib/data/compendium/aliases";
+import type { BonusType, InventoryItemInstance } from "@/lib/data/compendium/schema";
 import type { Ability, GearKey } from "@/lib/rules/types";
-import { ARMORS, SHIELDS, WEAPONS, getArmor, getShield, getWeapon, type ArmorDef, type WeaponDef } from "./equipment";
+import {
+  ARMOR_DRAGONSHAPE_BASE_ARMOR_BONUS,
+  ARMOR_DRAGONSHAPE_CHECK_PENALTY,
+  ARMOR_DRAGONSHAPE_MAX_DEX,
+  ARMOR_DRAGONSHAPE_PRICE_GP,
+  ARMOR_DRAGONSHAPE_SPELL_FAILURE,
+  buildArmorOfDragonshapeCatalogItem,
+  getArmorOfDragonshapeVariant,
+  parseArmorOfDragonshapeItemId,
+} from "@/lib/rules/armor-dragonshape/catalog";
+import {
+  amuletOfMightyFistsBonus,
+  getWildShapeSupplementCatalogItem,
+} from "@/lib/rules/wild-shape-equipment";
+import { ARMORS, SHIELDS, WEAPONS, EXPLICIT_WEAPONS, getArmor, getShield, getWeapon, type ArmorDef, type WeaponDef } from "./equipment";
 import { MAGIC_ITEMS, MASTERWORK_ITEMS } from "./magic-items";
 
 export type ItemSlot =
@@ -30,7 +45,7 @@ export type ItemSlot =
 export type ItemBonus =
   | { kind: "armor" | "shield" | "natural" | "deflection" | "resistance" | "speed" | "enhancement" | "masterwork"; amount: number }
   | { kind: "ability"; ability: Ability; amount: number }
-  | { kind: "skill"; skillId: string; amount: number };
+  | { kind: "skill"; skillId: string; amount: number; bonusType?: BonusType };
 
 export interface CatalogItemSpecialProperties {
   freedomOfMovement?: boolean;
@@ -68,7 +83,7 @@ export interface CatalogItem {
 }
 
 const MUNDANE_ITEMS: CatalogItem[] = [
-  ...WEAPONS.map((weapon) => ({
+  ...[...WEAPONS, ...EXPLICIT_WEAPONS].map((weapon) => ({
     id: weapon.id,
     name: weapon.name,
     slot: "weapon" as const,
@@ -131,17 +146,39 @@ const CATALOG = [...MAGIC_ITEMS, ...MASTERWORK_ITEMS, ...MUNDANE_ITEMS, ...GOODS
 
 export function getCatalogItem(id: string | null | undefined): CatalogItem | null {
   if (!id || id === "none") return null;
-  return CATALOG.find((item) => item.id === id) ?? null;
+  const dragonshapeColor = parseArmorOfDragonshapeItemId(id);
+  if (dragonshapeColor) return buildArmorOfDragonshapeCatalogItem(dragonshapeColor);
+  return CATALOG.find((item) => item.id === id) ?? getWildShapeSupplementCatalogItem(id);
 }
 
 export function listCatalogItems(): CatalogItem[] {
   return CATALOG;
 }
 
+/** A canonical forged item identity and snapshot base must agree before the
+ * composition can override stale projected bonuses. Never use equivalent price. */
+function composedInstanceEnhancement(inst: InventoryItemInstance): number | undefined {
+  const r = inst.resolved;
+  const parsed = parseLegacyComposedId(inst.itemId);
+  if (!r || !parsed || r.baseId !== parsed.baseId ||
+      !["weapon", "armor", "shield"].includes(r.slot)) return undefined;
+  const c = inst.composition;
+  if (c && (c.baseId !== parsed.baseId || c.enhancement !== parsed.enhancement ||
+      c.materialId !== parsed.materialId ||
+      [...c.specialAbilityIds].sort().join(",") !== [...parsed.specialAbilityIds].sort().join(","))) return undefined;
+  return parsed.enhancement;
+}
+
 export function instanceToCatalogItem(inst: InventoryItemInstance): CatalogItem | null {
   if (!inst.resolved) return getCatalogItem(inst.itemId);
   const r = inst.resolved;
   const legacyCatalog = getCatalogItem(inst.itemId);
+  let bonuses = typedBonusesToLegacyItemBonuses(r.bonuses);
+  const enhancement = composedInstanceEnhancement(inst);
+  if (enhancement !== undefined) {
+    bonuses = bonuses.filter((b) => b.kind !== "enhancement" && !(enhancement > 0 && b.kind === "masterwork"));
+    if (enhancement > 0) bonuses.push({ kind: "enhancement", amount: enhancement });
+  }
   return {
     id: inst.itemId,
     name: r.namePt,
@@ -153,7 +190,7 @@ export function instanceToCatalogItem(inst: InventoryItemInstance): CatalogItem 
     ...(r.proficiency ? { proficiency: r.proficiency } : {}),
     ...(r.armorKind && r.armorKind !== "extra" ? { armorKind: r.armorKind } : {}),
     ...(r.baseId ? { baseId: r.baseId } : {}),
-    bonuses: typedBonusesToLegacyItemBonuses(r.bonuses),
+    bonuses,
     ...(legacyCatalog?.special ? { special: legacyCatalog.special } : {}),
   };
 }
@@ -219,6 +256,23 @@ function armorDefFromInstance(
   if (inst?.resolved?.armorStats) {
     const r = inst.resolved;
     const a = r.armorStats!;
+    const enhFromBonuses = r.bonuses
+      .filter((b) => b.target === "ac" && b.bonusType === "enhancement")
+      .reduce((sum, b) => sum + b.amount, 0);
+    const enh = composedInstanceEnhancement(inst) ?? enhFromBonuses;
+    // Snapshots compostos antigos gravavam `armorStats.armorBonus` já somado com `enhancement`;
+    // evita contagem dupla quando `resolveLoadout` soma `bonusAmount(item, "enhancement")`.
+    let baseArmorBonus = a.armorBonus;
+    if (enh > 0) {
+      const refId = r.baseId ?? fallbackId;
+      const refBase = asShield
+        ? SHIELDS.find((item) => item.id === refId)
+        : ARMORS.find((item) => item.id === refId);
+      if (refBase && refBase.id !== "none" && (a.armorBonus === refBase.armorBonus + enh ||
+          (enhFromBonuses > 0 && a.armorBonus === refBase.armorBonus + enhFromBonuses))) {
+        baseArmorBonus = refBase.armorBonus;
+      }
+    }
     return {
       id: r.baseId ?? inst.itemId,
       name: r.namePt,
@@ -227,12 +281,28 @@ function armorDefFromInstance(
         : r.armorKind && r.armorKind !== "extra" && r.armorKind !== "shield"
           ? r.armorKind
           : "light",
-      armorBonus: a.armorBonus,
+      armorBonus: baseArmorBonus,
       maxDex: a.maxDex,
       checkPenalty: a.checkPenalty,
       spellFailure: a.spellFailure,
       price: r.priceCp !== null ? r.priceCp / 100 : 0,
     };
+  }
+  if (!asShield) {
+    const dragonVariant =
+      getArmorOfDragonshapeVariant(inst?.itemId) ?? getArmorOfDragonshapeVariant(fallbackId);
+    if (dragonVariant) {
+      return {
+        id: dragonVariant.mechanics.baseArmorId,
+        name: dragonVariant.namePt,
+        kind: dragonVariant.mechanics.effectiveArmorCategory,
+        armorBonus: ARMOR_DRAGONSHAPE_BASE_ARMOR_BONUS,
+        maxDex: ARMOR_DRAGONSHAPE_MAX_DEX,
+        checkPenalty: ARMOR_DRAGONSHAPE_CHECK_PENALTY,
+        spellFailure: ARMOR_DRAGONSHAPE_SPELL_FAILURE,
+        price: ARMOR_DRAGONSHAPE_PRICE_GP,
+      };
+    }
   }
   return asShield ? getShield(fallbackId) : getArmor(fallbackId);
 }
@@ -264,8 +334,11 @@ export interface Loadout {
   resistance: number;
   speedBonus: number;
   skills: Record<string, number>;
+  jumpItemBonuses: import("@/lib/rules/spells/self-utility").JumpItemBonusBreakdown;
   weaponAttack: number;
   weaponDamage: number;
+  /** Bônus de aprimoramento em ataques naturais e golpes desarmados (ex.: Amuleto dos Punhos Poderosos +1..+5). */
+  naturalAttackEnhancement: number;
   armorCheck: number;
   /** DES máximo efetivo combinando armadura vestida e itens slotless (ex.: Pele Ectoplásmica máx. +2). */
   effectiveMaxDex: number | null;
@@ -309,6 +382,7 @@ export function resolveLoadout(build: {
 
   const abilities: Partial<Record<Ability, number>> = {};
   const skills: Record<string, number> = {};
+  let jumpItemEnhancement = 0, jumpItemOther = 0;
   let natural = 0;
   let deflection = 0;
   let resistance = 0;
@@ -319,6 +393,7 @@ export function resolveLoadout(build: {
   let deathAndNegativeEnergyImmune = false;
   let blindnessImmune = false;
   let fearAuraSuppressRadiusFeet = 0;
+  let naturalAttackEnhancement = 0;
   let effectiveMaxDex: number | null = armor.maxDex;
   let slotlessCheckPenalty = 0;
   let slotlessAsf = 0;
@@ -333,6 +408,10 @@ export function resolveLoadout(build: {
         abilities[bonus.ability] = Math.max(abilities[bonus.ability] ?? 0, bonus.amount);
       } else if (bonus.kind === "skill") {
         skills[bonus.skillId] = Math.max(skills[bonus.skillId] ?? 0, bonus.amount);
+        if(bonus.skillId==="jump") {
+          if(bonus.bonusType===undefined||bonus.bonusType==="enhancement")jumpItemEnhancement=Math.max(jumpItemEnhancement,bonus.amount);
+          else jumpItemOther=Math.max(jumpItemOther,bonus.amount);
+        }
       } else if (bonus.kind === "natural") natural = Math.max(natural, bonus.amount);
       else if (bonus.kind === "deflection") deflection = Math.max(deflection, bonus.amount);
       else if (bonus.kind === "resistance") resistance = Math.max(resistance, bonus.amount);
@@ -379,6 +458,10 @@ export function resolveLoadout(build: {
     const gearInst = resolveInstanceForSlotOrId(build.inventoryInstances, slotKey, id);
     const item = gearInst?.resolved ? instanceToCatalogItem(gearInst) : getCatalogItem(id);
     applyItemBonusesAndSpecials(item);
+    const mighty = amuletOfMightyFistsBonus(gearInst?.itemId ?? id);
+    if (mighty > naturalAttackEnhancement) {
+      naturalAttackEnhancement = mighty;
+    }
   }
 
   const slotlessItems: CatalogItem[] = [];
@@ -391,8 +474,13 @@ export function resolveLoadout(build: {
     applyItemBonusesAndSpecials(item);
   }
 
-  const wornArmorCheck = easeCheck(armor.checkPenalty, bonusAmount(armorItem, "masterwork"));
-  const wornShieldCheck = easeCheck(shield.checkPenalty, bonusAmount(shieldItem, "masterwork"));
+  // Snapshots compostos (`armorStats`) já embutem o ajuste de obra-prima/material na penalidade de armadura.
+  const wornArmorCheck = armorInst?.resolved?.armorStats
+    ? armor.checkPenalty
+    : easeCheck(armor.checkPenalty, bonusAmount(armorItem, "masterwork"));
+  const wornShieldCheck = shieldInst?.resolved?.armorStats
+    ? shield.checkPenalty
+    : easeCheck(shield.checkPenalty, bonusAmount(shieldItem, "masterwork"));
   // Pele Ectoplásmica substitui/impõe a pior penalidade de armadura (não soma com armadura base leve sem penalidade)
   const effectiveArmorCheck = Math.min(wornArmorCheck, slotlessCheckPenalty) + wornShieldCheck;
 
@@ -424,8 +512,10 @@ export function resolveLoadout(build: {
     resistance,
     speedBonus,
     skills,
-    weaponAttack: bonusAmount(weaponItem, "enhancement") + bonusAmount(weaponItem, "masterwork"),
+    jumpItemBonuses:{enhancement:jumpItemEnhancement,other:jumpItemOther,included:skills.jump??0},
+    weaponAttack: Math.max(bonusAmount(weaponItem, "enhancement"), bonusAmount(weaponItem, "masterwork")),
     weaponDamage: bonusAmount(weaponItem, "enhancement"),
+    naturalAttackEnhancement,
     armorCheck: effectiveArmorCheck,
     effectiveMaxDex,
     arcaneSpellFailure,

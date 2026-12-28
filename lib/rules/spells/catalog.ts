@@ -1,4 +1,7 @@
+import { SELF_UTILITY_SPELLS } from "./self-utility-catalog";
 import { getLegacySpellFromCompendium } from "@/lib/data/compendium/adapters";
+import { resolveCompendiumEntry } from "@/lib/data/compendium/query";
+import {INSTANT_DEATH_SPELLS} from "./instant-death-catalog";
 import type { SupportLevel } from "@/lib/data/compendium/schema";
 import {
   canonicalizeSpellId,
@@ -10,8 +13,46 @@ import { P1B_SPELLS, P1B_SPELL_IDS } from "./p1b-catalog";
 import { P2_SPELLS, P2_SPELL_IDS } from "./p2-catalog";
 import { R2_CATALOG_SPELL_DEFS } from "./r2-damage/specs";
 import { R2_INFLICT_MASS_IDS } from "./r2-damage/types";
+import { P7_CATALOG_SPELL_DEFS } from "./p7-control/specs";
+import { P7_CONTROL_RUNTIME_SPELL_IDS } from "./p7-control/runtime-ids";
+import { P6_DAMAGE_CATALOG_SPELL_DEFS } from "./p6-damage/integrator-adapter";
+import { P6_DAMAGE_RUNTIME_SPELL_IDS } from "./p6-damage/types";
+import { P6_CATALOG_SPELL_DEFS as P6_BUFFS_CATALOG_SPELL_DEFS } from "./p6-mass-buffs/specs";
+import { P6_BUFFS_RUNTIME_SPELL_IDS } from "./p6-mass-buffs/types";
+import { buildP6DefenseCatalogSpellDefs } from "./p6-defenses/engine-adapter";
+import { P6_DEFENSE_RUNTIME_SPELL_IDS } from "./p6-defenses/types";
 
-export { P1A_SPELL_IDS, P1B_SPELL_IDS, P2_SPELL_IDS, R2_INFLICT_MASS_IDS };
+export {
+  P1A_SPELL_IDS,
+  P1B_SPELL_IDS,
+  P2_SPELL_IDS,
+  R2_INFLICT_MASS_IDS,
+  P6_DAMAGE_RUNTIME_SPELL_IDS,
+  P6_BUFFS_RUNTIME_SPELL_IDS,
+  P6_DEFENSE_RUNTIME_SPELL_IDS,
+};
+
+/** Lote P6-DANO integrado ao runtime (11 IDs compatíveis com o motor atual; selo `reference` preservado). */
+export const P6_DAMAGE_RUNTIME_SPELLS: SpellDef[] = P6_DAMAGE_CATALOG_SPELL_DEFS.filter((def) =>
+  (P6_DAMAGE_RUNTIME_SPELL_IDS as readonly string[]).includes(def.id),
+);
+
+/** Lote P6-BUFFS integrado ao runtime (10 IDs; `rage` aguarda sistema de concentração e `aid` já existe; selo `reference` preservado). */
+export const P6_BUFFS_RUNTIME_SPELLS: SpellDef[] = P6_BUFFS_CATALOG_SPELL_DEFS.filter((def) =>
+  (P6_BUFFS_RUNTIME_SPELL_IDS as readonly string[]).includes(def.id),
+).map((def) => {
+  const { save, ...rest } = def;
+  return {
+    ...rest,
+    ...(def.target !== "ally" && save ? { save } : {}),
+    name: resolveCompendiumEntry(def.id, "spell").namePt,
+  };
+});
+
+/** Lote P6-DEFESA integrado ao runtime (10 IDs; 2 Globos aguardam castSequence/parser; selo `reference` preservado). */
+export const P6_DEFENSE_RUNTIME_SPELLS: SpellDef[] = buildP6DefenseCatalogSpellDefs(
+  (id) => resolveCompendiumEntry(id, "spell").namePt,
+);
 
 /** Lote R2-B (4 IDs de Infligir Ferimentos em Massa; `shatter` permanece explicitamente fora do runtime). */
 export const R2_INFLICT_MASS_SPELLS: SpellDef[] = R2_CATALOG_SPELL_DEFS.filter((def) =>
@@ -161,7 +202,7 @@ const FLIGHT_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description:
       "Concede voo 18 m (12 m em armadura/carga média ou pesada), manobrabilidade boa (1 min/NC). Ao expirar ou ser dissipada, descenso suave de 18 m/rodada por 1d6 rodadas.",
     classes: ["wizard", "sorcerer"],
@@ -191,7 +232,7 @@ const FLIGHT_SPELLS: SpellDef[] = [
     target: "self",
     rangeFeet: 10,
     rangeSpec: { kind: "fixed", baseFeet: 10 },
-    support: "reference",
+    support: "partial",
     description:
       "Emanação de 3 m (10 pés) que suprime magias e voo mágico/sobrenatural sem descenso suave (10 min/NC; imune a Dissipar Magia).",
     classes: ["wizard", "sorcerer", "cleric"],
@@ -216,7 +257,7 @@ const VISION_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description: "Objeto ou aliado irradia luz clara de 6 m e penumbra até 12 m (10 min/nível).",
     classes: ["wizard", "sorcerer", "cleric"],
     levelsByList: { bard: 0, cleric: 0, druid: 0, sorcerer: 0, wizard: 0 },
@@ -231,7 +272,7 @@ const VISION_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description: "Concede Visão no Escuro de 18 m na escuridão total (1 hora/nível).",
     classes: ["wizard", "sorcerer"],
     levelsByList: { ranger: 3, sorcerer: 2, wizard: 2 },
@@ -245,7 +286,7 @@ const VISION_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description: "Irradia penumbra/escuridão mágica em 6 m de raio (10 min/nível).",
     classes: ["wizard", "sorcerer", "cleric"],
     levelsByList: { assassin: 2, bard: 2, blackguard: 2, cleric: 2, sorcerer: 2, wizard: 2 },
@@ -260,7 +301,7 @@ const VISION_SPELLS: SpellDef[] = [
     target: "self",
     rangeFeet: 0,
     rangeSpec: { kind: "personal", baseFeet: 0 },
-    support: "reference",
+    support: "partial",
     description: "Revela criaturas e objetos invisíveis dentro do campo de visão (10 min/nível).",
     classes: ["wizard", "sorcerer"],
     levelsByList: { bard: 3, sorcerer: 2, wizard: 2 },
@@ -274,7 +315,7 @@ const VISION_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description: "Irradia luz intensa de 18 m e penumbra até 36 m (10 min/nível).",
     classes: ["wizard", "sorcerer", "cleric"],
     levelsByList: { bard: 3, cleric: 3, druid: 3, paladin: 3, sorcerer: 3, wizard: 3 },
@@ -286,9 +327,11 @@ const VISION_SPELLS: SpellDef[] = [
 /** Todas as magias executadas pelo motor derivam do compêndio SRD 3.5 + magias de visão/iluminação, voo e lotes P1A+. */
 export const SPELLS: SpellDef[] = [
   ...ENGINE_SPELL_IDS.map((id) => getLegacySpellFromCompendium(id)),
+  ...SELF_UTILITY_SPELLS,
+  ...["expeditious-retreat", "false-life", "daze-monster", "power-word-blind", "power-word-stun"].map((id) => getLegacySpellFromCompendium(id)),
   ...VISION_SPELLS,
   ...FLIGHT_SPELLS,
-  // Metamorfose tem rota especializada (transform), não um cast genérico.
+  // Metamorfose e Metamorfose Dracônica usam rota especializada (transform), não um cast genérico.
   {
     id: "polymorph",
     name: "Metamorfose",
@@ -297,16 +340,63 @@ export const SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description: "Transforma uma criatura viva voluntária (1 min/NC).",
     classes: ["wizard", "sorcerer"],
     levelsByList: { wizard: 4, sorcerer: 4 },
     components: { verbal: true, somatic: true, material: true },
   },
+  {
+    id: "draconic-polymorph",
+    name: resolveCompendiumEntry("draconic-polymorph", "spell").namePt,
+    level: 5,
+    school: "transmutation",
+    target: "self",
+    rangeFeet: 0,
+    rangeSpec: { kind: "personal", baseFeet: 0 },
+    support: "partial",
+    description:
+      "Metamorfose pessoal com +8 FOR e +2 CON sobre os atributos médios da forma assumida (DV ≤ próprios/NC e ≤ 20; 1 min/NC; V apenas).",
+    classes: ["wizard", "sorcerer"],
+    levelsByList: { wizard: 5, sorcerer: 5 },
+    components: { verbal: true, somatic: false, material: false },
+  },
   ...P1A_SPELLS,
   ...P1B_SPELLS,
   ...P2_SPELLS,
   ...R2_INFLICT_MASS_SPELLS,
+  ...P6_DAMAGE_RUNTIME_SPELLS,
+  ...P6_BUFFS_RUNTIME_SPELLS,
+  ...P6_DEFENSE_RUNTIME_SPELLS,
+  {
+    id:"vigor-lesser", name:"Vigor Menor", level:1, school:"conjuration", target:"ally",
+    rangeFeet:5, rangeSpec:{kind:"touch",baseFeet:5}, support:"reference",
+    description:"Cura Acelerada 1 por 10 + NC rodadas (máx. 15), uma criatura viva aliada no toque.",
+    classes:["cleric"],levelsByList:{cleric:1,druid:1},components:{verbal:true,somatic:true,material:false},
+  },
+  {
+    id:"vigorous-circle", name:"Círculo Vigoroso", level:6, school:"conjuration", target:"ally",
+    rangeFeet:20, rangeSpec:{kind:"fixed",baseFeet:20}, support:"reference",
+    description:"Cura Acelerada 3, 10 + NC rodadas (máx. 40), 1 criatura viva a cada 2 NC.",
+    classes:["cleric"],levelsByList:{cleric:6,druid:6},components:{verbal:true,somatic:true,material:false},
+  },
+  {
+    id: "find-traps", name: resolveCompendiumEntry("find-traps", "spell").namePt,
+    level: 2, school: "divination", target: "self", rangeFeet: 0,
+    rangeSpec: {kind:"personal",baseFeet:0}, support:"reference",
+    description:"Intuição metade NC, máx. +10, apenas Procurar armadilhas identificadas no catálogo de exploração; não concede desarme.",
+    classes:["cleric"], levelsByList:{cleric:2}, components:{verbal:true,somatic:true,material:false},
+  },
+  {
+    id: "regenerate", name: resolveCompendiumEntry("regenerate", "spell").namePt,
+    level: 7, school: "conjuration", target: "ally", rangeFeet: 5,
+    rangeSpec: { kind: "touch", baseFeet: 5 }, castingTimeRounds: 3,
+    support: "reference", description: "Cura vital, contusões, fadiga e exaustão após 3 rodadas completas; membros exigem arbitragem.",
+    classes: ["cleric"], levelsByList: { cleric: 7, druid: 9, "domain:healing": 7 },
+    components: { verbal: true, somatic: true, material: false },
+  },
+  ...INSTANT_DEATH_SPELLS,
+  ...P7_CATALOG_SPELL_DEFS.filter((def) => (P7_CONTROL_RUNTIME_SPELL_IDS as readonly string[]).includes(def.id)).map((def) => ({...def, name: resolveCompendiumEntry(def.id, "spell").namePt})),
 ];
 
 export function effectiveSpellRangeFeet(spell: SpellDef, casterLevel: number): number {
@@ -316,6 +406,11 @@ export function effectiveSpellRangeFeet(spell: SpellDef, casterLevel: number): n
 
 export function getSpell(id: string): SpellDef {
   const canonicalId = canonicalizeSpellId(id);
+  if(canonicalId==="enlarge-person")return {id:"enlarge-person",name:"Aumentar Pessoa",level:1,school:"transmutation",target:"ally",rangeFeet:25,rangeSpec:{kind:"close",baseFeet:25,perLevelFeet:5,stepLevels:2},support:"reference",description:"Aumenta humanoide uma categoria, +2 FOR e −2 DES por 1 min/NC.",classes:["wizard","sorcerer"],levelsByList:{wizard:1,sorcerer:1,"domain:strength":1},completesNextTurn:true,castingTimeRounds:1,save:"fort",components:{verbal:true,somatic:true,material:true}};
+  // Internal gated prototype; do not list among production executable spells.
+  if(canonicalId==="align-weapon")return {id:"align-weapon",name:"Alinhar Arma",level:2,school:"transmutation",target:"ally",rangeFeet:5,
+    rangeSpec:{kind:"touch",baseFeet:5},support:"reference",description:"Alinha uma arma manufaturada tocada ao Bem, Mal, Ordem ou Caos por 1 min/NC, sem dano adicional.",
+    classes:["cleric"],levelsByList:{cleric:2},components:{verbal:true,somatic:true,material:false}};
   const spell = SPELLS.find((item) => item.id === canonicalId);
   if (!spell) throw new Error(`Magia desconhecida: ${id}`);
   return spell;

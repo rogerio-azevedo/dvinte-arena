@@ -1,0 +1,115 @@
+export {
+  R4_DIVINE_WORDS_CONTRACT_VERSION,
+  DIVINE_WORD_SPELL_IDS,
+  type AlignmentDescriptor,
+  type AlignmentSubtype,
+  type BanishmentPlanStatus,
+  type BanishmentWillSavePlanItem,
+  type CastEligibilityReport,
+  type CastingSourceInput,
+  type CastingSourceKind,
+  type CreatureSubtype,
+  type CreatureType,
+  type DecomposedAlignment,
+  type DeityAffiliationInput,
+  type DiceExpression,
+  type DivineWordAlignment,
+  type DivineWordCanonicalEvent,
+  type DivineWordCastRequest,
+  type DivineWordCasterInput,
+  type DivineWordDescriptor,
+  type DivineWordDomainId,
+  type DivineWordEffectDefinition,
+  type DivineWordEffectKind,
+  type DivineWordHdBand,
+  type DivineWordPhasePlan,
+  type DivineWordProposal,
+  type DivineWordResolution,
+  type DivineWordResolutionInput,
+  type DivineWordSpellId,
+  type DivineWordSpellListId,
+  type DivineWordSpellSpec,
+  type DivineWordTargetInput,
+  type DivineWordTierEffectSpec,
+  type DurationSpec,
+  type DurationUnit,
+  type EffectEvaluationStatus,
+  type ExactResolvedDuration,
+  type GoodEvilAxis,
+  type IssueSeverity,
+  type KilledDisposition,
+  type LawChaosAxis,
+  type PlanarContextInput,
+  type PrimarySourceCitation,
+  type ProjectedDivineWordProposal,
+  type ProjectedDivineWordResolution,
+  type ProjectedResolvedTarget,
+  type ProjectedTargetPlan,
+  type ProjectionAudience,
+  type ProposalStatus,
+  type RequestAuthority,
+  type ResolutionStatus,
+  type ResolvedBanishmentOutcome,
+  type ResolvedEffectOutcome,
+  type ResolvedTargetOutcome,
+  type ResourceCommitmentProposal,
+  type RuleIssue,
+  type SpellResistanceInput,
+  type SrCheckPlanItem,
+  type SrRollOutcomeInput,
+  type TargetBanishmentPlan,
+  type TargetEffectPlanItem,
+  type TargetImmunitiesInput,
+  type TargetOverallPlanStatus,
+  type TargetPerceptionInput,
+  type TargetPlan,
+  type TargetSrPlanStatus,
+  type TriState,
+  type VariableRollOutcomeInput,
+  type VariableRollPlanItem,
+  type WillSaveRollOutcomeInput,
+} from "./types";
+
+export {
+  SRD_PRIMARY_COLLECTION,
+  SRD_PINNED_COMMIT,
+  DIVINE_WORD_EFFECT_DEFINITIONS,
+  DIVINE_WORD_SPECS,
+  getDivineWordSpec,
+} from "./sources";
+
+export {
+  DIVINE_WORD_MATRIX,
+  DIVINE_WORD_EFFECT_MATRIX,
+  type DivineWordMatrixRow,
+  type RuntimePrimitiveReadiness,
+} from "./matrix";
+
+export {
+  decomposeAlignment,
+  isAlignmentOpposedToDescriptor,
+  alignmentMatchesDescriptor,
+  isClericAlignmentCompatibleWithDeity,
+  evaluateTargetAlignmentQualification,
+  evaluateCastEligibility,
+} from "./alignment";
+
+export { evaluateSingleEffectForTarget } from "./immunities";
+
+export {
+  deepFreeze,
+  computeDeterministicFingerprint,
+  classifyDivineWordHdBand,
+  planDivineWordCast,
+} from "./planner";
+
+export {
+  resolveDivineWordProposal,
+  replayDivineWordCast,
+  type DivineWordReplayVerification,
+} from "./resolver";
+
+export {
+  projectDivineWordProposalForAudience,
+  projectDivineWordResolutionForAudience,
+} from "./projection";

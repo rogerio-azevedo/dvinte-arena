@@ -1,3 +1,4 @@
+import {hasConditionClock,isDetachedConditionClock} from "./condition-clock";
 import type { ActiveEffect, Condition } from "./types";
 
 export const EFFECT_ROUND_SECONDS = 6;
@@ -11,6 +12,7 @@ const TEMP_HP_EFFECT_SPEC_IDS = new Set([
   "spell:false-life",
   "spell:vampiric-touch",
   "spell:virtue",
+  "spell:heroism-greater",
   "spell:heroes-feast",
 ]);
 
@@ -34,6 +36,22 @@ export function isInstantaneousOrExpiredEffect(eff: ActiveEffect): boolean {
   if (typeof eff.remainingRounds === "number" && eff.remainingRounds <= 0) return true;
 
   return false;
+}
+
+/** PV reais já concedidos por Vigor do Urso em Massa. O recibo é por
+ * instância (sem duplicar IDs); não confundir com PV temporários nem recalcular
+ * pela CON atual, que pode ter sido alterada depois da conjuração. */
+export function p6ConHpReceipts(effects: readonly ActiveEffect[] | undefined): number {
+  const seen = new Set<string>();
+  let bonus = 0;
+  for (const effect of effects ?? []) {
+    const amount = effect.conBonusHpGranted;
+    if (effect.effectSpecId !== "spell:bears-endurance-mass" || seen.has(effect.id) ||
+        typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) continue;
+    seen.add(effect.id);
+    bonus += Math.floor(amount);
+  }
+  return bonus;
 }
 
 /**
@@ -145,6 +163,11 @@ export function tickActiveEffectsGameTime(
 
   for (const eff of sanitized) {
     const kind = eff.durationKind;
+    // An undetached/invalid combat anchor is not a game-time clock. Explicit
+    // cleanup may still remove it; otherwise avoid guessing elapsed time.
+    if(hasConditionClock(eff)&&!isDetachedConditionClock(eff)){
+      if(clearTemporary)expired.push(eff);else next.push(eff);continue;
+    }
 
     // 1. Efeito permanente sobrevive ao relógio e ao descanso comum
     if (kind === "permanent") {
@@ -230,9 +253,10 @@ export function tickActiveEffectsGameTime(
     for (const c of eff.conditions) survivingConditions.add(c);
   }
   const removedConditionSet = new Set<Condition>();
+  const rawClaims=new Set(expired.flatMap(e=>e.untrackedConditionClaims??[]));
   for (const eff of expired) {
     for (const c of eff.conditions) {
-      if (!survivingConditions.has(c)) removedConditionSet.add(c);
+      if (!survivingConditions.has(c)&&!rawClaims.has(c)) removedConditionSet.add(c);
     }
   }
 

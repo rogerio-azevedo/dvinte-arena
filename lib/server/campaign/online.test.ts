@@ -307,3 +307,13 @@ test("chapter 5 coop authoritative projection hides enemies, syncs hero lights a
   expect(save.activeCombat?.combatants.filter((c) => c.team === "party")).toHaveLength(3);
   expect(projectCoopStateForPlayer(save, "p3").combatVision?.ambientLight).toBe("dim");
 });
+
+test("Coop transport accepts explicit DMM and rejects client-specified price or non-DMM casting",()=>{
+  const meta={featId:"persistent-spell",paidWithDmm:true};
+  const fields={actorId:"hero1",spellId:"divine-favor",targetId:"hero1",preparedEntryId:"prep1"};
+  for(const [type,discriminator] of [["act",{type:"cast"}],["prepare-action",{kind:"cast"}]] as const){
+    expect(onlineInput.safeParse(command({type,action:{...fields,...discriminator,metamagic:meta}})).success).toBe(true);
+    expect(onlineInput.safeParse(command({type,action:{...fields,...discriminator,metamagic:{...meta,turnUndeadSpent:0}}})).success).toBe(false);
+    expect(onlineInput.safeParse(command({type,action:{...fields,...discriminator,metamagic:{...meta,paidWithDmm:false}}})).success).toBe(false);
+  }
+});

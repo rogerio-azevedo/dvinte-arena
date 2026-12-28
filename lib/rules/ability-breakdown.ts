@@ -1,5 +1,6 @@
 import { abilityModifier } from "./character";
 import { hasFreedomOfMovement } from "./spells/p1a-rules";
+import { getWildShapeEquipmentState } from "./wild-shape-equipment";
 import type { Ability, ActiveEffect, Combatant } from "./types";
 
 export type BonusTypeTag =
@@ -194,17 +195,32 @@ export function effectiveAbilityBreakdown(
   const effects = combatant.activeEffects ?? [];
   const tr = combatant.activeTransformation;
   const melded = Boolean(combatant.meldedEquipment || tr?.equipmentMelds);
+  const wsEq = getWildShapeEquipmentState(combatant);
   const gearAll = combatant.equipmentAbilityBonuses ?? tr?.baseSnapshot.equipmentAbilityBonuses;
   const gearBonusRaw = Math.max(0, gearAll?.[ability] ?? 0);
-  const activeGearEnh = melded ? 0 : gearBonusRaw;
+  const activeGearEnh = wsEq
+    ? Math.max(0, wsEq.preservedAbilities[ability] ?? 0)
+    : melded
+      ? 0
+      : gearBonusRaw;
+  const preservedGearLabel = wsEq?.preservedAbilityLabels?.[ability];
 
   const isPhysical = ability === "str" || ability === "dex" || ability === "con";
   const warshaperMorphic =
     Boolean(tr) && (combatant.warshaperLevel ?? 0) >= 2 && (ability === "str" || ability === "con")
       ? 4
       : 0;
+  const draconicPolymorphBonus =
+    tr?.sourceKind === "draconic-polymorph"
+      ? ability === "str"
+        ? 8
+        : ability === "con"
+          ? 2
+          : 0
+      : 0;
 
-  const coreWithoutGearAndMorphic = combatant.abilities[ability] - activeGearEnh - warshaperMorphic;
+  const coreWithoutGearAndMorphic =
+    combatant.abilities[ability] - activeGearEnh - warshaperMorphic - draconicPolymorphBonus;
 
   if (tr && isPhysical) {
     contributions.push({
@@ -214,6 +230,15 @@ export function effectiveAbilityBreakdown(
       status: "applied",
       reasonPt: `Substitui atributo físico natural (${tr.baseSnapshot.abilities[ability]}).`,
     });
+    if (draconicPolymorphBonus > 0) {
+      contributions.push({
+        label: "Metamorfose Dracônica",
+        value: draconicPolymorphBonus,
+        bonusType: "transformation",
+        status: "applied",
+        reasonPt: "Bônus da magia sobre os atributos médios da forma (+8 FOR e +2 CON).",
+      });
+    }
     if (warshaperMorphic > 0) {
       contributions.push({
         label: "Corpo Mórfico (Metamorfo de Guerra)",
@@ -240,22 +265,44 @@ export function effectiveAbilityBreakdown(
   };
   const enhCandidates: EnhCandidate[] = [];
 
-  if (gearBonusRaw > 0) {
-    if (melded) {
+  if (gearBonusRaw > 0 || activeGearEnh > 0) {
+    if (activeGearEnh > 0) {
+      enhCandidates.push({
+        label: preservedGearLabel ?? `Equipamento (${ABILITY_NAME_PT[ability]})`,
+        value: activeGearEnh,
+        isGear: true,
+      });
+      if (gearBonusRaw > activeGearEnh) {
+        contributions.push({
+          label: `Equipamento mesclado (${ABILITY_NAME_PT[ability]})`,
+          value: gearBonusRaw,
+          bonusType: "enhancement",
+          status: "suppressed",
+          effectiveValue: 0,
+          reasonPt: "Item não preservado fundiu-se à forma temporária.",
+          ruleNotePt: "SRD 3.5 Forma Alternativa: itens fundidos ficam inativos.",
+        });
+      }
+    } else if (melded) {
+      const unavailableMatch = wsEq?.items.find(
+        (item) =>
+          item.status === "unavailable" &&
+          item.suppressedEffectsPt.some((text) =>
+            text.toLowerCase().includes(ABILITY_NAME_PT[ability].slice(0, 3).toLowerCase()),
+          ),
+      );
       contributions.push({
-        label: `Equipamento (${ABILITY_NAME_PT[ability]})`,
+        label: unavailableMatch
+          ? `${unavailableMatch.namePt} (${ABILITY_NAME_PT[ability]})`
+          : `Equipamento (${ABILITY_NAME_PT[ability]})`,
         value: gearBonusRaw,
         bonusType: "enhancement",
         status: "suppressed",
         effectiveValue: 0,
-        reasonPt: "Equipamento mesclado à forma temporária (não funciona enquanto transformado).",
-        ruleNotePt: "SRD 3.5 Forma Alternativa: itens mesclados ficam inativos.",
-      });
-    } else {
-      enhCandidates.push({
-        label: `Equipamento (${ABILITY_NAME_PT[ability]})`,
-        value: gearBonusRaw,
-        isGear: true,
+        reasonPt:
+          unavailableMatch?.reasonPt ??
+          "Equipamento mesclado à forma temporária (não funciona enquanto transformado).",
+        ruleNotePt: "SRD 3.5 Forma Alternativa: itens mesclados ficam inativos salvo exceção legal (Fecho Selvagem).",
       });
     }
   }
@@ -268,8 +315,13 @@ export function effectiveAbilityBreakdown(
     isRayOfEnfeeblement: boolean;
   }[] = [];
 
+  const idiocyPenalties:{id:string;label:string;value:number;suppressed:boolean}[]=[];
   for (const eff of effects) {
     const val = eff.abilityBonus?.[ability] ?? 0;
+    if(eff.effectSpecId==="spell:touch-of-idiocy"&&eff.conditionClock&&val<0){
+      idiocyPenalties.push({id:eff.id,label:effectLabel(eff,"Toque da Idiotice"),value:val,suppressed:Boolean(eff.idiocySuppressed)});
+      continue;
+    }
     if (val > 0) {
       maxEffectEnh = Math.max(maxEffectEnh, val);
       enhCandidates.push({
@@ -352,7 +404,7 @@ export function effectiveAbilityBreakdown(
     }
   }
 
-  let runningScore = coreWithoutGearAndMorphic + warshaperMorphic + appliedEnhValue;
+  let runningScore = coreWithoutGearAndMorphic + draconicPolymorphBonus + warshaperMorphic + appliedEnhValue;
 
   // Bônus de tamanho em atributos (ex.: Força dos Justos +4 FOR / +2 CON — acumula com melhoria, mas não com outro bônus de tamanho).
   const sizeBonusCandidates: Array<{ label: string; value: number; sourceEffectId: string }> = [];
@@ -397,6 +449,19 @@ export function effectiveAbilityBreakdown(
         });
       }
     }
+  }
+
+  // Enlarge Person's -2 DEX is a size penalty, not damage or drain.
+  // One most severe size penalty; cannot lower the ability below 1 by itself.
+  const sizePenalty=effects.filter(e=>(e.abilitySizeBonus?.[ability]??0)<0)
+    .sort((a,b)=>(a.abilitySizeBonus?.[ability]??0)-(b.abilitySizeBonus?.[ability]??0))[0];
+  if(sizePenalty){
+    const raw=sizePenalty.abilitySizeBonus![ability]!;
+    const applied=Math.max(raw,Math.min(0,1-runningScore));
+    runningScore+=applied;
+    contributions.push({label:effectLabel(sizePenalty,"Penalidade de tamanho"),value:applied,
+      bonusType:"size",status:"applied",sourceEffectId:sizePenalty.id,
+      ruleNotePt:"A penalidade de tamanho não reduz o atributo abaixo de 1."});
   }
 
   if (conds.includes("raging") && (ability === "str" || ability === "con")) {
@@ -493,6 +558,14 @@ export function effectiveAbilityBreakdown(
     }
   }
 
+  const strongest=idiocyPenalties.filter(p=>!p.suppressed).sort((a,b)=>a.value-b.value||a.id.localeCompare(b.id))[0];
+  for(const penalty of idiocyPenalties){
+    const applies=penalty===strongest;
+    const value=applies&&runningScore>0?Math.max(penalty.value,1-runningScore):0;
+    runningScore+=value;
+    contributions.push({label:penalty.label,value:applies?value:penalty.value,bonusType:"penalty",status:applies?"applied":"suppressed",
+      effectiveValue:value,sourceEffectId:penalty.id,reasonPt:penalty.suppressed?"Campo Antimagia":applies?"Penalidade não reduz atributo positivo abaixo de 1.":"Mesmo efeito: somente a maior penalidade ativa."});
+  }
   const finalScore = Math.max(0, runningScore);
   const baseScore = tr ? tr.baseSnapshot.abilities[ability] : combatant.abilities[ability];
   const netEnhancementGain = Math.max(0, maxEffectEnh - activeGearEnh);

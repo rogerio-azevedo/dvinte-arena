@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { CampaignHubClient } from "@/components/gm-campaign/CampaignHubClient";
+import { isWizardInscriptionEnabled } from "@/lib/server/gm-campaign/wizard-pilot-config";
 
 export const metadata: Metadata = {
   title: "Painel da Campanha | DVinte",
@@ -47,6 +48,7 @@ async function CampaignLoader({
   return (
     <CampaignHubClient
       campaignId={campaignId}
+      wizardStudiesEnabled={isWizardInscriptionEnabled()}
       initialSection={resolvedSearch.section}
       initialView={resolvedSearch.view}
       initialMapId={resolvedSearch.mapId}

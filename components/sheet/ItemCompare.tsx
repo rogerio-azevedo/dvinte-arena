@@ -10,15 +10,29 @@ export function ItemCompare({
   editable,
   busy,
   equippedSlot,
+  hasWildProperty = false,
+  isWildingClaspItem = false,
+  claspAttached = false,
+  canAttachClasp = false,
+  availableClaspCount = 0,
   onEquip,
   onUnequip,
+  onAttachClasp,
+  onDetachClasp,
 }: {
   comparison: ItemComparison | null;
   editable: boolean;
   busy: boolean;
   equippedSlot: boolean;
+  hasWildProperty?: boolean;
+  isWildingClaspItem?: boolean;
+  claspAttached?: boolean;
+  canAttachClasp?: boolean;
+  availableClaspCount?: number;
   onEquip: (slot?: "weapon" | "weapon2") => void;
   onUnequip: () => void;
+  onAttachClasp?: () => void;
+  onDetachClasp?: () => void;
 }) {
   const { openEntry } = useCompendium();
   if (!comparison) return <p className="text-sm text-[#b9a48a]">Escolha um item para ver o que muda.</p>;
@@ -43,6 +57,33 @@ export function ItemCompare({
         )}
       </div>
       <p className="mt-1 text-xs text-[#b9a48a]">{comparison.item.summary}</p>
+      {hasWildProperty && (
+        <p
+          data-testid="item-compare-wild-note"
+          className="mt-2 rounded-lg border border-emerald-500/40 bg-emerald-950/35 px-2.5 py-1.5 text-[11px] text-emerald-200"
+        >
+          Propriedade Selvagem (Wild · SRD 3.5): preserva apenas bônus de armadura/escudo e
+          aprimoramento na Forma Selvagem (sem penalidade de armadura nem limite de DES).
+        </p>
+      )}
+      {isWildingClaspItem && (
+        <p
+          data-testid="item-compare-clasp-help"
+          className="mt-2 rounded-lg border border-amber-500/45 bg-amber-950/35 px-2.5 py-1.5 text-[11px] text-amber-200"
+        >
+          Fecho Selvagem (Wilding Clasp · MIC p. 190): selecione um item vestido equipado na forma
+          normal para prender este fecho (1 fecho por peça, sem espaço corporal extra).
+        </p>
+      )}
+      {claspAttached && (
+        <p
+          data-testid="item-compare-clasp-attached"
+          className="mt-2 rounded-lg border border-amber-400/50 bg-amber-950/40 px-2.5 py-1.5 text-[11px] text-amber-200"
+        >
+          Fecho Selvagem preso a esta instância: permanece ativo na Forma Selvagem quando a anatomia
+          da forma puder vestir este espaço (não concede fala nem mãos).
+        </p>
+      )}
       <p className="mt-2 text-xs text-[#b9a48a]">
         {comparison.equipped?.id === comparison.item.id
           ? "Equipado"
@@ -89,15 +130,41 @@ export function ItemCompare({
           Equipar
         </button>
       )}
-      {editable && equippedSlot && comparison.slot !== "weapon" && (
-        <button
-          type="button"
-          className="mt-3 rounded-full border border-[#3a2a1c] px-3 py-1 text-xs text-[#d4a054] disabled:opacity-40"
-          disabled={busy}
-          onClick={onUnequip}
-        >
-          Remover
-        </button>
+      {editable && equippedSlot && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {comparison.slot !== "weapon" && (
+            <button
+              type="button"
+              className="rounded-full border border-[#3a2a1c] px-3 py-1 text-xs text-[#d4a054] disabled:opacity-40"
+              disabled={busy}
+              onClick={onUnequip}
+            >
+              Remover
+            </button>
+          )}
+          {claspAttached && onDetachClasp && (
+            <button
+              type="button"
+              data-testid="btn-detach-clasp"
+              className="rounded-full border border-amber-400/60 bg-amber-950/50 px-3 py-1 text-xs text-amber-200 hover:border-amber-300 disabled:opacity-40"
+              disabled={busy}
+              onClick={onDetachClasp}
+            >
+              Soltar Fecho Selvagem
+            </button>
+          )}
+          {!claspAttached && canAttachClasp && availableClaspCount > 0 && onAttachClasp && (
+            <button
+              type="button"
+              data-testid="btn-attach-clasp"
+              className="rounded-full bg-[#b87b28] px-3 py-1 text-xs font-medium text-white hover:bg-[#cc8b33] disabled:opacity-40"
+              disabled={busy}
+              onClick={onAttachClasp}
+            >
+              Prender Fecho Selvagem ({availableClaspCount} livre{availableClaspCount > 1 ? "s" : ""})
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

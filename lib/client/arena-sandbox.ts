@@ -1,4 +1,4 @@
-import type { EquipmentCommand } from "./equipment";
+import type { ExtendedEquipmentCommand } from "./equipment";
 import type {
   PlayableHeroRef,
   SelectableCampaignHeroSummary,
@@ -27,7 +27,7 @@ export async function fetchPlayableCampaignHeroes(): Promise<PlayableCampaignHer
 
 export async function changeSandboxArenaEquipment(
   arenaId: string,
-  command: EquipmentCommand,
+  command: ExtendedEquipmentCommand,
 ): Promise<CharacterBuild> {
   const res = await fetch(`/api/arena/${encodeURIComponent(arenaId)}/equipment`, {
     method: "POST",

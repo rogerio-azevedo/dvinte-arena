@@ -1,5 +1,35 @@
 # MCP Grimório P2 — Anyspell com relógio real e inscrição de mago
 
+## Checkpoint de integração (28/12/2026) — candidato, não publicado
+
+Base publicada `c19665ce` incorporada à branch `feat/mcp-grimoire-hold-guard-b2b-2612`. **A1/A2 Anyspell Mesa, B2b/C2 estudo e inscrição física na Mesa foram integrados localmente; release separado, não aplicar migrations ou ligar flags sem autorização.** Os checkpoints históricos abaixo referem-se à numeração privada anterior.
+
+### Migrações e compatibilidade
+
+As migrações privadas 0033–0037 colidiam com as publicadas 0033 (ausência) e 0034 (delegação). Renumeradas em ordem:
+- 0035 `mcp_grimoire_anyspell_mesa`: campos opcionais de contexto/consentimento na cotação.
+- 0036 `gm_wizard_downtime`: janela e cotações de tempo.
+- 0037 `gm_wizard_spellbook`: metadados de volumes e atestados.
+- 0038 `gm_wizard_resource_hold_guard`: nova coluna nullable `gm_hero.wizard_downtime_hold_id` e guardas.
+- 0039 `gm_wizard_inscription`: relógio, evidências, cotações/recibos finais, upgrades restritos das tabelas privadas novas, guardas complementares e inclusão dos hosts de delegação publicados. Snapshots 0035–0039 reencadeados; 0033/0034 e seus snapshots SQL preservados byte a byte, journal prefixo 35 entradas intacto.
+
+**A migração é pré-requisito mesmo com flags OFF**: selects completos do ORM já esperam coluna nova. Não implantar código antes da schema. Upgrade final 35→40 em PostgreSQL loopback descartável com cinco tabelas sintéticas: hashes e dados preexistentes idênticos, hold NULL, escritores antigos de hero/session funcionais, nova execução idempotente e tabelas de piloto vazias (`scripts/qa-wizard-inscription-upgrade-2812.mjs`). Fresh migrations + 65 testes focais/PG também PASS. Não acessamos nem modificamos o banco real.
+
+### Fluxo local comprovado
+
+- `/mesa/[campaignId]/grimorio-estudos` acessível pelo painel da Mesa só com todas as flags; página direta e GET/POST fail-closed quando OFF.
+- Reconciliação de layout físico informado de maneira explícita: Dono + Mestre atestam cada proposta existente, não adivinha páginas ou cria livro, não aprende/cobra. Estudo requer prova de decifração e janela autorizada, hold, 24h estudo + check + 24h escrita; Tomar 10 exige confirmação de ambiente seguro; rolagem livre só adjudicada pelo Mestre; Ler Magia registra uso já realizado (não conjura automaticamente).
+- UI expõe proposta de tempo com delta e orçamento, permite aprovação do grupo inclusive jogador não-mago, limita tarefas/fontes a Dono/GM. Ações via gmFetch JSON canônico (Chrome revelou e corrigiu Content-Type ausente), reload e retry. Encerrar janela e controles de interrupção/cancelamento também disponíveis.
+- Chrome real 1280/390, duas campanhas descartáveis com GM, Mago, Guerreiro e terceiro: entrada pelo hub → layout físico → dupla aprovação → janela prevista → decifração → estudo → teste → escrita → inscrição. Requisições UI reais, third-party 403, consentimento Guerreiro sem vazamento de tarefa; readback 300 PO debitados, 3 páginas, pergaminho consumido uma vez, 48h reais, uma inscrição após retry, ficha global idêntica e hold liberado. Sem overflow/pageerrors; harness `scripts/qa-wizard-studies-browser-2812.mjs`.
+- Guarda DB conservadora enquanto ativo congela toda a linha de herói, exceto tick canônico comprovado ou inscrição atômica no mesmo txid. Cobertura adicionada para reativação de arena/lobby históricos, entrada concorrente (lock da linha elegível mesmo se ainda sem hold), e leases PC/peer/copiloto. Testes PG antigos + novos guardas, including reativação/peer, recusa, rollback, custo, CAS, idempotência. Mesa converte violação do hold em 409 neutro. Não apresentamos como prova exaustiva de todos os fluxos possíveis.
+
+### Roteiro de release e rollback (NÃO executado)
+
+1. Revisão independente do delta SQL/ORM e triggers e aprovação explícita das cinco migrations, conferir versão/hashes reais e backup restorable; escolher janela sem combates ativos/alterações relevantes. Não presumir autorização anterior para 0033/34.
+2. Aplicar 0035→0039 em ordem no banco autorizado, validar quantidade e hashes (35 históricos intactos), NULL nos ponteiros de hold existentes, tabelas novas vazias; não criar ou reconciliar fichas reais. Migrations Drizzle são transacionais; se qualquer erro interrompe, não publicar novo binário.
+3. Só depois publicar código e smoke em flags OFF. Flag Anyspell e quatro flags Wizard continuam OFF. Não ativar piloto automaticamente. Rollback com flags OFF e nenhum hold: retornar binário anterior mantendo schema aditivo; **não apagar migrations/tabelas**. Se existir hold ou inscrição após futura habilitação, não reverter schema/bits sem resolver reservas pela autoridade canônica, preservar recibos/ledger e avaliar rollback com teste de restore.
+4. Depois, homologação humana em campanha sintética autorizada e decisão de habilitação restrita. D ainda não modelado: ficha global e todos os modos fora Mesa continuam preview/manual; nenhuma permissão de inscrição direta via MCP. Atos de fonte arcana ambígua/rebind entre sessões têm API/PG mas não CTA dedicado/homologação visual real; read magic é atestado, não gasto automático de slot; Forja/level-up ainda precisam registrar proveniência de livro físico, e traduções/filtros e mensagens 409 nos writers externos à Mesa continuam refinamentos. Implementação de flags/escopo MCP de inscrição física exige autorização específica; preservar as outras frentes.
+
 **Status:** A1 e A2 implementados localmente na branch `feat/mcp-grimorio-anyspell-mesa-2612` (aguardando revisão independente / Buddy; não publicados; flag `MCP_ANYSPELL_MESA_ENABLED=true` fail-closed + migration aditiva `0033`). B (downtime explícito), C (inscrição física de mago / volumes / páginas) e D (global) permanecem abertos e estritamente preview/manual-only. Base: `plan/mcp-grimorio-downtime-p2-2612` (`08c0162d`) sobre `main` `7743c514540e092add7e39fd4d1067d8b3907dc5`. Complemento de [MCP Grimório](mcp-grimorio-personagens.md), sem substituir [Anyspell já entregue](archive/anyspell-preparo-arcano.md), [Jornada](historia-jornada-recursos-acampamento.md), Ficha Viva ou lotes de automação de efeitos. Proibido alterar fichas reais ou antecipar habilitação de B/C/D.
 
 ### Checkpoint local A1/A2 (aguardando revisão independente — não publicado)

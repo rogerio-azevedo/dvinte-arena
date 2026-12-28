@@ -1,0 +1,1233 @@
+import { describe, expect, test } from "vitest";
+import { generateCharacter } from "@/lib/game/generate-character";
+import {
+  startArenaCombat,
+  startTacticalScenarioCombat,
+} from "@/lib/game/arena-session";
+import { segmentByTurn, stageSummary } from "@/lib/game/dice-feed";
+import { startEncounterFromRevision } from "@/lib/game/gm-campaign/engine";
+import { projectCombatForPlayer } from "@/lib/game/gm-campaign/projection";
+import { DEFAULT_GM_CAMPAIGN_SETTINGS } from "@/lib/game/gm-campaign/types";
+import { startPvpCombat } from "@/lib/game/pvp";
+import { VALDORIA_CHAPTERS } from "@/lib/campaign/valdoria";
+import { buildCampaignChapterCombat } from "@/lib/campaign/encounter";
+import { createStoryCompanionSnapshot } from "@/lib/campaign/companions";
+import {
+  CH05_CAPTAIN_ENCOUNTER_ID,
+  CH05_STRONGBOX_INTERACTABLE_ID,
+  triggerStrongboxMimicEncounter,
+} from "@/lib/campaign/post-combat-mimic";
+import { projectCampaignCombatForViewer } from "@/lib/campaign/vision";
+import { effectiveAbilityScoreDetailed } from "@/lib/rules/ability-damage";
+import { combatantFromBuild } from "@/lib/game/build-character";
+import { abilityModifier } from "@/lib/rules/character";
+import { effectiveSaveBreakdown, immunityReasonForSave } from "@/lib/rules/checks";
+import { applyActiveEffect,tickActiveEffects } from "@/lib/rules/conditions";
+import {
+  applyAction,
+  currentActor,
+  getLegalActions,
+  startCombat,
+} from "@/lib/rules/combat/engine";
+import { makeCombatant } from "@/lib/rules/combat/factory";
+import {
+  combatantFromAnimalCompanion,
+  computeAnimalCompanionSheet,
+  type AnimalCompanionRecord,
+} from "@/lib/rules/companions";
+import { restoreRng, rollD20, rollDice } from "@/lib/rules/dice";
+import { combatantAcFast } from "@/lib/rules/stat-breakdowns";
+import type { ArenaMap, CharacterBuild, Combatant, CombatState } from "@/lib/rules/types";
+import { arenaPayload } from "@/lib/server/arena-payload";
+
+const OPEN_MAP: ArenaMap = { width: 10, height: 10, walls: [] };
+
+function makeSummitBuild(druidLevel = 8, warshaperLevel = 5): CharacterBuild {
+  const level = druidLevel + warshaperLevel;
+  const base = generateCharacter({ level, classId: "druid", seed: 777 + level });
+  const classes =
+    warshaperLevel > 0
+      ? [
+          { classId: "druid" as const, level: druidLevel },
+          { classId: "warshaper" as const, level: warshaperLevel },
+        ]
+      : [{ classId: "druid" as const, level: druidLevel }];
+  return {
+    ...base,
+    id: "hero-summit",
+    name: "Summit",
+    ownerId: "user-jardel",
+    classId: "druid",
+    level,
+    classes,
+    baseScores: { str: 12, dex: 14, con: 15, int: 10, wis: 18, cha: 10 },
+  };
+}
+
+function makeDinoRecord(ownerEntityId = "hero-summit"): AnimalCompanionRecord {
+  return {
+    id: "comp-dino-sauro",
+    ownerContext: "gm_hero",
+    ownerEntityId,
+    ownerUserId: "user-jardel",
+    kind: "animal-companion",
+    name: "Dino Sauro",
+    speciesId: "fleshraker",
+    miniId: "fleshraker-dino",
+    status: "active",
+    knownTricks: ["attack", "defend", "heel", "down", "track", "come"],
+    bonusTricks: ["fetch", "guard"],
+    feats: ["toughness", "improved-natural-attack", "weapon-focus"],
+    skillRanks: {},
+    vitals: {
+      currentHp: 39,
+      maxHp: 39,
+      nonlethalDamage: 0,
+      conditions: [],
+      updatedAt: "2026-12-27T00:00:00Z",
+    },
+    revision: 1,
+    createdAt: "2026-12-27T00:00:00Z",
+    updatedAt: "2026-12-27T00:00:00Z",
+  };
+}
+
+function makeSummitCombatant(druidLevel = 8, warshaperLevel = 5, pos = { x: 2, y: 1 }): Combatant {
+  const totalLevel = druidLevel + warshaperLevel;
+  return makeCombatant({
+    id: "hero-summit",
+    name: "Summit",
+    team: "party",
+    ownerId: "user-jardel",
+    kind: "pc",
+    position: pos,
+    abilities: { str: 12, dex: 14, con: 15, int: 10, wis: 18, cha: 10 },
+    hp: 90,
+    bab: 9,
+    level: totalLevel,
+    hitDiceCount: totalLevel,
+    druidLevel,
+    warshaperLevel,
+    wildShapeUsesMax: 3,
+    familiarWildShapeFormIds: ["fleshraker"],
+    attacks: [
+      {
+        id: "quarterstaff",
+        name: "Bordão",
+        kind: "melee",
+        damage: "1d6",
+        damageType: "bludgeoning",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 5,
+        attackBonus: 0,
+        damageBonus: 0,
+      },
+    ],
+  });
+}
+
+function makeDinoCombatant(ownerBuild = makeSummitBuild(8, 5), pos = { x: 1, y: 2 }): Combatant {
+  const rec = makeDinoRecord(ownerBuild.id);
+  const sheet = computeAnimalCompanionSheet(ownerBuild, rec);
+  return combatantFromAnimalCompanion(
+    sheet,
+    rec,
+    { id: ownerBuild.id, team: "party", ownerId: ownerBuild.ownerId },
+    pos,
+  );
+}
+
+function makeSyntheticTarget(opts: {
+  id?: string;
+  name?: string;
+  fort: number;
+  dex?: number;
+  ref?: number;
+  hp?: number;
+  armorBonus?: number;
+  naturalArmor?: number;
+  undead?: boolean;
+  construct?: boolean;
+  poisonImmune?: boolean;
+  creatureType?: string;
+  team?: "monsters" | "party";
+  kind?: "monster" | "pc";
+  ownerId?: string;
+  position?: { x: number; y: number };
+}): Combatant {
+  const dex = opts.dex ?? 16;
+  const target = makeCombatant({
+    id: opts.id ?? "target-synth",
+    name: opts.name ?? "Alvo Sintético",
+    team: opts.team ?? "monsters",
+    kind: opts.kind ?? "monster",
+    ownerId: opts.ownerId,
+    position: opts.position ?? { x: 2, y: 2 },
+    abilities: { str: 12, dex, con: opts.undead || opts.construct ? 10 : 14, int: 10, wis: 10, cha: 10 },
+    hp: opts.hp ?? 5000,
+    bab: 1,
+    armorBonus: opts.armorBonus ?? 0,
+    naturalArmor: opts.naturalArmor ?? 0,
+    undead: opts.undead,
+    construct: opts.construct,
+    poisonImmune: opts.poisonImmune,
+    creatureType: opts.creatureType ?? (opts.undead ? "Undead" : opts.construct ? "Construct" : "Humanoid"),
+    attacks: [
+      {
+        id: "club",
+        name: "Clava",
+        kind: "melee",
+        damage: "1d4",
+        damageType: "bludgeoning",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 5,
+        attackBonus: 0,
+        damageBonus: 0,
+      },
+    ],
+  });
+  target.saves = { fort: opts.fort, ref: opts.ref ?? 2 + abilityModifier(dex), will: 0 };
+  return target;
+}
+
+function resolveAllPendingInit(state: CombatState, nowMs = 2000): CombatState {
+  let next = state;
+  while (next.interactiveRolls?.phase === "initiative") {
+    const req = next.interactiveRolls.pending.find((p) => p.status === "pending");
+    if (!req) break;
+    next = applyAction(
+      next,
+      { type: "resolve-roll", actorId: req.actorId, rollRequestId: req.id },
+      { nowMs },
+    );
+  }
+  return next;
+}
+
+function placeAdjacentFree(state: CombatState, actorId: string, targetId: string): void {
+  const actor = state.combatants.find((c) => c.id === actorId)!;
+  const target = state.combatants.find((c) => c.id === targetId)!;
+  const walls = new Set(state.map.walls);
+  const occupied = new Set(
+    state.combatants.filter((c) => c.id !== actorId).map((c) => `${c.position.x},${c.position.y}`),
+  );
+  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+    const x = target.position.x + dx;
+    const y = target.position.y + dy;
+    const key = `${x},${y}`;
+    if (x >= 0 && y >= 0 && x < state.map.width && y < state.map.height && !walls.has(key) && !occupied.has(key)) {
+      actor.position = { x, y };
+      return;
+    }
+  }
+  throw new Error(`Sem quadrado livre adjacente a ${targetId}`);
+}
+
+function advanceToActor(state: CombatState, actorId: string, nowMs = 2000): CombatState {
+  let next = state;
+  for (let i = 0; i < 12 && currentActor(next).id !== actorId; i++) {
+    next = applyAction(next, { type: "end-turn", actorId: currentActor(next).id }, { nowMs });
+  }
+  if (currentActor(next).id !== actorId) {
+    throw new Error(`Não alcançou turno de ${actorId}`);
+  }
+  return next;
+}
+
+function findSeedProducingSaveRoll(
+  buildState: (seed: number) => { state: CombatState; actorId: string; targetId: string },
+  predicate: (saveRoll: number, hitRoll: number) => boolean,
+  attackId = "claw-left",
+): { seed: number; stateBefore: CombatState; stateAfter: CombatState; saveRoll: number; hitRoll: number } {
+  for (let seed = 1; seed <= 5000; seed++) {
+    const { state: before, actorId, targetId } = buildState(seed);
+    const lb = before.log.length;
+    const after = applyAction(
+      before,
+      { type: "attack", actorId, targetId, attackId },
+      { nowMs: 2500 },
+    );
+    const evs = after.log.slice(lb);
+    const hitEv = evs.find((e) => e.type === "hit" && e.actorId === actorId && e.targetId === targetId);
+    const saveEv = evs.find((e) => e.type === "save" && e.sourceAbilityId === "fleshraker-poison");
+    if (!hitEv || !saveEv || !saveEv.dice?.length) continue;
+    const hitRoll = hitEv.dice![0]!.value;
+    const saveRoll = saveEv.dice[0]!.value;
+    if (predicate(saveRoll, hitRoll)) {
+      return { seed, stateBefore: before, stateAfter: after, saveRoll, hitRoll };
+    }
+  }
+  throw new Error("Nenhuma seed encontrada para o critério de teste");
+}
+
+describe("P0 Veneno do Dino Sauro e Summit transformado — auditoria completa", () => {
+  test("1. Trace exato de RNG/d20 por seed: garras e cauda disparam veneno; mordida, erro e golpe letal não disparam", () => {
+    const dino = makeDinoCombatant();
+    dino.bab = 20;
+    const target = makeSyntheticTarget({ fort: 5, hp: 500 });
+    const base = startCombat({
+      seed: 101,
+      party: [dino],
+      monsters: [target],
+      map: OPEN_MAP,
+      rulesVersion: "checks-v3",
+      transformationAbilityVersion: "srd-ex-trigger-v1",
+    });
+    const turnReady = advanceToActor(base, dino.id);
+    // Tira flat-footed para verificar CA com Destreza ativa
+    turnReady.combatants.find((c) => c.id === target.id)!.flatFooted = false;
+
+    // (a) Garra esquerda, garra direita e cauda: verificamos consumo exato de RNG passo a passo
+    for (const atkId of ["claw-left", "claw-right", "tail"] as const) {
+      const pre = structuredClone(turnReady);
+      const spyRng = restoreRng(pre.rngState);
+      const expectedAtkD20 = rollD20(spyRng);
+      const isThreat = expectedAtkD20 === 20;
+      let mult = 1;
+      if (isThreat) {
+        const confirmD20 = rollD20(spyRng);
+        if (confirmD20 !== 1 && (confirmD20 === 20 || confirmD20 + 20 >= 10)) mult = 2;
+      }
+      for (let i = 0; i < mult; i++) rollDice(spyRng, "1d6");
+      const expectedSaveD20 = expectedAtkD20 === 1 ? null : rollD20(spyRng);
+      const expectedSavePassed =
+        expectedSaveD20 === null
+          ? null
+          : expectedSaveD20 !== 1 && (expectedSaveD20 === 20 || expectedSaveD20 + 5 >= 15);
+      const expectedPoisonDmg =
+        expectedSavePassed === false ? rollDice(spyRng, "1d6").rolls[0]! : null;
+      const expectedFinalRngState = spyRng.state();
+
+      const lb = pre.log.length;
+      const after = applyAction(pre, { type: "attack", actorId: dino.id, targetId: target.id, attackId: atkId });
+      const evs = after.log.slice(lb);
+      const hitEv = evs.find((e) => e.type === "hit" || e.type === "miss")!;
+      expect(hitEv.dice?.[0]?.value).toBe(expectedAtkD20);
+      if (expectedAtkD20 !== 1) {
+        const saveEv = evs.find((e) => e.type === "save" && e.sourceAbilityId === "fleshraker-poison")!;
+        expect(saveEv).toBeDefined();
+        expect(saveEv.dc).toBe(15);
+        expect(saveEv.dice?.[0]?.value).toBe(expectedSaveD20);
+        expect(saveEv.check?.status).toBe(expectedSavePassed ? "success" : "fail");
+        if (!expectedSavePassed) {
+          const condEv = evs.find((e) => e.type === "condition" && e.tag === "poison")!;
+          expect(condEv.dice).toEqual([{ sides: 6, value: expectedPoisonDmg }]);
+          expect(condEv.total).toBe(expectedPoisonDmg);
+        }
+      }
+      expect(after.rngState).toBe(expectedFinalRngState);
+    }
+
+    // (b) Mordida legitimamente SEM veneno
+    {
+      const pre = structuredClone(turnReady);
+      const lb = pre.log.length;
+      const afterBite = applyAction(pre, { type: "attack", actorId: dino.id, targetId: target.id, attackId: "bite" });
+      const evs = afterBite.log.slice(lb);
+      expect(evs.some((e) => e.type === "hit")).toBe(true);
+      expect(evs.some((e) => e.sourceAbilityId === "fleshraker-poison")).toBe(false);
+    }
+
+    // (c) Erro de ataque NÃO dispara veneno
+    {
+      const highAc = makeSyntheticTarget({ fort: 0, armorBonus: 40, hp: 500 });
+      const lowDino = makeDinoCombatant();
+      const s = advanceToActor(
+        startCombat({ seed: 5, party: [lowDino], monsters: [highAc], map: OPEN_MAP, rulesVersion: "checks-v3" }),
+        lowDino.id,
+      );
+      const lb = s.log.length;
+      const afterMiss = applyAction(s, { type: "attack", actorId: lowDino.id, targetId: highAc.id, attackId: "claw-left" });
+      const evs = afterMiss.log.slice(lb);
+      expect(evs.some((e) => e.type === "miss")).toBe(true);
+      expect(evs.some((e) => e.sourceAbilityId === "fleshraker-poison")).toBe(false);
+    }
+
+    // (d) Golpe que derruba/mata o alvo (hp <= 0) não dispara veneno
+    {
+      const fragile = makeSyntheticTarget({ fort: 0, hp: 1 });
+      const strongDino = makeDinoCombatant();
+      strongDino.bab = 20;
+      const s = advanceToActor(
+        startCombat({ seed: 101, party: [strongDino], monsters: [fragile], map: OPEN_MAP, rulesVersion: "checks-v3" }),
+        strongDino.id,
+      );
+      const lb = s.log.length;
+      const afterKill = applyAction(s, { type: "attack", actorId: strongDino.id, targetId: fragile.id, attackId: "claw-left" });
+      expect(afterKill.combatants.find((c) => c.id === fragile.id)!.hp).toBeLessThanOrEqual(0);
+      expect(afterKill.log.slice(lb).some((e) => e.sourceAbilityId === "fleshraker-poison")).toBe(false);
+    }
+
+    // (e) Ataque total (full-attack) dispara veneno nas 2 garras e na cauda (3 testes) e ZERO na mordida
+    {
+      const pre = structuredClone(turnReady);
+      const legal = getLegalActions(pre);
+      const fullAtk = legal.find((a) => a.type === "full-attack" && a.targetId === target.id)!;
+      const lb = pre.log.length;
+      const afterFull = applyAction(pre, fullAtk);
+      const evs = afterFull.log.slice(lb);
+      const hitAttackIds = evs.filter((e) => e.type === "hit").map((e) => e.attackId);
+      const poisonSaves = evs.filter((e) => e.type === "save" && e.sourceAbilityId === "fleshraker-poison");
+      const expectedPoisonCount = hitAttackIds.filter((id) => id === "claw-left" || id === "claw-right" || id === "tail").length;
+      expect(evs.filter(e => e.type === "hit" || e.type === "miss").map(e => e.attackId)).toEqual(["claw-left", "claw-right", "tail"]);
+      expect(hitAttackIds).not.toContain("bite");
+      expect(poisonSaves).toHaveLength(expectedPoisonCount);
+      expect(poisonSaves.every((e) => e.dc === 15)).toBe(true);
+    }
+  });
+
+  test("MM III: investida inclui duas garras, uma secundária e um rake sem veneno; Dino e forma independentes", () => {
+    const dino = makeDinoCombatant(makeSummitBuild(), { x: 1, y: 2 });
+    const target = makeSyntheticTarget({ fort: -100, dex: 6, hp: 5000, position: { x: 5, y: 2 } });
+    const state = advanceToActor(startCombat({ seed: 95, party: [dino], monsters: [target], map: OPEN_MAP, rulesVersion: "checks-v3" }), dino.id);
+    const charge = getLegalActions(state).find(a => a.type === "charge" && a.targetId === target.id && a.attackId === "claw-left");
+    expect(charge).toBeDefined();
+    const after = applyAction(state, charge!);
+    const log = after.log.slice(state.log.length);
+    const attacks = log.filter(e => e.type === "hit" || e.type === "miss");
+    expect(attacks.map(e => e.attackId)).toEqual(["claw-left","claw-right","tail","fleshraker-rake"]);
+    expect(after.combatants.find(c => c.id === dino.id)?.attacks.some(a => a.id === "fleshraker-rake")).toBe(false);
+    expect(log.filter(e => e.sourceAbilityId === "fleshraker-poison" && e.type === "save")).toHaveLength(attacks.filter(e => e.type === "hit" && e.attackId !== "fleshraker-rake").length);
+    expect(log.some(e => e.tag === "fleshraker-trip-chain-manual")).toBe(true);
+    expect(after.combatants.find(c => c.id === target.id)?.conditions).not.toContain("pinned");
+  });
+
+  test("MM III: Summit já transformado executa Bote Saltador pelo mesmo motor, sem herdar ação de Dino", () => {
+    const summit = makeSummitCombatant(8, 5, {x:1,y:2});
+    const target = makeSyntheticTarget({fort:-100,dex:6,hp:5000,position:{x:5,y:2}});
+    let state = advanceToActor(startCombat({seed:95,party:[summit],monsters:[target],map:OPEN_MAP,rulesVersion:"checks-v3",transformationAbilityVersion:"srd-ex-trigger-v1"}),summit.id);
+    state = applyAction(state,{type:"transform",actorId:summit.id,formId:"fleshraker",transformationSource:"wild-shape"});
+    state = applyAction(state,{type:"end-turn",actorId:summit.id});
+    state = advanceToActor(state,summit.id);
+    const charge = getLegalActions(state).find(a=>a.type==="charge"&&a.targetId===target.id&&a.attackId==="claw-left");
+    expect(charge).toBeDefined();
+    const after = applyAction(state,charge!);
+    expect(after.log.slice(state.log.length).filter(e=>e.type==="hit"||e.type==="miss").map(e=>e.attackId)).toEqual(["claw-left","claw-right","tail","fleshraker-rake"]);
+    expect(after.combatants.find(c=>c.id===summit.id)?.companionMeta).toBeUndefined();
+  });
+
+  test("MM III: mordida e cauda no mesmo alvo são incompatíveis mesmo após reload", () => {
+    const dino = makeDinoCombatant();
+    const target = makeSyntheticTarget({ fort: -100, dex: 6 });
+    const state = advanceToActor(startCombat({ seed: 95, party: [dino], monsters: [target], map: OPEN_MAP, rulesVersion: "checks-v3" }), dino.id);
+    const legal = getLegalActions(state);
+    const bite = legal.find(a => a.type === "full-attack" && a.targetId === target.id && a.attackId === "bite" && a.sequence?.some(s => s.attackId === "bite"));
+    expect(bite).toBeDefined();
+    const result = applyAction(state, bite!);
+    const attacks = result.log.slice(state.log.length).filter(e => e.type === "hit" || e.type === "miss");
+    expect(attacks.map(e => e.attackId)).toEqual(["claw-left","claw-right","bite"]);
+    expect(result.log.slice(state.log.length).some(e => e.attackId === "tail")).toBe(false);
+    const manual = legal.find(a => a.type === "attack" && a.targetId === target.id && a.attackId === "bite");
+    expect(manual).toBeDefined();
+    const reloaded = JSON.parse(JSON.stringify(applyAction(state, manual!))) as CombatState;
+    expect(getLegalActions(reloaded).some(a => a.type === "attack" && a.targetId === target.id && a.attackId === "tail")).toBe(false);
+  });
+
+  test("MM III: alvos divididos permitidos, tentativa registrada não vaza nomes ocultos; rodada seguinte libera", () => {
+    const dino = makeDinoCombatant();
+    const a = makeSyntheticTarget({id:"mm3-a",fort:-100,dex:6,position:{x:2,y:2}});
+    const b = makeSyntheticTarget({id:"mm3-hidden-b",name:"Hidden B",fort:-100,dex:6,position:{x:1,y:3}});
+    const state = advanceToActor(startCombat({seed:95,party:[dino],monsters:[a,b],map:OPEN_MAP,rulesVersion:"checks-v3"}),dino.id);
+    const first = getLegalActions(state).find(x=>x.type==="attack"&&x.attackId==="bite"&&x.targetId===a.id)!;
+    expect(first).toBeDefined();
+    let after = applyAction(state,first);
+    expect(getLegalActions(after).some(x=>x.type==="attack"&&x.attackId==="tail"&&x.targetId===a.id)).toBe(false);
+    const tail = getLegalActions(after).find(x=>x.type==="attack"&&x.attackId==="tail"&&x.targetId===b.id);
+    expect(tail).toBeDefined();
+    after = applyAction(after,tail!);
+    expect(after.log.some(e=>e.sourceAbilityId==="fleshraker-secondary-exclusion"&&e.attackId==="tail"&&e.targetId===b.id)).toBe(true);
+    const view = projectCombatForPlayer(after,DEFAULT_GM_CAMPAIGN_SETTINGS,new Set([b.id]),[dino.id],dino.ownerId);
+    expect(JSON.stringify(view.combat.log)).not.toContain(b.id);
+    expect(JSON.stringify(view.combat.log)).not.toContain("Hidden B");
+    after=applyAction(after,{type:"end-turn",actorId:dino.id});
+    after=advanceToActor(after,dino.id);
+    expect(getLegalActions(after).some(x=>x.type==="attack"&&x.attackId==="tail"&&x.targetId===a.id)).toBe(true);
+  });
+
+  test("2. Testes determinísticos: natural 1 falha (mesmo Fort +18 vs CD 15), natural 20 passa (mesmo Fort -10 vs CD 15), falha/sucesso não naturais e imunidades sem consumo de RNG", () => {
+    const buildWithFort = (fort: number, extra?: Partial<Parameters<typeof makeSyntheticTarget>[0]>) => (seed: number) => {
+      const dino = makeDinoCombatant();
+      dino.bab = 20;
+      const foe = makeSyntheticTarget({ fort, hp: 500, ...extra });
+      let s = startCombat({
+        seed,
+        party: [dino],
+        monsters: [foe],
+        map: OPEN_MAP,
+        rulesVersion: "checks-v3",
+        transformationAbilityVersion: "srd-ex-trigger-v1",
+        interactiveRolls: { enabled: true, defaultTimeoutMs: 10_000, nowMs: 1000 },
+      });
+      s = resolveAllPendingInit(s, 1500);
+      s = advanceToActor(s, dino.id, 2000);
+      s.combatants.find((c) => c.id === foe.id)!.flatFooted = false;
+      return { state: s, actorId: dino.id, targetId: foe.id };
+    };
+
+    // (a) Natural 1 falha mesmo com Fort +18 vs CD 15 (1 + 18 = 19 >= 15, mas 1 natural sempre falha!)
+    const nat1 = findSeedProducingSaveRoll(buildWithFort(18), (roll) => roll === 1);
+    const nat1Evs = nat1.stateAfter.log.slice(nat1.stateBefore.log.length);
+    const nat1Save = nat1Evs.find((e) => e.type === "save" && e.sourceAbilityId === "fleshraker-poison")!;
+    const nat1Cond = nat1Evs.find((e) => e.type === "condition" && e.tag === "poison")!;
+    expect(nat1Save.dice).toEqual([{ sides: 20, value: 1 }]);
+    expect(nat1Save.bonus).toBe(18);
+    expect(nat1Save.total).toBe(19);
+    expect(nat1Save.dc).toBe(15);
+    expect(nat1Save.natural).toBe(1);
+    expect(nat1Save.check?.status).toBe("fail");
+    expect(nat1Save.message).toContain("falha");
+    expect(nat1Save.message).toContain("(1 natural)");
+    expect(nat1Cond.dice?.[0]?.sides).toBe(6);
+    expect(nat1Cond.total).toBeGreaterThanOrEqual(1);
+    expect(nat1.stateAfter.combatants.find((c) => c.id === "target-synth")!.abilityDamage?.dex).toBe(nat1Cond.total);
+
+    // (b) Natural 20 passa mesmo com Fort -10 vs CD 15 (20 - 10 = 10 < 15, mas 20 natural sempre passa!)
+    const nat20 = findSeedProducingSaveRoll(buildWithFort(-10), (roll) => roll === 20);
+    const nat20Evs = nat20.stateAfter.log.slice(nat20.stateBefore.log.length);
+    const nat20Save = nat20Evs.find((e) => e.type === "save" && e.sourceAbilityId === "fleshraker-poison")!;
+    expect(nat20Save.dice).toEqual([{ sides: 20, value: 20 }]);
+    expect(nat20Save.total).toBe(10);
+    expect(nat20Save.dc).toBe(15);
+    expect(nat20Save.natural).toBe(20);
+    expect(nat20Save.check?.status).toBe("success");
+    expect(nat20Save.message).toContain("resiste");
+    expect(nat20Save.message).toContain("(20 natural)");
+    expect(nat20Evs.some((e) => e.type === "condition" && e.tag === "poison")).toBe(false);
+    expect(nat20.stateAfter.combatants.find((c) => c.id === "target-synth")!.abilityDamage?.dex ?? 0).toBe(0);
+
+    // (c) Falha não natural (d20 em 2..9 com Fort +5 -> total 7..14 < 15)
+    const nonNatFail = findSeedProducingSaveRoll(buildWithFort(5), (roll) => roll >= 2 && roll <= 9);
+    const failEvs = nonNatFail.stateAfter.log.slice(nonNatFail.stateBefore.log.length);
+    const failSave = failEvs.find((e) => e.type === "save" && e.sourceAbilityId === "fleshraker-poison")!;
+    expect(failSave.natural).toBeUndefined();
+    expect(failSave.total).toBe(nonNatFail.saveRoll + 5);
+    expect(failSave.check?.status).toBe("fail");
+    expect(failEvs.some((e) => e.type === "condition" && e.tag === "poison")).toBe(true);
+
+    // (d) Sucesso não natural (d20 em 10..19 com Fort +5 -> total 15..24 >= 15)
+    const nonNatPass = findSeedProducingSaveRoll(buildWithFort(5), (roll) => roll >= 10 && roll <= 19);
+    const passEvs = nonNatPass.stateAfter.log.slice(nonNatPass.stateBefore.log.length);
+    const passSave = passEvs.find((e) => e.type === "save" && e.sourceAbilityId === "fleshraker-poison")!;
+    expect(passSave.natural).toBeUndefined();
+    expect(passSave.total).toBe(nonNatPass.saveRoll + 5);
+    expect(passSave.check?.status).toBe("success");
+    expect(passEvs.some((e) => e.type === "condition" && e.tag === "poison")).toBe(false);
+
+    // (e) Imunidades (undead, construct, poisonImmune): status=immune, zero consumo de RNG de save/dano, zero DEX damage
+    for (const immCase of [
+      { label: "undead", extra: { undead: true } },
+      { label: "construct", extra: { construct: true } },
+      { label: "poisonImmune", extra: { poisonImmune: true } },
+    ] as const) {
+      const { state: pre, actorId, targetId } = buildWithFort(0, immCase.extra)(101);
+      const spy = restoreRng(pre.rngState);
+      const atkRoll = rollD20(spy);
+      expect(atkRoll).not.toBe(1);
+      if (atkRoll === 20) {
+        const cRoll = rollD20(spy);
+        rollDice(spy, "1d6");
+        if (cRoll !== 1) rollDice(spy, "1d6");
+      } else {
+        rollDice(spy, "1d6");
+      }
+      const rngAfterPhysicalHitOnly = spy.state();
+      const lb = pre.log.length;
+      const after = applyAction(pre, { type: "attack", actorId, targetId, attackId: "claw-left" }, { nowMs: 2500 });
+      const evs = after.log.slice(lb);
+      const saveEv = evs.find((e) => e.type === "save" && e.sourceAbilityId === "fleshraker-poison")!;
+      expect(saveEv.check?.status).toBe("immune");
+      expect(saveEv.dice).toBeUndefined();
+      expect(after.rngState).toBe(rngAfterPhysicalHitOnly);
+      expect(evs.some((e) => e.type === "condition" && e.tag === "poison")).toBe(false);
+      expect(after.combatants.find((c) => c.id === targetId)!.abilityDamage?.dex ?? 0).toBe(0);
+    }
+  });
+
+  test("3. Summit transformado em Fleshraker: CD dinâmica (Druida 8 = 16; Warshaper 5 CON 19 = 20; Vigor do Urso CON 23 = 22), garras/cauda vs mordida", () => {
+    const summit = makeSummitCombatant(8, 5);
+    summit.bab = 20;
+    const foe = makeSyntheticTarget({ fort: 8, hp: 500 });
+    let state = startCombat({
+      seed: 202,
+      party: [summit],
+      monsters: [foe],
+      map: OPEN_MAP,
+      rulesVersion: "checks-v3",
+      transformationAbilityVersion: "srd-ex-trigger-v1",
+      interactiveRolls: { enabled: true, defaultTimeoutMs: 10_000, nowMs: 1000 },
+    });
+    state = resolveAllPendingInit(state, 1500);
+    state = advanceToActor(state, summit.id, 2000);
+    state = applyAction(
+      state,
+      { type: "transform", actorId: summit.id, formId: "fleshraker", transformationSource: "wild-shape" },
+      { nowMs: 2100 },
+    );
+    state = applyAction(state, { type: "end-turn", actorId: summit.id }, { nowMs: 2200 });
+    state = advanceToActor(state, summit.id, 2300);
+
+    // 13 DV + CON 19 (15 + 4 Corpo Mórfico => +4) -> CD 20
+    const lb1 = state.log.length;
+    const afterClaw = applyAction(
+      state,
+      { type: "attack", actorId: summit.id, targetId: foe.id, attackId: "claw-left" },
+      { nowMs: 2400 },
+    );
+    const save20 = afterClaw.log.slice(lb1).find((e) => e.type === "save" && e.sourceAbilityId === "fleshraker-poison")!;
+    expect(save20.dc).toBe(20);
+    expect(afterClaw.interactiveRolls?.pending.filter((p) => p.status === "pending")).toHaveLength(0);
+
+    // Com Vigor do Urso (+4 CON -> CON 23 -> +6) -> CD 22 no gatilho sem retransformar!
+    const buffed = structuredClone(state);
+    applyActiveEffect(buffed.combatants.find((c) => c.id === summit.id)!, {
+      id: "bears-endurance-qa",
+      effectSpecId: "spell:bears-endurance",
+      appliedRound: buffed.round,
+      durationRounds: 80,
+      remainingRounds: 80,
+      conditions: [],
+      abilityBonus: { con: 4 },
+      label: "Vigor do Urso",
+    });
+    const lb2 = buffed.log.length;
+    const afterBuffClaw = applyAction(
+      buffed,
+      { type: "attack", actorId: summit.id, targetId: foe.id, attackId: "tail" },
+      { nowMs: 2500 },
+    );
+    const save22 = afterBuffClaw.log.slice(lb2).find((e) => e.type === "save" && e.sourceAbilityId === "fleshraker-poison")!;
+    expect(save22.dc).toBe(22);
+
+    // Mordida de Summit transformado também NÃO injeta veneno
+    const lb3 = state.log.length;
+    const afterBite = applyAction(
+      state,
+      { type: "attack", actorId: summit.id, targetId: foe.id, attackId: "bite" },
+      { nowMs: 2400 },
+    );
+    expect(afterBite.log.slice(lb3).some((e) => e.sourceAbilityId === "fleshraker-poison")).toBe(false);
+  });
+
+  test.each([
+    { fort: 0, expectedFailRate: 0.7 },
+    { fort: 4, expectedFailRate: 0.5 },
+    { fort: 8, expectedFailRate: 0.3 },
+    { fort: 10, expectedFailRate: 0.2 },
+    { fort: 13, expectedFailRate: 0.05 },
+    { fort: 14, expectedFailRate: 0.05 },
+    { fort: 18, expectedFailRate: 0.05 },
+  ])(
+    "4. Simulação de 1.000 saves reais para Fort +$fort (sem matar alvo): distribuição esperada de d20, natural 1/20, DEX efetiva, CA, Reflexos, log e ActiveEffect",
+    (profile) => {
+      const dino = makeDinoCombatant();
+      dino.bab = 25;
+      const target = makeSyntheticTarget({ fort: profile.fort, dex: 16, ref: 5, hp: 50000 });
+      let state = startCombat({
+        seed: 5000 + profile.fort * 37,
+        party: [dino],
+        monsters: [target],
+        map: OPEN_MAP,
+        rulesVersion: "checks-v3",
+        transformationAbilityVersion: "srd-ex-trigger-v1",
+        interactiveRolls: { enabled: true, defaultTimeoutMs: 10_000, nowMs: 1000 },
+      });
+      state = resolveAllPendingInit(state, 1500);
+      state = advanceToActor(state, dino.id, 2000);
+
+      let saves = 0;
+      let fails = 0;
+      let nat1Count = 0;
+      let nat1Fails = 0;
+      let nat20Count = 0;
+      let nat20Passes = 0;
+      const faces = new Array<number>(21).fill(0);
+
+      let iter = 0;
+      while (saves < 1000 && iter < 1500) {
+        iter++;
+        const liveTarget = state.combatants.find((c) => c.id === target.id)!;
+        liveTarget.hp = 50000;
+        liveTarget.flatFooted = false;
+        liveTarget.abilityDamage = undefined;
+        liveTarget.conditions = [];
+        liveTarget.activeEffects = [];
+        const liveDino = state.combatants.find((c) => c.id === dino.id)!;
+        liveDino.usedStandard = false;
+        liveDino.usedMove = false;
+        liveDino.usedFullRound = false;
+        liveDino.attackSequence = undefined;
+
+        const baseAc = combatantAcFast(liveTarget, null, "normal", 0);
+        const baseTouchAc = combatantAcFast(liveTarget, null, "touch", 0);
+        const baseRef = effectiveSaveBreakdown(liveTarget, "ref").total;
+        const baseDex = effectiveAbilityScoreDetailed(liveTarget, "dex")!;
+
+        const lb = state.log.length;
+        state = applyAction(
+          state,
+          { type: "attack", actorId: dino.id, targetId: target.id, attackId: "claw-left" },
+          { nowMs: 2500 + iter },
+        );
+        const evs = state.log.slice(lb);
+        const saveEv = evs.find((e) => e.type === "save" && e.sourceAbilityId === "fleshraker-poison");
+        if (!saveEv) continue;
+
+        saves++;
+        const roll = saveEv.dice![0]!.value;
+        faces[roll] = (faces[roll] ?? 0) + 1;
+        const passed = saveEv.check?.status === "success";
+        if (!passed) fails++;
+        if (roll === 1) {
+          nat1Count++;
+          if (!passed) nat1Fails++;
+        }
+        if (roll === 20) {
+          nat20Count++;
+          if (passed) nat20Passes++;
+        }
+
+        const afterTarget = state.combatants.find((c) => c.id === target.id)!;
+        const condEv = evs.find((e) => e.type === "condition" && e.tag === "poison");
+        if (!passed) {
+          expect(condEv).toBeDefined();
+          expect(condEv!.dice).toHaveLength(1);
+          expect(condEv!.dice![0]!.sides).toBe(6);
+          const dmg = condEv!.total!;
+          expect(dmg).toBeGreaterThanOrEqual(1);
+          expect(dmg).toBeLessThanOrEqual(6);
+          expect(afterTarget.abilityDamage?.dex).toBe(dmg);
+          const effDex = effectiveAbilityScoreDetailed(afterTarget, "dex")!;
+          expect(effDex).toBe(baseDex - dmg);
+          const dexModDelta = abilityModifier(effDex) - abilityModifier(baseDex);
+          expect(combatantAcFast(afterTarget, null, "normal", 0)).toBe(baseAc + dexModDelta);
+          expect(combatantAcFast(afterTarget, null, "touch", 0)).toBe(baseTouchAc + dexModDelta);
+          expect(effectiveSaveBreakdown(afterTarget, "ref").total).toBe(baseRef + dexModDelta);
+          const poisonEff = afterTarget.activeEffects?.find((e) => e.effectSpecId === "poison:fleshraker-poison");
+          expect(poisonEff).toBeDefined();
+          expect(poisonEff!.durationRounds).toBe(10);
+          expect(poisonEff!.remainingRounds).toBe(10);
+          expect(poisonEff!.dc).toBe(15);
+        } else {
+          expect(condEv).toBeUndefined();
+          expect(afterTarget.abilityDamage?.dex ?? 0).toBe(0);
+          expect(effectiveAbilityScoreDetailed(afterTarget, "dex")).toBe(baseDex);
+          expect(combatantAcFast(afterTarget, null, "normal", 0)).toBe(baseAc);
+          expect(effectiveSaveBreakdown(afterTarget, "ref").total).toBe(baseRef);
+          expect(afterTarget.activeEffects?.some((e) => e.effectSpecId === "poison:fleshraker-poison")).toBe(false);
+        }
+        state.log = [];
+        state.actionLog = [];
+      }
+
+      expect(saves).toBe(1000);
+      for (let f = 1; f <= 20; f++) {
+        expect(faces[f]).toBeGreaterThan(20);
+        expect(faces[f]).toBeLessThan(85);
+      }
+      expect(nat1Count).toBeGreaterThan(20);
+      expect(nat1Fails).toBe(nat1Count);
+      expect(nat20Count).toBeGreaterThan(20);
+      expect(nat20Passes).toBe(nat20Count);
+      const observedFailRate = fails / saves;
+      expect(Math.abs(observedFailRate - profile.expectedFailRate)).toBeLessThan(0.045);
+    },
+    45_000,
+  );
+
+  test("4b. Dano cumulativo de DES por veneno zera Destreza e aplica paralisado + indefeso", () => {
+    const frail = makeSyntheticTarget({ fort: -10, dex: 2, hp: 500 });
+    const dino = makeDinoCombatant();
+    dino.bab = 25;
+    let pState = startCombat({ seed: 12, party: [dino], monsters: [frail], map: OPEN_MAP, rulesVersion: "checks-v3" });
+    pState = advanceToActor(pState, dino.id);
+    for (let i = 0; i < 6; i++) {
+      const t = pState.combatants.find((c) => c.id === frail.id)!;
+      if ((effectiveAbilityScoreDetailed(t, "dex") ?? 1) === 0) break;
+      const d = pState.combatants.find((c) => c.id === dino.id)!;
+      d.usedStandard = false;
+      d.usedFullRound = false;
+      d.attackSequence = undefined;
+      pState = applyAction(pState, { type: "attack", actorId: dino.id, targetId: frail.id, attackId: "claw-left" });
+    }
+    const paralyzedFoe = pState.combatants.find((c) => c.id === frail.id)!;
+    expect(effectiveAbilityScoreDetailed(paralyzedFoe, "dex")).toBe(0);
+    expect(paralyzedFoe.conditions).toContain("paralyzed");
+    expect(paralyzedFoe.conditions).toContain("helpless");
+  });
+
+  test("5. Fluxo interativo monster-poison-save (alvo PC/companheiro em PvP ou monstro venenoso): falha/sucesso natural e não natural + timeout sem aprovação automática", () => {
+    const buildInteractiveTarget = (fort: number) => (seed: number) => {
+      const dino = makeDinoCombatant();
+      dino.bab = 20;
+      const victimPc = makeSyntheticTarget({
+        id: "pc-victim",
+        name: "Alden",
+        fort,
+        dex: 14,
+        hp: 500,
+        team: "monsters",
+        kind: "pc",
+        ownerId: "user-pvp-red",
+      });
+      let s = startCombat({
+        seed,
+        party: [dino],
+        monsters: [victimPc],
+        map: OPEN_MAP,
+        rulesVersion: "checks-v3",
+        transformationAbilityVersion: "srd-ex-trigger-v1",
+        interactiveRolls: { enabled: true, defaultTimeoutMs: 10_000, nowMs: 1000 },
+      });
+      s = resolveAllPendingInit(s, 1500);
+      s = advanceToActor(s, dino.id, 2000);
+      s.combatants.find((c) => c.id === victimPc.id)!.flatFooted = false;
+      return { state: s, actorId: dino.id, targetId: victimPc.id };
+    };
+
+    const runInteractiveCase = (fort: number, pred: (roll: number) => boolean, source: "manual" | "timeout") => {
+      for (let seed = 1; seed <= 3000; seed++) {
+        const { state: before, actorId, targetId } = buildInteractiveTarget(fort)(seed);
+        const afterHit = applyAction(
+          before,
+          { type: "attack", actorId, targetId, attackId: "claw-left" },
+          { nowMs: 2500 },
+        );
+        const req = afterHit.interactiveRolls?.pending.find(
+          (r) => r.status === "pending" && r.continuation.kind === "monster-poison-save",
+        );
+        if (!req) continue;
+        const lb = afterHit.log.length;
+        const afterResolve = applyAction(
+          afterHit,
+          { type: "resolve-roll", actorId: req.actorId, rollRequestId: req.id },
+          {
+            nowMs: source === "timeout" ? (req.deadlineAtMs ?? 12_500) + 100 : 2600,
+            rollResolutionSource: source,
+            rollResolvedByUserId: source === "manual" ? "user-pvp-red" : undefined,
+          },
+        );
+        const evs = afterResolve.log.slice(lb);
+        const saveEv = evs.find((e) => e.type === "save" && e.rollRequestId === req.id);
+        if (!saveEv?.dice?.length) continue;
+        const roll = saveEv.dice[0]!.value;
+        if (pred(roll)) return { afterResolve, evs, saveEv, roll };
+      }
+      throw new Error("Nenhuma seed interativa encontrada");
+    };
+
+    const iNat1 = runInteractiveCase(18, (r) => r === 1, "manual");
+    expect(iNat1.saveEv.check?.status).toBe("fail");
+    expect(iNat1.saveEv.message).toContain("(1 natural)");
+    const iNat1Cond = iNat1.evs.find((e) => e.type === "condition" && e.tag === "poison")!;
+    expect(iNat1Cond.dice?.[0]?.sides).toBe(6);
+    expect(iNat1.afterResolve.combatants.find((c) => c.id === "pc-victim")!.abilityDamage?.dex).toBe(iNat1Cond.total);
+
+    const iNat20 = runInteractiveCase(-10, (r) => r === 20, "manual");
+    expect(iNat20.saveEv.check?.status).toBe("success");
+    expect(iNat20.saveEv.message).toContain("(20 natural)");
+    expect(iNat20.evs.some((e) => e.type === "condition" && e.tag === "poison")).toBe(false);
+
+    const iTimeoutFail = runInteractiveCase(2, (r) => r >= 2 && r <= 10, "timeout");
+    expect(iTimeoutFail.saveEv.check?.status).toBe("fail");
+    expect(iTimeoutFail.saveEv.resolutionSource).toBe("timeout");
+    expect(iTimeoutFail.evs.some((e) => e.type === "condition" && e.tag === "poison")).toBe(true);
+  });
+
+  test("6. Todos os entry points reais (Arena Local, Arena Online PvE/PvP, História solo/coop/mímico e Mesa GM/Jogador): NPCs nunca são auto-aprovados e projeções nunca fabricam RESISTIU em falha", () => {
+    const summit = makeSummitBuild(8, 0);
+    const dinoRec = makeDinoRecord(summit.id);
+
+    // (a) Arena Local (padrão + cenário tático) com rolagens interativas ligadas
+    {
+      const tactical = startTacticalScenarioCombat({
+        scenarioId: "wolf-pack",
+        builds: [summit],
+        companions: [dinoRec],
+        seed: 4201,
+        autoMonsters: false,
+        interactiveRolls: { enabled: true, defaultTimeoutMs: 10_000, nowMs: 1000 },
+      });
+      let s = resolveAllPendingInit(tactical.combat, 1500);
+      const dino = s.combatants.find((c) => c.companionMeta?.speciesId === "fleshraker")!;
+      const wolf = s.combatants.find((c) => c.team === "monsters")!;
+      // Posiciona adjacente e garante acerto de garra em seed com falha no TR do lobo (Fort +5 vs CD 15)
+      s = advanceToActor(s, dino.id, 2000);
+      placeAdjacentFree(s, dino.id, wolf.id);
+      const liveDino = s.combatants.find((c) => c.id === dino.id)!;
+      const liveWolf = s.combatants.find((c) => c.id === wolf.id)!;
+      liveDino.bab = 20;
+      liveWolf.hp = 500;
+      liveWolf.flatFooted = false;
+
+      let sawFail = false;
+      let sawPass = false;
+      for (let i = 0; i < 40 && (!sawFail || !sawPass); i++) {
+        const d = s.combatants.find((c) => c.id === dino.id)!;
+        const w = s.combatants.find((c) => c.id === wolf.id)!;
+        d.usedStandard = false;
+        d.usedFullRound = false;
+        d.attackSequence = undefined;
+        w.hp = 500;
+        const lb = s.log.length;
+        s = applyAction(s, { type: "attack", actorId: dino.id, targetId: wolf.id, attackId: "claw-left" }, { nowMs: 2500 + i });
+        // NPC nunca gera pedido interativo pendente!
+        expect(s.interactiveRolls?.pending.filter((p) => p.status === "pending")).toHaveLength(0);
+        const saveEv = s.log.slice(lb).find((e) => e.type === "save" && e.sourceAbilityId === "fleshraker-poison");
+        if (saveEv?.check?.status === "fail") sawFail = true;
+        if (saveEv?.check?.status === "success") sawPass = true;
+      }
+      expect(sawFail).toBe(true);
+      expect(sawPass).toBe(true);
+    }
+
+    // (b) Arena Local / Online padrão (`startArenaCombat` + `arenaPayload` PvE)
+    {
+      const arena = startArenaCombat({
+        builds: [summit],
+        companions: [dinoRec],
+        stage: 1,
+        seed: 101,
+        autoMonsters: false,
+        interactiveRolls: { enabled: true, defaultTimeoutMs: 10_000, nowMs: 1000 },
+      });
+      let s = resolveAllPendingInit(arena.combat, 1500);
+      const dino = s.combatants.find((c) => c.companionMeta?.speciesId === "fleshraker")!;
+      const foe = s.combatants.find((c) => c.team === "monsters" && !c.undead && !c.construct)!;
+      s = advanceToActor(s, dino.id, 2000);
+      placeAdjacentFree(s, dino.id, foe.id);
+      s.combatants.find((c) => c.id === dino.id)!.bab = 20;
+      s.combatants.find((c) => c.id === foe.id)!.hp = 500;
+      s.combatants.find((c) => c.id === foe.id)!.saves.fort = 2;
+
+      const lb = s.log.length;
+      const fullAtk = getLegalActions(s).find((a) => a.type === "full-attack" && a.targetId === foe.id)!;
+      expect(fullAtk).toBeDefined();
+      s = applyAction(s, fullAtk, { nowMs: 2600 });
+      const payload = arenaPayload(
+        {
+          id: "arena-pve-1",
+          title: arena.title,
+          mode: "multiplayer",
+          lobbyId: undefined,
+          stage: 1,
+          builds: [summit],
+          combat: s,
+          version: 1,
+          reward: null,
+          damageHistory: {},
+          trades: [],
+          log: [],
+          settledStage: null,
+          updatedAt: new Date("2026-12-27T00:00:00Z"),
+          seed: 101,
+        },
+        summit.ownerId!,
+      );
+      const newLogs = payload.combat.log.slice(lb);
+      const poisonSaves = newLogs.filter((e) => e.type === "save" && e.sourceAbilityId === "fleshraker-poison");
+      expect(poisonSaves.length).toBeGreaterThanOrEqual(1);
+      expect(poisonSaves.every((e) => e.dc === 15 && Boolean(e.dice?.length))).toBe(true);
+    }
+
+    // (c) Arena Online PvP (`startPvpCombat` + `arenaPayload` PvP): nunca fabrica RESISTIU após redação
+    {
+      const redHero: CharacterBuild = {
+        ...generateCharacter({ level: 8, classId: "wizard", seed: 888 }),
+        id: "hero-red",
+        name: "Mago Vermelho",
+        ownerId: "user-red",
+      };
+      const pvp = startPvpCombat(
+        [summit, redHero],
+        { [summit.ownerId!]: "azul", [redHero.ownerId!]: "vermelho" },
+        77,
+        [dinoRec],
+        { enabled: true, defaultTimeoutMs: 10_000, nowMs: 1000 },
+      );
+      let s = resolveAllPendingInit(pvp, 1500);
+      const dino = s.combatants.find((c) => c.companionMeta?.speciesId === "fleshraker")!;
+      const red = s.combatants.find((c) => c.id === redHero.id)!;
+      s = advanceToActor(s, dino.id, 2000);
+      s.combatants.find((c) => c.id === dino.id)!.position = { x: red.position.x - 1, y: red.position.y };
+      s.combatants.find((c) => c.id === dino.id)!.bab = 20;
+      s.combatants.find((c) => c.id === red.id)!.hp = 500;
+      s.combatants.find((c) => c.id === red.id)!.saves.fort = -5;
+      s = applyAction(s, { type: "attack", actorId: dino.id, targetId: red.id, attackId: "claw-left" }, { nowMs: 2500 });
+      const req = s.interactiveRolls!.pending.find((p) => p.continuation.kind === "monster-poison-save")!;
+      expect(req).toBeDefined();
+      const lb = s.log.length;
+      s = applyAction(
+        s,
+        { type: "resolve-roll", actorId: req.actorId, rollRequestId: req.id },
+        { nowMs: 2600, rollResolutionSource: "manual", rollResolvedByUserId: redHero.ownerId },
+      );
+      expect(s.log.slice(lb).find((e) => e.type === "save")?.check?.status).toBe("fail");
+      const bluePayload = arenaPayload(
+        {
+          id: "arena-pvp-1",
+          title: "PvP",
+          mode: "pvp",
+          lobbyId: undefined,
+          stage: 1,
+          builds: [summit, redHero],
+          combat: s,
+          version: 1,
+          reward: null,
+          damageHistory: {},
+          trades: [],
+          log: [],
+          settledStage: null,
+          updatedAt: new Date("2026-12-27T00:00:00Z"),
+          seed: 77,
+        },
+        summit.ownerId!,
+      );
+      const blueSaveBatches = segmentByTurn(bluePayload.combat.log.slice(lb), bluePayload.combat.combatants)
+        .flatMap((seg) => seg.batches);
+      const saveStages = blueSaveBatches.flatMap((b) => b.stages).filter((st) => st.kind === "save");
+      // Se o save inimigo tiver sido redigido sem dc/check, NÃO pode ter virado outcome="success" (RESISTIU)!
+      for (const st of saveStages) {
+        expect(st.outcome).not.toBe("success");
+      }
+    }
+
+    // (d) História solo/coop (`buildCampaignChapterCombat` + `projectCampaignCombatForViewer` + mímico pós-combate)
+    {
+      const ch01 = VALDORIA_CHAPTERS[0]!;
+      const story = buildCampaignChapterCombat({
+        chapter: ch01,
+        party: [summit],
+        companions: [dinoRec],
+        settings: { version: 1, difficulty: "adventurer", startingLevel: 8 },
+        interactiveRolls: { enabled: true, defaultTimeoutMs: 10_000, nowMs: 1000 },
+      });
+      let s = resolveAllPendingInit(story.combat, 1500);
+      const dino = s.combatants.find((c) => c.companionMeta?.speciesId === "fleshraker")!;
+      const wolf = s.combatants.find((c) => c.team === "monsters")!;
+      s = advanceToActor(s, dino.id, 2000);
+      placeAdjacentFree(s, dino.id, wolf.id);
+      s.combatants.find((c) => c.id === dino.id)!.bab = 20;
+      s.combatants.find((c) => c.id === wolf.id)!.hp = 500;
+      s.combatants.find((c) => c.id === wolf.id)!.saves.fort = -100;
+      const lb = s.log.length;
+      const fullAtk = getLegalActions(s).find((a) => a.type === "full-attack" && a.targetId === wolf.id)!;
+      expect(fullAtk).toBeDefined();
+      s = applyAction(s, fullAtk, { nowMs: 2600 });
+      const projected = projectCampaignCombatForViewer({
+        combat: s,
+        vision: null,
+        viewerHeroIds: [summit.id],
+        viewerUserId: summit.ownerId,
+        stripSecrets: true,
+      });
+      const storyLogs = projected.combat.log.slice(lb);
+      expect(storyLogs.some((e) => e.type === "save" && e.sourceAbilityId === "fleshraker-poison" && e.check?.status === "fail")).toBe(true);
+      expect(storyLogs.some((e) => e.type === "condition" && e.tag === "poison" && Boolean(e.dice?.length))).toBe(true);
+
+      // Paridade no mímico pós-combate (transformationAbilityVersion presente + Dino Sauro CD 15!)
+      const ch05 = VALDORIA_CHAPTERS.find((c) => c.id === "ch05-ponte-dos-exilados")!;
+      const ch05Stage = ch05.journey!.stages.find(
+        (st): st is Extract<typeof st, { encounter: unknown }> =>
+          "encounter" in st && st.encounter.id === CH05_CAPTAIN_ENCOUNTER_ID,
+      )!;
+      const ch05Built = buildCampaignChapterCombat({
+        chapter: ch05,
+        encounter: ch05Stage.encounter,
+        party: [summit],
+        companions: [dinoRec],
+      });
+      const wonCh05 = structuredClone(ch05Built.combat);
+      wonCh05.status = "party_won";
+      const heroInCh05 = wonCh05.combatants.find((c) => c.id === summit.id)!;
+      const chestPos = { x: heroInCh05.position.x + 1, y: heroInCh05.position.y };
+      const storyDino = createStoryCompanionSnapshot({
+        sourceCompanion: { ...dinoRec, ownerContext: "character" },
+        ownerHero: summit,
+        ownerUserId: summit.ownerId!,
+        timestamp: "2026-12-27T00:00:00Z",
+      })!;
+      const mimicSave = triggerStrongboxMimicEncounter(
+        {
+          schemaVersion: 1,
+          campaignId: "valdoria",
+          mode: "local-pilot",
+          revision: 1,
+          phase: "combat",
+          prologueCompleted: true,
+          party: [summit],
+          companions: [storyDino],
+          completedChapterIds: [],
+          claimedRewards: {},
+          activeChapterId: ch05.id,
+          checkpoint: null,
+          chapterAttempts: {},
+          lastEncounterSummary: null,
+          activeCombat: wonCh05,
+          postCombat: {
+            active: true,
+            encounterId: CH05_CAPTAIN_ENCOUNTER_ID,
+            revealedInteractableIds: [CH05_STRONGBOX_INTERACTABLE_ID],
+            lootedInteractableIds: [],
+            triggeredCueIds: [],
+            resolvedCueIds: [],
+            searchedKeys: [],
+            entries: [],
+            seedCounter: 0,
+          },
+          updatedAt: "2026-12-27T00:00:00Z",
+        },
+        summit.id,
+        chestPos,
+        "2026-12-27T00:00:01Z",
+      );
+      const mimicCombat = mimicSave.activeCombat;
+      expect(mimicSave.postCombat?.secondaryEncounter?.status).toBe("active");
+      expect(mimicCombat?.transformationAbilityVersion).toBe("srd-ex-trigger-v1");
+      const mimicDino = mimicCombat?.combatants.find((c) => c.companionMeta?.speciesId === "fleshraker");
+      expect(mimicDino?.abilitiesSpec?.find((a) => a.id === "fleshraker-poison")?.effect.saveDc).toBe(15);
+    }
+
+    // (e) Mesa GM & Jogador (`startEncounterFromRevision` com controle "gm" e "ai" + `projectCombatForPlayer` com hideSaveDcFromPlayers)
+    {
+      for (const control of ["auto", "manual"] as const) {
+        const run = startEncounterFromRevision({
+          revisionId: "rev-1",
+          revision: {
+            schemaVersion: 1,
+            encounterId: "enc-qa-poison",
+            revisionNumber: 1,
+            publishedAt: "2026-12-27T00:00:00Z",
+            map: OPEN_MAP,
+            scenePreset: "tavern",
+            draft: {
+              title: "Teste Veneno Mesa",
+              aiDifficulty: "adventurer",
+              partySpawns: [{ x: 1, y: 1 }],
+              units: [
+                {
+                  unitId: "ogre-mesa-1",
+                  label: "Ogro da Mesa",
+                  team: "monsters",
+                  position: { x: 2, y: 2 },
+                  control,
+                  source: { kind: "srd", templateId: "ogre" },
+                },
+              ],
+            },
+            creatureSnapshots: {},
+          } as unknown as Parameters<typeof startEncounterFromRevision>[0]["revision"],
+          heroes: [
+            {
+              heroId: summit.id,
+              userId: summit.ownerId!,
+              alias: "Jardel",
+              build: summit,
+              vitals: { currentHp: 60, maxHpSnapshot: 60, conditions: [], updatedAt: "2026-12-27T00:00:00Z" },
+            },
+          ],
+          companions: [dinoRec],
+          seed: 42,
+          interactiveRolls: {
+            enabled: true,
+            defaultTimeoutMs: 10_000,
+            nowMs: 1000,
+            hideSaveDcFromPlayers: true,
+          },
+        });
+
+        let s = resolveAllPendingInit(run.combat, 1500);
+        const dino = s.combatants.find((c) => c.companionMeta?.speciesId === "fleshraker")!;
+        const ogre = s.combatants.find((c) => c.id === "ogre-mesa-1")!;
+        s = advanceToActor(s, dino.id, 2000);
+        placeAdjacentFree(s, dino.id, ogre.id);
+        s.combatants.find((c) => c.id === dino.id)!.bab = 20;
+        s.combatants.find((c) => c.id === ogre.id)!.hp = 500;
+        s.combatants.find((c) => c.id === ogre.id)!.saves.fort = 2;
+
+        const lb = s.log.length;
+        const fullAtk = getLegalActions(s).find((a) => a.type === "full-attack" && a.targetId === ogre.id)!;
+        expect(fullAtk).toBeDefined();
+        s = applyAction(s, fullAtk, { nowMs: 2500 });
+        // NPC controlado por IA ou GM não fica pendente nem é auto-aprovado!
+        expect(s.interactiveRolls?.pending.filter((p) => p.status === "pending")).toHaveLength(0);
+        const gmLogs = s.log.slice(lb);
+        const failedGmSave = gmLogs.find((e) => e.type === "save" && e.sourceAbilityId === "fleshraker-poison" && e.check?.status === "fail");
+        expect(failedGmSave).toBeDefined();
+
+        // Projeção para jogador com hideSaveDcFromPlayers = true:
+        // 1) Nunca vaza CD 15
+        // 2) Log redigido usa o nome do ALVO (Ogro da Mesa), NÃO de Dino Sauro
+        // 3) dice-feed NÃO fabrica outcome="success" (RESISTIU) para o save que falhou!
+        // 4) O dano de DES (1d6) ainda aparece no estágio do batch!
+        const playerProj = projectCombatForPlayer(
+          s,
+          { ...DEFAULT_GM_CAMPAIGN_SETTINGS, hideSaveDcFromPlayers: true, showEnemyHpToPlayers: false },
+          new Set(),
+          [summit.id],
+          summit.ownerId,
+        );
+        const projNewLogs = playerProj.combat.log.slice(lb);
+        const projSave = projNewLogs.find((e) => e.type === "save" && e.sourceAbilityId === "fleshraker-poison")!;
+        expect(projSave.dc).toBeUndefined();
+        expect(projSave.check).toBeUndefined();
+        expect(projSave.message).toBe("Ogro da Mesa: teste resolvido.");
+        expect(projSave.message).not.toContain("CD 15");
+
+        const projBatches = segmentByTurn(projNewLogs, playerProj.combat.combatants).flatMap((seg) => seg.batches);
+        const saveBatchWithPoison = projBatches.find(
+          (b) => b.stages.some((st) => st.kind === "save") && b.stages.some((st) => st.label.includes("Veneno")),
+        )!;
+        expect(saveBatchWithPoison).toBeDefined();
+        const saveStage = saveBatchWithPoison.stages[0]!;
+        const poisonStage = saveBatchWithPoison.stages[1]!;
+        expect(saveStage.outcome).toBeUndefined(); // Jamais "success" (RESISTIU)!
+        expect(poisonStage.kind).toBe("damage");
+        expect(poisonStage.dice[0]?.sides).toBe(6);
+        expect(stageSummary(poisonStage)).toContain("1d6");
+      }
+    }
+  });
+});
+
+
+test("Neutralizar Veneno remove apenas efeitos temporários de veneno e protege contra ataque real do Dino",()=>{
+  const id="neutralize-poison";
+  const caster=combatantFromBuild({...generateCharacter({classId:"druid",level:8,seed:913}),id:"poison-ward-caster",baseScores:{str:10,dex:10,con:14,int:10,wis:20,cha:10},grimoire:{preparedSpells:{"druid:3":[id]},revision:1}},{x:3,y:3});
+  const victim=makeSyntheticTarget({id:"ward-victim",team:"party",kind:"pc",fort:0,hp:500,position:{x:2,y:3}});
+  victim.abilityDamage={dex:2};victim.hp=450;
+  applyActiveEffect(victim,{id:"poison-temp",effectSpecId:"poison:fixture",appliedRound:1,remainingRounds:10,conditions:["fatigued"]});
+  applyActiveEffect(victim,{id:"unrelated",effectSpecId:"spell:fixture",appliedRound:1,remainingRounds:10,conditions:["shaken"]});
+  applyActiveEffect(victim,{id:"poison-permanent",effectSpecId:"poison:permanent-fixture",appliedRound:1,remainingRounds:null,durationKind:"permanent",conditions:[]});
+  const dino=makeDinoCombatant(undefined,{x:1,y:3});dino.team="monsters";dino.bab=20;
+  const state=startCombat({seed:101,party:[caster,victim],monsters:[dino],map:OPEN_MAP,rulesVersion:"checks-v3",transformationAbilityVersion:"srd-ex-trigger-v1"});
+  state.turnIndex=state.initiative.findIndex(e=>e.id===caster.id);
+  const cast=getLegalActions(state,caster.id).find(a=>a.type==="cast"&&a.spellId===id&&a.targetId===victim.id);
+  expect(cast).toBeTruthy();const protectedState=applyAction(state,cast!);
+  const protectedVictim=protectedState.combatants.find(c=>c.id===victim.id)!;
+  const ward=protectedVictim.activeEffects?.find(e=>e.effectSpecId==="spell:neutralize-poison");
+  if (!ward) throw new Error("Neutralizar Veneno ward missing");
+  expect(ward).toMatchObject({durationKind:"minutes",remainingRounds:800,remainingSeconds:4800,dispellable:true});
+  expect(protectedVictim.poisonImmune).toBeUndefined();expect(protectedVictim.abilityDamage?.dex).toBe(2);expect(protectedVictim.hp).toBe(450);
+  expect(protectedVictim.activeEffects?.map(e=>e.id)).not.toContain("poison-temp");expect(protectedVictim.conditions).not.toContain("fatigued");
+  expect(protectedVictim.activeEffects?.map(e=>e.id)).toContain("poison-permanent");expect(protectedVictim.conditions).toContain("shaken");
+  let immunity=false;
+  for(let seed=1;seed<=100;seed++){
+    const next=structuredClone(protectedState);next.rngState=seed;next.turnIndex=next.initiative.findIndex(i=>i.id===dino.id);
+    const result=applyAction(next,{type:"attack",actorId:dino.id,targetId:victim.id,attackId:"claw-left"});
+    const ev=result.log.slice(next.log.length).find(e=>e.sourceAbilityId==="fleshraker-poison"&&e.type==="save");if(!ev)continue;
+    expect(ev.check?.status).toBe("immune");expect(ev.dice).toBeUndefined();expect(ev.message).toContain("Neutralizar Veneno");
+    expect(result.combatants.find(c=>c.id===victim.id)!.abilityDamage?.dex).toBe(2);immunity=true;break;
+  }
+  expect(immunity).toBe(true);
+  const ctx={source:"poison",descriptor:"poison"} as const;
+  expect(immunityReasonForSave(protectedVictim,ctx)).toContain("Neutralizar Veneno");
+  expect(immunityReasonForSave(protectedVictim,{...ctx,poisonWardSuppressed:true})).toBeNull();
+  expect(immunityReasonForSave(protectedVictim,{source:"disease",descriptor:"disease"})).toBeNull();
+  ward.remainingRounds=1;ward.remainingSeconds=6;tickActiveEffects(protectedVictim);
+  expect(immunityReasonForSave(protectedVictim,ctx)).toBeNull();expect(protectedVictim.abilityDamage?.dex).toBe(2);
+  protectedVictim.poisonImmune=true;expect(immunityReasonForSave(protectedVictim,{...ctx,poisonWardSuppressed:true})).toContain("Corpo Divino");
+});

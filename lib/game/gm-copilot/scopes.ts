@@ -12,6 +12,7 @@ export const GM_CAMPAIGN_TABLE_SCOPES = [
   "session:read",
   "session:propose",
   "session:combat:delegate",
+  "session:combat:delegate:absent-player",
 ] as const;
 
 export type GmCampaignTableScope = (typeof GM_CAMPAIGN_TABLE_SCOPES)[number];
@@ -203,6 +204,14 @@ export const GM_COPILOT_SCOPE_DESCRIPTORS: readonly GmCopilotScopeDescriptor[] =
     label: "Condução delegada de encontros (combatentes autorizados)",
     description:
       "Permite consultar o turno e executar exclusivamente ações táticas legais no motor do DVinte para os combatentes específicos (sem dono jogador) delegados pelo Mestre em um encontro ativo. Nunca controla heróis de jogadores, nunca edita fichas/regras/saque/XP e nunca fabrica resultados de dados.",
+    readOnly: false,
+    context: "campaign",
+  },
+  {
+    scope: "session:combat:delegate:absent-player",
+    label: "Turno único de personagem jogador ausente (com consentimento prévio)",
+    description:
+      "Permite consultar o turno (com percepção estrita do personagem) e executar ações táticas legais ou resolver rolagens pendentes de um personagem jogador (PC) apenas quando: o servidor habilitar o recurso, a campanha permitir Copiloto externo, o jogador dono tiver autorizado previamente e estiver com ausência confirmada, e o Mestre conceder explicitamente 1 turno a este cliente específico. Revogado imediatamente no retorno do dono. Nunca altera propriedade da ficha nem herda o escopo de NPCs.",
     readOnly: false,
     context: "campaign",
   },

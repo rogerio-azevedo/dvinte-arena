@@ -81,7 +81,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(manifest.crossRefErrors).toEqual([]);
     expect(manifest.shards).toHaveLength(17);
 
-    expect(entries.length).toBe(2612);
+    expect(entries.length).toBe(2616);
     expect(index).toHaveLength(entries.length);
     expect(new Set(entries.map((e) => e.id)).size).toBe(entries.length);
 
@@ -93,8 +93,8 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(getPotionShard()).toHaveLength(85);
     expect(getMagicItemShard()).toHaveLength(589);
     expect(getEquipmentAbilityShard()).toHaveLength(75);
-    expect(getSpellShard()).toHaveLength(615);
-    expect(getFeatShard()).toHaveLength(112);
+    expect(getSpellShard()).toHaveLength(618);
+    expect(getFeatShard()).toHaveLength(113);
     expect(getSkillShard()).toHaveLength(36);
     expect(getClassShard()).toHaveLength(13);
     expect(getPrestigeClassShard()).toHaveLength(22);
@@ -123,10 +123,14 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       "righteous-wrath-of-the-faithful",
       "recitation",
       "vigor-mass-lesser",
+      "vigorous-circle",
+      "vigor-lesser",
+      "draconic-polymorph",
       "spikes",
       "luminous-armor-greater",
       "anyspell",
       "anyspell-greater",
+      "natural-bond",
     ]);
 
     for (const entry of entries) {
@@ -154,8 +158,8 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(oglDoc).toContain("END OF LICENSE");
   });
 
-  test("subconjunto leve de runtime (115 entradas) é idêntico às entradas canônicas dos shards completos", () => {
-    expect(rawLegacySubset).toHaveLength(115);
+  test("subconjunto leve de runtime (121 entradas) é idêntico às entradas canônicas dos shards completos", () => {
+    expect(rawLegacySubset).toHaveLength(121);
     for (const row of rawLegacySubset) {
       const canonical = resolveCompendiumEntry(row.id);
       expect(row).toEqual(canonical);
@@ -221,8 +225,9 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       }
     }
 
-    expect(SPELLS).toHaveLength(124);
+    expect(SPELLS).toHaveLength(177);
     const runtimeExtendedSpellIds = new Set([
+      "spell-jump", "remove-curse",
       "light",
       "darkvision",
       "darkness",
@@ -231,8 +236,9 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       "fly",
       "feather-fall",
       "antimagic-field",
-      // Metamorfose usa a rota especializada de transformação, não o cast genérico.
+      // Metamorfose e Metamorfose Dracônica usam a rota especializada de transformação, não o cast genérico.
       "polymorph",
+      "draconic-polymorph",
       // Lote P1A (14 magias Ramza & Summit): executáveis no motor, mantidas honestamente como `reference` no catálogo até homologação integral.
       "magic-weapon",
       "magic-weapon-greater",
@@ -280,12 +286,60 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       "blink",
       "hold-monster",
       "charm-person",
+      "charm-animal",
       "dominate-person",
       // Lote R2-B (4 magias Infligir Ferimentos em Massa: parciais após QA Arena Online; Despedaçar permanece fora do runtime).
       "inflict-light-wounds-mass",
       "inflict-moderate-wounds-mass",
       "inflict-serious-wounds-mass",
       "inflict-critical-wounds-mass",
+      // Lote P6-DANO (11 magias de dano direto e de área integradas ao runtime; selo honesto `reference` mantido até QA serial real).
+      "polar-ray",
+      "searing-light",
+      "shout",
+      "shout-greater",
+      "sunburst",
+      "delayed-blast-fireball",
+      "horrid-wilting",
+      "harm",
+      "inflict-minor-wounds",
+      "freezing-sphere",
+      "blight",
+      // Lote P6-BUFFS (10 magias de buffs/debuffs de grupo integradas; `rage` aguarda concentração e selo `reference` mantido).
+      "bears-endurance-mass",
+      "bulls-strength-mass",
+      "cats-grace-mass",
+      "eagles-splendor-mass",
+      "foxs-cunning-mass",
+      "owls-wisdom-mass",
+      "good-hope",
+      "crushing-despair",
+      "heroism-greater",
+      "virtue",
+      // Lote P6-DEFESA (10 magias de proteção/abjuração integradas; 2 Globes mantidos em `reference` e selo honesto preservado).
+      "protection-from-arrows",
+      "entropic-shield",
+      "protection-from-chaos",
+      "protection-from-good",
+      "protection-from-law",
+      "magic-circle-against-chaos",
+      "magic-circle-against-good",
+      "magic-circle-against-law",
+      "spell-immunity-greater",
+      "mind-blank",
+      "hold-animal",
+      "hideous-laughter",
+      "ray-of-exhaustion",
+      "touch-of-idiocy",
+      "enervation",
+      "waves-of-fatigue",
+      "vigorous-circle",
+      "vigor-lesser",
+      "find-traps",
+      "regenerate",
+      "waves-of-exhaustion",
+      "finger-of-death",
+      "power-word-kill",
     ]);
     for (const spell of SPELLS) {
       const comp = resolveCompendiumEntry(spell.id, "spell");
@@ -317,9 +371,23 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(getCatalogItem("rope")?.price).toBe(1);
   });
 
-  test("615 magias cobrem SRD 0–9, 7 listas base, assassino/algoz, domínios core/variantes e suplementares", () => {
+  test("Regeneração e Encontrar Armadilhas têm nome pesquisável PT/EN, origem SRD e selo Consulta",()=>{
+    for(const [id,name,alias] of [
+      ["regenerate","Regeneração","regenerar"],
+      ["find-traps","Encontrar Armadilhas","procurar armadilhas"],
+    ] as const){
+      const spell=resolveCompendiumEntry(id,"spell");
+      expect(spell).toMatchObject({id,namePt:name,support:"reference",source:{license:"OGL-1.0a"},translation:{status:"reviewed-pt"}});
+      for(const query of [id.replaceAll("-"," "),name,alias]){
+        expect(searchCompendium({query,kinds:["spell"]}).items.some(s=>s.id===id)).toBe(true);
+      }
+      expect(getSpell(id).name).toBe(name);
+    }
+  });
+
+  test("618 magias cobrem SRD 0–9, 7 listas base, assassino/algoz, domínios core/variantes e suplementares", () => {
     const spells = getSpellShard();
-    expect(spells).toHaveLength(615);
+    expect(spells).toHaveLength(618);
 
     // Todos os círculos 0..9 presentes
     for (let circle = 0; circle <= 9; circle += 1) {
@@ -345,9 +413,9 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       expect(hit.total).toBeGreaterThanOrEqual(9);
     }
 
-    // 70 magias recebem selo automated/partial, incluindo 4 parciais homologadas na Arena Online; 545 permanecem reference
+    // 125 magias recebem selo automated/partial; 64 parciais; 492 permanecem reference
     const supportedSpells = spells.filter((s) => s.support === "automated" || s.support === "partial");
-    expect(supportedSpells).toHaveLength(70);
+    expect(supportedSpells).toHaveLength(125);
     expect(resolveCompendiumEntry("divine-favor", "spell").support).toBe("automated");
     expect(resolveCompendiumEntry("divine-power", "spell").support).toBe("automated");
     expect(resolveCompendiumEntry("touch-of-fatigue", "spell").support).toBe("automated");
@@ -416,6 +484,14 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(findCompendiumEntry("improved-familiar", "feat")?.kind).toBe("feat");
     expect(findCompendiumEntry("persistent-spell", "feat")?.editionScope).toBe("dvinte-variant");
     expect(findCompendiumEntry("divine-metamagic", "feat")?.editionScope).toBe("dvinte-variant");
+    expect(findCompendiumEntry("natural-bond", "feat")?.editionScope).toBe("dvinte-variant");
+    expect(findCompendiumEntry("natural-bond", "feat")?.support).toBe("automated");
+    expect(searchCompendium({ query: "Natural Bond", kinds: ["feat"] }).items[0]?.id).toBe(
+      "natural-bond",
+    );
+    expect(searchCompendium({ query: "Vínculo Natural", kinds: ["feat"] }).items[0]?.id).toBe(
+      "natural-bond",
+    );
     expect(searchCompendium({ query: "persist spell", kinds: ["feat"] }).items[0]?.id).toBe(
       "persistent-spell",
     );
@@ -781,7 +857,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
   test("auditoria automatizada reflete os saneamentos da Fase 1C", () => {
     const audit = runPhase0Audit(SRD_CACHE_DIR);
     expect(audit.currentInventory.weapons).toBe(11);
-    expect(audit.currentInventory.spells).toBe(124);
+    expect(audit.currentInventory.spells).toBe(177);
     expect(audit.monsters.rawJsonCount).toBe(681);
     expect(audit.monsters.parsedCount).toBe(680);
     expect(audit.monsters.droppedCount).toBe(1);

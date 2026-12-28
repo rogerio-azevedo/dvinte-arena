@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ARMORS, CLASSES, RACES, SHIELDS, WEAPONS } from "@/lib/data/srd";
+import { ARMORS, CLASSES, RACES, SHIELDS, WEAPONS, getClass } from "@/lib/data/srd";
+import { EXPLICIT_WEAPONS, explicitWeaponsForClass } from "@/lib/data/srd/equipment";
 import { listMonsterCatalog } from "@/lib/game/gm-campaign/creatures";
 import type { GmCreatureSpec } from "@/lib/game/gm-campaign/types";
 import type { TacticalProfile } from "@/lib/rules/types";
@@ -46,6 +47,7 @@ export function CreatureCreateForm({
   const [raceId, setRaceId] = useState("human");
   const [level, setLevel] = useState(5);
   const [weaponId, setWeaponId] = useState("");
+  const weaponOptions = [...WEAPONS,...explicitWeaponsForClass(getClass(classId))];
   const [armorId, setArmorId] = useState("");
   const [shieldId, setShieldId] = useState("");
 
@@ -236,7 +238,13 @@ export function CreatureCreateForm({
               <select
                 name="creatureClass"
                 value={classId}
-                onChange={(e) => setClassId(e.target.value)}
+                onChange={(e) => {
+                  const nextClass = e.target.value;
+                  setClassId(nextClass);
+                  if(EXPLICIT_WEAPONS.some(w=>w.id===weaponId)&&!explicitWeaponsForClass(getClass(nextClass)).some(w=>w.id===weaponId)){
+                    setWeaponId("");
+                  }
+                }}
                 className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-2 text-xs text-[#f3e6d0]"
               >
                 {CLASSES.map((c) => (
@@ -286,7 +294,7 @@ export function CreatureCreateForm({
                 className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
               >
                 <option value="">Padrão da classe</option>
-                {WEAPONS.map((w) => (
+                {weaponOptions.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.name}
                   </option>

@@ -30,7 +30,7 @@ import {
 } from "@/lib/rules/spells/cleric-cure-conversion";
 import { resolveCombatConsumableFromInstance, resolveCombatConsumableFromLegacyId } from "@/lib/rules/spells/consumables";
 import { getSpellEffect } from "@/lib/rules/spells/effects";
-import { validateSceneBuffEntry } from "@/lib/rules/spells/metamagic";
+import { metamagicCost, validateDivineMetamagic, validateSceneBuffEntry, type DurationMetamagic } from "@/lib/rules/spells/metamagic";
 import {
   listEligibleOwnWrittenAnyspellOptions,
   prepareAnyspellOnBuild,
@@ -68,6 +68,7 @@ import {
 } from "./journey-resources";
 import { hasBlockingPostCombatSecondaryEncounter } from "./post-combat-mimic";
 import type { CampaignSaveV1 } from "./types";
+import {planStorySanctifiedExpiry,settleStoryJourneySacrifice,SANCTIFIED_CHRONOLOGY_ERROR} from "./sanctified-clock/story-host";
 
 /**
  * Magias seguras e não hostis homologadas para preparação e recuperação fora de combate
@@ -105,6 +106,7 @@ export const OUT_OF_COMBAT_SAFE_BUFF_SPELLS: ReadonlySet<string> = new Set([
   "freedom-of-movement",
   "spell-immunity",
   "spell-resistance",
+  "find-traps",
   // Buffs arcanos/utilitários seguros de preparação
   "mage-armor",
   "shield",
@@ -121,6 +123,8 @@ export const OUT_OF_COMBAT_CLEANSING_SPELLS: ReadonlySet<string> = new Set([
   "remove-paralysis",
   "remove-blindness-deafness",
   "remove-disease",
+  // Neutralizar: somente preparo e herói persistente, sem itens/companheiros.
+  "neutralize-poison",
   "break-enchantment",
 ]);
 
@@ -131,6 +135,7 @@ export type OutOfCombatActionInput =
       spellId: string;
       targetId: string;
       preparedEntryId?: string;
+      metamagic?: DurationMetamagic;
       targetIds?: string[];
       magicVestmentTarget?: "armor" | "shield";
       energyType?: EnergyProtectionType;
@@ -215,6 +220,7 @@ export interface OutOfCombatSpellOption {
   circle: number;
   preparedEntryId?: string;
   preparedMetamagic?: "extend-spell" | "persistent-spell";
+  metamagic?: DurationMetamagic;
   category: "cure" | "buff" | "cleanse";
   eligibleTargetIds: string[];
   costLabel: string;
@@ -520,6 +526,11 @@ export function listHeroOutOfCombatOptions(
     const targetUnit = state.combatants.find((c) => c.id === targetId);
     if (!targetUnit || targetUnit.team !== "party") continue;
     const canonical = canonicalizeSpellId(act.spellId);
+    // Companion vitals do not yet persist temporary spell effects across encounters.
+    // Do not advertise a ward that will disappear when returning to combat.
+    if (canonical === "neutralize-poison" && (targetUnit.companionMeta || act.preparedEntryId)) continue;
+    // Normal spells are grouped by spell ID in getLegalActions; the UI maps
+    // the legal target to each real unspent normal prepared occurrence below.
     if (act.preparedEntryId) {
       const list = legalTargetsByEntry.get(act.preparedEntryId) ?? [];
       if (!list.includes(targetId)) list.push(targetId);
@@ -536,9 +547,10 @@ export function listHeroOutOfCombatOptions(
       const canonical = canonicalizeSpellId(entry.spellId);
       const check = isSpellAllowedOutOfCombat(canonical);
       if (!check.allowed || !check.category) continue;
+      if (canonical === "neutralize-poison" && (entry.viaAnyspell || entry.preparedMetamagic || entry.domainRestricted)) continue;
       if (check.category === "buff") {
         const prog = actor.casterProgressions?.find((p) => p.listId === entry.progressionId);
-        if (prog?.caster === "divine" && prog.casting === "prepared" && validateSceneBuffEntry(actor, entry)) {
+        if (prog?.caster === "divine" && prog.casting === "prepared" && validateSceneBuffEntry(actor, entry, "story")) {
           continue;
         }
       }
@@ -556,11 +568,30 @@ export function listHeroOutOfCombatOptions(
         eligibleTargetIds: [...eligibleTargetIds],
         costLabel: `1 preparo de ${entry.circle}º círculo`,
       });
+      // Distinct explicit option, never an automatic surcharge or an inferred
+      // higher-level slot. The same original prepared entry is consumed.
+      const featId = actor.divineMetamagicFeatId;
+      if (save.journeyResourcesVersion === JOURNEY_RESOURCES_VERSION &&
+          check.category === "buff" &&
+          (featId === "persistent-spell" || featId === "extend-spell") &&
+          !validateSceneBuffEntry(actor, entry, "story")) {
+        const meta:DurationMetamagic = {featId,paidWithDmm:true};
+        if (!validateDivineMetamagic(actor, entry, meta)) {
+          spellMap.set(`entry:${entry.entryId}:dmm:${featId}`, {
+            spellId:spell.id,namePt:spell.name,circle:entry.circle,
+            preparedEntryId:entry.entryId,category:check.category,
+            eligibleTargetIds:[...eligibleTargetIds],
+            metamagic:meta,
+            costLabel:`1 preparo de ${entry.circle}º círculo + ${metamagicCost(featId)} expulsões`,
+          });
+        }
+      }
+
     }
   } else {
     for (const [canonical, eligibleTargetIds] of legalTargetsBySpell.entries()) {
       const check = isSpellAllowedOutOfCombat(canonical);
-      if (!check.allowed || !check.category || eligibleTargetIds.length === 0) continue;
+      if (!check.allowed || !check.category || canonical === "neutralize-poison" || eligibleTargetIds.length === 0) continue;
       const spell = getSpell(canonical);
       spellMap.set(`spont:${spell.id}`, {
         spellId: spell.id,
@@ -623,6 +654,7 @@ export function listHeroOutOfCombatOptions(
       !resolved ||
       resolved.kind === "alchemical" ||
       !resolved.spellId ||
+      canonicalizeSpellId(resolved.spellId) === "neutralize-poison" ||
       !isSpellAllowedOutOfCombat(resolved.spellId).allowed
     ) {
       continue;
@@ -798,6 +830,7 @@ function toCombatAction(input: OutOfCombatActionInput, actor: Combatant): Combat
         spellId: canonical,
         targetId: input.targetId,
         ...(input.preparedEntryId ? { preparedEntryId: input.preparedEntryId } : {}),
+        ...(input.metamagic ? { metamagic: input.metamagic } : {}),
         ...(input.targetIds?.length ? { targetIds: input.targetIds } : {}),
         ...(input.magicVestmentTarget ? { magicVestmentTarget: input.magicVestmentTarget } : {}),
         ...(input.energyType ? { energyType: input.energyType } : {}),
@@ -1049,6 +1082,16 @@ export function executeOutOfCombatAction(
   const actor = state.combatants.find((c) => c.id === input.actorId && c.team === "party");
   if (!actor) throw new Error("Herói indisponível.");
 
+  if (input.kind === "cast" && canonicalizeSpellId(input.spellId) === "neutralize-poison") {
+    const exact = actor.preparedEntries?.find(e => e.entryId === input.preparedEntryId && !e.spent && e.executable &&
+      !e.viaAnyspell && !e.preparedMetamagic && !e.domainRestricted && canonicalizeSpellId(e.spellId) === "neutralize-poison");
+    if (!exact || !save.party.some(h => h.id === input.targetId) || input.targetIds?.length ||
+        !getLegalActions(state, actor.id).some(a => a.type === "cast" && a.spellId === "neutralize-poison" &&
+          !a.preparedEntryId && a.targetId === input.targetId && !a.defensive && !a.metamagic)) {
+      throw new Error("Neutralizar Veneno em exploração exige preparo exato e herói elegível.");
+    }
+  }
+
   // Validação específica de consumíveis para impedir itens hostis (ex.: fogo alquímico) fora de combate
   if (input.kind === "use-item") {
     const inst = actor.consumableInstances?.find((c) => c.itemId === input.itemId && c.charges > 0);
@@ -1057,10 +1100,23 @@ export function executeOutOfCombatAction(
       !resolved ||
       resolved.kind === "alchemical" ||
       !resolved.spellId ||
+      canonicalizeSpellId(resolved.spellId) === "neutralize-poison" ||
       !isSpellAllowedOutOfCombat(resolved.spellId).allowed
     ) {
       throw new Error("Este item não pode ser usado como preparação fora de combate.");
     }
+  }
+
+  if (input.kind === "cast" && input.metamagic) {
+    if (save.journeyResourcesVersion !== JOURNEY_RESOURCES_VERSION || !input.preparedEntryId) {
+      throw new Error("Metamagia Divina exige História contínua e preparo explícito.");
+    }
+    const entry = actor.preparedEntries?.find(e=>e.entryId===input.preparedEntryId &&
+      canonicalizeSpellId(e.spellId)===canonicalizeSpellId(input.spellId));
+    const check = isSpellAllowedOutOfCombat(input.spellId);
+    if (check.category !== "buff") throw new Error("Metamagia Divina fora de combate exige pré-buff homologado.");
+    const denied = validateSceneBuffEntry(actor,entry,"story") ?? validateDivineMetamagic(actor,entry,input.metamagic);
+    if (denied) throw new Error(denied);
   }
 
   // Buffs divinos preparados devem respeitar a whitelist segura de cena
@@ -1070,20 +1126,25 @@ export function executeOutOfCombatAction(
     if (check.category === "buff" && entry) {
       const prog = actor.casterProgressions?.find((p) => p.listId === entry.progressionId);
       if (prog?.caster === "divine" && prog.casting === "prepared") {
-        const block = validateSceneBuffEntry(actor, entry);
+        const block = validateSceneBuffEntry(actor, entry, "story");
         if (block) throw new Error(block);
       }
     }
   }
 
-  const combatAction = toCombatAction(input, actor);
-  const afterState = applyAction(state, combatAction);
-  const ts = timestamp ?? new Date().toISOString();
-
   const elapsedDeltaSeconds =
     input.kind === "cast"
       ? spellDurationSecondsForCast(input.spellId)
       : EFFECT_ROUND_SECONDS;
+  const sacrificePlan=planStorySanctifiedExpiry(save,elapsedDeltaSeconds);
+  if(!sacrificePlan.ok)throw new Error(SANCTIFIED_CHRONOLOGY_ERROR);
+  const needsSacrifice=sacrificePlan.due.length>0;
+  // The post-combat 3D board is a second snapshot. Until its projection/log
+  // reconciliation is verified, preserve the original board and all resources.
+  if(needsSacrifice&&save.phase==="combat")throw new Error(SANCTIFIED_CHRONOLOGY_ERROR);
+  const combatAction = toCombatAction(input, actor);
+  const afterState = applyAction(state, combatAction);
+  const ts = timestamp ?? new Date().toISOString();
 
   const baseClock = save.journeyClock ?? createInitialJourneyClock();
   const nextClock = advanceJourneyClock(baseClock, elapsedDeltaSeconds);
@@ -1094,6 +1155,8 @@ export function executeOutOfCombatAction(
     ? structuredClone(save.partyVitals)
     : {};
 
+  const freshByHero=new Map<string,NonNullable<HeroVitals["activeEffects"]>>();
+  const tickMemberIds:string[]=[];
   // Concilia consumíveis e vitais de cada herói a partir do estado pós-ação do motor canônico
   const nextParty: CharacterBuild[] = save.party.map((member) => {
     const unitBefore = state.combatants.find((c) => c.id === member.id && !c.companionMeta);
@@ -1121,7 +1184,16 @@ export function executeOutOfCombatAction(
     if (extracted.activeEffects && extracted.activeEffects.length > 0) {
       const existingEffects = extracted.activeEffects.filter((e) => priorEffectIds.has(e.id));
       const freshEffects = extracted.activeEffects.filter((e) => !priorEffectIds.has(e.id));
-      if (existingEffects.length > 0) {
+      if(needsSacrifice){
+        // Only stack-independent, condition-free simple buffs can be installed
+        // after expiration. Other fresh forms/ability/HP changes require the
+        // full chronological cast continuation. Never tick a newly cast buff.
+        if(freshEffects.some(e=>!["spell:bless","spell:shield-of-faith","spell:divine-favor"].includes(e.effectSpecId)||e.conditions.length||e.sacrificeOnEnd))
+          throw new Error(SANCTIFIED_CHRONOLOGY_ERROR);
+        if(existingEffects.length)tickMemberIds.push(member.id);
+        freshByHero.set(member.id,freshEffects);
+        extracted={...extracted,activeEffects:existingEffects};
+      } else if (existingEffects.length > 0) {
         const ticked = advanceHeroVitalsGameTime(
           { ...extracted, activeEffects: existingEffects },
           elapsedDeltaSeconds,
@@ -1139,6 +1211,17 @@ export function executeOutOfCombatAction(
     return reconciled.build;
   });
 
+  // If combat already removed the old effect, it may have settled sacrifice
+  // itself. Without exact per-effect receipts, don't infer a second debit.
+  if(needsSacrifice&&sacrificePlan.due.some(d=>!nextVitals[d.targetId]?.activeEffects?.some(e=>e.id===d.effectId&&e.sourceActorId===d.casterId&&e.remainingSeconds===d.dueAfterSeconds)))
+    throw new Error(SANCTIFIED_CHRONOLOGY_ERROR);
+  const sacrifice=needsSacrifice?settleStoryJourneySacrifice(
+    {...save,party:nextParty,partyVitals:nextVitals},elapsedDeltaSeconds,ts,runKey,tickMemberIds):null;
+  if(needsSacrifice&&!sacrifice)throw new Error(SANCTIFIED_CHRONOLOGY_ERROR);
+  if(sacrifice){
+    Object.assign(nextVitals,sacrifice.vitals);
+    for(const [id,fresh] of freshByHero)nextVitals[id]={...nextVitals[id],activeEffects:[...(nextVitals[id].activeEffects??[]),...fresh]};
+  }
   const nextCompanions = syncStoryCompanionsFromCombat(
     save.companions,
     nextParty,
@@ -1177,14 +1260,15 @@ export function executeOutOfCombatAction(
       !e.message?.includes("encerrar o encontro ou revelar reforços"),
   );
   const summaryPt =
-    filteredEvents
-      .map((e) => e.message)
+    [...filteredEvents.map(e=>e.message),...(sacrifice?.events.map(e=>e.summaryPt)??[])]
       .filter(Boolean)
       .join(" ") || `${actorHero.name} concluiu preparação fora de combate.`;
 
+  const resourcesWithSacrifice=(sacrifice?.events??[]).reduce(
+    (resources,event)=>appendLedgerEntry(resources,{...event,kind:"out-of-combat"}),baseResources);
   const nextResources = appendLedgerEntry(
     {
-      ...baseResources,
+      ...resourcesWithSacrifice,
       prepByHero: nextPrepByHero,
       recentCasts: addedCasts.filter((c) => c.castAtSeconds >= cutoff),
     },
@@ -1391,12 +1475,26 @@ export function describePartyReadinessSummary(save: CampaignSaveV1): {
   const wounded = views.filter((v) => !v.dead && v.hp < v.maxHp);
   const critical = views.filter((v) => !v.dead && (v.hp <= Math.max(5, Math.floor(v.maxHp * 0.25)) || v.dyingOrUnconscious));
   const dead = views.filter((v) => v.dead);
+  const replacedDeadIds = new Set(
+    Object.entries(save.companionReturnState?.deathMetadataByCompanionId ?? {})
+      .filter(([, meta]) => Boolean(meta?.replacedByCompanionId))
+      .map(([compId]) => compId),
+  );
+  const deadCompanionNames = (save.companions ?? [])
+    .filter(
+      (c) =>
+        save.party.some((h) => h.id === c.ownerEntityId) &&
+        (c.status === "dead" || c.vitals.currentHp <= -10) &&
+        !replacedDeadIds.has(c.id),
+    )
+    .map((c) => c.name);
+  const allDeadNames = [...dead.map((d) => d.name), ...deadCompanionNames];
   const totalSlots = views.reduce(
     (sum, v) => sum + v.spellSlotsSummary.reduce((s, slot) => s + slot.remaining, 0),
     0,
   );
   const parts: string[] = [];
-  if (dead.length > 0) parts.push(`${dead.map((d) => d.name).join(", ")} morto(s)`);
+  if (allDeadNames.length > 0) parts.push(`${allDeadNames.join(", ")} morto(s)`);
   if (critical.length > 0) {
     parts.push(
       `crítico: ${critical.map((c) => `${c.name} ${c.hp}/${c.maxHp} PV`).join(", ")}`,
@@ -1410,7 +1508,7 @@ export function describePartyReadinessSummary(save: CampaignSaveV1): {
   return {
     woundedCount: wounded.length,
     criticalNames: critical.map((c) => c.name),
-    deadNames: dead.map((d) => d.name),
+    deadNames: allDeadNames,
     totalAvailableSlots: totalSlots,
     summaryPt: parts.join(" · "),
   };

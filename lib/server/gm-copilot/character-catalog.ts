@@ -145,7 +145,9 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
   const manifest = getCompendiumManifest();
   const searchFolded = filter.search ? foldSearchText(filter.search) : "";
   const allSpells = getSpellShard();
-  const executableSpellsCount = allSpells.filter((s) => isSpellRuntimeExecutable(s.id)).length;
+  // Scoped Mesa-only pilot is not a generally executable MCP spell.
+  const scopedUtilityOrRay = (id:string) => ["enervation","touch-of-idiocy","ray-of-exhaustion","spell-jump","remove-curse"].includes(id);
+  const executableSpellsCount = allSpells.filter((s) => !scopedUtilityOrRay(s.id) && isSpellRuntimeExecutable(s.id)).length;
   const canonicalShopItems = getCanonicalShopCatalog().filter((item) => item.purchasable);
 
   const header = {
@@ -410,6 +412,7 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
       return {
         id: f.id,
         name: f.name,
+        ...(f.aliases && f.aliases.length > 0 ? { aliases: [...f.aliases] } : {}),
         summary: f.summary,
         supportStatus,
         effect: f.effect,
@@ -430,7 +433,13 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
       ) {
         return false;
       }
-      return matchesSearch(searchFolded, [f.id, f.name, f.summary]);
+      if (filter.classId && f.prereq?.animalCompanion) {
+        if (filter.classId !== "druid" && filter.classId !== "ranger") return false;
+        if (filter.classId === "ranger" && filter.level !== undefined && filter.level < 4) {
+          return false;
+        }
+      }
+      return matchesSearch(searchFolded, [f.id, f.name, ...(f.aliases ?? []), f.summary]);
     });
     const page = paginate(filtered, filter.cursor, filter.limit);
     return { ...header, ...page };
@@ -474,8 +483,9 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
     const classListId = filter.classId?.trim() || undefined;
     const filtered = allSpells
       .map((s) => {
-        const executable = isSpellRuntimeExecutable(s.id);
-        const inArenaList = ARENA_SPELL_IDS.has(s.id);
+        const scopedRayPilot = s.id === "ray-of-exhaustion" || s.id==="touch-of-idiocy"||s.id==="enervation";
+        const executable = !scopedUtilityOrRay(s.id) && isSpellRuntimeExecutable(s.id);
+        const inArenaList = !scopedUtilityOrRay(s.id) && ARENA_SPELL_IDS.has(s.id);
         const levelForClass = classListId ? s.levelsByList[classListId] : undefined;
         return {
           id: s.id,
@@ -487,6 +497,7 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
           ...(levelForClass !== undefined ? { circleForClass: levelForClass } : {}),
           supportStatus: (executable ? "executable" : "sheet-only") as EngineSupportTier,
           inCombatList: inArenaList,
+          ...(scopedRayPilot ? { executionScopePt: s.id==="enervation"?"Piloto interno Mesa GM, NPCs, C4; não disponível ao jogador.":s.id==="touch-of-idiocy"?"Somente piloto Mesa GM: Mago C2/Estender C3, alvo NPC, P3; ainda em homologação.":"Somente piloto Mesa GM: preparo de Mago C3 ou Estender C4, P3 habilitado; ainda em homologação." } : scopedUtilityOrRay(s.id) ? {executionScopePt: "Piloto pessoal de combate; outros alvos e MCP aguardam homologação."} : {}),
           compendiumSupport: s.support,
           castingTimePt: s.castingTimePt,
           rangeTextPt: s.range.textPt,

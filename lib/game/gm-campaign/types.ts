@@ -1,3 +1,5 @@
+import type { DivineWordSpellId } from "@/lib/rules/spells/r4-divine-words";
+import type {R4GmFactsInput,R4PersistedHostFacts,R4CapturedOrigin} from "@/lib/rules/spells/r4-scene-facts";
 import type { BoardScenePreset } from "@/lib/minis/caravan-scenery";
 import type { MusicSessionPresetId } from "@/lib/audio/music-catalog";
 import type { DiceCustomization } from "@/lib/dice3d/styles";
@@ -43,6 +45,10 @@ import type {
   GmSceneTrap,
 } from "./prep";
 import type {
+  PublicPeerDelegationInviteView,
+  PublicPeerDelegationLeaseView,
+} from "./peer-delegation";
+import type {
   GmCampaignAbsencePolicy,
   GmMemberAbsencePreference,
   PublicPcControlLeaseView,
@@ -54,6 +60,11 @@ import type {
   GmPrestigeAlignmentExceptionSummary,
 } from "./prestige-alignment-exception";
 import type { GmSessionPresenceState } from "./presence";
+import type {
+  GmCampaignAbsenceRewardPolicy,
+  GmLateArrivalNotice,
+  PublicSessionParticipationView,
+} from "./session-participation";
 
 export const GM_CAMPAIGN_SCHEMA_VERSION = 1 as const;
 
@@ -125,6 +136,8 @@ export interface GmCampaignSettings {
   shopPolicy?: GmShopPolicySettings;
   /** Política de controle temporário de herói de jogador ausente (aditivo, fail-closed). */
   absenceControlPolicy?: GmCampaignAbsencePolicy;
+  /** Política de recompensas (XP/ouro/itens) para ausentes e chegadas tardias. Ausente = não configurada (exige confirmação antes de liquidar). */
+  absenceRewardPolicy?: GmCampaignAbsenceRewardPolicy;
   /** Modo de temporizador das rolagens interativas de jogadores (padrão 10s ou narrativo sem prazo). */
   rollTimerMode?: "timed-10s" | "narrative-no-deadline";
   /** Se verdadeiro, mascara CDs de resistências nas projeções dos jogadores em Mesa GM. */
@@ -255,6 +268,8 @@ export interface GmPendingCheckRequest {
   deadlineAtMs?: number | null;
   /** Origem opcional ("trap" para armadilhas de cena). */
   sourceKind?: "trap" | "gm-request";
+  /** Contexto de Procurar armadilhas confirmado pelo Mestre. Sem identidade de armadilha; servidor-only. */
+  trapSearch?: true;
 }
 
 export interface GmActiveHandout {
@@ -355,6 +370,15 @@ export interface GmEncounterRunData {
   outcomeNote?: string;
   clock?: GmRunClock;
   vision?: SessionVisionState;
+  /** Private, host-only R4 metadata; NEVER serialize through viewer projections. */
+  r4HostFacts?: R4PersistedHostFacts;
+  /** Private owner request; only the authenticated GM may decide. */
+  purgeRequest?: {requestId:string;actorId:string;ownerUserId:string;preparedEntryId:string;revision:number};
+  enlargeOwnerRequest?: {requestId:string;actorId:string;ownerUserId:string;operation:EnlargeOwnerOperation;revision:number};
+  r4CapturedOrigins?: readonly R4CapturedOrigin[];
+  /** Staged, server-only Enlarge pilot; never serialize these source receipts. */
+  enlargeSelfCapturedOrigins?: readonly import("@/lib/server/gm-campaign/enlarge-self-host-store").ArcaneEnlargeSelfCapturedOrigin[];
+  enlargeSelfPilotOptIn?: true;
 }
 
 export type GmEventVisibility = "public" | "actor-private" | "gm-secret";
@@ -492,6 +516,14 @@ export interface GmSessionSnapshotBase {
   pcTemporaryControlEnabled?: boolean;
   activePcControlLeases?: PublicPcControlLeaseView[];
   recentlyReclaimedNotices?: ReclaimedPcControlNotice[];
+  peerDelegation?: {
+    featureEnabled: boolean;
+    pendingInvites: PublicPeerDelegationInviteView[];
+    activeLeases: PublicPeerDelegationLeaseView[];
+  };
+  sessionParticipation?: PublicSessionParticipationView[];
+  /** Apenas GM: avisos de chegada tardia aguardando revisão/reinclusão. */
+  lateArrivalNotices?: GmLateArrivalNotice[];
   settings: GmCampaignSettings;
   members: Array<{
     userId: string;
@@ -503,6 +535,8 @@ export interface GmSessionSnapshotBase {
     vitals: HeroVitals | null;
     online: boolean;
     presenceState?: GmSessionPresenceState;
+    /** Decisão explícita de participação na sessão para o herói deste membro (separada da presença instantânea). */
+    participation?: PublicSessionParticipationView | null;
     /** Personalização de dados 3D do usuário (visível para toda a mesa). */
     diceStyle?: DiceCustomization | null;
     /** Exposto apenas ao próprio jogador (sua preferência) e ao Mestre; nunca vazado a terceiros. */
@@ -514,8 +548,28 @@ export interface GmSessionSnapshotBase {
   serverNowMs?: number;
 }
 
+/** Minimal pilot availability. No scene facts, target lists or private ledger. */
+export interface R4PlayerPilotView {
+  entries: {actorId:string;preparedEntryId:string;spellId:DivineWordSpellId;domainRestricted:boolean}[];
+  pending: boolean;
+}
+export interface R4GmPilotView {
+  status:"manual"|"confirmed"|"pending";
+  publicScene:boolean;
+  preparedWordIds?: readonly DivineWordSpellId[];
+  allowedWordIds?: readonly DivineWordSpellId[];
+  /** Only values independently canonical in combat, never inferred defaults. */
+  actors:{actorId:string;name:string;alignment?:string;hitDiceCount?:number;creatureType?:string}[];
+}
+export type EnlargeOwnerOperation={kind:"cast";preparedEntryId:"prep:cleric:1:dom:enlarge-person"}|{kind:"cancel"}|{kind:"dismiss";effectId:string};
 export interface PlayerSessionSnapshot extends GmSessionSnapshotBase {
   viewerRole: "player";
+  r4Pilot?:R4PlayerPilotView;
+  /** Owner-only attempt options; never lists observers or results. */
+  hideWardPilot?: { entries: { actorId:string; preparedEntryId:string }[] };
+  purgePilot?: {entries:{actorId:string;preparedEntryId:string}[];pending:boolean};
+  enlargeSelfPilot?: { entries: { actorId:string; preparedEntryId:string }[]; pending:boolean };
+  enlargeOwnerPilot?: {actorId:string;canRequestCast:boolean;canRequestCancel:boolean;dismissEffectIds:string[];requestPending:boolean};
   ownedArtifacts?: PlayerOwnedArtifactView[];
   artifactRevelations?: PlayerArtifactRevelationView[];
   /** Somente pares mínimos `{ prestigeClassId, allowedAlignment }` ativos para o herói do próprio jogador. */
@@ -542,6 +596,10 @@ export interface PlayerSessionSnapshot extends GmSessionSnapshotBase {
 
 export interface GmSessionSnapshot extends GmSessionSnapshotBase {
   viewerRole: "gm";
+  majorCloakPilotAvailable?: boolean;
+  r4Pilot?:R4GmPilotView;
+  purgeRequest?: {requestId:string;actorName:string;preparedEntryId:string};
+  enlargeOwnerRequest?: {requestId:string;actorName:string;operation:EnlargeOwnerOperation};
   privateNotes?: string;
   publishedEncounters: Array<{
     encounterId: string;
@@ -551,6 +609,12 @@ export interface GmSessionSnapshot extends GmSessionSnapshotBase {
     mapPresetId: string;
     mapRef: GmMapRef;
     unitCount: number;
+    effectiveDifficulty?: GmDifficultyAssessment;
+    fullRosterDifficulty?: GmDifficultyAssessment;
+    excludedHeroIds?: string[];
+    excludedHeroNames?: string[];
+    coveredHeroIds?: string[];
+    coveredHeroNames?: string[];
   }>;
   customMaps?: Array<{
     id: string;
@@ -732,14 +796,32 @@ export type GmSessionCommand =
   | {
       type: "start_encounter";
       revisionId: string;
+      /** Opt-in explícito do Mestre para piloto sem rollover diário. */
+      majorCloakPilot?: boolean;
       fromCurrentScene?: boolean;
       seed?: number;
+      /** Obrigatório quando há heróis excluídos da sessão: confirma o conjunto exato que ficará de fora desta luta. */
+      confirmExcludedHeroIds?: string[];
     }
   | { type: "combat_action"; action: CombatAction }
   | { type: "ai_step_action"; actorId?: string }
   | { type: "ai_play_unit_turn"; actorId?: string }
   | { type: "set_unit_control"; combatantId: string; control: GmUnitControl }
   | { type: "gm_intervene"; intervention: GmIntervention }
+  | { type: "gm_set_r4_scene_facts"; facts:R4GmFactsInput }
+  | { type:"enlarge_self_request";actorId:string;operation:EnlargeOwnerOperation }
+  | { type:"enlarge_self_decide";requestId:string;approve:boolean }
+  | { type:"purge_request";actorId:string;preparedEntryId:string }
+  | { type:"purge_decide";requestId:string;approve:boolean }
+  | { type:"hide_from_undead_cast_self";actorId:string;preparedEntryId:string }
+  /** Staged internal commands. Intentionally absent from HTTP sessionCommandEnvelopeSchema. */
+  | { type:"gm_enlarge_self_opt_in";enabled:boolean }
+  | { type:"enlarge_self_cast_prepared";actorId:string;preparedEntryId:string;selfConsent:true }
+  | { type:"enlarge_self_cancel";actorId:string }
+  | { type:"enlarge_self_dismiss";actorId:string;effectId:string }
+  | { type:"r4_cast_prepared";actorId:string;preparedEntryId:string;spellId:DivineWordSpellId }
+  | { type:"r4_cancel_cast" }
+  | { type:"gm_disable_r4_pilot" }
   | { type: "roll_check"; check: GmAdHocCheckInput }
   | { type: "pause_session"; reason?: string }
   | { type: "resume_session" }
@@ -858,6 +940,7 @@ export type GmSessionCommand =
       mode: "save" | "skill";
       saveType?: SaveType;
       skillId?: string;
+      trapSearch?: true;
       dc: number;
       showDcToPlayers?: boolean;
       failDamage?: number;

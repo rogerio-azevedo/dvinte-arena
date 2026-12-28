@@ -125,7 +125,7 @@ export function MapRefPicker({
           value={selectValue}
           disabled={disabled}
           onChange={(e) => handleSelect(e.target.value)}
-          className={`rounded-lg border border-[#3a2a1c] bg-[#140f0c] text-[#f3e6d0] ${
+          className={`w-full min-w-0 max-w-full rounded-lg border border-[#3a2a1c] bg-[#140f0c] text-[#f3e6d0] ${
             compact ? "px-2 py-1.5 text-xs" : "px-2.5 py-2 text-xs sm:text-sm"
           }`}
         >

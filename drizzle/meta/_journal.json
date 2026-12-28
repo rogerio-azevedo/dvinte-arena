@@ -236,36 +236,50 @@
     {
       "idx": 33,
       "version": "7",
-      "when": 1798342179244,
-      "tag": "0033_mcp_grimoire_anyspell_mesa",
+      "when": 1798383648346,
+      "tag": "0033_gm_session_participation_absence",
       "breakpoints": true
     },
     {
       "idx": 34,
       "version": "7",
-      "when": 1798353671748,
-      "tag": "0034_gm_wizard_downtime",
+      "when": 1798397812436,
+      "tag": "0034_gm_peer_delegation",
       "breakpoints": true
     },
     {
       "idx": 35,
       "version": "7",
-      "when": 1798354174745,
-      "tag": "0035_gm_wizard_spellbook",
+      "when": 1798397813436,
+      "tag": "0035_mcp_grimoire_anyspell_mesa",
       "breakpoints": true
     },
     {
       "idx": 36,
       "version": "7",
-      "when": 1798354778785,
-      "tag": "0036_gm_wizard_resource_hold_guard",
+      "when": 1798397814436,
+      "tag": "0036_gm_wizard_downtime",
       "breakpoints": true
     },
     {
       "idx": 37,
       "version": "7",
-      "when": 1798378800000,
-      "tag": "0037_gm_wizard_inscription",
+      "when": 1798397815436,
+      "tag": "0037_gm_wizard_spellbook",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798397816436,
+      "tag": "0038_gm_wizard_resource_hold_guard",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798397817436,
+      "tag": "0039_gm_wizard_inscription",
       "breakpoints": true
     }
   ]

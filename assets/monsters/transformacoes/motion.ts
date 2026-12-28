@@ -246,7 +246,7 @@ export function animate(rig: Rig, token: MonsterToken) {
     Attack: timing,
     Claw_Left: timing,
     Bite: timing,
-    ...(troll ? { Rend: timing } : { Tail: timing, Rake: timing }),
+    ...(troll ? (token.id === "war-troll" ? {} : { Rend: timing }) : { Tail: timing, Rake: timing }),
     Hit: troll ? 0.597 : 0.42,
     Death: troll ? 1.53 : 1.27,
   };

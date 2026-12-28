@@ -1,3 +1,4 @@
+import {hasConditionClock,noteUntrackedConditionOverlap} from "./condition-clock";
 import { absorbTemporaryHp, clearTemporaryHp, reconcileTemporaryHpSources } from "./temporary-hp";
 import { bypassesDrClause, resolveHighestApplicableDr } from "./ability-damage";
 import { consumeActiveEffectDrAbsorption, hasFreedomOfMovement } from "./spells/p1a-rules";
@@ -7,7 +8,7 @@ export function hasCondition(c: Combatant, condition: Condition): boolean {
   return c.conditions.includes(condition);
 }
 
-export function addCondition(c: Combatant, condition: Condition): void {
+export function addCondition(c: Combatant, condition: Condition, fromTimedEffect=false): void {
   if (hasFreedomOfMovement(c) && (condition === "paralyzed" || condition === "entangled")) {
     return;
   }
@@ -20,11 +21,19 @@ export function addCondition(c: Combatant, condition: Condition): void {
   ) {
     return;
   }
+  // A timed Ray can be suppressed in an Antimagic Field, so the visible
+  // condition may be absent while its anchor still exists. Preserve any new
+  // independent claim even during suppression.
+  const suppressedRayClaim=(condition==="fatigued"||condition==="exhausted")&&
+    (c.activeEffects??[]).some(e=>e.effectSpecId==="spell:ray-of-exhaustion"&&e.conditionClock&&e.conditions.includes(condition));
+  if(!fromTimedEffect&&(c.conditions.includes(condition)||suppressedRayClaim))noteUntrackedConditionOverlap(c,condition);
   if (!c.conditions.includes(condition)) c.conditions.push(condition);
 }
 
 export function removeCondition(c: Combatant, condition: Condition): void {
   c.conditions = c.conditions.filter((item) => item !== condition);
+  for(const e of c.activeEffects??[])if(e.untrackedConditionClaims?.includes(condition))
+    e.untrackedConditionClaims=e.untrackedConditionClaims.filter(c=>c!==condition);
 }
 
 export function isHelpless(
@@ -294,11 +303,13 @@ export function isOutOfFight(c: Combatant): boolean {
 }
 
 export function canAct(c: Combatant): boolean {
+  if(c.sizeGrowthRepairRequired)return false;
   return (
     !isOutOfFight(c) &&
     !hasCondition(c, "dazed") &&
     !hasCondition(c, "stunned") &&
     !hasCondition(c, "rebuked") &&
+    !hasCondition(c, "laughing") &&
     !(hasCondition(c, "paralyzed") && !hasFreedomOfMovement(c)) &&
     !hasCondition(c, "petrified")
   );
@@ -306,9 +317,17 @@ export function canAct(c: Combatant): boolean {
 
 export function applyActiveEffect(c: Combatant, effect: ActiveEffect): void {
   const existing = c.activeEffects ?? [];
+  // Anchored casts are independent occurrences, never collapse into an ordinary
+  // effect of the same spec/source. Same id is an idempotent receipt/replay.
+  if((hasConditionClock(effect)||effect.effectSpecId==="spell:spell-jump")&&existing.some(e=>e.id===effect.id))return;
+  const rawClaims=existing.flatMap(e=>e.untrackedConditionClaims??[]).filter(c=>effect.conditions.includes(c));
+  if(rawClaims.length)effect={...effect,untrackedConditionClaims:[...new Set([...(effect.untrackedConditionClaims??[]),...rawClaims])]};
   // Atualiza efeito equivalente (mesmo specId + origem) mantendo a maior duração restante.
   const idx = existing.findIndex(
     (item) =>
+      // Salto conserva suas ocorrencias: apenas o maior bonus vigente se aplica.
+      effect.effectSpecId !== "spell:spell-jump" &&
+      !hasConditionClock(item)&&!hasConditionClock(effect)&&
       item.effectSpecId === effect.effectSpecId &&
       (item.sourceActorId ?? "") === (effect.sourceActorId ?? ""),
   );
@@ -337,7 +356,7 @@ export function applyActiveEffect(c: Combatant, effect: ActiveEffect): void {
     c.activeEffects = [...existing, effect];
   }
   for (const cond of effect.conditions) {
-    addCondition(c, cond);
+    addCondition(c, cond, true);
   }
 }
 
@@ -351,7 +370,7 @@ export function tickActiveEffects(c: Combatant): ActiveEffect[] {
   const kept: ActiveEffect[] = [];
   const expired: ActiveEffect[] = [];
   for (const eff of effects) {
-    if (eff.remainingRounds === undefined || eff.remainingRounds === null) {
+    if (hasConditionClock(eff)||eff.remainingRounds === undefined || eff.remainingRounds === null) {
       kept.push(eff);
       continue;
     }
@@ -371,9 +390,10 @@ export function tickActiveEffects(c: Combatant): ActiveEffect[] {
     for (const eff of kept) {
       for (const cond of eff.conditions) stillHeld.add(cond);
     }
+    const rawClaims=new Set(expired.flatMap(e=>e.untrackedConditionClaims??[]));
     for (const eff of expired) {
       for (const cond of eff.conditions) {
-        if (!stillHeld.has(cond)) removeCondition(c, cond);
+        if (!stillHeld.has(cond)&&!rawClaims.has(cond)) removeCondition(c, cond);
       }
     }
   }
@@ -389,6 +409,9 @@ export interface DamageOptions {
   damageType?: AttackProfile["damageType"];
   /** Material especial da arma (ferro frio, adamante, prata). */
   material?: WeaponMaterial;
+  /** Modalidade de ataque (usado por Proteção contra Flechas: RD 10/mágico apenas para `ranged`). */
+  attackKind?: AttackProfile["kind"];
+  weaponAlignmentTags?: readonly ("good"|"evil"|"lawful"|"chaotic")[];
 }
 
 const DR_BYPASS_PT: Record<string, string> = {

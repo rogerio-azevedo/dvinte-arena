@@ -1,6 +1,7 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { character, heroCompanion } from "@/lib/db/schema";
+import { cloneCompanionEquipmentState } from "@/lib/rules/companion-equipment";
 import {
   computeAnimalCompanionSheet,
   isCompanionOfficiallyDead,
@@ -65,6 +66,7 @@ export async function GET(request?: Request) {
           feats: [...(cfg.feats ?? [])],
           skillRanks: { ...(cfg.skillRanks ?? {}) },
           ...(cfg.bardingArmorId !== undefined ? { bardingArmorId: cfg.bardingArmorId } : {}),
+          ...(cfg.equipment ? { equipment: cloneCompanionEquipmentState(cfg.equipment) } : {}),
           ...(cfg.allowedGearNotes ? { allowedGearNotes: [...cfg.allowedGearNotes] } : {}),
           ...(cfg.legacyAudit ? { legacyAudit: structuredClone(cfg.legacyAudit) } : {}),
           vitals: structuredClone(row.vitals),

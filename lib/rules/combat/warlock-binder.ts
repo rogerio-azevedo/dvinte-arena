@@ -70,10 +70,14 @@ function checkInvocationConcealment(
   hooks: WarlockCombatHooks,
 ): boolean {
   const externalConcealment = hooks.getConcealmentPercent?.(actor, target, state) ?? 0;
-  const p2Concealment = computeP2SpellConcealment(state, actor, target);
+  const p2Concealment = computeP2SpellConcealment(state, actor, target, {
+    isRangedAttackRoll: ranged,
+  });
   const concealment = Math.max(externalConcealment, p2Concealment.percent);
   if (concealment <= 0) return true;
-  if (ranged && hasFeat(actor, "improved-precise-shot") && concealment < 50) return true;
+  const isAbjurationMissChance =
+    Boolean(p2Concealment.fromAbjuration) && p2Concealment.percent >= externalConcealment;
+  if (!isAbjurationMissChance && ranged && hasFeat(actor, "improved-precise-shot") && concealment < 50) return true;
   const pctRoll = rollDie(rng, 100);
   const missed = pctRoll <= concealment;
   const desc =

@@ -183,12 +183,14 @@ export function GmSessionControlPanel({
   const [selectedRevId, setSelectedRevId] = useState(
     snapshot.publishedEncounters[0]?.revisionId ?? "",
   );
+  const [confirmedExclusionKey, setConfirmedExclusionKey] = useState("");
   const [draftMapRef, setDraftMapRef] = useState<GmMapRef | null>(null);
   const effectiveMapRef = draftMapRef ?? snapshot.scene.mapRef;
   const mapRefChanged =
     draftMapRef !== null &&
     JSON.stringify(draftMapRef) !== JSON.stringify(snapshot.scene.mapRef);
   const [fromScene, setFromScene] = useState(true);
+  const [majorCloakPilot,setMajorCloakPilot]=useState(false);
   const [finishOutcome, setFinishOutcome] = useState<GmEncounterOutcome>("party_won");
   const [finishNote, setFinishNote] = useState("");
 
@@ -225,6 +227,9 @@ export function GmSessionControlPanel({
   const [checkVisibility, setCheckVisibility] = useState<"public" | "gm-secret">("public");
   const [requestTargetScope, setRequestTargetScope] = useState<"all" | "single">("all");
   const [requestShowDc, setRequestShowDc] = useState(false);
+  const [requestTrapSearch,setRequestTrapSearch]=useState(false);
+  const canRequestTrapSearch=checkMode==="skill"&&skillId==="search"&&requestTargetScope==="single"&&snapshot.phase==="scene"&&!snapshot.encounter&&snapshot.scene.sceneMode!=="theater";
+  const trapSearchRequest=canRequestTrapSearch&&requestTrapSearch;
 
   // Handout / Retrato de NPC state
   const [selectedHandoutId, setSelectedHandoutId] = useState("");
@@ -661,48 +666,130 @@ export function GmSessionControlPanel({
                   <p className="text-[11px] text-[#8f7b65]">
                     Publique um encontro na aba <strong>Encontros & Ensaio</strong> da campanha para iniciar iniciativa aqui.
                   </p>
-                ) : (
-                  <>
-                    <select
-                      value={selectedRevId || snapshot.publishedEncounters[0]!.revisionId}
-                      onChange={(e) => setSelectedRevId(e.target.value)}
-                      className="w-full rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
-                    >
-                      {snapshot.publishedEncounters.map((enc) => (
-                        <option key={enc.revisionId} value={enc.revisionId}>
-                          {enc.title} (v{enc.revisionNumber} · {enc.unitCount} un.)
-                        </option>
-                      ))}
-                    </select>
-                    {snapshot.scene.sceneMode !== "theater" && (
-                      <label className="flex items-center gap-2 text-[11px] text-[#d6c3a9]">
-                        <input
-                          type="checkbox"
-                          checked={fromScene}
-                          onChange={(e) => setFromScene(e.target.checked)}
-                          className="accent-[#c45c26]"
-                        />
-                        Transicionar direto da cena atual (preserva posições e dormindo → caído)
-                      </label>
-                    )}
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void onSend({
-                          type: "start_encounter",
-                          revisionId:
-                            selectedRevId || snapshot.publishedEncounters[0]!.revisionId,
-                          fromCurrentScene:
-                            snapshot.scene.sceneMode === "theater" ? false : fromScene,
-                        })
-                      }
-                      className="w-full rounded-lg bg-[#c45c26] px-3 py-2 text-xs font-semibold text-white hover:bg-[#d9692f] disabled:opacity-50"
-                    >
-                      Rolar Iniciativa e Começar Combate
-                    </button>
-                  </>
-                )}
+                ) : (() => {
+                  const activeRevId =
+                    selectedRevId || snapshot.publishedEncounters[0]!.revisionId;
+                  const selectedEnc =
+                    snapshot.publishedEncounters.find((e) => e.revisionId === activeRevId) ??
+                    snapshot.publishedEncounters[0]!;
+                  const excludedIds = selectedEnc.excludedHeroIds ?? [];
+                  const excludedNames = selectedEnc.excludedHeroNames ?? [];
+                  const coveredNames = selectedEnc.coveredHeroNames ?? [];
+                  const effDiff = selectedEnc.effectiveDifficulty;
+                  const fullDiff = selectedEnc.fullRosterDifficulty;
+                  const exclusionKey = `${selectedEnc.revisionId}:${[...excludedIds].sort().join(",")}`;
+                  const needsExclusionConfirm = excludedIds.length > 0;
+                  const exclusionConfirmed =
+                    !needsExclusionConfirm || confirmedExclusionKey === exclusionKey;
+                  const noEffectiveHeroes = effDiff !== undefined && effDiff.partyCount === 0;
+
+                  return (
+                    <>
+                      <select
+                        value={activeRevId}
+                        onChange={(e) => setSelectedRevId(e.target.value)}
+                        className="w-full rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
+                      >
+                        {snapshot.publishedEncounters.map((enc) => (
+                          <option key={enc.revisionId} value={enc.revisionId}>
+                            {enc.title} (v{enc.revisionNumber} · {enc.unitCount} un.)
+                          </option>
+                        ))}
+                      </select>
+
+                      {effDiff && (
+                        <div className="space-y-1 rounded-lg border border-[#3a2a1c] bg-[#140f0c] p-2.5 text-[11px]">
+                          <div className="flex flex-wrap items-center justify-between gap-1">
+                            <span className="font-medium text-[#d4a054]">
+                              Formação efetiva: {effDiff.partyCount} herói(s)
+                              {fullDiff && fullDiff.partyCount !== effDiff.partyCount
+                                ? ` (de ${fullDiff.partyCount} no roster)`
+                                : ""}
+                            </span>
+                            <span className="rounded-full border border-[#d4a054]/50 bg-[#261a12] px-2 py-0.5 text-[10px] font-semibold text-[#f0c36a]">
+                              {effDiff.ratingLabel}
+                              {effDiff.visibleEl !== null ? ` · NE ${effDiff.visibleEl}` : ""}
+                            </span>
+                          </div>
+                          {fullDiff &&
+                            excludedIds.length > 0 &&
+                            (fullDiff.rating !== effDiff.rating ||
+                              fullDiff.elDelta !== effDiff.elDelta) && (
+                              <p className="text-[10px] text-amber-200">
+                                Com grupo completo: <strong>{fullDiff.ratingLabel}</strong> → Sem{" "}
+                                {excludedNames.join(", ")}: <strong>{effDiff.ratingLabel}</strong>.
+                              </p>
+                            )}
+                          {coveredNames.length > 0 && (
+                            <p className="text-[10px] text-sky-200">
+                              Cobertura autorizada neste encontro: {coveredNames.join(", ")}.
+                            </p>
+                          )}
+                          {effDiff.warnings.slice(0, 2).map((w) => (
+                            <p key={w.code} className="text-[10px] text-[#b9a48a]">
+                              • {w.message}
+                            </p>
+                          ))}
+                        </div>
+                      )}
+
+                      {needsExclusionConfirm && (
+                        <label className="flex items-start gap-2 rounded-lg border border-amber-700/60 bg-amber-950/30 p-2 text-[11px] text-amber-100">
+                          <input
+                            type="checkbox"
+                            checked={confirmedExclusionKey === exclusionKey}
+                            onChange={(e) =>
+                              setConfirmedExclusionKey(e.target.checked ? exclusionKey : "")
+                            }
+                            className="mt-0.5 accent-[#c45c26]"
+                          />
+                          <span>
+                            Confirmo iniciar esta luta sem{" "}
+                            <strong>{excludedNames.join(", ")}</strong> (ficha, PV e recursos
+                            preservados no roster).
+                          </span>
+                        </label>
+                      )}
+
+                      {snapshot.scene.sceneMode !== "theater" && (
+                        <label className="flex items-center gap-2 text-[11px] text-[#d6c3a9]">
+                          <input
+                            type="checkbox"
+                            checked={fromScene}
+                            onChange={(e) => setFromScene(e.target.checked)}
+                            className="accent-[#c45c26]"
+                          />
+                          Transicionar direto da cena atual (preserva posições e dormindo → caído)
+                        </label>
+                      )}
+                      {snapshot.majorCloakPilotAvailable&&<label className="flex items-start gap-2 text-xs text-violet-200">
+                        <input type="checkbox" checked={majorCloakPilot} onChange={e=>setMajorCloakPilot(e.target.checked)}/>
+                        Manto do Deslocamento Maior: piloto do dono, 15 rodadas por instância sem recarga automática.
+                      </label>}
+                      <button
+                        type="button"
+                        disabled={busy || !exclusionConfirmed || noEffectiveHeroes}
+                        onClick={() =>
+                          void onSend({
+                            type: "start_encounter",
+                            revisionId: selectedEnc.revisionId,
+                            ...(snapshot.majorCloakPilotAvailable&&majorCloakPilot?{majorCloakPilot:true}:{}),
+                            fromCurrentScene:
+                              snapshot.scene.sceneMode === "theater" ? false : fromScene,
+                            ...(excludedIds.length > 0
+                              ? { confirmExcludedHeroIds: excludedIds }
+                              : {}),
+                          })
+                        }
+                        className="w-full rounded-lg bg-[#c45c26] px-3 py-2 text-xs font-semibold text-white hover:bg-[#d9692f] disabled:opacity-50"
+                      >
+                        {noEffectiveHeroes
+                          ? "Sem heróis na formação efetiva"
+                          : "Rolar Iniciativa e Começar Combate"}
+                      </button>
+                    </>
+                  );
+                })()}
               </div>
             </>
           )}
@@ -1491,13 +1578,18 @@ export function GmSessionControlPanel({
                 <label className="flex items-center gap-1.5 text-[11px] text-[#b9a48a]">
                   <input
                     type="checkbox"
-                    checked={requestShowDc}
+                    checked={!trapSearchRequest&&requestShowDc}
+                    disabled={trapSearchRequest}
                     onChange={(e) => setRequestShowDc(e.target.checked)}
                     className="accent-[#c45c26]"
                   />
                   Mostrar CD
                 </label>
               </div>
+              {canRequestTrapSearch&&<label className="flex gap-2 text-[11px] text-[#b9a48a]">
+                <input type="checkbox" checked={trapSearchRequest} onChange={e=>setRequestTrapSearch(e.target.checked)} className="accent-[#c45c26]"/>
+                Procurar armadilhas (o Mestre confirma o contexto; CD e resultado ficam secretos). Aplica Encontrar Armadilhas se vigente.
+              </label>}
               <button
                 type="button"
                 disabled={
@@ -1505,19 +1597,21 @@ export function GmSessionControlPanel({
                   (requestTargetScope === "single" &&
                     !partyMembersWithHero.some((m) => m.heroId === effectiveCheckTarget))
                 }
-                onClick={() =>
+                onClick={() => {
                   void onSend({
                     type: "gm_request_check",
                     mode: checkMode,
                     ...(checkMode === "save" ? { saveType } : { skillId }),
                     dc: checkDc,
-                    showDcToPlayers: requestShowDc,
+                    showDcToPlayers: trapSearchRequest?false:requestShowDc,
+                    ...(trapSearchRequest?{trapSearch:true as const}:{}),
                     ...(checkMode === "save" && failDamage > 0 ? { failDamage } : {}),
-                    label: checkLabel.trim() || (checkMode === "save" ? "Resistência" : "Perícia"),
+                    label: trapSearchRequest?"Procurar armadilhas":checkLabel.trim() || (checkMode === "save" ? "Resistência" : "Perícia"),
                     targetHeroIds:
                       requestTargetScope === "all" ? "all" : [effectiveCheckTarget],
-                  })
-                }
+                  });
+                  setRequestTrapSearch(false);
+                }}
                 className="w-full rounded-lg border border-[#d4a054]/60 bg-[#2a1d12] px-3 py-2 text-xs font-semibold text-[#f0c36a] hover:bg-[#3a2818] disabled:opacity-50"
               >
                 Enviar pedido de teste à mesa

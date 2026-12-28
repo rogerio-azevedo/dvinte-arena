@@ -7,7 +7,7 @@ import {composeScroll} from "@/lib/data/compendium/compose";
 import {findCompendiumEntry} from "@/lib/data/compendium/query";
 import {db} from "@/lib/db/client";
 import {
- arena,arenaParticipant,gmCampaign,gmCopilotCombatDelegation,gmEncounterRun,gmHero,gmMember,gmPcControlLease,gmSession,
+ arena,arenaParticipant,gmCampaign,gmCopilotCombatDelegation,gmEncounterRun,gmHero,gmMember,gmPcControlLease,gmPeerDelegationLease,gmSession,
  gmWizardBookApproval,gmWizardBookReconciliation,gmWizardDowntimeWindow,gmWizardInscriptionApproval,gmWizardInscriptionCommit,
  gmWizardInscriptionQuote,gmWizardScrollApproval,gmWizardScrollAttestation,gmWizardSpellbookLedger,lobby,lobbyPlayer,
  type SpellbookReconciliationReceipt,
@@ -65,8 +65,9 @@ async function requireIdle(tx:Tx,c:Context){
  const [activeArena]=await tx.select({id:arena.id}).from(arenaParticipant).innerJoin(arena,eq(arena.id,arenaParticipant.arenaId)).where(and(eq(arenaParticipant.sourceCampaignId,campaignId),eq(arenaParticipant.sourceGmHeroId,heroId),eq(arena.status,"active"))).limit(1);
  const [activeLobby]=await tx.select({id:lobby.id}).from(lobbyPlayer).innerJoin(lobby,eq(lobby.id,lobbyPlayer.lobbyId)).where(and(eq(lobbyPlayer.gmCampaignId,campaignId),eq(lobbyPlayer.gmHeroId,heroId),inArray(lobby.status,["open","running"]))).limit(1);
  const [lease]=await tx.select({id:gmPcControlLease.id}).from(gmPcControlLease).where(and(eq(gmPcControlLease.campaignId,campaignId),eq(gmPcControlLease.gmHeroId,heroId),eq(gmPcControlLease.status,"active"),gt(gmPcControlLease.expiresAt,new Date()))).limit(1);
+ const [peerLease]=await tx.select({id:gmPeerDelegationLease.id}).from(gmPeerDelegationLease).where(and(eq(gmPeerDelegationLease.campaignId,campaignId),eq(gmPeerDelegationLease.gmHeroId,heroId),eq(gmPeerDelegationLease.status,"active"),isNull(gmPeerDelegationLease.revokedAt),gt(gmPeerDelegationLease.expiresAt,new Date()))).limit(1);
  const [delegation]=await tx.select({id:gmCopilotCombatDelegation.id}).from(gmCopilotCombatDelegation).where(and(eq(gmCopilotCombatDelegation.campaignId,campaignId),inArray(gmCopilotCombatDelegation.status,["active","paused_for_gm"]),gt(gmCopilotCombatDelegation.expiresAt,new Date()))).limit(1);
- if(session||run||window||activeArena||activeLobby||lease||delegation)return deny();
+ if(session||run||window||activeArena||activeLobby||lease||peerLease||delegation)return deny();
 }
 async function lockedLedger(tx:Tx,heroId:string){
  const [row]=await tx.select().from(gmWizardSpellbookLedger).where(eq(gmWizardSpellbookLedger.heroId,heroId)).for("update");return row??null;

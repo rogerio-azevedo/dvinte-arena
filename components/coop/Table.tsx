@@ -377,14 +377,6 @@ export function Table({ id }: { id: string }) {
   if (state && combat && !group)
     return (
       <>
-        {state.grimoireSyncPreview?.combatNoticePt && combat.status === "active" && (
-          <div
-            role="status"
-            className="fixed left-1/2 top-14 z-50 max-w-xl -translate-x-1/2 rounded-full border border-sky-500/45 bg-[#121922]/95 px-4 py-1.5 text-center text-[11px] text-sky-100 shadow-xl backdrop-blur-sm"
-          >
-            📖 {state.grimoireSyncPreview.combatNoticePt}
-          </div>
-        )}
         {message && (
           <div
             role="alert"
@@ -414,6 +406,7 @@ export function Table({ id }: { id: string }) {
           play={play}
           admin={admin}
           busy={busy || offline}
+          onlineUserIds={pulse?.online}
           presentationEpoch={presentationEpoch}
           onRefresh={() => void refresh()}
           exit={() => show(true)}
@@ -634,6 +627,7 @@ export function Table({ id }: { id: string }) {
                 admin={admin}
                 play={play}
                 busy={busy || offline}
+                onlineUserIds={pulse?.online}
                 onRefresh={() => void refresh()}
               />
             )}

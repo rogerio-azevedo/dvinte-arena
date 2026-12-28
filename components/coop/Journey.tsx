@@ -4,10 +4,14 @@ import { useMemo, useState } from "react";
 import { ArenaClient } from "@/components/ArenaClient";
 import type { DiceCustomization } from "@/lib/dice3d/styles";
 import { CampaignVictoryNotice } from "@/components/campaign/CampaignEndOverlay";
+import { CombatGrimoireNoticeBanner } from "@/components/campaign/CombatGrimoireNoticeBanner";
 import { CampaignExploration } from "@/components/campaign/CampaignExploration";
 import { CampaignWorldMap } from "@/components/campaign/CampaignWorldMap";
 import { ChapterPathGraph } from "@/components/campaign/ChapterPathGraph";
-import { PartyResourcesPanel } from "@/components/campaign/PartyResourcesPanel";
+import {
+  PartyResourcesPanel,
+  type PartyCompanionReturnActions,
+} from "@/components/campaign/PartyResourcesPanel";
 import { PostCombatBar } from "@/components/campaign/PostCombatBar";
 import {
   buildPostCombatLiveCue,
@@ -43,8 +47,83 @@ type Props = {
   admin: boolean;
   play: Play;
   busy: boolean;
+  onlineUserIds?: readonly string[];
   onRefresh?: () => void | Promise<void>;
 };
+
+export function buildCoopCompanionReturnActions(
+  state: TableState,
+  play: Play,
+  onlineUserIds?: readonly string[],
+): PartyCompanionReturnActions {
+  const onlineOtherUserIds = (onlineUserIds ?? []).filter((uid) => uid !== state.you);
+  return {
+    currentUserId: state.you,
+    onlineOtherUserIds,
+    onValidateLegacyDeath: (payload) => {
+      if (!payload.explicitUserConfirmed) return;
+      void play({
+        type: "companion-return-validate-legacy",
+        companionId: payload.companionId,
+        deathAtElapsedSeconds: payload.deathAtElapsedSeconds,
+        deathCause: payload.deathCause,
+        bodyState: payload.bodyState,
+        explicitUserConfirmed: true,
+        ...(payload.notePt ? { notePt: payload.notePt } : {}),
+      });
+    },
+    onCastClericResurrection: (payload) =>
+      void play({
+        type: "companion-return-cleric-resurrect",
+        companionId: payload.companionId,
+        casterHeroId: payload.casterHeroId,
+        spellId: payload.spellId,
+        ...(payload.selectedSource ? { selectedSource: payload.selectedSource } : {}),
+      }),
+    onGrantCoopConsent: (companionId, spellId) =>
+      void play({
+        type: "companion-return-coop-consent",
+        companionId,
+        spellId,
+      }),
+    onMarkCoopClockReady: (companionId, actionKind) =>
+      void play({
+        type: "companion-return-coop-ready",
+        companionId,
+        actionKind,
+      }),
+    onExecuteTempleService: (payload) =>
+      void play({
+        type: "companion-return-temple-service",
+        companionId: payload.companionId,
+        serviceKind: payload.serviceKind,
+        paymentMode: payload.paymentMode,
+      }),
+    onBuySanctuaryDiamond: (payload) =>
+      void play({
+        type: "companion-return-buy-diamond",
+        buyerHeroId: payload.buyerHeroId,
+        diamondItemId: payload.diamondItemId,
+        quantity: payload.quantity,
+      }),
+    onExecuteDruidRitual: (payload) => {
+      if (!payload.confirmedSeparateNewAnimal) return;
+      void play({
+        type: "companion-return-druid-ritual",
+        companionId: payload.companionId,
+        ownerHeroId: payload.ownerHeroId,
+        newSpeciesId: payload.newSpeciesId,
+        newName: payload.newName,
+        knownTricks: payload.knownTricks,
+        bonusTricks: payload.bonusTricks,
+        confirmedSeparateNewAnimal: true,
+        ...(payload.confirmedDuplicateNameIsNewAnimal
+          ? { confirmedDuplicateNameIsNewAnimal: true }
+          : {}),
+      });
+    },
+  };
+}
 type StoryView = {
   eyebrow: string;
   title: string;
@@ -235,7 +314,7 @@ function StoryMedia({
   return null;
 }
 
-export function Journey({ state, admin, play, busy, onRefresh }: Props) {
+export function Journey({ state, admin, play, busy, onlineUserIds, onRefresh }: Props) {
   const { chapter, stage, progress } = scene(state);
   const [showMap, setShowMap] = useState(false);
   const next = getNextChapter(chapter.id);
@@ -252,6 +331,10 @@ export function Journey({ state, admin, play, busy, onRefresh }: Props) {
     revision: state.revision,
     party: state.party,
   };
+  const companionReturnActions = useMemo(
+    () => buildCoopCompanionReturnActions(state, play, onlineUserIds),
+    [state, play, onlineUserIds],
+  );
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -317,6 +400,7 @@ export function Journey({ state, admin, play, busy, onRefresh }: Props) {
             controlledHeroId={state.party.find((h) => h.ownerId === state.you)?.id ?? null}
             busy={busy}
             onPrepareAction={(action) => void play({ type: "prepare-action", action })}
+            companionReturnActions={companionReturnActions}
             grimoireSyncPreviews={
               state.grimoireSyncPreview
                 ? { [state.grimoireSyncPreview.heroId]: state.grimoireSyncPreview }
@@ -441,12 +525,17 @@ export function Battle({
   admin,
   play,
   busy,
+  onlineUserIds,
   presentationEpoch = 0,
   onRefresh,
   exit,
 }: Props & { presentationEpoch?: number; onRefresh?: () => void | Promise<void>; exit: () => void }) {
   const { chapter, stage, progress } = scene(state);
   const [presenting, setPresenting] = useState(false);
+  const companionReturnActions = useMemo(
+    () => buildCoopCompanionReturnActions(state, play, onlineUserIds),
+    [state, play, onlineUserIds],
+  );
   const combat = progress.activeCombat!;
   const initiativePending = isInitiativePending(combat);
   const encounter =
@@ -596,6 +685,7 @@ export function Battle({
                   }
                   controlledHeroId={myHero.id}
                   onPrepareAction={(action) => void play({ type: "prepare-action", action })}
+                  companionReturnActions={companionReturnActions}
                   onOpenCamp={
                     admin && getDynamicCampEligibility(fullSaveForExplore).allowed
                       ? () => void play({ type: "dcamp-open" })
@@ -665,6 +755,7 @@ export function Battle({
                 ? (action) => void play({ type: "prepare-action", action })
                 : undefined
             }
+            companionReturnActions={!isExploringPostCombat ? companionReturnActions : undefined}
             controlledHeroId={myHero?.id ?? null}
             onOpenCamp={
               !isExploringPostCombat &&
@@ -681,8 +772,8 @@ export function Battle({
             aria-live={isMimicActive ? "polite" : undefined}
             className={
               isMimicActive
-                ? "rounded-xl border border-[#e08a7a]/60 bg-[#26120e]/92 px-4 py-1 text-sm text-[#ffe8df]"
-                : "rounded-xl bg-black/80 px-4 py-1 text-sm text-amber-100"
+                ? "max-w-full break-words rounded-xl border border-[#e08a7a]/60 bg-[#26120e]/92 px-4 py-1 text-center text-sm text-[#ffe8df] sm:max-w-[min(100%,36rem)]"
+                : "max-w-full break-words rounded-xl bg-black/80 px-4 py-1 text-center text-sm text-amber-100 sm:max-w-[min(100%,36rem)]"
             }
           >
             {isMimicActive ? "Emboscada · Mímico do Cofre · " : ""}
@@ -698,6 +789,14 @@ export function Battle({
             · rev. {state.revision}
           </div>
         )
+      }
+      topNotice={
+        combat.status === "active" && state.grimoireSyncPreview?.combatNoticePt ? (
+          <CombatGrimoireNoticeBanner
+            notices={[state.grimoireSyncPreview.combatNoticePt]}
+            scopeKey={`${state.session?.id ?? "coop"}:${state.progress.checkpoint?.encounterId ?? "ch1"}:${state.progress.checkpoint?.attempt ?? 1}:${combat.seed}`}
+          />
+        ) : undefined
       }
       renderEndOverlay={({ presenting: overlayPresenting }) =>
         overlayPresenting || combat.status === "active" || won ? null : (

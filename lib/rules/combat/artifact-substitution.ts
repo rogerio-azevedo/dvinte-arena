@@ -1,3 +1,4 @@
+import {isInstantDeathSpellId} from "@/lib/rules/spells/instant-death-catalog";
 import { getDeity } from "@/lib/data/srd/deities";
 import { abilityModifier } from "@/lib/rules/character";
 import { canAct, hasCondition } from "@/lib/rules/conditions";
@@ -89,7 +90,7 @@ export type SpellSubstitutionValidationResult =
   | SpellSubstitutionValidationError;
 
 export function isSpellEngineExecutable(spellId: string): boolean {
-  return isSpellCastActionExecutable(spellId);
+  return !isInstantDeathSpellId(spellId)&&!["touch-of-idiocy","enervation"].includes(spellId)&&isSpellCastActionExecutable(spellId);
 }
 
 /**

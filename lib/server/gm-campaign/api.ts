@@ -112,6 +112,10 @@ export async function gmApi(
         { status: err.status, headers },
       );
     }
+    const databaseCause=(err as {cause?: {code?: string; message?: string}} | null)?.cause;
+    if(databaseCause?.code==="23514"&&databaseCause.message?.startsWith("Wizard downtime resource guard:")){
+      return Response.json({error:"Este recurso está reservado para estudos de grimório. Consulte o Mestre para encerrar a atividade."},{status:409,headers});
+    }
     if (err instanceof LobbyError) {
       return Response.json({ error: err.message }, { status: err.status, headers });
     }

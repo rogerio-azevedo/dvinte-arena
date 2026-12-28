@@ -254,6 +254,27 @@ describe("Slice B — Playable aerial combat criterion (Dragon at 12 m / 40 ft)"
     expect(state.log.some((e) => e.type === "fly-takeoff" && e.elevationFeet === 20)).toBe(true);
   });
 
+  it("real Haste and Antimagic Field casts preserve natural flight but suppress the magical movement budget",()=>{
+    const bird=makeCombatant({id:"bird",name:"QA Eagle",team:"party",position:{x:4,y:5},abilities:{str:10,dex:14,con:10,int:2,wis:14,cha:6},hp:30,bab:2,attacks:[],flySpeed:30,flyManeuverability:"good"});
+    const wiz=makeWizard({x:3,y:5},{spells:[{id:"haste",remaining:1}]});
+    const antimagic=makeWizard({x:5,y:5},{id:"amf",casterLevel:12,spells:[{id:"antimagic-field",remaining:1}]});
+    const enemy=makeAirborneDragon({x:12,y:8},40);
+    let state=startCombat({seed:811,party:[bird,wiz,antimagic],monsters:[enemy],map:structuredClone(AERIAL_ARENA_MAP),rulesVersion:"checks-v3"});
+    state=forceTurn(state,wiz.id);
+    state=applyAction(state,{type:"cast",actorId:wiz.id,spellId:"haste",targetId:bird.id});
+    const get=()=>state.combatants.find(c=>c.id===bird.id)!;
+    expect(get().activeEffects?.some(e=>e.effectSpecId==="spell:haste")).toBe(true);
+    expect(remainingFlyFeet(state,get())).toBe(120); // two available move actions at 60 ft
+    const active=structuredClone(get().activeEffects);
+    state=forceTurn(state,antimagic.id);
+    state=applyAction(state,{type:"cast",actorId:antimagic.id,spellId:"antimagic-field",targetId:antimagic.id});
+    expect(remainingFlyFeet(state,get())).toBe(60); // two moves at mundane 30 ft
+    expect(get().activeEffects).toEqual(active);expect(get().flySpeed).toBe(30);
+    // Only the test's cloned fixture changes position; no spell/HP mutation.
+    const outside=structuredClone(state);outside.combatants.find(c=>c.id===bird.id)!.position={x:9,y:5};
+    expect(remainingFlyFeet(outside,outside.combatants.find(c=>c.id===bird.id)!)).toBe(120);
+  });
+
   it("handles Dispel Magic gentle descent (1d6 rounds @ 60 ft/round), Antimagic immediate fall, Feather Fall, and Wild Shape revert fall", () => {
     const map: ArenaMap = { width: 12, height: 10, walls: [], ceilingFeet: 120 };
     const wiz = makeWizard({ x: 3, y: 5 });

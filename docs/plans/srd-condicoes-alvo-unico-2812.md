@@ -1,0 +1,18 @@
+# SRD 3.5 — três conjurações de condição de alvo único
+
+Candidato sobre `c7487e83` (buffs pessoais), base comum `9949060a`; sem publicação. Fonte SRD 3.5 pinada `c7f30a0ce11a579f75456746f278a4c75f67b4c1`, compêndio local e tabelas mecânicas conferidas no espelho do SRD: [Daze Monster](https://www.d20srd.org/srd/spells/dazeMonster.htm), [Power Word Blind](https://www.d20srd.org/srd/spells/powerWordBlind.htm), [Power Word Stun](https://www.d20srd.org/srd/spells/powerWordStun.htm).
+
+| Magia | Comportamento de combate |
+|---|---|
+| Pasmar Monstro (`daze-monster`) | Bardo/Feiticeiro/Mago C2, alvo único vivo de até 6 DV reais estruturados (DV desconhecidos: falha conservadora, não inferir dos PV). Alcance médio, RM e Vontade anula, pasmo de uma rodada ancorada na iniciativa do conjurador. |
+| Palavra de Poder: Cegar (`power-word-blind`) | Mago/Feiticeiro/Guerra C7, verbal, alcance curto, RM, sem TR nem ataque. Até 50 PV atuais: cegueira permanente; 51–100: 1d4+1 min; 101–200: 1d4+1 rodadas; acima não afeta. |
+| Palavra de Poder: Atordoar (`power-word-stun`) | Mago/Feiticeiro/Guerra C8, verbal, alcance curto, RM, sem TR nem ataque. Até 50 PV: 4d4 rodadas; 51–100: 2d4; 101–150: 1d4; acima não afeta. |
+
+Reuso do executor genérico, slot exato, P3 RM/Will, imunidades mentais e de cegueira/atordoamento, defesa de Piscar/Imagem Espelhada e relógio `condition-clock-v1` finito por conjurador. Cegueira permanente é efeito de duração permanente próprio, jamais reduzido por recast mais curto. As palavras não exigem audição pelo alvo. Não há crítico por não haver ataque. Os limiares não compõem o menu nem rejeição prévia; resolução da tentativa gasta recurso, sem emitir valor de PV/DV ou margem de limiar no log. Alvo invisível sem percepção precisa ou bloqueado pelo detector do host não é legal; validação explícita fecha também fallback por `preparedEntryId` e itens/artefatos com destino identificado. Âncora após P3 omite somente pedido de resolução comprovado em cópia de preflight; não muta ledger e não ignora outros bloqueios. Replays não renovam efeito. Player DTO existente remove metadata de relógio e origem oculta; projeções completas em browser ainda exigem homologação.
+
+## QA focal (dados sintéticos)
+- Faixas 50/51/100/101/150/151/200/201, PV real não máximo/temp, sem TR nas palavras, imunidade Mente em Branco/planta/cegueira/elemental, surdez do alvo e AMF no ingresso.
+- Daze usa DV6/7/desconhecido, Vontade natural 1/20, P3 depois de RM com reload, replay e um único slot, sem `targetHd` exposto na continuação desse spell. Relógio ancorado expira no retorno à iniciativa. Palavra RM sucesso/falha, não cria Will artificial. Invisibility e falta de percepção host bloqueiam antes de gasto.
+- 101 testes, nove suites focais (8 testes novos de runtime + regressões de relógio, buffs, P0/P1A/P1B/P2, compêndio e ingresso), TypeScript focal sem emissão aprovado, lint 0 erros e advertência legada `living`, diff-check OK. Nenhum build/PG/full/browser e nenhuma ficha real. Catálogo atualizado manualmente nos 3 IDs + hash/índice/subset e parser (fonte pinada ausente no cache local; sem reimportação completa).
+
+Selo **Parcial**: 616 magias, 61 Automático, 61 Parcial, 494 Consulta (inclui os dois buffs anteriores nesta cadeia). Não ampliar pré-buff/uso MCP. Ainda pendentes prova real desktop/mobile em Arena/História/Mesa, PG/reload com ACL, todas as entradas de itens, supressão AMF durante efeito ativo, homologação completa de dissipação/limpeza e todas as fronteiras de log/projeção. Doom adiado por escalada/recuperação de medo; Palavra de Poder: Matar e Dedo da Morte reservadas à frente Metamagia, sem implementar aqui. Nenhum envio remoto.

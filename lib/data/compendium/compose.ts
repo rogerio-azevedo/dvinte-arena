@@ -1,3 +1,7 @@
+import {
+  isDragonhideEligibleBase,
+  WILD_PROPERTY_ID,
+} from "@/lib/rules/wild-shape-equipment";
 import type {
   ArmorEntry,
   EquipmentAbilityEntry,
@@ -172,12 +176,21 @@ export function composeWeapon(
     throw new Error("Propriedades mágicas especiais exigem ao menos +1 de aprimoramento.");
   }
 
+  const weaponTarget = base.attackKind === "ranged" ? "ranged-weapon" : "melee-weapon";
   let abilityEquivalent = 0;
   let abilityFlatCp = 0;
   const resolvedAbilities: ReturnType<typeof abilityPricingFromEntry>[] = [];
   for (const abilityId of specialAbilityIds) {
     const rawSpec = specialAbilityCatalog.get(abilityId);
     if (!rawSpec) throw new Error(`Propriedade especial desconhecida: ${abilityId}`);
+    if ("appliesTo" in rawSpec && !rawSpec.appliesTo.includes(weaponTarget)) {
+      throw new Error(
+        `A propriedade ${rawSpec.namePt} não se aplica a armas ${base.attackKind === "ranged" ? "à distância" : "corpo a corpo"}.`,
+      );
+    }
+    if (abilityId === "ability-weap-vorpal" && !base.damageTypes.includes("slashing")) {
+      throw new Error("Vorpal exige arma corpo a corpo cortante.");
+    }
     const spec = abilityPricingFromEntry(rawSpec);
     abilityEquivalent += spec.bonusEquivalent;
     abilityFlatCp += spec.flatCp;
@@ -371,6 +384,14 @@ export function composeProtection(
   for (const abilityId of specialAbilityIds) {
     const rawSpec = specialAbilityCatalog.get(abilityId);
     if (!rawSpec) throw new Error(`Propriedade especial desconhecida: ${abilityId}`);
+    if (
+      "appliesTo" in rawSpec &&
+      !rawSpec.appliesTo.includes(isArmor ? "armor" : "shield")
+    ) {
+      throw new Error(
+        `A propriedade ${rawSpec.namePt} não se aplica a ${isArmor ? "armaduras" : "escudos"}.`,
+      );
+    }
     const spec = abilityPricingFromEntry(rawSpec);
     abilityEquivalent += spec.bonusEquivalent;
     abilityFlatCp += spec.flatCp;
@@ -402,6 +423,11 @@ export function composeProtection(
   const bonuses: TypedBonus[] = [...base.bonuses];
 
   if (materialId === "dragonhide") {
+    if (!isDragonhideEligibleBase(base.id)) {
+      throw new Error(
+        `Couro de dragão (SRD 3.5) aplica-se apenas a gibão de peles, peitoral, loriga segmentada, meia-armadura, armadura completa e escudos leves/pesados (não a ${base.namePt}).`,
+      );
+    }
     const dragonhideTotalCp = (base.price.amountCp + MASTERWORK_ARMOR_CP) * 2;
     breakdown.push({
       labelPt: `${base.namePt} de couro de dragão (2× obra-prima)`,
@@ -485,6 +511,12 @@ export function composeProtection(
     breakdown.push({ labelPt: "Propriedades especiais (valor fixo)", amountCp: abilityFlatCp });
   }
 
+  if (specialAbilityIds.includes(WILD_PROPERTY_ID)) {
+    notesPt.push(
+      `Selvagem (Wild, SRD 3.5): preserva o bônus de ${isArmor ? "armadura" : "escudo"} e aprimoramento durante Forma Selvagem (sem penalidade de armadura nem limite de DES).`,
+    );
+  }
+
   const totalPriceCp = breakdown.reduce((sum, line) => sum + line.amountCp, 0);
   if (enhancement > 0) {
     bonuses.push({ target: "ac", bonusType: "enhancement", amount: enhancement });
@@ -541,6 +573,77 @@ export function composeProtection(
 }
 
 /**
+ * Custos materiais custosos (em peças de cobre) verificados no SRD 3.5 local
+ * (`commit c7f30a0ce11a579f75456746f278a4c75f67b4c1`) para composição oficial de pergaminhos,
+ * garantindo que pergaminhos nunca sejam vendidos sem o componente material embutido.
+ */
+export const VERIFIED_SCROLL_MATERIAL_COSTS_CP: Readonly<Record<string, number>> = {
+  "raise-dead": 500_000, // 5.000 PO diamantes (pergaminho CL 9 = 6.125 PO)
+  resurrection: 1_000_000, // 10.000 PO diamantes (pergaminho CL 13 = 12.275 PO)
+  "true-resurrection": 2_500_000, // 25.000 PO diamantes (pergaminho CL 17 = 28.825 PO)
+  reincarnate: 100_000, // 1.000 PO óleos raros (pergaminho CL 7 = 1.700 PO)
+  restoration: 10_000, // 100 PO pó de diamante (pergaminho CL 7 = 800 PO)
+  stoneskin: 25_000, // 250 PO pó de diamante (pergaminho CL 7 = 950 PO)
+  "true-seeing": 25_000, // 250 PO unguento ocular (pergaminho CL 9 = 1.375 PO)
+  identify: 10_000, // 100 PO pérola
+  "continual-flame": 5_000, // 50 PO pó de rubi
+  forcecage: 150_000, // 1.500 PO pó de rubi
+};
+
+/** Custos obrigatórios de XP verificados no SRD 3.5 local para composição de pergaminhos (5 PO/XP). */
+export const VERIFIED_SCROLL_XP_COSTS: Readonly<Record<string, number>> = {
+  "restoration-greater": 500, // 500 XP = 2.500 PO (pergaminho CL 13 = 4.775 PO)
+  "limited-wish": 300,
+  wish: 5_000,
+};
+
+function parseSrdGpCostFromText(text: string): number {
+  const matIdx = text.search(/Material Component:/i);
+  if (matIdx === -1) return 0;
+  const tail = text.slice(matIdx, matIdx + 360);
+  const worthMatch =
+    tail.match(/worth\s+(?:a\s+total\s+of\s+)?(?:at\s+)?(?:least\s+)?([\d,]+)\s*gp/i) ??
+    tail.match(/([\d,]+)\s*gp\s+worth/i);
+  if (!worthMatch?.[1]) return 0;
+  const gp = Number(worthMatch[1].replace(/,/g, ""));
+  return Number.isFinite(gp) && gp > 0 ? Math.round(gp) * 100 : 0;
+}
+
+function parseSrdXpCostFromText(text: string): number {
+  const xpIdx = text.search(/XP Cost:/i);
+  if (xpIdx === -1) return 0;
+  const tail = text.slice(xpIdx, xpIdx + 200);
+  const xpMatch = tail.match(/([\d,]+)\s*XP/i);
+  if (!xpMatch?.[1]) return 0;
+  const xp = Number(xpMatch[1].replace(/,/g, ""));
+  return Number.isFinite(xp) && xp > 0 ? Math.round(xp) : 0;
+}
+
+export function resolveScrollMaterialAndXpCosts(
+  spell: SpellEntry,
+  explicitXpCost?: number,
+): { materialCp: number; xpCost: number } {
+  const materialCp =
+    (spell.components.materialCostCp && spell.components.materialCostCp > 0
+      ? spell.components.materialCostCp
+      : undefined) ??
+    VERIFIED_SCROLL_MATERIAL_COSTS_CP[spell.id] ??
+    (spell.components.material && spell.descriptionEn
+      ? parseSrdGpCostFromText(spell.descriptionEn)
+      : 0);
+
+  const xpCost =
+    explicitXpCost !== undefined
+      ? Math.max(0, Math.floor(explicitXpCost))
+      : VERIFIED_SCROLL_XP_COSTS[spell.id] ??
+        (spell.components.xpCost && spell.descriptionEn
+          ? parseSrdXpCostFromText(spell.descriptionEn)
+          : 0);
+
+  return { materialCp, xpCost };
+}
+
+/**
  * Calcula preço oficial SRD 3.5 de um pergaminho para qualquer magia do compêndio
  * sem gerar centenas de registros duplicados:
  * preço base = max(0,5; círculo) × nível de conjurador × 25 PO + componente material + XP × 5 PO.
@@ -568,8 +671,8 @@ export function composeScroll(
 
   const effectiveLevel = spellLevel === 0 ? 0.5 : spellLevel;
   const baseCp = Math.round(effectiveLevel * casterLevel * 25 * 100);
-  const materialCp = spell.components.materialCostCp ?? 0;
-  const xpCp = (options.xpCost ?? 0) * 5 * 100;
+  const { materialCp, xpCost } = resolveScrollMaterialAndXpCosts(spell, options.xpCost);
+  const xpCp = xpCost * 5 * 100;
 
   const breakdown: PriceBreakdownLine[] = [
     {

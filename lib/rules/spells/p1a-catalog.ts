@@ -37,7 +37,7 @@ export const P1A_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description:
       "Concede +1 de melhoria no ataque e dano a uma arma manufaturada (ou golpe desarmado de Monge) e a torna mágica contra RD/mágico (1 min/NC). Não acumula com melhoria nem obra-prima.",
     classes: ["wizard", "sorcerer", "cleric"],
@@ -59,7 +59,7 @@ export const P1A_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 25,
     rangeSpec: { kind: "close", baseFeet: 25, perLevelFeet: 5, stepLevels: 2 },
-    support: "reference",
+    support: "partial",
     description:
       "Concede +1 de melhoria a cada 4 NC (máx. +5) no ataque e dano a uma arma manufaturada (ou golpe desarmado de Monge) em alcance Curto por 1 hora/NC, tornando-a mágica contra RD/mágico.",
     classes: ["wizard", "sorcerer", "cleric"],
@@ -79,7 +79,7 @@ export const P1A_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description:
       "Concede +1 de melhoria no ataque e dano a uma arma natural (ou golpe desarmado) de uma criatura viva — inclusive druida transformado ou companheiro animal — tornando-a mágica (1 min/NC).",
     classes: [],
@@ -97,7 +97,7 @@ export const P1A_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 25,
     rangeSpec: { kind: "close", baseFeet: 25, perLevelFeet: 5, stepLevels: 2 },
-    support: "reference",
+    support: "partial",
     description:
       "Concede +1 de melhoria a cada 4 NC (máx. +5) a uma arma natural, ou +1 a todas as armas naturais de uma criatura viva em alcance Curto por 1 hora/NC, tornando-as mágicas.",
     classes: [],
@@ -115,7 +115,7 @@ export const P1A_SPELLS: SpellDef[] = [
     target: "self",
     rangeFeet: 0,
     rangeSpec: { kind: "personal", baseFeet: 0 },
-    support: "reference",
+    support: "partial",
     description:
       "Aumenta +1 categoria de tamanho (espaço, alcance e dado da arma, sem teletransporte se contido), concede +4 FOR e +2 CON (tamanho), +2 armadura natural (melhoria) e RD 3/6/9 contra mal ou bem (errata PHB 3.5, 1 rodada/NC).",
     classes: ["cleric"],
@@ -133,7 +133,7 @@ export const P1A_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description:
       "Concede +2 deflexão na CA e +2 resistência em TRs contra criaturas Malignas (não acumula com Círculo Mágico/Anel/Manto) e suprime controle mental contínuo (1 min/NC).",
     classes: ["wizard", "sorcerer", "cleric"],
@@ -155,7 +155,7 @@ export const P1A_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description:
       "Concede resistência 10 (20 no NC 7+, 30 no NC 11+) contra o tipo de energia escolhido (ácido, frio, eletricidade, fogo ou sônico) por 10 min/NC. Sobrepõe-se sem somar.",
     classes: ["wizard", "sorcerer", "cleric"],
@@ -178,7 +178,7 @@ export const P1A_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description:
       "Absorve até 12 pontos/NC (máx. 120) do tipo de energia escolhido antes de aplicar Resistir a Energia, encerrando ao descarregar (10 min/NC ou até descarregar).",
     classes: ["wizard", "sorcerer", "cleric"],
@@ -222,7 +222,7 @@ export const P1A_SPELLS: SpellDef[] = [
     target: "self",
     rangeFeet: 0,
     rangeSpec: { kind: "personal", baseFeet: 0 },
-    support: "reference",
+    support: "partial",
     description:
       "Aumenta seu deslocamento terrestre base em +3 m (+10 pés, bônus de melhoria) por 1 hora/NC. Não afeta voo, escalada ou natação e não acumula com outra melhoria de velocidade.",
     classes: [],
@@ -260,7 +260,7 @@ export const P1A_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description:
       "Concede a uma criatura viva imunidade a magias/efeitos de morte, dreno de energia e qualquer efeito de energia negativa (1 min/NC). Não remove níveis negativos prévios.",
     classes: ["cleric"],
@@ -280,7 +280,7 @@ export const P1A_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description:
       "Permite mover e atacar normalmente (você ou criatura tocada, 10 min/NC) ignorando paralisia, teia, lentidão, terreno difícil e enredamento, com sucesso automático para resistir ou escapar de agarrar.",
     classes: ["cleric"],
@@ -303,7 +303,7 @@ export const P1A_SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     rangeSpec: { kind: "touch", baseFeet: 5 },
-    support: "reference",
+    support: "partial",
     description:
       "Concede RM imbatível contra até 1 magia especificada por 4 NC (máx. 4º círculo e com RM: Sim) por 10 min/NC. Apenas uma Imunidade à Magia ativa por criatura.",
     classes: ["cleric"],

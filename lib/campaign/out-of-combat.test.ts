@@ -1,11 +1,12 @@
 import { describe, expect, test } from "vitest";
 import { createStoryCompanionSnapshot } from "@/lib/campaign/companions";
-import { computeUnbuffedBaseMaxHp } from "@/lib/campaign/journey-resources";
+import { advanceJourneyGameTime, computeUnbuffedBaseMaxHp } from "@/lib/campaign/journey-resources";
 import {
   buildPartyResourceStatusViews,
   executeOutOfCombatAction,
   listHeroOutOfCombatOptions,
 } from "@/lib/campaign/out-of-combat";
+import { applyCompletedJourneyRest } from "@/lib/campaign/rest";
 import { beginPostCombatExploration } from "@/lib/campaign/post-combat";
 import {
   createInitialCampaignSave,
@@ -19,6 +20,7 @@ import { advanceJourneyScene, startJourneyEncounter } from "@/lib/campaign/journ
 import type { CampaignSaveV1 } from "@/lib/campaign/types";
 import { FIRST_CHAPTER_ID } from "@/lib/campaign/valdoria";
 import { generateCharacter } from "@/lib/game/generate-character";
+import { immunityReasonForSave } from "@/lib/rules/checks";
 import { computeAnimalCompanionSheet, type AnimalCompanionRecord } from "@/lib/rules/companions";
 import type { CharacterBuild } from "@/lib/rules/types";
 import { initialSave, restore, snapshot, transition } from "@/lib/server/campaign/rules";
@@ -402,4 +404,151 @@ describe("Fatia B/P1 — Ações fora de combate (curas, buffs, consumíveis, Fo
       ),
     ).toThrow("conflict");
   });
+});
+
+test("Preparar Grupo: DMM Persistente real de Ramza, custo exato, reload, descanso e ACL Coop",()=>{
+  const {ramza:base}=makeParty();
+  const wanted=["extend-spell","persistent-spell","divine-metamagic","extra-turning"];
+  const ramza:CharacterBuild={...base,feats:[...wanted,...base.feats.filter(f=>!wanted.includes(f))].slice(0,base.feats.length),
+    divineMetamagicFeatId:"persistent-spell",bag:[...(base.bag??[]),"nightstick"],
+    spells:["divine-favor","bless","shield-of-faith","restoration"],
+    grimoire:{preparedSpells:{"1":["divine-favor","bless","shield-of-faith"],"4":["restoration"]},revision:1},
+  };
+  const save={...createInitialCampaignSave([ramza],T0),phase:"chapter_intro" as const};
+  const opts=listHeroOutOfCombatOptions(save,ramza.id)!;
+  const normal=opts.spells.find(s=>s.spellId==="divine-favor"&&!s.metamagic)!;
+  const dmm=opts.spells.find(s=>s.spellId==="divine-favor"&&s.metamagic)!;
+  expect(dmm.preparedEntryId).toBe(normal.preparedEntryId);
+  expect(dmm.costLabel).toContain("7 expulsões");
+  expect(opts.spells.some(s=>s.spellId==="shield-of-faith"&&s.metamagic)).toBe(false);
+  expect(opts.spells.some(s=>s.spellId==="restoration"&&s.metamagic)).toBe(false);
+  const action={kind:"cast" as const,actorId:ramza.id,targetId:ramza.id,spellId:dmm.spellId,
+    preparedEntryId:dmm.preparedEntryId!,metamagic:dmm.metamagic!};
+  const before=structuredClone(save);
+  const after=executeOutOfCombatAction(save,action,T1).save;
+  expect(save).toEqual(before);
+  const vitals=after.partyVitals![ramza.id]!;
+  expect(vitals.dailyClassResources?.turnUndeadSpent).toBe(7);
+  expect(vitals.spentPreparedEntryIds).toContain(dmm.preparedEntryId);
+  expect(vitals.activeEffects?.find(e=>e.effectSpecId==="spell:divine-favor")).toMatchObject({
+    durationKind:"hours-24",durationRounds:14400,remainingRounds:14400,
+    metamagic:{featId:"persistent-spell",paidWithDmm:true,turnUndeadSpent:7},
+  });
+  const restored=parseCampaignSave(JSON.stringify(after)).save;
+  expect(restored.partyVitals![ramza.id]!.dailyClassResources?.turnUndeadSpent).toBe(7);
+  expect(listHeroOutOfCombatOptions(restored,ramza.id)!.spells.some(s=>s.preparedEntryId===dmm.preparedEntryId)).toBe(false);
+  expect(()=>executeOutOfCombatAction(restored,action,T1)).toThrow();
+  const noLegacy={...save,journeyResourcesVersion:undefined};
+  expect(listHeroOutOfCombatOptions(noLegacy,ramza.id)!.spells.some(s=>s.metamagic)).toBe(false);
+  expect(()=>executeOutOfCombatAction(noLegacy,action,T1)).toThrow();
+  expect(()=>executeOutOfCombatAction(save,{...action,preparedEntryId:undefined},T1)).toThrow();
+  expect(()=>executeOutOfCombatAction(save,{...action,spellId:"shield-of-faith"},T1)).toThrow();
+  expect(()=>executeOutOfCombatAction(save,{...action,metamagic:{featId:"extend-spell",paidWithDmm:true}},T1)).toThrow();
+  const insufficient={...save,partyVitals:{[ramza.id]:{...vitals,spentPreparedEntryIds:[],activeEffects:[],dailyClassResources:{turnUndeadSpent:99}}}};
+  expect(listHeroOutOfCombatOptions(insufficient,ramza.id)!.spells.some(s=>s.metamagic)).toBe(false);
+  expect(()=>executeOutOfCombatAction(insufficient,action,T1)).toThrow();
+  // Strict online host ACL and same actual resource mutation.
+  expect(()=>transition(save,"unauthorized",false,{type:"prepare-action",action},T1)).toThrow("denied");
+  const coop=transition(save,ramza.ownerId!,true,{type:"prepare-action",action},T1);
+  expect(coop.partyVitals![ramza.id]!.dailyClassResources?.turnUndeadSpent).toBe(7);
+  expect(()=>transition(coop,ramza.ownerId!,true,{type:"prepare-action",action},T1)).toThrow();
+  const later=advanceJourneyGameTime(restored,3600,T1);
+  expect(later.partyVitals![ramza.id]!.activeEffects?.find(e=>e.effectSpecId==="spell:divine-favor")?.remainingSeconds).toBe(23*3600);
+  const rest=applyCompletedJourneyRest(restored,{mode:"bed-rest-24h",includeSpellPreparation:true,ledgerKey:"dmm-rest-qa"},T1).save;
+  expect(rest.partyVitals![ramza.id]!.activeEffects?.some(e=>e.effectSpecId==="spell:divine-favor")??false).toBe(false);
+  expect(rest.partyVitals![ramza.id]!.dailyClassResources?.turnUndeadSpent??0).toBe(0);
+  const twice=applyCompletedJourneyRest(rest,{mode:"bed-rest-24h",includeSpellPreparation:true,ledgerKey:"dmm-rest-qa"},T1).save;
+  expect(twice).toEqual(rest);
+});
+
+test("Story cura fora de combate liquida sacrifício no mesmo tick e gasta slot uma vez",()=>{
+ const {gunther,ramza}=makeParty();
+ const save={...createInitialCampaignSave([gunther,ramza],T0),phase:"chapter_intro" as const,partyVitals:{
+   [gunther.id]:{currentHp:2,maxHpSnapshot:computeUnbuffedBaseMaxHp(gunther),conditions:[],updatedAt:T0,activeEffects:[]},
+   [ramza.id]:{currentHp:computeUnbuffedBaseMaxHp(ramza),maxHpSnapshot:computeUnbuffedBaseMaxHp(ramza),conditions:[],updatedAt:T0,activeEffects:[]},
+ } as Record<string,import("@/lib/rules/types").HeroVitals>};
+ const guntherVitals=save.partyVitals[gunther.id]!;
+ guntherVitals.currentHp=2;
+ guntherVitals.activeEffects=[{id:"luminous-last-round",sourceActorId:ramza.id,effectSpecId:"spell:luminous-armor-greater",appliedRound:1,conditions:[],durationKind:"hours",remainingSeconds:6,sacrificeOnEnd:{ability:"str",dice:"1d3"}}];
+ const option=listHeroOutOfCombatOptions(save,ramza.id)?.cureConversions.find(c=>c.cureSpellId==="cure-light-wounds");
+ if(!option)throw Error("fixture cure");
+ const before=structuredClone(save);
+ const healed=executeOutOfCombatAction(save,{kind:"convert-cleric-cure",actorId:ramza.id,spellId:option.cureSpellId,preparedEntryId:option.sacrificedEntryId,targetId:gunther.id},T1).save;
+ expect(save).toEqual(before);
+ expect(healed.partyVitals?.[gunther.id]?.currentHp).toBeGreaterThan(2);
+ expect(healed.partyVitals?.[ramza.id]?.spentPreparedEntryIds).toContain(option.sacrificedEntryId);
+ expect(healed.partyVitals?.[ramza.id]?.abilityDamage?.str).toBeGreaterThanOrEqual(1);
+ expect(healed.partyVitals?.[gunther.id]?.activeEffects).toEqual([]);
+ expect(healed.journeyResources?.ledger.filter(e=>e.key.startsWith("sanctified:"))).toHaveLength(1);
+});
+
+test("Story Coop pré-buff simples preserva duração fresca e liquida sacrifício existente com dono/slot exatos",()=>{
+ const {gunther,ramza}=makeParty();
+ const save={...createInitialCampaignSave([gunther,ramza],T0),phase:"chapter_intro" as const,partyVitals:{
+   [gunther.id]:{currentHp:2,maxHpSnapshot:computeUnbuffedBaseMaxHp(gunther),conditions:[],updatedAt:T0,activeEffects:[]},
+   [ramza.id]:{currentHp:computeUnbuffedBaseMaxHp(ramza),maxHpSnapshot:computeUnbuffedBaseMaxHp(ramza),conditions:[],updatedAt:T0,activeEffects:[]},
+ } as Record<string,import("@/lib/rules/types").HeroVitals>};
+ save.partyVitals[gunther.id].activeEffects=[{id:"luminous-last-round",sourceActorId:ramza.id,effectSpecId:"spell:luminous-armor-greater",appliedRound:1,conditions:[],durationKind:"hours",remainingSeconds:6,sacrificeOnEnd:{ability:"str",dice:"1d3"}}];
+ const option=listHeroOutOfCombatOptions(save,ramza.id)?.spells.find(c=>c.spellId==="shield-of-faith");
+ if(!option)throw Error("fixture buff");
+ const action={kind:"cast" as const,actorId:ramza.id,spellId:option.spellId,preparedEntryId:option.preparedEntryId,targetId:gunther.id};
+ const before=structuredClone(save);
+ expect(()=>transition(save,"unauthorized",false,{type:"prepare-action",action},T1)).toThrow("denied");
+ const result=transition(save,ramza.ownerId!,true,{type:"prepare-action",action},T1);
+ expect(save).toEqual(before);
+ expect(result.partyVitals?.[ramza.id]?.spentPreparedEntryIds).toContain(option.preparedEntryId);
+ expect(result.partyVitals?.[gunther.id]?.activeEffects?.find(e=>e.effectSpecId==="spell:shield-of-faith")).toMatchObject({durationRounds:130,remainingSeconds:780});
+ expect(result.partyVitals?.[gunther.id]?.activeEffects?.some(e=>e.id==="luminous-last-round")).toBe(false);
+ expect(result.journeyResources?.ledger.filter(e=>e.key.startsWith("sanctified:"))).toHaveLength(1);
+ const restored=parseCampaignSave(JSON.stringify(result)).save;
+ expect(restored.partyVitals?.[ramza.id]?.abilityDamage?.str).toBe(result.partyVitals?.[ramza.id]?.abilityDamage?.str);
+ expect(()=>transition(restored,ramza.ownerId!,true,{type:"prepare-action",action},T1)).toThrow();
+});
+
+test("Story Neutralizar Veneno: preparo exato, proteção persistente no próximo combate, sem cura retroativa",()=>{
+  const {ramza,gunther,summit,storyDino}=makeParty();
+  const caster={...ramza,grimoire:{preparedSpells:{"cleric:4":["neutralize-poison","neutralize-poison"]},revision:1},
+    bag:[...(ramza.bag??[]),"potion-neutralize-poison"]};
+  const save={...createInitialCampaignSave([gunther,caster,summit],T0),phase:"chapter_intro" as const,companions:[storyDino],partyVitals:{
+    [gunther.id]:{currentHp:10,maxHpSnapshot:computeUnbuffedBaseMaxHp(gunther),abilityDamage:{dex:2},conditions:["fatigued","shaken"],updatedAt:T0,activeEffects:[
+      {id:"temporary-poison",effectSpecId:"poison:fixture",appliedRound:1,remainingRounds:100,conditions:["fatigued"]},
+      {id:"unrelated-condition",effectSpecId:"spell:fixture",appliedRound:1,remainingRounds:100,conditions:["shaken"]},
+    ]},
+    [caster.id]:{currentHp:computeUnbuffedBaseMaxHp(caster),maxHpSnapshot:computeUnbuffedBaseMaxHp(caster),conditions:[],updatedAt:T0},
+  } as Record<string,import("@/lib/rules/types").HeroVitals>};
+  const opts=listHeroOutOfCombatOptions(save,caster.id)!;
+  const spells=opts.spells.filter(s=>s.spellId==="neutralize-poison");
+  expect(spells).toHaveLength(2);
+  const option=spells[1]!;
+  expect(option.category).toBe("cleanse");expect(option.circle).toBe(4);
+  expect(option.eligibleTargetIds).toContain(gunther.id);
+  expect(option.eligibleTargetIds).not.toContain(opts.targets.find(t=>t.isCompanion)!.id);
+  expect(opts.consumables.some(c=>c.spellId==="neutralize-poison")).toBe(false);
+  const action={kind:"cast" as const,actorId:caster.id,targetId:gunther.id,spellId:option.spellId,preparedEntryId:option.preparedEntryId};
+  const before=structuredClone(save);
+  expect(()=>transition(save,"unauthorized",false,{type:"prepare-action",action},T1)).toThrow("denied");
+  expect(()=>executeOutOfCombatAction(save,{...action,preparedEntryId:undefined},T1)).toThrow();
+  expect(()=>executeOutOfCombatAction(save,{...action,targetId:opts.targets.find(t=>t.isCompanion)!.id},T1)).toThrow();
+  expect(()=>executeOutOfCombatAction(save,{kind:"use-item",actorId:caster.id,targetId:caster.id,itemId:"potion-neutralize-poison"},T1)).toThrow();
+  const result=transition(save,caster.ownerId!,true,{type:"prepare-action",action},T1);
+  expect(save).toEqual(before);
+  expect(result.partyVitals![caster.id]!.spentPreparedEntryIds).toEqual([option.preparedEntryId]);
+  expect(result.journeyClock!.elapsedSeconds).toBe(6);
+  const v=result.partyVitals![gunther.id]!;
+  expect(v.currentHp).toBe(10);expect(v.abilityDamage?.dex).toBe(2);
+  expect(v.conditions).not.toContain("fatigued");expect(v.conditions).toContain("shaken");
+  expect(v.activeEffects?.map(e=>e.id)).not.toContain("temporary-poison");
+  const ward=v.activeEffects?.find(e=>e.effectSpecId==="spell:neutralize-poison");
+  expect(ward).toMatchObject({casterLevel:13,remainingRounds:1300,remainingSeconds:7800,dispellable:true});
+  const reloaded=parseCampaignSave(JSON.stringify(result)).save;
+  expect(()=>transition(reloaded,caster.ownerId!,true,{type:"prepare-action",action},T1)).toThrow();
+  const inCombat=startChapterCombat(reloaded,FIRST_CHAPTER_ID,T1);
+  const protectedUnit=inCombat.activeCombat!.combatants.find(c=>c.id===gunther.id)!;
+  expect(protectedUnit.activeEffects?.find(e=>e.effectSpecId==="spell:neutralize-poison")).toMatchObject({remainingRounds:1300,remainingSeconds:7800});
+  expect(immunityReasonForSave(protectedUnit,{source:"poison",descriptor:"poison"})).toContain("Neutralizar Veneno");
+  expect(immunityReasonForSave(protectedUnit,{source:"poison",descriptor:"poison",poisonWardSuppressed:true})).toBeNull();
+  const expired=advanceJourneyGameTime(reloaded,7800,T1);
+  expect(expired.partyVitals![gunther.id]!.activeEffects?.some(e=>e.effectSpecId==="spell:neutralize-poison")??false).toBe(false);
+  expect(expired.partyVitals![gunther.id]!.abilityDamage?.dex).toBe(2);
+  expect(expired.partyVitals![caster.id]!.spentPreparedEntryIds).toEqual([option.preparedEntryId]);
 });

@@ -45,6 +45,12 @@ export interface WizardStudiesOverview {
   clockMode:"session"|"campaign";
   expiresAt:string;
   requiredOwnerCount:number;
+  partyAdvanceSeconds?:number;
+  beforeGameSeconds?:number;
+  afterGameSeconds?:number;
+  budgetSeconds?:number|null;
+  canExecute?:boolean;
+  taskSummary?:{spellId:string;sourceInstanceId:string;destinationBookInstanceId:string}|null;
   ownRoles:Array<"gm-time"|"owner-time">;
  }>;
  wizardHeroes:Array<{heroId:string;name:string;ownerUserId:string;hasActiveHold:boolean}>;
@@ -70,8 +76,13 @@ export interface WizardStudiesOverview {
   }>;
   identifiedBooks:Array<{instanceId:string;itemId:string;capacityPages:number;inkCostCpPerPage:number}>;
   identifiedScrolls:Array<{instanceId:string;itemId:string;labelPt:string}>;
+  pendingReconciliations?:Array<{
+   reconciliationId:string;confirmationKey:string;canExecute:boolean;expiresAt:string;
+   layout:{books:Array<{bookInstanceId:string;entries:Array<{spellId:string;firstPage:number}>}>};
+   ownRoles:Array<"owner-book"|"gm-book">;
+  }>;
   evidence:Array<{
-   id:string;kind:"decipher"|"study-check";method:string;spellId:string;wizardCircle:number;
+   id:string;taskId?:string|null;windowId?:string|null;kind:"decipher"|"study-check";method:string;spellId:string;wizardCircle:number;
    sourceInstanceId:string;dc:number;skillRank:number;totalResult:number|null;passed:boolean;campaignDay:number;createdAt:string;
   }>;
   pendingInscriptions:Array<{
@@ -126,18 +137,21 @@ export function WizardGrimoireStudiesClient({campaignId}:{campaignId:string}){
  const [selectedBookId,setSelectedBookId]=useState<string>("");
  const [targetSpellId,setTargetSpellId]=useState<string>("");
  const [decipherMethod,setDecipherMethod]=useState<"read-magic"|"spellcraft-take10"|"spellcraft-adjudicated-roll">("read-magic");
+ const [environmentSafe,setEnvironmentSafe]=useState(false);
  const [studyMethod,setStudyMethod]=useState<"spellcraft-take10"|"spellcraft-adjudicated-roll">("spellcraft-take10");
  const [d20Roll,setD20Roll]=useState<string>("12");
  const [budgetDays,setBudgetDays]=useState<string>("3");
  const [advanceHours,setAdvanceHours]=useState<string>("24");
  const [previewResult,setPreviewResult]=useState<Record<string,unknown>|null>(null);
+ const [legacyLayout,setLegacyLayout]=useState<Record<string,{bookInstanceId:string;firstPage:string}>>({});
+
 
  const applyOverview=useCallback((res:WizardStudiesOverview)=>{
   setData(res);
   if(res.selectedHero){
    setHeroId(res.selectedHero.heroId);
-   setSelectedBookId(prev=>prev||res.selectedHero?.identifiedBooks[0]?.instanceId||"");
-   setSelectedScrollId(prev=>prev||res.selectedHero?.identifiedScrolls[0]?.instanceId||"");
+   setSelectedBookId(prev=>res.selectedHero?.identifiedBooks.some(b=>b.instanceId===prev)?prev:res.selectedHero?.identifiedBooks[0]?.instanceId||"");
+   setSelectedScrollId(prev=>res.selectedHero?.identifiedScrolls.some(b=>b.instanceId===prev)?prev:res.selectedHero?.identifiedScrolls[0]?.instanceId||"");
   }
  },[]);
 
@@ -167,7 +181,7 @@ export function WizardGrimoireStudiesClient({campaignId}:{campaignId:string}){
   setBusy(true);setError(null);setNotice(null);
   try{
    const result=await gmFetch<Record<string,unknown>>(`/api/mesa/${encodeURIComponent(campaignId)}/grimorio-estudos`,{
-    method:"POST",body:JSON.stringify(payload),
+    method:"POST",json:payload,
    });
    setNotice(successMessage);
    await load(heroId||undefined);
@@ -195,6 +209,9 @@ export function WizardGrimoireStudiesClient({campaignId}:{campaignId:string}){
  const anyPilotEnabled=data.flags.downtimeEnabled||data.flags.reconciliationEnabled||data.flags.inscriptionEnabled;
  const hero=data.selectedHero;
  const activeScene=data.openSessions.find(s=>s.phase==="scene")??null;
+ const decipherEvidence=hero?.evidence.find(ev=>ev.kind==="decipher"&&ev.passed&&ev.sourceInstanceId===selectedScrollId&&ev.spellId===targetSpellId.trim());
+ const proposeTask=(command:Record<string,unknown>,label:string)=>void postAction({action:"downtime_prepare",sessionId:data.openWindow?.sessionId??null,command},label);
+
 
  return (
   <main className="mx-auto max-w-5xl space-y-6 p-4 text-[#f5ead6] sm:p-6">
@@ -209,7 +226,7 @@ export function WizardGrimoireStudiesClient({campaignId}:{campaignId:string}){
     </div>
     <div className="flex flex-wrap items-center gap-2">
      {data.wizardHeroes.length>1&&(
-      <select aria-label="Selecionar mago" value={heroId} onChange={e=>{const next=e.target.value;setHeroId(next);void load(next);}}
+      <select aria-label="Selecionar mago" value={heroId} onChange={e=>{const next=e.target.value;setHeroId(next);setLegacyLayout({});setPreviewResult(null);setTargetSpellId("");void load(next);}}
        className="rounded-lg border border-[#5a4228] bg-[#21180f] px-3 py-1.5 text-xs text-[#f5ead6]">
        {data.wizardHeroes.map(h=>(
         <option key={h.heroId} value={h.heroId}>{h.name}{h.hasActiveHold?" (reserva ativa)":""}</option>
@@ -289,6 +306,39 @@ export function WizardGrimoireStudiesClient({campaignId}:{campaignId:string}){
        )}
       </div>
 
+      {data.flags.reconciliationEnabled&&!hero.reconciled&&hero.identifiedBooks.length>0&&(
+       <div className="space-y-3 rounded-xl border border-[#5a4228]/50 bg-[#120d08] p-4 text-xs">
+        <p>Informe somente a localização física já comprovada de cada magia. O Dono e o Mestre atestam; não há compra, aprendizagem nem débito nesta etapa. Encerre qualquer sessão aberta antes de reconciliar.</p>
+        {hero.legacySpellbook.map((spellId)=>(
+         <div key={spellId} className="grid gap-2 sm:grid-cols-3">
+          <span>{spellId}</span>
+          <select aria-label={`Livro de ${spellId}`} value={legacyLayout[spellId]?.bookInstanceId??""}
+           onChange={e=>setLegacyLayout(prev=>({...prev,[spellId]:{bookInstanceId:e.target.value,firstPage:prev[spellId]?.firstPage??""}}))}
+           className="min-w-0 rounded border border-[#5a4228] bg-[#1e160e] px-2 py-1">
+           <option value="">Escolher livro comprovado</option>
+           {hero.identifiedBooks.map((book,index)=><option key={book.instanceId} value={book.instanceId}>{book.itemId==="blessed-book"?"Abençoado":"Comum"} · Livro {index+1}</option>)}
+          </select>
+          <input aria-label={`Página inicial de ${spellId}`} value={legacyLayout[spellId]?.firstPage??""} type="number" min={1} max={1000}
+           onChange={e=>setLegacyLayout(prev=>({...prev,[spellId]:{bookInstanceId:prev[spellId]?.bookInstanceId??"",firstPage:e.target.value}}))}
+           className="min-w-0 rounded border border-[#5a4228] bg-[#1e160e] px-2 py-1"/>
+         </div>
+        ))}
+        <button type="button" disabled={busy||data.openSessions.length>0||!hero.legacySpellbook.every(spell=>legacyLayout[spell]?.bookInstanceId&&Number.isInteger(Number(legacyLayout[spell]?.firstPage))&&Number(legacyLayout[spell]?.firstPage)>0)}
+          onClick={()=>void postAction({action:"reconcile_prepare",heroId:hero.heroId,layout:{books:hero.identifiedBooks.map(b=>({bookInstanceId:b.instanceId,entries:hero.legacySpellbook.filter(spell=>legacyLayout[spell]?.bookInstanceId===b.instanceId).map(spellId=>({spellId,firstPage:Number(legacyLayout[spellId]?.firstPage)}))}))}},"Layout físico enviado para atestado do Dono e Mestre.")}
+          className="rounded border border-[#d4a054]/70 bg-[#2a1e11] px-3 py-2 text-[#f0c36a] disabled:opacity-40">Propor reconciliação física</button>
+        {(hero.pendingReconciliations??[]).map(q=>(
+         <div key={q.reconciliationId} className="space-y-2 rounded border border-[#d4a054]/40 p-3">
+          <p>Proposta de layout existente, sem custo ou aprendizagem:</p>
+          <ul className="space-y-1">{q.layout.books.flatMap(b=>b.entries.map(e=><li key={`${b.bookInstanceId}-${e.spellId}`}>{e.spellId} · Livro {hero.identifiedBooks.findIndex(book=>book.instanceId===b.bookInstanceId)+1} · Página {e.firstPage}</li>))}</ul>
+          <div className="flex flex-wrap gap-2">{q.ownRoles.map(role=><span key={role} className="flex flex-wrap gap-1">
+           <button type="button" disabled={busy} onClick={()=>void postAction({action:"reconcile_approve",reconciliationId:q.reconciliationId,role,confirmationKey:q.confirmationKey,choice:"attest-existing"},"Atestado registrado.")} className="rounded border border-[#d4a054]/70 px-2 py-1 text-[#f0c36a] disabled:opacity-40">Atestar ({role==="gm-book"?"Mestre":"Dono"})</button>
+           <button type="button" disabled={busy} onClick={()=>void postAction({action:"reconcile_approve",reconciliationId:q.reconciliationId,role,confirmationKey:q.confirmationKey,choice:"withdraw"},"Atestado retirado.")} className="rounded border border-zinc-600 px-2 py-1 disabled:opacity-40">Retirar atestado</button>
+          </span>)}
+          {q.canExecute&&<button type="button" disabled={busy} onClick={()=>void postAction({action:"reconcile_execute",reconciliationId:q.reconciliationId},"Reconciliação registrada.")} className="rounded border border-emerald-700 px-2 py-1 text-emerald-200 disabled:opacity-40">Concluir reconciliação</button>}</div>
+         </div>
+        ))}
+       </div>
+      )}
       {data.flags.reconciliationEnabled&&hero.reconciled&&hero.identifiedScrolls.length>0&&(
        <div className="space-y-3 rounded-xl border border-[#5a4228]/50 bg-[#120d08] p-4">
         <p className="text-xs font-semibold uppercase tracking-wide text-[#d4a054]">Prévia física pura &amp; Decifração (somente pergaminhos identificados)</p>
@@ -320,7 +370,7 @@ export function WizardGrimoireStudiesClient({campaignId}:{campaignId:string}){
           <>
            <select aria-label="Método de decifração" value={decipherMethod} onChange={e=>setDecipherMethod(e.target.value as typeof decipherMethod)}
             className="rounded-lg border border-[#5a4228] bg-[#1e160e] px-2.5 py-1.5 text-xs">
-            <option value="read-magic">Ler Magia (automático)</option>
+            <option value="read-magic">Ler Magia (registro de uso já realizado)</option>
             <option value="spellcraft-take10">Identificar Mágica — Tomar 10</option>
             {data.viewerRole==="gm"&&<option value="spellcraft-adjudicated-roll">Rolagem adjudicada pelo Mestre (d20)</option>}
            </select>
@@ -328,18 +378,24 @@ export function WizardGrimoireStudiesClient({campaignId}:{campaignId:string}){
             <input aria-label="d20 decifração" type="number" min={1} max={20} value={d20Roll} onChange={e=>setD20Roll(e.target.value)}
              className="w-16 rounded-lg border border-[#5a4228] bg-[#1e160e] px-2 py-1.5 text-xs" />
            )}
-           <button type="button" disabled={busy||!selectedScrollId||!selectedBookId||!targetSpellId}
+           {decipherMethod==="spellcraft-take10"&&<label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={environmentSafe} onChange={e=>setEnvironmentSafe(e.target.checked)}/> Ambiente seguro sem distrações</label>}
+           <button type="button" disabled={busy||!selectedScrollId||!selectedBookId||!targetSpellId||(decipherMethod==="spellcraft-take10"&&!environmentSafe)}
             onClick={()=>void postAction({
              action:"decipher_record",heroId:hero.heroId,
              input:{
               sourceInstanceId:selectedScrollId,destinationBookInstanceId:selectedBookId,spellId:targetSpellId.trim(),
-              method:decipherMethod,environmentSafe:true,
+              method:decipherMethod,environmentSafe,
               ...(decipherMethod==="spellcraft-adjudicated-roll"?{d20Roll:Number(d20Roll)}:{}),
              },
             },"Evidência de decifração registrada.")}
             className="rounded-lg border border-sky-700/70 bg-sky-950/50 px-3 py-1.5 text-xs font-medium text-sky-200 disabled:opacity-40">
             Registrar decifração (CD 20+círculo)
            </button>
+           {data.openWindow&&decipherEvidence&&!hero.activeHoldId&&<button type="button" disabled={busy||!selectedBookId}
+             onClick={()=>proposeTask({kind:"begin-study",taskId:crypto.randomUUID(),heroId:hero.heroId,sourceInstanceId:selectedScrollId,destinationBookInstanceId:selectedBookId,spellId:targetSpellId.trim(),decipherReceiptId:decipherEvidence.id},"Estudo proposto: aguarda Dono e Mestre; 24h de estudo + 24h de escrita.")} className="rounded border border-[#d4a054]/70 px-3 py-1.5 text-[#f0c36a] disabled:opacity-40">
+             Propor estudo (24h)
+           </button>}
+
           </>
          )}
         </div>
@@ -349,6 +405,7 @@ export function WizardGrimoireStudiesClient({campaignId}:{campaignId:string}){
        </div>
       )}
      </section>
+    </>)}
 
      {/* 2. Downtime Window & Monotonic Campaign Clock */}
      <section className="space-y-4 rounded-2xl border border-[#5a4228]/70 bg-[#17110b] p-5">
@@ -417,7 +474,7 @@ export function WizardGrimoireStudiesClient({campaignId}:{campaignId:string}){
              <span className="font-semibold text-[#f8ecd4]">{t.spellId} · {TASK_STATUS_LABEL[t.status]??t.status}</span>
              <span className="text-[#b9a48a]">Estudo: {formatGameDurationPt(t.studySeconds)} / 1d · Escrita: {formatGameDurationPt(t.writingSeconds)} / 1d</span>
             </div>
-            {data.flags.inscriptionEnabled&&t.status==="awaiting-study-check"&&t.heroId===hero.heroId&&(
+            {data.flags.inscriptionEnabled&&t.status==="awaiting-study-check"&&t.heroId===hero?.heroId&&(
              <div className="mt-2 flex flex-wrap items-center gap-2">
               <select aria-label="Método do teste de estudo" value={studyMethod} onChange={e=>setStudyMethod(e.target.value as typeof studyMethod)}
                className="rounded border border-[#5a4228] bg-[#120d08] px-2 py-1">
@@ -428,17 +485,29 @@ export function WizardGrimoireStudiesClient({campaignId}:{campaignId:string}){
                <input aria-label="d20 estudo" type="number" min={1} max={20} value={d20Roll} onChange={e=>setD20Roll(e.target.value)}
                 className="w-16 rounded border border-[#5a4228] bg-[#120d08] px-2 py-1" />
               )}
-              <button type="button" disabled={busy}
+              {studyMethod==="spellcraft-take10"&&<label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={environmentSafe} onChange={e=>setEnvironmentSafe(e.target.checked)}/> Ambiente seguro sem distrações</label>}
+              <button type="button" disabled={busy||(studyMethod==="spellcraft-take10"&&!environmentSafe)}
                onClick={()=>void postAction({
                 action:"study_check_record",heroId:hero.heroId,
-                input:{windowId:data.openWindow!.windowId,taskId:t.taskId,method:studyMethod,environmentSafe:true,...(studyMethod==="spellcraft-adjudicated-roll"?{d20Roll:Number(d20Roll)}:{})},
+                input:{windowId:data.openWindow!.windowId,taskId:t.taskId,method:studyMethod,environmentSafe,...(studyMethod==="spellcraft-adjudicated-roll"?{d20Roll:Number(d20Roll)}:{})},
                },"Teste de Identificar Mágica (CD 15+círculo) registrado.")}
                className="rounded border border-sky-700/70 bg-sky-950/50 px-2.5 py-1 text-sky-200 disabled:opacity-40">
                Registrar teste de estudo
               </button>
              </div>
             )}
-            {data.flags.inscriptionEnabled&&t.status==="ready-to-inscribe"&&t.heroId===hero.heroId&&(
+            {data.flags.inscriptionEnabled&&t.heroId===hero?.heroId&&(
+             <div className="mt-2 flex flex-wrap gap-2">
+              {t.status==="awaiting-study-check"&&hero.evidence.find(ev=>ev.kind==="study-check"&&ev.taskId===t.taskId&&ev.windowId===data.openWindow?.windowId)&&<button type="button" disabled={busy}
+               onClick={()=>proposeTask({kind:"settle-study",taskId:t.taskId,studyReceiptId:hero.evidence.find(ev=>ev.kind==="study-check"&&ev.taskId===t.taskId&&ev.windowId===data.openWindow?.windowId)!.id},"Resultado de estudo proposto para aprovação.")}
+               className="rounded border border-[#d4a054]/70 px-2 py-1 text-[#f0c36a] disabled:opacity-40">Liquidar teste de estudo</button>}
+              {t.status==="studied"&&<button type="button" disabled={busy} onClick={()=>proposeTask({kind:"begin-writing",taskId:t.taskId},"Escrita de 24h proposta.")} className="rounded border border-[#d4a054]/70 px-2 py-1 text-[#f0c36a] disabled:opacity-40">Propor início da escrita (24h)</button>}
+              {["studying","writing"].includes(t.status)&&<button type="button" disabled={busy} onClick={()=>proposeTask({kind:"interrupt",taskId:t.taskId},"Interrupção proposta para aprovação.")} className="rounded border border-zinc-600 px-2 py-1 disabled:opacity-40">Propor interrupção</button>}
+              {t.status==="interrupted"&&<button type="button" disabled={busy} onClick={()=>proposeTask({kind:"resume",taskId:t.taskId},"Retomada proposta para aprovação.")} className="rounded border border-zinc-600 px-2 py-1 disabled:opacity-40">Propor retomada</button>}
+              {!["failed","cancelled","inscribed"].includes(t.status)&&<button type="button" disabled={busy} onClick={()=>proposeTask({kind:"cancel-task",taskId:t.taskId},"Cancelamento proposto para aprovação.")} className="rounded border border-zinc-600 px-2 py-1 disabled:opacity-40">Propor cancelamento</button>}
+             </div>
+            )}
+            {data.flags.inscriptionEnabled&&t.status==="ready-to-inscribe"&&t.heroId===hero?.heroId&&(
              <div className="mt-2">
               <button type="button" disabled={busy}
                onClick={()=>void postAction({
@@ -461,7 +530,12 @@ export function WizardGrimoireStudiesClient({campaignId}:{campaignId:string}){
         <p className="text-xs font-semibold uppercase tracking-wide text-[#d4a054]">Aprovações pendentes de downtime</p>
         {data.pendingDowntimeQuotes.map(q=>(
          <div key={q.quoteId} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#d4a054]/40 bg-[#1e160e] p-3 text-xs">
-          <span>Comando: <strong>{q.kind}</strong> ({q.requiredOwnerCount} dono(s) + Mestre)</span>
+          <div className="space-y-1">
+           <span>Comando: <strong>{q.kind}</strong> ({q.requiredOwnerCount} dono(s) + Mestre)</span>
+           {q.partyAdvanceSeconds!==undefined&&<p>Avanço de tempo: {formatGameDurationPt(q.partyAdvanceSeconds)} · antes {formatGameDurationPt(q.beforeGameSeconds??0)} → depois {formatGameDurationPt(q.afterGameSeconds??0)}.</p>}
+           {q.budgetSeconds!=null&&<p>Orçamento autorizado: {formatGameDurationPt(q.budgetSeconds)}.</p>}
+           {q.taskSummary&&<p className="break-all">Estudar {q.taskSummary.spellId} (24h), fonte {q.taskSummary.sourceInstanceId}, livro {q.taskSummary.destinationBookInstanceId}.</p>}
+          </div>
           <div className="flex flex-wrap gap-2">
            {q.ownRoles.map(role=>(
             <button key={role} type="button" disabled={busy}
@@ -470,11 +544,11 @@ export function WizardGrimoireStudiesClient({campaignId}:{campaignId:string}){
              Aprovar ({role==="gm-time"?"Mestre":"Dono"})
             </button>
            ))}
-           <button type="button" disabled={busy}
+           {(q.canExecute??true)&&<button type="button" disabled={busy}
             onClick={()=>void postAction({action:"downtime_execute",quoteId:q.quoteId},"Comando de downtime executado atomicamente.")}
             className="rounded border border-emerald-700/70 bg-emerald-950/50 px-2.5 py-1 text-emerald-200 disabled:opacity-40">
             Executar
-           </button>
+           </button>}
           </div>
          </div>
         ))}
@@ -483,7 +557,7 @@ export function WizardGrimoireStudiesClient({campaignId}:{campaignId:string}){
      </section>
 
      {/* 3. Pending Real Inscription Commits & Evidence Log */}
-     <section className="space-y-4 rounded-2xl border border-[#5a4228]/70 bg-[#17110b] p-5">
+     {hero&&<section className="space-y-4 rounded-2xl border border-[#5a4228]/70 bg-[#17110b] p-5">
       <h2 className="text-base font-semibold text-[#f0c36a]">3. Inscrição Física Atômica &amp; Histórico Auditável (C2)</h2>
       {hero.pendingInscriptions.length>0?(
        <div className="space-y-3">
@@ -552,9 +626,7 @@ export function WizardGrimoireStudiesClient({campaignId}:{campaignId:string}){
         </table>
        </div>
       )}
-     </section>
-    </>
-   )}
+     </section>}
   </main>
  );
 }

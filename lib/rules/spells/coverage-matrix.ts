@@ -1,3 +1,4 @@
+import { getPriorityVerifiedIngress, isNightVerifiedSpellId, priorityVerifiedLimitationsPt, type VerifiedPrioritySurface } from "./verified-priority-ingress";
 import type { SupportLevel } from "@/lib/data/compendium/schema";
 import { SPELLS } from "./catalog";
 import { SPELL_EFFECTS } from "./effects";
@@ -11,6 +12,10 @@ import {
   P1B_SPELL_IDS,
   P2_SPELL_IDS,
   R2_INFLICT_MASS_IDS,
+  P6_DAMAGE_RUNTIME_SPELL_IDS,
+  P6_BUFFS_RUNTIME_SPELL_IDS,
+  P6_DEFENSE_RUNTIME_SPELL_IDS,
+  P7_CONTROL_RUNTIME_SPELL_IDS,
   RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS,
   SPELL_RUNTIME_CONTRACT_VERSION,
   canonicalizeSpellId,
@@ -42,7 +47,7 @@ export interface SpellCoverageRecord {
   route: SpellExecutionRoute;
   /** Selo publicado no compêndio — jamais promovido apenas por existência de handler. */
   catalogSupport: SupportLevel;
-  /** True quando há rota executável no motor (75 IDs: 69 SPELL_EFFECTS + 5 visão + polymorph). */
+  /** True quando há rota de combate executável, sem bloqueio obrigatório. */
   executable: boolean;
   /** True quando o débito de preparo exato (sem saldo legado) foi verificado em P0. */
   exactPreparedDebit: boolean;
@@ -52,6 +57,8 @@ export interface SpellCoverageRecord {
   rulesReviewed: boolean;
   /** Cobertura honesta por superfície. */
   surfaces: Record<SpellSurfaceId, SpellSurfaceStatus>;
+  /** Superfícies efetivamente observadas em Chrome na coorte prioritária; não prova cobertura completa. */
+  verifiedPriorityIngress?: readonly VerifiedPrioritySurface[];
   /** Limitações e motivos explícitos que impedem promoção ou exigem arbitragem do GM. */
   limitationsPt: string | null;
   /** Caminhos de teste determinísticos que evidenciam a entrada. */
@@ -93,17 +100,47 @@ const SCENE_EXPLORATION_BUFF_IDS = new Set([
   "spell-immunity",
   // Lote P1B: Resistência à Magia (buff divino puro de 1 ação padrão, 1 min/NC).
   "spell-resistance",
+  // Lote P6-BUFFS: 6 buffs divinos seguros para exploração (`scene_cast_buff`).
+  "bears-endurance-mass",
+  "bulls-strength-mass",
+  "cats-grace-mass",
+  "eagles-splendor-mass",
+  "owls-wisdom-mass",
+  "virtue",
+  // Lote P6-DEFESA: 9 abjurações divinas seguras para exploração (`scene_cast_buff`).
+  "entropic-shield",
+  "protection-from-chaos",
+  "protection-from-good",
+  "protection-from-law",
+  "magic-circle-against-chaos",
+  "magic-circle-against-good",
+  "magic-circle-against-law",
+  "spell-immunity-greater",
+  "mind-blank",
 ]);
 
 const P1A_SPELL_SET = new Set<string>(P1A_SPELL_IDS);
 const P1B_SPELL_SET = new Set<string>(P1B_SPELL_IDS);
 const P2_SPELL_SET = new Set<string>(P2_SPELL_IDS);
 const R2_INFLICT_MASS_SET = new Set<string>(R2_INFLICT_MASS_IDS);
+const P7_CONTROL_SPELL_SET = new Set<string>(P7_CONTROL_RUNTIME_SPELL_IDS);
+const P6_DAMAGE_SPELL_SET = new Set<string>(P6_DAMAGE_RUNTIME_SPELL_IDS);
+const P6_BUFFS_SPELL_SET = new Set<string>(P6_BUFFS_RUNTIME_SPELL_IDS);
+const P6_DEFENSE_SPELL_SET = new Set<string>(P6_DEFENSE_RUNTIME_SPELL_IDS);
 
 const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
+  "spell-jump": "Motor de combate: autoaplicação em forma natural e ficha atualizada, melhoria +10/+20/+30 em Saltar, 1 min/NC. Consulta até QA de hosts; toque alheio, RM/consentimento de terceiros, itens, exploração e formas especiais pendentes.",
+  "remove-curse": "Motor de combate: autoaplicação, só efeito explícito isCurse/removableByRemoveCurse de criatura; não afeta itens, maldições especiais ou contramágica. Consulta até QA de hosts; toque alheio, RM/consentimento de terceiros, exploração e MCP pendentes.",
+  "daze-monster": "Combate: alvo único vivo até 6 DV estruturados, Vontade/RM, pasmo de uma rodada ancorada. Sem efeito em alvos imunes; exploração, browser/PG e AMF contínua pendentes.",
+  "power-word-blind": "Combate: alvo único; cegueira por PV atuais (≤50 permanente; 51–100 1d4+1 min; 101–200 1d4+1 rodadas), RM, sem TR. Browser/PG e AMF contínua pendentes.",
+  "power-word-stun": "Combate: alvo único; atordoamento por PV atuais (≤50 4d4; 51–100 2d4; 101–150 1d4 rodadas), RM, sem TR. Browser/PG e AMF contínua pendentes.",
+  "expeditious-retreat": "Combate: melhoria +30 pés no deslocamento terrestre (não acumula, não muda voo), 1 min/NC e salto. Exploração/Jornada, supressão por antimagia e homologação browser/PG entre modos pendentes.",
+  "false-life": "Combate: 1d10 + NC (máx. +10) PV temporários por fonte, 1h/NC ou até consumo; não cura PV reais. Recarga da mesma fonte não soma. Pré-buff arcano em exploração, supressão por antimagia e homologação browser/PG pendentes.",
   // 9 Consulta com rota runtime (NÃO promovidos a automated/partial por mero handler)
   "antimagic-field":
     "Rota runtime suprime magias/voo mágico e fontes mágicas de luz em emanação de 3 m (não dissipável) com débito exato; não promovida a automático até homologar supressão completa de itens mágicos/armas/invocações, bloqueio de conjuração interna e todas as superfícies.",
+  "draconic-polymorph":
+    "Rota especializada de transformação pessoal (V apenas, sem ASF, +8 FOR e +2 CON sobre média da forma, teto min(20, NC, DV), 1 min/NC). Homologação parcial da origem Anyspell Maior (Domínio 6º → C5).",
   darkness:
     "Rota runtime aplica escuridão mágica (20% camuflagem / sobreposição com Luz do Dia) e débito exato; não promovida porque ancora em combatente (não objeto tocado) e ainda não contrapõe/dissipa magias de luz por círculo.",
   darkvision:
@@ -260,10 +297,30 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
     "P2 runtime: Toque, 1 rodada/NC, RM/Vontade inofensivo; concede 50% de falha ilusória sem ocultar posição/alvo, anulada por Visão da Verdade/Visão às Cegas (não por Ver o Invisível), suprimida por Campo Antimagia e dissipável.",
   blink:
     "P2 runtime: Pessoal, 1 rodada/NC; 50% falha defensiva (20% contra Ver o Invisível/Visão da Verdade ou energia/force; 0% ambos), 50% falha em magias direcionadas (exceto energia/abjuração), metade dano de área/queda, +2 ataque negando DES, 20% falha em ataques/magias próprios e 3/4 de velocidade; atravessar paredes sólidas e combate no Plano Etéreo ficam ao Mestre.",
+  "enervation": "Piloto interno Mesa GM: conjurador e alvo NPC, preparo C4 exato, alvo sem conjuração, sem CTA de jogador. Consulta.",
+  "touch-of-idiocy": "Piloto Mesa GM: Mago preparado C2/Estender C3, alvo NPC, toque sem dano, RM P3. Consulta até homologação.",
+  "ray-of-exhaustion": "Piloto Mesa GM: Mago preparado C3/C4 Estender, toque sem dano, RM e Fortitude parcial P3. Sem Anyspell, espontâneo, armadura com ASF, Arena/Story ou outros hosts. Consulta até homologação real.",
+  "waves-of-fatigue":
+    "P7 runtime: cone 9 m, energia negativa, RM sem TR, afeta todos exceto conjurador, vivos vulneráveis; aplica fadiga instantânea não dissipável sem elevar fadigado a exausto. Recuperação por descanso/cura. Consulta até QA real.",
+  "finger-of-death":"Morte instantânea ou 3d6+NC (máx. +25) em Fortitude bem-sucedida, RM e proteção contra morte. Motor comum com P3.",
+  "power-word-kill":"Limiar de PV atuais validado somente na resolução após RM, sem TR; proteção contra morte e mental. Motor comum.",
+  "vigor-mass-lesser": "SpC p.229: seleção explícita até 1 vivo aliado/2 NC, alcance 20 pés e 30 pés entre quaisquer dois; Cura Acelerada 1 por 10+NC até 25 rodadas, RM P3, sem acumular nem cura imediata. Recusa voluntária, fome/sede/asfixia e pré-buff em exploração permanecem fora do escopo.",
+  "vigor-lesser": "SpC p.229: um vivo aliado no toque, Cura Acelerada 1 por 10+NC até 15 rodadas; RM, estabilização, não acumula. Consulta até QA real; fome/sede/asfixia e recusa voluntária exigem arbitragem.",
+  "vigorous-circle": "Suplemento SpC p.229: escolha explícita de vivos aliados, RM inofensiva, cura acelerada por turno, sem acumular; natureza de fome/sede/asfixia e construto vivo exige arbitragem. Consulta até QA real.",
+  "find-traps": "P8: bônus de intuição em Procurar armadilha marcada no catálogo Story; piloto Mesa GM com pré-buff pessoal e pedido individual de Procurar confirmado pelo Mestre na cena tática (CD/resultado secretos). Sem detecção automática, desarme ou Procurar genérico; Consulta até QA real da nova superfície.",
+  regenerate: "P8 runtime: 3 rodadas completas consecutivas, cura 4d8+NC (máx. +35), contusão, fadiga e exaustão de aliado vivo. Anatomia depende de arbitragem; Consulta até QA real.",
+  "waves-of-exhaustion":
+    "P7 runtime: cone 18 m, energia negativa, RM sem TR, afeta todos exceto conjurador, exaustão instantânea não dissipável; sem acumular fadiga e exaustão. Recuperação por descanso/cura. Consulta até QA real.",
+  "hideous-laughter":
+    "P7 runtime: alvo terrestre, INT > 2, Vontade +4 se tipo distinto, RM e imunidades mentais. Cai prostrado e perde ações sem ficar indefeso; prostração permanece após expirar. PvP exige autorização do Mestre; Consulta até QA real.",
+  "hold-animal":
+    "P7 runtime: animal estrito (não humanoide em Forma Selvagem), Vontade/RM, Movimentação Livre e imunidade mental, novo TR como ação completa. Controle PvP exige autorização explícita do Mestre; dispensa voluntária ainda depende do Mestre. Consulta até homologação real.",
   "hold-monster":
     "P2 runtime: alcance Médio, criatura viva, 1 rodada/NC, Vontade anula, RM Sim, [Afeta a Mente]; paralisa na falha e executa novo teste de Vontade toda rodada no turno do alvo (ação completa, via especificação modular `repeatedSave` sem pre-roll falso); respeita imunidades mentais, Movimentação Livre, Remover Paralisia e Quebrar Encantamento.",
   "charm-person":
     "P2 runtime: alcance Curto, humanoide, 1 hora/NC, Vontade anula (+5 se ameaçado/atacado pelo conjurador/aliados), RM Sim, [Afeta a Mente]; torna NPC amigável ao conjurador sem transferir turno nem sequestrar PC, quebra imediatamente sob ameaça/ataque do grupo, suprimido por Proteção contra o Mal e inclui helper de disputa oposta de Carisma.",
+  "charm-animal":
+    "P2 extensão: Druida/Patrulheiro C1, animal NPC sem dono/companheiro, alcance Curto, 1 h/NC, Vontade anula (+5 ameaçado), RM Sim, amizade não transfere controle; quebra sob hostilidade e proteções mentais/AMF suprimem. Consulta até prova de host real; ordens/disputa Carisma e metamagia não homologadas.",
   "dominate-person":
     "P2 runtime: 1 rodada completa (conclui no início do próximo turno via `pendingSpellCast` sanitizado), alcance Curto, humanoide, 1 dia/NC, Vontade anula, RM Sim, [Afeta a Mente]; controle limitado por diretivas em humanoide NPC (ação de movimento; bloqueia ordens autodestrutivas; novo Vontade +2 contra ordens contrárias à natureza; suprimido por Proteção contra o Mal). Bloqueada fail-closed sobre PC real fora de arbitragem do Mestre — jamais sequestra PC ou cria permissão cruzada.",
 
@@ -276,6 +333,74 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
     "R2-B runtime (prioridade Clérigo 7º círculo): corrige herança SRD do parser (Curto por NC, até 1/NC, <= 9 m entre quaisquer duas, Vontade metade, RM Sim), 3d8+NC (máx. +35) em roll único compartilhado; energia negativa em vivos/mortos-vivos, imunidade de construtos e Proteção contra a Morte; conversão espontânea apenas para Clérigo que repreende mortos-vivos (Clérigo de expulsão exige preparo exato). " + R2_MASS_ARENA_ONLINE_QA_LIMITATION_PT,
   "inflict-critical-wounds-mass":
     "R2-B runtime: corrige herança SRD do parser (Curto por NC, até 1/NC, <= 9 m entre quaisquer duas, Vontade metade, RM Sim), 4d8+NC (máx. +40) em roll único compartilhado; energia negativa em vivos/mortos-vivos, imunidade de construtos e Proteção contra a Morte; conversão espontânea apenas para Clérigo que repreende mortos-vivos. " + R2_MASS_ARENA_ONLINE_QA_LIMITATION_PT,
+
+  // === Lote P6-DANO (11 magias executáveis mantidas honestamente em `reference` até QA real em navegador/PG) ===
+  "polar-ray":
+    "P6-DANO runtime: toque à distância em alcance Curto por NC, 1d6/NC de frio (máx. 25d6), crítico 20/×2 (respeita imunidade a críticos e Fortificação), RM Sim, sem TR, mitigação/vulnerabilidade a frio, Piscar 50% e Campo Antimagia. Selo permanece em Consulta até QA serial real.",
+  "searing-light":
+    "P6-DANO runtime: toque à distância em alcance Médio por NC, RM Sim, sem TR, dano mágico não-elemental (ignora RD e resistência a fogo): 1d8/2 NC (máx. 5d8) vivos, 1d6/NC (máx. 10d6) mortos-vivos, 1d8/NC (máx. 10d8) mortos-vivos vulneráveis à luz e 1d6/2 NC (máx. 5d6) construtos; crítico 20/×2 apenas em vivos. Dano a objetos inanimados fica ao Mestre; selo permanece em Consulta até QA serial real.",
+  shout:
+    "P6-DANO runtime: cone 3D de 9 m (atinge aliados no cone, exclui conjurador), 5d6 sônico (1d6/NC máx. 15d6 cristalinas), Fortitude parcial (sem Evasão; funciona em objetos, logo mortos-vivos e construtos rolam Fort), surdez 2d6 rodadas (anulada em sucesso), RM Sim e bloqueio por Silêncio na origem/trajeto/alvo. Objetos frágeis inanimados ficam ao Mestre; selo permanece em Consulta até QA serial real.",
+  "shout-greater":
+    "P6-DANO runtime: cone 3D de 18 m (atinge aliados no cone, exclui conjurador), 10d6 sônico (1d6/NC máx. 20d6 cristalinas), Fortitude parcial (sem Evasão; funciona em objetos), atordoado 1 rodada (respeita imunidade a atordoamento; anulado em sucesso) + surdez 4d6 rodadas (metade em sucesso), RM Sim e bloqueio por Silêncio na origem/trajeto/alvo. Objetos frágeis inanimados ficam ao Mestre; selo permanece em Consulta até QA serial real.",
+  sunburst:
+    "P6-DANO runtime: explosão 3D de 24 m em alcance Longo (atinge aliados e o próprio conjurador), dissipa escuridão < 9º círculo na área, 6d6 luz solar (×2 criaturas prejudicadas pela luz) ou 1d6/NC máx. 25d6 mortos-vivos/limos/fungos, Reflexos parcial + Evasão, cegueira permanente não dissipável em falha e destruição instantânea de mortos-vivos vulneráveis à luz solar em falha (não bloqueada por Proteção contra a Morte). Selo permanece em Consulta até QA serial real.",
+  "delayed-blast-fireball":
+    "P6-DANO runtime (detonação imediata `delayRounds = 0`): dispersão 3D de 6 m em alcance Longo (atinge aliados e o próprio conjurador), 1d6/NC fogo (máx. 20d6), Reflexos metade + Evasão, RM Sim e queima Névoa Obscurecente. Retardo temporizado de 1–5 rodadas aguarda entidade de conta temporizada no motor; selo permanece em Consulta até QA serial real.",
+  "horrid-wilting":
+    "P6-DANO runtime: multi-alvo em alcance Longo sem limite de contagem (distância par-a-par <= 18 m, permite poupar aliados), criaturas vivas apenas (mortos-vivos/construtos imunes; Proteção contra a Morte não bloqueia), 1d6/NC desidratação mágica (máx. 20d6; 1d8/NC máx. 20d8 em elementais da água e plantas), Fortitude metade (sem Evasão) e RM Sim. Selo permanece em Consulta até QA serial real.",
+  harm:
+    "P6-DANO runtime: toque corpo a corpo (energia negativa), 10×NC (máx. 150) em vivos com Vontade metade (sem Evasão) e piso estrito mínimo de 1 PV (jamais mata criatura viva); cura mortos-vivos até 150 PV limpando condições e dano de atributo; construtos e Proteção contra a Morte/Soulfire imunes; RM Sim. Selo permanece em Consulta até QA serial real.",
+  "inflict-minor-wounds":
+    "P6-DANO runtime: toque corpo a corpo (energia negativa), 1 ponto de dano em vivos com Vontade anula, cura 1 PV em mortos-vivos (aliado voluntário sem toque/TR), construtos e Proteção contra a Morte/Soulfire imunes, RM Sim. Selo permanece em Consulta até QA serial real.",
+  "freezing-sphere":
+    "P6-DANO runtime (modo explosão imediata `immediate-burst`): explosão 3D de 3 m em alcance Longo (atinge aliados e o próprio conjurador), 1d6/NC frio (máx. 15d6; 1d8/NC máx. 15d8 em elementais da água), Reflexos metade + Evasão e RM Sim. Modos congelar água e reter esfera (`freeze-water`/`hold-charge`) aguardam subsistemas próprios; selo permanece em Consulta até QA serial real.",
+  blight:
+    "P6-DANO runtime: toque corpo a corpo estritamente em criaturas do tipo Planta (rejeita não-plantas antes de gastar espaço), 1d6/NC dessecamento mágico (máx. 15d6), Fortitude metade (sem Evasão) e RM Sim. Plantas inanimadas comuns ficam ao Mestre; selo permanece em Consulta até QA serial real.",
+
+  // === Lote P6-BUFFS (10 magias executáveis; `rage` aguarda sistema de concentração/dispensa; selo `reference` preservado até QA real) ===
+  "bears-endurance-mass":
+    "P6-BUFFS runtime: alcance Curto por NC, até 1 criatura/NC (<= 9 m entre si), 1 min/NC, +4 melhoria CON com ajuste real e reversível de PV (+2 PV/DV, não PV temporários, sem efeito sem CON, sem empilhar com equipamento/Vigor do Urso), Estender/DMM e pré-buff em exploração. Selo permanece em Consulta até QA serial real.",
+  "bulls-strength-mass":
+    "P6-BUFFS runtime: alcance Curto por NC, até 1 criatura/NC (<= 9 m entre si), 1 min/NC, +4 melhoria FOR sem empilhar com melhoria, Estender/DMM e pré-buff em exploração. Selo permanece em Consulta até QA serial real.",
+  "cats-grace-mass":
+    "P6-BUFFS runtime: alcance Curto por NC, até 1 criatura/NC (<= 9 m entre si), 1 min/NC, +4 melhoria DES (respeita maxDex e eleva Reflexos), Estender/DMM e pré-buff em exploração. Selo permanece em Consulta até QA serial real.",
+  "eagles-splendor-mass":
+    "P6-BUFFS runtime: alcance Curto por NC, até 1 criatura/NC (<= 9 m entre si), 1 min/NC, +4 melhoria CAR (eleva CD sem conceder espaços bônus), Estender/DMM e pré-buff em exploração. Selo permanece em Consulta até QA serial real.",
+  "foxs-cunning-mass":
+    "P6-BUFFS runtime: alcance Curto por NC, até 1 criatura/NC (<= 9 m entre si), 1 min/NC, +4 melhoria INT (eleva CD sem conceder espaços bônus nem perícias extras) e Estender Magia. Selo permanece em Consulta até QA serial real.",
+  "owls-wisdom-mass":
+    "P6-BUFFS runtime: alcance Curto por NC, até 1 criatura/NC (<= 9 m entre si), 1 min/NC, +4 melhoria SAB (eleva Vontade/CD sem espaços bônus), Estender/DMM e pré-buff em exploração. Selo permanece em Consulta até QA serial real.",
+  "good-hope":
+    "P6-BUFFS runtime: alcance Médio por NC, até 1 criatura viva/NC (<= 9 m entre si), 1 min/NC, [Afeta a Mente], +2 moral em ataques, TRs, dano de arma, perícias e testes de atributo; dissipa/cancela ativamente Desespero Esmagador no alvo. Contramágica reativa fora de turno fica ao Mestre; selo permanece em Consulta até QA serial real.",
+  "crushing-despair":
+    "P6-BUFFS runtime: cone 3D de 9 m (atinge aliados no cone, exclui conjurador), 1 min/NC, [Afeta a Mente], Vontade anula (TR humano interativo), RM Sim, −2 penalidade em ataques, TRs, dano de arma, perícias e testes de atributo (deduplicada cross-caster) e cancelamento/dissipação ativa de Esperança Renovada. Contramágica reativa fica ao Mestre; selo permanece em Consulta até QA serial real.",
+  "heroism-greater":
+    "P6-BUFFS runtime: Toque, 1 min/NC, [Afeta a Mente], +4 moral em ataques, TRs e perícias (sobrepõe Heroísmo/Esperança Renovada sem somar), imunidade real a medo e PV temporários = min(20, NC) sem dobrar com Estender. Selo permanece em Consulta até QA serial real.",
+  virtue:
+    "P6-BUFFS runtime: Toque, 1 min fixo (10 rodadas), +1 PV temporário determinístico (não escala por NC nem dobra com Estender), Estender/DMM e pré-buff em exploração. Selo permanece em Consulta até QA serial real.",
+
+  // === Lote P6-DEFESA (10 magias executáveis; 2 Globos aguardam castSequence/parser; selo `reference` preservado até QA real) ===
+  "protection-from-arrows":
+    "P6-DEFESA runtime: Toque, 1 h/NC ou descarga, RD 10/mágico estritamente contra armas à distância não-mágicas (reserva 10/NC, máx. 100 PV); corpo a corpo, raios, magias e flechas mágicas nunca reduzem dano nem drenam a reserva; outra RD >= 10 prevalece preservando a reserva. Selo permanece em Consulta até QA serial real.",
+  "entropic-shield":
+    "P6-DEFESA runtime: Pessoal, 1 min/NC (D), 20% chance de falha por Abjuração contra ataques à distância com jogada de ataque (flechas, raios, toque à distância); não anulado por Visão da Verdade/Ver o Invisível/Visão às Cegas, sobrepõe sem somar com Nublar/Deslocamento, elegível a Estender/Persistente e exploração. Selo permanece em Consulta até QA serial real.",
+  "protection-from-chaos":
+    "P6-DEFESA runtime: Toque, 1 min/NC (D), [Ordem] (bloqueia Clérigo Caótico), +2 deflexão CA e +2 resistência TR vs Caóticos (sem acumular) e suprime controle mental contínuo. Barreira física contra criaturas invocadas aguarda P3B; selo permanece em Consulta até QA serial real.",
+  "protection-from-good":
+    "P6-DEFESA runtime: Toque, 1 min/NC (D), [Mal] (bloqueia Clérigo Bondoso), +2 deflexão CA e +2 resistência TR vs Bondosos (sem acumular) e suprime controle mental contínuo. Barreira física contra criaturas invocadas aguarda P3B; selo permanece em Consulta até QA serial real.",
+  "protection-from-law":
+    "P6-DEFESA runtime: Toque, 1 min/NC (D), [Caos] (bloqueia Clérigo Ordeiro), +2 deflexão CA e +2 resistência TR vs Ordeiros (sem acumular) e suprime controle mental contínuo. Barreira física contra criaturas invocadas aguarda P3B; selo permanece em Consulta até QA serial real.",
+  "magic-circle-against-chaos":
+    "P6-DEFESA runtime: Toque / emanação externa 3 m com LoE e AMF, 10 min/NC, [Ordem] (bloqueia Clérigo Caótico), +2 deflexão CA / +2 resistência TR vs Caóticos e suprime controle mental contínuo. Modo invertido (inward) e barreira de invocadas aguardam Planar Binding/P3B; selo permanece em Consulta até QA serial real.",
+  "magic-circle-against-good":
+    "P6-DEFESA runtime: Toque / emanação externa 3 m com LoE e AMF, 10 min/NC, [Mal] (bloqueia Clérigo Bondoso), +2 deflexão CA / +2 resistência TR vs Bondosos e suprime controle mental contínuo. Modo invertido (inward) e barreira de invocadas aguardam Planar Binding/P3B; selo permanece em Consulta até QA serial real.",
+  "magic-circle-against-law":
+    "P6-DEFESA runtime: Toque / emanação externa 3 m com LoE e AMF, 10 min/NC, [Caos] (bloqueia Clérigo Ordeiro), +2 deflexão CA / +2 resistência TR vs Ordeiros e suprime controle mental contínuo. Modo invertido (inward) e barreira de invocadas aguardam Planar Binding/P3B; selo permanece em Consulta até QA serial real.",
+  "spell-immunity-greater":
+    "P6-DEFESA runtime: Toque, 10 min/NC, RM imbatível contra floor(NC/4) magias nomeadas <= 8º círculo com RM: Sim e exclusão mútua estrita com Imunidade à Magia no mesmo alvo. Distinção fina entre SLA de item vs Su/Ex em habilidades externas aguarda metadado de proveniência; selo permanece em Consulta até QA serial real.",
+  "mind-blank":
+    "P6-DEFESA runtime: Curto, 24 h fixas, imunidade real (ignora RM) contra todos os efeitos [Afeta a Mente] e medo em combate/Ficha Viva. Bloqueio de vidência/adivinhação (P5) e política de mesa para Ver o Invisível/Visão da Verdade aguardam P5; selo permanece em Consulta até QA serial real.",
 };
 
 function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
@@ -356,7 +481,34 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
     : "reference";
 
   const evidenceTests = new Set<string>(
-    R2_INFLICT_MASS_SET.has(canonical)
+    (canonical === "expeditious-retreat" || canonical === "false-life")
+      ? ["lib/rules/spells/self-buffs-runtime.test.ts"]
+      : ["daze-monster", "power-word-blind", "power-word-stun"].includes(canonical)
+      ? ["lib/rules/spells/single-condition-spells.test.ts"]
+      : canonical === "vigorous-circle" || canonical === "vigor-lesser"
+      ? ["lib/rules/spells/vigorous-circle/runtime.test.ts"]
+      : canonical === "find-traps"
+      ? ["lib/campaign/exploration/exploration.test.ts"]
+      : canonical === "regenerate"
+      ? ["lib/rules/spells/p8-utility/p8-regenerate-runtime.test.ts"]
+      : P7_CONTROL_SPELL_SET.has(canonical)
+      ? ["lib/rules/spells/p7-control/p7-control-runtime-integration.test.ts", "lib/rules/spells/p7-control/p7-laughter-runtime.test.ts", "lib/rules/spells/p7-control/p7-waves-runtime.test.ts"]
+      : P6_DEFENSE_SPELL_SET.has(canonical)
+      ? [
+          "lib/rules/spells/p6-defenses/p6-defenses.test.ts",
+          "lib/rules/spells/p6-defenses/p6-defenses-runtime-integration.test.tsx",
+        ]
+      : P6_BUFFS_SPELL_SET.has(canonical)
+      ? [
+          "lib/rules/spells/p6-mass-buffs/p6-mass-buffs.test.ts",
+          "lib/rules/spells/p6-mass-buffs/p6-buffs-runtime-integration.test.tsx",
+        ]
+      : P6_DAMAGE_SPELL_SET.has(canonical)
+      ? [
+          "lib/rules/spells/p6-damage/p6-damage.test.ts",
+          "lib/rules/spells/p6-damage/p6-runtime-integration.test.tsx",
+        ]
+      : R2_INFLICT_MASS_SET.has(canonical)
       ? [
           "lib/rules/spells/r2-damage/r2-damage.test.ts",
           "lib/rules/spells/r2-damage/r2-runtime-integration.test.tsx",
@@ -378,6 +530,9 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
             ]
           : ["lib/rules/spells/p0-runtime-contract.test.tsx"],
   );
+  if(canonical==="finger-of-death"||canonical==="power-word-kill")evidenceTests.add("lib/rules/spells/instant-death.test.ts");
+  if(canonical==="draconic-polymorph"){evidenceTests.add("lib/rules/spells/draconic-polymorph/draconic-polymorph-runtime.test.tsx");evidenceTests.add("lib/server/gm-campaign/draconic-polymorph-db.test.ts");}
+  if(canonical==="spell-jump"||canonical==="remove-curse")evidenceTests.add("lib/rules/spells/self-utility.test.ts");
   if (canonical === "flame-strike") {
     evidenceTests.add("lib/rules/spells/r2-damage/r2-damage.test.ts");
     evidenceTests.add("lib/rules/spells/r2-damage/r2-runtime-integration.test.tsx");
@@ -413,6 +568,8 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
     evidenceTests.add("lib/rules/combat/supplement-buff-spells.test.ts");
   }
 
+  const priorityIngress = getPriorityVerifiedIngress(canonical);
+  const priorityLimitation = priorityVerifiedLimitationsPt(canonical);
   return {
     spellId: canonical,
     contractVersion: SPELL_RUNTIME_CONTRACT_VERSION,
@@ -423,15 +580,16 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
     variableRangeScaling,
     rulesReviewed: true,
     surfaces: {
-      arenaLocal: combatSurfaceStatus,
-      arenaOnline: R2_INFLICT_MASS_SET.has(canonical) && executable && catalogSupport === "partial" ? "automated" : combatSurfaceStatus,
-      story: combatSurfaceStatus,
-      gmMesaCombat: combatSurfaceStatus,
+      arenaLocal: isNightVerifiedSpellId(canonical) || canonical === "enervation" || canonical === "touch-of-idiocy" || canonical === "ray-of-exhaustion" || canonical === "find-traps" ? "reference" : combatSurfaceStatus,
+      arenaOnline: canonical === "enervation" || canonical === "touch-of-idiocy" || canonical === "ray-of-exhaustion" || canonical === "find-traps" ? "reference" : R2_INFLICT_MASS_SET.has(canonical) && executable && catalogSupport === "partial" ? "automated" : combatSurfaceStatus,
+      story: isNightVerifiedSpellId(canonical) || canonical === "enervation" || canonical === "touch-of-idiocy" || canonical === "ray-of-exhaustion" ? "reference" : combatSurfaceStatus,
+      gmMesaCombat: isNightVerifiedSpellId(canonical) ? (canonical === "draconic-polymorph" ? "partial" : "reference") : canonical === "find-traps" ? "reference" : combatSurfaceStatus,
       gmMesaExploration: explorationStatus,
-      mcpCopilot: combatSurfaceStatus,
+      mcpCopilot: isNightVerifiedSpellId(canonical) || ["enervation", "touch-of-idiocy", "ray-of-exhaustion", "find-traps", "expeditious-retreat", "false-life", "daze-monster", "power-word-blind", "power-word-stun", "spell-jump", "remove-curse"].includes(canonical) ? "reference" : combatSurfaceStatus,
       grimoire: "automated",
     },
-    limitationsPt: !executable ? ("Conjuração bloqueada por componente/foco obrigatório ainda não validado. " + (P0_SPECIFIC_LIMITATIONS[canonical] ?? "")) : P0_SPECIFIC_LIMITATIONS[canonical] ?? null,
+    ...(priorityIngress ? { verifiedPriorityIngress: priorityIngress } : {}),
+    limitationsPt: !executable ? ("Conjuração bloqueada por componente/foco obrigatório ainda não validado. " + (P0_SPECIFIC_LIMITATIONS[canonical] ?? "")) : [P0_SPECIFIC_LIMITATIONS[canonical], priorityLimitation].filter(Boolean).join(" ") || null,
     evidenceTests: [...evidenceTests],
   };
 }
@@ -468,6 +626,27 @@ export const R2_INFLICT_MASS_SPELL_COVERAGE_MATRIX: Readonly<Record<string, Spel
   Object.freeze(
     Object.fromEntries(
       R2_INFLICT_MASS_IDS.map((id) => [id, buildP0CoverageRecord(id)]),
+    ),
+  );
+
+export const P6_DAMAGE_SPELL_COVERAGE_MATRIX: Readonly<Record<string, SpellCoverageRecord>> =
+  Object.freeze(
+    Object.fromEntries(
+      P6_DAMAGE_RUNTIME_SPELL_IDS.map((id) => [id, buildP0CoverageRecord(id)]),
+    ),
+  );
+
+export const P6_BUFFS_SPELL_COVERAGE_MATRIX: Readonly<Record<string, SpellCoverageRecord>> =
+  Object.freeze(
+    Object.fromEntries(
+      P6_BUFFS_RUNTIME_SPELL_IDS.map((id) => [id, buildP0CoverageRecord(id)]),
+    ),
+  );
+
+export const P6_DEFENSE_SPELL_COVERAGE_MATRIX: Readonly<Record<string, SpellCoverageRecord>> =
+  Object.freeze(
+    Object.fromEntries(
+      P6_DEFENSE_RUNTIME_SPELL_IDS.map((id) => [id, buildP0CoverageRecord(id)]),
     ),
   );
 
@@ -544,6 +723,9 @@ export function summarizeAllSpellCoverage(): P0CoverageSummary & {
   p1bCount: number;
   p2Count: number;
   r2InflictMassCount: number;
+  p6DamageCount: number;
+  p6BuffsCount: number;
+  p6DefenseCount: number;
 } {
   const base = summarizeRecords(Object.values(ALL_SPELL_COVERAGE_MATRIX));
   return {
@@ -553,5 +735,8 @@ export function summarizeAllSpellCoverage(): P0CoverageSummary & {
     p1bCount: P1B_SPELL_IDS.length,
     p2Count: P2_SPELL_IDS.length,
     r2InflictMassCount: R2_INFLICT_MASS_IDS.length,
+    p6DamageCount: P6_DAMAGE_RUNTIME_SPELL_IDS.length,
+    p6BuffsCount: P6_BUFFS_RUNTIME_SPELL_IDS.length,
+    p6DefenseCount: P6_DEFENSE_RUNTIME_SPELL_IDS.length,
   };
 }

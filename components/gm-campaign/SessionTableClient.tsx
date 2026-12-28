@@ -1,10 +1,17 @@
 "use client";
+import { EnlargeSelfGmPanel, EnlargeSelfOwnerPanel } from "./EnlargeSelfPanel";
+import { PurgeGmPanel, PurgeOwnerPanel } from "./PurgePilotPanel";
+import { HideWardOwnerPanel } from "./HideWardOwnerPanel";
+import type { ExtendedEquipmentCommand } from "@/lib/client/equipment";
+import {R4GmPilotPanel,R4OwnerPilotPanel} from "./R4PilotPanel";
 import { UnseenPresenceBadge } from "@/components/arena/UnseenPresenceBadge";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArenaBoard3D, type ArenaBoardHandle } from "@/components/ArenaBoard3D";
 import { ActionBar } from "@/components/arena/ActionBar";
+import {MajorCloakControl} from "@/components/arena/MajorCloakControl";
+import {projectMajorCloakOwnerView} from "@/lib/rules/equipment-property-runtime/major-cloak-runtime";
 import { useScopedFallImpactPreview } from "@/components/arena/useScopedFallImpactPreview";
 import { AooPrompt } from "@/components/arena/AooPrompt";
 import { InteractiveRollPrompt } from "@/components/arena/InteractiveRollPrompt";
@@ -107,7 +114,20 @@ import {
 import { ArtifactPowerModal } from "./ArtifactPowerModal";
 import { GmSessionControlPanel, type GmVisionBoardTool } from "./GmSessionControlPanel";
 import { SceneBuffPanel } from "./SceneBuffPanel";
-import { PcTemporaryControlModal } from "./PcTemporaryControlModal";
+import {
+  PcTemporaryControlModal,
+  type AuthorizedAbsentPcCopilotClientOption,
+} from "./PcTemporaryControlModal";
+import { PeerDelegationActorSelector } from "./PeerDelegationActorSelector";
+import { PeerDelegationBanner } from "./PeerDelegationBanner";
+import { PeerDelegationInviteModal } from "./PeerDelegationInviteModal";
+import type { PeerDelegationScopeKind } from "@/lib/game/gm-campaign/peer-delegation";
+import { resolveControllableActorsForPlayer } from "@/lib/game/gm-campaign/peer-delegation-projection";
+import {
+  participationBadgeClasses,
+  participationShortLabel,
+  SessionParticipationPanel,
+} from "./SessionParticipationPanel";
 import { SessionWrapUpModal } from "./SessionWrapUpModal";
 import { GmApiClientError, gmFetch, newIdempotencyKey } from "./client-api";
 import { useSceneDicePresentation } from "./useSceneDicePresentation";
@@ -165,6 +185,7 @@ const CONDITION_LABELS: Record<string, string> = {
   grappled: "Agarrado",
   sleeping: "Dormindo",
   dazed: "Aturdido",
+  laughing: "Gargalhando",
   fatigued: "Fatigado",
   exhausted: "Exausto",
   raging: "Fúria",
@@ -446,6 +467,8 @@ export function SessionTableClient({
               pcTemporaryControlEnabled: data.pcTemporaryControlEnabled,
               activePcControlLeases: data.activePcControlLeases,
               recentlyReclaimedNotices: data.recentlyReclaimedNotices,
+              peerDelegation: data.peerDelegation,
+              sessionParticipation: data.sessionParticipation,
             };
           });
         }
@@ -674,14 +697,12 @@ export function SessionTableClient({
 
   const performCampaignHeroEquipment = useCallback(
     async (
-      _id: string,
-      command:
-        | { action: "equip"; itemId: string; slot?: string }
-        | { action: "unequip"; slot: string },
+      id: string,
+      command: ExtendedEquipmentCommand,
     ) => {
       const res = await gmFetch<{ build: CharacterBuild }>(
         `/api/mesa/${campaignId}/hero/equipment`,
-        { method: "POST", json: command },
+        { method: "POST", json: command.action === "attach-clasp" || command.action === "detach-clasp" ? { ...command, heroId: id } : command },
       );
       await loadSnapshot(viewAsPlayer, viewAsHeroId);
       return res.build;
@@ -692,7 +713,8 @@ export function SessionTableClient({
   const handleGrantPcLease = useCallback(
     async (payload: {
       combatantId: string;
-      controller: "gm_manual" | "game_ai";
+      controller: "gm_manual" | "game_ai" | "copilot";
+      authorizedClientId?: string;
       reason: string;
       scopeKind: GmPcLeaseScopeKind;
       maxRoundsCount?: number;
@@ -848,13 +870,12 @@ function SessionTableLive({
   onSendCommand: (command: GmSessionCommand) => Promise<CommandReceipt | undefined>;
   onPerformHeroEquipment: (
     id: string,
-    command:
-      | { action: "equip"; itemId: string; slot?: string }
-      | { action: "unequip"; slot: string },
+    command: ExtendedEquipmentCommand,
   ) => Promise<CharacterBuild>;
   onGrantPcLease: (payload: {
     combatantId: string;
-    controller: "gm_manual" | "game_ai";
+    controller: "gm_manual" | "game_ai" | "copilot";
+    authorizedClientId?: string;
     reason: string;
     scopeKind: GmPcLeaseScopeKind;
     maxRoundsCount?: number;
@@ -905,6 +926,13 @@ function SessionTableLive({
     ownerAlias: string;
     isPendingAoo?: boolean;
   } | null>(null);
+  const [absentPcCopilotMeta, setAbsentPcCopilotMeta] = useState<{
+    enabled: boolean;
+    clients: AuthorizedAbsentPcCopilotClientOption[];
+  }>({ enabled: false, clients: [] });
+  const [showPeerInviteModal, setShowPeerInviteModal] = useState(false);
+  const [peerBusy, setPeerBusy] = useState(false);
+  const [selectedPeerActorId, setSelectedPeerActorId] = useState<string | null>(null);
   const [dismissedReclaimIds, setDismissedReclaimIds] = useState<Record<string, boolean>>({});
   const [gmInspectedId, setGmInspectedId] = useState<string | null>(null);
   const [gmInspectedInitialTab, setGmInspectedInitialTab] = useState<SheetTab>("bag");
@@ -944,7 +972,8 @@ function SessionTableLive({
   const handleGrantPcLease = useCallback(
     async (payload: {
       combatantId: string;
-      controller: "gm_manual" | "game_ai";
+      controller: "gm_manual" | "game_ai" | "copilot";
+      authorizedClientId?: string;
       reason: string;
       scopeKind: GmPcLeaseScopeKind;
       maxRoundsCount?: number;
@@ -999,7 +1028,12 @@ function SessionTableLive({
   const isGmUi = snapshot.viewerRole === "gm";
   const myMember = snapshot.members.find((m) => m.userId === snapshot.you);
   const myHeroId = myMember?.heroId ?? null;
-  const effectiveSceneHeroId = isGmUi ? (selectedHeroId ?? snapshot.scene.party[0]?.id ?? null) : myHeroId;
+  const myHeroExcludedFromScene = !isGmUi && myMember?.participation?.mode === "absent_excluded";
+  const effectiveSceneHeroId = isGmUi
+    ? (selectedHeroId ?? snapshot.scene.party[0]?.id ?? null)
+    : myHeroExcludedFromScene
+      ? null
+      : myHeroId;
   const encounter = snapshot.encounter;
   const gmEncounter = snapshot.viewerRole === "gm" ? snapshot.encounter : null;
   const playerEncounter = snapshot.viewerRole === "player" ? snapshot.encounter : null;
@@ -1044,17 +1078,134 @@ function SessionTableLive({
   const activeActorLease = activeActor
     ? (activeLeaseByCombatantId.get(activeActor.id) ?? null)
     : null;
-  const ownCombatTurn = Boolean(
-    encounter &&
-      !paused &&
-      !blockingRolls &&
-      activeActor &&
-      !pendingAoo &&
-      !pendingHellfireShield &&
-      (isGmUi
+  const peerDelegation = snapshot.peerDelegation;
+  const peerActiveLeases = useMemo(
+    () => peerDelegation?.activeLeases ?? [],
+    [peerDelegation?.activeLeases],
+  );
+  const peerPendingInvites = useMemo(
+    () => peerDelegation?.pendingInvites ?? [],
+    [peerDelegation?.pendingInvites],
+  );
+  const peerLeaseByCombatantId = useMemo(
+    () => new Map(peerActiveLeases.map((l) => [l.combatantId, l])),
+    [peerActiveLeases],
+  );
+  const activeActorPeerLease = activeActor
+    ? (peerLeaseByCombatantId.get(activeActor.id) ?? null)
+    : null;
+  const ownsCurrentActor=Boolean(encounter&&activeActor&&(isGmUi
         ? isActorNonPlayer || activeActorLease?.controller === "gm_manual"
-        : activeActor.ownerId === snapshot.you) &&
-      legalActions.length > 0,
+        : activeActorPeerLease
+          ? activeActorPeerLease.recipientUserId === snapshot.you
+          : activeActor.ownerId === snapshot.you));
+  const ownCombatTurn = Boolean(ownsCurrentActor&&!paused&&!blockingRolls&&!pendingAoo&&!pendingHellfireShield&&legalActions.length>0);
+
+  useEffect(() => {
+    if (!leaseModalTarget || !isGmUi) return;
+    let cancelled = false;
+    void gmFetch<{
+      absentPcCopilotEnabled?: boolean;
+      authorizedAbsentPcClients?: AuthorizedAbsentPcCopilotClientOption[];
+    }>(`/api/mesa/${campaignId}/sessoes/${sessionId}/pc-control`)
+      .then((res) => {
+        if (cancelled) return;
+        setAbsentPcCopilotMeta({
+          enabled: Boolean(res.absentPcCopilotEnabled),
+          clients: res.authorizedAbsentPcClients ?? [],
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setAbsentPcCopilotMeta({ enabled: false, clients: [] });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [leaseModalTarget, isGmUi, campaignId, sessionId]);
+
+  const peerIncomingInvites = useMemo(
+    () => peerPendingInvites.filter((i) => i.recipientUserId === snapshot.you),
+    [peerPendingInvites, snapshot.you],
+  );
+  const peerOutgoingInvites = useMemo(
+    () => peerPendingInvites.filter((i) => i.ownerUserId === snapshot.you),
+    [peerPendingInvites, snapshot.you],
+  );
+
+  const handlePeerOfferSubmit = useCallback(
+    async (payload: {
+      gmHeroId: string;
+      recipientUserId: string;
+      scopeKind: PeerDelegationScopeKind;
+      maxRoundsCount?: number;
+      ttlMinutes: number;
+      inviteTtlMinutes: number;
+      allowedResources: GmPcResourcePermissions;
+      note?: string;
+    }) => {
+      setPeerBusy(true);
+      try {
+        await gmFetch(`/api/mesa/${campaignId}/sessoes/${sessionId}/peer-delegation`, {
+          method: "POST",
+          json: {
+            ...payload,
+            expectedRevision: snapshot.revision,
+            idempotencyKey: newIdempotencyKey("peeroffer"),
+          },
+        });
+        setShowPeerInviteModal(false);
+        onReload();
+      } finally {
+        setPeerBusy(false);
+      }
+    },
+    [campaignId, sessionId, snapshot.revision, onReload],
+  );
+
+  const handleRespondPeerInvite = useCallback(
+    async (inviteId: string, action: "accept" | "decline" | "cancel") => {
+      setPeerBusy(true);
+      try {
+        await gmFetch(
+          `/api/mesa/${campaignId}/sessoes/${sessionId}/peer-delegation/invites/${inviteId}`,
+          {
+            method: "POST",
+            json: {
+              action,
+              expectedRevision: snapshot.revision,
+              idempotencyKey: newIdempotencyKey(`peerinv_${action}`),
+            },
+          },
+        );
+        onReload();
+      } finally {
+        setPeerBusy(false);
+      }
+    },
+    [campaignId, sessionId, snapshot.revision, onReload],
+  );
+
+  const handleTerminatePeerLease = useCallback(
+    async (leaseId: string, action: "reclaim" | "return" | "revoke") => {
+      setPeerBusy(true);
+      try {
+        await gmFetch(
+          `/api/mesa/${campaignId}/sessoes/${sessionId}/peer-delegation/leases/${leaseId}`,
+          {
+            method: "POST",
+            json: {
+              action,
+              expectedRevision: snapshot.revision,
+              idempotencyKey: newIdempotencyKey(`peerterm_${action}`),
+            },
+          },
+        );
+        onReload();
+      } finally {
+        setPeerBusy(false);
+      }
+    },
+    [campaignId, sessionId, snapshot.revision, onReload],
   );
   const canResolveCombatRoll = useCallback(
     (req: PendingRollRequest): boolean => {
@@ -1663,10 +1814,13 @@ function SessionTableLive({
     }
     const manualOk = Boolean(campaignAbsencePolicy.allowGmManual && ownerPref?.allowGmManual);
     const aiOk = Boolean(campaignAbsencePolicy.allowLocalAi && ownerPref?.allowLocalAi);
-    if (!manualOk && !aiOk) {
+    const copilotOk = Boolean(
+      campaignAbsencePolicy.allowExternalCopilot && ownerPref?.allowExternalCopilot,
+    );
+    if (!manualOk && !aiOk && !copilotOk) {
       return {
         allowed: false,
-        reason: "Jogador não autorizou Manual nem IA local durante ausência. Use Aguardar, Pular turno ou Ensaio.",
+        reason: "Jogador não autorizou Manual, IA local nem Copiloto durante ausência. Use Aguardar, Pular turno ou Ensaio.",
       };
     }
     return { allowed: true, reason: null };
@@ -1691,12 +1845,19 @@ function SessionTableLive({
     );
   }, [activeActor, isGmUi, snapshot.you]);
 
+  const ownerMajorCloakView=encounter&&activeActor?projectMajorCloakOwnerView(encounter.combat,activeActor):null;
+  const ownerMajorCloak=Boolean(!isGmUi&&ownCombatTurn&&activeActor&&activeActor.ownerId===snapshot.you&&
+    ownerMajorCloakView&&ownerMajorCloakView.remaining!==null);
   const actionBarExtraSlot =
+    ownerMajorCloak ||
     (ownCombatTurn && activeActor?.companionMeta && encounter) ||
     (ownCombatTurn && eligibleArtifactPowers.length > 0 && activeActor) ||
-    (isGmUi && activeActorLease && ownCombatTurn) ||
+    (isGmUi && activeActorLease && (ownCombatTurn || activeActorLease.controller === "copilot")) ||
     (!isGmUi && myActiveLease) ? (
       <>
+        {ownerMajorCloak&&encounter&&activeActor&&<MajorCloakControl combat={encounter.combat} actor={activeActor}
+          legal={legalActions} disabled={busy||paused||presentation.presenting}
+          onAction={action=>sendCombatAction({...action,roundItemEncounterId:encounter.combat.roundItemContext?.encounterId})}/>}
         {ownCombatTurn && activeActor?.companionMeta && encounter && (
           <button
             type="button"
@@ -1720,7 +1881,7 @@ function SessionTableLive({
             )
           </button>
         )}
-        {isGmUi && activeActorLease && ownCombatTurn && (
+        {isGmUi && activeActorLease && (ownCombatTurn || activeActorLease.controller === "copilot") && (
           <button
             type="button"
             disabled={busy}
@@ -1729,7 +1890,9 @@ function SessionTableLive({
               phone ? "h-10 text-xs" : "py-1.5 text-xs shadow-lg"
             }`}
           >
-            {PC_LEASE_CONTROLLER_LABELS[activeActorLease.controller]} · Devolver
+            {activeActorLease.controller === "copilot"
+              ? "Copiloto MCP · Revogar / Assumir Manual"
+              : `${PC_LEASE_CONTROLLER_LABELS[activeActorLease.controller]} · Devolver`}
           </button>
         )}
         {!isGmUi && myActiveLease && (
@@ -1741,7 +1904,9 @@ function SessionTableLive({
               phone ? "h-10 text-xs" : "py-1.5 text-xs shadow-lg"
             }`}
           >
-            Retomar controle
+            {myActiveLease.controller === "copilot"
+              ? "Retomar controle agora"
+              : "Retomar controle"}
           </button>
         )}
         {ownCombatTurn &&
@@ -1824,7 +1989,7 @@ function SessionTableLive({
   const combatActionBar = encounter ? (
     <ActionBar
       key={encounter.combat.fallImpactEnabled === true ? fallImpactScope.actionBarKey : undefined}
-      actor={ownCombatTurn ? activeActor : null}
+      actor={ownsCurrentActor ? activeActor : null}
       fallImpactMap={encounter.combat.fallImpactEnabled === true ? encounter.combat.map : undefined}
       onFallImpactPreview={fallImpactScope.onFallImpactPreview}
       mode={tactical.effectiveMode}
@@ -1855,6 +2020,7 @@ function SessionTableLive({
       naturalManeuver={tactical.naturalManeuver}
       attackSequence={tactical.attackSequence}
       fullAttackBlockedReason={tactical.fullAttackBlockedReason}
+      emptyAttackTargetsMessage={tactical.emptyAttackTargetsMessage}
       damageMode={tactical.activeDamageMode}
       defensiveCast={tactical.activeDefensiveCast}
       climbLabel={tactical.climbButtonLabel}
@@ -1866,10 +2032,14 @@ function SessionTableLive({
       onTarget={tactical.handleToken}
       onMode={tactical.setMode}
       onAttackChoice={tactical.setAttackChoice}
+      fleshrakerPrompt={tactical.fleshrakerPrompt}
+      onFleshrakerChoice={tactical.onFleshrakerChoice}
       onDamageMode={tactical.setDamageMode}
       onDefensiveCast={tactical.setDefensiveCast}
       spellCastOptions={tactical.spellCastOptions}
       onSpellCastOptions={tactical.setSpellCastOptions}
+      massCastSelection={tactical.massCastSelection}
+      massCastCombat={encounter?.combat??null}
       onSpell={tactical.handleSpellSelect}
       onCastManualAnyspell={
         activeActor
@@ -2436,9 +2606,54 @@ function SessionTableLive({
         </div>
       </header>
 
+      {/* Alertas de chegada tardia (GM) ou aviso de exclusão (jogador ausente que entrou tarde) */}
+      {isGmUi &&
+        snapshot.viewerRole === "gm" &&
+        snapshot.lateArrivalNotices &&
+        snapshot.lateArrivalNotices.length > 0 && (
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-700/60 bg-amber-950/60 px-3 py-2 text-xs text-amber-100">
+            <div className="min-w-0">
+              <strong className="text-amber-200">Chegada tardia:</strong>{" "}
+              {snapshot.lateArrivalNotices
+                .map((n) => `${n.ownerAlias} (${n.heroName})`)
+                .join(", ")}{" "}
+              conectou-se à sessão.
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (isMobileCombat) {
+                  setMobileSheet("party");
+                } else {
+                  setSideTab("party");
+                  setMobilePanelOpen(true);
+                }
+              }}
+              className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-[#140f0c] hover:bg-amber-500"
+            >
+              Revisar participação
+            </button>
+          </div>
+        )}
+      {!isGmUi &&
+        (() => {
+          const ownMember = snapshot.members.find((m) => m.userId === snapshot.you);
+          const ownPart = ownMember?.participation;
+          if (!ownPart || ownPart.mode !== "absent_excluded") return null;
+          return (
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-sky-800/60 bg-sky-950/50 px-3 py-2 text-xs text-sky-100">
+              <p>
+                {ownPart.deferredExclusionActive
+                  ? `${ownMember?.heroName ?? "Seu herói"} está no combate atual (você segue no controle), marcado como fora a partir do próximo encontro. O Mestre foi avisado do seu retorno.`
+                  : `${ownMember?.heroName ?? "Seu herói"} está fora da formação atual desta sessão (ficha, PV e recursos preservados). O Mestre foi avisado da sua chegada para reinclusão segura.`}
+              </p>
+            </div>
+          );
+        })()}
+
       {/* Corpo principal: Tabuleiro 3D (ou Espaço Livre) + Painel lateral (desktop) / Dock Arena (mobile combate) */}
       <div className="relative flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           {isMobileCombat && (
             <InitiativeStrip
               combat={boardDisplayCombat}
@@ -2452,7 +2667,7 @@ function SessionTableLive({
           {/* Tabuleiro 3D ou Espaço Livre (Teatro da Mente) */}
           <div
             ref={stageRef}
-            className="relative min-h-[38dvh] flex-1 overflow-clip"
+            className="relative min-h-0 flex-1 overflow-clip lg:min-h-[38dvh]"
             onScroll={(event) => {
               event.currentTarget.scrollLeft = 0;
               event.currentTarget.scrollTop = 0;
@@ -2555,17 +2770,29 @@ function SessionTableLive({
                                 <p className="font-semibold text-emerald-300">
                                   {m.vitals?.currentHp ?? "?"}/{m.vitals?.maxHpSnapshot ?? "?"} PV
                                 </p>
-                                {(() => {
-                                  const pState = resolveMemberPresenceState(m);
-                                  return (
+                                <div className="mt-1 flex flex-wrap justify-end gap-1">
+                                  {m.participation && m.participation.mode !== "available" && (
                                     <span
-                                      className={`mt-1 inline-block rounded-full border px-2 py-0.5 text-[10px] font-medium ${presenceBadgeClasses(pState)}`}
+                                      className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-medium ${participationBadgeClasses(
+                                        m.participation.mode,
+                                        m.participation.deferredExclusionActive,
+                                      )}`}
                                     >
-                                      {pState === "online" ? "● " : ""}
-                                      {SESSION_PRESENCE_LABELS[pState]}
+                                      {participationShortLabel(m.participation)}
                                     </span>
-                                  );
-                                })()}
+                                  )}
+                                  {(() => {
+                                    const pState = resolveMemberPresenceState(m);
+                                    return (
+                                      <span
+                                        className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-medium ${presenceBadgeClasses(pState)}`}
+                                      >
+                                        {pState === "online" ? "● " : ""}
+                                        {SESSION_PRESENCE_LABELS[pState]}
+                                      </span>
+                                    );
+                                  })()}
+                                </div>
                               </div>
                             </div>
                           );
@@ -2579,6 +2806,7 @@ function SessionTableLive({
             <ArenaBoard3D
               ref={boardRef}
               combat={boardDisplayCombat}
+              flankingGmView={isGmUi}
               defeatedVisualIds={encounter ? presentation.defeatedVisualIds : undefined}
               scenePreset={
                 encounter ? encounter.scenePreset : snapshot.scene.scenePreset
@@ -3025,7 +3253,11 @@ function SessionTableLive({
                       return {
                         leaseId: lease.id,
                         controllerLabel:
-                          lease.controller === "game_ai" ? "IA local" : "Mestre",
+                          lease.controller === "game_ai"
+                            ? "IA local"
+                            : lease.controller === "copilot"
+                              ? "Copiloto MCP"
+                              : "Mestre",
                       };
                     }
                   : undefined
@@ -3293,6 +3525,17 @@ function SessionTableLive({
             {/* ABA AÇÕES / CENA */}
             {sideTab === "actions" && (
               <div className="space-y-3 text-xs">
+                {snapshot.viewerRole==="player"&&snapshot.enlargeOwnerPilot&&<EnlargeSelfOwnerPanel view={snapshot.enlargeOwnerPilot} busy={busy||paused} onSend={sendCommand}/>}
+                {snapshot.viewerRole==="gm"&&snapshot.enlargeOwnerRequest&&<EnlargeSelfGmPanel request={snapshot.enlargeOwnerRequest} busy={busy||paused} onSend={sendCommand}/>}
+                {snapshot.viewerRole==="player"&&snapshot.r4Pilot&&<R4OwnerPilotPanel view={snapshot.r4Pilot} busy={busy||paused} onSend={sendCommand}/>}
+                {snapshot.viewerRole==="player"&&snapshot.hideWardPilot&&<HideWardOwnerPanel view={snapshot.hideWardPilot} busy={busy||paused} onSend={sendCommand}/>}
+                {snapshot.viewerRole === "player" && snapshot.purgePilot && (
+                  <PurgeOwnerPanel view={snapshot.purgePilot} busy={busy || paused} onSend={sendCommand} />
+                )}
+                {snapshot.viewerRole === "gm" && snapshot.purgeRequest && (
+                  <PurgeGmPanel request={snapshot.purgeRequest} busy={busy || paused} onSend={sendCommand} />
+                )}
+                {snapshot.viewerRole==="gm"&&snapshot.r4Pilot&&<R4GmPilotPanel key={snapshot.revision} revision={snapshot.revision} view={snapshot.r4Pilot} busy={busy||paused} onSend={sendCommand}/>}
                 {!snapshot.encounter ? (
                   <>
                     <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#221812] p-3">
@@ -3302,9 +3545,11 @@ function SessionTableLive({
                           : "Formação & Postura na Cena 3D"}
                       </p>
                       <p className="text-[11px] text-[#b9a48a]">
-                        {isTheaterMode
-                          ? "Defina a postura do personagem durante a interpretação ou vigília."
-                          : "Clique em qualquer célula caminhável ou arraste seu token livremente no mapa 3D."}
+                        {myHeroExcludedFromScene
+                          ? "Seu herói está fora da formação atual desta sessão (ficha, PV e recursos preservados)."
+                          : isTheaterMode
+                            ? "Defina a postura do personagem durante a interpretação ou vigília."
+                            : "Clique em qualquer célula caminhável ou arraste seu token livremente no mapa 3D."}
                       </p>
                       {effectiveSceneHeroId && (
                         <div className="flex gap-1.5 pt-1">
@@ -3809,6 +4054,118 @@ function SessionTableLive({
                     busy={busy || paused} onSend={sendCommand} />
                 )}
 
+                {/* Delegação voluntária entre colegas (convites, seletor e retomada) */}
+                {(peerDelegation?.featureEnabled ||
+                  peerIncomingInvites.length > 0 ||
+                  peerOutgoingInvites.length > 0 ||
+                  peerActiveLeases.length > 0) && (
+                  <div className="space-y-2">
+                    <PeerDelegationBanner
+                      viewerUserId={snapshot.you}
+                      viewerRole={isGmUi ? "gm" : "player"}
+                      pendingIncomingInvites={peerIncomingInvites}
+                      pendingOutgoingInvites={peerOutgoingInvites}
+                      activePeerLeases={peerActiveLeases}
+                      busy={busy || peerBusy}
+                      onAcceptInvite={(id) => void handleRespondPeerInvite(id, "accept")}
+                      onDeclineInvite={(id) => void handleRespondPeerInvite(id, "decline")}
+                      onCancelInvite={(id) => void handleRespondPeerInvite(id, "cancel")}
+                      onReclaimDelegation={(id) => void handleTerminatePeerLease(id, "reclaim")}
+                      onReturnDelegation={(id) => void handleTerminatePeerLease(id, "return")}
+                      onRevokeDelegation={(id) => void handleTerminatePeerLease(id, "revoke")}
+                    />
+                    {!isGmUi &&
+                      encounter &&
+                      peerActiveLeases.some((l) => l.recipientUserId === snapshot.you) &&
+                      (() => {
+                        const myMember = snapshot.members.find((m) => m.userId === snapshot.you);
+                        const resolution = resolveControllableActorsForPlayer({
+                          viewerUserId: snapshot.you,
+                          viewerAlias: myMember?.alias ?? "Jogador",
+                          paused,
+                          ownHero:
+                            myHeroId && myMember?.heroName
+                              ? { heroId: myHeroId, heroName: myMember.heroName }
+                              : null,
+                          combat: encounter.combat,
+                          activePeerLeases: peerActiveLeases.map((l) => ({
+                            id: l.id,
+                            inviteId: l.inviteId,
+                            campaignId,
+                            sessionId,
+                            encounterRunId: l.encounterRunId,
+                            gmHeroId: l.gmHeroId,
+                            combatantId: l.combatantId,
+                            heroName: l.heroName,
+                            grantedByUserId: l.ownerUserId,
+                            ownerUserId: l.ownerUserId,
+                            ownerAlias: l.ownerAlias,
+                            recipientUserId: l.recipientUserId,
+                            recipientAlias: l.recipientAlias,
+                            controller: "peer_player",
+                            grantOrigin: "voluntary_peer",
+                            scopeKind: l.scopeKind,
+                            allowedResources: l.allowedResources,
+                            allowedActionKinds: [],
+                            allowedResourceKinds: l.allowedResourceKinds,
+                            note: l.note,
+                            startRound: l.startRound,
+                            startTurnIndex: null,
+                            maxRound: l.maxRound,
+                            status: "active",
+                            terminationReason: null,
+                            terminatedByUserId: null,
+                            revision: l.revision,
+                            createdAtMs: 0,
+                            expiresAtMs: Date.parse(l.expiresAt),
+                            revokedAtMs: null,
+                            completedAtMs: null,
+                          })),
+                          featureEnabled: Boolean(peerDelegation?.featureEnabled),
+                          nowMs: snapshot.serverNowMs ?? aooNowMs,
+                          encounterRunId: encounter.runId ?? null,
+                          preferredSelectedActorId: selectedPeerActorId,
+                        });
+                        return (
+                          <PeerDelegationActorSelector
+                            options={resolution.options}
+                            selectedActorId={resolution.selectedActorId}
+                            shouldShowSelector={resolution.shouldShowSelector}
+                            otherActorUrgency={resolution.otherActorUrgency}
+                            fellBackToOwnHero={resolution.fellBackToOwnHero}
+                            disabled={busy || peerBusy}
+                            onSelectActor={setSelectedPeerActorId}
+                            onJumpToUrgentActor={
+                              resolution.otherActorUrgency
+                                ? () =>
+                                    setSelectedPeerActorId(
+                                      resolution.otherActorUrgency!.actorId,
+                                    )
+                                : undefined
+                            }
+                          />
+                        );
+                      })()}
+                    {!isGmUi &&
+                      peerDelegation?.featureEnabled &&
+                      myHeroId &&
+                      snapshot.phase !== "closed" &&
+                      snapshot.members.some(
+                        (m) => m.role === "player" && m.userId !== snapshot.you,
+                      ) &&
+                      !peerActiveLeases.some((l) => l.ownerUserId === snapshot.you) && (
+                        <button
+                          type="button"
+                          disabled={busy || peerBusy}
+                          onClick={() => setShowPeerInviteModal(true)}
+                          className="w-full rounded-xl border border-sky-700/60 bg-sky-950/35 px-3 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-950/55 disabled:opacity-50"
+                        >
+                          Delegar personagem a colega
+                        </button>
+                      )}
+                  </div>
+                )}
+
                 {/* Perícias & Resistências da ficha do jogador (dado 3D autoritativo) */}
                 {!isGmUi && myHeroId && myHeroSummary && (
                   <div className="space-y-1.5 rounded-xl border border-[#3a2a1c] bg-[#16100c] p-2.5">
@@ -4035,57 +4392,83 @@ function SessionTableLive({
                         />
                       </div>
                     )}
+                    {isGmUi && snapshot.viewerRole === "gm" && (
+                      <SessionParticipationPanel
+                        snapshot={snapshot}
+                        busy={busy}
+                        onUpdated={onReload}
+                      />
+                    )}
                   </>
                 ) : (
-                  snapshot.members.map((m) => {
-                    const pState = resolveMemberPresenceState(m);
-                    return (
-                      <div
-                        key={m.userId}
-                        className="rounded-xl border border-[#3a2a1c] bg-[#17110d] p-2.5"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-[#f3e6d0]">{m.alias}</span>
-                          <div className="flex items-center gap-1.5">
-                            {m.role === "gm" && (
-                              <span className="text-[10px] text-[#d4a054]">Mestre</span>
-                            )}
-                            <span
-                              className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${presenceBadgeClasses(pState)}`}
-                            >
-                              {pState === "online" ? "● " : ""}
-                              {SESSION_PRESENCE_LABELS[pState]}
-                            </span>
-                          </div>
-                        </div>
-                        {m.heroName && (
-                          <div className="mt-1 flex items-center justify-between gap-2">
-                            <p className="text-[11px] text-[#b9a48a]">
-                              {m.heroName} · Nv {m.heroLevel} · PV{" "}
-                              <strong>
-                                {m.vitals?.currentHp ?? "?"}/{m.vitals?.maxHpSnapshot ?? "?"}
-                              </strong>
-                              {(m.vitals?.nonlethalDamage ?? 0) > 0 && (
-                                <span className="text-sky-300">
-                                  {" "}
-                                  · Contusão {m.vitals?.nonlethalDamage}
+                  <>
+                    {isGmUi && snapshot.viewerRole === "gm" && (
+                      <SessionParticipationPanel
+                        snapshot={snapshot}
+                        busy={busy}
+                        onUpdated={onReload}
+                      />
+                    )}
+                    {snapshot.members.map((m) => {
+                      const pState = resolveMemberPresenceState(m);
+                      return (
+                        <div
+                          key={m.userId}
+                          className="rounded-xl border border-[#3a2a1c] bg-[#17110d] p-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-[#f3e6d0]">{m.alias}</span>
+                            <div className="flex flex-wrap items-center justify-end gap-1.5">
+                              {m.role === "gm" && (
+                                <span className="text-[10px] text-[#d4a054]">Mestre</span>
+                              )}
+                              {m.participation && m.participation.mode !== "available" && (
+                                <span
+                                  className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${participationBadgeClasses(
+                                    m.participation.mode,
+                                    m.participation.deferredExclusionActive,
+                                  )}`}
+                                >
+                                  {participationShortLabel(m.participation)}
                                 </span>
                               )}
-                            </p>
-                            {isGmUi && m.heroId && (
-                              <button
-                                type="button"
-                                onClick={() => setGmInspectedId(m.heroId!)}
-                                className="shrink-0 rounded border border-[#3a2a1c] bg-[#221812] px-2 py-0.5 text-[10px] font-medium text-[#f0c36a] hover:border-[#d4a054]"
+                              <span
+                                className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${presenceBadgeClasses(pState)}`}
                               >
-                                Ficha
-                              </button>
-                            )}
+                                {pState === "online" ? "● " : ""}
+                                {SESSION_PRESENCE_LABELS[pState]}
+                              </span>
+                            </div>
                           </div>
-                        )}
-                      </div>
-                    );
-                  })
+                          {m.heroName && (
+                            <div className="mt-1 flex items-center justify-between gap-2">
+                              <p className="text-[11px] text-[#b9a48a]">
+                                {m.heroName} · Nv {m.heroLevel} · PV{" "}
+                                <strong>
+                                  {m.vitals?.currentHp ?? "?"}/{m.vitals?.maxHpSnapshot ?? "?"}
+                                </strong>
+                                {(m.vitals?.nonlethalDamage ?? 0) > 0 && (
+                                  <span className="text-sky-300">
+                                    {" "}
+                                    · Contusão {m.vitals?.nonlethalDamage}
+                                  </span>
+                                )}
+                              </p>
+                              {isGmUi && m.heroId && (
+                                <button
+                                  type="button"
+                                  onClick={() => setGmInspectedId(m.heroId!)}
+                                  className="shrink-0 rounded border border-[#3a2a1c] bg-[#221812] px-2 py-0.5 text-[10px] font-medium text-[#f0c36a] hover:border-[#d4a054]"
+                                >
+                                  Ficha
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </>
                 )}
               </div>
             )}
@@ -4385,6 +4768,13 @@ function SessionTableLive({
                   />
                 </div>
               )}
+              {isGmUi && snapshot.viewerRole === "gm" && (
+                <SessionParticipationPanel
+                  snapshot={snapshot}
+                  busy={busy}
+                  onUpdated={onReload}
+                />
+              )}
             </div>
           )}
           {mobileSheet === "log" && encounter && (
@@ -4409,6 +4799,11 @@ function SessionTableLive({
           )}
           {mobileSheet === "gm" && isGmUi && snapshot.viewerRole === "gm" && (
             <div className="space-y-3">
+              {snapshot.purgeRequest && (
+                <PurgeGmPanel request={snapshot.purgeRequest} busy={busy || paused} onSend={sendCommand} />
+              )}
+              {snapshot.enlargeOwnerRequest&&<EnlargeSelfGmPanel request={snapshot.enlargeOwnerRequest} busy={busy||paused} onSend={sendCommand}/>}
+              {snapshot.r4Pilot&&<R4GmPilotPanel key={snapshot.revision} revision={snapshot.revision} view={snapshot.r4Pilot} busy={busy||paused} onSend={sendCommand}/>}
               {activeActor && !isActorNonPlayer && (
                 <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#221812] p-2.5 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -4579,10 +4974,139 @@ function SessionTableLive({
                 onProposalApproved={onReload}
                 onSend={sendCommand}
               />
+              {peerActiveLeases.length > 0 && (
+                <PeerDelegationBanner
+                  viewerUserId={snapshot.you}
+                  viewerRole="gm"
+                  pendingIncomingInvites={[]}
+                  pendingOutgoingInvites={[]}
+                  activePeerLeases={peerActiveLeases}
+                  busy={busy || peerBusy}
+                  onRevokeDelegation={(id) => void handleTerminatePeerLease(id, "revoke")}
+                />
+              )}
             </div>
           )}
           {mobileSheet === "table" && !isGmUi && (
             <div className="space-y-3 text-xs">
+              {(peerDelegation?.featureEnabled ||
+                peerIncomingInvites.length > 0 ||
+                peerOutgoingInvites.length > 0 ||
+                peerActiveLeases.length > 0) && (
+                <div className="space-y-2">
+                  <PeerDelegationBanner
+                    viewerUserId={snapshot.you}
+                    viewerRole="player"
+                    pendingIncomingInvites={peerIncomingInvites}
+                    pendingOutgoingInvites={peerOutgoingInvites}
+                    activePeerLeases={peerActiveLeases}
+                    busy={busy || peerBusy}
+                    onAcceptInvite={(id) => void handleRespondPeerInvite(id, "accept")}
+                    onDeclineInvite={(id) => void handleRespondPeerInvite(id, "decline")}
+                    onCancelInvite={(id) => void handleRespondPeerInvite(id, "cancel")}
+                    onReclaimDelegation={(id) => void handleTerminatePeerLease(id, "reclaim")}
+                    onReturnDelegation={(id) => void handleTerminatePeerLease(id, "return")}
+                    onRevokeDelegation={(id) => void handleTerminatePeerLease(id, "revoke")}
+                  />
+                  {encounter &&
+                    peerActiveLeases.some((l) => l.recipientUserId === snapshot.you) &&
+                    (() => {
+                      const myMember = snapshot.members.find((m) => m.userId === snapshot.you);
+                      const resolution = resolveControllableActorsForPlayer({
+                        viewerUserId: snapshot.you,
+                        viewerAlias: myMember?.alias ?? "Jogador",
+                        paused,
+                        ownHero:
+                          myHeroId && myMember?.heroName
+                            ? { heroId: myHeroId, heroName: myMember.heroName }
+                            : null,
+                        combat: encounter.combat,
+                        activePeerLeases: peerActiveLeases.map((l) => ({
+                          id: l.id,
+                          inviteId: l.inviteId,
+                          campaignId,
+                          sessionId,
+                          encounterRunId: l.encounterRunId,
+                          gmHeroId: l.gmHeroId,
+                          combatantId: l.combatantId,
+                          heroName: l.heroName,
+                          grantedByUserId: l.ownerUserId,
+                          ownerUserId: l.ownerUserId,
+                          ownerAlias: l.ownerAlias,
+                          recipientUserId: l.recipientUserId,
+                          recipientAlias: l.recipientAlias,
+                          controller: "peer_player",
+                          grantOrigin: "voluntary_peer",
+                          scopeKind: l.scopeKind,
+                          allowedResources: l.allowedResources,
+                          allowedActionKinds: [],
+                          allowedResourceKinds: l.allowedResourceKinds,
+                          note: l.note,
+                          startRound: l.startRound,
+                          startTurnIndex: null,
+                          maxRound: l.maxRound,
+                          status: "active",
+                          terminationReason: null,
+                          terminatedByUserId: null,
+                          revision: l.revision,
+                          createdAtMs: 0,
+                          expiresAtMs: Date.parse(l.expiresAt),
+                          revokedAtMs: null,
+                          completedAtMs: null,
+                        })),
+                        featureEnabled: Boolean(peerDelegation?.featureEnabled),
+                        nowMs: snapshot.serverNowMs ?? aooNowMs,
+                        encounterRunId: encounter.runId ?? null,
+                        preferredSelectedActorId: selectedPeerActorId,
+                      });
+                      return (
+                        <PeerDelegationActorSelector
+                          options={resolution.options}
+                          selectedActorId={resolution.selectedActorId}
+                          shouldShowSelector={resolution.shouldShowSelector}
+                          otherActorUrgency={resolution.otherActorUrgency}
+                          fellBackToOwnHero={resolution.fellBackToOwnHero}
+                          phone
+                          disabled={busy || peerBusy}
+                          onSelectActor={setSelectedPeerActorId}
+                          onJumpToUrgentActor={
+                            resolution.otherActorUrgency
+                              ? () =>
+                                  setSelectedPeerActorId(
+                                    resolution.otherActorUrgency!.actorId,
+                                  )
+                              : undefined
+                          }
+                        />
+                      );
+                    })()}
+                  {peerDelegation?.featureEnabled &&
+                    myHeroId &&
+                    snapshot.phase !== "closed" &&
+                    snapshot.members.some(
+                      (m) => m.role === "player" && m.userId !== snapshot.you,
+                    ) &&
+                    !peerActiveLeases.some((l) => l.ownerUserId === snapshot.you) && (
+                      <button
+                        type="button"
+                        disabled={busy || peerBusy}
+                        onClick={() => {
+                          setMobileSheet(null);
+                          setShowPeerInviteModal(true);
+                        }}
+                        className="w-full rounded-xl border border-sky-700/60 bg-sky-950/35 px-3 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-950/55 disabled:opacity-50"
+                      >
+                        Delegar personagem a colega
+                      </button>
+                    )}
+                </div>
+              )}
+              {snapshot.viewerRole==="player"&&snapshot.enlargeOwnerPilot&&<EnlargeSelfOwnerPanel view={snapshot.enlargeOwnerPilot} busy={busy||paused} onSend={sendCommand}/>}
+              {snapshot.viewerRole==="player"&&snapshot.r4Pilot&&<R4OwnerPilotPanel view={snapshot.r4Pilot} busy={busy||paused} onSend={sendCommand} onStarted={()=>setMobileSheet(null)}/>}
+              {snapshot.viewerRole==="player"&&snapshot.hideWardPilot&&<HideWardOwnerPanel view={snapshot.hideWardPilot} busy={busy||paused} onSend={sendCommand}/>}
+              {snapshot.viewerRole === "player" && snapshot.purgePilot && (
+                <PurgeOwnerPanel view={snapshot.purgePilot} busy={busy || paused} onSend={sendCommand} />
+              )}
               {snapshot.phase === "scene" && !isTheaterMode && myHeroBuild && myMemberVitals && (
                   <SceneBuffPanel build={myHeroBuild} vitals={myMemberVitals}
                     targets={snapshot.scene.party.map(h=>({id:h.id,name:h.name}))}
@@ -4816,6 +5340,8 @@ function SessionTableLive({
           proposedRewards={
             snapshot.viewerRole === "gm" ? snapshot.planSnapshot?.proposedRewards : undefined
           }
+          members={snapshot.members}
+          absenceRewardPolicy={snapshot.settings.absenceRewardPolicy ?? null}
           onCloseSession={async () => {
             await sendCommand({ type: "close_session" });
           }}
@@ -4913,6 +5439,7 @@ function SessionTableLive({
                   campaignRevelations={snapshot.artifactRevelations}
                   {...playerSheetCallbacks}
                   perform={performCampaignHeroEquipment}
+                  performClasp={performCampaignHeroEquipment}
                   onActivateArtifactPower={(art, p) => {
                     setShowMySheetModal(false);
                     setActiveArtifactModal({
@@ -4957,10 +5484,32 @@ function SessionTableLive({
             snapshot.members.find((m) => m.userId === leaseModalTarget.ownerUserId)
               ?.absencePreference,
           )}
+          absentPcCopilotEnabled={absentPcCopilotMeta.enabled}
+          authorizedAbsentPcClients={absentPcCopilotMeta.clients}
           isPendingAoo={leaseModalTarget.isPendingAoo}
           busy={busy}
           onConfirm={handleGrantPcLease}
           onClose={() => setLeaseModalTarget(null)}
+        />
+      )}
+      {showPeerInviteModal && !isGmUi && myHeroId && (
+        <PeerDelegationInviteModal
+          heroId={myHeroId}
+          heroName={
+            snapshot.members.find((m) => m.userId === snapshot.you)?.heroName ?? "Meu personagem"
+          }
+          ownerUserId={snapshot.you}
+          members={snapshot.members.map((m) => ({
+            userId: m.userId,
+            alias: m.alias,
+            role: m.role,
+            heroName: m.heroName,
+            online: m.online,
+          }))}
+          inActiveCombat={Boolean(encounter && encounter.combat.status === "active")}
+          busy={busy || peerBusy}
+          onSubmit={handlePeerOfferSubmit}
+          onClose={() => setShowPeerInviteModal(false)}
         />
       )}
       {/* Modal de Inspeção de Ficha pelo Mestre (Herói da campanha ou Statblock de criatura) */}

@@ -1,6 +1,6 @@
 {
-  "id": "3de7151f-88b5-4d71-9e2c-fb3464390106",
-  "prevId": "8d7df9ff-2fcc-4746-8330-294b4969da81",
+  "id": "ac6f5f75-2dfc-4c32-a6a5-e9ddc3d3c63f",
+  "prevId": "49eb1410-e19e-4916-80f0-20b2b3c9f960",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3069,6 +3069,25 @@
           "primaryKey": false,
           "notNull": true
         },
+        "granted_by_user_id": {
+          "name": "granted_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "delegate_user_id": {
+          "name": "delegate_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "grant_origin": {
+          "name": "grant_origin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'punctual_absence'"
+        },
         "controller": {
           "name": "controller",
           "type": "text",
@@ -3367,6 +3386,32 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
+        "gm_pc_control_lease_granted_by_user_id_user_id_fk": {
+          "name": "gm_pc_control_lease_granted_by_user_id_user_id_fk",
+          "tableFrom": "gm_pc_control_lease",
+          "tableTo": "user",
+          "columnsFrom": [
+            "granted_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "gm_pc_control_lease_delegate_user_id_user_id_fk": {
+          "name": "gm_pc_control_lease_delegate_user_id_user_id_fk",
+          "tableFrom": "gm_pc_control_lease",
+          "tableTo": "user",
+          "columnsFrom": [
+            "delegate_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
         "gm_pc_control_lease_revoked_by_user_id_user_id_fk": {
           "name": "gm_pc_control_lease_revoked_by_user_id_user_id_fk",
           "tableFrom": "gm_pc_control_lease",
@@ -3385,6 +3430,888 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.gm_peer_delegation_idempotency": {
+      "name": "gm_peer_delegation_idempotency",
+      "schema": "",
+      "columns": {
+        "session_id": {
+          "name": "session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payload_hash": {
+          "name": "payload_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "resulting_revision": {
+          "name": "resulting_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "receipt": {
+          "name": "receipt",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "gm_peer_delegation_idempotency_created_idx": {
+          "name": "gm_peer_delegation_idempotency_created_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "gm_peer_delegation_idempotency_session_id_gm_session_id_fk": {
+          "name": "gm_peer_delegation_idempotency_session_id_gm_session_id_fk",
+          "tableFrom": "gm_peer_delegation_idempotency",
+          "tableTo": "gm_session",
+          "columnsFrom": [
+            "session_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "gm_peer_delegation_idempotency_session_id_actor_id_idempotency_key_pk": {
+          "name": "gm_peer_delegation_idempotency_session_id_actor_id_idempotency_key_pk",
+          "columns": [
+            "session_id",
+            "actor_id",
+            "idempotency_key"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.gm_peer_delegation_invite": {
+      "name": "gm_peer_delegation_invite",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "campaign_id": {
+          "name": "campaign_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "encounter_run_id": {
+          "name": "encounter_run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gm_hero_id": {
+          "name": "gm_hero_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "combatant_id": {
+          "name": "combatant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hero_name": {
+          "name": "hero_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "owner_alias": {
+          "name": "owner_alias",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recipient_user_id": {
+          "name": "recipient_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recipient_alias": {
+          "name": "recipient_alias",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grant_origin": {
+          "name": "grant_origin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'voluntary_peer'"
+        },
+        "scope_kind": {
+          "name": "scope_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "max_rounds_count": {
+          "name": "max_rounds_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ttl_minutes": {
+          "name": "ttl_minutes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "allowed_resources": {
+          "name": "allowed_resources",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "resolution_reason": {
+          "name": "resolution_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resolved_by_user_id": {
+          "name": "resolved_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "accepted_lease_id": {
+          "name": "accepted_lease_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "resolved_at": {
+          "name": "resolved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "gm_peer_delegation_invite_session_status_idx": {
+          "name": "gm_peer_delegation_invite_session_status_idx",
+          "columns": [
+            {
+              "expression": "session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "gm_peer_delegation_invite_recipient_status_idx": {
+          "name": "gm_peer_delegation_invite_recipient_status_idx",
+          "columns": [
+            {
+              "expression": "campaign_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "recipient_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "gm_peer_delegation_invite_owner_status_idx": {
+          "name": "gm_peer_delegation_invite_owner_status_idx",
+          "columns": [
+            {
+              "expression": "campaign_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "owner_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "gm_peer_delegation_invite_campaign_id_gm_campaign_id_fk": {
+          "name": "gm_peer_delegation_invite_campaign_id_gm_campaign_id_fk",
+          "tableFrom": "gm_peer_delegation_invite",
+          "tableTo": "gm_campaign",
+          "columnsFrom": [
+            "campaign_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "gm_peer_delegation_invite_session_id_gm_session_id_fk": {
+          "name": "gm_peer_delegation_invite_session_id_gm_session_id_fk",
+          "tableFrom": "gm_peer_delegation_invite",
+          "tableTo": "gm_session",
+          "columnsFrom": [
+            "session_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "gm_peer_delegation_invite_encounter_run_id_gm_encounter_run_id_fk": {
+          "name": "gm_peer_delegation_invite_encounter_run_id_gm_encounter_run_id_fk",
+          "tableFrom": "gm_peer_delegation_invite",
+          "tableTo": "gm_encounter_run",
+          "columnsFrom": [
+            "encounter_run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "gm_peer_delegation_invite_gm_hero_id_gm_hero_id_fk": {
+          "name": "gm_peer_delegation_invite_gm_hero_id_gm_hero_id_fk",
+          "tableFrom": "gm_peer_delegation_invite",
+          "tableTo": "gm_hero",
+          "columnsFrom": [
+            "gm_hero_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "gm_peer_delegation_invite_owner_user_id_user_id_fk": {
+          "name": "gm_peer_delegation_invite_owner_user_id_user_id_fk",
+          "tableFrom": "gm_peer_delegation_invite",
+          "tableTo": "user",
+          "columnsFrom": [
+            "owner_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "gm_peer_delegation_invite_recipient_user_id_user_id_fk": {
+          "name": "gm_peer_delegation_invite_recipient_user_id_user_id_fk",
+          "tableFrom": "gm_peer_delegation_invite",
+          "tableTo": "user",
+          "columnsFrom": [
+            "recipient_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "gm_peer_delegation_invite_resolved_by_user_id_user_id_fk": {
+          "name": "gm_peer_delegation_invite_resolved_by_user_id_user_id_fk",
+          "tableFrom": "gm_peer_delegation_invite",
+          "tableTo": "user",
+          "columnsFrom": [
+            "resolved_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "gm_peer_delegation_invite_status_check": {
+          "name": "gm_peer_delegation_invite_status_check",
+          "value": "\"gm_peer_delegation_invite\".\"status\" IN ('pending', 'accepted', 'declined', 'expired')"
+        },
+        "gm_peer_delegation_invite_scope_check": {
+          "name": "gm_peer_delegation_invite_scope_check",
+          "value": "\"gm_peer_delegation_invite\".\"scope_kind\" IN ('single_turn', 'max_rounds', 'until_encounter_end', 'until_reclaimed')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.gm_peer_delegation_lease": {
+      "name": "gm_peer_delegation_lease",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "invite_id": {
+          "name": "invite_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "campaign_id": {
+          "name": "campaign_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "encounter_run_id": {
+          "name": "encounter_run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gm_hero_id": {
+          "name": "gm_hero_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "combatant_id": {
+          "name": "combatant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hero_name": {
+          "name": "hero_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "granted_by_user_id": {
+          "name": "granted_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "owner_alias": {
+          "name": "owner_alias",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recipient_user_id": {
+          "name": "recipient_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recipient_alias": {
+          "name": "recipient_alias",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "controller": {
+          "name": "controller",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'peer_player'"
+        },
+        "grant_origin": {
+          "name": "grant_origin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'voluntary_peer'"
+        },
+        "scope_kind": {
+          "name": "scope_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "allowed_resources": {
+          "name": "allowed_resources",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "allowed_action_kinds": {
+          "name": "allowed_action_kinds",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "allowed_resource_kinds": {
+          "name": "allowed_resource_kinds",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "start_round": {
+          "name": "start_round",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "start_turn_index": {
+          "name": "start_turn_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "max_round": {
+          "name": "max_round",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        },
+        "termination_reason": {
+          "name": "termination_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "terminated_by_user_id": {
+          "name": "terminated_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "completed_at": {
+          "name": "completed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "gm_peer_delegation_lease_active_unique": {
+          "name": "gm_peer_delegation_lease_active_unique",
+          "columns": [
+            {
+              "expression": "session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "gm_hero_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"gm_peer_delegation_lease\".\"status\" = 'active'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "gm_peer_delegation_lease_session_status_idx": {
+          "name": "gm_peer_delegation_lease_session_status_idx",
+          "columns": [
+            {
+              "expression": "session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "gm_peer_delegation_lease_recipient_status_idx": {
+          "name": "gm_peer_delegation_lease_recipient_status_idx",
+          "columns": [
+            {
+              "expression": "campaign_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "recipient_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "gm_peer_delegation_lease_owner_status_idx": {
+          "name": "gm_peer_delegation_lease_owner_status_idx",
+          "columns": [
+            {
+              "expression": "campaign_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "owner_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "gm_peer_delegation_lease_invite_id_gm_peer_delegation_invite_id_fk": {
+          "name": "gm_peer_delegation_lease_invite_id_gm_peer_delegation_invite_id_fk",
+          "tableFrom": "gm_peer_delegation_lease",
+          "tableTo": "gm_peer_delegation_invite",
+          "columnsFrom": [
+            "invite_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "gm_peer_delegation_lease_campaign_id_gm_campaign_id_fk": {
+          "name": "gm_peer_delegation_lease_campaign_id_gm_campaign_id_fk",
+          "tableFrom": "gm_peer_delegation_lease",
+          "tableTo": "gm_campaign",
+          "columnsFrom": [
+            "campaign_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "gm_peer_delegation_lease_session_id_gm_session_id_fk": {
+          "name": "gm_peer_delegation_lease_session_id_gm_session_id_fk",
+          "tableFrom": "gm_peer_delegation_lease",
+          "tableTo": "gm_session",
+          "columnsFrom": [
+            "session_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "gm_peer_delegation_lease_encounter_run_id_gm_encounter_run_id_fk": {
+          "name": "gm_peer_delegation_lease_encounter_run_id_gm_encounter_run_id_fk",
+          "tableFrom": "gm_peer_delegation_lease",
+          "tableTo": "gm_encounter_run",
+          "columnsFrom": [
+            "encounter_run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "gm_peer_delegation_lease_gm_hero_id_gm_hero_id_fk": {
+          "name": "gm_peer_delegation_lease_gm_hero_id_gm_hero_id_fk",
+          "tableFrom": "gm_peer_delegation_lease",
+          "tableTo": "gm_hero",
+          "columnsFrom": [
+            "gm_hero_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "gm_peer_delegation_lease_granted_by_user_id_user_id_fk": {
+          "name": "gm_peer_delegation_lease_granted_by_user_id_user_id_fk",
+          "tableFrom": "gm_peer_delegation_lease",
+          "tableTo": "user",
+          "columnsFrom": [
+            "granted_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "gm_peer_delegation_lease_owner_user_id_user_id_fk": {
+          "name": "gm_peer_delegation_lease_owner_user_id_user_id_fk",
+          "tableFrom": "gm_peer_delegation_lease",
+          "tableTo": "user",
+          "columnsFrom": [
+            "owner_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "gm_peer_delegation_lease_recipient_user_id_user_id_fk": {
+          "name": "gm_peer_delegation_lease_recipient_user_id_user_id_fk",
+          "tableFrom": "gm_peer_delegation_lease",
+          "tableTo": "user",
+          "columnsFrom": [
+            "recipient_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "gm_peer_delegation_lease_terminated_by_user_id_user_id_fk": {
+          "name": "gm_peer_delegation_lease_terminated_by_user_id_user_id_fk",
+          "tableFrom": "gm_peer_delegation_lease",
+          "tableTo": "user",
+          "columnsFrom": [
+            "terminated_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "gm_peer_delegation_lease_status_check": {
+          "name": "gm_peer_delegation_lease_status_check",
+          "value": "\"gm_peer_delegation_lease\".\"status\" IN ('active', 'completed', 'revoked', 'expired')"
+        },
+        "gm_peer_delegation_lease_scope_check": {
+          "name": "gm_peer_delegation_lease_scope_check",
+          "value": "\"gm_peer_delegation_lease\".\"scope_kind\" IN ('single_turn', 'max_rounds', 'until_encounter_end', 'until_reclaimed')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.gm_session": {
@@ -3517,6 +4444,292 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.gm_session_participation": {
+      "name": "gm_session_participation",
+      "schema": "",
+      "columns": {
+        "session_id": {
+          "name": "session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "campaign_id": {
+          "name": "campaign_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "gm_hero_id": {
+          "name": "gm_hero_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mode": {
+          "name": "mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'available'"
+        },
+        "deferred_after_run_id": {
+          "name": "deferred_after_run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "coverage_controller": {
+          "name": "coverage_controller",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "coverage_ai_tactic": {
+          "name": "coverage_ai_tactic",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "coverage_allowed_resources": {
+          "name": "coverage_allowed_resources",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "coverage_policy_version": {
+          "name": "coverage_policy_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "was_ever_excluded": {
+          "name": "was_ever_excluded",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "was_ever_covered": {
+          "name": "was_ever_covered",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "decided_by_user_id": {
+          "name": "decided_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "decided_at": {
+          "name": "decided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "late_arrival_detected_at": {
+          "name": "late_arrival_detected_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "late_arrival_acknowledged_at": {
+          "name": "late_arrival_acknowledged_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rejoined_at": {
+          "name": "rejoined_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "gm_session_participation_session_mode_idx": {
+          "name": "gm_session_participation_session_mode_idx",
+          "columns": [
+            {
+              "expression": "session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "mode",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "gm_session_participation_campaign_owner_idx": {
+          "name": "gm_session_participation_campaign_owner_idx",
+          "columns": [
+            {
+              "expression": "campaign_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "owner_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "gm_session_participation_session_id_gm_session_id_fk": {
+          "name": "gm_session_participation_session_id_gm_session_id_fk",
+          "tableFrom": "gm_session_participation",
+          "tableTo": "gm_session",
+          "columnsFrom": [
+            "session_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "gm_session_participation_campaign_id_gm_campaign_id_fk": {
+          "name": "gm_session_participation_campaign_id_gm_campaign_id_fk",
+          "tableFrom": "gm_session_participation",
+          "tableTo": "gm_campaign",
+          "columnsFrom": [
+            "campaign_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "gm_session_participation_gm_hero_id_gm_hero_id_fk": {
+          "name": "gm_session_participation_gm_hero_id_gm_hero_id_fk",
+          "tableFrom": "gm_session_participation",
+          "tableTo": "gm_hero",
+          "columnsFrom": [
+            "gm_hero_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "gm_session_participation_owner_user_id_user_id_fk": {
+          "name": "gm_session_participation_owner_user_id_user_id_fk",
+          "tableFrom": "gm_session_participation",
+          "tableTo": "user",
+          "columnsFrom": [
+            "owner_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "gm_session_participation_deferred_after_run_id_gm_encounter_run_id_fk": {
+          "name": "gm_session_participation_deferred_after_run_id_gm_encounter_run_id_fk",
+          "tableFrom": "gm_session_participation",
+          "tableTo": "gm_encounter_run",
+          "columnsFrom": [
+            "deferred_after_run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "gm_session_participation_decided_by_user_id_user_id_fk": {
+          "name": "gm_session_participation_decided_by_user_id_user_id_fk",
+          "tableFrom": "gm_session_participation",
+          "tableTo": "user",
+          "columnsFrom": [
+            "decided_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "gm_session_participation_session_id_gm_hero_id_pk": {
+          "name": "gm_session_participation_session_id_gm_hero_id_pk",
+          "columns": [
+            "session_id",
+            "gm_hero_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "gm_session_participation_mode_check": {
+          "name": "gm_session_participation_mode_check",
+          "value": "\"gm_session_participation\".\"mode\" IN ('available', 'absent_excluded', 'absent_covered')"
+        },
+        "gm_session_participation_coverage_check": {
+          "name": "gm_session_participation_coverage_check",
+          "value": "\"gm_session_participation\".\"mode\" <> 'absent_covered' OR \"gm_session_participation\".\"coverage_controller\" IS NOT NULL"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.gm_session_presence": {
@@ -5772,6 +6985,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
+        },
+        "distribution": {
+          "name": "distribution",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "confirmed_by": {
           "name": "confirmed_by",
@@ -13076,982 +14295,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.gm_wizard_downtime_approval": {
-      "name": "gm_wizard_downtime_approval",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "quote_id": {
-          "name": "quote_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "role": {
-          "name": "role",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "request_fingerprint": {
-          "name": "request_fingerprint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "context_fingerprint": {
-          "name": "context_fingerprint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "approved": {
-          "name": "approved",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "approval_receipt_id": {
-          "name": "approval_receipt_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "gm_wizard_downtime_approval_quote_id_gm_wizard_downtime_quote_id_fk": {
-          "name": "gm_wizard_downtime_approval_quote_id_gm_wizard_downtime_quote_id_fk",
-          "tableFrom": "gm_wizard_downtime_approval",
-          "tableTo": "gm_wizard_downtime_quote",
-          "columnsFrom": [
-            "quote_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "gm_wizard_downtime_approval_user_id_user_id_fk": {
-          "name": "gm_wizard_downtime_approval_user_id_user_id_fk",
-          "tableFrom": "gm_wizard_downtime_approval",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "gm_wizard_downtime_approval_identity": {
-          "name": "gm_wizard_downtime_approval_identity",
-          "nullsNotDistinct": false,
-          "columns": [
-            "quote_id",
-            "user_id",
-            "role"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "gm_wizard_downtime_approval_role_check": {
-          "name": "gm_wizard_downtime_approval_role_check",
-          "value": "\"gm_wizard_downtime_approval\".\"role\" in ('gm-time','owner-time')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.gm_wizard_downtime_quote": {
-      "name": "gm_wizard_downtime_quote",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "campaign_id": {
-          "name": "campaign_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "session_id": {
-          "name": "session_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "window_id": {
-          "name": "window_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "requester_user_id": {
-          "name": "requester_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "gm_user_id": {
-          "name": "gm_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "owner_user_ids": {
-          "name": "owner_user_ids",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "session_revision": {
-          "name": "session_revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "context_fingerprint": {
-          "name": "context_fingerprint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "request_fingerprint": {
-          "name": "request_fingerprint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "confirmation_key": {
-          "name": "confirmation_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "request": {
-          "name": "request",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "receipt": {
-          "name": "receipt",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "executed_at": {
-          "name": "executed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "gm_wizard_downtime_quote_campaign_idx": {
-          "name": "gm_wizard_downtime_quote_campaign_idx",
-          "columns": [
-            {
-              "expression": "campaign_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "expires_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "gm_wizard_downtime_quote_campaign_id_gm_campaign_id_fk": {
-          "name": "gm_wizard_downtime_quote_campaign_id_gm_campaign_id_fk",
-          "tableFrom": "gm_wizard_downtime_quote",
-          "tableTo": "gm_campaign",
-          "columnsFrom": [
-            "campaign_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "gm_wizard_downtime_quote_session_id_gm_session_id_fk": {
-          "name": "gm_wizard_downtime_quote_session_id_gm_session_id_fk",
-          "tableFrom": "gm_wizard_downtime_quote",
-          "tableTo": "gm_session",
-          "columnsFrom": [
-            "session_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "gm_wizard_downtime_quote_requester_user_id_user_id_fk": {
-          "name": "gm_wizard_downtime_quote_requester_user_id_user_id_fk",
-          "tableFrom": "gm_wizard_downtime_quote",
-          "tableTo": "user",
-          "columnsFrom": [
-            "requester_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "gm_wizard_downtime_quote_gm_user_id_user_id_fk": {
-          "name": "gm_wizard_downtime_quote_gm_user_id_user_id_fk",
-          "tableFrom": "gm_wizard_downtime_quote",
-          "tableTo": "user",
-          "columnsFrom": [
-            "gm_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "gm_wizard_downtime_quote_status_check": {
-          "name": "gm_wizard_downtime_quote_status_check",
-          "value": "(\"gm_wizard_downtime_quote\".\"status\"='pending' and \"gm_wizard_downtime_quote\".\"receipt\" is null and \"gm_wizard_downtime_quote\".\"executed_at\" is null) or (\"gm_wizard_downtime_quote\".\"status\"='executed' and \"gm_wizard_downtime_quote\".\"receipt\" is not null and \"gm_wizard_downtime_quote\".\"executed_at\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.gm_wizard_downtime_window": {
-      "name": "gm_wizard_downtime_window",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "campaign_id": {
-          "name": "campaign_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "session_id": {
-          "name": "session_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "gm_user_id": {
-          "name": "gm_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "session_revision": {
-          "name": "session_revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "window_revision": {
-          "name": "window_revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "fingerprint": {
-          "name": "fingerprint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "data": {
-          "name": "data",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "invalidated_at": {
-          "name": "invalidated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "invalidated_by_user_id": {
-          "name": "invalidated_by_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "gm_wizard_downtime_one_open_campaign": {
-          "name": "gm_wizard_downtime_one_open_campaign",
-          "columns": [
-            {
-              "expression": "campaign_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"gm_wizard_downtime_window\".\"status\"='open'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "gm_wizard_downtime_session_idx": {
-          "name": "gm_wizard_downtime_session_idx",
-          "columns": [
-            {
-              "expression": "session_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "gm_wizard_downtime_window_campaign_id_gm_campaign_id_fk": {
-          "name": "gm_wizard_downtime_window_campaign_id_gm_campaign_id_fk",
-          "tableFrom": "gm_wizard_downtime_window",
-          "tableTo": "gm_campaign",
-          "columnsFrom": [
-            "campaign_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "gm_wizard_downtime_window_session_id_gm_session_id_fk": {
-          "name": "gm_wizard_downtime_window_session_id_gm_session_id_fk",
-          "tableFrom": "gm_wizard_downtime_window",
-          "tableTo": "gm_session",
-          "columnsFrom": [
-            "session_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "gm_wizard_downtime_window_gm_user_id_user_id_fk": {
-          "name": "gm_wizard_downtime_window_gm_user_id_user_id_fk",
-          "tableFrom": "gm_wizard_downtime_window",
-          "tableTo": "user",
-          "columnsFrom": [
-            "gm_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "gm_wizard_downtime_window_invalidated_by_user_id_user_id_fk": {
-          "name": "gm_wizard_downtime_window_invalidated_by_user_id_user_id_fk",
-          "tableFrom": "gm_wizard_downtime_window",
-          "tableTo": "user",
-          "columnsFrom": [
-            "invalidated_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "gm_wizard_downtime_status_check": {
-          "name": "gm_wizard_downtime_status_check",
-          "value": "\"gm_wizard_downtime_window\".\"status\" in ('open','closed','invalidated')"
-        },
-        "gm_wizard_downtime_revision_check": {
-          "name": "gm_wizard_downtime_revision_check",
-          "value": "\"gm_wizard_downtime_window\".\"session_revision\">=0 and \"gm_wizard_downtime_window\".\"window_revision\">=0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.gm_wizard_book_approval": {
-      "name": "gm_wizard_book_approval",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "reconciliation_id": {
-          "name": "reconciliation_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "role": {
-          "name": "role",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "approval_fingerprint": {
-          "name": "approval_fingerprint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "approved": {
-          "name": "approved",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "approval_receipt_id": {
-          "name": "approval_receipt_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "gm_wizard_book_approval_reconciliation_id_gm_wizard_book_reconciliation_id_fk": {
-          "name": "gm_wizard_book_approval_reconciliation_id_gm_wizard_book_reconciliation_id_fk",
-          "tableFrom": "gm_wizard_book_approval",
-          "tableTo": "gm_wizard_book_reconciliation",
-          "columnsFrom": [
-            "reconciliation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "gm_wizard_book_approval_user_id_user_id_fk": {
-          "name": "gm_wizard_book_approval_user_id_user_id_fk",
-          "tableFrom": "gm_wizard_book_approval",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "gm_wizard_book_approval_identity": {
-          "name": "gm_wizard_book_approval_identity",
-          "nullsNotDistinct": false,
-          "columns": [
-            "reconciliation_id",
-            "user_id",
-            "role"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "gm_wizard_book_approval_role_check": {
-          "name": "gm_wizard_book_approval_role_check",
-          "value": "\"gm_wizard_book_approval\".\"role\" in ('owner-book','gm-book')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.gm_wizard_book_reconciliation": {
-      "name": "gm_wizard_book_reconciliation",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "campaign_id": {
-          "name": "campaign_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "hero_id": {
-          "name": "hero_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "owner_user_id": {
-          "name": "owner_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "gm_user_id": {
-          "name": "gm_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "requester_user_id": {
-          "name": "requester_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "hero_revision": {
-          "name": "hero_revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "build_fingerprint": {
-          "name": "build_fingerprint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "layout": {
-          "name": "layout",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ledger_fingerprint": {
-          "name": "ledger_fingerprint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "book_fingerprint": {
-          "name": "book_fingerprint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "approval_fingerprint": {
-          "name": "approval_fingerprint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "confirmation_key": {
-          "name": "confirmation_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "receipt": {
-          "name": "receipt",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "executed_at": {
-          "name": "executed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "gm_wizard_book_reconciliation_hero_idx": {
-          "name": "gm_wizard_book_reconciliation_hero_idx",
-          "columns": [
-            {
-              "expression": "hero_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "expires_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "gm_wizard_book_reconciliation_campaign_id_gm_campaign_id_fk": {
-          "name": "gm_wizard_book_reconciliation_campaign_id_gm_campaign_id_fk",
-          "tableFrom": "gm_wizard_book_reconciliation",
-          "tableTo": "gm_campaign",
-          "columnsFrom": [
-            "campaign_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "gm_wizard_book_reconciliation_hero_id_gm_hero_id_fk": {
-          "name": "gm_wizard_book_reconciliation_hero_id_gm_hero_id_fk",
-          "tableFrom": "gm_wizard_book_reconciliation",
-          "tableTo": "gm_hero",
-          "columnsFrom": [
-            "hero_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "gm_wizard_book_reconciliation_owner_user_id_user_id_fk": {
-          "name": "gm_wizard_book_reconciliation_owner_user_id_user_id_fk",
-          "tableFrom": "gm_wizard_book_reconciliation",
-          "tableTo": "user",
-          "columnsFrom": [
-            "owner_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "gm_wizard_book_reconciliation_gm_user_id_user_id_fk": {
-          "name": "gm_wizard_book_reconciliation_gm_user_id_user_id_fk",
-          "tableFrom": "gm_wizard_book_reconciliation",
-          "tableTo": "user",
-          "columnsFrom": [
-            "gm_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "gm_wizard_book_reconciliation_requester_user_id_user_id_fk": {
-          "name": "gm_wizard_book_reconciliation_requester_user_id_user_id_fk",
-          "tableFrom": "gm_wizard_book_reconciliation",
-          "tableTo": "user",
-          "columnsFrom": [
-            "requester_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "gm_wizard_book_reconciliation_status_check": {
-          "name": "gm_wizard_book_reconciliation_status_check",
-          "value": "(\"gm_wizard_book_reconciliation\".\"status\"='pending' and \"gm_wizard_book_reconciliation\".\"receipt\" is null and \"gm_wizard_book_reconciliation\".\"executed_at\" is null) or (\"gm_wizard_book_reconciliation\".\"status\"='executed' and \"gm_wizard_book_reconciliation\".\"receipt\" is not null and \"gm_wizard_book_reconciliation\".\"executed_at\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.gm_wizard_spellbook_ledger": {
-      "name": "gm_wizard_spellbook_ledger",
-      "schema": "",
-      "columns": {
-        "hero_id": {
-          "name": "hero_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "campaign_id": {
-          "name": "campaign_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "owner_user_id": {
-          "name": "owner_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reconciliation_id": {
-          "name": "reconciliation_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "revision": {
-          "name": "revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "data": {
-          "name": "data",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ledger_fingerprint": {
-          "name": "ledger_fingerprint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "book_fingerprint": {
-          "name": "book_fingerprint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "gm_wizard_spellbook_ledger_campaign_idx": {
-          "name": "gm_wizard_spellbook_ledger_campaign_idx",
-          "columns": [
-            {
-              "expression": "campaign_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "gm_wizard_spellbook_ledger_hero_id_gm_hero_id_fk": {
-          "name": "gm_wizard_spellbook_ledger_hero_id_gm_hero_id_fk",
-          "tableFrom": "gm_wizard_spellbook_ledger",
-          "tableTo": "gm_hero",
-          "columnsFrom": [
-            "hero_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "gm_wizard_spellbook_ledger_campaign_id_gm_campaign_id_fk": {
-          "name": "gm_wizard_spellbook_ledger_campaign_id_gm_campaign_id_fk",
-          "tableFrom": "gm_wizard_spellbook_ledger",
-          "tableTo": "gm_campaign",
-          "columnsFrom": [
-            "campaign_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "gm_wizard_spellbook_ledger_owner_user_id_user_id_fk": {
-          "name": "gm_wizard_spellbook_ledger_owner_user_id_user_id_fk",
-          "tableFrom": "gm_wizard_spellbook_ledger",
-          "tableTo": "user",
-          "columnsFrom": [
-            "owner_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "gm_wizard_spellbook_ledger_reconciliation_id_gm_wizard_book_reconciliation_id_fk": {
-          "name": "gm_wizard_spellbook_ledger_reconciliation_id_gm_wizard_book_reconciliation_id_fk",
-          "tableFrom": "gm_wizard_spellbook_ledger",
-          "tableTo": "gm_wizard_book_reconciliation",
-          "columnsFrom": [
-            "reconciliation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "gm_wizard_spellbook_ledger_reconciliation_id_unique": {
-          "name": "gm_wizard_spellbook_ledger_reconciliation_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "reconciliation_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "gm_wizard_spellbook_ledger_revision_check": {
-          "name": "gm_wizard_spellbook_ledger_revision_check",
-          "value": "\"gm_wizard_spellbook_ledger\".\"revision\">0"
-        }
-      },
       "isRLSEnabled": false
     }
   },

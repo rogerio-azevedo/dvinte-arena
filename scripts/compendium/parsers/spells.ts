@@ -1,3 +1,4 @@
+import { getPriorityVerifiedIngress, nightVerifiedSupportedModes, priorityVerifiedLimitationsPt } from "@/lib/rules/spells/verified-priority-ingress";
 import fs from "node:fs";
 import { R2_INFLICT_MASS_IDS, R2_MASS_ARENA_ONLINE_QA_LIMITATION_PT } from "@/lib/rules/spells/r2-damage/types";
 import path from "node:path";
@@ -34,6 +35,31 @@ interface LegacySpellMeta {
  * Nenhuma outra magia recebe selo `automated` ou `partial` sem implementação + teste no motor.
  */
 const LEGACY_ENGINE_SPELLS: Readonly<Record<string, LegacySpellMeta>> = {
+  "daze-monster": {
+    namePt: "Pasmar Monstro", summaryPt: "Criatura viva de até 6 DV fica pasma por 1 rodada. Vontade anula, RM Sim.",
+    support: "partial", effectRef: "spell.enchantment.daze-monster", legacyCombat: {target:"enemy",rangeFeet:100},
+    limitationsPt: "Combate testado no motor; browser/PG, exploração e antimagia contínua pendentes.",
+  },
+  "power-word-blind": {
+    namePt: "Palavra de Poder: Cegar", summaryPt: "Cegueira: até 50 PV permanente, 51–100 por 1d4+1 minutos, 101–200 por 1d4+1 rodadas. RM Sim, sem TR.",
+    support: "partial", effectRef: "spell.enchantment.power-word-blind", legacyCombat: {target:"enemy",rangeFeet:25},
+    limitationsPt: "Combate testado no motor; browser/PG, exploração e antimagia contínua pendentes.",
+  },
+  "power-word-stun": {
+    namePt: "Palavra de Poder: Atordoar", summaryPt: "Atordoamento: até 50 PV 4d4 rodadas, 51–100 2d4, 101–150 1d4. RM Sim, sem TR.",
+    support: "partial", effectRef: "spell.enchantment.power-word-stun", legacyCombat: {target:"enemy",rangeFeet:25},
+    limitationsPt: "Combate testado no motor; browser/PG, exploração e antimagia contínua pendentes.",
+  },
+  "expeditious-retreat": {
+    namePt: "Recuo Acelerado", summaryPt: "+30 pés de melhoria ao deslocamento terrestre, 1 min/NC. Não altera voo ou outros deslocamentos.",
+    support: "partial", effectRef: "spell.transmutation.expeditious-retreat", legacyCombat: {target:"self",rangeFeet:0},
+    limitationsPt: "Combate testado no motor; homologação browser/PG, exploração e antimagia pendentes.",
+  },
+  "false-life": {
+    namePt: "Vitalidade Ilusória", summaryPt: "1d10 + NC (máx. +10) PV temporários, 1 hora/NC ou até consumo. Não cura PV reais.",
+    support: "partial", effectRef: "spell.necromancy.false-life", legacyCombat: {target:"self",rangeFeet:0},
+    limitationsPt: "Combate testado no motor; homologação browser/PG, exploração e antimagia pendentes.",
+  },
   "divine-power": {
     namePt:"Poder Divino",
     summaryPt:"BBA igual ao nível de personagem, +6 de melhoria em Força e 1 PV temporário por NC; 1 rodada/NC.",
@@ -674,6 +700,86 @@ export function getDvinteVariantSpells(): SpellEntry[] {
       legacyCombat: { target: "ally", rangeFeet: 20 },
     }),
     SpellEntrySchema.parse({
+      id: "draconic-polymorph",
+      kind: "spell",
+      ruleset: COMPENDIUM_RULESET,
+      rulesVersion: COMPENDIUM_RULES_VERSION,
+      editionScope: "dvinte-variant",
+      namePt: "Metamorfose Dracônica",
+      nameEn: "Draconic Polymorph",
+      aliases: ["draconic polymorph", "metamorfose dracônica", "metamorfose draconica"],
+      tags: ["magia", "transmutation", "circulo-5", "draconomicon", "dvinte-variant"],
+      source: supplementSource("Suplemento D&D 3.5 — Draconomicon, p. 79 (regras mecânicas em texto próprio)", "draconic-polymorph"),
+      translation: { status: "reviewed-pt", wave: 1 },
+      summaryPt: "Metamorfose pessoal com +8 FOR e +2 CON sobre os atributos médios da forma; limite de DV próprios e 20 DV.",
+      descriptionPt: "Usa as regras de Metamorfose, salvo: a forma não pode exceder os DV do conjurador, nem 20 DV; soma +8 FOR e +2 CON à média da espécie assumida. É pessoal, verbal e pode ser dispensada. A forma não precisa ser um dragão. Aplicação no combate homologada parcialmente via Anyspell Maior.",
+      support: "partial",
+      supportedModes: nightVerifiedSupportedModes("draconic-polymorph")!,
+      limitationsPt: priorityVerifiedLimitationsPt("draconic-polymorph")!,
+      relatedIds: ["polymorph"],
+      school: "transmutation",
+      descriptors: [],
+      levelsByList: { wizard: 5, sorcerer: 5 },
+      baseSpellId: "polymorph",
+      components: { verbal: true, somatic: false, material: false, focus: false, divineFocus: false, xpCost: false },
+      castingTimePt: "1 ação padrão",
+      range: { kind: "personal", baseFeet: 0, textPt: "Pessoal" },
+      targeting: { kind: "self", textPt: "Você" },
+      duration: { kind: "minutes", perLevel: true, dismissible: true, textPt: "1 minuto/nível (dispensável)" },
+      savingThrow: { save: "none", effect: "none", textPt: "Nenhum" },
+      spellResistance: { applies: false, textPt: "Não" },
+    }),
+    SpellEntrySchema.parse({
+      id: "vigor-lesser", kind: "spell", ruleset: COMPENDIUM_RULESET,
+      rulesVersion: COMPENDIUM_RULES_VERSION, editionScope: "dvinte-variant",
+      namePt: "Vigor Menor", nameEn: "Lesser Vigor",
+      aliases: ["lesser vigor", "vigor menor"],
+      tags: ["magia", "conjuration", "circulo-1", "spell-compendium", "dvinte-variant"],
+      source: supplementSource("Suplemento D&D 3.5 — Spell Compendium, p. 229 (regras mecânicas em texto próprio)", "vigor-lesser"),
+      translation: {status:"reviewed-pt",wave:1},
+      summaryPt: "Cura Acelerada 1 por 10 + NC rodadas (máx. 15), em uma criatura viva tocada.",
+      descriptionPt: "Cura Acelerada 1 no início do turno, estabilizando o moribundo curado. Não soma com Vigor, não regenera membros nem recupera dano provocado por fome, sede ou asfixia.",
+      support:"reference", supportedModes:["compendium","sheet"],
+      effectRef:"spell.conjuration.vigor-lesser",relatedIds:["vigor-mass-lesser","vigorous-circle"],
+      school:"conjuration",subschool:"healing",descriptors:[],levelsByList:{cleric:1,druid:1},
+      components:{verbal:true,somatic:true,material:false,focus:false,divineFocus:false,xpCost:false},
+      castingTimePt:"1 ação padrão",range:{kind:"touch",baseFeet:5,textPt:"Toque"},
+      targeting:{kind:"target",textPt:"Uma criatura viva tocada"},
+      duration:{kind:"rounds",perLevel:true,textPt:"10 + NC rodadas (máx. 15)"},
+      savingThrow:{save:"will",effect:"harmless",textPt:"Vontade anula (inofensivo)"},
+      spellResistance:{applies:true,harmless:true,textPt:"Sim (inofensivo)"},
+      legacyCombat:{target:"ally",rangeFeet:5},
+    }),
+    SpellEntrySchema.parse({
+      id: "vigorous-circle",
+      kind: "spell",
+      ruleset: COMPENDIUM_RULESET,
+      rulesVersion: COMPENDIUM_RULES_VERSION,
+      editionScope: "dvinte-variant",
+      namePt: "Círculo Vigoroso",
+      nameEn: "Vigorous Circle",
+      aliases: ["vigorous circle", "círculo vigoroso", "circulo vigoroso"],
+      tags: ["magia", "conjuration", "circulo-6", "spell-compendium", "dvinte-variant"],
+      source: supplementSource("Suplemento D&D 3.5 — Spell Compendium, p. 229 (regras mecânicas em texto próprio)", "vigorous-circle"),
+      translation: { status: "reviewed-pt", wave: 1 },
+      summaryPt: "Cura Acelerada 3 para até uma criatura viva a cada 2 níveis, durante 10 + NC rodadas (máx. 40).",
+      descriptionPt: "Escolha criaturas vivas dispostas a até 6 m do conjurador, separadas por no máximo 9 m entre cada par. Cada alvo recebe Cura Acelerada 3 no começo de seu turno. A duração é limitada a 40 rodadas; não soma com outros efeitos Vigor, não regenera membros, não recupera dano de fome, sede ou asfixia.",
+      support: "reference",
+      supportedModes: ["compendium", "sheet"],
+      effectRef: "spell.conjuration.vigorous-circle",
+      relatedIds: ["vigor-mass-lesser"],
+      school: "conjuration", subschool: "healing", descriptors: [],
+      levelsByList: { cleric: 6, druid: 6 },
+      components: { verbal:true,somatic:true,material:false,focus:false,divineFocus:false,xpCost:false },
+      castingTimePt: "1 ação padrão",
+      range: { kind:"fixed",baseFeet:20,textPt:"6 m (20 pés)" },
+      targeting: {kind:"target",textPt:"Uma criatura viva a cada 2 NC; até 9 m entre pares"},
+      duration: {kind:"rounds",perLevel:true,textPt:"10 + NC rodadas (máx. 40)"},
+      savingThrow: {save:"will",effect:"harmless",textPt:"Vontade anula (inofensivo)"},
+      spellResistance: {applies:true,harmless:true,textPt:"Sim (inofensivo)"},
+      legacyCombat: {target:"ally",rangeFeet:20},
+    }),
+    SpellEntrySchema.parse({
       id: "spikes",
       kind: "spell",
       ruleset: COMPENDIUM_RULESET,
@@ -1275,6 +1381,7 @@ export function extractAllSpells(srdDir: string): SpellEntry[] {
     const tr = TRANSLATIONS_PT_BR[raw.id];
     const legacy = LEGACY_ENGINE_SPELLS[raw.id];
     const arenaOnlineVerifiedMass = R2_INFLICT_MASS_IDS.some((id) => id === raw.id);
+    const priorityIngress = getPriorityVerifiedIngress(raw.id);
 
     const components = raw.components ??
       base?.components ?? {
@@ -1343,13 +1450,15 @@ export function extractAllSpells(srdDir: string): SpellEntry[] {
         summaryPt,
         descriptionPt,
         descriptionEn: raw.bodyEn,
-        support: arenaOnlineVerifiedMass ? "partial" : legacy?.support ?? "reference",
-        supportedModes: arenaOnlineVerifiedMass
+        support: arenaOnlineVerifiedMass || priorityIngress ? "partial" : legacy?.support ?? "reference",
+        supportedModes: nightVerifiedSupportedModes(raw.id) ?? (priorityIngress?.includes("storySolo")
+          ? ["compendium", "sheet", "arena", "story", "mesa"]
+          : arenaOnlineVerifiedMass || priorityIngress
           ? ["compendium", "sheet", "arena", "mesa"]
           : legacy
           ? ["compendium", "sheet", "arena", "story", "mesa"]
-          : ["compendium", "sheet", "mesa"],
-        ...(arenaOnlineVerifiedMass ? { limitationsPt: R2_MASS_ARENA_ONLINE_QA_LIMITATION_PT } : legacy?.limitationsPt ? { limitationsPt: legacy.limitationsPt } : {}),
+          : ["compendium", "sheet", "mesa"]),
+        ...(priorityIngress ? { limitationsPt: priorityVerifiedLimitationsPt(raw.id)! } : arenaOnlineVerifiedMass ? { limitationsPt: R2_MASS_ARENA_ONLINE_QA_LIMITATION_PT } : legacy?.limitationsPt ? { limitationsPt: legacy.limitationsPt } : {}),
         ...(legacy?.effectRef ? { effectRef: legacy.effectRef } : {}),
         relatedIds: base && base.id !== raw.id ? [base.id] : [],
         school: raw.school,

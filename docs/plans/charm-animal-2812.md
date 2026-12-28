@@ -1,0 +1,7 @@
+# Enfeitiçar Animal — fatia de runtime (28/12)
+
+Fonte: SRD 3.5, Charm Animal e Charm Person, catálogo local. Druida/Ranger C1, encantamento que afeta a mente, V/S, alcance curto, Vontade nega, RM sim, duração 1h por nível de conjurador. O alvo precisa ser Animal. O teste recebe +5 quando ameaçado/atacado. O encantamento estabelece amizade/influência, não converte o alvo em aliado controlável nem autoriza comandos absolutos.
+
+Esta fatia restringe-se a NPC animal sem proprietário, sem metadados de companheiro e sem classificação de PC: não se aplica a pets de jogadores nem à forma animal de um personagem. Reutiliza o mecanismo mental do P2, proteção mental/antimagia e quebra por agressão, não concede controle, não altera equipe. RM interativa antecede Vontade (GM NPC quando autorizado), com preparo exato, sem pré-rolagem nem repetição no reload. Reutiliza o consumidor IA existente, que evita atingir o conjurador sob influência. Não converte os demais membros do grupo em novos amigos por inferência.
+
+Escopo não homologado: comandos sociais/oposições de Carisma, metamagia, ingressos web e persistência PG/hosts. O catálogo permanece Consulta; não promover antes de provar ação pelo jogador e rolagens autorizadas, reação de IA, visibilidade, timeout, débito, duração, reload e quebra em host real. Não altera flags, autorização ou schema. Testes sintéticos de motor não substituem essa homologação.

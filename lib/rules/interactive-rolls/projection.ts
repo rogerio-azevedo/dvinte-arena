@@ -1,4 +1,5 @@
 import type { Combatant } from "@/lib/rules/types";
+import { isPlayerRollActor } from "./core";
 import type {
   InitiativeRollEntry,
   InteractiveRollsState,
@@ -223,7 +224,9 @@ export function projectInteractiveRollsForViewer(
 ): InteractiveRollsState | undefined {
   if (!ir) return undefined;
   if (opts.viewerRole === "gm") {
-    return structuredClone(ir);
+    const gm=structuredClone(ir);delete gm.pendingR4Cast;delete gm.settledR4Casts;
+    if(gm.hideWardPrivateResolved) { gm.recentResolved = [...gm.recentResolved, ...gm.hideWardPrivateResolved]; delete gm.hideWardPrivateResolved; }
+    return gm;
   }
 
   const hiddenIds = opts.hiddenCombatantIds ?? new Set<string>();
@@ -302,8 +305,9 @@ export function authorizeRollResolution(input: {
   const liveOwnerId = actor
     ? (actor.ownerId ?? null)
     : (request.authorizedOwnerUserId ?? null);
+  const control = input.liveUnitControl;
   const isLivePlayerOwned = actor
-    ? Boolean(actor.ownerId || actor.kind === "pc" || actor.companionMeta)
+    ? isPlayerRollActor(actor, control === "manual" || control === "auto" || control === "gm" || control === "ai")
     : request.authorizedController === "player";
 
   if (requesterRole === "system-timeout") {

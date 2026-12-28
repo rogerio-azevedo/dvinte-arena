@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { R4GmFactsInputSchema, R4DivineWordIdSchema } from "@/lib/rules/spells/r4-scene-facts";
 import {
   DEFAULT_BLANK_GRID_MAP_REF,
   MAX_BLANK_MAP_DIMENSION,
@@ -7,6 +8,10 @@ import {
   normalizeMapRef,
 } from "./map-ref";
 import { gmCampaignAbsencePolicySchema } from "./pc-control";
+import {
+  gmCampaignAbsenceRewardPolicySchema,
+  initialSessionParticipationItemSchema,
+} from "./session-participation";
 import type { GmEncounterDraft } from "./types";
 
 export const gmSessionMusicPresetSchema = z.enum([
@@ -78,6 +83,9 @@ export const gmCampaignSettingsSchema = z.object({
   fallImpactEnabled: z.boolean().optional(),
   shopPolicy: gmShopPolicySchema.optional(),
   absenceControlPolicy: gmCampaignAbsencePolicySchema.optional(),
+  absenceRewardPolicy: gmCampaignAbsenceRewardPolicySchema.optional(),
+  rollTimerMode: z.enum(["timed-10s", "narrative-no-deadline"]).optional(),
+  hideSaveDcFromPlayers: z.boolean().optional(),
   aooTimerSeconds: z.number().int().min(3).max(120).nullable().optional(),
 });
 
@@ -236,6 +244,7 @@ export const openSessionInputSchema = z.object({
   mapRef: mapRefSchema.optional(),
   mapPresetId: z.string().trim().min(1).max(120).optional(),
   sessionPlanId: z.uuid().optional(),
+  initialParticipation: z.array(initialSessionParticipationItemSchema).max(20).optional(),
 });
 
 const cueAudienceSchema = z.discriminatedUnion("kind", [
@@ -394,6 +403,19 @@ const lightSourceSchema = z.object({
 });
 
 export const gmSessionCommandSchema = z.discriminatedUnion("type", [
+  z.object({type:z.literal("enlarge_self_request"),actorId:z.string().min(1).max(180),operation:z.discriminatedUnion("kind",[
+    z.object({kind:z.literal("cast"),preparedEntryId:z.literal("prep:cleric:1:dom:enlarge-person")}).strict(),
+    z.object({kind:z.literal("cancel")}).strict(),
+    z.object({kind:z.literal("dismiss"),effectId:z.string().min(1).max(300)}).strict(),
+  ])}).strict(),
+  z.object({type:z.literal("enlarge_self_decide"),requestId:z.string().min(1).max(180),approve:z.boolean()}).strict(),
+  z.object({type:z.literal("purge_request"),actorId:z.string().min(1).max(180),preparedEntryId:z.string().min(1).max(180)}).strict(),
+  z.object({type:z.literal("purge_decide"),requestId:z.string().min(1).max(180),approve:z.boolean()}).strict(),
+  z.object({type:z.literal("gm_set_r4_scene_facts"),facts:R4GmFactsInputSchema}).strict(),
+  z.object({type:z.literal("hide_from_undead_cast_self"),actorId:z.string().min(1).max(180),preparedEntryId:z.string().min(1).max(180)}).strict(),
+  z.object({type:z.literal("r4_cast_prepared"),actorId:z.string().min(1).max(180),preparedEntryId:z.string().min(1).max(180),spellId:R4DivineWordIdSchema}).strict(),
+  z.object({type:z.literal("r4_cancel_cast")}).strict(),
+  z.object({type:z.literal("gm_disable_r4_pilot")}).strict(),
   z.object({
     type: z.literal("scene_cast_buff"),
     heroId: z.string().min(1).max(100),
@@ -469,9 +491,11 @@ export const gmSessionCommandSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("start_encounter"),
+    majorCloakPilot: z.boolean().optional(),
     revisionId: z.string().min(1).max(100),
     fromCurrentScene: z.boolean().optional(),
     seed: z.number().int().min(1).max(2147483647).optional(),
+    confirmExcludedHeroIds: z.array(z.string().min(1).max(100)).max(20).optional(),
   }),
   z.object({
     type: z.literal("combat_action"),
@@ -638,6 +662,7 @@ export const gmSessionCommandSchema = z.discriminatedUnion("type", [
     mode: z.enum(["save", "skill"]),
     saveType: z.enum(["fort", "ref", "will"]).optional(),
     skillId: z.string().trim().min(1).max(40).optional(),
+    trapSearch: z.literal(true).optional(),
     dc: z.number().int().min(1).max(50),
     showDcToPlayers: z.boolean().default(false),
     failDamage: z.number().int().min(0).max(500).optional(),

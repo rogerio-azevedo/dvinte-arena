@@ -1,4 +1,5 @@
 import { MONSTERS } from "@/lib/data/srd/monsters";
+import { DEFAULT_DRAGONSHAPE_ADJUDICATION_POLICY } from "./armor-dragonshape";
 import { hasCondition } from "./conditions";
 import { deriveLegacyTransformedAttacks } from "./transformation-legacy";
 import { composeTransformedCombatantAttacks, deriveTransformedAttacks } from "./transformation";
@@ -155,13 +156,17 @@ export function canUseMorphicHealingFullRound(
 
 /** Metamorfo de Guerra Nv 5 — Multiforme: troca de forma dentro da mesma ativação sem novo uso nem cura extra. */
 export function canUseMultimorph(
-  actor: Pick<Combatant, "warshaperLevel" | "activeTransformation">,
-  sourceKind: "wild-shape" | "polymorph" | "gm-adjudicated",
+  actor: Pick<Combatant, "warshaperLevel" | "activeTransformation" | "companionMeta" | "dragonshapePolicy">,
+  sourceKind: "wild-shape" | "polymorph" | "draconic-polymorph" | "gm-adjudicated" | "armor-dragonshape",
 ): boolean {
-  return (
-    isWarshaperTransformed(actor, 5) &&
-    actor.activeTransformation?.sourceKind === sourceKind
-  );
+  if (!isWarshaperTransformed(actor, 5) || actor.activeTransformation?.sourceKind !== sourceKind) {
+    return false;
+  }
+  if (sourceKind === "armor-dragonshape") {
+    const policy = actor.dragonshapePolicy ?? DEFAULT_DRAGONSHAPE_ADJUDICATION_POLICY;
+    return policy.multimorphPolicy === "same-color-small-medium-only";
+  }
+  return true;
 }
 
 /** Metamorfo de Guerra Nv 5 — Forma Instantânea (apenas para fontes sem limite diário, nunca Druida). */

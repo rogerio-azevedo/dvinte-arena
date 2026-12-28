@@ -11,8 +11,8 @@ import {findCompendiumEntry} from "@/lib/data/compendium/query";
 import type {EconomyLedgerEntry,SpellEntry} from "@/lib/data/compendium/schema";
 import {db} from "@/lib/db/client";
 import {
- arena,arenaParticipant,gmCampaign,gmCommand,gmCopilotCombatDelegation,gmEncounterRun,gmEvent,gmHero,gmMember,gmPcControlLease,gmSession,
- gmWizardCampaignClock,gmWizardDowntimeQuote,gmWizardDowntimeWindow,gmWizardInscriptionApproval,gmWizardInscriptionCommit,gmWizardInscriptionQuote,
+ arena,arenaParticipant,gmCampaign,gmCommand,gmCopilotCombatDelegation,gmEncounterRun,gmEvent,gmHero,gmMember,gmPcControlLease,gmPeerDelegationLease,gmSession,
+ gmWizardCampaignClock,gmWizardBookReconciliation,gmWizardDowntimeQuote,gmWizardDowntimeWindow,gmWizardInscriptionApproval,gmWizardInscriptionCommit,gmWizardInscriptionQuote,
  gmWizardResourceHold,gmWizardSpellbookLedger,gmWizardStudyEvidence,lobby,lobbyPlayer,type WizardInscriptionExecutionReceipt,
 } from "@/lib/db/schema";
 import {withoutOne} from "@/lib/game/inventory";
@@ -29,6 +29,7 @@ import {
  type WizardVolumeInscriptionInput,
 } from "@/lib/server/wizard-spellbook-volumes";
 import {GmCampaignError} from "./errors";
+import {isWizardInscriptionEnabled} from "./wizard-pilot-config";
 import {loadVerifiedMesaSpellbookSnapshotInTx} from "./wizard-spellbook-store";
 import {isWizardDowntimeTasksEnabled} from "./wizard-downtime-store";
 
@@ -68,13 +69,6 @@ const NEUTRAL_DENY="Inscrição física indisponível; verifique as condições 
 const deny=(msg=NEUTRAL_DENY,status=409):never=>{throw new GmCampaignError(msg,status);};
 const authDeny=():never=>{throw new GmCampaignError("Inscrição indisponível.",403);};
 
-export function isWizardInscriptionEnabled(env:Record<string,string|undefined>=process.env):boolean{
- return env.GM_CAMPAIGN_ENABLED==="true"
-  && env.MCP_WIZARD_DOWNTIME_ENABLED==="true"
-  && env.MCP_WIZARD_DOWNTIME_TASKS_ENABLED==="true"
-  && env.MCP_WIZARD_SPELLBOOK_RECONCILIATION_ENABLED==="true"
-  && env.MCP_WIZARD_INSCRIPTION_ENABLED==="true";
-}
 function requireInscriptionFlag(){
  if(!isWizardInscriptionEnabled())throw new GmCampaignError("Inscrição indisponível.",404);
 }
@@ -111,8 +105,9 @@ async function assertNoConflictingActivities(tx:Tx,campaignId:string,heroId:stri
  const [activeArena]=await tx.select({id:arena.id}).from(arenaParticipant).innerJoin(arena,eq(arena.id,arenaParticipant.arenaId)).where(and(eq(arenaParticipant.sourceCampaignId,campaignId),eq(arenaParticipant.sourceGmHeroId,heroId),eq(arena.status,"active"))).limit(1);
  const [activeLobby]=await tx.select({id:lobby.id}).from(lobbyPlayer).innerJoin(lobby,eq(lobby.id,lobbyPlayer.lobbyId)).where(and(eq(lobbyPlayer.gmCampaignId,campaignId),eq(lobbyPlayer.gmHeroId,heroId),inArray(lobby.status,["open","running"]))).limit(1);
  const [activeLease]=await tx.select({id:gmPcControlLease.id}).from(gmPcControlLease).where(and(eq(gmPcControlLease.campaignId,campaignId),eq(gmPcControlLease.gmHeroId,heroId),eq(gmPcControlLease.status,"active"),isNull(gmPcControlLease.revokedAt),gt(gmPcControlLease.expiresAt,now))).limit(1);
+ const [peerLease]=await tx.select({id:gmPeerDelegationLease.id}).from(gmPeerDelegationLease).where(and(eq(gmPeerDelegationLease.campaignId,campaignId),eq(gmPeerDelegationLease.gmHeroId,heroId),eq(gmPeerDelegationLease.status,"active"),isNull(gmPeerDelegationLease.revokedAt),gt(gmPeerDelegationLease.expiresAt,now))).limit(1);
  const [activeDelegation]=await tx.select({id:gmCopilotCombatDelegation.id}).from(gmCopilotCombatDelegation).where(and(eq(gmCopilotCombatDelegation.campaignId,campaignId),inArray(gmCopilotCombatDelegation.status,["active","paused_for_gm"]),gt(gmCopilotCombatDelegation.expiresAt,now))).limit(1);
- if(activeArena||activeLobby||activeLease||activeDelegation)return deny();
+ if(activeArena||activeLobby||activeLease||peerLease||activeDelegation)return deny();
 }
 
 /** Resolves canonical game seconds strictly from an open downtime window,
@@ -879,7 +874,7 @@ export async function readMesaWizardStudiesOverview(actorUserId:string,campaignI
     .filter(i=>i.identified===true&&i.quantity===1&&i.charges===1&&!i.boundSlot&&!i.campaignArtifact&&i.itemId.startsWith("scroll-arcane-"))
     .map(i=>({instanceId:i.instanceId,itemId:i.itemId,labelPt:i.resolved?.namePt??i.itemId}));
    const evidence=await tx.select({
-    id:gmWizardStudyEvidence.id,kind:gmWizardStudyEvidence.kind,method:gmWizardStudyEvidence.method,spellId:gmWizardStudyEvidence.spellId,
+    id:gmWizardStudyEvidence.id,taskId:gmWizardStudyEvidence.taskId,windowId:gmWizardStudyEvidence.windowId,kind:gmWizardStudyEvidence.kind,method:gmWizardStudyEvidence.method,spellId:gmWizardStudyEvidence.spellId,
     wizardCircle:gmWizardStudyEvidence.wizardCircle,sourceInstanceId:gmWizardStudyEvidence.sourceInstanceId,dc:gmWizardStudyEvidence.dc,
     skillRank:gmWizardStudyEvidence.skillRank,totalResult:gmWizardStudyEvidence.totalResult,passed:gmWizardStudyEvidence.passed,
     campaignDay:gmWizardStudyEvidence.campaignDay,createdAt:gmWizardStudyEvidence.createdAt,
@@ -891,6 +886,11 @@ export async function readMesaWizardStudiesOverview(actorUserId:string,campaignI
     eq(gmWizardInscriptionQuote.campaignId,campaignId),eq(gmWizardInscriptionQuote.heroId,selectedHero.id),
     eq(gmWizardInscriptionQuote.status,"pending"),gt(gmWizardInscriptionQuote.expiresAt,new Date()),
    )).orderBy(desc(gmWizardInscriptionQuote.createdAt)).limit(10);
+
+   const pendingReconciliations=await tx.select().from(gmWizardBookReconciliation).where(and(
+    eq(gmWizardBookReconciliation.campaignId,campaignId),eq(gmWizardBookReconciliation.heroId,selectedHero.id),
+    eq(gmWizardBookReconciliation.status,"pending"),gt(gmWizardBookReconciliation.expiresAt,new Date()),
+   )).orderBy(desc(gmWizardBookReconciliation.createdAt)).limit(10);
 
    selectedState={
     heroId:selectedHero.id,name:selectedHero.name,ownerUserId:selectedHero.ownerId,revision:selectedHero.revision,
@@ -909,6 +909,12 @@ export async function readMesaWizardStudiesOverview(actorUserId:string,campaignI
      entries:v.entries.map(e=>({spellId:e.spellId,circle:e.circle,firstPage:e.firstPage,pageCount:e.pageCount,provenanceKind:e.provenance.kind})),
     }))??[],
     identifiedBooks,identifiedScrolls,evidence,
+    pendingReconciliations:pendingReconciliations.filter(q=>q.ownerUserId===selectedHero.ownerId&&q.gmUserId===m.gmUserId).map(q=>({
+     reconciliationId:q.id,confirmationKey:q.confirmationKey,layout:q.layout,
+     ownRoles:[...(q.ownerUserId===actorUserId?["owner-book"]:[]),...(q.gmUserId===actorUserId?["gm-book"]:[])],
+     canExecute:q.requesterUserId===actorUserId,expiresAt:q.expiresAt.toISOString(),
+    })),
+
     pendingInscriptions:pendingInscriptions.map(q=>summarizeInscriptionQuote(q,actorUserId)),
    };
   }
@@ -924,7 +930,7 @@ export async function readMesaWizardStudiesOverview(actorUserId:string,campaignI
    openWindow:openWin?{
     windowId:openWin.id,clockMode:openWin.clockMode,sessionId:openWin.sessionId,windowRevision:openWin.windowRevision,
     startGameSeconds:openWin.data.startGameSeconds,cursorGameSeconds:openWin.data.cursorGameSeconds,budgetSeconds:openWin.data.budgetSeconds,
-    tasks:openWin.data.tasks.map(t=>({
+    tasks:openWin.data.tasks.filter(t=>isGm||t.ownerUserId===actorUserId).map(t=>({
      taskId:t.taskId,heroId:t.heroId,spellId:t.volumeInput.spellId,status:t.status,
      studySeconds:t.studySeconds,writingSeconds:t.writingSeconds,studyPassed:t.studyPassed??null,
      destinationBookInstanceId:t.volumeInput.destinationBookInstanceId,sourceInstanceId:t.volumeInput.sourceInstanceId,
@@ -935,6 +941,13 @@ export async function readMesaWizardStudiesOverview(actorUserId:string,campaignI
     .map(q=>({
      quoteId:q.id,confirmationKey:q.confirmationKey,kind:q.request.command.kind,windowId:q.windowId,clockMode:q.clockMode,
      expiresAt:q.expiresAt.toISOString(),requiredOwnerCount:q.ownerUserIds.length,
+     partyAdvanceSeconds:q.request.command.kind==="advance"?q.request.command.seconds:0,
+     beforeGameSeconds:q.request.expectedGameSeconds,
+     afterGameSeconds:q.request.expectedGameSeconds+(q.request.command.kind==="advance"?q.request.command.seconds:0),
+     budgetSeconds:q.request.command.kind==="open"?q.request.command.budgetSeconds:null,
+     canExecute:q.requesterUserId===actorUserId,
+     taskSummary:q.request.command.kind==="begin-study"?{spellId:q.request.command.volumeInput.spellId,sourceInstanceId:q.request.command.volumeInput.sourceInstanceId,destinationBookInstanceId:q.request.command.volumeInput.destinationBookInstanceId}:null,
+
      ownRoles:[...(q.gmUserId===actorUserId?["gm-time"]:[]),...(q.ownerUserIds.includes(actorUserId)?["owner-time"]:[])],
     })),
    wizardHeroes:wizardHeroes.map(h=>({heroId:h.id,name:h.name,ownerUserId:h.ownerId,hasActiveHold:Boolean(h.wizardDowntimeHoldId)})),

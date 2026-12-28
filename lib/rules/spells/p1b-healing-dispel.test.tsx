@@ -34,6 +34,7 @@ import {
 } from "../combat/engine";
 import { makeCombatant } from "../combat/factory";
 import { createRng } from "../dice";
+import { applyTransformationToCombatant } from "../transformation";
 import { projectEffectiveSheetView } from "../effective-sheet";
 import { LONG_REST_SECONDS } from "../effect-duration";
 import { effectiveAttackProfileBreakdown, effectiveSpeedBreakdown } from "../stat-breakdowns";
@@ -183,23 +184,23 @@ function advanceUntilActorTurn(state: CombatState, actorId: string): CombatState
 }
 
 describe("P1B — Contrato, honestidade de badges e fail-closed de recursos obrigatórios", () => {
-  test("registra os 14 IDs P1B, preserva badges honestos (reference) e bloqueia restauração/maior sem gasto", () => {
+  test("registra os 14 IDs P1B, preserva badges honestos (doze parciais com prova real) e bloqueia restauração/maior sem gasto", () => {
     expect(P1B_SPELL_IDS).toHaveLength(14);
-    expect(SPELLS).toHaveLength(124);
-    expect(Object.keys(SPELL_EFFECTS)).toHaveLength(118);
-    expect(ALL_RUNTIME_SPELL_IDS).toHaveLength(124);
-    expect(ALL_AUDITED_SPELL_IDS).toHaveLength(129);
+    expect(SPELLS).toHaveLength(177);
+    expect(Object.keys(SPELL_EFFECTS)).toHaveLength(170);
+    expect(ALL_RUNTIME_SPELL_IDS).toHaveLength(177);
+    expect(ALL_AUDITED_SPELL_IDS).toHaveLength(182);
 
     const summary = summarizeAllSpellCoverage();
-    expect(summary.totalAudited).toBe(129);
+    expect(summary.totalAudited).toBe(182);
     expect(summary.p1aCount).toBe(14);
     expect(summary.p1bCount).toBe(14);
-    expect(summary.playableRuntimeCount).toBe(119);
+    expect(summary.playableRuntimeCount).toBe(172);
     expect(summary.byCatalogSupport).toEqual({
       automated: 61,
-      partial: 9,
+      partial: 64,
       manual: 0,
-      reference: 59,
+      reference: 57,
     });
 
     const shardById = new Map(getSpellShard().map((s) => [s.id, s]));
@@ -207,13 +208,14 @@ describe("P1B — Contrato, honestidade de badges e fail-closed de recursos obri
       const blocked = id === "restoration" || id === "restoration-greater";
       expect(isSpellRuntimeExecutable(id)).toBe(!blocked);
       expect(isSpellCastActionExecutable(id)).toBe(!blocked);
-      expect(getHonestCatalogSupportForSpell(id)).toBe("reference");
-      expect(resolveCompendiumEntry(id, "spell").support).toBe("reference");
-      expect(getSpell(id).support).toBe("reference");
-      expect(shardById.get(id)?.support).toBe("reference");
+      const expectedSupport = (["spell-resistance", "cure-light-wounds-mass", "cure-moderate-wounds-mass", "cure-serious-wounds-mass", "cure-critical-wounds-mass", "dispel-magic-greater", "restoration-lesser", "remove-paralysis", "remove-disease", "remove-blindness-deafness", "heal-mass", "break-enchantment"] as string[]).includes(id) ? "partial" : "reference";
+      expect(getHonestCatalogSupportForSpell(id)).toBe(expectedSupport);
+      expect(resolveCompendiumEntry(id, "spell").support).toBe(expectedSupport);
+      expect(getSpell(id).support).toBe(expectedSupport);
+      expect(shardById.get(id)?.support).toBe(expectedSupport);
       expect(P1B_SPELL_COVERAGE_MATRIX[id]?.limitationsPt).toBeTruthy();
       expect(ALL_SPELL_COVERAGE_MATRIX[id]?.exactPreparedDebit).toBe(!blocked);
-      expect(getSpellCoverage(id)?.catalogSupport).toBe("reference");
+      expect(getSpellCoverage(id)?.catalogSupport).toBe(expectedSupport);
     }
 
     // Aliases canônicos PT/EN
@@ -283,7 +285,7 @@ describe("P1B — Contrato, honestidade de badges e fail-closed de recursos obri
     const mcpOverview = queryCharacterCatalog({ category: "overview", onlyExecutable: false, limit: 10 }) as {
       counts?: { spellsExecutable?: number };
     };
-    expect(mcpOverview.counts?.spellsExecutable).toBe(119);
+    expect(mcpOverview.counts?.spellsExecutable).toBe(167);
     const mcpRest = queryCharacterCatalog({ category: "spells", onlyExecutable: true, search: "restoration", limit: 10 }) as {
       items: Array<{ id: string }>;
     };
@@ -1132,6 +1134,67 @@ describe("P1B — Quebrar Encantamento (10 rodadas, +15, escolas/5º círculo, A
     expect(rejectedGdm.ok).toBe(false);
   });
 
+  test("Dispel Magic normal succeeds at CL20 on proven own spells without a fake die; foreign and unknown sources require actual checks", () => {
+    const cleric=combatantFromBuild(makeCasterBuild({id:"qa-dispeller",classId:"cleric",level:20,preparedSpells:{"cleric:3":["dispel-magic"]}}),{x:4,y:4});
+    const ally=makeAlly("ally-qa","Aliado QA",{x:6,y:4});
+    ally.activeEffects=[
+      {id:"our-own",effectSpecId:"spell:shield-of-faith",label:"Escudo próprio",sourceActorId:cleric.id,appliedRound:1,conditions:[],casterLevel:20,dispellable:true,deflectionBonus:5},
+      {id:"other",effectSpecId:"spell:bless",label:"Bênção alheia",sourceActorId:"different-caster",appliedRound:1,conditions:[],casterLevel:20,dispellable:true,attackBonus:1},
+      {id:"unknown",effectSpecId:"spell:aid",label:"Ajuda origem ausente",appliedRound:1,conditions:[],casterLevel:20,dispellable:true,attackBonus:1},
+      {id:"non-dispellable",effectSpecId:"spell:bestow-curse",sourceActorId:cleric.id,appliedRound:1,conditions:[],casterLevel:20,dispellable:false},
+    ];
+    const enemy=makeEnemy("qa-foe","Inimigo",{x:15,y:15});
+    const state=forceTurn(startCombat({seed:123,party:[cleric,ally],monsters:[enemy],map:OPEN_MAP}),cleric.id);
+    const actualActor=state.combatants.find(c=>c.id===cleric.id)!;
+    const entry=actualActor.preparedEntries!.find(e=>e.spellId==="dispel-magic")!;
+    const action=getLegalActions(state,actualActor.id).find(a=>a.type==="cast"&&a.spellId==="dispel-magic"&&a.targetId===ally.id);
+    expect(action).toBeDefined();
+    if(!action)throw Error("Actual legal Dispel missing");
+    const next=applyAction(state,{...action,preparedEntryId:entry.entryId});
+    const target=next.combatants.find(c=>c.id===ally.id)!;
+    expect(target.activeEffects?.map(e=>e.id).sort()).toEqual(["non-dispellable","other","unknown"]);
+    expect(next.combatants.find(c=>c.id===cleric.id)!.preparedEntries?.filter(e=>e.spent).map(e=>e.entryId)).toEqual([entry.entryId]);
+    expect(state.combatants.find(c=>c.id===ally.id)?.activeEffects?.some(e=>e.id==="our-own")).toBe(true);
+    const events=next.log.filter(e=>e.type==="dispel");
+    const auto=events.find(e=>e.message.includes("Escudo próprio"));
+    expect(auto).toMatchObject({dc:31,total:31,message:expect.stringContaining("sucesso automático")});
+    expect(auto?.dice).toBeUndefined();
+    expect(events.filter(e=>e.dice?.length).map(e=>[e.dc,e.bonus])).toEqual([[31,10],[31,10]]);
+  });
+
+  test("Dispel Magic normal removes only own proven spell-form automatically; foreign/unknown and supernatural forms do not get this exception",()=>{
+    for(const origin of ["own","other","unknown","wild"] as const){
+      const caster=combatantFromBuild(makeCasterBuild({id:"qa-caster",classId:"cleric",level:20,preparedSpells:{"cleric:3":["dispel-magic"]}}),{x:4,y:4});
+      const ally=combatantFromBuild(makeCasterBuild({id:"qa-shifter",classId:"druid",level:13}),{x:7,y:6});
+      const foe=makeEnemy("qa-enemy","Inimigo",{x:18,y:18});
+      let state=forceTurn(startCombat({seed:12,party:[caster,ally],monsters:[foe],map:OPEN_MAP}),caster.id);
+      const actor=state.combatants.find(c=>c.id===caster.id)!;
+      const transformed=state.combatants.find(c=>c.id===ally.id)!;
+      const result=origin==="wild"
+        ? applyTransformationToCombatant(state,transformed,{sourceKind:"wild-shape",formId:"wolf"})
+        : applyTransformationToCombatant(state,transformed,{sourceKind:"polymorph",formId:"troll",casterLevel:20,verifiedSpellSource:true,...(origin==="own"?{casterActorId:actor.id}:origin==="other"?{casterActorId:"qa-foreign-caster"}:{})});
+      expect(result.ok).toBe(true);
+      if(!result.ok)throw Error(result.error);
+      expect(transformed.activeTransformation?.dispellable).toBe(origin!=="wild");
+      const entry=actor.preparedEntries!.find(e=>e.spellId==="dispel-magic")!;
+      const action=getLegalActions(state,actor.id).find(a=>a.type==="cast"&&a.spellId==="dispel-magic"&&a.targetId===ally.id);
+      if(!action)throw Error("Actual legal Dispel missing");
+      state=applyAction(state,{...action,preparedEntryId:entry.entryId});
+      const after=state.combatants.find(c=>c.id===ally.id)!;
+      expect(Boolean(after.activeTransformation)).toBe(origin!=="own");
+      const dispel=state.log.filter(e=>e.type==="dispel").at(-1);
+      if(origin==="own"){
+        expect(dispel).toMatchObject({dc:31,total:31,message:expect.stringContaining("sucesso automático")});
+        expect(dispel?.dice).toBeUndefined();
+        expect(state.log.some(e=>e.type==="revert-form"&&e.actorId===ally.id)).toBe(true);
+      }else if(origin==="wild"){
+        expect(dispel).toBeUndefined();
+      }else{
+        expect(dispel).toMatchObject({dc:31,bonus:10,dice:[expect.objectContaining({sides:20})]});
+      }
+    }
+  });
+
   test("dispel-magic-greater usa bônus até +20, dissipa maldições não dissipáveis por dispel-magic, ignora RM, tem sucesso automático nas próprias magias e modo área limita 1 efeito de maior NC por criatura", () => {
     const build = makeCasterBuild({
       id: "gdm-cleric",
@@ -1169,7 +1232,7 @@ describe("P1B — Quebrar Encantamento (10 rodadas, +15, escolas/5º círculo, A
       preparedEntryId: dmEntry.entryId,
     });
     expect(afterDm.combatants.find((c) => c.id === enemy.id)!.activeEffects?.some((e) => e.id === "e-curse")).toBe(true);
-    expect(afterDm.log.filter((e) => e.type === "dispel").every((e) => e.bonus === 10)).toBe(true);
+    expect(afterDm.log.filter((e) => e.type === "dispel" && e.dice?.length).every((e) => e.bonus === 10)).toBe(true);
 
     // 2. Dissipar Magia Maior direcionado: ignora RM 40, bônus +20, dissipa maldição (CD 21 <= 1+20!) e sucesso automático na própria magia, preservando Campo Antimagia!
     const gdmEntries = state.combatants.find((c) => c.id === cleric.id)!.preparedEntries!.filter((e) => e.spellId === "dispel-magic-greater");

@@ -39,7 +39,11 @@ import {
   type SpellCastOptions,
 } from "./ActionBar";
 import { groupClimbActions } from "./ClimbPrompt";
+import { useFleshrakerAttackChoice, type FleshrakerRequest } from "./FleshrakerAttackChoice";
 import { useNaturalManeuverControls } from "./NaturalManeuverControls";
+import { getEmptyAttackTargetsMessage } from "./attack-target-feedback";
+import { useMassCastSelection } from "./useMassCastSelection";
+import { isP1bMultiTargetSpell } from "@/lib/rules/spells/p1b-rules";
 
 export interface UseTacticalControlsOptions {
   combat: CombatState | null;
@@ -179,6 +183,7 @@ export function useTacticalControls({
     damageMode === "nonlethal" && legal.some((action) => action.damageMode === "nonlethal")
       ? "nonlethal"
       : "lethal";
+  const fleshChoice=useFleshrakerAttackChoice({state:combat,actor,legal:maneuverLegal,enabled:canActNow&&!presenting,mode:effectiveMode,attackChoice:activeAttackChoice,damageMode:activeDamageMode,maneuver:naturalManeuver.choice});
   const activeDefensiveCast =
     defensiveCast && legal.some((action) => action.type === "cast" && action.defensive);
 
@@ -465,7 +470,8 @@ export function useTacticalControls({
     return false;
   }
 
-  function handleToken(id: string): boolean {
+  function handleToken(id: string, request?: FleshrakerRequest): boolean {
+    if(request && effectiveMode!=="attack")return false;
     if (!combat || !canActNow || !actor || presenting) return false;
     if (effectiveMode === "fly") {
       const clicked = combat.combatants.find((c) => c.id === id);
@@ -485,6 +491,7 @@ export function useTacticalControls({
       return false;
     }
     if (effectiveMode === "cast" && effectiveSpellId) {
+      if(isP1bMultiTargetSpell(effectiveSpellId)){massCast.selection?.toggle(id);return false;}
       const matchesSlot = (a: CombatAction) =>
         matchesReadyPreparedSlot(actor, effectiveSpellEntryId, a);
       const defensive =
@@ -540,7 +547,9 @@ export function useTacticalControls({
           spellCastOptions.targetWeaponId
             ? { targetWeaponId: spellCastOptions.targetWeaponId }
             : {}),
-          ...(effectiveSpellId === "spell-immunity" && spellCastOptions.spellImmunityIds?.length
+          ...((effectiveSpellId === "spell-immunity" ||
+            effectiveSpellId === "spell-immunity-greater") &&
+          spellCastOptions.spellImmunityIds?.length
             ? { spellImmunityIds: spellCastOptions.spellImmunityIds }
             : {}),
           ...(effectiveSpellId === "restoration-lesser" && spellCastOptions.restorationAbility
@@ -586,7 +595,9 @@ export function useTacticalControls({
           maneuverLegal.find((a) => a.type === "attack" && a.targetId === id && !a.style) ??
           maneuverLegal.find((a) => a.type === "charge" && a.targetId === id))
         : null;
-    const selected = chosen ?? fallback;
+    const candidate = chosen ?? fallback;
+    const selected = candidate ? fleshChoice.resolve(candidate,id,request) : null;
+    if(candidate&&!selected)return true;
     if (selected) {
       const dispatchKey = `${combat.round}:${combat.turnIndex}:${combat.log.length}:${actor.attackSequence?.revision ?? 0}`;
       if (lastAttackDispatchKeyRef.current === dispatchKey) return false;
@@ -629,6 +640,7 @@ export function useTacticalControls({
   }
 
   function handleSpellSelect(id: string, preparedEntryId?: string) {
+    massCast.clear();
     setSpellId(id);
     setSpellEntryId(preparedEntryId ?? null);
     if (!actor) return;
@@ -660,13 +672,15 @@ export function useTacticalControls({
       );
     const chosen = activeDefensiveCast ? (selfDef ?? self) : self;
     try {
-      if (chosen && getSpell(id).target === "self") {
+      if (chosen && !isP1bMultiTargetSpell(id) && getSpell(id).target === "self") {
         void onAction(preparedEntryId ? { ...chosen, preparedEntryId } : chosen);
       }
     } catch {
       // Magia desconhecida no catálogo local
     }
   }
+
+  const massCast=useMassCastSelection({combat,actor,legal,visibleTargets:targets,enabled:canActNow&&!busy&&!presenting&&ownTurn&&effectiveMode==="cast",spellId:effectiveSpellId,preparedEntryId:effectiveSpellEntryId,defensive:activeDefensiveCast});
 
   const canStandUp = legal.some((a) => a.type === "stand-up");
   const proneHasCrossbow = Boolean(
@@ -708,6 +722,18 @@ export function useTacticalControls({
     }
   })();
 
+  const emptyAttackTargetsMessage = useMemo(
+    () =>
+      getEmptyAttackTargetsMessage({
+        combat,
+        actor: ownTurn ? actor : null,
+        legal: maneuverLegal,
+        attackSequence,
+        attackChoice: activeAttackChoice,
+      }),
+    [combat, ownTurn, actor, maneuverLegal, attackSequence, activeAttackChoice],
+  );
+
   const turnHint = hasPendingAoo
     ? canReactAoo
       ? "Ataque de oportunidade disponível — escolha atacar ou deixar passar"
@@ -745,7 +771,7 @@ export function useTacticalControls({
                       : phone && effectiveMode === "attack"
                         ? targets.length > 0
                           ? "Toque no alvo"
-                          : "Nenhum inimigo ao alcance"
+                          : emptyAttackTargetsMessage
                         : phone && effectiveMode === "cast"
                           ? !effectiveSpellId
                             ? "Escolha a magia"
@@ -761,7 +787,9 @@ export function useTacticalControls({
                               ? "Passo 1,5 m: toque em um quadrado ciano (sem AoO, encerra deslocamento)"
                               : "Passo de ajuste (1,5 m): clique ou arraste para um quadrado ciano · não provoca AoO e impede outro movimento no turno."
                             : effectiveMode === "attack"
-                              ? "Vermelho: corpo a corpo · amarelo: investida · azul: à distância. Clique no inimigo."
+                              ? targets.length === 0 && !canAttack && !attackSequence?.active
+                                ? emptyAttackTargetsMessage
+                                : "Vermelho: corpo a corpo · amarelo: investida · azul: à distância. Clique no inimigo."
                               : effectiveMode === "cast"
                                 ? !effectiveSpellId
                                   ? "Escolha uma magia para ver o alcance e os alvos."
@@ -793,9 +821,12 @@ export function useTacticalControls({
     effectiveSpellId,
     effectiveSpellEntryId,
     activeAttackChoice,
+    fleshrakerPrompt:fleshChoice.prompt,
+    onFleshrakerChoice:(request:FleshrakerRequest)=>handleToken(request.targetId,request),
     naturalManeuver,
     attackSequence,
     fullAttackBlockedReason,
+    emptyAttackTargetsMessage,
     activeDamageMode,
     activeDefensiveCast,
     combatantNames,
@@ -812,16 +843,17 @@ export function useTacticalControls({
     stackedColumnEntries,
     boardPathPreview,
     targets,
-    turnHint,
+    turnHint:massCast.selection?"Selecione os alvos da magia e confirme em Conjurar.":turnHint,
     hoveredSquare,
     previewFacing,
-    setMode,
+    setMode:(next:ActionMode)=>{massCast.clear();setMode(next);},
     setTargetFlightElevationFeet,
     setFlightFeedback,
     clearStackedColumn: () => setStackedColumnPos(null),
     setAttackChoice,
     setDamageMode,
-    setDefensiveCast,
+    setDefensiveCast:(next:boolean)=>{massCast.clear();setDefensiveCast(next);},
+    massCastSelection:massCast.selection,
     spellCastOptions,
     setSpellCastOptions,
     setHoveredSquare,

@@ -1,4 +1,5 @@
 import { getSpellShard } from "@/lib/data/compendium/shards";
+import { resolveArmorDragonshapeEnergyResistance } from "../armor-dragonshape";
 import type {
   ActiveEffect,
   AttackProfile,
@@ -325,13 +326,34 @@ export function computeStoneskinPool(casterLevel: number): number {
 }
 
 /**
- * Retorna a resistência elemental efetiva (máximo entre inata e `energyResistance` dos efeitos ativos — nunca soma).
+ * Retorna a resistência elemental efetiva (máximo entre inata, Armadura da Forma Dracônica ativa
+ * e `energyResistance` dos efeitos ativos — nunca soma).
  */
 export function effectiveEnergyResistanceForType(
-  target: Pick<Combatant, "damageResistances" | "activeEffects">,
+  target: Pick<
+    Combatant,
+    | "damageResistances"
+    | "activeEffects"
+    | "armorDragonshapeInstance"
+    | "meldedEquipment"
+    | "activeTransformation"
+    | "dragonshapePolicy"
+  >,
   damageType: DamageType,
 ): number {
   let best = target.damageResistances?.[damageType] ?? 0;
+  if (target.armorDragonshapeInstance) {
+    const armorRes = resolveArmorDragonshapeEnergyResistance({
+      equippedArmorInstance: target.armorDragonshapeInstance,
+      isArmorEquippedInArmorSlot: true,
+      isArmorMelded: Boolean(target.meldedEquipment),
+      activeTransformationSourceKind: target.activeTransformation?.sourceKind ?? null,
+      policy: target.dragonshapePolicy,
+    });
+    if (armorRes.status === "active" && armorRes.energyType === damageType) {
+      best = Math.max(best, armorRes.effectiveAmount);
+    }
+  }
   for (const eff of target.activeEffects ?? []) {
     if (eff.energyResistance && eff.energyResistance.type === damageType) {
       best = Math.max(best, eff.energyResistance.amount);
@@ -344,12 +366,33 @@ export function effectiveEnergyResistanceForType(
  * Resumo de todas as resistências e absorções elementais ativas (para Ficha Viva).
  */
 export function collectEffectiveEnergyProtections(
-  target: Pick<Combatant, "damageResistances" | "activeEffects">,
+  target: Pick<
+    Combatant,
+    | "damageResistances"
+    | "activeEffects"
+    | "armorDragonshapeInstance"
+    | "meldedEquipment"
+    | "activeTransformation"
+    | "dragonshapePolicy"
+  >,
 ): {
   resistances: Partial<Record<DamageType, number>>;
   absorptions: Array<{ type: EnergyProtectionType; remaining: number; max: number; label: string }>;
 } {
   const resistances: Partial<Record<DamageType, number>> = { ...(target.damageResistances ?? {}) };
+  if (target.armorDragonshapeInstance) {
+    const armorRes = resolveArmorDragonshapeEnergyResistance({
+      equippedArmorInstance: target.armorDragonshapeInstance,
+      isArmorEquippedInArmorSlot: true,
+      isArmorMelded: Boolean(target.meldedEquipment),
+      activeTransformationSourceKind: target.activeTransformation?.sourceKind ?? null,
+      policy: target.dragonshapePolicy,
+    });
+    if (armorRes.status === "active" && armorRes.energyType && armorRes.effectiveAmount > 0) {
+      const prev = resistances[armorRes.energyType] ?? 0;
+      resistances[armorRes.energyType] = Math.max(prev, armorRes.effectiveAmount);
+    }
+  }
   const absorptions: Array<{ type: EnergyProtectionType; remaining: number; max: number; label: string }> = [];
   for (const eff of target.activeEffects ?? []) {
     if (eff.energyResistance && eff.energyResistance.amount > 0) {
@@ -373,8 +416,22 @@ export function collectEffectiveEnergyProtections(
  */
 export function collectActiveEffectDamageReductions(
   c: Pick<Combatant, "activeEffects">,
-): Array<DamageReductionEntry & { effectId: string; remainingAbsorption?: number; maxAbsorption?: number }> {
-  const out: Array<DamageReductionEntry & { effectId: string; remainingAbsorption?: number; maxAbsorption?: number }> = [];
+): Array<
+  DamageReductionEntry & {
+    effectId: string;
+    remainingAbsorption?: number;
+    maxAbsorption?: number;
+    scope?: "all" | "ranged-weapons-only";
+  }
+> {
+  const out: Array<
+    DamageReductionEntry & {
+      effectId: string;
+      remainingAbsorption?: number;
+      maxAbsorption?: number;
+      scope?: "all" | "ranged-weapons-only";
+    }
+  > = [];
   for (const eff of c.activeEffects ?? []) {
     const dr = eff.damageReductionEffect;
     if (!dr || dr.amount <= 0) continue;
@@ -388,6 +445,7 @@ export function collectActiveEffectDamageReductions(
       effectId: eff.id,
       remainingAbsorption: dr.remainingAbsorption,
       maxAbsorption: dr.maxAbsorption,
+      ...(dr.scope ? { scope: dr.scope } : {}),
     });
   }
   return out;
@@ -525,11 +583,13 @@ export function spellAllowsSpellResistance(spellId: string): boolean {
   return Boolean(meta?.srApplies);
 }
 
-/** Lista canônica de magias de <= 4º círculo que permitem RM (útil para UI de Imunidade à Magia). */
-export function listSpellImmunityCandidates(): Array<{ id: string; namePt: string; minCircle: number }> {
+/** Lista canônica de magias de <= `maxCircle` círculo que permitem RM (útil para UI de Imunidade à Magia / Maior). */
+export function listSpellImmunityCandidates(
+  maxCircle: 4 | 8 = 4,
+): Array<{ id: string; namePt: string; minCircle: number }> {
   const out: Array<{ id: string; namePt: string; minCircle: number }> = [];
   for (const meta of getSpellImmunityMetaMap().values()) {
-    if (meta.minCircle <= 4 && meta.srApplies) {
+    if (meta.minCircle <= maxCircle && meta.srApplies) {
       out.push({ id: meta.id, namePt: meta.namePt, minCircle: meta.minCircle });
     }
   }
@@ -537,26 +597,29 @@ export function listSpellImmunityCandidates(): Array<{ id: string; namePt: strin
   return out;
 }
 
-/** Máximo de magias protegidas por Imunidade à Magia (SRD 3.5: 1 a cada 4 NC). */
+/** Máximo de magias protegidas por Imunidade à Magia / Maior (SRD 3.5: 1 a cada 4 NC). */
 export function spellImmunityMaxCount(casterLevel: number): number {
   return Math.floor(Math.max(0, Math.floor(casterLevel)) / 4);
 }
 
 /**
- * Valida a lista de magias escolhidas para Imunidade à Magia (SRD 3.5):
+ * Valida a lista de magias escolhidas para Imunidade à Magia (`maxCircle = 4`) ou
+ * Imunidade à Magia Maior (`maxCircle = 8`) segundo SRD 3.5:
  * - Exige NC >= 4 (1 magia a cada 4 níveis).
- * - Cada magia deve existir no compêndio, ser de 4º círculo ou inferior e permitir RM (`sr.applies === true`).
+ * - Cada magia deve existir no compêndio, ser de `<= maxCircle` círculo e permitir RM (`sr.applies === true`).
  * - Deduplica IDs canônicos e respeita o teto de `floor(NC / 4)`.
  */
 export function validateSpellImmunitySelection(
   rawIds: readonly string[] | undefined,
   casterLevel: number,
+  maxCircle: 4 | 8 = 4,
 ): { ok: true; ids: string[]; namesPt: string[] } | { ok: false; error: string } {
+  const spellLabel = maxCircle === 8 ? "Imunidade à Magia Maior" : "Imunidade à Magia";
   const maxCount = spellImmunityMaxCount(casterLevel);
   if (maxCount <= 0) {
     return {
       ok: false,
-      error: "Imunidade à Magia requer nível de conjurador 4 ou superior (1 magia a cada 4 níveis).",
+      error: `${spellLabel} requer nível de conjurador 4 ou superior (1 magia a cada 4 níveis).`,
     };
   }
   const input = rawIds && rawIds.length > 0 ? rawIds : ["magic-missile"];
@@ -570,18 +633,18 @@ export function validateSpellImmunitySelection(
     if (seen.has(canonical)) continue;
     const meta = map.get(canonical);
     if (!meta) {
-      return { ok: false, error: `Magia desconhecida em Imunidade à Magia: ${raw}.` };
+      return { ok: false, error: `Magia desconhecida em ${spellLabel}: ${raw}.` };
     }
-    if (meta.minCircle > 4) {
+    if (meta.minCircle > maxCircle) {
       return {
         ok: false,
-        error: `${meta.namePt} (${meta.minCircle}º círculo) excede o limite de 4º círculo de Imunidade à Magia.`,
+        error: `${meta.namePt} (${meta.minCircle}º círculo) excede o limite de ${maxCircle}º círculo de ${spellLabel}.`,
       };
     }
     if (!meta.srApplies) {
       return {
         ok: false,
-        error: `${meta.namePt} não permite Resistência à Magia (RM: Não) e não pode ser bloqueada por Imunidade à Magia.`,
+        error: `${meta.namePt} não permite Resistência à Magia (RM: Não) e não pode ser bloqueada por ${spellLabel}.`,
       };
     }
     seen.add(canonical);
@@ -590,12 +653,12 @@ export function validateSpellImmunitySelection(
   }
 
   if (ids.length === 0) {
-    return { ok: false, error: "Escolha ao menos 1 magia elegível para Imunidade à Magia." };
+    return { ok: false, error: `Escolha ao menos 1 magia elegível para ${spellLabel}.` };
   }
   if (ids.length > maxCount) {
     return {
       ok: false,
-      error: `Imunidade à Magia no NC ${casterLevel} protege no máximo ${maxCount} magia(s).`,
+      error: `${spellLabel} no NC ${casterLevel} protege no máximo ${maxCount} magia(s).`,
     };
   }
   return { ok: true, ids, namesPt };

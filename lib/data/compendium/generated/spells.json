@@ -1538,10 +1538,11 @@
     "summaryPt": "Abjuração · 1 ação padrão · Alcance: 3 m (10 pés) · Resistência: Nenhum.",
     "descriptionPt": "Campo Antimagia (Abjuração). Tempo: 1 ação padrão. Alcance: 3 m (10 pés). Duração: 10 min./level (D). Teste de resistência: Nenhum. RM: See text.",
     "descriptionEn": "An invisible barrier surrounds you and moves with you. The space within this barrier is impervious to most magical effects, including spells, spell-like abilities, and supernatural abilities. Likewise, it prevents the functioning of any magic items or spells within its confines. An antimagic field suppresses any spell or magical effect used within, brought into, or cast into the area, but does not dispel it. Time spent within an antimagic field counts against the suppressed spell’s duration. Summoned creatures of any type and incorporeal undead wink out if they enter an antimagic field. They reappear in the same spot once the field goes away. Time spent winked out counts normally against the duration of the conjuration that is maintaining the creature. If you cast antimagic field in an area occupied by a summoned creature that has spell resistance, you must make a caster level check (1d20 + caster level) against the creature’s spell resistance to make it wink out. (The effects of instantaneous conjurationsare not affected by an antimagic field because the conjuration itself is no longer in effect, only its result.) A normal creature can enter the area, as can normal missiles. Furthermore, while a magic sword does not function magically within the area, it is still a sword (and a masterwork sword at that). The spell has no effect on golems and other constructs that are imbued with magic during their creation process and are thereafter self-supporting (unless they have been summoned, in which case they are treated like any other summoned creatures). Elementals, corporeal undead, and outsiders are likewise unaffected unless summoned. These creatures’ spell-like or supernatural abilities, however, may be temporarily nullified by the field. Dispel magic does not remove the field. Two or more antimagic fields sharing any of the same space have no effect on each other. Certain spells, such as wall of force, prismatic sphere, and prismatic wall, remain unaffected by antimagic field (see the individual spell descriptions). Artifacts and deities are unaffected by mortal magic such as this. Should a creature be larger than the area enclosed by the barrier, any part of it that lies outside the barrier is unaffected by the field. Arcane Material Component: A pinch of powdered iron or iron filings.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "relatedIds": [],
@@ -1590,7 +1591,8 @@
     "spellResistance": {
       "applies": false,
       "textPt": "See text"
-    }
+    },
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Campo pessoal de 3 m verificado: aliado com Voo sofre queda, fonte mágica continua armazenada e disponibilidade volta ao sair do campo por movimento normal. Não equivale à supressão integral de todos os efeitos/itens."
   },
   {
     "id": "antipathy",
@@ -3899,10 +3901,11 @@
     "summaryPt": "Necromancia · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Fortitude anula.",
     "descriptionPt": "Cegueira/Surdez (Necromancia). Tempo: 1 ação padrão. Alcance: Médio (30 m + 3 m/nível). Duração: Permanente (D). Teste de resistência: Fortitude anula. RM: Sim.",
     "descriptionEn": "You call upon the powers of unlife to render the subject blinded or deafened, as you choose.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "relatedIds": [],
@@ -3948,7 +3951,8 @@
     "spellResistance": {
       "applies": true,
       "textPt": "Sim"
-    }
+    },
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (PvE/PvP) (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Escolha Surdez permanente verificada com Fortitude automática de NPC e rolagem manual P3 pelo dono PC; Cegueira e outras variantes não homologadas neste smoke."
   },
   {
     "id": "blink",
@@ -3981,12 +3985,14 @@
     "summaryPt": "Transmutação · 1 ação padrão · Alcance: Pessoal · Resistência: Nenhum.",
     "descriptionPt": "Piscar (Transmutação). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 round/level (D). Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "You “blink” back and forth between the Material Plane and the Ethereal Plane. You look as though you’re winking in and out of reality very quickly and at random. Blinking has several effects, as follows. Physical attacks against you have a 50% miss chance, and the Blind-Fight feat doesn’t help opponents, since you’re ethereal and not merely invisible. If the attack is capable of striking ethereal creatures, the miss chance is only 20% (for concealment). If the attacker can see invisible creatures, the miss chance is also only 20%. (For an attacker who can both see and strike ethereal creatures, there is no miss chance.) Likewise, your own attacks have a 20% miss chance, since you sometimes go ethereal just as you are about to strike. Any individually targeted spell has a 50% chance to fail against you while you’re blinking unless your attacker can target invisible, ethereal creatures. Your own spells have a 20% chance to activate just as you go ethereal, in which case they typically do not affect the Material Plane. While blinking, you take only half damage from area attacks (but full damage from those that extend onto the Ethereal Plane). You strike as an invisible creature (with a +2 bonus on attack rolls), denying your target any Dexterity bonus to AC. You take only half damage from falling, since you fall only while you are material. While blinking, you can step through (but not see through) solid objects. For each 5 feet of solid material you walk through, there is a 50% chance that you become material. If this occurs, you are shunted off to the nearest open space and take 1d6 points of damage per 5 feet so traveled. You can move at only three-quarters speed (because movement on the Ethereal Plane is at half speed, and you spend about half your time there and half your time material.) Since you spend about half your time on the Ethereal Plane, you can see and even attack ethereal creatures. You interact with ethereal creatures roughly the same way you interact with material ones. An ethereal creature is invisible, incorporeal, and capable of moving in any direction, even up or down. As an incorporeal creature, you can move through solid objects, including living creatures. An ethereal creature can see and hear the Material Plane, but everything looks gray and insubstantial. Sight and hearing on the Material Plane are limited to 60 feet. Force effects and abjurations affect you normally. Their effects extend onto the Ethereal Plane from the Material Plane, but not vice versa. An ethereal creature can’t attack material creatures, and spells you cast while ethereal affect only other ethereal things. Certain material creatures or objects have attacks or effects that work on the Ethereal Plane. Treat other ethereal creatures and objects as material.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "transmutation",
@@ -4061,12 +4067,14 @@
     "summaryPt": "Ilusão · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Nublar (Ilusão). Tempo: 1 ação padrão. Alcance: Toque. Duração: 1 min./level (D). Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "The subject’s outline appears blurred, shifting and wavering. This distortion grants the subject concealment (20% miss chance). A see invisibility spell does not counteract the blur effect, but a true seeing spell does. Opponents that cannot see the subject ignore the spell’s effect (though fighting an unseen opponent carries penalties of its own).",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "illusion",
@@ -4143,10 +4151,11 @@
     "summaryPt": "Abjuração · 1 minuto · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: See text.",
     "descriptionPt": "Quebrar Encantamento (Abjuração). Tempo: 1 minuto. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: Instantânea. Teste de resistência: See text. RM: Não.",
     "descriptionEn": "This spell frees victims from enchantments, transmutations, and curses. Break enchantment can reverse even an instantaneous effect. For each such effect, you make a caster level check (1d20 + caster level, maximum +15) against a DC of 11 + caster level of the effect. Success means that the creature is free of the spell, curse, or effect. For a cursed magic item, the DC is 25. If the spell is one that cannot be dispelled by dispel magic, break enchantment works only if that spell is 5th level or lower. If the effect comes from some permanent magic item break enchantment does not remove the curse from the item, but it does frees the victim from the item’s effects.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "relatedIds": [],
@@ -4194,7 +4203,8 @@
     "spellResistance": {
       "applies": false,
       "textPt": "Não"
-    }
+    },
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Dez rodadas completas consecutivas e único slot, efeito no início da 11ª: remove encantamento e maldição elegíveis, preserva 6º não dissipável, abjuração e buff próprio, teste NC com teto +15. Interrupção e múltiplos alvos não homologados nesta prova."
   },
   {
     "id": "bulls-strength",
@@ -5618,10 +5628,11 @@
     "summaryPt": "Encantamento [Afeta a Mente] · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Vontade anula.",
     "descriptionPt": "Enfeitiçar Pessoa (Encantamento [Afeta a Mente]). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: 1 hour/level. Teste de resistência: Vontade anula. RM: Sim.",
     "descriptionEn": "This charm makes a humanoid creature regard you as its trusted friend and ally (treat the target’s attitude as friendly). If the creature is currently being threatened or attacked by you or your allies, however, it receives a +5 bonus on its saving throw. The spell does not enable you to control the charmed person as if it were an automaton, but it perceives your words and actions in the most favorable way. You can try to give the subject orders, but you must win an opposed Charisma check to convince it to do anything it wouldn’t ordinarily do. (Retries are not allowed.) An affected creature never obeys suicidal or obviously harmful orders, but it might be convinced that something very dangerous is worth doing. Any act by you or your apparent allies that threatens the charmed person breaks the spell. You must speak the person’s language to communicate your commands, or else be good at pantomiming.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "relatedIds": [],
@@ -5670,7 +5681,8 @@
     "spellResistance": {
       "applies": true,
       "textPt": "Sim"
-    }
+    },
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Somente humanoide NPC em Arena Online: Vontade automática e efeito de amizade/decisão tática verificados; não autoriza controle de PC, que permanece sujeito a consentimento/adjudicação."
   },
   {
     "id": "chill-metal",
@@ -8761,12 +8773,14 @@
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Veja o texto · Resistência: Nenhum.",
     "descriptionPt": "Cure Critical Wounds, Mass (Conjuração). Tempo: 1 ação padrão. Alcance: Veja o texto. Duração: Veja o texto. Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "This spell functions like mass cure light wounds, except that it cures 4d8 points of damage +1 point per caster level (maximum +40).",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito instantâneo verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [
       "cure-critical-wounds"
     ],
@@ -8932,12 +8946,14 @@
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Cure Light Wounds, Mass (Conjuração). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: Instantânea. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "You channel positive energy to cure 1d8 points of damage +1 point per caster level (maximum +25) in each selected creature. Like other cure spells, mass cure light wounds deals damage to undead in its area rather than curing them. Each affected undead may attempt a Will save for half damage.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito instantâneo verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "conjuration",
@@ -9197,12 +9213,14 @@
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Veja o texto · Resistência: Nenhum.",
     "descriptionPt": "Cure Moderate Wounds, Mass (Conjuração). Tempo: 1 ação padrão. Alcance: Veja o texto. Duração: Veja o texto. Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "This spell functions like mass cure light wounds, except that it cures 2d8 points of damage +1 point per caster level (maximum +30).",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito instantâneo verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [
       "cure-moderate-wounds"
     ],
@@ -9371,12 +9389,14 @@
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Veja o texto · Resistência: Nenhum.",
     "descriptionPt": "Cure Serious Wounds, Mass (Conjuração). Tempo: 1 ação padrão. Alcance: Veja o texto. Duração: Veja o texto. Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "This spell functions like mass cure light wounds, except that it cures 3d8 points of damage +1 point per caster level (maximum +35).",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito instantâneo verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [
       "cure-serious-wounds"
     ],
@@ -9615,10 +9635,11 @@
     "summaryPt": "Evocação [Escuridão] · 1 ação padrão · Alcance: Toque · Resistência: Nenhum.",
     "descriptionPt": "Escuridão (Evocação [Escuridão]). Tempo: 1 ação padrão. Alcance: Toque. Duração: 10 min./level (D). Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "This spell causes an object to radiate shadowy illumination out to a 20-foot radius. All creatures in the area gain concealment (20% miss chance). Even creatures that can normally see in such conditions (such as with darkvision or low-light vision) have the miss chance in an area shrouded in magical darkness. Normal lights (torches, candles, lanterns, and so forth) are incapable of brightening the area, as are light spells of lower level. Higher level light spells are not affected by darkness. If darkness is cast on a small object that is then placed inside or under a lightproof covering, the spell’s effect is blocked until the covering is removed. Darkness counters or dispels any light spell of equal or lower spell level. Arcane Material Component: A bit of bat fur and either a drop of pitch or a piece of coal.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "relatedIds": [],
@@ -9667,7 +9688,8 @@
     "spellResistance": {
       "applies": false,
       "textPt": "Não"
-    }
+    },
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Fonte mágica de penumbra de 6 m em aliado portador; contramágica/dissipação e objetos soltos não homologados."
   },
   {
     "id": "darkvision",
@@ -9700,10 +9722,11 @@
     "summaryPt": "Transmutação · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Visão no Escuro (Transmutação). Tempo: 1 ação padrão. Alcance: Toque. Duração: 1 hour/level. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "The subject gains the ability to see 60 feet even in total darkness. Darkvision is black and white only but otherwise like normal sight. Darkvision does not grant one the ability to see in magical darkness. Darkvision can be made permanent with a permanency spell. Material Component: Either a pinch of dried carrot or an agate.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "relatedIds": [],
@@ -9748,7 +9771,8 @@
       "applies": true,
       "harmless": true,
       "textPt": "Sim (inofensivo)"
-    }
+    },
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Perfil de Visão no Escuro de 18 m aplicado ao aliado; cenários completos de iluminação ainda exigem homologação."
   },
   {
     "id": "daylight",
@@ -9782,10 +9806,11 @@
     "summaryPt": "Evocação [Luz] · 1 ação padrão · Alcance: Toque · Resistência: Nenhum.",
     "descriptionPt": "Luz do Dia (Evocação [Luz]). Tempo: 1 ação padrão. Alcance: Toque. Duração: 10 min./level (D). Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "The object touched sheds light as bright as full daylight in a 60-foot radius, and dim light for an additional 60 feet beyond that. Creatures that take penalties in bright light also take them while within the radius of this magical light. Despite its name, this spell is not the equivalent of daylight for the purposes of creatures that are damaged or destroyed by bright light. If daylight is cast on a small object that is then placed inside or under a light- proof covering, the spell’s effects are blocked until the covering is removed. Daylight brought into an area of magical darkness (or vice versa) is temporarily negated, so that the otherwise prevailing light conditions exist in the overlapping areas of effect. Daylight counters or dispels any darkness spell of equal or lower level, such as darkness.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "relatedIds": [],
@@ -9834,7 +9859,8 @@
     "spellResistance": {
       "applies": false,
       "textPt": "Não"
-    }
+    },
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Fonte luminosa em aliado portador verificada (6/12 m ou 18/36 m); objetos separados e interação completa de dissipar/contramágica ainda pendentes."
   },
   {
     "id": "daze",
@@ -9934,10 +9960,11 @@
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",
     "editionScope": "core",
-    "namePt": "Daze Monster",
+    "namePt": "Pasmar Monstro",
     "nameEn": "Daze Monster",
     "aliases": [
-      "daze monster"
+      "daze monster",
+      "pasmar monstro"
     ],
     "tags": [
       "magia",
@@ -9954,18 +9981,22 @@
       "oglStatus": "open-game-content"
     },
     "translation": {
-      "status": "structured-pt",
-      "wave": 2
+      "status": "reviewed-pt",
+      "wave": 1
     },
-    "summaryPt": "Encantamento [Afeta a Mente] · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Vontade anula.",
-    "descriptionPt": "Daze Monster (Encantamento [Afeta a Mente]). Tempo: 1 ação padrão. Alcance: Médio (30 m + 3 m/nível). Duração: 1 round. Teste de resistência: Vontade anula. RM: Sim.",
+    "summaryPt": "Criatura viva de até 6 DV fica pasma por 1 rodada. Vontade anula, RM Sim.",
+    "descriptionPt": "Pasmar Monstro (Encantamento [Afeta a Mente]). Tempo: 1 ação padrão. Alcance: Médio (30 m + 3 m/nível). Duração: 1 round. Teste de resistência: Vontade anula. RM: Sim. Criatura viva de até 6 DV fica pasma por 1 rodada. Vontade anula, RM Sim.",
     "descriptionEn": "This spell functions like daze, but daze monster can affect any one living creature of any type. Creatures of 7 or more HD are not affected.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
+    "limitationsPt": "Combate testado no motor; browser/PG, exploração e antimagia contínua pendentes.",
+    "effectRef": "spell.enchantment.daze-monster",
     "relatedIds": [
       "daze"
     ],
@@ -10015,6 +10046,10 @@
     "spellResistance": {
       "applies": true,
       "textPt": "Sim"
+    },
+    "legacyCombat": {
+      "target": "enemy",
+      "rangeFeet": 100
     }
   },
   {
@@ -10130,12 +10165,14 @@
     "summaryPt": "Necromancia · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Proteção contra a Morte (Necromancia). Tempo: 1 ação padrão. Alcance: Toque. Duração: 1 min./level. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "The subject is immune to all death spells, magical death effects, energy drain, and any negative energy effects. This spell doesn’t remove negative levels that the subject has already gained, nor does it affect the saving throw necessary 24 hours after gaining a negative level. Death ward does not protect against other sorts of attacks even if those attacks might be lethal.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile), Arena Local. Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "necromancy",
@@ -13101,12 +13138,14 @@
     "summaryPt": "Abjuração · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Nenhum.",
     "descriptionPt": "Dissipar Magia Maior (Abjuração). Tempo: 1 ação padrão. Alcance: Médio (30 m + 3 m/nível). Duração: Instantânea. Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "This spell functions like dispel magic, except that the maximum caster level on your dispel check is +20 instead of +10. Additionally, greater dispel magic has a chance to dispel any effect that remove curse can remove, even if dispel magic can’t dispel that effect.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito instantâneo verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Modos direcionado/área validados com testes de dissipação automáticos autoritativos; rolagem manual individual P3 ainda não homologada.",
     "relatedIds": [
       "dispel-magic"
     ],
@@ -13186,12 +13225,14 @@
     "summaryPt": "Ilusão · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Deslocamento (Ilusão). Tempo: 1 ação padrão. Alcance: Toque. Duração: 1 round/level (D). Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "The subject of this spell appears to be about 2 feet away from its true location. The creature benefits from a 50% miss chance as if it had total concealment. However, unlike actual total concealment, displacement does not prevent enemies from targeting the creature normally. True seeing reveals its true location. Material Component: A small strip of leather twisted into a loop.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "illusion",
@@ -13991,6 +14032,92 @@
     "spellResistance": {
       "applies": true,
       "textPt": "Sim"
+    }
+  },
+  {
+    "id": "draconic-polymorph",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "dvinte-variant",
+    "namePt": "Metamorfose Dracônica",
+    "nameEn": "Draconic Polymorph",
+    "aliases": [
+      "draconic polymorph",
+      "metamorfose dracônica",
+      "metamorfose draconica"
+    ],
+    "tags": [
+      "magia",
+      "transmutation",
+      "circulo-5",
+      "draconomicon",
+      "dvinte-variant"
+    ],
+    "source": {
+      "collection": "Suplemento D&D 3.5 — Draconomicon, p. 79 (regras mecânicas em texto próprio)",
+      "file": "scripts/compendium/parsers/spells.ts",
+      "anchor": "draconic-polymorph",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "non-ogl-supplement-mechanics",
+      "oglStatus": "mechanics-only-non-ogl"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Metamorfose pessoal com +8 FOR e +2 CON sobre os atributos médios da forma; limite de DV próprios e 20 DV.",
+    "descriptionPt": "Usa as regras de Metamorfose, salvo: a forma não pode exceder os DV do conjurador, nem 20 DV; soma +8 FOR e +2 CON à média da espécie assumida. É pessoal, verbal e pode ser dispensada. A forma não precisa ser um dragão. Aplicação no combate homologada parcialmente via Anyspell Maior.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "mesa"
+    ],
+    "limitationsPt": "Suporte parcial: Arena Online PvP (Chrome desktop 1280 e mobile 390), rota comprovada pela preparação de Anyspell Maior no espaço de domínio do 6º círculo a partir de pergaminho arcano, com transformação pessoal em Troll de Guerra, FOR 39/CON 31, espaço gasto e forma preservada após recarregar. A preparação foi feita por fixture no navegador, sem ritual pela interface. PostgreSQL descartável provou ritual, persistência e ACL na Mesa GM, e persistência/projeção na Arena PvP. Não é ativação direta do pergaminho. Preparos arcanos diretos, outras formas e demais modos/rotas ainda exigem homologação.",
+    "relatedIds": [
+      "polymorph"
+    ],
+    "kind": "spell",
+    "school": "transmutation",
+    "descriptors": [],
+    "levelsByList": {
+      "wizard": 5,
+      "sorcerer": 5
+    },
+    "baseSpellId": "polymorph",
+    "components": {
+      "verbal": true,
+      "somatic": false,
+      "material": false,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "personal",
+      "baseFeet": 0,
+      "textPt": "Pessoal"
+    },
+    "targeting": {
+      "kind": "self",
+      "textPt": "Você"
+    },
+    "duration": {
+      "kind": "minutes",
+      "perLevel": true,
+      "dismissible": true,
+      "textPt": "1 minuto/nível (dispensável)"
+    },
+    "savingThrow": {
+      "save": "none",
+      "effect": "none",
+      "textPt": "Nenhum"
+    },
+    "spellResistance": {
+      "applies": false,
+      "textPt": "Não"
     }
   },
   {
@@ -15364,15 +15491,19 @@
       "status": "reviewed-pt",
       "wave": 1
     },
-    "summaryPt": "Transmutação · 1 ação padrão · Alcance: Pessoal · Resistência: Nenhum.",
-    "descriptionPt": "Recuo Acelerado (Transmutação). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 min./level (D). Teste de resistência: Nenhum. RM: Não.",
+    "summaryPt": "+30 pés de melhoria ao deslocamento terrestre, 1 min/NC. Não altera voo ou outros deslocamentos.",
+    "descriptionPt": "Recuo Acelerado (Transmutação). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 min./level (D). Teste de resistência: Nenhum. RM: Não. +30 pés de melhoria ao deslocamento terrestre, 1 min/NC. Não altera voo ou outros deslocamentos.",
     "descriptionEn": "This spell increases your base land speed by 30 feet. (This adjustment is treated as an enhancement bonus.) There is no effect on other modes of movement, such as burrow, climb, fly, or swim. As with any effect that increases your speed, this spell affects your jumping distance (see the Jump skill).",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
+    "limitationsPt": "Combate testado no motor; homologação browser/PG, exploração e antimagia pendentes.",
+    "effectRef": "spell.transmutation.expeditious-retreat",
     "relatedIds": [],
     "kind": "spell",
     "school": "transmutation",
@@ -15414,6 +15545,10 @@
     "spellResistance": {
       "applies": false,
       "textPt": "Não"
+    },
+    "legacyCombat": {
+      "target": "self",
+      "rangeFeet": 0
     }
   },
   {
@@ -15771,15 +15906,19 @@
       "status": "reviewed-pt",
       "wave": 1
     },
-    "summaryPt": "Necromancia · 1 ação padrão · Alcance: Pessoal · Resistência: Nenhum.",
-    "descriptionPt": "Vitalidade Ilusória (Necromancia). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 hour/level or until discharged; see text. Teste de resistência: Nenhum. RM: Não.",
+    "summaryPt": "1d10 + NC (máx. +10) PV temporários, 1 hora/NC ou até consumo. Não cura PV reais.",
+    "descriptionPt": "Vitalidade Ilusória (Necromancia). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 hour/level or until discharged; see text. Teste de resistência: Nenhum. RM: Não. 1d10 + NC (máx. +10) PV temporários, 1 hora/NC ou até consumo. Não cura PV reais.",
     "descriptionEn": "You harness the power of unlife to grant yourself a limited ability to avoid death. While this spell is in effect, you gain temporary hit points equal to 1d10 +1 per caster level (maximum +10). Material Component: A small amount of alcohol or distilled spirits, which you use to trace certain sigils on your body during casting. These sigils cannot be seen once the alcohol or spirits evaporate.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
+    "limitationsPt": "Combate testado no motor; homologação browser/PG, exploração e antimagia pendentes.",
+    "effectRef": "spell.necromancy.false-life",
     "relatedIds": [],
     "kind": "spell",
     "school": "necromancy",
@@ -15821,6 +15960,10 @@
     "spellResistance": {
       "applies": false,
       "textPt": "Não"
+    },
+    "legacyCombat": {
+      "target": "self",
+      "rangeFeet": 0
     }
   },
   {
@@ -16253,9 +16396,12 @@
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",
     "editionScope": "core",
-    "namePt": "Find Traps",
+    "namePt": "Encontrar Armadilhas",
     "nameEn": "Find Traps",
     "aliases": [
+      "encontrar armadilhas",
+      "procurar armadilhas",
+      "detectar armadilhas",
       "find traps"
     ],
     "tags": [
@@ -16272,11 +16418,11 @@
       "oglStatus": "open-game-content"
     },
     "translation": {
-      "status": "structured-pt",
+      "status": "reviewed-pt",
       "wave": 2
     },
-    "summaryPt": "Adivinhação · 1 ação padrão · Alcance: Pessoal · Resistência: Nenhum.",
-    "descriptionPt": "Find Traps (Adivinhação). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 min./level. Teste de resistência: Nenhum. RM: Não.",
+    "summaryPt": "Bônus de intuição de metade do NC (máx. +10) em Procurar armadilhas, sem conceder desarme.",
+    "descriptionPt": "Permite localizar armadilhas com Procurar como um ladino, com bônus de intuição igual à metade do nível de conjurador (máximo +10) durante a magia. Não permite desarmar o mecanismo por si só. No DVinte, o bônus está ligado às buscas de armadilhas identificadas na exploração do Modo História; outros contextos requerem arbitragem.",
     "descriptionEn": "You gain intuitive insight into the workings of traps. You can use the Search skill to detect traps just as a rogue can. In addition, you gain an insight bonus equal to one-half your caster level (maximum +10) on Search checks made to find traps while the spell is in effect. Note that find traps grants no ability to disable the traps that you may find.",
     "support": "reference",
     "supportedModes": [
@@ -16313,7 +16459,7 @@
       "kind": "minutes",
       "perLevel": true,
       "dismissible": false,
-      "textPt": "1 min./level"
+      "textPt": "1 minuto/nível"
     },
     "savingThrow": {
       "save": "none",
@@ -16357,12 +16503,13 @@
     "summaryPt": "Necromancia [Morte] · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Fortitude parcial.",
     "descriptionPt": "Dedo da Morte (Necromancia [Morte]). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: Instantânea. Teste de resistência: Fortitude parcial. RM: Sim.",
     "descriptionEn": "You can slay any one living creature within range. The target is entitled to a Fortitude saving throw to survive the attack. If the save is successful, the creature instead takes 3d6 points of damage +1 point per caster level (maximum +25). The subject might die from damage even if it succeeds on its saving throw.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
-      "mesa"
+      "arena"
     ],
+    "limitationsPt": "Suporte parcial: Arena Online PvP (Chrome mobile 390), conjuração real, teste de Fortitude manual pelo dono do alvo e gasto exato preservado após recarregar. Motor comum testado; não comprova História, Mesa, exploração, MCP, pergaminhos, varinhas ou outras fontes de item.",
     "relatedIds": [],
     "kind": "spell",
     "school": "necromancy",
@@ -17454,10 +17601,11 @@
     "summaryPt": "Transmutação · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Voo (Transmutação). Tempo: 1 ação padrão. Alcance: Toque. Duração: 1 min./level. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "The subject can fly at a speed of 60 feet (or 40 feet if it wears medium or heavy armor, or if it carries a medium or heavy load). It can ascend at half speed and descend at double speed, and its maneuverability is good. Using a fly spell requires only as much concentration as walking, so the subject can attack or cast spells normally. The subject of a fly spell can charge but not run, and it cannot carry aloft more weight than its maximum load, plus any armor it wears. Should the spell duration expire while the subject is still aloft, the magic fails slowly. The subject floats downward 60 feet per round for 1d6 rounds. If it reaches the ground in that amount of time, it lands safely. If not, it falls the rest of the distance, taking 1d6 points of damage per 10 feet of fall. Since dispelling a spell effectively ends it, the subject also descends in this way if the fly spell is dispelled, but not if it is negated by an antimagic field. Arcane Focus: A wing feather from any bird.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "relatedIds": [],
@@ -17502,7 +17650,8 @@
       "applies": true,
       "harmless": true,
       "textPt": "Sim (inofensivo)"
-    }
+    },
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Voo concedido ao aliado com 18 m/manobrabilidade boa; deslocamento vertical e expiração em variadas cargas/cenários não foram exercitados neste smoke."
   },
   {
     "id": "fog-cloud",
@@ -17534,10 +17683,11 @@
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Nenhum.",
     "descriptionPt": "Fog Cloud (Conjuração). Tempo: 1 ação padrão. Alcance: Médio (30 m + 3 m/nível). Duração: 10 min./level. Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "A bank of fog billows out from the point you designate. The fog obscures all sight, including darkvision, beyond 5 feet. A creature within 5 feet has concealment (attacks have a 20% miss chance). Creatures farther away have total concealment (50% miss chance, and the attacker can’t use sight to locate the target). A moderate wind (11+ mph) disperses the fog in 4 rounds; a strong wind (21+ mph) disperses the fog in 1 round. The spell does not function underwater.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "relatedIds": [],
@@ -17585,7 +17735,8 @@
     "spellResistance": {
       "applies": false,
       "textPt": "Não"
-    }
+    },
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Zona na posição do conjurador, raio 6 m, duração e camuflagem 20% a 1,5 m/50% além verificadas; posições remotas, interação completa de dissipar/fogo e travessia ainda exigem homologação."
   },
   {
     "id": "forbiddance",
@@ -18200,12 +18351,14 @@
     "summaryPt": "Abjuração · 1 ação padrão · Alcance: Pessoal · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Movimentação Livre (Abjuração). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 10 min./level. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "This spell enables you or a creature you touch to move and attack normally for the duration of the spell, even under the influence of magic that usually impedes movement, such as paralysis, solid fog, slow, and web. The subject automatically succeeds on any grapple check made to resist a grapple attempt, as well as on grapple checks or Escape Artist checks made to escape a grapple or a pin. The spell also allows the subject to move and attack normally while underwater, even with slashing weapons such as axes and swords or with bludgeoning weapons such as flails, hammers, and maces, provided that the weapon is wielded in the hand rather than hurled. The freedom of movement spell does not, however, allow water breathing. Material Component: A leather thong, bound around the arm or a similar appendage.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "abjuration",
@@ -19099,10 +19252,11 @@
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Vontade anula.",
     "descriptionPt": "Poeira Ofuscante (Conjuração). Tempo: 1 ação padrão. Alcance: Médio (30 m + 3 m/nível). Duração: 1 round/level. Teste de resistência: Vontade anula. RM: Não.",
     "descriptionEn": "A cloud of golden particles covers everyone and everything in the area, causing creatures to become blinded and visibly outlining invisible things for the duration of the spell. All within the area are covered by the dust, which cannot be removed and continues to sparkle until it fades. Any creature covered by the dust takes a –40 penalty on Hide checks. Material Component: Ground mica.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "relatedIds": [],
@@ -19151,7 +19305,8 @@
     "spellResistance": {
       "applies": false,
       "textPt": "Não"
-    }
+    },
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (PvE/PvP) (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Delineação e −40 Esconder-se mesmo se Vontade de NPC passa; rolagem manual P3 pelo dono PC homologada; alvo inicialmente invisível não exercitado neste smoke."
   },
   {
     "id": "globe-of-invulnerability",
@@ -20548,12 +20703,14 @@
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Nenhum.",
     "descriptionPt": "Heal, Mass (Conjuração). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: Veja o texto. Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "This spell functions like heal, except as noted above. The maximum number of hit points restored to each creature is 250.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito instantâneo verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. C9 NC20 verificado, cura viva e morto-vivo limitado a 1 PV, preserva dreno/níveis negativos. Demais superfícies/variantes pendentes.",
     "relatedIds": [],
     "kind": "spell",
     "school": "conjuration",
@@ -21456,10 +21613,11 @@
     "summaryPt": "Encantamento [Afeta a Mente] · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Vontade anula.",
     "descriptionPt": "Imobilizar Monstro (Encantamento [Afeta a Mente]). Tempo: 1 ação padrão. Alcance: Médio (30 m + 3 m/nível). Duração: 1 round/level (D); see text. Teste de resistência: Vontade anula. RM: Sim.",
     "descriptionEn": "This spell functions like hold person, except that it affects any living creature that fails its Will save. Arcane Material Component: One hard metal bar or rod, which can be as small as a three-penny nail.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "relatedIds": [
@@ -21512,7 +21670,8 @@
     "spellResistance": {
       "applies": true,
       "textPt": "Sim"
-    }
+    },
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (PvE/PvP) (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. NPC e PC PvP: paralisia, TR Vontade P3 manual pelo dono e resistência repetida no turno do alvo confirmados; imunidades e outras superfícies exigem homologação."
   },
   {
     "id": "hold-monster-mass",
@@ -24200,12 +24359,14 @@
     "summaryPt": "Ilusão · 1 ação padrão · Alcance: Pessoal · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Invisibilidade (Ilusão). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 min./level (D). Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "The creature or object touched becomes invisible, vanishing from sight, even from darkvision. If the recipient is a creature carrying gear, that vanishes, too. If you cast the spell on someone else, neither you nor your allies can see the subject, unless you can normally see invisible things or you employ magic to do so. Items dropped or put down by an invisible creature become visible; items picked up disappear if tucked into the clothing or pouches worn by the creature. Light, however, never becomes invisible, although a source of light can become so (thus, the effect is that of a light with no visible source). Any part of an item that the subject carries but that extends more than 10 feet from it becomes visible. Of course, the subject is not magically silenced, and certain other conditions can render the recipient detectable (such as stepping in a puddle). The spell ends if the subject attacks any creature. For purposes of this spell, an attack includes any spell targeting a foe or whose area or effect includes a foe. (Exactly who is a foe depends on the invisible character’s perceptions.) Actions directed at unattended objects do not break the spell. Causing harm indirectly is not an attack. Thus, an invisible being can open doors, talk, eat, climb stairs, summon monsters and have them attack, cut the ropes holding a rope bridge while enemies are on the bridge, remotely trigger traps, open a portcullis to release attack dogs, and so forth. If the subject attacks directly, however, it immediately becomes visible along with all its gear. Spells such as bless that specifically affect allies but not foes are not attacks for this purpose, even when they include foes in their area. Invisibility can be made permanent (on objects only) with a permanency spell. Arcane Material Component: An eyelash encased in a bit of gum arabic.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online PvP (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Projeção PvP verificada para oponente sem detecção: sem ID, ficha, posição ou turno revelado; encerrar invisibilidade por ataque hostil ainda não homologado neste fluxo real.",
     "relatedIds": [],
     "kind": "spell",
     "school": "illusion",
@@ -24284,12 +24445,14 @@
     "summaryPt": "Ilusão · 1 ação padrão · Alcance: Pessoal · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Invisibilidade Maior (Ilusão). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 round/level (D). Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "This spell functions like invisibility, except that it doesn’t end if the subject attacks.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [
       "invisibility"
     ],
@@ -25326,10 +25489,11 @@
     "summaryPt": "Evocação [Luz] · 1 ação padrão · Alcance: Toque · Resistência: Nenhum.",
     "descriptionPt": "Luz (Evocação [Luz]). Tempo: 1 ação padrão. Alcance: Toque. Duração: 10 min./level (D). Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "This spell causes an object to glow like a torch, shedding bright light in a 20-foot radius (and dim light for an additional 20 feet) from the point you touch. The effect is immobile, but it can be cast on a movable object. Light taken into an area of magical darkness does not function. A light spell (one with the light descriptor) counters and dispels a darkness spell (one with the darkness descriptor) of an equal or lower level. Arcane Material Component: A firefly or a piece of phosphorescent moss.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "relatedIds": [],
@@ -25377,7 +25541,8 @@
     "spellResistance": {
       "applies": false,
       "textPt": "Não"
-    }
+    },
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Fonte luminosa em aliado portador verificada (6/12 m ou 18/36 m); objetos separados e interação completa de dissipar/contramágica ainda pendentes."
   },
   {
     "id": "lightning-bolt",
@@ -25825,12 +25990,15 @@
     "summaryPt": "Transmutação · 1 ação padrão · Alcance: Pessoal · Resistência: Nenhum.",
     "descriptionPt": "Passos Longos (Transmutação). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 hour/level (D). Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "This spell increases your base land speed by 10 feet. (This adjustment counts as an enhancement bonus.) It has no effect on other modes of movement, such as burrow, climb, fly, or swim. Material Component: A pinch of dirt.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile), Arena Local, História Solo/Co-op (mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "transmutation",
@@ -27192,12 +27360,14 @@
     "summaryPt": "Transmutação · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Presa Mágica (Transmutação). Tempo: 1 ação padrão. Alcance: Toque. Duração: 1 min./level. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "Magic fang gives one natural weapon of the subject a +1 enhancement bonus on attack and damage rolls. The spell can affect a slam attack, fist, bite, or other natural weapon. (The spell does not change an unarmed strike’s damage from nonlethal damage to lethal damage.) Magic fang can be made permanent with a permanency spell.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile), Arena Local. Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "transmutation",
@@ -27271,12 +27441,14 @@
     "summaryPt": "Transmutação · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Magic Fang, Greater (Transmutação). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: 1 hour/level. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "This spell functions like magic fang, except that the enhancement bonus on attack and damage rolls is +1 per four caster levels (maximum +5). Alternatively, you may imbue all of the creature’s natural weapons with a +1 enhancement bonus (regardless of your caster level). Greater magic fang can be made permanent with a permanency spell.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile), Arena Local. Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [
       "magic-fang"
     ],
@@ -27779,12 +27951,14 @@
     "summaryPt": "Transmutação · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Arma Mágica (Transmutação). Tempo: 1 ação padrão. Alcance: Toque. Duração: 1 min./level. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "Magic weapon gives a weapon a +1 enhancement bonus on attack and damage rolls. (An enhancement bonus does not stack with a masterwork weapon’s +1 bonus on attack rolls.) You can’t cast this spell on a natural weapon, such as an unarmed strike (instead, see magic fang). A monk’s unarmed strike is considered a weapon, and thus it can be enhanced by this spell.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "transmutation",
@@ -27862,12 +28036,14 @@
     "summaryPt": "Transmutação · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Magic Weapon, Greater (Transmutação). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: 1 hour/level. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "This spell functions like magic weapon, except that it gives a weapon an enhancement bonus on attack and damage rolls of +1 per four caster levels (maximum +5). Alternatively, you can affect as many as fifty arrows, bolts, or bullets. The projectiles must be of the same kind, and they have to be together (in the same quiver or other container). Projectiles, but not thrown weapons, lose their transmutation when used. (Treat shuriken as projectiles, rather than as thrown weapons, for the purpose of this spell.) Arcane Material Component: Powdered lime and carbon.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [
       "magic-weapon"
     ],
@@ -29256,12 +29432,14 @@
     "summaryPt": "Ilusão · 1 ação padrão · Alcance: Pessoal · Resistência: Nenhum.",
     "descriptionPt": "Imagem Espelhada (Ilusão). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 min./level (D). Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "Several illusory duplicates of you pop into being, making it difficult for enemies to know which target to attack. The figments stay near you and disappear when struck. Mirror image creates 1d4 images plus one image per three caster levels (maximum eight images total). These figments separate from you and remain in a cluster, each within 5 feet of at least one other figment or you. You can move into and through a mirror image. When you and the mirror image separate, observers can’t use vision or hearing to tell which one is you and which the image. The figments may also move through each other. The figments mimic your actions, pretending to cast spells when you cast a spell, drink potions when you drink a potion, levitate when you levitate, and so on. Enemies attempting to attack you or cast spells at you must select from among indistinguishable targets. Generally, roll randomly to see whether the selected target is real or a figment. Any successful attack against an image destroys it. An image’s AC is 10 + your size modifier + your Dex modifier. Figments seem to react normally to area spells (such as looking like they’re burned or dead after being hit by a fireball). While moving, you can merge with and split off from figments so that enemies who have learned which image is real are again confounded. An attacker must be able to see the images to be fooled. If you are invisible or an attacker shuts his or her eyes, the spell has no effect. (Being unable to see carries the same penalties as being blinded.)",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile), Arena Local. Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "illusion",
@@ -30160,10 +30338,11 @@
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: 6 m (20 pés) · Resistência: Nenhum.",
     "descriptionPt": "Névoa Obscurecente (Conjuração). Tempo: 1 ação padrão. Alcance: 6 m (20 pés). Duração: 1 min./level. Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "A misty vapor arises around you. It is stationary once created. The vapor obscures all sight, including darkvision, beyond 5 feet. A creature 5 feet away has concealment (attacks have a 20% miss chance). Creatures farther away have total concealment (50% miss chance, and the attacker cannot use sight to locate the target). A moderate wind (11+ mph), such as from a gust of wind spell, disperses the fog in 4 rounds. A strong wind (21+ mph) disperses the fog in 1 round. A fireball, flame strike, or similar spell burns away the fog in the explosive or fiery spell’s area. A wall of fire burns away the fog in the area into which it deals damage. This spell does not function underwater.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "relatedIds": [],
@@ -30212,7 +30391,8 @@
     "spellResistance": {
       "applies": false,
       "textPt": "Não"
-    }
+    },
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Zona na posição do conjurador, raio 6 m, duração e camuflagem 20% a 1,5 m/50% além verificadas; posições remotas, interação completa de dissipar/fogo e travessia ainda exigem homologação."
   },
   {
     "id": "open-close",
@@ -32184,10 +32364,11 @@
     "summaryPt": "Transmutação · 1 ação padrão · Alcance: Toque · Resistência: Nenhum.",
     "descriptionPt": "Metamorfose (Transmutação). Tempo: 1 ação padrão. Alcance: Toque. Duração: 1 min./level (D). Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "This spell functions like alter self, except that you change the willing subject into another form of living creature. The new form may be of the same type as the subject or any of the following types: aberration, animal, dragon, fey, giant, humanoid, magical beast, monstrous humanoid, ooze, plant, or vermin. The assumed form can’t have more Hit Dice than your caster level (or the subject’s HD, whichever is lower), to a maximum of 15 HD at 15th level. You can’t cause a subject to assume a form smaller than Fine, nor can you cause a subject to assume an incorporeal or gaseous form. The subject’s creature type and subtype (if any) change to match the new form. Upon changing, the subject regains lost hit points as if it had rested for a night (though this healing does not restore temporary ability damage and provide other benefits of resting; and changing back does not heal the subject further). If slain, the subject reverts to its original form, though it remains dead. The subject gains the Strength, Dexterity, and Constitution scores of the new form but retains its own Intelligence, Wisdom, and Charisma scores. It also gains all extraordinary special attacks possessed by the form but does not gain the extraordinary special qualities possessed by the new form or any supernatural or spell-like abilities. Incorporeal or gaseous creatures are immune to being polymorphed, and a creature with the shapechanger subtype can revert to its natural form as a standard action. Material Component: An empty cocoon.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "relatedIds": [
@@ -32233,7 +32414,8 @@
     "spellResistance": {
       "applies": false,
       "textPt": "Não"
-    }
+    },
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Rota especializada de transformação pessoal (Mago C4, não cast genérico): Troll das Cavernas, atributos, ataques naturais, duração e retorno à forma natural homologados; variantes Anyspell/alvo tocado não homologadas nesta coorte."
   },
   {
     "id": "polymorph-any-object",
@@ -32349,15 +32531,19 @@
       "status": "reviewed-pt",
       "wave": 1
     },
-    "summaryPt": "Encantamento [Afeta a Mente] · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Nenhum.",
-    "descriptionPt": "Palavra de Poder: Cegar (Encantamento [Afeta a Mente]). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: See text. Teste de resistência: Nenhum. RM: Sim.",
+    "summaryPt": "Cegueira: até 50 PV permanente, 51–100 por 1d4+1 minutos, 101–200 por 1d4+1 rodadas. RM Sim, sem TR.",
+    "descriptionPt": "Palavra de Poder: Cegar (Encantamento [Afeta a Mente]). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: See text. Teste de resistência: Nenhum. RM: Sim. Cegueira: até 50 PV permanente, 51–100 por 1d4+1 minutos, 101–200 por 1d4+1 rodadas. RM Sim, sem TR.",
     "descriptionEn": "You utter a single word of power that causes one creature of your choice to become blinded, whether the creature can hear the word or not. The duration of the spell depends on the target’s current hit point total. Any creature that currently has 201 or more hit points is unaffected by power word blind.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
+    "limitationsPt": "Combate testado no motor; browser/PG, exploração e antimagia contínua pendentes.",
+    "effectRef": "spell.enchantment.power-word-blind",
     "relatedIds": [],
     "kind": "spell",
     "school": "enchantment",
@@ -32404,6 +32590,10 @@
     "spellResistance": {
       "applies": true,
       "textPt": "Sim"
+    },
+    "legacyCombat": {
+      "target": "enemy",
+      "rangeFeet": 25
     }
   },
   {
@@ -32439,12 +32629,13 @@
     "summaryPt": "Encantamento [Morte, Afeta a Mente] · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Nenhum.",
     "descriptionPt": "Palavra de Poder: Matar (Encantamento [Morte, Afeta a Mente]). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: Instantânea. Teste de resistência: Nenhum. RM: Sim.",
     "descriptionEn": "You utter a single word of power that instantly kills one creature of your choice, whether the creature can hear the word or not. Any creature that currently has 101 or more hit points is unaffected by power word kill.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
-      "mesa"
+      "arena"
     ],
+    "limitationsPt": "Suporte parcial: Arena Online PvP (Chrome mobile 390), morte de alvo elegível sem TR e gasto exato preservado após recarregar. Motor comum testado; não comprova História, Mesa, exploração, MCP, pergaminhos, varinhas ou outras fontes de item.",
     "relatedIds": [],
     "kind": "spell",
     "school": "enchantment",
@@ -32521,15 +32712,19 @@
       "status": "reviewed-pt",
       "wave": 1
     },
-    "summaryPt": "Encantamento [Afeta a Mente] · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Nenhum.",
-    "descriptionPt": "Palavra de Poder: Atordoar (Encantamento [Afeta a Mente]). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: See text. Teste de resistência: Nenhum. RM: Sim.",
+    "summaryPt": "Atordoamento: até 50 PV 4d4 rodadas, 51–100 2d4, 101–150 1d4. RM Sim, sem TR.",
+    "descriptionPt": "Palavra de Poder: Atordoar (Encantamento [Afeta a Mente]). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: See text. Teste de resistência: Nenhum. RM: Sim. Atordoamento: até 50 PV 4d4 rodadas, 51–100 2d4, 101–150 1d4. RM Sim, sem TR.",
     "descriptionEn": "You utter a single word of power that instantly causes one creature of your choice to become stunned, whether the creature can hear the word or not. The duration of the spell depends on the target’s current hit point total. Any creature that currently has 151 or more hit points is unaffected by power word stun.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
+    "limitationsPt": "Combate testado no motor; browser/PG, exploração e antimagia contínua pendentes.",
+    "effectRef": "spell.enchantment.power-word-stun",
     "relatedIds": [],
     "kind": "spell",
     "school": "enchantment",
@@ -32576,6 +32771,10 @@
     "spellResistance": {
       "applies": true,
       "textPt": "Sim"
+    },
+    "legacyCombat": {
+      "target": "enemy",
+      "rangeFeet": 25
     }
   },
   {
@@ -33438,12 +33637,14 @@
     "summaryPt": "Abjuração · 1 ação padrão · Alcance: Toque · Resistência: Fortitude anula (inofensivo).",
     "descriptionPt": "Proteção contra Energia (Abjuração). Tempo: 1 ação padrão. Alcance: Toque. Duração: 10 min./level or until discharged. Teste de resistência: Fortitude anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "Protection from energy grants temporary immunity to the type of energy you specify when you cast it (acid, cold, electricity, fire, or sonic). When the spell absorbs 12 points per caster level of energy damage (to a maximum of 120 points at 10th level), it is discharged. Note: Protection from energy overlaps (and does not stack with) resist energy. If a character is warded by protection from energy and resist energy, the protection spell absorbs damage until its power is exhausted.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "abjuration",
@@ -33524,12 +33725,14 @@
     "summaryPt": "Abjuração [Bem] · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Proteção contra o Mal (Abjuração [Bem]). Tempo: 1 ação padrão. Alcance: Toque. Duração: 1 min./level (D). Teste de resistência: Vontade anula (inofensivo). RM: Não.",
     "descriptionEn": "This spell wards a creature from attacks by evil creatures, from mental control, and from summoned creatures. It creates a magical barrier around the subject at a distance of 1 foot. The barrier moves with the subject and has three major effects. First, the subject gains a +2 deflection bonus to AC and a +2 resistance bonus on saves. Both these bonuses apply against attacks made or effects created by evil creatures. Second, the barrier blocks any attempt to possess the warded creature (by a magic jar attack, for example) or to exercise mental control over the creature (including enchantment (charm) effects and enchantment (compulsion) effects that grant the caster ongoing control over the subject, such as dominate person). The protection does not prevent such effects from targeting the protected creature, but it suppresses the effect for the duration of the protection from evil effect. If the protection from evil effect ends before the effect granting mental control does, the would-be controller would then be able to mentally command the controlled creature. Likewise, the barrier keeps out a possessing life force but does not expel one if it is in place before the spell is cast. This second effect works regardless of alignment. Third, the spell prevents bodily contact by summoned creatures. This causes the natural weapon attacks of such creatures to fail and the creatures to recoil if such attacks require touching the warded creature. Good summoned creatures are immune to this effect. The protection against contact by summoned creatures ends if the warded creature makes an attack against or tries to force the barrier against the blocked creature. Spell resistance can allow a creature to overcome this protection and touch the warded creature. Arcane Material Component: A little powdered silver with which you trace a 3-foot -diameter circle on the floor (or ground) around the creature to be warded.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "abjuration",
@@ -35229,10 +35432,13 @@
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",
     "editionScope": "core",
-    "namePt": "Regenerate",
+    "namePt": "Regeneração",
     "nameEn": "Regenerate",
     "aliases": [
-      "regenerate"
+      "regenerar",
+      "regeneracao",
+      "regenerate",
+      "regeneração"
     ],
     "tags": [
       "magia",
@@ -35248,11 +35454,11 @@
       "oglStatus": "open-game-content"
     },
     "translation": {
-      "status": "structured-pt",
+      "status": "reviewed-pt",
       "wave": 2
     },
-    "summaryPt": "Conjuração · 3 full rounds · Alcance: Toque · Resistência: Fortitude anula (inofensivo).",
-    "descriptionPt": "Regenerate (Conjuração). Tempo: 3 full rounds. Alcance: Toque. Duração: Instantânea. Teste de resistência: Fortitude anula (inofensivo). RM: Sim (inofensivo).",
+    "summaryPt": "Cura 4d8 + NC (máx. +35), fadiga, exaustão e todo dano não letal; regenera membros e órgãos.",
+    "descriptionPt": "Restabelece partes do corpo, ossos e órgãos lesionados. A recuperação anatômica leva 1 rodada se a parte separada estiver em contato com o corpo, ou 2d10 rodadas caso contrário. Cura também 4d8 PV +1/nível de conjurador (máximo +35), remove fadiga e exaustão e elimina todo dano não letal. Não afeta criaturas não vivas. No DVinte, recuperação anatômica exige arbitragem do Mestre.",
     "descriptionEn": "The subject’s severed body members (fingers, toes, hands, feet, arms, legs, tails, or even heads of multiheaded creatures), broken bones, and ruined organs grow back. After the spell is cast, the physical regeneration is complete in 1 round if the severed members are present and touching the creature. It takes 2d10 rounds otherwise. Regenerate also cures 4d8 points of damage +1 point per caster level (maximum +35), rids the subject of exhaustion and/or fatigue, and eliminates all nonlethal damage the subject has taken. It has no effect on nonliving creatures (including undead).",
     "support": "reference",
     "supportedModes": [
@@ -35278,7 +35484,7 @@
       "divineFocus": true,
       "xpCost": false
     },
-    "castingTimePt": "3 full rounds",
+    "castingTimePt": "3 rodadas completas",
     "range": {
       "kind": "touch",
       "baseFeet": 5,
@@ -35286,7 +35492,7 @@
     },
     "targeting": {
       "kind": "target",
-      "textPt": "Living creature touched"
+      "textPt": "Uma criatura viva tocada"
     },
     "duration": {
       "kind": "instantaneous",
@@ -35409,12 +35615,14 @@
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Toque · Resistência: Fortitude anula (inofensivo).",
     "descriptionPt": "Remove Blindness/Deafness (Conjuração). Tempo: 1 ação padrão. Alcance: Toque. Duração: Instantânea. Teste de resistência: Fortitude anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "Remove blindness/deafness cures blindness or deafness (your choice), whether the effect is normal or magical in nature. The spell does not restore ears or eyes that have been lost, but it repairs them if they are damaged. Remove blindness/deafness counters and dispels blindness/deafness.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito instantâneo verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Seleção de cegueira verificada preservando surdez; regeneração de órgãos não abrangida.",
     "relatedIds": [],
     "kind": "spell",
     "school": "conjuration",
@@ -35569,12 +35777,14 @@
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Toque · Resistência: Fortitude anula (inofensivo).",
     "descriptionPt": "Remover Doença (Conjuração). Tempo: 1 ação padrão. Alcance: Toque. Duração: Instantânea. Teste de resistência: Fortitude anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "Remove disease cures all diseases that the subject is suffering from. The spell also kills parasites, including green slime and others. Certain special diseases may not be countered by this spell or may be countered only by a caster of a certain level or higher. Note: Since the spell’s duration is instantaneous, it does not prevent reinfection after a new exposure to the same disease at a later date.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito instantâneo verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Doença normal verificada; doenças especiais e testes de NC ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "conjuration",
@@ -35737,12 +35947,14 @@
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Remove Paralysis (Conjuração). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: Instantânea. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "You can free one or more creatures from the effects of any temporary paralysis or related magic, including a ghoul’s touch or a slow spell. If the spell is cast on one creature, the paralysis is negated. If cast on two creatures, each receives another save with a +4 resistance bonus against the effect that afflicts it. If cast on three or four creatures, each receives another save with a +2 resistance bonus. The spell does not restore ability scores reduced by penalties, damage, or drain.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito instantâneo verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Um alvo paralisado/lento verificado; novos TRs de 2–4 alvos ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "conjuration",
@@ -36225,12 +36437,14 @@
     "summaryPt": "Abjuração · 1 ação padrão · Alcance: Toque · Resistência: Fortitude anula (inofensivo).",
     "descriptionPt": "Resistir a Energia (Abjuração). Tempo: 1 ação padrão. Alcance: Toque. Duração: 10 min./level. Teste de resistência: Fortitude anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "This abjuration grants a creature limited protection from damage of whichever one of five energy types you select: acid, cold, electricity, fire, or sonic. The subject gains energy resistance 10 against the energy type chosen, meaning that each time the creature is subjected to such damage (whether from a natural or magical source), that damage is reduced by 10 points before being applied to the creature’s hit points. The value of the energy resistance granted increases to 20 points at 7th level and to a maximum of 30 points at 11th level. The spell protects the recipient’s equipment as well. Resist energy absorbs only damage. The subject could still suffer unfortunate side effects. Note: Resist energy overlaps (and does not stack with) protection from energy. If a character is warded by protection from energy and resist energy, the protection spell absorbs damage until its power is exhausted.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile), Arena Local. Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "abjuration",
@@ -36556,12 +36770,14 @@
     "summaryPt": "Conjuração · 3 rounds · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Restauração Menor (Conjuração). Tempo: 3 rounds. Alcance: Toque. Duração: Instantânea. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "Lesser restoration dispels any magical effects reducing one of the subject’s ability scores or cures 1d4 points of temporary ability damage to one of the subject’s ability scores. It also eliminates any fatigue suffered by the character, and improves an exhausted condition to fatigued. It does not restore permanent ability drain.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Três rodadas completas consecutivas verificadas, efeito no início da quarta e débito único.",
     "relatedIds": [],
     "kind": "spell",
     "school": "conjuration",
@@ -36799,12 +37015,14 @@
     "summaryPt": "Transmutação · 1 ação padrão · Alcance: Pessoal · Resistência: Nenhum.",
     "descriptionPt": "Força dos Justos (Transmutação). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 round/level (D). Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "Your height immediately doubles, and your weight increases by a factor of eight. This increase changes your size category to the next larger one, and you gain a +8 size bonus to Strength and a +4 size bonus to Constitution. You gain a +4 enhancement bonus to your natural armor. You gain damage reduction 5/evil (if you normally channel positive energy) or damage reduction 5/good (if you normally channel negative energy). At 12th level this damage reduction becomes 10/evil or 10/good, and at 15th level it becomes 15/evil or 15/good (the maximum). Your size modifier for AC and attacks changes as appropriate to your new size category. This spell doesn’t change your speed. Determine space and reach as appropriate to your new size. If insufficient room is available for the desired growth, you attain the maximum possible size and may make a Strength check (using your increased Strength) to burst any enclosures in the process. If you fail, you are constrained without harm by the materials enclosing you— the spell cannot crush you by increasing your size. All equipment you wear or carry is similarly enlarged by the spell. Melee and projectile weapons deal more damage. Other magical properties are not affected by this spell. Any enlarged item that leaves your possession (including a projectile or thrown weapon) instantly returns to its normal size. This means that thrown weapons deal their normal damage (projectiles deal damage based on the size of the weapon that fired them). Multiple magical effects that increase size do not stack.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "transmutation",
@@ -38115,10 +38333,11 @@
     "summaryPt": "Adivinhação · 1 ação padrão · Alcance: Pessoal · Resistência: Nenhum.",
     "descriptionPt": "Ver o Invisível (Adivinhação). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 10 min./level (D). Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "You can see any objects or beings that are invisible within your range of vision, as well as any that are ethereal, as if they were normally visible. Such creatures are visible to you as translucent shapes, allowing you easily to discern the difference between visible, invisible, and ethereal creatures. The spell does not reveal the method used to obtain invisibility. It does not reveal illusions or enable you to see through opaque objects. It does not reveal creatures who are simply hiding, concealed, or otherwise hard to see. See invisibility can be made permanent with a permanency spell. Material Component: A pinch of talc and a small sprinkling of powdered silver.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "relatedIds": [],
@@ -38162,7 +38381,8 @@
     "spellResistance": {
       "applies": false,
       "textPt": "Não"
-    }
+    },
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online PvP (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. PvP: oponente invisível inicialmente oculto passa a aparecer ao conjurador, camuflagem por invisibilidade 50%→0%; outras variantes pendentes."
   },
   {
     "id": "seeming",
@@ -39998,10 +40218,11 @@
     "summaryPt": "Ilusão · 1 ação padrão · Alcance: Longo (120 m + 12 m/nível) · Resistência: Vontade anula.",
     "descriptionPt": "Silêncio (Ilusão). Tempo: 1 ação padrão. Alcance: Longo (120 m + 12 m/nível). Duração: 1 min./level (D). Teste de resistência: Vontade anula. RM: Sim.",
     "descriptionEn": "Upon the casting of this spell, complete silence prevails in the affected area. All sound is stopped: Conversation is impossible, spells with verbal components cannot be cast, and no noise whatsoever issues from, enters, or passes through the area. The spell can be cast on a point in space, but the effect is stationary unless cast on a mobile object. The spell can be centered on a creature, and the effect then radiates from the creature and moves as it moves. An unwilling creature can attempt a Will save to negate the spell and can use spell resistance, if any. Items in a creature’s possession or magic items that emit sound receive the benefits of saves and spell resistance, but unattended objects and points in space do not. This spell provides a defense against sonic or language-based attacks.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "relatedIds": [],
@@ -40050,7 +40271,8 @@
     "spellResistance": {
       "applies": true,
       "textPt": "Sim"
-    }
+    },
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Zona em ponto estacionário na posição atual, 6 m/1 min por NC, silêncio efetivo; criatura alvo, resistência e variantes não homologadas."
   },
   {
     "id": "silent-image",
@@ -40420,10 +40642,11 @@
     "summaryPt": "Conjuração [Frio] · 1 ação padrão · Alcance: Longo (120 m + 12 m/nível) · Resistência: Nenhum.",
     "descriptionPt": "Sleet Storm (Conjuração [Frio]). Tempo: 1 ação padrão. Alcance: Longo (120 m + 12 m/nível). Duração: 1 round/level. Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "Driving sleet blocks all sight (even darkvision) within it and causes the ground in the area to be icy. A creature can walk within or through the area of sleet at half normal speed with a DC 10 Balance check. Failure means it can’t move in that round, while failure by 5 or more means it falls (see the Balance skill for details). The sleet extinguishes torches and small fires. Arcane Material Component: A pinch of dust and a few drops of water.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "relatedIds": [],
@@ -40473,7 +40696,8 @@
     "spellResistance": {
       "applies": false,
       "textPt": "Não"
-    }
+    },
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Zona de 12 m, bloqueio de visão/camuflagem 50% mesmo adjacente; deslocamento/Equilíbrio, chamas e ponto remoto não homologados."
   },
   {
     "id": "slow",
@@ -40757,10 +40981,11 @@
     "summaryPt": "Conjuração · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Nenhum.",
     "descriptionPt": "Névoa Sólida (Conjuração). Tempo: 1 ação padrão. Alcance: Médio (30 m + 3 m/nível). Duração: 1 min./level. Teste de resistência: Nenhum. RM: Não.",
     "descriptionEn": "This spell functions like fog cloud, but in addition to obscuring sight, the solid fog is so thick that any creature attempting to move through it progresses at a speed of 5 feet, regardless of its normal speed, and it takes a –2 penalty on all melee attack and melee damage rolls. The vapors prevent effective ranged weapon attacks (except for magic rays and the like). A creature or object that falls into solid fog is slowed, so that each 10 feet of vapor that it passes through reduces falling damage by 1d6. A creature can’t take a 5-foot step while in solid fog. However, unlike normal fog, only a severe wind (31+ mph) disperses these vapors, and it does so in 1 round. Solid fog can be made permanent with a permanency spell. A permanent solid fog dispersed by wind reforms in 10 minutes. Material Component: A pinch of dried, powdered peas combined with powdered animal hoof.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "relatedIds": [
@@ -40809,7 +41034,8 @@
     "spellResistance": {
       "applies": false,
       "textPt": "Não"
-    }
+    },
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Zona na posição do conjurador, raio 6 m, duração e camuflagem 20% a 1,5 m/50% além verificadas; posições remotas, interação completa de dissipar/fogo e travessia ainda exigem homologação."
   },
   {
     "id": "song-of-discord",
@@ -41506,12 +41732,14 @@
     "summaryPt": "Abjuração · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Spell Immunity (Abjuração). Tempo: 1 ação padrão. Alcance: Toque. Duração: 10 min./level. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "The warded creature is immune to the effects of one specified spell for every four levels you have. The spells must be of 4th level or lower. The warded creature effectively has unbeatable spell resistance regarding the specified spell or spells. Naturally, that immunity doesn’t protect a creature from spells for which spell resistance doesn’t apply. Spell immunity protects against spells, spell-like effects of magic items, and innate spell-like abilities of creatures. It does not protect against supernatural or extraordinary abilities, such as breath weapons or gaze attacks. Only a particular spell can be protected against, not a certain domain or school of spells or a group of spells that are similar in effect. A creature can have only one spell immunity or greater spell immunity spell in effect on it at a time.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação. Seleção de Imobilizar Pessoa verificada; múltiplas imunidades e interação com outras magias ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "abjuration",
@@ -41831,12 +42059,14 @@
     "summaryPt": "Abjuração · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
     "descriptionPt": "Resistência à Magia (Abjuração). Tempo: 1 ação padrão. Alcance: Toque. Duração: 1 min./level. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
     "descriptionEn": "The creature gains spell resistance equal to 12 + your caster level.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
+    "limitationsPt": "Suporte parcial: conjuração, espaço e efeito/duração verificados em Arena Online (desktop/mobile). Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.",
     "relatedIds": [],
     "kind": "spell",
     "school": "abjuration",
@@ -48711,6 +48941,94 @@
     }
   },
   {
+    "id": "vigor-lesser",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "dvinte-variant",
+    "namePt": "Vigor Menor",
+    "nameEn": "Lesser Vigor",
+    "aliases": [
+      "lesser vigor",
+      "vigor menor"
+    ],
+    "tags": [
+      "magia",
+      "conjuration",
+      "circulo-1",
+      "spell-compendium",
+      "dvinte-variant"
+    ],
+    "source": {
+      "collection": "Suplemento D&D 3.5 — Spell Compendium, p. 229 (regras mecânicas em texto próprio)",
+      "file": "scripts/compendium/parsers/spells.ts",
+      "anchor": "vigor-lesser",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "non-ogl-supplement-mechanics",
+      "oglStatus": "mechanics-only-non-ogl"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Cura Acelerada 1 por 10 + NC rodadas (máx. 15), em uma criatura viva tocada.",
+    "descriptionPt": "Cura Acelerada 1 no início do turno, estabilizando o moribundo curado. Não soma com Vigor, não regenera membros nem recupera dano provocado por fome, sede ou asfixia.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "sheet"
+    ],
+    "effectRef": "spell.conjuration.vigor-lesser",
+    "relatedIds": [
+      "vigor-mass-lesser",
+      "vigorous-circle"
+    ],
+    "kind": "spell",
+    "school": "conjuration",
+    "subschool": "healing",
+    "descriptors": [],
+    "levelsByList": {
+      "cleric": 1,
+      "druid": 1
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "touch",
+      "baseFeet": 5,
+      "textPt": "Toque"
+    },
+    "targeting": {
+      "kind": "target",
+      "textPt": "Uma criatura viva tocada"
+    },
+    "duration": {
+      "kind": "rounds",
+      "perLevel": true,
+      "textPt": "10 + NC rodadas (máx. 15)"
+    },
+    "savingThrow": {
+      "save": "will",
+      "effect": "harmless",
+      "textPt": "Vontade anula (inofensivo)"
+    },
+    "spellResistance": {
+      "applies": true,
+      "harmless": true,
+      "textPt": "Sim (inofensivo)"
+    },
+    "legacyCombat": {
+      "target": "ally",
+      "rangeFeet": 5
+    }
+  },
+  {
     "id": "vigor-mass-lesser",
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",
@@ -48785,6 +49103,94 @@
       "kind": "rounds",
       "perLevel": true,
       "textPt": "10 rodadas + 1 rodada/nível (máx. 25 rodadas)"
+    },
+    "savingThrow": {
+      "save": "will",
+      "effect": "harmless",
+      "textPt": "Vontade anula (inofensivo)"
+    },
+    "spellResistance": {
+      "applies": true,
+      "harmless": true,
+      "textPt": "Sim (inofensivo)"
+    },
+    "legacyCombat": {
+      "target": "ally",
+      "rangeFeet": 20
+    }
+  },
+  {
+    "id": "vigorous-circle",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "dvinte-variant",
+    "namePt": "Círculo Vigoroso",
+    "nameEn": "Vigorous Circle",
+    "aliases": [
+      "vigorous circle",
+      "círculo vigoroso",
+      "circulo vigoroso"
+    ],
+    "tags": [
+      "magia",
+      "conjuration",
+      "circulo-6",
+      "spell-compendium",
+      "dvinte-variant"
+    ],
+    "source": {
+      "collection": "Suplemento D&D 3.5 — Spell Compendium, p. 229 (regras mecânicas em texto próprio)",
+      "file": "scripts/compendium/parsers/spells.ts",
+      "anchor": "vigorous-circle",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "non-ogl-supplement-mechanics",
+      "oglStatus": "mechanics-only-non-ogl"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Cura Acelerada 3 para até uma criatura viva a cada 2 níveis, durante 10 + NC rodadas (máx. 40).",
+    "descriptionPt": "Escolha criaturas vivas dispostas a até 6 m do conjurador, separadas por no máximo 9 m entre cada par. Cada alvo recebe Cura Acelerada 3 no começo de seu turno. A duração é limitada a 40 rodadas; não soma com outros efeitos Vigor, não regenera membros, não recupera dano de fome, sede ou asfixia.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "sheet"
+    ],
+    "effectRef": "spell.conjuration.vigorous-circle",
+    "relatedIds": [
+      "vigor-mass-lesser"
+    ],
+    "kind": "spell",
+    "school": "conjuration",
+    "subschool": "healing",
+    "descriptors": [],
+    "levelsByList": {
+      "cleric": 6,
+      "druid": 6
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "fixed",
+      "baseFeet": 20,
+      "textPt": "6 m (20 pés)"
+    },
+    "targeting": {
+      "kind": "target",
+      "textPt": "Uma criatura viva a cada 2 NC; até 9 m entre pares"
+    },
+    "duration": {
+      "kind": "rounds",
+      "perLevel": true,
+      "textPt": "10 + NC rodadas (máx. 40)"
     },
     "savingThrow": {
       "save": "will",

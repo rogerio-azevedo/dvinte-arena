@@ -100,14 +100,14 @@ describe("WizardGrimoireStudiesClient",()=>{
   fireEvent.click(gmApproveBtn);
   await waitFor(()=>expect(mockGmFetch).toHaveBeenCalledWith(
    "/api/mesa/camp-1/grimorio-estudos",
-   expect.objectContaining({method:"POST",body:JSON.stringify({action:"inscription_approve",inscriptionId:"insc-1",role:"gm-inscribe",confirmationKey:"key-1",choice:"approve"})}),
+   expect.objectContaining({method:"POST",json:{action:"inscription_approve",inscriptionId:"insc-1",role:"gm-inscribe",confirmationKey:"key-1",choice:"approve"}}),
   ));
 
   const execBtn=screen.getByRole("button",{name:/Concluir inscrição atômica/i});
   fireEvent.click(execBtn);
   await waitFor(()=>expect(mockGmFetch).toHaveBeenCalledWith(
    "/api/mesa/camp-1/grimorio-estudos",
-   expect.objectContaining({method:"POST",body:JSON.stringify({action:"inscription_execute",inscriptionId:"insc-1"})}),
+   expect.objectContaining({method:"POST",json:{action:"inscription_execute",inscriptionId:"insc-1"}}),
   ));
  });
 });

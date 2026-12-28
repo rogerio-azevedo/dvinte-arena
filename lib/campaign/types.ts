@@ -262,6 +262,8 @@ export interface CampaignCheckpoint {
   partyVitalsSnapshot?: Record<string, HeroVitals>;
   /** Snapshot dos companheiros antes do encontro para restaurar em caso de retry (sem ressuscitar mortos). */
   companionsSnapshot?: AnimalCompanionRecord[];
+  /** Snapshot dos metadados de morte/retorno antes do encontro para retry consistente. */
+  companionReturnStateSnapshot?: import("./companion-return").StoryCompanionReturnState;
   /** Relógio de jogo capturado antes do encontro para retry determinístico sem salto temporal. */
   journeyClockSnapshot?: import("./journey-resources").JourneyClockState;
   /** Estado de recursos/ledger capturado antes do encontro para retry idempotente. */
@@ -318,6 +320,8 @@ export interface CampaignSaveV1 {
   partyVitals?: Record<string, HeroVitals>;
   /** Snapshots isolados de companheiros animais desta aventura (nunca alteram fichas globais). */
   companions?: AnimalCompanionRecord[];
+  /** Metadados autoritativos de morte, validação legada (D4), penalidades (D5) e consentimentos Co-op. */
+  companionReturnState?: import("./companion-return").StoryCompanionReturnState;
   /** Mapa de heróis já reconciliados com sua ficha global `character` (impede duplicação/ressuscitação). */
   companionSources?: Record<string, string>;
   /** Estado de exploração livre pós-combate na mesma masmorra 3D (movimento livre, tesouros e pistas Ouvi/Vi). */

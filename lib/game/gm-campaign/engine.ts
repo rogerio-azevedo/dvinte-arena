@@ -1,3 +1,9 @@
+import {isInvisibleInCombat} from "@/lib/rules/spells/invisibility-purge/runtime";
+import {restoreEnlargeCarryAtNewEncounter,enlargeCarryInitiativeStats} from "@/lib/rules/spells/enlarge-person/carry";
+import { trapSearchInsight } from "@/lib/rules/spells/p8-utility";
+import { hideWardBlocksObserver, hasPotentialHideWardTarget } from "@/lib/rules/spells/hide-from-undead/runtime";
+import { sanitizeDragonshapeChargeLedger } from "@/lib/rules/armor-dragonshape";
+import {detachConditionClocks} from "@/lib/rules/condition-clock";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
 import { glitterdustHidePenalty } from "@/lib/rules/spells/p2-rules";
 import { clearLegacyTemporaryHp, clearTemporaryHp, reconcileTemporaryHpSources } from "@/lib/rules/temporary-hp";
@@ -22,6 +28,7 @@ import {
 } from "@/lib/rules/companions";
 import {
   addCondition,
+  canAct,
   isOutOfFight,
   recoverVitalsNonlethalHourly,
   removeCondition,
@@ -30,6 +37,7 @@ import {
 import {
   hasSurvivingTempHpEffect,
   LONG_REST_SECONDS,
+  p6ConHpReceipts,
   sanitizePersistedActiveEffects,
   tickActiveEffectsGameTime,
 } from "@/lib/rules/effect-duration";
@@ -82,7 +90,6 @@ import {
   extinguishFlamesInSleetStorm,
   getVisionOpaqueWalls,
   isTargetPreciselyDetected,
-  isCombatantInvisible,
   specialSenseAllowedByOverride,
   mergeVisionGrids,
   resolveVisionProfile,
@@ -230,7 +237,13 @@ export function extractHeroVitals(
             (combatant.wildShapeUsesRemaining ?? combatant.wildShapeUsesMax),
         )
       : previousVitals?.wildShapeUsesSpent;
-  const cleanEffects = sanitizePersistedActiveEffects(combatant.activeEffects);
+  const mergedDragonshapeCharges = sanitizeDragonshapeChargeLedger({
+    ...(previousVitals?.armorDragonshapeCharges ?? {}),
+    ...(combatant.armorDragonshapeCharges ?? {}),
+  });
+  const hasDragonshapeCharges = Object.keys(mergedDragonshapeCharges).length > 0;
+  const cleanEffects = sanitizePersistedActiveEffects(detachConditionClocks(combatant.activeEffects));
+  const anchoredCarriedConditions=new Set(cleanEffects.filter(e=>e.conditionClock).flatMap(e=>e.conditions));
   const activeTempHp = Math.max(0, Math.floor(combatant.tempHp ?? 0));
   return {
     currentHp: combatant.hp,
@@ -238,7 +251,8 @@ export function extractHeroVitals(
     ...(activeTempHp > 0 ? { tempHp: activeTempHp } : {}),
     ...(combatant.tempHpSources ? {tempHpSources:structuredClone(combatant.tempHpSources)} : {}),
     nonlethalDamage: Math.max(0, Math.floor(combatant.nonlethalDamage ?? 0)),
-    conditions: combatant.conditions.filter((c) => PERSISTENT_OUT_OF_COMBAT_CONDITIONS.has(c)),
+    conditions: combatant.conditions.filter((c) => PERSISTENT_OUT_OF_COMBAT_CONDITIONS.has(c)||anchoredCarriedConditions.has(c) ||
+      (c === "laughing" && cleanEffects.some(e => e.effectSpecId === "spell:hideous-laughter" && e.conditions.includes("laughing")))),
     activeEffects: cleanEffects,
     spentPreparedEntryIds: mergedSpent,
     ...(hasAnyspellPreps ? { anyspellPreparations } : {}),
@@ -260,6 +274,7 @@ export function extractHeroVitals(
     ...(wildShapeUsesSpent !== undefined && wildShapeUsesSpent > 0
       ? { wildShapeUsesSpent }
       : {}),
+    ...(hasDragonshapeCharges ? { armorDragonshapeCharges: mergedDragonshapeCharges } : {}),
     ...(combatant.activeTransformation
       ? { activeTransformation: structuredClone(combatant.activeTransformation) }
       : {}),
@@ -324,6 +339,8 @@ export function advanceHeroVitalsGameTime(
     isLongRest?: boolean;
     clearTemporaryConditions?: boolean;
     heroLevel?: number;
+    /** Mesa armazena teto efetivo; História armazena teto base. */
+    effectiveMaxHpSnapshot?: boolean;
   },
 ): HeroVitals {
   const deltaSec = Math.max(0, Math.floor(elapsedSeconds));
@@ -353,6 +370,11 @@ export function advanceHeroVitalsGameTime(
     if (growthBonus > 0) {
       expiredRealHpBonus += growthBonus;
     }
+  }
+  const expiredP6ConHp = p6ConHpReceipts(tickedEffects.expired);
+  expiredRealHpBonus += expiredP6ConHp;
+  if (expiredP6ConHp && options?.effectiveMaxHpSnapshot && nextVitals.maxHpSnapshot !== undefined) {
+    nextVitals.maxHpSnapshot = Math.max(1, nextVitals.maxHpSnapshot - expiredP6ConHp);
   }
   nextVitals.activeEffects = tickedEffects.next;
   if(nextVitals.tempHpSources) nextVitals.tempHpSources=structuredClone(nextVitals.tempHpSources);
@@ -540,19 +562,31 @@ export function applyHeroVitalsToCombatant(combatant: Combatant, vitals?: HeroVi
       combatant.wildShapeUsesMax - Math.max(0, vitals.wildShapeUsesSpent),
     );
   }
+  const restoredDragonCharges = sanitizeDragonshapeChargeLedger(vitals.armorDragonshapeCharges);
+  if (Object.keys(restoredDragonCharges).length > 0) {
+    combatant.armorDragonshapeCharges = restoredDragonCharges;
+  }
   if (vitals.activeTransformation) {
     hydrateActiveTransformationOnCombatant(combatant, vitals.activeTransformation);
   }
+  const restoredEffects = sanitizePersistedActiveEffects(vitals.activeEffects);
+  // Reidrata o teto ganho pelo recibo ANTES do clamp de PV atuais. Delta
+  // evita duplicação se o mesmo snapshot for aplicado a um ator já hidratado.
+  const p6ConDelta = p6ConHpReceipts(restoredEffects) - p6ConHpReceipts(combatant.activeEffects);
+  if (p6ConDelta) combatant.maxHp = Math.max(1, combatant.maxHp + p6ConDelta);
   combatant.hp = Math.min(combatant.maxHp, vitals.currentHp);
   combatant.tempHp = Math.max(0, Math.floor(vitals.tempHp ?? 0));
   combatant.tempHpSources = vitals.tempHpSources ? structuredClone(vitals.tempHpSources) : undefined;
   combatant.nonlethalDamage = Math.max(0, Math.floor(vitals.nonlethalDamage ?? 0));
   for (const cond of vitals.conditions) {
+    if (cond === "laughing" && !restoredEffects.some(e => e.effectSpecId === "spell:hideous-laughter" && e.conditions.includes("laughing"))) continue;
     addCondition(combatant, cond);
   }
-  const restoredEffects = sanitizePersistedActiveEffects(vitals.activeEffects);
   if (restoredEffects.length > 0) {
     combatant.activeEffects = restoredEffects;
+  } else if (p6ConDelta < 0) {
+    // Snapshot sem o recibo: remove somente o efeito P6, preservando legados.
+    combatant.activeEffects = combatant.activeEffects?.filter(e => e.effectSpecId !== "spell:bears-endurance-mass");
   }
   syncLegacyCombatantBuffFields(combatant);
   if (
@@ -926,6 +960,205 @@ export function buildSessionSceneState(
   return syncSceneVisionMemory(envelope);
 }
 
+/**
+ * Reconcilia a formação efetiva da cena (`scene.sceneState.party` e `placements`)
+ * com a lista efetiva de heróis da sessão: remove excluídos sem tocar `gm_hero` e
+ * posiciona heróis reincluídos em quadrados livres, atualizando a memória de visão.
+ */
+export function reconcileSessionSceneParty(
+  scene: GmSessionSceneState,
+  effectiveHeroes: readonly GmHeroMemberView[],
+): GmSessionSceneState {
+  const next = structuredClone(scene);
+  const map = next.sceneState.map;
+  const effectiveIds = new Set(effectiveHeroes.map((h) => h.heroId));
+
+  // Preserva placements existentes para quem permanece na formação
+  const nextPlacements: TableSceneState["placements"] = {};
+  const occupied = new Set<string>([
+    ...map.walls,
+    ...(next.sceneNpcs ?? []).map((n) => keyOf(n.position)),
+  ]);
+
+  for (const [heroId, placement] of Object.entries(next.sceneState.placements)) {
+    if (!effectiveIds.has(heroId)) continue;
+    nextPlacements[heroId] = { ...placement, position: { ...placement.position } };
+    occupied.add(keyOf(placement.position));
+  }
+
+  let defaultSpawns: Position[] = [];
+  try {
+    const ref = normalizeMapRef({
+      mapRef: next.mapRef,
+      mapPresetId: next.mapPresetId,
+    });
+    if (ref.kind === "preset" || ref.kind === "blank") {
+      defaultSpawns = resolveMapRef(ref).defaultPartySpawns;
+    } else if (next.customVisual?.spawns.length) {
+      defaultSpawns = next.customVisual.spawns
+        .filter((sp) => sp.kind === "party")
+        .map((sp) => {
+          const match = /^(\d+),(\d+)$/.exec(sp.cell);
+          return match ? { x: Number(match[1]), y: Number(match[2]) } : null;
+        })
+        .filter((pos): pos is Position => pos !== null);
+    }
+  } catch {
+    defaultSpawns = [];
+  }
+
+  const nextParty: CharacterBuild[] = effectiveHeroes.map((h, index) => {
+    const buildCopy: CharacterBuild = {
+      ...structuredClone(h.build),
+      id: h.heroId,
+      ownerId: h.userId,
+    };
+    if (!nextPlacements[h.heroId]) {
+      const preferred = defaultSpawns[index] ?? {
+        x: Math.min(map.width - 1, 1 + (index % 3)),
+        y: Math.min(map.height - 1, 1 + index),
+      };
+      const pos = findNearestFreeSquare(map, preferred, "medium", occupied);
+      occupied.add(keyOf(pos));
+      nextPlacements[h.heroId] = {
+        heroId: h.heroId,
+        position: pos,
+        facing: 90,
+        stance: "awake",
+      };
+    }
+    return buildCopy;
+  });
+
+  next.sceneState.party = nextParty;
+  next.sceneState.placements = nextPlacements;
+  return syncSceneVisionMemory(next);
+}
+
+/**
+ * Insere explicitamente um herói (chegada tardia) como reforço em um combate ativo,
+ * preservando iniciativa atual (`turnIndex` / ator ativo), histórico, alvos e efeitos existentes.
+ */
+export function reinforceHeroIntoCombat(input: {
+  run: GmEncounterRunData;
+  hero: GmHeroMemberView;
+  verifiedEnlargeCarry?:string;
+  companions?: readonly AnimalCompanionRecord[];
+  position?: Position;
+  artifactPowers?: CombatantArtifactPowerSnapshot[];
+  reason: string;
+  nowIso: string;
+}): {
+  run: GmEncounterRunData;
+  combatant: Combatant;
+  initiativeTotal: number;
+  summary: string;
+} {
+  const next = structuredClone(input.run);
+  const combat = next.combat;
+  if (combat.status !== "active") {
+    throw new Error("Não há combate ativo para reforço.");
+  }
+  if (combat.pendingAoo || combat.pendingHellfireShield) {
+    throw new Error(
+      "Resolva ou recuse a reação pendente (AoO / Escudo Infernal) antes de inserir reforço.",
+    );
+  }
+  if (hasBlockingPendingRolls(combat)) {
+    throw new Error(
+      "Resolva as rolagens pendentes antes de inserir reforço no combate.",
+    );
+  }
+  if (combat.combatants.some((c) => c.id === input.hero.heroId)) {
+    throw new Error(`${input.hero.build.name} já está presente neste combate.`);
+  }
+
+  const occupied = occupiedTerrainKeys(combat);
+  const buildCopy: CharacterBuild = {
+    ...structuredClone(input.hero.build),
+    id: input.hero.heroId,
+    ownerId: input.hero.userId,
+  };
+  const preferred = input.position ?? { x: 1, y: 1 };
+  const pos = input.position
+    ? canPlaceOnMap(combat.map, input.position, "medium", occupied)
+      ? { ...input.position }
+      : (() => {
+          throw new Error("Célula escolhida para o reforço está ocupada ou bloqueada.");
+        })()
+    : findNearestFreeSquare(combat.map, preferred, "medium", occupied);
+
+  const heroCombatant = combatantFromBuild(buildCopy, pos);
+  heroCombatant.ownerId = input.hero.userId;
+  applyHeroVitalsToCombatant(heroCombatant, input.hero.vitals);
+  const carry=restoreEnlargeCarryAtNewEncounter({map:combat.map,combatants:[...combat.combatants,heroCombatant]},heroCombatant,input.verifiedEnlargeCarry);
+  if(carry==="suppressed"||carry==="unverified")combat.log.push({type:"info",actorId:heroCombatant.id,message:`${heroCombatant.name}: Aumentar Pessoa sem crescimento neste posicionamento; consulte o Mestre.`});
+
+  if (input.artifactPowers && input.artifactPowers.length > 0) {
+    heroCombatant.artifactPowers = structuredClone(input.artifactPowers);
+  }
+  heroCombatant.flatFooted = true;
+  for (const cell of cellKeysFor(combat.map, heroCombatant.position, heroCombatant.size)) {
+    occupied.add(cell);
+  }
+
+  const companionBuilt = buildCompanionCombatantsForParty({
+    partyCombatants: [heroCombatant],
+    ownerBuilds: [buildCopy],
+    companions: input.companions ?? [],
+    map: combat.map,
+    extraOccupied: occupied,
+  });
+
+  const rng = restoreRng(combat.rngState);
+  const heroRoll = rollD20(rng);
+  const heroInitiative=enlargeCarryInitiativeStats(heroCombatant);
+  const heroTotal = heroRoll + heroInitiative.bonus;
+
+  const activeId = combat.initiative[combat.turnIndex]?.id;
+  combat.combatants.push(heroCombatant);
+  combat.initiative.push({
+    id: heroCombatant.id,
+    total: heroTotal,
+    dex: heroInitiative.dex,
+  });
+
+  for (const comp of companionBuilt.companions) {
+    if (combat.combatants.some((c) => c.id === comp.id)) continue;
+    comp.flatFooted = true;
+    const compRoll = rollD20(rng);
+    const compTotal = compRoll + comp.initiativeBonus;
+    combat.combatants.push(comp);
+    combat.initiative.push({
+      id: comp.id,
+      total: compTotal,
+      dex: comp.abilities.dex,
+    });
+  }
+
+  combat.rngState = rng.state();
+  combat.initiative.sort((a, b) => b.total - a.total || b.dex - a.dex);
+  const nextTurnIndex = combat.initiative.findIndex((e) => e.id === activeId);
+  if (nextTurnIndex >= 0) combat.turnIndex = nextTurnIndex;
+
+  const summary = `[Reforço] ${heroCombatant.name} entrou no combate em (${pos.x}, ${pos.y}) com iniciativa ${heroTotal} (${input.reason}).`;
+  combat.log.push({
+    type: "reinforcement",
+    actorId: heroCombatant.id,
+    dice: [{ sides: 20, value: heroRoll }],
+    bonus: heroInitiative.bonus,
+    total: heroTotal,
+    message: summary,
+  });
+
+  return {
+    run: syncRunVisionMemory(next),
+    combatant: heroCombatant,
+    initiativeTotal: heroTotal,
+    summary,
+  };
+}
+
 function findNearestFreeSquare(
   map: ArenaMap,
   preferred: Position,
@@ -1005,6 +1238,8 @@ export function startEncounterFromRevision(input: {
   settings?: GmCampaignSettings;
   artifactPowersByHeroId?: ReadonlyMap<string, CombatantArtifactPowerSnapshot[]>;
   interactiveRolls?: InteractiveRollConfig;
+  /** Internal server verified effect ID per hero after historical run receipt validation. */
+  verifiedEnlargeCarry?: ReadonlyMap<string,string>;
 }): GmEncounterRunData {
   const { revision, heroes, seed, currentScene, fromCurrentScene } = input;
   const revisionRef = normalizeMapRef(
@@ -1156,6 +1391,16 @@ export function startEncounterFromRevision(input: {
   for (const [cid, ctrl] of Object.entries(unitControl)) {
     gmUnitControlMap[cid] = ctrl === "manual" ? "gm" : "ai";
   }
+  const maxHeroRestEpoch = Math.max(
+    1,
+    ...heroes.map((h) => Math.max(1, Math.floor(h.vitals.spellRestEpoch ?? 1))),
+  );
+  const carryNotes:string[]=[];
+  const carryGeometry={map,combatants:[...partyWithCompanions,...visibleMonsters]};
+  for(const actor of partyWithCompanions){
+    const result=restoreEnlargeCarryAtNewEncounter(carryGeometry,actor,input.verifiedEnlargeCarry?.get(actor.id));
+    if(result==="suppressed"||result==="unverified")carryNotes.push(`${actor.name}: Aumentar Pessoa sem crescimento neste posicionamento; consulte o Mestre.`);
+  }
   const combat = startCombat({
     sleepAllocationVersion: "srd-hd-wake-v2",
     transformationAbilityVersion: "srd-ex-trigger-v1",
@@ -1167,6 +1412,20 @@ export function startEncounterFromRevision(input: {
     aiDifficulty: revision.draft.aiDifficulty,
     endPolicy: "manual-gm",
     fallImpactEnabled: input.settings?.fallImpactEnabled === true,
+    dragonshapePersistence: {
+      context: "gm-campaign",
+      persistsInstanceDailyLedger: true,
+      hasAuthoritativeGameClock: true,
+      hasAuthoritativeRestEpoch: true,
+      enforcesRevisionCas: true,
+      writesGlobalEconomy: false,
+      isIsolatedSandbox: false,
+    },
+    dragonshapeClock: {
+      restEpoch: maxHeroRestEpoch,
+      day: maxHeroRestEpoch,
+      elapsedSeconds: 0,
+    },
     ...(input.interactiveRolls?.enabled
       ? {
           interactiveRolls: {
@@ -1177,6 +1436,7 @@ export function startEncounterFromRevision(input: {
       : {}),
   });
 
+  for(const note of carryNotes)combat.log.push({type:"info",message:note});
   for (const warning of companionBuilt.warnings) {
     combat.log.push({
       type: "status",
@@ -1431,12 +1691,19 @@ export function applyGmIntervention(
     case "set_initiative": {
       const entry = combat.initiative.find((item) => item.id === intervention.combatantId);
       if (!entry) throw new Error("Combatente não encontrado na iniciativa.");
-      const activeId = combat.initiative[combat.turnIndex]?.id;
+      const prevTurnIndex = combat.turnIndex;
+      const activeId = combat.initiative[prevTurnIndex]?.id;
       const beforeInit = entry.total;
       entry.total = intervention.total;
       combat.initiative.sort((a, b) => b.total - a.total || b.dex - a.dex);
       const nextIndex = combat.initiative.findIndex((item) => item.id === activeId);
-      if (nextIndex >= 0) combat.turnIndex = nextIndex;
+      if (nextIndex >= 0) {
+        combat.turnIndex = nextIndex;
+        const activeUnit = combat.combatants.find((c) => c.id === activeId);
+        if (activeUnit?.attackSequence?.turnIndex === prevTurnIndex) {
+          activeUnit.attackSequence = { ...activeUnit.attackSequence, turnIndex: nextIndex };
+        }
+      }
       const target = combat.combatants.find((c) => c.id === entry.id);
       const summary = `[Mestre] Iniciativa de ${target?.name ?? entry.id}: ${beforeInit} → ${entry.total} (${intervention.reason}).`;
       combat.log.push({ type: "gm-intervention", targetId: entry.id, message: summary });
@@ -1471,12 +1738,19 @@ export function applyGmIntervention(
       const total = roll + base.initiativeBonus;
       combat.rngState = rng.state();
 
-      const activeId = combat.initiative[combat.turnIndex]?.id;
+      const prevTurnIndex = combat.turnIndex;
+      const activeId = combat.initiative[prevTurnIndex]?.id;
       combat.combatants.push(base);
       combat.initiative.push({ id: base.id, total, dex: base.abilities.dex });
       combat.initiative.sort((a, b) => b.total - a.total || b.dex - a.dex);
       const nextIndex = combat.initiative.findIndex((item) => item.id === activeId);
-      if (nextIndex >= 0) combat.turnIndex = nextIndex;
+      if (nextIndex >= 0) {
+        combat.turnIndex = nextIndex;
+        const activeUnit = combat.combatants.find((c) => c.id === activeId);
+        if (activeUnit?.attackSequence?.turnIndex === prevTurnIndex) {
+          activeUnit.attackSequence = { ...activeUnit.attackSequence, turnIndex: nextIndex };
+        }
+      }
 
       next.hiddenUnits.splice(idx, 1);
       next.unitControl[base.id] = unit.control;
@@ -1525,6 +1799,8 @@ export function resolveAdHocCheck(input: {
   seed: number;
   combat?: CombatState | null;
   heroes: readonly GmHeroMemberView[];
+  /** Only the authenticated GM request settlement supplies this, never a client check. */
+  trapSearchVerified?: boolean;
 }): GmAdHocCheckResult {
   const rng = createRng(input.seed);
   const { check } = input;
@@ -1620,7 +1896,15 @@ export function resolveAdHocCheck(input: {
   // Skill check
   const summary = heroTarget ? summarizeBuild(heroTarget.build) : null;
   const skill = summary ? findSkillLine(summary.skills, check.skillId) : undefined;
-  const bonus = skill?.total ?? 0;
+  // A generic Search, Disable Device or any combat check never receives this insight.
+  // An active AMF elsewhere in exploration lacks a reliable spatial aura proof here;
+  // fail closed rather than assuming the spell penetrates it.
+  const finiteActive=(e:ActiveEffect)=> e.remainingSeconds!==undefined&&e.remainingSeconds!==null ? e.remainingSeconds>0 : (e.remainingRounds??0)>0;
+  const amfUnverified=input.heroes.some(h=>h.vitals.activeEffects?.some(e=>finiteActive(e)&&(e.antimagicFieldRadiusFeet??0)>0));
+  const insight=input.trapSearchVerified===true&&check.skillId==="search"&&!input.combat&&heroTarget&&canAct(combatant)&&!amfUnverified
+    ? Math.max(0,...(combatant.activeEffects??[]).filter(e=>e.effectSpecId==="spell:find-traps"&&e.sourceActorId===combatant.id&&finiteActive(e)&&e.visibility!=="gm-only"&&!e.hiddenFromPlayers&&Number.isSafeInteger(e.casterLevel)&&e.casterLevel!>0).map(e=>trapSearchInsight(e.casterLevel!)??0)) : 0;
+  const baseBonus=skill?.total??0;
+  const bonus = baseBonus+insight;
   const skillName = skill?.name ?? check.skillId;
   const d20 = rollD20(rng);
   const total = d20 + bonus;
@@ -1634,7 +1918,7 @@ export function resolveAdHocCheck(input: {
     sourceLabel: `${check.sourceLabel} (${skillName})`,
     dice: [{ sides: 20, value: d20 }],
     bonus,
-    modifiers: [{ label: skillName, value: bonus }],
+    modifiers: [{ label: skillName, value: baseBonus },...(insight>0?[{label:"Encontrar Armadilhas (intuição)",value:insight}]:[])],
     total,
     ...(hasDc ? { dc: check.dc } : {}),
     status: passed ? "success" : "fail",
@@ -1647,6 +1931,13 @@ export function resolveAdHocCheck(input: {
       ? `${combatant.name} — ${check.sourceLabel} (${skillName}): d20 ${d20} ${bonus >= 0 ? "+" : ""}${bonus} = ${total} vs CD ${check.dc} (${passed ? "Sucesso" : "Falha"})`
       : `${combatant.name} — ${check.sourceLabel} (${skillName}): d20 ${d20} ${bonus >= 0 ? "+" : ""}${bonus} = ${total}`,
   };
+}
+
+/** A GM trap-search request never reveals a hidden DC or success/failure to the player.
+ * The GM retains the full authoritative result in a separate secret event. */
+export function publicTrapSearchCheck(result:GmAdHocCheckResult):GmAdHocCheckResult {
+  const outcome:CheckOutcome={...result.outcome,sourceLabel:"Procurar armadilhas",dc:undefined,status:"no-check",appliedSummary:"Mestre avalia o resultado"};
+  return {outcome,summary:`Procurar armadilhas: total ${outcome.total}. Mestre avalia o resultado.`};
 }
 
 // =========================================================================
@@ -1964,7 +2255,7 @@ export function adjudicateObservedStealth(run: GmEncounterRunData,
       exploredKey:viewer.id,
     });
     const perceivedTarget = { position:target.position,size:target.size,elevationFeet:actorElevations.get(target.id),
-      invisible:isCombatantInvisible(target,visionMagicSuppressedAt(run.combat,target)) };
+      invisible:isInvisibleInCombat(run.combat,target) };
     // Pincel de ocultação explícita tem precedência. Não transforma uma
     // adjudicação de Esconder-se numa cura de cegueira ou X-ray.
     if (!specialSenseAllowedByOverride(perceivedTarget,vision.gmOverride) ||
@@ -2041,14 +2332,14 @@ export function resolveCombatActionWithFogBump(input: {
   const actorForPerception = combat.combatants.find((c) => c.id === action.actorId);
   const fogEnabled = Boolean(vision?.enabled && vision.mode !== "off");
   const hasMagicalOcclusion =
-    Boolean(
+    Boolean(actorForPerception && hasPotentialHideWardTarget(combat,actorForPerception.id)) || Boolean(
       combat.zones?.some((z) => z.expiresRound >= combat.round && z.obscuresVision),
     ) ||
     combat.combatants.some(
       (c) =>
         actorForPerception &&
         c.team !== actorForPerception.team &&
-        isCombatantInvisible(c, visionMagicSuppressedAt(combat, c)),
+        isInvisibleInCombat(combat,c),
     );
   const shouldValidatePerception =
     Boolean(actorForPerception && actorForPerception.team === "party") &&
@@ -2101,6 +2392,7 @@ export function resolveCombatActionWithFogBump(input: {
     );
     const gmOverride = vision?.gmOverride ?? { forcedVisible: [], forcedHidden: [] };
     const isTargetPerceived = (target: Combatant, state: CombatState = combat): boolean => {
+      if (hideWardBlocksObserver(state, actorForPerception.id,target.id)) return false;
       if (target.team === actorForPerception.team) return true;
       const suppressed = visionMagicSuppressedAt(state, target);
       return observers.some((obs) =>
@@ -2109,10 +2401,10 @@ export function resolveCombatActionWithFogBump(input: {
           observer: obs,
           visualProjection: observerVision?.get(obs.id) ?? allOpen,
           target: {
-            position: target.position,
+            id: target.id, position: target.position,
             size: target.size,
             elevationFeet: combatantElevationFeet(state.map, target),
-            invisible: isCombatantInvisible(target, suppressed),
+            invisible: isInvisibleInCombat(state,target),
           },
           gmOverride,
           stealth: fogEnabled ? vision?.stealthedUnits?.[target.id] : undefined,
@@ -2269,7 +2561,7 @@ export function combatConcealmentForAttack(
   return computeTargetConcealmentPercent({
     map: run.combat.map,
     attacker: attackerObserver,
-    target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(run.combat.map, target), invisible: isCombatantInvisible(target,visionMagicSuppressedAt(run.combat,target)) },
+    target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(run.combat.map, target), invisible: isInvisibleInCombat(run.combat,target) },
     ambientLight: run.vision.ambientLight,
     lightSources: allSources,
     actorPositions,
@@ -2310,7 +2602,8 @@ export function spawnImprovisedUnitsInCombat(input: {
   const qty = Math.max(1, Math.min(6, Math.round(input.quantity)));
   const occupied = occupiedTerrainKeys(combat);
   const spawnedIds: string[] = [];
-  const activeId = combat.initiative[combat.turnIndex]?.id;
+  const prevTurnIndex = combat.turnIndex;
+  const activeId = combat.initiative[prevTurnIndex]?.id;
   const rng = restoreRng(combat.rngState);
 
   for (let i = 0; i < qty; i += 1) {
@@ -2353,7 +2646,13 @@ export function spawnImprovisedUnitsInCombat(input: {
   if (!input.hidden) {
     combat.initiative.sort((a, b) => b.total - a.total || b.dex - a.dex);
     const nextIdx = combat.initiative.findIndex((item) => item.id === activeId);
-    if (nextIdx >= 0) combat.turnIndex = nextIdx;
+    if (nextIdx >= 0) {
+      combat.turnIndex = nextIdx;
+      const activeUnit = combat.combatants.find((c) => c.id === activeId);
+      if (activeUnit?.attackSequence?.turnIndex === prevTurnIndex) {
+        activeUnit.attackSequence = { ...activeUnit.attackSequence, turnIndex: nextIdx };
+      }
+    }
   }
 
   const summary = input.hidden

@@ -16,9 +16,9 @@ import {
 
 afterEach(cleanup);
 
-describe("spellCapability — regra das seis categorias e contrato honesto (R0)", () => {
-  test("cobre exatamente seis categorias distintas e mutuamente exclusivas", () => {
-    expect(SPELL_CAPABILITY_CATEGORIES).toHaveLength(6);
+describe("spellCapability — regra das oito categorias e contrato honesto (R0)", () => {
+  test("cobre exatamente oito categorias distintas e mutuamente exclusivas", () => {
+    expect(SPELL_CAPABILITY_CATEGORIES).toHaveLength(8);
     expect(new Set(SPELL_CAPABILITY_LEGEND_ITEMS.map((i) => i.category))).toEqual(
       new Set(SPELL_CAPABILITY_CATEGORIES),
     );
@@ -34,18 +34,34 @@ describe("spellCapability — regra das seis categorias e contrato honesto (R0)"
       resolveSpellCapability({ spellId: "anyspell-greater" }).category,
       resolveSpellCapability({ spellId: "stoneskin" }).category,
       resolveSpellCapability({ spellId: "detect-magic" }).category,
+      resolveSpellCapability({ spellId: "dictum" }).category,
+      resolveSpellCapability({ spellId: "shatter" }).category,
     ]);
     expect(observed).toEqual(new Set(SPELL_CAPABILITY_CATEGORIES));
+  });
+
+  test("Dictum mostra somente piloto Mesa GM e nunca afirma conjuração genérica ou promove o catálogo", () => {
+    for (const legalActionAuthorized of [undefined, true, false]) {
+      const info = resolveSpellCapability({ spellId: "dictum", surface: "grimoire", legalActionAuthorized });
+      expect(info).toMatchObject({
+        category: "gm-pilot-partial", catalogSupport: "reference", canCastNow: false,
+        runtimeExecutable: false, castActionExecutable: false, labelPt: "Piloto Mesa GM (parcial)",
+      });
+      expect(info.detailPt).toMatch(/Mestre confirma fatos/);
+      expect(info.detailPt).toMatch(/Arena ou História/);
+    }
+    for (const id of ["holy-word", "blasphemy", "word-of-chaos"]) {
+      expect(resolveSpellCapability({ spellId: id, legalActionAuthorized: true })).toMatchObject({
+        category: "reference-only", catalogSupport: "reference", canCastNow: false,
+      });
+    }
   });
 
   test("exemplos sintéticos Ramza/Summit sem autorização contextual nunca afirmam 'Conjurável neste modo'", () => {
     // 1. Consulta com rota de combate registrada (P0 visão / P1A / P1B / R2-B / transform)
     for (const id of [
-      "light",
-      "magic-fang",
-      "magic-weapon-greater",
-      "cure-light-wounds-mass",
-      "polymorph",
+      "dominate-person",
+      "feather-fall",
     ]) {
       const info = resolveSpellCapability({ spellId: id, surface: "grimoire" });
       expect(info.catalogSupport, id).toBe("reference");
@@ -63,7 +79,7 @@ describe("spellCapability — regra das seis categorias e contrato honesto (R0)"
     ]) {
       const info = resolveSpellCapability({ spellId: id, surface: "grimoire" });
       expect(info.route, id).toBe("vision");
-      expect(info.catalogSupport, id).toBe("reference");
+      expect(info.catalogSupport, id).toBe("partial");
       expect(info.category, id).toBe("combat-route-partial");
       // Texto neutro geral para rota vision — não inventa ancoragem em combatente/objeto para Darkvision/See Invisibility
       expect(info.detailPt, id).toMatch(/visão\/iluminação registrada no motor/i);
@@ -74,6 +90,29 @@ describe("spellCapability — regra das seis categorias e contrato honesto (R0)"
 
     // 2. Parciais declarados de Ramza e mass inflict (Arena Online validada)
     for (const id of [
+      "antimagic-field",
+      "polymorph",
+      "break-enchantment",
+      "charm-person",
+      "darkness",
+      "blindness-deafness",
+      "glitterdust",
+      "silence",
+      "sleet-storm",
+      "hold-monster",
+      "light",
+      "fly",
+      "fog-cloud",
+      "solid-fog",
+      "obscuring-mist",
+      "magic-weapon",
+      "heal-mass",
+      "remove-blindness-deafness",
+      "spell-immunity",
+      "dispel-magic-greater",
+      "magic-fang",
+      "magic-weapon-greater",
+      "cure-light-wounds-mass",
       "magic-circle-against-evil",
       "magic-vestment",
       "spikes",
@@ -136,11 +175,10 @@ describe("spellCapability — regra das seis categorias e contrato honesto (R0)"
 
     // 6. Ausência real de rota (Apenas consulta, fail-closed mesmo com legalActionAuthorized)
     for (const id of [
-      "detect-magic",
+      "detect-poison",
+      "create-water",
       "shatter",
-      "read-magic",
-      "purify-food-and-drink",
-      "dictum",
+      "holy-word",
       "enlarge-person",
       "summon-monster-i",
       "summon-monster-vii",
@@ -155,6 +193,24 @@ describe("spellCapability — regra das seis categorias e contrato honesto (R0)"
       expect(info.category, id).toBe("reference-only");
       expect(info.labelPt, id).toBe("Apenas consulta");
       expect(info.canCastNow, id).toBe(false);
+    }
+  });
+
+  test("R1: somente as três rotas de exploração homologadas, nunca cast ou promoção de catálogo", () => {
+    for (const id of ["detect-magic", "read-magic", "purify-food-and-drink"]) {
+      for (const surface of ["compendium", "grimoire", "slot-picker", "grimoire-combat", "action-bar"] as const) {
+        const info = resolveSpellCapability({ spellId: id, surface, legalActionAuthorized: true });
+        expect(info.catalogSupport, id).toBe("reference");
+        expect(info.category, id).toBe("exploration-route-partial");
+        expect(info.labelPt, id).toBe("Rota de exploração (parcial)");
+        expect(info.detailPt, id).toMatch(/Modo História.*Solo e Co-op/);
+        expect(info.runtimeExecutable, id).toBe(false);
+        expect(info.castActionExecutable, id).toBe(false);
+        expect(info.canCastNow, id).toBe(false);
+      }
+    }
+    for (const id of ["detect-poison", "create-water"]) {
+      expect(resolveSpellCapability({ spellId: id, legalActionAuthorized: true }).category).toBe("reference-only");
     }
   });
 
@@ -188,14 +244,14 @@ describe("spellCapability — regra das seis categorias e contrato honesto (R0)"
       spellId: "light",
       snapshotSupport: "automated",
     });
-    expect(staleLight.catalogSupport).toBe("reference");
+    expect(staleLight.catalogSupport).toBe("partial");
     expect(staleLight.category).toBe("combat-route-partial");
     expect(staleLight.staleSnapshotDetected).toBe(true);
   });
 
-  test("auditoria integral sobre os 615 verbetes de magias: zero promoção indevida e zero falsa conjuração", () => {
+  test("auditoria integral sobre os 618 verbetes de magias: zero promoção indevida e zero falsa conjuração", () => {
     const shard = getSpellShard();
-    expect(shard).toHaveLength(615);
+    expect(shard).toHaveLength(618);
 
     for (const entry of shard) {
       const info = resolveSpellCapability({
@@ -235,12 +291,12 @@ describe("SpellCapabilityBadge e ActionBarSpellCapabilityBadge (API pronta pós-
       "true",
     );
 
-    // Consulta com rota autorizada: mantém selo Consulta separado + indica parcial
+    // Parcial com rota autorizada: mantém selo Parcial separado + indica parcial
     rerender(
       <ActionBarSpellCapabilityBadge spellId="magic-fang" legalForSpell={true} />,
     );
     expect(screen.getByTestId("spell-catalog-support-badge").textContent).toBe(
-      "Selo do catálogo: Consulta",
+      "Selo do catálogo: Parcial",
     );
     expect(screen.getByTestId("spell-capability-badge").textContent).toContain(
       "Conjurável neste modo (parcial)",
@@ -259,7 +315,7 @@ describe("SpellCapabilityBadge e ActionBarSpellCapabilityBadge (API pronta pós-
       />,
     );
     expect(screen.getByTestId("spell-catalog-support-badge").textContent).toBe(
-      "Selo do catálogo: Consulta",
+      "Selo do catálogo: Parcial",
     );
     expect(screen.getByTestId("spell-capability-badge").textContent).toContain(
       "Indisponível neste modo",
@@ -322,7 +378,7 @@ describe("SpellCapabilityBadge e ActionBarSpellCapabilityBadge (API pronta pós-
     );
   });
 
-  test("variante panel e legenda possuem semântica acessível e listam todas as seis categorias", () => {
+  test("variante panel e legenda possuem semântica acessível e listam todas as sete categorias", () => {
     render(
       <div>
         <SpellCapabilityBadge spellId="restoration-greater" surface="compendium" variant="panel" />
@@ -344,6 +400,7 @@ describe("SpellCapabilityBadge e ActionBarSpellCapabilityBadge (API pronta pós-
     expect(legend.textContent).toContain("Rota de combate (parcial)");
     expect(legend.textContent).toContain("Requer preparação ritual");
     expect(legend.textContent).toContain("Bloqueada — componente obrigatório");
+    expect(legend.textContent).toContain("Rota de exploração (parcial)");
     expect(legend.textContent).toContain("Apenas consulta");
     // Layout 390px: sem shrink-0 forçando overflow e sem fonte 9px na legenda
     expect(legend.innerHTML).not.toContain("shrink-0");

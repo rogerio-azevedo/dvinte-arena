@@ -541,26 +541,26 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
     // Nenhuma magia no grimório de preparo afirma "Conjurável neste modo"
     expect(screen.queryByText(/Conjurável neste modo/i)).toBeNull();
 
-    // 0º círculo: Luz (snapshot stale "automated" -> Consulta + Rota de combate (parcial)) vs Detectar Magia (Apenas consulta)
+    // 0º círculo: Luz (snapshot stale "automated" -> Parcial homologado + Rota de combate (parcial)) vs Detectar Magia (Rota de exploração parcial)
     fireEvent.click(screen.getByTestId("circle-tab-0"));
     const card0 = screen.getByTestId("circle-card-0");
     const lightRow = within(card0).getByText("Luz").closest("li")!;
     expect(within(lightRow).getByTestId("spell-catalog-support-badge").textContent).toBe(
-      "Selo do catálogo: Consulta",
+      "Selo do catálogo: Parcial",
     );
     expect(within(lightRow).getByTestId("spell-capability-badge").textContent).toContain(
       "Rota de combate (parcial)",
     );
     // Texto visível útil para touch/teclado sem depender de hover
-    expect(within(lightRow).getByTestId("spell-capability-reason").textContent).toMatch(
-      /sem promoção do selo Consulta/i,
+    expect(within(lightRow).getByTestId("spell-capability-limitations").textContent).toMatch(
+      /Arena Online.*desktop\/mobile/i,
     );
     const detectRow = within(card0).getByText("Detectar Magia").closest("li")!;
     expect(within(detectRow).getByTestId("spell-catalog-support-badge").textContent).toBe(
       "Selo do catálogo: Consulta",
     );
     expect(within(detectRow).getByTestId("spell-capability-badge").textContent).toContain(
-      "Apenas consulta",
+      "Rota de exploração (parcial)",
     );
 
     // 1º círculo: Bênção (snapshot stale "reference" -> Automático + Rota de combate)
@@ -605,12 +605,12 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
       );
     }
 
-    // 4º círculo: Arma Mágica Maior (Consulta + Rota de combate (parcial)), Armadura Luminosa Maior (Parcial), Restauração (Bloqueada 100 PO)
+    // 4º círculo: Arma Mágica Maior (Parcial + Rota de combate (parcial)), Armadura Luminosa Maior (Parcial), Restauração (Bloqueada 100 PO)
     fireEvent.click(screen.getByTestId("circle-tab-4"));
     const card4 = screen.getByTestId("circle-card-4");
     const gmwRow = within(card4).getByText("Arma Mágica Maior").closest("li")!;
     expect(within(gmwRow).getByTestId("spell-catalog-support-badge").textContent).toBe(
-      "Selo do catálogo: Consulta",
+      "Selo do catálogo: Parcial",
     );
     expect(within(gmwRow).getByTestId("spell-capability-badge").textContent).toContain(
       "Rota de combate (parcial)",
@@ -621,7 +621,7 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
     );
     expect(within(restRow).getByTestId("spell-capability-reason").textContent).toMatch(/100 PO/i);
 
-    // 5º círculo: Curar Ferimentos Leves em Massa no domínio D5 -> Consulta + Rota de combate (parcial)
+    // 5º círculo: Curar Ferimentos Leves em Massa no domínio D5 -> Parcial + Rota de combate (parcial)
     fireEvent.click(screen.getByTestId("circle-tab-5"));
     const card5 = screen.getByTestId("circle-card-5");
     expect(within(card5).getByText("Curar Ferimentos Leves em Massa")).toBeTruthy();
@@ -634,7 +634,7 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
     expect(within(card6).getAllByText(/Requer preparação ritual/i).length).toBeGreaterThan(0);
     expect(within(card6).queryByText("Criar Mortos-Vivos")).toBeNull();
 
-    // 7º círculo: Restauração Maior (500 XP bloqueada) e Dictum (Apenas consulta)
+    // 7º círculo: Restauração Maior (500 XP bloqueada) e Dictum (piloto autorizado da Mesa GM; catálogo Consulta)
     fireEvent.click(screen.getByTestId("circle-tab-7"));
     const card7 = screen.getByTestId("circle-card-7");
     const gRestRow = within(card7).getByText("Restauração Maior").closest("li")!;
@@ -643,7 +643,11 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
     );
     expect(within(gRestRow).getByTestId("spell-capability-reason").textContent).toMatch(/500 XP/i);
     expect(within(card7).getByText("Dictum")).toBeTruthy();
-    expect(within(card7).getByText(/Apenas consulta/i)).toBeTruthy();
+    const dictumBadge = within(card7).getAllByTestId("spell-capability-badge").find(b => b.dataset.spellId === "dictum")!;
+    expect(dictumBadge).toBeTruthy();
+    expect(dictumBadge.dataset.catalogSupport).toBe("reference");
+    expect(dictumBadge.textContent).toContain("Piloto Mesa GM (parcial)");
+    expect(dictumBadge.dataset.canCastNow).toBe("false");
 
     // Zero mutação de dados ou chamadas ao servidor
     expect(build).toEqual(frozenBefore);
@@ -663,23 +667,23 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
     // Círculo 5º não aparece desbloqueado (Metamorfo de Guerra não concede círculos extras)
     expect(screen.queryByTestId("circle-tab-5")).toBeNull();
 
-    // 1º círculo: Presa Mágica (Consulta + Rota de combate (parcial))
+    // 1º círculo: Presa Mágica (Parcial + Rota de combate (parcial))
     fireEvent.click(screen.getByTestId("circle-tab-1"));
     const card1 = screen.getByTestId("circle-card-1");
     const fangRow = within(card1).getByText("Presa Mágica").closest("li")!;
     expect(within(fangRow).getByTestId("spell-catalog-support-badge").textContent).toBe(
-      "Selo do catálogo: Consulta",
+      "Selo do catálogo: Parcial",
     );
     expect(within(fangRow).getByTestId("spell-capability-badge").textContent).toContain(
       "Rota de combate (parcial)",
     );
     expect(within(fangRow).queryByText(/Conjurável neste modo/i)).toBeNull();
 
-    // 0º círculo: Detectar Magia -> Consulta + Apenas consulta
+    // 0º círculo: Detectar Magia -> Consulta + Rota de exploração (parcial)
     fireEvent.click(screen.getByTestId("circle-tab-0"));
     const card0 = screen.getByTestId("circle-card-0");
     const detectRow = within(card0).getByText("Detectar Magia").closest("li")!;
-    expect(within(detectRow).getByTestId("spell-capability-badge").textContent).toContain("Apenas consulta");
+    expect(within(detectRow).getByTestId("spell-capability-badge").textContent).toContain("Rota de exploração (parcial)");
 
     // 4º círculo: Pele Rochosa (snapshot stale "automated" -> Consulta + Bloqueada — componente obrigatório 250 PO) e histórico Movimentação Livre ausente
     fireEvent.click(screen.getByTestId("circle-tab-4"));
@@ -770,8 +774,10 @@ describe("R0 Grimório — fixtures sintéticas Ramza/Summit, snapshots antigos 
     const slot6 = screen.getByTestId("anyspell-slot-6");
     expect(within(slot6).getByText(/Anyspell Maior → Metamorfose/i)).toBeTruthy();
     expect(within(slot6).getByTestId("spell-catalog-support-badge").textContent).toBe(
-      "Selo do catálogo: Consulta",
+      "Selo do catálogo: Parcial",
     );
+    expect(within(slot6).getByTestId("spell-capability-badge").dataset.canCastNow).toBe("false");
+    expect(within(slot6).getByTestId("spell-capability-badge").getAttribute("title")).toMatch(/variantes Anyspell\/alvo tocado não homologadas/);
     expect(within(slot6).getByTestId("spell-capability-badge").textContent).toContain(
       "Rota de combate (parcial)",
     );
@@ -937,7 +943,7 @@ describe("R0 SlotPicker — ordem elegível, filtro de rota de combate e preserv
     expect(drawer.parentElement?.className).toContain("z-[80]");
     expect(picker.hasAttribute("inert")).toBe(true);
     expect(await within(drawer).findByTestId("spell-capability-panel")).toBeTruthy();
-    expect(within(drawer).getByTestId("compendium-support-badge").textContent).toBe("Consulta");
+    expect(within(drawer).getByTestId("compendium-support-badge").textContent).toBe("Parcial");
 
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: /Painel do Compêndio/i })).toBeNull();
@@ -958,19 +964,20 @@ describe("R0 Compêndio — CompendiumEntryView e CompendiumExplorer com selo se
       capabilityLabel: string;
       capabilityCategory: string;
     }> = [
-      { id: "light", catalogLabel: "Consulta", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
-      { id: "darkvision", catalogLabel: "Consulta", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
-      { id: "see-invisibility", catalogLabel: "Consulta", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
-      { id: "magic-fang", catalogLabel: "Consulta", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
-      { id: "magic-weapon-greater", catalogLabel: "Consulta", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
-      { id: "cure-light-wounds-mass", catalogLabel: "Consulta", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
+      { id: "light", catalogLabel: "Parcial", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
+      { id: "darkvision", catalogLabel: "Parcial", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
+      { id: "see-invisibility", catalogLabel: "Parcial", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
+      { id: "magic-fang", catalogLabel: "Parcial", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
+      { id: "magic-weapon-greater", catalogLabel: "Parcial", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
+      { id: "cure-light-wounds-mass", catalogLabel: "Parcial", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
       { id: "spikes", catalogLabel: "Parcial", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
       { id: "luminous-armor-greater", catalogLabel: "Parcial", capabilityLabel: "Rota de combate (parcial)", capabilityCategory: "combat-route-partial" },
       { id: "anyspell-greater", catalogLabel: "Consulta", capabilityLabel: "Requer preparação ritual", capabilityCategory: "ritual-preparation" },
       { id: "stoneskin", catalogLabel: "Consulta", capabilityLabel: "Bloqueada — componente obrigatório", capabilityCategory: "component-blocked" },
       { id: "restoration-greater", catalogLabel: "Consulta", capabilityLabel: "Bloqueada — componente obrigatório", capabilityCategory: "component-blocked" },
-      { id: "detect-magic", catalogLabel: "Consulta", capabilityLabel: "Apenas consulta", capabilityCategory: "reference-only" },
+      { id: "detect-magic", catalogLabel: "Consulta", capabilityLabel: "Rota de exploração (parcial)", capabilityCategory: "exploration-route-partial" },
       { id: "shatter", catalogLabel: "Consulta", capabilityLabel: "Apenas consulta", capabilityCategory: "reference-only" },
+      { id: "dictum", catalogLabel: "Consulta", capabilityLabel: "Piloto Mesa GM (parcial)", capabilityCategory: "gm-pilot-partial" },
       { id: "bless", catalogLabel: "Automático", capabilityLabel: "Rota de combate", capabilityCategory: "combat-route-partial" },
     ];
 

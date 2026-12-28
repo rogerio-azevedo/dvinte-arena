@@ -1,13 +1,13 @@
 import { projectInteractiveRollsForViewer } from "@/lib/rules/interactive-rolls";
 import { redactAnyspellPreparationFromBuild } from "@/lib/rules/anyspell";
-import { combatantVisionObserver } from "@/lib/rules/combat-vision";
+import { computeHiddenEnemyIdsForTeam } from "@/lib/rules/combat-vision";
+import { getVisibleFlankingHints } from "@/lib/rules/combat/engine";
 import { sanitizeActiveEffectsForViewer } from "@/lib/rules/effective-sheet";
-import { getEffectiveZoneCells, glitterdustHidePenalty } from "@/lib/rules/spells/p2-rules";
-import { combatantElevationFeet } from "@/lib/rules/terrain";
-import { isCombatantInvisible, isTargetPreciselyDetected } from "@/lib/rules/vision";
-import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
+import { getEffectiveZoneCells } from "@/lib/rules/spells/p2-rules";
+import { remapProjectedAttackSequence } from "@/lib/rules/combat/attack-sequence-projection";
 import type { CharacterBuild, CombatAction, CombatState, Team } from "@/lib/rules/types";
 import type { ArenaRecord } from "./models";
+import { projectSandboxMajorCloakContext } from "./arena-sandbox/major-cloak";
 
 const HP_ANNOTATION = /\s*\((?:PV|agora)\s*-?\d+\)|\s*\(Contusão\s+\d+[^)]*\)/g;
 
@@ -67,64 +67,7 @@ export function computeHiddenEnemyIdsForArenaViewer(
     combatants.find((c) => c.ownerId === you)?.team ?? null;
   if (!viewerTeam) return hiddenEnemyIds;
 
-  const viewerAllies = combatants.filter((c) => c.team === viewerTeam);
-  const hasSpatialMap = Boolean(
-    combat.map &&
-      typeof combat.map.width === "number" &&
-      typeof combat.map.height === "number" &&
-      viewerAllies.every((ally) => Boolean(ally.position)),
-  );
-  if (!hasSpatialMap) return hiddenEnemyIds;
-
-  const hasFogZones = Boolean(
-    combat.zones?.some((z) => z.expiresRound >= combat.round && z.obscuresVision),
-  );
-  const hasPotentiallyHiddenEnemy =
-    hasFogZones ||
-    combatants.some(
-      (enemy) =>
-        enemy.team !== viewerTeam &&
-        Boolean(enemy.activeEffects?.length) &&
-        isCombatantInvisible(enemy, false),
-    );
-  if (!hasPotentiallyHiddenEnemy) return hiddenEnemyIds;
-
-  const observers = viewerAllies.map((ally) =>
-    combatantVisionObserver(combat.map, ally, undefined, combat),
-  );
-  const allOpen = {
-    enabled: false,
-    width: combat.map.width,
-    height: combat.map.height,
-    cells: new Uint8Array(combat.map.width * combat.map.height).fill(4),
-  };
-  const emptyOverride = { forcedVisible: [], forcedHidden: [] };
-
-  for (const enemy of combatants) {
-    if (enemy.team === viewerTeam || !enemy.position) continue;
-    const suppressed = visionMagicSuppressedAt(combat, enemy);
-    const inv = isCombatantInvisible(enemy, suppressed);
-    if (!inv && !hasFogZones) continue;
-    const target = {
-      position: enemy.position,
-      size: enemy.size ?? "medium",
-      elevationFeet: combatantElevationFeet(combat.map, enemy),
-      invisible: inv,
-    };
-    const detected = observers.some((observer) =>
-      isTargetPreciselyDetected({
-        map: combat.map,
-        observer,
-        visualProjection: allOpen,
-        target,
-        gmOverride: emptyOverride,
-        combat,
-        hidePenalty: glitterdustHidePenalty(enemy, suppressed),
-      }),
-    );
-    if (!detected) hiddenEnemyIds.add(enemy.id);
-  }
-  return hiddenEnemyIds;
+  return computeHiddenEnemyIdsForTeam(combat, viewerTeam);
 }
 
 /** Valida antes de aplicar/gastar recursos que nenhum alvo/sequência/reação mira um inimigo não percebido. */
@@ -168,6 +111,9 @@ function sanitizeOnlineCombatBase(
     : undefined;
   return {
     ...combat,
+    flankingHints: viewerControlledActorIds?.size
+      ? getVisibleFlankingHints(combat, new Set(combatants.filter(c => !hiddenCombatantIds?.has(c.id)).map(c => c.id)))
+      : [],
     seed: 0,
     rngState: 0,
     actionLog: [],
@@ -416,6 +362,20 @@ function projectPvpCombatForViewer(
     ? -1
     : Math.max(0, projectedInitiative.findIndex((entry) => entry.id === currentId));
 
+  if (hiddenEnemyIds.size > 0) {
+    for (const unit of projectedCombatants) {
+      if (!unit.attackSequence) continue;
+      unit.attackSequence = remapProjectedAttackSequence(
+        unit.attackSequence,
+        combat.initiative,
+        combat.turnIndex,
+        projectedInitiative,
+        projectedTurnIndex,
+        currentActorHidden,
+      );
+    }
+  }
+
   const safePendingAoo =
     combat.pendingAoo &&
     visibleIds.has(combat.pendingAoo.reactorId) &&
@@ -628,6 +588,17 @@ function projectPveCombatForViewer(
   const projectedTurnIndex = currentActorHidden
     ? -1
     : Math.max(0, projectedInitiative.findIndex((entry) => entry.id === currentId));
+  for (const unit of projectedCombatants) {
+    if (!unit.attackSequence) continue;
+    unit.attackSequence = remapProjectedAttackSequence(
+      unit.attackSequence,
+      combat.initiative,
+      combat.turnIndex,
+      projectedInitiative,
+      projectedTurnIndex,
+      currentActorHidden,
+    );
+  }
   return {
     currentActorHidden,
     hiddenEnemyIds,
@@ -668,6 +639,19 @@ export function arenaPayload(
       ? projectPvpCombatForViewer(record.combat, you)
       : projectPveCombatForViewer(record.combat, you);
   const combat = projected.combat;
+  // The base projection spreads CombatState; remove the authoritative journal
+  // before returning anything to a viewer (including PvP or old contexts).
+  const cloakContext = progressionPolicy === "sandbox" && record.mode === "multiplayer"
+    ? projectSandboxMajorCloakContext(record.combat, you)
+    : undefined;
+  if (cloakContext) combat.roundItemContext = cloakContext;
+  else delete combat.roundItemContext;
+  if (record.combat.roundItemContext) {
+    const ownerIds = new Set(record.combat.combatants.filter(c => you && c.ownerId === you).map(c => c.id));
+    combat.log = (combat.log ?? []).map(entry => entry.tag === "major-cloak-command" && !ownerIds.has(entry.actorId ?? "")
+      ? { ...entry, message: entry.message.replace(/ \(restam \d+ rodadas de uso diario\)\./, ".") }
+      : entry);
+  }
   const hiddenEnemyIds = projected.hiddenEnemyIds;
   const viewerTeam = record.mode === "pvp" && record.combat.status === "active" && you
     ? record.combat.combatants.find((unit) => unit.ownerId === you)?.team

@@ -11,11 +11,14 @@ export interface DurationMetamagic {
 /** Curated fixed/personal ranges; unreviewed spells fail closed for Persistent Spell. */
 const PERSISTENT_RANGES = new Set([
   "divine-favor", "divine-power", "shield", "bless", "prayer", "recitation", "righteous-wrath-of-the-faithful",
-  "vigor-mass-lesser", "antimagic-field",
+  "vigor-mass-lesser", "vigorous-circle", "antimagic-field",
   // P1A: apenas alcance estritamente Pessoal (Toque/Curto/Pessoal-ou-Toque falham fechados).
   "righteous-might", "longstrider",
   // P2: apenas alcance estritamente Pessoal (Pessoal-ou-Toque como Invisibilidade falha fechado; Piscar é Pessoal 1 rod/NC).
   "blink",
+  // P6-DEFESA: Escudo Entrópico é estritamente alcance Pessoal (1 min/NC).
+  "entropic-shield",
+  "find-traps",
 ]);
 
 export function metamagicCost(feat: DurationMetamagicFeat): number {
@@ -30,8 +33,16 @@ export function validateDurationMetamagic(feats: readonly string[], spellId: str
   if (!["extend-spell", "persistent-spell"].includes(featId) || !feats.includes(featId)) return "Talento metamágico não possuído";
   if (featId === "persistent-spell" && !feats.includes("extend-spell")) return "Exige Estender Magia";
   const effect = getSpellEffect(spellId);
-  if (effect?.kind !== "buff" || (!effect.fixedRounds && !effect.roundsPerCl && !effect.baseRoundsPlusPerCl)) return "A duração dessa magia não está homologada";
-  if (effect.featherFall || effect.p2Mechanic === "obscuring-mist") return "A duração ou natureza dessa magia não está homologada para metamagia";
+  const extendableControl = effect?.kind === "control" && (effect.p6ControlMechanic === "crushing-despair" || spellId === "hold-animal" || spellId === "hideous-laughter");
+  if (
+    !((spellId === "ray-of-exhaustion" || spellId==="touch-of-idiocy") && featId === "extend-spell") && !extendableControl &&
+    (effect?.kind !== "buff" || (!effect.fixedRounds && !effect.roundsPerCl && !effect.baseRoundsPlusPerCl))
+  ) {
+    return "A duração dessa magia não está homologada";
+  }
+  if (effect?.kind === "buff" && (effect.featherFall || effect.p2Mechanic === "obscuring-mist")) {
+    return "A duração ou natureza dessa magia não está homologada para metamagia";
+  }
   if (featId === "persistent-spell" && !PERSISTENT_RANGES.has(spellId)) return "Magia Persistente exige alcance pessoal ou fixo";
   return null;
 }
@@ -77,14 +88,23 @@ const SCENE_BUFFS = new Set([
   "longstrider", "death-ward", "freedom-of-movement", "spell-immunity",
   // Lote P1B: Resistência à Magia (1 ação padrão, 1 min/NC, toque, buff divino puro).
   "spell-resistance",
+  // Lote P6-BUFFS: 6 buffs divinos seguros (arcanas puras, cone ofensivo e concentração ficam fora).
+  "bears-endurance-mass", "bulls-strength-mass", "cats-grace-mass",
+  "eagles-splendor-mass", "owls-wisdom-mass", "virtue",
+  // Lote P6-DEFESA: 9 abjurações divinas seguras para exploração (modo outward; sem custo em PO).
+  "entropic-shield", "protection-from-chaos", "protection-from-good", "protection-from-law",
+  "magic-circle-against-chaos", "magic-circle-against-good", "magic-circle-against-law",
+  "spell-immunity-greater", "mind-blank",
+  // P8: pessoal, bônus somente em Procurar armadilhas com contexto explícito do Mestre.
+  "find-traps",
 ]);
 
-export function validateSceneBuffEntry(actor: Combatant, entry: CombatPreparedSpellEntry | undefined): string | null {
+export function validateSceneBuffEntry(actor: Combatant, entry: CombatPreparedSpellEntry | undefined, surface: "story" | "gm" = "gm"): string | null {
   const blocked = entry && spellMandatoryResourceBlockReason(entry.spellId);
   if (blocked) return blocked;
   if (!entry || entry.spent || !entry.executable || entry.viaAnyspell) return "Preparo de magia indisponível";
   const progression = actor.casterProgressions?.find(p => p.listId === entry.progressionId);
   if (progression?.caster !== "divine" || progression.casting !== "prepared") return "Pré-buff exige preparo divino";
-  if (!SCENE_BUFFS.has(entry.spellId) || getSpellEffect(entry.spellId)?.kind !== "buff") return "Magia ainda não homologada para pré-buff em exploração";
+  if ((!SCENE_BUFFS.has(entry.spellId) && !(surface === "story" && entry.spellId === "find-traps")) || getSpellEffect(entry.spellId)?.kind !== "buff") return "Magia ainda não homologada para pré-buff em exploração";
   return null;
 }

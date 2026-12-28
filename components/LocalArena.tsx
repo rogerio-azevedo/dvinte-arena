@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { ArenaClient } from "./ArenaClient";
+import { createLocalRoundContext,continueLocalRoundContext,restoreLocalRoundContext,stripLocalRoundContext,LOCAL_ROUND_ITEM_JOURNAL } from "@/lib/game/local-round-items";
+import { startLocalAlignWeaponPilot,restoreLocalAlignWeaponPilot,commitLocalEquipmentPilots,stripLocalAlignWeaponPilot,LOCAL_ALIGN_WEAPON_JOURNAL } from "@/lib/game/local-align-weapon";
 import { CharacterAvatar } from "./CharacterAvatar";
 import {
   AnyspellDomainSlotCard,
@@ -23,7 +25,7 @@ import {
   refreshCharacters,
   subscribeCharacters,
 } from "@/lib/client/characters";
-import type { EquipmentCommand } from "@/lib/client/equipment";
+import type { ExtendedEquipmentCommand } from "@/lib/client/equipment";
 import { stepMonsterAction } from "@/lib/ai/tactics";
 import { DIFFICULTIES } from "@/lib/campaign/adaptive";
 import { defaultPilotParty } from "@/lib/campaign/party";
@@ -48,14 +50,65 @@ import {
 } from "@/lib/game/arena-session";
 import { hasBlockingPendingRolls } from "@/lib/rules/interactive-rolls";
 import { mergeTally, tallyDamage, type DamageTally } from "@/lib/game/damage-meter";
-import { equipItem, unequipItem } from "@/lib/game/inventory";
+import { applyInventoryEquipmentCommand } from "@/lib/game/inventory";
 import { rollLoot } from "@/lib/game/loot";
 import { formatClassSummaryPt } from "@/lib/game/multiclass";
 import { MAX_PARTY_SIZE, MAX_STAGE, mergeProgress, partyXpGain } from "@/lib/game/progression";
+import {
+  parseArmorOfDragonshapeItemId,
+  sanitizeDragonshapeChargeLedger,
+  type DragonshapePersistenceCapabilities,
+} from "@/lib/rules/armor-dragonshape";
 import { currentActor } from "@/lib/rules/combat/engine";
 import type { AnimalCompanionRecord } from "@/lib/rules/companions";
 import { canAct } from "@/lib/rules/conditions";
 import type { AiDifficulty, CharacterBuild, CombatAction, CombatState, StageReward } from "@/lib/rules/types";
+
+const LOCAL_ARENA_DRAGONSHAPE_PERSISTENCE: DragonshapePersistenceCapabilities = {
+  context: "arena-sandbox",
+  persistsInstanceDailyLedger: true,
+  hasAuthoritativeGameClock: true,
+  hasAuthoritativeRestEpoch: true,
+  enforcesRevisionCas: false,
+  writesGlobalEconomy: false,
+  isIsolatedSandbox: true,
+};
+
+function applyLocalDragonshapeTrainingFamiliarity(
+  party: CharacterBuild[],
+  confirmForArmorColor: boolean,
+): CharacterBuild[] {
+  if (!confirmForArmorColor) return party;
+  return party.map((build) => {
+    const color = parseArmorOfDragonshapeItemId(build.armorId);
+    if (!color) return build;
+    const existing = build.familiarDragonColors ?? [];
+    if (existing.includes(color)) return build;
+    return {
+      ...build,
+      familiarDragonColors: [...existing, color],
+    };
+  });
+}
+
+function carryDragonshapeChargesToBuilds(
+  targetBuilds: CharacterBuild[],
+  liveCombat: CombatState | null,
+): CharacterBuild[] {
+  if (!liveCombat) return targetBuilds;
+  return targetBuilds.map((build) => {
+    const unit = liveCombat.combatants.find((c) => c.id === build.id);
+    const merged = sanitizeDragonshapeChargeLedger({
+      ...(build.armorDragonshapeCharges ?? {}),
+      ...(unit?.armorDragonshapeCharges ?? {}),
+    });
+    if (Object.keys(merged).length === 0) return build;
+    return {
+      ...build,
+      armorDragonshapeCharges: merged,
+    };
+  });
+}
 
 const LOCAL_ARENA_SESSION_KEY = "dvinte.localArena.activeRun.v1";
 
@@ -84,6 +137,27 @@ function monstersActing(combat: CombatState | null): boolean {
   if (combat.initiative.length === 0) return false;
   const actor = currentActor(combat);
   return actor.team === "monsters" && canAct(actor);
+}
+
+type LocalRoundMode = "new-isolated" | "carry-isolated" | "disabled";
+function trainingRoundContext(mode:LocalRoundMode,party:CharacterBuild[],previous:CombatState|null){
+  if(mode==="disabled"||typeof window==="undefined")return undefined;
+  try {
+    const storage=window.sessionStorage;
+    const encounterId=window.crypto.randomUUID();
+    return mode==="new-isolated"
+      ? createLocalRoundContext(party,storage,window.crypto.randomUUID(),encounterId)
+      : continueLocalRoundContext(previous?.roundItemContext,storage,encounterId);
+  } catch {return undefined;}
+}
+function commitLocalCombat(previous:CombatState,next:CombatState):CombatState{
+  try {
+    return commitLocalEquipmentPilots(previous,next,window.sessionStorage);
+  } catch {return stripLocalAlignWeaponPilot(stripLocalRoundContext(previous));}
+}
+function startIsolatedAlignPilot(state:CombatState,builds:CharacterBuild[],newRun:boolean){
+  if(!newRun)return state;
+  try{return startLocalAlignWeaponPilot(state,builds,window.sessionStorage,window.crypto.randomUUID());}catch{return state;}
 }
 
 function nextCombatSeed(): number {
@@ -131,6 +205,7 @@ export function LocalArena() {
   const [labDifficulty, setLabDifficulty] = useState<AiDifficulty>("heroic");
   const [fallImpactEnabled, setFallImpactEnabled] = useState(false);
   const [tacticalMode, setTacticalMode] = useState(false);
+  const [dragonshapeLocalFamiliarity, setDragonshapeLocalFamiliarity] = useState(false);
   const [trainingSetupOpen, setTrainingSetupOpen] = useState(false);
   const [trainingDemoAccepted, setTrainingDemoAccepted] = useState(false);
   const [scenarioId, setScenarioId] = useState<TacticalScenarioId | null>(null);
@@ -161,7 +236,8 @@ export function LocalArena() {
         if (raw) {
           const parsed = JSON.parse(raw) as PersistedLocalArenaRun;
           if (parsed?.combat && parsed.combat.status === "active" && Array.isArray(parsed.builds)) {
-            const exp = expireArenaPendingRolls(parsed.combat, currentTimestampMs());
+            const restored=restoreLocalAlignWeaponPilot(restoreLocalRoundContext(parsed.combat,window.sessionStorage,Boolean(parsed.runIsSandbox||parsed.tacticalMode)),window.sessionStorage,Boolean(parsed.runIsSandbox||parsed.tacticalMode));
+            const exp = expireArenaPendingRolls(restored, currentTimestampMs());
             setBuilds(parsed.builds);
             setCompanions(parsed.companions ?? []);
             setStage(parsed.stage ?? 1);
@@ -171,7 +247,7 @@ export function LocalArena() {
             setScenarioId(parsed.scenarioId ?? null);
             setRunIsSandbox(Boolean(parsed.runIsSandbox));
             setActiveSandboxRefs(parsed.activeSandboxRefs ?? []);
-            setCombat(exp.changed ? exp.combat : parsed.combat);
+            setCombat(exp.changed ? commitLocalCombat(restored,exp.combat) : restored);
           }
         }
       } catch {
@@ -329,6 +405,8 @@ export function LocalArena() {
     if (typeof window !== "undefined") {
       try {
         window.sessionStorage.removeItem(LOCAL_ARENA_SESSION_KEY);
+        window.sessionStorage.removeItem(LOCAL_ROUND_ITEM_JOURNAL);
+        window.sessionStorage.removeItem(LOCAL_ALIGN_WEAPON_JOURNAL);
       } catch {
         // ignore
       }
@@ -363,10 +441,15 @@ export function LocalArena() {
     nextStage = 1,
     party = builds,
     partyCompanions: AnimalCompanionRecord[] = companions,
+    roundMode:LocalRoundMode="disabled",
   ) {
     const seed = nextCombatSeed();
+    const preparedParty = applyLocalDragonshapeTrainingFamiliarity(
+      party,
+      dragonshapeLocalFamiliarity,
+    );
     const started = startArenaCombat({
-      builds: party,
+      builds: preparedParty,
       companions: partyCompanions,
       stage: nextStage,
       seed,
@@ -376,6 +459,9 @@ export function LocalArena() {
         defaultTimeoutMs: 10_000,
         nowMs: currentTimestampMs(),
       },
+      dragonshapePersistence: LOCAL_ARENA_DRAGONSHAPE_PERSISTENCE,
+      dragonshapeClock: { restEpoch: 1, day: 1, elapsedSeconds: 0 },
+      roundItemContext:trainingRoundContext(roundMode,preparedParty,combat),
     });
     setStage(nextStage);
     setTitle(started.title);
@@ -386,7 +472,7 @@ export function LocalArena() {
     setScenarioId(null);
     claimed.current = null;
     resetPresentation();
-    setCombat(started.combat);
+    setCombat(startIsolatedAlignPilot(started.combat,preparedParty,roundMode==="new-isolated"));
   }
 
   async function begin() {
@@ -398,7 +484,7 @@ export function LocalArena() {
         setBuilds(activePreloadedSandbox.builds);
         setCompanions(activePreloadedSandbox.companions);
         setDamageHistory({});
-        start(1, activePreloadedSandbox.builds, activePreloadedSandbox.companions);
+        start(1, activePreloadedSandbox.builds, activePreloadedSandbox.companions,"new-isolated");
         return;
       }
       setLoadingSandbox(true);
@@ -411,7 +497,7 @@ export function LocalArena() {
         setBuilds(snapshot.builds);
         setCompanions(snapCompanions);
         setDamageHistory({});
-        start(1, snapshot.builds, snapCompanions);
+        start(1, snapshot.builds, snapCompanions,"new-isolated");
       } catch (err) {
         setError(
           err instanceof Error
@@ -523,9 +609,13 @@ export function LocalArena() {
       ? ((combat?.seed ?? 0) + 1) % 100000
       : 4201 + TACTICAL_SCENARIOS.findIndex((s) => s.id === targetScenarioId) * 17;
     try {
+      const preparedParty = applyLocalDragonshapeTrainingFamiliarity(
+        party,
+        dragonshapeLocalFamiliarity,
+      );
       const started = startTacticalScenarioCombat({
         scenarioId: targetScenarioId,
-        builds: party,
+        builds: preparedParty,
         companions: partyCompanions,
         seed,
         difficulty: labDifficulty,
@@ -536,6 +626,9 @@ export function LocalArena() {
           defaultTimeoutMs: 10_000,
           nowMs: currentTimestampMs(),
         },
+        dragonshapePersistence: LOCAL_ARENA_DRAGONSHAPE_PERSISTENCE,
+        dragonshapeClock: { restEpoch: 1, day: 1, elapsedSeconds: 0 },
+        roundItemContext:trainingRoundContext(retryParty?"carry-isolated":"new-isolated",preparedParty,combat),
       });
       setRunIsSandbox(nextSandbox);
       setBuilds(party);
@@ -550,7 +643,7 @@ export function LocalArena() {
       setScenarioId(targetScenarioId);
       claimed.current = null;
       resetPresentation();
-      setCombat(started.combat);
+      setCombat(startIsolatedAlignPilot(started.combat,preparedParty,!retryParty));
     } catch (err) {
       setError(
         err instanceof Error
@@ -574,7 +667,7 @@ export function LocalArena() {
         if (scenarioId) {
           await startTactical(scenarioId, fresh.builds, freshCompanions);
         } else {
-          start(1, fresh.builds, freshCompanions);
+          start(1, fresh.builds, freshCompanions,"carry-isolated");
         }
       } catch (err) {
         setError(
@@ -604,12 +697,12 @@ export function LocalArena() {
       action.type === "resolve-rolls-batch";
     if (busy && !reacting) return;
     try {
-      setCombat(
+      setCombat(commitLocalCombat(combat,
         applyPlayerAction(combat, action, {
           autoMonsters: false,
           rollResolutionSource: "manual",
           nowMs: Date.now(),
-        }),
+        })),
       );
       setError(null);
     } catch (err) {
@@ -621,22 +714,22 @@ export function LocalArena() {
     setCombat((current) => {
       if (!current) return current;
       const expired = expireArenaPendingRolls(current, Date.now());
-      return expired.changed ? expired.combat : current;
+      return expired.changed ? commitLocalCombat(current,expired.combat) : current;
     });
   }
 
   async function handleLocalSandboxEquipment(
     buildId: string,
-    command: EquipmentCommand,
+    command: ExtendedEquipmentCommand,
   ): Promise<CharacterBuild> {
     const current = builds.find((b) => b.id === buildId);
     if (!current) {
       throw new Error("Instância não encontrada.");
     }
-    const result =
-      command.action === "equip"
-        ? equipItem(current, command.itemId, command.slot)
-        : unequipItem(current, command.slot);
+    if (combat?.status === "active") throw new Error("Ajuste de equipamento só é permitido entre etapas.");
+    const result = applyInventoryEquipmentCommand(current, command, {
+      isTransformed: Boolean(combat?.combatants.find((actor) => actor.id === buildId)?.activeTransformation),
+    });
     if (!result.ok) throw new Error(result.error);
     const next = { ...result.build, id: current.id, ownerId: current.ownerId };
     setBuilds((list) => list.map((item) => (item.id === buildId ? next : item)));
@@ -649,7 +742,7 @@ export function LocalArena() {
     const timer = window.setTimeout(() => {
       setCombat((current) =>
         current === combat && monstersActing(current)
-          ? stepMonsterAction(current, { aooMode: "prompt" })
+          ? commitLocalCombat(current,stepMonsterAction(current, { aooMode: "prompt" }))
           : current,
       );
     }, delay);
@@ -680,6 +773,10 @@ export function LocalArena() {
           const loot = rollLoot({ build, stage, seed, index });
           items[build.id] = loot;
           const unit = combat.combatants.find((c) => c.id === build.id);
+          const carriedCharges = sanitizeDragonshapeChargeLedger({
+            ...(build.armorDragonshapeCharges ?? {}),
+            ...(unit?.armorDragonshapeCharges ?? {}),
+          });
           return {
             ...mergeProgress(
               build,
@@ -688,6 +785,9 @@ export function LocalArena() {
               unit?.usedItems ?? [],
               unit?.usedItemInstances ?? [],
             ),
+            ...(Object.keys(carriedCharges).length > 0
+              ? { armorDragonshapeCharges: carriedCharges }
+              : {}),
             id: build.id,
             ownerId: build.ownerId,
           };
@@ -722,7 +822,7 @@ export function LocalArena() {
         return;
       }
       applied = true;
-      setBuilds(body.builds);
+      setBuilds(carryDragonshapeChargesToBuilds(body.builds, combat));
       setReward(body.reward);
       await refreshCharacters();
     })();
@@ -744,7 +844,7 @@ export function LocalArena() {
         ),
       ),
     );
-    start(stage + 1, builds, companions);
+    start(stage + 1, carryDragonshapeChargesToBuilds(builds, combat), companions,runIsSandbox?"carry-isolated":"disabled");
   }
 
   if (!combat && trainingSetupOpen) {
@@ -1029,6 +1129,33 @@ export function LocalArena() {
                 </div>
               );
             })}
+          </section>
+        )}
+
+        {(selectionIsSandbox
+          ? (activePreloadedSandbox?.builds ?? [])
+          : selectedAccountBuildsForPrep
+        ).some((b) => Boolean(parseArmorOfDragonshapeItemId(b.armorId))) && (
+          <section
+            data-testid="local-arena-dragonshape-panel"
+            className="mt-5 rounded-2xl border border-orange-500/40 bg-orange-950/25 p-4 text-orange-100"
+          >
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-orange-300">
+              Armadura da Forma Dracônica — Regras conservadoras (Arena Local)
+            </h2>
+            <p className="mt-1 text-xs text-orange-100/85">
+              1/dia por instância (7h, sem gastar Forma Selvagem), DV ≤ nível de Druida, cura inicial 0, resistência 5 (Ext) suprimida se fundida, sem sopro e sem Multiforme. A carga gasta persiste no snapshot/reload da Arena Local e nunca altera fichas globais.
+            </p>
+            <label className="mt-3 flex cursor-pointer items-center gap-2.5 text-xs text-orange-100">
+              <input
+                type="checkbox"
+                checked={dragonshapeLocalFamiliarity}
+                onChange={(e) => setDragonshapeLocalFamiliarity(e.target.checked)}
+              />
+              <span>
+                Confirmar familiaridade dracônica para a cor da armadura neste treino local (padrão desmarcado = exige familiaridade registrada na ficha)
+              </span>
+            </label>
           </section>
         )}
 

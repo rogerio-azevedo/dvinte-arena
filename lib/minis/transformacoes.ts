@@ -30,11 +30,13 @@ function shape(
         "claw-right": "Attack",
         "claw-left": "Claw_Left",
         bite: "Bite",
-        ...(troll ? { rend: "Rend" } : { tail: "Tail", rake: "Rake" }),
+        ...(troll ? (id === "war-troll" ? {} : { rend: "Rend" }) : { tail: "Tail", rake: "Rake" }),
       },
     },
     impactCueMs: troll ? 570 : 380,
-    notes: troll
+    notes: id === "war-troll"
+      ? "Troll de Guerra original, pele oliva, ombreiras decorativas e mãos livres."
+      : troll
       ? "Modelo de transformação independente do Troll das Ruínas."
       : "Modelo bípede com garras, mordida, cauda e rasgo. Sem efeitos de regras.",
   };
@@ -43,4 +45,5 @@ export const TRANSFORMATION_TOKENS = [
   shape("fleshraker", "Fleshraker", 0.88),
   shape("fleshraker-dino", "Dino Sauro", 0.83),
   shape("cave-troll", "Troll das Cavernas", 1.69, true),
+  shape("war-troll", "Troll de Guerra", 1.83, true),
 ];

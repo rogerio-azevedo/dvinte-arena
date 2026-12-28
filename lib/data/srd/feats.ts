@@ -12,6 +12,7 @@ export interface FeatPrereq {
   skillRanks?: { id: string; ranks: number };
   turnUndead?: boolean;
   wildShape?: boolean;
+  animalCompanion?: boolean;
   anyMetamagicFeat?: boolean;
 }
 
@@ -165,6 +166,14 @@ export const FEATS: FeatDef[] = [
     summary: "Gasta tentativas de expulsar/fascinar mortos-vivos para aplicar um talento metamágico escolhido em magias divinas sem elevar o círculo.",
     effect: "sheet",
     prereq: { turnUndead: true, anyMetamagicFeat: true },
+  },
+  {
+    id: "natural-bond",
+    name: "Vínculo Natural",
+    aliases: ["Natural Bond"],
+    summary: "+3 no nível efetivo de Druida para o companheiro animal (limitado ao nível total do personagem).",
+    effect: "arena",
+    prereq: { animalCompanion: true },
   },
 ];
 

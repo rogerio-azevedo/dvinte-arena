@@ -967,7 +967,7 @@ describe("Anyspell — conjuração em combate: CD/SAB, NC divino, ASF, DMM, gas
   });
 });
 
-test.each([50, 25])("Ramza sintético: Anyspell Maior prepara Metamorfose e Troll das Cavernas com ASF %i%% e slot exato", (asfPercent) => {
+test.each([[50, "cave-troll", 29, 11], [25, "cave-troll", 29, 11], [50, "war-troll", 31, 14], [25, "war-troll", 31, 14]] as const)("Ramza sintético: Anyspell Maior e Metamorfose com ASF %i%% em %s e slot exato", (asfPercent, formId, str, naturalArmor) => {
   const build = makeRamzaInspiredCleric13(asfPercent === 25 ? { armorId: "breastplate", shieldId: null } : {});
   const bought = buyArcaneScroll(build, "polymorph", 4, "buy-polymorph-fixture");
   const reject = prepareAnyspellOnBuild(bought.build, { domainSlotCircle: 3, spellId: "polymorph", sourceKind: "scroll", sourceInstanceId: bought.instanceId });
@@ -985,10 +985,10 @@ test.each([50, 25])("Ramza sintético: Anyspell Maior prepara Metamorfose e Trol
   for (let seed = 1; seed <= 40 && (!fail || !pass); seed++) {
     const hero = combatantFromBuild(prepped.build, { x: 3, y: 5 });
     expect(hero.arcaneSpellFailurePercent).toBe(asfPercent);
-    let state = startCombat({ seed, party: [hero], monsters: [makeTargetEnemy("orc", 12, 5)], map: OPEN_MAP });
+    let state = startCombat({ seed, party: [hero], monsters: [makeTargetEnemy("orc", 12, 5)], map: OPEN_MAP, ...(formId === "war-troll" && asfPercent === 25 ? { transformationAbilityVersion: "srd-ex-trigger-v1" as const } : {}) });
     state = advanceTo(state, hero.id);
     const legal = getLegalActions(state, hero.id);
-    const action = legal.find((a) => a.type === "transform" && a.formId === "cave-troll" && a.preparedEntryId === exact);
+    const action = legal.find((a) => a.type === "transform" && a.formId === formId && a.preparedEntryId === exact);
     expect(action).toBeDefined();
     expect(legal.some((a) => a.type === "cast" && a.spellId === "polymorph")).toBe(false);
     expect(() => applyAction(state, {...action!, preparedEntryId: undefined})).toThrow(/Metamorfose exige/);
@@ -1004,15 +1004,81 @@ test.each([50, 25])("Ramza sintético: Anyspell Maior prepara Metamorfose e Trol
       expect(transformed.size).toBe("medium");
     } else {
       pass = true;
-      expect(transformed.activeTransformation?.formId).toBe("cave-troll");
+      expect(transformed.activeTransformation?.formId).toBe(formId);
       expect(transformed.activeTransformation?.remainingDurationSeconds).toBe(780);
       expect(transformed.size).toBe("large");
-      expect(transformed.abilities.str).toBe(29);
-      expect(transformed.naturalArmor).toBe(11);
+      expect(transformed.abilities.str).toBe(str);
+      expect(transformed.naturalArmor).toBe(naturalArmor);
       expect(transformed.abilitiesSpec?.some((s) => s.effect.kind === "fast-healing" || s.effect.kind === "regeneration")).toBe(false);
+      if (formId === "war-troll") {
+        expect(transformed.abilities.dex).toBe(16);
+        expect(transformed.abilities.con).toBe(29);
+        expect(transformed.reachFeet).toBe(10);
+        expect(transformed.bab).toBe(hero.bab);
+        expect(transformed.damageReduction ?? 0).toBe(hero.damageReduction ?? 0);
+        expect(transformed.spellResistance ?? 0).toBe(hero.spellResistance ?? 0);
+        const equipment = transformed.attacks.filter((a) => a.kind !== "natural");
+        const original = hero.attacks.filter((a) => a.kind !== "natural");
+        expect(equipment.map(({ id, damage, damageBonus, attackBonus }) => ({ id, damage, damageBonus, attackBonus })))
+          .toEqual(original.map(({ id, damage, damageBonus, attackBonus }) => ({ id, damage, damageBonus, attackBonus: attackBonus - 2 })));
+        expect(transformed.activeTransformation?.extraordinaryAbilityVersion).toBe("srd-ex-trigger-v1");
+        // Máscara curada War Troll Grande: armadura Média funde e escudo fica suspenso; reversão restaura ambos.
+        expect(transformed.armorBonus).toBe(0);
+        expect(transformed.shieldBonus).toBe(0);
+        expect(transformed.arcaneSpellFailurePercent).toBe(0);
+        const nextTurn = advanceTo(applyAction(after, { type: "end-turn", actorId: hero.id }), hero.id);
+        const reverted = applyAction(nextTurn, { type: "revert-form", actorId: hero.id });
+        const restored = reverted.combatants.find((c) => c.id === hero.id)!;
+        expect(restored.armorBonus).toBe(hero.armorBonus);
+        expect(restored.shieldBonus).toBe(hero.shieldBonus);
+        expect(restored.arcaneSpellFailurePercent).toBe(asfPercent);
+      }
     }
     expect(getLegalActions(after, hero.id).some((a) => a.type === "transform" && a.preparedEntryId === exact)).toBe(false);
   }
   expect(fail).toBe(true);
   expect(pass).toBe(true);
+});
+
+test("Metamorfose Dracônica: compra arcana C5, ritual Maior D6, V-only sem ASF e transformação War Troll autoritativa", async () => {
+  const {proposeDraconicPolymorph}=await import("./spells/draconic-polymorph/contract");
+  const build=makeRamzaInspiredCleric13();
+  const bought=buyArcaneScroll(build,"draconic-polymorph",5,"draconic-scroll-fixture");
+  expect(build.goldCp).toBeDefined();
+  expect(bought.build.goldCp).toBe((build.goldCp??0)-112500);
+  expect(bought.build.inventoryInstances?.find(i=>i.instanceId===bought.instanceId)?.itemId).toBe("scroll-arcane-draconic-polymorph-cl9");
+  const input={spellId:"draconic-polymorph",sourceKind:"scroll" as const,sourceInstanceId:bought.instanceId};
+  expect(prepareAnyspellOnBuild(bought.build,{...input,domainSlotCircle:3}).ok).toBe(false);
+  const prepped=prepareAnyspellOnBuild(bought.build,{...input,domainSlotCircle:6});
+  if(!prepped.ok)throw Error(prepped.error);
+  expect(prepped.executable).toBe(true);
+  expect(prepped.preparation).toMatchObject({arcaneCircle:5,domainSlotCircle:6,hasSomaticComponent:false,isArcane:true,dmmEligible:false,casterLevel:13,requiresManualAdjudication:false});
+  expect(prepped.build.inventoryInstances?.find(i=>i.instanceId===bought.instanceId)?.charges).toBe(1);
+  const hero=combatantFromBuild(prepped.build,{x:3,y:5});
+  expect(hero.arcaneSpellFailurePercent).toBe(50);
+  const entry=hero.preparedEntries?.find(e=>e.entryId==="prep:cleric:6:dom:anyspell-greater");
+  if(!entry)throw Error("Domínio 6 não encontrado");
+  expect(entry).toMatchObject({circle:6,domainRestricted:true,spellId:"draconic-polymorph",spent:false,executable:true});
+  const form={speciesId:"war-troll",racialHitDice:12,averagePhysical:{str:31,dex:16,con:29},polymorphEligibilityVerified:true};
+  const proposal={casterId:hero.id,targetId:hero.id,casterHitDice:13,casterLevel:13,entry,form};
+  expect(proposeDraconicPolymorph(proposal)).toMatchObject({physicalScores:{str:39,dex:16,con:31},durationRounds:130,durationSeconds:780,replacesPolymorph:true,grantsExtraordinaryQualities:false});
+  expect(proposeDraconicPolymorph({...proposal,casterHitDice:11})).toBeNull();
+  expect(proposeDraconicPolymorph({...proposal,casterHitDice:25,form:{...form,racialHitDice:21}})).toBeNull();
+  expect(proposeDraconicPolymorph({...proposal,targetId:"other"})).toBeNull();
+  expect(proposeDraconicPolymorph({...proposal,entry:{...entry,spent:true}})).toBeNull();
+  expect(proposeDraconicPolymorph({...proposal,entry:{...entry,viaAnyspell:undefined}})).toBeNull();
+  expect(proposeDraconicPolymorph({...proposal,form:{...form,polymorphEligibilityVerified:false}})).toBeNull();
+  let state=startCombat({seed:16,party:[hero],monsters:[makeTargetEnemy("orc",12,5)],map:OPEN_MAP});
+  state=advanceTo(state,hero.id);
+  const legal=getLegalActions(state,hero.id);
+  expect(legal.some(a=>a.type==="cast"&&a.spellId==="draconic-polymorph")).toBe(false);
+  const draconicAction=legal.find(a=>a.type==="transform"&&a.transformationSource==="draconic-polymorph"&&a.formId==="war-troll"&&a.preparedEntryId===entry.entryId);
+  expect(draconicAction).toBeDefined();
+  const after=applyAction(state,draconicAction!);
+  expect(after.log.some(e=>e.tag==="asf")).toBe(false);
+  const transformed=after.combatants.find(c=>c.id===hero.id)!;
+  expect(transformed.activeTransformation).toMatchObject({sourceKind:"draconic-polymorph",formId:"war-troll",remainingDurationSeconds:780,dispellable:true});
+  expect(transformed.abilities).toMatchObject({str:39,dex:16,con:31});
+  expect(transformed.naturalArmor).toBe(14);
+  expect(transformed.preparedEntries?.find(e=>e.entryId===entry.entryId)?.spent).toBe(true);
 });

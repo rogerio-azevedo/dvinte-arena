@@ -42,11 +42,22 @@ export interface PostCombatInteractableSpec {
   label: string;
   description: string;
   kind: PostCombatInteractableKind;
+  appearance?: "chest";
   position: Position;
   visibility: "visible" | "hidden";
   searchDc?: number;
   unlockCheck?: PostCombatUnlockCheck;
   reward: PostCombatReward;
+}
+
+export function postCombatInteractableAppearance(
+  item: PostCombatInteractableSpec,
+): PostCombatInteractableKind {
+  return item.appearance ?? item.kind;
+}
+
+export function postCombatInteractableLabel(item: PostCombatInteractableSpec): string {
+  return postCombatInteractableAppearance(item) === "chest" ? "Baú de recompensa" : item.label;
 }
 
 export interface PostCombatCueSpec {
@@ -671,6 +682,7 @@ export const POST_COMBAT_CATALOG: Record<string, PostCombatExplorationSpec> = {
         label: "Cofre preso às correntes",
         description: "Uma arca de ferro escondida no nicho escuro sob a abóbada leste.",
         kind: "secret",
+        appearance: "chest",
         position: { x: 16, y: 6 },
         visibility: "hidden",
         searchDc: 13,
@@ -1857,8 +1869,8 @@ export function buildPostCombatMarkers(
       id: item.id,
       x: item.position.x,
       y: item.position.y,
-      kind: item.kind,
-      label: item.label,
+      kind: postCombatInteractableAppearance(item),
+      label: postCombatInteractableLabel(item),
       looted: looted.has(item.id),
     }));
 }

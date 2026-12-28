@@ -1,3 +1,4 @@
+import { WAR_TROLL_FORM_AUDIT } from "./war-troll";
 import {
   effectiveAbilityBreakdown,
   type AbilityBreakdownCombatant,
@@ -41,6 +42,7 @@ export type TransformationAbilityRuntimeStatus =
 
 export type HeroAbilityScalingFormula =
   | "none"
+  | "fort-hd-con"
   | "poison-fort-hd-con"
   | "str-size-opposed-trip"
   | "bab-str-size-grapple"
@@ -103,6 +105,10 @@ export const ABILITY_SPEC_KIND_POLICIES: Readonly<Record<AbilitySpecEffectKind, 
     allowInGmAdjudicated: true,
     phaseBNotePt:
       "Motor aplica dano inicial pós-acerto com CD derivada de DV e CON do herói; Fase B adiciona dano secundário após 1 minuto (10 rodadas) e UI de CD derivada.",
+  },
+  "leaping-pounce": {
+    defaultOrigin:"ex-special-attack",allowInStandardTransformation:true,allowInGmAdjudicated:true,
+    phaseBNotePt:"MM III p.40: somente Fleshraker; carga legal + único rake, cadeia trip/grapple/pin ainda manual.",
   },
   pounce: {
     defaultOrigin: "ex-special-attack",
@@ -228,15 +234,22 @@ export const SPEC_ORIGIN_OVERRIDES: Readonly<Record<string, DndAbilityOrigin>> =
   "mummy-despair": "supernatural",
   "cube-paralysis": "ex-special-attack",
   "ghoul-paralysis": "ex-special-attack",
+  "war-troll-dazing-blow": "ex-special-attack",
 };
+
+/**
+ * Specs `save-effect` extraordinários explicitamente verificados e liberados para
+ * Metamorfose (com CD recalculada no gatilho por DV + atributo efetivo e P3 interativo).
+ */
+export const ALLOWLISTED_EX_SAVE_EFFECT_SPEC_IDS: ReadonlySet<string> = new Set([
+  "war-troll-dazing-blow",
+]);
 
 /**
  * Specs cuja regra individual depende de confirmação de livro ausente em `livros/` (ex.: MM III)
  * e que não devem ser promovidos ou ativados automaticamente além do que já está confirmado.
  */
 export const PENDING_SOURCE_BLOCKED_SPEC_IDS: ReadonlySet<string> = new Set([
-  "fleshraker-leaping-pounce",
-  "fleshraker-rake",
   "cave-troll-dazing-blow",
   "cave-troll-rend",
   "cave-troll-pounce",
@@ -351,7 +364,7 @@ export function classifyMonsterAbilitySpec(
     };
   }
 
-  if (!policy.allowInStandardTransformation) {
+  if (!policy.allowInStandardTransformation && !ALLOWLISTED_EX_SAVE_EFFECT_SPEC_IDS.has(spec.id)) {
     return {
       known: true,
       origin,
@@ -663,6 +676,8 @@ export function scaleTransformedAbilitySpecForHero(
   const cloned = structuredClone(spec);
   if (cloned.effect.kind === "poison") {
     cloned.effect.saveDc = computeHeroPoisonSaveDc(ctx.actorHd, ctx.effectiveCon);
+  } else if (cloned.effect.kind === "save-effect" && cloned.id === "war-troll-dazing-blow") {
+    cloned.effect.saveDc = computeHeroPoisonSaveDc(ctx.actorHd, ctx.effectiveCon);
   } else if (cloned.effect.kind === "rend") {
     const rule = REND_SCALING_BY_MONSTER[monsterId] ?? REND_SCALING_BY_SPEC_ID[cloned.id];
     if (rule) {
@@ -889,6 +904,32 @@ export function resolveTransformedAbilitySpecAtTrigger(
       provenance: {
         ...baseProvenance,
         formulaKey: "poison-fort-hd-con",
+        formulaTextPt: `Fort CD ${saveDc} = 10 + floor(${metrics.hd} DV / 2) [${hdHalf}] + ${conText}`,
+        keyAbility: "con",
+        keyAbilityBaseScore: metrics.conBreakdown.baseScore,
+        keyAbilityEffectiveScore: metrics.effectiveCon,
+        keyAbilityModifier: metrics.conModifier,
+        abilityContributions: metrics.conBreakdown.contributions,
+      },
+    };
+  }
+
+  if (resolvedSpec.effect.kind === "save-effect" && resolvedSpec.id === "war-troll-dazing-blow") {
+    const hdHalf = Math.floor(metrics.hd / 2);
+    const saveDc = 10 + hdHalf + metrics.conModifier;
+    const prevDc = spec.effect.saveDc;
+    resolvedSpec.effect.saveDc = saveDc;
+    const conText =
+      metrics.effectiveCon === null
+        ? "sem CON (+0)"
+        : `CON efetiva ${metrics.effectiveCon}, mod ${formatSignedMod(metrics.conModifier)}`;
+    return {
+      resolvedSpec,
+      changedFromStoredSpec: prevDc !== saveDc,
+      saveDc,
+      provenance: {
+        ...baseProvenance,
+        formulaKey: "fort-hd-con",
         formulaTextPt: `Fort CD ${saveDc} = 10 + floor(${metrics.hd} DV / 2) [${hdHalf}] + ${conText}`,
         keyAbility: "con",
         keyAbilityBaseScore: metrics.conBreakdown.baseScore,
@@ -1365,6 +1406,7 @@ export interface TransformationFormInventoryEntry {
 }
 
 export const TRANSFORMATION_FORM_INVENTORY: readonly TransformationFormInventoryEntry[] = [
+  WAR_TROLL_FORM_AUDIT,
   // ==================== CANÍDEOS & DERRUBAR ====================
   {
     canonicalId: "wolf",
@@ -2059,7 +2101,7 @@ export const TRANSFORMATION_FORM_INVENTORY: readonly TransformationFormInventory
     wildShapeMinDruidLevel: 5,
     polymorphMinCasterLevel: 7,
     canonicalAttackIds: ["claw-left", "claw-right", "bite", "tail"],
-    sourceRef: "Monster Manual III pp. 40-41 (livro ausente em livros/; veneno confirmado no contrato do projeto)",
+    sourceRef: "Monster Manual III pp. 40–41 (fotografias primárias fornecidas pelo Mestre em 27/12; não armazenadas no repo)",
     sourceAvailableLocally: false,
     abilities: [
       {
@@ -2078,41 +2120,42 @@ export const TRANSFORMATION_FORM_INVENTORY: readonly TransformationFormInventory
         runtimeStatus: "executable-confirmed",
         sourceRef: "MM III p. 40 (anotado no catálogo) + MM 3.5 p. 317 (fórmula de CD)",
         sourceAvailableLocally: false,
-        gapNotePt: "Dano secundário após 1 minuto (10 rodadas) pendente da Fase B; verificar texto literal de dano secundário na conferência MM III.",
+        gapNotePt: "Dano secundário após 1 minuto (10 rodadas) pendente da Fase B; fonte confirmada: 1d6 DES após 1 minuto; ledger secundário ainda pendente.",
       },
       {
         id: "fleshraker-leaping-pounce",
         namePt: "Bote Saltador / Leaping Pounce (Ext)",
         origin: "ex-special-attack",
+        specId: "fleshraker-leaping-pounce",
         mechanicKind: "leaping-pounce",
-        triggerPt: "Pendente de fonte MM III pp. 40-41 (requer percurso de investida/salto, sequência exata de ataques/derrubar/imobilizar/agarrar e limites de alvo)",
+        triggerPt: "Investida legal: full attack natural e um Rasgar. Acerto e dano contra alvo igual/menor autorizam cadeia trip/grapple/pin (ainda manual).",
         allowedAttackIds: [],
-        limitsPt: "NÃO modelar como simples ataque total gratuito nem habilitar Pounce genérico sem conferência da edição original MM III.",
-        scalingFormula: "pending-source",
-        scalingFormulaPt: "Pendente de fonte MM III pp. 40-41.",
-        grantedByWildShape: false,
-        grantedByPolymorph: false,
-        runtimeStatus: "pending-source",
-        sourceRef: "MM III pp. 40-41 (ausente em livros/)",
+        limitsPt: "Não combinar mordida e cauda contra o mesmo oponente na rodada. Trip sem AoO/contra-trip, grapple/pin dependem de checks; cadeia ainda não automatizada.",
+        scalingFormula: "none",
+        scalingFormulaPt: "Ataques derivados da ficha real e geometria canônica da investida.",
+        grantedByWildShape: true,
+        grantedByPolymorph: true,
+        runtimeStatus: "data-supported-pending-phase-b",
+        sourceRef: "MM III p. 40, fotografia primária fornecida pelo Mestre",
         sourceAvailableLocally: false,
-        gapNotePt: "PENDENTE DE FONTE: MM III não está na pasta livros/. Bloqueado até conferência primária + Fase B.",
+        gapNotePt: "Carga + rake parcial; falta continuação P3 de trip/grapple/pin e dano automático contra alvo pinned.",
       },
       {
         id: "fleshraker-rake",
         namePt: "Rasgar / Rake (Ext)",
         origin: "ex-special-attack",
         mechanicKind: "rake",
-        triggerPt: "Pendente de fonte MM III pp. 40-41 (condições exatas de Bote Saltador/Agarrão e veneno em Rasgar)",
+        triggerPt: "Um Rasgar durante Bote Saltador; dano automático em rodada posterior mediante grapple contra alvo pinned ainda manual.",
         allowedAttackIds: [],
-        limitsPt: "Bloqueado até conferência primária MM III + implementação de `rake` na Fase B.",
-        scalingFormula: "pending-source",
-        scalingFormulaPt: "Pendente de fonte MM III pp. 40-41.",
-        grantedByWildShape: false,
-        grantedByPolymorph: false,
-        runtimeStatus: "pending-source",
-        sourceRef: "MM III pp. 40-41 (ausente em livros/)",
+        limitsPt: "Rasgar isolado não é ataque básico nem injeta veneno; +2 e 1d6+2 na ficha-base.",
+        scalingFormula: "rake-str-0.5x",
+        scalingFormulaPt: "Âncora impressa +2/1d6+2: BBA/FOR/tamanho canônicos e delta de meia FOR.",
+        grantedByWildShape: true,
+        grantedByPolymorph: true,
+        runtimeStatus: "data-supported-pending-phase-b",
+        sourceRef: "MM III p. 40, fotografia primária fornecida pelo Mestre",
         sourceAvailableLocally: false,
-        gapNotePt: "PENDENTE DE FONTE: MM III não está na pasta livros/. Bloqueado até conferência primária + Fase B.",
+        gapNotePt: "Um rake na carga implementado; dano automático subsequente contra alvo pinned ainda não implementado.",
       },
     ],
   },

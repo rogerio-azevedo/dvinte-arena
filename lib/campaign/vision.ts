@@ -1,3 +1,4 @@
+import {isInvisibleInCombat} from "@/lib/rules/spells/invisibility-purge/runtime";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
 import { getEffectiveZoneCells, glitterdustHidePenalty } from "@/lib/rules/spells/p2-rules";
 import { resolveAiVisibleEnemyIds } from "@/lib/ai/tactics";
@@ -5,7 +6,8 @@ import { combatantVisionObserver } from "@/lib/rules/combat-vision";
 import { abilityModifier } from "@/lib/rules/character";
 import { effectiveAbilityScore } from "@/lib/rules/combat/maneuvers";
 import { sanitizeActiveEffectsForViewer } from "@/lib/rules/effective-sheet";
-import { applyAction, currentActor, type ApplyActionOptions } from "@/lib/rules/combat/engine";
+import { applyAction, currentActor, getVisibleFlankingHints, type ApplyActionOptions } from "@/lib/rules/combat/engine";
+import { remapProjectedAttackSequence } from "@/lib/rules/combat/attack-sequence-projection";
 import { projectInteractiveRollsForViewer } from "@/lib/rules/interactive-rolls";
 import { hasCondition, isOutOfFight } from "@/lib/rules/conditions";
 import { keyOf } from "@/lib/rules/grid";
@@ -32,7 +34,6 @@ import {
   extinguishFlamesInSleetStorm,
   getVisionOpaqueWalls,
   hasSpecialSenseToTarget,
-  isCombatantInvisible,
   isTargetPreciselyDetected,
   specialSenseAllowedByOverride,
   mergeVisionGrids,
@@ -277,7 +278,7 @@ function projectStoryPerception(combat: CombatState, vision: SessionVisionState,
     if (c.team === "party") continue;
     const suppressed = visionMagicSuppressedAt(combat, c);
     const target = { position: c.position, size: c.size, elevationFeet: actorElevations.get(c.id),
-      invisible: isCombatantInvisible(c, suppressed) };
+      invisible: isInvisibleInCombat(combat,c) };
     if (!observers.some(observer=>isTargetPreciselyDetected({
       map: combat.map, observer, visualProjection: observerGrids.get(observer.id)!,
       target, gmOverride: vision.gmOverride, stealth: vision.stealthedUnits?.[c.id], spotBonus: spotBonus.get(observer.id),
@@ -308,7 +309,7 @@ export function computeStoryMagicalHiddenIds(
   const hasInvisibleEnemy = combat.combatants.some(
     (c) =>
       c.team !== "party" &&
-      isCombatantInvisible(c, visionMagicSuppressedAt(combat, c)),
+      isInvisibleInCombat(combat,c),
   );
   if (!hasFogZones && !hasInvisibleEnemy) return hiddenIds;
 
@@ -335,7 +336,7 @@ export function computeStoryMagicalHiddenIds(
   for (const c of combat.combatants) {
     if (c.team === "party") continue;
     const suppressed = visionMagicSuppressedAt(combat, c);
-    const inv = isCombatantInvisible(c, suppressed);
+    const inv = isInvisibleInCombat(combat,c);
     if (!inv && !hasFogZones) continue;
     const target = {
       position: c.position,
@@ -446,7 +447,7 @@ export function projectCampaignCombatForViewer(input: {
     });
     if (!stripSecrets) {
       return {
-        combat: { ...combat, combatants: visible },
+        combat: { ...combat, combatants: visible, flankingHints: getVisibleFlankingHints(combat) },
         vision: null,
         hiddenEnemyIds: [],
         currentActorHidden: false,
@@ -463,6 +464,7 @@ export function projectCampaignCombatForViewer(input: {
       combat: {
         ...combat,
         combatants: visible,
+        flankingHints: getVisibleFlankingHints(combat),
         seed: 0,
         rngState: 0,
         actionLog: [],
@@ -529,6 +531,18 @@ export function projectCampaignCombatForViewer(input: {
     ? -1
     : Math.max(0, initiative.findIndex((entry) => entry.id === realCurrentId));
 
+  for (const unit of visibleCombatants) {
+    if (!unit.attackSequence) continue;
+    unit.attackSequence = remapProjectedAttackSequence(
+      unit.attackSequence,
+      combat.initiative,
+      combat.turnIndex,
+      initiative,
+      projectedTurnIndex,
+      currentActorHidden,
+    );
+  }
+
   const safeLog = combat.log
     .map((event, index) => ({ event, seq: event.seq ?? index }))
     .filter(({ event }) => {
@@ -583,6 +597,7 @@ export function projectCampaignCombatForViewer(input: {
     turnIndex: projectedTurnIndex,
     initiative,
     combatants: visibleCombatants,
+    flankingHints: getVisibleFlankingHints(combat, visibleIdSet),
     map: structuredClone(combat.map),
     log: safeLog,
     // Nunca vaza histórico de ações de monstros ocultos em replay/payload

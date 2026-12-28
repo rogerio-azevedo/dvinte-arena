@@ -449,6 +449,22 @@ describe("Slice A — SRD 3.5 maneuverability, costs, angles, reversal, 5-ft ste
     expect(getBestFlightCapability(dragon)?.minForwardFeet).toBe(0);
   });
 
+  it("natural flight retains its base in AMF, suppresses Haste/Slow without dispelling and ignores expired magic",()=>{
+    const bird=makeUnit({id:"bird",flySpeed:30,flyManeuverability:"good",activeEffects:[{id:"long",effectSpecId:"spell:longstrider",appliedRound:1,durationRounds:600,remainingRounds:600,conditions:[],speedBonus:10,speedBonusLandOnly:true},{id:"haste",effectSpecId:"spell:haste",appliedRound:1,remainingRounds:5,conditions:[],speedBonus:30}]});
+    expect(effectiveFlySpeedFeet(bird)).toBe(60);const before=structuredClone(bird.activeEffects);
+    expect(effectiveFlySpeedFeet(bird,{inAntimagic:true})).toBe(30);expect(bird.activeEffects).toEqual(before);
+    expect(effectiveFlySpeedFeet(bird)).toBe(60); // exit AMF while duration remains
+    bird.activeEffects!.find(e=>e.id==="haste")!.remainingRounds=0;
+    expect(effectiveFlySpeedFeet(bird)).toBe(30); // expired Haste, land-only spell still valid
+    bird.activeEffects!.push({id:"slow",effectSpecId:"spell:slow",appliedRound:1,remainingRounds:4,conditions:[],slowed:true});
+    expect(effectiveFlySpeedFeet(bird)).toBe(15);expect(effectiveFlySpeedFeet(bird,{inAntimagic:true})).toBe(30);
+    bird.activeEffects!.find(e=>e.id==="slow")!.remainingRounds=0;expect(effectiveFlySpeedFeet(bird)).toBe(30);
+    bird.activeEffects!.push({id:"expired-fly",effectSpecId:"spell:fly",appliedRound:1,remainingSeconds:0,conditions:[],grantsFlight:FLY_SPELL_CAPABILITY});
+    expect(resolveFlightCapabilities(bird).map(p=>p.capability.sourceKind)).toEqual(["natural"]);
+    const expired=makeUnit({id:"expired",activeEffects:[{id:"fly",effectSpecId:"spell:fly",appliedRound:1,remainingRounds:0,conditions:[],grantsFlight:FLY_SPELL_CAPABILITY}]});
+    expect(resolveFlightCapabilities(expired)).toEqual([]);
+  });
+
   it("enforces SRD maneuverability rules: climb/dive angles, half/full up speed, double down speed, turns, reversal, and between-down-and-up", () => {
     const map = makeFlatMap({ ceilingFeet: 120 });
 

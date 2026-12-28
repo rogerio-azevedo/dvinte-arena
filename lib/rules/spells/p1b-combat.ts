@@ -29,6 +29,7 @@ import { isLivingCureTarget } from "./cleric-cure-conversion";
 import type { SpellEffectFamily } from "./effects";
 import { metamagicDuration } from "./metamagic";
 import { dispelP2ZonesInArea } from "./p2-combat";
+import { downgradeRayExhaustionForLesserRestoration } from "./p7-control/ray-exhaustion-recovery";
 import {
   ABILITY_LABEL_PT,
   ALL_ABILITY_KEYS,
@@ -112,6 +113,11 @@ export function p1bSingleTargetEligibilityError(
   opts: { cureConversion?: boolean } = {},
 ): string | null {
   switch (spell.id) {
+    case "vigorous-circle":
+    case "vigor-mass-lesser":
+    case "vigor-lesser":
+      return target.team === actor.team && !target.hasNoConScore && !hasCondition(target,"petrified") && isLivingCureTarget(target)
+        ? null : `${spell.name} exige criatura viva aliada elegível.`;
     case "cure-light-wounds-mass":
     case "cure-moderate-wounds-mass":
     case "cure-serious-wounds-mass":
@@ -437,11 +443,13 @@ export function resolveP1bRestorationEffect(input: {
 
     // SRD 3.5: também elimina fadiga e reduz exaustão para fadiga.
     if (hasCondition(target, "exhausted")) {
-      removeCondition(target, "exhausted");
-      target.activeEffects = (target.activeEffects ?? []).filter(
-        (e) => !e.conditions.includes("exhausted"),
-      );
-      addCondition(target, "fatigued");
+      if(!downgradeRayExhaustionForLesserRestoration(target)) {
+        removeCondition(target, "exhausted");
+        target.activeEffects = (target.activeEffects ?? []).filter(
+          (e) => !e.conditions.includes("exhausted"),
+        );
+        addCondition(target, "fatigued");
+      }
       summaryParts.push("melhora exaustão para fadiga");
     } else if (hasCondition(target, "fatigued")) {
       removeCondition(target, "fatigued");
@@ -497,6 +505,7 @@ export function resolveP1bRestorationEffect(input: {
     const prevNeg = activeNegativeLevels(target);
     if (prevNeg > 0) {
       target.negativeLevels = 0;
+      target.activeEffects=target.activeEffects?.filter(e=>e.effectSpecId!=="spell:enervation");
       syncNegativeLevelHpShift(target);
       summaryParts.push(`dissipa ${prevNeg} nível(is) negativo(s)`);
     }
@@ -557,6 +566,7 @@ export function resolveP1bRestorationEffect(input: {
     const prevNeg = activeNegativeLevels(target);
     if (prevNeg > 0) {
       target.negativeLevels = 0;
+      target.activeEffects=target.activeEffects?.filter(e=>e.effectSpecId!=="spell:enervation");
       syncNegativeLevelHpShift(target);
       summaryParts.push(`dissipa ${prevNeg} nível(is) negativo(s)`);
     }

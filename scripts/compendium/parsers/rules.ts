@@ -115,6 +115,44 @@ export function getDvinteVariantFeats(): FeatEntry[] {
       specialPt:
         "Pelas regras de Complete Divine (com errata), aplica-se a um talento metamágico específico que você possua e pode ser escolhido novamente para outro talento metamágico.",
     }),
+    FeatEntrySchema.parse({
+      id: "natural-bond",
+      kind: "feat",
+      ruleset: COMPENDIUM_RULESET,
+      rulesVersion: COMPENDIUM_RULES_VERSION,
+      editionScope: "dvinte-variant",
+      namePt: "Vínculo Natural",
+      nameEn: "Natural Bond",
+      aliases: ["natural bond", "vínculo natural"],
+      tags: ["talento", "general", "companheiro-animal", "complete-adventurer", "dvinte-variant"],
+      source: {
+        collection: "Suplemento D&D 3.5 — Complete Adventurer, p. 111 (regras mecânicas em texto próprio)",
+        file: "lib/data/srd/feats.ts",
+        anchor: "natural-bond",
+        commit: SRD_UPSTREAM_SOURCE.pinnedCommit,
+        license: "non-ogl-supplement-mechanics",
+        oglStatus: "mechanics-only-non-ogl",
+      },
+      translation: { status: "reviewed-pt", wave: 1 },
+      summaryPt:
+        "+3 no nível efetivo de Druida para o companheiro animal (limitado ao nível total do personagem).",
+      descriptionPt:
+        "Vínculo Natural (Complete Adventurer, p. 111). Soma +3 ao nível efetivo de Druida exclusivamente para determinar Dados de Vida bônus, armadura natural, bônus de Força/Destreza, truques bônus e habilidades especiais do companheiro animal, sem jamais ultrapassar o nível total de personagem (DV). Pré-requisito: habilidade de classe Companheiro Animal (Druida 1º nível ou Ranger 4º nível).",
+      support: "automated",
+      supportedModes: ["compendium", "sheet", "arena", "story", "mesa"],
+      effectRef: "feat.natural-bond",
+      relatedIds: [],
+      featType: "general",
+      fighterBonus: false,
+      repeatable: false,
+      prerequisitesTextPt:
+        "Habilidade de classe Companheiro Animal (Druida 1º nível ou Ranger 4º nível).",
+      prerequisitesTextEn: "Animal companion class feature.",
+      benefitPt:
+        "Adicione +3 ao seu nível efetivo de Druida para calcular os benefícios de progressão do companheiro animal (DV bônus, armadura natural, FOR/DES, truques bônus e habilidades especiais), limitado ao seu nível total de personagem.",
+      specialPt:
+        "Aplicado após o ajuste de nível da espécie escolhida (ex.: Fleshraker −3 com Druida 8 / Metamorfo 5 sobe de nível efetivo 5 para 8, limitado ao total de 13 níveis). Não pode ser escolhido mais de uma vez e não é concedido gratuitamente.",
+    }),
   ];
 }
 

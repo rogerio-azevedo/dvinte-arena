@@ -17,6 +17,7 @@ const CONDITION_LABEL: Record<string, string> = {
   grappled: "Agarrado",
   sleeping: "Dormindo",
   dazed: "Aturdido",
+  laughing: "Gargalhando",
   fatigued: "Fatigado",
   exhausted: "Exausto",
   raging: "Fúria",

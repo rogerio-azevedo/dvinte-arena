@@ -1,6 +1,13 @@
 "use client";
+import { useFleshrakerAttackChoice, type FleshrakerRequest } from "@/components/arena/FleshrakerAttackChoice";
 import { useNaturalManeuverControls } from "@/components/arena/NaturalManeuverControls";
+import { useMassCastSelection } from "@/components/arena/useMassCastSelection";
+import { isP1bMultiTargetSpell } from "@/lib/rules/spells/p1b-rules";
+import { MajorCloakControl } from "./arena/MajorCloakControl";
+import { projectMajorCloakOwnerView } from "@/lib/rules/equipment-property-runtime/major-cloak-runtime";
+import { AlignWeaponControl } from "./arena/AlignWeaponControl";
 import { UnseenPresenceBadge } from "@/components/arena/UnseenPresenceBadge";
+import { getEmptyAttackTargetsMessage } from "@/components/arena/attack-target-feedback";
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -31,7 +38,7 @@ import {
   type DamageTally,
 } from "@/lib/game/damage-meter";
 import { tradeForUser, type ArenaTrade } from "@/lib/game/trade";
-import type { EquipmentCommand } from "@/lib/client/equipment";
+import type { ExtendedEquipmentCommand } from "@/lib/client/equipment";
 import type { TradeCommand } from "@/lib/client/trade";
 import type { DiceCustomization } from "@/lib/dice3d/styles";
 import type { CharacterBuild, CombatAction, CombatState, HighlightSquare, Position, SquareTone, StageReward, Team } from "@/lib/rules/types";
@@ -126,6 +133,7 @@ export function ArenaClient({
   onTradeCommand,
   shell,
   topBanner,
+  topNotice,
   accessibleTargets = false,
   scenePreset,
   vision = null,
@@ -164,7 +172,7 @@ export function ArenaClient({
   sandbox?: boolean;
   canEditBuild?: (build: CharacterBuild) => boolean;
   onBuildChange?: (build: CharacterBuild) => void;
-  onSandboxEquipment?: (buildId: string, command: EquipmentCommand) => Promise<CharacterBuild>;
+  onSandboxEquipment?: (buildId: string, command: ExtendedEquipmentCommand) => Promise<CharacterBuild>;
   trades?: ArenaTrade[];
   you?: string | null;
   diceStylesByUserId?: Record<string, DiceCustomization | null | undefined>;
@@ -177,6 +185,7 @@ export function ArenaClient({
     badge?: string;
   };
   topBanner?: ReactNode;
+  topNotice?: ReactNode;
   accessibleTargets?: boolean;
   scenePreset?: BoardScenePreset;
   vision?: ViewerVisionProjection | null;
@@ -351,6 +360,7 @@ export function ArenaClient({
     damageMode === "nonlethal" && legal.some((action) => action.damageMode === "nonlethal")
       ? "nonlethal"
       : "lethal";
+  const fleshChoice = useFleshrakerAttackChoice({state:combat,actor,legal:maneuverLegal,enabled:playerTurn,mode:effectiveMode,attackChoice:activeAttackChoice,damageMode:activeDamageMode,maneuver:naturalManeuver.choice});
   const activeDefensiveCast =
     defensiveCast && legal.some((action) => action.type === "cast" && action.defensive);
   const combatantNames = useMemo(
@@ -787,7 +797,10 @@ export function ArenaClient({
         ranks,
       );
     } else if (effectiveMode === "attack") {
-      const overlay = getAttackOverlay(combat, actor.id);
+      const overlay = getAttackOverlay(combat, actor.id, {
+        isTargetVisible: (target) => !effectiveVision?.enabled || effectiveVision.gmTranslucentOverlay ||
+          isPositionVisibleInProjection(effectiveVision,target.position,target.size),
+      });
       paint(overlay.ranged, "ranged", into, 1, ranks);
       paint(overlay.charge, "charge", into, 2, ranks);
       paint(overlay.melee, "melee", into, 3, ranks);
@@ -795,7 +808,7 @@ export function ArenaClient({
       paint(getSpellOverlay(combat, actor.id, effectiveSpellId), "ranged", into, 1, ranks);
     }
     return [...into.values()];
-  }, [ownTurn, actor, effectiveMode, effectiveSpellId, legal, combat, flightLayerRoutes, targetFlightElevationFeet]);
+  }, [ownTurn, actor, effectiveMode, effectiveSpellId, legal, combat, flightLayerRoutes, targetFlightElevationFeet, effectiveVision]);
 
   const climbGroups = useMemo(
     () => (ownTurn && actor ? groupClimbActions(combat, legal) : []),
@@ -955,7 +968,8 @@ export function ArenaClient({
     tryMove(pos);
   }
 
-  function handleToken(id: string) {
+  function handleToken(id: string, request?: FleshrakerRequest) {
+    if(request && (!playerTurn || effectiveMode!=="attack")) return;
     if (postCombatMode) {
       const clicked = displayCombat.combatants.find((c) => c.id === id);
       if (clicked && clicked.team === "party" && canControl(clicked.id)) {
@@ -982,6 +996,7 @@ export function ArenaClient({
       return;
     }
     if (effectiveMode === "cast" && effectiveSpellId) {
+      if(isP1bMultiTargetSpell(effectiveSpellId)){massCast.selection?.toggle(id);return;}
       const matchesSlot = (a: CombatAction) =>
         matchesReadyPreparedSlot(actor, effectiveSpellEntryId, a);
       const defensive =
@@ -1029,7 +1044,9 @@ export function ArenaClient({
           spellCastOptions.targetWeaponId
             ? { targetWeaponId: spellCastOptions.targetWeaponId }
             : {}),
-          ...(effectiveSpellId === "spell-immunity" && spellCastOptions.spellImmunityIds?.length
+          ...((effectiveSpellId === "spell-immunity" ||
+            effectiveSpellId === "spell-immunity-greater") &&
+          spellCastOptions.spellImmunityIds?.length
             ? { spellImmunityIds: spellCastOptions.spellImmunityIds }
             : {}),
           ...(effectiveSpellId === "restoration-lesser" && spellCastOptions.restorationAbility
@@ -1073,7 +1090,8 @@ export function ArenaClient({
           maneuverLegal.find((a) => a.type === "attack" && a.targetId === id && !a.style) ??
           maneuverLegal.find((a) => a.type === "charge" && a.targetId === id)
         : null;
-    const selected = chosen ?? fallback;
+    const candidate = chosen ?? fallback;
+    const selected = candidate ? fleshChoice.resolve(candidate,id,request) : null;
     if (selected) {
       const dispatchKey = `${combat.round}:${combat.turnIndex}:${combat.log.length}:${actor.attackSequence?.revision ?? 0}`;
       if (lastAttackDispatchKeyRef.current === dispatchKey) return;
@@ -1141,6 +1159,7 @@ export function ArenaClient({
         altitudeLabel: rel > 0 ? `+${formatMeters(rel)}` : undefined,
       };
     });
+  const massCast=useMassCastSelection({combat,actor,legal,visibleTargets:targets,enabled:playerTurn&&effectiveMode==="cast",spellId:effectiveSpellId,preparedEntryId:effectiveSpellEntryId,defensive:activeDefensiveCast});
   const stackedColumnEntries = useMemo(
     () => (stackedColumnPos ? stackedColumnCombatants(displayCombat, stackedColumnPos) : []),
     [displayCombat, stackedColumnPos],
@@ -1172,6 +1191,19 @@ export function ArenaClient({
   const heldByName = heldBy
     ? (combat.combatants.find((c) => c.id === heldBy.grapplerId)?.name ?? "inimigo")
     : null;
+  const emptyAttackTargetsMessage = useMemo(
+    () =>
+      getEmptyAttackTargetsMessage({
+        combat,
+        actor: ownTurn ? actor : null,
+        legal: maneuverLegal,
+        attackSequence,
+        vision: effectiveVision,
+        viewerTeam,
+        attackChoice: activeAttackChoice,
+      }),
+    [combat, ownTurn, actor, maneuverLegal, attackSequence, effectiveVision, viewerTeam, activeAttackChoice],
+  );
   const turnHint = pendingShield
     ? canReactShield
       ? "Decida se deseja ativar Escudo Infernal (−1 CON, ação imediata) ou recusar"
@@ -1219,7 +1251,7 @@ export function ArenaClient({
           : phone && effectiveMode === "attack"
             ? targets.length > 0
               ? "Toque no alvo"
-              : "Nenhum inimigo ao alcance"
+              : emptyAttackTargetsMessage
           : phone && effectiveMode === "cast"
             ? !effectiveSpellId
               ? "Escolha a magia"
@@ -1235,7 +1267,9 @@ export function ArenaClient({
               ? "Passo 1,5 m: toque em um quadrado ciano (sem AoO, encerra deslocamento)"
               : "Passo de ajuste (1,5 m): clique ou arraste para um quadrado ciano · não provoca AoO e impede outro movimento no turno."
           : effectiveMode === "attack"
-            ? "Vermelho: corpo a corpo · amarelo: investida · azul: à distância. Clique no inimigo."
+            ? targets.length === 0 && !canAttack && !attackSequence?.active
+              ? emptyAttackTargetsMessage
+              : "Vermelho: corpo a corpo · amarelo: investida · azul: à distância. Clique no inimigo."
             : effectiveMode === "cast"
               ? !effectiveSpellId
                 ? "Escolha uma magia para ver o alcance e os alvos."
@@ -1310,6 +1344,15 @@ export function ArenaClient({
       </button>
     ) : undefined;
 
+  const onlineMajorCloak = sheetContext === "arena-coop" && sandbox && Boolean(combat.roundItemContext);
+  const majorCloakSlot = (sheetContext === "arena-local" || onlineMajorCloak) && ownTurn && actor && projectMajorCloakOwnerView(combat,actor)
+    ? <MajorCloakControl combat={combat} actor={actor} legal={legal}
+        disabled={!playerTurn || animating || view.playing} onAction={(action)=>{void onAction(onlineMajorCloak
+          ? { ...action, roundItemEncounterId: combat.roundItemContext?.encounterId } : action);}} /> : undefined;
+
+  const alignWeaponSlot=sheetContext==="arena-local"&&sandbox&&ownTurn&&actor&&combat.alignWeaponPilot
+    ? <AlignWeaponControl key={actor.id} combat={combat} actor={actor} legal={legal} disabled={!playerTurn||animating||view.playing} onAction={action=>{void onAction(action);}}/>:undefined;
+
   const flightSlot =
     ownTurn && actor && (flightSummary || stackedColumnEntries.length > 1) ? (
       <div className="flex w-full max-w-full min-w-0 flex-col items-center gap-1.5">
@@ -1332,7 +1375,7 @@ export function ArenaClient({
             disabled={!playerTurn || animating || view.playing}
             phone={phone}
             feedback={flightFeedback}
-            onMode={setMode}
+            onMode={(next)=>{massCast.clear();setMode(next);}}
             onTargetElevationChange={setTargetFlightElevationFeet}
             onFlyAction={(action) => {
               setFlightFeedback(null);
@@ -1346,14 +1389,14 @@ export function ArenaClient({
 
   const actionBar = (
     <ActionBar
-      actor={ownTurn ? actor : null}
+      actor={actor&&canControl(actor.id)?actor:null}
       fallImpactMap={combat.fallImpactEnabled === true ? combat.map : undefined}
       onFallImpactPreview={setFallImpactPreview}
       mode={effectiveMode}
       spellId={effectiveSpellId}
       spellEntryId={effectiveSpellEntryId}
       legal={legal}
-      hint={turnHint}
+      hint={massCast.selection?"Selecione os alvos da magia e confirme em Conjurar.":turnHint}
       result={phone && view.batch && view.visibleStages.length > 0 ? <DiceResultLine batch={view.batch} stages={view.visibleStages} /> : null}
       disabled={!playerTurn || animating || view.playing}
       hotkeysEnabled={!sheetId}
@@ -1362,9 +1405,12 @@ export function ArenaClient({
       accessibleTargets={accessibleTargets && !presenting}
       combatantNames={combatantNames}
       attackChoice={activeAttackChoice}
+      fleshrakerPrompt={fleshChoice.prompt}
+      onFleshrakerChoice={request=>handleToken(request.targetId,request)}
       naturalManeuver={naturalManeuver}
       attackSequence={attackSequence}
       fullAttackBlockedReason={fullAttackBlockedReason}
+      emptyAttackTargetsMessage={emptyAttackTargetsMessage}
       damageMode={activeDamageMode}
       defensiveCast={activeDefensiveCast}
       climbLabel={climbButtonLabel}
@@ -1372,20 +1418,23 @@ export function ArenaClient({
       flightPreview={flightPreview}
       flightSlot={flightSlot}
       flightStallWarning={ownTurn && actor ? getFlightStallWarning(combat, actor) : null}
-      extraContextSlot={companionAutoSlot}
+      extraContextSlot={companionAutoSlot ?? (majorCloakSlot||alignWeaponSlot?<div className="flex flex-wrap gap-2">{majorCloakSlot}{alignWeaponSlot}</div>:undefined)}
       onOpenClimb={
         climbGroups.length > 0
           ? () => setClimbPromptEdgeId(climbGroups[0]!.edgeId)
           : undefined
       }
       onTarget={handleToken}
-      onMode={setMode}
+      onMode={(next)=>{massCast.clear();setMode(next);}}
       onAttackChoice={setAttackChoice}
       onDamageMode={setDamageMode}
-      onDefensiveCast={setDefensiveCast}
+      onDefensiveCast={(next)=>{massCast.clear();setDefensiveCast(next);}}
+      massCastSelection={massCast.selection}
+      massCastCombat={combat}
       spellCastOptions={spellCastOptions}
       onSpellCastOptions={setSpellCastOptions}
       onSpell={(id, preparedEntryId) => {
+        massCast.clear();
         setSpellId(id);
         setSpellEntryId(preparedEntryId ?? null);
         const matchesSlot = (a: CombatAction) =>
@@ -1415,7 +1464,7 @@ export function ArenaClient({
             (a) => a.type === "cast" && a.spellId === id && a.targetId === actor?.id && !a.defensive && (!preparedEntryId || matchesSlot(a)),
           );
         const chosen = activeDefensiveCast ? (selfDef ?? self) : self;
-        if (chosen && getSpell(id).target === "self") onAction(preparedEntryId ? { ...chosen, preparedEntryId } : chosen);
+        if (chosen && !isP1bMultiTargetSpell(id) && getSpell(id).target === "self") onAction(preparedEntryId ? { ...chosen, preparedEntryId } : chosen);
       }}
       onAction={onAction}
       onPreviewFacing={setPreviewFacing}
@@ -1550,8 +1599,11 @@ export function ArenaClient({
               </div>
             )}
             {!phone && (postCombatMode ? postCombatMode.bar : actionBar)}
-            {(topBanner || vision?.enabled) && (
-              <div className="pointer-events-none absolute inset-x-0 top-2 z-30 flex flex-col items-center gap-1.5 px-2 sm:top-3 sm:px-4 lg:left-[272px] lg:right-[416px]">
+            {(topBanner || vision?.enabled || topNotice) && (
+              <div
+                data-testid="arena-top-hud-stack"
+                className="pointer-events-none absolute inset-x-0 top-2 z-30 flex flex-col items-center gap-1.5 px-2 sm:top-3 sm:px-4 lg:left-[272px] lg:right-[416px]"
+              >
                 {topBanner}
                 {vision?.enabled && (
                   <div
@@ -1605,6 +1657,7 @@ export function ArenaClient({
                       ))}
                   </div>
                 )}
+                {topNotice}
               </div>
             )}
             <TurnBanner text={banner} />
@@ -1771,6 +1824,11 @@ export function ArenaClient({
                         (!sandbox || Boolean(onSandboxEquipment))
                       }
                       perform={
+                        sandbox && onSandboxEquipment
+                          ? (buildId, cmd) => onSandboxEquipment(buildId, cmd)
+                          : undefined
+                      }
+                      performClasp={
                         sandbox && onSandboxEquipment
                           ? (buildId, cmd) => onSandboxEquipment(buildId, cmd)
                           : undefined

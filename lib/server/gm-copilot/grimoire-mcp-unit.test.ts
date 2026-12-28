@@ -1182,8 +1182,8 @@ describe("P0 — MCP Grimório: Escopos, Leitura Canônica, Opções e Preview P
     );
     expect(badMetaDom5.valid).toBe(false);
 
-    // 4. Preparo de magia de domínio no círculo EXATO (searing-light no 3º após liberar 3º domínio)
-    // preserva selo honesto "reference" e runtimeExecutable: false!
+    // 4. Preparo de magia de domínio no círculo EXATO (searing-light no 3º após liberar 3º domínio).
+    // P6 registra Luz Abrasadora no runtime; o selo continua reference até QA real.
     const baseWithoutDom3: CharacterBuild = {
       ...base,
       grimoire: {
@@ -1198,8 +1198,19 @@ describe("P0 — MCP Grimório: Escopos, Leitura Canônica, Opções e Preview P
     );
     expect(exactRefDom3.valid).toBe(true);
     expect(exactRefDom3.operations[0]?.support).toBe("reference");
-    expect(exactRefDom3.operations[0]?.runtimeExecutable).toBe(false);
+    expect(exactRefDom3.operations[0]?.runtimeExecutable).toBe(true);
     expect(exactRefDom3.warnings.some((w) => /reference/i.test(w))).toBe(true);
+
+    // Sunbeam, do mesmo domínio, ainda não possui rota de execução P6.
+    const exactRefDom7 = simulateCharacterGrimoireChanges(
+      base,
+      [{ action: "prepare", spellId: "sunbeam", slotCircle: 7, listId: "cleric", slotKind: "domain", quantity: 1 }],
+      { contextType: "global" },
+    );
+    expect(exactRefDom7.valid).toBe(true);
+    expect(exactRefDom7.operations[0]?.support).toBe("reference");
+    expect(exactRefDom7.operations[0]?.runtimeExecutable).toBe(false);
+    expect(exactRefDom7.warnings.some((w) => /sem automação/i.test(w))).toBe(true);
 
     // 5. listCharacterSpellOptions para domínio 4º NÃO retorna searing-light (3º domínio)
     const dom4Options = listCharacterSpellOptions(base, {

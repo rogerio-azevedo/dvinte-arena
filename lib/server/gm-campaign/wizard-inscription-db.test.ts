@@ -234,6 +234,24 @@ describe.skipIf(!url)("B2b + C2 real wizard downtime, holds, campaign clock & ph
   // Clean up unused arena/lobby fixtures so they don't look active
   await db.update(schema.arena).set({status:"party_won"}).where(eq(schema.arena.id,arenaId));
   await db.update(schema.lobby).set({status:"closed"}).where(eq(schema.lobby.id,lobbyId));
+  // Even historical snapshots cannot reactivate a held hero without releasing the hold.
+  await db.insert(schema.arenaParticipant).values({
+   arenaId,userId:userA.id,instanceId:randomUUID(),sourceKind:"campaign-hero",sourceCampaignId:camp.id,sourceGmHeroId:heroAId,buildSnapshot:heldHeroA.build,
+  });
+  await db.insert(schema.lobbyPlayer).values({
+   lobbyId,userId:userA.id,heroSourceKind:"campaign-hero",gmCampaignId:camp.id,gmHeroId:heroAId,
+  });
+  await expectTrigger(db.update(schema.arena).set({status:"active"}).where(eq(schema.arena.id,arenaId)),/blocks arena reactivation/);
+  await expectTrigger(db.update(schema.lobby).set({status:"open"}).where(eq(schema.lobby.id,lobbyId)),/blocks lobby reactivation/);
+  const inviteId=randomUUID();
+  const future=new Date(Date.now()+60000);
+  await db.insert(schema.gmPeerDelegationInvite).values({id:inviteId,campaignId:camp.id,sessionId:session1Id,gmHeroId:heroAId,combatantId:heroAId,
+   heroName:heldHeroA.name,ownerUserId:userA.id,ownerAlias:"A",recipientUserId:userB.id,recipientAlias:"B",scopeKind:"until_reclaimed",
+   ttlMinutes:1,allowedResources:{} as never,expiresAt:future});
+  await expectTrigger(db.insert(schema.gmPeerDelegationLease).values({id:randomUUID(),inviteId,campaignId:camp.id,sessionId:session1Id,gmHeroId:heroAId,
+   combatantId:heroAId,heroName:heldHeroA.name,grantedByUserId:userA.id,ownerUserId:userA.id,ownerAlias:"A",recipientUserId:userB.id,recipientAlias:"B",
+   scopeKind:"until_reclaimed",allowedResources:{} as never,allowedActionKinds:[],allowedResourceKinds:[],expiresAt:future}),/blocks temporary control/);
+
 
   // 7. Advance +86,400s (24h study): BOTH parallel tasks complete study on ONE party clock tick!
   // Vitals update on held heroes succeeds ONLY via verified gm_wizard_downtime_tick_log!
@@ -677,6 +695,8 @@ describe.skipIf(!url)("B2b + C2 real wizard downtime, holds, campaign clock & ph
    body:JSON.stringify({action:"preview_inscription",heroId,sourceInstanceId:scroll.instanceId,destinationBookInstanceId:book.instanceId,spellId:"fireball"}),
   }),ctx);
   expect(offRes.status).toBe(404);
+  const offGet=await studiesRoute.GET(new Request(`${ORIGIN}/api/mesa/${camp.id}/grimorio-estudos`,{headers:{host:"127.0.0.1:3313",cookie:owner.cookie}}),ctx);
+  expect(offGet.status).toBe(404);
   process.env.MCP_WIZARD_SPELLBOOK_RECONCILIATION_ENABLED="true";
 
   const okRes=await studiesRoute.POST(new Request(`${ORIGIN}/api/mesa/${camp.id}/grimorio-estudos`,{

@@ -1,5 +1,5 @@
 {
-  "id": "ac6f5f75-2dfc-4c32-a6a5-e9ddc3d3c63f",
+  "id": "84d2d7e1-7985-4721-ab54-df7b30fbd8d3",
   "prevId": "436a3adc-58f8-4f6d-a2e8-9ece45e2b12b",
   "version": "7",
   "dialect": "postgresql",
@@ -3069,6 +3069,25 @@
           "primaryKey": false,
           "notNull": true
         },
+        "granted_by_user_id": {
+          "name": "granted_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "delegate_user_id": {
+          "name": "delegate_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "grant_origin": {
+          "name": "grant_origin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'punctual_absence'"
+        },
         "controller": {
           "name": "controller",
           "type": "text",
@@ -3367,6 +3386,32 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
+        "gm_pc_control_lease_granted_by_user_id_user_id_fk": {
+          "name": "gm_pc_control_lease_granted_by_user_id_user_id_fk",
+          "tableFrom": "gm_pc_control_lease",
+          "tableTo": "user",
+          "columnsFrom": [
+            "granted_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "gm_pc_control_lease_delegate_user_id_user_id_fk": {
+          "name": "gm_pc_control_lease_delegate_user_id_user_id_fk",
+          "tableFrom": "gm_pc_control_lease",
+          "tableTo": "user",
+          "columnsFrom": [
+            "delegate_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
         "gm_pc_control_lease_revoked_by_user_id_user_id_fk": {
           "name": "gm_pc_control_lease_revoked_by_user_id_user_id_fk",
           "tableFrom": "gm_pc_control_lease",
@@ -3517,6 +3562,292 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.gm_session_participation": {
+      "name": "gm_session_participation",
+      "schema": "",
+      "columns": {
+        "session_id": {
+          "name": "session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "campaign_id": {
+          "name": "campaign_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "gm_hero_id": {
+          "name": "gm_hero_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mode": {
+          "name": "mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'available'"
+        },
+        "deferred_after_run_id": {
+          "name": "deferred_after_run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "coverage_controller": {
+          "name": "coverage_controller",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "coverage_ai_tactic": {
+          "name": "coverage_ai_tactic",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "coverage_allowed_resources": {
+          "name": "coverage_allowed_resources",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "coverage_policy_version": {
+          "name": "coverage_policy_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "was_ever_excluded": {
+          "name": "was_ever_excluded",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "was_ever_covered": {
+          "name": "was_ever_covered",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "decided_by_user_id": {
+          "name": "decided_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "decided_at": {
+          "name": "decided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "late_arrival_detected_at": {
+          "name": "late_arrival_detected_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "late_arrival_acknowledged_at": {
+          "name": "late_arrival_acknowledged_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rejoined_at": {
+          "name": "rejoined_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "gm_session_participation_session_mode_idx": {
+          "name": "gm_session_participation_session_mode_idx",
+          "columns": [
+            {
+              "expression": "session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "mode",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "gm_session_participation_campaign_owner_idx": {
+          "name": "gm_session_participation_campaign_owner_idx",
+          "columns": [
+            {
+              "expression": "campaign_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "owner_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "gm_session_participation_session_id_gm_session_id_fk": {
+          "name": "gm_session_participation_session_id_gm_session_id_fk",
+          "tableFrom": "gm_session_participation",
+          "tableTo": "gm_session",
+          "columnsFrom": [
+            "session_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "gm_session_participation_campaign_id_gm_campaign_id_fk": {
+          "name": "gm_session_participation_campaign_id_gm_campaign_id_fk",
+          "tableFrom": "gm_session_participation",
+          "tableTo": "gm_campaign",
+          "columnsFrom": [
+            "campaign_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "gm_session_participation_gm_hero_id_gm_hero_id_fk": {
+          "name": "gm_session_participation_gm_hero_id_gm_hero_id_fk",
+          "tableFrom": "gm_session_participation",
+          "tableTo": "gm_hero",
+          "columnsFrom": [
+            "gm_hero_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "gm_session_participation_owner_user_id_user_id_fk": {
+          "name": "gm_session_participation_owner_user_id_user_id_fk",
+          "tableFrom": "gm_session_participation",
+          "tableTo": "user",
+          "columnsFrom": [
+            "owner_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "gm_session_participation_deferred_after_run_id_gm_encounter_run_id_fk": {
+          "name": "gm_session_participation_deferred_after_run_id_gm_encounter_run_id_fk",
+          "tableFrom": "gm_session_participation",
+          "tableTo": "gm_encounter_run",
+          "columnsFrom": [
+            "deferred_after_run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "gm_session_participation_decided_by_user_id_user_id_fk": {
+          "name": "gm_session_participation_decided_by_user_id_user_id_fk",
+          "tableFrom": "gm_session_participation",
+          "tableTo": "user",
+          "columnsFrom": [
+            "decided_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "gm_session_participation_session_id_gm_hero_id_pk": {
+          "name": "gm_session_participation_session_id_gm_hero_id_pk",
+          "columns": [
+            "session_id",
+            "gm_hero_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "gm_session_participation_mode_check": {
+          "name": "gm_session_participation_mode_check",
+          "value": "\"gm_session_participation\".\"mode\" IN ('available', 'absent_excluded', 'absent_covered')"
+        },
+        "gm_session_participation_coverage_check": {
+          "name": "gm_session_participation_coverage_check",
+          "value": "\"gm_session_participation\".\"mode\" <> 'absent_covered' OR \"gm_session_participation\".\"coverage_controller\" IS NOT NULL"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.gm_session_presence": {
@@ -5772,6 +6103,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
+        },
+        "distribution": {
+          "name": "distribution",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "confirmed_by": {
           "name": "confirmed_by",
@@ -10947,43 +11284,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "session_id": {
-          "name": "session_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "expected_session_revision": {
-          "name": "expected_session_revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "expected_clock_seconds": {
-          "name": "expected_clock_seconds",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "requires_gm_time_approval": {
-          "name": "requires_gm_time_approval",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "gm_time_approved_by_user_id": {
-          "name": "gm_time_approved_by_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "gm_time_approved_at": {
-          "name": "gm_time_approved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "target_owner_user_id": {
           "name": "target_owner_user_id",
           "type": "text",
@@ -11171,39 +11471,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "mcp_grimoire_quote_gm_time_idx": {
-          "name": "mcp_grimoire_quote_gm_time_idx",
-          "columns": [
-            {
-              "expression": "campaign_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "requires_gm_time_approval",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "expires_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -11244,32 +11511,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "mcp_grimoire_quote_session_id_gm_session_id_fk": {
-          "name": "mcp_grimoire_quote_session_id_gm_session_id_fk",
-          "tableFrom": "mcp_grimoire_quote",
-          "tableTo": "gm_session",
-          "columnsFrom": [
-            "session_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "mcp_grimoire_quote_gm_time_approved_by_user_id_user_id_fk": {
-          "name": "mcp_grimoire_quote_gm_time_approved_by_user_id_user_id_fk",
-          "tableFrom": "mcp_grimoire_quote",
-          "tableTo": "user",
-          "columnsFrom": [
-            "gm_time_approved_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "mcp_grimoire_quote_target_owner_user_id_user_id_fk": {

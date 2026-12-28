@@ -1,4 +1,6 @@
 import {z} from "zod";
+import {GmCampaignError} from "@/lib/server/gm-campaign/errors";
+import {isWizardInscriptionEnabled} from "@/lib/server/gm-campaign/wizard-pilot-config";
 import {assertEntityUuid,gmApi,parseGmBody} from "@/lib/server/gm-campaign/api";
 import {
  executeMesaDowntimeQuote,invalidateStaleMesaDowntimeWindow,prepareMesaDowntimeQuote,setMesaDowntimeApproval,
@@ -37,6 +39,7 @@ type Context={params:Promise<{campaignId:string}>};
 
 export async function GET(request:Request,ctx:Context){
  return gmApi(request,async identity=>{
+  if(!isWizardInscriptionEnabled())throw new GmCampaignError("Estudos do grimório indisponíveis.",404);
   const {campaignId}=await ctx.params;
   const safeCampaignId=assertEntityUuid(campaignId,"Campanha");
   const heroIdParam=new URL(request.url).searchParams.get("heroId");
@@ -47,6 +50,7 @@ export async function GET(request:Request,ctx:Context){
 
 export async function POST(request:Request,ctx:Context){
  return gmApi(request,async identity=>{
+  if(!isWizardInscriptionEnabled())throw new GmCampaignError("Estudos do grimório indisponíveis.",404);
   const {campaignId}=await ctx.params;
   const safeCampaignId=assertEntityUuid(campaignId,"Campanha");
   const body=await parseGmBody(request,postBodySchema);

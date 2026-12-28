@@ -126,7 +126,9 @@ export function SpellCapabilityBadge({
               ? "text-rose-200"
               : info.category === "ritual-preparation"
                 ? "text-violet-200"
-                : info.category === "combat-route-partial"
+                : info.category === "exploration-route-partial"
+                  ? "text-teal-200"
+                  : info.category === "combat-route-partial"
                   ? "text-sky-200/95"
                   : "text-amber-200"
           }`}
@@ -163,7 +165,9 @@ function SpellCapabilityPanel({
           ? "border-emerald-700/65 bg-emerald-950/30"
           : info.category === "combat-route-unavailable"
             ? "border-amber-700/65 bg-amber-950/35"
-            : info.category === "combat-route-partial"
+            : info.category === "exploration-route-partial"
+              ? "border-teal-700/65 bg-teal-950/30"
+              : info.category === "combat-route-partial"
               ? "border-sky-700/65 bg-sky-950/30"
               : "border-[#4a3522] bg-[#140f0c]";
 

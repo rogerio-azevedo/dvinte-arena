@@ -1,3 +1,4 @@
+import { activeNegativeLevels } from "../negative-levels";
 import { effectiveBab } from "../base-attack";
 import { abilityModifier } from "../character";
 import type { AttackProfile, Combatant } from "../types";
@@ -59,7 +60,7 @@ export function penetrationBonus(actor: Combatant): number {
 
 export function concentrationBonus(actor: Combatant): number {
   const base = actor.concentration ?? abilityModifier(actor.abilities.con);
-  return base + (hasFeat(actor, "combat-casting") ? 4 : 0);
+  return base + (hasFeat(actor, "combat-casting") ? 4 : 0) - activeNegativeLevels(actor);
 }
 
 export function manyshotCount(bab: number): number {

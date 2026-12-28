@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { generateCharacter } from "@/lib/game/generate-character";
-import { applyAction, getLegalActions } from "@/lib/rules/combat/engine";
+import { applyAction, getLegalActions, startCombat } from "@/lib/rules/combat/engine";
+import { combatantFromBuild } from "@/lib/game/build-character";
+import { authorizeRollResolution, resolveRollControllerForCombatant } from "@/lib/rules/interactive-rolls";
+import { buildCombatantFromUnit } from "./creatures";
 import { hasCondition } from "@/lib/rules/conditions";
 import { CELL_VISION_CODE } from "@/lib/rules/vision";
 import { fireSceneCue } from "@/lib/tabletop/scene";
@@ -19,6 +22,8 @@ import {
   pauseRunClock,
   reconcileCombatConsumablesOnBuild,
   resolveAdHocCheck,
+  publicTrapSearchCheck,
+  advanceHeroVitalsGameTime,
   resolveCombatActionWithFogBump,
   resumeRunClock,
   startEncounterFromRevision,
@@ -1794,5 +1799,69 @@ describe("Domínio puro · Campanha com Mestre", () => {
       dailyClassResources: undefined,
     });
     expect(freshSorc.spellSlots.find((s) => s.level === 1)!.remaining).toBe(initialLvl1Max);
+  });
+});
+
+it("NPC de classe aliado mantém ficha/PV de PC mas tem rolagem GM somente por origem e controle explícitos",()=>{
+  const build={...generateCharacter({classId:"cleric",level:5,seed:727}),name:"Curador QA",id:"global-qa",ownerId:undefined};
+  const npc=buildCombatantFromUnit({unitId:"npc-cleric-qa",label:"Curador QA",source:{kind:"creature",creatureId:"qa-creature"},team:"party",position:{x:2,y:2},control:"manual"},{
+    "qa-creature":{id:"qa-creature",name:"Curador QA",kind:"npc-class",teamDefault:"party",build,createdAt:"2026-12-28T00:00:00Z",updatedAt:"2026-12-28T00:00:00Z"}
+  });
+  const unmapped= combatantFromBuild({...build,id:"unmapped-pc"}, {x:3,y:2});
+  const owned= combatantFromBuild({...build,id:"owned-pc",ownerId:"real-owner-qa"}, {x:3,y:3});
+  const foe=buildCombatantFromUnit({unitId:"foe",label:"Orc QA",source:{kind:"srd",templateId:"orc"},team:"monsters",position:{x:5,y:5},control:"auto"},{});
+  expect(npc).toMatchObject({team:"party",kind:"pc",gmNpcClass:true,hp:unmapped.hp,maxHp:unmapped.maxHp,casterLevel:unmapped.casterLevel});
+  expect(npc.ownerId).toBeUndefined();
+  const state=startCombat({party:[npc,unmapped,owned],monsters:[foe],map:{width:10,height:10,walls:[]},seed:727,
+    endPolicy:"manual-gm",interactiveRolls:{enabled:true,defaultTimeoutMs:10_000,nowMs:1000,gmUnitControl:{[npc.id]:"gm",foe:"ai"}}});
+  const ir=state.interactiveRolls!;
+  const req=ir.pending.find(r=>r.actorId===npc.id)!;
+  const pcReq=ir.pending.find(r=>r.actorId===unmapped.id)!;
+  const ownedReq=ir.pending.find(r=>r.actorId===owned.id)!;
+  expect(req.authorizedController).toBe("gm");
+  expect(pcReq.authorizedController).toBe("player");
+  expect(ownedReq.authorizedController).toBe("player");
+  expect(resolveRollControllerForCombatant(npc,{gmUnitControl:{[npc.id]:"ai"}})).toBe("ai");
+  expect(resolveRollControllerForCombatant(npc,{})).toBe("player");
+  expect(resolveRollControllerForCombatant(unmapped,{gmUnitControl:{[unmapped.id]:"gm"}})).toBe("player");
+  expect(authorizeRollResolution({request:req,actorCombatant:npc,requesterRole:"gm",liveUnitControl:"manual"})).toEqual({ok:true,source:"manual"});
+  expect(authorizeRollResolution({request:req,actorCombatant:npc,requesterRole:"gm",liveUnitControl:"auto"}).ok).toBe(false);
+  expect(authorizeRollResolution({request:req,actorCombatant:npc,requesterRole:"gm"}).ok).toBe(false);
+  expect(authorizeRollResolution({request:req,actorCombatant:npc,requesterRole:"player",requesterUserId:"real-owner-qa",liveUnitControl:"manual"}).ok).toBe(false);
+  expect(authorizeRollResolution({request:pcReq,actorCombatant:unmapped,requesterRole:"gm",liveUnitControl:"manual"}).ok).toBe(false);
+  const badMarker={...owned,gmNpcClass:true as const};
+  expect(resolveRollControllerForCombatant(badMarker,{gmUnitControl:{[owned.id]:"gm"}})).toBe("player");
+  expect(authorizeRollResolution({request:ownedReq,actorCombatant:badMarker,requesterRole:"gm",liveUnitControl:"manual"}).ok).toBe(false);
+  const companion={...npc,companionMeta:{companionId:"comp",ownerCombatantId:owned.id,kind:"animal-companion" as const,speciesId:"wolf"}};
+  expect(resolveRollControllerForCombatant(companion,{gmUnitControl:{[npc.id]:"gm"}})).toBe("player");
+  expect(authorizeRollResolution({request:req,actorCombatant:companion,requesterRole:"gm",liveUnitControl:"manual"}).ok).toBe(false);
+});
+
+
+describe("Encontrar Armadilhas · Procurar contextual na Mesa",()=>{
+  const now="2026-12-28T00:00:00Z";
+  it("aplica somente intuição máxima ativa do próprio herói, sem empilhar nem estender bônus a perícia genérica",()=>{
+    const heroes=makeParty(13),hero=heroes[0]!;
+    const fx=(id:string,cl:number,remainingSeconds:number,sourceActorId=hero.heroId)=>({id,effectSpecId:"spell:find-traps",sourceActorId,appliedRound:1,conditions:[],durationKind:"minutes" as const,casterLevel:cl,remainingSeconds});
+    hero.vitals.activeEffects=[fx("valid",13,780),fx("small",3,180),fx("not-own",20,100,"other"),fx("expired",20,0)];
+    const run=(skillId:string,verified:boolean)=>resolveAdHocCheck({heroes,seed:444,trapSearchVerified:verified,check:{mode:"skill",targetId:hero.heroId,skillId,dc:27,sourceLabel:"Procurar armadilhas",visibility:"gm-secret"}}).outcome;
+    const generic=run("search",false),specific=run("search",true);
+    expect(specific.dice).toEqual(generic.dice);expect(specific.bonus).toBe(generic.bonus!+6);expect(specific.total).toBe(generic.total+6);
+    expect(specific.modifiers).toContainEqual({label:"Encontrar Armadilhas (intuição)",value:6});
+    for(const skill of ["spot","disable-device"])expect(run(skill,true)).toEqual(run(skill,false));
+    hero.vitals.activeEffects.push(fx("high",25,100));expect(run("search",true).bonus).toBe(generic.bonus!+10);
+    hero.vitals=advanceHeroVitalsGameTime(hero.vitals,780,now);expect(run("search",true)).toEqual(run("search",false));
+  });
+  it("suprime na ausência de prova espacial de antimagia; projeção de resultado nunca divulga CD/sucesso",()=>{
+    const heroes=makeParty(13),hero=heroes[0]!;
+    hero.vitals.activeEffects=[{id:"valid",effectSpecId:"spell:find-traps",sourceActorId:hero.heroId,appliedRound:1,conditions:[],durationKind:"minutes",casterLevel:13,remainingSeconds:780}];
+    const check={mode:"skill" as const,targetId:hero.heroId,skillId:"search",dc:47,sourceLabel:"Armadilha secreta interna",visibility:"gm-secret" as const};
+    const normal=resolveAdHocCheck({heroes,check,seed:444});
+    const verified=resolveAdHocCheck({heroes,check,seed:444,trapSearchVerified:true});
+    expect(verified.outcome.total).toBe(normal.outcome.total+6);
+    const projected=publicTrapSearchCheck(verified);expect(projected.outcome.total).toBe(verified.outcome.total);
+    expect(projected.outcome.status).toBe("no-check");expect(projected.outcome.dc).toBeUndefined();expect(JSON.stringify(projected)).not.toContain("Armadilha secreta interna");
+    heroes[1]!.vitals.activeEffects=[{id:"amf",effectSpecId:"spell:antimagic-field",appliedRound:1,conditions:[],remainingRounds:10,antimagicFieldRadiusFeet:10}];
+    expect(resolveAdHocCheck({heroes,check,seed:444,trapSearchVerified:true})).toEqual(normal);
   });
 });

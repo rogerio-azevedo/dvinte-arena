@@ -614,6 +614,24 @@ export const SPELL_NAMES_PT: Readonly<Record<string, string>> = {
 };
 
 export const TRANSLATIONS_PT_BR: Readonly<Record<string, EntryTranslationPt>> = {
+  regenerate: {
+    namePt: "Regeneração",
+    aliases: ["regenerar", "regeneracao", "regenerate"],
+    summaryPt: "Cura 4d8 + NC (máx. +35), fadiga, exaustão e todo dano não letal; regenera membros e órgãos.",
+    descriptionPt:
+      "Restabelece partes do corpo, ossos e órgãos lesionados. A recuperação anatômica leva 1 rodada se a parte separada estiver em contato com o corpo, ou 2d10 rodadas caso contrário. Cura também 4d8 PV +1/nível de conjurador (máximo +35), remove fadiga e exaustão e elimina todo dano não letal. Não afeta criaturas não vivas. No DVinte, recuperação anatômica exige arbitragem do Mestre.",
+    status: "reviewed-pt", wave: 2,
+    spellExtra: {castingTimePt:"3 rodadas completas",rangeTextPt:"Toque",targetingTextPt:"Uma criatura viva tocada",durationTextPt:"Instantânea",savingThrowTextPt:"Fortitude anula (inofensivo)",spellResistanceTextPt:"Sim (inofensivo)"},
+  },
+  "find-traps": {
+    namePt: "Encontrar Armadilhas",
+    aliases: ["encontrar armadilhas", "procurar armadilhas", "detectar armadilhas", "find traps"],
+    summaryPt: "Bônus de intuição de metade do NC (máx. +10) em Procurar armadilhas, sem conceder desarme.",
+    descriptionPt:
+      "Permite localizar armadilhas com Procurar como um ladino, com bônus de intuição igual à metade do nível de conjurador (máximo +10) durante a magia. Não permite desarmar o mecanismo por si só. No DVinte, o bônus está ligado às buscas de armadilhas identificadas na exploração do Modo História; outros contextos requerem arbitragem.",
+    status: "reviewed-pt", wave: 2,
+    spellExtra: {castingTimePt:"1 ação padrão",rangeTextPt:"Pessoal",targetingTextPt:"Você",durationTextPt:"1 minuto/nível",savingThrowTextPt:"Nenhum",spellResistanceTextPt:"Não"},
+  },
   longsword: {
     namePt: "Espada longa",
     aliases: ["espada-longa", "longsword", "long sword", "espada comum"],
