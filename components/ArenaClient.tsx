@@ -1,6 +1,8 @@
 "use client";
 import { useFleshrakerAttackChoice, type FleshrakerRequest } from "@/components/arena/FleshrakerAttackChoice";
 import { useNaturalManeuverControls } from "@/components/arena/NaturalManeuverControls";
+import { useMassCastSelection } from "@/components/arena/useMassCastSelection";
+import { isP1bMultiTargetSpell } from "@/lib/rules/spells/p1b-rules";
 import { UnseenPresenceBadge } from "@/components/arena/UnseenPresenceBadge";
 import { getEmptyAttackTargetsMessage } from "@/components/arena/attack-target-feedback";
 
@@ -988,6 +990,7 @@ export function ArenaClient({
       return;
     }
     if (effectiveMode === "cast" && effectiveSpellId) {
+      if(isP1bMultiTargetSpell(effectiveSpellId)){massCast.selection?.toggle(id);return;}
       const matchesSlot = (a: CombatAction) =>
         matchesReadyPreparedSlot(actor, effectiveSpellEntryId, a);
       const defensive =
@@ -1150,6 +1153,7 @@ export function ArenaClient({
         altitudeLabel: rel > 0 ? `+${formatMeters(rel)}` : undefined,
       };
     });
+  const massCast=useMassCastSelection({combat,actor,legal,visibleTargets:targets,enabled:playerTurn&&effectiveMode==="cast",spellId:effectiveSpellId,preparedEntryId:effectiveSpellEntryId,defensive:activeDefensiveCast});
   const stackedColumnEntries = useMemo(
     () => (stackedColumnPos ? stackedColumnCombatants(displayCombat, stackedColumnPos) : []),
     [displayCombat, stackedColumnPos],
@@ -1356,7 +1360,7 @@ export function ArenaClient({
             disabled={!playerTurn || animating || view.playing}
             phone={phone}
             feedback={flightFeedback}
-            onMode={setMode}
+            onMode={(next)=>{massCast.clear();setMode(next);}}
             onTargetElevationChange={setTargetFlightElevationFeet}
             onFlyAction={(action) => {
               setFlightFeedback(null);
@@ -1377,7 +1381,7 @@ export function ArenaClient({
       spellId={effectiveSpellId}
       spellEntryId={effectiveSpellEntryId}
       legal={legal}
-      hint={turnHint}
+      hint={massCast.selection?"Selecione os alvos da magia e confirme em Conjurar.":turnHint}
       result={phone && view.batch && view.visibleStages.length > 0 ? <DiceResultLine batch={view.batch} stages={view.visibleStages} /> : null}
       disabled={!playerTurn || animating || view.playing}
       hotkeysEnabled={!sheetId}
@@ -1406,13 +1410,16 @@ export function ArenaClient({
           : undefined
       }
       onTarget={handleToken}
-      onMode={setMode}
+      onMode={(next)=>{massCast.clear();setMode(next);}}
       onAttackChoice={setAttackChoice}
       onDamageMode={setDamageMode}
-      onDefensiveCast={setDefensiveCast}
+      onDefensiveCast={(next)=>{massCast.clear();setDefensiveCast(next);}}
+      massCastSelection={massCast.selection}
+      massCastCombat={combat}
       spellCastOptions={spellCastOptions}
       onSpellCastOptions={setSpellCastOptions}
       onSpell={(id, preparedEntryId) => {
+        massCast.clear();
         setSpellId(id);
         setSpellEntryId(preparedEntryId ?? null);
         const matchesSlot = (a: CombatAction) =>
@@ -1442,7 +1449,7 @@ export function ArenaClient({
             (a) => a.type === "cast" && a.spellId === id && a.targetId === actor?.id && !a.defensive && (!preparedEntryId || matchesSlot(a)),
           );
         const chosen = activeDefensiveCast ? (selfDef ?? self) : self;
-        if (chosen && getSpell(id).target === "self") onAction(preparedEntryId ? { ...chosen, preparedEntryId } : chosen);
+        if (chosen && !isP1bMultiTargetSpell(id) && getSpell(id).target === "self") onAction(preparedEntryId ? { ...chosen, preparedEntryId } : chosen);
       }}
       onAction={onAction}
       onPreviewFacing={setPreviewFacing}

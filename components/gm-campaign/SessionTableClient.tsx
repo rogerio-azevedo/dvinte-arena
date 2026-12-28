@@ -2034,6 +2034,8 @@ function SessionTableLive({
       onDefensiveCast={tactical.setDefensiveCast}
       spellCastOptions={tactical.spellCastOptions}
       onSpellCastOptions={tactical.setSpellCastOptions}
+      massCastSelection={tactical.massCastSelection}
+      massCastCombat={encounter?.combat??null}
       onSpell={tactical.handleSpellSelect}
       onCastManualAnyspell={
         activeActor

@@ -1516,7 +1516,8 @@ describe("R2 Segurança, Idempotência, IA e ActionBar UI", () => {
     act(() => hook.result.current.handleSpellSelect(spellId, domain.entryId));
     expect(hook.result.current.effectiveSpellEntryId).toBe(domain.entryId);
     act(() => { hook.result.current.handleToken(foe.id); });
-    expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ type: "cast", spellId, preparedEntryId: domain.entryId, targetId: foe.id }));
+    expect(onAction).not.toHaveBeenCalled();
+    expect(hook.result.current.massCastSelection?.action).toEqual(expect.objectContaining({type:"cast",spellId,preparedEntryId:domain.entryId,targetId:foe.id,targetIds:[foe.id]}));
     const stale = { ...actor, preparedEntries: actor.preparedEntries!.map((e) => e.entryId === domain.entryId ? { ...e, spent: true } : e) };
     hook.rerender({ live: stale, combat: { ...st, combatants: st.combatants.map((c) => c.id === actor.id ? stale : c) } });
     expect(hook.result.current.effectiveSpellId).toBeNull();
@@ -2538,6 +2539,7 @@ describe("R2 Segurança, Idempotência, IA e ActionBar UI", () => {
     );
     const liveCleric = mobileState.combatants.find((c) => c.id === cleric.id)!;
     const onTarget = vi.fn();
+    const onSpellCastOptions = vi.fn();
     render(
       <ActionBar
         actor={liveCleric}
@@ -2545,7 +2547,7 @@ describe("R2 Segurança, Idempotência, IA e ActionBar UI", () => {
         mode="cast"
         spellId="inflict-serious-wounds-mass"
         spellCastOptions={{ targetIds: [] }}
-        onSpellCastOptions={() => {}}
+        onSpellCastOptions={onSpellCastOptions}
         legal={getLegalActions(mobileState, liveCleric.id)}
         hint=""
         disabled={false}
@@ -2557,8 +2559,9 @@ describe("R2 Segurança, Idempotência, IA e ActionBar UI", () => {
         onAction={() => {}}
       />,
     );
-    const targetBtn = screen.getByRole("button", { name: /Alvo: Goblin Solitário/i });
+    const targetBtn = within(screen.getByRole("group",{name:"Alvos múltiplos da magia"})).getByRole("button", { name: /Goblin Solitário/i });
     fireEvent.click(targetBtn);
-    expect(onTarget).toHaveBeenCalledWith(soloFoe.id);
+    expect(onTarget).not.toHaveBeenCalled();
+    expect(onSpellCastOptions).toHaveBeenCalledWith({targetIds:[soloFoe.id]});
   });
 });

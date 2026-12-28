@@ -619,6 +619,9 @@ export function EncounterDryRunModal({
                 onFallImpactPreview={fallImpactScope.onFallImpactPreview}
                 mode={tactical.effectiveMode}
                 spellId={tactical.effectiveSpellId}
+                spellEntryId={tactical.effectiveSpellEntryId}
+                spellCastOptions={tactical.spellCastOptions}
+                onSpellCastOptions={tactical.setSpellCastOptions}
                 legal={projected.legalActions}
                 hint={tactical.turnHint}
                 disabled={!ownPlayTurn || presentation.presenting}
@@ -647,6 +650,8 @@ export function EncounterDryRunModal({
                 onFleshrakerChoice={tactical.onFleshrakerChoice}
                 onDamageMode={tactical.setDamageMode}
                 onDefensiveCast={tactical.setDefensiveCast}
+                massCastSelection={tactical.massCastSelection}
+                massCastCombat={projected.combat}
                 onSpell={tactical.handleSpellSelect}
                 onAction={applyPlayerAction}
                 onPreviewFacing={tactical.setPreviewFacing}
@@ -1011,6 +1016,9 @@ export function EncounterDryRunModal({
                               onFallImpactPreview={fallImpactScope.onFallImpactPreview}
                               mode={tactical.effectiveMode}
                               spellId={tactical.effectiveSpellId}
+                              spellEntryId={tactical.effectiveSpellEntryId}
+                              spellCastOptions={tactical.spellCastOptions}
+                              onSpellCastOptions={tactical.setSpellCastOptions}
                               legal={projected.legalActions}
                               hint={tactical.turnHint}
                               disabled={!ownPlayTurn || presentation.presenting}
@@ -1036,6 +1044,8 @@ export function EncounterDryRunModal({
                               onFleshrakerChoice={tactical.onFleshrakerChoice}
                               onDamageMode={tactical.setDamageMode}
                               onDefensiveCast={tactical.setDefensiveCast}
+                              massCastSelection={tactical.massCastSelection}
+                              massCastCombat={projected.combat}
                               onSpell={tactical.handleSpellSelect}
                               onAction={applyPlayerAction}
                               onPreviewFacing={tactical.setPreviewFacing}

@@ -1,4 +1,6 @@
 "use client";
+import { MassCastPicker } from "./MassCastPicker";
+import { useMassCastSelection,type MassCastSelection } from "./useMassCastSelection";
 import { NaturalManeuverControls, type useNaturalManeuverControls } from "./NaturalManeuverControls";
 import { effectiveBab } from "@/lib/rules/base-attack";
 
@@ -69,7 +71,7 @@ import { P6_DAMAGE_FRIENDLY_FIRE_AREA_SPELL_IDS } from "@/lib/rules/spells/p6-da
 import {FleshrakerAttackPrompt,type FleshrakerPrompt,type FleshrakerRequest} from "./FleshrakerAttackChoice";
 import { isR2InflictMassSpellId } from "@/lib/rules/spells/r2-damage/specs";
 import { spellMandatoryResourceBlockReason } from "@/lib/rules/spells/runtime-contract";
-import type { Ability, AnyspellPreparationMeta, AttackSequenceSummary, ArenaMap, CombatAction, Combatant, EnergyProtectionType, Size } from "@/lib/rules/types";
+import type { Ability, AnyspellPreparationMeta, AttackSequenceSummary, ArenaMap, CombatAction, CombatState, Combatant, EnergyProtectionType, Size } from "@/lib/rules/types";
 import { BottomSheet } from "./BottomSheet";
 
 export interface SpellCastOptions {
@@ -308,7 +310,7 @@ export function resolveReadyPreparedEntryId(
   if (requestedEntryId) {
     return entries.find((entry) => entry.entryId === requestedEntryId)?.entryId ?? null;
   }
-  if (!isR2InflictMassSpellId(spellId) && spellId!=="vigorous-circle") return null;
+  if (!isP1bMultiTargetSpell(spellId)) return null;
   const normal = entries.filter((entry) => !entry.viaAnyspell && !entry.preparedMetamagic);
   return (normal.find((entry) => !entry.domainRestricted) ?? normal[0])?.entryId ?? null;
 }
@@ -561,6 +563,8 @@ export function ActionBar({
   onDefensiveCast,
   spellCastOptions,
   onSpellCastOptions,
+  massCastSelection,
+  massCastCombat,
   movePreview = null,
   flightPreview = null,
   canFlyMode = false,
@@ -609,6 +613,8 @@ export function ActionBar({
   onDefensiveCast?: (value: boolean) => void;
   spellCastOptions?: SpellCastOptions;
   onSpellCastOptions?: (next: SpellCastOptions) => void;
+  massCastSelection?: MassCastSelection|null;
+  massCastCombat?: CombatState|null;
   movePreview?: MoveSquarePreview | null;
   flightPreview?: FlightSquarePreview | null;
   canFlyMode?: boolean;
@@ -870,6 +876,10 @@ export function ActionBar({
   const selectedConversionActions = cureChoice
     ? conversionChoices.filter(a=>a.spellId===cureChoice.spellId)
     : [];
+  const conversionMass=useMassCastSelection({combat:massCastCombat??null,actor,legal:selectedConversionActions,
+    visibleTargets:(massCastCombat?.combatants??[]).filter(c=>c.team===actor?.team&&selectedConversionActions.some(a=>a.targetId===c.id)),
+    enabled:!disabled&&activeDrawer==="spells",spellId:cureChoice?.spellId??null,preparedEntryId:cureChoice?.entryId??null,
+    defensive:defensiveCast&&selectedConversionActions.some(a=>a.defensive),actionType:"convert-cleric-cure"});
   const inflictConversions = legal.filter(a => a.type === "convert-cleric-inflict" && a.preparedEntryId && a.spellId);
   const inflictSourceIds = new Set(inflictConversions.map(a => a.preparedEntryId));
   const inflictSources = (actor?.preparedEntries ?? []).filter(e => inflictSourceIds.has(e.entryId));
@@ -2023,7 +2033,9 @@ export function ActionBar({
                     ? `${spell.name} — indisponível agora (${unavailableReason})`
                     : anyspell
                       ? `${spell.name} via ${ANYSPELL_RULE_SPECS[anyspell.anyspellSpellId].namePt} (Domínio ${anyspell.domainSlotCircle}º · ${ARCANE_LIST_LABEL_PT[anyspell.arcaneListId]} ${anyspell.arcaneCircle}º · NC ${anyspell.casterLevel} · CD ${anyspellDc} SAB · ${anyspell.hasSomaticComponent && actorAsfPercent > 0 ? `Falha arcana ${actorAsfPercent}%` : "Sem ASF"})`
-                      : spell.target === "ally"
+                      : isP1bMultiTargetSpell(spell.id)
+                        ? `${spell.name} — selecione os alvos e confirme em Conjurar`
+                        : spell.target === "ally"
                         ? `${spell.name} — clique no próprio token ou aliado ao alcance`
                         : undefined
                 }
@@ -2167,7 +2179,7 @@ export function ActionBar({
             <>
               <label className="block">Preparação a perder
                 <select aria-label="Preparação a perder" className="mt-1 w-full rounded border border-emerald-500/50 bg-[#141e15] p-2"
-                  value={cureChoice?.entryId ?? ""} onChange={event=>setCureConversionChoice({actorId:actor.id,entryId:event.target.value,spellId:""})}>
+                  value={cureChoice?.entryId ?? ""} onChange={event=>{conversionMass.clear();setCureConversionChoice({actorId:actor.id,entryId:event.target.value,spellId:""});}}>
                   <option value="">Escolher explicitamente</option>
                   {conversionSources.map((entry,i)=><option key={entry.entryId} value={entry.entryId}>
                     {getSpell(entry.spellId).name} · {entry.circle}º círculo · preparo {i+1}
@@ -2178,13 +2190,16 @@ export function ActionBar({
                 <label className="block">Cura a conjurar
                   <select aria-label="Cura a conjurar" className="mt-1 w-full rounded border border-emerald-500/50 bg-[#141e15] p-2"
                     value={conversionSpellIds.includes(cureChoice.spellId) ? cureChoice.spellId : ""}
-                    onChange={event=>setCureConversionChoice({...cureChoice,spellId:event.target.value})}>
+                    onChange={event=>{conversionMass.clear();setCureConversionChoice({...cureChoice,spellId:event.target.value});}}>
                     <option value="">Selecionar magia de cura</option>
                     {conversionSpellIds.map(id=><option key={id} value={id}>{getSpell(id).name} · {getSpell(id).levelsByList?.cleric}º círculo</option>)}
                   </select>
                 </label>
               )}
-              {selectedConversionActions.length > 0 && (
+              {cureChoice?.spellId && isP1bMultiTargetSpell(cureChoice.spellId) && (
+                conversionMass.selection ? <MassCastPicker selection={conversionMass.selection} phone={phone} disabled={disabled} onAction={action=>{onAction(action);setCureConversionChoice(null);setDrawer(null);}}/> : <p>Seleção múltipla indisponível neste contexto.</p>
+              )}
+              {selectedConversionActions.length > 0 && !isP1bMultiTargetSpell(cureChoice?.spellId??"") && (
                 <div className="space-y-1">
                   {selectedConversionActions.some(a=>a.defensive) && <p>Conjuração na defensiva (teste de Concentração).</p>}
                   <div className="flex flex-wrap gap-2">
@@ -3420,24 +3435,8 @@ export function ActionBar({
         })
       : null;
 
-  const multiTargetEligibleCount =
-    mode === "cast" && selectedSpellDef && isP1bMultiTargetSpell(selectedSpellDef.id) && onSpellCastOptions
-      ? new Set(
-          legal
-            .filter(
-              (act) =>
-                act.type === "cast" &&
-                !act.continueCast &&
-                act.spellId === selectedSpellDef.id &&
-                Boolean(act.targetId) &&
-                (spellEntryId ? act.preparedEntryId === spellEntryId || !act.preparedEntryId : true),
-            )
-            .map((a) => a.targetId!)
-            .filter(Boolean),
-        ).size
-      : 0;
-  const isMultiTargetCastActive = multiTargetEligibleCount > 1;
-  const phoneMassTargetPicker = Boolean(phone && isMultiTargetCastActive && selectedSpellDef && (isR2InflictMassSpellId(selectedSpellDef.id)||selectedSpellDef.id==="vigorous-circle"));
+  const isMultiTargetCastActive = Boolean(mode === "cast" && selectedSpellDef && isP1bMultiTargetSpell(selectedSpellDef.id));
+  const phoneMassTargetPicker = phone && isMultiTargetCastActive;
 
   const activeSpellChip =
     mode === "cast" && hasMagic && selectedSpellDef && activeDrawer !== "spells" ? (
@@ -3759,7 +3758,8 @@ export function ActionBar({
             <option value="area">Área 6 m (1/criatura)</option>
           </select>
         )}
-        {onSpellCastOptions &&
+        {massCastSelection && isMultiTargetCastActive && <MassCastPicker selection={massCastSelection} phone={phone} disabled={disabled} onAction={onAction}/>}
+        {massCastSelection === undefined && onSpellCastOptions &&
           isP1bMultiTargetSpell(selectedSpellDef.id) &&
           (() => {
             const matchingCastActions = legal.filter(
@@ -3767,13 +3767,13 @@ export function ActionBar({
                 act.type === "cast" &&
                 !act.continueCast &&
                 act.spellId === selectedSpellDef.id &&
-                Boolean(act.targetId) &&
-                (spellEntryId ? act.preparedEntryId === spellEntryId || !act.preparedEntryId : true),
+                Boolean(act.targetId) && Boolean(act.defensive) === Boolean(defensiveCast) &&
+                matchesReadyPreparedSlot(actor, spellEntryId ?? null, act),
             );
             const eligibleTargetIds = Array.from(
               new Set(matchingCastActions.map((a) => a.targetId!).filter(Boolean)),
             );
-            if (eligibleTargetIds.length <= 1) return null;
+            if (eligibleTargetIds.length === 0) return null;
             const maxT = getP1bMaxTargets(selectedSpellDef.id, actor?.casterLevel ?? 1);
             const selectedIds = (spellCastOptions?.targetIds ?? []).filter((id) =>
               eligibleTargetIds.includes(id),

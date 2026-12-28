@@ -42,6 +42,8 @@ import { groupClimbActions } from "./ClimbPrompt";
 import { useFleshrakerAttackChoice, type FleshrakerRequest } from "./FleshrakerAttackChoice";
 import { useNaturalManeuverControls } from "./NaturalManeuverControls";
 import { getEmptyAttackTargetsMessage } from "./attack-target-feedback";
+import { useMassCastSelection } from "./useMassCastSelection";
+import { isP1bMultiTargetSpell } from "@/lib/rules/spells/p1b-rules";
 
 export interface UseTacticalControlsOptions {
   combat: CombatState | null;
@@ -489,6 +491,7 @@ export function useTacticalControls({
       return false;
     }
     if (effectiveMode === "cast" && effectiveSpellId) {
+      if(isP1bMultiTargetSpell(effectiveSpellId)){massCast.selection?.toggle(id);return false;}
       const matchesSlot = (a: CombatAction) =>
         matchesReadyPreparedSlot(actor, effectiveSpellEntryId, a);
       const defensive =
@@ -637,6 +640,7 @@ export function useTacticalControls({
   }
 
   function handleSpellSelect(id: string, preparedEntryId?: string) {
+    massCast.clear();
     setSpellId(id);
     setSpellEntryId(preparedEntryId ?? null);
     if (!actor) return;
@@ -668,13 +672,15 @@ export function useTacticalControls({
       );
     const chosen = activeDefensiveCast ? (selfDef ?? self) : self;
     try {
-      if (chosen && getSpell(id).target === "self") {
+      if (chosen && !isP1bMultiTargetSpell(id) && getSpell(id).target === "self") {
         void onAction(preparedEntryId ? { ...chosen, preparedEntryId } : chosen);
       }
     } catch {
       // Magia desconhecida no catálogo local
     }
   }
+
+  const massCast=useMassCastSelection({combat,actor,legal,visibleTargets:targets,enabled:canActNow&&!busy&&!presenting&&ownTurn&&effectiveMode==="cast",spellId:effectiveSpellId,preparedEntryId:effectiveSpellEntryId,defensive:activeDefensiveCast});
 
   const canStandUp = legal.some((a) => a.type === "stand-up");
   const proneHasCrossbow = Boolean(
@@ -837,16 +843,17 @@ export function useTacticalControls({
     stackedColumnEntries,
     boardPathPreview,
     targets,
-    turnHint,
+    turnHint:massCast.selection?"Selecione os alvos da magia e confirme em Conjurar.":turnHint,
     hoveredSquare,
     previewFacing,
-    setMode,
+    setMode:(next:ActionMode)=>{massCast.clear();setMode(next);},
     setTargetFlightElevationFeet,
     setFlightFeedback,
     clearStackedColumn: () => setStackedColumnPos(null),
     setAttackChoice,
     setDamageMode,
-    setDefensiveCast,
+    setDefensiveCast:(next:boolean)=>{massCast.clear();setDefensiveCast(next);},
+    massCastSelection:massCast.selection,
     spellCastOptions,
     setSpellCastOptions,
     setHoveredSquare,
