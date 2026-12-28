@@ -17,6 +17,7 @@ export function MajorCloakControl({combat,actor,legal,disabled,onAction}:{
       title="Palavra de comando · ação padrão" className="mt-1 rounded border border-violet-300/50 px-2 py-1 font-semibold hover:bg-violet-700/60 disabled:opacity-45">
       {view.active?"Desativar manto":"Ativar manto"}
     </button>
+    {combat.roundItemContext?.contextId.startsWith("mesa:")&&<div className="text-violet-200">Piloto: saldo preservado, sem recarga automática.</div>}
     {!view.available&&<span className="ml-2 text-violet-200">Indisponível neste contexto/forma</span>}
   </div>;
 }

@@ -589,6 +589,7 @@ export interface PlayerSessionSnapshot extends GmSessionSnapshotBase {
 
 export interface GmSessionSnapshot extends GmSessionSnapshotBase {
   viewerRole: "gm";
+  majorCloakPilotAvailable?: boolean;
   r4Pilot?:R4GmPilotView;
   purgeRequest?: {requestId:string;actorName:string;preparedEntryId:string};
   privateNotes?: string;
@@ -787,6 +788,8 @@ export type GmSessionCommand =
   | {
       type: "start_encounter";
       revisionId: string;
+      /** Opt-in explícito do Mestre para piloto sem rollover diário. */
+      majorCloakPilot?: boolean;
       fromCurrentScene?: boolean;
       seed?: number;
       /** Obrigatório quando há heróis excluídos da sessão: confirma o conjunto exato que ficará de fora desta luta. */

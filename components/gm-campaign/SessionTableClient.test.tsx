@@ -588,6 +588,35 @@ describe("SessionTableClient — apresentação 3D de dados e efeitos em combate
     expect(within(tacticsDialog).getByRole("button", { name: /Defesa total/i })).toBeTruthy();
   });
 
+  test("Manto piloto exibe saldo e envia comando do dono com identificador do encontro", async () => {
+    const { applyEconomyCommand }=await import("@/lib/server/economy");
+    const { equipItemByInstance }=await import("@/lib/game/inventory");
+    const { combatantFromBuild }=await import("@/lib/game/build-character");
+    const { createMesaMajorCloakContext }=await import("@/lib/server/gm-campaign/major-cloak-pilot");
+    const combat=makeCombatFixture({log:[{type:"turn",actorId:"kael",message:"Vez de Kael."}]});
+    const base={...generateCharacter({classId:"cleric",level:13,seed:4404}),id:"kael",ownerId:"user-player",goldCp:15_000_000};
+    const purchased=applyEconomyCommand(base,{action:"buy",itemId:"cloak-of-displacement-major",quantity:1});
+    if(!purchased.ok||!purchased.ledgerEntry?.instanceId) throw Error("Manto QA ausente.");
+    const equipped=equipItemByInstance(purchased.build,{instanceId:purchased.ledgerEntry.instanceId,slot:"shoulders"});
+    if(!equipped.ok)throw Error(equipped.error);
+    combat.combatants=combat.combatants.map(c=>c.id==="kael"?combatantFromBuild(equipped.build,{x:2,y:2}):c);
+    combat.turnIndex=1;
+    combat.roundItemContext=createMesaMajorCloakContext({campaignId:"camp-1",runId:"run-1",combat,priorRuns:[]});
+    const snap=makeSnapshot("player",1,combat,{legalActions:getLegalActions(combat,"kael")});
+    const fetchMock=vi.fn().mockImplementation(async (_url:string,init?:RequestInit)=>init?.method==="POST"
+      ?{ok:true,status:200,json:async()=>({ok:true})}:{ok:true,status:200,json:async()=>snap});
+    vi.stubGlobal("fetch",fetchMock);
+    render(<SessionTableClient campaignId="camp-1" sessionId="sess-1"/>);
+    expect((await screen.findByTestId("major-cloak-control")).textContent).toContain("15/15 rodadas");
+    fireEvent.click(screen.getByRole("button",{name:"Ativar manto"}));
+    await waitFor(()=>expect(fetchMock.mock.calls.some(([,init])=>{
+      if(init?.method!=="POST"||typeof init.body!=="string")return false;
+      const payload=JSON.parse(init.body);
+      return payload.command?.type==="combat_action"&&payload.command.action?.type==="major-cloak-command"&&
+        payload.command.action.roundItemEncounterId==="run-1"&&payload.command.action.actorId==="kael";
+    })).toBe(true));
+  });
+
   test("AoO sem timer por padrão não recusa automaticamente e timer opcional congela enquanto sessão está pausada", async () => {
     const combat = makeCombatFixture({
       constructPos: { x: 3, y: 2 },

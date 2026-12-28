@@ -490,6 +490,8 @@ import type {
 } from "../types";
 
 export interface ApplyActionOptions {
+  /** Trusted server authorization for a direct owner Mesa pilot cloak command. */
+  majorCloakMesaOwner?: { actorId: string; encounterId: string };
   /** Internal GM transaction proof for R4 continuation, never a client action field. */
   r4HostContext?:R4RuntimeHostContext;
   aooMode?: AooMode;
@@ -16397,6 +16399,11 @@ function applyActionImpl(
   } else if (action.type === "major-cloak-command") {
     // Command word: standard action, does not provoke. Exact legal action was resolved above.
     if(!chosen.itemId||typeof chosen.armed!=="boolean")throw new Error("Comando do manto invalido.");
+    if(next.roundItemContext?.contextId.startsWith("mesa:") &&
+        (options.majorCloakMesaOwner?.actorId!==actor.id ||
+          options.majorCloakMesaOwner?.encounterId!==next.roundItemContext.encounterId ||
+          action.roundItemEncounterId!==next.roundItemContext.encounterId))
+      throw new Error("Manto na Mesa exige autorização direta do dono.");
     const result=executeMajorCloakCommand(next,actor,chosen.itemId,chosen.armed);
     if(!result.ok)throw new Error("Manto indisponivel neste contexto.");
     clearAttackSequence(actor);

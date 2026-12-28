@@ -1,4 +1,5 @@
 import {isInvisibleInCombat} from "@/lib/rules/spells/invisibility-purge/runtime";
+import {projectMajorCloakContextForOwner} from "@/lib/rules/equipment-property-runtime/major-cloak-runtime";
 import { hideWardBlocksObserver, hasPotentialHideWardTarget } from "@/lib/rules/spells/hide-from-undead/runtime";
 import { resolveSafeMusicSessionPreset } from "@/lib/audio/music-catalog";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
@@ -421,6 +422,8 @@ export function projectCombatForPlayer(
     .map(({ event, seq }) => {
       const cloned = structuredClone(event);
       cloned.seq = seq;
+      if(cloned.tag==="major-cloak-command"&&combat.combatants.find(c=>c.id===cloned.actorId)?.ownerId!==viewerUserId)
+        cloned.message=cloned.message.replace(/ \(restam \d+ rodadas de uso diario\)\./,".");
       const request = findRollReqById(cloned.rollRequestId);
       const hiddenSource = Boolean(
         request?.sourceHiddenFromPlayers ||
@@ -509,8 +512,10 @@ export function projectCombatForPlayer(
       })
     : undefined;
 
+  const majorCloakContext=projectMajorCloakContextForOwner(combat,viewerUserId??null);
   return {
     combat: {
+      ...(majorCloakContext?{roundItemContext:majorCloakContext}:{}),
       seed: 0,
       rngState: 0,
       round: combat.round,
@@ -995,7 +1000,8 @@ export function projectEncounterRunForPlayer(
     undefined,
     input.peerLeasesByCombatantId,
   ).filter(action => (action.type !== "turn-undead" && action.type !== "greater-turn-undead") ||
-    !input.run.vision?.enabled || input.run.vision.mode === "off");
+    !input.run.vision?.enabled || input.run.vision.mode === "off").filter(action=>action.type!=="major-cloak-command"||
+      input.run.combat.combatants.find(c=>c.id===action.actorId)?.ownerId===input.viewerUserId);
 
   return {
     hiddenIds,
@@ -1045,7 +1051,7 @@ export function projectEncounterRunForGm(input: {
     input.hiddenIdsForLegalActions ?? new Set(),
     input.controllableActorIds,
     input.pcControl,
-  );
+  ).filter(action=>action.type!=="major-cloak-command");
   let gmEncounterVision: ViewerVisionProjection | undefined;
   if (input.run.vision) {
     const allObservers = buildCombatVisionObservers(input.run.combat);
@@ -1648,6 +1654,7 @@ export function projectSessionSnapshot(input: {
   r4PlayerPilot?:import("./types").R4PlayerPilotView;
   hideWardPilot?:import("./types").PlayerSessionSnapshot["hideWardPilot"];
   r4GmPilot?:import("./types").R4GmPilotView;
+  majorCloakPilotAvailable?:boolean;
   viewingAsPlayer?: boolean;
   /** Apenas GM + viewingAsPlayer: simula a visão exata pelos olhos de um herói específico. */
   inspectHeroId?: string | null;
@@ -1990,6 +1997,7 @@ export function projectSessionSnapshot(input: {
     revision: input.revision,
     viewerRole: "gm",
     ...(input.r4GmPilot?{r4Pilot:input.r4GmPilot}:{}),
+    ...(input.majorCloakPilotAvailable?{majorCloakPilotAvailable:true}:{}),
     ...(input.run?.purgeRequest?.revision===input.revision ?{purgeRequest:{requestId:input.run.purgeRequest.requestId,actorName:input.run.combat.combatants.find(c=>c.id===input.run!.purgeRequest!.actorId)?.name??"Herói",preparedEntryId:input.run.purgeRequest.preparedEntryId}}:{}),
     viewingAsPlayer: false,
     you: input.viewerUserId,

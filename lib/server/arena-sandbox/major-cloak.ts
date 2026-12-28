@@ -3,9 +3,8 @@
  * New isolated sessions get a virtual day; advances never create another one. */
 import { isSandboxInstanceId } from "@/lib/game/arena-sandbox";
 import type { CharacterBuild, CombatAction, CombatState } from "@/lib/rules/types";
-import type { RoundItemCombatContext } from "@/lib/rules/equipment-property-runtime/major-cloak-runtime";
+import { projectMajorCloakContextForOwner, type RoundItemCombatContext } from "@/lib/rules/equipment-property-runtime/major-cloak-runtime";
 import { stopRoundItem, type RoundItemLedger } from "@/lib/rules/equipment-property-runtime/round-items";
-import { getCombatantEquipmentProfile } from "@/lib/rules/wild-shape-equipment";
 
 const dayId = "sandbox-day-1";
 const encounter = (id: string, stage: number) => `${id}:stage:${stage}`;
@@ -71,13 +70,5 @@ export function validSandboxMajorCloakEncounter(input: {
 /** The exact receipt is private to the current wearer, including its IDs and
  * count. Client-side legal actions use only this filtered owner projection. */
 export function projectSandboxMajorCloakContext(combat: CombatState, viewerId: string | null): RoundItemCombatContext | undefined {
-  const context = combat.roundItemContext;
-  if (!context || !viewerId) return;
-  const owners = new Set((combat.combatants ?? []).filter(c => c.ownerId === viewerId)
-    .flatMap(c => (getCombatantEquipmentProfile(c)?.items ?? [])
-      .filter(i => i.slot === "shoulders" && i.roundItemEvidence === "cloak-of-displacement-major")
-      .map(i => i.instanceId).filter(Boolean)));
-  const ledgers = Object.fromEntries(Object.entries(context.ledgers).filter(([id]) => owners.has(id)));
-  if (!Object.keys(ledgers).length) return;
-  return { ...context, ledgers: structuredClone(ledgers) };
+  return projectMajorCloakContextForOwner(combat,viewerId);
 }
