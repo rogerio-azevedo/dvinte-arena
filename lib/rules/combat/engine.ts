@@ -297,7 +297,7 @@ import {
   resolveP6DefenseBuffEffect,
 } from "../spells/p6-defenses/engine-adapter";
 import { hasBlindsightOnTarget } from "../combat-vision";
-import { healCombatantAbilityDamage } from "../ability-damage";
+import { healCombatantAbilityDamage, effectiveAbilityScoreDetailed } from "../ability-damage";
 import { combatantAcFast, syncLegacyCombatantBuffFields } from "../stat-breakdowns";
 import { visionMagicSuppressedAt } from "../vision-magic";
 import {
@@ -3615,6 +3615,7 @@ function tryPostHitPoison(
     const poisonCtx: SaveContext = {
       source: "poison",
       descriptor: "poison",
+      poisonWardSuppressed: hasAntimagicSuppressionAt(state,target),
       sourceLabel: `${attacker.name} · ${spec.name}`,
       immuneCreatureTypes: ["undead", "construct"],
       magicCircleEvilBonus: magicCircleEvilBonus(state, target, attacker),
@@ -10438,6 +10439,39 @@ function resolveSpellEffect(
   }
 
   if (effect.kind === "cleanse") {
+    if(spell.id==="neutralize-poison"){
+      const target=state.combatants.find(c=>c.id===(action.targetId??actor.id));
+      if(!target||target.team!==actor.team||target.conditions.includes("dead")||
+         hasAntimagicSuppressionAt(state,actor)||hasAntimagicSuppressionAt(state,target)||
+         spellResisted(state,castActor,target,rng,true,spell.id))return;
+      // SRD 3.5: only temporary effects with explicit poison provenance end.
+      // Existing ability/HP damage, drain, unrelated or permanent effects stay.
+      const removed=(target.activeEffects??[]).filter(e=>e.effectSpecId.startsWith("poison:")&&
+        typeof e.remainingRounds==="number"&&Number.isFinite(e.remainingRounds)&&e.remainingRounds>0&&
+        e.durationKind!=="permanent");
+      if(removed.length){
+        const ids=new Set(removed.map(e=>e.id));
+        // Zero-ability and HP conditions may have non-effect provenance.
+        const physicalZero=(["str","dex"] as const).some(a=>(effectiveAbilityScoreDetailed(target,a)??1)<=0);
+        const mentalZero=(["int","wis","cha"] as const).some(a=>(effectiveAbilityScoreDetailed(target,a)??1)<=0);
+        const claims:Combatant["conditions"]=[];
+        if(physicalZero)claims.push("paralyzed","helpless");
+        if(mentalZero||target.hp<=0||(target.nonlethalDamage??0)>target.hp)claims.push("unconscious","helpless");
+        if(target.restraint)claims.push("helpless");
+        target.activeEffects=(target.activeEffects??[]).filter(e=>!ids.has(e.id));
+        buildP1bHooks().onEffectsRemovedFn(state,target,removed.map(e=>({...e,untrackedConditionClaims:[...new Set([...(e.untrackedConditionClaims??[]),...claims])]})),rng);
+      }
+      const duration=metamagicDuration(100*cl,"minutes",action.metamagic);
+      const live=(target.activeEffects??[]).find(e=>e.effectSpecId==="spell:neutralize-poison"&&e.sourceActorId===actor.id&&
+        typeof e.remainingRounds==="number"&&e.remainingRounds>0);
+      if(!live||live.remainingRounds!<duration.remainingRounds!){
+        applyActiveEffect(target,{id:`eff-neutralize-poison-${target.id}-${state.round}-${state.log.length}`,
+          effectSpecId:"spell:neutralize-poison",rulesVersion,sourceActorId:actor.id,appliedRound:state.round,
+          ...duration,durationSeconds:duration.durationRounds!*6,remainingSeconds:duration.remainingRounds!*6,conditions:[],label:"Neutralizar Veneno (imunidade)",sourceLabel:"Magia",casterLevel:cl,dispellable:true,school:spell.school});
+      }
+      log(state,{type:"buff",actorId:actor.id,targetId:target.id,message:`${target.name} recebe Neutralizar Veneno: imunidade temporária; dano anterior permanece.`});
+      return;
+    }
     if(spell.id==="remove-curse"){
       if((action.targetId&&action.targetId!==actor.id)||hasAntimagicSuppressionAt(state,actor))return;
       const removed=(actor.activeEffects??[]).filter(isVerifiedCreatureCurseRemovable);

@@ -26,6 +26,8 @@ export interface SaveContext {
   school?: string;
   descriptor?: "fear" | "sleep" | "mind-affecting" | "paralysis" | "poison" | "disease";
   sourceLabel?: string;
+  /** Host-proven suppression of magical protection at the subject. */
+  poisonWardSuppressed?: boolean;
   halfOnSave?: boolean;
   evasionEligible?: boolean;
   immuneCreatureTypes?: string[];
@@ -111,6 +113,12 @@ export function immunityReasonForSave(
     if (target.poisonImmune) return "Corpo Divino (imune a venenos)";
     if (target.undead) return "morto-vivo imune a veneno";
     if (target.construct) return "constructo imune a veneno";
+    if (!ctx.poisonWardSuppressed && (target.activeEffects ?? []).some((effect) =>
+      effect.effectSpecId === "spell:neutralize-poison" && effect.durationKind !== "permanent" && typeof effect.remainingRounds === "number" &&
+      Number.isFinite(effect.remainingRounds) && effect.remainingRounds > 0 &&
+      (effect.remainingSeconds === undefined || (Number.isFinite(effect.remainingSeconds) && effect.remainingSeconds > 0)))) {
+      return "Neutralizar Veneno (imunidade temporária)";
+    }
   }
 
   if (ctx.immuneCreatureTypes?.length) {

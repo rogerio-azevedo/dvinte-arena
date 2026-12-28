@@ -742,6 +742,7 @@ function scoreAttackHitValue(
         if (score === null || score <= 0) continue;
         const fail = estimateSavingThrowFailureProbability(target, "fort", saveDc, {
           ...common, source: "poison", descriptor: "poison", sourceLabel: `${actor.name} · ${spec.name}`,
+          poisonWardSuppressed: hasAntimagicSuppressionAt(state,target),
           immuneCreatureTypes: ["undead", "construct"],
         });
         const damage = averageDiceExpr(abilityDamageDice);

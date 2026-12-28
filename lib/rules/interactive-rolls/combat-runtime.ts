@@ -2121,6 +2121,7 @@ function resolveSinglePendingRoll(
         {
           source: "poison",
           descriptor: "poison",
+          poisonWardSuppressed: hasAntimagicSuppressionAt(state,target),
           sourceLabel: `${attacker?.name ?? "Inimigo"} · ${cont.abilityName}`,
           immuneCreatureTypes: ["undead", "construct"],
           ...(attacker ? { magicCircleEvilBonus: magicCircleEvilBonus(state, target, attacker) } : {}),

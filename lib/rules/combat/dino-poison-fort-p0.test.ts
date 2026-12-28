@@ -19,9 +19,10 @@ import {
 } from "@/lib/campaign/post-combat-mimic";
 import { projectCampaignCombatForViewer } from "@/lib/campaign/vision";
 import { effectiveAbilityScoreDetailed } from "@/lib/rules/ability-damage";
+import { combatantFromBuild } from "@/lib/game/build-character";
 import { abilityModifier } from "@/lib/rules/character";
-import { effectiveSaveBreakdown } from "@/lib/rules/checks";
-import { applyActiveEffect } from "@/lib/rules/conditions";
+import { effectiveSaveBreakdown, immunityReasonForSave } from "@/lib/rules/checks";
+import { applyActiveEffect,tickActiveEffects } from "@/lib/rules/conditions";
 import {
   applyAction,
   currentActor,
@@ -1190,4 +1191,42 @@ describe("P0 Veneno do Dino Sauro e Summit transformado — auditoria completa",
       }
     }
   });
+});
+
+
+test("Neutralizar Veneno remove apenas efeitos temporários de veneno e protege contra ataque real do Dino",()=>{
+  const id="neutralize-poison";
+  const caster=combatantFromBuild({...generateCharacter({classId:"druid",level:8,seed:913}),id:"poison-ward-caster",baseScores:{str:10,dex:10,con:14,int:10,wis:20,cha:10},grimoire:{preparedSpells:{"druid:3":[id]},revision:1}},{x:3,y:3});
+  const victim=makeSyntheticTarget({id:"ward-victim",team:"party",kind:"pc",fort:0,hp:500,position:{x:2,y:3}});
+  victim.abilityDamage={dex:2};victim.hp=450;
+  applyActiveEffect(victim,{id:"poison-temp",effectSpecId:"poison:fixture",appliedRound:1,remainingRounds:10,conditions:["fatigued"]});
+  applyActiveEffect(victim,{id:"unrelated",effectSpecId:"spell:fixture",appliedRound:1,remainingRounds:10,conditions:["shaken"]});
+  applyActiveEffect(victim,{id:"poison-permanent",effectSpecId:"poison:permanent-fixture",appliedRound:1,remainingRounds:null,durationKind:"permanent",conditions:[]});
+  const dino=makeDinoCombatant(undefined,{x:1,y:3});dino.team="monsters";dino.bab=20;
+  const state=startCombat({seed:101,party:[caster,victim],monsters:[dino],map:OPEN_MAP,rulesVersion:"checks-v3",transformationAbilityVersion:"srd-ex-trigger-v1"});
+  state.turnIndex=state.initiative.findIndex(e=>e.id===caster.id);
+  const cast=getLegalActions(state,caster.id).find(a=>a.type==="cast"&&a.spellId===id&&a.targetId===victim.id);
+  expect(cast).toBeTruthy();const protectedState=applyAction(state,cast!);
+  const protectedVictim=protectedState.combatants.find(c=>c.id===victim.id)!;
+  const ward=protectedVictim.activeEffects?.find(e=>e.effectSpecId==="spell:neutralize-poison")!;
+  expect(ward).toMatchObject({durationKind:"minutes",remainingRounds:800,remainingSeconds:4800,dispellable:true});
+  expect(protectedVictim.poisonImmune).toBeUndefined();expect(protectedVictim.abilityDamage?.dex).toBe(2);expect(protectedVictim.hp).toBe(450);
+  expect(protectedVictim.activeEffects?.map(e=>e.id)).not.toContain("poison-temp");expect(protectedVictim.conditions).not.toContain("fatigued");
+  expect(protectedVictim.activeEffects?.map(e=>e.id)).toContain("poison-permanent");expect(protectedVictim.conditions).toContain("shaken");
+  let immunity=false;
+  for(let seed=1;seed<=100;seed++){
+    const next=structuredClone(protectedState);next.rngState=seed;next.turnIndex=next.initiative.findIndex(i=>i.id===dino.id);
+    const result=applyAction(next,{type:"attack",actorId:dino.id,targetId:victim.id,attackId:"claw-left"});
+    const ev=result.log.slice(next.log.length).find(e=>e.sourceAbilityId==="fleshraker-poison"&&e.type==="save");if(!ev)continue;
+    expect(ev.check?.status).toBe("immune");expect(ev.dice).toBeUndefined();expect(ev.message).toContain("Neutralizar Veneno");
+    expect(result.combatants.find(c=>c.id===victim.id)!.abilityDamage?.dex).toBe(2);immunity=true;break;
+  }
+  expect(immunity).toBe(true);
+  const ctx={source:"poison",descriptor:"poison"} as const;
+  expect(immunityReasonForSave(protectedVictim,ctx)).toContain("Neutralizar Veneno");
+  expect(immunityReasonForSave(protectedVictim,{...ctx,poisonWardSuppressed:true})).toBeNull();
+  expect(immunityReasonForSave(protectedVictim,{source:"disease",descriptor:"disease"})).toBeNull();
+  ward.remainingRounds=1;ward.remainingSeconds=6;tickActiveEffects(protectedVictim);
+  expect(immunityReasonForSave(protectedVictim,ctx)).toBeNull();expect(protectedVictim.abilityDamage?.dex).toBe(2);
+  protectedVictim.poisonImmune=true;expect(immunityReasonForSave(protectedVictim,{...ctx,poisonWardSuppressed:true})).toContain("Corpo Divino");
 });
