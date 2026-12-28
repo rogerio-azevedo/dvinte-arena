@@ -6,7 +6,7 @@ import {gmSessionCommandSchema} from "@/lib/game/gm-campaign/schemas";
 import {generateCharacter} from "@/lib/game/generate-character";
 import type {CharacterBuild} from "@/lib/rules/types";
 import type {R4GmFactsInput} from "@/lib/rules/spells/r4-scene-facts";
-import {buildR4GmPilotView,buildR4PlayerPilotView,startR4PilotFromRun} from "./r4-host-runtime-store";
+import {buildR4GmPilotView,buildR4PlayerPilotView} from "./r4-host-runtime-store";
 const url=process.env.R4_RUNTIME_QA_DATABASE_URL?.trim();
 describe.skipIf(!url)("R4 host-only pilot — actual GM store/P3, disposable PostgreSQL",()=>{
  let db:typeof import("@/lib/db/client").db,schema:typeof import("@/lib/db/schema");
@@ -57,7 +57,8 @@ describe.skipIf(!url)("R4 host-only pilot — actual GM store/P3, disposable Pos
   const start={type:"r4_cast_prepared",actorId:casterId,preparedEntryId:entry.entryId,spellId:"dictum"} as const;
   expect(gmSessionCommandSchema.safeParse(start).success).toBe(true);
   expect(gmSessionCommandSchema.safeParse({...start,source:{forged:true}}).success).toBe(false);
-  for(const spellId of ["holy-word","blasphemy","word-of-chaos"])expect(gmSessionCommandSchema.safeParse({...start,spellId}).success).toBe(false);
+  for(const spellId of ["holy-word","blasphemy","word-of-chaos"])expect(gmSessionCommandSchema.safeParse({...start,spellId}).success).toBe(true);
+  expect(gmSessionCommandSchema.safeParse({...start,spellId:"fireball"}).success).toBe(false);
   let rev=(await snap()).revision;
   await expect(command(player.id,start,rev)).rejects.toThrow(/indisponível/);
   const intrinsicImmunities={immuneToSonic:false,immuneToDeafness:false,immuneToSlow:false,immuneToBlindness:false,immuneToDaze:false,immuneToWeakened:false,immuneToStun:false,immuneToParalysis:false,immuneToMindAffecting:false,immuneToConfusion:false,immuneToBanishment:false,immuneToInstantKill:false,hasStrengthScore:true,mindless:false,sightless:false};
@@ -154,7 +155,7 @@ describe.skipIf(!url)("R4 host-only pilot — actual GM store/P3, disposable Pos
    expect(unit.conditions).toContain("deafened");
    expect(unit.activeEffects?.find(e=>e.effectSpecId==="spell:dictum:deafened")?.conditionClock?.mode).toBe("caster-initiative");
   }
-  expect((await readOwner()).r4Pilot).toBeUndefined();
+  expect((await readOwner()).r4Pilot).toEqual({entries:[],pending:false});
   expect((await snap()).encounter!.legalActions?.some(a=>a.type==="cast"&&a.spellId==="dictum")).toBe(false);
   expect(await db.select().from(schema.character).where(eq(schema.character.id,casterBuild.id))).toEqual(beforeGlobal);
  });
@@ -215,13 +216,15 @@ describe.skipIf(!url)("R4 host-only pilot — actual GM store/P3, disposable Pos
   expect(ownerProj?.entries.map(e=>e.spellId)).toEqual(["holy-word"]);
   expect(buildR4PlayerPilotView({run:persisted,campaignId:camp.id,sessionId:session.sessionId,runId,revision:rev,viewerRole:"player",userId:other.id,hero:lbHero,hasPendingCheckRequests:false,hasActivePcLease:false,delegationActive:false,nowMs:Date.now()})).toBeUndefined();
 
-  // Execute Holy Word via isolated store ingress (same path store.ts calls for Dictum) and settle P3 SR via real executeGmSessionCommand!
+  // Verify actual viewer snapshots and execute through the shared authenticated command.
+  expect((await snap()).r4Pilot).toMatchObject({status:"confirmed",allowedWordIds:["holy-word"]});
+  const ownerSnapshot=await store.readGmSessionSnapshot(player.id,camp.id,session.sessionId);
+  if(ownerSnapshot.viewerRole!=="player")throw Error("Expected a player snapshot");
+  expect(ownerSnapshot.r4Pilot?.entries.map(e=>e.spellId)).toEqual(["holy-word"]);
+  expect((await store.readGmSessionSnapshot(other.id,camp.id,session.sessionId)).r4Pilot).toBeUndefined();
   const hwEntry=caster.preparedEntries!.find(e=>e.spellId==="holy-word")!;
-  const startedCombat=startR4PilotFromRun({run:persisted,campaignId:camp.id,context:{sessionId:session.sessionId,runId,currentRevision:rev,nextRevision:rev+1},hero:lbHero,actorId:casterId,requesterUserId:player.id,preparedEntryId:hwEntry.entryId,spellId:"holy-word",actionId:"qa-hw-"+randomUUID(),nowMs:Date.now()});
-  expect(startedCombat).not.toBeNull();
-  const nextRun=structuredClone(persisted);nextRun.combat=startedCombat!;
-  await db.update(schema.gmEncounterRun).set({data:nextRun}).where(eq(schema.gmEncounterRun.id,runId));
-  await db.update(schema.gmSession).set({revision:rev+1}).where(eq(schema.gmSession.id,session.sessionId));
+  await command(player.id,{type:"r4_cast_prepared",actorId:casterId,preparedEntryId:hwEntry.entryId,spellId:"holy-word"},rev);
+  const nextRun=(await load()).data;
   const srReq=nextRun.combat.interactiveRolls!.pending[0]!;
   expect(srReq).toMatchObject({kind:"spell-resistance",sourceActorId:allyId});
   // Resolve SR via real authenticated player command!
@@ -272,15 +275,10 @@ describe.skipIf(!url)("R4 host-only pilot — actual GM store/P3, disposable Pos
    actors:fix2.combat.combatants.map(c=>({actorId:c.id,creatureType:c.id===g2.id?"giant":"humanoid",intrinsicImmunities:imm,alignment:c.alignment??"N",hitDiceCount:c.hitDiceCount??17,homePlaneId:"qa-family-mat2",isExtraplanar:false,canHearNaturally:true,canSpeakNaturally:true,subtypes:[]}))};
   await command(gm.id,{type:"gm_set_r4_scene_facts",facts:facts2});
   const rev2=(await snap()).revision;
-  const run2Persisted=(await load2()).data;
   const blEntry=c2.preparedEntries!.find(e=>e.spellId==="blasphemy")!;
-  const afterBl=startR4PilotFromRun({run:run2Persisted,campaignId:camp.id,context:{sessionId:session.sessionId,runId:run2Id,currentRevision:rev2,nextRevision:rev2+1},hero:nHero,actorId:casterId,requesterUserId:player.id,preparedEntryId:blEntry.entryId,spellId:"blasphemy",actionId:"qa-bl-"+randomUUID(),nowMs:Date.now()});
-  expect(afterBl).not.toBeNull();
-  expect(afterBl!.combatants.find(c=>c.id===g2.id)?.conditions).toContain("dazed");
+  await command(player.id,{type:"r4_cast_prepared",actorId:casterId,preparedEntryId:blEntry.entryId,spellId:"blasphemy"},rev2);
+  expect((await load2()).data.combat.combatants.find(c=>c.id===g2.id)?.conditions).toContain("dazed");
   // Neutral caster also dazed self -> turn auto-advanced, giant loses its dazed turn, so ally acts next!
-  const run2Bl=structuredClone(run2Persisted);run2Bl.combat=afterBl!;
-  await db.update(schema.gmEncounterRun).set({data:run2Bl}).where(eq(schema.gmEncounterRun.id,run2Id));
-  await db.update(schema.gmSession).set({revision:rev2+1}).where(eq(schema.gmSession.id,session.sessionId));
   expect((await load2()).data.combat.initiative[(await load2()).data.combat.turnIndex]?.id).toBe(allyId);
   await command(gm.id,{type:"gm_intervene",intervention:{kind:"skip_turn",reason:"QA Round 2 boundary"}});
   const round2=(await load2()).data;
@@ -304,11 +302,9 @@ describe.skipIf(!url)("R4 host-only pilot — actual GM store/P3, disposable Pos
    actors:fixWc.combat.combatants.map(c=>({actorId:c.id,creatureType:c.id===g2.id?"giant":"humanoid",intrinsicImmunities:imm,alignment:c.alignment??"N",hitDiceCount:c.hitDiceCount??17,homePlaneId:"qa-family-mat2",isExtraplanar:false,canHearNaturally:true,canSpeakNaturally:true,subtypes:[]}))};
   await command(gm.id,{type:"gm_set_r4_scene_facts",facts:factsWc});
   const revWc=(await snap()).revision;
-  const runWc=(await load2()).data;
   const wcEntry=c2Wc.preparedEntries!.find(e=>e.spellId==="word-of-chaos")!;
-  const afterWc=startR4PilotFromRun({run:runWc,campaignId:camp.id,context:{sessionId:session.sessionId,runId:run2Id,currentRevision:revWc,nextRevision:revWc+1},hero:cbHero,actorId:casterId,requesterUserId:player.id,preparedEntryId:wcEntry.entryId,spellId:"word-of-chaos",actionId:"qa-wc-"+randomUUID(),nowMs:Date.now()});
-  expect(afterWc).not.toBeNull();
-  const g2AfterWc=afterWc!.combatants.find(c=>c.id===g2.id)!;
+  await command(player.id,{type:"r4_cast_prepared",actorId:casterId,preparedEntryId:wcEntry.entryId,spellId:"word-of-chaos"},revWc);
+  const g2AfterWc=(await load2()).data.combat.combatants.find(c=>c.id===g2.id)!;
   expect(g2AfterWc.conditions).toContain("stunned");
   expect(g2AfterWc.conditions).toContain("deafened");
   expect(g2AfterWc.activeEffects?.filter(e=>e.effectSpecId.startsWith("spell:word-of-chaos:")).every(e=>e.conditionClock?.mode==="caster-initiative")).toBe(true);

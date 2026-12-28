@@ -98,3 +98,10 @@ P3B 18 IDs de invocações Monster I–IX / Nature's Ally I–IX, todos referên
 - **Pendências honestas mantidas fora de escopo:**
   - Conexão serial nos 3 pontos compartilhados listados acima (`schemas.ts`, `types.ts`, `store.ts`), seguida de QA integrada em Chrome (desktop + 390px) e build/suíte completos.
   - Efeitos ainda sem primitiva no runtime (`slowed` com `2d4` rodadas + interação `haste`, `weakened` `-2d6` FOR por `2d4` rodadas, `confused` tabela por rodada `[Ação Mental]`, `killed` vivo/morto-vivo e banimento extraplanar 24h com Vontade `-4`), além de geometria 3D/vertical e cena privada/névoa: permanecem fail-closed em adjudicação manual sem débito parcial. Os 4 IDs seguem como **Consulta** (`reference`) no catálogo e fora da ActionBar/Arena/História.
+
+### Validação integrada local — 28/12
+
+- A worktree `qa/r4-divine-words-integrated-2812` liga schema, tipos e store da Mesa ao piloto da família. A revisão do teste agora exige o snapshot do jogador antes de ler suas preparações.
+- PostgreSQL descartável: 5/5 verificações em três suítes. Chrome 1280/390: com Palavra Sagrada autorizada pelo comando do Mestre no cenário de teste, somente o dono recebeu a opção. O clique real consumiu a preparação exata, abriu a rolagem oficial de RM e aplicou a condição no alvo. Os painéis dos três perfis passaram sem overflow horizontal.
+- A confirmação no Chrome partiu de um cenário com os fatos da Mesa previamente registrados. O preenchimento do editor de fatos está coberto pelo teste de componente.
+- O build de produção passou com o ambiente de QA local, incluindo a checagem de TypeScript. A suíte completa passou com 3.735 testes e 151 pulados, usando `--testTimeout=30000` para o cenário combinatório de IA que excedeu 5 s na primeira execução.

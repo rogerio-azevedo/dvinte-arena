@@ -1,9 +1,9 @@
 import { beginVerifiedHideWardSelfCast } from "@/lib/rules/combat/engine";
 import { resetArmorDailyChargesOnLegitimateRest } from "@/lib/rules/armor-dragonshape";
 import { cloneCompanionEquipmentState } from "@/lib/rules/companion-equipment";
-import {isR4PublicScene,startR4PilotFromRun,offerR4OwnerAttempt,hasR4PublicPilotPolicy} from "./r4-host-runtime-store";
+import {isR4PublicScene,startR4PilotFromRun,buildR4GmPilotView,buildR4PlayerPilotView} from "./r4-host-runtime-store";
 import {cancelR4Runtime} from "@/lib/rules/spells/r4-host-runtime";
-import {authorR4HostFacts,captureR4Origins,verifyR4FactsEnvelope} from "./r4-host-facts";
+import {authorR4HostFacts,captureR4Origins} from "./r4-host-facts";
 import { resolveSafeMusicSessionPreset } from "@/lib/audio/music-catalog";
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
@@ -2897,42 +2897,6 @@ export async function readGmSessionSnapshot(
           if(entries.length)hideWardPilot={entries};
         }
       }
-      let r4PlayerPilot:import("@/lib/game/gm-campaign/types").R4PlayerPilotView|undefined;
-      let r4GmPilot:import("@/lib/game/gm-campaign/types").R4GmPilotView|undefined;
-      if(runData&&sess.activeRunId&&sess.phase==="combat"&&runData.combat.status==="active"){
-        const pending=runData.combat.interactiveRolls?.pendingR4Cast;
-        const publicScene=isR4PublicScene(runData);
-        const currentFacts=hasR4PublicPilotPolicy(runData)&&
-          !!verifyR4FactsEnvelope(runData,{campaignId,sessionId,runId:sess.activeRunId,revision:sess.revision});
-        if(member.role==="gm"&&!effectivePlayerView&&(pending||runData.r4CapturedOrigins?.some(o=>o.entries.some(e=>e.spellId==="dictum")))){
-          r4GmPilot={status:pending?"pending":currentFacts&&publicScene?"confirmed":"manual",publicScene,actors:runData.combat.combatants.map(c=>({
-            actorId:c.id,name:c.name,alignment:c.alignment,hitDiceCount:c.hitDiceCount,creatureType:c.undead?"undead":c.construct?"construct":c.creatureType?.split("(")[0]?.trim().toLowerCase().replaceAll(" ","-"),
-          }))};
-        }else if(member.role==="player"){
-          const hero=heroByUser.get(userId);
-          const actor=hero&&runData.combat.combatants.find(c=>c.id===hero.id&&c.ownerId===userId);
-          const wordEntries=actor?.preparedEntries?.filter(e=>e.spellId==="dictum"&&e.circle===7&&!e.spent)??[];
-          const ownPending=Boolean(actor&&pending?.intent.actorId===actor.id);
-          if(hero&&actor&&(wordEntries.length||ownPending)){
-            r4PlayerPilot={entries:[],pending:ownPending};
-            if(!pending&&currentFacts&&!sess.scene.pendingCheckRequests?.length&&
-              !activePcLeases.some(l=>l.combatantId===actor.id&&l.status==="active"&&l.expiresAtMs>nowMs)){
-              let delegationActive=false;
-              try{
-                const [del]=await tx.select().from(gmCopilotCombatDelegation).where(and(eq(gmCopilotCombatDelegation.encounterRunId,sess.activeRunId),eq(gmCopilotCombatDelegation.status,"active"))).orderBy(desc(gmCopilotCombatDelegation.createdAt)).limit(1);
-                delegationActive=!!del&&del.expiresAt.getTime()>nowMs;
-              }catch(err){if(!isMissingCopilotRelationError(err))throw err;}
-              if(!delegationActive){
-                for(const entry of wordEntries){
-                  const proof=offerR4OwnerAttempt({run:runData,campaignId,context:{sessionId,runId:sess.activeRunId,currentRevision:sess.revision,nextRevision:sess.revision+1},hero:{heroId:hero.id,userId,alias:member.alias,build:hero.build,vitals:hero.vitals},actorId:actor.id,requesterUserId:userId,preparedEntryId:entry.entryId,spellId:"dictum",actionId:"r4-ui-preflight:"+entry.entryId,nowMs});
-                  if(proof)r4PlayerPilot.entries.push({actorId:actor.id,preparedEntryId:entry.entryId,spellId:"dictum",domainRestricted:proof.entry.domainRestricted});
-                }
-              }
-            }
-          }
-        }
-      }
-
       const peerDelegationEnabled = isGmPeerDelegationEnabled();
       const [activePeerDelegationLeases, pendingPeerDelegationInvites] = await Promise.all([
         loadActivePeerLeasesForSessionTx(tx, {
@@ -2947,6 +2911,27 @@ export async function readGmSessionSnapshot(
           nowMs,
         }),
       ]);
+
+      let r4PlayerPilot:import("@/lib/game/gm-campaign/types").R4PlayerPilotView|undefined;
+      let r4GmPilot:import("@/lib/game/gm-campaign/types").R4GmPilotView|undefined;
+      if(runData&&sess.activeRunId&&sess.phase==="combat"&&runData.combat.status==="active"){
+        r4GmPilot=buildR4GmPilotView({run:runData,campaignId,sessionId,runId:sess.activeRunId,
+          revision:sess.revision,viewerRole:member.role,effectivePlayerView});
+        if(member.role==="player"){
+          const hero=heroByUser.get(userId);
+          const hasActivePcLease=!!hero&&(activePcLeases.some(l=>l.combatantId===hero.id&&l.status==="active"&&l.expiresAtMs>nowMs)||
+            activePeerDelegationLeases.some(l=>l.combatantId===hero.id&&l.status==="active"&&l.expiresAtMs>nowMs));
+          let delegationActive=false;
+          try{
+            const [del]=await tx.select().from(gmCopilotCombatDelegation).where(and(eq(gmCopilotCombatDelegation.encounterRunId,sess.activeRunId),eq(gmCopilotCombatDelegation.status,"active"))).orderBy(desc(gmCopilotCombatDelegation.createdAt)).limit(1);
+            delegationActive=!!del&&del.expiresAt.getTime()>nowMs;
+          }catch(err){if(!isMissingCopilotRelationError(err))throw err;}
+          r4PlayerPilot=buildR4PlayerPilotView({run:runData,campaignId,sessionId,runId:sess.activeRunId,
+            revision:sess.revision,viewerRole:member.role,userId,
+            hero:hero?{heroId:hero.id,userId,alias:member.alias,build:hero.build,vitals:hero.vitals}:undefined,
+            hasPendingCheckRequests:Boolean(sess.scene.pendingCheckRequests?.length),hasActivePcLease,delegationActive,nowMs});
+        }
+      }
 
       return projectSessionSnapshot({
         campaignId: camp.id,
@@ -5492,6 +5477,8 @@ export async function executeGmSessionCommand(
           !ownHero||ownHero.heroId!==cmd.actorId||activeDelegation)throw unavailable();
         const leases=await loadActivePcLeasesForRunTx(tx,{campaignId,sessionId:sess.id,encounterRunId:activeRunRow.id},{forUpdate:true});
         if(leases.some(l=>l.combatantId===cmd.actorId&&l.status==="active"&&l.expiresAtMs>nowMs))throw unavailable();
+        const peerLeases=await loadActivePeerLeasesForSessionTx(tx,{campaignId,sessionId:sess.id,activeRunId:activeRunRow.id,nowMs});
+        if(peerLeases.some(l=>l.combatantId===cmd.actorId&&l.status==="active"&&l.expiresAtMs>nowMs))throw unavailable();
         const run=structuredClone(activeRunRow.data);
         const prevLogLen=run.combat.log.length;
         const combat=startR4PilotFromRun({run,campaignId,context:{sessionId,runId:activeRunRow.id,currentRevision:sess.revision,nextRevision:sess.revision+1},
