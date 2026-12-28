@@ -171,8 +171,8 @@ describe("API do Compêndio SRD 3.5 (/api/compendium)", () => {
     expect(metaData.meta?.bestiary?.sizes).toHaveLength(9);
     const tokenCounts = metaData.meta!.bestiary!.countsByToken;
     expect(tokenCounts.unique + tokenCounts.generic + tokenCounts.missing).toBe(685);
-    expect(tokenCounts.unique).toBe(684);
-    expect(tokenCounts.generic).toBe(1);
+    expect(tokenCounts.unique).toBe(685);
+    expect(tokenCounts.generic).toBe(0);
     expect(tokenCounts.missing).toBe(0);
 
     // Filtros combinados em todo o catálogo antes da paginação

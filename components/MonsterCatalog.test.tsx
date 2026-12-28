@@ -1427,8 +1427,8 @@ describe("MonsterCatalog", () => {
       "prismatic-dragon-wyrm",
     ];
     const all = listMonsterCatalog();
-    expect(all.filter((e) => e.token === "generic").map((e) => e.id)).toEqual(["war-troll"]);
-    expect(all.filter((e) => e.token === "unique")).toHaveLength(684);
+    expect(all.filter((e) => e.token === "generic")).toHaveLength(0);
+    expect(all.filter((e) => e.token === "unique")).toHaveLength(685);
     const entries = all.filter((entry) => ids.includes(entry.id));
     expect(entries).toHaveLength(4);
     render(<MonsterCatalog entries={entries} />);

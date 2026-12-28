@@ -275,6 +275,7 @@ describe("Metamorfose Dracônica + Troll de Guerra + Equipamento Compatível (Fa
         sourceKind: "draconic-polymorph",
         sourceLabelPt: "Metamorfose Dracônica",
         formId: "war-troll",
+        visualAssetStatus: "unique",
         remainingDurationSeconds: 780,
         totalDurationSeconds: 780,
         dispellable: true,

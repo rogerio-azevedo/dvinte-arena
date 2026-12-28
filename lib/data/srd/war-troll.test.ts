@@ -21,7 +21,7 @@ describe("Troll de Guerra — MM III p.181", () => {
     ]);
     expect(deriveTransformedAttacks(troll, { hasMultiattack: true }).attacks.at(-1)?.attackBonus).toBe(-2);
   });
-  test("concede Golpe Pasmante (Ext) sem herdar qualidades especiais nem token único inexistente", () => {
+  test("concede Golpe Pasmante (Ext) sem herdar qualidades especiais e confirma token exclusivo único", () => {
     const specs = deriveTransformedSpecialAbilities(troll, "polymorph");
     expect(specs).toHaveLength(1);
     expect(specs[0]).toMatchObject({
@@ -34,6 +34,6 @@ describe("Troll de Guerra — MM III p.181", () => {
     expect(audit.abilities.find(a => a.mechanicKind === "dazing-blow")).toMatchObject({ grantedByPolymorph: true, runtimeStatus: "executable-confirmed", allowedAttackIds: ["claw-left", "claw-right"] });
     expect(audit.abilities.filter(a => a.origin === "ex-special-quality").every(a => !a.grantedByPolymorph)).toBe(true);
     const entry = listMonsterCatalog().find(e => e.id === troll.id);
-    expect(entry).toMatchObject({ ac: 31, token: "generic", supportStatus: "partial" });
+    expect(entry).toMatchObject({ ac: 31, token: "unique", supportStatus: "partial" });
   });
 });
