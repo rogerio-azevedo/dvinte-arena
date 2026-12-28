@@ -358,6 +358,7 @@ export type RollContinuation =
       durationDice?: string;
       rulesVersion: CombatRuleVersion;
     }
+  | {kind:"equipment-v7-thundering-save";casterId:string;targetId:string;rulesVersion:CombatRuleVersion}
   | {
       kind: "monster-on-hit-save";
       casterId: string;

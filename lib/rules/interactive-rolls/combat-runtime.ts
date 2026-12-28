@@ -1,3 +1,4 @@
+import { applyThunderingDeafness } from "../equipment-property-runtime/weapon-v7-riders";
 import {weaponAlignmentNegativeLevels} from "../negative-levels";
 import {enlargeCarryInitiativeStats} from "../spells/enlarge-person/carry";
 import { applySingleConditionSpell } from "../spells/single-condition-spells";
@@ -1979,6 +1980,16 @@ function resolveSinglePendingRoll(
       break;
     }
 
+    case "equipment-v7-thundering-save": {
+      const target=state.combatants.find(c=>c.id===cont.targetId);
+      if(!target)throw new Error("Alvo da resistência não encontrado");
+      const res=resolveSavingThrow(rng,target,"fort",14,{source:"ability",sourceLabel:"Trovejante"},{actorId:cont.casterId,naturalAuto:true,rulesVersion:cont.rulesVersion,dynamic:true});
+      const summaryPt=`Trovejante: Fortitude ${res.total} contra CD 14 — ${res.passed?"resiste":"falhou"}.`;
+      hooks.log(state,{type:"save",tag:"equipment-v7-thundering-save",actorId:cont.casterId,targetId:target.id,saveType:"fort",dice:res.outcome.dice,bonus:res.bonus,dc:14,total:res.total,check:res.outcome,rollRequestId:req.id,resolutionSource:source,...(fallbackNoticePt?{fallbackNoticePt}:{}),message:summaryPt+fallbackSuffix});
+      if(!res.passed&&!res.immune&&applyThunderingDeafness(state,target,cont.casterId))hooks.log(state,{type:"condition",tag:"deafened",targetId:target.id,message:`${target.name} sofre surdez permanente (Trovejante).`});
+      result={naturalRolls:[res.roll??0],natural:res.roll??0,bonus:res.bonus,total:res.total,dc:14,passed:res.passed,summaryPt,...(fallbackNoticePt?{fallbackLabelPt:fallbackNoticePt}:{})};
+      break;
+    }
     case "monster-on-hit-save": {
       const attacker = state.combatants.find((c) => c.id === cont.casterId);
       const target = state.combatants.find((c) => c.id === cont.targetId);

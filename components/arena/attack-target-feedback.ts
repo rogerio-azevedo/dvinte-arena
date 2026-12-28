@@ -1,3 +1,4 @@
+import { weaponMaximumRangeFeet } from "@/lib/rules/equipment-property-runtime/weapon-v7-riders";
 import { canUseAttackWhileProne } from "@/lib/rules/combat/engine";
 import { formatMeters } from "@/lib/rules/combat/log-text";
 import { isGloballyGrappled, isTacticsV2 } from "@/lib/rules/combat/maneuvers";
@@ -26,10 +27,9 @@ function isVisibleLivingEnemy(unit: Combatant): boolean {
   return true;
 }
 
-function effectiveMaxRangeFeet(actor: Combatant, attack: AttackProfile): number {
+function effectiveMaxRangeFeet(actor: Combatant, attack: AttackProfile,combat:CombatState): number {
   if (attack.kind === "ranged" || attack.kind === "ranged-touch") {
-    const maxRange = attack.rangeIncrement * 5 || 50;
-    return Math.max(maxRange, attack.rangeIncrement * 10);
+    return weaponMaximumRangeFeet(actor,attack,combat);
   }
   return effectiveAttackReachFeet(actor, attack);
 }
@@ -134,7 +134,7 @@ export function getEmptyAttackTargetsMessage(input: {
   }
 
   const maxReachFeet = Math.max(
-    ...candidateAttacks.map((attack) => effectiveMaxRangeFeet(actor, attack)),
+    ...candidateAttacks.map((attack) => effectiveMaxRangeFeet(actor, attack,combat)),
   );
   let minDistanceFeet = Number.POSITIVE_INFINITY;
   for (const enemy of visibleLiving) {
