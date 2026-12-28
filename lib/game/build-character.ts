@@ -1,4 +1,5 @@
 import { isPersonal } from "@/lib/minis/personal";
+import { WEAPON_PROPERTY_RUNTIME_VERSION } from "@/lib/rules/equipment-property-runtime/weapon-property-state";
 import { buildWeaponV2Certificate, exactPrimaryWeaponInstance } from "@/lib/rules/equipment-property-runtime/weapon-v2-runtime";
 import { domainSpellCircle, findDomainSpellCircle } from "./domain-spells";
 import { metamagicSlotAdjustment, validateDurationMetamagic } from "@/lib/rules/spells/metamagic";
@@ -1546,6 +1547,7 @@ export function combatantFromBuild(
     }
   }
   combatant.alignment = build.alignment;
+  if(attack.equipmentWeaponV2)combatant.weaponPropertyRuntimeVersion = WEAPON_PROPERTY_RUNTIME_VERSION;
   if (build.deityId) combatant.deityId = build.deityId;
   combatant.saves = { ...summary.saves };
   combatant.dodge = summary.dodge;

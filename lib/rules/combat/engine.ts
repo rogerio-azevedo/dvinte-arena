@@ -26,6 +26,8 @@ import {isApprovedR4PreflightForState,type R4Preflight} from "../spells/r4-host-
 import {activateCarriedConditionClocks,advanceConditionClocks,hasAnchoredCondition,makeCasterAnchoredConditionEffect} from "../condition-clock";
 import { effectiveSpellCasterLevel } from "./spell-cast-metrics";
 import { getWildShapeEquipmentState } from "../wild-shape-equipment";
+import { weaponAlignmentNegativeLevels } from "../negative-levels";
+import { executeWeaponElementCommand,reconcileWeaponAlignmentInCombat,weaponElementCommandOptions } from "../equipment-property-runtime/weapon-lifecycle";
 import { hasCertifiedWeaponSpeed, hasConfirmedWeaponRider, resolveWeaponV2Hit, vorpalOutcome } from "../equipment-property-runtime/weapon-v2-runtime";
 import { majorCloakCommandOptions,executeMajorCloakCommand,tickMajorCloakAtOwnerTurn,suspendMajorCloakIfIncompatible } from "../equipment-property-runtime/major-cloak-runtime";
 import {
@@ -1187,6 +1189,7 @@ function isCombatantActiveInFight(c: Combatant): boolean {
 /** Su: AMF suppresses the condition, but not the elapsed duration.
  * Other/manual conditions are untouched. */
 function syncRebukeSuppression(state: CombatState): void {
+  reconcileWeaponAlignmentInCombat(state);
   syncRayExhaustionSuppression(state);
   syncIdiocySuppression(state);
   for (const unit of state.combatants) {
@@ -1365,6 +1368,7 @@ export function startCombat(input: {
     holds: [],
     nextHoldSeq: 1,
   };
+  reconcileWeaponAlignmentInCombat(state);
   for (const c of state.combatants) {
     c.flatFooted = true;
     resetTurnFlags(c);
@@ -1567,6 +1571,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
       continue;
     }
     tickCombatantTransformation(state, actor, rng);
+    reconcileWeaponAlignmentInCombat(state);
     tickMajorCloakAtOwnerTurn(state,actor);
     if (hasCondition(actor, "dead") || actor.hp <= -10) {
       checkEnd(state);
@@ -3885,6 +3890,8 @@ function resolveAttack(
     confirmNonDamagingRayCrit?: boolean;
   } = {},
 ): void {
+  reconcileWeaponAlignmentInCombat(state);
+  if((weaponAlignmentNegativeLevels(attacker)>0 || attacker.weaponAlignmentHpDeltaApplied) && !canAct(attacker))return;
   const spellHitOnly = Boolean(opts.onNonDamagingRayHit);
   if (spellHitOnly && attack.kind !== "ranged-touch" && attack.kind !== "touch") throw new Error("Ataque mágico sem dano deve ser toque");
   if (!isTargetableEnemy(target)||(!spellHitOnly && !canUseFleshrakerSecondary(state,attacker,attack.id,target.id))) return;
@@ -5775,7 +5782,7 @@ function resolveGrappleEscape(
       throw new Error("Arte da Fuga indisponível para esta ficha");
     }
     const dc = useEa ? restraint.useRopeDc : restraint.strengthDc;
-    const bonus = useEa ? ea! : abilityModifier(abilityScore(actor, "str"));
+    const bonus = useEa ? ea! : abilityModifier(abilityScore(actor, "str"))-weaponAlignmentNegativeLevels(actor);
     const roll = rollD20(rng);
     const total = roll + bonus;
     const ok = total >= dc;
@@ -5816,7 +5823,7 @@ function resolveGrappleEscape(
     const dc = engulfEscapeDc(engulfer);
     const useEa = action.escapeMethod === "escape-artist";
     const ea = useEa ? escapeArtistModifier(actor) : null;
-    const bonus = ea !== null ? ea : abilityModifier(abilityScore(actor, "str"));
+    const bonus = ea !== null ? ea : abilityModifier(abilityScore(actor, "str"))-weaponAlignmentNegativeLevels(actor);
     const roll = rollD20(rng);
     const total = roll + bonus;
     const ok = total >= dc;
@@ -11644,6 +11651,7 @@ function resolveSwap(state: CombatState, actor: Combatant, action: CombatAction)
     !hasFeat(actor, "quick-draw") &&
     cost.moves === (drop ? 0 : 1);
   swapWeapon(state, actor, action.itemId, drop);
+  reconcileWeaponAlignmentInCombat(state);
   paySwapCost(actor, cost, drewFreeAfterMove);
   if (actor.attackSequence) {
     const newPrimary = actor.attacks[0];
@@ -13007,6 +13015,12 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       }
     }
 
+    if (!disabledOnly && !globallyGrappled && !isSonicDamageBlockedBySilence(state,actor) &&
+        !hasAntimagicSuppressionAt(state,actor) && (!actor.activeTransformation || actor.activeTransformation.allowsNormalSpellcasting)) {
+      for(const option of weaponElementCommandOptions(actor)) actions.push({
+        type:"weapon-element-command",actorId:actor.id,itemId:option.instanceId,abilityId:option.propertyId,armed:option.armed,
+      });
+    }
     if (!disabledOnly && !globallyGrappled && !isSonicDamageBlockedBySilence(state,actor) &&
         !hasAntimagicSuppressionAt(state,actor) && (!actor.activeTransformation || actor.activeTransformation.allowsNormalSpellcasting)) {
       for(const option of majorCloakCommandOptions(state,actor)) actions.push({
@@ -14427,6 +14441,7 @@ function executeMove(
     actor.position = { ...to };
     syncRebukeSuppression(state);
     traversed.push({ ...to });
+    if(!canAct(actor)&&actor.hp<=0){logWalkedPath(state,actor,traversed,opts);return "stopped";}
     // Reconcile AMF at each actual grounded step; do not continue stale path.
     if(stagedGrowth&&reconcileEnlargePersonSuppression(state,ev=>log(state,ev)).size>0){
       logWalkedPath(state,actor,traversed,opts);
@@ -15486,6 +15501,7 @@ export function applyAction(
   try {
     const result=applyActionImpl(state, action, options);
     reconcileEnlargePersonSuppression(result,ev=>log(result,ev));
+    reconcileWeaponAlignmentInCombat(result);
     return result;
   } finally {
     activeActionOptions = previousOptions;
@@ -16894,6 +16910,12 @@ function applyActionImpl(
     } else {
       resolveSwap(next, actor, action);
     }
+  } else if (action.type === "weapon-element-command") {
+    if(!chosen.itemId||!chosen.abilityId||typeof chosen.armed!=="boolean" || hasAntimagicSuppressionAt(next,actor)||isSonicDamageBlockedBySilence(next,actor))throw new Error("Comando de arma indisponível.");
+    const message=executeWeaponElementCommand(actor,chosen.itemId,chosen.abilityId,chosen.armed);
+    if(!message)throw new Error("Comando de arma indisponível.");
+    spendStandardAction(actor);
+    log(next,{type:"buff",actorId:actor.id,targetId:actor.id,tag:"weapon-element-command",message});
   } else if (action.type === "major-cloak-command") {
     // Command word: standard action, does not provoke. Exact legal action was resolved above.
     if(!chosen.itemId||typeof chosen.armed!=="boolean")throw new Error("Comando do manto invalido.");
@@ -17135,7 +17157,7 @@ function tryEnqueueActivePlayerCheck(
       const ea = useEa ? escapeArtistModifier(actor) : null;
       if (useEa && ea === null) throw new Error("Arte da Fuga indisponível para esta ficha");
       const dc = useEa ? actor.restraint.useRopeDc : actor.restraint.strengthDc;
-      const bonus = useEa ? ea! : abilityModifier(abilityScore(actor, "str"));
+      const bonus = useEa ? ea! : abilityModifier(abilityScore(actor, "str"))-weaponAlignmentNegativeLevels(actor);
       const label = useEa ? "Arte da Fuga" : "Força";
       enqueuePendingRoll(ir, {
         kind: "skill",
@@ -17161,7 +17183,7 @@ function tryEnqueueActivePlayerCheck(
       const dc = engulfEscapeDc(engulfer);
       const useEa = action.escapeMethod === "escape-artist";
       const ea = useEa ? escapeArtistModifier(actor) : null;
-      const bonus = ea !== null ? ea : abilityModifier(abilityScore(actor, "str"));
+      const bonus = ea !== null ? ea : abilityModifier(abilityScore(actor, "str"))-weaponAlignmentNegativeLevels(actor);
       const label = ea !== null ? "Arte da Fuga" : "Força";
       enqueuePendingRoll(ir, {
         kind: "skill",
@@ -17448,7 +17470,7 @@ function tryEnqueueActivePlayerCheck(
   if (action.type === "stabilize") {
     const target = state.combatants.find((c) => c.id === action.targetId);
     if (!target) return false;
-    const bonus = actor.heal ?? abilityModifier(abilityScore(actor, "wis"));
+    const bonus = (actor.heal ?? abilityModifier(abilityScore(actor, "wis")))-weaponAlignmentNegativeLevels(actor);
     enqueuePendingRoll(ir, {
       kind: "skill",
       subkind: "heal-stabilize",

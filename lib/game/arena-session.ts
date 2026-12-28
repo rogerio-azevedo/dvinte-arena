@@ -1,3 +1,4 @@
+import {carryWeaponElementCommands} from "@/lib/rules/equipment-property-runtime/weapon-lifecycle";
 import { persistentRewardMonsters, persistentRewardRecipients } from "@/lib/rules/spells/p3b-summoning/state-projection";
 import { playMonsterTurns } from "@/lib/ai/tactics";
 import { buildEncounter, partyStartPositions } from "@/lib/ai/encounter";
@@ -197,6 +198,7 @@ export function startTacticalScenarioCombat(input: {
   dragonshapePersistence?: CombatState["dragonshapePersistence"];
   dragonshapeClock?: CombatState["dragonshapeClock"];
   roundItemContext?: CombatState["roundItemContext"];
+  previousWeaponCommandCombat?: CombatState;
 }): { combat: CombatState; title: string; warnings: string[] } {
   const scenario =
     TACTICAL_SCENARIOS.find((s) => s.id === input.scenarioId) ?? TACTICAL_SCENARIOS[0]!;
@@ -330,6 +332,7 @@ export function startTacticalScenarioCombat(input: {
     ...party,
     ...companionBuilt.companions,
   ]);
+  carryWeaponElementCommands(input.previousWeaponCommandCombat,fullParty);
   let combat = startCombat({
     sleepAllocationVersion: "srd-hd-wake-v2",
     transformationAbilityVersion: "srd-ex-trigger-v1",
@@ -371,6 +374,7 @@ export function startArenaCombat(input: {
   dragonshapePersistence?: CombatState["dragonshapePersistence"];
   dragonshapeClock?: CombatState["dragonshapeClock"];
   roundItemContext?: CombatState["roundItemContext"];
+  previousWeaponCommandCombat?: CombatState;
 }): { combat: CombatState; title: string; warnings: string[] } {
   const difficulty = input.difficulty ?? "adventurer";
   const companionPowerLevels: number[] = [];
@@ -419,6 +423,7 @@ export function startArenaCombat(input: {
     ...party,
     ...companionBuilt.companions,
   ]);
+  carryWeaponElementCommands(input.previousWeaponCommandCombat,fullParty);
   let combat = startCombat({
     sleepAllocationVersion: "srd-hd-wake-v2",
     transformationAbilityVersion: "srd-ex-trigger-v1",

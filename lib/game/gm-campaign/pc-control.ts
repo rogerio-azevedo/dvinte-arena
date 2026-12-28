@@ -596,6 +596,7 @@ export function classifyCombatAction(
         alwaysSafeFallback: false,
         labelPt: "Redirecionar Dominar Pessoa",
       };
+    case "weapon-element-command": // Modifica estado persistente de equipamento: nunca por lease.
     case "swap-weapon":
       return {
         actionKind: "weapon_swap",

@@ -1,3 +1,4 @@
+import {removableNegativeLevels} from "../../negative-levels";
 import {activeNegativeLevels,syncNegativeLevelHpShift,applyNegativeLevels,effectiveSpellResistance} from "../p1b-rules";
 import {effectiveAbilityScoreFast} from "../../ability-breakdown";
 import {applyActiveEffect,canAct,hasCondition} from "../../conditions";
@@ -88,6 +89,6 @@ export function resolveEnervationHostRoll(state:CombatState,host:EnervationHostC
 /** Called exactly once when canonical anchored clock removes the effect. */
 export function settleExpiredEnervation(target:Combatant,effect:ActiveEffect):void{
  if(effect.effectSpecId!=="spell:enervation"||!effect.conditionClock||!Number.isSafeInteger(effect.enervationLevelCount)||effect.enervationLevelCount!<1)return;
- target.negativeLevels=Math.max(0,activeNegativeLevels(target)-effect.enervationLevelCount!);
+ target.negativeLevels=Math.max(0,removableNegativeLevels(target)-effect.enervationLevelCount!);
  syncNegativeLevelHpShift(target);
 }

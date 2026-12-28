@@ -1,4 +1,5 @@
-import { activeNegativeLevels } from "../negative-levels";
+import { sanitizeWeaponAlignmentHpDelta } from "../equipment-property-runtime/weapon-property-state";
+import { removableNegativeLevels,weaponAlignmentNegativeLevels } from "../negative-levels";
 import { effectiveAbilityScoreDetailed, syncConHpFromAbilityShift } from "../ability-damage";
 import { hasCondition, syncVitalConditions } from "../conditions";
 import { combatDistanceFeet } from "../terrain";
@@ -68,20 +69,25 @@ export { activeNegativeLevels } from "../negative-levels";
  * sem jamais aplicar duas vezes em reload/recálculo e restaurando exatamente ao remover níveis negativos.
  */
 export function syncNegativeLevelHpShift(target: Combatant): { hpDelta: number; died: boolean } {
-  const neg = activeNegativeLevels(target);
-  const desiredDelta = -5 * neg;
+  const neg = removableNegativeLevels(target);
   const prevApplied = target.negativeLevelHpDeltaApplied ?? 0;
-  const diff = desiredDelta - prevApplied;
-  if (diff === 0) return { hpDelta: 0, died: hasCondition(target, "dead") };
-  const nextMax = Math.max(1, target.maxHp + diff);
-  const actualDiff = nextMax - target.maxHp;
-  target.maxHp = nextMax;
-  if (!hasCondition(target, "dead")) {
-    target.hp = Math.min(target.maxHp, target.hp + actualDiff);
+  const prevWeapon=sanitizeWeaponAlignmentHpDelta(target.weaponAlignmentHpDeltaApplied);
+  const neutralMax=target.maxHp-prevApplied-prevWeapon;
+  // Allocate the capped reduction deterministically. If max HP bottoms out at
+  // 1, dropping a weapon must not undo a still-active spell penalty, nor vice versa.
+  const weaponDelta=Math.max(1,neutralMax-5*weaponAlignmentNegativeLevels(target))-neutralMax;
+  const nextMax=Math.max(1,neutralMax+weaponDelta-5*neg);
+  const spellDelta=nextMax-neutralMax-weaponDelta;
+  const actualDiff=nextMax-target.maxHp;
+  target.maxHp=nextMax;
+  if(actualDiff!==0&&!hasCondition(target,"dead")){
+    target.hp=Math.min(target.maxHp,target.hp+actualDiff);
     syncVitalConditions(target);
   }
-  target.negativeLevelHpDeltaApplied = prevApplied + actualDiff;
-  return { hpDelta: actualDiff, died: hasCondition(target, "dead") };
+  if(weaponDelta)target.weaponAlignmentHpDeltaApplied=weaponDelta;
+  else delete target.weaponAlignmentHpDeltaApplied;
+  if(spellDelta||prevApplied||target.negativeLevelHpDeltaApplied!==undefined)target.negativeLevelHpDeltaApplied=spellDelta;
+  return {hpDelta:actualDiff,died:hasCondition(target,"dead")};
 }
 
 /** Aplica níveis negativos temporários (respeita Proteção contra a Morte / Soulfire / mortos-vivos / construtos). */
@@ -100,7 +106,7 @@ export function applyNegativeLevels(
   if (opts?.deathWardActive || target.deathAndNegativeEnergyImmune || target.activeEffects?.some((e) => e.grantsDeathWard)) {
     return { applied: 0, immuneReason: "Proteção contra a Morte bloqueia dreno de energia" };
   }
-  target.negativeLevels = activeNegativeLevels(target) + Math.floor(count);
+  target.negativeLevels = removableNegativeLevels(target) + Math.floor(count);
   syncNegativeLevelHpShift(target);
   return { applied: Math.floor(count) };
 }

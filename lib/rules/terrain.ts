@@ -1,3 +1,4 @@
+import {weaponAlignmentNegativeLevels} from "./negative-levels";
 import { abilityModifier, SIZE_ORDER, sizeFootprintSquares } from "./character";
 import { hasCondition } from "./conditions";
 import {
@@ -1586,12 +1587,12 @@ export function climbModifier(combatant: Combatant): number {
   const effectiveStrMod = abilityModifier(effectiveStrScore(combatant));
   if (typeof combatant.climb === "number" && Number.isFinite(combatant.climb)) {
     const baseStrMod = abilityModifier(combatant.abilities.str);
-    return combatant.climb + (effectiveStrMod - baseStrMod);
+    return combatant.climb + (effectiveStrMod - baseStrMod)-weaponAlignmentNegativeLevels(combatant);
   }
   const acp = combatant.armorCheckPenalty ?? 0;
   const athletic = hasFeat(combatant, "athletic") ? 2 : 0;
   const climbSpeedRacial = (combatant.climbSpeed ?? 0) > 0 ? 8 : 0;
-  return effectiveStrMod + acp + athletic + climbSpeedRacial;
+  return effectiveStrMod + acp + athletic + climbSpeedRacial-weaponAlignmentNegativeLevels(combatant);
 }
 
 /**
@@ -1708,7 +1709,7 @@ export function jumpModifier(actor: Combatant, opts?:{inAntimagic?:boolean}): nu
     : effectiveStrMod + (actor.armorCheckPenalty ?? 0) + (hasFeat(actor, "acrobatic") ? 2 : 0);
   const speed = effectiveSpeedBreakdown(actor).totalFeet;
   const speedMod = speed < 30 ? -6 * Math.floor((30 - speed) / 10) : 4 * Math.floor((speed - 30) / 10);
-  return base + speedMod + jumpSpellNetBonus(actor,opts?.inAntimagic);
+  return base + speedMod + jumpSpellNetBonus(actor,opts?.inAntimagic)-weaponAlignmentNegativeLevels(actor);
 }
 
 /**

@@ -5,6 +5,7 @@ import { hasCondition, isHelpless } from "./conditions";
 import { rollD20, rollDie, type Rng } from "./dice";
 import { greenStarAdeptUnnaturalMetabolismBonus } from "./green-star-adept";
 import { hasDeathWardProtection, hasFreedomOfMovement } from "./spells/p1a-rules";
+import { weaponAlignmentNegativeLevels } from "./negative-levels";
 import { activeNegativeLevels } from "./spells/p1b-rules";
 import { getWildShapeEquipmentState } from "./wild-shape-equipment";
 import type {
@@ -925,10 +926,9 @@ export function resolveHealStabilizeCheck(
   rulesVersion: CombatRuleVersion = "checks-v3",
 ): { stabilized: boolean; roll: number; bonus: number; total: number; outcome: CheckOutcome } {
   const dc = 15;
-  const bonus =
-    typeof healer.heal === "number" && Number.isFinite(healer.heal)
+  const bonus = (typeof healer.heal === "number" && Number.isFinite(healer.heal)
       ? healer.heal
-      : abilityModifier(healer.abilities.wis);
+      : abilityModifier(healer.abilities.wis))-weaponAlignmentNegativeLevels(healer);
   const roll = rollD20(rng);
   const total = roll + bonus;
   const stabilized = total >= dc;

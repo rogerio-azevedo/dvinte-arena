@@ -815,6 +815,9 @@ export interface HeroVitals {
   abilityDrain?: Partial<AbilityScores>;
   /** Níveis negativos temporários persistidos até remoção ou Restauração (SRD 3.5). */
   negativeLevels?: number;
+  /** Delta efetivo de PV já contabilizado por arma de tendência empunhada. Reavaliado por instância. */
+  weaponAlignmentHpDelta?: number;
+  weaponElementCommands?: import("./equipment-property-runtime/weapon-property-state").WeaponElementCommand[];
   /** Níveis de experiência drenados permanentemente (elegíveis a Restauração / Restauração Maior dentro da janela temporal). */
   drainedLevels?: number;
   /** Dias decorridos desde a perda do(s) nível(is) drenado(s). */
@@ -1268,6 +1271,7 @@ export type CombatActionType =
   | "swap-weapon"
   | "use-item"
   | "major-cloak-command"
+  | "weapon-element-command"
   | "grapple-start"
   | "grapple-pin"
   | "grapple-hog-tie"
@@ -1812,6 +1816,11 @@ export interface Combatant {
   conHpDeltaApplied?: number;
   /** Níveis negativos temporários ativos (SRD 3.5: −1 ataques/TRs/perícias/NC e −5 PV efetivos por nível). */
   negativeLevels?: number;
+  /** Fonte não restaurável de penalidade, independente do dreno de energia. */
+  weaponPropertyRuntimeVersion?: typeof import("./equipment-property-runtime/weapon-property-state").WEAPON_PROPERTY_RUNTIME_VERSION;
+  weaponAlignmentSources?: import("./equipment-property-runtime/weapon-property-state").WeaponAlignmentSource[];
+  weaponAlignmentHpDeltaApplied?: number;
+  weaponElementCommands?: import("./equipment-property-runtime/weapon-property-state").WeaponElementCommand[];
   /** Delta de PV atualmente aplicado por níveis negativos (garante recálculo idempotente sem drift). */
   negativeLevelHpDeltaApplied?: number;
   /** Níveis de experiência drenados permanentemente (restauráveis por Restauração / Restauração Maior dentro da janela temporal). */

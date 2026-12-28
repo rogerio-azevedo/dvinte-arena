@@ -107,7 +107,7 @@ describe("runtime V2 clava equipada de Ramza",()=>{
     expect(packets(attack(f.state,f.actor,f.enemy))).toEqual([]);
     expect(buildWeaponV2Certificate({...build,inventoryInstances:build.inventoryInstances?.map(i=>({...i,boundSlot:undefined}))},build.weaponId,"melee")).toBeUndefined();
   });
-  it("duplicata atestada não soma nem duplica; portador Mal não recebe Holy enquanto penalidade pendente",()=>{
+  it("duplicata atestada não soma nem duplica; portador Mal recebe Holy com penalidade de empunhadura contabilizada",()=>{
     const {build}=fixtureBuild();
     const f=fixture(7001,build);
     const profile=getCombatantEquipmentProfile(f.actor)!;
@@ -117,8 +117,8 @@ describe("runtime V2 clava equipada de Ramza",()=>{
     f.actor.attacks[0]!.equipmentWeaponV2={...old,propertyIds:[...old.propertyIds,"ability-weap-flaming"]};
     expect(packets(attack(f.state,f.actor,f.enemy)).map(e=>e.tag)).toEqual(["equipment-v2-frost","equipment-v2-shock","equipment-v2-holy"]);
     const evil=fixture(7001,{...build,alignment:"CM"});
-    expect(resolveWeaponV2Hit(evil.actor,evil.actor.attacks[0]!,evil.enemy)?.alignmentBypass).toEqual([]);
-    expect(packets(attack(evil.state,evil.actor,evil.enemy)).map(e=>e.tag)).toEqual(["equipment-v2-flaming","equipment-v2-frost","equipment-v2-shock"]);
+    expect(resolveWeaponV2Hit(evil.actor,evil.actor.attacks[0]!,evil.enemy)?.alignmentBypass).toEqual(["good"]);
+    expect(packets(attack(evil.state,evil.actor,evil.enemy)).map(e=>e.tag)).toEqual(["equipment-v2-flaming","equipment-v2-frost","equipment-v2-shock","equipment-v2-holy"]);
   });
   it.each([true,"war-troll"] as const)("Forma %s após transformação conserva certificado e aplica três elementos + Holy uma vez",(form)=>{
     const {build}=fixtureBuild();
@@ -380,11 +380,15 @@ describe("V4 alinhamentos restantes — instância, alvo e RD",()=>{
     expect(resolveWeaponV2Hit(unknown.actor,unknown.actor.attacks[0]!,unknown.enemy)?.adjudication).toContain("unknown-target-alignment:"+property);
     const wrong=fixture(7001,{...build,alignment:wearerOpposed},{alignment:opposed});
     const adjudication=resolveWeaponV2Hit(wrong.actor,wrong.actor.attacks[0]!,wrong.enemy);
-    expect(adjudication?.adjudication).toContain("opposed-wielder-level-pending:"+property);
-    expect(adjudication?.alignmentBypass).toEqual([]);
+    expect(adjudication?.adjudication).not.toContain("opposed-wielder-level-pending:"+property);
+    expect(adjudication?.alignmentBypass).toEqual([bypass]);
     const wrongResult=attack(wrong.state,wrong.actor,wrong.enemy);
-    expect(packets(wrongResult).map(e=>e.tag)).toEqual(["equipment-v2-flaming"]);
+    expect(packets(wrongResult).map(e=>e.tag)).toEqual(["equipment-v2-"+property,"equipment-v2-flaming"]);
     expect(wrongResult.combatants.find(c=>c.id===wrong.actor.id)?.negativeLevels??0).toBe(0);
+    expect(wrong.actor.weaponAlignmentSources).toEqual([{instanceId:wrong.actor.attacks[0]!.equipmentWeaponV2!.instanceId,property}]);
+    // Old snapshots retain the earlier fail-closed compatibility behavior.
+    const legacy=structuredClone(wrong.actor);delete legacy.weaponPropertyRuntimeVersion;delete legacy.weaponAlignmentSources;
+    expect(resolveWeaponV2Hit(legacy,legacy.attacks[0]!,wrong.enemy)?.adjudication).toContain("opposed-wielder-level-pending:"+property);
   });
   it("dois eixos independentes e subtipo explícito do extraplanar, sem multiplicar no crítico",()=>{
     const {build}=fixtureBuild("club",["ability-weap-holy","ability-weap-axiomatic"]);

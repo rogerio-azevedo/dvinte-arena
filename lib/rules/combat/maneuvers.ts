@@ -1,4 +1,4 @@
-import { activeNegativeLevels } from "../negative-levels";
+import { activeNegativeLevels,weaponAlignmentNegativeLevels } from "../negative-levels";
 import { effectiveBab } from "../base-attack";
 import {
   SIZE_MANEUVER_MOD,
@@ -415,7 +415,7 @@ export function ropeSkillModifier(combatant: Combatant, restraintKind?: Restrain
     typeof combatant.useRope === "number" && Number.isFinite(combatant.useRope)
       ? combatant.useRope
       : abilityModifier(effectiveAbilityScore(combatant, "dex"));
-  return base + (restraintKind === "silk-rope" ? 2 : 0);
+  return base + (restraintKind === "silk-rope" ? 2 : 0)-weaponAlignmentNegativeLevels(combatant);
 }
 
 /**

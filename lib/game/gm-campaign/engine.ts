@@ -12,6 +12,8 @@ import { combatantVisionObserver } from "@/lib/rules/combat-vision";
 export { combatantVisionObserver } from "@/lib/rules/combat-vision";
 import { combatantFromBuild, findSkillLine, summarizeBuild } from "@/lib/game/build-character";
 import { syncConHpFromAbilityShift } from "@/lib/rules/ability-damage";
+import { hydrateWeaponPropertyVitals } from "@/lib/rules/equipment-property-runtime/weapon-lifecycle";
+import { sanitizeWeaponAlignmentHpDelta,sanitizeWeaponElementCommands } from "@/lib/rules/equipment-property-runtime/weapon-property-state";
 import { syncNegativeLevelHpShift } from "@/lib/rules/spells/p1b-rules";
 import { resolveSavingThrow } from "@/lib/rules/checks";
 import { applyAction, currentActor, startCombat, type ApplyActionOptions } from "@/lib/rules/combat/engine";
@@ -261,6 +263,8 @@ export function extractHeroVitals(
     ...(abilityDamage ? { abilityDamage } : {}),
     ...(abilityDrain ? { abilityDrain } : {}),
     ...((combatant.negativeLevels ?? 0) > 0 ? { negativeLevels: Math.floor(combatant.negativeLevels!) } : {}),
+    ...(sanitizeWeaponAlignmentHpDelta(combatant.weaponAlignmentHpDeltaApplied) ? {weaponAlignmentHpDelta:sanitizeWeaponAlignmentHpDelta(combatant.weaponAlignmentHpDeltaApplied)} : {}),
+    ...(combatant.weaponElementCommands?.length ? {weaponElementCommands:sanitizeWeaponElementCommands(combatant.weaponElementCommands)} : {}),
     ...((combatant.drainedLevels ?? 0) > 0 ? { drainedLevels: Math.floor(combatant.drainedLevels!) } : {}),
     ...(combatant.drainedLevelAgeDays !== undefined && (combatant.drainedLevels ?? 0) > 0
       ? { drainedLevelAgeDays: Math.max(0, Math.floor(combatant.drainedLevelAgeDays)) }
@@ -589,6 +593,7 @@ export function applyHeroVitalsToCombatant(combatant: Combatant, vitals?: HeroVi
     combatant.activeEffects = combatant.activeEffects?.filter(e => e.effectSpecId !== "spell:bears-endurance-mass");
   }
   syncLegacyCombatantBuffFields(combatant);
+  hydrateWeaponPropertyVitals(combatant,vitals);
   if (
     vitals.anyspellPreparations &&
     Object.keys(vitals.anyspellPreparations).length > 0 &&

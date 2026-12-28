@@ -1,5 +1,6 @@
 /** Geometry-only restoration of a staged Mesa self Enlarge. No receipt is
  * minted here; caller must have verified source run and current paid slot. */
+import {weaponAlignmentNegativeLevels} from "../../negative-levels";
 import type {ActiveEffect,Combatant,CombatState,CombatAction} from "../../types";
 import {hasAntimagicSuppressionAt,canOccupySpace3D} from "../../flight";
 import {combatantElevationFeet,isCombatantAirborne} from "../../terrain";
@@ -70,10 +71,10 @@ export function restoreEnlargeCarryAtNewEncounter(state:Pick<CombatState,"map"|"
 /** A carried size effect changes the initial DEX/initiative only while active;
  * never modify stored initiativeBonus or reorder an ongoing encounter. */
 export function enlargeCarryInitiativeStats(actor:Combatant):{bonus:number;dex:number}{
-  if(!actor.activeEffects?.some(e=>e.enlargeSelfCarryReceipt&&e.effectSpecId===ENLARGE_PERSON_EFFECT&&!e.enlargePersonSuppressed&&!e.enlargePersonCarryBlocked&&!e.sizeGrowthSnapshot?.constrainedSpace))return {bonus:actor.initiativeBonus,dex:actor.abilities.dex};
+  if(!actor.activeEffects?.some(e=>e.enlargeSelfCarryReceipt&&e.effectSpecId===ENLARGE_PERSON_EFFECT&&!e.enlargePersonSuppressed&&!e.enlargePersonCarryBlocked&&!e.sizeGrowthSnapshot?.constrainedSpace))return {bonus:actor.initiativeBonus-weaponAlignmentNegativeLevels(actor),dex:actor.abilities.dex};
   const current=effectiveAbilityScoreFast(actor,"dex")??actor.abilities.dex;
   const without=effectiveAbilityScoreFast({...actor,activeEffects:actor.activeEffects.filter(e=>e.effectSpecId!==ENLARGE_PERSON_EFFECT)},"dex")??actor.abilities.dex;
-  return {bonus:actor.initiativeBonus+abilityModifier(current)-abilityModifier(without),dex:actor.abilities.dex+current-without};
+  return {bonus:actor.initiativeBonus+abilityModifier(current)-abilityModifier(without)-weaponAlignmentNegativeLevels(actor),dex:actor.abilities.dex+current-without};
 }
 
 /** Conservative private-pilot boundary. Ground walking has step settlement;

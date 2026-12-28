@@ -1,3 +1,4 @@
+import {weaponAlignmentNegativeLevels} from "../negative-levels";
 import {enlargeCarryInitiativeStats} from "../spells/enlarge-person/carry";
 import { applySingleConditionSpell } from "../spells/single-condition-spells";
 import {canResolveInstantDeathSave,resolveInstantDeathSave} from "../spells/instant-death";
@@ -184,7 +185,8 @@ export function buildInitiativeModifiers(c: Combatant): RollModifier[] {
   const stats=enlargeCarryInitiativeStats(c);
   const dexMod = abilityModifier(stats.dex);
   const modifiers: RollModifier[] = [{ label: "Destreza", value: dexMod }];
-  const diff = stats.bonus - dexMod;
+  const weaponPenalty=-weaponAlignmentNegativeLevels(c);
+  const diff = stats.bonus - dexMod - weaponPenalty;
   if (diff !== 0) {
     if (c.feats.includes("improved-initiative") && diff === 4) {
       modifiers.push({ label: "Iniciativa Aprimorada", value: 4 });
@@ -195,6 +197,7 @@ export function buildInitiativeModifiers(c: Combatant): RollModifier[] {
       modifiers.push({ label: "outros bônus", value: diff });
     }
   }
+  if(weaponPenalty)modifiers.push({label:"Tendência da arma empunhada",value:weaponPenalty});
   return modifiers;
 }
 

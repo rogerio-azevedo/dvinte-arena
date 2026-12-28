@@ -83,6 +83,7 @@ export async function POST(
   const started = startArenaCombat({
     ...(roundItemContext ? { roundItemContext } : {}),
     builds: found.builds,
+    previousWeaponCommandCombat:found.combat,
     companions,
     stage: found.stage,
     seed: found.seed,

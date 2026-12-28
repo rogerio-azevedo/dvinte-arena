@@ -1,3 +1,4 @@
+import {sanitizeWeaponAlignmentHpDelta,sanitizeWeaponElementCommands} from "@/lib/rules/equipment-property-runtime/weapon-property-state";
 import { sanitizeDragonshapeChargeLedger } from "@/lib/rules/armor-dragonshape";
 import { combatantFromBuild, summarizeBuild } from "@/lib/game/build-character";
 import {
@@ -624,6 +625,8 @@ export function parseCanonicalPartyVitals(
       ...(abilityDamage ? { abilityDamage } : {}),
       ...(abilityDrain ? { abilityDrain } : {}),
       ...(negativeLevels > 0 ? { negativeLevels } : {}),
+      ...(sanitizeWeaponAlignmentHpDelta(candidate.weaponAlignmentHpDelta) ? {weaponAlignmentHpDelta:sanitizeWeaponAlignmentHpDelta(candidate.weaponAlignmentHpDelta)} : {}),
+      ...(sanitizeWeaponElementCommands(candidate.weaponElementCommands).length ? {weaponElementCommands:sanitizeWeaponElementCommands(candidate.weaponElementCommands)} : {}),
       ...(drainedLevels > 0 ? { drainedLevels } : {}),
       ...(drainedLevelAgeDays !== undefined ? { drainedLevelAgeDays } : {}),
       ...(deathLostLevels > 0 ? { deathLostLevels } : {}),

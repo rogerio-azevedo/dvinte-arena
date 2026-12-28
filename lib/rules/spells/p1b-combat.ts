@@ -1,3 +1,4 @@
+import { removableNegativeLevels } from "../negative-levels";
 import { healCombatantAbilityDamage, healCombatantAbilityDrain } from "../ability-damage";
 import { effectiveSaveBreakdownDetailed, SAVE_LABEL } from "../checks";
 import { addCondition, hasCondition, heal, removeCondition, syncVitalConditions } from "../conditions";
@@ -34,7 +35,6 @@ import {
   ABILITY_LABEL_PT,
   ALL_ABILITY_KEYS,
   HEAL_MASS_CLEARED_CONDITIONS,
-  activeNegativeLevels,
   computeSpellResistanceSpellValue,
   getP1bMaxSpreadFeet,
   getP1bMaxTargets,
@@ -502,7 +502,7 @@ export function resolveP1bRestorationEffect(input: {
     }
 
     // 4. Remove níveis negativos e restaura 1 nível drenado dentro de 1 dia/NC (nunca níveis perdidos por morte)
-    const prevNeg = activeNegativeLevels(target);
+    const prevNeg = removableNegativeLevels(target);
     if (prevNeg > 0) {
       target.negativeLevels = 0;
       target.activeEffects=target.activeEffects?.filter(e=>e.effectSpecId!=="spell:enervation");
@@ -563,7 +563,7 @@ export function resolveP1bRestorationEffect(input: {
     if (Object.keys(drainRes.healed).length > 0) summaryParts.push("restaura todo dreno permanente");
 
     // 3. Remove todos os níveis negativos e todos os níveis drenados (até 1 semana/NC; nunca por morte)
-    const prevNeg = activeNegativeLevels(target);
+    const prevNeg = removableNegativeLevels(target);
     if (prevNeg > 0) {
       target.negativeLevels = 0;
       target.activeEffects=target.activeEffects?.filter(e=>e.effectSpecId!=="spell:enervation");

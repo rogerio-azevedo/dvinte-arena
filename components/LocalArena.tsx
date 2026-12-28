@@ -462,6 +462,7 @@ export function LocalArena() {
       dragonshapePersistence: LOCAL_ARENA_DRAGONSHAPE_PERSISTENCE,
       dragonshapeClock: { restEpoch: 1, day: 1, elapsedSeconds: 0 },
       roundItemContext:trainingRoundContext(roundMode,preparedParty,combat),
+      ...((nextStage>1||roundMode==="carry-isolated")&&combat?{previousWeaponCommandCombat:combat}:{}),
     });
     setStage(nextStage);
     setTitle(started.title);
@@ -629,6 +630,7 @@ export function LocalArena() {
         dragonshapePersistence: LOCAL_ARENA_DRAGONSHAPE_PERSISTENCE,
         dragonshapeClock: { restEpoch: 1, day: 1, elapsedSeconds: 0 },
         roundItemContext:trainingRoundContext(retryParty?"carry-isolated":"new-isolated",preparedParty,combat),
+        ...(retryParty&&combat?{previousWeaponCommandCombat:combat}:{}),
       });
       setRunIsSandbox(nextSandbox);
       setBuilds(party);

@@ -2,6 +2,7 @@
 import { MassCastPicker } from "./MassCastPicker";
 import { useMassCastSelection,type MassCastSelection } from "./useMassCastSelection";
 import { NaturalManeuverControls, type useNaturalManeuverControls } from "./NaturalManeuverControls";
+import { ELEMENT_COMMAND_LABEL,isElementCommandProperty } from "@/lib/rules/equipment-property-runtime/weapon-property-state";
 import { effectiveBab } from "@/lib/rules/base-attack";
 
 import { metamagicCost, validateDivineMetamagic, type DurationMetamagic } from "@/lib/rules/spells/metamagic";
@@ -711,6 +712,8 @@ export function ActionBar({
   const greaterTurning = legal.find((action) => action.type === "greater-turn-undead");
   const divineWholeness = legal.find((action) => action.type === "divine-wholeness");
   const swaps = legal.filter((action) => action.type === "swap-weapon");
+  const weaponCommands=legal.filter(a=>a.type==="weapon-element-command"&&isElementCommandProperty(a.abilityId)&&typeof a.armed==="boolean");
+  const hasWeaponDrawer=swaps.length>0||weaponCommands.length>0;
   const items = legal.filter((action) => action.type === "use-item");
   const escapeGrapple = legal.find(
     (action) => action.type === "grapple-escape" && action.escapeMethod === "grapple",
@@ -1685,6 +1688,14 @@ export function ActionBar({
 
   const swapList = (
     <div className="space-y-1.5">
+      {weaponCommands.map(action=>isElementCommandProperty(action.abilityId)&&(
+        <button key={`${action.itemId}:${action.abilityId}`} type="button" disabled={disabled}
+          className={`block w-full rounded-xl bg-[#3a2a1c] text-left text-sm text-[#f3e6d0] hover:bg-[#4c3826] disabled:opacity-45 ${phone?"min-h-12 px-4 py-2.5":"px-3 py-2"}`}
+          onClick={()=>{onAction(action);setDrawer(null);}}>
+          {action.armed?"Ativar":"Desativar"} {ELEMENT_COMMAND_LABEL[action.abilityId]}
+          <span className="block text-xs text-[#b9a48a]">Palavra de comando · ação padrão</span>
+        </button>
+      ))}
       {swaps.map((action) => (
         <button
           key={`${action.itemId}:${action.drop ? "drop" : "sheathe"}`}
@@ -3288,7 +3299,7 @@ export function ActionBar({
     </button>
   );
 
-  const swapButton = actor && swaps.length > 0 && (
+  const swapButton = actor && hasWeaponDrawer && (
     <button
       type="button"
       disabled={disabled}
@@ -3302,7 +3313,7 @@ export function ActionBar({
       }`}
       onClick={() => toggleDrawer("swap")}
     >
-      {phone ? "Armas" : "Trocar arma"}
+      {phone || weaponCommands.length>0 ? "Armas" : "Trocar arma"}
     </button>
   );
 
@@ -4199,8 +4210,8 @@ export function ActionBar({
             {tacticsContent}
           </BottomSheet>
         )}
-        {activeDrawer === "swap" && swaps.length > 0 && (
-          <BottomSheet title="Trocar arma" onClose={() => setDrawer(null)}>
+        {activeDrawer === "swap" && hasWeaponDrawer && (
+          <BottomSheet title={weaponCommands.length?"Armas":"Trocar arma"} onClose={() => setDrawer(null)}>
             {swapList}
           </BottomSheet>
         )}
@@ -4226,7 +4237,7 @@ export function ActionBar({
         : activeDrawer === "tactics"
           ? "Talentos e táticas"
           : activeDrawer === "swap"
-            ? "Trocar arma"
+            ? (weaponCommands.length?"Armas":"Trocar arma")
             : activeDrawer === "items"
               ? "Itens"
               : activeDrawer === "transform"
@@ -4240,7 +4251,7 @@ export function ActionBar({
         ? invocationsContent
         : activeDrawer === "tactics" && hasTactics
           ? tacticsContent
-          : activeDrawer === "swap" && swaps.length > 0
+          : activeDrawer === "swap" && hasWeaponDrawer
             ? swapList
             : activeDrawer === "items" && items.length > 0
               ? itemList

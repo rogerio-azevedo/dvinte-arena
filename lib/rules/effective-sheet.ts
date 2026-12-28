@@ -33,6 +33,8 @@ import {
   hasDeathWardProtection,
   hasFreedomOfMovement,
 } from "./spells/p1a-rules";
+import { hydrateWeaponPropertyVitals } from "./equipment-property-runtime/weapon-lifecycle";
+import { weaponAlignmentNegativeLevels } from "./negative-levels";
 import { activeNegativeLevels, effectiveSpellResistance, syncNegativeLevelHpShift } from "./spells/p1b-rules";
 import {
   combatantAcBreakdown,
@@ -925,6 +927,7 @@ export function hydrateReadOnlyCombatantFromVitals(
     combatant.activeEffects = restoredEffects;
   }
   syncLegacyCombatantBuffFields(combatant);
+  hydrateWeaponPropertyVitals(combatant,vitals);
   if (vitals.anyspellPreparations && combatant.preparedEntries?.length) {
     combatant.preparedEntries = applyAnyspellPreparationsToEntries(combatant.preparedEntries, vitals.anyspellPreparations, { restEpoch: vitals.spellRestEpoch });
     // Keep legacy spell counters aligned to the source-of-truth entries before applying spent IDs.
@@ -1464,7 +1467,9 @@ function buildEffectiveSkills(
       });
     }
 
-    const currentTotal = skill.total + abDelta + skillAcpDelta + itemSkillDelta;
+    const weaponPenalty=-weaponAlignmentNegativeLevels(combatant);
+    if(weaponPenalty)contributions.push({label:"Tendência da arma empunhada",value:weaponPenalty,bonusType:"penalty",status:"applied"});
+    const currentTotal = skill.total + abDelta + skillAcpDelta + itemSkillDelta+weaponPenalty;
     return {
       id: skill.id,
       name: skill.name,
@@ -1828,10 +1833,12 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
   const baseInit = summary?.initiative ?? liveCombatant?.initiativeBonus ?? 0;
   const dexModDelta = abilities.dex.modDelta;
   const deafInitPenalty = liveCombatant && hasCondition(liveCombatant, "deafened") ? -4 : 0;
-  const currentInit = baseInit + (liveCombatant ? dexModDelta + deafInitPenalty : 0);
+  const weaponInitPenalty=-weaponAlignmentNegativeLevels(liveCombatant);
+  const currentInit = baseInit + (liveCombatant ? dexModDelta + deafInitPenalty + weaponInitPenalty : 0);
   const initContributions: ModifierContribution[] = [
     { label: "Destreza", value: abilities.dex.currentMod, bonusType: "ability", status: "applied" },
   ];
+  if(weaponInitPenalty) initContributions.push({label:"Tendência da arma empunhada",value:weaponInitPenalty,bonusType:"penalty",status:"applied"});
   if (deafInitPenalty !== 0) {
     initContributions.push({
       label: "Surdo",
@@ -2344,14 +2351,14 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
         icon: "💀",
         category: "debuff",
         polarity: "negative",
-        originLabelPt: "Dreno de energia",
+        originLabelPt: weaponAlignmentNegativeLevels(liveCombatant)>0 ? "Arma de tendência incompatível"+(activeNeg>weaponAlignmentNegativeLevels(liveCombatant)?" e dreno de energia":"") : "Dreno de energia",
         duration: {
           kind: "sustained",
           remainingRounds: null,
           totalRounds: null,
           remainingSeconds: null,
           totalSeconds: null,
-          labelPt: "Exige Restauração",
+          labelPt: weaponAlignmentNegativeLevels(liveCombatant)>0 ? "Enquanto empunhar (Restauração não remove esta fonte)" : "Exige Restauração",
           initialLabelPt: null,
           sortOrderSeconds: Number.MAX_SAFE_INTEGER - 2,
           expiringSoon: false,

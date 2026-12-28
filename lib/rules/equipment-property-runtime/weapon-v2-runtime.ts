@@ -1,11 +1,12 @@
 /** Narrow runtime adapter: exact equipped melee instance, three base energy
- * properties, their confirmed burst riders, Holy and scoped Vorpal. Legacy always-on elemental behavior is intentionally
- * explicit; per-instance command actions and opposed-wielder penalty
- * remain separate work. No inference from item display name.
+ * properties, confirmed burst riders, aligned properties and scoped Vorpal.
+ * Legacy snapshots preserve always-on behavior; modern combatants use an
+ * independent host-set command/penalty marker. No inference from display name.
  */
 import type { InventoryItemInstance } from "@/lib/data/compendium/schema";
 import type { Alignment,AttackProfile,CharacterBuild,Combatant } from "../types";
 import { getCombatantEquipmentProfile,getWildShapeEquipmentState } from "../wild-shape-equipment";
+import { weaponElementIsArmed,WEAPON_PROPERTY_RUNTIME_VERSION } from "./weapon-property-state";
 import { evaluateSpeedAttack,evaluateWeaponAttack,type AlignmentTag,type WeaponProperty } from "./weapon-v2";
 
 const LEGACY_IDS=["ability-weap-flaming","ability-weap-frost","ability-weap-shock","ability-weap-holy"] as const;
@@ -59,7 +60,7 @@ const codes:Readonly<Record<Alignment,readonly AlignmentTag[]>>={
   LB:["lawful","good"],NB:["good"],CB:["chaotic","good"],LN:["lawful"],N:[],CN:["chaotic"],
   LM:["lawful","evil"],NM:["evil"],CM:["chaotic","evil"],
 };
-function alignmentTags(actor:Pick<Combatant,"alignment"|"creatureType">):readonly AlignmentTag[]|null{
+export function alignmentTags(actor:Pick<Combatant,"alignment"|"creatureType">):readonly AlignmentTag[]|null{
   const actual=actor.alignment&&Object.prototype.hasOwnProperty.call(codes,actor.alignment)?codes[actor.alignment]:null;
   // Only explicitly labeled subtype, never creature taxonomy/name or "usually evil".
   const label=actor.creatureType?.match(/\(([^)]*)\)/)?.[1];
@@ -133,27 +134,26 @@ export function resolveWeaponV2Hit(actor:Combatant,attack:AttackProfile,target:C
   const certificate=validWeaponV2Certificate(actor,attack);
   if(!certificate)return null;
   const wearerAlignment=actor.alignment && Object.prototype.hasOwnProperty.call(codes,actor.alignment) ? alignmentTags(actor) : null;
-  // Aligned weapons owe a source-bound negative level while an opposed
-  // creature wields them. That ledger is not implemented here: suppress only
-  // the affected alignment property (not the other properties of the item) and
-  // retain explicit adjudication instead of inventing or permanently draining
-  // a level. The verified compatible wielder path follows the canonical rules.
+  // Older snapshots retain their original adjudication. New snapshots require
+  // a live, exact equipment-bound receipt for opposed wielders; legacy or
+  // ambiguous evidence does not invent a level.
   const wearerAdjudication:string[]=[];
   const properties:WeaponProperty[]=certificate.propertyIds.flatMap((id):WeaponProperty[]=>{
     if(Object.prototype.hasOwnProperty.call(ALIGNMENT_RUNTIME,id)){
       const rule=ALIGNMENT_RUNTIME[id as keyof typeof ALIGNMENT_RUNTIME];
-      if(!wearerAlignment||wearerAlignment.includes(rule.opposed)){
+      const settled=actor.weaponPropertyRuntimeVersion===WEAPON_PROPERTY_RUNTIME_VERSION&&actor.weaponAlignmentSources?.some(s=>s.instanceId===certificate.instanceId&&s.property===rule.id);
+      if(!wearerAlignment||(wearerAlignment.includes(rule.opposed)&&!settled)){
         wearerAdjudication.push(!wearerAlignment?"unknown-wielder-alignment:"+rule.id:"opposed-wielder-level-pending:"+rule.id);
         return [];
       }
       return [{id:rule.id}];
     }
-    if(id==="ability-weap-flaming")return [{id:"flaming",command:"on"}];
-    if(id==="ability-weap-frost")return [{id:"frost",command:"on"}];
-    if(id==="ability-weap-shock")return [{id:"shock",command:"on"}];
-    if(id==="ability-weap-flaming-burst")return [{id:"flaming-burst",command:"on"}];
-    if(id==="ability-weap-icy-burst")return [{id:"icy-burst",command:"on"}];
-    if(id==="ability-weap-shocking-burst")return [{id:"shocking-burst",command:"on"}];
+    if(id==="ability-weap-flaming")return [{id:"flaming",command:weaponElementIsArmed(actor,certificate.instanceId,id)?"on":"off"}];
+    if(id==="ability-weap-frost")return [{id:"frost",command:weaponElementIsArmed(actor,certificate.instanceId,id)?"on":"off"}];
+    if(id==="ability-weap-shock")return [{id:"shock",command:weaponElementIsArmed(actor,certificate.instanceId,id)?"on":"off"}];
+    if(id==="ability-weap-flaming-burst")return [{id:"flaming-burst",command:weaponElementIsArmed(actor,certificate.instanceId,id)?"on":"off"}];
+    if(id==="ability-weap-icy-burst")return [{id:"icy-burst",command:weaponElementIsArmed(actor,certificate.instanceId,id)?"on":"off"}];
+    if(id==="ability-weap-shocking-burst")return [{id:"shocking-burst",command:weaponElementIsArmed(actor,certificate.instanceId,id)?"on":"off"}];
     return [];
   });
   const effect=evaluateWeaponAttack({weapon:{instanceId:certificate.instanceId,activeEquipped:true,wielded:true,manufacturedMelee:true,properties},
