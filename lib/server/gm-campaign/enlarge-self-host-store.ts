@@ -4,6 +4,7 @@
 import {createHash} from "node:crypto";
 import type {GmEncounterRunData,GmHeroMemberView} from "@/lib/game/gm-campaign/types";
 import {beginVerifiedArcaneEnlargeSelfCast} from "@/lib/rules/combat/engine";
+import {effectiveDomains} from "@/lib/game/multiclass";
 import {isR4PublicScene} from "./r4-host-runtime-store";
 import type {ArcaneEnlargeSelfHostContext} from "@/lib/rules/spells/enlarge-person/arcane-self";
 
@@ -22,7 +23,7 @@ export function captureArcaneEnlargeSelfOrigins(run:GmEncounterRunData,heroes:re
   if(!isR4PublicScene(run)||run.combat.round!==1||run.combat.actionLog.length>0||run.combat.interactiveRolls?.sessionId!==id.sessionId)return [];
   return heroes.flatMap(hero=>{
     const build=buildCopy(hero),actor=run.combat.combatants.find(c=>c.id===hero.heroId&&c.ownerId===hero.userId&&c.kind==="pc");
-    if(!actor||!["wizard","sorcerer"].includes(build.classId))return [];
+    if(!actor||(!["wizard","sorcerer"].includes(build.classId)&&!effectiveDomains(build).includes("domain:strength")))return [];
     return [{...id,actorId:actor.id,ownerUserId:hero.userId,encounterId:run.encounterId,revisionId:run.revisionId,buildHash:digest(build)} satisfies ArcaneEnlargeSelfCapturedOrigin];
   });
 }

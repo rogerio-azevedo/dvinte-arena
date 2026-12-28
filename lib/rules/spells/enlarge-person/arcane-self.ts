@@ -15,7 +15,7 @@ import { getSpell } from "../catalog";
 import { isSpellBlockedBySilence } from "../p2-rules";
 import {concentrationBonus} from "../../combat/feats";
 import {rollD20,type Rng} from "../../dice";
-import {planEnlargePersonGeometry} from "./contract";
+import {planEnlargePersonGeometry,prepareEnlargePerson} from "./contract";
 import {applyVerifiedEnlargePersonPlan} from "./lifecycle";
 
 export interface ArcaneEnlargeSelfHostIntent{
@@ -25,7 +25,7 @@ export interface ArcaneEnlargeSelfHostIntent{
 }
 export interface ArcaneEnlargeSelfHostContext{sessionId:string;currentRevision:number;nextRevision:number;nowMs:number}
 export interface ArcaneEnlargeSelfPending{
-  actionId:string;ownerUserId:string;listId:"wizard"|"sorcerer";entryId?:string;slotRemainingAfter?:number;
+  actionId:string;ownerUserId:string;listId:"wizard"|"sorcerer"|"cleric";entryId?:string;slotRemainingAfter?:number;
   damageSeq:number;pendingRollId?:string;
 }
 type Log=(ev:CombatEvent)=>void;
@@ -51,7 +51,20 @@ export function verifyArcaneEnlargeSelfSource(state:CombatState,intent:ArcaneEnl
   if(!canAct(actor)||actor.hp<=0||actor.pendingSpellCast||actor.activeTransformation||actor.sizeGrowthRepairRequired||
     hasCondition(actor,"grappled")||hasCondition(actor,"pinned")||actor.restraint||
     isCombatantAirborne(state.map,actor)||hasAntimagicSuppressionAt(state,actor))deny("Conjuração indisponível no estado atual.");
-  if(build.classId!=="wizard"&&build.classId!=="sorcerer")deny("Piloto restrito a Mago ou Feiticeiro.");
+  // Strength domain is the only divine source for this spell in 3.5.
+  // Multiclass/prestige progression is canonical; do not require base classId.
+  if(intent.preparedEntryId==="prep:cleric:1:dom:enlarge-person"){
+    if(intent.slotCircle!==undefined||!pouch(build))deny("Componente material ou origem de domínio sem prova.");
+    const progs=actor.casterProgressions?.filter(p=>p.listId==="cleric"&&p.caster==="divine"&&p.casting==="prepared")??[];
+    if(progs.length!==1)deny("Progressão divina ambígua.");
+    const prog=progs[0]!;
+    const entry=actor.preparedEntries?.find(e=>e.entryId===intent.preparedEntryId);
+    const req={casterId:actor.id,targetId:actor.id,preparedEntryId:intent.preparedEntryId,sourceBuild:build,targetWillingVerifiedByHost:true};
+    const contract=prepareEnlargePerson(state,req);
+    if(!contract.ok||!entry||entry.spent)deny("Domínio Força C1 indisponível.");
+    return {actor,prog,cl:contract.value.casterLevel,entry,slot:undefined,listId:"cleric"} as const;
+  }
+  if(build.classId!=="wizard"&&build.classId!=="sorcerer")deny("Piloto restrito a Mago, Feiticeiro ou domínio Força C1.");
   const listId=build.classId;
   if(build.classes?.some(c=>c.classId!==listId))deny("Piloto de classe única.");
   const spellCasting=listId==="wizard"?"prepared":"spontaneous";
@@ -126,7 +139,7 @@ export function completeArcaneEnlargeSelf(state:CombatState,actor:Combatant,pend
   if(!cast)return;
   const prog=actor.casterProgressions?.find(p=>p.listId===cast.listId);
   const cl=prog?Math.max(1,prog.casterLevel-activeNegativeLevels(actor)):0;
-  const paid=cast.listId==="wizard"?actor.preparedEntries?.some(e=>e.entryId===cast.entryId&&e.spent&&e.spellId===SPELL):
+  const paid=cast.listId!=="sorcerer"?actor.preparedEntries?.some(e=>e.entryId===cast.entryId&&e.spent&&e.spellId===SPELL&&e.circle===1&&e.progressionId===cast.listId&&Boolean(e.domainRestricted)===(cast.listId==="cleric")):
     actor.spellSlots.some(s=>s.level===1&&typeof cast.slotRemainingAfter==="number"&&s.remaining<=cast.slotRemainingAfter);
   const current=state.initiative[state.turnIndex]?.id===actor.id;
   if(!paid||!current||state.status!=="active"||state.round!==pending.startedRound+1||pending.roundsCompleted!==1||pending.roundsTotal!==1||

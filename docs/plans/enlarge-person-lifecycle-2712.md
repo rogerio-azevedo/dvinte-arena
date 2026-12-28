@@ -135,3 +135,48 @@ não existe rota de ação pública, registro genérico ou promoção de badge.
   durante deslocamento composto/AMF e persistência entre cenas. Não
   admitir outro alvo, domínio de Força ou expansão de regras neste
   piloto arcano até respectivos fluxos comprovados.
+
+## C1-D — integração do domínio Força (base e7f07cf0, 28/12)
+
+Ciclo B e C1 reconciliados com motor atual (alcance por footprints já publicado
+não reaplicado). A entrada privada também valida `prep:cleric:1:dom:enlarge-person`
+com o contrato de Força C1, domínio efetivo da ficha capturada, progressão divina
+única Cleric preparada, material e consentimento próprio. Permite a progressão
+multiclasse de prestígio sem transformar uma preparação normal em domínio.
+A conclusão exige a mesma ocorrência gasta, progressão e círculo. Teste de
+personagem sintético Clérigo 3/Inquisidor 3/Servo 6/Contemplativo 1 prova 130
+rodadas, crescimento somente no próximo turno, alcance 10 pés e débito exclusivo
+D1, sem consumir pool normal. O teste recusa preparação C1 normal falsificada
+e ausência de domínio Força. Focais 17/17 nas três suítes Enlarge Person.
+O suporte permanece **Consulta**, sem nova rota ou flag e sem mutar ficha real.
+
+### C2 — próximos passos indispensáveis antes de permitir uso em produção
+
+* Mesa: capturar digest de build/identidade no início do encontro dentro da
+  transação oficial, persistir em run privado, sem exibir ao jogador; comando
+  explícito do dono e autorização do Mestre antes de iniciar, opt-in por run
+  desligado por padrão, CAS/recibo/actionId, rejeição de delegação ou lease
+  AI/Copilot, controle atual e consentimento próprio. Publicar somente capacidade
+  derivada pelo host em projeção owner-only; sem expor IDs internos/ocultos.
+* Formulário deve escolher ocorrência D1 Força ou C1 arcano normal/preparo exato
+  conforme classe, confirmando 1 rodada e material, sem sugestões nem fallback.
+  Mesa precisa tratar interrupção, cancelamento sem reembolso, pedido de P3
+  para dano, silêncio/AMF e ação defensiva/AoO antes da expansão de hosts.
+* Alvo terceiro: consentimento explícito ou testes Fortitude/RM reais (P3 e
+  resultado persistido) e alcance/linha de efeito no settlement. Não aceitar
+  boolean afirmado pelo browser. Revalidar espaço e tamanho (incluindo forma
+  animal/efeito de crescimento concorrente), tipo humanoide, clock, estado
+  vivo, equipamento e consequências de arma de projétil, dismiss (D) legítimo.
+  Geometria AMF durante deslocamento composto e restrição de espaço permanecem
+  arbitradas. Não habilitar Story/Arena por usar o mesmo motor; cada host deve
+  demonstrar continuidades de recursos e snapshots.
+* QA PG descartável de duas contas: criação de run com origem capturada,
+  domínio Força preparado e slot normal diferente; owner-only, GM opt-in,
+  outro jogador/delegação/campanha/cena negados, revisão obsoleta e concorrência,
+  actionId idempotente antes/depois reload, débito único no início inclusive
+  interrupção, rodada seguinte sem cura/refill, P3 manual e timeout, 130
+  rodadas sem clock reset, dispel/AMF/reversão sem teleporte, global inalterado.
+  QA Chrome 1280×800 e 390×844 nas rotas reais de Mesa: seleção D1, confirmação,
+  estado de conjuração, resolver Concentração, observar FOR/DEX/CA/dano/alcance
+  e footprint da Ficha Viva e tabuleiro, reload e expiração. O checkpoint
+  atual não oferece rota UI/PG: não simular esta homologação por API de teste.

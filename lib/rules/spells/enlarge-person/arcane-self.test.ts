@@ -14,11 +14,12 @@ import type {ArcaneEnlargeSelfHostIntent} from "./arcane-self";
 
 const arrow:AttackProfile={id:"arrow",name:"Arco sintético",kind:"ranged",damage:"1d4",damageType:"piercing",
   critRange:20,critMultiplier:2,rangeIncrement:60,reachFeet:0,attackBonus:50,damageBonus:0};
-function fixture(listId:"wizard"|"sorcerer"="wizard",seed=7002){
+function fixture(listId:"wizard"|"sorcerer"|"cleric"="wizard",seed=7002){
   const build:CharacterBuild={...generateCharacter({classId:listId,level:8,seed:802,raceId:"human"}),id:"caster",ownerId:"owner",name:"Arcano sintético",
     baseScores:{str:14,dex:12,con:14,int:20,wis:10,cha:20},feats:[],skillRanks:{concentration:11},
     armorId:null,shieldId:null,gear:{},bag:["spell-component-pouch"],inventoryInstances:undefined,
-    grimoire:listId==="wizard"?{spellbook:["enlarge-person"],preparedSpells:{"wizard:1":["enlarge-person","enlarge-person"]}}:
+    ...(listId==="cleric"?{level:13,classes:[{classId:"cleric",level:3},{classId:"church-inquisitor",level:3},{classId:"radiant-servant-of-pelor",level:6},{classId:"contemplative",level:1}],deityId:"cause",domains:["domain:strength","domain:healing"],baseScores:{str:14,dex:12,con:14,int:10,wis:20,cha:10}}:{}),
+    grimoire:listId==="cleric"?{preparedSpells:{},domainPreparedSpells:{"cleric:1":"enlarge-person"},revision:1}:listId==="wizard"?{spellbook:["enlarge-person"],preparedSpells:{"wizard:1":["enlarge-person","enlarge-person"]}}:
       {knownSpells:["enlarge-person"]}};
   const caster=combatantFromBuild(build,{x:2,y:2});caster.creatureType="Humanoid (human)";
   const enemy=makeCombatant({id:"enemy",name:"Hidden source fixture",team:"monsters",position:{x:7,y:2},hp:1000,bab:1,
@@ -29,7 +30,7 @@ function fixture(listId:"wizard"|"sorcerer"="wizard",seed=7002){
   const actor=state.combatants.find(c=>c.id===caster.id)!;
   const entry=actor.preparedEntries?.find(e=>e.spellId==="enlarge-person");
   const intent:ArcaneEnlargeSelfHostIntent={actionId:"cast-1",actorId:actor.id,ownerUserId:"owner",sessionId:"qa-session",
-    expectedRevision:3,sourceBuild:build,selfConsent:true,...(listId==="wizard"?{preparedEntryId:entry!.entryId}:{slotCircle:1})};
+    expectedRevision:3,sourceBuild:build,selfConsent:true,...(listId!=="sorcerer"?{preparedEntryId:entry!.entryId}:{slotCircle:1})};
   return {state,actor,intent,ctx:{sessionId:"qa-session",currentRevision:3,nextRevision:4,nowMs:1000}};
 }
 const self=(state:ReturnType<typeof fixture>["state"])=>state.combatants.find(c=>c.id==="caster")!;
@@ -68,6 +69,21 @@ describe("private host arcane self Enlarge Person",()=>{
     expect(self(state).pendingSpellCast).toBeUndefined();
     expect(self(state).activeEffects?.find(e=>e.effectSpecId==="spell:enlarge-person")?.remainingRounds).toBe(80);
     expect(self(state).preparedEntries?.filter(e=>e.spent)).toHaveLength(1);
+  });
+  it("Strength domain exact C1 self cast, only that entry spent, no effect until next turn",()=>{
+    const f=fixture("cleric");
+    expect(f.intent.preparedEntryId).toBe("prep:cleric:1:dom:enlarge-person");
+    expect(()=>beginVerifiedArcaneEnlargeSelfCast(f.state,{...f.intent,preparedEntryId:"prep:cleric:1:0:enlarge-person"},f.ctx)).toThrow();
+    expect(()=>beginVerifiedArcaneEnlargeSelfCast(f.state,{...f.intent,sourceBuild:{...f.intent.sourceBuild,domains:["domain:healing","domain:sun"]}},f.ctx)).toThrow();
+    let state=start(f);
+    expect(self(state).size).toBe("medium");
+    expect(self(state).preparedEntries?.filter(e=>e.spent).map(e=>e.entryId)).toEqual([f.intent.preparedEntryId]);
+    expect(self(state).spellSlots).toEqual(f.actor.spellSlots);
+    state=end(state);state=end(state);
+    expect(self(state).size).toBe("large");
+    expect(self(state).reachFeet).toBe(10);
+    expect(self(state).activeEffects?.find(e=>e.effectSpecId==="spell:enlarge-person")?.remainingRounds).toBe(130);
+    expect(self(state).preparedEntries?.filter(e=>e.spent).map(e=>e.entryId)).toEqual([f.intent.preparedEntryId]);
   });
   it("Sorcerer uses exact C1 spontaneous pool, no other circles or fallback, retains spend",()=>{
     const f=fixture("sorcerer");
