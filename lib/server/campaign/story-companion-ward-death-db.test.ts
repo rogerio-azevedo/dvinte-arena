@@ -94,7 +94,12 @@ describe.skipIf(!url)("Story companion ward private Death — real disposable PG
     const end=legal.find(x=>x.type==="end-turn");
     const injured=current.combatants.filter(c=>c.team==="party"&&!c.companionMeta&&c.hp>0&&c.hp/c.maxHp<0.55);
     const heal=legal.find(x=>(x.type==="cast"||x.type==="use-item")&&x.targetId&&injured.some(c=>c.id===x.targetId)&&(["cure-light-wounds","cure-moderate-wounds","cure-serious-wounds"].includes(x.spellId??"")||x.itemId==="potion-cure-serious"));
-    const action=heal??(!casualty?(unit.id===targetId?(toward??end):legal.find(x=>x.type==="decline-aoo")??end):
+    // Defend the two heroes against separate threats rather than spending
+    // all their turns idle. The companion scouts; a casualty still has to
+    // occur through actual enemy attacks and no roll is overridden.
+    const separated=(id:string|undefined)=>{const enemy=enemies.find(c=>c.id===id);return !!enemy&&Math.max(Math.abs(enemy.position.x-companion.position.x),Math.abs(enemy.position.y-companion.position.y))>2;};
+    const defend=legal.find(x=>x.type==="aoo"&&separated(x.targetId))??legal.find(x=>x.type==="full-attack"&&separated(x.targetId))??legal.find(x=>x.type==="attack"&&x.damageMode!=="nonlethal"&&separated(x.targetId))??legal.find(x=>x.type==="grapple-escape")??legal.find(x=>x.type==="decline-aoo")??end;
+    const action=heal??(!casualty?(unit.id===targetId?(toward??end):defend):
       legal.find(x=>x.type==="aoo")??legal.find(x=>x.type==="full-attack")??legal.find(x=>x.type==="attack"&&x.damageMode!=="nonlethal")??legal.find(x=>x.type==="charge")??legal.find(x=>x.type==="grapple-escape")??toward??end);
     expect(action).toBeDefined();
     await exec(unit.ownerId!,{type:"act",action:action!});

@@ -138,6 +138,8 @@ describe.skipIf(!url)("Story companion ward private Mímico — real disposable 
   const chapterIds=["ch01-estrada-da-clareira","ch02-moinho-abandonado","ch03-minas-de-cobre","ch04-cripta-sem-descanso","ch05-ponte-dos-exilados"];
   chapterIds[0]=initial.activeChapterId;
   const choices:Record<string,string>={"mara-choice":"decline","copper-parley":"truce","crypt-choice":"leave-names","crypt-riddle":"twelve","bridge-approach":"route-blockade","bridge-parley":"prioritize-trail"};
+  const command={type:"prepare-action" as const,action:{kind:"cast" as const,actorId:owner.id,targetId,spellId:"neutralize-poison",preparedEntryId:entryId}};
+  let castExpiry:number|undefined;
   for(let transition=0;transition<60;transition++){
     const save=await full(),stage=journeyStage(save);
     if(save.phase==="combat"){
@@ -150,17 +152,33 @@ describe.skipIf(!url)("Story companion ward private Mímico — real disposable 
       const next=chapterIds[chapterIds.indexOf(save.activeChapterId)+1];expect(next).toBeDefined();
       await exec(a,{type:"chapter",chapterId:next!});continue;
     }
-    if(save.phase==="chapter_intro"||stage?.kind==="encounter"){await exec(a,{type:"start"});continue;}
+    if(save.phase==="chapter_intro"||stage?.kind==="encounter"){
+      if(stage?.id==="bridge-captain"){
+        // After the preceding legal rest, this is the supported preparation
+        // scene (adjacent synthetic group). The post-victory board instead
+        // enforces the actual positions and may legitimately deny touch range.
+        const dino=save.companions!.find(c=>c.id===record.id)!;
+        expect(dino.status,"companion must be alive before Captain").toBe("active");
+        expect(dino.vitals.conditions,"pilot does not support unresolved conditions").toEqual([]);
+        expect(save.partyVitals?.[owner.id]?.spentPreparedEntryIds??[],"native second C3 slot must be available").not.toContain(entryId);
+        await exec(a,command);
+        const cast=(await raw()).snapshot.progress,issued=cast.companions!.find(c=>c.id===record.id)!.storyPoisonWard!;
+        expect(issued).toBeDefined();castExpiry=issued.expiresElapsedSeconds;
+        expect(cast.partyVitals?.[owner.id]?.spentPreparedEntryIds).toContain(entryId);
+      }
+      await exec(a,{type:"start"});continue;
+    }
     if(stage?.kind==="camp"){await exec(a,{type:"camp-watch"});await exec(a,{type:"start"});continue;}
     if(stage?.kind==="choice"){expect(choices[stage.id]).toBeDefined();await exec(a,{type:"choice",optionId:choices[stage.id]!});continue;}
     await exec(a,{type:"advance"});
   }
   const before=await full();
   expect(journeyStage(before)?.id).toBe("bridge-captain");expect(before.activeCombat?.status).toBe("party_won");
-  const command={type:"prepare-action" as const,action:{kind:"cast" as const,actorId:owner.id,targetId,spellId:"neutralize-poison",preparedEntryId:entryId}};
-  await exec(a,command);
   const cast=(await raw()).snapshot.progress,ward=cast.companions!.find(c=>c.id===record.id)!.storyPoisonWard!;
-  expect(ward).toBeDefined();expect(cast.partyVitals?.[owner.id]?.spentPreparedEntryIds).toContain(entryId);
+  expect(castExpiry,"actual pre-Captain preparation must have occurred").toBeDefined();
+  expect(ward,"protection survived actual Captain combat and settlement").toBeDefined();
+  expect(ward.expiresElapsedSeconds).toBeLessThanOrEqual(castExpiry!);
+  expect(cast.partyVitals?.[owner.id]?.spentPreparedEntryIds).toContain(entryId);
   // Existing map interaction coordinates, same ordinary movement and chest
   // commands as the player UI. No revealed IDs or positions staged.
   await exec(a,{type:"explore-move",destination:{x:13,y:5}});
