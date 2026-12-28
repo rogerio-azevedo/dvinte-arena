@@ -11427,7 +11427,7 @@ function resolveItem(state: CombatState, actor: Combatant, action: CombatAction,
   if (item.kind === "potion" || item.kind === "scroll" || item.kind === "wand") {
     if (!item.spellId) throw new Error("Consumível mágico sem efeito executável");
     const spell = getSpell(item.spellId);
-    if(isInstantDeathSpellId(spell.id)||isSelfUtilitySpellId(spell.id))throw Error("Esta magia por item aguarda homologação.");
+    if(isInstantDeathSpellId(spell.id)||isSelfUtilitySpellId(spell.id)||spell.id==="touch-of-idiocy")throw Error("Esta magia por item aguarda homologação.");
     if(isSingleConditionSpellId(spell.id)&&!canTargetSingleConditionSpell(state,actor,state.combatants.find(c=>c.id===action.targetId)))
       throw Error("Ação ilegal para o estado atual ou bloqueada pelas regras de visão/terreno.");
     if (item.kind === "potion") {
@@ -12698,7 +12698,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       const seenItemKeys = new Set<string>();
       const pushConsumableActions = (item: CombatConsumable) => {
         const key = `${item.instanceId ?? ""}:${item.itemId}`;
-        if (seenItemKeys.has(key) || item.charges <= 0 || (item.spellId&&(isInstantDeathSpellId(canonicalizeSpellId(item.spellId))||isSelfUtilitySpellId(canonicalizeSpellId(item.spellId))))) return;
+        if (seenItemKeys.has(key) || item.charges <= 0 || (item.spellId&&(isInstantDeathSpellId(canonicalizeSpellId(item.spellId))||isSelfUtilitySpellId(canonicalizeSpellId(item.spellId))||canonicalizeSpellId(item.spellId)==="touch-of-idiocy"))) return;
         seenItemKeys.add(key);
         const base = {
           type: "use-item" as const,

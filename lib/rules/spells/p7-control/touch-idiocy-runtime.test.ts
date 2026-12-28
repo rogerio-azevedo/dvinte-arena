@@ -112,3 +112,16 @@ test("Concentração defensiva P3 antes de gastar; sucesso prossegue ao toque/RM
  expect(target(done).activeEffects?.some(e=>e.effectSpecId==="spell:touch-of-idiocy")).toBe(true);
  expect(target(done).hp).toBe(100);
 });
+
+test("Toque permanece preciso e NPC-only: invisibilidade e ocorrência ausente não gastam nem criam pedido",()=>{
+ const {state,entry,action}=fixture();
+ target(state).activeEffects=[{id:"qa-invis",effectSpecId:"spell:invisibility",appliedRound:1,conditions:[],remainingRounds:30}];
+ const before=structuredClone(state);
+ expect(getLegalActions(state,"caster").some(a=>a.spellId==="touch-of-idiocy")).toBe(false);
+ expect(()=>applyAction(state,action,{nowMs:1000})).toThrow();
+ expect(state).toEqual(before);
+ expect(entry.spent).toBe(false);
+ const other=fixture();
+ expect(()=>applyAction(other.state,{...other.action,preparedEntryId:undefined},{nowMs:1000})).toThrow();
+ expect(other.entry.spent).toBe(false);
+});
