@@ -657,8 +657,8 @@ function canTargetInstantDeathSpell(state:CombatState,actor:Combatant,target:Com
 
 /** Invisibility comum termina após qualquer tentativa ofensiva válida.
  * Maior não é removida; outros efeitos de origem não são reescritos. */
-function endOrdinaryInvisibility(state: CombatState, actor: Combatant): void {
-  breakHideWardForActor(state, actor);
+function endOrdinaryInvisibility(state: CombatState, actor: Combatant, breakWard = true): void {
+  if (breakWard) breakHideWardForActor(state, actor);
   if (activeActionOptions?.enforceAdjudicatedInvisibility === false || visionMagicSuppressedAt(state, actor)) return;
   const ordinary = (actor.activeEffects ?? []).filter(e => e.effectSpecId === "spell:invisibility" &&
     e.remainingRounds !== 0 && e.remainingSeconds !== 0);
@@ -5266,6 +5266,7 @@ function resolveBatchOrRemainingFullAttack(
       (enemy) =>
         enemy.team !== actor.team &&
         isTargetableEnemy(enemy) &&
+        !hideWardBlocksObserver(state, actor.id, enemy.id) &&
         canCombatantMeleeReach(state, actor, enemy, attack.reachFeet) &&
         combatCoverBonus(state, actor, enemy, { melee: true }) < 99 &&
         (!isTacticsV2(state) || canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed) &&
@@ -7834,6 +7835,18 @@ function resolveSpell(
           return Boolean(t && t.team !== actor.team);
         }),
       ));
+  // A ward ends on an offensive attempt, before RM/Will continuations. For point/area
+  // damage and control the attempt itself suffices, even in an empty area: otherwise
+  // the ward's disappearance could disclose an unseen enemy. Do not change invisibility.
+  const wardEffect = getSpellEffect(spell.id);
+  const inherentlyOffensive = spell.target === "enemy" || isP7WavesSpellId(spell.id) ||
+    wardEffect?.kind === "area-damage" || (wardEffect?.kind === "control" && !nonHostileZoneIds.has(spell.id) && spell.id !== "silence") ||
+    wardEffect?.kind === "p6-multi-damage" || wardEffect?.kind === "mass-negative-energy" ||
+    (wardEffect?.kind === "buff" && Boolean(wardEffect.enemyPenalty)) ||
+    P6_DAMAGE_POINT_CAST_SPELL_IDS.has(spell.id) || spell.id === "glitterdust";
+  const directlyHostile = !nonHostileZoneIds.has(spell.id) && (spell.target !== "area" || spell.id === "silence") &&
+    [action.targetId, ...(action.targetIds ?? [])].some(id => state.combatants.some(c => c.id === id && c.team !== actor.team));
+  if (inherentlyOffensive || directlyHostile) breakHideWardForActor(state, actor);
   const spellActionToResolve = effectiveMeta ? { ...action, metamagic: effectiveMeta } : action;
   const spellAbilityOverride = viaAnyspell?.spellAbility ?? divineProgression?.spellAbility;
   const srCastMetadata: SpellSrCastMetadata = {
@@ -7942,7 +7955,7 @@ function resolveSpell(
     spellAbilityOverride,
     srCastMetadata,
   );
-  if (hostileCast) endOrdinaryInvisibility(state, actor);
+  if (hostileCast) endOrdinaryInvisibility(state, actor, false);
   checkEnd(state);
 }
 
@@ -11494,6 +11507,7 @@ function resolveItem(state: CombatState, actor: Combatant, action: CombatAction,
           throw new Error("Alvo fora de alcance");
         }
       }
+      if (target.id !== actor.id && isUndeadCombatant(target)) breakHideWardForActor(state, actor);
       spendValidatedConsumable(actor, found);
       log(state, {
         type: "use-item",
@@ -11551,6 +11565,9 @@ function resolveItem(state: CombatState, actor: Combatant, action: CombatAction,
       throw new Error("Sem linha de visão para o alvo");
     }
 
+    if (target.team !== actor.team || (spell.rangeSpec?.kind === "touch" && isUndeadCombatant(target))) {
+      breakHideWardForActor(state, actor);
+    }
     spendValidatedConsumable(actor, found);
     log(state, {
       type: "use-item",
@@ -17188,7 +17205,7 @@ function interactiveHooks(): InteractiveCombatHooks {
           resolved.spellAbilityOverride,
           resolved.castMetadata,
         );
-        if (batch.hostileCast) endOrdinaryInvisibility(state, caster);
+        if (batch.hostileCast) endOrdinaryInvisibility(state, caster, false);
         checkEnd(state);
       } finally {
         activeActionOptions = prevOpts;

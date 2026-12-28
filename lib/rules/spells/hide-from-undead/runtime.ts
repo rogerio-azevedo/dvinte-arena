@@ -29,7 +29,7 @@ function observerFacts(unit: Combatant) {
 }
 function activeWardEffects(target: Combatant): ActiveEffect[] {
   return (target.activeEffects ?? []).filter(e => e.effectSpecId === HIDE_WARD_EFFECT &&
-    Boolean(e.hideWardPrivate) && e.remainingSeconds !== 0 && e.remainingRounds !== 0);
+    Boolean(e.hideWardPrivate) && (e.remainingSeconds === undefined || e.remainingSeconds > 0) && (e.remainingRounds === undefined || e.remainingRounds > 0));
 }
 function elapsed(effect: ActiveEffect, ward: HideWard) {
   const remaining = effect.remainingSeconds ?? ((effect.remainingRounds ?? 0) * 6);
@@ -113,7 +113,11 @@ export function resolveHideWardObserverRoll(state: CombatState, req: PendingRoll
   const next = recordHideWardWill(ward, observerFacts(observer), {
     castId: cont.castId, observerId: observer.id, resolvedByHost: true, result: passed ? "pass" : "fail",
   }, elapsed(effect, ward));
-  if (next) effect.hideWardPrivate = { ward: next };
+  if (next) for (const recipient of state.combatants) for (const member of activeWardEffects(recipient)) {
+    if (member.hideWardPrivate!.ward.plan.castId === cont.castId) {
+      member.hideWardPrivate = { ward: next };
+    }
+  }
   // No CombatEvent: only GM-only P3 archive preserves the secret.
   return { naturalRolls: [natural], natural, total, bonus: req.bonus, dc: req.dc, passed,
     natural20: natural === 20, natural1: natural === 1, summaryPt: passed ? "Vontade superada." : "Não percebe a proteção." };
