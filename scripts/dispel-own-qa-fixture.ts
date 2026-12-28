@@ -17,7 +17,7 @@ export async function createDispelQaFixture(gmId:string,casterId:string,allyId:s
   const {db}=await import("@/lib/db/client");const schema=await import("@/lib/db/schema");const store=await import("@/lib/server/gm-campaign/store");
   const caster:CharacterBuild={...generateCharacter({classId:"cleric",raceId:"human",level:13,seed:730}),id:randomUUID(),ownerId:casterId,name:"Clérigo Dissipar QA",
     alignment:"NB",deityId:"cause",domains:["domain:protection","domain:sun"],baseScores:{str:14,dex:12,con:14,int:10,wis:24,cha:10},feats:[],armorId:null,shieldId:null,gear:{},
-    grimoire:{preparedSpells:{"cleric:1":["shield-of-faith"],"cleric:3":["dispel-magic"]},revision:1}};
+    grimoire:{preparedSpells:{"cleric:1":["shield-of-faith","shield-of-faith"],"cleric:3":["dispel-magic","dispel-magic"]},revision:1}};
   const ally:CharacterBuild={...generateCharacter({classId:"fighter",raceId:"human",level:13,seed:731}),id:randomUUID(),ownerId:allyId,name:"Aliado Dissipar QA"};
   await db.insert(schema.character).values([caster,ally].map(b=>({id:b.id,ownerId:b.ownerId!,name:b.name,raceId:b.raceId,classId:b.classId,level:b.level,xp:b.xp,build:b})));
   const camp=await store.createGmCampaign(gmId,{title:"[QA DISPEL] "+randomUUID(),description:"Synthetic disposable only",alias:"GM QA",settings:{...DEFAULT_GM_CAMPAIGN_SETTINGS,fogOfWarDefaultMode:"off",rollTimerMode:"narrative-no-deadline"}});
@@ -60,9 +60,10 @@ export async function stageDispelQaInitial(f:DispelQaFixture){
 export async function legalDispelQaCast(f:DispelQaFixture,spellId:"shield-of-faith"|"dispel-magic"){
   const state=(await readDispelQaRun(f)).data.combat,actor=state.combatants.find(c=>c.id===f.heroId&&c.ownerId===f.casterId);
   if(!actor)throw Error("QA actor missing");
-  const entry=actor.preparedEntries?.find(e=>e.spellId===spellId&&!e.spent&&!e.domainRestricted&&e.circle===(spellId==="shield-of-faith"?1:3));
-  if(!entry)throw Error("Exact normal slot missing");
+  const entries=actor.preparedEntries?.filter(e=>e.spellId===spellId&&!e.spent&&!e.domainRestricted&&e.circle===(spellId==="shield-of-faith"?1:3))??[];
+  const [first,entry]=entries;
+  if(entries.length!==2||!first||!entry||first.entryId===entry.entryId)throw Error("Two exact distinct normal slots required to prove explicit selection");
   const action=getLegalActions(state,actor.id).find(a=>a.type==="cast"&&a.spellId===spellId&&a.targetId===f.allyHeroId&&!a.defensive&&(!a.preparedEntryId||a.preparedEntryId===entry.entryId));
   if(!action)throw Error("Actual legal ally cast missing: "+spellId);
-  return {cast:{...action,preparedEntryId:entry.entryId},entryId:entry.entryId};
+  return {cast:{...action,preparedEntryId:entry.entryId},entryId:entry.entryId,otherEntryId:first.entryId};
 }

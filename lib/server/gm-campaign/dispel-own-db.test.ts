@@ -54,6 +54,9 @@ describe.skipIf(!QA_DB)("Mesa Dispel own spell real transaction",()=>{
     expect(events.filter(e=>e.dice?.length).map(e=>e.dice?.[0]?.value)).toEqual(expectedDice);
     expect(after.rngState).toBe(expectedRng.state());
     expect(after.combatants.find(c=>c.id===f.heroId)?.preparedEntries?.filter(e=>e.spent).map(e=>e.entryId).sort()).toEqual([buff.entryId,dispel.entryId].sort());
+    for(const unspent of [buff.otherEntryId,dispel.otherEntryId]){
+      expect(after.combatants.find(c=>c.id===f.heroId)?.preparedEntries?.find(e=>e.entryId===unspent)?.spent).toBe(false);
+    }
     const [persisted]=await db.select().from(schema.gmHero).where(eq(schema.gmHero.id,f.heroId));
     expect(persisted?.vitals.spentPreparedEntryIds?.slice().sort()).toEqual([buff.entryId,dispel.entryId].sort());
     const loaded=await snap(caster.id);
