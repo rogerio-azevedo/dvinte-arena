@@ -1,11 +1,12 @@
 import { describe, expect, test } from "vitest";
 import { createStoryCompanionSnapshot } from "@/lib/campaign/companions";
-import { computeUnbuffedBaseMaxHp } from "@/lib/campaign/journey-resources";
+import { advanceJourneyGameTime, computeUnbuffedBaseMaxHp } from "@/lib/campaign/journey-resources";
 import {
   buildPartyResourceStatusViews,
   executeOutOfCombatAction,
   listHeroOutOfCombatOptions,
 } from "@/lib/campaign/out-of-combat";
+import { applyCompletedJourneyRest } from "@/lib/campaign/rest";
 import { beginPostCombatExploration } from "@/lib/campaign/post-combat";
 import {
   createInitialCampaignSave,
@@ -402,4 +403,59 @@ describe("Fatia B/P1 — Ações fora de combate (curas, buffs, consumíveis, Fo
       ),
     ).toThrow("conflict");
   });
+});
+
+test("Preparar Grupo: DMM Persistente real de Ramza, custo exato, reload, descanso e ACL Coop",()=>{
+  const {ramza:base}=makeParty();
+  const wanted=["extend-spell","persistent-spell","divine-metamagic","extra-turning"];
+  const ramza:CharacterBuild={...base,feats:[...wanted,...base.feats.filter(f=>!wanted.includes(f))].slice(0,base.feats.length),
+    divineMetamagicFeatId:"persistent-spell",bag:[...(base.bag??[]),"nightstick"],
+    spells:["divine-favor","bless","shield-of-faith","restoration"],
+    grimoire:{preparedSpells:{"1":["divine-favor","bless","shield-of-faith"],"4":["restoration"]},revision:1},
+  };
+  const save={...createInitialCampaignSave([ramza],T0),phase:"chapter_intro" as const};
+  const opts=listHeroOutOfCombatOptions(save,ramza.id)!;
+  const normal=opts.spells.find(s=>s.spellId==="divine-favor"&&!s.metamagic)!;
+  const dmm=opts.spells.find(s=>s.spellId==="divine-favor"&&s.metamagic)!;
+  expect(dmm.preparedEntryId).toBe(normal.preparedEntryId);
+  expect(dmm.costLabel).toContain("7 expulsões");
+  expect(opts.spells.some(s=>s.spellId==="shield-of-faith"&&s.metamagic)).toBe(false);
+  expect(opts.spells.some(s=>s.spellId==="restoration"&&s.metamagic)).toBe(false);
+  const action={kind:"cast" as const,actorId:ramza.id,targetId:ramza.id,spellId:dmm.spellId,
+    preparedEntryId:dmm.preparedEntryId!,metamagic:dmm.metamagic!};
+  const before=structuredClone(save);
+  const after=executeOutOfCombatAction(save,action,T1).save;
+  expect(save).toEqual(before);
+  const vitals=after.partyVitals![ramza.id]!;
+  expect(vitals.dailyClassResources?.turnUndeadSpent).toBe(7);
+  expect(vitals.spentPreparedEntryIds).toContain(dmm.preparedEntryId);
+  expect(vitals.activeEffects?.find(e=>e.effectSpecId==="spell:divine-favor")).toMatchObject({
+    durationKind:"hours-24",durationRounds:14400,remainingRounds:14400,
+    metamagic:{featId:"persistent-spell",paidWithDmm:true,turnUndeadSpent:7},
+  });
+  const restored=parseCampaignSave(JSON.stringify(after)).save;
+  expect(restored.partyVitals![ramza.id]!.dailyClassResources?.turnUndeadSpent).toBe(7);
+  expect(listHeroOutOfCombatOptions(restored,ramza.id)!.spells.some(s=>s.preparedEntryId===dmm.preparedEntryId)).toBe(false);
+  expect(()=>executeOutOfCombatAction(restored,action,T1)).toThrow();
+  const noLegacy={...save,journeyResourcesVersion:undefined};
+  expect(listHeroOutOfCombatOptions(noLegacy,ramza.id)!.spells.some(s=>s.metamagic)).toBe(false);
+  expect(()=>executeOutOfCombatAction(noLegacy,action,T1)).toThrow();
+  expect(()=>executeOutOfCombatAction(save,{...action,preparedEntryId:undefined},T1)).toThrow();
+  expect(()=>executeOutOfCombatAction(save,{...action,spellId:"shield-of-faith"},T1)).toThrow();
+  expect(()=>executeOutOfCombatAction(save,{...action,metamagic:{featId:"extend-spell",paidWithDmm:true}},T1)).toThrow();
+  const insufficient={...save,partyVitals:{[ramza.id]:{...vitals,spentPreparedEntryIds:[],activeEffects:[],dailyClassResources:{turnUndeadSpent:99}}}};
+  expect(listHeroOutOfCombatOptions(insufficient,ramza.id)!.spells.some(s=>s.metamagic)).toBe(false);
+  expect(()=>executeOutOfCombatAction(insufficient,action,T1)).toThrow();
+  // Strict online host ACL and same actual resource mutation.
+  expect(()=>transition(save,"unauthorized",false,{type:"prepare-action",action},T1)).toThrow("denied");
+  const coop=transition(save,ramza.ownerId!,true,{type:"prepare-action",action},T1);
+  expect(coop.partyVitals![ramza.id]!.dailyClassResources?.turnUndeadSpent).toBe(7);
+  expect(()=>transition(coop,ramza.ownerId!,true,{type:"prepare-action",action},T1)).toThrow();
+  const later=advanceJourneyGameTime(restored,3600,T1);
+  expect(later.partyVitals![ramza.id]!.activeEffects?.find(e=>e.effectSpecId==="spell:divine-favor")?.remainingSeconds).toBe(23*3600);
+  const rest=applyCompletedJourneyRest(restored,{mode:"bed-rest-24h",includeSpellPreparation:true,ledgerKey:"dmm-rest-qa"},T1).save;
+  expect(rest.partyVitals![ramza.id]!.activeEffects?.some(e=>e.effectSpecId==="spell:divine-favor")??false).toBe(false);
+  expect(rest.partyVitals![ramza.id]!.dailyClassResources?.turnUndeadSpent??0).toBe(0);
+  const twice=applyCompletedJourneyRest(rest,{mode:"bed-rest-24h",includeSpellPreparation:true,ledgerKey:"dmm-rest-qa"},T1).save;
+  expect(twice).toEqual(rest);
 });

@@ -30,7 +30,7 @@ import {
 } from "@/lib/rules/spells/cleric-cure-conversion";
 import { resolveCombatConsumableFromInstance, resolveCombatConsumableFromLegacyId } from "@/lib/rules/spells/consumables";
 import { getSpellEffect } from "@/lib/rules/spells/effects";
-import { validateSceneBuffEntry } from "@/lib/rules/spells/metamagic";
+import { metamagicCost, validateDivineMetamagic, validateSceneBuffEntry, type DurationMetamagic } from "@/lib/rules/spells/metamagic";
 import {
   listEligibleOwnWrittenAnyspellOptions,
   prepareAnyspellOnBuild,
@@ -132,6 +132,7 @@ export type OutOfCombatActionInput =
       spellId: string;
       targetId: string;
       preparedEntryId?: string;
+      metamagic?: DurationMetamagic;
       targetIds?: string[];
       magicVestmentTarget?: "armor" | "shield";
       energyType?: EnergyProtectionType;
@@ -216,6 +217,7 @@ export interface OutOfCombatSpellOption {
   circle: number;
   preparedEntryId?: string;
   preparedMetamagic?: "extend-spell" | "persistent-spell";
+  metamagic?: DurationMetamagic;
   category: "cure" | "buff" | "cleanse";
   eligibleTargetIds: string[];
   costLabel: string;
@@ -557,6 +559,25 @@ export function listHeroOutOfCombatOptions(
         eligibleTargetIds: [...eligibleTargetIds],
         costLabel: `1 preparo de ${entry.circle}º círculo`,
       });
+      // Distinct explicit option, never an automatic surcharge or an inferred
+      // higher-level slot. The same original prepared entry is consumed.
+      const featId = actor.divineMetamagicFeatId;
+      if (save.journeyResourcesVersion === JOURNEY_RESOURCES_VERSION &&
+          check.category === "buff" &&
+          (featId === "persistent-spell" || featId === "extend-spell") &&
+          !validateSceneBuffEntry(actor, entry, "story")) {
+        const meta:DurationMetamagic = {featId,paidWithDmm:true};
+        if (!validateDivineMetamagic(actor, entry, meta)) {
+          spellMap.set(`entry:${entry.entryId}:dmm:${featId}`, {
+            spellId:spell.id,namePt:spell.name,circle:entry.circle,
+            preparedEntryId:entry.entryId,category:check.category,
+            eligibleTargetIds:[...eligibleTargetIds],
+            metamagic:meta,
+            costLabel:`1 preparo de ${entry.circle}º círculo + ${metamagicCost(featId)} expulsões`,
+          });
+        }
+      }
+
     }
   } else {
     for (const [canonical, eligibleTargetIds] of legalTargetsBySpell.entries()) {
@@ -799,6 +820,7 @@ function toCombatAction(input: OutOfCombatActionInput, actor: Combatant): Combat
         spellId: canonical,
         targetId: input.targetId,
         ...(input.preparedEntryId ? { preparedEntryId: input.preparedEntryId } : {}),
+        ...(input.metamagic ? { metamagic: input.metamagic } : {}),
         ...(input.targetIds?.length ? { targetIds: input.targetIds } : {}),
         ...(input.magicVestmentTarget ? { magicVestmentTarget: input.magicVestmentTarget } : {}),
         ...(input.energyType ? { energyType: input.energyType } : {}),
@@ -1062,6 +1084,18 @@ export function executeOutOfCombatAction(
     ) {
       throw new Error("Este item não pode ser usado como preparação fora de combate.");
     }
+  }
+
+  if (input.kind === "cast" && input.metamagic) {
+    if (save.journeyResourcesVersion !== JOURNEY_RESOURCES_VERSION || !input.preparedEntryId) {
+      throw new Error("Metamagia Divina exige História contínua e preparo explícito.");
+    }
+    const entry = actor.preparedEntries?.find(e=>e.entryId===input.preparedEntryId &&
+      canonicalizeSpellId(e.spellId)===canonicalizeSpellId(input.spellId));
+    const check = isSpellAllowedOutOfCombat(input.spellId);
+    if (check.category !== "buff") throw new Error("Metamagia Divina fora de combate exige pré-buff homologado.");
+    const denied = validateSceneBuffEntry(actor,entry,"story") ?? validateDivineMetamagic(actor,entry,input.metamagic);
+    if (denied) throw new Error(denied);
   }
 
   // Buffs divinos preparados devem respeitar a whitelist segura de cena

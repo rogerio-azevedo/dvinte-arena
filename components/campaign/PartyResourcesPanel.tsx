@@ -616,7 +616,8 @@ export function PartyResourcesPanel({
                   </p>
                   <div className="space-y-1.5">
                     {options.spells.map((sp) => {
-                      const key = `spell:${sp.preparedEntryId ?? sp.spellId}`;
+                      const key = `spell:${sp.preparedEntryId ?? sp.spellId}:${sp.metamagic?.featId ?? "normal"}`;
+                      const metaLabel = sp.metamagic?.featId === "persistent-spell" ? "Persistir (24h)" : sp.metamagic?.featId === "extend-spell" ? "Estender (×2)" : null;
                       const targetId = pickTarget(key, sp.eligibleTargetIds);
                       const targetName =
                         options.targets.find((t) => t.id === targetId)?.name ?? options.actorName;
@@ -628,6 +629,7 @@ export function PartyResourcesPanel({
                           <div className="min-w-0">
                             <p className="font-medium text-[#f3e6d0]">
                               {sp.namePt}{" "}
+                              {metaLabel && <span className="rounded bg-amber-950 px-1.5 py-0.5 text-xs font-semibold text-amber-200">{metaLabel} · DMM</span>}
                               <span className="text-[10px] text-[#9e8a73]">
                                 · {sp.circle}º ({sp.costLabel})
                               </span>
@@ -702,7 +704,7 @@ export function PartyResourcesPanel({
                               disabled={busy}
                               onClick={() =>
                                 setPendingConfirm({
-                                  label: `${sp.namePt} em ${targetName}`,
+                                  label: `${sp.namePt}${metaLabel ? ` · ${metaLabel}` : ""} em ${targetName}`,
                                   costLabel: sp.costLabel,
                                   action: {
                                     kind: "cast",
@@ -712,6 +714,7 @@ export function PartyResourcesPanel({
                                     ...(sp.preparedEntryId
                                       ? { preparedEntryId: sp.preparedEntryId }
                                       : {}),
+                                    ...(sp.metamagic ? { metamagic: sp.metamagic } : {}),
                                     ...(sp.spellId === "magic-vestment"
                                       ? { magicVestmentTarget: vestmentTarget }
                                       : {}),
@@ -730,7 +733,7 @@ export function PartyResourcesPanel({
                               }
                               className="rounded-lg border border-emerald-600/60 bg-emerald-950/50 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-900/60"
                             >
-                              Conjurar
+                              {metaLabel ?? "Conjurar"}
                             </button>
                           </div>
                         </div>

@@ -170,6 +170,7 @@ const outOfCombatAction = z.discriminatedUnion("kind", [
     spellId: token,
     targetId: token,
     preparedEntryId: token.optional(),
+    metamagic: dmm.optional(),
     targetIds: z.array(token).min(1).max(24).optional(),
     magicVestmentTarget: z.enum(["armor", "shield"]).optional(),
     energyType: z.enum(["acid", "cold", "electricity", "fire", "sonic"]).optional(),
