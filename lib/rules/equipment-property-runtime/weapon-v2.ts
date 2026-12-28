@@ -3,6 +3,9 @@
  * c7f30a0ce11a579f75456746f278a4c75f67b4c1. Pure eligibility/packet contract:
  * no rolls, mutation, price, UI, or runtime registration.
  */
+import { BaneDesignationSchema, type BaneDesignation } from "@/lib/data/compendium/bane-designation";
+export type {BaneDesignation};
+
 export type AlignmentTag = "good" | "evil" | "lawful" | "chaotic";
 export type Energy = "fire" | "cold" | "electricity";
 type AlignmentId = "holy" | "unholy" | "axiomatic" | "anarchic";
@@ -24,14 +27,6 @@ export const WEAPON_V2_EQUIVALENTS: Readonly<Record<PropertyId, number>> = Objec
   holy:2, unholy:2, axiomatic:2, anarchic:2, bane:1, speed:3,
   flaming:1, "flaming-burst":2, frost:1, "icy-burst":2, shock:1, "shocking-burst":2,
 });
-type BaneType = "aberration"|"animal"|"construct"|"dragon"|"elemental"|"fey"|
-  "giant"|"magical-beast"|"monstrous-humanoid"|"ooze"|"plant"|"undead"|"vermin";
-const BANE_TYPES = new Set<string>(["aberration","animal","construct","dragon","elemental","fey","giant",
-  "magical-beast","monstrous-humanoid","ooze","plant","undead","vermin"]);
-const OUTSIDER_SUBTYPES = new Set(["air","chaotic","earth","evil","fire","good","lawful","native","water"]);
-export type BaneDesignation =
-  | {type:BaneType}
-  | {type:"humanoid"|"outsider"; subtype:string};
 export interface CreatureEvidence {
   /** Host-derived effective tags incl. alignment subtypes, not inferred from name/race. Empty = verified neutral. */
   alignment: readonly AlignmentTag[] | null;
@@ -48,6 +43,8 @@ export interface WeaponInstance {
   /** In hand, not merely equipped in inventory or transformed/melded. */
   wielded:boolean;
   manufacturedMelee:boolean;
+  /** Only host-certified projectile weapon, not ranged touch or natural attack. */
+  manufacturedRanged?:boolean;
   properties: readonly WeaponProperty[];
 }
 export interface WeaponAttackEvidence {
@@ -75,8 +72,8 @@ export interface WeaponAttackEffects {
   adjudication:string[];
 }
 const own=(o:object,k:string)=>Object.prototype.hasOwnProperty.call(o,k);
-function eligible(w:WeaponInstance):boolean {
-  return Boolean(w && w.instanceId && w.activeEquipped===true && w.wielded===true && w.manufacturedMelee===true && Array.isArray(w.properties));
+function eligible(w:WeaponInstance,allowRanged=false):boolean {
+  return Boolean(w && w.instanceId && w.activeEquipped===true && w.wielded===true && (w.manufacturedMelee===true || (allowRanged&&w.manufacturedRanged===true)) && Array.isArray(w.properties));
 }
 function validAlign(tags:readonly AlignmentTag[]|null):tags is readonly AlignmentTag[] {
   return Array.isArray(tags) && tags.every(t=>["good","evil","lawful","chaotic"].includes(t));
@@ -86,21 +83,19 @@ function packet(property:PropertyId,type:ExtraDamagePacket["type"],count:number,
 }
 
 /** Invalid/unverified target type or configuration = unknown, not a guessed match. Humanoid subtypes need a host catalog. */
-function baneMatch(designation:BaneDesignation|null, target:CreatureEvidence["creature"]): boolean|null {
-  if (!designation || !target || typeof target.type!=="string" || !Array.isArray(target.subtypes) ||
+export function baneMatch(designation:BaneDesignation|null, target:CreatureEvidence["creature"]): boolean|null {
+  if (!BaneDesignationSchema.safeParse(designation).success || !designation || !target || typeof target.type!=="string" || !Array.isArray(target.subtypes) ||
       !target.subtypes.every(s=>typeof s==="string")) return null;
   if (designation.type==="humanoid" || designation.type==="outsider") {
-    if (typeof designation.subtype!=="string" || !designation.subtype.trim() || designation.subtype!==designation.subtype.trim() ||
-        (designation.type==="outsider" && !OUTSIDER_SUBTYPES.has(designation.subtype))) return null;
+
     return target.type===designation.type && target.subtypes.includes(designation.subtype);
   }
-  if (!BANE_TYPES.has(designation.type) || "subtype" in designation) return null;
   return target.type===designation.type;
 }
 
 export function evaluateWeaponAttack(input:WeaponAttackEvidence):WeaponAttackEffects {
   const result:WeaponAttackEffects={alignmentBypass:[],baneEnhancementDelta:0,extraDamage:[],adjudication:[]};
-  if (!input || !eligible(input.weapon) || input.weapon.instanceId!==input.attackInstanceId ||
+  if (!input || !eligible(input.weapon,true) || input.weapon.instanceId!==input.attackInstanceId ||
       !Number.isInteger(input.effectiveEnhancement) || input.effectiveEnhancement<1 || input.effectiveEnhancement>5 ||
       typeof input.hit!=="boolean" || ![2,3,4].includes(input.multiplier) ||
       !["confirmed","failed","not-confirmed","negated","unknown"].includes(input.critical) ||
@@ -177,7 +172,7 @@ export function evaluateAlignmentWielding(weapons:readonly WeaponInstance[], wie
 export function evaluateSpeedAttack(input:{weapon:WeaponInstance; chosenAttackInstanceId:string;
   fullAttack:boolean; fullAttackReceiptId:string; equivalentExtraAttackAlreadyGranted:boolean|null}):
   {kind:"extra";instanceId:string;fullAttackReceiptId:string;useFullBab:true}|{kind:"none"|"adjudication";code:string} {
-  if(!input || !eligible(input.weapon) || input.weapon.instanceId!==input.chosenAttackInstanceId) return {kind:"none",code:"ineligible-instance"};
+  if(!input || !eligible(input.weapon,true) || input.weapon.instanceId!==input.chosenAttackInstanceId) return {kind:"none",code:"ineligible-instance"};
   if(input.weapon.properties.filter(p=>p.id==="speed").length!==1) return {kind:"none",code:"no-unique-speed"};
   if(input.fullAttack!==true) return {kind:"none",code:"not-full-attack"};
   if(input.equivalentExtraAttackAlreadyGranted===true) return {kind:"none",code:"equivalent-extra-attack"};

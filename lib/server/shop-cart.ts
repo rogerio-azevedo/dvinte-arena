@@ -1,3 +1,4 @@
+import { BaneDesignationSchema } from "@/lib/data/compendium/bane-designation";
 import { randomUUID } from "node:crypto";
 import { checkMcpCharacterActiveStateTx, type McpCharacterActiveState } from "./mcp-character-active-state";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -132,6 +133,7 @@ const composeBuyCartOpSchema = z
     materialId: SpecialMaterialIdSchema.optional(),
     enhancement: z.number().int().min(0).max(5).default(0),
     specialAbilityIds: z.array(z.string().trim().min(1).max(120)).max(8).default([]),
+    baneDesignation: BaneDesignationSchema.optional(),
     equipAfterBuy: z.boolean().default(false),
     equipSlot: EquipSlotSchema.optional(),
   })
@@ -483,6 +485,7 @@ export function simulateCharacterShopCart(
                 materialId: op.materialId,
                 enhancement: op.enhancement,
                 specialAbilityIds: op.specialAbilityIds,
+                ...(op.baneDesignation?{baneDesignation:op.baneDesignation}:{}),
                 ...(subKey ? { idempotencyKey: subKey } : {}),
               }
             : {

@@ -1,5 +1,6 @@
 "use client";
 
+import type { BaneDesignation } from "@/lib/data/compendium/bane-designation";
 import { refreshCharacters } from "@/lib/client/characters";
 import type {
   ComposedProtectionResult,
@@ -24,6 +25,7 @@ export type ShopCommandInput =
       materialId?: SpecialMaterialId;
       enhancement?: number;
       specialAbilityIds?: string[];
+      baneDesignation?: BaneDesignation;
       idempotencyKey?: string;
       expectedRevision?: number;
     }
@@ -156,6 +158,7 @@ export async function fetchComposePreview(
         materialId?: SpecialMaterialId;
         enhancement?: number;
         specialAbilityIds?: string[];
+        baneDesignation?: BaneDesignation;
       }
     | {
         mode: "scroll";

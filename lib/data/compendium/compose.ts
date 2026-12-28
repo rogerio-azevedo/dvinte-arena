@@ -2,6 +2,7 @@ import {
   isDragonhideEligibleBase,
   WILD_PROPERTY_ID,
 } from "@/lib/rules/wild-shape-equipment";
+import { BANE_DESIGNATIONS, BANE_PROPERTY_ID, baneDesignationToken, validateBaneConfiguration, type BaneDesignation } from "./bane-designation";
 import type {
   ArmorEntry,
   EquipmentAbilityEntry,
@@ -28,6 +29,7 @@ export interface ComposedWeaponResult {
   materialId?: SpecialMaterialId;
   enhancement: number;
   equivalentBonus: number;
+  baneDesignation?: BaneDesignation;
   totalPriceCp: number;
   priceBreakdown: PriceBreakdownLine[];
   weightLb: number;
@@ -111,6 +113,7 @@ const MATERIAL_LABEL_EN: Record<SpecialMaterialId, string> = {
 
 export function composedEquipmentId(composition: EquipmentComposition): string {
   const { baseId, masterwork, materialId, enhancement, specialAbilityIds } = composition;
+  const bane = validateBaneConfiguration(specialAbilityIds, composition.baneDesignation);
   if (!masterwork && !materialId && enhancement === 0 && specialAbilityIds.length === 0) {
     return baseId;
   }
@@ -125,6 +128,7 @@ export function composedEquipmentId(composition: EquipmentComposition): string {
   for (const abilityId of [...specialAbilityIds].sort()) {
     parts.push(`ab-${abilityId}`);
   }
+  if (bane) parts.push("bane-"+baneDesignationToken(bane));
   return parts.join("--");
 }
 
@@ -168,6 +172,7 @@ export function composeWeapon(
   const enhancement = input.enhancement ?? 0;
   const specialAbilityIds = input.specialAbilityIds ?? [];
   const materialId = input.materialId;
+  const baneDesignation = validateBaneConfiguration(specialAbilityIds, input.baneDesignation);
 
   if (!Number.isInteger(enhancement) || enhancement < 0 || enhancement > 5) {
     throw new Error(`Aprimoramento inválido para arma: ${enhancement}.`);
@@ -324,7 +329,17 @@ export function composeWeapon(
     ptParts.push(spec.namePt);
     enParts.push(spec.nameEn);
   }
+  if (baneDesignation) {
+    ptParts.push("("+BANE_DESIGNATIONS.find(d=>d.token===baneDesignationToken(baneDesignation))!.labelPt+")");
+    enParts.push("("+baneDesignationToken(baneDesignation)+")");
+    notesPt.push("Bane: contra o alvo designado, +2 de melhoria efetiva (não soma a outras melhorias incompatíveis) e 2d6 de dano na mesma RD; exige arma primária física certificada.");
+  } else if(specialAbilityIds.includes(BANE_PROPERTY_ID)) {
+    notesPt.push("Designação antiga ausente: Bane não concede bônus até reconciliação explícita.");
+  }
 
+  if(specialAbilityIds.includes("ability-weap-speed")&&base.attackKind==="ranged"&&!["longbow","longbow-composite","shortbow","shortbow-composite"].includes(base.id)) {
+    notesPt.push("Velocidade à distância: o golpe extra está integrado apenas em arcos; bestas, fundas e armas arremessadas aguardam economia de recarga e posse.");
+  }
   return {
     composedId: composedEquipmentId({
       baseId: base.id,
@@ -332,6 +347,7 @@ export function composeWeapon(
       materialId,
       enhancement,
       specialAbilityIds,
+      ...(baneDesignation?{baneDesignation}:{}),
     }),
     baseId: base.id,
     namePt: ptParts.join(" "),
@@ -341,6 +357,7 @@ export function composeWeapon(
     materialId,
     enhancement,
     equivalentBonus,
+    ...(baneDesignation?{baneDesignation}:{}),
     totalPriceCp,
     priceBreakdown: breakdown,
     weightLb,
@@ -361,6 +378,7 @@ export function composeProtection(
   if (base.price.kind !== "priced") {
     throw new Error(`Proteção ${base.id} não possui preço base comercializável.`);
   }
+  if(input.baneDesignation!==undefined)throw new Error("Designação Bane aplica-se somente a armas.");
   const isArmor = base.kind === "armor";
   const category = isArmor ? base.armorCategory : base.shieldCategory;
   if (category === "extra") {

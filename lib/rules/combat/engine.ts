@@ -28,7 +28,7 @@ import { effectiveSpellCasterLevel } from "./spell-cast-metrics";
 import { getWildShapeEquipmentState } from "../wild-shape-equipment";
 import { weaponAlignmentNegativeLevels } from "../negative-levels";
 import { executeWeaponElementCommand,reconcileWeaponAlignmentInCombat,weaponElementCommandOptions } from "../equipment-property-runtime/weapon-lifecycle";
-import { hasCertifiedWeaponSpeed, hasConfirmedWeaponRider, resolveWeaponV2Hit, vorpalOutcome } from "../equipment-property-runtime/weapon-v2-runtime";
+import { hasCertifiedWeaponSpeed, hasConfirmedWeaponRider, resolveCertifiedWeaponBane, resolveWeaponV2Hit, validWeaponV2Certificate, vorpalOutcome } from "../equipment-property-runtime/weapon-v2-runtime";
 import { majorCloakCommandOptions,executeMajorCloakCommand,tickMajorCloakAtOwnerTurn,suspendMajorCloakIfIncompatible } from "../equipment-property-runtime/major-cloak-runtime";
 import {
   CLERIC_SPONTANEOUS_CURES,
@@ -3986,7 +3986,10 @@ function resolveAttack(
   const flank = !ranged ? flankingBonus(state, attacker, target) : 0;
   const higherGround = combatantHigherGroundBonus(state.map, attacker, target, attack.kind);
   const charge = opts.charge ? 2 : 0;
-  const bless = activeEffectAttackBonus(attacker, attack);
+  const suppressWeaponRiders = Boolean(attack.equipmentWeaponV2)&&(hasAntimagicSuppressionAt(state,attacker)||hasAntimagicSuppressionAt(state,target));
+  const baneDelta = !spellHitOnly&&!suppressWeaponRiders ? resolveCertifiedWeaponBane(attacker,attack,target) : 0;
+  const baneAttack = baneDelta ? {...attack,enhancementBonus:(attack.enhancementBonus??0)+baneDelta} : attack;
+  const bless = activeEffectAttackBonus(attacker, baneAttack);
   const targetGlarePenalty = !ranged ? activeEffectMeleeAttackerPenalty(target) : 0;
   const pointBlank = (attack.kind === "ranged" || (spellHitOnly && ranged)) && dist <= 30 && attacker.feats.includes("point-blank-shot") ? 1 : 0;
   const favored =
@@ -4010,7 +4013,7 @@ function resolveAttack(
     effectiveBab(attacker) + negativeLevelPenalty +
     ability +
     sizeMod +
-    attack.attackBonus +
+    attack.attackBonus + baneDelta +
     flank +
     higherGround +
     charge +
@@ -4040,6 +4043,7 @@ function resolveAttack(
     charge,
     bless,
   });
+  if (baneDelta) modifiers.push({label:"Inimigo Predileto (arma)",value:baneDelta});
   if (negativeLevelPenalty) modifiers.push({label:"níveis negativos",value:negativeLevelPenalty});
   if (targetGlarePenalty) modifiers.push({ label: "brilho (Armadura Luminosa)", value: targetGlarePenalty });
   if (higherGround) modifiers.push({ label: "terreno elevado", value: higherGround });
@@ -4237,7 +4241,6 @@ function resolveAttack(
 
   let multiplier = 1;
   let weaponConfirmation: "confirmed"|"failed"|"not-confirmed" = "not-confirmed";
-  const suppressWeaponRiders = Boolean(attack.equipmentWeaponV2)&&(hasAntimagicSuppressionAt(state,attacker)||hasAntimagicSuppressionAt(state,target));
   const independentWeaponConfirmation = !suppressWeaponRiders&&hasConfirmedWeaponRider(attacker,attack,d20);
   if (threat) {
     const critImmunity = isImmuneToCriticalHits(target);
@@ -4331,7 +4334,7 @@ function resolveAttack(
       : isTacticsV2(state) && attack.strMultiplier !== undefined && strMod >= 0
         ? Math.floor(strMod * attack.strMultiplier)
         : strMod;
-  const spellMeleeDamage = activeEffectMeleeDamageBonus(attacker, attack);
+  const spellMeleeDamage = activeEffectMeleeDamageBonus(attacker, baneAttack);
   for (let i = 0; i < multiplier; i++) {
     const rolled = rollDice(rng, effectiveDamageDiceExpr);
     const favoredDamage = favored ? 2 : 0;
@@ -4341,7 +4344,7 @@ function resolveAttack(
     damage += Math.max(
       1,
       rolled.total +
-        attack.damageBonus +
+        attack.damageBonus + baneDelta +
         effectiveStrDamage +
         pointBlank +
         favoredDamage +
@@ -4353,6 +4356,14 @@ function resolveAttack(
     );
   }
 
+  if(baneDelta){
+    // Bane adds normal weapon damage dice once, not a separately mitigated
+    // energy packet or multiplied dice on a critical.
+    const baneDamage=rollDice(rng,"2d6");
+    damage+=baneDamage.total;
+    damageDice.push(...diceFromRolls(6,baneDamage.rolls));
+    log(state,{type:"info",tag:"equipment-v5-bane",actorId:attacker.id,targetId:target.id,dice:diceFromRolls(6,baneDamage.rolls),total:baneDamage.total,message:"Inimigo Predileto: dano adicional 2d6 (na mesma aplicação de RD)."});
+  }
   const deniedDex = isTargetDeniedDex(target, attacker, state) || (invisibleAttacker && !target.uncannyDodge);
   const exposed = flank > 0 || deniedDex;
   const sneakAllowedInMode = !nonlethal || Boolean(attack.defaultNonlethal) || Boolean(attack.unarmed);
@@ -4588,8 +4599,9 @@ function resolveAttack(
         dice:diceFromRolls(packet.dice.sides,roll.rolls),bonus:0,total:amount,dealt,
         message:damageText({name:target.name,amount:dealt,source:label,hp:listedHp(target)})});
     }
-  } else if (
-    !attack.equipmentWeaponV2 && // a stale/forged certificate never falls back to phantom equipment damage
+  }
+  if (
+    (!attack.equipmentWeaponV2 || (attack.kind==="ranged"&&!suppressWeaponRiders&&!!validWeaponV2Certificate(attacker,attack))) && // preserve pre-existing legacy ranged elemental packet for verified manufactured weapon;
     (isTacticsV2(state) || Boolean(attack.elementalCommandWord)) &&
     attack.extraDamage &&
     target.hp > -10 &&

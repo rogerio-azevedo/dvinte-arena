@@ -112,3 +112,19 @@ test("Forja distingue aprimoramento real +1 de equivalente +2, com preço canôn
   await screen.findByRole("button",{name:`Comprar por ${formatPriceCpPt(expected.totalPriceCp)}`});
   expect(calls.buy).not.toHaveBeenCalled();
 });
+
+test("Bane exige alvo na prévia real e envia a designação escolhida no comprar",async()=>{
+  await openForge();
+  const bane=catalog.abilities.find(a=>a.id==="ability-weap-bane")!;
+  fireEvent.click(screen.getByRole("button",{name:`${bane.namePt} (+1)`}));
+  await screen.findByText(/escolha o tipo ou subtipo de criatura antes de comprar/i);
+  expect(screen.queryByRole("button",{name:/Comprar por/})).toBeNull();
+  fireEvent.change(screen.getByRole("combobox",{name:"Inimigo Predileto — alvo"}),{target:{value:"humanoid:orc"}});
+  const expected=await realPreview({mode:"equipment",baseId:"longsword",masterwork:true,enhancement:1,specialAbilityIds:[bane.id],baneDesignation:{type:"humanoid",subtype:"orc"}});
+  const buy=await screen.findByRole("button",{name:`Comprar por ${formatPriceCpPt(expected.totalPriceCp)}`});
+  expect(screen.getByText(/Destruidora.*Orcs/)).toBeTruthy();
+  calls.buy.mockRejectedValueOnce(new Error("fixture"));
+  fireEvent.click(buy);
+  await waitFor(()=>expect(calls.buy).toHaveBeenCalled());
+  expect(JSON.stringify(calls.buy.mock.calls)).toContain('"baneDesignation":{"type":"humanoid","subtype":"orc"}');
+});

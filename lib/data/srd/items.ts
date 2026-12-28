@@ -1,3 +1,4 @@
+import { baneDesignationsEqual } from "@/lib/data/compendium/bane-designation";
 import {
   getLegacyGoodsFromCompendium,
   getLegacyPotionFromCompendium,
@@ -165,7 +166,8 @@ function composedInstanceEnhancement(inst: InventoryItemInstance): number | unde
   const c = inst.composition;
   if (c && (c.baseId !== parsed.baseId || c.enhancement !== parsed.enhancement ||
       c.materialId !== parsed.materialId ||
-      [...c.specialAbilityIds].sort().join(",") !== [...parsed.specialAbilityIds].sort().join(","))) return undefined;
+      [...c.specialAbilityIds].sort().join(",") !== [...parsed.specialAbilityIds].sort().join(",") ||
+      !baneDesignationsEqual(c.baneDesignation,parsed.baneDesignation))) return undefined;
   return parsed.enhancement;
 }
 

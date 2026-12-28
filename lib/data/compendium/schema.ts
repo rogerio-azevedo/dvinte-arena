@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BaneDesignationSchema } from "./bane-designation";
 import { COMPENDIUM_RULESET, COMPENDIUM_SCHEMA_VERSION } from "./legal";
 
 export const AbilitySchema = z.enum(["str", "dex", "con", "int", "wis", "cha"]);
@@ -618,6 +619,7 @@ export const EquipmentCompositionSchema = z.object({
   materialId: SpecialMaterialIdSchema.optional(),
   enhancement: z.number().int().min(0).max(5).default(0),
   specialAbilityIds: z.array(z.string().min(1)).default([]),
+  baneDesignation: BaneDesignationSchema.optional(),
 });
 export type EquipmentComposition = z.infer<typeof EquipmentCompositionSchema>;
 

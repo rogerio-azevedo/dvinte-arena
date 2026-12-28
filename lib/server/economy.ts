@@ -1,3 +1,5 @@
+import { BANE_PROPERTY_ID, BaneDesignationSchema, validateBaneConfiguration } from "@/lib/data/compendium/bane-designation";
+import { parseLegacyComposedId } from "@/lib/data/compendium/aliases";
 import crypto from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
@@ -73,6 +75,7 @@ export const EconomyCommandSchema = z.discriminatedUnion("action", [
     materialId: SpecialMaterialIdSchema.optional(),
     enhancement: z.number().int().min(0).max(5).default(0),
     specialAbilityIds: z.array(z.string().min(1)).max(8).default([]),
+    baneDesignation: BaneDesignationSchema.optional(),
     campaignId: z.string().min(1).max(100).optional(),
     idempotencyKey: z.string().min(1).max(120).optional(),
     expectedRevision: z.number().int().min(0).optional(),
@@ -192,7 +195,8 @@ function snapshotFromWeapon(entry: WeaponEntry, composed?: ComposedWeaponResult)
     magical: composed ? composed.magical : false,
     priceCp,
     weightLb: composed ? composed.weightLb : entry.weightLb,
-    support: entry.support,
+    // A weapon can be usable with its basic enhancement while special properties remain partial.
+    support: composed&&parseLegacyComposedId(composed.composedId)?.specialAbilityIds.length ? "partial" : entry.support,
     bonuses: composed ? composed.bonuses : entry.bonuses,
     baseId: entry.id,
     twoHanded: entry.properties.twoHanded,
@@ -532,6 +536,8 @@ export function applyEconomyCommand(
   if (command.action === "buy") {
     const resolved = resolveCommercialItem(command.itemId);
     if (!resolved.ok) return { ok: false, error: resolved.error, status: 400 };
+    if(parseLegacyComposedId(command.itemId)?.specialAbilityIds.includes(BANE_PROPERTY_ID))
+      return {ok:false,error:"Encomende armas Bane pela forja com designação explícita.",status:400};
 
     if (policy.allowMagicItems === false && resolved.resolved.magical) {
       return {
@@ -651,6 +657,7 @@ export function applyEconomyCommand(
     let composedWeapon: ComposedWeaponResult | undefined;
     let composedProtection: ComposedProtectionResult | undefined;
     try {
+      validateBaneConfiguration(command.specialAbilityIds,command.baneDesignation,true);
       const abilities = getAbilityMap();
       if (base.kind === "weapon") {
         composedWeapon = composeWeapon(
@@ -660,6 +667,7 @@ export function applyEconomyCommand(
             materialId: command.materialId,
             enhancement: command.enhancement,
             specialAbilityIds: command.specialAbilityIds,
+            ...(command.baneDesignation?{baneDesignation:command.baneDesignation}:{}),
           },
           abilities,
         );
@@ -671,6 +679,7 @@ export function applyEconomyCommand(
             materialId: command.materialId,
             enhancement: command.enhancement,
             specialAbilityIds: command.specialAbilityIds,
+            ...(command.baneDesignation?{baneDesignation:command.baneDesignation}:{}),
           },
           abilities,
         );
@@ -714,6 +723,7 @@ export function applyEconomyCommand(
         ...(command.materialId ? { materialId: command.materialId } : {}),
         enhancement: command.enhancement,
         specialAbilityIds: command.specialAbilityIds,
+        ...(command.baneDesignation?{baneDesignation:command.baneDesignation}:{}),
       },
       identified: true,
       paidCp: totalCostCp,
@@ -1100,6 +1110,7 @@ export const ComposePreviewInputSchema = z.discriminatedUnion("mode", [
     materialId: SpecialMaterialIdSchema.optional(),
     enhancement: z.number().int().min(0).max(5).default(0),
     specialAbilityIds: z.array(z.string().min(1)).max(8).default([]),
+    baneDesignation: BaneDesignationSchema.optional(),
   }),
   z.object({
     mode: z.literal("scroll"),
@@ -1134,6 +1145,7 @@ export function previewComposedPurchase(
     if (!base || (base.kind !== "weapon" && base.kind !== "armor" && base.kind !== "shield")) {
       return { ok: false, error: `Equipamento base inválido: ${input.baseId}` };
     }
+    validateBaneConfiguration(input.specialAbilityIds,input.baneDesignation,true);
     const abilities = getAbilityMap();
     if (base.kind === "weapon") {
       return {
@@ -1145,6 +1157,7 @@ export function previewComposedPurchase(
             materialId: input.materialId,
             enhancement: input.enhancement,
             specialAbilityIds: input.specialAbilityIds,
+          ...(input.baneDesignation?{baneDesignation:input.baneDesignation}:{}),
           },
           abilities,
         ),
@@ -1159,6 +1172,7 @@ export function previewComposedPurchase(
           materialId: input.materialId,
           enhancement: input.enhancement,
           specialAbilityIds: input.specialAbilityIds,
+          ...(input.baneDesignation?{baneDesignation:input.baneDesignation}:{}),
         },
         abilities,
       ),

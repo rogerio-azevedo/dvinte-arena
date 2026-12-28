@@ -1,3 +1,4 @@
+import type { BaneDesignation } from "@/lib/data/compendium/bane-designation";
 import { parseLegacyComposedId } from "@/lib/data/compendium/aliases";
 import {
   COMPENDIUM_RULESET,
@@ -487,7 +488,7 @@ export interface EquippedItemRuntimeSnapshot {
   /** Outras propriedades não protegidas pela propriedade Wild (ex.: Soulfire em armadura). */
   nonWildSpecialLabelsPt: string[];
   /** Exact bound weapon composition, independent from legacy projected equivalent bonus. */
-  weaponV2Evidence?: {enhancement:number;propertyIds:string[]};
+  weaponV2Evidence?: {enhancement:number;propertyIds:string[];baneDesignation?:BaneDesignation;baseId?:string;canonicalItemId?:string;};
   /** Actual wondrous item instance bound to its expected body slot. */
   roundItemEvidence?: "cloak-of-displacement-major";
 }
@@ -1227,7 +1228,7 @@ export function buildCombatantEquipmentProfile(
       ...(inst?.boundSlot==="weapon" && inst.quantity===1 &&
           (inst.itemId===reconciled.weaponId || inst.instanceId===reconciled.weaponId) &&
           typeof inst.composition?.enhancement==="number"
-        ? {weaponV2Evidence:{enhancement:inst.composition.enhancement,propertyIds:[...(inst.composition.specialAbilityIds??[])]}}
+        ? {weaponV2Evidence:{enhancement:inst.composition.enhancement,propertyIds:[...(inst.composition.specialAbilityIds??[])],...(inst.composition.baneDesignation?{baneDesignation:inst.composition.baneDesignation}:{}),baseId:inst.composition.baseId,canonicalItemId:inst.itemId}}
         : {}),
       itemId: reconciled.weaponId,
       namePt: loadout.weaponLabel,

@@ -3,11 +3,14 @@
  * Legacy snapshots preserve always-on behavior; modern combatants use an
  * independent host-set command/penalty marker. No inference from display name.
  */
+import { BANE_PROPERTY_ID, BaneDesignationSchema, baneDesignationsEqual, type BaneDesignation } from "@/lib/data/compendium/bane-designation";
+import { parseLegacyComposedId } from "@/lib/data/compendium/aliases";
 import type { InventoryItemInstance } from "@/lib/data/compendium/schema";
 import type { Alignment,AttackProfile,CharacterBuild,Combatant } from "../types";
 import { getCombatantEquipmentProfile,getWildShapeEquipmentState } from "../wild-shape-equipment";
 import { weaponElementIsArmed,WEAPON_PROPERTY_RUNTIME_VERSION } from "./weapon-property-state";
-import { evaluateSpeedAttack,evaluateWeaponAttack,type AlignmentTag,type WeaponProperty } from "./weapon-v2";
+import { BANE_CREATURE_SUBTYPES_V1 } from "./bane-creature-facts-v1";
+import { baneMatch,evaluateSpeedAttack,evaluateWeaponAttack,type AlignmentTag,type CreatureEvidence,type WeaponProperty } from "./weapon-v2";
 
 const LEGACY_IDS=["ability-weap-flaming","ability-weap-frost","ability-weap-shock","ability-weap-holy"] as const;
 const BURSTS=["ability-weap-flaming-burst","ability-weap-icy-burst","ability-weap-shocking-burst"] as const;
@@ -19,12 +22,19 @@ const ALIGNMENT_RUNTIME={
   "ability-weap-anarchic":{id:"anarchic",opposed:"lawful"},
 } as const;
 const V4_ADDITIONS=["ability-weap-unholy","ability-weap-axiomatic","ability-weap-anarchic"] as const;
-const IDS=[...V3_IDS,...V4_ADDITIONS] as const;
+const V4_IDS=[...V3_IDS,...V4_ADDITIONS] as const;
+const IDS=[...V4_IDS,BANE_PROPERTY_ID] as const;
+const RANGED_V5_IDS=[BANE_PROPERTY_ID,"ability-weap-speed"] as const;
+// Bows have no reload action. Crossbows, slings and thrown weapons require their own host ammo/reload/hand lifecycle.
+const BOW_BASE_IDS=new Set(["shortbow","shortbow-composite","longbow","longbow-composite"]);
 type RuntimePropertyId=typeof IDS[number];
-type CertificateVersion="equipped-melee-v2-legacy-on"|"equipped-melee-v3-confirmed-riders"|"equipped-melee-v4-alignment-riders";
+type CertificateVersion="equipped-melee-v2-legacy-on"|"equipped-melee-v3-confirmed-riders"|"equipped-melee-v4-alignment-riders"|"equipped-melee-v5-bane"|"equipped-bow-v5-bane-speed"|"equipped-ranged-v5-bane";
 const supportsVersion=(version:CertificateVersion,id:string):boolean=>(
   version==="equipped-melee-v2-legacy-on"?LEGACY_IDS:
-  version==="equipped-melee-v3-confirmed-riders"?V3_IDS:IDS
+  version==="equipped-melee-v3-confirmed-riders"?V3_IDS:
+  version==="equipped-melee-v4-alignment-riders"?V4_IDS:
+  version==="equipped-bow-v5-bane-speed"?RANGED_V5_IDS:
+  version==="equipped-ranged-v5-bane"?[BANE_PROPERTY_ID]:IDS
 ).some(value=>value===id);
 const hasNewRiders=(version:CertificateVersion)=>version!=="equipped-melee-v2-legacy-on";
 const isLegacyId=(id:string)=>LEGACY_IDS.some(value=>value===id);
@@ -33,6 +43,7 @@ export type EquipmentWeaponV2Certificate={
   version:CertificateVersion;
   instanceId:string; attackProfileId:string; enhancement:number;
   propertyIds:readonly RuntimePropertyId[];
+  baneDesignation?:BaneDesignation;
 };
 function matches(instance:InventoryItemInstance,itemId:string):boolean{
   return instance.instanceId===itemId||instance.itemId===itemId;
@@ -45,16 +56,25 @@ export function exactPrimaryWeaponInstance(build:Pick<CharacterBuild,"weaponId"|
 }
 export function buildWeaponV2Certificate(build:Pick<CharacterBuild,"weaponId"|"inventoryInstances">,
   itemId:string,kind:AttackProfile["kind"]):EquipmentWeaponV2Certificate|undefined{
-  if(kind!=="melee")return undefined;
+  if(kind!=="melee"&&kind!=="ranged")return undefined;
   const inst=exactPrimaryWeaponInstance(build,itemId);
   const enhancement=inst?.composition?.enhancement;
   const ids=inst?.composition?.specialAbilityIds??[];
   if(!inst||typeof enhancement!=="number"||!Number.isInteger(enhancement)||enhancement<1||enhancement>5)return undefined;
-  const propertyIds=ids.filter((id):id is RuntimePropertyId=>IDS.includes(id as RuntimePropertyId));
+  const bane=inst.composition?.baneDesignation;
+  const parsedId=parseLegacyComposedId(inst.itemId);
+  const verifiedBane=BaneDesignationSchema.safeParse(bane).success&&
+    baneDesignationsEqual(parsedId?.baneDesignation,bane)&&
+    parsedId?.baseId===inst.composition?.baseId&&parsedId?.enhancement===enhancement&&
+    parsedId.specialAbilityIds.filter(id=>id===BANE_PROPERTY_ID).length===1&&ids.filter(id=>id===BANE_PROPERTY_ID).length===1;
+  if(kind==="ranged"&&(!parsedId||parsedId.baseId!==inst.composition?.baseId||parsedId.enhancement!==enhancement||inst.resolved?.weaponStats?.kind!=="ranged"))return undefined;
+  const bow=kind==="ranged"&&BOW_BASE_IDS.has(inst.composition?.baseId??"");
+  const selectedIds=(kind==="ranged"?(bow?RANGED_V5_IDS:[BANE_PROPERTY_ID]):IDS) as readonly string[];
+  const propertyIds=ids.filter((id):id is RuntimePropertyId=>selectedIds.includes(id)&&(id!==BANE_PROPERTY_ID||verifiedBane));
   if(!propertyIds.length)return undefined;
   // Keep duplicate IDs as invalid evidence; the pure evaluator suppresses those
   // rather than granting multiple packets or silently choosing one copy.
-  return {version:propertyIds.some(id=>V4_ADDITIONS.some(next=>next===id))?"equipped-melee-v4-alignment-riders":propertyIds.some(id=>!isLegacyId(id))?"equipped-melee-v3-confirmed-riders":"equipped-melee-v2-legacy-on",instanceId:inst.instanceId,attackProfileId:itemId,enhancement,propertyIds};
+  return {version:kind==="ranged"?(bow?"equipped-bow-v5-bane-speed":"equipped-ranged-v5-bane"):verifiedBane?"equipped-melee-v5-bane":propertyIds.some(id=>V4_ADDITIONS.some(next=>next===id))?"equipped-melee-v4-alignment-riders":propertyIds.some(id=>!isLegacyId(id))?"equipped-melee-v3-confirmed-riders":"equipped-melee-v2-legacy-on",instanceId:inst.instanceId,attackProfileId:itemId,enhancement,propertyIds,...(verifiedBane?{baneDesignation:bane}:{} )};
 }
 const codes:Readonly<Record<Alignment,readonly AlignmentTag[]>>={
   LB:["lawful","good"],NB:["good"],CB:["chaotic","good"],LN:["lawful"],N:[],CN:["chaotic"],
@@ -71,8 +91,8 @@ export function alignmentTags(actor:Pick<Combatant,"alignment"|"creatureType">):
 }
 export function validWeaponV2Certificate(actor:Combatant,attack:AttackProfile):EquipmentWeaponV2Certificate|undefined{
   const cert=attack.equipmentWeaponV2;
-  if(!cert||(cert.version!=="equipped-melee-v2-legacy-on"&&cert.version!=="equipped-melee-v3-confirmed-riders"&&cert.version!=="equipped-melee-v4-alignment-riders")||actor.weaponItemId!==attack.id||
-      cert.attackProfileId!==attack.id||attack.kind!=="melee"||attack.unarmed||actor.meldedEquipment||
+  if(!cert||(cert.version!=="equipped-melee-v2-legacy-on"&&cert.version!=="equipped-melee-v3-confirmed-riders"&&cert.version!=="equipped-melee-v4-alignment-riders"&&cert.version!=="equipped-melee-v5-bane"&&cert.version!=="equipped-bow-v5-bane-speed"&&cert.version!=="equipped-ranged-v5-bane")||actor.weaponItemId!==attack.id||
+      cert.attackProfileId!==attack.id||((cert.version==="equipped-bow-v5-bane-speed"||cert.version==="equipped-ranged-v5-bane")?attack.kind!=="ranged":attack.kind!=="melee")||attack.unarmed||actor.meldedEquipment||
       typeof cert.enhancement!=="number"||!Number.isInteger(cert.enhancement)||cert.enhancement<1||cert.enhancement>5||
       !Array.isArray(cert.propertyIds)||
       !cert.propertyIds.every(id=>supportsVersion(cert.version,id)))return undefined;
@@ -81,7 +101,18 @@ export function validWeaponV2Certificate(actor:Combatant,attack:AttackProfile):E
   const proof=equipped[0].weaponV2Evidence;
   if(!proof||proof.enhancement!==cert.enhancement||!Array.isArray(proof.propertyIds)||
       (cert.version==="equipped-melee-v2-legacy-on"&&proof.propertyIds.some(isBurst)))return undefined;
-  const expected=proof.propertyIds.filter(id=>supportsVersion(cert.version,id));
+  if(cert.version==="equipped-bow-v5-bane-speed"&&!BOW_BASE_IDS.has(proof.baseId??""))return undefined;
+  const supportsBane=cert.version==="equipped-melee-v5-bane"||cert.version==="equipped-bow-v5-bane-speed"||cert.version==="equipped-ranged-v5-bane";
+  if(supportsBane){
+    const parsedId=parseLegacyComposedId(proof.canonicalItemId??equipped[0]!.itemId);
+    if(cert.propertyIds.includes(BANE_PROPERTY_ID) && (
+      !BaneDesignationSchema.safeParse(cert.baneDesignation).success||!baneDesignationsEqual(proof.baneDesignation,cert.baneDesignation)||
+      !baneDesignationsEqual(parsedId?.baneDesignation,cert.baneDesignation)||parsedId?.baseId!==proof.baseId||parsedId?.enhancement!==cert.enhancement||
+      parsedId.specialAbilityIds.filter(id=>id===BANE_PROPERTY_ID).length!==1))return undefined;
+    if(cert.baneDesignation&&!cert.propertyIds.includes(BANE_PROPERTY_ID))return undefined;
+    if(cert.version==="equipped-bow-v5-bane-speed"&&(!BOW_BASE_IDS.has(parsedId?.baseId??"")||parsedId?.enhancement!==cert.enhancement||!cert.propertyIds.every(id=>parsedId.specialAbilityIds.includes(id))))return undefined;
+  }
+  const expected=proof.propertyIds.filter(id=>supportsVersion(cert.version,id)&&(id!==BANE_PROPERTY_ID||!!cert.baneDesignation));
   if(expected.length!==cert.propertyIds.length||expected.some((id,i)=>id!==cert.propertyIds[i]))return undefined;
   const mask=getWildShapeEquipmentState(actor);
   if(mask){
@@ -98,12 +129,38 @@ export function hasCertifiedWeaponSpeed(actor:Combatant,attack:AttackProfile,equ
   const cert=validWeaponV2Certificate(actor,attack);
   if(!cert||!hasNewRiders(cert.version))return false;
   return evaluateSpeedAttack({
-    weapon:{instanceId:cert.instanceId,activeEquipped:true,wielded:true,manufacturedMelee:true,
+    weapon:{instanceId:cert.instanceId,activeEquipped:true,wielded:true,manufacturedMelee:attack.kind==="melee",manufacturedRanged:attack.kind==="ranged",
       properties:cert.propertyIds.filter(id=>id==="ability-weap-speed").map(()=>({id:"speed"}))},
     chosenAttackInstanceId:cert.instanceId,fullAttack:true,fullAttackReceiptId:receiptId,
     equivalentExtraAttackAlreadyGranted:equivalent,
   }).kind==="extra";
 }
+/** Current host creature type (including a transformed form), plus only explicitly verified subtype/race IDs. */
+function creatureEvidence(target:Combatant):CreatureEvidence["creature"] {
+  const label=target.creatureType?.trim();
+  if(!label)return null;
+  const type=label.split("(")[0]!.trim().toLowerCase().replace(/\s+/g,"-");
+  const subtypes=[...(label.match(/\(([^)]*)\)/)?.[1]??"").split(",").map(s=>s.trim().toLowerCase()).filter(Boolean)];
+  // An exact, source-backed current form/template ID is a fact, not a guessed display name.
+  const currentTemplate=target.activeTransformation?.formId??target.templateId;
+  if(!subtypes.length&&currentTemplate&&Object.prototype.hasOwnProperty.call(BANE_CREATURE_SUBTYPES_V1,currentTemplate)){
+    const fact=BANE_CREATURE_SUBTYPES_V1[currentTemplate];
+    if(fact?.[0]===type)subtypes.push(...fact[1]);
+  }
+  // PC race IDs are canonical facts from the build; never use them while transformed.
+  if(type==="humanoid"&&!subtypes.length&&!target.activeTransformation){
+    const races:Record<string,string[]>={human:["human"],dwarf:["dwarf"],elf:["elf"],gnome:["gnome"],halfling:["halfling"],"half-elf":["elf"],"half-orc":["orc"]};
+    if(target.raceId&&Object.prototype.hasOwnProperty.call(races,target.raceId))subtypes.push(...races[target.raceId]!);
+  }
+  return {type,subtypes:[...new Set(subtypes)]};
+}
+/** Before attack/confirmation: +2 to actual enhancement, never the equivalent price bonus. */
+export function resolveCertifiedWeaponBane(actor:Combatant,attack:AttackProfile,target:Combatant):0|2 {
+  const cert=validWeaponV2Certificate(actor,attack);
+  return cert&&cert.propertyIds.filter(id=>id===BANE_PROPERTY_ID).length===1&&
+    baneMatch(cert.baneDesignation??null,creatureEvidence(target))===true?2:0;
+}
+
 type CriticalEvidence = "confirmed"|"failed"|"not-confirmed";
 export function hasConfirmedWeaponRider(actor:Combatant,attack:AttackProfile,natural:number):boolean{
   const cert=validWeaponV2Certificate(actor,attack);
@@ -148,6 +205,7 @@ export function resolveWeaponV2Hit(actor:Combatant,attack:AttackProfile,target:C
       }
       return [{id:rule.id}];
     }
+    if(id===BANE_PROPERTY_ID)return [{id:"bane",designation:certificate.baneDesignation??null}];
     if(id==="ability-weap-flaming")return [{id:"flaming",command:weaponElementIsArmed(actor,certificate.instanceId,id)?"on":"off"}];
     if(id==="ability-weap-frost")return [{id:"frost",command:weaponElementIsArmed(actor,certificate.instanceId,id)?"on":"off"}];
     if(id==="ability-weap-shock")return [{id:"shock",command:weaponElementIsArmed(actor,certificate.instanceId,id)?"on":"off"}];
@@ -156,8 +214,8 @@ export function resolveWeaponV2Hit(actor:Combatant,attack:AttackProfile,target:C
     if(id==="ability-weap-shocking-burst")return [{id:"shocking-burst",command:weaponElementIsArmed(actor,certificate.instanceId,id)?"on":"off"}];
     return [];
   });
-  const effect=evaluateWeaponAttack({weapon:{instanceId:certificate.instanceId,activeEquipped:true,wielded:true,manufacturedMelee:true,properties},
+  const effect=evaluateWeaponAttack({weapon:{instanceId:certificate.instanceId,activeEquipped:true,wielded:true,manufacturedMelee:attack.kind==="melee",manufacturedRanged:attack.kind==="ranged",properties},
     attackInstanceId:certificate.instanceId,effectiveEnhancement:certificate.enhancement,hit:true,
-    critical:hasNewRiders(certificate.version)?critical:"not-confirmed",multiplier:(hasNewRiders(certificate.version)?attack.critMultiplier:2) as 2|3|4,target:{alignment:alignmentTags(target),creature:null}});
+    critical:hasNewRiders(certificate.version)?critical:"not-confirmed",multiplier:(hasNewRiders(certificate.version)?attack.critMultiplier:2) as 2|3|4,target:{alignment:alignmentTags(target),creature:creatureEvidence(target)}});
   return {...effect,adjudication:[...effect.adjudication,...wearerAdjudication]};
 }

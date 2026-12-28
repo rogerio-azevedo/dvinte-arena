@@ -1,3 +1,4 @@
+import { BANE_PROPERTY_ID, parseBaneDesignationToken, type BaneDesignation } from "./bane-designation";
 import type { EquipmentComposition, SpecialMaterialId } from "./schema";
 
 const VALID_SPECIAL_MATERIALS = new Set<SpecialMaterialId>([
@@ -123,6 +124,7 @@ export function parseLegacyComposedId(id: string): EquipmentComposition | null {
     let materialId: SpecialMaterialId | undefined;
     let enhancement = 0;
     const specialAbilityIds: string[] = [];
+    let baneDesignation: BaneDesignation|undefined;
 
     for (const token of tokens) {
       if (token === "mw") {
@@ -136,6 +138,10 @@ export function parseLegacyComposedId(id: string): EquipmentComposition | null {
         if (enhancement > 0) return null;
         enhancement = Number(token.slice(4));
         masterwork = true;
+      } else if (token.startsWith("bane-")) {
+        if(baneDesignation)return null;
+        baneDesignation=parseBaneDesignationToken(token.slice(5));
+        if(!baneDesignation)return null;
       } else if (token.startsWith("ab-") && token.length > 3) {
         specialAbilityIds.push(token.slice(3));
       } else {
@@ -143,12 +149,14 @@ export function parseLegacyComposedId(id: string): EquipmentComposition | null {
       }
     }
 
+    if(baneDesignation&&specialAbilityIds.filter(id=>id===BANE_PROPERTY_ID).length!==1)return null;
     return {
       baseId: normalizeCompendiumId(rawBase),
       masterwork,
       ...(materialId ? { materialId } : {}),
       enhancement,
       specialAbilityIds,
+      ...(baneDesignation?{baneDesignation}:{}),
     };
   }
   return null;

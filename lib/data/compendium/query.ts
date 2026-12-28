@@ -396,6 +396,7 @@ export function resolveComposedWeaponById(id: string): ComposedWeaponResult | nu
       materialId: parsed.materialId,
       enhancement: parsed.enhancement,
       specialAbilityIds: parsed.specialAbilityIds,
+      ...(parsed.baneDesignation?{baneDesignation:parsed.baneDesignation}:{}),
     },
     abilities,
   );

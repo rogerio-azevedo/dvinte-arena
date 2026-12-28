@@ -1,5 +1,6 @@
 "use client";
 
+import { BANE_DESIGNATIONS, BANE_PROPERTY_ID } from "@/lib/data/compendium/bane-designation";
 import { useEffect, useMemo, useState } from "react";
 import { ForgeBaseCombobox } from "./ForgeBaseCombobox";
 import { useCompendium } from "@/components/compendium/CompendiumContext";
@@ -154,6 +155,8 @@ export function UniversalShopPanel({
   const [forgeMaterialId, setForgeMaterialId] = useState<SpecialMaterialId | "">("");
   const [forgeEnhancement, setForgeEnhancement] = useState(1);
   const [forgeAbilityIds, setForgeAbilityIds] = useState<string[]>([]);
+  const [forgeBaneKey,setForgeBaneKey]=useState("");
+  const forgeBaneDesignation=forgeAbilityIds.includes(BANE_PROPERTY_ID)?BANE_DESIGNATIONS.find(d=>d.key===forgeBaneKey)?.designation:undefined;
   const [forgePreview, setForgePreview] = useState<{
     key: string;
     result: ComposedWeaponResult | ComposedProtectionResult | null;
@@ -257,8 +260,9 @@ export function UniversalShopPanel({
         materialId: forgeMaterialId || undefined,
         enhancement: forgeEnhancement,
         specialAbilityIds: forgeAbilityIds,
+        ...(forgeBaneDesignation?{baneDesignation:forgeBaneDesignation}:{}),
       }),
-    [forgeBaseId, forgeMasterwork, forgeMaterialId, forgeEnhancement, forgeAbilityIds],
+    [forgeBaseId, forgeMasterwork, forgeMaterialId, forgeEnhancement, forgeAbilityIds,forgeBaneDesignation],
   );
 
   useEffect(() => {
@@ -272,6 +276,7 @@ export function UniversalShopPanel({
         materialId: forgeMaterialId || undefined,
         enhancement: forgeEnhancement,
         specialAbilityIds: forgeAbilityIds,
+        ...(forgeBaneDesignation?{baneDesignation:forgeBaneDesignation}:{}),
       },
       controller.signal,
     )
@@ -299,6 +304,7 @@ export function UniversalShopPanel({
     forgeMaterialId,
     forgeEnhancement,
     forgeAbilityIds,
+    forgeBaneDesignation,
     forgeKey,
     forgePreview.key,
   ]);
@@ -545,6 +551,7 @@ export function UniversalShopPanel({
                   onClick={() => {
                     setForgeCategory(cat);
                     setForgeAbilityIds([]);
+              setForgeBaneKey("");
                     setForgeMaterialId("");
                     if (cat === "weapon") setForgeBaseId("longsword");
                     else if (cat === "armor") setForgeBaseId("chain-shirt");
@@ -567,6 +574,7 @@ export function UniversalShopPanel({
               if (id === forgeBaseId) return;
               setForgeBaseId(id);
               setForgeAbilityIds([]);
+                    setForgeBaneKey("");
             }}/>
 
             <label className="grid gap-1 text-xs text-[#b9a48a]">
@@ -654,6 +662,14 @@ export function UniversalShopPanel({
             </div>
           )}
 
+          {forgeAbilityIds.includes(BANE_PROPERTY_ID)&&<label className="grid gap-1 text-xs text-[#b9a48a]">
+            Inimigo Predileto — tipo ou subtipo
+            <select aria-label="Inimigo Predileto — alvo" value={forgeBaneKey} onChange={e=>setForgeBaneKey(e.target.value)} className="rounded-lg border border-[#3a2a1c] bg-[#18110c] px-2.5 py-1.5 text-[#f3e6d0]">
+              <option value="">Escolha um alvo</option>
+              {BANE_DESIGNATIONS.map(d=><option key={d.key} value={d.key}>{d.labelPt}</option>)}
+            </select>
+            <span>Contra o alvo escolhido: aprimoramento efetivo +2 e dano adicional 2d6. A designação pertence à arma, não ao personagem.</span>
+          </label>}
           {forgePreview.key !== forgeKey && <p role="status" className="text-xs text-[#b9a48a]">Calculando preço da composição…</p>}
 
           {forgePreview.key === forgeKey && forgePreview.error && (
@@ -690,6 +706,7 @@ export function UniversalShopPanel({
                   limite de DES).
                 </p>
               )}
+              {forgePreview.result.notesPt.filter(note=>note.startsWith("Bane:")||note.startsWith("Velocidade à distância:")).map(note=><p key={note} className="mt-2 rounded-lg border border-amber-500/40 bg-amber-950/30 px-2.5 py-1.5 text-xs text-amber-200">{note}</p>)}
               {forgeDruidMetalWarning && (
                 <p
                   data-testid="forge-druid-metal-warning"
@@ -711,6 +728,7 @@ export function UniversalShopPanel({
                         materialId: forgeMaterialId || undefined,
                         enhancement: forgeEnhancement,
                         specialAbilityIds: forgeAbilityIds,
+                        ...(forgeBaneDesignation?{baneDesignation:forgeBaneDesignation}:{}),
                       },
                       "Encomenda forjada",
                     )
