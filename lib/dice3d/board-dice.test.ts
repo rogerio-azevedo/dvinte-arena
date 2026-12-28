@@ -2,6 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { CAMPAIGN_VALDORIA } from "@/lib/campaign/valdoria";
+import { CELL_VISION_CODE, type ViewerVisionProjection } from "@/lib/rules/vision";
+import { createDieModel } from "./polyhedra";
+import { paintDieMaterials } from "./textures";
+import { DICE_PRESETS, DIE_FINISH_META } from "./styles";
 import type { CombatState, Position } from "@/lib/rules/types";
 
 vi.mock("three", async (importOriginal) => {
@@ -169,6 +173,56 @@ describe("BoardScene integrated 3D dice geometry", () => {
     expect(dieMesh.position.z).toBeLessThan(6);
     expect(dieMesh.position.y).toBeGreaterThan(BOARD_DICE_FLOOR_Y);
     expect(dieMesh.position.y).toBeLessThan(1.0);
+  });
+
+  it("keeps customized dice readable in darkness and dim light without changing scene lights, face result or replay", () => {
+    const map = baseProps.combat.map;
+    const vision: ViewerVisionProjection = {
+      enabled: true, mode: "party", ambientLight: "darkness", width: map.width, height: map.height,
+      cells: Array(map.width * map.height).fill(CELL_VISION_CODE["visible-dim"]),
+      visibleLightSources: [], observerSummary: {heroId:null, heroName:null, badges:[]},
+    };
+    const appearance = DICE_PRESETS.find(p=>p.id==="obsidian-magma")!.customization.all;
+    const dice = {key:"night-readability",throws:[{sides:20,value:16,kind:"attack" as const,appearance}]};
+    board.update({...baseProps, vision, dice});
+    advanceFrames(240);
+    const mesh = inspect.boardDice.meshes[0]!;
+    const materials = mesh.material as THREE.MeshStandardMaterial[];
+    expect(materials.every(m=>m.emissiveMap===m.map && m.emissiveIntensity===0.8)).toBe(true);
+    expect(materials.every(m=>m.emissive.getHex()===0xffffff && m.roughness===DIE_FINISH_META.gloss.roughness)).toBe(true);
+    const lightCount = inspect.scene.children.filter(c=>c instanceof THREE.Light).length;
+    const key = inspect.scene.children.find(c=>c instanceof THREE.DirectionalLight) as THREE.DirectionalLight;
+    const ambient = inspect.scene.children.find(c=>c instanceof THREE.AmbientLight) as THREE.AmbientLight;
+    expect(key.intensity).toBe(0.1);
+    expect(ambient.intensity).toBe(0.08);
+    const session = (inspect.boardDice as unknown as {session:DiceWorld}).session;
+    expect(displaysBoardDieResult(session.dice[0]!,16)).toBe(true);
+    const pos = mesh.position.clone();
+    board.update({...baseProps, vision:{...vision,ambientLight:"dim"},dice});
+    expect(inspect.boardDice.meshes[0]).toBe(mesh);
+    expect(materials.every(m=>m.emissiveIntensity===0.5)).toBe(true);
+    expect(key.intensity).toBe(0.58);
+    expect(ambient.intensity).toBe(0.42);
+    board.update({...baseProps,vision:{...vision,ambientLight:"bright"},dice});
+    expect(mesh.position.equals(pos)).toBe(true);
+    expect(materials.every(m=>m.emissiveIntensity===0)).toBe(true);
+    expect(key.intensity).toBe(1.6);
+    expect(ambient.intensity).toBe(0.75);
+    expect(inspect.scene.children.filter(c=>c instanceof THREE.Light).length).toBe(lightCount);
+    expect(displaysBoardDieResult(session.dice[0]!,16)).toBe(true);
+    expect(onDiceSettled).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves preview materials and D4 corner textures with the same board emission map",()=>{
+    const appearance=DICE_PRESETS.find(p=>p.id==="dragon-scales")!.customization.all;
+    const die=createDieModel(4,1.2);
+    const preview=paintDieMaterials(die,appearance,1);
+    const boardMaterials=paintDieMaterials(die,appearance,1,0.8);
+    expect(boardMaterials.length).toBe(preview.length);
+    expect(preview.every(m=>m.emissiveMap===null && m.emissive.getHex()===0)).toBe(true);
+    expect(boardMaterials.every(m=>m.emissiveMap===m.map && m.flatShading && m.metalness===DIE_FINISH_META.metallic.metalness)).toBe(true);
+    for(const material of [...preview,...boardMaterials]){material.map?.dispose();material.dispose();}
+    die.geometry.dispose();
   });
 
   it("repairs a cocked timeout pose before notifying once, preserving the authoritative face", () => {

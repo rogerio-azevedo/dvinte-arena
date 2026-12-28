@@ -817,6 +817,7 @@ export class BoardScene {
     this.hemiLight.intensity = rig.hemiIntensity;
     this.keyLight.color.setHex(rig.keyColor);
     this.keyLight.intensity = rig.keyIntensity;
+    this.boardDice.setSceneKeyIntensity(rig.keyIntensity);
     if (scenery) {
       const group = new THREE.Group();
       this.boardGroup.add(group);
@@ -2332,6 +2333,7 @@ export class BoardScene {
     this.hemiLight.intensity = rig.hemiIntensity;
     this.keyLight.color.setHex(rig.keyColor);
     this.keyLight.intensity = rig.keyIntensity;
+    this.boardDice.setSceneKeyIntensity(rig.keyIntensity);
     if (this.gridMaterial) {
       this.gridMaterial.opacity = rig.gridOpacity;
     }

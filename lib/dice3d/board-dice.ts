@@ -162,6 +162,7 @@ export class BoardDice {
   private notified = true;
   private fading = false;
   private opacity = 1;
+  private readabilityFloor = 0;
   private onSettled?: () => void;
   private obstacles: BoardObstacle[] = [];
 
@@ -173,6 +174,20 @@ export class BoardDice {
     } = {},
   ) {
     this.group.name = "board-dice";
+  }
+
+  /** Keep dice readable in low light without adding lights or rebuilding a roll.
+   * The board supplies its existing key intensity, never a guessed fog state.
+   */
+  setSceneKeyIntensity(keyIntensity: number): void {
+    // Existing scene rigs: bright 1.6, dim/darkvision ~0.56, darkness 0.1.
+    // Map colors still modulate the PBR response; the luminance floor is neutral.
+    const floor = keyIntensity <= 0.2 ? 0.8 : keyIntensity < 1 ? 0.5 : 0;
+    if (this.readabilityFloor === floor) return;
+    this.readabilityFloor = floor;
+    for (const view of this.views) {
+      for (const material of view.materials) material.emissiveIntensity = floor;
+    }
   }
 
   get meshes(): readonly THREE.Mesh[] {
@@ -355,7 +370,7 @@ export class BoardDice {
         restoreBody(instance.body, restingSnapshots[index]!);
       }
       const appearance = resolveThrowAppearance(throws[index]!, monster, customization);
-      const materials = paintDieMaterials(instance.die, appearance, anisotropy);
+      const materials = paintDieMaterials(instance.die, appearance, anisotropy, this.readabilityFloor);
       const mesh = new THREE.Mesh(instance.die.geometry, materials);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
