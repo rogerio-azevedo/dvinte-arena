@@ -42,6 +42,11 @@ describe.skipIf(!QA_DB)("Hide from Undead — disposable Mesa host",()=>{
       const published=await store.publishGmEncounter(gm.id,camp.id,draft.id);
       const sess=await store.openGmSession(gm.id,camp.id,{mapPresetId:"camp-night"});
       const snap=(uid=gm.id)=>store.readGmSessionSnapshot(uid,camp.id,sess.sessionId);
+      const playerView=async(uid:string)=>{
+        const view=await snap(uid);
+        if(view.viewerRole!=="player")throw Error("Expected player snapshot in synthetic QA");
+        return view;
+      };
       type Command=Parameters<typeof store.executeGmSessionCommand>[3]["command"];
       const envelope=async(command:Command)=>({expectedRevision:(await snap()).revision,idempotencyKey:randomUUID(),command});
       const send=(uid:string,e:Awaited<ReturnType<typeof envelope>>)=>store.executeGmSessionCommand(uid,camp.id,sess.sessionId,e);
@@ -68,13 +73,13 @@ describe.skipIf(!QA_DB)("Hide from Undead — disposable Mesa host",()=>{
       expect(entries).toHaveLength(2);
       await db.update(schema.gmEncounterRun).set({data}).where(eq(schema.gmEncounterRun.id,before.id));
       const castCommand:Command={type:"hide_from_undead_cast_self",actorId:w,preparedEntryId:entries[1]!.entryId};
-      expect((await snap(p.id)).hideWardPilot).toBeUndefined();
+      expect((await playerView(p.id)).hideWardPilot).toBeUndefined();
       await expect(cmd(p.id,castCommand)).rejects.toThrow();
       expect((await actor()).preparedEntries!.filter(e=>e.spellId==="hide-from-undead"&&e.spent)).toHaveLength(0);
       // Only disposable campaign ID is temporarily allowed in this test process.
       process.env.DVINTE_HIDE_FROM_UNDEAD_PILOT_CAMPAIGNS=camp.id;
-      expect((await snap(p.id)).hideWardPilot?.entries.map(e=>e.preparedEntryId)).toEqual(entries.map(e=>e.entryId));
-      expect((await snap(q.id)).hideWardPilot).toBeUndefined();
+      expect((await playerView(p.id)).hideWardPilot?.entries.map(e=>e.preparedEntryId)).toEqual(entries.map(e=>e.entryId));
+      expect((await playerView(q.id)).hideWardPilot).toBeUndefined();
       const cast=await envelope(castCommand);
       await expect(send(q.id,cast)).rejects.toThrow();
       await expect(send(gm.id,cast)).rejects.toThrow();
@@ -89,7 +94,7 @@ describe.skipIf(!QA_DB)("Hide from Undead — disposable Mesa host",()=>{
       const will=after.interactiveRolls!.pending.find(r=>r.continuation.kind==="hide-ward-will")!;
       expect(will).toMatchObject({actorId:"qa-ward-ghoul",visibility:"gm-only",blocksTurnProgression:false});
       for(const uid of [p.id,q.id]){
-        const view=await snap(uid);
+        const view=await playerView(uid);
         expect(JSON.stringify(view)).not.toContain("hideWardPrivate");
         expect(JSON.stringify(view.encounter?.combat.interactiveRolls)).not.toContain(will.id);
         expect(JSON.stringify(view.encounter?.combat.interactiveRolls)).not.toContain("hide-ward-will");
@@ -105,7 +110,7 @@ describe.skipIf(!QA_DB)("Hide from Undead — disposable Mesa host",()=>{
       expect(current.interactiveRolls!.pending.some(r=>r.id===will.id)).toBe(false);
       expect(current.interactiveRolls!.hideWardPrivateResolved?.filter(r=>r.id===will.id)).toHaveLength(1);
       for(const uid of [p.id,q.id]){
-        const view=await snap(uid);expect(JSON.stringify(view.encounter?.combat.interactiveRolls)).not.toContain(will.id);
+        const view=await playerView(uid);expect(JSON.stringify(view.encounter?.combat.interactiveRolls)).not.toContain(will.id);
       }
       // Independently stage the next synthetic round for a genuine offensive
       // action; no change to the prep ledger, ward, or observer save.
