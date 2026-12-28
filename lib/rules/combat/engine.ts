@@ -440,6 +440,7 @@ import {
   isTacticsV2,
   occupiedMemberIds,
   releaseHold,
+  strictGrowthExit,
   resolveOpposedCheck,
   resolveTripCheck,
   RESTRAINT_SPECS,
@@ -5683,6 +5684,7 @@ function resolveGrappleEscape(
       if (engulfer) {
         const exit = findFreeAdjacentSquare(state, engulfer.position, actor);
         if (exit) actor.position = exit;
+        else if(strictGrowthExit(state,actor.id,engulfer.position))actor.sizeGrowthRepairRequired??={previousSize:actor.size,previousReachFeet:actor.reachFeet};
       }
     }
     log(state, {

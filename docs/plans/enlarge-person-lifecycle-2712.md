@@ -363,3 +363,49 @@ regressão PG Purga 1/1 e R4 4/4 em novos bancos descartáveis locais. Suite com
 **NO-GO para rota/CTA pública** no escopo C2-D (geometria de vínculo
 agarrar/engolfar, transições de ações compostas, supersessão AMF; UI e browser
 não exercitáveis sem ingresso). Nenhuma alteração de ficha real nem deploy.
+
+
+### C2-F — ingresso autenticado Mesa e geometria vinculada (28/12)
+
+Candidato de integração, **Mesa GM com mapa aberto somente**. Novo painel
+de Aumentar Pessoa no desktop e no Mobile/Mesa. O dono pode solicitar o slot
+D1 Força, cancelamento/dispensa de seu próprio efeito; o Mestre autenticado
+aprova/recusa no mesmo CAS. Pedido em si não gasta e não consulta ameaças,
+AMF, mapa ou outros atores; outro jogador não vê o ID. O servidor valida
+origem canônica do encontro, hash da ficha ativa travada, identidade e leases,
+turno, ação de rodada completa, saco de componentes e estado; recusas não
+alteram recursos. Sem novos campos confiáveis fornecidos pelo cliente. A
+conjuração é pessoal, 1 rodada inteira, com duração 1 min/NC; continuidade
+pelo recibo/verificador C2. Não abre cast genérico ou consulta global.
+
+A geometria de vínculo agarrar/adesivo/engolfado só permite sobreposição
+de corpos com vínculo legítimo, na mesma âncora e altura; AMF/redução não
+teleporta para sair do agarrão. Reativação respeita envelope do corpo e
+não ignora terceiros. Saída/entrada de agarrão staged considera o footprint
+3D mesmo no mapa plano; saída de engolfamento usa a mesma malha adjacente
+estrita. Se deslocamento forçado ou soltura não deixa volume legal, marca
+arbitragem e não permite ações a partir da posição inconsistente; apenas
+a nova localização real legal ou desobstrução resolve o marcador. Ações
+compostas verticais, conjuração defensiva/AoO, receptores terceiros, demais
+classes/hosts e cenas com fog/terrain permanecem sem suporte público.
+Em vez de considerar todas as interações homologadas, o piloto mantém
+fronteira explícita e permite adjudicação manual.
+
+Provas: 32 focais (incluindo três novos cenários de vínculo, supressão e
+deslocamento forçado; matriz Ramza, componentes desktop/mobile); TSC e lint
+focais OK; suite completa 3.785 PASS (152 skips, 487 arquivos); PG 2/2 com pedido/recusa, aprovação GM/ACL/CAS, ciclo completo,
+carry/dispensa e interrupção, sem mudar ficha global. Chrome real
+Turbopack local (1280 e 390), duas campanhas sintéticas, três contas cada,
+Ramza multiclasses Clérigo3/Inquisidor3/Servo6/Contemplativo1 NB com
+exceção individual do próprio GM (nenhum relaxamento global), dois cliques
+públicos de pedido+aprovação nas páginas oficiais. Prova de 1 slot D1,
+tamanho médio durante cast, grande após rodada legítima com alcance 10 ft,
+recarga e replay idempotente; ler fichas globais sintéticas por SQL confirmou
+ambas intactas. Resolução de turnos por comandos oficiais; não foram cliques
+de final de turno no browser. Seis screenshots locais, sem overflow.
+Runner de Chrome original emitiu PASS nas duas resoluções, mas encerrou
+por SIGTERM de limpeza devido a handles SSE; bancos/servidor parados e
+credenciais descartadas. Harness agora inclui teardown limitado e prova
+global SQL, sem credenciais no código. Não é GO de produção ampla:
+porta pública é só Mesa GM, merece revisão serial antes de deploy e selo
+deve permanecer honesto Consulta fora desse contexto.

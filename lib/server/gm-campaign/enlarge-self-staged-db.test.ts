@@ -15,6 +15,10 @@ test("Enlarge staged commands are exact and deliberately excluded from the publi
     expect(stagedEnlargeCommandSchema.safeParse(invalid).success).toBe(false);
   for(const internal of [command,{type:"gm_enlarge_self_opt_in",enabled:true},{type:"enlarge_self_cancel",actorId:"cleric-qa"},{type:"enlarge_self_dismiss",actorId:"cleric-qa",effectId:"effect-qa"}])
     expect(sessionCommandEnvelopeSchema.safeParse({expectedRevision:1,idempotencyKey:"qa",command:internal}).success).toBe(false);
+  const publicRequest={type:"enlarge_self_request",actorId:"cleric-qa",operation:{kind:"cast",preparedEntryId:entryId}};
+  expect(sessionCommandEnvelopeSchema.safeParse({expectedRevision:1,idempotencyKey:"qa",command:publicRequest}).success).toBe(true);
+  for(const invalid of [{...publicRequest,gmApprovedByUserId:"gm"},{...publicRequest,operation:{...publicRequest.operation,ignoreGeometry:true}},{...publicRequest,operation:{...publicRequest.operation,preparedEntryId:"prep:cleric:1:0:enlarge-person"}}])
+    expect(sessionCommandEnvelopeSchema.safeParse({expectedRevision:1,idempotencyKey:"qa",command:invalid}).success).toBe(false);
 });
 
 const QA_DB=process.env.ENLARGE_SELF_QA_DATABASE_URL?.trim();
@@ -83,7 +87,31 @@ describe.skipIf(!QA_DB)("Enlarge Person — staged direct Mesa store, disposable
     const cast=await envelope(castCommand);
     await expect(send(q.id,cast)).rejects.toThrow();await expect(send(gm.id,cast)).rejects.toThrow();
     await expect(send(p.id,{...cast,expectedRevision:cast.expectedRevision-1})).rejects.toThrow();
-    const receipt=await send(p.id,cast);expect(await send(p.id,cast)).toEqual(receipt);
+    // Public HTTP schema admits only the owner request and GM decision. Use
+    // the same session command store as the route, with three separate auth IDs.
+    const requested:Command={type:"enlarge_self_request",actorId:w,operation:{kind:"cast",preparedEntryId:entryId}};
+    expect(sessionCommandEnvelopeSchema.safeParse(await envelope(requested)).success).toBe(true);
+    expect((await playerView(p.id)).enlargeOwnerPilot?.canRequestCast).toBe(true);
+    expect((await playerView(q.id)).enlargeOwnerPilot).toBeUndefined();
+    await expect(cmd(q.id,requested)).rejects.toThrow();
+    await expect(cmd(gm.id,requested)).rejects.toThrow();
+    const req=await envelope(requested);
+    const reqReceipt=await send(p.id,req);expect(await send(p.id,req)).toEqual(reqReceipt);
+    expect((await actor()).preparedEntries?.filter(e=>e.spent)).toHaveLength(0);
+    expect((await playerView(p.id)).enlargeOwnerPilot?.requestPending).toBe(true);
+    expect((await playerView(q.id)).enlargeOwnerPilot).toBeUndefined();
+    const gmView=await snap();if(gmView.viewerRole!=="gm"||!gmView.enlargeOwnerRequest)throw Error("Pedido ausente ao GM");
+    for(const uid of [p.id,q.id])expect(JSON.stringify(await playerView(uid))).not.toContain(gmView.enlargeOwnerRequest.requestId);
+    const decision:Command={type:"enlarge_self_decide",requestId:gmView.enlargeOwnerRequest.requestId,approve:true};
+    await expect(cmd(p.id,decision)).rejects.toThrow();await expect(cmd(q.id,decision)).rejects.toThrow();
+    // Refuse first: no slot, no ongoing cast; same source can request again.
+    await cmd(gm.id,{...decision,approve:false});
+    expect((await actor()).preparedEntries?.filter(e=>e.spent)).toHaveLength(0);
+    await cmd(p.id,requested);
+    const nextGm=await snap();if(nextGm.viewerRole!=="gm"||!nextGm.enlargeOwnerRequest)throw Error("New request missing");
+    const approved=await envelope({type:"enlarge_self_decide",requestId:nextGm.enlargeOwnerRequest.requestId,approve:true});
+    await expect(send(gm.id,{...approved,expectedRevision:approved.expectedRevision-1})).rejects.toThrow();
+    const receipt=await send(gm.id,approved);expect(await send(gm.id,approved)).toEqual(receipt);
     expect((await actor()).size).toBe("medium");
     expect((await actor()).preparedEntries?.filter(e=>e.spent).map(e=>e.entryId)).toEqual([entryId]);
     expect((await playerView(p.id)).enlargeSelfPilot).toEqual({entries:[],pending:true});
@@ -146,9 +174,12 @@ describe.skipIf(!QA_DB)("Enlarge Person — staged direct Mesa store, disposable
     // Dismiss the carried effect in the reinforcement run, opt-in still OFF.
     const startedRow=await row(),started=structuredClone(startedRow.data);started.combat.turnIndex=started.combat.initiative.findIndex(i=>i.id===w);
     await db.update(schema.gmEncounterRun).set({data:started}).where(eq(schema.gmEncounterRun.id,startedRow.id));
-    const dismiss=await envelope({type:"enlarge_self_dismiss",actorId:w,effectId:sourceEffect.id});
+    const dismiss=await envelope({type:"enlarge_self_request",actorId:w,operation:{kind:"dismiss",effectId:sourceEffect.id}});
     await expect(send(q.id,dismiss)).rejects.toThrow();await expect(send(gm.id,dismiss)).rejects.toThrow();
-    const dismissed=await send(p.id,dismiss);expect(await send(p.id,dismiss)).toEqual(dismissed);
+    await send(p.id,dismiss);
+    const gmDismiss=await snap();if(gmDismiss.viewerRole!=="gm"||!gmDismiss.enlargeOwnerRequest)throw Error("Dismiss request missing");
+    const decisionDismiss=await envelope({type:"enlarge_self_decide",requestId:gmDismiss.enlargeOwnerRequest.requestId,approve:true});
+    const dismissed=await send(gm.id,decisionDismiss);expect(await send(gm.id,decisionDismiss)).toEqual(dismissed);
     const normal=await actor();expect(normal.size).toBe("medium");expect(normal.reachFeet).toBe(5);expect(normal.position).toEqual({x:10,y:8});
     expect(normal.preparedEntries?.filter(e=>e.spent).map(e=>e.entryId)).toEqual([entryId]);expect(normal.usedStandard).toBe(true);
     expect(normal.activeEffects?.some(e=>e.id===sourceEffect.id)).toBeFalsy();
@@ -161,9 +192,11 @@ describe.skipIf(!QA_DB)("Enlarge Person — staged direct Mesa store, disposable
     expect((await actor()).preparedEntries?.find(e=>e.entryId===entryId)?.spent).toBe(false);
     await cmd(gm.id,{type:"gm_enlarge_self_opt_in",enabled:true});
     await cmd(p.id,castCommand);
-    const cancel=await envelope({type:"enlarge_self_cancel",actorId:w});
-    await expect(send(q.id,cancel)).rejects.toThrow();
-    const cancelled=await send(p.id,cancel);expect(await send(p.id,cancel)).toEqual(cancelled);
+    const cancel=await envelope({type:"enlarge_self_request",actorId:w,operation:{kind:"cancel"}});
+    await expect(send(q.id,cancel)).rejects.toThrow();await send(p.id,cancel);
+    const gmCancel=await snap();if(gmCancel.viewerRole!=="gm"||!gmCancel.enlargeOwnerRequest)throw Error("Cancel request missing");
+    const decisionCancel=await envelope({type:"enlarge_self_decide",requestId:gmCancel.enlargeOwnerRequest.requestId,approve:true});
+    const cancelled=await send(gm.id,decisionCancel);expect(await send(gm.id,decisionCancel)).toEqual(cancelled);
     const afterCancel=await actor();expect(afterCancel.pendingSpellCast).toBeUndefined();expect(afterCancel.size).toBe("medium");
     expect(afterCancel.preparedEntries?.find(e=>e.entryId===entryId)?.spent).toBe(true);expect(afterCancel.usedFullRound).toBe(true);
 

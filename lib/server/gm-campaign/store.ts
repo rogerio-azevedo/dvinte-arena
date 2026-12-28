@@ -1,4 +1,5 @@
 import {beginVerifiedInvisibilityPurgeSelfCast} from "@/lib/rules/combat/engine";
+import {ENLARGE_SELF_D1,validCarryStructure} from "@/lib/rules/spells/enlarge-person/carry";
 import {reconcileEnlargePersonSuppression} from "@/lib/rules/spells/enlarge-person/lifecycle";
 import {captureArcaneEnlargeSelfOrigins,startArcaneEnlargeSelfFromRun,offerEnlargeSelfDomainAttempt,stagedEnlargeCommandSchema,verifyEnlargeSelfCarriedOrigin} from "./enlarge-self-host-store";
 import { beginVerifiedHideWardSelfCast,cancelVerifiedEnlargeSelfCast,dismissVerifiedEnlargeSelf } from "@/lib/rules/combat/engine";
@@ -5497,6 +5498,64 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
         break;
       }
 
+      case "enlarge_self_request": {
+        // This is an owner intent, not a cast. Never interrogate hidden map
+        // geometry or enemy threats in an owner-facing request.
+        const unavailable=()=>new GmCampaignError("Pedido indisponível.",400);
+        if(isGm||sess.phase!=="combat"||!activeRunRow||activeRunRow.status!=="active"||!ownHero||ownHero.heroId!==cmd.actorId)throw unavailable();
+        const run=structuredClone(activeRunRow.data), actor=run.combat.combatants.find(c=>c.id===cmd.actorId&&c.ownerId===userId&&c.kind==="pc");
+        if(!actor||run.enlargeOwnerRequest?.revision===sess.revision)throw unavailable();
+        const operation=cmd.operation;
+        if(operation.kind==="cast"){
+          if(operation.preparedEntryId!==ENLARGE_SELF_D1||!actor.preparedEntries?.some(e=>e.entryId===ENLARGE_SELF_D1&&e.spellId==="enlarge-person"&&e.domainRestricted&&!e.spent&&!e.viaAnyspell&&!e.preparedMetamagic))throw unavailable();
+        }else if(operation.kind==="cancel"){
+          if(actor.pendingSpellCast?.arcaneEnlargeSelf?.ownerUserId!==userId)throw unavailable();
+        }else if(operation.kind==="dismiss"){
+          if(!actor.activeEffects?.some(e=>e.id===operation.effectId&&validCarryStructure(e,actor.id)))throw unavailable();
+        }else throw unavailable();
+        run.enlargeOwnerRequest={requestId:randomUUID(),actorId:actor.id,ownerUserId:userId,operation:structuredClone(operation),revision:sess.revision+1};
+        await tx.update(gmEncounterRun).set({data:run,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
+        break;
+      }
+      case "enlarge_self_decide": {
+        // Approval is the authenticated GM's decision, with fresh CAS and
+        // server-owned origin/slot. No owner-provided approval or dice.
+        const unavailable=()=>new GmCampaignError("Pedido expirado ou indisponível; recuse e arbitre manualmente.",400);
+        if(!isGm||sess.phase!=="combat"||!activeRunRow||activeRunRow.status!=="active")throw unavailable();
+        const run=structuredClone(activeRunRow.data), request=run.enlargeOwnerRequest;
+        if(!request||request.requestId!==cmd.requestId||request.revision!==sess.revision)throw unavailable();
+        if(!cmd.approve){
+          delete run.enlargeOwnerRequest;
+          await tx.update(gmEncounterRun).set({data:run,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
+          break;
+        }
+        if(sess.scene.pendingCheckRequests?.length||activeDelegation||excludedHeroIdSet.has(request.actorId)||(participationMap.get(request.actorId)?.mode??"available")!=="available")throw unavailable();
+        const leases=await loadActivePcLeasesForRunTx(tx,{campaignId,sessionId:sess.id,encounterRunId:activeRunRow.id},{forUpdate:true});
+        const peerLeases=await loadActivePeerLeasesForSessionTx(tx,{campaignId,sessionId:sess.id,activeRunId:activeRunRow.id,nowMs},{forUpdate:true});
+        if(leases.some(l=>l.combatantId===request.actorId&&l.status==="active"&&l.expiresAtMs>nowMs)||peerLeases.some(l=>l.combatantId===request.actorId))throw unavailable();
+        await tx.select({id:gmHero.id}).from(gmHero).where(and(eq(gmHero.campaignId,campaignId),eq(gmHero.id,request.actorId),eq(gmHero.status,"active"),isNull(gmHero.archivedAt))).for("update");
+        const hero=(await loadHeroesWithMembers(tx,campaignId)).find(h=>h.heroId===request.actorId&&h.userId===request.ownerUserId);
+        if(!hero||!run.combat.combatants.some(c=>c.id===request.actorId&&c.ownerId===request.ownerUserId&&c.kind==="pc"))throw unavailable();
+        const prevLogLen=run.combat.log.length, operation=request.operation;
+        let combat;
+        if(operation.kind==="cast"){
+          if(!isR4PublicScene(run)||operation.preparedEntryId!==ENLARGE_SELF_D1)throw unavailable();
+          combat=startArcaneEnlargeSelfFromRun({run,captured:run.enlargeSelfCapturedOrigins??[],campaignId,runId:activeRunRow.id,
+            context:{sessionId,currentRevision:sess.revision,nextRevision:sess.revision+1,nowMs},hero,actorId:request.actorId,requesterUserId:request.ownerUserId,
+            actionId:request.requestId,preparedEntryId:operation.preparedEntryId,selfConsent:true,hostOwnerAuthorizationVerified:true,hostOptIn:true});
+          if(!combat)throw unavailable();
+        }else try{
+          combat=operation.kind==="cancel"?cancelVerifiedEnlargeSelfCast(run.combat,request.actorId,request.ownerUserId,nowMs):
+            dismissVerifiedEnlargeSelf(run.combat,request.actorId,request.ownerUserId,operation.effectId);
+        }catch{throw unavailable();}
+        delete run.enlargeOwnerRequest;
+        run.combat=combat;
+        const syncedRun=syncRunVisionMemory(run);
+        await tx.update(gmEncounterRun).set({data:syncedRun,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
+        await syncCombatHeroVitals(tx,campaignId,syncedRun,nowIso);
+        for(const ev of syncedRun.combat.log.slice(prevLogLen))await appendEvent(tx,{campaignId,sessionId,visibility:"public",kind:"combat",actorUserId:request.ownerUserId,summary:ev.message,payload:buildCombatRollEventPayload(ev,syncedRun.combat)});
+        break;
+      }
       case "purge_request": {
         // No threat/perception-dependent checks here: request is not a cast.
         const unavailable=()=>new GmCampaignError("Pedido indisponível.",400);
