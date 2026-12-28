@@ -315,8 +315,13 @@ export function effectiveAbilityBreakdown(
     isRayOfEnfeeblement: boolean;
   }[] = [];
 
+  const idiocyPenalties:{id:string;label:string;value:number;suppressed:boolean}[]=[];
   for (const eff of effects) {
     const val = eff.abilityBonus?.[ability] ?? 0;
+    if(eff.effectSpecId==="spell:touch-of-idiocy"&&eff.conditionClock&&val<0){
+      idiocyPenalties.push({id:eff.id,label:effectLabel(eff,"Toque da Idiotice"),value:val,suppressed:Boolean(eff.idiocySuppressed)});
+      continue;
+    }
     if (val > 0) {
       maxEffectEnh = Math.max(maxEffectEnh, val);
       enhCandidates.push({
@@ -540,6 +545,14 @@ export function effectiveAbilityBreakdown(
     }
   }
 
+  const strongest=idiocyPenalties.filter(p=>!p.suppressed).sort((a,b)=>a.value-b.value||a.id.localeCompare(b.id))[0];
+  for(const penalty of idiocyPenalties){
+    const applies=penalty===strongest;
+    const value=applies&&runningScore>0?Math.max(penalty.value,1-runningScore):0;
+    runningScore+=value;
+    contributions.push({label:penalty.label,value:applies?value:penalty.value,bonusType:"penalty",status:applies?"applied":"suppressed",
+      effectiveValue:value,sourceEffectId:penalty.id,reasonPt:penalty.suppressed?"Campo Antimagia":applies?"Penalidade não reduz atributo positivo abaixo de 1.":"Mesmo efeito: somente a maior penalidade ativa."});
+  }
   const finalScore = Math.max(0, runningScore);
   const baseScore = tr ? tr.baseSnapshot.abilities[ability] : combatant.abilities[ability];
   const netEnhancementGain = Math.max(0, maxEffectEnh - activeGearEnh);

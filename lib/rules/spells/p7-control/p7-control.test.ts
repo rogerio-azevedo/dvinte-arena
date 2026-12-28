@@ -180,9 +180,9 @@ describe("P7-CONTROLE/DEBUFFS — Auditoria SRD local, zero duplicação e gover
     const shardById = new Map(shardList.map((item) => [String(item.id), item]));
 
     for (const id of P7_CONTROL_SPELL_IDS) {
-      expect(existingCatalogIds.has(id)).toBe(["hold-animal","hideous-laughter","waves-of-fatigue","waves-of-exhaustion","ray-of-exhaustion"].includes(id));
-      expect(existingRuntimeIds.has(id)).toBe(["hold-animal","hideous-laughter","waves-of-fatigue","waves-of-exhaustion","ray-of-exhaustion"].includes(id));
-      expect(existingEffectIds.has(id)).toBe(["hold-animal","hideous-laughter","waves-of-fatigue","waves-of-exhaustion","ray-of-exhaustion"].includes(id));
+      expect(existingCatalogIds.has(id)).toBe(["hold-animal","hideous-laughter","waves-of-fatigue","waves-of-exhaustion","ray-of-exhaustion","touch-of-idiocy"].includes(id));
+      expect(existingRuntimeIds.has(id)).toBe(["hold-animal","hideous-laughter","waves-of-fatigue","waves-of-exhaustion","ray-of-exhaustion","touch-of-idiocy"].includes(id));
+      expect(existingEffectIds.has(id)).toBe(["hold-animal","hideous-laughter","waves-of-fatigue","waves-of-exhaustion","ray-of-exhaustion","touch-of-idiocy"].includes(id));
       expect(P6_INTEGRATED_SPELL_IDS.has(id)).toBe(false);
 
       const shard = shardById.get(id);

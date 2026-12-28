@@ -47,7 +47,7 @@ import {
   canonicalizeSpellId,
   getHonestCatalogSupportForSpell,
   isNonPlayableSpellGlossaryId,
-  isSpellRuntimeExecutable,
+  isSpellRuntimeExecutable as isRegisteredSpellRuntimeExecutable,
   SPELL_RUNTIME_CONTRACT_VERSION,
   spellMandatoryResourceBlockReason,
 } from "@/lib/rules/spells/runtime-contract";
@@ -71,6 +71,9 @@ import {
 import { validateSpentPreparationMutation } from "@/lib/server/gm-campaign/spent-preparations";
 import { checkMcpCharacterActiveStateTx, type McpCharacterActiveState, type GrimoireSessionStateSnapshot } from "./mcp-character-active-state";
 import { hashPayload } from "./gm-copilot/tools";
+
+// A scoped pilot must not advertise general runtime readiness in account-level MCP metadata.
+const isSpellRuntimeExecutable=(id:string)=>id!=="touch-of-idiocy"&&isRegisteredSpellRuntimeExecutable(id);
 
 export const GRIMOIRE_QUOTE_TTL_MS = 15 * 60 * 1000; // 15 minutos
 

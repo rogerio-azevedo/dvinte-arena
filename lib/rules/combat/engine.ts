@@ -182,6 +182,8 @@ import {
   isSpellRuntimeExecutable,
 } from "../spells/runtime-contract";
 import { isP7WavesSpellId } from "../spells/p7-control/runtime-ids";
+import {prepareIdiocyContinuation,advanceIdiocyContinuation} from "../spells/p7-control/touch-idiocy-contract";
+import {createIdiocyHost,enqueueOrResolveIdiocyHost,syncIdiocySuppression,idiocyCastAbilityAllowed} from "../spells/p7-control/touch-idiocy-host";
 import { prepareRayExhaustionContinuation,advanceRayExhaustionContinuation } from "../spells/p7-control/ray-exhaustion-continuation";
 import { enqueueOrResolveRayHost ,syncRayExhaustionSuppression } from "../spells/p7-control/ray-exhaustion-host";
 import { applyP7WavesCondition, collectP7WavesVictims, p7WavesDirection, p7WavesImmunity } from "../spells/p7-control/waves-host";
@@ -1122,6 +1124,7 @@ function isCombatantActiveInFight(c: Combatant): boolean {
  * Other/manual conditions are untouched. */
 function syncRebukeSuppression(state: CombatState): void {
   syncRayExhaustionSuppression(state);
+  syncIdiocySuppression(state);
   for (const unit of state.combatants) {
     const active = (unit.activeEffects ?? []).some(e => e.effectSpecId === "divine:rebuke-undead" && (e.remainingRounds ?? 0) > 0);
     if (active) {
@@ -3749,7 +3752,7 @@ function resolveAttack(
   } = {},
 ): void {
   const spellHitOnly = Boolean(opts.onNonDamagingRayHit);
-  if (spellHitOnly && attack.kind !== "ranged-touch") throw new Error("Ataque mágico sem dano deve ser toque à distância");
+  if (spellHitOnly && attack.kind !== "ranged-touch" && attack.kind !== "touch") throw new Error("Ataque mágico sem dano deve ser toque");
   if (!isTargetableEnemy(target)||(!spellHitOnly && !canUseFleshrakerSecondary(state,attacker,attack.id,target.id))) return;
   const ranged = attack.kind === "ranged" || attack.kind === "ranged-touch";
   const effectiveDamageMode: "lethal" | "nonlethal" =
@@ -3844,11 +3847,11 @@ function resolveAttack(
   const charge = opts.charge ? 2 : 0;
   const bless = activeEffectAttackBonus(attacker, attack);
   const targetGlarePenalty = !ranged ? activeEffectMeleeAttackerPenalty(target) : 0;
-  const pointBlank = (attack.kind === "ranged" || spellHitOnly) && dist <= 30 && attacker.feats.includes("point-blank-shot") ? 1 : 0;
+  const pointBlank = (attack.kind === "ranged" || (spellHitOnly && ranged)) && dist <= 30 && attacker.feats.includes("point-blank-shot") ? 1 : 0;
   const favored =
     !spellHitOnly && attacker.favoredEnemy && creatureTypesMatch(attacker.favoredEnemy, target.creatureType) ? 2 : 0;
   const smite =
-    attacker.smiteArmed && !ranged && smiteTarget(target) ? Math.max(0, abilityModifier(attacker.abilities.cha)) : 0;
+    !spellHitOnly && attacker.smiteArmed && !ranged && smiteTarget(target) ? Math.max(0, abilityModifier(attacker.abilities.cha)) : 0;
   const power = !ranged && attack.kind !== "touch" ? powerAttackValue(attacker) : 0;
   const expertise = !ranged && attack.kind !== "touch" ? expertiseValue(attacker) : 0;
   const intoMelee =
@@ -3953,7 +3956,7 @@ function resolveAttack(
     });
     if (mirrorResult.intercepted) {
       endOrdinaryInvisibility(state, attacker);
-      if (attacker.smiteArmed && !ranged) attacker.smiteArmed = false;
+      if (!spellHitOnly && attacker.smiteArmed && !ranged) attacker.smiteArmed = false;
       return;
     }
   }
@@ -3987,7 +3990,7 @@ function resolveAttack(
 
   endOrdinaryInvisibility(state, attacker);
 
-  if (attacker.smiteArmed && !ranged) attacker.smiteArmed = false;
+  if (!spellHitOnly && attacker.smiteArmed && !ranged) attacker.smiteArmed = false;
   if (!hits) {
     // Escudo Infernal (FC II, p. 90): reage a qualquer ataque corpo a corpo direcionado ao Bruxo (mesmo erro)
     if (!ranged && !hasCondition(target, "dead") && target.hp > 0 && !state.pendingHellfireShield) {
@@ -4691,6 +4694,19 @@ export function resolveNonDamagingSpellRay(
     critRange: 20, critMultiplier: 1, rangeIncrement: rangeFeet, reachFeet: rangeFeet, attackBonus: 0, damageBonus: 0,
   }, rng, {skipProvoke:true, onNonDamagingRayHit: () => { struck = true; }});
   return struck;
+}
+
+/** Same hit-only canonical primitive, melee touch; no damage/crit/riders. */
+export function resolveNonDamagingSpellTouch(state:CombatState,casterId:string,targetId:string,spell:{id:string;name:string},rng:Rng):boolean{
+ const caster=state.combatants.find(c=>c.id===casterId),target=state.combatants.find(c=>c.id===targetId);
+ if(!caster||!target||!canAct(caster)||caster.id===target.id||!isTargetableEnemy(target)||
+  combatDistanceFeet(state,caster,target)>caster.reachFeet||!hasCombatantLineOfEffect(state,caster,target)||
+  combatCoverBonus(state,caster,target,{melee:true})>=99)return false;
+ let hit=false;
+ resolveAttack(state,caster,target,{id:spell.id,name:spell.name,kind:"touch",damage:"1d1-1",damageType:"magic",
+   critRange:20,critMultiplier:1,reachFeet:caster.reachFeet,rangeIncrement:0,attackBonus:0,damageBonus:0},rng,
+   {skipProvoke:true,onNonDamagingRayHit:()=>{hit=true;}});
+ return hit;
 }
 
 function foeDown(target: Combatant): boolean {
@@ -7490,6 +7506,9 @@ function resolveSpell(
     : undefined;
   if(baseSpell.id==="ray-of-exhaustion" && (state.endPolicy!=="manual-gm"||!state.interactiveRolls?.enabled||!chosenEntry||opts.skipSpend||!action.preparedEntryId||chosenEntry.viaAnyspell||chosenEntry.domainRestricted||action.metamagic||
     (actor.arcaneSpellFailurePercent??0)>0||chosenEntry.progressionId!=="wizard"||chosenEntry.circle!==(chosenEntry.preparedMetamagic?.featId==="extend-spell"?4:3)))throw new Error("Raio da Exaustão: piloto Mesa GM com P3, preparo exato de Mago C3/Estender C4 sem falha arcana por armadura.");
+  if(baseSpell.id==="touch-of-idiocy"&&(state.endPolicy!=="manual-gm"||!state.interactiveRolls?.enabled||!chosenEntry||opts.skipSpend||!action.preparedEntryId||
+    chosenEntry.viaAnyspell||chosenEntry.domainRestricted||action.metamagic||(actor.arcaneSpellFailurePercent??0)>0||chosenEntry.progressionId!=="wizard"||
+    chosenEntry.circle!==(chosenEntry.preparedMetamagic?.featId==="extend-spell"?3:2)))throw new Error("Toque da Idiotice indisponível neste contexto.");
   if (cureConversion && (!chosenEntry || opts.skipSpend || action.metamagic ||
       !action.targetId || !state.combatants.some(c=>c.id===action.targetId && c.team===actor.team && isLivingCureTarget(c)))) {
     throw new Error("Conversão de cura inválida ou indisponível.");
@@ -7525,6 +7544,7 @@ function resolveSpell(
   const spell = viaAnyspell ? { ...baseSpell, level: viaAnyspell.arcaneCircle } :
     divineProgression ? { ...baseSpell, level: preparedMeta?.nativeCircle ?? chosenEntry!.nativeDomainCircle ?? baseSpell.levelsByList?.[divineProgression.listId] ?? chosenEntry!.circle } :
     baseSpell;
+  if(!opts.skipSpend&&!idiocyCastAbilityAllowed(actor,chosenEntry,spell.level,cureConversion||inflictConversion))throw new Error("Atributo efetivo insuficiente para conjurar esta magia.");
   const formCastCheck = canCastSpellInCurrentForm(actor);
   if (!formCastCheck.allowed) {
     throw new Error(formCastCheck.reason ?? "Conjuração bloqueada na forma atual");
@@ -7565,6 +7585,9 @@ function resolveSpell(
     !hasCombatantLineOfEffect(state,actor,spellTarget)||!hasCombatantLineOfSight(state,actor,spellTarget)))throw new Error("Alvo indisponível para a magia.");
   if(spell.id==="ray-of-exhaustion"&&(!spellTarget||spellTarget.team===actor.team||!isTargetableEnemy(spellTarget)||!canTargetInstantDeathSpell(state,actor,spellTarget)||
     !hasCombatantLineOfEffect(state,actor,spellTarget)||!hasCombatantLineOfSight(state,actor,spellTarget)))throw new Error("Alvo indisponível para a magia.");
+  if(spell.id==="touch-of-idiocy"&&(!spellTarget||spellTarget.ownerId||spellTarget.kind!=="monster"||spellTarget.companionMeta||spellTarget.team===actor.team||!isTargetableEnemy(spellTarget)||
+    combatDistanceFeet(state,actor,spellTarget)>actor.reachFeet||!hasCombatantLineOfEffect(state,actor,spellTarget)||
+    !canTargetInstantDeathSpell(state,actor,spellTarget)||!hasCombatantLineOfSight(state,actor,spellTarget)))throw new Error("Alvo indisponível para a magia.");
   if (isP7WavesSpellId(spell.id) && !p7WavesDirection(state, actor, action)) throw new Error("Escolha uma direção válida para o cone.");
   const rawEffectiveCl = viaAnyspell?.casterLevel ?? divineProgression?.casterLevel ?? opts.casterLevelOverride ?? actor.casterLevel;
   const effectiveCl = Math.max(1, rawEffectiveCl - activeNegativeLevels(actor));
@@ -7669,7 +7692,7 @@ function resolveSpell(
   }
 
   // SRD 3.5 Blink: 20% de chance de magias próprias ativarem no Plano Etéreo (sem efeito no Material; espaço gasto)
-  if (hasActiveBlink(actor, visionMagicSuppressedAt(state, actor)) && spell.id !== "blink" && spell.id!=="ray-of-exhaustion") {
+  if (hasActiveBlink(actor, visionMagicSuppressedAt(state, actor)) && spell.id !== "blink" && spell.id!=="ray-of-exhaustion" && spell.id!=="touch-of-idiocy") {
     const blinkSpellPct = rollDie(rng, 100);
     if (blinkSpellPct <= 20) {
       log(state, {
@@ -7814,7 +7837,7 @@ function resolveSpell(
     state.interactiveRolls?.enabled &&
     !activeActionOptions?.bypassInteractivePrompt &&
     !activeActionOptions?.aiAuto &&
-    !activeActionOptions?.srPreResolvedOutcomes && spell.id!=="ray-of-exhaustion"
+    !activeActionOptions?.srPreResolvedOutcomes && spell.id!=="ray-of-exhaustion" && spell.id!=="touch-of-idiocy"
   ) {
     const enqueuedSr = tryEnqueueInteractiveSpellSr({
       state,
@@ -9685,6 +9708,34 @@ function resolveSpellEffect(
     return;
   }
 
+  if(effect.kind==="p7-touch-idiocy"){
+    const target=state.combatants.find(c=>c.id===action.targetId);
+    const entry=actor.preparedEntries?.find(e=>e.entryId===castMetadata?.preparedEntryId);
+    if(!target||target.ownerId||target.kind!=="monster"||target.companionMeta||!entry?.spent)throw new Error("Toque da Idiotice indisponível neste contexto.");
+    const castActionId=`idiocy:${state.interactiveRolls?.nextSeq}:${state.round}:${state.rngState}:${state.log.length}`;
+    // The canonical concentration handler is still executing its own pending
+    // receipt while resolveSpellEffect runs. Ignore that one matching, paid
+    // defensive receipt only in the read-only preflight/anchor snapshot; all
+    // other pending rolls/reactions still block. Actual IR remains unchanged.
+    const matchingDefense=state.interactiveRolls?.pending.filter(req=>req.status==="pending"&&req.actorId===actor.id&&
+      req.continuation.kind==="combat-action-check"&&req.continuation.checkType==="defensive-cast"&&
+      req.continuation.action.spellId===spell.id&&req.continuation.action.targetId===target.id&&
+      (req.continuation.preparedEntryId??req.continuation.action.preparedEntryId)===entry.entryId)??[];
+    const anchorState=matchingDefense.length===1&&state.interactiveRolls?{...state,interactiveRolls:{...state.interactiveRolls,
+      pending:state.interactiveRolls.pending.filter(req=>req.id!==matchingDefense[0].id)}}:state;
+    const continuation=prepareIdiocyContinuation(anchorState,{casterId:actor.id,targetId:target.id,castActionId,occurrenceId:entry.entryId,
+      sourceAndActionVerifiedByHost:true,targetPerceivedByHost:true,targetPcConsentOrGmVerified:false,paidOccurrence:true,
+      sourceHiddenFromTarget:Boolean(activeActionOptions?.isTargetDetectable&&!activeActionOptions.isTargetDetectable(target,actor,state))});
+    if(!continuation)return;
+    const sr=effectiveSpellResistance(target,{inAntimagic:false});
+    const host=createIdiocyHost(anchorState,{...continuation,cast:{...continuation.cast,needsSr:sr>0}},sr,cl+penetrationBonus(castActor));
+    if(!host)return;
+    const hit=resolveNonDamagingSpellTouch(state,actor.id,target.id,spell,rng);
+    const step=advanceIdiocyContinuation(host.idiocy,{kind:"touch",attackKind:"melee-touch",damageApplied:0,criticalApplied:false,
+      sourceVerified:true,castActionId,rollId:castActionId+":touch",passed:hit});
+    if(step&&step.continuation.stage!=="settled")enqueueOrResolveIdiocyHost(state,{...host,idiocy:step.continuation},rng,ev=>log(state,ev),activeActionOptions?.nowMs);
+    return;
+  }
   if(effect.kind==="p7-ray-exhaustion") {
     const target=state.combatants.find(c=>c.id===action.targetId);
     const entry=actor.preparedEntries?.find(e=>e.entryId===castMetadata?.preparedEntryId);
@@ -12849,6 +12900,9 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         ? actor.preparedEntries?.find((e) => e.entryId === preparedEntryId)
         : resolvePreparedEntryForCast(actor, spellId);
       if(spellId==="ray-of-exhaustion"&&(state.endPolicy!=="manual-gm"||!state.interactiveRolls?.enabled||!preparedEntryId||!entry||(actor.arcaneSpellFailurePercent??0)>0||entry.progressionId!=="wizard"||entry.viaAnyspell||entry.domainRestricted||entry.circle!==(entry.preparedMetamagic?.featId==="extend-spell"?4:3)))return;
+      if(spellId==="touch-of-idiocy"&&(state.endPolicy!=="manual-gm"||!state.interactiveRolls?.enabled||!preparedEntryId||!entry||(actor.arcaneSpellFailurePercent??0)>0||entry.progressionId!=="wizard"||entry.viaAnyspell||entry.domainRestricted||entry.circle!==(entry.preparedMetamagic?.featId==="extend-spell"?3:2)))return;
+      const nativeCircle=entry?.preparedMetamagic?.nativeCircle??entry?.nativeDomainCircle??(entry?def.levelsByList?.[entry.progressionId]:undefined)??def.level;
+      if(!idiocyCastAbilityAllowed(actor,entry,cureConversion||inflictConversion?def.level:nativeCircle,cureConversion||inflictConversion))return;
       const cl = effectiveCasterLevelForSpell(actor, entry);
       const rangeFeet = effectiveSpellRangeFeet(def, cl);
       const effect = getSpellEffect(def.id);
@@ -12897,6 +12951,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
           // Precise target only; never use the secret HP/DV threshold to decide which legal actions exist.
           if (isSingleConditionSpellId(def.id) && !canTargetSingleConditionSpell(state,actor,enemy)) continue;
           if (def.id==="ray-of-exhaustion" && !canTargetInstantDeathSpell(state,actor,enemy)) continue;
+          if(spellId==="touch-of-idiocy"&&(enemy.ownerId||enemy.kind!=="monster"||enemy.companionMeta||!canTargetInstantDeathSpell(state,actor,enemy)||combatDistanceFeet(state,actor,enemy)>actor.reachFeet))continue;
           if (spellTargetEligibilityError(actor, enemy, def, cl, { cureConversion, inflictConversion, menuOnly: true })) continue;
           if (
             combatDistanceFeet(state, actor, enemy) <= rangeFeet &&
@@ -12964,7 +13019,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
           if (!entry.executable || entry.spent || entry.viaAnyspell || entry.preparedMetamagic) continue;
           const spellId = canonicalizeSpellId(entry.spellId);
           if(isInstantDeathSpellId(spellId)||isSelfUtilitySpellId(spellId)){pushCastActionsForSpell(spellId,defensive,entry.entryId);continue;}
-          if(spellId==="ray-of-exhaustion") {pushCastActionsForSpell(spellId,defensive,entry.entryId);continue;}
+          if(spellId==="ray-of-exhaustion"||spellId==="touch-of-idiocy") {pushCastActionsForSpell(spellId,defensive,entry.entryId);continue;}
           if (seenNormal.has(spellId) || !isSpellCastActionExecutable(spellId)) continue;
           seenNormal.add(spellId);
           pushCastActionsForSpell(spellId, defensive);
@@ -15339,7 +15394,7 @@ function applyActionImpl(
     if(matching.length!==1)throw new Error("Escolha o espaço de magia preparada exato.");
     normalizedAction.preparedEntryId=matching[0].entryId;
   }
-  if(normalizedAction.type==="cast"&&normalizedAction.spellId==="ray-of-exhaustion"&&!normalizedAction.preparedEntryId)throw new Error("Raio da Exaustão exige a ocorrência preparada exata.");
+  if(normalizedAction.type==="cast"&&(normalizedAction.spellId==="ray-of-exhaustion"||normalizedAction.spellId==="touch-of-idiocy")&&!normalizedAction.preparedEntryId)throw new Error("Esta magia exige a ocorrência preparada exata.");
   const legal = customFlightAction || customMove ? [] : getLegalActions(next, actor.id);
   if (normalizedAction.metamagic) {
     if (normalizedAction.type !== "cast" || !normalizedAction.preparedEntryId || !normalizedAction.spellId) throw new Error("Metamagia exige preparo explícito");
@@ -16918,6 +16973,7 @@ function interactiveHooks(): InteractiveCombatHooks {
                 ? resolveClericInflictConversion(actor, baseSpell.id, cont.preparedEntryId ?? action.preparedEntryId)
                 : resolvePreparedEntryForCast(actor, baseSpell.id, cont.preparedEntryId ?? action.preparedEntryId);
           const effectiveLevel = cont.effectiveSpellLevel ?? baseSpell.level;
+          if(!idiocyCastAbilityAllowed(actor,prepEntry,effectiveLevel,action.type==="convert-cleric-cure"||action.type==="convert-cleric-inflict"))throw new Error("Atributo efetivo insuficiente para conjurar esta magia.");
           const dc = 15 + effectiveLevel;
           const roll = rollD20(rng);
           const bonus = concentrationBonus(actor);

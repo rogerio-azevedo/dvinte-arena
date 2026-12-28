@@ -477,6 +477,8 @@ export interface ActiveEffect {
   fastHealing?: number;
   meleeAttackerPenalty?: number;
   sacrificeOnEnd?: { ability: Ability; dice: string };
+  /** Scoped P7 mental penalty: AMF suppression does not reset duration. */
+  idiocySuppressed?: boolean;
   doublesWeaponCritRange?: boolean;
   magicCircleAgainstEvilRadiusFeet?: number;
   abilityBonus?: Partial<AbilityScores>;

@@ -29,13 +29,13 @@ export interface IdiocyOccurrence {
 export function prepareIdiocyContinuation(state:CombatState,request:{
  casterId:string;targetId:string;castActionId:string;occurrenceId:string;
  sourceAndActionVerifiedByHost:boolean;targetPerceivedByHost:boolean;targetPcConsentOrGmVerified:boolean;
- sourceHiddenFromTarget:boolean;
+ sourceHiddenFromTarget:boolean;paidOccurrence?:boolean;
 }):IdiocyContinuation|null{
  if(!request.sourceAndActionVerifiedByHost||!request.targetPerceivedByHost||!request.castActionId||
   state.status!=="active"||state.endPolicy!=="manual-gm"||!state.interactiveRolls?.enabled||
   hasPendingCombatResolution(state)||hasBlockingPendingRolls(state)||state.initiative[state.turnIndex]?.id!==request.casterId)return null;
  const caster=state.combatants.find(c=>c.id===request.casterId),target=state.combatants.find(c=>c.id===request.targetId);
- if(!caster||!target||target.id===caster.id||target.team===caster.team||!canAct(caster)||caster.usedStandard||
+ if(!caster||!target||target.id===caster.id||target.team===caster.team||!canAct(caster)||(!request.paidOccurrence&&caster.usedStandard)||
   target.hp<=0||hasCondition(target,"dead")||
   (target.ownerId&&!request.targetPcConsentOrGmVerified)||
   hasAntimagicSuppressionAt(state,caster)||hasAntimagicSuppressionAt(state,target)||
@@ -43,7 +43,7 @@ export function prepareIdiocyContinuation(state:CombatState,request:{
   (caster.arcaneSpellFailurePercent??0)>0)return null;
  const p=caster.casterProgressions?.find(p=>p.listId==="wizard"&&p.caster==="arcane"&&p.casting==="prepared");
  const e=caster.preparedEntries?.find(e=>e.entryId===request.occurrenceId);
- if(!p||!e||e.spent||e.spellId!=="touch-of-idiocy"||e.progressionId!=="wizard"||e.domainRestricted||e.viaAnyspell||
+ if(!p||!e||e.spent!==Boolean(request.paidOccurrence)||e.spellId!=="touch-of-idiocy"||e.progressionId!=="wizard"||e.domainRestricted||e.viaAnyspell||
    p.maxUnlockedCircle<e.circle||!Number.isSafeInteger(p.casterLevel)||p.casterLevel<1||
    (effectiveAbilityScoreFast(caster,p.spellAbility)??0)<12)return null;
  const extended=e.preparedMetamagic?.featId==="extend-spell"&&e.preparedMetamagic.nativeCircle===2&&e.preparedMetamagic.spellId===e.spellId;

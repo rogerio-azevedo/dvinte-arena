@@ -36,7 +36,7 @@ function occurrence(extended=false):IdiocyOccurrence{
 test("SRD C2 wizard/sorcerer, melee touch, no save, SR, remains consultation/no CTA",()=>{
  expect(resolveCompendiumEntry("touch-of-idiocy","spell")).toMatchObject({support:"reference",levelsByList:{wizard:2,sorcerer:2},range:{kind:"touch"},duration:{kind:"minutes",perLevel:true},spellResistance:{applies:true}});
  const f=fixture();
- expect(isSpellRuntimeExecutable("touch-of-idiocy")).toBe(false);
+ expect(isSpellRuntimeExecutable("touch-of-idiocy")).toBe(true);
  expect(getLegalActions(f.state,"caster").some(a=>a.spellId==="touch-of-idiocy")).toBe(false);
 });
 test("exact C2/C3 and verified source/consent/geometry; no slot or RNG mutation",()=>{

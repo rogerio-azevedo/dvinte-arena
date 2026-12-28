@@ -297,6 +297,7 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
     "P2 runtime: Toque, 1 rodada/NC, RM/Vontade inofensivo; concede 50% de falha ilusória sem ocultar posição/alvo, anulada por Visão da Verdade/Visão às Cegas (não por Ver o Invisível), suprimida por Campo Antimagia e dissipável.",
   blink:
     "P2 runtime: Pessoal, 1 rodada/NC; 50% falha defensiva (20% contra Ver o Invisível/Visão da Verdade ou energia/force; 0% ambos), 50% falha em magias direcionadas (exceto energia/abjuração), metade dano de área/queda, +2 ataque negando DES, 20% falha em ataques/magias próprios e 3/4 de velocidade; atravessar paredes sólidas e combate no Plano Etéreo ficam ao Mestre.",
+  "touch-of-idiocy": "Piloto Mesa GM: Mago preparado C2/Estender C3, alvo NPC, toque sem dano, RM P3. Consulta até homologação.",
   "ray-of-exhaustion": "Piloto Mesa GM: Mago preparado C3/C4 Estender, toque sem dano, RM e Fortitude parcial P3. Sem Anyspell, espontâneo, armadura com ASF, Arena/Story ou outros hosts. Consulta até homologação real.",
   "waves-of-fatigue":
     "P7 runtime: cone 9 m, energia negativa, RM sem TR, afeta todos exceto conjurador, vivos vulneráveis; aplica fadiga instantânea não dissipável sem elevar fadigado a exausto. Recuperação por descanso/cura. Consulta até QA real.",
@@ -574,12 +575,12 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
     variableRangeScaling,
     rulesReviewed: true,
     surfaces: {
-      arenaLocal: isNightVerifiedSpellId(canonical) || canonical === "ray-of-exhaustion" || canonical === "find-traps" ? "reference" : combatSurfaceStatus,
-      arenaOnline: canonical === "ray-of-exhaustion" || canonical === "find-traps" ? "reference" : R2_INFLICT_MASS_SET.has(canonical) && executable && catalogSupport === "partial" ? "automated" : combatSurfaceStatus,
-      story: isNightVerifiedSpellId(canonical) || canonical === "ray-of-exhaustion" ? "reference" : combatSurfaceStatus,
+      arenaLocal: isNightVerifiedSpellId(canonical) || canonical === "touch-of-idiocy" || canonical === "ray-of-exhaustion" || canonical === "find-traps" ? "reference" : combatSurfaceStatus,
+      arenaOnline: canonical === "touch-of-idiocy" || canonical === "ray-of-exhaustion" || canonical === "find-traps" ? "reference" : R2_INFLICT_MASS_SET.has(canonical) && executable && catalogSupport === "partial" ? "automated" : combatSurfaceStatus,
+      story: isNightVerifiedSpellId(canonical) || canonical === "touch-of-idiocy" || canonical === "ray-of-exhaustion" ? "reference" : combatSurfaceStatus,
       gmMesaCombat: isNightVerifiedSpellId(canonical) ? (canonical === "draconic-polymorph" ? "partial" : "reference") : canonical === "find-traps" ? "reference" : combatSurfaceStatus,
       gmMesaExploration: explorationStatus,
-      mcpCopilot: isNightVerifiedSpellId(canonical) || ["ray-of-exhaustion", "find-traps", "expeditious-retreat", "false-life", "daze-monster", "power-word-blind", "power-word-stun", "spell-jump", "remove-curse"].includes(canonical) ? "reference" : combatSurfaceStatus,
+      mcpCopilot: isNightVerifiedSpellId(canonical) || ["touch-of-idiocy", "ray-of-exhaustion", "find-traps", "expeditious-retreat", "false-life", "daze-monster", "power-word-blind", "power-word-stun", "spell-jump", "remove-curse"].includes(canonical) ? "reference" : combatSurfaceStatus,
       grimoire: "automated",
     },
     ...(priorityIngress ? { verifiedPriorityIngress: priorityIngress } : {}),

@@ -17,6 +17,15 @@ function validClock(clock:ActiveEffectConditionClock|undefined):clock is ActiveE
  return clock.mode==="game-time"||clock.mode==="manual";
 }
 function validSeconds(effect:ActiveEffect):boolean{
+ if(effect.effectSpecId==="spell:touch-of-idiocy"){
+  const v=effect.abilityBonus?.int;
+  return typeof v==="number"&&Number.isInteger(v)&&v<=-1&&v>=-6&&effect.abilityBonus?.wis===v&&effect.abilityBonus?.cha===v&&Object.keys(effect.abilityBonus).length===3&&
+   (effect.spellLevel===2)&&(!effect.metamagic||(effect.metamagic.featId==="extend-spell"&&!effect.metamagic.paidWithDmm&&!effect.metamagic.turnUndeadSpent))&&
+   Object.keys(effect).every(k=>CONDITION_ONLY_KEYS.has(k)||["spellLevel","metamagic","abilityBonus","idiocySuppressed"].includes(k))&&
+   whole(effect.remainingSeconds)&&effect.remainingSeconds>0&&whole(effect.remainingRounds)&&effect.remainingRounds===Math.ceil(effect.remainingSeconds/6)&&
+   whole(effect.durationSeconds)&&whole(effect.durationRounds)&&effect.durationSeconds===effect.durationRounds*6&&effect.remainingSeconds<=effect.durationSeconds&&
+   effect.durationKind==="minutes"&&effect.conditions.length===0;
+ }
  return (effect.effectSpecId!=="spell:ray-of-exhaustion"||((effect.spellLevel===undefined||effect.spellLevel===3)&&(!effect.metamagic||(effect.metamagic.featId==="extend-spell"&&!effect.metamagic.paidWithDmm&&!effect.metamagic.turnUndeadSpent))))&&Object.keys(effect).every(k=>CONDITION_ONLY_KEYS.has(k)||(effect.effectSpecId==="spell:ray-of-exhaustion"&&(k==="spellLevel"||k==="metamagic")))&&whole(effect.remainingSeconds)&&effect.remainingSeconds>0&&whole(effect.remainingRounds)&&
   effect.remainingRounds===Math.ceil(effect.remainingSeconds/6)&&whole(effect.durationSeconds)&&whole(effect.durationRounds)&&
   effect.durationSeconds===effect.durationRounds*6&&effect.remainingSeconds<=effect.durationSeconds&&
@@ -42,7 +51,7 @@ export function makeCasterAnchoredConditionEffect(state:CombatState,targetId:str
  const target=state.combatants.find(c=>c.id===targetId);
  if(state.status!=="active"||hasPendingCombatResolution(state)||hasBlockingPendingRolls(state)||!whole(state.round)||!caster||!initiative||initiative.id!==caster||!castActionId||!target||
    !state.combatants.some(c=>c.id===caster)||!Number.isFinite(initiative.total)||hasConditionClock(effect)||
-   effect.conditions.length!==1||!validSeconds(effect)||effect.appliedRound!==state.round||effect.remainingSeconds!==effect.remainingRounds!*6||
+   (effect.effectSpecId!=="spell:touch-of-idiocy"&&effect.conditions.length!==1)||!validSeconds(effect)||effect.appliedRound!==state.round||effect.remainingSeconds!==effect.remainingRounds!*6||
    effect.durationRounds!==effect.remainingRounds||effect.durationSeconds!==effect.remainingSeconds||
    effect.conditions.some(c=>target.conditions.includes(c)&&!(target.activeEffects??[]).some(e=>e.conditions.includes(c))))return null;
  const before=state.initiative.slice(0,state.turnIndex).filter(i=>i.total===initiative.total).map(i=>i.id);

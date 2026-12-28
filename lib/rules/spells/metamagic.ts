@@ -35,7 +35,7 @@ export function validateDurationMetamagic(feats: readonly string[], spellId: str
   const effect = getSpellEffect(spellId);
   const extendableControl = effect?.kind === "control" && (effect.p6ControlMechanic === "crushing-despair" || spellId === "hold-animal" || spellId === "hideous-laughter");
   if (
-    !(spellId === "ray-of-exhaustion" && featId === "extend-spell") && !extendableControl &&
+    !((spellId === "ray-of-exhaustion" || spellId==="touch-of-idiocy") && featId === "extend-spell") && !extendableControl &&
     (effect?.kind !== "buff" || (!effect.fixedRounds && !effect.roundsPerCl && !effect.baseRoundsPlusPerCl))
   ) {
     return "A duração dessa magia não está homologada";

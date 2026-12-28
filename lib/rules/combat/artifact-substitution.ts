@@ -90,7 +90,7 @@ export type SpellSubstitutionValidationResult =
   | SpellSubstitutionValidationError;
 
 export function isSpellEngineExecutable(spellId: string): boolean {
-  return !isInstantDeathSpellId(spellId)&&isSpellCastActionExecutable(spellId);
+  return !isInstantDeathSpellId(spellId)&&spellId!=="touch-of-idiocy"&&isSpellCastActionExecutable(spellId);
 }
 
 /**

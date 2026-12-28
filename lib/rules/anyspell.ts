@@ -272,7 +272,7 @@ export function isAnyspellArcaneSpellExecutable(
   _support?: "automated" | "partial" | "manual" | "reference",
 ): boolean {
   void _support;
-  if (isAnyspellSpellId(spellId)) return false;
+  if (isAnyspellSpellId(spellId) || spellId==="touch-of-idiocy") return false;
   return isSpellRuntimeExecutable(spellId);
 }
 

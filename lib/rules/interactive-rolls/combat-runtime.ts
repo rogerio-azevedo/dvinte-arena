@@ -1,5 +1,6 @@
 import { applySingleConditionSpell } from "../spells/single-condition-spells";
 import {canResolveInstantDeathSave,resolveInstantDeathSave} from "../spells/instant-death";
+import {liveIdiocyHost,resolveIdiocyHostRoll,idiocyCastAbilityAllowed} from "../spells/p7-control/touch-idiocy-host";
 import { liveRayHost,resolveRayHostRoll } from "../spells/p7-control/ray-exhaustion-host";
 import {reconcileR4Runtime,resolveR4RuntimePhase,afterR4RuntimePhase,type R4RuntimeHostContext} from "@/lib/rules/spells/r4-host-runtime";
 import { hasAntimagicSuppressionAt } from "@/lib/rules/flight";
@@ -447,6 +448,15 @@ export function reconcilePendingRollsOnState(
     }
 
     if(req.continuation.kind==="spell-instant-death-save"&&!canResolveInstantDeathSave(state,req.continuation)){toCancel.push({req,reason:"spell-target-no-longer-valid"});continue;}
+    if(req.continuation.kind==="combat-action-check"&&req.continuation.checkType==="defensive-cast"){
+      const cont=req.continuation,entry=actor.preparedEntries?.find(e=>e.entryId===(cont.preparedEntryId??cont.action.preparedEntryId));
+      if(!idiocyCastAbilityAllowed(actor,entry,cont.effectiveSpellLevel??entry?.circle??-1,cont.action.type==="convert-cleric-cure"||cont.action.type==="convert-cleric-inflict")){
+        toCancel.push({req,reason:"spell-ability-no-longer-sufficient"});continue;
+      }
+    }
+    if(req.continuation.kind==="p7-touch-idiocy"&&!liveIdiocyHost(state,req.continuation)){
+      toCancel.push({req,reason:"idiocy-cast-no-longer-valid"});continue;
+    }
     if(req.continuation.kind==="p7-ray-exhaustion"&&!liveRayHost(state,req.continuation)){
       toCancel.push({req,reason:"ray-cast-no-longer-valid"});continue;
     }
@@ -681,6 +691,11 @@ function resolveSinglePendingRoll(
   let result: CanonicalRollResult;
 
   switch (cont.kind) {
+    case "p7-touch-idiocy": {
+      result=resolveIdiocyHostRoll(state,cont,{bonus:req.bonus,dc:req.dc!,modifiers:req.modifiers},rng,ev=>hooks.log(state,{...ev,rollRequestId:req.id,resolutionSource:source}));
+      if(fallbackNoticePt)result.fallbackLabelPt=fallbackNoticePt;
+      break;
+    }
     case "p7-ray-exhaustion": {
       result=resolveRayHostRoll(state,cont,{bonus:req.bonus,dc:req.dc!,modifiers:req.modifiers},rng,ev=>hooks.log(state,{...ev,rollRequestId:req.id,resolutionSource:source}),nowMs);
       if(fallbackNoticePt)result.fallbackLabelPt=fallbackNoticePt;
