@@ -22,6 +22,7 @@ import type {
   AbilityScores,
   CharacterBuild,
   CombatState,
+  Combatant,
   Condition,
 } from "@/lib/rules/types";
 import type { CampaignSaveV1 } from "./types";
@@ -576,6 +577,18 @@ export function getActiveStoryCompanionsForParty(
  * a partir do combate encerrado para os snapshots isolados do save.
  * Nunca altera fichas globais e nunca ressuscita companheiros mortos.
  */
+/** Ephemeral evidence of actual Story combat output. Not serialized, never
+ * copied into a DTO or global record; a server settlement must still verify
+ * the prior receipt against its committed event and ledger. */
+const storyWardCombatObservations=new WeakMap<AnimalCompanionRecord,{unit:Combatant;status:CombatState["status"]}>();
+export function storyWardCombatObservation(record:AnimalCompanionRecord) {
+  return storyWardCombatObservations.get(record);
+}
+function observeStoryWardCombat(prior:StoryCompanionRecord,next:AnimalCompanionRecord,unit:Combatant,combat:CombatState):AnimalCompanionRecord {
+  if(prior.storyPoisonWard)storyWardCombatObservations.set(next,{unit:structuredClone(unit),status:combat.status});
+  return next;
+}
+
 export function syncStoryCompanionsFromCombat(
   companions: readonly AnimalCompanionRecord[] | undefined,
   party: readonly CharacterBuild[],
@@ -603,7 +616,7 @@ export function syncStoryCompanionsFromCombat(
 
     const extracted = extractCompanionVitals(unit, ts, prev.vitals);
     if (extracted.deathRecordedAt || unit.hp <= -10 || hasCondition(unit, "dead")) {
-      return recordAnimalCompanionDeath({ ...prev, vitals: extracted }, ts);
+      return observeStoryWardCombat(prev,recordAnimalCompanionDeath({ ...prev, vitals: extracted }, ts),unit,combat);
     }
 
     // Remove condições meramente posicionais de combate e estabiliza quem terminou a luta sangrando.
@@ -640,12 +653,12 @@ export function syncStoryCompanionsFromCombat(
       }
     }
 
-    return {
+    return observeStoryWardCombat(prev,{
       ...structuredClone(prev),
       vitals: nextVitals,
       revision: prev.revision + 1,
       updatedAt: ts,
-    };
+    },unit,combat);
   });
 }
 

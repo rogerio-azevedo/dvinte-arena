@@ -27,7 +27,7 @@ import {
   type EconomyLockTarget,
 } from "../economy-locks";
 import { loadUserDiceStyles } from "../dice-styles";
-import {createStoryWardReceiptVerifier,executePrivateStoryWardPreparation,hasStoryWardReceipt,hydrateFreshProvenStoryWard,referencedStoryWardEventRevisions,settlePrivateStoryWardChapter,type CommittedWardCastEvent} from "./companion-poison-ward";
+import {createStoryWardReceiptVerifier,executePrivateStoryWardPreparation,hasStoryWardReceipt,hydrateFreshProvenStoryWard,referencedStoryWardEventRevisions,reconcileWardVictoryBoard,settlePrivateStoryWardLifecycle,type CommittedWardCastEvent} from "./companion-poison-ward";
 import {
   hydrateLegacyCoopCompanionsTx,
   resolveAuthorizedCompanionForStoryHeroTx,
@@ -396,6 +396,7 @@ function receipt(sessionId: string | null, revision: number) {
 export async function expireCoopCampaignRollsIfDue(
   actorId: string,
   id: string,
+  privateOptions?: {storyCompanionWardPilot:true},
 ): Promise<boolean> {
   return db.transaction(async (tx) => {
     const [row] = await tx
@@ -444,7 +445,9 @@ export async function expireCoopCampaignRollsIfDue(
       ...(expiredCampStandalone && campPending ? [campPending.id] : []),
     ];
     if (expiredIds.length === 0 && expiredExploreCount === 0) return false;
+    const pilotEvidence=privateOptions?.storyCompanionWardPilot?await readStoryWardEvidence(tx,id,row.snapshot,row.revision):undefined;
     const exp = expireCoopPendingRolls(before, now.getTime(), now.toISOString(), {
+      ...(pilotEvidence?{prepareFreshStoryCombat:(prior,fresh)=>hydrateFreshProvenStoryWard(prior,fresh,pilotEvidence)}:{}),
       interactiveRolls: {
         enabled: true,
         defaultTimeoutMs: 10_000,
@@ -453,7 +456,7 @@ export async function expireCoopCampaignRollsIfDue(
     });
     if (!exp.changed) return false;
     const resolvedRollCount = expiredIds.length + expiredExploreCount;
-    const next = exp.save;
+    const next = pilotEvidence?reconcileWardVictoryBoard(before,settlePrivateStoryWardLifecycle(before,exp.save,pilotEvidence),pilotEvidence):exp.save;
     for (const entry of settlements(before, next)) {
       await tx.insert(campaignReward).values({ campaignId: id, ...entry });
     }
@@ -591,6 +594,7 @@ export async function executeCampaign(
           })
         : before;
     let next = hydratedBefore;
+    let settlementBefore=hydratedBefore;
     let eventSession = sessionId;
     const host = row.ownerId === actorId || actor.cohost;
     const present = (userId: string) => session?.participants.includes(userId);
@@ -871,14 +875,16 @@ export async function executeCampaign(
             defaultTimeoutMs: 10_000,
             nowMs: now.getTime(),
           };
-          const baseForCmd = isExplicitRollResolve
+          const expiredBeforeCmd = isExplicitRollResolve
             ? hydratedBefore
             : expireCoopPendingRolls(
                 hydratedBefore,
                 now.getTime(),
                 now.toISOString(),
-                { interactiveRolls: interactiveRollsConfig },
+                { interactiveRolls: interactiveRollsConfig, ...(pilotEvidence?{prepareFreshStoryCombat:(prior,fresh)=>hydrateFreshProvenStoryWard(prior,fresh,pilotEvidence)}:{}) },
               ).save;
+          const baseForCmd=pilotEvidence?settlePrivateStoryWardLifecycle(hydratedBefore,expiredBeforeCmd,pilotEvidence):expiredBeforeCmd;
+          settlementBefore=baseForCmd;
           const onlineThresholdMs = now.getTime() - 45_000;
           const onlineOtherUserIds = hydratedBefore.party
             .map((h) => h.ownerId)
@@ -904,7 +910,7 @@ export async function executeCampaign(
               requestKey: key,
               ...(pilotEvidence&&pendingWardEvent?{
                 prepareFreshStoryCombat:(prior,fresh)=>hydrateFreshProvenStoryWard(prior,fresh,pilotEvidence),
-                executeStoryPreparation:(s,action,ts)=>executePrivateStoryWardPreparation(s,action,ts,pendingWardEvent),
+                executeStoryPreparation:(s,action,ts)=>executePrivateStoryWardPreparation(s,action,ts,pendingWardEvent,pilotEvidence),
               }:{}),
             },
           );
@@ -977,7 +983,7 @@ export async function executeCampaign(
         .update(campaignMember)
         .set({ lastSeenAt: now })
         .where(memberKey(id, actorId));
-    if(pilotEvidence)next=settlePrivateStoryWardChapter(before,next,pilotEvidence);
+    if(pilotEvidence&&cmd.type!=="prepare-action")next=reconcileWardVictoryBoard(settlementBefore,settlePrivateStoryWardLifecycle(settlementBefore,next,pilotEvidence),pilotEvidence);
     const revision = row.revision + 1;
     if (next !== before) {
       for (const entry of settlements(before, next))

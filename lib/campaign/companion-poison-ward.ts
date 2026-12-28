@@ -29,6 +29,10 @@ export interface StoryCompanionWardProof {
   eventRevision: number;
   /** Original committed debit time; present when settlement shortens the ward. */
   castAtSeconds?: number;
+  /** Per-hero spell epoch of the actual debit, for later legitimate preparation. */
+  castRestEpoch?: number;
+  /** Last divine prep day at debit; zero means no prior recorded preparation. */
+  castDivinePrepDay?: number;
 }
 
 export interface StoryCompanionRecord extends AnimalCompanionRecord {
@@ -60,12 +64,12 @@ export function parseStoryCompanionPoisonWard(
     !safeInt(raw.anchorElapsedSeconds)||!safeInt(raw.expiresElapsedSeconds)||raw.expiresElapsedSeconds<=raw.anchorElapsedSeconds||
     raw.expiresElapsedSeconds-raw.anchorElapsedSeconds>raw.casterLevel*600)return;
   const proof=raw.proof;
-  if(proof!==undefined&&(!proof||typeof proof!=="object"||Array.isArray(proof)||Object.keys(proof).filter(k=>k!=="castAtSeconds").length!==5||
+  if(proof!==undefined&&(!proof||typeof proof!=="object"||Array.isArray(proof)||Object.keys(proof).filter(k=>k!=="castAtSeconds"&&k!=="castRestEpoch"&&k!=="castDivinePrepDay").length!==5||
     !["campaignId","actorUserId","requestKey","entryId"].every(key=>typeof proof[key as "campaignId"]==="string"&&token.test(proof[key as "campaignId"]))||
-    Object.keys(proof).some(k=>!["campaignId","actorUserId","requestKey","entryId","eventRevision","castAtSeconds"].includes(k))||!safeInt(proof.eventRevision)||proof.eventRevision<1||
-    (proof.castAtSeconds!==undefined&&(!safeInt(proof.castAtSeconds)||proof.castAtSeconds>raw.anchorElapsedSeconds||raw.expiresElapsedSeconds-proof.castAtSeconds>raw.casterLevel*600))))return;
+    Object.keys(proof).some(k=>!["campaignId","actorUserId","requestKey","entryId","eventRevision","castAtSeconds","castRestEpoch","castDivinePrepDay"].includes(k))||!safeInt(proof.eventRevision)||proof.eventRevision<1||
+    (proof.castAtSeconds!==undefined&&(!safeInt(proof.castAtSeconds)||proof.castAtSeconds>raw.anchorElapsedSeconds||raw.expiresElapsedSeconds-proof.castAtSeconds>raw.casterLevel*600))||(proof.castRestEpoch!==undefined&&(!safeInt(proof.castRestEpoch)||proof.castRestEpoch<1))||(proof.castDivinePrepDay!==undefined&&!safeInt(proof.castDivinePrepDay))))return;
   return {version:1,spellId:"neutralize-poison",effectId:raw.effectId,sourceHeroId:raw.sourceHeroId,targetCompanionId:raw.targetCompanionId,
-    ownerHeroId:raw.ownerHeroId,casterLevel:raw.casterLevel,anchorElapsedSeconds:raw.anchorElapsedSeconds,expiresElapsedSeconds:raw.expiresElapsedSeconds,...(proof?{proof:{campaignId:proof.campaignId,actorUserId:proof.actorUserId,requestKey:proof.requestKey,entryId:proof.entryId,eventRevision:proof.eventRevision,...(proof.castAtSeconds!==undefined?{castAtSeconds:proof.castAtSeconds}:{})}}:{})};
+    ownerHeroId:raw.ownerHeroId,casterLevel:raw.casterLevel,anchorElapsedSeconds:raw.anchorElapsedSeconds,expiresElapsedSeconds:raw.expiresElapsedSeconds,...(proof?{proof:{campaignId:proof.campaignId,actorUserId:proof.actorUserId,requestKey:proof.requestKey,entryId:proof.entryId,eventRevision:proof.eventRevision,...(proof.castAtSeconds!==undefined?{castAtSeconds:proof.castAtSeconds}:{}),...(proof.castRestEpoch!==undefined?{castRestEpoch:proof.castRestEpoch}:{}),...(proof.castDivinePrepDay!==undefined?{castDivinePrepDay:proof.castDivinePrepDay}:{})}}:{})};
 }
 
 /** Detached timing preview for future hydration. Missing/rewound clock fails closed.

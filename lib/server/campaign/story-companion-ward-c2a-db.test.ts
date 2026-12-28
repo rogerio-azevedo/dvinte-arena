@@ -112,6 +112,25 @@ describe.skipIf(!url)("Story companion ward private C2a — real disposable PG t
   expect(settled).toBeDefined();
   expect(settled!.expiresElapsedSeconds).toBe(Math.min(ward.expiresElapsedSeconds,after.journeyClock!.elapsedSeconds+finalEffect!.remainingSeconds!));
   expect(after.partyVitals?.[owner.id]?.spentPreparedEntryIds).toEqual([entryId]);
-  expect(after.journeyClock!.elapsedSeconds).toBeGreaterThan(6);expect(await global()).toEqual(original);
+  expect(after.journeyClock!.elapsedSeconds).toBeGreaterThan(6);
+  // Real post-victory preparation of another (self) spell, not a second ward
+  // on the Dino. The existing verified protection follows the narrative clock.
+  const self={type:"prepare-action" as const,action:{kind:"cast" as const,actorId:owner.id,targetId:owner.id,spellId:"neutralize-poison",preparedEntryId:"prep:druid:3:0:neutralize-poison"}};
+  await exec(a,self);
+  const ooc=(await raw()).snapshot.progress,oldExpiry=settled!.expiresElapsedSeconds;
+  expect(ooc.journeyClock!.elapsedSeconds).toBe(after.journeyClock!.elapsedSeconds+6);
+  expect(ooc.companions?.find(c=>c.id===record.id)?.storyPoisonWard?.expiresElapsedSeconds).toBe(oldExpiry);
+  expect(ooc.activeCombat?.combatants.find(c=>c.id===targetId)?.activeEffects?.find(e=>e.effectSpecId==="spell:neutralize-poison")?.remainingSeconds).toBe(oldExpiry-ooc.journeyClock!.elapsedSeconds);
+  // Actual Story progress into a second chapter/encounter. No reset, no
+  // forged cast, no synthetic receipt: proof is the original committed event.
+  await exec(a,{type:"advance"});await exec(a,{type:"chapter",chapterId:"ch02-moinho-abandonado"});await exec(a,{type:"advance"});
+  const onJourney=(await raw()).snapshot.progress;
+  expect(onJourney.companions?.find(c=>c.id===record.id)?.storyPoisonWard?.expiresElapsedSeconds).toBe(oldExpiry);
+  await exec(a,{type:"start"});
+  const next=(await raw()).snapshot.progress,nextDino=next.activeCombat!.combatants.find(c=>c.id===targetId)!;
+  expect(next.activeChapterId).toBe("ch02-moinho-abandonado");expect(next.activeCombat?.interactiveRolls?.phase).toBe("initiative");
+  expect(nextDino.activeEffects?.find(e=>e.effectSpecId==="spell:neutralize-poison")?.remainingSeconds).toBe(oldExpiry-next.journeyClock!.elapsedSeconds);
+  expect(next.partyVitals?.[owner.id]?.spentPreparedEntryIds).toEqual(expect.arrayContaining([entryId,self.action.preparedEntryId]));
+  expect(await global()).toEqual(original);
  },120000);
 });

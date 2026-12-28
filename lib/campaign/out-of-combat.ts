@@ -1066,7 +1066,7 @@ export function executeOutOfCombatAction(
   save: CampaignSaveV1,
   input: OutOfCombatActionInput,
   timestamp?: string,
-  internalWardCast?: {targetId:string;execute:(state:CombatState,action:CombatAction)=>CombatState},
+  internalWard?: {cast?:{targetId:string;execute:(state:CombatState,action:CombatAction)=>CombatState};hydrate?: (state:CombatState)=>CombatState},
 ): { save: CampaignSaveV1; summaryPt: string; events: CombatEvent[] } {
   if (input.kind === "prepare-anyspell") {
     return executeStoryAnyspellRitual(save, input, timestamp);
@@ -1079,14 +1079,15 @@ export function executeOutOfCombatAction(
     throw new Error("Herói não encontrado no grupo.");
   }
 
-  const { state } = buildOutOfCombatSyntheticState(save, input.actorId);
+  const synthetic=buildOutOfCombatSyntheticState(save,input.actorId).state;
+  const state=internalWard?.hydrate?internalWard.hydrate(synthetic):synthetic;
   const actor = state.combatants.find((c) => c.id === input.actorId && c.team === "party");
   if (!actor) throw new Error("Herói indisponível.");
 
   if (input.kind === "cast" && canonicalizeSpellId(input.spellId) === "neutralize-poison") {
     const exact = actor.preparedEntries?.find(e => e.entryId === input.preparedEntryId && !e.spent && e.executable &&
       !e.viaAnyspell && !e.preparedMetamagic && !e.domainRestricted && canonicalizeSpellId(e.spellId) === "neutralize-poison");
-    if (!exact || (!save.party.some(h => h.id === input.targetId) && internalWardCast?.targetId!==input.targetId) || input.targetIds?.length ||
+    if (!exact || (!save.party.some(h => h.id === input.targetId) && internalWard?.cast?.targetId!==input.targetId) || input.targetIds?.length ||
         !getLegalActions(state, actor.id).some(a => a.type === "cast" && a.spellId === "neutralize-poison" &&
           !a.preparedEntryId && a.targetId === input.targetId && !a.defensive && !a.metamagic)) {
       throw new Error("Neutralizar Veneno em exploração exige preparo exato e herói elegível.");
@@ -1144,8 +1145,9 @@ export function executeOutOfCombatAction(
   // reconciliation is verified, preserve the original board and all resources.
   if(needsSacrifice&&save.phase==="combat")throw new Error(SANCTIFIED_CHRONOLOGY_ERROR);
   const combatAction = toCombatAction(input, actor);
-  const useInternalWard=internalWardCast&&input.kind==="cast"&&canonicalizeSpellId(input.spellId)==="neutralize-poison"&&input.targetId===internalWardCast.targetId;
-  const afterState = useInternalWard ? internalWardCast.execute(state,combatAction) : applyAction(state, combatAction);
+  const internalCast=internalWard?.cast;
+  const useInternalWard=internalCast&&input.kind==="cast"&&canonicalizeSpellId(input.spellId)==="neutralize-poison"&&input.targetId===internalCast.targetId;
+  const afterState = useInternalWard ? internalCast.execute(state,combatAction) : applyAction(state, combatAction);
   const ts = timestamp ?? new Date().toISOString();
 
   const baseClock = save.journeyClock ?? createInitialJourneyClock();

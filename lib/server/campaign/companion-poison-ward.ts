@@ -5,7 +5,7 @@ import {companionCombatantId} from "@/lib/rules/companions";
 import type {CharacterBuild,CombatState,Combatant,HeroVitals} from "@/lib/rules/types";
 import {appendLedgerEntry,type JourneyResourceLedgerEntry,type JourneyResourcesState} from "@/lib/campaign/journey-resources";
 import type {CampaignSaveV1} from "@/lib/campaign/types";
-import {FIRST_CHAPTER_ID} from "@/lib/campaign/valdoria";
+import {storyWardCombatObservation} from "@/lib/campaign/companions";
 import {executeOutOfCombatAction,type OutOfCombatActionInput} from "@/lib/campaign/out-of-combat";
 import {freshStoryCombatKind,resolveStoryCompanionWardTiming,type StoryCompanionPoisonWard,type StoryCompanionRecord,type StoryWardReceiptVerifier} from "@/lib/campaign/companion-poison-ward";
 
@@ -38,7 +38,7 @@ export function storyWardLedgerKey(ward:StoryCompanionPoisonWard):string {
   const p=ward.proof;
   return "companion-ward:"+createHash("sha256").update(JSON.stringify([
     ward.version,ward.spellId,ward.effectId,ward.sourceHeroId,ward.targetCompanionId,ward.ownerHeroId,ward.casterLevel,
-    ward.anchorElapsedSeconds,ward.expiresElapsedSeconds,p?.campaignId,p?.actorUserId,p?.requestKey,p?.entryId,p?.eventRevision,...(p?.castAtSeconds!==undefined?[p.castAtSeconds]:[]),
+    ward.anchorElapsedSeconds,ward.expiresElapsedSeconds,p?.campaignId,p?.actorUserId,p?.requestKey,p?.entryId,p?.eventRevision,...(p?.castAtSeconds!==undefined?[p.castAtSeconds]:[]),...(p?.castRestEpoch!==undefined?["epoch",p.castRestEpoch]:[]),...(p?.castDivinePrepDay!==undefined?["divinePrepDay",p.castDivinePrepDay]:[]),
   ])).digest("hex");
 }
 
@@ -59,11 +59,18 @@ export function verifyStoryCompanionWard(input:VerifiedInput) {
   const resources=input.resources as Partial<JourneyResourcesState>|undefined;
   const vitals=input.vitals as Record<string,HeroVitals>|undefined;
   const spent=vitals?.[hero.id]?.spentPreparedEntryIds;
+  const epoch=vitals?.[hero.id]?.spellRestEpoch;
+  const hasDebit=Array.isArray(spent)&&spent.includes(p.entryId);
+  // The initial debit was captured from the real cast. A later authoritative
+  // divine preparation can refill that occurrence before the ward expires.
+  const prepDay=resources?.prepByHero?.[hero.id]?.lastDivinePrepDay;
+  const resetProven=p.castRestEpoch!==undefined&&typeof epoch==="number"&&Number.isSafeInteger(epoch)&&epoch>p.castRestEpoch&&
+    p.castDivinePrepDay!==undefined&&typeof prepDay==="number"&&Number.isSafeInteger(prepDay)&&prepDay>p.castDivinePrepDay;
   const key=storyWardLedgerKey(ward);
   if(!Array.isArray(resources?.settledKeys)||!resources.settledKeys.includes(key)||
     !Array.isArray(resources.ledger)||!resources.ledger.some(e=>e.key===key&&(e.kind==="combat-settle"||e.kind==="out-of-combat")&&e.atSeconds===ward.anchorElapsedSeconds)||
     !Array.isArray(resources.recentCasts)||!resources.recentCasts.some(c=>c.heroId===ward.sourceHeroId&&c.spellId===spellId&&c.entryId===p.entryId&&c.castAtSeconds===(p.castAtSeconds??ward.anchorElapsedSeconds))||
-    !Array.isArray(spent)||!spent.includes(p.entryId))return;
+    (!hasDebit&&!resetProven))return;
   return resolved;
 }
 
@@ -88,6 +95,8 @@ export function executeProvenCompanionWardCast(input:{
   sourceHeroId:string;
   preparedEntryId:string;
   settledClockSeconds:number;
+  castRestEpoch?:number;
+  castDivinePrepDay?:number;
 }):{state:CombatState;ward?:StoryCompanionPoisonWard;ledger?:JourneyResourceLedgerEntry} {
   const {before,record,heroes,event,sourceHeroId,preparedEntryId,settledClockSeconds}=input;
   const targetId=companionCombatantId(record.id);
@@ -106,7 +115,7 @@ export function executeProvenCompanionWardCast(input:{
   if(target.activeEffects?.some(e=>e.effectSpecId.startsWith("poison:")))throw Error("Poison cleanup needs provenance bridge");
   const prototype:StoryCompanionPoisonWard={version:1,spellId,effectId:"pending",sourceHeroId,targetCompanionId:record.id,ownerHeroId:record.ownerEntityId,
     casterLevel:progression.casterLevel,anchorElapsedSeconds:settledClockSeconds,expiresElapsedSeconds:settledClockSeconds+progression.casterLevel*600,
-    proof:{campaignId:event.campaignId,actorUserId:event.actorId,requestKey:event.requestKey,entryId:preparedEntryId,eventRevision:event.revision}};
+    proof:{campaignId:event.campaignId,actorUserId:event.actorId,requestKey:event.requestKey,entryId:preparedEntryId,eventRevision:event.revision,...(input.castRestEpoch!==undefined?{castRestEpoch:input.castRestEpoch}:{}),...(input.castDivinePrepDay!==undefined?{castDivinePrepDay:input.castDivinePrepDay}:{})}};
   if(!eventMatches(prototype,event)||!resolveStoryCompanionWardTiming({...record,storyPoisonWard:prototype},heroes,{elapsedSeconds:settledClockSeconds}))throw Error("Unproven companion ward event");
   const state=applyAction(before,{type:"cast",actorId:sourceHeroId,targetId,spellId,preparedEntryId});
   const afterCaster=state.combatants.find(c=>c.id===sourceHeroId),afterTarget=state.combatants.find(c=>c.id===targetId);
@@ -226,24 +235,62 @@ export function settleProvenStoryWard(input:VerifiedInput,target:Combatant,settl
   return {ward:shortened,ledger:{key:storyWardLedgerKey(shortened),atSeconds:settledClockSeconds,kind:"combat-settle",summaryPt:"Proteção temporária do companheiro conciliada."}};
 }
 
-/** QA-only internal preparation adapter for chapter 1. No API/CTA caller.
- * Uses the canonical OOC action path and its existing single slot + clock
- * settlement; the callback replaces (not repeats) its single applyAction.
+/** Materialize proven wards in the synthetic OOC state, never from raw receipt shape. */
+function hydrateWardOoc(save:CampaignSaveV1,state:CombatState,evidence:Evidence):CombatState {
+  let changed=false;
+  const combatants=state.combatants.map(unit=>{
+    const record=save.companions?.find(c=>c.id===unit.companionMeta?.companionId);
+    if(!record?.storyPoisonWard)return unit;
+    const hydrated=materializeProvenCompanionWard({record,heroes:save.party,clock:save.journeyClock,resources:save.journeyResources,vitals:save.partyVitals,evidence},unit);
+    if(hydrated!==unit)changed=true;
+    return hydrated;
+  });
+  return changed?{...state,combatants}:state;
+}
+
+/** The victory board is an OOC display/position snapshot, not active combat.
+ * Reconcile the exact previously proven ward against the new narrative clock.
  */
-export function executePrivateStoryWardPreparation(save:CampaignSaveV1,action:OutOfCombatActionInput,now:string,event:CommittedWardCastEvent):CampaignSaveV1 {
+export function reconcileWardVictoryBoard(before:CampaignSaveV1,after:CampaignSaveV1,evidence:Evidence):CampaignSaveV1 {
+  if(after.activeCombat?.status!=="party_won")return after;
+  let changed=false;
+  const combatants=after.activeCombat.combatants.map(unit=>{
+    const prior=before.companions?.find(c=>c.id===unit.companionMeta?.companionId)?.storyPoisonWard;
+    const record=after.companions?.find(c=>c.id===unit.companionMeta?.companionId);
+    const current=record?.storyPoisonWard;
+    if(!prior&&!current)return unit;
+    const effects=unit.activeEffects??[];
+    const kept=effects.filter(e=>!(e.effectSpecId===effectSpecId&&[prior,current].some(w=>w?.effectId===e.id&&w.sourceHeroId===e.sourceActorId)));
+    const stripped=kept.length===effects.length?unit:{...unit,activeEffects:kept};
+    const hydrated=record?materializeProvenCompanionWard({record,heroes:after.party,clock:after.journeyClock,resources:after.journeyResources,vitals:after.partyVitals,evidence},stripped):stripped;
+    if(hydrated!==unit)changed=true;
+    return hydrated;
+  });
+  return changed?{...after,activeCombat:{...after.activeCombat,combatants}}:after;
+}
+
+/** QA-only internal preparation, own druid and preventive ward only.
+ * No API/CTA caller. The canonical OOC action owns the one cast/debit/clock.
+ */
+export function executePrivateStoryWardPreparation(save:CampaignSaveV1,action:OutOfCombatActionInput,now:string,event:CommittedWardCastEvent,evidence:Evidence={campaignId:event.campaignId,events:[]}):CampaignSaveV1 {
+  const hydrate=(state:CombatState)=>hydrateWardOoc(save,state,evidence);
   const record=action.kind==="cast"&&action.spellId===spellId?save.companions?.find(c=>companionCombatantId(c.id)===action.targetId):undefined;
-  if(!record)return executeOutOfCombatAction(save,action,now).save;
-  if(action.kind!=="cast"||save.activeChapterId!==FIRST_CHAPTER_ID||save.phase!=="chapter_intro"||save.activeCombat||save.dynamicCamp||
+  if(!record)return reconcileWardVictoryBoard(save,executeOutOfCombatAction(save,action,now,{hydrate}).save,evidence);
+  const oocScene=save.phase==="chapter_intro"||save.phase==="chapter_scene"||save.phase==="chapter_complete"||
+    (save.phase==="combat"&&save.activeCombat?.status==="party_won"&&Boolean(save.postCombat?.active));
+  if(action.kind!=="cast"||!oocScene||save.dynamicCamp||
     record.ownerUserId!==event.actorId||record.ownerEntityId!==action.actorId||record.storyPoisonWard||!action.preparedEntryId||
     action.metamagic||action.targetIds?.length||!save.journeyClock||!save.journeyResources||
-    record.status!=="active"||record.vitals.conditions.length)throw Error("Private ward preparation is limited to own healthy companion and native slot before first encounter");
+    record.status!=="active"||record.vitals.conditions.length)throw Error("Private ward preparation requires own healthy companion, native slot and no live ward");
   const preparedEntryId=action.preparedEntryId,expectedClock=save.journeyClock.elapsedSeconds+6;
+  const castRestEpoch=save.partyVitals?.[action.actorId]?.spellRestEpoch??1;
+  const castDivinePrepDay=save.journeyResources.prepByHero[action.actorId]?.lastDivinePrepDay??0;
   let candidate:ReturnType<typeof executeProvenCompanionWardCast>|undefined;
-  const result=executeOutOfCombatAction(save,action,now,{targetId:action.targetId,execute:(state,normalized)=>{
+  const result=executeOutOfCombatAction(save,action,now,{hydrate,cast:{targetId:action.targetId,execute:(state,normalized)=>{
     if(candidate||normalized.preparedEntryId!==preparedEntryId)throw Error("Companion ward cast must execute exactly once");
-    candidate=executeProvenCompanionWardCast({before:state,record,heroes:save.party,event,sourceHeroId:action.actorId,preparedEntryId,settledClockSeconds:expectedClock});
+    candidate=executeProvenCompanionWardCast({before:state,record,heroes:save.party,event,sourceHeroId:action.actorId,preparedEntryId,settledClockSeconds:expectedClock,castRestEpoch,castDivinePrepDay});
     return candidate.state;
-  }}).save;
+  }}}).save;
   const issued=candidate as ReturnType<typeof executeProvenCompanionWardCast>|undefined;
   if(!issued||result.journeyClock?.elapsedSeconds!==expectedClock||
     !result.partyVitals?.[action.actorId]?.spentPreparedEntryIds?.includes(preparedEntryId)||
@@ -251,24 +298,38 @@ export function executePrivateStoryWardPreparation(save:CampaignSaveV1,action:Ou
   if(!issued.ward||!issued.ledger){
     if(issued.state.combatants.find(c=>c.id===action.targetId)?.activeEffects?.some(e=>e.effectSpecId===effectSpecId))
       throw Error("Companion ward effect was not provably captured");
-    return result; // legitimate failed cast still costs its slot
+    return reconcileWardVictoryBoard(save,result,evidence);
   }
-  return {...result,companions:result.companions?.map(c=>c.id===record.id?{...c,storyPoisonWard:issued.ward}:c),
+  const withReceipt={...result,companions:result.companions?.map(c=>c.id===record.id?{...c,storyPoisonWard:issued.ward}:c),
     journeyResources:appendLedgerEntry(result.journeyResources,issued.ledger)};
+  return reconcileWardVictoryBoard(save,withReceipt,{campaignId:evidence.campaignId,events:[...evidence.events,event]});
 }
 
-/** QA-only ordinary chapter settlement, after the canonical host advanced the
- * clock and synchronized companion vitals. No dynamic/mimic/board claim here. */
-export function settlePrivateStoryWardChapter(before:CampaignSaveV1,after:CampaignSaveV1,evidence:Evidence):CampaignSaveV1 {
-  if(before.activeChapterId!==FIRST_CHAPTER_ID||before.activeCombat?.status!=="active"||
-    after.activeCombat?.status!=="party_won"||!after.journeyClock||!after.journeyResources)return after;
+/** QA-only lifecycle settlement on actual terminal combat output. Standard
+ * and Mímico retain the terminal board; dynamic night removes it, so use the
+ * ephemeral observation generated by that same sync. Never infer from a
+ * stored observation.
+ */
+export function settlePrivateStoryWardLifecycle(before:CampaignSaveV1,after:CampaignSaveV1,evidence:Evidence):CampaignSaveV1 {
+  if(!after.journeyClock||!after.journeyResources)return after;
+  const main=before.activeCombat?.status==="active"&&after.activeCombat?.status==="party_won"?after.activeCombat:undefined;
+  const night=before.dynamicCamp?.nightCombat;
+  const advancedClock=after.journeyClock.elapsedSeconds>(before.journeyClock?.elapsedSeconds??0);
+  const nightEnded=Boolean(night&&advancedClock&&((night.status==="active"&&after.dynamicCamp?.nightCombat?.status!=="active")||
+    (night.status==="party_lost"&&!after.dynamicCamp)));
+  const observedTerminal=after.companions?.some(c=>{const o=storyWardCombatObservation(c);return o?.status==="party_won"||o?.status==="party_lost";});
+  if(!main&&!nightEnded&&!observedTerminal)return after;
   let resources=after.journeyResources,changed=false;
   const companions=after.companions?.map(record=>{
     const prior=before.companions?.find(c=>c.id===record.id&&c.storyPoisonWard);
     if(!prior)return record;
+    const observation=storyWardCombatObservation(record);
+    const unit=main?.combatants.find(c=>c.companionMeta?.companionId===record.id)??observation?.unit??
+      (night?.status==="party_lost"?night.combatants.find(c=>c.companionMeta?.companionId===record.id):undefined);
+    const participated=Boolean(main?.combatants.some(c=>c.companionMeta?.companionId===record.id)||night?.combatants.some(c=>c.companionMeta?.companionId===record.id)||observation);
+    if(!participated)return record; // reserve/nonparticipant, absolute clock still applies
     const {storyPoisonWard:_old,...base}=record;void _old;
     changed=true;
-    const unit=after.activeCombat!.combatants.find(c=>c.companionMeta?.companionId===record.id);
     if(!unit||record.status!=="active")return base;
     const result=settleProvenStoryWard({record:prior,heroes:before.party,clock:before.journeyClock,resources:before.journeyResources,vitals:before.partyVitals,evidence},unit,after.journeyClock!.elapsedSeconds);
     if(result.ledger)resources=appendLedgerEntry(resources,result.ledger);

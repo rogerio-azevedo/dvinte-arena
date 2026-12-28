@@ -1,14 +1,14 @@
 import {describe,expect,test} from "vitest";
 import {generateCharacter} from "@/lib/game/generate-character";
-import {createStoryCompanionSnapshot} from "@/lib/campaign/companions";
-import {createInitialCampaignSave,startChapterCombat,parseCampaignSave} from "@/lib/campaign/storage";
-import {appendLedgerEntry,buildClockFromElapsed,computeUnbuffedBaseMaxHp,createInitialJourneyResources} from "@/lib/campaign/journey-resources";
+import {createStoryCompanionSnapshot,syncStoryCompanionsFromCombat,storyWardCombatObservation} from "@/lib/campaign/companions";
+import {createInitialCampaignSave,startChapterCombat,parseCampaignSave,updateActiveCombat} from "@/lib/campaign/storage";
+import {advanceJourneyGameTime,appendLedgerEntry,buildClockFromElapsed,computeUnbuffedBaseMaxHp,createInitialJourneyResources} from "@/lib/campaign/journey-resources";
 import {computeAnimalCompanionSheet,type AnimalCompanionRecord} from "@/lib/rules/companions";
 import {immunityReasonForSave} from "@/lib/rules/checks";
 import {FIRST_CHAPTER_ID} from "@/lib/campaign/valdoria";
 import type {CharacterBuild,HeroVitals} from "@/lib/rules/types";
 import {restore,snapshot,transition} from "./rules";
-import {createStoryWardReceiptVerifier,executeProvenCompanionWardCast,materializeProvenCompanionWard,retainProvenWardAfterCombat,verifyStoryCompanionWard,referencedStoryWardEventRevisions,hydrateFreshProvenStoryWard,settleProvenStoryWard,storyWardLedgerKey,executePrivateStoryWardPreparation,type CommittedWardCastEvent} from "./companion-poison-ward";
+import {createStoryWardReceiptVerifier,executeProvenCompanionWardCast,materializeProvenCompanionWard,retainProvenWardAfterCombat,verifyStoryCompanionWard,referencedStoryWardEventRevisions,hydrateFreshProvenStoryWard,settleProvenStoryWard,storyWardLedgerKey,executePrivateStoryWardPreparation,settlePrivateStoryWardLifecycle,type CommittedWardCastEvent} from "./companion-poison-ward";
 const now="2026-12-28T00:00:00Z";
 function fixture() {
   const caster:CharacterBuild={...generateCharacter({level:13,classId:"cleric",seed:1302}),id:"qa-ward-cleric",ownerId:"qa-ward-user-a",name:"Clérigo QA",alignment:"NB",deityId:"pelor",domains:["domain:sun","domain:good"],grimoire:{revision:1,preparedSpells:{"cleric:4":["neutralize-poison","neutralize-poison"]}}};
@@ -143,4 +143,54 @@ test("private own-druid preparation invokes real OOC cast once and yields exact 
  expect(next.journeyResources?.settledKeys).toContain(storyWardLedgerKey(ward));
  expect(verifyStoryCompanionWard({record,heroes:next.party,clock:next.journeyClock,resources:next.journeyResources,vitals:next.partyVitals,evidence:{campaignId:event.campaignId,events:[event]}})).toBeDefined();
  expect(()=>executePrivateStoryWardPreparation(next,action,now,event)).toThrow();
+});
+
+test("private lifecycle: between encounters, previous ward during another OOC cast, expiry, legitimate epoch reset, actual terminal observation",async()=>{
+ const f=fixture(),druid={...f.owner,grimoire:{revision:1,preparedSpells:{"druid:3":["neutralize-poison","neutralize-poison"]}}};
+ const save={...f.save,party:[druid,f.caster],companions:[f.record]};
+ const action={kind:"cast" as const,actorId:druid.id,targetId:f.target.id,spellId:"neutralize-poison",preparedEntryId:"prep:druid:3:1:neutralize-poison"};
+ const event:CommittedWardCastEvent={campaignId:"lifecycle-qa",actorId:druid.ownerId!,requestKey:"cast1",revision:3,command:{expectedRevision:2,action:{type:"prepare-action",action}}};
+ const cast=executePrivateStoryWardPreparation(save,action,now,event),ward=cast.companions![0]!.storyPoisonWard!;
+ const evidence={campaignId:event.campaignId,events:[event]};
+ const check=(s:typeof cast)=>verifyStoryCompanionWard({record:s.companions![0]!,heroes:s.party,clock:s.journeyClock,resources:s.journeyResources,vitals:s.partyVitals,evidence});
+ expect(ward.proof?.castRestEpoch).toBe(1);expect(check(cast)?.remainingSeconds).toBe(4800);
+ const reset={...cast,partyVitals:{...cast.partyVitals,[druid.id]:{...cast.partyVitals![druid.id]!,spentPreparedEntryIds:[],spellRestEpoch:2}},
+   journeyResources:{...cast.journeyResources!,prepByHero:{...cast.journeyResources!.prepByHero,[druid.id]:{lastDivinePrepDay:1}}}};
+ expect(check(reset)?.remainingSeconds).toBe(4800);
+ expect(check({...reset,journeyResources:{...reset.journeyResources,prepByHero:{}}})).toBeUndefined();
+ const entered=hydrateFreshProvenStoryWard(cast,startChapterCombat(cast,FIRST_CHAPTER_ID,now),evidence);
+ // Actual canonical post-combat consolidation from synthetic terminal battle;
+ // no fabricated ward observation, retain the exact materialized effect.
+ const victoryState={...entered.activeCombat!,round:2,status:"party_won" as const,combatants:entered.activeCombat!.combatants.map(c=>c.team==="monsters"?{...c,hp:-10,conditions:["dead" as const]}:c)};
+ const won=settlePrivateStoryWardLifecycle(entered,updateActiveCombat(entered,victoryState,now),evidence);
+ expect(won.companions?.[0]?.storyPoisonWard).toBeDefined();
+ expect(check(won)?.remainingSeconds).toBe(4788);
+ const self={kind:"cast" as const,actorId:f.caster.id,targetId:f.caster.id,spellId:"neutralize-poison",preparedEntryId:"prep:cleric:4:0:neutralize-poison"};
+ const otherEvent:CommittedWardCastEvent={campaignId:event.campaignId,actorId:f.caster.ownerId!,requestKey:"other-cast",revision:10,command:{expectedRevision:9,action:{type:"prepare-action",action:self}}};
+ const ooc=executePrivateStoryWardPreparation(won,self,now,otherEvent,evidence);
+ expect(ooc.journeyClock!.elapsedSeconds).toBe(won.journeyClock!.elapsedSeconds+6);
+ expect(check(ooc)?.remainingSeconds).toBe(4782);
+ expect(ooc.activeCombat?.combatants.find(c=>c.id===f.target.id)?.activeEffects?.find(e=>e.effectSpecId==="spell:neutralize-poison")?.remainingSeconds).toBe(4782);
+ // Night settlement discards the combat board; use only the ephemeral record
+ // from the real sync. It never appears in serialized animal data.
+ const terminal={...victoryState,combatants:victoryState.combatants.map(c=>c.id===f.target.id?{...c,activeEffects:[]}:c)};
+ const synced=syncStoryCompanionsFromCombat(entered.companions,entered.party,terminal,now)!;
+ expect(storyWardCombatObservation(synced[0]!)?.status).toBe("party_won");
+ expect(storyWardCombatObservation(structuredClone(synced[0]!))).toBeUndefined();
+ const detached={...won,activeCombat:null,companions:synced};
+ expect(settlePrivateStoryWardLifecycle(cast,detached,evidence).companions?.[0]?.storyPoisonWard).toBeUndefined();
+ const expired=advanceJourneyGameTime(cast,4800,now);
+ expect(check(expired)).toBeUndefined();
+ const {applyCompletedJourneyRest}=await import("@/lib/campaign/rest");
+ const rested=applyCompletedJourneyRest(cast,{mode:"bed-rest-24h",includeSpellPreparation:true,ledgerKey:"ward-rest-actual"},now).save;
+ expect(check(rested)).toBeUndefined(); // expiration by actual canonical rest, no ward-protection extension
+
+ const {sanitizeStoryCompanionWardTree}=await import("@/lib/campaign/companion-poison-ward");
+ const cleaned=sanitizeStoryCompanionWardTree(expired,expired.party,createStoryWardReceiptVerifier(evidence));
+ expect(cleaned.companions![0]!.storyPoisonWard).toBeUndefined();
+ const newAction={...action,preparedEntryId:"prep:druid:3:0:neutralize-poison"};
+ const newEvent={...event,requestKey:"fresh-cast",revision:11,command:{expectedRevision:10,action:{type:"prepare-action",action:newAction}}};
+ const newCast=executePrivateStoryWardPreparation(cleaned,newAction,now,newEvent,evidence);
+ expect(newCast.companions![0]!.storyPoisonWard?.anchorElapsedSeconds).toBe(4812);
+ expect(newCast.partyVitals?.[druid.id]?.spentPreparedEntryIds).toEqual(expect.arrayContaining([action.preparedEntryId,newAction.preparedEntryId]));
 });
