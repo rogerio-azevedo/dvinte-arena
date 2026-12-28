@@ -216,6 +216,6 @@ export function resolveWeaponV2Hit(actor:Combatant,attack:AttackProfile,target:C
   });
   const effect=evaluateWeaponAttack({weapon:{instanceId:certificate.instanceId,activeEquipped:true,wielded:true,manufacturedMelee:attack.kind==="melee",manufacturedRanged:attack.kind==="ranged",properties},
     attackInstanceId:certificate.instanceId,effectiveEnhancement:certificate.enhancement,hit:true,
-    critical:hasNewRiders(certificate.version)?critical:"not-confirmed",multiplier:(hasNewRiders(certificate.version)?attack.critMultiplier:2) as 2|3|4,target:{alignment:alignmentTags(target),creature:creatureEvidence(target)}});
+    critical:hasNewRiders(certificate.version)?critical:"not-confirmed",multiplier:(hasNewRiders(certificate.version)?attack.critMultiplier:2) as 2|3|4,target:{alignment:alignmentTags(target),creature:certificate.baneDesignation?creatureEvidence(target):null}});
   return {...effect,adjudication:[...effect.adjudication,...wearerAdjudication]};
 }

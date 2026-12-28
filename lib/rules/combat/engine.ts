@@ -3987,7 +3987,7 @@ function resolveAttack(
   const higherGround = combatantHigherGroundBonus(state.map, attacker, target, attack.kind);
   const charge = opts.charge ? 2 : 0;
   const suppressWeaponRiders = Boolean(attack.equipmentWeaponV2)&&(hasAntimagicSuppressionAt(state,attacker)||hasAntimagicSuppressionAt(state,target));
-  const baneDelta = !spellHitOnly&&!suppressWeaponRiders ? resolveCertifiedWeaponBane(attacker,attack,target) : 0;
+  const baneDelta = !spellHitOnly&&!suppressWeaponRiders&&attack.equipmentWeaponV2?.baneDesignation ? resolveCertifiedWeaponBane(attacker,attack,target) : 0;
   const baneAttack = baneDelta ? {...attack,enhancementBonus:(attack.enhancementBonus??0)+baneDelta} : attack;
   const bless = activeEffectAttackBonus(attacker, baneAttack);
   const targetGlarePenalty = !ranged ? activeEffectMeleeAttackerPenalty(target) : 0;
