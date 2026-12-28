@@ -23,6 +23,7 @@ import {
   type PlayableHeroRef,
 } from "@/lib/game/arena-sandbox";
 import { startArenaCombat } from "@/lib/game/arena-session";
+import { createSandboxMajorCloakContext } from "./arena-sandbox/major-cloak";
 import { formatClassSummaryPt } from "@/lib/game/multiclass";
 import type { CharacterBuild } from "@/lib/rules/types";
 import {
@@ -952,6 +953,7 @@ async function start(
     nowMs,
     availableAtMs: nowMs + LOBBY_COUNTDOWN_MS,
   };
+  const arenaId = newId("arena");
   const { combat, title } = room.pvpTeams
     ? {
         combat: startPvpCombat(builds, room.pvpTeams, seed, companions, interactiveRollConfig),
@@ -974,9 +976,11 @@ async function start(
           isIsolatedSandbox: progressionPolicy === "sandbox",
         },
         dragonshapeClock: { restEpoch: 1, day: 1, elapsedSeconds: 0 },
+        ...(progressionPolicy === "sandbox"
+          ? { roundItemContext: createSandboxMajorCloakContext(arenaId, builds) }
+          : {}),
       });
 
-  const arenaId = newId("arena");
   const createdArena = await createArena(
     {
       id: arenaId,

@@ -6,6 +6,7 @@ import { beginVerifiedHideWardSelfCast,cancelVerifiedEnlargeSelfCast,dismissVeri
 import { resetArmorDailyChargesOnLegitimateRest } from "@/lib/rules/armor-dragonshape";
 import { cloneCompanionEquipmentState } from "@/lib/rules/companion-equipment";
 import {isR4PublicScene,startR4PilotFromRun,buildR4GmPilotView,buildR4PlayerPilotView} from "./r4-host-runtime-store";
+import {createMesaMajorCloakContext,isMesaMajorCloakPilotEnabled,verifyMesaMajorCloakCommand} from "./major-cloak-pilot";
 import {cancelR4Runtime} from "@/lib/rules/spells/r4-host-runtime";
 import {authorR4HostFacts,captureR4Origins} from "./r4-host-facts";
 import { resolveSafeMusicSessionPreset } from "@/lib/audio/music-catalog";
@@ -2966,6 +2967,7 @@ export async function readGmSessionSnapshot(
         campaignTitle: camp.title,
         privateNotes: member.role === "gm" ? (camp.privateNotes ?? "") : undefined,
         r4PlayerPilot,r4GmPilot,hideWardPilot,enlargeSelfPilot,
+        majorCloakPilotAvailable:isMesaMajorCloakPilotEnabled(),
         sessionId: sess.id,
         phase: sess.phase,
         revision: sess.revision,
@@ -4158,6 +4160,19 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
           },
         });
         const runId = randomUUID();
+        if (cmd.majorCloakPilot) {
+          if (!isMesaMajorCloakPilotEnabled()) throw new GmCampaignError("Piloto do manto indisponível.",403);
+          const priorRuns=await tx.select({id:gmEncounterRun.id,status:gmEncounterRun.status,data:gmEncounterRun.data})
+            .from(gmEncounterRun).where(and(eq(gmEncounterRun.campaignId,campaignId),
+              sql`${gmEncounterRun.data}->'combat'->'roundItemContext' is not null`));
+          try {
+            const context=createMesaMajorCloakContext({campaignId,runId,combat:runData.combat,priorRuns});
+            if (!context) throw new Error("Nenhuma instância de manto elegível no grupo.");
+            runData.combat.roundItemContext=context;
+          } catch (error) {
+            throw new GmCampaignError(error instanceof Error?error.message:"Reserva do manto indisponível.",409);
+          }
+        }
         const r4Origins=captureR4Origins(runData,heroes,{campaignId,sessionId,runId,revision:sess.revision+1});
         if(r4Origins.length)runData.r4CapturedOrigins=r4Origins;
         const enlargeOrigins=captureArcaneEnlargeSelfOrigins(runData,effectiveHeroes,{campaignId,sessionId,runId,revision:sess.revision+1});
@@ -4663,6 +4678,11 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
           }
         }
 
+        const majorCloakMesaOwner = action.type==="major-cloak-command"
+          ? verifyMesaMajorCloakCommand({combat:run.combat,campaignId,runId:activeRunRow.id,action,
+            requesterId:userId,requesterIsGm:isGm}) : null;
+        if(action.type==="major-cloak-command"&&(!majorCloakMesaOwner||usedPeerLease||authz?.mode!=="owner"))
+          throw new GmCampaignError("Manto exige comando do próprio dono neste encontro.",403);
         const prevRound = run.combat.round;
         const prevTurnIndex = run.combat.turnIndex;
         const wasPendingAoo = Boolean(run.combat.pendingAoo);
@@ -4674,7 +4694,9 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
             vision: run.vision,
             enforcePerceptionValidation: !isGm,
             partyBuilds: (await loadHeroesWithMembers(tx, campaignId)).map((hero) => ({ ...hero.build, id: hero.heroId })),
-            applyOpts: combatApplyOpts(run, { allowGmArbitrationOnPc: explicitGmPcMentalAuth }),
+            applyOpts: {...combatApplyOpts(run, { allowGmArbitrationOnPc: explicitGmPcMentalAuth }),
+              ...(majorCloakMesaOwner?{majorCloakMesaOwner}:{}),
+            },
           });
           run.combat = applied.combat;
           if (
@@ -4793,7 +4815,8 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
 
         const newLogs = syncedRun.combat.log.slice(prevLogLen);
         const lastLog = newLogs[newLogs.length - 1];
-        const summaryLine = lastLog?.message;
+        const summaryLine = lastLog?.tag==="major-cloak-command"
+          ? lastLog.message.replace(/ \(restam \d+ rodadas de uso diario\)\./,".") : lastLog?.message;
         if (summaryLine) {
           const tempGmLease =
             authz?.authorized && authz.mode === "pc_lease_gm_manual" ? authz.lease : null;

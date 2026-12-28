@@ -10,6 +10,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArenaBoard3D, type ArenaBoardHandle } from "@/components/ArenaBoard3D";
 import { ActionBar } from "@/components/arena/ActionBar";
+import {MajorCloakControl} from "@/components/arena/MajorCloakControl";
+import {projectMajorCloakOwnerView} from "@/lib/rules/equipment-property-runtime/major-cloak-runtime";
 import { useScopedFallImpactPreview } from "@/components/arena/useScopedFallImpactPreview";
 import { AooPrompt } from "@/components/arena/AooPrompt";
 import { InteractiveRollPrompt } from "@/components/arena/InteractiveRollPrompt";
@@ -1843,12 +1845,19 @@ function SessionTableLive({
     );
   }, [activeActor, isGmUi, snapshot.you]);
 
+  const ownerMajorCloakView=encounter&&activeActor?projectMajorCloakOwnerView(encounter.combat,activeActor):null;
+  const ownerMajorCloak=Boolean(!isGmUi&&ownCombatTurn&&activeActor&&activeActor.ownerId===snapshot.you&&
+    ownerMajorCloakView&&ownerMajorCloakView.remaining!==null);
   const actionBarExtraSlot =
+    ownerMajorCloak ||
     (ownCombatTurn && activeActor?.companionMeta && encounter) ||
     (ownCombatTurn && eligibleArtifactPowers.length > 0 && activeActor) ||
     (isGmUi && activeActorLease && (ownCombatTurn || activeActorLease.controller === "copilot")) ||
     (!isGmUi && myActiveLease) ? (
       <>
+        {ownerMajorCloak&&encounter&&activeActor&&<MajorCloakControl combat={encounter.combat} actor={activeActor}
+          legal={legalActions} disabled={busy||paused||presentation.presenting}
+          onAction={action=>sendCombatAction({...action,roundItemEncounterId:encounter.combat.roundItemContext?.encounterId})}/>}
         {ownCombatTurn && activeActor?.companionMeta && encounter && (
           <button
             type="button"

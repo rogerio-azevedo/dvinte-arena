@@ -95,6 +95,19 @@ export function hasActiveMajorCloak(state:ClockState,actor:Combatant):boolean{
     s.ledger.chargedRoundIds.includes(s.evidence.roundId)&&actor.hp>-10&&!actor.conditions.includes("dead"));
 }
 
+/** Project only a real owner's equipped receipts; never a delegated actor. */
+export function projectMajorCloakContextForOwner(combat: CombatState, viewerId: string | null): RoundItemCombatContext | undefined {
+  const context = combat.roundItemContext;
+  if (!context || !viewerId) return;
+  const owners = new Set((combat.combatants ?? []).filter(c => c.ownerId === viewerId)
+    .flatMap(c => (getCombatantEquipmentProfile(c)?.items ?? [])
+      .filter(i => i.slot === "shoulders" && i.roundItemEvidence === "cloak-of-displacement-major")
+      .map(i => i.instanceId).filter(Boolean)));
+  const ledgers = Object.fromEntries(Object.entries(context.ledgers).filter(([id]) => owners.has(id)));
+  if (!Object.keys(ledgers).length) return;
+  return { ...context, ledgers: structuredClone(ledgers) };
+}
+
 /** Owner-only display candidate; caller must never submit the projected
  * instance as a command unless its exact legal action is present. */
 export function projectMajorCloakOwnerView(state:ClockState,actor:Combatant):
