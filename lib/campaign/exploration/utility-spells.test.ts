@@ -1127,6 +1127,29 @@ describe("Detectar Veneno: piloto de suprimentos Story",()=>{
     expect(JSON.stringify(projectCoopStateForPlayer(after,peer.ownerId!))).not.toContain(water);
     expect(after.party[0]!.inventoryInstances).toEqual(cleric.inventoryInstances);
   });
+  test("co-op: escolhas privadas positiva/negativa são indistinguíveis para o outro jogador, inclusive chaves do ledger",()=>{
+    const {save,cleric,peer}=fixture();
+    cleric.inventoryInstances=["synthetic-poisoned-private","synthetic-clean-private"].map(instanceId=>({instanceId,itemId:"waterskin",quantity:1,identified:true,origin:"starting" as const,rulesVersion:"srd-3.5-v1" as const}));
+    const positive=`own-supply:${cleric.id}:synthetic-poisoned-private`,negative=`own-supply:${cleric.id}:synthetic-clean-private`;
+    const withPoison=recordAuthoritativeOwnSupplyContamination(save,{heroId:cleric.id,targetId:positive,contaminations:["poisoned"]},NOW);
+    const marked=recordAuthoritativeOwnSupplyContamination(withPoison,{heroId:cleric.id,targetId:negative,contaminations:[]},NOW);
+    const preparedEntryId=prepare(marked,cleric.id);
+    const castTarget=(targetId:string)=>transition(marked,cleric.ownerId!,true,{type:"utility-detect-poison",preparedEntryId,targetId},NOW);
+    const a=castTarget(positive),b=castTarget(negative);
+    const viewA=projectCoopStateForPlayer(a,peer.ownerId!),viewB=projectCoopStateForPlayer(b,peer.ownerId!);
+    expect(viewA).toEqual(viewB);
+    for(const after of [a,b]){
+      const ledger=JSON.stringify(after.journeyResources);
+      expect(ledger).not.toContain(positive);expect(ledger).not.toContain(negative);expect(ledger).not.toContain("r1v2[");
+      expect(after.journeyResources?.ledger.some(e=>e.key.startsWith("r1-util:dp-cast:"))).toBe(true);
+      expect(after.partyVitals?.[cleric.id]?.spentPreparedEntryIds).toEqual([preparedEntryId]);
+      expect(after.journeyClock?.elapsedSeconds).toBe(6);
+    }
+    const ownerA=JSON.stringify(projectCoopStateForPlayer(a,cleric.ownerId!)),ownerB=JSON.stringify(projectCoopStateForPlayer(b,cleric.ownerId!));
+    expect(ownerA).toContain(positive);expect(ownerA).toContain("Presença de veneno");
+    expect(ownerB).toContain(negative);expect(ownerB).toContain("Nenhum veneno detectado");
+    expect(JSON.stringify(viewA)).not.toContain(positive);expect(JSON.stringify(viewB)).not.toContain(negative);
+  });
   test("metadado desconhecido não prova ausência, nenhum gasto; IDs alheios e preparo errado recusados",()=>{
     const {save,cleric,peer}=fixture(),entry=prepare(save,cleric.id);
     const manual=castExplorationDetectPoison(save,{heroId:cleric.id,preparedEntryId:entry,targetId:"aqueduct-unmodeled-barrel"},NOW);

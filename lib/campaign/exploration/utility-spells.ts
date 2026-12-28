@@ -1944,7 +1944,11 @@ export function castExplorationDetectPoison(
   const facts=ownFactVerified?ownFact!.contaminations:sceneFactVerified?supply.contaminations:undefined;
   const poisonPresent=knownCleanScene?false:facts?.includes("poisoned")?true:facts?.length===0?false:undefined;
   const castId=`cast:dp:${hero.id}:${utility.actionSeq+1}`;
-  const commandKey=buildR1IdempotencyKey(["dp-cast",hero.id,cmd.preparedEntryId,cmd.targetId,save.revision]);
+  // The journey ledger and its settled keys are mirrored to every player. Use
+  // only authoritative transaction coordinates, never the private target or
+  // raw preparation/command payload. Revision + monotonic sequence distinguish
+  // accepted transitions; exact prepared-entry spending rejects a repeated cast.
+  const commandKey=`dp-cast:${save.revision}:${utility.actionSeq+1}`;
   const proposal=dispatchR1UtilityProposal({kind:"detect-poison:resolve",input:{
     commandId:commandKey,castId,contextVersion:save.revision,hostRevision,caster:cc,clock,
     target:createServerAuthorizedPoisonTarget({targetId:supply.targetId,labelPt:supply.labelPt,targetKind:"object",accessScope:"authorized-target",
