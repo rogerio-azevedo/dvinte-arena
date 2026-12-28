@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchCompanionEquipmentBundle,
   runCompanionEquipmentClientAction,
@@ -144,16 +144,25 @@ export function CompanionSheetDrawer({
   } | null>(null);
   const [previewBackpackId, setPreviewBackpackId] = useState<string | null>(null);
 
+  const onRefreshBundleRef = useRef(onRefreshBundle);
+  const onCompanionUpdatedRef = useRef(onCompanionUpdated);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onRefreshBundleRef.current = onRefreshBundle;
+    onCompanionUpdatedRef.current = onCompanionUpdated;
+    onCloseRef.current = onClose;
+  }, [onRefreshBundle, onCompanionUpdated, onClose]);
+
   useEffect(() => {
     if (!open || initialBundle) return;
     let cancelled = false;
-    const loader = onRefreshBundle ?? (() => fetchCompanionEquipmentBundle(companion.id));
+    const loader = onRefreshBundleRef.current ?? (() => fetchCompanionEquipmentBundle(companion.id));
     loader()
       .then((data) => {
         if (cancelled) return;
         setLiveBundle(data);
         setError(null);
-        onCompanionUpdated?.(data.companion);
+        onCompanionUpdatedRef.current?.(data.companion);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -166,16 +175,16 @@ export function CompanionSheetDrawer({
     return () => {
       cancelled = true;
     };
-  }, [open, companion.id, initialBundle, onRefreshBundle, onCompanionUpdated]);
+  }, [open, companion.id, initialBundle]);
 
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onCloseRef.current();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
+  }, [open]);
 
   const activeView = bundle?.companion ?? companion;
   const effects = bundle?.effects ?? activeView.equipmentEffects;

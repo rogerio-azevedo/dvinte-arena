@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   EMPTY_CHARACTERS,
@@ -46,6 +46,13 @@ export function CharacterSheetPage({ id }: { id: string }) {
   const activeCompanion =
     ownerCompanions.find((c) => c.status === "active") ?? ownerCompanions[0] ?? null;
 
+  const handleCompanionUpdated = useCallback((next: ProjectedCompanionView) => {
+    setCompanions((prev) => prev.map((c) => (c.id === next.id ? next : c)));
+  }, []);
+  const handleOwnerEconomyChanged = useCallback(() => {
+    void refreshCharacters();
+  }, []);
+
   return (
     <main className="mx-auto max-w-6xl px-4 py-8">
       <Link href="/characters" className="text-sm text-[#d4a054]">
@@ -63,12 +70,8 @@ export function CharacterSheetPage({ id }: { id: string }) {
           {activeCompanion && (
             <CompanionPanel
               companion={activeCompanion}
-              onCompanionUpdated={(next) =>
-                setCompanions((prev) => prev.map((c) => (c.id === next.id ? next : c)))
-              }
-              onOwnerEconomyChanged={() => {
-                void refreshCharacters();
-              }}
+              onCompanionUpdated={handleCompanionUpdated}
+              onOwnerEconomyChanged={handleOwnerEconomyChanged}
             />
           )}
         </div>

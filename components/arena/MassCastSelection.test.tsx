@@ -18,7 +18,7 @@ vi.mock("@/lib/client/dice-style",()=>({useMyDiceStyle:()=>({style:null})}));
 afterEach(()=>{cleanup();env.phone=false;});
 const spellId="cure-serious-wounds-mass",now="2026-12-27T12:00:00Z";
 function fixture(conversion=false){
-  const hero={...newHero({userId:"player-a",classId:"cleric",hero:null},13,"cleric-qa",21),name:"Ramza QA",spells:[],grimoire:{preparedSpells:{"cleric:7":[spellId,conversion?"regenerate":spellId]},revision:1},baseScores:{str:10,dex:10,con:18,int:10,wis:24,cha:10}};
+  const hero={...newHero({userId:"player-a",classId:"cleric",hero:null},13,"cleric-qa",21),name:"Ramza QA",alignment:"NB" as const,spells:[],grimoire:{preparedSpells:{"cleric:7":[spellId,conversion?"regenerate":spellId]},revision:1},baseScores:{str:10,dex:10,con:18,int:10,wis:24,cha:10}};
   const fighter={...newHero({userId:"player-b",classId:"fighter",hero:null},13,"fighter-qa",22),name:"Gunther QA"};
   const c=combatantFromBuild(hero,{x:3,y:3}),f=combatantFromBuild(fighter,{x:5,y:3});
   const foe=makeCombatant({id:"foe-qa",name:"Orc QA",team:"monsters",position:{x:12,y:8},hp:100,bab:1,abilities:{str:10,dex:10,con:10,int:10,wis:10,cha:10},attacks:[]});

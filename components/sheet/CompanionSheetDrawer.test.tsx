@@ -234,4 +234,27 @@ describe("Fatia C — CompanionPanel + CompanionSheetDrawer (Ficha do Dino, Loja
     const buyBtn = screen.getByRole("button", { name: /Comprar para Dino Sauro/i }) as HTMLButtonElement;
     expect(buyBtn.disabled).toBe(true);
   });
+
+  test("3. Abrir drawer sem initialEquipmentBundle carrega o bundle exatamente uma vez sem loop infinito", async () => {
+    const owner = makeSummitBuild();
+    const dino = makeDinoRecord();
+    const bundle = makeBundle(owner, dino, true);
+    const refreshBundle = vi.fn(async () => bundle);
+    const onCompanionUpdated = vi.fn();
+
+    render(
+      <CompanionPanel
+        companion={bundle.companion}
+        onRefreshEquipmentBundle={refreshBundle}
+        onCompanionUpdated={onCompanionUpdated}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("open-companion-sheet"));
+    await waitFor(() => expect(refreshBundle).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onCompanionUpdated).toHaveBeenCalledTimes(1));
+    // Aguarda um ciclo extra de microtasks/timers para provar ausência de refetch em loop
+    await new Promise((r) => setTimeout(r, 50));
+    expect(refreshBundle).toHaveBeenCalledTimes(1);
+  });
 });

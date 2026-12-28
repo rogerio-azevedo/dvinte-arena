@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { CompanionEquipmentActionResponse } from "@/lib/client/companion-equipment";
 import type {
   CompanionEquipmentBundleView,
@@ -41,6 +41,14 @@ export function CompanionPanel({
 }: CompanionPanelProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [liveCompanion, setLiveCompanion] = useState<ProjectedCompanionView | null>(null);
+  const handleCloseDrawer = useCallback(() => setDrawerOpen(false), []);
+  const handleCompanionUpdated = useCallback(
+    (next: ProjectedCompanionView) => {
+      setLiveCompanion(next);
+      onCompanionUpdated?.(next);
+    },
+    [onCompanionUpdated],
+  );
   const view = liveCompanion && liveCompanion.id === companion.id ? liveCompanion : companion;
   const openButtonLabel = view.name.toLowerCase().includes("dino")
     ? "Abrir ficha do Dino"
@@ -181,15 +189,12 @@ export function CompanionPanel({
       {!onOpenSheet && (
         <CompanionSheetDrawer
           open={drawerOpen}
-          onClose={() => setDrawerOpen(false)}
+          onClose={handleCloseDrawer}
           companion={view}
           initialBundle={initialEquipmentBundle}
           onRefreshBundle={onRefreshEquipmentBundle}
           onRunAction={onRunEquipmentAction}
-          onCompanionUpdated={(next) => {
-            setLiveCompanion(next);
-            onCompanionUpdated?.(next);
-          }}
+          onCompanionUpdated={handleCompanionUpdated}
           onOwnerEconomyChanged={onOwnerEconomyChanged}
         />
       )}
