@@ -774,9 +774,14 @@ export function ActionBar({
   const wildShapeActions = transformActions.filter(
     (action) =>
       action.transformationSource !== "polymorph" &&
+      action.transformationSource !== "draconic-polymorph" &&
       action.transformationSource !== ARMOR_DRAGONSHAPE_SOURCE_KIND,
   );
-  const polymorphActions = transformActions.filter((action) => action.transformationSource === "polymorph");
+  const polymorphActions = transformActions.filter(
+    (action) =>
+      action.transformationSource === "polymorph" ||
+      action.transformationSource === "draconic-polymorph",
+  );
   const dragonshapeVariant = actor?.armorDragonshapeInstance
     ? getArmorOfDragonshapeVariant(actor.armorDragonshapeInstance.itemId)
     : null;
@@ -833,19 +838,28 @@ export function ActionBar({
     onFallImpactPreview(impactPreviewKey ? JSON.parse(impactPreviewKey) as FallImpactFootprint : null);
     return () => onFallImpactPreview(null);
   }, [impactPreviewKey, onFallImpactPreview]);
-  const polymorphFormsByLevel = new Map<number, ReturnType<typeof listEligibleTransformationForms>>();
+  const polymorphFormsByKey = new Map<string, ReturnType<typeof listEligibleTransformationForms>>();
   const polymorphOptions = actor ? polymorphActions.flatMap((action) => {
+    const sourceKind = action.transformationSource === "draconic-polymorph" ? "draconic-polymorph" : "polymorph";
     const entry = actor.preparedEntries?.find((entry) => entry.entryId === action.preparedEntryId);
     const casterLevel = entry?.viaAnyspell?.casterLevel ?? actor.casterLevel;
-    let forms = polymorphFormsByLevel.get(casterLevel);
+    const cacheKey = `${sourceKind}:${casterLevel}`;
+    let forms = polymorphFormsByKey.get(cacheKey);
     if (!forms) {
-      forms = listEligibleTransformationForms(actor, "polymorph", { casterLevel, limit: 24 });
-      polymorphFormsByLevel.set(casterLevel, forms);
+      forms = listEligibleTransformationForms(actor, sourceKind, { casterLevel, limit: 24 });
+      polymorphFormsByKey.set(cacheKey, forms);
     }
     const form = forms.find((candidate) => candidate.id === action.formId);
-    return form ? [{ form, action, sourceLabel: entry?.viaAnyspell
-      ? `Anyspell Maior · domínio ${entry.viaAnyspell.domainSlotCircle}º`
-      : "Metamorfose · 4º círculo" }] : [];
+    if (!form) return [];
+    const baseSourceLabel = sourceKind === "draconic-polymorph"
+      ? entry?.viaAnyspell
+        ? `Metamorfose Dracônica · Anyspell Maior · domínio ${entry.viaAnyspell.domainSlotCircle}º · V apenas (sem ASF)`
+        : "Metamorfose Dracônica · 5º círculo · V apenas (sem ASF)"
+      : entry?.viaAnyspell
+        ? `Anyspell Maior · domínio ${entry.viaAnyspell.domainSlotCircle}º`
+        : "Metamorfose · 4º círculo";
+    const sourceLabel = action.defensive ? `${baseSourceLabel} · Defensiva` : baseSourceLabel;
+    return [{ form, action, sourceKind, sourceLabel }];
   }) : [];
   const hasTransformDrawer = Boolean(
     actor &&
@@ -1958,12 +1972,14 @@ export function ActionBar({
                     entry.entryId === spellEntryId && entry.spellId === spell.id &&
                     !entry.viaAnyspell && !entry.preparedMetamagic,
                   )));
-            const legalForSpell = spell.id === "polymorph"
+            const isTransformSpell = spell.id === "polymorph" || spell.id === "draconic-polymorph";
+            const legalForSpell = isTransformSpell
               ? polymorphActions.some((action) =>
-                  spell.preparedEntryId
+                  action.transformationSource === spell.id &&
+                  (spell.preparedEntryId
                     ? action.preparedEntryId === spell.preparedEntryId
                     : !action.preparedEntryId ||
-                      !actor?.preparedEntries?.find((entry) => entry.entryId === action.preparedEntryId)?.viaAnyspell,
+                      !actor?.preparedEntries?.find((entry) => entry.entryId === action.preparedEntryId)?.viaAnyspell),
                 )
               : legal.some(
               (act) =>
@@ -1983,7 +1999,7 @@ export function ActionBar({
                   ? "Ação padrão gasta"
                   : isActorGrappled
                     ? "Bloqueada agarrado"
-                    : spell.id === "polymorph"
+                    : spell.id === "polymorph" || spell.id === "draconic-polymorph"
                       ? "Requer conjuração livre e espaço para forma"
                       : spell.id === "spikes"
                         ? "Exige arma de madeira equipada no toque"
@@ -2048,7 +2064,7 @@ export function ActionBar({
                         : "bg-[#3a2a1c] text-[#f3e6d0] hover:bg-[#4c3826]"
                 }`}
                 onClick={() => {
-                  if (spell.id === "polymorph") {
+                  if (spell.id === "polymorph" || spell.id === "draconic-polymorph") {
                     if (legalForSpell) setDrawer("transform");
                     return;
                   }
@@ -2838,14 +2854,28 @@ export function ActionBar({
       )}
 
       {polymorphOptions.length > 0 && (
-        <div className="space-y-1.5">
-          <div className="px-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#d4a054]">Metamorfose</div>
-          {polymorphOptions.map(({ form, action, sourceLabel }) => (
-            <button key={`${form.id}:${action.preparedEntryId ?? "normal"}`} type="button" disabled={disabled}
+        <div className="space-y-1.5" data-testid="actionbar-polymorph-options">
+          <div className="px-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#d4a054]">
+            {polymorphOptions.some((o) => o.sourceKind === "draconic-polymorph") &&
+            !polymorphOptions.some((o) => o.sourceKind === "polymorph")
+              ? "Metamorfose Dracônica"
+              : "Metamorfose"}
+          </div>
+          {polymorphOptions.map(({ form, action, sourceKind, sourceLabel }) => (
+            <button
+              key={`${sourceKind}:${form.id}:${action.preparedEntryId ?? "normal"}:${action.defensive ? "def" : "std"}`}
+              type="button"
+              data-testid={`transform-option-${sourceKind}-${form.id}`}
+              disabled={disabled}
               className="flex w-full flex-col gap-0.5 rounded-xl border border-[#d4a054]/20 bg-[#231912] px-3 py-2 text-left text-[#f3e6d0] disabled:opacity-45"
-              onClick={() => { onAction(action); setDrawer(null); }}>
-              <span className="font-medium text-sm">{form.name} · {form.hd} DV</span>
-              <span className="text-xs text-[#b9a48a]">{sourceLabel} · ação padrão · dissipável</span>
+              onClick={() => { onAction(action); setDrawer(null); }}
+            >
+              <span className="font-medium text-sm">
+                {form.name} · {form.hd} DV · FOR {form.abilities.str} / DES {form.abilities.dex} / CON {form.abilities.con}
+              </span>
+              <span className="text-xs text-[#b9a48a]">
+                {sourceLabel} · ação padrão · {sourceKind === "draconic-polymorph" ? "pessoal · " : ""}dissipável
+              </span>
             </button>
           ))}
         </div>

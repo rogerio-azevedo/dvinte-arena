@@ -210,8 +210,17 @@ export function effectiveAbilityBreakdown(
     Boolean(tr) && (combatant.warshaperLevel ?? 0) >= 2 && (ability === "str" || ability === "con")
       ? 4
       : 0;
+  const draconicPolymorphBonus =
+    tr?.sourceKind === "draconic-polymorph"
+      ? ability === "str"
+        ? 8
+        : ability === "con"
+          ? 2
+          : 0
+      : 0;
 
-  const coreWithoutGearAndMorphic = combatant.abilities[ability] - activeGearEnh - warshaperMorphic;
+  const coreWithoutGearAndMorphic =
+    combatant.abilities[ability] - activeGearEnh - warshaperMorphic - draconicPolymorphBonus;
 
   if (tr && isPhysical) {
     contributions.push({
@@ -221,6 +230,15 @@ export function effectiveAbilityBreakdown(
       status: "applied",
       reasonPt: `Substitui atributo físico natural (${tr.baseSnapshot.abilities[ability]}).`,
     });
+    if (draconicPolymorphBonus > 0) {
+      contributions.push({
+        label: "Metamorfose Dracônica",
+        value: draconicPolymorphBonus,
+        bonusType: "transformation",
+        status: "applied",
+        reasonPt: "Bônus da magia sobre os atributos médios da forma (+8 FOR e +2 CON).",
+      });
+    }
     if (warshaperMorphic > 0) {
       contributions.push({
         label: "Corpo Mórfico (Metamorfo de Guerra)",

@@ -327,7 +327,7 @@ export const SPELLS: SpellDef[] = [
   ...ENGINE_SPELL_IDS.map((id) => getLegacySpellFromCompendium(id)),
   ...VISION_SPELLS,
   ...FLIGHT_SPELLS,
-  // Metamorfose tem rota especializada (transform), não um cast genérico.
+  // Metamorfose e Metamorfose Dracônica usam rota especializada (transform), não um cast genérico.
   {
     id: "polymorph",
     name: "Metamorfose",
@@ -341,6 +341,21 @@ export const SPELLS: SpellDef[] = [
     classes: ["wizard", "sorcerer"],
     levelsByList: { wizard: 4, sorcerer: 4 },
     components: { verbal: true, somatic: true, material: true },
+  },
+  {
+    id: "draconic-polymorph",
+    name: resolveCompendiumEntry("draconic-polymorph", "spell").namePt,
+    level: 5,
+    school: "transmutation",
+    target: "self",
+    rangeFeet: 0,
+    rangeSpec: { kind: "personal", baseFeet: 0 },
+    support: "reference",
+    description:
+      "Metamorfose pessoal com +8 FOR e +2 CON sobre os atributos médios da forma assumida (DV ≤ próprios/NC e ≤ 20; 1 min/NC; V apenas).",
+    classes: ["wizard", "sorcerer"],
+    levelsByList: { wizard: 5, sorcerer: 5 },
+    components: { verbal: true, somatic: false, material: false },
   },
   ...P1A_SPELLS,
   ...P1B_SPELLS,

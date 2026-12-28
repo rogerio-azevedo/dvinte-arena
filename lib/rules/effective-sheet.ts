@@ -2021,12 +2021,14 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
       const unavailableItems = (trEq?.items ?? []).filter((item) => item.status === "unavailable");
       const meldedItems = (trEq?.items ?? []).filter((item) => item.status === "melded");
       const eqSummaryNote = !tr.equipmentMelds
-        ? "Equipamento compatível preservado."
+        ? meldedItems.length > 0 || unavailableItems.length > 0
+          ? `Equipamento compatível preservado (${meldedItems.length > 0 ? `${meldedItems.length} fundido(s)` : ""}${meldedItems.length > 0 && unavailableItems.length > 0 ? ", " : ""}${unavailableItems.length > 0 ? `${unavailableItems.length} suspenso(s)` : ""}).`
+          : "Equipamento compatível preservado."
         : preservedItems.length > 0
           ? `Equipamento mesclado (${preservedItems.length} preservado(s): ${preservedItems.map((i) => i.namePt).join(", ")}).`
           : "Equipamento mesclado.";
       const eqStackingNotes: string[] = [];
-      if (tr.equipmentMelds) {
+      if (tr.equipmentMelds || meldedItems.length > 0 || unavailableItems.length > 0) {
         if (preservedItems.length > 0) {
           eqStackingNotes.push(
             `Ativos na forma: ${preservedItems
@@ -2046,7 +2048,7 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
           eqStackingNotes.push(
             `Fundidos e inativos: ${meldedItems.map((i) => i.namePt).join(" · ")}.`,
           );
-        } else if (preservedItems.length === 0 && unavailableItems.length === 0) {
+        } else if (tr.equipmentMelds && preservedItems.length === 0 && unavailableItems.length === 0) {
           eqStackingNotes.push(
             "Equipamentos físicos (armadura, escudo, amuletos, cintos) ficam mesclados e inativos nesta forma.",
           );

@@ -246,7 +246,7 @@ export const absentPlayerCombatActionSchema = z
       .optional(),
     vestigeId: z.string().max(80).optional(),
     formId: z.string().max(80).optional(),
-    transformationSource: z.enum(["wild-shape", "polymorph", "alternate-form"]).optional(),
+    transformationSource: z.enum(["wild-shape", "polymorph", "draconic-polymorph", "alternate-form"]).optional(),
     trickId: z.string().max(80).optional(),
     shareWithCompanion: z.boolean().optional(),
     transformationAnchor: positionStrictSchema.optional(),

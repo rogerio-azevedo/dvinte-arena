@@ -120,7 +120,7 @@ const action = z.strictObject({
   accelerated: z.boolean().optional(),
   expectedRevision: revisionToken.optional(),
   formId: token.optional(),
-  transformationSource: z.enum(["wild-shape", "polymorph"]).optional(),
+  transformationSource: z.enum(["wild-shape", "polymorph", "draconic-polymorph"]).optional(),
   transformationAnchor: pos.optional(),
   morphicWeaponKind: z.enum(["bite", "claw", "gore", "slam", "tail", "sting"]).optional(),
   trickId: token.optional(),

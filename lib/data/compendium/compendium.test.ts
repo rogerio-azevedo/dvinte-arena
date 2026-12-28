@@ -224,7 +224,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       }
     }
 
-    expect(SPELLS).toHaveLength(162);
+    expect(SPELLS).toHaveLength(163);
     const runtimeExtendedSpellIds = new Set([
       "light",
       "darkvision",
@@ -234,8 +234,9 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       "fly",
       "feather-fall",
       "antimagic-field",
-      // Metamorfose usa a rota especializada de transformação, não o cast genérico.
+      // Metamorfose e Metamorfose Dracônica usam a rota especializada de transformação, não o cast genérico.
       "polymorph",
+      "draconic-polymorph",
       // Lote P1A (14 magias Ramza & Summit): executáveis no motor, mantidas honestamente como `reference` no catálogo até homologação integral.
       "magic-weapon",
       "magic-weapon-greater",
@@ -847,7 +848,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
   test("auditoria automatizada reflete os saneamentos da Fase 1C", () => {
     const audit = runPhase0Audit(SRD_CACHE_DIR);
     expect(audit.currentInventory.weapons).toBe(11);
-    expect(audit.currentInventory.spells).toBe(162);
+    expect(audit.currentInventory.spells).toBe(163);
     expect(audit.monsters.rawJsonCount).toBe(681);
     expect(audit.monsters.parsedCount).toBe(680);
     expect(audit.monsters.droppedCount).toBe(1);

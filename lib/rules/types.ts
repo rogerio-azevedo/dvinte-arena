@@ -658,6 +658,7 @@ export interface CombatZone {
 export type TransformationSourceKind =
   | "wild-shape"
   | "polymorph"
+  | "draconic-polymorph"
   | "gm-adjudicated"
   | "armor-dragonshape";
 

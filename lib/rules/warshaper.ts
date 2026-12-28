@@ -157,7 +157,7 @@ export function canUseMorphicHealingFullRound(
 /** Metamorfo de Guerra Nv 5 — Multiforme: troca de forma dentro da mesma ativação sem novo uso nem cura extra. */
 export function canUseMultimorph(
   actor: Pick<Combatant, "warshaperLevel" | "activeTransformation" | "companionMeta" | "dragonshapePolicy">,
-  sourceKind: "wild-shape" | "polymorph" | "gm-adjudicated" | "armor-dragonshape",
+  sourceKind: "wild-shape" | "polymorph" | "draconic-polymorph" | "gm-adjudicated" | "armor-dragonshape",
 ): boolean {
   if (!isWarshaperTransformed(actor, 5) || actor.activeTransformation?.sourceKind !== sourceKind) {
     return false;

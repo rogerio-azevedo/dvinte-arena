@@ -33,7 +33,7 @@ export const FLIGHT_RUNTIME_SPELL_IDS = [
   "antimagic-field",
 ] as const;
 
-export const TRANSFORM_RUNTIME_SPELL_IDS = ["polymorph"] as const;
+export const TRANSFORM_RUNTIME_SPELL_IDS = ["polymorph", "draconic-polymorph"] as const;
 
 /**
  * Registros com rota no motor atualmente mantidos honestamente como `reference` no compêndio:
@@ -66,6 +66,7 @@ export const RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
   "vigorous-circle",
   "regenerate",
   "find-traps",
+  "draconic-polymorph",
 ] as const;
 
 export const PARTIAL_CATALOG_SPELL_IDS = [
@@ -231,7 +232,7 @@ export const P0_ALL_RUNTIME_SPELL_IDS: readonly string[] = [
       !P7_CONTROL_SET.has(id) && id !== "vigorous-circle" && id !== "regenerate" && id !== "find-traps",
   ),
   ...VISION_RUNTIME_SPELL_IDS,
-  ...TRANSFORM_RUNTIME_SPELL_IDS,
+  "polymorph",
 ];
 
 /** Registros runtime com handler (124 = 75 P0 + 14 P1A + 14 P1B + 17 P2 + 4 R2-B), incluindo 5 bloqueados por componentes/XP obrigatórios. */

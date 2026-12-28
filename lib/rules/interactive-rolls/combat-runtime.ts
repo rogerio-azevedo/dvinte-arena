@@ -1,5 +1,6 @@
 import {reconcileR4Runtime,resolveR4RuntimePhase,afterR4RuntimePhase,type R4RuntimeHostContext} from "@/lib/rules/spells/r4-host-runtime";
 import { hasAntimagicSuppressionAt } from "@/lib/rules/flight";
+import { makeCasterAnchoredConditionEffect } from "@/lib/rules/condition-clock";
 import { abilityModifier } from "@/lib/rules/character";
 import {
   SAVE_LABEL,
@@ -1962,19 +1963,53 @@ function resolveSinglePendingRoll(
           const durationRounds = cont.onFailDurationDice
             ? Math.max(1, rollDice(rng, cont.onFailDurationDice).total)
             : null;
-          applyActiveEffect(target, {
-            id: `eff-${cont.abilityId}-${state.round}-${state.log.length}`,
-            effectSpecId: cont.abilityId,
-            rulesVersion: cont.rulesVersion,
-            sourceActorId: cont.casterId,
-            appliedRound: state.round,
-            durationRounds,
-            remainingRounds: durationRounds,
-            conditions: [cont.onFailCondition],
-            dc: cont.dc,
-            label: cont.abilityName,
-          });
-          const condName = cont.onFailCondition === "paralyzed" ? "paralisado" : cont.onFailCondition;
+          if (cont.onFailCondition === "dazed" && durationRounds === 1) {
+            const baseDazeEffect = {
+              id: `eff-${cont.abilityId}-${state.round}-${state.log.length}`,
+              effectSpecId: cont.abilityId,
+              rulesVersion: cont.rulesVersion,
+              sourceActorId: cont.casterId,
+              appliedRound: state.round,
+              durationKind: "rounds" as const,
+              durationRounds: 1,
+              remainingRounds: 1,
+              durationSeconds: 6,
+              remainingSeconds: 6,
+              conditions: ["dazed" as const],
+              dc: cont.dc,
+              label: cont.abilityName,
+            };
+            const anchored = makeCasterAnchoredConditionEffect(
+              state,
+              target.id,
+              baseDazeEffect,
+              `onhit:${cont.abilityId}:${req.id}`,
+            );
+            if (anchored) {
+              applyActiveEffect(target, anchored);
+            } else {
+              addCondition(target, "dazed");
+            }
+          } else {
+            applyActiveEffect(target, {
+              id: `eff-${cont.abilityId}-${state.round}-${state.log.length}`,
+              effectSpecId: cont.abilityId,
+              rulesVersion: cont.rulesVersion,
+              sourceActorId: cont.casterId,
+              appliedRound: state.round,
+              durationRounds,
+              remainingRounds: durationRounds,
+              conditions: [cont.onFailCondition],
+              dc: cont.dc,
+              label: cont.abilityName,
+            });
+          }
+          const condName =
+            cont.onFailCondition === "dazed"
+              ? "pasmo"
+              : cont.onFailCondition === "paralyzed"
+                ? "paralisado"
+                : cont.onFailCondition;
           const durText =
             durationRounds !== null
               ? ` por ${durationRounds} rodada${durationRounds > 1 ? "s" : ""}`

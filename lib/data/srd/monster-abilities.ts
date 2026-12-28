@@ -1823,6 +1823,24 @@ const OVERLAYS: readonly CuratedMonsterOverlay[] = [
       },
     ],
   },
+  {
+    canonicalId: "war-troll",
+    tacticalProfile: "brute",
+    catalogBadges: [
+      {
+        id: "war-troll-dazing-blow",
+        label: "Golpe Pasmante (Ext, Fort CON-based, pasmo 1 rod.)",
+        status: "executable",
+        detail: "MM III p. 181: arma corpo a corpo ou garra; mordida não dispara; imune a construtos/mortos-vivos.",
+      },
+      {
+        id: "war-troll-regeneration",
+        label: "Regeneração 9 (ácido) / RD 5 / RM 20 (ficha de monstro)",
+        status: "pending",
+        detail: "Qualidades especiais da criatura base (não concedidas por Metamorfose/Dracônica); regeneração pendente no monstro avulso.",
+      },
+    ],
+  },
 ];
 
 const ALL_OVERLAYS: readonly CuratedMonsterOverlay[] = [

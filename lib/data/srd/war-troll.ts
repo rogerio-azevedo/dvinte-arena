@@ -46,8 +46,27 @@ export const WAR_TROLL: MonsterDef = {
   armorClassText: "31 (-1 size, +3 Dex, +14 natural, +5 armor), touch 12, flat-footed 28",
   reachText: "10 ft.",
   fullAttackText: "Greatsword +23/+18/+13 (2d8+15) and bite +19 (1d6+5), or 2 claws +21 (1d8+10) and bite +19 (1d6+5)",
-  specialAttacksText: "Golpe pasmante (Ext): arma ou garra, Fort CD 25, pasmo por 1 rodada; automação pendente.",
+  specialAttacksText: "Golpe pasmante (Ext): arma corpo a corpo ou garra, Fort CD 25 (baseada em CON), pasmo por 1 rodada.",
   specialQualitiesText: "RD 5/adamantina, visão no escuro 90 ft., visão na penumbra, regeneração 9 (ácido), RM 20; não concedidas pela Metamorfose.",
+  abilitiesSpec: [
+    {
+      id: "war-troll-dazing-blow",
+      name: "Golpe Pasmante (Ext)",
+      action: "passive",
+      trigger: "on-hit",
+      attackIds: ["claw-left", "claw-right"],
+      effect: {
+        kind: "save-effect",
+        save: "fort",
+        saveDc: 25,
+        onFail: {
+          condition: "dazed",
+          durationDice: "1",
+          immuneCreatureTypes: ["undead", "construct"],
+        },
+      },
+    },
+  ],
 };
 
 export const WAR_TROLL_FORM_AUDIT: TransformationFormInventoryEntry = {
@@ -60,13 +79,12 @@ export const WAR_TROLL_FORM_AUDIT: TransformationFormInventoryEntry = {
     {
       id: "war-troll-dazing-blow", namePt: "Golpe pasmante (Ext)",
       origin: "ex-special-attack", mechanicKind: "dazing-blow",
-      triggerPt: "Acerto com arma ou garra; Fortitude nega; pasmo por uma rodada.",
+      triggerPt: "Acerto com arma corpo a corpo empunhada ou garra; Fortitude nega; pasmo por 1 rodada.",
       allowedAttackIds: ["claw-left", "claw-right"],
-      limitsPt: "Mordida não dispara. Forma usa armas próprias, não as da ficha do monstro.",
+      limitsPt: "Mordida e ataques à distância não disparam. Forma usa armas próprias do personagem, não as da ficha do monstro.",
       scalingFormula: "fort-hd-con", scalingFormulaPt: "10 + metade dos DV do ator (arredondada para baixo) + mod CON efetivo.",
       grantedByWildShape: false, grantedByPolymorph: true,
-      runtimeStatus: "data-supported-pending-phase-b", sourceRef: SOURCE, sourceAvailableLocally: true,
-      gapNotePt: "Sem spec de execução: exige regra tipada, salvamento interativo e suporte a arma empunhada; não simular atordoamento.",
+      runtimeStatus: "executable-confirmed", sourceRef: SOURCE, sourceAvailableLocally: true,
     },
     ...[
       ["dr", "RD 5/adamantina", "damage-reduction"],

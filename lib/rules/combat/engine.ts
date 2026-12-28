@@ -1,7 +1,7 @@
 import {isFleshrakerMm3Actor,canUseFleshrakerSecondary,recordFleshrakerSecondaryAttempt,selectFleshrakerSteps,hasFleshrakerLeapingPounce,fleshrakerChargeRake,hasFleshrakerPostChargeTripWitness,FLESHRAKER_POUNCE_ID} from "./fleshraker";
 import {startR4RuntimeAfterDebit,type R4RuntimeHostContext} from "../spells/r4-host-runtime";
 import {isApprovedR4PreflightForState,type R4Preflight} from "../spells/r4-host-preflight";
-import {activateCarriedConditionClocks,advanceConditionClocks,hasAnchoredCondition} from "../condition-clock";
+import {activateCarriedConditionClocks,advanceConditionClocks,hasAnchoredCondition,makeCasterAnchoredConditionEffect} from "../condition-clock";
 import { effectiveSpellCasterLevel } from "./spell-cast-metrics";
 import { getWildShapeEquipmentState } from "../wild-shape-equipment";
 import {
@@ -2976,7 +2976,11 @@ function nextHoldId(state: CombatState): string {
 }
 
 function usesVersionedTransformedAbilities(state: CombatState, actor: Combatant): boolean {
-  return state.transformationAbilityVersion === "srd-ex-trigger-v1" &&
+  return (
+    state.transformationAbilityVersion === "srd-ex-trigger-v1" ||
+    actor.activeTransformation?.formId === "war-troll" ||
+    actor.activeTransformation?.sourceKind === "draconic-polymorph"
+  ) &&
     actor.activeTransformation?.extraordinaryAbilityVersion === "srd-ex-trigger-v1" &&
     !actor.companionMeta;
 }
@@ -3321,8 +3325,9 @@ function tryPostHitSaveEffect(
       spec.effect.kind === "save-effect" &&
       (!spec.attackIds || spec.attackIds.includes(attack.id)),
   );
-  for (const spec of specs) {
+  for (const rawSpec of specs) {
     if (target.hp <= 0 || isOutOfFight(target)) break;
+    const spec = effectiveTransformedTriggerSpec(state, attacker, rawSpec);
     const save = spec.effect.save;
     const dc = spec.effect.saveDc;
     if (!save || typeof dc !== "number") continue;
@@ -3442,20 +3447,53 @@ function tryPostHitSaveEffect(
         if (onFail.durationDice) {
           durationRounds = Math.max(1, rollDice(rng, onFail.durationDice).total);
         }
-        applyActiveEffect(target, {
-          id: `eff-${spec.id}-${state.round}-${state.log.length}`,
-          effectSpecId: spec.id,
-          rulesVersion: effectiveRulesVersion(state),
-          sourceActorId: attacker.id,
-          appliedRound: state.round,
-          durationRounds,
-          remainingRounds: durationRounds,
-          conditions: [onFail.condition],
-          dc,
-          label: spec.name,
-        });
+        if (onFail.condition === "dazed" && durationRounds === 1) {
+          const baseDazeEffect: ActiveEffect = {
+            id: `eff-${spec.id}-${state.round}-${state.log.length}`,
+            effectSpecId: spec.id,
+            rulesVersion: effectiveRulesVersion(state),
+            sourceActorId: attacker.id,
+            appliedRound: state.round,
+            durationKind: "rounds",
+            durationRounds: 1,
+            remainingRounds: 1,
+            durationSeconds: 6,
+            remainingSeconds: 6,
+            conditions: ["dazed"],
+            dc,
+            label: spec.name,
+          };
+          const anchored = makeCasterAnchoredConditionEffect(
+            state,
+            target.id,
+            baseDazeEffect,
+            `onhit:${spec.id}:${state.round}:${state.log.length}`,
+          );
+          if (anchored) {
+            applyActiveEffect(target, anchored);
+          } else {
+            addCondition(target, "dazed");
+          }
+        } else {
+          applyActiveEffect(target, {
+            id: `eff-${spec.id}-${state.round}-${state.log.length}`,
+            effectSpecId: spec.id,
+            rulesVersion: effectiveRulesVersion(state),
+            sourceActorId: attacker.id,
+            appliedRound: state.round,
+            durationRounds,
+            remainingRounds: durationRounds,
+            conditions: [onFail.condition],
+            dc,
+            label: spec.name,
+          });
+        }
         const condName =
-          onFail.condition === "paralyzed" ? "paralisado" : onFail.condition;
+          onFail.condition === "dazed"
+            ? "pasmo"
+            : onFail.condition === "paralyzed"
+              ? "paralisado"
+              : onFail.condition;
         const durText =
           durationRounds !== null
             ? ` por ${durationRounds} rodada${durationRounds > 1 ? "s" : ""}`
@@ -6328,35 +6366,95 @@ function spellTargetEligibilityError(
   return null;
 }
 
-function hasPolymorphSpellAvailable(actor: Combatant, preparedEntryId?: string): boolean {
-  if (preparedEntryId) return Boolean(resolvePreparedEntryForCast(actor, "polymorph", preparedEntryId));
+type PolymorphTransformSpellId = "polymorph" | "draconic-polymorph";
+
+function isValidDraconicPolymorphPreparedEntry(entry: CombatPreparedSpellEntry): boolean {
+  if (
+    entry.spent ||
+    entry.preparedMetamagic ||
+    canonicalizeSpellId(entry.spellId) !== "draconic-polymorph" ||
+    !entry.executable
+  ) {
+    return false;
+  }
+  if (entry.viaAnyspell) {
+    const meta = entry.viaAnyspell;
+    return (
+      entry.circle === 6 &&
+      entry.progressionId === "cleric" &&
+      Boolean(entry.domainRestricted) &&
+      entry.entryId === "prep:cleric:6:dom:anyspell-greater" &&
+      meta.entryId === entry.entryId &&
+      meta.progressionId === entry.progressionId &&
+      meta.anyspellSpellId === "anyspell-greater" &&
+      meta.domainSlotCircle === 6 &&
+      meta.arcaneSpellId === "draconic-polymorph" &&
+      meta.arcaneCircle === 5 &&
+      (meta.arcaneListId === "wizard" || meta.arcaneListId === "sorcerer") &&
+      meta.isArcane === true &&
+      meta.dmmEligible === false &&
+      meta.hasSomaticComponent === false
+    );
+  }
+  return entry.circle >= 5 && (entry.progressionId === "wizard" || entry.progressionId === "sorcerer");
+}
+
+function resolveTransformPreparedEntry(
+  actor: Combatant,
+  spellId: PolymorphTransformSpellId,
+  preparedEntryId?: string,
+): CombatPreparedSpellEntry | undefined {
+  const entry = resolvePreparedEntryForCast(actor, spellId, preparedEntryId);
+  if (!entry) return undefined;
+  if (spellId === "draconic-polymorph" && !isValidDraconicPolymorphPreparedEntry(entry)) {
+    return undefined;
+  }
+  return entry;
+}
+
+function hasPolymorphSpellAvailable(
+  actor: Combatant,
+  preparedEntryId?: string,
+  spellId: PolymorphTransformSpellId = "polymorph",
+): boolean {
+  const minCircle = spellId === "draconic-polymorph" ? 5 : 4;
+  if (preparedEntryId) return Boolean(resolveTransformPreparedEntry(actor, spellId, preparedEntryId));
   if (hasAuthoritativePreparedEntries(actor)) {
     return Boolean(
       actor.preparedEntries!.some(
         (entry) =>
-          canonicalizeSpellId(entry.spellId) === "polymorph" &&
+          canonicalizeSpellId(entry.spellId) === spellId &&
           !entry.viaAnyspell &&
           !entry.preparedMetamagic &&
           entry.executable &&
-          !entry.spent,
+          !entry.spent &&
+          (spellId !== "draconic-polymorph" || isValidDraconicPolymorphPreparedEntry(entry)),
       ),
     );
   }
   if (actor.spellcasting === "spontaneous") {
     return (
-      actor.spells.some((entry) => canonicalizeSpellId(entry.id) === "polymorph") &&
-      actor.spellSlots.some((slot) => slot.level >= 4 && slot.remaining > 0)
+      actor.spells.some((entry) => canonicalizeSpellId(entry.id) === spellId) &&
+      actor.spellSlots.some((slot) => slot.level >= minCircle && slot.remaining > 0)
     );
   }
-  return actor.spells.some((entry) => canonicalizeSpellId(entry.id) === "polymorph" && entry.remaining > 0);
+  return actor.spells.some((entry) => canonicalizeSpellId(entry.id) === spellId && entry.remaining > 0);
 }
 
-function spendPolymorphSpell(actor: Combatant, preparedEntryId?: string): boolean {
-  if (preparedEntryId) return spendSpell(actor, "polymorph", preparedEntryId);
+function spendPolymorphSpell(
+  actor: Combatant,
+  preparedEntryId?: string,
+  spellId: PolymorphTransformSpellId = "polymorph",
+): boolean {
+  const minCircle = spellId === "draconic-polymorph" ? 5 : 4;
+  if (preparedEntryId) {
+    if (!resolveTransformPreparedEntry(actor, spellId, preparedEntryId)) return false;
+    return spendSpell(actor, spellId, preparedEntryId);
+  }
   if (actor.spellcasting === "spontaneous") {
-    if (!actor.spells.some((entry) => canonicalizeSpellId(entry.id) === "polymorph")) return false;
+    if (!actor.spells.some((entry) => canonicalizeSpellId(entry.id) === spellId)) return false;
     const slot = actor.spellSlots
-      .filter((entry) => entry.level >= 4 && entry.remaining > 0)
+      .filter((entry) => entry.level >= minCircle && entry.remaining > 0)
       .sort((a, b) => a.level - b.level)[0];
     if (!slot) return false;
     slot.remaining -= 1;
@@ -6365,19 +6463,20 @@ function spendPolymorphSpell(actor: Combatant, preparedEntryId?: string): boolea
   if (hasAuthoritativePreparedEntries(actor)) {
     const prep = actor.preparedEntries!.find(
       (p) =>
-        canonicalizeSpellId(p.spellId) === "polymorph" &&
+        canonicalizeSpellId(p.spellId) === spellId &&
         !p.viaAnyspell &&
         !p.preparedMetamagic &&
         p.executable &&
-        !p.spent,
+        !p.spent &&
+        (spellId !== "draconic-polymorph" || isValidDraconicPolymorphPreparedEntry(p)),
     );
     if (!prep) return false;
     prep.spent = true;
-    const legacy = actor.spells.find((e) => canonicalizeSpellId(e.id) === "polymorph" && e.remaining > 0);
+    const legacy = actor.spells.find((e) => canonicalizeSpellId(e.id) === spellId && e.remaining > 0);
     if (legacy) legacy.remaining -= 1;
     return true;
   }
-  const entry = actor.spells.find((e) => canonicalizeSpellId(e.id) === "polymorph" && e.remaining > 0);
+  const entry = actor.spells.find((e) => canonicalizeSpellId(e.id) === spellId && e.remaining > 0);
   if (!entry) return false;
   entry.remaining -= 1;
   return true;
@@ -7264,7 +7363,7 @@ function resolveSpell(
     });
     return;
   }
-  if (baseSpell.id === "polymorph") throw new Error("Escolha uma forma de Metamorfose na ação Transformar.");
+  if (baseSpell.id === "polymorph" || baseSpell.id === "draconic-polymorph") throw new Error(`Escolha uma forma de ${baseSpell.name} na ação Transformar.`);
   const cureConversion = action.type === "convert-cleric-cure";
   const inflictConversion = action.type === "convert-cleric-inflict";
   const chosenEntry = !opts.skipSpend
@@ -10832,7 +10931,8 @@ export type SwapCost = {
 function findSwapTarget(actor: Combatant, itemId: string | undefined, map?: ArenaMap): SwapTarget | null {
   // Pilot has a fixed, versioned hand/weapon fit. Legacy swap replaces attacks[0]
   // and does not reconcile the snapshot or occupied natural slots; fail closed.
-  if (!itemId || getWildShapeEquipmentState(actor)?.polymorphCaveTrollFit) return null;
+  const activeEqState = getWildShapeEquipmentState(actor);
+  if (!itemId || activeEqState?.polymorphCaveTrollFit || activeEqState?.polymorphTrollGearMask) return null;
   const spare = actor.spareWeapons ?? [];
   const spareIndex = spare.findIndex((weapon) => weapon.itemId === itemId);
   if (spareIndex >= 0) {
@@ -12728,30 +12828,52 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     if (canCastSpellInCurrentForm(actor).allowed) {
       emitAllCastActions(false);
     }
-    if (!disabledOnly && !globallyGrappled && !threatenedByEnemy(state, actor) && canCastSpellInCurrentForm(actor).allowed) {
+    if (!disabledOnly && canCastSpellInCurrentForm(actor).allowed && !visionMagicSuppressedAt(state, actor)) {
       const authoritativePrepared = hasAuthoritativePreparedEntries(actor);
-      const polymorphEntries = (actor.preparedEntries ?? []).filter(
-        (entry) => canonicalizeSpellId(entry.spellId) === "polymorph" && entry.executable && !entry.spent,
-      );
-      const sources = authoritativePrepared
-        ? polymorphEntries.map((entry) => ({
-            entryId: entry.entryId,
-            cl: effectiveCasterLevelForSpell(actor, entry),
-          }))
-        : polymorphEntries.length > 0
-          ? polymorphEntries.map((entry) => ({
+      const threatened = threatenedByEnemy(state, actor);
+      for (const polySpellId of ["polymorph", "draconic-polymorph"] as const) {
+        const spellDef = getSpell(polySpellId);
+        if (isSpellBlockedBySilence(state, actor, spellDef)) continue;
+        if (globallyGrappled && !canCastInGrappleState(state, actor, spellDef).allowed) continue;
+        const polyEntries = (actor.preparedEntries ?? []).filter(
+          (entry) =>
+            canonicalizeSpellId(entry.spellId) === polySpellId &&
+            entry.executable &&
+            !entry.spent &&
+            (polySpellId !== "draconic-polymorph" || isValidDraconicPolymorphPreparedEntry(entry)),
+        );
+        const sources = authoritativePrepared
+          ? polyEntries.map((entry) => ({
               entryId: entry.entryId,
               cl: effectiveCasterLevelForSpell(actor, entry),
             }))
-          : hasPolymorphSpellAvailable(actor)
-            ? [{ entryId: undefined, cl: actor.casterLevel }]
-            : [];
-      for (const source of sources) {
-        const forms = listEligibleTransformationForms(actor, "polymorph", { casterLevel: source.cl, limit: 24 });
-        for (const form of forms) {
-          if (actor.activeTransformation?.formId === form.id || !findValidTransformationAnchor(state, actor, form.size)) continue;
-          actions.push({ type: "transform", actorId: actor.id, formId: form.id,
-            transformationSource: "polymorph", ...(source.entryId ? { preparedEntryId: source.entryId } : {}) });
+          : polyEntries.length > 0
+            ? polyEntries.map((entry) => ({
+                entryId: entry.entryId,
+                cl: effectiveCasterLevelForSpell(actor, entry),
+              }))
+            : hasPolymorphSpellAvailable(actor, undefined, polySpellId)
+              ? [{ entryId: undefined, cl: actor.casterLevel }]
+              : [];
+        if (sources.length === 0) continue;
+        if (threatened && polySpellId === "polymorph") continue;
+        for (const source of sources) {
+          const forms = listEligibleTransformationForms(actor, polySpellId, { casterLevel: source.cl, limit: 24 });
+          for (const form of forms) {
+            if (
+              actor.activeTransformation?.formId === form.id &&
+              actor.activeTransformation?.sourceKind === polySpellId
+            ) continue;
+            if (!findValidTransformationAnchor(state, actor, form.size)) continue;
+            actions.push({
+              type: "transform",
+              actorId: actor.id,
+              formId: form.id,
+              transformationSource: polySpellId,
+              ...(source.entryId ? { preparedEntryId: source.entryId } : {}),
+              ...(threatened ? { defensive: true } : {}),
+            });
+          }
         }
       }
     }
@@ -14507,8 +14629,13 @@ function applyActionImpl(
   }
   if (action.type === "transform") {
     const sourceKind = action.transformationSource ?? "wild-shape";
+    const isSpellTransform = sourceKind === "polymorph" || sourceKind === "draconic-polymorph";
+    const spellTransformId: PolymorphTransformSpellId | null = isSpellTransform ? sourceKind : null;
     if (sourceKind === "gm-adjudicated" && !options.allowGmTransformation) {
       throw new Error("Transformação adjudicada exige autorização explícita do Mestre.");
+    }
+    if (sourceKind === "draconic-polymorph" && action.targetId && action.targetId !== actor.id) {
+      throw new Error("Metamorfose Dracônica tem alvo Pessoal (somente o próprio conjurador).");
     }
     const transformTarget =
       sourceKind === "polymorph" && action.targetId
@@ -14536,27 +14663,59 @@ function applyActionImpl(
       throw new Error("Forma de transformação não informada.");
     }
     const isMultimorphSwap = canUseMultimorph(transformTarget, sourceKind);
-    if (sourceKind === "polymorph" && !isMultimorphSwap) {
-      if (!hasPolymorphSpellAvailable(actor, action.preparedEntryId)) {
-        throw new Error("Metamorfose exige a magia Metamorfose disponível em fonte legítima.");
+    const spellTransformDef = spellTransformId ? getSpell(spellTransformId) : null;
+    if (spellTransformId && !isMultimorphSwap) {
+      if (!hasPolymorphSpellAvailable(actor, action.preparedEntryId, spellTransformId)) {
+        throw new Error(
+          spellTransformId === "draconic-polymorph"
+            ? "Metamorfose Dracônica exige espaço autorizado disponível (ex.: Anyspell Maior Domínio 6º ou preparo C5)."
+            : "Metamorfose exige a magia Metamorfose disponível em fonte legítima.",
+        );
       }
       if (
+        spellTransformId === "polymorph" &&
         transformTarget.id !== actor.id &&
         combatDistanceFeet(next, actor, transformTarget) > 5
       ) {
         throw new Error("Metamorfose exige toque em alvo aliado adjacente (1,5 m).");
       }
     }
-    const selectedPolymorphEntry = sourceKind === "polymorph" && action.preparedEntryId
-      ? resolvePreparedEntryForCast(actor, "polymorph", action.preparedEntryId)
+    const selectedPolymorphEntry = spellTransformId && action.preparedEntryId
+      ? resolveTransformPreparedEntry(actor, spellTransformId, action.preparedEntryId)
       : undefined;
     const viaAnyspellPolymorph = selectedPolymorphEntry?.viaAnyspell;
-    if (sourceKind === "polymorph" && !isMultimorphSwap && (
-      !canCastSpellInCurrentForm(actor).allowed || isGloballyGrappled(next, actor.id) ||
-      threatenedByEnemy(next, actor)
-    )) {
-      throw new Error("Metamorfose requer conjuração livre; afaste-se da ameaça antes de transformar.");
+    let grappleConcentrationDc: number | null = null;
+    if (spellTransformId && spellTransformDef && !isMultimorphSwap) {
+      if (!canCastSpellInCurrentForm(actor).allowed) {
+        throw new Error(`${spellTransformDef.name} requer capacidade de conjurar na forma atual.`);
+      }
+      if (isSpellBlockedBySilence(next, actor, spellTransformDef)) {
+        throw new Error("Silêncio mágico impede conjuração com componente verbal.");
+      }
+      if (visionMagicSuppressedAt(next, actor)) {
+        throw new Error("Campo Antimagia suprime conjuração mágica nesta área.");
+      }
+      if (isGloballyGrappled(next, actor.id)) {
+        const grappleCheck = canCastInGrappleState(next, actor, spellTransformDef);
+        if (!grappleCheck.allowed) {
+          throw new Error(grappleCheck.reason ?? "Conjuração bloqueada enquanto agarrado.");
+        }
+        grappleConcentrationDc = grappleCheck.concentrationDc;
+      }
+      if (threatenedByEnemy(next, actor) && !action.defensive) {
+        throw new Error(
+          spellTransformId === "draconic-polymorph"
+            ? "Metamorfose Dracônica sob ameaça exige afastar-se ou conjurar na defensiva."
+            : "Metamorfose requer conjuração livre; afaste-se da ameaça antes de transformar.",
+        );
+      }
     }
+    const rawSpellTransformCl = isMultimorphSwap
+      ? transformTarget.activeTransformation?.sourceLevel ?? actor.casterLevel
+      : selectedPolymorphEntry
+        ? effectiveCasterLevelForSpell(actor, selectedPolymorphEntry)
+        : actor.casterLevel;
+    const effectiveSpellTransformCl = Math.max(1, rawSpellTransformCl - activeNegativeLevels(actor));
     const transformInput = {
       sourceKind,
       formId: action.formId,
@@ -14565,11 +14724,9 @@ function applyActionImpl(
       ...(action.dragonshapeIdempotencyKey
         ? { dragonshapeIdempotencyKey: action.dragonshapeIdempotencyKey }
         : {}),
-      ...(sourceKind === "polymorph"
+      ...(spellTransformId
         ? {
-            casterLevel: isMultimorphSwap
-              ? transformTarget.activeTransformation?.sourceLevel ?? actor.casterLevel
-              : viaAnyspellPolymorph?.casterLevel ?? actor.casterLevel,
+            casterLevel: effectiveSpellTransformCl,
             casterActorId: isMultimorphSwap
               ? transformTarget.activeTransformation?.casterActorId ?? actor.id
               : actor.id,
@@ -14581,24 +14738,120 @@ function applyActionImpl(
     if (!check.ok) {
       throw new Error(check.error);
     }
-    // A validação da forma precede o gasto. Falha arcana gasta o slot exato e a ação,
-    // mas nunca aplica a transformação, nem consome o pergaminho usado como texto.
-    if (viaAnyspellPolymorph && !isMultimorphSwap) {
-      if (!spendPolymorphSpell(actor, action.preparedEntryId)) throw new Error("Espaço de Metamorfose indisponível.");
-      if (!rollArcaneSpellFailureForAnyspell(next, actor, viaAnyspellPolymorph, "Metamorfose", rng).passed) {
-        clearAttackSequence(actor);
-        spendStandardAction(actor);
-        next.actionLog.push(action);
-        next.rngState = rng.state();
-        return next;
+    // A validação da forma, silêncio, AMF, alvo e espaço precede QUALQUER gasto de slot ou ação.
+    if (spellTransformId && spellTransformDef && !isMultimorphSwap) {
+      const spellCircle = viaAnyspellPolymorph?.arcaneCircle ?? spellTransformDef.level;
+      if (grappleConcentrationDc !== null) {
+        const roll = rollD20(rng);
+        const bonus = concentrationBonus(actor);
+        const total = roll + bonus;
+        log(next, {
+          type: "concentration",
+          actorId: actor.id,
+          dice: [{ sides: 20, value: roll }],
+          bonus,
+          dc: grappleConcentrationDc,
+          total,
+          message:
+            total >= grappleConcentrationDc
+              ? `${actor.name} mantém Concentração agarrado (${total} contra CD ${grappleConcentrationDc}) para ${spellTransformDef.name}.`
+              : `${actor.name} perde ${spellTransformDef.name} agarrado (Concentração ${total} contra CD ${grappleConcentrationDc}).`,
+        });
+        if (total < grappleConcentrationDc) {
+          if (!spendPolymorphSpell(actor, action.preparedEntryId, spellTransformId)) {
+            throw new Error(`Espaço de ${spellTransformDef.name} indisponível.`);
+          }
+          clearAttackSequence(actor);
+          spendStandardAction(actor);
+          next.actionLog.push(action);
+          next.rngState = rng.state();
+          return next;
+        }
+      }
+      if (threatenedByEnemy(next, actor) && action.defensive) {
+        const dc = 15 + spellCircle;
+        const roll = rollD20(rng);
+        const bonus = concentrationBonus(actor);
+        const total = roll + bonus;
+        log(next, {
+          type: "concentration",
+          actorId: actor.id,
+          dice: [{ sides: 20, value: roll }],
+          bonus,
+          dc,
+          total,
+          message:
+            total >= dc
+              ? `${actor.name} conjura ${spellTransformDef.name} na defensiva (${total} contra CD ${dc}).`
+              : `${actor.name} falha na Concentração (${total} contra CD ${dc}) e perde ${spellTransformDef.name}.`,
+        });
+        if (total < dc) {
+          if (!spendPolymorphSpell(actor, action.preparedEntryId, spellTransformId)) {
+            throw new Error(`Espaço de ${spellTransformDef.name} indisponível.`);
+          }
+          clearAttackSequence(actor);
+          spendStandardAction(actor);
+          next.actionLog.push(action);
+          next.rngState = rng.state();
+          return next;
+        }
+      }
+      // Débito atômico do slot exato antes de testes pós-conjuração (ASF para gestual, Surdez/Piscar).
+      if (!spendPolymorphSpell(actor, action.preparedEntryId, spellTransformId)) {
+        throw new Error(`Espaço de ${spellTransformDef.name} indisponível.`);
+      }
+      // Metamorfose Dracônica é V apenas (hasSomaticComponent === false): NUNCA rola ASF.
+      if (viaAnyspellPolymorph) {
+        if (!rollArcaneSpellFailureForAnyspell(next, actor, viaAnyspellPolymorph, spellTransformDef.name, rng).passed) {
+          clearAttackSequence(actor);
+          spendStandardAction(actor);
+          next.actionLog.push(action);
+          next.rngState = rng.state();
+          return next;
+        }
+      }
+      if (hasCondition(actor, "deafened") && spellTransformDef.components?.verbal !== false) {
+        const pct = rollDie(rng, 100);
+        if (pct <= 20) {
+          log(next, {
+            type: "miss",
+            actorId: actor.id,
+            dice: [{ sides: 100, value: pct }],
+            dc: 20,
+            total: pct,
+            tag: "deafened-spell-failure",
+            message: `Surdez (20%): d% ${pct} ≤ 20% — ${actor.name} falha ao conjurar ${spellTransformDef.name} (componente verbal; espaço gasto).`,
+          });
+          clearAttackSequence(actor);
+          spendStandardAction(actor);
+          next.actionLog.push(action);
+          next.rngState = rng.state();
+          return next;
+        }
+      }
+      if (hasActiveBlink(actor, false)) {
+        const pct = rollDie(rng, 100);
+        if (pct <= 20) {
+          log(next, {
+            type: "miss",
+            actorId: actor.id,
+            dice: [{ sides: 100, value: pct }],
+            dc: 20,
+            total: pct,
+            tag: "blink-spell-failure",
+            message: `Piscar (20%): d% ${pct} ≤ 20% — ${actor.name} conjura ${spellTransformDef.name} no Plano Etéreo sem efeito no Material (espaço gasto).`,
+          });
+          clearAttackSequence(actor);
+          spendStandardAction(actor);
+          next.actionLog.push(action);
+          next.rngState = rng.state();
+          return next;
+        }
       }
     }
     const applied = applyTransformationToCombatant(next, transformTarget, transformInput);
     if (!applied.ok) {
       throw new Error(applied.error);
-    }
-    if (sourceKind === "polymorph" && !isMultimorphSwap && !viaAnyspellPolymorph) {
-      if (!spendPolymorphSpell(actor, action.preparedEntryId)) throw new Error("Espaço de Metamorfose indisponível.");
     }
     if (isFlashmorph) {
       spendStandUp(actor);

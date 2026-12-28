@@ -506,9 +506,11 @@ export interface CombatantEquipmentProfile {
 
 export interface WildShapeEquipmentState {
   schemaVersion: 1;
-  /** Narrow new snapshot pilot: exact held Medium melee profile in a Large Cave Troll. */
+  /** Narrow new snapshot pilot: exact held Medium melee profile in a Large Cave/War Troll. */
   polymorphCaveTrollFit?: { weaponInstanceId: string; weaponAttackId: string; occupiedHands: string[];
     effort: "light" | "one-handed"; sizeAttackPenalty: number };
+  /** Curated Large Troll Polymorph gear mask (melds Medium armor, suspends shield even when unarmed). */
+  polymorphTrollGearMask?: { formId: "cave-troll" | "war-troll"; armorMelded: boolean; shieldUnavailable: boolean };
   formId: string;
   formNamePt: string;
   sourceKind: TransformationSourceKind;
@@ -1451,6 +1453,7 @@ export function evaluateWildShapeEquipmentForForm(
   sourceKind: TransformationSourceKind,
   equipmentMelds: boolean,
   polymorphCaveTrollFit?: WildShapeEquipmentState["polymorphCaveTrollFit"],
+  polymorphTrollGearMask?: WildShapeEquipmentState["polymorphTrollGearMask"],
 ): WildShapeEquipmentState {
   const isWildShape = sourceKind === "wild-shape";
   const isWildShapeLike = sourceKind === "wild-shape" || sourceKind === "armor-dragonshape";
@@ -1557,9 +1560,15 @@ export function evaluateWildShapeEquipmentForForm(
   for (const item of profile.items) {
     const slotLabelPt = SLOT_LABEL_PT[item.slot] ?? item.slot;
 
-    // Pilot only: catalog-built Medium gear on Large Cave Troll. No automatic armor resize;
-    // shield fit has no verified size/strap metadata, so remain unavailable.
-    if (polymorphCaveTrollFit && sourceKind === "polymorph" && monster.id === "cave-troll" &&
+    // Curated Large Troll mask (Cave Troll / War Troll under Polymorph / Draconic Polymorph):
+    // Medium armor never auto-resizes to Large (melds); shield strap/size fit unproven (unavailable).
+    // Compatible magic clothing/jewelry (cloak, boots, rings, belt, etc.) stay equipped below.
+    const isPolymorphLike = sourceKind === "polymorph" || sourceKind === "draconic-polymorph";
+    const curatedLargeTrollMask =
+      Boolean(polymorphTrollGearMask) ||
+      (Boolean(polymorphCaveTrollFit) && (monster.id === "cave-troll" || monster.id === "war-troll"));
+    if (curatedLargeTrollMask && isPolymorphLike &&
+        (monster.id === "cave-troll" || monster.id === "war-troll") &&
         (item.slot === "armor" || item.slot === "shield")) {
       entries.push({
         slot: item.slot, slotLabelPt, ...(item.instanceId ? {instanceId:item.instanceId} : {}),
@@ -1718,6 +1727,7 @@ export function evaluateWildShapeEquipmentForForm(
   return {
     schemaVersion: 1,
     ...(polymorphCaveTrollFit ? {polymorphCaveTrollFit} : {}),
+    ...(polymorphTrollGearMask ? {polymorphTrollGearMask} : {}),
     formId: monster.id,
     formNamePt: monster.name,
     sourceKind,

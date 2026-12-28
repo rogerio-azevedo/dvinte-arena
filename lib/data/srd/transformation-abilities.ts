@@ -234,7 +234,16 @@ export const SPEC_ORIGIN_OVERRIDES: Readonly<Record<string, DndAbilityOrigin>> =
   "mummy-despair": "supernatural",
   "cube-paralysis": "ex-special-attack",
   "ghoul-paralysis": "ex-special-attack",
+  "war-troll-dazing-blow": "ex-special-attack",
 };
+
+/**
+ * Specs `save-effect` extraordinários explicitamente verificados e liberados para
+ * Metamorfose (com CD recalculada no gatilho por DV + atributo efetivo e P3 interativo).
+ */
+export const ALLOWLISTED_EX_SAVE_EFFECT_SPEC_IDS: ReadonlySet<string> = new Set([
+  "war-troll-dazing-blow",
+]);
 
 /**
  * Specs cuja regra individual depende de confirmação de livro ausente em `livros/` (ex.: MM III)
@@ -355,7 +364,7 @@ export function classifyMonsterAbilitySpec(
     };
   }
 
-  if (!policy.allowInStandardTransformation) {
+  if (!policy.allowInStandardTransformation && !ALLOWLISTED_EX_SAVE_EFFECT_SPEC_IDS.has(spec.id)) {
     return {
       known: true,
       origin,
@@ -667,6 +676,8 @@ export function scaleTransformedAbilitySpecForHero(
   const cloned = structuredClone(spec);
   if (cloned.effect.kind === "poison") {
     cloned.effect.saveDc = computeHeroPoisonSaveDc(ctx.actorHd, ctx.effectiveCon);
+  } else if (cloned.effect.kind === "save-effect" && cloned.id === "war-troll-dazing-blow") {
+    cloned.effect.saveDc = computeHeroPoisonSaveDc(ctx.actorHd, ctx.effectiveCon);
   } else if (cloned.effect.kind === "rend") {
     const rule = REND_SCALING_BY_MONSTER[monsterId] ?? REND_SCALING_BY_SPEC_ID[cloned.id];
     if (rule) {
@@ -893,6 +904,32 @@ export function resolveTransformedAbilitySpecAtTrigger(
       provenance: {
         ...baseProvenance,
         formulaKey: "poison-fort-hd-con",
+        formulaTextPt: `Fort CD ${saveDc} = 10 + floor(${metrics.hd} DV / 2) [${hdHalf}] + ${conText}`,
+        keyAbility: "con",
+        keyAbilityBaseScore: metrics.conBreakdown.baseScore,
+        keyAbilityEffectiveScore: metrics.effectiveCon,
+        keyAbilityModifier: metrics.conModifier,
+        abilityContributions: metrics.conBreakdown.contributions,
+      },
+    };
+  }
+
+  if (resolvedSpec.effect.kind === "save-effect" && resolvedSpec.id === "war-troll-dazing-blow") {
+    const hdHalf = Math.floor(metrics.hd / 2);
+    const saveDc = 10 + hdHalf + metrics.conModifier;
+    const prevDc = spec.effect.saveDc;
+    resolvedSpec.effect.saveDc = saveDc;
+    const conText =
+      metrics.effectiveCon === null
+        ? "sem CON (+0)"
+        : `CON efetiva ${metrics.effectiveCon}, mod ${formatSignedMod(metrics.conModifier)}`;
+    return {
+      resolvedSpec,
+      changedFromStoredSpec: prevDc !== saveDc,
+      saveDc,
+      provenance: {
+        ...baseProvenance,
+        formulaKey: "fort-hd-con",
         formulaTextPt: `Fort CD ${saveDc} = 10 + floor(${metrics.hd} DV / 2) [${hdHalf}] + ${conText}`,
         keyAbility: "con",
         keyAbilityBaseScore: metrics.conBreakdown.baseScore,

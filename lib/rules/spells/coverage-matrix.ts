@@ -132,6 +132,8 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
   // 9 Consulta com rota runtime (NÃO promovidos a automated/partial por mero handler)
   "antimagic-field":
     "Rota runtime suprime magias/voo mágico e fontes mágicas de luz em emanação de 3 m (não dissipável) com débito exato; não promovida a automático até homologar supressão completa de itens mágicos/armas/invocações, bloqueio de conjuração interna e todas as superfícies.",
+  "draconic-polymorph":
+    "Rota especializada de transformação pessoal (V apenas, sem ASF, +8 FOR e +2 CON sobre média da forma, teto min(20, NC, DV), 1 min/NC) integrada via Anyspell Maior (Domínio 6º -> C5) e preparos C5 com máscara curada de equipamento para Troll de Guerra/Cavernas; catálogo permanece Consulta até homologação ampla de todas as superfícies e rotas arcanas diretas.",
   darkness:
     "Rota runtime aplica escuridão mágica (20% camuflagem / sobreposição com Luz do Dia) e débito exato; não promovida porque ancora em combatente (não objeto tocado) e ainda não contrapõe/dissipa magias de luz por círculo.",
   darkvision:
